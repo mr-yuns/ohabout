@@ -35,7 +35,7 @@ export default {
     save: '처리 저장',
     track: '처리 단계',
     openFailed: '신고 목록을 열지 못했어요.',
-    refreshFailed: '신고 목록을 새로 읽지 못했어요.',
+    refreshFailed: '새로고침하지 못했어요.',
     adminList: '운영자 신고 목록',
     myList: '내 신고 목록',
     filter: '상태로 보기',

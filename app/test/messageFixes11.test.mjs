@@ -25,7 +25,7 @@ test('첨부 그림을 못 받으면 누를 수 있는 칩으로 다시 받기',
   const s = src('components/Attach.jsx');
   assert.match(s, /const \[tries, setTries\] = useState\(0\);/);
   assert.match(s, /\}, \[f\.id, source, tries\]\);/);
-  assert.match(s, /aria-label="\{name\} 불러오지 못했어요\. 다시 불러오기"/);
+  assert.match(s, /aria-label="\{name\} 불러오지 못했어요\. 다시 시도"/);
 });
 
 test('올리는 중인 첨부는 이름과 취소 단추를 보이고, 취소하면 메모에서 빼고 메인에도 알림', () => {

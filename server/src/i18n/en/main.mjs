@@ -888,7 +888,7 @@ const main = {
     processSubstitution: 'process substitution',
   },
   execute: {
-    botsAgentPlatformCant: "The bot's agent platform can't be used on this Mac.",
+    botsAgentPlatformCant: "The bot's platform can't be used on this Mac.",
     botsCodexHomeCouldnt: "The bot's Codex home couldn't be prepared, so it wasn't run.",
     runsStartedOtherPeoples: "Runs started by other people's messages don't work on this Mac through ACP agents.",
     codexForcedApprovalRules: "Codex forced-approval rules couldn't be placed in the run folder, so it wasn't run.",

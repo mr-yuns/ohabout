@@ -160,7 +160,7 @@ test('회사 관리자는 공간 하나여도 전환기에 들어가 새 공간�
   assert.match(workspace, /parentOptions = \(spaces \|\| \[\]\)\.filter\(\(item\) => !item\.isDefault && item\.canManage\)/);
   assert.match(workspace, /project: !!parent && project/);
   assert.match(workspace, /nav\.space\.create/);
-  assert.equal(ko('nav.space.create'), '워크스페이스 만들기');
+  assert.equal(ko('nav.space.create'), '새 워크스페이스');
   assert.match(ko('mobile.workspace.members'), /초기 구성원/);
   assert.match(workspace, /mobile\.workspace\.members/);
   assert.match(workspace, /\/api\/spaces\/\$\{created\.id\}\/members/);

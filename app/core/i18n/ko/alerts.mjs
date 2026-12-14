@@ -36,7 +36,7 @@ export default {
     updateFailed: '업데이트하지 못했어요.',
     turn: '내 차례가 있어요.',
     keyAsks: '메시지 보기 요청이 있어요.',
-    pendingUsers: '가입 승인을 기다리는 사람이 있어요.',
+    pendingUsers: '기다리는 가입 신청이 있어요.',
     unread: '안 읽은 메시지가 있어요.',
     updating: '업데이트하고 있어요.',
     newVersion: '새 버전이 있어요.',
@@ -45,7 +45,7 @@ export default {
   notice: {
     passwordReset: '관리자가 비밀번호를 재설정했어요. 받은 임시 비밀번호로 로그인해 주세요.',
     passwordChanged: '다른 곳에서 비밀번호를 바꿔서 로그아웃됐어요. 새 비밀번호로 로그인해 주세요.',
-    deviceRemoved: '다른 기기에서 이 Mac의 로그인을 끝냈어요. 다시 로그인해 주세요.',
+    deviceRemoved: '다른 기기에서 이 Mac을 로그아웃했어요. 다시 로그인해 주세요.',
     disabled: '관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요.',
     expired: '로그인한 지 오래되어 로그아웃됐어요. 다시 로그인해 주세요.',
     accountDeleted: '계정 삭제 요청으로 로그인이 끝났어요.',

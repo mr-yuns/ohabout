@@ -17,7 +17,7 @@ export default {
     back: 'Back to {title}',
   },
   pull: {
-    busy: 'Refreshing the list',
+    busy: 'Refreshing',
     failShort: 'Couldn\'t refresh.',
   },
   links: {
@@ -106,9 +106,9 @@ export default {
     askUnblock: 'Unblock {name}?',
     askBlock: "If you block {name}, you can't exchange direct messages with each other. In channels, this person's messages and notifications are hidden.",
     recheck: 'Check block status again',
-    pullFail: 'Couldn\'t refresh the block list.',
+    pullFail: 'Couldn\'t refresh.',
     aria: 'Blocked users',
-    reload: 'Reload',
+    reload: 'Try again',
     empty: 'No blocked users',
     emptyHint: 'You can block someone from that person\'s profile.',
     hiding: 'Their messages and notifications are hidden',
@@ -338,7 +338,7 @@ export default {
   prompt: {
     sendFail: 'Couldn\'t send the answer. Try again.',
   },
-  pullFail: 'Couldn\'t refresh the list.',
+  pullFail: 'Couldn\'t refresh.',
   drag: {
     left: 'Drop on the left',
     right: 'Drop on the right',
@@ -359,7 +359,7 @@ export default {
     pickAgent: 'Attach a file to show the agent.',
     reattach: 'Attach the original again.',
     noVideo: 'Videos can\'t be previewed.',
-    dropFeedback: 'Drop here to attach to the improvement request.',
+    dropFeedback: 'Drop here to attach to your feedback.',
     pickFeedback: 'Attach images or videos. Up to 100 MB each, 5 files.',
   },
   export: {

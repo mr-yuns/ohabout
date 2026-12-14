@@ -33,10 +33,10 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
     const user = (name, title) => ({ id: 1, name, email: 'a@example.com', title });
     const settings = (locale, u) => draw(locale, React.createElement(me.default, { room, user: u, org: null, onGo: noop, onBack: noop, toast: noop, tab: true }));
     const en = settings('en', user('Hana Kim', 'Lead'));
-    has(en, ['Settings', 'Language', 'Automatic (device)', 'Phone notifications', 'Security', 'About', 'Sign out', 'Add another account']);
+    has(en, ['Settings', 'Language', 'Automatic (device)', 'Phone notifications', 'Security', 'About', 'Sign out', 'Add account']);
     assert.doesNotMatch(all(en), hangul);
     const ko = settings('ko', user('김하늘', '리드'));
-    has(ko, ['설정', '언어', '자동(기기 따름)', '폰 알림', '보안', '앱 정보', '로그아웃', '다른 계정 추가']);
+    has(ko, ['설정', '언어', '자동(기기 따름)', '폰 알림', '보안', '앱 정보', '로그아웃', '계정 추가']);
     // 언어 화면: 이름은 팩 목록(app/core/i18n/packs.mjs)에서 가져와 늘 그 언어로
     const { LOCALES, packMeta } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/i18n/packs.mjs', import.meta.url).pathname);
     const langs = draw('en', React.createElement(me.LanguagePage, { language: 'auto', onLanguage: noop, onBack: noop }));
@@ -203,8 +203,8 @@ test('신고(ReportDetail)·차단·봇 기억: en 은 영어, ko 는 원래 글
     assert.ok(all(draw('en', React.createElement(mem.BotMemoryPage, { room: pending, roomId: 3, title: 'product-dev', onBack: noop }))).includes('Loading memories…'));
     const lines = { lines: [{ id: 'a', text: 'Deploys go out on Fridays', by: 'bot', at: new Date().toISOString() }, { id: 'b', text: 'Prefers short answers', by: 'me', at: new Date().toISOString() }], offline: true, pending: true };
     const memo = (locale) => draw(locale, React.createElement(mem.BotMemoryPage, { room: pending, roomId: 3, title: 'product-dev', initial: lines, onBack: noop }));
-    has(memo('en'), ['Deploys go out on Fridays', 'Added by you', 'Remembered by the bot', 'Edit', 'Remove', 'Add your own', "Couldn't reach the server. Showing what's saved on this phone.", "Your changes upload when you're connected."]);
-    has(memo('ko'), ['봇이 기억함', '직접 적음', '수정', '지우기', '직접 적기', '서버에 닿지 못해 이 폰에 저장된 것을 보여요.', '고친 것은 연결되면 올려요.']);
+    has(memo('en'), ['Deploys go out on Fridays', 'Added by you', 'Remembered by the bot', 'Edit', 'Delete', 'Add your own', "Couldn't reach the server. Showing what's saved on this phone.", "Your changes upload when you're connected."]);
+    has(memo('ko'), ['봇이 기억함', '직접 적음', '수정', '삭제', '직접 적기', '서버에 닿지 못해 이 폰에 저장된 것을 보여요.', '고친 것은 연결되면 올려요.']);
     const roomsList = [{ roomId: 3, rev: 1, updatedAt: new Date().toISOString() }, { roomId: 99, rev: 1, updatedAt: new Date().toISOString() }];
     const rl = (locale) => draw(locale, React.createElement(mem.BotMemoryRoomsPage, { room: pending, rooms: [{ id: 3, title: 'product-dev' }], initial: roomsList, onOpen: noop, onBack: noop }));
     has(rl('en'), ['product-dev', 'Channel you left']);
@@ -219,7 +219,7 @@ test('작은 화면 조각: 답장 머리·파일 보기·사진 보기는 언�
     const { replyHead } = await server.ssrLoadModule('/src/ui/replyHead.js');
     setLocale('en');
     assert.deepEqual([replyHead(null).who, replyHead(null).text], ['Reply', 'View original message']);
-    assert.equal(replyHead({ deleted: true, authorName: 'Jiwon' }).who, 'Reply to Jiwon');
+    assert.equal(replyHead({ deleted: true, authorName: 'Jiwon' }).who, 'Quote reply · Jiwon');
     setLocale('ko');
     assert.deepEqual([replyHead(null).who, replyHead(null).text], ['답장', '답장한 원문 보기']);
     const { default: FileViewer } = await server.ssrLoadModule('/src/ui/FileViewer.jsx');
@@ -240,8 +240,8 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
   await withScreens(async (server, draw) => {
     const me = await server.ssrLoadModule('/src/ui/Me.jsx');
     const summary = (locale) => draw(locale, React.createElement(me.default, { room, user: { id: 1, name: 'A', email: 'a@example.com' }, org: null, onGo: noop, onBack: noop, toast: noop, tab: true, theme: { mode: 'system', accent: 'custom', custom: '#336699' } }));
-    assert.ok(all(summary('ko')).includes('시스템 · 직접 고르기'), 'ko 요약은 원래 글 그대로');
-    assert.ok(all(summary('en')).includes('System · Custom'));
+    assert.ok(all(summary('ko')).includes('시스템 설정 따르기 · 직접 고르기'), 'ko 요약은 원래 글 그대로');
+    assert.ok(all(summary('en')).includes('Match system · Custom'));
     const g = await server.ssrLoadModule('/src/ui/Game.jsx');
     const sheet = (locale) => draw(locale, React.createElement(g.GameSetupSheet, { open: true, room, roomId: 1, type: 'wheel', members: [], me: { id: 1, name: 'A' }, onClose: noop, toast: noop }));
     assert.ok(all(sheet('en')).includes('Wheel'));

@@ -31,6 +31,6 @@ test('설정 › 연결·봇 자세히: Slack 줄(보기만)', async () => {
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   assert.match(src, /\/api\/svc-connect\/slack\/\$\{c\.id\}\/forget/, '[토큰 잊기]');
   assert.match(src, /mobile\.svc\.dropSlack/);
-  assert.match(ko('mobile.svc.dropSlack'), /이 워크스페이스에 만든 봇 앱은 Slack 에서 지워요/);
+  assert.match(ko('mobile.svc.dropSlack'), /이 워크스페이스에 만든 봇 앱은 Slack 에서 삭제해요/);
   assert.doesNotMatch(src, /'POST', '\/api\/svc-connect\/slack'/, '폰은 구성 토큰을 받지 않음');
 });

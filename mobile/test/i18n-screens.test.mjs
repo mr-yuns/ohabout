@@ -51,7 +51,7 @@ test('목록·홈(Tabs): en 은 영어 제목에 한글이 없고(글 표시줄 
     for (const s of ['Home', 'Channels', 'Direct messages', 'Unread messages', 'Ask or search anything', 'Settings']) assert.ok(textOf(en).includes(s) || attrs(en).includes(s), s);
     assert.doesNotMatch(textOf(en), hangul);
     const ko = draw('ko', React.createElement(Tabs, { c: ctx(people.ko), active: true }));
-    for (const s of ['홈', '채널', '다이렉트 메시지', '안 읽은 메시지', '무엇이든 묻거나 검색', '설정', '채널 1개, DM 1개']) assert.ok(textOf(ko).includes(s) || attrs(ko).includes(s), s);
+    for (const s of ['홈', '채널', '다이렉트 메시지', '안 읽은 메시지', '무엇이든 묻거나 검색', '설정', '채널 1개, 다이렉트 메시지 1개']) assert.ok(textOf(ko).includes(s) || attrs(ko).includes(s), s);
   });
 });
 

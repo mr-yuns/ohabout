@@ -13,7 +13,7 @@ function Chip({ g, on, n, onSelect, onMenu }) {
   const press = useLongPress(() => onMenu(g), { onTap: () => { haptic('select'); onSelect(g.id); } });
   return (
     <button type="button" className={`chat-chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={n ? t('mobile.groups.chipUnread', { name: g.name, n }) : t('mobile.groups.chip', { name: g.name })} {...press}>
-      <Icon.Star size={14} /><span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
+      <Icon.Folder size={14} /><span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
     </button>
   );
 }

@@ -55,7 +55,7 @@ export default function Profile({ c, person, fromPicker = false }) {
               <Icon.Star size={19} filled={fav} /> {fav ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}
             </button>
             {me.moderationReports === true && !u.disabled && <button type="button" className="btn text danger-text lg wide pf-fav"
-              onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}><Icon.Megaphone size={19} /> {t('account.profileCard.report')}</button>}
+              onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}><Icon.Flag size={19} /> {t('account.profileCard.report')}</button>}
             {c.user?.userBlocks === true && !u.disabled && (
               <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} /></div>
             )}

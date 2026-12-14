@@ -62,7 +62,7 @@ test('다이렉트 메시지 보내기: 사람을 누르면 바로 /api/dm 으�
     assert.match(src, /onPick=\{open\} onProfile=\{\(u\) => openProfile\(c, u\)\}/); // 줄은 열기, 아바타는 프로필
     assert.match(src, /c\.go\('profile', \{ userId: u\.id, person: u, fromPicker \}\)/);
     assert.match(src, /<Header title=\{t\('nav\.search\.act\.dm'\)\}/);
-    assert.equal(ko('nav.search.act.dm'), '다이렉트 메시지 보내기');
+    assert.equal(ko('nav.search.act.dm'), '새 다이렉트 메시지');
     assert.match(src, /limit=\$\{PEOPLE_LIST_MAX\}/);
   });
 });
@@ -157,7 +157,7 @@ test('화면 글에 채팅·1:1 을 쓰지 않고 DM 은 탭 이름에만(주석
   const walk = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(`${dir}/${d.name}`) : /\.(jsx?|mjs)$/.test(d.name) && !/ 2\./.test(d.name) ? [`${dir}/${d.name}`] : []));
   const noComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1');
   assert.equal(ko('mobile.tabs.dm'), 'DM');
-  assert.equal(ko('mobile.home.unreadSplit', { channels: 2, dms: 3 }), '채널 2개, DM 3개');
+  assert.equal(ko('mobile.home.unreadSplit', { channels: 2, dms: 3 }), '채널 2개, 다이렉트 메시지 3개');
   for (const f of walk('src')) {
     const lines = noComments(read(f)).split('\n');
     assert.deepEqual(lines.filter((line) => /채팅|1:1/.test(line)), [], f);

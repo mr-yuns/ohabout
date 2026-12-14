@@ -33,7 +33,7 @@ export default {
   joined: (p) => `${p.name} signed up`,
   pending: (p) => `${p.name} requested to sign up`,
   org_pending: 'A company sign-up request came in',
-  feedback: (p) => `${p.from} sent an improvement request`,
+  feedback: (p) => `${p.from} sent feedback`,
   svc_bot_removed: (p) => `${p.from} removed ${p.botName ? `the service bot "${p.botName}"` : 'a service bot'}`,
   svc_needs_owner: (p) => `${Bot(p)} is waiting for your confirmation`,
   svc_ext_ask: (p, h) => {

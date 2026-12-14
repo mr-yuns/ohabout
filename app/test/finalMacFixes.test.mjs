@@ -74,7 +74,7 @@ test('5·6 로그아웃: 늘 묻고, 취소하면 끝내지 않고, 키캡·닫�
   assert.equal(ok, true);
   assert.ok(calls.includes('end'));
   assert.match(logoutAskText(true), /일하는 중/);
-  assert.match(logoutAskText(false), /쓰던 글은 지워져요/);
+  assert.match(logoutAskText(false), /쓰던 글은 삭제돼요/);
   const main = read('electron/main.mjs');
   assert.match(main, /return runLogout\(\{ working: orchestrator\.busyRooms\(\)\.length > 0, confirm: confirmBox, end: \(\) => endSession\(\) \}\);/);
   assert.deepEqual(addConfirm([], { id: 'a', message: 'm', keys: true })[0].keys, true);

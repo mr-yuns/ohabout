@@ -248,7 +248,7 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
       {/* '새 답변 N' 단추는 없앴습니다: 왼쪽 목록 줄의 '새 답변' 표시와 겹치고 뜻이 드러나지 않았음. 다음 새 답변은 ⌘⌥U 로 엽니다(sessionKeys.js). */}
       {/* [대화형으로 보기]·[터미널에서 찾기]는 터미널 탭의 머리 줄(termHead)에 있어요: 대화 탭의 [터미널로 보기]와 같은 자리, 탭 줄의 단추는 탭마다 같게 */}
       <IconButton label={t('session.goTo')} shortcut="⌘P" onClick={desk.showSwitcher}><Icon.Compass size={16} /></IconButton>
-      <IconButton label={t('session.shortcutsTitle')} onClick={desk.showKeys}><Icon.Info size={16} /></IconButton>
+      <IconButton label={t('session.shortcutsTitle')} onClick={desk.showKeys}><Icon.Keyboard size={16} /></IconButton>
       <IconButton label={split ? t('session.desk.changeSplit') : t('session.desk.splitScreen')} aria-haspopup="menu" aria-expanded={!!menu && menu !== 'add'} onClick={e => setMenu(e.currentTarget)}><Icon.Split size={16} /></IconButton>
     </div>
     {menu && desk.visible && <Menu anchor={menu === 'add' ? plus.current : menu} align="right" width={190} onClose={() => setMenu(null)}>

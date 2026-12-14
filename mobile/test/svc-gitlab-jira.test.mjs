@@ -35,8 +35,8 @@ test('설정 › 연결: GitLab·Jira 줄 아래 글(보기만)', async () => {
   } finally { await server.close(); }
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   assert.match(src, /mobile\.svc\.dropGitlab/);
-  assert.match(ko('mobile.svc.dropGitlab'), /토큰은 GitLab 설정에서 지워 주세요/);
+  assert.match(ko('mobile.svc.dropGitlab'), /토큰은 GitLab 설정에서 삭제해 주세요/);
   assert.match(src, /mobile\.svc\.dropJira/);
-  assert.match(ko('mobile.svc.dropJira'), /API 토큰은 Atlassian 계정 설정에서 지워 주세요/);
+  assert.match(ko('mobile.svc.dropJira'), /API 토큰은 Atlassian 계정 설정에서 삭제해 주세요/);
   assert.doesNotMatch(src, /'POST', '\/api\/svc-connect\/(?:gitlab|jira)'/, '폰은 연결 만들기를 하지 않음');
 });

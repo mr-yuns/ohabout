@@ -22,7 +22,7 @@ test('event 를 아는 줄은 지금 문구로 다시 만들어요(저장된 옛
   assert.equal(systemText(sys('새 구성원에게 이전 대화 보이기를 켰어요. 이제 초대받는 사람은 이전 대화도 봐요.', { event: 'history_visible', on: true })).text, '새 구성원에게 이전 메시지 보이기를 켰어요.');
   assert.equal(systemText(sys('질문 조사 때 채널의 최근 대화 참고를 껐어요.', { event: 'question_context', on: false })).text, '질문 조사 때 최근 메시지 참고를 껐어요.');
   // 서버 관리자가 막은 줄은 이름을 붙이지 않아요
-  assert.deepEqual(systemText(sys('서버 관리자가 막아 최근 대화 참고가 꺼졌어요.', { event: 'question_context', on: false, by: 'admin' })), { text: '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.', who: false });
+  assert.deepEqual(systemText(sys('서버 관리자가 막아 최근 대화 참고가 꺼졌어요.', { event: 'question_context', on: false, by: 'admin' })), { text: '앱 관리자가 막아 최근 메시지 참고가 꺼졌어요.', who: false });
   // 단계 이동: Mac(함수를 줌)·폰(기본값) 모두 core 의 같은 stageMovedText 로 다시 만든 글
   assert.equal(systemText(sys('진행 단계를 ‘디자인’으로 넘겼어요.', { event: 'stage', to: { label: '구현' } }), { stageMoved: stageMovedText }).text, stageMovedText('구현'));
   assert.equal(systemText(sys('진행 단계를 ‘디자인’으로 넘겼어요.', { event: 'stage', to: { label: '구현' } })).text, '진행 단계를 ‘구현’으로 넘겼어요.');
@@ -36,7 +36,7 @@ test('event 가 없는 옛 줄은 서버의 옛 문구와 똑같을 때만 바�
   assert.deepEqual(systemText(sys('채널에 들어왔어요.')), { text: '채널에 들어왔어요.', who: true }); // 예전 "채널" 시절 본문은 지금 문구와 같아 그대로
   assert.equal(systemText(sys('대화에서 나갔어요.')).text, '채널에서 나갔어요.');
   assert.equal(systemText(sys('질문 조사 때 방의 최근 대화 참고를 켰어요. 이제 질문받은 사람의 AI가 질문 전 30분 안의 글과 그 질문의 댓글을 참고해요(AI 서비스로 전달돼요).')).text, '질문 조사 때 최근 메시지 참고를 켰어요.');
-  assert.deepEqual(systemText(sys('서버 관리자가 이 기능을 막아, 질문 조사 때 채널의 최근 대화 참고가 꺼졌어요. 다시 허용되면 채널 설정에서 다시 켤 수 있어요.')), { text: '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.', who: false });
+  assert.deepEqual(systemText(sys('서버 관리자가 이 기능을 막아, 질문 조사 때 채널의 최근 대화 참고가 꺼졌어요. 다시 허용되면 채널 설정에서 다시 켤 수 있어요.')), { text: '앱 관리자가 막아 최근 메시지 참고가 꺼졌어요.', who: false });
   // 옛 문구가 일부로 섞인 본문·모르는 본문은 손대지 않아요
   assert.equal(systemText(sys('채널에 들어왔어요. 반가워요')).text, '채널에 들어왔어요. 반가워요');
   assert.equal(systemText(sys('점심 방에 들어왔어요.')).text, '점심 방에 들어왔어요.');
@@ -50,7 +50,7 @@ test('운영 1.0.41 의 "채팅" 시절 본문도 지금 문구로 보여요(넣
   assert.equal(systemText(sys('이 채팅의 링크를 넣었어요.', { event: 'link' })).text, '이 채널의 링크를 넣었어요.');
   assert.equal(systemText(sys('이 채팅의 링크를 바꿨어요.', { event: 'link' })).text, '이 채널의 링크를 바꿨어요.');
   assert.equal(systemText(sys('이 채팅의 링크를 넣었어요.')).text, '이 채널의 링크를 넣었어요.');
-  assert.deepEqual(systemText(sys('서버 관리자가 막아 최근 채팅 참고가 꺼졌어요.')), { text: '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.', who: false });
+  assert.deepEqual(systemText(sys('서버 관리자가 막아 최근 채팅 참고가 꺼졌어요.')), { text: '앱 관리자가 막아 최근 메시지 참고가 꺼졌어요.', who: false });
   const chatEra = ['채팅에 들어왔어요.', '채팅에서 나갔어요.', '이 채팅의 링크를 넣었어요.', '이 채팅의 링크를 바꿨어요.', '이 채팅의 링크를 삭제했어요.',
     '질문 조사 때 최근 채팅 참고를 켰어요.', '질문 조사 때 최근 채팅 참고를 껐어요.', '서버 관리자가 막아 최근 채팅 참고가 꺼졌어요.',
     '새 구성원에게 이전 채팅 보이기를 켰어요.', '새 구성원에게 이전 채팅 보이기를 껐어요.',

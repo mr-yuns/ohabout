@@ -77,7 +77,7 @@ export const taskable = (m) => !!m && !m.deleted && !m.locked && !m.pending && N
 // 글 동작의 아이콘(아이콘 줄과 메뉴가 같은 것을 씀)
 const ACT_ICON = {
   react: (p) => <Icon.Smile {...p} />, reply: (p) => <Icon.Reply {...p} />, thread: (p) => <Icon.Chat {...p} />, pick: (p) => <Icon.Select {...p} />, copy: (p) => <Icon.Copy {...p} />,
-  copySel: (p) => <Icon.Copy {...p} />, askBot: (p) => <Icon.Bot {...p} />, pin: (p) => <Icon.Pin {...p} />, bookmark: (p) => <Icon.Bookmark {...p} />, remind: (p) => <Icon.Clock {...p} />, edit: (p) => <Icon.Edit {...p} />, report: (p) => <Icon.Megaphone {...p} />, delete: (p) => <Icon.Trash {...p} />,
+  copySel: (p) => <Icon.Copy {...p} />, askBot: (p) => <Icon.Bot {...p} />, pin: (p) => <Icon.Pin {...p} />, bookmark: (p) => <Icon.Bookmark {...p} />, remind: (p) => <Icon.Clock {...p} />, edit: (p) => <Icon.Edit {...p} />, report: (p) => <Icon.Flag {...p} />, delete: (p) => <Icon.Trash {...p} />,
 };
 
 // ⋯ 더보기·오른쪽 클릭 메뉴: 아이콘 + 글자. 지우기는 위험 색으로 맨 아래 구분선 뒤에 둡니다.
@@ -1492,7 +1492,7 @@ function RoomBotPost({ m, ctx, flash }) {
       <div className="msg-main">
         <div className="msg-head">
           <span className="msg-name">{post.botName}</span>
-          {post.named && <span className="msg-role">{t('room.bot.title')}</span>}
+          {post.named && <span className="msg-role">{t('system.roomBot.name')}</span>}
           {post.event === 'macro' && post.macro && (post.replyTo && ctx.onJump
             ? <button type="button" className="msg-request room-bot-call" onClick={() => ctx.onJump(post.replyTo)}>{t('system.roomBot.macroBy', { name: post.caller, macro: post.macro })}</button>
             : <span className="msg-request">{t('system.roomBot.macroBy', { name: post.caller, macro: post.macro })}</span>)}

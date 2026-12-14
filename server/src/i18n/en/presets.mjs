@@ -35,7 +35,7 @@ export default {
     nameLabel: 'My style name',
     busy: 'Saving',
     withGuide: 'Also save this channel\'s bot instructions as a template',
-    guideWarn: 'Server admins can see these instructions. Don\'t include sensitive content.',
+    guideWarn: 'App admins can see these instructions. Don\'t include sensitive content.',
   },
   rename: {
     title: 'Rename my style',

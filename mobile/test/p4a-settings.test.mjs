@@ -54,8 +54,8 @@ test('2.33 폰 알림 › [시험 알림]: 이 폰에 등록됐을 때만, 서�
 test('관리(앱 관리자): 사용자 관리 · 개선 요청 · 신고 관리 줄과 화면이 Mac 과 같은 요청을 씀', () => {
   const me = read('src/ui/Me.jsx');
   assert.match(me, /\{user\.isAdmin \? <NavRow icon="People"[^\n]*onGo\('settings\.users'\)/);
-  assert.match(me, /\{user\.isAdmin \? <NavRow icon="Megaphone"[^\n]*onGo\('settings\.feedbackAdmin'\)/);
-  assert.match(me, /\{user\.isAdmin && user\.moderationReports === true \? <NavRow icon="Shield"[^\n]*onGo\('settings\.moderation'\)/);
+  assert.match(me, /\{user\.isAdmin \? <NavRow icon="Chat"[^\n]*onGo\('settings\.feedbackAdmin'\)/);
+  assert.match(me, /\{user\.isAdmin && user\.moderationReports === true \? <NavRow icon="Flag"[^\n]*onGo\('settings\.moderation'\)/);
   const admin = read('src/ui/OrgAdmin.jsx');
   for (const req of ["'GET', '/api/admin/users'", "'GET', '/api/admin/settings'", "'PATCH', '/api/admin/settings'", "`/api/admin/users/${u.id}`", "`/api/admin/users/${u.id}/reset-password`", "'/api/admin/audit?limit=100'", "'GET', '/api/feedback'", "`/api/feedback/${item.id}/issue`", "'PATCH', `/api/feedback/${item.id}`", "'DELETE', `/api/feedback/${item.id}`"]) assert.ok(admin.includes(req), req);
   // 위험한 동작은 확인 시트(Mac Confirm 과 같은 문구), 임시 비밀번호는 한 번만 보이는 시트

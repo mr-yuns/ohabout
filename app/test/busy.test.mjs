@@ -123,7 +123,7 @@ const AUDIT = [
   ['components/SessionInfo.jsx', /const pull = usePullRefresh\(\(\{ silent \}\) => \(silent \? readGit\(\) : Promise\.all\(\[readGit\(\), mcp\.reload\(\)\]\)\)\);/],
   ['components/SessionInfo.jsx', /<IconButton label="이 작업 멈추기" busyLabel="멈추는 중" onClick=\{\(\) => stop\(task\)\}>/],
   // 2026-11 불러오기 표시 통일: IconButton 의 spin(아이콘 돌리기)을 없앴어요. 처리 중이면 아이콘 자리에 스피너가 돌아요.
-  ['components/AiChat.jsx', /<IconButton label="사용량 다시 확인" busy=\{loading\} busyLabel="새로 읽는 중"/],
+  ['components/AiChat.jsx', /<IconButton label="사용량 새로고침" busy=\{loading\} busyLabel="새로고침하는 중"/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" aria-describedby=\{id\} onClick=\{\(\) => api\.stop\(\)/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => api\.retry\(/],
   ['components/AiChat.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.saveText\(/],
@@ -143,7 +143,7 @@ const AUDIT = [
   // 진행 줄의 [시작]·[켜기]는 시작 창을 열고, 작업 흐름을 켜는 요청은 그 창의 [시작] 단추가 보냅니다(BusyButton 이 응답까지 돌림).
   ['App.jsx', /if \(type === 'flowStart' && snapRef\.current\?\.me\) return setOverlay\(\{ type, roomId: snapRef\.current\.room\.id \}\);/],
   ['dialogs/FlowStartDialog.jsx', /<BusyButton className="btn primary" busyText="시작하는 중" [^\n]*onClick=\{start\}>시작<\/BusyButton>/],
-  ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => invite\(u\)\}>초대<\/BusyButton>/],
+  ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => invite\(u\)\}>사람 초대<\/BusyButton>/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => add\(u\)\}>추가<\/BusyButton>/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => reopen\(r\)\}>다시 열기<\/BusyButton>/],
   ['components/FilePreview.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => source\.save\(file\)/],

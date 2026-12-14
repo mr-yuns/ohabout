@@ -127,7 +127,7 @@ test('파일 diff(ko·en): 옛·새 줄 번호, +/− 줄, 줄마다 누르는 �
     assert.match(plain, /function total\(items\)/, '묶음 머리 글');
     const withNote = draw('ko', h(ui.FileDiff, { ...base, state: { res: DIFF }, comments: [{ id: 'c1', folder: 0, path: 'src/cart.js', line: 12, side: 'new', text: '수량이 0일 때도 확인해 주세요' }], draft: { path: 'src/cart.js', line: 13, side: 'new' } }));
     assert.match(withNote, /rv-note-text selectable">수량이 0일 때도 확인해 주세요/);
-    assert.match(withNote, /aria-label="의견 지우기"/);
+    assert.match(withNote, /aria-label="의견 삭제"/);
     assert.match(withNote, /<textarea[^>]*aria-label="src\/cart\.js 13번째 줄 의견"[^>]*placeholder="고칠 점을 입력해 주세요"/);
     assert.match(withNote, /disabled=""[^>]*>의견 달기</, '글이 없으면 [의견 달기] 꺼짐');
     const e = draw('en', h(ui.FileDiff, { ...base, state: { res: DIFF }, draft: { path: 'src/cart.js', line: 12, side: 'new' } }));

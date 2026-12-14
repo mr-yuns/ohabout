@@ -35,7 +35,7 @@ export default {
     save: 'Save',
     track: 'Report progress',
     openFailed: "Couldn't open the reports.",
-    refreshFailed: "Couldn't refresh the reports.",
+    refreshFailed: "Couldn't refresh.",
     adminList: 'Admin report list',
     myList: 'My reports',
     filter: 'Filter by status',

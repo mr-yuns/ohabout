@@ -89,7 +89,7 @@ test('저장 값 정리: 잘못된 모양·중복 번호·긴 이름을 걸러 �
 
 test('화면 연결: 칩 줄·그룹 만들기 창·방 메뉴의 그룹에 넣기', () => {
   const side = read('src/components/Sidebar.jsx');
-  assert.match(side, /aria-label="즐겨찾는 그룹 만들기"/);
+  assert.match(side, /aria-label="새 그룹"/);
   // 그룹은 목록마다 따로: 빈 그룹 안내·방 고르기 단추는 그 목록의 종류(채널·다이렉트 메시지) 이름으로
   assert.match(side, /t\(`nav\.group\.\$\{groupKind\}\.empty`\)/);
   assert.match(side, /t\(`nav\.group\.\$\{kind\}\.pick`\)\}<\/MenuItem>/);
@@ -97,6 +97,6 @@ test('화면 연결: 칩 줄·그룹 만들기 창·방 메뉴의 그룹에 넣�
   assert.match(side, /chatGroups=\{groupsForList\(chatGroups, roomKind\(r\), kindOf\)\}/);
   assert.deepEqual(roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }, { groups: [{ id: 'g', name: '운영', roomIds: [4] }] }).filter((x) => x.title || x.id?.startsWith('group')).map((x) => x.title || x.id), ['chat.roomMenu.addToGroup', 'group:g', 'groupNew']);
   const app = read('src/App.jsx');
-  assert.match(app, /지울까요\? 채널과 다이렉트 메시지는 그대로 남아요\./);
+  assert.match(app, /삭제할까요\? 채널과 다이렉트 메시지는 그대로 남아요\./);
   assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /그룹 이름/);
 });

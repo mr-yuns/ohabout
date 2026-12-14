@@ -6278,7 +6278,7 @@
 "newPw": "Thursday-deploy1",
 "newPw2": "Thursday-deploy2",
 "error": {
-"message": "두 비밀번호가 서로 달라요.",
+"message": "비밀번호가 서로 달라요.",
 "field": "new2"
 },
 "resetInfo": {
@@ -6852,7 +6852,7 @@
 "steps": [
 {
 "app": {
-"authNotice": "다른 기기에서 이 Mac의 로그인을 끝냈어요. 다시 로그인해 주세요."
+"authNotice": "다른 기기에서 이 Mac을 로그아웃했어요. 다시 로그인해 주세요."
 }
 },
 {

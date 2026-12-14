@@ -18,7 +18,7 @@ test('채널 봇 글: {name}·{channel}(그리고 {이름}·{채널})을 채우�
   setLocale('ko');
   const join = post({ event: 'join', item: 1, people: [{ id: 2, name: '김하나' }, { id: 3, name: '이둘' }], text: '{name}님, {channel}에 오신 걸 환영해요! ({이름}/{채널})' });
   const out = roomBotPost(join, t, { channel: '배포 준비' });
-  assert.equal(out.botName, '채널 봇');
+  assert.equal(out.botName, '채널 도우미');
   assert.equal(out.text, '김하나, 이둘님, 배포 준비에 오신 걸 환영해요! (김하나, 이둘/배포 준비)');
   assert.equal(out.event, 'join');
   // 관리자가 정한 이름, 채널 이름을 모르면 "이 채널"
@@ -39,7 +39,7 @@ test('채널 봇 글: 열 수 없거나 빈 문구는 사건마다 기본 문구
   assert.equal(t('system.roomBot.macroBy', { name: macro.caller, macro: macro.macro }), '김하나님의 /배포');
   setLocale('en');
   assert.equal(roomBotPost(post({ event: 'join', locked: true, people: [{ id: 2, name: 'Mina' }, { id: 3, name: 'Dana' }] }), t).text, 'Welcome, Mina and Dana!');
-  assert.equal(roomBotPost(post({ event: 'leave', locked: true, people: [{ id: 2, name: 'Mina' }] }), t).botName, 'Channel bot');
+  assert.equal(roomBotPost(post({ event: 'leave', locked: true, people: [{ id: 2, name: 'Mina' }] }), t).botName, 'Channel helper');
   assert.equal(roomBotPost(post({ event: 'macro', locked: true, people: [] }), t).text, "Couldn't open this macro's content.");
   setLocale('ko');
 });
@@ -51,7 +51,7 @@ test('미리보기·알림·찾기용 한 줄(systemRef·systemLine): 봇 이름
   assert.equal(ref.key, 'system.roomBot.said');
   assert.equal(ref.needsName, false);
   assert.equal(systemLine(m, t, { name: '김하나', channel: '배포 준비' }), '배포봇: 김하나님 어서 와요 · 배포 준비');
-  assert.equal(systemLine(post({ event: 'leave', locked: true, people: [{ id: 2, name: '김하나' }] }), t, { channel: '배포 준비' }), '채널 봇: 김하나님이 나갔어요.');
+  assert.equal(systemLine(post({ event: 'leave', locked: true, people: [{ id: 2, name: '김하나' }] }), t, { channel: '배포 준비' }), '채널 도우미: 김하나님이 나갔어요.');
   // 목록 미리보기에 가는 값(previewFields)이 채널 봇 글의 meta 를 남겨요(이름·문구 길이는 잘라요)
   const fields = previewFields({ ...m, meta: { ...m.meta, roomBot: { ...m.meta.roomBot, text: 'x'.repeat(5000) } } });
   assert.equal(fields.meta.event, 'room_bot');
@@ -122,7 +122,7 @@ test('채널 설정 › 매크로: 이름 규칙·겹침(대소문자 무시)·�
   assert.equal(macroNameProblem('/summary', items), '같은 이름의 매크로가 이미 있어요.');
   assert.equal(macroNameProblem('SUMMARY', items, 6), ''); // 자기 자신과는 견주지 않음
   assert.equal(macroNameProblem('새이름', items), '');
-  assert.equal(macroSentence({ name: 'deploy', mode: 'text' }), '채널에서 /deploy 매크로를 보내면 → 채널 봇이 이 문구를 바로 보내요.');
+  assert.equal(macroSentence({ name: 'deploy', mode: 'text' }), '채널에서 /deploy 매크로를 보내면 → 채널 도우미가 이 문구를 바로 보내요.');
   assert.match(macroSentence({ name: '', mode: 'agent' }), /^채널에서 \/이름 매크로를 보내면 → 보낸 사람의 봇이/);
   const calls = [];
   const api = roomBotApi(async (...a) => { calls.push(a); return { bot: {}, items: [] }; }, 3);

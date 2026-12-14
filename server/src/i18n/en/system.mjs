@@ -5,9 +5,9 @@ const bot = (p) => String(p.bot || '').trim() || 'Service bot';
 const prev = (p) => String(p.prev || '').trim() || 'Service bot';
 const left = (p) => (p.owner ? `${p.owner} left, so the service bot "${bot(p)}" was removed too.` : `The service bot "${bot(p)}" was removed too.`);
 
-// Channel bot posts (core/systemText.mjs roomBotParts): {bot} the bot name set by a manager (empty means 'Channel bot'), {name} the people who joined, left or called it, {text} the manager's message with the name and channel filled in.
+// Channel bot posts (core/systemText.mjs roomBotParts): {bot} the bot name set by a manager (empty means 'Channel helper'), {name} the people who joined, left or called it, {text} the manager's message with the name and channel filled in.
 // When the message can't be opened (text is empty), the default line for the event is shown.
-const roomBotName = (p) => String(p.bot || '').trim() || 'Channel bot';
+const roomBotName = (p) => String(p.bot || '').trim() || 'Channel helper';
 const roomBotWho = (p) => String(p.name || '').trim() || 'Someone';
 const roomBotText = (p) => p.text || (p.event === 'join' ? `Welcome, ${roomBotWho(p)}!` : p.event === 'leave' ? `${roomBotWho(p)} left.` : "Couldn't open this macro's content.");
 
@@ -39,7 +39,7 @@ export default {
   historyOff: { named: '{name} turned off showing earlier messages to new members.', plain: 'Turned off showing earlier messages to new members.' },
   questionContextOn: { named: '{name} turned on using recent messages when researching a question.', plain: 'Turned on using recent messages when researching a question.' },
   questionContextOff: { named: '{name} turned off using recent messages when researching a question.', plain: 'Turned off using recent messages when researching a question.' },
-  questionContextAdmin: 'A server admin turned off using recent messages for question research.',
+  questionContextAdmin: 'An app admin turned off using recent messages for question research.',
   // {label}: progress stage name (user data, shown as is). Stage names get translated at the stageLabel hook in core/systemText.mjs.
   stage: { named: '{name} advanced the stage to "{label}".', plain: 'Advanced the stage to "{label}".' },
   // {name}: the author of the line, the person who stopped the bots (same wording as the server's stored text in Korean).
@@ -54,7 +54,7 @@ export default {
     left: { named: left, plain: left },
   },
   roomBot: {
-    name: 'Channel bot',
+    name: 'Channel helper',
     names: (p, h) => h.list([].concat(p.names ?? [])),
     thisChannel: 'this channel',
     text: roomBotText,

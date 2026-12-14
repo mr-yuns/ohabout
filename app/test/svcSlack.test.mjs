@@ -21,13 +21,13 @@ import { setupCard, triggerTitle } from '../src/lib/serviceBots.js';
 test('강제 승인: 원본 답 밖의 Slack 글 쓰기·지우기는 주인에게, 읽기는 그대로', () => {
   const bash = (command) => forcedApproval('Bash', { command })?.what || '';
   assert.equal(bash('curl -X POST https://slack.com/api/chat.postMessage -d channel=C1 -d text=hi'), 'Slack API 글 쓰기');
-  assert.equal(bash('curl -s "https://slack.com/api/chat.delete?channel=C1&ts=1.2" -H "Authorization: Bearer $T"'), 'Slack API 글 지우기');
+  assert.equal(bash('curl -s "https://slack.com/api/chat.delete?channel=C1&ts=1.2" -H "Authorization: Bearer $T"'), 'Slack API 메시지 삭제');
   assert.equal(bash('curl https://slack.com/api/chat.scheduleMessage -d x=1'), 'Slack API 글 쓰기');
   assert.equal(bash('curl https://slack.com/api/files.upload -F file=@a.txt'), 'Slack API 글 쓰기');
   assert.equal(bash('curl -s https://slack.com/api/conversations.history?channel=C1'), '', '읽기는 그대로');
   assert.equal(bash('slack chat send --channel C1 hi'), 'slack chat send(Slack 글 쓰기)');
-  assert.equal(forcedApproval('mcp__claude_ai_Slack__slack_send_message', {})?.what, 'Slack 글 쓰기·지우기');
-  assert.equal(forcedApproval('mcp__slack__slack_delete_message', {})?.what, 'Slack 글 쓰기·지우기');
+  assert.equal(forcedApproval('mcp__claude_ai_Slack__slack_send_message', {})?.what, 'Slack 메시지 보내기·삭제');
+  assert.equal(forcedApproval('mcp__slack__slack_delete_message', {})?.what, 'Slack 메시지 보내기·삭제');
   assert.equal(forcedApproval('mcp__ohabout__slack_post', {})?.what, '다른 Slack 채널·다이렉트 메시지에 글 쓰기');
   assert.equal(forcedApproval('mcp__claude_ai_Slack__slack_read_channel', {}), null);
   assert.match(guardRules(), /prefix_rule\(pattern=\["slack", "chat", "send"\], decision="prompt"/);
@@ -108,7 +108,7 @@ test('봇 카드: 설치 전 [Slack에서 설치]·[관리자 승인을 요청�
   assert.match(out, /Slack 관리자 승인을 기다려요/);
   assert.match(out, /관리자에게 보낼 안내 복사/);
   out = body({ app: { ...app, revoked: true }, channels: [], linked: true });
-  assert.match(out, /Slack 토큰이 취소됐거나 앱이 지워졌어요.*다시 설치/s);
+  assert.match(out, /Slack 토큰이 취소됐거나 앱이 삭제됐어요.*다시 설치/s);
   out = body({ app: { ...app, installed: true }, channels: [{ id: 'C1', name: 'eng', private: false }, { id: 'G1', name: 'ops', private: true }], linked: false });
   assert.match(out, /#eng/);
   assert.match(out, /#ops.*비공개/s);

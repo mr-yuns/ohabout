@@ -95,8 +95,6 @@ const ACTIVITY_OTHER = /className="part-label">활동</;
 // "1:1 대화"·한글 글 속 "DM" 대신 "다이렉트 메시지". 폰 아래 탭 이름만 "DM"(탭 칸이 좁음)
 const DM_WORD = /1:1 대화|(^|[^A-Za-z])DM([^A-Za-z]|$)/;
 const DM_ALLOWED = /label: 'mobile\.tabs\.dm', name: 'nav\.lists\.dm'/;
-// 폰 홈 숫자 카드 "채널 N개, DM N개"만 예외(카드 글을 두 줄 안에 두려는 짧은 말, 사용자 결정)
-const DM_STAT = /채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개|채널 \{channels\}개, DM \{dms\}개/;
 // 공유 단추·칩은 방 종류로 갈려 core/roomTerms.mjs 의 shareLabel·sharedChip 으로 지어요(코드에 '채널에 공유' 같은 글을 직접 쓰지 않음)
 const SHARE_LITERAL = /['"`](채널|다이렉트 메시지)에 공유['"`]/;
 const screenLines = (f) => noComments(read(f)).split('\n').map((line) => line.replace(/(^|\s)--\s.*$/, '')).filter((line) => !/appLog\.|logLine\(|console\./.test(line) && !AGENT_LINE.test(line));
@@ -107,7 +105,7 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
     const lines = screenLines(f);
     assert.deepEqual(lines.filter((l) => CHAT_WORD.test(l)), [], `${f}: 채팅`);
     assert.deepEqual(lines.filter((l) => ACTIVITY_TAB.test(l) && !ACTIVITY_OTHER.test(l)), [], `${f}: 탭 이름 활동`);
-    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l) && !DM_STAT.test(l)), [], `${f}: 1:1 대화·DM`);
+    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l)), [], `${f}: 1:1 대화·DM`);
     // ShareBox·ApprovalDialog(공유 답장 단추)는 사전의 chat.shareBox.share 로 그려요(ko 는 shareLabel 로 지어서, 소스를 사전 글로 풀면 같은 글이 보임)
     // core/i18n/ko/ai.mjs: 질문 창(AskPanel)의 [채널에 공유]는 늘 채널 목록으로 보내는 단추라 사전에 그대로 둠(ai.ask.share)
     if (!['src/components/ShareBox.jsx', 'src/dialogs/ApprovalDialog.jsx'].includes(f) && !/(^|\/)i18n\/ko\/ai\.mjs$/.test(f)) assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
@@ -338,4 +336,80 @@ test('작업 공간의 일을 하는 쪽은 "내 에이전트"(my agent): 진행
   assert.equal(koT('chat.room.agentWork', { agent: koT('chat.room.agentOf', { name: '가온' }), text: koT('chat.room.researching') }), '가온님의 에이전트가 조사하고 있어요');
   assert.equal(pick(ko, 'chat.room.myAgent'), '내 에이전트');
   assert.equal(pick(en, 'chat.room.myAgent'), 'My agent');
+});
+
+// 동작 이름(docs/glossary.md "동작 이름과 아이콘", U-009·U-012): 사전 값(한국어·영어)에 쓰지 않는 말이 없어요.
+// 사전 값은 화면 글 그대로라 키마다 봐요. 검색 낱말(.kw.·settings.keys.)은 옛 말로도 찾게 두는 자리라, 설치 스크립트(server.install.)는 글자까지 고정한 스크립트(server/test/installLocale)라 빼요.
+// 승인 방식·항상 승인(권한 방식·계속 허용 등)은 승인 화면 작업 묶음에서 바꾸므로 여기 넣지 않아요.
+const DICT_KO_BANNED = [
+  [/새로 고침|다시 불러오|다시 읽|새로 읽/, '새로고침·다시 시도'],
+  [/지울까요|지웠|지워|지운(?! 줄)|지울 |지우지|지우면|지우려|(?<!(필터|검색|검색어|모두|’) )지우기/, '삭제(입력칸·검색어·필터를 비우는 단추만 지우기)'],
+  [/(?<!첫 )채널 만들기|작업 맡기기|작업으로 맡기기|즐겨찾는 그룹|하위 워크스페이스 만들기|서비스 봇 만들기/, '새 채널·새 작업·새 작업으로 시작·새 그룹·새 워크스페이스·새 서비스 봇'],
+  [/계정 전환|다른 계정 추가|계정 더하기|다른 계정 더하기|다른 계정으로 로그인/, '계정 추가·계정 바꾸기'],
+  [/서버 관리자/, '앱 관리자'],
+  [/가입 승인 목록|가입 승인을 기다리는 사람/, '가입 신청'],
+  [/에이전트 제공자|에이전트 플랫폼|에이전트 선택 안 함/, '플랫폼·플랫폼 안 정함'],
+  [/채널 봇/, '입장 인사·매크로·채널 도우미'],
+  [/개인 작업/, '에이전트 작업'],
+  [/개선 요청/, '의견 보내기·받은 의견'],
+  [/^내 기기$/, '로그인한 기기'],
+  [/스레드에서 답하기|본문 복사|에게 답장/, '스레드에 답글·복사·인용 답장'],
+  [/메일 확인|이메일 확인/, '이메일 인증'],
+  [/(?<!인증)번호 다시 받기|비밀번호 한 번 더|한 번 더 입력|두 칸이 (서로 )?달라요/, '인증번호 다시 받기·비밀번호 확인·비밀번호가 서로 달라요'],
+  [/합니다|됩니다/, '해요체'],
+];
+const DICT_EN_BANNED = [
+  [/\bReload/, 'Refresh·Try again'],
+  [/server admin/i, 'app admin'],
+  [/channel bot/i, 'Welcome message and macros·Channel helper'],
+  [/AI provider|agent provider|agent platform/i, 'platform'],
+  [/favorites? group/i, 'group'],
+  [/add another account|sign in with another account/i, 'Add account·Switch account'],
+  [/improvement request/i, 'feedback'],
+  [/read again/i, 'Refresh·Try again'],
+];
+// 까닭이 있는 자리: 키 → 까닭
+const DICT_ALLOWED = new Map([
+  ['ko:bots.handoff.oldTaskNote', '없어진 옛 기능 이름을 알려 주는 글'],
+  ['ko:main.aiCommands.desc.goal', '작업 목표를 비우는 명령(입력을 비우는 뜻)'],
+  ['en:desktop.menu.reload', '개발 메뉴의 창 다시 불러오기(Electron role)'],
+  ['en:mail.resetDoneBody', '메일의 "Oh! About 운영자"(server admin, 방의 이름 표)'],
+  ['en:mail.htmlDoneNotMe', '메일의 "Oh! About 운영자"(server admin, 방의 이름 표)'],
+]);
+const CLEAR_ONLY = /^(지우기|모두 지우기|‘\{q\}’ 지우기)$/; // 입력칸·검색 기록·검토 목록을 비우는 단추
+const dictHits = (lang, dict, rules) => {
+  const out = [];
+  const visit = (o, path) => { for (const [k, v] of Object.entries(o)) {
+    const key = path ? `${path}.${k}` : k;
+    if (v && typeof v === 'object' && !Array.isArray(v)) { visit(v, key); continue; }
+    if (/\.kw\.|^settings\.keys\.|^server\.install\./.test(key) || DICT_ALLOWED.has(`${lang}:${key}`)) continue;
+    const text = typeof v === 'function' ? String(v) : Array.isArray(v) ? v.join('\n') : String(v);
+    if (lang === 'ko' && CLEAR_ONLY.test(text)) continue;
+    for (const [re, use] of rules) if (re.test(text)) out.push(`${lang}:${key} ${re} → ${use} | ${text.slice(0, 100)}`);
+  } };
+  visit(dict, '');
+  return out;
+};
+test('동작 이름: 한국어·영어 사전 값에 쓰지 않는 말(새로 고침·지우기·채널 만들기·계정 전환·서버 관리자·채널 봇 등)이 없음', async () => {
+  const { default: ko } = await import('../core/i18n/ko/index.mjs');
+  const { default: en } = await import('../core/i18n/en/index.mjs');
+  assert.deepEqual([...dictHits('ko', ko, DICT_KO_BANNED), ...dictHits('en', en, DICT_EN_BANNED)], []);
+  // 예외 키가 실제로 있어요(키가 없어지면 표에서도 빼요)
+  const pick = (d, k) => k.split('.').reduce((o, x) => o?.[x], d);
+  for (const k of DICT_ALLOWED.keys()) { const [lang, key] = k.split(':'); assert.ok(pick(lang === 'ko' ? ko : en, key) !== undefined, k); }
+  // 대표 값
+  assert.equal(pick(ko, 'misc.pullFail'), '새로고침하지 못했어요.');
+  assert.equal(pick(en, 'misc.pullFail'), "Couldn't refresh.");
+  assert.equal(pick(ko, 'misc.pull.busy'), '새로고침하는 중');
+  assert.equal(pick(ko, 'chat.desk.reload'), '새로고침');
+  assert.equal(pick(ko, 'nav.rail.addAccount'), '계정 추가');
+  assert.equal(pick(ko, 'nav.rail.approvals'), '가입 신청');
+  assert.equal(pick(ko, 'room.bot.title'), '입장 인사·매크로');
+  assert.equal(pick(ko, 'system.roomBot.name'), '채널 도우미');
+  // 검사가 실제로 잡는지
+  const probe = (re, s) => re.test(s);
+  assert.ok(probe(DICT_KO_BANNED[1][0], '그룹 지우기') && probe(DICT_KO_BANNED[1][0], '메모를 지웠어요.') && !probe(DICT_KO_BANNED[1][0], '검색어 지우기') && !probe(DICT_KO_BANNED[1][0], '{path}(지운 줄)'));
+  assert.ok(probe(DICT_KO_BANNED[2][0], '새 채널 만들기') && !probe(DICT_KO_BANNED[2][0], '첫 채널 만들기'));
+  assert.ok(probe(DICT_KO_BANNED[13][0], '번호 다시 받기 {n}초') && !probe(DICT_KO_BANNED[13][0], '인증번호 다시 받기 ({n}초)'));
+  assert.ok(CLEAR_ONLY.test('지우기') && !CLEAR_ONLY.test('그룹 지우기'));
 });
