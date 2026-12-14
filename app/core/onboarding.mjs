@@ -22,7 +22,7 @@ export const MAC_FLOWS = Object.freeze({
   device: ['agents', 'notify', 'done'],
 });
 export const PHONE_FLOWS = Object.freeze({
-  full: ['push', 'profile', 'look', 'notify'],
+  full: ['push', 'profile', 'look', 'notify', 'consent'],
   device: ['push'],
 });
 

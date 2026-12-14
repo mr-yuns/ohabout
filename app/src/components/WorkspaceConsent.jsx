@@ -1,0 +1,140 @@
+import React, { useRef, useState } from 'react';
+import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../../electron/agentPlatforms.mjs';
+import { exactGrant, hasGrant, providerName, spaceEligible } from '../lib/botConsent.js';
+import { useT } from '../lib/i18n.jsx';
+import { agentIconOf } from '../lib/agentCatalog.js';
+import AgentIcon from './AgentIcon.jsx';
+import './WorkspaceConsent.css';
+
+const terminal = AGENT_PLATFORMS.filter((p) => p.connect === 'terminal');
+const scopes = ['bot', 'service', 'workspace', 'game'];
+const eligible = (r) => r.joined !== false && spaceEligible({ roomId: r.id, scope: 'bot' }, r);
+
+// Selection chooses which providers to edit. Only the switches below grant access.
+export function ProviderPicker({ ui, selected, onChange, disabled, multiple = true, hideDisclosure = false }) {
+  const { t } = useT();
+  const { Section, Button, Check } = ui;
+  const [open, setOpen] = useState(false);
+  const [showTerminal, setShowTerminal] = useState(false);
+  const names = selected.map(providerName);
+  const all = selected.length === CHAT_PLATFORM_IDS.length;
+  const title = all ? t('composer.permissions.allSelected', { count: names.length }) : names.length === 0 ? t('composer.permissions.choose')
+    : names.length <= 2 ? names.join(', ') : t('composer.permissions.more', { name: names[0], count: names.length - 1 });
+  return <Section title={t('composer.permissions.catalog', { count: CHAT_PLATFORM_IDS.length, total: AGENT_PLATFORMS.length })} footer={multiple && !hideDisclosure ? t('composer.permissions.disclosure') : null}>
+    <Button expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>{title}</Button>
+    {open && multiple && <Button disabled={disabled} onClick={() => onChange(all ? [] : [...CHAT_PLATFORM_IDS])}>
+      {t(all ? 'composer.permissions.deselect' : 'composer.permissions.select')}
+    </Button>}
+    {open && <div className="wc-platforms">{CHAT_PLATFORM_IDS.map((id) => <Check key={id} label={providerName(id)} disabled={disabled}
+      icon={<AgentIcon icon={agentIconOf(id)} label={providerName(id)} size={18} />} checked={selected.includes(id)}
+      onChange={(checked) => {
+        if (multiple) onChange(checked ? [...selected, id] : selected.filter((p) => p !== id));
+        else { onChange([id]); setOpen(false); }
+      }} />)}</div>}
+    {open && !!terminal.length && <Button expanded={showTerminal} disabled={disabled} onClick={() => setShowTerminal(!showTerminal)}>
+      {t('composer.permissions.terminal', { count: terminal.length })}
+    </Button>}
+    {open && showTerminal && <div className="wc-platforms wc-terminal">
+      {terminal.map(({ id }) => <Button key={id} disabled>{providerName(id)}</Button>)}
+    </div>}
+  </Section>;
+}
+
+function PermissionsRow({ ui, title, state, expanded, expand, save, disabled }) {
+  const { t } = useT();
+  const { Switch, Button } = ui;
+  const { items, on, room, covered } = state;
+  function control(name, scope) {
+    const list = scope ? items.filter((g) => g.scope === scope) : items;
+    const count = list.filter((g) => on.has(g)).length;
+    const checked = !!list.length && count === list.length;
+    const partial = !checked && (count > 0 || (scope ? covered.has(scope) : covered.size > 0));
+    const change = (allowed) => save(list.map((g) => ({ ...g, allowed })));
+    const actions = <>
+      {!scope && <Button compact expanded={expanded} label={t('composer.permissions.details', { name })}
+        onClick={expand}>{t(expanded ? 'composer.permissions.close' : 'composer.permissions.uses')}</Button>}
+      {partial && <Button compact label={t('composer.permissions.stop', { name })} disabled={disabled}
+        onClick={() => change(false)}>{t('composer.permissions.off')}</Button>}
+    </>;
+    return <Switch key={scope || 'all'} label={name} nested={!!scope} checked={checked} disabled={disabled}
+      hint={partial ? t('composer.permissions.partial') : undefined}
+      onChange={change} actions={!scope || partial ? <span className="wc-actions">{actions}</span> : null} />;
+  }
+  return <>
+    {control(room ? '# ' + title : title)}
+    {expanded && scopes.map((scope) => control(t('composer.consent.scope.' + scope), scope))}
+  </>;
+}
+
+function permissions(room, providers, spaceId, grants, covered = new Set()) {
+  const target = room ? { roomId: room.id } : { spaceId };
+  const items = providers.flatMap((provider) => scopes.map((scope) => ({ ...target, scope, provider, version: 1 })));
+  const on = new Set(items.filter((item) => room ? hasGrant(grants, item) : exactGrant(grants, item)));
+  return { room, items, on, covered };
+}
+
+// The server returns the effective list after every change, including channels retained on a partial opt-out.
+export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, onChange, roomId, spaceId, busy }) {
+  const { t } = useT();
+  const { Section, Select } = ui;
+  const [picked, setPicked] = useState(null);
+  const [chosen, setChosen] = useState(null);
+  const [open, setOpen] = useState(null);
+  const saving = useRef(false);
+  const joined = rooms.filter(eligible);
+  const active = roomId && joined.find((r) => r.id === roomId);
+  const options = spaces.filter((s) => Number.isSafeInteger(s.id) && s.id > 0 && s.joined !== false && !s.deleted);
+  const id = active?.spaceId || options.find((s) => s.id === picked)?.id
+    || options.find((s) => s.id === spaceId)?.id || options[0]?.id || joined[0]?.spaceId;
+  if (!id || (roomId && !active)) return <Section footer={t('composer.permissions.empty')} />;
+  const workspace = options.find((s) => s.id === id);
+  const channels = joined.filter((r) => r.spaceId === id && r.id !== active?.id);
+  if (active) channels.unshift(active);
+  // A single channel opt-out can split a workspace into thousands of explicit grants.
+  // Check each channel against only its own rows and this workspace.
+  const perChannel = new Map(channels.map((r) => [r.id, []]));
+  const whole = [];
+  for (const g of grants || []) {
+    if (g.spaceId === id) whole.push(g);
+    else perChannel.get(g.roomId)?.push(g);
+  }
+  const first = grants?.find((g) => scopes.includes(g.scope) && CHAT_PLATFORM_IDS.includes(g.provider)
+    && (g.spaceId === id || perChannel.has(g.roomId)))?.provider || CHAT_PLATFORM_IDS[0];
+  const providers = chosen ?? [first];
+  const disabled = !!busy || !Array.isArray(grants);
+  const children = channels.map((room) => permissions(room, providers, id, perChannel.get(room.id).concat(whole)));
+  const covered = new Set(children.flatMap(({ on }) => Array.from(on, (g) => g.scope)));
+  const parent = permissions(null, providers, id, whole, covered);
+  const count = children.filter(({ items, on }) => items.length && on.size === items.length).length;
+  const partial = children.filter(({ on }) => on.size).length - count;
+
+  async function save(changes) {
+    if (saving.current || disabled || !changes.length) return;
+    saving.current = true;
+    setChosen(providers);
+    try { await onChange(changes); } catch { /* The owning settings screen shows the failure. */ }
+    finally { saving.current = false; }
+  }
+
+  const row = (key, title, state) => <PermissionsRow key={key} ui={ui} title={title} state={state}
+    expanded={open === key} expand={() => setOpen(open === key ? null : key)}
+    save={save} disabled={disabled || !providers.length} />;
+
+  return <div className="workspace-consent" aria-busy={disabled}>
+    {!active && options.length > 1 && <Section>
+      <Select label={t('composer.permissions.space')} value={id} disabled={disabled}
+        options={options.map((s) => ({ value: s.id, label: s.name || '#' + s.id }))}
+        onChange={(value) => { setPicked(Number(value)); setOpen(null); }} />
+    </Section>}
+    <ProviderPicker ui={ui} selected={providers} onChange={setChosen} disabled={disabled} />
+    {!!providers.length && <>
+      <Section title={t('composer.permissions.selectedSpace', { name: workspace?.name || '#' + id })} footer={t('composer.permissions.coverage')}>
+        {row('space', t('composer.permissions.allChannels'), parent)}
+      </Section>
+      {!!channels.length && <Section title={t('composer.permissions.count', { count, partial, total: channels.length })}
+        footer={t('composer.permissions.exclude')}>
+        {children.map((entry) => row(entry.room.id, entry.room.title || '#' + entry.room.id, entry))}
+      </Section>}
+    </>}
+  </div>;
+}

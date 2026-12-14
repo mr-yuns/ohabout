@@ -26,6 +26,7 @@ import { distinctInitials } from '@app/lib/format.js';
 import { botNameOf } from '@core/botName.mjs';
 import { newCid } from '@app/lib/outbox.js';
 import LoadingText from '@app/components/LoadingText.jsx';
+import { postActivity, requestGameConsent } from './aiConsent.js';
 import './games.css';
 
 const GAME_ICON = { wheel: 'Wheel', dice: 'Dice', ticket: 'Ticket', hand: 'Hand', ladder: 'Ladder', chain: 'Chain', choseong: 'Choseong', quiz: 'Quiz', twenty: 'Twenty', pinball: 'Pinball', omok: 'Omok', liar: 'Liar', mafia: 'Mafia' };
@@ -107,7 +108,17 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
   const fair = fairness(game);
   const left = live && !mod?.hideTimer ? remainingMs(game, now) : null;
   const total = mod?.turnMsOf?.(game) || mod?.turnMs || 30000;
-  const api = (...a) => room.api(...a);
+  const api = async (method, path, body) => {
+    if (method === 'POST' && path.startsWith(`/api/rooms/${game.roomId}/games/${game.id}/`)) {
+      await requestGameConsent(room, game, path.split('/').pop(), body, [...(people?.values() || [])], toast);
+    }
+    return room.api(method, path, body);
+  };
+  async function resume() {
+    if (!await requestGameConsent(room, game, 'resume', null, [], toast)) return;
+    const latest = await refreshGame(api, game.roomId, game.id);
+    if (latest?.consentRequired) toast?.(t('composer.consent.gamePending'), 'info');
+  }
   // 끝·취소된 카드는 수 기록을 한 번 받아 다시 계산해요(발에 "공정성 확인됨 ✓", Mac 과 같음).
   // 핀볼 경주: 진행 중이면 서버 시계와 차이를 재 둬요(Mac 과 같음)
   useEffect(() => {
@@ -183,10 +194,16 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
         </div>
         {game?.referee ? (
           <div className="game-ref"><span>{t(isSecretGame(meta.type) ? 'games.gameUi.host' : 'games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" /><b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: people?.get?.(game.referee.userId)?.botAlias }, t)}</b>
-            {game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') ? <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span> : null}</div>
+            {!game.consentRequired && game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') ? <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span> : null}</div>
         ) : null}
       </div>
       <div className="game-body">
+        {live && game.consentRequired && game.referee && LIVE_STATUSES.includes(game.status) ? <>
+          <p className="word-note" role="status">{t('composer.consent.gamePending')}</p>
+          {canPost && <Busy className="btn sm" disabled={!!busy} onClick={resume} onError={(err) => toast?.(errorText(err), 'bad')}>
+            {t('composer.consent.gameResume')}
+          </Busy>}
+        </> : null}
         {!game && !preview ? <div className="game-sk" aria-hidden="true"><span className="sk" /><span className="sk" /></div>
           : preview ? <p className="game-line">{gamePreviewLine(meta)}</p>
             : game.status === 'cancelled' && !game.startedAt ? <p className="game-line">{cancelLine(game)}</p>
@@ -368,10 +385,9 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
     if (req.error) { setError(req.error); return; }
     try {
       const body = { kind: 'chat', body: '', game: req.game, clientId: cid.current };
-      if (submit) await submit(body);
-      else await room.api('POST', `/api/rooms/${roomId}/messages`, body);
+      const ready = submit ? await submit(body) : await postActivity(room, roomId, body, members, toast);
       onPosted?.();
-      toast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: gameName(type), wheel }) : t('games.gameUi.setup.toastRecruit', { name: gameName(type) }), 'ok');
+      if (ready !== false) toast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: gameName(type), wheel }) : t('games.gameUi.setup.toastRecruit', { name: gameName(type) }), 'ok');
       onClose();
     } catch (e) {
       setError(gamePostError(e));

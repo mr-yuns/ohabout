@@ -349,7 +349,7 @@ test('검토 1: 게임 심판·요약도 같은 검사를 거쳐요(심판은 �
   o.botOthersAllowedFresh = async () => true;
   o.runners = { claude: async () => ({ text: `\`\`\`ohabout-game\n{"verdict":"accept","comment":"좋아요"}\n\`\`\`\n${OAT.match(/.{1,8}/g).join('\n')}` }) };
   const job = { id: 4, task: 'judge_word', input: { word: '기차', first: false, startsWith: ['기'], history: [], rules: '명사' } };
-  o.conn = { api: async (m, p, b) => { calls.push([m, p, b]); if (p.endsWith('/job')) return { job, ai: 'claude' }; if (p.endsWith('/messages/2')) return { message: { id: 2 } }; return { ok: true }; } };
+  o.conn = { api: async (m, p, b) => { calls.push([m, p, b]); if (p.endsWith('/job')) return { job, ai: 'claude', gameAuthors: [7] }; if (p.endsWith('/ai-consents?provider=claude')) return { gameAuthors: [7] }; if (p.endsWith('/messages/2')) return { message: { id: 2 } }; return { ok: true }; } };
   o.gameJob(3, { gameId: 2, jobId: 4 });
   for (let i = 0; i < 100 && !calls.some(([, p, b]) => p.endsWith('/judge-claim') && b?.release); i++) await new Promise((r) => setTimeout(r, 5));
   assert.ok(!calls.some(([m, p]) => m === 'POST' && /\/judge$/.test(p)), '판정을 보내지 않아요');

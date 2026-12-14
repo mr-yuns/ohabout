@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { Content } from '../electron/content.mjs';
 import { passwordRequestKind } from '../core/account.mjs';
 
@@ -71,4 +72,26 @@ test('AI consent updates transmit only the selected metadata on the exact PUT ro
   assert.deepEqual(await content.seal('PUT', path, { clear: true, note: 'private' }), { clear: true });
   await assert.rejects(content.seal('POST', path, { clear: true }), { code: 'not_sealed' });
   await assert.rejects(content.seal('PUT', path + '/extra', { clear: true }), { code: 'not_sealed' });
+});
+
+test('space consent strips effective room IDs and rejects ambiguous grant targets', async () => {
+  const content = new Content({});
+  const choice = { provider: 'codex', scope: 'game', spaceId: 31, version: 1, allowed: true };
+  const path = '/api/me/ai-consents';
+  assert.deepEqual(await content.seal('PUT', path, { ...choice, roomIds: [88], body: 'private' }), choice);
+  await assert.rejects(content.seal('PUT', path, { ...choice, roomId: 88 }), { code: 'not_sealed' });
+});
+
+test('batch permission writes expose only grant fields and reject mixed targets and clear', async () => {
+  const content = new Content({});
+  const path = '/api/me/ai-consents';
+  const changes = ['bot', 'game', 'workspace', 'service'].map(scope => ({
+    scope, version: 1, provider: 'codex', roomId: 88, allowed: false,
+  }));
+  const extras = changes.map(g => ({ ...g, body: 'private', roomIds: [91] }));
+  assert.deepEqual(await content.seal('PUT', path, { changes: extras }), { changes });
+  const all = CHAT_PLATFORM_IDS.flatMap((provider) => changes.map((g) => ({ ...g, provider })));
+  assert.deepEqual(await content.seal('PUT', path, { changes: all }), { changes: all });
+  for (const body of [{ changes, clear: true }, { changes: [null] }, { changes: [] }, { changes: [...all, extras[0]] },
+    { changes: [{ ...changes[0], spaceId: 55 }] }]) await assert.rejects(content.seal('PUT', path, body), { code: 'not_sealed' });
 });

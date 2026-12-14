@@ -90,3 +90,10 @@ test('이 기기 기록 정리와 이어 하기 진행', () => {
   assert.deepEqual(resumeProgress('device', 'notify'), { total: 2, done: 1, next: 'notify' });
   assert.deepEqual(accountAfter(done, { done: false }, now), { v: 1, profile: true, look: true, done: false, at: '2026-12-06T09:00:00.000Z' });
 });
+
+test('phone onboarding resumes optional consent without assuming it is granted', () => {
+  assert.equal(PHONE_FLOWS.full.at(-1), 'consent');
+  assert.equal(cleanSetupPhone({ flow: 'full', step: 'consent' }).step, 'consent');
+  assert.equal(cleanSetupPhone({ flow: 'device', step: 'consent' }).step, '');
+  assert.deepEqual(PHONE_FLOWS.device, ['push']);
+});

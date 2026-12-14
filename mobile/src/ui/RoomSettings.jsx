@@ -12,6 +12,7 @@ import { cleanLinks } from '@app/lib/roomLink.js';
 import { GUIDE_MAX, readGuideFiles } from '@app/lib/guideFile.js';
 import { LOCKED_LONG } from '@app/lib/locked.js';
 import { AutoTextarea, Busy, ConfirmSheet, ErrorState, Header, Icon, Sheet, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import AiConsentSettings from './AiConsentSettings.jsx';
 import RoomBotSection from './RoomBotSettings.jsx';
 import './roomSettings.css';
 
@@ -281,6 +282,13 @@ function SettingsForm({ c, snap, roomId, onSaved }) {
         </section>
         {/* 채널 봇(Mac 채널 설정과 같은 자리: 봇 지침 바로 아래, RoomBotSettings.jsx). 칸마다 바로 저장해요. */}
         <RoomBotSection c={c} roomId={roomId} />
+        <section className="field">
+          <h2 className="field-label">{t('composer.consent.heading')}</h2>
+          <span className="field-hint">{t('mobile.aiPermissions.autoSave')}</span>
+          <AiConsentSettings key={`${c.room.epoch}:${c.user.id}:${roomId}`} session={c.room} user={c.user} workspaceOnly
+            rooms={c.rooms.some((r) => r.id === roomId) ? c.rooms : [...c.rooms, { ...room, id: roomId, joined: true }]}
+            spaces={c.spaces} roomId={roomId} spaceId={room.spaceId} />
+        </section>
         {hasContext || hasHistory ? (
           <div className="rs-switches">
             {hasContext ? (

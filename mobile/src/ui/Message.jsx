@@ -26,6 +26,7 @@ import { roomBotPost, systemLine } from '@core/systemText.mjs';
 import { messageText } from '@core/l10n.mjs';
 import { parseActivityDraft } from '@app/lib/activityDraft.js';
 import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
+import { postActivity } from './aiConsent.js';
 import { GameCard } from './Game.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { PollCard } from './Poll.jsx';
@@ -287,7 +288,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
   // 제안을 읽지 못한 블록(깨짐·여러 개)은 본문을 그대로 그리고, 마크다운이 블록 자리에 "투표 제안" 같은 짧은 표시를 보입니다.
   const parsedActivity = !m.deleted && !m.locked ? parseActivityDraft(m.body) : null;
   const activityPreview = parsedActivity?.kind ? parsedActivity : null;
-  const activityPost = canPublishActivity && (m.authorIsAi || m.authorId === me.id) ? (payload) => room.api('POST', `/api/rooms/${roomId}/messages`, payload) : null;
+  const activityPost = canPublishActivity && (m.authorIsAi || m.authorId === me.id) ? (payload) => postActivity(room, roomId, payload, [...(people?.values() || [])], toast) : null;
   // 왼쪽으로 밀어 답장: 길게 눌러 여는 메뉴의 "답장(인용)"과 같은 글에서만. 답장 지점을 넘을 때 가볍게 한 번 진동합니다.
   const swipe = useRef(null);
   const swipeOk = !!onReply && !inThread && !pending && replyable(m);

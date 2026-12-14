@@ -476,6 +476,7 @@ export default {
   commit_expired: "The preparation time ran out. Please try again in a moment.",
   bad_game_12: "Please check the referee.",
   referee_unavailable: "Only members whose bot isn't resting can be the referee.",
+  game_consent_required: 'The referee bot owner and everyone whose input is used must consent to sharing game data.',
   referee_off: (p) => `This person doesn't allow other people to call their bot in ${here(p.room)}.`,
   judge_limit: "The judging limit was exceeded.",
   referee_off_2: (p) => `The referee turned off bot calls from other people in ${here(p.room)}.`,

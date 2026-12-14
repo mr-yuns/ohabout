@@ -1,5 +1,6 @@
 /* 채널 설정 화면(RoomSettings.jsx): 칸 사이 16, 칸 이름은 채널 만들기 화면과 같은 .field-label, 고르기는 같은 .preset-card */
 .rs-body { display: flex; flex-direction: column; gap: 16px; padding: 12px calc(var(--gut) + var(--right)) 24px calc(var(--gut) + var(--left)); }
+.rs-body > * { flex-shrink: 0; }
 .rs-body .field-label { margin: 0; }
 .rs-body .field-label small { font-weight: 500; color: var(--sub); }
 .rs-body .field > .preset-cards { margin-top: 4px; }

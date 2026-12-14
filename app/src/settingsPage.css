@@ -287,3 +287,16 @@
 .set-body .mini-label .set-bulk { margin-left: auto; }
 .set-body .mini-label:has(.set-bulk) { display: flex; align-items: center; gap: 6px; }
 .set-body .set-bulk-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+
+/* Share the settings row rhythm with onboarding and channel dialogs. */
+:is(.set-body, .modal-body) > .workspace-consent { display: contents; }
+.set-permissions { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.set-permissions > h3 { font-size: var(--fs-body); font-weight: 600; }
+.set-permissions > .set-row-desc { max-width: none; }
+.set-permissions .set-purpose { padding-inline-start: var(--sp-4); }
+.set-permissions .set-title-wrap { min-width: 0; overflow-wrap: anywhere; }
+.set-permissions .set-ctl { flex: none; }
+.set-permissions .set-row-btn .grow { white-space: normal; overflow-wrap: anywhere; }
+.set-permissions .set-row-btn .pick-box { position: static; flex: none; }
+.set-permissions .wc-platforms { max-height: min(300px, 42vh); overflow-y: auto; overscroll-behavior: contain; }
+.set-permissions .set-row-btn:disabled { cursor: default; opacity: .55; }

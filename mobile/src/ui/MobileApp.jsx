@@ -117,7 +117,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const setSpace = useCallback((id) => { setSpaceSelId(id); writeSpaceSel(room.prefs, user?.id, id); }, [room, user?.id]);
   const botMovedNotice = useCallback(() => toast(t('bots.core.othersMoved'), 'info'), [toast]);
   const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id, onNotice: botMovedNotice });
-  // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
+  // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림 → 에이전트 동의. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
   const setupKey = user?.id ? `setupPhone.${user.id}` : '';
   const [setupRec, setSetupRec] = useState(null);
   const [setupOpen, setSetupOpen] = useState(null); // { flow, step, replay }
@@ -469,7 +469,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
             </HeaderStatusContext.Provider>
           )} />
           {/* 뒤에 남은 수: 승인 요청 화면(서비스 봇 요청은 빼고 셈)과 같은 묶음에서 세요. 전에는 서비스 봇 요청까지 세어 '4건 기다리는 중' 화면에서 '뒤에 6건 더'로 보였어요. */}
-          <AiConsentPrompt room={room} userId={user.id} rooms={rooms} toast={toast} />
+          <AiConsentPrompt room={room} userId={user.id} rooms={rooms} spaces={spaces} toast={toast} />
           <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.filter((x) => !x.svcBot === !approvals.current?.svcBot).length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
           <InviteSheet
             user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}
@@ -481,7 +481,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           {/* 회사 기본 워크스페이스(OrgHome.jsx): 대표 회사 관리자가 아직 정하지 않았으면 꼭 정하게 해요(닫는 길 없음). 처음 설정 중에는 끝난 뒤에 떠요. */}
           {!setupOpen && org?.me?.orgRole === 'main' && org.isPublic !== true && 'homeSpace' in org && !org.homeSpace
             ? <OrgHomeGate room={room} org={org} toast={toast} onDone={() => refreshAll()} /> : null}
-          {setupOpen ? <Setup key={`${setupOpen.flow}-${setupOpen.replay}`} room={room} push={push} user={user} shared={shared.values} setShared={shared.set} flow={setupOpen.flow} step={setupOpen.step} onUser={setUser} onProgress={(p) => setupProgress({ ...p, info: p.info })} onFinish={setupFinish} toast={toast} /> : null}
+          {setupOpen ? <Setup key={`${user.id}-${setupOpen.flow}-${setupOpen.replay}`} room={room} rooms={rooms} spaces={spaces} spaceId={space?.id} listError={listState.problem} reloadList={loadList} push={push} user={user} shared={shared.values} setShared={shared.set} flow={setupOpen.flow} step={setupOpen.step} onUser={setUser} onProgress={(p) => setupProgress({ ...p, info: p.info })} onFinish={setupFinish} toast={toast} /> : null}
           {toastNode}
           {mdImage ? <ImageViewer src={mdImage.src} alt={mdImage.name} onClose={closeImage} /> : null}
         </div>

@@ -196,7 +196,7 @@ function Liar({ game, nameOf, face, meId, live, busy, send, b, joined, mine, mod
       ) : null}
       {running && p === 'guess' && st.liar === meId && live ? <Entry key="guess" autoFocus placeholder={t('games.secretUi.guessPlaceholder', { category: cat })} label={t('games.secretUi.word')} b={b} busy={busy} maxLength={30}
         onSend={(text) => send({ path: 'move', body: { kind: 'guess', data: { text } } }, 'entry')} /> : null}
-      {running && p === 'judging' ? <p className="secret-note" role="status"><Spin />{game.referee ? t('games.secretUi.judgingBot', { guess: st.guess, name: nameOf(game.referee.userId) }) : t('games.secretUi.judgingReferee', { guess: st.guess })}</p> : null}
+      {running && !game.consentRequired && p === 'judging' ? <p className="secret-note" role="status"><Spin />{game.referee ? t('games.secretUi.judgingBot', { guess: st.guess, name: nameOf(game.referee.userId) }) : t('games.secretUi.judgingReferee', { guess: st.guess })}</p> : null}
       {ended && st.votes?.length ? <p className="secret-note">{st.votes.map((v) => t(v.round === 2 ? 'games.secretUi.tallyAgain' : 'games.secretUi.tally', { list: Object.entries(v.counts).sort((a, c) => c[1] - a[1]).map(([id, n]) => `${nameOf(Number(id))} ${n}`).join(' · ') })).join(' / ')}</p> : null}
     </>
   );

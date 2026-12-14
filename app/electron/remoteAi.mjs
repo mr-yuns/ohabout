@@ -1,3 +1,4 @@
+import { hasGrant } from '../core/aiGrant.mjs';
 // 원격 내 AI 의 Mac 쪽 실행기(docs/remote-ai.md): 같은 사용자의 폰이 방 서버를 거쳐 보낸 요청을 받아, 이 Mac 의 기존 실행 경로(홈 대화·채널의 내 AI·승인)로
 // 처리하고, 결과와 진행(스트리밍·도구 활동·끝·오류·승인 요청)을 폰으로 돌려보냅니다. 서버는 중계만 하고 내용은 모릅니다(app/core/remote.mjs 로 자기 잠금).
 //
@@ -639,8 +640,7 @@ export class RemoteAi {
       let result;
       try { result = await this.deps.aiConsents(); } catch { throw required(); }
       checkAccount();
-      const granted = (kind, id) => Array.isArray(result?.grants) && result.grants.some((g) =>
-        g?.provider === provider && g.version === 1 && g.scope === kind && g.roomId === id);
+      const granted = (scope, roomId) => hasGrant(result?.grants, { provider, scope, roomId, version: 1 });
       if (!granted(scope, roomId) || (hasImage && !granted('images', null))) throw required();
     };
     await verify();

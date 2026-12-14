@@ -617,9 +617,19 @@ export class Content {
       return { status, version, resolutionNote };
     }
     if (method === 'PUT' && p === '/api/me/ai-consents') {
-      if (body.clear === true) return { clear: true };
-      const { provider, scope, roomId, version, allowed } = body;
-      return { provider, scope, roomId, version, allowed };
+      const invalid = () => refuse('not_sealed', 'core.content.notSealed');
+      const fields = (item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw invalid();
+        const { provider, scope, roomId, spaceId, version, allowed } = item;
+        if (spaceId === undefined) return { provider, scope, roomId, version, allowed };
+        if (roomId !== undefined) throw invalid();
+        return { provider, scope, spaceId, version, allowed };
+      };
+      if (body.changes !== undefined) {
+        if (body.clear !== undefined || !Array.isArray(body.changes) || !body.changes.length || body.changes.length > 88) throw invalid();
+        return { changes: body.changes.map(fields) };
+      }
+      return body.clear === true ? { clear: true } : fields(body);
     }
     if (PLAIN_BODY.some(([allowed, re]) => allowed === method && re.test(p))) return body;
     throw refuse('not_sealed', 'core.content.notSealed');

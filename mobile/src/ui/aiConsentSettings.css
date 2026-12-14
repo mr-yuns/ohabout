@@ -1,0 +1,13 @@
+/* The onboarding and channel pages already supply the outer gutter. */
+.permission-inline { flex: none; min-width: 0; }
+.permission-inline .section { margin-inline: 0; }
+.workspace-consent .switch-row.nested { padding-inline-start: calc(2 * var(--sp-4)); }
+.workspace-consent .wc-actions { justify-content: end; max-width: 46%; }
+.workspace-consent .wc-actions .link-btn { padding-inline: var(--sp-1); }
+.workspace-consent .switch-row:has(.wc-actions) { padding-block: var(--sp-1); }
+.workspace-consent .switch-row .nav-text { overflow-wrap: anywhere; }
+.scroll.grouped > .workspace-consent { margin-block-start: 22px; }
+.sheet-items .permission-range { margin: var(--sp-3) 0; }
+.wc-platforms { max-height: min(42vh, 20rem); overflow-y: auto; overscroll-behavior: contain; }
+.wc-platforms .switch-row + .switch-row::before { content: ""; position: absolute; inset: 0 0 auto 54px; border-top: .5px solid var(--sep); }
+.workspace-consent .section-body > .switch-row:not(:has(.nav-lead)) + .switch-row::before { left: var(--sp-4); }

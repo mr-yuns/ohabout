@@ -20,23 +20,24 @@ test('① Mac 심판: 심판 허용을 끄면 일을 받아도 AI 를 돌리지 
   let runs = 0;
   const api = (selfAppointed) => async (m, p, b) => {
     calls.push([m, p.split('/').pop(), b]);
-    if (p.endsWith('/job')) return { job: { id: 3, task: 'judge_word', input: { word: '기차', first: false, startsWith: ['기'], history: [], rules: '명사' } }, ai: 'claude', selfAppointed };
+    if (p.endsWith('/job')) return { gameAuthors: [7], job: { id: 3, task: 'judge_word', input: { word: '기차', first: false, startsWith: ['기'], history: [], rules: '명사' } }, ai: 'claude', selfAppointed };
+    if (p.endsWith('/ai-consents?provider=claude')) return { gameAuthors: [7] };
     return { ok: true };
   };
   const run = async () => { runs++; return { text: '```ohabout-game\n{"verdict":"accept"}\n```' }; };
-  assert.equal(await runRefereeJob({ api: api(false), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a', allowed: () => false }), 'off');
+  assert.equal(await runRefereeJob({ ownerId: 7, api: api(false), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a', allowed: () => false }), 'off');
   assert.equal(runs, 0, 'AI 를 돌리지 않음');
   assert.deepEqual(calls.map((c) => c[1]), ['job'], '맡기(judge-claim)도 하지 않음 → 판정 한도에도 세지 않음');
   calls.length = 0;
-  assert.equal(await runRefereeJob({ api: api(true), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a', allowed: () => false }), 'sent', '내가 직접 내 AI 를 정한 판');
+  assert.equal(await runRefereeJob({ ownerId: 7, api: api(true), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a', allowed: () => false }), 'sent', '내가 직접 내 AI 를 정한 판');
   assert.equal(runs, 1);
-  assert.deepEqual(calls.map((c) => c[1]), ['job', 'judge-claim', 'judge']);
+  assert.deepEqual(calls.map((c) => c[1]), ['job', 'judge-claim', 'job', 'ai-consents?provider=claude', 'judge']);
   // 서버가 허용 꺼짐·심판 나감으로 맡기를 막으면 그만
   const refused = async (m, p) => {
-    if (p.endsWith('/job')) return { job: { id: 3, task: 'judge_word', input: { word: '기차', startsWith: ['기'], history: [], rules: '' } } };
+    if (p.endsWith('/job')) return { gameAuthors: [7], job: { id: 3, task: 'judge_word', input: { word: '기차', startsWith: ['기'], history: [], rules: '' } }, ai: 'claude' };
     throw Object.assign(new Error('꺼짐'), { code: 'referee_off', status: 409 });
   };
-  assert.equal(await runRefereeJob({ api: refused, run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'claimed');
+  assert.equal(await runRefereeJob({ ownerId: 7, api: refused, run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'claimed');
   assert.equal(runs, 1);
 });
 

@@ -1,16 +1,36 @@
-import React, { useEffect, useState } from 'react';
-import { Confirm, ErrorLine, LoadingText, Select } from '../ui.jsx';
+import React, { useContext, useEffect, useState } from 'react';
+import { BusyButton, ErrorLine, LoadingText, Modal } from '../ui.jsx';
+import { ConsentRooms, spaceLabel } from './BotConsent.jsx';
+import { workspaceConsentUi } from './WorkspaceConsentMac.jsx';
+import WorkspaceConsent, { ProviderPicker } from './WorkspaceConsent.jsx';
 import { useT } from '../lib/i18n.jsx';
-import { CHAT_PLATFORM_IDS } from '../../electron/agentPlatforms.mjs';
-import { botGrant, providerName, hasGrant, readGrants } from '../lib/botConsent.js';
+import { splitConfirmTitle } from '../lib/confirmText.js';
+import { separateGrants, botGrant, providerName, hasGrant, readGrants } from '../lib/botConsent.js';
 
-export default function BotConsentSettings({ rooms }) {
+// The same account permissions are available during setup, in settings and from a channel.
+export function WorkspaceConsentButton({ room }) {
   const { t } = useT();
+  const { rooms } = useContext(ConsentRooms);
+  const [open, setOpen] = useState(false);
+  const title = t('composer.consent.heading');
+  return <>
+    <button className="btn sm" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>{title}</button>
+    {open && <Modal title={title} desc={room?.title || t('composer.consent.note')} dirty={false} onClose={() => setOpen(false)}>
+      <BotConsentSettings rooms={rooms} workspaceOnly room={room} />
+    </Modal>}
+  </>;
+}
+
+export default function BotConsentSettings({ rooms, room, workspaceOnly = false }) {
+  const { t } = useT();
+  const { spaces, spaceId } = useContext(ConsentRooms);
+  const channels = room ? [...rooms.filter((r) => r.id !== room.id), { ...room, joined: true }] : rooms;
   const [grants, setGrants] = useState(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [roomId, setRoomId] = useState(null);
-  const [provider, setProvider] = useState('');
+  const [scope, setScope] = useState('context');
+  const [providers, setProviders] = useState([]);
   const [ask, setAsk] = useState(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -19,48 +39,78 @@ export default function BotConsentSettings({ rooms }) {
     return () => { live = false; };
   }, [attempt]);
 
-  const save = async (grant, allowed) => {
+  const save = async (changes, batch = true) => {
     setBusy(true);
     setError(false);
     try {
-      const rows = await readGrants(window.room.api, { ...grant, allowed });
+      const rows = await readGrants(window.room.api, batch ? { changes } : changes[0]);
       setGrants(rows);
-      if (hasGrant(rows, grant) !== allowed) setError(true);
+      if (changes.some((g) => hasGrant(rows, g) !== g.allowed)) setError(true);
     } catch { setError(true); }
     finally { setBusy(false); setAsk(null); }
   };
+  const changeOne = ({ provider, scope, roomId, spaceId, version }, allowed) =>
+    save([{ provider, scope, ...(spaceId ? { spaceId } : { roomId }), version, allowed }], false);
+  const separate = separateGrants(grants || [], rooms, spaces);
   const titles = new Map(rooms.map((r) => [r.id, r.title]));
   const roomLabel = (id) => [titles.get(id), '#' + id].filter(Boolean).join(' ');
-  const options = rooms.filter((r) => r.joined !== false && !r.archived).map((r) => ({ value: r.id, label: roomLabel(r.id) }));
-  const choice = provider && options.some((o) => o.value === roomId) && botGrant(provider, 'context', roomId);
+  const joined = rooms.filter((r) => r.joined !== false && !r.archived);
+  const hasDm = joined.some((r) => r.dm);
+  const options = joined.filter((r) => scope !== 'game' || r.dm).map((r) => ({ value: r.id, label: roomLabel(r.id) }));
+  const choices = options.some((o) => o.value === roomId)
+    ? providers.map((id) => botGrant(id, scope, roomId)).filter((g) => !hasGrant(grants, g)) : [];
+  const { Section, Select } = workspaceConsentUi;
   return <>
-    <h3>{t('composer.consent.heading')}</h3>
-    <p className="set-row-desc set-gdesc">{t('composer.consent.note')}</p>
+    {!workspaceOnly && <>
+      <h3>{t('composer.consent.heading')}</h3>
+      <p className="set-row-desc set-gdesc">{t('composer.consent.note')}</p>
+    </>}
     {error && <ErrorLine text={t('composer.consent.failed')} onRetry={() => { setError(false); setGrants(null); setAttempt(attempt + 1); }} />}
     {!grants && !error && <LoadingText />}
-    {grants && <div className="set-rows">
-      {grants.map((g) => (
-        <div key={JSON.stringify([g.provider, g.roomId, g.scope])} className="set-row">
+    {grants && <WorkspaceConsent ui={workspaceConsentUi} rooms={channels} spaces={spaces} roomId={room?.id} spaceId={room?.spaceId ?? spaceId}
+      grants={grants} onChange={save} busy={busy} />}
+    {grants && !workspaceOnly && !!separate.length && <div className="set-rows">
+      {separate.map((g) => (
+        <div key={JSON.stringify([g.provider, g.roomId, g.spaceId, g.scope])} className="set-row">
           <div className="set-title-wrap">
             <div className="set-title"><b>{providerName(g.provider)} · {t('composer.consent.scope.' + g.scope)}</b></div>
+            {g.spaceId && <p className="set-row-desc">{spaceLabel(t, spaces, g.spaceId)}</p>}
             {g.roomId && <p className="set-row-desc">{roomLabel(g.roomId)}</p>}
           </div>
-          <button type="button" className="btn sm" disabled={busy} onClick={() => save(g, false)}>{t('composer.consent.revoke')}</button>
+          <BusyButton className="btn sm" disabled={busy} onClick={() => changeOne(g, false)}>{t('composer.consent.revoke')}</BusyButton>
         </div>
       ))}
-      {!grants.length && <div className="set-row">{t('composer.consent.empty')}</div>}
-      {!!options.length && <div className="set-row stack">
-        <div className="set-title-wrap">
-          <div className="set-title"><b>{t('composer.consent.scope.context')}</b></div>
-          <p className="set-row-desc">{t('composer.consent.contextDesc')}</p>
-        </div>
-        <Select size="sm" className="set-select" disabled={busy} aria-label={t('composer.consent.channel')} placeholder={t('composer.consent.channel')} options={options} value={roomId} onChange={setRoomId} />
-        <Select size="sm" className="set-select" disabled={busy} aria-label={t('composer.consent.provider')} placeholder={t('composer.consent.provider')}
-          options={CHAT_PLATFORM_IDS.map((value) => ({ value, label: providerName(value) }))} value={provider} onChange={setProvider} />
-        <button type="button" className="btn sm" disabled={busy || !choice || hasGrant(grants, choice)} onClick={() => setAsk(choice)}>{t('composer.consent.allow')}</button>
-      </div>}
     </div>}
-    {ask && <Confirm title={t('composer.consent.contextAsk', { provider: providerName(ask.provider), room: roomLabel(ask.roomId) })}
-      confirmLabel={t('composer.consent.allow')} onClose={() => setAsk(null)} onConfirm={() => save(ask, true)} />}
+    {grants && !workspaceOnly && !!joined.length && <>
+      <Section title={hasDm ? undefined : t('composer.consent.scope.context')}
+        footer={t(scope === 'game' ? 'composer.consent.gameDesc' : 'composer.consent.contextDesc')}>
+        {hasDm && <Select label={t('composer.consent.scopeLabel')} disabled={busy} value={scope}
+          options={['context', 'game'].map((value) => ({ value, label: t('composer.consent.scope.' + value) }))}
+          onChange={(v) => { setScope(v); setRoomId(null); setProviders([]); }} />}
+        <Select label={t('composer.consent.channel')} options={options} value={roomId} disabled={busy}
+          onChange={(id) => { setRoomId(id); setProviders([]); }} />
+      </Section>
+      {roomId && <ProviderPicker hideDisclosure key={roomId} ui={workspaceConsentUi} selected={providers} onChange={setProviders} disabled={busy} />}
+      {roomId && <div className="set-ctl">
+        <BusyButton className="btn sm" disabled={busy || !choices.length} onClick={() => setAsk(choices)}>{t('composer.consent.allow')}</BusyButton>
+      </div>}
+    </>}
+    {ask && <ConfirmProviders choices={ask} room={roomLabel(ask[0].roomId)} onClose={() => setAsk(null)}
+      onAllow={() => save(ask.map((g) => ({ ...g, allowed: true })), ask.length > 1)} />}
   </>;
+}
+
+function ConfirmProviders({ choices, room, onClose, onAllow }) {
+  const { t } = useT();
+  const first = choices[0];
+  const provider = choices.length === 1 ? providerName(first.provider) : t('composer.permissions.provider');
+  const { q, sub } = splitConfirmTitle(t(first.scope === 'game' ? 'composer.consent.gameAsk' : 'composer.consent.contextAsk', { provider, room }));
+  return <Modal title={q} desc={sub} onClose={onClose} foot={<>
+    <button type="button" autoFocus data-autofocus className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+    <BusyButton className="btn primary" onClick={onAllow}>{t('composer.consent.allow')}</BusyButton>
+  </>}>
+    {choices.length > 1 && <ul className="set-rows boxed">
+      {choices.map((g) => <li className="set-row" key={g.provider}>{providerName(g.provider)}</li>)}
+    </ul>}
+  </Modal>;
 }

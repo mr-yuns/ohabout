@@ -13,6 +13,7 @@
 // - 설정 "다른 사람이 내 AI를 게임 심판으로 쓰기"를 껐으면 일을 받아도 AI 를 돌리지 않아요(allowed). 내가 직접 내 AI 를 심판으로 정한 판(selfAppointed)은 예외.
 //   서버도 같은 규칙으로 일을 보내지 않고 판을 멈춰요(games.js jobBlocked).
 
+import { isChatPlatform } from './agentPlatforms.mjs';
 import { replyLanguageRule } from './replyLanguage.mjs';
 
 export const REFEREE_RUN_MS = 40000; // 서버 마감(45초)보다 조금 짧게: 늦으면 멈춤으로 넘어가게
@@ -149,48 +150,73 @@ export function refereeSubmission(task, jobId, out) {
   return { path: 'judge', body: { job: jobId, verdict: out.verdict, ...(reason ? { data: { reason } } : {}) } };
 }
 
+const validId = (id) => Number.isSafeInteger(id) && id > 0;
+
+// 서버는 현재 판정에 쓰는 글의 작성자와 심판 주인을 함께 계산합니다.
+// 직접 지정한 판도 이 검사를 거치며, 작성자 정보가 없는 옛 서버에서는 실행하지 않아요.
+function validJob(data, ownerId) {
+  const authors = data?.gameAuthors;
+  return validId(ownerId) && validId(data?.job?.id) && data.job.input && !data.consentRequired &&
+    typeof data.ai === 'string' && isChatPlatform(data.ai) &&
+    Array.isArray(authors) && authors.every(validId) && authors.includes(ownerId);
+}
+
 /**
  * 심판 일 하나를 처리해요. api(method, path, body): 방 서버 호출(메인의 잠그기 계층을 거침),
  * run({ ai, prompt, system, signal }): 도구 없는 일회용 AI 실행 → { text }. fence: prompts.mjs 의 fence.
  * allowed(): 지금 내 설정의 심판 허용(켜짐 true, Promise 도 됨: 대화 값을 아직 모르면 서버에서 받아 봄). 기록·화면에 남기는 것은 없어요.
  * 돌려주는 값은 결과 종류뿐(시험·로그용): 'sent' | 'none' | 'off'(허용 꺼짐) | 'claimed' | 'unreadable' | 'rejected'
  */
-export async function runRefereeJob({ api, run, fence, roomId, gameId, signal, device = '', allowed = () => true }) {
+export async function runRefereeJob({ api, run, fence, roomId, gameId, ownerId, signal, device = '', allowed = () => true }) {
+  if (!validId(roomId) || !validId(gameId)) return 'none';
   const base = `/api/rooms/${roomId}/games/${gameId}`;
-  const { job, ai, selfAppointed } = await api('GET', `${base}/job`);
-  if (!job?.input) return 'none';
+  const data = await api('GET', `${base}/job`);
+  if (!data?.job?.input) return 'none';
+  if (!validJob(data, ownerId)) return 'off';
+  const { job, ai, selfAppointed } = data;
   // 심판 허용을 껐으면 AI 를 돌리지 않아요(내가 직접 정한 판은 예외). 맡지도 않아 판정 한도에도 세지 않아요.
   if (!selfAppointed && !(await allowed())) return 'off';
-  // 이 Mac 이 맡아요(같은 주인의 다른 Mac 이 먼저 맡았거나 판정 한도를 넘었으면 그만). 옛 서버(경로 없음 404)는 그대로 진행해요.
+  // 이 Mac 이 맡아요(같은 주인의 다른 Mac 이 먼저 맡았거나 판정 한도를 넘었으면 그만).
   if (device) {
     try {
-      await api('POST', `${base}/judge-claim`, { job: job.id, device });
+      await api('POST', `${base}/judge-claim`, { job: job.id, device, provider: ai });
     } catch (e) {
       if (['job_claimed', 'judge_limit', 'referee_off', 'referee_gone', 'stale_job', 'game_over', 'not_referee'].includes(e?.code)) return 'claimed';
-      if (e?.status !== 404) throw e;
+      if (e?.status === 404 || e?.code === 'consent_required') return 'off';
+      throw e;
     }
   }
   let sent = false;
   try {
-    sent = await runClaimed({ api, run, fence, roomId, gameId, base, job, ai, signal, device });
+    sent = await runClaimed({ api, run, fence, roomId, gameId, base, job, ai, ownerId, allowed, signal, device });
     return sent;
   } finally {
     // 보내지 못하고 끝나면 놓아요(같은 주인의 다른 Mac 이 이어 맡을 수 있게)
     if (device && sent !== 'sent') api('POST', `${base}/judge-claim`, { job: job.id, device, release: true }).catch(() => {});
   }
 }
-async function runClaimed({ api, run, fence, roomId, gameId, base, job, ai, signal, device }) {
+async function runClaimed({ api, run, fence, roomId, gameId, base, job, ai, ownerId, allowed, signal, device }) {
   let topic = '';
+  let topicAuthor;
   if (String(job.task).startsWith('make_')) {
     // 주제는 잠긴 카드 글(meta.game.topic)에만 있어요: 이 Mac 이 풀어 읽어요.
     const card = await api('GET', `/api/rooms/${roomId}/messages/${gameId}`).catch(() => null);
     topic = typeof card?.message?.meta?.game?.topic === 'string' ? card.message.meta.game.topic : '';
+    if (topic) topicAuthor = card.message.authorId;
   }
-  const prompt = refereePrompt(job.task, job.input, { fence, topic });
-  if (!prompt) return 'none';
   let note = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal?.aborted) return 'none';
+    // 맡기·카드 복호화·이전 시도 중 철회나 심판 교체가 가능하므로 매번 새 입력으로만 실행해요.
+    const current = await api('GET', `${base}/job`);
+    if (!validJob(current, ownerId) || current.ai !== ai || current.job.id !== job.id || current.job.task !== job.task) return 'off';
+    if (topic && !current.gameAuthors.includes(topicAuthor)) return 'off';
+    if (!current.selfAppointed && !(await allowed())) return 'off';
+    const grants = await api('GET', `/api/rooms/${roomId}/ai-consents?provider=${encodeURIComponent(ai)}`);
+    if (!Array.isArray(grants?.gameAuthors) || !current.gameAuthors.every((id) => grants.gameAuthors.includes(id))) return 'off';
+    if (signal?.aborted) return 'none';
+    const prompt = refereePrompt(job.task, current.job.input, { fence, topic });
+    if (!prompt) return 'none';
     const answer = await run({ ai, prompt: note ? `${prompt}\n\n${note}` : prompt, system: REFEREE_SYSTEM, signal });
     const sub = refereeSubmission(job.task, job.id, parseRefereeBlock(answer?.text));
     if (!sub) { note = '앞 답은 형식이 맞지 않았어요. 설명 없이 ```ohabout-game 블록 하나만 다시 쓰세요.'; continue; }
@@ -201,7 +227,7 @@ async function runClaimed({ api, run, fence, roomId, gameId, base, job, ai, sign
       // 이미 끝난 일(다른 Mac 이 먼저 판정, 게임이 끝남)이면 그만, 출제 모양이 틀렸으면 까닭을 붙여 한 번 더 만들어요.
       if (['stale_job', 'game_over', 'not_referee', 'job_claimed', 'judge_limit', 'referee_off', 'referee_gone'].includes(e?.code)) return 'none';
       if (e?.code !== 'bad_hidden' && e?.code !== 'bad_verdict') throw e;
-      note = `앞 결과를 서버가 받지 않았어요(${String(e.message || '').slice(0, 80)}). 규칙에 맞게 다시 만드세요.`;
+      note = '앞 결과를 서버가 받지 않았어요. 규칙에 맞게 다시 만드세요.';
     }
   }
   return note.startsWith('앞 답') ? 'unreadable' : 'rejected';

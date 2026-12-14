@@ -377,7 +377,7 @@ test('앱을 다시 켠 뒤 게임 심판 일: 대화 값을 아직 모르면 �
   assert.equal(await h.o.botOthersAllowedFresh(3), true, '서버의 대화 값(켬)이 앞섬');
   assert.ok(h.calls.some(([method, path]) => method === 'GET' && path.startsWith('/api/rooms/3')));
   const { runRefereeJob } = await import('../electron/gameReferee.mjs');
-  const api = async (method, path) => (path.endsWith('/job') ? { job: { id: 'j', input: { task: 'x' } }, ai: 'claude', selfAppointed: false } : (() => { throw Object.assign(new Error('그만'), { code: 'job_claimed' }); })());
-  assert.equal(await runRefereeJob({ api, run: async () => ({}), fence: (x) => x, roomId: 3, gameId: 1, device: 'd', allowed: async () => false }), 'off', 'Promise 도 받음');
-  assert.equal(await runRefereeJob({ api, run: async () => ({}), fence: (x) => x, roomId: 3, gameId: 1, device: 'd', allowed: async () => true }), 'claimed');
+  const api = async (method, path) => (path.endsWith('/job') ? { gameAuthors: [7], job: { id: 4, input: { task: 'x' } }, ai: 'claude', selfAppointed: false } : (() => { throw Object.assign(new Error('그만'), { code: 'job_claimed' }); })());
+  assert.equal(await runRefereeJob({ ownerId: 7, api, run: async () => ({}), fence: (x) => x, roomId: 3, gameId: 1, device: 'd', allowed: async () => false }), 'off', 'Promise 도 받음');
+  assert.equal(await runRefereeJob({ ownerId: 7, api, run: async () => ({}), fence: (x) => x, roomId: 3, gameId: 1, device: 'd', allowed: async () => true }), 'claimed');
 });

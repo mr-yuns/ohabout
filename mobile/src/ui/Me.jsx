@@ -473,11 +473,11 @@ function ReplacementRequests({ room, toast }) {
   </>;
 }
 
-export function AiPermissionsPage({ room, user, rooms, onBack }) {
+export function AiPermissionsPage({ room, user, rooms, spaces, spaceId, onBack }) {
   const { t } = useT();
   return (
     <Page title={t('composer.consent.heading')} onBack={onBack}>
-      <AiConsentSettings key={`${room.epoch}:${user.id}`} session={room} user={user} rooms={rooms} />
+      <AiConsentSettings key={`${room.epoch}:${user.id}`} session={room} user={user} rooms={rooms} spaces={spaces} spaceId={spaceId} />
     </Page>
   );
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { botGrant, botGrants, hasGrant, providerName, readGrants, requireGrants } from '../src/lib/botConsent.js';
+import { separateGrants, botGrant, botGrants, gameGrant, gameConsentFor, hasGrant, providerName, readGrants, requireGrants } from '../src/lib/botConsent.js';
 import { withRoomMacro } from '../src/lib/roomMacros.js';
 
 const personal = botGrant('codex', 'bot', 42);
@@ -67,4 +67,90 @@ test('session switch, offline, malformed and refused saves stop sending', async 
   for (const broken of [async () => { throw Error('offline'); }, async () => ({}), async () => ({ grants: [] })]) {
     await assert.rejects(requireGrants(broken, [personal], current, current));
   }
+});
+
+test('game grants pin the current referee and resolve a new referee from room membership', () => {
+  const game = { roomId: 42, referee: { userId: 2, ai: 'codex' } };
+  const members = [{ userId: 2, ai: 'claude' }, { userId: 3, ai: 'gemini' }];
+  const grant = { ...personal, scope: 'game' };
+  assert.deepEqual(gameConsentFor({ roomId: 42, referee: 2 }, 'create', null, members), { ...grant, provider: 'claude' });
+  for (const path of ['join', 'start', 'move', 'resume']) {
+    assert.deepEqual(gameConsentFor(game, path, { kind: 'answer', data: { text: 'secret' } }, members), grant);
+  }
+  assert.deepEqual(gameConsentFor(game, 'referee', { userId: 3 }, members), { ...grant, provider: 'gemini' });
+  assert.throws(() => gameConsentFor(game, 'referee', { userId: 4 }, members), { code: 'unknown_ai_provider' });
+  assert.throws(() => gameConsentFor({ ...game, referee: { userId: 2 } }, 'resume', null, members), { code: 'unknown_ai_provider' });
+  assert.equal(gameGrant('none', 42), null);
+  assert.equal(gameGrant('codex', null), null);
+  assert.equal(hasGrant([personal, service, { ...grant, scope: 'context' }, { ...grant, roomId: 3 }], grant), false);
+});
+
+test('manual game controls and games without a referee never ask to share data', () => {
+  for (const path of ['create', 'join', 'start', 'move']) {
+    assert.equal(gameConsentFor({ roomId: 42 }, path), null);
+  }
+  const game = { roomId: 42, referee: { userId: 2, ai: 'codex' } };
+  for (const path of ['human', 'leave', 'end', 'cancel']) assert.equal(gameConsentFor(game, path), null);
+  for (const kind of ['vote', 'skip', 'night']) assert.equal(gameConsentFor(game, 'move', { kind }), null);
+});
+
+test('workspace is preselected only on eligible channels, and the dialog requires explicit approval', async () => {
+  const [{ createServer }, React, { renderToStaticMarkup }, { fileURLToPath }] = await Promise.all([
+    import('vite'), import('react'), import('react-dom/server'), import('node:url'),
+  ]);
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { ConsentDialog, ConsentRooms } = await server.ssrLoadModule('/src/components/BotConsent.jsx');
+    const render = (scope, room = {}) => React.createElement(ConsentRooms.Provider, {
+      value: { rooms: [{ id: 42, spaceId: 9, title: 'Demo', ...room }], spaces: [{ id: 9, name: 'Project' }] },
+    }, React.createElement(ConsentDialog, { grant: { ...personal, scope }, finish: () => assert.fail() }));
+    for (const scope of ['game', 'bot', 'service', 'workspace']) {
+      const html = renderToStaticMarkup(render(scope));
+      const radios = html.match(/<button [^>]*role="radio"[^>]*>/g);
+      assert.equal(radios.length, 2);
+      assert.match(radios[0], /aria-checked="false"/);
+      assert.match(radios[1], /aria-checked="true"/);
+      assert.match(html, /Project/);
+    }
+    for (const dialog of [render('context'), render('game', { dm: { userId: 5 } }), render('bot', { spaceId: null })]) {
+      assert.doesNotMatch(renderToStaticMarkup(dialog), /role="radio"/);
+    }
+  } finally { await server.close(); }
+});
+
+test('Mac setup and channel settings expose permissions while personal, DM and context grants stay separate', async () => {
+  const [{ createServer }, React, { renderToStaticMarkup }, { fileURLToPath }, { default: ko }] = await Promise.all([
+    import('vite'), import('react'), import('react-dom/server'), import('node:url'), import('../core/i18n/ko/index.mjs'),
+  ]);
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { default: Onboarding } = await server.ssrLoadModule('/src/components/Onboarding.jsx');
+    const { RoomSettingsDialog } = await server.ssrLoadModule('/src/dialogs/RoomDialogs.jsx');
+    const { default: Settings } = await server.ssrLoadModule('/src/dialogs/Settings.jsx');
+    const room = { id: 42, title: 'Demo', spaceId: 9, joined: true, kind: 'discussion' };
+    const rooms = [room, { id: 5, dm: { userId: 2 } }, { id: 6, archived: true }];
+    const other = [{ ...personal, roomId: 5 }, { ...personal, roomId: 6 }, { ...personal, scope: 'context' }, { ...service, roomId: null }];
+    const controls = ['bot', 'workspace', 'game', 'service'].map((scope) => ({ ...personal, scope }));
+    const space = { scope: 'bot', spaceId: 9, roomIds: [42], provider: 'codex', version: 1 };
+    assert.deepEqual(separateGrants([...controls, space, ...other], rooms, [{ id: 9 }]), other);
+    assert.deepEqual(separateGrants([space, personal], rooms, [{ id: 10 }]), [space, personal]);
+    const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
+    const user = { id: 1, name: 'Demo', features: {} };
+    const heading = ko.composer.consent.heading;
+    for (const flow of ['full', 'device']) {
+      assert.ok(render(Onboarding, { user, prefs: {}, flow, step: 'agents' }).includes(heading));
+    }
+    const original = globalThis.window;
+    try {
+      globalThis.window = { room: {} };
+      assert.ok(render(Settings, { user, rooms, prefs: {}, initialTab: 'bot' }).includes(heading));
+    } finally {
+      if (original === undefined) delete globalThis.window;
+      else globalThis.window = original;
+    }
+    const settings = (room) => render(RoomSettingsDialog, { snap: { me: { userId: 1 }, room, members: [] } });
+    assert.ok(settings(room).includes(heading));
+    assert.ok(!settings({ ...room, dm: { userId: 2 } }).includes(heading));
+    assert.ok(!settings({ ...room, archived: true }).includes(heading));
+  } finally { await server.close(); }
 });

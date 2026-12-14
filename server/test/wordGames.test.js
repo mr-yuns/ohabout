@@ -1,6 +1,7 @@
 // 대화방 게임 5단계(AI 심판 말놀이)의 서버 흐름: 심판 일(game.judge) → 심판 Mac 이 GET …/job 으로 입력을 받아 판정(POST …/judge)·출제(POST …/hidden)
 // → 45초 안에 답이 없거나 심판 Mac 이 꺼져 있으면 멈춤 → [여기서 끝내기]·[심판 바꾸기]·[사람끼리 판정], unsure 는 사람끼리 판정.
 // 숨김 출제: 심판 AI 주인이 참가해도 문제·정답이 주인에게 가는 이벤트·game.private·응답에 실리지 않고, 모두에게 같은 순간에 공개돼요.
+import { gameConsent } from './support/gameConsent.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -57,6 +58,7 @@ before(async () => {
   // 기획·백엔드는 이 방에 AI 를 연결(심판이 될 수 있음)
   await call('POST', `${R()}/join`, { role: '', ai: 'claude' }, T.plan);
   await call('POST', `${R()}/join`, { role: '', ai: 'codex' }, T.back);
+  await gameConsent(call, T.room, [T.plan, T.back, T.pub], ['claude', 'codex']);
 });
 after(() => srv.close?.());
 
@@ -334,4 +336,114 @@ test('말놀이는 1:1 대화에서 열 수 없고, 심판 없이도 열 수 없
   const dm = (await call('POST', '/api/dm', { userId: ID.back }, T.plan)).room;
   const r = await call('POST', `/api/rooms/${dm.id}/messages`, { kind: 'chat', body: '', game: { type: 'wordchain', config: {}, referee: ID.plan } }, T.plan);
   assert.equal(r.error.code, 'game_not_in_dm');
+});
+
+test('game consent gates the topic, queue, legacy writes, live claims and retries after revocation', async (t) => {
+  const mac = await ws(T.back);
+  t.after(() => shut(mac));
+  await gameConsent(call, T.room, [T.plan, T.back], ['codex'], false);
+  const g = await startGame(T.plan, { type: 'twenty', topic: 'animals', config: {}, referee: ID.back }, [T.pub]);
+  assert.equal(g.consentRequired, true);
+  const read = () => call('GET', `${R()}/games/${g.id}/job`, null, T.back);
+  const queued = async () => (await call('GET', '/api/me/games/jobs', null, T.back)).jobs.some((j) => j.gameId === g.id);
+  const events = () => mac.events.filter((e) => e.event === 'game.judge' && e.data.gameId === g.id);
+  const job = g.state.job.id;
+  const claim = (args = {}) => act(T.back, g.id, 'judge-claim', { job, device: 'mac', ...args });
+  const hidden = () => act(T.back, g.id, 'hidden', { job, data: { answer: 'cat' } });
+  assert.equal(await queued(), false);
+  assert.equal((await read()).job, null);
+  assert.equal((await claim()).error.code, 'consent_required');
+  assert.equal((await hidden()).error.code, 'consent_required');
+  await gameConsent(call, T.room, [T.back], ['codex']);
+  assert.equal((await read()).consentRequired, true);
+  await pullDeadline(g.id);
+  assert.equal((await look(T.plan, g.id)).game.status, 'paused');
+  assert.equal(events().length, 0);
+  await gameConsent(call, T.room, [T.plan], ['codex']);
+  await wait(80);
+  assert.equal(events().length, 1);
+  assert.equal(await queued(), true);
+  const updated = (await look(T.plan, g.id)).game;
+  assert.ok(!updated.consentRequired && updated.v > g.v);
+  assert.deepEqual(new Set((await read()).gameAuthors), new Set([ID.plan, ID.back]));
+  assert.equal((await claim({ provider: 'claude' })).error.code, 'consent_required');
+  assert.equal((await claim()).status, 200);
+  await call('PUT', '/api/me/ai-consents', { clear: true }, T.back);
+  assert.equal((await read()).job, null);
+  assert.equal((await hidden()).error.code, 'consent_required');
+  assert.equal((await claim()).error.code, 'consent_required');
+  await gameConsent(call, T.room, [T.back], ['codex', 'claude']);
+  assert.equal((await hidden()).game.status, 'running');
+  await act(T.plan, g.id, 'end');
+});
+
+test('the previous question and current author both gate judging, but exact answers need no AI', async () => {
+  let g = await startGame(T.plan, { type: 'twenty', topic: 'animals', config: {}, referee: ID.back }, [T.pub]);
+  const read = () => call('GET', `${R()}/games/${g.id}/job`, null, T.back);
+  const ask = (text) => act(tokenOf(g.state.turn), g.id, 'move', { turnSeq: g.turnSeq, kind: 'ask', data: { text } });
+  const judge = () => act(T.back, g.id, 'judge', { job: g.state.job.id, verdict: 'accept' });
+  g = (await act(T.back, g.id, 'hidden', { job: g.state.job.id, data: { answer: 'cat' } })).game;
+  const first = tokenOf(g.state.turn);
+  g = (await ask('First?')).game;
+  g = (await judge()).game;
+  const second = tokenOf(g.state.turn);
+  assert.notEqual(first, second);
+  await gameConsent(call, T.room, [first], ['codex'], false);
+  g = (await ask('Second?')).game;
+  assert.equal(g.consentRequired, true);
+  assert.equal((await read()).job, null);
+  assert.equal((await judge()).error.code, 'consent_required');
+  await gameConsent(call, T.room, [second], ['codex'], false);
+  await gameConsent(call, T.room, [first], ['codex']);
+  assert.equal((await read()).job, null);
+  await gameConsent(call, T.room, [second], ['codex']);
+  assert.deepEqual(new Set((await read()).gameAuthors), new Set([ID.plan, ID.pub, ID.back]));
+  g = (await judge()).game;
+  await gameConsent(call, T.room, [first], ['codex'], false);
+  g = (await act(first, g.id, 'move', { turnSeq: g.turnSeq, kind: 'guess', data: { text: 'cat' } })).game;
+  assert.equal(g.result.winner, 'team');
+  await gameConsent(call, T.room, [first], ['codex']);
+});
+
+test('a replacement referee must have permission for the hidden answer from the previous referee', async () => {
+  await call('POST', `${R()}/join`, { role: '', ai: 'claude' }, T.pub);
+  let g = await startGame(T.plan, { type: 'twenty', topic: 'animals', config: {}, referee: ID.plan }, [T.back]);
+  // The original referee is also a player. Pick a guess from the other player.
+  g = (await act(T.plan, g.id, 'hidden', { job: g.state.job.id, data: { answer: 'cat' } })).game;
+  if (g.state.turn === ID.plan) {
+    g = (await act(T.plan, g.id, 'move', { turnSeq: g.turnSeq, kind: 'guess', data: { text: 'dog' } })).game;
+    g = (await act(T.plan, g.id, 'judge', { job: g.state.job.id, verdict: 'reject' })).game;
+  }
+  assert.equal(g.state.turn, ID.back);
+  g = (await act(T.back, g.id, 'move', { turnSeq: g.turnSeq, kind: 'guess', data: { text: 'fox' } })).game;
+  await pullDeadline(g.id);
+  await gameConsent(call, T.room, [T.plan], ['claude'], false);
+  const switched = (await act(T.back, g.id, 'referee', { userId: ID.pub })).game;
+  assert.equal(switched.consentRequired, true);
+  const read = () => call('GET', `${R()}/games/${g.id}/job`, null, T.pub);
+  assert.equal((await read()).job, null);
+  await gameConsent(call, T.room, [T.plan], ['claude']);
+  assert.equal((await read()).job.input.secret, 'cat');
+  await act(T.plan, g.id, 'end');
+});
+
+test('an activity card requires the original requester even if the bot owner and referee agree', async () => {
+  const source = (await call('POST', `${R()}/messages`, { kind: 'chat', body: 'animals' }, T.pub)).messages[0];
+  // Model the server-validated mention without starting a bot or connecting a real provider.
+  srv.db.prepare('UPDATE messages SET meta = ? WHERE id = ?').run(JSON.stringify({ aiMentions: [ID.plan] }), source.id);
+  const card = await call('POST', `${R()}/messages`, {
+    kind: 'chat', asAi: true, body: '', clientId: `ai-activity-${source.id}-0-${ID.plan}`,
+    game: { type: 'twenty', topic: 'animals', config: {}, referee: ID.back },
+  }, T.plan);
+  assert.equal(card.status, 200);
+  const id = card.messages[0].id;
+  await act(T.back, id, 'join');
+  await gameConsent(call, T.room, [T.pub], ['codex'], false);
+  const started = await act(T.plan, id, 'start', { salt: newSalt() });
+  assert.equal(started.game.consentRequired, true);
+  const read = () => call('GET', `${R()}/games/${id}/job`, null, T.back);
+  assert.equal((await read()).job, null);
+  await gameConsent(call, T.room, [T.pub], ['codex']);
+  assert.deepEqual(new Set((await read()).gameAuthors), new Set([ID.plan, ID.pub, ID.back]));
+  await act(T.plan, id, 'end');
 });

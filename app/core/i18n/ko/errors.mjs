@@ -475,6 +475,7 @@ export default {
   commit_expired: '준비 시간이 지났어요. 잠시 뒤 다시 올려 주세요.',
   bad_game_12: '심판을 확인해 주세요.',
   referee_unavailable: '봇이 쉬지 않는 구성원만 심판이 될 수 있어요.',
+  game_consent_required: '심판 봇의 주인과 판정 자료를 작성한 사람의 전송 동의가 필요해요.',
   referee_off: (p) => `이 사람은 ${thisRoom(p.room, '에서')} 다른 사람이 봇을 부르지 못하게 해 두었어요.`,
   judge_limit: '판정 한도를 넘었어요.',
   referee_off_2: (p) => `심판이 ${thisRoom(p.room, '에서')} 다른 사람이 봇을 부르지 못하게 해 두었어요.`,

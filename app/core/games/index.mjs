@@ -82,6 +82,64 @@ const MODULES = new Map([dice, wheel, lots, rps, marble, omok, wordchain, choseo
 export function registerGame(mod) { MODULES.set(mod.type, mod); }
 export const gameModule = (type) => MODULES.get(type) || null;
 
+/**
+ * 심판에게 보낼 입력의 작성자와 공개되는 참가자 번호. 확인할 수 없으면 null.
+ * 탈퇴한 작성자도 과거 기록에 남으므로 현재 참가자 목록으로 대신하지 않아요.
+ * createdBy는 주제 카드 작성자, hiddenBy는 정답을 출제한 당시 심판이에요.
+ */
+export function gameAuthors(ctx) {
+  const state = ctx?.state;
+  const job = state?.job;
+  if (!job) return null;
+  const ids = [];
+  switch (`${ctx.type}/${job.task}`) {
+    case 'choseong/make_choseong':
+    case 'quiz/make_quiz':
+    case 'twenty/make_twenty':
+      ids.push(ctx.createdBy);
+      break;
+    case 'wordchain/judge_word':
+      if (!Array.isArray(state.chain)) return null;
+      ids.push(job.userId, ...state.chain.slice(-20).map((entry) => entry?.by));
+      break;
+    case 'quiz/judge_answers':
+      if (!Array.isArray(job.keys) || !job.keys.length) return null;
+      ids.push(ctx.hiddenBy);
+      for (const key of job.keys) {
+        // 주관식 채점에 보내는 답만. 키는 hidden.answers의 사용자 번호 문자열이에요.
+        if (typeof key !== 'string' || !/^[1-9][0-9]*$/.test(key) || typeof ctx.hidden?.answers?.[key]?.text !== 'string') return null;
+        ids.push(Number(key));
+      }
+      break;
+    case 'twenty/answer_question':
+      if (!Array.isArray(state.log)) return null;
+      ids.push(ctx.hiddenBy, job.userId, ...state.log.slice(-10).map((entry) => entry?.by));
+      break;
+    case 'twenty/judge_guess':
+      ids.push(ctx.hiddenBy, job.userId);
+      break;
+    case 'liar/judge_liar':
+      ids.push(job.userId);
+      break;
+    case 'mafia/host_line': {
+      if (!Array.isArray(state.alive) || !state.alive.length || !Array.isArray(state.events)) return null;
+      ids.push(...state.alive);
+      // 공개 멘트에 실제로 들어가는 직전 사건만 확인해요. 비공개 역할과 밤 행동은 쓰지 않아요.
+      const last = state.events.at(-1);
+      if (job.moment === 'morning') {
+        const night = state.events.findLast((event) => event?.kind === 'night' && event.n === state.n);
+        if (!night || night.died === undefined) return null;
+        if (night.died !== null) ids.push(night.died);
+      } else if (job.moment === 'night') {
+        if (last?.kind === 'vote' && last.out !== null) ids.push(last.out);
+      } else if (job.moment !== 'vote') return null;
+      break;
+    }
+    default: return null;
+  }
+  return ids.every((id) => Number.isSafeInteger(id) && id > 0) ? [...new Set(ids)] : null;
+}
+
 export const GAME_STATUSES = ['open', 'running', 'paused', 'ended', 'cancelled'];
 export const LIVE_STATUSES = ['open', 'running', 'paused'];
 export const GAMES_PER_ROOM = 3; // 한 방에서 동시에 모집·진행 중인 게임 수 상한(대화창 도배 방지)

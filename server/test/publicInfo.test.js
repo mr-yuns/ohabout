@@ -59,3 +59,15 @@ test('지원 주소는 운영자가 지정한 단일 메일 주소만 받는다'
   }
   assert.throws(() => createRoomServer({ supportEmail: 'x@example.com"><script>' }), /ROOM_SUPPORT_EMAIL/);
 });
+
+test('AI sharing scope, exceptions and revocation are public in both languages', async (t) => {
+  const base = await web(t, { supportEmail: 'help@example.com' });
+  const ko = await (await fetch(base + '/ko/privacy')).text();
+  const en = await (await fetch(base + '/privacy')).text();
+  assert.match(ko, /앞으로 참여할 채널/);
+  assert.match(ko, /다이렉트 메시지와 다른 사람이 내 글/);
+  assert.match(ko, /설정 › 에이전트 전송 동의/);
+  assert.match(en, /current and future channels/);
+  assert.match(en, /Direct messages and permission/);
+  assert.match(en, /Settings › AI sharing permissions/);
+});

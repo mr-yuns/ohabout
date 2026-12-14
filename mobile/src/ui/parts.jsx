@@ -1,6 +1,6 @@
 // 폰 화면의 작은 부품: 머리줄, 아이콘 단추, 아바타, 묶음 목록 줄, 켜고 끄는 단추, 아래에서 올라오는 메뉴, 알림 줄,
 // 빈 화면·불러오는 중·오류 화면, 당겨서 새로고침, 길게 누르기.
-import React, { createContext, forwardRef, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon as AppIcon } from '@app/lib/icons.jsx';
 import { initial } from '@app/lib/format.js';
@@ -275,20 +275,24 @@ export function NavRow({ icon, lead = null, tone = 'accent', title, sub, value, 
 }
 
 /** 켜고 끄는 단추(iOS 모양). 줄 전체가 눌리는 칸입니다. */
-export function Switch({ checked, onChange, label, hint, disabled = false }) {
+export function Switch({ checked, onChange, label, hint, disabled = false, actions, nested = false }) {
+  const id = useId();
+  const Row = actions ? 'div' : 'label';
+  const Label = actions ? 'label' : 'span';
   return (
-    <label className={`switch-row${disabled ? ' disabled' : ''}`}>
-      <span className="nav-text">
+    <Row className={`switch-row${nested ? ' nested' : ''}${disabled ? ' disabled' : ''}`}>
+      <Label className="nav-text" htmlFor={actions ? id : undefined}>
         <span className="nav-title">{label}</span>
         {hint ? <span className="nav-sub">{hint}</span> : null}
-      </span>
-      <input type="checkbox" role="switch" className="switch" checked={!!checked} disabled={disabled} onChange={(e) => { haptic('select'); onChange(e.target.checked); }} />
-    </label>
+      </Label>
+      {actions}
+      <input id={actions ? id : undefined} type="checkbox" role="switch" className="switch" checked={!!checked} disabled={disabled} onChange={(e) => { haptic('select'); onChange(e.target.checked); }} />
+    </Row>
   );
 }
 
-/** 여럿 가운데 하나 고르기(묶음 목록 줄 + 오른쪽 체크). */
-export function Choice({ checked, onChange, label, hint, disabled = false, name, lead = null }) {
+/** 목록에서 하나 또는 여러 개 고르기(오른쪽 체크). */
+export function Choice({ checked, onChange, label, hint, disabled = false, name, lead = null, multiple = false }) {
   return (
     <label className={`switch-row${disabled ? ' disabled' : ''}`}>
       {lead ? <span className="nav-lead" aria-hidden="true">{lead}</span> : null}
@@ -296,7 +300,7 @@ export function Choice({ checked, onChange, label, hint, disabled = false, name,
         <span className="nav-title">{label}</span>
         {hint ? <span className="nav-sub">{hint}</span> : null}
       </span>
-      <input type="radio" name={name} className="choice" checked={!!checked} disabled={disabled} onChange={() => { haptic('select'); onChange(); }} />
+      <input type={multiple ? 'checkbox' : 'radio'} name={name} className="choice" checked={!!checked} disabled={disabled} onChange={() => { haptic('select'); onChange(); }} />
       <Icon.Check size={20} className="choice-mark" />
     </label>
   );
@@ -588,14 +592,14 @@ export function Sheet({ open, onClose, title, children, head, onPull = null }) {
  * 되돌릴 수 없는 일(지우기·나가기·로그아웃·끝내기)은 빨강 채움(danger-solid), 그 밖의 확인은 강조색(primary).
  * 단추 두 개는 반씩 나눠 누르는 칸을 크게(.sheet-actions). 하기 단추는 Busy 라 누르는 동안 돌이를 보여요.
  */
-export function ConfirmSheet({ open, onClose, title, note, children, confirm, onConfirm, onError, danger = true, disabled = false, cancel }) {
+export function ConfirmSheet({ open, onClose, onCancel = onClose, title, note, children, confirm, onConfirm, onError, danger = true, disabled = false, cancel }) {
   const { t } = useT();
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       {note ? <p className="sheet-note confirm-note">{note}</p> : null}
       {children}
       <div className="sheet-actions">
-        <button type="button" className="btn text lg" onClick={() => { haptic('tap'); onClose(); }}>{cancel || t('common.cancel')}</button>
+        <button type="button" className="btn text lg" onClick={() => { haptic('tap'); onCancel(); }}>{cancel || t('common.cancel')}</button>
         <Busy className={`btn lg ${danger ? 'danger-solid' : 'primary'}`} disabled={disabled} onClick={onConfirm} onError={onError}>{confirm}</Busy>
       </div>
     </Sheet>

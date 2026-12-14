@@ -1187,3 +1187,13 @@ test('대기하던 원격 작업은 실행할 때 제공자 변경과 동의 철
   await assert.rejects(r.run('room.ask', args, PHONE), { code: 'consent_required' });
   await checkRemoteConsent('codex', 13);
 });
+
+test('remote requests use current effective membership for space-wide consent', async () => {
+  const { r, deps } = setup();
+  const args = { roomId: 12, text: 'demo', consentProvider: 'claude' };
+  const grant = { provider: 'claude', scope: 'workspace', spaceId: 5, roomIds: [10, 12], version: 1 };
+  deps.aiConsents = () => ({ grants: [grant] });
+  await r.run('room.ask', args, PHONE);
+  grant.roomIds = [10];
+  await assert.rejects(r.run('room.ask', args, PHONE), { code: 'consent_required' });
+});
