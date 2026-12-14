@@ -41,7 +41,7 @@ test('대화 정보 구성원 줄: 기본 역할은 en 이면 영어, 직접 쓴
   await withScreens(async (server, draw) => {
     const { RoomDetailsBody } = await server.ssrLoadModule('/src/ui/RoomDetails.jsx');
     const members = [{ userId: 4, name: 'Dee', role: '디자인' }, { userId: 5, name: 'Eve', role: 'Growth' }];
-    const body = (locale) => textOf(draw(locale, React.createElement(RoomDetailsBody, { info: { id: 1, title: 'Launch', kind: 'chat' }, members, prefs: null, onChange: noop, onProfile: noop })));
+    const body = (locale) => textOf(draw(locale, React.createElement(RoomDetailsBody, { info: { id: 1, title: 'Launch', kind: 'chat' }, members, onProfile: noop })));
     const en = body('en');
     assert.match(en, /\|Dee\|Design\|/);
     assert.match(en, /\|Eve\|Growth\|/);

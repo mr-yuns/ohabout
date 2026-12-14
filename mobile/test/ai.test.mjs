@@ -91,6 +91,10 @@ test('도구 한 줄·그림 확인·승인 글', () => {
   assert.equal(approvalTitle({ kind: 'plan', ai: 'claude' }).title, '계획을 확인해 주세요');
   // 위쪽 알림 줄은 Mac 띠와 같은 글(두 앱 공통 표 3)
   assert.equal(approvalStripText([{ ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 쓰기 시험' }]), 'Claude Code가 승인을 기다려요 · ‘파일 쓰기 시험’');
+  // 방 위 띠(U-115): 지금 보는 방은 빼고 '다른 작업 N개가 …'
+  const two = [{ ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 쓰기 시험' }, { ai: 'claude', scope: { kind: 'room', roomId: 7 }, roomTitle: '제품' }, { ai: 'codex', scope: { kind: 'solo', key: 'j' }, roomTitle: '에이전트 · 정리' }];
+  assert.equal(approvalStripText(two, 7), '다른 작업 2개가 승인·답을 기다려요 · ‘파일 쓰기 시험’');
+  assert.equal(approvalStripText(two), '작업 3개가 승인·답을 기다려요 · ‘파일 쓰기 시험’');
   // 요약 끝의 "(2줄)"은 빼고, 내용 칸 줄 수는 Mac 이 붙인 "파일: 경로"와 빈 줄을 뺀 본문 기준(G16: "(2줄)"과 "쓸 내용 · 4줄"이 달랐음)
   assert.equal(approvalSummary({ summary: '‘a.txt’ 파일을 새로 쓰거나 통째로 바꿔요 (2줄).' }), '‘a.txt’ 파일을 새로 쓰거나 통째로 바꿔요.');
   assert.equal(approvalLines({ detail: '파일: /w/a.txt\n\nhello\n', lines: 4 }), 2);

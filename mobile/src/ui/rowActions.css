@@ -41,3 +41,7 @@ html.row-swiping, html.row-swiping * { -webkit-user-select: none !important; use
 .sheet-item-gap { flex: none; width: 20px; }
 .row-sheet-notes { margin: 8px 8px 4px; text-align: left; line-height: var(--lh-body); }
 .row-rename { margin: 4px var(--sp-1) 12px; }
+/* WP5 U-096: 방 머리 ⋯ 의 '이 화면' 항목 아이콘(React 요소로 와요) */
+.sheet-item-glyph { flex: none; display: inline-flex; width: 20px; justify-content: center; }
+/* WP5(WP0 후속): 74px 칸에서 긴 이름('모두 읽음으로 표시' 등)이 낱말 가운데서 끊기지 않게 */
+.row-act > span { word-break: keep-all; }

@@ -11,8 +11,7 @@ import { STAGE_ROLE_CHOICES, flowHelp, rolesText, sameRole, toggleRole } from '@
 import { cleanLinks } from '@app/lib/roomLink.js';
 import { GUIDE_MAX, readGuideFiles } from '@app/lib/guideFile.js';
 import { LOCKED_LONG } from '@app/lib/locked.js';
-import { AutoTextarea, Busy, ConfirmSheet, ErrorState, Header, Icon, Sheet, Skeleton, Switch, errorText, haptic } from './parts.jsx';
-import AiConsentSettings from './AiConsentSettings.jsx';
+import { AutoTextarea, Busy, ConfirmSheet, ErrorState, Header, Icon, NavRow, Sheet, Skeleton, Switch, errorText, haptic, usePull } from './parts.jsx';
 import RoomBotSection from './RoomBotSettings.jsx';
 import './roomSettings.css';
 
@@ -170,7 +169,8 @@ export function GuideField({ value, onChange, disabled = false, placeholder, lab
 }
 
 // 받은 방(snap: GET /api/rooms/:id 의 room·canEditGuide·canEditContext)으로 칸을 채운 본문. 방이 바뀌면(room.changed) 고치지 않은 칸만 따라가요.
-function SettingsForm({ c, snap, roomId, onSaved }) {
+// pull: 당겨서 다시 읽기(바꾼 칸이 없을 때만 — 고친 글이 새 값에 밀리지 않게, U-095)
+function SettingsForm({ c, snap, roomId, pull = null, onSaved }) {
   const { t } = useT();
   const room = snap.room;
   const space = (c.spaces || []).find((s) => s.id === room.spaceId) || null;
@@ -231,7 +231,8 @@ function SettingsForm({ c, snap, roomId, onSaved }) {
   return (
     <div className="screen">
       <Header title={t('room.dlg.settingsTitle')} onBack={back} />
-      <div className="scroll list-scroll rs-body">
+      <div className="scroll list-scroll rs-body" {...(pull && !edited ? pull.bind : {})}>
+        {pull ? pull.indicator : null}
         <label className="field">
           <span className="field-label">{t('room.dlg.channelName')}</span>
           <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
@@ -282,12 +283,10 @@ function SettingsForm({ c, snap, roomId, onSaved }) {
         </section>
         {/* 채널 봇(Mac 채널 설정과 같은 자리: 봇 지침 바로 아래, RoomBotSettings.jsx). 칸마다 바로 저장해요. */}
         <RoomBotSection c={c} roomId={roomId} />
+        {/* 에이전트 전송 동의는 내 계정의 설정이라(워크스페이스 모든 채널) 이 화면에 펼치지 않고 설정 화면으로 이어요(U-106) */}
         <section className="field">
           <h2 className="field-label">{t('composer.consent.heading')}</h2>
-          <span className="field-hint">{t('mobile.aiPermissions.autoSave')}</span>
-          <AiConsentSettings key={`${c.room.epoch}:${c.user.id}:${roomId}`} session={c.room} user={c.user} workspaceOnly
-            rooms={c.rooms.some((r) => r.id === roomId) ? c.rooms : [...c.rooms, { ...room, id: roomId, joined: true }]}
-            spaces={c.spaces} roomId={roomId} spaceId={room.spaceId} />
+          <div className="rs-consent"><NavRow icon="Shield" tone="t5" title={t('mobile.roomSettings.consentWhere')} onClick={() => c.go('settings.aiPermissions')} /></div>
         </section>
         {hasContext || hasHistory ? (
           <div className="rs-switches">
@@ -300,7 +299,7 @@ function SettingsForm({ c, snap, roomId, onSaved }) {
         ) : null}
       </div>
       <div className="dock-action">
-        {error ? <p className="inline-error" role="alert">{error}</p> : null}
+        {error ? <p className="inline-error" role="alert">{error}</p> : <p className="dock-hint">{t('mobile.roomSettings.saveScope')}</p>}
         <Busy className="btn primary lg wide" disabled={!edited || blocked} onClick={save}>{t('common.save')}</Busy>
       </div>
       <ConfirmSheet open={askPublic} onClose={() => setAskPublic(false)} title={t('room.dlg.visPublicAsk')} danger={false}
@@ -317,26 +316,30 @@ export default function RoomSettings({ c, roomId }) {
   const { t } = useT();
   const [snap, setSnap] = useState(null);
   const [problem, setProblem] = useState('');
-  const load = async () => {
-    setProblem('');
+  // quiet: 당겨서 다시 읽기(U-095) — 실패는 던져 당기기 실패 줄이 말해요(보이던 칸은 그대로)
+  const load = async (quiet = false) => {
+    if (!quiet) setProblem('');
     try {
       const out = await c.room.api('GET', `/api/rooms/${roomId}?limit=1`);
       if (!out?.me || out.room?.dm) { setProblem(t('mobile.roomSettings.cannot')); return; }
+      setProblem('');
       setSnap({ room: out.room, canEditGuide: !!out.canEditGuide, canEditContext: !!out.canEditContext });
-    } catch (e) { setProblem(errorText(e)); }
+    } catch (e) { if (quiet) throw e; setProblem(errorText(e)); }
   };
+  const pull = usePull(() => load(true));
   useEffect(() => {
     void load();
     const changed = (msg) => { if (msg?.type === 'event' && Number(msg.roomId) === roomId && msg.event === 'room.changed') void load(); };
     c.room.on('event', changed);
     return () => c.room.off('event', changed);
   }, [roomId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (snap && !problem) return <SettingsForm c={c} snap={snap} roomId={roomId} onSaved={() => { void c.refreshAll(); c.back(); }} />;
+  if (snap && !problem) return <SettingsForm c={c} snap={snap} roomId={roomId} pull={pull} onSaved={() => { void c.refreshAll(); c.back(); }} />;
   return (
     <div className="screen">
       <Header title={t('room.dlg.settingsTitle')} onBack={c.back} />
-      <div className="scroll list-scroll rs-body">
-        {problem ? <ErrorState text={problem} onRetry={load} /> : <Skeleton rows={6} />}
+      <div className="scroll list-scroll rs-body" {...pull.bind}>
+        {pull.indicator}
+        {problem ? <ErrorState text={problem} onRetry={() => load()} hint={t('mobile.parts.pullHint')} /> : <Skeleton rows={6} />}
       </div>
     </div>
   );

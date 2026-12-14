@@ -27,3 +27,5 @@
 .composer-card .composer-mirror { position: absolute; inset: 0; max-height: 10rem; overflow: hidden; padding: 8px 8px 4px; font-size: var(--fs-input); line-height: var(--lh-long); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); pointer-events: none; }
 .composer-card .composer-mirror .mention { color: var(--accent-ink); }
 .composer .composer-card textarea.composer-input.has-marks { position: relative; color: transparent; caret-color: var(--ink); -webkit-text-fill-color: transparent; }
+/* WP5 U-102: 연결이 끊긴 동안 입력칸은 흐리게(쓰던 글은 그대로 고칠 수 있어요) */
+.composer-card.offline { opacity: .6; box-shadow: none; }

@@ -80,6 +80,7 @@ export default {
     message: '메시지 입력',
     pickOwner: '먼저 담당자를 선택해 주세요',
     question: '질문 입력',
+    offline: '연결되면 보낼 수 있어요.',
   },
   hint: {
     rests: '{who} 님은 봇을 쉬게 해 두어 직접 답해요.',

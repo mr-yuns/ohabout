@@ -11,3 +11,5 @@
 .pf-block > .btn.danger { background: transparent; box-shadow: none; } /* 공용 차단 단추도 신고와 같은 Mac 글자 위험 단추(.btn.text.danger-text) */
 .pf-block > .btn.danger:not(:disabled):active { background: var(--danger-bg); }
 
+/* WP5 U-113: 내 프로필 카드의 [계정 설정 ›] */
+.pf-self { margin-top: 12px; border-block: 1px solid var(--line); }

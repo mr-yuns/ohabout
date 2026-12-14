@@ -98,3 +98,5 @@
 .room-details-threads .nav-row > svg { flex: none; color: var(--sub); }
 .room-details-threads .nav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* 원글 첫 줄은 두 줄까지 */
 .room-details-threads .quiet-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 4px; border: 0; border-top: .5px solid var(--line); background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }
+/* WP5 U-096: 공개 범위 상태 줄(설정을 열 수 없는 사람은 글만) */
+.room-details-vis-line { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 4px; color: var(--sub); font-size: var(--fs-sm); }

@@ -203,14 +203,14 @@ test('다른 계정 추가 중: 지금 계정 열쇠를 남기고, 로그인 머
   assert.match(read('src/ui/Auth.jsx'), /room\.switchTo\(addingBack\); clearAdding\(\);/);
 });
 
-test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘 끝난 작업 카드, 구역 내용은 유리 카드, 승인하면 잠깐 체크', () => {
+test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘 끝난 작업 카드, 구역 내용은 유리 카드, 결정 단추 없음', () => {
   const src = read('src/ui/Home.jsx');
   assert.match(src, /<b className=\{waitN \? 'acc' : ''\}><Odometer value=\{waitN\} \/><\/b>/, '0 은 강조하지 않음(P-31)');
   assert.match(src, /t\('home\.board\.cardDone'\)[^]*?<Odometer value=\{stats\.doneN\} \/>/);
   assert.match(src, /boardStats\(\{ rows: c\.alertTasks \|\| \[\], unread \}\)/, 'Mac 홈과 같은 계산');
   assert.match(src, /<div className="home-card">\{children\}<\/div>/);
-  assert.match(src, /if \(await approvals\.respond\(a, 'once'\)\) markDone\(a\);/);
-  assert.match(src, /<DrawCheck size=\{16\} \/>\{t\('mobile\.home\.approvedDone'\)\}/);
+  assert.doesNotMatch(src, /approvals\.respond\(/, '홈에서 바로 승인하지 않아요(카드를 누르면 승인 요청 화면, D-2·U-100)');
+  assert.match(src, /c\.go\('homeDone'\)/, "'오늘 끝난 작업' 은 끝난 작업만 모은 목록(U-100)");
   const css = read('src/ui/home.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(/\.home-card \{[^}]*\}/.exec(css)[0], /backdrop-filter/, '목록 카드는 흐림 없음(안쪽 시트가 갇히지 않게)');
   assert.match(read('src/mobile.css'), /\.toolbar-side > \.icon-btn, \.bar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘 색 하나(P-07)');

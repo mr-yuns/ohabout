@@ -6,7 +6,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서 부르는 createGroup 이 지금 언어로 풀어요
-import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, errorText, haptic, usePull } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { PEOPLE_LIST_MAX, filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
 import { BUILTIN_PRESETS, guideToUpload, linkFieldShown, mineKey, nextGuide, presetCardDesc, presetFill } from '@app/lib/presets.js';
@@ -81,6 +81,13 @@ export function usePeople(room, spaceId, query = '') {
     room.api('GET', `/api/online${spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => setOnline(new Set((r.users || []).map((u) => u.id)))).catch(() => {});
   }, [room, spaceId]);
   useEffect(() => { setUsers(null); load(); }, [load]);
+  // 당겨서 다시 읽기(U-095): 보이던 목록은 그대로 두고 실패는 던져요(당기기 실패 줄)
+  const reload = useCallback(async () => {
+    const r = await room.api('GET', `/api/users?q=&limit=${PEOPLE_LIST_MAX}${spaceId ? `&spaceId=${spaceId}` : ''}`);
+    setUsers(r.users || []);
+    setProblem('');
+    room.api('GET', `/api/online${spaceId ? `?spaceId=${spaceId}` : ''}`).then((o) => setOnline(new Set((o.users || []).map((u) => u.id)))).catch(() => {});
+  }, [room, spaceId]);
   useEffect(() => {
     const onEvent = (m) => {
       if (m?.type !== 'presence' || !m.userId) return;
@@ -92,7 +99,7 @@ export function usePeople(room, spaceId, query = '') {
   const matched = matchingLookup?.matches;
   return {
     users: matched?.length ? mergePeople(users || [], matched) : users,
-    online, problem, load,
+    online, problem, load, reload,
     lookupPending: !!email && !matchingLookup,
     lookupProblem: email ? matchingLookup?.problem : undefined,
     retryLookup: () => { setLookup(null); setRetry(n => n + 1); },
@@ -135,7 +142,7 @@ export function PickList({ people, query, onQuery, favorites, user, mode, picked
       <SearchField value={query} onChange={onQuery} placeholder={t('room.dlg.peoplePh')} autoFocus={mode === 'single'} />
       {/* 그룹 대화 만들기에서는 목록을 상자 안에서만 스크롤해, 아래의 대화 이름·진행 방식·역할이 멀리 밀려나지 않게 합니다(Mac 과 같은 순서). */}
       <div className={boxed ? 'pick-box' : undefined}>
-        {problem && !users ? <ErrorState text={problem} onRetry={load} /> : null}
+        {problem && !users ? <ErrorState text={problem} onRetry={load} hint={t('mobile.parts.pullHint')} /> : null}
         {!users && !problem ? <Skeleton rows={7} /> : null}
         {users && !favRows.length && !others.length ? (
           lookupPending ? <p className="hint loading-line" role="status"><LoadingLine active text={t('mobile.people.findingEmail')} /></p>
@@ -219,6 +226,7 @@ export function DmPick({ c }) {
   const [query, setQuery] = useState('');
   const people = usePeople(room, pickerSpaceId(c.space, c.spaces), query);
   const [busy, setBusy] = useState(false);
+  const pull = usePull(people.reload);
   const open = async (u) => {
     if (busy) return;
     setBusy(true);
@@ -227,7 +235,8 @@ export function DmPick({ c }) {
   return (
     <div className="screen">
       <Header title={t('nav.search.act.dm')} onBack={c.back} />
-      <div className="scroll list-scroll new-chat" aria-busy={busy}>
+      <div className="scroll list-scroll new-chat" aria-busy={busy} {...pull.bind}>
+        {pull.indicator}
         <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="single" subOf={dmSub} onPick={open} onProfile={(u) => openProfile(c, u)} />
       </div>
     </div>
@@ -243,6 +252,7 @@ export function GroupPick({ c }) {
   const [spaceId, setSpaceId] = useState(pickerSpaceId(c.space, spaces));
   const [query, setQuery] = useState('');
   const people = usePeople(room, spaceId, query);
+  const pull = usePull(people.reload);
   const [picked, setPicked] = useState([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -283,7 +293,8 @@ export function GroupPick({ c }) {
   return (
     <div className="screen">
       <Header title={t('nav.newChannel')} onBack={c.back} />
-      <div className="scroll list-scroll new-chat">
+      <div className="scroll list-scroll new-chat" {...pull.bind}>
+        {pull.indicator}
         <p className="pick-count" aria-live="polite">{t('mobile.people.picked', { n: picked.length })}</p>
         {picked.length ? (
           <ul className="picked" aria-label={t('room.dlg.pickedPeople')}>

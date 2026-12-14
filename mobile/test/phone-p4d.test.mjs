@@ -24,11 +24,9 @@ test('알림 화면: 거르기 시트(보기 · 모두/안 읽은 것만 · 모�
   assert.match(src, /unreadOnly \? <p className="activity-filter-note">/);
 });
 
-test('알림 화면 맨 위 북마크 바로 가기(Mac 알림 목록과 같은 자리): 수는 이 폰의 북마크 수, 누르면 북마크 화면', () => {
-  const src = read('src/ui/Activity.jsx');
-  assert.match(src, /<NavRow icon="Bookmark" tone="t4" title=\{t\('chat\.bookmarks\.title'\)\}.*onClick=\{\(\) => c\.go\('bookmarks'\)\} \/>/);
-  assert.match(src, /c\.room\.bookmarks\?\.refs\?\.\(\)\.length/);
-  assert.ok(src.indexOf('activity-jump') < src.indexOf('approvalRows.length ?'), '맨 위');
+test('북마크 목록은 홈 맨 아래 줄에서(U-107): 알림 화면에는 북마크 바로 가기를 두지 않아요', () => {
+  assert.doesNotMatch(read('src/ui/Activity.jsx'), /icon="Bookmark"/);
+  assert.match(read('src/ui/Home.jsx'), /<NavRow icon="Bookmark" tone="t4" title=\{t\('chat\.bookmarks\.title'\)\} onClick=\{\(\) => c\.go\('bookmarks'\)\} \/>/);
 });
 
 test('방 안 찾기 종류 칩(Mac searchIndex filterMatch 와 같은 기준): 질문 · 판정(요청 포함) · 첨부 · 봇 답', () => {
@@ -89,7 +87,7 @@ test('홈 찾기 거르기: Mac ⌘K 와 같은 종류 4개, 고른 칩은 Mac �
   assert.match(src, /filterPayload\(\{ person: authorId \? \{ id: authorId, name: senderNames\.get\(authorId\) \|\| '' \} : null, period, kind \}\)/);
   assert.match(src, /const showFilters = state === 'on';/);
   assert.match(src, /if \(!hits\.length\) return null;/, '찾는 말이 없어도 칩으로 찾은 결과를 보임');
-  assert.match(src, /\{!query && !filtered && recent\.length \? \(/, '칩을 고르면 최근 검색은 숨김');
+  assert.match(src, /\{!query && !filtered \? <RecentSearches /, '칩을 고르면 최근 검색은 숨김');
   const bridge = read('src/bridge/remote.js');
   assert.match(bridge, /find: \(query, spaceId = null, filter = null\) => this\.request\('ask\.find', \{ query, spaceId, \.\.\.\(filter \? \{ filter \} : \{\}\) \}\)/);
 });

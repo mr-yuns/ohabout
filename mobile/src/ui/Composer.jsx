@@ -70,7 +70,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], roomBot = null, top = null, offline = false }) {
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], roomBot = null, top = null, offline = false, askReq = 0 }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -218,6 +218,13 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     draft.edit({ askTo: { userId: m.userId, name: m.name, tone: m.tone, photoV: m.photoV }, replyTo: null });
     requestAnimationFrame(() => input.current?.focus());
   };
+  // 방 화면의 고르기 줄 [사람에게 질문](U-104): 질문 모드를 켜요(이미 질문 중이면 그대로 두고 입력칸에 초점)
+  useEffect(() => {
+    if (!askReq) return;
+    if (draft.snapshot().askTo) { requestAnimationFrame(() => input.current?.focus()); return; }
+    if (askable.length === 1) chooseAsk(askable[0]);
+    else if (askable.length > 1) setAskMenu(true);
+  }, [askReq]); // eslint-disable-line react-hooks/exhaustive-deps
   const insertEmoji = (emoji) => {
     const el = input.current;
     const start = el?.selectionStart ?? caret;
@@ -338,7 +345,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
       ) : null}
       <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
-      <div className="composer-card">
+      <div className={`composer-card${offline ? ' offline' : ''}`}>
         {askTo ? (
           <div className="composer-reply composer-ask">
             <Icon.Question size={16} />
@@ -402,7 +409,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         })()}
         <textarea
           ref={setInput} className={`composer-input${draftMentionRanges(text, mentionRe).length ? ' has-marks' : ''}`} rows={1}
-          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
+          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={offline ? t('composer.ph.offline') : thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
           onPaste={onPaste}
           onFocus={() => setPasteTarget(true)}
           onBlur={() => setPasteTarget(false)}
@@ -471,7 +478,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         </ul>
       </Sheet>
       {over ? <p className="inline-error">{t('mobile.composer.overLimit', { max: TEXT_MAX })}</p> : null}
-      {offline ? <p className="composer-offline" role="status">{t('misc.send.offline')}</p> : null}
+      {/* 끊긴 동안(U-102): 입력칸은 흐리게 두고 자리 글이 까닭을 말해요. 쓰던 글이 있으면 자리 글이 가려져 아래 줄로 알려요 */}
+      {offline && text ? <p className="composer-offline" role="status">{t('misc.send.offline')}</p> : offline ? <span className="sr-only" role="status">{t('composer.ph.offline')}</span> : null}
     </div>
   );
 }

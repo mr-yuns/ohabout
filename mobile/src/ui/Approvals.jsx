@@ -366,10 +366,10 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
  * 쌓인 화면(방·스레드·작업 공간·세션)에서는 머리줄 아래 띠, 에이전트 탭에서는 목록 위 카드(inline)로 같은 모양을 써요. 누르면 열어요.
  * right: 꺾쇠 앞에 붙일 것(에이전트 탭의 남은 시간 등). Mac 에도 같은 부품을 둘 수 있게 모양은 .ap-strip 하나예요.
  */
-export function ApprovalStrip({ list, onOpen, inline = false, right = null }) {
+export function ApprovalStrip({ list, onOpen, inline = false, right = null, here = null }) {
   const { t } = useT();
   if (!list?.length) return null;
-  const text = approvalStripText(list);
+  const text = approvalStripText(list, here);
   return (
     <button type="button" className={`ap-strip${inline ? ' inline' : ''}`} onClick={() => { haptic('tap'); onOpen(); }} aria-label={t('mobile.approvals.pillAria', { text })}>
       <span className="ap-strip-icon" aria-hidden="true"><Icon.Shield size={16} /></span>

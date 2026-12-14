@@ -83,9 +83,14 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     const dmChips = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, kind: 'dm', groups, rooms, selected: 'a', onSelect: noop }));
     assert.match(dmChips, /aria-label="다이렉트 메시지 거르기"/);
     assert.match(read('src/ui/Chats.jsx'), /onLong=\{actions\.openMenu\}/);
-    // 방 줄 시트(목록 줄 동작, RowActions.jsx)의 그룹 칸: 넣은 그룹은 체크 + (넣음), 끝에 새 그룹 만들기
+    // 방 줄 시트(목록 줄 동작, RowActions.jsx)의 그룹 칸: 넣은 그룹은 체크 표시만(글 '(넣음)' 없음, U-112), 끝에 새 그룹 만들기
     const sheet = renderToStaticMarkup(React.createElement(SheetItems, { items: roomSheetItems({ id: 10, title: '제품', joined: true }, { id: 1 }, { groups }), onPick: noop }));
-    assert.match(sheet, /우리 팀 \(넣음\)/);
+    assert.match(sheet, /role="menuitemcheckbox" aria-checked="true"><svg[^]*?<span>우리 팀<\/span>/);
+    assert.match(sheet, /role="menuitemcheckbox" aria-checked="false"><span class="sheet-item-gap" aria-hidden="true"><\/span><span>프로젝트<\/span>/);
+    assert.doesNotMatch(sheet, /넣음/);
+    // 고른 그룹 칩의 [×](U-105), 이름 바꾸기는 시트(U-112)
+    assert.match(html, /class="chat-chip-x" aria-label="우리 팀 그룹 거르기 풀기"/);
+    assert.match(src, /function RenameGroupSheet/);
     assert.match(sheet, /프로젝트/);
     assert.match(sheet, /새 그룹 만들기…/);
   });

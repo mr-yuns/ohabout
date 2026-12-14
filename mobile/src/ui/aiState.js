@@ -240,7 +240,8 @@ export function approvalWhere(a, rooms = []) {
 }
 
 /** 위쪽 알림 줄의 글: "Claude Code가 승인을 기다려요 (2건) · ‘대화 제목’"(Mac 띠와 같은 글. 길면 화면이 한 줄로 줄임) */
-export const approvalStripText = (list) => approvalBannerText((list || []).map(asMac), null);
+// here: 지금 보는 곳(방 번호 또는 'solo:<ai>:<작업 키>'). 주면 '다른 작업 N개가 …'(그곳은 빼고 셈, U-008·U-115), 없으면 '작업 N개가 …'.
+export const approvalStripText = (list, here = null) => approvalBannerText((list || []).map(asMac), here);
 
 // Mac 이 요약 끝에 붙이는 줄 수("… 바꿔요 (2줄).")는 빼요. 줄 수는 내용 칸 머리("쓸 내용 · 2줄")에 한 번만 보여요(G16).
 export const approvalSummary = (a) => String(a?.summary || '').replace(/\s*\(\d+줄\)(?=\.?\s*$)/, '').trim(); // hangul-ok: strips the ko line count the Mac appends (Mac text is translated in Phase 4)

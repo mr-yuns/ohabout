@@ -22,3 +22,15 @@
 .also-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .from-thread { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; }
 
+
+/* U-105·U-108: 가로로 넘치는 칩 줄은 끝을 흐리게(더 있다는 표시, ChatGroups.jsx useFadeEdges) */
+.chat-chips.fade-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.chat-chips.fade-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.chat-chips.fade-start.fade-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+/* 고른 그룹 칩의 [×](U-105): 칩 오른쪽 끝에 붙은 작은 단추, 누르는 칸은 44 */
+.chat-chip-wrap { flex: none; display: inline-flex; align-items: center; border-radius: var(--r-chip); }
+.chat-chip-wrap.on { background: var(--seg-on); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
+.chat-chip-wrap.on > .chat-chip { background: transparent; box-shadow: none; padding-right: var(--sp-1); }
+.chat-chip-x { position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: var(--sp-2); border: 0; border-radius: 50%; background: var(--chip); color: var(--sub); }
+.chat-chip-x::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.group-all-row { margin-top: 0; }

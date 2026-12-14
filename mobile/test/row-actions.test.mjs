@@ -123,7 +123,8 @@ test('연결: 채널·DM 탭과 보관한 채널 줄, 에이전트 탭 줄이 �
   assert.match(chats, /byRecent\(archivedShown\)\.map\(\(r\) => <RoomRow key=\{r\.id\} r=\{r\} onOpen=\{onOpen\} onLong=\{actions\.openMenu\} swipe=\{actions\.swipeFor\(r\)\} \/>\)/);
   assert.match(read('HomeAi.jsx'), /<TaskList rows=\{visibleRows\}[^>]*actions=\{taskActions\}/);
   const run = read('RowActions.jsx');
-  for (const req of ["'PATCH', `/api/rooms/${row.id}/prefs`", "'POST', `/api/rooms/${row.id}/read`, { all: true }", "'PATCH', `/api/rooms/${row.id}`, { archived:", "'POST', `/api/rooms/${row.id}/leave`", "'POST', `/api/rooms/${row.id}/clear`", "'DELETE', `/api/rooms/${row.id}`"]) assert.ok(run.includes(req), req);
+  assert.ok(run.includes('saveRoomPreference(c.room, row.id, field, value)'), '즐겨찾기·알림 끄기는 RoomDetails 의 같은 저장(PATCH /prefs)');
+  for (const req of ["'POST', `/api/rooms/${row.id}/read`, { all: true }", "'PATCH', `/api/rooms/${row.id}`, { archived:", "'POST', `/api/rooms/${row.id}/leave`", "'POST', `/api/rooms/${row.id}/clear`", "'DELETE', `/api/rooms/${row.id}`"]) assert.ok(run.includes(req), req);
   for (const req of ['remote.solo.pin(', 'remote.solo.read(', 'remote.solo.rename(', 'remote.solo.fork(', 'remote.solo.manage(']) assert.ok(run.includes(req), req);
   // 확인 글은 Mac 과 같은 함수(나가기·DM 나가기·삭제·보관·작업 정리), 단추 이름·빨강도 Mac 규칙(confirmAction)
   for (const fn of ['leaveRoomAsk(', 'leaveDmAsk(', 'deleteRoomAsk(', "t('nav.app.askArchive')", "t('nav.app.askUnarchive')", 'manageAsk(', 'splitConfirmTitle(', 'confirmAction(']) assert.ok(run.includes(fn), fn);

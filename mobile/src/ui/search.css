@@ -66,3 +66,7 @@
 .room-find-filters > :is(button, select) { flex: none; white-space: nowrap; }
 .room-find-filters select { max-width: 60vw; }
 .ms-show-all { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); margin: 0 var(--gut); padding: 0; }
+/* WP5 U-108: 찾기 칩 줄이 넘치면 끝을 흐리게(useFadeEdges) */
+.room-find-filters.fade-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.room-find-filters.fade-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.room-find-filters.fade-start.fade-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }

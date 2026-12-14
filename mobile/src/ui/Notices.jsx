@@ -1,6 +1,6 @@
 // 알림 화면(Activity.jsx)의 알림 묶음(이번에 받은 알림, 열쇠 확인 요청). 판정·질문은 Activity.jsx 의 "내 차례" 가 직접 그리고, 그 전체 목록 화면(판정·나에게 온 질문)은 이 파일의 TurnList 예요.
 import React from 'react';
-import { Busy, Empty, Header, Icon, Section, errorText, haptic } from './parts.jsx';
+import { Busy, Empty, ErrorLine, Header, Icon, Section, Skeleton, errorText, haptic, usePull } from './parts.jsx';
 import { dueInfo } from '@app/lib/myTurn.js';
 import { clock } from '@app/lib/format.js';
 import { gameName } from '@app/lib/gameNames.js';
@@ -112,6 +112,8 @@ export function TurnList({ c, kind }) {
   const items = question ? c.turn.list.questions : c.turn.list.decisions;
   const Glyph = Icon[T.chipIcon];
   const open = (item, answer = false) => c.openRoom(item.roomId, { focusId: item.messageId, ...(answer ? { threadId: item.messageId, answering: true } : {}) });
+  // 당겨서 새로고침(U-095): 내 차례를 다시 받아요. 받지 못하면 보이던 목록 위에 실패 줄.
+  const pull = usePull(async () => { if (!(await c.loadTurn())) throw new Error('turn_failed'); });
   const close = async (item) => {
     const { message } = await c.room.api('GET', `/api/rooms/${item.roomId}/messages/${item.messageId}`);
     // 목록에 보이던 질문과 지금 질문이 같은지 견줘요(그 사이 고쳐졌으면 닫지 않고 다시 불러와요). 글을 못 받았으면 닫지 않아요.
@@ -130,7 +132,8 @@ export function TurnList({ c, kind }) {
   return (
     <div className="screen">
       <Header title={t(T.title)} sub={items.length ? t(T.count, { n: items.length }) : ''} onBack={c.back} />
-      <div className="scroll grouped turn-list">
+      <div className="scroll grouped turn-list" {...pull.bind}>
+        {pull.indicator}
         {question ? <p className="lead-note turn-lead"><Icon.Info size={16} />{t('mobile.notices.questionLead')}</p> : null}
         {items.map((item) => {
           const title = item.locked ? t('misc.locked.shortWaiting') : item.title || (question ? t('mobile.home.question') : t('mobile.activity.decisionRequest'));
@@ -163,13 +166,19 @@ export function TurnList({ c, kind }) {
   );
 }
 
-/** 북마크 목록(나만 볼 수 있음): 글 번호만 이 폰에 있고 본문은 열 때 서버에서 받아 풀어요. 누르면 그 글로, 오른쪽 단추로 해제해요. */
-export function BookmarkList({ c }) {
+/**
+ * 북마크 목록(나만 볼 수 있음): 글 번호만 이 폰에 있고 본문은 열 때 서버에서 받아 풀어요. 누르면 그 글로, 오른쪽 단추로 해제해요.
+ * roomId: 채널 정보 시트의 '이 채널의 북마크'로 열면 그 방의 북마크만(U-107).
+ * 당겨서 새로고침(U-095): 다시 받아요. 처음 받기 실패는 빈 화면 대신 실패 줄 + [다시 시도](아래로 당겨도 다시 받아요).
+ */
+export function BookmarkList({ c, roomId = null }) {
   const { t } = useT();
   const [items, setItems] = React.useState(null);
   const [problem, setProblem] = React.useState('');
-  const load = React.useCallback(() => c.room.bookmarks.list().then((list) => { setProblem(''); setItems(list); }).catch((e) => { setProblem(errorText(e)); setItems((x) => x || []); }), [c.room]);
+  const fetch = React.useCallback(() => c.room.bookmarks.list().then((list) => { setProblem(''); setItems(list); }), [c.room]);
+  const load = React.useCallback(() => fetch().catch((e) => { setProblem(errorText(e)); setItems((x) => x || []); }), [fetch]);
   React.useEffect(() => { load(); }, [load]);
+  const pull = usePull(fetch);
   const remove = async (item) => {
     try {
       await c.room.bookmarks.set(item.roomId, item.messageId, false);
@@ -177,13 +186,16 @@ export function BookmarkList({ c }) {
       c.toast(t('chat.bookmarks.removed'));
     } catch (e) { c.toast(errorText(e), 'bad'); }
   };
+  const shown = (items || []).filter((x) => roomId == null || x.roomId === roomId);
+  const place = roomId != null ? c.rooms.find((r) => r.id === roomId) : null;
   return (
     <div className="screen">
-      <Header title={t('chat.bookmarks.title')} sub={t('workspace.private')} onBack={c.back} />
-      <div className="scroll grouped turn-list">
-        {problem ? <p className="lead-note" role="alert"><Icon.Info size={16} />{problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
-        {items === null && !problem ? <p className="lead-note" role="status">{t('mobile.notices.loading')}</p> : null}
-        {(items || []).map((item) => (
+      <Header title={roomId != null ? t('mobile.details.roomBookmarks', { dm: !!place?.dm }) : t('chat.bookmarks.title')} sub={place?.title || t('workspace.private')} onBack={c.back} />
+      <div className="scroll grouped turn-list" {...pull.bind}>
+        {pull.indicator}
+        {problem && !pull.error ? <ErrorLine text={problem} onRetry={() => { haptic('tap'); void load(); }} /> : null}
+        {items === null && !problem ? <Skeleton kind="rows" rows={3} label={t('mobile.notices.loading')} /> : null}
+        {shown.map((item) => (
           <article key={`${item.roomId}:${item.messageId}`} className="turn-card bookmark-card">
             <button type="button" className="turn-open" disabled={item.unavailable} onClick={() => { haptic('tap'); c.openRoom(item.roomId, { focusId: item.messageId, ...(item.threadId ? { threadId: item.threadId } : {}) }); }}>
               <small className="bookmark-head"><b>{item.roomTitle ? (item.dm ? item.roomTitle : `# ${item.roomTitle}`) : t('room.unnamedChannel')}</b>{item.unavailable ? '' : [item.svcName || item.authorName, item.createdAt ? clock(item.createdAt) : ''].filter(Boolean).map((part) => ` · ${part}`).join('')}</small>
@@ -192,7 +204,7 @@ export function BookmarkList({ c }) {
             <button type="button" className="icon-btn bookmark-off" aria-label={t('chat.bookmarks.remove')} onClick={() => { haptic('tap'); remove(item); }}><Icon.Bookmark size={18} filled /></button>
           </article>
         ))}
-        {items && !items.length && !problem ? <Empty icon="Bookmark" title={t('mobile.notices.noBookmarks')}>{t('mobile.notices.noBookmarksText')}</Empty> : null}
+        {items && !shown.length && !problem ? <Empty icon="Bookmark" title={t('mobile.notices.noBookmarks')}>{t('mobile.notices.noBookmarksText')}</Empty> : null}
       </div>
     </div>
   );

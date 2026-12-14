@@ -49,7 +49,7 @@ export default function RoomBotSection({ c, roomId }) {
   const list = macroItems(state);
   return (
     <section className="field rs-bot" aria-label={t('room.bot.title')}>
-      <h2 className="field-label">{t('room.bot.title')}</h2>
+      <h2 className="field-label">{t('room.bot.title')} <small className="rs-auto">{t('mobile.roomSettings.autoSaved')}</small></h2>
       <div className="rs-switches">
         <Switch label={t('room.bot.on')} hint={canEdit ? t('room.bot.intro') : `${t('room.bot.intro')} ${t('room.bot.managersOnly')}`} checked={!!bot.on} disabled={!canEdit} onChange={(on) => void run(() => api.setBot({ on }))} />
       </div>

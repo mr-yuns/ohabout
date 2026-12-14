@@ -1,7 +1,7 @@
 // 사람 프로필: 사진·이름·직함·이메일·접속 상태, [메시지 보내기]와 ☆ 즐겨찾기(Mac 과 함께 쓰는 설정 favoritePeople).
 // 메시지의 글쓴이, 사람 고르기 화면의 아바타에서 열리고, 뒤로 가면 보던 자리로 돌아갑니다.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Avatar, Busy, Header, Icon, Sheet, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, Header, Icon, NavRow, Sheet, errorText, haptic } from './parts.jsx';
 import { toggleFavorite } from '@app/lib/people.js';
 import { useT } from '@app/lib/i18n.jsx';
 import ReportForm from '@app/components/ReportForm.jsx';
@@ -60,7 +60,10 @@ export default function Profile({ c, person, fromPicker = false }) {
               <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} /></div>
             )}
           </>
-        ) : null}
+        ) : (
+          // 내 카드(U-113): 할 일이 없는 빈 카드 대신 내 정보를 바꾸는 곳으로
+          <div className="pf-self"><NavRow icon="Person" tone="accent" title={t('mobile.profile.accountSettings')} onClick={() => c.go('settings.account')} /></div>
+        )}
       </div>
       <Sheet open={!!report} title={t('account.profileCard.report')} onClose={() => setReport(null)}>
         {report && <ReportForm target={report} api={api} onSent={(saved) => {
