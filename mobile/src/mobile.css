@@ -652,6 +652,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 /* ---------- 아래 메뉴·알림 줄·첨부 보기 */
 .sheet-back { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); animation: fade .2s ease both; }
 .sheet-back.closing { animation: fade-out .18s ease both; }
+/* 위에 확인 시트(ConfirmSheet replaceSheet)가 열린 동안 아래 시트는 숨김(parts.jsx Sheet covered) */
+.sheet-back.covered { visibility: hidden; animation: none; }
 .sheet { width: 100%; max-width: 34rem; max-height: 92%; overflow: hidden; display: flex; flex-direction: column; padding: 0 calc(var(--gut) + var(--right)) calc(12px + var(--bottom)) calc(var(--gut) + var(--left)); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); animation: sheet-up .3s var(--ease-nav) both; transition: transform .2s var(--ease); outline: none; } /* 시트(3-12): 위 둥글기 20·손잡이 36×5·제목 20/600·닫기 28 회색 원(누름 자리 44) */
 .sheet-back.closing .sheet { animation: sheet-down .18s ease-in both; }
 .sheet-grip { flex: none; display: flex; justify-content: center; padding: 8px 0 8px; touch-action: none; }

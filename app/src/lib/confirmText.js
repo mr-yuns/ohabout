@@ -12,15 +12,15 @@ export function splitConfirmTitle(title) {
 }
 
 // 앱 안의 확인 창([취소] [동작]) 단추: 질문 문장의 동사에서 단추 이름과 위험 표시를 정합니다.
-// 지우거나 빼는 동작은 빨간 단추, 그 밖은 강조색 단추입니다. 알 수 없으면 "확인".
+// 빨간 단추는 지우기·내보내기(사람)·빼기·덮어쓰기처럼 없애는 동작만이고(U-007, 용어집 '확인 창'), 나가기·중지·거절·재설정을 포함한 그 밖은 강조색 단추입니다. 알 수 없으면 "확인".
 // (AI 권한 요청·메시지 보기 요청처럼 남이 묻는 것을 받아들이는 창은 ConfirmModal 의 [거절] [승인] 을 그대로 씁니다.)
 // hangul-ok-start: phase 3 (matches Korean confirm titles; the English titles are matched by EN_ACTIONS)
 const ACTIONS = [
-  [/삭제할까요\?/, '삭제', true], [/지울까요\?/, '지우기', true], [/나갈까요\?/, '나가기', true],
-  [/님을 [^?]*내보낼까요\?/, '내보내기', true], [/내보낼까요\?/, '내보내기', false], [/뺄까요\?/, '빼기', true], [/사용을? 중지할까요\?|중지할까요\?/, '중지', true], [/거절할까요\?/, '거절', true],
+  [/삭제할까요\?/, '삭제', true], [/지울까요\?/, '지우기', true], [/나갈까요\?/, '나가기', false],
+  [/님을 [^?]*내보낼까요\?/, '내보내기', true], [/내보낼까요\?/, '내보내기', false], [/뺄까요\?/, '빼기', true], [/사용을? 중지할까요\?|중지할까요\?/, '중지', false], [/거절할까요\?/, '거절', false],
   [/보관을 해제할까요\?|해제할까요\?/, '해제', false], [/보관할까요\?/, '보관', false], [/숨길까요\?/, '숨기기', false],
   [/끌까요\?/, '끄기', false], [/켤까요\?/, '켜기', false], [/넘길까요\?/, '넘기기', false], [/넘겨받을까요\?/, '넘겨받기', false],
-  [/돌려보낼까요\?/, '돌려보내기', false], [/보낼까요\?/, '보내기', false], [/덮어쓸까요\?/, '덮어쓰기', true], [/재설정할까요\?/, '재설정', true],
+  [/돌려보낼까요\?/, '돌려보내기', false], [/보낼까요\?/, '보내기', false], [/덮어쓸까요\?/, '덮어쓰기', true], [/재설정할까요\?/, '재설정', false],
   [/거둘까요\?/, '거두기', false], [/이어 갈까요\?/, '이어 가기', false], [/관리자로 정할까요\?/, '관리자로 지정', false], [/공유할까요\?/, '공유', false],
   [/제안받을까요\?/, '제안받기', false], [/되감을까요\?/, '되감기', false], [/시작할까요\?/, '시작', false], [/업데이트할까요\?/, '업데이트', false], [/설치할까요\?/, '설치', false],
   [/연결할까요\?/, '연결', false], [/로그아웃할까요\?/, '로그아웃', false], [/건너뛸까요\?/, '건너뛰기', false],
@@ -32,10 +32,10 @@ const EN_ACTIONS = [
   [/^Stop setting up\b/, 'ok', false], // 한국어 "처음 설정을 그만둘까요?" 와 같이 확인(위험 표시 없음)
   [/^Unblock\b/, 'unblock', false], [/^Transfer\b/, 'transfer', false], [/\bAdvance anyway\?/, 'advance', false], [/^Finish .* and advance to\b/, 'advance', false],
   [/^Keep the files and rewind\b/, 'rewind', false], [/\bGet suggestions\b/, 'suggest', false], [/\bRevert\?\s*$/, 'undo', false],
-  [/^Delete\b/, 'delete', true], [/^Leave\b/, 'leave', true], [/^Remove\b/, 'remove', true], [/^(Stop|Disable)\b/, 'stop', true], [/^(Decline|Reject)\b/, 'reject', true],
+  [/^Delete\b/, 'delete', true], [/^Leave\b/, 'leave', false], [/^Remove\b/, 'remove', true], [/^(Stop|Disable)\b/, 'stop', false], [/^(Decline|Reject)\b/, 'reject', false],
   [/^Unarchive\b/, 'unarchive', false], [/^Archive\b/, 'archive', false], [/^Hide\b/, 'hide', false], [/^Turn off\b/, 'off', false], [/^Turn on\b/, 'on', false],
   [/^Hand off\b/, 'handOff', false], [/^Take over\b/, 'takeOver', false], [/^Send back\b/, 'sendBack', false], [/^(Send|Post)\b/, 'send', false],
-  [/^Overwrite\b/, 'overwrite', true], [/^Reset\b/, 'reset', true], [/^Withdraw\b/, 'withdraw', false], [/^Continue\b/, 'resume', false],
+  [/^Overwrite\b/, 'overwrite', true], [/^Reset\b/, 'reset', false], [/^Withdraw\b/, 'withdraw', false], [/^Continue\b/, 'resume', false],
   [/^Make .* admin\b/, 'makeAdmin', false], [/^Share\b/, 'share', false], [/^Rewind\b/, 'rewind', false], [/^Start\b/, 'start', false],
   [/^Update\b/, 'update', false], [/^Install\b/, 'install', false], [/^Connect\b/, 'connect', false], [/^Sign out\b/, 'signOut', false],
   [/^Skip\b/, 'skip', false], [/^(Change|Switch)\b/, 'change', false], [/^Save\b/, 'save', false], [/^Approve\b/, 'approve', false], [/^(Undo|Revert)\b/, 'undo', false],

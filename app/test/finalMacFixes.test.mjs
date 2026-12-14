@@ -80,7 +80,7 @@ test('5·6 로그아웃: 늘 묻고, 취소하면 끝내지 않고, 키캡·닫�
   assert.deepEqual(addConfirm([], { id: 'a', message: 'm', keys: true })[0].keys, true);
   assert.equal(addConfirm([], { id: 'a', message: 'm' })[0].keys, undefined);
   const ui = read('src/ui.jsx');
-  assert.match(ui, /\{keys && <Kbd keys="⌘↵" \/>\}/);
+  assert.match(ui, /\{keyed && <Kbd keys="⌘↵" \/>\}/);
   assert.match(ui, /className="icon-btn modal-x confirm-x"/);
   const app = read('src/App.jsx');
   assert.match(app, /try \{ done = await window\.room\.logout\(\); \} catch \(e\) \{ notify\(e\?\.message \|\| '로그아웃하지 못했어요\./);

@@ -3315,9 +3315,9 @@ li.md-task-item { list-style: none; }
 .svc-codex-tool b { font-weight: 600; }
 .svc-codex-files { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-caption); color: var(--sub); }
 .modal-keys { display: contents; } /* 창 안 키 처리용 감싸개(채널 만들기 ⌘↵): 모양에는 영향 없음 */
-.confirm-card.keyed { position: relative; } /* 동작 ⌘↵ 키캡과 닫기 X 가 있는 확인 창(로그아웃) */
+.confirm-card { position: relative; } /* 모든 확인 창의 닫기 X(오른쪽 위), [취소] [동작] 확인은 동작 단추에 ⌘↵ 키캡(.keyed, ui.jsx ConfirmCard) */
 .confirm-card .confirm-x { position: absolute; top: 8px; right: 8px; }
-.confirm-card.keyed .confirm-q { padding-right: 24px; }
+.confirm-card .confirm-q { padding-right: 24px; }
 .profile-dialog .modal-body > .btn.text { align-self: center; }
 
 /* 채널 설정 › 채널 봇(components/RoomBotSettings.jsx): 켜기 줄 아래에 이름·입장 인사·나감 문구·매크로를 차례로 둬요. 칸마다 바로 저장해요. */

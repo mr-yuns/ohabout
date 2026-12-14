@@ -1,6 +1,6 @@
 // 폰 화면의 작은 부품: 머리줄, 아이콘 단추, 아바타, 묶음 목록 줄, 켜고 끄는 단추, 아래에서 올라오는 메뉴, 알림 줄,
 // 빈 화면·불러오는 중·오류 화면, 당겨서 새로고침, 길게 누르기.
-import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon as AppIcon } from '@app/lib/icons.jsx';
 import { initial } from '@app/lib/format.js';
@@ -12,6 +12,7 @@ import { KEYBOARD_EVENT, keyboardPx } from './keyboard.js';
 import { fieldWatch } from '@app/lib/modal.js';
 import { busyState } from '@app/lib/busy.js';
 import { useShownWhile } from '@app/lib/loadPhase.js';
+import { confirmAction } from '@app/lib/confirmText.js';
 
 // 유리 공용 부품(Mac 과 같은 파일 @app/ui/glass.jsx · glass.css, 2026-12 글라스 개편). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
 // 폰의 Badge(무채색·강조 개수)와 이름이 겹치지 않게 빨간 숫자는 CountBadge, 회색 점은 NewDot 이에요.
@@ -490,8 +491,35 @@ export function SheetFooter({ children }) {
  * 바깥 누르기는 누르기를 바깥(배경)에서 시작해 바깥에서 뗀 때만입니다. 시트 안에서 눌러 글을 고르다 배경에서 떼도 닫지 않습니다.
  * 머리의 × 는 묻지 않고 닫습니다.
  */
-export function Sheet({ open, onClose, title, children, head, onPull = null }) {
+// ---------- 시트 층(U-007): 확인 시트(replace)가 다른 시트 위에 열리면 아래 시트는 그동안 숨기고 못 누르게(inert) 해요.
+// 확인을 닫으면 아래 시트가 그대로 다시 보여요(시트 위에 시트가 겹쳐 보이지 않게, 아래 시트의 상태는 그대로).
+const sheetLayers = [];
+const sheetSubs = new Set();
+let sheetSeq = 0;
+const sheetEmit = () => sheetSubs.forEach((f) => f());
+const sheetSubscribe = (f) => { sheetSubs.add(f); return () => sheetSubs.delete(f); };
+/** layers 에서 id 시트 위에 replace 시트가 열려 있는지(시험용으로 내보냄) */
+export const sheetCovered = (layers, id) => {
+  const i = layers.findIndex((x) => x.id === id);
+  return i >= 0 && layers.slice(i + 1).some((x) => x.replace);
+};
+function useSheetLayer(open, replace) {
+  const id = useRef(0);
+  if (!id.current) { sheetSeq += 1; id.current = sheetSeq; }
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const layer = { id: id.current, replace: !!replace };
+    sheetLayers.push(layer);
+    sheetEmit();
+    return () => { const i = sheetLayers.indexOf(layer); if (i >= 0) sheetLayers.splice(i, 1); sheetEmit(); };
+  }, [open, replace]);
+  return useSyncExternalStore(sheetSubscribe, () => sheetCovered(sheetLayers, id.current), () => false);
+}
+
+export function Sheet({ open, onClose, title, children, head, onPull = null, replace = false }) {
   const { t } = useT();
+  // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트가 숨은 상태
+  const covered = useSheetLayer(open, replace);
   // onPull: 시트 내용을 아래로 당기면 다시 읽기(목록 화면과 같은 돌이 표시, 다 읽을 때까지 돌아요)
   const pull = usePull(onPull);
   const [shown, setShown] = useState(open);
@@ -534,6 +562,12 @@ export function Sheet({ open, onClose, title, children, head, onPull = null }) {
       if (before?.isConnected && !before.closest('[inert]')) before.focus?.({ preventScroll: true });
     };
   }, [open, shown]);
+  // 위 확인 시트가 닫혀 다시 보이면 포커스를 이 시트로 돌려요(숨은 동안 포커스가 갈 곳이 없었음).
+  const wasCovered = useRef(false);
+  useEffect(() => {
+    if (wasCovered.current && !covered && open && !panel.current?.contains(document.activeElement)) (heading.current || panel.current)?.focus({ preventScroll: true });
+    wasCovered.current = covered;
+  }, [covered, open]);
   if (!shown || (!open && instant)) return null;
   const onTouchStart = (e) => { drag.current = { y: e.touches[0].clientY, dy: 0 }; };
   const onTouchMove = (e) => {
@@ -570,7 +604,7 @@ export function Sheet({ open, onClose, title, children, head, onPull = null }) {
   // 화면 층(.layer)은 밀어 넣는 움직임(transform) 때문에 그 안의 position: fixed 가 층 안에 갇히고, 뒤에 그린 탭 막대·입력창이 시트 위로 올라옵니다.
   // 그래서 시트는 문서 맨 끝(body)에 그려 늘 맨 위층에 뜨게 합니다(서버 그리기·시험에서는 그 자리에).
   const node = (
-    <div className={`sheet-back${open ? '' : ' closing'}`} role="presentation"
+    <div className={`sheet-back${open ? '' : ' closing'}${covered ? ' covered' : ''}`} role="presentation" inert={covered || undefined} aria-hidden={covered || undefined}
       onPointerDown={(e) => { backPress.current = e.target === e.currentTarget; }}
       onClick={(e) => {
         const fromBack = backPress.current && e.target === e.currentTarget;
@@ -604,26 +638,30 @@ export function Sheet({ open, onClose, title, children, head, onPull = null }) {
   return typeof document === 'undefined' ? node : createPortal(node, document.body);
 }
 
-/** 시트의 한 줄 동작. sub 는 이름 아래 작은 설명(있을 때만). */
 /**
- * 묻기 시트: Mac 의 확인 창(ui.jsx Confirm)과 같은 틀 — 제목 + 설명 한 줄 + 아래 [취소](글자 단추) [하기].
- * 되돌릴 수 없는 일(지우기·나가기·로그아웃·끝내기)은 빨강 채움(danger-solid), 그 밖의 확인은 강조색(primary).
- * 단추 두 개는 반씩 나눠 누르는 칸을 크게(.sheet-actions). 하기 단추는 Busy 라 누르는 동안 돌이를 보여요.
+ * 묻기 시트(확인 창 규칙 하나, U-007): Mac 의 확인 창(ui.jsx Confirm)과 같은 틀 — 질문 한 줄(title) + 필요할 때 보조 한 줄(note) + 아래 [취소](글자 단추) [동작 이름].
+ * confirm(단추 이름)·danger(빨강)를 주지 않으면 질문의 동사로 정해요(@app/lib/confirmText.js confirmAction: 빨강은 지우기·내보내기·빼기·덮어쓰기만).
+ * 단추 두 개는 반씩 나눠 누르는 칸을 크게(.sheet-actions). 동작 단추는 Busy 라 누른 뒤에만 돌이를 보여요.
+ * replaceSheet(기본 켬): 다른 시트 위에서 열리면 그동안 아래 시트를 숨겨요(시트 위 시트 없음). 확인을 닫으면 아래 시트가 다시 보여요.
+ * 실패는 onError 로(시트는 열린 채, 부른 쪽이 닫거나 알림).
  */
-export function ConfirmSheet({ open, onClose, onCancel = onClose, title, note, children, confirm, onConfirm, onError, danger = true, disabled = false, cancel }) {
+export function ConfirmSheet({ open, onClose, onCancel = onClose, title, note, children, confirm, onConfirm, onError, danger, disabled = false, cancel, replaceSheet = true }) {
   const { t } = useT();
+  const act = confirm == null || danger == null ? confirmAction(title) : null;
+  const red = danger ?? act.danger;
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <Sheet open={open} onClose={onClose} title={title} replace={replaceSheet}>
       {note ? <p className="sheet-note confirm-note">{note}</p> : null}
       {children}
       <div className="sheet-actions">
         <button type="button" className="btn text lg" onClick={() => { haptic('tap'); onCancel(); }}>{cancel || t('common.cancel')}</button>
-        <Busy className={`btn lg ${danger ? 'danger-solid' : 'primary'}`} disabled={disabled} onClick={onConfirm} onError={onError}>{confirm}</Busy>
+        <Busy className={`btn lg ${red ? 'danger-solid' : 'primary'}`} disabled={disabled} onClick={onConfirm} onError={onError}>{confirm ?? act.label}</Busy>
       </div>
     </Sheet>
   );
 }
 
+/** 시트의 한 줄 동작. sub 는 이름 아래 작은 설명(있을 때만). */
 export function SheetAction({ icon, children, onClick, danger = false, sub }) {
   const Glyph = icon ? Icon[icon] : null;
   return (

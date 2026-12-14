@@ -207,7 +207,7 @@ test('질문 안내·확인 단추·가입 안내·예약 문구', () => {
   assert.equal(as('en', () => m.aiOffHint('Ann', 'ai')), "Ann's agent isn't ready right now. Once it is, it will research and answer.");
   noHangul(as('en', () => [m.aiOffHint('A', ''), m.aiManualHint('A'), m.answerMode({ ai: 'none' }), m.answerMode({ aiStatus: 'off' }), m.groupAnswerHint([{ ai: 'none' }]), m.decisionHelp('tech'), m.decisionHelp('x')].join('|')), 'ask hints en');
   assert.deepEqual(as('ko', () => [m.confirmAction('채널을 삭제할까요?'), m.confirmAction('이름을 바꿀까요?'), m.confirmAction('그냥?')]), [{ label: '삭제', danger: true }, { label: '바꾸기', danger: false }, { label: '확인', danger: false }]);
-  assert.deepEqual(as('en', () => [m.confirmAction('Delete "general"? It cannot be undone.'), m.confirmAction('Leave "general"? An admin will need to add you again.'), m.confirmAction('Continue setting up?'), m.confirmAction('Something?')]), [{ label: 'Delete', danger: true }, { label: 'Leave', danger: true }, { label: 'Continue', danger: false }, { label: 'Confirm', danger: false }]);
+  assert.deepEqual(as('en', () => [m.confirmAction('Delete "general"? It cannot be undone.'), m.confirmAction('Leave "general"? An admin will need to add you again.'), m.confirmAction('Continue setting up?'), m.confirmAction('Something?')]), [{ label: 'Delete', danger: true }, { label: 'Leave', danger: false }, { label: 'Continue', danger: false }, { label: 'Confirm', danger: false }]);
   assert.equal(as('ko', () => m.updateAskText({ version: '1.0', canInstall: true })), '1.0 버전으로 업데이트할까요?');
   assert.equal(as('en', () => m.updateAskText({ version: '1.0', canInstall: true })), 'Update to version 1.0?');
   assert.equal(as('ko', () => m.waitingText({ approvalBy: 'org', orgAdminCandidate: true, email: 'a@x.com' })), '회사 관리자가 승인하면 바로 들어가요.\n승인되면 x.com의 회사 관리자가 돼요.');
@@ -367,14 +367,14 @@ test('보내는 중 줄·티켓·알림 글: 서버 비교는 한국어, AI 로 
 
 test('확인 단추: 한국어 제목은 영어 이름으로 시작해도 한국어 단추, 영어 제목은 영어 단추', () => {
   const ko = (title) => as('ko', () => m.confirmAction(title));
-  assert.deepEqual(ko('Start 팀에서 나갈까요?'), { label: '나가기', danger: true });
+  assert.deepEqual(ko('Start 팀에서 나갈까요?'), { label: '나가기', danger: false });
   assert.deepEqual(ko('Delete 봇을 끌까요?'), { label: '끄기', danger: false });
   assert.deepEqual(ko('Update Bot 님을 관리자로 정할까요?'), { label: '관리자로 지정', danger: false });
   const en = (title) => as('en', () => m.confirmAction(title));
   assert.deepEqual(en('Unblock Ann?'), { label: 'Unblock', danger: false });
   // 영어 화면에서 한글 이름을 따옴표로 든 제목(폰 목록 줄의 삭제·나가기 확인)도 영어 동사·빨간 단추
   assert.deepEqual(en('Delete "배포 스크립트 점검"? This can\'t be undone.'), { label: 'Delete', danger: true });
-  assert.deepEqual(en('Leave "배포 준비"? You\'ll need to be invited again to join.'), { label: 'Leave', danger: true });
+  assert.deepEqual(en('Leave "배포 준비"? You\'ll need to be invited again to join.'), { label: 'Leave', danger: false });
   assert.deepEqual(en('Archive “디자인”?'), { label: 'Archive', danger: false });
   assert.deepEqual(en('Transfer the company lead role to Ann?'), { label: 'Transfer', danger: false });
   assert.deepEqual(en("2 to-dos aren't finished. Advance anyway?"), { label: 'Advance', danger: false });
