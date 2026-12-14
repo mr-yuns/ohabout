@@ -62,13 +62,13 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.doesNotMatch(showList, /setMainView|openRoom|goHome/);
   assert.match(app, /onList=\{showList\}/);
   assert.match(app, /if \(cmd === 'home'\) showAgentListRef\.current\?\.\(\);/);
-  // 대화 보기인데 열린 대화가 없으면: 목록(사이드바)은 그대로, 오른쪽에 안내와 두 단추
+  // 대화 보기인데 열린 대화가 없으면: 목록(사이드바)은 그대로, 오른쪽에 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
   assert.match(app, /\) : \(!homeShown && !currentId && !config\.windowRoomId \? \(/);
-  assert.match(app, /title="열어 둔 것이 없어요"/);
+  assert.match(app, /: '열어 둔 것이 없어요';/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(app, /왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요\./);
-  assert.match(app, /setOverlay\(\{ type: 'new' \}\)\}><Icon\.Plus size=\{14\} \/>새 채널/);
-  assert.match(app, /setOverlay\(\{ type: 'dm' \}\)\}><Icon\.Chat size=\{14\} \/>새 다이렉트 메시지/);
+  assert.match(app, /'왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요\.'/);
+  assert.match(app, /onClick=\{\(\) => setOverlay\(\{ type: dm \? 'dm' : 'new' \}\)\}>/);
+  assert.match(app, /\{tNow\(dm \? 'nav\.newDm' : 'nav\.newChannel'\)\}<\/button>;/);
   assert.match(app, /const listToggle = !config\.windowRoomId \? \(\(\) => \{/); // 둘째 칸 접기·펼치기 단추 하나(대화·에이전트 보기 공통, 별도 창 제외)
   assert.ok(!/labsKnown|labsWorkOn|labsWork/.test(app));
   assert.match(app, /const chromeW = config\.windowRoomId \? 0 : RAIL_W \+ \(sideHidden \|\| homeShown \? 0 : sideColW\)/); // 작업을 보는 동안 둘째 칸은 숨김
@@ -139,9 +139,9 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(read('src/shell.css'), /\.app\.popout \.room-header \{ padding-left: calc\(var\(--lights-end\) \+ 4px\); \}/);
   assert.match(read('src/shell.css'), /\.app\.side-hidden \.chat-pane\[data-corner\] \.chat-tabbar \{ padding-left: 42px; \}/);
   assert.match(read('src/shell.css'), /\.solo-body:is\(\.list-closed, \.narrow\) \.session-desk-toolbar \{ padding-left: 42px; \}/);
-  // 바로 가기(내 차례·스레드·북마크)는 홈에 두지 않고 알림 목록으로(북마크는 알림 목록 맨 위 줄, components/AlertsList.jsx)
+  // 바로 가기(내 차례·스레드·북마크)는 홈에 두지 않아요. 북마크는 알림 목록에서 빠지고 ⌘K '북마크'로(U-016)
   assert.doesNotMatch(side, /side-jumps/);
-  assert.match(read('src/components/AlertsList.jsx'), /<span className="room-title">북마크<\/span>/);
+  assert.doesNotMatch(read('src/components/AlertsList.jsx'), /<span className="room-title">북마크<\/span>/);
   assert.match(side, /<AgentFoot onOpen=\{onAgentSettings\} \/>/);
   assert.match(read('src/App.jsx'), /onAgentSettings=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'ai' \}\)\}/);
   assert.doesNotMatch(side, /className="room-row side-new"/);
