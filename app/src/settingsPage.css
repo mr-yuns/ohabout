@@ -320,3 +320,8 @@
 .set-linkval .set-val { color: var(--sub); font-size: var(--fs-ui); }
 /* WP4 U-088: '시스템 설정 따르기'는 언어·화면 모드 고르기에서 한 줄로 */
 .set-ttile.set-lang[data-lang="auto"] { white-space: nowrap; overflow-wrap: normal; }
+
+/* WP4 U-079: 워크스페이스 설정 창 — [저장] 이 감싸는 칸(이름·설명·진행 단계)을 테두리로, 구성원은 '바로 적용돼요' */
+.space-save-box { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card, 12px); }
+.space-save-row { display: flex; justify-content: flex-end; }
+.space-members-head .space-instant { margin-left: 8px; font-style: normal; font-weight: 400; color: var(--sub); text-transform: none; letter-spacing: 0; }

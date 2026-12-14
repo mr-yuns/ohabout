@@ -51,6 +51,7 @@ export default {
     latest: 'Latest saved · {value}',
     useLatest: 'Use latest saved',
     members: 'Members',
+    instant: 'Applies right away',
     adminOnly: 'Only workspace admins can add members.',
     nameOrEmail: 'Name or email',
     allInside: 'Everyone who has signed up is already in this workspace.',

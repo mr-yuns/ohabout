@@ -104,10 +104,11 @@ test('6 대화상자·메뉴를 닫는 Esc 는 아래의 방 정보 겹침까지
   assert.match(app, /const \[closeInfoPane, infoPaneAsk\] = usePaneClose\(infoPaneRef, \(\) => openSide\(null\)\);/);
 });
 
-test('7 워크스페이스 설정: 저장하는 동안 [취소]·× 로 닫지 않음', () => {
+test('7 워크스페이스 설정: 저장하는 동안 [닫기]·× 로 닫지 않음([저장] 은 이름·설명 칸 안, 바닥은 [닫기], U-079)', () => {
   const s = src('dialogs/SpaceDialogs.jsx');
   assert.match(s, /desc=\{desc\} onClose=\{saving \? undefined : onClose\} foot=/);
-  assert.match(s, /<button className="btn text" disabled=\{saving\} onClick=\{onClose\}>취소<\/button>/);
+  assert.match(s, /<button className="btn" data-autofocus=\{settings \? undefined : true\} disabled=\{saving\} onClick=\{onClose\}>닫기<\/button>/);
+  assert.match(s, /<div className="space-save-row"><BusyButton className="btn primary sm" busyText="저장하는 중" disabled=\{!canSave\} onClick=\{saveAll\}>저장<\/BusyButton><\/div>/);
 });
 
 test('8 검색: 같은 범위의 앞 결과는 새 결과를 기다리는 동안 표시하되 선택할 수 없음', () => {
