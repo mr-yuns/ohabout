@@ -821,11 +821,13 @@ export class AcpPool {
    * model·config: 고른 세션 설정(보내기 전에 지금 세션과 다른 것만 바꿈), approval: ohabout 승인 방식(ACP_MODES 의 value)
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
-  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, answerFirst = false, mcp = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
+  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
     if (isolation && (!once || !safe)) throw friendly(t('agents.acp.safeOnceOnly'));
     // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
-    if ((noTools || toolWatch) && !isolation) throw friendly(t('agents.acp.toolWatchSafeOnly'));
+    // toolGuard: 읽기가 필요한 안전 실행(질문 조사·기준 문서·요약 등 남의 글)용. 권한 요청 없이 돈 도구가 웹을 다루거나 읽기가 아니면 바로 끊고 autoRan 으로 알려요
+    //   (묻고 도는 도구는 승인 정책 acpAutoAnswer 가 맡아요). 안전 실행 확인 ③ 도구 시험과 같은 기준(생각과 웹이 아닌 읽기만 봐줌)이에요.
+    if ((noTools || toolWatch || toolGuard) && !isolation) throw friendly(t('agents.acp.toolWatchSafeOnly'));
     // mcp: 묻기의 ohabout 도구 연결 { servers, names, claim(name) }. 도구 감시(noTools) 안전 실행에서만 받아요.
     // session/new 에 servers 를 넣고, ohabout 도구(names)는 묻지 않고 허용해 돌리고, 그 밖의 도구는 noTools 규칙대로 끊어요.
     if (mcp && !(noTools && isolation)) throw friendly(t('agents.acp.toolWatchSafeOnly'));
@@ -835,7 +837,7 @@ export class AcpPool {
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [매번 묻기로 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 흐름 작업 차례(3a-2). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, answerFirst, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, once, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
+    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, toolGuard, answerFirst, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, once, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
   }
 
   /** 일회용 세션을 버립니다: 에이전트가 session/close·session/delete 를 알리면 부르고(기록이 남지 않게), 프로세스를 끝냅니다. */
@@ -851,7 +853,7 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, answerFirst = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, once = false, persist = true }) {
+  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, once = false, persist = true }) {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
@@ -938,7 +940,7 @@ export class AcpPool {
       this.close(key);
     };
     const toolStop = () => Object.assign(friendly(t('agents.acp.toolStopped')), { code: 'tools', autoRan: toolHit?.autoRan === true });
-    if (noTools || toolWatch) {
+    if (noTools || toolWatch || toolGuard) {
       const inner = a.route;
       const count = (u, scope) => {
         const raw = String(u.toolCallId || '');
@@ -978,6 +980,8 @@ export class AcpPool {
             grace.timer.unref?.();
           }
         } else if (noTools && !toolHit && grace.timer && rec.ran) cutTools(grace.kind, true);
+        // toolGuard: 권한 요청 없이 돈(또는 끝난) 도구 가운데 생각·웹이 아닌 읽기 말고는 바로 끊어요. 묻고 허용받은 도구(askedIds)는 정책을 거친 것이라 두어요.
+        if (toolGuard && !toolHit && rec.kind !== 'think' && (rec.ran || rec.done) && !(raw && askedIds.has(raw)) && !(rec.kind === 'read' && !rec.web)) cutTools(rec.kind, true);
       };
       const isTool = (u) => u?.sessionUpdate === 'tool_call' || u?.sessionUpdate === 'tool_call_update';
       const watch = (u) => { inner(u); if (isTool(u)) count(u, ''); };

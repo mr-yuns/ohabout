@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateKeyPair } from '../core/e2ee.mjs';
-import { openAtRest, sealAtRest } from '../core/sealed.mjs';
+import { generateKeyPair, generateSignKeyPair } from '../core/e2ee.mjs';
+import { openAtRest, sealAtRest, sealOwned } from '../core/sealed.mjs';
 import { sealInbox } from '../core/serviceBotInbox.mjs';
 import { cleanSchedule, localParts, nextRun } from '../core/serviceBotSchedule.mjs';
 import {
@@ -21,9 +21,11 @@ import { createExecute } from '../electron/serviceBots/execute.mjs';
 import { createSvcIpc } from '../electron/serviceBots/ipc.mjs';
 import { LOOK_COMMANDS, gather, parseLook, readCommand, readOnly } from '../electron/serviceBots/lookAround.mjs';
 import { blankMemory, memoryDiff, parseUpkeep, upkeepProblem } from '../electron/serviceBots/memoryUpkeep.mjs';
+// 이 Mac 이 이미 받아들인 권한 방식(권한이 넓어질 때의 확인은 serviceBotRunner.test.mjs 에서 따로 봐요)
+const ACCEPTED = { get: () => 'bypass', set() {} };
 
 const OWNER = 7;
-const me = (() => { const k = generateKeyPair(); return { userId: OWNER, publicKey: k.publicKey, privateKey: k.privateKey }; })();
+const me = (() => { const k = generateKeyPair(); return { userId: OWNER, publicKey: k.publicKey, privateKey: k.privateKey, ...generateSignKeyPair() }; })();
 const iid = (n) => `${'B'.repeat(20)}${String(n).padStart(2, '0')}`;
 const wait = async (pred, what, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end;) { if (pred()) return; await new Promise((r) => setTimeout(r, 5)); }
@@ -212,7 +214,7 @@ function fakeServer(bot) {
   return s;
 }
 function setup(answers, { lookRun = async () => '[]' } = {}) {
-  const bot = { id: 3, name: 'CI 지킴이', handle: 'ci-guard', ownerId: OWNER, hostDevice: 'mac-a', state: 'on', rev: 1, places: [], sealed: sealAtRest({ platform: 'claude', permission: 'bypass', purpose: 'CI 를 지켜요', repo: '/tmp/no-such-repo' }, me, { key: 'svcbot:3', rev: 1 }) };
+  const bot = { id: 3, name: 'CI 지킴이', handle: 'ci-guard', ownerId: OWNER, hostDevice: 'mac-a', state: 'on', rev: 1, places: [], sealed: sealOwned({ platform: 'claude', permission: 'bypass', purpose: 'CI 를 지켜요', repo: '/tmp/no-such-repo' }, me, { key: 'svcbot:3', rev: 1 }) };
   const srv = fakeServer(bot);
   const calls = [];
   const run = async (o) => { calls.push(o); const a = answers.length > 1 ? answers.shift() : answers[0]; return { text: typeof a === 'function' ? a(o) : a, usage: { input: 3, output: 2 } }; };
@@ -220,7 +222,7 @@ function setup(answers, { lookRun = async () => '[]' } = {}) {
   const home = new SvcHome({ root: () => root, server: () => 'https://h', userId: () => OWNER });
   const notices = [];
   const opened = [];
-  const runner = new SvcRunner({
+  const runner = new SvcRunner({ permissionSeen: ACCEPTED,
     api: srv.api, me: () => me, device: () => 'mac-a', home, execute: createExecute({ runners: { claude: run, codex: run, acp: run } }),
     askApproval: async () => { throw new Error('둘러보기·기억 정리는 승인을 묻지 않아요'); }, lookRun,
     git: { open: async () => { opened.push(1); throw new Error('worktree 를 열지 않아요'); } },
@@ -258,7 +260,7 @@ test('둘러보기 실행: 읽기 명령으로 모은 자료를 바깥 글 펜�
   assert.match(notices[0].text, /둘러보고 제안 2개를 남겼어요/);
   // 둘러볼 것이 없으면 에이전트를 부르지 않아요
   srv.connectors = [];
-  srv.bot = { ...srv.bot, sealed: sealAtRest({ platform: 'claude', permission: 'ask' }, me, { key: 'svcbot:3', rev: 1 }) };
+  srv.bot = { ...srv.bot, sealed: sealOwned({ platform: 'claude', permission: 'ask' }, me, { key: 'svcbot:3', rev: 1 }) };
   srv.queue.push(autoItem(2, 'lookaround'));
   runner.wake();
   await wait(() => srv.acks.length === 2, 'ack 2');

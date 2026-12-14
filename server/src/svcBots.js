@@ -710,7 +710,8 @@ export function createSvcBots(d) {
       })),
       // 주인이 서비스 봇 화면에서 직접 시키기(설계안 7.3 대화 탭·머리 줄 [지금 실행]). 멈춘 봇도 주인이 직접 시키면 돌아요(멈춤은 트리거만 막음).
       //   chat: 봇 대화. 본문은 주인 Mac 이 봉해 보낸 값(sealed, 요청 번호 inboxId 로 봉함)이고 서버는 풀지 못해요.
-      //   manual: [지금 실행]. 본문 없이 봇의 목적대로 한 번.
+      //   manual: [지금 실행]. 봇의 목적대로 한 번. 새 앱은 주인 서명만 봉한 본문(sealed·inboxId, chat 과 같은 모양)을 싣고, 옛 앱은 본문 없이 보내요
+      //   (실행 Mac 은 주인 서명이 확인된 요청만 주인 방식으로 돌려요. app/core/serviceBotInbox.mjs sealOwnerAsk).
       // roomId: 결과 올릴 곳(봇을 둔 채널·다이렉트 메시지만, 없으면 봇 화면에만 남음)
       R('POST', '/api/svc-bots/(\\d+)/ask', T((req, b, [id]) => {
         const user = writer(req);
@@ -720,16 +721,16 @@ export function createSvcBots(d) {
         if (roomId !== null && (!Number.isSafeInteger(roomId) || !s$.place.get(bot.id, roomId))) throw new HttpError(400, 'svc_bot_not_placed', 'errors.svc_bot_not_placed_3');
         let sealed = '';
         let inboxId = '';
-        if (b.kind === 'chat') {
+        if (b.kind === 'chat' || (b.kind === 'manual' && (b.sealed !== undefined || b.inboxId !== undefined))) {
           inboxId = b.inboxId;
           sealed = b.sealed;
           if (typeof inboxId !== 'string' || !INBOX_ID_RE.test(inboxId) || s$.inbox.get(inboxId)) throw new HttpError(400, 'bad_request_id', 'errors.bad_request_id_2');
           const p = typeof sealed === 'string' ? sealed.split('.') : [];
           const at = Number(p[1]);
-          if (sealed.length > SVC_ASK_MAX || p.length !== 9 || p[0] !== 'i1' || !/^\d{1,16}$/.test(p[1]) || Math.abs(clock() - at) > SVC_ASK_SKEW_MS) {
+          if (typeof sealed !== 'string' || sealed.length > SVC_ASK_MAX || p.length !== 9 || p[0] !== 'i1' || !/^\d{1,16}$/.test(p[1]) || Math.abs(clock() - at) > SVC_ASK_SKEW_MS) {
             throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_7');
           }
-        } else if (b.sealed !== undefined || b.inboxId !== undefined) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_8');
+        }
         const r = enqueue(bot, { kind: b.kind, source: 'ohabout', roomId, askerId: user.id, sealed, id: inboxId });
         audit(bot, b.kind === 'chat' ? 'chat' : 'run_now', { actor: user.id, room: roomId, source: 'ohabout' });
         return { request: r.id, run: runOut(s$.run.get(r.runId)) };

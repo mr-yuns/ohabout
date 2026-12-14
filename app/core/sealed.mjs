@@ -11,7 +11,8 @@
 // 서버와 주고받기(saveSealed): PUT /api/me/sealed/:key { baseRev, body } 가 409 stale 이면 서버 값을 받아 합친 뒤(merge) 다시 보내요.
 //   그 사이 계정이 바뀌었으면(alive() 가 false) 다시 읽거나 보내지 않아요(앞 계정의 값이 다음 계정에 들어가지 않게).
 // Electron·Node 전용 API 를 쓰지 않아요(방 핵심의 규칙, app/test/core.test.mjs).
-import { E2eeError, decryptText, encryptText, newKey, openKey, sealKey } from './e2ee.mjs';
+import { E2eeError, decryptText, encryptText, newKey, openKey, sealKey, sha256Hex, sign, verify } from './e2ee.mjs';
+import { canonical } from './remote.mjs';
 import { koT } from './i18n/index.mjs';
 
 export const SEALED_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(글자 수, 서버 server.js 와 같음)
@@ -90,6 +91,47 @@ export function openAtRest(body, me, { key, rev } = {}) {
   } finally {
     k.fill(0);
   }
+}
+
+// ---------- 주인 서명(서비스 봇 설정·트리거 지시문·실행 요약)
+// 위 잠금은 내 공개 열쇠로만 하므로, 공개 열쇠를 아는 방 서버(또는 내 로그인 토큰을 가진 사람)도 새 판을 만들어 넣을 수 있어요.
+// 실행 Mac 이 그 값을 믿고 주인 방식으로 돌리면 안 되어서, 값(객체)에 내 계정 서명 한 덩어리를 더해요(원격 AI 3.1 과 같은 방식):
+//   값 = { ...값, s: { v: 1, sig } }  (잠그는 모양 s1 은 그대로라, 서명을 모르는 옛 앱은 s 를 무시하고 예전처럼 씀)
+//   서명 대상 = 사용자 번호·키·판·값(s 를 뺀 JSON 을 키 순서대로 정리한 것)의 SHA-256
+//   확인은 자기 보관소의 공개 서명 열쇠(vault.me.signPublicKey)로만 해요(서버가 준 목록은 쓰지 않음).
+const OWNED_LABEL = 'ohabout/sealed-owner/v1';
+const ownedText = (userId, key, rev, value) => `${OWNED_LABEL}|user=${userId}|key=${key}|rev=${rev}|body=${sha256Hex(canonical(value))}`;
+const plainObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+
+/**
+ * sealAtRest 와 같되, 값에 내 계정 서명을 더해요. 값은 객체여야 하고, 이미 있던 s 는 버려요(다시 서명).
+ * @param {object} json @param {{userId:number, publicKey:string, signKey:Uint8Array}} me @param {{key:string, rev:number}} o
+ */
+export function sealOwned(json, me, { key, rev } = {}) {
+  const userId = userOf(me);
+  checkArgs(key, rev);
+  if (!me.signKey) throw new E2eeError('locked', 'no sign key');
+  const obj = plainObject(json);
+  if (!obj) throw bad('owned value must be an object');
+  const { s: _old, ...rest } = obj;
+  const plain = JSON.parse(JSON.stringify(rest)); // 잠그는 모양(JSON)으로 먼저 바꿔, 서명한 값과 푼 값이 같게
+  const sig = sign(me.signKey, ownedText(userId, key, rev, plain));
+  return sealAtRest({ ...plain, s: { v: 1, sig } }, me, { key, rev });
+}
+
+/**
+ * openAtRest 로 풀고 주인 서명을 확인해요. → { value(s 를 뺀 값), signed }
+ *   signed: 내 서명 열쇠로 확인됨. 서명이 없거나(옛 앱이 저장한 값) 맞지 않으면(바뀐 값·서버가 만든 값) false 예요(받아들일지는 부르는 쪽이 정함).
+ *   bad: 서명이 있는데 맞지 않음(기록용)
+ * @param {{userId:number, publicKey:string, privateKey:Uint8Array, signPublicKey?:string}} me
+ */
+export function openOwned(body, me, { key, rev } = {}) {
+  const raw = openAtRest(body, me, { key, rev });
+  const obj = plainObject(raw);
+  if (!obj || obj.s === undefined) return { value: raw, signed: false, bad: false };
+  const { s, ...rest } = obj;
+  const ok = !!me.signPublicKey && !!s && typeof s === 'object' && s.v === 1 && typeof s.sig === 'string' && verify(me.signPublicKey, ownedText(me.userId, key, rev, rest), s.sig);
+  return { value: rest, signed: ok, bad: !ok };
 }
 
 /**

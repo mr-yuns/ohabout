@@ -66,6 +66,7 @@ const WAIT = {
   prText: 'PR 제목·본문',
   gmailDraft: 'Gmail 답장 초안',
   calNote: 'Calendar 일정 메모',
+  permission: '권한 방식 확인',
 };
 const named = (table, v) => {
   if (typeof v !== 'string' || !v.startsWith('@')) return v == null ? '' : String(v);
@@ -546,6 +547,9 @@ export default {
       sessionInUse: '에이전트 화면에서 이 작업을 사용하고 있어요. 끝난 뒤 다시 보내 주세요.',
       sessionManaging: '에이전트 화면에서 이 작업을 정리하는 중이에요. 끝난 뒤 다시 보내 주세요.',
       foreignIsolated: '다른 사람의 글을 다루는 실행은 안전 실행으로만 해요.',
+      chatForeignTitle: '봇 지침·참고 링크를 읽는 작업 공간 요청',
+      readNeedsCheck: '{name}로 조사하려면 설정 › 봇 › 안전 실행 상태에서 먼저 확인해 주세요.',
+      readBlocked: '{name}는 묻지 않고 인터넷을 쓸 수 있어 조사에 쓰지 않아요.',
       backgroundBusy: '작업 공간 작업의 백그라운드 실행이 끝난 뒤 다시 시작해 주세요.',
       accountChanged: '계정이 바뀌었어요.',
       questionLocked: '질문을 열 수 없어요.',
@@ -694,6 +698,9 @@ export default {
       pcWorkDetail: (p) => [p.plan, '', '**봇이 지금까지 쓴 답**', '', p.text || '(없음)'].join('\n'),
       restored: (p) => `‘${p.bot}’ 실행이 ${p.files}${roomJosa(p.last, '을/를')} 고쳐 되돌렸어요.`,
       memoryChanged: '‘{bot}’ 기억이 남이 부른 실행 뒤 바뀌었어요. 설정 › 기억에서 확인해 주세요.',
+      resaveSettings: '‘{bot}’ 봇 설정을 이 Mac에서 확인하지 못해 읽기만 하는 안전 모드로 돌았어요. Mac에서 봇 설정을 한 번 다시 저장해 주세요.',
+      unsignedAsk: '‘{bot}’에게 온 요청이 내 기기에서 보낸 것인지 확인하지 못해 안전 모드로 돌았어요. 폰과 Mac의 Oh! About을 최신으로 업데이트해 주세요.',
+      permissionWider: (p) => `‘${p.bot}’ 봇의 권한 방식이 다른 기기에서 ‘${p.to}’${roomJosa(p.to, '으로/로')} 넓어졌어요. 이 Mac에서는 지금까지 ‘${p.from}’${roomJosa(p.from, '이었/였')}어요. 이 권한으로 실행할까요? 허용하지 않으면 이번에는 ‘${p.from}’${roomJosa(p.from, '으로/로')} 실행해요.`,
       suggested: (p) => `‘${p.bot}’${roomJosa(p.bot, '이/가')} 둘러보고 제안 ${p.n}개를 남겼어요. 봇 홈에서 확인해 주세요.`,
       upkeepRestored: (p) => `‘${p.bot}’ 기억 정리가 ${p.files}${roomJosa(p.last, '을/를')} 고쳐 되돌렸어요.`,
       moreFiles: '…그 밖에 {n}개',

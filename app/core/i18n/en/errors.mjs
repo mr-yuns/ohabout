@@ -549,7 +549,6 @@ export default {
   svc_bot_not_placed_3: "Results can only be posted to a channel or direct message where this bot is placed.",
   bad_request_id_2: "Something went wrong with this request. Update the app and try again.",
   bad_sealed_7: "Something went wrong with this request. Update the app and try again.",
-  bad_sealed_8: "Something went wrong with this request. Update the app and try again.",
   no_svc_run: "Run not found.",
   svc_run_ended: "This run has already ended.",
   bad_card: "This message can't be used as the progress card for this run.",

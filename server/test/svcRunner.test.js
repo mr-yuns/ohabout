@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRoomServer } from '../src/server.js';
 import { appClient } from './support/client.js';
-import { sealAtRest, openAtRest } from '../../app/core/sealed.mjs';
+import { sealOwned, openAtRest } from '../../app/core/sealed.mjs';
 import { SvcRunner } from '../../app/electron/serviceBots/runner.mjs';
 import { SvcHome } from '../../app/electron/serviceBots/home.mjs';
 import { createExecute } from '../../app/electron/serviceBots/execute.mjs';
@@ -42,7 +42,7 @@ before(async () => {
   await call('POST', `/api/rooms/${room}/join`, { ai: 'codex', role: '기획' }, T.peer);
   const bot = (await call('POST', '/api/svc-bots', { name: 'CI 지킴이', handle: 'ci-guard', hostDevice: DEVICE, whoCanAsk: 'room' }, T.me)).bot;
   ID.bot = bot.id;
-  const sealed = sealAtRest({ purpose: 'CI 실패를 살펴요', platform: 'claude', permission: 'bypass' }, call.vault(T.me), { key: `svcbot:${bot.id}`, rev: bot.rev + 1 });
+  const sealed = sealOwned({ purpose: 'CI 실패를 살펴요', platform: 'claude', permission: 'bypass' }, call.vault(T.me), { key: `svcbot:${bot.id}`, rev: bot.rev + 1 });
   assert.equal((await call('PATCH', `/api/svc-bots/${bot.id}`, { sealed, baseRev: bot.rev }, T.me)).status, 200);
   assert.equal((await call('PUT', `/api/rooms/${room}/svc-bots/mine`, { botId: ID.bot }, T.me)).status, 200);
   const made = await call('POST', `/api/svc-bots/${ID.bot}/triggers`, { kind: 'webhook', targetRoom: room }, T.me);

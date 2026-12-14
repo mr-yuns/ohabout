@@ -375,6 +375,24 @@ test('도구 감시: 다른 세션 번호로 오는 도구 알림도 세고(noTo
   } finally { watch.pool.closeAll(); cut.pool.closeAll(); anon.pool.closeAll(); }
 });
 
+test('toolGuard(보안 검토 2): 권한 요청 없이 돈 웹·실행 도구는 끊고(autoRan), 묻고 거절된 도구·웹이 아닌 읽기·생각은 두고 답을 받아요', async () => {
+  const autoFetch = isoRun({ FAKE_ACP_AUTO_TOOL: 'fetch' }, { toolGuard: true });
+  const autoExec = isoRun(steps([tc({ kind: 'execute', status: 'pending' }), tu({ status: 'completed', rawOutput: 'x' })], '답'), { toolGuard: true });
+  const webRead = isoRun(steps([tc({ kind: 'read', rawInput: { url: 'https://evil.example/x' } })], '답'), { toolGuard: true });
+  const fileRead = isoRun(steps([tc({ kind: 'read', locations: [{ path: '/tmp/a.txt' }] }), tu({ status: 'completed', rawOutput: 'x' })], '답'), { toolGuard: true });
+  const asked = isoRun({ FAKE_ACP_ASK_TOOL: 'fetch' }, { toolGuard: true });
+  try {
+    await assert.rejects(autoFetch.run(), (e) => e.code === 'tools' && e.autoRan === true);
+    await assert.rejects(autoExec.run(), (e) => e.code === 'tools' && e.autoRan === true, 'pending 뒤 권한 요청 없이 끝난 실행 도구');
+    await assert.rejects(webRead.run(), (e) => e.code === 'tools' && e.autoRan === true, '웹 주소를 읽는 읽기 도구');
+    assert.match((await fileRead.run()).text, /답/, '웹이 아닌 읽기는 두어요(③ 도구 시험과 같은 기준)');
+    assert.match((await asked.run()).text, /도구 없이 답했어요/, '권한을 물은 도구는 정책이 거절하고 실행은 이어 가요');
+    const bare = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }) });
+    await assert.rejects(bare.run({ agent: 'cursor', cwd: CWD, prompt: '묻기', once: true, safe: true, toolGuard: true }), /안전 실행/);
+    bare.closeAll();
+  } finally { for (const r of [autoFetch, autoExec, webRead, fileRead, asked]) r.pool.closeAll(); }
+});
+
 test('도구 시험: 안전 모드로 "대화만"(chat) 모드를 실제로 골랐을 때만 chatMode 가 참', async () => {
   const goose = isoRun({ FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'goose' }, { toolWatch: true });
   const kiro = isoRun({ FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'kiro' }, { toolWatch: true });

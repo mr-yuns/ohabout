@@ -16,6 +16,7 @@ import { ASK_MODE, askTurnOptions, gateDecision, hasFlowInput, wideTurn } from '
 import { workPrompt } from '../electron/flow.mjs';
 import { FLOW_START_TEXT, FOREIGN_CHOICES, flowStartButtons, flowStartRow } from '../core/flowStart.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const ME = { id: 1, name: '김담당', email: 'me@test.local' };
@@ -55,7 +56,7 @@ function mac(server, user, { ai = 'kiro', aiOptions = null, folder = true, answe
     connection: server.connect(user), deviceId: `dev-${user.id}`, liveDelay: 5, flowDelay: 1,
     askApproval: async (req) => { if (req.kind === 'flowForeign') { cards.push(req); return answer(req); } return 'deny'; },
     // 이 Mac 의 실제 Claude·Codex 설정·세션 파일을 읽거나 Codex 를 띄우지 않게(세션 이름 짓기·내 설정 읽기도 가짜)
-    deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') } },
+    deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') }, askReadyTest: () => ({ ready: 'ok', reason: '', assist: false }) }, // ACP 조사는 도구 시험을 통과한 에이전트만(보안 검토 2)
   });
   orch.setUser(user);
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, { available: true, connected: true }])));
@@ -278,7 +279,8 @@ test('모든 CHAT_PLATFORM_IDS: 모든 권한 건너뛰기 + 남의 글이면 �
 test('확인 카드의 세 단추: [실행]은 그 방식대로, [매번 묻기로 실행]은 이 차례만 매번 묻기(다음 차례는 원래대로), [취소]는 시작하지 않음', async () => {
   for (const ai of ['kiro', 'claude', 'codex', 'antigravity']) {
     const [key, wide] = WIDE_MODE[ai];
-    const answers = ['deny', 'ask', 'once'];
+    // 넷째 답은 내 대화 차례의 카드(보안 검토 3: 다른 사람이 올린 지침·링크가 든 채널은 내 대화도 처음 한 번 물어요)
+    const answers = ['deny', 'ask', 'once', 'once'];
     const server = room({ ai });
     const m = mac(server, ME, { ai, aiOptions: { [key]: wide, ...(ACP_PLATFORM_IDS.includes(ai) ? { config: { mode: 'yolo' } } : {}) }, answer: async () => answers.shift() });
     const modeOf = (c) => (ACP_PLATFORM_IDS.includes(ai) ? c.approval : c.aiOptions?.[key] ?? '');
@@ -307,7 +309,8 @@ test('확인 카드의 세 단추: [실행]은 그 방식대로, [매번 묻기�
       await m.orch.flowStart(1, 10);
       await until(() => chats(m).length === 3 && !m.orch.flow.active.has(1), `${ai} 실행`);
       assert.equal(modeOf(chats(m)[2]), wide, `${ai}: [실행]은 그 방식대로`);
-      assert.equal(m.cards.length, 3);
+      assert.equal(m.cards.length, 4);
+      assert.equal(m.cards.filter((c) => c.flow?.title === t('notes.local.orch.chatForeignTitle')).length, 1, `${ai}: 내 대화 카드는 한 번`);
     } finally { m.done(); }
   }
 });

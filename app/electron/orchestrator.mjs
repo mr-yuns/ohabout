@@ -1025,6 +1025,27 @@ export class Orchestrator extends EventEmitter {
     return '';
   }
 
+  /**
+   * 내 대화의 남의 지침·링크(보안 검토 3): '' | 'members'(다른 사람이 올린 봇 지침·참고 링크) | 'external'(내가 올린 참고 링크만, 링크 속 문서는 남이 고칠 수 있음).
+   * 올린 사람은 잠근 글 안의 값과 서버 값이 같을 때만 남아요(content.mjs openRoom). 모르면 다른 사람이 있었던 방이면 남의 것으로 봐요(닫힌 쪽).
+   */
+  chatForeignKind(roomId, snap) {
+    const me = this.me?.id;
+    const room = snap?.room || {};
+    const byOther = (by) => (Number.isSafeInteger(by) ? by !== me : this.othersEver(roomId, snap));
+    const guide = !!String(room.aiGuide || '').trim() && !room.aiGuideLocked;
+    const links = !room.linkLocked && linkList(room.link).length > 0;
+    if ((guide && byOther(room.aiGuideBy)) || (links && byOther(room.linkBy))) return 'members';
+    return links ? 'external' : '';
+  }
+
+  /** 내 대화에서 지침을 다른 구성원이 올렸는지(작업 기준이 아니라 남의 참고 자료로 넣어요, prompts.mjs guideMode 'reference') */
+  guideByOther(roomId, snap) {
+    const room = snap?.room || {};
+    if (!String(room.aiGuide || '').trim() || room.aiGuideLocked) return false;
+    return Number.isSafeInteger(room.aiGuideBy) ? room.aiGuideBy !== this.me?.id : this.othersEver(roomId, snap);
+  }
+
   /** 흐름 작업 차례에서 봇 지침을 작업 기준이 아니라 참고 자료(flow_input)로 넣을지: 지침이 있고 다른 사람이 있었던 방(지침을 고친 사람이 나가 아니면 그것도 여기에 듦) */
   guideForeign(roomId, snap) {
     return !!String(snap?.room?.aiGuide || '').trim() && !snap.room.aiGuideLocked && this.othersEver(roomId, snap);
@@ -3586,7 +3607,8 @@ export class Orchestrator extends EventEmitter {
       const info = roomInfoParts(snap, me, this.me.name, {
         includeTasks: personal,
         // 흐름 작업 차례에 다른 사람이 고칠 수 있는 지침이면 작업 기준이 아니라 차례 글의 참고 자료로(flowRunner 가 workPrompt guide 로 넣음, 3a-2)
-        guideMode: mode === 'chat' && work === true && this.guideForeign(roomId, snap) ? 'input' : compactGuide && (planning || work) ? 'compact' : 'full',
+        // 내 대화에서 다른 구성원이 올린 지침은 작업 기준이 아니라 남의 참고 자료로(보안 검토 3)
+        guideMode: mode === 'chat' && work === true && this.guideForeign(roomId, snap) ? 'input' : compactGuide && (planning || work) ? 'compact' : mode === 'chat' && this.guideByOther(roomId, snap) ? 'reference' : 'full',
         guideDigest,
       });
       const sessionId = slot ? normSessionId(String(local[slot] || '')) : '';
@@ -3682,6 +3704,18 @@ export class Orchestrator extends EventEmitter {
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       gatedNow = true;
       if (decided.ask) { askNow = true; aiOptions = askTurnOptions(me.ai, chosenOptions); }
+    }
+    // 내 대화의 남의 지침·참고 링크(보안 검토 3): 넓은 승인 방식(모든 권한 건너뛰기 등)이면 흐름 작업과 같은 확인 카드를 거쳐요.
+    // 지침·링크·플랫폼이 그대로인 동안 [실행]은 한 번만 물어요(chatForeignOk). [매번 묻기로 실행]은 이 차례만이라 다음에 다시 물어요.
+    const chatKind = mode === 'chat' && !noRecord && work !== true && !handoff && !workspaceOpening && !decisionTurn && !cmd && !attachLive ? this.chatForeignKind(roomId, snap) : '';
+    const chatMark = chatKind ? crypto.createHash('sha256').update(JSON.stringify([me.ai, chatKind, String(snap.room?.aiGuide || ''), String(snap.room?.link || '')])).digest('hex').slice(0, 24) : '';
+    if (chatKind && !gatedNow && !askNow && st.room(roomId).chatForeignOk !== chatMark && await this.flowWide(roomId, me.ai)) {
+      const answer = await this.flowForeignCard({ roomId, roomTitle: snap.room?.title || '', ai: me.ai, task: { title: t('notes.local.orch.chatForeignTitle') }, signal, kind: chatKind });
+      const decided = gateDecision(answer);
+      if (!decided.go) throw keyedFriendly((tr) => switchText(tr).cardCancelled, { code: 'flow_gate_cancel' });
+      if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
+      gatedNow = true;
+      if (decided.ask) { askNow = true; aiOptions = askTurnOptions(me.ai, chosenOptions); } else st.setRoom(roomId, { chatForeignOk: chatMark });
     }
     // Claude 는 남의 글이 든 차례를 흐름 작업처럼 한 번 실행으로(보호 목록 훅·"다시 묻지 않기" 없음) 돌려요. 넘긴 일에 남의 글이 들면 내 대화도 같아요.
     const claudeWork = mode === 'chat' && (work === true || workspaceOpening || decisionTurn || !!deltaKind);
@@ -3780,11 +3814,22 @@ export class Orchestrator extends EventEmitter {
         // [실행] 없이 도는 남의 글 차례(카드 없음·[매번 묻기로 실행]): 도는 중에 에이전트가 묻지 않는 모드로 바뀌었다고 알리면 멈추고 flow_gate 로 끝내요(acp.mjs watchWide)
         const watchWide = !!flowKind && !(gatedNow && !askNow);
         const wideKey = `${roomId}:${me.ai}`;
+        // 질문 조사·할 일 제안·기준 문서 조사(남의 글 + 참고 폴더를 읽게 엶, 보안 검토 2): 안전 실행은 443 을 막지 않고 묻지 않고 도는 도구는 거절할 기회가 없어요.
+        // AI에게 묻기처럼 안전 실행 확인의 도구 시험을 통과한 에이전트만 쓰고, 격리하는 실행(요약 포함)은 도는 중에도 묻지 않고 돈 웹·실행 도구를 보면 끊어요(toolGuard).
+        if (mode === 'question') {
+          const { ready } = await this.askReady(me.ai);
+          if (ready !== 'ok') throw Object.assign(friendly(t(ready === 'blocked' ? 'notes.local.orch.readBlocked' : 'notes.local.orch.readNeedsCheck', { name: shortAiName(me.ai) || platformName(me.ai) })), { code: 'isolation' });
+        }
         const r = await this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
-          ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] } } : {}),
+          ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] }, toolGuard: true } : {}),
           model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(isolated ? { answerFirst: true } : {}), ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
-          images: mode === 'chat' ? images : [], askApproval: approval, onElicit: mode === 'chat' && !work && !safe ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, onPart, onSession, signal }).catch((e) => { if (e?.acpWide) this.acpWide.set(wideKey, true); throw e; });
+          images: mode === 'chat' ? images : [], askApproval: approval, onElicit: mode === 'chat' && !work && !safe ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, onPart, onSession, signal }).catch(async (e) => {
+          if (e?.acpWide) this.acpWide.set(wideKey, true);
+          // 묻지 않고 도구를 쓴 것이 드러나면 그 에이전트를 막아 묻기·조사·봇 안전 모드에 더 쓰지 않아요(사람이 [막힘 풀기]로 풀어요)
+          if (isolated && e?.code === 'tools' && e.autoRan === true) { try { await this.isolation?.markTools?.(me.ai, false); } catch (err) { appLog.warn('ai', '도구 감시 결과를 적지 못했어요', err); } } // hangul-ok: 이 Mac 의 기록(appLog)
+          throw e;
+        });
         if (slot && typeof r.wide === 'boolean') this.acpWide.set(wideKey, r.wide);
         // 이어 쓰기를 못 하는 에이전트(session/load·resume 없음)인지 기억해요: 전환 구분 줄의 넘길 수를 새 세션 기준으로 셈(4단계).
         if (wsRec && slot && sid0) this.workspaces.setSession(roomId, me.ai, { noResume: r.restarted ? true : undefined });

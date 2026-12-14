@@ -101,13 +101,12 @@ export function workMode(mode) {
  * 기준 문서 조사(내 채널의 일을 위한 읽기 조사)의 Claude 권한 모드: 이 채널에서 고른 승인 방식(없으면 내 Claude 설정)을 따릅니다.
  * 자동이면 Claude Code 처럼 Claude 가 위험하다고 본 것만 묻습니다. 파일 수정은 어느 방식이든 앱이 막습니다(조사만 함).
  * 이 조사는 내가 보낸 요청이 아니라 채널의 링크·지침이 바뀌면 저절로 돌고 남이 쓴 글을 읽으므로, 다음은 낮춥니다:
- * - 모든 권한 건너뛰기 → 자동(묻지 않고 아무 명령이나 돌지 않게, 위험한 것은 물음)
+ * - 모든 권한 건너뛰기 → 매번 묻기(보안 검토 3: 남이 고칠 수 있는 지침·링크 문서가 실리는 자동 실행이라, 자동 모드의 분류기나 내 허용 규칙에 맡기지 않고 웹·명령은 물어요)
  * - 편집 자동 수락 → 매번 묻기(편집은 어차피 막히고, 명령으로 고치는 것을 묻지 않고 허용하지 않게)
  * - 계획 모드 → 매번 묻기(조사 중에 계획 승인을 묻지 않게)
  */
 export function briefMode(mode) {
-  if (mode === 'bypassPermissions') return 'auto';
-  return mode === 'plan' || mode === 'acceptEdits' ? 'default' : mode;
+  return mode === 'bypassPermissions' || mode === 'plan' || mode === 'acceptEdits' ? 'default' : mode;
 }
 /** 모델 줄의 승인 방식 단추에 보일 이름. Claude 의 dontAsk 는 메뉴에 없지만 내 설정이면 그대로 보여 줍니다. */
 export function modeLabel(ai, opts = {}, userMode = '') {

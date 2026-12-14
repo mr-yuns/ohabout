@@ -548,7 +548,6 @@ export default {
   svc_bot_not_placed_3: '결과를 올릴 곳은 이 봇을 둔 채널이나 다이렉트 메시지만 선택할 수 있어요.',
   bad_request_id_2: '요청 번호가 맞지 않아요.',
   bad_sealed_7: '봉한 요청의 모양이 맞지 않아요.',
-  bad_sealed_8: '지금 실행에는 내용을 붙이지 않아요.',
   no_svc_run: '실행을 찾을 수 없어요.',
   svc_run_ended: '이미 끝난 실행이에요.',
   bad_card: '이 실행의 진행 카드로 쓸 수 없는 글이에요.',

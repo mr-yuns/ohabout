@@ -1,9 +1,10 @@
 // 담당자 PC에 설치된 claude·codex 실행 파일을 찾습니다.
 // Finder 에서 연 앱은 터미널의 PATH 를 받지 못하므로 로그인 셸에 한 번 물어봅니다.
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { accessSync, constants, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import * as appLog from '../appLog.mjs';
 
 const cache = new Map();
 
@@ -60,6 +61,32 @@ export function setLocation(name, path) {
   cache.set(name, path);
 }
 
+// 찾는 차례(보안 검토 5): 시스템 폴더(Homebrew 등) → 로그인 셸의 PATH → 홈 아래 흔한 설치 폴더.
+// 홈 아래 폴더(~/.local/bin·~/.bun/bin 등)는 내 계정으로 도는 프로그램(AI 에이전트의 셸 명령 포함)이 아무 파일이나 넣을 수 있어,
+// 사용자가 PATH 로 고른 실행 파일보다 앞세우지 않습니다. PATH 에 없을 때만 씁니다(Claude 기본 설치 ~/.local/bin/claude 는 그대로 찾음).
+const SYSTEM_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
+const homeDirs = (name, home = homedir()) => [join(home, '.local/bin'), join(home, `.${name}/local`), join(home, '.npm-global/bin'), join(home, '.bun/bin'), join(home, '.cargo/bin')];
+// 설치 안내서에 나오는 홈 아래 폴더(버전 관리 도구 포함). 여기 밖의 내 계정이 쓸 수 있는 폴더에서 찾으면 앱 기록에 남깁니다(쓰기는 막지 않음).
+const KNOWN_HOME = [/^\.local\/bin$/, /^\.[\w-]+\/local$/, /^\.npm-global\/bin$/, /^\.bun\/bin$/, /^\.cargo\/bin$/, /^\.nvm\/versions\/node\/[^/]+\/bin$/, /^\.volta\/bin$/,
+  /^\.asdf\/shims$/, /^\.local\/share\/mise\/(shims|installs\/.+\/bin)$/, /^\.local\/share\/fnm\/.+\/bin$/, /^Library\/pnpm$/, /^\.yarn\/bin$/, /^\.deno\/bin$/, /^\.proto\/(bin|shims)$/, /^\.pyenv\/shims$/, /^go\/bin$/];
+
+/**
+ * 찾은 실행 파일이 내 계정이 쓸 수 있는, 설치 안내서에 없는 폴더에 있는지(순수 판단 + 쓰기 권한 확인). 있으면 그 폴더, 아니면 빈 글자.
+ * @param {string} path 실행 파일 경로
+ */
+export function unlistedDir(path, { home = homedir(), writable = (d) => { try { accessSync(d, constants.W_OK); return true; } catch { return false; } } } = {}) {
+  const dir = dirname(String(path || ''));
+  if (!dir.startsWith('/') || SYSTEM_DIRS.includes(dir)) return '';
+  const rel = dir.startsWith(`${home}/`) ? dir.slice(home.length + 1) : null;
+  if (rel != null && KNOWN_HOME.some((re) => re.test(rel))) return '';
+  return writable(dir) ? dir : '';
+}
+
+function noteFound(name, path) {
+  const dir = path ? unlistedDir(path) : '';
+  if (dir) appLog.warn('locate', `${name} 실행 파일을 내 계정이 쓸 수 있는 폴더에서 찾았어요: ${dir}`); // hangul-ok: 이 Mac 의 기록(appLog)
+}
+
 function fromLoginShell(name) {
   return new Promise((resolve) => {
     const shell = process.env.SHELL || '/bin/zsh';
@@ -73,21 +100,16 @@ function fromLoginShell(name) {
 export async function locate(name) {
   await loadShellEnv(); // 실행 파일을 쓰기 전에 셸의 로그인 변수를 받아 둠(처음 한 번만 기다림)
   if (cache.has(name)) return cache.get(name);
-  const candidates = [
-    `/opt/homebrew/bin/${name}`,
-    `/usr/local/bin/${name}`,
-    join(homedir(), '.local/bin', name),
-    join(homedir(), `.${name}/local/${name}`),
-    join(homedir(), '.npm-global/bin', name),
-  ];
-  let found = candidates.find((p) => existsSync(p)) || (await fromLoginShell(name));
-  if (found) cache.set(name, found); // 못 찾은 결과는 기억하지 않습니다(설치하면 바로 찾게).
+  const found = SYSTEM_DIRS.map((d) => join(d, name)).find((p) => existsSync(p))
+    || (await fromLoginShell(name))
+    || homeDirs(name).map((d) => join(d, name)).find((p) => existsSync(p));
+  if (found) { cache.set(name, found); noteFound(name, found); } // 못 찾은 결과는 기억하지 않습니다(설치하면 바로 찾게).
   return found || null;
 }
 
 /**
  * 여러 실행 파일을 한 번에 찾습니다(에이전트 플랫폼 수십 개를 확인할 때 셸을 하나만 띄움). → Map(name → 경로|null)
- * 잘 알려진 위치를 먼저 보고, 없는 것만 로그인 셸의 `command -v` 한 번으로 찾습니다.
+ * 시스템 폴더를 먼저 보고, 없는 것은 로그인 셸의 `command -v` 한 번으로, 그래도 없으면 홈 아래 흔한 설치 폴더에서 찾습니다.
  */
 export async function locateMany(names) {
   await loadShellEnv();
@@ -96,7 +118,7 @@ export async function locateMany(names) {
   for (const name of new Set(names || [])) {
     if (!/^[\w.+-]+$/.test(name)) { out.set(name, null); continue; }
     if (cache.has(name)) { out.set(name, cache.get(name)); continue; }
-    const hit = [`/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`, join(homedir(), '.local/bin', name), join(homedir(), '.npm-global/bin', name), join(homedir(), '.bun/bin', name), join(homedir(), '.cargo/bin', name)].find((p) => existsSync(p));
+    const hit = SYSTEM_DIRS.map((d) => join(d, name)).find((p) => existsSync(p));
     if (hit) { cache.set(name, hit); out.set(name, hit); } else rest.push(name);
   }
   if (rest.length) {
@@ -109,8 +131,8 @@ export async function locateMany(names) {
     const paths = new Map(found.split('\n').map((l) => l.split('\t')).filter((x) => x.length === 2));
     for (const name of rest) {
       const p = (paths.get(name) || '').trim();
-      const ok = p.startsWith('/') && existsSync(p) ? p : null;
-      if (ok) cache.set(name, ok);
+      const ok = (p.startsWith('/') && existsSync(p) ? p : null) || homeDirs(name).map((d) => join(d, name)).find((x) => existsSync(x)) || null;
+      if (ok) { cache.set(name, ok); noteFound(name, ok); }
       out.set(name, ok);
     }
   }
