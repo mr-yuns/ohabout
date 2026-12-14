@@ -148,8 +148,6 @@
 .agent-limits { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; min-height: var(--h-sm); padding: 4px 12px; min-width: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--sub); font-size: var(--fs-meta); text-align: left; }
 .agent-limits:hover { background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--ink); }
 .agent-limits > svg { flex: none; }
-.agent-limits-refresh { flex: none; color: var(--sub); } /* 한도 줄 바로 옆 [새로고침] */
-.solo-foot-row > .icon-tip:has(.agent-limits-refresh) { flex: none; }
 .agent-limits-title { flex: none; font-weight: 600; }
 .agent-limits-worst { flex: 1; min-width: 0; display: flex; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .agent-limits-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
