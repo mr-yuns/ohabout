@@ -816,18 +816,18 @@ export function PushPage({ room, push, toast, onBack }) {
             <Switch checked={prefs.enabled && !unavailable} disabled={unavailable} onChange={(v) => save({ enabled: v })} label={t('mobile.me.pushReceive')} />
           </Section>
           <Section title={t('mobile.me.pushWhat')}>
-            <Choice name="scope" checked={prefs.scope === 'important'} disabled={!prefs.enabled} onChange={() => save({ scope: 'important' })} label={t('mobile.me.pushImportant')} hint={t('mobile.me.pushImportantHint')} />
-            <Choice name="scope" checked={prefs.scope === 'all'} disabled={!prefs.enabled} onChange={() => save({ scope: 'all' })} label={t('mobile.me.pushAll')} />
+            <Choice name="scope" checked={prefs.scope === 'important'} disabled={!prefs.enabled || unavailable} onChange={() => save({ scope: 'important' })} label={t('mobile.me.pushImportant')} hint={t('mobile.me.pushImportantHint')} />
+            <Choice name="scope" checked={prefs.scope === 'all'} disabled={!prefs.enabled || unavailable} onChange={() => save({ scope: 'all' })} label={t('mobile.me.pushAll')} />
           </Section>
           <Section title={t('mobile.me.pushQuiet')}>
-            <Switch checked={!!prefs.quiet} disabled={!prefs.enabled} onChange={(v) => save({ quiet: v ? { from: '22:00', to: '08:00' } : null })} label={t('mobile.me.pushQuietTime')} hint={prefs.quiet ? t('mobile.me.pushQuietOn', { from: prefs.quiet.from, to: prefs.quiet.to }) : t('mobile.me.pushQuietOff')} />
+            <Switch checked={!!prefs.quiet} disabled={!prefs.enabled || unavailable} onChange={(v) => save({ quiet: v ? { from: '22:00', to: '08:00' } : null })} label={t('mobile.me.pushQuietTime')} hint={prefs.quiet ? t('mobile.me.pushQuietOn', { from: prefs.quiet.from, to: prefs.quiet.to }) : t('mobile.me.pushQuietOff')} />
             {prefs.quiet ? (
               <div className="time-row">
-                <label><span>{t('mobile.me.pushFrom')}</span><input type="time" value={prefs.quiet.from} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.to && save({ quiet: { ...prefs.quiet, from: e.target.value } })} /></label>
-                <label><span>{t('mobile.me.pushTo')}</span><input type="time" value={prefs.quiet.to} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.from && save({ quiet: { ...prefs.quiet, to: e.target.value } })} /></label>
+                <label><span>{t('mobile.me.pushFrom')}</span><input type="time" value={prefs.quiet.from} disabled={!prefs.enabled || unavailable} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.to && save({ quiet: { ...prefs.quiet, from: e.target.value } })} /></label>
+                <label><span>{t('mobile.me.pushTo')}</span><input type="time" value={prefs.quiet.to} disabled={!prefs.enabled || unavailable} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.from && save({ quiet: { ...prefs.quiet, to: e.target.value } })} /></label>
               </div>
             ) : null}
-            <Switch checked={prefs.deferToMac} disabled={!prefs.enabled} onChange={(v) => save({ deferToMac: v })} label={t('mobile.me.pushDefer')} hint={t('mobile.me.pushDeferHint')} />
+            <Switch checked={prefs.deferToMac} disabled={!prefs.enabled || unavailable} onChange={(v) => save({ deferToMac: v })} label={t('mobile.me.pushDefer')} hint={t('mobile.me.pushDeferHint')} />
           </Section>
           {/* [시험 알림](Mac 설정 › 알림과 같은 이름): 이 폰에 실제로 한 번 보내 닿는지 봐요(30초에 한 번) */}
           {state === 'registered' ? (
