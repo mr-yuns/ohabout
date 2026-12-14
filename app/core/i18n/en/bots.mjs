@@ -772,8 +772,6 @@ export default {
     emptyHint: 'Create one from scratch on the right, or select a template.',
     noMatch: 'No matching service bots.',
     otherMac: 'Runs on another Mac',
-    fromTemplate: 'Create from a template',
-    templatesMore: '{names} and {n} more',
     menu: 'Menu for {name}',
   },
   action: {
@@ -782,6 +780,8 @@ export default {
     pause: 'Pause',
     rename: 'Rename',
     delete: 'Delete',
+    needPlatform: 'Choose a platform to run this bot.',
+    needMac: 'Choose a Mac to run this bot on.',
   },
   toast: {
     runDelegated: 'Asked the running Mac to run "{name}". It starts once that Mac picks it up.',
@@ -790,6 +790,8 @@ export default {
     resumed: 'Turned "{name}" back on.',
     deleted: 'Deleted "{name}".',
     movedHere: "Now running \"{name}\" on this Mac. The bot folder's memory starts fresh.",
+    pickPlatform: "Couldn't run because no platform is chosen.",
+    pickPlatformAct: 'Choose platform',
   },
   delete: {
     ask: 'Delete "{name}"? It will be removed from where it is placed, and its triggers will be deleted.',
@@ -864,6 +866,7 @@ export default {
     last: 'Last run {ago} · {result}',
     never: 'Has never run',
     turnOn: 'Turn on',
+    turnOff: 'Turn off trigger',
     needBotOn: 'Turn the bot back on for the trigger to run',
     result: {
       done: 'Succeeded',

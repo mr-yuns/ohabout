@@ -226,7 +226,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                     <small>{on && trg.nextAt ? t('bots.homeTab.next', { when: nextText(trg.nextAt, now) }) : last ? t('bots.homeTab.last', { ago: agoText(last.endedAt || last.createdAt, now), result: (last.state === 'done' ? t('bots.homeTab.result.done') : last.state === 'failed' ? t('bots.homeTab.result.failed') : last.state === 'cancelled' ? t('bots.homeTab.result.cancelled') : t('bots.homeTab.section.live')) }) : t('bots.homeTab.never')}</small>
                   </button>
                   {on
-                    ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => toggle(trg)}><Icon.Pause size={12} />{t('bots.action.pause')}</button>
+                    ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => toggle(trg)}><Icon.Power size={12} />{t('bots.homeTab.turnOff')}</button>
                     : <button type="button" className="btn sm primary" disabled={!!busy || bot.state === 'paused'} title={bot.state === 'paused' ? t('bots.homeTab.needBotOn') : undefined} onClick={() => toggle(trg)}><Icon.Play size={12} />{t('bots.homeTab.turnOn')}</button>}
                 </div>
               );

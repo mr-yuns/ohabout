@@ -113,3 +113,33 @@ test('작업 답의 공유 단추(U-051): 보낼 곳을 고르기 전에는 종�
   assert.match(chat, /title="채널이나 다이렉트 메시지에 공유해요"[\s\S]{0,200}onClick=\{sharePersonal\}><Icon\.Share size=\{14\} \/>공유<\/button>/);
   assert.doesNotMatch(chat, /shareLabel\(false, t\)/);
 });
+
+test('서비스 봇 동작 목록 하나(U-052): 순서·아이콘·조건, 목록 줄·머리 ⋯ 가 같이 씀', async () => {
+  const { serviceBotActions, svcRunBlock } = await import('../src/lib/serviceBots.js');
+  const ids = (b) => serviceBotActions(b).map((a) => (a.sep ? '─' : a.id));
+  const on = { id: 1, state: 'on', thisMac: true, settings: { platform: 'claude' } };
+  assert.deepEqual(ids(on), ['run', 'pause', '─', 'settings', 'rename', '─', 'delete']);
+  assert.deepEqual(ids({ ...on, state: 'paused', thisMac: false, hostDevice: 'd1' }), ['run', 'resume', 'runHere', '─', 'settings', 'rename', '─', 'delete']);
+  const acts = serviceBotActions({ ...on, state: 'paused' });
+  assert.equal(acts.find((a) => a.id === 'resume').icon, 'Power', "다시 켜기는 Power(지금 실행의 Play 와 다르게)");
+  assert.equal(acts.find((a) => a.id === 'delete').danger, true);
+  // [지금 실행]을 누를 수 없는 까닭(U-053): 플랫폼 없음 · 실행 Mac 없음
+  assert.equal(svcRunBlock(on), '');
+  assert.equal(svcRunBlock({ ...on, settings: {} }), '플랫폼을 정하면 실행할 수 있어요.');
+  assert.equal(svcRunBlock({ ...on, thisMac: false, hostDevice: '' }), '실행할 Mac을 정하면 실행할 수 있어요.');
+  assert.equal(serviceBotActions({ ...on, settings: {} })[0].why, '플랫폼을 정하면 실행할 수 있어요.');
+  const bots = src('src/components/ServiceBots.jsx');
+  assert.equal((bots.match(/<BotMenu /g) || []).length, 2, '목록 줄과 머리 ⋯ 가 같은 메뉴');
+  assert.match(bots, /e\.key === 'ContextMenu' \|\| \(e\.shiftKey && e\.key === 'F10'\)/);
+  // 머리 단추는 [지금 실행] 하나, 메뉴와 같은 조건으로 흐림 + 까닭
+  assert.doesNotMatch(bots, /onClick=\{\(\) => setState\(bot, paused/);
+  assert.match(bots, /aria-disabled=\{runWhy \? true : undefined\} title=\{runWhy \|\| undefined\} onClick=\{\(\) => runNow\(bot, svc, toast, openSettings\)\}/);
+  // 새 서비스 봇 입구는 목록 머리 + 하나
+  assert.doesNotMatch(bots, /svc-foot/);
+  // 이름 바꾸기 → 설정의 이름 칸에 초점, 실패 알림 → [플랫폼 정하기]
+  assert.match(bots, /if \(id === 'rename'\) return openSettings\(\{ field: 'name' \}\);/);
+  assert.match(bots, /toast\('플랫폼을 정하지 않아 실행하지 못했어요\.', null, 'info', openSettings \? \{ label: '플랫폼 정하기', run: \(\) => openSettings\(\{ field: 'platform' \}\) \}/);
+  assert.match(src('src/components/ServiceBotSettings.jsx'), /view\?\.field === 'name' \? nameInput\.current/);
+  // 트리거 줄의 끄기는 '트리거 끄기'(봇 멈춤과 다른 이름)
+  assert.match(src('src/components/ServiceBotHome.jsx'), /<Icon\.Power size=\{12\} \/>트리거 끄기<\/button>/);
+});

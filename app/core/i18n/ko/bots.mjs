@@ -771,8 +771,6 @@ export default {
     emptyHint: '오른쪽에서 처음부터 만들거나 템플릿을 선택해 보세요.',
     noMatch: '맞는 서비스 봇이 없어요.',
     otherMac: '다른 Mac에서 실행',
-    fromTemplate: '템플릿에서 만들기',
-    templatesMore: '{names} 외 {n}개',
     menu: '{name} 메뉴',
   },
   action: {
@@ -781,6 +779,8 @@ export default {
     pause: '멈춤',
     rename: '이름 바꾸기',
     delete: '삭제',
+    needPlatform: '플랫폼을 정하면 실행할 수 있어요.',
+    needMac: '실행할 Mac을 정하면 실행할 수 있어요.',
   },
   toast: {
     runDelegated: '‘{name}’ 실행을 맡겼어요. 실행 Mac이 받아서 해요.',
@@ -789,6 +789,8 @@ export default {
     resumed: (p) => `‘${p.name}’${roomJosa(p.name, '을/를')} 다시 켰어요.`,
     deleted: (p) => `‘${p.name}’${roomJosa(p.name, '을/를')} 삭제했어요.`,
     movedHere: (p) => `이제 이 Mac에서 ‘${p.name}’${roomJosa(p.name, '을/를')} 실행해요. 봇 폴더의 기억은 새로 시작해요.`,
+    pickPlatform: '플랫폼을 정하지 않아 실행하지 못했어요.',
+    pickPlatformAct: '플랫폼 정하기',
   },
   delete: {
     ask: (p) => `‘${p.name}’${roomJosa(p.name, '을/를')} 삭제할까요? 둔 곳에서 빠지고 트리거도 삭제돼요.`,
@@ -863,6 +865,7 @@ export default {
     last: '마지막 {ago} · {result}',
     never: '한 번도 돌지 않았어요',
     turnOn: '켜기',
+    turnOff: '트리거 끄기',
     needBotOn: '봇을 다시 켜야 트리거가 돌아요',
     result: {
       done: '성공',

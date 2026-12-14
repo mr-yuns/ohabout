@@ -39,7 +39,7 @@ function Choice({ on, label, sub, tag, onClick, disabled, tabIndex }) {
   );
 }
 
-export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast }) {
+export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast, view = null }) {
   const { t } = useT();
   const s = bot.settings || {};
   const [name, setName] = useState(bot.name);
@@ -58,6 +58,15 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
   const file = useRef(null);
   const platforms = useChatPlatforms();
   useEffect(() => { setName(bot.name); setHandle(bot.handle); }, [bot.name, bot.handle]);
+  // 봇 메뉴의 [이름 바꾸기]·실패 알림의 [플랫폼 정하기]는 이 칸으로 와서 그 입력에 초점을 둬요(view.field, U-052·U-053).
+  const nameInput = useRef(null);
+  const runLine = useRef(null);
+  useEffect(() => {
+    const el = view?.field === 'name' ? nameInput.current : view?.field === 'platform' ? runLine.current?.querySelector('button') : null;
+    if (!el) return undefined;
+    const timer = setTimeout(() => { el.focus({ preventScroll: false }); if (view.field === 'name') el.select?.(); }, 60);
+    return () => clearTimeout(timer);
+  }, [view?.field, view?.jump]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true;
     Promise.all((bot.places || []).slice(0, 10).map((p) => window.room.api('GET', `/api/rooms/${p.roomId}?limit=1`).then((r) => ({ roomId: p.roomId, members: (r?.members || []).filter((m) => m.userId !== bot.ownerId && !m.bot) }), () => ({ roomId: p.roomId, members: [] }))))
@@ -141,7 +150,7 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
         <Row title={t('bots.st.nameRow')} sub={t('bots.st.nameSub')}>
           <div className="svc-set-line">
             <SvcAvatar bot={bot} size={36} />
-            <input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={t('bots.dlg.name')} />
+            <input ref={nameInput} className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={t('bots.dlg.name')} />
             <button type="button" className="btn sm" onClick={() => file.current?.click()}>{t('bots.st.photo')}</button>
             {bot.photoV > 0 && <BusyButton className="btn sm text" busy={busy === 'photo'} busyText={t('bots.st.removing')} onClick={dropPhoto}>{t('bots.st.photoRemove')}</BusyButton>}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
@@ -157,7 +166,7 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
           <AutoTextarea className="input svc-textarea" min={48} max={160} value={purpose} onChange={(e) => setField('purpose', e.target.value)} aria-label={t('bots.st.purpose')} />
         </Row>
         <Row title={t('bots.dlg.run')} sub={t('bots.st.runSub')} wide>
-          <div className="svc-set-run">
+          <div className="svc-set-run" ref={runLine}>
             <Select size="sm" value={platform} onChange={(v) => setField('platform', v)} aria-label={t('bots.dlg.platform')} placeholder={t('bots.dlg.pickPlatform')}
               options={[...new Set([...(platforms || []), ...(platform ? [platform] : [])])].map((id) => ({ value: id, label: aiLabelOf(id) || id, icon: <AgentIcon icon={agentIconOf(id)} label={aiLabelOf(id)} size={14} />, ...(platforms && !platforms.includes(id) ? { muted: true, hint: t('bots.st.notConnected') } : {}) }))} />
             <span className="svc-room"><Icon.Laptop size={13} />{bot.thisMac === false ? t('bots.st.otherMac') : t('bots.st.macHead')}</span>

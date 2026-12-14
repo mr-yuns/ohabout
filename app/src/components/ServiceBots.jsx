@@ -20,7 +20,7 @@ import { aiLabelOf } from '../lib/format.js';
 import { nextRadioIndex } from '../lib/menuNav.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { failureText } from '../lib/failure.js';
-import { TABS, svcBotWord, TEMPLATES, botStatus, groupBots, tabTarget, weekUsage } from '../lib/serviceBots.js';
+import { TABS, svcBotWord, TEMPLATES, botStatus, groupBots, serviceBotActions, svcRunBlock, tabTarget, weekUsage } from '../lib/serviceBots.js';
 import './serviceBots.css';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
 import { useT } from '../lib/i18n.jsx';
@@ -31,7 +31,7 @@ import { useT } from '../lib/i18n.jsx';
 // view: { botId, tab, focus } — 알림의 확인 필요 줄을 누르면 App 이 그 봇의 홈 탭으로 바꿔요.
 
 /** 둘째 칸: 봇 목록(설계안 7.2) */
-function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, resize, now, toast }) {
+function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, toast }) {
   const { t } = useT();
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState(null);
@@ -70,7 +70,8 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
               return (
                 <button key={b.id} type="button" className={`svc-row${sel === b.id ? ' on' : ''}${b.state === 'paused' ? ' dim' : ''}`} aria-current={sel === b.id ? 'true' : undefined}
                   data-drag-source="list" data-drag-id={b.id} data-drag-kind="svcbot" data-drag-label={b.name}
-                  onClick={() => onSel(b.id)} onContextMenu={(e) => { e.preventDefault(); setMenu({ anchor: e.currentTarget, bot: b }); }}>
+                  onClick={() => onSel(b.id)} onContextMenu={(e) => { e.preventDefault(); setMenu({ anchor: e.currentTarget, bot: b }); }}
+                  onKeyDown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); setMenu({ anchor: e.currentTarget, bot: b }); } }}>
                   <SvcAvatar bot={b} size={32} />
                   <span className="svc-row-text">
                     <b>{b.name}</b>
@@ -89,19 +90,10 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
           </React.Fragment>
         ))}
       </div>
-      <button type="button" className="side-foot svc-foot" onClick={onTemplate}>
-        <span className="svc-foot-icon" aria-hidden="true"><Icon.Layers size={15} /></span>
-        <span className="side-foot-text"><b>{t('bots.list.fromTemplate')}</b><small>{t('bots.list.templatesMore', { names: TEMPLATES.slice(0, 2).map((tpl) => tpl.name).join(', '), n: TEMPLATES.length - 2 })}</small></span>
-      </button>
       {resize}
       {menu && (
-        <Menu anchor={menu.anchor} onClose={() => setMenu(null)} width={200} label={t('bots.list.menu', { name: menu.bot.name })}>
-          <MenuItem icon={<Icon.Play size={14} />} disabled={menu.bot.thisMac === false && !menu.bot.hostDevice} onClick={() => { setMenu(null); runNow(menu.bot, svc, toast); }}>{t('bots.action.runNow')}</MenuItem>
-          <MenuItem icon={menu.bot.state === 'paused' ? <Icon.Power size={14} /> : <Icon.Pause size={14} />} onClick={() => { setMenu(null); setState(menu.bot, menu.bot.state === 'paused' ? 'on' : 'paused', svc, toast); }}>{menu.bot.state === 'paused' ? t('bots.action.resume') : t('bots.action.pause')}</MenuItem>
-          <MenuItem icon={<Icon.Edit size={14} />} onClick={() => { setMenu(null); onSel(menu.bot.id, 'settings'); }}>{t('bots.action.rename')}</MenuItem>
-          <hr />
-          <MenuItem icon={<Icon.Trash size={14} />} danger onClick={() => { setDeleting(menu.bot); setMenu(null); }}>{t('bots.action.delete')}</MenuItem>
-        </Menu>
+        <BotMenu bot={menu.bot} anchor={menu.anchor} label={t('bots.list.menu', { name: menu.bot.name })} onClose={() => setMenu(null)}
+          onAct={(id) => botAct(id, menu.bot, { svc, toast, onDelete: () => setDeleting(menu.bot), openSettings: (extra) => onSel(menu.bot.id, 'settings', { section: 'general', jump: Date.now(), ...extra }) })} />
       )}
       {deleting && <DeleteBot bot={deleting} svc={svc} toast={toast} onClose={() => setDeleting(null)} />}
     </aside>
@@ -120,7 +112,9 @@ function statusFor(svc, b, now) {
   }, now);
 }
 
-async function runNow(bot, svc, toast) {
+// openSettings: 플랫폼을 정하지 않아 실행하지 못한 알림의 [플랫폼 정하기]가 봇 설정의 플랫폼 칸으로 가요(U-053). 없으면 단추 없이 알림만.
+async function runNow(bot, svc, toast, openSettings = null) {
+  if (svcRunBlock(bot)) { runBlocked(bot, toast, openSettings); return; }
   try {
     if (!await svc.approveService(bot.id)) return;
     await window.room.svcBotRunNow(bot.id, {});
@@ -128,6 +122,38 @@ async function runNow(bot, svc, toast) {
     await svc.loadBot(bot.id);
   } catch (e) { toast(e.message, null, 'error'); }
 }
+/** 실행할 수 없는 봇의 [지금 실행]: 까닭 한 줄. 플랫폼이 없으면 [플랫폼 정하기]로 바로 이어요. */
+function runBlocked(bot, toast, openSettings) {
+  const noPlatform = svcRunBlock({ ...bot, thisMac: true }) !== '';
+  if (noPlatform) toast(tNow('bots.toast.pickPlatform'), null, 'info', openSettings ? { label: tNow('bots.toast.pickPlatformAct'), run: () => openSettings({ field: 'platform' }) } : null);
+  else toast(svcRunBlock(bot));
+}
+
+/** 봇 동작 하나를 해요(목록 줄·머리 ⋯ 가 같은 목록 lib/serviceBots.js serviceBotActions 를 씀, U-052). */
+function botAct(id, bot, { svc, toast, onDelete, openSettings }) {
+  if (id === 'run') return runNow(bot, svc, toast, openSettings);
+  if (id === 'pause' || id === 'resume') return setState(bot, id === 'pause' ? 'paused' : 'on', svc, toast);
+  if (id === 'runHere') return moveHere(bot, svc, toast);
+  if (id === 'settings') return openSettings({});
+  if (id === 'rename') return openSettings({ field: 'name' });
+  if (id === 'delete') return onDelete();
+  return undefined;
+}
+
+/** 봇 메뉴(목록 줄 오른쪽 클릭·Shift+F10, 머리 ⋯): 실행할 수 없으면 [지금 실행]을 흐리게 두고 까닭을 말풍선·누르면 알림으로 */
+function BotMenu({ bot, anchor, align, label, onClose, onAct }) {
+  return (
+    <Menu anchor={anchor} align={align} onClose={onClose} width={210} label={label}>
+      {serviceBotActions(bot).map((a, i) => {
+        if (a.sep) return <hr key={`sep${i}`} />;
+        const Glyph = Icon[a.icon];
+        return <MenuItem key={a.id} icon={<Glyph size={14} />} danger={a.danger} muted={!!a.why} aria-disabled={a.why ? true : undefined} title={a.why || undefined}
+          onClick={() => { onClose(); onAct(a.id); }}>{a.label}</MenuItem>;
+      })}
+    </Menu>
+  );
+}
+
 async function setState(bot, state, svc, toast) {
   try {
     const { bot: next } = await window.room.api('PATCH', `/api/svc-bots/${bot.id}`, { state });
@@ -155,6 +181,8 @@ function DeleteBot({ bot, svc, onClose, onDone, toast }) {
 
 /** 오른쪽 머리 줄(설계안 7.3): 사진·이름·꼬리표·상태·핸들 / 플랫폼·둔 곳·실행 Mac·이번 주 사용량 / [지금 실행] [멈춤] ⋯ */
 function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
+  const runWhy = svcRunBlock(bot);
+  const openSettings = (extra) => onTab('settings', { section: 'general', ...extra });
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const places = bot.places || [];
@@ -179,18 +207,11 @@ function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
         </small>
       </div>
       <div className="svc-hd-actions">
-        <button type="button" className="btn sm" onClick={() => runNow(bot, svc, toast)}><Icon.Play size={12} />{t('bots.action.runNow')}</button>
-        <button type="button" className="btn sm" onClick={() => setState(bot, paused ? 'on' : 'paused', svc, toast)}>{paused ? <><Icon.Power size={12} />{t('bots.action.resume')}</> : <><Icon.Pause size={12} />{t('bots.action.pause')}</>}</button>
+        {/* 머리 단추는 [지금 실행] 하나(멈춤·다시 켜기는 ⋯ 메뉴에, U-052). 메뉴와 같은 조건으로 흐리고 까닭은 말풍선(U-053). */}
+        <button type="button" className="btn sm" aria-disabled={runWhy ? true : undefined} title={runWhy || undefined} onClick={() => runNow(bot, svc, toast, openSettings)}><Icon.Play size={12} />{t('bots.action.runNow')}</button>
         <IconButton label={t('bots.head.menu')} aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
       </div>
-      {menu && (
-        <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={210} label={t('bots.head.menu')}>
-          {bot.thisMac === false && <MenuItem icon={<Icon.Laptop size={14} />} onClick={() => { setMenu(null); moveHere(bot, svc, toast); }}>{t('bots.head.runHere')}</MenuItem>}
-          <MenuItem icon={<Icon.Gear size={14} />} onClick={() => { setMenu(null); onTab('settings'); }}>{t('bots.head.openSettings')}</MenuItem>
-          <hr />
-          <MenuItem icon={<Icon.Trash size={14} />} danger onClick={() => { setMenu(null); onDelete(); }}>{t('bots.action.delete')}</MenuItem>
-        </Menu>
-      )}
+      {menu && <BotMenu bot={bot} anchor={menu} align="right" label={t('bots.head.menu')} onClose={() => setMenu(null)} onAct={(id) => botAct(id, bot, { svc, toast, onDelete, openSettings })} />}
     </div>
   );
 }
@@ -364,7 +385,7 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
   const bot = byId.get(activeId) || null;
   return (
     <>
-      <BotList svc={svc} sel={queue ? null : bot?.id ?? null} onSel={(id, t = 'home') => onView({ botId: id, tab: t })} onCreate={() => setCreate({})} onTemplate={() => setCreate({ template: TEMPLATES[0].id, mode: 'template' })}
+      <BotList svc={svc} sel={queue ? null : bot?.id ?? null} onSel={(id, t = 'home', extra = {}) => onView({ botId: id, tab: t, ...extra })} onCreate={() => setCreate({})}
         roomTitle={roomTitle} hidden={listHidden} resize={listResize} now={now} toast={toast} />
       <main className={`svc-main${svc.bots && !queue && bots.length ? ' is-desk' : ''}`} aria-label={bot ? `${bot.name} · ${svcBotWord()}` : svcBotWord()}>
         <div className="svc-main-top drag" />
