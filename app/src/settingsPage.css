@@ -306,6 +306,10 @@
 .set-body .rep-toggle:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
 .set-body .rep-chev { flex: none; margin-left: auto; color: var(--muted); display: inline-flex; }
 
+/* WP4 U-084: 개선 요청 자세히의 머리 줄은 왼쪽 아이콘 타일·오른쪽 관리자 표시와 겹치지 않게 비켜 서고, 제목은 두 줄까지 + 말줄임 */
+.page.settings .set-body .fb-head { margin: 0 104px 0 40px; min-height: 36px; }
+.page.settings .set-body .fb-title-row h2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
 /* WP4 U-087: 왼쪽 목록을 스크롤해도 프로필 카드가 [앱으로 돌아가기] 줄 아래에서 반쯤 잘리지 않게, 카드도 그 아래에 고정해요 */
 .page.settings .set-nav > .set-profile { position: sticky; top: 52px; z-index: 2; margin: 0 -12px 8px; padding: 10px 20px; border-radius: 0; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); }
 .page.settings .set-nav-hint { color: var(--sub); }
