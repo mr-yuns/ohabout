@@ -93,7 +93,7 @@ test('소스: 메시지 메뉴 머리·북마크 줄·스레드 줄·답장 머�
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const room = read('ui/RoomScreen.jsx');
   assert.match(room, /messageText\(menu, t\)\.slice\(0, 120\)/);
-  assert.match(room, /copyText\(activityPlainText\(messageText\(menu, t\), t\)\)/, '복사는 보이는 글');
+  assert.match(room, /copyText\(activityPlainText\(messageText\(m, t\), t\)\)/, '복사는 보이는 글');
   assert.match(room, /askBotQuote\(authorOf\(m, people\.get\(m\.authorId\)\), activityPlainText\(String\(m\.body/, 'AI 로 가는 인용은 저장된 본문');
   assert.match(read('ui/Notices.jsx'), /messageText\(item, t\)/);
   assert.match(read('ui/Activity.jsx'), /threadPreview\(th, t\)/);

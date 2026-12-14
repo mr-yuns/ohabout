@@ -6,16 +6,17 @@ import { ko } from './support/dict.mjs';
 
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
-test('메시지 메뉴: 맨 위는 반응 한 줄(7개 + [+]), 전체 이모지 판은 다른 시트, 그 아래 동작이 바로 이어져요', () => {
+test('메시지 메뉴: 맨 위는 반응 한 줄(7개), 그 아래 Mac 과 같은 동작 목록의 [반응 추가]가 전체 이모지 시트를 열어요(U-104)', () => {
   const src = read('ui/RoomScreen.jsx');
   assert.match(src, /QUICK_EMOJI\.slice\(0, 7\)/);
-  assert.match(src, /aria-label=\{t\('mobile\.room\.moreEmoji'\)\}/);
-  assert.equal(ko('mobile.room.moreEmoji'), '이모지 더 보기');
-  const menu = src.slice(src.indexOf('className="react-bar"'), src.indexOf("t('chat.report.message')}</SheetAction>"));
+  assert.doesNotMatch(src, /react-more|mobile\.room\.moreEmoji/, '반응 줄의 [+] 는 목록의 [반응 추가]와 겹쳐 뺐어요');
+  assert.match(src, /if \(id === 'react'\) setMoreReact\(m\);/);
+  assert.match(src, /messageActions\(\{[\s\S]*?platform: 'phone',\s*\}\)/);
+  const menu = src.slice(src.indexOf('className="react-bar"'), src.indexOf('<ConfirmSheet open={active && !!deleteAsk}'));
   assert.doesNotMatch(menu, /<EmojiPicker/, '메뉴 안에는 전체 이모지 판이 없어요');
   assert.match(src, /<Sheet open=\{active && !!moreReact\} onClose=\{\(\) => setMoreReact\(null\)\} title=\{t\('mobile\.room\.addEmoji'\)\}>/);
   assert.equal(ko('mobile.room.addEmoji'), '이모지 추가');
-  assert.match(read('ui/room.css'), /\.react-bar \{ display: grid; grid-template-columns: repeat\(8,/);
+  assert.match(read('ui/room.css'), /\.react-bar \{ display: grid; grid-template-columns: repeat\(7,/);
 });
 
 test('길게 누르기 안내: 처음 내 글을 보낸 직후 한 번만, 해요체', () => {
@@ -49,4 +50,25 @@ test('iOS keeps message text selectable except behind the open message action sh
   assert.match(css, /^\.msg-body \{[^}]*user-select: text;/m);
   assert.match(read('ui/RoomScreen.jsx'), /className="sheet-msg"/);
   assert.match(css, /body:has\(\.sheet-msg\) \.messages article\.msg \.msg-body \{ -webkit-user-select: none; user-select: none; \}/);
+});
+
+test('U-104·U-116 반응 칩 길게 누르기 = 반응한 사람, 작은 😊+ 없음, 고르기 줄 [사람에게 질문], 지운 글엔 수정됨 없음', () => {
+  const msg = read('ui/Message.jsx');
+  assert.match(msg, /const press = useLongPress\(\(\) => onReactors\?\.\(m, r\), \{ onTap: tap \}\);/);
+  assert.doesNotMatch(msg, /className="reaction add"/);
+  assert.match(msg, /m\.editedAt && !svcMeta && !m\.deleted \?/);
+  const room = read('ui/RoomScreen.jsx');
+  assert.match(room, /title=\{reactors \? t\('mobile\.room\.reactorsTitle', \{ emoji: reactors\.emoji \}\) : ''\}/);
+  assert.equal(ko('mobile.room.reactorsTitle', { emoji: '👍' }), '👍 반응한 사람');
+  assert.match(room, /onClick=\{askPicked\}><Icon\.Question size=\{14\} \/>\{t\('chat\.room\.askPerson'\)\}/);
+  assert.match(room, /t\('chat\.room\.askPersonNote', \{ block: askBlock \}\)/);
+  assert.match(read('ui/Composer.jsx'), /askReq = 0 \}\) \{/);
+});
+
+test('U-103 판정 단추 글 = 결과 글(기술 검토 가능·조건부 가능·불가, 의견 검토 동의·조건부 동의·반대)', async () => {
+  const msg = read('ui/Message.jsx');
+  assert.match(msg, /export const OUTCOMES = \['approve', 'conditional', 'reject'\];/);
+  assert.match(msg, /OUTCOMES\.map\(\(outcome\) => \{ const label = outcomeLabel\(kind, outcome\);/);
+  assert.deepEqual(['approve', 'conditional', 'reject'].map((o) => ko(`chat.fmt.tech.${o}`)), ['가능', '조건부 가능', '불가']);
+  assert.deepEqual(['approve', 'conditional', 'reject'].map((o) => ko(`chat.fmt.review.${o}`)), ['동의', '조건부 동의', '반대']);
 });

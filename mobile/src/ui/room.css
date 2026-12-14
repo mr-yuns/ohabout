@@ -12,7 +12,7 @@
 .room-screen .scroll.messages > * { flex-shrink: 0; }
 
 /* 길게 누른 메뉴 맨 위: 자주 쓰는 반응 한 줄 + [+] */
-.react-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin: 0 0 4px; padding: 0 0 8px; border-bottom: .5px solid var(--sep); } /* 반응 단추는 폭 44 이상(8칸, 사이 0) */
+.react-bar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; margin: 0 0 4px; padding: 0 0 8px; border-bottom: .5px solid var(--sep); } /* 반응 단추는 폭 44 이상(7칸, 사이 0. 전체 이모지는 아래 [반응 추가]) */
 .react-btn { display: grid; place-items: center; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; font-size: var(--fs-screen); line-height: 1; color: var(--sub); cursor: pointer; }
 .react-btn:active { background: var(--press); }
 .react-btn.on { background: var(--accent-soft); }
@@ -108,7 +108,6 @@
 .room-screen .reaction { gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--ink-2); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .room-screen .reaction.on { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent); }
 .room-screen .reaction-emoji { font-size: var(--fs-body); }
-.room-screen .reaction.add { min-width: 28px; width: 28px; padding: 0; justify-content: center; color: var(--sub); } /* 작은 원 단추(28) */
 
 /* 스레드 줄: 얼굴 18 두세 개 겹침 + "답글 N개"(14/600 --accent-ink) + 마지막 시각(13 --sub). 바탕 없이 글자만. */
 .room-screen .thread-link { gap: 4px; min-height: 28px; margin-top: 8px; padding: 0; border-radius: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }

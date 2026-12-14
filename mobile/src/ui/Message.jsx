@@ -275,7 +275,22 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
   );
 }
 
-function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard }) {
+/** 반응 칩 하나. 길게 누르기는 글 줄의 길게 누르기(메시지 시트)로 올라가지 않게 여기서 멈춰요. */
+function ReactionChip({ m, r, me, onReact, onReactors }) {
+  const { t } = useT();
+  const on = r.users.some((u) => u.id === me.id);
+  const tap = () => { haptic('select'); onReact(m, r.emoji); };
+  const press = useLongPress(() => onReactors?.(m, r), { onTap: tap });
+  const own = (fn) => (e) => { e.stopPropagation(); fn(e); };
+  const handlers = onReactors ? Object.fromEntries(Object.entries(press).map(([k, fn]) => [k, own(fn)])) : { onClick: tap };
+  return (
+    <button type="button" className={`reaction${on ? ' on' : ''}`} {...handlers} aria-pressed={on} aria-label={t('mobile.message.reactionAria', { emoji: r.emoji, n: r.users.length, names: r.users.map((u) => u.name).join(', ') })}>
+      <span className="reaction-emoji">{r.emoji}</span><span className="reaction-n">{r.users.length}</span>
+    </button>
+  );
+}
+
+function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard, onReactors = null }) {
   const { t } = useT();
   // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
   // 실패하면 그 자리에서 빨간 안내 + [다시 보내기]·[삭제]. 메뉴·반응·답장 밀기는 받은 뒤에 생겨요.
@@ -390,17 +405,10 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
     </ul>
   ) : null;
 
+  // 반응 칩: 누르면 같은 반응을 달거나 빼고, 길게 누르면 반응한 사람 목록(U-104). 새 반응은 길게 눌러 여는 메시지 시트 맨 위 이모지 줄에서.
   const reactions = m.reactions?.length > 0 ? (
     <div className="reactions">
-      {m.reactions.map((r) => {
-        const on = r.users.some((u) => u.id === me.id);
-        return (
-          <button key={r.emoji} type="button" className={`reaction${on ? ' on' : ''}`} onClick={() => { haptic('select'); onReact(m, r.emoji); }} aria-pressed={on} aria-label={t('mobile.message.reactionAria', { emoji: r.emoji, n: r.users.length, names: r.users.map((u) => u.name).join(', ') })}>
-            <span className="reaction-emoji">{r.emoji}</span><span className="reaction-n">{r.users.length}</span>
-          </button>
-        );
-      })}
-      <button type="button" className="reaction add" onClick={() => onMenu(m)} aria-label={t('mobile.message.addReaction')}><Icon.Smile size={18} /></button>
+      {m.reactions.map((r) => <ReactionChip key={r.emoji} m={m} r={r} me={me} onReact={onReact} onReactors={onReactors} />)}
     </div>
   ) : null;
 
