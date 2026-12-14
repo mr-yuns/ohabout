@@ -200,14 +200,16 @@ test('9. 메시지 동작 단추 이름: "이도윤 오후 3:10 메시지 더 �
   const ctx = { user, members, names: ['나', '이도윤'], canPost: true, roomId: 3, dm: false, onPickStart() {}, onBookmark() {}, bookmarkRefs: [] };
   const m = { id: 10, roomId: 3, kind: 'chat', authorId: 2, authorName: '이도윤', body: '안녕', createdAt, reactions: [{ emoji: '👍', users: [{ id: 2, name: '이도윤' }] }] };
   const html = renderToStaticMarkup(React.createElement(Message, { m, ctx }));
-  for (const label of ['반응 추가', '채널에 인용 답장', '스레드에 답글', '선택', '복사', '더 보기']) {
+  for (const label of ['반응 추가', '인용 답장', '스레드에 답글', '더 보기']) {
     assert.ok(html.includes(`aria-label="이도윤 오후 3:10 메시지 ${label}"`), label);
   }
+  // 호버 줄은 목록의 지름길만(반응·스레드·인용 답장·봇): 선택·복사는 ⋯·우클릭 목록에(ACTION-MAP §1, U-004)
+  for (const label of ['선택', '복사']) assert.ok(!html.includes(`aria-label="이도윤 오후 3:10 메시지 ${label}"`), label);
   assert.match(html, /data-act="more"[^>]*aria-haspopup="menu"/);
   assert.match(html, /hidden="">더 보기<\/span>/); // 말풍선은 짧게
   assert.match(html, /class="reaction add" aria-label="이도윤 오후 3:10 메시지 반응 추가" aria-haspopup="menu" aria-expanded="false"/);
-  // 기존 코드가 단추를 찾는 data-act 는 그대로
-  assert.match(html, /data-act="pick"/);
+  // 기존 코드가 단추를 찾는 data-act 는 그대로(⋯ = more)
+  assert.match(html, /data-act="more"/);
   assert.match(message, /const moreBtn = \(\) => root\.current\?\.querySelector\('\.msg-actions \[data-act="more"\]'\)/);
 });
 
