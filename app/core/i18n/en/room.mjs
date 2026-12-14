@@ -75,11 +75,6 @@ export default {
   },
   members: {
     head: (p, h) => h.plural(p.n, { one: '# member', other: '# members' }),
-    headOnline: (p, h) => ` · ${h.number(p.n)} online`,
-    meAria: ' (you)',
-    disabledAria: ', deactivated',
-    onlineAria: ', online',
-    profileAria: '. View profile',
     invite: 'Invite people',
   },
   info: {

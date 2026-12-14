@@ -551,6 +551,8 @@ export default {
     },
     flow: 'Flow',
     flowOn: 'Turn Flow on',
+    flowIsOn: 'Flow on',
+    flowIsOff: 'Flow off',
     stages: 'Progress stages',
   },
   core: {

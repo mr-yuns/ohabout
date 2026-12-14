@@ -219,25 +219,28 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
 
 test('#40 좁은 창: 방 머리글이 좁으면 제목보다 단계 이름·참여자·일부 아이콘을 먼저 줄이고, 제목 최소 폭을 늘림', async () => {
   const { headerFit, computeLayout, SIDEBAR_W } = await import('../src/lib/layout.js');
-  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, chipText: true, people: false, extraIcons: true, search: true, rename: true, botName: 'short' });
-  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: true, rename: true, botName: 'short' });
+  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, chips: 'full', people: true, search: true, rename: true, botName: 'full' });
+  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, chips: 'full', people: true, search: true, rename: true, botName: 'full' });
+  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, chips: 'short', people: false, search: true, rename: true, botName: 'full' });
+  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, chips: 'fold', people: false, search: true, rename: true, botName: 'full' });
   // 아주 좁은 칸(두 책상 나란히): 찾기·이름 바꾸기도 더 보기로
-  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: false, rename: false, botName: 'icon' });
-  // 내 봇 칩의 플랫폼 이름은 늘 읽혀요(2026-12-09 소유자): 단계 이름·얼굴·공간 꼬리표·북마크/별도 창 아이콘을 먼저 접고, 아이콘만은 분할 칸처럼 340 아래에서만
+  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, chips: 'fold', people: false, search: false, rename: false, botName: 'icon' });
+  // 내 봇 칩은 '내 봇'을 늘 남기고(U-029) 플랫폼 이름만 말줄임으로 줄어요. 아이콘만은 분할 칸처럼 340 아래에서만
   assert.equal(headerFit(760).botName, 'full');
-  assert.equal(headerFit(699).botName, 'short');
-  assert.equal(headerFit(340).botName, 'short');
+  assert.equal(headerFit(699).botName, 'full');
+  assert.equal(headerFit(340).botName, 'full');
   assert.equal(headerFit(330).botName, 'icon');
-  for (const w of [700, 560, 480]) { const f = headerFit(w - 1); assert.equal(f.botName, 'short', `${w - 1}`); }
-  assert.equal(headerFit(699).stageLabel || headerFit(699).people || headerFit(559).spaceTag || headerFit(479).extraIcons, false, '다른 것을 먼저 접음');
+  // 진행·공지 칩: 잘리지 않게 짧은 꼴('3/5'·'📣') → ⋯ 메뉴로(U-029)
+  assert.equal(headerFit(700).chips, 'full');
+  assert.equal(headerFit(699).chips, 'short');
+  assert.equal(headerFit(419).chips, 'fold');
+  assert.equal(headerFit(699).stageLabel || headerFit(699).people || headerFit(559).spaceTag, false, '다른 것을 먼저 접음');
   // 1100 창에 옆 칸(내 AI)을 열어도 이름은 보여요
   const at1100 = computeLayout({ width: 1100, sidebar: SIDEBAR_W, ai: true }).chatWidth;
   assert.notEqual(headerFit(at1100 - 36).botName, 'icon');
   // 최소 창(960)에서 내 AI 를 열면 머리글 안쪽 폭은 가장 좁은 구간
   const chat = computeLayout({ width: 960, sidebar: SIDEBAR_W, ai: true }).chatWidth;
-  assert.equal(headerFit(chat - 36).extraIcons, false);
+  assert.notEqual(headerFit(chat - 36).chips, 'full');
   const css = read('src/styles.css');
   assert.ok(/\.room-heading h1 \{ min-width: 96px/.test(css));
   const room = read('src/components/Room.jsx');

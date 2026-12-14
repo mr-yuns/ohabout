@@ -166,7 +166,6 @@ test('10 긴 워크스페이스 이름은 말줄임과 title, 구성원 수는 �
   assert.match(css, /\.space-menu-name \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
   assert.equal(activeCount([{ userId: 1 }, { userId: 2, disabled: true }, { userId: 3 }]), 2);
   assert.equal(activeCount(null), 0);
-  assert.match(read('src/components/Members.jsx'), /구성원 \{n\}명/);
   assert.match(read('src/components/Room.jsx'), /aria-label="구성원 \{n\}명 보기" title="구성원 \{n\}명"/);
 });
 

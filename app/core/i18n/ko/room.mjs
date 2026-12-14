@@ -69,11 +69,6 @@ export default {
   },
   members: {
     head: '구성원 {n}명',
-    headOnline: ' · 접속 중 {n}명',
-    meAria: ' (나)',
-    disabledAria: ', 사용 중지',
-    onlineAria: ', 접속 중',
-    profileAria: '. 프로필 보기',
     invite: '사람 초대',
   },
   info: {
