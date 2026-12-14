@@ -39,7 +39,8 @@
 //   file            첨부 파일의 내용. 방 열쇠가 아니라 파일마다 새로 만든 열쇠로 잠급니다(그 열쇠는 위의 글 덩어리 안에 들어감).
 // 방 번호와 열쇠 번호도 함께 묶이므로, 잠긴 값을 다른 방이나 다른 종류의 자리로 옮겨 붙이면 풀리지 않습니다.
 import * as e2ee from './e2ee.mjs';
-import { koT } from './i18n/index.mjs';
+import { koT, t } from './i18n/index.mjs';
+import { attachmentIssue, messageIssue } from './moderation.mjs';
 import { messagePreview } from './notificationPreview.mjs';
 import { cleanLinks } from './roomLink.mjs';
 import { cleanQuotes, quoteIssue, quoteTail, withoutTail, questionBasisPreview } from './quotes.mjs';
@@ -197,6 +198,12 @@ const PLAIN_BODY = [
 // 화면에 보이는 오류: 메시지는 한국어(옛 호출자·로그)로 두고 key·params 에 사전 열쇠를 실어, 화면이 보는 사람의 언어로 그려요.
 const shown = (code, key, params) => Object.assign(new e2ee.E2eeError(code, koT(key, params)), { key, params });
 const refuse = (code, key, params = {}, status = 400) => Object.assign(shown(code, key, params), { status });
+// The mobile outbox renders Error.message directly. Keep the key for other views.
+function rejectBlocked(code) {
+  if (!code) return;
+  const key = 'core.moderation.' + code;
+  throw Object.assign(new e2ee.E2eeError(code, t(key)), { key, status: 400 });
+}
 const clean = (v, max) => String(v ?? '').trim().slice(0, max);
 const oneLine = (text, max) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const firstLine = (text, max) => String(text || '').split('\n')[0].slice(0, max);
@@ -609,6 +616,11 @@ export class Content {
       const { status, version, resolutionNote } = body;
       return { status, version, resolutionNote };
     }
+    if (method === 'PUT' && p === '/api/me/ai-consents') {
+      if (body.clear === true) return { clear: true };
+      const { provider, scope, roomId, version, allowed } = body;
+      return { provider, scope, roomId, version, allowed };
+    }
     if (PLAIN_BODY.some(([allowed, re]) => allowed === method && re.test(p))) return body;
     throw refuse('not_sealed', 'core.content.notSealed');
   }
@@ -636,6 +648,7 @@ export class Content {
   }
 
   #sealWith({ key, keyVersion }, roomId, kind, value) {
+    if (kind.startsWith('msg.') || kind === KIND.roomBot) rejectBlocked(messageIssue(value));
     return e2ee.encryptText(key, typeof value === 'string' ? value : JSON.stringify(value), { roomId, kind, keyVersion });
   }
 
@@ -1824,6 +1837,7 @@ export class Content {
   async uploadFile(roomId, bytes, { name, mime, uploadId = '' }) {
     const plain = new Uint8Array(bytes);
     if (plain.length > FILE_MAX) throw refuse('file_too_large', 'core.content.fileTooLarge', { name });
+    rejectBlocked(attachmentIssue(name, mime, plain));
     const epoch = this.uploadEpoch;
     const draftKey = uploadId && `${roomId}:${uploadId}`;
     // 다시 보낼 때 쓸 초안은 기다리기 전에 잡아 둡니다(해시를 계산하는 동안 온 취소도 이 초안에 남게).

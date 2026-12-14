@@ -219,8 +219,8 @@ test('작업 공간은 [작업 공간 열기]로만 생겨요: 폰(옛 폰의 ro
     const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
     const sent = [];
     const r = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, prefs: () => ({ remoteAi: true, remoteApprovals: true }), timers: { set: (fn) => ({ fn }), clear: () => {} },
-      deps: { roomAsk: async (roomId, text) => h.orch.askFromPhone(roomId, text, attach) }, log: { info() {}, warn() {}, error() {} } });
-    const ask = async (args) => { const { id, body } = sealToSelf({ op: 'room.ask', args }, ME, { dir: 'p2m' }); await r.onMessage({ type: 'remote', id, fromSid: 'a'.repeat(24), body }); return sent.map((m) => openFromSelf(m.body, ME, { id: m.id, dir: 'm2p' }).value).find((x) => x.t === 'result' && x.re === id); };
+      deps: { aiProvider: () => 'claude', aiConsents: async () => ({ grants: [{ provider: 'claude', scope: 'workspace', roomId: 1, version: 1 }] }), roomAsk: async (roomId, text) => h.orch.askFromPhone(roomId, text, attach) }, log: { info() {}, warn() {}, error() {} } });
+    const ask = async (args) => { const { id, body } = sealToSelf({ op: 'room.ask', args: { ...args, consentProvider: 'claude' } }, ME, { dir: 'p2m' }); await r.onMessage({ type: 'remote', id, fromSid: 'a'.repeat(24), body }); return sent.map((m) => openFromSelf(m.body, ME, { id: m.id, dir: 'm2p' }).value).find((x) => x.t === 'result' && x.re === id); };
     const res = await ask({ roomId: 1, text: '이어서 해 줘' });
     assert.equal(res.ok, false);
     assert.deepEqual([res.error.code, res.error.message], ['no_workspace', WS_TEXT.openFirst]);
@@ -495,8 +495,8 @@ test('넘겨받기 열기: Mac 의 확인 창에서만, 취소하면 열지 않�
     const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
     const sent = [];
     const r = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, prefs: () => ({ remoteAi: true, remoteApprovals: true }), timers: { set: (fn) => ({ fn }), clear: () => {} },
-      deps: { wsOpen: async (roomId, carry) => { await h2.orch.openWorkspace(roomId, { carry: carry === true }); return publicWorkspace(h2.orch.workspaceInfo(roomId)); } }, log: { info() {}, warn() {}, error() {} } });
-    const { id, body } = sealToSelf({ op: 'ws.open', args: { roomId: 1, carry: true, takeover: true, confirmTakeover: true } }, ME, { dir: 'p2m' });
+      deps: { aiProvider: () => 'kiro', aiConsents: async () => ({ grants: [{ provider: 'kiro', scope: 'workspace', roomId: 1, version: 1 }] }), wsOpen: async (roomId, carry) => { await h2.orch.openWorkspace(roomId, { carry: carry === true }); return publicWorkspace(h2.orch.workspaceInfo(roomId)); } }, log: { info() {}, warn() {}, error() {} } });
+    const { id, body } = sealToSelf({ op: 'ws.open', args: { consentProvider: 'kiro', roomId: 1, carry: true, takeover: true, confirmTakeover: true } }, ME, { dir: 'p2m' });
     await r.onMessage({ type: 'remote', id, fromSid: 'a'.repeat(24), body });
     const res = sent.map((m) => openFromSelf(m.body, ME, { id: m.id, dir: 'm2p' }).value).find((x) => x.t === 'result' && x.re === id);
     assert.equal(res.ok, false);

@@ -1,6 +1,5 @@
 // 폰의 AI에게 묻기(Search.jsx 의 줄, Ask.jsx 의 답 화면)가 함께 쓰는 계산(React 없이, 시험에서 바로 부름).
 // 답은 같은 사람의 Mac 의 에이전트가 만들어요(원격 ask.*, docs/remote-ai.md). 폰이 보내는 값은 질문·워크스페이스·앞선 질문과 답·보고 있는 채널뿐이고, 읽는 범위는 Mac 이 정해요.
-import { askNoticeKey } from '@core/appActions.mjs';
 
 import { has, t } from '@core/i18n/index.mjs'; // 화면 밖(시험)에서도 부르는 계산이라 부를 때마다 지금 언어로 풀어요
 
@@ -57,6 +56,8 @@ export function askState({ mac, status, problem = '' }) {
 /** 묻기를 시작하지 못했을 때 화면에 낼 글(Mac 이 사실대로 준 글이 있으면 그대로) */
 export function askErrorText(e) {
   const code = String(e?.code || '');
+  if (code === 'consent_changed') return t('mobile.aiConsent.changed');
+  if (code === 'consent_required') return t('mobile.aiConsent.required');
   if (code === 'bad_op') return t('mobile.ask.errUpdate');
   if (code === 'offline' || code === 'timeout') return t('mobile.ask.errOffline');
   if (code === 'remote_off') return t('mobile.ask.errRemoteOff');
@@ -89,13 +90,4 @@ export function askNoticeText(agent, spaceId) {
   const acp = agent?.via === 'acp';
   const text = t('mobile.ask.notice', { name, acp, maker: agent?.maker || '', all: spaceId === null });
   return acp ? `${text} ${t('ai.ask.noticeAcp', { name })}` : text;
-}
-
-const NOTICE_KEY = 'ohabout.askNoticed';
-/** 이 폰에서 처음 안내를 본 에이전트·안내 판인지(이 기기에만 기억, 저장이 막혀 있으면 매번 안내) */
-export function phoneNoticed(agentId, storage = globalThis.localStorage) {
-  try { return storage?.getItem(NOTICE_KEY) === askNoticeKey(agentId); } catch { return false; }
-}
-export function notePhoneNoticed(agentId, storage = globalThis.localStorage) {
-  try { storage?.setItem(NOTICE_KEY, askNoticeKey(agentId)); } catch { /* 저장이 막혀 있으면 다음에도 안내해요 */ }
 }

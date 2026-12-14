@@ -6,6 +6,13 @@ import main from './main.mjs';
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
 
 export default {
+  moderation: {
+    blocked_threat: "This contains a threat of violence. Remove it before sending.",
+    blocked_harassment: "This contains targeted harassment. Reword it before sending.",
+    blocked_exploitation: "This solicits or offers sexual content involving minors. You can't send it.",
+    blocked_image: "The image doesn't match its file type. Export it again and attach the new image.",
+    blocked_disguise: "This file looks like an executable disguised as another file type. Check the filename before attaching it.",
+  },
   ladder: {
     invalid: 'Check the ladder details.',
     titleMax: (p, h) => `The title can be up to ${h.number(p.max)} characters.`,

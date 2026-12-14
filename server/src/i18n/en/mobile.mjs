@@ -1,5 +1,28 @@
 // Phone app screen copy (English). Keys are mobile.<screen>.<name>.
 export default {
+  aiConsent: {
+    updateMac: 'This Mac app cannot check consent. Update Oh! About on your Mac and try again.',
+    question: 'Send to {provider}?',
+    future: 'This also allows future transfers for this account, provider and scope. Revoke access in Settings at any time. Data already sent cannot be recalled.',
+    ask: 'To answer, the agent receives your question, earlier conversation and relevant excerpts from consenting authors. Tools may include channel and people lists and settings.',
+    private: 'The agent receives your request and task history to work on your Mac. This may include files read by tools and command output.',
+    images: 'The full image attached to your request is sent for analysis. Check for personal or confidential information.',
+    rewrite: 'Your draft and requested style are sent to revise the wording.',
+    bot: 'Your request and relevant posts by consenting authors are sent to help your bot or a teammate’s bot reply or summarize.',
+    service: 'The service bot may send your request, bot settings, memory, recent bot messages, connection details and relevant posts by consenting authors to answer.',
+    workspace: 'Your request, task history and relevant posts by consenting authors are sent. Tools on your Mac may include file contents and command output.',
+    context: 'When others ask questions or request summaries, your past and future posts in this conversation may be sent as context.',
+    required: 'Could not verify consent. Check your connection and app versions, then try again.',
+    changed: 'The account, provider or scope changed. Please check again.',
+    unknown: 'Nothing was sent because the bot provider could not be verified. Check the bot owner and settings.',
+  },
+  aiPermissions: {
+    revokeAll: 'Revoke all',
+    confirm: 'Revoke all AI sharing permissions for this account?',
+    noChannels: 'You have no active channels or direct messages.',
+    granted: 'Already allowed',
+    choose: 'Select an option',
+  },
   tabs: {
     bar: 'Tabs',
     dm: 'DMs',
@@ -272,7 +295,6 @@ export default {
     inRoom: 'Search messages',
   },
   ask: {
-    noticeShort: (p) => `Parts of related messages go to ${p.name} to write the answer. They don't go to Oh! About servers, and you can turn this off in the Mac app settings.`,
     noticeMore: 'What gets sent',
     failed: "Couldn't make an answer. Please try again in a moment. If this keeps happening, check the agent connection on your Mac.",
     errUpdate: 'Update the Mac app. The app on this Mac doesn\'t support Ask AI yet.',
@@ -863,6 +885,7 @@ export default {
     needNew: 'Enter a new password.',
     notYet: 'Not approved yet',
     reLogin: 'Sign in again from the sign-in screen.',
+    afterApproval: 'After approval, tap "Check again" to sign in.',
     pendTitle: "We're waiting for approval",
     pendSub: 'Once an admin approves, you can sign in with this email and password.',
     loginSlow: 'Signing in can take a few seconds.',

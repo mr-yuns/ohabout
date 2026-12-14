@@ -1,3 +1,4 @@
+import { useBotConsent } from './BotConsent.jsx';
 import { isChannelReply, replyTargetId } from '../lib/roomItems.js';
 import { useT } from '../lib/i18n.jsx';
 import { shownName } from '../../core/displayNames.mjs';
@@ -615,6 +616,7 @@ function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, on
   const [error, setError] = useState('');
   useEffect(() => { onDirty?.(toWire(text).trim() !== m.body); }, [text, m.body]); // eslint-disable-line react-hooks/exhaustive-deps
   const input = useRef(null);
+  const botConsent = useBotConsent(JSON.stringify([user.id, m.roomId, m.id, m.bodyRev]));
   const [first] = useState(() => editMentionPicks(m, members)); // 이 글에서 이미 부른 사람·AI(동명이인 가운데 그 사람 그대로)
   const connected = online?.() !== false;
   const picker = useMentionPicker({ input, text, setText: (next) => { setError(''); setText(next); }, members, userId: user.id, dm, ai: aiCallable(m) && connected, ...first });
@@ -645,6 +647,16 @@ function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, on
     saving.current = true;
     setBusy(true);
     try {
+      if (picks.aiMentions?.length) {
+        let allowed = false;
+        try { allowed = await botConsent.channel({ roomId: m.roomId, meta: picks, members, userId: user.id }); }
+        catch (e) { setError(e.message); }
+        if (!allowed || !input.current || toWire(input.current.value).trim() !== body) {
+          saving.current = false;
+          setBusy(false);
+          return;
+        }
+      }
       await onSave(body, picks);
       onCancel();
     } catch (e) {
@@ -656,6 +668,7 @@ function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, on
   }
   return (
     <div className="edit-box">
+      {botConsent.dialog}
       {picker.open && <MentionList picker={picker} dupNames={dupNames || NO_NAMES} flip meId={user?.id} dm={dm} />}
       <AutoTextarea ref={input} list autoFocus value={text} min={44} aria-label={t('chat.msg.editMessage')} {...picker.comboProps}
         onBeforeInput={(e) => { beforeEdit.current = { start: e.target.selectionStart, end: e.target.selectionEnd }; }}

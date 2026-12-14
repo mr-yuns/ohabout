@@ -116,6 +116,7 @@ function statusFor(svc, b, now) {
 
 async function runNow(bot, svc, toast) {
   try {
+    if (!await svc.approveService(bot.id)) return;
     await window.room.svcBotRunNow(bot.id, {});
     toast(bot.thisMac === false ? tNow('bots.toast.runDelegated', { name: bot.name }) : tNow('bots.toast.running', { name: bot.name }));
     await svc.loadBot(bot.id);

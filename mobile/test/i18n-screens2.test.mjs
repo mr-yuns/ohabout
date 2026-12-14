@@ -107,9 +107,26 @@ test('로그인(Auth)·승인 대기·비밀번호 재설정(en/ko)', async () =
     has(login('en'), ['Email', 'Password', 'Sign in', 'Forgot your password?', 'Request to join']);
     assert.doesNotMatch(all(login('en')), hangul);
     has(login('ko'), ['이메일', '비밀번호', '로그인', '비밀번호를 잊었나요?', '가입 신청']);
-    const pending = (locale, name) => draw(locale, React.createElement(a.Pending, { room, who: { email: 'new@example.com', name, password: 'pw' }, checking: false, setChecking: noop, toast: noop, toastNode: null, onBack: noop }));
+    const pending = (locale, name, extra = {}) => draw(locale, React.createElement(a.Pending, { room, who: { ...extra, email: 'new@example.com', name, password: 'pw' }, checking: false, setChecking: noop, toast: noop, toastNode: null, onBack: noop }));
     assert.doesNotMatch(all(pending('en', 'Dana')), hangul);
     assert.match(all(pending('ko', '정새봄')), /정새봄|승인/);
+    for (const locale of ['ko', 'en']) {
+      const isKo = locale === 'ko';
+      const screen = extra => all(pending(locale, 'Dana', extra));
+      for (const approvalBy of [undefined, null, 'unknown']) {
+        const generic = screen({ approvalBy });
+        assert.match(generic, isKo ? /가입 승인 대기/ : /Waiting for signup approval/);
+        assert.doesNotMatch(generic, /회사 관리자|앱 관리자|company admin|app admin/i);
+      }
+      assert.match(screen({ approvalBy: 'org' }), isKo ? /회사 관리자 승인/ : /Approval by the company admin/);
+      assert.match(screen({ approvalBy: 'app' }), isKo ? /앱 관리자 승인/ : /Approval by the app admin/);
+      assert.match(screen({ approvalBy: 'app', orgAdminCandidate: true }), /example\.com/);
+      for (const approvalBy of [undefined, 'app', 'org']) {
+        const text = screen({ approvalBy });
+        assert.match(text, isKo ? /승인 후.*다시 확인/ : /After approval.*Check again/);
+        assert.doesNotMatch(text, /바로 들어가요|바로 이어져요|right away|as soon as/i);
+      }
+    }
     const reset = (locale) => draw(locale, React.createElement(a.Reset, { room, email: 'a@example.com', health: null, problem: '', setProblem: noop, onBack: noop }));
     assert.doesNotMatch(all(reset('en')), hangul);
     assert.match(all(reset('ko')), /비밀번호/);

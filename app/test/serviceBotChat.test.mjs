@@ -27,11 +27,15 @@ const wait = async (pred, what, ms = 3000) => {
   assert.fail(`${what} 을(를) 기다리다 끝났어요`);
 };
 const bot = { id: 3, name: 'CI 지킴이', handle: 'ci-guard', ownerId: OWNER, hostDevice: 'mac-a', state: 'on', rev: 1, sealed: sealOwned({ platform: 'claude', permission: 'bypass' }, me, { key: 'svcbot:3', rev: 1 }), places: [{ roomId: ROOM, placedAt: '2026-12-01T00:00:00.000Z' }] };
-const past = { id: 90, kind: 'chat', state: 'done', summary: sealOwned({ ask: '지난번 질문', text: '지난번 답' }, me, { key: 'svcrun:90', rev: 1 }) };
+const past = { id: 90, roomId: null, platform: 'claude', kind: 'chat', state: 'done', summary: sealOwned({ ask: '지난번 질문', text: '지난번 답' }, me, { key: 'svcrun:90', rev: 1 }) };
 
 function setup(answers) {
   const s = { queue: [], acks: [], posts: [], edits: [], asks: [], history: [past] };
+  s.grants = [{ version: 1, scope: 'service', provider: 'claude', roomId: null }];
+  s.roomConsent = { serviceCallers: [OWNER, OTHER], authors: [OWNER, OTHER] };
   s.api = async (m, p, b) => {
+    if (m === 'GET' && p === '/api/me/ai-consents') return { grants: s.grants };
+    if (m === 'GET' && p === `/api/rooms/${ROOM}/ai-consents?provider=claude`) return s.roomConsent;
     let x;
     if (m === 'POST' && p === '/api/svc-bots/inbox/claim') return { items: s.queue.splice(0, b.max).map((it) => ({ ...it, leaseToken: 'tok-chat' })), leaseMs: 600000 }; // 임대 토큰(M1)
     if (/\/lease$/.test(p)) return { leaseUntil: new Date(Date.now() + 600000).toISOString() };
@@ -202,4 +206,58 @@ test('일반 화면 API와 서비스 봇 전용 동작을 구분해요', () => {
   assert.equal(isServiceBotControlApi('PATCH', triggerPath, { sealed: 'sealed' }), true);
   assert.equal(isServiceBotControlApi('POST', `/api/svc-bots/ext-asks/${iid(1)}`), true);
   assert.equal(isServiceBotControlApi('POST', '/api/svc-bots/runs/105/reply'), true);
+});
+
+test('개인 서비스 봇 호출은 동일한 제공자·범위·버전의 동의만 인정해요', async (t) => {
+  const { s, calls, runner } = setup([]);
+  t.after(() => runner.stop());
+  const [grant] = s.grants;
+  s.grants = [{ ...grant, version: 0 }, { ...grant, provider: 'codex' }, { ...grant, scope: 'private' }, { ...grant, roomId: ROOM }];
+  s.queue.push(chatItem(1, '개인 질문'), chatItem(2, '', { kind: 'manual' }));
+  runner.setUser({ id: OWNER, features: { serviceBots: true } });
+  await wait(() => s.acks.length === 2, 'ack');
+  assert.deepEqual(s.acks.map((a) => a.error), ['ai_consent', 'ai_consent']);
+  assert.equal(calls.length, 0);
+});
+
+test('채널을 지정한 서비스 봇 요청은 채널 동의로 실행하고 개인 대화는 섞지 않아요', async (t) => {
+  const { s, calls, runner } = setup([]);
+  t.after(() => runner.stop());
+  s.grants = [];
+  s.queue.push(chatItem(1, '채널 질문', { roomId: ROOM }));
+  runner.setUser({ id: OWNER, features: { serviceBots: true } });
+  await wait(() => s.acks.length === 1, 'ack');
+  assert.equal(s.acks[0].result, 'done');
+  assert.doesNotMatch(calls[0].prompt, /지난번 질문/);
+  s.roomConsent = { serviceCallers: [OTHER], authors: [OWNER] };
+  s.queue.push(chatItem(2, '', { kind: 'manual', roomId: ROOM }));
+  runner.wake();
+  await wait(() => s.acks.length === 2, 'ack');
+  assert.equal(s.acks[1].error, 'ai_consent');
+  assert.equal(calls.length, 1);
+});
+
+test('실행 준비 중 제공자가 바뀌거나 동의를 철회하면 외부 호출 전에 중단해요', async (t) => {
+  for (const change of ['provider', 'revoke', 'offline']) {
+    const { s, calls, runner } = setup([]);
+    t.after(() => runner.stop());
+    const api = s.api;
+    let ready = false;
+    runner.api = async (method, path, body) => {
+      if (path === '/api/rooms') ready = true;
+      if (ready && path === '/api/svc-bots/3' && change === 'provider') {
+        return { bot: { ...bot, sealed: sealOwned({ platform: 'codex' }, me, { key: 'svcbot:3', rev: 1 }) } };
+      }
+      if (ready && path === '/api/me/ai-consents') {
+        if (change === 'offline') throw new Error('offline');
+        if (change === 'revoke') return { grants: [] };
+      }
+      return api(method, path, body);
+    };
+    s.queue.push(chatItem(1, '질문'));
+    runner.setUser({ id: OWNER, features: { serviceBots: true } });
+    await wait(() => s.acks.length === 1, 'ack');
+    assert.equal(s.acks[0].error, 'ai_consent');
+    assert.equal(calls.length, 0);
+  }
 });

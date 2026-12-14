@@ -1,3 +1,4 @@
+import { useBotConsent } from './BotConsent.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
@@ -130,6 +131,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [droppedQuotes, setDroppedQuotes] = useState([]); // 질문을 취소하며 뺀 인용(되돌리기로 다시 붙임)
   const [dueError, setDueError] = useState('');
   const [minDay, setMinDay] = useState(() => dateInputValue(new Date())); // 날짜 입력칸의 가장 이른 날(자정을 넘기면 포커스·보낼 때 다시 계산)
+  const botConsent = useBotConsent(draftKey);
+  const checkingConsent = useRef(false);
   const [askEarly, setAskEarly] = useState(null); // 들어오기 전 글을 고른 질문을 올릴지 묻는 창 { names }
   const pickerWanted = useRef(false); // 질문 모드가 그려지면 받는 사람 고르는 목록을 열기
   const [mention, setMention] = useState(null);
@@ -683,6 +686,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     // 예약 창에서 눌렀으면(scheduleAt) 보내지 못한 까닭을 그 창에 보이고 창을 닫지 않습니다(saveSchedule·ScheduleDialog).
     const stop = (why) => { if (scheduleAt) throw new Error(why); setMentionError(why); };
     // 보내는 중인지는 화면 상태(busy)와 함께 ref 로도 봅니다(다시 그려지기 전에 Enter·단추가 겹쳐 눌려도 같은 글을 두 번 보내지 않게).
+    if (checkingConsent.current) return;
     if (scheduleAt && (!canSend || sending.current)) stop(SEND_BLOCK_NOTE[blocked] || t('composer.cantSchedule'));
     if (!canSend || sending.current) { if (blocked) setTriedSend(true); return; }
     // 게임 이름 명령(/돌림판 김밥, 라멘 · /주사위): 글로 보내지 않고 게임을 올려요(채널 본문의 새 글만).
@@ -737,6 +741,14 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       : { kind: 'chat', body: wireBody, mentions, files: files.map((f) => f.id), ...(threadMode && alsoChannel ? { alsoChannel: true } : {}),
         ...(threadMode ? directReplyBasis(threadRoot, user.id) : reply?.basis),
         meta: withRoomMacro({ ...(mentionAll ? { mentionAll: true } : {}), ...(aiMentions.length ? { aiMentions: [...new Set(aiMentions)] } : {}), ...(svc.ids.length ? { svcMentions: svc.ids } : {}), ...(reply ? { replyTo: reply.id } : {}) }, macro, user.id) };
+    if (payload.meta.aiMentions?.length || payload.meta.svcMentions?.length) {
+      checkingConsent.current = true;
+      try {
+        const allowed = await botConsent.channel({ roomId, meta: payload.meta, members, svcBots, userId: user.id });
+        if (!allowed || !input.current || draftKeyRef.current !== draftKey || textRef.current !== text) return;
+      } catch (e) { stop(e.message); return; }
+      finally { checkingConsent.current = false; }
+    }
     if (asking) composerMemo.save(draftKey, { asking, targets, due, needsDecision, decisionKind, picked: picked.current, pickedAi: pickedAi.current, quotes, replyTo: reply, questionClientId: payload.clientId });
     setBusy(true);
     sending.current = true;
@@ -1131,6 +1143,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       {dropAsk != null && recovered[dropAsk] && (
         <Confirm title={t('composer.dropAsk')} onClose={() => setDropAsk(null)} onConfirm={() => removeRecovered(dropAsk)} />
       )}
+      {botConsent.dialog}
       {askEarly && (
         <Confirm title={t('composer.askEarly', { names: askEarly.names.join(', ') })}
           onClose={() => setAskEarly(null)} onConfirm={() => { setAskEarly(null); send(true); }} />

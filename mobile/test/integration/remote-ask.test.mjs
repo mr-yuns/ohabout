@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SearchIndex } from '../../../app/electron/searchIndex.mjs';
 import { askRequest } from '../../../app/electron/ipcGuard.mjs';
+import { createAskSession } from '../../../app/electron/askTools.mjs';
 import { startAskRun } from '../../../app/electron/askRun.mjs';
 
 // ws is an optional integration dependency. Resolve it from server/package.json
@@ -48,7 +49,7 @@ async function setupServer() {
     const mobileToken = (await call('POST', '/api/login', { email: 'local-remote@example.com', password: 'password-test-1', client: 'mobile', device: 'local-iPhone' })).token;
     const macToken = (await call('POST', '/api/login', { email: 'local-remote@example.com', password: 'password-test-1', device: 'local-Mac' })).token;
     assert.ok(signup.user?.id && mobileToken && macToken);
-    return { srv, base, userId: signup.user.id, mobileToken, macToken, stop: () => srv.close() };
+    return { srv, base, raw, userId: signup.user.id, mobileToken, macToken, stop: () => srv.close() };
   } catch (error) {
     await srv.close();
     throw error;
@@ -83,7 +84,7 @@ async function mac(t) {
   index.setRooms([{ id: 1, spaceId: 10, title: '배포 준비', dm: false }, { id: 2, spaceId: 10, title: '점심방', dm: false }, { id: 3, spaceId: 20, title: '다른 회사 배포', dm: false }]);
   index.put([
     msg(1, '배포 일정은 금요일 오후 4시예요'),
-    msg(2, '롤백 담당은 박서준 님이에요', { authorName: '박서준' }),
+    msg(2, '롤백 담당은 박서준 님이에요', { authorName: '박서준', authorId: 9 }),
     msg(4, '다른 워크스페이스의 배포 일정 비밀', { roomId: 3 }),
     msg(5, '차단한 사람이 쓴 배포 일정', { authorId: 99, authorName: '차단됨' }),
     msg(6, '지운 글의 배포 일정', { deleted: true }),
@@ -110,9 +111,15 @@ async function withAskPair({ index, setup = {} }, run) {
       send: (message) => macSocket.socket.send(JSON.stringify({ type: 'remote', ...message })),
       me: () => me,
       prefs: () => state.prefs,
+      device: () => 'mac-test',
       deps: {
+        aiProvider: () => state.agent?.id,
+        aiConsents: () => t.raw('GET', '/api/me/ai-consents', undefined, t.macToken),
         askStatus: async () => ({ enabled: state.askAi, noticed: state.noticed, agent: state.agent, ready: state.ready }),
         askStart: async (req, emit, sid) => startAskRun({ runs, req, owner: `remote:${sid}`, emit, askAi: state.askAi, noticed: state.noticed, agent: state.agent, ready: state.ready, index,
+          session: createAskSession({ provider: state.agent?.id, spaceId: req.spaceId, deps: {
+            aiConsents: async (roomId, provider) => ({ authors: roomId === 1 && provider === 'codex' ? [5] : [] }),
+          } }),
           run: async (o) => { prompts.push(o); return state.answer; }, timers: { set: () => 0, clear() {} } }),
         askStop: async (id, sid) => { const r = runs.get(id); if (!sid || r?.owner !== `remote:${sid}`) return false; r.ac.abort('stopped'); return true; },
         askAbort: () => {},
@@ -121,7 +128,12 @@ async function withAskPair({ index, setup = {} }, run) {
       log: { info() {}, warn() {}, error() {} },
       timers: { set: (fn) => ({ fn }), clear() {} },
     });
-    const mobile = new MobileRemoteAi({ send: (message) => phone.socket.send(JSON.stringify({ type: 'remote', ...message })), me: () => me });
+    const authorizeAi = async (grant) => {
+      const saved = await t.raw('PUT', '/api/me/ai-consents', { ...grant, version: 1, allowed: true }, t.mobileToken);
+      assert.equal(saved.status, 200);
+      return true;
+    };
+    const mobile = new MobileRemoteAi({ authorizeAi, send: (message) => phone.socket.send(JSON.stringify({ type: 'remote', ...message })), me: () => me });
     phone.socket.on('message', (raw) => { const m = JSON.parse(raw); if (['remote', 'remote_error', 'mac_status'].includes(m.type)) mobile.onMessage(m); });
     macSocket.socket.on('message', (raw) => { const m = JSON.parse(raw); if (m.type === 'remote') macRemote.onMessage(m); });
     await until(() => mobile.mac?.device === 'local-Mac');
@@ -150,7 +162,7 @@ test('폰이 물으면 Mac 이 내가 볼 수 있는 글만 읽고 답하며, �
     assert.equal(ev.text, '금요일 오후 네 시로 잡혀 있어요');
     assert.ok(ev.refs.length > 0 && ev.refs.every((r) => [1, 2].includes(r.roomId)), '참고한 곳은 지금 워크스페이스에서 내가 참여한 방의 글');
     assert.equal(prompts.length, 1);
-    assert.doesNotMatch(prompts[0].prompt, /다른 워크스페이스|차단한 사람|지운 글|폰이 만든 가짜 발췌/, '다른 워크스페이스·차단·삭제·폰이 만든 글은 에이전트에게 가지 않음');
+    assert.doesNotMatch(prompts[0].prompt, /다른 워크스페이스|차단한 사람|지운 글|폰이 만든 가짜 발췌|롤백 담당은/, '다른 워크스페이스·차단·삭제·폰이 만든 글은 에이전트에게 가지 않음');
     assert.match(prompts[0].prompt, /금요일 오후 4시/);
     // 서버는 잠긴 덩어리만 중계해요: 틀과 DB 어디에도 질문·답·메시지 글이 평문으로 없음
     const seen = `${frames.join('\n')}\n${dump(srv.db)}`;
@@ -176,7 +188,7 @@ test('메시지 찾기: Mac 의 색인에서 내가 볼 수 있는 글의 미리
 test('거절: 에이전트 없음·ACP 안전 실행 확인 전·묻지 않고 도구를 씀·AI에게 묻기 꺼짐·처음 안내 안 봄·폰에서 쓰기 꺼짐은 Mac 이 실행하지 않고 코드로 알림', async (t) => {
   const index = await mac(t);
   for (const [setup, code] of [
-    [{ agent: null }, 'noagent'],
+    [{ agent: null }, 'consent_required'],
     [{ agent: { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, ready: 'check' }, 'needcheck'],
     [{ agent: { id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, ready: 'blocked' }, 'blocked'],
     [{ askAi: false }, 'off'],

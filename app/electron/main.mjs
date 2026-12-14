@@ -1412,6 +1412,15 @@ const remoteAi = new RemoteAi({
   prefs: () => { const p = prefsNow(); return { remoteAi: p.remoteAi !== false, remoteApprovals: p.remoteApprovals !== false }; },
   deps: {
     info: remoteInfo,
+    aiConsents: () => { needUser(); return conn.api('GET', '/api/me/ai-consents'); },
+    aiProvider: async (scope, target) => {
+      needUser();
+      if (scope === 'ask') return askAgent()?.id;
+      if (scope === 'private') return parseSolo(soloNo(target)).ai;
+      const roomId = roomNo(target);
+      const { me } = await conn.api('GET', `/api/rooms/${roomId}?limit=1`);
+      return scope === 'rewrite' ? me?.ai : orchestrator.workspaceAi(roomId, me?.ai || null);
+    },
     limits: remoteLimitsNow,
     // 설정 › 작업 공간 규칙(보기만, 폰 설정의 '작업 공간'): 화면(Settings.jsx AiRules)과 같은 기본값
     rules: () => { const p = prefsNow(); return { reviewBeforeShare: !!p.reviewBeforeShare, aiAutoAnswer: !!p.aiAutoAnswer, flowAutoJoin: p.flowAutoJoin !== false, askAi: p.askAi !== false, remoteAi: p.remoteAi !== false, remoteApprovals: p.remoteApprovals !== false, investigateWithMySettings: !!p.investigateWithMySettings, aiAutoResume: p.aiAutoResume !== false, limits: p.limits || { perAskerPerHour: 10, totalPerHour: 30, concurrent: 2 }, usageWarnAt: usageWarnAt(p.usageWarnAt) }; },
@@ -4242,13 +4251,14 @@ handle('search:messages', (e, query, spaceId, rawScope, rawFilter) => {
     () => !e.sender.isDestroyed() && searchRuns.get(e.sender) === run, filter);
 }, { sender: true });
 // 묻기 세션(askTools.mjs)이 읽는 앱 자료: 읽기 함수만 넘겨요(설정 바꾸기·서버에 쓰는 요청은 없음, 실행은 사용자가 카드를 눌렀을 때 화면에서).
-// 서버에서 읽는 것은 방 구성원 수(GET 방 한 개)와 사람 찾기(GET /api/users, 화면의 사람 찾기와 같은 주소)뿐이고, 둘 다 지금 로그인한 이 서버예요.
+// 서버에서 읽는 것은 채널별 동의 여부, 방 구성원 수와 사람 찾기이고, 모두 지금 로그인한 이 서버예요.
 // 사람 찾기에 메일 주소 모양(@)은 보내지 않아요(서버가 메일 주소로 찾은 사람을 기록해 보이는 범위가 넓어짐). 세션도 먼저 거절해요.
 // 차단한 사람·숨긴 사람은 세션의 find_people 이 걸러요. 묻기마다 새로 만들어(새 객체) 동시에 도는 묻기끼리 나눠 쓰지 않아요. screen 은 아래 askScreen.
 function askDeps() {
   return {
     index: search,
     screen: askScreen,
+    aiConsents: (id, provider) => conn.api('GET', `/api/rooms/${id}/ai-consents?provider=${encodeURIComponent(provider)}`),
     rooms: () => joinedRoomsOf(search.rooms, search.kinds, (id) => roomStates.get(id)),
     roomInfo: (id) => conn.api('GET', `/api/rooms/${id}?limit=1`).then((r) => ({ memberCount: Number(r?.room?.memberCount ?? r?.memberCount) || null })),
     people: (q, spaceId) => (String(q).includes('@') ? Promise.resolve([]) : conn.api('GET', `/api/users?q=${encodeURIComponent(q)}&limit=20${spaceId ? `&spaceId=${spaceId}` : ''}`).then((r) => r?.users || [])),
@@ -4269,7 +4279,7 @@ async function assistAgentNames() {
   }
   return names;
 }
-// AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 아무것도 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
+// AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 질문과 발췌를 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
 // 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
 const askRuns = new Map(); // askId → { ac, owner('window'|'remote:<폰 세션>') }
 // 묻기에 쓰는 에이전트: 기본 에이전트가 대화 플랫폼(Claude·Codex·ACP)이면 그 에이전트예요. Claude·Codex 는 도구를 설정으로 끈 실행이고(via: 'native'),
@@ -4316,7 +4326,7 @@ async function startAsk(req, { emit, owner }) {
   const assistNames = await assistAgentNames();
   // 전체 보기든 워크스페이스든 다이렉트 메시지와 종류를 모르는 방은 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(askScreen).
   // 세션은 이 묻기 하나만 써요(동시에 도는 묻기와 나누지 않음). 실행이 끝나거나 멈추면 startAskRun 이 닫고, 시작하다 던지면 여기서 닫아요.
-  const session = createAskSession({ spaceId: req.spaceId, context: req.context, prior: req.prior, deps: askDeps() });
+  const session = createAskSession({ provider: agent?.id, spaceId: req.spaceId, context: req.context, prior: req.prior, deps: askDeps() });
   try {
     return startAskRun({ runs: askRuns, req, owner, emit, askAi: prefs.askAi, noticed: !!agent && prefs.askAiNoticed === askNoticeKey(agent.id), agent, ready: st?.ready ?? null, reason: st?.reason || '', index: search, screen: askScreen,
       session, assist: st?.assist === true, assistNames, run: (o) => orchestrator.runAskAssist(agent.id, o), log: appLog });

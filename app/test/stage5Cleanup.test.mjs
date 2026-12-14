@@ -48,10 +48,13 @@ test('짝 맞춤: main 의 IPC 처리와 preload 의 부르기가 하나씩 짝�
 test('짝 맞춤: 폰이 보내는 원격 요청은 모두 REMOTE_OPS 에 있고, REMOTE_OPS 는 모두 Mac 이 처리하며, 옛 폰의 room.* 별칭은 그대로', () => {
   const phone = read('../mobile/src/bridge/remote.js');
   const sent = new Set([...phone.matchAll(/this\.request(?:To\([^,()]+,\s*)?(?:\()?'([a-zA-Z.]+)'/g)].map((m) => m[1]));
+  for (const [, op] of phone.matchAll(/this\.#send\(mac,\s*'([a-zA-Z.]+)'/g)) sent.add(op);
+  assert.ok(sent.has('consent.preflight'), '본문을 보내기 전 Mac에 직접 묻는 요청도 셈');
   assert.ok(sent.has('svcBots.runLog'), '정한 Mac 으로 보내는 요청(requestTo)도 셈');
   assert.deepEqual([...sent].filter((op) => !REMOTE_OPS.includes(op)), []);
   const mac = read('electron/remoteAi.mjs');
-  assert.deepEqual(REMOTE_OPS.filter((op) => !mac.includes(`case '${op}'`)), []);
+  const handled = new Set([...mac.matchAll(/(?:case |const preflight = op === )'([a-zA-Z.]+)'/g)].map((m) => m[1]));
+  assert.deepEqual(REMOTE_OPS.filter((op) => !handled.has(op)), []);
   for (const op of ['room.ask', 'room.log', 'room.stop', 'room.watch']) assert.ok(REMOTE_OPS.includes(op), `옛 폰 별칭 ${op}`);
   // gameReferee 의 allow 는 옛 앱 호환으로 남음(6절)
   assert.match(read('core/settings.mjs'), /export const refereeFromBot = \(bot, referee\) => \(\{[^\n]*allow: cleanBot\(bot\)\.others !== 'off' \}\);/);

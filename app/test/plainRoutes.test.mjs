@@ -60,3 +60,15 @@ test('Mac·폰 화면이 본문과 함께 보내는 요청은 잠그기 계층�
   }
   assert.deepEqual(blocked, []);
 });
+
+test('AI consent updates transmit only the selected metadata on the exact PUT route', async () => {
+  const content = new Content({ api: async () => ({}) });
+  const path = '/api/me/ai-consents';
+  for (const allowed of [true, false]) {
+    const choice = { provider: 'claude', scope: 'service', roomId: null, version: 1, allowed };
+    assert.deepEqual(await content.seal('PUT', path, { ...choice, body: 'private', userId: 4 }), choice);
+  }
+  assert.deepEqual(await content.seal('PUT', path, { clear: true, note: 'private' }), { clear: true });
+  await assert.rejects(content.seal('POST', path, { clear: true }), { code: 'not_sealed' });
+  await assert.rejects(content.seal('PUT', path + '/extra', { clear: true }), { code: 'not_sealed' });
+});

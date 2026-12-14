@@ -94,7 +94,9 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
     } catch (e) { onToast(e.message, null, 'error'); }
   });
   const retry = (i) => run(`retry:${i.id}`, async () => {
-    try { await window.room.svcBotRetry(i.id); await Promise.all([loadInbox(), svc.loadBot(bot.id)]); onToast(t('home.svc.resent')); } catch (e) { onToast(e.message, null, 'error'); }
+    try {
+      if (['mention', 'chat', 'manual'].includes(i.kind) && !await svc.approveService(bot.id, i.roomId)) return;
+      await window.room.svcBotRetry(i.id); await Promise.all([loadInbox(), svc.loadBot(bot.id)]); onToast(t('home.svc.resent')); } catch (e) { onToast(e.message, null, 'error'); }
   });
   const stop = (r) => run(`stop:${r.id}`, async () => {
     try {

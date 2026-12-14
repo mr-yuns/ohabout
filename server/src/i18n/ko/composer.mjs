@@ -5,6 +5,24 @@ import { josa as roomJosa } from '../../roomTerms.mjs';
 const jo = (word, withFinal, without) => { const j = roomJosa(word, `${withFinal}/${without}`); return j.includes('(') ? withFinal : j; };
 
 export default {
+  consent: {
+    heading: '에이전트 전송 동의',
+    note: '이 계정에서 허용한 항목이에요. 철회하면 이후 전송이 중단돼요. 이미 보낸 자료는 회수할 수 없어요.',
+    empty: '허용한 항목이 없어요.',
+    allow: '허용',
+    revoke: '철회',
+    here: '여기',
+    channel: '채널 또는 다이렉트 메시지 선택',
+    provider: '에이전트 제공자 선택',
+    unknown: '이 봇이 어떤 에이전트 제공자를 사용하는지 확인할 수 없어 보내지 않았어요. 봇 소유자와 플랫폼 설정을 확인해 주세요.',
+    failed: '에이전트 전송 동의를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
+    botAsk: '{provider}에 개인 봇 요청과 요약 자료를 보낼까요? {room}에서 내 봇과 동료 봇에 적용돼요. 내 요청과 동의한 사람의 관련 글을 보내요. 놓친 내용 요약에도 해당 글을 사용해요. 이 계정의 다음 요청에도 적용돼요. 설정 › 봇에서 철회할 수 있어요.',
+    serviceAsk: '{provider}에 서비스 봇 자료를 보낼까요? {room}에서 보낸 요청이 대상이에요. 동의한 사람의 관련 글도 보내요. 봇 설정과 기억도 보내요. 최근 봇 메시지나 연결 정보도 포함될 수 있어요. 이 계정의 다음 요청에도 적용돼요. 설정 › 봇에서 철회할 수 있어요.',
+    privateAsk: '{provider}에 서비스 봇의 개인 요청을 보낼까요? 요청과 최근 봇 메시지를 보내요. 봇 설정과 기억도 보낼 수 있어요. 연결 정보와 채널 목록 일부도 포함될 수 있어요. 이 계정의 다음 개인 요청에도 적용돼요. 설정 › 봇에서 철회할 수 있어요.',
+    contextDesc: '다른 사람이 봇을 부르거나 에이전트에게 물을 때 내 글을 참고 자료로 보낼 채널과 제공자를 직접 선택해요.',
+    contextAsk: '{provider}에 내 글을 참고 자료로 보낼까요? {room}에서 다른 사람이 봇을 부를 때 사용해요. 에이전트에게 질문할 때도 사용해요. 내가 예전에 쓴 글과 앞으로 쓸 글이 대상이에요. 요청과 관련 있는 글만 보내요. 설정 › 봇에서 철회할 수 있어요.',
+    scope: { bot: '개인 봇 요청과 요약', service: '서비스 봇 요청', context: '내 글을 참고 자료로 허용', ask: '에이전트에게 묻기', private: '개인 요청', images: '이미지', rewrite: '글 다듬기', workspace: '작업 공간' },
+  },
   aiDirect: '직접 답해요',
   targetMore: '{name} 외 {n}명',
   targetSelect: '선택',

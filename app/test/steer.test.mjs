@@ -299,3 +299,29 @@ test('첨부·인용과 실행 명령은 현재 턴에 텍스트로 이어 보�
   await Promise.all([first,...jobs]);
   assert.deepEqual(delivered, []);
 });
+
+test('원격 작업을 Mac에서 이어 넣어도 동의가 철회된 내용은 실행부에 전달하지 않는다', async () => {
+  const { withRemoteConsent } = await import('../electron/remoteConsent.mjs');
+  const end = Promise.withResolvers();
+  const sent = [];
+  const { orch } = startOrch(async args => {
+    args.onSteer({ send: async text => { sent.push(text); return true; } });
+    await end.promise;
+    return { text: 'ok', sessionId: 'S1', blocked: [] };
+  });
+  const first = orch.chat(1, 'first');
+  try {
+    await until(() => orch.steers.has(1));
+    const consent = { provider: 'claude', roomId: 1, verify: async () => { throw new Error('revoked'); } };
+    const queued = withRemoteConsent(consent, () => orch.chat(1, 'private'));
+    const [item] = orch.live.queue(1);
+    await assert.rejects(orch.queueAction(1, item.id, 'steer'), /revoked/);
+    orch.queueAction(1, item.id, 'cancel');
+    assert.deepEqual(sent, []);
+    end.resolve();
+    await queued;
+  } finally {
+    end.resolve();
+    await first;
+  }
+});

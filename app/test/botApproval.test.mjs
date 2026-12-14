@@ -44,6 +44,7 @@ function harness({ ai = 'kiro', caller = 2, verified = true, answer = 'once', ho
   const src = { id: 90, roomId: 3, authorId: caller, authorName: caller === 7 ? '나' : '동료', kind: 'chat', bodyRev: 0, body, meta: { aiMentions: [7] }, createdAt: new Date().toISOString() };
   o.conn = { connected: true, api: async (method, path, b) => {
     calls.push([method, path, b]);
+    if (path.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
     if (path.endsWith('/ai-mention-claim')) return { revision: 0 };
     if (method === 'GET' && /\/messages\/9\d$/.test(path)) return { message: { ...src, id: Number(path.split('/').pop()) } };
     if (method === 'GET' && path === '/api/rooms/3') return snap(ai);
@@ -359,7 +360,7 @@ test('검토 1: 게임 심판·요약도 같은 검사를 거쳐요(심판은 �
   Object.assign(s, { me: { id: 7, name: '나' } });
   s.notReadyReason = () => ''; s.notReadyWhy = () => null;
   s.roomGuard = () => () => true;
-  s.conn = { api: async () => ({ room: { title: '방' }, messages: [{ id: 1, kind: 'chat', authorName: '가', body: '점심 정해요', createdAt: new Date().toISOString() }], hasNewer: false, hasMore: false }) };
+  s.conn = { api: async (_m, p) => p.endsWith('/ai-consents?provider=claude') ? { authors: [2], callers: [7] } : ({ me: { ai: 'claude' }, room: { title: '방' }, messages: [{ id: 1, kind: 'chat', authorId: 2, authorName: '가', body: '점심 정해요', createdAt: new Date().toISOString() }], hasNewer: false, hasMore: false }) };
   s.logs = { appendLog: (_room, entry) => { logs.push(entry); return entry; } };
   s.emit = () => true;
   const answers = ['요약: 키는 sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 예요', `요약: ${OAT.match(/.{1,6}/g).join('\n')}`];

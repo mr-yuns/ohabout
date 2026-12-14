@@ -216,6 +216,7 @@ function mention({ room = {}, original = {}, review = false, text }) {
     slots: { run: fn => fn() }, limiter: { take: () => ({ ok: true }) } });
   o.conn = { connected: true, api: async (method, apiPath, body) => {
     calls.push([method, apiPath, body]);
+    if (apiPath.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
     if (apiPath.endsWith('/ai-mention-claim')) return { revision: 4 };
     if (apiPath.endsWith('/messages/11')) return { message: { id: 11, roomId: 3, authorId: 7, authorName: '나', kind: 'chat', bodyRev: 4, body: '@나님의 AI 투표 만들어 줘', meta: { aiMentions: [7] }, ...original } };
     if (method === 'GET' && apiPath === '/api/rooms/3') return { room: { id: 3, title: '테스트 방', ...room }, me: { ai: 'codex' }, members: [{ userId: 7, name: '나', ai: 'codex' }], messages: [] };
@@ -290,7 +291,7 @@ test('놓친 내용 요약의 기록 글에는 블록이 남지 않는다', asyn
   Object.assign(o, { me: { id: 7, name: '나' } });
   o.notReadyReason = () => ''; o.notReadyWhy = () => null;
   o.roomGuard = () => () => true;
-  o.conn = { api: async () => ({ room: { title: '방' }, messages: [{ id: 1, kind: 'chat', authorName: '가', body: '점심 정해요', createdAt: new Date().toISOString() }], hasNewer: false, hasMore: false }) };
+  o.conn = { api: async (_m, p) => p.endsWith('/ai-consents?provider=claude') ? { authors: [2], callers: [7] } : ({ me: { ai: 'claude' }, room: { title: '방' }, messages: [{ id: 1, kind: 'chat', authorId: 2, authorName: '가', body: '점심 정해요', createdAt: new Date().toISOString() }], hasNewer: false, hasMore: false }) };
   o.logs = { appendLog: (_room, entry) => { logs.push(entry); return entry; } };
   o.emit = () => true;
   o.runAi = async () => ({ text: `요약이에요.\n${fenced(poll)}` });

@@ -1,4 +1,4 @@
-// AI에게 묻기 답 화면(폰): 질문 → (이 폰에서 처음 한 번 안내) → 만드는 중 → 답(참고한 곳·[채널에 공유]·[작업으로 맡기기]) 또는 실패. 아래 입력칸으로 이어서 물으면 같은 화면에 쌓여요.
+// AI에게 묻기 답 화면(폰): 질문 → 제공자별 동의 확인 → 만드는 중 → 답(참고한 곳·[채널에 공유]·[작업으로 맡기기]) 또는 실패. 아래 입력칸으로 이어서 물으면 같은 화면에 쌓여요.
 // 답은 같은 사람의 Mac 의 에이전트가 이 Mac 에 받아 둔 내가 볼 수 있는 대화만 읽고 만들어요(원격 ask.*, Mac 의 electron/askRun.mjs). 폰은 질문·워크스페이스·앞선 질문과 답·보고 있는 채널만 보내고
 // (Mac 이 참여 여부를 다시 확인해요), 읽을 방·글은 폰이 정하지 못해요. 대신 해 주기 카드는 요약만 보여 주고 누를 수 없어요(Mac 의 상단 막대에서 물어야 해요). 서버는 잠긴 덩어리를 중계만 하고, 창을 닫으면 답은 사라져요.
 // 순서와 문구는 Mac 의 답 창(app/src/dialogs/AskPanel.jsx)과 같고, [채널에 공유]는 폰의 기존 글 보내기 길(방 글 올리기)로 올리기 전에 한 번 확인해요.
@@ -10,7 +10,7 @@ import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { AutoTextarea, Avatar, Busy, Header, HelpFold, Icon, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
-import { ASK_WAIT_MS, answerBlocks, askProgressKey, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
+import { ASK_WAIT_MS, answerBlocks, askProgressKey, askErrorText, askNoticeText, handoffText, shareText } from './ask.js';
 import './ask.css';
 
 // 폰의 카드는 보기만 해요(단추 없음): 이 일은 Mac 의 상단 막대에서 물어야 해요.
@@ -96,10 +96,8 @@ export default function Ask({ c, question, spaceId, status }) {
   const { t } = useT();
   const agent = status.agent;
   const remote = c.room.remote;
-  const phoneOk = phoneNoticed(agent.id);
-  const [turns, setTurns] = useState([{ key: 1, q: question, st: phoneOk ? 'loading' : 'notice' }]);
+  const [turns, setTurns] = useState([{ key: 1, q: question, st: 'loading' }]);
   const [value, setValue] = useState('');
-  const [noticed, setNoticed] = useState(phoneOk);
   const [sharing, setSharing] = useState(null);
   const [tasking, setTasking] = useState(null); // 작업으로 맡길 질문·답(보내기 전 확인 시트)
   const [draftText, setDraftText] = useState('');
@@ -142,7 +140,7 @@ export default function Ask({ c, question, spaceId, status }) {
     const slot = { id: '', timer: setTimeout(() => { done(key); apply(key, { st: 'error', why: '' }); if (slot.id) remote.ask.stop(slot.id).catch(() => {}); }, ASK_WAIT_MS) };
     runs.current.set(key, slot);
     try {
-      const r = await remote.ask.start({ question: q, spaceId, turns: past, context: c.askContext() });
+      const r = await remote.ask.start({ question: q, spaceId, turns: past, context: c.askContext(), expectedProvider: agent.id, active: () => runs.current.get(key) === slot });
       if (runs.current.get(key) !== slot) { remote.ask.stop(r.id).catch(() => {}); return; } // 그사이 그만뒀어요
       slot.id = r.id;
       const ev = early.current.get(r.id);
@@ -151,12 +149,12 @@ export default function Ask({ c, question, spaceId, status }) {
       if (runs.current.get(key) === slot) { done(key); apply(key, { st: 'error', why: askErrorText(e) }); }
     }
   }
-  useEffect(() => { if (noticed && turns[0].st === 'loading' && !runs.current.has(1)) void run(1, question); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (turns[0].st === 'loading' && !runs.current.has(1)) void run(1, question); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function submit(e) {
     e.preventDefault();
     const q = value.trim();
-    if (!q || !noticed) return;
+    if (!q) return;
     haptic('tap');
     setValue('');
     const key = ++seq.current;
@@ -170,12 +168,6 @@ export default function Ask({ c, question, spaceId, status }) {
     if (r?.id) remote.ask.stop(r.id).catch(() => {});
     if (turnsRef.current.length <= 1) { c.back(); return; }
     setTurns((list) => list.filter((tn) => tn.key !== key));
-  }
-  function accept(key, q) {
-    haptic('tap');
-    notePhoneNoticed(agent.id);
-    setNoticed(true);
-    void run(key, q);
   }
   function openSource(r) {
     // 참고한 곳은 Mac 이 넘긴 글만이에요. 폰 안의 그 채널·글로 이어요(댓글이면 그 글의 스레드).
@@ -209,15 +201,6 @@ export default function Ask({ c, question, spaceId, status }) {
         {turns.map((tn) => (
           <React.Fragment key={tn.key}>
             <div className="ak-q"><span className="ak-qav"><Avatar id={c.me?.id} name={c.me?.name} size="sm" /></span><p>{tn.q}</p></div>
-            {tn.st === 'notice' && (
-              <div className="ak-a ak-note" role="group" aria-label={t('ai.ask.noticeLabel')}>
-                <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>{t('ai.ask.noticeTitle')}</b></div>
-                {/* 처음 안내는 세 줄 요약 + 펼침(점검 PX-017): 보내는 것·어디로·끄는 곳만 먼저 */}
-                <p>{t('mobile.ask.noticeShort', { name: agent?.name || t('home.board.agentFallback') })}</p>
-                <HelpFold className="ak-more" title={t('mobile.ask.noticeMore')}><p>{askNoticeText(agent, spaceId)}</p></HelpFold>
-                <div className="ak-acts"><button type="button" className="btn sm primary" onClick={() => accept(tn.key, tn.q)}>{t('ai.ask.continue')}</button><button type="button" className="btn sm" onClick={c.back}>{t('ai.ask.giveUp')}</button></div>
-              </div>
-            )}
             {tn.st === 'loading' && (
               <div className="ak-a ak-load" role="status">
                 <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={t(askProgressKey(tn.tool))} /></small></div>
@@ -235,6 +218,7 @@ export default function Ask({ c, question, spaceId, status }) {
             {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpen={openSource} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}
           </React.Fragment>
         ))}
+        <HelpFold className="ak-more" title={t('mobile.ask.noticeMore')}><p>{askNoticeText(agent, spaceId)}</p></HelpFold>
       </div>
       <div className="ak-foot">
         <p className="ak-cap"><Icon.Info size={13} /><span>{t('ai.ask.cap')}</span></p>
@@ -243,7 +227,7 @@ export default function Ask({ c, question, spaceId, status }) {
           <AutoTextarea className="input" rows={1} max={fieldMax(0.3, 120)} placeholder={t('ai.ask.followUp')} aria-label={t('ai.ask.followUp')} autoComplete="off" enterKeyHint="send" maxLength={500} value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
-          <button type="submit" className="send icon-btn" aria-label={t('ai.ask.send')} disabled={!noticed}><Icon.Up size={15} /></button>
+          <button type="submit" className="send icon-btn" aria-label={t('ai.ask.send')}><Icon.Up size={15} /></button>
         </form>
       </div>
       <Sheet open={!!tasking} onClose={() => setTasking(null)} title={t('ai.ask.toTask')}>

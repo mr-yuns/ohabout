@@ -19,18 +19,19 @@ const MAC = '1'.repeat(24);
 
 test('다리: ws.info·ws.open 요청 모양, ws 이벤트는 그 방에만, 해제하면 받지 않음', async () => {
   const sent = [];
-  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000 });
+  const remote = new RemoteAi({ authorizeAi: () => true, send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000 });
   remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC, device: 'MacBook', online: true, lastSeen: '2026-12-01T00:00:00Z' }] });
   const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
-  const fromMac = (value) => { const s = sealToSelf(value, ME, { dir: 'm2p' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC, body: s.body }); };
+  const fromMac = (value) => { const s = sealToSelf(value, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC, body: s.body }); };
   const info = remote.ws.info(7);
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(opened(sent.at(-1)), { op: 'ws.info', args: { roomId: 7 } });
   fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { workspace: { has: false, carry: true, available: true, folderLabel: 'shop' } } });
   assert.deepEqual(await info, { has: false, carry: true, available: true, folderLabel: 'shop' });
   const open = remote.ws.open(7, { carry: true });
+  fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { provider: 'claude' } });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(opened(sent.at(-1)), { op: 'ws.open', args: { roomId: 7, carry: true } });
+  assert.deepEqual(opened(sent.at(-1)), { op: 'ws.open', args: { consentProvider: 'claude', roomId: 7, carry: true } });
   fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { workspace: { has: true, mode: 'direct' } } });
   assert.equal((await open).mode, 'direct');
   const got = [];

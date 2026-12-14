@@ -164,3 +164,22 @@ export class RemoteReplay {
     this.seen.clear();
   }
 }
+
+// 요청 본문과 별개로 양쪽이 같은 기준으로 필요한 동의 범위를 계산합니다.
+export function remoteAiScope(op, args) {
+  switch (op) {
+    case 'ask.start': return 'ask';
+    case 'solo.send': return 'private';
+    case 'room.rewrite': return 'rewrite';
+    case 'wait.now':
+    case 'wait.accept': return args.key !== undefined ? 'private' : 'workspace';
+    case 'room.ask':
+    case 'ws.open':
+    case 'ws.reviewDecision':
+    case 'ws.flowStart':
+    case 'ws.flowNote':
+    case 'ws.handoff':
+    case 'ws.handoffRetry': return 'workspace';
+    default: return null;
+  }
+}

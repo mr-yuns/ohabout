@@ -250,6 +250,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   const ask = (body) => run('send', async () => {
     if (!body) return;
     try {
+      if (!await svc.approveService(bot.id, target)) return;
       const r = await window.room.svcBotAsk(bot.id, { text: body, roomId: target });
       setSent((m) => ({ ...m, [r.run.id]: body }));
       setText((cur) => (cur.trim() === body ? '' : cur));

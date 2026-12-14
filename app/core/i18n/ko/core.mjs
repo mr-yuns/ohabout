@@ -7,6 +7,13 @@ import main from './main.mjs';
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
 
 export default {
+  moderation: {
+    blocked_threat: '폭력으로 위협하는 문구가 있어요. 해당 문구를 지우고 다시 보내 주세요.',
+    blocked_harassment: '특정인을 괴롭히는 문구가 있어요. 표현을 바꾸고 다시 보내 주세요.',
+    blocked_exploitation: '미성년자 성착취물을 요청하거나 공유하는 문구가 있어 보낼 수 없어요.',
+    blocked_image: '이미지와 파일 형식이 맞지 않아요. 이미지를 다시 저장한 뒤 첨부해 주세요.',
+    blocked_disguise: '다른 형식으로 위장한 실행 파일로 보여요. 파일 이름을 확인하고 다시 첨부해 주세요.',
+  },
   ladder: {
     invalid: '사다리 내용을 확인해 주세요.',
     titleMax: (p, h) => `제목은 ${h.number(p.max)}자까지 입력할 수 있어요.`,

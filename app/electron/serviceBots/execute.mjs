@@ -97,7 +97,7 @@ export function createExecute({ runners, available = () => true, acpReady = asyn
     try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
   };
   // readDirs: 쓰기도 되는 더 연 폴더(worktree 실행의 봇 폴더: MEMORY.md), readOnlyDirs: 읽기만 여는 폴더(봇 설정의 "읽을 폴더", 보안 리뷰 H4)
-  return async function execute({ platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', effort = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false, toolless = false }) {
+  return async function execute({ verifyConsent, platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', effort = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false, toolless = false }) {
     if (!platform || !available(platform)) throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
     const codexHomeArg = () => {
       const home = botCodexHome();
@@ -119,6 +119,7 @@ export function createExecute({ runners, available = () => true, acpReady = asyn
       if (mode === 'safe') {
         const st = await Promise.resolve().then(() => acpReady(platform)).catch(() => null);
         if (st?.ready !== 'ok') throw friendly(t('bots.fail.acp_unchecked'), 'acp_unchecked');
+        if (verifyConsent) await verifyConsent();
       }
       try {
         r = mode === 'safe'
@@ -149,6 +150,7 @@ export function createExecute({ runners, available = () => true, acpReady = asyn
           }).catch(() => 'deny');
           if (ok !== 'once') throw friendly(t('main.execute.repositoryHasCodexSettings'), 'codex_project');
         }
+        if (verifyConsent) await verifyConsent();
       }
       r = mode === 'safe'
         ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })

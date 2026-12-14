@@ -18,18 +18,20 @@ const MAC = '2'.repeat(24);
 
 test('다리: ws.flowStart·ws.flowNote 요청 모양(carry 는 그대로 넘김, Mac 이 다시 판단)', async () => {
   const sent = [];
-  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000 });
+  const remote = new RemoteAi({ authorizeAi: () => true, send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000 });
   remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC, device: 'MacBook', online: true, lastSeen: '2026-12-01T00:00:00Z' }] });
   const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
-  const fromMac = (value) => { const s = sealToSelf(value, ME, { dir: 'm2p' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC, body: s.body }); };
+  const fromMac = (value) => { const s = sealToSelf(value, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC, body: s.body }); };
   const start = remote.ws.flowStart(7, 10);
+  fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { provider: 'claude' } });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(opened(sent.at(-1)), { op: 'ws.flowStart', args: { roomId: 7, taskId: 10, carry: null } });
+  assert.deepEqual(opened(sent.at(-1)), { op: 'ws.flowStart', args: { consentProvider: 'claude', roomId: 7, taskId: 10, carry: null } });
   fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { cancelled: false, workspace: { has: true } } });
   assert.equal((await start).cancelled, false);
   const note = remote.ws.flowNote(7, 10, '테스트도 더해 줘', { carry: true });
+  fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { provider: 'claude' } });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(opened(sent.at(-1)), { op: 'ws.flowNote', args: { roomId: 7, taskId: 10, text: '테스트도 더해 줘', carry: true } });
+  assert.deepEqual(opened(sent.at(-1)), { op: 'ws.flowNote', args: { consentProvider: 'claude', roomId: 7, taskId: 10, text: '테스트도 더해 줘', carry: true } });
   fromMac({ t: 'result', re: sent.at(-1).id, ok: false, error: { code: 'ws_choose', message: FLOW_START_TEXT.chooseFirst } });
   await assert.rejects(note, (e) => e.code === 'ws_choose');
 });

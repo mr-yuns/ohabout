@@ -33,8 +33,8 @@ test('2.3 가입: 직함(선택, 30자)·비밀번호 세기·두 칸 같음 표
   assert.ok((auth.match(/auth\.login\.pwMin/g) || []).length >= 3);
 });
 
-test('2.4 승인 대기: 누가 승인하는지(waitingText)와 신청 → 메일 → 승인 → 시작 단계', () => {
-  assert.match(auth, /waitingText\(/);
+test('2.4 승인 대기: 서버가 확인한 승인자와 신청 → 메일 → 승인 → 시작 단계', () => {
+  assert.match(auth, /t\('auth\.login\.stepPending'\)/);
   assert.match(auth, /<Steps items=\{steps\} \/>/);
   assert.match(auth, /approvalBy: err\.detail\?\.approvalBy|approvalBy/);
 });

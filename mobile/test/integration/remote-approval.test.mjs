@@ -73,6 +73,7 @@ async function withRemotePair({ info, pending, calls, extraDeps = {} }, run) {
     phone = await connect(t.base, t.mobileToken, 'local-iPhone');
     macSocket = await connect(t.base, t.macToken, 'local-Mac');
     const mac = new MacRemoteAi({
+      device: () => 'mac-test',
       send: (message) => macSocket.socket.send(JSON.stringify({ type: 'remote', ...message })),
       me: () => me,
       prefs: () => ({ remoteAi: true, remoteApprovals: true }),
@@ -86,6 +87,7 @@ async function withRemotePair({ info, pending, calls, extraDeps = {} }, run) {
       timers: { set: (fn) => ({ fn }), clear() {} },
     });
     const mobile = new MobileRemoteAi({
+      authorizeAi: () => true,
       send: (message) => phone.socket.send(JSON.stringify({ type: 'remote', ...message })),
       me: () => me,
     });
@@ -146,6 +148,8 @@ test('work area inspection is read-only and decision review requires an explicit
   const events = [];
   let has = false;
   const extraDeps = {
+    aiProvider: () => 'claude',
+    aiConsents: () => ({ grants: [{ provider: 'claude', scope: 'workspace', roomId: 7, version: 1 }] }),
     wsInfo: async () => ({ available: true, has }),
     wsOpen: async (roomId, carry, folder, skipFirst) => {
       events.push(['open', roomId, skipFirst]); has = true;

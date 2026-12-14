@@ -7,7 +7,7 @@ const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const { macroExtra, roomMacroQuestion } = await import('../electron/prompts.mjs');
 
 const BOT = (items, on = true) => ({ bot: { on, name: '', rev: 2, canEdit: false }, items });
-const MACRO = { id: 6, kind: 'macro', mode: 'agent', on: true, rev: 4, name: 'summary', desc: '요약', text: '최근 메시지를 세 줄로 요약해 주세요.' };
+const MACRO = { id: 6, sealedBy: 7, kind: 'macro', mode: 'agent', on: true, rev: 4, name: 'summary', desc: '요약', text: '최근 메시지를 세 줄로 요약해 주세요.' };
 
 function harness({ original = {}, bot = BOT([MACRO]), botFails = false } = {}) {
   const calls = [];
@@ -22,6 +22,7 @@ function harness({ original = {}, bot = BOT([MACRO]), botFails = false } = {}) {
   o.limiter = { take: () => ({ ok: true }) };
   o.conn = { connected: true, api: async (method, path, body) => {
     calls.push([method, path, body]);
+    if (path.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
     if (path.endsWith('/ai-mention-claim')) return { revision: 4 };
     if (path.endsWith('/messages/11')) return { message: { id: 11, roomId: 3, authorId: 7, authorName: '나', kind: 'chat', bodyRev: 4, body: '/summary 오늘 것만', meta: { aiMentions: [7], roomMacro: { item: 6, rev: 4 } }, ...original } };
     if (method === 'GET' && path === '/api/rooms/3/bot') { if (botFails) throw new Error('열 수 없음'); return bot; }
@@ -94,4 +95,11 @@ test('남이 보낸 글·스레드 글·봇 글의 roomMacro 는 매크로로 �
     await h.o.answerMention(3, 11);
     assert.ok(!h.calls.some(([, path]) => path === '/api/rooms/3/bot'));
   }
+});
+
+test('다른 작성자의 매크로는 작성자 공유 동의 없이 AI에 보내지 않아요', async () => {
+  const h = harness({ bot: BOT([{ ...MACRO, sealedBy: 42 }]) });
+  await h.o.answerMention(3, 11);
+  assert.equal(h.prompts.length, 0);
+  assert.equal(posts(h.calls)[0][2].l10n.key, 'notes.bot.macroLocked');
 });

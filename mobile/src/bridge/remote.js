@@ -28,6 +28,7 @@
 //
 // 실패는 Error(code, message)로 던집니다. code: offline(켜진 Mac 없음·연결 끊김) · timeout · remote_off(Mac 설정에서 꺼짐) · approvals_off ·
 // answered(이미 답한 승인) · phone_update(폰 앱을 업데이트해야 함) · mac_changed · mac_only · folder_unconfirmed · bad_request · bad_op · too_big · rate_limited · busy · 그 밖에 Mac이 돌려준 코드
+import { remoteAiScope } from '@core/remote.mjs';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSigned } from '@core/index.mjs';
 
@@ -64,12 +65,14 @@ export class RemoteAi extends Emitter {
    * @param {object} o
    * @param {(msg: object) => void} o.send 방 서버 소켓으로 보내기
    * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array, signPublicKey:string, signKey:Uint8Array}|null)} o.me 내 열쇠(로그인 전이면 null)
+   * @param {(grant: {provider:string,scope:string,roomId:number|null}) => Promise<boolean>} [o.authorizeAi] 전송 범위별로 동의한 경우만 true
    * @param {boolean} [o.requireSigned] 서명 없는 Mac 의 결과·이벤트도 버림(옛 Mac 을 더 이상 받지 않을 때)
    * @param {{get:(userId:number)=>boolean, set:(userId:number)=>void}} [o.signedStore] 이 계정이 서명을 받은 적 있다는 표시의 보관소
    * @param {number} [o.timeoutMs] 답을 기다리는 시간 @param {() => number} [o.now]
    */
-  constructor({ send, me, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, requireSigned = false, signedStore = null }) {
+  constructor({ send, me, authorizeAi, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, requireSigned = false, signedStore = null }) {
     super();
+    this.authorizeAi = authorizeAi;
     this.requireSigned = requireSigned;
     this.deviceOf = new Map(); // Mac 세션 번호 → 그 Mac 이 서명하며 알려 준 기기 번호
     this.learning = new Map(); // Mac 세션 번호 → 기기 번호를 알아내려고 보낸 'info' (mac_changed 뒤 다시 보내기, #send)
@@ -155,7 +158,7 @@ export class RemoteAi extends Emitter {
     // AI에게 묻기(이 Mac 화면의 묻기를 원격으로): 상태·시작·멈춤은 요청, 답은 ask 이벤트. 메시지 찾기(find)는 Mac 의 찾기 색인에서 미리보기·방·시각만 받아요.
     this.ask = {
       status: () => this.request('ask.status'),
-      start: ({ question, spaceId = null, turns = [], context = null }) => this.request('ask.start', { question, spaceId, turns, ...(context ? { context } : {}) }),
+      start: ({ question, spaceId = null, turns = [], context = null, expectedProvider, active }) => this.request('ask.start', { question, spaceId, turns, expectedProvider, active, ...(context ? { context } : {}) }),
       stop: (id) => this.request('ask.stop', { id }),
       find: (query, spaceId = null, filter = null) => this.request('ask.find', { query, spaceId, ...(filter ? { filter } : {}) }).then((v) => v.hits || []),
       on: (fn) => this.on('ask', fn),
@@ -264,6 +267,8 @@ export class RemoteAi extends Emitter {
   // 받는 기기를 비워 보낸 요청만 이렇게 해요. 이미 기기 번호를 실어 보낸 요청이 거절되면(서버가 다른 Mac 으로 돌렸을 수 있음) 다시 묶지 않고 오류로 알려요.
   // 동시에 여러 요청이 거절돼도 'info' 는 Mac 마다 한 번만 묻고(learning), 그 사이 기기 번호를 알게 됐으면 묻지 않고 바로 다시 보내요.
   #send(mac, op, args) {
+    const scope = remoteAiScope(op, args);
+    if (mac && scope) return this.#authorize(mac, op, { ...args }, scope);
     const unbound = !!mac && !this.deviceOf.get(mac.sid);
     return this.#sendOnce(mac, op, args).catch((e) => {
       if (e?.code !== 'mac_changed' || op === 'info' || !unbound) throw e;
@@ -273,6 +278,40 @@ export class RemoteAi extends Emitter {
         return this.#sendOnce(again, op, args);
       });
     });
+  }
+
+  async #authorize(mac, op, args, scope) {
+    const required = () => err('consent_required', tNow('mobile.aiConsent.required'));
+    const account = this.meFn();
+    const generation = this.macGen;
+    if (!account || typeof this.authorizeAi !== 'function') throw required();
+    // 원문·이미지·이전 질문·폴더는 동의한 뒤에만 보냅니다.
+    const target = scope === 'ask' ? {} : scope === 'private' ? { key: args.key } : { roomId: args.roomId };
+    const info = await this.#send(mac, 'consent.preflight', { op, ...target }).catch((e) => {
+      if (e.code === 'bad_op') throw err('consent_required', tNow('mobile.aiConsent.updateMac'));
+      throw e;
+    });
+    const provider = info?.provider;
+    const device = this.deviceOf.get(mac.sid);
+    if (args.expectedProvider && args.expectedProvider !== provider) throw err('consent_changed', tNow('mobile.aiConsent.changed'));
+    delete args.expectedProvider;
+    const active = args.active;
+    delete args.active;
+    if (!device || typeof provider !== 'string' || !AGENT_ID.test(provider) || DROPPED_AGENTS.has(provider) || provider === 'none') throw required();
+    const check = () => {
+      const current = this.meFn();
+      if ((active && !active()) || this.macGen !== generation || this.mac?.sid !== mac.sid || this.deviceOf.get(mac.sid) !== device ||
+          account.userId !== current?.userId || account.publicKey !== current?.publicKey) {
+        throw err('consent_changed', tNow('mobile.aiConsent.changed'));
+      }
+    };
+    check();
+    for (const kind of args.image ? [scope, 'images'] : [scope]) {
+      const roomId = kind === 'workspace' ? args.roomId : null;
+      if (await this.authorizeAi({ provider, scope: kind, roomId }) !== true) throw required();
+      check();
+    }
+    return this.#sendOnce(mac, op, { ...args, consentProvider: provider });
   }
 
   #learnDevice(sid) {

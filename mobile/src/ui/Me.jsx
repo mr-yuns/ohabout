@@ -8,6 +8,7 @@ import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
+import AiConsentSettings from './AiConsentSettings.jsx';
 import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
 import { MBrand } from './brand.jsx';
 import { markAdding } from './addAccount.js';
@@ -393,6 +394,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       <Section title={t('settings.group.agents')}>
         <NavRow icon="Laptop" tone="t0" title={t('mobile.mac.title')} value={<MacRowValue remote={room?.remote} />} onClick={() => onGo('settings.mac')} />
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
+        <NavRow icon="Shield" tone="t5" title={t('composer.consent.heading')} onClick={() => onGo('settings.aiPermissions')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
         {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}
         {room?.remote ? <NavRow icon="Sparkle" tone="t3" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
@@ -469,6 +471,15 @@ function ReplacementRequests({ room, toast }) {
       </>}
     </Sheet>
   </>;
+}
+
+export function AiPermissionsPage({ room, user, rooms, onBack }) {
+  const { t } = useT();
+  return (
+    <Page title={t('composer.consent.heading')} onBack={onBack}>
+      <AiConsentSettings key={`${room.epoch}:${user.id}`} session={room} user={user} rooms={rooms} />
+    </Page>
+  );
 }
 
 export function ReportsPage({ room, onBack }) {

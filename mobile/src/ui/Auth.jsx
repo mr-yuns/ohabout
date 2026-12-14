@@ -4,7 +4,7 @@ import { Aurora, Busy, CodeInput, ConfirmSheet, GlassPanel, errorText, haptic, u
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
 import { Ico, Match, Meter, Steps } from '@app/components/authParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { SIGNUP_CODE_RESEND_SEC, waitingText } from '@app/lib/org.js';
+import { SIGNUP_CODE_RESEND_SEC, domainOf } from '@app/lib/org.js';
 import { clock } from '@app/lib/format.js';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { MBrand } from './brand.jsx';
@@ -251,22 +251,23 @@ export function Pending({ room, who, checking, setChecking, toast, toastNode, on
     } finally { setChecking(false); }
   };
   const name = who?.name || String(who?.email || '').split('@')[0];
-  // 누가 승인하는지(Mac 승인 대기와 같은 글·같은 단계): 회사 관리자 승인(approvalBy 'org' 또는 모름) · 관리자 승인
-  const byOrg = who?.approvalBy === 'org' || who?.approvalBy == null;
-  const whoText = byOrg ? t('auth.whoOrgAdmin') : t('auth.whoAdmin');
+  // Pending sign-in responses may omit the approver. Never infer it from the email.
+  const approver = who?.approvalBy === 'org' ? t('auth.whoOrgAdmin')
+    : who?.approvalBy === 'app' ? t('auth.login.whoAppAdmin') : null;
+  const domain = who?.orgAdminCandidate && who.approvalBy === 'app' ? domainOf(who.email) : null;
   const steps = [
     ...(who?.at ? [['done', t('auth.login.stepApplied'), t('auth.login.today', { time: clock(new Date(who.at).toISOString()) })]] : []),
     ...(who?.code ? [['done', t('auth.login.stepEmail'), who.email]] : []),
-    ['now', t('auth.login.stepWho', { who: whoText }), t('auth.login.stepWhoSub', { who: whoText })],
-    ['todo', t('auth.login.stepStart'), t('auth.login.stepStartSub')],
+    ['now', approver ? t('auth.login.stepWho', { who: approver }) : t('auth.login.stepPending')],
+    ['todo', t('auth.login.stepStart'), t('mobile.auth.afterApproval')],
   ];
   return (
-    <main className="m-center m-pending" role="status"><Aurora /><span className="ring acc glass-panel"><Ico n="clock" s={36} /></span><b>{t('mobile.auth.pendTitle')}</b><p>{waitingText({ approvalBy: who?.approvalBy, orgAdminCandidate: who?.orgAdminCandidate, email: who?.email })}</p>
+    <main className="m-center m-pending" role="status"><Aurora /><span className="ring acc glass-panel"><Ico n="clock" s={36} /></span><b>{t('mobile.auth.pendTitle')}</b>{domain && <p>{t('auth.login.waitCandidate', { domain })}</p>}
       {who?.email ? <GlassPanel tier="strong" className="m-person" style={{ marginTop: 14 }}><span className={`avatar tone${toneOf(who.email)}`}>{String(name[0] || '').toUpperCase()}</span><span className="tx"><b>{name}</b><small>{who.title ? `${who.title} · ${who.email}` : who.email}</small></span><span className="chip warn">{t('settings.users.pending')}</span></GlassPanel> : null}
       <GlassPanel tier="strong" className="m-card m-steps"><Steps items={steps} /></GlassPanel>
       <div className="acts2">
         <button type="button" className={`btn primary lg wide${checking ? ' busy' : ''}`} disabled={checking} onClick={recheck}>{checking ? <><MSpin />{t('settings.about.checking')}</> : t('settings.agents.recheck')}</button>
-        <p className="m-note center">{t('mobile.auth.reLogin')}</p>
+        {!who?.password && <p className="m-note center">{t('mobile.auth.reLogin')}</p>}
         <button type="button" className="btn text lg wide" onClick={onBack}>{t('mobile.auth.backToLogin')}</button>
       </div>
       {toastNode}

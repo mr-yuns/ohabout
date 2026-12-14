@@ -124,10 +124,68 @@ test('session.svcAsk: 봇 대화 요청에 주인 서명을 더해 봉해요', a
   const me = { userId: 7, publicKey: kp.publicKey, privateKey: kp.privateKey, ...e2ee.generateSignKeyPair() };
   room.vault.me = me;
   const sent = [];
-  room.api = async (m, p, b) => { sent.push([m, p, b]); return { request: b.inboxId }; };
+  room.user = { id: 7 };
+  room.conn.connected = true;
+  const sealed = sealOwned({ platform: 'codex' }, me, { key: 'svcbot:3', rev: 4 });
+  room.api = async (m, p, b) => {
+    if (m === 'GET') return { bot: { id: 3, ownerId: 7, sealed, rev: 4 } };
+    sent.push([m, p, b]);
+    return { request: b.inboxId };
+  };
+  room.requestAiConsent = async () => false;
+  await assert.rejects(room.svcAsk(3, { text: 'test' }), { code: 'consent_required' });
+  assert.equal(sent.length, 0);
+  room.requestAiConsent = async (grants) => {
+    assert.deepEqual(grants, [{ provider: 'codex', scope: 'service', roomId: null, version: 1 }]);
+    return true;
+  };
   await room.svcAsk(3, { text: '오늘 요약' });
   const [, path, body] = sent[0];
   assert.equal(path, '/api/svc-bots/3/ask');
   const o = openOwnerAsk(body.sealed, me, { botId: 3, inboxId: body.inboxId, kind: 'chat' });
   assert.deepEqual([o.value, o.signed], [{ text: '오늘 요약' }, true]);
+});
+
+test('channel bot consent checks connection, actual author, room, platform and session before posting', async () => {
+  const room = new MobileRoom({ secure: memorySecure(), prefs: memoryPrefs(), openBackend: (n) => memoryBackends().open(n), dropBackend: noop, fetch: async () => { throw new Error('no net'); }, WebSocket: class {} });
+  const me = { userId: 7, ...e2ee.generateKeyPair(), ...e2ee.generateSignKeyPair() };
+  room.vault.me = me;
+  room.user = { id: 7 };
+  const opts = { roomId: 12, userId: 7, meta: { aiMentions: [7, 8], svcMentions: [3] }, members: [{ userId: 7, ai: 'codex' }, { userId: 8, ai: 'claude' }], svcBots: [{ id: 3, ownerId: 7 }] };
+  const sealed = sealOwned({ platform: 'claude' }, me, { key: 'svcbot:3', rev: 3 });
+  let ownerId = 7;
+  room.api = async (method, path) => {
+    assert.equal(method, 'GET');
+    assert.equal(path, '/api/svc-bots/3');
+    return { bot: { id: 3, ownerId, sealed, rev: 3 } };
+  };
+  await assert.rejects(room.authorizeBotCalls(opts), { code: 'consent_required' });
+  room.conn.connected = true;
+  await assert.rejects(room.authorizeBotCalls(opts), { code: 'consent_required' });
+  room.requestAiConsent = async (grants) => {
+    assert.deepEqual(grants, [
+      { provider: 'codex', scope: 'bot', roomId: 12, version: 1 },
+      { provider: 'claude', scope: 'bot', roomId: 12, version: 1 },
+      { provider: 'claude', scope: 'service', roomId: 12, version: 1 },
+    ]);
+    return true;
+  };
+  await room.authorizeBotCalls(opts);
+  ownerId = 8;
+  await assert.rejects(room.authorizeBotCalls(opts), { code: 'unknown_ai_provider' });
+  ownerId = 7;
+  room.requestAiConsent = async () => { room.epoch++; return true; };
+  await assert.rejects(room.svcAsk(3, { text: 'test', roomId: 12 }), { code: 'consent_changed' });
+});
+
+test('service retry checks the original scope before writing', async () => {
+  const calls = [];
+  const store = new SvcStore({
+    epoch: 5,
+    authorizeService: async (...args) => { calls.push(args); throw new Error('declined'); },
+    api: () => assert.fail(),
+  });
+  store.state.inbox[3] = [{ id: 'test', kind: 'mention', roomId: 12, botId: 3 }];
+  await assert.rejects(store.retry(3, 'test'), /declined/);
+  assert.deepEqual(calls, [[3, 12]]);
 });

@@ -6,6 +6,7 @@
 //   세션 정보(이름·폴더·마지막 사용)는 이 Mac 의 soloStore 에만 둡니다. 방 서버로는 아무것도 보내지 않습니다.
 // - 채널의 내 AI 가 쓰는 세션은 홈에서 돌리지 않습니다(같은 세션을 두 곳에서 함께 쓰지 않게). 다른 앱에서 열려 있는 세션은 알 수 있을 때 한 번 묻습니다.
 // Electron 을 쓰지 않습니다(시험: test/solo.test.mjs).
+import { checkRemoteConsent } from './remoteConsent.mjs';
 import { bindTranscript, localTranscript } from './exportScope.mjs';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { existsQuietly } from './protectedDirs.mjs';
@@ -1010,6 +1011,7 @@ export class SoloRunner {
     } : undefined;
     if (sid0) onSession(sid0);
     try {
+      await checkRemoteConsent(ai, null);
       let r;
       if (isAcpPlatform(ai)) {
         // ACP 에이전트(Cursor·Copilot 등): 백그라운드 CLI 와 구조화된 메시지로 주고받습니다(ai/acp.mjs). 대화 원본은 ohabout 기록(agentChats)에 남깁니다.
@@ -1111,6 +1113,7 @@ export class SoloRunner {
     if (!o.running.has(key)) return { ok: false, reason: 'idle' };
     const handle = o.steers.get(key);
     if (!handle) return { ok: false, reason: 'busy' };
+    await checkRemoteConsent(handle.ai, null);
     const uuid = handle.ai === 'claude' && handle.userEntryId ? crypto.randomUUID() : undefined;
     let ok = false;
     try {

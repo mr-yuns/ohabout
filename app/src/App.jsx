@@ -1,3 +1,4 @@
+import { useBotConsent } from './components/BotConsent.jsx';
 import { BRAND_NAME } from '../core/brand.mjs';
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
 import { EXT_ACT_DONE, extActLoop } from './lib/svcText.js';
@@ -273,7 +274,8 @@ export default function App() {
   const [work, actWork] = useWorkspace(config.windowRoomId ? '' : workspaceStorageKey(config.serverUrl, user?.id));
   // 서비스 봇(서비스 봇 설계안 7절): 서버가 서비스 봇을 켠 계정만 막대 단추·화면이 있어요. 끈 계정에 저장돼 있던 목록이면 홈으로 봐요.
   const sessionGen = useRef(0); // 로그아웃·계정 바꿈마다 올림: 옛 계정으로 보낸 요청의 응답이 지금 상태를 바꾸지 않게 합니다.
-  const svc = useServiceBots(config.windowRoomId || switchingAccount ? null : user, config.serverUrl, sessionGen, (n) => { const t = svcNoticeToast(n); if (t) notify(t.text, null, t.tone, t.action); });
+  const botConsent = useBotConsent(JSON.stringify([config.serverUrl, user?.id, sessionGen.current, switchingAccount]), rooms, user?.id);
+  const svc = { ...useServiceBots(config.windowRoomId || switchingAccount ? null : user, config.serverUrl, sessionGen, (n) => { const t = svcNoticeToast(n); if (t) notify(t.text, null, t.tone, t.action); }), approveService: botConsent.service };
   const [svcView, setSvcView] = useState({ botId: null, tab: 'home' });
   const list = config.windowRoomId ? 'home' : work.list === 'svcbot' && !svc.enabled ? 'home' : work.list;
   const listRef = useRef(list); // 메뉴 명령(⌘I)이 지금 구역을 읽을 때
@@ -3027,6 +3029,8 @@ export default function App() {
       if (!m || m.roomId !== roomId) return undefined;
       const go = async () => {
         try {
+          const provider = snapRef.current?.me?.ai;
+          if (!await botConsent.summary(provider, roomId) || snapRef.current?.room.id !== roomId || snapRef.current?.me?.ai !== provider) return;
           await window.room.aiSummarize(roomId, m.afterId);
           setMissed(null);
           showAiPane();
@@ -3880,6 +3884,7 @@ export default function App() {
           에이전트 목록(스크롤·선택 중인 것)이 그대로 남아요. 에이전트 탭이 하나도 없이 채팅 목록으로 바꾸면 Home 이 내려가 처음부터 다시 그려요. */}
       {!config.windowRoomId && <div className="sidebar list-slot" hidden={list !== 'agent' || undefined} data-list={list === 'agent' && !sideHidden && !agentNarrow ? 'open' : 'closed'} data-float={(agentNarrow && homeListOpen) || undefined} ref={setListSlot} />}
       {/* 서비스 봇 화면(설계안 7.1~7.4): 둘째 칸 봇 목록 + 오른쪽 봇 자세히. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.svc-view, serviceBots.css). */}
+      {botConsent.dialog}
       {svc.enabled && list === 'svcbot' && <ErrorBoundary key={JSON.stringify([config.serverUrl, user.id, sessionGen.current])} where="svcbots" className="sidebar-error"><ServiceBots svc={svc} user={user} view={svcView} onView={setSvcView} rooms={rooms} roomTitle={svcRoomTitle}
         roomOk={svcRoomOk} onExtAct={svcExtAct} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
         listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} onOpenSettings={() => setOverlay({ type: 'settings', tab: 'connections' })} /></ErrorBoundary>}
