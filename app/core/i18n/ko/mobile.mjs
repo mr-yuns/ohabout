@@ -906,6 +906,7 @@ export default {
     title: 'Mac 연결',
     lead: 'Oh! About Mac 앱에서 에이전트(Claude Code·Codex 등)와 내 봇이 일해요. 폰에서는 그 작업을 보고, 지시하고, 승인할 수 있어요.',
     notLinked: '연결 안 됨',
+    unknown: '확인할 수 없어요',
     mine: '내 Mac',
     oneFooter: 'Mac 앱이 켜져 있으면 폰에서 보낸 작업을 이 Mac이 해요.',
     pickFooter: '자동으로 두면 가장 최근에 쓴 켜진 Mac으로 보내요.',

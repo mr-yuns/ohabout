@@ -905,6 +905,7 @@ export default {
     title: 'Mac connection',
     lead: 'On the Oh! About Mac app, agents (Claude Code, Codex and more) and your bot do the work. From your phone you can follow that work, give instructions and approve.',
     notLinked: 'Not connected',
+    unknown: "Can't check now",
     mine: 'My Macs',
     oneFooter: 'While the Mac app is open, this Mac does the work you send from your phone.',
     pickFooter: 'On Auto, work goes to the Mac you used most recently that is on.',

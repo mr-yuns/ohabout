@@ -361,7 +361,8 @@ export function LanguagePage({ language, onLanguage, onBack }) {
   );
 }
 
-export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null, language = 'auto', onReplaySetup = null }) {
+// connLost: 폰이 서버와 끊겨 다시 잇는 중(맨 위 띠가 보일 때). 그동안 Mac 상태는 알 수 없어요(U-093).
+export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null, language = 'auto', onReplaySetup = null, connLost = false }) {
   const { t } = useT();
   const [out, setOut] = useState(false);
   const [state, setState] = useState(push?.state || 'off');
@@ -408,7 +409,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
       <Section title={t('settings.group.agents')}>
-        <NavRow icon="Laptop" tone="t0" title={t('mobile.mac.title')} value={<MacRowValue remote={room?.remote} />} onClick={() => onGo('settings.mac')} />
+        <NavRow icon="Laptop" tone="t0" title={t('mobile.mac.title')} value={<MacRowValue remote={room?.remote} connLost={connLost} />} onClick={() => onGo('settings.mac')} />
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
         <NavRow icon="Shield" tone="t5" title={t('composer.consent.heading')} onClick={() => onGo('settings.aiPermissions')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
