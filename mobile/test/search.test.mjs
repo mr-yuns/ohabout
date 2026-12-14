@@ -33,9 +33,9 @@ test('소스: 입력하면 묶음 제목 하나(채널·다이렉트 메시지)�
   assert.match(src, /<RoomRow key=\{r\.id\} r=\{r\} plain/);
   assert.match(src, /label: t\('nav\.search\.act\.newRoom'\)/);
   assert.match(src, /label: t\('nav\.search\.act\.newTask'\)/);
-  assert.equal(ko('nav.search.act.newRoom'), '새 채널 만들기');
-  assert.equal(ko('nav.search.act.newTask'), '작업 맡기기');
-  // 작업 맡기기: 에이전트 탭으로 옮기고 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에)
+  assert.equal(ko('nav.search.act.newRoom'), '새 채널');
+  assert.equal(ko('nav.search.act.newTask'), '새 작업');
+  // 새 작업: 에이전트 탭으로 옮기고 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에)
   assert.match(src, /run: \(\) => \{ newTaskAsk\.pending = true; newTaskAsk\.at = Date\.now\(\); onTab\('ai'\); \}/);
   const ai = readFileSync(new URL('../src/ui/HomeAi.jsx', import.meta.url), 'utf8');
   assert.match(ai, /export const newTaskAsk = \{ pending: false, at: 0 \};/);

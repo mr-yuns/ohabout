@@ -67,7 +67,7 @@ test('Esc·바깥 누르기: 메뉴·팝오버가 열려 있으면 그것만 닫
   assert.match(editor, /setMenu\(\(m\) => \(m\?\.key === key \? null : \{ key, anchor \}\)\)/);
   // 새 방 창: 쓰던 글·초대·바꾼 단계(내 역할·작업 흐름·워크스페이스·진행 방식 포함)가 있으면 Esc 로 닫히지 않음(바깥 누르기는 늘 막힘). 자세한 시험은 roomSettings11.test.mjs
   assert.match(read('src/dialogs/RoomDialogs.jsx'), /const edited = !!\(title\.trim\(\) \|\| description\.trim\(\) \|\| guideEdited \|\| invite\.length \|\| stagesEdited \|\| link\.trim\(\)\n/);
-  assert.match(read('src/dialogs/RoomDialogs.jsx'), /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="채널 만들기"/);
+  assert.match(read('src/dialogs/RoomDialogs.jsx'), /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="새 채널"/);
 });
 
 test('#26 공간 설정: 푸터 "취소 / 저장" 한 쌍으로 이름·설명과 기본 진행 단계를 함께 저장', async () => {
@@ -101,7 +101,7 @@ test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고,
   assert.ok(read('src/dialogs/FlowStartDialog.jsx').includes('폴더를 선택해야 작업 공간에서 일해요.'));
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.ok(read('src/components/WorkspacePanel.jsx').includes('폴더를 선택하면 작업 공간에서 일해요.'));
-  assert.equal((readFileSync(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8').match(/서버 관리자도 볼 수 있어요/g) || []).length, 1); // 문구는 사전에 한 곳만
+  assert.equal((readFileSync(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8').match(/앱 관리자도 볼 수 있어요/g) || []).length, 1); // 문구는 사전에 한 곳만
 });
 
 test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을 수 있고, 입력칸과 대화 글자를 가리지 않는 머리글 아래 오른쪽에 뜸', async () => {
@@ -176,7 +176,7 @@ test('#35 목록을 불러오지 못했을 때: 저장한 메시지·개선 요�
   }
 });
 
-test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 일·질문 조사 한도"로 나누고, 개선 요청 탭 아이콘을 따로 둠', () => {
+test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 일·질문 조사 한도"로 나누고, 받은 의견 탭 아이콘을 따로 둠', () => {
   const src = read('src/dialogs/Settings.jsx');
   assert.ok(!src.includes("id: 'collab'") && !src.includes('label: \'협업\''));
   // 탭은 묶음(group)별로 나뉩니다: 알림은 '개인', 내 AI 작업(AiRules)은 'AI' 묶음의 따로 된 탭
@@ -187,7 +187,7 @@ test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 �
   const rules = src.slice(src.indexOf('function AiRules('), src.indexOf('function Notify('));
   for (const t of ['공유하기 전에 내가 확인', '질문 조사에 내 에이전트 설정 사용', '사용량 경고']) assert.ok(rules.includes(t), t);
   assert.ok(src.includes("{tab === 'rules' && <AiRules prefs={prefs}"));
-  assert.ok(src.includes("label: '개선 요청', icon: <Icon.Megaphone"));
+  assert.ok(src.includes("label: '받은 의견', icon: <Icon.Megaphone"));
   // 화면 문구가 가리키는 이름과 탭 이름이 맞음
   for (const f of ['electron/orchestrator.mjs', 'electron/ai/codex.mjs']) assert.ok(!read(f).includes('설정 › 협업'), f);
 });

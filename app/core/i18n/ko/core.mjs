@@ -55,7 +55,7 @@ export default {
   memo: {
     tooLong: (p, h) => `메모는 ${h.number(p.max)}자까지 쓸 수 있어요.`,
     empty: '메모를 적어 주세요.',
-    emptyEdit: '메모를 적어 주세요. 지우려면 [삭제]를 눌러 주세요.',
+    emptyEdit: '메모를 적어 주세요. 삭제하려면 [삭제]를 눌러 주세요.',
   },
   activity: {
     poll: '투표 제안',
@@ -130,7 +130,7 @@ export default {
     quotedTooLong: '선택한 메시지와 질문이 너무 길어요. 조금 줄여 주세요.',
     quotedTooLongEdit: '선택한 메시지와 질문을 합치면 너무 길어요. 질문을 짧게 수정해 주세요.',
     cannotOpenEdit: '열 수 없는 메시지는 수정할 수 없어요.',
-    ladderNotEditable: '사다리 게임은 수정할 수 없어요. 지우고 새로 만들어 주세요.',
+    ladderNotEditable: '사다리 게임은 수정할 수 없어요. 삭제하고 새로 만들어 주세요.',
     answerUnavailable: '답변을 확인할 수 없어 판정할 수 없어요.',
     answerEdited: '답변이 수정됐어요. 수정된 답변을 확인한 뒤 판정해 주세요.',
     badUrl: '링크는 http:// 또는 https://로 시작해야 해요.',
@@ -146,7 +146,7 @@ export default {
     fileTooLarge: (p) => `파일 하나는 20MB까지 올릴 수 있어요. ${p.name} 파일이 더 커요.`,
     fileChanged: '파일 내용이 바뀌었어요. 파일을 빼고 다시 첨부해 주세요.',
     cancelled: '첨부가 취소됐어요.',
-    fileDeleted: '작성자가 지운 파일이에요.',
+    fileDeleted: '작성자가 삭제한 파일이에요.',
     fileBlocked: '차단한 사용자의 파일이에요.',
     fileMissing: '이 파일은 서버에 없고, 이 Mac에 받아 둔 것도 없어요.',
     noLocalCopy: '이 Mac에 받아 둔 내용이 없어요.',

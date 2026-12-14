@@ -34,7 +34,7 @@ export default {
     desc: '이 Mac의 {name}에 남은 작업을 여기서 이어 가요.',
     find: '작업 검색',
     reading: '{name}의 작업 목록을 읽고 있어요',
-    reread: '다시 읽기',
+    reread: '다시 시도',
     unsupported: '{name}는 이전 작업 목록을 알려 주지 않아요.',
     empty: '가져올 작업이 없어요.',
     noMatch: '‘{query}’에 맞는 작업이 없어요.',

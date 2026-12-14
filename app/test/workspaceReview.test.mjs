@@ -155,12 +155,12 @@ test('channels()(3a-2): 작업 공간 세션과 아직 옮기지 않은 옛 방 
 test('닫기 확인 창 글: 지워지는 것·남는 것·변경 파일·무시하는 파일, 단추는 [작업 공간 닫기]·[취소]', () => {
   const clean = workspaceCloseText({ mode: 'worktree', dirty: 0, ahead: 0, branch: 'ohabout/r1-x' });
   assert.match(clean.message, /^작업 공간을 닫을까요\?\n/);
-  assert.match(clean.message, /지워져요: 작업 폴더, 작업 기억\(WORK\.md\), 작업 공간 일지/);
+  assert.match(clean.message, /삭제돼요: 작업 폴더, 작업 기억\(WORK\.md\), 작업 공간 일지/);
   assert.match(clean.message, /남아요: 원래 저장소/);
   assert.deepEqual([clean.approve, clean.danger, clean.buttons], ['작업 공간 닫기', true, ['작업 공간 닫기', '취소']]);
   const dirty = workspaceCloseText({ mode: 'worktree', dirty: 7, files: ['a.js', 'b.js', 'c.js', 'd.js', 'e.js', 'f.js'], ignored: 2, ignoredNames: ['node_modules/', '.env'], ahead: 2, branch: 'ohabout/r1-login' });
-  assert.match(dirty.message, /커밋하지 않은 변경 7개도 지워져요: a\.js, b\.js, c\.js, d\.js, e\.js 외/);
-  assert.match(dirty.message, /git이 무시하는 파일도 함께 지워져요: node_modules\/, \.env/);
+  assert.match(dirty.message, /커밋하지 않은 변경 7개도 삭제돼요: a\.js, b\.js, c\.js, d\.js, e\.js 외/);
+  assert.match(dirty.message, /git이 무시하는 파일도 함께 삭제돼요: node_modules\/, \.env/);
   assert.match(dirty.message, /남아요: 원래 저장소, 커밋 2개가 있는 브랜치\(ohabout\/r1-login\)/);
   const direct = workspaceCloseText({ mode: 'direct', folder: '/Users/me/notes' });
   assert.match(direct.message, /남아요: 선택한 폴더와 그 안의 파일\(notes\)/);
@@ -516,9 +516,9 @@ test('남은 작업 폴더: 크기를 세고(링크는 따라가지 않음), 2�
     assert.deepEqual(await ws.leftoverSize(4), { bytes: 4000 });
     assert.equal((await ws.leftoverSize(4, { limit: 1 })).more, true);
     const t = leftoversDiscardAllText(3);
-    assert.match(t.message, /^남은 작업 폴더 3개를 모두 지울까요\?\n/);
+    assert.match(t.message, /^남은 작업 폴더 3개를 모두 삭제할까요\?\n/);
     assert.match(t.message, /되돌릴 수 없어요/);
-    assert.deepEqual([t.approve, t.danger], ['모두 지우기', true]);
+    assert.deepEqual([t.approve, t.danger], ['모두 삭제', true]);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 

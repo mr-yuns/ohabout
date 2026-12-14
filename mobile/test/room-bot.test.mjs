@@ -33,13 +33,13 @@ test('채널 봇 글: 봇 이름 · (이름을 정했으면) "채널 봇" · 문
     const leave = line({ event: 'leave', item: 2, locked: true, people: [{ id: 3, name: '이둘' }] }, 41);
     const macro = line({ event: 'macro', item: 5, name: '배포체크', replyTo: 39, people: [{ id: 2, name: '김하나' }], text: '1. 테스트\n2. 배포' }, 42);
     const ko = textOf(draw('ko', React.createElement(React.Fragment, null, row(join), row(leave), row(macro))));
-    assert.ok(ko.includes('배포봇|채널 봇|'), ko);
+    assert.ok(ko.includes('배포봇|채널 도우미|'), ko);
     assert.ok(ko.includes('김하나님, 배포 준비에 오신 걸 환영해요!'), ko);
     assert.ok(ko.includes('이둘님이 나갔어요.'), ko);
     assert.ok(ko.includes('김하나님의 /배포체크'), ko);
     assert.ok(!ko.includes('채팅'), ko);
     const en = textOf(draw('en', React.createElement(React.Fragment, null, row(leave), row(line({ event: 'macro', locked: true, people: [] }, 43)))));
-    assert.ok(en.includes('|Channel bot|') && !en.includes('Channel bot|Channel bot'), en); // 이름을 정하지 않았으면 "채널 봇" 꼬리표를 겹쳐 붙이지 않아요
+    assert.ok(en.includes('|Channel helper|') && !en.includes('Channel helper|Channel helper'), en); // 이름을 정하지 않았으면 "채널 봇" 꼬리표를 겹쳐 붙이지 않아요
     assert.ok(en.includes('이둘 left.'), en);
     assert.ok(en.includes("Couldn't open this macro's content."), en);
   } finally {

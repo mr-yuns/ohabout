@@ -39,7 +39,7 @@ test('임시 비밀번호 단계: 빈 칸·두 칸이 다를 때 먼저 막는 �
     assert.equal(resetProblem({ ...ok, email: ' ' }), '이메일을 입력해 주세요.');
     assert.equal(resetProblem({ ...ok, temp: '' }), '임시 비밀번호를 입력해 주세요.');
     assert.equal(resetProblem({ ...ok, next: '', again: '' }), '새 비밀번호를 입력해 주세요.');
-    assert.equal(resetProblem({ ...ok, again: 'x' }), '새 비밀번호 두 칸이 서로 달라요.');
+    assert.equal(resetProblem({ ...ok, again: 'x' }), '비밀번호가 서로 달라요.');
   });
 });
 
@@ -187,7 +187,7 @@ test('가입 인증번호(글라스 시안): 공용 CodeInput, 보낸 뒤 60초 
   assert.match(src, /useResendWindow\(sentTo \|\| email\)/);
   assert.match(src, /SIGNUP_CODE_RESEND_SEC \* 1000/);
   assert.match(src, /wait > 0 \? t\('mobile\.auth\.resendCodeIn', \{ n: wait \}\) : t\('mobile\.auth\.resendCode'\)/);
-  assert.equal(ko('mobile.auth.resendCodeIn', { n: 25 }), '인증번호 다시 받기 25초');
+  assert.equal(ko('mobile.auth.resendCodeIn', { n: 25 }), '인증번호 다시 받기 (25초)');
   assert.equal(ko('mobile.auth.getNumber'), '인증번호 받기', '가입·재설정 같은 말');
 });
 

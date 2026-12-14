@@ -70,8 +70,8 @@ test('강제 승인: Jira 이슈 지우기·상태 바꾸기·GitLab MR 병합�
   const no = ['jira issue list', 'jira issue view SHOP-1', 'curl https://x.atlassian.net/rest/api/3/issue/SHOP-1', 'curl -X POST https://x/rest/api/3/issue/SHOP-1/comment -d x', 'acli jira workitem view SHOP-1', 'curl https://gitlab.com/api/v4/projects/7/merge_requests/3'];
   for (const c of yes) assert.ok(forcedCommand(c), c);
   for (const c of no) assert.equal(forcedCommand(c), '', c);
-  assert.equal(forcedApproval('mcp__atlassian__transitionJiraIssue', {}).what, 'Jira 이슈 상태 바꾸기·지우기');
-  assert.equal(forcedApproval('mcp__jira__jira_delete_issue', {}).what, 'Jira 이슈 상태 바꾸기·지우기');
+  assert.equal(forcedApproval('mcp__atlassian__transitionJiraIssue', {}).what, 'Jira 이슈 상태 바꾸기·삭제');
+  assert.equal(forcedApproval('mcp__jira__jira_delete_issue', {}).what, 'Jira 이슈 상태 바꾸기·삭제');
   assert.equal(forcedApproval('mcp__gitlab__merge_merge_request', {}).what, 'GitLab MR 병합');
   assert.equal(forcedApproval('mcp__claude_ai_Atlassian__getJiraIssue', {}), null, '읽기 도구는 그대로');
   assert.equal(forcedApproval('mcp__atlassian__addCommentToJiraIssue', {}), null, '댓글은 그대로');

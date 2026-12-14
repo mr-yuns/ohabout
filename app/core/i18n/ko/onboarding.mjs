@@ -146,7 +146,7 @@ export default {
   },
   sub: {
     deviceAgents: '프로필과 화면은 다른 기기에서 정한 그대로예요. 이 Mac에서만 정할 두 가지를 마저 해요.',
-    fullDone: '시작 목록에서 에이전트에게 첫 개인 작업을 맡겨 보세요. 채널이나 동료가 없어도 시작할 수 있어요.',
+    fullDone: '시작 목록에서 에이전트에게 첫 작업을 맡겨 보세요. 채널이나 동료가 없어도 시작할 수 있어요.',
   },
   stepN: '{n}단계: {label}',
   allDone: '모두 마쳤어요',
@@ -258,7 +258,7 @@ export default {
     notifyLater: 'Mac 알림은 나중에 켜기',
     keysTitle: '이것만 알면 돼요',
     keyK: '채널, 사람, 명령 검색',
-    keyN: '새 채널 만들기',
+    keyN: '새 채널',
     keyAt: '채널에서 봇 부르기',
   },
   resume: {
@@ -276,7 +276,7 @@ export default {
       d: '함께 일할 채널을 만들어요',
     },
     invite: {
-      n: '동료 초대하기',
+      n: '동료 초대',
       d: '이메일로 초대를 보내요',
     },
     mention: {
@@ -284,7 +284,7 @@ export default {
       d: '주말 모임에서 내 봇을 불러요',
     },
     delegate: {
-      n: '첫 개인 작업 열기',
+      n: '첫 에이전트 작업 열기',
       d: '예를 들어 작업 폴더의 README를 요약해 달라고 해 보세요',
     },
     title: '시작 목록',

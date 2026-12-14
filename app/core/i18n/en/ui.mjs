@@ -16,7 +16,7 @@ export default {
   splitLabel: 'Resize side panel',
   splitTip: 'Drag to resize · Double-click to reset',
   crashTitle: 'Something went wrong',
-  crashHint: 'Reloading the screen usually fixes it.',
+  crashHint: 'Refreshing the screen usually fixes it.',
   partError: "This part can't be shown.",
   partRetry: 'Try again',
 };

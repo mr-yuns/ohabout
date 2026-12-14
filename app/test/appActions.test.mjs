@@ -103,7 +103,7 @@ test('낱말 알림 카드: 있던 낱말과 새 낱말이 20개를 넘으면 �
   // 이미 있는 낱말(대소문자만 다른 것 포함)은 새 낱말로 세지 않아요
   const rec = await a.run({ words: ['K0', 'k1', 'a', 'b'] }, ctx);
   assert.deepEqual(rec.applied.notifyKeywords, [...k18, 'a', 'b']);
-  assert.equal(proposalProblem('notify.keywords.add', { words: ['a', 'b', 'c'] }, { notifyKeywords: k18 }), '낱말 알림은 20개까지예요(지금 18개라 2개만 더할 수 있어요). 설정 › 알림에서 지운 뒤 다시 해 주세요.');
+  assert.equal(proposalProblem('notify.keywords.add', { words: ['a', 'b', 'c'] }, { notifyKeywords: k18 }), '낱말 알림은 20개까지예요(지금 18개라 2개만 더할 수 있어요). 설정 › 알림에서 삭제한 뒤 다시 시도해 주세요.');
   assert.equal(proposalProblem('notify.keywords.add', { words: ['K0', 'a'] }, { notifyKeywords: k18 }), '');
   assert.equal(proposalProblem('notify.keywords.add', { words: ['a'] }, {}), '');
   assert.equal(proposalProblem('notify.dnd', { on: true }, { notifyKeywords: k18 }), '');

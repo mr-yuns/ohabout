@@ -54,7 +54,7 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   const auth = read('src/components/Auth.jsx');
   assert.match(auth, /setNeedCode\(info\.signupCode === true\)/);
   assert.match(auth, /if \(signup && needCode && !codeSent\) \{ await sendCode\(\); return; \}/);
-  assert.match(auth, /wait > 0 \? '다시 받기 \{n\}초' : '다시 받기'/);
+  assert.match(auth, /wait > 0 \? '인증번호 다시 받기 \(\{n\}초\)' : '인증번호 다시 받기'/);
   assert.match(auth, /window\.room\.signup\(form\.email, form\.name, form\.password, form\.title, needCode \? code\.trim\(\) : undefined\)/);
   assert.match(auth, /setWaitInfo\(\{ approvalBy: r\.user\.approvalBy \?\? r\.approvalBy, orgAdminCandidate:/);
   // 로그인 전 화면의 머리(제목·설명)는 Head 하나로 그리고, 설명은 그 안에서 sentenceLines 로 줄을 나눕니다.

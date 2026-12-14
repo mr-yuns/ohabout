@@ -1492,7 +1492,7 @@ function RoomBotPost({ m, ctx, flash }) {
       <div className="msg-main">
         <div className="msg-head">
           <span className="msg-name">{post.botName}</span>
-          {post.named && <span className="msg-role">{t('room.bot.title')}</span>}
+          {post.named && <span className="msg-role">{t('system.roomBot.name')}</span>}
           {post.event === 'macro' && post.macro && (post.replyTo && ctx.onJump
             ? <button type="button" className="msg-request room-bot-call" onClick={() => ctx.onJump(post.replyTo)}>{t('system.roomBot.macroBy', { name: post.caller, macro: post.macro })}</button>
             : <span className="msg-request">{t('system.roomBot.macroBy', { name: post.caller, macro: post.macro })}</span>)}

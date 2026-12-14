@@ -36,7 +36,7 @@ export default {
     updateFailed: 'The update failed.',
     turn: "It's your turn.",
     keyAsks: 'There are requests to view messages.',
-    pendingUsers: 'Someone is waiting for sign-up approval.',
+    pendingUsers: 'There are pending sign-up requests.',
     unread: 'You have unread messages.',
     updating: 'Updating.',
     newVersion: 'A new version is available.',

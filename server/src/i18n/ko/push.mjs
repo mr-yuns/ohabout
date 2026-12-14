@@ -40,7 +40,7 @@ export default {
   joined: (p) => `${p.name}님이 가입했어요`,
   pending: (p) => `${p.name}님이 가입을 신청했어요`,
   org_pending: '회사 가입 신청이 왔어요',
-  feedback: (p) => `${p.from}님이 개선 요청을 보냈어요`,
+  feedback: (p) => `${p.from}님이 의견을 보냈어요`,
   // 서비스 봇: 남이 내 봇을 뺌, 주인 Mac 이 꺼져 있어 기다리던 요청이 만료됨
   svc_bot_removed: (p) => { const n = botOf(p); return `${p.from}님이 서비스 봇 ‘${n}’${josa(n, '을/를')} 뺐어요`; },
   // 서비스 봇 실행이 주인의 확인을 기다림

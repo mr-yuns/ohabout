@@ -15,9 +15,9 @@ const left = (p) => `${p.owner ? `${p.owner} 님이 나가서 ` : ''}서비스 �
 const named = (f) => (p) => `${p.name} 님이 ${f(p)}`;
 const stage = (p) => `진행 단계를 ‘${p.label}’${toward(p.label)} 넘겼어요.`;
 
-// 채널 봇 글(core/systemText.mjs roomBotParts): {bot} 관리자가 정한 봇 이름(비면 '채널 봇'), {name} 들어온·나간·부른 사람 이름들, {text} 관리자가 쓴 문구(이름·채널을 채운 글).
+// 채널 봇 글(core/systemText.mjs roomBotParts): {bot} 관리자가 정한 봇 이름(비면 '채널 도우미'), {name} 들어온·나간·부른 사람 이름들, {text} 관리자가 쓴 문구(이름·채널을 채운 글).
 // 문구를 열 수 없으면(text 가 빔) event 로 기본 문구를 그려요.
-const roomBotName = (p) => String(p.bot || '').trim() || '채널 봇';
+const roomBotName = (p) => String(p.bot || '').trim() || '채널 도우미';
 const roomBotWho = (p) => String(p.name || '').trim() || '누군가';
 const roomBotText = (p) => p.text || (p.event === 'join' ? `${roomBotWho(p)}님, 환영해요!` : p.event === 'leave' ? `${roomBotWho(p)}님이 나갔어요.` : '매크로 내용을 열 수 없어요.');
 
@@ -49,7 +49,7 @@ export default {
   historyOff: { named: '{name} 님이 새 구성원에게 이전 메시지 보이기를 껐어요.', plain: '새 구성원에게 이전 메시지 보이기를 껐어요.' },
   questionContextOn: { named: '{name} 님이 질문 조사 때 최근 메시지 참고를 켰어요.', plain: '질문 조사 때 최근 메시지 참고를 켰어요.' },
   questionContextOff: { named: '{name} 님이 질문 조사 때 최근 메시지 참고를 껐어요.', plain: '질문 조사 때 최근 메시지 참고를 껐어요.' },
-  questionContextAdmin: '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.',
+  questionContextAdmin: '앱 관리자가 막아 최근 메시지 참고가 꺼졌어요.',
   // {label}: 진행 단계 이름(사용자 글이라 그대로). 단계 이름 번역은 stageLabel 자리(core/systemText.mjs)에서 해요.
   stage: { named: (p) => `${p.name} 님이 ${stage(p)}`, plain: stage },
   // 멈춘 사람의 이름은 글쓴이의 지금 이름이고(이름을 바꾸면 서버가 저장한 본문의 옛 이름과 다를 수 있어요), 서버가 남긴 본문과 글자 하나까지 같아요(되풀이 줄은 '님' 앞에 띄어쓰기가 없어요).
@@ -62,7 +62,7 @@ export default {
     left: { named: left, plain: left }, // 이 줄은 나간 사람(주인) 이름이 이미 들어 있어 글쓴이 이름을 또 붙이지 않아요(예전에는 "다나 님이 모아 님이 나가서 …"처럼 두 번 나왔어요)
   },
   roomBot: {
-    name: '채널 봇',
+    name: '채널 도우미',
     names: (p) => [].concat(p.names ?? []).join(', '),
     thisChannel: '이 채널',
     text: roomBotText,

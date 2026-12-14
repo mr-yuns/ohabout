@@ -56,9 +56,9 @@ export default {
     placeholder: '메모를 적어 보세요. Enter 저장 · Shift+Enter 줄바꿈',
     new: '새 메모',
     empty: '아직 메모가 없어요. 나에게 남길 말을 적어 두면 Mac과 폰에서 함께 볼 수 있어요.',
-    askRemove: '이 메모를 지울까요?',
-    remove: '지우기',
-    removed: '메모를 지웠어요.',
+    askRemove: '이 메모를 삭제할까요?',
+    remove: '삭제',
+    removed: '메모를 삭제했어요.',
   },
   myTurn: {
     due: {

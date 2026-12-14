@@ -79,7 +79,7 @@ test('홈 내 메모: 맨 위 카드, Enter 저장·Shift+Enter 줄바꿈(한글
   const memo = read('../src/components/HomeMemo.jsx');
   assert.match(memo, /if \(e\.nativeEvent\.isComposing \|\| e\.keyCode === 229\) return;\n\s+if \(e\.key === 'Enter' && !e\.shiftKey && !e\.altKey && !e\.metaKey && !e\.ctrlKey\) \{ e\.preventDefault\(\); if \(!busy\) onSave\(\); \}/);
   assert.match(memo, /else if \(e\.key === 'Escape' && onCancel\)/);
-  assert.match(memo, /<Confirm title="이 메모를 지울까요\?" confirmLabel="지우기" danger/);
+  assert.match(memo, /<Confirm title="이 메모를 삭제할까요\?" confirmLabel="삭제" danger/);
   assert.match(memo, /export const MEMO_SHOWN = 20;/);
   assert.match(read('../src/lib/useMemoList.js'), /msg\?\.type === 'memo\.changed'/, '다른 기기에서 바뀌면 다시 읽음');
   assert.match(memo, /externalLinkProps\(p\.href, \(u\) => window\.room\.openExternal\(u\)\)/);

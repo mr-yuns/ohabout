@@ -40,7 +40,7 @@ test('#89 화면: 새로고침 아이콘에 이름이 있고(IconButton 이 aria
   const panel = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8'); // 모델·사용 한도 줄(채널과 홈이 함께 씀)
   const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
   const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
-  assert.match(panel, /<IconButton label="사용량 다시 확인"[^\n]*<Icon\.Refresh/);
+  assert.match(panel, /<IconButton label="사용량 새로고침"[^\n]*<Icon\.Refresh/);
   assert.match(ui, /<Tip text=\{tip\} kbd=\{shown \? '' : shortcut\} className="icon-tip">/); // 처리 중에는 단축키 없이 짧은 처리 중 글 // 이름은 브라우저 title 대신 앱 말풍선으로
   assert.match(ui, /aria-label=\{label\} aria-describedby=/);
   assert.match(settings, /usageWarnAt/);
@@ -69,7 +69,7 @@ test('입력칸 컨텍스트 링: 마지막으로 알려진 대화 길이(창 �
   assert.equal(contextRing([{ type: 'ai', usage: { used: 190000, window: 200000 } }]).tone, 'danger');
 });
 
-test('입력칸 도구 줄: 모델·승인 방식 칩은 입력칸 안(AiMeter inline), 사용량 다시 확인은 컨텍스트 링 메뉴로', () => {
+test('입력칸 도구 줄: 모델·승인 방식 칩은 입력칸 안(AiMeter inline), 사용량 새로고침은 컨텍스트 링 메뉴로', () => {
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   const row = chat.slice(chat.indexOf('<div className="composer-row">'), chat.indexOf('<button className={`send'));
   assert.match(row, /<AttachButton[\s\S]*<AiMeter key=\{`\$\{scopeKey\}:\$\{ai\}`\} inline /);
@@ -78,7 +78,7 @@ test('입력칸 도구 줄: 모델·승인 방식 칩은 입력칸 안(AiMeter i
   const wrap = chat.slice(chat.indexOf('<div className="ai-composer-wrap"'), chat.indexOf('<div className="composer-wrap"'));
   assert.ok(!/<AiMeter/.test(wrap));
   assert.match(wrap, /\{limitNote && <p className="limit-notice" role="status">/);
-  assert.match(chat, /function ContextRing\([\s\S]*?<MenuItem icon=\{<Icon\.Refresh size=\{16\} \/>\}[^\n]*사용량 다시 확인/);
+  assert.match(chat, /function ContextRing\([\s\S]*?<MenuItem icon=\{<Icon\.Refresh size=\{16\} \/>\}[^\n]*사용량 새로고침/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.ai-composer-wrap \.composer-row \{ flex-wrap: nowrap;/);
 });

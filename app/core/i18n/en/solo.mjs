@@ -232,7 +232,7 @@ export default {
     continue: 'Continue',
     goTo: (p) => `Go to ${p.where}`,
     created: 'New task created. You can open it from the agent list.',
-    reloadFailed: "Couldn't refresh the task list. {error}",
+    reloadFailed: "Couldn't refresh. {error}",
     checkFailed: "Couldn't check agent status. {error}",
     nothingToManage: 'No tasks to manage.',
     tooMany: (p, h) => `For more than ${h.number(p.n)}, use Select all.`,

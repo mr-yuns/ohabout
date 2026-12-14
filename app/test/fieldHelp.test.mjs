@@ -29,12 +29,12 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   const room = read('dialogs/RoomDialogs.jsx');
   // 남는 도움말: 설명(관리자 열람)·링크(AI 전송)
   for (const pattern of [
-    /<Field label="설명" htmlFor="room-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
+    /<Field label="설명" htmlFor="room-desc" optional help="앱 관리자도 볼 수 있어요\.">/,
     /<Field label="링크" htmlFor="room-link" optional help=\{linkHint\(\)\}>/,
-    /<Field label="설명" htmlFor="rs-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
+    /<Field label="설명" htmlFor="rs-desc" optional help="앱 관리자도 볼 수 있어요\.">/,
     /<Field label="링크" htmlFor="rs-link" optional help=\{linkHint\(\)\} hint=\{!canGuide \? '링크는 이 채널의 구성원만 고칠 수 있어요\.' : linkField\.base === null \? '링크를 기다리는 중이에요\.' : room\.linkLocked \? '지금 링크를 열 수 없어요\. 새로 넣으면 바뀌어요\.' : undefined\}>/,
   ]) assert.match(room, pattern);
-  assert.match(room, /help="서버 관리자도 볼 수 있어요\."/);
+  assert.match(room, /help="앱 관리자도 볼 수 있어요\."/);
   // 이름이 설명하는 칸(AI 지침·이전 대화 보이기)은 도움말이 없음
   assert.doesNotMatch(room, /HelpTip|HISTORY_HELP|guideHelp|HELP\.guide/);
   // 내 봇 선택 창: 플랫폼·모델 제목만(도움말 없음). 내 역할은 채널 정보의 구성원 구역에서 도움말과 함께
@@ -118,7 +118,7 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.match(settings, /\{!settings\.signupApproval && <p className="hint warn">@\{domain\} 이메일이면 승인 없이 가입돼요\.<\/p>\}/);
   assert.doesNotMatch(settings, /가입 신청을 여기서 승인해야 들어와요|지금은 가입하면 승인 없이 바로 들어와요/);
   // 방 설정의 내 방식 저장 칸: 지침을 담기로 켠 동안만 서버가 볼 수 있다는 경고를 늘 보임
-  assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('서버 관리자가 이 지침을 볼 수 있어요\./);
+  assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('앱 관리자가 이 지침을 볼 수 있어요\./);
   // 말풍선: 열린 동안 스크롤하면 닫힘, mini-label 의 글자 꾸밈은 도움말 래퍼에 걸리지 않음
   assert.match(read('ui.jsx'), /window\.addEventListener\('scroll', hide, true\);/);
   assert.match(read('styles.css'), /\.mini-label > span:not\(\.tip-wrap, \.set-countchip\) \{/); // 개수 꼬리표도 그 꾸밈을 받지 않음

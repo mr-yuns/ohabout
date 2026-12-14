@@ -69,7 +69,7 @@ test('en: 모든 이벤트가 영어 문장으로(이름 있음·없음), 이름
   assert.equal(systemLine(ev('stage', { to: { label: 'Design' } }), tEn, { name: NAME_EN }), 'Dana advanced the stage to "Design".');
   assert.equal(systemLine(ev('stage', { to: { label: 'Design' } }), tEn), 'Advanced the stage to "Design".');
   assert.equal(systemLine({ ...ev('bot_chain_stop', { reason: 'repeat' }), authorName: 'Dana' }, tEn), "Dana's bot stopped the bot-to-bot conversation because the same thing kept repeating.");
-  assert.equal(systemLine(ev('question_context', { by: 'admin' }), tEn, { name: NAME_EN }), 'A server admin turned off using recent messages for question research.');
+  assert.equal(systemLine(ev('question_context', { by: 'admin' }), tEn, { name: NAME_EN }), 'An app admin turned off using recent messages for question research.');
 });
 
 test('단계 이동: ko 사전의 글이 stageMovedText(서버가 저장하는 글)와 같아요(한글·ㄹ 받침·영문·빈 이름)', () => {
@@ -112,7 +112,7 @@ test('이벤트 없는 옛 본문도 키로 그려요(en 은 영어, ko 는 오�
     assert.doesNotMatch(systemLine({ ...m, authorName: 'Dana' }, tEn, { name: 'Dana' }), HANGUL, body);
   }
   // 서버 관리자 줄은 이름이 없어요
-  assert.equal(systemLine({ kind: 'system', body: '서버 관리자가 막아 최근 채팅 참고가 꺼졌어요.', authorName: 'Dana' }, tEn, { name: 'Dana' }), 'A server admin turned off using recent messages for question research.');
+  assert.equal(systemLine({ kind: 'system', body: '서버 관리자가 막아 최근 채팅 참고가 꺼졌어요.', authorName: 'Dana' }, tEn, { name: 'Dana' }), 'An app admin turned off using recent messages for question research.');
 });
 
 test('모르는 본문은 저장된 그대로(이름이 있으면 이름 뒤에)', () => {

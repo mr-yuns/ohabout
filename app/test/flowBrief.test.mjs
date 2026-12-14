@@ -391,7 +391,7 @@ test('화면: 채널 정보의 자료 상태 줄, 내가 확인할 것의 요약
   assert.match(info, /<LinkLine [^\n]*\/>\}\n[^\n]*\n\s*\{feature && <SourceStatus roomId=\{room\.id\} brief=\{flow\?\.brief\}/);
   assert.match(panel, /\{brief && <BriefCheck roomId=\{roomId\} brief=\{brief\}/);
   for (const label of ['>승인<', "'승인'", '수정', '나중에', '질문', '기다리는 것', '나중에 볼 할 일', '되돌리기']) assert.ok(panel.includes(label), label);
-  for (const label of ['맞아요, 이대로 제안해 주세요', '고쳐 주세요', '다시 읽기', 'AI가 읽은 자료']) assert.ok(brief.includes(label) || read('src/lib/flowBrief.js').includes(label), label);
+  for (const label of ['맞아요, 이대로 제안해 주세요', '고쳐 주세요', '자료 다시 확인', 'AI가 읽은 자료']) assert.ok(brief.includes(label) || read('src/lib/flowBrief.js').includes(label), label);
   assert.match(ai, /sourceLine\(sources\)\.text/);
   assert.match(ai, /briefBody\(e\.text\)/);
   assert.match(read('electron/main.mjs'), /handle\('flow:brief', \(roomId, action, entryId, text\) => \{/);

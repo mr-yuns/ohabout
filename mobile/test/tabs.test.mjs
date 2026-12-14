@@ -137,7 +137,7 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
       assert.match(limited, /home-ask-main/);
     }
     assert.match(teamHome, /<span>승인 7개<\/span>/, '0개인 질문은 적지 않아요(군더더기), Mac 과 같은 말');
-    assert.match(teamHome, /채널 \d개, DM \d개/);
+    assert.match(teamHome, /채널 \d개, 다이렉트 메시지 \d개/);
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
     const allRoute = ROUTES.homeUnread({ active: true }, team);
     assert.equal(allRoute.props.active, true);
@@ -170,10 +170,10 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.match(ch, /aria-label="채널 거르기"/);
     assert.match(ch, /<span class="chat-chip-name">안 읽음<\/span><span class="chat-chip-count">1<\/span>/);
     assert.doesNotMatch(ch, /<span class="chat-chip-name">(그룹|다이렉트)<\/span>/, '그룹·다이렉트 칩은 탭이 맡아 빠짐');
-    assert.match(ch, /aria-label="섞인 그룹 그룹, 안 읽은 글 3개\./, '섞인 그룹은 이 탭 종류의 방만 셈');
+    assert.match(ch, /aria-label="섞인 그룹 그룹, 안 읽은 메시지 3개\./, '섞인 그룹은 이 탭 종류의 방만 셈');
     assert.match(ch, /aria-label="빈 그룹 그룹\./, '아직 방이 없는 그룹은 두 탭 모두에');
     assert.doesNotMatch(ch, /사람만/, '이 종류가 없는 그룹은 빠짐');
-    assert.match(ch, /aria-label="즐겨찾는 그룹 만들기"/);
+    assert.match(ch, /aria-label="새 그룹"/);
     assert.match(ch, /placeholder="채널 검색"/);
     const dm = draw('dm');
     assert.match(dm, /<h1 class="big-title">다이렉트 메시지<\/h1>/);

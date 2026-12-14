@@ -200,7 +200,7 @@ test('사이드바 숨김 신호: 업데이트·가입 승인 대기·메시지 
   assert.equal(sidebarAttention({ rooms, update: { version: '1.0.50' } }), '새 버전이 있어요.');
   assert.equal(sidebarAttention({ rooms, updateStage: 'download' }), '업데이트하고 있어요.');
   assert.equal(sidebarAttention({ rooms, updateStage: 'failed', turnCount: 1 }), '업데이트하지 못했어요.');
-  assert.equal(sidebarAttention({ rooms, pendingUsers: 2 }), '가입 승인을 기다리는 사람이 있어요.');
+  assert.equal(sidebarAttention({ rooms, pendingUsers: 2 }), '기다리는 가입 신청이 있어요.');
   assert.equal(sidebarAttention({ rooms, keyAsks: 1, pendingUsers: 2 }), '메시지 보기 요청이 있어요.');
   assert.equal(sidebarAttention({ rooms, whatsNew: true }), '새 릴리스 노트가 있어요.');
   assert.equal(sidebarAttention({ rooms, approvals: 1, updateStage: 'failed' }), '승인을 기다리는 요청이 있어요.');

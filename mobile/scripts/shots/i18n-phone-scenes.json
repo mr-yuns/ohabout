@@ -2020,7 +2020,7 @@
 "wait": 400
 },
 {
-"click": "내 기기",
+"click": "로그인한 기기",
 "scope": ".nav-row",
 "includes": true
 },
@@ -2072,7 +2072,7 @@
 "wait": 400
 },
 {
-"click": "내 기기",
+"click": "로그인한 기기",
 "scope": ".nav-row",
 "includes": true
 },
@@ -2909,7 +2909,7 @@
 "wait": 800
 },
 {
-"click": "다른 계정 추가",
+"click": "계정 추가",
 "scope": ".nav-row",
 "includes": true
 },
@@ -3371,7 +3371,7 @@ false,
 false
 ],
 "set": {
-"2": "새 비밀번호 두 칸이 서로 달라요."
+"2": "비밀번호가 서로 달라요."
 }
 }
 }

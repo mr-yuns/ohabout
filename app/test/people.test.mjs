@@ -132,7 +132,7 @@ test('사람 칸은 없음: 막대에 사람 단추·PeoplePanel·PeopleDialog �
 
 test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 번 누르거나 Enter 면 열기, 확인 단추는 고르기 전엔 꺼짐', () => {
   const dialogs = read('src/dialogs/RoomDialogs.jsx');
-  assert.match(dialogs, /title="다이렉트 메시지 보내기"/);
+  assert.match(dialogs, /title="새 다이렉트 메시지"/);
   assert.match(dialogs, /placeholder="이름 · 직함 · 이메일 검색" onSelect=\{setChosen\} onOpen=\{open\}/);
   assert.match(dialogs, /<button type="button" className="btn primary" disabled=\{!chosen\} onClick=\{\(\) => open\(chosen\)\}>[^]*?대화하기<\/button>/);
   assert.match(dialogs, />취소<\/button>/);
@@ -150,7 +150,7 @@ test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 
 
 test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명이어도 만들기(이름이 있으면), 이름 비우면 이름 이어 쓰기, 목표·링크·역할은 기본 입력, 단계 편집과 추가 설정은 접어 둠', () => {
   const d = read('src/dialogs/RoomDialogs.jsx');
-  assert.match(d, /title="채널 만들기"/);
+  assert.match(d, /title="새 채널"/);
   assert.match(d, /\{n\}명 선택/);
   assert.match(d, /aria-label="\{name\} 빼기"/);
   assert.ok(!/invite\.length < 1/.test(d), '사람 0명이어도 만들 수 있음(나중에 초대)');
@@ -187,21 +187,21 @@ test('이름 규칙: 화면 글에 1:1 대화 대신 다이렉트 메시지를 �
   assert.match(read('core/i18n/ko/nav.mjs'), /addTitle: '‘\{name\}’에 넣을 다이렉트 메시지'/);
 });
 
-test('화면 연결: 글쓴이 이름·아바타 누르기는 220ms 규칙을 쓰고 프로필 창에 즐겨찾기 단추가 있음', () => {
+test('화면 연결: 글쓴이 이름·아바타 누르기는 220ms 규칙을 쓰고 프로필 창에 즐겨찾는 사람 단추가 있음', () => {
   const msg = read('src/components/Message.jsx');
   assert.match(msg, /createClickGate\(\{/);
   assert.match(msg, /m\.authorIsAi \|\| m\.authorId === ctx\.user\?\.id\) return profileOf/);
-  assert.match(read('src/dialogs/ProfileDialog.jsx'), /즐겨찾기 해제/);
+  assert.match(read('src/dialogs/ProfileDialog.jsx'), /즐겨찾는 사람에서 빼기/);
   assert.match(read('src/App.jsx'), /<Room key=\{snap\.room\.id\} onDm=\{openPerson\}/);
 });
 
 test('두 창 모두 가운데 뜨는 팝업(Modal)이고, 사람은 모두 받아 목록 안에서만 스크롤함', () => {
   const d = read('src/dialogs/RoomDialogs.jsx');
   // 두 창은 같은 너비(lg)·같은 "함께할 사람" 칸이라 머리·찾기 칸·사람 줄 자리가 같음
-  assert.match(d, /<Modal size="pick-dialog" title="다이렉트 메시지 보내기"/);
+  assert.match(d, /<Modal size="pick-dialog" title="새 다이렉트 메시지"/);
   assert.match(d, /<Field label="함께할 사람">\s*<PeoplePicker autoFocus mode="single"/);
   assert.match(read('src/components/PeoplePicker.jsx'), /<input type="radio" tabIndex=\{-1\} aria-hidden="true"/); // 한 명 고르기도 같은 칸에 고름 표시
-  assert.match(d, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="채널 만들기"/);
+  assert.match(d, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="새 채널"/);
   assert.match(read('src/shell.css'), /\.modal\.pick-dialog \{ width: 560px; \}\n\.modal\.pick-dialog \.modal-body \{ scrollbar-gutter: stable; \}/); // 두 창 같은 너비, 스크롤 자리도 같게
   assert.match(d, /<PeoplePicker autoFocus mode="multi"[^\n]*\n[^\n]*\n\s*\{invite\.length > 0 && \(\n\s*<ul className="pick-chips"/); // 칩 줄은 목록 아래(찾기 칸이 밀리지 않게)
   assert.match(read('src/components/PeoplePicker.jsx'), /<\/span>\n\s*\{\/\*[^\n]*\*\/\}\n\s*\{mode === 'multi' \? <input type="checkbox"/); // 고름 표시는 이름 뒤(줄 오른쪽 끝)

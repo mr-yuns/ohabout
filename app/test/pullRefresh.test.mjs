@@ -68,7 +68,7 @@ test('휠 거리: 줄 단위 마우스도 px 로 맞추고, 터치는 손가락�
 
 test('실패 문구: 까닭을 붙이고, 같은 말은 되풀이하지 않음', () => {
   assert.equal(pullErrorText(new Error('연결이 끊겼어요.'), '신고 목록을 새로 읽지 못했어요.'), '신고 목록을 새로 읽지 못했어요. 연결이 끊겼어요.');
-  assert.equal(pullErrorText(null), '목록을 새로 읽지 못했어요.');
+  assert.equal(pullErrorText(null), '새로고침하지 못했어요.');
 });
 
 function harness(call, opts = {}) {
@@ -257,7 +257,7 @@ test('표시: 쉴 때는 숨은 자리(읽기 프로그램에도 숨김), 읽는
   assert.match(idle, /class="pull-refresh" data-state="idle" aria-hidden="true"/);
   assert.doesNotMatch(idle, /위로 당겨 새로 고침|놓으면/, '글자 안내 없이 아이콘만');
   assert.doesNotMatch(idle, /role="alert"|role="status"/);
-  assert.match(draw({ state: 'busy' }), /role="status">목록을 새로 읽는 중</);
+  assert.match(draw({ state: 'busy' }), /role="status">새로고침하는 중</);
   // 2026-12-14: 당기는 동안은 새로고침 아이콘이 당긴 만큼 돌고, 놓으면 같은 아이콘이 다 읽을 때까지 돌아요(폰과 같음, 글자 없음)
   assert.match(idle, /<span class="pull-refresh-icon"><svg/);
   assert.doesNotMatch(idle, /class="spin/);
@@ -302,8 +302,8 @@ test('적용: 목록 새로 고침 단추를 없애고 위로 당겨서 새로 �
 
 const koSrc = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 test('남기는 단추: 목록이 아닌 상태 재확인·동작은 그대로', () => {
-  assert.match(koSrc('components/AiChat.jsx'), /<IconButton label="사용량 다시 확인"/);
+  assert.match(koSrc('components/AiChat.jsx'), /<IconButton label="사용량 새로고침"/);
   assert.match(koSrc('components/McpList.jsx'), /다시 연결"/);
-  assert.match(koSrc('components/FlowBrief.jsx'), /다시 읽기<\/BusyButton>/);
+  assert.match(koSrc('components/FlowBrief.jsx'), /자료 다시 확인<\/BusyButton>/);
   assert.match(koSrc('components/AiSetup.jsx'), /AI 상태 새로고침/);
 });

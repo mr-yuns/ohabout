@@ -307,7 +307,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
         <div className="msg-main">
           <div className="msg-head">
             <span className="msg-author">{post.botName}</span>
-            {post.named ? <span className="msg-role">{t('room.bot.title')}</span> : null}
+            {post.named ? <span className="msg-role">{t('system.roomBot.name')}</span> : null}
             <time className="msg-time">{clock(m.createdAt)}</time>
           </div>
           {/* 폰은 이름 줄이 좁아 "○○님의 /이름" 을 이름 줄 아래 한 줄로 둬요(누르면 부른 메시지로) */}

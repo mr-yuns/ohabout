@@ -146,7 +146,7 @@ export default {
   },
   sub: {
     deviceAgents: 'Your profile and appearance stay as you set them on your other device. Just two things to set on this Mac.',
-    fullDone: 'Try your first personal task from the getting started list. You can start on your own, without a channel.',
+    fullDone: 'Try your first agent task from the getting started list. You can start on your own, without a channel.',
   },
   stepN: 'Step {n}: {label}',
   allDone: 'All done',
@@ -258,7 +258,7 @@ export default {
     notifyLater: 'Turn on Mac notifications later',
     keysTitle: 'Just remember these',
     keyK: 'Search channels, people, and commands',
-    keyN: 'Create a new channel',
+    keyN: 'New channel',
     keyAt: 'Call a bot in a channel',
   },
   resume: {
@@ -284,7 +284,7 @@ export default {
       d: 'Call your bot in the Weekend meetup',
     },
     delegate: {
-      n: 'Open your first personal task',
+      n: 'Open your first agent task',
       d: 'Try asking for a summary of the README in your work folder',
     },
     title: 'Getting started',

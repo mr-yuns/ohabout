@@ -87,7 +87,7 @@ test('관리자 권한을 넘겨야 하면 서버의 거절 이유(handoffs)가 
   const error = await deletion.delete('pw').catch((e) => e);
   assert.equal(error.code, 'account_deletion_handoff');
   assert.deepEqual(error.detail.handoffs, handoffs);
-  assert.deepEqual(handoffs.map(handoffText), ['서버 관리자', 'example.com 회사 대표 관리자', '디자인 워크스페이스 관리자']);
+  assert.deepEqual(handoffs.map(handoffText), ['앱 관리자', 'example.com 회사 대표 관리자', '디자인 워크스페이스 관리자']);
 });
 
 test('응답이 끊기면 같은 요청 번호로 결과만 다시 묻고(비밀번호 없이), 접수 안 됐으면 기록을 지운다', async () => {
@@ -330,14 +330,14 @@ test('실서버: 요청은 서버에 닿았는데 응답이 끊기면 [삭제 �
   await assert.rejects(account.login((m, p, b) => env.anon.api(m, p, b), { email: env.memberMail, password: env.password }, N));
 });
 
-test('실서버: 서버 관리자가 하나뿐이면 먼저 넘겨야 할 권한(서버 관리자)을 알려 주고 삭제하지 않는다', async (t) => {
+test('실서버: 앱 관리자가 하나뿐이면 먼저 넘겨야 할 권한(앱 관리자)을 알려 주고 삭제하지 않는다', async (t) => {
   const env = await liveSetup(t);
   const { record, ended, deletion } = liveDeletion(env, env.admin);
   const handoffs = (await env.connect({ token: env.admin.token }).api('GET', DELETION_PATH)).handoffs;
   assert.deepEqual(handoffs.map((h) => h.kind), ['server']);
   const error = await deletion.delete(env.password).catch((e) => e);
   assert.equal(error.code, 'account_deletion_handoff');
-  assert.deepEqual(error.detail.handoffs.map(handoffText), ['서버 관리자']);
+  assert.deepEqual(error.detail.handoffs.map(handoffText), ['앱 관리자']);
   assert.equal(await first(record), null);
   assert.equal(ended.length, 0);
   assert.deepEqual(await record.list(), []);

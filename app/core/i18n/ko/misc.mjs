@@ -18,7 +18,7 @@ export default {
     back: (p) => `${p.title}${josa(p.title, '으로/로')} 돌아가기`,
   },
   pull: {
-    busy: '목록을 새로 읽는 중',
+    busy: '새로고침하는 중',
   },
   links: {
     aria: '고객 지원 및 정책',
@@ -106,9 +106,9 @@ export default {
     askUnblock: '{name} 님의 차단을 해제할까요?',
     askBlock: '{name} 님을 차단하면 서로 다이렉트 메시지를 주고받을 수 없어요. 채널에서는 이 사람의 글과 알림을 숨겨요.',
     recheck: '차단 상태 다시 확인',
-    pullFail: '차단 목록을 새로 읽지 못했어요.',
+    pullFail: '새로고침하지 못했어요.',
     aria: '차단한 사용자',
-    reload: '다시 불러오기',
+    reload: '다시 시도',
     empty: '차단한 사용자가 없어요',
     emptyHint: '사람의 프로필에서 차단할 수 있어요.',
     hiding: '메시지와 알림을 숨기고 있어요',
@@ -337,7 +337,7 @@ export default {
   prompt: {
     sendFail: '답을 보내지 못했어요. 다시 시도해 주세요.',
   },
-  pullFail: '목록을 새로 읽지 못했어요.',
+  pullFail: '새로고침하지 못했어요.',
   drag: {
     left: '왼쪽에 놓기',
     right: '오른쪽에 놓기',
@@ -358,7 +358,7 @@ export default {
     pickAgent: '에이전트에게 보여 줄 파일을 첨부해요.',
     reattach: '원본을 다시 첨부해 주세요.',
     noVideo: '동영상은 미리 볼 수 없어요.',
-    dropFeedback: '여기에 놓으면 개선 요청에 첨부돼요.',
+    dropFeedback: '여기에 놓으면 의견에 첨부돼요.',
     pickFeedback: '이미지나 동영상을 첨부해요. 하나에 100MB, 5개까지예요.',
   },
   export: {

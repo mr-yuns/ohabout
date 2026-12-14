@@ -9,10 +9,10 @@ test('글쓴이 이름: 봇 글은 봇 이름(별칭, 없으면 "○○님의 �
   assert.equal(authorOf({}), '알 수 없음');
 });
 
-test('답장 머리: "○○에게 답장" 과 원문 한 줄, 받지 못한 원문은 눌러 볼 수 있고 지운 원문은 누를 수 없습니다', () => {
-  assert.deepEqual(replyHead({ authorName: '박밥', body: '첫 줄\n\n둘째   줄' }), { who: '박밥에게 답장', text: '첫 줄 둘째 줄', open: true });
-  assert.deepEqual(replyHead({ authorName: '박밥', authorIsAi: true, body: '요약' }), { who: '박밥님의 봇에게 답장', text: '요약', open: true });
-  assert.deepEqual(replyHead({ authorName: '최캐롤', deleted: true, body: '' }), { who: '최캐롤에게 답장', text: '삭제된 메시지예요.', open: false });
+test('답장 머리: "인용 답장 · ○○" 과 원문 한 줄, 받지 못한 원문은 눌러 볼 수 있고 지운 원문은 누를 수 없습니다', () => {
+  assert.deepEqual(replyHead({ authorName: '박밥', body: '첫 줄\n\n둘째   줄' }), { who: '인용 답장 · 박밥', text: '첫 줄 둘째 줄', open: true });
+  assert.deepEqual(replyHead({ authorName: '박밥', authorIsAi: true, body: '요약' }), { who: '인용 답장 · 박밥님의 봇', text: '요약', open: true });
+  assert.deepEqual(replyHead({ authorName: '최캐롤', deleted: true, body: '' }), { who: '인용 답장 · 최캐롤', text: '삭제된 메시지예요.', open: false });
   assert.deepEqual(replyHead({ authorName: '최캐롤', locked: 'gone', body: '' }), { who: '답장', text: '삭제된 메시지예요.', open: false });
   assert.equal(replyHead({ authorName: '최캐롤', locked: 'waiting', body: '' }, '메시지를 기다리는 중').text, '메시지를 기다리는 중');
   assert.deepEqual(replyHead(null), { who: '답장', text: '답장한 원문 보기', open: true });
@@ -47,7 +47,7 @@ test('답장할 수 있는 글: 방 본문의 지우거나 잠기지 않은 글�
 test('답장 머리: 답장을 쓴 뒤에 원문이 고쳐졌으면 "원문이 수정됨"(edited), 고친 뒤에 단 답장이면 없음', () => {
   const reply = { id: 9, createdAt: '2026-11-29T03:01:00.000Z' };
   const source = { authorName: '박밥', body: '고친 원문', editedAt: '2026-11-29T03:02:00.000Z' };
-  assert.deepEqual(replyHead(source, '', reply), { who: '박밥에게 답장', text: '고친 원문', open: true, edited: true });
+  assert.deepEqual(replyHead(source, '', reply), { who: '인용 답장 · 박밥', text: '고친 원문', open: true, edited: true });
   assert.equal(replyHead({ ...source, editedAt: '2026-11-29T03:00:30.000Z' }, '', reply).edited, undefined);
   assert.equal(replyHead({ ...source, editedAt: undefined }, '', reply).edited, undefined);
   assert.equal(replyHead(source).edited, undefined, '답장 글을 모르면 표시하지 않음');

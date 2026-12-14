@@ -9,7 +9,7 @@ import { readKoSource } from './koSource.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
+test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 신청) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
   const rail = read('src/components/Rail.jsx');
   assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me']);
   // 목록 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
@@ -67,8 +67,8 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.match(app, /title="열어 둔 것이 없어요"/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(app, /왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요\./);
-  assert.match(app, /setOverlay\(\{ type: 'new' \}\)\}><Icon\.Plus size=\{14\} \/>채널 만들기/);
-  assert.match(app, /setOverlay\(\{ type: 'dm' \}\)\}><Icon\.Chat size=\{14\} \/>다이렉트 메시지 보내기/);
+  assert.match(app, /setOverlay\(\{ type: 'new' \}\)\}><Icon\.Plus size=\{14\} \/>새 채널/);
+  assert.match(app, /setOverlay\(\{ type: 'dm' \}\)\}><Icon\.Chat size=\{14\} \/>새 다이렉트 메시지/);
   assert.match(app, /const listToggle = !config\.windowRoomId \? \(\(\) => \{/); // 둘째 칸 접기·펼치기 단추 하나(대화·에이전트 보기 공통, 별도 창 제외)
   assert.ok(!/labsKnown|labsWorkOn|labsWork/.test(app));
   assert.match(app, /const chromeW = config\.windowRoomId \? 0 : RAIL_W \+ \(sideHidden \|\| homeShown \? 0 : sideColW\)/); // 작업을 보는 동안 둘째 칸은 숨김
@@ -95,9 +95,9 @@ test('막대: 항목마다 이름표(aria-label)와 말풍선, 사이드바를 �
   assert.match(rail, /aria-label=\{named\}/);
   assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\}/);
   assert.match(rail, /className="rail drag"/);
-  // 프로필 메뉴: 이름 줄 · 설정…(⌘,, 맨 위 묶음 첫 줄) · 의견 보내기 · 계정 전환 · 다른 계정 추가 · 로그아웃(프로필·릴리스 노트는 설정 안에)
+  // 프로필 메뉴: 이름 줄 · 설정…(⌘,, 맨 위 묶음 첫 줄) · 의견 보내기 · 계정 바꾸기 · 계정 추가 · 로그아웃(프로필·릴리스 노트는 설정 안에)
   const acct = rail.slice(rail.indexOf('function AccountButton'), rail.indexOf('function UpdateButton') > 0 ? rail.length : rail.length);
-  for (const item of ['의견 보내기', '>설정…', '계정 전환', '다른 계정 추가', '로그아웃']) assert.ok(acct.includes(item), item);
+  for (const item of ['의견 보내기', '>설정…', '계정 바꾸기', '계정 추가', '로그아웃']) assert.ok(acct.includes(item), item);
   assert.ok(acct.indexOf('>설정…') < acct.indexOf('>의견 보내기')); // 설정이 첫 줄
   assert.ok(!rail.includes('개선 요청 보내기') && !rail.includes('>릴리스 노트<') && !rail.includes('>프로필<'));
   assert.match(read('src/App.jsx'), /RAIL_W \+ \(sideHidden \|\| homeShown \? 0 : sideColW\)/); // 작업 화면은 자기 목록이 있어 두 번째 칸을 숨김
@@ -164,7 +164,7 @@ test('막대 단추 메뉴(현재 접속자·내 계정 등)는 단추 오른쪽
   // 막대의 작은 창은 모두 같은 모양(유리 면 .rpop, shell.css)
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} label="계정 메뉴" className="rpop">/);
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} reflow=\{[^\n]+\} label="현재 접속자" className="rpop">/);
-  assert.match(rail, /<Menu anchor=\{anchor\} side="right" up keyNav onClose=\{\(\) => setAnchor\(null\)\} width=\{300\} reflow=\{[^\n]+\} label="가입 승인 목록" className="rpop">/);
+  assert.match(rail, /<Menu anchor=\{anchor\} side="right" up keyNav onClose=\{\(\) => setAnchor\(null\)\} width=\{300\} reflow=\{[^\n]+\} label="가입 신청 목록" className="rpop">/);
   assert.match(read('src/components/SpaceSwitcher.jsx'), /<Menu anchor=\{anchor\} onClose=\{close\} width=\{280\}>/);
   assert.doesNotMatch(read('src/components/SpaceSwitcher.jsx'), /side="right"/);
 });
