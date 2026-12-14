@@ -98,3 +98,19 @@ test('U-031: 공지 줄은 줄 누르기 하나(⌄), 펼친 칸은 [메시지�
   assert.match(bar, /<Menu anchor=\{more\}[\s\S]*chat\.room\.hideNotice[\s\S]*canPost && <MenuItem[^\n]*chat\.room\.unpin/);
   assert.match(src('chatFidelity.css'), /\.notice-row, \.notice-inner, \.flow-bar-in \{ max-width: none; margin: 0;/);
 });
+
+test('U-034: 연결을 기다리는 채널은 글만(단추는 위 띠 하나), 입력칸 자리 안내, 머리 오른쪽 빈 칸 없음', async () => {
+  const { RoomSkeleton } = await load('components/Room.jsx', 'room');
+  const props = { roomId: 7, title: '점심방', room: { id: 7, title: '점심방', dm: false }, still: true };
+  const waiting = renderToStaticMarkup(React.createElement(RoomSkeleton, { ...props, offline: true }));
+  assert.doesNotMatch(waiting, /skel-tools/);
+  assert.match(waiting, /class="skel-composer offline"><span class="skel-ph">연결되면 보낼 수 있어요\.<\/span>/);
+  const loading = renderToStaticMarkup(React.createElement(RoomSkeleton, props));
+  assert.match(loading, /skel-tools/);
+  assert.doesNotMatch(loading, /연결되면 보낼 수 있어요/);
+  const app = src('App.jsx');
+  assert.match(app, /offline=\{waitHere && !!roomWait\.waiting\}/);
+  assert.match(app, /\{!roomWait\.waiting && <button type="button" className="btn sm" onClick=\{retryRoom\}>/);
+  // 불러온 방의 입력칸: 끊겨서 보낼 수 없을 때(질문 등) 자리 글도 같은 안내
+  assert.match(src('components/Composer.jsx'), /const placeholder = blocked === 'offline' \? t\('composer\.ph\.offline'\)/);
+});

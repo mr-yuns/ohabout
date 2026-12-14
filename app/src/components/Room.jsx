@@ -301,7 +301,8 @@ function headSub(room, members, online) {
 // 처음 여는 방을 받는 동안의 자리표시: 빈 화면 대신 머리글(방 이름)과 글 자리, 입력칸 자리를 한 번 보입니다.
 // still: 열지 못해 '연결되면 불러와요'·'불러오지 못했어요' 안내가 떠 있으면 뼈대의 빛 물결을 멈춰요(기다림과 실패를 함께 말하지 않게).
 // room: 방 목록 줄(이름표의 "채널"/"다이렉트 메시지", core/roomTerms.mjs). 모르면 종류 없는 말.
-export function RoomSkeleton({ roomId, title, room = null, still = false }) {
+// offline: 연결을 기다리는 중(U-034). 머리 오른쪽 도구 자리는 그리지 않고, 입력칸 자리에 '연결되면 보낼 수 있어요.'와 흐린 보내기를 보여요.
+export function RoomSkeleton({ roomId, title, room = null, still = false, offline = false }) {
   const { t } = useT();
   useLayoutEffect(() => { perfShown(roomId, 'skeleton'); }, [roomId]);
   const skeletonPlace = roomPlace(room, title, '을/를', t); // hangul-ok: josa arg of the core helper
@@ -313,12 +314,14 @@ export function RoomSkeleton({ roomId, title, room = null, still = false }) {
           <span className="room-head-face"><RoomTile id={roomId} title={title || ' '} size={30} /></span>
           <span className="room-ttl"><h1>{title}</h1><span className="room-sub" aria-hidden="true">&nbsp;</span></span>
         </div>
-        <div className="room-tools no-drag" aria-hidden="true"><div className="room-tool-group skel-tools"><i /><i /><i /></div></div>
+        {!offline && <div className="room-tools no-drag" aria-hidden="true"><div className="room-tool-group skel-tools"><i /><i /><i /></div></div>}
       </header>
       <div className="thread">
         <MessageSkeleton className="thread-inner" still={still} />
       </div>
-      <div className="dock"><div className="status-line" aria-hidden="true" /><div className="skel-composer" aria-hidden="true" /></div>
+      <div className="dock"><div className="status-line" aria-hidden="true" />{offline ? (
+        <div className="skel-composer offline"><span className="skel-ph">{t('composer.ph.offline')}</span><span className="send" aria-hidden="true"><Icon.Up size={16} /></span></div>
+      ) : <div className="skel-composer" aria-hidden="true" />}</div>
     </main>
   );
 }

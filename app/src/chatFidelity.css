@@ -140,3 +140,8 @@
 .notice-head .notice-chev { flex: none; display: inline-flex; color: var(--sub); }
 .notice-head:hover .notice-chev { color: var(--ink); }
 .notice-actions { gap: 4px; }
+
+/* U-034: 연결을 기다리는 채널 뼈대의 입력칸 자리(안내 글 + 흐린 보내기). 머리 오른쪽 도구 자리는 그리지 않아요. */
+.skel-composer.offline { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 12px 10px 10px 16px; color: var(--muted); font-size: var(--fs-body); }
+.skel-composer.offline .skel-ph { align-self: flex-start; min-width: 0; }
+.skel-composer.offline .send { margin-left: 0; opacity: .5; }

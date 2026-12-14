@@ -110,7 +110,7 @@ test('Mac: 지나가는 상태 줄은 목록 안에 없고 입력칸 묶음(.doc
   assert.match(src('src/components/StatusLine.jsx'), /t\('chat\.room\.typing'/);
   for (const key of ['chat.room.agentWork', 'chat.room.reviewMine', 'bots.core.chainLive', 'chat.room.botCallLive']) assert.ok(room.includes(`'${key}'`), key);
   // 불러오는 동안의 입력칸 자리에도 같은 높이의 빈 상태 줄을 둬요(다 불러온 뒤 목록이 줄어들지 않게).
-  assert.match(room, /<div className="dock"><div className="status-line" aria-hidden="true" \/><div className="skel-composer"/);
+  assert.match(room, /<div className="dock"><div className="status-line" aria-hidden="true" \/>\{offline \? \(\n\s*<div className="skel-composer offline">[\s\S]*?\) : <div className="skel-composer"/);
   // 상태가 바뀌어도 맨 아래로 다시 내리지 않아요(목록 높이가 그대로라 내릴 일이 없음).
   const follow = room.match(/if \(el && stick\.current\) el\.scrollTop = el\.scrollHeight;\n {2}\}, \[([^\]]*)\]\);/);
   assert.ok(follow, '맨 아래 따라가기 효과');

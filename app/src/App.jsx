@@ -3970,9 +3970,9 @@ export default function App() {
       ) : !homeShown && (() => {
         const waitHere = roomWait?.roomId === currentId;
         const skelRow = rooms.find((r) => r.id === currentId) || (archived || []).find((r) => r.id === currentId) || null;
-        const skel = <RoomSkeleton key={currentId} roomId={currentId} still={waitHere} room={skelRow} title={skelRow?.title || ''} />;
+        const skel = <RoomSkeleton key={currentId} roomId={currentId} still={waitHere} offline={waitHere && !!roomWait.waiting} room={skelRow} title={skelRow?.title || ''} />;
         if (!waitHere) return <div className="skel-host">{skel}{chatStrips}</div>; // 띠 유무와 상관없이 같은 틀(뼈대가 다시 마운트되지 않게)
-        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대 위에 까닭과 [다시 시도]. 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
+        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대 위에 까닭과 [다시 시도]. 연결을 기다릴 때는 글만(다시 연결 단추는 위 띠 하나, U-034). 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
         return (
           <div className="skel-host">
             {skel}
@@ -3981,7 +3981,7 @@ export default function App() {
               <span>{roomWait.waiting ? tNow('nav.app.loadWhenConnected') : tNow('nav.app.loadRoomFailed', {
             what: roomWord(skelRow, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
           })}</span>
-              <button type="button" className="btn sm" onClick={retryRoom}>{tNow('common.retry')}</button>
+              {!roomWait.waiting && <button type="button" className="btn sm" onClick={retryRoom}>{tNow('common.retry')}</button>}
             </div>
           </div>
         );
