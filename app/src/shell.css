@@ -397,6 +397,13 @@
 .rpop .prow:hover { background: var(--hover); }
 .rpop .prow .avatar { width: 28px; height: 28px; font-size: var(--fs-meta); }
 .rpop .prow .btn.sm { padding: 0 12px; }
+/* 내 메뉴 맨 위 이름 줄 = 내 프로필 단추(U-023) · 화면 모양 펼침 */
+.rpop .prow-btn { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rpop .prow-btn:focus-visible { background: var(--hover); outline: none; }
+.rpop .prow-btn .prow-text { flex: 1; min-width: 0; }
+.rpop .prow-go { flex: none; color: var(--muted); }
+.rpop .mi-chev { margin-left: 6px; color: var(--muted); vertical-align: -2px; }
+.rpop .menu-sub { padding-left: 26px; }
 .prow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
 .prow-text b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow-text small { font-size: var(--fs-caption); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

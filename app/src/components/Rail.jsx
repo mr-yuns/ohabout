@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, BusyButton, Confirm, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
-import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, useTheme } from './ThemePicker.jsx';
+import { Avatar, BusyButton, Confirm, Dot, Icon, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
+import { THEME_MODE_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -8,7 +8,7 @@ import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
 import { t } from '../../core/i18n/index.mjs';
 
-// 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
+// 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 신청 · 접속 중인 사람 · 내 프로필(화면 모양은 내 프로필 메뉴 안).
 // 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
 // 알림(종) 단추는 위 막대 맨 오른쪽으로 옮겼어요(TopBar › AlertsBell).
 // quiet: 새 글만 있는 목록(채널·다이렉트 메시지)은 숫자 대신 회색 점(NewDot). 수는 화면 읽기 이름에만 남겨요(배지 두 종류 규칙: 빨강 숫자 = 나를 부름).
@@ -36,11 +36,16 @@ function RailButton({ label, shortcut = '', active = false, badge = 0, tone = ''
   );
 }
 
-// 내 프로필 단추: 누르면 계정 메뉴(프로필·설정…·의견 보내기·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
+// 내 프로필 단추: 누르면 계정 메뉴(내 프로필·화면 모양·설정…·의견 보내기·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
+// 맨 위 이름 줄을 누르면 내 프로필 창(다른 사람 이름을 눌렀을 때와 같은 창, U-023).
+// 화면 모양(U-023): 막대의 밝기 단추 대신 이 메뉴 안에서 펼쳐 밝기(시스템·밝게·어둡게)를 고르고, 강조색 등은 '설정 › 화면 열기'로. ⌘⇧L 은 그대로.
 // 계정 전환: 이 Mac 에 로그인해 둔 다른 계정을 누르면 비밀번호 없이 바뀌고, '다른 계정 추가'는 지금 계정을 세워 두고 로그인 화면으로 갑니다.
-function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts }) {
+function AccountButton({ user, onSettings, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts, theme: savedTheme = null, onTheme = null, onOpenLook = null }) {
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
+  const [lookOpen, setLookOpen] = useState(false);
+  const [theme, setTheme] = useTheme(savedTheme, onTheme || (() => {}));
+  useEffect(() => { if (!anchor) setLookOpen(false); }, [anchor]);
   const [accounts, setAccounts] = useState([]);
   useEffect(() => {
     if (!anchor || !window.room.accounts) return;
@@ -55,9 +60,24 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
       </RailButton>
       {/* 사용법(한 번·두 번 누르기)은 목록 위 글 대신 줄 말풍선으로 둬요(Slack 처럼 목록만, 최종 디자인 검토 취향 2) */}
       {anchor && (
-        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label={t('nav.rail.accountMenu')} className="rpop">
-          <div className="prow"><span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 늘 접속 중 */}<i className="presence" /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span></div>
+        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={lookOpen} label={t('nav.rail.accountMenu')} className="rpop">
+          <button type="button" role="menuitem" className="prow prow-btn" title={t('nav.rail.myProfile')} aria-label={`${user.name} · ${t('nav.rail.myProfile')}`} onClick={go(() => openProfile({ userId: user.id, person: user }))}>
+            <span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 늘 접속 중 */}<i className="presence" /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
+          </button>
           <hr />
+          {onTheme && (
+            <>
+              <MenuItem icon={shownDark(theme.mode) ? <Icon.Moon size={16} /> : <Icon.Sun size={16} />} hint="⌘⇧L" aria-expanded={lookOpen} onClick={() => setLookOpen((v) => !v)}>
+                {t('nav.rail.look')}<Icon.Chevron open={lookOpen} className="mi-chev" />
+              </MenuItem>
+              {lookOpen && (
+                <div className="menu-sub" role="group" aria-label={t('nav.rail.look')}>
+                  {THEME_MODE_OPTIONS.map((o) => <MenuItem key={o.value} radio checked={theme.mode === o.value} onClick={() => setTheme({ mode: o.value })}>{o.label}</MenuItem>)}
+                  <MenuItem icon={<Icon.Gear size={16} />} onClick={go(() => onOpenLook?.())}>{t('nav.rail.openLook')}</MenuItem>
+                </div>
+              )}
+            </>
+          )}
           <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>{t('nav.rail.settings')}{whatsNewDot && onWhatsNew ? <Dot tone="accent" /> : null}</MenuItem>
           <MenuItem icon={<Icon.Chat size={16} />} onClick={go(onFeedback)}>{t('nav.rail.feedback')}</MenuItem>
           {onSwitchAccount && (
@@ -83,6 +103,9 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
   );
 }
 
+
+// 화면 모양 항목의 그림: '시스템'이면 지금 Mac 이 보여 주는 밝기를 따라가요.
+const shownDark = (mode) => (mode === 'system' ? !!window.matchMedia?.('(prefers-color-scheme: dark)').matches : mode === 'dark');
 
 // 업데이트: 설정 바로 위의 동그라미. 새 버전이 있으면 누를 수 있는 표시, 받는 동안에는 테두리가 진행만큼 차오르고
 // (확인·설치처럼 양을 모르는 단계는 고리 자리에 강조색 스피너 .spin.md.accent), 끝나면 앱이 알아서 다시 시작합니다. 실패하면 빨간 표시를 눌러 다시 시도합니다.
@@ -220,53 +243,6 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
 
 // 현재 접속자: 사람 아이콘과 지금 워크스페이스에서 접속 중인 사람 수(App 의 spaceOnline). 누르면 그 워크스페이스의 접속자 목록이 뜨고(서버가 워크스페이스로 거름),
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
-// 테마 단추(현재 접속자와 내 계정 사이): 누르면 바로 밝기·강조색을 고르는 작은 창. 설정 › 화면과 같은 부품·같은 저장(계정에 저장해 폰과 함께 씀).
-// 창 안은 메뉴 항목이 아니라 고르기 부품이라 방향키 이동(keyNav)을 쓰지 않아요(Seg·강조색 묶음이 스스로 방향키를 받음).
-function useSystemDark() {
-  const query = '(prefers-color-scheme: dark)';
-  const [dark, setDark] = useState(() => !!window.matchMedia?.(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return undefined;
-    const on = () => setDark(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return dark;
-}
-function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
-  const { t } = useT();
-  const [anchor, setAnchor] = useState(null);
-  const [theme, setTheme] = useTheme(saved, onTheme);
-  const mode = THEME_MODE_OPTIONS.find((o) => o.value === theme.mode)?.label || '';
-  // 밝기는 설정 › 화면과 같은 세 칸(시스템·밝게·어둡게)이에요. '시스템'(Mac 설정을 따름)이면 단추 그림은 지금 Mac 이 보여 주는 밝기를 따라가요.
-  const following = theme.mode === 'system';
-  const systemDark = useSystemDark(); // Mac 밝기가 바뀌면 단추 그림과 칸 표시도 따라 바뀌어요
-  const shown = following ? (systemDark ? 'dark' : 'light') : theme.mode;
-  const accent = ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label || '';
-  return (
-    <>
-      <RailButton label={t('nav.rail.theme', { mode, accent })} className="rail-theme" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
-        {shown === 'dark' ? <Icon.Moon size={18} /> : <Icon.Sun size={18} />}
-      </RailButton>
-      {anchor && (
-        <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label={t('nav.rail.themeMenu')} className="rpop theme-pop">
-          <div className="menu-label rpop-head">{t('nav.rail.brightness')}</div>
-          <div className="theme-pop-row">
-            <LiquidSeg block value={theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_MODE_OPTIONS} aria-label={t('nav.rail.brightness')} />
-          </div>
-          <div className="theme-pop-row">
-            <span className="theme-pop-title">{t('nav.rail.accent')}</span>
-            <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
-          </div>
-          <hr />
-          <MenuItem icon={<Icon.Gear size={16} />} onClick={() => { setAnchor(null); onOpenLook?.(); }}>{t('nav.rail.openLook')}</MenuItem>
-        </Menu>
-      )}
-    </>
-  );
-}
 
 function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
   const { t } = useT();
@@ -319,10 +295,10 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
  * list: 둘째 칸에 보이는 목록(lib/workspace.js LISTS). 다섯 단추는 그 목록만 바꾸고 오른쪽 작업 공간은 그대로예요.
  * counts: 막대 배지(lib/navLists.js railCounts: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만), agentTurns: 답을 기다리는 에이전트 작업 수.
  * 알림 목록(list 'alerts')은 막대에 단추가 없고 위 막대 종 단추의 알림 판 '모두 보기'로 열려요(그때는 막대에 고른 표시가 없음).
- * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) / (업데이트) · (가입 승인) · 접속 중인 사람 · 테마(밝기·강조색) · 내 프로필(설정…·의견 보내기·계정 전환·로그아웃).
+ * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) / (업데이트) · (가입 신청) · 접속 중인 사람 · 내 프로필(내 프로필·화면 모양·설정…·의견 보내기·계정 전환·로그아웃).
  * 워크스페이스 바꾸기와 찾기(⌘K)는 위 막대(TopBar)에 있어요.
  */
-export const RAIL_ITEMS = ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me'];
+export const RAIL_ITEMS = ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'me'];
 export const RAIL_LISTS = [
   { list: 'home', get label() { return t('nav.lists.home'); }, Glyph: Icon.Home },
   { list: 'channel', get label() { return t('nav.lists.channel'); }, Glyph: Icon.Channels },
@@ -331,7 +307,7 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
@@ -353,8 +329,7 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} onOrg={onOrg} onChanged={onPendingChanged} onToast={onToast} />
         <OnlineButton count={onlineCount} spaceId={space?.id} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} meId={user.id} onDm={onDm} />
-        {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
-        <AccountButton user={user} onSettings={onSettings} onProfile={onProfile} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
+        <AccountButton user={user} theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>
     </nav>
   );
