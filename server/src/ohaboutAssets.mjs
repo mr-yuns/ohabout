@@ -12,6 +12,7 @@ export const ohaboutPageHeaders = {
 };
 
 const files = new Map([
+  ['media/alpine.webp', 'image/webp'], ['media/social.jpg', 'image/jpeg'],
   ['tokens.css', 'text/css; charset=utf-8'], ['site.css', 'text/css; charset=utf-8'], ['docs.css', 'text/css; charset=utf-8'],
   ['site.js', 'text/javascript; charset=utf-8'], ['docs-search.js', 'text/javascript; charset=utf-8'],
   ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'], ['mail-logo.png', 'image/png'],
@@ -19,7 +20,7 @@ const files = new Map([
 ]);
 
 // 앱 그림은 밝게 한 장, 어둡게 한 장(<id>.webp, <id>-dark.webp)이에요.
-const pictures = new Set(['overview', 'mac-hero', 'phone-home', 'phone-chats', ...Object.keys(features).filter(id => id !== 'overview')]);
+const pictures = new Set([...clipIds, 'orbit-phone-home', 'overview', 'mac-hero', 'phone-home', 'phone-chats', ...Object.keys(features).filter(id => id !== 'overview')]);
 for (const { scenes } of homeScenes) for (const { id } of scenes) pictures.add(id);
 for (const picture of pictures) for (const lang of ['ko', 'en']) {
   const id = mediaName(picture, lang);

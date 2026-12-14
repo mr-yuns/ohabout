@@ -148,7 +148,7 @@ test('서버: /ko 는 한국어, 바로 쓰는 주소는 영어이고 영어 쪽
     assert.equal(ko.status, 200, route);
     assert.equal(en.headers.get('content-language') ?? 'en', 'en', route);
     assert.equal(ko.headers.get('content-language') ?? 'ko', 'ko', route);
-    const enHtml = (await en.text()).replace(/<a [^>]*lang="ko"[^>]*>한국어<\/a>/g, '').replace(/ aria-label="Language: 한국어"/g, '');
+    const enHtml = (await en.text()).replace(/<a [^>]*lang="ko"[^>]*>한국어<\/a>/g, '').replace(/ aria-label="Language: 한국어" title="한국어"/g, '');
     const koHtml = await ko.text();
     assert.match(enHtml, /<html lang="en"/, route);
     assert.match(koHtml, /<html lang="ko"/, route);
@@ -178,7 +178,7 @@ test('사이트 언어마다 언어별 표(푸터·장면·집 이름·설치·�
   const { invitePageFor } = await import('../src/invitePage.mjs');
   const { publicInfoLinks } = await import('../src/publicInfo.mjs');
   for (const lang of SITE_LANGS) {
-    assert.match(homeLabel(lang), /^OhAbout /, lang);
+    assert.match(homeLabel(lang), /^Oh! About /, lang);
     const install = installPage({ origin: 'http://x', lang });
     assert.match(install, new RegExp(`<html lang="${lang}">`), lang);
     assert.doesNotMatch(install, /undefined/);

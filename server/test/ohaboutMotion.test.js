@@ -128,7 +128,9 @@ test('제품 화면의 영상은 소리 없이 반복하고 필요할 때만 받
       assert.match(tag, /\bplaysinline\b/);
       assert.match(tag, /preload="none"/);
       assert.match(tag, /\bhidden\b/, '스크립트가 켤 때까지 정지 그림만 보여요');
-      assert.match(tag, /poster="\/ohabout-assets\/media\/[\w-]+\.webp"/);
+      assert.doesNotMatch(tag, /\sposter=/, '재생 전에는 숨겨진 영상의 포스터를 미리 요청하지 않아요');
+      assert.match(tag, /data-poster-light="\/ohabout-assets\/media\/[\w-]+\.webp"/);
+      assert.match(tag, /data-poster-dark="\/ohabout-assets\/media\/[\w-]+-dark\.webp"/);
       assert.match(tag, /data-light="\/ohabout-assets\/media\/[\w-]+\.mp4"/);
       assert.match(tag, /data-dark="\/ohabout-assets\/media\/[\w-]+-dark\.mp4"/);
       assert.doesNotMatch(tag, /\ssrc=/, '영상은 보일 때 받아요');
@@ -140,7 +142,10 @@ test('제품 화면의 영상은 소리 없이 반복하고 필요할 때만 받
   }
   const css = readFileSync(new URL('../src/ohabout-site/site.css', import.meta.url), 'utf8');
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*transition-duration: 0ms/);
-  assert.doesNotMatch(css, /@keyframes|animation:/);
+  // Motion is opt-in. Even the scroll-driven reveal must not run under reduced motion.
+  const animated = css.match(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?^\}/m)?.[0];
+  assert.match(animated, /animation-timeline: view\(\)/);
+  assert.doesNotMatch(css.replace(animated, ''), /@keyframes|animation:/);
 });
 
 test('20% 이상 보일 때만 영상을 재생하고 벗어나면 멈춘다', () => {

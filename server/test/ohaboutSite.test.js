@@ -39,13 +39,18 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
       assert.ok(html.includes(`hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${path || '/'}"`), pageUrl + ' x-default 는 영어(기본) 주소');
       const title = html.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/i)?.[1];
       assert.ok(title, url);
-      assert.match(html, /<title>[^<]+ · OhAbout<\/title>/, url);
-      assert.ok(html.includes('<meta property="og:site_name" content="OhAbout">'), url);
+      assert.match(html, /<title>[^<]+ · Oh! About<\/title>/, url);
+      assert.ok(html.includes('<meta property="og:site_name" content="Oh! About">'), url);
       assert.ok(html.includes('ohabout'), url);
       headings.add(title);
       assert.doesNotMatch(html, /href="[^"]*(?:#features|\?feature=|\?case=)/, url);
       if (!path) {
-        for (const link of ['/docs', '/changelog', '/install', '/support', '/privacy', '/terms']) {
+        const header = html.match(/<header class="nav"[\s\S]*?<\/header>/)[0];
+        assert.doesNotMatch(header, /\/(docs|changelog)"/);
+        assert.ok(header.includes('aria-label="GitHub"') && header.includes('hreflang='));
+        assert.ok(html.includes('href="https://github.com/mr-yuns/ohabout/releases"'));
+        assert.doesNotMatch(html, /가입 승인 필요|Account approval required/);
+        for (const link of ['/docs', '/install', '/support', '/privacy', '/terms']) {
           assert.ok(html.includes(`href="${prefix}${link}"`), url + ' → ' + link);
         }
       }
@@ -74,18 +79,35 @@ test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동�
   };
   for (const prefix of ['', '/ko']) {
     const html = await (await fetch(base + prefix)).text();
-    assert.match(html, /<h1 id="product-heading" class="slogan" lang="en">Oh! About <span class="topic" aria-hidden="true"><span data-t>us\.<\/span><\/span><span class="sr-only">us\.<\/span><\/h1>/);
-    assert.doesNotMatch(html, /class="topic" aria-live/, '바뀌는 낱말은 낭독하지 않고 제목은 늘 "Oh! About us."로 읽혀요');
+    assert.ok(html.includes(prefix ? '각자 쓰던 AI로,' : 'Your AI agents.'));
+    assert.ok(html.includes('Claude Code') && html.includes('Codex'));
+    assert.ok(html.includes('href="#tour"') && html.includes('id="tour"'));
+    assert.ok(html.includes(`href="${prefix}/docs/agent-workspace"`));
+    assert.ok(html.includes(prefix ? 'CONTRIBUTING.ko.md' : 'CONTRIBUTING.md'));
+    assert.ok(html.includes(`data-light="/ohabout-assets/media/orbit-hero${prefix ? '' : '-en'}.mp4"`));
     assert.match(html.match(/<footer[\s\S]+?<\/footer>/)[0], /<span lang="en">Oh! About us\.<\/span>/);
-    for (const still of ['phone-home', 'phone-chats']) {
+    assert.ok(html.includes('property="og:image" content="https://www.ohabout.com/ohabout-assets/media/social.jpg"'));
+    for (const id of ['hero', 'connect', 'personal-bot', 'decision', 'share', 'service-bot', 'phone-task']) {
+      const stem = 'orbit-' + id + (prefix ? '' : '-en');
+      for (const theme of ['', '-dark']) {
+        for (const ext of ['webp', 'mp4']) {
+          const path = '/ohabout-assets/media/' + stem + theme + '.' + ext;
+          assert.ok(html.includes(path), path);
+          const res = await fetch(base + path, { method: 'HEAD' });
+          assert.equal(res.status, 200, path);
+          assert.ok(Number(res.headers.get('content-length')) > 1024, path);
+        }
+      }
+    }
+    for (const still of ['orbit-phone-home', 'orbit-phone-task']) {
       const stem = prefix ? still : `${still}-en`;
       assert.ok(html.includes(`src="/ohabout-assets/media/${stem}.webp"`));
       assert.ok(html.includes(`srcset="/ohabout-assets/media/${stem}-dark.webp"`));
     }
     for (const [id, clips] of Object.entries(chapters)) {
-      assert.match(html, new RegExp(`<button class="feat" type="button" data-tab="${id}" aria-pressed="${id === 'home'}">`));
+      assert.match(html, new RegExp(`<button class="feat" type="button" data-tab="${id}" aria-pressed="${id === 'agents'}">`));
       const stage = html.split(`<div class="stage" data-panel="${id}"`)[1].split('</figure>\n  </div>')[0];
-      assert.ok(stage.startsWith(id === 'home' ? ' data-tabs>' : ' hidden data-tabs>'));
+      assert.ok(stage.startsWith(id === 'agents' ? ' data-tabs>' : ' hidden data-tabs>'));
       for (const [clip, path] of Object.entries(clips)) {
         assert.ok(stage.includes(`data-tab="${clip}"`) || Object.keys(clips).length === 1, clip);
         const figure = stage.split(`<figure class="shot" data-panel="${clip}"`)[1].split('</figure>')[0];
@@ -138,7 +160,7 @@ test('한영 안내는 공식 주소를 표시하고 설치 파일과 스크립�
   const homeAction = async (prefix) => {
     const html = await (await fetch(base + prefix + '/')).text();
     assert.ok(html.includes(prefix ? '>App Store · 출시 예정<' : '>App Store · Coming soon<'));
-    assert.equal((html.match(/href="https:\/\/github\.com\/mr-yuns\/ohabout">GitHub<\/a>/g) || []).length, 3);
+    assert.ok(html.includes('href="https://github.com/mr-yuns/ohabout">GitHub</a>'));
     return html.match(/<div class="acts">\s*<a class="btn pri" href="([^"]+)"><svg[\s\S]*?<\/svg>([^<]+)<\/a>/)?.slice(1);
   };
   assert.deepEqual(await homeAction(''), ['/install', 'Mac install guide']);
@@ -158,6 +180,10 @@ test('한영 안내는 공식 주소를 표시하고 설치 파일과 스크립�
     assert.ok(html.includes(`href="/install.sh?lang=${code}"`), path);
     assert.ok(html.includes(code === 'en' ? 'Open Anyway' : '그래도 열기'), path);
     assert.ok(html.includes(code === 'en' ? 'drag OhAbout into your Applications folder' : '응용 프로그램 폴더로 끌어다 놓은 뒤'), path);
+    assert.ok(html.includes(code === 'en' ? 'The installed app is named OhAbout.' : '설치된 앱 이름은 OhAbout이에요.'), path);
+    assert.ok(html.includes(code === 'en' ? 'href="/docs/agents"' : 'href="/ko/docs/agents"'), path);
+    assert.ok(html.includes(code === 'en' ? 'first company administrator' : '첫 회사 관리자'), path);
+    assert.ok(html.includes(code === 'en' ? 'automatic signup' : '바로 가입'), path);
     assert.ok(html.includes('/download/' + pkg), path);
     assert.ok(html.indexOf('/download/' + pkg) < html.indexOf('install-terminal'), path);
     assert.ok(!html.includes(publicUrl));
@@ -186,7 +212,7 @@ test('허용된 공개 에셋에 올바른 MIME·HEAD를 제공하며 미등록 
     ['docs-search.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'], ['mail-logo.png', 'image/png'],
     ['mark.svg', 'image/svg+xml'], ['lockup.svg', 'image/svg+xml'], ['site-lockup.svg', 'image/svg+xml'],
     ['media/overview.webp', 'image/webp'], ['media/overview-dark.webp', 'image/webp'],
-    ['media/mac-hero.webp', 'image/webp'], ['media/phone-home-dark.webp', 'image/webp'],
+    ['media/social.jpg', 'image/jpeg'], ['media/alpine.webp', 'image/webp'], ['media/mac-hero.webp', 'image/webp'], ['media/phone-home-dark.webp', 'image/webp'],
   ];
   for (const name of ['channel', 'workspace', 'share']) assets.push([`media/${name}.webp`, 'image/webp'], [`media/${name}-dark.webp`, 'image/webp']);
   for (const [path, type] of assets) {

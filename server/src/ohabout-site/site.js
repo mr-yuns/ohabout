@@ -59,27 +59,6 @@ ready(() => {
     });
   }
 
-  // 슬로건: 화제가 바뀌다가 "us."에서 멈춰요. 움직임 줄이기면 처음부터 "us.", 스크립트가 없어도 "us."만 보여요.
-  const topic = document.querySelector('.slogan .topic');
-  if (topic && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const words = ['the release.', 'lunch.', "Friday's meeting.", 'us.'];
-    const word = topic.querySelector('[data-t]');
-    let at = 0;
-    word.textContent = words[0];
-    const step = () => {
-      if (++at >= words.length) return;
-      word.classList.add('out');
-      setTimeout(() => {
-        word.textContent = words[at];
-        word.classList.remove('out');
-        word.classList.add('in');
-        requestAnimationFrame(() => requestAnimationFrame(() => word.classList.remove('in')));
-        if (at < words.length - 1) setTimeout(step, 1800);
-      }, 260);
-    };
-    setTimeout(step, 1800);
-  }
-
   // 탭: [data-tabs] 안의 [data-tab] 단추가 같은 이름의 [data-panel]을 보여 줘요(안쪽 [data-tabs]는 따로 움직여요).
   for (const scope of document.querySelectorAll('[data-tabs]')) {
     // closest 는 자기 자신부터 찾아요. 무대(stage)는 data-panel 과 data-tabs 를 함께 가지므로 부모부터 찾아야 바깥 단원 단추가 무대를 바꿔요.
@@ -254,19 +233,7 @@ ready(() => {
     });
   }
 
-  // 모바일 메뉴: 바깥을 누르거나 Esc 를 누르면 닫히고, Esc 일 때는 메뉴 단추로 초점을 돌려요.
-  const menu = document.querySelector('.menu');
-  if (menu) {
-    document.addEventListener('click', event => { if (!menu.contains(event.target)) menu.open = false; });
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && menu.open) {
-        menu.open = false;
-        menu.querySelector('summary').focus();
-      }
-    });
-  }
-
-  // 머리: 조금이라도 내리면 두 섬에 그림자(data-scrolled)가 생겨요.
+  // Add a shadow once content scrolls under the navigation.
   const nav = document.querySelector('[data-nav]');
   if (nav) {
     let frame = 0;
