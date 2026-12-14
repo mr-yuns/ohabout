@@ -37,7 +37,7 @@ test('자리 옮김 훅: 줄 차례가 바뀐 렌더에서만, 배치 위치(off
 
 test('에이전트 목록 다시 읽기: 사람이 기다리는 읽기만 머리 아래 막대, 주기적·바뀜 알림·당겨서 새로 고침은 막대 없이', () => {
   const home = read('src/components/Home.jsx');
-  assert.match(home, /const load = useCallback\(\(force = false, cached = false, quiet = false\) => \{\n\s+if \(!quiet && !cached\) setReading\(true\);/);
+  assert.match(home, /const load = useCallback\(\(force = false, cached = false, quiet = false, pull = false\) => \{\n\s+if \(!quiet && !cached\) setReading\(true\);/);
   assert.match(home, /listRequest\.current = null;\n\s+setReading\(false\);/);
   assert.match(home, /if \(document\.hasFocus\(\)\) load\(false, false, true\);/);
   assert.match(home, /void load\(false, cached, true\);/);
