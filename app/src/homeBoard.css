@@ -208,3 +208,5 @@
   .board-cols > .board-col { display: contents; }
   .board-cols [data-board="memo"] { order: 1; } .board-cols [data-board="agent"] { order: 2; } .board-cols [data-board="unread"] { order: 3; } .board-cols [data-board="channel"] { order: 4; } .board-cols [data-board="dm"] { order: 5; }
 }
+/* 방 목록을 받지 못했을 때의 한 줄 + [다시 시도](ErrorLine, U-027): 다른 화면의 실패 줄과 같은 모양, 카드 안 자리만 맞춤 */
+.board-sec > .board-error { margin: 4px 16px 16px; }

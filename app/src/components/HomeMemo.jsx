@@ -6,7 +6,7 @@
 // 다른 기기에서 바꾸면 서버 이벤트 memo.changed 로 다시 읽어요(주기적으로 읽지 않음). 워크스페이스와 상관없이 늘 같은 메모예요.
 import React, { useEffect, useRef, useState } from 'react';
 import { Confirm, Icon, IconButton, LoadingText } from '../ui.jsx';
-import { BoardSection } from './HomeBoard.jsx';
+import { BoardSection, HOME_REFRESH_EVENT } from './HomeBoard.jsx';
 import { memoWhen } from '../lib/homeBoard.js';
 import { externalLinkProps, linkParts } from '../lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from './MemoConflict.jsx';
@@ -17,10 +17,12 @@ import { useT } from '../lib/i18n.jsx';
 
 export const MEMO_SHOWN = 20; // 카드에 먼저 보이는 수(넘으면 [모두 보기])
 
+// 홈을 당겨 새로고침하면(HOME_REFRESH_EVENT, U-013) 메모도 함께 다시 읽어요.
 function subscribe(room, onEvent, later) {
   window.addEventListener('focus', later);
+  window.addEventListener(HOME_REFRESH_EVENT, later);
   const off = room.onEvent?.(onEvent);
-  return () => { window.removeEventListener('focus', later); off?.(); };
+  return () => { window.removeEventListener('focus', later); window.removeEventListener(HOME_REFRESH_EVENT, later); off?.(); };
 }
 
 function useMemos(onToast) {

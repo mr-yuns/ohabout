@@ -4,6 +4,8 @@ import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { messageText } from '../../core/l10n.mjs';
 import { failure, failureText } from '../lib/failure.js';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from '../components/PullRefresh.jsx';
 
 // 북마크 목록: 메인 프로세스의 계정·서버별 저장소(글 번호만)에서 읽고, 내용은 그때그때 방 서버나 이 Mac 의 보관소에서 가져옵니다.
 // 지워졌거나 지금 읽을 수 없는 글(나간 방·열쇠 없음·이 Mac 에 없음)은 열 수 없고 해제만 할 수 있습니다.
@@ -25,20 +27,24 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
     (row?.querySelector('[data-bm-remove]') || at.dialog)?.focus();
   }, [items]);
 
-  const load = useCallback(() => {
+  // pull: 당겨서 새로고침(U-013). 실패하면 보이던 목록은 그대로 두고 throw 해요(실패 줄은 당기기 표시가 그림).
+  const load = useCallback(({ pull = false } = {}) => {
     const seq = ++loadSeq.current;
-    setError('');
+    if (!pull) setError('');
     return window.room.bookmarkList()
       .then((list) => {
         if (!mounted.current || seq !== loadSeq.current) return;
         setItems(Array.isArray(list) ? list : []);
+        setError('');
       })
       .catch((e) => {
         if (!mounted.current || seq !== loadSeq.current) return;
+        if (pull) throw e;
         setItems([]);
         setError(failure(e, 'chat.bookmarks.loadFail'));
       });
   }, []);
+  const pull = usePullRefresh(() => load({ pull: true }));
 
   useEffect(() => {
     mounted.current = true;
@@ -72,6 +78,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
 
   return (
     <Modal title={t('chat.bookmarks.title')} desc={t('chat.bookmarks.desc')} size="lg" onClose={onClose}>
+      <PullRefresh pull={pull} />
       {error && <ErrorLine text={failureText(t, error)} onRetry={() => { setItems(null); load(); }} />}
       {items === null && <p className="hint"><LoadingText /></p>}
       {items?.some(item => item.offline) && <p className="hint">{t('chat.bookmarks.offline')}</p>}

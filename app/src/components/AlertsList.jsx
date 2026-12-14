@@ -9,6 +9,8 @@ import { ExtAskRow } from './ServiceBotParts.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { failureText } from '../lib/failure.js';
 import { threadPreview } from '../lib/unreadThreads.js';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from './PullRefresh.jsx';
 
 // 알림 목록의 한 줄: 아이콘 타일 · 굵은 제목 · 작은 둘째 줄(어디 · 언제), 새것이면 오른쪽 점(시안 nav.noti.b).
 function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false, onOpen, extra = null }) {
@@ -34,8 +36,10 @@ function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false
  */
 // svcAsks: 이 Mac 의 서비스 봇 실행기가 기다리는 "내 확인 필요"(설계안 7.7). 내 차례 묶음 맨 위에 두고, 누르면 그 봇의 홈 탭(onSvcAsk).
 // svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 그 자리에서 [무시]·[이번만 실행]·⋯[늘 허용](onSvcExtAct).
-export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExtAct, svcRoomTitle = () => '', onSvcAsk, bookmarkCount = 0, onBookmarks, onThread, unreadOnly = false }) {
+export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExtAct, svcRoomTitle = () => '', onSvcAsk, bookmarkCount = 0, onBookmarks, onThread, unreadOnly = false, onRefresh = null }) {
   const { t } = useT();
+  // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 내 차례·스레드·에이전트 새 답변·서비스 봇 확인을 다시 읽어요(U-013). 종 판과 알림 목록이 같은 것.
+  const pull = usePullRefresh(onRefresh, { disabled: !onRefresh });
   // unreadOnly: 안 읽은 것만 보기(알림 판의 거르기). 내 차례 줄은 읽음 표시가 없는 처리할 일이라 빠지고, 새 점이 있는 줄(서비스 봇 확인·스레드·에이전트)만 남아요.
   const turnRows = unreadOnly ? [] : (turn?.mine || []);
   const svcRows = svcAsks.map((a) => ({ a, row: askRow(a, a.roomId ? svcRoomTitle(a.roomId) : '') }));
@@ -46,6 +50,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
   const empty = !loading && !turnRows.length && !svcRows.length && !extRows.length && !threadRows.length && !agents.length && !turnError && !threads.error;
   return (
     <>
+      {onRefresh && <PullRefresh pull={pull} />}
       {onBookmarks && (
         <button type="button" className="room-row side-jump" onClick={onBookmarks}>
           <span className="room-icon" aria-hidden="true"><Icon.Bookmark size={16} /></span><span className="room-title">{t('chat.bookmarks.title')}</span>

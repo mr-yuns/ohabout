@@ -1,5 +1,7 @@
 import React from 'react';
 import { Chip, EmptyState, Icon, LoadingText, Modal } from '../ui.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from '../components/PullRefresh.jsx';
 import { DECISION_KIND, shortWhen } from '../lib/format.js';
 import { approvalSubject } from '../lib/aiParts.js';
 import { turnKey, turnLists, waitingText } from '../lib/myTurn.js';
@@ -121,8 +123,10 @@ function TurnRow({ item, onOpen }) {
 // local: 이 Mac 에만 있는 할 일(내 AI 가 기다리는 것, 시각이 된 다시 알림). lib/myTurn.js 의 localTurn 참고.
 // only: 홈 '나에게 온 질문' 카드에서 열면 카드와 같은 것(판정·질문)만 먼저 보여요(MX-003: 카드 2 ↔ 창 7). 아래 [내 차례 모두 보기]로 전부.
 const ASK_TYPES = ['decision', 'question'];
-export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, loading, error = '', only = '', onRetry, onClose, onOpen }) {
+export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, loading, error = '', only = '', onRetry, onRefresh = null, onClose, onOpen }) {
   const { t } = useT();
+  // 목록 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 다시 읽어요(U-013). 실패 줄은 당기기 표시가 그려요.
+  const pull = usePullRefresh(onRefresh, { disabled: !onRefresh });
   const lists = turnLists(turn, flowChecks, rooms, null, local);
   const [all, setAll] = React.useState(only !== 'asks');
   const asksOnly = !all;
@@ -135,6 +139,7 @@ export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, lo
   return (
     <Modal title={t('chat.turn.title')} size="lg" onClose={onClose}>
       <div className="turn-list">
+        {onRefresh && <PullRefresh pull={pull} />}
         {error && <p className="hint warn" role="alert">{error} <button type="button" className="link-btn" onClick={onRetry}>{t('common.retry')}</button></p>}
         {loading && turn && <p className="hint" role="status"><LoadingText text={t('chat.turn.refreshing')} /></p>}
         {empty ? (

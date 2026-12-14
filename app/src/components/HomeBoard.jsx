@@ -3,8 +3,10 @@
 // 서비스 봇(svc 자리, 내 확인 필요 → 진행 중·기다리는 중 · 다가오는 예정 · 최근 결과, 보일 것이 없으면 숨김). 줄 수 규칙은 lib/homeBoard.js. 머리 줄의 [… 목록]은 그 막대 단추와 같아요.
 // 줄을 누르면 지금처럼 탭으로 열려요(App 이 그 종류의 목록으로 옮기며 책상을 다시 보여 줌, 열려 있던 탭은 그대로).
 // 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). 작업 목록은 이 Mac 의 기록(window.room.soloList)을 읽고, 서버로는 보내지 않아요.
-import React, { useEffect, useMemo, useState } from 'react';
-import { Avatar, CountBadge, GlassPanel, Icon, LoadingText, Odometer, RoomTile } from '../ui.jsx';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Avatar, CountBadge, ErrorLine, GlassPanel, Icon, LoadingText, Odometer, RoomTile } from '../ui.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from './PullRefresh.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
 import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardRecent, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
 import { waitTip, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
@@ -34,20 +36,27 @@ const agentName = (ai, t) => localAgentOf(ai)?.label || aiLabelOf(ai) || t('home
 const needText = (need, t) => (need === 'failed' ? t('home.board.needFailed') : need === 'unread' ? t('home.board.needUnread') : '');
 
 /** 이 Mac 의 작업 목록(에이전트 목록과 같은 기록): 처음·창에 돌아올 때·메인이 바뀌었다고 알릴 때(기억해 둔 것으로) 읽어요(주기적으로 읽지 않음). */
+// 당겨서 새로고침(U-013)은 돌려주는 reload() 로 다시 읽어요(실패하면 throw, 보이던 줄은 그대로).
 function useAgentRows() {
   const [data, setData] = useState(null);
+  const loader = useRef(null);
   useEffect(() => {
     let alive = true;
     let soon = 0;
-    const load = (cached = true) => window.room.soloList?.(false, cached).then((r) => { if (alive) setData(r || { rows: [] }); }, () => { if (alive) setData((d) => d || { rows: [] }); });
+    const load = (cached = true, pull = false) => (window.room.soloList?.(false, cached) || Promise.resolve(null)).then((r) => { if (alive) setData(r || { rows: [] }); }, (e) => { if (pull) throw e; if (alive) setData((d) => d || { rows: [] }); });
+    loader.current = load;
     load(false); // 처음은 기억해 둔 목록이 아직 없을 수 있어(앱을 막 켬) 에이전트 목록처럼 읽어요
     const onFocus = () => load(false);
     window.addEventListener('focus', onFocus);
     const off = window.room.onSoloList?.(() => { clearTimeout(soon); soon = setTimeout(() => load(true), 300); });
-    return () => { alive = false; clearTimeout(soon); window.removeEventListener('focus', onFocus); off?.(); };
+    return () => { alive = false; loader.current = null; clearTimeout(soon); window.removeEventListener('focus', onFocus); off?.(); };
   }, []);
-  return data;
+  const reload = useCallback(() => loader.current?.(false, true), []);
+  return [data, reload];
 }
+
+/** 홈을 당겨 새로고침할 때 함께 다시 읽을 칸(내 메모)에 알리는 사건 이름. 받는 쪽: HomeMemo */
+export const HOME_REFRESH_EVENT = 'ohabout:home-refresh';
 
 /** 에이전트 연결 확인 결과(설정 › 에이전트 연결과 같은 window.room.checkAi): 연결·해제하면 다시 읽어요. 확인 전에는 null. */
 function useAgentCheck() {
@@ -124,9 +133,16 @@ function TermLine({ item, onOpen }) {
  * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo·svc: 내 메모·서비스 봇 섹션(없으면 그리지 않음)
  */
 export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', onRetryRooms, online = null, approvals = [], activity = {}, failed = {}, terms = [],
-  memo = null, svc = null, asks = [], onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onNew, onNewDm, onConnectAgents, onStat }) {
+  memo = null, svc = null, asks = [], onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onNew, onNewDm, onConnectAgents, onStat, onRefresh = null }) {
   const { t } = useT();
-  const agents = useAgentRows();
+  const [agents, reloadAgents] = useAgentRows();
+  // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 방 목록·내 차례·서비스 봇(App 의 onRefresh)과 에이전트 줄·내 메모를 다시 읽어요(U-013).
+  // 창이 다시 앞으로 오면 60초 지난 목록은 조용히 새로 읽어요(기본 staleMs).
+  const scrollRef = useRef(null);
+  const pull = usePullRefresh(async () => {
+    window.dispatchEvent(new Event(HOME_REFRESH_EVENT));
+    await Promise.all([onRefresh?.(), reloadAgents()]);
+  }, { scrollRef });
   const check = useAgentCheck();
   const unread = useMemo(() => boardUnread(rooms), [rooms]);
   const [allUnread, setAllUnread] = useState(false);
@@ -140,7 +156,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   const failedRooms = roomsLoad === 'failed' && !rooms.length;
   const roomBody = (list, empty, extra = null) => {
     if (loadingRooms) return <div className="board-empty" role="status"><LoadingText /></div>;
-    if (failedRooms) return <div className="board-empty" role="alert">{t('nav.list.failed')} <button type="button" className="link-btn" onClick={onRetryRooms}>{t('common.retry')}</button></div>;
+    if (failedRooms) return <ErrorLine className="board-error" text={t('nav.list.failed')} onRetry={onRetryRooms} />;
     if (!list.length) return <div className="board-empty">{empty}{extra}</div>;
     return <div className="board-card board-list">{list.map((r) => <RoomLine key={r.id} room={r} online={online} onOpen={onOpenRoom} />)}</div>;
   };
@@ -161,7 +177,8 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
         {/* 요약 문장은 아래 숫자 카드와 같은 수라 화면에서는 빼고(시안 제안 승인), 화면 읽기에만 남겨요 */}
         <span className="sr-only">{t('home.board.sub', { ask: stats.askN, wait: stats.waitN })}</span>
       </header>
-      <div className="board-scroll">
+      <div className="board-scroll" ref={scrollRef}>
+        <PullRefresh pull={pull} />
         <div className="board-grid">
           {onConnectAgents && needsAgentConnect(check) && (
             <div className="board-empty board-connect" role="status">
