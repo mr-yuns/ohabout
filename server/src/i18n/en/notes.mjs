@@ -192,6 +192,10 @@ export default {
     refereeOff: (p) => `Bot calls from others are off in ${here(p.dm)}, so I can't referee. Please ask someone else's bot.`,
     readBusy: 'Too many requests are waiting for {owner}\'s approval, so the files weren\'t read',
     readDenied: '{owner} didn\'t allow reading the files',
+    // Why the sender's bot didn't take a channel bot agent macro (orchestrator answerMention). Shown in each viewer's language.
+    macroGone: "This macro was deleted or turned off, so I didn't take it. Check Channel settings › Channel bot.",
+    macroChanged: "The macro changed after it was sent, so I didn't take it. Select it again from the / list and send it.",
+    macroLocked: "I couldn't open this macro, so I didn't take it. Try again in a moment.",
   },
   flow: {
     done: (p) => `Finished the to-do "${p.title}".\n\n${p.summary}${p.handoff ? `\n\n${HANDOFF_POINTER}` : ''}`.trim(),

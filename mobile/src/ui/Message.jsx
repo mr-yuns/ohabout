@@ -22,7 +22,7 @@ import { isLiveCall } from '@app/lib/statusLine.js';
 import { sourceEdited } from '@app/lib/msgEdit.js';
 import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
 import { hideBlockedAuthor } from '@core/content.mjs';
-import { systemLine } from '@core/systemText.mjs';
+import { roomBotPost, systemLine } from '@core/systemText.mjs';
 import { messageText } from '@core/l10n.mjs';
 import { parseActivityDraft } from '@app/lib/activityDraft.js';
 import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
@@ -274,7 +274,7 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
   );
 }
 
-function Message({ m, room, roomId, place = null, canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard }) {
+function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard }) {
   const { t } = useT();
   // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
   // 실패하면 그 자리에서 빨간 안내 + [다시 보내기]·[삭제]. 메뉴·반응·답장 밀기는 받은 뒤에 생겨요.
@@ -295,6 +295,29 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
   const [swipeRef, cancelSwipe] = useSwipeReply(swipe, SWIPE_TOUCH); // 손가락은 더 너그럽게(조금 비스듬해도, 덜 밀어도, 짧게 튕겨도 답장)
   // 길게 눌러 메뉴가 열리면 밀기를 멈춥니다(밀기가 시작되면 손이 8px 넘게 움직여 길게 누르기는 이미 취소됨).
   const press = useLongPress(() => { cancelSwipe(); onMenu(m); });
+  if (m.kind === 'system' && m.meta?.event === 'room_bot') {
+    // 채널 봇 글(server/src/roomBot.js): 봇 얼굴 · 봇 이름 · 문구(Mac Message.jsx RoomBotPost 와 같은 글, core/systemText.mjs roomBotPost).
+    // 매크로 답은 "○○님의 /이름" 을 누르면 부른 메시지로 가요.
+    const post = roomBotPost(m, t, { channel });
+    const by = post.event === 'macro' && post.macro ? t('system.roomBot.macroBy', { name: post.caller, macro: post.macro }) : '';
+    return (
+      <article className={`msg room-bot-post${fresh ? ' fresh' : ''}`} id={`m-${m.id}`}>
+        <div className="msg-gutter"><Avatar ai name={post.botName} /></div>
+        <div className="msg-main">
+          <div className="msg-head">
+            <span className="msg-author">{post.botName}</span>
+            {post.named ? <span className="msg-role">{t('room.bot.title')}</span> : null}
+            <time className="msg-time">{clock(m.createdAt)}</time>
+          </div>
+          {/* 폰은 이름 줄이 좁아 "○○님의 /이름" 을 이름 줄 아래 한 줄로 둬요(누르면 부른 메시지로) */}
+          {by ? (post.replyTo && onJump
+            ? <button type="button" className="room-bot-call" onClick={() => { haptic('tap'); onJump(post.replyTo); }}><Icon.Reply size={12} />{by}</button>
+            : <span className="room-bot-call"><Icon.Reply size={12} />{by}</span>) : null}
+          <Markdown text={post.text} names={names} me={me.name} />
+        </div>
+      </article>
+    );
+  }
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄: Mac 과 같은 글(core/systemText.mjs). 옛 방에 저장된 옛 문구도 지금 문구로, 들어옴·나감 등에는 Mac 처럼 이름을 붙여요.
     return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName, stageLabel: (label) => stageLabelOf({ label }, t) })}</span></div>;

@@ -1,0 +1,211 @@
+[
+ {
+  "name": "m.roombot.channel",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 1
+   },
+   {
+    "wait": 800
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row",
+    "includes": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>200).forEach(e=>{e.scrollTop=e.scrollHeight})"
+   },
+   {
+    "wait": 600
+   }
+  ]
+ },
+ {
+  "name": "m.roombot.composer",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 1
+   },
+   {
+    "wait": 800
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row",
+    "includes": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>200).forEach(e=>{e.scrollTop=e.scrollHeight})"
+   },
+   {
+    "fill": [
+     "textarea.composer-input",
+     "/"
+    ]
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "m.roombot.settings",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 1
+   },
+   {
+    "wait": 800
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row",
+    "includes": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickCss": ".room-details-trigger"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "click": "채널 설정",
+    "scope": "button",
+    "includes": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.rs-bot')?.scrollIntoView({block:'start'})"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "m.roombot.settings.macros",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.rs-bot-macros')?.scrollIntoView({block:'center'})"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "m.roombot.macro-sheet",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "clickCss": ".rs-bot-macro",
+    "nth": 0
+   },
+   {
+    "wait": 900
+   }
+  ]
+ }
+]

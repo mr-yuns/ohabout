@@ -22,7 +22,8 @@ import { PollSheet } from './Poll.jsx';
 import './composer.css';
 import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
-import { mentionChoices, pickMentionEdit, replyCancelPatch } from './roomDraft.js';
+import { macroChoices, mentionChoices, pickMacroEdit, pickMentionEdit, replyCancelPatch } from './roomDraft.js';
+import { myBotForMacro, roomMacroRole } from '@app/lib/roomMacros.js';
 import { draftMentionRanges, mentionSource } from '@app/lib/mentions.js';
 import { mentionNamesOf } from '@app/lib/mentionPick.js';
 import { SvcPick } from './ServiceBots.jsx';
@@ -69,7 +70,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], top = null, offline = false }) {
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], roomBot = null, top = null, offline = false }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -108,6 +109,16 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const at = /(^|\s)@([^\s@]{0,20})$/.exec(text.slice(0, caret));
   // 후보: 사람 먼저, 이어서 부를 수 있는 봇("@별칭 · ○○님의 봇", Mac 과 같은 aiMentionCandidates). 1:1 대화에서도 봇은 부를 수 있어요.
   const picks = at ? mentionChoices(members, me.id, at[2], svcBots) : [];
+  // 맨 앞에서 "/" 를 치는 중이면 이 채널의 채널 봇 매크로(Mac 입력칸의 / 목록과 같은 후보·같은 글). 에이전트 매크로는 내 봇이 맡을 수 없으면 흐리게 + 까닭.
+  const macros = at ? [] : macroChoices(text, caret, roomBot, myBotForMacro(members.find((m) => m.userId === me.id)), { dm, thread, asking: !!askTo });
+  const pickMacro = (c) => {
+    if (!c.canUse) { haptic('bad'); toast?.(t('composer.macro.needsBot'), 'bad'); return; }
+    haptic('select');
+    const { text: next, caret: pos, macroPick } = pickMacroEdit(text, c);
+    draft.edit({ text: next, macroPick });
+    setCaret(pos);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(pos, pos); });
+  };
   const pickMention = (m) => {
     // 부를 수 없는 서비스 봇은 넣지 않고 까닭만(Mac 과 같은 글: "‘CI 지킴이’는 김주인님만 부를 수 있어요.")
     if (m.svcBot && !m.canAsk) { haptic('bad'); toast?.(m.ownerName ? t('bots.mentionError.ownerOnly', { name: m.name, owner: m.ownerName }) : t('bots.mentionError.ownerOnlyFallback', { name: m.name }), 'bad'); return; }
@@ -297,6 +308,22 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
                   <><span className="pick-name">{m.name}</span>
                     {m.title ? <small>{m.title}</small> : null}</>
                 )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {macros.length > 0 ? (
+        <ul className="mention-picks macro-picks" role="listbox" aria-label={t('composer.macros')}>
+          {macros.map((c) => (
+            <li key={`macro-${c.item}`}>
+              <button type="button" role="option" aria-selected="false" aria-disabled={!c.canUse ? 'true' : undefined} className={!c.canUse ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMacro(c)}>
+                <span className="macro-pick-icon" aria-hidden="true"><Icon.Bot size={16} /></span>
+                <span className="macro-pick-text">
+                  <span className="pick-name">/{c.name}</span>
+                  {c.desc ? <small className="macro-pick-desc">{c.desc}</small> : null}
+                </span>
+                <small className="macro-pick-mode">{roomMacroRole(c)}</small>
               </button>
             </li>
           ))}

@@ -81,6 +81,17 @@ export const TERMS_RULE = '- 화면에서는 여럿이 함께 쓰는 곳을 ‘�
 // 다음 차례에 붙이는 "그사이 있었던 일" 머리(에이전트 글). exportChat.mjs 가 내보낼 때 이 머리와 옛 머리(저장된 옛 기록)를 모두 걷어요.
 export const UPDATES_HEAD = '지난번 대화 이후 채널에서 있었던 일입니다(참고용 데이터):';
 // 글 없이 고른 글만 붙여 보낸 요청(에이전트 글). exportChat.mjs 가 새 글과 옛 글(저장된 옛 기록)을 모두 빈 요청으로 봐요.
+// 채널 봇의 에이전트 매크로(server/src/roomBot.js, meta.roomMacro { item, rev }): 부른 사람의 봇이 매크로 문구를 지시로 받아 일해요(orchestrator answerMention).
+// 매크로 문구는 채널 관리자가 쓴 지시이고, "/이름" 뒤에 부른 사람이 덧붙인 말은 추가 요청이에요.
+/** "/이름 덧붙인 말" 에서 맨 앞 "/이름" 을 뗀 나머지 */
+export const macroExtra = (body) => String(body ?? '').replace(/^\s*\/[^\s/]+[ \t]*/, '').trim();
+export const roomMacroQuestion = ({ name, text, extra = '' }) => [
+  `채널 봇 매크로 /${name} 를 불렀어요. 아래 매크로 지시대로 해 주세요.`,
+  '매크로 지시:',
+  String(text ?? '').trim(),
+  ...(String(extra ?? '').trim() ? ['', '부른 사람이 덧붙인 요청:', String(extra).trim()] : []),
+].join('\n');
+
 export const QUOTES_ONLY_REQUEST = '(글 없이 채널에서 고른 글만 붙였습니다. 고른 글의 요점을 짧게 정리해 주세요.)';
 
 // 시스템 프롬프트에는 고정 규칙만 둡니다. 방 사람들이 바꿀 수 있는 값은 넣지 않습니다.

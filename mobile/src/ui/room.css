@@ -314,3 +314,7 @@ div.stage-item { cursor: default; }
 /* 대기 입력칸(불러오는 동안): 실제 입력칸과 같은 카드 모양 */
 .room-screen .composer-wait .composer-card .composer-wait-text { min-height: 40px; padding: 8px 8px 4px; }
 .room-screen .composer-wait .composer-tools .icon-btn { color: var(--muted); }
+
+/* 채널 봇의 매크로 답: "○○님의 /이름" 을 누르면 부른 메시지로 가요(Message.jsx, Mac 과 같은 글, 폰은 이름 줄 아래) */
+.room-screen .room-bot-call { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 0 4px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sm); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-screen .room-bot-call > svg { flex: none; }

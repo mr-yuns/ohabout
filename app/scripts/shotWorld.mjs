@@ -485,6 +485,27 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     await me.vault.sync();
     await sendAll(roomId, dm.msgs, dm.key + ' 다이렉트', ['me', dm.with], 'dm-' + dm.key);
   }
+  // 채널 봇 견본(SHOT_ROOM_BOT=1 일 때만, 채널 봇 화면 촬영): '배포 준비' 채널에 봇을 켜고 입장 인사·나감 문구·매크로 셋을 둔 뒤,
+  // 최유나님을 초대해 입장 인사가 올라오고, 내가 /배포체크 를 보내 채널 봇이 답한 모습. 다른 촬영의 기준 화면은 그대로예요.
+  if (process.env.SHOT_ROOM_BOT && ids.rooms.deploy) await soft('채널 봇', async () => {
+    const rid = ids.rooms.deploy;
+    const path = `/api/rooms/${rid}/bot`;
+    clock.set(at(...D(14, 25)));
+    await me.req('PATCH', path, { on: true, name: '배포 도우미' });
+    await me.req('POST', `${path}/items`, { kind: 'join', on: true, text: '{name}님, {channel} 채널에 오신 걸 환영해요! 배포 체크리스트는 채널 정보 › 파일에 있어요.' });
+    await me.req('POST', `${path}/items`, { kind: 'leave', on: true, text: '{name}님이 나갔어요.' });
+    const check = (await me.req('POST', `${path}/items`, { kind: 'macro', mode: 'text', name: '배포체크', desc: '배포 전 점검 목록', text: '**배포 전 점검**\n1. 결제 회귀 시험 통과\n2. 롤백 담당 확인(박서준 님)\n3. 마이그레이션 되돌리기 스크립트 준비' })).item;
+    await me.req('POST', `${path}/items`, { kind: 'macro', mode: 'agent', name: '요약', desc: '최근 메시지를 세 줄로 요약', text: '이 채널의 최근 메시지를 세 줄로 요약해 주세요.' });
+    await me.req('POST', `${path}/items`, { kind: 'macro', mode: 'text', name: '롤백', desc: '롤백 절차 안내', text: '롤백 절차: 1) 트래픽 차단 2) 이전 이미지 태그로 재배포 3) DB 마이그레이션 down 실행' });
+    const before = db.prepare('SELECT MAX(id) id FROM messages WHERE room_id = ?').get(rid).id;
+    clock.set(at(...D(14, 30)));
+    await me.req('POST', `/api/rooms/${rid}/members`, { userId: P.choi.id, role: PEOPLE.choi.title });
+    clock.set(at(...D(14, 32)));
+    await me.req('POST', `/api/rooms/${rid}/messages`, { kind: 'chat', body: '/배포체크', meta: { roomMacro: { item: check.id } } });
+    const rows = db.prepare('SELECT id, kind FROM messages WHERE room_id = ? AND id > ? ORDER BY id').all(rid, before);
+    rows.forEach((r, i) => stamps.push([r.id, at(...D(14, 30)) + i * 60e3]));
+    roomTimes.get(rid).last = Math.max(roomTimes.get(rid).last, at(...D(14, 30)) + rows.length * 60e3);
+  });
   await soft('묶음', () => me.api('PUT', '/api/me/settings/chatGroups', { value: GROUPS.map(([name, keys], i) => ({ id: 'g' + (i + 1), name, roomIds: keys.map((k) => (k.startsWith('dm-') ? ids.dms[k.slice(3)] : ids.rooms[k])).filter(Boolean) })) }));
   // 알림 몇 개가 쌓이도록: 안 읽은 글은 이미 위에서 남은 상태. 읽음 처리는 하지 않음.
   // 안 읽은 수를 기준에 맞춤(나주인이 아닌 사람이 쓴 글 중 마지막 N개만 안 읽음)

@@ -505,6 +505,9 @@ button.reply-elbow:hover, button.reply-elbow:focus-visible { color: var(--accent
 /* 남이 부른 봇의 답: "○○님의 요청"(봇 이름 바로 뒤, 직함·시각과 같은 크기의 보조 글) */
 .msg-request { font-size: var(--fs-meta); color: var(--sub); }
 .msg-request::after { content: '·'; margin-left: 7px; }
+/* 채널 봇의 매크로 답: "○○님의 /이름" 을 누르면 부른 메시지로 가요(Message.jsx RoomBotPost) */
+button.room-bot-call { padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-meta); color: var(--sub); cursor: pointer; }
+button.room-bot-call:hover { color: var(--ink-2); text-decoration: underline; }
 .msg-context { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 3px 0 4px; font-size: var(--fs-meta); color: var(--sub); }
 .msg-context svg { color: var(--muted); flex: none; }
 .msg-context b { font-weight: 600; color: var(--ink-2); }
@@ -1948,6 +1951,9 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .slash-name { font-weight: 600; white-space: nowrap; }
 .slash-desc { flex: 1; min-width: 0; text-align: left; color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slash-alias { color: var(--sub); font-size: var(--fs-caption); white-space: nowrap; }
+/* / 목록 안 채널 봇 매크로 묶음 이름(Composer.jsx): 기본 명령과 나눠 보이게 */
+.slash-group { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; margin-top: 4px; border-top: 1px solid var(--line-soft); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; }
+.slash-group:first-child { margin-top: 0; border-top: 0; }
 .help-keys kbd { white-space: nowrap; }
 .help-notes code { font: .88em var(--mono); background: var(--code-bg); color: var(--code-ink); padding: 1px 5px; border-radius: var(--r-chip); }
 
@@ -3310,3 +3316,34 @@ li.md-task-item { list-style: none; }
 .confirm-card .confirm-x { position: absolute; top: 8px; right: 8px; }
 .confirm-card.keyed .confirm-q { padding-right: 24px; }
 .profile-dialog .modal-body > .btn.text { align-self: center; }
+
+/* 채널 설정 › 채널 봇(components/RoomBotSettings.jsx): 켜기 줄 아래에 이름·입장 인사·나감 문구·매크로를 차례로 둬요. 칸마다 바로 저장해요. */
+.room-bot-set { display: flex; flex-direction: column; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.room-bot-set > .set-row { border-bottom: 0; padding-bottom: 0; }
+.room-bot-line { display: flex; gap: 8px; align-items: center; }
+.room-bot-line .input { flex: 1; min-width: 0; }
+.room-bot-item { display: flex; flex-direction: column; gap: 6px; }
+.room-bot-item-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.room-bot-item-head > label, .room-bot-label { font-size: var(--fs-ui); font-weight: 500; }
+.input.area.room-bot-text { width: 100%; height: 76px; resize: vertical; }
+.room-bot-editor .input.area.room-bot-text { height: 104px; }
+.room-bot-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.room-bot-foot .hint { flex: 1; min-width: 0; }
+.room-bot-empty { color: var(--sub); font-size: var(--fs-meta); }
+.room-bot-macro-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.room-bot-macro-list > li + li { border-top: 1px solid var(--line-soft); }
+.room-bot-macro { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.room-bot-macro.off .room-bot-macro-text { opacity: .6; }
+.room-bot-macro-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.room-bot-macro-text b { font-weight: 600; font-size: var(--fs-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-bot-macro-text span { color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-bot-macro-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.room-bot-macro-tools .toggle { margin-right: 4px; }
+.room-bot-editor { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); }
+.room-bot-macro-list .room-bot-editor { border: 0; border-radius: 0; }
+.room-bot-slash { display: flex; align-items: center; gap: 6px; }
+.room-bot-slash > span { color: var(--sub); font-weight: 600; }
+.room-bot-slash .input { flex: 1; min-width: 0; }
+.room-bot-sentence { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-2); font-size: var(--fs-meta); line-height: var(--lh-body); }
+.room-bot-sentence svg { flex: none; margin-top: 2px; color: var(--sub); }
+.room-bot-editor-foot { display: flex; justify-content: flex-end; gap: 8px; }

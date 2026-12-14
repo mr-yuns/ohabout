@@ -797,4 +797,17 @@ export default {
   org_only_space: 'Company-only accounts can only be added to company workspaces.',
   org_scope_denied: "You can't change this account.",
   public_mail_code_off: "This server doesn't verify email at sign-up, so this can't be turned on.",
+  // Channel bot (server/src/roomBot.js)
+  dm_room_13: "Direct messages don't have a channel bot.",
+  not_owner_5: 'Only the person who created the channel or an admin can change the channel bot.',
+  bad_room_bot: "The channel bot setting isn't valid.",
+  bad_room_bot_name: (p) => `The channel bot name can be one line of up to ${p.max} characters.`,
+  too_many_room_macros: (p) => `You can create up to ${p.max} macros.`,
+  room_bot_item_exists: 'This item already exists. Edit the existing one instead.',
+  no_room_bot_item: "Couldn't find this channel bot item.",
+  room_bot_stale: 'Someone else changed this first. Check the changes and save again.',
+  bad_room_macro: "Macros can only be sent as a person's message in the channel body.",
+  room_macro_off: "This macro isn't available right now.",
+  room_macro_changed: 'This macro changed. Select it again.',
+  room_macro_needs_bot: 'Your bot runs this macro. Turn on your bot and send it again.',
 };

@@ -12,6 +12,7 @@ import { cleanLinks } from '@app/lib/roomLink.js';
 import { GUIDE_MAX, readGuideFiles } from '@app/lib/guideFile.js';
 import { LOCKED_LONG } from '@app/lib/locked.js';
 import { AutoTextarea, Busy, ConfirmSheet, ErrorState, Header, Icon, Sheet, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import RoomBotSection from './RoomBotSettings.jsx';
 import './roomSettings.css';
 
 const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
@@ -278,6 +279,8 @@ function SettingsForm({ c, snap, roomId, onSaved }) {
           <GuideField value={aiGuide} onChange={(value) => setGuideField((f) => ({ ...f, value }))} disabled={!canGuide || guideField.base === null} placeholder={guideExample(t)} />
           {!canGuide ? <span className="field-hint">{t('room.dlg.guideMembersOnly')}</span> : null}
         </section>
+        {/* 채널 봇(Mac 채널 설정과 같은 자리: 봇 지침 바로 아래, RoomBotSettings.jsx). 칸마다 바로 저장해요. */}
+        <RoomBotSection c={c} roomId={roomId} />
         {hasContext || hasHistory ? (
           <div className="rs-switches">
             {hasContext ? (

@@ -1,0 +1,328 @@
+[
+ {
+  "name": "roombot.channel",
+  "size": [
+   1176,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+   },
+   {
+    "wait": 600
+   }
+  ]
+ },
+ {
+  "name": "roombot.composer",
+  "size": [
+   1176,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+   },
+   {
+    "fill": [
+     "textarea.composer-input",
+     "/"
+    ]
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "roombot.composer-filter",
+  "size": [
+   1176,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+   },
+   {
+    "fill": [
+     "textarea.composer-input",
+     "안녕"
+    ]
+   },
+   {
+    "fill": [
+     "textarea.composer-input",
+     "/요"
+    ]
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "roombot.settings",
+  "size": [
+   1176,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "더 보기",
+    "scope": ".icon-btn"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "click": "채널 설정",
+    "scope": ".menu-item"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.room-bot-set')?.scrollIntoView({block:'start'})"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "roombot.settings.macros",
+  "size": [
+   1176,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.room-bot-macros')?.scrollIntoView({block:'center'})"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "roombot.settings.edit",
+  "size": [
+   1176,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "clickCss": ".room-bot-macro-tools .btn.text",
+    "nth": 0
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "document.querySelector('.room-bot-editor')?.scrollIntoView({block:'center'})"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "roombot.channel.dark",
+  "size": [
+   1176,
+   820
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+   },
+   {
+    "wait": 600
+   }
+  ]
+ }
+]

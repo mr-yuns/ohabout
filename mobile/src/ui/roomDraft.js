@@ -1,6 +1,7 @@
 // 방을 나갔다 돌아와도 같은 로그인 세션 안에서만 입력과 읽던 자리를 복원합니다.
 // askTo: 질문하기로 고른 사람({ userId, name, tone, photoV }). 있으면 일반 글 대신 그 사람에게 질문으로 보냅니다.
 // aiPicks: @ 목록에서 고른 봇 자리({ userId, name, start, end }, Mac 과 같은 모양). 글을 고치면 자리를 옮기고 겹친 것은 버려요(aiMentionText.mjs moveAiPicks).
+// macroPick: / 목록에서 선택한 채널 봇 매크로({ item, rev, name, mode }, Mac 과 같은 @app/lib/roomMacros.js). 맨 앞 "/이름" 을 고치면 버려요.
 // outbox: 보내자마자 목록 끝에 그리는 내 글(낙관적 보내기, Mac 의 @app/lib/outbox.js 와 같은 모양의 줄).
 //   방을 나갔다 와도 같은 로그인 세션 안에서는 남아, 실패한 글을 그 자리에서 [다시 보내기]·[삭제]할 수 있어요.
 import { t as tNow } from '@core/i18n/index.mjs';
@@ -9,6 +10,8 @@ import { hasMentionAll } from '@app/lib/mentions.js';
 import { aiMentionCandidates, moveAiPicks, replyMentionInsert, replyMentionOf, replyMentionUntouched, resolveAiMentions } from '../../../app/electron/aiMentionText.mjs';
 import { svcMentionCandidates, svcMentionsOf } from '@app/lib/serviceBots.js';
 import { askBotInsert, botMentionToken } from '@core/botName.mjs';
+import { keepMacroPick, roomMacroCandidates, roomMacroInsert, roomMacroOf, roomMacroPick, withRoomMacro } from '@app/lib/roomMacros.js';
+import { slashAt } from '@app/lib/slash.js';
 
 /**
  * 보낼 글에서 부른 사람(멘션)을 찾습니다. 본문은 잠겨 서버가 읽지 못하므로 부른 사람 번호를 따로 보내야 알림이 갑니다.
@@ -57,22 +60,39 @@ export const botsIn = ({ text, rawText, aiPicks }, members, meId) => resolveAiMe
 export const svcBotsIn = ({ text, rawText, askTo }, svcBots, members, threadId = null) => (askTo && !threadId ? { ids: [], error: '' } : svcMentionsOf(rawText ?? text, svcBots || [], members));
 
 /**
- * 서버로 보낼 글 본문(일반 글·질문 공용). 부른 사람(멘션)은 번호로, 부른 봇은 meta.aiMentions 로 따로 보내요(본문은 잠겨 서버가 읽지 못함).
- * 봇 호출 표기("@○○님의 봇")는 사람 멘션으로 세지 않아요. ctx: { members, meId, dm, threadId, basis(질문 스레드의 직접 답 근거) }
+ * 입력칸 맨 앞에서 "/" 를 치는 중이면 이 채널의 채널 봇 매크로 후보(Mac Composer 의 / 목록과 같은 lib/roomMacros.js roomMacroCandidates).
+ * 채널 본문의 일반 글에서만: 다이렉트 메시지·스레드·질문에는 없어요. 에이전트 매크로는 내 봇이 맡을 수 없으면 canUse 가 거짓(흐리게 + 까닭).
  */
-export function messageRequest({ text, rawText, aiPicks, files = [], clientId, replyTo, askTo }, { members = [], meId, dm = false, threadId = null, basis = null, svcBots = [] }) {
+export function macroChoices(text, caret, roomBot, myBot, { dm = false, thread = false, asking = false } = {}) {
+  if (dm || thread || asking || !roomBot) return [];
+  const s = slashAt(text, caret);
+  return s ? roomMacroCandidates(roomBot, s.query, myBot) : [];
+}
+/** 매크로를 선택한 뒤의 초안 바꾸기: 맨 앞 낱말을 "/이름 " 으로 바꾸고 선택을 기억해요(draft.edit 에 넘겨요, caret 은 입력칸 자리). */
+export function pickMacroEdit(text, c) {
+  const next = roomMacroInsert(text, c.name);
+  return { text: next.text, caret: next.caret, macroPick: roomMacroPick(c) };
+}
+
+/**
+ * 서버로 보낼 글 본문(일반 글·질문 공용). 부른 사람(멘션)은 번호로, 부른 봇은 meta.aiMentions 로 따로 보내요(본문은 잠겨 서버가 읽지 못함).
+ * 봇 호출 표기("@○○님의 봇")는 사람 멘션으로 세지 않아요. ctx: { members, meId, dm, threadId, basis(질문 스레드의 직접 답 근거), roomBot(채널 봇 상태) }
+ * 선택한 채널 봇 매크로(macroPick)는 글이 아직 그 "/이름" 으로 시작하고 매크로가 그대로 있을 때만 meta.roomMacro 로 붙여요(에이전트 매크로는 내 봇도 부름).
+ */
+export function messageRequest({ text, rawText, aiPicks, files = [], clientId, replyTo, askTo, macroPick = null }, { members = [], meId, dm = false, threadId = null, basis = null, svcBots = [], roomBot = null }) {
   const ask = askTo && !threadId;
   const bots = ask ? { ids: [], question: rawText ?? text } : botsIn({ text, rawText, aiPicks }, members, meId);
   // 부른 서비스 봇(Mac Composer 와 같은 meta.svcMentions, 서버가 "누가 부를 수 있나"를 다시 확인). 질문에는 붙이지 않아요.
   const svc = svcBotsIn({ text, rawText, askTo }, svcBots, members, threadId);
   const { mentions, mentionAll } = mentionsOf(bots.question, members, meId, { dm: !!dm });
-  const meta = {
+  const macro = !ask && !threadId && !dm ? roomMacroOf(rawText ?? text, macroPick, roomBot) : null;
+  const meta = withRoomMacro({
     ...(ask ? { needsDecision: false } : {}),
     ...(replyTo && !threadId && !ask ? { replyTo: replyTo.id } : {}),
     ...(mentionAll ? { mentionAll: true } : {}),
     ...(bots.ids.length ? { aiMentions: bots.ids } : {}),
     ...(svc.ids.length ? { svcMentions: svc.ids } : {}),
-  };
+  }, macro, meId);
   return {
     kind: ask ? 'question' : 'chat', body: text, clientId,
     ...(ask ? { targetUserId: askTo.userId } : {}),
@@ -125,7 +145,7 @@ export function roomDraft(room, userId, roomId, threadId) {
   return session.drafts.get(key);
 }
 
-const empty = () => ({ text: '', replyTo: null, askTo: null, aiPicks: [], files: [], busy: false, error: '', autoMention: null });
+const empty = () => ({ text: '', replyTo: null, askTo: null, aiPicks: [], macroPick: null, files: [], busy: false, error: '', autoMention: null });
 const NO_OUTBOX = Object.freeze([]);
 
 class Draft {
@@ -150,16 +170,17 @@ class Draft {
     this.clientId = null;
     if ('text' in patch && !('aiPicks' in patch) && patch.text !== this.state.text) patch.aiPicks = moveAiPicks(this.state.text, patch.text, this.state.aiPicks);
     if (addAiPicks?.length) patch.aiPicks = [...(patch.aiPicks ?? this.state.aiPicks), ...addAiPicks];
+    if ('text' in patch && !('macroPick' in patch)) patch.macroPick = keepMacroPick(patch.text, this.state.macroPick);
     this.update({ ...patch, error: '' });
   }
 
   async send(onSend) {
-    const { text, files, replyTo, askTo, aiPicks, busy } = this.state;
+    const { text, files, replyTo, askTo, aiPicks, macroPick, busy } = this.state;
     if (busy || (!text.trim() && !files.length) || files.some((f) => f.pending)) return;
     const clientId = this.clientId ??= crypto.randomUUID();
     this.update({ busy: true, error: '' });
     try {
-      await onSend({ text: toWire(text).trim(), rawText: text, aiPicks, files, replyTo, askTo, clientId }); // 글머리표 "• " 는 마크다운 "- " 로
+      await onSend({ text: toWire(text).trim(), rawText: text, aiPicks, macroPick, files, replyTo, askTo, clientId }); // 글머리표 "• " 는 마크다운 "- " 로
       if (this.clientId === clientId) {
         this.clientId = null;
         this.update(empty()); // 보낼 줄(outbox)은 그대로 둬요
@@ -169,6 +190,7 @@ class Draft {
           busy: false,
           text: this.state.text === text ? '' : this.state.text,
           aiPicks: this.state.text === text ? [] : this.state.aiPicks,
+          macroPick: this.state.text === text ? null : this.state.macroPick,
           replyTo: this.state.replyTo === replyTo ? null : this.state.replyTo,
           askTo: this.state.askTo === askTo ? null : this.state.askTo,
           files: this.state.files.filter((f) => !files.includes(f)),
@@ -188,11 +210,11 @@ class Draft {
    * 돌려주는 값: 보내기가 끝나면(성공·실패 모두) 풀리는 Promise.
    */
   post(makeItem, deliver) {
-    const { text, files, replyTo, askTo, aiPicks } = this.state;
+    const { text, files, replyTo, askTo, aiPicks, macroPick } = this.state;
     if ((!text.trim() && !files.length) || files.some((f) => f.pending)) return null;
-    const item = makeItem({ text: toWire(text).trim(), rawText: text, aiPicks, files, replyTo, askTo }, crypto.randomUUID()); // 글머리표 "• " 는 마크다운 "- " 로
+    const item = makeItem({ text: toWire(text).trim(), rawText: text, aiPicks, macroPick, files, replyTo, askTo }, crypto.randomUUID()); // 글머리표 "• " 는 마크다운 "- " 로
     this.clientId = null;
-    this.update({ text: '', replyTo: null, askTo: null, aiPicks: [], files: [], error: '', autoMention: null, outbox: [...this.state.outbox, item] });
+    this.update({ text: '', replyTo: null, askTo: null, aiPicks: [], macroPick: null, files: [], error: '', autoMention: null, outbox: [...this.state.outbox, item] });
     return this.deliver(item.cid, deliver);
   }
 

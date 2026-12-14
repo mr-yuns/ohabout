@@ -88,11 +88,12 @@ let koT; // 처음 쓸 때 한 번 만들어요(모듈을 읽을 때 t 를 부�
  * - 어떤 줄인지 모르는 본문(서버 새 버전)은 key 가 null 이고 저장된 본문 text 를 그대로 써요.
  * 사전을 안 거치는 쪽은 systemLine 을 쓰면 돼요. 영어 줄에는 이 파일의 한국어 문구가 쓰이지 않아요.
  * @param {{ body?: string, meta?: object, authorName?: string }} m 메시지(kind 'system')
- * @param {{ hasName?: boolean, stageLabel?: (label: string) => string }} [opts] stageLabel: 단계 이름을 보여 줄 글로 바꾸는 자리(지금은 그대로)
+ * @param {{ hasName?: boolean, stageLabel?: (label: string) => string, channel?: string, names?: (list: string[]) => string }} [opts] stageLabel: 단계 이름을 보여 줄 글로 바꾸는 자리(지금은 그대로)
+ *   channel·names: 채널 봇 글의 {channel}(채널 이름)·{name}(사람 이름들을 이은 글) 자리를 채울 값(roomBotParts)
  * - who: 이 줄에 사람이 있는지(이름 없는 오늘 글 systemText 의 who 와 같아요).
  * @returns {{ key: string | null, params: object, needsName: boolean, who: boolean, text?: string }}
  */
-export function systemRef(m, { hasName = false, stageLabel = (label) => label } = {}) {
+export function systemRef(m, { hasName = false, stageLabel = (label) => label, channel = '', names = joinNames } = {}) {
   const meta = m?.meta && typeof m.meta === 'object' ? m.meta : {};
   const body = typeof m?.body === 'string' ? m.body : '';
   const saved = LEGACY_SYSTEM_TEXT.get(body.trim()) || body;
@@ -120,6 +121,11 @@ export function systemRef(m, { hasName = false, stageLabel = (label) => label } 
       const action = ['place', 'replace', 'left'].includes(meta.action) ? meta.action : meta.byOwner || !name(meta.owner) ? 'removeOwn' : 'removeOf';
       return person(`system.serviceBot.${action}`, { bot: name(meta.bot), prev: name(meta.prev), owner: name(meta.owner) });
     }
+    // 채널 봇 글(server/src/roomBot.js): 봇 이름과 관리자가 쓴 문구(이름·채널을 채운 글). 문구를 열 수 없으면 사전의 기본 문구(event 로 정함).
+    case 'room_bot': {
+      const { bot, event, name, text } = roomBotParts(m, { channel, names });
+      return { key: 'system.roomBot.said', params: { bot, event, name, text }, needsName: false, who: false };
+    }
     default: {
       const base = KEY_BY_TEXT.get(saved);
       return base ? known(base) : raw(!ADMIN_LINES.has(saved));
@@ -131,9 +137,57 @@ export function systemRef(m, { hasName = false, stageLabel = (label) => label } 
  * 안내 줄 한 줄을 보는 사람의 언어 문장 하나로(Mac 의 <Who> 자리가 아닌 곳: 목록 미리보기·폰 말풍선).
  * @param {{ body?: string, meta?: object, authorName?: string }} m 메시지(kind 'system')
  * @param {(key: string, params?: object) => string} t 번역기
- * @param {{ name?: string, stageLabel?: (label: string) => string }} [opts] name: 사람 이름(없으면 이름 없는 문장)
+ * @param {{ name?: string, stageLabel?: (label: string) => string, channel?: string }} [opts] name: 사람 이름(없으면 이름 없는 문장), channel: 채널 이름(채널 봇 글의 {channel})
  */
-export function systemLine(m, t, { name, stageLabel } = {}) {
-  const ref = systemRef(m, { hasName: !!name, stageLabel });
+export function systemLine(m, t, { name, stageLabel, channel } = {}) {
+  const ref = systemRef(m, { hasName: !!name, stageLabel, ...roomBotFill(t, channel) });
   return ref.key ? t(ref.key, { name, ...ref.params }) : ref.text;
+}
+
+// ---------- 채널 봇 글(kind 'system', meta.event 'room_bot', server/src/roomBot.js)
+// meta.roomBot 은 내용 계층(core/content.mjs #openRoomBotPost)이 푼 값이에요: { event, item, people: [{ id, name }], botName, replyTo?, text, name?, desc?, locked? }
+// 문구 속 {name}(들어온·나간·부른 사람 이름들)·{channel}(채널 이름)을 채워요. 관리자가 한국어로 쓴 {이름}·{채널}도 같은 자리로 받아요.
+
+const ROOM_BOT_EVENTS = ['join', 'leave', 'macro'];
+const joinNames = (list) => list.filter(Boolean).join(', ');
+const ROOM_BOT_SLOT = /\{(name|channel|이름|채널)\}/g; // hangul-ok: 관리자가 쓰는 한국어 자리표시자 이름(데이터)
+const ROOM_BOT_NAME_SLOTS = new Set(['name', '이름']); // hangul-ok: 같은 자리표시자 이름(데이터)
+/** 채널 봇 문구의 자리표시자 채우기: {name}·{이름} → 사람 이름들, {channel}·{채널} → 채널 이름 */
+export const fillRoomBotText = (text, { name = '', channel = '' } = {}) => String(text ?? '').replace(ROOM_BOT_SLOT, (_, slot) => (ROOM_BOT_NAME_SLOTS.has(slot) ? name : channel));
+
+/** 보는 사람의 번역기로 채널 봇 글의 이름·채널 자리를 채울 값(systemLine·roomBotPost 가 같이 씀) */
+function roomBotFill(t, channel) {
+  return {
+    channel: String(channel ?? '').trim() || t('system.roomBot.thisChannel'),
+    names: (list) => t('system.roomBot.names', { names: list.map((x) => x || t('common.deletedAccount')) }),
+  };
+}
+
+/**
+ * 채널 봇 글의 재료: { event, bot(관리자가 정한 이름, 비면 ''), name(사람 이름들을 이은 글), text(채운 문구, 열 수 없으면 ''), macro(매크로 이름), replyTo, people }
+ * @param {{ meta?: object }} m 메시지(kind 'system', meta.event 'room_bot')
+ * @param {{ channel?: string, names?: (list: string[]) => string }} [opts]
+ */
+export function roomBotParts(m, { channel = '', names = joinNames } = {}) {
+  const rb = m?.meta?.roomBot && typeof m.meta.roomBot === 'object' ? m.meta.roomBot : {};
+  const event = ROOM_BOT_EVENTS.includes(rb.event) ? rb.event : 'macro';
+  const people = (Array.isArray(rb.people) ? rb.people : []).map((p) => String(p?.name ?? '').trim());
+  const name = people.length ? names(people) : '';
+  const text = !rb.locked && typeof rb.text === 'string' && rb.text.trim() ? fillRoomBotText(rb.text.trim(), { name, channel }) : '';
+  return { event, bot: String(rb.botName ?? '').trim(), name, text, macro: typeof rb.name === 'string' ? rb.name : '', replyTo: Number.isSafeInteger(rb.replyTo) ? rb.replyTo : null, people: Array.isArray(rb.people) ? rb.people : [] };
+}
+
+/**
+ * 채널 안에 그릴 채널 봇 글(Mac·폰 같음): { botName, named(관리자가 이름을 정함), text, event, macro, replyTo, caller }
+ * text 는 관리자가 쓴 문구를 채운 글이고, 열 수 없으면 사전의 기본 문구(입장 인사·나감 문구·매크로)예요.
+ * @param {{ meta?: object }} m 메시지
+ * @param {(key: string, params?: object) => string} t 보는 사람의 번역기
+ * @param {{ channel?: string }} [opts] channel: 채널 이름(문구의 {channel})
+ */
+export function roomBotPost(m, t, { channel } = {}) {
+  const parts = roomBotParts(m, roomBotFill(t, channel));
+  return {
+    botName: parts.bot || t('system.roomBot.name'), named: !!parts.bot, text: t('system.roomBot.text', { event: parts.event, name: parts.name, text: parts.text }),
+    event: parts.event, macro: parts.macro, replyTo: parts.replyTo, caller: parts.event === 'macro' ? (String(parts.people[0]?.name ?? '').trim() || t('common.deletedAccount')) : '',
+  };
 }
