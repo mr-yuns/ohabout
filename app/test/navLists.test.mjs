@@ -44,7 +44,8 @@ test('알림 종 단추의 수: 알림 목록에 보이는 줄과 같은 것(내
   assert.equal(alertsCount({ turn: 1, threads: null }), 1, '처음 읽는 중(null)은 0');
   // App: 막대의 수는 목록과 같은 자료(lib/useAlertSources.js)로 세요. 최근 알림의 새 알림 점은 없어요.
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /alertsCount=\{alertsCount\(\{ turn: turns\.count, svcAsks: svc\.enabled \? svc\.counts\.asks : 0, threads: alertThreads\.items, agents: alertAgents \}\)\}/); // 위 막대 종 단추의 배지
+  assert.match(app, /const alertsTotal = alertsCount\(\{ turn: turns\.count, svcAsks: svc\.enabled \? svc\.counts\.asks : 0, threads: alertThreads\.items, agents: alertAgents \}\);/);
+  assert.match(app, /alertsCount=\{alertsTotal\}/); // 위 막대 종 단추의 배지(빈 오른쪽 칸 안내도 같은 수, U-018)
   assert.match(app, /threads: alertThreads, agents: alertAgents, onAgent:/);
   assert.doesNotMatch(app, /setNotices|alertsDot|noticeSeen/);
 });
