@@ -71,3 +71,15 @@ test('AI sharing scope, exceptions and revocation are public in both languages',
   assert.match(en, /Direct messages and permission/);
   assert.match(en, /Settings › AI sharing permissions/);
 });
+
+test('public notices distinguish APNs metadata, login history, game state and mobile feedback', async (t) => {
+  const base = await web(t, { supportEmail: 'help@example.com' });
+  const ko = await (await fetch(base + '/ko/privacy')).text();
+  const en = await (await fetch(base + '/privacy')).text();
+  for (const value of ['APNs', '발신자 이름', '알림 세션', 'iPhone에서 메시지 본문을 열어', '로그인 IP', '마지막 로그인 기록부터 90일', '게임 진행', 'iOS 버전']) {
+    assert.ok(ko.includes(value), value);
+  }
+  for (const value of ['APNs', 'sender name', 'notification session', 'prepares the preview on your device', 'IP address', '90-day period', 'game state', 'iOS version']) {
+    assert.ok(en.includes(value), value);
+  }
+});
