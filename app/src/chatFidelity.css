@@ -167,7 +167,7 @@
 .pick-list.compact { max-height: 188px; }
 
 /* U-037: 프로필 창 발판 왼쪽 ⋯(사람 동작), 이름을 찾는 동안의 뼈대 */
-.profile-dialog .modal-foot .profile-more { margin-right: auto; }
+.profile-dialog .modal-foot > .profile-more, .profile-dialog .modal-foot > :has(> .profile-more) { margin-right: auto; } /* IconButton 은 말풍선(Tip) 감싸개 안에 있어요 */
 .profile-card-name .profile-sk-name { display: block; width: 120px; height: 18px; border-radius: var(--r-chip); }
 .profile-lines .profile-sk-line { display: block; width: 70%; height: 14px; border-radius: var(--r-chip); }
 .profile-lines .profile-sk-line + .profile-sk-line { width: 52%; }
