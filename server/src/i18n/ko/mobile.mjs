@@ -18,7 +18,6 @@ export default {
     unknown: '봇의 플랫폼을 확인할 수 없어 보내지 않았어요. 봇 소유자와 설정을 확인해 주세요.',
   },
   aiPermissions: {
-    autoSave: '내 계정의 동의 설정은 변경 즉시 저장돼요.',
     dmGame: '다이렉트 메시지 게임 출제와 판정',
     scope: '허용할 범위',
     revokeAll: '모두 철회',
@@ -211,6 +210,9 @@ export default {
     emptyThreads: '불러온 메시지에는 스레드가 없어요.',
   },
   roomSettings: {
+    consentWhere: '설정 › 에이전트 전송 동의에서 바꿔요',
+    saveScope: '[저장]은 위의 이름·설명·공개 범위·종류·진행 단계·봇 지침에 적용돼요.',
+    autoSaved: '바로 저장돼요',
     moveUp: '{n}번째 단계를 위로',
     moveDown: '{n}번째 단계를 아래로',
     rolePh: '직접 입력',

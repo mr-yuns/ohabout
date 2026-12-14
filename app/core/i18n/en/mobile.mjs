@@ -18,7 +18,6 @@ export default {
     unknown: 'Nothing was sent because the platform for this bot could not be verified. Check the bot owner and settings.',
   },
   aiPermissions: {
-    autoSave: 'Changes to your sharing permissions are saved immediately.',
     dmGame: 'Game creation and judging in direct messages',
     scope: 'Permission to grant',
     revokeAll: 'Revoke all',
@@ -210,6 +209,9 @@ export default {
     emptyThreads: 'No threads in the loaded messages.',
   },
   roomSettings: {
+    consentWhere: 'Change it in Settings › AI sharing permissions',
+    saveScope: 'Save applies to the name, description, visibility, type, stages and bot guide above.',
+    autoSaved: 'Saves right away',
     moveUp: 'Move stage {n} up',
     moveDown: 'Move stage {n} down',
     rolePh: 'Type a role',
