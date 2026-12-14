@@ -1,4 +1,4 @@
-import { useBotConsent } from './components/BotConsent.jsx';
+import { ConsentRooms, useBotConsent } from './components/BotConsent.jsx';
 import { BRAND_NAME } from '../core/brand.mjs';
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
 import { EXT_ACT_DONE, extActLoop } from './lib/svcText.js';
@@ -3853,6 +3853,7 @@ export default function App() {
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
     threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll } : null;
   return (
+    <ConsentRooms.Provider value={{ rooms, spaces, active: snap?.room, spaceId: space?.id }}>
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
       shown={config.windowRoomId ? !!homeShown : view.agent} onCollapse={view.show === 'both' ? () => workCtl.hide('agent') : null}>
     <div className={`app${list === 'svcbot' ? ' svc-view' : ''}${boardOn ? ' home-view' : ''}${prefs.compactChat ? ' compact-chat' : ''}${config.windowRoomId ? ' popout' : ''}${!config.windowRoomId && sideHidden ? ' side-hidden' : ''}${sideMotion ? ' list-moving' : ''}${view.show === 'both' ? ` work-both first-${view.first}${view.dir === 'rows' ? ' work-rows' : ''}` : ''}`} style={{ '--ovl-w': `${layout.overlay}px`, '--side-w': `${sideColW}px`, '--work-a': workRatio(workDrag ?? view.ratio, ...workSize(view)), '--work-b': 1 - workRatio(workDrag ?? view.ratio, ...workSize(view)),
@@ -4342,5 +4343,6 @@ export default function App() {
       {listToggle && <div className="list-toggle">{listToggle}</div>}
     </div>
     </TerminalWorkspace>
+    </ConsentRooms.Provider>
   );
 }

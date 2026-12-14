@@ -5,12 +5,13 @@ import { cleanTheme } from '@core/settings.mjs';
 import { PHONE_FLOWS } from '@core/onboarding.mjs';
 import { MBrand, MSpin } from './Auth.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, AvatarColors, errorText, putPhoto } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, errorText, putPhoto } from './parts.jsx';
+import AiConsentSettings from './AiConsentSettings.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { haptic } from './haptics.js';
 import './setupm.css';
 
-// 폰의 처음 설정: 알림 안내(왜 필요한지 먼저 보이고, [알림 켜기]를 누르면 그때 iOS 권한 창) → 프로필 → 화면 → 알림(1/3~3/3).
+// 폰의 처음 설정: 알림 안내(왜 필요한지 먼저 보이고, [알림 켜기]를 누르면 그때 iOS 권한 창) → 프로필 → 화면 → 알림 → 에이전트 동의(선택).
 // 새 폰에서 이미 끝낸 계정이면 알림 안내만(flow 'device'). 프로필·화면은 계정에 저장해 Mac 과 함께 써요. 판단은 core/onboarding.mjs, 진행 기록은 MobileApp.jsx.
 const modes = (t) => [['system', t('mobile.setup.sysMode'), 's'], ['light', t('settings.mode.light'), 'l'], ['dark', t('settings.mode.dark'), 'd']];
 const demo = (t) => [[t('onboarding.pv.lunch'), t('mobile.setup.demoMsg1'), t('mobile.setup.ago3')], [t('settings.look.room'), t('mobile.setup.demoMsg2'), t('auth.brand.oneMinAgo')], ['Claude Code', t('mobile.setup.demoMsg3'), t('onboarding.pv.now')]];
@@ -18,7 +19,7 @@ const bullets = (t) => [['at', 't0', t('mobile.setup.bul1'), t('mobile.setup.bul
 const permSub = (t) => ({ prompt: t('mobile.setup.permPrompt'), denied: t('mobile.setup.permDenied') });
 const accountTone = (id) => (Number(id) || 0) % 6;
 
-export default function Setup({ room, push, user, shared, setShared, flow, step, onUser, onProgress, onFinish, toast }) {
+export default function Setup({ room, rooms, spaces, spaceId, listError, reloadList, push, user, shared, setShared, flow, step, onUser, onProgress, onFinish, toast }) {
   const { t } = useT();
   const list = PHONE_FLOWS[flow] || PHONE_FLOWS.full;
   const [state, setState] = useState(() => ({ i: Math.max(0, list.indexOf(step)), name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, busy: '', error: '', prefs: null }));
@@ -27,8 +28,9 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
   const [pickPhoto, photoNode] = usePhotoPicker({ onPick: (photo) => patch({ photo, error: '' }), onError: (error) => patch({ error }) });
   const [perm, setPerm] = useState(push?.permission || '');
   useEffect(() => { setPerm(push?.permission || ''); return push?.watch?.((_, p) => setPerm(p || '')); }, [push]);
+  const [savingConsent, setSavingConsent] = useState(false);
   const key = list[state.i] || list[0];
-  const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3
+  const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3, 동의 4
   const theme = cleanTheme(shared?.theme);
   const toneNow = state.tone ?? accountTone(user?.id);
   const name = state.name.trim() || user?.name || t('settings.users.me');
@@ -102,13 +104,13 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
   );
 
   const bars = (
-    <div className="step"><span className="bars">{[1, 2, 3].map((n) => <i key={n} className={n <= k ? 'on' : ''} />)}</span><span>{t('mobile.setup.stepN', { k })}</span></div>
+    <div className="step"><span className="bars">{list.slice(1).map((step, i) => <i key={step} className={i < k ? 'on' : ''} />)}</span><span>{t('mobile.setup.stepN', { k, total: list.length - 1 })}</span></div>
   );
   return (
-    <main className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k })}>
+    <main className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k, total: list.length - 1 })}>
       <div className="top" style={{ justifyContent: 'space-between' }}>
-        {state.i > 1 ? <button type="button" className="icon-btn m-backb" aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
-        <button type="button" className="m-link" style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('bots.tf.skip')}</button>
+        {state.i > 1 ? <button type="button" className="icon-btn m-backb" disabled={savingConsent} aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
+        <button type="button" className="m-link" disabled={savingConsent} style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('bots.tf.skip')}</button>
       </div>
       {bars}
       {key === 'profile' && <>
@@ -148,8 +150,14 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
           <div className="m-grp" style={{ marginTop: 14 }}><Row title={t('mobile.me.pushDefer')} sub={t('mobile.me.pushDeferHint')} on={state.prefs.deferToMac} onChange={(v) => savePrefs({ deferToMac: v })} /></div>
         </>}
       </>}
+      {key === 'consent' && <>
+        <h1>{t('composer.consent.heading')}</h1>
+        <p className="lead">{t('mobile.setup.consentLead')}</p>
+        {listError ? <p className="m-err" role="alert">{listError} <Busy className="link-btn" onClick={reloadList}>{t('common.retry')}</Busy></p> :
+          <AiConsentSettings session={room} user={user} rooms={rooms} spaces={spaces} spaceId={spaceId} workspaceOnly onSaving={setSavingConsent} />}
+      </>}
       <div className="grow" />
-      <button type="button" className={`btn primary lg wide${state.busy === 'profile' ? ' busy' : ''}`} disabled={key === 'profile' && !state.name.trim()} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'notify' ? t('onboarding.start') : t('bots.svcGg.next')}</button>
+      <button type="button" className={`btn primary lg wide${state.busy === 'profile' ? ' busy' : ''}`} disabled={savingConsent || (key === 'profile' && !state.name.trim())} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'consent' ? t('onboarding.start') : t('bots.svcGg.next')}</button>
     </main>
   );
 }

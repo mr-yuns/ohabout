@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installConsent } from '../src/ui/aiConsent.js';
+import { installConsent, postActivity, requestGameConsent } from '../src/ui/aiConsent.js';
 
 const grant = { scope: 'ask', provider: 'codex', roomId: null };
 function setup() {
@@ -13,7 +13,7 @@ function setup() {
     },
   };
   room.stop = installConsent(room, 14, (prompt) => {
-    if (prompt) { room.prompts++; room.answer = prompt.answer; }
+    if (prompt) { room.prompts++; room.answer = prompt.answer; room.continueGame = prompt.continueGame; }
   }, () => { room.failed = true; });
   return room;
 }
@@ -57,4 +57,102 @@ test('invalid scope, missing provider and server failure deny access', async () 
   assert.equal(await r.requestAiConsent([grant]), false);
   assert.equal(r.failed, true);
   assert.equal(r.prompts, 0);
+});
+
+test('game scope is room-only and independent of channel context and bot consent', async () => {
+  const r = setup();
+  for (const roomId of [null, 0, -1, '1']) {
+    assert.equal(await r.requestAiConsent([{ ...grant, roomId, scope: 'game' }]), false);
+  }
+  for (const scope of ['context', 'bot', 'game']) {
+    const request = r.requestAiConsent([{ ...grant, scope, roomId: 1 }]);
+    await tick();
+    r.answer(true);
+    assert.equal(await request, true);
+  }
+  assert.equal(r.prompts, 3);
+  r.stop();
+});
+
+test('game creation and moves prompt once per room and referee platform, including replacement and resume', async () => {
+  const r = setup();
+  const members = [{ userId: 4, ai: 'codex' }, { userId: 5, ai: 'claude' }];
+  const game = { roomId: 3, referee: { userId: 4, ai: 'codex' } };
+  const request = (path, body, g = game) => requestGameConsent(r, g, path, body, members);
+  for (const [path, body, g] of [
+    ['create', null, { roomId: 3, referee: 4 }],
+    ['referee', { userId: 5 }],
+    ['resume', null, { ...game, roomId: 7 }],
+  ]) {
+    const pending = request(path, body, g);
+    await tick();
+    assert.equal(r.continueGame, path !== 'resume');
+    r.answer(true);
+    assert.equal(await pending, true);
+  }
+  for (const action of ['join', 'start', 'move', 'resume']) assert.equal(await request(action, { kind: 'word' }), true);
+  assert.equal(r.prompts, 3);
+  assert.equal(r.writes, 3);
+  r.stop();
+});
+
+test('declining or missing a referee still posts the ordinary game, never authorizes a provider', async () => {
+  const posts = [], notices = [];
+  const room = { epoch: 1, user: { id: 4 }, requestAiConsent: async () => false, api: (...args) => posts.push(args) };
+  const body = { kind: 'chat', body: '', game: { type: 'wordchain', referee: 4 } };
+  for (const members of [[], [{ userId: 4, ai: 'codex' }]]) {
+    assert.equal(await postActivity(room, 3, body, members, (text) => notices.push(text)), false);
+    assert.deepEqual(posts.at(-1), ['POST', '/api/rooms/3/messages', body]);
+  }
+  assert.equal(notices.length, 2);
+  room.requestAiConsent = async () => { room.epoch++; return false; };
+  await assert.rejects(postActivity(room, 3, body, [{ userId: 4, ai: 'codex' }]));
+  assert.equal(posts.length, 2);
+});
+
+test('manual judging, end, votes and non-AI games skip consent', async () => {
+  const r = { requestAiConsent: () => { throw Error('unexpected'); } };
+  const game = { roomId: 2, referee: { ai: 'codex' } };
+  for (const path of ['leave', 'human', 'cancel', 'end']) assert.equal(await requestGameConsent(r, game, path), true);
+  for (const kind of ['vote', 'skip', 'night']) assert.equal(await requestGameConsent(r, game, 'move', { kind }), true);
+  assert.equal(await requestGameConsent(r, { roomId: 2 }, 'join'), true);
+});
+
+test('an explicit workspace decision is limited to the current channel, provider and purpose', async () => {
+  for (const scope of ['game', 'bot', 'workspace', 'service', 'context']) {
+    const target = { id: 3, spaceId: 8 };
+    let answer, defaultSpaceId;
+    const writes = [];
+    const r = { epoch: 1, user: { id: 14 }, api(method, path, body) {
+      if (method === 'PUT') writes.push(body);
+      return { grants: writes.map((g) => ({ ...g, roomIds: [3, 6] })) };
+    } };
+    const stop = installConsent(r, 14, (p) => { answer = p?.answer; defaultSpaceId = p?.defaultSpaceId; }, assert.fail, () => target);
+    const item = { provider: 'codex', scope, roomId: 3, version: 1 };
+    for (const [dm, spaceId, expected] of [[true, 8, false], [false, 9, false], [false, 8, scope !== 'context']]) {
+      target.dm = dm;
+      const request = r.requestAiConsent([item]);
+      await tick();
+      assert.equal(defaultSpaceId, !dm && scope !== 'context' ? 8 : null);
+      assert.equal(writes.length, 0);
+      answer({ spaceId });
+      assert.equal(await request, expected);
+    }
+    if (scope === 'context') assert.deepEqual(writes, []);
+    else {
+      assert.deepEqual(writes, [{ spaceId: 8, scope, provider: 'codex', version: 1, allowed: true }]);
+      assert.equal(await r.requestAiConsent([{ ...item, roomId: 6 }]), true);
+    }
+    stop();
+  }
+});
+
+test('closing the game sheet cancels creation instead of treating dismissal as manual play', async () => {
+  const r = setup();
+  const p = postActivity(r, 3, { game: { type: 'wordchain', referee: 4 } }, [{ userId: 4, ai: 'codex' }]);
+  await tick();
+  r.answer(null);
+  await assert.rejects(p);
+  assert.equal(r.writes, 0);
+  r.stop();
 });

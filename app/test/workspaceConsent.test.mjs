@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer } from 'vite';
+import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
+
+const spaces = [{ id: 42, name: 'Team' }, { id: 57, name: 'Other' }];
+const rooms = [
+  { id: 3, title: 'Docs', spaceId: 42, joined: true },
+  { id: 4, title: 'Design', spaceId: 42, joined: true },
+  { id: 5, title: 'Other workspace', spaceId: 57, joined: true },
+  { id: 6, title: 'Unjoined', spaceId: 42, joined: false },
+  { id: 7, title: 'Direct', spaceId: 42, joined: true, dm: { userId: 9 } },
+  { id: 8, title: 'Archive', spaceId: 42, joined: true, archived: true },
+];
+const grants = ['bot', 'service', 'game', 'workspace'].map(scope => ({
+  version: 1, scope, provider: 'codex', spaceId: 42, roomIds: [3, 4],
+}));
+const states = (markup) => [...markup.matchAll(/role="switch"[^>]*aria-checked="(true|false)"/g)].map(m => m[1] === 'true');
+
+test('workspace hierarchy follows saved choices across settings and channel screens', async (t) => {
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  t.after(() => server.close());
+  const { default: WorkspaceConsent, ProviderPicker } = await server.ssrLoadModule('/src/components/WorkspaceConsent.jsx');
+  const { workspaceConsentUi: ui } = await server.ssrLoadModule('/src/components/WorkspaceConsentMac.jsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/lib/i18n.jsx');
+  const render = (props = {}, locale = 'en') => renderToStaticMarkup(React.createElement(I18nProvider, { locale },
+    React.createElement(WorkspaceConsent, { ui, spaces, rooms, grants, onChange: assert.fail, ...props })));
+
+  const selection = renderToStaticMarkup(React.createElement(ProviderPicker, {
+    ui, selected: ['claude', 'codex'], onChange: assert.fail,
+  }));
+  assert.match(selection, /Anthropic/);
+  assert.match(selection, /OpenAI/);
+  assert.deepEqual(states(selection), []);
+  const allPlatforms = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
+    React.createElement(ProviderPicker, { ui, selected: CHAT_PLATFORM_IDS, onChange: assert.fail })));
+  assert.ok(allPlatforms.includes('Sharing available on ' + CHAT_PLATFORM_IDS.length + ' of ' + AGENT_PLATFORMS.length));
+  assert.ok(allPlatforms.includes('All ' + CHAT_PLATFORM_IDS.length + ' eligible platforms selected'));
+  const full = render();
+  assert.deepEqual(states(full), [true, true, true]);
+  assert.match(full, /OpenAI/);
+  assert.match(full, /All channels/);
+  assert.deepEqual(states(render({ grants: grants.map((g) => ({ ...g, spaceId: 57 })) })), [false, false, false]);
+  assert.doesNotMatch(full, /Other workspace|Unjoined|>Direct<|Archive/);
+  const retained = grants.map(({ spaceId, roomIds, ...grant }) => ({ ...grant, roomId: 4 }));
+  const partial = render({ grants: retained });
+  assert.deepEqual(states(partial), [false, false, true]);
+  assert.match(partial, /1 \/ 2/);
+  assert.deepEqual(states(render({ roomId: 4, grants: retained, spaceId: 57 })), [false, true, false]);
+  assert.deepEqual(states(render({ grants: [], spaceId: 57 })), [false, false]);
+  const partialScope = render({ grants: [grants[0]] });
+  assert.deepEqual(states(partialScope), [false, false, false]);
+  assert.match(partialScope, /Partial: 2/);
+  assert.deepEqual(states(render({ roomId: 7 })), []);
+  assert.deepEqual(states(render({ roomId: 8 })), []);
+  assert.deepEqual(states(render({ grants: [], rooms: [] }, 'ko')), [false]);
+  assert.deepEqual(states(render({ grants: [], rooms: [], spaces: [] })), []);
+  assert.equal((render({ busy: true }).match(/role="switch"[^>]*disabled/g) || []).length, 3);
+});

@@ -10,6 +10,7 @@ import { LADDER_ROWS, shuffled } from '../../core/ladder.mjs';
 import { secureRandom } from '../lib/ladder.js';
 import { PollCard, PollDialog } from './Poll.jsx';
 import { LadderCard, LadderDialog } from './Ladder.jsx';
+import { useBotConsent } from './BotConsent.jsx';
 import { GameCard, GameIcon, GameSetupDialog } from './Game.jsx';
 import { gameName } from '../lib/gameNames.js';
 import { setupFromDraft } from '../lib/games.js';
@@ -37,6 +38,7 @@ export default function ActivityPreview({ proposal, post, sourceId, revision = 0
   const [ladder] = useState(() => (kind === 'ladder' ? previewLadder(draft) : null));
   const clientId = activityClientId(sourceId, revision);
   const canPost = !!post;
+  const consent = useBotConsent(JSON.stringify([meId, roomId, clientId]));
   // 이미 올린 제안인지 서버의 전송 기록으로 확인합니다(목록을 다시 그리거나 앱을 다시 열어도 [올리기]가 살아나지 않게).
   useEffect(() => {
     if (!kind || !canPost || !roomId || !window.room?.api) return undefined;
@@ -60,6 +62,7 @@ export default function ActivityPreview({ proposal, post, sourceId, revision = 0
     sending.current = true;
     setError('');
     try {
+      if (activity.game?.referee && await consent.game({ ...activity.game, roomId }, 'create', null, members, setError) === null) return;
       await post({ kind: 'chat', body: '', ...activity, clientId });
       setPosted(true);
     } catch (cause) {
@@ -76,6 +79,7 @@ export default function ActivityPreview({ proposal, post, sourceId, revision = 0
   return (
     <div className={`activity-proposal${posted ? ' posted' : ''}`} data-kind={kind}>
       {/* 카드 머리 한 줄: 종류와 상태('투표 · 초안', '사다리 게임 · 미리보기', '✓ 올렸어요'). 예전에는 위 알약·카드 안 표시·카드 밖 단추로 흩어져 있었습니다. */}
+      {consent.dialog}
       <div className="activity-proposal-label">
         {poll ? <Icon.Poll size={13} /> : game ? <GameIcon type={draft.type} size={13} /> : <Icon.Ladder size={13} />}<b>{poll ? t('misc.act.poll') : game ? gameName(draft.type) : t('misc.act.ladder')}</b>
         <span className="activity-proposal-state">{posted ? <><Icon.Check size={12} />{t('misc.act.posted')}</> : incomplete ? t('misc.act.draft') : t('misc.act.preview')}</span>

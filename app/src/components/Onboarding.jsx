@@ -4,6 +4,7 @@ import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
 import AgentIcon from './AgentIcon.jsx';
+import { WorkspaceConsentButton } from './BotConsentSettings.jsx';
 import { Mark } from './authParts.jsx';
 import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
@@ -190,6 +191,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
   // ---- 그만두기
   const askQuit = () => { if (!st.quit) patch({ quit: true }); };
   const onKey = (e) => {
+    if (!e.currentTarget.contains(e.target)) return;
     if (st.quit) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onQuit?.(key); } return; } // 그만두기 확인 창이 떠 있으면 ⌘↵ 는 [그만두기]
     if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (e.target?.dataset?.o === 'q' && st.q) { patch({ q: '' }); return; } askQuit(); }
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); next(); }
@@ -221,6 +223,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
               {key === 'profile' && <ProfileStep st={st} patch={patch} name={name} onPhoto={pickPhoto} user={user} toneNow={toneNow} />}
               {key === 'look' && <LookStep st={st} setLook={setLook} />}
               {key === 'agents' && <AgentsStep st={st} patch={patch} catalog={catalog} terms={terms} statusOf={statusOf} canAll={canAll} connect={connect} disconnect={disconnect} login={login} connectAll={connectAll} onRescan={() => { patch({ scan: 'idle', q: '' }); }} />}
+              {key === 'agents' && <WorkspaceConsentButton />}
               {key === 'bot' && <BotStep st={st} patch={patch} connected={connected} platNow={platNow} name={name} onOthers={setOthers} onGoAgents={() => go(F.indexOf('agents'))} hasAgents={F.includes('agents')} onReplay={() => setTick((n) => n + 1)} />}
               {key === 'notify' && <NotifyStep st={st} patch={patch} toggle={toggleNotify} test={sendTest} setHours={setHours} onDock={(v) => { patch({ dock: v }); onPrefs?.({ dockBadge: v }); }} />}
               {key === 'done' && <DoneStep st={st} F={F} go={go} connected={connected} platNow={platNow} name={name} botName={botName} />}

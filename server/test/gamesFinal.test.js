@@ -1,6 +1,7 @@
 // 대화방 게임 마무리 단계(서버): 시작 권한(연 사람이 [나가기]로 빠지면 남은 첫 참가자, 참가하지 않은 심판 주인), 구슬 경주 준비 카드 30분 취소,
 // 가위바위보 2명이 모인 뒤 15초 자동 시작(마지막 참가자의 salt), 심판 판정 상한(게임당 → 일을 보내지 않고 멈춤 'limit', 시간당 한도는 없음),
 // 한 주인의 여러 Mac 가운데 한 대만 일 맡기(judge-claim).
+import { gameConsent } from './support/gameConsent.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -55,6 +56,7 @@ before(async () => {
   T.room = (await call('POST', '/api/rooms', { title: '마무리', visibility: 'private', invite: [{ userId: ID.back }, { userId: ID.pub }] }, T.plan)).room.id;
   await call('POST', `${R()}/join`, { role: '', ai: 'claude' }, T.plan);
   await call('POST', `${R()}/join`, { role: '', ai: 'codex' }, T.back);
+  await gameConsent(call, T.room, [T.plan, T.back, T.pub], ['claude', 'codex']);
 });
 after(() => srv.close?.());
 

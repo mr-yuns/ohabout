@@ -2207,8 +2207,10 @@ export class Orchestrator extends EventEmitter {
       if (out.blocked) appLog.warn('ai', `게임 심판: 답에서 비밀값 모양을 가렸어요 (대화 ${roomId} · ${out.logKinds.join(', ')})`); // hangul-ok: 이 Mac 의 기록(appLog)
       return { ...r, text: out.text };
     };
-    const run = ({ ai, prompt, system, signal }) => {
-      const kind = ai === 'codex' || ai === 'claude' || isAcpPlatform(ai) ? ai : this.roomAi.get(roomId);
+    const ownerId = this.me.id;
+    const epoch = this.epoch;
+    const run = ({ ai: kind, prompt, system, signal }) => {
+      if (this.me?.id !== ownerId || this.epoch !== epoch || signal.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       if (kind !== 'claude' && kind !== 'codex' && !isAcpPlatform(kind)) throw friendly(t('notes.local.orch.refereeBotOff', { room: roomKind(this.roomDm(roomId)) || '' }));
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
       // 도구 없는 일회용 실행(요약과 같음): 기록 파일·세션을 남기지 않아요. 진행 조각(onProgress·onPart)도 받지 않아요.
@@ -2223,7 +2225,7 @@ export class Orchestrator extends EventEmitter {
     // device: 같은 주인의 다른 Mac 과 일을 나눠 맡는 표시(서버 judge-claim). 한 대만 AI 를 돌려요.
     // allowed: 일을 받을 때마다 이 대화의 "다른 사람이 내 봇 부르기"(대화 값 → 설정 기본값)를 다시 봐요(꺼져 있으면 AI 를 돌리지 않음, 내가 직접 정한 판은 예외).
     // 서버도 같은 값으로 일을 보내지 않아요(games.js jobBlocked). 여기서는 한 번 더 막아요.
-    runRefereeJob({ api: (...a) => this.conn.api(...a), run, fence, roomId, gameId, signal: ac.signal, device: this.deviceId || '', allowed: () => this.botOthersAllowedFresh(roomId) })
+    runRefereeJob({ api: (...a) => this.conn.api(...a), run, fence, roomId, gameId, ownerId, signal: ac.signal, device: this.deviceId || '', allowed: () => this.botOthersAllowedFresh(roomId) })
       .catch((e) => appLog.warn('ai', `게임 심판 일을 처리하지 못했어요 (${String(data?.task || '').slice(0, 20)})`, { code: e?.code || '', message: ac.signal.aborted ? '시간 초과' : '' })) // hangul-ok: 이 Mac 의 기록(appLog)
       .finally(() => {
         clearTimeout(timer);

@@ -43,7 +43,7 @@
 //   45초 안에 판정이 없으면 마감에서 멈춤(paused). 일을 낼 때 심판 Mac 이 꺼져 있으면 3초 뒤 바로 멈춰요(수 기록 data.refereeOff).
 // 이벤트: game.updated(카드를 받을 수 있는 방 구성원 모두, 공개 상태) · game.private(본인만, { gameId, v, view, secrets }) · game.judge(심판만)
 import crypto from 'node:crypto';
-import { advance, canStartGame, COMMIT_RE, gameModule, GAMES_PER_ROOM, LIVE_STATUSES, SALT_RE, seedHashOf, seedRevealed } from './games/index.mjs';
+import { advance, canStartGame, COMMIT_RE, gameAuthors, gameModule, GAMES_PER_ROOM, LIVE_STATUSES, SALT_RE, seedHashOf, seedRevealed } from './games/index.mjs';
 import { HELD_PAUSES, JUDGE_GAME_MAX, JUDGE_MS } from './games/judge.mjs';
 import { makeRand } from './games/random.mjs';
 import { botOthersOf } from './userSettings.mjs';
@@ -150,7 +150,7 @@ const trFor = (locale) => {
 };
 
 export function createGames(d) {
-  const { db, tx, now, HttpError, auth, visibleRoom, requireMember, requireWritable, canRead, readersOf, sendTo, afterCommit, isDm, q, logLine, errInfo, rateLimit, CLIENT_ID_RE, notifyGameTurn = null, macOnline = null, recordBotCalls = null } = d;
+  const { db, gameAllowed, tx, now, HttpError, auth, visibleRoom, requireMember, requireWritable, canRead, readersOf, sendTo, afterCommit, isDm, q, logLine, errInfo, rateLimit, CLIENT_ID_RE, notifyGameTurn = null, macOnline = null, recordBotCalls = null } = d;
   /** 규칙 모듈의 안내 문구로 오류를 만들어요(문제가 없으면 null). make(tr): 번역 함수 tr 로 만든 문구 */
   const problemError = (status, code, make) => {
     const text = make(trFor('ko'));
@@ -197,6 +197,8 @@ export function createGames(d) {
         AND NOT EXISTS (SELECT 1 FROM game_judge_runs r WHERE r.game_id = m.game_id AND r.user_id = m.user_id AND r.job_id = json_extract(m.data, '$.job'))) AS n`),
     runOf: db.prepare('SELECT 1 AS ok FROM game_judge_runs WHERE game_id = ? AND job_id = ? AND user_id = ?'),
     addRun: db.prepare('INSERT OR IGNORE INTO game_judge_runs (game_id, job_id, user_id, created_at) VALUES (?, ?, ?, ?)'),
+    hiddenBy: db.prepare("SELECT user_id FROM game_moves WHERE game_id = ? AND kind = 'hidden' ORDER BY seq DESC LIMIT 1"),
+    activity: db.prepare('SELECT client_id FROM message_client_receipts WHERE first_id = ? AND user_id = ? AND room_id = ?'),
     lastReferee: db.prepare("SELECT user_id FROM game_moves WHERE game_id = ? AND kind = 'referee' ORDER BY seq DESC LIMIT 1"),
     liveOfRoom: db.prepare("SELECT * FROM games WHERE room_id = ? AND status IN ('open', 'running', 'paused') ORDER BY message_id"),
     idsOfRoom: db.prepare('SELECT message_id FROM games WHERE room_id = ?'),
@@ -230,6 +232,7 @@ export function createGames(d) {
     return {
       id: row.message_id, roomId: row.room_id, type: row.type, status: row.status, phase: row.phase, v: row.v, turnSeq: row.turn_seq,
       deadline: row.deadline_at || null, createdBy: row.created_by, referee: row.referee_id ? { userId: row.referee_id, ai: row.referee_ai || null } : null,
+      ...(live(row) && state.job && !consentingAuthors(row, { ...g, hidden: parse(row.hidden, null) }) ? { consentRequired: true } : {}),
       config: g.config, state: mod ? mod.publicView(state) : {}, waiting: row.status === 'running' && mod ? mod.waiting(g) : [],
       players: players.map((p) => ({ userId: p.user_id, seat: p.seat })), min: mod?.minPlayers ?? 1, max: mod?.maxPlayers ?? 1, simultaneous: !!mod?.simultaneous,
       seedHash: row.seed_hash, ...(row.salt ? { salt: row.salt } : {}),
@@ -325,7 +328,7 @@ export function createGames(d) {
     const current = g$.game.get(row.message_id);
     const refereeId = current.referee_id;
     // 일을 보내지 않을 까닭(판정 한도·심판 허용 꺼짐·심판이 채널을 나감): 있으면 game.judge 없이 잠깐 뒤 마감에서 멈춰요. soft 일은 보내지만 않아요.
-    const held = jobIssued && refereeId ? jobBlocked(current, next.state.job) : null;
+    const held = jobIssued && refereeId ? jobBlocked(current, { ...ctx, ...next }) : null;
     if (jobIssued) claims.delete(row.message_id);
     // soft 일(마피아 진행 멘트)은 기다리지 않아요: 심판 Mac 이 꺼져 있어도 단계 마감을 당기지 않아요(진행자가 없어도 게임은 서버 시간표대로).
     const offline = jobIssued && !next.state.job.soft && (held || (macOnline && refereeId && !macOnline(refereeId)));
@@ -345,7 +348,7 @@ export function createGames(d) {
     const quiet = !ended && status === row.status && samePublic(publicBefore, gameOut(g$.game.get(row.message_id)));
     announce(row.message_id, { waitingBefore, quiet, privateTo: quiet ? Object.keys(next.secrets || {}).map(Number) : null });
     // 심판에게 "판정할 일이 있어요"(입력은 GET …/job 으로만 받아요. 이벤트에는 번호와 종류만)
-    if (jobIssued && refereeId && !held) afterCommit(() => sendTo(refereeId, { type: 'event', roomId: row.room_id, event: 'game.judge', data: { gameId: row.message_id, roomId: row.room_id, jobId: jobAfter, task: next.state.job.task } }));
+    if (jobIssued && refereeId && !held) notifyJudge(current, next.state.job);
     return g$.game.get(row.message_id);
   }
 
@@ -415,16 +418,61 @@ export function createGames(d) {
     if (id !== selfId && !refereeAllowed(m)) throw new HttpError(409, 'referee_off', 'errors.referee_off', undefined, { room });
     return { userId: id, ai: m.ai };
   }
-  /**
-   * 지금 심판 일을 보내지 않을 까닭(없으면 null): { gone }(심판이 채널에 없음) · { denied }(심판 허용 꺼짐) · { over }(판정 한도).
-   * 이미 맡은 일(game_judge_runs, 한도에 셈)은 한도로 막지 않아요. 심판을 그 자리에 정한 사람이 심판 본인이면 허용 스위치와 상관없어요.
-   */
-  function jobBlocked(row, job = parse(row.state, {})?.job) {
+  function notifyJudge(row, job) {
+    afterCommit(() => sendTo(row.referee_id, { type: 'event', roomId: row.room_id, event: 'game.judge',
+      data: { gameId: row.message_id, roomId: row.room_id, jobId: job.id, task: job.task } }));
+  }
+
+  function requiredAuthors(row, ctx) {
+    const hiddenBy = ctx.hidden ? g$.hiddenBy.get(row.message_id)?.user_id : null;
+    const ids = gameAuthors({ ...ctx, type: row.type, createdBy: row.created_by, hiddenBy });
+    if (!ids || !row.referee_id) return null;
+    if (ctx.state.job.task.startsWith('make_')) {
+      const card = q.message.get(row.message_id);
+      if (!card || card.deleted) return null;
+      if (card.author_is_ai) {
+        // Activity cards are separate messages from the reply containing botRequestBy.
+        const receipt = g$.activity.get(row.message_id, row.created_by, row.room_id);
+        const activity = /^ai-activity-(\d+)-(\d+)-(\d+)$/.exec(receipt?.client_id);
+        if (!activity || Number(activity[3]) !== row.created_by || !Number.isSafeInteger(Number(activity[1]))) return null;
+        const source = q.message.get(Number(activity[1]));
+        const mentions = parse(source?.meta, {})?.aiMentions;
+        if (!source || source.room_id !== row.room_id || source.deleted || source.body_rev !== Number(activity[2])
+            || !Array.isArray(mentions) || !mentions.includes(row.created_by)) return null;
+        ids.push(source.author_id);
+      }
+    }
+    return [...new Set([row.referee_id, ...ids])];
+  }
+
+  function consentingAuthors(row, ctx) {
+    const ids = requiredAuthors(row, ctx);
+    return ids?.every((id) => gameAllowed(row.room_id, row.referee_ai, id)) ? ids : null;
+  }
+
+  function onGameConsent(userId, roomId, provider, allowed) {
+    for (const row of g$.liveOfRoom.all(roomId)) {
+      if (row.referee_ai !== provider || row.status === 'open') continue;
+      const ctx = ctxOf(row);
+      const job = ctx.state.job;
+      if (!job) continue;
+      const ids = requiredAuthors(row, ctx);
+      if (!ids?.includes(userId) || !ids.every((id) => id === userId || gameAllowed(roomId, provider, id))) continue;
+      g$.bump.run(row.message_id);
+      announce(row.message_id, { privateTo: [] });
+      if (!allowed) claims.delete(row.message_id);
+      else if (!HELD_PAUSES.includes(ctx.state.pause?.reason) && !jobBlocked(row, ctx)) notifyJudge(row, job);
+    }
+  }
+
+  function jobBlocked(row, ctx = ctxOf(row), authors = consentingAuthors(row, ctx)) {
+    const job = ctx.state.job;
     const ref = row.referee_id;
     if (!job || !ref) return null;
     const member = q.member.get(row.room_id, ref);
     if (!member) return { gone: true };
     if (appointedBy(row) !== ref && !refereeAllowed(member)) return { denied: true };
+    if (!authors) return { consent: true };
     if (g$.runOf.get(row.message_id, job.id, ref)) return null;
     const over = overLimit(ref, row.message_id);
     return over ? { over } : null;
@@ -432,7 +480,8 @@ export function createGames(d) {
   /** 마감 사건에 남길 까닭(규칙 모듈 pauseFor) */
   const heldData = (b) => (b?.over ? { overLimit: b.over } : b?.denied ? { refereeDenied: true } : b?.gone ? { refereeGone: true } : null);
   // row: 게임 줄(그 방의 종류로 "이 채널"/"이 다이렉트 메시지", 방을 못 찾으면 종류 없는 말)
-  const heldError = (b, row) => (b.over ? new HttpError(409, 'judge_limit', 'errors.judge_limit')
+  const heldError = (b, row) => (b.consent ? new HttpError(409, 'consent_required', 'errors.game_consent_required')
+    : b.over ? new HttpError(409, 'judge_limit', 'errors.judge_limit')
     : b.denied ? new HttpError(409, 'referee_off', 'errors.referee_off_2', undefined, { room: q.room.get(row.room_id) }) : new HttpError(409, 'referee_gone', 'errors.referee_gone', undefined, { room: q.room.get(row.room_id) }));
   /** 지금 심판을 그 자리에 정한 사람: 마지막 [심판 바꾸기]를 한 사람, 없으면 판을 연 사람 */
   const appointedBy = (row) => g$.lastReferee.get(row.message_id)?.user_id ?? row.created_by;
@@ -637,9 +686,12 @@ export function createGames(d) {
       if (row.referee_id !== user.id) throw new HttpError(403, 'not_referee', 'errors.not_referee');
       const ctx = ctxOf(row);
       // 보내지 않을 일(판정 한도·심판 허용 꺼짐·심판이 채널을 나감)은 심판 Mac 에도 주지 않아요(밀린 일 찾기·다시 연결·서버 재시작으로 돌지 않게, DB 기준).
-      const job = live(row) && row.status !== 'open' && ctx.state?.job && !HELD_PAUSES.includes(ctx.state.pause?.reason) && !jobBlocked(row, ctx.state.job) ? ctx.state.job : null;
+      const pending = live(row) && row.status !== 'open' && ctx.state?.job;
+      const authors = pending && consentingAuthors(row, ctx);
+      const job = pending && !HELD_PAUSES.includes(ctx.state.pause?.reason) && !jobBlocked(row, ctx, authors) ? pending : null;
       // selfAppointed: 심판 본인이 이 자리에 자기 AI 를 정함(판을 연 사람 등). Mac 은 심판 허용이 꺼져 있어도 이때는 AI 를 돌려요.
-      return { job: job ? { id: job.id, task: job.task, input: mod.jobInput?.(ctx) ?? null } : null, status: row.status, ai: row.referee_ai || null, selfAppointed: appointedBy(row) === user.id };
+      return { gameAuthors: job ? authors : [], consentRequired: !!pending && !authors,
+        job: job ? { id: job.id, task: job.task, input: mod.jobInput?.(ctx) ?? null } : null, status: row.status, ai: row.referee_ai || null, selfAppointed: appointedBy(row) === user.id };
     }),
     R('POST', '/api/rooms/(\\d+)/games/(\\d+)/judge', (req, b, [id, gid]) => tx(() => {
       const { user, row, mod } = gameFor(req, id, gid);
@@ -736,6 +788,7 @@ export function createGames(d) {
     if (row.status !== 'running' && row.status !== 'paused') throw new HttpError(409, 'game_over', 'errors.game_over_5');
     if (!Number.isSafeInteger(b?.job)) throw new HttpError(400, 'bad_verdict', 'errors.bad_verdict');
     if (JSON.stringify(b).length > JUDGE_BODY_MAX) throw new HttpError(400, 'bad_verdict', 'errors.bad_verdict_2');
+    if (b.provider !== undefined && b.provider !== row.referee_ai) throw heldError({ consent: true }, row);
     const job = parse(row.state, {})?.job;
     if (!job || job.id !== b.job) throw new HttpError(409, 'stale_job', 'errors.stale_job');
     // 다른 Mac 이 맡은 일이면 받지 않아요(device 를 붙인 판정·출제만 견줘요. 옛 앱은 device 없이 보내요).
@@ -752,7 +805,7 @@ export function createGames(d) {
     for (const row of g$.myJudging.all(userId)) {
       const st = parse(row.state, {});
       const job = st?.job;
-      if (!job || HELD_PAUSES.includes(st.pause?.reason) || jobBlocked(row, job)) continue;
+      if (!job || HELD_PAUSES.includes(st.pause?.reason) || jobBlocked(row)) continue;
       try { visibleRoom(row.room_id, userId); } catch { continue; }
       out.push({ roomId: row.room_id, gameId: row.message_id, jobId: job.id, task: job.task, status: row.status });
     }
@@ -799,7 +852,7 @@ export function createGames(d) {
         // 심판 일이 남은 마감이면 그때 심판 Mac 이 꺼져 있었는지 수 기록에 남겨요(멈춤 안내 "Mac 꺼짐", 다시 계산도 같은 값).
         // 일을 보내지 않을 까닭(판정 한도·심판 허용 꺼짐·심판이 나감)이 있으면 그 까닭을 남겨요(DB 기준이라 서버를 다시 켜도 같아요).
         const job = parse(row.state, {})?.job;
-        const held = job && !job.soft ? heldData(jobBlocked(row, job)) : null;
+        const held = job && !job.soft ? heldData(jobBlocked(row)) : null;
         const data = held || (job && !job.soft && row.referee_id && macOnline && !macOnline(row.referee_id) ? { refereeOff: true } : null);
         commit(row, { kind: 'deadline', data }, { data });
       });
@@ -868,5 +921,5 @@ export function createGames(d) {
     return null;
   }
 
-  return { checkCreate, insert, outsFor, onMessageDeleted, onMemberRemoved, onRoomDeleted, routes, restoreTimers, close, gameOut, refereeAllowed, turnsFor, jobsFor, threadProblem, memoryStats };
+  return { onGameConsent, checkCreate, insert, outsFor, onMessageDeleted, onMemberRemoved, onRoomDeleted, routes, restoreTimers, close, gameOut, refereeAllowed, turnsFor, jobsFor, threadProblem, memoryStats };
 }

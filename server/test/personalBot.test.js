@@ -1,6 +1,7 @@
 // 사람의 봇 1단계: 별칭(겹침 409), 다른 사람이 내 봇 부르기(설정 기본값 + 대화별, 옛 gameReferee 이어받기),
 // 한도 없는 호출과 사용 기록(bot_calls · /api/me/bot/usage), "○○님의 요청" 표시(meta.botRequestBy) 위조 거절, 기능 표시(R-4),
 // 별칭 겹침(R-6), 게임 심판 허용을 같은 스위치로(games.js), 새 호출 표기를 아는 앱 표시(botMention).
+import { gameConsent } from './support/gameConsent.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
@@ -224,6 +225,7 @@ test('게임 심판도 같은 스위치: 꺼 둔 사람은 남이 심판으로 �
   assert.equal(ok.status, 200, '대화 값이 앞섬');
   // 남이 정한 심판의 판정은 사용 기록(referee)에 남아요
   const gid = ok.messages[0].id;
+  await gameConsent(call, room, [T.me, T.peer, T.third], ['claude']);
   await call('POST', `/api/rooms/${room}/games/${gid}/join`, {}, T.third);
   let g = (await call('POST', `/api/rooms/${room}/games/${gid}/start`, { salt: 'a'.repeat(64) }, T.peer)).game;
   const turnToken = g.state.turn === ID.peer ? T.peer : T.third;

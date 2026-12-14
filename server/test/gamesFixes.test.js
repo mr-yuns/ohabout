@@ -14,6 +14,7 @@
 // ⑬ 같은 clientId 로 다시 올려 서버가 repeated 로 돌려주면 처음 시도의 약속과 견줌(모르면 공개된 씨앗만 확인)
 // ⑭ 약속 없음(옛 앱)과 약속 만료를 나눔: 만료면 앱이 새 약속·새 salt 로 한 번 저절로 다시
 // ⑮ 계정을 지우면 그 사람이 속한 방의 게임에서 나감 처리, 심판 판정 기록(game_judge_runs)도 지움
+import { gameConsent } from './support/gameConsent.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -89,6 +90,7 @@ async function newRoom(title, names) {
   const room = (await call('POST', '/api/rooms', { title, visibility: 'private', invite: names.map((k) => ({ userId: ID[k] })) }, T.plan)).room.id;
   await call('POST', `/api/rooms/${room}/join`, { role: '', ai: AI.plan }, T.plan);
   for (const k of names) await call('POST', `/api/rooms/${room}/join`, { role: '', ai: AI[k] || 'none' }, T[k]);
+  await gameConsent(call, room, [T.plan, ...names.map((k) => T[k])], ['claude', 'codex']);
   return room;
 }
 const R = (room = T.room) => `/api/rooms/${room}`;
@@ -419,6 +421,7 @@ test('⑧ 메모리: 취소·끝·방 삭제 때 맡기와 타이머를 지우�
   // 방 삭제: 나 혼자인 방의 판에서 맡은 뒤 방을 지우면 맡기·타이머가 남지 않아요
   const solo = (await call('POST', '/api/rooms', { title: '혼자', visibility: 'private', invite: [] }, T.plan)).room.id;
   await call('POST', `${R(solo)}/join`, { role: '', ai: 'claude' }, T.plan);
+  await gameConsent(call, solo, [T.plan], ['claude']);
   const q = (await post(T.plan, { type: 'quiz', config: { count: 5 }, referee: ID.plan }, solo)).messages[0];
   await call('POST', `${R(solo)}/games/${q.id}/join`, {}, T.plan).catch(() => {});
   srv.db.prepare("INSERT OR IGNORE INTO game_players (game_id, user_id, seat, joined_at) VALUES (?, ?, 1, ?)").run(q.id, ID.u3, new Date().toISOString());

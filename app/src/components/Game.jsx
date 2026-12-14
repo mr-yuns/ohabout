@@ -12,6 +12,7 @@ import {
 import { QuickBody } from './GameBodies.jsx';
 import { GameRecordBody } from './GameRecord.jsx';
 import { OmokBody } from './Omok.jsx';
+import { useBotConsent } from './BotConsent.jsx';
 import { RefereePicker, WordBody } from './WordGames.jsx';
 import { HostPicker, SecretBody, defaultHost } from './SecretGames.jsx';
 import { LIAR_CATEGORY_CHOICES, isSecretGame } from '../lib/secretGames.js';
@@ -74,20 +75,20 @@ export function GameTimer({ game, now }) {
 }
 
 // 종류별 몸(바로 결정 네 게임은 폰과 같이 쓰는 GameBodies.jsx). 다음 단계 게임은 여기에 칸을 더해요.
-function GameBody({ game, nameOf, letters, ...rest }) {
+function GameBody({ game, nameOf, letters, gameApi, ...rest }) {
   if (game.status === 'cancelled' && !game.startedAt) return <p className="game-line">{cancelLine(game)}</p>;
   const face = (id) => <Avatar id={id} name={nameOf(id)} letter={letters.get(nameOf(id))} size="sm" />;
   if (game.type === 'omok') return <OmokBody game={game} nameOf={nameOf} mode="mac" {...rest} />;
   // AI 심판 말놀이: 입력·판정·멈춤 선택지가 카드 몸에 있어요(WordGames.jsx, 폰과 같이 씀)
   if (isWordGame(game.type)) {
     const { meta, meId, live, now, members, onToast, canPost, dm } = rest;
-    return <WordBody game={game} meta={meta} nameOf={nameOf} face={face} meId={meId} live={live} now={now} api={window.room.api} members={members} dm={dm} mode="mac" canPost={canPost}
+    return <WordBody game={game} meta={meta} nameOf={nameOf} face={face} meId={meId} live={live} now={now} api={gameApi} members={members} dm={dm} mode="mac" canPost={canPost}
       toast={(text, tone) => onToast?.(text, null, tone === 'bad' ? 'error' : undefined)} />;
   }
   // 숨은 역할(라이어·마피아): 비밀 칸·설명·투표·밤 행동 창(SecretGames.jsx, 폰과 같이 씀)
   if (isSecretGame(game.type)) {
     const { meId, live, now, onToast, canPost, onThread } = rest;
-    return <SecretBody game={game} nameOf={nameOf} face={face} meId={meId} live={live} now={now} api={window.room.api} mode="mac" canPost={canPost} Panel={MacPanel} onThread={onThread}
+    return <SecretBody game={game} nameOf={nameOf} face={face} meId={meId} live={live} now={now} api={gameApi} mode="mac" canPost={canPost} Panel={MacPanel} onThread={onThread}
       toast={(text, tone) => onToast?.(text, null, tone === 'bad' ? 'error' : undefined)} />;
   }
   return <QuickBody game={game} nameOf={nameOf} face={face} {...rest} />;
@@ -132,6 +133,20 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
   // 남은 시간 막대(진행 중) · 저절로 시작하는 모집(가위바위보 15초)의 남은 초
   const now = useNow(live && ((game.status === 'running' && !!game.deadline && !mod?.hideTimer) || (game.status === 'open' && game.auto?.kind === 'start')));
   const members = ctx.members || [];
+  const consent = useBotConsent(JSON.stringify([meId, game?.roomId, m.id]));
+  const gameApi = async (method, path, body) => {
+    if (method === 'POST' && game?.referee) {
+      if (await consent.game(game, path.split('/').pop(), body, members, ctx.onToast) === null) throw new Error(t('common.cancel'));
+    }
+    return window.room.api(method, path, body);
+  };
+  const resume = async () => {
+    try {
+      if (await consent.game(game, 'resume', null, members, ctx.onToast)) {
+        await refreshGame(window.room.api, game.roomId, game.id);
+      }
+    } catch (e) { ctx.onToast?.(e.message, null, 'error'); }
+  };
   const nameOf = (id) => members.find((x) => x.userId === id)?.name || (id === meId ? ctx.user?.name : '') || t('games.gameUi.unknown');
   const foot = gameFoot(game, meId, nameOf);
   // 심판 봇 이름: 별칭이 있으면 별칭, 없으면 "○○님의 봇"(core botNameOf 와 같은 규칙, 기본 이름만 사전에서)
@@ -186,7 +201,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
     setBusy(action.path);
     const started = Date.now();
     try {
-      const out = await runGameAction(window.room.api, game, action);
+      const out = await runGameAction(gameApi, game, action);
       if (out.stale) { ctx.onToast?.(out.message); return false; }
       return true;
     } catch (e) {
@@ -230,6 +245,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
   }
   const card = (
     <div className={`game-card${pill.key === 'turn' ? ' turn' : ''}${preview ? ' preview' : ''}${meta.type === 'omok' && !preview ? ' wide' : ''}`} role="group" aria-label={`${name}, ${title}, ${pill.label}`} aria-busy={!!busy || undefined} onKeyDown={onKeyDown}>
+      {consent.dialog}
       <div className="game-head">
         <div className="game-head-row">
           <span className="game-kind"><GameIcon type={meta.type} />{name}</span>
@@ -244,14 +260,18 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
           <div className="game-ref">
             <span>{isSecretGame(meta.type) ? t('games.gameUi.host') : t('games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" />
             <b>{refereeBotName}</b>{game.referee.ai && <span>{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
-            {game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span>}
+            {!game.consentRequired && game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span>}
           </div>
         )}
       </div>
       <div className="game-body">
+        {live && game.consentRequired && <div className="word-paused">
+          <p className="word-paused-line" role="status">{t('composer.consent.gamePending')}</p>
+          {ctx.canPost && <BusyButton className="btn sm" onClick={resume}>{t('composer.consent.gameResume')}</BusyButton>}
+        </div>}
         {!game && !preview ? <div className="game-sk" aria-hidden="true"><span className="sk" /><span className="sk" /></div>
           : preview ? <p className="game-line">{gamePreviewLine(meta)}</p>
-            : <GameBody game={game} meta={meta} mine={mine} nameOf={nameOf} letters={letters} meId={meId} live={live} dm={typeof ctx.dm === 'boolean' ? ctx.dm : null} onSpin={setSpinning}
+            : <GameBody game={game} gameApi={gameApi} meta={meta} mine={mine} nameOf={nameOf} letters={letters} meId={meId} live={live} dm={typeof ctx.dm === 'boolean' ? ctx.dm : null} onSpin={setSpinning}
               pick={pick} onPick={setPick} canThrow={canThrow} busy={!!busy} onPill={setPillOver} onWatch={setWatch}
               now={now} onPlace={(x, y) => act({ label: t('games.gameUi.place'), path: 'move', body: { kind: 'place', data: { x, y } } })} replay={replay}
               members={members} onToast={ctx.onToast} canPost={!!ctx.canPost} onThread={ctx.onThread ? () => ctx.onThread(m) : null} />}
@@ -393,6 +413,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const cid = useRef(clientId || newCid());
+  const consent = useBotConsent(JSON.stringify([me?.id, roomId, cid.current]));
   const set = (patch) => { setF((cur) => ({ ...cur, ...patch })); setError(''); };
   // 사람만 참가자·상대·돌림판 항목 후보로 둬요(폰 ui/Game.jsx 와 같은 규칙).
   const people = [me, ...members.filter((m) => !m.disabled && m.userId !== me?.id).map((m) => ({ id: m.userId, name: m.name }))].filter((p) => Number.isSafeInteger(p?.id));
@@ -424,6 +445,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
     setError('');
     try {
       const body = { kind: 'chat', body: '', game: req.game, clientId: cid.current };
+      if (req.game.referee && await consent.game({ ...req.game, roomId }, 'create', null, members, onToast) === null) return;
       if (submit) await submit(body);
       else await window.room.api('POST', `/api/rooms/${roomId}/messages`, body);
       onPosted?.();
@@ -444,6 +466,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
         <button type="button" className="btn text" disabled={busy} onClick={onClose}>{t('games.gameUi.setup.cancel')}</button>
         <BusyButton className="btn primary" busy={busy} busyText={t('games.gameUi.setup.posting')} onClick={save}>{omok ? t('games.gameUi.setup.postOmok') : marble ? t('games.gameUi.setup.post') : now ? (wheel ? t('games.gameUi.setup.spin') : t('games.gameUi.setup.post')) : t('games.gameUi.setup.recruit')}</BusyButton>
       </>}>
+      {consent.dialog}
       <Field label={t('games.gameUi.setup.title')} optional htmlFor="game-title">
         <input autoFocus id="game-title" className="input" value={f.title} maxLength={GAME_TITLE_MAX} disabled={busy}
           placeholder={t(wheel || marble ? 'games.gameUi.setup.phLunch' : type === 'lots' ? 'games.gameUi.setup.phLots' : type === 'rps' ? 'games.gameUi.setup.phRps' : word ? 'games.gameUi.setup.phWord' : secret ? (type === 'mafia' ? 'games.gameUi.setup.phMafia' : 'games.gameUi.setup.phLiar') : 'games.gameUi.setup.phOther')} onChange={(e) => set({ title: e.target.value })} />

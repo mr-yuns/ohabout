@@ -114,7 +114,8 @@ test('판정 상한: 옛 설정 값(시간당 60·120·300)은 받기만 하고,
 test('서버: 게임당 상한을 넘으면 심판 Mac 에 일을 보내지 않고(game.judge 없음, …/job·jobs 에 없음) 곧 멈춤, 판정 수는 판정·출제 수 기록으로 세요. 시간당 한도는 없음', () => {
   const src = read('../../server/src/games.js');
   // 보내지 않을 까닭이 한도 말고도 생겨(심판 허용 꺼짐·심판이 나감) 이름이 over → held(jobBlocked)로 바뀌었어요
-  assert.match(src, /if \(jobIssued && refereeId && !held\) afterCommit\(\(\) => sendTo\(refereeId, \{ type: 'event', roomId: row\.room_id, event: 'game\.judge'/);
+  assert.match(src, /if \(jobIssued && refereeId && !held\) notifyJudge\(current, next\.state\.job\)/);
+  assert.match(src, /function notifyJudge\(row, job\) \{\s*afterCommit\(\(\) => sendTo\(row\.referee_id, \{ type: 'event', roomId: row\.room_id, event: 'game\.judge'/);
   // 판정 수는 맡은 일(game_judge_runs) + 맡기 없이 온 판정·출제 수 기록으로 세요(맡을 때 세게 바뀜)
   assert.match(src, /FROM game_judge_runs WHERE game_id = \?1 AND user_id = \?2/);
   assert.match(src, /overLimit: b\.over/);
@@ -130,36 +131,37 @@ test('runRefereeJob: AI 를 돌리기 전에 judge-claim 으로 맡고, 다른 M
   let runs = 0;
   const make = (claimError = null, judgeError = null) => async (m, p, body) => {
     log.push([m, p.split('/').slice(-1)[0], body]);
-    if (p.endsWith('/job')) return { job, ai: 'claude' };
+    if (p.endsWith('/job')) return { job, ai: 'claude', gameAuthors: [7] };
+    if (p.endsWith('/ai-consents?provider=claude')) return { gameAuthors: [7] };
     if (p.endsWith('/judge-claim')) { if (claimError && !body.release) { const e = new Error('x'); e.code = claimError; e.status = 409; throw e; } return { ok: true }; }
     if (judgeError) { const e = new Error('x'); e.code = judgeError; throw e; }
     return { game: {} };
   };
   const run = async () => { runs++; return { text: '```ohabout-game\n{"verdict":"accept"}\n```' }; };
   // 다른 Mac 이 먼저 맡음 → AI 를 돌리지 않아요
-  assert.equal(await runRefereeJob({ api: make('job_claimed'), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-b' }), 'claimed');
+  assert.equal(await runRefereeJob({ ownerId: 7, api: make('job_claimed'), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-b' }), 'claimed');
   assert.equal(runs, 0);
   // 한도를 넘었다는 답도 그만
-  assert.equal(await runRefereeJob({ api: make('judge_limit'), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-b' }), 'claimed');
+  assert.equal(await runRefereeJob({ ownerId: 7, api: make('judge_limit'), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-b' }), 'claimed');
   // 맡고 판정 → device 를 붙여 보내고 놓지 않아요(서버가 일을 지움)
   log.length = 0;
-  assert.equal(await runRefereeJob({ api: make(), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'sent');
+  assert.equal(await runRefereeJob({ ownerId: 7, api: make(), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'sent');
   assert.equal(runs, 1);
-  assert.deepEqual(log.map(([m, p]) => `${m} ${p}`), ['GET job', 'POST judge-claim', 'POST judge']);
-  assert.deepEqual(log[1][2], { job: 4, device: 'mac-a' });
-  assert.equal(log[2][2].device, 'mac-a');
+  assert.deepEqual(log.map(([m, p]) => `${m} ${p}`), ['GET job', 'POST judge-claim', 'GET job', 'GET ai-consents?provider=claude', 'POST judge']);
+  assert.deepEqual(log[1][2], { job: 4, device: 'mac-a', provider: 'claude' });
+  assert.equal(log[4][2].device, 'mac-a');
   // 보내지 못하면(서버 오류) 놓아요: 같은 주인의 다른 Mac 이 이어 맡을 수 있게
   log.length = 0;
-  await assert.rejects(runRefereeJob({ api: make(null, 'server_error'), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }));
+  await assert.rejects(runRefereeJob({ ownerId: 7, api: make(null, 'server_error'), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }));
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(log.at(-1)[2], { job: 4, device: 'mac-a', release: true });
-  // 옛 서버(맡기 경로 없음 404)는 그대로 진행
+  // 옛 서버(맡기 경로 없음 404)는 실행하지 않음
   const old = async (m, p, body) => { if (p.endsWith('/judge-claim')) { const e = new Error('없음'); e.status = 404; e.code = 'not_found'; throw e; } return make()(m, p, body); };
-  assert.equal(await runRefereeJob({ api: old, run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'sent');
+  assert.equal(await runRefereeJob({ ownerId: 7, api: old, run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'off');
   // 잠그기 계층이 맡기 경로를 평문으로 내보내요(번호·기기만)
   assert.match(read('../core/content.mjs'), /join\|leave\|start\|move\|cancel\|end\|judge\|hidden\|referee\|human\|judge-claim/);
   // 일을 받을 때마다 그 대화의 "다른 사람이 내 봇 부르기"를 보는 allowed 가 더해졌어요(꺼져 있으면 AI 를 돌리지 않음)
-  assert.match(read('../electron/orchestrator.mjs'), /runRefereeJob\(\{ api: \(\.\.\.a\) => this\.conn\.api\(\.\.\.a\), run, fence, roomId, gameId, signal: ac\.signal, device: this\.deviceId \|\| '', allowed: \(\) => this\.botOthersAllowedFresh\(roomId\) \}\)/);
+  assert.match(read('../electron/orchestrator.mjs'), /runRefereeJob\(\{ api: \(\.\.\.a\) => this\.conn\.api\(\.\.\.a\), run, fence, roomId, gameId, ownerId, signal: ac\.signal, device: this\.deviceId \|\| '', allowed: \(\) => this\.botOthersAllowedFresh\(roomId\) \}\)/);
 });
 
 // ── 4·5. 모집 자동 일, 돌림판 칸 비중, 혼자 주사위, 명령, 미리보기 [수정]

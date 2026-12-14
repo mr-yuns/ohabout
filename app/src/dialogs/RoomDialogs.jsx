@@ -11,6 +11,7 @@ import { roleLabel, roleText, roomStages, sameStages, spaceStages, stageRoles, S
 import { createBlockReason } from '../lib/createBlock.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { FlowSwitch } from '../components/FlowPanel.jsx';
+import { WorkspaceConsentButton } from '../components/BotConsentSettings.jsx';
 import RoomBotSection from '../components/RoomBotSettings.jsx';
 import { PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
 import { linkHint, LinkInput } from '../components/RoomLink.jsx';
@@ -521,6 +522,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
       </Field>
       {/* 채널 봇(채널마다 하나, components/RoomBotSettings.jsx): 봇 지침 바로 아래. 칸마다 바로 저장해요. 다이렉트 메시지에는 없어요. */}
       {!room.dm && <RoomBotSection roomId={room.id} />}
+      {!room.dm && !room.archived && snap.me && <WorkspaceConsentButton key={room.id} room={room} />}
       {hasContext && (
         <div className="set-row">
           <div>

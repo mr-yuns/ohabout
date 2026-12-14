@@ -272,8 +272,10 @@ test('숨김 출제가 주인 Mac 의 AI 대화 기록·화면에 남지 않음:
   const posted = [];
   const orig = server.handle.bind(server);
   server.handle = (user, method, path, b) => {
-    if (path === '/api/rooms/1/games/55/job') return { job: { id: 1, task: 'make_quiz', input: { task: 'make_quiz', count: 5, format: 'short' } }, status: 'running', ai: 'claude' };
-    if (path === '/api/rooms/1/messages/55') return { message: { id: 55, meta: { game: { type: 'quiz', title: '', topic: '행성' } } } };
+    if (path === '/api/rooms/1/games/55/judge-claim') return { ok: true };
+    if (path === '/api/rooms/1/ai-consents?provider=claude') return { gameAuthors: [7, 8] };
+    if (path === '/api/rooms/1/games/55/job') return { gameAuthors: [7, 8], job: { id: 1, task: 'make_quiz', input: { task: 'make_quiz', count: 5, format: 'short' } }, status: 'running', ai: 'claude' };
+    if (path === '/api/rooms/1/messages/55') return { message: { id: 55, authorId: 8, meta: { game: { type: 'quiz', title: '', topic: '행성' } } } };
     if (path === '/api/rooms/1/games/55/hidden') { posted.push(b); return { game: { id: 55 } }; }
     return orig(user, method, path, b);
   };
@@ -320,10 +322,76 @@ test('"다른 사람이 내 봇 부르기"를 끄면 남이 부탁한 말놀이 
 test('runRefereeJob: 형식이 틀리면 한 번 더, 서버가 이미 끝난 일이라 하면 그만', async () => {
   let n = 0;
   const api = async (m, p) => {
-    if (p.endsWith('/job')) return { job: { id: 2, task: 'judge_word', input: { word: '기차', first: false, startsWith: ['기'], history: [], rules: '명사' } }, ai: 'codex' };
+    if (p === '/api/rooms/1/ai-consents?provider=codex') return { gameAuthors: [7, 8] };
+    if (p.endsWith('/job')) return { gameAuthors: [7, 8], job: { id: 2, task: 'judge_word', input: { word: '기차', first: false, startsWith: ['기'], history: [], rules: '명사' } }, ai: 'codex' };
     const e = new Error('이미 끝난 판정이에요.'); e.code = 'stale_job'; throw e;
   };
   const run = async () => ({ text: n++ === 0 ? '음…' : '```ohabout-game\n{"verdict":"accept"}\n```' });
-  assert.equal(await runRefereeJob({ api, run, fence: (t) => t, roomId: 1, gameId: 2 }), 'none');
+  assert.equal(await runRefereeJob({ ownerId: 7, api, run, fence: (t) => t, roomId: 1, gameId: 2 }), 'none');
   assert.equal(n, 2);
+});
+
+test('직접 지정한 심판도 소유자와 현재·과거 질문 작성자 모두 같은 제공자에 동의해야 실행한다', async () => {
+  const state = { job: { task: 'answer_question', text: 'current', userId: 2 }, log: [{ kind: 'question', by: 3, text: 'previous', answer: 'yes' }] };
+  const input = gameModule('twenty').jobInput({ state, hidden: { answer: 'demo' } });
+  const data = { ai: 'codex', selfAppointed: true, job: { id: 5, task: state.job.task, input }, gameAuthors: [7, 2, 3] };
+  const opts = { ownerId: 7, roomId: 2, gameId: 3, device: 'test', allowed: () => false, fence: (text) => text };
+  for (const [job, grants] of [
+    [{ ...data, gameAuthors: undefined }, data.gameAuthors],
+    [{ ...data, gameAuthors: [2, 3] }, data.gameAuthors],
+    [{ ...data, gameAuthors: [7, null] }, data.gameAuthors],
+    [{ ...data, ai: null }, data.gameAuthors],
+    [{ ...data, ai: 'unknown' }, data.gameAuthors],
+    [data, undefined], [data, [2, 3]], [data, [7, 3]], [data, [7, 2]],
+  ]) {
+    const api = async (method, path) => {
+      if (path.endsWith('/job')) return job;
+      if (path.endsWith('/judge-claim')) return {};
+      assert.equal(path, '/api/rooms/2/ai-consents?provider=codex');
+      return { gameAuthors: grants, authors: data.gameAuthors, callers: data.gameAuthors };
+    };
+    assert.equal(await runRefereeJob({ ...opts, api, run: () => assert.fail('동의 없는 실행') }), 'off');
+  }
+});
+
+test('재시도 전에 심판이 바뀌거나 이전 작성자가 동의를 철회하면 재전송하지 않고 맡은 일을 놓는다', async () => {
+  for (const change of ['provider', 'author', 'job', 'withdrawn', 'permission']) {
+    let runs = 0;
+    let released = 0;
+    const api = async (method, path, body) => {
+      if (path.endsWith('/job')) {
+        const job = { id: runs && change === 'job' ? 6 : 5, task: 'judge_word', input: { word: 'current', history: ['previous'], startsWith: [] } };
+        if (runs && change === 'withdrawn') return { job: null, gameAuthors: [], consentRequired: true };
+        return { job, ai: runs && change === 'provider' ? 'kiro' : 'codex', gameAuthors: [7, 2, 3] };
+      }
+      if (path.endsWith('/judge-claim')) {
+        if (body.release) released++;
+        else assert.equal(body.provider, 'codex');
+        return {};
+      }
+      assert.equal(path, '/api/rooms/2/ai-consents?provider=codex');
+      return { gameAuthors: runs && change === 'author' ? [7, 2] : [7, 2, 3] };
+    };
+    const run = async ({ ai, prompt }) => {
+      assert.equal(ai, 'codex');
+      assert.match(prompt, /previous/);
+      runs++;
+      return { text: 'invalid' };
+    };
+    const outcome = await runRefereeJob({ ownerId: 7, roomId: 2, gameId: 3, device: 'test', api, run,
+      fence: (text) => text, allowed: () => !(runs && change === 'permission') });
+    assert.equal(outcome, 'off', change);
+    assert.equal(runs, 1, change);
+    assert.equal(released, 1, change);
+  }
+});
+
+test('잠긴 주제 카드의 실제 작성자가 확인되지 않으면 출제를 실행하지 않는다', async () => {
+  const api = async (method, path) => {
+    if (path.endsWith('/job')) return { ai: 'kiro', gameAuthors: [7], job: { id: 1, task: 'make_twenty', input: {} } };
+    if (path.endsWith('/messages/3')) return { message: { authorId: 8, meta: { game: { topic: 'private' } } } };
+    return { gameAuthors: [7] };
+  };
+  const outcome = await runRefereeJob({ ownerId: 7, roomId: 2, gameId: 3, api, run: () => assert.fail(), fence: (text) => text });
+  assert.equal(outcome, 'off');
 });

@@ -1653,7 +1653,10 @@ export function createRoomServer({
       WHERE d.room_id = ? AND rq.kind = 'decision_request' AND json_extract(rq.meta, '$.questionId') = ? AND d.outcome != 'superseded' ORDER BY d.id LIMIT 1`),
   };
 
-  const aiConsent = createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit, aiOk, aiValue, pendingAccountDeletions });
+  const aiConsent = createAiConsent({
+    db, q, now, HttpError, auth, visibleRoom, hit, aiOk, aiValue, pendingAccountDeletions,
+    onGameConsent: (...args) => games.onGameConsent(...args),
+  });
 
   // 가입 시 확인한 열쇠에만 기본 공간 자격을 발급합니다. pending 증명은 별도의 승인 전에는 사용할 수 없습니다.
   const recordSignup = (spaceId, user) => {
@@ -5355,6 +5358,7 @@ export function createRoomServer({
       if (roomIds.has(ws.viewing)) ws.viewing = null;
       for (const rid of roomIds) ws.views?.delete(rid);
     }
+    aiConsent.forgetSpace(space.id, target.id);
     q.removeSpaceMember.run(space.id, target.id);
     spaceIdCache.delete(space.id);
     // 빠진 사람이 공간 열쇠를 알고 있으므로 새 공간 열쇠를 쓰게 합니다(방 열쇠는 위의 leaveRoom 에서 방마다 바꾸게 했습니다).
@@ -5963,7 +5967,7 @@ export function createRoomServer({
   // notifyTurn: 행동을 기다리게 된 사람에게 "내 차례" 알림(Mac 알림·폰 푸시). 게임 이름만 싣고 비밀은 싣지 않아요.
   const notifyGameTurn = (userId, room, gameId, gameType) => notifyUser(userId, 'game_turn', { roomId: room.id, roomTitle: notifyTitle(room), spaceId: room.space_id, messageId: gameId, gameType });
   // macOnline: 심판 Mac 이 꺼져 있으면 판정을 45초 기다리지 않고 잠깐 뒤 멈춰요(AI 심판, games.js).
-  const games = createGames({ db, tx, now, HttpError, auth, visibleRoom, requireMember, requireWritable, canRead, readersOf, sendTo, afterCommit, isDm, q, logLine, errInfo, rateLimit, CLIENT_ID_RE, notifyGameTurn, macOnline, recordBotCalls });
+  const games = createGames({ db, gameAllowed: aiConsent.gameAllowed, tx, now, HttpError, auth, visibleRoom, requireMember, requireWritable, canRead, readersOf, sendTo, afterCommit, isDm, q, logLine, errInfo, rateLimit, CLIENT_ID_RE, notifyGameTurn, macOnline, recordBotCalls });
   const svc = createSvcBots({
     db, clock, now, HttpError, auth, enabled: serviceBots, visibleRoom, requireMember, requireWritable, q, memberIds,
     broadcastRoom, broadcastMessage, messageOut, sendTo, notifyUser, queuePush, canSee, hit, PHOTO_MAX, PHOTO_RE,

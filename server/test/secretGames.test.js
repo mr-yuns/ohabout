@@ -2,6 +2,7 @@
 // - 역할·제시어는 각자의 GET mine·game.private 로만 가고, 다른 사람·구경꾼의 이벤트(game.updated·game.private·notify)·카드 공개 상태에는 끝날 때까지 없어요.
 // - 라이어 심판 AI 는 라이어가 지목돼 답을 낸 뒤에만 제시어를 받아요. 마피아 진행자 AI 는 공개 정보만 받고(GET job), 꺼져 있어도 게임은 서버 시간표대로.
 // - 마피아 낮 토론은 카드 스레드: 살아 있는 참가자만, 밤에는 아무도 못 써요. 1:1 대화에서는 열 수 없어요.
+import { gameConsent } from './support/gameConsent.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -56,6 +57,7 @@ before(async () => {
   // 기획은 이 방에 AI 를 연결(심판·진행자가 될 수 있음)
   await call('POST', `${R()}/join`, { role: '', ai: 'claude' }, T.plan);
   for (const k of NAMES) await call('POST', `${R()}/join`, { role: '', ai: 'none' }, T[k]);
+  await gameConsent(call, T.room, [T.plan, ...NAMES.map((k) => T[k])], ['claude']);
 });
 after(() => srv.close?.());
 
