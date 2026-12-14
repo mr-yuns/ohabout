@@ -31,6 +31,7 @@ import MacGuidePage from './SetupMac.jsx';
 // 방 화면 뒤로 단추 옆 수: 지금 방을 뺀 다른 방의 안 읽은 글(알림을 끈 방 제외)
 const otherUnread = (c, id) => (c.rooms || []).reduce((n, r) => (r.id !== id && r.joined && !r.muted && !r.archived ? n + (r.unread || 0) : n), 0);
 const roomDm = (c, id) => { const r = c.rooms.find((x) => x.id === id); return r ? !!r.dm : null; };
+const roomTitle = (c, id) => c.rooms.find((x) => x.id === id)?.title || ''; // 방을 아직 못 읽었거나 끊긴 동안의 머리 이름(U-102)
 
 const toRoom = (c) => (roomId) => { c.refreshAll(); c.go('room', { roomId }, { replace: true }); };
 
@@ -59,7 +60,8 @@ export const ROUTES = {
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
-      svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')} onLeft={() => { c.back(); void c.refreshAll(); }}
+      svcOn={svcEnabled(c.user)} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})} onLeft={() => { c.back(); void c.refreshAll(); }}
+      app={c} titleHint={roomTitle(c, p.roomId)}
       onSettings={() => c.go('roomSettings', { roomId: p.roomId })}
     />
   ),
@@ -67,7 +69,7 @@ export const ROUTES = {
     <RoomScreen
       room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })}
-      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')}
+      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})}
     />
   ),
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,

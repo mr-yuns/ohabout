@@ -45,6 +45,7 @@ export default {
     hint: 'Press and hold or swipe for actions',
   },
   chats: {
+    undoArchive: 'Undo',
     allChannels: (p) => (p.dm ? 'View all direct messages' : 'View all channels'),
     unreadChip: 'Unread',
     archivedFailed: "Couldn't load archived channels.",
@@ -198,9 +199,6 @@ export default {
     loadingChannel: 'Loading channel info.',
     loadingDm: 'Loading direct message info.',
     inviteSub: 'Find people to invite or create an invite link',
-    muteKeywords: 'Only keyword notifications come through.',
-    muteMentions: 'You still get notified about mentions and questions.',
-    noSettings: (p) => `This server doesn't support changing settings for this ${p.kind}.`,
     memorySub: (p) => `What my bot remembers in ${p.where}`,
     kindPoll: 'Polls',
     kindGame: 'Games',
@@ -1122,6 +1120,7 @@ export default {
     pending: "Your changes upload when you're connected.",
   },
   profile: {
+    accountSettings: 'Account settings',
     offline: 'Offline',
     reported: 'Report #{id} received. You can check its status in Settings.',
   },

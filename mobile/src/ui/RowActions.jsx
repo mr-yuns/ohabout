@@ -14,7 +14,7 @@ import { aiLabelOf } from '@app/lib/format.js';
 import { thisRoom } from '@core/roomTerms.mjs';
 import { botOthersOf } from '@core/settings.mjs';
 import { ConfirmSheet, Busy, Icon, Sheet, errorText, haptic } from './parts.jsx';
-import RoomDetails from './RoomDetails.jsx';
+import RoomDetails, { saveRoomPreference } from './RoomDetails.jsx';
 import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
 import { svcEnabled } from './serviceBots.js';
 import { roomSheetItems, roomSwipe, taskSheetItems, taskSwipe } from './rowActions.js';
@@ -33,7 +33,7 @@ function SheetRow({ x, onPick }) {
   return (
     <button type="button" className={`sheet-item${x.danger ? ' danger' : ''}${hint ? ' has-sub' : ''}`} disabled={!!x.disabled} {...box}
       onClick={() => { haptic('tap'); onPick(x.id); }}>
-      {Glyph ? <Glyph size={20} filled={x.filled || undefined} /> : <span className="sheet-item-gap" aria-hidden="true" />}
+      {Glyph ? <Glyph size={20} filled={x.filled || undefined} /> : x.iconEl ? <span className="sheet-item-glyph" aria-hidden="true">{x.iconEl}</span> : <span className="sheet-item-gap" aria-hidden="true" />}
       {hint ? <span className="sheet-item-text"><span>{label}</span><small>{hint}</small></span> : <span>{label}</span>}
     </button>
   );
@@ -58,7 +58,7 @@ function AskSheet({ ask, onClose, onConfirm, onError }) {
 // ---------- 채널·다이렉트 메시지 줄
 
 /** 목록에서 연 방 정보 시트(방 정보·파일·초대·서비스 봇): 방 화면과 같은 RoomDetails 를 열어요. 파일·링크 모아보기는 최근 100개 글에서. */
-function ListRoomDetails({ c, row, open, invite, onClose }) {
+function ListRoomDetails({ c, row, open, invite, focus = null, onClose }) {
   const svcOn = svcEnabled(c.user);
   const svc = useRoomSvc(c.room, row.id, svcOn);
   const [messages, setMessages] = useState([]);
@@ -73,20 +73,24 @@ function ListRoomDetails({ c, row, open, invite, onClose }) {
         botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)} botPlatform={c.shared?.bot?.platform || ''}
         onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: row.id }) : null}
         onJump={(id) => c.openRoom(row.id, { focusId: id })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
-        onBookmarks={() => c.go('bookmarks')} onLeft={() => { onClose(); void c.refreshAll(); }} />
+        focus={focus} onSettings={() => c.go('roomSettings', { roomId: row.id })}
+        onBookmarks={(id) => c.go('bookmarks', { roomId: id })} onLeft={() => { onClose(); void c.refreshAll(); }} />
     </SvcRoomContext.Provider>
   );
 }
 
 /**
  * 채널·DM 줄 동작. kind: 그 탭의 종류, groups: 그 탭에 보이는 즐겨찾는 그룹(그룹에 넣기)
- * → { swipeFor(row) → SwipeRow 에 줄 값, openMenu(row), elements(시트들) }
+ * → { swipeFor(row) → SwipeRow 에 줄 값, openMenu(row, extra?), elements(시트들) }
+ * extra(방 머리 ⋯, U-096): { folded: 맨 위 '이 화면' 묶음([{ label, icon, run }]), handlers: { id: () => … } 부른 화면이 직접 하는 항목 }
+ *   handlers 에 내 역할(members)·내 봇 설정(botSetup)이 함께 있으면 그 두 항목도 목록에 넣어요(rowActions.js withPending).
  */
 export function useRoomActions({ c, kind = 'channel', groups = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
+  const [extra, setExtra] = useState(null); // openMenu 의 extra(방 머리 ⋯)
   const [ask, setAsk] = useState(null); // { type, row, text, last? }
-  const [details, setDetails] = useState(null); // { row, invite, open }
+  const [details, setDetails] = useState(null); // { row, invite, focus, open }
   const user = c.user;
   const api = (method, path, body) => c.room.api(method, path, body);
   const fail = (e) => c.toast(errorText(e), 'bad');
@@ -114,9 +118,10 @@ export function useRoomActions({ c, kind = 'channel', groups = null }) {
     if (!row) return;
     try {
       if (id === 'favorite' || id === 'mute') {
-        const patch = id === 'favorite' ? { favorite: !row.favorite } : { muted: !row.muted };
-        const out = await api('PATCH', `/api/rooms/${row.id}/prefs`, patch);
-        if (id === 'mute') c.toast(t(out?.prefs?.muted ?? patch.muted ? 'nav.app.muted' : 'nav.app.unmuted', { where: thisRoom(row, '의', t) })); // hangul-ok: josa arg of the core helper (same as Mac App.jsx)
+        const field = id === 'favorite' ? 'favorite' : 'muted';
+        const value = id === 'favorite' ? !row.favorite : !row.muted;
+        const prefs = await saveRoomPreference(c.room, row.id, field, value);
+        if (id === 'mute') c.toast(t(prefs?.muted ?? value ? 'nav.app.muted' : 'nav.app.unmuted', { where: thisRoom(row, '의', t) })); // hangul-ok: josa arg of the core helper (same as Mac App.jsx)
         haptic('ok');
         void refresh();
         return;
@@ -125,7 +130,8 @@ export function useRoomActions({ c, kind = 'channel', groups = null }) {
     } catch (e) { fail(e); return; }
     if (id.startsWith('group:')) { await c.setShared('chatGroups', toggleRoomInGroup(c.shared.chatGroups, id.slice(6), row.id)); return; }
     if (id === 'groupNew') { c.go('chatGroup', { fields: 'both', roomId: row.id, kind }); return; }
-    if (id === 'info' || id === 'files' || id === 'svcBots' || id === 'invite') { setDetails({ row, invite: id === 'invite', open: true }); return; }
+    // 파일·링크는 모아보기, 서비스 봇은 서비스 봇 칸이 보이게 열어요(U-096)
+    if (id === 'info' || id === 'files' || id === 'svcBots' || id === 'invite') { setDetails({ row, invite: id === 'invite', focus: id === 'files' ? 'collection' : id === 'svcBots' ? 'svc' : null, open: true }); return; }
     if (id === 'roomSettings') { c.go('roomSettings', { roomId: row.id }); return; }
     if (['archive', 'unarchive', 'leave', 'leaveDm', 'deleteRoom'].includes(id)) await askFor(row, id);
   };
@@ -138,7 +144,11 @@ export function useRoomActions({ c, kind = 'channel', groups = null }) {
       await api('PATCH', `/api/rooms/${row.id}`, { archived: a.type === 'archive' });
       setAsk(null);
       haptic('ok');
-      c.toast(t(a.type === 'archive' ? 'nav.app.archived' : 'nav.app.unarchived'));
+      // 보관 알림에는 [되돌리기](U-098): 보관한 사람이 바로 보관 해제(같은 요청, 보관할 수 있던 사람이라 그대로 돼요)
+      const undo = () => api('PATCH', `/api/rooms/${row.id}`, { archived: false })
+        .then(() => { haptic('ok'); c.toast(t('nav.app.unarchived')); void refresh(); }, fail);
+      if (a.type === 'archive') c.toast(t('nav.app.archived'), '', { ms: 5000, action: { label: t('mobile.chats.undoArchive'), onClick: undo } });
+      else c.toast(t('nav.app.unarchived'));
     } else if (a.type === 'leave') {
       try {
         await api('POST', `/api/rooms/${row.id}/leave`);
@@ -174,19 +184,29 @@ export function useRoomActions({ c, kind = 'channel', groups = null }) {
     void refresh();
   };
 
-  const items = menu ? roomSheetItems(menu, user, { groups, svcOn: svcEnabled(user) }) : [];
+  const handlers = extra?.handlers || {};
+  const items = menu ? roomSheetItems(menu, user, { groups, svcOn: svcEnabled(user), folded: extra?.folded || [], withPending: !!(handlers.members && handlers.botSetup) }) : [];
+  const pick = (id) => {
+    const row = menu;
+    if (!row) return;
+    setMenu(null);
+    const folded = id.startsWith('folded:') ? items.find((x) => x.id === id) : null;
+    if (folded) { folded.run?.(); return; }
+    if (handlers[id]) { handlers[id](); return; }
+    void run(row, id);
+  };
   const elements = (
     <>
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.title || ''}>
-        <SheetItems items={items} onPick={(id) => { const row = menu; if (!row) return; setMenu(null); void run(row, id); }} />
+        <SheetItems items={items} onPick={pick} />
       </Sheet>
       <AskSheet ask={ask} onClose={() => setAsk(null)} onConfirm={confirm} onError={(e) => { setAsk(null); fail(e); }} />
-      {details ? <ListRoomDetails key={details.row.id} c={c} row={details.row} open={details.open} invite={details.invite}
+      {details ? <ListRoomDetails key={details.row.id} c={c} row={details.row} open={details.open} invite={details.invite} focus={details.focus}
         onClose={() => { setDetails((d) => (d ? { ...d, open: false } : d)); setTimeout(() => setDetails((d) => (d && !d.open ? null : d)), 260); }} /> : null}
     </>
   );
   return {
-    openMenu: setMenu,
+    openMenu: (row, more = null) => { setExtra(more); setMenu(row); },
     run: (row, id) => void run(row, id), // 작업 화면의 정보 시트가 같은 동작을 바로 부를 때(메뉴 시트 없이)
     swipeFor: (row) => ({ ...roomSwipe(row, user), onAct: (id) => void run(row, id), onMenu: () => setMenu(row), menuLabel: t('mobile.rows.more', { title: row.title || '' }) }),
     elements,

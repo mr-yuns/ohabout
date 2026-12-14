@@ -318,3 +318,7 @@ div.stage-item { cursor: default; }
 /* 채널 봇의 매크로 답: "○○님의 /이름" 을 누르면 부른 메시지로 가요(Message.jsx, Mac 과 같은 글, 폰은 이름 줄 아래) */
 .room-screen .room-bot-call { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 0 4px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sm); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-screen .room-bot-call > svg { flex: none; }
+/* WP5 U-097: 보관한 채널 — 입력칸 자리에 읽기 전용 줄(권한이 있으면 [보관 해제]), 머리에 '보관됨' 칩 */
+.room-archived-note { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 12px var(--gut) calc(.8rem + var(--bottom)); border-top: 1px solid var(--line); color: var(--sub); font-size: var(--fs-sm); }
+.room-archived-note b { font-weight: 500; }
+.room-archived-chip { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--sub); font-size: var(--fs-xs, 12px); white-space: nowrap; }

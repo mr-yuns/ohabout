@@ -39,7 +39,8 @@ test('설정: 이름·직함 30자 표시, 비밀번호 최소 글자 안내, �
 
 test('홈 숫자 카드: 0개인 항목은 적지 않아요', () => {
   // Mac 홈과 같은 말(승인 N개)·같은 4장(PR-05), 0개면 '없어요' 글
-  assert.match(read('ui/Home.jsx'), /waitN \? t\('home\.board\.wait\.approval', \{ n: waitN \}\) : t\('home\.board\.waitNone'\)/);
+  // 0개면 '없어요' 글, 있으면 종류별 수(waitTasksSub: 승인 N · 질문 N, Mac 과 같은 말), Mac 이 꺼져 있으면 '—'(U-101)
+  assert.match(read('ui/Home.jsx'), /waitN \? waitTasksSub\(\{ approvals: [^}]+\}\) : t\('home\.board\.waitNone'\)/);
   assert.equal(ko('home.board.wait.approval', { n: 3 }), '승인 3개');
 });
 

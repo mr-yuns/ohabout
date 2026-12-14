@@ -50,7 +50,7 @@ test('B-004·PR-08 보관한 채널: 미리 받아 0개면 줄을 숨기고, 실
   const src = read('src/ui/Chats.jsx');
   assert.match(src, /\.then\(\(r\) => setArchived\(r\.rooms \|\| \[\]\), \(\) => setArchived\('failed'\)\)/);
   assert.match(src, /joined\.length && \(archived === 'failed' \|\| archivedShown\?\.length\)/);
-  assert.match(src, /mobile\.chats\.archivedFailed[\s\S]{0,80}onClick=\{loadArchived\}/);
+  assert.match(src, /<ErrorLine className="sec-empty" text=\{t\('mobile\.chats\.archivedFailed'\)\} onRetry=\{loadArchived\} \/>/);
   assert.doesNotMatch(src, /catch\(\(\) => setArchived\(\[\]\)\)/, '실패를 빈 목록으로 삼키지 않음');
 });
 
@@ -134,7 +134,8 @@ test('PR-05·PX-050·PX-037·PX-047 홈 숫자 카드는 Mac 과 같은 4장, �
   assert.match(home, /const askN = decisions\.length \+ questions\.length;/, '판정이 나에게 온 질문에 들어감(탭 빨간 점과 같은 것)');
   assert.match(home, /t\('home\.board\.cardAsk'\)/);
   assert.match(home, /<Header title=\{t\('home\.board\.cardUnread'\)\}/);
-  assert.match(home, /<Group title=\{t\('mobile\.approvals\.title'\)\}/);
+  // 승인 요청 묶음은 홈에 두지 않아요(U-100): 카드 하나가 승인 요청 화면으로
+  assert.doesNotMatch(home, /<Group title=\{t\('mobile\.approvals\.title'\)\}/);
   const { createI18n } = await import('../../app/core/i18n/index.mjs');
   assert.equal(createI18n('en').t('mobile.home.waiting'), 'Waiting on you');
   assert.equal(createI18n('en').t('home.board.wait.approval', { n: 4 }), '4 approvals');
@@ -167,7 +168,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
 
 test('PR-01·PR-10 채널 정보 시트: 북마크 줄, 채널·다이렉트 메시지 나가기(Mac 과 같은 요청·확인 글)', async () => {
   const src = read('src/ui/RoomDetails.jsx');
-  assert.match(src, /<NavRow icon="Bookmark" tone="t3" title=\{t\('chat\.bookmarks\.title'\)\}/);
+  assert.match(src, /<NavRow icon="Bookmark" tone="t3" title=\{t\('mobile\.details\.roomBookmarks', \{ dm: !!info\?\.dm \}\)\} onClick=\{\(\) => \{ onClose\(\); onBookmarks\(roomId\); \}\}/);
   assert.match(src, /`\/api\/rooms\/\$\{roomId\}\/\$\{exit === 'leaveDm' \? 'clear' : 'leave'\}`/);
   assert.match(src, /leaveRoomAsk\(info\?\.title/);
   assert.match(src, /exit === 'leave' \|\| exit === 'leaveDm'/, '혼자 남은 채널(삭제)은 Mac 에서');
@@ -196,7 +197,9 @@ test('PR-03 최근 검색: 5개까지, 새것이 앞, 같은 말은 한 번, 하
 
 test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 답변만 읽음으로(Mac 과 같은 readAlerts)', () => {
   const src = read('src/ui/Activity.jsx');
-  assert.match(src, /right=\{<>\s*<IconButton icon="CheckAll" label=\{t\('nav\.sort\.readAll'\)\} disabled=\{!readable \|\| readingAll\} onClick=\{readAll\} \/>/);
+  // 머리 ✓✓ 는 이름·말풍선이 있는 단추(U-107): 길게 누르면 이름을 알려요, 읽을 것이 없으면 흐리게(aria-disabled)
+  assert.match(src, /<ReadAllButton disabled=\{!readable \|\| readingAll\} onRead=\{readAll\} toast=\{c\.toast\} \/>/);
+  assert.match(src, /const label = t\('nav\.sort\.readAll'\);/);
   assert.match(src, /readThread: \(th\) => c\.room\.api\('POST', `\/api\/rooms\/\$\{th\.roomId\}\/threads\/\$\{th\.threadId\}\/read`, \{ lastId: th\.lastId \}\)/);
   assert.match(src, /readAgent: \(r\) => c\.room\.remote\?\.solo\?\.read\(r\.key\)/);
 });

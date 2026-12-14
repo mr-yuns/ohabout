@@ -45,6 +45,7 @@ export default {
     hint: '길게 누르거나 옆으로 밀면 동작',
   },
   chats: {
+    undoArchive: '되돌리기',
     allChannels: (p) => (p.dm ? '전체 다이렉트 메시지 보기' : '전체 채널 보기'),
     unreadChip: '안 읽음',
     archivedFailed: '보관한 채널을 불러오지 못했어요.',
@@ -199,9 +200,6 @@ export default {
     loadingChannel: '채널 정보를 불러오고 있어요.',
     loadingDm: '다이렉트 메시지 정보를 불러오고 있어요.',
     inviteSub: '사람을 찾아 초대하거나 초대 링크를 만들어요',
-    muteKeywords: '키워드 알림만 와요.',
-    muteMentions: '멘션과 질문은 계속 알려요.',
-    noSettings: '이 서버에서는 {kind}별 설정을 바꿀 수 없어요.',
     memorySub: '내 봇이 {where} 기억하는 것',
     kindPoll: '투표',
     kindGame: '게임',
@@ -1123,6 +1121,7 @@ export default {
     pending: '고친 것은 연결되면 올려요.',
   },
   profile: {
+    accountSettings: '계정 설정',
     offline: '접속 안 함',
     reported: '신고 #{id}을 접수했어요. 설정에서 상태를 확인할 수 있어요.',
   },

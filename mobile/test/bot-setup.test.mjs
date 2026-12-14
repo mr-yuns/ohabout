@@ -127,7 +127,8 @@ test('요청: 플랫폼·기본 따르기·부르기·서로 부르기는 Mac �
   assert.match(read('src/bridge/remote.js'), /return this\.request\('room\.botOptions', \{ roomId, ai, \.\.\.\(options \? \{ options \} : \{\}\) \}\);/);
   // 방 화면: 칩은 머리줄 오른쪽 맨 앞, [내 봇 부르기]는 입력칸 앞에 "@내 봇"(askBotPatch)
   const screen = read('src/ui/RoomScreen.jsx');
-  assert.match(screen, /right=\{<>\s*\{showBotChip \? <BotHeadChip /);
+  // 머리 오른쪽: (보관됨 칩) 다음 첫 자리가 내 봇 칩, 그 뒤 ⋯(U-096)
+  assert.match(screen, /right=\{<>\s*\{archived && lead \? <span className="room-archived-chip">[^\n]*\n\s*\{showBotChip \? <BotHeadChip /);
   assert.match(screen, /draft\.edit\(askBotPatch\(draft\.snapshot\(\), meRow, null\)\)/);
   assert.match(screen, /onAskBot=\{canWrite \? askMyBot : null\}/);
   assert.doesNotMatch(screen, /botSub/, '머리 부제의 "내 봇 Claude"는 칩으로 옮김');
