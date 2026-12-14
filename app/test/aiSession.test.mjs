@@ -16,6 +16,9 @@ const me = { id: 1, name: '윤시험', email: 'me@test.local' };
 
 function startOrch({ ai = 'claude', runner, sessionApi = {}, room = {}, jobTimeoutMs = undefined, title = '주문 취소 개선', askApproval = async () => 'deny' } = {}) {
   const server = new FakeServer({ stages: [{ id: 's', label: '개발' }], members: [{ userId: me.id, name: me.name, ai }], flow: false, title });
+  // 이 파일의 채널 지침은 내가 올린 것으로 둡니다(혼자 쓰는 채널의 세션 이어 가기를 봄). 남이 올린 지침의 확인 카드는 flowWorkspaceReview 시험에서 봐요(보안 검토 3).
+  const setGuide = server.setGuide.bind(server);
+  server.setGuide = (text) => { server.room.aiGuideBy = me.id; setGuide(text); };
   const disk = fakeDisk({ room });
   const logs = [];
   const sessions = [];

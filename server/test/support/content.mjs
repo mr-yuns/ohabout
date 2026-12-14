@@ -1617,7 +1617,7 @@ export class Content {
     try {
       const c = JSON.parse(this.vault.decryptForRoom(room.id, KIND.guide, aiGuideKey, room.aiGuide));
       if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== aiGuideBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
-      return { ...out, aiGuide: c.text };
+      return { ...out, aiGuide: c.text, aiGuideBy: c.by }; // 올린 사람(잠근 글 안의 값과 서버 값이 같을 때만): 내 대화가 남이 쓴 지침을 가려요(보안 검토 3)
     } catch (e) {
       return { ...out, aiGuide: '', aiGuideLocked: lockOf(e) };
     }
@@ -1632,7 +1632,7 @@ export class Content {
       if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== linkBy) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
       const { value, problem } = cleanLinks(c.text);
       if (problem || !value) throw new e2ee.E2eeError('decrypt_failed', '링크 모양이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
-      return { ...out, link: value };
+      return { ...out, link: value, linkBy: c.by };
     } catch (e) {
       return { ...out, link: '', linkLocked: lockOf(e) };
     }

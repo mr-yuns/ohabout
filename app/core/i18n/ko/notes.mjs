@@ -547,6 +547,7 @@ export default {
       sessionInUse: '에이전트 화면에서 이 작업을 사용하고 있어요. 끝난 뒤 다시 보내 주세요.',
       sessionManaging: '에이전트 화면에서 이 작업을 정리하는 중이에요. 끝난 뒤 다시 보내 주세요.',
       foreignIsolated: '다른 사람의 글을 다루는 실행은 안전 실행으로만 해요.',
+      chatForeignTitle: '봇 지침·참고 링크를 읽는 작업 공간 요청',
       readNeedsCheck: '{name}로 조사하려면 설정 › 봇 › 안전 실행 상태에서 먼저 확인해 주세요.',
       readBlocked: '{name}는 묻지 않고 인터넷을 쓸 수 있어 조사에 쓰지 않아요.',
       backgroundBusy: '작업 공간 작업의 백그라운드 실행이 끝난 뒤 다시 시작해 주세요.',

@@ -1542,8 +1542,8 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
   // 내 채널의 기준 문서 조사(mine): 그 채널에서 고른 승인 방식, 없으면 내 Claude 설정(자동이면 Claude Code 처럼 위험한 것만 물음). 계획 모드는 매번 묻기로
   const briefOf = (userMode, aiOptions = {}, mode = 'question-own') => claudeOptions({ mode, cwd: '/w', system: 's', userMode, aiOptions, mine: true }).permissionMode;
   assert.deepEqual([briefOf('', { permission: 'auto' }), briefOf('auto'), briefOf('acceptEdits', { permission: 'default' }), briefOf('', { permission: 'plan' }), briefOf('dontAsk'), briefOf('')], ['auto', 'auto', 'default', 'default', 'dontAsk', 'default']);
-  // 남의 편집으로 저절로 도는 조사라 넓은 모드는 낮춤: 모든 권한 건너뛰기 → 자동, 편집 자동 수락 → 매번 묻기
-  assert.deepEqual([briefOf('bypassPermissions'), briefOf('', { permission: 'bypassPermissions' }), briefOf('acceptEdits'), briefOf('', { permission: 'acceptEdits' })], ['auto', 'auto', 'default', 'default']);
+  // 남의 편집으로 저절로 도는 조사라 넓은 모드는 낮춤: 모든 권한 건너뛰기·편집 자동 수락 → 매번 묻기(보안 검토 3: 자동 모드로 낮추면 내 허용 규칙·분류기가 웹·명령을 묻지 않고 돌릴 수 있어요)
+  assert.deepEqual([briefOf('bypassPermissions'), briefOf('', { permission: 'bypassPermissions' }), briefOf('acceptEdits'), briefOf('', { permission: 'acceptEdits' })], ['default', 'default', 'default', 'default']);
   assert.deepEqual([briefOf('auto', {}, 'question'), briefOf('auto', {}, 'summary')], ['default', 'default']); // 격리 조사·요약에는 쓰지 않음
   assert.equal(claudeOptions({ mode: 'question-own', cwd: '/w', system: 's', aiOptions: { permission: 'bypassPermissions' }, mine: true }).allowDangerouslySkipPermissions, undefined);
   const briefRun = claudeOptions({ mode: 'question-own', cwd: '/w', system: 's', aiOptions: { permission: 'auto' }, mine: true });

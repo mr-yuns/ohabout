@@ -16,6 +16,7 @@ import { ASK_MODE, askTurnOptions, gateDecision, hasFlowInput, wideTurn } from '
 import { workPrompt } from '../electron/flow.mjs';
 import { FLOW_START_TEXT, FOREIGN_CHOICES, flowStartButtons, flowStartRow } from '../core/flowStart.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const ME = { id: 1, name: '김담당', email: 'me@test.local' };
@@ -278,7 +279,8 @@ test('모든 CHAT_PLATFORM_IDS: 모든 권한 건너뛰기 + 남의 글이면 �
 test('확인 카드의 세 단추: [실행]은 그 방식대로, [매번 묻기로 실행]은 이 차례만 매번 묻기(다음 차례는 원래대로), [취소]는 시작하지 않음', async () => {
   for (const ai of ['kiro', 'claude', 'codex', 'antigravity']) {
     const [key, wide] = WIDE_MODE[ai];
-    const answers = ['deny', 'ask', 'once'];
+    // 넷째 답은 내 대화 차례의 카드(보안 검토 3: 다른 사람이 올린 지침·링크가 든 채널은 내 대화도 처음 한 번 물어요)
+    const answers = ['deny', 'ask', 'once', 'once'];
     const server = room({ ai });
     const m = mac(server, ME, { ai, aiOptions: { [key]: wide, ...(ACP_PLATFORM_IDS.includes(ai) ? { config: { mode: 'yolo' } } : {}) }, answer: async () => answers.shift() });
     const modeOf = (c) => (ACP_PLATFORM_IDS.includes(ai) ? c.approval : c.aiOptions?.[key] ?? '');
@@ -307,7 +309,8 @@ test('확인 카드의 세 단추: [실행]은 그 방식대로, [매번 묻기�
       await m.orch.flowStart(1, 10);
       await until(() => chats(m).length === 3 && !m.orch.flow.active.has(1), `${ai} 실행`);
       assert.equal(modeOf(chats(m)[2]), wide, `${ai}: [실행]은 그 방식대로`);
-      assert.equal(m.cards.length, 3);
+      assert.equal(m.cards.length, 4);
+      assert.equal(m.cards.filter((c) => c.flow?.title === t('notes.local.orch.chatForeignTitle')).length, 1, `${ai}: 내 대화 카드는 한 번`);
     } finally { m.done(); }
   }
 });
