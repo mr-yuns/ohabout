@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, LoadingText } from '../ui.jsx';
 import { ExtAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
-import { ORIGIN_TAG, RUN_KIND, extActNotice, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, triggerTitle, weekUsage } from '../lib/serviceBots.js';
+import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, triggerTitle, weekUsage } from '../lib/serviceBots.js';
 import { EXT_ACT_DONE, extActLoop, extReplyText, failText, upkeepLine } from '../lib/svcText.js';
 import { GithubWaiting, useGithubBot } from './ServiceBotGithub.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
@@ -26,7 +26,7 @@ function Section({ title, count, tone = '', aside = null, children }) {
   );
 }
 
-export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom, onToast, now, user, pull = null }) {
+export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom, onToast, now, user, pull = null, onRetryRun = null }) {
   const { t } = useT();
   // GitHub PR 이 기다리는 까닭(CI·리뷰·충돌, 서버 svc_gh_pr_state): 이 봇이 일한 PR 가운데 열린 것
   const gh = useGithubBot(bot, user?.features?.svcBotConnectors === true);
@@ -68,6 +68,8 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
   const waiting = runs.filter((r) => r.state === 'waiting_mac');
   const missed = (inbox || []).filter((i) => ['expired', 'failed'].includes(i.state));
   const ended = runs.filter((r) => ['done', 'failed', 'cancelled'].includes(r.state));
+  const lastFailedId = ended[0]?.state === 'failed' ? ended[0].id : null; // [다시 시도]는 가장 최근 실행이 실패했을 때 그 줄에만
+  const retryWhy = svcRunBlock(bot);
   const usage = weekUsage(runs, now);
   const trigName = (id) => {
     const trg = allTriggers.find((x) => x.id === id);
@@ -242,9 +244,16 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
               <button type="button" className="svc-run as-btn" aria-expanded={openRun === r.id} onClick={() => toggleRun(r)}>
                 <span className={`svc-run-st ${r.state}`}>{r.state === 'done' ? <><Icon.Check size={11} />{t('bots.homeTab.chip.done')}</> : r.state === 'failed' ? <><Icon.Close size={11} />{t('bots.homeTab.result.failed')}</> : <><Icon.Pause size={11} />{t('bots.homeTab.result.cancelled')}</>}</span>
                 <b className="svc-run-title">{runTitle(r)}</b>
-                <small className="svc-run-where">{[r.roomId ? roomTitle(r.roomId) : r.kind === 'chat' ? RUN_KIND.chat : t('bots.homeTab.botScreen'), (r.state === 'failed' || r.error === 'missed') && r.error ? failText(r.error) : '', agoText(r.endedAt || r.createdAt, now)].filter(Boolean).join(' · ')}</small>
+                <small className="svc-run-where">{[r.roomId ? roomTitle(r.roomId) : r.kind === 'chat' ? RUN_KIND.chat : t('bots.homeTab.botScreen'), r.state !== 'failed' && r.error === 'missed' ? failText(r.error) : '', agoText(r.endedAt || r.createdAt, now)].filter(Boolean).join(' · ')}</small>
                 <small className="svc-run-took">{r.usage?.ms ? took(r.usage.ms) : ''}</small>
               </button>
+              {/* 실패한 실행: 까닭 한 줄 + [다시 시도](지금 실행과 같은 길, 권한·승인 그대로, U-054). 맨 위의 실패 줄에만. */}
+              {r.state === 'failed' && (
+                <div className="svc-run-fail" role="note">
+                  <Icon.Info size={12} /><span>{failText(r.error || 'run_error')}</span>
+                  {r.id === lastFailedId && onRetryRun && <button type="button" className="btn sm" aria-disabled={retryWhy ? true : undefined} title={retryWhy || undefined} onClick={() => onRetryRun()}><Icon.Refresh size={12} />{t('common.retry')}</button>}
+                </div>
+              )}
               {r.extReply && (
                 <div className={`svc-run-ext ${r.extReply}`}>
                   {r.ext?.url ? <a href={r.ext.url} target="_blank" rel="noreferrer">{extReplyText(r)} <Icon.Out size={11} /></a> : <span>{extReplyText(r)}</span>}

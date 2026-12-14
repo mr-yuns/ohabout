@@ -306,7 +306,7 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
       )}
       {TABS.filter((t) => t.id !== tab).map((t) => <div hidden role="tabpanel" id={`${tabId}-pane-${t.id}`} aria-labelledby={`${tabId}-tab-${t.id}`} key={t.id} />)}
       <div className={`svc-body svc-body-${tab}`} role="tabpanel" id={`${tabId}-pane-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} key={`${bot.id}:${tab}`}>
-        {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} pull={pull} />}
+        {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} pull={pull} onRetryRun={() => runNow(bot, svc, toast, (extra) => onTab('settings', { section: 'general', ...extra }))} />}
         {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} pull={pull} />}
         {tab === 'settings' && <ServiceBotSettingsHub bot={bot} svc={svc} view={common.view} onTab={onTab} now={now} common={common} pull={pull} />}
       </div>

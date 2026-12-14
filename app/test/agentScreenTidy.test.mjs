@@ -143,3 +143,12 @@ test('서비스 봇 동작 목록 하나(U-052): 순서·아이콘·조건, 목�
   // 트리거 줄의 끄기는 '트리거 끄기'(봇 멈춤과 다른 이름)
   assert.match(src('src/components/ServiceBotHome.jsx'), /<Icon\.Power size=\{12\} \/>트리거 끄기<\/button>/);
 });
+
+test('서비스 봇 실패 실행(U-054): 까닭 한 줄 + 가장 최근 실패에 [다시 시도](지금 실행과 같은 길)', () => {
+  const home = src('src/components/ServiceBotHome.jsx');
+  assert.match(home, /\{r\.state === 'failed' && \(\n\s*<div className="svc-run-fail" role="note">/);
+  assert.match(home, /<span>\{failText\(r\.error \|\| 'run_error'\)\}<\/span>/);
+  assert.match(home, /const lastFailedId = ended\[0\]\?\.state === 'failed' \? ended\[0\]\.id : null;/);
+  assert.match(home, /onClick=\{\(\) => onRetryRun\(\)\}><Icon\.Refresh size=\{12\} \/>다시 시도<\/button>/);
+  assert.match(src('src/components/ServiceBots.jsx'), /onRetryRun=\{\(\) => runNow\(bot, svc, toast, /);
+});

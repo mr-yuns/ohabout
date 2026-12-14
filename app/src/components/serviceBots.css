@@ -518,6 +518,10 @@
 .svc-run-ext { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 76px; font-size: var(--fs-meta); color: var(--ok-ink); }
 .svc-run-ext.failed { color: var(--danger-ink); }
 .svc-run-ext a { color: inherit; display: inline-flex; align-items: center; gap: 4px; }
+.svc-run-fail { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 76px; font-size: var(--fs-meta); color: var(--danger-ink); }
+.svc-run-fail > span { flex: 1; min-width: 0; }
+.svc-run-fail .btn { color: var(--ink-2); }
+.svc-run-fail .btn[aria-disabled="true"] { opacity: .5; }
 
 /* ---------- 설정 › 연결(설계안 7.9, 목업 40) */
 .conn-h { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
