@@ -115,15 +115,15 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
 // 점검 표: 누르면 비동기 작업을 하는 단추와, 처리 중 표시를 어떻게 하는지(파일, 찾을 글)
 const AUDIT = [
   // 목록 새로 고침 단추는 없애고 위로 당겨서 새로 고침(usePullRefresh)으로 바꿨습니다: 진행 표시는 PullRefresh 가 목록 맨 위에 보입니다.
-  ['components/Home.jsx', /const pull = usePullRefresh\(onRefresh, \{ scrollRef: box, staleMs: 0, disabled: !onRefresh \|\| !!job \}\);/],
+  ['components/Home.jsx', /const pull = usePullRefresh\(onRefresh, \{ scrollRef: box, disabled: !onRefresh \|\| !!job \}\);/],
   // 당겨서 새로 고침은 제 표시(PullRefresh)가 있어 목록 머리의 다시 읽기 막대 없이(quiet) 읽습니다(움직임 점검).
-  ['components/Home.jsx', /onRefresh=\{\(\) => Promise\.all\(\[readCheck\(true\), load\(true, false, true\)\]\)\}/],
+  ['components/Home.jsx', /: Promise\.all\(\[readCheck\(true\), load\(true, false, true, true\), refreshAgentLimits\(\)\]\)\)\}/],
   ['components/Home.jsx', /<BusyButton className=\"btn text sm\" onClick=\{\(\) => readCheck\(true\)\.then\(\(\) => load\(true\)\)\}>다시 확인<\/BusyButton>/],
   ['components/Home.jsx', /<BusyButton className="btn sm primary" onClick=\{allowHome\}>이어 가기<\/BusyButton>/],
   ['components/SessionInfo.jsx', /const pull = usePullRefresh\(\(\{ silent \}\) => \(silent \? readGit\(\) : Promise\.all\(\[readGit\(\), mcp\.reload\(\)\]\)\)\);/],
   ['components/SessionInfo.jsx', /<IconButton label="이 작업 멈추기" busyLabel="멈추는 중" onClick=\{\(\) => stop\(task\)\}>/],
-  // 2026-11 불러오기 표시 통일: IconButton 의 spin(아이콘 돌리기)을 없앴어요. 처리 중이면 아이콘 자리에 스피너가 돌아요.
-  ['components/AiChat.jsx', /<IconButton label="사용량 새로고침" busy=\{loading\} busyLabel="새로고침하는 중"/],
+  // 사용량 줄의 ↻ 단추는 없앴어요(U-041): 작업 대화는 아래 끝에서 당기기(PullRefresh 가 진행을 보여요).
+  ['components/AiChat.jsx', /usePullRefresh\(async \(\) => \{ await onRefresh\?\.\(\); setMeterReload\(\(n\) => n \+ 1\); \}/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" aria-describedby=\{id\} onClick=\{\(\) => api\.stop\(\)/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => api\.retry\(/],
   ['components/AiChat.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.saveText\(/],
