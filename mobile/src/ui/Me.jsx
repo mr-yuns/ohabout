@@ -14,6 +14,7 @@ import { MBrand } from './brand.jsx';
 import { markAdding } from './addAccount.js';
 import { OrgHomeForm } from './OrgHome.jsx';
 import { MacRowValue } from './SetupMac.jsx';
+import { handoffPlace } from '@app/lib/accountDeletion.js';
 import { useMacs } from './AiParts.jsx';
 import { RELEASES } from './SettingsApp.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
@@ -644,6 +645,8 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   );
 }
 
+const PHONE_HANDOFF_PLACE = { users: 'settings.users', org: 'org' };
+
 function handoffText(t, item) {
   if (item.kind === 'server') return t('account.deletion.handoffServer');
   if (item.kind === 'organization') return t('account.deletion.handoffOrg', { domain: item.domain });
@@ -651,7 +654,8 @@ function handoffText(t, item) {
   return t('account.deletion.handoffAdmin');
 }
 
-export function AccountDeletionPage({ room, onBack }) {
+// onGo: 넘겨야 할 권한 줄에서 그 권한을 넘기는 화면으로(사용자 관리·회사)
+export function AccountDeletionPage({ room, onBack, onGo }) {
   const { t } = useT();
   const [handoffs, setHandoffs] = useState(null);
   const [problem, setProblem] = useState('');
@@ -668,6 +672,14 @@ export function AccountDeletionPage({ room, onBack }) {
     } catch (error) { setProblem(errorText(error)); }
   }, [room]);
   useEffect(() => { if (!uncertain) load(); }, [load, uncertain]);
+  // 넘겨야 할 권한이 남아 있을 때 다시 확인은 당겨서(설정 하위 화면 공통). 그래도 남아 있으면 '다시 확인했어요.' 한 줄.
+  const recheck = async () => {
+    const out = await room.api('GET', '/api/me/account-deletion');
+    const left = out.handoffs || [];
+    setHandoffs(left);
+    setProblem('');
+    setNotice(left.length ? t('account.deletion.rechecked') : '');
+  };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -699,7 +711,7 @@ export function AccountDeletionPage({ room, onBack }) {
     }
   };
   return (
-    <Page title={t('account.deletion.card')} onBack={busy ? undefined : onBack}>
+    <Page title={t('account.deletion.card')} onBack={busy ? undefined : onBack} onPull={!uncertain && handoffs?.length ? recheck : undefined}>
       <Section title={t('mobile.me.delItems')}>
         <div className="account-deletion-details">
           <p>{t('account.deletion.cardDesc1')}</p>
@@ -716,10 +728,14 @@ export function AccountDeletionPage({ room, onBack }) {
         problem ? <div className="page-actions"><Busy className="btn wide" onClick={load}>{t('common.retry')}</Busy></div> : <Skeleton rows={3} kind="rows" />
       ) : handoffs.length ? (
         <>
-          <Section title={t('account.deletion.handoffTitle')} footer={t('account.deletion.handoffHint')}>
-            <ul className="account-deletion-details">{handoffs.map((item, index) => <li key={item.spaceId || `${item.kind}:${index}`}>{handoffText(t, item)}</li>)}</ul>
+          <Section title={t('account.deletion.handoffTitle')} footer={t('mobile.me.delPullHint')}>
+            {handoffs.map((item, index) => {
+              const place = onGo ? PHONE_HANDOFF_PLACE[handoffPlace(item)] : null;
+              return place
+                ? <NavRow key={item.spaceId || `${item.kind}:${index}`} title={handoffText(t, item)} onClick={() => onGo(place)} />
+                : <div key={item.spaceId || `${item.kind}:${index}`} className="nav-row info-row"><span className="nav-text"><span className="nav-title">{handoffText(t, item)}</span></span></div>;
+            })}
           </Section>
-          <div className="page-actions"><Busy className="btn wide" onClick={load}>{t('account.deletion.recheck')}</Busy></div>
         </>
       ) : (
         <form onSubmit={submit} aria-busy={busy}>

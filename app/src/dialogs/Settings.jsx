@@ -159,7 +159,7 @@ function SelfHide({ user, onUser, onToast }) {
   );
 }
 
-function Account({ user, onUser, onToast, focusProfile, onDirty, onSwitchAccount, shown = true }) {
+function Account({ user, onUser, onToast, focusProfile, onDirty, onSwitchAccount, shown = true, onOpenTab }) {
   const devicesRef = useRef(null);
   // 위로 당겨(또는 F5·⌘R) 새로 고침: 로그인한 기기 목록을 다시 읽어요(입력 칸은 그대로).
   const pull = usePullRefresh(async () => { await devicesRef.current?.(); }, { disabled: !shown });
@@ -300,7 +300,7 @@ function Account({ user, onUser, onToast, focusProfile, onDirty, onSwitchAccount
       <KeyAsks />
       <ReplacementRequests />
 
-      <DeleteAccount />
+      <DeleteAccount onOpenTab={onOpenTab} />
 
     </>
   );
@@ -2195,7 +2195,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <span className="set-tile" aria-hidden="true">{tabs.find((tb) => tb.id === tab)?.icon}</span>
           {tabs.find((tb) => tb.id === tab)?.admin && <span className="set-adminpill"><Icon.Shield size={11} />{t('settings.adminOnly')}</span>}
           {/* 계정 탭은 다른 탭으로 옮겨도 내려가지 않게 숨겨 둡니다(저장하지 않은 프로필이 사라지지 않게). */}
-          <div className="set-pane" hidden={tab !== 'account'}><Account key={accountKey} shown={tab === 'account'} user={user} onUser={onUser} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onSwitchAccount={onSwitchAccount} /></div>
+          <div className="set-pane" hidden={tab !== 'account'}><Account key={accountKey} shown={tab === 'account'} user={user} onUser={onUser} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onSwitchAccount={onSwitchAccount} onOpenTab={pickTab} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
           {(aiSeen || tab === 'ai') && <div className="set-pane" hidden={tab !== 'ai'}><Ai prefs={prefs} onPrefs={onPrefs} onToast={onToast} shown={tab === 'ai'} /></div>}
           {tab === 'connections' && connOn && <SettingsConnections conn={conn} onToast={onToast} />}

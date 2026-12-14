@@ -77,6 +77,8 @@ export default {
     requesting: '삭제를 요청하는 중',
     handoffTitle: '먼저 넘겨야 할 권한',
     handoffHint: '다른 관리자를 지정한 뒤 다시 확인해 주세요.',
+    goFix: '넘기러 가기 ›',
+    rechecked: '다시 확인했어요. 아직 넘겨야 할 권한이 있어요.',
     password: '지금 비밀번호',
     confirm: '삭제한 계정을 되돌릴 수 없다는 점을 확인했어요.',
     danger: '위험 영역',

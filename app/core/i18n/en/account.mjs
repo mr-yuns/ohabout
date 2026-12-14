@@ -77,6 +77,8 @@ export default {
     requesting: 'Requesting deletion',
     handoffTitle: 'Rights to hand over first',
     handoffHint: 'Assign another admin, then check again.',
+    goFix: 'Go hand it over ›',
+    rechecked: 'Checked again. Some roles still need to be handed over.',
     password: 'Current password',
     confirm: "I understand a deleted account can't be restored.",
     danger: 'Danger zone',

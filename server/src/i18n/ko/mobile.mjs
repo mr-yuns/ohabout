@@ -582,6 +582,7 @@ export default {
     statusOptional: '상태 메시지(선택)',
     delItems: '삭제되는 자료',
     delVerify: '본인 확인',
+    delPullHint: '다른 관리자를 정한 뒤 화면을 아래로 당겨 다시 확인해 주세요.',
     pwChanged: '비밀번호를 바꿨어요. 다른 기기는 다시 로그인해야 해요.',
     pwFooter: '비밀번호를 바꾸면 다른 기기는 다시 로그인해야 해요.',
     pwMin: '{min}자 이상',
