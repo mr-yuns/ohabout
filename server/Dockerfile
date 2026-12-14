@@ -1,5 +1,6 @@
 # 방 서버 컨테이너: 서버에서 docker/podman 으로 띄웁니다.
-FROM node:22-alpine
+# 기반 이미지는 다이제스트로 고정합니다(같은 태그로 다른 이미지가 올라와도 그대로 쓰지 않게). 새 다이제스트는 Dependabot(docker)이 PR 로 올려요.
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 WORKDIR /app
 # 잠금 파일(package-lock.json)에 적힌 판만 설치합니다(실패하면 잠금 파일을 무시하고 넘어가지 않고 멈춤).
 COPY package.json package-lock.json ./
