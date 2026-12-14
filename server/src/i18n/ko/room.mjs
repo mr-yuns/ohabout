@@ -52,6 +52,7 @@ export default {
     badOwner: '질문을 받을 담당자를 확인해 주세요.',
   },
   people: {
+    favorites: '즐겨찾는 사람',
     more: '사람 동작 더 보기',
     disabled: '사용 중지',
     away: '자리 비움',

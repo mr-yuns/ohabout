@@ -58,6 +58,7 @@ export default {
     badOwner: 'Check who should receive the question.',
   },
   people: {
+    favorites: 'Favorite people',
     more: 'More actions',
     disabled: 'Deactivated',
     away: 'Away',

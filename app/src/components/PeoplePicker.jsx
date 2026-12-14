@@ -91,7 +91,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
         <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.people.keyMove')}<Kbd keys="↵" />{t('ui.select')}</span></div>
       {error && !users && <div className="error-text error-line" role="alert">{failureText(t, error)}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div>}
       <ul id="pick-list" ref={listRef} className={`pick-list${compact ? ' compact' : ''}`} role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
-        {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('nav.people.favorites')}</li>}
+        {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('room.people.favorites')}</li>}
         {favRows.map(row)}
         {favRows.length > 0 && others.length > 0 && <li className="pick-label" role="presentation">{t('nav.people.everyone')}</li>}
         {others.map(row)}
