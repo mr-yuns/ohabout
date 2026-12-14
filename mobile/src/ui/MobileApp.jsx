@@ -458,6 +458,9 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const stripList = stripApprovals(approvals.list, topKey);
   // 승인 띠는 승인과 이어지는 쌓인 화면(방·스레드·작업 공간·세션)에만(소유자 결정 PR-02). 만들기·설정 같은 화면에는 두지 않아요(홈·알림·종에 남음).
   const topKind = stack.at(-1)?.kind || '';
+  // 띠 문장(U-115): 지금 보는 방·작업은 빼고 '다른 작업 N개가 승인·답을 기다려요'(Mac 띠와 같은 approvalBannerText)
+  const topParams = stack.at(-1)?.params || {};
+  const stripHere = topKind === 'homeAi.chat' ? `solo:${topParams.ai || ''}:${topParams.key || ''}` : topParams.roomId != null ? Number(topParams.roomId) : null;
   const headerStatus = <>
     {connNote.shown ? (
       <div className={`conn-strip${connNote.long ? ' long' : ''}`} role="status">
@@ -465,7 +468,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       </div>
     ) : null}
     {!approvals.current && STRIP_KINDS.has(topKind) && stripList.length ? (
-      <ApprovalStrip list={stripList} onOpen={() => approvals.open(stripList[0].id)} />
+      <ApprovalStrip list={stripList} here={stripHere} onOpen={() => approvals.open(stripList[0].id)} />
     ) : null}
   </>;
   return (
