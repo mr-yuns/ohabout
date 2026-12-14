@@ -176,3 +176,10 @@ test('연결·트리거 겹침(U-056): 예약·웹훅 만들기는 트리거에�
   assert.match(tabs, /\{hooks\.length > 0 && \(\n\s*<ConnCard icon=\{<Icon\.Hook size=\{17\} \/>\}/);
   assert.match(src('src/components/ServiceBotTriggers.jsx'), /<div className="svc-home-empty"><p>아직 트리거가 없어요\.<\/p><button type="button" className="btn sm" onClick=\{\(\) => setAdding\(\{\}\)\}><Icon\.Plus size=\{12\} \/>트리거 더하기<\/button><\/div>/);
 });
+
+test('연결 카드의 부르는 법 칩은 한 줄(U-057)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/components/serviceBots.css', import.meta.url), 'utf8');
+  assert.match(css, /span\.svc-copy \{ display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto;/);
+  assert.match(css, /span\.svc-copy code \{[^}]*white-space: nowrap;/);
+});

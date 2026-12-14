@@ -285,8 +285,9 @@
 .svc-conn-t small { color: var(--sub); font-size: var(--fs-meta); }
 .svc-how { display: flex; align-items: center; gap: 10px; padding-left: 48px; font-size: var(--fs-meta); color: var(--sub); flex-wrap: wrap; }
 .svc-how > span:first-child { flex: none; }
-.svc-copy { display: inline-flex; align-items: center; gap: 4px; }
-.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: var(--ink); border-radius: 6px; padding: 3px 8px; }
+/* 부르는 법 칩: 위의 .svc-copy(24px 복사 단추)와 이름이 같아 폭을 풀어 줘요. 한 줄로 두고, 자리가 모자라면 다음 줄로(U-057) */
+span.svc-copy { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-width: 0; max-width: 100%; }
+span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: var(--ink); border-radius: 6px; padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .svc-conn-list { padding-left: 48px; display: flex; flex-direction: column; gap: 6px; }
 .svc-conn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 30px; }
 .svc-hook { border: 1px solid var(--line-soft); border-radius: var(--r-ctl); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
