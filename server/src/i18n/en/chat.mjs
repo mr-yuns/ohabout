@@ -546,6 +546,7 @@ export default {
     remove: 'Remove bookmark',
     removing: 'Removing',
     loadFail: "Couldn't load bookmarks.",
+    added: 'Bookmarked.',
     removed: 'Bookmark removed.',
     removeFail: "Couldn't remove the bookmark.",
     title: 'Bookmarks',

@@ -128,3 +128,10 @@ test('U-019: 시작 목록은 이미 이룬 항목(채널·구성원 2명 이상
   assert.match(app, /startAutoFor\.current === userId\) return;/, '계정마다 한 번만');
   assert.match(src('onboarding.css'), /\.ob-float \{ position: fixed; left: calc\(var\(--rail-col, 76px\) \+ 8px\);/);
 });
+
+test('U-020: 북마크를 넣거나 빼면 결과 알림 줄(넣으면 [보기]로 북마크 창), 두 메시지 자리가 같은 함수', () => {
+  const app = src('App.jsx');
+  assert.equal((app.match(/onBookmark=\{snap\.me \? \(m, on\) => bookmarkMsg\(snap\.room\.id, m, on\) : undefined\}/g) || []).length, 2);
+  assert.match(app, /if \(on\) notify\(tNow\('chat\.bookmarks\.added'\), null, 'info', \{ run: \(\) => setOverlay\(\{ type: 'bookmarks' \}\), label: tNow\('nav\.app\.view'\) \}\);/);
+  assert.match(app, /else notify\(tNow\('chat\.bookmarks\.removed'\), null, 'info'\);/);
+});

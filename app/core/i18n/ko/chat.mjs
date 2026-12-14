@@ -552,6 +552,7 @@ export default {
     remove: '북마크 해제',
     removing: '해제하는 중',
     loadFail: '북마크를 불러오지 못했어요.',
+    added: '북마크에 넣었어요.',
     removed: '북마크를 해제했어요.',
     removeFail: '북마크를 해제하지 못했어요.',
     title: '북마크',

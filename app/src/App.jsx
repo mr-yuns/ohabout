@@ -3298,6 +3298,14 @@ export default function App() {
   };
   const askCard = { apply: (card) => applyCard(card, askCtx), undo: (card, record) => undoCard(card, record, askCtx) };
   // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
+  // 북마크 넣기·해제: 결과를 알림 줄로(U-020, 폰과 같은 글). 넣었으면 [보기]로 북마크 창을 열어요.
+  async function bookmarkMsg(roomId, m, on) {
+    try {
+      setBookmarkRefs(await window.room.bookmarkSet(roomId, m.id, on));
+      if (on) notify(tNow('chat.bookmarks.added'), null, 'info', { run: () => setOverlay({ type: 'bookmarks' }), label: tNow('nav.app.view') });
+      else notify(tNow('chat.bookmarks.removed'), null, 'info');
+    } catch (e) { notify(e.message, null, 'error'); }
+  }
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
     browseChannels: () => setOverlay({ type: 'browse' }), bookmarks: () => setOverlay({ type: 'bookmarks' }),
@@ -3715,7 +3723,7 @@ export default function App() {
           {layout.threadAlone && split('right', layout.threadMode === 'dock', layout.threadWidth)}
           <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={user} connected={connected} agentAi={agentAiOf(local?.roomId === snap.room.id ? local : null, snap.me)} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
             bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
-            onBookmark={snap.me ? async (m, on) => { try { setBookmarkRefs(await window.room.bookmarkSet(snap.room.id, m.id, on)); } catch (e) { notify(e.message, null, 'error'); } } : undefined}
+            onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
             pending={pendingFor(outbox, snap.room.id, openThreadNow.rootId, openThreadNow.replies || [])} onRetry={actions.retrySend} onDiscard={actions.discardSend}
             linkPreview={prefs.linkPreview !== false} onClose={() => setThread(null)} onSend={actions.postThread} onReact={actions.react} onEdit={actions.edit} onDelete={actions.remove}
             onDecide={actions.decide} onTicket={actions.ticket} onRedraft={actions.redraft} onReadPosition={atEnd => { threadAtEnd.current = atEnd; if (atEnd) markThreadRead(); }}
@@ -3935,7 +3943,7 @@ export default function App() {
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
         <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
-          onBookmark={snap.me ? async (m, on) => { try { setBookmarkRefs(await window.room.bookmarkSet(snap.room.id, m.id, on)); } catch (e) { notify(e.message, null, 'error'); } } : undefined}
+          onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onShowBookmarks={() => setOverlay({ type: 'bookmarks' })}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
           onPopout={snap.me && !config.windowRoomId ? () => window.room.openRoomWindow(snap.room.id).catch(e => notify(e.message, null, 'error')) : undefined}
