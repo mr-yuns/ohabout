@@ -178,7 +178,7 @@ export default {
     keep: 'Keep me signed in',
     keepOn: 'Opens right away next time on this Mac',
     keepOff: 'You will be signed out when you quit the app',
-    forgotNote: 'A company admin can set a new password for you. Ask an admin to reset it.',
+    forgotNote: "This server doesn't reset passwords by email. Ask the app admin for a temporary password.",
     lockedTitle: 'Account locked',
     lockedSub: 'Please wait a little, then try again.',
     loggingIn: 'Signing in',

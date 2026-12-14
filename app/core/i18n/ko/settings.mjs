@@ -392,7 +392,7 @@ export default {
     reactivate: '다시 사용',
     reactivated: '{name} 님이 다시 사용할 수 있어요.',
     resetHint: '임시 비밀번호를 만들어요',
-    resetOrgHint: '회사 이메일 사용자는 회사 관리자가 도와요',
+    resetOrgHint: '회사 계정은 본인이 로그인 화면의 ‘비밀번호를 잊었나요?’에서 다시 정해요',
     adminRemoved: '앱 관리자에서 해제했어요.',
     removeAdmin: '앱 관리자 해제',
     adminMade: '{name} 님을 앱 관리자로 지정했어요.',

@@ -393,7 +393,7 @@ export default {
     reactivate: 'Reactivate',
     reactivated: '{name} can use the app again.',
     resetHint: 'Creates a temporary password',
-    resetOrgHint: 'Company admins help users with company email',
+    resetOrgHint: "Company accounts reset their own password from 'Forgot your password?' on the sign-in screen",
     adminRemoved: 'Removed from app admins.',
     removeAdmin: 'Remove app admin',
     adminMade: '{name} is now an app admin.',
