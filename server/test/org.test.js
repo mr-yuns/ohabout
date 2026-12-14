@@ -116,6 +116,44 @@ test('인증번호: 틀리면 남은 횟수를 알리고, 5번 틀리면 맞는 
   assert.equal(shaped.error.detail.left, 5);
 });
 
+test('인증번호: 같은 메일함의 별칭(+꼬리표·gmail 점)은 한 칸으로, IPv6 는 /64 로 묶어 세고, 서버 전체 1시간 상한', async () => {
+  const at = Date.parse('2026-11-22T00:00:00Z');
+  const box = [];
+  const s2 = createRoomServer({ rateLimit: false, backupDir: '', signupCode: true, trustProxy: 1, clock: () => at, mailer: { send: async (m) => { box.push(m); } }, onBootstrapCode: bootTo(box), limits: { signupCodesPerIpHour: 3, signupCodesPerHour: 6 } });
+  await new Promise((r) => s2.server.listen(0, '127.0.0.1', r));
+  const b2 = `http://127.0.0.1:${s2.server.address().port}`;
+  const ask = async (email, ip) => {
+    const res = await fetch(b2 + '/api/signup/code', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', 'X-Forwarded-For': ip }, body: JSON.stringify({ email }) });
+    return { status: res.status, ...(await res.json()) };
+  };
+  try {
+    assert.equal((await ask('victim@gmail.com', '198.51.100.1')).status, 200);
+    for (const alias of ['victim+1@gmail.com', 'v.i.c.t.i.m@gmail.com', 'Victim+x@googlemail.com']) {
+      const r = await ask(alias, '198.51.100.2');
+      assert.equal(r.status, 429, alias);
+      assert.equal(r.error.code, 'too_many_codes');
+    }
+    // 회사 메일의 점은 다른 메일함(그대로 셈), + 꼬리표만 같은 칸
+    assert.equal((await ask('a.b@corp.example', '198.51.100.3')).status, 200);
+    assert.equal((await ask('ab@corp.example', '198.51.100.3')).status, 200);
+    assert.equal((await ask('ab+z@corp.example', '198.51.100.4')).status, 429);
+    // 같은 /64 안에서 주소를 바꿔도 접속 주소 한도(3)는 한 칸
+    assert.equal((await ask('p1@corp.example', '2001:db8:1:2::1')).status, 200);
+    assert.equal((await ask('p2@corp.example', '2001:db8:1:2::abcd')).status, 200);
+    assert.equal((await ask('p3@corp.example', '2001:db8:1:2:ffff::9')).status, 200);
+    const v6 = await ask('p4@corp.example', '2001:db8:1:2:1234::5');
+    assert.equal(v6.status, 429);
+    assert.equal(v6.error.code, 'too_many_codes');
+    // 서버 전체 1시간 상한(6): 위에서 6번 보냈으니 새 주소·새 메일도 막힘
+    const all = await ask('fresh@corp.example', '203.0.113.9');
+    assert.equal(all.status, 429);
+    assert.equal(all.error.code, 'too_many_codes');
+    assert.match(all.error.message, /몰려/);
+  } finally {
+    await s2.close();
+  }
+});
+
 test('인증번호: 같은 메일 1분에 1번·하루 10번, 같은 접속 주소 1시간 제한, 10분이 지나면 무효', async () => {
   let at = Date.parse('2026-11-22T00:00:00Z');
   const box = [];

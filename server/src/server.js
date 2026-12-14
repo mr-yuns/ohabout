@@ -498,6 +498,20 @@ export function ipGroup(ip) {
   const parts = a.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
   return `${parts.slice(0, 4).map((x) => (x || '0').replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
+/**
+ * 같은 메일함으로 가는 주소를 한 칸으로 셀 때 쓰는 모양(받는 메일 주소 자체는 바꾸지 않음): + 뒤 꼬리표를 떼고,
+ * gmail.com·googlemail.com 은 점도 뺍니다. 'A.b+x@googlemail.com' → 'ab@gmail.com'. 별칭을 바꿔 가며 한 사람에게 메일을 쌓지 못하게.
+ */
+export function mailboxOf(email) {
+  const e = String(email || '').toLowerCase();
+  const at = e.lastIndexOf('@');
+  if (at < 1) return e;
+  let local = e.slice(0, at).replace(/\+.*$/, '');
+  let domain = e.slice(at + 1);
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  if (domain === 'gmail.com') local = local.replace(/\./g, '');
+  return `${local || e.slice(0, at)}@${domain}`;
+}
 // 주소(Host 헤더)로 받아 주는 모양: 이름이나 IP, 뒤에 포트. 그 밖의 글자가 있으면 거절합니다.
 const HOST_RE = /^(?:[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
 
@@ -782,7 +796,8 @@ export function createRoomServer({
     socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
     drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
     signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 인증번호 수(1분에 한 번은 따로 막음)
-    signupCodesPerIpHour: 30, // 같은 접속 주소에서 1시간에 보내는 인증번호 수
+    signupCodesPerIpHour: 30, // 같은 접속 주소(IPv6 는 /64 묶음)에서 1시간에 보내는 인증번호 수
+    signupCodesPerHour: 300, // 서버 전체가 1시간에 보내는 인증번호 수(여러 주소에서 몰아 보내 메일 발송 평판을 떨어뜨리지 못하게)
     // 원격 내 AI 중계(docs/remote-ai.md): 같은 사용자의 폰 ↔ Mac 사이에 잠긴 body 를 넘기기만 합니다(저장·기록 없음).
     remoteBodyMax: 256 * 1024, // 메시지 하나의 body(글자 수)
     remotePerSecond: 40, // 소켓 하나가 1초에 보내는 원격 메시지 수(다른 소켓 메시지와 따로 셈)
@@ -1459,6 +1474,7 @@ export function createRoomServer({
     purgeSignupCodes: db.prepare('DELETE FROM signup_codes WHERE expires_at < ?'),
     codeSendsByEmail: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE email_key = ? AND at > ?'),
     codeSendsByIp: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE ip = ? AND at > ?'),
+    codeSendsSince: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE at > ?'),
     addCodeSend: db.prepare('INSERT INTO signup_code_log (email_key, ip, at) VALUES (?, ?, ?)'),
     purgeCodeSends: db.prepare('DELETE FROM signup_code_log WHERE at < ?'),
     // 회사(메일 도메인). 메일은 소문자로 두고 @ 가 하나뿐이라 @ 뒤 전체를 도메인으로 봅니다.
@@ -2199,6 +2215,8 @@ export function createRoomServer({
     const list = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
     return list.length ? normIp(list[Math.max(0, list.length - proxyHops)]) : peer;
   }
+  // 접속 주소별 제한·잠금에 쓰는 묶음(IPv6 는 /64 로 묶어, 주소를 바꿔 가며 제한을 비켜 가지 못하게)
+  const ipKey = (req) => ipGroup(clientIp(req));
   // 설치 안내와 설치 스크립트에 넣을 서버 주소. PUBLIC_URL 이 있으면 그것만 쓰고, 없으면 Host 를 엄격히 검사해서 씁니다.
   // X-Forwarded-Proto 는 믿는 프록시가 보낸 "https" 일 때만 반영합니다(그 밖의 값은 스크립트에 들어가지 않음).
   function originOf(req) {
@@ -2412,19 +2430,29 @@ export function createRoomServer({
     return result.request;
   }
   // 인증번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
-  // 같은 메일 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소 1시간에 LIM.signupCodesPerIpHour 번까지(429 too_many_codes).
+  // 같은 메일함(mailboxOf: + 꼬리표·gmail 점을 뺀 모양) 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소(ip 는 ipGroup 묶음)
+  // 1시간에 LIM.signupCodesPerIpHour 번, 서버 전체 1시간에 LIM.signupCodesPerHour 번까지(429 too_many_codes).
+  let codeCapNoted = 0;
   function requestSignupCode(b, ip = '', locale = 'ko') {
     if (!signupCode) throw new HttpError(400, 'code_off', 'errors.code_off');
     const email = signupEmail(b?.email);
     const key = emailKey(email);
+    const sendKey = emailKey(mailboxOf(email));
     const t = clock();
     q.purgeCodeSends.run(isoAt(t - DAY_MS));
     q.purgeSignupCodes.run(isoAt(t - DAY_MS));
     const tooMany = (message) => new HttpError(429, 'too_many_codes', message);
-    if (q.codeSendsByEmail.get(key, isoAt(t - 60e3)).n >= 1) throw tooMany('errors.too_many_codes');
-    if (q.codeSendsByEmail.get(key, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('errors.too_many_codes_2');
+    if (q.codeSendsByEmail.get(sendKey, isoAt(t - 60e3)).n >= 1) throw tooMany('errors.too_many_codes');
+    if (q.codeSendsByEmail.get(sendKey, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('errors.too_many_codes_2');
     if (q.codeSendsByIp.get(ip, isoAt(t - 3600e3)).n >= LIM.signupCodesPerIpHour) throw tooMany('errors.too_many_codes_3');
-    q.addCodeSend.run(key, ip, isoAt(t));
+    if (q.codeSendsSince.get(isoAt(t - 3600e3)).n >= LIM.signupCodesPerHour) {
+      if (t - codeCapNoted > 10 * 60e3) {
+        codeCapNoted = t;
+        logLine('warn', 'signup_codes_capped', { perHour: LIM.signupCodesPerHour });
+      }
+      throw tooMany('errors.too_many_codes_4');
+    }
+    q.addCodeSend.run(sendKey, ip, isoAt(t));
     if (!q.userByEmail.get(email)) {
       const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
       q.putSignupCode.run(key, codeHash(email, code), isoAt(t + SIGNUP_CODE_SEC * 1000), isoAt(t));
@@ -2798,7 +2826,7 @@ export function createRoomServer({
     if (prior) throw new HttpError(409, 'request_id_used', 'errors.request_id_used');
     // 응답을 받지 못한 앱은 비밀번호를 다시 보내기 전에 접수 여부만 확인합니다.
     if (body.currentLoginKey === undefined) return { requestId, state: 'not_received' };
-    const ip = clientIp(req);
+    const ip = ipKey(req);
     requireNotLocked(user.email, ip, 'errors.locked_3');
     q.addFailure.run(user.email, ip, now());
     if (!verifyLogin(user, body.currentLoginKey)) throw new HttpError(400, 'bad_password', 'errors.bad_password');
@@ -5999,10 +6027,10 @@ export function createRoomServer({
       }
       return { settings: adminSettings() };
     }),
-    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, clientIp(req), req.locale)),
-    R('POST', '/api/signup', (req, b) => signup(b, clientIp(req))),
-    R('POST', '/api/prelogin', (req, b) => prelogin(b, clientIp(req))),
-    R('POST', '/api/login', (req, b) => login(b, clientIp(req))),
+    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, ipKey(req), req.locale)),
+    R('POST', '/api/signup', (req, b) => signup(b, ipKey(req))),
+    R('POST', '/api/prelogin', (req, b) => prelogin(b, ipKey(req))),
+    R('POST', '/api/login', (req, b) => login(b, ipKey(req))),
     // 감사 기록: 서버 관리자가 최근 기록을 봅니다(기본 100건, 많아야 500건).
     R('GET', '/api/admin/audit', (req, b, p, url) => {
       adminOnly(req);
@@ -6105,7 +6133,7 @@ export function createRoomServer({
       rmSync(join(feedbackRoot, String(f.id)), { recursive: true, force: true });
       return { ok: true };
     }),
-    R('POST', '/api/password/reset-finish', (req, b) => finishReset(b, clientIp(req))),
+    R('POST', '/api/password/reset-finish', (req, b) => finishReset(b, ipKey(req))),
     R('POST', '/api/me/key-replacement-proof', (req, b) => issueReplacementProof(req, b)),
     R('GET', '/api/me/key-replacement-requests', (req) => {
       const user = auth(req);
@@ -6116,14 +6144,14 @@ export function createRoomServer({
       if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', 'errors.replacement_request_stale');
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req), req.locale)),
-    R('POST', '/api/password/recovery/device-request', (req, b) => startDeviceReplacement(b, clientIp(req))),
+    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, ipKey(req), req.locale)),
+    R('POST', '/api/password/recovery/device-request', (req, b) => startDeviceReplacement(b, ipKey(req))),
     R('POST', '/api/password/recovery/device-status', (req, b) => passwordRecovery ? passwordRecovery.deviceStatus(b?.requestId) : { state: 'expired' }),
     R('POST', '/api/password/recovery/device-cancel', (req, b) => {
       passwordRecovery?.cancelDeviceRequest(b?.requestId);
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, clientIp(req), req.locale)),
+    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, ipKey(req), req.locale)),
     // 로그아웃: 세션을 지우고, 그 세션으로 열어 둔 소켓도 끊습니다.
     R('POST', '/api/logout', (req) => {
       const h = req.headers.authorization || '';
@@ -6551,7 +6579,7 @@ export function createRoomServer({
       let next;
       let pair;
       if (changingPassword) {
-        const ip = clientIp(req);
+        const ip = ipKey(req);
         requireNotLocked(u.email, ip, 'errors.locked_3');
         q.addFailure.run(u.email, ip, now());
         if (!verifyLogin(u, b.currentLoginKey)) throw new HttpError(400, 'bad_password', 'errors.bad_password');
@@ -8733,7 +8761,7 @@ export function createRoomServer({
   const hookInflight = new Map(); // IP 묶음(ipGroup) → 받는 중인 수
   async function hookGuard(req, res, refuse, run) {
     if (req.method !== 'POST') return run();
-    const ip = ipGroup(clientIp(req)); // IPv6 는 /64 로 묶어 세요(fix-review 12)
+    const ip = ipKey(req); // IPv6 는 /64 로 묶어 세요(fix-review 12)
     req.hookIp = ip; // 공급자 받기(connectors/github.js)도 같은 묶음으로 공평하게 나눠요
     const n = hookInflight.get(ip) || 0;
     if (n >= svcHookPerIp) { res.setHeader('Connection', 'close'); return void refuse(429, 'too_many', 'errors.too_many_4'); }
@@ -9154,7 +9182,7 @@ export function createRoomServer({
     // authWaitMs(5초) 안에 오지 않으면 4400(auth_timeout), 첫 메시지가 auth 가 아니면 4400(bad_handshake)으로 닫습니다.
     // 4401 은 토큰이 틀리거나 끝난 경우에만 씁니다(앱이 4401 을 "다시 로그인"으로 처리하므로, 순서·시간 문제로 로그아웃되지 않게).
     // 인증 전 소켓은 접속 주소마다 정해진 수까지만 받습니다(붙기만 하고 인증하지 않는 연결로 자리를 채우지 못하게).
-    const ip = clientIp(req);
+    const ip = ipKey(req);
     const waiting = pendingByIp.get(ip) || 0;
     if (waiting >= LIM.pendingSocketsPerIp) return void shut(ws, 1013, 'try_again_later');
     pendingByIp.set(ip, waiting + 1);
