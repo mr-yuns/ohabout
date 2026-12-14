@@ -42,3 +42,10 @@ test('홈 숫자 카드: 0개인 항목은 적지 않아요', () => {
   assert.match(read('ui/Home.jsx'), /waitN \? t\('home\.board\.wait\.approval', \{ n: waitN \}\) : t\('home\.board\.waitNone'\)/);
   assert.equal(ko('home.board.wait.approval', { n: 3 }), '승인 3개');
 });
+
+test('iOS keeps message text selectable except behind the open message action sheet', () => {
+  const css = read('mobile.css');
+  assert.match(css, /^\.msg-body \{[^}]*user-select: text;/m);
+  assert.match(read('ui/RoomScreen.jsx'), /className="sheet-msg"/);
+  assert.match(css, /body:has\(\.sheet-msg\) \.messages article\.msg \.msg-body \{ -webkit-user-select: none; user-select: none; \}/);
+});

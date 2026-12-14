@@ -516,6 +516,7 @@ button.work-card:active { transform: scale(.985); }
 .basis summary { min-height: 2rem; display: flex; align-items: center; font-weight: 600; }
 
 .msg-body { font-size: var(--fs-base); line-height: var(--lh-body); color: var(--ink); -webkit-user-select: text; user-select: text; }
+body:has(.sheet-msg) .messages article.msg .msg-body { -webkit-user-select: none; user-select: none; }
 .msg-body p { margin: 2px 0; }
 .msg-body ul, .msg-body ol { margin: 4px 0; padding-left: 16px; }
 .msg-body li { margin: 2px 0; }
