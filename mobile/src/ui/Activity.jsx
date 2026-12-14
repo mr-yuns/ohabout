@@ -1,8 +1,8 @@
 // 알림 화면(예전 활동 탭, 2026-12 부터 탭이 아니라 탭 머리줄의 알림 단추로 쌓는 화면): 내가 할 일만 모읍니다.
 // 맨 위 내 Mac AI·서비스 봇의 승인 요청(누르면 승인 시트), 내 차례(판정·질문), 새 답글이 있는 스레드, 새 답변이 있는 에이전트 작업, 열쇠 확인 요청.
 // 처리하거나 읽을 것만 모여요(Mac 알림 목록과 같은 규칙): 대상을 읽거나 처리하면 빠지고, 다른 기기에서 읽어도 서버의 읽음 기록이라 함께 빠져요.
-import React, { useContext, useEffect, useMemo, useState } from 'react';
-import { Empty, Icon, IconButton, NavRow, Section, Sheet, Skeleton, haptic, usePull } from './parts.jsx';
+import React, { useContext, useEffect, useState } from 'react';
+import { Empty, ErrorLine, Icon, IconButton, NavRow, Section, Sheet, Skeleton, haptic, useLongPress, usePull } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { KindIcon, NoticeSections, TurnEntry, noticePlace } from './Notices.jsx';
 import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
@@ -40,7 +40,7 @@ export function useUnreadThreads(room, active, roomsRef = { current: null }) {
 export default function Activity({ c, active = true, onBack = null }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
-  const { bind, indicator } = usePull(c.refreshAll);
+  const { bind, indicator, error: pullError } = usePull(c.pullAll);
   const turn = c.turn;
   const { decisions, questions } = turn.list;
   const turnLoading = turn.status === 'loading';
@@ -60,8 +60,6 @@ export default function Activity({ c, active = true, onBack = null }) {
   const turnDecisions = unreadOnly ? [] : decisions;
   const turnQuestions = unreadOnly ? [] : questions;
   const keyAsks = unreadOnly ? [] : c.asks;
-  // 북마크 바로 가기(Mac 알림 목록 맨 위와 같음): 수는 이 폰에 둔 글 번호 수라 화면에 돌아올 때마다 다시 셈
-  const bookmarkN = useMemo(() => { try { return c.room.bookmarks?.refs?.().length || 0; } catch { return 0; } }, [c.room, active]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasWork = approvalRows.length || turnDecisions.length || turnQuestions.length || keyAsks.length || threads?.length || agents.length;
   // 모두 읽음(소유자 결정 PR-04, Mac 알림 판과 같은 lib/readAlerts.js): 새 답글 스레드(방 서버 읽음)와 에이전트 새 답변(Mac 의 읽음 기록)만.
   // 승인·판정·질문은 읽음이 아니라 답해야 빠지는 일이라 그대로 둬요.
@@ -85,16 +83,13 @@ export default function Activity({ c, active = true, onBack = null }) {
     <div className="screen tab-screen">
       <BigHead title={t('nav.lists.alerts')} lead={onBack ? <IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} /> : null}
         right={<>
-          <IconButton icon="CheckAll" label={t('nav.sort.readAll')} disabled={!readable || readingAll} onClick={readAll} />
+          <ReadAllButton disabled={!readable || readingAll} onRead={readAll} toast={c.toast} />
           <IconButton icon="Sort" label={t('alerts.bell.filter')} className={unreadOnly ? 'on' : ''} onClick={() => setFiltering(true)} />
         </>} />
       <div className="scroll grouped activity-feed" {...bind}>
         {indicator}
         <BigTitle title={t('nav.lists.alerts')} />
         {unreadOnly ? <p className="activity-filter-note"><Icon.Sort size={15} /><span>{t('alerts.bell.unreadOnly')}</span><button type="button" className="link-btn" onClick={() => { haptic('select'); setUnreadOnly(false); }}>{t('alerts.bell.all')}</button></p> : null}
-        <Section className="activity-jump">
-          <NavRow icon="Bookmark" tone="t4" title={t('chat.bookmarks.title')} value={bookmarkN ? (bookmarkN > 99 ? '99+' : String(bookmarkN)) : ''} onClick={() => c.go('bookmarks')} />
-        </Section>
         {approvalRows.length ? <Section title={t('mobile.activity.approvalsTitle', { n: approvalRows.length })} footer={t('mobile.activity.approvalsFooter')}>
           {approvalRows.map((a) => (
             <button key={a.id} type="button" className="note-row tap" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
@@ -109,7 +104,7 @@ export default function Activity({ c, active = true, onBack = null }) {
           ))}
         </Section> : null}
         {!unreadOnly && turnLoading && !decisions.length && !questions.length ? <Skeleton kind="rows" rows={2} label={t('mobile.activity.loadingTurn')} /> : null}
-        {!unreadOnly && turnError ? <section className="activity-state error" role="alert"><Icon.Info size={16} /> {t('mobile.activity.turnFailed')} <button type="button" className="link-btn" onClick={c.refreshAll}>{t('common.retry')}</button></section> : null}
+        {!unreadOnly && turnError && !pullError ? <ErrorLine className="activity-state" text={t('mobile.activity.turnFailed')} onRetry={() => { haptic('tap'); void c.loadTurn(); }} /> : null}
         {turnDecisions.length || turnQuestions.length ? <Section title={t('chat.turn.title')}>
           {turnDecisions.length ? <div className="activity-work-list">
             {turnDecisions.map((d) => <WorkItem key={`decision:${d.messageId}`} kind="decision" item={d} rooms={c.rooms} onOpen={c.openRoom} />)}
@@ -159,11 +154,20 @@ export default function Activity({ c, active = true, onBack = null }) {
             </button>
           );
         })}
-        <button type="button" className="sheet-item" disabled={!readable || readingAll} onClick={() => { haptic('tap'); setFiltering(false); readAll(); }}>
-          <Icon.CheckAll size={20} /><span>{t('nav.sort.readAll')}</span>
-        </button>
       </Sheet>
     </div>
+  );
+}
+
+// 머리줄의 ✓✓(모두 읽음으로 표시, U-107): 글 없는 아이콘이라 길게 누르면 이름을 알려 줘요(화면 읽기는 같은 이름).
+function ReadAllButton({ disabled, onRead, toast }) {
+  const { t } = useT();
+  const label = t('nav.sort.readAll');
+  const press = useLongPress(() => toast?.(label, 'info'), { onTap: () => { if (!disabled) { haptic('tap'); onRead(); } } });
+  return (
+    <button type="button" className="icon-btn" aria-label={label} title={label} aria-disabled={disabled || undefined} {...press}>
+      <Icon.CheckAll size={22} />
+    </button>
   );
 }
 

@@ -26,11 +26,12 @@ export { SwipeRow } from './SwipeRow.jsx';
 function SheetRow({ x, onPick }) {
   const { t } = useT();
   const Glyph = x.check !== undefined ? (x.check ? Icon.Check : null) : x.icon ? Icon[x.icon] : null;
-  // 그룹 항목: 넣은 그룹은 체크 + "(넣음)"(화면 읽기도 알게, 예전 폰 그룹 시트와 같은 글)
-  const label = x.check ? t('mobile.groups.added', { name: x.text }) : x.text ?? t(x.label, x.params);
+  // 그룹 항목: 넣은 그룹은 체크 표시만(U-112, 글 '(넣음)' 없음). 화면 읽기는 체크 상자로 알아요(aria-checked).
+  const label = x.text ?? t(x.label, x.params);
   const hint = x.hint ? t(x.hint) : '';
+  const box = x.check !== undefined ? { role: 'menuitemcheckbox', 'aria-checked': !!x.check } : {};
   return (
-    <button type="button" className={`sheet-item${x.danger ? ' danger' : ''}${hint ? ' has-sub' : ''}`} disabled={!!x.disabled}
+    <button type="button" className={`sheet-item${x.danger ? ' danger' : ''}${hint ? ' has-sub' : ''}`} disabled={!!x.disabled} {...box}
       onClick={() => { haptic('tap'); onPick(x.id); }}>
       {Glyph ? <Glyph size={20} filled={x.filled || undefined} /> : <span className="sheet-item-gap" aria-hidden="true" />}
       {hint ? <span className="sheet-item-text"><span>{label}</span><small>{hint}</small></span> : <span>{label}</span>}

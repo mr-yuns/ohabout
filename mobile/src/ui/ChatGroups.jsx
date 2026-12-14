@@ -1,45 +1,109 @@
 // 즐겨찾는 그룹(Mac 과 함께 쓰는 설정 chatGroups): 채널 탭·DM 탭 위의 칩([전체][안 읽음] + 그 탭의 그룹 + [+]), 칩을 길게 눌러 나오는 메뉴,
 // 그룹 만들기·이름 바꾸기·방 고르기 화면. 규칙은 Mac 과 같은 app/src/lib/chatGroups.js 를 씁니다.
 // 저장 모양은 그대로 두고 탭마다 그 종류의 방만 보이고 고르게 해요(navLists.js). 어느 칩을 보고 있는지는 탭마다·기기마다 따로입니다.
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Busy, ConfirmSheet, Header, Icon, Sheet, SheetAction, errorText, haptic, useLongPress, useTick } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { ALL_GROUP, GROUP_NAME_MAX, addGroup, groupLists, groupNameProblem, groupUnread, kindIndex, newGroupId, renameGroup } from '@app/lib/chatGroups.js';
 import { hasOtherKind, removeKindFromGroup, roomsOfKind, setKindRooms } from './navLists.js';
 
-function Chip({ g, on, n, onSelect, onMenu }) {
+/**
+ * 가로로 넘치는 칩 줄의 끝을 흐리게(U-105·U-108): 오른쪽에 더 있으면 fade-end, 왼쪽으로 밀어 둔 게 있으면 fade-start.
+ * ref 를 칩 줄에 걸어요. 크기·내용이 바뀌거나 밀면 다시 봐요.
+ */
+export function useFadeEdges(deps = []) {
+  const ref = useRef(null);
+  const [edges, setEdges] = useState('');
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const check = () => {
+      const more = el.scrollWidth - el.clientWidth - el.scrollLeft > 1;
+      const before = el.scrollLeft > 1;
+      setEdges(`${more ? ' fade-end' : ''}${before ? ' fade-start' : ''}`);
+    };
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    return () => { el.removeEventListener('scroll', check); ro?.disconnect(); };
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return [ref, edges];
+}
+
+// 고른 그룹 칩은 오른쪽에 [×](누르면 전체로, U-105). 길게 누르면 그룹 메뉴.
+function Chip({ g, on, n, onSelect, onMenu, onClear }) {
   const { t } = useT();
   const press = useLongPress(() => onMenu(g), { onTap: () => { haptic('select'); onSelect(g.id); } });
   return (
-    <button type="button" className={`chat-chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={n ? t('mobile.groups.chipUnread', { name: g.name, n }) : t('mobile.groups.chip', { name: g.name })} {...press}>
-      <Icon.Folder size={14} /><span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
-    </button>
+    <span className={`chat-chip-wrap${on ? ' on' : ''}`}>
+      <button type="button" className={`chat-chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={n ? t('mobile.groups.chipUnread', { name: g.name, n }) : t('mobile.groups.chip', { name: g.name })} {...press}>
+        <Icon.Folder size={14} /><span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
+      </button>
+      {on ? <button type="button" className="chat-chip-x" aria-label={t('mobile.groups.clear', { name: g.name })} onClick={() => { haptic('select'); onClear(); }}><Icon.Close size={12} sw={2.2} /></button> : null}
+    </span>
   );
 }
 
-/** 칩 줄 + 칩 메뉴(이름 바꾸기 · 채널/다이렉트 메시지 고르기 · 그룹 지우기) */
+/** 그룹 이름 바꾸기 시트(U-112): 바뀐 것이 있을 때만 [저장]. 같은 이름 검사는 Mac 과 같은 규칙(@app/lib/chatGroups.js). */
+function RenameGroupSheet({ c, group, onClose }) {
+  const { t } = useT();
+  const [name, setName] = useState('');
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { if (group) { setName(group.name || ''); setTouched(false); } }, [group]);
+  const groups = c.shared?.chatGroups || [];
+  const kindOf = kindIndex(c.rooms || []);
+  const problem = group ? groupNameProblem(groups, name, group.id, { list: groupLists(group, kindOf), kindOf }) : '';
+  const changed = !!group && !!name.trim() && name.trim() !== (group.name || '');
+  const save = async () => {
+    if (problem) { setTouched(true); throw new Error(problem); }
+    try {
+      await c.setShared('chatGroups', renameGroup(groups, group.id, name, { kindOf }));
+      haptic('ok');
+      onClose();
+    } catch (e) { c.toast(errorText(e), 'bad'); throw e; }
+  };
+  return (
+    <Sheet open={!!group} onClose={onClose} title={t('nav.group.rename')}>
+      <label className="field row-rename">
+        <span className="field-label">{t('nav.group.name')}</span>
+        <input value={name} maxLength={GROUP_NAME_MAX} autoFocus enterKeyHint="done" placeholder={t('nav.group.namePlaceholder')} aria-invalid={touched && !!problem}
+          onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && changed) { e.preventDefault(); save().catch(() => {}); } }} />
+        {touched && problem ? <span className="field-hint bad" role="alert">{problem}</span> : null}
+      </label>
+      <div className="sheet-actions">
+        <button type="button" className="btn text lg" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>
+        <Busy className="btn primary lg" disabled={!changed} onClick={save}>{t('common.save')}</Busy>
+      </div>
+    </Sheet>
+  );
+}
+
+/** 칩 줄 + 칩 메뉴(이름 바꾸기 시트 · 채널/다이렉트 메시지 고르기 · 그룹 삭제) */
 // kind: 탭의 종류('channel' · 'dm'). groups 는 그 탭에 보일 그룹(그 종류의 방만 남긴 것), 지울 때는 저장된 전체 그룹(c.shared.chatGroups)을 고쳐요.
 // kinds/kindValue/onKind: 그룹 칩 앞의 거르기 칩(전체·안 읽음, Chats.jsx). 없으면 예전처럼 [전체] + 그룹 칩
 export function GroupChips({ c, kind = 'channel', label, groups, rooms, selected, onSelect, kinds = null, kindValue = '', onKind = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [renaming, setRenaming] = useState(null);
+  const [chipsRef, fade] = useFadeEdges([groups.length, kinds?.length, selected]);
   const close = () => setMenu(null);
   const edit = (fields) => { const g = menu; if (!g) return; close(); c.go('chatGroup', { fields, groupId: g.id, kind }); }; // 닫히는 동안(menu 가 null)에는 무시
   return (
     <>
-      <div className="chat-chips" role="group" aria-label={label || t(kind === 'dm' ? 'mobile.chats.dm.filter' : 'mobile.chats.channel.filter')}>
+      <div ref={chipsRef} className={`chat-chips${fade}`} role="group" aria-label={label || t(kind === 'dm' ? 'mobile.chats.dm.filter' : 'mobile.chats.channel.filter')}>
         {kinds ? kinds.map((k) => (
           <button key={k.id} type="button" className={`chat-chip${kindValue === k.id ? ' on' : ''}`} aria-pressed={kindValue === k.id} onClick={() => { haptic('select'); onKind?.(k.id); }}>
             <span className="chat-chip-name">{k.label}</span>{k.n ? <ChipCount n={k.n} /> : null}
           </button>
         )) : <button type="button" className={`chat-chip${selected === ALL_GROUP ? ' on' : ''}`} aria-pressed={selected === ALL_GROUP} onClick={() => { haptic('select'); onSelect(ALL_GROUP); }}>{t('nav.allGroups')}</button>}
-        {groups.map((g) => <Chip key={g.id} g={g} on={selected === g.id} n={groupUnread(rooms, g)} onSelect={onSelect} onMenu={setMenu} />)}
+        {groups.map((g) => <Chip key={g.id} g={g} on={selected === g.id} n={groupUnread(rooms, g)} onSelect={onSelect} onMenu={setMenu} onClear={() => onSelect(ALL_GROUP)} />)}
         <button type="button" className="chat-chip add" aria-label={t('nav.group.create')} onClick={() => { haptic('tap'); c.go('chatGroup', { fields: 'both', kind }); }}><Icon.Plus size={16} /></button>
       </div>
       <Sheet open={!!menu} onClose={close} title={menu?.name || t('mobile.groups.title')}>
-        <SheetAction icon="Edit" onClick={() => edit('name')}>{t('mobile.groups.rename')}</SheetAction>
+        <SheetAction icon="Edit" onClick={() => { const g = menu; if (!g) return; close(); setRenaming(g); }}>{t('mobile.groups.rename')}</SheetAction>
         <SheetAction icon="CheckAll" onClick={() => edit('rooms')}>{t(kind === 'dm' ? 'nav.group.dm.pick' : 'nav.group.channel.pick')}</SheetAction>
         <SheetAction icon="Trash" danger onClick={() => { if (!menu) return; setConfirm(menu); close(); }}>{t('nav.group.delete')}</SheetAction>
       </Sheet>
@@ -53,6 +117,7 @@ export function GroupChips({ c, kind = 'channel', label, groups, rooms, selected
           if (selected === g.id) onSelect(ALL_GROUP);
           await c.setShared('chatGroups', removeKindFromGroup(c.shared.chatGroups, g.id, c.rooms, kind));
         }} />
+      <RenameGroupSheet c={c} group={renaming} onClose={() => setRenaming(null)} />
     </>
   );
 }
@@ -119,7 +184,7 @@ export function GroupEdit({ c, fields = 'both', groupId = null, roomId = null, k
         ) : null}
       </div>
       <div className="dock-action">
-        <Busy className="btn primary lg wide" disabled={withName && !name.trim()} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
+        <Busy className="btn primary lg wide" disabled={(withName && !name.trim()) || (fields === 'name' && name.trim() === (group?.name || ''))} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
       </div>
     </div>
   );

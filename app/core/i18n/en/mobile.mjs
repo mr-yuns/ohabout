@@ -45,6 +45,7 @@ export default {
     hint: 'Press and hold or swipe for actions',
   },
   chats: {
+    allChannels: (p) => (p.dm ? 'View all direct messages' : 'View all channels'),
     unreadChip: 'Unread',
     archivedFailed: "Couldn't load archived channels.",
     channel: {
@@ -61,6 +62,7 @@ export default {
     },
   },
   groups: {
+    clear: 'Clear the {name} group filter',
     title: 'Group',
     chip: '{name} group. Press and hold for the menu',
     chipUnread: (p, h) => `${p.name} group, ${h.plural(p.n, { one: '# unread message', other: '# unread messages' })}. Press and hold for the menu`,
@@ -71,11 +73,10 @@ export default {
     deleteKeepChannel: 'The channels stay as they are.',
     deleteKeepDm: 'The direct messages stay as they are.',
     erase: 'Delete',
-    added: '{name} (added)',
     searchDm: 'Search direct message names',
   },
   home: {
-    approvedDone: 'Approved',
+    macOffSub: 'Shows when your Mac is on',
     spaceCreatedPartial: (p, h) => `Workspace created. ${h.plural(p.n, { one: '# person', other: '# people' })} couldn't be added.`,
     waitAria: (p, h) => `Waiting on you, ${h.plural(p.n, { one: '# approval', other: '# approvals' })}`,
     askAria: (p, h) => `${h.plural(p.n, { one: '# item for you', other: '# items for you' })}, ${h.plural(p.decisions, { one: '# decision', other: '# decisions' })}, ${h.plural(p.questions, { one: '# question', other: '# questions' })}`,
@@ -83,10 +84,7 @@ export default {
     none: 'None',
     unreadAria: (p, h) => `${h.plural(p.msgs, { one: '# unread message', other: '# unread messages' })}, ${h.plural(p.channels, { one: '# channel', other: '# channels' })}, ${h.plural(p.dms, { one: '# direct message', other: '# direct messages' })}`,
     unreadSplit: (p, h) => `${h.plural(p.channels, { one: '# channel', other: '# channels' })}, ${h.plural(p.dms, { one: '# direct message', other: '# direct messages' })}`,
-    workArea: '{name} work area',
     question: 'Question',
-    questionIn: 'Question · {room}',
-    decisionIn: 'Decision · {room}',
   },
   memo: {
     edited: 'Note updated.',
@@ -190,6 +188,7 @@ export default {
     oldMac: 'Update the Mac app to change the model and reasoning effort here.',
   },
   details: {
+    roomBookmarks: (p) => (p.dm ? 'Bookmarks in this direct message' : 'Bookmarks in this channel'),
     leftChannel: 'You left the channel.',
     leftDm: 'You left the direct message.',
     infoChannel: 'Channel info',

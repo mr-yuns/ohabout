@@ -264,8 +264,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       setSpaces(s.spaces || []);
       setRooms(shownRooms(r.rooms || [], tNow));
       setListState({ loading: false, problem: '' });
+      return true;
     } catch (e) {
       setListState({ loading: false, problem: errorText(e), code: e?.code });
+      return false;
     }
   }, [room]);
   const loadTurn = useCallback(async () => {
@@ -275,12 +277,20 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (request !== turnRequest.current) return;
       const list = { decisions: t.decisions || [], questions: t.questions || [] };
       setTurn({ status: 'ready', list, decisions: new Set(list.decisions.map((d) => d.messageId)), questions: new Set(list.questions.map((q) => q.messageId)) });
+      return true;
     } catch {
       if (request === turnRequest.current) setTurn((previous) => ({ ...previous, status: 'error' }));
+      return false;
     }
   }, [room]);
   const loadOrg = useCallback(() => room.api('GET', '/api/org').then(setOrg, () => {}), [room]);
   const refreshAll = useCallback(() => Promise.all([loadList(), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
+  // 당겨서 새로고침(U-001·U-095): refreshAll 과 같은 일인데, 목록이나 내 차례를 받지 못하면 던져요(usePull 이 실패 줄 + [다시 시도]를 그림).
+  // 받지 못해도 보이던 목록·숫자는 그대로예요(loadList·loadTurn 이 실패 때 지우지 않음).
+  const pullAll = useCallback(async () => {
+    const [list, myTurn] = await refreshAll();
+    if (list === false || myTurn === false) throw new Error('refresh_failed');
+  }, [refreshAll]);
 
   useEffect(() => {
     if (phase !== 'main') return undefined;
@@ -439,7 +449,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const ctx = {
     room, push, user, org, spaces, rooms, listState, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports },
-    go, back, showTab, openRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, loadTurn, setUser,
+    go, back, showTab, openRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, pullAll, loadTurn, setUser,
     shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.

@@ -4,7 +4,7 @@
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Empty, ErrorState, Icon, IconButton, Skeleton, usePull } from './parts.jsx';
+import { Empty, ErrorLine, ErrorState, Icon, IconButton, Skeleton, haptic, usePull } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell, SearchField } from './tabParts.jsx';
@@ -12,6 +12,7 @@ import { ChatFind } from './Search.jsx';
 import { GroupChips } from './ChatGroups.jsx';
 import { useRoomActions } from './RowActions.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
+import { SpaceSwitcher } from './Home.jsx';
 import { ALL_GROUP, filterByGroup, validSelection } from '@app/lib/chatGroups.js';
 import { groupsForKind, roomsOfKind } from './navLists.js';
 import { dmShown } from '@app/lib/dmList.js';
@@ -31,14 +32,19 @@ export const kindText = (kind, t) => (kind === 'dm' ? {
   groupEmpty: t('mobile.chats.channel.groupEmpty'), pick: t('nav.group.channel.pick'), all: t('mobile.chats.channel.all'), findPh: t('mobile.chats.channel.findPh'),
 });
 
-export default function Chats({ c, active = true, kind = 'channel', rooms, loading, problem, problemCode, conn, onOpen, onRefresh }) {
+export default function Chats({ c, active = true, reselect = 0, kind = 'channel', rooms, loading, problem, problemCode, conn, onOpen, onRefresh }) {
   const { t } = useT();
   const T = kindText(kind, t);
   const [finding, setFinding] = useState(false); // 찾기 칸을 눌러 연 찾기 화면(제목·칩이 접히고 [취소])
   useEffect(() => { if (!active) setFinding(false); }, [active]); // 탭이 바뀌거나 방이 덮이면 닫아요(안 보이는 [취소]를 뒤로 가기가 누르지 않게)
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archived, setArchived] = useState(null);
-  const { bind, indicator } = usePull(onRefresh);
+  // 당겨서 새로고침(U-095): 목록·내 차례(onRefresh = c.pullAll, 실패하면 던짐)와 채널 탭이면 보관한 채널 목록도 함께 받아요.
+  const pullList = useCallback(async () => {
+    const archivedNow = kind === 'channel' ? c.room.api('GET', '/api/rooms?archived=1').then((r) => setArchived(r.rooms || []), () => {}) : null;
+    await Promise.all([onRefresh(), archivedNow]);
+  }, [onRefresh, kind, c.room]);
+  const { bind, indicator, error: pullError } = usePull(pullList);
   const allGroups = c.shared.chatGroups;
   // 이 탭에 보일 그룹(Mac 과 같은 규칙, navLists.js groupsForKind): 앞 글자(c-·d-)가 있으면 그 탭에만, 예전 그룹은 든 방의 종류로
   const groups = useMemo(() => groupsForKind(allGroups, c.rooms || rooms, kind), [allGroups, c.rooms, rooms, kind]);
@@ -52,6 +58,8 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const shown = useMemo(() => byRecent(joined), [joined]);
   // 거르기 칩(이 기기에서만 기억): 전체·안 읽음. 즐겨찾는 그룹 칩을 고르면 '전체'로 돌아감
   const [filter, setFilter] = useState('all');
+  // 맨 위에서 지금 탭을 다시 누르면(U-114) 첫 화면으로: 찾기 닫고, 거르기·그룹을 풀어요.
+  useEffect(() => { if (!reselect) return; setFinding(false); setFilter('all'); setSel(ALL_GROUP); }, [reselect]); // eslint-disable-line react-hooks/exhaustive-deps
   const inGroup = selected !== ALL_GROUP ? filterByGroup(shown, groups, selected) : null;
   const byFilter = (list) => (filter === 'unread' ? list.filter((r) => (r.unread || 0) > 0) : list);
   const list = inGroup || byFilter(shown);
@@ -94,12 +102,16 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title={T.title} />
+        {/* 워크스페이스 고르개(U-111): 홈과 같은 자리·같은 시트. 이 탭도 고른 워크스페이스의 방만 보여요. */}
+        <SpaceSwitcher c={c} />
         <SearchField value="" onChange={() => {}} placeholder={T.search} onActivate={() => setFinding(true)} />
-        {!loading && !(problem && !rooms.length) && !joined.length ? null : <GroupChips c={c} kind={kind} label={T.filter} groups={groups} rooms={joined} selected={selected} onSelect={(id) => { setFilter('all'); setSel(id); }}
+        {/* 칩 줄은 이 탭에 방이 있을 때만(U-105: 비었는데 그룹 칩만 남지 않게) */}
+        {!joined.length ? null : <GroupChips c={c} kind={kind} label={T.filter} groups={groups} rooms={joined} selected={selected} onSelect={(id) => { setFilter('all'); setSel(id); }}
           kinds={[{ id: 'all', label: t('nav.allGroups') }, { id: 'unread', label: t('mobile.chats.unreadChip'), n: unreadN }]}
           kindValue={selected === ALL_GROUP ? filter : ''} onKind={(k) => { setFilter(k); setSel(ALL_GROUP); }} />}
-        {visibleProblem && !rooms.length ? <ErrorState text={visibleProblem} onRetry={onRefresh} /> : null}
-        {visibleProblem && rooms.length ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {visibleProblem}</p> : null}
+        {/* 보일 것이 없을 때만 오류 화면 하나: [다시 시도] + '아래로 당겨도 다시 시도해요.'(U-095). 목록이 있으면 실패 한 줄(당기기 실패 줄이 있으면 그것만). */}
+        {visibleProblem && !rooms.length && !pullError ? <ErrorState text={visibleProblem} onRetry={() => { void onRefresh().catch(() => {}); }} hint={t('mobile.parts.pullHint')} /> : null}
+        {visibleProblem && rooms.length && !pullError ? <ErrorLine text={visibleProblem} onRetry={() => { haptic('tap'); void onRefresh().catch(() => {}); }} /> : null}
         {loading && !rooms.length ? <Skeleton rows={8} /> : null}
         {!loading && !(problem && !rooms.length) && !joined.length ? (
           <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<div className="empty-actions">
@@ -111,13 +123,18 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
           <section key={g.key} className="task-group home-group">
             <h2><span className="home-group-t">{g.title}</span>{g.n ? <span className="home-group-n">{g.n}</span> : null}</h2>
             <ul className="rows">{g.rows.map(row)}</ul>
+            {/* 그룹을 고른 채면 목록 맨 아래 '전체 채널 보기'(U-105, 칩의 [×]와 같은 일) */}
+            {inGroup ? <button type="button" className="archive-row browse-row group-all-row" onClick={() => { haptic('select'); setSel(ALL_GROUP); }}>
+              <span className="archive-icon" aria-hidden="true"><Icon.Channels size={18} /></span><span className="browse-row-name">{t('mobile.chats.allChannels', { dm: kind === 'dm' })}</span><Icon.Right size={14} />
+            </button> : null}
           </section>
         ))}</div> : (
           inGroup
-            ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} action={<button type="button" className="btn" onClick={() => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind })}>{T.pick}</button>} />
+            ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} primary={{ label: T.pick, onClick: () => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind }) }} secondary={{ label: t('mobile.chats.allChannels', { dm: kind === 'dm' }), onClick: () => setSel(ALL_GROUP) }} />
             : <p className="sec-empty">{filter === 'unread' ? T.unread : T.empty}</p>
         )) : null}
-        {kind === 'channel' && !inGroup && joined.length ? (
+        {/* 채널 둘러보기는 그룹을 골랐어도 늘 맨 아래(U-105) */}
+        {kind === 'channel' && joined.length ? (
           <div className="archive-block">
             <button type="button" className="archive-row browse-row" onClick={browse}>
               <span className="archive-icon" aria-hidden="true"><Icon.Globe size={18} /></span><span className="browse-row-name">{t('nav.browseChannels')}</span><Icon.Right size={14} />
@@ -130,7 +147,7 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
               <span className="archive-icon" aria-hidden="true"><Icon.Archive size={18} /></span><span className="archive-name">{t('nav.archived.channels')}</span>{archivedShown ? <b>{archivedShown.length}</b> : null}<Icon.Chevron open={archivedOpen} size={14} />
             </button>
             {archivedOpen && archivedShown?.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={actions.openMenu} swipe={actions.swipeFor(r)} />)}</ul> : null}
-            {archivedOpen && archived === 'failed' ? <p className="sec-empty inline-error" role="alert">{t('mobile.chats.archivedFailed')} <button type="button" className="link-btn" onClick={loadArchived}>{t('common.retry')}</button></p> : null}
+            {archivedOpen && archived === 'failed' ? <ErrorLine className="sec-empty" text={t('mobile.chats.archivedFailed')} onRetry={loadArchived} /> : null}
           </div>
         ) : null}
       </div>

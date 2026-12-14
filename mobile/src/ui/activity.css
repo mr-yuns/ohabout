@@ -75,4 +75,4 @@
 .activity-filter-note svg { flex: none; }
 .activity-filter-note .link-btn { margin-left: auto; min-height: var(--tap); padding: 0 4px; }
 /* 북마크 바로 가기(Mac 알림 목록 맨 위 줄과 같은 자리): 한 줄짜리 카드 */
-.activity-feed .section.activity-jump .section-body { background: transparent; }
+.tab-top .icon-btn[aria-disabled="true"] { opacity: .4; }

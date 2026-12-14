@@ -3,7 +3,7 @@
 // 설정 탭은 설정(나) 첫 화면이고, 줄을 누르면 계정·비밀번호 같은 화면이 한 장씩 쌓입니다.
 // 탭 화면 위로 대화·프로필 같은 화면이 한 장씩 쌓이고, 탭 막대는 첫 화면에서만 보입니다(쌓인 화면은 뒤로 가기로 돌아옴).
 // 모든 줄은 화면 폭에 맞추고 가로로 밀리지 않습니다.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Aurora, Icon, haptic, useTick } from './parts.jsx';
 import Chats from './Chats.jsx';
@@ -12,6 +12,7 @@ import HomeAi from './HomeAi.jsx';
 import Settings from './Me.jsx';
 import { NoticeBell } from './tabParts.jsx';
 import { svcEnabled } from './serviceBots.js';
+import { prefersReducedMotion } from './motion.js';
 
 // label·name 은 사전 키예요(그릴 때 t 로 읽음, 언어를 바꾸면 따라 바뀜).
 export const TABS = [
@@ -63,21 +64,32 @@ export default function Tabs({ c, active }) {
   const [tab, setTab] = useState('home');
   // 알림을 눌러 온 탭 바꾸기(MobileApp tabReq, 서비스 봇 알림 → 에이전트 탭)
   useEffect(() => { if (c.tabReq?.tab) setTab(c.tabReq.tab); }, [c.tabReq]);
-  const list = (id, node) => <div key={id} className={`tab-pane${tab === id ? '' : ' tab-pane-hidden'}`} aria-hidden={tab !== id}>{node}</div>;
-  const listProps = { c, rooms: c.rooms, loading: c.listState.loading, problem: c.listState.problem, conn: c.conn, problemCode: c.listState.code, onOpen: (id) => c.openRoom(id), onRefresh: c.refreshAll };
+  // 지금 탭을 다시 누르면(U-114) 맨 위로, 이미 맨 위면 그 탭의 첫 화면으로(찾기 닫기·거르기 풀기, reselect 를 받은 탭이 정함)
+  const panes = useRef({});
+  const [reselect, setReselect] = useState({ id: '', n: 0 });
+  const pickTab = (id) => {
+    if (id !== tab) { setTab(id); return; }
+    const scroll = panes.current[id]?.querySelector('.scroll');
+    if (scroll && scroll.scrollTop > 0) { scroll.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); return; }
+    setReselect((r) => ({ id, n: r.n + 1 }));
+  };
+  const again = (id) => (reselect.id === id ? reselect.n : 0);
+  const paneRef = (id) => (el) => { panes.current[id] = el; };
+  const list = (id, node) => <div key={id} ref={paneRef(id)} className={`tab-pane${tab === id ? '' : ' tab-pane-hidden'}`} aria-hidden={tab !== id}>{node}</div>;
+  const listProps = { c, rooms: c.rooms, loading: c.listState.loading, problem: c.listState.problem, conn: c.conn, problemCode: c.listState.code, onOpen: (id) => c.openRoom(id), onRefresh: c.pullAll };
   const openTask = (r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd });
   return (
     <div className="screen tabs">
       {active && <Aurora />}
       <div className="tab-body">
-        {list('home', <Home c={c} active={active && tab === 'home'} onOpenTask={openTask} onTab={setTab} />)}
-        {list('channels', <Chats kind="channel" active={active && tab === 'channels'} {...listProps} />)}
-        {list('dms', <Chats kind="dm" active={active && tab === 'dms'} {...listProps} />)}
-        {tab === 'ai' ? <div className="tab-pane"><HomeAi room={c.room} rooms={c.rooms} toast={c.toast} active={active} bell={<NoticeBell c={c} />} onOpen={openTask} segReq={c.tabReq}
+        {list('home', <Home c={c} active={active && tab === 'home'} reselect={again('home')} onOpenTask={openTask} onTab={setTab} />)}
+        {list('channels', <Chats kind="channel" active={active && tab === 'channels'} reselect={again('channels')} {...listProps} />)}
+        {list('dms', <Chats kind="dm" active={active && tab === 'dms'} reselect={again('dms')} {...listProps} />)}
+        {tab === 'ai' ? <div className="tab-pane" ref={paneRef('ai')}><HomeAi room={c.room} rooms={c.rooms} toast={c.toast} active={active} bell={<NoticeBell c={c} />} onOpen={openTask} segReq={c.tabReq}
           svcOn={svcEnabled(c.user)} onSvcBots={() => c.go('svcBots')} onApprovals={() => c.go('approvals')} onSvcBot={(botId) => c.go('svcBot', { botId })} onMacGuide={() => c.go('settings.mac')} /></div> : null}
-        {tab === 'settings' ? <div className="tab-pane"><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} language={c.shared?.language} onReplaySetup={c.replaySetup} /></div> : null}
+        {tab === 'settings' ? <div className="tab-pane" ref={paneRef('settings')}><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} language={c.shared?.language} onReplaySetup={c.replaySetup} /></div> : null}
       </div>
-      <TabBar tab={tab} counts={c.counts} onTab={setTab} />
+      <TabBar tab={tab} counts={c.counts} onTab={pickTab} />
     </div>
   );
 }

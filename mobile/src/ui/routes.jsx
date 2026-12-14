@@ -4,7 +4,7 @@
 //   p: 화면에 넘긴 값(방 번호 등) · c: MobileApp 이 넘기는 공용 값(room·user·목록·내 차례·이동 함수 등)
 import React from 'react';
 import Tabs, { TabBar } from './Tabs.jsx';
-import { HomeUnread } from './Home.jsx';
+import { HomeDone, HomeUnread } from './Home.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
@@ -37,6 +37,8 @@ const toRoom = (c) => (roomId) => { c.refreshAll(); c.go('room', { roomId }, { r
 export const ROUTES = {
   home: (p, c) => <Tabs c={c} active={p.active} />,
   homeUnread: (p, c) => <HomeUnread c={c} active={p.active} />,
+  // 홈 '오늘 끝난 작업' 카드: 오늘 끝난 작업만 모은 목록(U-100)
+  homeDone: (p, c) => <HomeDone c={c} onOpenTask={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
   profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} />,
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
@@ -49,7 +51,7 @@ export const ROUTES = {
   // 판정·질문 목록은 홈 탭에서 온 화면이라 아래 탭 막대(홈 선택)를 남겨요. 알림 화면은 탭 막대 없이 둬요.
   decisions: (p, c) => <><TurnList c={c} kind="decision" /><TabBar tab="home" counts={c.counts} onTab={c.showTab} /></>,
   questions: (p, c) => <><TurnList c={c} kind="question" /><TabBar tab="home" counts={c.counts} onTab={c.showTab} /></>,
-  bookmarks: (p, c) => <BookmarkList c={c} />,
+  bookmarks: (p, c) => <BookmarkList c={c} roomId={p.roomId ?? null} />, // roomId: 채널 정보 시트의 '이 채널의 북마크'(그 방만)
   room: (p, c) => (
     <RoomScreen
       room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}

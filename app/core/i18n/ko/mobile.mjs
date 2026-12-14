@@ -45,6 +45,7 @@ export default {
     hint: '길게 누르거나 옆으로 밀면 동작',
   },
   chats: {
+    allChannels: (p) => (p.dm ? '전체 다이렉트 메시지 보기' : '전체 채널 보기'),
     unreadChip: '안 읽음',
     archivedFailed: '보관한 채널을 불러오지 못했어요.',
     channel: {
@@ -61,6 +62,7 @@ export default {
     },
   },
   groups: {
+    clear: '{name} 그룹 거르기 풀기',
     title: '그룹',
     chip: '{name} 그룹. 길게 누르면 메뉴',
     chipUnread: (p) => `${p.name} 그룹, 안 읽은 메시지 ${p.n}개. 길게 누르면 메뉴`,
@@ -71,11 +73,10 @@ export default {
     deleteKeepChannel: '채널은 그대로 남아요.',
     deleteKeepDm: '다이렉트 메시지는 그대로 남아요.',
     erase: '삭제',
-    added: '{name} (넣음)',
     searchDm: '다이렉트 메시지 이름 검색',
   },
   home: {
-    approvedDone: '승인했어요',
+    macOffSub: 'Mac이 켜지면 보여요',
     spaceCreatedPartial: '워크스페이스를 만들었어요. {n}명은 추가하지 못했어요.',
     waitAria: '답을 기다리는 작업, 승인 {n}개',
     askAria: '나에게 온 질문 {n}개, 판정 {decisions}개, 질문 {questions}개',
@@ -83,10 +84,7 @@ export default {
     none: '없어요',
     unreadAria: '안 읽은 메시지 {msgs}개, 채널 {channels}개, 다이렉트 메시지 {dms}개',
     unreadSplit: '채널 {channels}개, 다이렉트 메시지 {dms}개',
-    workArea: '{name} 작업 공간',
     question: '질문',
-    questionIn: '질문 · {room}',
-    decisionIn: '판정 · {room}',
   },
   memo: {
     edited: '메모를 고쳤어요.',
@@ -191,6 +189,7 @@ export default {
     oldMac: 'Mac 앱을 업데이트하면 여기서 모델과 추론 강도를 바꿀 수 있어요.',
   },
   details: {
+    roomBookmarks: (p) => (p.dm ? '이 다이렉트 메시지의 북마크' : '이 채널의 북마크'),
     leftChannel: '채널에서 나왔어요.',
     leftDm: '다이렉트 메시지에서 나왔어요.',
     infoChannel: '채널 정보',
