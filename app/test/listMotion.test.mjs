@@ -40,7 +40,7 @@ test('언제 움직이나: 열림 값이 바뀔 때만, 좁은 창·움직임 �
   const home = read('src/components/Home.jsx');
   // 에이전트 목록이 둘째 칸 자리(listSlot, 한 작업 공간)에 있으면 에이전트 책상이 숨어 있어도 목록은 보여 움직여요.
   assert.match(home, /const \[listMotion, endListMotion\] = useListMotion\(listOpen, !narrow && \(active \|\| \(!!listSlot && listShown\)\)\);/);
-  assert.match(home, /const listEl = \(listOpen \|\| listMotion === 'closing'\) && <SessionList shown=\{!listSlot \|\| listShown\} beside=\{!!work\?\.canBeside\?\.\('agent'\)\} motion=\{listMotion\} onMotionEnd=\{endListMotion\}/);
+  assert.match(home, /const listEl = \(listOpen \|\| listMotion === 'closing'\) && <SessionList [^\n]*?shown=\{!listSlot \|\| listShown\} beside=\{!!work\?\.canBeside\?\.\('agent'\)\} motion=\{listMotion\} onMotionEnd=\{endListMotion\}/);
 });
 
 test('닫히는 동안: 누를 수 없고 Tab·읽기 프로그램에서 빠짐(막대 칸은 목록 유무와 상관없이 같은 면)', () => {
