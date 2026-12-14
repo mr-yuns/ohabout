@@ -186,6 +186,7 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-cht { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 4px; border: 0; background: transparent; text-align: left; border-radius: var(--r-ctl); font: inherit; color: inherit; cursor: default; }
 .ob-cht .grow { line-height: var(--lh-ui); font-size: var(--fs-ui); } .ob-cht small { display: block; color: var(--sub); font-size: var(--fs-meta); }
 .ob-chgo { display: inline-flex; align-items: center; color: var(--accent-ink); font-size: var(--fs-meta); font-weight: 500; opacity: 0; transform: translateX(-3px); transition: opacity .14s, transform .2s var(--ease-out); white-space: nowrap; } .ob-chi:hover .ob-chgo { opacity: 1; transform: none; }
+.ob-chi:first-child .ob-chgo, .ob-chi:focus-within .ob-chgo { opacity: 1; transform: none; }
 .ob-chi.done .ob-cht .grow { color: var(--sub); text-decoration: line-through; text-decoration-color: var(--muted); } .ob-chi.done .ob-chgo { display: none; }
 .ob-chdone { display: none; align-items: center; gap: 8px; padding: 8px 6px 2px 8px; color: var(--ok-ink); font-size: var(--fs-ui); border-top: 1px solid var(--line-soft); } .ob-check.all .ob-chdone { display: flex; }
 .ob-check.folded .ob-chdone, .ob-check.folded .ob-chbar { display: none; }

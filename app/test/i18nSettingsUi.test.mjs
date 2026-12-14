@@ -63,6 +63,9 @@ test('첫 설정: 단계 화면·이어 하기 카드·시작 목록(줄 목록)
   noHangul(resume, 'resume en');
   const list = draw('en', m.StartList, { done: [0, 2], folded: false, onToggle() {}, onDo() {}, onFold() {}, onClose() {} });
   assert.match(list, /2 \/ 4/);
+  assert.match(list, /aria-label="Mark &quot;Open your first personal task&quot; as done" aria-pressed="false"/);
+  assert.match(list, /aria-label="Mark &quot;Create your first channel&quot; as done" aria-pressed="true"/);
+  assert.ok(list.indexOf('Open your first personal task') < list.indexOf('Create your first channel'));
   noHangul(list, 'start list en');
   assert.match(draw('ko', m.StartList, { done: [0], folded: false, onToggle() {}, onDo() {}, onFold() {}, onClose() {} }), /[가-힣]/);
 });

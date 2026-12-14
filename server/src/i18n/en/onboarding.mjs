@@ -146,6 +146,7 @@ export default {
   },
   sub: {
     deviceAgents: 'Your profile and appearance stay as you set them on your other device. Just two things to set on this Mac.',
+    fullDone: 'Try your first personal task from the getting started list. You can start on your own, without a channel.',
   },
   stepN: 'Step {n}: {label}',
   allDone: 'All done',
@@ -283,8 +284,8 @@ export default {
       d: 'Call your bot in the Weekend meetup',
     },
     delegate: {
-      n: 'Delegate a task',
-      d: 'Give an agent its first job',
+      n: 'Open your first personal task',
+      d: 'Try asking for a summary of the README in your work folder',
     },
     title: 'Getting started',
     expand: 'Expand',

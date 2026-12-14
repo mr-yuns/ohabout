@@ -86,8 +86,8 @@ test('대화 정보: 겹쳐 열리는 좁은 칸에서는 기억한 열림으로
 });
 
 // 연결한 모델의 파일 고르기 검사·끊긴 동안의 모델 상태 고침은 그 모델을 없애며 뺐어요. 남은 확인만 둡니다.
-test('검토 뒤 보강: 서버를 바꾸면 가입 승인 안내를 기본값으로', () => {
-  assert.match(src('components/Auth.jsx'), /setResetInfo\(null\);\s*setApproval\(true\);/);
+test('검토 뒤 보강: 서버를 바꾸면 이전 서버의 가입 정책과 대기 정보를 지워요', () => {
+  assert.match(src('components/Auth.jsx'), /setResetInfo\(null\);\s*setSignupPolicy\(null\);\s*setWaitInfo\(null\);/);
 });
 
 test('채널 목록 순서는 안내 줄이 아닌 마지막 메시지 시각(activeAt, 서버와 같은 규칙)으로 정함', () => {

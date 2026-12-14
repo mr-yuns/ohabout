@@ -197,7 +197,8 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
 
   const stepTxt = stepOf(t, key);
   const eyebrow = key === 'welcome' ? t('onboarding.eyebrow.welcome', { name }) : st.flow === 'device' && st.i === 0 ? t('onboarding.eyebrow.device') : st.resumed ? t('onboarding.eyebrow.resumed') : '';
-  const sub = st.flow === 'device' && key === 'agents' ? t('onboarding.sub.deviceAgents') : stepTxt.s;
+  const sub = st.flow === 'device' && key === 'agents' ? t('onboarding.sub.deviceAgents')
+    : st.flow === 'full' && key === 'done' ? t('onboarding.sub.fullDone') : stepTxt.s;
   const toneNow = st.tone ?? TONE_AUTO(user?.id);
 
   return (
@@ -508,8 +509,8 @@ export function ResumeCard({ progress, onGo, onLater, onClose }) {
     </div>
   );
 }
-// 시작 목록 줄(순서가 곧 번호): 글은 onboarding.startList.<이름>.n|d
-export const START_TASKS = ['channel', 'invite', 'mention', 'delegate'];
+// 완료 표시는 이 Mac 에 저장한 번호를 그대로 쓰고, 개인 작업을 맨 위에 보여 줍니다.
+const START_TASKS = [[3, 'delegate'], [0, 'channel'], [1, 'invite'], [2, 'mention']];
 export function StartList({ done = [], folded = false, onToggle, onDo, onFold, onClose }) {
   const { t } = useT();
   const n = done.length;
@@ -519,7 +520,7 @@ export function StartList({ done = [], folded = false, onToggle, onDo, onFold, o
         <button type="button" className="icon-btn" title={folded ? t('onboarding.startList.expand') : t('onboarding.startList.collapse')} aria-label={folded ? t('onboarding.startList.expand') : t('onboarding.startList.collapse')} onClick={onFold}><Icon.Down size={14} /></button>
         <button type="button" className="icon-btn" title={t('onboarding.startList.close')} aria-label={t('onboarding.startList.close')} onClick={onClose}><Icon.Close size={13} /></button></div>
       <div className="ob-chbar"><i style={{ '--p': `${(n / START_TASKS.length) * 100}%` }} /></div>
-      <div className="ob-chl">{START_TASKS.map((id, i) => (
+      <div className="ob-chl">{START_TASKS.map(([i, id]) => (
         <div className={`ob-chi${done.includes(i) ? ' done' : ''}`} key={id}>
           <button type="button" className={`ck${done.includes(i) ? ' on' : ''}`} aria-label={t('onboarding.startList.markDone', { name: t(`onboarding.startList.${id}.n`) })} aria-pressed={done.includes(i)} onClick={() => onToggle(i)}><span className="ck-box">{done.includes(i) ? <Icon.Check size={12} /> : null}</span></button>
           <button type="button" className="ob-cht" onClick={() => onDo(i)}><span className="grow">{t(`onboarding.startList.${id}.n`)}<small>{t(`onboarding.startList.${id}.d`)}</small></span><span className="ob-chgo">{t('onboarding.startList.tryIt')}<Icon.Chevron size={12} /></span></button>
