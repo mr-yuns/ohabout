@@ -135,3 +135,17 @@ test('U-020: 북마크를 넣거나 빼면 결과 알림 줄(넣으면 [보기]�
   assert.match(app, /if \(on\) notify\(tNow\('chat\.bookmarks\.added'\), null, 'info', \{ run: \(\) => setOverlay\(\{ type: 'bookmarks' \}\), label: tNow\('nav\.app\.view'\) \}\);/);
   assert.match(app, /else notify\(tNow\('chat\.bookmarks\.removed'\), null, 'info'\);/);
 });
+
+test('U-022: 막대 말풍선은 오른쪽, 가입 신청 이름에 수, 읽어 주는 이름에 수는 한 번만', async () => {
+  const { tipPlace } = await import('../src/lib/tip.js');
+  const anchor = { left: 20, right: 60, top: 100, bottom: 140 };
+  assert.deepEqual(tipPlace(anchor, { width: 80, height: 30 }, { width: 1000, height: 800 }, 6, 8, 'right'), { left: 66, top: 105, above: false });
+  assert.deepEqual(tipPlace(anchor, { width: 80, height: 30 }, { width: 1000, height: 800 }), { left: 20, top: 146, above: false }, '기본은 아래 그대로');
+  assert.equal(tipPlace({ left: 900, right: 990, top: 100, bottom: 140 }, { width: 80, height: 30 }, { width: 1000, height: 800 }, 6, 8, 'right').top, 146, '오른쪽에 자리가 없으면 아래로');
+  const rail = src('components/Rail.jsx');
+  assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} side="right" className="rail-tip dock-item">/);
+  assert.match(rail, /const named = badge > 0 && !counted \?/);
+  assert.match(rail, /<RailButton label=\{label\} counted badge=\{count\} tone="accent"/);
+  assert.match(rail, /<RailButton label=\{t\('nav\.rail\.online', \{ n: count \}\)\} counted badge=\{count\}/);
+  assert.match(src('../core/i18n/ko/nav.mjs'), /approvalsLabel: '가입 신청 \{n\}',/);
+});

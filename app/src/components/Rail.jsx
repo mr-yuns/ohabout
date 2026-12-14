@@ -12,16 +12,18 @@ import { t } from '../../core/i18n/index.mjs';
 // 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
 // 알림(종) 단추는 위 막대 맨 오른쪽으로 옮겼어요(TopBar › AlertsBell).
 // quiet: 새 글만 있는 목록(채널·다이렉트 메시지)은 숫자 대신 회색 점(NewDot). 수는 화면 읽기 이름에만 남겨요(배지 두 종류 규칙: 빨강 숫자 = 나를 부름).
-function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, quiet = false, countName = '', children, className = '', ...rest }) {
+// counted: 이름(label)에 이미 수가 들어 있음(접속자·가입 신청). 읽어 주는 이름에 수를 다시 붙이지 않아요(U-022: '현재 접속자 3명 3' 반복 없음).
+// 말풍선은 막대 오른쪽에(아래 칸·배지를 가리지 않게, U-022).
+function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, quiet = false, countName = '', counted = false, children, className = '', ...rest }) {
   const count = badge > 99 ? '99+' : badge;
   // 배지: 그린 뒤에 생기면 톡 나타나고(.pop), 수가 바뀌면 숫자가 아래에서 올라와요(.num.tick, interact.css). 처음 그릴 때는 그대로.
   const firstBadge = useRef(badge);
   const moved = useRef(false);
   if (badge !== firstBadge.current) moved.current = true; // 한 번 바뀐 뒤에는 처음 수로 돌아와도 움직임
   const tick = moved.current;
-  const named = badge > 0 ? (countName ? `${label} · ${countName} ${count}` : `${label} ${count}`) : label; // countName: 수 앞에 붙는 이름("서비스 봇 · 확인 필요 2")
+  const named = badge > 0 && !counted ? (countName ? `${label} · ${countName} ${count}` : `${label} ${count}`) : label; // countName: 수 앞에 붙는 이름("서비스 봇 · 확인 필요 2")
   return (
-    <Tip text={label} kbd={shortcut} className="rail-tip dock-item">
+    <Tip text={label} kbd={shortcut} side="right" className="rail-tip dock-item">
       {(id) => (
         <button type="button" className={`rail-btn${active ? ' on' : ''}${className ? ` ${className}` : ''}`} aria-label={named} aria-describedby={id} aria-current={active && !rest['aria-haspopup'] ? 'page' : undefined} {...rest}>
           {children}
@@ -105,7 +107,7 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
     <>
       {line && <span className="sr-only" role="status" aria-live="polite">{updateStageText(progress.stage, line, t)}</span>}
       {ring ? (
-        <Tip text={label} className="rail-tip dock-item">
+        <Tip text={label} side="right" className="rail-tip dock-item">
           {(id) => (
             <RingButton label={label} aria-describedby={id} className={`rail-update rail-ring ${state}`} progress={state === 'busy' ? (pct || 0) : undefined} disabled={state === 'busy'} onClick={state === 'ready' ? onUpdate : undefined}>
               {state === 'ready' ? <Icon.Download size={18} /> : <b className="rail-ring-pct">{pct || 0}</b>}
@@ -159,7 +161,7 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
     return () => { alive = false; };
   }, [anchor, app, company]);
   if (!app && !company) return null;
-  const label = app ? t('nav.rail.approvalsLabel') : t('nav.rail.approvalsOrgLabel');
+  const label = app ? t('nav.rail.approvalsLabel', { n: count }) : t('nav.rail.approvalsOrgLabel', { n: count }); // '가입 신청 {n}'(U-022)
   function open(action) { setAnchor(null); action?.(); }
   async function review(u, status) {
     setError('');
@@ -186,7 +188,7 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
   // [모두 승인](소유자 결정 MX-P02): 줄 단추는 보조, 묶음 위 주 단추 하나. 회사 관리자 후보는 하나씩 확인하므로 빼요.
   const bulk = (list || []).filter((u) => !done[u.id] && !u.byOrg && !u.orgAdminCandidate);
   return <>
-    <RailButton label={label} badge={count} tone="accent" active={!!anchor} aria-haspopup="menu" aria-expanded={!!anchor}
+    <RailButton label={label} counted badge={count} tone="accent" active={!!anchor} aria-haspopup="menu" aria-expanded={!!anchor}
       onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}><Icon.PersonAdd size={18} /></RailButton>
     {anchor && <Menu anchor={anchor} side="right" up keyNav onClose={() => setAnchor(null)} width={300} reflow={`${list === null}:${(list || []).length}`} label={t('nav.rail.approvalsList')} className="rpop">
       <div className="menu-label rpop-head">{t('nav.rail.approvals')}{waiting > 0 && <span>{t('nav.rail.approvalsWaiting', { n: waiting })}</span>}</div>
@@ -286,7 +288,7 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
   const list = (users || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
   return (
     <>
-      <RailButton label={t('nav.rail.online', { n: count })} badge={count} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
+      <RailButton label={t('nav.rail.online', { n: count })} counted badge={count} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
         <Icon.People size={18} />
       </RailButton>
       {anchor && (
