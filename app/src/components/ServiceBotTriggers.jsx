@@ -382,7 +382,7 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
           <TriggerForm bot={bot} svc={svc} draft={adding.draft} roomTitle={roomTitle} onToast={onToast} isNew ext={ext} onDone={(id, cancelled) => { setAdding(null); if (id && !cancelled) setOpen(id); }} />
         </div>
       )}
-      {!all.length && !adding && <div className="svc-home-empty"><p>{t('bots.tf.empty')}</p><button type="button" className="btn sm" onClick={() => setAdding({})}>{t('bots.tf.viaForm')}</button></div>}
+      {!all.length && !adding && <div className="svc-home-empty"><p>{t('bots.tf.empty')}</p><button type="button" className="btn sm" onClick={() => setAdding({})}><Icon.Plus size={12} />{t('bots.tf.add')}</button></div>}
       {all.length > 0 && !shown.length && <p className="svc-mut svc-pad">{t('bots.tf.noMatch')}</p>}
       {groups.length > 0 && (
         <div className="svc-card svc-trig-list">

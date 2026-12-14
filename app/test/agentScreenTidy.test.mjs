@@ -169,3 +169,10 @@ test('서비스 봇 기다림 까닭·0초·묶음 이름·항상 승인 아이�
   assert.match(src('src/components/ServiceBotChat.jsx'), /bot\.thisMac === false \? svcWaitText\(\) :/);
   assert.match(src('src/components/ServiceBotParts.jsx'), /<MenuItem icon=\{<Icon\.Shield size=\{14\} \/>\} hint=/);
 });
+
+test('연결·트리거 겹침(U-056): 예약·웹훅 만들기는 트리거에서만, 트리거 빈 상태는 한 문장 + 단추 하나', () => {
+  const tabs = src('src/components/ServiceBotTabs.jsx');
+  assert.doesNotMatch(tabs, /draft: \{ type: '(schedule|webhook)'/);
+  assert.match(tabs, /\{hooks\.length > 0 && \(\n\s*<ConnCard icon=\{<Icon\.Hook size=\{17\} \/>\}/);
+  assert.match(src('src/components/ServiceBotTriggers.jsx'), /<div className="svc-home-empty"><p>아직 트리거가 없어요\.<\/p><button type="button" className="btn sm" onClick=\{\(\) => setAdding\(\{\}\)\}><Icon\.Plus size=\{12\} \/>트리거 더하기<\/button><\/div>/);
+});
