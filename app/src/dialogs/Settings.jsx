@@ -284,7 +284,7 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
             <BusyButton className="btn primary" disabled={!cur || next.length < pwMin || next !== again} onClick={async () => { if (await save({ currentPassword: cur, newPassword: next }, t('account.login.changed'))) closePw(); }}>{t('account.login.apply')}</BusyButton></>}>
           <Field label={t('account.login.current')} htmlFor="s-cur"><input id="s-cur" className="input" type="password" data-autofocus value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
           <Field label={t('account.login.next')} htmlFor="s-next"><input id="s-next" className="input" type="password" value={next} placeholder={t('account.login.minLen', { n: pwMin })} onChange={(e) => setNext(e.target.value)} /></Field>
-          <Field label={t('account.login.again')} htmlFor="s-again"><input id="s-again" className="input" type="password" value={again} onChange={(e) => setAgain(e.target.value)} />{again && next !== again && <small className="set-err">{t('account.login.mismatch')}</small>}</Field>
+          <Field label={t('auth.pwConfirm')} htmlFor="s-again"><input id="s-again" className="input" type="password" value={again} onChange={(e) => setAgain(e.target.value)} />{again && next !== again && <small className="set-err">{t('auth.pwDiffer')}</small>}</Field>
           {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
         </Modal>
       )}

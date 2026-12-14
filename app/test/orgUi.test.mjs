@@ -63,10 +63,10 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   assert.match(auth, /\['bad_code', 'too_many_codes'\]\.includes\(err\.code\)\) setError\(\{ message: signupCodeError\(err\)/);
 });
 
-test('회사 기능을 쓰는 Mac 가입 화면은 전역 승인 설정을 도메인 정책으로 표시하지 않아요', () => {
+test('Mac 가입 화면 부제는 서버 가입 방식 그대로이고, 회사 메일은 회사 방식을 따른다고 덧붙여요', () => {
   const auth = readFileSync(new URL('../src/components/Auth.jsx', import.meta.url), 'utf8');
-  assert.match(auth, /info\.orgs === true \? 'domain' : info\.signupApproval === false \? 'open' : 'approval'/);
-  assert.match(auth, /signupPolicy === 'domain' \? 'auth\.login\.domainSignupSub'/);
+  assert.match(auth, /setSignupPolicy\(info\.signupApproval === false \? 'open' : 'approval'\)/);
+  assert.match(auth, /t\(approval \? 'auth\.login\.applySub' : 'auth\.login\.signupSub'\)\}\$\{orgs \? ` \$\{t\('auth\.login\.orgSignupSub'\)\}` : ''\}/);
   assert.match(auth, /waitInfo\?\.approvalBy === 'org' \? t\('auth\.whoOrgAdmin'\) : waitInfo\?\.approvalBy === 'app' \? t\('auth\.login\.whoAppAdmin'\) : ''/);
   assert.match(auth, /waitInfo\?\.emailVerified \? \[\['done', t\('auth\.login\.stepEmail'\)\]\] : \[\]/);
 });

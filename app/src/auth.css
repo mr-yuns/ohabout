@@ -450,3 +450,9 @@
   .au-cn1 { opacity: 0; } .au-cn2 { opacity: 1; }
   .au-lens { transition: none; }
 }
+
+/* WP4: 로그인 화면 정리(U-063·U-069·U-071·U-072) */
+.au-err .au-retry { margin-left: auto; flex: none; }
+.au-resendrow { display: flex; justify-content: flex-end; margin-top: 6px; }
+.au-nodevice { margin-bottom: 2px; }
+.au-scroll > .au-links { margin-top: 16px; }

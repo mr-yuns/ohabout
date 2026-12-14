@@ -732,7 +732,7 @@ export function PasswordPage({ room, toast, onBack }) {
   }, [room]);
   const change = async () => {
     setProblem('');
-    if (next !== again) throw new Error(t('auth.recovery.pwDiffer'));
+    if (next !== again) throw new Error(t('auth.pwDiffer'));
     await room.api('PATCH', '/api/me', { currentPassword: current, newPassword: next });
     setCurrent(''); setNext(''); setAgain('');
     haptic('ok');
@@ -744,7 +744,7 @@ export function PasswordPage({ room, toast, onBack }) {
         <div className="form-card">
           <Field label={t('account.login.current')}><input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
           <Field label={t('account.login.next')} hint={min ? t('mobile.me.pwMin', { min }) : undefined}><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /><Meter pw={next} min={min || 6} /></Field>
-          <Field label={t('account.login.again')}><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /><Match a={next} b={again} /></Field>
+          <Field label={t('auth.pwConfirm')}><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /><Match a={next} b={again} /></Field>
         </div>
       </Section>
       {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}

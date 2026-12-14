@@ -59,8 +59,6 @@ export default {
     current: 'Current password',
     next: 'New password',
     minLen: 'At least {n} characters',
-    again: 'Confirm new password',
-    mismatch: "The passwords don't match.",
   },
   askSwitch: 'You have unsaved changes.\nSwitching accounts will discard your edits.',
   askAdd: 'You have unsaved changes.\nAdding an account will discard your edits.',

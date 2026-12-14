@@ -79,7 +79,7 @@
 .m-auth .code-cells { flex: 1; min-width: 0; }
 .m-auth .code-cell { flex: 1; min-width: 0; width: auto; height: 58px; border-radius: var(--r-card); font-family: var(--font); font-size: var(--fs-screen); font-variant-numeric: tabular-nums; }
 .m-auth .code-input.long .code-cells { gap: 4px; } .m-auth .code-input.long .code-cell { font-size: var(--fs-screen); border-radius: var(--r-md); }
-.m-coderow { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.m-coderow { display: flex; align-items: center; justify-content: flex-end; gap: 4px 12px; flex-wrap: wrap; }
 /* 저장된 계정: 폼 아래 머리글 + 유리 카드 */
 .m-savedttl { margin: 16px 8px 8px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); } /* 오로라 바탕 위 4.5:1 */
 .m-saved { border-radius: var(--r-panel); overflow: hidden; padding: 0; } .m-saved button { width: 100%; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 0 0 0 12px; text-align: left; position: relative; min-height: 60px; color: var(--ink); font: inherit; }
@@ -142,3 +142,11 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 .m-warnlist li { display: flex; gap: 10px; align-items: flex-start; } .m-warnlist svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; color: var(--muted); margin-top: 3px; }
 .m-ack { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-base); color: var(--ink); margin-bottom: 4px; }
 .m-ack input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent); }
+
+/* WP4: 로그인 화면 정리(U-063·U-067·U-069·U-071·U-072) */
+.m-err .grow { flex: 1; min-width: 0; }
+.m-err .m-retry { flex: none; font-weight: 600; }
+.m-pullwrap { overflow-y: auto; }
+.m-checking { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 22px; }
+.m-nodevice { margin: 0 0 8px; }
+.m-notice { margin-bottom: 10px; }
