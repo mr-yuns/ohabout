@@ -172,7 +172,7 @@ test('IPC·화면 연결: ai:chat 의 via, 목록 줄 누르기·끌어 놓기, 
   const main = read('electron/main.mjs');
   assert.match(main, /orchestrator\.chat\(roomId, body, attach, command, quotes, op, target, opts\?\.via === 'desk' \? 'desk' : ''\)/);
   const home = read('src/components/Home.jsx');
-  assert.match(home, /const pick = r => r\.channel && !r\.channel\.workspace \? onOpenAi\(r\.channel\.roomId\) : openListed\(r, \(\) => open\(r\)\);/);
+  assert.match(home, /const pick = \(r, how = null\) => r\.channel && !r\.channel\.workspace \? onOpenAi\(r\.channel\.roomId\) : openListed\(r, \(\) => open\(r, how\)\);/);
   assert.match(home, /if \(!r \|\| \(r\.channel && !r\.channel\.workspace\)\) return false;/);
   assert.match(home, /rows\.find\(r => r\.key === tab\.id\)\?\.channel\?\.workspace \? workspaceTab\(/);
   assert.match(home, /if \(info\?\.channel\?\.workspace && renderWorkspace\) return renderWorkspace\(info\.channel\);/);
