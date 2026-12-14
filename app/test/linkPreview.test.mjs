@@ -2,15 +2,15 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { fetchPreview as rawFetchPreview, parsePreview, blockedAddress } from '../electron/linkPreview.mjs';
+import { fetchPreview as rawFetchPreview, parsePreview, blockedAddress, publicAddress } from '../electron/linkPreview.mjs';
 
 let server, local;
-// 시험 서버는 127.0.0.1 에 뜨는데, 미리보기는 이 Mac 자신의 주소로는 요청하지 않습니다.
-// 그래서 시험에서는 사내 주소처럼 보이는 이름(wiki.test → 10.0.0.5)으로 부르고, 실제 연결만 시험 서버로 돌립니다.
+// 시험 서버는 127.0.0.1 에 뜨는데, 미리보기는 인터넷의 공개 주소로만 요청합니다.
+// 그래서 시험에서는 공개 주소로 풀리는 이름(wiki.test → 93.184.216.34)으로 부르고, 실제 연결만 시험 서버로 돌립니다.
 const base = 'http://wiki.test';
 const viaLocal = {
   fetchImpl: (url, init) => fetch(String(url).replace(base, local), init),
-  lookup: async () => [{ address: '10.0.0.5', family: 4 }],
+  lookup: async () => [{ address: '93.184.216.34', family: 4 }],
 };
 const fetchPreview = (url, opts = {}) => rawFetchPreview(url, { ...viaLocal, ...opts });
 const seen = [];
@@ -71,7 +71,7 @@ test('링크 미리보기: 실패는 조용히 null(제목 없음·HTML 아님·
   const t0 = Date.now();
   assert.equal(await fetchPreview(`${base}/slow`, { timeout: 300 }), null);
   assert.ok(Date.now() - t0 < 1200);
-  assert.equal(await rawFetchPreview('http://10.0.0.9:9/', { fetchImpl: async () => { throw new TypeError('fetch failed'); } }), null); // 닿지 않는 주소
+  assert.equal(await rawFetchPreview('http://93.184.216.35:9/', { fetchImpl: async () => { throw new TypeError('fetch failed'); } }), null); // 닿지 않는 주소
   assert.equal(await fetchPreview(`${base}/big`), null); // 제목이 읽는 범위(앞부분) 뒤에 있으면 가져오지 않음
 });
 
@@ -126,9 +126,12 @@ test('링크 미리보기: 파서가 예전과 같은 것을 뽑음(따옴표 �
   assert.equal(parsePreview('<metadata name="og:title" content="x"><titles>y</titles>', 'https://example.com/'), null); // 이름이 비슷한 다른 태그는 보지 않음
 });
 
-test('링크 미리보기: 이 Mac 자신과 링크로컬 주소로는 요청하지 않고, 사내 사설 대역은 허용', async () => {
+test('링크 미리보기: 공개 주소로만 요청(이 Mac 자신·링크로컬·사설 대역·IPv4 를 담은 IPv6 는 이름·리다이렉트로 가도 막음, 보안 검토 6)', async () => {
   for (const a of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '169.254.169.254', '::1', '[::1]', '::', 'fe80::1', 'febf::1%en0', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe']) assert.equal(blockedAddress(a), true, a);
   for (const a of ['10.0.0.5', '172.16.0.1', '172.31.255.254', '192.168.0.10', '8.8.8.8', '169.253.0.1', 'fd00::1', '2001:db8::1', '::ffff:10.0.0.5', 'fec0::1']) assert.equal(blockedAddress(a), false, a);
+  for (const a of ['8.8.8.8', '93.184.216.34', '169.253.0.1', '172.32.0.1', '2606:4700::1111', '2001:4860:4860::8888']) assert.equal(publicAddress(a), true, a);
+  for (const a of ['10.0.0.5', '172.16.0.1', '172.31.255.254', '192.168.0.10', '100.64.0.1', '127.0.0.1', '169.254.169.254', '0.0.0.0', '224.0.0.1', '255.255.255.255', '198.18.0.1', '192.0.2.1',
+    'fd00::1', 'fc00::1', 'fe80::1', 'fec0::1', '::1', '::', '::ffff:10.0.0.5', '::ffff:a00:5', '::ffff:c0a8:1', '64:ff9b::a00:5', '2002:a00:5::1', '2001:0:a00:5::1', '2001:db8::1', 'ff02::1', 'x']) assert.equal(publicAddress(a), false, a);
 
   let calls = 0;
   const page = async () => { calls++; return new Response('<title>열림</title>', { status: 200, headers: { 'Content-Type': 'text/html' } }); };
@@ -142,12 +145,26 @@ test('링크 미리보기: 이 Mac 자신과 링크로컬 주소로는 요청하
   assert.equal(await rawFetchPreview('http://evil.example/', { fetchImpl: page, lookup: async () => [{ address: '93.184.216.34', family: 4 }, { address: '127.0.0.1', family: 4 }] }), null);
   assert.equal(await rawFetchPreview('http://evil.example/', { fetchImpl: page, lookup: async () => [{ address: 'fe80::1', family: 6 }] }), null);
   assert.equal(calls, 0);
-  // 사내 사설 대역과 바깥 주소는 그대로 가져옴
-  for (const url of ['http://10.20.30.40/wiki', 'http://172.16.5.5/', 'http://192.168.0.10:8080/', 'http://[fd00::5]/']) assert.equal((await rawFetchPreview(url, { fetchImpl: page, lookup: noLookup })).title, '열림', url);
-  assert.equal((await rawFetchPreview('http://wiki.corp.example/', { fetchImpl: page, lookup: async () => [{ address: '10.1.2.3', family: 4 }] })).title, '열림');
-  // 리다이렉트로 넘어간 주소도 같은 기준으로 막음
+  // 사설 대역(숫자로 적음, 이름이 사설 주소로 풀림, IPv4 를 담은 IPv6)도 보내지 않음
+  for (const url of ['http://10.20.30.40/wiki', 'http://172.16.5.5/', 'http://192.168.0.1/reboot', 'http://100.100.100.200/', 'http://[fd00::5]/', 'http://[::ffff:c0a8:1]/', 'http://10.1/', 'http://0xc0.0xa8.0.1/']) {
+    assert.equal(await rawFetchPreview(url, { fetchImpl: page, lookup: noLookup }), null, url);
+  }
+  assert.equal(await rawFetchPreview('http://wiki.corp.example/', { fetchImpl: page, lookup: async () => [{ address: '10.1.2.3', family: 4 }] }), null);
+  assert.equal(await rawFetchPreview('http://mixed.example/', { fetchImpl: page, lookup: async () => [{ address: '93.184.216.34', family: 4 }, { address: '192.168.0.1', family: 4 }] }), null);
+  assert.equal(calls, 0);
+  // 바깥 공개 주소는 가져오고, 찾아본 숫자 주소로만 연결함(다시 찾아보지 않아 DNS 리바인딩으로 바뀌지 않음)
+  const pins = [];
+  const pinned = async (url, init) => { pins.push(init.pin); return page(); };
+  let asked = 0;
+  const flip = async () => (asked++ ? [{ address: '127.0.0.1', family: 4 }] : [{ address: '93.184.216.34', family: 4 }]);
+  assert.equal((await rawFetchPreview('http://rebind.example/', { fetchImpl: pinned, lookup: flip })).title, '열림');
+  assert.deepEqual([pins[0], asked], [{ address: '93.184.216.34', family: 4 }, 1]);
+  // 리다이렉트로 넘어간 주소도 같은 기준으로 막음(이 Mac 자신, 사설 대역, 사설 주소로 풀리는 이름)
   calls = 0;
-  const hop = async (url) => (String(url).includes('start') ? new Response('', { status: 302, headers: { Location: 'http://127.0.0.1:9000/admin' } }) : page());
-  assert.equal(await rawFetchPreview('http://10.0.0.5/start', { fetchImpl: hop, lookup: noLookup }), null);
+  for (const to of ['http://127.0.0.1:9000/admin', 'http://192.168.0.1/reboot', 'http://router.example/reboot']) {
+    const hop = async (url) => (String(url).includes('start') ? new Response('', { status: 302, headers: { Location: to } }) : page());
+    const look = async (host) => [{ address: host === 'router.example' ? '192.168.0.1' : '93.184.216.34', family: 4 }];
+    assert.equal(await rawFetchPreview('http://public.example/start', { fetchImpl: hop, lookup: look }), null, to);
+  }
   assert.equal(calls, 0);
 });

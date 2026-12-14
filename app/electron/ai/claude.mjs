@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, sep, dirname, basename } from 'node:path';
 import { locate, childEnv } from './locate.mjs';
-import { isSensitivePath, isSensitivePattern, claudeDenyRules, sensitiveInOutput } from './sensitive.mjs';
+import { isSensitivePath, isSensitivePattern, claudeReadDeny, sensitiveInOutput } from './sensitive.mjs';
 import { guardedPath, guardedPattern, hasGlob } from './workGuard.mjs';
 import { sayProgress, sayText } from './progressInfo.mjs';
 import { track } from '../procs.mjs';
@@ -670,7 +670,7 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
     // SDK 설정 autoContinueAtUsageLimit(sdk.d.ts 0.3.336 Settings, 기본 true) — 터미널의 기다림과 같은 것이라 앱 세션에서는 끕니다.
     if (mode === 'chat') options.settings = { ...(options.settings || {}), autoContinueAtUsageLimit: false };
     if (mode === 'question-own') {
-      options.settings = { ...fast, permissions: { deny: claudeDenyRules() } };
+      options.settings = { ...fast, permissions: { deny: claudeReadDeny() } };
       options.maxTurns = INVESTIGATE_MAX_TURNS;
       // 질문 조사·할 일 제안은 일회용 세션: 이 Mac 의 세션 목록에 남기지 않고 이어 가지도 않습니다(방마다 내 AI 세션은 하나).
       options.persistSession = false;
@@ -686,7 +686,7 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
   options.skills = [];
   options.agents = {};
   options.allowedTools = [];
-  options.settings = { ...fast, autoMemoryEnabled: false, permissions: { deny: claudeDenyRules() } };
+  options.settings = { ...fast, autoMemoryEnabled: false, permissions: { deny: claudeReadDeny() } };
   if (mode === 'summary' || mode === 'ask') {
     // 요약·묻기: 도구 없이, 이어 가지 않는 일회용 세션에서 한 번만 답합니다. 기록 파일도 남기지 않습니다.
     options.systemPrompt = system;

@@ -116,6 +116,44 @@ test('인증번호: 틀리면 남은 횟수를 알리고, 5번 틀리면 맞는 
   assert.equal(shaped.error.detail.left, 5);
 });
 
+test('인증번호: 같은 메일함의 별칭(+꼬리표·gmail 점)은 한 칸으로, IPv6 는 /64 로 묶어 세고, 서버 전체 1시간 상한', async () => {
+  const at = Date.parse('2026-11-22T00:00:00Z');
+  const box = [];
+  const s2 = createRoomServer({ rateLimit: false, backupDir: '', signupCode: true, trustProxy: 1, clock: () => at, mailer: { send: async (m) => { box.push(m); } }, onBootstrapCode: bootTo(box), limits: { signupCodesPerIpHour: 3, signupCodesPerHour: 6 } });
+  await new Promise((r) => s2.server.listen(0, '127.0.0.1', r));
+  const b2 = `http://127.0.0.1:${s2.server.address().port}`;
+  const ask = async (email, ip) => {
+    const res = await fetch(b2 + '/api/signup/code', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', 'X-Forwarded-For': ip }, body: JSON.stringify({ email }) });
+    return { status: res.status, ...(await res.json()) };
+  };
+  try {
+    assert.equal((await ask('victim@gmail.com', '198.51.100.1')).status, 200);
+    for (const alias of ['victim+1@gmail.com', 'v.i.c.t.i.m@gmail.com', 'Victim+x@googlemail.com']) {
+      const r = await ask(alias, '198.51.100.2');
+      assert.equal(r.status, 429, alias);
+      assert.equal(r.error.code, 'too_many_codes');
+    }
+    // 회사 메일의 점은 다른 메일함(그대로 셈), + 꼬리표만 같은 칸
+    assert.equal((await ask('a.b@corp.example', '198.51.100.3')).status, 200);
+    assert.equal((await ask('ab@corp.example', '198.51.100.3')).status, 200);
+    assert.equal((await ask('ab+z@corp.example', '198.51.100.4')).status, 429);
+    // 같은 /64 안에서 주소를 바꿔도 접속 주소 한도(3)는 한 칸
+    assert.equal((await ask('p1@corp.example', '2001:db8:1:2::1')).status, 200);
+    assert.equal((await ask('p2@corp.example', '2001:db8:1:2::abcd')).status, 200);
+    assert.equal((await ask('p3@corp.example', '2001:db8:1:2:ffff::9')).status, 200);
+    const v6 = await ask('p4@corp.example', '2001:db8:1:2:1234::5');
+    assert.equal(v6.status, 429);
+    assert.equal(v6.error.code, 'too_many_codes');
+    // 서버 전체 1시간 상한(6): 위에서 6번 보냈으니 새 주소·새 메일도 막힘
+    const all = await ask('fresh@corp.example', '203.0.113.9');
+    assert.equal(all.status, 429);
+    assert.equal(all.error.code, 'too_many_codes');
+    assert.match(all.error.message, /몰려/);
+  } finally {
+    await s2.close();
+  }
+});
+
 test('인증번호: 같은 메일 1분에 1번·하루 10번, 같은 접속 주소 1시간 제한, 10분이 지나면 무효', async () => {
   let at = Date.parse('2026-11-22T00:00:00Z');
   const box = [];
@@ -342,20 +380,31 @@ test('사람 찾기: 같은 회사만, 메일 주소 전체면 다른 회사 한
 test('전체 워크스페이스에서는 회사와 상관없이 모두 보임: 구성원·사진·접속·1:1 대화·초대·열쇠 이름', async () => {
   const all = (await call('GET', '/api/spaces', null, T.cand2)).spaces.find((s) => s.isDefault);
   // 전체 워크스페이스 구성원·memberIds 에 다른 회사·공개 메일 사람도 있음
-  const members = (await call('GET', `/api/spaces/${all.id}/members`, null, T.cand2)).members.map((m) => m.email);
-  for (const email of ['lee@other.example', 'g1@gmail.com', 'admin@example.com', 'boss@acme.example']) assert.ok(members.includes(email), email);
+  const memberRows = (await call('GET', `/api/spaces/${all.id}/members`, null, T.cand2)).members;
+  for (const id of [ID.lee, ID.g1, ID.admin, ID.boss]) assert.ok(memberRows.some((m) => m.id === id), String(id));
+  // 다른 회사·공개 메일 사람은 이름·직함만, 메일 주소는 빈 값(팀 공간·채널을 함께 쓰지 않음). 같은 회사는 그대로
+  for (const id of [ID.lee, ID.g1, ID.admin]) assert.equal(memberRows.find((m) => m.id === id).email, '', String(id));
+  assert.ok(memberRows.find((m) => m.id === ID.lee).name);
+  assert.equal(memberRows.find((m) => m.id === ID.boss).email, 'boss@acme.example');
   assert.ok(all.memberIds.includes(ID.lee));
   assert.ok((await call('GET', '/api/spaces', null, T.g2)).spaces.find((s) => s.isDefault).memberIds.includes(ID.g1), '공개 메일끼리도 보임');
   // 사람 찾기·초대 목록: 전체 워크스페이스 spaceId 로는 다른 회사 사람까지 모두, spaceId 없는 옛 앱은 같은 회사만
-  const inAll = (await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.cand2)).users.map((u) => u.id);
+  const inAllRows = (await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.cand2)).users;
+  const inAll = inAllRows.map((u) => u.id);
   for (const id of [ID.lee, ID.g1, ID.g2, ID.admin, ID.boss]) assert.ok(inAll.includes(id), String(id));
+  assert.deepEqual(inAllRows.filter((u) => u.email).map((u) => u.email).sort(), ['boss@acme.example', 'cand2@acme.example', 'dev3@acme.example', 'dev@acme.example'], '메일 주소는 같은 회사만');
+  // 메일 주소로 검색해도 다른 회사 사람은 걸리지 않고, 메일 주소 전체를 넣으면 그 한 명이 메일 주소와 함께
+  assert.ok(!(await call('GET', `/api/users?q=other.example&spaceId=${all.id}&limit=100`, null, T.cand2)).users.some((u) => u.email), '메일 일부로 모으기');
+  assert.deepEqual((await call('GET', `/api/users?q=lee@other.example&spaceId=${all.id}`, null, T.g2)).users.map((u) => u.email), ['lee@other.example']);
+  assert.equal((await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.g2)).users.find((u) => u.id === ID.lee).email, 'lee@other.example', '찾은 뒤에는 목록에도 메일 주소');
   // 사진
   assert.equal((await call('GET', `/api/users/${ID.lee}/photo`, null, T.cand2)).status, 200);
   assert.equal((await call('GET', `/api/users/${ID.boss}/photo`, null, T.cand2)).status, 200);
   // 접속 중인 사람
   const s1 = await openSocket(WebSocket, base, T.lee);
-  const online = (await call('GET', '/api/online', null, T.cand2)).users.map((u) => u.id);
-  assert.ok(online.includes(ID.lee));
+  const onlineRows = (await call('GET', '/api/online', null, T.cand2)).users;
+  assert.ok(onlineRows.some((u) => u.id === ID.lee));
+  assert.equal(onlineRows.find((u) => u.id === ID.lee).email, '');
   // 열쇠: 이름도 보임
   const keyUser = (await call('GET', `/api/keys/users?ids=${ID.lee}`, null, T.cand2)).users[0];
   assert.ok(keyUser.name);
@@ -365,6 +414,8 @@ test('전체 워크스페이스에서는 회사와 상관없이 모두 보임: �
   assert.equal(keyMembers.find((m) => m.userId === ID.boss).name, '보스');
   // 1:1 대화·방 초대: 메일 주소로 찾지 않아도 됨
   assert.ok((await call('POST', '/api/dm', { userId: ID.lee }, T.cand2)).room);
+  // 1:1 대화를 함께 쓰면 메일 주소도 보임
+  assert.equal((await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.cand2)).users.find((u) => u.id === ID.lee).email, 'lee@other.example');
   const room = (await call('POST', '/api/rooms', { title: '함께', invite: [{ userId: ID.lee }, { userId: ID.boss }] }, T.cand2)).room;
   const roomMembers = (await call('GET', `/api/rooms/${room.id}`, null, T.cand2)).members.map((m) => m.userId);
   assert.ok(roomMembers.includes(ID.lee) && roomMembers.includes(ID.boss));

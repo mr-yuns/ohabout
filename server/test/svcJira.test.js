@@ -213,14 +213,18 @@ test('관리자가 아니면 손으로 만들기 안내(관리자에게 보낼 �
 
 // ---------- 받기·부르기
 
-test('받기: 서명이 없거나 틀리면 401, 같은 전달 번호·같은 본문은 24시간 한 번', async () => {
+test('받기: 서명이 없거나 틀리면 401, 같은 전달 번호·같은 본문은 7일에 한 번, 7일보다 오래된 본문 시각은 받지 않음', async () => {
   const body = P.comment({ by: lee, body: '그냥 댓글', id: '30001', site: site() });
   assert.equal((await deliver(body, { secret: 'wrong-secret-000000000000' })).status, 401);
   assert.equal((await deliver(body, { id: 'w-1' })).status, 202);
   assert.equal((await deliver(body, { id: 'w-1' })).body.duplicate, true);
   assert.equal((await deliver(body, { id: 'w-2' })).body.duplicate, true);
+  const stale = { ...P.comment({ by: lee, body: '옛 댓글', id: '30002', site: site() }), timestamp: Date.now() - 8 * 24 * 3600e3 };
+  const old = await deliver(stale, { id: 'w-3' });
+  assert.deepEqual([old.status, old.body.reason], [200, 'stale']);
   const list = await call('GET', `/api/svc-connect/jira/${ID.conn}/deliveries`, null, T.me);
   assert.ok(list.deliveries.some((d) => d.id === 'w-1' && d.event === 'comment_created'));
+  assert.ok(list.deliveries.some((d) => d.id === 'w-3' && d.result === 'stale'));
 });
 
 test('부르기: 주인 댓글의 /ohabout 핸들 → 대기열(주인 요청), 맥락에 이슈·앞 댓글, 평문이 디스크에 없음', async () => {

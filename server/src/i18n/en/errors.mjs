@@ -438,6 +438,7 @@ export default {
   too_many_codes: "You can only get a verification code once a minute. Please try again in a moment.",
   too_many_codes_2: "You can't get any more verification codes for this email today. Please try again tomorrow.",
   too_many_codes_3: "Too many verification code requests. Please try again in 1 hour.",
+  too_many_codes_4: "We're getting a lot of verification code requests right now. Please try again in a few minutes.",
   dm_room: "You can't change settings in a direct message.",
   dm_room_2: "You can't leave a direct message this way.",
   dm_room_3: "You can't delete a direct message this way.",
@@ -548,7 +549,6 @@ export default {
   svc_bot_not_placed_3: "Results can only be posted to a channel or direct message where this bot is placed.",
   bad_request_id_2: "Something went wrong with this request. Update the app and try again.",
   bad_sealed_7: "Something went wrong with this request. Update the app and try again.",
-  bad_sealed_8: "Something went wrong with this request. Update the app and try again.",
   no_svc_run: "Run not found.",
   svc_run_ended: "This run has already ended.",
   bad_card: "This message can't be used as the progress card for this run.",
@@ -728,6 +728,7 @@ export default {
   // Errors for the rules that pick which events a service bot reacts to (thrown by core/hookPresets cleanEvents, rendered by svcTriggers in the request's language)
   hookListMax: (p) => `You can pick up to ${p.max} ${hookWhat(p)}.`,
   hookBad: (p) => `One of the ${hookWhat(p)} isn't valid: ${p.value}`,
+  hookGlobStars: 'A branch rule can use up to {max} * characters.',
   hookUnknownField: 'Unknown field: {field}',
   hookPickGroup: 'Select at least one event group.',
   hookBadToggle: "Something went wrong with this request. Update the app and try again.",

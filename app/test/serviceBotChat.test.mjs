@@ -5,27 +5,29 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateKeyPair } from '../core/e2ee.mjs';
-import { openAtRest, sealAtRest } from '../core/sealed.mjs';
-import { openInbox, sealInbox } from '../core/serviceBotInbox.mjs';
+import { generateKeyPair, generateSignKeyPair } from '../core/e2ee.mjs';
+import { openAtRest, sealAtRest, sealOwned } from '../core/sealed.mjs';
+import { openOwnerAsk, sealInbox, sealOwnerAsk } from '../core/serviceBotInbox.mjs';
 import { suggestionAsk } from '../core/serviceBotAuto.mjs';
 import { isServiceBotControlApi } from '../electron/ipcGuard.mjs';
 import { SvcRunner } from '../electron/serviceBots/runner.mjs';
 import { SvcHome } from '../electron/serviceBots/home.mjs';
 import { createExecute } from '../electron/serviceBots/execute.mjs';
 import { createSvcIpc } from '../electron/serviceBots/ipc.mjs';
+// 이 Mac 이 이미 받아들인 권한 방식(권한이 넓어질 때의 확인은 serviceBotRunner.test.mjs 에서 따로 봐요)
+const ACCEPTED = { get: () => 'bypass', set() {} };
 
 const OWNER = 7;
 const OTHER = 8;
 const ROOM = 50;
-const me = (() => { const k = generateKeyPair(); return { userId: OWNER, publicKey: k.publicKey, privateKey: k.privateKey }; })();
+const me = (() => { const k = generateKeyPair(); return { userId: OWNER, publicKey: k.publicKey, privateKey: k.privateKey, ...generateSignKeyPair() }; })();
 const iid = (n) => `${'B'.repeat(20)}${String(n).padStart(2, '0')}`;
 const wait = async (pred, what, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end;) { if (pred()) return; await new Promise((r) => setTimeout(r, 5)); }
   assert.fail(`${what} 을(를) 기다리다 끝났어요`);
 };
-const bot = { id: 3, name: 'CI 지킴이', handle: 'ci-guard', ownerId: OWNER, hostDevice: 'mac-a', state: 'on', rev: 1, sealed: sealAtRest({ platform: 'claude', permission: 'bypass' }, me, { key: 'svcbot:3', rev: 1 }), places: [{ roomId: ROOM, placedAt: '2026-12-01T00:00:00.000Z' }] };
-const past = { id: 90, kind: 'chat', state: 'done', summary: sealAtRest({ ask: '지난번 질문', text: '지난번 답' }, me, { key: 'svcrun:90', rev: 1 }) };
+const bot = { id: 3, name: 'CI 지킴이', handle: 'ci-guard', ownerId: OWNER, hostDevice: 'mac-a', state: 'on', rev: 1, sealed: sealOwned({ platform: 'claude', permission: 'bypass' }, me, { key: 'svcbot:3', rev: 1 }), places: [{ roomId: ROOM, placedAt: '2026-12-01T00:00:00.000Z' }] };
+const past = { id: 90, kind: 'chat', state: 'done', summary: sealOwned({ ask: '지난번 질문', text: '지난번 답' }, me, { key: 'svcrun:90', rev: 1 }) };
 
 function setup(answers) {
   const s = { queue: [], acks: [], posts: [], edits: [], asks: [], history: [past] };
@@ -50,12 +52,12 @@ function setup(answers) {
   const run = async (o) => { calls.push(o); return { text: answers.shift() ?? '끝', usage: {} }; };
   const root = mkdtempSync(join(tmpdir(), 'svc-chat-'));
   const home = new SvcHome({ root: () => root, server: () => 'https://h', userId: () => OWNER, seal: () => Buffer.from('sealed') });
-  const runner = new SvcRunner({ api: s.api, me: () => me, device: () => 'mac-a', home, execute: createExecute({ runners: { claude: run, codex: run, acp: run } }), askApproval: async () => 'deny', leaseEveryMs: 50, wakeEveryMs: 60000, cardEveryMs: 0, ackBackoffMs: [1] });
+  const runner = new SvcRunner({ permissionSeen: ACCEPTED, api: s.api, me: () => me, device: () => 'mac-a', home, execute: createExecute({ runners: { claude: run, codex: run, acp: run } }), askApproval: async () => 'deny', leaseEveryMs: 50, wakeEveryMs: 60000, cardEveryMs: 0, ackBackoffMs: [1] });
   return { s, calls, runner, home };
 }
 const chatItem = (n, text, extra = {}) => {
   const it = { id: iid(n), botId: 3, runId: 100 + n, triggerId: null, kind: 'chat', source: 'ohabout', roomId: null, messageId: null, askerId: OWNER, state: 'claimed', tries: 1, ...extra };
-  return { ...it, sealedPayload: sealInbox({ text }, me, { botId: 3, inboxId: it.id }) };
+  return { ...it, sealedPayload: extra.unsigned ? sealInbox({ text }, me, { botId: 3, inboxId: it.id }) : sealOwnerAsk({ text }, me, { botId: 3, inboxId: it.id, kind: it.kind }) };
 };
 const BLOCKS = [
   'CI가 깨지면 알려 드릴게요. 아래 두 가지를 켜 주세요.',
@@ -101,7 +103,7 @@ test('[시키기]: 봉한 출처를 보존하고 외부 자료 권한을 적용�
   await ipc.ask(3, suggestionAsk({ title: '빌드 상태 보기', body: '최근 빌드 결과 확인' }));
   const a = s.asks[0];
   const expected = '둘러보기에서 남긴 제안대로 해 주세요.\n\n제안: 빌드 상태 보기\n최근 빌드 결과 확인';
-  assert.deepEqual(openInbox(a.sealed, me, { botId: 3, inboxId: a.inboxId }).value, { text: expected, origin: 'look' });
+  assert.deepEqual(openOwnerAsk(a.sealed, me, { botId: 3, inboxId: a.inboxId, kind: 'chat' }).value, { text: expected, origin: 'look' });
   s.queue.push({ ...chatItem(5, ''), id: a.inboxId, sealedPayload: a.sealed });
   runner.setUser({ id: OWNER, features: { serviceBots: true } });
   await wait(() => s.acks.length === 1, '제안 실행 ack');
@@ -115,7 +117,7 @@ test('[시키기]: 봉한 출처를 보존하고 외부 자료 권한을 적용�
   const saved = openAtRest(summary, me, { key: 'svcrun:105', rev: 1 });
   assert.deepEqual([saved.ask, saved.origin, saved.setups], [expected, 'look', undefined]);
 
-  const untagged = sealAtRest({ ask: '둘러보기에서 남긴 제안대로 해 주세요.\n\n제안: 지난 빌드 확인', text: '지난 제안 결과' }, me, { key: 'svcrun:91', rev: 1 });
+  const untagged = sealOwned({ ask: '둘러보기에서 남긴 제안대로 해 주세요.\n\n제안: 지난 빌드 확인', text: '지난 제안 결과' }, me, { key: 'svcrun:91', rev: 1 });
   s.history.unshift({ id: 105, kind: 'chat', state: 'done', summary }, { id: 91, kind: 'chat', state: 'done', summary: untagged });
   s.queue.push(chatItem(6, '오늘 결과 알려 줘'));
   runner.wake();
@@ -142,7 +144,7 @@ test('남의 멘션의 답에 든 설정 블록은 버리고 글에서도 빼요
 
 test('[지금 실행](manual): 주인 방식으로 봇의 목적대로 한 번, 제안 블록은 받지 않음', async () => {
   const { s, calls, runner } = setup([`했어요.\n<ohabout-setup>{"type":"mention"}</ohabout-setup>`]);
-  s.queue.push({ id: iid(3), botId: 3, runId: 103, triggerId: null, kind: 'manual', source: 'ohabout', roomId: null, messageId: null, askerId: OWNER, state: 'claimed', tries: 1, sealedPayload: '' });
+  s.queue.push({ id: iid(3), botId: 3, runId: 103, triggerId: null, kind: 'manual', source: 'ohabout', roomId: null, messageId: null, askerId: OWNER, state: 'claimed', tries: 1, sealedPayload: sealOwnerAsk({ manual: true }, me, { botId: 3, inboxId: iid(3), kind: 'manual' }) });
   runner.setUser({ id: OWNER, features: { serviceBots: true } });
   await wait(() => s.acks.length === 1, 'ack');
   assert.equal(calls[0].mode, 'chat');
@@ -153,9 +155,9 @@ test('[지금 실행](manual): 주인 방식으로 봇의 목적대로 한 번, 
   await runner.stop();
 });
 
-test('남이 낸 chat 요청이면(서버가 막지만) 안전 모드로 돌고 제안도 받지 않아요', async () => {
+test('주인 서명이 없는 chat 요청이면(서버가 적은 부른 사람이 주인이어도) 안전 모드로 돌고 제안도 받지 않아요', async () => {
   const { s, calls, runner } = setup([BLOCKS]);
-  s.queue.push(chatItem(4, '설정 바꿔 줘', { askerId: OTHER }));
+  s.queue.push(chatItem(4, '설정 바꿔 줘', { askerId: OWNER, unsigned: true }));
   runner.setUser({ id: OWNER, features: { serviceBots: true } });
   await wait(() => s.acks.length === 1, 'ack');
   assert.notEqual(calls[0].mode, 'chat');
@@ -174,11 +176,13 @@ test('IPC: 봇 대화 글은 내 공개 열쇠로 봉해 보내고(서버는 못
   assert.equal(a.roomId, ROOM);
   assert.match(a.inboxId, /^[A-Za-z0-9_-]{22}$/);
   assert.doesNotMatch(a.sealed, /평일/);
-  assert.deepEqual(openInbox(a.sealed, me, { botId: 3, inboxId: a.inboxId }).value, { text: '평일 9시에 요약해 줘' });
+  const opened = openOwnerAsk(a.sealed, me, { botId: 3, inboxId: a.inboxId, kind: 'chat' });
+  assert.deepEqual([opened.value, opened.signed], [{ text: '평일 9시에 요약해 줘' }, true], '주인 서명을 더해 봉해요');
   await assert.rejects(ipc.ask(3, { text: '   ' }), /보낼 글/);
   await assert.rejects(ipc.ask(3, { text: 'x'.repeat(4001) }), /4,000자/);
   await ipc.runNow(3);
-  assert.deepEqual(s.asks[1], { kind: 'manual', roomId: null });
+  assert.deepEqual([s.asks[1].kind, s.asks[1].roomId], ['manual', null]);
+  assert.equal(openOwnerAsk(s.asks[1].sealed, me, { botId: 3, inboxId: s.asks[1].inboxId, kind: 'manual' }).signed, true, '[지금 실행]도 주인 서명을 실어요');
   assert.equal(ipc.maxRuns(), 2);
   assert.equal(ipc.setMaxRuns(3), 3);
   assert.equal(ipc.maxRuns(), 3);

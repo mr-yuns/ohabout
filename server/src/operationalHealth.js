@@ -58,7 +58,9 @@ function lockState(state) {
 async function healthFailure(url, fetchHealth) {
   let response;
   try {
-    response = await fetchHealth(url, { redirect: 'error', signal: AbortSignal.timeout(4000) });
+    // 서버가 ROOM_HEALTH_TOKEN 을 두었으면 같은 값을 OHABOUT_HEALTH_TOKEN 에 적어요: 그래야 운영 상태 코드(problems, 예: disk_full)를 받아요.
+    const token = String(process.env.OHABOUT_HEALTH_TOKEN || '').trim();
+    response = await fetchHealth(url, { redirect: 'error', signal: AbortSignal.timeout(4000), ...(token ? { headers: { 'X-Ohabout-Health-Token': token } } : {}) });
   } catch { return 'unreachable'; }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});

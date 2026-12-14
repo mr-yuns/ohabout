@@ -13,7 +13,7 @@ import { fenceText } from '../src/lib/ticket.js';
 import { looksSensitive, findSensitive, explainSensitive, maskValue } from '../electron/secrets.mjs';
 import { NORMAL_ANSWERS, CODE_ANSWERS, SECRET_SAMPLES, CLI_SECRETS, CLI_FINE } from './fixtures/secretSamples.mjs';
 import { parseAnswer } from '../electron/draft.mjs';
-import { isSensitivePath, isSensitivePattern, SENSITIVE_GLOBS, SENSITIVE_FILES, SENSITIVE_DIRS, SENSITIVE_PATHS, claudeDenyRules, codexDenyGlobs, sensitiveInOutput } from '../electron/ai/sensitive.mjs';
+import { isSensitivePath, isSensitivePattern, SENSITIVE_GLOBS, SENSITIVE_FILES, SENSITIVE_DIRS, SENSITIVE_PATHS, claudeDenyRules, claudeReadDeny, claudeHomeDenyRules, setAppDataDir, codexDenyGlobs, sensitiveInOutput } from '../electron/ai/sensitive.mjs';
 import { matchesGlob } from 'node:path';
 import { insideFolder, touchesSensitive, judgeTool, claudeUserMode, claudeOptions, guardedWrite, chatPreToolUse, chatPostToolUse, splitHeredocs, gitChanges, GUARD_HOOK, GUARD_WAIT_MS, guardReason, INVESTIGATE_TOOLS, BLOCKED_TOOLS } from '../electron/ai/claude.mjs';
 import { permissionsWith, isolationConfig, codexThreadOptions, threadScopeProblem, ownAccess, chatAccess } from '../electron/ai/codex.mjs';
@@ -273,7 +273,7 @@ test('H1 질문 조사·요약은 내 Claude 설정을 싣지 않고, 읽기 도
   assert.deepEqual(q.allowedTools, []);
   for (const t of ['Bash', 'Write', 'Edit', 'WebFetch', 'WebSearch', 'Task', 'Skill']) assert.ok(q.disallowedTools.includes(t), t);
   assert.equal(q.settings.autoMemoryEnabled, false);
-  assert.deepEqual(q.settings.permissions.deny, claudeDenyRules());
+  assert.deepEqual(q.settings.permissions.deny, claudeReadDeny());
   assert.ok(q.settings.permissions.deny.some((r) => matchesGlob('.env', r.slice(5, -1))));
   assert.ok(q.maxTurns > 0 && q.maxTurns <= 100);
   assert.equal(q.permissionMode, 'default');
@@ -303,7 +303,26 @@ test('H1 질문 조사·요약은 내 Claude 설정을 싣지 않고, 읽기 도
   // "질문 조사 때 내 설정도 쓰기"를 켠 경우: 설정은 싣되 민감 파일 거절 규칙은 그대로
   const own = claudeOptions({ mode: 'question-own', cwd: '/w', system: 's' });
   assert.deepEqual(own.settingSources, ['user', 'project', 'local']);
-  assert.deepEqual(own.settings.permissions.deny, claudeDenyRules());
+  assert.deepEqual(own.settings.permissions.deny, claudeReadDeny());
+});
+
+test('보안 검토 4: 질문 조사·기준 문서·안전 실행은 작업 폴더 밖의 로그인·열쇠 폴더와 이 앱의 자료 폴더도 막아요(홈 기준 Claude 규칙, 절대 경로 판단)', () => {
+  setAppDataDir('/Users/me/dev-data');
+  try {
+    const home = claudeHomeDenyRules().map((r) => r.replace(/^(Read|Edit)\(/, '').slice(0, -1));
+    const hit = (p) => home.some((g) => matchesGlob(p, g.replace(/^~/, '/Users/me').replace(/^\/\//, '/')));
+    for (const p of ['/Users/me/.ssh/id_ed25519', '/Users/me/.aws/credentials', '/Users/me/Library/Keychains/login.keychain-db', '/Users/me/Library/Application Support/ohabout/config.json',
+      '/Users/me/Library/Application Support/OhAbout/session-key.bin', '/Users/me/.config/ohabout-cli/x', '/Users/me/dev-data/config.json']) {
+      assert.ok(hit(p), `홈 규칙 ${p}`);
+      if (!p.startsWith('/Users/me/dev-data')) assert.equal(isSensitivePath(p), true, `절대 경로 판단 ${p}`);
+    }
+    for (const p of ['/Users/me/work/src/a.js', '/Users/me/Library/Application Support/Code/x']) assert.equal(hit(p), false, p);
+    assert.ok(claudeHomeDenyRules().some((r) => r.startsWith('Edit(')), '고치기도 막음');
+    assert.deepEqual(claudeReadDeny(), [...claudeDenyRules(), ...claudeHomeDenyRules()]);
+    assert.ok(claudeHomeDenyRules().some((r) => r.includes('[dD][eE][vV]-[dD][aA][tT][aA]')), '지금 앱 자료 폴더(개발 실행 등)도 막음');
+    // 내 대화는 예전처럼 내 Claude 설정 그대로(앱이 거절 규칙을 더하지 않음, 홈 폴더 세션 원칙과 같음)
+    assert.equal(claudeOptions({ mode: 'chat', cwd: '/w', system: 's' }).settings?.permissions, undefined);
+  } finally { setAppDataDir(''); }
 });
 
 test('H1·H2 도구 판단: 질문 조사는 폴더 안 읽기만, 민감 파일·폴더 밖·다른 도구는 묻지 않고 막음', () => {
@@ -1315,7 +1334,7 @@ test('앱이 강제로 꺼져 남은 AI 프로세스를 다음에 켤 때 찾아
 });
 
 // ---------- L3 링크 미리보기
-test('L3 링크 미리보기: 확인한 숫자 주소로만 연결하고, 쿼리가 붙은 사내 주소는 가져오지 않음', async () => {
+test('L3 링크 미리보기: 확인한 숫자 주소로만 연결하고, 사내 주소는 쿼리가 없어도 가져오지 않음(보안 검토 6)', async () => {
   const hits = [];
   const server = createServer((req, res) => {
     hits.push({ url: req.url, host: req.headers.host });
@@ -1334,16 +1353,16 @@ test('L3 링크 미리보기: 확인한 숫자 주소로만 연결하고, 쿼리
     let lookups = 0;
     let pinned = null;
     const page = async (url, init) => { pinned = init.pin; return fetch(`http://127.0.0.1:${port}/x`); };
-    const r = await fetchPreview('http://wiki.test/x', { fetchImpl: page, lookup: async () => { lookups++; return [{ address: '10.0.0.5', family: 4 }]; } });
+    const r = await fetchPreview('http://wiki.test/x', { fetchImpl: page, lookup: async () => { lookups++; return [{ address: '93.184.216.34', family: 4 }]; } });
     assert.equal(r.title, '사내 위키');
     assert.equal(lookups, 1);
-    assert.deepEqual(pinned, { address: '10.0.0.5', family: 4 });
+    assert.deepEqual(pinned, { address: '93.184.216.34', family: 4 });
     // 두 번째 조회에서 이 Mac 자신을 가리키게 바꾸는 이름: 조회가 한 번뿐이고 그 주소로만 가므로 통하지 않음. 처음부터 막을 주소면 요청하지 않음
     let asked = 0;
     assert.equal(await fetchPreview('http://rebind.test/', { fetchImpl: async () => { asked++; return fetch(`http://127.0.0.1:${port}/x`); }, lookup: async () => [{ address: '127.0.0.1', family: 4 }] }), null);
     assert.equal(asked, 0);
-    // 쿼리가 붙은 사내 주소(주소만으로 동작하는 관리 주소일 수 있음)는 가져오지 않음
-    for (const url of ['http://10.0.0.5/admin/restart?now=1', 'http://192.168.0.1/cgi-bin/reboot?x=1', 'http://[fd00::1]/?a=1', 'http://wiki.test/admin?restart=1']) {
+    // 사내 주소(주소만으로 동작하는 관리 주소일 수 있음)는 쿼리가 있든 없든 가져오지 않음
+    for (const url of ['http://10.0.0.5/admin/restart?now=1', 'http://192.168.0.1/cgi-bin/reboot?x=1', 'http://[fd00::1]/?a=1', 'http://wiki.test/admin?restart=1', 'http://wiki.test/', 'http://192.168.0.1/reboot']) {
       assert.equal(await fetchPreview(url, { fetchImpl: async () => { asked++; return fetch(`http://127.0.0.1:${port}/x`); }, lookup: async () => [{ address: '10.0.0.5', family: 4 }] }), null, url);
     }
     assert.equal(asked, 0);
@@ -1542,8 +1561,8 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
   // 내 채널의 기준 문서 조사(mine): 그 채널에서 고른 승인 방식, 없으면 내 Claude 설정(자동이면 Claude Code 처럼 위험한 것만 물음). 계획 모드는 매번 묻기로
   const briefOf = (userMode, aiOptions = {}, mode = 'question-own') => claudeOptions({ mode, cwd: '/w', system: 's', userMode, aiOptions, mine: true }).permissionMode;
   assert.deepEqual([briefOf('', { permission: 'auto' }), briefOf('auto'), briefOf('acceptEdits', { permission: 'default' }), briefOf('', { permission: 'plan' }), briefOf('dontAsk'), briefOf('')], ['auto', 'auto', 'default', 'default', 'dontAsk', 'default']);
-  // 남의 편집으로 저절로 도는 조사라 넓은 모드는 낮춤: 모든 권한 건너뛰기 → 자동, 편집 자동 수락 → 매번 묻기
-  assert.deepEqual([briefOf('bypassPermissions'), briefOf('', { permission: 'bypassPermissions' }), briefOf('acceptEdits'), briefOf('', { permission: 'acceptEdits' })], ['auto', 'auto', 'default', 'default']);
+  // 남의 편집으로 저절로 도는 조사라 넓은 모드는 낮춤: 모든 권한 건너뛰기·편집 자동 수락 → 매번 묻기(보안 검토 3: 자동 모드로 낮추면 내 허용 규칙·분류기가 웹·명령을 묻지 않고 돌릴 수 있어요)
+  assert.deepEqual([briefOf('bypassPermissions'), briefOf('', { permission: 'bypassPermissions' }), briefOf('acceptEdits'), briefOf('', { permission: 'acceptEdits' })], ['default', 'default', 'default', 'default']);
   assert.deepEqual([briefOf('auto', {}, 'question'), briefOf('auto', {}, 'summary')], ['default', 'default']); // 격리 조사·요약에는 쓰지 않음
   assert.equal(claudeOptions({ mode: 'question-own', cwd: '/w', system: 's', aiOptions: { permission: 'bypassPermissions' }, mine: true }).allowDangerouslySkipPermissions, undefined);
   const briefRun = claudeOptions({ mode: 'question-own', cwd: '/w', system: 's', aiOptions: { permission: 'auto' }, mine: true });

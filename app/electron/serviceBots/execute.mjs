@@ -22,6 +22,10 @@
 //           그래서 남의 글로 시작한 주인 방식 실행(foreign)은 ACP 로 돌리지 않아요(acp_foreign, 실행기는 안전 모드로 낮춰요).
 //           격리 홈(sandbox-exec)은 셸·쓰기를 막아 주인 방식의 코드 일을 할 수 없어 고르지 않았어요.
 //   안전 모드는 원래 안전 실행(임시 홈)이라 어느 플랫폼이든 개인 설정이 실리지 않아요.
+// ACP 안전 모드의 도구 감시(보안 검토 2): 안전 실행은 443 을 막지 않고, 권한을 묻지 않고 도는 도구(웹 가져오기 등)는 앱이 거절할 기회가 없어요.
+//   그래서 AI에게 묻기처럼 안전 실행 확인의 도구 시험을 통과한 에이전트만 쓰고(acpReady, 아니면 acp_unchecked),
+//   도는 중에도 묻지 않고 돈 웹·실행 도구를 보면 바로 끊어요(toolGuard). 메일·웹훅처럼 이 서비스 밖 사람이 시작한 실행과 둘러보기·기억 정리처럼 필요한 것이 모두 프롬프트에 든 실행(toolless)은 도구를 하나도 쓰지 않게 해요(noTools).
+//   묻지 않고 도구를 쓴 것이 드러나면(autoRan) 그 에이전트를 막아 다음부터 쓰지 않아요(onAcpTools → 안전 실행 상태의 markTools, acp_tools).
 // 시험: test/serviceBotPolicy.test.mjs(가짜 실행부)
 import { readFile } from 'node:fs/promises';
 import { isAcpPlatform } from '../agentPlatforms.mjs';
@@ -79,19 +83,21 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {object} o
  * @param {Record<string, Function>} o.runners 실행부(claude·codex·acp)
  * @param {(platform:string) => boolean} [o.available] 이 Mac 에서 그 플랫폼을 쓸 수 있는지(연결한 에이전트)
+ * @param {(platform:string) => Promise<{ ready:string }>} [o.acpReady] ACP 안전 모드에 쓸 수 있는지(orchestrator.askReady, 'ok' 만 실행)
+ * @param {(platform:string) => void} [o.onAcpTools] 묻지 않고 도구를 쓴 ACP 에이전트를 막아요(안전 실행 상태 markTools)
  * @returns {(a: { platform:string, mode:'owner'|'safe', permission:string, cwd:string, readDirs?:string[], prompt:string, system:string, model?:string, effort?:string,
  *   askApproval:Function, onProgress?:Function, signal?:AbortSignal }) => Promise<{ text:string, usage:object }>}
  * @param {string} [o.codexHomeDir] 봇 전용 CODEX_HOME 을 둘 곳(앱 폴더 안). 없으면 평소 홈
  * @param {(dir:string) => string|null} [o.codexHome] 봇 홈 준비(시험에서 바꿈)
  * @param {(text:string) => void} [o.warn]
  */
-export function createExecute({ runners, available = () => true, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
+export function createExecute({ runners, available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
   const botCodexHome = () => {
     if (!codexHomeDir) return null; // 홈 자리가 없으면(시험) 실행하지 않음
     try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
   };
   // readDirs: 쓰기도 되는 더 연 폴더(worktree 실행의 봇 폴더: MEMORY.md), readOnlyDirs: 읽기만 여는 폴더(봇 설정의 "읽을 폴더", 보안 리뷰 H4)
-  return async function execute({ platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', effort = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false }) {
+  return async function execute({ platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', effort = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false, toolless = false }) {
     if (!platform || !available(platform)) throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
     const codexHomeArg = () => {
       const home = botCodexHome();
@@ -110,9 +116,21 @@ export function createExecute({ runners, available = () => true, now = Date.now,
     if (isAcpPlatform(platform)) {
       if (typeof runners.acp !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
       if (mode !== 'safe' && foreign) throw friendly(t('main.execute.runsStartedOtherPeoples'), 'acp_foreign');
-      r = mode === 'safe'
-        ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: dirs }, approval: '', askApproval: deny, signal })
-        : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk).approval, askApproval, signal });
+      if (mode === 'safe') {
+        const st = await Promise.resolve().then(() => acpReady(platform)).catch(() => null);
+        if (st?.ready !== 'ok') throw friendly(t('bots.fail.acp_unchecked'), 'acp_unchecked');
+      }
+      try {
+        r = mode === 'safe'
+          ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: toolless ? [] : dirs }, approval: '', askApproval: deny, ...(toolless ? { noTools: true } : { toolGuard: true }), signal })
+          : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk).approval, askApproval, signal });
+      } catch (e) {
+        if (mode === 'safe' && e?.code === 'tools') {
+          if (e.autoRan === true) { try { onAcpTools(platform); } catch (err) { warn(`묻지 않고 도구를 쓴 에이전트를 막아 두지 못했어요: ${err?.message || err}`); } } // hangul-ok: log
+          throw friendly(t('bots.fail.acp_tools'), 'acp_tools');
+        }
+        throw e;
+      }
     } else if (platform === 'claude' || platform === 'codex') {
       const run = runners[platform];
       if (typeof run !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');

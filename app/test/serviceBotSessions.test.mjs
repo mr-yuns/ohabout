@@ -4,11 +4,11 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import useServiceBots from '../src/lib/useServiceBots.js';
 import { createSvcIpc } from '../electron/serviceBots/ipc.mjs';
-import { generateKeyPair } from '../core/e2ee.mjs';
+import { generateKeyPair, generateSignKeyPair } from '../core/e2ee.mjs';
 
 const reads = () => Promise.withResolvers();
 test('생성 중 서버·로그인 세션이 바뀌면 같은 번호의 봇과 트리거에 후속 쓰기를 하지 않는다', async () => {
-  const keys = { userId: 1, ...generateKeyPair() };
+  const keys = { userId: 1, ...generateKeyPair(), ...generateSignKeyPair() };
   const bot = { id: 1, rev: 0, hostDevice: 'mac' };
   const steps = ['POST /api/svc-bots', 'PATCH /api/svc-bots/1', 'POST /api/svc-bots/1/triggers', 'PATCH /api/svc-bots/1/triggers/1', 'GET /api/svc-bots/1'];
   for (const nextSession of ['server-B/login-1', 'server-A/login-2']) {
@@ -41,7 +41,7 @@ test('생성 중 서버·로그인 세션이 바뀌면 같은 번호의 봇과 �
 });
 
 test('계정 전환 중 남아 있던 이전 화면에서 만들기를 눌러도 새 서버에는 첫 POST도 보내지 않는다', async () => {
-  const keys = { userId: 1, ...generateKeyPair() };
+  const keys = { userId: 1, ...generateKeyPair(), ...generateSignKeyPair() };
   let session = 'server-A/login-1';
   const calls = [];
   const ipc = createSvcIpc({ me: () => keys, device: () => 'mac', session: () => session, home: {},

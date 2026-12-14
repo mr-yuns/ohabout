@@ -7,7 +7,7 @@ const MAX_TRACKED = 20_000;
 const MAX_TRIES = 5;
 
 // 인증번호는 이 서버 프로세스의 메모리에서만 유효합니다. 백업이나 이전 빌드를 불러오면 번호를 다시 받아야 합니다.
-export function createPasswordRecovery(clock) {
+export function createPasswordRecovery(clock, { maxTracked = MAX_TRACKED } = {}) {
   const secret = randomBytes(32);
   const addresses = new Map();
   const starts = new Map();
@@ -24,11 +24,26 @@ export function createPasswordRecovery(clock) {
       (!user || (user.status === 'active' && stamp(user).every((value, i) => value === challenge.stamp[i])));
   };
 
+  // 표가 가득 차면 새 칸을 거절하지 않고(그러면 모두의 복구가 막혀요) 끝난 칸을 먼저 비우고, 그래도 차 있으면 가장 오래된 칸을 밀어내요.
+  // 인증번호가 살아 있는 메일 칸은 되도록 남겨요. 끝난 칸 훑기는 표마다 1초에 한 번만 해요(몰려 오는 요청마다 다 훑지 않게).
+  const swept = new Map();
+  function makeRoom(map, now) {
+    if (now - (swept.get(map) || 0) >= 1000) {
+      swept.set(map, now);
+      for (const [key, entry] of map) if (entry.until <= now) map.delete(key);
+      if (map.size < maxTracked) return;
+    }
+    let scanned = 0;
+    for (const [key, entry] of map) {
+      if (!entry.challenge || entry.challenge.expires <= now || ++scanned > 100) { map.delete(key); return; }
+    }
+  }
   function windowEntry(map, key, now, window) {
     const current = map.get(key);
     if (current && current.until > now) return current;
-    if (!current && map.size >= MAX_TRACKED) return null;
+    if (!current && map.size >= maxTracked) makeRoom(map, now);
     const fresh = { until: now + window, count: 0 };
+    map.delete(key);
     map.set(key, fresh);
     return fresh;
   }
@@ -73,7 +88,7 @@ export function createPasswordRecovery(clock) {
       if (!checked.valid) return { valid: false };
       const entry = addresses.get(emailKey(email));
       if (entry.challenge.deviceId) deviceRequests.delete(entry.challenge.deviceId);
-      if (deviceRequests.size >= MAX_TRACKED) return { limited: true };
+      if (deviceRequests.size >= maxTracked) return { limited: true };
       const requestId = randomBytes(32).toString('base64url');
       const request = {
         requestId, email, userId: user.id, publicKey: keys.publicKey, signPublicKey: keys.signPublicKey,

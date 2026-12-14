@@ -386,6 +386,11 @@ test('앱이 보내기 전에 확인하는 것: 글자 수(20,000자), 빈 글, 
   // 종류마다 다른 이름으로 잠김: 지침을 글 자리에 옮겨도 풀리지 않음
   const guide = await content.seal('PATCH', '/api/rooms/7', { aiGuide: '4.0 기준으로' });
   assert.equal(content.openRoom({ id: 7, aiGuide: guide.aiGuide, aiGuideKey: guide.aiGuideKey, aiGuideBy: 1 }).aiGuide, '4.0 기준으로');
+  // 확인된 올린 사람은 남겨요(내 대화가 남이 올린 지침을 가림, 보안 검토 3)
+  assert.equal(content.openRoom({ id: 7, aiGuide: guide.aiGuide, aiGuideKey: guide.aiGuideKey, aiGuideBy: 1 }).aiGuideBy, 1);
+  const link = await content.seal('PATCH', '/api/rooms/7', { link: 'https://a.example/spec' });
+  assert.deepEqual(['link', 'linkBy'].map((k) => content.openRoom({ id: 7, link: link.link, linkKey: link.linkKey, linkBy: 1 })[k]), ['https://a.example/spec', 1]);
+  assert.equal(content.openRoom({ id: 7, link: link.link, linkKey: link.linkKey, linkBy: 2 }).linkBy, undefined, '맞지 않으면 열지 않고 올린 사람도 남기지 않음');
   // 지침 안에는 올린 사람이 묶여 있음: 서버가 다른 사람이 올렸다고 하면 열지 않음
   assert.equal(content.openRoom({ id: 7, aiGuide: guide.aiGuide, aiGuideKey: guide.aiGuideKey, aiGuideBy: 2 }).aiGuideLocked, 'failed');
   assert.equal(content.openMessage({ id: 1, roomId: 7, kind: 'chat', authorId: 1, keyVersion: 1, body: guide.aiGuide, meta: {} }).locked, 'failed');

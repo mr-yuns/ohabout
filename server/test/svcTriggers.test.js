@@ -191,7 +191,7 @@ test('서명: 틀리거나 없거나 다른 비밀값이면 401, 없는 주소�
   assert.ok(audit.every((a) => /^signature:\d+$/.test(a.detail)), '감사 기록은 까닭과 크기만');
 });
 
-test('재전송: 같은 전달 번호나 같은 본문은 24시간 안에 한 번만(200 duplicate), 하루가 지나면 지문을 잊어요', async () => {
+test('재전송: 같은 전달 번호나 같은 본문은 7일 안에 한 번만(200 duplicate), 7일이 지나면 지문을 잊어요', async () => {
   const body = JSON.stringify({ text: '같은 알림', n: 1 });
   assert.equal((await signed(ID.hook, body, { 'X-Ohabout-Delivery': 'dup-1' })).status, 202);
   const again = await signed(ID.hook, body, { 'X-Ohabout-Delivery': 'dup-1' });
@@ -203,8 +203,10 @@ test('재전송: 같은 전달 번호나 같은 본문은 24시간 안에 한 �
   assert.equal((await drain()).length, 1);
   assert.ok(srv.db.prepare('SELECT key FROM svc_hook_seen').all().every((r) => /^[0-9a-f]{64}$/.test(r.key) && !r.key.includes('dup')), '지문은 받기 주소 비밀값의 HMAC');
   srv.svcTick(Date.now() + 25 * 3600e3);
+  assert.ok(srv.db.prepare('SELECT COUNT(*) AS n FROM svc_hook_seen').get().n > 0, '하루 뒤에도 기억함(서명에 시각이 없는 출처의 재전송)');
+  srv.svcTick(Date.now() + 7 * 24 * 3600e3 + 3600e3);
   assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM svc_hook_seen').get().n, 0);
-  assert.equal((await signed(ID.hook, body, { 'X-Ohabout-Delivery': 'dup-1' })).status, 202, '하루 뒤에는 다시 받음');
+  assert.equal((await signed(ID.hook, body, { 'X-Ohabout-Delivery': 'dup-1' })).status, 202, '7일 뒤에는 다시 받음');
   await drain();
 });
 
@@ -307,6 +309,7 @@ test('깃랩 프리셋: X-Gitlab-Token, 서명 토큰(whsec_)은 webhook-signatu
   assert.equal((await post(plain.url, mr, { 'X-Gitlab-Token': 'nope' })).status, 401);
   assert.equal((await post(plain.url, mr, { 'X-Gitlab-Token': plain.secret, 'X-Gitlab-Event-UUID': 'u-1' })).queued, true);
   assert.equal((await post(plain.url, mr, { 'X-Gitlab-Token': plain.secret, 'X-Gitlab-Event-UUID': 'u-1' })).duplicate, true);
+  assert.equal((await post(plain.url, mr, { 'X-Gitlab-Token': plain.secret, 'X-Gitlab-Event-UUID': 'u-9' })).duplicate, true, '고정 토큰도 번호만 바꾼 재전송은 본문 지문으로 거름');
   const signing = `whsec_${crypto.randomBytes(32).toString('base64')}`;
   assert.equal((await mkTrigger({ kind: 'webhook', preset: 'github', secret: signing })).error?.code, 'bad_secret', '붙여 넣는 비밀값은 깃랩 서명 토큰만');
   const made = await mkTrigger({ kind: 'webhook', preset: 'gitlab', secret: signing });
@@ -329,6 +332,10 @@ test('지라 프리셋: X-Hub-Signature, 같은 본문 재전송은 전달 번�
   assert.equal((await jira('j-1', body, 'wrong')).status, 401);
   assert.equal((await jira('j-1')).queued, true);
   assert.equal((await jira('j-2')).duplicate, true, '번호만 바꾼 재전송');
+  // 본문 시각(timestamp)이 7일보다 오래된 전달은 처음 보는 본문이어도 받지 않음
+  const old = JSON.stringify({ timestamp: Date.now() - 8 * 24 * 3600e3, webhookEvent: 'jira:issue_created', issue: { key: 'SHOP-2', fields: { summary: '옛 알림' } } });
+  const stale = await jira('j-3', old);
+  assert.deepEqual([stale.status, stale.ignored, stale.reason], [202, true, 'stale']);
   const [item] = await drain();
   assert.equal(openPayload(item).event, 'issue_created');
 });

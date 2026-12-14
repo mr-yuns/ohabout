@@ -1,10 +1,19 @@
 // 이 PC에만 남는 설정: 서버 주소, 로그인 토큰, 방마다 고른 저장소 폴더와 AI 세션 번호.
-import { app } from 'electron';
+// 로그인 토큰은 디스크에 키체인으로 잠가 둡니다(configSecrets.mjs, 보안 검토 4). 켤 때 main.mjs 가 openSecrets 로 풀어 둡니다.
+import * as electron from 'electron';
 import { readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { consumeLegacyPrefsData, migrateLegacyPrefsData } from './personalPrefs.mjs';
 import { cleanRetiredLlmConfig } from './retiredLlm.mjs';
 import { PUBLIC_SITE_ORIGIN } from '../core/brand.mjs';
+import { createConfigSecrets, viewValue } from './configSecrets.mjs';
+import * as appLog from './appLog.mjs';
+
+const { app } = electron;
+const secrets = createConfigSecrets(electron.safeStorage, {
+  warn: (message, err) => appLog.warn('config', message, err),
+  ready: () => (typeof app.whenReady === 'function' ? app.whenReady() : Promise.resolve()),
+});
 
 /** 운영 서버(설치본이 쓰는 유일한 방 서버) */
 export const PRODUCTION_SERVER = PUBLIC_SITE_ORIGIN;
@@ -33,12 +42,16 @@ function load() {
 
 function save() {
   mkdirSync(dirname(file()), { recursive: true, mode: 0o700 });
+  // 로그인 토큰은 잠근 값으로 씁니다. 아직 잠그지 못한 새 토큰은 비워 쓰고, 잠근 뒤 다시 씁니다(평문이 디스크에 남지 않게).
+  const { out, pending } = secrets.diskCopy(cache);
   // 옆에 다 쓴 뒤 이름을 바꿉니다. 쓰는 도중에 앱이 꺼져도 설정 파일(로그인·서버 주소)이 반쯤 쓰인 채로 남지 않게.
   const tmp = `${file()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(cache, null, 2), { mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify(out, null, 2), { mode: 0o600 });
   chmodSync(tmp, 0o600); // 이미 있던 임시 파일을 덮어쓴 경우에도 권한을 맞춥니다.
   renameSync(tmp, file());
+  if (pending.length) sealing = sealing.then(() => secrets.seal(pending)).then(() => save()).catch((e) => appLog.warn('config', '로그인 토큰을 다시 쓰지 못했어요', e)); // hangul-ok: 이 Mac 의 기록(appLog)
 }
+let sealing = Promise.resolve();
 
 // 방 번호는 숫자만 받습니다(__proto__ 같은 글자로 설정 객체를 건드릴 수 없게).
 const roomKey = (roomId) => (/^\d{1,15}$/.test(String(roomId)) ? String(roomId) : null);
@@ -50,7 +63,18 @@ let scopeBase = '';
 
 export const store = {
   get(key) {
-    return load()[key];
+    return viewValue(key, load()[key]);
+  },
+  /** 켤 때 한 번(창을 열기 전): 잠가 둔 로그인 토큰을 풀어 두고, 예전 판이 평문으로 둔 토큰은 잠가 다시 씁니다. */
+  async openSecrets() {
+    const r = await secrets.openAll(load());
+    if (r.plain) save();
+    await sealing;
+    return r;
+  },
+  /** 시험용: 잠그는 중인 쓰기가 끝나기를 기다립니다. */
+  settled() {
+    return sealing;
   },
   set(key, value) {
     load()[key] = value;

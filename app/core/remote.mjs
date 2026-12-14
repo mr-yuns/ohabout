@@ -89,8 +89,8 @@ export function openFromSelf(body, me, { id, dir, now = Date.now(), skewMs = REM
 const SIGN_LABEL = 'ohabout/remote/sign/v1';
 const DEVICE = /^[A-Za-z0-9-]{0,64}$/;
 
-// 키 순서와 상관없는 JSON(서명 대상용). 잠글 때·풀 때 같은 값이 나오도록 키를 정렬합니다.
-function canonical(v) {
+// 키 순서와 상관없는 JSON(서명 대상용). 잠글 때·풀 때 같은 값이 나오도록 키를 정렬합니다. 서비스 봇 주인 서명(sealed.mjs·serviceBotInbox.mjs)도 같이 써요.
+export function canonical(v) {
   if (Array.isArray(v)) return `[${v.map((x) => (x === undefined || typeof x === 'function' ? 'null' : canonical(x))).join(',')}]`;
   if (v && typeof v === 'object') {
     return `{${Object.keys(v).filter((k) => v[k] !== undefined && typeof v[k] !== 'function').sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;

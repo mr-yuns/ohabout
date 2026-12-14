@@ -144,6 +144,7 @@ import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace } from './remote
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
 import { SvcHome } from './serviceBots/home.mjs';
 import { createExecute as createSvcExecute } from './serviceBots/execute.mjs';
+import { setAppDataDir } from './ai/sensitive.mjs';
 import { createSvcIpc } from './serviceBots/ipc.mjs';
 import { GoogleStore } from './serviceBots/google/store.mjs';
 import { GoogleService } from './serviceBots/google/service.mjs';
@@ -1128,6 +1129,8 @@ const isolationStatus = new IsolationStatus({
   runMcp: (id, prompt, o) => orchestrator.askMcpProbe(id, prompt, o),
 });
 orchestrator.isolation = isolationStatus;
+// 에이전트가 이 앱의 자료 폴더(로그인 토큰·열쇠)를 읽거나 고치지 않게 거절 규칙에 더해요(ai/sensitive.mjs, 보안 검토 4)
+setAppDataDir(app.getPath('userData'));
 orchestrator.isolationSupported = isolationSupported;
 // 앱이 켜질 때 남은 안전 실행 임시 홈(로그인 토큰 사본)을 나이와 상관없이 지워요. 같은 Mac 의 다른 ohabout이 지금 쓰는 것(주인 표시의 프로세스가 살아 있음)은 빼요.
 try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) { appLog.warn('isolation', '남은 안전 실행 임시 홈을 지우지 못했어요', e); } // hangul-ok: log
@@ -1143,7 +1146,8 @@ const svcHome = new SvcHome({
   root: () => app.getPath('userData'), server: () => store.scopeBase(), userId: () => orchestrator.me?.id || 0,
   seal: (botId, kind, bytes) => sealLocal(botId, kind, bytes), open: (botId, kind, blob) => openLocal(botId, kind, blob),
 });
-const svcKeys = () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey } : null);
+// signKey·signPublicKey: 봇 설정·요청에 주인 서명을 더하고 확인해요(core/sealed.mjs sealOwned·serviceBotInbox.mjs sealOwnerAsk). 확인은 이 보관소의 공개 서명 열쇠로만.
+const svcKeys = () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signKey: vault.me.signKey, signPublicKey: vault.me.signPublicKey } : null);
 // 서비스 봇 Google 연결(serviceBots/google/, 설계안 4.3 Google, PR 12): 주인의 Google Cloud 앱으로 이 Mac 에서 로그인하고(루프백 + PKCE),
 // 토큰은 이 Mac 키체인(Electron safeStorage, google.bin)에만 둬요. 앱이 켜져 있는 동안 1분마다 Gmail·Calendar 를 확인해 봉한 요청을 대기열에 넣어요.
 // 개발·시험: OHABOUT_GOOGLE_BASE 에 이 컴퓨터의 가짜 Google 주소를 주면 그곳으로 가요(개발 실행에서만 읽고, 127.0.0.1·localhost 만 받음).
@@ -1158,11 +1162,19 @@ const google = new GoogleService({
 google.on('changed', () => send('svcGoogle:changed'));
 const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), home: svcHome,
-  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
+  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai),
+    // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
+    acpReady: (ai) => orchestrator.askReady(ai), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
+    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
   askApproval: (req) => askApproval(req), screen: (text) => orchestrator.screenOut(text), env: () => childEnv(),
   maxRuns: () => Number(store.get('svcBotsMaxRuns')) || SVC_MAX_RUNS, ownerName: () => orchestrator.me?.name || '', connected: () => conn.connected,
   machine: () => ({ macName: macName(), userName: (() => { try { return userInfo().username || ''; } catch { return ''; } })() }), // 원본으로 나가는 답 검사(extGuard)
   google,
+  // 이 Mac 이 받아들인 봇의 권한 방식(넓어지면 실행 전에 물음, runner.mjs #permissionCheck). 봇 폴더는 실행이 쓸 수 있어 앱 설정에 둬요(서버·사용자·봇마다).
+  permissionSeen: {
+    get: (botId) => { const all = store.get('svcPermissionSeen'); const k = `${store.scopeBase()}|${orchestrator.me?.id || 0}|${botId}`; return all && typeof all === 'object' && Object.hasOwn(all, k) ? all[k] : undefined; },
+    set: (botId, p) => { const all = store.get('svcPermissionSeen'); store.set('svcPermissionSeen', { ...(all && typeof all === 'object' ? all : {}), [`${store.scopeBase()}|${orchestrator.me?.id || 0}|${botId}`]: p }); },
+  },
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
 });
 orchestrator.svc = svcRunner;
@@ -6237,6 +6249,14 @@ app.whenReady().then(async () => {
   nativeTheme.on('updated', updateDockIcon);
   nativeTheme.on('updated', vibrancyChanged);
   if (process.platform === 'darwin') systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', vibrancyChanged); // 실행 중 밝기가 바뀌어도 창 바탕색(창 크기를 줄일 때 잠깐 보임)을 맞춤
+  // 설정 파일의 로그인 토큰은 키체인으로 잠가 둡니다(store.mjs·configSecrets.mjs, 보안 검토 4). 창을 열기 전에 풀어 두고,
+  // 예전 판이 평문으로 둔 토큰은 이때 잠가 다시 씁니다. 풀지 못하면(키체인 접근 거절 등) 로그인하지 않은 것으로 보여요.
+  try {
+    const r = await store.openSecrets();
+    if (r.plain || r.failed) appLog.info('boot', `로그인 토큰 잠그기: 옮김 ${r.plain}, 풂 ${r.opened}, 풀지 못함 ${r.failed}`); // hangul-ok: log
+  } catch (e) {
+    appLog.warn('boot', '로그인 토큰을 풀지 못했어요', e); // hangul-ok: log
+  }
   // 0.5.0·0.5.1 이 키체인으로 잠가 둔 열쇠 파일을 옮깁니다(한 번만). 열쇠만 다시 잠그면 그때 받아 둔 대화는 그대로 읽힙니다.
   // 로그인을 되살리거나 보관소를 열기 전(창을 열기 전)에 합니다.
   try {

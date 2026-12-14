@@ -28,9 +28,13 @@ test('안내 종류: security 는 경고 톤에 [설정 › 기억 열기], info
 test('실행기: 기억 바뀜·되돌림은 security, 제안은 info 로 보냄', () => {
   const runner = read('electron/serviceBots/runner.mjs');
   const notices = [...runner.matchAll(/this\.emit\('notice', \{[^\n]*\}\);/g)].map((m) => m[0]);
-  assert.equal(notices.length, 4);
+  assert.equal(notices.length, 6);
   const kinds = notices.map((n) => n.match(/kind: '(\w+)'/)?.[1]);
-  assert.deepEqual(kinds.sort(), ['info', 'security', 'security', 'security']);
+  assert.deepEqual(kinds.sort(), ['info', 'security', 'security', 'security', 'security', 'security']);
+  // 주인 서명이 확인되지 않은 설정·요청으로 안전 모드가 된 실행도 security(사람에게는 할 일만 알려요)
+  assert.match(notices.find((n) => n.includes('svc.resaveSettings')), /kind: 'security'/);
+  assert.match(notices.find((n) => n.includes('svc.unsignedAsk')), /kind: 'security'/);
+  assert.match(koT('notes.local.svc.resaveSettings', { bot: 'x' }), /Mac에서 봇 설정을 한 번 다시 저장해 주세요/);
   // 글은 사전 키로(보는 사람 언어로 그림): 한국어 글은 예전과 같아요
   assert.match(notices.find((n) => n.includes('svc.suggested')), /kind: 'info'/);
   assert.match(notices.find((n) => n.includes('svc.memoryChanged')), /kind: 'security'/);

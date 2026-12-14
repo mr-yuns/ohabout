@@ -625,6 +625,8 @@ export default {
     codex_project: "Not run: the repository has Codex settings (.codex) that the owner hasn't allowed.",
     codex_home: "Not run: couldn't set up the bot's own Codex home (it can't be used if the Codex sign-in is in the keychain instead of a file).",
     acp_foreign: "Runs started by someone else's message don't work on this Mac with an ACP agent. Switch to Claude or Codex.",
+    acp_unchecked: 'This agent needs a safe run check. See Settings › Bot › Safe run status.',
+    acp_tools: 'The agent tried to use a tool this run can\'t use, so it was stopped.',
     upkeep_bad: "The cleaned-up memory had the wrong format, so the memory wasn't changed.",
     memory_changed: 'The memory changed during cleanup, so this time it was not written.',
     missed: "The owner's Mac was off, so this round was skipped and the next one is used.",

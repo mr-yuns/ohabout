@@ -418,7 +418,8 @@ test('H1·M3 파일 통로("고친 파일" 미리보기·저장·Finder, "/" 목
   await assert.rejects(open(L1, '.config/gh/hosts.yml'), /비밀값|로그인 정보/);
   mkdirSync(join(lib(), 'ohabout'), { recursive: true });
   writeFileSync(join(lib(), 'ohabout', 'notes.txt'), 'x');
-  await assert.rejects(open(L1, 'Library/Application Support/ohabout/notes.txt'), /로그인 정보·앱 데이터 폴더의 파일을 열지 않아요/);
+  // 앱 자료 폴더는 민감 경로 목록에도 들어 있어(보안 검토 4) 그 안내가 먼저 나올 수 있어요. 어느 쪽이든 열지 않음
+  await assert.rejects(open(L1, 'Library/Application Support/ohabout/notes.txt'), /로그인 정보·앱 데이터 폴더의 파일을 열지 않아요|비밀값이 들어 있을 수 있는 파일이라 열지 않아요/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   await assert.rejects(open(L2, 'etc/hosts'), /디스크 전체는 선택할 수 없어요/);
   await assert.rejects(open(L3, 'ohabout/config.json'), /~\/Library/);

@@ -456,12 +456,20 @@ test('H2·L5 내려받기와 설치 스크립트: 서명 파일을 내주고, Ho
   await strict.close();
 });
 
-test('L1 계정 단위 잠금: 접속 주소를 바꿔 가며 틀려도 계정 하나에 정해진 횟수까지만', async () => {
-  const t = await start({ trustProxy: 1, limits: { accountFailures: 12 } });
+test('L1 계정 단위 잠금: 주소를 바꿔 가며 틀리면 처음 보는 주소 묶음마다 2번씩만, 아주 많이 틀리면 모두 막음', async () => {
+  const t = await start({ trustProxy: 1, limits: { accountFailures: 12, accountFailuresHard: 20 } });
+  const login = (ip) => t.call('POST', '/api/login', { email: 'admin@example.com', password: 'wrong-pass' }, null, { 'X-Forwarded-For': ip });
   const tries = [];
-  for (let i = 0; i < 15; i += 1) tries.push((await t.call('POST', '/api/login', { email: 'admin@example.com', password: 'wrong-pass' }, null, { 'X-Forwarded-For': `10.1.${i}.1` })).status);
-  assert.deepEqual(tries.slice(0, 12), Array(12).fill(401));
-  assert.deepEqual(tries.slice(12), [429, 429, 429]);
+  for (let i = 0; i < 4; i += 1) for (let k = 0; k < 3; k += 1) tries.push((await login(`10.1.${i}.1`)).status);
+  assert.deepEqual(tries, Array(12).fill(401));
+  // 계정 단위 상한(12)을 넘은 뒤: 이미 2번 넘게 틀린 주소는 막히고, 처음 보는 주소는 2번까지
+  assert.equal((await login('10.1.0.1')).status, 429);
+  assert.deepEqual([await login('10.2.0.1'), await login('10.2.0.1'), await login('10.2.0.1')].map((r) => r.status), [401, 401, 429]);
+  // IPv6 는 /64 묶음 하나로 셈(주소만 바꿔서는 더 못 함)
+  assert.deepEqual([await login('2001:db8:5:6::1'), await login('2001:db8:5:6::2'), await login('2001:db8:5:6::3')].map((r) => r.status), [401, 401, 429]);
+  // 틀린 횟수가 20번에 이르면 처음 보는 주소도 모두 막음
+  for (let i = 0; i < 4; i += 1) await login(`10.3.${i}.1`);
+  assert.equal((await login('10.4.0.1')).status, 429);
   await t.srv.close();
 });
 
@@ -836,17 +844,18 @@ test('검토 낮음2 세션 만료: 만료 시각이 지나면 30초 점검을 �
   await t.srv.close();
 });
 
-test('검토 낮음3 계정 단위 잠금: 로그인한 적 있는 주소의 본인은 막히지 않고, 처음 보는 주소만 막힘', async () => {
+test('검토 낮음3 계정 단위 잠금: 남이 여러 주소에서 틀려도 본인은 평소 주소와 처음 보는 주소 모두에서 들어올 수 있음', async () => {
   const t = await start({ trustProxy: 1, limits: { accountFailures: 12 } });
   const login = (ip, password) => t.call('POST', '/api/login', { email: 'admin@example.com', password }, null, { 'X-Forwarded-For': ip });
   assert.equal((await login('10.5.0.1', 'password-test-1')).status, 200); // 본인이 평소 쓰는 주소
   // 남이 주소 4개에서 3번씩 틀려 계정 단위 상한(12번)을 채움
   for (let i = 0; i < 12; i += 1) assert.equal((await login(`10.6.0.${1 + (i % 4)}`, `wrong-${i}`)).status, 401);
-  const fresh = await login('10.7.0.1', 'password-test-1'); // 처음 보는 주소는 맞는 비밀번호여도 막힘
-  assert.equal(fresh.status, 429);
-  assert.match(fresh.error.message, /로그인 시도가 많아/);
+  const attacker = await login('10.6.0.1', 'wrong-again'); // 틀려 온 주소는 막힘
+  assert.equal(attacker.status, 429);
+  assert.match(attacker.error.message, /로그인 시도가 많아/);
+  assert.equal((await login('10.7.0.1', 'password-test-1')).status, 200); // 처음 보는 주소의 본인도 들어올 수 있음(막아 두기로 본인을 내쫓지 못하게)
   assert.equal((await login('10.5.0.1', 'password-test-1')).status, 200); // 본인 주소는 그대로 됨
-  assert.equal((await login('10.7.0.1', 'password-test-1')).status, 429); // 본인이 로그인해도 다른 주소의 틀린 횟수는 지워지지 않음
+  assert.equal((await login('10.6.0.2', 'password-test-1')).status, 429); // 본인이 로그인해도 다른 주소의 틀린 횟수는 지워지지 않음
   // 본인 주소도 그 주소에서 8번 틀리면 잠김(예외는 계정 단위 잠금에만)
   for (let i = 0; i < 8; i += 1) await login('10.5.0.1', `nope-${i}`);
   assert.equal((await login('10.5.0.1', 'password-test-1')).status, 429);

@@ -31,7 +31,7 @@ before(async () => {
   now = Date.now();
   gh = createFakeGithub({ now: () => now, publicBase: PUBLIC });
   ghUrl = await gh.listen();
-  provider = createGithubProvider({ outGapMs: 0, recheckMs: [], waitAfterMs: 60e3 });
+  provider = createGithubProvider({ outGapMs: 0, recheckMs: [], waitAfterMs: 60e3, allowLocal: true });
   srv = createRoomServer({
     dbPath: join(dir, 'rooms.db'), rateLimit: false, allowedDomain: 'example.com', serviceBots: true, svcConnectors: true, requestLog: 'all',
     publicUrl: PUBLIC, svcProviders: [provider], clock: () => now, svcTickMs: 3600e3,
@@ -159,7 +159,8 @@ test('앱 JWT(RS256)·주소: 공개 열쇠로 확인되고 9분 안, github.com
   assert.deepEqual(ghBase(''), { web: 'https://github.com', api: 'https://api.github.com' });
   assert.deepEqual(ghBase('https://ghe.example.com/'), { web: 'https://ghe.example.com', api: 'https://ghe.example.com/api/v3' });
   assert.throws(() => ghBase('http://ghe.example.com'), /https/);
-  assert.equal(ghBase('http://127.0.0.1:9').api, 'http://127.0.0.1:9/api/v3');
+  assert.equal(ghBase('http://127.0.0.1:9', { allowLocal: true }).api, 'http://127.0.0.1:9/api/v3');
+  assert.throws(() => ghBase('http://127.0.0.1:9'), /https/, '운영(allowLocal 끔)은 이 컴퓨터의 http 주소도 받지 않음');
 });
 
 // ---------- 앱 만들기(관리자)

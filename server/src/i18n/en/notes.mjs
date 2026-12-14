@@ -71,6 +71,7 @@ const WAIT = {
   prText: 'PR title and description',
   gmailDraft: 'Gmail reply draft',
   calNote: 'Calendar event note',
+  permission: 'Confirm permission mode',
 };
 const named = (table, v) => {
   if (typeof v !== 'string' || !v.startsWith('@')) return v == null ? '' : String(v);
@@ -537,6 +538,9 @@ export default {
       sessionInUse: 'This task is in use in Agents. Send again after it finishes.',
       sessionManaging: 'This task is being tidied up in Agents. Send again after it finishes.',
       foreignIsolated: 'Runs started by other people\'s messages only work as a safe run.',
+      chatForeignTitle: 'Work area request that reads the channel guide or links',
+      readNeedsCheck: 'To research with {name}, check it first in Settings › Bot › Safe run status.',
+      readBlocked: "{name} can use the internet without asking, so it isn't used for research.",
       backgroundBusy: 'Start again after the work area task finishes running in the background.',
       accountChanged: 'The account changed.',
       questionLocked: 'Can\'t open the question.',
@@ -682,6 +686,9 @@ export default {
       pcWorkDetail: (p) => [p.plan, '', '**What the bot has written so far**', '', p.text || '(nothing)'].join('\n'),
       restored: '"{bot}" changed {files}, so it was put back.',
       memoryChanged: '"{bot}" memory changed after a run someone else started. Check it in Settings › Memory.',
+      resaveSettings: '"{bot}" ran in read-only safe mode because this Mac couldn\'t confirm its settings. Save the bot settings once more on your Mac.',
+      unsignedAsk: '"{bot}" ran in safe mode because this Mac couldn\'t confirm the request came from your devices. Update Oh! About on your phone and Mac.',
+      permissionWider: (p) => `The permission mode of "${p.bot}" was widened to "${p.to}" on another device. Until now this Mac used "${p.from}". Run with this permission? If you don't allow it, this run uses "${p.from}".`,
       suggested: (p, h) => `"${p.bot}" looked around and left ${h.plural(p.n, { one: '# suggestion', other: '# suggestions' })}. Check them on the bot home.`,
       upkeepRestored: 'Tidying up "{bot}" memory changed {files}, so it was put back.',
       moreFiles: (p, h) => h.plural(p.n, { one: '...and # more', other: '...and # more' }),

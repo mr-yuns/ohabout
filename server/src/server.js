@@ -498,6 +498,20 @@ export function ipGroup(ip) {
   const parts = a.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
   return `${parts.slice(0, 4).map((x) => (x || '0').replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
+/**
+ * 같은 메일함으로 가는 주소를 한 칸으로 셀 때 쓰는 모양(받는 메일 주소 자체는 바꾸지 않음): + 뒤 꼬리표를 떼고,
+ * gmail.com·googlemail.com 은 점도 뺍니다. 'A.b+x@googlemail.com' → 'ab@gmail.com'. 별칭을 바꿔 가며 한 사람에게 메일을 쌓지 못하게.
+ */
+export function mailboxOf(email) {
+  const e = String(email || '').toLowerCase();
+  const at = e.lastIndexOf('@');
+  if (at < 1) return e;
+  let local = e.slice(0, at).replace(/\+.*$/, '');
+  let domain = e.slice(at + 1);
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  if (domain === 'gmail.com') local = local.replace(/\./g, '');
+  return `${local || e.slice(0, at)}@${domain}`;
+}
 // 주소(Host 헤더)로 받아 주는 모양: 이름이나 IP, 뒤에 포트. 그 밖의 글자가 있으면 거절합니다.
 const HOST_RE = /^(?:[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
 
@@ -679,6 +693,8 @@ export function createRoomServer({
   requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
+  // healthToken: 외부 감시가 /api/health 의 운영 상태 코드(problems)를 받을 때 X-Ohabout-Health-Token 머리로 보내는 값(ROOM_HEALTH_TOKEN). 비우면 컨테이너 안 확인만 받아요.
+  healthToken = '',
   krRanges, // 시험용: 한국 IP 범위를 직접 넘겨요(비우면 kr-ranges.json, null 이면 IP 판단 없음)
   // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
   // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
@@ -774,15 +790,23 @@ export function createRoomServer({
     socketsPerUser: 10, // 한 사람이 동시에 여는 소켓 수
     requestsPerMinute: 600, // 한 사람의 API 요청 수
     roomsPerMinute: 10,
+    ipRequestsPerMinute: 6000, // 한 접속 주소(IPv6 는 /64 묶음)의 요청 수(토큰 통: 1분에 이만큼 차오름). 회사 하나가 한 주소로 나가도 넉넉하게
+    ipRequestsBurst: 3000, // 한 접속 주소가 한꺼번에 보낼 수 있는 요청 수(토큰 통 크기). 웹훅 받기(/hooks/)는 따로 셈
+    exportsPerMinute: 10, // 한 사람이 1분에 결정 기록을 내보내는 횟수
+    triggerSavesPerMinute: 20, // 한 사람이 1분에 서비스 봇 트리거를 만들거나 고치는 횟수(예약 계산이 무거워서)
+    usersPerMinute: 120, // 한 사람이 1분에 사람 목록(GET /api/users)을 부르는 횟수(다른 회사 사람 목록을 긁어 모으지 못하게)
+    usersListMax: 500, // GET /api/users 가 한 번에 주는 사람 수 상한(앱의 PEOPLE_LIST_MAX 와 같게)
     acksPerMinute: 120, // 한 사람이 받았다는 확인을 보내는 횟수(앱이 묶어서 보냄)
     brokenKeysPerMinute: 30, // 한 사람이 "받은 열쇠를 쓸 수 없어요"라고 알려 다시 받는 횟수
     loginsPerMinutePerIp: 60, // 한 접속 주소의 로그인·재설정 요청 수
-    accountFailures: 30, // 한 계정이 10분 동안 틀릴 수 있는 횟수(접속 주소와 상관없이)
+    accountFailures: 30, // 한 계정이 10분 동안 틀릴 수 있는 횟수(접속 주소와 상관없이). 넘으면 처음 보는 주소 묶음마다 2번씩만
+    accountFailuresHard: 300, // 한 계정이 10분 동안 틀린 횟수가 이만큼이면 처음 보는 주소는 모두 막음(주소를 아주 많이 바꿔 가며 맞혀 보는 것 막기)
     pendingSocketsPerIp: 50, // 한 접속 주소에서 아직 인증하지 않은 소켓 수
     socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
     drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
     signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 인증번호 수(1분에 한 번은 따로 막음)
-    signupCodesPerIpHour: 30, // 같은 접속 주소에서 1시간에 보내는 인증번호 수
+    signupCodesPerIpHour: 30, // 같은 접속 주소(IPv6 는 /64 묶음)에서 1시간에 보내는 인증번호 수
+    signupCodesPerHour: 300, // 서버 전체가 1시간에 보내는 인증번호 수(여러 주소에서 몰아 보내 메일 발송 평판을 떨어뜨리지 못하게)
     // 원격 내 AI 중계(docs/remote-ai.md): 같은 사용자의 폰 ↔ Mac 사이에 잠긴 body 를 넘기기만 합니다(저장·기록 없음).
     remoteBodyMax: 256 * 1024, // 메시지 하나의 body(글자 수)
     remotePerSecond: 40, // 소켓 하나가 1초에 보내는 원격 메시지 수(다른 소켓 메시지와 따로 셈)
@@ -899,7 +923,32 @@ export function createRoomServer({
     const t = Date.now();
     let c = counters.get(key);
     if (!c || t - c.at >= windowMs) counters.set(key, (c = { at: t, n: 0 }));
-    if (++c.n > max) throw new HttpError(429, 'too_fast', message, undefined, params);
+    if (++c.n > max) throw Object.assign(new HttpError(429, 'too_fast', message, undefined, params), { retryAfter: Math.max(1, Math.ceil((c.at + windowMs - t) / 1000)) });
+  }
+  // 접속 주소마다 토큰 통(1분에 perMinute 개씩 차오르고 burst 개까지 쌓임). 비었으면 다시 찰 때까지 남은 초, 아니면 0.
+  // 표는 주소 묶음 수만큼 자라므로 가득 찬(오래 조용한) 통은 주기적으로 지워요(sweepBuckets).
+  const buckets = new Map(); // 주소 묶음 → { tokens, at }
+  const BUCKETS_MAX = 100_000;
+  let bucketsSweptAt = 0;
+  function takeToken(key, perMinute, burst) {
+    if (!rateLimit) return 0;
+    const t = Date.now();
+    // 주소를 아주 많이 바꿔 가며 보내도 표가 끝없이 커지지 않게: 가득 차면 다 찬 통을 지우고(1초에 한 번), 그래도 차 있으면 가장 오래된 것을 밀어내요.
+    if (!buckets.has(key) && buckets.size >= BUCKETS_MAX) {
+      if (t - bucketsSweptAt >= 1000) { bucketsSweptAt = t; sweepBuckets(); }
+      if (buckets.size >= BUCKETS_MAX) buckets.delete(buckets.keys().next().value);
+    }
+    const b = buckets.get(key) || { tokens: burst, at: t };
+    b.tokens = Math.min(burst, b.tokens + ((t - b.at) * perMinute) / 60e3);
+    b.at = t;
+    buckets.set(key, b);
+    if (b.tokens < 1) return Math.max(1, Math.ceil(((1 - b.tokens) * 60) / perMinute));
+    b.tokens -= 1;
+    return 0;
+  }
+  function sweepBuckets() {
+    const t = Date.now();
+    for (const [k, b] of buckets) if (b.tokens + ((t - b.at) * LIM.ipRequestsPerMinute) / 60e3 >= LIM.ipRequestsBurst) buckets.delete(k);
   }
   // 1초에 max 번까지만 바로 실행하고, 넘친 것은 그 1초가 끝날 때 한 번만 실행합니다(마지막 상태는 꼭 전해지게).
   const gates = new Map(); // key -> { at, n, timer }
@@ -1459,6 +1508,7 @@ export function createRoomServer({
     purgeSignupCodes: db.prepare('DELETE FROM signup_codes WHERE expires_at < ?'),
     codeSendsByEmail: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE email_key = ? AND at > ?'),
     codeSendsByIp: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE ip = ? AND at > ?'),
+    codeSendsSince: db.prepare('SELECT COUNT(*) AS n FROM signup_code_log WHERE at > ?'),
     addCodeSend: db.prepare('INSERT INTO signup_code_log (email_key, ip, at) VALUES (?, ?, ?)'),
     purgeCodeSends: db.prepare('DELETE FROM signup_code_log WHERE at < ?'),
     // 회사(메일 도메인). 메일은 소문자로 두고 @ 가 하나뿐이라 @ 뒤 전체를 도메인으로 봅니다.
@@ -2199,6 +2249,8 @@ export function createRoomServer({
     const list = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
     return list.length ? normIp(list[Math.max(0, list.length - proxyHops)]) : peer;
   }
+  // 접속 주소별 제한·잠금에 쓰는 묶음(IPv6 는 /64 로 묶어, 주소를 바꿔 가며 제한을 비켜 가지 못하게)
+  const ipKey = (req) => ipGroup(clientIp(req));
   // 설치 안내와 설치 스크립트에 넣을 서버 주소. PUBLIC_URL 이 있으면 그것만 쓰고, 없으면 Host 를 엄격히 검사해서 씁니다.
   // X-Forwarded-Proto 는 믿는 프록시가 보낸 "https" 일 때만 반영합니다(그 밖의 값은 스크립트에 들어가지 않음).
   function originOf(req) {
@@ -2328,9 +2380,12 @@ export function createRoomServer({
     }
     return { kdfSalt: crypto.createHmac('sha256', preloginSecret).update(email).digest('hex').slice(0, 32), kdfN: q.commonKdfN.get()?.n || KDF_DEFAULT_N };
   }
-  // 로그인 잠금: (메일, 접속 주소)로 10분에 8번, 접속 주소와 상관없이 계정 하나에 10분에 LIM.accountFailures 번.
-  // 계정 단위 잠금은 남이 여러 주소에서 일부러 틀려 본인의 로그인을 막는 데 쓰일 수 있어서,
-  // 그 계정으로 로그인에 성공한 적이 있는 접속 주소는 계정 단위 잠금에서 빼 줍니다(그 주소도 10분에 8번 제한은 그대로).
+  // 로그인 잠금: (메일, 접속 주소 묶음)으로 10분에 8번. 계정 하나가 10분에 LIM.accountFailures 번 넘게 틀리면(여러 주소에서 맞혀 보는 중)
+  // 처음 보는 주소 묶음은 묶음마다 LOCKED_PAIR_TRIES 번까지만 받습니다. 계정을 통째로 잠그면 남이 여러 주소에서 일부러 틀려 본인을
+  // 계속 막을 수 있어서, 처음 보는 곳의 본인도 몇 번은 해 볼 수 있게 했어요. 틀린 횟수가 LIM.accountFailuresHard 번에 이르면
+  // (주소를 아주 많이 바꿔 가며 맞혀 보는 중) 처음 보는 주소는 모두 막습니다.
+  // 그 계정으로 로그인에 성공한 적이 있는 접속 주소는 계정 단위 제한에서 빼 줍니다(그 주소도 10분에 8번 제한은 그대로).
+  const LOCKED_PAIR_TRIES = 2;
   const lockNoted = new Map(); // email -> 감사 기록에 남긴 마지막 시각
   // 막힘이 풀리기까지 남은 초: 막힘 기준 아래로 내려가려면 가장 오래된 실패들이 10분 창에서 빠져야 해요(화면의 남은 시간 막대).
   const lockSeconds = (row) => Math.max(1, Math.min(600, Math.ceil((new Date(row?.at || Date.now()).getTime() + 10 * 60e3 - Date.now()) / 1000)));
@@ -2346,7 +2401,8 @@ export function createRoomServer({
         lockNoted.set(email, Date.now());
         audit(null, 'login.account_locked', { target, detail: email });
       }
-      throw new HttpError(429, 'locked', 'errors.locked', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailures)) });
+      if (acct >= LIM.accountFailuresHard) throw new HttpError(429, 'locked', 'errors.locked', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailuresHard)) });
+      if (own >= LOCKED_PAIR_TRIES) throw new HttpError(429, 'locked', 'errors.locked', { retryAfter: lockSeconds(q.failureAt.get(email, ip, since, own - LOCKED_PAIR_TRIES)) });
     }
   }
   // 비밀번호가 맞았을 때: 이 접속 주소에서 센 실패만 지우고(다른 주소에서 틀린 횟수는 그대로 둠), 이 주소를 기억합니다.
@@ -2412,19 +2468,29 @@ export function createRoomServer({
     return result.request;
   }
   // 인증번호 보내기. 이미 가입한 메일이어도 같은 응답을 돌려줍니다(계정이 있는지 드러내지 않음. 그때는 메일을 보내지 않음).
-  // 같은 메일 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소 1시간에 LIM.signupCodesPerIpHour 번까지(429 too_many_codes).
+  // 같은 메일함(mailboxOf: + 꼬리표·gmail 점을 뺀 모양) 1분에 1번·하루 LIM.signupCodesPerEmailDay 번, 같은 접속 주소(ip 는 ipGroup 묶음)
+  // 1시간에 LIM.signupCodesPerIpHour 번, 서버 전체 1시간에 LIM.signupCodesPerHour 번까지(429 too_many_codes).
+  let codeCapNoted = 0;
   function requestSignupCode(b, ip = '', locale = 'ko') {
     if (!signupCode) throw new HttpError(400, 'code_off', 'errors.code_off');
     const email = signupEmail(b?.email);
     const key = emailKey(email);
+    const sendKey = emailKey(mailboxOf(email));
     const t = clock();
     q.purgeCodeSends.run(isoAt(t - DAY_MS));
     q.purgeSignupCodes.run(isoAt(t - DAY_MS));
     const tooMany = (message) => new HttpError(429, 'too_many_codes', message);
-    if (q.codeSendsByEmail.get(key, isoAt(t - 60e3)).n >= 1) throw tooMany('errors.too_many_codes');
-    if (q.codeSendsByEmail.get(key, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('errors.too_many_codes_2');
+    if (q.codeSendsByEmail.get(sendKey, isoAt(t - 60e3)).n >= 1) throw tooMany('errors.too_many_codes');
+    if (q.codeSendsByEmail.get(sendKey, isoAt(t - DAY_MS)).n >= LIM.signupCodesPerEmailDay) throw tooMany('errors.too_many_codes_2');
     if (q.codeSendsByIp.get(ip, isoAt(t - 3600e3)).n >= LIM.signupCodesPerIpHour) throw tooMany('errors.too_many_codes_3');
-    q.addCodeSend.run(key, ip, isoAt(t));
+    if (q.codeSendsSince.get(isoAt(t - 3600e3)).n >= LIM.signupCodesPerHour) {
+      if (t - codeCapNoted > 10 * 60e3) {
+        codeCapNoted = t;
+        logLine('warn', 'signup_codes_capped', { perHour: LIM.signupCodesPerHour });
+      }
+      throw tooMany('errors.too_many_codes_4');
+    }
+    q.addCodeSend.run(sendKey, ip, isoAt(t));
     if (!q.userByEmail.get(email)) {
       const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
       q.putSignupCode.run(key, codeHash(email, code), isoAt(t + SIGNUP_CODE_SEC * 1000), isoAt(t));
@@ -2798,7 +2864,7 @@ export function createRoomServer({
     if (prior) throw new HttpError(409, 'request_id_used', 'errors.request_id_used');
     // 응답을 받지 못한 앱은 비밀번호를 다시 보내기 전에 접수 여부만 확인합니다.
     if (body.currentLoginKey === undefined) return { requestId, state: 'not_received' };
-    const ip = clientIp(req);
+    const ip = ipKey(req);
     requireNotLocked(user.email, ip, 'errors.locked_3');
     q.addFailure.run(user.email, ip, now());
     if (!verifyLogin(user, body.currentLoginKey)) throw new HttpError(400, 'bad_password', 'errors.bad_password');
@@ -5048,7 +5114,17 @@ export function createRoomServer({
       defaultStages: spaceDefaultStages(s), stagesCustom: !!parseStages(s.default_stages), canStages: canSetSpaceStages(s, user), supportsSettingsPatch: true,
     };
   }
-  const spaceMemberOut = (u, viewer) => ({ ...publicUser(u), ...hiddenMark(viewer, u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
+  // 다른 회사 사람의 메일 주소는 팀 공간이나 채널을 함께 쓰거나 메일 주소 전체로 찾은 적이 있을 때(LOOKUP_DAYS)만 보여 줘요.
+  // 전체 워크스페이스는 회사와 상관없이 모두가 들어 있어서, 그 목록으로 다른 회사 사람들의 메일 주소를 모으지 못하게 해요.
+  // 이름·직함·사진은 그대로예요(사람을 알아보고 고를 수 있게). 같은 회사(공개 메일 도메인 제외)·본인·앱 관리자에게는 그대로 줘요.
+  function emailShownTo(viewer, u) {
+    if (!viewer || !u || viewer.id === u.id || viewer.is_admin) return true;
+    const org = orgOf(viewer);
+    if (org && org === orgOf(u)) return true;
+    return !!q.sharedTeam.get(viewer.id, u.id, viewer.id, u.id, viewer.id, u.id, isoAt(Date.now() - LOOKUP_DAYS * DAY_MS));
+  }
+  const peopleOut = (viewer, u) => (emailShownTo(viewer, u) ? publicUser(u) : { ...publicUser(u), email: '' });
+  const spaceMemberOut = (u, viewer) => ({ ...peopleOut(viewer, u), ...hiddenMark(viewer, u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
   // 구성원 목록: 공간을 관리할 수 있는 사람에게는 사용이 중지된 계정도 보여 줍니다(빼거나 관리자에서 해제할 수 있게).
   // 숨긴 계정은 본인, 그 공간을 관리하는 사람, 숨김을 관리하는 사람(앱 관리자·그 계정의 회사 관리자)에게만 보여요. hidden 표시는 숨김을 관리하는 사람에게만.
   const spaceMembersFor = (s, user) => {
@@ -5890,6 +5966,7 @@ export function createRoomServer({
   // 받기 주소는 PUBLIC_URL(없으면 요청한 주소)을 앞에 붙여 보여 줘요.
   const svcTrig = createSvcTriggers({
     db, tx, clock, HttpError, enabled: serviceBots, svc, secretKey: svcKey.key, sendTo, drainBody,
+    limitSave: (user) => hit(`trigger:${user.id}`, LIM.triggerSavesPerMinute, 'errors.too_fast_20'),
     hookBase: (req) => { try { return originOf(req).replace(/\/+$/, ''); } catch { return ''; } },
   });
   svc.attach(svcTrig);
@@ -5920,12 +5997,17 @@ export function createRoomServer({
       const info = release()?.info;
       const hidden = info && isLegacy(req) && /^ohabout-/.test(info.file);
       const warnings = healthWarnings();
+      // 운영 상태 코드(problems: 백업 실패·디스크 부족 등)는 로그인 없이 아무에게나 주지 않아요(고장 난 때를 골라 공격하지 못하게).
+      // 컨테이너 안의 상태 확인(healthcheck.js: 이 컴퓨터에서 프록시를 거치지 않고 부름)과 감시 값(healthToken)을 보낸 외부 감시에만 줘요.
+      const given = String(req.headers['x-ohabout-health-token'] || '');
+      const direct = ['127.0.0.1', '::1'].includes(normIp(req.socket.remoteAddress)) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
+      const detailed = direct || (!!healthToken && safeEqual(given, healthToken));
       return {
         ok: true, app: APP_ID, product: APP_ID, version: 2, appVersion: info && !hidden ? info.version || null : null, signupApproval: signupApproval(),
         // serverId: 이 서버의 고유 번호(DB meta). 앱이 이 Mac 의 자료를 서버 주소 대신 이 번호로 나눕니다(주소가 바뀌어도 같은 자료).
         // passwordMin: 새로 정하는 비밀번호의 최소 길이(서버는 비밀번호를 모르므로 앱이 확인함).
         serverId: q.metaGet.get('server_id')?.value || null, passwordMin: publicMode ? PUBLIC_PASSWORD_MIN : PASSWORD_MIN,
-        wsAuth: 'message', wsBeat: true, keeps: true, encrypted, healthy: !warnings.some((w) => w.level === 'error'), problems: warnings.map((w) => w.code),
+        wsAuth: 'message', wsBeat: true, keeps: true, encrypted, healthy: !warnings.some((w) => w.level === 'error'), ...(detailed ? { problems: warnings.map((w) => w.code) } : {}),
         ...(accountDeletionEnabled ? { accountDeletion: true } : {}),
         ...(passwordRecovery ? { accountRecovery: true, trustedDeviceRecovery: true } : {}),
         moderationReports: true,
@@ -5999,10 +6081,10 @@ export function createRoomServer({
       }
       return { settings: adminSettings() };
     }),
-    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, clientIp(req), req.locale)),
-    R('POST', '/api/signup', (req, b) => signup(b, clientIp(req))),
-    R('POST', '/api/prelogin', (req, b) => prelogin(b, clientIp(req))),
-    R('POST', '/api/login', (req, b) => login(b, clientIp(req))),
+    R('POST', '/api/signup/code', (req, b) => requestSignupCode(b, ipKey(req), req.locale)),
+    R('POST', '/api/signup', (req, b) => signup(b, ipKey(req))),
+    R('POST', '/api/prelogin', (req, b) => prelogin(b, ipKey(req))),
+    R('POST', '/api/login', (req, b) => login(b, ipKey(req))),
     // 감사 기록: 서버 관리자가 최근 기록을 봅니다(기본 100건, 많아야 500건).
     R('GET', '/api/admin/audit', (req, b, p, url) => {
       adminOnly(req);
@@ -6105,7 +6187,7 @@ export function createRoomServer({
       rmSync(join(feedbackRoot, String(f.id)), { recursive: true, force: true });
       return { ok: true };
     }),
-    R('POST', '/api/password/reset-finish', (req, b) => finishReset(b, clientIp(req))),
+    R('POST', '/api/password/reset-finish', (req, b) => finishReset(b, ipKey(req))),
     R('POST', '/api/me/key-replacement-proof', (req, b) => issueReplacementProof(req, b)),
     R('GET', '/api/me/key-replacement-requests', (req) => {
       const user = auth(req);
@@ -6116,14 +6198,14 @@ export function createRoomServer({
       if (!passwordRecovery?.rejectDeviceRequest(b?.requestId, user)) throw new HttpError(409, 'replacement_request_stale', 'errors.replacement_request_stale');
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, clientIp(req), req.locale)),
-    R('POST', '/api/password/recovery/device-request', (req, b) => startDeviceReplacement(b, clientIp(req))),
+    R('POST', '/api/password/recovery/start', (req, b) => startPasswordRecovery(b, ipKey(req), req.locale)),
+    R('POST', '/api/password/recovery/device-request', (req, b) => startDeviceReplacement(b, ipKey(req))),
     R('POST', '/api/password/recovery/device-status', (req, b) => passwordRecovery ? passwordRecovery.deviceStatus(b?.requestId) : { state: 'expired' }),
     R('POST', '/api/password/recovery/device-cancel', (req, b) => {
       passwordRecovery?.cancelDeviceRequest(b?.requestId);
       return { ok: true };
     }),
-    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, clientIp(req), req.locale)),
+    R('POST', '/api/password/recovery/finish', (req, b) => finishPasswordRecovery(b, ipKey(req), req.locale)),
     // 로그아웃: 세션을 지우고, 그 세션으로 열어 둔 소켓도 끊습니다.
     R('POST', '/api/logout', (req) => {
       const h = req.headers.authorization || '';
@@ -6551,7 +6633,7 @@ export function createRoomServer({
       let next;
       let pair;
       if (changingPassword) {
-        const ip = clientIp(req);
+        const ip = ipKey(req);
         requireNotLocked(u.email, ip, 'errors.locked_3');
         q.addFailure.run(u.email, ip, now());
         if (!verifyLogin(u, b.currentLoginKey)) throw new HttpError(400, 'bad_password', 'errors.bad_password');
@@ -6621,9 +6703,11 @@ export function createRoomServer({
       const text = clean(url.searchParams.get('q'), 120).toLowerCase();
       const s = `%${text.slice(0, 40)}%`;
       const spaceId = Number(url.searchParams.get('spaceId')) || null;
-      // limit: 한 번에 받을 사람 수(기본 50, 최대 2000). 사람 고르는 창이 모두를 불러올 때 씁니다. 보이는 사람의 범위는 같습니다.
+      hit(`users:${user.id}`, LIM.usersPerMinute, 'errors.too_fast_5');
+      // limit: 한 번에 받을 사람 수(기본 50, 최대 LIM.usersListMax). 사람 고르는 창이 모두를 불러올 때 씁니다. 보이는 사람의 범위는 같습니다.
+      // 상한까지 찬 목록을 받은 앱은 검색어로 다시 찾아 합칩니다(app/src/lib/people.js PEOPLE_LIST_MAX).
       const wanted = Math.floor(Number(url.searchParams.get('limit')));
-      const limit = wanted >= 1 ? Math.min(2000, wanted) : 50;
+      const limit = wanted >= 1 ? Math.min(LIM.usersListMax, wanted) : 50;
       let list;
       if (spaceId) {
         requireSpace(spaceId, user.id);
@@ -6636,11 +6720,12 @@ export function createRoomServer({
       const exact = EMAIL_RE.test(text) ? q.userByEmail.get(text) : null;
       // 회사 전용 계정이 끼면 같은 회사이거나 워크스페이스를 함께 쓸 때만 찾아져요.
       const scopeOk = (u) => !(user.org_only || u.org_only) || (!!orgOf(user) && orgOf(user) === orgOf(u)) || !!q.sharedSpace.get(user.id, u.id);
-      if (exact && exact.status === 'active' && listedFor(user, exact) && scopeOk(exact) && !list.some((u) => u.id === exact.id) && (!spaceId || inSpace(spaceId, exact.id))) {
+      // 찾은 기록(user_lookups)은 이미 목록에 있던 사람이어도 남겨요: 메일 주소를 아는 사람이니 목록에도 메일 주소를 보여 줘요(emailShownTo).
+      if (exact && exact.status === 'active' && listedFor(user, exact) && scopeOk(exact) && (!spaceId || inSpace(spaceId, exact.id))) {
         if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
-        list = [exact];
+        if (!list.some((u) => u.id === exact.id)) list = [exact];
       }
-      return { users: list.map(publicUser) };
+      return { users: list.map((u) => peopleOut(user, u)) };
     }),
     // 지금 앱을 켜고 접속해 있는 사람들
     // spaceId 를 주면 그 공간 구성원만(없으면 전체 공간) 돌려줍니다.
@@ -6651,7 +6736,7 @@ export function createRoomServer({
       if (Number.isSafeInteger(one) && one > 0) {
         const them = q.userById.get(one);
         const shared = one === user.id || (visibleSet(user, false).has(one) && !!q.sharedSpace.get(user.id, one));
-        return { users: shared && them?.status === 'active' && isShownOnline(one) ? [publicUser(them)] : [] };
+        return { users: shared && them?.status === 'active' && isShownOnline(one) ? [peopleOut(user, them)] : [] };
       }
       const space = requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id);
       const inside = spaceIds(space.id);
@@ -6661,7 +6746,7 @@ export function createRoomServer({
       const users = [...sockets.keys()].filter((id) => inside.has(id) && isShownOnline(id)).map((id) => q.userById.get(id))
         .filter((u) => u && u.status === 'active' && (presence || listedFor(user, u)))
         .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-        .map((u) => (listedFor(user, u) || canManageHidden(user, u) ? { ...publicUser(u), ...hiddenMark(user, u) } : { id: u.id }));
+        .map((u) => (listedFor(user, u) || canManageHidden(user, u) ? { ...peopleOut(user, u), ...hiddenMark(user, u) } : { id: u.id }));
       return { users, total: inside.size };
     }),
     R('GET', '/api/admin/users', (req) => {
@@ -7049,7 +7134,7 @@ export function createRoomServer({
         if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
         list = [exact];
       }
-      return { users: list.map((u) => ({ ...publicUser(u), ...hiddenMark(user, u) })) };
+      return { users: list.map((u) => ({ ...peopleOut(user, u), ...hiddenMark(user, u) })) };
     }),
     R('POST', '/api/spaces/(\\d+)/members', (req, b, [id]) => {
       const user = auth(req);
@@ -8211,6 +8296,7 @@ export function createRoomServer({
     }),
     // 방 전체의 판정을 질문·AI 답과 함께 돌려줍니다(결정 내보내기). 모두 잠긴 채로 주고, 앱이 풀어서 Markdown 으로 만듭니다. 방을 볼 수 있는 사람만 받습니다.
     R('GET', '/api/rooms/(\\d+)/decisions/export', (req, b, [id], url) => {
+      hit(`export:${auth(req).id}`, LIM.exportsPerMinute, 'errors.too_fast_5');
       const user = auth(req);
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
@@ -8733,7 +8819,7 @@ export function createRoomServer({
   const hookInflight = new Map(); // IP 묶음(ipGroup) → 받는 중인 수
   async function hookGuard(req, res, refuse, run) {
     if (req.method !== 'POST') return run();
-    const ip = ipGroup(clientIp(req)); // IPv6 는 /64 로 묶어 세요(fix-review 12)
+    const ip = ipKey(req); // IPv6 는 /64 로 묶어 세요(fix-review 12)
     req.hookIp = ip; // 공급자 받기(connectors/github.js)도 같은 묶음으로 공평하게 나눠요
     const n = hookInflight.get(ip) || 0;
     if (n >= svcHookPerIp) { res.setHeader('Connection', 'close'); return void refuse(429, 'too_many', 'errors.too_many_4'); }
@@ -8767,6 +8853,16 @@ export function createRoomServer({
       res.end(JSON.stringify({ error: { code, message: errorText(req.locale, key) } }));
     };
     if (!hostAllowed(req)) return void refuse(421, 'bad_host', 'errors.bad_host_2');
+    // 접속 주소마다 요청 수 제한(스크립트가 여러 계정·토큰 없이 몰아 부르는 것). 웹훅 받기(/hooks/)는 GitHub 같은 곳이 여러 회사 몫을
+    // 같은 주소에서 보내므로 여기서 세지 않고 받기 주소마다 따로 세요(svcTriggers·공급자 모듈).
+    if (!String(req.url).startsWith('/hooks/')) {
+      const wait = takeToken(`ip:${ipKey(req)}`, LIM.ipRequestsPerMinute, LIM.ipRequestsBurst);
+      if (wait) {
+        res.setHeader('Retry-After', String(wait));
+        if (!req.complete) drainBody(req);
+        return void refuse(429, 'too_fast', 'errors.too_fast_5');
+      }
+    }
     // 폰 앱 출처에만 CORS 머리를 줍니다. 로그인은 쿠키가 아니라 Authorization: Bearer 라 자격 증명(쿠키) 허용은 주지 않습니다.
     res.setHeader('Vary', 'Origin');
     if (appOrigin(req)) {
@@ -9118,6 +9214,9 @@ export function createRoomServer({
       if (!e.status && clientGone(req, res, e)) return; // 상대가 끊은 연결
       if (status === 500) res.failure = errInfo(e); // 요청 로그 한 줄에 함께 남깁니다.
       if (!req.complete) drainBody(req, 8 * 1024 * 1024); // 너무 큰 본문(413)도 사유를 받을 수 있게
+      // 429 에는 다시 해도 되는 때(초)를 Retry-After 로도 알려요(스크립트·프록시가 읽게).
+      const retryAfter = status === 429 ? e.retryAfter ?? e.detail?.retryAfter : undefined;
+      if (Number.isFinite(retryAfter) && retryAfter > 0) res.setHeader('Retry-After', String(Math.ceil(retryAfter)));
       res.writeHead(status);
       // 서버 안에서 난 오류(DB 오류 등)는 오류 이름도 내용도 싣지 않습니다(server_error 와 안내 문구만).
       res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: errorMessage(req, e), ...(e.status && e.detail ? { detail: e.detail } : {}) } }));
@@ -9154,7 +9253,7 @@ export function createRoomServer({
     // authWaitMs(5초) 안에 오지 않으면 4400(auth_timeout), 첫 메시지가 auth 가 아니면 4400(bad_handshake)으로 닫습니다.
     // 4401 은 토큰이 틀리거나 끝난 경우에만 씁니다(앱이 4401 을 "다시 로그인"으로 처리하므로, 순서·시간 문제로 로그아웃되지 않게).
     // 인증 전 소켓은 접속 주소마다 정해진 수까지만 받습니다(붙기만 하고 인증하지 않는 연결로 자리를 채우지 못하게).
-    const ip = clientIp(req);
+    const ip = ipKey(req);
     const waiting = pendingByIp.get(ip) || 0;
     if (waiting >= LIM.pendingSocketsPerIp) return void shut(ws, 1013, 'try_again_later');
     pendingByIp.set(ip, waiting + 1);
@@ -9548,6 +9647,7 @@ export function createRoomServer({
     for (const [ip, list] of signupTimes) if (!list.some((x) => Date.now() - x < SIGNUP_WINDOW_MS)) signupTimes.delete(ip);
     const t = Date.now();
     for (const [key, c] of counters) if (t - c.at >= 60e3) counters.delete(key);
+    sweepBuckets();
     for (const [key, g] of gates) if (!g.timer && t - g.at >= 1000) gates.delete(key);
     for (const [id, u] of uploads) if (!u.inflight && !u.list.some((x) => t - x.at < 3600e3)) uploads.delete(id);
     for (const [email, at] of lockNoted) if (t - at > 600e3) lockNoted.delete(email);
@@ -9698,6 +9798,11 @@ export function configFromEnv(env = process.env) {
       publicMode,
       accountDeletionEnabled: env.ROOM_ACCOUNT_DELETION === '1',
       accountRecoveryEnabled: env.ROOM_ACCOUNT_RECOVERY === '1',
+      healthToken: (() => {
+        const v = String(env.ROOM_HEALTH_TOKEN || '').trim();
+        if (v && (v.length < 16 || v.length > 200 || /[^\x21-\x7e]/.test(v))) throw bad('ROOM_HEALTH_TOKEN', '16~200자, 공백 없는 영문·숫자·기호'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+        return v;
+      })(),
       supportEmail: readSupportEmail(env.ROOM_SUPPORT_EMAIL),
       officialSite,
       reportKeepDays: num('ROOM_REPORT_KEEP_DAYS', REPORT_KEEP_DAYS, { min: 1 }),
@@ -9726,8 +9831,8 @@ export function configFromEnv(env = process.env) {
       svcKeyRotate: env.ROOM_SVC_KEY_ROTATE || '',
       // 꽂을 공급자(svcConnect.js). 하위 표지: ROOM_SVC_GITHUB·ROOM_SVC_GITLAB·ROOM_SVC_JIRA·ROOM_SVC_SLACK·ROOM_SVC_GOOGLE=0 이면 그 연결을 꺼요(기본 켬, 외부 연결 표지가 켜져 있을 때만 쓰임).
       svcProviders: [
-        ...(env.ROOM_SVC_GITHUB === '0' ? [] : [createGithubProvider()]),
-        // ROOM_SVC_ALLOW_LOCAL=1: 시험·개발용 가짜 GitLab·Jira(http·이 컴퓨터·사설 주소)를 받아요. 운영은 비워 둬요(https·바깥 주소만, 보안 검토 3번).
+        // ROOM_SVC_ALLOW_LOCAL=1: 시험·개발용 가짜 GitHub·GitLab·Jira(http·이 컴퓨터·사설 주소)를 받아요. 운영은 비워 둬요(https·바깥 주소만, 보안 검토 3번).
+        ...(env.ROOM_SVC_GITHUB === '0' ? [] : [createGithubProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
         ...(env.ROOM_SVC_GITLAB === '0' ? [] : [createGitlabProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
         ...(env.ROOM_SVC_JIRA === '0' ? [] : [createJiraProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
         ...(env.ROOM_SVC_SLACK === '0' ? [] : [createSlackProvider()]),

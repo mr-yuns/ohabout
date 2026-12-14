@@ -63,7 +63,7 @@ test('다이렉트 메시지 보내기: 사람을 누르면 바로 /api/dm 으�
     assert.match(src, /c\.go\('profile', \{ userId: u\.id, person: u, fromPicker \}\)/);
     assert.match(src, /<Header title=\{t\('nav\.search\.act\.dm'\)\}/);
     assert.equal(ko('nav.search.act.dm'), '다이렉트 메시지 보내기');
-    assert.match(src, /limit=2000/);
+    assert.match(src, /limit=\$\{PEOPLE_LIST_MAX\}/);
   });
 });
 
@@ -174,7 +174,8 @@ test('사람 목록은 늘 공간 번호를 붙여 받음(없으면 서버가 �
     assert.match(src, /usePeople\(room, pickerSpaceId\(c\.space, c\.spaces\), query\)/); // 다이렉트 메시지: 고른 워크스페이스(전체 워크스페이스면 기본 공간, workspace.test.mjs)
     assert.match(src, /const people = usePeople\(room, spaceId, query\);/); // 그룹: 고른 공간(처음은 전체 워크스페이스) 그대로
     assert.ok(!/spaceId !== defaultSpace\?\.id \? spaceId : null/.test(src));
-    assert.match(src, /\/api\/users\?q=&limit=2000\$\{spaceId \? `&spaceId=\$\{spaceId\}` : ''\}/);
+    assert.match(src, /\/api\/users\?q=&limit=\$\{PEOPLE_LIST_MAX\}\$\{spaceId \? `&spaceId=\$\{spaceId\}` : ''\}/);
+    assert.match(src, /const term = email \|\| \(full \? query\.trim\(\) : ''\);/); // 상한까지 찼으면 검색어로 서버에서 더 찾음
   });
 });
 

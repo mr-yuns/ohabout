@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Icon, Kbd, LoadingText } from '../ui.jsx';
 import { openProfile } from '../lib/profileCard.js';
-import { filterPeople, moveActive, peopleSub, splitFavorites } from '../lib/people.js';
+import { PEOPLE_LIST_MAX, filterPeople, moveActive, peopleSub, splitFavorites } from '../lib/people.js';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 
 // 사람 고르는 목록(다이렉트 메시지 보내기·그룹 대화 만들기): 검색칸 + 모든 사람(즐겨찾기 먼저, 가나다). 나는 뺍니다.
 // mode 'single': 한 번 누르면 고르기만, 두 번 누르거나 Enter 면 onOpen. mode 'multi': 누르면 체크가 켜지고 꺼집니다(onToggle).
-// ↑↓ 로 줄을 옮기고, 검색칸에 포커스가 있는 채로 씁니다. 사람은 한 번에 모두(limit=2000) 받아 거릅니다.
+// ↑↓ 로 줄을 옮기고, 검색칸에 포커스가 있는 채로 씁니다. 사람은 한 번에(PEOPLE_LIST_MAX 까지) 받아 거르고, 상한까지 찼으면 검색어로 서버에서 더 찾아 합칩니다.
 export default function PeoplePicker({ user, spaceId, online, favorites = [], mode = 'single', selected = [], placeholder, autoFocus = false, onSelect, onToggle, onOpen, onLoaded }) {
   const { t } = useT();
   const [q, setQ] = useState('');
@@ -19,12 +19,27 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
   useEffect(() => {
     let alive = true;
     setUsers(null);
-    window.room.api('GET', `/api/users?q=&limit=2000${spaceId ? `&spaceId=${spaceId}` : ''}`)
+    window.room.api('GET', `/api/users?q=&limit=${PEOPLE_LIST_MAX}${spaceId ? `&spaceId=${spaceId}` : ''}`)
       .then((r) => { if (alive) { setUsers(r.users || []); setError(''); onLoaded?.(r.users || []); } })
       .catch((e) => { if (alive) setError(failure(e, 'nav.people.loadFailed')); });
     return () => { alive = false; };
   }, [spaceId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, q), favorites, user.id), [users, q, favorites, user.id]);
+  // 목록이 상한까지 찼으면 받지 못한 사람이 있을 수 있어요: 검색어로 서버에서 다시 찾아 합칩니다.
+  const [found, setFound] = useState(null); // { q, users }
+  const full = (users?.length || 0) >= PEOPLE_LIST_MAX;
+  useEffect(() => {
+    const key = q.trim();
+    if (!full || !key) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      window.room.api('GET', `/api/users?q=${encodeURIComponent(key)}&limit=50${spaceId ? `&spaceId=${spaceId}` : ''}`)
+        .then((r) => { if (alive) setFound({ q: key, users: r.users || [] }); })
+        .catch(() => {});
+    }, 250);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [q, full, spaceId]);
+  const pool = useMemo(() => (found && users && found.q === q.trim() ? [...new Map([...users, ...found.users].map((u) => [u.id, u])).values()] : users), [users, found, q]);
+  const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(pool, q), favorites, user.id), [pool, q, favorites, user.id]);
   const rows = [...favRows, ...others];
   const ids = rows.map((r) => r.id);
   const picked = mode === 'single' ? (selected[0] ?? null) : active;

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  capPermission, cleanSettings, composePrompt, entryAutoRead, mentionQuestion, messageSection, parseReply, platformAccess, rawText, runPlan, systemRules, webhookSection,
+  capPermission, cleanSettings, composePrompt, entryAutoRead, mentionQuestion, messageSection, parseReply, platformAccess, rawText, runPlan, systemRules, webhookSection, permissionRank,
 } from '../electron/serviceBots/policy.mjs';
 import { cardText, chips, failText, prTitle, screen, took } from '../electron/serviceBots/post.mjs';
 import { addUsage, createExecute, usageOf } from '../electron/serviceBots/execute.mjs';
@@ -12,12 +12,31 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 test('어떤 실행으로 시작할지: 주인 멘션·예약은 주인 방식, 남의 멘션·웹훅·모르는 종류는 안전 모드', () => {
-  assert.deepEqual(runPlan({ kind: 'mention', askerId: 7 }, 7), { mode: 'owner', foreign: false });
-  assert.deepEqual(runPlan({ kind: 'schedule' }, 7), { mode: 'owner', foreign: false });
-  assert.deepEqual(runPlan({ kind: 'mention', askerId: 8 }, 7), { mode: 'safe', foreign: true });
-  assert.deepEqual(runPlan({ kind: 'webhook' }, 7), { mode: 'safe', foreign: true });
-  assert.deepEqual(runPlan({ kind: 'github' }, 7), { mode: 'safe', foreign: true });
-  assert.deepEqual(runPlan({ kind: 'mention', askerId: null }, null), { mode: 'safe', foreign: true });
+  const ok = { settings: true };
+  assert.deepEqual(runPlan({ kind: 'mention', askerId: 7 }, 7, ok), { mode: 'owner', foreign: false });
+  assert.deepEqual(runPlan({ kind: 'schedule' }, 7, ok), { mode: 'owner', foreign: false });
+  assert.deepEqual(runPlan({ kind: 'mention', askerId: 8 }, 7, ok), { mode: 'safe', foreign: true });
+  assert.deepEqual(runPlan({ kind: 'webhook' }, 7, ok), { mode: 'safe', foreign: true });
+  assert.deepEqual(runPlan({ kind: 'github' }, 7, ok), { mode: 'safe', foreign: true });
+  assert.deepEqual(runPlan({ kind: 'mention', askerId: null }, null, ok), { mode: 'safe', foreign: true });
+});
+
+test('주인 확인(보안 검토 1): 서버가 적은 부른 사람만으로는 주인 방식이 아니에요', () => {
+  const ok = { settings: true };
+  // 봇 대화·[지금 실행]: 주인 기기 서명이 확인돼야 주인 방식(askerId 가 주인이어도 서명이 없으면 안전 모드)
+  for (const kind of ['chat', 'manual']) {
+    assert.deepEqual(runPlan({ kind, askerId: 7 }, 7, ok), { mode: 'safe', foreign: true }, `${kind}: 서명 없음`);
+    assert.deepEqual(runPlan({ kind, askerId: 7 }, 7, { ...ok, ask: true }), { mode: 'owner', foreign: false }, `${kind}: 서명 확인`);
+  }
+  // 봇 설정에 주인 서명이 없으면(옛 앱이 저장했거나 서버가 만든 값) 어떤 요청이든 안전 모드
+  for (const item of [{ kind: 'schedule' }, { kind: 'mention', askerId: 7 }, { kind: 'chat', askerId: 7 }, { kind: 'ext', askerId: 7 }]) {
+    assert.deepEqual(runPlan(item, 7, { settings: false, ask: true }), { mode: 'safe', foreign: true }, item.kind);
+  }
+  assert.deepEqual(runPlan({ kind: 'schedule' }, 7), { mode: 'safe', foreign: true }, '확인 값이 없으면 안전 쪽');
+  // 트리거 지시문에 주인 서명이 없으면 안전 모드
+  assert.deepEqual(runPlan({ kind: 'schedule' }, 7, { settings: true, instructions: false }), { mode: 'safe', foreign: true });
+  assert.equal(permissionRank('bypass') > permissionRank('auto') && permissionRank('auto') > permissionRank('acceptEdits') && permissionRank('acceptEdits') > permissionRank('ask'), true);
+  assert.equal(permissionRank('nope'), permissionRank('ask'));
 });
 
 test('권한 상한(결정 5): 남·웹훅 실행은 편집 자동 수락까지, 주인 실행은 고른 그대로, 모르는 값은 매번 묻기', () => {
@@ -144,7 +163,7 @@ test('플랫폼 층(가짜 실행부): 안전 모드는 격리·읽기 전용·�
   const seen = [];
   const fake = (name) => async (o) => { seen.push({ name, ...o }); return { text: ` ${name} 답 `, usage: { input: 3, output: 4 } }; };
   // Codex 강제 승인 규칙 두기(codexGuard)는 test/svcGithub.test.mjs 에서 실제 폴더로 봐요. 여기서는 둘 수 있다고 둬요.
-  const exec = createExecute({ runners: { claude: fake('claude'), codex: fake('codex'), acp: fake('acp') }, available: (p) => p !== 'grok', codexGuard: async () => true, codexHomeDir: '/app/svc-codex-home', codexHome: (d) => d });
+  const exec = createExecute({ runners: { claude: fake('claude'), codex: fake('codex'), acp: fake('acp') }, available: (p) => p !== 'grok', acpReady: async () => ({ ready: 'ok' }), codexGuard: async () => true, codexHomeDir: '/app/svc-codex-home', codexHome: (d) => d });
   const approve = async () => 'once';
   let r = await exec({ platform: 'claude', mode: 'safe', permission: 'bypass', cwd: '/home', readDirs: ['/proj'], prompt: 'p', system: 's', askApproval: approve });
   assert.equal(r.text, 'claude 답');
@@ -170,12 +189,43 @@ test('플랫폼 층(가짜 실행부): 안전 모드는 격리·읽기 전용·�
   await exec({ platform: 'gemini', mode: 'safe', permission: 'bypass', cwd: '/home', prompt: 'p', system: 's', askApproval: approve });
   c = seen.at(-1);
   assert.equal(c.name, 'acp');
-  assert.deepEqual([c.agent, c.once, c.safe, c.approval], ['gemini', true, true, '']);
+  assert.deepEqual([c.agent, c.once, c.safe, c.approval, c.toolGuard, c.noTools], ['gemini', true, true, '', true, undefined], 'ACP 안전 모드는 도구 감시(보안 검토 2)');
   await exec({ platform: 'gemini', mode: 'owner', permission: 'auto', cwd: '/home', prompt: 'p', system: 's', askApproval: approve });
   c = seen.at(-1);
   assert.deepEqual([c.safe, c.approval, c.isolation], [undefined, 'acceptEdits', undefined]);
   await assert.rejects(exec({ platform: 'grok', mode: 'owner', permission: 'ask', cwd: '/h', prompt: 'p', system: 's', askApproval: approve }), (e) => e.code === 'platform_unavailable');
   await assert.rejects(exec({ platform: 'amp', mode: 'owner', permission: 'ask', cwd: '/h', prompt: 'p', system: 's', askApproval: approve }), (e) => e.code === 'platform_unavailable');
+});
+
+test('ACP 안전 모드(보안 검토 2): 도구 시험을 통과한 에이전트만 쓰고, 밖에서 온 실행은 도구 없이, 묻지 않고 도구를 쓰면 그 에이전트를 막아요', async () => {
+  const seen = [];
+  const marked = [];
+  let ready = 'check';
+  let fail = null;
+  const acp = async (o) => { seen.push(o); if (fail) throw fail; return { text: 'ok' }; };
+  const exec = createExecute({ runners: { acp }, acpReady: async (p) => { seen.push({ asked: p }); return { ready }; }, onAcpTools: (p) => marked.push(p) });
+  const base = { platform: 'gemini', mode: 'safe', permission: 'ask', cwd: '/home', readDirs: ['/bot'], readOnlyDirs: ['/read'], prompt: 'p', system: 's', askApproval: async () => 'once' };
+  for (const r of ['check', 'blocked']) {
+    ready = r;
+    seen.length = 0;
+    await assert.rejects(exec(base), (e) => e.code === 'acp_unchecked' && e.friendly && /안전 실행 상태/.test(e.message));
+    assert.deepEqual(seen, [{ asked: 'gemini' }], '실행부를 부르지 않음');
+  }
+  ready = 'ok';
+  await exec(base);
+  assert.deepEqual([seen.at(-1).toolGuard, seen.at(-1).noTools, seen.at(-1).isolation.readDirs], [true, undefined, ['/home', '/bot', '/read']]);
+  await exec({ ...base, toolless: true });
+  assert.deepEqual([seen.at(-1).toolGuard, seen.at(-1).noTools, seen.at(-1).isolation.readDirs], [undefined, true, []], '메일·웹훅처럼 밖에서 온 실행은 도구 없이, 폴더도 열지 않음');
+  fail = Object.assign(new Error('x'), { code: 'tools', autoRan: true });
+  await assert.rejects(exec(base), (e) => e.code === 'acp_tools' && e.friendly);
+  assert.deepEqual(marked, ['gemini'], '묻지 않고 도구를 쓴 에이전트를 막음');
+  fail = Object.assign(new Error('x'), { code: 'tools', autoRan: false });
+  await assert.rejects(exec({ ...base, toolless: true }), (e) => e.code === 'acp_tools');
+  assert.deepEqual(marked, ['gemini'], '묻고 거절당한 도구는 막지 않음');
+  // 주인 방식은 이 확인을 거치지 않아요(주인이 고른 권한 방식과 승인 카드)
+  ready = 'blocked'; fail = null;
+  await exec({ ...base, mode: 'owner' });
+  assert.equal(seen.at(-1).toolGuard, undefined);
 });
 
 // ---------- 주인의 개인 지침을 봇 실행에 싣지 않기(stage 11 가)
@@ -186,7 +236,7 @@ test('개인 지침 빼기: 주인 방식 실행에 botRun, Codex 는 봇 전용
   const fake = (name) => async (o) => { seen.push({ name, ...o }); return { text: 'ok' }; };
   let homeOk = true;
   const exec = createExecute({
-    runners: { claude: fake('claude'), codex: fake('codex'), acp: fake('acp') }, codexGuard: async () => true,
+    runners: { claude: fake('claude'), codex: fake('codex'), acp: fake('acp') }, codexGuard: async () => true, acpReady: async () => ({ ready: 'ok' }),
     codexHomeDir: '/app/svc-codex-home', codexHome: (dir) => (homeOk ? dir : null), warn: (t) => warns.push(t),
   });
   const approve = async () => 'once';
