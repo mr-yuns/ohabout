@@ -29,6 +29,8 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
   const [perm, setPerm] = useState(push?.permission || '');
   useEffect(() => { setPerm(push?.permission || ''); return push?.watch?.((_, p) => setPerm(p || '')); }, [push]);
   const [savingConsent, setSavingConsent] = useState(false);
+  // 첫 단계(알림 안내)에서 켰는지: 그 뒤 알림 단계에서는 켜기 스위치를 다시 보이지 않아요.
+  const [pushOnAlready, setPushOnAlready] = useState(false);
   const key = list[state.i] || list[0];
   const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3, 동의 4
   const theme = cleanTheme(shared?.theme);
@@ -45,6 +47,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
     patch({ busy: '' });
     if (push?.permission === 'unsupported') granted = false;
     else toast?.(granted ? t('mobile.me.pushState.registered') : t('mobile.setup.permDeniedToast'), granted ? 'ok' : 'bad');
+    if (granted) setPushOnAlready(true);
     next('push', { push: granted });
   }
   async function saveProfile() {
@@ -99,7 +102,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
       <div className="m-bul">{bullets(t).map(([ic, tone, bt, d]) => <div key={bt}><span className="ic" style={{ background: `var(--${tone}-bg)`, color: `var(--${tone}-ink)` }}><Ico n={ic} s={16} /></span><span>{bt}<small>{d}</small></span></div>)}</div>
       <div className="grow" />
       <button type="button" className={`btn primary lg wide${state.busy ? ' busy' : ''}`} onClick={allow}>{state.busy ? <><MSpin />{t('mobile.setup.turningOn')}</> : t('mobile.me.pushAllow')}</button>
-      <button type="button" className="btn text lg wide" disabled={!!state.busy} onClick={() => next('push', { push: false })}>{t('flow.startDialog.later')}</button>
+      <button type="button" className="btn text lg wide" disabled={!!state.busy} onClick={() => next('push', { push: false })}>{t('onboarding.later')}</button>
     </main>
   );
 
@@ -110,7 +113,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
     <main className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k, total: list.length - 1 })}>
       <div className="top" style={{ justifyContent: 'space-between' }}>
         {state.i > 1 ? <button type="button" className="icon-btn m-backb" disabled={savingConsent} aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
-        <button type="button" className="m-link" disabled={savingConsent} style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('bots.tf.skip')}</button>
+        <button type="button" className="m-link" disabled={savingConsent} style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('onboarding.skip')}</button>
       </div>
       {bars}
       {key === 'profile' && <>
@@ -144,7 +147,8 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
         {!state.prefs && !state.error && <div className="m-wait"><MSpin />{t('common.loading')}</div>}
         {state.error && !state.prefs && <p className="m-err" role="alert"><Ico n="info" s={16} />{state.error}</p>}
         {state.prefs && <>
-          <div className="m-grp" style={{ marginBottom: 6 }}><Row title={t('mobile.me.pushReceive')} sub={permSub(t)[perm]} on={state.prefs.enabled} disabled={state.busy === 'allow'} onChange={toggleEnabled} /></div>
+          {/* 첫 단계에서 이미 알림을 켰으면 다시 묻지 않고 '무엇을 받을지' 만(U-074) */}
+          {pushOnAlready ? null : <div className="m-grp" style={{ marginBottom: 6 }}><Row title={t('mobile.me.pushReceive')} sub={permSub(t)[perm]} on={state.prefs.enabled} disabled={state.busy === 'allow'} onChange={toggleEnabled} /></div>}
           <div className="m-grph">{t('mobile.me.pushWhat')}</div>
           <div className="m-grp"><Pick title={t('mobile.me.pushImportant')} sub={t('mobile.me.pushImportantHint')} on={state.prefs.scope !== 'all'} onPick={() => savePrefs({ scope: 'important' })} /><Pick title={t('mobile.me.pushAll')} on={state.prefs.scope === 'all'} onPick={() => savePrefs({ scope: 'all' })} /></div>
           <div className="m-grp" style={{ marginTop: 14 }}><Row title={t('mobile.me.pushDefer')} sub={t('mobile.me.pushDeferHint')} on={state.prefs.deferToMac} onChange={(v) => savePrefs({ deferToMac: v })} /></div>
@@ -157,7 +161,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
           <AiConsentSettings session={room} user={user} rooms={rooms} spaces={spaces} spaceId={spaceId} workspaceOnly onSaving={setSavingConsent} />}
       </>}
       <div className="grow" />
-      <button type="button" className={`btn primary lg wide${state.busy === 'profile' ? ' busy' : ''}`} disabled={savingConsent || (key === 'profile' && !state.name.trim())} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'consent' ? t('onboarding.start') : t('bots.svcGg.next')}</button>
+      <button type="button" className={`btn primary lg wide${state.busy === 'profile' ? ' busy' : ''}`} disabled={savingConsent || (key === 'profile' && !state.name.trim())} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'consent' ? t('onboarding.start') : t('onboarding.next')}</button>
     </main>
   );
 }

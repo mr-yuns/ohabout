@@ -145,12 +145,12 @@ test('처음 설정(Setup): 프로필·화면·알림 단계(en/ko)', async () =
     const screen = (locale, step, name = 'Hana Kim') => draw(locale, React.createElement(Setup, props(step, name)));
     has(screen('en', 'profile'), ['First-time setup 1/4', 'Profile', 'Name', 'Next', 'Skip']);
     has(screen('en', 'look'), ['First-time setup 2/4', 'Appearance', 'Accent color', 'Blue', 'Graphite']);
-    has(screen('en', 'push'), ['Turn on notifications', 'Later']);
+    has(screen('en', 'push'), ['Turn on notifications', 'Do it later']);
     has(screen('en', 'consent'), ['First-time setup 4/4', 'AI sharing permissions', 'Skip']);
     for (const step of ['profile', 'look', 'push', 'consent']) assert.doesNotMatch(all(screen('en', step)), hangul, step);
     has(screen('ko', 'profile', '김하늘'), ['처음 설정 1/4', '프로필', '이름', '다음', '건너뛰기']);
     has(screen('ko', 'look', '김하늘'), ['처음 설정 2/4', '강조색', '파랑', '흑연']);
-    has(screen('ko', 'push', '김하늘'), ['알림 켜기', '나중에']);
+    has(screen('ko', 'push', '김하늘'), ['알림 켜기', '나중에 하기']);
   });
 });
 

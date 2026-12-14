@@ -153,6 +153,8 @@ export default {
   dialogLabel: '처음 설정',
   closeSetup: '처음 설정 닫기',
   skipAll: '전부 나중에 하기',
+  skip: '건너뛰기',
+  next: '다음',
   later: '나중에 하기',
   prev: '이전',
   start: '시작하기',
