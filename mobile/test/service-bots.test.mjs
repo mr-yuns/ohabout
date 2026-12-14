@@ -269,7 +269,7 @@ test('폰에서 하지 않는 일: 만들기·트리거 폼 고치기·기억·[
   for (const gone of ['runNow', 'saveTriggerText', 'writeMemory', 'writeSoul', 'replyConfirm:', 'svcBotsSetMaxRuns', '/photo', 'handle:']) assert.ok(!settings.includes(gone), gone);
   assert.ok(settings.includes("t('mobile.svc.memFilesMac')") && settings.includes("t('mobile.svc.replyCheckMac')"));
   for (const gone of ['runNow(', '/run`', 'writeMemory', "'POST', '/api/svc-bots'", "'POST', `/api/svc-bots`"]) assert.ok(!chat.includes(gone), gone);
-  assert.ok(src.includes("t('mobile.svc.macOnlyMake')") && ko('mobile.svc.macOnlyMake') === '봇 만들기·이름 바꾸기·트리거 고치기·연결 설치는 Mac에서 해요. 에이전트·권한 방식·누가 부를 수 있나는 여기서도 바꿀 수 있어요.');
+  assert.ok(src.includes("t('mobile.svc.macOnlyMake')") && ko('mobile.svc.macOnlyMake') === '봇 만들기·이름 바꾸기·트리거 고치기·연결 설치는 Mac에서 해요. 에이전트·승인 방식·누가 부를 수 있나는 여기서도 바꿀 수 있어요.');
   // 봇 이름 뒤 겹친 조사를 쓰지 않아요(josa)
   for (const f of ['../src/ui/ServiceBots.jsx', '../src/ui/ServiceBotsSettings.jsx', '../src/ui/serviceBots.js']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /이\(가\)|을\(를\)|은\(는\)|\(으\)로/, f);
 });

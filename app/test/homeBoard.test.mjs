@@ -63,7 +63,7 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
   assert.match(app, /\{boardOn && <ErrorBoundary where="home-board"[^]*<HomeBoard /);
   assert.match(app, /\$\{boardOn \? ' home-view' : ''\}/);
   // 방을 열면 채널·다이렉트 메시지 목록으로, 에이전트 작업을 열면 에이전트 목록으로(검색·알림·단축키로 연 때도)
-  assert.match(app, /boardLeave\.current\?\.\(row\?\.dm \? 'dm' : 'channel'\);\n\s+setCurrentId\(id\);/);
+  assert.match(app, /boardLeave\.current\?\.\(row\?\.dm \? 'dm' : 'channel'\);\n\s+setCurrentId\(id(, tab)?\);/);
   assert.match(app, /const goHome = useCallback\(\(\) => \{\n\s+if \(config\.windowRoomId\) return;\n\s+boardLeave\.current\?\.\('agent'\);/);
   const css = readKoSource(new URL('../src/homeBoard.css', import.meta.url), 'utf8');
   assert.match(css, /\.app\.home-view > :is\(\.chat-desk, \.home-workarea, \.work-divider, \.list-slot\) \{ display: none !important; \}/, '책상은 숨기기만(그려 둔 채), 접기 단추는 남김');

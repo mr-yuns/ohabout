@@ -243,7 +243,7 @@ test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾�
   // 차단·차단 해제는 지금처럼 확인을 받은 뒤
   assert.match(s, /\{asking && <Confirm title=\{blocked \? t\('misc\.block\.askUnblock'/);
   assert.match(s, /run: \(\) => setAsking\(true\)/);
-  assert.match(src('components/Rail.jsx'), /openProfile\(\{ userId: id, person: u \? \{ name: u\.name, title: u\.title, email: u\.email \} : null \}\)/);
+  assert.match(src('components/Rail.jsx'), /openProfile\(\{ userId: id, person: u \? \{ name: u\.name, title: u\.title, email: u\.email[^}]*\} : null \}\)/);
 });
 
 test('U-029: 목록 줄 ⋯·우클릭에 새 창에서 열기(머리 ↗ 를 옮김), App 은 같은 창 열기로', () => {
