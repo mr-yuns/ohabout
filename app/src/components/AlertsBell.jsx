@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, IconButton, Menu, MenuItem, Tip, useEscape, useFocusTrap } from '../ui.jsx';
 import { freshCount, readableCount } from '../lib/readAlerts.js';
+import { waitBreakdown, waitTotalLabel } from '../lib/waitCounts.js';
 import AlertsList from './AlertsList.jsx';
 import { useT } from '../lib/i18n.jsx';
 
@@ -20,8 +21,8 @@ function Panel({ anchor, alerts, count, onClose, onAll }) {
   const readable = readableCount(alerts); // 읽음으로 표시할 수 있는 줄(스레드·에이전트 새 답변)
   const busy = !!alerts.readingAll;
   const close = (after) => (...args) => { onClose(); return after?.(...args); };
-  // 판 안의 줄·바로 가기를 누르면 판을 닫고 그 동작을 해요. 서비스 봇 확인 줄의 [무시]·[이번만 실행]·[늘 허용]과 스레드 숨기기는 판을 연 채로 둡니다.
-  const list = { ...alerts, unreadOnly, onTurn: close(alerts.onTurn), onThread: close(alerts.onThread), onAgent: close(alerts.onAgent), onSvcAsk: close(alerts.onSvcAsk), onBookmarks: alerts.onBookmarks ? close(alerts.onBookmarks) : undefined };
+  // 판 안의 줄·바로 가기를 누르면 판을 닫고 그 동작을 해요. 스레드 숨기기는 판을 연 채로 둡니다. 결정 단추는 판에 없어요(U-015, 줄을 누르면 그 자리로).
+  const list = { ...alerts, unreadOnly, onTurn: close(alerts.onTurn), onThread: close(alerts.onThread), onAgent: close(alerts.onAgent), onSvcAsk: close(alerts.onSvcAsk), onSvcExt: alerts.onSvcExt ? close(alerts.onSvcExt) : undefined, onBookmarks: alerts.onBookmarks ? close(alerts.onBookmarks) : undefined };
   const shown = unreadOnly ? freshCount(alerts) : count; // 안 읽은 것만 볼 때 머리 숫자는 거른 수
   useEscape(() => { onClose(); anchor.focus?.({ preventScroll: true }); }, true, 1);
   useFocusTrap(ref, false); // 열면 첫 단추로 포커스(마우스로 열어도), Tab 은 판 안에서만 돌고, 닫으면 연 단추로 돌려줘요
@@ -38,6 +39,8 @@ function Panel({ anchor, alerts, count, onClose, onAll }) {
         <IconButton label={t('nav.sort.readAll')} disabled={!readable || busy} busy={busy} busyLabel={t('alerts.bell.readAllBusy')} onClick={() => alerts.onReadAll?.()}><Icon.CheckAll size={15} /></IconButton>
         <IconButton label={t('alerts.bell.filter')} aria-haspopup="menu" aria-expanded={!!filterBtn} active={!!filterBtn} onClick={(e) => setFilterBtn(filterBtn ? null : e.currentTarget)}><Icon.Sort size={15} /></IconButton>
       </div>
+      {/* 내 차례 수와 한 줄 내역(lib/waitCounts.js, U-008): '내 차례 5 · 에이전트 승인 2 · 서비스 봇 확인 1 · 판정 2'. 결정은 줄을 눌러 그 자리에서 해요. */}
+      {alerts.waits?.total > 0 && <div className="alerts-turn" role="note"><b>{waitTotalLabel(alerts.waits)}</b><span>{waitBreakdown(alerts.waits)}</span></div>}
       {filterBtn && (
         <Menu anchor={filterBtn} align="right" focusOnOpen onClose={() => setFilterBtn(null)} width={232} label={t('alerts.bell.filter')}>
           <div className="menu-label">{t('alerts.bell.view')}</div>

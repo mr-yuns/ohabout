@@ -4,8 +4,8 @@ import { shortWhen } from '../lib/format.js';
 import { agentSubject, sessionName } from '../lib/soloList.js';
 import { turnKey } from '../lib/myTurn.js';
 import { turnRowParts } from '../dialogs/MyTurnDialog.jsx';
-import { askRow } from '../lib/serviceBots.js';
-import { ExtAskRow } from './ServiceBotParts.jsx';
+import { askRow, agoText } from '../lib/serviceBots.js';
+import { extAskTitle } from '../lib/svcText.js';
 import { useT } from '../lib/i18n.jsx';
 import { failureText } from '../lib/failure.js';
 import { threadPreview } from '../lib/unreadThreads.js';
@@ -35,8 +35,8 @@ function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false
  * threads·agents: 막대 알림 단추의 수와 같은 자료(lib/useAlertSources.js, App 이 받음). onAgent: 에이전트 줄을 누름(그 작업을 열어 새 답변으로).
  */
 // svcAsks: 이 Mac 의 서비스 봇 실행기가 기다리는 "내 확인 필요"(설계안 7.7). 내 차례 묶음 맨 위에 두고, 누르면 그 봇의 홈 탭(onSvcAsk).
-// svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 그 자리에서 [무시]·[이번만 실행]·⋯[늘 허용](onSvcExtAct).
-export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExtAct, svcRoomTitle = () => '', onSvcAsk, bookmarkCount = 0, onBookmarks, onThread, unreadOnly = false, onRefresh = null }) {
+// svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 여기서는 한 줄 요약만, 누르면 서비스 봇 화면의 외부 요청 목록(onSvcExt)에서 [무시]·[이번만 승인]을 해요(U-015, 결정 단추는 한 곳).
+export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExt, svcRoomTitle = () => '', onSvcAsk, bookmarkCount = 0, onBookmarks, onThread, unreadOnly = false, onRefresh = null }) {
   const { t } = useT();
   // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 내 차례·스레드·에이전트 새 답변·서비스 봇 확인을 다시 읽어요(U-013). 종 판과 알림 목록이 같은 것.
   const pull = usePullRefresh(onRefresh, { disabled: !onRefresh });
@@ -69,7 +69,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
         <>
           {(turnRows.length + svcRows.length + extRows.length > 0 || turnError) && <div className="side-label">{t('chat.turn.title')}{turnRows.length + svcRows.length + extRows.length > 0 && <span className="side-label-n">{turnRows.length + svcRows.length + extRows.length}</span>}</div>}
           {svcRows.map(({ a, row }) => <AlertRow key={row.key} icon="ServiceBot" tone="warn" title={row.title} sub={row.sub} fresh onOpen={() => onSvcAsk?.(a)} />)}
-          {extRows.map((a) => <div key={`ext-${a.id}`} className="alert-ext"><ExtAskRow a={a} compact onAct={(x, action) => onSvcExtAct?.(x, action)} /></div>)}
+          {extRows.map((a) => <AlertRow key={`ext-${a.id}`} icon="ServiceBot" tone="warn" title={extAskTitle(a)} sub={[t('home.svc.outsideList'), agoText(a.createdAt, Date.now())].filter(Boolean).join(' · ')} fresh onOpen={() => onSvcExt?.(a)} />)}
           {turnError && <div className="side-empty" role="alert">{turnError} <button type="button" className="link-btn" onClick={onTurnRetry}>{t('common.retry')}</button></div>}
           {turnRows.map((item) => {
             const p = turnRowParts(item);

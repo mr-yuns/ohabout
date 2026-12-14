@@ -240,7 +240,7 @@ test('설정 › 연결 틀: 관리자는 서버 묶음(공개 주소·다시 �
   assert.match(none, /이 서버에서 사용할 수 있는 외부 연결이 아직 없어요/);
 });
 
-test('외부 요청 줄(Mac 홈 탭·알림 목록): 누가·어디서·첫 줄(남의 글), [무시]·[이번만 실행]·⋯늘 허용, 고리 한도는 [이어서 실행]', () => {
+test('외부 요청 줄(서비스 봇 화면): 누가·어디서·첫 줄(남의 글), [무시]·[이번만 실행]·⋯늘 허용, 고리 한도는 [이어서 실행]. 알림 목록은 한 줄 요약 + 그 자리로(U-015)', () => {
   const a = { id: 'x'.repeat(22), botId: 3, botName: 'CI 지킴이', provider: 'github', providerLabel: 'GitHub', reason: 'unknown', extUser: { login: 'octocat' }, ref: { label: 'owner/api#42' }, state: 'pending', createdAt: new Date().toISOString(), preview: '이 테스트가 왜 깨지는지 봐 줄래요?' };
   const row = renderToStaticMarkup(h(UI.ExtAskRow, { a, onAct() {} }));
   assert.match(row, /@octocat 님이 GitHub owner\/api#42에서 ‘CI 지킴이’를 불렀어요/);
@@ -258,11 +258,12 @@ test('외부 요청 줄(Mac 홈 탭·알림 목록): 누가·어디서·첫 줄(
   assert.doesNotMatch(loop, /aria-label="더 보기"/);
   assert.match(renderToStaticMarkup(h(UI.ExtAskRow, { a: { ...a, state: 'expired' }, onAct() {} })), /다시 보내기[\s\S]*|7일 안에는 다시 보낼 수 있어요/);
   // 알림 목록은 스레드를 읽은 뒤 그려요(처음 그리기는 "불러오는 중"). 외부 요청 줄의 연결은 소스로 확인
-  assert.match(renderToStaticMarkup(h(UI.AlertsList, { turn: { mine: [], waiting: [] }, svcExtAsks: [a], onSvcExtAct() {}, onToast() {} })), /불러오는 중/);
+  assert.match(renderToStaticMarkup(h(UI.AlertsList, { turn: { mine: [], waiting: [] }, svcExtAsks: [a], onSvcExt() {}, onToast() {} })), /불러오는 중/);
   const src2 = read('src/components/AlertsList.jsx');
-  assert.match(src2, /extRows\.map\(\(a\) => <div key=\{`ext-\$\{a\.id\}`\} className="alert-ext"><ExtAskRow a=\{a\} compact/);
+  assert.match(src2, /extRows\.map\(\(a\) => <AlertRow key=\{`ext-\$\{a\.id\}`\} icon="ServiceBot" tone="warn" title=\{extAskTitle\(a\)\}/);
+  assert.doesNotMatch(src2, /ExtAskRow/);
   const app = read('src/App.jsx');
-  assert.match(app, /svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], onSvcExtAct: svcExtAct/);
+  assert.match(app, /svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], onSvcExt: \(\) => openSvc\(\{ queueKind: 'ext' \}\)/);
   assert.match(app, /window\.room\.api\('GET', `\/api\/svc-runs\/\$\{runId\}\/where`\)/);
   assert.match(read('electron/main.mjs'), /const openForApp = \(url\) => inviteForApp\(url\) \|\| svcRunForApp\(url\);/);
   assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: 'personal', label: '연결'/);

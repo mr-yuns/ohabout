@@ -121,23 +121,29 @@ function TurnRow({ item, onOpen }) {
 // "내 차례": 내가 속한 모든 공간·방에서 내가 할 일(내 판정, 나에게 온 답 없는 질문)과 내가 기다리는 일(내가 한 질문)을 모아 봅니다.
 // 기한이 있으면 임박한 것부터 보이고, 누르면 그 공간·방·글로 갑니다.
 // local: 이 Mac 에만 있는 할 일(내 AI 가 기다리는 것, 시각이 된 다시 알림). lib/myTurn.js 의 localTurn 참고.
-// only: 홈 '나에게 온 질문' 카드에서 열면 카드와 같은 것(판정·질문)만 먼저 보여요(MX-003: 카드 2 ↔ 창 7). 아래 [내 차례 모두 보기]로 전부.
+// only: 홈 숫자 카드에서 열면 카드와 같은 묶음만 먼저 보이고 창 제목 = 카드 이름이에요(MX-003, U-015). 아래 [내 차례 모두 보기]로 전부.
+//   'asks'  '나에게 온 질문' = 판정·질문 · 'agent' '답을 기다리는 작업' = 승인·질문이 걸린 에이전트 작업(이 Mac 의 작업 줄)
 const ASK_TYPES = ['decision', 'question'];
+const ONLY = {
+  asks: { pick: (x) => ASK_TYPES.includes(x.type), title: 'home.board.cardAsk', head: 'chat.turn.asksOnly' },
+  agent: { pick: (x) => x.type === 'ai' && x.why !== 'review' && typeof x.roomId === 'string', title: 'home.board.cardWait', head: 'home.board.cardWait' },
+};
 export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, loading, error = '', only = '', onRetry, onRefresh = null, onClose, onOpen }) {
   const { t } = useT();
   // 목록 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 다시 읽어요(U-013). 실패 줄은 당기기 표시가 그려요.
   const pull = usePullRefresh(onRefresh, { disabled: !onRefresh });
   const lists = turnLists(turn, flowChecks, rooms, null, local);
-  const [all, setAll] = React.useState(only !== 'asks');
-  const asksOnly = !all;
-  const mine = asksOnly ? lists.mine.filter((x) => ASK_TYPES.includes(x.type)) : lists.mine;
+  const [all, setAll] = React.useState(!ONLY[only]);
+  const filter = all ? null : ONLY[only];
+  const asksOnly = !!filter; // 걸러 보는 중(기다리는 일 묶음은 숨김)
+  const mine = filter ? lists.mine.filter(filter.pick) : lists.mine;
   const { waiting, waitingLabel } = lists;
   // 한 번만 말해요: 처음 불러오는 동안은 표시 하나, 둘 다 비면 묶음 제목·0 배지 없이 빈 상태 하나만(원칙 1절).
   const first = loading && !turn;
   const failed = !!error && !turn;
   const empty = !mine.length && !waitingLabel && !turn?.waitingHasMore;
   return (
-    <Modal title={t('chat.turn.title')} size="lg" onClose={onClose}>
+    <Modal title={t(ONLY[only]?.title || 'chat.turn.title')} size="lg" onClose={onClose}>
       <div className="turn-list">
         {onRefresh && <PullRefresh pull={pull} />}
         {error && <p className="hint warn" role="alert">{error} <button type="button" className="link-btn" onClick={onRetry}>{t('common.retry')}</button></p>}
@@ -147,7 +153,7 @@ export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, lo
             : !failed && <EmptyState icon={<Icon.CheckAll size={22} />} title={t('chat.turn.allDone')} />
         ) : (
           <>
-            <h3 className="turn-head">{asksOnly ? t('chat.turn.asksOnly') : t('chat.turn.mine')} <Chip tone={mine.length ? 'accent' : undefined}>{mine.length}</Chip></h3>
+            <h3 className="turn-head">{filter ? t(filter.head) : t('chat.turn.mine')} <Chip tone={mine.length ? 'accent' : undefined}>{mine.length}</Chip></h3>
             {mine.length === 0 && <p className="section-empty">{failed ? t('chat.turn.loadFail') : t('chat.turn.nothingMine')}</p>}
             <ul>{mine.map((x) => <TurnRow key={turnKey(x)} item={x} onOpen={onOpen} />)}</ul>
             {asksOnly && lists.mine.length > mine.length && <button type="button" className="btn sm text turn-all" onClick={() => setAll(true)}>{t('chat.turn.showAll', { n: lists.mine.length })}</button>}

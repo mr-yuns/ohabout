@@ -14,6 +14,7 @@ import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
 import RoomMenu from './RoomMenu.jsx';
 import { groupsForList, kindIndex, roomKind } from '../lib/navLists.js';
+import { waitAsksCount, waitAsksSub, waitCounts, waitTasksSub } from '../lib/waitCounts.js';
 import { useT } from '../lib/i18n.jsx';
 import '../homeBoard.css';
 
@@ -169,6 +170,9 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   const agentNeed = terms.length + agentItems.filter((x) => x.need).length;
   const spaceAsks = useMemo(() => { const ids = new Set(rooms.map((r) => r.id)); return asks.filter((a) => !a.roomId || ids.has(a.roomId)); }, [asks, rooms]); // 지금 워크스페이스의 질문만
   const stats = useMemo(() => boardStats({ rows: agents?.rows || [], waiting, failed, activity, terms, asks: spaceAsks, unread }), [agents, waiting, failed, activity, terms, spaceAsks, unread]);
+  // 기다리는 일 수와 부제는 한 곳(lib/waitCounts.js, U-008·U-015): '답을 기다리는 작업' = 승인·질문이 걸린 작업(+ 입력을 기다리는 터미널), '나에게 온 질문' = 판정 + 사람 질문
+  const waits = useMemo(() => waitCounts({ agentRequests: approvals, waitingTerminals: terms.length, decisions: spaceAsks.filter((a) => a.type === 'decision').length, questions: spaceAsks.filter((a) => a.type !== 'decision').length }), [approvals, terms.length, spaceAsks]);
+  const askN = waitAsksCount(waits);
   // 숫자 카드: 떠 있는 유리 판, 오른쪽 위 ›, 숫자는 굴러가며 바뀌어요(Odometer, 0 이면 흐리게).
   const card = (key, label, n, sub, accent = false, i = 0) => (
     <GlassPanel as="button" tier="mid" type="button" className="board-stat rise" style={{ '--rise-i': i }} data-board-stat={key} onClick={() => onStat?.(key)}>
@@ -181,7 +185,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
       <header className="board-hd">
         <h1>{boardDate()}</h1>
         {/* 요약 문장은 아래 숫자 카드와 같은 수라 화면에서는 빼고(시안 제안 승인), 화면 읽기에만 남겨요 */}
-        <span className="sr-only">{t('home.board.sub', { ask: stats.askN, wait: stats.waitN })}</span>
+        <span className="sr-only">{t('home.board.sub', { ask: askN, wait: waits.agentTasks })}</span>
       </header>
       <div className="board-scroll" ref={scrollRef}>
         <PullRefresh pull={pull} />
@@ -193,8 +197,8 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
             </div>
           )}
           <div className="board-stats">
-            {card('wait', t('home.board.cardWait'), stats.waitN, stats.waitSub, true, 0)}
-            {card('ask', t('home.board.cardAsk'), stats.askN, stats.askSub, false, 1)}
+            {card('wait', t('home.board.cardWait'), waits.agentTasks, waitTasksSub(waits) || t('home.board.waitNone'), true, 0)}
+            {card('ask', t('home.board.cardAsk'), askN, waitAsksSub(waits) || t('home.board.askNone'), false, 1)}
             {card('unread', t('home.board.cardUnread'), stats.msgs, stats.unreadSub, false, 2)}
             {card('done', t('home.board.cardDone'), stats.doneN, stats.doneSub, false, 3)}
           </div>
