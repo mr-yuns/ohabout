@@ -177,7 +177,7 @@ export default {
     openingTerm: '터미널을 여는 중이에요.',
     paneChoose: '이 칸에서 열 작업',
     soloAgent: '혼자 사용하는 에이전트',
-    emptyPoint: '목록 위 ‘새 작업’(⌘⇧N)으로 시작하거나, 목록에서 이전 작업을 골라요.',
+    emptyPoint: '목록 위 ‘새 작업’(⌘⇧N)으로 시작하거나, 목록에서 이전 작업을 선택해요.',
     emptyPointClosed: '⌘⇧N으로 새 작업을 시작하거나, 이전 작업을 열어요.',
     noAgents: '아직 연결한 에이전트가 없어요',
     noAgentsSub: '에이전트를 연결하면 이 Mac에서 작업을 맡길 수 있어요.',
