@@ -572,7 +572,7 @@ const keyboardFocus = (el) => {
 // kbd: 말풍선 끝에 흐리게 붙일 단축키(예: ⌘J).
 // 감싼 단추를 누르면(마우스·Enter·Space) 말풍선을 닫고, 마우스가 나갔다 오거나 포커스가 나갔다 올 때까지 다시 띄우지 않습니다
 // (눌러서 연 메뉴·창을 말풍선이 가리지 않게).
-export function Tip({ text, className = '', delay = 200, kbd = '', children }) {
+export function Tip({ text, className = '', delay = 200, kbd = '', side = 'bottom', children }) {
   const id = useId();
   const box = useRef(null);
   const bubble = useRef(null);
@@ -615,7 +615,7 @@ export function Tip({ text, className = '', delay = 200, kbd = '', children }) {
     if (!open || !box.current || !bubble.current) return;
     const r = box.current.getBoundingClientRect();
     const b = bubble.current.getBoundingClientRect();
-    const { left, top } = tipPlace(r, { width: b.width, height: b.height }, { width: window.innerWidth, height: window.innerHeight });
+    const { left, top } = tipPlace(r, { width: b.width, height: b.height }, { width: window.innerWidth, height: window.innerHeight }, 6, 8, side);
     setStyle({ left, top });
   }, [open]);
   return (

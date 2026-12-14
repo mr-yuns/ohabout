@@ -58,7 +58,9 @@ test('화면 연결: App 이 상태를 들고 레일 배지에 더하며, 작업
   const app = src('src/App.jsx');
   assert.match(app, /const \[termStatus, setTermStatus\] = useTerminalStatus\(\);/);
   assert.match(app, /termStatus=\{termStatus\} onTermStatus=\{setTermStatus\}/);
-  assert.match(app, /agentTurns=\{waitingSessions\(soloRequests\)\.size \+ waitingTerminals\(desk\.tabs, termStatus, waitingSessions\(soloRequests\)\)\}/);
+  // 막대 에이전트 배지 = 답을 기다리는 작업(lib/waitCounts.js agentTasks: 작업 + 입력을 기다리는 터미널, U-008)
+  assert.match(app, /const agentTaskCount = waitCounts\(\{ agentRequests: soloRequests, waitingTerminals: waitingTerminals\(desk\.tabs, termStatus, waitingKeys\) \}\)\.agentTasks;/);
+  assert.match(app, /agentTurns=\{agentTaskCount\}/);
   const ws = src('src/components/TerminalWorkspace.jsx');
   assert.match(ws, /window\.room\.onTerminalStatus\?\.\(\(p\) => setMap\(\(cur\) => applyTerminalStatus\(cur, p\)\)\)/);
   assert.match(ws, /window\.room\.terminalStatuses\?\.\(\)/);

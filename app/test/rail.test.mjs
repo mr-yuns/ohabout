@@ -9,22 +9,22 @@ import { readKoSource } from './koSource.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 신청) · 접속 중인 사람 · 테마 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
+test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 신청) · 접속 중인 사람 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
   const rail = read('src/components/Rail.jsx');
-  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me']);
+  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'me']);
   // 목록 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
   const lists = rail.slice(rail.indexOf('export const RAIL_LISTS'), rail.indexOf('export default function Rail'));
   const at = ["list: 'home', get label() { return '홈'; }, Glyph: Icon.Home", "list: 'channel', get label() { return '채널'; }, Glyph: Icon.Channels", "list: 'dm', get label() { return '다이렉트 메시지'; }, Glyph: Icon.Dm", "list: 'agent', get label() { return '에이전트'; }, Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', get label() { return '서비스 봇'; }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'"].map((t) => lists.indexOf(t));
   assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `목록 단추 순서 ${at}`);
   assert.doesNotMatch(rail, /ActivityButton|label="활동"|label="채팅"/);
-  const order = ['RAIL_LISTS.filter', '<UpdateButton', '<ApprovalButton', '<OnlineButton', '<ThemeButton', '<AccountButton'].map((t) => rail.indexOf(t, rail.indexOf('export default function Rail')));
+  const order = ['RAIL_LISTS.filter', '<UpdateButton', '<ApprovalButton', '<OnlineButton', '<AccountButton'].map((t) => rail.indexOf(t, rail.indexOf('export default function Rail')));
   assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), `순서 ${order}`);
   assert.ok(!/BETA|labsWork|작업 \(베타\)/.test(rail));
   assert.doesNotMatch(rail, /SpaceSwitcher|rail-sep|label="검색"|rail-space"|rail-top/); // 워크스페이스·검색은 위 막대(TopBar)로
   // 알림(종) 단추는 막대에 없음(위 막대 맨 오른쪽 AlertsBell, test/topBar.test.mjs)
   assert.doesNotMatch(rail, /list: 'alerts'|Icon\.Bell|countDot|turnCount/);
   assert.match(rail, /countName=\{k === 'svcbot' \? '확인 필요' : ''\} dot=\{k === 'svcbot' && !!svcBots\?\.running\}/);
-  assert.match(rail, /const named = badge > 0 \? \(countName \? `\$\{label\} · \$\{countName\} \$\{count\}` : `\$\{label\} \$\{count\}`\) : label;/);
+  assert.match(rail, /const named = badge > 0 && !counted \? \(countName \? `\$\{label\} · \$\{countName\} \$\{count\}` : `\$\{label\} \$\{count\}`\) : label;/);
   assert.match(rail, /<Tip text=\{label\}/);
   // 에이전트 단추에는 내 차례인 세션 수를 주황 배지로 더했습니다(세션 상태 네 가지 통일, docs/design/screens/agents-home.md "세션 상태").
   // 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만(lib/navLists.js railCounts)
@@ -32,7 +32,7 @@ test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 
   // 2026-12 글라스 개편 배지 두 종류: 홈·에이전트·서비스 봇은 빨간 숫자(나를 부름·내 답 대기), 채널·다이렉트 메시지는 새 글 회색 점(수는 화면 읽기 이름에만)
   assert.match(rail, /active=\{list === k\} badge=\{badgeOf\(k\)\} quiet=\{k === 'channel' \|\| k === 'dm'\}/);
   assert.match(rail, /\{badge > 0 && quiet && <NewDot corner \/>\}/);
-  assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} className="rail-tip dock-item">/);
+  assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} side="right" className="rail-tip dock-item">/);
   // 서비스 봇 단추는 서버가 서비스 봇을 켠 계정(svcBots)에서만 보여요
   assert.match(rail, /RAIL_LISTS\.filter\(\(\{ list: k \}\) => k !== 'svcbot' \|\| svcBots\)/);
   assert.match(rail, /onClick=\{\(\) => onList\?\.\(k\)\}/);
@@ -62,13 +62,13 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.doesNotMatch(showList, /setMainView|openRoom|goHome/);
   assert.match(app, /onList=\{showList\}/);
   assert.match(app, /if \(cmd === 'home'\) showAgentListRef\.current\?\.\(\);/);
-  // 대화 보기인데 열린 대화가 없으면: 목록(사이드바)은 그대로, 오른쪽에 안내와 두 단추
+  // 대화 보기인데 열린 대화가 없으면: 목록(사이드바)은 그대로, 오른쪽에 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
   assert.match(app, /\) : \(!homeShown && !currentId && !config\.windowRoomId \? \(/);
-  assert.match(app, /title="열어 둔 것이 없어요"/);
+  assert.match(app, /: '열어 둔 것이 없어요';/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(app, /왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요\./);
-  assert.match(app, /setOverlay\(\{ type: 'new' \}\)\}><Icon\.Plus size=\{14\} \/>새 채널/);
-  assert.match(app, /setOverlay\(\{ type: 'dm' \}\)\}><Icon\.Chat size=\{14\} \/>새 다이렉트 메시지/);
+  assert.match(app, /'왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요\.'/);
+  assert.match(app, /onClick=\{\(\) => setOverlay\(\{ type: dm \? 'dm' : 'new' \}\)\}>/);
+  assert.match(app, /\{tNow\(dm \? 'nav\.newDm' : 'nav\.newChannel'\)\}<\/button>;/);
   assert.match(app, /const listToggle = !config\.windowRoomId \? \(\(\) => \{/); // 둘째 칸 접기·펼치기 단추 하나(대화·에이전트 보기 공통, 별도 창 제외)
   assert.ok(!/labsKnown|labsWorkOn|labsWork/.test(app));
   assert.match(app, /const chromeW = config\.windowRoomId \? 0 : RAIL_W \+ \(sideHidden \|\| homeShown \? 0 : sideColW\)/); // 작업을 보는 동안 둘째 칸은 숨김
@@ -139,9 +139,9 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(read('src/shell.css'), /\.app\.popout \.room-header \{ padding-left: calc\(var\(--lights-end\) \+ 4px\); \}/);
   assert.match(read('src/shell.css'), /\.app\.side-hidden \.chat-pane\[data-corner\] \.chat-tabbar \{ padding-left: 42px; \}/);
   assert.match(read('src/shell.css'), /\.solo-body:is\(\.list-closed, \.narrow\) \.session-desk-toolbar \{ padding-left: 42px; \}/);
-  // 바로 가기(내 차례·스레드·북마크)는 홈에 두지 않고 알림 목록으로(북마크는 알림 목록 맨 위 줄, components/AlertsList.jsx)
+  // 바로 가기(내 차례·스레드·북마크)는 홈에 두지 않아요. 북마크는 알림 목록에서 빠지고 ⌘K '북마크'로(U-016)
   assert.doesNotMatch(side, /side-jumps/);
-  assert.match(read('src/components/AlertsList.jsx'), /<span className="room-title">북마크<\/span>/);
+  assert.doesNotMatch(read('src/components/AlertsList.jsx'), /<span className="room-title">북마크<\/span>/);
   assert.match(side, /<AgentFoot onOpen=\{onAgentSettings\} \/>/);
   assert.match(read('src/App.jsx'), /onAgentSettings=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'ai' \}\)\}/);
   assert.doesNotMatch(side, /className="room-row side-new"/);
@@ -162,29 +162,27 @@ test('막대 단추 메뉴(현재 접속자·내 계정 등)는 단추 오른쪽
   assert.match(ui, /setStyle\(\{ left: r\.right \+ 8, top,/);
   const rail = read('src/components/Rail.jsx');
   // 막대의 작은 창은 모두 같은 모양(유리 면 .rpop, shell.css)
-  assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} label="계정 메뉴" className="rpop">/);
+  assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} reflow=\{lookOpen\} label="계정 메뉴" className="rpop">/);
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} reflow=\{[^\n]+\} label="현재 접속자" className="rpop">/);
   assert.match(rail, /<Menu anchor=\{anchor\} side="right" up keyNav onClose=\{\(\) => setAnchor\(null\)\} width=\{300\} reflow=\{[^\n]+\} label="가입 신청 목록" className="rpop">/);
   assert.match(read('src/components/SpaceSwitcher.jsx'), /<Menu anchor=\{anchor\} onClose=\{close\} width=\{280\}>/);
   assert.doesNotMatch(read('src/components/SpaceSwitcher.jsx'), /side="right"/);
 });
 
-test('막대의 테마 단추: 현재 접속자와 내 계정 사이, 누르면 밝기·강조색을 바로 고르는 창(설정 › 화면과 같은 부품·같은 저장)', () => {
+test('밝기 단추는 막대에서 빼고 내 메뉴의 화면 모양(시스템·밝게·어둡게 + 설정 › 화면 열기)으로, 이름 줄은 내 프로필(U-023)', () => {
   const rail = readKoSource(new URL('../src/components/Rail.jsx', import.meta.url), 'utf8');
   const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
-  const order = ['<OnlineButton ', '<ThemeButton ', '<AccountButton '].map((k) => rail.indexOf(k));
-  assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2]);
-  // 2026-12 글라스 개편: 설정 › 화면과 같은 세 칸(시스템·밝게·어둡게, 미끄러지는 알약) — '시스템' 한 말로(점검 M-18), 맨 아래 "설정 › 화면 열기"
-  assert.match(rail, /<LiquidSeg block value=\{theme\.mode\} onChange=\{\(m\) => setTheme\(\{ mode: m \}\)\} options=\{THEME_MODE_OPTIONS\}/);
-  assert.doesNotMatch(rail, /t\('nav\.rail\.followMac'\)|THEME_SHOWN_OPTIONS/);
-  assert.match(rail, /\{shown === 'dark' \? <Icon\.Moon size=\{18\} \/> : <Icon\.Sun size=\{18\} \/>\}/); // 밝을 땐 해, 어두울 땐 달
-  assert.match(rail, /mq\.addEventListener\('change', on\)/); // Mac 밝기 변경을 따라감
-  assert.match(rail, /onOpenLook\?\.\(\)/);
-  assert.match(rail, /설정 › 화면 열기<\/MenuItem>/);
+  assert.doesNotMatch(rail, /ThemeButton|<AccentPicker/);
+  assert.match(rail, /<AccountButton user=\{user\} theme=\{theme\} onTheme=\{onTheme\} onOpenLook=\{onOpenLook\}/);
+  // 화면 모양: 누르면 그 자리에서 펼쳐 세 칸(설정 › 화면과 같은 THEME_MODE_OPTIONS·같은 저장), ⌘⇧L 표시
+  assert.match(rail, /hint="⌘⇧L" aria-expanded=\{lookOpen\} onClick=\{\(\) => setLookOpen\(\(v\) => !v\)\}>/);
+  assert.match(rail, /\{THEME_MODE_OPTIONS\.map\(\(o\) => <MenuItem key=\{o\.value\} radio checked=\{theme\.mode === o\.value\} onClick=\{\(\) => setTheme\(\{ mode: o\.value \}\)\}>/);
+  assert.match(rail, /onClick=\{go\(\(\) => onOpenLook\?\.\(\)\)\}>설정 › 화면 열기<\/MenuItem>/);
+  // 이름 줄 = 내 프로필 창
+  assert.match(rail, /className="prow prow-btn" title="내 프로필"/);
+  assert.match(rail, /onClick=\{go\(\(\) => openProfile\(\{ userId: user\.id, person: user \}\)\)\}/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);
-  assert.match(rail, /<AccentPicker value=\{theme\.accent\} custom=\{theme\.custom\} onChange=\{setTheme\} \/>/);
   assert.match(app, /theme=\{prefs\.theme\} onTheme=\{\(theme\) => savePrefs\(\{ theme \}\)\}/);
   assert.match(settings, /import \{ ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme \} from '\.\.\/components\/ThemePicker\.jsx';/);
-  assert.doesNotMatch(settings, /const ACCENT_OPTIONS = /);
 });

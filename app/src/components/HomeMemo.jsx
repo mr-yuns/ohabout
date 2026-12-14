@@ -6,7 +6,7 @@
 // 다른 기기에서 바꾸면 서버 이벤트 memo.changed 로 다시 읽어요(주기적으로 읽지 않음). 워크스페이스와 상관없이 늘 같은 메모예요.
 import React, { useEffect, useRef, useState } from 'react';
 import { Confirm, Icon, IconButton, LoadingText } from '../ui.jsx';
-import { BoardSection } from './HomeBoard.jsx';
+import { BoardSection, HOME_REFRESH_EVENT } from './HomeBoard.jsx';
 import { memoWhen } from '../lib/homeBoard.js';
 import { externalLinkProps, linkParts } from '../lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from './MemoConflict.jsx';
@@ -17,10 +17,12 @@ import { useT } from '../lib/i18n.jsx';
 
 export const MEMO_SHOWN = 20; // 카드에 먼저 보이는 수(넘으면 [모두 보기])
 
+// 홈을 당겨 새로고침하면(HOME_REFRESH_EVENT, U-013) 메모도 함께 다시 읽어요.
 function subscribe(room, onEvent, later) {
   window.addEventListener('focus', later);
+  window.addEventListener(HOME_REFRESH_EVENT, later);
   const off = room.onEvent?.(onEvent);
-  return () => { window.removeEventListener('focus', later); off?.(); };
+  return () => { window.removeEventListener('focus', later); window.removeEventListener(HOME_REFRESH_EVENT, later); off?.(); };
 }
 
 function useMemos(onToast) {
@@ -114,7 +116,7 @@ function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onRe
   );
 }
 
-export default function HomeMemo({ onToast, switchingAccount = false }) {
+export default function HomeMemo({ onToast, switchingAccount = false, offline = false }) {
   const { t } = useT();
   const memos = useMemos(onToast);
   const [text, setText] = useState('');
@@ -145,7 +147,7 @@ export default function HomeMemo({ onToast, switchingAccount = false }) {
         <div className="memo-new">
           <MemoInput value={text} onChange={setText} onSave={add} placeholder={t('home.memo.placeholder')} label={t('home.memo.new')} busy={saving} />
           {/* [저장]은 글을 쓰면 나타나요(MX-014: 빈 칸 옆 흐린 주 단추가 늘 보였음). Enter 로도 저장 */}
-          {(text.trim() || saving) && <button type="button" className="btn primary memo-save" disabled={saving} onClick={add}>{t('common.save')}</button>}
+          {(text.trim() || saving) && <button type="button" className="btn primary memo-save" disabled={saving} aria-disabled={offline || undefined} title={offline ? t('misc.conn.needed') : undefined} onClick={offline ? undefined : add}>{t('common.save')}</button>}
         </div>
         {memos.list === null ? <div className="memo-empty" role="status"><LoadingText /></div>
           : memos.error && !shown.length ? <div className="memo-empty" role="alert">{memos.error} <button type="button" className="link-btn" onClick={memos.reload}>{t('common.retry')}</button></div>

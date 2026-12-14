@@ -33,7 +33,7 @@ test('정식 채택: 화면과 메인 프로세스가 옛 실험실 키를 읽�
   const app = read('src/App.jsx');
   assert.match(app, /prefs\.compactChat \? ' compact-chat' : ''/);
   assert.match(app, /rewriteEnabled=\{!!snap\.me && snap\.me\.ai !== 'none'\}/);
-  assert.match(app, /onBookmark=\{snap\.me \? async/);
+  assert.match(app, /onBookmark=\{snap\.me \? \(m, on\) => bookmarkMsg\(/); // 북마크 결과 알림(U-020)
   assert.match(app, /onPopout=\{snap\.me && !config\.windowRoomId \?/);
   assert.throws(() => read('src/labs.css'));
   assert.match(read('src/styles.css'), /\.app\.compact-chat \.msg \{/);

@@ -4,9 +4,15 @@
  * @param {{ left: number, right: number, top: number, bottom: number }} anchor 기준의 화면 자리
  * @param {{ width: number, height: number }} tip 말풍선 크기
  * @param {{ width: number, height: number }} view 창 크기
+ * side: 'bottom'(기본) 또는 'right'
  * @returns {{ left: number, top: number, above: boolean }}
  */
-export function tipPlace(anchor, tip, view, gap = 6, margin = 8) {
+export function tipPlace(anchor, tip, view, gap = 6, margin = 8, side = 'bottom') {
+  // side 'right': 기준 오른쪽에 세로 가운데 맞춰(왼쪽 막대처럼 아래 칸을 가리지 않게, U-022). 오른쪽에 자리가 없으면 아래로.
+  if (side === 'right' && anchor.right + gap + tip.width <= view.width - margin) {
+    const mid = (anchor.top + anchor.bottom) / 2 - tip.height / 2;
+    return { left: Math.round(anchor.right + gap), top: Math.round(Math.max(margin, Math.min(mid, view.height - margin - tip.height))), above: false };
+  }
   const below = anchor.bottom + gap;
   const fitsBelow = below + tip.height <= view.height - margin;
   const above = !fitsBelow && anchor.top - gap - tip.height >= margin;

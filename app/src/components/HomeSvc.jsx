@@ -3,7 +3,9 @@
 // 줄마다 봇 이름과 어디서 왔는지를 보여요. 묶음 규칙은 폰 홈과 같은 함수(lib/serviceBots.js homeSvcItems·homeSvcGroups)예요.
 // 기능을 끈 계정·봇이 없는 계정·보일 것이 하나도 없을 때는 카드 자체가 없어요. 자료는 봇 화면과 같은 것(App 의 useServiceBots)을 그대로 써요.
 // 내 확인 필요의 종류 거르기(전체·승인·외부 요청·제안·실패)는 그 종류가 있을 때만 보이고, 고른 것은 이 Mac 의 개인 설정(homeSvcKind)에 남아요.
-// 줄의 단추는 모든 종류가 같은 칸에 놓여요: [⋯ 자리] [둘째 단추] [첫째 단추], 줄의 제목 높이에 맞춰(단추 오른쪽 끝·위치가 줄마다 같음).
+// 결정 단추([무시]·[이번만 승인]·[넘기기]·[시키기]·[다시 보내기])는 서비스 봇 화면의 '내 확인 필요'(full) 한 곳에만 있어요(U-015, 결정 D-2).
+// 막대의 홈에서는 한 줄 요약만 보이고, 누르면 그 자리(서비스 봇 화면의 그 종류 목록, 승인·PC 작업 확인은 그 봇의 홈)로 가요.
+// 서비스 봇 화면(full)의 줄 단추는 모든 종류가 같은 칸에 놓여요: [⋯ 자리] [둘째 단추] [첫째 단추], 줄의 제목 높이에 맞춰(단추 오른쪽 끝·위치가 줄마다 같음).
 // [시키기]·[넘기기]는 봇 홈 탭과 같은 함수(ServiceBotAuto.jsx actSuggestion)로 보내요. 진행·예정·결과 줄을 누르면 그 봇의 홈으로 가요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CountBadge, Icon, Menu, MenuItem } from '../ui.jsx';
@@ -105,7 +107,7 @@ function LineGroup({ g, lines, count, onOpen }) {
   );
 }
 
-export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true, kind = 'all', onKind = () => {}, onOpenSvc, onExtAct, onToast, full = false }) {
+export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true, kind = 'all', onKind = () => {}, onOpenSvc, onExtAct = null, onToast, full = false }) {
   const { t } = useT();
   const [inbox, reloadInbox] = useInbox(svc);
   const [busy, run] = useBusy();
@@ -135,6 +137,8 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
   });
   const ext = (it, action) => run(it.key, () => onExtAct(it.ext, action));
   const open = (it) => onOpenSvc({ botId: it.botId, tab: 'home', ...(it.kind === 'ask' ? { ask: it.ask.id } : {}) });
+  // 홈(요약)의 줄을 누르면: 승인·PC 작업 확인은 그 봇의 홈, 나머지는 서비스 봇 화면의 그 종류 목록(결정 단추가 있는 자리)
+  const goDecide = (it) => (it.kind === 'ask' ? open(it) : onOpenSvc({ queueKind: it.kind }));
   // 줄 단추의 이름에 그 줄의 제목을 붙여요(화면 읽기에서 [확인하기]가 여러 개라도 무엇의 단추인지 알게)
   const btn = (label, onClick, primary = false, title = '') => <button type="button" className={`btn sm${primary ? ' primary' : ''}`} disabled={!!busy} onClick={onClick} aria-label={title ? `${label}: ${title}` : undefined}>{label}</button>;
   const kindSeg = kinds.length > (full ? 1 : 2) && <MiniSeg className="hsvc-kinds" label={t('home.svc.kindsLabel')} value={res.kind} onChange={onKind}
@@ -144,6 +148,12 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
     <>
       {items.length ? <div className="board-card board-svc">
         {items.map((it) => {
+          if (!full) {
+            const line = it.kind === 'ext' ? extLine(it.ext, now) : homeSvcLine(it, roomTitle, now);
+            const G = it.kind === 'ext' ? (Icon[providerIcon(it.ext.provider)] || Icon.Plug) : null;
+            const icon = it.kind === 'ext' ? <G size={15} /> : it.kind === 'ask' ? <Icon.Shield size={15} /> : it.kind === 'missed' ? <Icon.Clock size={15} /> : <Icon.Sparkle size={15} />;
+            return <Row key={it.key} kind={it.kind} gray={it.kind === 'missed' || it.kind === 'suggest'} icon={icon} title={line.title} sub={line.sub} onTitle={() => goDecide(it)} first={<span className="hsvc-go" aria-hidden="true"><Icon.Right size={14} /></span>} />;
+          }
           if (it.kind === 'ext') {
             const a = it.ext;
             const loop = a.reason === 'loop';

@@ -293,7 +293,7 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
  * @param {(id:number) => string} p.roomTitle @param {Array} p.rooms 내 방 목록(둘 곳·결과 올릴 곳 고르기)
  * @param {string} p.deskKey 탭 책상 배치를 저장하는 키(이 Mac·이 계정) @param {{current:HTMLElement|null}} p.appRef 끌어 놓기를 받는 뿌리
  */
-export default function ServiceBots({ svc, user, view, onView, rooms = [], roomTitle, roomOk, onExtAct, listHidden = false, listResize = null, onOpenRoom, onToast, onOpenSettings = () => {}, deskKey = '', appRef = null }) {
+export default function ServiceBots({ svc, user, view, onView, rooms = [], roomTitle, roomOk, onExtAct, listHidden = false, listResize = null, onOpenRoom, onToast, onOpenSettings = () => {}, deskKey = '', appRef = null, strips = null }) {
   const { t } = useT();
   const toast = onToast || (() => {});
   const [create, setCreate] = useState(null); // { template? }
@@ -360,6 +360,7 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
         roomTitle={roomTitle} hidden={listHidden} resize={listResize} now={now} toast={toast} />
       <main className={`svc-main${svc.bots && !queue && bots.length ? ' is-desk' : ''}`} aria-label={bot ? `${bot.name} · ${svcBotWord()}` : svcBotWord()}>
         <div className="svc-main-top drag" />
+        {strips && <div className="shell-strips">{strips}</div>}
         {svc.bots === null && <div className="svc-loading" role="status"><LoadingText text={t('bots.loading')} /></div>}
         {queue && svc.bots && <div className="svc-scroll svc-queue">
           <HomeSvc full svc={svc} kind={view.queueKind} onKind={(queueKind) => onView({ queueKind })} roomTitle={roomTitle} roomOk={roomOk}

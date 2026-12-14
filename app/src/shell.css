@@ -59,6 +59,11 @@
 .alerts-head { gap: 2px; }
 .alerts-head .grow { flex: 1; }
 .alerts-head b { font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
+/* 종 판 머리 아래 '내 차례 N' + 한 줄 내역(U-008·U-015) */
+.alerts-turn { flex: none; display: flex; align-items: baseline; gap: 8px; padding: 0 16px 6px; font-size: var(--fs-meta); color: var(--sub); min-width: 0; }
+.alerts-turn b { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.alerts-turn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.alerts-error { margin: 6px 12px 4px; font-size: var(--fs-meta); }
 .alerts-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 8px; scrollbar-width: thin; }
 .alerts-foot { flex: none; display: flex; padding: 4px 8px 8px; border-top: 1px solid var(--line-soft, var(--line)); }
 .alerts-all { width: 100%; justify-content: center; color: var(--accent-ink); }
@@ -392,6 +397,13 @@
 .rpop .prow:hover { background: var(--hover); }
 .rpop .prow .avatar { width: 28px; height: 28px; font-size: var(--fs-meta); }
 .rpop .prow .btn.sm { padding: 0 12px; }
+/* 내 메뉴 맨 위 이름 줄 = 내 프로필 단추(U-023) · 화면 모양 펼침 */
+.rpop .prow-btn { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rpop .prow-btn:focus-visible { background: var(--hover); outline: none; }
+.rpop .prow-btn .prow-text { flex: 1; min-width: 0; }
+.rpop .prow-go { flex: none; color: var(--muted); }
+.rpop .mi-chev { margin-left: 6px; color: var(--muted); vertical-align: -2px; }
+.rpop .menu-sub { padding-left: 26px; }
 .prow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
 .prow-text b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow-text small { font-size: var(--fs-caption); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -599,3 +611,9 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .rpop-bulk { display: flex; justify-content: flex-end; padding: 0 8px 4px; }
 /* 끊긴 동안 줄을 세우는 보내기(MX-010): 강조색 대신 보조색 + 시계 */
 .send.ready.queued { background: var(--chip); border-color: var(--line); color: var(--ink-2); }
+
+/* ---------- 홈 보드·서비스 봇 화면의 창 전체 띠(U-017) ---------- 채팅·에이전트 책상이 숨는 화면이라 그 화면 맨 위 흐름 속 한 곳(연결 띠·끄기 대기 등) */
+.shell-strips { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 8px 6px 24px; }
+.svc-main > .shell-strips { padding: 8px 12px 0; }
+.shell-strips > .conn-strip { position: static; }
+.shell-strips > .approval-strip { margin: 0; max-width: 100%; align-self: stretch; }
