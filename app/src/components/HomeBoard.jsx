@@ -143,7 +143,7 @@ function TermLine({ item, onOpen }) {
  * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo·svc: 내 메모·서비스 봇 섹션(없으면 그리지 않음)
  */
 export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', onRetryRooms, online = null, approvals = [], activity = {}, failed = {}, terms = [],
-  memo = null, svc = null, asks = [], user = null, groups = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null }) {
+  memo = null, svc = null, asks = [], user = null, groups = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null }) {
   const { t } = useT();
   const [agents, reloadAgents] = useAgentRows();
   // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 방 목록·내 차례·서비스 봇(App 의 onRefresh)과 에이전트 줄·내 메모를 다시 읽어요(U-013).
@@ -187,6 +187,8 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
         {/* 요약 문장은 아래 숫자 카드와 같은 수라 화면에서는 빼고(시안 제안 승인), 화면 읽기에만 남겨요 */}
         <span className="sr-only">{t('home.board.sub', { ask: askN, wait: waits.agentTasks })}</span>
       </header>
+      {/* 창 전체 알림 띠(연결 띠·끄기 대기 등, U-017): 홈에서는 머리 바로 아래 흐름 속 한 곳 */}
+      {strips && <div className="shell-strips">{strips}</div>}
       <div className="board-scroll" ref={scrollRef}>
         <PullRefresh pull={pull} />
         <div className="board-grid">

@@ -116,7 +116,7 @@ function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onRe
   );
 }
 
-export default function HomeMemo({ onToast, switchingAccount = false }) {
+export default function HomeMemo({ onToast, switchingAccount = false, offline = false }) {
   const { t } = useT();
   const memos = useMemos(onToast);
   const [text, setText] = useState('');
@@ -147,7 +147,7 @@ export default function HomeMemo({ onToast, switchingAccount = false }) {
         <div className="memo-new">
           <MemoInput value={text} onChange={setText} onSave={add} placeholder={t('home.memo.placeholder')} label={t('home.memo.new')} busy={saving} />
           {/* [저장]은 글을 쓰면 나타나요(MX-014: 빈 칸 옆 흐린 주 단추가 늘 보였음). Enter 로도 저장 */}
-          {(text.trim() || saving) && <button type="button" className="btn primary memo-save" disabled={saving} onClick={add}>{t('common.save')}</button>}
+          {(text.trim() || saving) && <button type="button" className="btn primary memo-save" disabled={saving} aria-disabled={offline || undefined} title={offline ? t('misc.conn.needed') : undefined} onClick={offline ? undefined : add}>{t('common.save')}</button>}
         </div>
         {memos.list === null ? <div className="memo-empty" role="status"><LoadingText /></div>
           : memos.error && !shown.length ? <div className="memo-empty" role="alert">{memos.error} <button type="button" className="link-btn" onClick={memos.reload}>{t('common.retry')}</button></div>

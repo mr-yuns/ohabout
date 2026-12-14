@@ -65,7 +65,7 @@ test('알림 목록의 스레드: 숨기기는 이 Mac의 목록에만 적용되
   const { readKoSource } = await import('./koSource.mjs');
   const readFileSync = (url, enc) => readKoSource(url, enc);
   const src = readFileSync(new URL('../src/components/AlertsList.jsx', import.meta.url), 'utf8');
-  assert.match(src, /label="이 목록에서 숨기기" title="이 Mac의 목록에서 숨겨요\. 알림은 채널 설정을 따라요\."/);
+  assert.match(src, /label="이 목록에서 숨기기" title=\{offline \? '연결되면 할 수 있어요\.' : '이 Mac의 목록에서 숨겨요\. 알림은 채널 설정을 따라요\.'\}/);
   assert.match(readFileSync(new URL('../src/lib/useAlertSources.js', import.meta.url), 'utf8'), /toastRef\.current\?\.\('이 Mac의 목록에서 숨겼어요\. 답글을 달거나 멘션되면 다시 보여요\.'\);/);
   // 셋 다 비면 묶음 제목 없이 빈 상태 하나만(시안 nav.noti.empty)
   assert.match(src, /<b>처리할 일이 없어요<\/b>/);

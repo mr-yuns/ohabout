@@ -36,7 +36,7 @@ function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false
  */
 // svcAsks: 이 Mac 의 서비스 봇 실행기가 기다리는 "내 확인 필요"(설계안 7.7). 내 차례 묶음 맨 위에 두고, 누르면 그 봇의 홈 탭(onSvcAsk).
 // svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 여기서는 한 줄 요약만, 누르면 서비스 봇 화면의 외부 요청 목록(onSvcExt)에서 [무시]·[이번만 승인]을 해요(U-015, 결정 단추는 한 곳).
-export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExt, svcRoomTitle = () => '', onSvcAsk, onThread, unreadOnly = false, onRefresh = null }) {
+export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExt, svcRoomTitle = () => '', onSvcAsk, onThread, unreadOnly = false, onRefresh = null, offline = false }) {
   const { t } = useT();
   // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 내 차례·스레드·에이전트 새 답변·서비스 봇 확인을 다시 읽어요(U-013). 종 판과 알림 목록이 같은 것.
   const pull = usePullRefresh(onRefresh, { disabled: !onRefresh });
@@ -77,7 +77,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
               title={threadPreview(item, t) || t('alerts.list.noBody')}
               sub={[svcRoomTitle(item.roomId), t('alerts.list.newReplies', { n: item.unread, shown: item.unread > 99 ? '99+' : item.unread }), shortWhen(item.lastAt)].filter(Boolean).join(' · ')}
               onOpen={() => onThread(item)}
-              extra={<IconButton className="room-more" label={t('chat.threads.hide')} title={t('alerts.list.hideTip')} busyLabel={t('chat.threads.hiding')} onClick={() => threads.hide(item)}><Icon.Close size={14} /></IconButton>} />
+              extra={<IconButton className="room-more" label={t('chat.threads.hide')} title={offline ? t('misc.conn.needed') : t('alerts.list.hideTip')} aria-disabled={offline || undefined} busyLabel={t('chat.threads.hiding')} onClick={() => (offline ? undefined : threads.hide(item))}><Icon.Close size={14} /></IconButton>} />
           ))}
           {agents.length > 0 && <div className="side-label">{t('alerts.list.agents')}<span className="side-label-n">{agents.length}</span></div>}
           {agents.map((row) => (

@@ -37,7 +37,8 @@ function Panel({ anchor, alerts, count, onClose, onAll }) {
   return createPortal(
     <div className="alerts-pop" ref={ref} role="dialog" aria-label={t('alerts.bell.title')} style={{ top: Math.round(fresh.bottom + ALERTS_GAP), right: Math.round(window.innerWidth - fresh.right), width: ALERTS_W }}>
       <div className="alerts-head"><b>{t('alerts.bell.title')}</b>{shown > 0 && <span className="side-label-n">{shown > 99 ? '99+' : shown}</span>}<span className="grow" />
-        <IconButton label={t('nav.sort.readAll')} disabled={!readable || busy} busy={busy} busyLabel={t('alerts.bell.readAllBusy')} onClick={() => alerts.onReadAll?.()}><Icon.CheckAll size={15} /></IconButton>
+        {/* 끊긴 동안은 흐림 + 말풍선 '연결되면 할 수 있어요.'(U-017) */}
+        <IconButton label={t('nav.sort.readAll')} title={alerts.offline && readable ? t('misc.conn.needed') : undefined} disabled={!readable || busy} aria-disabled={(alerts.offline && readable) || undefined} busy={busy} busyLabel={t('alerts.bell.readAllBusy')} onClick={() => { if (!alerts.offline) alerts.onReadAll?.(); }}><Icon.CheckAll size={15} /></IconButton>
         <IconButton label={t('alerts.bell.filter')} aria-haspopup="menu" aria-expanded={!!filterBtn} active={!!filterBtn} onClick={(e) => setFilterBtn(filterBtn ? null : e.currentTarget)}><Icon.Filter size={15} /></IconButton>
       </div>
       {/* 내 차례 수와 한 줄 내역(lib/waitCounts.js, U-008): '내 차례 5 · 에이전트 승인 2 · 서비스 봇 확인 1 · 판정 2'. 결정은 줄을 눌러 그 자리에서 해요. */}

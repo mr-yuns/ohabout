@@ -433,6 +433,12 @@ export default function App() {
   // 다른 기기의 연결이 너무 많음(limited)은 사람이 할 일이 있어 띠가 뜨면 바로 주황으로 알려요. '' 이면 띠 없음.
   const connBand = useConnNotice(conn.status, true);
   const connStrip = connected || !connBand.shown ? '' : connBand.long || conn.reason === 'limited' ? 'long' : 'soft';
+  // 띠가 보일 만큼 끊겼다가 다시 붙으면 지금 보이는 칸(당기기로 등록된 목록·홈·알림)을 새로 읽어요(U-017, ⌘R 과 같은 refreshVisible).
+  const connWasDown = useRef(false);
+  useEffect(() => {
+    if (connStrip) connWasDown.current = true;
+    else if (connected && connWasDown.current) { connWasDown.current = false; refreshVisible(); }
+  }, [connStrip, connected]);
   // 오른쪽 보조 패널: 칸 하나에 [내 AI | 대화 정보] 탭 둘이에요(2026-11 사용자 결정: 머리 줄 단추도 하나, 처음 열면 내 AI 탭).
   // aiOpen·infoOpen 은 '칸이 열려 있고 그 탭을 고름'이라 늘 둘 중 하나만 참이에요. 열고 닫기·탭 고르기는 openSide 하나로만 해요.
   // (예전 저장값 panel·panelWidth 는 처음 값으로만 이어받고, 둘 다 열려 있던 값은 내 AI 탭으로 읽어요.)
@@ -3446,8 +3452,11 @@ export default function App() {
   const topStrip = quitStrip || storeStrip || approvalStrip || manageStrip || updateStrip || lateStrip ? <>{quitStrip}{storeStrip}{approvalStrip}{manageStrip}{updateStrip}{lateStrip}</> : null;
   // 창 전체 알림 띠(topStrip·연결 띠)는 한 곳에만: 실제 채팅(Room)이 보이면 그 카드 안, 아니면(에이전트만 보이거나, 두 책상에서 에이전트 쪽 포커스라 채팅 칸이 모두 미리보기,
   // 채팅 책상이 비어 있음) 에이전트 쪽 카드 안. 두 책상이 함께 보일 때 두 번 뜨지 않게.
-  const stripAt = stripPlace({ roomOpen: !!snap && !homeShown && (!!config.windowRoomId || snap.room.id === currentId), popout: !!config.windowRoomId, chatFocus: chatShown, chatShown: view.chat, deskShown: !!(agentShown ?? homeShown) }); // 에이전트 쪽(Home)이 실제로 보이는지(.home-workarea 의 hidden 과 같은 식)
+  // 홈 보드·서비스 봇 화면은 채팅·에이전트 책상을 숨기므로 띠를 그 화면 맨 위 한 곳에(U-017: 끊긴 채 옛 숫자만 보이지 않게).
+  const shellStripsOn = boardOn || (svc.enabled && list === 'svcbot');
+  const stripAt = shellStripsOn ? 'shell' : stripPlace({ roomOpen: !!snap && !homeShown && (!!config.windowRoomId || snap.room.id === currentId), popout: !!config.windowRoomId, chatFocus: chatShown, chatShown: view.chat, deskShown: !!(agentShown ?? homeShown) }); // 에이전트 쪽(Home)이 실제로 보이는지(.home-workarea 의 hidden 과 같은 식)
   const stripsInRoom = stripAt === 'room';
+  const shellStrips = stripAt === 'shell' && (topStrip || connStrip) ? <>{topStrip}{connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={reconnect} />}</> : null;
   // 채팅만 보이는데 실제 칸이 없음(열린 채팅 없음·불러오는 뼈대): 그 화면의 카드 안 같은 자리에(에이전트 책상이 숨어 있어 띠가 어디에도 안 보이지 않게)
   const chatStrips = stripAt === 'chat' && (topStrip || connStrip) ? <div className="chat-strips">{topStrip}{connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={reconnect} />}</div> : null;
   aiShownRef.current = showAi;
@@ -3866,7 +3875,7 @@ export default function App() {
   const refreshHome = () => Promise.all([loadRooms(), pullTurn(), svc.enabled ? svc.reload() : null]);
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
-    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: () => openSvc({ queueKind: 'ext' }), svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts, waits: turnWaits } : null;
+    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: () => openSvc({ queueKind: 'ext' }), offline: !connected, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts, waits: turnWaits } : null;
   return (
     <ConsentRooms.Provider value={{ rooms, spaces, active: snap?.room, spaceId: space?.id }}>
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
@@ -3902,14 +3911,14 @@ export default function App() {
       {/* 서비스 봇 화면(설계안 7.1~7.4): 둘째 칸 봇 목록 + 오른쪽 봇 자세히. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.svc-view, serviceBots.css). */}
       {botConsent.dialog}
       {svc.enabled && list === 'svcbot' && <ErrorBoundary key={JSON.stringify([config.serverUrl, user.id, sessionGen.current])} where="svcbots" className="sidebar-error"><ServiceBots svc={svc} user={user} view={svcView} onView={setSvcView} rooms={rooms} roomTitle={svcRoomTitle}
-        roomOk={svcRoomOk} onExtAct={svcExtAct} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
+        roomOk={svcRoomOk} onExtAct={svcExtAct} strips={shellStrips} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
         listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} onOpenSettings={() => setOverlay({ type: 'settings', tab: 'connections' })} /></ErrorBoundary>}
       {/* 홈 대시보드: 둘째 칸 목록 없이 오른쪽 전체. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). */}
       {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? tNow('nav.allWorkspaces') : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} online={connected ? online : null}
         approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat} onRefresh={refreshHome}
-        memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} onToast={notify} />}
+        memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}
         svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onToast={notify} /> : null}
-        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} groups={chatGroups} onRoomAction={roomAction} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
+        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} groups={chatGroups} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
         <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}

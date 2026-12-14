@@ -84,10 +84,10 @@ test('홈 내 메모: 맨 위 카드, Enter 저장·Shift+Enter 줄바꿈(한글
   assert.match(read('../src/lib/useMemoList.js'), /msg\?\.type === 'memo\.changed'/, '다른 기기에서 바뀌면 다시 읽음');
   assert.match(memo, /externalLinkProps\(p\.href, \(u\) => window\.room\.openExternal\(u\)\)/);
   const app = read('../src/App.jsx');
-  assert.ok(app.includes('memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} onToast={notify} />}'));
+  assert.ok(app.includes('memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}'));
   assert.ok(read('../../mobile/src/ui/Home.jsx').includes('<HomeMemo key={c.room.epoch}'));
   const board = read('../src/components/HomeBoard.jsx');
-  assert.ok(board.indexOf('board-stats') < board.indexOf('{memo}') && board.indexOf('{memo}') < board.indexOf('<BoardSection id="channel"'), '숫자 카드 다음 왼쪽 기둥 맨 위가 메모');
+  assert.ok(board.indexOf('board-stats') < board.indexOf('{memo}') && board.indexOf('{memo}') < board.indexOf('<BoardSection id="unread"'), '숫자 카드 다음 왼쪽 기둥 맨 위가 메모');
 });
 
 test('편집 중인 20번째 메모는 목록 밖으로 밀려도 새 판을 쓰고, 삭제 뒤에도 초안 행을 유지한다', () => {

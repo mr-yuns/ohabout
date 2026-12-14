@@ -9,6 +9,7 @@ export default {
     reconnecting: 'Reconnecting',
     checking: 'Checking connection',
     reconnect: 'Reconnect now',
+    needed: 'You can do this once you’re connected.',
   },
   find: {
     clear: 'Clear search',

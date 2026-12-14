@@ -604,3 +604,9 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .rpop-bulk { display: flex; justify-content: flex-end; padding: 0 8px 4px; }
 /* 끊긴 동안 줄을 세우는 보내기(MX-010): 강조색 대신 보조색 + 시계 */
 .send.ready.queued { background: var(--chip); border-color: var(--line); color: var(--ink-2); }
+
+/* ---------- 홈 보드·서비스 봇 화면의 창 전체 띠(U-017) ---------- 채팅·에이전트 책상이 숨는 화면이라 그 화면 맨 위 흐름 속 한 곳(연결 띠·끄기 대기 등) */
+.shell-strips { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 8px 6px 24px; }
+.svc-main > .shell-strips { padding: 8px 12px 0; }
+.shell-strips > .conn-strip { position: static; }
+.shell-strips > .approval-strip { margin: 0; max-width: 100%; align-self: stretch; }

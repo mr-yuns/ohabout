@@ -79,3 +79,18 @@ test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 F
   assert.match(pal, /action\('bookmarks', Icon\.Bookmark, undefined, 'nav\.list\.bookmarks'\)/);
   assert.match(src('App.jsx'), /bookmarks: \(\) => setOverlay\(\{ type: 'bookmarks' \}\)/);
 });
+
+test('U-017: 홈 보드·서비스 봇 화면에도 연결 띠가 한 곳(단추 하나), 끊긴 동안 서버 단추는 흐림 + 말풍선, 다시 붙으면 보이는 칸을 새로 읽어요', () => {
+  const app = src('App.jsx');
+  assert.match(app, /const shellStripsOn = boardOn \|\| \(svc\.enabled && list === 'svcbot'\);/);
+  assert.match(app, /const stripAt = shellStripsOn \? 'shell' : stripPlace\(\{/);
+  assert.match(app, /const shellStrips = stripAt === 'shell' && \(topStrip \|\| connStrip\) \? <>\{topStrip\}\{connStrip && <ConnStrip /);
+  assert.equal((app.match(/strips=\{shellStrips\}/g) || []).length, 2, '홈 보드·서비스 봇 화면');
+  assert.match(app, /else if \(connected && connWasDown\.current\) \{ connWasDown\.current = false; refreshVisible\(\); \}/);
+  assert.match(app, /offline: !connected,/);
+  assert.match(src('components/HomeBoard.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);
+  assert.match(src('components/ServiceBots.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);
+  for (const file of ['components/AlertsBell.jsx', 'components/AlertsList.jsx', 'components/HomeMemo.jsx']) assert.match(src(file), /t\('misc\.conn\.needed'\)/, file);
+  // 띠의 단추는 [지금 다시 연결] 하나
+  assert.equal((src('components/ConnStrip.jsx').match(/<BusyButton /g) || []).length, 1);
+});
