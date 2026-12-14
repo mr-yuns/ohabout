@@ -186,6 +186,8 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 /* 탭 제목은 두 화면(대화 .chat-tabs·에이전트 .desk-tabs) 모두 한 줄: 길면 탭 최대 너비(224px)에서 "…"로 줄이고, 전체 이름은 탭의 말풍선(title)과
    읽기 프로그램(단추 글자 그대로)으로 알 수 있습니다. 목록의 세션·폴더 이름은 여전히 줄여 쓰지 않습니다. */
 .desk-tab-group .desk-tab-name { flex: 0 1 auto; min-width: 0; line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+/* 미리보기 탭(U-060, 대화 화면 U-039 와 같음): 목록에서 그냥 누른 작업·봇. 다음에 누른 것이 이 자리를 바꿔 쓰고, 두 번 누르거나 글을 보내면 고정돼요. */
+.desk-tab-group.preview .desk-tab-name { font-style: italic; }
 /* 새 답변: 줄 끝 강조색 점 하나 + 제목 굵게(폰 에이전트 탭과 같은 모양). 점 크기는 내 차례·실패 점(.solo-status)과 같아요. */
 .solo-unread { flex: none; display: inline-block; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; background: var(--accent); }
 .solo-row:has(> .solo-row-end .solo-unread) .solo-row-name, [role="tab"]:has(> .solo-unread) .desk-tab-name { font-weight: 600; color: var(--ink); }

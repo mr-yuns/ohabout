@@ -245,10 +245,10 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   }}>
     <div className="session-desk-toolbar">
       <div ref={tabBarRef} className="desk-tabs" role="tablist" aria-label={t('session.desk.openTabs')} data-tab-drop-zone>
-        {tabs.map((tab, i) => <div key={tab.id} role="presentation" className={`desk-tab-group${selected === tab.id ? ' current' : panes.includes(tab.id) ? ' displayed' : ''}${tabArrival(tab.id) ? ' tab-enter' : ''}`} data-flip={tab.id}>
+        {tabs.map((tab, i) => <div key={tab.id} role="presentation" className={`desk-tab-group${selected === tab.id ? ' current' : panes.includes(tab.id) ? ' displayed' : ''}${desk.preview === tab.id ? ' preview' : ''}${tabArrival(tab.id) ? ' tab-enter' : ''}`} data-flip={tab.id}>
           <button type="button" role="tab" data-drag-source="tab" data-drag-kind="agent" data-drag-id={tab.id} data-drag-label={name(tab)} aria-selected={selected === tab.id} id={`desk-tab-${tab.id}`} aria-controls={`desk-view-${tab.id}`}
             title={[name(tab), statusOf(tab).state === 'turn' && tab.kind === 'chat' ? `${statusOf(tab).tip} (⌘⌥Y)` : (statusOf(tab).state === 'failed' || tab.kind === 'terminal') && statusOf(tab).tip, tab.cwd, i < 9 ? `⌘${i + 1}` : ''].filter(Boolean).join(' · ')} tabIndex={selected === tab.id || (!selected && i === 0) ? 0 : -1}
-            onClick={() => { desk.select(tab.id); focusDeskInput(); }} onKeyDown={e => focusTab(e, i)}>
+            onClick={() => { desk.select(tab.id); focusDeskInput(); }} onDoubleClick={desk.preview === tab.id ? () => desk.pin?.(tab.id) : undefined} onKeyDown={e => focusTab(e, i)}>
             {(tab.kind === 'terminal' || tab.kind === 'ended') ? <Icon.Terminal size={16} /> : tab.kind === 'new' || startTab(tab) ? <Icon.Plus size={16} /> : tabAgent(tab)
               ? <AgentIcon icon={agentIconOf(tabAgent(tab))} label={localAgentOf(tabAgent(tab))?.label || tabAgent(tab)} size={16} /> : <Icon.Chat size={16} />}
             <span className="desk-tab-name">{name(tab)}</span><SessionStatus status={statusOf(tab)} />

@@ -171,7 +171,8 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
         <button type="button" data-nav="row" data-key={row.key} data-drag-source={pick || (row.channel && !row.channel.workspace) ? undefined : 'list'} data-drag-kind="agent"
           data-drag-id={row.key} data-drag-label={name} data-compact={compact || undefined} className={`solo-row${compact ? ' compact' : ''}${active && !pick ? ' on' : ''}${row.channel ? ' linked' : ''}${pick ? ` picking pick-${pick}` : ''}`}
           aria-current={active && !pick ? 'true' : undefined} {...(pick ? { role: 'checkbox', 'aria-checked': pick === 'on', 'aria-disabled': pick === 'no' || undefined } : {})}
-          title={block || note || undefined} onClick={(e) => ev.current.pick(row, e)} onKeyDown={menuKey}>
+          title={block || note || undefined} onClick={(e) => ev.current.pick(row, e)} onKeyDown={menuKey}
+          onDoubleClick={pick ? undefined : () => ev.current.pin(row)} onAuxClick={pick ? undefined : (e) => { if (e.button === 1) { e.preventDefault(); ev.current.pick(row, e, true); } }}>
           {pick && <PickBox state={pick} />}
           {/* 플랫폼은 글자 배지 대신 아이콘 하나(설정 › 에이전트 연결과 같은 것). 이름은 말풍선으로. 칸 폭이 같아 제목이 같은 선에서 시작합니다. */}
           <span className={`solo-ai solo-ai-icon ${row.ai}`} title={providerLabel} aria-label={providerLabel}><AgentIcon icon={agentIconOf(row.ai)} label={providerLabel} size={15} /></span>
@@ -284,7 +285,7 @@ function ChipMenu({ chip, at, pinned, onClose, onPin, onSettings }) {
   );
 }
 
-export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
+export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onPinRow = null, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const { t } = useT();
   const [query, setQueryState] = useState(memo.query);
   const [agent, setAgent] = useState(memo.historyFilter);
@@ -495,12 +496,15 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   // 줄이 쓰는 처리 함수(ref 로 넘겨 줄마다 다시 그리지 않음)
   const ev = useRef({});
   ev.current = {
-    pick: (row, e) => {
+    pick: (row, e, pin = false) => {
       // 내용으로 찾은 세션: 그 세션을 열고 맞는 자리로 옮깁니다(대화 안 찾기에 찾는 말을 채움).
-      if (!picking) { const h = hits?.get(row.key); onJump?.(h ? { key: row.key, entryId: h.entryId, query: query.trim(), n: Date.now() } : null); return onPick(row); }
+      // 그냥 누르면 미리보기 탭, ⌘클릭·가운데 클릭(pin)은 고정 탭으로 열어요(U-060).
+      if (!picking) { const h = hits?.get(row.key); onJump?.(h ? { key: row.key, entryId: h.entryId, query: query.trim(), n: Date.now() } : null); return onPick(row, { pin: pin || !!(e?.metaKey || e?.ctrlKey) }); }
       setPicking((cur) => (e?.shiftKey ? pickRange(cur, row.key, order(), canPick) : pickToggle(cur, row.key, canPick)));
       return undefined;
     },
+    // 두 번 누르면 미리보기 탭을 고정 탭으로(U-060)
+    pin: (row) => { if (!picking) onPinRow?.(row.key); },
     menu: (row, where) => setMenu({ row, ...where }),
     rename: async (row, value, { blur = false } = {}) => {
       setRenaming('');
@@ -869,7 +873,14 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   const { t } = useT();
   const viewRef = useRef(null);
   const desk = useContext(TerminalContext);
-  const api = useMemo(() => soloAi(skey), [skey]);
+  // 글을 보내면(대화·끼어들기·셸) 그 작업의 미리보기 탭은 고정 탭이 돼요(U-060, lib/sessionDesk.js).
+  const pinRef = useRef(null);
+  pinRef.current = desk?.pin || null;
+  const api = useMemo(() => {
+    const base = soloAi(skey);
+    const pinned = (fn) => (...args) => { pinRef.current?.(skey); return fn(...args); };
+    return { ...base, chat: pinned(base.chat), steer: pinned(base.steer), shell: pinned(base.shell) };
+  }, [skey]);
   const log = useAiLog(api);
   const [info, setInfo] = useState(null);
   // 작업 정보 칸이 이 Mac 의 폴더에서 읽은 git 상태(SessionInfo readGit). 읽은 뒤에는 머리 줄 브랜치도 같은 값을 써서
@@ -1502,10 +1513,11 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const waiting = useMemo(() => waitingSessions(approvals), [approvals]);
   // 이어 열기 터미널(⌘⇧J)이 보낸 상태(OSC 7501): 세션 키 → 항목. 목록 줄에 대화 실행 상태와 같은 모양으로 보입니다.
   const termByKey = useMemo(() => resumeTerminalStatus(desk.tabs, desk.termStatus || {}), [desk.tabs, desk.termStatus]);
-  const open = (r) => {
+  // how: 목록에서 누른 방법(U-060). 그냥 누름은 미리보기 탭, how.pin(⌘클릭·가운데 클릭)은 고정 탭. how 가 없으면(다른 길) 지금처럼 고정 탭.
+  const open = (r, how = null) => {
     ++platformRequest.current;
-    if (desk.tabs.some((tab) => tab.id === r.key)) desk.select(r.key);
-    else desk.openChat(r.key);
+    if (desk.tabs.some((tab) => tab.id === r.key)) { desk.select(r.key); if (how?.pin) desk.pin?.(r.key); }
+    else desk.openChat(r.key, how && !how.pin ? { preview: true } : null);
     // 목록 줄을 누르면 포커스가 에이전트 책상으로(숨어 있었으면 작업 공간이 이 대화로 바뀜, lib/workspace.js).
     desk.activate?.();
     if (narrow) setListOpen(false);
@@ -1518,7 +1530,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
     return show();
   };
   // 채널 작업 공간 세션(channel.workspace)은 에이전트 탭으로 열어 이어 가요(서비스 봇 v2 PR 7). 옮기지 않은 옛 방 세션만 채널로 보내요.
-  const pick = r => r.channel && !r.channel.workspace ? onOpenAi(r.channel.roomId) : openListed(r, () => open(r));
+  const pick = (r, how = null) => r.channel && !r.channel.workspace ? onOpenAi(r.channel.roomId) : openListed(r, () => open(r, how));
   // 채널 작업 공간 탭(WorkspaceTab): 그 채널 범위의 진행·승인(App 의 방 진행·승인 요청)으로 그려요. 탭 줄·목록의 일하는 중도 그 진행으로 봐요.
   const workspaceTab = (tab, channel, focused) => <WorkspaceTab key={`ws-${tab.id}`} skey={tab.id} channel={channel} sessionAi={parseSolo(tab.id)?.ai || ''} rowName={(() => { const r = rows.find((x) => x.key === tab.id); return r ? sessionName(r) : ''; })()} activity={roomActivity[channel.roomId] || null}
     approvals={roomApprovals.filter((a) => a.roomId === channel.roomId)} approvalFocus={0} usageWarnAt={usageWarnAt} draftKey={draftKeyOf(tab.id)} focused={focused} onOpenAi={onOpenAi} onToast={onToast} />;
@@ -1649,7 +1661,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const stop = () => { setJob((cur) => (cur ? { ...cur, stopping: true } : cur)); window.room.soloManageStop().catch(() => {}); };
 
   // 에이전트 목록: 주 창은 둘째 칸 자리(listSlot)에 portal 로, 별도 창·자리가 없을 때는 예전처럼 이 화면 안 왼쪽에.
-  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi(undefined, lastAiScope)} onRefresh={({ silent } = {}) => (silent ? load(false, false, true) : Promise.all([readCheck(true), load(true, false, true, true), refreshAgentLimits()]))} resize={narrow ? null : listResize}
+  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onPinRow={(key) => desk.pin?.(key)} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi(undefined, lastAiScope)} onRefresh={({ silent } = {}) => (silent ? load(false, false, true) : Promise.all([readCheck(true), load(true, false, true, true), refreshAgentLimits()]))} resize={narrow ? null : listResize}
     onManage={manage} onStop={stop} onSessionAct={sessionAct} onSettings={onSettings} onToast={onToast} />;
 
   return (

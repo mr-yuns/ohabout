@@ -21,7 +21,7 @@ export function svcDropZone(state, pane, zone) {
   return edge(zoned) && chatLeaves(state).length >= SVC_MAX_PANES ? 'center' : zoned;
 }
 
-export function svcDesk(state, action) {
+function svcStep(state, action) {
   if (action.type === 'drop' && action.target) {
     const zone = svcDropZone(state, action.target.pane, action.target.zone);
     if (zone !== action.target.zone) return chatDesk(state, { ...action, target: { ...action.target, zone } });
@@ -32,6 +32,51 @@ export function svcDesk(state, action) {
     return chatLeaves(state).length >= SVC_MAX_PANES ? state : keepMax(state, chatDesk(state, action), action);
   }
   return chatDesk(state, action);
+}
+
+// 미리보기 탭(U-060, 대화 화면 U-039 와 같은 규칙): 목록에서 그냥 누른 봇은 칸의 미리보기 탭(pane.preview, 기울임 제목)으로 열리고,
+// 다음에 그냥 누른 봇이 그 탭 자리를 바꿔 써요. 두 번 누르기·⌘클릭·가운데 클릭·글 보내기·끌어 놓기는 고정 탭('pin', 'open' 의 pin)으로 만들어요.
+// 다른 길(알림·막대 등)로 연 봇은 지금처럼 고정 탭이에요. 미리보기 표시는 저장하지 않아요(되살린 탭은 고정).
+function withPreview(state, pid, preview) {
+  const pane = pid ? state.panes[pid] : null;
+  if (!pane) return state;
+  const live = preview != null && pane.tabs.includes(preview) ? preview : null;
+  if ((pane.preview ?? null) === live) return state;
+  const { preview: _drop, ...rest } = pane;
+  return { ...state, panes: { ...state.panes, [pid]: live == null ? rest : { ...rest, preview: live } } };
+}
+const pinRoom = (state, room) => {
+  const at = chatPaneOf(state, room);
+  return at && state.panes[at].preview === room ? withPreview(state, at, null) : state;
+};
+
+// 다른 연산 뒤에도 칸에 남은 미리보기 탭 표시는 그대로 둬요.
+function carry(before, after) {
+  let next = after;
+  if (after !== before) for (const [pid, pane] of Object.entries(before.panes)) if (pane.preview != null && next.panes[pid] && next.panes[pid].preview == null) next = withPreview(next, pid, pane.preview);
+  return next;
+}
+const step = (state, action) => carry(state, svcStep(state, action));
+
+export function svcDesk(state, action) {
+  if (action.type === 'pin') return pinRoom(state, action.room);
+  if (action.type === 'drop') return pinRoom(step(state, action), action.room);
+  if (action.type !== 'open') return step(state, action);
+  const { room } = action;
+  const plain = { type: 'open', room, ...(action.pane != null ? { pane: action.pane } : {}) };
+  if (!action.preview || action.pin || chatPaneOf(state, room)) {
+    const next = step(state, plain);
+    return action.pin ? pinRoom(next, room) : next;
+  }
+  if (!Number.isSafeInteger(room) || room <= 0) return state;
+  const pid = state.panes[action.pane] ? action.pane : state.focus;
+  const pane = state.panes[pid];
+  if (pane?.preview != null && pane.tabs.includes(pane.preview)) {
+    const tabs = pane.tabs.map((id) => (id === pane.preview ? room : id));
+    return { ...state, panes: { ...state.panes, [pid]: { ...pane, tabs, active: room, preview: room } }, focus: pid };
+  }
+  const next = step(state, plain);
+  return withPreview(next, chatPaneOf(next, room), room);
 }
 
 function keepMax(before, after) {

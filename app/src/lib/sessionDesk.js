@@ -22,6 +22,37 @@ function removePane(tree, path) {
   return replaceTreeAt(tree, parent, treeAt(tree, parent + sibling));
 }
 
+// 미리보기 탭(U-060, 대화 화면 U-039 와 같은 규칙): 목록에서 그냥 누른 작업은 미리보기 탭(state.preview, 기울임 제목)으로 열리고,
+// 다음에 그냥 누른 작업이 그 탭 자리를 바꿔 써요. 두 번 누르기·⌘클릭·가운데 클릭·글 보내기·이름 바꾸기·끌어 옮기기는 고정 탭('pin')으로 만들어요.
+// 다른 길(새 작업·이어 열기·알림 등)로 연 탭은 지금처럼 고정 탭이에요. 미리보기는 대화 탭(kind 'chat')만이고, 저장하지 않아요(되살린 탭은 고정).
+export function sessionDesk(state, action) {
+  const preview = state.preview ?? null;
+  const keep = (next, id = preview) => {
+    const live = id != null && next.tabs.some(t => t.id === id && t.kind === 'chat') ? id : null;
+    if ((next.preview ?? null) === live) return next;
+    if (live == null) { const { preview: _drop, ...rest } = next; return rest; }
+    return { ...next, preview: live };
+  };
+  const pinOf = id => (id != null && id === preview ? null : preview);
+  switch (action.type) {
+    case 'pin': return keep(state, pinOf(action.id));
+    case 'open': {
+      const tab = action.tab;
+      const opened = tab?.id && state.tabs.some(t => t.id === tab.id);
+      if (!action.preview || action.pin || tab?.kind !== 'chat' || opened) return keep(deskStep(state, action), action.pin ? pinOf(tab?.id) : preview);
+      const pane = state.panes[action.pane] === undefined ? state.activePane : action.pane;
+      const blank = state.tabs.some(t => t.id === state.panes[pane] && t.kind === 'new');
+      if (preview != null && !blank) {
+        const swapped = deskStep(state, { type: 'replace', id: preview, tab });
+        return keep(deskStep(swapped, { type: 'select', id: tab.id, pane }), tab.id);
+      }
+      return keep(deskStep(state, action), tab.id);
+    }
+    case 'renameChat': case 'reorder': case 'drop': return keep(deskStep(state, action), pinOf(action.id));
+    default: return keep(deskStep(state, action));
+  }
+}
+
 export function deskCloseTarget({ tabs, panes, activePane }) {
   if (!tabs.length) return 'window';
   return panes[activePane] ? 'tab' : 'pane';
@@ -76,7 +107,7 @@ function dropSession(state, tree, { id, source, target }) {
   return placed(next, result, treeLeaves(result).indexOf(id));
 }
 
-export function sessionDesk(state, action) {
+function deskStep(state, action) {
   const tree = deskTree(state);
   const pane = state.panes[action.pane] === undefined ? state.activePane : action.pane;
   switch (action.type) {
@@ -95,7 +126,7 @@ export function sessionDesk(state, action) {
       if (!tab?.id) return state;
       const blank = action.replaceBlank === undefined ? state.panes[pane] : action.replaceBlank;
       if (tab.kind !== 'new' && state.tabs.some(t => t.id === blank && t.kind === 'new')) {
-        return sessionDesk(state, { type: 'replace', id: blank, tab });
+        return deskStep(state, { type: 'replace', id: blank, tab });
       }
       const next = state.tabs.some(t => t.id === tab.id) ? state : { ...state, tabs: [...state.tabs, tab] };
       return showTab(next, tree, tab.id, pane);
@@ -117,7 +148,7 @@ export function sessionDesk(state, action) {
       }
       const hidden = state.tabs.find(t => t.kind === 'new' && t.ai === action.ai && !state.panes.includes(t.id));
       if (hidden) return showTab(state, tree, hidden.id, pane);
-      return sessionDesk(state, { type: 'open', pane, tab: { id: action.id, kind: 'new', ai: action.ai } });
+      return deskStep(state, { type: 'open', pane, tab: { id: action.id, kind: 'new', ai: action.ai } });
     }
     case 'focus':
       return pane === state.activePane ? state : { ...state, activePane: pane };
@@ -142,7 +173,7 @@ export function sessionDesk(state, action) {
     case 'replace': {
       if (!action.tab?.id || action.id === action.tab.id || !state.tabs.some(t => t.id === action.id)) return state;
       if (state.tabs.some(t => t.id === action.tab.id)) {
-        return sessionDesk(sessionDesk(state, { type: 'close', id: action.id }), { type: 'select', id: action.tab.id });
+        return deskStep(deskStep(state, { type: 'close', id: action.id }), { type: 'select', id: action.tab.id });
       }
       const next = { ...state, tabs: state.tabs.map(t => t.id === action.id ? action.tab : t) };
       const index = state.panes.indexOf(action.id);

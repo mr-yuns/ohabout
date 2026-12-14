@@ -77,7 +77,7 @@ test('3. ⌘⇧T: 보관한 대화만 막고, 폴더 문제는 그대로 열며,
   assert.match(reopen, /if \(info\.channel && !info\.channel\.workspace\) \{ dispatch\(\{ type: 'close', id: record\.tab\.id, forget: true \}\); onOpenAi\?\.\(info\.channel\.roomId\); return; \}/);
   assert.match(reopen, /dispatch\(\{ type: 'restoreClosed', record \}\);/);
   // 목록에서 누를 때와 같은 경로(옛 방 세션 → 채널의 작업 공간 창, 작업 공간 세션은 탭으로 다시 엶: 서비스 봇 v2 PR 7)
-  assert.match(src('src/components/Home.jsx'), /const pick = r => r\.channel && !r\.channel\.workspace \? onOpenAi\(r\.channel\.roomId\) : openListed\(r, \(\) => open\(r\)\);/);
+  assert.match(src('src/components/Home.jsx'), /const pick = \(r, how = null\) => r\.channel && !r\.channel\.workspace \? onOpenAi\(r\.channel\.roomId\) : openListed\(r, \(\) => open\(r, how\)\);/);
   assert.match(src('src/App.jsx'), /<TerminalWorkspace [^>]*onOpenAi=\{openAi\}/);
 });
 

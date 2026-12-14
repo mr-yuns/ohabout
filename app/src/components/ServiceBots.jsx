@@ -31,7 +31,7 @@ import { useT } from '../lib/i18n.jsx';
 // view: { botId, tab, focus } — 알림의 확인 필요 줄을 누르면 App 이 그 봇의 홈 탭으로 바꿔요.
 
 /** 둘째 칸: 봇 목록(설계안 7.2) */
-function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, toast }) {
+function BotList({ svc, sel, onSel, onOpen = null, onPin = null, onCreate, roomTitle, hidden, resize, now, toast }) {
   const { t } = useT();
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState(null);
@@ -70,7 +70,9 @@ function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, to
               return (
                 <button key={b.id} type="button" className={`svc-row${sel === b.id ? ' on' : ''}${b.state === 'paused' ? ' dim' : ''}`} aria-current={sel === b.id ? 'true' : undefined}
                   data-drag-source="list" data-drag-id={b.id} data-drag-kind="svcbot" data-drag-label={b.name}
-                  onClick={() => onSel(b.id)} onContextMenu={(e) => { e.preventDefault(); setMenu({ anchor: e.currentTarget, bot: b }); }}
+                  // 그냥 누르면 미리보기 탭, ⌘클릭·가운데 클릭은 고정 탭, 두 번 누르면 미리보기 탭을 고정(U-060)
+                  onClick={(e) => (onOpen ? onOpen(b.id, { pin: e.metaKey || e.ctrlKey }) : onSel(b.id))} onDoubleClick={() => onPin?.(b.id)}
+                  onAuxClick={(e) => { if (e.button === 1 && onOpen) { e.preventDefault(); onOpen(b.id, { pin: true }); } }} onContextMenu={(e) => { e.preventDefault(); setMenu({ anchor: e.currentTarget, bot: b }); }}
                   onKeyDown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); setMenu({ anchor: e.currentTarget, bot: b }); } }}>
                   <SvcAvatar bot={b} size={32} />
                   <span className="svc-row-text">
@@ -307,7 +309,7 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
       {TABS.filter((t) => t.id !== tab).map((t) => <div hidden role="tabpanel" id={`${tabId}-pane-${t.id}`} aria-labelledby={`${tabId}-tab-${t.id}`} key={t.id} />)}
       <div className={`svc-body svc-body-${tab}`} role="tabpanel" id={`${tabId}-pane-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} key={`${bot.id}:${tab}`}>
         {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} pull={pull} onRetryRun={() => runNow(bot, svc, toast, (extra) => onTab('settings', { section: 'general', ...extra }))} />}
-        {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} pull={pull} />}
+        {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} pull={pull} onSent={() => common.onPin?.(bot.id)} />}
         {tab === 'settings' && <ServiceBotSettingsHub bot={bot} svc={svc} view={common.view} onTab={onTab} now={now} common={common} pull={pull} />}
       </div>
       {deleting && <DeleteBot bot={deleting} svc={svc} toast={toast} onClose={() => setDeleting(null)} />}
@@ -336,9 +338,14 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
   const queue = view.queueKind != null;
   const prevActive = useRef(activeId);
   const picked = useRef(false);
+  const openHow = useRef(null); // 목록에서 누른 방법(U-060): { id, pin }. 다음 열기 한 번에만 써요.
   // 알림·막대에서 봇을 열면(view) 책상의 탭으로 열고, 책상에서 탭·칸을 바꾸면 view 가 따라와요(안에서 쓰는 곳: 알림의 확인 필요 줄 등).
   useEffect(() => {
-    if (view.botId != null && byId.has(view.botId) && !queue && activeId !== view.botId) act({ type: 'open', room: view.botId });
+    if (view.botId != null && byId.has(view.botId) && !queue && activeId !== view.botId) {
+      const how = openHow.current?.id === view.botId ? openHow.current : null;
+      act({ type: 'open', room: view.botId, ...(how ? { preview: !how.pin, pin: !!how.pin } : {}) });
+    }
+    openHow.current = null;
   }, [view, byId.size]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const was = prevActive.current;
@@ -374,7 +381,7 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
     setTabs((cur) => ({ ...cur, [id]: to.tab }));
     if (id === view.botId || id === activeId) onView({ botId: id, tab: to.tab, ...extra, ...(to.section ? { section: to.section, jump: Date.now() } : {}) });
   };
-  const common = { svc, rooms, roomTitle, onToast: toast, onOpenRoom, user, onOpenSettings };
+  const common = { svc, rooms, roomTitle, onToast: toast, onOpenRoom, user, onOpenSettings, onPin: (id) => act({ type: 'pin', room: id }) };
   const renderBot = (id) => {
     const bot = byId.get(id);
     if (!bot) return null;
@@ -385,7 +392,8 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
   const bot = byId.get(activeId) || null;
   return (
     <>
-      <BotList svc={svc} sel={queue ? null : bot?.id ?? null} onSel={(id, t = 'home', extra = {}) => onView({ botId: id, tab: t, ...extra })} onCreate={() => setCreate({})}
+      <BotList svc={svc} sel={queue ? null : bot?.id ?? null} onSel={(id, t = 'home', extra = {}) => onView({ botId: id, tab: t, ...extra })}
+        onOpen={(id, how) => { if (how.pin) act({ type: 'pin', room: id }); openHow.current = { id, pin: !!how.pin }; onView({ botId: id, tab: 'home' }); }} onPin={(id) => act({ type: 'pin', room: id })} onCreate={() => setCreate({})}
         roomTitle={roomTitle} hidden={listHidden} resize={listResize} now={now} toast={toast} />
       <main className={`svc-main${svc.bots && !queue && bots.length ? ' is-desk' : ''}`} aria-label={bot ? `${bot.name} · ${svcBotWord()}` : svcBotWord()}>
         <div className="svc-main-top drag" />
