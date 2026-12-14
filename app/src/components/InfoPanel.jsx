@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PaneBack from './PaneBack.jsx';
 import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
@@ -95,7 +97,7 @@ export function MyRoleRow({ room, me, onToast }) {
   );
 }
 
-export default function InfoPanel({ snap, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast }) {
+export default function InfoPanel({ snap, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
   const hidden = hiddenIds(useDecisionView(snap.room.id));
@@ -105,6 +107,12 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
   const [guideLong, setGuideLong] = useState(false); // 지침 전체를 펼쳤는지(길면 [더 보기])
   const scroll = useRef(null);
   const scrollFrame = useRef(0);
+  // 칸 맨 위에서 위로 더 당기면 구성원·파일·기록(이 대화)과 투표·게임, 작업 흐름을 한 번에 다시 읽어요(U-028). 보이던 내용은 그대로 두고, 실패하면 맨 위 한 줄.
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const pull = usePullRefresh(async () => {
+    await Promise.all([onReload(), hasFlow(snap.room) && onFlowReload ? Promise.resolve(onFlowReload()).catch(() => {}) : null]);
+    setRefreshNonce((n) => n + 1);
+  }, { scrollRef: scroll, staleMs: 0, disabled: !onReload });
   const { room, members, artifacts, decisions, messages, me } = snap;
   const [open, setOpen] = useState(() => readFolds(store(), room.id));
   const toggle = (k) => setOpen((o) => { const next = { ...o, [k]: !o[k] }; writeFolds(store(), room.id, next); return next; });
@@ -187,6 +195,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
         </nav>
       )}
       <div className="panel-scroll" ref={scroll}>
+        <PullRefresh pull={pull} />
         {feature && <ChannelWorkOverview snap={snap} connected={connected} waiting={waiting.filter(m => !m.locked && (m.meta?.title || m.body))} onOpen={onOpen} onJump={onJump} />}
         {/* 이 방의 참고 링크: 다섯 구역보다 위에 한 줄. 누르면 바로 열리고, 방 구성원은 연필 단추로 그 자리에서 고칩니다. */}
         {!dm && <LinkLine room={room} canEdit={!!snap.canEditGuide} onToast={onToast} />}
@@ -281,7 +290,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
 
         {/* 파일·링크: 이 Mac 에 받아 둔 메시지에서 모은 첨부와 링크. 참여한 채널만(검색과 같은 범위). 기본은 접힘(요약 "파일 3 · 링크 5"). */}
         {me && <ShelfSection room={room} version={shelfVersion} open={open.files} onToggle={() => toggle('files')} onOpenMessage={onOpenMessage} onToast={onToast} />}
-        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
+        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} refresh={refreshNonce} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
           meId={user.id} nameOf={(id) => (members || []).find((m) => m.userId === id)?.name || ''} />}
 
         {/* 기록: 산출물과 판정 기록. 기본은 접힘(요약 "산출물 2 · 판정 3"). */}
@@ -353,7 +362,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
 }
 
 // 대화 목록에 아직 열지 않은 이전 페이지도 방 구성원 권한으로 읽습니다.
-function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
+function ActivityCollectionSection({ roomId, refresh = 0, dm = null, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
   const { t } = useT();
   const [history, setHistory] = useState(null);
   const [problem, setProblem] = useState('');
@@ -410,6 +419,13 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
     return () => { generation.current += 1; pending.current = false; unsubscribe?.(); };
   }, [open, roomId, load]);
 
+  // 정보 칸을 당겨 새로 읽으면(refresh) 보이던 목록은 둔 채 최신 쪽을 다시 받아요.
+  const refreshed = useRef(refresh);
+  useEffect(() => {
+    if (refreshed.current === refresh) return;
+    refreshed.current = refresh;
+    if (open) void load(null);
+  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // 대화방 게임은 서버 목록(GET /games)으로 오래된 것도 찾아요. 불러온 글에 없는 카드는 글 하나씩 받아 제목을 풀어요(20개까지).
   const [olderGames, setOlderGames] = useState([]);
   useEffect(() => {
@@ -422,7 +438,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
       if (alive) setOlderGames(got.filter(Boolean));
     }).catch(() => {});
     return () => { alive = false; };
-  }, [open, denied, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, denied, roomId, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => {
     if (denied) return [];
     const merged = new Map([...olderGames, ...(history?.messages || [])].map(message => [message.id, message]));

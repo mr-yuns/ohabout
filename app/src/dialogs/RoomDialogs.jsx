@@ -26,6 +26,8 @@ import PeoplePicker from '../components/PeoplePicker.jsx';
 import InviteLinkForm from './InviteLinkForm.jsx';
 import { groupDefaultName } from '../lib/people.js';
 import { useT } from '../lib/i18n.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from '../components/PullRefresh.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
@@ -676,6 +678,12 @@ export function BrowseChannelsDialog({ space: viewing, spaces = [], onClose, onJ
       .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult(e?.code === 'not_found' ? { old: true } : { error: failure(e, 'room.browse.loadFailed') })); // 이 경로가 없는 예전 서버
     return () => { alive = false; };
   }, [spaceId, attempt]);
+  // 목록 맨 위에서 위로 더 당기면 다시 읽어요(U-028). 보이던 목록은 그대로 두고, 실패하면 맨 위 한 줄.
+  const listRef = useRef(null);
+  const pull = usePullRefresh(async () => {
+    const r = await window.room.api('GET', `/api/spaces/${spaceId}/public-rooms`);
+    setResult({ rooms: r.rooms || [] });
+  }, { scrollRef: listRef, staleMs: 0, disabled: !spaceId || !result?.rooms });
   const needle = q.trim().toLowerCase();
   const list = (result?.rooms || []).filter((r) => !needle || `${r.title} ${r.description || ''}`.toLowerCase().includes(needle));
   async function join(r) {
@@ -698,7 +706,8 @@ export function BrowseChannelsDialog({ space: viewing, spaces = [], onClose, onJ
       <div className="user-search">
         <div className="search-field"><Icon.Search size={16} /><input autoFocus value={q} placeholder={t('room.browse.searchPh')} onChange={(e) => setQ(e.target.value)} aria-label={t('room.browse.search')} /></div>
         {result?.error && <ErrorLine text={failureText(t, result.error)} onRetry={() => setAttempt((n) => n + 1)} />}
-        <ul className="user-list browse-list" aria-busy={!result}>
+        <PullRefresh pull={pull} />
+        <ul ref={listRef} className="user-list browse-list" aria-busy={!result}>
           {list.map((r) => (
             <li key={r.id}>
               <RoomTile id={r.id} title={r.title} size={28} />

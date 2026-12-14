@@ -18,6 +18,8 @@ import { onListAnimEnd, useFlip } from '../lib/listMotion.js';
 import { useArrivals } from '../lib/arrivals.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from './PullRefresh.jsx';
 
 // 즐겨찾는 그룹: 목록 맨 위 칩 줄(전체 · ☆ 이름 · 안 읽은 수 · +). 누르면 그 그룹의 방만 보이고, 고른 칩을 다시 누르거나 '전체'를 누르면 전체로 돌아갑니다.
 // 채널 목록과 다이렉트 메시지 목록에 따로 보이고(lib/navLists.js groupsForList), 각 목록에서는 그 종류의 방만 세고 보여요(kind: 'channel' | 'dm').
@@ -143,7 +145,7 @@ function AgentWaitRow({ item, onOpen }) {
  * list 가 바뀌어도 이 요소(aside.sidebar)·머리 줄·찾기 칸은 그대로이고 제목 글자와 아래 목록만 바뀌어요(lib/listSwap.js).
  * 묶음 순서는 키보드 이동(lib/roomNav.js sidebarOrder)과 같아요.
  */
-export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
+export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, onRefreshRooms = null, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null, quick = null }) {
   const { t } = useT();
@@ -218,6 +220,8 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 모두 읽음으로 표시: 지금 보이는 범위(고른 워크스페이스·그 목록·즐겨찾는 그룹)의 안 읽은 방(lib/roomSort.js)
   const unreadIds = readAllTargets(list === 'home' ? home.unread : groupSel ? inGroupRooms : ofKind);
   const loadingRows = roomsLoad === 'loading' && joined.length === 0;
+  // 목록 맨 위에서 위로 더 당기면 방 목록·워크스페이스를 다시 읽어요(U-028). 알림 목록은 자기 당기기를 따로 가져요. 실패하면 보이던 목록은 두고 맨 위 한 줄.
+  const pull = usePullRefresh(async () => { await onRefreshRooms(); }, { scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms || list === 'alerts' || loadingRows });
   const failedRows = roomsLoad === 'failed' && joined.length === 0;
 
   // 막대로 다른 목록에서 바꿔 왔으면 머리 글자·찾기 칸 글자만 겹쳐 흐리고 아래 내용이 올라와요(lib/listSwap.js, 머리 줄·단추·찾기 칸 테두리는 그대로).
@@ -374,6 +378,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       )}
 
       <div className="room-list" ref={listRef} onMouseEnter={() => setFrozen(sorted.map((r) => r.id))} onMouseLeave={() => setFrozen(null)}>
+        {list !== 'alerts' && <PullRefresh pull={pull} />}
         {body}
       </div>
 

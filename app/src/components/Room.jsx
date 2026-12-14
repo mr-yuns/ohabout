@@ -5,6 +5,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { FOUND_MS } from '../lib/motion.js';
 import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
 import ConnStrip from './ConnStrip.jsx';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, NewDot, RoomTile, useEscape } from '../ui.jsx';
 import { LINE_DOT } from '../lib/flow.js';
@@ -421,6 +423,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
   // 글 고르기(고르기 모드): { ids, anchor, notice }. 방을 옮기면 이 화면이 새로 그려져 끝납니다. Esc 로도 끝납니다.
   const [pick, setPick] = useState(null);
+  // 최신 끝(맨 아래)에서 아래로 더 내리면 이 대화를 제자리에서 다시 읽어요(U-028, ⌘R 등록부에도 들어가요). 예전 범위를 보는 중이면 맨 아래는 '다음 글 불러오기'라 끕니다.
+  const pull = usePullRefresh(async () => { await onReloadRoom(); }, { scrollRef: thread, edge: 'bottom', staleMs: 0, disabled: !onReloadRoom || !!snap.hasNewer || !!pick });
   const [quoteReq, setQuoteReq] = useState(null); // 입력칸에 넘길 고른 글 { quotes, nonce } (사람에게 질문)
   const [replyTo, setReplyTo] = useState(null); // 본문 답장 대상. 방별 Composer 초안과 함께 보존합니다.
   const [botAsk, setBotAsk] = useState(null); // [봇에게 묻기]: 그 메시지를 인용 답장으로 걸고 입력칸 앞에 @내 봇 을 넣으라는 요청 { nonce, reply }
@@ -961,6 +965,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             const followsTarget = !!replyId && above?.type !== 'day' && above?.type !== 'new' && above?.type !== 'held' && above?.m?.id === replyId;
             return <Message key={it.key} followsTarget={followsTarget} m={it.m} grouped={it.grouped} stamp={it.stamp} replyDepth={partialIds && !partialIds.has(replyTargetId(it.m)) ? 0 : it.replyDepth} flash={it.m.id != null && flashId === it.m.id} qstate={qstates.get(it.m.id) || null} quoted={quoted} pinned={pinned.has(it.m.id)} pinMark={!showBar} ctx={ctx} editNow={editReq && editReq.id === it.m.id ? editReq.nonce : 0} pick={mark} />;
           })}
+          <PullRefresh pull={pull} />
         </div>
       </div>
 
