@@ -72,7 +72,8 @@ test('3. @멘션·/명령 목록: 입력칸은 콤보 상자, 후보마다 id, �
   assert.match(composer, /const listId = useId\(\);/);
   assert.match(composer, /<div className="mention-list slash-list" id=\{listId\} role="listbox" aria-label="명령">/);
   assert.match(composer, /<div className="mention-list" id=\{listId\} role="listbox" aria-label="멘션할 사람">/);
-  assert.equal((composer.match(/id=\{optionId\(i\)\} tabIndex=\{-1\} role="option"/g) || []).length, 2);
+  // 명령 줄 · 채널 봇 매크로 줄(같은 / 목록) · 멘션 줄
+  assert.equal((composer.match(/id=\{optionId\(i\)\} tabIndex=\{-1\} role="option"/g) || []).length, 3);
   assert.match(composer, /const activeOption = slashOpen \? optionId\(Math\.min\(pick, commands\.length - 1\)\) : mentionOpen \? optionId\(Math\.min\(pick, candidates\.length - 1\)\) : undefined;/);
 });
 

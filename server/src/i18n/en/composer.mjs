@@ -32,6 +32,14 @@ export default {
   emoji: 'Emoji',
   commands: 'Commands',
   footSelect: 'Enter to select · Esc to close',
+  // Channel bot macros (/ list, app/src/lib/roomMacros.js)
+  macros: 'Channel bot macros',
+  macro: {
+    botOff: 'Your bot is off',
+    botResting: 'Your bot is resting right now',
+    needsBot: 'Your bot runs this macro. Select it again when your bot can be called.',
+    offline: 'You can send macros once you are connected to the server.',
+  },
   pickPeople: 'People to mention',
   footMention: 'Enter to mention',
   footMentionAsk: 'Enter to mention · Shift+Enter to ask',

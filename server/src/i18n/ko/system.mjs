@@ -15,6 +15,12 @@ const left = (p) => `${p.owner ? `${p.owner} 님이 나가서 ` : ''}서비스 �
 const named = (f) => (p) => `${p.name} 님이 ${f(p)}`;
 const stage = (p) => `진행 단계를 ‘${p.label}’${toward(p.label)} 넘겼어요.`;
 
+// 채널 봇 글(core/systemText.mjs roomBotParts): {bot} 관리자가 정한 봇 이름(비면 '채널 봇'), {name} 들어온·나간·부른 사람 이름들, {text} 관리자가 쓴 문구(이름·채널을 채운 글).
+// 문구를 열 수 없으면(text 가 빔) event 로 기본 문구를 그려요.
+const roomBotName = (p) => String(p.bot || '').trim() || '채널 봇';
+const roomBotWho = (p) => String(p.name || '').trim() || '누군가';
+const roomBotText = (p) => p.text || (p.event === 'join' ? `${roomBotWho(p)}님, 환영해요!` : p.event === 'leave' ? `${roomBotWho(p)}님이 나갔어요.` : '매크로 내용을 열 수 없어요.');
+
 export default {
   memberJoin: { named: '{name} 님이 채널에 들어왔어요.', plain: '채널에 들어왔어요.' },
   memberLeave: { named: '{name} 님이 채널에서 나갔어요.', plain: '채널에서 나갔어요.' },
@@ -54,6 +60,14 @@ export default {
     removeOwn: { named: named(removeOwn), plain: removeOwn },
     removeOf: { named: named(removeOf), plain: removeOf },
     left: { named: left, plain: left }, // 이 줄은 나간 사람(주인) 이름이 이미 들어 있어 글쓴이 이름을 또 붙이지 않아요(예전에는 "다나 님이 모아 님이 나가서 …"처럼 두 번 나왔어요)
+  },
+  roomBot: {
+    name: '채널 봇',
+    names: (p) => [].concat(p.names ?? []).join(', '),
+    thisChannel: '이 채널',
+    text: roomBotText,
+    said: (p) => `${roomBotName(p)}: ${roomBotText(p)}`,
+    macroBy: '{name}님의 /{macro}',
   },
   // 서버가 남긴 본문 그대로(어떤 줄인지 모르는 글). {text}는 저장된 본문이에요.
   unknown: { named: '{name} 님이 {text}' },

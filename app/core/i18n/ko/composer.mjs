@@ -37,6 +37,14 @@ export default {
   emoji: '이모지',
   commands: '명령',
   footSelect: 'Enter 선택 · Esc 닫기',
+  // 채널 봇 매크로(/ 목록, app/src/lib/roomMacros.js)
+  macros: '채널 봇 매크로',
+  macro: {
+    botOff: '내 봇이 꺼져 있어요',
+    botResting: '내 봇이 지금 쉬고 있어요',
+    needsBot: '이 매크로는 내 봇이 맡아요. 내 봇을 부를 수 있을 때 다시 선택해 주세요.',
+    offline: '서버에 연결되면 매크로를 보낼 수 있어요.',
+  },
   pickPeople: '멘션할 사람',
   footMention: 'Enter 멘션',
   footMentionAsk: 'Enter 멘션 · Shift+Enter 질문하기',

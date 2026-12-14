@@ -5,6 +5,12 @@ const bot = (p) => String(p.bot || '').trim() || 'Service bot';
 const prev = (p) => String(p.prev || '').trim() || 'Service bot';
 const left = (p) => (p.owner ? `${p.owner} left, so the service bot "${bot(p)}" was removed too.` : `The service bot "${bot(p)}" was removed too.`);
 
+// Channel bot posts (core/systemText.mjs roomBotParts): {bot} the bot name set by a manager (empty means 'Channel bot'), {name} the people who joined, left or called it, {text} the manager's message with the name and channel filled in.
+// When the message can't be opened (text is empty), the default line for the event is shown.
+const roomBotName = (p) => String(p.bot || '').trim() || 'Channel bot';
+const roomBotWho = (p) => String(p.name || '').trim() || 'Someone';
+const roomBotText = (p) => p.text || (p.event === 'join' ? `Welcome, ${roomBotWho(p)}!` : p.event === 'leave' ? `${roomBotWho(p)} left.` : "Couldn't open this macro's content.");
+
 export default {
   memberJoin: { named: '{name} joined the channel.', plain: 'Joined the channel.' },
   memberLeave: { named: '{name} left the channel.', plain: 'Left the channel.' },
@@ -46,6 +52,14 @@ export default {
     removeOf: { named: (p) => `${p.name} removed ${p.owner}'s service bot "${bot(p)}".`, plain: (p) => `Removed ${p.owner}'s service bot "${bot(p)}".` },
     // The line already names the owner who left, so the person's name is not repeated.
     left: { named: left, plain: left },
+  },
+  roomBot: {
+    name: 'Channel bot',
+    names: (p, h) => h.list([].concat(p.names ?? [])),
+    thisChannel: 'this channel',
+    text: roomBotText,
+    said: (p) => `${roomBotName(p)}: ${roomBotText(p)}`,
+    macroBy: "{name}'s /{macro}",
   },
   // A line the app cannot match (another server version, or an event this app does not render yet), shown as stored; the stored body is not translated and gets no name glued on.
   unknown: { named: (p) => p.text },

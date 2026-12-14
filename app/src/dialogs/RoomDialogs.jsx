@@ -11,6 +11,7 @@ import { roleLabel, roleText, roomStages, sameStages, spaceStages, stageRoles, S
 import { createBlockReason } from '../lib/createBlock.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { FlowSwitch } from '../components/FlowPanel.jsx';
+import RoomBotSection from '../components/RoomBotSettings.jsx';
 import { PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
 import { linkHint, LinkInput } from '../components/RoomLink.jsx';
 import { cleanLinks } from '../lib/roomLink.js';
@@ -518,6 +519,8 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
         hint={canGuide ? undefined : t('room.dlg.guideMembersOnly')}>
         <GuideEditor id="rs-guide" onLoadingChange={setGuideLoading} value={aiGuide} onChange={setAiGuide} disabled={!canGuide || guideField.base === null} placeholder={guideExample(t, 'feature')} />
       </Field>
+      {/* 채널 봇(채널마다 하나, components/RoomBotSettings.jsx): 봇 지침 바로 아래. 칸마다 바로 저장해요. 다이렉트 메시지에는 없어요. */}
+      {!room.dm && <RoomBotSection roomId={room.id} />}
       {hasContext && (
         <div className="set-row">
           <div>

@@ -40,7 +40,7 @@ import { useTimers } from '../lib/timers.js';
 import MentionList from './MentionList.jsx';
 import { mentionsMe } from '../lib/mentions.js';
 import { toWire } from '../lib/listInput.js';
-import { systemRef } from '../../core/systemText.mjs';
+import { roomBotPost, systemRef } from '../../core/systemText.mjs';
 import { messageText } from '../../core/l10n.mjs';
 import { flowDoneNote } from '../lib/flow.js';
 import { cachedLoad } from '../lib/previewCache.js';
@@ -1091,6 +1091,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
       </EventLine>
     );
   }
+  if (m.kind === 'system' && m.meta?.event === 'room_bot') return <RoomBotPost m={m} ctx={ctx} flash={flash} />;
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄(들어옴·나감, 봇 지침·링크·단계·설정 바뀜). 글은 core/systemText.mjs 가 meta.event 로 다시 만들고,
     // 옛 방에 저장된 옛 문구(방·채널·대화 시절)도 지금 문구로 바꿔 보여요(폰과 같은 규칙).
@@ -1463,6 +1464,33 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     {waitingBotIds(m, members).map((id) => <BotWaitRow key={`wait-${id}`} id={id} message={m} members={members} />)}
     {report && createPortal(<ReportDialog target={report} onClose={() => setReport(null)} onToast={ctx.onToast} />, document.body)}
   </>);
+}
+
+/**
+ * 채널 봇 글(server/src/roomBot.js, kind 'system' · meta.event 'room_bot'): 봇 얼굴 · 봇 이름 · 문구. 폰 Message.jsx 와 같은 글(core/systemText.mjs roomBotPost).
+ * 문구의 {name}·{channel} 은 들어온·나간·부른 사람과 채널 이름으로 채우고, 열 수 없으면 기본 문구예요. 매크로 답은 부른 글로 가는 작은 표시를 붙여요.
+ */
+function RoomBotPost({ m, ctx, flash }) {
+  const { t } = useT();
+  const post = roomBotPost(m, t, { channel: ctx.roomTitle });
+  return (
+    <div className={`msg theirs stamp room-bot-post${flash ? ' flash' : ''}`} data-mid={m.id ?? undefined}>
+      <div className="msg-gutter"><Avatar ai name={post.botName} /></div>
+      <div className="msg-main">
+        <div className="msg-head">
+          <span className="msg-name">{post.botName}</span>
+          {post.named && <span className="msg-role">{t('room.bot.title')}</span>}
+          {post.event === 'macro' && post.macro && (post.replyTo && ctx.onJump
+            ? <button type="button" className="msg-request room-bot-call" onClick={() => ctx.onJump(post.replyTo)}>{t('system.roomBot.macroBy', { name: post.caller, macro: post.macro })}</button>
+            : <span className="msg-request">{t('system.roomBot.macroBy', { name: post.caller, macro: post.macro })}</span>)}
+          <span className="msg-time">{clock(m.createdAt)}</span>
+        </div>
+        <div className="msg-clip">
+          <Markdown text={post.text} names={ctx.names} me={ctx.user?.name} className="msg-body selectable" />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // 마우스로 누른 동작 단추는 실행 뒤 포커스를 풀어 단추 창이 마우스를 따라 사라지게 합니다(키보드 조작이면 그대로).

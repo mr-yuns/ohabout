@@ -37,6 +37,7 @@ import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '..
 import { messageText, previewFields } from '../../core/l10n.mjs';
 import { mentionRole } from './MentionList.jsx';
 import { svcMentionCandidates, svcMentionRole, svcMentionsOf } from '../lib/serviceBots.js';
+import { keepMacroPick, myBotForMacro, roomMacroCandidates, roomMacroInsert, roomMacroOf, roomMacroPick, roomMacroRole, withRoomMacro } from '../lib/roomMacros.js';
 
 import TargetMenu from './TargetMenu.jsx';
 import ScheduleDialog, { ScheduledListDialog } from '../dialogs/ScheduleDialog.jsx';
@@ -102,7 +103,7 @@ function flySend(btn) {
   btn.addEventListener('animationend', end);
 }
 
-export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [] }) {
+export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null }) {
   const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
@@ -176,9 +177,12 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const picker = useRef(null);
   const picked = useRef([]); // 자동완성에서 고른 사람들 { userId, name }
   const pickedAi = useRef(first.current?.pickedAi || []);
+  // / 목록에서 선택한 채널 봇 매크로 { item, rev, name, mode }(lib/roomMacros.js). 맨 앞 "/이름" 을 고치면 버려요(다시 손으로 쳐도 되살아나지 않음).
+  const pickedMacro = useRef(first.current?.roomMacro || null);
   const beforeEdit = useRef(null);
   function updateDraftText(next, edit = null) {
     pickedAi.current = moveAiPicks(text, next, pickedAi.current, edit);
+    pickedMacro.current = keepMacroPick(next, pickedMacro.current);
     setMentionError('');
     setRewriteError(''); // 글을 고치면 지난 다듬기 오류는 지웁니다.
     if (!next.trim()) openedSeq.current = null; // 다 지우고 새로 쓰는 글은 목록에서 꺼낸 글이 아닙니다.
@@ -220,6 +224,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     setMaybeSent(loadDraft(maybeSentKey(draftKey)) === '1');
     picked.current = mem?.picked || [];
     pickedAi.current = mem?.pickedAi || [];
+    pickedMacro.current = mem?.roomMacro || null;
     beforeEdit.current = null;
     setMentionError('');
     setAsking(!!mem?.asking);
@@ -257,7 +262,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   }, [draftKey]);
   useEffect(() => {
     if (restoring.current) { restoring.current = false; return; }
-    composerMemo.save(draftKey, { asking, targets, due, needsDecision, decisionKind, picked: picked.current, pickedAi: pickedAi.current, quotes, replyTo: reply, questionClientId: questionClientId.current });
+    composerMemo.save(draftKey, { asking, targets, due, needsDecision, decisionKind, picked: picked.current, pickedAi: pickedAi.current, roomMacro: pickedMacro.current, quotes, replyTo: reply, questionClientId: questionClientId.current });
     const id = reply?.id || null;
     if (storedReply.current !== id) {
       saveReplyTarget(draftKey, reply);
@@ -426,7 +431,11 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   // 질문은 방 입력칸에서만 합니다(스레드 댓글에는 질문·단축어가 없음).
   // 채널 입력칸의 명령: /질문·/판정·/게임 + 게임 이름(/돌림판·/주사위)
-  const commands = slash && !threadMode ? matchSlash(slash.query, CHANNEL_COMMANDS) : [];
+  // 이어서 이 채널의 채널 봇 매크로(/이름, 채널 본문의 일반 글에서만: 다이렉트 메시지·스레드·질문에는 없음, 봇이 꺼져 있으면 없음).
+  // 에이전트 매크로는 내 봇이 맡아요: 내 봇이 꺼져 있거나 쉬는 중이면 흐리게 + 까닭(@ 목록의 봇 후보와 같은 규칙).
+  const myBot = myBotForMacro(members.find((m) => m.userId === user.id));
+  const macros = slash && !threadMode && !dm && !asking ? roomMacroCandidates(roomBot, slash.query, myBot) : [];
+  const commands = slash && !threadMode ? [...matchSlash(slash.query, CHANNEL_COMMANDS), ...macros] : [];
   const slashOpen = commands.length > 0;
 
   function refreshMention(el) {
@@ -482,6 +491,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   // "/질문", "/판정" 을 골랐을 때: 명령 글자를 지우고 질문 모드를 켭니다.
   function runSlash(command, rest = stripSlash(text)) {
+    if (command.roomMacro) { applyMacro(command); return; }
     // /게임: 친 글자를 지우고 게임 고르기 창을 열어요(질문 모드는 켜지 않음).
     if (command.id === 'game') {
       updateDraftText(rest);
@@ -503,6 +513,22 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     setNeedsDecision(command.id === 'decide'); // /질문은 판정 없이, /판정은 판정 필요를 켜고 시작합니다.
     startAsking(rest);
     requestAnimationFrame(() => { const el = input.current; if (el) { el.focus(); el.setSelectionRange(0, 0); } });
+  }
+
+  // 채널 봇 매크로를 선택했을 때: 맨 앞 낱말을 "/이름 " 으로 바꾸고 선택한 매크로를 기억해요(보낼 때 meta.roomMacro, 서버가 다시 확인).
+  function applyMacro(c) {
+    if (!c.canUse) { setMentionError(t('composer.macro.needsBot')); return; }
+    const el = input.current;
+    const next = roomMacroInsert(text, c.name);
+    updateDraftText(next.text);
+    pickedMacro.current = roomMacroPick(c);
+    setSlash(null);
+    setMention(null);
+    requestAnimationFrame(() => {
+      if (!el || input.current !== el || el.value !== next.text) return;
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
   }
 
   // /돌림판 김밥, 라멘 → 설정 창 없이 바로 돌림판(항목이 2개 미만이면 채운 설정 창), /주사위 [제목] → 혼자 바로 굴림(design.md 2.1·2.2)
@@ -676,6 +702,11 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     const svc = asking ? { ids: [], error: '' } : svcMentionsOf(text, svcBots, members);
     if (svc.error) { stop(svc.error); return; }
     if (svc.ids.length && !connected) { stop(t('composer.svcOffline')); return; }
+    // / 목록에서 선택한 채널 봇 매크로(meta.roomMacro): 글이 아직 그 "/이름" 으로 시작하고 매크로가 그대로 있을 때만 붙여요.
+    // 에이전트 매크로는 내 봇을 함께 불러요(aiMentions 에 나). 내 봇을 부를 수 없으면 보내지 않고 까닭을 보여요.
+    const macro = !threadMode && !dm && !asking ? roomMacroOf(text, pickedMacro.current, roomBot) : null;
+    if (macro && !connected) { stop(t('composer.macro.offline')); return; }
+    if (macro?.rev !== undefined && !myBot.ok) { stop(t('composer.macro.needsBot')); return; }
     // 기한은 보내는 이 순간의 날짜로 다시 계산합니다. 그사이 자정을 넘겨 이미 지난 기한이면 보내지 않고 다시 고르게 합니다.
     setMinDay(dateInputValue(new Date()));
     if (asking && needsDecision && duePassed(due)) { setDueError(duePassedNote()); return; }
@@ -705,7 +736,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       }
       : { kind: 'chat', body: wireBody, mentions, files: files.map((f) => f.id), ...(threadMode && alsoChannel ? { alsoChannel: true } : {}),
         ...(threadMode ? directReplyBasis(threadRoot, user.id) : reply?.basis),
-        meta: { ...(mentionAll ? { mentionAll: true } : {}), ...(aiMentions.length ? { aiMentions: [...new Set(aiMentions)] } : {}), ...(svc.ids.length ? { svcMentions: svc.ids } : {}), ...(reply ? { replyTo: reply.id } : {}) } };
+        meta: withRoomMacro({ ...(mentionAll ? { mentionAll: true } : {}), ...(aiMentions.length ? { aiMentions: [...new Set(aiMentions)] } : {}), ...(svc.ids.length ? { svcMentions: svc.ids } : {}), ...(reply ? { replyTo: reply.id } : {}) }, macro, user.id) };
     if (asking) composerMemo.save(draftKey, { asking, targets, due, needsDecision, decisionKind, picked: picked.current, pickedAi: pickedAi.current, quotes, replyTo: reply, questionClientId: payload.clientId });
     setBusy(true);
     sending.current = true;
@@ -714,6 +745,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     textRef.current = '';
     const sentPicks = pickedAi.current;
     pickedAi.current = [];
+    const sentMacro = pickedMacro.current;
+    pickedMacro.current = null;
     setText('');
     if (!threadMode) sendTyping(roomId, true);
     try {
@@ -761,6 +794,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       // 다른 방·스레드로 옮겼으면 그 입력칸에는 넣지 않습니다(보내려던 글은 원래 자리의 초안에 그대로 남아 있습니다).
       if (draftKeyRef.current === draftKey) {
         if (!textRef.current) pickedAi.current = sentPicks;
+        if (!textRef.current) pickedMacro.current = sentMacro;
         if (input.current) setText((cur) => restoreUnsent(text, cur));
         // 입력칸이 내려갔으면(다른 방으로 옮김) 보내려던 글과 그 사이 친 글을 함께 초안으로 둡니다.
         else saveDraft(draftKey, restoreUnsent(text, textRef.current));
@@ -904,7 +938,17 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         <DropHint attach={attach} />
         {slashOpen && (
           <div className="mention-list slash-list" id={listId} role="listbox" aria-label={t('composer.commands')}>
-            {commands.map((c, i) => (
+            {commands.map((c, i) => c.roomMacro ? (
+              // 채널 봇 매크로 줄: 첫 줄 위에 "채널 봇 매크로" 묶음 이름, /이름 · 설명 · 동작(에이전트 매크로를 내 봇이 맡을 수 없으면 흐리게 + 까닭)
+              <React.Fragment key={`macro-${c.item}`}>
+                {!commands[i - 1]?.roomMacro && <div className="slash-group" role="presentation"><Icon.Bot size={12} />{t('composer.macros')}</div>}
+                <button id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} aria-disabled={!c.canUse ? true : undefined} className={`mention-item slash-item slash-macro${i === pick ? ' on' : ''}${!c.canUse ? ' off' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); runSlash(c); }}>
+                  <span className="slash-name">/{c.name}</span>
+                  <span className="slash-desc">{c.desc}</span>
+                  <span className="slash-alias">{roomMacroRole(c)}</span>
+                </button>
+              </React.Fragment>
+            ) : (
               <button key={c.id} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item slash-item${i === pick ? ' on' : ''}`} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); runSlash(c); }}>
                 <span className="slash-name">/{c.names[0]}</span>
                 <span className="slash-desc">{c.desc}</span>

@@ -176,7 +176,18 @@ export const LAST_PREVIEW_MAX = 90;
 export function previewFields(m) {
   const l10n = cleanL10n(m?.l10n);
   const game = m?.kind === 'chat' && m.meta?.game && typeof m.meta.game.type === 'string' ? m.meta.game : null;
-  return { ...(l10n ? { l10n } : {}), ...(game ? { meta: { game } } : {}) };
+  const roomBot = m?.kind === 'system' && m.meta?.event === 'room_bot' ? roomBotPreview(m.meta.roomBot) : null;
+  return { ...(l10n ? { l10n } : {}), ...(game ? { meta: { game } } : roomBot ? { meta: { event: 'room_bot', roomBot } } : {}) };
+}
+// 채널 봇 글(kind 'system', meta.event 'room_bot')의 미리보기 재료: 푼 문구는 미리보기 길이로 자르고, 사람은 앞의 몇 명만 실어요(core/systemText.mjs roomBotParts 가 그림).
+const ROOM_BOT_PREVIEW_PEOPLE = 5;
+function roomBotPreview(rb) {
+  if (!rb || typeof rb !== 'object' || Array.isArray(rb)) return null;
+  const people = (Array.isArray(rb.people) ? rb.people : []).slice(0, ROOM_BOT_PREVIEW_PEOPLE).map((p) => ({ id: p?.id, name: typeof p?.name === 'string' ? p.name.slice(0, 80) : '' }));
+  return {
+    event: rb.event, people, botName: typeof rb.botName === 'string' ? rb.botName.slice(0, 40) : '',
+    text: typeof rb.text === 'string' ? rb.text.replace(/\s+/g, ' ').trim().slice(0, LAST_PREVIEW_MAX) : '', ...(rb.locked ? { locked: rb.locked } : {}),
+  };
 }
 
 /**

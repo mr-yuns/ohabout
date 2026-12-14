@@ -44,7 +44,7 @@ export function roomPreview(r) {
   const last = r?.last;
   if (!last || isGone(last)) return r?.description || t('room.noMessages');
   if (last.locked) return lockedText(last);
-  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName, stageLabel: (label) => stageLabelOf({ label }, t) });
+  if (last.kind === 'system') return systemLine(last, t, { name: last.authorName, stageLabel: (label) => stageLabelOf({ label }, t), channel: r.title }); // channel: 채널 봇 글의 {channel}
   const who = !r.dm && last.authorName ? `${last.authorBotAlias || last.authorName}: ` : '';
   const body = plainPreview(messageText(last, t, LAST_PREVIEW_MAX)).replace(/\s+/g, ' ').trim();
   return `${who}${body || t('room.attachment')}`;

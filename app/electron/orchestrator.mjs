@@ -26,7 +26,7 @@ import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
 import { botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 import { botOthersOf } from '../core/settings.mjs';
-import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, DELIVER_FOR, deliverRule, systemRules, CHAT_SYSTEM_RULES, WORKSPACE_OPEN_REQUEST, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
+import { QUOTES_ONLY_REQUEST, macroExtra, roomMacroQuestion, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, DELIVER_FOR, deliverRule, systemRules, CHAT_SYSTEM_RULES, WORKSPACE_OPEN_REQUEST, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
@@ -2301,6 +2301,20 @@ export class Orchestrator extends EventEmitter {
     }
   }
 
+  /**
+   * 채널 봇의 에이전트 매크로 하나(GET /api/rooms/:id/bot, 내용 계층이 푼 항목): { name, text } 또는 { fail: 사전 키 }.
+   * 봇이 꺼졌거나 항목이 없음·꺼짐·문구 매크로면 macroGone, 판(rev)이 보낸 때와 다르면 macroChanged, 열 수 없으면 macroLocked.
+   */
+  async roomMacroOf(roomId, ref) {
+    let out = null;
+    try { out = await this.conn.api('GET', `/api/rooms/${roomId}/bot`); } catch { return { fail: 'notes.bot.macroLocked' }; }
+    const it = (Array.isArray(out?.items) ? out.items : []).find((x) => x?.id === ref.item);
+    if (!out?.bot?.on || !it || it.kind !== 'macro' || it.mode !== 'agent' || !it.on) return { fail: 'notes.bot.macroGone' };
+    if (it.rev !== ref.rev) return { fail: 'notes.bot.macroChanged' };
+    if (it.locked || typeof it.text !== 'string' || !it.text.trim() || !it.name) return { fail: 'notes.bot.macroLocked' };
+    return { name: it.name, text: it.text };
+  }
+
   // 이 글의 이 판을 처음 보는지. 맡기·놓기·답 표시로 오는 같은 판의 고침 알림에 다시 돌지 않게 판 번호를 기억합니다(최근 500개).
   mentionFresh(roomId, m) {
     this.mentionRevs ||= new Map();
@@ -2349,10 +2363,31 @@ export class Orchestrator extends EventEmitter {
           // 봇이 쓴 글의 호출(봇끼리 부르기, 3.7)에도 답해요. 부를 수 있는지는 서버가 이어 부르기 규칙으로 정했어요.
           if (!active() || !snap.me?.ai || snap.me.ai === 'none' || message?.locked || message?.deleted ||
               message?.kind !== 'chat' || (message.authorIsAi && message.authorId === owner) || message.bodyRev !== lease.revision || !message.meta?.aiMentions?.includes(owner)) return;
+          // 채널 봇의 에이전트 매크로(meta.roomMacro { item, rev }, server/src/roomBot.js): 내가 보낸 글에서 내 봇을 부른 것일 때만 맡아요.
+          // 채널 봇 항목을 내용 계층으로 풀어 읽고(GET …/bot), 매크로 문구를 지시로, "/이름" 뒤의 말을 추가 요청으로 써요.
+          // 항목이 없거나(지움·꺼짐) 판이 바뀌었거나 열 수 없으면 짐작하지 않고 까닭 한 줄로 답해요.
+          const macroRef = !message.threadId && !message.authorIsAi && message.authorId === owner && Number.isSafeInteger(message.meta?.roomMacro?.item) && Number.isSafeInteger(message.meta.roomMacro.rev)
+            ? message.meta.roomMacro : null;
+          let macroQuestion = '';
+          if (macroRef) {
+            const macro = await this.roomMacroOf(roomId, macroRef);
+            if (!active()) return;
+            if (macro.fail) {
+              const note = roomNote(macro.fail);
+              await this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
+                kind: 'chat', asAi: true, body: note.text, l10n: note.l10n, meta: { aiMentionReplyTo: messageId, replyTo: messageId },
+                aiMentionDevice: this.deviceId, aiMentionRevision: lease.revision, clientId: `ai-mention-${messageId}-${owner}`,
+              });
+              resolved = true;
+              appLog.info('ai', `봇: 채널 봇 매크로를 맡지 못했어요 (대화 ${roomId} · ${macro.fail})`); // hangul-ok: 이 Mac 의 기록(appLog)
+              return;
+            }
+            macroQuestion = stripBidi(roomMacroQuestion({ name: macro.name, text: macro.text, extra: macroExtra(message.body) })).trim();
+          }
           // 서버가 나를 부른 호출로 정한 글(meta.aiMentions)이면, 글 속에서 내 봇 표기를 찾지 못해도(부른 뒤 별칭을 바꿈·옛 별칭 등)
           // 조용히 놓지 않고 알아본 호출 표기만 뺀 본문 전체를 질문으로 써요. 본문이 비었을 때만 놓아요.
           // 글자 방향 제어 문자는 승인 카드에 보일 때 지워지므로(main.mjs stripBidi), 실행에 넣는 질문에서도 같은 문자를 지워 "카드에 보인 것 = 실행되는 것"이 되게 해요.
-          const question = stripBidi(bodyWithoutAiMentions(message.body, snap.members || [], owner)
+          const question = macroQuestion || stripBidi(bodyWithoutAiMentions(message.body, snap.members || [], owner)
             || bodyWithoutAiMentions(String(message.body || ''), snap.members || [])).trim();
           if (!question) {
             await claim({ dismiss: true });

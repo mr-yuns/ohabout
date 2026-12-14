@@ -7,6 +7,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
 import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft, svcBotsIn } from './roomDraft.js';
+import { useRoomBot } from '@app/lib/useRoomBot.js';
+import { myBotForMacro, roomMacroOf } from '@app/lib/roomMacros.js';
 import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
 import { authorOf, mentionNames, replyable } from './replyHead.js';
 import { askBotQuote, botCallStateText, botNameOf } from '@core/botName.mjs';
@@ -92,6 +94,9 @@ export function stampOf(m, next) {
 // botPlatform: 봇 기본 플랫폼(설정 › 봇, 내 봇 시트의 "기본 따르기"), onMemory: 이곳의 봇 기억 화면으로(내 봇 시트 맨 아래)
 // 자주 쓰는 반응의 읽어 주는 이름은 보는 사람의 언어로(예전에는 한국어 검색어 표를 그대로 읽었어요, 점검 PX-025)
 const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 'pray', '❤️': 'heart', '😄': 'smile', '🎉': 'party', '🤔': 'thinking' };
+// 채널 봇 상태를 읽는 길(폰): 방 서버 요청과 서버 알림(@app/lib/useRoomBot.js)
+const roomBotWays = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
+
 export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, svcOn = false, offline = false }) {
   const { t, list } = useT();
   const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
@@ -163,6 +168,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const rendered = useMemo(() => (pending.length ? [...shown, ...pending] : shown), [shown, pending]);
   const menu = byId.get(menuId);
   const dm = snap?.room?.dm;
+  // 이 채널의 채널 봇(Mac Room.jsx 와 같음): 입력칸 / 목록의 매크로. 채널 본문에서만 읽고(다이렉트 메시지·스레드는 없음), room.bot.changed 가 오면 다시 읽어요.
+  const roomBot = useRoomBot(roomId, !!snap?.room && !dm && !threadId, roomBotWays(room));
   const dmKnown = useRef(dmHint); // 마지막으로 안 방 종류(볼 수 없게 돼 snap 을 지운 뒤에도 글에 씀)
   if (snap?.room) dmKnown.current = !!dm;
   const canWrite = !!(snap?.me?.userId === me.id && !snap.room?.archived);
@@ -510,7 +517,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   // 서버로 보낼 본문(roomDraft.js messageRequest: 부른 사람·봇을 번호로, 봇 호출 표기는 사람 멘션으로 세지 않음)
   const requestBody = (fields) => {
     const question = threadId && snap?.root?.kind === 'question' ? snap.root : null;
-    return messageRequest(fields, { members: snap?.members || [], meId: me.id, dm: !!dm, threadId, basis: question ? directBasis(question, me.id) : null, svcBots: svcRoom?.bots || [] });
+    return messageRequest(fields, { members: snap?.members || [], meId: me.id, dm: !!dm, threadId, basis: question ? directBasis(question, me.id) : null, svcBots: svcRoom?.bots || [], roomBot: roomBot.state });
   };
   // 보낸 결과(진짜 글)를 목록에 넣습니다. cid 가 있으면 보내는 중 줄과 같은 key 를 붙여 같은 자리에서 바뀌게 합니다.
   const receiveSent = async (out, cid = null) => {
@@ -556,6 +563,10 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     if (bots.error) { haptic('bad'); draft.update({ error: bots.error }); return null; }
     const svc = svcBotsIn(draft.snapshot(), svcRoom?.bots, snap?.members, threadId);
     if (svc.error) { haptic('bad'); draft.update({ error: svc.error }); return null; }
+    // 선택한 채널 봇 매크로(Mac Composer 와 같은 규칙): 서버에 닿지 않으면 보내지 않고, 에이전트 매크로는 내 봇을 부를 수 있을 때만.
+    const macro = !threadId && !dm && !draft.snapshot().askTo ? roomMacroOf(draft.snapshot().text, draft.snapshot().macroPick, roomBot.state) : null;
+    if (macro && offline) { haptic('bad'); draft.update({ error: t('composer.macro.offline') }); return null; }
+    if (macro?.rev !== undefined && !myBotForMacro((snap?.members || []).find((m) => m.userId === me.id)).ok) { haptic('bad'); draft.update({ error: t('composer.macro.needsBot') }); return null; }
     if (newer.current) { draft.position = null; initialPosition.current = null; load(true); } // 예전 범위를 보던 중이면 최신으로 가서 보낸 글이 보이게
     const withCopy = alsoRef.current && !!threadId;
     const posted = draft.post((fields, cid) => {
@@ -849,7 +860,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             const unread = !threadId && unreadFrom.current && m.id === unreadFrom.current;
             const node = (
               <Message
-                m={m} room={room} roomId={roomId} place={roomKind(snap.room)} canPublishActivity={canWrite && !snap.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={names} byId={byId} people={people} letters={letters} inThread={!!threadId}
+                m={m} room={room} roomId={roomId} place={roomKind(snap.room)} channel={snap.room?.title || ''} canPublishActivity={canWrite && !snap.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={names} byId={byId} people={people} letters={letters} inThread={!!threadId}
                 cont={!newDay && !unread && continues(prev, m)} root={!!threadId && i === 0}
                 afterDraft={!newDay && !unread && !!prev && m.meta?.draftId != null && prev.id === m.meta.draftId}
                 replyAbove={!!prev && m.meta?.replyTo === prev.id}
@@ -929,7 +940,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         <Composer
           top={threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label> : null}
           room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={focusTick}
-          thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []} offline={offline}
+          thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []} roomBot={roomBot.state} offline={offline}
         />
         </div>
         </>

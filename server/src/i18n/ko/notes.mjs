@@ -192,6 +192,10 @@ export default {
     // 봇의 답 끝에 붙는 한 줄(botTurn.mjs). 답 본문은 봇이 쓴 글이라 번역 칸이 없어 한국어(koT)로 붙여요.
     readBusy: '{owner}님의 확인을 기다리는 요청이 많아 파일을 읽지 못했어요',
     readDenied: '{owner}님이 파일 읽기를 허용하지 않았어요',
+    // 채널 봇의 에이전트 매크로를 맡지 못한 까닭(부른 사람의 봇 답, orchestrator answerMention). 보는 사람의 언어로 보여요.
+    macroGone: '이 매크로가 삭제됐거나 꺼져 있어 맡지 못했어요. 채널 설정 › 채널 봇에서 확인해 주세요.',
+    macroChanged: '보낸 뒤 매크로 내용이 바뀌어 맡지 않았어요. / 목록에서 다시 선택해 보내 주세요.',
+    macroLocked: '매크로 내용을 열 수 없어 맡지 못했어요. 잠시 뒤 다시 보내 주세요.',
   },
   // 작업 흐름(flow.mjs doneBody): 할 일을 끝낸 글. 화면(flow.js flowDoneNote)이 이 키로 제목과 요약을 나눠 그려요.
   flow: {
