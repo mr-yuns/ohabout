@@ -9759,8 +9759,8 @@ export function configFromEnv(env = process.env) {
       svcKeyRotate: env.ROOM_SVC_KEY_ROTATE || '',
       // 꽂을 공급자(svcConnect.js). 하위 표지: ROOM_SVC_GITHUB·ROOM_SVC_GITLAB·ROOM_SVC_JIRA·ROOM_SVC_SLACK·ROOM_SVC_GOOGLE=0 이면 그 연결을 꺼요(기본 켬, 외부 연결 표지가 켜져 있을 때만 쓰임).
       svcProviders: [
-        ...(env.ROOM_SVC_GITHUB === '0' ? [] : [createGithubProvider()]),
-        // ROOM_SVC_ALLOW_LOCAL=1: 시험·개발용 가짜 GitLab·Jira(http·이 컴퓨터·사설 주소)를 받아요. 운영은 비워 둬요(https·바깥 주소만, 보안 검토 3번).
+        // ROOM_SVC_ALLOW_LOCAL=1: 시험·개발용 가짜 GitHub·GitLab·Jira(http·이 컴퓨터·사설 주소)를 받아요. 운영은 비워 둬요(https·바깥 주소만, 보안 검토 3번).
+        ...(env.ROOM_SVC_GITHUB === '0' ? [] : [createGithubProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
         ...(env.ROOM_SVC_GITLAB === '0' ? [] : [createGitlabProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
         ...(env.ROOM_SVC_JIRA === '0' ? [] : [createJiraProvider({ allowLocal: env.ROOM_SVC_ALLOW_LOCAL === '1' })]),
         ...(env.ROOM_SVC_SLACK === '0' ? [] : [createSlackProvider()]),

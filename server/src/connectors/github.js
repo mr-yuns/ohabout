@@ -26,6 +26,7 @@
 //     [계속]으로 GitHub 에 가요. callback 은 그 쿠키가 있어야 받아요(보안 검토 2번, oauthStart.js).
 import { keyedError } from '../keyedError.mjs';
 import { createFairSlots } from '../fairSlots.js';
+import { createSafeFetch } from './safeFetch.js';
 import { standalonePage } from '../ohabout-site/standalone.mjs';
 import { errorText, flowLocale, tOf, withHtml } from './connText.mjs';
 import crypto from 'node:crypto';
@@ -61,13 +62,13 @@ export function appJwt(appId, pem, now = Date.now()) {
   return `${data}.${crypto.sign('RSA-SHA256', Buffer.from(data), pem).toString('base64url')}`;
 }
 
-/** 웹 주소(github.com 또는 GHES) → API 주소. http 는 이 컴퓨터 주소(시험용 가짜 GitHub)만 받아요. */
-export function ghBase(raw) {
+/** 웹 주소(github.com 또는 GHES) → API 주소. http·이 컴퓨터 주소는 allowLocal(시험·개발용 가짜 GitHub)일 때만 받아요. */
+export function ghBase(raw, { allowLocal = false } = {}) {
   const text = String(raw || '').trim() || 'https://github.com';
   let u;
   try { u = new URL(text); } catch { throw keyedError('errors.gh_url_invalid'); }
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw keyedError('errors.gh_url_https');
+  if (u.protocol !== 'https:' && !(allowLocal && u.protocol === 'http:' && local)) throw keyedError('errors.gh_url_https');
   const web = u.origin;
   return { web, api: u.hostname === 'github.com' ? 'https://api.github.com' : `${web}/api/v3` };
 }
@@ -89,7 +90,10 @@ const PAGE_HEADERS = {
 const SUBMIT_SCRIPT = "document.getElementById('f').submit();";
 const SUBMIT_HASH = crypto.createHash('sha256').update(SUBMIT_SCRIPT).digest('base64');
 
-export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 750, recheckMs = [30e3, 120e3], waitAfterMs = GH_WAIT_AFTER_MS, contextComments = 10, reachMs = GH_REACH_MS } = {}) {
+// allowLocal: 시험·개발용 가짜 GitHub(http·이 컴퓨터 주소)를 받아요(운영은 끔, ROOM_SVC_ALLOW_LOCAL=1). 끄면 https·바깥 주소만, 확인한 IP 로만 연결하고
+// 리다이렉트는 따라가지 않아요(safeFetch.js). GHES 주소는 관리자가 넣으므로 서버 안쪽(메타데이터 주소 등)으로 부르지 못하게 막아요.
+export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 750, recheckMs = [30e3, 120e3], waitAfterMs = GH_WAIT_AFTER_MS, contextComments = 10, reachMs = GH_REACH_MS, allowLocal = false } = {}) {
+  const netFetch = createSafeFetch({ allowLocal, fetchImpl });
   let x = null; // attach 로 받은 서버 쪽(db·clock·svc·connect …)
   let q = null;
   const tokens = new Map(); // `${연결}:${설치}:${저장소}:${쓰기}` → { token, exp }
@@ -170,8 +174,8 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     const timer = setTimeout(() => ac.abort(), 10e3);
     timer.unref?.();
     try {
-      const res = await fetchImpl(`${apiUrl}${path}`, {
-        method, signal: ac.signal,
+      const res = await netFetch(`${apiUrl}${path}`, {
+        method, signal: ac.signal, redirect: 'manual',
         headers: { Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ohabout-room-server', ...(auth ? { Authorization: auth } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
@@ -690,6 +694,13 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     tokens.clear();
     return id;
   }
+  /** 관리자가 넣은 주소: 모양(ghBase) + 내부 주소가 아닌지(DNS 를 풀어 봄) */
+  async function baseOf(raw) {
+    let base;
+    try { base = ghBase(raw, { allowLocal }); } catch (e) { throw new x.HttpError(400, 'bad_github_url', e.key || e.message, undefined, e.params); }
+    try { await netFetch.check(base.api); } catch (e) { throw new x.HttpError(400, e?.blocked ? 'svc_url_blocked' : 'bad_github_url', e?.blocked ? e.key || e.message : 'errors.gh_url_invalid', undefined, e?.blocked ? e.params : undefined); }
+    return base;
+  }
   async function checkApp(api, appId, pem) {
     let info;
     try { info = await gh(api, 'GET', '/app', { auth: `Bearer ${appJwt(appId, pem, x.clock())}` }); } catch (e) {
@@ -854,11 +865,11 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
           permissions: GH_PERMISSIONS, events: GH_SUBSCRIBE,
         };
       }),
-      R('POST', '/api/svc-connect/github/manifest', (req, b) => {
+      R('POST', '/api/svc-connect/github/manifest', async (req, b) => {
         const user = admin(req);
         needUsable();
         let base;
-        try { base = ghBase(b.baseUrl); } catch (e) { throw new x.HttpError(400, 'bad_github_url', e.key || e.message, undefined, e.params); }
+        base = await baseOf(b.baseUrl);
         const name = clip(b.name, 34);
         if (!name) throw new x.HttpError(400, 'bad_name', 'errors.bad_name_5');
         if (b.org !== undefined && b.org !== '' && !ORG_RE.test(String(b.org))) throw new x.HttpError(400, 'bad_org', 'errors.bad_org');
@@ -869,7 +880,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
         const user = admin(req);
         needUsable();
         let base;
-        try { base = ghBase(b.baseUrl); } catch (e) { throw new x.HttpError(400, 'bad_github_url', e.key || e.message, undefined, e.params); }
+        base = await baseOf(b.baseUrl);
         const appId = String(b.appId ?? '').trim();
         if (!/^\d{1,12}$/.test(appId)) throw new x.HttpError(400, 'bad_app_id', 'errors.bad_app_id');
         const pem = cleanPem(b.privateKey);
