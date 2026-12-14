@@ -12,6 +12,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { roomsInSpace } from './workspace.js';
 import { askExamples, askSpaceId, askState } from './ask.js';
 import { addRecent, clearRecent, readRecent, removeRecent } from './recentSearch.js';
+import { useFadeEdges } from './ChatGroups.jsx';
 import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel, filterPayload, periodStart } from '@app/lib/searchFilters.js';
 import './search.css';
 
@@ -100,6 +101,23 @@ export function MessageHits({ hits, query, c, onOpen = null }) {
   );
 }
 
+/** 최근 검색 묶음(PR-03): 홈 찾기와 채널·DM 찾기가 같은 칸을 써요(U-108) */
+function RecentSearches({ uid, recent, setRecent, onPick }) {
+  const { t } = useT();
+  if (!recent.length) return null;
+  return (
+    <section className="ms-group ms-recent">
+      <h2><span>{t('mobile.search.recent')}</span><button type="button" className="link-btn ms-recent-clear" onClick={() => { haptic('tap'); setRecent(clearRecent(uid)); }}>{t('mobile.search.recentClear')}</button></h2>
+      <ul className="ms-actions">{recent.map((text) => (
+        <li key={text} className="ms-recent-row">
+          <button type="button" className="ms-act" onClick={() => { haptic('tap'); onPick(text); }}><span className="ms-tile" aria-hidden="true"><Icon.Clock size={16} /></span><span className="ms-act-text">{text}</span></button>
+          <button type="button" className="ms-recent-x icon-btn" aria-label={t('mobile.search.recentRemove', { q: text })} onClick={() => { haptic('tap'); setRecent(removeRecent(uid, text)); }}><Icon.Close size={14} /></button>
+        </li>
+      ))}</ul>
+    </section>
+  );
+}
+
 /**
  * 채널·DM 탭의 찾기 화면: 목록의 찾기 칸을 누르면 큰 제목·칩이 접히고 칸이 맨 위로 올라가 [취소]가 생겨요.
  * 결과는 그 탭 종류의 이름("채널") 묶음과 "메시지 n개" 묶음(Mac 에 물어 찾기, 켜진 Mac 이 없으면 이름만).
@@ -112,6 +130,10 @@ export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
   const query = q.trim();
   const rows = useMemo(() => (query ? byRecent(joined.filter((r) => matchesQuery(r.title, query))) : []), [joined, query]);
   const { hits } = useMessageHits(c, query);
+  // 빈 화면 = 최근 찾은 것(홈 찾기와 같은 칸, U-108). 결과를 연 검색어만 남겨요.
+  const uid = c.user?.id || c.me?.id || 0;
+  const [recent, setRecent] = useState(() => readRecent(uid));
+  const remember = () => { if (query) setRecent(addRecent(uid, query)); };
   return (
     <div className="search-screen" role="search">
       <header className="ms-bar">
@@ -123,13 +145,14 @@ export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
         <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>
       </header>
       <div className="scroll list-scroll">
+        {!query ? <RecentSearches uid={uid} recent={recent} setRecent={setRecent} onPick={(text) => { setQ(text); input.current?.focus(); }} /> : null}
         {query && rows.length ? (
           <section className="ms-group">
             <h2>{noun}</h2>
-            <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={{ ...r, unread: 0, mentions: 0 }} onOpen={(id) => c.openRoom(id)} />)}</ul>
+            <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={{ ...r, unread: 0, mentions: 0 }} onOpen={(id) => { remember(); c.openRoom(id); }} />)}</ul>
           </section>
         ) : null}
-        <MessageHits hits={hits} query={query} c={c} />
+        <MessageHits hits={hits} query={query} c={c} onOpen={remember} />
         {query && !rows.length && !hits.length ? <p className="sec-empty">{none(query)}</p> : null}
       </div>
     </div>
@@ -170,6 +193,7 @@ export default function Search({ c, onClose, onTab }) {
   const senders = [...senderNames].filter(([id]) => id === authorId || (found || []).some((h) => h.authorId === id));
   // Mac ⌘K 처럼 Mac 에 찾을 수 있으면 칩을 늘 보여요(찾는 말 없이 칩만 골라도 찾음)
   const showFilters = state === 'on';
+  const [chipRow, chipEdges] = useFadeEdges([showFilters, senders.length]); // 칩 줄이 넘치면 끝을 흐리게(U-108)
   const joined = useMemo(() => roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived), [c.rooms, c.space]);
   const rows = useMemo(() => (query ? joined.filter((r) => matchesQuery(r.title, query)) : []), [joined, query]);
   // 최근 검색(PR-03): 묻거나 결과를 연 검색어만 남겨요(치는 도중의 글자는 남기지 않음)
@@ -207,17 +231,7 @@ export default function Search({ c, onClose, onTab }) {
             {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastChange'), 'info')}>{t('nav.search.changeAgent')}</button></div> : null}
           </section>
         ) : null}
-        {!query && !filtered && recent.length ? (
-          <section className="ms-group ms-recent">
-            <h2><span>{t('mobile.search.recent')}</span><button type="button" className="link-btn ms-recent-clear" onClick={() => { haptic('tap'); setRecent(clearRecent(uid)); }}>{t('mobile.search.recentClear')}</button></h2>
-            <ul className="ms-actions">{recent.map((text) => (
-              <li key={text} className="ms-recent-row">
-                <button type="button" className="ms-act" onClick={() => { haptic('tap'); setQ(text); input.current?.focus(); }}><span className="ms-tile" aria-hidden="true"><Icon.Clock size={16} /></span><span className="ms-act-text">{text}</span></button>
-                <button type="button" className="ms-recent-x icon-btn" aria-label={t('mobile.search.recentRemove', { q: text })} onClick={() => { haptic('tap'); setRecent(removeRecent(uid, text)); }}><Icon.Close size={14} /></button>
-              </li>
-            ))}</ul>
-          </section>
-        ) : null}
+        {!query && !filtered ? <RecentSearches uid={uid} recent={recent} setRecent={setRecent} onPick={(text) => { setQ(text); input.current?.focus(); }} /> : null}
         {asks.length ? (
           <section className="ms-group">
             <h2>{query ? '' : t('mobile.search.examplesTitle')}</h2>
@@ -226,7 +240,7 @@ export default function Search({ c, onClose, onTab }) {
           </section>
         ) : null}
         {showFilters ? (
-          <div className="room-find-filters ms-filters" role="group" aria-label={t('nav.search.filters')}>
+          <div ref={chipRow} className={`room-find-filters ms-filters${chipEdges}`} role="group" aria-label={t('nav.search.filters')}>
             <select aria-label={t('nav.search.sender')} value={authorId || ''} onChange={(e) => { haptic('select'); setAuthorId(Number(e.target.value) || 0); }}>
               <option value="">{t('nav.search.sender')}</option>
               {senders.map(([id, name]) => <option key={id} value={id}>{name}</option>)}

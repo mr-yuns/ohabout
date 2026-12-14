@@ -191,8 +191,11 @@ test('PR-03 최근 검색: 5개까지, 새것이 앞, 같은 말은 한 번, 하
   assert.deepEqual(clearRecent(1, st), []);
   assert.deepEqual(readRecent(1, { getItem: () => { throw new Error('x'); } }), []);
   const src = read('src/ui/Search.jsx');
-  assert.match(src, /\{!query && !filtered && recent\.length \? \(/);
-  assert.match(src, /<MessageHits hits=\{hits\} query=\{query\} c=\{c\} onOpen=\{remember\} \/>/);
+  assert.match(src, /\{!query && !filtered \? <RecentSearches /);
+  assert.match(src, /if \(!recent\.length\) return null;/);
+  // 채널·DM 찾기도 빈 화면에서 같은 최근 검색 칸(U-108)
+  assert.equal((src.match(/<RecentSearches uid=\{uid\}/g) || []).length, 2);
+  assert.equal((src.match(/<MessageHits hits=\{hits\} query=\{query\} c=\{c\} onOpen=\{remember\} \/>/g) || []).length, 2);
 });
 
 test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 답변만 읽음으로(Mac 과 같은 readAlerts)', () => {

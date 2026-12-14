@@ -1557,3 +1557,9 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 .macro-pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .macro-pick-text .pick-name, .macro-pick-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mention-picks .macro-pick-mode { flex: none; max-width: 40%; text-align: right; line-height: var(--lh-tight); }
+
+/* WP5 (U-108·U-110) */
+/* 화면 키보드가 떠 있는 동안 아래 탭 막대를 숨겨 찾기 결과·입력칸을 가리지 않게 해요 */
+html.kb-fit .tabbar { display: none; }
+/* 누름 자리 44: 보이는 크기는 그대로, 칩(36)은 위아래로 넓혀요(시트 ×·지우기·검토 단추는 위 규칙이 이미 44) */
+.chat-chip::before { content: ''; position: absolute; inset: -4px 0; }
