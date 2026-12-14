@@ -1432,7 +1432,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
                 // AI 답의 일반 링크는 미리보기를 자동으로 가져오지 않습니다(방의 글에 숨은 지시가 AI 에게 바깥 주소를 쓰게 해, 보는 사람의 Mac 이 그 주소로 내용을 보내는 길을 막으려고).
                 return kind ? <ServiceCard key={url} url={url} kind={kind} /> : ctx.linkPreview && m.kind !== 'ai_draft' ? <LinkCard key={url} url={url} /> : null;
               })}
-              {m.editedAt && !svcMeta && <span className="msg-edited">{t('chat.msg.edited')}</span>}
+              {m.editedAt && !m.deleted && !svcMeta && <span className="msg-edited">{t('chat.msg.edited')}</span>}
               {/* 질문에 붙은 고른 글: 접혀 있고, 펼치면 글쓴이·시각·본문과 원래 글로 가는 단추 */}
               {m.kind === 'question' && m.meta?.quotes?.length > 0 && <QuoteFold roomId={m.roomId} quotes={m.meta.quotes} getMsg={ctx.getMsg} onJump={picking ? undefined : ctx.onOpenSource} />}
               {/* 협의 요청(선택지로 묻는 질문): 받는 사람은 안을 고르고, 다른 사람은 기다림만, 보낸 사람은 기한이 지나면 다시 묻기 */}

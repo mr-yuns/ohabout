@@ -25,6 +25,14 @@ const ctx = { user: me, members, names: ['나', '박밥'], canPost: true, roomId
 const msg = (over = {}) => ({ id: 51, roomId: 7, kind: 'chat', authorId: 8, authorName: '박밥', body: '안녕하세요', createdAt: '2026-12-14T09:00:00Z', reactions: [], ...over });
 const render = (m, extra = {}) => renderToStaticMarkup(React.createElement(Message, { m, stamp: true, ctx: { ...ctx, ...extra } }));
 
+test('U-033: 수정한 뒤 삭제한 메시지에는 "수정됨"이 보이지 않아요', () => {
+  const edited = render(msg({ editedAt: '2026-12-14T09:01:00Z' }));
+  assert.match(edited, /msg-edited/, '고친 글에는 보임');
+  const gone = render(msg({ editedAt: '2026-12-14T09:01:00Z', deleted: true, body: '' }));
+  assert.doesNotMatch(gone, /msg-edited/);
+  assert.match(src('components/Message.jsx'), /m\.editedAt && !m\.deleted && !svcMeta/);
+});
+
 test('U-032: 내 글의 호버 줄은 말풍선 칸 안(말풍선 바로 위), 남의 글은 줄 오른쪽', () => {
   const mine = render(msg({ authorId: 3, authorName: '나' }));
   const main = mine.indexOf('class="msg-main"');
