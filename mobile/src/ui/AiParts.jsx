@@ -15,7 +15,7 @@ import { copyText } from '@app/lib/copy.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, Empty, ErrorLine, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull } from './parts.jsx';
+import { Choice, Empty, ErrorLine, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useToastPlace } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -542,6 +542,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
 // active: 이 화면이 맨 위에 보이는지(알림 줄을 머리줄 아래로, U-011) · onRefresh: 당길 때 기록과 함께 다시 읽을 것(작업 공간 정보 등, 실패하면 던짐)
 export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, infoActions = null, active = true, onRefresh = null }) {
   const { t } = useT();
+  useToastPlace('top', active); // 입력칸이 있는 화면: 알림 줄이 입력칸을 가리지 않게 머리줄 아래에
   const [infoOpen, setInfoOpen] = useState(false);
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
   const openReview = useCallback((r) => { setInfoOpen(false); setReview({ scope: 'uncommitted', ...r, n: Date.now() }); }, []);
