@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isModEnter, modEnterHandler } from '../src/lib/submitKey.js';
 import { waitingBotIds } from '../src/lib/botWait.js';
-import { spaceMenuSub, subSpaceParent } from '../src/lib/spaceMenu.js';
+import { newSpaceParents, spaceActions, spaceMenuSub } from '../src/lib/spaceMenu.js';
 import { runLogout, logoutAskText } from '../electron/logoutAsk.mjs';
 import { extActNotice } from '../src/lib/serviceBots.js';
 import { groupsForList, kindIndex } from '../src/lib/navLists.js';
@@ -103,16 +103,20 @@ test('7 [늘 허용]: title 과 되돌리기(허용 목록에서 방금 더한 �
   assert.match(read('electron/preload.cjs'), /svcBotExtUnallow: \(botId, entry\) => call\('svcBots:extUnallow', botId, entry\)/);
 });
 
-test('10·11 워크스페이스 메뉴: 둘째 줄과 하위 만들기 대상', () => {
+test('10·11 워크스페이스 메뉴: 둘째 줄과 동작 목록(설정 · 새 워크스페이스 · 나가기 · 삭제, U-026)', () => {
   assert.equal(spaceMenuSub({ memberCount: 5 }, { unread: 3 }), '5명 · 안 읽은 메시지 3');
   assert.equal(spaceMenuSub({ memberCount: 3 }, { waiting: 1 }), '3명 · 판정 1');
   assert.equal(spaceMenuSub({ memberCount: 2 }), '2명');
   assert.equal(spaceMenuSub({ memberCount: 2 }, { waiting: 2, unread: 120 }), '2명 · 판정 2 · 안 읽은 메시지 99+');
-  const team = { id: 2, name: '가나다 팀', canManage: true };
-  assert.equal(subSpaceParent(team, true), team);
-  assert.equal(subSpaceParent({ ...team, canManage: false }, true), null); // 관리할 수 없으면 줄 없음
-  assert.equal(subSpaceParent({ id: 1, isDefault: true, canManage: true }, true), null); // 전체를 보는 중
-  assert.equal(subSpaceParent(team, false), null);
+  const team = { id: 2, name: '가나다 팀', canManage: true, canDelete: true };
+  const ids = (sp, user) => spaceActions(sp, user).map((a) => a.id);
+  assert.deepEqual(ids(team, { orgAdmin: true }), ['settings', 'create', 'leave', 'delete']);
+  assert.deepEqual(ids({ ...team, canManage: false, canDelete: false }, {}), ['settings', 'leave']); // 만들기는 회사 관리자만, 삭제는 지울 수 있을 때만
+  assert.deepEqual(ids({ id: 1, isDefault: true, canManage: true }, { orgAdmin: true, isAdmin: true }), ['settings', 'create']); // 전체는 나가기·삭제 없음
+  assert.deepEqual(ids({ id: 3, orgHome: true, org: 'acme.kr' }, { email: 'a@ACME.kr', isAdmin: true }), ['settings', 'delete']); // 내 회사 홈은 나갈 수 없음
+  assert.equal(spaceActions(team, {}).find((a) => a.id === 'settings').manage, true);
+  // 새 워크스페이스 창의 '어디 아래' 후보: 관리할 수 있는 것만(전체 제외)
+  assert.deepEqual(newSpaceParents([{ id: 1, isDefault: true, canManage: true }, team, { id: 4, canManage: false }]).map((s) => s.id), [2]);
 });
 
 test('11 봇 연결 대기: 주인 앱이 꺼진 호출만, 보내는 중·답한 것·켜진 봇은 아님', () => {

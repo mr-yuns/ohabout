@@ -3906,7 +3906,8 @@ export default function App() {
       {!config.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW={sideColW} winW={winW} onSearch={() => setOverlay({ type: 'search' })}
         alerts={alertsProps} alertsCount={alertsTotal} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
-        onCreate={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })} /></ErrorBoundary>}
+        onCreate={() => setOverlay({ type: 'newSpace', parentId: space && !space.isDefault && space.canManage ? space.id : null })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })}
+        onLeave={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'leave' })} onDelete={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'delete' })} /></ErrorBoundary>}
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
@@ -4157,7 +4158,7 @@ export default function App() {
       })()}
       {overlay?.type === 'invite' && snap && <InviteDialog snap={snap} space={spaces.find((x) => x.id === snap.room.spaceId)} onClose={close} />}
       {overlay?.type === 'newSpace' && (
-        <NewSpaceDialog user={user} spaces={spaces} parentId={overlay.parentId} onClose={close} onCreated={async (sp, memberIds = []) => {
+        <NewSpaceDialog user={user} spaces={spaces} parentId={overlay.parentId} pickParent onClose={close} onCreated={async (sp, memberIds = []) => {
           const failures = [];
           for (const memberId of memberIds) {
             try { await window.room.api('POST', `/api/spaces/${sp.id}/members`, { userId: memberId }); }
@@ -4173,7 +4174,7 @@ export default function App() {
         }} />
       )}
       {overlay?.type === 'spaceSettings' && spaces.some((x) => x.id === overlay.spaceId) && (
-        <SpaceSettingsDialog key={overlay.spaceId} space={spaces.find((x) => x.id === overlay.spaceId)} user={user} online={online} fresh={overlay.fresh} onClose={close} onToast={notify}
+        <SpaceSettingsDialog key={overlay.spaceId} space={spaces.find((x) => x.id === overlay.spaceId)} user={user} online={online} fresh={overlay.fresh} initialAsk={overlay.ask || null} onClose={close} onToast={notify}
           onChanged={() => loadSpaces().catch(() => {})} onLeaving={() => { leavingSpace.current = overlay.spaceId; }} onLeaveFailed={() => { leavingSpace.current = null; }}
           onLeft={async () => { close(); await loadSpaces().catch(() => {}); switchSpace(null); await loadRooms().catch(() => {}); }} />
       )}

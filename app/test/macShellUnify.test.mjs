@@ -173,3 +173,17 @@ test('U-024: ⌘K 는 채널이 없으면 없는 채널 이름이 든 예시 대
   assert.match(pal, /FIRST_ACTIONS\.filter\(\(id\) => id !== 'connectAgent' \|\| askMode !== 'noagent'\)/, '에이전트 연결 줄이 이미 있으면 두 번 보이지 않게');
   assert.match(src('App.jsx'), /connectAgent: \(\) => setOverlay\(\{ type: 'settings', tab: 'ai' \}\),/);
 });
+
+test('U-026: 워크스페이스 메뉴는 이름 ⌄ 와 우클릭이 같고, 새 워크스페이스 하나(창 안에서 어디 아래), 나가기·삭제는 설정 창의 확인으로', () => {
+  const sw = src('components/SpaceSwitcher.jsx');
+  assert.match(sw, /onContextMenu=\{\(e\) => \{ e\.preventDefault\(\); setAnchor\(e\.currentTarget\); \}\}/);
+  assert.doesNotMatch(sw, /createSub|subSpaceParent/);
+  assert.equal((sw.match(/t\('nav\.space\.create'\)/g) || []).length, 1);
+  const app = src('App.jsx');
+  assert.match(app, /onLeave=\{\(\) => setOverlay\(\{ type: 'spaceSettings', spaceId: space\?\.id, ask: 'leave' \}\)\}/);
+  assert.match(app, /initialAsk=\{overlay\.ask \|\| null\}/);
+  assert.match(app, /parentId=\{overlay\.parentId\} pickParent/);
+  const dlg = src('dialogs/SpaceDialogs.jsx');
+  assert.match(dlg, /const \[ask, setAsk\] = useState\(initialAsk \? \{ type: initialAsk \} : null\);/);
+  assert.match(dlg, /const parentChoices = pickParent \? newSpaceParents\(spaces\) : \[\];/);
+});
