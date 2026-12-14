@@ -62,13 +62,11 @@ test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼�
   try {
     const { LimitStrip, LimitNote, LimitSheet } = await server.ssrLoadModule('/src/ui/AiLimits.jsx');
     const h = (el) => renderToStaticMarkup(el);
+    // 에이전트 탭은 한 줄(U-120): 가장 많이 쓴 한도 하나 + ›. 플랫폼별 값은 시트에서
     const strip = h(React.createElement(LimitStrip, { data: data() }));
-    assert.match(strip, /aria-label="사용 한도 자세히 보기"/);
-    assert.match(strip, /<b>Claude Code<\/b>/);
-    assert.match(strip, /<span>5시간 42%<\/span>/);
-    assert.match(strip, /<span>주간 18%<\/span>/);
-    assert.match(strip, /limit-item warn[^>]*><span>5시간 85%/, 'Codex 85% 는 주의 색');
-    assert.match(strip, /limit-item ok[^>]*><span>5시간 42%/);
+    assert.match(strip, /class="limit-strip warn"[^>]*aria-label="사용 한도 · 가장 높은 Codex 85%\. 자세히 보기"/, 'Codex 85% 는 주의 색');
+    assert.match(strip, /<span class="limit-one">사용 한도 · 가장 높은 Codex 85%<\/span>/);
+    assert.doesNotMatch(strip, /Claude Code|limit-line|limit-item/, '한 줄만');
     assert.equal(h(React.createElement(LimitStrip, { data: null })), '', '값이 없으면 줄을 숨김');
     const note = h(React.createElement(LimitNote, { data: data(), ai: 'codex' }));
     assert.match(note, /limit-note warn/);
@@ -78,11 +76,12 @@ test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼�
     // 연결했지만 한도를 읽을 곳이 없는 플랫폼: 에이전트 탭 줄에 "한도를 볼 수 없어요"(숨기지 않음, 오류 아님), 작업 화면의 한 줄은 그리지 않음
     const more = cleanLimits({ warnAt: 80, platforms: [...data().platforms, { id: 'antigravity', name: 'Antigravity', source: true, limits: [{ label: '주간', used: 13 }] }, { id: 'kiro', name: 'Kiro', limits: [] }, { id: 'grok', name: 'Grok', source: true, checking: true, limits: [] }] });
     const all = h(React.createElement(LimitStrip, { data: more }));
-    assert.deepEqual([...all.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ['Claude Code', 'Codex', 'Antigravity', 'Kiro', 'Grok'], '연결한 플랫폼 모두');
-    assert.match(all, /<b>Grok<\/b><span class="limit-item none"><span>확인 중<\/span>/, '아직 읽는 중이면 "확인 중"');
-    assert.match(all, /<span>주간 13%<\/span>/);
-    assert.match(all, /aria-label="Kiro · 한도를 볼 수 없어요"><b>Kiro<\/b><span class="limit-item none"><span>한도를 볼 수 없어요<\/span><\/span>/);
+    assert.doesNotMatch(all, /한도를 볼 수 없어요|확인 중|Kiro|Grok/, '볼 수 없는 에이전트는 시트에서만');
     assert.doesNotMatch(all, /danger|오류/);
+    const ok = h(React.createElement(LimitStrip, { data: cleanLimits({ warnAt: 80, platforms: [{ id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 31 }] }, { id: 'kiro', name: 'Kiro', limits: [] }] }) }));
+    assert.match(ok, /class="limit-strip ok"[\s\S]*사용 한도 · 가장 높은 Claude Code 31%/);
+    const none = h(React.createElement(LimitStrip, { data: cleanLimits({ platforms: [{ id: 'kiro', name: 'Kiro', limits: [] }] }) }));
+    assert.match(none, /<span class="limit-one">사용 한도<\/span>/, '값이 하나도 없으면 이름만(누르면 시트에서 까닭)');
     assert.equal(h(React.createElement(LimitNote, { data: more, ai: 'kiro' })), '', '작업 화면에는 그리지 않음');
     assert.equal(h(React.createElement(LimitNote, { data: null, ai: 'claude' })), '');
     // 시트는 닫혀 있으면 그리지 않음(열린 모양은 앱에서 확인)
@@ -94,7 +93,7 @@ test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·�
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(src('src/bridge/remote.js'), /limits\(force = false\) \{\s*return this\.request\('limits', force \? \{ force: true \} : \{\}\);/);
   // 에이전트 탭을 아래로 당기면 작업 목록과 함께 사용 한도도 모두 다시 읽어요(폰은 단추 없음)
-  assert.match(src('src/ui/HomeAi.jsx'), /usePull\(\(\) => Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)\]\)\)/);
+  assert.match(src('src/ui/HomeAi.jsx'), /Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\), approvals\.refresh\?\.\(\)\]\)/);
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} onRefresh=\{refreshLimits\} \/>/);
   // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음)
   assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} onPull=\{onRefresh\}>/);
