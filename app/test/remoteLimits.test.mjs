@@ -219,6 +219,6 @@ test('[새로고침] 길: Mac IPC(ai:limitsAll force)·폰 원격(limits force)�
   assert.match(read('electron/remoteAi.mjs'), /case 'limits': return d\.limits \? await d\.limits\(a\?\.force === true\)/);
   assert.match(read('../mobile/src/bridge/remote.js'), /this\.request\('limits', force \? \{ force: true \} : \{\}\)/);
   assert.match(read('src/components/AgentLimits.jsx'), /className="agent-limits-refresh"[^\n]*onClick=\{refresh\}/);
-  // 폰은 단추 대신 에이전트 탭을 아래로 당겨요(작업 목록과 함께 한도도 다시 읽기)
-  assert.match(read('../mobile/src/ui/HomeAi.jsx'), /usePull\(\(\) => Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)\]\)\)/);
+  // 폰은 단추 대신 에이전트 탭을 아래로 당겨요(작업 칸은 작업 목록과 함께 한도도 다시 읽기)
+  assert.match(read('../mobile/src/ui/HomeAi.jsx'), /usePull\([^\n]*Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)/);
 });
