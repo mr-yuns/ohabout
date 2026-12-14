@@ -305,11 +305,11 @@ export const limits = {
 
   h.signup = async (ui, email, name, password) => {
     await ui.has('#email');
-    await ui.click('가입 신청');
+    await ui.clickCss('.au-foot .au-link');
     await ui.fill('#name', name);
     await ui.fill('#email', email);
     await ui.fill('#password', password);
-    await ui.click('가입 신청하기');
+    await ui.clickCss('form .au-go');
   };
   // 이미 있는 계정으로 로그인합니다(견본 자료를 서버에 미리 넣어 둔 촬영용).
   h.signin = async (ui, email, password) => {

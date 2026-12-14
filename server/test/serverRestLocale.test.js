@@ -145,7 +145,7 @@ test('DM 이름 글(내 차례·열쇠 요청 제목)과 이슈 오류 글은 �
 
 test('공개 안내 페이지(지원·정책·설치·초대)의 영어 쪽에는 한글이 없음(언어 바꾸기 링크 이름만 빼고)', () => {
   const hangul = /[가-힣]/;
-  const strip = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<a [^>]*lang="ko"[^>]*>한국어<\/a>/g, '').replace(/ aria-label="Language: 한국어"/g, '');
+  const strip = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<a [^>]*lang="ko"[^>]*>한국어<\/a>/g, '').replace(/ aria-label="Language: 한국어" title="한국어"/g, '');
   const options = { supportEmail: 'a@example.org', backupDays: 3, accountDeletionEnabled: true, accountRecoveryEnabled: true, feedbackKeepDays: 5, reportKeepDays: 7 };
   for (const slug of ['support', 'privacy', 'terms']) {
     assert.doesNotMatch(strip(publicInfoPage('/' + slug, options)), hangul, slug);

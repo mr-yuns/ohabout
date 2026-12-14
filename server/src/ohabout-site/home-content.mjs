@@ -1,11 +1,74 @@
 export const homeIntro = {
-  ko: '채널과 다이렉트 메시지에서 대화하고, 필요할 때 에이전트와 봇을 불러 함께 정리하고 공유하세요.',
-  en: 'Talk in channels and direct messages. Bring in agents and bots when it’s time to work something out together.',
+  ko: '내 Mac에서 Claude Code와 Codex로 작업하세요. 동료에게 결정을 요청하고, 검토한 답과 파일만 채널에 공유할 수 있어요.',
+  en: 'Work with Claude Code and Codex on your Mac. Ask teammates for decisions and share only the replies and files you choose.',
+};
+
+export const landing = {
+  ko: {
+    headline: ['각자 쓰던 AI로,', '함께 일하세요.'],
+    demo: '사용 장면 보기', setup: '설치와 가입',
+    platforms: '이미 쓰고 있는 AI 그대로',
+    personal: '내 Mac이 작업 공간이 돼요.',
+    personalBody: '평소 쓰던 계정으로 연결하고 프로젝트 폴더를 고르세요. 이전에 진행한 작업을 불러오거나 새 작업을 시작할 수 있어요.',
+    example: '출시 공지 하나를 쓰기까지',
+    story: 'Orbit 팀은 결제 오류를 고쳤어요. 고객에게 어떤 내용을 알릴지 개발자와 기획자가 함께 정해요.',
+    more: '다른 사용 장면 살펴보기',
+    sample: '가상의 Orbit 팀과 예시 응답으로 촬영한 앱 화면이에요.',
+    control: '공유할 내용은 내가 정해요.',
+    controlBody: '에이전트는 연결한 Mac에서 실행돼요. 개인 작업에서 답변과 파일을 골라 채널에 보내세요. 사용하는 AI 서비스에 어떤 자료가 전달되는지 먼저 확인해 주세요.',
+    bots: [
+      ['개인 봇', '동료가 허용한 봇에 질문하고, 실제 작업이 필요하면 담당자가 자신의 작업 공간에서 이어가요.', 'doc-personal-bots'],
+      ['서비스 봇', '기능이 켜진 서버에서는 서비스 봇을 추가해 외부 이벤트를 채널에서 받을 수 있어요.', 'doc-service-bots'],
+    ],
+    steps: [
+      ['결정 요청', '고객에게 어떤 변경 사항을 알릴지 물어보고, 결정된 답으로 작업을 이어가요.', 'doc-agent-workspace'],
+      ['결과 공유', '개인 작업에서 완성한 공지 문구와 첨부 파일을 골라 원래 요청에 답해요.', 'doc-sharing'],
+    ],
+    privacy: '작업 범위와 개인정보', source: '오픈소스로 함께 만들어요',
+    sourceBody: 'MIT 라이선스로 코드를 공개해요. 직접 서버를 운영하거나 새 에이전트의 연결 경험을 공유해 주세요.',
+    contribute: '기여 안내', guide: '첫 작업 시작하기',
+  },
+  en: {
+    headline: ['Your AI agents.', 'Working together.'],
+    demo: 'Explore the app', setup: 'Installation and signup',
+    platforms: 'Keep the tools you know',
+    personal: 'Your Mac is your workspace.',
+    personalBody: 'Connect with your existing account and choose a project folder. Resume an earlier task or start a new one.',
+    example: 'Behind a release note',
+    story: 'The Orbit team fixed a checkout bug. Engineering and product need to decide what to tell customers.',
+    more: 'Explore more app previews',
+    sample: 'Recorded in the app with a fictional Orbit team and sample replies.',
+    control: 'You choose what to share.',
+    controlBody: 'Agents run on your connected Mac. Choose which replies and files to send to a channel. Check what your AI provider receives before using sensitive material.',
+    bots: [
+      ['Personal bot', 'Ask a teammate’s shared bot a question. The owner can take the request into their private workspace to do the work.', 'doc-personal-bots'],
+      ['Service bot', 'On servers with service bots enabled, add a bot to receive updates from connected services.', 'doc-service-bots'],
+    ],
+    steps: [
+      ['Decision', 'Ask a teammate which changes to announce, then use their decision to continue your work.', 'doc-agent-workspace'],
+      ['Share', 'Choose the final announcement and files from your private work and reply to the original request.', 'doc-sharing'],
+    ],
+    privacy: 'Privacy and access', source: 'Build with us in the open',
+    sourceBody: 'Oh! About is available under the MIT license. Run your own server or share how you connected a new agent.',
+    contribute: 'Contributing', guide: 'Start your first task',
+  },
 };
 
 const scene = (id, doc, ko, en) => ({ id, doc, ko, en });
 
 export const homeScenes = [
+  {
+    id: 'agents', ko: ['에이전트', '내 Mac에서 살펴본 자료 중 함께 볼 내용을 선택해 공유하세요.'],
+    en: ['Agents', 'Work through a question on your Mac and choose what to share.'],
+    scenes: [
+      scene('agents', 'doc-sharing', ['검토한 결과 공유', '산책로를 비교한 작업을 열고 에이전트의 추천을 주말 모임 채널에 공유해요.'],
+        ['Share to a channel', 'Review the agent’s walking route comparison, then send its recommendation to the weekend channel.']),
+      scene('workspace', 'doc-agent-workspace', ['작업 공간', '채널에서 옆 창을 열어 새 작업 공간을 시작할 위치를 확인해요.'],
+        ['Agent workspace', 'Open the channel’s side panel to see where to start a work area.']),
+      scene('connect-agent', 'doc-agents', ['AI 연결', '설정에서 에이전트 연결을 열어 이 Mac에서 사용할 수 있는 플랫폼을 확인해요.'],
+        ['Connect an AI', 'Open agent connections in settings to check which platforms are available on this Mac.']),
+    ],
+  },
   {
     id: 'home', ko: ['홈', '안 읽은 메시지를 읽고 새 채널의 초대를 확인하세요.'],
     en: ['Home', 'Catch up on unread conversations and open channel invitations.'],
@@ -46,18 +109,6 @@ export const homeScenes = [
         ['Find a shared link', 'Open Files and links in a direct message to find the meetup guide shared in the conversation.']),
       scene('dm-thread', 'doc-messages', ['스레드 답글', '다이렉트 메시지에서 답글 수를 눌러 원래 메시지와 그 아래 달린 답글을 함께 읽어요.'],
         ['Thread replies', 'Open the thread from the reply count and read the original DM alongside its replies.']),
-    ],
-  },
-  {
-    id: 'agents', ko: ['에이전트', '내 Mac에서 살펴본 자료 중 함께 볼 내용을 선택해 공유하세요.'],
-    en: ['Agents', 'Work through a question on your Mac and choose what to share.'],
-    scenes: [
-      scene('agents', 'doc-sharing', ['검토한 결과 공유', '산책로를 비교한 작업을 열고 에이전트의 추천을 주말 모임 채널에 공유해요.'],
-        ['Share to a channel', 'Review the agent’s walking route comparison, then send its recommendation to the weekend channel.']),
-      scene('workspace', 'doc-agent-workspace', ['작업 공간', '채널에서 옆 창을 열어 새 작업 공간을 시작할 위치를 확인해요.'],
-        ['Agent workspace', 'Open the channel’s side panel to see where to start a work area.']),
-      scene('connect-agent', 'doc-agents', ['AI 연결', '설정에서 에이전트 연결을 열어 이 Mac에서 사용할 수 있는 플랫폼을 확인해요.'],
-        ['Connect an AI', 'Open agent connections in settings to check which platforms are available on this Mac.']),
     ],
   },
   {

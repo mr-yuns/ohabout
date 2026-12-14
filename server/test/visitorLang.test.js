@@ -277,5 +277,5 @@ test('언어 전환 링크는 /lang 으로 가고 다른 언어마다 하나씩 
   assert.doesNotMatch(en, /href="\/lang\?to=en/);
   const ko = (await get('/ko/features/share')).body;
   assert.ok(ko.includes('href="/lang?to=en&amp;next=%2Fko%2Ffeatures%2Fshare" rel="nofollow" lang="en" hreflang="en"'));
-  assert.ok(ko.includes('>English</a>'));
+  assert.match(ko, /hreflang="en" aria-label="[^"]*English" title="English"><svg/);
 });

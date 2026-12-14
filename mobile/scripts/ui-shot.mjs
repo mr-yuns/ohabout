@@ -8,6 +8,7 @@
 //   --audit: 장면마다 찍은 뒤 화면을 검사해 <out>/audit.json 에 씀(영어인데 남은 한글·잘린 글·화면 밖 요소). 장면 칸 "audit": false 면 건너뜀. 장면 칸 "auth": true 인 장면만 --auth 1 일 때, 아닌 것만 평소에 찍어요(통합 장면 파일용).
 //   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 공개 사이트용 ko/en 영상과 포스터: mobile/ 에서 node scripts/ui-shot.mjs --world site --lang en --scenes scripts/shots/site-preview.json --out ../server/src/ohabout-site/media (ko 도 따로 실행). ffmpeg, cwebp 필요.
+//   --site-fixture <path>: --world site 에서 다른 로컬 견본 모듈(fixtureFor, macFixture, capture)을 불러옵니다.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
 // 장면 파일(JSON 배열): { "name": "home", "size": [390, 844], "theme": "light" | "dark", "steps": [ ... ] }
@@ -33,7 +34,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { createRoomServer } from '../../server/src/server.js';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcChat, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
@@ -71,7 +72,10 @@ if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit
 mkdirSync(resolve(opt.out), { recursive: true });
 
 // 견본 자료 중 내 메모와 화면 시계: 화면(디버그 묶음의 window.ohaboutShotSeed)으로 넣어서 앱이 직접 잠가 보냅니다. 나머지(사람·채널·메시지)는 app/scripts/shotWorld.mjs 가 서버에 넣어요(Mac 촬영과 같은 자료).
-const site = opt.world === 'site' ? await import('./site-preview.mjs') : null;
+// An optional local fixture module uses the same interface as the public preview fixture.
+const site = opt.world === 'site'
+  ? await import(opt['site-fixture'] ? pathToFileURL(resolve(opt['site-fixture'])).href : './site-preview.mjs')
+  : null;
 const fixture = site?.fixtureFor(opt.lang);
 const SEED = `(async () => {
   const seed = window.ohaboutShotSeed;
@@ -560,7 +564,7 @@ const steps = async (list) => {
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(room.db);
   // 대표 회사 관리자의 기본 워크스페이스 정하기 화면(OrgHomeGate)과 처음 설정 화면이 앱을 덮으면 먼저 닫아요.
-  await steps([{ clickIf: '정하기', scope: '.m-setup button' }, { wait: 1500 }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { clickIf: '나중에', scope: '.m-setup button' }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: fixture?.spaceName || '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  await steps([{ clickIf: '정하기', scope: '.m-setup button' }, { wait: 1500 }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { clickIf: '나중에', scope: '.m-setup button' }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: fixture?.spaceName || '가나다 팀', scope: '.ws-item', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
   await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
   }
 

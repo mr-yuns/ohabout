@@ -22,11 +22,18 @@ export function releaseNotes(version, prev, subjects, history = []) {
     if (m && m[1].toLowerCase() === 'feat') features.push(m[3]);
     else others += 1;
   }
-  const out = [`OhAbout ${version}${prev ? ` · 이전 버전 ${prev}` : ''}`, ''];
+  const out = [`Oh! About ${version}${prev ? ` · 이전 버전 ${prev}` : ''}`, ''];
   if (features.length) out.push('### 새 기능', '', ...features.map((t) => `- ${t}`), '');
   if (others) out.push(FIX_LINE, '');
   if (!items.length) out.push('동일한 소스를 재배포했습니다.', '');
   return out.join('\n').trim() + '\n';
+}
+
+// Keep the in-app changelog independent of public download links.
+export function githubReleaseNotes(version, prev, subjects, history) {
+  const intro = '[Download for Mac](https://www.ohabout.com/install) · [Mac 설치 안내](https://www.ohabout.com/ko/install) · Apple Silicon · macOS 13+';
+  const help = '[Getting started](https://www.ohabout.com/docs/getting-started) · [Report a problem](https://github.com/mr-yuns/ohabout/issues/new/choose)';
+  return `${intro}\n\n${releaseNotes(version, prev, subjects, history)}\n${help}\n`;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -34,6 +41,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   process.stdin.on('data', (d) => chunks.push(d));
   process.stdin.on('end', () => {
     const history = releaseHistory(readFileSync(new URL('../src/whats-new.md', import.meta.url), 'utf8'));
-    process.stdout.write(releaseNotes(process.argv[2], process.argv[3] || '', Buffer.concat(chunks).toString('utf8').split('\n'), history));
+    process.stdout.write(githubReleaseNotes(process.argv[2], process.argv[3] || '', Buffer.concat(chunks).toString('utf8').split('\n'), history));
   });
 }

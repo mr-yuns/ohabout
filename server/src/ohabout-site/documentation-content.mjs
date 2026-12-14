@@ -10,7 +10,7 @@ export const documentation = {
     groups: ['처음 시작하기', '대화와 협업', '에이전트와 봇', '도움과 안전'],
     releaseDescription: '최신 버전은 GitHub 릴리스에서 확인할 수 있어요. 아래에는 이전 Mac 버전의 변경 사항을 모았어요.',
     overview: {
-      title: 'OhAbout이란?',
+      title: 'Oh! About이란?',
       description: '채널과 다이렉트 메시지에서 대화하고, 필요할 때 에이전트와 봇을 불러 함께 정리하고 공유하세요.',
       sections: [
         ['team', '무엇을 할 수 있나요?', [
@@ -35,7 +35,10 @@ export const documentation = {
         ], [
           '팀에서 받은 초대 링크가 있다면 먼저 열어 초대받은 곳을 확인해요.',
           '앱 로그인 화면에서 가입 신청 또는 가입하기를 고르고 이름, 이메일, 비밀번호를 입력해요.',
-          '메일로 인증번호가 오면 앱의 이메일 인증번호에 입력해요. 승인 대기로 표시되면 승인이 끝난 뒤 로그인해요.',
+          '첫 회사 관리자는 앱 관리자가 승인해요. 이후 회사 관리자가 바로 가입을 허용하면 같은 도메인의 회사 이메일 인증만으로 가입할 수 있어요. 메일로 받은 인증번호를 앱에 입력해요. 승인 대기로 표시되면 승인이 끝난 뒤 로그인해요.',
+        ]],
+        ['personal-task', '혼자 작업 시작하기', [
+          '초대받은 채널이 없어도 시작할 수 있어요. 처음 설정을 마치고 시작 목록에서 첫 개인 작업 열기를 선택해요. 에이전트가 없다면 먼저 설정에서 연결해 주세요.',
         ]],
         ['first-message', '첫 메시지 보내기', [
           '한 사람과 이야기하려면 왼쪽의 다이렉트 메시지를 열어요.',
@@ -193,7 +196,7 @@ export const documentation = {
       description: 'Mac에 설치한 Claude Code, Codex, Kiro, Gemini CLI 등을 연결해 홈에서 작업을 시작하고, 필요한 에이전트를 내 봇으로 사용해요.',
       sections: [
         ['connect', 'Mac에 설치하고 앱에 연결하기', [
-          'OhAbout은 이 Mac의 명령줄 도구(CLI)와 그 도구에 로그인한 계정을 사용해요. 앱에서 연결을 등록하는 단계와 제공자에 로그인하는 단계를 차례로 확인해 주세요.',
+          'Oh! About은 이 Mac의 명령줄 도구(CLI)와 그 도구에 로그인한 계정을 사용해요. 앱에서 연결을 등록하는 단계와 제공자에 로그인하는 단계를 차례로 확인해 주세요.',
         ], [
           'Mac 앱에서 ⌘와 쉼표를 함께 눌러 설정을 열고 에이전트 연결로 이동해요. 찾는 항목이 접혀 있으면 다른 에이전트 N개 보기를 펼쳐요.',
           '에이전트 오른쪽의 ⋯에서 설치·사용 안내 열기를 선택해요. 제공자 안내에 따라 CLI를 설치하고 Mac의 터미널에서 로그인해요. Codex는 codex login, Kiro는 kiro-cli login을 사용해요.',
@@ -201,7 +204,7 @@ export const documentation = {
           '로그인 필요가 표시되면 로그인 버튼을 눌러요. 이미 연결한 ACP 에이전트는 ⋯에도 로그인이 있어요. 터미널에서 로그인을 마치고 앱으로 돌아와 상태를 다시 확인해요.',
         ]],
         ['acp', 'ACP 에이전트 고르기', [
-          'ACP는 앱과 에이전트가 메시지를 주고받는 규약이에요. Kiro와 Gemini CLI처럼 대화형으로 연결된 ACP 에이전트는 OhAbout 작업 화면에서 메시지와 답변을 주고받아요. 앱이 목록의 실행 명령과 ACP 인자를 사용해요. 터미널로 여는 에이전트는 작업 폴더의 터미널 탭에서 CLI로 사용해요.',
+          'ACP는 앱과 에이전트가 메시지를 주고받는 규약이에요. Kiro와 Gemini CLI처럼 대화형으로 연결된 ACP 에이전트는 Oh! About 작업 화면에서 메시지와 답변을 주고받아요. 앱이 목록의 실행 명령과 ACP 인자를 사용해요. 터미널로 여는 에이전트는 작업 폴더의 터미널 탭에서 CLI로 사용해요.',
           'Mac 1.0.45에서 ACP 연결은 ‘대화형으로 사용하는 에이전트’ 목록에 있는 제공자를 지원해요. 목록에 없는 제공자의 실행 파일이나 별도 인자를 사용해야 한다면 Mac의 터미널에서 제공자의 도구를 사용하세요.',
           'ACP는 먼저 실행 파일을 감지해요. 사용 가능이 표시되어도 모델 목록을 받거나 첫 작업을 열 때 제공자가 로그인을 요구할 수 있어요.',
         ]],
@@ -440,7 +443,7 @@ export const documentation = {
     groups: ['Get started', 'Chat and collaborate', 'Agents and bots', 'Help and safety'],
     releaseDescription: 'See the latest version on GitHub. Notes for earlier Mac releases are listed below.',
     overview: {
-      title: 'What is OhAbout?',
+      title: 'What is Oh! About?',
       description: 'Talk in channels and direct messages, then bring in an agent or bot to organize and share what matters.',
       sections: [
         ['team', 'What can you do with it?', [
@@ -465,7 +468,10 @@ export const documentation = {
         ], [
           'If your group sent you an invitation link, open it to see where you were invited.',
           'Choose the sign-up or access request option on the sign-in screen and enter your name, email, and password.',
-          'Enter the verification code from your email if asked. If the app shows approval is pending, sign in after it comes through.',
+          'The app administrator approves the first company administrator. If your company administrator allows automatic signup, you can join by verifying an email from the same domain. Enter the verification code from your email if asked. If the app shows approval is pending, sign in after it comes through.',
+        ]],
+        ['personal-task', 'Start a personal task', [
+          'You can start without a channel invitation. Finish setup, then select Open your first personal task in the getting started list. If you have no agent yet, connect one in Settings.',
         ]],
         ['first-message', 'Send your first message', [
           'To talk with one person, open Direct Messages from the left side of the app.',
@@ -623,7 +629,7 @@ export const documentation = {
       description: 'Connect a local agent such as Claude Code, Codex, Kiro, or Gemini CLI. Use it in a task from Home or make it available as your personal bot.',
       sections: [
         ['connect', 'Install and connect from your Mac', [
-          'OhAbout uses the agent’s command-line tool (CLI) and the account you sign in to on this Mac. Set up your provider account first, then connect the agent in the app.',
+          'Oh! About uses the agent’s command-line tool (CLI) and the account you sign in to on this Mac. Set up your provider account first, then connect the agent in the app.',
         ], [
           'In the Mac app, press ⌘ and comma to open Settings, then go to Agent Connections. Expand the rest of the list if your agent is hidden.',
           'Open the ⋯ menu next to the agent and choose its installation and usage guide. Follow the provider’s instructions to install and sign in from Terminal. For example, use codex login for Codex or kiro-cli login for Kiro.',
@@ -631,9 +637,9 @@ export const documentation = {
           'If the row asks you to sign in, choose Sign in. A connected ACP agent also has this action in its ⋯ menu. Complete sign-in in Terminal, then return to the app to check the status again.',
         ]],
         ['acp', 'Choose an ACP agent', [
-          'ACP is the protocol the app uses to chat with supported agents such as Kiro and Gemini CLI. Their replies appear in the OhAbout task window, and the app uses the launch command and ACP arguments for the selected agent. Agents in the terminal group open their CLI in a terminal tab for the working folder.',
+          'ACP is the protocol the app uses to chat with supported agents such as Kiro and Gemini CLI. Their replies appear in the Oh! About task window, and the app uses the launch command and ACP arguments for the selected agent. Agents in the terminal group open their CLI in a terminal tab for the working folder.',
           'Version 1.0.45 supports ACP connections for agents in the interactive list. If you need a different executable or custom launch arguments, run the provider’s tool from macOS Terminal.',
-          'OhAbout first checks whether it can find the ACP executable. A provider can still ask you to sign in when the app requests the model list or starts the first task.',
+          'Oh! About first checks whether it can find the ACP executable. A provider can still ask you to sign in when the app requests the model list or starts the first task.',
         ]],
         ['defaults', 'Set a default platform and start a task', [
           'The default platform is available for new tasks and sets the personal bot’s default in new channels and direct messages. Use the settings in an individual conversation to manage an agent choice pinned there.',

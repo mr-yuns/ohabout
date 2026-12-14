@@ -58,9 +58,17 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   assert.match(auth, /window\.room\.signup\(form\.email, form\.name, form\.password, form\.title, needCode \? code\.trim\(\) : undefined\)/);
   assert.match(auth, /setWaitInfo\(\{ approvalBy: r\.user\.approvalBy \?\? r\.approvalBy, orgAdminCandidate:/);
   // 로그인 전 화면의 머리(제목·설명)는 Head 하나로 그리고, 설명은 그 안에서 sentenceLines 로 줄을 나눕니다.
-  assert.match(auth, /<Head title="승인을 기다리고 있어요" sub=\{waitingText\(\{ \.\.\.waitInfo, email: waitEmail \}\)\} \/>/);
+  assert.match(auth, /<Head title="승인을 기다리고 있어요" sub=\{sub\} \/>/);
   assert.match(auth, /const Lines = \(\{ text \}\) => String\(sentenceLines\(text\)/);
   assert.match(auth, /\['bad_code', 'too_many_codes'\]\.includes\(err\.code\)\) setError\(\{ message: signupCodeError\(err\)/);
+});
+
+test('회사 기능을 쓰는 Mac 가입 화면은 전역 승인 설정을 도메인 정책으로 표시하지 않아요', () => {
+  const auth = readFileSync(new URL('../src/components/Auth.jsx', import.meta.url), 'utf8');
+  assert.match(auth, /info\.orgs === true \? 'domain' : info\.signupApproval === false \? 'open' : 'approval'/);
+  assert.match(auth, /signupPolicy === 'domain' \? 'auth\.login\.domainSignupSub'/);
+  assert.match(auth, /waitInfo\?\.approvalBy === 'org' \? t\('auth\.whoOrgAdmin'\) : waitInfo\?\.approvalBy === 'app' \? t\('auth\.login\.whoAppAdmin'\) : ''/);
+  assert.match(auth, /waitInfo\?\.emailVerified \? \[\['done', t\('auth\.login\.stepEmail'\)\]\] : \[\]/);
 });
 
 test('설정 › 회사: 회사가 있을 때만 탭을 두고, 회사 관리자면 가입 대기자 승인·거절(PATCH /api/org/users/:id), 배지는 대기 수', () => {

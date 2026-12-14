@@ -1183,7 +1183,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
 // onAgentList: 에이전트 화면 안에서 목록을 여는 단추(기존 대화 열기 등)가 둘째 칸을 에이전트 목록으로 바꿀 때.
 const agentDrag = (source) => source.dataset.dragKind === 'agent';
 
-export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, connNote, connStrip = '', onReconnect, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultAi = '', defaultFolder = '', usageWarnAt, draftKeyOf, lastAiScope = '', onOpenAi, onSettings, onToast, deskCovered = false }) {
+export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, connNote, connStrip = '', onReconnect, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultAi = '', defaultFolder = '', usageWarnAt, draftKeyOf, lastAiScope = '', onOpenAi, onSettings, onToast, deskCovered = false, firstTaskRequested = false, onFirstTaskOpened }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const [data, setData] = useState(memo.list);
@@ -1210,6 +1210,12 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   // 에이전트 목록의 너비는 대화 목록과 같은 값 하나(App 의 listWidth)를 쓰므로, 예전에 이 목록만 따로 기억해 둔 너비는 지웁니다.
   useEffect(() => { forgetListWidth(); }, []);
   const [newAt, setNewAt] = useState(null);
+  // 처음 여는 책상도 그려지고 나서 에이전트를 고르게 합니다.
+  useEffect(() => {
+    if (!firstTaskRequested) return;
+    setNewAt({ ai: '' });
+    onFirstTaskOpened?.();
+  }, [firstTaskRequested, onFirstTaskOpened]);
   const [importAi, setImportAi] = useState(''); // 지난 대화를 가져올 ACP 에이전트(가져오기 창)
   const [job, setJob] = useState(null); // 도는 보관·삭제: { action, done, total, stopping }
   const [ask, setAsk] = useState(null); // 확인 창: { action, rows, title, after, scope }

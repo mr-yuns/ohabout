@@ -505,7 +505,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
     return { status: res.status, ...(await res.json()) };
   }, { at: 1 });
   let s = await start();
-  assert.ok((await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`, KO)).text()).includes('이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.'));
+  assert.ok((await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`, KO)).text()).includes('승인 대기가 표시되면 승인 후 로그인해요.'));
   await req(s, 'POST', '/api/signup', { email: 'admin@corp.example', name: '관리자', password: 'password-test-1' });
   const admin = (await req(s, 'POST', '/api/login', { email: 'admin@corp.example', password: 'password-test-1' })).token;
   assert.equal((await req(s, 'PATCH', '/api/admin/settings', { signupApproval: false }, admin)).settings.allowedDomain, 'corp.example');
@@ -516,7 +516,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
   assert.equal((await req(s, 'POST', '/api/signup', { email: 'mate@corp.example', name: '동료', password: 'password-test-2' })).user.status, 'pending');
   // 설치 안내 쪽의 문구도 상태를 따름
   const html = await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`, KO)).text();
-  assert.ok(html.includes('회사 계정은 관리자 승인이 필요해요.'));
+  assert.ok(html.includes('회사 계정에는 회사 관리자가 정한 가입 정책이 적용돼요.'));
   assert.ok(html.includes('개인 계정은 가입한 뒤 바로 로그인할 수 있어요.'));
   await s.close();
 });

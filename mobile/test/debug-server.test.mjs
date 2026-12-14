@@ -74,6 +74,18 @@ test('시험 실행(빌드 상수 없음)의 서버는 늘 공개 서버', () =>
   assert.equal(DEFAULT_SERVER, PUBLIC_SITE_ORIGIN);
 });
 
+test('Capacitor iOS npm version matches the Swift manifest, resolved version and license', () => {
+  const npmLock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  const version = npmLock.packages['node_modules/@capacitor/ios'].version;
+  const manifest = readFileSync(new URL('../ios/App/CapApp-SPM/Package.swift', import.meta.url), 'utf8');
+  const swiftLock = JSON.parse(readFileSync(new URL('../ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', import.meta.url), 'utf8'));
+  const pin = swiftLock.pins.find(({ identity }) => identity === 'capacitor-swift-pm');
+  assert.ok(manifest.includes(`.package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "${version}")`));
+  assert.equal(pin?.state.version, version);
+  const license = readFileSync(new URL(`../licenses/capacitor-swift-pm-${version}.txt`, import.meta.url), 'utf8');
+  assert.match(license, /The MIT License/);
+});
+
 async function bundle(mode, roomUrl = LOCAL) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const outDir = mkdtempSync(join(tmpdir(), 'ohabout-mobile-debugsrv-'));

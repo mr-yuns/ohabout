@@ -1,6 +1,6 @@
 import { DEFAULT_SITE_LANG } from './routes.mjs';
 
-export const SITE_NAME = 'OhAbout';
+export const SITE_NAME = 'Oh! About';
 export const PUBLIC_REPOSITORY = 'https://github.com/mr-yuns/ohabout';
 export const SITE_SLOGAN = 'Start with a conversation. Take it further together.';
 

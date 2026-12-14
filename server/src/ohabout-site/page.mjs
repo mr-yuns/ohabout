@@ -5,7 +5,8 @@ import { documentationMeta, renderDocumentation } from './documentation.mjs';
 import { renderOhaboutFooter } from './footer.mjs';
 import { renderSiteHeader } from './header.mjs';
 import { PUBLIC_REPOSITORY, SITE_NAME } from './brand.mjs';
-import { homeIntro, homeScenes } from './home-content.mjs';
+import { homeIntro, homeScenes, landing } from './home-content.mjs';
+import { platformMarks } from './platforms.mjs';
 import { icon } from './icons.mjs';
 import { mediaName, picture, sceneChips } from './scenes.mjs';
 
@@ -20,6 +21,7 @@ const guideKey = id => 'guide-' + (id === 'overview' ? 'channel' : id);
 const active = on => on ? ' aria-current="page"' : '';
 
 function currentPage(c) {
+  if (c.route === 'product') return landing[c.lang].headline.join(' ');
   const docs = documentationMeta(c.lang, c.route);
   if (docs) return docs.title;
   if (c.route.startsWith('guide-')) return features[c.route.slice(6)][c.lang].label;
@@ -90,26 +92,67 @@ function homeTour(c) {
   </section>`;
 }
 
+function orbitPreview(c, id, title) {
+  return `<figure class="shot orbit-shot">${picture(id, title, false, c.lang)}
+    <figcaption>${enlargeButton(c)}</figcaption></figure>`;
+}
+
+function orbitTour(c) {
+  const { lang, t } = c;
+  const l = landing[lang];
+  const scenes = [
+    ['orbit-personal-bot', l.bots[0]], ['orbit-decision', l.steps[0]],
+    ['orbit-share', l.steps[1]], ['orbit-service-bot', l.bots[1]],
+  ].map(([id, labels]) => ({ id, [lang]: labels }));
+  return `<section class="platforms" id="tour" tabindex="-1">
+    <h2>${esc(l.platforms)}</h2>
+    <ul>${platformMarks}<li>${icon('link')}ACP</li></ul>
+  </section>
+  <section class="solo">
+    <div><h2>${esc(l.personal)}</h2><p>${esc(l.personalBody)}</p>${textLink(url(lang, 'doc-agents'), l.guide)}</div>
+    ${orbitPreview(c, 'orbit-connect', l.personal)}
+  </section>
+  <section class="workflow" data-tabs>
+    <h2>${esc(l.example)}</h2><p>${esc(l.story)}</p>
+    ${sceneChips(lang, scenes, t.demoNav)}
+    ${scenes.map(({ id, [lang]: [name, body, doc] }, index) =>
+      `<div class="orbit-panel" data-panel="${id}"${index ? ' hidden' : ''}>
+        ${orbitPreview(c, id, name)}
+        <p>${esc(body)} ${textLink(url(lang, doc), t.seeGuide)}</p>
+      </div>`).join('')}
+    <small>${esc(l.sample)}</small>
+  </section>
+  <details class="more-scenes"><summary>${esc(l.more)}</summary>${homeTour(c)}</details>`;
+}
+
 function product(c) {
   const { t, lang } = c;
   const zip = releaseZip(c.info);
+  const l = landing[lang];
+  const contributing = lang === 'ko' ? 'CONTRIBUTING.ko.md' : 'CONTRIBUTING.md';
   return `<main id="content" tabindex="-1" class="wrap product-page">
     <section class="hero" aria-labelledby="product-heading">
-      <h1 id="product-heading" class="slogan" lang="en">Oh! About <span class="topic" aria-hidden="true"><span data-t>us.</span></span><span class="sr-only">us.</span></h1><p>${esc(homeIntro[lang])}</p>
+      <h1 id="product-heading">${l.headline.map(part => `<span>${esc(part)}</span>`).join(' ')}</h1>
+      <p>${esc(homeIntro[lang])}</p>
       <div class="acts">
-        ${zip ? buttonLink(zip, t.downloadMac, 'download') : buttonLink(url(lang, 'install'), t.install, 'arrow')}
-        <button type="button" class="btn ghost" data-say="${esc(t.appStorePending)}">${esc(t.appStore)}</button>
-        <a class="btn ghost" href="${PUBLIC_REPOSITORY}">GitHub</a>
+        ${zip ? buttonLink(zip, t.downloadMac, 'download') : buttonLink(url(lang, 'install'), t.install, 'download')}
+        ${buttonLink('#tour', l.demo, 'play', 'btn demo')}
       </div>
-      <div class="req">${t.requirements}</div>
-      ${zip ? `<p class="req">${t.heroHint}</p>` : ''}
-      <div class="show">${picture('mac-hero', t.heroAlt, true, lang)}</div>
+      <div class="req">${t.requirements} · <a href="${url(lang, 'install')}">${esc(l.setup)}</a></div>
+      <div class="show">${picture('orbit-hero', t.heroAlt, true, lang)}</div>
     </section>
-    ${homeTour(c)}
-    <section class="phones" aria-labelledby="phones-heading"><div><h2 id="phones-heading">${esc(t.phonesTitle)}</h2><p>${esc(t.phonesDesc)}</p></div>
-      <div class="pair">${picture('phone-home', t.phoneHomeAlt, false, lang)}${picture('phone-chats', t.phoneChatsAlt, false, lang)}</div></section>
-    <section class="start"><div><h2>${t.seeGuides}</h2><p>${t.seeGuidesDesc}</p></div>
-      ${buttonLink(url(lang, 'docs'), t.docs, 'arrow')}</section>
+    ${orbitTour(c)}
+    <section id="iphone" class="phones" aria-labelledby="phones-heading">
+      <div><h2 id="phones-heading">${esc(t.phonesTitle)}</h2><p>${esc(t.phonesDesc)}</p><strong>${esc(t.appStore)}</strong></div>
+      <div class="pair">${picture('orbit-phone-home', t.phoneHomeAlt, false, lang)}${picture('orbit-phone-task', t.phoneChatsAlt, false, lang)}</div>
+    </section>
+    <section class="control">
+      ${icon('shield')}<h2>${esc(l.control)}</h2><p>${esc(l.controlBody)}</p>
+      ${textLink(url(lang, 'doc-privacy'), l.privacy)}
+    </section>
+    <section class="start"><div><h2>${esc(l.source)}</h2><p>${esc(l.sourceBody)}</p>
+      <div class="source-links">${textLink(PUBLIC_REPOSITORY, 'GitHub')}${textLink(PUBLIC_REPOSITORY + '/blob/main/' + contributing, l.contribute)}</div></div>
+      ${buttonLink(url(lang, 'doc-start'), l.guide, 'arrow')}</section>
   </main>`;
 }
 
@@ -229,7 +272,7 @@ function installPage(c) {
     [t.run, '', releaseDetails(c)],
     [t.request, t.apply, ''],
     [t.owner, c.approval ? t.approvalAll : t.approvalCompany, ''],
-    [t.conversation, t.firstChat, ''],
+    [t.conversation, t.firstChat, `<p>${textLink(url(lang, 'doc-agents'), t.seeGuide)}</p>`],
   ];
   return `<main id="content" tabindex="-1" class="wrap page">
     ${head(t.installTitle, t.installDesc)}
@@ -264,12 +307,16 @@ export function renderOhaboutPage({ lang = DEFAULT_SITE_LANG, info = null, appro
     <div data-zoom-body></div></dialog>` : '';
   return `<!doctype html><html lang="${lang}"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#efe9e0" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
+<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#e6f0fe" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#101620" media="(prefers-color-scheme: dark)"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
     <link rel="canonical" href="${esc(canonical)}">
     ${SITE_LANGS.map(code => `<link rel="alternate" hreflang="${code}" href="${esc(c.origin + url(code, route))}">`).join('\n    ')}
     <link rel="alternate" hreflang="x-default" href="${esc(c.origin + url(DEFAULT_SITE_LANG, route))}">
     <meta property="og:type" content="website"><meta property="og:url" content="${esc(canonical)}">
     <meta property="og:site_name" content="${SITE_NAME}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
+    <meta property="og:image" content="${esc(c.origin)}${assetRoot}/media/social.jpg">
+    <meta property="og:image:width" content="1280"><meta property="og:image:height" content="640">
+    <meta property="og:image:alt" content="${SITE_NAME} · ${esc(landing.en.headline.join(' '))}">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" href="${assetRoot}/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${assetRoot}/apple-touch-icon.png">
 <link rel="stylesheet" href="${assetRoot}/tokens.css"><link rel="stylesheet" href="${assetRoot}/site.css">${documentationMeta(lang, route) ? `<link rel="stylesheet" href="${assetRoot}/docs.css">` : ''}<script src="${assetRoot}/site.js"></script>
     ${route === 'docs' ? `<script defer src="${assetRoot}/docs-search.js"></script>` : ''}

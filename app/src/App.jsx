@@ -562,6 +562,7 @@ export default function App() {
   const [setupMac, setSetupMac] = useState(undefined);
   const [setupOpen, setSetupOpen] = useState(null); // { flow, step, resumed, replay }
   const [setupLater, setSetupLater] = useState(false);
+  const [firstTaskRequested, setFirstTaskRequested] = useState(false);
   const userId = user?.id;
   useEffect(() => {
     if (config.windowRoomId) return undefined;
@@ -1449,7 +1450,7 @@ export default function App() {
   useEffect(() => {
     const prev = setupUserRef.current;
     setupUserRef.current = userId || null;
-    if (accountChanged(prev, userId)) { setSetupOpen(null); setSetupLater(false); if (!userId) { setSharedFor(null); setSetupMac(undefined); } }
+    if (accountChanged(prev, userId)) { setSetupOpen(null); setSetupLater(false); setFirstTaskRequested(false); if (!userId) { setSharedFor(null); setSetupMac(undefined); } }
   }, [userId]);
   const writeSetupMac = useCallback((patch) => window.room.setupWrite(patch).then((v) => { setSetupMac(v); return v; }).catch(() => null), []);
   const saveOnboarding = useCallback((patch) => savePrefs({ onboarding: accountAfter(prefs.onboarding, patch, new Date()) }), [savePrefs, prefs.onboarding]);
@@ -3982,6 +3983,7 @@ export default function App() {
         {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room, tNow)}</button>}
         <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null} connNote={connNote} connStrip={stripAt === 'desk' ? connStrip : ''} onReconnect={reconnect}
             listWidth={sideColW} listResize={sideHandle} onListOpen={setHomeListOpen} listToggleRef={homeListToggle} listOpenPref={!sideHidden} onListOpenPref={setListShown} active={!!homeShown} sel={soloKey} onSel={setSoloKey} activity={soloActivity} approvals={soloRequests} failed={soloFailed} approvalFocus={approvalFocus} roomActivity={activity} roomApprovals={windowRequests.filter((a) => typeof a.roomId === 'number')}
+            firstTaskRequested={firstTaskRequested} onFirstTaskOpened={() => setFirstTaskRequested(false)}
             defaultAi={prefs.defaultAi} defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} lastAiScope={`${config.serverUrl}:${user.id}`} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>
       </div>}
 
@@ -4062,7 +4064,7 @@ export default function App() {
           if (i === 0) setOverlay({ type: 'new' });
           else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
           else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }
-          else newBoardAgent();
+          else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
           setTimeout(markDone, 350);
         }} />}
       {overlay?.type === 'myTurn' && <MyTurnDialog only={overlay.only || ''} turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}

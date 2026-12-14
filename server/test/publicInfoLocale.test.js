@@ -18,8 +18,8 @@ test('공개 지원·정책 페이지에서 같은 문서의 반대 언어 및 �
     assert.match(ko, /<html lang="ko">/);
     assert.ok(ko.includes(`href="/lang?to=en&amp;next=%2Fko%2F${slug}" rel="nofollow" lang="en"`));
     assert.match(en, /<html lang="en">/);
-    assert.ok(en.includes(`<title>${title} · OhAbout</title>`));
-    assert.ok(en.includes('<meta property="og:site_name" content="OhAbout">'));
+    assert.ok(en.includes(`<title>${title} · Oh! About</title>`));
+    assert.ok(en.includes('<meta property="og:site_name" content="Oh! About">'));
     assert.ok(ko.includes(`rel="canonical" href="https://www.ohabout.com/ko/${slug}"`));
     assert.ok(en.includes(`rel="canonical" href="https://www.ohabout.com/${slug}"`));
     assert.ok(en.includes(`property="og:url" content="https://www.ohabout.com/${slug}"`));
@@ -31,9 +31,10 @@ test('공개 지원·정책 페이지에서 같은 문서의 반대 언어 및 �
     assert.ok(en.includes(`href="/lang?to=ko&amp;next=%2F${slug}" rel="nofollow" lang="ko"`));
     assert.ok(en.includes(`href="/${slug}" aria-current="page"`));
     assert.ok(ko.includes(`href="/ko/${slug}" aria-current="page"`));
-    assert.ok(en.includes('href="/" aria-label="OhAbout home"'));
-    assert.ok(ko.includes('href="/ko" aria-label="OhAbout 홈"'));
-    for (const link of ['docs', 'changelog', 'support', 'privacy', 'terms']) {
+    assert.ok(en.includes('href="/" aria-label="Oh! About home"'));
+    assert.ok(ko.includes('href="/ko" aria-label="Oh! About 홈"'));
+    assert.ok([ko, en].every(html => html.includes('href="https://github.com/mr-yuns/ohabout/releases"')));
+    for (const link of ['docs', 'support', 'privacy', 'terms']) {
       assert.ok(en.includes(`href="/${link}"`), link);
       assert.ok(ko.includes(`href="/ko/${link}"`), link);
     }
@@ -68,7 +69,7 @@ test('영문 지원·개인정보 안내에 운영자가 활성화한 옵션과 
   }
   const enabledSupport = publicInfoPage('/support', options);
   assert.match(enabledSupport, /choose password recovery/);
-  assert.match(enabledSupport, /Email OhAbout support at/);
+  assert.match(enabledSupport, /Email Oh! About support at/);
   const disabled = { ...options, supportEmail: '', backupDays: 0, feedbackKeepDays: 0,
     accountDeletionEnabled: false, accountRecoveryEnabled: false };
   const privacy = publicInfoPage('/privacy', disabled);
