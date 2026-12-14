@@ -1020,7 +1020,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             {/* 수정은 보낸 지 5분 안의 사람 글만(서버 시각 기준), 삭제는 5분이 지나도 남습니다(Mac 과 같은 규칙). */}
             {mayEditOwnMessage(menu, changeScope) ? <SheetAction icon="Edit" onClick={() => chooseMessageChange('edit')}>{t('common.edit')}</SheetAction> : null}
             {mayChangeOwnMessage(menu, changeScope) ? <SheetAction icon="Trash" danger onClick={() => chooseMessageChange('delete')}>{t('common.delete')}</SheetAction> : null}
-            {mayReportMessage(menu, me) && <SheetAction icon="Megaphone" danger onClick={() => {
+            {mayReportMessage(menu, me) && <SheetAction icon="Flag" danger onClick={() => {
               setReport(messageReport(menu, roomId));
               setMenuId(null);
             }}>{t('chat.report.message')}</SheetAction>}

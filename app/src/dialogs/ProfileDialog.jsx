@@ -43,7 +43,7 @@ export default function ProfileDialog({ person, lines, presence, online, action,
           ))}
         </dl>
       )}
-      {onReport && <button type="button" className="btn text danger" onClick={onReport}><Icon.Megaphone size={14} />{t('account.profileCard.report')}</button>}
+      {onReport && <button type="button" className="btn text danger" onClick={onReport}><Icon.Flag size={14} />{t('account.profileCard.report')}</button>}
       {canBlock && <ProfileBlockAction key={person.userId} person={person} api={window.room.api} />}
     </Modal>
   );

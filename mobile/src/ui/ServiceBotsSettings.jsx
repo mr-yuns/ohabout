@@ -253,7 +253,7 @@ export function BotSettingsPane({ room, rooms = [], bot, svc, toast, hero, onRoo
           <AuditSection room={room} bot={bot} roomTitle={roomTitle} />
           <div className="svc-pause">
             <Busy className="btn wide lg" onClick={togglePause} onError={(e) => toast?.(errorText(e), 'bad')}>
-              {paused ? <><Icon.Play size={16} /> {t('mobile.svc.resumeBot', { name: bot.name })}</> : <><Icon.Pause size={16} /> {t('mobile.svc.pauseBot', { name: bot.name })}</>}
+              {paused ? <><Icon.Power size={16} /> {t('mobile.svc.resumeBot', { name: bot.name })}</> : <><Icon.Pause size={16} /> {t('mobile.svc.pauseBot', { name: bot.name })}</>}
             </Busy>
             <p className="svc-pause-note">{paused ? t('mobile.svc.resumeNote') : t('mobile.svc.pauseNote')}</p>
           </div>

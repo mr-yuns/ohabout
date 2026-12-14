@@ -91,7 +91,7 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
       {menu && (
         <Menu anchor={menu.anchor} onClose={() => setMenu(null)} width={200} label={t('bots.list.menu', { name: menu.bot.name })}>
           <MenuItem icon={<Icon.Play size={14} />} disabled={menu.bot.thisMac === false && !menu.bot.hostDevice} onClick={() => { setMenu(null); runNow(menu.bot, svc, toast); }}>{t('bots.action.runNow')}</MenuItem>
-          <MenuItem icon={<Icon.Pause size={14} />} onClick={() => { setMenu(null); setState(menu.bot, menu.bot.state === 'paused' ? 'on' : 'paused', svc, toast); }}>{menu.bot.state === 'paused' ? t('bots.action.resume') : t('bots.action.pause')}</MenuItem>
+          <MenuItem icon={menu.bot.state === 'paused' ? <Icon.Power size={14} /> : <Icon.Pause size={14} />} onClick={() => { setMenu(null); setState(menu.bot, menu.bot.state === 'paused' ? 'on' : 'paused', svc, toast); }}>{menu.bot.state === 'paused' ? t('bots.action.resume') : t('bots.action.pause')}</MenuItem>
           <MenuItem icon={<Icon.Edit size={14} />} onClick={() => { setMenu(null); onSel(menu.bot.id, 'settings'); }}>{t('bots.action.rename')}</MenuItem>
           <hr />
           <MenuItem icon={<Icon.Trash size={14} />} danger onClick={() => { setDeleting(menu.bot); setMenu(null); }}>{t('bots.action.delete')}</MenuItem>
@@ -174,7 +174,7 @@ function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
       </div>
       <div className="svc-hd-actions">
         <button type="button" className="btn sm" onClick={() => runNow(bot, svc, toast)}><Icon.Play size={12} />{t('bots.action.runNow')}</button>
-        <button type="button" className="btn sm" onClick={() => setState(bot, paused ? 'on' : 'paused', svc, toast)}>{paused ? <><Icon.Play size={12} />{t('bots.action.resume')}</> : <><Icon.Pause size={12} />{t('bots.action.pause')}</>}</button>
+        <button type="button" className="btn sm" onClick={() => setState(bot, paused ? 'on' : 'paused', svc, toast)}>{paused ? <><Icon.Power size={12} />{t('bots.action.resume')}</> : <><Icon.Pause size={12} />{t('bots.action.pause')}</>}</button>
         <IconButton label={t('bots.head.menu')} aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
       </div>
       {menu && (

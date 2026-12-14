@@ -187,7 +187,7 @@ test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 �
   const rules = src.slice(src.indexOf('function AiRules('), src.indexOf('function Notify('));
   for (const t of ['공유하기 전에 내가 확인', '질문 조사에 내 에이전트 설정 사용', '사용량 경고']) assert.ok(rules.includes(t), t);
   assert.ok(src.includes("{tab === 'rules' && <AiRules prefs={prefs}"));
-  assert.ok(src.includes("label: '받은 의견', icon: <Icon.Megaphone"));
+  assert.ok(src.includes("label: '받은 의견', icon: <Icon.Chat"));
   // 화면 문구가 가리키는 이름과 탭 이름이 맞음
   for (const f of ['electron/orchestrator.mjs', 'electron/ai/codex.mjs']) assert.ok(!read(f).includes('설정 › 협업'), f);
 });

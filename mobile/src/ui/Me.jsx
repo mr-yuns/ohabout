@@ -388,7 +388,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       <Section title={t('mobile.me.appearance')}>
         <NavRow icon="Contrast" tone="t3" title={t('nav.rail.themeMenu')} value={themeSummary(t, theme)} onClick={() => onGo('settings.display')} />
         <NavRow icon="Compass" tone="t2" title={t('settings.language.title')} value={languageName(cleanLanguage(language), t)} onClick={() => onGo('settings.language')} />
-        <NavRow icon="Megaphone" tone="t4" title={t('mobile.me.pushTitle')} value={state === 'denied' || state === 'failed' ? <span className="nav-warn">{pushShortText(t, state)}</span> : pushShortText(t, state)} onClick={() => onGo('settings.push')} />
+        <NavRow icon="Bell" tone="t4" title={t('mobile.me.pushTitle')} value={state === 'denied' || state === 'failed' ? <span className="nav-warn">{pushShortText(t, state)}</span> : pushShortText(t, state)} onClick={() => onGo('settings.push')} />
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
       <Section title={t('settings.group.agents')}>
@@ -400,7 +400,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         {room?.remote ? <NavRow icon="Sparkle" tone="t3" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
       </Section>
       <Section title={t('mobile.me.security')}>
-        <NavRow icon="Shield" tone="t1" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
+        <NavRow icon="Lock" tone="t1" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
         <NavRow icon="Phone" tone="t0" title={t('mobile.me.devices')} onClick={() => onGo('settings.devices')} />
         <ReplacementRequests room={room} toast={toast} />
       </Section>
@@ -410,8 +410,8 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         {org?.me?.orgAdmin ? <NavRow icon="PersonAdd" tone="t1" title={t('nav.rail.approvals')} onClick={() => onGo('org', { focus: 'pending' })} /> : null}
         {/* 앱 관리자만(Mac 설정의 관리 묶음과 같은 차례): 사용자 관리 · 개선 요청 · 신고 관리 */}
         {user.isAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} badge={waiting} onClick={() => onGo('settings.users')} /> : null}
-        {user.isAdmin ? <NavRow icon="Megaphone" tone="t4" title={t('settings.nav.feedback')} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
-        {user.isAdmin && user.moderationReports === true ? <NavRow icon="Shield" tone="t5" title={t('settings.nav.moderation')} onClick={() => onGo('settings.moderation')} /> : null}
+        {user.isAdmin ? <NavRow icon="Chat" tone="t4" title={t('settings.nav.feedback')} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
+        {user.isAdmin && user.moderationReports === true ? <NavRow icon="Flag" tone="t5" title={t('settings.nav.moderation')} onClick={() => onGo('settings.moderation')} /> : null}
       </Section>
       {user.userBlocks === true || user.moderationReports === true ? (
         <Section title={t('settings.group.privacy')}>
@@ -784,7 +784,7 @@ export function PushPage({ room, push, toast, onBack }) {
   return (
     <Page title={t('mobile.me.pushTitle')} onBack={onBack}>
       <div className={`state-card ${state}`}>
-        <Icon.Megaphone size={20} />
+        <Icon.Bell size={20} />
         <span>{pushStateText(t, state)}</span>
       </div>
       {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.pushAllow')}</Busy></div> : null}

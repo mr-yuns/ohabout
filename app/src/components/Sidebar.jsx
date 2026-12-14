@@ -35,7 +35,7 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
         return (
           <button key={g.id} type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? t('nav.group.again', { name: g.name }) : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: g.id, anchor: e.currentTarget }); }}>
-            <Icon.Star size={12} filled={on} /><span>{g.name}</span>
+            <Icon.Folder size={12} /><span>{g.name}</span>
             {n > 0 && <b aria-label={t('nav.group.unread', { n })}>{n > 99 ? '99+' : n}</b>}
           </button>
         );
