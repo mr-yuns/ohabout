@@ -1553,7 +1553,8 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
             {g.key === 'pending' && g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate).length > 1 && (() => { const all = g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate); return <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all, title: t('ui.approveAllAsk', { n: all.length }), confirmLabel: t('ui.approveAll') })}>{t('ui.approveAll')}</button>; })()}</div>
           <ul className="user-list flat">
             {g.list.map((u) => (
-              <li key={u.id}>
+              // 오른쪽 클릭 = ⋯ 메뉴(사람 동작 목록 하나, ACTION-MAP §5)
+              <li key={u.id} onContextMenu={g.key === 'active' && u.id !== me.id ? (e) => { e.preventDefault(); setRowMenu({ u, el: e.currentTarget.querySelector('.user-actions .icon-btn') || e.currentTarget }); } : undefined}>
                 <Avatar id={u.id} name={u.name} />
                 <span className="member-text">
                   <span className="member-name">{u.name}{u.id === me.id && <span className="me-tag">{t('settings.users.me')}</span>}{u.isAdmin && <span className="me-tag">{t('settings.users.admin')}</span>}{u.orgAdmin && <span className="me-tag org">{u.orgRole === 'sub' ? t('settings.users.subAdmin') : t('settings.users.orgAdmin')}</span>}{g.key === 'pending' && u.orgAdminCandidate && <span className="me-tag org" title={t('settings.users.candidateTitle', { domain: u.domain })}>{t('settings.users.candidate')}</span>}{u.mustChange && <span className="me-tag" title={t('settings.users.mustChangeTitle')}>{t('settings.users.mustChange')}</span>}{u.hidden && <span className="me-tag" title={t('settings.users.hiddenTitle')}>{t('settings.users.hiddenTag')}</span>}{u.selfHidden && <span className="me-tag" title={t('settings.users.selfHiddenTitle')}>{t('settings.users.selfHiddenTag')}</span>}</span>
@@ -1793,7 +1794,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast, a
         <Confirm title={t('settings.org.askAuto')} confirmLabel={t('account.login.apply')}
           onClose={() => setAskAuto(false)} onConfirm={async () => { await setJoin(true); setAskAuto(false); }} />
       )}
-      {admin && <OrgAdmins org={org} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
+      {admin && <OrgAdmins org={org} onOrgRefresh={onOrgRefresh} onToast={onToast} onOpenUsers={onOpenUsers} />}
       {admin && <OrgHidden org={org} meId={meId} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
       {admin && <OrgScope org={org} meId={meId} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
       {admin && <OrgSpaces onToast={onToast} />}
@@ -1961,7 +1962,7 @@ function OrgScope({ org, meId, onOrgRefresh, onToast }) {
 }
 
 // 설정 › 회사의 관리자: 회사 관리자(한 명, 앱 관리자가 정함)와 서브 관리자(여러 명, 회사 관리자가 정함). 서브 관리자도 회사 일을 똑같이 해요.
-function OrgAdmins({ org, onOrgRefresh, onToast }) {
+function OrgAdmins({ org, onOrgRefresh, onToast, onOpenUsers }) {
   const { t } = useT();
   const canAppoint = org.me?.canAppoint === true;
   const admins = Array.isArray(org.admins) ? org.admins : [];
@@ -1969,6 +1970,10 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
   // 대표 인계 받을 사람: 대표가 아닌 같은 회사 구성원(폰 회사 화면과 같은 후보)
   const heirs = (Array.isArray(org.members) ? org.members : []).filter((m) => m.role !== 'main');
   const [adding, setAdding] = useState(false);
+  const [subQuery, setSubQuery] = useState(''); // 서브 관리자 추가: 이름·이메일로 찾기
+  const [subPick, setSubPick] = useState(null); // 고른 사람(아래 [추가] 하나로 지정)
+  const subQ = subQuery.trim().toLowerCase();
+  const subFound = subQ ? others.filter((m) => `${m.name || ''} ${m.email || ''}`.toLowerCase().includes(subQ)) : others;
   const [picking, setPicking] = useState(false); // 대표 인계: 받을 사람 고르는 중
   const [handoff, setHandoff] = useState(null);
   const [error, setError] = useState('');
@@ -1978,6 +1983,8 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
       await window.room.orgSubAdmin(u.id, sub);
       onToast(sub ? t('settings.org.subSet', { name: u.name }) : t('settings.org.subUnset', { name: u.name }));
       setAdding(false);
+      setSubPick(null);
+      setSubQuery('');
       await onOrgRefresh?.();
     } catch (e) {
       setError(e.message);
@@ -1986,7 +1993,7 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
   return (
     <div className="user-group">
       <div className="mini-label set-title">{t('settings.org.admins')}{admins.length > 0 && <span>{admins.length}</span>}</div>
-      <p className="hint">{t('settings.org.adminsDesc')}</p>
+      <p className="hint">{t('settings.org.adminsDesc')}{onOpenUsers && <> <button type="button" className="link-btn" onClick={onOpenUsers}>{t('settings.org.changeInUsers')}</button></>}</p>
       {error && <ErrorLine text={error} />}
       {admins.length > 0 && (
         <ul className="user-list flat set-card">
@@ -2005,20 +2012,31 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
           {canAppoint && !adding && <li className="org-add-row"><button type="button" className="link-btn" onClick={() => { setPicking(false); setAdding(true); }}><Icon.Plus size={14} />{t('settings.org.addSub')}</button></li>}
         </ul>
       )}
+      {/* 서브 관리자 추가: 찾기 → 한 사람 고르기 → [추가] 하나(폰과 같은 순서) */}
       {canAppoint && adding && (
         others.length ? (
-          <ul className="user-list flat set-card">
-            {others.map((u) => (
-              <li key={u.id}>
-                <Avatar id={u.id} name={u.name} />
-                <span className="member-text">
-                  <span className="member-name">{u.name}</span>
-                  <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
-                </span>
-                <BusyButton className="btn primary sm" onClick={() => setSub(u, true)}>{t('settings.org.makeSub')}</BusyButton>
-              </li>
-            ))}
-          </ul>
+          <div className="org-sub-add">
+            <input className="input" type="search" autoFocus value={subQuery} placeholder={t('space.dlg.nameOrEmail')} aria-label={t('settings.org.addSub')} onChange={(e) => setSubQuery(e.target.value)} />
+            {subFound.length ? (
+              <ul className="user-list flat set-card" role="radiogroup" aria-label={t('settings.org.addSub')}>
+                {subFound.map((u) => (
+                  <li key={u.id} role="radio" aria-checked={subPick?.id === u.id} tabIndex={0} className={subPick?.id === u.id ? 'on' : undefined}
+                    onClick={() => setSubPick(u)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSubPick(u); } }}>
+                    <Avatar id={u.id} name={u.name} />
+                    <span className="member-text">
+                      <span className="member-name">{u.name}</span>
+                      <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    {subPick?.id === u.id && <Icon.Check size={16} />}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="list-empty">{t('settings.org.noSubMatch')}</p>}
+            <div className="set-actions">
+              <button type="button" className="btn text sm" onClick={() => { setAdding(false); setSubPick(null); setSubQuery(''); }}>{t('common.cancel')}</button>
+              <BusyButton className="btn primary sm" disabled={!subPick} onClick={() => setSub(subPick, true)}>{t('settings.org.addSubDo')}</BusyButton>
+            </div>
+          </div>
         ) : <p className="list-empty">{t('settings.org.noSubCandidates')}</p>
       )}
       {/* 대표 인계: 받을 사람을 고른 뒤 확인(폰과 같은 순서) */}
@@ -2208,7 +2226,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast}
-            appPending={user?.isAdmin ? pendingUsers : 0} onOpenUsers={() => pickTab('users')} />}
+            appPending={user?.isAdmin ? pendingUsers : 0} onOpenUsers={user?.isAdmin ? () => pickTab('users') : undefined} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}
           {tab === 'reports' && user.moderationReports === true && <><h2>{t('settings.nav.reports')}</h2><p className="set-sub">{t('settings.reportsSub')}</p><ReportHistory api={window.room.api} /></>}
           {tab === 'blocked' && user.userBlocks === true && <><h2>{t('settings.nav.blocked')}</h2><p className="set-sub">{t('settings.blockedSub')}</p><BlockedUsers api={window.room.api} /></>}

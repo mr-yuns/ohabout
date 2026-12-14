@@ -325,3 +325,11 @@
 .space-save-box { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card, 12px); }
 .space-save-row { display: flex; justify-content: flex-end; }
 .space-members-head .space-instant { margin-left: 8px; font-style: normal; font-weight: 400; color: var(--sub); text-transform: none; letter-spacing: 0; }
+
+/* WP4 U-081: 서브 관리자 추가 — 찾기 · 한 사람 고르기 · [추가] 하나 */
+.org-sub-add { display: flex; flex-direction: column; gap: 8px; }
+.org-sub-add li[role="radio"] { cursor: pointer; }
+.org-sub-add li[role="radio"]:hover { background: var(--hover); }
+.org-sub-add li[role="radio"].on { background: var(--accent-soft); }
+.org-sub-add li[role="radio"] > svg { flex: none; margin-left: auto; color: var(--accent); }
+.org-sub-add .set-actions { display: flex; justify-content: flex-end; gap: 8px; }
