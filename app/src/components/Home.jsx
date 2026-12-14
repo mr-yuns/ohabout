@@ -21,7 +21,7 @@ import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInf
 import ReviewPane from './ReviewPane.jsx';
 import { useReviewPane } from '../lib/review.js';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
-import { infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
+import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
 import { createSoloSession, forgetListWidth, homeStartFolder, newSessionChoices, newSessionModel, newSessionModels, newSessionPick, newTaskTarget, quickStartFolder, quickStartPlan, readLastAi, writeLastAi } from '../lib/homeAi.js';
 import { Heights, estimateRow, layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
@@ -872,6 +872,9 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   const api = useMemo(() => soloAi(skey), [skey]);
   const log = useAiLog(api);
   const [info, setInfo] = useState(null);
+  // 작업 정보 칸이 이 Mac 의 폴더에서 읽은 git 상태(SessionInfo readGit). 읽은 뒤에는 머리 줄 브랜치도 같은 값을 써서
+  // 정보 칸이 'git 저장소가 아니에요'인데 머리에 기록 속 브랜치가 남는 일이 없게 해요(U-048). 읽기 전에는 기록의 브랜치.
+  const [gitSeen, setGitSeen] = useState(null);
   const [hist, setHist] = useState(() => memo.history.get(skey) || null);
   const [olderBusy, setOlderBusy] = useState(false);
   const [edit, setEdit] = useState(null); // 고치는 중인 세션 이름
@@ -1044,6 +1047,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   // 한 세션을 두 프로세스가 함께 쓰지 않게, 일하는 중에는 열지 않습니다(메인도 같은 까닭으로 거절: electron/main.mjs terminal:open).
   // 터미널 탭에서는 작업 공간 탭 줄의 [대화로 보기](같은 단축키)로 돌아옵니다(SessionDesk.jsx).
   // ACP 에이전트는 세션을 이어 여는 공통 명령이 없어(ACP 표준 밖) 단추를 흐리게 두고 까닭을 보여요(모든 플랫폼이 같은 자리).
+  const headBranch = gitSeen?.skey === skey ? gitBranchOf(gitSeen.folders, info?.cwd || row?.cwd) : info?.branch || '';
   const termShown = !!ai && !target.channel;
   const termBlock = acp ? unsupportedText() : !target.has ? t('solo.ui.termAfterAsk') : working ? t('solo.ui.termBusy') : '';
   const openTerminal = () => {
@@ -1130,7 +1134,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         {folder.path && (folderFree && !folderBlock
           ? <Tip text={t('solo.ui.folderFreeTip', { path: folder.path })} className="solo-folder">{id => <button type="button" className="solo-folder-in" aria-label={t('solo.ui.changeFolder', { name: folder.name })} aria-haspopup="menu" aria-expanded={!!folderMenu} aria-busy={moving || undefined} disabled={moving} aria-describedby={id} onClick={(e) => setFolderMenu(e.currentTarget)}><Icon.Folder size={12} /><span>{folder.name}</span><Icon.Down size={11} /></button>}</Tip>
           : <Tip text={started ? t('solo.ui.folderLockedTip', { path: folder.path }) : folderFree && folderBlock ? `${folder.path} · ${folderBlock}` : folder.path} className="solo-folder">{id => <span className="solo-folder-in" tabIndex={0} aria-describedby={id}><Icon.Folder size={12} /><span>{folder.name}</span></span>}</Tip>)}
-        {info?.branch && <span className="solo-branch" title={t('solo.ui.branch', { name: info.branch })}><Icon.Branch size={12} /><span>{info.branch}</span></span>}
+        {headBranch && <span className="solo-branch" title={t('solo.ui.branch', { name: headBranch })}><Icon.Branch size={12} /><span>{headBranch}</span></span>}
         </span>
         </span>
         </div>
@@ -1193,7 +1197,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         ) : null} />
     </section>
     {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={log.live} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
-    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured}
+    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>
   );

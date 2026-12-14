@@ -95,3 +95,15 @@ test('작업 머리(U-047): 연필 대신 제목 두 번 누르기, 이어 연 �
   // 단축키 창 아이콘은 키보드(정보 i 와 헷갈리지 않게)
   assert.match(desk, /<IconButton label="작업 단축키" onClick=\{desk\.showKeys\}><Icon\.Keyboard size=\{16\} \/><\/IconButton>/);
 });
+
+test('머리 줄 브랜치는 작업 정보 칸과 같은 git 읽기 결과(U-048)', async () => {
+  const { gitBranchOf } = await import('../src/lib/sessionInfo.js');
+  assert.equal(gitBranchOf([{ name: 'infra', path: '/r/infra', git: null }], '/r/infra'), '', 'git 이 아니면 브랜치를 숨김');
+  assert.equal(gitBranchOf([{ name: 'a', path: '/r/a', git: { branch: 'dev' } }, { name: 'b', path: '/r/b', git: { branch: 'main' } }], '/r/b'), 'main');
+  assert.equal(gitBranchOf([{ name: 'a', path: '/r/a', git: { branch: 'dev' } }], '/elsewhere'), 'dev');
+  assert.equal(gitBranchOf([], '/r'), '');
+  const home = src('src/components/Home.jsx');
+  assert.match(home, /const headBranch = gitSeen\?\.skey === skey \? gitBranchOf\(gitSeen\.folders, info\?\.cwd \|\| row\?\.cwd\) : info\?\.branch \|\| '';/);
+  assert.match(home, /onGit=\{\(folders\) => setGitSeen\(\{ skey, folders \}\)\}/);
+  assert.match(src('src/components/SessionInfo.jsx'), /onGitRef\.current\?\.\(next\);/);
+});
