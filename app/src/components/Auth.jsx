@@ -793,7 +793,7 @@ export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount })
         </>
       )}
       <BusyButton className="btn primary lg au-go" busyText={t('auth.connect.connectingBtn')} onClick={() => onRetry()}>{t('auth.connect.retryNow')}</BusyButton>
-      <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>{t('auth.connect.otherAccount')}</BusyButton></div>
+      <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>{t('account.signOut')}</BusyButton></div>
     </Shell>
   );
 }

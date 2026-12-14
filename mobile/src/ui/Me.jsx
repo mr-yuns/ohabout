@@ -362,15 +362,25 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
   }, [push]);
   // 앱 관리자: Mac 설정 › 사용자 관리 줄처럼 승인 기다리는 사람 수를 줄에 표시(설정 탭을 열 때 한 번 읽음)
   const [waiting, setWaiting] = useState(0);
-  useEffect(() => {
-    if (!user.isAdmin) return undefined;
-    let live = true;
-    room.api('GET', '/api/admin/users').then((r) => { if (live) setWaiting((r.users || []).filter((u) => u.status === 'pending').length); }).catch(() => {});
-    return () => { live = false; };
-  }, [room, user.isAdmin]);
+  // 회사 관리자: 회사 가입 신청 수는 회사 줄의 배지로(따로 '가입 승인' 줄을 두지 않음)
+  const [orgWaiting, setOrgWaiting] = useState(0);
+  const [accountsKey, setAccountsKey] = useState(0);
+  // 앱 관리자: 새 의견·새 신고 수도 줄 배지로(Mac 설정과 같음)
+  const [newFeedback, setNewFeedback] = useState(0);
+  const [newReports, setNewReports] = useState(0);
+  const loadCounts = useCallback(async () => {
+    const jobs = [];
+    if (user.isAdmin) jobs.push(room.api('GET', '/api/admin/users').then((r) => setWaiting((r.users || []).filter((u) => u.status === 'pending').length)));
+    if (user.isAdmin) jobs.push(room.api('GET', '/api/feedback').then((r) => setNewFeedback((r.items || []).filter((x) => x.status === 'new').length)).catch(() => {}));
+    if (user.isAdmin && user.moderationReports === true) jobs.push(room.api('GET', '/api/admin/reports?status=new').then((r) => setNewReports((r.items || []).length)).catch(() => {}));
+    if (org?.me?.orgAdmin) jobs.push(room.api('GET', '/api/org/pending').then((r) => setOrgWaiting((r.users || []).length)));
+    await Promise.all(jobs);
+  }, [room, user.isAdmin, user.moderationReports, org?.me?.orgAdmin]);
+  useEffect(() => { loadCounts().catch(() => {}); }, [loadCounts]);
+  const refresh = async () => { setAccountsKey((n) => n + 1); setState(push?.state || 'off'); await loadCounts(); };
   const company = org && !org.isPublic ? org.domain : '';
   return (
-    <Page title={t('settings.title')} onBack={onBack} tab={tab}>
+    <Page title={t('settings.title')} onBack={onBack} tab={tab} onPull={refresh}>
       {/* 프로필은 큰 유리 카드 하나, 이 폰의 다른 계정·다른 계정 추가는 그 아래 묶음(글라스 시안 PhoneSettings). 아이콘 칸 색은 아바타 색(t0~t5)이라 강조색을 바꿔도 그대로예요. */}
       <Section className="profile-section">
         <button type="button" className="profile-card" onClick={() => { haptic('tap'); onGo('settings.account'); }} aria-label={t('mobile.me.accountOpen', { name: user.name, email: user.email })}>
@@ -382,12 +392,9 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
           <Icon.Right size={16} className="nav-chev" />
         </button>
       </Section>
-      <Section className="accounts-section">
-        <AccountSwitch room={room} toast={toast} />
-      </Section>
       <Section title={t('mobile.me.appearance')}>
         <NavRow icon="Contrast" tone="t3" title={t('nav.rail.themeMenu')} value={themeSummary(t, theme)} onClick={() => onGo('settings.display')} />
-        <NavRow icon="Compass" tone="t2" title={t('settings.language.title')} value={languageName(cleanLanguage(language), t)} onClick={() => onGo('settings.language')} />
+        <NavRow icon="Compass" tone="t2" title={t('settings.language.title')} value={cleanLanguage(language) === 'auto' ? t('settings.mode.system') : languageName(cleanLanguage(language), t)} onClick={() => onGo('settings.language')} />
         <NavRow icon="Bell" tone="t4" title={t('mobile.me.pushTitle')} value={state === 'denied' || state === 'failed' ? <span className="nav-warn">{pushShortText(t, state)}</span> : pushShortText(t, state)} onClick={() => onGo('settings.push')} />
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
@@ -405,13 +412,11 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <ReplacementRequests room={room} toast={toast} />
       </Section>
       <Section title={t('settings.group.admin')}>
-        <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} onClick={() => onGo('org')} />
-        {/* 가입 승인(관리자만, PR-07): 회사 화면의 가입 승인 묶음으로 바로 */}
-        {org?.me?.orgAdmin ? <NavRow icon="PersonAdd" tone="t1" title={t('nav.rail.approvals')} onClick={() => onGo('org', { focus: 'pending' })} /> : null}
+        <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} badge={org?.me?.orgAdmin ? orgWaiting : 0} onClick={() => onGo('org', orgWaiting ? { focus: 'pending' } : undefined)} />
         {/* 앱 관리자만(Mac 설정의 관리 묶음과 같은 차례): 사용자 관리 · 개선 요청 · 신고 관리 */}
         {user.isAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} badge={waiting} onClick={() => onGo('settings.users')} /> : null}
-        {user.isAdmin ? <NavRow icon="Chat" tone="t4" title={t('settings.nav.feedback')} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
-        {user.isAdmin && user.moderationReports === true ? <NavRow icon="Flag" tone="t5" title={t('settings.nav.moderation')} onClick={() => onGo('settings.moderation')} /> : null}
+        {user.isAdmin ? <NavRow icon="Chat" tone="t4" title={t('settings.nav.feedback')} badge={newFeedback} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
+        {user.isAdmin && user.moderationReports === true ? <NavRow icon="Flag" tone="t5" title={t('settings.nav.moderation')} badge={newReports} onClick={() => onGo('settings.moderation')} /> : null}
       </Section>
       {user.userBlocks === true || user.moderationReports === true ? (
         <Section title={t('settings.group.privacy')}>
@@ -423,6 +428,10 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Info" tone="t5" title={t('settings.nav.about')} value={`${pkg.version}`} onClick={() => onGo('settings.about')} />
         <NavRow icon="Chat" tone="t2" title={t('nav.rail.feedback')} onClick={() => onGo('settings.feedback')} />
         {onReplaySetup ? <NavRow icon="Sparkle" tone="t3" title={t('mobile.me.replaySetup')} onClick={onReplaySetup} /> : null}
+      </Section>
+      {/* 계정 추가·바꾸기는 로그아웃 바로 위(내 계정 일은 맨 아래 한곳, ACTION-MAP §6) */}
+      <Section className="accounts-section">
+        <AccountSwitch key={accountsKey} room={room} toast={toast} />
       </Section>
       <Section className="logout-section" footer={t('mobile.me.logoutFooter')}>
         <NavRow title={t('account.signOut')} danger onClick={() => setOut(true)} />

@@ -207,7 +207,6 @@ export default {
     every3: (p, h) => `Retrying every 3 seconds · attempt ${h.number(p.n)}`,
     connectingBtn: 'Connecting',
     retryNow: 'Try again now',
-    otherAccount: 'Sign out',
   },
   accounts: {
     title: 'Switch account',

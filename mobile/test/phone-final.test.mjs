@@ -242,7 +242,8 @@ test('방 안 검색(글라스 시안 제안): 아래 시트 대신 위쪽 검�
 
 test('설정(글라스 시안): 프로필은 따로 큰 카드, 다른 계정 묶음에 다시 로그인 배지, 로그아웃 확인은 Mac 확인 창 틀([취소] [로그아웃]), 묶음은 유리 카드와 색 타일', () => {
   const src = read('src/ui/Me.jsx');
-  assert.match(src, /<\/button>\n      <\/Section>\n      <Section className="accounts-section">\n        <AccountSwitch room=\{room\} toast=\{toast\} \/>/);
+  // 계정 추가·바꾸기는 로그아웃 바로 위(U-073)
+  assert.match(src, /<Section className="accounts-section">\n        <AccountSwitch key=\{accountsKey\} room=\{room\} toast=\{toast\} \/>\n      <\/Section>\n      <Section className="logout-section"/);
   assert.match(src, /expired\[a\.key\] \? <span className="chip warn">\{t\('mobile\.auth\.relogin'\)\}<\/span>/);
   assert.match(src, /<ConfirmSheet open=\{out\} onClose=\{\(\) => setOut\(false\)\} title=\{t\('mobile\.me\.logoutAsk'\)\} note=\{t\('mobile\.me\.logoutNote'\)\}\s*confirm=\{t\('account\.signOut'\)\}/, '로그아웃 확인은 Mac 확인 창 틀: [취소] [로그아웃](빨강 채움)');
   const css = read('src/ui/settingsm.css').replace(/\/\*[\s\S]*?\*\//g, '');

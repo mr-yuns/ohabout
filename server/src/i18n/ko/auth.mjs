@@ -209,7 +209,6 @@ export default {
     every3: (p, h) => `3초마다 다시 시도해요 · ${h.number(p.n)}번째`,
     connectingBtn: '연결하는 중',
     retryNow: '지금 다시 시도',
-    otherAccount: '로그아웃',
   },
   accounts: {
     title: '계정 바꾸기',

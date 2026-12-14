@@ -294,7 +294,6 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
 
       <DeleteAccount />
 
-      <div className="set-foot"><BusyButton className="btn text danger-text" onClick={onLogout}><Icon.Exit size={14} />{t('account.signOut')}</BusyButton></div>
     </>
   );
 }
