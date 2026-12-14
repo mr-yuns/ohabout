@@ -728,6 +728,7 @@ export default {
   // Errors for the rules that pick which events a service bot reacts to (thrown by core/hookPresets cleanEvents, rendered by svcTriggers in the request's language)
   hookListMax: (p) => `You can pick up to ${p.max} ${hookWhat(p)}.`,
   hookBad: (p) => `One of the ${hookWhat(p)} isn't valid: ${p.value}`,
+  hookGlobStars: 'A branch rule can use up to {max} * characters.',
   hookUnknownField: 'Unknown field: {field}',
   hookPickGroup: 'Select at least one event group.',
   hookBadToggle: "Something went wrong with this request. Update the app and try again.",
