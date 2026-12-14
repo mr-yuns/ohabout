@@ -189,7 +189,7 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
       )}
       {menu && (
         <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)} width={220} label={t('home.svc.extMenu')}>
-          <MenuItem icon={<Icon.Check size={14} />} hint={t('home.svc.allowHint')} onClick={() => { const m = menu; setMenu(null); ext(m.it, 'always'); }}>{t('home.svc.allowAlways')}</MenuItem>
+          <MenuItem icon={<Icon.Shield size={14} />} hint={t('home.svc.allowHint')} onClick={() => { const m = menu; setMenu(null); ext(m.it, 'always'); }}>{t('home.svc.allowAlways')}</MenuItem>
         </Menu>
       )}
     </BoardSection>
