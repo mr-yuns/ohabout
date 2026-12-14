@@ -10,7 +10,7 @@ import { AGENT_DESK_FRAME } from '../lib/workspace.js';
 import AgentIcon from './AgentIcon.jsx';
 import HiddenDesk, { WorkMenuItems } from './HiddenDesk.jsx';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
-import { folderName, sessionStatus } from '../lib/soloList.js';
+import { folderName, sessionName, sessionStatus } from '../lib/soloList.js';
 import { parseSolo } from '../../electron/soloScope.mjs';
 import { pickStatus, resumeTerminalStatus, terminalTabStatus } from '../lib/terminalStatus.js';
 import { useArrivals } from '../lib/arrivals.js';
@@ -81,7 +81,7 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
           : <span className="agent-icon-tile" style={{ '--tile': '30px' }}><Icon.Terminal size={16} /></span>}</span>
         <span className="room-ttl solo-ttl">
           <h2 className="solo-title"><span className="solo-title-btn" title={title}><span className="solo-title-text">{title}</span></span></h2>
-          {folder.name && <span className="room-sub solo-sub"><span className="solo-folder" title={tab.cwd}><span className="solo-folder-in"><Icon.Folder size={12} /><span>{folder.name}</span></span></span></span>}
+          <span className="room-sub solo-sub"><span className="solo-sub-ai">{t('session.tab.terminal')}</span>{folder.name && <span className="solo-folder" title={tab.cwd}><span className="solo-folder-in"><Icon.Folder size={12} /><span>{folder.name}</span></span></span>}</span>
         </span>
       </div>
       <div className="room-tools no-drag">
@@ -178,7 +178,12 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   const tabAgent = tab => rows.find(row => row.key === tab.id)?.ai || parseSolo(tab.id)?.ai || '';
   // 아직 이름도 보낸 말도 없는 새 작업 탭은 시작 화면과 같이 [+ 에이전트 이름]으로 보입니다(시안 ag.new).
   const startTab = tab => tab.kind === 'chat' && !String(tab.name || '').trim() && !!parseSolo(tab.id)?.fresh && !rows.find(row => row.key === tab.id)?.name && !rows.find(row => row.key === tab.id)?.id;
-  const name = tab => (startTab(tab) && localAgentOf(tabAgent(tab)) ? localAgentOf(tabAgent(tab)).label : tab.kind === 'terminal' && exited.has(tab.id) ? t('session.tab.ended', { label: deskTabName(tab, tabs, null) }) : deskTabName(tab, tabs, tab.kind === 'chat' ? rows.find(row => row.key === tab.id) : null));
+  // 작업을 이어 연 터미널 탭(⌘⇧J)은 플랫폼 이름('Claude Code') 대신 그 작업 이름을 써요. 터미널 아이콘과 머리 줄 부제 '터미널'로 구분해요(U-047).
+  const resumeRow = tab => { const key = chatOf(tab); return key ? rows.find(row => row.key === key) || null : null; };
+  const termName = tab => { const row = resumeRow(tab); return row ? sessionName(row) : deskTabName(tab, tabs, null); };
+  const name = tab => (startTab(tab) && localAgentOf(tabAgent(tab)) ? localAgentOf(tabAgent(tab)).label
+    : (tab.kind === 'terminal' && exited.has(tab.id)) || (tab.kind === 'ended' && resumeRow(tab)) ? t('session.tab.ended', { label: termName(tab) })
+      : tab.kind === 'terminal' ? termName(tab) : deskTabName(tab, tabs, tab.kind === 'chat' ? rows.find(row => row.key === tab.id) : null));
 
   // 탭에서 ←→·Home·End 는 탭 사이를 옮기고, Delete(Mac 의 delete 키는 Backspace)는 그 탭을 닫습니다.
   // ⌘W 는 메인 프로세스가 먼저 받아 현재 탭을 닫습니다(electron/main.mjs before-input-event → closeSessionTab). 포커스가 있는 탭이 현재 탭이라 같은 탭이 닫힙니다.

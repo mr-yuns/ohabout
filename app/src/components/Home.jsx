@@ -1123,8 +1123,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
           </span>
         )}</Tip>
         <span className="room-ttl solo-ttl">
-        {/* 세션 이름을 누르면 이 세션의 메뉴(목록 줄의 메뉴와 같은 항목) */}
-        {edit !== null ? <RenameInput initial={edit} onSave={saveName} onCancel={() => setEdit(null)} /> : <h2 className="solo-title"><button type="button" className="solo-title-btn" title={name} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><span className="solo-title-text">{name}</span><Icon.Down size={13} /></button></h2>}
+        {/* 세션 이름을 누르면 이 세션의 메뉴(목록 줄의 메뉴와 같은 항목), 두 번 누르면 그 자리에서 이름 고치기(메뉴의 '이름 바꾸기'와 같음, 연필 단추는 없앰 U-047) */}
+        {edit !== null ? <RenameInput initial={edit} onSave={saveName} onCancel={() => setEdit(null)} /> : <h2 className="solo-title"><button type="button" className="solo-title-btn" title={name} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)} onDoubleClick={info?.channel ? undefined : () => { setMenu(null); setEdit(blankName(name) ? '' : name); }}><span className="solo-title-text">{name}</span><Icon.Down size={13} /></button></h2>}
         <span className="room-sub solo-sub">
         <span className="solo-sub-ai">{providerLabel}</span>
         {folder.path && (folderFree && !folderBlock
@@ -1133,7 +1133,6 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         {info?.branch && <span className="solo-branch" title={t('solo.ui.branch', { name: info.branch })}><Icon.Branch size={12} /><span>{info.branch}</span></span>}
         </span>
         </span>
-        {edit === null && !info?.channel && <IconButton className="room-title-edit" label={t('solo.ui.rename')} onClick={() => setEdit(blankName(name) ? '' : name)}><Icon.Edit size={14} /></IconButton>}
         </div>
         <span className="grow" />
         <div className="room-tools no-drag">

@@ -83,3 +83,15 @@ test('당기기 실패는 보이던 목록을 지우지 않고 던져요(U-041)'
   assert.match(svc, /if \(pull && botsRef\.current\) throw e;/);
   assert.match(src('src/components/ReviewPane.jsx'), /if \(pull && dataRef\.current && !dataRef\.current\.error\) throw e;/);
 });
+
+test('작업 머리(U-047): 연필 대신 제목 두 번 누르기, 이어 연 터미널 탭은 작업 이름 + 부제 터미널', () => {
+  const home = src('src/components/Home.jsx');
+  const desk = src('src/components/SessionDesk.jsx');
+  assert.doesNotMatch(home, /room-title-edit/);
+  assert.match(home, /onDoubleClick=\{info\?\.channel \? undefined : \(\) => \{ setMenu\(null\); setEdit\(blankName\(name\) \? '' : name\); \}\}/);
+  assert.match(desk, /const termName = tab => \{ const row = resumeRow\(tab\); return row \? sessionName\(row\) : deskTabName\(tab, tabs, null\); \};/);
+  assert.match(desk, /: tab\.kind === 'terminal' \? termName\(tab\) :/);
+  assert.match(desk, /<span className="solo-sub-ai">터미널<\/span>/);
+  // 단축키 창 아이콘은 키보드(정보 i 와 헷갈리지 않게)
+  assert.match(desk, /<IconButton label="작업 단축키" onClick=\{desk\.showKeys\}><Icon\.Keyboard size=\{16\} \/><\/IconButton>/);
+});
