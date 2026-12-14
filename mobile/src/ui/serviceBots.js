@@ -351,3 +351,14 @@ export async function revertUpkeepOnMac(remote, botId, runId, force = false) {
   }
   return { offline: true };
 }
+
+/**
+ * 당겨서 새로고침(U-119): 서비스 봇 자료(봇·트리거·실행·받은 요청·외부 요청)를 다시 받아요. 받지 못하면 던져요(보이던 자료는 그대로).
+ * 서비스 봇 칸·대기 목록은 까닭을 그 칸의 실패 줄(SvcRefreshError)이 보여 줘서 당기기 실패 줄을 따로 그리지 않아요(failLine: false).
+ */
+export async function pullSvc(room) {
+  const store = svcStore(room);
+  await store.load();
+  const st = store.snapshot();
+  if (st.error || st.extError) throw new Error(st.error || st.extError);
+}

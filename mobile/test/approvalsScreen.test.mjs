@@ -68,3 +68,17 @@ test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠 �
 test('작업 줄 부제는 짧은 에이전트 이름', () => {
   assert.match(read('HomeAi.jsx'), /replace\(\/ \(Code\|CLI\)\$\/, ''\)/);
 });
+
+test('승인 요청 화면은 당겨서 새로고침(U-119): 카드 목록 맨 위에 당기기 표시, 다시 읽기는 Mac 의 대기 목록(strict)', async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createServer } = await import('vite');
+  const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { ApprovalsScreen, ApprovalContext } = await server.ssrLoadModule('/src/ui/Approvals.jsx');
+    const value = { list: [], open: () => {}, respond: async () => {}, reload: async () => {} };
+    const html = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value }, React.createElement(ApprovalsScreen, { rooms: [], onBack: () => {} })));
+    assert.match(html, /<div class="scroll"><div class="pull"/);
+  } finally { await server.close(); }
+  assert.match(read('Approvals.jsx'), /reload: \(\) => queue\.refresh\(true\)/);
+});

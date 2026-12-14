@@ -16,7 +16,6 @@
 .bot-setup { display: flex; flex-direction: column; }
 .bs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 2rem; padding: var(--sp-1) var(--sp-2); }
 .bs-head h3 { margin: 0; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; line-height: var(--lh-tight); word-break: keep-all; }
-.bs-head .bs-refresh { margin-right: calc(var(--sp-2) * -1); color: var(--sub); }
 .sheet-item.bs-row { gap: var(--sp-3); padding-block: var(--sp-1); } /* 좁은 화면에서 이름·상태 글이 두 줄이 되어도 다음 줄과 붙지 않게 */
 .bs-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; color: var(--sub); }
 .bs-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

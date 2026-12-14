@@ -36,8 +36,8 @@ test('설정 › 연결(폰): 서버 공개 주소를 그리지 않고 에이전
   const at = src.indexOf('export function AgentConnections');
   const body = src.slice(at, src.indexOf('export function ConnectionsPage'));
   assert.doesNotMatch(body, /Busy|room\.api|connectLocalAgents|disconnect/, '폰은 에이전트를 잇거나 끊지 않음');
-  assert.equal((body.match(/<button/g) || []).length, 1, '단추는 [다시 시도] 하나뿐');
-  assert.match(body, /<button[\s\S]{0,120}setAgain/);
+  assert.equal((body.match(/<button/g) || []).length, 0, '잇기·끊기 단추 없음');
+  assert.match(body, /<ErrorLine[^>]*onRetry=\{[^}]*setAgain/, '실패하면 [다시 시도] 줄(ErrorLine) 하나');
 });
 
 test('서비스 연결 기능이 꺼져도 Mac 이 있으면 연결 화면이 열리고 에이전트만 보여요', async () => {

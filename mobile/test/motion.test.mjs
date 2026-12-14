@@ -50,9 +50,12 @@ test('에이전트 탭: 다시 받을 때는 막대 하나(300ms 뒤), 목록은
   // 표시를 보이려고 목록을 붙잡지 않아요.
   assert.doesNotMatch(home, /REFRESH_MIN_MS|\bhold\b/, '받은 목록은 오는 즉시 그림');
   // 당겨서 새로 고침·[다시 확인]·[다시 시도]에서는 막대(refreshing)를 켜지 않아요(누른 자리의 스피너만, 최종 검토 G1).
-  assert.match(home, /setRefreshing\(!opts\?\.pull && !opts\?\.manual\)/);
-  assert.match(home, /<Busy className="btn" onClick=\{\(\) => load\(\{ manual: true \}\)\}><Icon\.Refresh size=\{16\} \/> \{t\('settings\.agents\.recheck'\)\}<\/Busy>/);
-  assert.equal(ko('settings.agents.recheck'), '다시 확인');
+  // 당긴 바로 뒤(2초 안)에 저절로 다시 받을 때도 막대를 켜지 않아요(U-119: 막대는 자동 새로고침에만).
+  assert.match(home, /setRefreshing\(!opts\?\.pull && !opts\?\.manual && started - pulledAt\.current > PULL_QUIET_MS\)/);
+  // 빈 화면의 [다시 확인] 단추 대신 당기라는 글(U-119)
+  assert.doesNotMatch(home, /settings\.agents\.recheck/);
+  assert.match(home, /t\('mobile\.aiHome\.pullToCheck'\)/);
+  assert.equal(ko('mobile.aiHome.pullToCheck'), '아래로 당겨 다시 확인해요.');
   // 일하는 중 줄은 시각 아래 강조색 스피너 하나, 화면 읽기 이름은 '진행 중' 그대로.
   assert.match(home, /r\.busy \? <Spinner small accent \/>/);
   assert.match(home, /r\.busy && !tailText && t\('mobile\.aiHome\.busy'\)/); // 한도 기다림·백그라운드만 도는 줄은 그 꼬리 글(설계 agent-visibility)

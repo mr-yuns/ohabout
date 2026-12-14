@@ -361,3 +361,22 @@ test('내 확인 필요 수(LOW8): 에이전트 탭 칩과 서비스 봇 칸 머
   assert.match(ai, /const svcCount = svcOn \? needCount\(approvals\.list, svcSnap\) : 0;/);
   assert.match(pane, /const checkN = needCount\(approvals\.list, svc\);/);
 });
+
+test('서비스 봇 화면 당기기(U-119)·단추 이름(U-122): 목록·봇 자세히·대기 목록·연결은 당기기, 곧 실행 줄의 단추는 [멈추기]', async () => {
+  const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
+  assert.equal((src.match(/usePull\(\(\) => Promise\.all\(\[pullSvc\(room\), approvals\.refresh\?\.\(\)\]\)/g) || []).length, 3, '대기 목록·내 봇 목록·봇 자세히');
+  assert.match(src, /<div className="scroll grouped svc-conn-page" \{\.\.\.pull\.bind\}>/, '설정 › 연결');
+  assert.match(src, />\{t\('mobile\.svc\.pauseSched'\)\}<\/Busy>/);
+  assert.doesNotMatch(src, /\{t\('ai\.status\.stopped'\)\}<\/Busy>/, '상태처럼 보이던 [멈춤] 없음');
+  assert.doesNotMatch(src, /className="link-btn" onClick=\{\(\) => setAgain/, '[다시 시도] 는 한 모양(ErrorLine)');
+  assert.match(readFileSync(new URL('../src/ui/BotChat.jsx', import.meta.url), 'utf8'), /usePull\(\(\) => pullSvc\(room\), \{ edge: 'bottom' \}\)/, '봇 대화는 아래 끝');
+  assert.match(readFileSync(new URL('../src/ui/ServiceBotsSettings.jsx', import.meta.url), 'utf8'), /usePull\(\(\) => pullSvc\(room\)\)/);
+  // pullSvc: 다시 읽고, 받지 못하면 던짐(보이던 자료는 그대로)
+  const { pullSvc, svcStore } = await import('../src/ui/serviceBots.js');
+  const failing = fakeRoom({ 'GET /api/svc-bots': () => { throw new Error('서버 끊김'); } });
+  svcStore(failing).state.bots = [{ id: 1, name: 'CI 지킴이' }];
+  await assert.rejects(() => pullSvc(failing), /서버 끊김|불러오지/);
+  assert.deepEqual(svcStore(failing).snapshot().bots.map((b) => b.name), ['CI 지킴이'], '보이던 봇은 그대로');
+  assert.equal(ko('mobile.svc.pauseSched'), '멈추기');
+  assert.equal(ko('bots.ask.pcWork'), 'Mac 작업 확인');
+});

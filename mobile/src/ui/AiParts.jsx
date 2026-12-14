@@ -15,7 +15,7 @@ import { copyText } from '@app/lib/copy.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, Empty, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom } from './parts.jsx';
+import { Choice, Empty, ErrorLine, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -189,7 +189,13 @@ export function useAiScope({ room, remote, scope }) {
     feed.start();
     return () => { off(); feed.stop(); };
   }, [feed]);
-  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop, stopTask: feed.stopTask, limitAction: feed.limitAction };
+  // reload: 당겨서 새로고침(U-119). 읽지 못하면 던져요(보이던 기록은 그대로, 까닭은 problem 줄).
+  const reload = useCallback(async () => {
+    if (!remote.mac) throw Object.assign(new Error('offline'), { code: 'offline' });
+    await feed.load();
+    if (feed.state.problem) throw new Error(feed.state.problem);
+  }, [feed, remote]);
+  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, reload, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop, stopTask: feed.stopTask, limitAction: feed.limitAction };
 }
 
 // ---------- 기록 줄과 진행 칸
@@ -533,7 +539,8 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
  */
 // head: 머리 아래 줄(작업 공간 칩) · composer: 입력칸 대신 둘 것(작업 공간이 없을 때 [작업 공간 열기])
 // entryExtra(e): 기록 줄 아래에 덧붙일 것(작업 공간의 넘겨받은 요청 줄·[방에 올리기], 3b). 홈 대화는 주지 않아요.
-export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, infoActions = null }) {
+// active: 이 화면이 맨 위에 보이는지(알림 줄을 머리줄 아래로, U-011) · onRefresh: 당길 때 기록과 함께 다시 읽을 것(작업 공간 정보 등, 실패하면 던짐)
+export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, infoActions = null, active = true, onRefresh = null }) {
   const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
@@ -589,6 +596,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
 
   const lastReplyId = s.entries.findLast((x) => x.type === 'ai' && x.text)?.id; // 답 글이 있는 마지막 답(그 답만 동작이 늘 보임)
   const offline = !mac || off;
+  // 아래 끝(최신 끝)에서 위로 밀어 올리면 새로고침(U-119, 방·스레드와 같은 edge 'bottom'): 기록·진행을 다시 받고, 화면이 준 것(onRefresh)도 함께.
+  // 실패 줄은 하나만: 기록을 읽지 못한 까닭(problem)이 있으면 그 줄이, 아니면 당기기 실패 줄이 보여요.
+  const pull = usePull(() => Promise.all([s.reload(), onRefresh ? onRefresh() : null]), { edge: 'bottom', failLine: false });
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
   return (
     <DockProvider value={dock.ctx}>
@@ -615,9 +625,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {limit && warnLine(limit, limits?.warnAt) ? <LimitNote data={limits} ai={ai} className="ai-limit" onRefresh={refreshLimits} /> : null}
       {head}
       <div className="msg-area">
-        <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll}>
+        <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll} {...pull.bind}>
           {s.problem && !s.entries.length ? <ErrorState text={s.problem} onRetry={s.load} /> : null}
-          {s.problem && s.entries.length ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.problem} <button type="button" className="link-btn" onClick={s.load}>{t('common.retry')}</button></p> : null}
+          {s.problem && s.entries.length ? <ErrorLine text={s.problem} onRetry={s.load} /> : null}
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
@@ -626,6 +636,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
           </TaskBoard>
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
+          {s.problem ? null : pull.failLine}{pull.indicator}
         </div>
       </div>
       <AiDock dock={dock} approvals={approvals} />

@@ -67,7 +67,7 @@ test('ServiceBots.jsx: 에이전트 연결 목록에 [다시 시도]와 foregrou
   const i = sb.indexOf('export function AgentConnections');
   const body = sb.slice(i, sb.indexOf('/** svcOn', i));
   assert.match(body, /room\.on\?\.\('foreground', front\)/);
-  assert.match(body, /agentsFailed[\s\S]{0,200}common\.retry/);
+  assert.match(body, /<ErrorLine[^>]*text=\{t\('mobile\.svc\.agentsFailed'\)\} onRetry=/, '실패 줄은 공용 ErrorLine([다시 시도])');
 });
 
 test('문구: 영어·한국어 모두 있고 영어에 암호 용어가 없어요', () => {

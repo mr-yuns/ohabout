@@ -10,7 +10,7 @@ import { aiLabelOf } from '@app/lib/format.js';
 import { remainLabel, remainSoon, foreignChoices } from '@app/lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { handoffText } from '@core/botHandoff.mjs';
-import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
+import { Busy, Header, Icon, Sheet, haptic, usePull } from './parts.jsx';
 import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 import { askSheetTitle } from './serviceBots.js';
@@ -33,7 +33,7 @@ export function useApprovals({ room, toast, enabled }) {
     return () => { off(); queue.stop(); setState(queue.state); };
   }, [enabled, queue]);
   const current = state.list.find((x) => x.id === state.openId) || null;
-  return { list: state.list, current, refresh: queue.refresh, open: queue.open, close: queue.close, respond: queue.respond };
+  return { list: state.list, current, refresh: queue.refresh, reload: () => queue.refresh(true), open: queue.open, close: queue.close, respond: queue.respond };
 }
 
 // 남은 시간 글자(1분 아래면 .soon). 에이전트 탭의 승인 대기 띠도 같이 씁니다.
@@ -388,10 +388,13 @@ export function ApprovalsScreen({ rooms = [], onBack }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
   const list = (approvals.list || []).filter((a) => !a.svcBot);
+  // 아래로 당겨 새로고침(U-119): Mac 의 대기 목록을 다시 받아요. 받지 못하면 보이던 카드는 그대로 두고 실패 줄 + [다시 시도].
+  const pull = usePull(() => (approvals.reload ? approvals.reload() : approvals.refresh?.()));
   return (
     <div className="screen approvals-screen">
       <Header title={t('mobile.approvals.title')} sub={list.length ? t('mobile.approvals.waiting', { n: list.length }) : t('mobile.approvals.none')} onBack={onBack} />
-      <div className="scroll">
+      <div className="scroll" {...pull.bind}>
+        {pull.indicator}
         {list.length ? <p className="ap-list-note">{t('mobile.approvals.listNote')}</p> : <p className="ap-list-note">{t('mobile.approvals.listNone')}</p>}
         <ul className="ap-list">
           {list.map((a) => <li key={a.id}><ApprovalListCard a={a} rooms={rooms} onRespond={approvals.respond} onOpen={approvals.open} /></li>)}

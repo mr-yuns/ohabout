@@ -13,10 +13,10 @@ import { PERMISSIONS, permissionLabel, setupCard, setupCardsOf, settingsPatch, s
 import { failText } from '@app/lib/svcText.js';
 import { ruleEvents, setupDone } from '@core/serviceBotSetup.mjs';
 import { EFFORT_LABEL } from '../../../app/electron/aiOptions.mjs';
-import { Busy, Choice, Icon, Sheet, SheetAction, Spinner, composerMax, errorText, haptic, useAutoGrow, useLongPress } from './parts.jsx';
+import { Busy, Choice, Icon, Sheet, SheetAction, Spinner, composerMax, errorText, haptic, useAutoGrow, useLongPress, usePull } from './parts.jsx';
 import { readMacOnce } from './macRead.js';
 import { useMacs } from './AiParts.jsx';
-import { placeName } from './serviceBots.js';
+import { placeName, pullSvc } from './serviceBots.js';
 
 const PERM_RANK = { ask: 0, acceptEdits: 1, auto: 2, bypass: 3 };
 const TEXT_MAX = 4000;
@@ -312,6 +312,8 @@ export function BotChatPane({ room, bot, svc, rooms = [], toast }) {
   const known = { rooms: rooms.map((r) => r.id), people: [], extOn: true };
   const plat = bot.settings?.platform || bot.platform || '';
   useLayoutEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [chat.length, chat[chat.length - 1]?.state]);
+  // 대화 칸은 맨 아래(최신 끝)에서 위로 밀어 올리면 새로고침(U-119, 방·작업 대화와 같은 edge 'bottom')
+  const pull = usePull(() => pullSvc(room), { edge: 'bottom' });
   const ask = async (body) => {
     const b = String(body || '').trim();
     if (!b || sending) return;
@@ -328,7 +330,7 @@ export function BotChatPane({ room, bot, svc, rooms = [], toast }) {
   let lastDay = null;
   return (
     <div className="svc-mchat">
-      <div className="scroll svc-mchat-log" ref={log} aria-live="polite">
+      <div className="scroll svc-mchat-log" ref={log} aria-live="polite" {...pull.bind}>
         <div className="ai-row ai">
           <div className="ai-card">
             <div className="ai-head"><b>{bot.name}</b></div>
@@ -375,6 +377,7 @@ export function BotChatPane({ room, bot, svc, rooms = [], toast }) {
             </React.Fragment>
           );
         })}
+        {pull.indicator}
       </div>
       <div className="composer svc-mcomposer">
         {!plat ? <p className="svc-mchat-warn" role="note"><Icon.Info size={13} /> {t('bots.svcChat.noPlat')}</p> : null}
