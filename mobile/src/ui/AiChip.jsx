@@ -1,14 +1,14 @@
 // 입력칸 오른쪽 아래의 플랫폼 칩 하나와 그 시트의 공용 부품(2026-12-15 소유자 결정, Mac AiChat.jsx AiMeter 의 .ai-chip · AiOptionsPanel.jsx 와 같은 차례·같은 말).
 //   칩: 플랫폼 아이콘 · 이름(굵게) · 모델 · 추론 강도(흐리게) · (시작한 작업이면 자물쇠) ▾. 채널은 "내 봇 · 플랫폼", 봇을 쓰지 않으면 "봇 사용 안 함".
 //   시트: 위에 플랫폼 줄(PickRow), 아래에 그 플랫폼의 모델 목록과 추론 강도 막대(ModelPane). 폰에서 바꿀 수 있는 것은 켜진 Mac 이 받는 모델·추론 강도뿐이라 그것만 보여요.
-// 추론 강도 막대는 막대·채움·손잡이를 따로 그려 고른 단계로 미끄러져 가요(설정 › 화면 › 밝기와 같은 움직임). 끌기·키보드는 위에 겹친 투명한 range 가 받아요.
+// 추론 강도 막대는 Mac 과 같은 공용 StepRange(ui/slide.jsx)라 손잡이·채움이 고른 단계로 미끄러져 가요(설정 › 화면 › 밝기와 같은 움직임).
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { effortAt, effortIndex, effortNowText, effortUnknown } from '@app/lib/effort.js';
 import { EFFORT_LABEL } from '../../../app/electron/aiOptions.mjs';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
-import { Choice, Icon, Spinner, haptic } from './parts.jsx';
+import { Choice, Icon, Spinner, StepRange, haptic } from './parts.jsx';
 import { readMacOnce } from './macRead.js';
 import { useMacs } from './AiParts.jsx';
 import './aiChip.css';
@@ -96,15 +96,11 @@ export function EffortSlider({ steps, value, modelDefault = '', onChange }) {
         <span className="effort-now">{nowText}</span>
         <button type="button" className="effort-reset" disabled={isDefault} onClick={() => { haptic('select'); commit(''); }}>{t('ai.chat.toDefault')}</button>
       </div>
-      <div className={`effort-slider${isDefault ? ' is-default' : ''}${unknown ? ' no-thumb' : ''}`} style={{ '--fill': !unknown && steps.length > 1 ? idx / (steps.length - 1) : 0 }}>
-        <div className="effort-track">
-          <span className="effort-fill" aria-hidden="true" />
-          <span className="effort-thumb" aria-hidden="true" />
-          <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label={label} aria-valuetext={nowText}
-            onChange={(e) => { haptic('select'); commit(effortAt(steps, e.target.value)); }}
-            // 기본값일 때 손잡이 자리를 누르면 값이 바뀌지 않아 change 가 오지 않아요. 누른 단계를 그대로 골라요.
-            onPointerUp={(e) => { if (isDefault) commit(effortAt(steps, e.currentTarget.value)); }} />
-        </div>
+      <div className="effort-slider">
+        <StepRange value={idx} max={steps.length - 1} dim={isDefault} noThumb={unknown} aria-label={label} aria-valuetext={nowText}
+          onChange={(i) => { haptic('select'); commit(effortAt(steps, i)); }}
+          // 기본값일 때 손잡이 자리를 누르면 값이 바뀌지 않아 change 가 오지 않아요. 누른 단계를 그대로 골라요.
+          onPointerUp={(e) => { if (isDefault) commit(effortAt(steps, e.currentTarget.value)); }} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>
         <div className="effort-ends"><span>{steps[0]?.label}</span><span>{steps[steps.length - 1]?.label}</span></div>
       </div>

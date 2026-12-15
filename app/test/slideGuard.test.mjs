@@ -27,7 +27,8 @@ const EXEMPT = {
   'app/src/dialogs/OrgHomeDialog.jsx|user-list flat set-card org-home-list': '기본 라디오 단추 목록',
   'app/src/dialogs/Settings.jsx|user-list flat set-card': '찾은 사람 목록(찾기 결과 줄)',
   'mobile/src/ui/AiConsentSettings.jsx|': '체크 표시 목록(Choice)',
-  'mobile/src/ui/BotSetup.jsx|': '체크 표시 목록(Choice)',
+  'mobile/src/ui/BotSetup.jsx|': '체크 표시 목록(PickRow, 채널 봇 플랫폼 줄)',
+  'mobile/src/ui/HomeAi.jsx|': '체크 표시 목록(PickRow, 새 작업 시트의 플랫폼 줄)',
   'mobile/src/ui/OrgHome.jsx|m-grp': '체크 표시 목록(Choice)',
   'mobile/src/ui/ReportsBlocks.jsx|': '체크 표시 목록(Choice, 거르기 시트)',
   // 게임 진행 중 고르기: 한 판에 한 번 고르고 바로 내거나(잠김), 줄 안에서 표 막대·동료 표가 따로 움직여요.

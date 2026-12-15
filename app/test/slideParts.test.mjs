@@ -68,8 +68,10 @@ test('Mac·폰이 같은 부품과 같은 CSS 를 불러요', () => {
 
 // 소유자: "추론 강도를 고를 때 손잡이가 툭 옮겨 가요." 기본 range 의 손잡이는 움직임을 줄 수 없어 StepRange 로 그려요.
 test('AI 설정의 추론 강도 막대는 StepRange(손잡이·채움이 미끄러짐), 옛 range 손잡이 CSS 는 없음', () => {
-  const chat = read('components/AiChat.jsx');
-  const bar = chat.slice(chat.indexOf('export function EffortBar'), chat.indexOf('export function modelDefaultEffort'));
+  // 막대는 입력칸 칩이 여는 모델·추론 강도 칸(AiOptionsPanel.jsx)에 있어요
+  const panel = read('components/AiOptionsPanel.jsx');
+  const bar = panel.slice(panel.indexOf('export function EffortBar'), panel.indexOf('export default function AiOptionsPanel'));
+  assert.ok(bar.length > 0);
   assert.match(bar, /<StepRange value=\{idx\} max=\{steps\.length - 1\} dim=\{isDefault\} noThumb=\{unknown\}/);
   assert.match(bar, /onChange=\{\(i\) => onChange\(effortAt\(steps, i\), true\)\}/);
   assert.match(bar, /onPointerUp=\{\(e\) => isDefault && onChange\(effortAt\(steps, e\.currentTarget\.value\)\)\}/, '기본값 자리를 눌러도 고름');

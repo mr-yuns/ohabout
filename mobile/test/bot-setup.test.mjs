@@ -133,13 +133,13 @@ test('요청: 플랫폼·기본 따르기는 Mac 과 같은 서버 요청, 모�
   assert.doesNotMatch(screen, /botSub/, '머리 부제의 "내 봇 Claude"는 칩으로 옮김');
 });
 
-test('추론 강도 막대: 막대·채움·손잡이를 따로 그려 새 단계로 미끄러져 가요(설정 › 화면 › 밝기처럼)', () => {
+test('추론 강도 막대: Mac 과 같은 공용 StepRange 라 손잡이·채움이 새 단계로 미끄러져 가요(설정 › 화면 › 밝기처럼)', () => {
+  assert.match(read('src/ui/AiChip.jsx'), /<StepRange value=\{idx\} max=\{steps\.length - 1\} dim=\{isDefault\} noThumb=\{unknown\}/);
   const css = read('src/ui/aiChip.css');
-  assert.match(css, /\.effort-fill \{[^}]*transition: width var\(--dur\) var\(--ease-out\)/);
-  assert.match(css, /\.effort-thumb \{[^}]*left: calc\(var\(--fill, 0\) \* \(100% - 22px\)\);[^}]*transition: left var\(--dur\) var\(--ease-out\)/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.effort-fill, \.effort-thumb \{ transition: none; \} \}/);
+  assert.doesNotMatch(css, /\.effort-(fill|thumb|track)\b/, '자체 막대는 없음(공용 slide.css)');
+  assert.match(css, /\.effort-slider \.step-range input\[type=range\] \{ height: 28px; margin: -5px 0; \}/, '폰은 누르는 자리만 넓힘');
   const html = body();
-  assert.match(html, /class="effort-slider" style="--fill:1"/, '높음은 막대 끝');
+  assert.match(html, /class="step-range" style="--fill:1"/, '높음은 막대 끝');
 });
 
 test('새로고침은 시트를 당겨서(U-119): ↻ 단추 없이 시트 onPull 이 켜진 Mac 에 다시 묻고, 실패하면 던짐', async () => {

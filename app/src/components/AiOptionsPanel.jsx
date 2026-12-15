@@ -1,10 +1,11 @@
 // 모델·추론 강도 칸(하나뿐): 모든 플랫폼(Claude·Codex·ACP 에이전트)이 같은 칸·같은 차례로 고를 것을 다 보여요(2026-12-15 소유자 결정).
 // 위에서 아래로: 모델 목록(✓·기본 설정) → 추론 강도 막대(낮음…최고, [기본값으로]. ACP 는 에이전트가 부르는 이름, 예: 생각 수준) →
 // 켜고 끄는 것(스위치: Claude 빠르게·생각 없이 답하기, Codex 빠르게 등) → 여러 값 가운데 고르는 것(나눔 단추: 추론 요약·답 길이·ACP 에이전트 설정).
+// 고르는 부품은 Mac·폰 공용 부품이에요: 나눔 단추는 MiniSeg(SlideGroup), 추론 강도는 StepRange(ui/slide.jsx), 스위치는 Toggle. 고른 표시·손잡이가 같은 스프링으로 미끄러져요.
 // 플랫폼이 지원하지 않는 것만 빠져요. 입력칸 오른쪽 아래의 칩 하나(AiChat.jsx AiMeter: 채널·작업 공간·에이전트 탭)가 이 칸을 열어요.
 // 입력칸에서 열면 두 칸이에요(2026-12-15 소유자 결정): 왼쪽은 플랫폼 목록, 오른쪽은 고른 플랫폼의 모델·추론 강도·설정. 플랫폼을 골라도 칸은 닫히지 않아요.
 import React, { useMemo } from 'react';
-import { BusyButton, Icon, Menu, MenuItem, Toggle } from '../ui.jsx';
+import { BusyButton, Icon, Menu, MenuItem, StepRange, Toggle } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
@@ -65,8 +66,9 @@ export function EffortBar({ steps, value, modelDefault, onChange, label = OPTION
         <span className="effort-now">{effortNowText(steps, value, modelDefault, t('ai.chat.default'))}</span>
         <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>{t('ai.chat.toDefault')}</button>
       </div>
-      <div className={`effort-slider${isDefault ? ' is-default' : ''}${unknown ? ' no-thumb' : ''}`} style={{ '--fill': !unknown && steps.length > 1 ? idx / (steps.length - 1) : 0 }}>
-        <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label={label} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(e) => onChange(effortAt(steps, e.target.value), true)}
+      {/* 손잡이와 채움이 새 단계로 미끄러져요(ui/slide.jsx 의 StepRange, Seg 와 같은 스프링) */}
+      <div className="effort-slider">
+        <StepRange value={idx} max={steps.length - 1} dim={isDefault} noThumb={unknown} aria-label={label} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(i) => onChange(effortAt(steps, i), true)}
           // 기본값일 때 손잡이가 놓인 자리(보이지 않는 맨 앞 포함)를 누르면 값이 바뀌지 않아 change 가 오지 않습니다. 누른 단계를 그대로 고릅니다.
           onPointerUp={(e) => isDefault && onChange(effortAt(steps, e.currentTarget.value))} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>

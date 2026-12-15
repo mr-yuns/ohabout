@@ -23,7 +23,8 @@
 .bs-sep { margin: var(--sp-2) 0; border: 0; border-top: .5px solid var(--line); }
 .bs-note { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) var(--sp-2) var(--sp-2); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
 
-/* 추론 강도 막대: 막대·채움·손잡이를 따로 그려 고른 단계로 미끄러져 가요(--fill 이 바뀌면 left·width 가 전환). 끌기·키보드는 위에 겹친 투명한 range. */
+/* 추론 강도 막대: Mac 과 같은 공용 StepRange(ui/slide.jsx·slide.css)라 손잡이·채움이 같은 스프링으로 미끄러지고, 기본값 흐림·모르는 단계·움직임 줄이기도 거기서 해요.
+   폰에서는 누르는 자리만 위아래로 넓혀요(보이는 길·손잡이 자리는 그대로, 위아래 5px 씩 넓힌 만큼 바깥 여백을 줄여 높이는 같음). */
 .effort-row { padding: var(--sp-2); }
 .effort-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 2rem; }
 .effort-label { color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; }
@@ -31,20 +32,7 @@
 .effort-reset { flex: none; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-sub); }
 .effort-reset:disabled { color: var(--muted); }
 .effort-slider { margin-top: var(--sp-1); }
-.effort-track { position: relative; height: 28px; }
-.effort-track::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: var(--line-strong); }
-.effort-fill { position: absolute; left: 0; top: 12px; height: 4px; border-radius: 2px; background: var(--accent); width: calc(11px + var(--fill, 0) * (100% - 22px)); transition: width var(--dur) var(--ease-out), opacity var(--dur-fast); pointer-events: none; }
-.effort-thumb { position: absolute; top: 3px; left: calc(var(--fill, 0) * (100% - 22px)); width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(0, 0, 0, .08); transition: left var(--dur) var(--ease-out), opacity var(--dur-fast), transform var(--dur-fast); pointer-events: none; }
-.effort-track input[type=range] { position: relative; z-index: 1; -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 28px; margin: 0; background: transparent; }
-.effort-track input[type=range]::-webkit-slider-runnable-track { height: 28px; background: transparent; }
-.effort-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 28px; opacity: 0; }
-.effort-track input[type=range]:focus-visible { outline: none; }
-.effort-track:has(input:focus-visible) .effort-thumb { box-shadow: 0 0 0 3px var(--focus-ring); }
-.effort-track:has(input:active) .effort-thumb { transform: scale(1.08); }
-.effort-slider.is-default .effort-fill, .effort-slider.is-default .effort-thumb { opacity: .5; }
-/* 기본값의 단계를 모를 때: 손잡이와 채움을 그리지 않아요(맨 앞 "낮음"으로 보이지 않게). 누르거나 끌면 그 단계를 골라요. */
-.effort-slider.no-thumb .effort-fill, .effort-slider.no-thumb .effort-thumb { opacity: 0; }
-.effort-ticks { display: flex; justify-content: space-between; padding: 0 10px; margin-top: -2px; pointer-events: none; }
+.effort-slider .step-range input[type=range] { height: 28px; margin: -5px 0; }
+.effort-ticks { display: flex; justify-content: space-between; padding: 0 7px; margin-top: -2px; pointer-events: none; }
 .effort-ticks i { width: 2px; height: 5px; border-radius: 1px; background: var(--line-strong); }
 .effort-ends { display: flex; justify-content: space-between; margin-top: 2px; color: var(--sub); font-size: var(--fs-caption); }
-@media (prefers-reduced-motion: reduce) { .effort-fill, .effort-thumb { transition: none; } }
