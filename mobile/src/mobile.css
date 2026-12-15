@@ -1116,13 +1116,11 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
   grid-template-columns: repeat(4, minmax(0, 1fr)); /* 탭 수에 맞춰 Tabs.jsx 가 덮어씀 */
   height: 62px; padding: 4px;
   border-radius: var(--r-pill); /* 떠 있는 유리 알약(탭 52 + 안쪽 4 + 테두리 1) */
-  /* 뒤 글이 형태만 비치게 진한 유리(점검 P-13: 옅은 유리는 뒤 단추 글이 탭 글자와 겹쳐 읽혔음) */
-  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong));
-  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  /* 불투명 판(2026-12 흰 바탕): 반투명 유리는 흰 바탕에서 뒤 줄 글('비밀번호 바꾸기' 등)이 탭 글자 사이로 비쳐 읽혔어요(점검 P-13 과 같은 결함).
+     판 색(--glass-strong-solid) 위에 윗면 광택만 얹고, 흰 바탕과는 가는 선(--rim)과 그림자로 나뉘어요. */
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid);
   border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass-pop);
 }
-@media (prefers-reduced-transparency: reduce) { .tabbar { background: var(--glass-strong-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-:where(html[data-transparency="reduce"]) .tabbar { background: var(--glass-strong-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .kb .tabbar { display: none; }
 /* 고른 탭 뒤 알약: 옅은 강조색 유리 + 빛 테두리, 위에서 비추는 옅은 빛 원뿔. 칸 폭만큼 transform 으로 미끄러져요(스프링). */
 .tab-pill {
@@ -1159,8 +1157,8 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
   min-height: calc(var(--bar-row) + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left));
   background: transparent; border-bottom: .5px solid transparent; transition: background-color .2s, border-color .2s;
 }
-/* 접힌 머리줄: 탭 막대와 같은 진한 유리(+ 흐림). 옅은 바탕이면 뒤 카드 글이 '홈'·'설정' 제목과 겹쳐 읽혔어요(점검 PX-008). */
-.tab-top.collapsed { background: color-mix(in srgb, var(--glass-strong-solid) 94%, transparent); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); border-bottom-color: var(--sep); }
+/* 접힌 머리줄: 탭 막대와 같은 불투명 판 + 가는 선. 반투명(94%)이면 흰 바탕에서 뒤 카드 글이 '홈'·'설정' 제목과 겹쳐 비쳤어요(점검 PX-008). */
+.tab-top.collapsed { background: var(--glass-strong-solid); border-bottom-color: var(--sep); }
 /* 아래 탭의 첫 화면(홈·채널·DM·에이전트·설정)은 머리줄이 큰 제목과 같은 줄(상태 줄 바로 아래)에 겹쳐 서고, 안쪽 화면(뒤로 가기 단추가 있는 알림 등)은 머리줄 한 줄 아래에 큰 제목이 와요. */
 .tab-screen:not(:has(.tab-top .bar-back)) > .tab-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; }
 .tab-screen:not(:has(.tab-top .bar-back)) > .scroll { padding-top: var(--top); }
@@ -1294,7 +1292,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 
 /* 사람 고르기(다이렉트 메시지 보내기·그룹 대화 만들기): 아바타는 따로 누르는 단추, 보이는 줄만 그림 */
 .pick-rows { margin: 0; padding: 0; list-style: none; }
-.pick-box { max-height: 44vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 var(--gut) 8px; border-radius: var(--r-lg); background: var(--surface); }
+.pick-box { max-height: 44vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 var(--gut) 8px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--rim); } /* 흰 바탕 위 흰 상자는 가는 선으로 보이게: 선이 없으면 상자 안쪽 여백만큼 들어간 얼굴이 위 찾기 칸과 어긋나 보였어요(점검 R5) */
 /* 줄 구분선은 목록 공통 하나(.rows > li + li::before)만 — 줄 아래 선을 따로 그리면 두 겹이었어요(점검 PX-045) */
 .pick-li { display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 3.9rem; }
 .pick-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap, 44px); min-height: 3.9rem; padding: 0 4px 0 var(--gut); border: 0; background: none; }
@@ -1467,7 +1465,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .archive-block .archive-name { flex: 1 1 auto; min-width: 0; }
 .archive-block .inline-error { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); }
 /* 어두운 화면: 시트·설정 묶음(--surface #2c2c29) 위의 입력칸은 --field(#2f2f2c)와 거의 같아 경계가 안 보여요. 한 단계 밝은 --chip 으로 */
-:root[data-theme="dark"] :is(.sheet, .section-body, .ap-card) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { background-color: var(--chip); }
+/* 다만 칩·검색칸·입력창 안에 든 투명한 입력(폴더 칩 select, 새 작업 칸 등)은 빼요. 칩 안에 어긋난 회색 상자가 겹치고 새 작업 글이 칸 끝에 붙어 보였어요(r5) */
+:root[data-theme="dark"] :is(.sheet, .section-body, .ap-card) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select):not(:is(.task-compose, .chat-chip, .task-pick, .rv-select, .search, .ms-field, .composer, .memo-field, .accent-pick) *, .task-compose) { background-color: var(--chip); }
 
 /* 방 기억 화면(BotMemory.jsx): 줄마다 수정·지우기, 서버에 닿지 못했을 때 안내 */
 .inline-note { display: flex; align-items: center; gap: 8px; margin: .5rem var(--gut); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }

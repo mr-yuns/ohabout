@@ -1,7 +1,8 @@
 /* 워크스페이스 고르기·만들기 시트(Workspace.jsx): 카드 한 장 안의 두 줄 목록(타일 · 이름/설명 · 수 · 체크), 위 카드 줄과 같은 타일 자리·글 자리에 맞춘 [워크스페이스 만들기] 줄, 따로 선 만들기 시트 */
-.ws-group { margin: 4px 0 8px; border-radius: var(--r-card); background: var(--field); overflow: hidden; }
+/* 흰 시트 위 카드는 흰 판 + 가는 선(초대 시트와 같게): 회색 채움(--field)은 '고른 줄'처럼 보이고 '전체' 타일(--chip)이 그 위에 묻혔어요(점검 R5) */
+.ws-group { margin: 4px 0 8px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--rim); overflow: hidden; }
 .ws-group .ws-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px; border: 0; background: none; text-align: left; position: relative; }
-.ws-group .ws-item + .ws-item::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; border-top: .5px solid var(--sep); }
+.ws-group .ws-item + .ws-item::before { content: ''; position: absolute; top: 0; right: 0; left: 60px; border-top: .5px solid var(--sep); }
 .ws-item .ws-tile { width: 32px; height: 32px; border-radius: var(--r-ctl); font-size: var(--fs-md); font-weight: 600; background: var(--accent); color: var(--on-accent); }
 .ws-item .ws-tile.all { background: var(--chip); color: var(--sub); }
 .ws-item-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -14,7 +15,7 @@
 .ws-form textarea { min-height: 76px; resize: none; }
 .ws-project { display: flex; align-items: center; gap: 12px; font-size: var(--fs-body); }
 .ws-project input { width: 18px; min-height: 0; height: 18px; flex: none; }
-.ws-people { border-radius: var(--r-card); background: var(--field); overflow: hidden; }
+.ws-people { border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--rim); overflow: hidden; }
 .ws-person { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 16px; border: 0; background: none; text-align: left; position: relative; }
 .ws-person + .ws-person::before { content: ''; position: absolute; top: 0; right: 0; left: 62px; border-top: .5px solid var(--sep); }
 .ws-foot { position: sticky; bottom: 0; padding: 12px 0 4px; background: var(--surface); }
