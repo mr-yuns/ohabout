@@ -97,3 +97,7 @@ test('처음 설정 창 오른쪽 미리보기 칸도 강조색 번짐 없이 �
   const css = strip(src('src/onboarding.css'));
   assert.match(css, /\.ob-right \{ background: var\(--tray\); border-left: 1px solid var\(--line\);/);
 });
+
+test('"이것만 알면 돼요" 타일은 한 줄(@ 칩은 설명 앞 같은 줄)이라 세 타일의 글 줄이 같아요', () => {
+  assert.match(strip(src('src/onboarding.css')), /\.ob \.keys > div \{ border: 1px solid var\(--line\); border-radius: var\(--r-ctl\); padding: 10px 12px; display: flex; flex-direction: row; align-items: center; gap: 6px; \}/);
+});

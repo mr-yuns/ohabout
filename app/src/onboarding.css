@@ -84,7 +84,8 @@
 .ob-sumln small { display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-meta); opacity: 0; transition: opacity .14s; } .ob-sumln:hover small { opacity: 1; }
 .ob-keyh { font-size: var(--fs-meta); color: var(--sub); font-weight: 500; margin: 2px 0 -6px; }
 .ob .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.ob .keys > div { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; } .ob .keys .kbds { margin: 0; } .ob .keys small { color: var(--sub); font-size: var(--fs-meta); }
+/* 타일은 설명 한 줄(단축키 글 없음, r7). @ 칩은 설명 앞 같은 줄에 두어 세 타일의 높이와 글 줄이 같아요 */
+.ob .keys > div { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px; display: flex; flex-direction: row; align-items: center; gap: 6px; } .ob .keys .kbds { margin: 0; } .ob .keys small { color: var(--sub); font-size: var(--fs-meta); }
 
 /* 에이전트 연결 */
 .ob-scan { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 4px; }
