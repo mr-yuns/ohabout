@@ -222,8 +222,10 @@ test('미리보기 칸은 대화 캐시를 읽기 전용으로 그리고, 글은
   const css = readFileSync(new URL('../src/chatDesk.css', import.meta.url), 'utf8');
   assert.match(css, /\.chat-preview \.thread-inner \{ pointer-events: none; \}/);
   const src = readFileSync(new URL('../src/components/ChatPreview.jsx', import.meta.url), 'utf8');
-  assert.match(src, /canPost: false/);
-  assert.match(src, /t\('chat\.preview\.tap', \{ kind: roomKind\(room\) \|\| '' \}\)/);
+  // 글 카드는 실제 대화와 같은 값으로 그리되(높이가 같게) 누르는 함수는 자리만 채움, 입력칸은 실제와 같은 모양(ComposerShell, inert)
+  assert.match(src, /onOpenTask: NONE, onToast: NONE,/);
+  assert.match(src, /\{canPost && <ComposerShell /);
+  assert.doesNotMatch(src, /chat\.preview\.tap/);
   assert.equal(chatPaneOf(open(initialChatDesk(), 4), 4), 'p1');
 });
 

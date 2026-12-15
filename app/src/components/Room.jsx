@@ -54,7 +54,7 @@ const EMPTY = [];
 // 가장 최근에 고정한 글의 첫 줄을 보이고, 줄을 누르면(오른쪽 ⌄) 펼쳐 전체 내용과 나머지 공지를 봅니다.
 // 펼친 칸의 동작은 [메시지로 이동], 글을 쓸 수 있으면 [공지 내리기], 그리고 [공지 숨기기]예요.
 // 숨기면 줄은 사라지고 머리글에 작은 공지 칩(확성기 + 수)만 남아요. 숨기지 않았으면 칩은 없어요(같은 것을 두 번 보이지 않게, P2).
-function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
+export function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(null);

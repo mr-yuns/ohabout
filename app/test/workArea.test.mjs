@@ -376,7 +376,8 @@ test('나란히 놓인 좁은 책상: 본문 360·옆 칸 260 이 들어가면 �
   const app = src('src/App.jsx');
   assert.match(app, /\{sideShown && \(layout\.aiMode \|\| !paneRule\) && \(/);
   assert.match(src('src/components/Room.jsx'), /export function RoomHeader\(\{ preview = false,/);
-  assert.match(src('src/shell.css'), /\.chat-preview \.dock \.chat-preview-composer \{ box-sizing: border-box; height: calc\(60px \+ max\(var\(--cmp-minh\), var\(--fs-reading\) \* 1\.55\)\);/);
+  // 입력칸도 실제 대화와 같은 부품(ComposerShell, 높이를 따로 맞추던 점선 상자는 없음)
+  assert.match(src('src/components/ChatPreview.jsx'), /<ComposerShell draftKey=\{draftKey\}/);
 });
 
 test('M2·M3·L1: 칸이 좁아도 책상 기준으로 겹쳐 띄우고, 잠깐 연 옆 칸은 넓어지거나 스레드를 열면 닫힘', async () => {
@@ -556,9 +557,8 @@ test('네 번째 검토: 겹쳐 뜨는 칸은 하나(옆 칸을 잠깐 열면 �
   assert.match(src('src/components/Home.jsx'), /if \(key && root\.current\) \{ load\(\); onToast\('새 작업을 만들었어요/); // 다른 요청이 대신해도 알림
 });
 
-test('마무리: 미리보기 입력 상자는 실제 입력칸이 접히는 너비(274 이하)에서 같은 114px. 칸을 나누지 않은 한 책상·별도 창은 예전 규칙(함께 줄이기)', () => {
-  const css = src('src/shell.css');
-  assert.match(css, /\.chat-preview \.dock \{ container-type: inline-size; container-name: preview-dock; \}\n@container preview-dock \(max-width: 274\.9px\) \{ \.chat-preview \.dock \.chat-preview-composer \{ height: calc\(90px \+ max\(var\(--cmp-minh\), var\(--fs-reading\) \* 1\.55\)\); \} \}/);
+test('마무리: 미리보기 입력칸은 실제 입력칸과 같은 부품이라 접히는 너비도 같음. 칸을 나누지 않은 한 책상·별도 창은 예전 규칙(함께 줄이기)', () => {
+  assert.doesNotMatch(src('src/shell.css'), /preview-dock|chat-preview-composer/);
   // r3: 입력칸 도구는 늘 아이콘이라(글 단추 없음) 너비에 따라 글을 접는 468px 규칙이 없어요
   assert.doesNotMatch(src('src/styles.css'), /@container composer \(max-width: 468px\)/);
   const app = src('src/App.jsx');
@@ -586,7 +586,7 @@ test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기
   }
   const preview = src('src/components/ChatPreview.jsx');
   assert.match(preview, /const canPost = !!me && !room\.archived && !room\.dmUnavailable; \/\/ Room\.jsx 와 같은 조건/);
-  assert.match(preview, /\{canPost \? <div className="chat-preview-composer">/);
+  assert.match(preview, /\{canPost && <ComposerShell /);
   const app = src('src/App.jsx');
   assert.match(app, /const workWidth = winW - \(RAIL_W \+ \(sideHidden \? 0 : sideColW\)\);/);
   assert.match(src('src/workspace-layout.css'), /\.app\.work-rows > :is\(\.pane-scrim, \.pane, \.sr-only\) \{ grid-column: 1 \/ -1; grid-row: 1 \/ -1; \}/);

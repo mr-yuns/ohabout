@@ -160,6 +160,7 @@ const MISSED_MIN = 10; // 안 읽은 글이 이만큼 넘으면 "놓친 내용 �
 const api = (...args) => window.room.api(...args);
 const remember = (key, value) => { try { localStorage.setItem(key, value ?? ''); } catch {} };
 const recall = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
+const NOOP_ASYNC = async () => {}; // 누를 수 없는 미리보기 칩(previewChat)의 자리 채움
 // 이 방에서 다시 올릴 AI 지침: 방금 실패한 것이거나, 앱을 다시 켜기 전에 적어 둔 것. 지침이 이미 올라갔으면 없음.
 const guideRetryFor = (cur, snap, read) => {
   if (!snap) return null;
@@ -3760,6 +3761,22 @@ export default function App() {
   // 포커스 칸과 같은 규칙(칸 하나, 탭 둘, 자리는 오른쪽): 너비는 같은 계산(computeLayout)을 그 칸의 너비로 하고, 같은 값(aiWidth)을 함께 씁니다.
   // 읽기·굴리기·구역 접기, 내 AI 에게 묻기(내 AI 기록과 진행은 메인 프로세스에 방마다 있음)는 칸을 포커스로 바꾸지 않고 하고,
   // 실제 대화가 필요한 일(글·스레드로 가기, 대화 설정·초대 같은 창, 진행 단계 구역, 판정 내보내기, 결과물)은 그 칸을 포커스로 바꾼 뒤 합니다(inPane).
+  // 분할 화면의 포커스 없는 칸(ChatPreview)이 실제 대화와 같은 모습으로 그릴 것: 입력칸 초안·봇 칩·공지 숨김 기록·진행 줄·새 메시지 줄.
+  // 칸을 눌러 실제 대화(Room)가 되어도 머리 줄·글 목록·입력칸이 한 칸도 움직이지 않게 실제 대화와 같은 값으로 만들어요(위 Room 의 값과 같은 함수).
+  function previewChat(id) {
+    const entry = roomCache.current.peek(id);
+    const s = entry?.snap;
+    if (!s) return null;
+    return {
+      draftKey: roomDraftKey(config.serverUrl, user.id, id, !!config.windowRoomId),
+      local: entry.local || null, progress: progress[id], pendingQuestions,
+      prefScope: roomScope(config.serverUrl, user.id, id),
+      marker: reopenMarker(s, { marker: entry.marker, readTo: readSent.current.get(id) || 0, unread: roomsRef.current.find((r) => r.id === id)?.unread || 0, meId: user.id }),
+      flowLine: hasFlow(s.room) ? progressLine({ room: s.room, tasks: s.tasks || [], passes: s.passes || [], members: s.members, meId: user.id, flow: previewFlows[id] || null, online, now: Date.now() + clockSkew.current }) : null,
+      // 누를 수 없는 칩이라(입력칸 전체가 inert) 바꾸기 함수는 모양만 맞춰요(없으면 칩이 '보관한 대화' 모양이 됨).
+      botChip: s.me ? <BotChip key={id} snap={s} prefs={prefs} features={user.features} busyReason={null} onMine={s.room.archived ? undefined : NOOP_ASYNC} onFollow={NOOP_ASYNC} onToast={notify} /> : null,
+    };
+  }
   function previewPanels(id, width) {
     const entry = roomCache.current.peek(id);
     const s = entry?.snap;
@@ -3823,7 +3840,7 @@ export default function App() {
   const withChatDesk = (live) => (config.windowRoomId ? live : (
     <ErrorBoundary where="chat-desk" resetKey={user.id}>
       <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={dispatchChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
-        livePanels={sidePanes} liveOverlay={layout.overlay < sideW - 160 ? layout.overlay : 0 /* 칸보다 넓게 겹쳐 뜨면 본문을 줄이지 않고 덮음 */} previewPanels={previewPanels} sidesOf={previewSides} onSide={toggleRoomSide} onFocusWidth={onDeskWidths} mins={chatMins}
+        livePanels={sidePanes} liveOverlay={layout.overlay < sideW - 160 ? layout.overlay : 0 /* 칸보다 넓게 겹쳐 뜨면 본문을 줄이지 않고 덮음 */} previewPanels={previewPanels} previewChat={previewChat} sidesOf={previewSides} onSide={toggleRoomSide} onFocusWidth={onDeskWidths} mins={chatMins}
         entryOf={(id) => (snap && snap.room.id === id ? { snap } : roomCache.current.peek(id))} linkPreview={prefs.linkPreview !== false}
         zoomed={chatZoomed} onZoom={zoomChat} canReopen={chatCanReopen} onReopen={() => runChat('reopen')} previewFailed={previewFailed} onRetryPreview={retryPreview}
         onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })}

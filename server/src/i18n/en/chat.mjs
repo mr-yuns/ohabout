@@ -840,7 +840,6 @@ export default {
   handoff: { retry: 'Try again' },
   preview: {
     aria: (p) => `Preview of ${placeOf(p)}`,
-    tap: (p) => `Select to keep viewing ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this place'}`,
     archived: 'Archived channel · Read-only',
   },
 };

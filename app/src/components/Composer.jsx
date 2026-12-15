@@ -1179,3 +1179,32 @@ function ToolIcon({ label, tip = '', kbd = '', className = '', children, ...rest
     </Tip>
   );
 }
+
+// 분할 화면에서 포커스가 없는 칸(ChatPreview)의 입력칸: 실제 입력칸(위 Composer)과 같은 틀·높이·안내 글·도구 줄·봇 칩·보내기 단추를 그려요.
+// 칸을 눌러 실제 대화가 되어도 아래쪽이 한 칸도 움직이지 않게 하려는 것이라 따로 꾸미지 않아요. 누를 수 없고(inert) 쓰던 글은 이 Mac 의 초안(draftKey)을 그대로 보여요.
+// 칸 어디를 눌러도 그 칸이 실제 대화가 되고, 입력칸 자리를 눌렀으면 실제 입력칸이 커서를 받아요(ChatDesk.jsx).
+export function ComposerShell({ draftKey = null, connected = true, botChip = null, polish = true }) {
+  const { t } = useT();
+  const body = draftKey ? loadDraft(draftKey) : '';
+  const ready = !!body.trim();
+  const queued = ready && !connected;
+  return (
+    <div className="composer-wrap" inert aria-hidden="true" data-composer-shell="">
+      <div className="composer">
+        <AutoTextarea className="composer-input" readOnly tabIndex={-1} list min={36} max={200} placeholder={t('composer.ph.message')} value={body} />
+        <div className="composer-row">
+          <ToolIcon label={t('composer.add')} className="composer-plus" tabIndex={-1} disabled={!connected}><Icon.Plus size={16} /></ToolIcon>
+          <ToolIcon label={t('composer.emoji')} tabIndex={-1}><Icon.Smile size={16} /></ToolIcon>
+          <ToolIcon label={t('composer.mention')} tabIndex={-1}><Icon.At size={16} /></ToolIcon>
+          <span className="tool-sep" aria-hidden="true" />
+          <ToolIcon label={t('composer.askPerson')} tabIndex={-1}><Icon.Question size={16} /></ToolIcon>
+          {polish && <ToolIcon label={t('composer.polish')} tabIndex={-1} disabled={!canRewrite(body, true, false)}><Icon.Wand size={15} /></ToolIcon>}
+          <span className="grow" />
+          {botChip}
+          <ToolIcon label={t('composer.schedule')} tabIndex={-1} disabled={!body}><Icon.Clock size={16} /></ToolIcon>
+          <button type="button" className={`send${ready ? ' ready' : ''}${queued ? ' queued' : ''}`} tabIndex={-1} aria-label={t('composer.send')} disabled={!ready}>{queued ? <Icon.Clock size={15} /> : <Icon.Up size={16} />}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

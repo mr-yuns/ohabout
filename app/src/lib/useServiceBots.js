@@ -196,17 +196,21 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
  * 진행 카드(Message.jsx)·멘션 후보(Composer)·머리 서비스 봇 칩이 써요. 방 이벤트 svc.placed 면 다시 읽고 svc.run 이면 그 실행을 고쳐요.
  * → { bots: [{ id, name, handle, ownerId, ownerName, canAsk, state, mine, triggers }], runs: Map(실행 번호 → 실행) }
  */
+// 방마다 마지막으로 읽은 봇 목록: 같은 방을 다시 그릴 때(분할 화면의 미리보기 칸 → 실제 대화) 빈 목록에서 시작해 머리 칩이 한 번 깜빡이지 않게 해요.
+const lastBots = new Map();
 export function useRoomSvcBots(roomId, enabled) {
-  const [bots, setBots] = useState([]);
+  const [bots, setBots] = useState(() => (enabled && lastBots.get(roomId)) || []);
   const [runs, setRuns] = useState(() => new Map());
   useEffect(() => {
-    setBots([]);
+    setBots((enabled && lastBots.get(roomId)) || []);
     setRuns(new Map());
     if (!enabled || !roomId) return undefined;
     let live = true;
     const load = () => room().api('GET', `/api/rooms/${roomId}/svc-bots`).then((r) => {
       if (!live) return;
-      setBots(Array.isArray(r?.bots) ? r.bots : []);
+      const list = Array.isArray(r?.bots) ? r.bots : [];
+      lastBots.set(roomId, list);
+      setBots(list);
       setRuns((m) => { const next = new Map(m); for (const x of r?.runs || []) next.set(x.id, x); return next; });
     }, () => {});
     void load();

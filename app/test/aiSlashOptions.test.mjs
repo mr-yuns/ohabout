@@ -313,7 +313,9 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   assert.deepEqual(calls, [['POST', '/api/rooms/2/join', { role: '', ai: 'codex' }], 2]);
   // 봇 플랫폼은 머리글 봇 칩에서만 저장해요(흐름 시작 창은 작업 공간 플랫폼을 보여 주기만 하고 봇을 바꾸지 않음, flowAgentGate.test.mjs).
   assert.match(app, /onMine=\{snap\.room\.archived \? undefined : async \(mine\) => \{\n\s*await saveMine\(window\.room, snap\.room\.id, mine\);\n\s*await Promise\.all\(\[reloadHere\(snap\.room\.id\), loadRooms\(\)\]\);/);
-  assert.equal((app.match(/onMine=/g) || []).length, 1, 'only the bot chip saves the bot platform');
+  // 분할 화면 미리보기 칸의 봇 칩(previewChat)은 누를 수 없는 모양뿐이라 저장하지 않음(NOOP_ASYNC)
+  assert.match(app, /botChip: s\.me \? <BotChip [^\n]*onMine=\{s\.room\.archived \? undefined : NOOP_ASYNC\} onFollow=\{NOOP_ASYNC\}/);
+  assert.equal((app.match(/onMine=(?!\{s\.room\.archived \? undefined : NOOP_ASYNC\})/g) || []).length, 1, 'only the bot chip saves the bot platform');
   assert.doesNotMatch(app + dialogs, /JoinDialog|BrowseDialog|들어가기<\/button>/);
   assert.equal((app + dialogs + panel + setup).match(/\/join`/g), null, 'join 요청은 saveMine 한 곳에서만');
   // 봇이 필요한 동작('join')은 창을 띄우지 않고 머리글 내 봇 칩의 선택 창을 펼침(방 메뉴의 내 역할·진행 줄의 정하기는 채널 정보·작업 공간으로)

@@ -32,7 +32,9 @@ test('r3: 공지 줄은 기본으로 보이고, [공지 숨기기]로 접으면 
   assert.match(room, /onFold=\{foldNotice\} \/>\}/);
   assert.doesNotMatch(room, /noticeChipFor|NewDot/);
   const preview = read('components/ChatPreview.jsx');
-  assert.doesNotMatch(preview, /noticeChip|loadFolded|prefScope/);
+  // 분할 화면 미리보기 칸은 실제 대화와 같은 모습이라 접은 기록을 읽기만 하고(공지 줄·칩이 같게) 바꾸지는 않음
+  assert.match(preview, /const noticeFolded = isNoticeFolded\(notices, prefScope \? loadFolded\(prefScope\) : null\);/);
+  assert.doesNotMatch(preview, /noticeChip|saveFolded/);
   assert.match(read('styles.css'), /\.notice-chip \{ flex: none; display: inline-flex;/);
 });
 

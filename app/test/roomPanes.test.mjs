@@ -61,7 +61,7 @@ test('App: 칸마다 옆 칸(포커스 칸은 그 칸 안, 미리보기 칸은 �
   assert.match(app, /useLayoutEffect\(\(\) => \{\n    if \(config\.windowRoomId \|\| currentId == null \|\| currentId === panesRoom\.current\) return;/);
   // 대화 화면에서는 오른쪽 칸들을 포커스 칸 안에, 별도 창은 창 오른쪽에
   assert.match(app, /\{!deskSides && sidePanes\}/);
-  assert.match(app, /livePanels=\{sidePanes\} liveOverlay=\{layout\.overlay < sideW - 160 \? layout\.overlay : 0 [^\n]*?\} previewPanels=\{previewPanels\} sidesOf=\{previewSides\}/);
+  assert.match(app, /livePanels=\{sidePanes\} liveOverlay=\{layout\.overlay < sideW - 160 \? layout\.overlay : 0 [^\n]*?\} previewPanels=\{previewPanels\} previewChat=\{previewChat\} sidesOf=\{previewSides\}/);
   assert.match(desk, /if \(focused\) return livePanels;\n\s+return entryOf\(pane\.active\)\?\.snap \? previewPanels\(pane\.active, width\) : null;/);
   // 미리보기 칸: 그 칸의 너비로 같은 계산, 내 AI 는 방 번호로 바로(PreviewAiPanel), 글·스레드로 가기와 창은 포커스부터
   // 2026-11 칸 하나·탭 둘: 미리보기 칸도 보조 패널을 내 AI 칸 자리 하나로 계산해요.
@@ -77,7 +77,7 @@ test('App: 칸마다 옆 칸(포커스 칸은 그 칸 안, 미리보기 칸은 �
   assert.match(app, /runRoomAction\(a\.type, a\.arg\);/);
   // 미리보기 칸의 옆 칸·그 단추·칸 밖에 뜬 메뉴를 누를 때는 칸을 포커스로 바꾸지 않음(읽기·굴리기는 미리보기 그대로)
   assert.match(desk, /const keepsFocus = \(e\) => !e\.currentTarget\.contains\(e\.target\) \|\| !!e\.target\.closest\?\.\('\[data-pane-keep\]'\);/);
-  assert.match(desk, /onPointerDownCapture=\{\(e\) => \{ if \(!keepsFocus\(e\)\) focusPane\(pid\); \}\}/);
+  assert.match(desk, /onPointerDownCapture=\{\(e\) => \{\n\s+if \(keepsFocus\(e\)\) return;\n\s+const toInput = !focused && onShell\(e\);\n\s+focusPane\(pid\);/);
   // 포커스 칸과 미리보기 칸의 옆 칸 이름(key)이 같아, 포커스를 바꿔도 열린 칸이 다시 미끄러져 들어오지 않음
   // (2026-11 칸 하나·탭 둘: 예전 key "ai"·"info" 두 칸이 key "side" 한 칸이 됨. 머리 줄 단추도 하나)
   assert.match(app, /<Leave key="side" kind="float" data-pane-keep className=\{`pane pane-\$\{open\.info \? 'info' : 'ai right'\}`\}/);

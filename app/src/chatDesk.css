@@ -29,9 +29,8 @@
 .chat-blank .hint { margin: 0; max-width: 320px; }
 /* 포커스가 없는 칸의 미리보기: 스크롤만 되고 글은 누를 수 없습니다(누르면 그 칸이 포커스가 되어 실제 대화가 열림). */
 .chat-preview .thread-inner { pointer-events: none; }
-.chat-preview .room-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.chat-preview-avatar { display: inline-flex; flex: none; }
-.chat-preview-composer { margin-bottom: 2px; padding: 13px 14px; border: 1px dashed var(--line-strong); border-radius: var(--cmp-radius); background: var(--surface); color: var(--sub); font-size: var(--fs-meta); cursor: pointer; }
+/* 미리보기의 진행 줄·공지 줄: 실제 대화와 같은 자리(묶음 상자는 그리지 않음, 형제 규칙 .flow-bar ~ .notice-bar 도 그대로) */
+.chat-preview .preview-strips { display: contents; }
 .chat-preview-wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; color: var(--sub); font-size: var(--fs-meta); }
 
 /* 미리보기 탭(U-039): 목록에서 그냥 누른 대화. 다음에 누른 대화가 이 자리를 바꿔 쓰고, 두 번 누르거나 글을 보내면 고정돼요. */

@@ -846,7 +846,6 @@ export default {
   handoff: { retry: '다시 하기' },
   preview: {
     aria: (p) => `${roomPlace(p.kind, p.name)} 미리보기`,
-    tap: (p) => `누르면 ${thisRoom(p.kind, '을/를')} 이어서 볼 수 있어요`,
     archived: '보관한 채널 · 읽기 전용',
   },
 };
