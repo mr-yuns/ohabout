@@ -1149,7 +1149,7 @@ function LookPreview({ compact, link, size, name }) {
         <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.peer')} tone={1} photo={null} size="sm" /><div><b>{t('settings.look.peer')}</b><span className="m">{t('settings.look.time')}</span><p>{tSlots(t, 'settings.look.ask', { name: <span className="set-pv-at">@{name}</span> })}</p>
           {link ? <div className="set-pv-link"><i /><div><b>{t('settings.look.checklist')}</b><small>wiki.example.com</small></div></div> : <p><span className="set-pv-url">wiki.example.com/deploy</span></p>}</div></div>
         <div className="set-pv-msg me"><div><p className="set-pv-bub">{t('settings.look.reply')}</p></div></div>
-        <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.bot')} ai size="sm" /><div><b>{defaultBotName(name, t)}</b><span className="m">Claude Code</span><p>{t('settings.look.botReply')}</p><span className="set-pv-btn">{t('settings.look.viewChecklist')}</span></div></div>
+        <div className="set-pv-msg"><Avatar id={0} name={t('settings.look.bot')} ai size="sm" /><div><b>{defaultBotName(name, t)}</b><span className="m set-pv-plat"><PlatformIcon id="claude" label="Claude Code" size={12} />Claude Code</span><p>{t('settings.look.botReply')}</p><span className="set-pv-btn">{t('settings.look.viewChecklist')}</span></div></div>
       </div>
     </div>
   );

@@ -426,15 +426,16 @@ function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
 }
 function DoneStep({ st, F, go, connected, platNow, name, botName }) {
   const { t } = useT();
-  const line = (ok, text, step) => (
+  // icons: 줄에 나온 플랫폼·에이전트의 아이콘(D12: 플랫폼 이름 옆에는 늘 아이콘)
+  const line = (ok, text, step, icons = []) => (
     <button type="button" className={`ck ob-sumln${ok ? ' on' : ''}`} key={step + text} onClick={() => F.includes(step) && go(F.indexOf(step))}>
-      <span className="ck-box">{ok ? <Icon.Check size={12} /> : null}</span><span className="grow">{text}</span>{F.includes(step) && <small>{t('onboarding.done.change')}<Icon.Chevron size={11} /></small>}
+      <span className="ck-box">{ok ? <Icon.Check size={12} /> : null}</span>{icons.length > 0 && <span className="ob-sumic" aria-hidden="true">{icons.map((a) => <AgentIcon key={a.id} icon={a.icon} label={a.label} size={14} />)}</span>}<span className="grow">{text}</span>{F.includes(step) && <small>{t('onboarding.done.change')}<Icon.Chevron size={11} /></small>}
     </button>
   );
   const list = [];
   if (st.flow === 'full') { list.push(line(true, `${st.name.trim() || t('onboarding.done.noName')}${st.title.trim() ? ` · ${st.title.trim()}` : ''}`, 'profile')); list.push(line(true, t('onboarding.done.look', { mode: t(`onboarding.look.mode.${st.mode}`), accent: accName(t, st.accent), dense: st.dense }), 'look')); }
-  list.push(line(connected.length > 0, connected.length ? t('onboarding.done.agents', { list: connected.slice(0, 3).map((a) => a.label).join(', '), more: Math.max(0, connected.length - 3) }) : t('onboarding.done.agentsLater'), 'agents'));
-  if (st.flow === 'full') list.push(line(!!platNow, platNow ? `${botName} · ${platNow.label}` : t('onboarding.done.botLater', { botName }), 'bot'));
+  list.push(line(connected.length > 0, connected.length ? t('onboarding.done.agents', { list: connected.slice(0, 3).map((a) => a.label).join(', '), more: Math.max(0, connected.length - 3) }) : t('onboarding.done.agentsLater'), 'agents', connected.slice(0, 3)));
+  if (st.flow === 'full') list.push(line(!!platNow, platNow ? `${botName} · ${platNow.label}` : t('onboarding.done.botLater', { botName }), 'bot', platNow ? [platNow] : []));
   list.push(line(st.notify, st.notify ? t('onboarding.done.notifyOn', { hours: t(`onboarding.notify.hoursText.${st.hours}`), dock: st.dock }) : t('onboarding.done.notifyLater'), 'notify'));
   void name;
   return (
@@ -479,7 +480,7 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
   if (k === 'bot') return (
     <div className="chat ob-chat" key={replay}><div className="ob-chath"><Tile ch={t('onboarding.pv.weekendInit')} tone={0} size={18} /><b>{t('onboarding.pv.weekend')}</b><small>{t('onboarding.pv.members', { n: 4, bots: 1 })}</small></div>
       <div className="pv-msg ob-m1"><Av ch={t('onboarding.pv.coworkerInit')} tone={3} /><div><b>{t('onboarding.pv.coworker')}</b><span className="meta">{t('onboarding.pv.role')}</span><p>{tSlots(t, 'onboarding.pv.question', { mention: <span className="mention">@{botName}</span> })}</p></div></div>
-      <div className="pv-msg ob-m2">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><div className="ob-lb"><p>{t('onboarding.pv.answer')}</p><span className="chipx">{t('onboarding.pv.chip', { name: t('onboarding.pv.coworker') })}</span></div></div></div></div></div>
+      <div className="pv-msg ob-m2">{bot()}<div><b>{botName}</b>{platNow && <span className="meta ob-plat-meta"><AgentIcon icon={platNow.icon} label={platNow.label} size={12} />{platNow.label}</span>}<div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><div className="ob-lb"><p>{t('onboarding.pv.answer')}</p><span className="chipx">{t('onboarding.pv.chip', { name: t('onboarding.pv.coworker') })}</span></div></div></div></div></div>
   );
   if (k === 'notify') { const on = st.notify && st.perm !== 'ask'; return ( // 허용을 묻는 동안·거절했을 때는 흐린 안내 알림
     <div className="desk ob-desk">
@@ -493,7 +494,7 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
     <div className="pv"><div className="pv-side"><div className="on"><Tile ch={t('onboarding.pv.weekendInit')} tone={0} />{t('onboarding.pv.weekend')}</div><div><Tile ch={t('onboarding.pv.lunchInit')} tone={1} />{t('onboarding.pv.lunch')}</div><div><Tile ch={t('onboarding.pv.familyInit')} tone={2} />{t('onboarding.pv.family')}</div><div><Tile ch={t('onboarding.pv.coworkerInit')} tone={4} dm />{t('onboarding.pv.coworker')}</div></div>
       <div className="pv-main" style={{ '--pv-gap': `${st.dense ? 6 : 12}px` }}><div className="pv-msg"><Av ch={t('onboarding.pv.coworkerInit')} tone={3} /><div><b>{t('onboarding.pv.coworker')}</b><span className="meta">{t('onboarding.pv.role')}</span><p>{t('onboarding.pv.msgA')}</p></div></div>
         <div className="pv-msg">{me}<div><b>{name}</b><span className="meta">{st.title.trim()}</span><p>{tSlots(t, 'onboarding.pv.msgB', { mention: <span className="mention">@{botName}</span> })}</p></div></div>
-        <div className="pv-msg">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<p>{t('onboarding.pv.msgC')}</p></div></div><span className="pv-btn">{t('onboarding.pv.viewList')}</span></div></div>
+        <div className="pv-msg">{bot()}<div><b>{botName}</b>{platNow && <span className="meta ob-plat-meta"><AgentIcon icon={platNow.icon} label={platNow.label} size={12} />{platNow.label}</span>}<p>{t('onboarding.pv.msgC')}</p></div></div><span className="pv-btn">{t('onboarding.pv.viewList')}</span></div></div>
   );
 }
 

@@ -198,3 +198,5 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-foot .btn.primary { min-width: 170px; justify-content: center; }
 .ob .fld > .seg { align-self: flex-start; }
 .ob .fld > .seg { width: 220px; }
+.ob-sumic { display: inline-flex; flex: none; align-items: center; gap: 4px; } /* 완료 요약 줄의 에이전트·플랫폼 아이콘(D12) */
+.ob .pv-msg .ob-plat-meta { display: inline-flex; align-items: center; gap: 4px; vertical-align: -1px; } /* 미리보기 봇 글의 플랫폼: 아이콘 + 이름 */

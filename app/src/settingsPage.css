@@ -343,6 +343,7 @@
 .page.settings .set-body .my-style-card > .hint, .page.settings .set-body .my-style-card > .set-row-desc { margin: 0; }
 .page.settings .set-body .my-style-card > .my-style-actions { margin: 4px 0 0; }
 .tip-glue { white-space: nowrap; } /* 설명 끝 낱말 + ? 말풍선 단추를 한 덩어리로 */
+.set-pv-plat { display: inline-flex; align-items: center; gap: 4px; vertical-align: -1px; } /* 미리보기 봇 글의 플랫폼도 실제 글처럼 아이콘 + 이름(D12) */
 /* 설정 › 에이전트 연결 › 에이전트 전송 동의(소유자 31): 묶음 제목 → 설명 → 플랫폼·워크스페이스·채널 묶음. 묶음끼리는 20px 띄워
    앞 묶음의 설명 줄과 다음 묶음의 제목이 붙지 않게 해요. */
 .agent-group[data-section="consent"] { gap: 12px; }
