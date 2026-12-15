@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('채널 설정(Mac): 만든 사람·관리자가 아니면 공개 범위 칸이 잠기고 까닭이 보이며, 바꾼 값을 보내지 않음', () => {
-  const src = read('src/dialogs/RoomDialogs.jsx');
+  const src = read('src/components/RoomSettingsPane.jsx'); // 채널 설정은 옆 칸 › 채널 정보 안의 한 화면(r3)
   assert.match(src, /hint=\{canContext \? undefined : t\('room\.dlg\.contextLocked'\)\}/);
   assert.match(src, /visibilityOptions\(t\)\.map\(\(o\) => \(canContext \|\| o\.value === visibility \? o : \{ \.\.\.o, disabled: true \}\)\)/);
   assert.match(src, /if \(canContext && visibilityChanged && !room\.dm\) patch\.visibility = visibility;/);

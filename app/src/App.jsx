@@ -3780,7 +3780,7 @@ export default function App() {
               onLocal={(loc) => roomCache.current.update(id, (e) => ({ ...e, local: loc }))} /></ErrorBoundary>
     );
     const infoEl = open.info && (
-      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} space={spaces.find((x) => x.id === s.room.spaceId)} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
+      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} space={spaces.find((x) => x.id === s.room.spaceId)} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
               onRoomPatch={(patch) => patchCached((x) => ({ ...x, ...patch }))}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onDm={openDm} onExport={(mode) => inPane(id, 'export', mode)} onToast={notify}
               onFlowState={(st) => putFlow(id, st)} onFlowReload={() => loadFlow(id)} onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}

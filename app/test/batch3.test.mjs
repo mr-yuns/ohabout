@@ -34,7 +34,7 @@ test('#25 창 바깥 누르기: 입력하는 창은 닫지 않고, 머리에 × 
   assert.equal(outsideCloses({ target: el, currentTarget: el }, true), false);
   assert.equal(outsideCloses({ target: {}, currentTarget: el }), false);
   assert.ok(read('src/ui.jsx').includes('className="icon-btn modal-x"'));
-  for (const [f, n] of [['RoomDialogs', 4], ['SpaceDialogs', 2], ['FeedbackDialog', 1]]) {
+  for (const [f, n] of [['RoomDialogs', 3], ['SpaceDialogs', 2], ['FeedbackDialog', 1]]) {
     assert.equal((read(`src/dialogs/${f}.jsx`).match(/<Modal lockOutside /g) || []).length, n, f);
   }
 });

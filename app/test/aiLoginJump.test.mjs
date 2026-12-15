@@ -54,7 +54,7 @@ test('찾기에서 고른 예전 글: 맨 아래 지키기를 풀고 옮기며, 
 
 test('찾아 온 메시지 강조: 채널·스레드 모두 약 3초(색은 움직임 줄이기에서도 보임), 스크롤이 멈춘 뒤 시작하고 다시 고르면 처음부터', () => {
   const css = read('src/styles.css');
-  assert.match(css, /\.msg\.flash, \.decision\.flash, \.event-line\.flash \{ background: var\(--found-bg\); box-shadow: inset 3px 0 0 var\(--accent\); \}/);
+  assert.match(css, /\.msg\.flash, \.decision\.flash, \.event-line\.flash, \.deleted-line\.flash \{ background: var\(--found-bg\); box-shadow: inset 3px 0 0 var\(--accent\); \}/);
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\n  \.msg\.flash, \.decision\.flash, \.event-line\.flash \{ animation: found var\(--found-ms\)/);
   assert.match(css, /--found-ms: 3\.2s;/);
   const room = read('src/components/Room.jsx');
