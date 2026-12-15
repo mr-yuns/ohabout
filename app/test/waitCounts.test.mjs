@@ -1,7 +1,7 @@
 // 기다리는 일 수 세기 하나(U-008, ACTION-MAP §8): 묶음 이름·수·내역 한 줄.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgentQuestion, waitAgentTabCount, waitAgentTabLabel, waitAsksCount, waitAsksSub, waitBreakdown, waitCounts, waitTaskKey, waitTasksSub, waitTotalLabel } from '../src/lib/waitCounts.js';
+import { isAgentQuestion, waitAgentTabCount, waitAgentTabLabel, waitAsksCount, waitAsksSub, waitCounts, waitTaskKey, waitTasksSub } from '../src/lib/waitCounts.js';
 import { createI18n, setLocale } from '../core/i18n/index.mjs';
 
 const reqs = [
@@ -38,11 +38,8 @@ test('작업 열쇠·질문 판정: Mac 요청(roomId)과 폰 요청(scope·kind
   assert.equal(isAgentQuestion({ kind: 'plan' }), false);
 });
 
-test('이름: 내 차례 · 한 줄 내역(0 은 뺌) · 홈 카드 부제 · 폰 에이전트 탭', () => {
+test('이름: 홈 카드 부제(0 은 뺌) · 폰 에이전트 탭', () => {
   const c = waitCounts({ agentRequests: reqs, svcAsks: 4, decisions: 2 });
-  assert.equal(waitTotalLabel(c), '내 차례 10');
-  assert.equal(waitBreakdown(c), '에이전트 승인 2 · 에이전트 질문 2 · 서비스 봇 확인 4 · 판정 2');
-  assert.equal(waitBreakdown(waitCounts()), '');
   assert.equal(waitTasksSub(c), '승인 2 · 질문 2');
   assert.equal(waitAsksCount(c), 2);
   assert.equal(waitAsksSub(waitCounts({ decisions: 2, questions: 1 })), '판정 2 · 질문 1');
@@ -50,15 +47,14 @@ test('이름: 내 차례 · 한 줄 내역(0 은 뺌) · 홈 카드 부제 · �
   assert.equal(waitAgentTabLabel(c), '답을 기다리는 작업 3 · 서비스 봇 확인 4');
   setLocale('en');
   try {
-    assert.equal(waitTotalLabel(c), 'Your turn 10');
-    assert.equal(waitBreakdown(c), 'Agent approvals 2 · Agent questions 2 · Service bot checks 4 · Decisions 2');
+    assert.equal(waitTasksSub(c), 'Approvals 2 · Questions 2');
   } finally { setLocale('ko'); }
 });
 
 test('사전: misc.turn.* 는 ko/en 같은 키', () => {
   const ko = createI18n('ko');
   const en = createI18n('en');
-  for (const k of ['total', 'agentTasks', 'approvals', 'agentQuestions', 'svc', 'decisions', 'questions', 'subApprovals', 'subQuestions', 'subDecisions']) {
+  for (const k of ['agentTasks', 'svc', 'subApprovals', 'subQuestions', 'subDecisions']) {
     assert.ok(ko.has(`misc.turn.${k}`) && en.has(`misc.turn.${k}`), k);
   }
 });

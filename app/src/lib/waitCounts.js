@@ -46,15 +46,6 @@ export function waitCounts({ agentRequests = [], agentApprovals = 0, agentQuesti
   return { total: out.approvals + out.agentQuestions + out.svc + out.decisions + out.questions, ...out };
 }
 
-// 내역 한 줄에 올리는 순서(0 인 묶음은 뺌)
-const PARTS = ['approvals', 'agentQuestions', 'svc', 'decisions', 'questions'];
-
-/** '내 차례 {total}' (종·폰 알림 머리) */
-export const waitTotalLabel = (c) => tNow('misc.turn.total', { n: c?.total || 0 });
-
-/** 한 줄 내역: '에이전트 승인 2 · 에이전트 질문 1 · 서비스 봇 확인 4 · 판정 2'(0 인 것은 빼요, 모두 0 이면 '') */
-export const waitBreakdown = (c, only = PARTS) => tNow('misc.turn.breakdown', { parts: only.filter((k) => c?.[k] > 0).map((k) => tNow(`misc.turn.${k}`, { n: c[k] })) });
-
 /** 홈 카드 '답을 기다리는 작업' 부제: '승인 N · 질문 N'(0 인 것은 빼요) */
 export const waitTasksSub = (c) => tNow('misc.turn.breakdown', { parts: [c?.approvals > 0 && tNow('misc.turn.subApprovals', { n: c.approvals }), c?.agentQuestions > 0 && tNow('misc.turn.subQuestions', { n: c.agentQuestions })].filter(Boolean) });
 

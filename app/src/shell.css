@@ -70,9 +70,6 @@
 .alerts-head .grow { flex: 1; }
 .alerts-head b { font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
 /* 종 판 머리 아래 '내 차례 N' + 한 줄 내역(U-008·U-015) */
-.alerts-turn { flex: none; display: flex; align-items: baseline; gap: 8px; padding: 0 16px 6px; font-size: var(--fs-meta); color: var(--sub); min-width: 0; }
-.alerts-turn b { font-weight: 600; color: var(--ink); white-space: nowrap; }
-.alerts-turn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .alerts-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 8px; scrollbar-width: thin; }
 
 /* ---------- 왼쪽 막대 ---------- */

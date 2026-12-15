@@ -428,13 +428,8 @@ export default {
   },
   // Waiting-work counts (U-008, lib/waitCounts.js): group name + number; the breakdown joins parts with ' · '
   turn: {
-    total: 'Your turn {n}',
     agentTasks: 'Tasks waiting on you {n}',
-    approvals: 'Agent approvals {n}',
-    agentQuestions: 'Agent questions {n}',
     svc: 'Service bot checks {n}',
-    decisions: 'Decisions {n}',
-    questions: 'Questions {n}',
     subApprovals: 'Approvals {n}',
     subQuestions: 'Questions {n}',
     subDecisions: 'Decisions {n}',

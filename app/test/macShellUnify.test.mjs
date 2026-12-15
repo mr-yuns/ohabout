@@ -52,23 +52,24 @@ test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리�
   assert.match(app, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : showList\('agent'\);/);
   assert.match(app, /onSvcExt: \(\) => openSvc\(\{ queueKind: 'ext' \}\)/);
   assert.doesNotMatch(app, /onSvcExtAct: svcExtAct/);
-  assert.match(app, /waits: turnWaits/);
+  assert.doesNotMatch(app, /turnWaits/, '알림 판 머리 아래 내역 줄 없음(숫자는 머리 하나)');
   const dlg = src('dialogs/MyTurnDialog.jsx');
   assert.match(dlg, /<Modal title=\{t\('chat\.turn\.title'\)\}/);
   assert.doesNotMatch(dlg, /\bonly\b|ONLY|asksOnly/, '홈 카드가 걸러 여는 창은 없어요');
   const board = src('components/HomeBoard.jsx');
   assert.match(board, /card\('wait', t\('home\.board\.cardWait'\), waits\.agentTasks, waitTasksSub\(waits\)/);
   assert.match(board, /card\('ask', t\('home\.board\.cardAsk'\), askN, waitAsksSub\(waits\)/);
-  assert.match(src('components/AlertsBell.jsx'), /waitTotalLabel\(alerts\.waits\)/);
-  assert.match(src('components/AlertsBell.jsx'), /turnCount: !\(alerts\.waits\?\.total > 0\),/, '요약 줄이 있으면 묶음 제목에 다른 수를 다시 적지 않음');
+  assert.doesNotMatch(src('components/AlertsBell.jsx'), /waitTotalLabel|waitBreakdown|alerts-turn/);
+  assert.doesNotMatch(src('components/AlertsList.jsx'), /turnCount/, '묶음 제목에도 수 없음');
 });
 
-test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 Filter 아이콘으로 모두·안 읽은 것만, 북마크 줄 없음(⌘K 북마크), 실패는 안내 띠', () => {
+test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 Filter 아이콘 하나로 안 읽은 것만 켜고 끄기(메뉴 없음), 북마크 줄 없음(⌘K 북마크), 실패는 안내 띠', () => {
   const bell = src('components/AlertsBell.jsx');
   assert.equal((bell.match(/onReadAll\?\.\(\)/g) || []).length, 1, '모두 읽음 동작은 한 곳');
   assert.match(bell, /<Icon\.Filter size=\{15\} \/>/);
   assert.doesNotMatch(bell, /<Icon\.Sort /);
-  assert.match(bell, /<MenuItem icon=\{<Icon\.Eye size=\{16\} \/>\} checked=\{unreadOnly\}/);
+  assert.match(bell, /<IconButton label=\{t\('alerts\.bell\.unreadOnly'\)\} aria-pressed=\{unreadOnly\} active=\{unreadOnly\} onClick=\{\(\) => setUnreadOnly\(\(v\) => !v\)\}>/);
+  assert.doesNotMatch(bell, /<Menu\b/);
   const list = src('components/AlertsList.jsx');
   assert.doesNotMatch(list, /onBookmarks|bookmarkCount/);
   assert.doesNotMatch(src('App.jsx'), /bookmarkCount: bookmarkRefs\.length/);
