@@ -10,7 +10,7 @@ import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { createPortal } from 'react-dom';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, Toggle, escOpen } from '../ui.jsx';
+import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, StepRange, Tip, Toggle, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
 import { MiniSeg } from './MiniSeg.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
@@ -911,8 +911,9 @@ export function EffortBar({ steps, value, modelDefault, onChange }) {
         <span className="effort-now">{effortNowText(steps, value, modelDefault, t('ai.chat.default'))}</span>
         <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>{t('ai.chat.toDefault')}</button>
       </div>
-      <div className={`effort-slider${isDefault ? ' is-default' : ''}${unknown ? ' no-thumb' : ''}`} style={{ '--fill': !unknown && steps.length > 1 ? idx / (steps.length - 1) : 0 }}>
-        <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label={OPTION_LABEL.effort} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(e) => onChange(effortAt(steps, e.target.value), true)}
+      {/* 손잡이와 채움이 새 단계로 미끄러져요(ui/slide.jsx 의 StepRange, Seg 와 같은 스프링) */}
+      <div className="effort-slider">
+        <StepRange value={idx} max={steps.length - 1} dim={isDefault} noThumb={unknown} aria-label={OPTION_LABEL.effort} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(i) => onChange(effortAt(steps, i), true)}
           // 기본값일 때 손잡이가 놓인 자리(보이지 않는 맨 앞 포함)를 누르면 값이 바뀌지 않아 change 가 오지 않습니다. 누른 단계를 그대로 고릅니다.
           onPointerUp={(e) => isDefault && onChange(effortAt(steps, e.currentTarget.value))} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>

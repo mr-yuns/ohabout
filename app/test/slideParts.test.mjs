@@ -65,3 +65,14 @@ test('Mac·폰이 같은 부품과 같은 CSS 를 불러요', () => {
   // 이 파일은 Mac 전용 모듈을 부르지 않아요(폰 묶음에 끌려 들어가지 않게)
   assert.deepEqual([...read('ui/slide.jsx').matchAll(/from '([^']+)'/g)].map((x) => x[1]), ['react', '../lib/slideThumb.js']);
 });
+
+// 소유자: "추론 강도를 고를 때 손잡이가 툭 옮겨 가요." 기본 range 의 손잡이는 움직임을 줄 수 없어 StepRange 로 그려요.
+test('AI 설정의 추론 강도 막대는 StepRange(손잡이·채움이 미끄러짐), 옛 range 손잡이 CSS 는 없음', () => {
+  const chat = read('components/AiChat.jsx');
+  const bar = chat.slice(chat.indexOf('export function EffortBar'), chat.indexOf('export function modelDefaultEffort'));
+  assert.match(bar, /<StepRange value=\{idx\} max=\{steps\.length - 1\} dim=\{isDefault\} noThumb=\{unknown\}/);
+  assert.match(bar, /onChange=\{\(i\) => onChange\(effortAt\(steps, i\), true\)\}/);
+  assert.match(bar, /onPointerUp=\{\(e\) => isDefault && onChange\(effortAt\(steps, e\.currentTarget\.value\)\)\}/, '기본값 자리를 눌러도 고름');
+  assert.doesNotMatch(bar, /<input type="range"/);
+  assert.doesNotMatch(read('styles.css'), /\.effort-slider[^{]*::-webkit-slider-thumb|--fill-w/);
+});
