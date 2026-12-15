@@ -1863,7 +1863,7 @@
 "wait": 2000
 },
 {
-"clickCss": ".agent-limits"
+"clickCss": ".tb-usage"
 },
 {
 "wait": 800

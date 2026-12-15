@@ -179,6 +179,9 @@ test('대화 목록·에이전트 목록 맨 아래에 에이전트 연결 카�
   assert.doesNotMatch(home, /solo-agent-connect/);
   assert.doesNotMatch(read('src/App.jsx'), /onAgentSettings/);
   assert.doesNotMatch(read('src/shell.css'), /\.side-foot/);
+  // '작업 N개 · 사용 한도' 바닥 줄도 없앰(작업 수는 고른 칩에, 사용 한도는 위 막대 알약에, 2026-12-15 소유자 결정)
+  assert.doesNotMatch(home, /solo-foot-row|<AgentLimits \/>|listSummary\(/);
+  assert.doesNotMatch(read('src/shell.css'), /\.solo-foot-row|\.agent-limits/);
 });
 
 test('빈 새 대화의 폴더 바꾸기: 쓰던 글·선택한 메시지·붙인 이름은 새 대화로, 붙인 파일·예약 작업이 있으면 막고 까닭, 두 번 누름·닫힌 화면은 무시', () => {

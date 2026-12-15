@@ -24,7 +24,7 @@ import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
 import { STRIP_HIDDEN_KEY, createSoloSession, forgetListWidth, homeStartFolder, newSessionChoices, newSessionModel, newTaskTarget, quickStartFolder, quickStartPlan, readStripHidden, stripOrder } from '../lib/homeAi.js';
 import { Heights, estimateRow, layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
-import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, listSummary, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, waitingSessions, unsupportedText } from '../lib/soloList.js';
+import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, waitingSessions, unsupportedText } from '../lib/soloList.js';
 import { parseSolo } from '../../electron/soloScope.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
@@ -45,7 +45,7 @@ import AgentIcon from './AgentIcon.jsx';
 import AgentImport from './AgentImport.jsx';
 import { startStillCurrent } from '../lib/workspace.js';
 import '../workspace-layout.css';
-import AgentLimits, { refreshAgentLimits } from './AgentLimits.jsx';
+import { refreshAgentLimits } from './AgentLimits.jsx';
 import ListFind from './ListFind.jsx';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
@@ -720,14 +720,6 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
           <button type="button" className="btn sm" disabled={job.stopping} onClick={onStop}>{t('solo.ui.stop')}</button>
         </div>
       ) : null}
-      {/* 목록 바닥 한 줄(소유자 결정 MX-P01): 왼쪽 작업 수 요약 · 오른쪽 사용 한도(폰의 에이전트 탭과 같은 값, 누르면 플랫폼별 메뉴 AgentLimits.jsx).
-          요약 글이 없으면(목록이 비었을 때) 한도만. 작업을 정리하는 중(job)에는 위 진행 줄이 요약 자리를 대신해요. */}
-      <div className="solo-foot-row">
-        {!job && listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)
-          ? <span className="solo-list-foot">{listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)}</span>
-          : <span className="grow" />}
-        <AgentLimits />
-      </div>
       {resize}
     </aside>
   );

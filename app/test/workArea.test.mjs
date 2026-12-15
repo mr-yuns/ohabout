@@ -263,7 +263,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   assert.match(css, /@keyframes list-rise \{ from \{ opacity: 0; transform: translateY\(5px\); \} \}/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.list-swap-old/);
   // 찾기 칸 아래 내용만 움직임(머리·찾기 칸·막대는 그대로)
-  assert.match(css, /list-swap-in > :not\(\.list-head, \.side-find, \.load-bar, \.split-handle, \.solo-actions, \.side-jumps, \.solo-list-foot, \.solo-foot-row\)/);
+  assert.match(css, /list-swap-in > :not\(\.list-head, \.side-find, \.load-bar, \.split-handle, \.solo-actions, \.side-jumps, \.solo-list-foot\)/);
 });
 
 test('workRatio: 두 책상 모두 최소 너비(368)보다 좁아지지 않게(저장값은 그대로), 두 책상 최소 합보다 좁은 창은 한쪽만', () => {

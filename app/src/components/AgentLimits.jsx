@@ -1,26 +1,26 @@
-// 에이전트 탭의 사용 한도(Mac): 폰의 에이전트 탭 줄과 같은 값·같은 차례·같은 상태(window.room.aiLimitsAll → 메인의 remoteLimitsRead, 60초 받아 둔 값).
-// 목록 맨 아래 "에이전트 N개 연결됨" 카드 바로 위의 한 줄 단추(가장 많이 쓴 한도 하나를 '사용 한도 85%'로 요약, 어느 에이전트인지는 말풍선)이고,
+// 에이전트 사용 한도(Mac): 폰의 에이전트 탭과 같은 값·같은 차례·같은 상태(window.room.aiLimitsAll → 메인의 remoteLimitsRead, 60초 받아 둔 값).
+// 위 막대 종 바로 왼쪽의 알약(UsagePill: 가장 많이 쓴 한도의 고리와 %, 어느 에이전트·구간인지는 말풍선)이고,
 // 누르면 연결한 플랫폼마다 한도 막대를 보이는 창이 열려요(막대 그리기는 작업 입력칸의 사용량 창과 같은 부품 UsageMeter·LimitList).
 // 모양은 Claude·Codex 앱의 사용량 화면처럼: 플랫폼 머리(아이콘 · 이름) 아래 "5시간 한도 ····· 42%", 그 아래 가는 막대, 막대 아래 흐린 다시 채워지는 때. 주간 한도도 같게.
 // 한도 값이 없는 플랫폼은 흐린 상태 글 한 줄("이 플랫폼은 남은 한도를 볼 수 없어요."·"확인 중"·"한도를 읽지 못했어요", app/core/aiLimits.mjs)이에요.
 // 새로고침은 에이전트 목록 당기기·⌘R(refreshAgentLimits, U-041)과, 창 머리의 ↻ 아이콘(받는 동안 돌아요). 창을 열 때도 받아 둔 값을 새로 받아요.
-// 960×640 창에서도 작업 목록을 밀어내지 않게 늘 한 줄이에요. 느린 조회는 메인이 플랫폼마다 기다리는 시간을 따로 둬 이 줄을 붙잡지 않아요.
+// 느린 조회는 메인이 플랫폼마다 기다리는 시간을 따로 둬 알약을 붙잡지 않아요.
 import React, { useEffect, useState } from 'react';
 import { Icon, IconButton, Menu, Tip } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { whenText } from '../lib/format.js';
 import { PlatformIcon } from './AgentIcon.jsx';
-import { barPercent, cleanLimits, limitLevel, limitName, limitState, limitStateKey, usagePeak, worstLimit } from '../../core/aiLimits.mjs';
+import { barPercent, cleanLimits, limitLevel, limitName, limitState, limitStateKey, usagePeak } from '../../core/aiLimits.mjs';
 
 const REFRESH_MS = 60e3; // 보이는 동안 받아 둔 값을 새로 받는 간격(메인의 받아 둔 값 TTL 과 같음)
 const CHECKING_MS = 15e3; // 아직 "확인 중"인 플랫폼이 있으면 이 시간 뒤에 한 번 더 받아요
 
-let last = null; // 목록을 다시 그릴 때 빈 모양이 잠깐 비치지 않게 모듈에 남겨 둠
-const subs = new Set(); // 그려진 한도 줄들(목록 당기기가 새로 받은 값을 함께 받음)
+let last = null; // 다시 그릴 때 빈 모양이 잠깐 비치지 않게 모듈에 남겨 둠
+const subs = new Set(); // 값을 쓰는 화면들(목록 당기기가 새로 받은 값을 함께 받음)
 const LEVEL_CLASS = { ok: '', warn: ' warn', full: ' danger' };
 const load = (keep, force = false) => Promise.resolve(window.room.aiLimitsAll?.(force)).then((v) => { last = cleanLimits(v); keep(last); return last; }).catch(() => last);
 
-/** 에이전트 목록 당기기·⌘R: 받아 둔 값을 건너뛰고 연결한 플랫폼 모두를 다시 읽어 그려진 한도 줄에 알려요(메인이 5초 안에 거듭 부르면 방금 값을 줌). */
+/** 에이전트 목록 당기기·⌘R·창 머리 ↻: 받아 둔 값을 건너뛰고 연결한 플랫폼 모두를 다시 읽어 그려진 알약·창에 알려요(메인이 5초 안에 거듭 부르면 방금 값을 줌). */
 export function refreshAgentLimits() {
   return load((v) => subs.forEach((fn) => fn(v)), true);
 }
@@ -153,61 +153,6 @@ export function UsagePill() {
           <UsageHead title={t('ai.chat.limits')} busy={busy} onRefresh={refreshAgentLimits} />
           <div className="menu-scroll usage-pop-list"><UsagePlatforms data={data} /></div>
           <p className="usage-foot">{t('ai.chat.limitPeakNote')}</p>
-        </Menu>
-      )}
-    </>
-  );
-}
-
-export default function AgentLimits() {
-  const { t, locale } = useT();
-  const [data, setData] = useState(last);
-  const [menu, setMenu] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    const keep = (v) => { if (alive) setData(v); };
-    subs.add(keep);
-    let timer = 0;
-    // 화면이 보이는 동안만 받아요: 평소엔 60초마다, "확인 중"인 플랫폼이 있으면 15초 뒤에 한 번 더(CLI 를 더 자주 부르지 않아요)
-    const schedule = (v) => {
-      clearTimeout(timer);
-      if (!alive || document.hidden) return;
-      timer = setTimeout(run, v?.platforms.some((p) => limitState(p) === 'checking') ? CHECKING_MS : REFRESH_MS);
-    };
-    const run = () => { clearTimeout(timer); load(keep).then(schedule); };
-    run();
-    // 설정에서 에이전트를 연결·해제하면(ohabout-ai-check)·창이 다시 보이면 바로 받아요
-    const onVisible = () => { if (document.hidden) clearTimeout(timer); else run(); };
-    window.addEventListener('ohabout-ai-check', run);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => { alive = false; subs.delete(keep); clearTimeout(timer); window.removeEventListener('ohabout-ai-check', run); document.removeEventListener('visibilitychange', onVisible); };
-  }, [locale]); // 언어가 바뀌면 구간 이름을 새 언어로 다시 받아요
-  if (!data?.platforms.length) return null;
-  const worst = worstLimit(data);
-  const level = worst ? limitLevel(worst.l.used, data.warnAt) : 'ok';
-  const [busy, setBusy] = useState(false);
-  const open = (e) => { setMenu(menu ? null : e.currentTarget); if (!menu) { setBusy(true); load(setData).finally(() => setBusy(false)); } };
-  // 알약 글은 '사용 한도 85%' 만(좁은 목록에서 에이전트 이름이 말줄임되던 것), 어느 에이전트·구간인지는 말풍선으로(U-041).
-  const tip = worst ? `${worst.p.name} · ${limitName(worst.l)} ${worst.l.used}%` : undefined;
-  return (
-    <>
-      <button type="button" className={`agent-limits${LEVEL_CLASS[level]}`} title={tip} aria-haspopup="menu" aria-expanded={!!menu} onClick={open}>
-        <Icon.Bolt size={14} />
-        <span className="agent-limits-title">{t('ai.chat.limits')}</span>
-        {worst ? <span className="agent-limits-worst"><b>{worst.l.used}%</b><span className="sr-only">{tip}</span></span> : <span className="grow" />}
-        <Icon.ChevronUp size={12} />
-      </button>
-      {menu && (
-        <Menu anchor={menu} up width={300} className="usage-pop" onClose={() => setMenu(null)} label={t('ai.chat.limits')}>
-          {/* 머리의 ↻: 연결한 플랫폼 모두를 받아 둔 값 없이 다시 읽어요(목록 당기기·⌘R 과 같은 refreshAgentLimits) */}
-          <UsageHead title={t('ai.chat.limits')} busy={busy} onRefresh={refreshAgentLimits} />
-          <div className="menu-scroll agent-limits-menu">
-            {data.platforms.map((p) => (
-              <LimitGroup key={p.id} id={p.id} name={p.name}>
-                <LimitList limits={p.limits} warnAt={data.warnAt} empty={p.limits.length ? '' : limitStateKey(p)} />
-              </LimitGroup>
-            ))}
-          </div>
         </Menu>
       )}
     </>

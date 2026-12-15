@@ -105,7 +105,7 @@
 .side-find > .list-swap-old { left: 31px; font-size: var(--fs-meta); color: var(--sub); }
 .side-find:has(> .list-swap-old) > .kbds { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 @keyframes list-rise { from { opacity: 0; transform: translateY(5px); } }
-:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .solo-actions, .side-jumps, .solo-list-foot, .solo-foot-row) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
+:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .solo-actions, .side-jumps, .solo-list-foot) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .list-swap-old, .list-swap-new, :is(.sidebar, .solo-list).list-swap-in > * { animation: none !important; } }
 
 /* 빈 채팅 책상의 숨은 에이전트 대화 표시: 탭 줄 자리(높이 40) 오른쪽에 같은 모양으로 */

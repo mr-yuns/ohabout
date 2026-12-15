@@ -2,7 +2,7 @@
 // 선택 모드(클릭·Shift 범위), 보관·삭제의 확인 글과 결과 글. 자료는 지어낸 것입니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUP_ROWS, agentAnsweredText, agentSubject, countText, filterSessions, folderName, groupSessions, listItems, listSummary, manageAsk, manageBlock, manageResult, navTarget, pickRange, pickToggle, sessionItems, sessionMenuItems, sessionName, sessionNote } from '../src/lib/soloList.js';
+import { GROUP_ROWS, agentAnsweredText, agentSubject, countText, filterSessions, folderName, groupSessions, listItems, manageAsk, manageBlock, manageResult, navTarget, pickRange, pickToggle, sessionItems, sessionMenuItems, sessionName, sessionNote } from '../src/lib/soloList.js';
 import { subjectJosa } from '../src/lib/format.js';
 import { readKoSource } from './koSource.mjs';
 
@@ -78,10 +78,6 @@ test('줄의 이름·도움말·요약 글', () => {
   assert.match(sessionNote({ elsewhere: true }), /Claude Code에서도 열려 있어/);
   assert.equal(sessionNote({ busy: true }), '에이전트가 일하고 있어요.');
   assert.equal(sessionNote({}), '');
-  assert.equal(listSummary(4754, 4754, false), '작업 4,754개');
-  assert.equal(listSummary(4754, 12, true), '작업 4,754개 가운데 12개 · 나머지를 불러오는 중');
-  assert.equal(listSummary(0, 0, true), '작업을 불러오는 중');
-  assert.equal(listSummary(0, 0, false), '');
 });
 
 test('홈 화면: 대화는 공통 부품(AiChat)과 홈 세션 통로(soloAi)로 그리고, 대화 전용 기능(대화에 공유·질문·작업 흐름)은 넘기지 않음', async () => {

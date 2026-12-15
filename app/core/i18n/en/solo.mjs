@@ -24,12 +24,6 @@ export default {
     busy: 'The agent is working.',
     elsewhere: 'This task is also open in Claude Code, so the two may conflict.',
   },
-  summary: {
-    loading: 'Loading tasks',
-    all: (p, h) => h.plural(p.n, { one: '# task', other: '# tasks' }),
-    some: '{shown} of {total} tasks',
-    partial: '{text} · Loading the rest',
-  },
   verb: {
     archive: 'archive',
     unarchive: 'unarchive',

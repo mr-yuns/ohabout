@@ -239,7 +239,6 @@ export function sessionNote(row) {
   return '';
 }
 
-/** 목록 아래 한 줄: 세션 수와, 아직 다 읽지 못했는지. */
 /**
  * 에이전트 목록 위 [전체 에이전트] 고르기의 항목(사용자 결정 '연결됨 + 대화 있음', 폰의 에이전트 칩과 같은 기준).
  * 연결된(지금 쓸 수 있는: 연결함·설치됨·로그인 필요 아님) 에이전트를 먼저, 그다음 연결은 끊겼어도 지난 대화가 남은 에이전트를 둡니다.
@@ -252,12 +251,6 @@ export function agentChoices(check, rows = [], selected = '') {
   const order = [...CHAT_PLATFORM_IDS, ...[...used].filter((id) => !CHAT_PLATFORM_IDS.includes(id))];
   const off = order.filter((id) => used.has(id) && !live.includes(id));
   return [...live.map((id) => ({ id, off: false })), ...off.map((id) => ({ id, off: true }))];
-}
-
-export function listSummary(total, shown, partial) {
-  if (!total) return partial ? t('solo.summary.loading') : '';
-  const text = shown === total ? t('solo.summary.all', { n: total }) : t('solo.summary.some', { total, shown });
-  return partial ? t('solo.summary.partial', { text }) : text;
 }
 
 // ---------- 보관·삭제와 선택 모드

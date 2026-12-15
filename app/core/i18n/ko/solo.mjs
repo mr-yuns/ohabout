@@ -21,12 +21,6 @@ export default {
     busy: '에이전트가 일하고 있어요.',
     elsewhere: 'Claude Code에서도 열려 있어 작업이 엉킬 수 있어요.',
   },
-  summary: {
-    loading: '작업을 불러오는 중',
-    all: (p, h) => `작업 ${h.number(p.n)}개`,
-    some: (p, h) => `작업 ${h.number(p.total)}개 가운데 ${h.number(p.shown)}개`,
-    partial: '{text} · 나머지를 불러오는 중',
-  },
   verb: {
     archive: '보관',
     unarchive: '보관 해제',

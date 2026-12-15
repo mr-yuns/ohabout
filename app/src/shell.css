@@ -161,16 +161,6 @@
 .room-row.unread:not(.muted) .room-badges .badge { color: var(--ink); } /* 안 읽은 줄의 개수: 무채색 그대로 글자만 진하게 */
 .side-label { padding: 12px 9px 4px; }
 
-/* 에이전트 탭의 사용 한도 한 줄(목록 맨 아래, AgentLimits.jsx): 늘 한 줄, 넘치는 요약은 말줄임. 경고 기준 이상이면 주의 색 */
-.agent-limits { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; min-height: var(--h-sm); padding: 4px 12px; min-width: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--sub); font-size: var(--fs-meta); text-align: left; }
-.agent-limits:hover { background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--ink); }
-.agent-limits > svg { flex: none; }
-.agent-limits-title { flex: none; font-weight: 600; }
-.agent-limits-worst { flex: 1; min-width: 0; display: flex; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.agent-limits-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.agent-limits-worst > b { flex: none; font-weight: inherit; }
-.agent-limits.warn .agent-limits-worst { color: color-mix(in srgb, var(--warn-ink) 72%, var(--ink)); } /* 막대 바탕 위 작은 글자 4.5:1 */
-.agent-limits.danger .agent-limits-worst { color: var(--danger-ink); }
 
 /* 대화 색 타일(ui.jsx RoomTile): 크기·둥글기(30%)·글자 크기는 부품이 크기에 맞춰 넣어요 */
 .room-tile { display: inline-grid; place-items: center; flex: none; font-weight: 600; line-height: 1; letter-spacing: -.01em; }
@@ -578,11 +568,6 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .tb-ws .space-dot.accent { background: var(--badge); }
 .tb-bell-ic { display: grid; place-items: center; }
 
-/* 에이전트 목록 바닥 한 줄(MX-P01): 작업 수 · 사용 한도 */
-.solo-foot-row { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; margin: 4px 8px 0; }
-.solo-foot-row > .solo-list-foot { flex: none; padding: 0 0 0 10px; white-space: nowrap; } /* '작업 18개'는 짧아 늘 다 보이고 */
-.solo-foot-row > .agent-limits { flex: 1 1 auto; min-width: 0; margin: 0; } /* 한도 쪽이 남는 폭을 쓰고 줄어들면 플랫폼 글자가 말줄임 */
-.solo-foot-row:not(:has(.agent-limits)):has(> .grow) { display: none; }
 /* 끊긴 동안 줄을 세우는 보내기(MX-010): 강조색 대신 보조색 + 시계 */
 .send.ready.queued { background: var(--chip); border-color: var(--line); color: var(--ink-2); }
 
