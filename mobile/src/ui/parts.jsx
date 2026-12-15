@@ -379,6 +379,10 @@ export function Field({ label, children, hint }) {
 
 // 빈 화면 한 가지 모양: 아이콘 32, 제목(끝 마침표 없음), 한 줄 설명, 주 단추 1 + 보조 단추 1(선택).
 // 설명은 children(또는 desc), 단추는 action(직접 그림) 또는 primary·secondary({ label, onClick }).
+/** 닫는 따옴표·괄호 바로 뒤 조사(‘북마크’를)에서 줄이 나뉘지 않게 그 사이에 줄 바꿈 없는 자리(U+2060)를 넣어요. 글자는 그대로예요.
+ *  가운데 맞춘 짧은 안내에서 '를' 하나만 다음 줄 맨 앞에 떨어지던 것(채널 북마크 빈 화면). 글이 아니면 그대로 돌려줘요. */
+export const glueParticles = (text) => (typeof text === 'string' ? text.replace(/([\u2019\u201D')\]\u300D\u300F])(?=[\uAC00-\uD7A3])/gu, '$1\u2060') : text);
+
 export function Empty({ icon = 'Chat', title, children, desc, action, primary, secondary }) {
   const Glyph = Icon[icon] || Icon.Chat;
   const ttl = title ? String(title).replace(/[.。]\s*$/, '') : '';
@@ -388,7 +392,7 @@ export function Empty({ icon = 'Chat', title, children, desc, action, primary, s
     return <button key={cls} type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
   };
   const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
-  const text = children || desc;
+  const text = glueParticles(children || desc);
   return (
     <div className="empty">
       <span className="empty-icon" aria-hidden="true"><Glyph size={32} /></span>

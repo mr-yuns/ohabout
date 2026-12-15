@@ -105,6 +105,8 @@ b, strong, th, h1, h2, h3, h4, h5, h6 { font-weight: 600; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--ink); font-size: var(--fs-body); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: break-word; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, .selectable, .msg-body, .viewer-text, .mono { -webkit-user-select: text; user-select: text; }
+/* 안내 문단은 마지막 줄에 낱말 하나만 남지 않게('받아 / 보세요.' 같은 끊김, 점검 R5). 특정도 0 이라 문단마다 정한 값이 이겨요 */
+:where(p) { text-wrap: pretty; }
 button, input, textarea, select { font: inherit; color: inherit; }
 /* 입력칸 글씨도 글씨 크기 설정(작게·보통·크게)을 함께 따라요. 16px 아래 칸을 누를 때 iOS 가 화면을 확대하는 것은 focusZoom.js 가 막아요. */
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -407,7 +409,7 @@ textarea { resize: none; }
 .nav-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .nav-title { font-size: var(--fs-lg); }
 .nav-sub { font-size: var(--fs-md); color: var(--sub); }
-.nav-value { color: var(--sub); font-size: var(--fs-base); flex: none; max-width: 55%; text-align: right; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
+.nav-value { color: var(--sub); font-size: var(--fs-base); flex: none; max-width: 62%; text-align: right; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; } /* 값은 제목이 짧으면 더 넓게(62%): 320 폭에서 '시스템 설정 따르기 · 파랑'이 '· / 파랑'으로 접혔어요. 넘치면 두 줄을 고르게(점검 R5) */
 .nav-chev { color: var(--muted); flex: none; }
 .nav-row.danger .nav-title { color: var(--danger-ink); font-weight: 600; }
 .switch-row.disabled { opacity: .5; }
@@ -1454,7 +1456,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .nav-icon.mono { --tb: transparent; --tc: var(--ink-2); }
 .nav-icon.warn { --tb: var(--warn-bg); --tc: var(--warn-ink); }
 .nav-icon.danger { --tb: var(--danger-bg, #fae7e3); --tc: var(--danger-ink); }
-.nav-title { font-size: var(--fs-lg); letter-spacing: -.01em; }
+.nav-title { font-size: var(--fs-lg); letter-spacing: -.01em; text-wrap: balance; } /* 두 줄이 되면 고르게: '…메시지 / 선택' 처럼 한 낱말만 내려가지 않게(점검 R5) */
+.nav-sub { text-wrap: pretty; }
 .nav-warn { color: var(--warn-ink); font-weight: 500; }
 .nav-row.danger { justify-content: center; }
 .nav-row.danger .nav-text { flex: none; align-items: center; }
