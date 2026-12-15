@@ -303,7 +303,7 @@ export default {
     conn: 'Server connections',
     failed: "Couldn't load the server status. Check your connection.",
     title: 'Server status',
-    noTls: "This isn't a secure connection (HTTP).",
+    noTls: 'The server address starts with http://, not https://.',
     backup: 'Last backup {date}',
   },
   users: {

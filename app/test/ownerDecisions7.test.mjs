@@ -46,3 +46,17 @@ test('숨은 기능의 키 안내는 가장 가까운 단추·입력칸의 말�
   assert.match(src('src/components/GameSpeed.jsx'), /aria-label=\{t\('games\.speed\.label'\)\} title=\{title\}>/);
   for (const d of [ko, en]) assert.match(d.games.winUi.speedKeysTip, /1.*2.*4.*Space/);
 });
+
+test('서버가 http:// 일 때 경고는 보안 말 없이 주소 모양으로 알려요(ko·en, 서버 사전 사본도 같음)', async () => {
+  const { default: ko } = await import('../core/i18n/ko/index.mjs');
+  const { default: en } = await import('../core/i18n/en/index.mjs');
+  for (const text of [ko.server.health.no_tls, ko.settings.server.noTls]) {
+    assert.match(text, /https:\/\/가 아닌 http:\/\/로 시작해요/);
+    assert.doesNotMatch(text, /보안|암호/);
+  }
+  for (const text of [en.server.health.no_tls, en.settings.server.noTls]) {
+    assert.match(text, /starts with http:\/\/, not https:\/\//);
+    assert.doesNotMatch(text, /secur|encrypt/i);
+  }
+  assert.equal(src('core/i18n/ko/server.mjs'), fs.readFileSync(new URL('../../server/src/i18n/ko/server.mjs', import.meta.url), 'utf8'));
+});

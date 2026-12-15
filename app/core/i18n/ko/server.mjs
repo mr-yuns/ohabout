@@ -182,7 +182,7 @@ export default {
   health: {
     support_email_missing: '고객 지원 이메일을 설정해 주세요.',
     db_write_failed: 'DB 에 쓰지 못하고 있어요. 서버 로그를 확인해 주세요.',
-    no_tls: '보안 연결이 아니에요(HTTP). 로그인 정보가 노출될 수 있어요.',
+    no_tls: '서버 주소가 https://가 아닌 http://로 시작해요. 로그인 정보가 노출될 수 있어요.',
     files_full: '첨부 저장 공간이 가득 차서 파일을 올릴 수 없어요.',
     files_nearly_full: '첨부 저장 공간이 거의 찼어요.',
     disk_full: '서버 디스크 공간이 모자라 메시지·첨부를 받지 못하고 있어요.',

@@ -182,7 +182,7 @@ export default {
   health: {
     support_email_missing: 'Set a customer support email address.',
     db_write_failed: "Can't write to the database. Check the server log.",
-    no_tls: "This connection isn't secure (HTTP). Sign-in details could be exposed.",
+    no_tls: 'The server address starts with http://, not https://. Sign-in details could be exposed.',
     files_full: "Attachment storage is full, so files can't be uploaded.",
     files_nearly_full: 'Attachment storage is almost full.',
     disk_full: "The server is out of disk space and can't accept messages or attachments.",

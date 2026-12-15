@@ -302,7 +302,7 @@ export default {
     conn: '서버 연결',
     failed: '서버 상태를 읽지 못했어요. 연결을 확인해 주세요.',
     title: '서버 상태',
-    noTls: '보안 연결이 아니에요(HTTP).',
+    noTls: '서버 주소가 https://가 아닌 http://로 시작해요.',
     backup: '마지막 백업 {date}',
   },
   users: {
