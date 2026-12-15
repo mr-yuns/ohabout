@@ -81,6 +81,20 @@ test('밝게는 흰 위에 흰(2026-12 흰 바탕 개편): 창 바탕·불투명
   assert.match(dark['--glass-on'], /var\(--glass-strong-solid\)$/);
 });
 
+test('밝게 그림자는 중립 회색으로 옅게(round 5): 카드·유리·막대·메뉴 그림자에 푸른 기가 없고 진하기 16% 이하, 입력창 그림자는 그대로', () => {
+  for (const k of ['--shadow-card', '--shadow-glass', '--shadow-glass-pop', '--shadow-chrome', '--shadow-menu', '--shadow-pop', '--shadow-soft', '--shadow-thumb', '--shadow-float']) {
+    const colors = [...light[k].matchAll(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/g)];
+    assert.ok(colors.length, `${k} 색 없음`);
+    for (const m of colors) {
+      assert.ok(m[1] === m[2] && m[2] === m[3], `${k} ${m[0]} 는 중립 회색(푸른 기 없음)`);
+      assert.ok(Number(m[4]) <= 0.16, `${k} ${m[0]} 는 옅게`);
+    }
+  }
+  // 카드·유리 판 그림자는 겨우 보이는 정도(가장 진한 층 10% 이하)
+  for (const k of ['--shadow-card', '--shadow-glass', '--shadow-chrome']) for (const m of light[k].matchAll(/rgba\([^)]*,\s*([\d.]+)\)/g)) assert.ok(Number(m[1]) <= 0.1, `${k} ${m[0]}`);
+  assert.equal(light['--shadow-composer'], '0 1px 2px rgba(20,28,48,.04), 0 6px 18px rgba(20,28,48,.06)', '입력창은 옅은 그림자 그대로');
+});
+
 test('어둡게는 중립 흑연색: 바탕·카드·글자에 따뜻한 갈색이 남지 않음(옛 #1c1916·#efe9de 없음)', () => {
   const d = block(':root[data-theme="dark"]');
   for (const k of ['--bg', '--panel', '--surface', '--side-bg', '--chip', '--tray']) {

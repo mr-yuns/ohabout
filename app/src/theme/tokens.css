@@ -49,12 +49,13 @@
   --btn-edge: rgba(0,0,0,.12);
   --btn-drop: rgba(0,0,0,.16);
   --shadow-auth: 0 1px 2px rgba(22,30,54,.06), 0 18px 48px -18px rgba(38,52,96,.30); /* 로그인 전 카드(오로라 빛 덩어리 위에 떠 있어 앱 안 유리 그림자보다 진함) */
-  --shadow-chrome: 0 8px 24px rgba(20,28,48,.08);
-  --shadow-card: 0 8px 24px rgba(20,28,48,.07), 0 1px 2px rgba(20,28,48,.05);
-  --shadow-thumb: 0 1px 2px rgba(20,28,48,.06), 0 2px 6px -1px rgba(20,28,48,.08);
-  --shadow-pop: 0 0 0 1px rgba(20,28,48,.06), 0 8px 16px -4px rgba(20,28,48,.08), 0 32px 64px -12px rgba(20,28,48,.18);
-  --shadow-menu: 0 8px 28px rgba(20,28,48,.12), 0 1px 3px rgba(20,28,48,.06);
-  --shadow-soft: 0 1px 2px rgba(20,28,48,.06);
+  /* 밝게 그림자는 푸른 기 없는 중립 회색으로 아주 옅게(흰 위에 흰: 판은 가는 선이 나누고 그림자는 겨우 보이는 정도). 입력창(--shadow-composer)·로그인 카드(--shadow-auth)만 예전 그대로 */
+  --shadow-chrome: 0 1px 2px rgba(0,0,0,.03), 0 4px 14px rgba(0,0,0,.05);
+  --shadow-card: 0 1px 2px rgba(0,0,0,.04), 0 4px 14px rgba(0,0,0,.04);
+  --shadow-thumb: 0 1px 2px rgba(0,0,0,.06), 0 2px 6px -1px rgba(0,0,0,.08);
+  --shadow-pop: 0 0 0 1px rgba(0,0,0,.05), 0 8px 16px -4px rgba(0,0,0,.07), 0 28px 56px -12px rgba(0,0,0,.16);
+  --shadow-menu: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.14);
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.05);
   --t0-bg: #e4ecfc;
   --t0-ink: #1f4fb0;
   --t1-bg: #dff2e5;
@@ -97,7 +98,7 @@
   --code-ink: #23262c;
   --scroll: rgba(20,28,48,.16);
   --shadow-composer: 0 1px 2px rgba(20,28,48,.04), 0 6px 18px rgba(20,28,48,.06);
-  --shadow-float: 0 1px 2px rgba(20,28,48,.07), 0 6px 18px rgba(20,28,48,.07);
+  --shadow-float: 0 1px 2px rgba(0,0,0,.06), 0 6px 18px rgba(0,0,0,.06);
   --switch-off: #d0d4db;
   --violet: #7a4fc4;
   /* 코드 강조·즐겨찾기 별 */
@@ -148,8 +149,8 @@
   --rim-solid: #ffffff; /* 배지·점 둘레를 판 색으로 끊는 고리 */
   --hi: inset 0 1px 0 rgba(255,255,255,.95); /* 위쪽 안쪽 하이라이트 */
   --sheen: rgba(255,255,255,.55); /* 윗면 광택(160도 선형, 42%까지) */
-  --shadow-glass: 0 1px 2px rgba(22,30,54,.05), 0 12px 32px -16px rgba(38,52,96,.18); /* 흰 바탕 위 판: 가는 선과 함께 아주 옅게 */
-  --shadow-glass-pop: 0 1px 2px rgba(22,30,54,.08), 0 30px 70px -24px rgba(38,52,96,.40);
+  --shadow-glass: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px -10px rgba(0,0,0,.10); /* 흰 바탕 위 판: 가는 선과 함께 겨우 보이게(중립 회색) */
+  --shadow-glass-pop: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.14); /* 떠 있는 메뉴·팝오버·진한 유리 판: 가는 선 + 부드러운 그림자 */
   --field-line: #7a7f88; /* 입력칸·인증번호 칸 경계(유리 진하게 위 3:1 이상) */
   --dot: #767b84; /* 새 글만 있음을 알리는 회색 점 */
   --shine: rgba(255,255,255,.45); /* 주 단추 위를 훑는 빛 */
