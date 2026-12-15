@@ -99,6 +99,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
   const [adding, setAdding] = useState(!!fresh);
   const [error, setError] = useState('');
   const [ask, setAsk] = useState(initialAsk ? { type: initialAsk } : null); // 확인 창: { type: 'leave' | 'remove' | 'delete' | 'deleteRooms', ... }. initialAsk: 위 막대 메뉴의 나가기·삭제로 열면 그 확인부터(U-026)
+  const [leaveBlocked, setLeaveBlocked] = useState(false); // 마지막 관리자가 [나가기]를 눌렀음 → 그때만 까닭 한 줄
   const manage = space.canManage;
   const settings = manage || space.canStages; // 이 공간의 설정(이름·설명, 새 방의 기본 진행 단계) 가운데 하나라도 고칠 수 있음
   const stagesDirty = Object.hasOwn(patch, 'defaultStages');
@@ -234,7 +235,8 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
       <Modal lockOutside lockEscape={dirty || stagesDirty || saving} title={settings ? t('space.dlg.settingsTitle') : t('space.dlg.membersTitle', { name: space.name })} desc={desc} onClose={saving ? undefined : onClose} foot={(
         <>
           {!space.isDefault && (space.canDelete ?? user.isAdmin) && <button className="btn text danger-text" onClick={() => setAsk({ type: 'delete' })}>{t('space.dlg.delete')}</button>}
-          {!space.isDefault && !homeLocked && members?.some((m) => m.id === user.id) && <button className="btn text" disabled={lastAdmin} aria-describedby={lastAdmin ? 'space-last-admin' : undefined} onClick={() => setAsk({ type: 'leave' })}>{t('space.dlg.leave')}</button>}
+          {/* 마지막 관리자는 나갈 수 없어요(규칙 그대로). 안내는 늘 보이지 않고 [나가기]를 눌렀을 때만 */}
+          {!space.isDefault && !homeLocked && members?.some((m) => m.id === user.id) && <button className="btn text" aria-describedby={leaveBlocked && lastAdmin ? 'space-last-admin' : undefined} onClick={() => (lastAdmin ? setLeaveBlocked(true) : setAsk({ type: 'leave' }))}>{t('space.dlg.leave')}</button>}
           <span className="foot-gap" />
           {/* [저장] 은 이름·설명·진행 단계 칸 안에 있고, 구성원은 바로 적용돼요: 바닥은 [닫기] 하나(U-079) */}
           <button className="btn" data-autofocus={settings ? undefined : true} disabled={saving} onClick={onClose}>{t('common.close')}</button>
@@ -286,7 +288,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
             </div>
           )
           : <button type="button" className="quiet-row boxed" onClick={() => setAdding(true)}><Icon.PersonAdd size={16} />{t('space.dlg.searchSignedUp')}</button>)}
-        {!space.isDefault && lastAdmin && <p className="hint" id="space-last-admin">{t('space.dlg.lastAdmin')}</p>}
+        {!space.isDefault && lastAdmin && leaveBlocked && <p className="hint" id="space-last-admin" role="alert">{t('space.dlg.lastAdmin')}</p>}
         {memberError && <div className="error-text" role="alert">{memberError} <BusyButton className="link-btn" onClick={load}>{t('common.retry')}</BusyButton></div>}
         {!members && !memberError && <p className="hint"><LoadingText /></p>}
         <ul className="user-list space-members">

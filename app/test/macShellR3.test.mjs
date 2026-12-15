@@ -74,3 +74,10 @@ test('작업 탭 줄: 칸 나누기와 ⋯ 두 단추, 닫은 탭 다시 열기�
   assert.match(bar, /label=\{t\('session\.desk\.tabMore'\)\}/);
   assert.doesNotMatch(bar, /Icon\.(Undo|Compass|Keyboard)/);
 });
+
+test('워크스페이스 설정: 마지막 관리자 안내는 [나가기]를 눌렀을 때만(나갈 수 없는 규칙은 그대로)', () => {
+  const dlg = read('src/dialogs/SpaceDialogs.jsx');
+  assert.match(dlg, /onClick=\{\(\) => \(lastAdmin \? setLeaveBlocked\(true\) : setAsk\(\{ type: 'leave' \}\)\)\}/);
+  assert.match(dlg, /\{!space\.isDefault && lastAdmin && leaveBlocked && <p className="hint" id="space-last-admin" role="alert">/);
+  assert.match(dlg, /ask\?\.type === 'leave' && lastAdmin\)\) setAsk\(null\)/);
+});
