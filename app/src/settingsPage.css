@@ -386,7 +386,15 @@
 .page.settings .set-body .user-list.set-card > li.list-empty { align-items: flex-start; min-height: 44px; padding: 12px 0; text-align: left; justify-content: center; }
 /* 받은 의견 목록: 다른 설정 목록처럼 카드 하나에 담아요(흰 바탕 위에 줄 선만 떠 있었음) */
 .page.settings .set-body .fb-list { padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--glass-strong-solid); box-shadow: var(--hi), 0 1px 2px var(--line-soft); }
+/* 알림 › 시작·끝 시각: 두 시각 사이 '~'는 단위 칸이 아니라서 폭을 고정하지 않아요(한도 줄의 단위 칸 64px 를 물려받아 '~'와 끝 시각 사이가 크게 벌었음) */
+.page.settings .limit-input > .select + .hint { min-width: 0; }
 /* 받은 의견 › 자세히: 머리 줄 [‹ 목록] … [삭제]의 삭제가 본문 오른쪽 끝에 서게(예전 오른쪽 모서리 표시 자리 104px 를 비워 둬 가운데쯤 떠 있었음) */
 .page.settings .set-body .fb-head { margin-right: 0; }
 /* 설명 없는 고르기(Seg) 칸의 글은 칸 가운데에(넓은 칸에서 글이 왼쪽에 붙어 칸과 따로 놀았음: 받은 의견 상태·알림 받는 시간·가입 방식) */
 .page.settings .seg > .seg-item:not(.tall) > .seg-top:not(:has(> :nth-child(2))) { justify-content: center; }
+/* 신고 관리 › 처리 저장 · 차단한 사용자 › 해제 확인: 안쪽 칸(이미 14px 여백)의 단추가 카드 줄 단추 여백(14px)을 한 번 더 받아 입력칸보다 좁고 오른쪽 끝이 어긋났음.
+   설정의 다른 확인 단추처럼 오른쪽 끝에 글 폭으로 [취소] [확인] 순서(폰은 reports.css 의 꽉 찬 두 칸 그대로) */
+.page.settings .set-body .report-card .report-form .btn:not(.sm), .page.settings .set-body .block-card .block-confirm .btn { margin: 0; }
+.page.settings .set-body .report-card .report-form > .btn { justify-self: end; }
+.page.settings .set-body .block-card .block-confirm { grid-template-columns: minmax(0, 1fr) auto auto; }
+.page.settings .set-body .block-card .block-confirm > .btn:first-of-type { grid-column: 2; }
