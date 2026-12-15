@@ -137,10 +137,12 @@
 .svc-inline { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-meta); color: var(--sub); white-space: nowrap; }
 .grow { flex: 1; }
 .svc-small { font-size: var(--fs-meta); }
+.svc-small:has(> svg:first-child) { display: flex; align-items: flex-start; gap: 6px; } /* ⓘ + 안내 한 줄: 아이콘과 글 사이를 띄워요 */
+.svc-small > svg:first-child { flex: none; margin-top: 3px; }
 .svc-main .bad, .svc-create .bad, .svc-setup-error { color: var(--danger-ink); }
 .svc-main small.warn { color: var(--warn-ink); display: inline-flex; align-items: center; gap: 4px; }
 .svc-create small.ok { color: var(--ok-ink); display: inline-flex; align-items: center; gap: 4px; }
-.svc-create small.bad { display: inline-flex; align-items: center; gap: 4px; }
+.svc-create small.bad, .svc-run-box > .bad { display: inline-flex; align-items: center; gap: 4px; }
 .svc-setup-error { margin: 0; font-size: var(--fs-meta); }
 
 /* ---------- 홈 탭 ---------- */
