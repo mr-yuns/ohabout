@@ -218,7 +218,6 @@ export default {
     pollClose: '진행 중인 투표는 마감돼요.',
     botRedo: '봇이 다시 답하고 새 투표를 만들어요.',
     upOld: '예전 메시지를 보고 있어요. 최신 메시지로 이동한 뒤 ↑로 고칠 수 있어요.',
-    editExpired: '보낸 지 5분이 지나 수정할 수 없어요.',
   },
   notice: {
     refresh: '새로고침',

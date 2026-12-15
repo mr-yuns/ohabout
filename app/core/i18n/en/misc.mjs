@@ -217,7 +217,6 @@ export default {
     pollClose: 'The poll in progress will be closed.',
     botRedo: 'The bot will answer again and create a new poll.',
     upOld: 'You\'re viewing older messages. Go to the latest message, then press ↑ to edit.',
-    editExpired: 'You can edit only within 5 minutes of sending.',
   },
   notice: {
     refresh: 'Refresh',

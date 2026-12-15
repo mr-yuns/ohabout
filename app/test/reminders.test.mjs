@@ -99,7 +99,7 @@ test('알릴 시각을 오늘·내일·날짜로 보여 줌', () => {
 test('메시지 ⋯ 메뉴: 다시 알림은 북마크 다음, 걸려 있으면 취소', () => {
   const ids = (list) => list.map((a) => a.id);
   const full = messageActions({ canPost: true, bookmarks: true, reminders: true, canEdit: true, canCopy: false });
-  assert.deepEqual(ids(full.more).slice(3), ['pin', 'bookmark', 'remind', 'edit', 'delete']);
+  assert.deepEqual(ids(full.more).slice(0, 5), ['pin', 'bookmark', 'remind', 'edit', 'delete']); // 호버 ⋯ 는 호버 줄 넷을 빼요
   const remind = (o) => messageActions({ canCopy: false, ...o }).more[0].label;
   assert.equal(remind({ reminders: true, reminded: true }), '다시 알림 취소');
   assert.equal(remind({ reminders: true }), '다시 알림');

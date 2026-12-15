@@ -175,7 +175,7 @@ test('차단 단추와 담당자 고르기는 영어로 그려도 한글이 없�
 });
 
 test('글 동작·다시 알림·잠긴 글 문구', () => {
-  const labels = (locale, kind) => as(locale, () => m.messageActions({ dm: kind, canPost: true, pinned: true, bookmarks: true, reminders: true, canEdit: true, canReport: true, pickable: true, askBot: true }).all.map((a) => a.label).join('|'));
+  const labels = (locale, kind) => as(locale, () => m.messageActions({ dm: kind, canPost: true, pinned: true, bookmarks: true, reminders: true, canEdit: true, canReport: true, pickable: true, askBot: true }).list.map((a) => a.label).join('|'));
   assert.equal(labels('ko', false), '반응 추가|스레드에 답글|인용 답장|봇에게 묻기|복사|공지 내리기|북마크|다시 알림|선택|수정|메시지 신고|삭제');
   const en = labels('en', false);
   assert.equal(en, 'Add reaction|Reply in thread|Quote reply|Ask bot|Copy|Unpin notice|Bookmark|Remind me|Select|Edit|Report message|Delete');

@@ -64,7 +64,7 @@ test('메뉴: [수정]은 고칠 수 있을 때만, [삭제]는 AI 글·5분 지
   assert.match(src, /const canDelete = mine && ctx\.canPost && \['chat', 'question', 'ai_note'\]\.includes\(m\.kind\) && !poll && !ladder;/);
   // 게임 카드(meta.game)는 고칠 수 없어 [수정]을 빼요(지우기는 그대로, 지우면 게임도 취소). 대화방 게임 틀 기초.
   assert.match(src, /const canEdit = canDelete && !game && canEditMessage\(m, user\.id, roomNow\(\)\);/);
-  assert.match(src, /canEdit, editExpired: canDelete && !game && !canEdit && editableKind\(m\) && m\.authorId === user\.id && !m\.locked && m\.id != null, canDelete, askBot: !!ctx\.onAskBot && !!ctx\.canPost && taskable\(m\), canReport:/);
+  assert.match(src, /canEdit, canDelete, askBot: !!ctx\.onAskBot && !!ctx\.canPost && taskable\(m\), canReport:/);
   assert.doesNotMatch(src, /aiTask: !!ctx\.onAiTask/, '3b: 작업 맡기기 메뉴는 없음');
   // ↑ 수정도 서버 시각으로(대화·스레드)
   assert.match(read('src/components/Room.jsx'), /upEditTarget\(messages, user\.id, roomNow\(\)\)/);

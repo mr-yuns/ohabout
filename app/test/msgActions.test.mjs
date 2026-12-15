@@ -10,12 +10,17 @@ import { readKoSource } from './koSource.mjs';
 
 const ids = (list) => list.map((a) => a.id);
 
-test('메시지 동작 목록 하나(U-004): ⋯ = 오른쪽 클릭 = 폰 길게 누르기, ACTION-MAP §1 순서와 구분선, 호버 줄은 지름길 넷', () => {
+test('메시지 동작 목록 하나(U-004): 오른쪽 클릭 = 폰 길게 누르기, ACTION-MAP §1 순서와 구분선, 호버 줄은 지름길 넷 + ⋯ 는 나머지', () => {
   const full = messageActions({ canPost: true, pinned: false, bookmarks: true, bookmarked: false, reminders: true, pickable: true, canEdit: true, canReport: false, askBot: true });
   assert.deepEqual(ids(full.list), ['react', 'thread', 'reply', 'askBot', 'copy', 'pin', 'bookmark', 'remind', 'pick', 'edit', 'delete']);
   assert.deepEqual(full.list.filter((a) => a.sep).map((a) => a.id), ['pin', 'edit'], '묶음 첫 항목 앞에 구분선');
-  assert.equal(full.more, full.list, '옛 이름 more = list(⋯ 가 오른쪽 클릭과 같은 목록)');
-  assert.equal(full.all, full.list);
+  // 호버 줄 ⋯ 는 호버 줄에 이미 있는 넷을 빼요(P2). 오른쪽 클릭·Shift+F10 은 list 전체
+  assert.deepEqual(ids(full.more), ['copy', 'pin', 'bookmark', 'remind', 'pick', 'edit', 'delete']);
+  assert.deepEqual(full.more.filter((a) => a.sep).map((a) => a.id), ['pin', 'edit']);
+  assert.equal(full.all, undefined);
+  const noCopy = messageActions({ canPost: true, canCopy: false, canEdit: true });
+  assert.equal(noCopy.more[0].id, 'pin');
+  assert.equal(noCopy.more[0].sep, undefined, '첫 항목 앞에는 구분선 없음');
   // 호버 줄: 반응 · 스레드에 답글 · 인용 답장 · 봇에게 묻기(선택·복사는 메뉴에만)
   assert.deepEqual(ids(full.bar), ['react', 'thread', 'reply', 'askBot']);
   assert.ok(full.bar.every((a) => !a.sep));
@@ -38,11 +43,11 @@ test('메시지 동작 목록 하나(U-004): ⋯ = 오른쪽 클릭 = 폰 길게
   for (const a of full.list) assert.ok(a.icon, a.id);
 });
 
-test('수정: 5분이 지나면 숨기지 않고 흐리게 + 까닭(규칙 그대로), 폰은 다시 알림을 빼요(이 Mac 에만 저장)', () => {
+test('수정: 5분이 지나면 메뉴에서 숨겨요(D8, 규칙 그대로), 폰은 다시 알림을 빼요(이 Mac 에만 저장)', () => {
   const late = messageActions({ canPost: true, canEdit: false, editExpired: true, canDelete: true });
-  const edit = late.list.find((a) => a.id === 'edit');
-  assert.deepEqual([edit.disabled, edit.hint], [true, '보낸 지 5분이 지나 수정할 수 없어요.']);
-  assert.equal(messageActions({ canPost: true, canEdit: true }).list.find((a) => a.id === 'edit').disabled, undefined);
+  assert.ok(!late.list.some((a) => a.id === 'edit'), '옛 editExpired 를 넘겨도 흐린 줄 없이 숨김');
+  assert.ok(late.list.some((a) => a.id === 'delete'), '삭제는 그대로');
+  assert.ok(late.list.every((a) => !a.disabled && !a.hint));
   assert.ok(!messageActions({ canPost: true }).list.some((a) => a.id === 'edit'), '남의 글·고칠 수 없는 종류는 없음');
   const phone = messageActions({ canPost: true, bookmarks: true, reminders: true, platform: 'phone' });
   assert.ok(!phone.list.some((a) => a.id === 'remind'));
@@ -103,11 +108,12 @@ test('글의 동작 줄(구조): 아이콘은 messageActions 의 bar 로만 그�
   const src = readKoSource(new URL('../src/components/Message.jsx', import.meta.url), 'utf8'); // 번역 키를 한국어 원문으로 풀어 읽음
   const bar = src.slice(src.indexOf('<div className="msg-actions"'), src.indexOf('</div>', src.indexOf('<div className="msg-actions"')));
   assert.match(bar, /acts\.bar\.map\(/);
-  assert.match(bar, /acts\.list\.length > 0 && \(\s*<IconButton data-act="more" label="더 보기" aria-haspopup="menu"/);
+  assert.match(bar, /acts\.more\.length > 0 && \(\s*<IconButton data-act="more" label="더 보기" aria-haspopup="menu"/);
   assert.doesNotMatch(bar, /label="(공지로 올리기|공지 내리기|북마크|고치기|지우기)"/); // 줄에는 없음
   assert.match(src, /onContextMenu=\{onContextMenu\}/);
   assert.match(src, /e\.key === 'ContextMenu' \|\| \(e\.shiftKey && e\.key === 'F10'\)/);
-  assert.match(src, /\.\.\.acts\.list\]/); // ⋯ 와 오른쪽 클릭이 같은 목록(U-032)
+  assert.match(src, /\.\.\.\(actMenu\.full \? acts\.list : acts\.more\)\]/); // 오른쪽 클릭·메뉴 키(full)는 목록 전체, 호버 ⋯ 는 나머지
+  assert.match(src, /setActMenu\(\{ full: true, anchor: moreBtn\(\), sel: '', focusOnOpen: true \}\)/); // Shift+F10: 키보드로도 모든 동작
   assert.match(src, /className=\{`msg[^`]*\$\{anyMenu \? ' menu-open' : ''\}/); // 메뉴가 열린 동안 단추 줄을 남김
 });
 

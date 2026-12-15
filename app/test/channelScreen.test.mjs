@@ -48,16 +48,15 @@ test('U-032: 내 글의 호버 줄은 말풍선 칸 안(말풍선 바로 위), �
   assert.match(css, /\.msg\.ctx-open \.msg-actions[^{]*\{ opacity: 0; pointer-events: none; \}/);
 });
 
-test('U-032: ⋯ 와 오른쪽 클릭은 같은 목록(acts.list), 5분 지난 수정은 흐림 + 까닭', () => {
+test('U-032 + D8: 오른쪽 클릭은 목록 전체, 호버 ⋯ 는 호버 줄에 없는 것만, 5분 지난 수정은 숨김', () => {
   const s = src('components/Message.jsx');
-  assert.doesNotMatch(s, /acts\.(more|all)\b/);
-  assert.match(s, /\.\.\.acts\.list\]/);
-  assert.match(s, /editExpired: canDelete && !game && !canEdit && editableKind\(m\)/);
-  // 메뉴는 목록의 구분선·흐린 항목·까닭을 그대로 그려요
+  assert.doesNotMatch(s, /acts\.all\b/);
+  assert.match(s, /\.\.\.\(actMenu\.full \? acts\.list : acts\.more\)\]/);
+  assert.doesNotMatch(s, /editExpired/);
+  // 메뉴는 목록의 구분선을 그대로 그려요(흐린 항목·까닭 줄은 없음)
   const menu = s.slice(s.indexOf('function ActionMenu('), s.indexOf('// 판정 기한 표시'));
   assert.match(menu, /a\.sep/);
-  assert.match(menu, /disabled=\{!!a\.disabled\}/);
-  assert.match(menu, /className="mi-why"/);
+  assert.doesNotMatch(menu, /mi-why|a\.disabled/);
 });
 
 test('U-029: 머리의 ☆·🔕 는 표시만, 🔖·↗ 단추 없음(새 창은 목록 줄 메뉴에서만, r2), 칩은 짧은 꼴 → ⋯ 로 접힘', async () => {

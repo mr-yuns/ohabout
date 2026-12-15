@@ -720,12 +720,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     }
   };
   const [reactors, setReactors] = useState(null); // 반응 칩을 길게 눌러 연 반응한 사람 목록 { emoji, users }
-  // 메시지 시트 = Mac 메시지 메뉴와 같은 목록(@app/lib/msgActions.js, U-104): 이름·순서·아이콘이 같고, 5분 지난 수정은 흐리게 + 까닭
+  // 메시지 시트 = Mac 메시지 메뉴와 같은 목록(@app/lib/msgActions.js, U-104): 이름·순서·아이콘이 같고, 5분 지난 수정은 숨겨요(D8)
   const msgItems = (m) => {
     if (!m || m.deleted || m.locked) return [];
     const { list: items } = messageActions({
       canPost: canWrite, inThread: !!threadId, pinned: pinnedIds.has(m.id), bookmarks: !!room.bookmarks, bookmarked: !!room.bookmarks?.has(roomId, m.id),
-      pickable: pickable(m), canEdit: mayEditOwnMessage(m, changeScope), editExpired: mayChangeOwnMessage(m, changeScope) && !mayEditOwnMessage(m, changeScope),
+      pickable: pickable(m), canEdit: mayEditOwnMessage(m, changeScope),
       canDelete: mayChangeOwnMessage(m, changeScope), askBot: canAskBot && !m.concealed && m.kind !== 'system', canReport: mayReportMessage(m, me), platform: 'phone',
     });
     // 이 글에 맞지 않는 항목은 빼요(전에 폰 시트가 보이지 않던 경우 그대로): 스레드 답글엔 스레드, 답장할 수 없는 글엔 인용 답장, 보내는 중인 글엔 공지
@@ -1121,10 +1121,10 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               return (
                 <React.Fragment key={x.id}>
                   {x.sep ? <hr className="sheet-sep" /> : null}
-                  <button type="button" className={`sheet-item${x.danger ? ' danger' : ''}${x.hint ? ' has-sub' : ''}`} disabled={!!x.disabled}
+                  <button type="button" className={`sheet-item${x.danger ? ' danger' : ''}`}
                     onClick={() => { haptic('tap'); void runMessageAction(menu, x.id); }}>
                     {Glyph ? <Glyph size={20} /> : null}
-                    {x.hint ? <span className="sheet-item-text"><span>{x.label}</span><small>{x.hint}</small></span> : <span>{x.label}</span>}
+                    <span>{x.label}</span>
                   </button>
                 </React.Fragment>
               );

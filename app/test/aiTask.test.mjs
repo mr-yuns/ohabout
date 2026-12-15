@@ -32,8 +32,8 @@ test('화면 도우미: 판정 초안은 요청마다 가장 최근의 살아 �
   assert.deepEqual([...drafts].map(([k, v]) => [k, v.id]), [[5, 'b'], [7, 'd']]);
   assert.deepEqual(taskFiles({ rounds: [{ batch: 'B1', files: [{ name: '일정표.png', file: '01-일정표.png' }] }, { note: 'x' }] }).map((f) => f.ref), ['B1/01-일정표.png']);
   // 3b: "작업 맡기기"(옛 내 AI에게 요청)는 없앴어요. 옛 값을 넘겨도 아이콘 줄·⋯ 메뉴·오른쪽 클릭 메뉴 어디에도 없어요.
-  for (const list of ['bar', 'more', 'all']) assert.ok(!messageActions({ canPost: true, aiTask: true })[list].some((a) => a.id === 'aiTask' || /맡기기/.test(a.label)), list);
-  assert.ok(!messageActions({ canPost: true }).all.some((a) => a.id === 'aiTask'));
+  for (const list of ['bar', 'more', 'list']) assert.ok(!messageActions({ canPost: true, aiTask: true })[list].some((a) => a.id === 'aiTask' || /맡기기/.test(a.label)), list);
+  assert.ok(!messageActions({ canPost: true }).list.some((a) => a.id === 'aiTask'));
 });
 
 test('화면 연결: 3b 에 작업 맡기기 진입(질문·판정 카드·메뉴·IPC)과 보내기는 없어지고, 옛 항목을 끝내는 길(그만두기·옛 판정 초안)과 이어 하기만 남음', () => {

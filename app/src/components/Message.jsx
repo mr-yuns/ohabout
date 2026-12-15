@@ -66,7 +66,7 @@ import { ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activity
 import ActivityPreview from './ActivityPreview.jsx';
 import HandoffCard from './HandoffCard.jsx';
 import { claimEdit, releaseEdit } from '../lib/editSession.js';
-import { sourceEdited, canEditMessage, editableKind, editAnswers, editConfirmText, sourceEditedAfter } from '../lib/msgEdit.js';
+import { sourceEdited, canEditMessage, editAnswers, editConfirmText, sourceEditedAfter } from '../lib/msgEdit.js';
 import { roomNow } from '../lib/roomCache.js';
 
 // [봇에게 묻기]를 걸 수 있는 글: 풀린, 지우지 않은, 보낸 글(종류는 대화·질문·봇 답·봇 메모·판정 요청·판정).
@@ -80,7 +80,7 @@ const ACT_ICON = {
   copySel: (p) => <Icon.Copy {...p} />, askBot: (p) => <Icon.Bot {...p} />, pin: (p) => <Icon.Pin {...p} />, bookmark: (p) => <Icon.Bookmark {...p} />, remind: (p) => <Icon.Clock {...p} />, edit: (p) => <Icon.Edit {...p} />, report: (p) => <Icon.Flag {...p} />, delete: (p) => <Icon.Trash {...p} />,
 };
 
-// ⋯ 더보기·오른쪽 클릭 메뉴: 아이콘 + 글자. 목록(lib/msgActions.js)의 순서·묶음(sep)·흐린 항목(disabled + 까닭 hint)을 그대로 그려요(U-004·U-032).
+// ⋯ 더보기·오른쪽 클릭 메뉴: 아이콘 + 글자. 목록(lib/msgActions.js)의 순서·묶음(sep)을 그대로 그려요(U-004·U-032).
 // 고른 글자 복사(copySel)는 목록 앞에 붙고 그 뒤에 구분선이 와요.
 function ActionMenu({ anchor, items, onPick, onClose, align = 'right', focusOnOpen }) {
   const { t } = useT();
@@ -90,9 +90,7 @@ function ActionMenu({ anchor, items, onPick, onClose, align = 'right', focusOnOp
       {items.map((a, i) => (
         <React.Fragment key={a.id}>
           {i > 0 && (a.sep || items[i - 1].id === 'copySel') && <div className="menu-sep" role="separator" />}
-          <MenuItem danger={a.danger} disabled={!!a.disabled} title={a.disabled ? undefined : a.tip} icon={glyph(a, { size: 16, ...(a.id === 'bookmark' && a.on ? { filled: true } : {}) })} onClick={() => { if (!a.disabled) onPick(a.id); }}>
-            {a.disabled && a.hint ? <span className="mi-why-wrap"><span>{a.label}</span><span className="mi-why">{a.hint}</span></span> : a.label}
-          </MenuItem>
+          <MenuItem danger={a.danger} title={a.tip} icon={glyph(a, { size: 16, ...(a.id === 'bookmark' && a.on ? { filled: true } : {}) })} onClick={() => onPick(a.id)}>{a.label}</MenuItem>
         </React.Fragment>
       ))}
     </Menu>
@@ -1180,7 +1178,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     const target = aiOwners.length === 1 ? aiOwners[0] : mentionTarget(name, members);
     if (target) openProfile({ userId: target.userId, roomId: ctx.roomId || m.roomId });
   };
-  const acts = messageActions({ dm: typeof ctx.dm === 'boolean' ? ctx.dm : null, canPost: ctx.canPost, inThread: !!ctx.inThread, pinned: !!pinned, bookmarks: !!ctx.onBookmark, bookmarked, reminders: !!ctx.onRemind, reminded: !!reminder, pickable: !!ctx.onPickStart && pickable(m), canEdit, editExpired: canDelete && !game && !canEdit && editableKind(m) && m.authorId === user.id && !m.locked && m.id != null, canDelete, askBot: !!ctx.onAskBot && !!ctx.canPost && taskable(m), canReport: mayReportMessage(m, user) });
+  const acts = messageActions({ dm: typeof ctx.dm === 'boolean' ? ctx.dm : null, canPost: ctx.canPost, inThread: !!ctx.inThread, pinned: !!pinned, bookmarks: !!ctx.onBookmark, bookmarked, reminders: !!ctx.onRemind, reminded: !!reminder, pickable: !!ctx.onPickStart && pickable(m), canEdit, canDelete, askBot: !!ctx.onAskBot && !!ctx.canPost && taskable(m), canReport: mayReportMessage(m, user) });
   const moreBtn = () => root.current?.querySelector('.msg-actions [data-act="more"]') || root.current;
   // 동작 하나를 합니다(아이콘 줄·⋯ 메뉴·오른쪽 클릭 메뉴가 같이 씀). from: 아이콘 단추(반응 고르기를 그 단추에 붙임)
   function act(id, from) {
@@ -1222,7 +1220,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   } : undefined;
   // 메뉴에 "대화에 답장"이 있는 글만 밉니다(고치는 중·보내는 중·고르기 모드는 메뉴처럼 제외).
   if (menuOk && acts.bar.some((a) => a.id === 'reply')) swipe.current = { onReply: () => act('reply'), wheel: true };
-  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: t('chat.msg.copySel') }] : []), ...acts.list].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' && reminder && !reminder.fired ? { ...a, label: `${a.label} (${remindWhen(reminder.at)})` } : a)) : [];
+  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: t('chat.msg.copySel') }] : []), ...(actMenu.full ? acts.list : acts.more)].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' && reminder && !reminder.fired ? { ...a, label: `${a.label} (${remindWhen(reminder.at)})` } : a)) : [];
   // 고치는 중인 글은 고르지 않습니다(고치기 칸을 그대로 쓸 수 있게).
   const pickMark = pick && editing ? 'no' : pick;
   const picking = pickMark === 'on' || pickMark === 'off';
@@ -1311,14 +1309,14 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   // 오른쪽 클릭 메뉴가 떠 있는 동안은 숨겨요(같은 동작이 두 벌 보이지 않게, .msg.ctx-open).
   const actionBar = !editing && !pending && !pick ? (
     <div className="msg-actions" onClick={releaseMouseFocus}>
-      {/* 목록의 지름길(반응·스레드에 답글·인용 답장·봇에게 묻기)만 아이콘으로, ⋯ 는 목록 전체(오른쪽 클릭과 같음) */}
+      {/* 목록의 지름길(반응·스레드에 답글·인용 답장·봇에게 묻기)만 아이콘으로, ⋯ 는 그 넷을 뺀 나머지(acts.more). 오른쪽 클릭·Shift+F10 은 목록 전체 */}
       {acts.bar.map((a) => (
         <IconButton key={a.id} data-act={a.id} label={a.id === 'copy' ? copyLabel(copied) : a.label} aria-label={t('chat.msg.actionOf', { who, action: a.id === 'copy' ? copyLabel(copied) : a.label })} title={a.tip}
           {...(a.id === 'react' ? { 'aria-haspopup': 'menu', 'aria-expanded': !!picker } : {})} onClick={(e) => act(a.id, e.currentTarget)}>
           {a.id === 'copy' && copied === 'ok' ? <Icon.Check size={16} /> : ACT_ICON[a.id]({ size: 16 })}
         </IconButton>
       ))}
-      {acts.list.length > 0 && (
+      {acts.more.length > 0 && (
         <IconButton data-act="more" label={t('chat.msg.more')} aria-haspopup="menu" aria-label={t('chat.msg.moreOf', { who })} aria-expanded={!!actMenu?.anchor} active={!!actMenu?.anchor}
           onClick={(e) => { setPicker(null); setActMenu(actMenu && !actMenu.full ? null : { anchor: e.currentTarget, full: false, sel: '' }); }}>
           <Icon.More size={16} />

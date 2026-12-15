@@ -147,8 +147,9 @@ test('수정 노출: 보낸 지 5분 안의 내 사람 글만(서버 시각 기�
   assert.equal(mayEditOwnMessage(fresh, { ...scope, canWrite: false }, NOW), false);
   // 방 화면이 메뉴의 [수정]과 [삭제]를 따로 판단하고, 방을 불러올 때 서버 시각을 맞춥니다.
   const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
-  // 메시지 시트는 Mac 과 같은 목록(msgActions): 5분 안이면 [수정], 지나면 흐린 [수정] + 까닭, [삭제]는 그대로
-  assert.match(screen, /canEdit: mayEditOwnMessage\(m, changeScope\), editExpired: mayChangeOwnMessage\(m, changeScope\) && !mayEditOwnMessage\(m, changeScope\)/);
+  // 메시지 시트는 Mac 과 같은 목록(msgActions): 5분 안이면 [수정], 지나면 숨김(D8), [삭제]는 그대로
+  assert.match(screen, /canEdit: mayEditOwnMessage\(m, changeScope\),/);
+  assert.doesNotMatch(screen, /editExpired/);
   assert.match(screen, /canDelete: mayChangeOwnMessage\(m, changeScope\)/);
   assert.equal((screen.match(/setRoomClockSkew\(Date\.parse\((?:info|out)\.now\) - Date\.now\(\)\)/g) || []).length, 2);
 });

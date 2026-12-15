@@ -1,12 +1,13 @@
 import { t as tNow } from '../../core/i18n/index.mjs';
-// 메시지 동작 목록 하나(U-004, PLAN ACTION-MAP §1): ⋯ 메뉴 = 오른쪽 클릭 = 폰 길게 누르기가 같은 항목·같은 순서·같은 이름이에요.
-// 호버 줄 단추(bar)는 이 목록 가운데 자주 쓰는 넷의 지름길이고 이름도 같아요. 화면 부품(Mac Message.jsx, 폰 RoomScreen.jsx)과 시험이 같은 규칙을 쓰도록 순수 함수로 둡니다.
+// 메시지 동작 목록 하나(U-004, PLAN ACTION-MAP §1): 오른쪽 클릭·Shift+F10 = 폰 길게 누르기가 같은 항목·같은 순서·같은 이름이에요.
+// 호버 줄 단추(bar)는 이 목록 가운데 자주 쓰는 넷의 지름길이고, 호버 줄의 ⋯(more)는 그 넷을 뺀 나머지예요(P2, 같은 동작을 한 줄에 두 번 두지 않음).
+// 화면 부품(Mac Message.jsx, 폰 RoomScreen.jsx)과 시험이 같은 규칙을 쓰도록 순수 함수로 둡니다.
 //
 // 목록 순서(구분선은 다음 묶음 첫 항목의 sep: true):
 //   반응 › 스레드에 답글 › 인용 답장 › 봇에게 묻기 › 복사
 //   ─ 공지로 올리기/공지 내리기 › 북마크/북마크 해제 › 다시 알림(Mac 만) › 선택
-//   ─ 수정(5분이 지나면 흐림 + 까닭) › 메시지 신고 › 삭제(빨강, 확인 창 [취소][삭제])
-// 조건(권한·상태)은 지금 규칙 그대로예요: 수정 5분, 지우기·신고 권한은 부르는 쪽이 정해 넘겨요.
+//   ─ 수정(보낸 지 5분 안에만 보임) › 메시지 신고 › 삭제(빨강, 확인 창 [취소][삭제])
+// 조건(권한·상태)은 지금 규칙 그대로예요: 수정 5분(지나면 숨김, D8), 지우기·신고 권한은 부르는 쪽이 정해 넘겨요.
 
 /**
  * 폰에서 빼는 항목과 까닭(보고·시험용).
@@ -27,20 +28,19 @@ export const MSG_BAR_IDS = Object.freeze(['react', 'thread', 'reply', 'askBot'])
  *   reminders   다시 알림을 쓸 수 있는지(Mac, 연결됨), reminded: 이미 걸어 두었는지
  *   pickable    고를 수 있는 글이고 고르기를 쓸 수 있는지
  *   canCopy     복사할 본문이 있는지(기본 true)
- *   canEdit     내가 지금 본문을 고칠 수 있는 글인지(사람이 쓴 글이고 보낸 지 5분 안, lib/msgEdit.js canEditMessage)
- *   editExpired 내가 고칠 수 있는 종류의 글인데 5분이 지났는지: 수정을 숨기지 않고 흐리게 + 까닭(misc.msg.editExpired)으로 남겨요(규칙은 그대로)
+ *   canEdit     내가 지금 본문을 고칠 수 있는 글인지(사람이 쓴 글이고 보낸 지 5분 안, lib/msgEdit.js canEditMessage). 5분이 지나면 [수정]은 숨어요(D8, 규칙은 그대로)
  *   canDelete   내가 지울 수 있는 글인지(AI 가 쓴 내 글·5분이 지난 글도 지울 수 있음). 주지 않으면 canEdit 과 같음
  *   canReport   남의 글이라 신고할 수 있는지
  *   askBot      [봇에게 묻기]를 보일지(내 봇이 이 대화에 있음): 그 글을 인용한 @내 봇 호출을 입력칸에 채움(docs/features.md "봇")
  *   platform    'mac' | 'phone'. 폰은 MSG_PHONE_LEFT_OUT 을 뺍니다.
  *   dm          (옛 값, 쓰지 않음) 이름은 채널·DM 모두 '인용 답장' 하나예요.
  *   (옛 "작업 맡기기"는 3b단계에 없앴어요. 업무는 [봇에게 묻기] → 봇의 넘기기 카드로 작업 공간에 가요.)
- * @returns {{ list: object[], bar: object[], more: object[], all: object[] }}
- *   항목 { id, label, icon(app/src/lib/icons.jsx 이름), danger?, disabled?, hint?(흐린 까닭), tip?(긴 설명), sep?(앞에 구분선) }
- *   list: 메뉴 하나(⋯ = 오른쪽 클릭 = 폰 길게 누르기). bar: 호버 줄 지름길(MSG_BAR_IDS).
- *   more·all: 옛 이름 호환으로 list 와 같은 배열(⋯ 와 오른쪽 클릭이 같은 목록을 쓰게).
+ * @returns {{ list: object[], bar: object[], more: object[] }}
+ *   항목 { id, label, icon(app/src/lib/icons.jsx 이름), danger?, tip?(긴 설명), sep?(앞에 구분선) }
+ *   list: 전체 목록(오른쪽 클릭 = Shift+F10·메뉴 키 = 폰 길게 누르기). bar: 호버 줄 지름길(MSG_BAR_IDS).
+ *   more: 호버 줄 ⋯ 메뉴 = list 에서 bar 에 있는 것을 뺀 나머지(구분선은 다시 맞춤).
  */
-export function messageActions({ canPost = false, inThread = false, pinned = false, bookmarks = false, bookmarked = false, reminders = false, reminded = false, pickable = false, canCopy = true, canEdit = false, editExpired = false, canDelete = canEdit, askBot = false, canReport = false, platform = 'mac' } = {}) {
+export function messageActions({ canPost = false, inThread = false, pinned = false, bookmarks = false, bookmarked = false, reminders = false, reminded = false, pickable = false, canCopy = true, canEdit = false, canDelete = canEdit, askBot = false, canReport = false, platform = 'mac' } = {}) {
   const groups = [
     [
       canPost && { id: 'react', label: tNow('chat.msg.addReaction'), icon: 'Smile' },
@@ -56,8 +56,7 @@ export function messageActions({ canPost = false, inThread = false, pinned = fal
       pickable && !inThread && { id: 'pick', label: tNow('misc.msg.pick'), icon: 'Select', tip: tNow('misc.msg.pickTip') },
     ],
     [
-      canEdit ? { id: 'edit', label: tNow('common.edit'), icon: 'Edit' }
-        : editExpired && { id: 'edit', label: tNow('common.edit'), icon: 'Edit', disabled: true, hint: tNow('misc.msg.editExpired') },
+      canEdit && { id: 'edit', label: tNow('common.edit'), icon: 'Edit' },
       canReport && { id: 'report', label: tNow('misc.msg.report'), icon: 'Flag', danger: true },
       canDelete && { id: 'delete', label: tNow('misc.msg.delete'), icon: 'Trash', danger: true },
     ],
@@ -69,7 +68,8 @@ export function messageActions({ canPost = false, inThread = false, pinned = fal
     items.forEach((a, i) => list.push(i === 0 && list.length ? { ...a, sep: true } : a));
   }
   const bar = MSG_BAR_IDS.map((id) => list.find((a) => a.id === id)).filter(Boolean).map(({ sep, ...a }) => a);
-  return { list, bar, more: list, all: list };
+  const more = list.filter((a) => !bar.some((b) => b.id === a.id)).map((a, i) => (i === 0 && a.sep ? (({ sep, ...rest }) => rest)(a) : a));
+  return { list, bar, more };
 }
 
 /**

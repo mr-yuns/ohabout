@@ -17,7 +17,7 @@ test('⌘+클릭: 고르기 모드가 아니고 "선택"이 있는 글에서만,
 test('"선택" 단추 설명에 ⌘+클릭을 알림, 스레드 안에서는 선택 없음', () => {
   const pick = messageActions({ pickable: true }).list.find((a) => a.id === 'pick');
   assert.match(pick.tip, /⌘ 를 누른 채 메시지를 클릭해도 바로 선택돼요/);
-  assert.equal(messageActions({ pickable: true, inThread: true }).all.some((a) => a.id === 'pick'), false);
+  assert.equal(messageActions({ pickable: true, inThread: true }).list.some((a) => a.id === 'pick'), false);
 });
 
 test('글자가 긁히지 않게: ⌘ 로 시작할 때와 고르기 모드의 연달아 누르기·⌘·Shift 누르기는 글자 고르기를 막음', () => {
