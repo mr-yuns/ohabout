@@ -2,7 +2,7 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, Field, Header, HelpFold, Icon, NavRow, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, Spinner, Switch, errorText, haptic, putPhoto, usePull, useScreenFail } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, Field, Header, HelpFold, Icon, NavRow, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Spinner, Switch, errorText, haptic, putPhoto, usePull, useScreenFail } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
@@ -296,22 +296,22 @@ export function DisplayPage({ theme, onTheme, onBack }) {
       <Section className="seg-section" title={t('settings.appearance.mode')}>
         <div className="text-size-pick">
           {/* '시스템 설정 따르기'는 한 줄로: 그 칸은 글 너비만큼, 나머지 칸이 남은 너비를 나눠요 */}
-          <div className="seg seg-n" role="radiogroup" aria-label={t('settings.appearance.mode')} style={{ gridTemplateColumns: THEME_MODES.map((m) => (m === 'system' ? 'max-content' : 'minmax(0, 1fr)')).join(' ') }}>
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('settings.appearance.mode')} style={{ gridTemplateColumns: THEME_MODES.map((m) => (m === 'system' ? 'max-content' : 'minmax(0, 1fr)')).join(' ') }}>
             {THEME_MODES.map((m) => (
               <button key={m} type="button" role="radio" aria-checked={now.mode === m} className={now.mode === m ? 'on' : ''}
                 onClick={() => { if (now.mode !== m) { haptic('select'); set({ mode: m }); } }}><span style={{ whiteSpace: 'nowrap' }}>{t(`settings.mode.${m}`)}</span></button>
             ))}
-          </div>
+          </SlideGroup>
         </div>
       </Section>
       <Section className="seg-section" title={t('mobile.me.textSize')}>
         <div className="text-size-pick">
-          <div className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.textSize')} style={{ gridTemplateColumns: `repeat(${TEXT_SIZES.length}, minmax(0, 1fr))` }}>
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.textSize')} style={{ gridTemplateColumns: `repeat(${TEXT_SIZES.length}, minmax(0, 1fr))` }}>
             {TEXT_SIZES.map((s) => (
               <button key={s.value} type="button" role="radio" aria-checked={textSize === s.value} className={textSize === s.value ? 'on' : ''}
                 onClick={() => { if (textSize !== s.value) { haptic('select'); setTextSize(saveTextSize(s.value)); } }}><span>{t(`mobile.me.size.${s.value}`)}</span></button>
             ))}
-          </div>
+          </SlideGroup>
           <div className="text-size-preview" aria-hidden="true">
             <span className="text-size-preview-name">{t('mobile.me.previewName')}</span>
             <span className="text-size-preview-line">{t('mobile.me.previewLine')}</span>
@@ -320,12 +320,12 @@ export function DisplayPage({ theme, onTheme, onBack }) {
       </Section>
       <Section className="seg-section" title={t('mobile.me.aiView')}>
         <div className="text-size-pick">
-          <div className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.aiView')} style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}>
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.aiView')} style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}>
             {VIEW_MODES.map((m) => (
               <button key={m} type="button" role="radio" aria-checked={aiView === m} className={aiView === m ? 'on' : ''}
                 onClick={() => { if (aiView !== m) { haptic('select'); setAiView(m); } }}><span>{t(`ai.view.${m}`)}</span></button>
             ))}
-          </div>
+          </SlideGroup>
         </div>
       </Section>
       <Section title={t('settings.accent.label')}>

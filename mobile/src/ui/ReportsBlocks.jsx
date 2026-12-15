@@ -2,7 +2,7 @@
 // 내 신고는 거르기 아이콘(누르면 상태 시트) + 신고 카드(제목·상태 · 이유·날짜 · 정리 예정, 카드 전체를 누르면 자세히) + 내리면 저절로 이전 신고 + 안내 글,
 // 차단한 사용자는 한 카드 안의 줄(줄을 누르거나 왼쪽으로 밀면 [차단 해제] 확인 시트). 목록 새로 고침은 화면(Page onPull)을 당겨서: pullRef 에 다시 읽기를 걸어 둬요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Avatar, Choice, ConfirmSheet, ErrorState, Icon, IconButton, Sheet, haptic } from './parts.jsx';
+import { Avatar, Choice, ConfirmSheet, ErrorState, Icon, IconButton, Sheet, SlideGroup, haptic } from './parts.jsx';
 import { SwipeRow } from './SwipeRow.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES } from '@app/lib/reports.js';
@@ -74,9 +74,9 @@ export function ReportReview({ item, api, onSaved, onClose }) {
       </dl>
       <fieldset className="rep-review" disabled={busy || stale}>
         <legend>{t('report.history.status')}</legend>
-        <div className="seg rep-seg" role="radiogroup" aria-label={t('report.history.status')}>
+        <SlideGroup variant="seat" className="seg rep-seg" role="radiogroup" aria-label={t('report.history.status')}>
           {Object.entries(REPORT_STATES).map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={status === value} className={status === value ? 'on' : ''} onClick={() => { haptic('select'); setStatus(value); }}>{label}</button>)}
-        </div>
+        </SlideGroup>
         {!item.targetDeleted ? <label className="rep-note-field"><span>{t('report.history.opNote')}</span><textarea rows={3} maxLength={REPORT_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label> : null}
       </fieldset>
       {error ? <p className="rep-err" role="alert">{error}</p> : null}

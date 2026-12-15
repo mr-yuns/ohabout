@@ -9,7 +9,7 @@ import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import whatsNewText from '@app/whats-new.md?raw';
 import pkg from '../../package.json';
-import { Busy, Field, Header, Icon, Section, errorText, haptic } from './parts.jsx';
+import { Busy, Field, Header, Icon, Section, SlideGroup, errorText, haptic } from './parts.jsx';
 import './orgAdmin.css';
 
 export const RELEASES = releaseHistory(whatsNewText);
@@ -55,9 +55,9 @@ export function FeedbackPage({ room, toast, onBack }) {
       <Section className="seg-section" title={t('chat.feedback.kind')}>
         {/* 설정 › 화면의 고르기 막대와 같은 짜임(text-size-pick · seg-n · 글자 span) */}
         <div className="text-size-pick">
-          <div className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.kind')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_KINDS.length}, minmax(0, 1fr))` }}>
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.kind')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_KINDS.length}, minmax(0, 1fr))` }}>
             {FEEDBACK_KINDS.map((k) => <button key={k.value} type="button" role="radio" aria-checked={kind === k.value} className={kind === k.value ? 'on' : ''} onClick={() => changeKind(k.value)}><span>{k.label}</span></button>)}
-          </div>
+          </SlideGroup>
         </div>
       </Section>
       <Section>

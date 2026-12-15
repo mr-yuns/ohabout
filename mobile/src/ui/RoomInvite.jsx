@@ -6,7 +6,7 @@ import { roleLabel, roleText, STAGE_ROLE_MAX } from '@app/lib/stages.js';
 import { copyText } from '@app/lib/copy.js';
 import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { Busy, IconButton, LoadingLine, Sheet, SheetAction, errorText, haptic } from './parts.jsx';
+import { Busy, IconButton, LoadingLine, Sheet, SheetAction, SlideGroup, errorText, haptic } from './parts.jsx';
 import { PickList, usePeople } from './PeoplePick.jsx';
 
 const STATUS_KEY = { active: 'chat.invite.status.active', expired: 'chat.invite.status.expired', revoked: 'chat.invite.status.revoked', accepted: 'chat.invite.status.accepted' };
@@ -143,13 +143,13 @@ export default function RoomInvite({ room, roomId, info, members = [], user, ope
   );
   return (
     <Sheet open={open} onClose={onClose} head={head} title={t('mobile.invite.title')}>
-      <div className="seg invite-seg" role="radiogroup" aria-label={t('mobile.invite.title')}>
+      <SlideGroup variant="seat" className="seg invite-seg" role="radiogroup" aria-label={t('mobile.invite.title')}>
         {['people', 'link'].map((m) => (
           <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => { if (mode !== m) { haptic('select'); setMode(m); } }}>
             {t(m === 'people' ? 'mobile.invite.segPeople' : 'mobile.invite.segLink')}
           </button>
         ))}
-      </div>
+      </SlideGroup>
       {mode === 'people' ? (
         <>
           <PickList people={shown} query={query} onQuery={setQuery} favorites={[]} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={toggle} subOf={(u) => [u.title, u.email].filter(Boolean).join(' · ')} boxed />

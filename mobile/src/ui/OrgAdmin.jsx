@@ -7,7 +7,7 @@ import { confirmAction } from '@app/lib/confirmText.js';
 import { dateText, shortWhen, whenText } from '@app/lib/format.js';
 import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '@app/lib/feedback.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, Icon, NavRow, Section, Sheet, SheetAction, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, Icon, NavRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
 import { Page } from './Me.jsx';
 import './orgAdmin.css';
 import './reportsBlocks.css';
@@ -437,9 +437,9 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
         </article>
         <Section className="seg-section" title={t('chat.feedback.status')}>
           <div className="text-size-pick">
-            <div className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.status')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_STATUSES.length}, minmax(0, 1fr))` }}>
+            <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.status')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_STATUSES.length}, minmax(0, 1fr))` }}>
               {FEEDBACK_STATUSES.map((s) => <button key={s.value} type="button" role="radio" aria-checked={item.status === s.value} className={item.status === s.value ? 'on' : ''} onClick={() => setStatus(s.value).catch(fail)}><span>{s.label}</span></button>)}
-            </div>
+            </SlideGroup>
           </div>
         </Section>
         <Section><button type="button" className="nav-row danger" onClick={() => { haptic('tap'); setAskDelete(true); }}><span className="nav-text"><span className="nav-title">{t('common.delete')}</span></span></button></Section>

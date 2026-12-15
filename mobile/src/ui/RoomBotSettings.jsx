@@ -9,7 +9,7 @@ import {
   ROOM_BOT_NAME_MAX, ROOM_BOT_TEXT_MAX, ROOM_MACROS_MAX, ROOM_MACRO_DESC_MAX, ROOM_MACRO_NAME_MAX,
   SLOT_TOKENS, botItemOf, cleanMacroName, macroItems, macroModeLabel, macroNameProblem, macroSentence, roomBotApi, staleError,
 } from '@app/lib/roomMacros.js';
-import { AutoTextarea, Busy, ConfirmSheet, FormScreen, Icon, Sheet, Switch, errorText, haptic, useScreenFail } from './parts.jsx';
+import { AutoTextarea, Busy, ConfirmSheet, FormScreen, Icon, Sheet, SlideGroup, Switch, errorText, haptic, useScreenFail } from './parts.jsx';
 
 const waysOf = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
 const TEXT_KINDS = ['join', 'leave'];
@@ -178,12 +178,12 @@ function MacroSheet({ open, item, items, onClose, onSave, onRemove }) {
         </label>
         <div className="field">
           <span className="field-label" id="rs-bot-mode">{t('room.bot.mode')}</span>
-          <div className="seg seg-n" role="radiogroup" aria-labelledby="rs-bot-mode">
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-labelledby="rs-bot-mode">
             {modes.map((o) => (
               <button key={o.value} type="button" role="radio" aria-checked={mode === o.value} className={mode === o.value ? 'on' : ''}
                 onClick={() => { if (mode !== o.value) { haptic('select'); setMode(o.value); } }}><span>{o.label}</span></button>
             ))}
-          </div>
+          </SlideGroup>
         </div>
         <label className="field">
           <span className="field-label">{t(mode === 'agent' ? 'room.bot.bodyAgent' : 'room.bot.bodyText')}</span>
