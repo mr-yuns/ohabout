@@ -44,7 +44,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
+import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -1513,9 +1513,8 @@ const remoteAi = new RemoteAi({
         const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
         const own = { ...(scopeOwn(scope, ai) || {}) };
         for (const k of Object.keys(pick)) own[k] = merged[k];
+        // 봇 칸은 기억한 값(다음 새 작업의 시작 값)에 옮기지 않아요(rememberOptions 는 내 에이전트의 작업에서 고른 것만).
         store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'));
-        const prefs = store.get('prefs') || {};
-        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
       }
       const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
       return { model: now.model || '', effort: now.effort || '' };
@@ -1537,8 +1536,7 @@ const remoteAi = new RemoteAi({
         const own = { ...(scopeOwn(scope, ai) || {}) };
         for (const k of Object.keys(pick)) own[k] = merged[k];
         await saveScopeOptions(scope, ai, own);
-        const prefs = store.get('prefs') || {};
-        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
+        rememberOptions(ai, scope, pick);
         if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope), models)).catch(() => null);
       }
       const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
@@ -3903,6 +3901,17 @@ const saveScopeOptions = async (scope, ai, options) => {
   store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, options, scope.use));
 };
 const currentOptions = (ai, scope) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai));
+/**
+ * 플랫폼마다 마지막으로 고른 값을 기억해요(aiOptions.mjs rememberedAfterSave): 다음 새 작업(홈 작업·폰 새 작업)이 이 값으로 시작하고,
+ * 따로 고르지 않은 채널 작업 공간·흐름 작업·곁가지 질문도 이 값을 따라요. 채널 봇 칸(use 'bot')은 기억하지 않아요(봇은 가장 가벼운 값에서 시작).
+ * picked: 이번에 고른 칸들(모두 또는 폰처럼 모델·추론 강도만). 기억한 다른 칸은 그대로예요.
+ */
+function rememberOptions(ai, scope, picked) {
+  if (scope?.use === 'bot') return;
+  const prefs = store.get('prefs') || {};
+  const risky = isAcpPlatform(ai) && picked.config ? riskyConfig(acpChoices(ai, scope).settings, picked.config, {}).map((r) => `${r.id}=${r.value}`) : [];
+  store.set('prefs', prefsWithAiOptions(prefs, ai, rememberedAfterSave(prefs, ai, { ...storedAiOptions(prefs, ai), ...picked }, risky)));
+}
 handle('ai:info', async (rawAi, force, rawScope) => {
   const ai = optionAi(rawAi);
   if (!localAgentAllowed(ai)) return { available: false, connected: false, models: [], options: {}, userMode: '' };
@@ -3972,13 +3981,11 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
   }
   const info = { models: isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai) };
   const options = normalizeAiOptions(ai, patch, info.models);
-  // 범위가 있으면 그 세션에만 저장합니다. 모델·추론 강도 같은 값은 새 세션의 기본값으로도 옮기되, 승인 방식은 전역값에 옮기지 않습니다.
-  // 범위 없는 저장(설정)만 전역의 승인 방식을 바꿉니다.
-  const prefs = store.get('prefs') || {};
+  // 범위가 있으면 그 세션에 저장하고, 고른 값은 플랫폼마다 기억해 다음 새 작업이 그 값으로 시작해요(rememberOptions). 범위 없는 저장은 기억한 값을 그대로 바꿔요.
   if (scope) {
     await saveScopeOptions(scope, ai, options);
-    store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, options)));
-  } else store.set('prefs', prefsWithAiOptions(prefs, ai, options));
+    rememberOptions(ai, scope, options);
+  } else store.set('prefs', prefsWithAiOptions(store.get('prefs') || {}, ai, options));
   // ACP: 그 대화(홈 대화·채널)의 세션이 열려 있으면 고른 값을 바로 에이전트에 씁니다(일하는 중이면 다음 차례 시작 때 씀).
   if (isAcpPlatform(ai) && acpScopeKey(scope)) await acpPool.apply(acpScopeKey(scope), options).catch(() => null);
   return options;

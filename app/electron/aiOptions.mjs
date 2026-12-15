@@ -240,18 +240,27 @@ export const roomOptionsPatch = (room, ai, options, use) => {
 export const MODE_KEY = { claude: 'permission', codex: 'approval', ...Object.fromEntries(ACP_PLATFORM_IDS.map((id) => [id, 'approval'])) };
 
 /**
- * 세션 범위로 저장할 때의 전역값(순수 함수): 추론 강도 같은 값은 새 세션의 기본값으로 옮기되,
- * 모델과 승인 방식은 옮기지 않고 전역값을 그대로 둡니다. 둘은 설정 › AI 의 기본 모델·기본 승인 방식에서만 바꿉니다
- * (한 대화·채널에서 고른 모델·승인 방식이 다른 대화·새 대화로 번지지 않게).
+ * 플랫폼마다 마지막으로 고른 값(순수 함수): 다음 새 작업이 이 값으로 시작해요(설정 › 에이전트 연결의 기본 모델·기본 승인 방식 줄을 대신함).
+ * 자리는 예전 기본값 자리(prefs.models·prefs.aiOptions) 그대로라 처음에는 예전 기본값이 기억한 값이에요(한 번 옮겨 심기, 옛 판도 그대로 읽음).
+ * 모델·추론 강도·켜고 끈 설정·승인 방식을 모두 기억하되, 보호를 크게 낮추는 승인 방식(WIDE_MODE: 전체 접근·모든 권한 건너뛰기)은
+ * 기억하지 않고 앞서 기억한 값을 둬요(확인 창을 거친 그 작업 밖으로, 다른 작업·새 작업에 번지지 않게).
+ * riskyConfig: ACP 에서 묻지 않게 하는 에이전트 설정('id=값' 목록)도 같은 까닭으로 기억하지 않아요.
  */
-export function globalAfterScopedSave(prefs, ai, options) {
-  const key = MODE_KEY[ai];
-  const global = storedAiOptions(prefs, ai);
-  if (!key) return { ...options };
-  // ACP: 모델·승인 방식·에이전트 설정(모드 등) 모두 그 대화의 값이라 전역값(설정 › 에이전트 연결의 기본값)은 그대로 둡니다.
-  if (isAcpPlatform(ai)) return global;
-  // Codex 계획 모드(collab)도 승인 방식 단추에서 고르는 그 대화의 값이라 옮기지 않습니다.
-  return { ...options, model: global.model, [key]: global[key], ...(ai === 'codex' ? { collab: global.collab } : {}) };
+export function rememberedAfterSave(prefs, ai, options, riskyConfig = []) {
+  const before = storedAiOptions(prefs, ai);
+  const next = { ...options };
+  const [key, wide] = WIDE_MODE[ai] || [];
+  if (key && next[key] === wide) next[key] = before[key];
+  if (next.config && typeof next.config === 'object') {
+    const risky = new Set(riskyConfig);
+    const config = {};
+    for (const [id, v] of Object.entries(next.config)) {
+      if (!risky.has(`${id}=${v}`)) config[id] = v;
+      else if (before.config?.[id] && !risky.has(`${id}=${before.config[id]}`)) config[id] = before.config[id];
+    }
+    next.config = config;
+  }
+  return next;
 }
 
 /**
