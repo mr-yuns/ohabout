@@ -323,8 +323,7 @@
 
 /* WP4 U-079: 워크스페이스 설정 창 — [저장] 이 감싸는 칸(이름·설명·진행 단계)을 테두리로, 구성원은 '바로 적용돼요' */
 .space-save-box { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card); }
-.space-save-row { display: flex; justify-content: flex-end; }
-.space-members-head .space-instant { margin-left: 8px; font-style: normal; font-weight: 400; color: var(--sub); text-transform: none; letter-spacing: 0; }
+.space-save-row { margin: 0; min-height: 1.4em; color: var(--sub); font-size: var(--fs-meta); text-align: right; } /* 바로 저장: '저장하는 중' → '수정했어요' 한 줄 */
 
 /* WP4 U-081: 서브 관리자 추가 — 찾기 · 한 사람 고르기 · [추가] 하나 */
 .org-sub-add { display: flex; flex-direction: column; gap: 8px; }

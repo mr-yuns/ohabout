@@ -51,7 +51,6 @@ export default {
     latest: '최신 저장본 · {value}',
     useLatest: '최신 저장본 사용',
     members: '구성원',
-    instant: '바로 적용돼요',
     adminOnly: '구성원은 워크스페이스 관리자만 추가할 수 있어요.',
     nameOrEmail: '이름이나 이메일',
     allInside: '가입한 사람이 모두 이 워크스페이스에 있어요.',

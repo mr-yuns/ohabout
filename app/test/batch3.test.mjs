@@ -81,7 +81,7 @@ test('#26 공간 설정: 푸터 "취소 / 저장" 한 쌍으로 이름·설명�
   assert.equal(canSaveSpace({ ...base, manage: false, stagesDirty: true }), true);
   assert.equal(canSaveSpace({ ...base, canStages: false, stagesDirty: true }), false);
   const src = read('src/dialogs/SpaceDialogs.jsx');
-  assert.ok(src.includes('onClick={saveAll}') && !src.includes('onClick={saveStages}') && !src.includes('onClick={save}>'));
+  assert.ok(src.includes('void saveAll();') && !src.includes('onClick={saveStages}') && !src.includes('onClick={save}>'));
 });
 
 test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고, 방에 들어가기 창은 없으며(공개 채널은 채널 둘러보기에서 참여), 폴더 안내는 내 AI 선택 창에 늘 보이고 민감 정보 경고는 한 곳만', () => {
