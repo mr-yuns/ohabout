@@ -2,7 +2,7 @@
 //   · 범위(scope)마다 같은 모양의 요청 묶음(scopeApi): 보기 시작·그만 보기·지난 기록·보내기·멈추기
 //   · 기록 줄 합치기(id 로), 진행 조각에서 글·도구 한 줄 만들기, 승인 요청의 제목·까닭 글
 //   · 폰에서 보내는 작은 그림(128KB) 확인
-import { approvalBannerText, approvalQuestion as sharedQuestion, approvalRoomName as sharedRoomName, approvalSubject as sharedSubject, botCardText, isBotCard, nestParts, runSummary } from '@app/lib/aiParts.js';
+import { approvalBannerText, approvalsHere, approvalQuestion as sharedQuestion, approvalRoomName as sharedRoomName, approvalSubject as sharedSubject, botCardText, isBotCard, nestParts, runSummary } from '@app/lib/aiParts.js';
 export { botCardText, isBotCard };
 import { t as tNow } from '@core/i18n/index.mjs';
 import { agentLabel } from '@app/lib/format.js';
@@ -283,10 +283,15 @@ export function approvalPreview(a) {
 
 
 /**
- * 위쪽 승인 띠가 알릴 요청: 지금 보는 작업 화면의 승인 카드(그 작업의 요청)를 뺀 나머지.
- * 비면 띠를 숨기고, 누르면 첫 요청을 열어요(다른 작업의 승인이 가려지지 않게).
+ * 위쪽 승인 띠가 알릴 요청(r3 D4, Mac approvalsHere 와 같은 규칙): 지금 보는 방·작업(here)의 요청만.
+ * 다른 방·작업의 요청은 종·탭 배지·홈이 알려요. 지금 보는 작업 화면은 그 작업의 승인 카드가 입력칸 위에 있어 띠에서 빼요(topKey).
+ * 비면 띠를 숨기고, 누르면 첫 요청을 열어요.
  */
-export const stripApprovals = (list, topKey = '') => (list || []).filter((a) => !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
+export function stripApprovals(list, here = null, topKey = '') {
+  const all = list || [];
+  const shown = new Set(approvalsHere(all.map(asMac), here).map((a) => a.id));
+  return all.filter((a) => shown.has(a.id) && !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
+}
 
 /** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
 export const CARD_LINES = 12;

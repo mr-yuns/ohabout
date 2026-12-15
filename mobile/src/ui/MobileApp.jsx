@@ -448,14 +448,14 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.
-  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함). 다른 작업의 승인은 그대로 알려요.
+  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함).
   const topKey = stack.at(-1)?.kind === 'homeAi.chat' ? stack.at(-1).params?.key || '' : '';
-  const stripList = stripApprovals(approvals.list, topKey);
   // 승인 띠는 승인과 이어지는 쌓인 화면(방·스레드·작업 공간·세션)에만(소유자 결정 PR-02). 만들기·설정 같은 화면에는 두지 않아요(홈·알림·종에 남음).
   const topKind = stack.at(-1)?.kind || '';
-  // 띠 문장(U-115): 지금 보는 방·작업은 빼고 '다른 작업 N개가 승인·답을 기다려요'(Mac 띠와 같은 approvalBannerText)
+  // 띠는 지금 보는 방·작업의 요청만(r3 D4, Mac 띠와 같은 approvalsHere·approvalBannerText). 다른 곳의 요청은 종·탭 배지·홈이 알려요.
   const topParams = stack.at(-1)?.params || {};
   const stripHere = topKind === 'homeAi.chat' ? `solo:${topParams.ai || ''}:${topParams.key || ''}` : topParams.roomId != null ? Number(topParams.roomId) : null;
+  const stripList = stripApprovals(approvals.list, stripHere, topKey);
   // 앱 맨 위 안내 띠 하나(@app/components/AppNotice.jsx, Mac 과 같음): 끊김(잠깐은 차분하게, 오래면 까닭 한 줄)과 새로고침 실패를 한 줄 + ↻ 로.
   // ↻ = 지금 보이는 칸을 아래로 당긴 것처럼 새로 읽기(같은 도는 아이콘) + 띠에 오른 실패 다시 읽기 + 끊겨 있으면 다시 연결.
   const appNotice = noticeOf({ conn: connNote.shown ? (connNote.long || conn.reason === 'limited' ? 'long' : 'soft') : '', note: connText(conn), fail: refreshFail });
