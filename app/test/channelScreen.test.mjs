@@ -117,8 +117,8 @@ test('U-034: 연결을 기다리는 채널은 글만(단추는 위 띠 하나), 
 
 test('U-028: 목록·둘러보기·정보 칸은 맨 위 당기기, 채널 대화·스레드는 최신 끝(아래) 당기기 + ⌘R 등록부', () => {
   const side = src('components/Sidebar.jsx');
-  assert.match(side, /usePullRefresh\(async \(\) => \{ await onRefreshRooms\(\); \}, \{ scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms \|\| list === 'alerts' \|\| loadingRows \}\)/);
-  assert.match(side, /\{list !== 'alerts' && <PullRefresh pull=\{pull\} \/>\}\n\s*\{body\}/);
+  assert.match(side, /usePullRefresh\(async \(\) => \{ await onRefreshRooms\(\); \}, \{ scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms \|\| loadingRows \}\)/);
+  assert.match(side, /<PullRefresh pull=\{pull\} \/>\n\s*\{body\}/);
   const app = src('App.jsx');
   assert.match(app, /onRefreshRooms=\{\(\) => Promise\.all\(\[loadRooms\(\), loadSpaces\(\)\]\)\}/);
   assert.match(app, /<InfoPanel snap=\{snap\} user=\{user\} prefs=\{prefs\} onReload=\{\(\) => reloadHere\(snap\.room\.id\)\}/);

@@ -291,8 +291,8 @@ test('진행 단계 편집기·알림 목록·종·서비스 봇 책상(자료 �
   assert.ok(enAgents.includes('Agents'), 'en agents label');
   assert.ok(enAgents.includes('left a new answer'), 'en agent row');
   noHangul(enAgents, 'alerts agents en');
-  assert.match(draw('ko', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), /알림 · 처리할 알림 2/);
-  noHangul(draw('en', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), 'alerts bell en');
+  assert.match(draw('ko', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {} }), /알림 · 처리할 알림 2/);
+  noHangul(draw('en', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {} }), 'alerts bell en');
   const desk = { desk: m.svcDesk(m.initialSvcDesk(), { type: 'open', room: 5 }), act() {}, appRef: { current: null }, botOf: (id) => ({ id, name: 'Deploy bot' }), renderBot: () => React.createElement('i'), emptyBody: React.createElement('i') };
   const enDesk = draw('en', m.SvcDesk, desk);
   assert.match(enDesk, /Service bots/);

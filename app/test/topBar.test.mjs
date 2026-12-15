@@ -42,7 +42,7 @@ test('조립: 위 막대는 창 끄는 영역, 워크스페이스 칸(SpaceSwitc
   assert.match(bar, /<SpaceSwitcher \{\.\.\.space\} \/>/);
   assert.match(bar, /무엇이든 묻거나 검색/);
   assert.match(bar, /<Kbd keys="⌘K" \/>/);
-  assert.match(bar, /<AlertsBell count=\{alertsCount\} alerts=\{alerts\} onOpen=\{onAlertsOpen\} onAll=\{onAlertsAll\} \/>/); // 입력창 칸 오른쪽
+  assert.match(bar, /<AlertsBell count=\{alertsCount\} alerts=\{alerts\} onOpen=\{onAlertsOpen\} \/>/); // 입력창 칸 오른쪽
   assert.ok(bar.indexOf('tb-cmd') < bar.indexOf('<AlertsBell'));
   const app = read('src/App.jsx');
   assert.match(app, /\{!config\.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW=\{sideColW\} winW=\{winW\} onSearch=\{\(\) => setOverlay\(\{ type: 'search' \}\)\}/);
@@ -98,7 +98,7 @@ test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailab
   assert.match(read('src/shell.css'), /\.overlay\.top\.pinned > \.palette \{ position: absolute;/);
 });
 
-test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 맞춤·너비 400·창 높이 70% 이내, 알림 목록을 그대로 쓰고 줄을 누르면 닫힘, 맨 아래 모두 보기', () => {
+test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 맞춤·너비 400·창 높이 70% 이내, 알림 목록 전체를 안쪽 스크롤로 보이고 줄을 누르면 닫힘, 따로 여는 알림 목록 화면 없음(r2)', () => {
   const bell = read('src/components/AlertsBell.jsx');
   assert.match(bell, /export const ALERTS_W = 400;/);
   assert.match(bell, /className=\{`tb-bell glass chrome\$\{anchor \? ' open' : ''\}`\} aria-label=\{named\} aria-describedby=\{id\} aria-haspopup="dialog" aria-expanded=\{!!anchor\}/);
@@ -107,7 +107,7 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   assert.match(bell, /top: Math\.round\(fresh\.bottom \+ ALERTS_GAP\)/);
   assert.match(bell, /<AlertsList \{\.\.\.list\} \/>/);
   assert.match(bell, /onTurn: close\(alerts\.onTurn\), onThread: close\(alerts\.onThread\), onAgent: close\(alerts\.onAgent\), onSvcAsk: close\(alerts\.onSvcAsk\)/);
-  assert.match(bell, /모두 보기/);
+  assert.doesNotMatch(bell, /모두 보기|onAll|alerts-foot/);
   // 머리: 모두 읽음(한 곳, U-016) · 거르기(보기: 모두 / 안 읽은 것만). 읽음 표시는 스레드(방 서버 읽음 API)와 에이전트 새 답변(soloReadReply)에 이어져 있음
   // 끊긴 동안은 흐림 + 말풍선(U-017)
   assert.match(bell, /label="모두 읽음으로 표시" title=\{alerts\.offline && readable \? '연결되면 할 수 있어요\.' : undefined\} disabled=\{!readable \|\| busy\} aria-disabled=\{\(alerts\.offline && readable\) \|\| undefined\} busy=\{busy\}/);
@@ -124,12 +124,16 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   assert.match(bell, /e\.target\.closest\?\.\('\.menu'\)/); // 메뉴 안 누르기는 판의 바깥 누르기가 아님
   const css = read('src/shell.css');
   assert.match(css, /\.alerts-pop \{[^}]*max-height: 70vh;/);
+  assert.match(css, /\.alerts-scroll \{[^}]*overflow-y: auto;/); // 판 안에서 모든 알림을 스크롤로
+  assert.doesNotMatch(css, /\.alerts-foot|\.alerts-all/);
   assert.match(css, /\.tb-bell \{[^}]*width: 46px; height: 46px;/);
   const app = read('src/App.jsx');
   assert.match(app, /alerts=\{alertsProps\} alertsCount=\{alertsTotal\}/);
-  assert.match(app, /const alertsTotal = alertsCount\(\{ turn: turns\.count,/); // 빈 오른쪽 칸 안내(U-018)와 같은 수
-  assert.match(app, /onAlertsAll=\{\(\) => showList\('alerts'\)\}/); // 모두 보기 = 알림 목록 화면(둘째 칸)
-  assert.match(app, /alerts=\{list === 'alerts' \? alertsProps : null\}/);
+  assert.match(app, /const alertsTotal = alertsCount\(\{ turn: turns\.count,/); // 종 배지
+  // 알림 목록 화면(둘째 칸 'alerts')은 없어요: 목록 축에도, 사이드바에도, 빈 칸 안내에도
+  assert.doesNotMatch(app, /onAlertsAll|showList\('alerts'\)|list === 'alerts'|alertsPick|alertsNothingOpen/);
+  assert.doesNotMatch(read('src/components/Sidebar.jsx'), /AlertsList|'alerts'/);
+  assert.doesNotMatch(read('src/lib/workspace.js'), /export const LISTS = \[[^\]]*'alerts'/);
 });
 
 test('찾기 창 할 수 있는 일: ACTIONS 의 키와 App 의 searchActions 가 짝이고, 키캡은 실제 메뉴 단축키와 같음(⌘N·⌘⇧N·⌘,·⌘⇧L)', () => {

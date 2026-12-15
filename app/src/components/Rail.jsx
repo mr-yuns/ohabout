@@ -322,8 +322,8 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
 /**
  * list: 둘째 칸에 보이는 목록(lib/workspace.js LISTS). 다섯 단추는 그 목록만 바꾸고 오른쪽 작업 공간은 그대로예요.
  * counts: 막대 배지(lib/navLists.js railCounts: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만), agentTurns: 답을 기다리는 에이전트 작업 수.
- * 알림 목록(list 'alerts')은 막대에 단추가 없고 위 막대 종 단추의 알림 판 '모두 보기'로 열려요(그때는 막대에 고른 표시가 없음).
- * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) / (업데이트) · (가입 신청) · 접속 중인 사람 · 내 프로필(내 프로필·화면 모양·설정…·의견 보내기·계정 전환·로그아웃).
+ * 알림은 막대에 단추가 없고 위 막대 종 단추의 알림 판(AlertsBell)에서만 봐요.
+ * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) / (업데이트) · (가입 신청) · 접속 중인 사람 · 화면 모양(밝기·강조색) · 내 프로필(내 프로필·설정…·의견 보내기·계정 전환·로그아웃).
  * 워크스페이스 바꾸기와 찾기(⌘K)는 위 막대(TopBar)에 있어요.
  */
 export const RAIL_ITEMS = ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me'];

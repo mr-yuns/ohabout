@@ -74,7 +74,7 @@ import { PlanDialog } from './components/AiParts.jsx';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from './lib/roomNav.js';
 import { reloadAgentUnread, useAgentUnread, useThreads } from './lib/useAlertSources.js';
 import { readAllAlerts, readAllNotice } from './lib/readAlerts.js';
-import { alertsCount, groupsForList, kindIndex, mergeGroupRooms, pushRecent, railCounts, readRecent, recentStorageKey, roomKind, writeRecent } from './lib/navLists.js';
+import { alertsCount, kindIndex, mergeGroupRooms, pushRecent, railCounts, readRecent, recentStorageKey, roomKind, writeRecent } from './lib/navLists.js';
 import { waitTip } from './lib/soloList.js';
 import { useT } from './lib/i18n.jsx';
 import { t as tNow } from '../core/i18n/index.mjs';
@@ -3557,7 +3557,6 @@ export default function App() {
     if (next === 'svcbot' && !svc.enabled) return; // 서비스 봇을 끈 계정(막대 단추도 없음)
     actWork({ type: 'list', list: next });
     if (sideHidden && expand && next !== 'home') toggleSidebar(); // 홈에는 둘째 칸 목록이 없어 접어 둔 것을 펼치지 않아요(펼치면 홈을 떠날 때 목록이 열려 있음)
-    if (next === 'alerts') loadTurnNow(); // 내 차례를 새로 읽어요(예전 내 차례 창을 열 때와 같게)
   }
   boardLeave.current = (next) => { if (coversDesks(list)) showList(next, false); };
   const showAgentList = () => showList('agent');
@@ -3896,7 +3895,7 @@ export default function App() {
   const refreshAlerts = () => Promise.all([pullTurn(), alertThreads.refresh(), reloadAgentUnread(), svc.enabled ? svc.reload() : null]);
   const refreshHome = () => Promise.all([loadRooms(), pullTurn(), svc.enabled ? svc.reload() : null]);
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
-  const alertsTotal = alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents }); // 종 배지·빈 칸 안내(U-018)가 같은 수
+  const alertsTotal = alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents }); // 종 배지
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
     threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: () => openSvc({ queueKind: 'ext' }), offline: !connected, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts, waits: turnWaits } : null;
   return (
@@ -3907,7 +3906,7 @@ export default function App() {
       '--work-rows': `minmax(0, ${workRatio(workDrag ?? view.ratio, ...workSize(view))}fr) 0px minmax(0, ${1 - workRatio(workDrag ?? view.ratio, ...workSize(view))}fr)` }} ref={appRefCb}>
       {/* 위 막대: 워크스페이스 칸 + 입력창 칸(누르면 ⌘K 찾기 창). 칸 자리는 목록 칸 너비(sideColW)와 창 너비로(lib/topBar.js). 별도 창에는 없어요. */}
       {!config.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW={sideColW} winW={winW} onSearch={() => setOverlay({ type: 'search' })}
-        alerts={alertsProps} alertsCount={alertsTotal} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
+        alerts={alertsProps} alertsCount={alertsTotal} onAlertsOpen={loadTurnNow}
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
         onCreate={() => setOverlay({ type: 'newSpace', parentId: space && !space.isDefault && space.canManage ? space.id : null })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })}
         onLeave={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'leave' })} onDelete={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'delete' })} /></ErrorBoundary>}
@@ -3924,7 +3923,6 @@ export default function App() {
         onSelect={(id, how) => openRoom(id, undefined, undefined, false, how?.pin ? 'pin' : 'preview')} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
-        alerts={list === 'alerts' ? alertsProps : null}
         quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
@@ -4002,9 +4000,7 @@ export default function App() {
           {chatStrips}
           {(() => {
             // 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
-            const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad, alertsN: alertsTotal });
-            if (pane.kind === 'alerts') return <EmptyState icon={<Icon.Bell size={22} />} title={tNow('nav.app.alertsNothingOpen')}>{tNow('nav.app.alertsPick')}</EmptyState>;
-            if (pane.kind === 'alertsEmpty') return <EmptyState icon={<Icon.Bell size={22} />} title={tNow('alerts.list.emptyTitle')}>{tNow('nav.app.alertsEmptyPane')}</EmptyState>;
+            const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad });
             const dm = pane.action === 'dm';
             const button = <button type="button" className="btn primary" onClick={() => setOverlay({ type: dm ? 'dm' : 'new' })}>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</button>;
             const title = pane.kind === 'noChannels' ? tNow('nav.app.noChannels') : pane.kind === 'noDms' ? tNow('nav.app.noDms') : tNow('nav.app.nothingOpen');

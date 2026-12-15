@@ -11,7 +11,7 @@ test('홈·서비스 봇 화면이 책상을 가린 동안은 보고 있는 방�
   assert.equal(viewedRoom({ list: 'svcbot', mainView: 'chat', chatRoom: 7 }), null);
   // 돌아오면 마지막 채팅 탭이 다시 보고 있는 방
   assert.equal(viewedRoom({ list: 'channel', mainView: 'chat', chatRoom: 7 }), 7);
-  assert.equal(viewedRoom({ list: 'alerts', mainView: 'chat', chatRoom: 7 }), 7);
+  assert.equal(viewedRoom({ list: 'dm', mainView: 'chat', chatRoom: 7 }), 7);
   assert.equal(viewedRoom({ list: 'channel', mainView: 'work', chatRoom: 7 }), null);
   // 별도 창은 목록 축을 쓰지 않아 늘 제 방
   assert.equal(viewedRoom({ popout: true, popoutRoom: 3, list: 'home', mainView: 'chat', chatRoom: 7 }), 3);

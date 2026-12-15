@@ -7,12 +7,12 @@ import AlertsList from './AlertsList.jsx';
 import { useT } from '../lib/i18n.jsx';
 
 // 위 막대 맨 오른쪽 종 단추와 알림 판. 어느 화면에서든 눌러 알림을 보고, 누르면 종 아래로 판이 펼쳐져요(오른쪽 끝 맞춤, 너비 400, 창 높이 70% 이내, 안쪽 스크롤).
-// 판 안은 둘째 칸의 알림 목록(AlertsList)을 그대로 쓰고, 줄을 누르면 판이 닫히고 그 자리로 가요. 맨 아래 '모두 보기'는 알림 목록 화면(둘째 칸)을 엽니다.
+// 알림을 보는 곳은 이 판 하나예요(따로 여는 알림 목록 화면 없음, r2). 판 안은 알림 목록(AlertsList) 전체를 안쪽 스크롤로 보이고, 줄을 누르면 판이 닫히고 그 자리로 가요.
 // count: 처리할 알림 수(알림 목록에 보이는 줄 수, lib/navLists.js alertsCount). 종 위 빨간 배지와 말풍선·읽어 주는 이름에 써요.
 export const ALERTS_W = 400;
 const ALERTS_GAP = 8;
 
-function Panel({ anchor, alerts, count, onClose, onAll }) {
+function Panel({ anchor, alerts, count, onClose }) {
   const { t } = useT();
   const ref = useRef(null);
   const [fresh] = useState(() => anchor.getBoundingClientRect());
@@ -52,13 +52,12 @@ function Panel({ anchor, alerts, count, onClose, onAll }) {
         </Menu>
       )}
       <div className="alerts-scroll"><AlertsList {...list} /></div>
-      <div className="alerts-foot"><button type="button" className="link-btn alerts-all" onClick={() => { onClose(); onAll(); }}>{t('home.board.viewAll')}<Icon.Right size={13} /></button></div>
     </div>,
     document.body,
   );
 }
 
-export default function AlertsBell({ count = 0, alerts = null, onOpen, onAll }) {
+export default function AlertsBell({ count = 0, alerts = null, onOpen }) {
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const close = useCallback(() => setAnchor(null), []);
@@ -84,7 +83,7 @@ export default function AlertsBell({ count = 0, alerts = null, onOpen, onAll }) 
           </button>
         )}
       </Tip>
-      {anchor && <Panel anchor={anchor} alerts={alerts} count={count} onClose={close} onAll={onAll} />}
+      {anchor && <Panel anchor={anchor} alerts={alerts} count={count} onClose={close} />}
     </>
   );
 }

@@ -12,7 +12,6 @@ import { ALL_GROUP, filterByGroup, groupLists, groupUnread } from '../lib/chatGr
 import { groupsForList, homeSections, kindIndex, listGroupSel, roomKind } from '../lib/navLists.js';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
-import AlertsList from './AlertsList.jsx';
 import { mentionCount, roomMarks } from '../lib/aiRooms.js';
 import { onListAnimEnd, useFlip } from '../lib/listMotion.js';
 import { useArrivals } from '../lib/arrivals.js';
@@ -177,7 +176,7 @@ function AgentWaitRow({ item, onOpen }) {
  */
 export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, onRefreshRooms = null, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
-  recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null, quick = null }) {
+  recent = [], agentWaiting = [], onAgentOpen = () => {}, quick = null }) {
   const { t } = useT();
   const [showArchived, setShowArchived] = useState(false);
   const [secFold, setSecFold] = useState({}); // 즐겨찾기·채널·다이렉트 메시지 묶음의 접힘(이 화면에서만, 목록마다 따로)
@@ -251,7 +250,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const unreadIds = readAllTargets(list === 'home' ? home.unread : groupSel ? inGroupRooms : ofKind);
   const loadingRows = roomsLoad === 'loading' && joined.length === 0;
   // 목록 맨 위에서 위로 더 당기면 방 목록·워크스페이스를 다시 읽어요(U-028). 알림 목록은 자기 당기기를 따로 가져요. 실패하면 보이던 목록은 두고 맨 위 한 줄.
-  const pull = usePullRefresh(async () => { await onRefreshRooms(); }, { scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms || list === 'alerts' || loadingRows });
+  const pull = usePullRefresh(async () => { await onRefreshRooms(); }, { scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms || loadingRows });
   const failedRows = roomsLoad === 'failed' && joined.length === 0;
 
   // 막대로 다른 목록에서 바꿔 왔으면 머리 글자·찾기 칸 글자만 겹쳐 흐리고 아래 내용이 올라와요(lib/listSwap.js, 머리 줄·단추·찾기 칸 테두리는 그대로).
@@ -382,15 +381,13 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         )}
       </>
     );
-  } else if (list === 'alerts' && alerts) {
-    body = <AlertsList {...alerts} />;
   }
 
   return (
     // motion: 여닫기 움직임 단계(lib/listMotion.js). 닫는 동안(data-list="closed")에는 누를 수 없고 읽기 프로그램·Tab 에서 빠집니다.
     <aside data-nav={list} className={`sidebar${motion ? ` list-${motion}` : ''}${swapFrom ? ' list-swap-in' : ''}`} data-list={motion === 'closing' ? 'closed' : 'open'} inert={motion === 'closing' || undefined} aria-hidden={motion === 'closing' || undefined}
       hidden={hidden} aria-label={list === 'home' ? t('nav.lists.home') : listTitle(t, list)} onAnimationEnd={onListAnimEnd(onMotionEnd)}>
-      {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지·알림은 그 목록 이름. 오른쪽에 새로 만들기와 정렬과 보기(알림은 없음).
+      {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지는 그 목록 이름. 오른쪽에 새로 만들기와 정렬과 보기.
           정렬과 보기는 에이전트 목록의 '최근순' 고르기와 같은 부품(Select)·같은 메뉴에 '모두 읽음으로 표시'를 더한 것이고, 자리가 좁아 아이콘 단추로 엽니다.
           새로 만들기는 홈이 메뉴(새 채널·새 다이렉트 메시지), 채널·다이렉트 메시지 목록은 바로 그 종류를 만드는 +예요. 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
       <ListHead title={headTitle} label={list === 'home' ? t('nav.lists.home') : listTitle(t, list)} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
@@ -399,8 +396,8 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {/* 채널 둘러보기: 이 워크스페이스의 공개 채널을 찾아 참여(비공개 채널은 초대로만). 새 채널 + 오른쪽 */}
         {list === 'channel' && onBrowse && <IconButton label={t('nav.browseChannels')} onClick={onBrowse}><Icon.Globe size={15} /></IconButton>}
         {list === 'dm' && <IconButton label={t('nav.newDm')} onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
-        {list !== 'alerts' && sortButton}
-        {list !== 'alerts' && moreButton}
+        {sortButton}
+        {moreButton}
       </ListHead>
       {moreMenu && (
         <Menu anchor={moreMenu} keyNav onClose={() => setMoreMenu(null)} align="right" width={240} label={t('chat.desk.listMore')}>
@@ -416,7 +413,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       )}
 
       <div className="room-list" ref={listRef} onMouseEnter={() => setFrozen(sorted.map((r) => r.id))} onMouseLeave={() => setFrozen(null)}>
-        {list !== 'alerts' && <PullRefresh pull={pull} />}
+        <PullRefresh pull={pull} />
         {body}
       </div>
 

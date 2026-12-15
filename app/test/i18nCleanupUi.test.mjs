@@ -156,7 +156,7 @@ test('F. 언어를 바꾸면 열려 있는 화면 조각에 한글이 남지 않
     [m.QuitWaitStrip, { wait: { action: 'quit', text: 'Waiting' }, onAct() {} }],
     [m.UpdateStrip, { line: { title: 'Failed', detail: '', retry: true, failed: true }, onRetry() {} }],
     [m.AlertsList, { threads: { items: [{ roomId: 1, threadId: 2, body: 'Hello', unread: 3, lastAt: '2026-01-01T00:00:00Z' }], error: m.failure(null, 'alerts.sources.loadFailed'), retry() {}, hide() {} }, agents: [], onBookmarks() {}, bookmarkCount: 2, onThread() {}, svcRoomTitle: () => 'general' }],
-    [m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }],
+    [m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {} }],
     [m.PaneBack, { title: 'general', onClick() {} }],
     [m.EmojiPicker, { onPick() {} }],
   ];

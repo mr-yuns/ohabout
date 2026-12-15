@@ -127,7 +127,7 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(side, /\{list === 'channel' && <IconButton label="새 채널" shortcut="⌘N"[^\n]*onClick=\{onNew\}><Icon\.Plus size=\{15\} \/><\/IconButton>\}/);
   assert.match(side, /\{list === 'dm' && <IconButton label="새 다이렉트 메시지" onClick=\{onNewDm\}><Icon\.Plus size=\{15\} \/><\/IconButton>\}/);
   assert.doesNotMatch(side, /onAdd=\{onNewDm\}|addLabel="새 채널"/); // 묶음 머리의 +는 워크스페이스 묶음에만
-  assert.match(side, /\{list !== 'alerts' && sortButton\}/);
+  assert.match(side, /\n\s+\{sortButton\}\n\s+\{moreButton\}/);
   assert.match(side, /<Select value=\{sort\} options=\{ROOM_SORTS\} aria-label="정렬과 보기"/);
   // 검색 칸·막대의 검색 단추는 없어요: ⌘K 는 위 막대 입력창 칸(components/TopBar.jsx)이 열어요
   assert.doesNotMatch(side, /<ListFind|onSearch/);

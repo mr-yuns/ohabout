@@ -86,9 +86,10 @@ test('workReduce switch·focus·collapse·swap·orient·resize·list·reset', ()
   const listed = workReduce(both, { type: 'list', list: 'agent' });
   assert.equal(listed.list, 'agent');
   assert.equal(listed.show, 'both');
-  // 다섯 목록(홈·채널·다이렉트 메시지·에이전트·알림)만, 책상 종류(show·first)는 그대로
+  // 다섯 목록(홈·채널·다이렉트 메시지·에이전트·서비스 봇)만, 책상 종류(show·first)는 그대로. 알림 목록 화면은 없어요(r2, 알림은 종 판)
   for (const l of LISTS) assert.equal(workReduce(both, { type: 'list', list: l }).list, l);
-  assert.deepEqual(LISTS, ['home', 'channel', 'dm', 'agent', 'svcbot', 'alerts']);
+  assert.deepEqual(LISTS, ['home', 'channel', 'dm', 'agent', 'svcbot']);
+  assert.equal(workReduce(both, { type: 'list', list: 'alerts' }), both);
   assert.equal(workReduce(both, { type: 'list', list: 'chat' }), both);
   assert.equal(workReduce(both, { type: 'list', kind: 'agent' }), both); // 옛 모양(kind)은 받지 않음
   assert.equal(workReduce(both, { type: 'list', list: 'home' }), both); // 같으면 그대로
@@ -150,7 +151,8 @@ test('저장: 계정마다 키, 손상된 값은 처음 값으로, 처음 값이
   assert.equal(savedWorkspace({ dir: 'diagonal' }).dir, 'columns');
   // 옛 목록 값 'chat'(채팅 목록 하나이던 때)은 홈으로, 다섯 목록 값은 그대로(저장 키 버전은 v1 그대로)
   assert.equal(savedWorkspace({ list: 'chat' }).list, 'home');
-  for (const l of ['home', 'channel', 'dm', 'agent', 'alerts']) assert.equal(savedWorkspace({ list: l }).list, l);
+  for (const l of ['home', 'channel', 'dm', 'agent']) assert.equal(savedWorkspace({ list: l }).list, l);
+  assert.equal(savedWorkspace({ list: 'alerts' }).list, 'home', '예전에 저장한 알림 목록 화면은 홈으로');
   const store = memory();
   const saved = { ...initialWork(), list: 'agent', show: 'both', ratio: 0.4 };
   writeWorkspace(key, saved, store);
@@ -689,7 +691,7 @@ test('비어 있던 책상에 첫 탭이 생기면 보이던 다른 책상(탭 �
 test('deskForList: 구역마다 빈 책상 종류(MX-001 채널 구역에 에이전트 빈 화면이 뜨지 않게)', () => {
   assert.equal(deskForList('channel'), 'chat');
   assert.equal(deskForList('dm'), 'chat');
-  assert.equal(deskForList('alerts'), 'chat');
+  assert.equal(deskForList('alerts'), null);
   assert.equal(deskForList('agent'), 'work');
   assert.equal(deskForList('home'), null);
   assert.equal(deskForList('svcbot'), null);

@@ -65,8 +65,6 @@
 .alerts-turn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .alerts-error { margin: 6px 12px 4px; font-size: var(--fs-meta); }
 .alerts-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 8px; scrollbar-width: thin; }
-.alerts-foot { flex: none; display: flex; padding: 4px 8px 8px; border-top: 1px solid var(--line-soft, var(--line)); }
-.alerts-all { width: 100%; justify-content: center; color: var(--accent-ink); }
 
 /* ---------- 왼쪽 막대 ---------- */
 /* 막대 면: 칸(76) 안 x 16~68, 위 막대 바로 아래부터 창 아래 8px 위까지. 유리 + 둘레 + 옅은 그림자 */
