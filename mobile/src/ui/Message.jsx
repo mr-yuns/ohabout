@@ -429,6 +429,16 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
 
   const menuButton = pending ? null : <button type="button" className="sr-only" onClick={() => onMenu(m)}>{t('mobile.message.menuFor', { name: authorOf(m, person, t) })}</button>;
 
+  // 지운 글: 누가 지웠든 대화 칸 가운데 한 줄(날짜 줄처럼, Mac 과 같은 글). 답글이 달려 있으면 스레드 줄은 그대로 둬요. 길게 눌러도 메뉴가 없어요(지금처럼).
+  if (m.deleted) {
+    return (
+      <div className="msg-deleted" id={`m-${m.id}`}>
+        <p className="msg-deleted-line">{t('time.deleted')}{stamp && m.createdAt ? ` · ${clock(m.createdAt)}` : ''}</p>
+        {threadLink}
+      </div>
+    );
+  }
+
   if (!card) {
     // 일반 글: 이름 줄 아래에 답장 머리, 본문(또는 지운·잠긴 글 안내), 고른 메시지, 첨부를 본문 폭 그대로 차례로 둡니다.
     // 원문으로 가면(.focus) 줄 전체가 잠깐 칠해집니다(mobile.css 의 found).
@@ -458,8 +468,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
       const quotes = !m.deleted && !m.locked && m.meta?.quotes?.length ? <Quotes quotes={m.meta.quotes} people={people} /> : null;
       const basis = !m.deleted && !m.locked && m.meta?.questionBasis ? <details className="basis"><summary>{t('chat.msg.thenQuestion')}</summary><p>{m.meta.questionBasis}</p></details> : null;
       const text = bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? shown} names={names} me={me.name} /> : null;
-      const gone = m.deleted ? <p className="msg-gone">{t('mobile.message.deleted')}</p>
-        : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p> : null;
+      const gone = m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p> : null;
       const inner = gone || replyBox || text || quotes || basis;
       const bubble = inner ? <div className={`mine-bubble${gone ? ' plain' : ''}`}>{gone ? null : replyBox}{gone || text}{gone ? null : basis}{gone ? null : quotes}</div> : null;
       const attached = pending ? pendingFiles : filesList;
@@ -505,8 +514,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
           {solo ? head : null}
           {menuButton}
           {replyBox}
-          {m.deleted ? <p className="msg-gone">{t('mobile.message.deleted')}</p>
-            : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
+          {m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
               : (
                 <>
                   {poll ? <PollCard m={m} poll={poll} room={room} roomId={roomId} me={me} canPost={canPost} toast={toast} />
@@ -550,8 +558,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
             {m.kind === 'decision_request' && m.meta?.dueAt && !m.decision ? <time className="kind-due">{dueInfo(m.meta.dueAt)?.label}</time> : null}
           </p>
           {replyBox}
-          {m.deleted ? <p className="msg-gone">{t('mobile.message.deleted')}</p>
-            : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
+          {m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
               : (
                 <>
                   {m.kind === 'decision_request' ? <p className="msg-title">{m.body}</p> : null}

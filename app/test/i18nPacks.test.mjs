@@ -190,7 +190,7 @@ test('빠진 키: 그 언어 → meta.fallback(이어서) → en → ko', () => 
   assert.equal(br.t('common.ok'), 'Beleza');
   assert.equal(br.t('common.cancel'), 'Cancelar', 'pt-BR → pt');
   assert.equal(br.t('common.save'), 'Save', '→ en');
-  assert.equal(br.t('time.deletedBy', { name: 'Ana' }), 'Ana deleted this message.');
+  assert.equal(br.t('time.monthDay', { m: 3, d: 4 }), '3/4');
   const warns = [];
   const orig = console.warn; console.warn = (m) => warns.push(m);
   try {
@@ -239,13 +239,13 @@ test('packReport: 일부만 번역한 팩은 오류 없이 빠진 키만 세요'
 test('packReport: en 에 없는 키·자리표시자 불일치·한글·고장 난 함수를 잡아요', () => {
   const dict = {
     common: { cancel: '취소', nope: 'x' },
-    time: { deletedBy: '{who} apagou.' },
+    time: { year: '{who}' },
     account: { saved: { unread: () => undefined } },
   };
   const r = packReport({ code: 'pt', dict, en, i18n: createI18n('pt', { ...memDicts, pt: dict }, memMetas) });
   const all = r.errors.join('\n');
   assert.match(all, /common\.nope: en has no such key/);
-  assert.match(all, /placeholder mismatch time\.deletedBy/);
+  assert.match(all, /placeholder mismatch time\.year/);
   assert.match(all, /common\.cancel: Hangul/);
   assert.match(all, /account\.saved\.unread: returns undefined/);
 });
@@ -318,7 +318,7 @@ test('셋째 팩으로 바꾸면 번역한 글은 그 언어로, 빠진 글은 �
     assert.equal(m.t('common.ok'), 'OK');
     assert.equal(m.t('account.saved.unread', { n: 1 }), '1 mensagem não lida');
     assert.equal(m.t('account.saved.unread', { n: 3 }), '3 mensagens não lidas');
-    assert.equal(m.deletedLine('Ana', false), 'Ana apagou esta mensagem.');
+    assert.equal(m.deletedLine(), 'Esta mensagem foi apagada.');
     assert.equal(m.num(1234567), '1.234.567', 'Intl 은 팩 코드(pt)');
     assert.equal(m.clock(new Date(2026, 10, 21, 15, 20).toISOString()), '15:20');
   } finally { m.setLocale('ko'); }

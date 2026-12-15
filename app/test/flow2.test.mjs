@@ -19,9 +19,14 @@ test('첨부 안내: 서로 다른 이유가 덮어쓰지 않고 함께 나옴',
   assert.ok(!attachNotice({ maxBytes: 20 * MB, maxFiles: 5, big: ['x'] }).includes('개까지'));
 });
 
-test('지운 메시지 줄: 내가 지웠으면 "내가", 시각 병기', () => {
-  assert.equal(deletedLine('이도윤', true, '오후 3:20'), '내가 삭제한 메시지예요. · 오후 3:20');
-  assert.equal(deletedLine('김서연', false, ''), '김서연 님이 삭제한 메시지예요.');
+test('지운 메시지 줄: 누가 지웠든 "삭제된 메시지예요.", 시각 병기', () => {
+  // 누가 지웠든 같은 한 줄(지운 사람에 따라 바뀌지 않음)
+  assert.equal(deletedLine('오후 3:20'), '삭제된 메시지예요. · 오후 3:20');
+  assert.equal(deletedLine(''), '삭제된 메시지예요.');
+  // 대화 칸 가운데 한 줄(휴지통·글쓴이 없이), 흐린 글자
+  const msg = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
+  assert.match(msg, /<div className=\{`deleted-line\$\{flash \? ' flash' : ''\}`\} data-mid=\{m\.id\}><span>\{deletedLine\(clock\(m\.createdAt\)\)\}<\/span><\/div>/);
+  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.deleted-line \{ display: flex; justify-content: center;[^}]*color: var\(--muted\)/);
 });
 
 test('빈 방 안내: 들어가지 않은 방은 들어가면 보인다고, 빈 채널은 [사람 초대] 하나(첫 메시지는 바로 아래 입력칸, r3)', () => {

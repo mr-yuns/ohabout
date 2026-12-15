@@ -68,6 +68,8 @@ test('방 글과 입력칸(Message·Composer): en 은 영어, ko 는 원래 글'
     const box = React.createElement(Composer, { room: {}, roomId: 1, draft, members: [], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {} });
     const en = draw('en', React.createElement(React.Fragment, null, row(deleted), row(own), box));
     assert.match(en, /This message was deleted\./);
+    // 누가 지웠든 가운데 한 줄: 이름 줄·말풍선 없이
+    assert.match(en, /<div class="msg-deleted" id="m-3"><p class="msg-deleted-line">This message was deleted\. · /);
     assert.match(en, /Looks good/);
     assert.match(en, /placeholder="Message"/);
     assert.match(en, /aria-label="Add"/); // Mac 입력칸과 같은 도구 줄 [+](composer.add)

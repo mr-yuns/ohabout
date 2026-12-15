@@ -40,8 +40,8 @@ export { legacyBotAuthor };
 export function replyHead(target, locked = '', reply = null, person = null, t = tNow) {
   if (!target) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.viewOriginal'), open: true };
   if (target.concealed) return { who: tNow('composer.unsentReply'), text: tNow('chat.msg.blocked'), open: true };
-  if (target.locked === 'gone' && !target.deleted) return { who: tNow('composer.unsentReply'), text: tNow('mobile.message.deleted'), open: false };
-  if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text: tNow('mobile.message.deleted'), open: false };
+  if (target.locked === 'gone' && !target.deleted) return { who: tNow('composer.unsentReply'), text: tNow('time.deleted'), open: false };
+  if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text: tNow('time.deleted'), open: false };
   // 원문 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로(core/activityRequest.mjs)
   const text = locked || activityPlainText(messageText(target, t), t).replace(/\s+/g, ' ').trim().slice(0, 120);
   return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };

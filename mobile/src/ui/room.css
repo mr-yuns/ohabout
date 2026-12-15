@@ -41,7 +41,7 @@
 .room-screen .msg-body p + p { margin-top: 4px; }
 .room-screen .msg-body pre, .room-screen .msg-body .md-table, .room-screen .msg-body .code-wrap { max-width: 100%; }
 .room-screen .msg-body pre { border-radius: var(--r-ctl); }
-.room-screen .msg-gone, .room-screen .msg-locked { margin: 0; }
+.room-screen .msg-locked { margin: 0; }
 
 /* 날짜: 가는 선 + 가운데 글자(13/600 --sub). 지금의 회색 알약 대신. */
 .room-screen .day { align-items: center; gap: 12px; margin: 14px var(--gut) 2px; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; }

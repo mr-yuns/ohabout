@@ -448,7 +448,7 @@ input[type="checkbox"], input[type="radio"] {
 .msg:hover, html[data-input="key"] .msg:focus-within { background: var(--hover-soft); }
 .msg.grouped { padding-top: 3px; padding-bottom: 3px; } /* 이어진 줄도 호버 배경 안에서 글자가 위아래 가운데에 오게 */
 .msg.to-me { box-shadow: inset 2px 0 0 var(--accent); border-radius: 2px var(--r-ctl) var(--r-ctl) 2px; }
-.msg.flash, .decision.flash, .event-line.flash { background: var(--found-bg); box-shadow: inset 3px 0 0 var(--accent); }
+.msg.flash, .decision.flash, .event-line.flash, .deleted-line.flash { background: var(--found-bg); box-shadow: inset 3px 0 0 var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
   .msg.flash, .decision.flash, .event-line.flash { animation: found var(--found-ms) var(--ease-soft) both; }
   .msg.flash > .msg-main { animation: found-nudge .7s var(--ease-out) .06s both; }
@@ -638,6 +638,8 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 
 .event-line, .live-line { display: flex; align-items: flex-start; gap: 8px; padding: 5px 10px 5px 54px; margin: 0 -10px; font-size: var(--fs-meta); color: var(--sub); border-radius: var(--r-ctl); line-height: var(--lh-body); }
 .event-line b { font-weight: 600; color: var(--ink-2); }
+/* 지운 메시지: 누가 지웠든 대화 칸 가운데 한 줄(날짜 줄처럼), 흐린 글자 */
+.deleted-line { display: flex; justify-content: center; padding: 5px 10px; margin: 0 -10px; font-size: var(--fs-meta); color: var(--muted); border-radius: var(--r-ctl); line-height: var(--lh-body); text-align: center; }
 .event-icon { display: inline-flex; color: var(--muted); margin-top: 3px; flex: none; }
 .live-line { align-items: center; color: var(--sub); font-size: var(--fs-ui); padding-top: 8px; }
 

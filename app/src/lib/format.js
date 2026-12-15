@@ -133,9 +133,9 @@ const sameYear = (d) => d.getFullYear() === new Date().getFullYear();
 const koMonthDay = (d) => t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
 const koYear = (d) => `${t('time.year', { y: d.getFullYear() })} `;
 
-// 지운 메시지 자리의 문구: 내가 지웠으면 "내가", 아니면 지운 사람 이름. 시각이 있으면 붙입니다.
-export function deletedLine(authorName, mine, when) {
-  return `${mine ? t('time.deletedMine') : t('time.deletedBy', { name: authorName })}${when ? ` · ${when}` : ''}`;
+// 지운 메시지 자리의 문구: 누가 지웠든 같은 한 줄. 시각이 있으면 붙입니다.
+export function deletedLine(when) {
+  return `${t('time.deleted')}${when ? ` · ${when}` : ''}`;
 }
 
 export function clock(iso) {

@@ -1141,7 +1141,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     // 지운 글이라도 댓글이 달려 있으면 스레드는 계속 볼 수 있습니다.
     return (
       <>
-        <EventLine id={m.id} flash={flash} icon={<Icon.Trash size={14} />}>{deletedLine(authorLabel(m, members), m.authorId === user.id, clock(m.createdAt))}</EventLine>
+        {/* 누가 지웠든 가운데 한 줄(날짜 줄처럼), 흐린 글자. 지운 글에는 동작 단추가 없어요 */}
+        <div className={`deleted-line${flash ? ' flash' : ''}`} data-mid={m.id}><span>{deletedLine(clock(m.createdAt))}</span></div>
         {!ctx.inThread && m.thread?.count > 0 && <div className="event-thread"><ThreadLink m={m} ctx={ctx} /></div>}
       </>
     );

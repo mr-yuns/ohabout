@@ -13,7 +13,7 @@ export default {
     },
   },
   time: {
-    deletedBy: '{name} apagou esta mensagem.',
+    deleted: 'Esta mensagem foi apagada.',
   },
   account: {
     saved: {

@@ -167,7 +167,6 @@ export default {
     tryLater: '잠시 뒤에 다시 시도해 주세요.',
     reactionAria: '{emoji} 반응 {n}명: {names}',
     menuFor: '{name}의 메시지 메뉴',
-    deleted: '삭제된 메시지예요.',
     sendingAria: '보내는 중: {body}',
     superseded: '새 답으로 바뀌어 닫힌 요청',
     decisionOutcome: '판정: {label}',

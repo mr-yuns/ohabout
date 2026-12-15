@@ -4,8 +4,7 @@ export default {
   pm: 'PM',
   year: '{y}',
   monthDay: '{m}/{d}',
-  deletedMine: 'You deleted this message.',
-  deletedBy: '{name} deleted this message.',
+  deleted: 'This message was deleted.',
   weekday: {
     0: 'Sunday',
     1: 'Monday',

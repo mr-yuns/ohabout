@@ -167,7 +167,6 @@ export default {
     tryLater: 'Please try again in a moment.',
     reactionAria: (p, h) => `${p.emoji} ${h.plural(p.n, { one: '# reaction', other: '# reactions' })}: ${p.names}`,
     menuFor: 'Message menu for {name}',
-    deleted: 'This message was deleted.',
     sendingAria: 'Sending: {body}',
     superseded: 'Request closed after a new reply',
     decisionOutcome: 'Decision: {label}',
