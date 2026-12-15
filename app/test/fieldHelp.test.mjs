@@ -24,9 +24,9 @@ test('공용: Field 의 help 는 HelpTip(= Tip + HelpIcon)으로 제목 옆에 �
 });
 
 test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖으로 나가는 칸에만 넘기고, 칸 아래 hint 는 입력 검사·상태만: 새 방·방 설정·내 역할과 AI·공간·개선 요청·설정', () => {
-  const files = ['dialogs/RoomDialogs.jsx', 'dialogs/SpaceDialogs.jsx', 'dialogs/FeedbackDialog.jsx', 'dialogs/Settings.jsx'];
+  const files = ['dialogs/RoomDialogs.jsx', 'components/RoomSettingsPane.jsx', 'dialogs/SpaceDialogs.jsx', 'dialogs/FeedbackDialog.jsx', 'dialogs/Settings.jsx'];
   for (const f of files) assert.doesNotMatch(read(f), /<Field [^>]*hint="/, `${f}: 글자 그대로의 hint 가 남음`);
-  const room = read('dialogs/RoomDialogs.jsx');
+  const room = read('dialogs/RoomDialogs.jsx') + read('components/RoomSettingsPane.jsx'); // 새 채널 창 + 채널 설정(옆 칸)
   // 남는 도움말: 설명(관리자 열람)·링크(AI 전송)
   for (const pattern of [
     /<Field label="설명" htmlFor="room-desc" optional help="앱 관리자도 볼 수 있어요\.">/,
