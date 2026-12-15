@@ -179,6 +179,8 @@ export default function Search({ c, onClose }) {
       <div className="scroll list-scroll">
         {/* 처음 화면은 최근 검색이 맨 위(B9), Mac 안내는 그 아래 한 줄 */}
         {!query && !filtered ? <RecentSearches uid={uid} recent={recent} setRecent={setRecent} onPick={(text) => { setQ(text); input.current?.focus(); }} /> : null}
+        {/* 처음 화면이 비지 않게: 최근 검색도 안내도 없으면 무엇을 할 수 있는지 한 줄(채널 안 찾기의 안내 줄과 같은 모양, 점검 R5) */}
+        {!query && !filtered && !recent.length && !note ? <p className="room-search-note ms-idle"><span className="room-search-hint"><Icon.Info size={14} />{t('mobile.search.idle')}</span></p> : null}
         {note ? (
           <section className="ms-group">
             <p className="ms-note"><Icon.Info size={15} /><span>{note}</span></p>

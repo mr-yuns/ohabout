@@ -253,6 +253,7 @@ export default {
     window: "Couldn't load earlier messages. Try again.",
   },
   search: {
+    idle: 'Find channels and messages, or ask AI.',
     hitsMore: (p) => `${p.n}+ messages`,
     hits: (p, h) => h.plural(p.n, { one: '# message', other: '# messages' }),
     showAll: (p, h) => h.plural(p.n, { one: 'Show # message', other: 'Show all # messages' }),

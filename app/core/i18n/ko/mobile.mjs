@@ -254,6 +254,7 @@ export default {
     window: '이전 메시지를 불러오지 못했어요. 다시 시도해 주세요.',
   },
   search: {
+    idle: '채널과 메시지를 찾거나 AI에게 물어볼 수 있어요.',
     hitsMore: '메시지 {n}개 이상',
     hits: '메시지 {n}개',
     showAll: '메시지 {n}개 모두 보기',
