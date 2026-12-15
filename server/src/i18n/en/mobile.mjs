@@ -49,16 +49,16 @@ export default {
     unreadChip: 'Unread',
     archivedFailed: "Couldn't load archived channels.",
     channel: {
-      search: 'Search channels', filter: 'Filter channels',
+      search: 'Filter channels by name', filter: 'Filter channels',
       none: "You haven't joined any channels yet", noneInSpace: 'There are no channels in this workspace yet', noneHint: 'Create a channel to start talking with people.',
       unread: 'No unread channels', empty: 'No channels.', match: 'No channels match "{q}".',
-      groupEmpty: 'No channels in this group', all: 'All channels', findPh: 'Search channels and messages',
+      groupEmpty: 'No channels in this group', all: 'All channels',
     },
     dm: {
-      search: 'Search direct messages', filter: 'Filter direct messages',
+      search: 'Filter by name', filter: 'Filter direct messages',
       none: 'No direct messages yet', noneInSpace: 'There are no direct messages in this workspace yet', noneHint: 'Select someone to send a direct message.',
       unread: 'No unread direct messages', match: 'No direct messages match "{q}".',
-      groupEmpty: 'No direct messages in this group', all: 'All direct messages', findPh: 'Search direct messages',
+      groupEmpty: 'No direct messages in this group', all: 'All direct messages',
     },
   },
   groups: {

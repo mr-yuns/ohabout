@@ -49,16 +49,16 @@ export default {
     unreadChip: '안 읽음',
     archivedFailed: '보관한 채널을 불러오지 못했어요.',
     channel: {
-      search: '채널 검색', filter: '채널 거르기',
+      search: '채널 이름으로 거르기', filter: '채널 거르기',
       none: '아직 참여한 채널이 없어요', noneInSpace: '이 워크스페이스에는 아직 채널이 없어요', noneHint: '새 채널을 만들어 사람들과 이야기해 보세요.',
-      unread: '안 읽은 채널이 없어요', empty: '채널이 없어요.', match: '검색어 ‘{q}’에 맞는 채널이 없어요.',
-      groupEmpty: '이 그룹에 넣은 채널이 없어요', all: '모든 채널', findPh: '채널과 메시지 검색',
+      unread: '안 읽은 채널이 없어요', empty: '채널이 없어요.', match: '‘{q}’에 맞는 채널이 없어요.',
+      groupEmpty: '이 그룹에 넣은 채널이 없어요', all: '모든 채널',
     },
     dm: {
-      search: '다이렉트 메시지 검색', filter: '다이렉트 메시지 거르기',
+      search: '이름으로 거르기', filter: '다이렉트 메시지 거르기',
       none: '아직 다이렉트 메시지가 없어요', noneInSpace: '이 워크스페이스에는 아직 다이렉트 메시지가 없어요', noneHint: '한 사람을 골라 다이렉트 메시지를 보내 보세요.',
-      unread: '안 읽은 다이렉트 메시지가 없어요', match: '검색어 ‘{q}’에 맞는 다이렉트 메시지가 없어요.',
-      groupEmpty: '이 그룹에 넣은 다이렉트 메시지가 없어요', all: '모든 다이렉트 메시지', findPh: '다이렉트 메시지와 메시지 검색',
+      unread: '안 읽은 다이렉트 메시지가 없어요', match: '‘{q}’에 맞는 다이렉트 메시지가 없어요.',
+      groupEmpty: '이 그룹에 넣은 다이렉트 메시지가 없어요', all: '모든 다이렉트 메시지',
     },
   },
   groups: {

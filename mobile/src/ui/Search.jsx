@@ -100,7 +100,7 @@ export function MessageHits({ hits, query, c, onOpen = null }) {
   );
 }
 
-/** 최근 검색 묶음(PR-03): 홈 찾기와 채널·DM 찾기가 같은 칸을 써요(U-108) */
+/** 최근 검색 묶음(PR-03, U-108) */
 function RecentSearches({ uid, recent, setRecent, onPick }) {
   const { t } = useT();
   if (!recent.length) return null;
@@ -114,47 +114,6 @@ function RecentSearches({ uid, recent, setRecent, onPick }) {
         </li>
       ))}</ul>
     </section>
-  );
-}
-
-/**
- * 채널·DM 탭의 찾기 화면: 목록의 찾기 칸을 누르면 큰 제목·칩이 접히고 칸이 맨 위로 올라가 [취소]가 생겨요.
- * 결과는 그 탭 종류의 이름("채널") 묶음과 "메시지 n개" 묶음(Mac 에 물어 찾기, 켜진 Mac 이 없으면 이름만).
- */
-export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
-  const { t } = useT();
-  const [q, setQ] = useState('');
-  const input = useRef(null);
-  useEffect(() => { const timer = setTimeout(() => input.current?.focus(), 320); return () => clearTimeout(timer); }, []);
-  const query = q.trim();
-  const rows = useMemo(() => (query ? byRecent(joined.filter((r) => matchesQuery(r.title, query))) : []), [joined, query]);
-  const { hits } = useMessageHits(c, query);
-  // 빈 화면 = 최근 찾은 것(홈 찾기와 같은 칸, U-108). 결과를 연 검색어만 남겨요.
-  const uid = c.user?.id || c.me?.id || 0;
-  const [recent, setRecent] = useState(() => readRecent(uid));
-  const remember = () => { if (query) setRecent(addRecent(uid, query)); };
-  return (
-    <div className="search-screen" role="search">
-      <header className="ms-bar">
-        <label className={`ms-field${query ? ' has' : ''}`}>
-          <Icon.Search size={16} />
-          <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label={placeholder} autoCapitalize="none" autoCorrect="off" />
-          {q ? <button type="button" className="search-clear" onClick={() => { setQ(''); input.current?.focus(); }} aria-label={t('mobile.search.clear')}><Icon.Close size={14} /></button> : null}
-        </label>
-        <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>
-      </header>
-      <div className="scroll list-scroll">
-        {!query ? <RecentSearches uid={uid} recent={recent} setRecent={setRecent} onPick={(text) => { setQ(text); input.current?.focus(); }} /> : null}
-        {query && rows.length ? (
-          <section className="ms-group">
-            <h2>{noun}</h2>
-            <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={{ ...r, unread: 0, mentions: 0 }} onOpen={(id) => { remember(); c.openRoom(id); }} />)}</ul>
-          </section>
-        ) : null}
-        <MessageHits hits={hits} query={query} c={c} onOpen={remember} />
-        {query && !rows.length && !hits.length ? <p className="sec-empty">{none(query)}</p> : null}
-      </div>
-    </div>
   );
 }
 

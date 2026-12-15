@@ -99,8 +99,8 @@ test('Android 뒤로 가기: 안 보이는 탭·inert 안의 찾기 [취소]는 
     assert.equal(visibleSearchCancel(root([btn(true), shown])), shown);
     assert.equal(visibleSearchCancel(root([btn(true)])), null);
   });
-  const chats = read('src/ui/Chats.jsx');
-  assert.match(chats, /useEffect\(\(\) => \{ if \(!active\) setFinding\(false\); \}, \[active\]\)/);
+  // 찾기 [취소]가 있는 화면은 홈 찾기 하나(채널·DM 탭의 찾기 칸은 목록 거르기라 [취소]가 없어요)
+  assert.doesNotMatch(read('src/ui/Chats.jsx'), /ms-cancel|setFinding/);
   const tabs = read('src/ui/Tabs.jsx');
   assert.match(tabs, /<Chats kind="channel" active=\{active && tab === 'channels'\}/);
   assert.match(tabs, /<Chats kind="dm" active=\{active && tab === 'dms'\}/);
@@ -152,16 +152,12 @@ test('내 신고·차단한 사용자: 당겨서 새로 고침은 설정 하위 
   });
 });
 
-test('채널 찾기: 칸을 누르면 열리는 찾기 화면은 칸·[취소]와 결과 묶음, 메시지는 Mac 에 물어 찾음', async () => {
-  await withServer(async (server) => {
-    const { ChatFind } = await server.ssrLoadModule('/src/ui/Search.jsx');
-    const c = { rooms: [], room: null, openRoom: noop };
-    const html = renderToStaticMarkup(React.createElement(ChatFind, { c, joined: [], placeholder: '채널과 메시지 찾기', noun: '채널', none: (q) => `‘${q}’ 없음`, onClose: noop }));
-    assert.match(html, /<header class="ms-bar">.*placeholder="채널과 메시지 찾기".*<button type="button" class="ms-cancel">취소<\/button>/);
-  });
+test('채널·DM 탭의 찾기 칸은 이 목록을 이름으로 거르기만(B9, 메시지 찾기는 홈의 찾기 하나)', () => {
   const chats = read('src/ui/Chats.jsx');
-  assert.match(chats, /onActivate=\{\(\) => setFinding\(true\)\}/);
-  assert.match(chats, /\{finding \? <ChatFind /);
+  assert.match(chats, /<SearchField value=\{q\} onChange=\{setQ\} placeholder=\{T\.search\} \/>/);
+  assert.match(chats, /const byName = \(list\) => \(query \? list\.filter\(\(r\) => matchesQuery\(r\.title, query\)\) : list\);/);
+  assert.doesNotMatch(chats, /ChatFind|setFinding|onActivate/);
+  assert.doesNotMatch(read('src/ui/Search.jsx'), /export function ChatFind/);
   const css = read('src/ui/chatsFidelity.css');
   assert.match(read('src/mobile.css'), /\.chat-chip\.add \{ width: 36px; padding: 0;/, '[+] 칸은 안쪽 여백이 없어야 점처럼 줄지 않음(거르기 칸 하나: 보이는 36)');
 });
