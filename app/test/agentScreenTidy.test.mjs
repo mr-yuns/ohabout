@@ -177,7 +177,10 @@ test('연결·트리거 겹침(U-056): 예약·웹훅 만들기는 트리거에�
   const tabs = src('src/components/ServiceBotTabs.jsx');
   assert.doesNotMatch(tabs, /draft: \{ type: '(schedule|webhook)'/);
   assert.match(tabs, /\{hooks\.length > 0 && \(\n\s*<ConnCard icon=\{<Icon\.Hook size=\{17\} \/>\}/);
-  assert.match(src('src/components/ServiceBotTriggers.jsx'), /<div className="svc-home-empty"><p>아직 트리거가 없어요\.<\/p><button type="button" className="btn sm" onClick=\{\(\) => setAdding\(\{\}\)\}><Icon\.Plus size=\{12\} \/>트리거 더하기<\/button><\/div>/);
+  // 비었을 때는 흐린 한 줄 + 위 [트리거 더하기] 하나(빈 카드 안 두 번째 단추 없음, r3 D6)
+  const trig = src('src/components/ServiceBotTriggers.jsx');
+  assert.match(trig, /\{!all\.length && <p className="svc-mut">아직 트리거가 없어요\.<\/p>\}/);
+  assert.equal((trig.match(/>트리거 더하기<\/button>|\/>트리거 더하기<\/button>/g) || []).length, 1);
 });
 
 test('연결 카드의 부르는 법 칩은 한 줄(U-057)', async () => {

@@ -1201,7 +1201,6 @@ export default {
     recommended: 'Recommended',
     viaChat: 'Create in chat',
     viaForm: 'Create with a form',
-    note: 'Schedules and webhooks run with my permissions regardless of "who can call it". Triggers from templates or old bots start paused; only ones made directly with the form or chat cards start turned on.',
     newTrigger: 'New trigger',
     empty: 'No triggers yet.',
     noMatch: 'No matching triggers.',
@@ -1210,7 +1209,6 @@ export default {
     actAgent: 'Agent',
     overview: 'Overview',
     runsTab: 'Run history {n}',
-    footNote: 'Add triggers by chatting ("When should I wake up?"). If you prefer a form, use Create with a form in the menu.',
   },
   st: {
     audit: {

@@ -1200,7 +1200,6 @@ export default {
     recommended: '권해요',
     viaChat: '대화로 만들기',
     viaForm: '폼으로 만들기',
-    note: '예약·웹훅은 ‘누가 부를 수 있나’와 상관없이 내 권한으로 돌아요. 템플릿·옛 봇에서 온 트리거는 멈춘 채 시작하고, 폼·대화 카드로 직접 만든 것만 켜진 채 생겨요.',
     newTrigger: '새 트리거',
     empty: '아직 트리거가 없어요.',
     noMatch: '맞는 트리거가 없어요.',
@@ -1209,7 +1208,6 @@ export default {
     actAgent: '에이전트',
     overview: '개요',
     runsTab: '실행 기록 {n}',
-    footNote: '트리거 더하기는 대화로 열어요(‘어떤 때 깨울까요?’). 폼이 편하면 메뉴의 [폼으로 만들기].',
   },
   st: {
     audit: {

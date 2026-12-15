@@ -45,3 +45,12 @@ test('봇 목록은 하나: "서비스 봇 확인"·"내 봇" 묶음 이름 없�
   assert.match(bots, /groupBots\(bots, query\)/);
   for (const l of ['ko', 'en']) assert.equal(createI18n(l).has('bots.group.mine'), false);
 });
+
+test('트리거 묶음: 거르기·검색·정렬은 트리거가 많을 때만, 안내 상자·아래 설명 줄 없음(r3 D6)', () => {
+  const trig = read('src/components/ServiceBotTriggers.jsx');
+  assert.match(trig, /const MANY_TRIGGERS = 6;/);
+  assert.match(trig, /const many = all\.length >= MANY_TRIGGERS;/);
+  assert.match(trig, /\{many && \(\n\s+<>\n\s+<div className="svc-filters"/);
+  assert.doesNotMatch(trig, /bots\.tf\.note|bots\.tf\.footNote|svc-foot-note/);
+  for (const l of ['ko', 'en']) for (const k of ['bots.tf.note', 'bots.tf.footNote']) assert.equal(createI18n(l).has(k), false, k);
+});

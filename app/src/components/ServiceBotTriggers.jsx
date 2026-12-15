@@ -23,6 +23,8 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 // 연결 규칙은 봇에서 그 연결을 켰을 때만 고를 수 있어요.
 
 const FILTERS = ['all', 'on', 'paused', 'failed', 'never'].map((k) => [k]);
+// 트리거가 이만큼 넘어야 거르기·검색·정렬을 보여요(그보다 적으면 한눈에 보여요)
+const MANY_TRIGGERS = 6;
 const EVERY = [...['hour', 'day', 'weekdays', 'week'].map((value) => ({ value, get label() { return tNow(`bots.tf.every.${value}`); } })), { value: 'cron', label: 'cron' }];
 const EVENT_LABEL = tTable('bots.tf.event', {
   'pull_request.opened': 'prOpened', 'pull_request.closed': 'prClosed', 'pull_request.merged': 'prMerged', 'pull_request.reopened': 'prReopened', 'pull_request.review_requested': 'reviewRequested', 'pull_request.ready_for_review': 'readyForReview',
@@ -344,12 +346,14 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
   useEffect(() => { if (view?.trigger) setOpen(view.trigger); }, [view?.trigger]);
   // 설정 화면이 이미 열려 있을 때 다른 묶음·대화 카드에서 [수정]·[예약 만들기]로 부르면 새 트리거 폼을 그 자리에서 열어요
   useEffect(() => { if (view?.draft) { setAdding({ draft: view.draft }); setOpen(null); } }, [view?.draft, view?.jump]);
+  // 거르기·검색·정렬은 트리거가 많을 때만(r3 D6: 몇 개 안 될 때는 [트리거 더하기] 하나만)
+  const many = all.length >= MANY_TRIGGERS;
   const shown = useMemo(() => {
-    const key = query.trim().toLowerCase();
-    const list = all.filter((trg) => triggerFilter(trg, runs, filter) && (!key || `${triggerTitle(trg, bot.name)} ${trg.instructions || ''}`.toLowerCase().includes(key)));
+    const key = many ? query.trim().toLowerCase() : '';
+    const list = all.filter((trg) => triggerFilter(trg, runs, many ? filter : 'all') && (!key || `${triggerTitle(trg, bot.name)} ${trg.instructions || ''}`.toLowerCase().includes(key)));
     const at = (trg) => Date.parse(lastRunOf(trg.id, runs)?.createdAt || trg.lastAt || '') || 0;
-    return list.sort((a, b) => (sort === 'name' ? triggerTitle(a, bot.name).localeCompare(triggerTitle(b, bot.name), 'ko') : at(b) - at(a)));
-  }, [all, runs, filter, query, sort, bot.name, t]); // 이름 검색·정렬이 번역된 제목을 쓰므로 언어가 바뀌면 다시
+    return list.sort((a, b) => (many && sort === 'name' ? triggerTitle(a, bot.name).localeCompare(triggerTitle(b, bot.name), 'ko') : at(b) - at(a)));
+  }, [all, runs, many, filter, query, sort, bot.name, t]); // 이름 검색·정렬이 번역된 제목을 쓰므로 언어가 바뀌면 다시
   const groups = ['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar', 'schedule', 'webhook', 'mention'].map((k) => ({ k, list: shown.filter((trg) => trg.kind === k) })).filter((g) => g.list.length);
   const toggle = (trg, on) => run(`t:${trg.id}`, async () => {
     try { await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${trg.id}`, { state: on ? 'on' : 'paused' }); await svc.loadBot(bot.id); } catch (e) { onToast(e.message, null, 'error'); }
@@ -358,15 +362,20 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
   return (
     <div className="svc-scroll">
       <div className="svc-trig-top">
-        <div className="svc-filters" role="radiogroup" aria-label={t('bots.tf.filterAria')} onKeyDown={radioKeys}>
-          {FILTERS.map(([k], i) => {
-            const label = t(`bots.tf.filter.${k}`);
-            const n = all.filter((trg) => triggerFilter(trg, runs, k)).length;
-            return <button key={k} type="button" role="radio" aria-checked={filter === k} tabIndex={tabFilter(i)} className={`svc-filter${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{label} <span>{n}</span></button>;
-          })}
-        </div>
-        <label className="side-find side-find-input svc-trig-find"><Icon.Search size={13} /><input value={query} placeholder={t('bots.tf.find')} aria-label={t('bots.tf.find')} onChange={(e) => setQuery(e.target.value)} /></label>
-        <Select size="sm" value={sort} onChange={setSort} aria-label={t('bots.tf.sortAria')} scratch options={[{ value: 'recent', label: t('bots.tf.sortRecent') }, { value: 'name', label: t('bots.dlg.name') }]} />
+        {!all.length && <p className="svc-mut">{t('bots.tf.empty')}</p>}
+        {many && (
+          <>
+            <div className="svc-filters" role="radiogroup" aria-label={t('bots.tf.filterAria')} onKeyDown={radioKeys}>
+              {FILTERS.map(([k], i) => {
+                const label = t(`bots.tf.filter.${k}`);
+                const n = all.filter((trg) => triggerFilter(trg, runs, k)).length;
+                return <button key={k} type="button" role="radio" aria-checked={filter === k} tabIndex={tabFilter(i)} className={`svc-filter${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{label} <span>{n}</span></button>;
+              })}
+            </div>
+            <label className="side-find side-find-input svc-trig-find"><Icon.Search size={13} /><input value={query} placeholder={t('bots.tf.find')} aria-label={t('bots.tf.find')} onChange={(e) => setQuery(e.target.value)} /></label>
+            <Select size="sm" value={sort} onChange={setSort} aria-label={t('bots.tf.sortAria')} scratch options={[{ value: 'recent', label: t('bots.tf.sortRecent') }, { value: 'name', label: t('bots.dlg.name') }]} />
+          </>
+        )}
         <button type="button" className="btn sm primary" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.Plus size={13} />{t('bots.tf.add')}</button>
         {menu && (
           <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={230} label={t('bots.tf.add')}>
@@ -375,14 +384,12 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
           </Menu>
         )}
       </div>
-      <div className="svc-note"><Icon.Info size={14} /><span>{t('bots.tf.note')}</span></div>
       {adding && (
         <div className="svc-card svc-new">
           <div className="svc-new-h"><b>{t('bots.tf.newTrigger')}</b></div>
           <TriggerForm bot={bot} svc={svc} draft={adding.draft} roomTitle={roomTitle} onToast={onToast} isNew ext={ext} onDone={(id, cancelled) => { setAdding(null); if (id && !cancelled) setOpen(id); }} />
         </div>
       )}
-      {!all.length && !adding && <div className="svc-home-empty"><p>{t('bots.tf.empty')}</p><button type="button" className="btn sm" onClick={() => setAdding({})}><Icon.Plus size={12} />{t('bots.tf.add')}</button></div>}
       {all.length > 0 && !shown.length && <p className="svc-mut svc-pad">{t('bots.tf.noMatch')}</p>}
       {groups.length > 0 && (
         <div className="svc-card svc-trig-list">
@@ -427,7 +434,6 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
           ))}
         </div>
       )}
-      <p className="svc-foot-note"><Icon.ServiceBot size={13} />{t('bots.tf.footNote')}</p>
     </div>
   );
 }

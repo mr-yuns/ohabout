@@ -141,8 +141,10 @@ test('서비스 봇 목록·홈·트리거·설정·연결 카드: ko 원문, en
   pair(m.ServiceBotTriggers, { ...common, view: null }, ({ ko, en }) => {
     assert.match(ko, /svc-trig-t"/, 'trigger row class kept');
     assert.match(en, /svc-trig-t"/);
-    assert.match(ko, /전체 <span>3<\/span>/, 'ko filter label exact');
-    assert.match(en, /All <span>3<\/span>/);
+    // 트리거가 몇 개 안 되면 거르기·검색·정렬 없이 [트리거 더하기] 하나(r3 D6)
+    assert.doesNotMatch(ko, /svc-filters|트리거 검색/);
+    assert.match(ko, /트리거 더하기/);
+    assert.match(en, /Add trigger/);
   });
   pair(m.ServiceBotSettings, common, ({ ko, en }) => {
     assert.match(ko, /승인 방식/);
