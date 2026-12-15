@@ -658,7 +658,6 @@ export default {
     zoom: 'Expand this pane',
     unsplit: 'Remove split',
     reopen: 'Reopen closed tab',
-    newGame: 'New game',
     listMore: 'List menu',
     groupMore: '{name} group menu',
   },

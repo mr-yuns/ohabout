@@ -201,14 +201,10 @@ test('U-039: 목록에서 그냥 누르면 미리보기 탭 하나를 바꿔 쓰
   assert.match(src('chatDesk.css'), /\.chat-tab\.preview \.desk-tab-name \{ font-style: italic; \}/);
 });
 
-test('U-040: 정보 칸 투표·게임 머리의 새 게임은 입력칸과 같은 게임 창', () => {
+test('U-040 + r3: 게임은 입력칸 + › 게임에서 시작해요(정보 칸 투표·게임 머리의 [새 게임]은 없앰)', () => {
   const info = src('components/InfoPanel.jsx');
-  assert.match(info, /<FoldHead id="info-activities" label=\{t\('room\.info\.collection'\)\} open=\{open\} onToggle=\{onToggle\} summary=\{summary\} action=\{newGame\} \/>/);
-  assert.match(info, /const newGame = canPost && <button type="button" className="h3-action" onClick=\{\(\) => setGameOpen\('pick'\)\}>/);
-  assert.match(info, /<GamePicker roomId=\{roomId\} dm=\{!!dm\}/);
-  assert.match(info, /<GameSetupDialog roomId=\{roomId\} type=\{gameOpen\}/);
-  assert.match(info, /<LadderDialog roomId=\{roomId\}/);
-  assert.match(info, /canPost=\{!room\.archived && !room\.dmUnavailable\}/);
+  assert.match(info, /<FoldHead id="info-activities" label=\{t\('room\.info\.collection'\)\} open=\{open\} onToggle=\{onToggle\} summary=\{summary\} \/>/);
+  assert.doesNotMatch(info, /newGame|GamePicker|GameSetupDialog|LadderDialog|setGameOpen/);
   assert.match(src('components/Composer.jsx'), /<GamePicker roomId=\{roomId\} dm=\{dm\}/, '같은 창(Game.jsx GamePicker)');
 });
 

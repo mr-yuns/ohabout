@@ -775,7 +775,6 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .side-panel section { padding-top: 16px; }
 .side-panel h3 { font-size: var(--fs-meta); font-weight: 600; color: var(--sub); margin-bottom: 8px; }
 .side-panel h3 span { font-weight: 400; margin-left: 2px; }
-.room-desc { font-size: var(--fs-ui); color: var(--sub); line-height: var(--lh-body); padding-top: 2px; }
 .section-empty { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); margin-bottom: 8px; }
 .quiet-row { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; margin: 4px -8px 0; width: calc(100% + 16px); border-radius: var(--r-ctl); color: var(--sub); font-size: var(--fs-ui); }
 .quiet-row:hover { background: var(--hover); color: var(--ink); }
@@ -2113,11 +2112,9 @@ body.resizing * { cursor: col-resize !important; }
 /* 방 정보: 머리글(제목·닫기)은 고정하고 본문만 안에서 스크롤합니다. */
 .info-panel { overflow: hidden; }
 .info-panel .panel-scroll { overflow-x: hidden; overscroll-behavior: contain; padding: 0 var(--head-pad) 32px; scroll-padding-top: 8px; }
-.info-panel .room-desc { padding: 14px 0 2px; }
 .info-panel section { padding: 16px 0 18px; border-top: 1px solid var(--line-soft); }
 .info-panel .panel-scroll > :first-child { padding-top: 14px; border-top: 0; }
-.info-panel .room-desc + section { margin-top: 12px; }
-.info-panel .room-link + section, .info-panel .room-link + .room-desc + section { margin-top: 12px; }
+.info-panel .room-link + section { margin-top: 12px; }
 /* 이 방의 참고 링크(방 정보 맨 위 한 줄): 주소로 알아본 종류(Jira 티켓 등, 모르면 생략) + 짧은 값, 누르면 바로 열림. 고칠 때는 그 자리에 입력칸 */
 .room-link { display: flex; align-items: flex-start; gap: 6px; min-width: 0; padding-top: 14px; color: var(--sub); }
 .room-link > svg { flex: none; margin-top: 3px; }

@@ -108,7 +108,7 @@ export default {
     jump: 'Jump to section',
     guide: 'Bot instructions',
     guideNone: 'None yet.',
-    guideStart: 'Add goals, documents or links to use in your work area.',
+    guideStart: 'Add goals, docs or links for the work area.',
     upload: 'Add',
     members: 'Members',
     online: '{n} online',

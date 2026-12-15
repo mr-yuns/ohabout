@@ -22,8 +22,7 @@ import { openProfile } from '../lib/profileCard.js';
 import { avatarRow, focusTarget, guideSummary, jumpTargets, readFolds, recordSummary, writeFolds } from '../lib/infoPanel.js';
 import { activityShelfItems, activityShelfPage } from '../lib/roomActivity.js';
 import { gameName, gameSummary, isMyGameTurn, useGame } from '../lib/games.js';
-import { GameIcon, GamePicker, GameSetupDialog } from './Game.jsx';
-import { LadderDialog } from './Ladder.jsx';
+import { GameIcon } from './Game.jsx';
 import { shelfLists, shelfSummary } from '../lib/roomShelf.js';
 import { roomFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
@@ -46,17 +45,15 @@ const STATUS_TONE = { online: 'ok', busy: 'accent', offline: 'idle' };
 const store = () => { try { return window.localStorage; } catch { return null; } };
 
 // 접는 구역의 제목 줄: 단추 하나(키보드로 열고 닫기). 접혀 있을 때는 오른쪽에 요약(summary)을 보입니다.
-// action: 머리 오른쪽 링크 단추(예: 투표·게임의 '새 게임', U-040)
-function FoldHead({ label, count, open, onToggle, summary, id, action = null }) {
+function FoldHead({ label, count, open, onToggle, summary, id }) {
   return (
-    <h3 className={`fold-head${action ? ' has-action' : ''}`}>
+    <h3 className="fold-head">
       <button type="button" className="fold-btn" aria-expanded={open} aria-controls={`${id}-body`} onClick={onToggle}>
         <span className="fold-chev" aria-hidden="true">{<Icon.Chevron open={open} size={14} />}</span>
         <span className="fold-label">{label}</span>
         {count !== undefined && count !== '' && <span className="fold-count">{count}</span>}
         {!open && summary && <span className="fold-sum">{summary}</span>}
       </button>
-      {action}
     </h3>
   );
 }
@@ -223,7 +220,6 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
         {!dm && <LinkLine room={room} canEdit={!!snap.canEditGuide} onToast={onToast} />}
         {/* 작업 공간이 기준 문서를 정리하며 읽은 자료(링크·지침·폴더)의 상태: "에이전트가 읽은 자료 N/M", 펼치면 자료마다 상태와 고칠 단추 */}
         {feature && <SourceStatus roomId={room.id} brief={flow?.brief} onOpen={onOpen} onToast={onToast} />}
-        {room.description && <p className="room-desc selectable">{room.description}</p>}
 
         {/* 이 방의 AI 지침(이 방의 기획): 누구나 볼 수 있고, 방 구성원과 공간·서버 관리자가 방 설정에서 고칩니다. 기본은 접힘. */}
         {showGuide && (
@@ -314,7 +310,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
 
         {/* 파일·링크: 이 Mac 에 받아 둔 메시지에서 모은 첨부와 링크. 참여한 채널만(검색과 같은 범위). 기본은 접힘(요약 "파일 3 · 링크 5"). */}
         {me && <ShelfSection room={room} version={shelfVersion} open={open.files} onToggle={() => toggle('files')} onOpenMessage={onOpenMessage} onToast={onToast} />}
-        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} refresh={refreshNonce} canPost={!room.archived && !room.dmUnavailable} members={members} me={user} onToast={onToast} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
+        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} refresh={refreshNonce} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
           meId={user.id} nameOf={(id) => (members || []).find((m) => m.userId === id)?.name || ''} />}
 
         {/* 기록: 산출물과 판정 기록. 기본은 접힘(요약 "산출물 2 · 판정 3"). */}
@@ -389,7 +385,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
 }
 
 // 대화 목록에 아직 열지 않은 이전 페이지도 방 구성원 권한으로 읽습니다.
-function ActivityCollectionSection({ roomId, refresh = 0, dm = null, canPost = false, members = [], me = null, onToast, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
+function ActivityCollectionSection({ roomId, refresh = 0, dm = null, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
   const { t } = useT();
   const [history, setHistory] = useState(null);
   const [problem, setProblem] = useState('');
@@ -475,16 +471,10 @@ function ActivityCollectionSection({ roomId, refresh = 0, dm = null, canPost = f
   const polls = items.filter(item => item.kind === 'poll').length;
   const summary = items.length ? t('room.info.collectionSummary', { polls, games: items.length - polls }) : '';
   const openMessage = (event, item) => onOpenMessage?.(item.id, item.threadId, event.detail === 0);
-  // 새 게임(U-040): 입력칸의 게임 고르기 창과 같은 창(GamePicker → 설정 창, 사다리는 사다리 창)
-  const [gameOpen, setGameOpen] = useState(null); // 'pick' | 게임 종류 | 'ladder'
   // 못 읽었으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기).
   useScreenFail(open && problem ? failureText(t, problem) : '', () => load(history?.before ?? null));
-  const newGame = canPost && <button type="button" className="h3-action" onClick={() => setGameOpen('pick')}><Icon.Game size={14} />{t('chat.desk.newGame')}</button>;
   return <section id="info-activities" className="fold">
-    <FoldHead id="info-activities" label={t('room.info.collection')} open={open} onToggle={onToggle} summary={summary} action={newGame} />
-    {gameOpen === 'pick' && <GamePicker roomId={roomId} dm={!!dm} onClose={() => setGameOpen(null)} onPick={(type) => setGameOpen(type)} />}
-    {gameOpen === 'ladder' && <LadderDialog roomId={roomId} dm={!!dm} members={members} me={me} onToast={onToast} onClose={() => setGameOpen(null)} />}
-    {gameOpen && gameOpen !== 'pick' && gameOpen !== 'ladder' && <GameSetupDialog roomId={roomId} type={gameOpen} members={members} me={me} dm={!!dm} onToast={onToast} onBack={() => setGameOpen('pick')} onClose={() => setGameOpen(null)} />}
+    <FoldHead id="info-activities" label={t('room.info.collection')} open={open} onToggle={onToggle} summary={summary} />
     {open && <div id="info-activities-body" aria-busy={loading}>
       {!items.length && <p className="section-empty">{loading ? <LoadingText text={t('room.info.collectionLoading')} /> : problem ? t('misc.notice.notLoaded') : t('room.info.collectionNone')}</p>}
       {items.length > 0 && <ul className="artifact-list shelf-list">{items.map(item => item.kind === 'game' ? <GameShelfRow key={item.id} item={item} meId={meId} nameOf={nameOf} onOpen={openMessage} /> : (

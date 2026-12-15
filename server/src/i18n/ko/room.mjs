@@ -102,7 +102,7 @@ export default {
     jump: '구역 바로 가기',
     guide: '봇 지침',
     guideNone: '아직 없어요.',
-    guideStart: '채널 목표·문서·링크를 추가하면 작업 공간에서 참고할 수 있어요.',
+    guideStart: '목표·문서·링크를 올리면 작업 공간이 참고해요.',
     upload: '올리기',
     members: '구성원',
     online: '접속 중 {n}명',
