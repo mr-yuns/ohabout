@@ -90,3 +90,8 @@ test('입장 인사·매크로 설명은 자연스러운 두 문장(" / 매크�
   assert.doesNotMatch(en('room.bot.intro'), /answers \/ macros/);
   assert.match(en('room.bot.intro'), /macros you call with \/\.$/);
 });
+
+test('답 끝 "파일 N개를 바꿨어요" 줄의 [검토]는 회색 글이 아니라 강조색 링크', () => {
+  assert.match(read('../src/ui/review.css'), /\.ai-changed-go \{[^}]*color: var\(--accent-ink\); font-weight: 500; \}/);
+  assert.match(css, /\.ai-cut, \.ai-tag-line \{[^}]*color: var\(--sub\); \}/, '앞 설명 글은 회색 그대로');
+});

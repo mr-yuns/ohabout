@@ -58,4 +58,4 @@
 .rv-tray-count .chev, .rv-tray-count svg:last-child { color: var(--muted); }
 .rv-tray-count svg:last-child:not(.open) { transform: rotate(180deg); }
 .ai-changed { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ai-changed-go { min-height: var(--tap); margin: -8px 0; padding-block: 0; font-size: var(--fs-sm); }
+.ai-changed-go { min-height: var(--tap); margin: -8px 0; padding-block: 0; font-size: var(--fs-sm); color: var(--accent-ink); font-weight: 500; } /* [검토]는 줄 안 동작 링크: 회색 설명 글과 갈리게 강조색 500(글자 단추 규칙, 점검 PX-016) */
