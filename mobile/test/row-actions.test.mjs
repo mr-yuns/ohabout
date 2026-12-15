@@ -142,3 +142,18 @@ test('연결: 채널·DM 탭과 보관한 채널 줄, 에이전트 탭 줄이 �
   assert.match(run, /e\?\.code !== 'last_member'/);
   assert.match(run, /e\?\.code !== 'has_members'/);
 });
+
+test('Q3(소유자 결정): 길게 누르기 시트는 모든 동작의 길 — 밀기 칸에 있는 동작도 시트에 그대로', () => {
+  const muted = { ...mine, muted: true, favorite: true };
+  for (const info of [channel, mine, muted, alone, dm, archived]) {
+    const list = ids(roomSheetItems(info, me).filter((x) => !x.sep));
+    const { lead, trail } = roomSwipe(info, me);
+    for (const a of [...lead, ...trail]) assert.ok(list.includes(a.id), `${info.id}: ${a.id}`);
+  }
+  for (const row of [{ key: 'k', ai: 'claude', unread: true }, { key: 'p', ai: 'codex', pinned: true }]) {
+    const list = ids(taskSheetItems(row).items.filter((x) => !x.sep));
+    const { lead, trail } = taskSwipe(row);
+    for (const a of [...lead, ...trail]) assert.ok(list.includes(a.id), `${row.key}: ${a.id}`);
+    assert.deepEqual(list, TASK_SHEET_IDS.filter((id) => list.includes(id)), '시트 차례는 그대로');
+  }
+});
