@@ -91,3 +91,11 @@ test('일찍 접히는 글·붙은 칸 없음: 승인 카드 제목, 빈 화면 
 test('시트 안 작은 머리글(sheet-label)은 문단 기본 여백 없이: 시트 제목 아래 빈 줄이 생기지 않게', () => {
   assert.match(rule(read('../src/ui/rowActions.css'), '.sheet-label'), /^ margin: 0; padding: 8px 8px 4px;/);
 });
+
+test('알림 화면: 판정·질문 줄도 앞 아이콘 자리와 나눔선 하나(스레드·에이전트 줄과 같은 왼쪽 끝)', () => {
+  assert.match(read('../src/ui/Activity.jsx'), /<article className="activity-work">\s*<KindIcon icon=\{question \? 'Question' : 'CheckAll'\} tone=\{question \? 'accent' : 'warn'\} \/>/);
+  const css = read('../src/ui/activity.css');
+  assert.match(css, /\.activity-feed \.section-body > \* \+ \.activity-work \{ border-top: 0; \}/, 'mobile.css 의 줄 위 테두리와 두 겹이 되지 않게');
+  assert.match(css, /\.activity-feed \.section-body > \* \+ \.activity-work::before \{ left: 68px; right: 20px; \}/);
+  assert.doesNotMatch(css, /\.activity-work \+ \.activity-work::before/);
+});

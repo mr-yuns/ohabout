@@ -25,8 +25,10 @@
 .activity-feed .kind-icon { width: 36px; height: 36px; }
 .activity-feed .note-row { position: relative; min-height: 56px; padding: 12px var(--gut); gap: 12px; border-bottom: 0; }
 .activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--gut) + 48px); border-top: .5px solid var(--sep); }
-.activity-work { position: relative; border-bottom: 0; }
-.activity-work + .activity-work::before { content: ''; position: absolute; top: 0; right: 0; left: var(--gut); border-top: .5px solid var(--sep); }
+/* 판정·질문 줄도 다른 줄과 같은 나눔선 하나(앞 아이콘 뒤 글 자리부터). 줄 위 테두리(mobile.css)까지 그리면 두 겹이었어요 */
+.activity-work { position: relative; gap: 12px; border-bottom: 0; }
+.activity-feed .section-body > * + .activity-work { border-top: 0; }
+.activity-feed .section-body > * + .activity-work::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--gut) + 48px); border-top: .5px solid var(--sep); }
 .activity-feed .section-title { padding-top: 8px; }
 .activity-feed .activity-manage .section-body { border: 0; }
 .activity-feed .activity-manage .section-title { padding: 0 16px 8px; }
@@ -61,7 +63,7 @@
 .activity-feed .section-foot { padding: 8px 16px 16px; }
 .activity-feed .note-row, .activity-work { padding-inline: 16px; }
 .activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before { left: 68px; right: 20px; }
-.activity-work + .activity-work::before { left: 20px; right: 20px; }
+.activity-feed .section-body > * + .activity-work::before { left: 68px; right: 20px; }
 .activity-feed .big-title { margin-bottom: 8px; }
 .turn-when { display: inline-flex; align-items: center; gap: 4px; }
 

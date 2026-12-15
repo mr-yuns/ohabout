@@ -175,7 +175,9 @@ function WorkItem({ kind, item, rooms = [], onOpen }) {
   const dm = rooms.some((r) => r.id === item.roomId && r.dm); // 다이렉트 메시지는 # 없이 상대 이름
   const sender = [item.roomTitle && (dm ? item.roomTitle : `# ${item.roomTitle}`), item.from || item.authorName].filter(Boolean).join(' · ');
   const open = (answer = false) => onOpen(item.roomId, { focusId: item.messageId, ...(answer ? { threadId: item.messageId, answering: true } : {}) });
+  // 앞 아이콘(판정 ✓✓·질문 ?)은 같은 카드의 다른 줄(스레드·에이전트)과 같은 자리라 글이 한 왼쪽 끝에 서요
   return <article className="activity-work">
+    <KindIcon icon={question ? 'Question' : 'CheckAll'} tone={question ? 'accent' : 'warn'} />
     <button type="button" className="activity-work-open" onClick={() => { haptic('tap'); open(); }}>
       <span className={`kind-chip ${question ? 'accent' : 'warn'}`}><Glyph size={13} sw={1.9} />{question ? t('mobile.home.question') : t('chat.msg.decision')}</span>
       <strong>{title}</strong>
