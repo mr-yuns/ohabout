@@ -185,7 +185,7 @@ test('.app 바로 아래 자식 순서: 막대 → 채팅 목록 → 에이전�
   assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   // 에이전트 책상은 감싸지 않고 늘 같은 div, 숨길 때는 hidden 만
-  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\}>/);
+  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\} data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요">/);
   // 채팅 책상은 주 창에서 늘 같은 요소(ErrorBoundary > ChatDesk)로 그리고 hidden 으로만 숨김
   assert.match(app, /const withChatDesk = \(live\) => \(config\.windowRoomId \? live : \(\n\s+<ErrorBoundary where="chat-desk"/);
   assert.match(app, /<ChatDesk strips=\{chatStrips\} spaceNameOf=\{[^}]*\}[^\n]*?online=\{connected \? online : null\} active=\{!!chatShown && !homeShown\} hidden=\{!view\.chat\}/);
@@ -246,7 +246,7 @@ test('작업 공간에 끌어 놓기: 숨은 종류의 목록 줄만 맡고, 가
   assert.match(veil, /border: 1\.5px dashed/);
   assert.doesNotMatch(veil, /--accent|--tray\)/);
   assert.match(src('src/components/ChatDesk.jsx'), /<section className="chat-desk" [^>]*data-drop-note="여기에는 채널과 다이렉트 메시지만 놓을 수 있어요"/);
-  assert.match(app, /<div className="home-workarea" data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요"/);
+  assert.match(app, /<div className="home-workarea" [^>]*data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요"/);
 });
 
 test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬과 보기 단추, 바꿀 때 글자만 겹쳐 흐리고 아래 내용만 올라옴', () => {

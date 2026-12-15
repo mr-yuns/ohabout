@@ -98,7 +98,7 @@
   content: attr(data-drop-note); position: absolute; z-index: 41; left: calc(50% - var(--gap-card, 8px) / 2); top: calc(50% - var(--gap-card, 8px) / 2); transform: translate(-50%, -50%);
   box-sizing: border-box; width: max-content; max-width: calc(100% - var(--gap-card, 8px) - 48px); padding: 6px 14px;
   border: 1px solid var(--rim); border-radius: var(--r-ctl); background: var(--bg); box-shadow: var(--shadow-pop);
-  color: var(--ink); font-size: var(--fs-ui); font-weight: 500; line-height: 1.4; text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
+  color: var(--ink); font-size: var(--fs-ui); font-weight: 500; line-height: var(--lh-ui); text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
 }
 .app > .chat-desk { position: relative; }
 
