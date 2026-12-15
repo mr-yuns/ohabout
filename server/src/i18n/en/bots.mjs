@@ -946,7 +946,7 @@ export default {
     repoPick: 'Select code repository',
     repoNote: 'With a code repository, each run makes fixes in a fresh working copy and goes as far as a review request. The running Mac is this Mac.',
     needPlatform: 'Select the platform the bot will use.',
-    rawAfter: 'After creating it, place it in a channel from Settings › Connections. In Settings › Triggers, select the channel for results and turn on the webhook.',
+    rawAfter: 'After creating it, place it in a channel with the service bot button in the channel header. In Settings › Triggers, select the channel for results and turn on the webhook.',
     createNote: 'After it is created, the bot asks about connections, triggers and where to place it in chat. Who can call it starts as {me}, and permissions start as {ask}.',
     room: {
       title: (p) => `Service bots in this ${p.dm ? 'direct message' : 'channel'}`,
@@ -1168,7 +1168,7 @@ export default {
     instructionPh: "What to do when woken by this trigger (the bot's purpose if empty)",
     result: 'Result',
     screenOnly: 'Bot screen only',
-    placeFirst: 'Results can only be posted where the bot is placed. Place it first in Settings › Connections.',
+    placeFirst: 'Results can only be posted where the bot is placed. Place it first with the service bot button in a channel header.',
     alsoReply: 'Also reply to the source',
     confirmFirst: 'I confirm before it replies',
     confirmWhy: "So the bot's memory and instructions don't leak into replies to runs someone else started, I review before it is sent",
