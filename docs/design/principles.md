@@ -36,7 +36,7 @@ Oh! About의 맥 앱과 휴대폰 앱이 같은 앱으로 보이고, 화면마�
 - 색·그림자·둥글기·움직임 토큰은 `app/src/theme/tokens.css` 하나이고 맥과 휴대폰이 같이 읽습니다. 밝게는 `:root`, 어둡게는 `:root[data-theme="dark"]` 이며 `light-dark()` 는 쓰지 않습니다(휴대폰 iOS 16 의 Safari 가 읽지 못합니다). 맥은 `main.jsx` 가 화면 밝기를 보고 `data-theme` 을 붙이고, 휴대폰은 `ui/theme.js` 가 붙입니다.
 - 다른 CSS 의 `:root` 에는 색 변수를 두지 않습니다(`test/cssTokens.test.mjs`). 예외는 폰 고유 파생값(color-mix·아이콘 data URI)으로, `mobile.css` 의 `:root` 에만 둘 수 있습니다(`mobile/test/css-tokens.test.mjs`).
 - iOS 16.0·16.1 은 `color-mix()` 를 읽지 못합니다(16.2 부터). 그래서 `color-mix()` 로 만든 변수(`--accent-soft` 등, 폰의 `--fill`·`--sep`·`--bar-bg` 등)는 `tokens.css`·`mobile.css` 끝의 `@supports not (color: color-mix(in srgb, red, red))` 블록이 같은 값을 고정색으로 다시 정합니다(기본 파랑 기준). 새 `color-mix()` 변수를 더하면 이 블록에도 더합니다. 글자 크기·간격·단추 높이는 맥은 px, 휴대폰은 rem 이라 각자의 CSS 에 둡니다.
-- 창 바탕(`--tray`)은 단색입니다. 밝게는 흰색 `#ffffff`(카드·목록·입력창과 같은 흰색, 2026-12 흰 바탕 개편), 어둡게는 흑연색 `#0b0d12` 입니다. 빛 번짐(`--aurora-img`)은 로그인·처음 설정 화면에만 겹칩니다.
+- 창 바탕(`--tray`)은 단색입니다. 밝게는 흰색 `#ffffff`(카드·목록·입력창과 같은 흰색, 2026-12 흰 바탕 개편), 어둡게는 흑연색 `#0b0d12` 입니다. 로그인·가입·시작 화면도 같은 단색이고, 빛 번짐(`--aurora-img`)을 겹치는 화면은 없습니다(2026-12 r7 소유자 결정).
 - 밝은 화면에서 흰 판끼리는 1px 가는 선(`--rim`, 잉크 11%: 1배 화면에서도 또렷한 Claude iOS 정도의 선)과 옅은 그림자로만 나뉩니다. 흰 받침·흰 빛 테두리는 흰 바탕 위에서 보이지 않으므로, 창 바탕·유리 판 위의 고른 칸(목록 줄·묶음 칩·막대 단추·설정 목차)은 옅은 회색 채움(`--tray-on` · `--glass-on`, 밝게는 `--side-on`)으로, 위 막대 칸을 가리킬 때는 `--glass-hover` 로 표시합니다. 어둡게는 예전처럼 카드색 받침과 가는 고리입니다.
 - 둥글기는 `--r-chrome 999 · panel 20 · card 16 · ctl 10 · chip 6 · key 4`. 옛 `--r-sm`~`--r-xxl` 은 이 값의 별칭이라 점차 줄입니다(폰은 `--r-sm` 10 · `--r-md` 12). 글자 굵기는 400·500·600 만 쓰고 `b`·`strong`·제목·`th` 의 기본도 600 입니다.
 - 글꼴은 Pretendard 가변 글꼴(SIL OFL 1.1)을 앱에 넣어 씁니다.
