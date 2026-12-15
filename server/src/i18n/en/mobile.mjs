@@ -661,6 +661,7 @@ export default {
     removeLabel: 'Remove {name} from this device',
     removeAsk: 'Remove {name} from this device?',
     removeNote: 'To use it again, sign in with your email and password.',
+    forget: 'Remove',
     needEmail: 'Enter your email.',
     needTemp: 'Enter your temporary password.',
     needNew: 'Enter a new password.',

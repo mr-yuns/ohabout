@@ -180,3 +180,20 @@ test('B9 찾기·알림·작업 공간 시트·답 동작: 최근 검색 먼저,
   assert.match(parts, /useScreenFail\(s\.problem && !offline \? s\.problem : '', s\.load\);/);
   assert.doesNotMatch(parts, /<ErrorState/);
 });
+
+test('B9 로그인: 칸은 카드 없이 화면 폭, 서버에 닿지 못하면 맨 위 안내 띠(↻), 저장한 계정은 밀어서 빼기', () => {
+  const src = read('../src/ui/Auth.jsx');
+  const css = read('../src/ui/authm.css');
+  assert.doesNotMatch(src, /as="form"/);
+  assert.doesNotMatch(css, /\.m-card\.form|\.m-card \.hint|\.m-savedx|\.m-retry/);
+  // 서버에 닿지 못함: 칸 아래 빨간 줄·[다시 시도] 대신 앱 안과 같은 띠(AppNotice) + ↻ 는 지금 칸 값으로 다시 보내기
+  assert.match(src, /<Scr notice=\{far \? <AppNotice notice=\{\{ kind: 'conn', tone: 'warn', text: far\.text \}\} onRefresh=\{far\.retry\} icon=\{<Icon\.Refresh size=\{18\} \/>\} \/> : null\}>/);
+  assert.match(src, /onFar\(unreachable \? \{ text: errorText\(err\), retry: \(\) => again\.current\(\{ preventDefault\(\) \{\} \}\) \} : null\);/);
+  assert.doesNotMatch(src, /setRetry|onRetry=\{retry/);
+  assert.match(src, /function Err\(\{ children, id \}\)/);
+  assert.match(css, /\.m-auth > \.app-notice \{[^}]*min-height: calc\(40px \+ var\(--top\)\);/);
+  // 저장한 계정: › · × 없이, 줄 누르기 = 그 계정으로, 왼쪽 밀기(가득 밀기도) = 빼기 묻기
+  assert.match(src, /const FORGET = \[\{ id: 'forget', icon: 'Trash', tone: 'neutral', label: 'mobile\.auth\.forget' \}\];/);
+  assert.match(src, /<SwipeRow key=\{a\.key\} id=\{`account:\$\{a\.key\}`\} className="m-savedrow saved-account" trail=\{FORGET\} onAct=\{\(\) => setForgetting\(a\)\}/);
+  assert.doesNotMatch(src, /m-savedx|className="chev"/);
+});

@@ -21,10 +21,11 @@
 .m-auth .grow { flex: 1; min-height: 16px; }
 .m-auth .alt { text-align: center; font-size: var(--fs-base); color: var(--sub); margin: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: 4px; }
 
-/* 유리 카드(폼·저장된 계정·사람 줄·안내) */
+/* 유리 카드(승인 대기 단계·연결 화면). 로그인·가입 칸은 카드 없이 화면 폭으로(B9) */
 .m-card { border-radius: var(--r-panel); padding: 16px; flex: none; }
-.m-card.form { padding-bottom: 8px; }
-.m-card .hint { align-self: center; font-size: var(--fs-md); color: var(--muted); margin: -12px 0 10px; text-align: center; }
+/* 서버에 닿지 못함: 앱 안과 같은 맨 위 안내 띠(AppNotice, mobile.css .app > .app-notice 와 같은 자리·크기) */
+.m-auth > .app-notice { flex: none; min-height: calc(40px + var(--top)); margin: calc(-8px - var(--top)) -16px 8px; padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-md); }
+.m-auth > .app-notice .app-notice-refresh { width: var(--tap); height: 40px; }
 
 /* 표지: 앱 아이콘과 같은 검은 칸 흰 표지(brand.jsx) */
 .m-brand { width: 76px; height: 76px; flex: none; display: block; }
@@ -80,14 +81,12 @@
 .m-auth .code-cell { flex: 1; min-width: 0; width: auto; height: 58px; border-radius: var(--r-card); font-family: var(--font); font-size: var(--fs-screen); font-variant-numeric: tabular-nums; }
 .m-auth .code-input.long .code-cells { gap: 4px; } .m-auth .code-input.long .code-cell { font-size: var(--fs-screen); border-radius: var(--r-md); }
 .m-coderow { display: flex; align-items: center; justify-content: flex-end; gap: 4px 12px; flex-wrap: wrap; }
-/* 저장된 계정: 폼 아래 머리글 + 유리 카드 */
+/* 저장된 계정: 폼 위 머리글 + 유리 목록(줄을 누르면 그 계정으로, 왼쪽으로 밀면 빼기 — SwipeRow) */
 .m-savedttl { margin: 16px 8px 8px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); } /* 오로라 바탕 위 4.5:1 */
-.m-saved { border-radius: var(--r-panel); overflow: hidden; padding: 0; } .m-saved button { width: 100%; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 0 0 0 12px; text-align: left; position: relative; min-height: 60px; color: var(--ink); font: inherit; }
+.m-saved { list-style: none; margin: 0; border-radius: var(--r-panel); overflow: hidden; padding: 0; } .m-saved .row-body > button { width: 100%; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; position: relative; min-height: 60px; color: var(--ink); font: inherit; }
 .m-saved .tx { flex: 1; min-width: 0; } .m-saved b { display: block; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .m-saved small { display: block; font-size: var(--fs-md); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-saved .chev { color: var(--muted); }
-.m-savedrow { display: flex; align-items: center; position: relative; } .m-savedrow + .m-savedrow { border-top: 1px solid var(--line); }
-.m-savedrow:active { background: var(--press); }
-.m-saved .m-savedrow > button:first-child { flex: 1; min-width: 0; } .m-saved .m-savedx { width: 44px; height: 44px; min-height: 44px; flex: none; padding: 0; border-radius: var(--r-ctl); justify-content: center; color: var(--muted); } /* 아이콘 단추(.icon-btn)와 같은 둥글기 */
+.m-savedrow + .m-savedrow { border-top: 1px solid var(--line); }
+.m-savedrow .row-body:active { background: var(--press); }
 .m-person { border-radius: var(--r-panel); padding: 12px 16px; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
 .m-person .tx { flex: 1; min-width: 0; } .m-person .tx b { display: block; font-size: var(--fs-lg); font-weight: 600; } .m-person .tx small { display: block; font-size: var(--fs-md); color: var(--muted); }
 .m-auth .avatar, .m-center .avatar { width: 40px; height: 40px; border-radius: 50%; /* 사람 얼굴은 어디서나 원(채널·워크스페이스만 둥근 네모, 점검 PX-041) */ display: grid; place-items: center; font-size: var(--fs-lg); font-weight: 600; flex: none; }
@@ -96,7 +95,7 @@
 .m-auth .tone3, .m-center .tone3 { background: var(--t3-bg); color: var(--t3-ink); } .m-auth .tone4, .m-center .tone4 { background: var(--t4-bg); color: var(--t4-ink); } .m-auth .tone5, .m-center .tone5 { background: var(--t5-bg); color: var(--t5-ink); }
 .m-authinfo { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 16px; border-radius: var(--r-panel); font-size: var(--fs-body); line-height: var(--lh-body); margin: 0 0 12px; flex: none; }
 .m-authinfo.row { flex-direction: row; gap: 8px; } .m-authinfo.row svg { margin-top: 3px; color: var(--sub); }
-.m-auth .service-links { justify-content: center; gap: 0 16px; padding-top: 12px; flex: none; } .m-auth .service-links a { color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; padding: 0; min-height: 44px; display: inline-flex; align-items: center; }
+.m-auth .service-links { justify-content: center; gap: 0 16px; padding-top: 12px; flex: none; } .m-auth .service-links a { color: var(--sub); font-size: var(--fs-md); font-weight: 500; padding: 0; min-height: 44px; display: inline-flex; align-items: center; }
 
 /* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 그만큼 아래를 비워, 입력칸과 단추가 키보드 위로 함께 올라옵니다. */
 html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
@@ -145,7 +144,6 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 
 /* WP4: 로그인 화면 정리(U-063·U-067·U-069·U-071·U-072) */
 .m-err .grow { flex: 1; min-width: 0; }
-.m-err .m-retry { flex: none; font-weight: 600; }
 /* 사용이 중지된 계정 오류 아래 [문의하기 ↗](Mac .au-contact): 오류 글 바로 아래 한 줄 */
 .m-err .m-contact { display: flex; width: fit-content; gap: 4px; align-items: center; min-height: 36px; font-size: var(--fs-sub); position: relative; }
 .m-err .m-contact::after { inset: -4px; left: -4px; width: auto; transform: none; } /* 보이는 높이 36, 누르는 칸 44 */

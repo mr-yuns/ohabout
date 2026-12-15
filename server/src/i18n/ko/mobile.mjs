@@ -662,6 +662,7 @@ export default {
     removeLabel: '{name} 계정을 이 기기에서 빼기',
     removeAsk: '{name} 계정을 이 기기에서 뺄까요?',
     removeNote: '다시 쓰려면 이메일과 비밀번호로 로그인하면 돼요.',
+    forget: '빼기',
     needEmail: '이메일을 입력해 주세요.',
     needTemp: '임시 비밀번호를 입력해 주세요.',
     needNew: '새 비밀번호를 입력해 주세요.',

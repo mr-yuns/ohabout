@@ -1,6 +1,8 @@
 // 로그인 전 화면: 로그인, 가입(가입 정보 → 인증번호, Mac 과 같은 두 단계), 승인 대기, 임시 비밀번호로 새 비밀번호 정하기, 비밀번호 재설정, 이 폰에 로그인한 계정.
 import React, { useEffect, useRef, useState } from 'react';
-import { Aurora, Busy, CodeInput, ConfirmSheet, GlassPanel, errorText, haptic, usePull } from './parts.jsx';
+import { Aurora, Busy, CodeInput, ConfirmSheet, GlassPanel, Icon, errorText, haptic, usePull } from './parts.jsx';
+import AppNotice from '@app/components/AppNotice.jsx';
+import { SwipeRow } from './SwipeRow.jsx';
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
 import { Ico, Match, Meter, Steps, SUPPORT_PATH } from '@app/components/authParts.jsx';
 import { PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
@@ -18,12 +20,13 @@ const SWITCH_FAIL = { expired: 'nav.app.acctExpired', locked: 'mobile.auth.switc
 export const MSpin = () => <i className="spin md" aria-hidden="true" />;
 const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) % 6, 0);
 
-// 로그인 전 한 화면의 틀: 오로라 바탕 한 번 + 위 줄(뒤로 단추·단계, 선택) + 내용
-function Scr({ back, onBack, backDisabled, step, children }) {
+// 로그인 전 한 화면의 틀: 오로라 바탕 한 번 + 맨 위 안내 띠(notice, 선택) + 위 줄(뒤로 단추·단계, 선택) + 내용
+function Scr({ back, onBack, backDisabled, step, notice = null, children }) {
   const { t } = useT();
   return (
     <main className="m-auth">
       <Aurora />
+      {notice}
       {back ? <div className="top"><button type="button" className="icon-btn m-backb" data-back aria-label={t('mobile.parts.back')} disabled={backDisabled} onClick={onBack}><Ico n="back" s={22} /></button>{step || null}</div> : null}
       {children}
     </main>
@@ -31,11 +34,10 @@ function Scr({ back, onBack, backDisabled, step, children }) {
 }
 const Fld = ({ label, children }) => <label className="m-fld"><span>{label}</span>{children}</label>;
 const Step = ({ k, n, t }) => <div className="step"><span>{t}</span><span className="bars" aria-hidden="true">{Array.from({ length: n }, (_, i) => <i key={i} className={i < k ? 'on' : ''} />)}</span></div>;
-function Err({ children, id, onRetry }) {
-  const { t } = useT();
-  return <p className="m-err" role="alert" id={id}><Ico n="info" s={16} /><span className="grow">{children}</span>{onRetry ? <button type="button" className="m-link m-retry" onClick={onRetry}>{t('common.retry')}</button> : null}</p>;
+function Err({ children, id }) {
+  return <p className="m-err" role="alert" id={id}><Ico n="info" s={16} /><span className="grow">{children}</span></p>;
 }
-// 서버에 닿지 못한 오류는 [다시 시도]로 같은 요청을 한 번 더 보내요(Mac 로그인과 같음).
+// 서버에 닿지 못한 오류는 칸 아래가 아니라 화면 맨 위 안내 띠(앱 안의 AppNotice 와 같은 모양)로 알리고, ↻ 로 같은 요청을 한 번 더 보내요.
 const RETRYABLE = ['offline', 'server_busy', 'not_room_server'];
 const Go = ({ busy, busyText, children, ...rest }) => <button type="submit" className={`btn primary lg wide${busy ? ' busy' : ''}`} {...rest}>{busy ? <><MSpin />{busyText}</> : children}</button>;
 // 비밀번호 칸 + 오른쪽 보기 단추(44pt). 보기 상태는 칸마다 따로예요.
@@ -85,7 +87,8 @@ function useResendWindow(email) {
   return [wait, markSent];
 }
 
-/** 이 폰에 로그인해 둔 다른 계정(계정 전환으로 세워 둔 것): 누르면 비밀번호 없이 그 계정으로 */
+/** 이 폰에 로그인해 둔 다른 계정(계정 전환으로 세워 둔 것): 줄을 누르면 비밀번호 없이 그 계정으로, 왼쪽으로 밀면 이 폰에서 빼기 */
+const FORGET = [{ id: 'forget', icon: 'Trash', tone: 'neutral', label: 'mobile.auth.forget' }];
 function SavedAccounts({ room, setProblem, setEmail }) {
   const { t } = useT();
   const [list, setList] = useState([]);
@@ -102,17 +105,19 @@ function SavedAccounts({ room, setProblem, setEmail }) {
   return (
     <div className="saved-accounts">
       <div className="m-savedttl field-label">{t('mobile.auth.savedTitle')}</div>
-      <GlassPanel tier="strong" className="m-saved">
-        {list.map((a) => (
-          <div key={a.key} className="m-savedrow saved-account">
-            <Busy className="saved-account-pick" onClick={() => pick(a)} onError={(e) => setProblem(errorText(e))} aria-label={t('auth.saved.switchTo', { name: a.name || a.email })}>
-              <span className={`avatar tone${a.tone ?? toneOf(a.userId ?? a.key)}`}>{String(a.name || a.email)[0].toUpperCase()}</span>
-              <span className="tx"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
-              {expired[a.key] ? <span className="chip warn" title={t('mobile.auth.switchLocked')}>{t('mobile.auth.relogin')}</span> : <span className="chev"><Ico n="chev" s={18} /></span>}
-            </Busy>
-            <button type="button" className="m-savedx saved-account-remove" onClick={() => { haptic('tap'); setForgetting(a); }} aria-label={t('mobile.auth.removeLabel', { name: a.name || a.email })}><Ico n="x" s={16} /></button>
-          </div>
-        ))}
+      <GlassPanel tier="strong" as="ul" className="m-saved">
+        {list.map((a) => {
+          const who = a.name || a.email;
+          return (
+            <SwipeRow key={a.key} id={`account:${a.key}`} className="m-savedrow saved-account" trail={FORGET} onAct={() => setForgetting(a)}
+              onMenu={() => setForgetting(a)} menuLabel={t('mobile.auth.removeLabel', { name: who })}>
+              <Busy className="saved-account-pick" onClick={() => pick(a)} onError={(e) => setProblem(errorText(e))} aria-label={t('auth.saved.switchTo', { name: who })}>
+                <span className={`avatar tone${a.tone ?? toneOf(a.userId ?? a.key)}`}>{String(who)[0].toUpperCase()}</span>
+                <span className="tx"><b className="saved-account-name">{who}</b><small className="saved-account-sub">{expired[a.key] ? t('mobile.auth.relogin') : a.email}</small></span>
+              </Busy>
+            </SwipeRow>
+          );
+        })}
       </GlassPanel>
       {/* 저장된 계정 빼기는 되돌릴 수 없어 한 번 묻고, 실패하면 화면 안내 줄에 알려요(점검 B-005). */}
       <ConfirmSheet open={!!forgetting} onClose={() => setForgetting(null)} title={forgetting ? t('mobile.auth.removeAsk', { name: forgetting.name || forgetting.email }) : ''}
@@ -142,11 +147,12 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   const [resetFrom, setResetFrom] = useState(''); // 임시 비밀번호로 로그인했으면 그 값(새 비밀번호 화면에서 다시 묻지 않음)
   const [health, setHealth] = useState(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [far, setFar] = useState(null); // 로그인 요청이 서버에 닿지 못함: { text, retry } → 화면 맨 위 안내 띠(↻)
   useEffect(() => {
     room.health().then(setHealth).catch(() => setHealth(null));
   }, [room]);
   const [pend, setPend] = useState(null); // 승인 대기 화면이 보여 줄 사람과 다시 확인에 쓸 로그인 정보 { email, name, password }
-  const go = (next) => { haptic('select'); setProblem(''); setPend((prior) => keepPending(prior, next)); if (next !== 'reset') setResetFrom(''); setMode(next); }; // 승인 대기를 떠나면 다시 확인에 쓰던 비밀번호를 메모리에서 지워요
+  const go = (next) => { haptic('select'); setProblem(''); setFar(null); setPend((prior) => keepPending(prior, next)); if (next !== 'reset') setResetFrom(''); setMode(next); }; // 승인 대기를 떠나면 다시 확인에 쓰던 비밀번호를 메모리에서 지워요
   const open = health?.signupApproval === false; // 승인 없이 바로 가입하는 서버
   const addingBack = useAddingBack(room);
   const deletion = deletionNotice ? (
@@ -154,7 +160,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   ) : null;
   if (mode === 'login') {
     return (
-      <Scr>
+      <Scr notice={far ? <AppNotice notice={{ kind: 'conn', tone: 'warn', text: far.text }} onRefresh={far.retry} icon={<Icon.Refresh size={18} />} /> : null}>
         <div className="head"><MBrand word />{addingBack ? <Busy className="m-link" onClick={async () => { const r = await room.switchTo(addingBack); clearAdding(); if (r.status !== 'ok') setProblem(t(SWITCH_FAIL[r.status] || SWITCH_FAIL.expired)); }} onError={(e) => setProblem(errorText(e))}>{t('mobile.auth.cancelAdd')}</Busy> : null}</div>
         {/* 다른 계정을 더하는 중이면 제목도 그 일로(점검 PX-046) */}
         <h1>{addingBack ? t('nav.rail.addAccount') : t('auth.login.loginTitle')}</h1><p className="lead">{addingBack ? t('mobile.me.addAccountSub') : t('auth.login.loginSub')}</p>
@@ -165,7 +171,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
         <SavedAccounts room={room} setProblem={setProblem} setEmail={setEmail} />
         {/* 로그인 전에 초대 링크로 들어왔으면: 로그인·가입한 뒤 그 채널에 바로 참여한다고 먼저 알려요(초대는 보호 저장소에 남아 있어요). */}
         {invited ? <GlassPanel tier="strong" as="p" className="m-authinfo row m-invited" role="status"><Ico n="userplus" s={16} /><span>{t('mobile.auth.invited')}</span></GlassPanel> : null}
-        <Login room={room} email={email} setEmail={setEmail} problem={problem} setProblem={setProblem}
+        <Login room={room} email={email} setEmail={setEmail} problem={problem} setProblem={setProblem} onFar={setFar}
           onForgot={() => go(health?.accountRecovery ? 'recovery' : 'admin')} onPending={(who) => { setPend(who); go('pending'); }} onReset={(temp) => { go('reset'); setResetFrom(temp || ''); }}
           signup={<p className="alt">{t('auth.login.firstTime')}<button type="button" className="m-link" onClick={() => go('signup')}>{t(open ? 'auth.login.signupBtn' : 'auth.login.applyTitle')}</button></p>} />
         <div className="grow" />
@@ -301,12 +307,11 @@ export function Pending({ room, who, onBack }) {
   );
 }
 
-function Login({ room, email, setEmail, problem, setProblem, onForgot, onPending, onReset, signup }) {
+function Login({ room, email, setEmail, problem, setProblem, onFar, onForgot, onPending, onReset, signup }) {
   const { t } = useT();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState(false);
-  const [retry, setRetry] = useState(false); // 서버에 닿지 못한 오류: [다시 시도]
   // 사용이 중지된 계정 오류 글(Mac 과 같음): 그 글이 보이는 동안만 아래에 [문의하기 ↗](공식 웹 페이지의 문의하기, 브라우저로)
   const [contactFor, setContactFor] = useState('');
   // 로그인 시도가 많아 막힘(Mac 로그인과 같음): 서버가 알려 준 남은 초로 막대와 [m:ss 뒤에 다시 시도] 단추를 그려요. 그 이메일에만 해당해요.
@@ -321,22 +326,26 @@ function Login({ room, email, setEmail, problem, setProblem, onForgot, onPending
     setBusy(true);
     setProblem('');
     setBad(false);
-    setRetry(false);
     try {
       await room.login(email, password);
       clearAdding();
     } catch (err) {
       haptic('bad');
-      if (err?.code === 'pending') onPending({ email: email.trim(), password, approvalBy: err.detail?.approvalBy, orgAdminCandidate: err.detail?.orgAdminCandidate === true });
+      const unreachable = RETRYABLE.includes(err?.code);
+      onFar(unreachable ? { text: errorText(err), retry: () => again.current({ preventDefault() {} }) } : null);
+      if (unreachable) setContactFor('');
+      else if (err?.code === 'pending') onPending({ email: email.trim(), password, approvalBy: err.detail?.approvalBy, orgAdminCandidate: err.detail?.orgAdminCandidate === true });
       else if (err?.code === 'must_change') onReset(password);
       else if (err?.code === 'locked' && Number(err.detail?.retryAfter) > 0) { const span = Number(err.detail.retryAfter) * 1000; setProblem(''); setLocked({ until: Date.now() + span, span, email: email.trim().toLowerCase() }); }
-      else { setProblem(errorText(err)); setContactFor(err?.code === 'disabled' ? errorText(err) : ''); setRetry(RETRYABLE.includes(err?.code)); setBad(!RETRYABLE.includes(err?.code)); }
+      else { setProblem(errorText(err)); setContactFor(err?.code === 'disabled' ? errorText(err) : ''); setBad(true); }
     } finally {
       setBusy(false);
     }
   };
+  const again = useRef(submit); // 띠의 ↻ 는 지금 칸 값으로 다시 보내요
+  again.current = submit;
   return (
-    <GlassPanel tier="strong" as="form" className={`m-card form flds${bad ? ' shake' : ''}`} data-form="login" noValidate onSubmit={submit} aria-label={t('auth.login.loginTitle')}>
+    <form className={`flds${bad ? ' shake' : ''}`} data-form="login" noValidate onSubmit={submit} aria-label={t('auth.login.loginTitle')}>
       <Fld label={t('account.profile.email')}><input className={`m-in${bad ? ' bad' : ''}`} type="email" autoComplete="username" inputMode="email" autoCapitalize="none" enterKeyHint="next" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></Fld>
       <div className="m-fld">
         <div className="m-lblrow"><label htmlFor="m-login-pw">{t('auth.login.password')}</label><button type="button" className="m-link" onClick={onForgot}>{t('auth.login.forgot')}</button></div>
@@ -348,12 +357,12 @@ function Login({ room, email, setEmail, problem, setProblem, onForgot, onPending
             <div className="drain"><i style={{ width: `${Math.max(0, Math.min(100, ((locked.until - Date.now()) / locked.span) * 100))}%` }} /></div></div>
         </div>
       ) : null}
-      {problem ? <Err onRetry={retry && !busy ? () => submit({ preventDefault() {} }) : undefined}>{problem}
+      {problem ? <Err>{problem}
         {contactFor && contactFor === problem ? <button type="button" className="m-link m-contact" onClick={() => { haptic('tap'); window.room.openExternal(PUBLIC_SITE_ORIGIN + SUPPORT_PATH); }}>{t('auth.login.contact')}<Ico n="out" s={14} /></button> : null}</Err> : null}
       <Go busy={busy} busyText={t('auth.login.loggingIn')} disabled={busy || !!locked}>{locked ? t('auth.login.retryIn', { time: `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, '0')}` }) : t('auth.login.login')}</Go>
       {busy ? <p className="m-note" role="status" style={{ textAlign: 'center', margin: '-4px 0 0' }}>{t('mobile.auth.loginSlow')}</p> : null}
       {signup}
-    </GlassPanel>
+    </form>
   );
 }
 
@@ -426,7 +435,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
     <Scr back onBack={onBack} step={needCode ? <Step k={1} n={total} t={t('auth.login.stepOf', { n: 1, total })} /> : null}>
       <h1>{t(open ? 'auth.login.signupBtn' : 'auth.login.applyTitle')}</h1><p className="lead">{sub}</p>
       {invited ? <GlassPanel tier="strong" as="p" className="m-authinfo row m-invited" role="status"><Ico n="userplus" s={16} /><span>{t('mobile.auth.invited')}</span></GlassPanel> : null}
-      <GlassPanel tier="strong" as="form" className={`m-card flds${problem ? ' shake' : ''}`} noValidate onSubmit={info}>
+      <form className={`flds${problem ? ' shake' : ''}`} noValidate onSubmit={info}>
         <Fld label={t('account.profile.email')}><input className="m-in" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" placeholder="name@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setProblem(''); }}
           onBlur={() => { if (email.trim() && !EMAIL.test(email.trim())) setProblem(t('errors.bad_email')); }} required /></Fld>
         <Fld label={t('auth.login.name')}><input className="m-in" autoComplete="name" placeholder={t('auth.login.name')} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} required /></Fld>
@@ -435,20 +444,20 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
         <Fld label={t('auth.pwConfirm')}><Pw autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required /><Match a={password} b={again} /></Fld>
         {problem ? <Err>{problem}</Err> : needCode ? <p className="m-note" style={{ margin: '-4px 2px 0' }}>{t('mobile.auth.nextStep')}</p> : null}
         <Go busy={sending || busy} busyText={needCode ? t('auth.recovery.sending') : t('auth.login.signingUp')} disabled={!email || sending || busy}>{needCode ? t('auth.getCode') : action}</Go>
-      </GlassPanel>
+      </form>
       <p className="alt" style={{ marginTop: 14 }}>{t('auth.login.haveAccount')}<button type="button" className="m-link" onClick={onBack}>{t('auth.login.login')}</button></p>
     </Scr>
   );
   return (
     <Scr back onBack={() => { setStep(1); setProblem(''); }} step={<Step k={2} n={total} t={t('auth.login.stepOf', { n: 2, total })} />}>
       <h1>{t('auth.login.checkTitle')}</h1><p className="lead">{t('mobile.auth.codeLead')} <b>{email}</b></p>
-      <GlassPanel tier="strong" as="form" className={`m-card flds${problem ? ' shake' : ''}`} noValidate onSubmit={codeSubmit}>
+      <form className={`flds${problem ? ' shake' : ''}`} noValidate onSubmit={codeSubmit}>
         <Code n={6} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label={t('mobile.auth.code6Label')} bad={!!problem}
           resend={<Busy className="m-link" disabled={wait > 0} onClick={send} onError={(e) => setProblem(errorText(e))}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</Busy>} />
         {problem ? <Err>{problem}</Err> : null}
         <Go busy={busy} busyText={t('auth.login.signingUp')} disabled={busy || code.length !== 6}>{action}</Go>
         <p className="m-note" style={{ marginTop: -4, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>
-      </GlassPanel>
+      </form>
       {/* 앞 단계로 돌아가는 링크는 로그인 전 화면 어디서나 카드 밖 가운데 한 자리(점검 PX-043) */}
       <button type="button" className="btn lg" style={{ alignSelf: 'center', marginTop: 10 }} onClick={() => { setStep(1); setProblem(''); }}>{t('auth.changeEmail')}</button>
     </Scr>
@@ -478,14 +487,14 @@ export function Reset({ room, email: initial, temp: given = '', health, problem,
   return (
     <Scr back onBack={onBack}>
       <h1>{t('auth.login.resetTitle')}</h1><p className="lead">{t(knownTemp ? 'auth.login.resetSub' : 'mobile.auth.resetLead')}</p>
-      <GlassPanel tier="strong" as="form" className="m-card flds" noValidate onSubmit={submit}>
+      <form className="flds" noValidate onSubmit={submit}>
         {knownEmail ? null : <Fld label={t('account.profile.email')}><input className="m-in" type="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} /></Fld>}
         {knownTemp ? null : <Fld label={t('mobile.auth.tempPw')}><Pw autoComplete="current-password" value={temp} onChange={(e) => setTemp(e.target.value)} /></Fld>}
         <Fld label={t('auth.newPassword')}><Pw autoComplete="new-password" placeholder={t('auth.pwMinPh', { n: min })} value={next} onChange={(e) => setNext(e.target.value)} /><Meter pw={next} min={min} /></Fld>
         <Fld label={t('auth.pwConfirm')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /><Match a={next} b={again} /></Fld>
         {problem ? <Err>{problem}</Err> : null}
         <Go busy={busy} busyText={t('auth.recovery.processing')} disabled={busy}>{t('auth.recovery.loginNewPw')}</Go>
-      </GlassPanel>
+      </form>
       <button type="button" className="btn lg" style={{ alignSelf: 'center', marginTop: 10 }} onClick={onBack}>{t('auth.toLogin')}</button>
       <p className="m-note" style={{ textAlign: 'center', margin: '0 10px' }}>{t('auth.login.resetWarn')}</p>
     </Scr>
@@ -558,18 +567,18 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         <label className="m-ack m-nodevice"><input type="checkbox" checked={accountOnly} disabled={busy} onChange={(e) => { haptic('select'); setAccountOnly(e.target.checked); }} /><span>{t('auth.recovery.noDevice')}</span></label>
       ) : null}
       {accountOnly ? <p className="m-note">{t('auth.recovery.accountOnlyWarn')}</p> : null}
-      <GlassPanel tier="strong" as="form" className="m-card flds" noValidate onSubmit={request} aria-busy={busy}>
+      <form className="flds" noValidate onSubmit={request} aria-busy={busy}>
         <Fld label={t('auth.recovery.email')}><input className="m-in" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} required /></Fld>
         {problem ? <Err>{problem}</Err> : <p className="m-note" style={{ margin: '-4px 2px 0' }}>{t(trustedDeviceRecovery ? 'mobile.auth.reachDevice' : 'mobile.auth.reach')}</p>}
         <Go busy={busy} busyText={t('room.dlg.requesting')} disabled={busy || !email.trim()}>{t('mobile.auth.getNumber')}</Go>
-      </GlassPanel>
+      </form>
       <button type="button" className="btn lg" style={{ alignSelf: 'center', marginTop: 10 }} disabled={busy} onClick={onBack}>{t('auth.toLogin')}</button>
     </Scr>
   );
   return (
     <Scr back onBack={restart} backDisabled={busy || device.pending}>
       <h1>{t('auth.login.resetTitle')}</h1><p className="lead">{t('auth.recovery.codeHelp')} <b>{sentTo}</b></p>
-      <GlassPanel tier="strong" as="form" className="m-card flds" noValidate onSubmit={submit} aria-busy={busy}>
+      <form className="flds" noValidate onSubmit={submit} aria-busy={busy}>
         {fieldsLocked ? null : <Code n={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label={t('mobile.auth.code8Label')} bad={!!problem && code.length < 8}
           resend={<button type="button" className="m-link" disabled={busy || wait > 0} onClick={() => request()}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button>} />}
         <Fld label={t('auth.newPassword')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" minLength={min} placeholder={t('auth.pwMinPh', { n: min })} value={next} onChange={(e) => setNext(e.target.value)} disabled={fieldsLocked} required />{fieldsLocked ? null : <Meter pw={next} min={min} />}</Fld>
@@ -583,7 +592,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         {device.pending ? <button type="button" className="btn lg" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => { device.clear(); setProblem(''); }}>{t('auth.recovery.cancelRequest')}</button>
           : trustedDeviceRecovery && <button type="button" className="btn lg" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => setAccountOnly(!accountOnly)}>{t(accountOnly ? 'auth.recovery.useDevice' : 'auth.recovery.noDevice')}</button>}
         <p className="m-note" style={{ marginTop: -4, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>
-      </GlassPanel>
+      </form>
       <button type="button" className="btn lg" style={{ alignSelf: 'center', marginTop: 8 }} disabled={busy || device.pending} onClick={restart}>{t('auth.changeEmail')}</button>
       <ConfirmSheet open={ask} onClose={() => setAsk(false)} title={t('auth.recovery.askTitle')} note={t('auth.recovery.askDesc', { email: sentTo })}
         confirm={t('auth.recovery.resetBtn')} disabled={!acked} onConfirm={() => { setAsk(false); return submit(null, true); }}>

@@ -174,14 +174,15 @@ test('촬영 도구: 장면 칸 safeArea 로 장면마다 안전 영역을 고�
   assert.match(shot, /failed\+\+; if \(!opt\.auth\) await steps\(RESET_STEPS\)/, '실패한 장면이 열어 둔 시트도 닫음');
 });
 
-test('로그인(글라스 시안): 폼은 유리 카드, 비밀번호 보기 단추, 잊었나요는 비밀번호 라벨 옆, 저장된 계정은 폼 위, 표지는 검은 칸', () => {
+test('로그인(글라스 시안 → B9): 칸은 카드 없이 화면 폭, 비밀번호 보기 단추, 잊었나요는 비밀번호 라벨 옆, 저장된 계정은 폼 위, 표지는 검은 칸', () => {
   const src = read('src/ui/Auth.jsx');
-  assert.match(src, /<GlassPanel tier="strong" as="form" className=\{`m-card form flds/);
+  assert.match(src, /<form className=\{`flds\$\{bad \? ' shake' : ''\}`\} data-form="login"/);
+  assert.doesNotMatch(src, /as="form"/, '가입·재설정 칸도 카드 없이');
   assert.match(src, /aria-label=\{t\(show \? 'auth\.hidePw' : 'auth\.showPw'\)\} aria-pressed=\{show\}/, '보기 단추는 이름과 눌림 상태를 가짐');
   assert.match(src, /<div className="m-lblrow"><label htmlFor="m-login-pw">\{t\('auth\.login\.password'\)\}<\/label><button type="button" className="m-link" onClick=\{onForgot\}>/);
   const login = src.slice(src.indexOf("if (mode === 'login')"), src.indexOf("if (mode === 'signup')"));
   assert.ok(login.indexOf('<SavedAccounts ') < login.indexOf('<Login '), '저장된 계정은 폼 위(바닥 링크에 가리지 않게)');
-  assert.match(src, /expired\[a\.key\] \? <span className="chip warn"[^>]*>\{t\('mobile\.auth\.relogin'\)\}/, '다시 로그인 배지');
+  assert.match(src, /<small className="saved-account-sub">\{expired\[a\.key\] \? t\('mobile\.auth\.relogin'\) : a\.email\}<\/small>/, '다시 로그인은 둘째 줄 흐린 글(주황 칩 없음)');
   assert.match(read('src/ui/brand.jsx'), /<AppMark size="100%" \/>/, 'Mac과 같은 표지');
   assert.match(read('../app/src/ui/AppMark.jsx'), /fill="#191A1C"/, '앱 아이콘과 같은 검은 칸');
   assert.doesNotMatch(read('src/ui/authm.css').replace(/\/\*[\s\S]*?\*\//g, ''), /color-mix\(/, 'iOS 16.0·16.1 에서도 같은 색');
