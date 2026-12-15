@@ -11,12 +11,12 @@
 .nav-row, .switch-row { padding: 8px 16px; }
 .nav-title { font-size: var(--fs-base); letter-spacing: 0; }
 .nav-value { font-size: var(--fs-base); }
-.section-body > :is(.nav-row, .switch-row, .profile-card) + :is(.nav-row, .switch-row)::before { left: 54px; }
 .profile-name { font-size: var(--fs-xl); }
 .profile-sub { font-size: var(--fs-sub); }
 
 /* 설정 안쪽 화면(탭 첫 화면 제외): 제목 줄 아래 첫 묶음이 시안처럼 조금 더 내려오고, 묶음 제목과 카드 사이가 약간 넓어요. */
-.screen:not(.tab-screen) > .scroll.grouped > .section:first-child, .screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 22px; }
+/* 맨 앞에 당겨서 새로 고침 칸(.pull, 설정 › 봇·회사·채널 설정)이 있어도 같은 첫 묶음: 없으면 첫 카드가 머리줄에 붙었어요 */
+.screen:not(.tab-screen) > .scroll.grouped > :is(.section:first-child, .pull:first-child + .section), .screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 22px; }
 .screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 0; }
 .screen:not(.tab-screen) > .scroll.grouped .section-title { padding-bottom: 12px; }
 .screen:not(.tab-screen) .profile-hero { padding-top: 0; margin-top: 4px; }

@@ -171,7 +171,8 @@ export function BotSetupBody({ room, roomId, info, mine, botPlatform = '', optio
       {!archived && ais === 'off' ? <p className="bs-note">{t('mobile.svc.chipsMacOff')}</p> : null}
       {!archived && needLogin.length ? <p className="bs-note">{t('mobile.botSetup.signInOnMac', { names: needLogin.join(', ') })}</p> : null}
 
-      {!archived ? <hr className="bs-sep" /> : null}
+      {/* 모델 칸 앞 선은 그 아래 그릴 것(끈 안내·모델 칸)이 있을 때만: 플랫폼 목록을 읽는 중이면 아래 기억 줄 앞 선과 두 줄이 겹쳤어요 */}
+      {!archived && (!usesAi || Array.isArray(ais)) ? <hr className="bs-sep" /> : null}
       {!archived && !usesAi ? <p className="bs-note" role="note">{t('ai.setup.offNote', { where: whereIn, kind })}</p> : null}
       {usesAi && !archived && Array.isArray(ais) ? (
         opts?.error ? <p className="bs-note">{opts.error === 'old' ? t('mobile.botSetup.oldMac') : opts.error}</p>

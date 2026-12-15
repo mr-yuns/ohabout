@@ -28,7 +28,6 @@
 .room-details-archived { display: block; margin-bottom: 8px; color: var(--sub); font-size: var(--fs-sm); }
 .room-details-prefs { border-block: 1px solid var(--line); }
 .room-details-prefs .switch-row { padding-inline: 4px; }
-.room-details-prefs .switch-row + .switch-row { border-top: 1px solid var(--line); }
 .room-details-members .sheet-person > svg { flex: none; color: var(--sub); }
 .room-details-error { margin: 0 0 12px; color: var(--danger-ink); font-size: var(--fs-md); }
 
@@ -71,7 +70,8 @@
 .sheet:has(.invite-head) .sheet-items { display: flex; flex-direction: column; }
 /* 초대 사람 줄은 카드로 묶고 찾기 칸은 시트 폭을 채워요 */
 .sheet:has(.invite-head) .search { margin: 0 0 12px; width: 100%; }
-.sheet:has(.invite-head) .pick-rows { margin: 0; padding: 0; list-style: none; background: var(--chip); border-radius: var(--r-lg); overflow: hidden; }
+/* 흰 시트 위 카드는 다른 흰 카드처럼 가는 선으로 나눠요: 회색 채움(--chip)은 흰 바탕에서 '고른 줄'처럼 보였어요 */
+.sheet:has(.invite-head) .pick-rows { margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--rim); border-radius: var(--r-lg); overflow: hidden; }
 .sheet:has(.invite-head) .pick-box { max-height: none; overflow: visible; margin: 0; border: 0; background: transparent; }
 
 /* 정보 화면(B6, PushedScreen): 머리(설명) 아래 묶음 카드 */
@@ -83,7 +83,9 @@
   background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
 /* 카드 안 줄은 스위치든 누르는 줄이든 같은 안쪽 여백 */
 .room-details-prefs :is(.switch-row, .nav-row) { padding-inline: 16px; }
-.room-details-prefs > :is(.switch-row, .nav-row) + :is(.switch-row, .nav-row) { border-top: 1px solid var(--line); }
+/* 줄 사이 선: 설정 묶음과 같은 0.5px 선, 그 줄의 글이 시작하는 자리부터(아이콘 줄 58 · 글만 있는 줄 16). 카드 끝까지 긋는 1px 선은 설정 카드와 달라 보였어요 */
+.room-details-prefs > :is(.switch-row, .nav-row) + :is(.switch-row, .nav-row)::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; border-top: .5px solid var(--sep); pointer-events: none; }
+.room-details-prefs > :is(.switch-row, .nav-row) + :is(.switch-row, .nav-row):not(:has(> .nav-icon, > .nav-lead, > .avatar))::before { left: 16px; }
 /* 내 역할(Mac 채널 정보 MyRoleRow): 구성원 제목과 같은 작은 회색 제목 + 도움말 한 줄 + 채널 만들기 화면과 같은 역할 칩 */
 .room-details-role h3 { margin: 12px 4px 4px; color: var(--sub); font-size: var(--fs-md); }
 .room-details-role-help { margin: 0 4px 8px; color: var(--muted); font-size: var(--fs-sm); }

@@ -144,7 +144,7 @@ export function BotPage({ room, user, shared, toast, onBack, onMemory, onAlias, 
     <Page title={t('settings.nav.bot')} onBack={onBack} onPull={supported ? () => load(true) : undefined}>
       {/* 별칭은 줄 하나 → 고치는 화면(머리 [저장]) */}
       <Section>
-        {supported ? <NavRow icon="Edit" tone="mono" title={t('settings.bot.cAlias')} value={bot ? (bot.alias || defaultName) : ''} disabled={!bot} onClick={() => onAlias?.()} />
+        {supported ? <NavRow icon="Edit" tone="accent" title={t('settings.bot.cAlias')} value={bot ? (bot.alias || defaultName) : ''} disabled={!bot} onClick={() => onAlias?.()} />
           : <NavRow static chevron={false} title={t('settings.bot.cAlias')} sub={t('settings.bot.noAlias')} />}
       </Section>
       {user?.features?.botPlatform === true ? (
@@ -195,8 +195,9 @@ export function BotPage({ room, user, shared, toast, onBack, onMemory, onAlias, 
               </React.Fragment>
             );
           })}
-        <HelpFold className="bot-setting-help" title={t('mobile.me.safeHelp')}><p>{t('settings.isolation.help')}</p></HelpFold>
+        {/* 비어 있다는 안내가 카드의 내용이라 먼저, 설명 접기는 맨 아래(사용 기록·플랫폼 카드와 같은 순서, 점검 R5) */}
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
+        <HelpFold className="bot-setting-help" title={t('mobile.me.safeHelp')}><p>{t('settings.isolation.help')}</p></HelpFold>
       </Section>
       {user?.features?.sealed === true && onMemory ? (
         <Section title={t('settings.bot.cMemory')} footer={t('mobile.me.memFooter')}>
@@ -641,7 +642,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
         </Section>
       ) : null}
       {/* 계정 삭제 줄 아래에 설명만(Mac 설정 › 계정과 같은 차례: 단추 먼저, 그 아래 작은 설명) */}
-      {canDelete ? <Section footer={t('account.deletion.cardDesc1')}><NavRow icon="Trash" tone="danger" title={t('account.deletion.card')} danger onClick={onDelete} /></Section> : null}
+      {canDelete ? <Section footer={t('account.deletion.cardDesc1')}><NavRow title={t('account.deletion.card')} danger onClick={onDelete} /></Section> : null}
     </Page>
   );
 }

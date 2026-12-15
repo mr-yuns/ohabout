@@ -92,7 +92,8 @@ export function RoomInfoRows({ info, memberCount = 0, role = '', onMembers = nul
         stage ? <NavRow key="stage" icon="Layers" tone="t2" title={t('room.dlg.stages')} value={stage.name} onClick={stage.open} /> : null,
         // 공개 범위 상태 줄: 바꾸는 곳은 채널 설정 하나예요(누르면 채널 설정, 설정을 열 수 없으면 글만)
         vis ? (onSettings
-          ? <NavRow key="vis" icon={info.visibility === 'public' ? 'Globe' : 'Lock'} tone="t3" title={vis} onClick={onSettings} />
+          // 줄은 채널 설정의 같은 줄처럼 '공개 범위 · 비공개 ›' 한 줄(긴 설명을 제목에 붙이면 375 폭에서 두 줄로 접혔어요). 설명은 채널 설정 › 공개 범위에
+          ? <NavRow key="vis" icon={info.visibility === 'public' ? 'Globe' : 'Lock'} tone="t3" title={t('room.dlg.visibility')} value={t(info.visibility === 'public' ? 'room.dlg.visPublic' : 'room.dlg.visPrivate')} onClick={onSettings} />
           : <p key="vis" className="room-details-vis-line">{info.visibility === 'public' ? <Icon.Globe size={16} /> : <Icon.Lock size={16} />}<span>{vis}</span></p>) : null,
         // 채널 설정(Mac 채널 메뉴의 [채널 설정]과 같은 권한: 참여 중인 채널, 보관하지 않은 채널)
         onSettings ? <NavRow key="settings" icon="Gear" tone="t3" title={t('room.dlg.settingsTitle')} onClick={onSettings} /> : null,
@@ -401,8 +402,8 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
             onBookmarks={onBookmarks ? () => onBookmarks(roomId) : null}
             stage={stage} onSettings={canInvite && onSettings ? onSettings : null} />
           {/* 나가기(PR-10): Mac 방 메뉴와 같은 서버 동작·같은 확인 글. 혼자 남은 채널은 나가기 대신 채널 삭제(Mac 과 같음) */}
-          {exit === 'leave' || exit === 'leaveDm' ? <div className="room-details-prefs room-details-leave"><NavRow icon="Exit" tone="danger" danger chevron={false} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onClick={() => setLeaveOpen(true)} /></div> : null}
-          {exit === 'deleteRoom' ? <div className="room-details-prefs room-details-leave"><NavRow icon="Trash" tone="danger" danger chevron={false} title={t('chat.roomMenu.deleteRoom')} onClick={() => setDelAsk({ last: false })} /></div> : null}
+          {exit === 'leave' || exit === 'leaveDm' ? <div className="room-details-prefs room-details-leave"><NavRow danger chevron={false} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onClick={() => setLeaveOpen(true)} /></div> : null}
+          {exit === 'deleteRoom' ? <div className="room-details-prefs room-details-leave"><NavRow danger chevron={false} title={t('chat.roomMenu.deleteRoom')} onClick={() => setDelAsk({ last: false })} /></div> : null}
         </>
       ) : null}
     </PushedScreen>

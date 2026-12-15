@@ -4,6 +4,8 @@
 .chats-screen .chat-chip.add svg { flex: none; }
 .chats-screen .chat-chip-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; } /* 숫자 배지(20, .badge 와 같은 모양) */
 .chats-screen .home-group .rows { margin: 0; padding: 0; list-style: none; }
+/* 묶음 머리 오른쪽 개수는 줄의 시각(오른쪽 끝, 줄 안쪽 16)과 같은 세로선에: 카드 없는 목록이라 머리 안쪽 4 에 두면 12 더 밖으로 나갔어요(점검 R5) */
+.chats-screen .home-group h2 .home-group-n { margin-right: 12px; }
 .chats-screen .archive-row { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); width: auto; }
 /* '채널 둘러보기'·'보관한 채널' 줄은 목록 줄과 같은 폭(단추는 width:auto 면 글자만큼만 줄어들어, 묶음을 세로 flex 로 두고 늘려요) */
 .chats-screen .archive-block { display: flex; flex-direction: column; }
