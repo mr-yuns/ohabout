@@ -723,6 +723,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .sheet-person-name { font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-person-text small { color: var(--sub); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-note { margin: 0 0 12px; color: var(--sub); font-size: var(--fs-md); text-align: center; }
+/* Mac 응답 기다림 안내(MacWaitNotice): 시트가 아니라 화면(에이전트 탭·설정 › 에이전트 연결)에 놓여, 화면 좌우 여백 안에서 고르게 두 줄로 */
+.mac-wait { padding-inline: calc(var(--gut) + var(--left)) calc(var(--gut) + var(--right)); text-wrap: balance; }
 .sheet-note.confirm-note { padding: 0 var(--sp-1); text-align: left; line-height: var(--lh-body); } /* 묻기 시트 설명: Mac 확인 창처럼 제목 아래 왼쪽 맞춤 */
 .sheet-cancel { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--chip); color: var(--sub); } /* 작은 원 단추(28, 지우기·반응 더하기와 같음) */
 .sheet-cancel::after { content: ''; position: absolute; inset: -8px; } /* 누름 자리 44 */
@@ -874,7 +876,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-step-todo { margin: 4px 0; }
 .ai-step-todo-head { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-2); font-size: var(--fs-sm); }
 .ai-step-todo-head small { color: var(--sub); }
-.ai-wait-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 4px 0; padding: 0 4px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
+.ai-wait-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 4px 0; padding: 0 4px 0 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; } /* 시계는 위 생각함·작업 줄 아이콘과 같은 세로선(왼쪽 안 여백 없음, r5: 4pt 들어가 있었어요) */
 .ai-work { margin: 0 0 4px; }
 .ai-work-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
 .ai-work-label { flex: none; font-weight: 500; color: var(--ink-2); }
@@ -930,7 +932,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-dock .ap-card .ap-plan:not(.folded) { max-height: 40vh; overflow-y: auto; }
 .ai-dock .ap-card .ap-plan { margin-top: 10px; }
 .ai-dock .ap-card .ap-plan ~ .ap-label { margin-top: 10px; }
-.ai-todo-strip { flex: none; padding: 0 var(--sp-3); border-top: 1px solid var(--line); background: var(--bg); }
+.ai-todo-strip { flex: none; padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); border-top: 1px solid var(--line); background: var(--bg); } /* 할 일 줄 아이콘·꺾쇠는 위 대화 줄(생각함·작업 줄)과 같은 좌우 선(r5: 4pt 바깥이었어요) */
 .ai-todo-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 2.25rem; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
 .ai-todo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-todo-head > svg:last-child { color: var(--muted); flex: none; }
