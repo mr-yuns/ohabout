@@ -61,7 +61,7 @@ test('폰: 에이전트 탭 거르기 시트도 같은 규칙(D19: 플랫폼 줄
 test('Mac 칩 띠: 고른 칩의 받침 하나가 미끄러지고(SlideGroup), 양 끝 넘기기 단추 밑은 비치지 않게 흐림, 고른 칩은 보이게 밀어요', () => {
   const home = read('src/components/Home.jsx');
   assert.match(home, /<SlideGroup className=\{`solo-strip-sc\$\{edge\.l \? ' mid-l' : ''\}\$\{edge\.r \? '' : ' end'\}`\} data-strip ref=\{stripRef\}>/);
-  assert.match(home, /useEffect\(\(\) => \{ stripRef\.current\?\.querySelector\('\.solo-chip\.on'\)\?\.scrollIntoView\?\.\(\{ block: 'nearest', inline: 'nearest' \}\); \}, \[agent, stripShown\]\);/);
+  assert.match(home, /const chip = el\?\.querySelector\('\.solo-chip\.on'\);[\s\S]{0,400}if \(el\.scrollLeft > from\) el\.scrollLeft = Math\.max\(0, from\);\s*else if \(el\.scrollLeft < to\) el\.scrollLeft = to;\s*\}, \[agent, stripShown\]\);/);
   const css = read('src/home.css');
   // 받침 모양은 원래 고른 칩(.solo-chip.on) 그대로
   assert.match(css, /\.solo-chip\.on \{[^}]*background: var\(--surface\); box-shadow: var\(--shadow-soft\), 0 0 0 1px var\(--side-line\); \}/);

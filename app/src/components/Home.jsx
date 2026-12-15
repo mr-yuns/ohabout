@@ -363,7 +363,17 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   }, [stripChips.length, agent, stripShown]);
   const slide = (dir) => stripRef.current?.scrollBy({ left: dir * 120, behavior: 'smooth' });
   // 격자 메뉴·키로 고른 칩이 띠 밖(가려진 쪽)에 있으면 보이게 옆으로 밀어요(양 끝 넘기기 단추·흐림 밖으로, scroll-padding).
-  useEffect(() => { stripRef.current?.querySelector('.solo-chip.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [agent, stripShown]);
+  // 고른 칩이 줄 밖·흐린 가장자리에 걸리면 줄만 옆으로 밀어 보여요. 요소째 보이게 하는 브라우저 스크롤은 쓰지 않아요(가상 목록까지 밀림, virtualList 시험).
+  useEffect(() => {
+    const el = stripRef.current;
+    const chip = el?.querySelector('.solo-chip.on');
+    if (!chip) return;
+    const pad = parseFloat(getComputedStyle(el).scrollPaddingLeft) || 0; // 흐린 가장자리 + 화살표 자리(home.css scroll-padding-inline)
+    const from = chip.offsetLeft - pad;
+    const to = chip.offsetLeft + chip.offsetWidth + pad - el.clientWidth;
+    if (el.scrollLeft > from) el.scrollLeft = Math.max(0, from);
+    else if (el.scrollLeft < to) el.scrollLeft = to;
+  }, [agent, stripShown]);
   const newTarget = newTaskTarget(check, agent);
   // 검색어(이름·폴더, 두 글자부터 내용도)에 맞는 작업 → 고른 플랫폼으로 거른 것이 목록. 칩의 수는 거르기 전 것을 플랫폼마다 셉니다(platformCounts).
   const matched = useMemo(() => {
