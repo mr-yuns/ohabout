@@ -29,12 +29,12 @@ function harness({ bot = 'claude', fallback = 'kiro', prefs = {}, record = '', m
 }
 
 test('agentAi: workspace record platform wins', () => {
-  const h = harness({ bot: 'claude', record: 'codex', prefs: { defaultWorkspaceAi: 'kiro' } });
+  const h = harness({ bot: 'claude', record: 'codex', prefs: { defaultAi: 'kiro' } });
   try { assert.equal(h.orch.agentAi(1), 'codex'); } finally { h.done(); }
 });
 
-test('agentAi: no workspace uses defaultWorkspaceAi', () => {
-  const h = harness({ bot: 'claude', prefs: { defaultWorkspaceAi: 'kiro' } });
+test('agentAi: no workspace uses the default platform (defaultAi)', () => {
+  const h = harness({ bot: 'claude', prefs: { defaultAi: 'kiro' } });
   try { assert.equal(h.orch.agentAi(1), 'kiro'); assert.equal(h.orch.workspaceAi(1), 'kiro'); } finally { h.done(); }
 });
 
@@ -46,7 +46,7 @@ test("agentAi: falls back to the bot, never 'none'", () => {
 });
 
 test('openWorkspace: a new record takes agentAi, not the bot', async () => {
-  const h = harness({ bot: 'claude', prefs: { defaultWorkspaceAi: 'codex' } });
+  const h = harness({ bot: 'claude', prefs: { defaultAi: 'codex' } });
   try {
     const opened = [];
     h.orch.workspaces.open = async (roomId, o) => { opened.push(o); return { platform: o.platform, mode: 'direct', folder: o.folder, cwd: o.folder }; };
@@ -80,18 +80,16 @@ test('botOptions: falls back to the global options when the room has none', () =
   } finally { h.done(); }
 });
 
-test('cleanPrefs: defaultWorkspaceAi takes a chat platform or empty', () => {
-  assert.equal(cleanPrefs({ defaultWorkspaceAi: 'codex' }).defaultWorkspaceAi, 'codex');
-  assert.equal(cleanPrefs({ defaultWorkspaceAi: '' }).defaultWorkspaceAi, '');
-  assert.equal('defaultWorkspaceAi' in cleanPrefs({ defaultWorkspaceAi: 'nope' }), false);
+test('cleanPrefs: the separate default workspace platform is gone (the workspace follows the default platform)', () => {
+  assert.equal('defaultWorkspaceAi' in cleanPrefs({ defaultWorkspaceAi: 'codex' }), false);
 });
 
 test('agentAi: a server without the agent rule (no features.agentFlag) keeps the old rule: bot off → no agent', () => {
   const old = { ...ME, features: { flowStart: true } };
-  const off = harness({ bot: 'none', prefs: { defaultWorkspaceAi: 'codex' }, me: old });
+  const off = harness({ bot: 'none', prefs: { defaultAi: 'codex' }, me: old });
   try { assert.equal(off.orch.agentAi(1), null, 'bot off on an old server: not taking part'); } finally { off.done(); }
-  const on = harness({ bot: 'claude', prefs: { defaultWorkspaceAi: 'codex' }, me: old });
+  const on = harness({ bot: 'claude', prefs: { defaultAi: 'codex' }, me: old });
   try { assert.equal(on.orch.agentAi(1), 'codex', 'bot on: the agent platform as before'); } finally { on.done(); }
-  const now = harness({ bot: 'none', prefs: { defaultWorkspaceAi: 'codex' } });
+  const now = harness({ bot: 'none', prefs: { defaultAi: 'codex' } });
   try { assert.equal(now.orch.agentAi(1), 'codex', 'a server with the agent rule: bot off still takes part'); } finally { now.done(); }
 });

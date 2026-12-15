@@ -37,7 +37,6 @@ import AiLoginButton from '../components/AiLogin.jsx';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import DefaultFolderField from './DefaultFolderField.jsx';
-import { AiDefaultRows } from './AiDefaults.jsx';
 import { companiesOf, companyOf, hasOrg, signupRequests } from '../lib/org.js';
 import AgentIcon, { PlatformIcon } from '../components/AgentIcon.jsx';
 import { agentIconOf, chatAgents, terminalAgents } from '../lib/agentCatalog.js';
@@ -390,42 +389,6 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
     </>
   );
 }
-// AI 하나의 카드: 이름·상태, 못 쓸 때만 해결 방법 한 줄, 쓸 수 있으면 "연결된 도구" 줄(누르면 펼침).
-// Claude·Codex 가 각자 설정에 연결해 둔 플러그인·MCP 서버를 보여 줍니다.
-function AiCard({ name, status, tools, ai, onChecked, children = null, bare = false }) {
-  const { t } = useT();
-  const s = status;
-  const [loginError, setLoginError] = useState('');
-  const [open, setOpen] = useState(false);
-  const plugins = tools?.plugins || [];
-  const servers = tools?.mcpServers || [];
-  const count = plugins.length + servers.length;
-  const parts = [t('settings.agents.pluginCount', { n: plugins.length }), t('settings.agents.serverCount', { n: servers.length })].join(' · ');
-  const canOpen = count > 0;
-  return (
-    <div className={`ai-card${bare ? ' bare' : ''}`}>
-      {!bare && <div className="ai-card-head"><b>{name}</b><span className="seg-status"><Dot tone={s.tone} />{s.text}</span></div>}
-      {s.help && <p className="hint">{sentenceLines(s.help)}</p>}
-      {children}
-      {s.login && ai && <div className="ai-card-login"><AiLoginButton ai={ai} label={t('settings.agents.connectHere')} onChecked={onChecked} onError={setLoginError} /></div>}
-      {loginError && <p className="error-text" role="alert">{loginError}</p>}
-      {/* 주황(로그인이 필요하거나 알 수 없음)이면 연결된 것처럼 보이지 않게 도구 줄을 감춥니다. */}
-      {s.ok && s.tone === 'ok' && !s.pending && (!tools ? <p className="ai-card-tools-row hint">{t('settings.agents.toolsChecking')}</p> : (
-        <>
-          <button className="memo-toggle ai-card-tools-row" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!canOpen}>
-            {canOpen && <Icon.Chevron open={open} size={12} />}{count ? t('settings.agents.toolsCount', { n: count, parts }) : t('settings.agents.toolsNone')}
-          </button>
-          {open && (
-            <div className="ai-card-tools">
-              {plugins.length > 0 && <><div className="mini-label">{t('settings.agents.plugins')}</div><div className="tag-list">{plugins.map((p) => <span key={p} className="tag">{p}</span>)}</div></>}
-              {servers.length > 0 && <><div className="mini-label">{t('settings.agents.servers')}</div><div className="tag-list">{servers.map((m, i) => <span key={`${m.name}-${i}`} className="tag" title={[m.scope, m.status].filter(Boolean).join(' · ')}>{m.name}</span>)}</div></>}
-            </div>
-          )}
-        </>
-      ))}
-    </div>
-  );
-}
 // 상태 알약(docs/design/principles.md 2장의 상태 색): 쓸 수 있음 초록, 확인 필요 노랑, 꺼짐·모름 회색
 function StatusPill({ status }) {
   const tone = status.tone === 'ok' ? 'ok' : status.tone === 'warn' ? 'warn' : 'idle';
@@ -433,21 +396,27 @@ function StatusPill({ status }) {
   return <span className={`status-pill ${tone}${status.checking ? ' checking' : ''}`}>{status.checking ? <i className="spin sm" aria-hidden="true" /> : <Dot tone={status.tone} />}{status.text}</span>;
 }
 
-// 이 Mac 의 에이전트 한 줄(Orca 의 에이전트 줄과 같은 모양): [아이콘] 이름·실행 명령 · 상태 · 할 일 · ⋯ 메뉴.
-// 연결돼 있으면 줄을 펼쳐 기본 모델·기본 승인 방식·연결된 도구를 봅니다. 연결 해제 같은 위험한 동작은 ⋯ 메뉴 맨 아래에.
-function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDefault }) {
+// 이 Mac 의 에이전트 한 줄(Orca 의 에이전트 줄과 같은 모양): [아이콘] 이름·실행 명령·만든 곳·연결된 도구 수 · 상태 · 할 일 · ⋯ 메뉴. 펼치는 칸은 없어요.
+// 플랫폼마다의 기본 모델·기본 승인 방식 줄은 없앴어요: 승인 방식·모델·추론 강도는 새 작업 입력칸에서 고르고, 플랫폼마다 마지막에 고른 값을 기억해요(2026-12-15 소유자 결정).
+// 연결 해제 같은 위험한 동작은 ⋯ 메뉴 맨 아래에.
+function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(null);
   const [problem, setProblem] = useState('');
   const status = aiCheckLabel(info, agent.label);
   const connected = info?.connected === true;
   const ready = connected && info?.available === true;
-  // 대화로 쓰는 에이전트(Claude·Codex·ACP)는 모두 같게: 펼쳐서 기본 모델·기본 승인 방식·에이전트 설정(모드 등)을 정하고, [로그인]·기본 AI 로 정하기가 있어요.
-  // 연결된 도구(플러그인·MCP) 목록만 Claude·Codex 에 있어요: ACP 표준에 도구 목록을 묻는 요청이 없어서, ACP 에이전트는 "알려 주지 않아요"로 보여요(docs/ACP.md 플랫폼 동등성).
+  // 대화로 쓰는 에이전트(Claude·Codex·ACP)는 모두 같게: [로그인]·기본 AI 로 정하기가 있어요.
+  // 연결된 도구(플러그인·MCP) 수는 Claude·Codex 만 알려 줘요: ACP 표준에 도구 목록을 묻는 요청이 없어요(docs/ACP.md 플랫폼 동등성).
   // 터미널 에이전트는 이 Mac 의 CLI 설정을 그대로 쓰고, 로그인이 필요하면 쓸 때 알려 줘요.
   const native = agent.connect === 'native';
   const expandable = native || agent.connect === 'acp';
+  const plugins = tools?.plugins || [];
+  const servers = tools?.mcpServers || [];
+  const toolCount = plugins.length + servers.length;
+  // 주황(로그인이 필요하거나 알 수 없음)이면 연결된 것처럼 보이지 않게 도구 수를 감춰요. 이름은 말풍선(title)으로.
+  const showTools = native && ready && status.tone === 'ok' && !status.pending && !!tools;
+  const toolsTitle = toolCount ? [t('settings.agents.pluginCount', { n: plugins.length }), t('settings.agents.serverCount', { n: servers.length }), ...plugins, ...servers.map((m) => m.name)].join('\n') : undefined;
   const openHome = () => window.room.openExternal(agent.homepage);
   async function connect() {
     setProblem('');
@@ -458,21 +427,13 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
     } catch (e) { setProblem(e.message); }
   }
   return (
-    <div className={`agent-row${open ? ' open' : ''}`}>
+    <div className="agent-row">
       <div className="agent-row-main">
         <AgentIcon icon={agent.icon} label={agent.label} tile size={18} />
-        {/* 줄(이름 칸)을 누르면 자세히 펼치기, ⋯ = 동작 목록(따로 › 단추 없음) */}
-        {expandable && ready ? (
-          <button type="button" className="agent-row-text agent-row-toggle" aria-expanded={open} aria-label={t(open ? 'settings.agents.collapse' : 'settings.agents.expand', { name: agent.label })} onClick={() => setOpen(!open)}>
-            <span className="agent-row-name">{agent.label}{isDefault && <span className="me-tag">{t('settings.agents.default')}</span>}</span>
-            <span className="agent-row-sub"><code>{agent.cmd}</code> · {agent.maker}</span>
-          </button>
-        ) : (
-          <div className="agent-row-text">
-            <span className="agent-row-name">{agent.label}{isDefault && <span className="me-tag">{t('settings.agents.default')}</span>}</span>
-            <span className="agent-row-sub"><code>{agent.cmd}</code> · {agent.maker}</span>
-          </div>
-        )}
+        <div className="agent-row-text">
+          <span className="agent-row-name">{agent.label}{isDefault && <span className="me-tag">{t('settings.agents.default')}</span>}</span>
+          <span className="agent-row-sub"><code>{agent.cmd}</code> · {agent.maker}{showTools && <> · <span title={toolsTitle}>{toolCount ? t('settings.agents.toolsCount', { n: toolCount }) : t('settings.agents.toolsNone')}</span></>}</span>
+        </div>
         <StatusPill status={info ? status : { text: t('settings.agents.checking'), tone: 'idle', checking: true }} />
         {!connected && info && <BusyButton className="btn sm" onClick={connect}>{t('settings.agents.connect')}</BusyButton>}
         {expandable && connected && status.login && <AiLoginButton ai={agent.id} label={t('settings.agents.signIn')} onChecked={onReload} onError={setProblem} />}
@@ -480,13 +441,6 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
       </div>
       {problem && <p className="error-text agent-row-note" role="alert">{sentenceLines(problem)}</p>}
       {!problem && status.help && connected && !ready && <p className="hint agent-row-note">{sentenceLines(status.help)}</p>}
-      {expandable && ready && open && (
-        <div className="agent-row-detail">
-          <AiDefaultRows ai={agent.id} tick={tick} />
-          {native ? <AiCard bare name={agent.label} ai={agent.id} onChecked={onReload} status={status} tools={tools} />
-            : <p className="hint agent-row-note">{t('settings.agents.toolsUnknown', { name: agent.label })}</p>}
-        </div>
-      )}
       {menu && (
         <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={220}>
           {expandable && <MenuItem icon={<Icon.Star size={15} />} disabled={!ready || isDefault} onClick={() => { setMenu(null); onSetDefault(agent.id); }}>{isDefault ? t('settings.agents.isDefault') : t('settings.agents.makeDefault')}</MenuItem>}
@@ -510,7 +464,7 @@ const languageKeys = () => (languageKeysCache ??= [...new Set(LOCALES.map((code)
 
 // 에이전트 묶음: 설치된 것을 위로, 아직 없는 것은 아래로 모아 접어 둡니다(Orca 의 에이전트 목록처럼 이름순이 아니라 쓸 수 있는 것 먼저).
 
-function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, tools, tick, onReload, onSetDefault, collapsed = false, search = false }) {
+function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, tools, onReload, onSetDefault, collapsed = false, search = false }) {
   const { t } = useT();
   const [open0, setOpen] = useState(!collapsed);
   const open = open0 || search;
@@ -518,7 +472,7 @@ function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, 
   const usable = (a) => check?.[a.id]?.connected || check?.[a.id]?.available;
   const head = agents.filter(usable);
   const rest = agents.filter((a) => !usable(a));
-  const row = (a) => <LocalAgentRow key={a.id} agent={a} info={check ? check[a.id] || { connected: false } : null} isDefault={defaultChoice === a.id} tools={tools && (tools[a.id] || {})} tick={tick} onReload={onReload} onSetDefault={onSetDefault} />;
+  const row = (a) => <LocalAgentRow key={a.id} agent={a} info={check ? check[a.id] || { connected: false } : null} isDefault={defaultChoice === a.id} tools={tools && (tools[a.id] || {})} onReload={onReload} onSetDefault={onSetDefault} />;
   return (
     <div className="set-group agent-group">
       <div className="agent-group-title">
@@ -550,7 +504,6 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
   // 머리 단추는 누른 확인에만 스피너를 보여요. 처음 확인은 줄마다 '확인하는 중' 알약이 이미 말해서 한 번만 말해요.
   const [checking, setChecking] = useState(false);
   const [agq, setAgq] = useState(''); // 에이전트 검색(이름·명령·만든 곳)
-  const [modelsTick, setModelsTick] = useState(0); // 다시 확인을 누를 때마다 바뀜: 기본 모델 줄이 Claude·Codex 모델 목록을 새로 읽음
   // 탭에 돌아올 때마다 다시 읽으므로, 늦게 온 이전 확인 결과가 새 결과를 덮지 않게 마지막 요청만 받습니다.
   const loadSeq = useRef(0);
   const load = (refresh) => {
@@ -559,7 +512,6 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
     setChecking(refresh ? 'manual' : 'auto');
     window.room.checkAi(refresh).then((c) => latest() && setCheck(c)).catch(() => latest() && setCheck({})).finally(() => latest() && setChecking(false));
     window.room.aiTools(null).then((t) => latest() && setTools(t)).catch(() => latest() && setTools({}));
-    if (refresh) setModelsTick((n) => n + 1);
   };
   // 위로 당겨(또는 F5·⌘R) 새로 고침: 연결 상태를 새로 확인해요. 실패는 맨 위 한 줄(보이던 줄은 그대로).
   const pull = usePullRefresh(async () => {
@@ -570,7 +522,6 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
       if (seq !== loadSeq.current) return;
       setCheck(c);
       setTools(tl);
-      setModelsTick((n) => n + 1);
     } finally { if (seq === loadSeq.current) setChecking(false); }
   }, { disabled: !shown });
   // 에이전트를 연결하거나 끊으면(다른 창에서 포함) 다시 읽습니다.
@@ -581,11 +532,6 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
   const aiChoices = [
     ...chatAgents().filter((a) => (check ? check[a.id]?.connected : a.id === defaultChoice)).map((a) => ({ value: a.id, label: a.label, icon: <PlatformIcon id={a.id} label={a.label} /> })),
     { value: 'none', label: t('settings.agents.none'), icon: <PlatformIcon id="none" label={t('settings.agents.none')} /> },
-  ];
-  // 작업 공간 기본 플랫폼: 연결한 대화용 에이전트 가운데서 고르고, ''은 봇 플랫폼을 따라요(사용 안 함은 없음). 줄마다 플랫폼 아이콘(봇 따르기는 봇 아이콘).
-  const workspaceChoices = [
-    { value: '', label: t('settings.agents.workspacePlatformSame'), icon: <Icon.Bot size={15} /> },
-    ...aiChoices.filter((row) => row.value !== 'none'),
   ];
   // 숨겨 둔 탭으로 돌아올 때마다 AI 상태를 다시 읽습니다(다른 탭에 있는 동안 설치·로그인이 바뀌었을 수 있음).
   useEffect(() => { if (shown) load(false); }, [shown]);
@@ -620,10 +566,6 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
             {/* 고를 것이 늘어도 한 줄에 맞게 드롭다운으로 둡니다. */}
             <Select size="sm" className="set-select" aria-label={t('settings.agents.platform')} disabled={!check} value={aiChoices.some((row) => row.value === defaultChoice) ? defaultChoice : 'none'} onChange={setDefault} options={aiChoices} />
           </div>
-          <div className="set-row">
-            <SetTitle title={t('settings.agents.workspacePlatform')} desc={t('settings.agents.workspacePlatformDesc')} />
-            <Select size="sm" className="set-select" aria-label={t('settings.agents.workspacePlatform')} disabled={!check} value={workspaceChoices.some((row) => row.value === (prefs.defaultWorkspaceAi || '')) ? (prefs.defaultWorkspaceAi || '') : ''} onChange={(id) => onPrefs({ defaultWorkspaceAi: id })} options={workspaceChoices} />
-          </div>
           <div className="set-row default-folder-row">
             <SetTitle title={t('settings.agents.folder')} desc={t('settings.agents.folderDesc')} />
             <DefaultFolderField compact value={prefs.defaultFolder || ''} onChange={async (folder) => (await onPrefs({ defaultFolder: folder })) ? true : false} />
@@ -633,10 +575,10 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
       <div className="set-agfind"><label className="set-find"><Icon.Search size={14} /><input value={agq} placeholder={t('settings.agents.searchPh')} aria-label={t('settings.agents.searchLabel')} onChange={(e) => setAgq(e.target.value)} /></label></div>
       {/* 2. 대화로 쓰는 에이전트: Claude·Codex 와 ACP 로 붙는 CLI(Orca 의 목록). 설치·로그인한 것만 연결돼요. */}
       <AgentGroup title={t('settings.agents.chatTitle')} hint={t('settings.agents.chatHint')} action={<BusyButton className="btn sm text agent-group-action" onClick={connectAll}>{t('settings.agents.connectAll')}</BusyButton>}
-        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} tick={modelsTick} onReload={() => load(true)} onSetDefault={setDefault} />
+        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} />
       {/* 3. 터미널로 여는 에이전트: ACP 를 내지 않는 CLI. 새 대화에서 고르면 그 폴더의 터미널 탭으로 열려요. */}
       <AgentGroup title={t('settings.agents.termTitle')} hint={t('settings.agents.termHint')} collapsed
-        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} tick={modelsTick} onReload={() => load(true)} onSetDefault={setDefault} />
+        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} />
       {/* 4. 에이전트 작업: 에이전트가 일하는 방식(작업 공간 탭에서 옮김, U-075). 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
       <div className="set-group agent-group">
         <div className="agent-group-title">{t('settings.rules.agentWork')}</div>

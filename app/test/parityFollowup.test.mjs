@@ -103,8 +103,6 @@ test('"고르지 않음"의 이름: 잘리지 않게 모든 플랫폼·메뉴·�
   assert.doesNotMatch(chat, />기본값<|label: '기본값'|: '기본값'\}/);
   assert.match(chat, /<span className="mode-name">\{followLabel\(agentName\)\}<\/span>/);
   assert.match(chat, /\{followLabel\(agentName\)\}<span className="mi-sub">기본 모델<\/span>/);
-  const defaults = src('src/dialogs/AiDefaults.jsx');
-  assert.doesNotMatch(defaults, /'앱 기본값'|'에이전트 기본값'|>에이전트 기본값</);
   assert.match(src('../mobile/src/ui/HomeAi.jsx'), /<option value="">\{followLabel\(/);
 });
 

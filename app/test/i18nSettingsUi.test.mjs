@@ -19,7 +19,6 @@ fs.writeFileSync(entry, [
   `export { default as DeleteAccount } from ${JSON.stringify(src('dialogs/AccountDelete.jsx'))};`,
   `export { default as Settings } from ${JSON.stringify(src('dialogs/Settings.jsx'))};`,
   `export { default as SvcAccounts, ServerConnSection } from ${JSON.stringify(src('components/SvcAccounts.jsx'))};`,
-  `export { AiDefaultRows } from ${JSON.stringify(src('dialogs/AiDefaults.jsx'))};`,
   `export { default as ProfileDialog } from ${JSON.stringify(src('dialogs/ProfileDialog.jsx'))};`,
   `export { default as SessionSwitcher } from ${JSON.stringify(src('dialogs/SessionSwitcher.jsx'))};`,
   `export { GuideText } from ${JSON.stringify(src('components/Guide.jsx'))};`,
@@ -132,10 +131,7 @@ test('설정 › 서버 탭의 서버 연결·서비스 봇 내 계정 연결(�
   noHangul(strip(acc), 'account connections en');
 });
 
-test('AI 기본값 줄·프로필 창: 자료가 있는 줄이 영어로 그려짐', () => {
-  const ai = { chat: 'claude', work: 'codex', rooms: [] };
-  const en = draw('en', m.AiDefaultRows, { ai, tick: 0 });
-  noHangul(strip(en), 'ai default rows en');
+test('프로필 창: 자료가 있는 줄이 영어로 그려짐', () => {
   const person = { id: 2, name: 'Joon', email: 'joon@example.test', role: 'member' };
   const prof = draw('en', m.ProfileDialog, { person, lines: [], presence: 'online', online: true, onClose() {}, onDm() {}, onEdit() {}, onReport() {}, canBlock: true });
   noHangul(strip(prof), 'profile en');

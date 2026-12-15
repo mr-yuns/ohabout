@@ -1084,8 +1084,9 @@ const orchestrator = new Orchestrator({ connection: secureConn, askApproval, ask
   deps: { localAgentAllowed, limitStore, limitPrecheck: (w) => (w.platform === 'codex' && !fakeAi ? codexUsageAllowed() : null), promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
-// 작업 공간 기본 플랫폼(설정 › AI, 계정별 개인 설정): orchestrator.workspaceAi·agentAi 가 작업 공간 플랫폼이 없는 방에서 읽어요(R2).
-orchestrator.workspaceDefault = () => prefsNow().defaultWorkspaceAi;
+// 작업 공간은 기본 플랫폼(설정 › 에이전트 연결, 계정별 개인 설정)으로 일해요: orchestrator.workspaceAi·agentAi 가 작업 공간 플랫폼이 없는 방에서 읽어요(R2).
+// 따로 두던 "작업 공간 기본 플랫폼"은 없앴어요(2026-12-15 소유자 결정). 저장돼 있던 옛 값(defaultWorkspaceAi)은 읽지 않아요.
+orchestrator.workspaceDefault = () => prefsNow().defaultAi;
 // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 서버에 내 열쇠로 잠가 두고(user_sealed), 이 Mac 에는 잠긴 사본을 둬요. 바뀌면 화면(설정·작업 공간 패널·봇 답의 "기억했어요")에 알려요.
 const botMemory = new BotMemory({
   api: (method, path, body) => secureConn.api(method, path, body),
@@ -2958,7 +2959,7 @@ const roomLocal = (roomId) => {
     ai: orchestrator.roomAi.get(roomId) || 'none',
     // 작업 공간 플랫폼(4단계, 봇 플랫폼과 따로): 작업 공간 패널의 준비 줄·세션 메뉴가 이 값으로 봐요. 작업 공간이 없으면 봇 플랫폼과 같아요.
     ...(() => { const w = orchestrator.workspaceAi(roomId); return { wsAi: w || 'none', wsReady: orchestrator.isReady(roomId, w), wsNotReady: orchestrator.notReadyReason(roomId, w), wsAiDown: !!w && w !== 'none' && orchestrator.aiOk[w] === false }; })(),
-    // 흐름의 생각하는 일을 하는 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 작업 공간 기본 플랫폼 → 봇, 없으면 null). 화면의 흐름·작업 공간 쪽 조건(src/lib/agentSettings.js)이 봐요.
+    // 흐름의 생각하는 일을 하는 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 기본 플랫폼 → 봇, 없으면 null). 화면의 흐름·작업 공간 쪽 조건(src/lib/agentSettings.js)이 봐요.
     agentAi: orchestrator.agentAi(roomId) || null,
   };
 };
@@ -4001,22 +4002,6 @@ handle('ai:acpPrepare', async (rawAi, rawScope) => {
   const c = acpChoices(ai, scope);
   const options = normalizeAiOptions(ai, currentOptions(ai, scope), c.state === 'live' ? c.models : []);
   return { available: true, connected: true, acp: true, ...acpView(ai, c), limits: [], model: options.model, options, userMode: '' };
-});
-
-// 설정 › AI 의 기본 모델·기본 승인 방식: 설치된 Claude Code·Codex 가 알려 준 모델 전부와 지금 정한 기본값(새 대화·채널이 따르는 전역값).
-// 읽어 둔 목록이 있으면 AI 를 띄우지 않고 바로 돌려주고, force(다시 확인)면 새로 읽습니다. 사용 한도는 읽지 않습니다.
-handle('ai:models', async (rawAi, force) => {
-  const ai = optionAi(rawAi);
-  if (!localAgentAllowed(ai)) return { models: [], options: {}, userMode: '' };
-  if (isAcpPlatform(ai)) {
-    // ACP: 마지막에 받은 목록(대화를 한 번 열면 생김). 기본값은 그 목록에 없어도 지우지 않습니다.
-    const c = acpChoices(ai, null);
-    return { ...acpView(ai, c), acp: true, options: storedAiOptions(store.get('prefs') || {}, ai), userMode: '' };
-  }
-  const list = await modelCatalog.list(ai, { force: force === true });
-  const options = normalizeAiOptions(ai, storedAiOptions(store.get('prefs') || {}, ai), list.models);
-  const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
-  return { ...list, options, userMode };
 });
 
 // ---------- 첨부 파일
@@ -5458,7 +5443,7 @@ const prefsNow = () => {
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
   // aiAutoResume: 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · aiTaskSummaries: 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬)
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, aiAutoResume: true, aiTaskSummaries: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultWorkspaceAi: isChatPlatform(personal.defaultWorkspaceAi) ? personal.defaultWorkspaceAi : '', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, aiAutoResume: true, aiTaskSummaries: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
 };
 handle('prefs:get', () => prefsNow());
 // 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
@@ -5523,9 +5508,9 @@ handle('prefs:set', async (patch) => {
   }
   if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
   const autoBefore = prefsNow().aiAutoAnswer === true;
-  const wsDefaultBefore = prefsNow().defaultWorkspaceAi;
+  const wsDefaultBefore = prefsNow().defaultAi;
   const personal = {};
-  for (const key of ['defaultAi', 'defaultWorkspaceAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
+  for (const key of ['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
   const common = Object.fromEntries(Object.entries(clean).filter(([key]) => !(key in personal)));
   let folderDeclined = false; // 폴더 확인을 거절함: 폴더만 빼고 나머지(기본 AI 등)는 저장한 뒤 알립니다
   if (Object.keys(personal).length) {
@@ -5566,8 +5551,8 @@ handle('prefs:set', async (patch) => {
     orchestrator.refreshStatus();
     if (clean.aiAutoAnswer) orchestrator.sync().catch(() => {});
   }
-  // 작업 공간 기본 플랫폼이 바뀌면: 작업 공간 플랫폼을 따로 정하지 않은 방의 에이전트가 바뀌어요(R2). 화면의 방 상태·흐름 준비 상태를 다시 알리고 서버의 agent 칸을 맞춰요.
-  if ('defaultWorkspaceAi' in personal && next.defaultWorkspaceAi !== wsDefaultBefore) void orchestrator.defaultAgentChanged().catch(() => {});
+  // 기본 플랫폼이 바뀌면: 작업 공간 플랫폼을 따로 정하지 않은 방의 에이전트가 바뀌어요(R2). 화면의 방 상태·흐름 준비 상태를 다시 알리고 서버의 agent 칸을 맞춰요.
+  if ('defaultAi' in personal && next.defaultAi !== wsDefaultBefore) void orchestrator.defaultAgentChanged().catch(() => {});
   send('prefs:changed', next);
   if ('aiAutoResume' in clean) orchestrator.limitWait?.settingsChanged();
   if ('aiTaskSummaries' in clean) setLiveSummaries(next.aiTaskSummaries !== false);

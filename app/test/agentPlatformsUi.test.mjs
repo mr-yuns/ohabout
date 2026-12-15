@@ -125,12 +125,11 @@ test('화면 연결: 새 작업 시작 화면·대화 화면·작업 공간·설
   const ws = src('src/components/TerminalWorkspace.jsx');
   assert.match(ws, /openAgent: \(agent, folder\) => open\(null, 'agent', null, state\.activePane, null, \{ agent, folder \}\),/);
   assert.match(ws, /const how = mode === 'agent' \? \{ agent: agent\?\.agent \|\| ended\?\.agent,/);
-  // 설정: 펼침·로그인·기본 AI 는 대화로 쓰는 에이전트 모두(연결된 도구 목록만 Claude·Codex)
+  // 설정: 로그인·기본 AI 는 대화로 쓰는 에이전트 모두. 줄은 펼치지 않아요(플랫폼별 기본 설정 칸이 없어짐).
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /\{expandable && connected && status\.login && <AiLoginButton/);
-  // 줄(이름 칸)을 누르면 펼치고, 따로 › 단추는 없어요(U-088).
-  assert.match(settings, /\{expandable && ready \? \(\s*<button type="button" className="agent-row-text agent-row-toggle" aria-expanded=\{open\}/);
-  assert.doesNotMatch(settings, /agent-row-expand"/);
+  assert.match(settings, /<div className="agent-row-text">/);
+  assert.doesNotMatch(settings, /agent-row-expand"|agent-row-toggle/);
   assert.match(settings, /\{expandable && <MenuItem icon=\{<Icon\.Star size=\{15\} \/>\}/);
   // 빈 칸: 여러 에이전트에 맞는 입력칸 모양 한 줄(설명 대신)
   assert.match(src('src/components/SessionDesk.jsx'), /<span>무엇을 맡길까요\?<\/span>/);

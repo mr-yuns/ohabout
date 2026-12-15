@@ -361,8 +361,6 @@ export function cleanPrefs(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return out;
   for (const key of BOOL_PREFS) if (typeof patch[key] === 'boolean') out[key] = patch[key];
   if (DEFAULT_AI_VALUES.includes(patch.defaultAi)) out.defaultAi = patch.defaultAi;
-  // 작업 공간 기본 플랫폼: 대화용 플랫폼 id 또는 ''(봇 플랫폼을 따름)
-  if (patch.defaultWorkspaceAi === '' || isChatPlatform(patch.defaultWorkspaceAi)) out.defaultWorkspaceAi = patch.defaultWorkspaceAi;
   if (typeof patch.askAiNoticed === 'string' && patch.askAiNoticed.length <= 40) out.askAiNoticed = patch.askAiNoticed;
   // 즐겨찾기한 사람(사용자 번호 목록, 중복·잘못된 값은 버림)
   if (Array.isArray(patch.favoritePeople)) out.favoritePeople = [...new Set(patch.favoritePeople.filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);

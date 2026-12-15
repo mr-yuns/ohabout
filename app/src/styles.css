@@ -1219,7 +1219,6 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .palette-input { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line-soft); color: var(--sub); flex: none; }
 .palette-input input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; font-size: var(--fs-title); color: var(--ink); user-select: text; }
 /* 채널에서 찾기의 범위 칩: × 또는 빈 칸에서 Backspace 로 지우면 전체 검색 */
-.ai-card-login { display: flex; gap: 8px; margin-top: 2px; }
 .callout-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .scope-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 40%; height: var(--h-xs); padding: 0 4px 0 8px; border-radius: var(--r-chip); background: var(--accent-bg); border: 1px solid var(--accent-line); color: var(--accent-ink); line-height: 1; /* 입력 안 칩(SPEC 1.4) */ font-size: var(--fs-meta); font-weight: 500; white-space: nowrap;  }
 .scope-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* 말줄임은 글자 칸만: 칩은 넘침을 자르지 않아 × 의 누름 자리(24)가 살아 있음 */
@@ -1336,14 +1335,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .default-folder > .set-actions.left { margin: 0; justify-content: flex-start; align-items: center; gap: 10px; flex-wrap: wrap; white-space: normal; }
 .default-folder > .hint, .default-folder > .error-text { margin: 0; }
 .set-row p { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); margin-top: 2px; }
-.ai-card { padding: 14px var(--sp-4); border-radius: var(--r-card); border: 1px solid var(--line); background: var(--surface); }
-.ai-card-head { display: flex; align-items: center; justify-content: space-between; }
-.ai-card-head b { font-size: var(--fs-body); font-weight: 600; }
-.ai-card .hint { margin-top: 6px; }
 .user-group .mini-label { margin: 4px 0 2px; }
-/* 연결된 도구: 펼친 목록 */
-.ai-card-tools { margin-top: 4px; }
-.ai-card-tools .mini-label:first-child { margin-top: 8px; }
 .check-line { display: flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--ink-2); }
 /* 설정 줄 오른쪽의 고르기 칸: 같은 카드의 기본 모델·승인 방식 단추(.picker)와 같은 높이·폭 감각 */
 .set-row .select.set-select { flex: none; width: auto; min-width: 120px; max-width: 60%; } /* 고른 이름이 잘리지 않게 칸은 줄지 않고 설명 글이 줄바꿈 */
@@ -1484,7 +1476,6 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .set-actions.left { justify-content: flex-start; align-items: center; gap: 10px; margin: -4px 0 12px; }
 .empty p { word-break: keep-all; }
 .ai-event .btn.sm { flex: none; margin-left: 4px; }
-.ai-card .memo-toggle { margin-top: 8px; }
 .seg-item:disabled { opacity: .55; }
 
 
@@ -1786,7 +1777,6 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 /* 설정의 줄 묶음은 모든 탭에서 같은 모양(테두리 있는 카드)으로 보입니다(macOS 설정처럼). */
 .set-body .set-rows, .set-rows.boxed { padding: 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
 /* 카드 안의 줄 묶음은 상자를 또 그리지 않고 위쪽 선 하나만(점검: 에이전트 카드 안 두 겹 테두리) */
-.set-body .ai-card .set-rows { padding: 0; border: 0; border-radius: 0; background: none; }
 .set-rows.boxed { margin: 4px 0 14px; }
 /* 설정의 소제목은 탭마다 같은 모양(굵은 제목 + 흐린 개수)입니다. */
 .set-body .user-group > .mini-label, .set-body .mini-label.set-title { font-size: var(--fs-body); font-weight: 600; color: var(--ink); margin: 10px 0 6px; }
@@ -2212,15 +2202,6 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ai-mode-menu .mi-hint { flex: none; padding-top: 1px; }
 .ai-mode-menu .menu-item.danger .mi-hint { color: var(--danger-ink); }
 .ai-mode-menu .menu-item > svg { margin-top: 2px; }
-/* 설정 › AI 카드의 기본 모델·기본 승인 방식 줄(AiDefaults.jsx) */
-.ai-card .ai-defaults { margin-top: 6px; border-top: 1px solid var(--line-soft); }
-.ai-card .ai-default-row { padding: 10px 0; gap: 16px; }
-.ai-default-pick { min-width: 0; max-width: 60%; }
-.ai-default-pick .picker-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-default-pick.danger, .ai-default-pick.danger svg { color: var(--danger-ink); }
-.ai-default-models { max-height: 320px; }
-.ai-default-fixed { font-size: var(--fs-meta); color: var(--sub); }
-.ai-card .ai-defaults > .hint { margin-top: 0; padding-bottom: 8px; }
 /* 내 AI 머리글의 AI 이름: 누르면 이 방의 AI 를 바꾸는 메뉴(글자는 그대로, ▾ 와 호버 배경으로 누를 수 있음을 보임) */
 .ai-switch { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-chip); }
 .ai-switch:not(:disabled):hover { background: var(--hover); color: var(--ink-2); }
@@ -3073,11 +3054,6 @@ button.task-origin:hover { background: var(--bg-hover); }
 .agent-row-sub code { font: var(--fs-caption) var(--mono); color: var(--ink-2); background: var(--code-bg); padding: 1px 5px; border-radius: var(--r-chip); }
 .agent-row-main > .icon-btn { width: var(--h-sm); height: var(--h-sm); flex: none; }
 .agent-row-note { margin: -4px var(--sp-4) 10px calc(var(--sp-4) + 32px + var(--sp-3)); }
-/* 펼친 칸: 이름 아래 같은 선에서 기본 모델·승인 방식·연결된 도구 */
-.agent-row-detail { padding: 0 var(--sp-4) var(--sp-3) calc(var(--sp-4) + 32px + var(--sp-3)); display: flex; flex-direction: column; gap: 2px; }
-.agent-row-detail .ai-default-row { padding: 8px 0; }
-.ai-card.bare { padding: 0; border: 0; background: none; border-radius: 0; }
-.ai-card.bare .ai-card-tools-row { margin-top: 4px; }
 /* 곧 연결할 수 있어요(접힌 묶음): 머리 줄은 누르는 줄, 펼치면 흐린 줄 */
 .agent-group-toggle { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-md); padding: 0; border-radius: var(--r-chip); font-size: var(--fs-ui); font-weight: 600; color: var(--ink-2); }
 .agent-group-toggle:hover { background: var(--hover); }
@@ -3093,9 +3069,6 @@ button.task-origin:hover { background: var(--bg-hover); }
 .agent-api { padding-top: var(--sp-2) !important; padding-bottom: var(--sp-3) !important; }
 .agent-api-line { gap: var(--sp-2); }
 .agent-api-line .mcp-line-state { display: inline-flex; align-items: center; gap: 5px; }
-/* 펼친 줄 안의 기본 모델·승인 방식은 상자를 또 그리지 않음(카드 안의 카드 금지, 원칙 1장) */
-.set-body .agent-row-detail .set-rows { padding: 0; border: 0; border-radius: 0; background: none; }
-.agent-row-detail .set-row { padding: 8px 0; }
 .agent-row-main > a.btn, .agent-row-main > a.btn:hover { text-decoration: none; }
 /* 바로 위 원문에 대한 답장(Quote compact): 원문 줄 없이 "↩ ○○에게 답장" 한 줄, 작은 회색. 말풍선 안에서도 아래 구분선 없이 */
 .quote.compact, .msg.mine .msg-clip > .quote.compact, .msg.theirs .msg-clip > .quote.compact { flex-direction: row; align-items: center; gap: 4px; width: auto; min-width: 0; margin: 0 0 3px; padding: 0; border: 0; background: none; }

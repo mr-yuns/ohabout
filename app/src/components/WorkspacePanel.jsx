@@ -465,7 +465,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm, roomStages(room)), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
   }), [room.id, room.dm, room.kind, room.archived, room.stageSeq, stage?.id, stage?.label, taskAllowed, canPostActivity, others, members, user, draftKey, reviewEdits, currentDeferredId, brief]);
   // 이 패널은 작업 공간 에이전트의 자리예요: 봇 플랫폼(me.ai)이 아니라 에이전트 플랫폼(room:local 의 agentAi, orchestrator.agentAi R2)이 있으면 일해요.
-  // 봇을 쉬게 둔 사람도 작업 공간 플랫폼(또는 설정의 작업 공간 기본 플랫폼)이 있으면 여기서 일하고 흐름에 참여해요.
+  // 봇을 쉬게 둔 사람도 작업 공간 플랫폼(또는 설정의 기본 플랫폼)이 있으면 여기서 일하고 흐름에 참여해요.
   const hasAi = !!me && !!agentAiOf(local?.roomId === room.id ? local : null, me);
   // 작업 공간 차례(입력칸·준비 줄·세션 메뉴)와 흐름의 할 일 제안은 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).
   const wsLocal = local && typeof local.wsReady === 'boolean' ? { ...local, ready: local.wsReady, notReady: local.wsNotReady || '', aiDown: !!local.wsAiDown } : local;
@@ -679,7 +679,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         </section>
       )}
       {!hasAi ? (
-        // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 작업 공간 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
+        // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
         wsGate && !room.archived && !!me
           ? <WorkspaceEntryPlatform key={room.id} ws={ws} roomId={room.id} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick}
               collaboration={collaboration} skipFirst={directedOpen} onChooseSession={setAdopting} onSettings={() => onOpen('aiSettings')} onToast={onToast} />

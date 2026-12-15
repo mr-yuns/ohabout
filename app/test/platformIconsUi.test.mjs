@@ -44,7 +44,7 @@ test('PlatformIcon draws the catalog icon, and "none" draws the bot-off icon', a
 test('platform choices in settings and channel info carry icons; switch lines show the new platform icon', () => {
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /\.map\(\(a\) => \(\{ value: a\.id, label: a\.label, icon: <PlatformIcon id=\{a\.id\} label=\{a\.label\} \/> \}\)\)/);
-  assert.match(settings, /\{ value: '', label: t\('settings\.agents\.workspacePlatformSame'\), icon: <Icon\.Bot size=\{15\} \/> \}/);
+  assert.doesNotMatch(settings, /workspacePlatformSame/); // 작업 공간은 기본 플랫폼을 따라요(따로 고르는 칸 없음)
   assert.match(settings, /onChange=\{setDefault\} options=\{aiChoices\} \/>/);
   const info = src('src/components/InfoPanel.jsx');
   // 채널 봇 플랫폼 고르기는 내 봇 창(AiSetup.jsx)의 아이콘 줄 하나만(채널 정보에 겹친 고르기 없음)

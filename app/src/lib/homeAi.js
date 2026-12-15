@@ -39,7 +39,7 @@ export function newSessionModels(list = []) {
   return sortModels(list.map(row => typeof row === 'string'
     ? { id: row, name: row } : { id: row.id || row.value, name: row.name || row.displayName || row.id || row.value }).filter(row => row.id && row.id !== 'default'));
 }
-/** 따로 고르지 않았을 때의 시작 모델: 설정 › 에이전트 연결의 기본 모델(ai:info 의 model)이 이 Mac 의 목록에 있으면 그것, 아니면 ''(기본 모델). */
+/** 따로 고르지 않았을 때의 시작 모델: 이 플랫폼에서 마지막으로 고른 모델(ai:info 의 model)이 이 Mac 의 목록에 있으면 그것, 아니면 ''(기본 모델). */
 export function newSessionModel(info, models = newSessionModels(info?.models || [])) {
   return info?.model && models.some(row => row.id === info.model) ? info.model : '';
 }

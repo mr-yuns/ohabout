@@ -698,20 +698,20 @@ export class Orchestrator extends EventEmitter {
 
   // ---------- 작업 공간(docs/features.md "작업 공간")
   /**
-   * 작업 공간 차례에 쓰는 플랫폼(4단계, 3.4·3.5 4): 작업 공간이 있으면 그 레코드의 platform(봇 플랫폼과 따로), 없으면 봇의 방 플랫폼(bot).
-   * 레코드의 값이 비었거나 모르는 값이면(3a-1 에서 옮겨 온 방 등) 봇의 방 플랫폼으로 읽어요(처음 쓰는 차례가 채움).
+   * 작업 공간 차례에 쓰는 플랫폼(4단계, 3.4·3.5 4): 작업 공간이 있으면 그 레코드의 platform(봇 플랫폼과 따로), 없으면 기본 플랫폼(설정 › 에이전트 연결),
+   * 기본 플랫폼이 없거나 '사용 안 함'이면 봇의 방 플랫폼(bot). 레코드의 값이 비었거나 모르는 값이면(3a-1 에서 옮겨 온 방 등) 같은 차례로 읽어요(처음 쓰는 차례가 채움).
    * 봇 호출(멘션·할 일 제안·질문 조사·요약)은 이 함수를 쓰지 않고 늘 봇의 방 플랫폼(roomAi)이에요.
    */
   workspaceAi(roomId, bot = this.roomAi?.get(roomId)) {
     const ws = this.workspaces?.get(roomId);
     if (ws && isChatPlatform(ws.platform)) return ws.platform;
-    // 작업 공간 기본 플랫폼은 계정별 개인 설정이라 main 이 workspaceDefault 로 줘요(store 의 공통 prefs 에는 없음). 없으면(시험) 공통 prefs 에서 읽어요.
-    const def = typeof this.workspaceDefault === 'function' ? this.workspaceDefault() : this.prefs().defaultWorkspaceAi;
+    // 기본 플랫폼은 계정별 개인 설정이라 main 이 workspaceDefault 로 줘요(store 의 공통 prefs 에는 없음). 없으면(시험) 공통 prefs 에서 읽어요.
+    const def = typeof this.workspaceDefault === 'function' ? this.workspaceDefault() : this.prefs().defaultAi;
     return isChatPlatform(def) ? def : bot;
   }
 
   /**
-   * 생각하는 일을 하는 에이전트의 플랫폼(R2): 작업 공간 레코드 platform → 설정의 작업 공간 기본 플랫폼 → 봇 플랫폼('none' 이 아니면) → 없으면 null(준비 안 됨).
+   * 생각하는 일을 하는 에이전트의 플랫폼(R2): 작업 공간 레코드 platform → 설정의 기본 플랫폼 → 봇 플랫폼('none' 이 아니면) → 없으면 null(준비 안 됨).
    * 작업 공간을 열 필요 없어요. bot: 봇 플랫폼을 바꾸려는 참이면 그 값으로 셈(구성원 줄의 agent 칸을 같이 보낼 때, saveMine).
    */
   agentAi(roomId, bot = this.roomAi?.get(roomId)) {
@@ -741,7 +741,7 @@ export class Orchestrator extends EventEmitter {
 
   /**
    * 구성원 줄의 agent 칸('on'|'off', 서버의 흐름 참여 판정)을 지금 에이전트 플랫폼에 맞춰 다시 보내요.
-   * saveMine 은 봇·역할을 저장할 때만 보내니, 작업 공간 플랫폼(wsSetPlatform)·작업 공간 기본 플랫폼(설정)이 바뀌면 여기서 맞춰요.
+   * saveMine 은 봇·역할을 저장할 때만 보내니, 작업 공간 플랫폼(wsSetPlatform)·기본 플랫폼(설정)이 바뀌면 여기서 맞춰요.
    * 같은 join 길로 서버의 지금 역할·봇 플랫폼을 그대로 실어요(join 은 role·ai 를 덮어써서 빼면 역할이 지워짐). chosen:false 라 "정했음" 표시는 올리지 않아요.
    * 서버 값이 이미 같으면 보내지 않아요. 실패는 기록만 하고 다음 저장 때 다시 맞춰요.
    */
@@ -767,7 +767,7 @@ export class Orchestrator extends EventEmitter {
   }
 
   /**
-   * 설정의 작업 공간 기본 플랫폼이 바뀌었을 때: 작업 공간 레코드에 플랫폼이 없는 방은 에이전트 플랫폼이 바뀔 수 있어요(R2).
+   * 설정의 기본 플랫폼이 바뀌었을 때: 작업 공간 레코드에 플랫폼이 없는 방은 에이전트 플랫폼이 바뀔 수 있어요(R2).
    * 화면의 방 상태(local.agentAi)·흐름 준비 상태(R6)를 다시 알리고 서버의 agent 칸을 맞춰요.
    */
   async defaultAgentChanged() {
@@ -3522,7 +3522,7 @@ export class Orchestrator extends EventEmitter {
     if (!bot || (mode === 'summary' && bot.ai === 'none')) throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room) || '' }));
     if (bot.ai && bot.ai !== 'none') this.roomAi.set(roomId, bot.ai);
     else this.roomAi.delete(roomId);
-    // 에이전트 플랫폼(R2): 작업 공간 레코드 → 작업 공간 기본 플랫폼 → 봇 플랫폼. 셋 다 없으면 새 문구로 멈춰요.
+    // 에이전트 플랫폼(R2): 작업 공간 레코드 → 기본 플랫폼 → 봇 플랫폼. 셋 다 없으면 새 문구로 멈춰요.
     const agent = mode === 'summary' ? null : this.agentAi(roomId);
     if (mode !== 'summary' && !agent) {
       // 봇 플랫폼이 이 앱이 모르는 값이면(새 서버의 새 플랫폼) 그 까닭을 먼저 알려요(다른 플랫폼으로 자료를 보내지 않음).
