@@ -8,7 +8,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup } from '../ui.jsx';
 import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { GameCard } from './Game.jsx';
@@ -381,13 +381,13 @@ function AiDecisionDraft({ m, ctx, draft, kind, busy, setBusy, onSent }) {
         <BusyButton className="link-btn" onClick={() => window.room.aiTaskClose(m.roomId, draft.id, 'discarded').catch((e) => ctx.onToast?.(e.message, null, 'error'))}>{t('chat.msg.discardDraft')}</BusyButton>
       </div>
       {draft.reason && <p className="decision-hint warn">{sentenceLines(draft.reason)}</p>}
-      <div className="decision-ai-outcomes" role="radiogroup" aria-label={t('chat.msg.decision')}>
+      <SlideGroup className="decision-ai-outcomes" variant="ring" role="radiogroup" aria-label={t('chat.msg.decision')}>
         {['approve', 'conditional', 'reject'].map((o) => (
           <button key={o} type="button" role="radio" aria-checked={outcome === o} disabled={busy} className={`decision-ai-outcome${outcome === o ? ' on' : ''}`} onClick={() => { setOutcome(o); save({ outcome: o }); }}>
             {outcomeLabel(kind, o)}{r.outcome === o && <span className="decision-ai-mark"> · {t('chat.msg.wsSuggestion')}</span>}
           </button>
         ))}
-      </div>
+      </SlideGroup>
       <AutoTextarea className="input decision-ai-note" value={note} maxLength={500} min={56} max={200} disabled={busy} aria-label={t('chat.msg.decisionNote')}
         placeholder={outcome === 'conditional' ? t('chat.msg.noteCond') : outcome === 'reject' ? t('chat.msg.noteReject') : t('chat.msg.noteOpt')}
         onChange={(e) => setNote(e.target.value)} onBlur={() => save({ decisionNote: note })} />

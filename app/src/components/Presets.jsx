@@ -1,6 +1,6 @@
 // 진행 방식 카드(새 방 창)와 "내 방식으로 저장" 칸(새 방 창·방 설정). 판단은 lib/presets.js 가 맡습니다.
 import React, { useEffect, useState } from 'react';
-import { BusyButton, Confirm, Icon, Menu, MenuItem, Modal, radioKeys, radioTabs } from '../ui.jsx';
+import { BusyButton, Confirm, Icon, Menu, MenuItem, Modal, SlideGroup, radioKeys, radioTabs } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
@@ -71,7 +71,7 @@ export function PresetCards({ value, onPick, mine, onMine, space, current, canOv
   const tabAt = radioTabs([...BUILTIN_PRESETS.map((p) => value === p.key), ...list.map((p) => value === mineKey(p.id))]);
   return (
     <>
-      <div className="preset-grid" role="radiogroup" aria-label={t('presets.card.groupLabel')} onKeyDown={radioKeys}>
+      <SlideGroup className="preset-grid" variant="ring" role="radiogroup" aria-label={t('presets.card.groupLabel')} onKeyDown={radioKeys}>
         {BUILTIN_PRESETS.map((p, i) => {
           const desc = presetCardDesc(p.key, { space });
           return (
@@ -96,7 +96,7 @@ export function PresetCards({ value, onPick, mine, onMine, space, current, canOv
           );
         })}
         {aside}
-      </div>
+      </SlideGroup>
       {load?.failed && <p className="hint">{t('misc.notice.notLoaded')}</p>}
       {error && <span className="hint warn" role="alert">{sentenceLines(error)}</span>}
       {menuPreset && (

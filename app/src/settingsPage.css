@@ -122,6 +122,8 @@
 .set-lang-beta { font-size: var(--fs-caption); line-height: 16px; padding: 0 6px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-weight: 500; } /* 번역 중인 언어 팩 표시 */
 .set-ttile:hover { border-color: var(--muted); }
 .set-ttile.on { border-color: var(--accent); box-shadow: var(--ring); color: var(--ink); font-weight: 500; }
+/* 고른 타일의 고리(강조색 선 + 바깥 고리)는 하나가 타일 사이를 미끄러져요(ui/slide.jsx 의 SlideGroup ring, 밝기·언어). 모양은 위 .on 그대로 */
+.set-ttiles { --slide-ring: inset 0 0 0 1px var(--accent), var(--ring); --slide-radius: var(--r-ctl); }
 .set-tthumb { height: 62px; border-radius: var(--r-chip); overflow: hidden; display: flex; border: 1px solid var(--line); }
 .set-tthumb i { flex: 1; display: block; background-image: linear-gradient(var(--sw-line), var(--sw-line)), linear-gradient(var(--sw-line), var(--sw-line)), linear-gradient(var(--sw-line), var(--sw-line)), linear-gradient(var(--accent), var(--accent)); background-repeat: no-repeat; background-size: 46% 5px, 30% 5px, 54% 5px, 38% 5px; background-position: 38% 12px, 38% 22px, 38% 32px, 96% 52px; background-color: var(--sw-bg); position: relative; }
 .set-tthumb i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 28%; background: var(--sw-side); }

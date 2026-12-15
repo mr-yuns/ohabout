@@ -2,7 +2,7 @@ import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
 import { ServerConnSection, useSvcConnect } from '../components/SvcAccounts.jsx';
-import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotConsentSettings from '../components/BotConsentSettings.jsx';
@@ -1241,7 +1241,7 @@ function LanguageTab({ prefs, onPrefs }) {
       <div className="set-rows">
         <div className="set-row stack">
           <SetTitle title={t('settings.language.title')} desc={t('settings.language.hint')} />
-          <div className="set-ttiles" role="radiogroup" aria-label={t('settings.language.title')}>
+          <SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label={t('settings.language.title')}>
             {/* 자동 + 등록된 언어 팩(언어 이름은 팩의 meta.name, 그 언어 글자로). 번역 중인 팩에는 작은 '베타' 표시 */}
             {languageChoices().map(({ value, name, dir, beta }) => (
               <button key={value} type="button" role="radio" aria-checked={language === value} data-lang={value} className={`set-ttile set-lang${language === value ? ' on' : ''}`} onClick={() => onPrefs({ language: value })}>
@@ -1249,7 +1249,7 @@ function LanguageTab({ prefs, onPrefs }) {
                 {beta ? <span className="set-lang-beta">{t('common.languageBeta')}</span> : null}
               </button>
             ))}
-          </div>
+          </SlideGroup>
         </div>
       </div>
     </>
@@ -1269,13 +1269,13 @@ function Appearance({ prefs, onPrefs, user }) {
       <div className="set-rows">
         <div className="set-row stack">
           <SetTitle title={t('settings.appearance.mode')} />
-          <div className="set-ttiles" role="radiogroup" aria-label={t('settings.appearance.mode')}>
+          <SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label={t('settings.appearance.mode')}>
             {THEME_MODE_OPTIONS.map((o) => (
               <button key={o.value} type="button" role="radio" aria-checked={theme.mode === o.value} className={`set-ttile${theme.mode === o.value ? ' on' : ''}`} onClick={() => setTheme({ mode: o.value })}>
                 <span className="set-tthumb">{o.value === 'system' ? <><i data-m="light" /><i data-m="dark" /></> : <i data-m={o.value} />}</span>{o.label}
               </button>
             ))}
-          </div>
+          </SlideGroup>
         </div>
         <div className="set-row stack">
           <SetTitle title={t('settings.accent.label')} />

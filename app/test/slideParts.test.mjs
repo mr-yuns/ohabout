@@ -99,3 +99,21 @@ test('Mac 분할·탭 묶음: 고른 칸 받침·밑줄 하나가 미끄러지�
   assert.match(svc, /\.svc-tabs:has\(> \.slide-thumb\.on\) > \.svc-tab\.on::after \{ display: none; \}/, '밑줄이 켜지면 탭의 원래 밑줄은 지움');
   assert.match(read('styles.css'), /\.mini-seg \{ --slide-bg: var\(--seg-on\); --slide-shadow: var\(--shadow-soft\); --slide-radius: var\(--r-chip\); \}/);
 });
+
+// 소유자가 예로 든 설정 › 화면 › 밝기: 고른 타일의 고리가 옆으로 미끄러져요. 카드 고르기는 모두 같은 움직임(고리 하나, 카드 위).
+test('Mac 카드 고르기: 고른 카드의 강조 고리 하나가 미끄러지고(SlideGroup ring), 고리 모양은 원래 고른 카드 그대로', () => {
+  const comp = (p) => read(p);
+  assert.match(comp('dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label=\{t\('settings\.appearance\.mode'\)\}>/);
+  assert.match(comp('dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label=\{t\('settings\.language\.title'\)\}>/);
+  assert.match(comp('components/Onboarding.jsx'), /<SlideGroup className="ttiles" variant="ring">\{MODES\.map\(/);
+  assert.equal((comp('components/ServiceBotSettings.jsx').match(/<SlideGroup className="svc-choices (four|three)" variant="ring" role="radiogroup"/g) || []).length, 2);
+  assert.match(comp('components/ServiceBotGithub.jsx'), /<SlideGroup className="gh-who" variant="ring" role="radiogroup"/);
+  assert.match(comp('components/ServiceBotDialogs.jsx'), /<SlideGroup className="svc-tmpl-pick" variant="ring" role="radiogroup"/);
+  assert.match(comp('components/Message.jsx'), /<SlideGroup className="decision-ai-outcomes" variant="ring" role="radiogroup"/);
+  assert.match(comp('components/Presets.jsx'), /<SlideGroup className="preset-grid" variant="ring" role="radiogroup"/);
+  assert.match(read('settingsPage.css'), /\.set-ttile\.on \{ border-color: var\(--accent\); box-shadow: var\(--ring\);[^}]*\}\n[^\n]*\n\.set-ttiles \{ --slide-ring: inset 0 0 0 1px var\(--accent\), var\(--ring\); --slide-radius: var\(--r-ctl\); \}/);
+  assert.match(read('components/serviceBots.css'), /\.svc-choices \{ --slide-ring: inset 0 0 0 2px var\(--accent\); --slide-radius: var\(--r-ctl\); \}/);
+  // 고리는 카드 위에(카드가 제 바탕을 가짐), 옅은 강조 바탕은 카드에 남음
+  const css = read('ui/slide.css');
+  assert.match(css, /\.slide-thumb\.ring \{ z-index: 1; background: transparent;/);
+});

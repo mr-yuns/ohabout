@@ -1,6 +1,6 @@
 import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon, Menu, MenuItem, Modal, Toggle } from '../ui.jsx';
+import { BusyButton, Icon, Menu, MenuItem, Modal, SlideGroup, Toggle } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { agoText } from '../lib/serviceBots.js';
 import { GH_GROUPS, GL_GROUPS, ghPermissionChips, ghRuleSentence } from '../lib/svcText.js';
@@ -290,10 +290,10 @@ function CreateAppDialog({ ghes, serverName, onClose, onToast }) {
         <input id="gh-name" className="input" value={name} maxLength={34} onChange={(e) => setName(e.target.value)} />
         <small className="svc-mut">{tSlots(t, 'bots.svcGh.callLine', { code: <code>@{slug} ci-guard {t('bots.svcGh.sayWhat')}</code>, slug: <code>{slug}</code> })}</small>
         <div className="svc-lab">{t('bots.svcGh.whoInstall')}</div>
-        <div className="gh-who" role="radiogroup" aria-label={t('bots.svcGh.whoInstall')}>
+        <SlideGroup className="gh-who" variant="ring" role="radiogroup" aria-label={t('bots.svcGh.whoInstall')}>
           <button type="button" role="radio" aria-checked={who === 'org'} className={`gh-who-opt${who === 'org' ? ' on' : ''}`} onClick={() => setWho('org')}><b>{t('bots.svcGh.whoOrg')}</b><small>{t('bots.svcGh.whoOrgSub')}</small></button>
           <button type="button" role="radio" aria-checked={who === 'public'} className={`gh-who-opt${who === 'public' ? ' on' : ''}`} onClick={() => setWho('public')}><b>{t('bots.svcGh.whoPub')}</b><small>{t('bots.svcGh.whoPubSub')}</small></button>
-        </div>
+        </SlideGroup>
         {who === 'org' && <input className="input sm" value={org} placeholder={t('bots.svcGh.orgPh')} onChange={(e) => setOrg(e.target.value)} aria-label={t('bots.svcGh.orgAria')} />}
         <div className="svc-lab">{t('bots.svcGh.permAsk')}</div>
         <div className="gh-perms">{ghPermissionChips().map((p) => <span key={p} className="svc-chip">{p}</span>)}<span className="svc-chip bad"><Icon.Close size={10} />{t('bots.svcGh.noContents')}</span></div>

@@ -298,7 +298,7 @@ function LookStep({ st, setLook }) {
   return (
     <>
       <div className="fld"><span className="lbl">{t('onboarding.look.brightness')}</span>
-        <div className="ttiles">{MODES.map((v) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{t(`onboarding.look.mode.${v}`)}</button>)}</div>
+        <SlideGroup className="ttiles" variant="ring">{MODES.map((v) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{t(`onboarding.look.mode.${v}`)}</button>)}</SlideGroup>
       </div>
       <div className="fld"><span className="lbl">{t('settings.accent.label')} <small>{accName(t, st.accent)}</small></span>
         <div className="swatches" role="radiogroup" aria-label={t('settings.accent.label')}>{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} style={{ background: `var(--sw-${a.value})` }} title={accName(t, a.value)} aria-label={accName(t, a.value)} onClick={() => setLook({ accent: a.value })} />)}</div>

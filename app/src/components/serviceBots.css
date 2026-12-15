@@ -387,6 +387,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-choice { display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); text-align: left; color: var(--ink); min-width: 0; }
 .svc-choice:hover:not(:disabled) { border-color: var(--line-strong); }
 .svc-choice.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 1px var(--accent) inset; }
+.svc-choices { --slide-ring: inset 0 0 0 2px var(--accent); --slide-radius: var(--r-ctl); } /* 고른 카드의 고리(선 1 + 안쪽 1) 하나가 미끄러지고, 옅은 강조 바탕은 카드에 남음(SlideGroup ring) */
 .svc-choice > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .svc-choice b { font-size: var(--fs-ui); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .svc-choice small { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-ui); }
@@ -414,6 +415,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-tmpl small { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-ui); flex: 1; }
 .svc-tmpl-icon { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; }
 .svc-tmpl.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 1px var(--accent) inset; }
+.svc-tmpl-pick { --slide-ring: inset 0 0 0 2px var(--accent); --slide-radius: var(--r-card); } /* 고른 본보기 카드의 고리 하나가 미끄러짐(SlideGroup ring) */
 
 /* ---------- 만들기 창 ---------- */
 .svc-create { display: flex; flex-direction: column; gap: 10px; word-break: keep-all; }
@@ -578,6 +580,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .gh-who-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .gh-who-opt small { color: var(--sub); font-size: var(--fs-meta); }
 .gh-who-opt.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 1px var(--accent); }
+.gh-who { --slide-ring: inset 0 0 0 1px var(--accent), 0 0 0 1px var(--accent); --slide-radius: var(--r-ctl); } /* 고른 카드의 고리 하나가 미끄러짐(SlideGroup ring) */
 .gh-perms { display: flex; flex-wrap: wrap; gap: 6px; }
 .gh-pem { min-height: 96px; font-size: 12px; resize: vertical; }
 .gh-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

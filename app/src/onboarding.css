@@ -61,6 +61,7 @@
 .ob .ttiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ob .ttile { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 6px 6px 8px; display: flex; flex-direction: column; gap: 7px; background: var(--surface); font: 400 var(--fs-ui)/1.4 var(--font); text-align: center; color: var(--sub); cursor: default; transition: border-color .14s, box-shadow .2s var(--ease-soft), transform .14s var(--ease-soft), color .14s; }
 .ob .ttile:hover { border-color: var(--muted); } .ob .ttile:active { transform: scale(.97); } .ob .ttile.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); color: var(--ink); font-weight: 500; }
+.ob .ttiles { --slide-ring: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--focus-ring); --slide-radius: var(--r-ctl); } /* 고른 밝기 타일의 고리 하나가 미끄러짐(SlideGroup ring) */
 .ob .tthumb { height: 62px; border-radius: var(--r-chip); overflow: hidden; display: flex; border: 1px solid var(--line); }
 .ob .tthumb .hd { flex: 1; display: grid; grid-template-columns: 28% 1fr; background: var(--swatch-light-bg); } .ob .tthumb .hd[data-mode="dark"] { background: var(--swatch-dark-bg); }
 .ob .tthumb .s { background: var(--swatch-light-side); } .ob .tthumb [data-mode="dark"] .s { background: var(--swatch-dark-side); }

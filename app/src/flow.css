@@ -257,6 +257,7 @@
 
 /* ---------- 진행 방식(새 방 창): 같은 크기의 카드 격자(기본 네 장 → 내 방식 → [+ 저장]). 늘 3열 ---------- */
 .preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.preset-grid { --slide-ring: inset 0 0 0 1px var(--accent); --slide-radius: var(--r-ctl); } /* 고른 카드의 강조색 선 하나가 카드 사이를 미끄러지고, 옅은 강조 바탕은 카드에 남음(SlideGroup ring) */
 .preset-card { min-width: 0; text-align: left; }
 .preset-card .seg-label, .preset-card .seg-desc { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 내 방식 카드: 카드 전체가 고르는 단추이고 오른쪽 위 ⋯ 는 따로 눌림 */

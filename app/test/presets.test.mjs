@@ -37,7 +37,7 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
   assert.match(dialogs, /<summary>진행 단계<\/summary>\n\s*<StageEditor key=\{preset\}/);
   assert.match(ui, /const \[withGuide, setWithGuide\] = useState\(!withGuideChoice\);/);
   // 카드: 라디오 묶음, 고른 카드만 강조(내 방식 카드 포함), ⋯ 는 카드 고르기를 일으키지 않음, 덮어쓰기는 canOverwrite 일 때만
-  assert.match(ui, /<div className="preset-grid" role="radiogroup"/);
+  assert.match(ui, /<SlideGroup className="preset-grid" variant="ring" role="radiogroup"/); // 고른 카드의 선 하나가 미끄러짐(ui/slide.jsx)
   assert.match(ui, /role="radio" aria-checked=\{value === p\.key\} className=\{`seg-item tall preset-card\$\{value === p\.key \? ' on' : ''\}`\}/);
   assert.match(ui, /className=\{`seg-item tall preset-card mine\$\{on \? ' on' : ''\}`\}/);
   assert.match(ui, /onClick=\{\(e\) => \{ e\.stopPropagation\(\);/);

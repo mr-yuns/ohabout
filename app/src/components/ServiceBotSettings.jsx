@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, PickBox, Select, Toggle, radioFocusKeys, radioTabs } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, PickBox, Select, SlideGroup, Toggle, radioFocusKeys, radioTabs } from '../ui.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcRoomChip, putSvcPhoto, useBusy, useChatPlatforms } from './ServiceBotParts.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
@@ -190,9 +190,9 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onToast, onOpe
       <section className="svc-set">
         <div className="svc-set-h">{t('bots.st.permHead')}</div>
         <Row title={t('bots.st.permMode')} wide>
-          <div className="svc-choices four" role="radiogroup" aria-label={t('bots.st.permMode')} onKeyDown={radioFocusKeys}>
+          <SlideGroup className="svc-choices four" variant="ring" role="radiogroup" aria-label={t('bots.st.permMode')} onKeyDown={radioFocusKeys}>
             {PERMISSIONS.map((p, i) => <Choice key={p.id} on={permSelected === p.id} label={p.label} sub={p.sub} tag={p.id === 'ask' ? t('bots.tf.recommended') : ''} tabIndex={tabPerm(i)} disabled={!!busy} onClick={() => pickPermission(p.id)} />)}
-          </div>
+          </SlideGroup>
           <div className="svc-note sm"><Icon.Info size={13} /><span>{foreignNote()} {t('bots.st.ownerOnly')}</span></div>
         </Row>
         <Row title={t('bots.st.replyCheck')}>
@@ -201,10 +201,10 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onToast, onOpe
         </Row>
         <Row title={t('bots.st.who')} wide>
           <div className="svc-who-line">
-            <div className="svc-choices three" role="radiogroup" aria-label={t('bots.st.who')} onKeyDown={radioFocusKeys}>
+            <SlideGroup className="svc-choices three" variant="ring" role="radiogroup" aria-label={t('bots.st.who')} onKeyDown={radioFocusKeys}>
               {WHO.map((w, i) => <Choice key={w.id} on={whoSelected === w.id} label={w.label} sub={w.id === 'room' ? (bot.places || []).map((p) => roomTitle(p.roomId)).join('·') || t('bots.st.noPlaces') : w.sub} tag={w.id === 'me' ? t('bots.st.default') : ''}
                 tabIndex={tabWho(i)} disabled={whoDisabled(w)} onClick={() => pickWho(w.id)} />)}
-            </div>
+            </SlideGroup>
             <button type="button" className="icon-btn" aria-label={t('bots.st.whoMenu')} onClick={(e) => setWhoMenu(e.currentTarget)}><Icon.More size={15} /></button>
             {whoMenu && <Menu anchor={whoMenu} align="right" onClose={() => setWhoMenu(null)} width={170}><MenuItem onClick={() => { setWhoMenu(null); setWho('me'); }}>{t('bots.setup.action.keepMe')}</MenuItem></Menu>}
           </div>

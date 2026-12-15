@@ -184,7 +184,7 @@ test('라디오 묶음: Seg·MiniSeg 가 공통 처리를 쓰고, 직접 만든 
   assert.match(settings, /tabIndex=\{toneTab\(0\)\}/);
   assert.match(settings, /tabIndex=\{toneTab\(n \+ 1\)\}/);
   const presets = src('src/components/Presets.jsx');
-  assert.match(presets, /<div className="preset-grid" role="radiogroup" aria-label="진행 방식" onKeyDown=\{radioKeys\}>/);
+  assert.match(presets, /<SlideGroup className="preset-grid" variant="ring" role="radiogroup" aria-label="진행 방식" onKeyDown=\{radioKeys\}>/);
   assert.match(presets, /tabIndex=\{tabAt\(i\)\} onClick=\{\(\) => pick\(p\.key\)\}/);
   assert.match(presets, /tabIndex=\{tabAt\(BUILTIN_PRESETS\.length \+ i\)\} onClick=\{\(\) => pick\(mineKey\(p\.id\)\)\}/);
 });
