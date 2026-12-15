@@ -2407,7 +2407,6 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .fb-notes p { display: flex; align-items: flex-start; gap: 6px; }
 .fb-notes svg { flex: none; margin-top: 2px; color: var(--muted); }
 .fb-progress { margin-right: auto; font-size: var(--fs-meta); color: var(--sub); }
-.fb-indent { padding-left: 19px; }
 .fb-back svg { transform: rotate(180deg); }
 .fb-head { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 -2px -8px; }
 .fb-title-row { display: flex; align-items: flex-start; gap: 8px; }

@@ -105,8 +105,8 @@ export default function FeedbackDialog({ onClose, onToast }) {
         </div>
         {(error || attach.error) && <div className="error-text" role="alert">{sentenceLines(error || attach.error)}</div>}
         <div className="fb-notes">
-          <p><Icon.Info size={14} />{t('chat.feedback.adminSees')}</p>
-          {envNote(env) && <p className="fb-indent">{envNote(env)}</p>}
+          {/* 한 줄: 누가 보는지 + 함께 보내는 앱·OS 정보 */}
+          <p><Icon.Info size={14} />{[t('chat.feedback.adminSees'), envNote(env)].filter(Boolean).join(' ')}</p>
         </div>
       </div>
     </Modal>
