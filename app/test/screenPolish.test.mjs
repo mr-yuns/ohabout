@@ -21,10 +21,9 @@ test('로그인 화면 왼쪽 아래에 서버 주소 줄이 없어요', () => {
   assert.doesNotMatch(strip(read('src/auth.css')), /\.au-bfoot\b/);
 });
 
-test('저장된 계정 목록(설정·계정 바꾸기)은 모든 계정이 같은 서버면 서버 주소를 보이지 않아요', () => {
+test('저장된 계정 목록(계정 바꾸기)은 모든 계정이 같은 서버면 서버 주소를 보이지 않아요. 설정에는 저장된 계정 목록이 없어요', () => {
   const settings = read('src/dialogs/Settings.jsx');
-  assert.match(settings, /const manyServers = new Set\(list\.map\(\(a\) => host\(a\.serverUrl\)\)\)\.size > 1;/);
-  assert.match(settings, /manyServers \? host\(a\.serverUrl\) : ''/);
+  assert.doesNotMatch(settings, /SavedAccountsRow|manyServers|onSwitchAccount/);
   const auth = read('src/components/Auth.jsx');
   assert.match(auth, /const manyServers = new Set\(list\.map\(\(a\) => hostOf\(a\.serverUrl\)\)\)\.size > 1;/);
   assert.match(auth, /\{manyServers && a\.serverUrl \? <small className="au-srv">/);

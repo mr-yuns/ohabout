@@ -240,31 +240,31 @@ test('packReport: en 에 없는 키·자리표시자 불일치·한글·고장 �
   const dict = {
     common: { cancel: '취소', nope: 'x' },
     time: { year: '{who}' },
-    account: { saved: { unread: () => undefined } },
+    chat: { room: { unreadN: () => undefined } },
   };
   const r = packReport({ code: 'pt', dict, en, i18n: createI18n('pt', { ...memDicts, pt: dict }, memMetas) });
   const all = r.errors.join('\n');
   assert.match(all, /common\.nope: en has no such key/);
   assert.match(all, /placeholder mismatch time\.year/);
   assert.match(all, /common\.cancel: Hangul/);
-  assert.match(all, /account\.saved\.unread: returns undefined/);
+  assert.match(all, /chat\.room\.unreadN: returns undefined/);
 });
 
 test('packReport: en 이 함수인 키를 문자열로 옮기면 자리표시자는 en 함수가 읽는 값이어야 해요', () => {
   const check = (unread) => {
-    const dict = { account: { saved: { unread } } };
+    const dict = { chat: { room: { unreadN: unread } } };
     return packReport({ code: 'ja', dict, en, i18n: createI18n('ja', { ...memDicts, ja: dict }, { ...memMetas, ja: { fallback: 'en' } }) });
   };
   const typo = check('未読 {nn} 件');
-  assert.match(typo.errors.join('\n'), /placeholder mismatch account\.saved\.unread: \{nn\} is not a value the en function reads \(it reads \{n\}\)/);
+  assert.match(typo.errors.join('\n'), /placeholder mismatch chat\.room\.unreadN: \{nn\} is not a value the en function reads \(it reads \{n\}\)/);
   const good = check('未読 {n} 件');
   assert.deepEqual(good.errors, []);
   assert.deepEqual(good.warnings, []);
   const dropped = check('未読あり');
   assert.deepEqual(dropped.errors, []);
-  assert.deepEqual(dropped.warnings, ['account.saved.unread: leaves out {n}, which the en text always shows']);
+  assert.deepEqual(dropped.warnings, ['chat.room.unreadN: leaves out {n}, which the en text always shows']);
   // 화면에서도: 문자열 값은 en 함수가 받는 값으로 채워져요
-  assert.equal(createI18n('ja', { ...memDicts, ja: { account: { saved: { unread: '未読 {n} 件' } } } }, { ...memMetas, ja: { fallback: 'en' } }).t('account.saved.unread', { n: 3 }), '未読 3 件');
+  assert.equal(createI18n('ja', { ...memDicts, ja: { chat: { room: { unreadN: '未読 {n} 件' } } } }, { ...memMetas, ja: { fallback: 'en' } }).t('chat.room.unreadN', { n: 3 }), '未読 3 件');
 });
 
 test('paramsRead: 삼항의 양쪽에서 읽는 값을 모두 모아요', () => {
@@ -316,8 +316,8 @@ test('셋째 팩으로 바꾸면 번역한 글은 그 언어로, 빠진 글은 �
   try {
     assert.equal(m.t('common.cancel'), 'Cancelar');
     assert.equal(m.t('common.ok'), 'OK');
-    assert.equal(m.t('account.saved.unread', { n: 1 }), '1 mensagem não lida');
-    assert.equal(m.t('account.saved.unread', { n: 3 }), '3 mensagens não lidas');
+    assert.equal(m.t('chat.room.unreadN', { n: 1 }), '1 mensagem não lida');
+    assert.equal(m.t('chat.room.unreadN', { n: 3 }), '3 mensagens não lidas');
     assert.equal(m.deletedLine(), 'Esta mensagem foi apagada.');
     assert.equal(m.num(1234567), '1.234.567', 'Intl 은 팩 코드(pt)');
     assert.equal(m.clock(new Date(2026, 10, 21, 15, 20).toISOString()), '15:20');

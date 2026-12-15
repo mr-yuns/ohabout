@@ -81,7 +81,8 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   const src = read('dialogs/Settings.jsx');
   // 설정 다듬기(docs/design/screens/settings.md): 무엇을 하는지 알기 어려운 줄은 제목 아래에 늘 보이는 설명(desc)을 둡니다.
   // 물음표 도움말(help)은 설명으로 다 담지 못한 예외(알림 받는 시간의 승인 요청, 키워드 알림의 끈 대화)에만 남깁니다.
-  assert.match(src, /function SetTitle\(\{ title, help, desc \}\) \{\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{help && <HelpTip label=\{title\} text=\{help\} \/>\}<\/div>;\n\s*return desc \? <div className="set-title-wrap">\{head\}<p className="set-row-desc">\{desc\}<\/p><\/div> : head;/);
+  // 설명은 흐린 한 줄까지: 첫 문장만 보이고 남은 설명은 ⓘ 말풍선으로(점검 Mac 설정 001~021, lib/descLine.js)
+  assert.match(src, /function SetTitle\(\{ title, help, desc, warn = false \}\) \{\n\s*const \{ line, more \} = splitDesc\(desc\);\n\s*const tip = \[more, help\]\.filter\(Boolean\)\.join\('\\n\\n'\);\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{tip && <HelpTip label=\{title\} text=\{tip\} \/>\}<\/div>;/);
   assert.match(src, /<SetTitle title="작업 흐름에 작업 공간 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
   assert.match(src, /<SetTitle title="방해 금지" desc="[^"]*작업 공간 승인 요청 알림도 오지 않아요\." \/>/);
   assert.match(src, /<SetTitle title="질문 조사에 내 에이전트 설정 사용" \/>/);
@@ -113,9 +114,9 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.doesNotMatch(settings, /<HelpTip label="다시 확인"|설치하거나 로그인한 뒤 눌러 주세요/);
   assert.doesNotMatch(settings, /실험실|function Labs/); // 실험실 탭은 없음(작업은 늘 있는 정식 기능)
   assert.match(settings, /<SetTitle title="메시지 간격 줄이기" desc="[^"]+" \/>/); // 설정 다듬기: 무엇이 바뀌는지 설명을 둠
-  // 사용자 관리: 제목만, 가입 승인을 끈 동안의 위험은 그 줄 아래에 한 줄로 늘 보임
+  // 사용자 관리: 제목만, 가입 승인을 끈 동안의 위험은 그 줄의 설명 자리에 주황 한 줄로 늘 보임
   assert.match(settings, /<h2 className="set-head">사용자 관리<\/h2>/);
-  assert.match(settings, /\{!settings\.signupApproval && <p className="hint warn">@\{domain\} 이메일이면 승인 없이 가입돼요\.<\/p>\}/);
+  assert.match(settings, /<SetTitle title="가입할 때 관리자 승인 받기" warn=\{!settings\.signupApproval\}\s*desc=\{!settings\.signupApproval \? '@\{domain\} 이메일이면 승인 없이 가입돼요\.'/);
   assert.doesNotMatch(settings, /가입 신청을 여기서 승인해야 들어와요|지금은 가입하면 승인 없이 바로 들어와요/);
   // 방 설정의 내 방식 저장 칸: 지침을 담기로 켠 동안만 서버가 볼 수 있다는 경고를 늘 보임
   assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('앱 관리자가 이 지침을 볼 수 있어요\./);

@@ -196,7 +196,6 @@ export const BOT_MEMORY_HELP = '봇이 채널이나 다이렉트 메시지에서
 export const BOT_MEMORY_EMPTY = '아직 기억한 것이 없어요. 봇이 메시지에서 정한 것을 기억하거나, 직접 입력할 수 있어요.';
 export const BOT_REMEMBERED = '기억했어요';
 export const BOT_PLATFORM = '기본 플랫폼';
-export const BOT_PLATFORM_HELP = '새 채널·다이렉트 메시지와 플랫폼을 고정하지 않은 곳에서 봇이 이 플랫폼으로 답해요. ‘사용 안 함’이면 그런 곳에서 봇이 쉬어요. 바꿔도 봇은 봇 기억과 최근 메시지로 이어 가요.';
 // 기본 플랫폼의 '봇 쉬기'(none) 선택지 이름: 설정 › 봇(Mac·폰)에서 한눈에 알아보게 짧게(2026-12 사용자 요청)
 export const BOT_PLATFORM_NONE = '사용 안 함';
 /** 채널·다이렉트 메시지 정보의 줄 이름: 이 채널의 봇 플랫폼 / 이 다이렉트 메시지의 봇 플랫폼 */

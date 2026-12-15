@@ -406,7 +406,7 @@ test('동작 이름: 한국어·영어 사전 값에 쓰지 않는 말(새로 �
   assert.equal(pick(ko, 'misc.pull.busy'), '새로고침하는 중');
   assert.equal(pick(ko, 'chat.desk.reload'), '새로고침');
   assert.equal(pick(ko, 'nav.rail.addAccount'), '계정 추가');
-  assert.equal(pick(ko, 'nav.rail.approvals'), '가입 신청');
+  assert.equal(pick(ko, 'settings.users.pending'), '가입 신청');
   assert.equal(pick(ko, 'room.bot.title'), '입장 인사·매크로');
   assert.equal(pick(ko, 'system.roomBot.name'), '채널 도우미');
   // 검사가 실제로 잡는지

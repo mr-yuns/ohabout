@@ -143,7 +143,12 @@ test('Mac setup and settings expose permissions while personal, DM and context g
     const original = globalThis.window;
     try {
       globalThis.window = { room: {} };
-      assert.ok(render(Settings, { user, rooms, prefs: {}, initialTab: 'bot' }).includes(heading));
+      // 에이전트 전송 동의는 설정 › 에이전트 연결 안의 한 묶음(따로 된 왼쪽 메뉴 탭 없음). 옛 탭 이름으로 열어도 그 탭이 열려요.
+      for (const initialTab of ['ai', 'consent']) {
+        const html = render(Settings, { user, rooms, prefs: {}, initialTab });
+        assert.ok(html.includes('data-section="consent"') && html.includes(heading), initialTab);
+      }
+      assert.ok(!render(Settings, { user, rooms, prefs: {}, initialTab: 'bot' }).includes('data-tab="consent"'));
     } finally {
       if (original === undefined) delete globalThis.window;
       else globalThis.window = original;

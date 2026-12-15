@@ -1,14 +1,5 @@
 // Account screen copy (English): profile, password, devices, account deletion.
 export default {
-  saved: {
-    title: 'Saved accounts',
-    desc: 'Accounts signed in on this Mac. Select one to switch right away.',
-    unread: (p, h) => h.plural(p.n, { one: '# unread message', other: '# unread messages' }),
-    current: 'Current account',
-    relogin: 'Sign in again',
-    switch: 'Switch',
-    add: 'Add account',
-  },
   devices: {
     loadError: "Couldn't load your devices.",
     title: 'Signed-in devices',
@@ -48,7 +39,6 @@ export default {
     dirty: 'You have unsaved changes',
     revert: 'Revert',
   },
-  sub: 'Manage the name and photo others see, and your sign-in details.',
   login: {
     title: 'Sign-in',
     password: 'Password',
@@ -60,10 +50,8 @@ export default {
     next: 'New password',
     minLen: 'At least {n} characters',
   },
-  askSwitch: 'You have unsaved changes.\nSwitching accounts will discard your edits.',
   askLeave: 'You have unsaved changes.\nLeaving will discard your edits.',
   leave: 'Leave without saving',
-  askAdd: 'You have unsaved changes.\nAdding an account will discard your edits.',
   deletion: {
     handoffServer: 'App admin',
     handoffOrg: 'Primary admin of {domain}',

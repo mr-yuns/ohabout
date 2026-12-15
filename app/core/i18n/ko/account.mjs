@@ -1,14 +1,5 @@
 // 계정 화면 문구(한국어): 프로필·비밀번호·기기·계정 삭제.
 export default {
-  saved: {
-    title: '저장된 계정',
-    desc: '이 Mac에 로그인해 둔 계정이에요. 눌러서 바로 바꿔요.',
-    unread: '안 읽은 메시지 {n}',
-    current: '지금 계정',
-    relogin: '다시 로그인',
-    switch: '바꾸기',
-    add: '계정 추가',
-  },
   devices: {
     loadError: '기기 목록을 읽지 못했어요.',
     title: '로그인한 기기',
@@ -48,7 +39,6 @@ export default {
     dirty: '저장하지 않은 변경이 있어요',
     revert: '되돌리기',
   },
-  sub: '다른 사람에게 보이는 내 이름·사진과 로그인 정보를 관리해요.',
   login: {
     title: '로그인',
     password: '비밀번호',
@@ -60,10 +50,8 @@ export default {
     next: '새 비밀번호',
     minLen: '{n}자 이상',
   },
-  askSwitch: '저장하지 않은 변경이 있어요.\n계정을 바꾸면 고친 내용이 사라져요.',
   askLeave: '저장하지 않은 변경이 있어요.\n다른 곳으로 가면 고친 내용이 사라져요.',
   leave: '저장하지 않고 이동',
-  askAdd: '저장하지 않은 변경이 있어요.\n계정을 추가하면 고친 내용이 사라져요.',
   deletion: {
     handoffServer: '앱 관리자',
     handoffOrg: '{domain} 회사 대표 관리자',

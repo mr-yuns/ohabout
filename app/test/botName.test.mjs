@@ -132,8 +132,10 @@ import { readFileSync as readSrc } from 'node:fs';
 test('Mac 설정 › 봇: 안전 실행 상태 줄 앞에 플랫폼 아이콘, 플랫폼 고르기는 공용 규칙', () => {
   const src = readSrc(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
   assert.match(src, /isolation-icon[^\n]*<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
-  // 기본 플랫폼은 에이전트 연결 › 기본값 한 곳에서 바꿔요(봇 탭은 지금 값 + 링크, U-088)
-  assert.match(src, /onOpenTab\('ai'\)/);
+  // 기본 플랫폼은 에이전트 연결 › 기본값 한 곳에서 보고 바꿔요(봇 탭에는 줄이 없음, 점검 Mac 설정 009·013)
+  const bot = src.slice(src.indexOf('function BotSettings('), src.indexOf('function IsolationTable('));
+  assert.doesNotMatch(bot, /settings\.bot\.cPlatform|onOpenTab\('ai'\)/);
+  assert.match(src, /<SetTitle title=\{t\('settings\.agents\.platform'\)\}/);
 });
 
 test('설정의 기본 봇 이름만 화면 언어를 따르고 별칭과 저장한 호출 이름은 보존해요', async () => {

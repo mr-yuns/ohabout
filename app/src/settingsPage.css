@@ -46,7 +46,8 @@
 /* 계정: 프로필 카드 */
 .page.settings .set-rows.set-prof { padding: 0; overflow: hidden; }
 .set-prof-top { display: flex; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--line-soft); }
-.set-prof-pic { position: relative; flex: none; }
+.set-prof-pic { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.set-prof-pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .set-prof-pic .avatar { width: 72px; height: 72px; font-size: var(--fs-page); box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line); }
 .set-pic-edit { position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: var(--r-chrome); border: 2px solid var(--surface); background: var(--ink); color: var(--surface); display: grid; place-items: center; padding: 0; }
 .set-prof-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -161,6 +162,9 @@
 .set-body .rep-warn { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--r-ctl); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-ui); }
 /* 설명 줄을 주의 색으로(가입 승인을 끈 동안 등, SetTitle warn) */
 .set-row-desc.warn { color: var(--warn-ink); }
+/* 줄 설명은 한 줄까지(남은 설명은 제목 옆 ⓘ 말풍선, lib/descLine.js) */
+.set-title-wrap > .set-row-desc.one { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.set-row-desc.one > .help-tip { margin-left: 4px; vertical-align: -2px; }
 /* 설정 › 회사의 회사 목록(앱 관리자): 줄 앞 회사 아이콘 칸 */
 .org-tile { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--chip); color: var(--sub); }
 
@@ -187,14 +191,8 @@
 .set-osstag { margin-left: auto; padding: 0 var(--sp-1); height: var(--h-tag); font-weight: 500; display: inline-flex; align-items: center; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); }
 .set-ossrow p { margin: 8px 0 2px; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-body); }
 
-/* 계정: 저장된 계정, 로그인한 기기, 프로필 카드의 상태 메시지 */
+/* 계정: 로그인한 기기, 프로필 카드의 상태 메시지 */
 .set-prof-status { color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.set-accts { display: flex; flex-direction: column; width: 100%; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; }
-.set-acct { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-.set-acct + .set-acct { border-top: 1px solid var(--line-soft); }
-.set-acct .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.set-acct small { color: var(--sub); font-size: var(--fs-meta); }
-.set-accts .set-addline { height: 36px; }
 .set-dev { gap: 12px; justify-content: flex-start; }
 .set-dev .set-title-wrap { flex: 1; min-width: 0; }
 .set-devic { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--chip); color: var(--sub); display: grid; place-items: center; flex: none; }

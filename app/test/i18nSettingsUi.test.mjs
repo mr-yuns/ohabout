@@ -110,8 +110,9 @@ for (const tab of ['account', 'bot', 'appearance']) {
     const ko = draw('ko', m.Settings, sProps(tab));
     assert.match(ko, /[가-힣]/);
     if (tab === 'bot') {
-      assert.match(ko, /새 채널·다이렉트 메시지와 플랫폼을 고정하지 않은 곳에서 봇이 이 플랫폼으로 답해요\./);
-      assert.match(en, /your bot replies with this platform/);
+      // 기본 플랫폼 줄은 봇 탭에서 빠졌어요(에이전트 연결 탭에서 정해요)
+      assert.doesNotMatch(ko, /이 플랫폼으로 답해요/);
+      assert.doesNotMatch(en, /your bot replies with this platform/);
       assert.match(en, /Safe run status/);
     }
     if (tab === 'account') assert.match(en, /Sign out|Log out|Account/i);
