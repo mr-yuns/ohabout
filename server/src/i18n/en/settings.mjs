@@ -686,10 +686,9 @@ export default {
   selfHide: {
     title: 'Member list',
     label: 'Hide me from the member list',
-    desc: "When on, you won't appear in the member list, people search or the online list.",
+    desc: "When on, you won't appear in the member list, people search or the online list. Channels and direct messages you're already in stay the same.",
     hidden: 'You\'re now hidden from the member list.',
     shown: 'You\'re visible in the member list again.',
-    help: "Channels and direct messages you're already in stay the same.",
   },
   myStyle: {
     foldN: '{n} saved',

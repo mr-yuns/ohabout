@@ -120,7 +120,7 @@ function SelfHide({ user, onUser, onToast }) {
       <h3>{t('settings.selfHide.title')}</h3>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title={t('settings.selfHide.label')} desc={t('settings.selfHide.desc')} help={t('settings.selfHide.help')} />
+          <SetTitle title={t('settings.selfHide.label')} desc={t('settings.selfHide.desc')} />
           <Toggle checked={on} disabled={busy} onChange={change} label={t('settings.selfHide.label')} />
         </div>
       </div>

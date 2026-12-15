@@ -71,7 +71,8 @@ test('계정: 얼굴을 누르면 사진·색 시트, 저장은 머리 오른쪽
   assert.match(account, /<AvatarColors value=/);
   assert.match(account, /right=\{<Busy className="bar-save" disabled=\{!changed\} onClick=\{save\}/);
   assert.doesNotMatch(account, /profile-pic-btns|account-actions|nothingChanged/);
-  assert.ok(!ko('settings.selfHide.desc').includes('\n') && ko('settings.selfHide.desc').split('. ').length === 1);
+  // 나 숨기기 설명은 첫 문장 한 줄만(Mac 은 같은 글의 나머지를 ⓘ 안에)
+  assert.match(account, /hint=\{splitDesc\(t\('settings\.selfHide\.desc'\)\)\.line\}/);
 });
 
 test('차단한 사용자: 줄을 누르거나 밀면 확인 시트(줄마다 [차단 해제] 상자 없음) · 내 신고: 거르기 아이콘, 카드 전체, 저절로 더 읽기', () => {

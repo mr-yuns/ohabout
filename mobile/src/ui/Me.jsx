@@ -16,6 +16,7 @@ import { OrgHomeForm } from './OrgHome.jsx';
 import { MacRowValue } from './SetupMac.jsx';
 import { handoffPlace } from '@app/lib/accountDeletion.js';
 import { companiesOf } from '@app/lib/org.js';
+import { splitDesc } from '@app/lib/descLine.js';
 import { useMacs } from './AiParts.jsx';
 import { RELEASES } from './SettingsApp.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
@@ -645,7 +646,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
       {user.features?.selfHide === true ? (
         <Section title={t('settings.selfHide.title')}>
           <Switch checked={selfHidden} disabled={hideBusy} label={t('settings.selfHide.label')}
-            hint={t('settings.selfHide.desc')} onChange={changeHidden} />
+            hint={splitDesc(t('settings.selfHide.desc')).line} onChange={changeHidden} />
         </Section>
       ) : null}
       {/* 계정 삭제 줄 아래에 설명만(Mac 설정 › 계정과 같은 차례: 단추 먼저, 그 아래 작은 설명) */}
