@@ -7012,49 +7012,6 @@
 ]
 },
 {
-"name": "auth.olddata",
-"size": [
-960,
-640
-],
-"theme": "light",
-"runner": "auth",
-"steps": [
-{
-"app": {
-"config": {
-"__merge": {
-"oldData": true
-}
-}
-}
-},
-{
-"savedAccounts": [
-{
-"id": "a2",
-"name": {
-"ko": "나주인",
-"en": "Juin Na"
-},
-"email": "juin@sideproject.kr",
-"tone": 3
-},
-{
-"id": "a3",
-"name": {
-"ko": "QA 시험 계정",
-"en": "QA test account"
-},
-"email": "qa@example.com",
-"tone": 4,
-"expired": true
-}
-]
-}
-]
-},
-{
 "name": "auth.login.locked",
 "size": [
 960,

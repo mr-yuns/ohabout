@@ -127,8 +127,6 @@ export default {
     pwMin: (p, h) => `비밀번호는 ${h.number(p.n)}자 이상이어야 해요.`,
     need6: '이메일로 받은 인증번호 6자리를 입력해 주세요.',
     signedUp: '가입은 됐어요. 로그인해 주세요.',
-    oldData: '예전 이름으로 쓰던 로그인과 기록이 남아 있어요.',
-    adopt: '예전 자료 가져오기',
     waitTitle: '승인을 기다리고 있어요',
     waitNext: '승인되면 자동으로 로그인돼요.',
     checking: '확인 중',

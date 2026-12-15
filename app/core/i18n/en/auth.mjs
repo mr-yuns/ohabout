@@ -125,8 +125,6 @@ export default {
     pwMin: (p, h) => `Your password must be at least ${h.plural(p.n, { one: '# character', other: '# characters' })}.`,
     need6: 'Enter the 6-digit verification code from your email.',
     signedUp: "You're signed up. Please sign in.",
-    oldData: 'Your sign-in and history from the old name are still here.',
-    adopt: 'Import old data',
     waitTitle: 'Waiting for approval',
     waitNext: "You'll be signed in automatically once you're approved.",
     checking: 'Checking',

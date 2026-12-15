@@ -60,8 +60,6 @@ const main = {
     accountHasChangedPlease: 'The account has changed. Please check the invite again.',
     pleaseOpenInviteLink: 'Please open the invite link again.',
     couldntVerifyInviteResult: "Couldn't verify the invite result.",
-    theresNoEarlierData: "There's no earlier data to import.",
-    quitPreviousAppThen: 'Quit the previous app, then press again.',
     signStateServerHas: 'The sign-in state or server has changed. Please reopen this screen.',
     newDeviceSignRequest: 'The new device sign-in request was canceled.',
     newDeviceSignRequest2: 'The new device sign-in request has ended. Please request again.',
@@ -1009,9 +1007,6 @@ const main = {
   },
   dataDir: {
     somethingIsntFolderWhere: "Something that isn't a folder is where the data folder should be: {next}",
-    closePreviousAppThen: 'Close the previous app, then open this app again.',
-    copiedFileDoesntMatch: "A copied file doesn't match: {key}",
-    couldntMoveOldData: "Couldn't move the old data folder ({old}) to the new folder ({next}). {e}",
   },
   linkKind: {
     jiraTicket: 'Jira ticket',

@@ -184,7 +184,6 @@ export default {
       button: 'Delete all',
     },
     confirm: {
-      importOld: 'Import your old data and reopen the app?',
       switchAsk: 'Your agent is busy. Switching accounts stops it. Switch anyway?',
       addAsk: 'Add an account?\nYou\'ll switch to it, and {n} of your agents that are working now will stop.',
       addGo: 'Add and switch',

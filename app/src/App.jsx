@@ -3218,7 +3218,7 @@ export default function App() {
 
   if (!user) {
     return (
-      <Auth serverUrl={config.serverUrl} lastEmail={config.lastEmail} notice={authNotice || (invitePending && !config.windowRoomId ? tNow('nav.app.inviteSignIn') : '')} oldData={!!config.oldData} onSwitchAccount={switchAccount} onDeletionCheck={deletionUnconfirmed ? checkDeletion : undefined}
+      <Auth serverUrl={config.serverUrl} lastEmail={config.lastEmail} notice={authNotice || (invitePending && !config.windowRoomId ? tNow('nav.app.inviteSignIn') : '')} onSwitchAccount={switchAccount} onDeletionCheck={deletionUnconfirmed ? checkDeletion : undefined}
         onLoggedIn={(u) => {
           settleHeldDrafts(config.serverUrl, u.id); // 다른 계정이 로그인하면 남겨 둔 글을 화면에 올리기 전에 지웁니다.
           setAuthNotice('');

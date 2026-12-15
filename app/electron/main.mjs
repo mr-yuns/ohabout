@@ -72,7 +72,7 @@ import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from '.
 import { isLocalError } from './localError.mjs';
 import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, installCommand, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { appPlace, bundleOf, updatePlan, pickInstalled, placePlan, openKey, moveBodyKey, moveConflict, openInstalledArgs } from './appPlace.mjs';
-import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
+import { prepareDataDir, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
 import { markQuarantine } from './quarantine.mjs';
 import { existsQuietly } from './protectedDirs.mjs';
@@ -195,22 +195,14 @@ const hideTestWindows = devEnv('ROOM_TEST_HIDE_WINDOW') === '1';
 const simHooks = readSimHooks({ packaged: app.isPackaged, env: process.env });
 setTestIsolation(simHooks.isolate);
 const notifySupported = () => !simHooks.quiet && Notification.isSupported();
-// 데이터 폴더는 ~/Library/Application Support/ohabout 입니다(예전 이름의 폴더는 읽지 않음, dataDir.mjs).
-// 설정을 읽거나 창을 열기 전에, 다른 무엇보다 먼저 합니다. 단일 실행 잠금(아래)은 잠금 파일이 이 폴더에 생기므로 옮긴 뒤에 겁니다.
-// 옮기지 못하면 빈 폴더로 시작하지 않고 알린 뒤 끝냅니다(빈 새 폴더가 생기면 다음부터 옛 자료를 찾지 않게 되므로).
-// 예전 이름의 앱(Collab Room)이 지금 켜져 있는지 봅니다. 켜진 채 폴더를 옮기면 옛 앱이 옛 자리에 로그인 정보를 다시 씁니다.
-function oldAppRunning() {
-  try {
-    return execFileSync('/usr/bin/pgrep', ['-f', 'Collab Room.app/Contents/MacOS/'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim().length > 0;
-  } catch {
-    return false; // 찾은 것이 없으면 pgrep이 1로 끝납니다.
-  }
-}
+// 데이터 폴더는 ~/Library/Application Support/ohabout 하나예요(다른 이름의 폴더는 읽지도 옮기지도 않음, dataDir.mjs).
+// 설정을 읽거나 창을 열기 전에, 다른 무엇보다 먼저 정합니다. 단일 실행 잠금(아래)은 잠금 파일이 이 폴더에 생기므로 그 뒤에 겁니다.
+// 그 자리에 폴더가 아닌 것이 있으면 덮어쓰지 않고 알린 뒤 끝냅니다.
 if (devEnv('ROOM_USER_DATA')) {
   app.setPath('userData', devEnv('ROOM_USER_DATA'));
 } else {
   try {
-    app.setPath('userData', prepareDataDir(app.getPath('appData'), { oldAppRunning }).path);
+    app.setPath('userData', prepareDataDir(app.getPath('appData')).path);
   } catch (e) {
     try { appLog.configure({ dir: join(app.getPath('appData'), DATA_DIR_NAME, 'logs') }); appLog.error('boot', '데이터 폴더를 준비하지 못했어요', e); } catch {} // hangul-ok: log
     try { setLocale(resolveLocale({ setting: 'auto', ...systemLocaleInput(app, simHooks.systemLang) })); } catch {} // 설정을 읽기 전이라 기기 언어로
@@ -2384,14 +2376,6 @@ handle('terminal:resize', (entry, raw) => {
 }, { terminal: true });
 handle('terminal:close', (entry) => closeTerminal(entry), { terminal: true });
 
-// oldData: 새 데이터 폴더에는 로그인 정보가 없는데 예전 이름의 폴더에는 남아 있음(로그인 화면이 "예전 자료 가져오기"를 보여 줍니다).
-const oldDataFound = () => {
-  try {
-    return !devEnv('ROOM_USER_DATA') && !store.get('token') && oldDataWaiting(app.getPath('appData'));
-  } catch {
-    return false;
-  }
-};
 // popoutRoomIds: 지금 열려 있는 별도 창의 방(주 창이 켜질 때 그 창들의 쓰던 글은 옮기지 않음)
 handle('invite:pending', () => !!pendingInvite(store.get('pendingInvite')));
 handle('invite:dismiss', () => { store.set('pendingInvite', null); return true; });
@@ -2412,18 +2396,7 @@ handle('invite:accept', async (expectedUserId) => {
   if (store.get('pendingInvite') === invite) store.set('pendingInvite', null);
   return accepted;
 });
-handle('config:get', (e) => ({ serverUrl: store.get('serverUrl'), loggedIn: !!store.get('token'), lastEmail: store.get('lastEmail') || '', insecure: plainHttp(store.get('serverUrl')), oldData: oldDataFound(), windowRoomId: windowRoom(e.sender), popoutRoomIds: [...roomWindows.keys()] }), { sender: true });
-// 예전 이름의 폴더에 남은 자료를 가져옵니다: 표시를 남기고 앱을 다시 엽니다. 실제로 바꾸는 일은 다시 열릴 때, 다른 무엇보다 먼저 합니다.
-// 지금 쓰던 새 폴더는 지우지 않고 옆으로 치워 둡니다.
-handle('local:adoptOld', async () => {
-  if (!oldDataFound()) throw localError(t('main.app.theresNoEarlierData'));
-  if (oldAppRunning()) throw localError(t('main.app.quitPreviousAppThen'));
-  const answer = await confirmBox({ message: t('desktop.dialog.confirm.importOld') });
-  if (!answer.ok) return { adopting: false };
-  requestAdoptOld(app.getPath('appData'));
-  setTimeout(() => { app.relaunch(); app.quit(); }, 300);
-  return { adopting: true };
-});
+handle('config:get', (e) => ({ serverUrl: store.get('serverUrl'), loggedIn: !!store.get('token'), lastEmail: store.get('lastEmail') || '', insecure: plainHttp(store.get('serverUrl')), windowRoomId: windowRoom(e.sender), popoutRoomIds: [...roomWindows.keys()] }), { sender: true });
 // 앱을 다시 열었을 때: 저장된 로그인(토큰)과 0600 파일에 둔 개인 열쇠가 둘 다 있으면 비밀번호 없이 이어 갑니다.
 //   ok       이어 감(서버가 아는 지금 계정·공개 열쇠와 저장해 둔 열쇠가 맞을 때만)
 //   offline  서버에 닿지 못함(화면이 연결될 때까지 다시 시도. 저장값은 그대로 둠)

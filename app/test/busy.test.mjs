@@ -150,7 +150,6 @@ const AUDIT = [
   ['components/InfoPanel.jsx', /<IconButton className="member-dm" label="\{name\} 님에게 메시지 보내기" busyLabel="다이렉트 메시지를 여는 중"/],
   ['dialogs/BookmarksDialog.jsx', /<IconButton data-bm-remove label="북마크 해제" busyLabel="해제하는 중" onClick=\{\(\) => remove\(item\)\}>/],
   ['components/Auth.jsx', /<BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
-  ['components/Auth.jsx', /return window\.room\.adoptOldData\(\)/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>저장<\/BusyButton>/],
   // 지운 자료는 되살릴 수 없어 위험 단추(btn danger)로 둡니다(docs/design/screens/settings.md).
   ['dialogs/Settings.jsx', /<BusyButton className="btn danger"[^\n]*window\.room\.wipeLocal\(\)/],

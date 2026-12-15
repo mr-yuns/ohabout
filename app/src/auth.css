@@ -190,10 +190,7 @@
 /* 계정만 복구 경고 */
 .au-warn { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 9px; } .au-warn li { display: flex; gap: 9px; align-items: flex-start; font-size: var(--fs-ui); color: var(--ink-2); line-height: var(--lh-body); } .au-warn .i { flex: none; margin-top: 2px; color: var(--warn-ink); }
 .au-ack { padding: 10px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); width: 100%; text-align: left; font-size: var(--fs-ui); }
-/* 아래: 예전 자료, 링크 */
-.au-under { width: 384px; max-width: 100%; flex: none; } .au-under:empty { display: none; }
-.au-old { margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 12px; border-radius: var(--r-ctl); border: 1px dashed var(--line-strong); background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: var(--fs-ui); color: var(--ink-2);  }
-.au-old > .i { color: var(--muted); flex: none; } .au-old .grow { flex: 1; min-width: 0; } .au-old.ok { border-style: solid; border-color: transparent; background: var(--ok-bg); color: var(--ok-ink); } .au-old.ok > .i { color: var(--ok-ink); }
+/* 아래: 링크 */
 .au-links { margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 2px; flex: none; }
 .au-links button { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-meta); padding: 4px 8px; border-radius: var(--r-chip);  } .au-links button:hover { background: var(--hover); color: var(--sub); }
 .au-links i { width: 2px; height: 2px; border-radius: 50%; background: var(--idle); }
@@ -216,9 +213,7 @@
 .auth .grow { flex: 1; min-width: 0; }
 .au-stepw { position: relative; }
 .au-fld > .au-hint { margin-top: 6px; }
-.au-old { flex-wrap: wrap; } .au-old.bad { border-color: color-mix(in srgb, var(--warn-ink) 35%, var(--line)); }
-.au-olderr { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; color: var(--warn-ink); font-size: var(--fs-meta); padding: 2px 0 1px 26px; } .au-olderr .i { flex: none; }
-.au-head p, .au-old .grow, .au-note > span, .au-err > span, .au-hint, .au-netcard span { text-wrap: balance; }
+.au-head p, .au-note > span, .au-err > span, .au-hint, .au-netcard span { text-wrap: balance; }
 .au-link { cursor: default; }
 .au-trytxt { flex: 1; min-width: 0; }
 
@@ -290,7 +285,7 @@
 @media (min-height: 860px) {
   .au-main > .au-card { margin-top: auto; }
   .au-main > .au-links { margin-top: auto; }
-  .au-main > .au-under:last-child, .au-main > .au-card:last-child { margin-bottom: auto; }
+  .au-main > .au-card:last-child { margin-bottom: auto; }
   .au-bstage { flex: 0 1 480px; margin-top: auto; }
   .au-btxt { margin-bottom: auto; }
 }
@@ -299,7 +294,7 @@
   .au-brand { padding-inline: clamp(30px, 2.6vw, 48px); }
 }
 @media (min-width: 1440px) and (min-height: 960px) {
-  .au-card, .au-under { width: 416px; }
+  .au-card { width: 416px; }
   .au-card { padding: 42px 32px 28px; }
 }
 
@@ -369,8 +364,7 @@
 .au-main.glass-panel { border-color: var(--rim); padding: 0; overflow: hidden; align-items: stretch; }
 .au-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: 32px 20px 12px; scrollbar-width: thin; }
 .au-scroll > .au-card { margin-block: auto; }
-.au-scroll > .au-under { margin-top: 0; }
-.au-card, .au-under { width: min(444px, 100%); }
+.au-card { width: min(444px, 100%); }
 .au-card { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; }
 .au-card .au-back { position: static; align-self: flex-start; margin: 0 0 -6px -6px; color: var(--accent-ink); font-weight: 600; }
 .au-pane { gap: 16px; }
@@ -408,9 +402,6 @@
 .au-acc:hover .au-pillbtn { color: var(--ink); }
 .au-accx { opacity: .75; } .au-acc:hover .au-accx { opacity: 1; }
 
-/* 예전 자료 안내: 카드 위 띠(작은 창에서도 첫 화면에 보여요) */
-.au-under .au-old { margin: 0 0 18px; border: 0; border-radius: var(--r-card); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--line); padding: 11px 12px; font-size: var(--fs-ui); color: var(--ink); }
-.au-under .au-old > .i { color: var(--accent-ink); }
 
 /* 아래 링크: 세 칸, 마우스를 올린 칸 뒤로 유리 렌즈가 미끄러져요 */
 .au-links { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); width: min(432px, calc(100% - 32px)); margin: 0 auto; padding: 8px 0 16px; gap: 0; flex: none; }
@@ -442,7 +433,7 @@
 }
 /* 큰 창은 위 옛 규칙 대신 판 비율을 그대로 써요 */
 @media (min-width: 1440px) { .auth.au-shell { grid-template-columns: minmax(0, 604fr) minmax(0, 628fr); } .au-brand.glass-panel { padding-inline: 44px; } }
-@media (min-width: 1440px) and (min-height: 960px) { .au-card { padding: 0; } .au-card, .au-under { width: min(460px, 100%); } }
+@media (min-width: 1440px) and (min-height: 960px) { .au-card { padding: 0; } .au-card { width: min(460px, 100%); } }
 @media (prefers-reduced-motion: reduce) {
   .au-inrow.new, .au-open, .au-cn1, .au-cn2 { animation: none !important; }
   .au-cn1 { opacity: 0; } .au-cn2 { opacity: 1; }

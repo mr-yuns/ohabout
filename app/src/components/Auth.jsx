@@ -157,7 +157,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
 
 // 틀: 오로라 바탕(로그인 전 화면에 한 번) 위에 왼쪽 소개 판 + 오른쪽 폼 판(유리 카드) + 아래 링크(마우스를 올린 링크 뒤로 유리 렌즈가 따라가요).
 // 화면을 오가도 같은 틀 안에서 카드만 바뀝니다.
-function Shell({ scene, serverUrl, info, recovery, links = true, under, onClose, children }) {
+function Shell({ scene, serverUrl, info, recovery, links = true, onClose, children }) {
   const { t } = useT();
   return (
     <div className={`auth au-shell drag${recovery ? ' recovery-screen' : ''}${onClose ? ' au-over' : ''}`}>
@@ -166,7 +166,6 @@ function Shell({ scene, serverUrl, info, recovery, links = true, under, onClose,
       <GlassPanel as="main" tier="strong" className="au-main no-drag rise" style={{ '--rise-i': 1 }}>
         {onClose && <button type="button" className="icon-btn au-close" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}><Ico n="x" s={16} /></button>}
         <div className="au-scroll">
-          {under}
           <div className="au-card"><div className="au-pane">{children}</div></div>
         {links && (
           <nav className="au-links" aria-label={t('auth.linksLabel')}>
@@ -379,9 +378,8 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
   );
 }
 
-export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn, onSwitchAccount, onDeletionCheck }) {
+export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitchAccount, onDeletionCheck }) {
   const { t } = useT();
-  const [adoptError, setAdoptError] = useState('');
   const [mode, setMode] = useState('login'); // login | signup | waiting(승인 대기) | reset(임시 비밀번호로 들어와 새 비밀번호 정하기) | recovery | noRecovery(메일 재설정을 쓰지 않는 서버)
   const [newPw, setNewPw] = useState('');
   const [newPw2, setNewPw2] = useState('');
@@ -593,17 +591,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     switchMode('recovery');
   }
 
-  const under = oldData && !recovering ? (
-    <div className="au-under no-drag">
-      <div className="au-old old-data-note" role="note"><Ico n="archive" s={16} />
-        <span className="grow">{t('auth.login.oldData')}</span>
-        <BusyButton className="btn sm" onClick={() => { setAdoptError(''); return window.room.adoptOldData().catch((e) => setAdoptError(e.message)); }}>{t('auth.login.adopt')}</BusyButton>
-        {adoptError && <span className="au-olderr" role="alert"><Ico n="alert" s={13} /><Lines text={adoptError} /></span>}
-      </div>
-    </div>
-  ) : null;
   const bad = (f) => error?.field === f;
-  const base = { serverUrl, under };
+  const base = { serverUrl };
 
   if (waiting) {
     const waitEmail = form.email.trim();

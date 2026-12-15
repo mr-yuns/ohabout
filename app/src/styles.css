@@ -2046,7 +2046,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .server-warnings .callout svg { flex: none; margin-top: 2px; }
 .callout.warn { background: var(--warn-bg, var(--chip)); color: var(--warn-ink); }
 
-/* 검토 뒤 고친 것: 묶인 안내, 로그인 화면의 예전 자료 안내, 좁은 창에서 옆 창이 입력칸을 가리지 않게 */
+/* 검토 뒤 고친 것: 묶인 안내, 좁은 창에서 옆 창이 입력칸을 가리지 않게 */
 .conn-strip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 한 줄(머리 줄 바로 아래 띠) */
 /* 옆 창(내 AI·방 정보)이 대화 위에 겹쳐 열릴 때(--ovl-w), 입력칸과 보내기 단추는 가려지지 않게 그만큼 줄입니다. */
 .composer-wrap { margin-right: clamp(0px, calc(100% - 420px), var(--ovl-w, 0px)); } /* 겹침 폭만큼 줄이되, 입력칸이 420px 아래로 줄지는 않게 */

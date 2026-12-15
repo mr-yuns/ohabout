@@ -60,8 +60,6 @@ const main = {
     accountHasChangedPlease: '계정이 바뀌었어요. 초대를 다시 확인해 주세요.',
     pleaseOpenInviteLink: '초대 링크를 다시 열어 주세요.',
     couldntVerifyInviteResult: '초대 결과를 확인하지 못했어요.',
-    theresNoEarlierData: '가져올 예전 자료가 없어요.',
-    quitPreviousAppThen: '이전 앱을 끈 뒤 다시 눌러 주세요.',
     signStateServerHas: '로그인 상태나 서버가 바뀌었어요. 화면을 다시 열어 주세요.',
     newDeviceSignRequest: '새 기기 로그인 요청이 취소됐어요.',
     newDeviceSignRequest2: '새 기기 로그인 요청이 끝났어요. 다시 요청해 주세요.',
@@ -1009,9 +1007,6 @@ const main = {
   },
   dataDir: {
     somethingIsntFolderWhere: '데이터 폴더 자리에 폴더가 아닌 것이 있어요: {next}',
-    closePreviousAppThen: '이전 앱을 끈 뒤 이 앱을 다시 열어 주세요.',
-    copiedFileDoesntMatch: '복사한 파일이 달라요: {key}',
-    couldntMoveOldData: '예전 데이터 폴더({old})를 새 폴더({next})로 옮기지 못했어요. {e}',
   },
   linkKind: {
     jiraTicket: 'Jira 티켓',
