@@ -1,11 +1,11 @@
 // 내 메모(홈 대시보드 맨 위, 2026-12-03 사용자 결정): 메신저에 "나에게 쓰기"가 없어 그 대신 쓰는 나만 보는 글 메모.
-// 맨 위 입력칸은 늘 쓸 수 있게 열려 있고 Enter 로 저장, Shift+Enter 로 줄바꿈(한글 조합 중 Enter 는 조합만 끝냄).
+// 맨 위 입력칸은 늘 쓸 수 있게 열려 있고 Enter 로 저장, Shift+Enter 로 줄바꿈(한글 조합 중 Enter 는 조합만 끝냄). 키 안내는 저장 단추 말풍선에만 있어요.
 // 아래는 고정한 것 먼저·새것부터 20개까지 카드에 그대로 보이고(카드 안 스크롤 없음, 페이지가 스크롤), 카드 아래 [모두 보기 n]으로 나머지를 그 자리에서 펼쳐요.
 // 줄마다 고정·고치기(그 자리에서, Enter 저장·Esc 취소)·지우기(확인 창). 글의 http·https 주소는 누르면 브라우저로 열려요.
 // 글은 메인 프로세스가 내 열쇠로 잠가 서버에 두고(core/memos.mjs, window.room.memo*) Mac·폰이 함께 써요.
 // 다른 기기에서 바꾸면 서버 이벤트 memo.changed 로 다시 읽어요(주기적으로 읽지 않음). 워크스페이스와 상관없이 늘 같은 메모예요.
 import React, { useEffect, useRef, useState } from 'react';
-import { Confirm, Icon, IconButton, LoadingText } from '../ui.jsx';
+import { Confirm, Icon, IconButton, LoadingText, Tip } from '../ui.jsx';
 import { BoardSection, HOME_REFRESH_EVENT } from './HomeBoard.jsx';
 import { memoWhen } from '../lib/homeBoard.js';
 import { externalLinkProps, linkParts } from '../lib/externalLink.js';
@@ -91,9 +91,10 @@ function MemoRow({ m, base, setBase, removed, now, onPin, onEdit, onRemove, onRe
           <MemoInput value={draft} onChange={setDraft} onSave={save} onCancel={() => setBase(null)} label={t('home.memo.edit')} autoFocus busy={busy} />
           {removed && <DeletedMemoDraft text={draft} />}
           {!removed && stale && <MemoConflict base={base} latest={m} onReload={onReload} onRebase={(next) => { setBase(next); setStale(false); }} />}
-          <div className="memo-edit-foot">{!removed && <small>{t('home.memo.hint')}</small>}
+          {/* 키 안내(Enter 저장·Shift+Enter 줄바꿈·Esc 취소)는 보이는 글 대신 [저장] 말풍선에 둬요 */}
+          <div className="memo-edit-foot">
             <button type="button" className="btn sm text" disabled={busy} onClick={() => setBase(null)}>{t('common.cancel')}</button>
-            {!removed && <button type="button" className="btn sm primary" disabled={busy || stale || !draft.trim()} onClick={save}>{t('common.save')}</button>}
+            {!removed && <Tip text={t('home.memo.hint')}>{(id) => <button type="button" className="btn sm primary" aria-describedby={id} disabled={busy || stale || !draft.trim()} onClick={save}>{t('common.save')}</button>}</Tip>}
           </div>
         </div>
       ) : (
@@ -146,10 +147,18 @@ export default function HomeMemo({ onToast, switchingAccount = false, offline = 
     <BoardSection id="memo" title={t('home.memo.title')} count={list.length}
       foot={list.length > MEMO_SHOWN && !switchingAccount ? <div className="memo-foot"><button type="button" className="link-btn" onClick={() => setAll(!all)}>{all ? t('home.board.collapse') : t('home.memo.viewAll', { n: list.length })}</button></div> : null}>
       <div className="board-card memo-card" inert={switchingAccount} style={switchingAccount ? { display: 'none' } : undefined}>
+        {/* 쓰기 칸: 카드 너비를 다 쓰는 입력칸(양식 입력칸과 같은 테두리·초점 고리) + 오른쪽 아래 둥근 저장 단추(채널 입력칸의 보내기와 같은 모양).
+            키 안내는 칸 안 글 대신 저장 단추 말풍선에 둬요. 글이 없으면 단추는 흐리게 남아 자리가 흔들리지 않아요. */}
         <div className="memo-new">
-          <MemoInput value={text} onChange={setText} onSave={add} placeholder={t('home.memo.placeholder')} label={t('home.memo.new')} busy={saving} />
-          {/* [저장]은 글을 쓰면 나타나요(MX-014: 빈 칸 옆 흐린 주 단추가 늘 보였음). Enter 로도 저장 */}
-          {(text.trim() || saving) && <button type="button" className="btn primary memo-save" disabled={saving} aria-disabled={offline || undefined} title={offline ? t('misc.conn.needed') : undefined} onClick={offline ? undefined : add}>{t('common.save')}</button>}
+          <div className={`memo-field${saving ? ' busy' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.querySelector('textarea')?.focus(); } }}>
+            <MemoInput value={text} onChange={setText} onSave={add} placeholder={t('home.memo.placeholder')} label={t('home.memo.new')} busy={saving} />
+            <Tip text={offline ? t('misc.conn.needed') : t('home.memo.saveTip')} className="memo-save-tip">
+              {(id) => <button type="button" className={`send memo-save${text.trim() && !offline ? ' ready' : ''}`} aria-label={t('common.save')} aria-describedby={id}
+                disabled={!text.trim() || saving} aria-disabled={offline || undefined} aria-busy={saving || undefined} onClick={offline ? undefined : add}>
+                {saving ? <i className="spin sm" aria-hidden="true" /> : <Icon.Up size={16} />}
+              </button>}
+            </Tip>
+          </div>
         </div>
         {memos.list === null ? <div className="memo-empty" role="status"><LoadingText /></div>
           : memos.error && !shown.length ? <div className="memo-empty">{t('misc.notice.notLoaded')}</div>
