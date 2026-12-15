@@ -711,7 +711,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .sheet-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: var(--lh-tight); }
 .sheet-item-text small { color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
 /* 시트 안의 사람 고르기(질문받을 사람) */
-.sheet-people > li + li { border-top: .5px solid var(--line); }
+/* 사람 줄 나눔선은 목록 공통 하나(.rows > li + li::before)만, 이름 글 자리(안쪽 4 + 얼굴 md + 사이 12)부터. 줄마다 위 선을 또 그리면 두 겹이었어요 */
+.rows.sheet-people > li + li::before { left: calc(4px + 2.25rem + 12px); }
 .sheet-person { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 3.4rem; padding: 8px 4px; border: 0; background: none; color: var(--ink); text-align: left; transition: background-color .12s; }
 .sheet-person:active { background: var(--press); }
 .sheet-person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
