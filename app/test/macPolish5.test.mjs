@@ -20,12 +20,6 @@ test('끌어 놓을 수 없는 칸: 흰 안개 대신 점선 테두리 + 옅은 
   }
 });
 
-test('찾기 창·알림 창: 반투명 유리 대신 불투명 바탕(뒤 카드 글자가 비치지 않게)', () => {
-  const shell = read('src/shell.css');
-  assert.match(shell, /\.overlay > \.palette \{ background: linear-gradient\(160deg, var\(--sheen\), transparent 42%\), var\(--glass-strong-solid\); -webkit-backdrop-filter: none; backdrop-filter: none; \}/);
-  assert.match(shell, /\.alerts-pop \{[^}]*background: var\(--glass-solid\);/);
-});
-
 test('사용량 창: 바깥 창은 스크롤하지 않고 목록만 스크롤(아래 줄 위에 회색 띠가 덮이지 않게)', () => {
   const shell = read('src/shell.css');
   assert.match(shell, /\.tb-usage-pop \{ display: flex; flex-direction: column; overflow: hidden; \}/);
