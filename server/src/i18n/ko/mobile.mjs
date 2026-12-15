@@ -586,7 +586,6 @@ export default {
     general: '일반',
   },
   svc: {
-    segLabel: '에이전트 보기',
     botFallback: '봇',
     chipsMacOff: '내 Mac이 켜져 있을 때 목록을 받아 와요.',
     cardWaitMac: '주인 Mac이 꺼져 있어 기다려요',

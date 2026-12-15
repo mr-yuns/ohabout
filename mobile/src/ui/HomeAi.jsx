@@ -260,7 +260,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
   const kinds = agentKinds(info?.ais);
   const connectedKinds = chipKinds(kinds, info?.ais, rows);
   const visibleRows = rows && (platform === 'all' ? rows : tasksOnPlatform(rows, platform));
-  const counts = platformCounts(rows || []); // 고른 칩에만 보이는 작업 수(Mac 에이전트 목록의 칩과 같은 규칙)
+  const counts = platformCounts(rows || []); // 거르기 시트의 고른 플랫폼 줄에만 보이는 작업 수(Mac 에이전트 목록의 칩과 같은 규칙, D19)
   shown.current = !offline && !!visibleRows?.length;
   const enter = useArrivals(rows?.map((r) => r.key), !!rows);
   // 서비스 봇 실행의 승인은 Mac 에서만 해요(r3 D2): 폰은 작업 승인만
@@ -302,10 +302,16 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
         <Sheet open={viewOpen} onClose={() => setViewOpen(false)} title={t('mobile.aiHome.viewTitle')}>
           {connectedKinds.length > 1 ? (
             <Section title={t('mobile.aiHome.agentsTitle')}>
-              {[{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => (
-                <Choice key={k.id} name="task-platform" checked={platform === k.id} onChange={() => { choosePlatform(k.id); setViewOpen(false); }} label={k.label}
-                  hint={k.off ? t('chat.fmt.notConnected') : ''} lead={k.id === 'all' ? null : <AgentIcon icon={agentIconOf(k.id)} label={k.label} tile size={16} />} />
-              ))}
+              {/* 플랫폼 줄은 아이콘 + 이름, 고른 줄만 작업 수도(D19, Mac 에이전트 목록의 칩과 같은 수 platformCounts) */}
+              {[{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => {
+                const on = platform === k.id;
+                const n = k.id === 'all' ? counts.all : counts.by.get(k.id) || 0;
+                return (
+                  <Choice key={k.id} name="task-platform" checked={on} onChange={() => { choosePlatform(k.id); setViewOpen(false); }}
+                    label={on ? <>{k.label}<span className="task-pick-n">{num(n)}</span></> : k.label}
+                    hint={k.off ? t('chat.fmt.notConnected') : ''} lead={k.id === 'all' ? null : <AgentIcon icon={agentIconOf(k.id)} label={k.label} tile size={16} />} />
+                );
+              })}
             </Section>
           ) : null}
           <Section title={t('mobile.aiHome.sortTitle')}>

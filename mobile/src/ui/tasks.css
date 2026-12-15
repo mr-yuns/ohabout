@@ -1,5 +1,8 @@
 /* 에이전트 탭과 새 대화 시트 (2026-11 시각 개편: 대화 탭과 같은 목록 문법) */
 
+/* 거르기 시트: 고른 플랫폼 줄의 작업 수(D19) */
+.task-pick-n { margin-left: 8px; color: var(--sub); font-weight: 500; font-variant-numeric: tabular-nums; }
+
 .task-group { margin: 0; }
 .task-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 16px calc(var(--gut) + var(--right)) 4px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
 .task-group h2 span { color: var(--muted); font-size: var(--fs-md); font-weight: 500; }

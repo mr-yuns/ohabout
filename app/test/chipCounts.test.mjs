@@ -46,9 +46,13 @@ test('Mac: 고른 칩에만 수, 고르지 않은 칩은 아이콘만(이름 글
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.solo-chip, \.solo-chip-n \{ transition: none; \} \}/);
 });
 
-test('폰: 에이전트 탭 칩도 같은 규칙(고른 칩만 수, 플랫폼 칩은 아이콘만)', () => {
+test('폰: 에이전트 탭 거르기 시트도 같은 규칙(D19: 플랫폼 줄은 아이콘 + 이름, 고른 줄만 수, 거르면 머리 아이콘에 점)', () => {
   const src = readKoSource(new URL('../../mobile/src/ui/HomeAi.jsx', import.meta.url), 'utf8');
   assert.match(src, /const counts = platformCounts\(rows \|\| \[\]\);/);
-  assert.match(src, /\{on \? <span className="chat-chip-count" aria-hidden="true">\{num\(n\)\}<\/span> : null\}/);
-  assert.match(src, /\{k\.id === 'all' \? <span className="chat-chip-name">\{k\.label\}<\/span> : <AgentIcon icon=\{agentIconOf\(k\.id\)\} label=\{k\.label\} size=\{16\} \/>\}/);
+  assert.match(src, /const n = k\.id === 'all' \? counts\.all : counts\.by\.get\(k\.id\) \|\| 0;/);
+  assert.match(src, /label=\{on \? <>\{k\.label\}<span className="task-pick-n">\{num\(n\)\}<\/span><\/> : k\.label\}/);
+  assert.match(src, /lead=\{k\.id === 'all' \? null : <AgentIcon icon=\{agentIconOf\(k\.id\)\} label=\{k\.label\} tile size=\{16\} \/>\}/);
+  assert.match(src, /<IconButton icon="Filter" label="[^"]+" dot=\{platform !== 'all'\}/);
+  assert.doesNotMatch(src, /chat-chip-count|icon-chip/, '칩 줄은 없어요(B7)');
+  assert.match(readKoSource(new URL('../../mobile/src/ui/tasks.css', import.meta.url), 'utf8'), /\.task-pick-n \{[^}]*font-variant-numeric: tabular-nums;/);
 });

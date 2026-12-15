@@ -585,7 +585,6 @@ export default {
     general: 'General',
   },
   svc: {
-    segLabel: 'Agent view',
     botFallback: 'Bot',
     chipsMacOff: 'The list loads when your Mac is on.',
     cardWaitMac: "Waiting because the owner's Mac is off",
