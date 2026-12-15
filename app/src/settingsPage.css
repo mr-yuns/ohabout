@@ -261,8 +261,8 @@
 .page.settings .set-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
 .page.settings .set-nav-title { font-weight: 600; color: var(--sub); }
 .page.settings .set-tab { height: 34px; padding: 0 12px; }
-.page.settings .set-tab.on { background: var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); font-weight: 600; }
-.page.settings .slide-thumb.nav { background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); border-radius: var(--r-ctl); }
+.page.settings .set-tab.on { background: var(--glass-on); box-shadow: var(--glass-on-shadow); font-weight: 600; }
+.page.settings .slide-thumb.nav { background: var(--glass-on); box-shadow: var(--glass-on-shadow); border-radius: var(--r-ctl); } /* 밝게는 흰 메뉴 판 위 옅은 회색 채움(tokens.css --glass-on) */
 .page.settings .set-tab .count-badge { margin-left: auto; }
 .page.settings .set-main { border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); }
 .page.settings .set-body .set-rows, .page.settings .set-body .set-card, .page.settings .set-body .set-rows.boxed { border-radius: var(--r-card); border-color: var(--line); background: var(--glass-strong-solid); box-shadow: var(--hi), 0 1px 2px var(--line-soft); }

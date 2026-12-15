@@ -33,7 +33,7 @@
 }
 .svc-row:hover:not(.on) { background: var(--side-hover); }
 .svc-row:active { transform: scale(.985); }
-.svc-row.on { background: var(--surface); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); color: var(--ink); }
+.svc-row.on { background: var(--tray-on); box-shadow: var(--tray-on-shadow); color: var(--ink); }
 .svc-row.dim .svc-av { opacity: .6; }
 .svc-row.dim .svc-row-text b { color: var(--sub); }
 .svc-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: var(--lh-tight); }

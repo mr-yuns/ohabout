@@ -17,7 +17,7 @@
 .sidebar .room-mark.wait { background: var(--warn-bg); color: var(--warn-ink); }
 .sidebar .room-mark.mention { background: var(--accent-soft); color: var(--accent-ink); }
 .sidebar .room-mark.busy { padding: 0 2px; }
-.sidebar .room-list > .slide-thumb.row { background: var(--surface); border-radius: var(--r-ctl); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
+.sidebar .room-list > .slide-thumb.row { background: var(--tray-on); border-radius: var(--r-ctl); box-shadow: var(--tray-on-shadow); } /* 흰 바탕 위 고른 줄: 밝게는 옅은 회색 채움(tokens.css --tray-on) */
 
 /* 즐겨찾는 그룹 칩 */
 .c-groups, .side-groups.c-groups { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 4px; padding: 2px; margin: 2px 0 4px; border-radius: var(--r-ctl); overflow-x: auto; scrollbar-width: none; } /* 한 줄로(MX-026: [+]만 둘째 줄로 꺾였음). 넘치면 옆으로 밀어 봐요 */
@@ -25,9 +25,9 @@
 .c-groups > * { flex: none; }
 .c-gchip { position: relative; height: var(--h-sm); padding: 0 var(--sp-3); border: 0; background: transparent; border-radius: var(--r-ctl); font-size: var(--fs-meta); font-weight: 500; color: var(--sub); /* 도구 칩(SPEC 1.4) */ display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
 .c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
-.c-gchip.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
+.c-gchip.on { background: var(--tray-on); color: var(--ink); font-weight: 500; box-shadow: var(--tray-on-shadow); }
 /* 고른 묶음 칩의 받침 하나가 칩 사이를 미끄러져요(ui/slide.jsx 의 SlideGroup, 모양은 위 .on 그대로). 칩이 ⋯ 와 함께 감싸여 있어 지우기 규칙도 여기에 */
-.c-groups { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); --slide-radius: var(--r-ctl); }
+.c-groups { --slide-bg: var(--tray-on); --slide-shadow: var(--tray-on-shadow); --slide-radius: var(--r-ctl); }
 .c-groups:has(> .slide-thumb.on) .c-gchip.on { background: transparent; box-shadow: none; }
 /* 그룹 칩의 폴더 아이콘은 즐겨찾기 별(노란 채움)과 헷갈리지 않게 글자색 그대로(U-038) */
 .c-gchip.on svg { color: var(--sub); fill: none; }
@@ -146,7 +146,7 @@
 .c-gchip-wrap { position: relative; display: inline-flex; flex: none; }
 .c-gmore { position: absolute; top: 2px; right: 2px; bottom: 2px; width: 22px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-chrome); background: var(--side-hover); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
 .c-gchip-wrap:hover .c-gmore, .c-gchip-wrap:focus-within .c-gmore, .c-gchip-wrap.menu-open .c-gmore { opacity: 1; pointer-events: auto; }
-.c-gchip-wrap .c-gchip.on + .c-gmore { background: var(--surface); }
+.c-gchip-wrap .c-gchip.on + .c-gmore { background: var(--tray-on); }
 .c-gmore:hover { color: var(--ink); }
 .c-groups[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
 .c-groups[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }

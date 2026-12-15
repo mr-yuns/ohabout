@@ -49,7 +49,7 @@
 .tb-ws, .tb-cmd { height: 46px; box-sizing: border-box; display: flex; align-items: center; border-radius: var(--r-chrome); color: var(--ink); font-size: var(--fs-ui); transition: background var(--dur-fast), border-color var(--dur-fast); }
 .tb-ws { flex: none; width: var(--tb-ws); gap: 12px; padding: 0 16px 0 12px; text-align: left; position: relative; }
 .tb-ws.placeholder { pointer-events: none; }
-.tb-ws:hover, .tb-ws.open, .tb-cmd:hover { background: var(--surface); }
+.tb-ws:hover, .tb-ws.open, .tb-cmd:hover { background: var(--glass-hover); }
 .tb-ws .space-tile.lg { width: 30px; height: 30px; border-radius: var(--r-chrome); background: var(--chip); color: var(--ink); font-size: var(--fs-ui); font-weight: 600; }
 .tb-ws .space-tile.all { background: var(--chip); color: var(--ink); }
 .tb-ws .space-dot { position: absolute; top: 8px; left: 30px; }
@@ -61,13 +61,13 @@
 .tb-cmd .kbds { margin-left: 0; flex: none; }
 .tb-bell-tip { flex: none; display: inline-flex; }
 .tb-bell { position: relative; flex: none; width: 46px; height: 46px; box-sizing: border-box; display: grid; place-items: center; border-radius: var(--r-chrome); color: var(--sub); transition: background var(--dur-fast), color var(--dur-fast); }
-.tb-bell:hover, .tb-bell.open { background: var(--surface); color: var(--ink); }
+.tb-bell:hover, .tb-bell.open { background: var(--glass-hover); color: var(--ink); }
 .tb-bell .rail-badge { top: 6px; right: 6px; }
 /* 위 막대 사용 한도 알약(종 바로 왼쪽, AgentLimits.jsx UsagePill): 종과 같은 높이의 둥근 알약 안에 20px 고리 + 가장 많이 쓴 한도의 %.
    경고 기준 이상은 주의 색 고리·글자 + 옅은 주의 바탕, 다 쓰면 위험 색. 누르면 알약 아래로 사용 한도 창(.tb-usage-pop) */
 .tb-usage-tip { flex: none; display: inline-flex; }
 .tb-usage { flex: none; height: 46px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; padding: 0 var(--sp-4) 0 var(--sp-3); border-radius: var(--r-chrome); color: var(--ink-2); font-size: var(--fs-ui); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background var(--dur-fast), color var(--dur-fast); }
-.tb-usage:hover, .tb-usage.open { background: var(--surface); color: var(--ink); }
+.tb-usage:hover, .tb-usage.open { background: var(--glass-hover); color: var(--ink); }
 .tb-usage-ring { flex: none; }
 .tb-usage-ring circle { fill: none; stroke-width: 2.5; }
 .tb-usage-track { stroke: var(--line-strong); }
@@ -545,7 +545,7 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 
 /* ---------- 2단계 유리 개편(design/glass-redesign MacHome·MacChannel): 막대·위 막대 ---------- */
 /* 고른 목록: 강조색 채움 대신 진한 유리 타일이 미끄러지고 아이콘은 글자색. 단추에 마우스를 올리면 Dock 처럼 커져요(.dock-item, 같은 묶음의 이웃만). */
-.rail .slide-thumb.tile { background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); }
+.rail .slide-thumb.tile { background: var(--glass-on); box-shadow: var(--glass-on-shadow); } /* 밝게는 흰 막대 위 옅은 회색 채움, 어둡게는 진한 유리 타일(tokens.css --glass-on) */
 .rail-btn[aria-current="page"] { color: var(--ink); }
 .rail .rail-tip.dock-item { position: relative; }
 .rail .rail-tip.dock-item:hover { z-index: 2; }

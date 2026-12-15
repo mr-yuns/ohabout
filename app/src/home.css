@@ -416,7 +416,7 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-chip.dim .agent-icon { filter: grayscale(1); opacity: .55; }
 .solo-chip-nm { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; transition: max-width .3s var(--ease-out), opacity .2s; }
 .solo-chip-nm small { color: var(--muted); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
-.solo-chip.on { color: var(--ink); gap: 8px; padding: 0 8px 0 4px; background: var(--surface); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
+.solo-chip.on { color: var(--ink); gap: 8px; padding: 0 8px 0 4px; background: var(--tray-on); box-shadow: var(--tray-on-shadow); }
 .solo-chip.on .solo-chip-nm { max-width: 150px; opacity: 1; }
 .solo-chip.all { padding: 0 var(--sp-2); }
 .solo-chip.all .solo-chip-nm { max-width: none; opacity: 1; }
@@ -427,7 +427,7 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 @media (prefers-reduced-motion: reduce) { .solo-chip, .solo-chip-n { transition: none; } }
 .solo-chip-st { position: absolute; left: 17px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--tray, var(--bg)); }
 .solo-all { flex: none; width: 28px; height: 28px; border-radius: var(--r-chip); border: 0; background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--sub); }
-.solo-all:hover, .solo-all[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+.solo-all:hover, .solo-all[aria-expanded="true"] { background: var(--tray-on); color: var(--ink); }
 
 /* ---------- 새 작업 시작 화면(아직 보내지 않은 새 탭): 맡길 일 쓰기 → 설정 칩 → 바로 하기 카드 → 최근 폴더 ---------- */
 .solo-chat.is-start > .solo-head { display: none; }
@@ -505,7 +505,7 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-strip-sc.mid-l { --fl0: var(--edge); --fl: calc(var(--edge) + var(--fade)); }
 .solo-strip-sc:not(.end) { --fr0: var(--edge); --fr: calc(var(--edge) + var(--fade)); }
 /* 고른 칩의 받침(흰 바탕 + 옅은 그림자 + 옆 칸 선)은 하나가 칩 사이를 미끄러져요(ui/slide.css 의 .slide-thumb.fill). 원래 고른 칩 모양 그대로 */
-.solo-strip-sc { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); --slide-radius: var(--r-ctl); }
+.solo-strip-sc { --slide-bg: var(--tray-on); --slide-shadow: var(--tray-on-shadow); --slide-radius: var(--r-ctl); }
 .solo-snav { position: absolute; top: 3px; z-index: 2; width: var(--h-xs); height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-chip); background: var(--side-bg); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
 .solo-snav.l { left: 0; } .solo-snav.r { right: 0; }
 .solo-strip-vp:hover > .solo-snav.can, .solo-snav.can:focus-visible { opacity: 1; pointer-events: auto; }

@@ -124,6 +124,6 @@ test('Mac 칩 거르기 줄: 묶음 칩·작업 이어 가기 플랫폼 칩도 �
   assert.match(read('components/Sidebar.jsx'), /<SlideGroup ref=\{strip\} className="side-groups c-groups" item="\.c-gchip\.on" data-fade=\{fade \|\| undefined\} role="group"/);
   assert.match(read('components/WorkspacePanel.jsx'), /<SlideGroup className="adopt-plats solo-strip-sc" role="group"/);
   const css = read('chatFidelity.css');
-  assert.match(css, /\.c-groups \{ --slide-bg: var\(--surface\); --slide-shadow: var\(--shadow-soft\), 0 0 0 1px var\(--side-line\); --slide-radius: var\(--r-ctl\); \}/);
+  assert.match(css, /\.c-groups \{ --slide-bg: var\(--tray-on\); --slide-shadow: var\(--tray-on-shadow\); --slide-radius: var\(--r-ctl\); \}/);
   assert.match(css, /\.c-groups:has\(> \.slide-thumb\.on\) \.c-gchip\.on \{ background: transparent; box-shadow: none; \}/);
 });

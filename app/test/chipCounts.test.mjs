@@ -64,8 +64,8 @@ test('Mac 칩 띠: 고른 칩의 받침 하나가 미끄러지고(SlideGroup), �
   assert.match(home, /const chip = el\?\.querySelector\('\.solo-chip\.on'\);[\s\S]{0,400}if \(el\.scrollLeft > from\) el\.scrollLeft = Math\.max\(0, from\);\s*else if \(el\.scrollLeft < to\) el\.scrollLeft = to;\s*\}, \[agent, stripShown\]\);/);
   const css = read('src/home.css');
   // 받침 모양은 원래 고른 칩(.solo-chip.on) 그대로
-  assert.match(css, /\.solo-chip\.on \{[^}]*background: var\(--surface\); box-shadow: var\(--shadow-soft\), 0 0 0 1px var\(--side-line\); \}/);
-  assert.match(css, /\.solo-strip-sc \{ --slide-bg: var\(--surface\); --slide-shadow: var\(--shadow-soft\), 0 0 0 1px var\(--side-line\); --slide-radius: var\(--r-ctl\); \}/);
+  assert.match(css, /\.solo-chip\.on \{[^}]*background: var\(--tray-on\); box-shadow: var\(--tray-on-shadow\); \}/);
+  assert.match(css, /\.solo-strip-sc \{ --slide-bg: var\(--tray-on\); --slide-shadow: var\(--tray-on-shadow\); --slide-radius: var\(--r-ctl\); \}/);
   // 단추(24px) 밑은 완전히 비치지 않고 그 안쪽 12px 에서 흐려짐, 더 넘길 쪽이 없으면 흐리지 않음
   assert.match(css, /--edge: var\(--h-xs\); --fade: 12px;/);
   assert.match(css, /transparent var\(--fl0\), #000 var\(--fl\), #000 calc\(100% - var\(--fr\)\), transparent calc\(100% - var\(--fr0\)\)/);
