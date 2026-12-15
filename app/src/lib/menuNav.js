@@ -21,7 +21,11 @@ export const menuDismissedBy = (event) => !!event && typeof event === 'object' &
 export function listenForMenuDismissal(menu, anchor, close, root = window) {
   const trigger = anchor?.matches?.('button, [role="button"]') ? anchor : null;
   const outside = event => {
-    if (!menu.contains(event.target) && !anchor?.contains?.(event.target)) { dismissing.add(event); close(); }
+    if (menu.contains(event.target) || anchor?.contains?.(event.target)) return;
+    // 이 메뉴의 항목에서 옆으로 펼친 작은 메뉴(data-sub, ui.jsx Menu sub) 안을 누른 것은 바깥이 아니에요.
+    const sub = event.target?.closest?.('.menu[data-sub]');
+    if (sub && !menu.matches?.('[data-sub]')) return;
+    dismissing.add(event); close();
   };
   const toggleOff = event => {
     if (event.button !== 0 || event.target.closest?.('button, [role="button"]') !== trigger) return;

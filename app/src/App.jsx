@@ -121,7 +121,7 @@ import { PersonalReplyShare } from './components/AiChat.jsx';
 import Home, { clearHomeMemo, soloDraftKey } from './components/Home.jsx';
 import { turnLists } from './lib/myTurn.js';
 import { applyGameEvent, isMyGameTurn, peekGame, resetGames } from './lib/games.js';
-import { remindWhen } from './lib/reminders.js';
+import { remindChoices, remindWhen } from './lib/reminders.js';
 import { lateLine } from './lib/scheduled.js';
 import { advanceAsk, advanceFailure, advanceInfo, arrivalText, hasFlow, newArrivals, pendingIds, progressLine, turnEvent, turnNotifyText, assignNotifyText, returnedNotifyText } from './lib/flow.js';
 import { isGone } from './lib/locked.js';
@@ -3390,13 +3390,16 @@ export default function App() {
   modalOpenRef.current = !!approval;
   const roomApprovals = snap ? windowRequests.filter((a) => a.roomId === snap.room.id && (!a.choice || a.primaryOnly)) : [];
   const soloRequests = windowRequests.filter(a => typeof a.roomId === 'string');
-  // 메시지 ⋯ 메뉴의 "다시 알림": 걸려 있으면 지우고, 없으면 시각을 고르는 창을 엽니다.
-  const remindFor = (roomId) => async (m, existing) => {
-    if (!existing) return setOverlay({ type: 'remind', roomId, messageId: m.id, threadId: m.threadId || null });
+  // 메시지 ⋯ 메뉴의 "다시 알림": 걸려 있으면 지우고, 없으면 옆 작은 메뉴에서 고른 시각(choice: lib/reminders.js remindChoices 의 value)으로 걸어요.
+  // [직접 선택](choice 'custom')만 날짜와 시각을 고르는 창을 엽니다.
+  const remindFor = (roomId) => async (m, existing, choice) => {
+    if (!existing && (!choice || choice === 'custom')) return setOverlay({ type: 'remind', roomId, messageId: m.id, threadId: m.threadId || null });
     try {
-      setReminderRefs(await window.room.reminderSet(roomId, m.id, m.threadId || null, null));
-      notify(tNow('nav.app.reminderCleared'));
-    } catch (e) { notify(e.message, null, 'error'); }
+      const at = existing ? null : remindChoices(new Date()).find((c) => c.value === choice)?.at.toISOString();
+      if (!existing && !at) return undefined;
+      setReminderRefs(await window.room.reminderSet(roomId, m.id, m.threadId || null, at));
+      notify(at ? tNow('nav.app.remindAt', { when: remindWhen(at) }) : tNow('nav.app.reminderCleared'));
+    } catch (e) { notify(e.message || tNow('chat.remind.fail'), null, 'error'); }
     return undefined;
   };
   function viewRequest(a) {

@@ -54,7 +54,7 @@ import { messageActions, selectedTextIn } from '../lib/msgActions.js';
 import { mayReportMessage, messageReport } from '../lib/reports.js';
 import ReportDialog from '../dialogs/ReportDialog.jsx';
 import { useSwipeReply } from '../lib/swipeReply.js';
-import { reminderOf, remindWhen } from '../lib/reminders.js';
+import { reminderOf, remindChoices, remindWhen } from '../lib/reminders.js';
 import { useTaskDraft, useServerFeatures, taskFiles } from '../lib/aiTask.js';
 import { roomFiles } from '../lib/fileSource.js';
 import { AttachChips, useAttach } from './Attach.jsx';
@@ -82,17 +82,33 @@ const ACT_ICON = {
 
 // ⋯ 더보기·오른쪽 클릭 메뉴: 아이콘 + 글자. 목록(lib/msgActions.js)의 순서·묶음(sep)을 그대로 그려요(U-004·U-032).
 // 고른 글자 복사(copySel)는 목록 앞에 붙고 그 뒤에 구분선이 와요.
+// 다시 알림(걸린 것이 없을 때)은 옆으로 펼치는 작은 메뉴(시각 고르기)를 열어요: 20분 뒤·1시간 뒤…는 바로 걸고, [직접 선택]만 창을 열어요(P6).
+// 키보드: 다시 알림에서 → 또는 Enter 로 펼치고, 작은 메뉴에서 ← 나 Esc 로 접어요.
 function ActionMenu({ anchor, items, onPick, onClose, align = 'right', focusOnOpen }) {
   const { t } = useT();
+  const [sub, setSub] = useState(null); // { anchor, key } 다시 알림 시각 메뉴
   const glyph = (a, p) => (a.icon && Icon[a.icon] ? React.createElement(Icon[a.icon], p) : ACT_ICON[a.id]?.(p));
+  const flyout = (a) => a.id === 'remind' && a.choices;
+  const openSub = (e, key) => { const el = e.currentTarget; setSub((cur) => (cur && !key ? null : { anchor: el, key })); };
   return (
     <Menu anchor={anchor} align={align} width={220} label={t('chat.msg.actionsLabel')} onClose={onClose} focusOnOpen={focusOnOpen}>
       {items.map((a, i) => (
         <React.Fragment key={a.id}>
           {i > 0 && (a.sep || items[i - 1].id === 'copySel') && <div className="menu-sep" role="separator" />}
-          <MenuItem danger={a.danger} title={a.tip} icon={glyph(a, { size: 16, ...(a.id === 'bookmark' && a.on ? { filled: true } : {}) })} onClick={() => onPick(a.id)}>{a.label}</MenuItem>
+          <MenuItem danger={a.danger} title={a.tip} icon={glyph(a, { size: 16, ...(a.id === 'bookmark' && a.on ? { filled: true } : {}) })}
+            {...(flyout(a) ? { 'aria-haspopup': 'menu', 'aria-expanded': !!sub, hint: <Icon.Chevron size={14} />, onKeyDown: (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); openSub(e, true); } } } : {})}
+            onClick={(e) => (flyout(a) ? openSub(e, e.detail === 0) : onPick(a.id))}>{a.label}</MenuItem>
         </React.Fragment>
       ))}
+      {sub && (
+        <Menu anchor={sub.anchor} side="right" sub width={190} label={t('chat.remind.title')} focusOnOpen={sub.key} onClose={() => setSub(null)}>
+          <div onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setSub(null); sub.anchor.focus?.(); } }}>
+            {items.find(flyout).choices.map((c) => <MenuItem key={c.value} onClick={() => onPick('remind', c.value)}>{c.label}</MenuItem>)}
+            <div className="menu-sep" role="separator" />
+            <MenuItem onClick={() => onPick('remind', 'custom')}>{t('chat.schedule.custom')}</MenuItem>
+          </div>
+        </Menu>
+      )}
     </Menu>
   );
 }
@@ -1181,7 +1197,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const acts = messageActions({ dm: typeof ctx.dm === 'boolean' ? ctx.dm : null, canPost: ctx.canPost, inThread: !!ctx.inThread, pinned: !!pinned, bookmarks: !!ctx.onBookmark, bookmarked, reminders: !!ctx.onRemind, reminded: !!reminder, pickable: !!ctx.onPickStart && pickable(m), canEdit, canDelete, askBot: !!ctx.onAskBot && !!ctx.canPost && taskable(m), canReport: mayReportMessage(m, user) });
   const moreBtn = () => root.current?.querySelector('.msg-actions [data-act="more"]') || root.current;
   // 동작 하나를 합니다(아이콘 줄·⋯ 메뉴·오른쪽 클릭 메뉴가 같이 씀). from: 아이콘 단추(반응 고르기를 그 단추에 붙임)
-  function act(id, from) {
+  function act(id, from, choice) {
     setActMenu(null);
     if (id === 'react') return setPicker(from || moreBtn());
     if (id === 'reply') return ctx.onReply?.(m);
@@ -1192,7 +1208,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     if (id === 'askBot') return ctx.onAskBot?.(m);
     if (id === 'pin') return quiet(ctx.onPin(m, !pinned));
     if (id === 'bookmark') return quiet(ctx.onBookmark?.(m, !bookmarked));
-    if (id === 'remind') return quiet(ctx.onRemind?.(m, reminder)); // 걸려 있으면 지우고, 없으면 시각 고르기 창
+    if (id === 'remind') return quiet(ctx.onRemind?.(m, reminder, choice)); // 걸려 있으면 지우고, 없으면 고른 시각(choice)으로 걸거나 'custom' 이면 직접 고르는 창
     if (id === 'edit') return void startEdit(m);
     if (id === 'report') return setReport(messageReport(m, bookmarkRoomId, t));
     if (id === 'delete') {
@@ -1220,7 +1236,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   } : undefined;
   // 메뉴에 "대화에 답장"이 있는 글만 밉니다(고치는 중·보내는 중·고르기 모드는 메뉴처럼 제외).
   if (menuOk && acts.bar.some((a) => a.id === 'reply')) swipe.current = { onReply: () => act('reply'), wheel: true };
-  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: t('chat.msg.copySel') }] : []), ...(actMenu.full ? acts.list : acts.more)].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' && reminder && !reminder.fired ? { ...a, label: `${a.label} (${remindWhen(reminder.at)})` } : a)) : [];
+  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: t('chat.msg.copySel') }] : []), ...(actMenu.full ? acts.list : acts.more)].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' ? (reminder ? (reminder.fired ? a : { ...a, label: `${a.label} (${remindWhen(reminder.at)})` }) : { ...a, choices: remindChoices() }) : a)) : [];
   // 고치는 중인 글은 고르지 않습니다(고치기 칸을 그대로 쓸 수 있게).
   const pickMark = pick && editing ? 'no' : pick;
   const picking = pickMark === 'on' || pickMark === 'off';
@@ -1472,7 +1488,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
       {actMenu?.at && createPortal(<span ref={setAtEl} className="ctx-anchor" aria-hidden="true" style={{ position: 'fixed', left: actMenu.at.x, top: actMenu.at.y, width: 0, height: 0 }} />, document.body)}
       {actMenu && menuItems.length > 0 && (actMenu.anchor || (actMenu.at && atEl)) && (
         <ActionMenu anchor={actMenu.anchor || atEl} align={actMenu.at ? 'left' : 'right'} items={menuItems} focusOnOpen={actMenu.focusOnOpen}
-          onPick={(id) => act(id)} onClose={() => setActMenu(null)} />
+          onPick={(id, choice) => act(id, undefined, choice)} onClose={() => setActMenu(null)} />
       )}
       {picker && (
         <Menu anchor={picker} align="right" label={t('chat.msg.reactionsLabel')} onClose={() => setPicker(null)}>

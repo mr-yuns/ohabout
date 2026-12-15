@@ -558,10 +558,8 @@ export default {
   remind: {
     fail: "Couldn't set the reminder. Try again.",
     title: 'Remind me',
-    desc: 'This Mac notifies you at the time you select. Only you can see it.',
     saving: 'Setting',
     save: 'Set reminder',
-    when: 'Remind at',
   },
   threads: {
     title: 'Threads',

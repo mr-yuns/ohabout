@@ -564,10 +564,8 @@ export default {
   remind: {
     fail: '다시 알림을 걸지 못했어요. 다시 시도해 주세요.',
     title: '다시 알림',
-    desc: '선택한 시각에 이 Mac에서 알려 드려요. 나만 볼 수 있어요.',
     saving: '거는 중',
     save: '알림 걸기',
-    when: '알릴 시각',
   },
   threads: {
     title: '스레드',

@@ -388,7 +388,8 @@ const MENU_TAB_STOPS = 'button:not(:disabled):not([tabindex="-1"]), input:not(:d
 // reflow: 안의 내용 높이가 바뀔 때(찾기 등) 자리를 다시 잡게 하는 값
 // beside: 기준 단추의 왼쪽 옆에 엽니다(아래로 열면 같은 줄에 늘어선 다른 단추들을 가릴 때).
 // label: 메뉴 이름(aria-label). 화면 읽기 프로그램이 어느 메뉴인지 읽습니다(예: ‘기획’ 폴더의 대화 정리).
-export function Menu({ anchor, onClose, children, align = 'left', up = false, width, reflow, keyNav = true, focusOnOpen = false, focusChecked = false, beside = false, side = '', label, className = '' }) {
+// sub: 다른 메뉴 항목에서 옆으로 펼친 작은 메뉴(예: 메시지 ⋯ › 다시 알림). 그 안을 눌러도 바깥 메뉴가 닫히지 않아요(lib/menuNav.js).
+export function Menu({ anchor, onClose, children, align = 'left', up = false, width, reflow, keyNav = true, focusOnOpen = false, focusChecked = false, beside = false, side = '', label, className = '', sub = false }) {
   const ref = useRef(null);
   const [style, setStyle] = useState({ visibility: 'hidden' });
   // 열린 뒤 내용이 늦게 채워지면(계정 목록·접속자처럼 불러온 뒤 그리는 메뉴) 크기가 바뀝니다.
@@ -531,7 +532,7 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     items[nextMenuIndex(items.length, items.indexOf(document.activeElement), key)]?.focus();
   } : undefined;
   return createPortal(
-    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, minWidth: width }} role="menu" aria-label={label} onKeyDown={onKeyDown} onScroll={markMore}>
+    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, minWidth: width }} role="menu" aria-label={label} data-sub={sub || undefined} onKeyDown={onKeyDown} onScroll={markMore}>
       {children}
     </div>,
     document.body,
