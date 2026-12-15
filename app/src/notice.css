@@ -10,17 +10,18 @@
 .notice-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .notice-who { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--sub); }
 
-/* 펼침·접힘: 높이를 0fr ↔ 1fr 로 바꿉니다. 닫힌 동안은 보이지 않아 키보드로도 닿지 않습니다. */
+/* 펼친 본문·다른 공지·동작 단추의 글은 모두 '공지' 글자와 같은 왼쪽 선(아이콘 타일 22 + 간격 8 = 30px)에 맞춰요(단추·다른 공지 줄은 안쪽 여백 8px 을 뺀 22px).
+   펼침·접힘: 높이를 0fr ↔ 1fr 로 바꿉니다. 닫힌 동안은 보이지 않아 키보드로도 닿지 않습니다. */
 .notice-panel { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--dur-fast) var(--ease-soft), visibility 0s linear var(--dur-fast); }
 .notice-bar.open .notice-panel { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--dur-fast) var(--ease-soft), visibility 0s; }
 .notice-panel-in { overflow: hidden; min-height: 0; }
-.notice-full { max-height: 40vh; overflow-y: auto; padding: 2px 0 10px 23px; font-size: var(--fs-body); }
+.notice-full { max-height: 40vh; overflow-y: auto; padding: 2px 0 10px 30px; font-size: var(--fs-body); }
 .notice-locked { margin: 0; color: var(--sub); }
-.notice-others { list-style: none; margin: 0 0 6px 23px; padding: 4px 0 0; border-top: 1px solid var(--line-soft); }
+.notice-others { list-style: none; margin: 0 0 6px 22px; padding: 4px 0 0; border-top: 1px solid var(--line-soft); }
 .notice-other { width: 100%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); text-align: left; }
 .notice-other:hover { background: var(--hover); color: var(--ink); }
 .notice-other .notice-line { font-weight: 400; }
-.notice-actions { display: flex; align-items: center; gap: 2px; padding: 0 0 8px 15px; }
+.notice-actions { display: flex; align-items: center; gap: 2px; padding: 0 0 8px 22px; }
 .notice-actions .btn.text { color: var(--sub); }
 .notice-actions .btn.text:first-child { color: var(--ink-2); }
 
