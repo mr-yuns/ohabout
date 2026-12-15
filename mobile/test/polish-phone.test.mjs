@@ -171,7 +171,8 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
 
 test('PR-01·PR-10 채널 정보 시트: 북마크 줄, 채널·다이렉트 메시지 나가기(Mac 과 같은 요청·확인 글)', async () => {
   const src = read('src/ui/RoomDetails.jsx');
-  assert.match(src, /<NavRow icon="Bookmark" tone="t3" title=\{t\('mobile\.details\.roomBookmarks', \{ dm: !!info\?\.dm \}\)\} onClick=\{\(\) => \{ onClose\(\); onBookmarks\(roomId\); \}\}/);
+  assert.match(src, /<NavRow key="bookmarks" icon="Bookmark" tone="t3" title=\{t\('chat\.bookmarks\.title'\)\} onClick=\{onBookmarks\} \/>/);
+  assert.match(src, /onBookmarks=\{onBookmarks \? \(\) => onBookmarks\(roomId\) : null\}/);
   assert.match(src, /`\/api\/rooms\/\$\{roomId\}\/\$\{exit === 'leaveDm' \? 'clear' : 'leave'\}`/);
   assert.match(src, /leaveRoomAsk\(info\?\.title/);
   assert.match(src, /exit === 'leave' \|\| exit === 'leaveDm'/, '혼자 남은 채널(삭제)은 Mac 에서');

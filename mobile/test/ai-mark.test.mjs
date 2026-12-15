@@ -59,7 +59,7 @@ test('봇이 쓴 글: Mac 처럼 "봇" 글자 아바타(글쓴이 번호 색) + 
 
 test('대화 정보 구성원 줄: Mac 처럼 봇 이름·플랫폼과 부를 수 있는지(점·도는 표시), 봇을 쉬게 했거나 사용 중지면 없음', async () => {
   await withServer(async (server) => {
-    const { RoomDetailsBody } = await server.ssrLoadModule('/src/ui/RoomDetails.jsx');
+    const { RoomMembers } = await server.ssrLoadModule('/src/ui/RoomDetails.jsx');
     const members = [
       { userId: 4, name: '도윤', ai: 'claude', aiMentionStatus: 'online', botAlias: '도우미' },
       { userId: 5, name: '지민', ai: 'codex', aiMentionStatus: 'busy' },
@@ -67,7 +67,7 @@ test('대화 정보 구성원 줄: Mac 처럼 봇 이름·플랫폼과 부를 �
       { userId: 7, name: '하준', ai: 'none' },
       { userId: 9, name: '민서', ai: 'claude', disabled: true },
     ];
-    const html = renderToStaticMarkup(React.createElement(RoomDetailsBody, { info: { id: 1, title: '점검' }, members, onProfile: noop }));
+    const html = renderToStaticMarkup(React.createElement(RoomMembers, { info: { id: 1, title: '점검' }, members, onProfile: noop }));
     // 플랫폼 이름 앞에는 Mac 구성원 줄(.member-ai-plat)과 같은 플랫폼 아이콘
     const plat = '<span class="member-ai-plat"><span class="agent-icon"><svg[^]*?</svg></span>';
     assert.match(html, new RegExp(`<small class="member-ai"><i class="member-ai-dot online" aria-hidden="true"></i><span>도우미 · ${plat}Claude</span> · 부를 수 있음</span></small>`));

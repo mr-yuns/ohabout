@@ -1,4 +1,4 @@
-// 초대하기 시트(Mac 의 "사람 초대" 창과 같은 순서·같은 말): 사람 검색으로 고른 사람을 바로 초대하거나, 이메일을 정해 초대 링크를 만들어요.
+// 초대하기 시트(Mac 의 "사람 초대" 창과 같은 말): 맨 위 두 칸 [사람 | 초대 링크](B6). 사람 검색으로 고른 사람을 바로 초대하거나, 이메일을 정해 초대 링크를 만들어요.
 // 링크는 만들 때만 서버가 줘서 이 시트에만 두고 복사해요(닫으면 다시 복사할 수 없음). 만든 링크 목록과 [회수]는 서버 기록으로 봐요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { makeInviteLink } from '@core/inviteLinks.mjs';
@@ -6,7 +6,7 @@ import { roleLabel, roleText, STAGE_ROLE_MAX } from '@app/lib/stages.js';
 import { copyText } from '@app/lib/copy.js';
 import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { Busy, Icon, LoadingLine, Sheet, SheetAction, errorText, haptic } from './parts.jsx';
+import { Busy, IconButton, LoadingLine, Sheet, SheetAction, errorText, haptic } from './parts.jsx';
 import { PickList, usePeople } from './PeoplePick.jsx';
 
 const STATUS_KEY = { active: 'chat.invite.status.active', expired: 'chat.invite.status.expired', revoked: 'chat.invite.status.revoked', accepted: 'chat.invite.status.accepted' };
@@ -14,7 +14,7 @@ const unavailable = (e) => [403, 404, 405, 501].includes(e?.status) || ['forbidd
 const statusAt = (invite, now) => (invite.status === 'active' && Date.parse(invite.expiresAt) <= now ? 'expired' : invite.status);
 
 /** 초대 링크 만들기·목록(이메일 하나에 링크 하나, 그 이메일 계정만 참여) */
-function LinkPane({ room, roomId, toast, onBack }) {
+function LinkPane({ room, roomId, toast }) {
   const { t } = useT();
   const path = `/api/rooms/${roomId}/invite-links`;
   const [email, setEmail] = useState('');
@@ -74,7 +74,6 @@ function LinkPane({ room, roomId, toast, onBack }) {
   };
   return (
     <div className="invite-pane">
-      <button type="button" className="link-btn invite-back" onClick={onBack}><Icon.Left size={14} />{t('mobile.invite.backToPeople')}</button>
       <label className="invite-field"><span>{t('chat.invite.email')}</span><input type="email" autoComplete="off" placeholder="name@company.com" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="invite-field"><span>{t('mobile.invite.roleOpt')}</span><input type="text" maxLength={STAGE_ROLE_MAX} value={role} onChange={(e) => setRole(e.target.value)} /></label>
       <p className="sheet-note">{t('mobile.invite.note')}</p>
@@ -93,8 +92,9 @@ function LinkPane({ room, roomId, toast, onBack }) {
                 <span className="invite-link-mail">{invite.email}</span>
                 <small>{[t(STATUS_KEY[status]), roleLabel(invite.role, t), at ? (status === 'active' ? t('chat.invite.expiresOn', { date: dateText(at, { time: true }) }) : dateText(at, { time: true })) : ''].filter(Boolean).join(' · ')}</small>
               </span>
-              {status === 'active' && issued.has(invite.id) ? <Busy className="btn sm" onClick={() => copy(invite.id)}>{t('chat.invite.copy')}</Busy> : null}
-              {status === 'active' ? <button type="button" className="btn sm" onClick={() => { haptic('tap'); setConfirm(invite); }}>{t('chat.invite.revoke')}</button> : null}
+              {/* 복사·회수는 아이콘 단추(B6, 이름은 화면 읽기에) */}
+              {status === 'active' && issued.has(invite.id) ? <IconButton icon="Copy" label={t('chat.invite.copy')} onClick={() => copy(invite.id)} size={20} /> : null}
+              {status === 'active' ? <IconButton icon="Trash" label={t('chat.invite.revoke')} onClick={() => setConfirm(invite)} size={20} /> : null}
             </li>
           );
         })}
@@ -143,20 +143,22 @@ export default function RoomInvite({ room, roomId, info, members = [], user, ope
   );
   return (
     <Sheet open={open} onClose={onClose} head={head} title={t('mobile.invite.title')}>
+      <div className="seg invite-seg" role="radiogroup" aria-label={t('mobile.invite.title')}>
+        {['people', 'link'].map((m) => (
+          <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => { if (mode !== m) { haptic('select'); setMode(m); } }}>
+            {t(m === 'people' ? 'mobile.invite.segPeople' : 'mobile.invite.segLink')}
+          </button>
+        ))}
+      </div>
       {mode === 'people' ? (
         <>
           <PickList people={shown} query={query} onQuery={setQuery} favorites={[]} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={toggle} subOf={(u) => [u.title, u.email].filter(Boolean).join(' · ')} boxed />
-          <button type="button" className="nav-row invite-link-row" onClick={() => { haptic('tap'); setMode('link'); }}>
-            <span className="nav-icon tone-accent" aria-hidden="true"><Icon.Link size={18} /></span>
-            <span className="nav-text"><span className="nav-title">{t('chat.invite.make')}</span><span className="nav-sub">{t('mobile.invite.linkSub')}</span></span>
-            <Icon.Right size={16} />
-          </button>
           <div className="invite-foot">
             <span>{picked.length ? t('room.dlg.pickedCount', { n: picked.length }) : t('mobile.invite.nonePicked')}</span>
             <Busy className="btn primary" disabled={!picked.length} onClick={invite}>{t('room.dlg.inviteBtn')}</Busy>
           </div>
         </>
-      ) : <LinkPane room={room} roomId={roomId} toast={toast} onBack={() => setMode('people')} />}
+      ) : <LinkPane room={room} roomId={roomId} toast={toast} />}
     </Sheet>
   );
 }

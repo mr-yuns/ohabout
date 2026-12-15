@@ -9,7 +9,8 @@ import { errorText, haptic } from './parts.jsx';
  * 내 역할(Mac 채널 정보 구성원 구역의 MyRoleRow 와 같은 값·같은 요청): 기본 역할 칩을 누르면 바로 저장, [직접 입력]은 칸을 떠나거나 완료를 누르면 저장.
  * 저장은 POST /api/rooms/:id/join { role, ai }(Mac rolePatch 와 같음, 봇 플랫폼은 지금 값 그대로).
  */
-export default function MyRoleRow({ room, roomId, mine, archived = false, toast = null }) {
+// bare: 시트 안(B6 정보 화면의 [내 역할 ›] 시트)이라 제목은 시트 머리가 말해요
+export default function MyRoleRow({ room, roomId, mine, archived = false, toast = null, bare = false }) {
   const { t } = useT();
   const [role, setRole] = useState(mine.role || '');
   const [busy, setBusy] = useState(false);
@@ -36,7 +37,7 @@ export default function MyRoleRow({ room, roomId, mine, archived = false, toast 
   };
   return (
     <section className="room-details-role" aria-labelledby="my-role-h">
-      <h3 id="my-role-h">{t('room.info.myRole')}</h3>
+      <h3 id="my-role-h" className={bare ? 'sr-only' : undefined}>{t('room.info.myRole')}</h3>
       <p className="room-details-role-help">{t('room.info.myRoleHelp')}</p>
       <div className="role-chips" role="group" aria-labelledby="my-role-h" aria-busy={busy || undefined}>
         {ROLE_PRESETS.map((r) => (

@@ -52,7 +52,8 @@ export function HeaderStatus() {
  * @param {{ title: React.ReactNode, sub?: React.ReactNode, onBack?: Function, right?: React.ReactNode, lead?: React.ReactNode }} p
  */
 // wide: 제목을 뒤로 단추 바로 옆까지 넓힘(대화방처럼 긴 이름). 실기기 WebKit 에서 '.room-screen .bar' 규칙이 새로 그린 머리줄에 걸리지 않아 요소에 직접 클래스를 둠
-export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0 }) {
+// backClose: 뒤로 단추가 덮인 화면(PushedScreen)을 닫는 단추라 Android 뒤로(backTargets.js closeModal)도 이 단추를 눌러요
+export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0, backClose = false }) {
   const { t } = useT();
   // 머리줄은 맨 위에서는 화면 바탕(번지는 빛)과 하나로 보이고, 목록이 밀려 올라와 겹치면 반투명 재질과 가는 선이 생겨요.
   // 같은 화면의 .scroll 을 찾지 못하면(스크롤 영역이 다른 모양) 늘 재질을 둬서 글자가 겹쳐 읽기 어렵지 않게 해요.
@@ -77,7 +78,7 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
     <>
       <header ref={ref} className={`bar${wide ? ' bar-wide' : ''}${solid ? ' solid' : ''}`}>
         <div className="bar-side">
-          {onBack ? <><IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} />{backBadge > 0 ? <span className="bar-back-n" aria-label={t('mobile.parts.backUnread', { n: backBadge })}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
+          {onBack ? <><IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} close={backClose} />{backBadge > 0 ? <span className="bar-back-n" aria-label={t('mobile.parts.backUnread', { n: backBadge })}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
         </div>
         <div className="bar-title">
           <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
@@ -87,6 +88,37 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
       </header>
       <HeaderStatus />
     </>
+  );
+}
+
+/**
+ * 지금 화면 위로 오른쪽에서 밀려 들어오는 화면(B6: 채널 정보와 그 아래 구성원·스레드·파일 같은 작은 화면).
+ * 화면 이동(routes)을 새로 쌓지 않고 부른 화면의 상태(단계 시트·메시지로 가기 등)를 그대로 쓰려고 그 화면 안에 덮어 그려요.
+ * 뒤로 단추·Android 뒤로(role=dialog + data-close)·Esc 로 닫혀요. onPull: 아래로 당겨 다시 읽기.
+ */
+export function PushedScreen({ open, title, onBack, onPull = null, className = '', children }) {
+  const [shown, setShown] = useState(open);
+  const instant = prefersInstantSheet();
+  const pull = usePull(onPull);
+  const box = useRef(null);
+  useEffect(() => {
+    if (open) { setShown(true); return undefined; }
+    if (!shown) return undefined;
+    if (instant) { setShown(false); return undefined; }
+    const timer = setTimeout(() => setShown(false), 260);
+    return () => clearTimeout(timer);
+  }, [open, instant, shown]);
+  useEffect(() => { if (open && shown) box.current?.focus({ preventScroll: true }); }, [open, shown]);
+  if (!shown) return null;
+  return (
+    <div ref={box} tabIndex={-1} className={`screen pushed${open ? '' : ' leaving'}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} inert={!open || undefined}
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); onBack(); } }}>
+      <Header title={title} onBack={onBack} backClose />
+      <div className="scroll list-scroll" {...pull.bind}>
+        {pull.indicator}
+        {children}
+      </div>
+    </div>
   );
 }
 

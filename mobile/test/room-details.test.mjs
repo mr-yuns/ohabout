@@ -29,23 +29,39 @@ test('대화 제목과 인원이 같은 정보 열기 단추에 있고 VoiceOver
   });
 });
 
-test('대화 정보는 보기만: 설명·역할을 보이고 스위치 없이 공개 범위 한 줄이 채널 설정으로 간다(U-096)', async () => {
-  await withDetails(({ RoomDetailsBody }) => {
+test('대화 정보는 보기만(B6 줄 목록): 설명, 구성원 ›(수) · 내 역할 ›, 공개 범위 한 줄이 채널 설정으로 간다(U-096), 구성원 화면은 역할·사용 중지', async () => {
+  await withDetails(({ RoomInfoRows, RoomMembers }) => {
     const info = { id: 12, title: '배포 점검', description: '후보 빌드 확인', visibility: 'private' };
     const members = [{ userId: 4, name: '도윤', role: 'QA' }, { userId: 5, name: '지민', disabled: true }];
-    const html = renderToStaticMarkup(React.createElement(RoomDetailsBody, { info, members, onProfile: noop, onSettings: noop }));
+    const html = renderToStaticMarkup(React.createElement(RoomInfoRows, { info, memberCount: 2, role: '', onMembers: noop, onRole: noop, onSettings: noop, onThreads: noop }));
     assert.match(html, /후보 빌드 확인/);
-    assert.match(html, /aria-label="도윤 프로필 보기"/);
-    assert.match(html, /QA/);
-    assert.match(html, /사용 중지/);
-    assert.doesNotMatch(html, /role="switch"/);
+    assert.match(html, /<span class="nav-title">구성원<\/span><\/span><span class="nav-value">2<\/span>/);
+    assert.match(html, /<span class="nav-title">내 역할<\/span><\/span><span class="nav-value">정하지 않음<\/span>/);
+    assert.match(html, /<span class="nav-title">스레드<\/span>/);
+    assert.doesNotMatch(html, /role="switch"|nav-sub/, '줄 목록에는 설명 줄 없음');
     assert.match(html, /<span class="nav-title">비공개 채널 · 초대받은 사람만 들어올 수 있어요<\/span>/);
     assert.match(html, /<span class="nav-title">채널 설정<\/span>/);
     // 설정을 열 수 없으면 같은 글을 글로만(누를 곳 없음)
-    const plain = renderToStaticMarkup(React.createElement(RoomDetailsBody, { info, members, onProfile: noop }));
+    const plain = renderToStaticMarkup(React.createElement(RoomInfoRows, { info }));
     assert.match(plain, /class="room-details-vis-line"[\s\S]*?비공개 채널 · 초대받은 사람만 들어올 수 있어요/);
-    assert.doesNotMatch(plain, /채널 설정/);
+    assert.doesNotMatch(plain, /채널 설정|구성원/);
+    const people = renderToStaticMarkup(React.createElement(RoomMembers, { members, onProfile: noop }));
+    assert.match(people, /aria-label="도윤 프로필 보기"/);
+    assert.match(people, /QA/);
+    assert.match(people, /사용 중지/);
   });
+});
+
+test('정보는 방 위로 밀려 들어오는 화면(PushedScreen): 뒤로·Android 뒤로로 닫히고, 구성원·스레드·모아보기는 한 겹 더 들어가는 화면', () => {
+  const src = readFileSync(new URL('../src/ui/RoomDetails.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /<Sheet open=\{open && !inviteOpen\}/);
+  assert.match(src, /<PushedScreen open=\{open\} title=\{title\} onBack=\{onClose\} onPull=\{denied \? null : pullDetails\} className="room-info">/);
+  for (const page of ['members', 'threads', 'collection']) assert.match(src, new RegExp(`<PushedScreen open=\\{sub\\('${page}'\\)\\}`), page);
+  assert.match(src, /<MyRoleRow [^>]*bare \/>/, '내 역할은 줄 → 시트');
+  const parts = readFileSync(new URL('../src/ui/parts.jsx', import.meta.url), 'utf8');
+  assert.match(parts, /role="dialog" aria-modal="true" aria-label=\{title\}/);
+  assert.match(parts, /<Header title=\{title\} onBack=\{onBack\} backClose \/>/);
+  assert.match(parts, /className="bar-back" size=\{24\} close=\{backClose\}/, 'Android 뒤로(closeModal)는 [data-close] 뒤로 단추를 눌러요');
 });
 
 test('모아보기에서 잠기거나 차단된 항목을 제외하고 종류별 원문 번호를 유지한다', async () => {
@@ -77,9 +93,9 @@ test('이전 페이지는 중복 없이 번호순으로 합치고 재접근 뒤 
 
 // 최종 검토 G15: 첫 글자가 겹치는 구성원('회사 관리자'·'회사 서브 관리자'·'회사 직원')이 모두 '회'로 보였어요. Mac 얼굴 묶음처럼 구분되는 글자로.
 test('대화 정보 구성원 얼굴은 첫 글자가 겹치면 구분되는 글자', async () => {
-  await withDetails(({ RoomDetailsBody }) => {
+  await withDetails(({ RoomMembers }) => {
     const members = [{ userId: 1, name: '회사 관리자' }, { userId: 2, name: '회사 서브 관리자' }, { userId: 3, name: '회사 직원' }, { userId: 4, name: '도윤' }];
-    const html = renderToStaticMarkup(React.createElement(RoomDetailsBody, { info: { id: 1, title: 'x' }, members, onProfile: noop }));
+    const html = renderToStaticMarkup(React.createElement(RoomMembers, { info: { id: 1, title: 'x' }, members, onProfile: noop }));
     const letters = [...html.matchAll(/class="avatar md[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]);
     assert.deepEqual(letters, ['관', '서', '직', '도']);
   });
@@ -87,9 +103,9 @@ test('대화 정보 구성원 얼굴은 첫 글자가 겹치면 구분되는 글
 
 
 test('구성원 줄의 봇 이름·플랫폼·부를 수 있는지는 채널 정보에 남는다(Mac 구성원 줄과 같은 말)', async () => {
-  await withDetails(({ RoomDetailsBody }) => {
+  await withDetails(({ RoomMembers }) => {
     const members = [{ userId: 4, name: '도윤', ai: 'claude', aiMentionStatus: 'online', botAlias: '도우미', botOthersOff: true }, { userId: 5, name: '지민', ai: 'claude', aiMentionStatus: 'online', botOthers: null }];
-    const html = renderToStaticMarkup(React.createElement(RoomDetailsBody, { info: { id: 1, title: '점검', kind: 'chat' }, members, onProfile: noop, userId: 5 }));
+    const html = renderToStaticMarkup(React.createElement(RoomMembers, { info: { id: 1, title: '점검', kind: 'chat' }, members, onProfile: noop, userId: 5 }));
     // 남의 봇이 이 대화에서 호출을 받지 않으면 "호출 받지 않음", 별칭이 있으면 별칭(Mac 구성원 줄과 같은 말)
     const plat = '<span class="member-ai-plat"><span class="agent-icon"><svg[^]*?</svg></span>'; // 플랫폼 이름 앞 아이콘(Mac 과 같음)
     assert.match(html, new RegExp(`<span>도우미 · ${plat}Claude</span> · 부르기 꺼 둠</span>`));
@@ -103,9 +119,9 @@ test('채널 정보에는 내 봇 줄(부르기·플랫폼·서로 부르기·�
   for (const gone of ['bot-others', 'botChain', '/api/me/bot/unpin', 'botPlatformHere', 'botOthersHere', 'botMemoryName', 'HelpFold', 'mobile.details.botGroup', 'mobile.details.memorySub', 'onMemory', 'botDefault', 'botPlatform']) {
     assert.ok(!src.includes(gone), `채널 정보에 ${gone} 없음`);
   }
-  await withDetails(({ RoomDetailsBody }) => {
+  await withDetails(({ RoomMembers }) => {
     for (const info of [{ id: 1, title: '점검', kind: 'chat', botChain: true }, { id: 2, title: '이동료', kind: 'dm', dm: { userId: 9 } }]) {
-      const html = renderToStaticMarkup(React.createElement(RoomDetailsBody, { info, members: [{ userId: 5, name: '지민', ai: 'claude', botOthers: null, aiPinned: true }], onProfile: noop, userId: 5 }));
+      const html = renderToStaticMarkup(React.createElement(RoomMembers, { info, members: [{ userId: 5, name: '지민', ai: 'claude', botOthers: null, aiPinned: true }], onProfile: noop, userId: 5 }));
       for (const word of ['다른 사람이 내 봇 부르기', '봇 플랫폼', '봇끼리 서로 부르기', '기억하는 것', '내 봇 설정']) assert.doesNotMatch(html, new RegExp(word));
       assert.doesNotMatch(html, /role="switch"/, '즐겨찾기·알림 끄기는 방 머리 ⋯·목록 줄 동작에(U-096)');
     }

@@ -150,6 +150,11 @@ textarea { resize: none; }
 .layer.settling { transition: transform .22s ease-out; }
 @keyframes push-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes pop-out { from { transform: none; } to { transform: translateX(100%); } }
+/* 화면 안에서 밀려 들어오는 화면(PushedScreen, B6): 부른 화면을 덮고 화면 층과 같은 바탕·같은 움직임 */
+.screen.pushed { position: absolute; inset: 0; z-index: 30; background: var(--tray-img), var(--tray); animation: push-in .34s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
+.screen.pushed:focus { outline: none; }
+.screen.pushed.leaving { animation: pop-out .26s var(--ease-nav) both; }
+.screen.pushed > .scroll { padding: var(--sp-2) calc(var(--gut) + var(--right)) calc(var(--sp-6) + var(--bottom)) calc(var(--gut) + var(--left)); }
 
 /* ---------- 머리줄 */
 .bar { position: relative; z-index: 3; flex: none; display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 5.5rem; align-items: center; min-height: calc(var(--bar-row) + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(4px + var(--left)); background: transparent; border-bottom: .5px solid transparent; transition: background-color .2s, border-color .2s; } /* 맨 위에서는 화면 바탕과 하나(Header 가 밀려 올라오면 .solid) */
@@ -1065,6 +1070,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 }
 :where(html[data-reduced-motion]) .layer, :where(html[data-reduced-motion]) .layer.settling { transition: none; }
 :where(html[data-reduced-motion]) .layer:is(.enter, .leave) { animation: none; box-shadow: none; }
+:where(html[data-reduced-motion]) .screen.pushed { animation: none; box-shadow: none; }
 :where(html[data-reduced-motion]) .layer:is(.leave, .under) { visibility: hidden; transform: none; }
 :where(html[data-instant-sheet]) :is(.sheet-back, .sheet-back.closing, .sheet, .sheet-back.closing .sheet) { animation: none; transition: none; }
 :where(html[data-reduced-motion]) :is(.toast, .auth-card, .empty, .to-bottom, .mention-picks, .viewer, .ai-row, .mac-banner, .ap-strip) { animation-duration: .01s; }
