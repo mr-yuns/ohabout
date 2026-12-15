@@ -86,7 +86,7 @@ export default {
   },
   memo: {
     edited: '메모를 고쳤어요.',
-    placeholder: '메모를 적어 보세요',
+    placeholder: '메모를 적어 보세요.',
     loading: '메모를 불러오는 중',
     empty: '아직 메모가 없어요. 나에게 남길 말을 적어 두면 Mac과 함께 볼 수 있어요.',
     title: '메모',

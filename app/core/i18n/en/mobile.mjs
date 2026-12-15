@@ -86,7 +86,7 @@ export default {
   },
   memo: {
     edited: 'Note updated.',
-    placeholder: 'Write a note',
+    placeholder: 'Write a note.',
     loading: 'Loading notes',
     empty: 'No notes yet. Jot something down for yourself and see it on your Mac too.',
     title: 'Note',

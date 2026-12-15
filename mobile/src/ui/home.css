@@ -42,17 +42,23 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .task-symbol { width: 36px; height: 36px; }
 .home-screen .home-group .task-approval { padding: 12px 16px; }
 
-/* 내 메모 */
-.home-screen .home-group .memo-new { flex-direction: column; align-items: stretch; padding: 12px 16px; gap: 8px; }
-.home-screen .home-group .memo-input { flex: none; border: 1px solid var(--field-edge); box-shadow: none; background: var(--glass-strong); border-radius: var(--r-ctl); padding: 8px 12px; font-size: var(--fs-input); line-height: var(--lh-body); min-height: 44px; }
-.home-screen .home-group .memo-new-foot { display: flex; justify-content: flex-end; animation: fade .15s ease both; }
-.home-screen .home-group .memo-save { min-height: 44px; border-radius: var(--r-md); font-weight: 600; }
-.home-screen .home-group .memo-list { border-top: 1px solid var(--line); }
-.home-screen .home-group .memo-row { padding: 12px 16px; gap: 4px; }
-.home-screen .home-group .memo-list li + li .memo-row { border-top: 1px solid var(--line-soft); }
+/* 내 메모: 쓰기 칸은 채널 입력칸(mobile.css '입력창 하나')과 같은 알약 칸 · 칸 안 오른쪽 둥근 [저장](누름 자리 44, 보이는 원 28).
+   목록 줄 나눔선은 글 왼쪽 끝에서 시작하는 선 하나(설정 목록과 같음), 쓰기 칸과 목록 사이는 선 없이 여백으로 나눠요. */
+.home-screen .home-group .memo-new { --composer-control: max(44px, 2.75rem); display: block; padding: 12px 16px 8px; }
+.home-screen .home-group .memo-field { display: flex; }
+.home-screen .home-group .memo-field > .memo-input { flex: 1; min-width: 0; min-height: calc(var(--composer-control) - 2px); border: 0; box-shadow: none; background: none; border-radius: 0; padding: 8px 4px 8px 12px; font-size: var(--fs-input); line-height: var(--lh-long); overflow-wrap: anywhere; }
+.home-screen .home-group .memo-field > .memo-input:focus { box-shadow: none; }
+.home-screen .home-group .memo-field > .memo-input:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-screen .home-group .memo-save.ready:active { transform: scale(.9); }
+.home-screen .home-group .memo-save[aria-busy="true"] > svg { display: none; } /* 저장 중에는 원 안에 도는 표시만 */
+.home-screen .home-group .memo-list { position: relative; }
+.home-screen .home-group .memo-row { position: relative; padding: 12px 16px; gap: 4px; }
+.home-screen .home-group .memo-list li + li .memo-row { border-top: 0; }
+.home-screen .home-group .memo-list li + li .memo-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--sep); }
 .home-screen .home-group .memo-row.pinned { background: transparent; }
 .home-screen .home-group .memo-text { font-size: var(--fs-base); -webkit-line-clamp: 3; }
 .home-screen .home-group .memo-meta { font-size: var(--fs-sm); gap: 4px; }
+.home-screen .home-group .memo-new + .sec-empty { padding: 4px 16px 16px; text-wrap: pretty; }
 
 /* 찾기 칸(누르면 찾기 화면) */
 
@@ -69,7 +75,6 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .task-approval-icon.q { background: var(--accent-soft); color: var(--accent-ink); }
 .home-q-mark { font-size: var(--fs-xl); font-weight: 600; }
 .home-ask-allow { flex: none; min-width: 60px; } /* 모양은 .btn.primary.sm(Mac 단추) 그대로 */
-.home-screen .home-group .memo-save { flex: none; min-width: 64px; padding: 0 16px; font-size: var(--fs-md); } /* 높이는 줄 64 의 44 그대로(B-010) */
 .home-screen .toolbar-side { margin-right: 2px; }
 /* 승인한 줄: 잠깐 '승인했어요' + 그려지는 체크(초록), 곧 사라져요 */
 .home-ask-ok { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border-radius: var(--r-pill); background: var(--ok-bg, var(--accent-soft)); color: var(--ok-ink); font-size: var(--fs-md); font-weight: 600; }
