@@ -11,13 +11,17 @@ export const TB_WS_MIN = 120;
 export const TB_BELL = 46; // 종 칸(알림 단추): 입력창 칸과 같은 높이의 정사각형
 export const TB_WS_TRIM = 28; // 목록 칸 너비에서 빼는 값(목록 줄 끝 8 + 막대 칸과 위 막대의 어긋남 20)
 
-/** sideW: 목록 칸 너비(끌어 바꾼 값이 있으면 그 값), winW: 창 너비. → { wsLeft, wsWidth, cmdLeft, cmdWidth, bellLeft, bellWidth } (창 왼쪽 기준 px, cmdLeft·cmdWidth 는 가운데 놓인 검색 알약) */
-export function topBarCols(sideW, winW) {
-  const room = winW - TB_RIGHT - TB_LEFT - TB_GAP;
+/**
+ * sideW: 목록 칸 너비(끌어 바꾼 값이 있으면 그 값), winW: 창 너비, usageW: 종 바로 왼쪽 사용 한도 알약의 너비(없으면 0, 있으면 알약 + 간격 8 만큼 입력창 자리가 줄어요).
+ * → { wsLeft, wsWidth, cmdLeft, cmdWidth, bellLeft, bellWidth } (창 왼쪽 기준 px, cmdLeft·cmdWidth 는 가운데 놓인 검색 알약)
+ */
+export function topBarCols(sideW, winW, usageW = 0) {
+  const usage = usageW > 0 ? usageW + TB_GAP : 0;
+  const room = winW - TB_RIGHT - TB_LEFT - TB_GAP - usage;
   const wsWidth = Math.round(Math.max(TB_WS_MIN, Math.min(sideW - TB_WS_TRIM, room - TB_CMD_MIN - TB_GAP - TB_BELL)));
   const slotLeft = TB_LEFT + wsWidth + TB_GAP;
   const bellLeft = winW - TB_RIGHT - TB_BELL;
-  const slot = bellLeft - TB_GAP - slotLeft;
+  const slot = bellLeft - TB_GAP - usage - slotLeft;
   const cmdWidth = Math.min(TB_CMD_MAX, slot);
   return { wsLeft: TB_LEFT, wsWidth, cmdLeft: slotLeft + (slot - cmdWidth) / 2, cmdWidth, bellLeft, bellWidth: TB_BELL };
 }

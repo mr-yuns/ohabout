@@ -82,6 +82,20 @@ test('찾기 창 자리: 검색 알약의 왼쪽·위에서 이어 펼치고 너
   assert.equal(paletteBox(narrow.cmdLeft, narrow.cmdWidth).width, TB_CMD_MIN);
 });
 
+test('사용 한도 알약(종 바로 왼쪽)이 보이면 그 너비 + 8 만큼 입력창 자리가 줄고 검색 알약은 줄어든 자리 가운데', () => {
+  const c = topBarCols(SIDEBAR_W, 1176, 84);
+  assert.equal(c.bellLeft, 1122, '종 자리는 그대로');
+  const slot = [96 + c.wsWidth + 8, c.bellLeft - 8 - 84 - 8];
+  assert.equal(c.cmdLeft - slot[0], slot[1] - (c.cmdLeft + c.cmdWidth));
+  assert.deepEqual(topBarCols(SIDEBAR_W, 1176, 0), topBarCols(SIDEBAR_W, 1176), '알약이 없으면 예전 값');
+  const narrow = topBarCols(SIDEBAR_W, 960, 84);
+  assert.ok(narrow.cmdWidth >= TB_CMD_MIN, '좁은 창에서도 입력창은 240 아래로 줄지 않음');
+  assert.equal(narrow.cmdLeft + narrow.cmdWidth, narrow.bellLeft - 8 - 84 - 8);
+  const bar = read('src/components/TopBar.jsx');
+  assert.ok(bar.indexOf('<UsagePill />') > bar.indexOf('tb-cmd') && bar.indexOf('<UsagePill />') < bar.indexOf('<AlertsBell'), '입력창 칸과 종 사이');
+  assert.match(read('src/dialogs/SearchPalette.jsx'), /topBarCols\(sideW, winW, document\.querySelector\('\.topbar \.tb-usage'\)\?\.offsetWidth \|\| 0\)/);
+});
+
 test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailable 이 참일 때만·할 수 있는 일은 맨 아래·App 은 칸 정보와 동작만 넘김', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
   assert.match(pal, /paletteBox\(c\.cmdLeft, c\.cmdWidth\)/);
