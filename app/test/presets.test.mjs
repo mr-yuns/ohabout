@@ -54,7 +54,7 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
 
 test('화면: 채널 생성의 단계 설정은 접혀 있고 기존 채널에서는 작업 흐름 스위치를 제공, 도움말은 말풍선과 aria-describedby', () => {
   const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
-  const dialogs = read('dialogs/RoomDialogs.jsx');
+  const dialogs = read('dialogs/RoomDialogs.jsx') + read('components/RoomSettingsPane.jsx'); // 새 채널 창 + 채널 설정(옆 칸)
   const panel = read('components/FlowPanel.jsx');
   const ui = read('ui.jsx');
   const css = read('styles.css');

@@ -40,10 +40,10 @@ test('1 대화 설정의 보통 칸: 고치지 않은 칸은 다른 사람이 �
   assert.deepEqual(followField(stages, s2, sameStages), { value: s2, base: s2 });
 });
 
-test('1 화면: 대화 설정 창은 칸마다 창을 연 때의 값을 기준으로 두고, 지금 방 값과 견주지 않음', () => {
-  const dialogs = read('dialogs/RoomDialogs.jsx');
-  const settings = dialogs.slice(dialogs.indexOf('export function RoomSettingsDialog'), dialogs.indexOf('export function ArtifactDialog'));
-  assert.match(dialogs, /function useBaseField\(now, same = Object\.is\) \{\n\s*const \[field, setField\] = useState\(\(\) => baseField\(now\)\);\n\s*useEffect\(\(\) => \{ setField\(\(f\) => followField\(f, now, same\)\); \}, \[now\]\);/);
+test('1 화면: 채널 설정(옆 칸)은 칸마다 연 때의 값을 기준으로 두고, 지금 방 값과 견주지 않음', () => {
+  const pane = read('components/RoomSettingsPane.jsx');
+  const settings = pane.slice(pane.indexOf('export default function RoomSettingsPane'), pane.indexOf('export function GuideEditForm'));
+  assert.match(pane, /function useBaseField\(now, same = Object\.is\) \{\n\s*const \[field, setField\] = useState\(\(\) => baseField\(now\)\);\n\s*useEffect\(\(\) => \{ setField\(\(f\) => followField\(f, now, same\)\); \}, \[now\]\);/);
   for (const line of [
     'const [title, setTitle, titleChanged] = useBaseField(room.title, sameText);',
     "const [description, setDescription, descriptionChanged] = useBaseField(room.description || '', sameText);",
@@ -66,10 +66,13 @@ test('1 화면: 대화 설정 창은 칸마다 창을 연 때의 값을 기준�
   assert.doesNotMatch(settings, /!== room\.title|!== \(room\.description|kind !== room\.kind|sameStages\(stages, roomStages\(room\)\)|!== !!room\.(flow|questionContext|historyVisible)/);
 });
 
-test('2 Esc 로 닫기 전 확인: 대화 설정은 보낼 값(patch)과 같은 판정, 새 대화는 내 역할·작업 흐름·워크스페이스·진행 방식까지 봄', () => {
+test('2 돌아가기 전 확인: 채널 설정은 보낼 값(patch)과 같은 판정, 새 대화는 내 역할·작업 흐름·워크스페이스·진행 방식까지 봄', () => {
   const dialogs = read('dialogs/RoomDialogs.jsx');
-  assert.match(dialogs, /const edited = Object\.keys\(patch\)\.length > 0;\n\s*const \{ busy, error, submit \} = useSubmit\(async \(\) => \{\n\s*if \(edited\) await window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, patch\);/);
-  assert.match(dialogs, /<Modal lockOutside lockEscape=\{edited\} title="채널 설정"/);
+  const pane = read('components/RoomSettingsPane.jsx');
+  assert.match(pane, /const edited = Object\.keys\(patch\)\.length > 0;\n\s*const \{ busy, error, submit \} = useSubmit\(async \(\) => \{\n\s*if \(edited\) await window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, patch\);/);
+  // 큰 창이 아니라 옆 칸 안의 한 화면: ‹ 로 돌아가기 전, 고친 칸이 있으면 한 번 물어요
+  assert.match(pane, /const back = \(\) => \(edited \? setAskLeave\(true\) : onBack\(\)\);/);
+  assert.doesNotMatch(pane, /<Modal/);
   assert.match(dialogs, /\|\| myRole\.trim\(\) \|\| flow !== first\.flow \|\| spaceId !== viewing\?\.id \|\| preset !== 'discussion' \|\| visibility !== 'private'\);/);
   assert.match(dialogs, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="새 채널"/);
 });
@@ -143,8 +146,24 @@ test('9 내 방식을 불러오지 못하면: 예전 서버(not_found)만 빈 �
   assert.match(ui, /onClick=\{\(\) => \{ if \(!blocked\) onClick\(\); \}\}/);
   assert.match(ui, /const problem = mine \? presetSaveProblem\(\{ name, stages, guide: shownGuide, mine \}\) : '내 방식을 불러온 뒤 저장할 수 있어요\.';/);
   // 새 채널 창은 카드 아래에, 채널 설정 창은 저장 칸 아래에 안내
-  const dialogs = read('dialogs/RoomDialogs.jsx');
+  const dialogs = read('dialogs/RoomDialogs.jsx') + read('components/RoomSettingsPane.jsx'); // 새 채널 창 + 채널 설정(옆 칸)
   assert.equal((dialogs.match(/const \[mine, setMine, presetsLoad\] = useMyPresets\(\);/g) || []).length, 2);
   assert.match(dialogs, /<PresetCards [^\n]*load=\{presetsLoad\}/);
   assert.match(dialogs, /\{saving && presetsLoad\.failed && <ErrorLine text="내 방식을 불러오지 못했어요\." onRetry=\{presetsLoad\.retry\} \/>\}/);
+});
+
+test('r3: 채널 설정은 옆 칸 › 채널 정보 안의 한 화면, 봇 지침은 지침 구역 한 곳에서 고침', () => {
+  const app = read('App.jsx');
+  const panel = read('components/InfoPanel.jsx');
+  const pane = read('components/RoomSettingsPane.jsx');
+  // 큰 창은 없어지고 머리 ⋯·진행 줄·작업 공간에서 오는 길은 옆 칸으로
+  assert.doesNotMatch(app + read('dialogs/RoomDialogs.jsx'), /RoomSettingsDialog/);
+  assert.match(app, /if \(type === 'roomSettings'\) return showRight\('settings'\);/);
+  assert.match(app, /if \(type === 'guideEdit'\) return showRight\('guideEdit'\);/);
+  assert.match(panel, /focus\.section === 'settings'\) \{ setView\(\{ name: 'settings', linkDraft: focus\.linkDraft \|\| '' \}\)/);
+  assert.match(panel, /<RoomSettingsPane key=\{room\.id\} snap=\{snap\} space=\{space\}/);
+  assert.match(panel, /<GuideEditForm room=\{room\} draft=\{guideEdit\.draft\}/);
+  assert.doesNotMatch(panel, /onOpen\('roomSettings'\)/);
+  // 지침 칸·동의 단추는 채널 설정에 다시 두지 않음
+  assert.doesNotMatch(pane.slice(0, pane.indexOf('export function GuideEditForm')), /<GuideEditor|WorkspaceConsentButton|patch\.aiGuide/);
 });

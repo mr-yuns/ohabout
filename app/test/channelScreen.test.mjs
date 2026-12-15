@@ -83,7 +83,7 @@ test('U-030 + r3: 머리에 얼굴 묶음 없음(구성원은 옆 칸, 수는 �
   const stages = flow.slice(flow.indexOf('export function FlowStages('));
   assert.doesNotMatch(stages, /<FlowSwitch /);
   assert.match(stages, /t\(room\.flow \? 'flow\.panel\.flowIsOn' : 'flow\.panel\.flowIsOff'\)/);
-  assert.match(src('components/InfoPanel.jsx'), /onSettings=\{\(\) => onOpen\('roomSettings'\)\}/);
+  assert.match(src('components/InfoPanel.jsx'), /onSettings=\{\(\) => setView\(\{ name: 'settings' \}\)\}/);
 });
 
 test('U-031 + r3: 공지 줄은 줄 누르기 하나(⌄), 펼친 칸은 [메시지로 이동] + (쓸 수 있으면) [공지 내리기], 숨기기 없음', () => {

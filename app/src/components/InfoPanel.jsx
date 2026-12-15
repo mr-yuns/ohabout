@@ -36,6 +36,7 @@ import { rolePatch } from '../lib/agentSettings.js';
 import { ChipChoice } from '../dialogs/RoomDialogs.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import FlowStartRow from './FlowStartRow.jsx';
+import RoomSettingsPane, { GuideEditForm } from './RoomSettingsPane.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { shownName } from '../../core/displayNames.mjs';
 import { failure, failureText } from '../lib/failure.js';
@@ -101,7 +102,7 @@ export function MyRoleRow({ room, me, onToast }) {
   );
 }
 
-export default function InfoPanel({ snap, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
+export default function InfoPanel({ snap, space = null, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
   const hidden = hiddenIds(useDecisionView(snap.room.id));
@@ -109,6 +110,10 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
   const [exportMenu, setExportMenu] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [guideLong, setGuideLong] = useState(false); // 지침 전체를 펼쳤는지(길면 [더 보기])
+  // 채널 설정은 이 칸 안의 한 화면이에요(r3): view 'settings' 면 채널 정보 대신 설정을 보여요. linkDraft: 다시 올릴 링크
+  const [view, setView] = useState({ name: 'info' });
+  // 봇 지침 고치기(한 곳): 지침 구역 안에서 바로 고쳐요. draft: 채널을 만들 때 올리지 못한 지침을 다시 올리는 경우
+  const [guideEdit, setGuideEdit] = useState(null);
   const scroll = useRef(null);
   const scrollFrame = useRef(0);
   // 칸 맨 위에서 위로 더 당기면 구성원·파일·기록(이 대화)과 투표·게임, 작업 흐름을 한 번에 다시 읽어요(U-028). 보이던 내용은 그대로 두고, 실패하면 맨 위 한 줄.
@@ -156,15 +161,27 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
       pane.scrollTo({top, behavior:'instant'});
     });
   }
+  // 다른 채널로 옮기면 채널 정보 첫 화면으로 돌아가요.
+  useEffect(() => { setView({ name: 'info' }); setGuideEdit(null); }, [room.id]);
+  // 봇 지침 고치기를 열어요: 지침 구역을 펼치고 그 자리로 옮겨요.
+  function editGuide(draft = '') {
+    setView({ name: 'info' });
+    setGuideEdit({ draft });
+    if (!open.guide) toggle('guide');
+    showSection('info-guide');
+  }
   useLayoutEffect(() => {
     if (!focus || (focus.roomId && focus.roomId !== room.id)) return; // 다른 방에서 연 구역은 따르지 않음
+    usedFocus.current = focus.nonce;
+    if (focus.section === 'settings') { setView({ name: 'settings', linkDraft: focus.linkDraft || '' }); return undefined; }
+    if (focus.section === 'guideEdit') { editGuide(focus.guideDraft || ''); return () => cancelAnimationFrame(scrollFrame.current); }
+    setView({ name: 'info' });
     const id = focusTarget(focus.section, { feature, checks });
     if (id === 'info-stages' || id === 'info-checks') setDetailsOpen(true);
     if (id === 'info-guide' && !open.guide) toggle('guide');
     if (id === 'info-members' && !membersOpen) toggle('members');
     if (id === 'info-files' && !open.files) toggle('files');
     if (!focus.taskId || !snap.tasks?.some(t => t.id === focus.taskId && !t.locked && t.status !== 'dropped')) showSection(id);
-    usedFocus.current = focus.nonce;
     return () => cancelAnimationFrame(scrollFrame.current);
   }, [focus?.nonce]);
   // 옮긴 요청은 이 패널이 내려갈 때(닫음·다른 방·스레드에 가려짐) App 에 알려 비웁니다. 남겨 두면 다시 열 때마다 접어 둔 구역이 다시
@@ -190,6 +207,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
         <div className="panel-title"><h2>{infoTitle(room, t)}</h2></div>
         <IconButton className="pane-head-close" label={t('room.info.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>
+      {view.name === 'settings' ? <RoomSettingsPane key={room.id} snap={snap} space={space} linkDraft={view.linkDraft} onBack={() => setView({ name: 'info' })} /> : <>
       {/* 둘째 머리 줄(52px): 옆 대화 칸 머리 줄과 같은 높이라 아래 선이 이어집니다. 무엇의 정보인지(대화 이름·구성원 수)를 보여 줍니다. */}
       <div className="panel-subhead"><span className="panel-subhead-title">{room.title}</span><span className="panel-subhead-meta">{room.dm ? t('room.share.dm') : t('room.info.meta.members', { n: members.filter((x) => !x.disabled).length })}</span></div>
       {/* 지침을 펼쳐 길어졌을 때 아래 구역으로 바로 가는 줄(펼쳤을 때만 보여요) */}
@@ -214,13 +232,15 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
               summary={room.aiGuide ? guideSummary(room.aiGuide) : room.aiGuideLocked || feature ? '' : t('room.info.guideNone')} />
             {open.guide && (
               <div id="info-guide-body">
-                <GuideSection room={room} canEdit={snap.canEditGuide} open={guideLong} onToggle={() => setGuideLong((o) => !o)} onEdit={() => onOpen('roomSettings')} />
+                {guideEdit && snap.canEditGuide && !room.archived
+                  ? <GuideEditForm room={room} draft={guideEdit.draft} onDone={() => setGuideEdit(null)} />
+                  : <GuideSection room={room} canEdit={snap.canEditGuide} open={guideLong} onToggle={() => setGuideLong((o) => !o)} onEdit={() => editGuide()} />}
               </div>
             )}
             {!open.guide && !flowBasis(room) && !room.aiGuideLocked && feature && (
               <div className="guide-empty">
                 <p className="hint">{t('room.info.guideStart')}</p>
-                {snap.canEditGuide && !room.archived && <button type="button" className="btn sm" onClick={() => onOpen('roomSettings')}>{t('room.info.upload')}</button>}
+                {snap.canEditGuide && !room.archived && <button type="button" className="btn sm" onClick={() => editGuide()}>{t('room.info.upload')}</button>}
               </div>
             )}
           </section>
@@ -243,7 +263,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
-            <FlowStages onStartFlow={() => onOpen('flowStart')} onSettings={() => onOpen('roomSettings')} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
+            <FlowStages onStartFlow={() => onOpen('flowStart')} onSettings={() => setView({ name: 'settings' })} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
           </>}
           </details>
         )}
@@ -360,7 +380,10 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
             </div>
           )}
         </section>
+        {/* 채널 설정(이름·종류·단계·채널 봇·공개 범위): 이 칸 안의 한 화면으로 열어요(머리 ⋯ 의 채널 설정과 같은 곳) */}
+        {!dm && me && !room.archived && <button type="button" className="quiet-row info-settings-row" onClick={() => setView({ name: 'settings' })}><Icon.Gear size={16} />{t('room.dlg.settingsTitle')}</button>}
       </div>
+      </>}
     </aside>
   );
 }

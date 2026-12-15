@@ -478,7 +478,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     } else if (currentDeferredId) {
       firstAction = <button type="button" className="btn sm" onClick={() => onFlowOpen('stages')}>{t('workspace.panel.answerWaiting')}</button>;
     } else if (!flowBasis(room)) {
-      firstAction = <button className="btn sm" onClick={() => onOpen('roomSettings')}>{t('workspace.panel.enterGoal')}</button>;
+      firstAction = <button className="btn sm" onClick={() => onOpen('guideEdit')}>{t('workspace.panel.enterGoal')}</button>;
     } else {
       firstAction = <BusyButton className="btn sm" disabled={!!activity} onClick={() => window.room.flowPlan(room.id).catch((e) => onToast(e.message, null, 'error'))}>{t('workspace.panel.suggestTasks')}</BusyButton>;
     }

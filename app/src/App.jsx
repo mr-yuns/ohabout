@@ -91,7 +91,7 @@ import { QuitWaitStrip, UpdateStrip } from './components/AppStrips.jsx';
 import { updateLine } from './lib/updateProgress.js';
 import { editedDialogs, leftoverKey, leftoverSummary, watchDialogEdits } from './lib/leftovers.js';
 import { mergeManage } from './lib/manageJob.js';
-import { NewRoomDialog, InviteDialog, RoomSettingsDialog, ArtifactDialog, RedraftDialog, HelpDialog, DmDialog, BrowseChannelsDialog } from './dialogs/RoomDialogs.jsx';
+import { NewRoomDialog, InviteDialog, ArtifactDialog, RedraftDialog, HelpDialog, DmDialog, BrowseChannelsDialog } from './dialogs/RoomDialogs.jsx';
 import ApprovalDialog from './dialogs/ApprovalDialog.jsx';
 import ChoiceDialog from './dialogs/ChoiceDialog.jsx';
 import FormDialog from './dialogs/FormDialog.jsx';
@@ -208,7 +208,7 @@ const SoloShareDialog = lazy(() => import('./dialogs/SoloShareDialog.jsx'));
 // 옛 "작업 맡기기"(AiTaskDialog)는 3b단계에 없앴어요. 업무는 @봇 호출 → 넘기기 카드로 작업 공간에 가요(docs/ACP.md "봇 → 작업 공간 넘기기").
 
 // 쓰던 내용이 있을 수 있는 창(알림을 눌러도 바로 닫지 않음): 설정·새 채널·채널 설정·개선 요청·다시 쓰기·공유·초대 등
-const HOLDS_INPUT = new Set(['artifact', 'feedback', 'invite', 'new', 'newSpace', 'redraft', 'roomSettings', 'settings', 'soloShare', 'spaceSettings']);
+const HOLDS_INPUT = new Set(['artifact', 'feedback', 'invite', 'new', 'newSpace', 'redraft', 'settings', 'soloShare', 'spaceSettings']);
 // 채널을 열지 못한 까닭: 정말 열 수 없음(없어진 채널·비공개·권한 없음·구성원 아님)이면 기억해 둔 모습을 버리고 닫습니다.
 // 연결이 끊김·서버가 잠시 답하지 않음·시간 초과면 기억해 둔 화면을 그대로 두고, 다시 연결되면 onConnStatus 의 loadRoom 이 맞춥니다.
 const ROOM_GONE = new Set(['no_room', 'private_room', 'forbidden', 'not_member']);
@@ -2765,6 +2765,9 @@ export default function App() {
     if (type === 'aiSettings') return setOverlay({ type: 'settings', tab: 'ai' });
     // 작업 폴더·작업 공간 플랫폼의 준비(채널의 폴더 안내): 작업 공간 패널에서 고쳐요(R1)
     if (type === 'workspace') return showAiPane();
+    // 채널 설정·봇 지침 고치기: 옆 칸 › 채널 정보 안에서 열어요(r3, 큰 창 대신)
+    if (type === 'roomSettings') return showRight('settings');
+    if (type === 'guideEdit') return showRight('guideEdit');
     if (type === 'flowStart' && snapRef.current?.me) return setOverlay({ type, roomId: snapRef.current.room.id });
     if (type === 'join') {
       if (!snapRef.current?.me) return;
@@ -2813,7 +2816,7 @@ export default function App() {
   }
   // 보조 패널을 열어 대화 정보 탭을 고릅니다(toggle 이면 대화 정보 탭을 보고 있을 때 칸 전체를 닫음). section 을 주면 그 구역(확인할 것·진행 단계·AI 지침)을 펼쳐 보입니다.
   // 좁은 창에서 스레드가 열려 있으면 스레드를 닫고 보입니다.
-  function showRight(section = null, toggle = false, taskId = null) {
+  function showRight(section = null, toggle = false, taskId = null, extra = null) {
     const r = rightRef.current;
     const had = !!threadRef.current && !wideRef.current;
     const closing = toggle && !had && r.open;
@@ -2822,7 +2825,7 @@ export default function App() {
     if (!closing && !config.windowRoomId && !sideHidden && listFoldNeeded({ width: sideW, info: true, infoWidth: aiWidth })) toggleSidebar();
     if (!wideRef.current) setThread(null); // 좁은 창에서는 스레드를 닫고 방 정보를 보입니다(넓으면 나란히).
     if (closing) return openSide(null);
-    if (section) setInfoFocus({ section, roomId: currentRef.current, nonce: Date.now(), taskId:Number.isSafeInteger(taskId) ? taskId : null });
+    if (section) setInfoFocus({ ...extra, section, roomId: currentRef.current, nonce: Date.now(), taskId:Number.isSafeInteger(taskId) ? taskId : null });
     openSide('info');
   }
   // 채널 작업 공간 칸의 [넓게 보기]: 그 작업 공간의 세션 줄을 에이전트 탭의 탭으로 열고(이미 열려 있으면 그 탭으로) 그리로 가요.
@@ -3714,7 +3717,7 @@ export default function App() {
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
   );
   const infoBody = showInfo && snap && (
-    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} onReload={() => reloadHere(snap.room.id)} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
+    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} onReload={() => reloadHere(snap.room.id)} space={spaces.find((x) => x.id === snap.room.spaceId)} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
             onClose={() => openSide(null)} onOpen={actions.open} onDm={openDm} onExport={actions.exportDecisions} onToast={notify}
             onFlowState={(st) => putFlow(snap.room.id, st)} onFlowReload={() => loadFlow(snap.room.id)} onTasks={updateRoomTasks}
             onJump={(id) => { setFocus({ messageId: id, nonce: Date.now() }); if (layout.aiMode === 'overlay') openSide(null); }}
@@ -3777,7 +3780,7 @@ export default function App() {
               onLocal={(loc) => roomCache.current.update(id, (e) => ({ ...e, local: loc }))} /></ErrorBoundary>
     );
     const infoEl = open.info && (
-      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
+      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} space={spaces.find((x) => x.id === s.room.spaceId)} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
               onRoomPatch={(patch) => patchCached((x) => ({ ...x, ...patch }))}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onDm={openDm} onExport={(mode) => inPane(id, 'export', mode)} onToast={notify}
               onFlowState={(st) => putFlow(id, st)} onFlowReload={() => loadFlow(id)} onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}
@@ -3984,7 +3987,7 @@ export default function App() {
               }}
               onToast={notify} />
           ) : null}
-          guideRetry={guideRetryFor(guideRetry, snap, recall)} onGuideRetry={() => { const retry = guideRetryFor(guideRetry, snap, recall); setOverlay({ type: 'roomSettings', guideDraft: retry?.text, linkDraft: retry?.link }); }} onGuideRetryDismiss={() => { if (snap) { remember(`draft:guide:${snap.room.id}`, ''); remember(`draft:link:${snap.room.id}`, ''); } setGuideRetry(null); }}
+          guideRetry={guideRetryFor(guideRetry, snap, recall)} onGuideRetry={() => { const retry = guideRetryFor(guideRetry, snap, recall); if (retry?.text) showRight('guideEdit', false, null, { guideDraft: retry.text }); else showRight('settings', false, null, { linkDraft: retry?.link }); }} onGuideRetryDismiss={() => { if (snap) { remember(`draft:guide:${snap.room.id}`, ''); remember(`draft:link:${snap.room.id}`, ''); } setGuideRetry(null); }}
           consultOpinions={flowNow?.consultOpinions} consults={flowNow?.consults} onReloadRoom={() => reloadHere(snap.room.id)} flowLine={flowLine} flowOpen={showInfo} onFlowToggle={() => showRight('flow', true)} onFlowOpen={taskId => showRight('stages', false, taskId)} onGuideOpen={() => showRight('guide')}
           onFlowCta={(kind, cta) => {
             // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 /
@@ -4002,7 +4005,7 @@ export default function App() {
             else if (kind === 'review') { showRight('flow', true); requestAnimationFrame(() => openFlowResult(cta.resultId, { onMissing: () => notify(flowStartText(tNow).checkInFlow) })); } // 확인할 것의 카드로
             else if (kind === 'auto') showRight('stages'); // 내 AI 참여: 진행 단계 맨 아래의 스위치로 정합니다
             else if (kind === 'setup') { if (!snap.me?.role) showRight('members'); else showAiPane(); }
-            else openOverlay(kind === 'guide' ? 'roomSettings' : 'join');
+            else openOverlay(kind === 'guide' ? 'guideEdit' : 'join');
           }}
           onPanel={actions.togglePanel} onOpen={actions.open} onStage={actions.stage} onPost={actions.post} onEdit={actions.edit} onDelete={actions.remove}
           onNeedAi={snap.me ? withAi : undefined}
@@ -4154,7 +4157,7 @@ export default function App() {
           onOpenSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
           onOpenWorkspace={() => { close(); showAiPane(); }}
           onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }}
-          onOpenGuide={() => setOverlay({ type: 'roomSettings' })} onStarted={(st) => putFlow(overlay.roomId, st)} />
+          onOpenGuide={() => { close(); showRight('guideEdit'); }} onStarted={(st) => putFlow(overlay.roomId, st)} />
       )}
       {overlay?.type === 'svcBotsRoom' && (() => {
         const row = rooms.find((r) => r.id === overlay.roomId) || (archived || []).find((r) => r.id === overlay.roomId);
@@ -4182,7 +4185,6 @@ export default function App() {
           onChanged={() => loadSpaces().catch(() => {})} onLeaving={() => { leavingSpace.current = overlay.spaceId; }} onLeaveFailed={() => { leavingSpace.current = null; }}
           onLeft={async () => { close(); await loadSpaces().catch(() => {}); switchSpace(null); await loadRooms().catch(() => {}); }} />
       )}
-      {overlay?.type === 'roomSettings' && snap && <RoomSettingsDialog snap={snap} space={spaces.find((x) => x.id === snap.room.spaceId)} guideDraft={overlay.guideDraft} linkDraft={overlay.linkDraft} onClose={close} />}
       {overlay?.type === 'artifact' && <ArtifactDialog roomId={roomId} current={overlay.a} onClose={close} />}
       {overlay?.type === 'redraft' && (
         <RedraftDialog updatedQuestion={overlay.m.meta?.outdatedQuestion} onClose={close} onSend={async (note) => {

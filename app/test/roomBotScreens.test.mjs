@@ -155,7 +155,7 @@ test('Mac 화면이 같은 규칙을 써요: 메시지(채널 봇 글)·입력�
   assert.match(room, /useRoomBot\(room\.id, !!me && !room\.dm, roomBotWays\)/);
   assert.match(room, /roomBot=\{roomBot\.state\}/);
   assert.match(room, /roomTitle: room\.title/);
-  const dialog = read('../src/dialogs/RoomDialogs.jsx');
+  const dialog = read('../src/components/RoomSettingsPane.jsx');
   assert.match(dialog, /\{!room\.dm && <RoomBotSection roomId=\{room\.id\} \/>\}/);
   const settings = read('../src/components/RoomBotSettings.jsx');
   assert.match(settings, /staleError\(e\)\) \{ await reload\(\); setNote\(\{ text: t\('room\.bot\.stale'\)/);

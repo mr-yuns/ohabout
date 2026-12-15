@@ -113,7 +113,7 @@ test('화면: 채널 정보의 업무 개요와 기준 자료가 단계별 관�
   assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /hint: '공개 링크는 봇이 본문을 읽어요\.',/);
   assert.doesNotMatch(line + dialogs, /Jira·Confluence|사내 이슈 관리/);
   assert.match(dialogs, /\{linkOn && \(\n\s*<Field label="링크" htmlFor="room-link" optional help=\{linkHint\(\)\}>/);
-  assert.match(dialogs, /\{kind === 'feature' && linkKnown && \(\n\s*<Field label="링크" htmlFor="rs-link"/);
+  assert.match(read('components/RoomSettingsPane.jsx'), /\{kind === 'feature' && linkKnown && \(\n\s*<Field label="링크" htmlFor="rs-link"/);
   assert.doesNotMatch(read('components/Room.jsx'), /LinkLine|room\.link\b/);
   assert.doesNotMatch(line + dialogs, /티켓/); // 이 칸은 "링크"라고 부름(Jira 티켓만이 아님)
 });

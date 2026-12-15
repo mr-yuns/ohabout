@@ -3118,6 +3118,16 @@ button.task-origin:hover { background: var(--bg-hover); }
 .panel-subhead-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); }
 .panel-subhead-meta { flex: none; font-size: var(--fs-meta); color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .panel-subhead-meta::before { content: '·'; margin-right: var(--sp-2); color: var(--muted); }
+/* 채널 정보 안의 한 화면(채널 설정, components/RoomSettingsPane.jsx): ‹ 채널 정보 · 제목, 아래로 칸, 맨 아래 [저장] */
+.room-settings-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pane-sub-nav { flex: none; height: var(--head-h); display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) 0 calc(var(--head-pad) - 6px); border-bottom: 1px solid var(--line); min-width: 0; }
+.pane-sub-back { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 50%; height: 28px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-chrome); background: transparent; color: var(--accent-ink); font-size: var(--fs-meta); font-weight: 500; }
+.pane-sub-back span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-sub-back:hover { background: var(--accent-soft); }
+.pane-sub-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 600; color: var(--ink); }
+.room-settings-body { padding-top: var(--sp-3); }
+.pane-sub-foot { flex: none; display: flex; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-2) var(--head-pad); border-top: 1px solid var(--line); }
+.info-settings-row { margin-top: var(--sp-3); }
 /* 보조 패널의 전환 탭: 탭 줄(40px) 자리. 그 아래 칸 머리는 대화 머리 줄 높이(52px)로, 제목은 탭과 같은 말이라 숨김 */
 .pane:has(> .compact-pane-switch) .side-panel > .panel-head { height: var(--head-h); border-bottom-color: var(--line); }
 .pane:has(> .compact-pane-switch) .side-panel > .panel-head .panel-title h2 { display: none; }

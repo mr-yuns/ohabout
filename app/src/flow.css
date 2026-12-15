@@ -45,6 +45,8 @@
 .guide-empty { display: flex; align-items: center; gap: 8px; padding: 0 0 12px; }
 .guide-empty .hint { flex: 1; min-width: 0; margin: 0; }
 .guide-empty .btn { flex: none; }
+.guide-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
+.guide-edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .info-panel h3 .flow-switch { margin-left: auto; font-weight: 400; }
 .flow-stages-sec .flow-auto { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .flow-past { margin: 12px 0 8px; }
