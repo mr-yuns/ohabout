@@ -281,10 +281,10 @@
 /* 좁은 칸(두 책상 나란히·분할): 제목·부제는 칸 너비까지만 차지하고 말줄임(연필·도구와 겹치지 않게) */
 .room-ttl > * { min-width: 0; max-width: 100%; }
 .room-nrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.room-nrow { overflow: hidden; } /* 칩이 넘치면 칩 쪽이 잘리고 */
+.room-nrow { overflow: clip; } /* 칩이 넘치면 칩 쪽이 잘리고(clip: 단계 칩에 포커스가 가도 줄이 옆으로 밀려 제목 앞이 잘리지 않게, hidden 은 스크롤됨) */
 .room-nrow > h1 { flex: 0 1 auto; min-width: min(6em, 45%); } /* 이름은 최소 6글자 폭은 지켜요(MX-011: 옆 칸을 열면 '배.'로 잘렸음) */
 .room-nrow > :not(h1, .stage-chip) { flex: none; }
-.room-nrow > .stage-chip { min-width: 0; overflow: hidden; }
+.room-nrow > .stage-chip { min-width: 0; overflow: clip; }
 .room-heading > .room-head-face { flex: none; }
 .room-sub { font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-tools { gap: 8px; }

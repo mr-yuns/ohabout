@@ -171,7 +171,26 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const fit = headerFit(headW);
+  // 머리글 너비만으로 정한 줄임(headerFit)으로도 제목 줄이 넘치면(서비스 봇 칩·별·자물쇠가 함께 있는 좁은 칸) 칩 글이 중간에서 잘리지 않게
+  // 그리기 전에 한 단계씩 더 줄여요: 단계 이름 → 할 일 수. 너비·제목·칩 내용이 바뀌면 처음부터 다시 재요.
+  const nrow = useRef(null);
+  const fitKey = `${headW}|${room.title}|${stage.n}|${flowLine?.counts?.done ?? ''}/${flowLine?.counts?.total ?? ''}|${svcCount ?? ''}|${noticeCount}|${!!info.favorite}|${!!info.muted}|${!!room.archived}`;
+  const [tight, setTight] = useState({ key: '', level: 0 });
+  const level = tight.key === fitKey ? tight.level : 0;
+  // 제목의 최소 폭(shell.css 6em)은 제목이 그보다 짧으면 제목 길이까지만: 짧은 이름 뒤에 빈칸이 생기지 않게
+  useLayoutEffect(() => {
+    const h1 = nrow.current?.querySelector(':scope > h1');
+    if (!h1) return;
+    h1.style.minWidth = '0px';
+    h1.style.minWidth = `min(${Math.ceil(h1.scrollWidth)}px, 6em, 45%)`;
+  }, [fitKey, titleEdit === null]);
+  useLayoutEffect(() => {
+    const row = nrow.current;
+    const over = (el) => !!el && el.scrollWidth > el.clientWidth + 1;
+    if (row && level < 2 && (over(row) || over(row.querySelector(':scope > .stage-chip')))) setTight({ key: fitKey, level: level + 1 });
+  });
+  const base = headerFit(headW);
+  const fit = { ...base, stageLabel: base.stageLabel && level < 1, count: base.count && level < 2 };
   return (
     <header ref={head} className={`room-header drag${scrolled ? ' scrolled' : ''}`}>
       <div className="room-heading no-drag">
@@ -186,7 +205,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
               : <span className="room-head-face"><RoomTile id={room.id} title={room.title} size={30} /></span>}
             <span className="room-ttl">
               {/* 제목 줄: 이름 · 이름 바꾸기(마우스를 올릴 때) · 즐겨찾기(윤곽선 별) · 표시 · 진행 단계 칩이 제목 바로 뒤에 이어져요(시안 chat.room) */}
-              <span className="room-nrow">
+              <span className="room-nrow" ref={nrow}>
                 <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
                 {canRename && fit.rename && <IconButton className="room-title-edit" label={t('chat.room.rename')} onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
                 {/* ☆·🔕 는 상태 표시만(누르는 단추가 아님, U-029): 채운 별·말풍선. 바꾸기는 ⋯ 방 동작 목록 하나에서 */}
