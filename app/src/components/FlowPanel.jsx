@@ -988,6 +988,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   const claims = claimLines(stage, { room, members, tasks });
   const cv = now ? claimView(stage, { room, members, tasks, meId: user.id }) : null;
   const [claimAsk, setClaimAsk] = useState(null); // 'take' | 'release' | 'plan'
+  const [moreAt, setMoreAt] = useState(null); // 단계 동작 줄의 ⋯ 메뉴 자리
   async function claim(action) {
     try { onFlowState(await window.room.flowClaim(roomId, action)); } catch (e) { onToast(e.message, null, 'error'); } finally { setClaimAsk(null); }
   }
@@ -1080,22 +1081,33 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
           {/* 지금 단계에서 내가 행동할 수 있을 때 */}
           {now && canAct && (
             <div className="flow-stage-actions">
+              {/* 동작은 한 줄: 왼쪽에 자주 쓰는 [할 일 추가]·[할 일 제안받기], 드문 동작(할 일 없음·넘겨받기·담당 넘기기)은 ⋯ 메뉴,
+                  오른쪽 끝에 [다음 단계로 넘기기](넘길 때가 되면 주 단추). 줄이 좁으면 왼쪽 두 단추는 아이콘만 남아요(이름은 말풍선·읽기 프로그램, flow.css). */}
               {adding
-                ? <AddTask roomId={roomId} stageId={stage.id} stageLabel={stage.label} mates={cv?.mates || []} onTasks={onTasks} onToast={onToast} onClose={() => setAdding(false)} />
-                : (
-                  <div className="flow-action-row">
-                    <button type="button" className="btn sm" onClick={() => setAdding(true)}><Icon.Plus size={14} />{t('flow.panel.addTask')}</button>
-                    {canAi && flow?.deferredPlan?.stageId !== stage.id && <BusyButton className="btn sm" busy={planning} busyText={t('flow.panel.stage.sorting')} disabled={planBusy || !!planBlock} title={planBlock || undefined} onClick={mine?.state === 'pass' ? () => plan(true) : askPlan}>{mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBot')}</BusyButton>}
-                    {mine && mine.state === 'pass' && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(false)}>{t('flow.panel.stage.clearNone')}</button>}
-                    {mine && !['pass', 'tasks', 'claimed'].includes(mine.state) && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(true)}>{t('flow.panel.markNone')}</button>}
-                    {cv?.take && <button type="button" className="btn sm" onClick={() => setClaimAsk('take')}>{t('flow.panel.stage.takeOver')}</button>}
-                    {cv?.release && <button type="button" className="btn sm" title={t('flow.panel.stage.releaseTitle')} onClick={() => setClaimAsk('release')}>{t('flow.panel.stage.handOver')}</button>}
-                  </div>
-                )}
+                ? <>
+                  <AddTask roomId={roomId} stageId={stage.id} stageLabel={stage.label} mates={cv?.mates || []} onTasks={onTasks} onToast={onToast} onClose={() => setAdding(false)} />
+                  {info && !info.last && <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>{t('flow.panel.stage.next')}<Icon.Right size={14} /></button>}
+                </>
+                : (() => {
+                  const more = [
+                    mine && mine.state === 'pass' && <MenuItem key="clear" disabled={passBusy} onClick={() => { setMoreAt(null); pass(false); }}>{t('flow.panel.stage.clearNone')}</MenuItem>,
+                    mine && !['pass', 'tasks', 'claimed'].includes(mine.state) && <MenuItem key="none" disabled={passBusy} onClick={() => { setMoreAt(null); pass(true); }}>{t('flow.panel.markNone')}</MenuItem>,
+                    cv?.take && <MenuItem key="take" onClick={() => { setMoreAt(null); setClaimAsk('take'); }}>{t('flow.panel.stage.takeOver')}</MenuItem>,
+                    cv?.release && <MenuItem key="release" title={t('flow.panel.stage.releaseTitle')} onClick={() => { setMoreAt(null); setClaimAsk('release'); }}>{t('flow.panel.stage.handOver')}</MenuItem>,
+                  ].filter(Boolean);
+                  return (
+                    <div className="flow-action-row">
+                      <button type="button" className="btn sm" aria-label={t('flow.panel.addTask')} title={t('flow.panel.addTask')} onClick={() => setAdding(true)}><Icon.Plus size={14} /><span className="btn-label">{t('flow.panel.addTask')}</span></button>
+                      {canAi && flow?.deferredPlan?.stageId !== stage.id && <BusyButton className="btn sm flow-ask" busy={planning} busyText={t('flow.panel.stage.sorting')} disabled={planBusy || !!planBlock} title={planBlock || (mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBot'))} aria-label={mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBotShort')} onClick={mine?.state === 'pass' ? () => plan(true) : askPlan}><Icon.Sparkle size={14} /><span className="btn-label">{mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBotShort')}</span></BusyButton>}
+                      {more.length > 0 && <IconButton className="flow-action-more" label={t('flow.panel.stage.more')} aria-haspopup="menu" aria-expanded={!!moreAt} active={!!moreAt} onClick={(e) => setMoreAt(moreAt ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>}
+                      {moreAt && more.length > 0 && <Menu anchor={moreAt} width={200} onClose={() => setMoreAt(null)} label={t('flow.panel.stage.more')}>{more}</Menu>}
+                      {info && !info.last && (
+                        <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>{t('flow.panel.stage.next')}<Icon.Right size={14} /></button>
+                      )}
+                    </div>
+                  );
+                })()}
               {canAi && !adding && flow && !flow.ready && <p className="hint">{sentenceLines(notReadyText(flow.notReady))}</p>}
-              {info && !info.last && (
-                <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>{t('flow.panel.stage.next')}<Icon.Right size={14} /></button>
-              )}
             </div>
           )}
           {claimAsk && (

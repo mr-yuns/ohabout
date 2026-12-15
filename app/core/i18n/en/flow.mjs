@@ -531,6 +531,8 @@ export default {
       sorting: 'Suggesting to-dos...',
       lookAgain: 'Look again',
       askBot: 'Get to-do suggestions from the work area',
+      askBotShort: 'Suggest to-dos',
+      more: 'More stage actions',
       clearNone: 'Clear "Nothing to do"',
       takeOver: 'Take over',
       releaseTitle: 'The remaining to-dos become "Skipped"',

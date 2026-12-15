@@ -532,6 +532,8 @@ export default {
       sorting: '정리하는 중',
       lookAgain: '다시 조사',
       askBot: '작업 공간에서 할 일 제안받기',
+      askBotShort: '할 일 제안받기',
+      more: '단계 동작 더 보기',
       clearNone: '할 일 없음 취소',
       takeOver: '넘겨받기',
       releaseTitle: '남은 할 일은 ‘안 함’이 돼요',
