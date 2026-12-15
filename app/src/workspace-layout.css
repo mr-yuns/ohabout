@@ -100,7 +100,7 @@
   border: 1px solid var(--rim); border-radius: var(--r-ctl); background: var(--bg); box-shadow: var(--shadow-pop);
   color: var(--ink); font-size: var(--fs-ui); font-weight: 500; line-height: var(--lh-ui); text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
 }
-.app > .chat-desk { position: relative; }
+.app > :is(.chat-desk, .home-workarea) { position: relative; } /* 막·이름표(::before·::after)를 그 책상 안에 두는 기준 */
 
 /* ---------- 둘째 칸 목록 바꾸기(components/ListHead.jsx, lib/listSwap.js) ----------
    머리 줄·정렬과 보기 단추·찾기 칸 테두리는 그대로 두고, 제목·찾기 칸 글자만 짧게 겹쳐 흐리고(140ms), 찾기 칸 아래 내용만 5px 아래에서 올라와요(200ms). */

@@ -10,6 +10,8 @@ test('끌어 놓을 수 없는 칸: 흰 안개 대신 점선 테두리 + 옅은 
   assert.doesNotMatch(css, /color-mix\(in srgb, var\(--tray\) 72%/);
   assert.doesNotMatch(css, /content: '여기에는/);
   assert.match(css, /content: attr\(data-drop-note\);/);
+  // 막은 그 책상 안에만: 두 책상 모두 위치 기준(relative)이 있어야 앱 전체를 덮지 않아요
+  assert.match(css, /\.app > :is\(\.chat-desk, \.home-workarea\) \{ position: relative; \}/);
   assert.match(css, /border: 1\.5px dashed color-mix\(in srgb, var\(--sub\) 50%, transparent\);/);
   assert.match(read('src/components/ChatDesk.jsx'), /data-drop-note=\{t\('misc\.work\.onlyChat'\)\}/);
   assert.match(read('src/App.jsx'), /data-drop-note=\{tNow\('misc\.work\.onlyAgent'\)\}/);
