@@ -501,7 +501,7 @@ export function SheetFooter({ children }) {
  * 아래에서 올라오는 메뉴(길게 누른 글의 메뉴 등). 바깥을 누르거나 손잡이를 아래로 끌거나 Esc 를 누르면 닫힙니다(Mac 앱의 창과 같은 규칙).
  * 시트 안에서 쓰던 글(메시지 수정·신고 사유 등)이 있으면 바로 닫지 않고 "작성 중인 내용이 있어요. 닫을까요?"를 묻습니다(@app/lib/modal.js 의 fieldWatch).
  * 바깥 누르기는 누르기를 바깥(배경)에서 시작해 바깥에서 뗀 때만입니다. 시트 안에서 눌러 글을 고르다 배경에서 떼도 닫지 않습니다.
- * 머리의 × 는 묻지 않고 닫습니다.
+ * 머리의 × 는 묻지 않고 닫습니다. × 는 화면을 거의 채우는 시트(full)에만 보이고, 다른 시트에서는 화면 읽기 기능에만 있어요(B0: 시트 한 모양).
  */
 // ---------- 시트 층(U-007): 확인 시트(replace)가 다른 시트 위에 열리면 아래 시트는 그동안 숨기고 못 누르게(inert) 해요.
 // 확인을 닫으면 아래 시트가 그대로 다시 보여요(시트 위에 시트가 겹쳐 보이지 않게, 아래 시트의 상태는 그대로).
@@ -528,7 +528,7 @@ function useSheetLayer(open, replace) {
   return useSyncExternalStore(sheetSubscribe, () => sheetCovered(sheetLayers, id.current), () => false);
 }
 
-export function Sheet({ open, onClose, title, children, head, onPull = null, replace = false }) {
+export function Sheet({ open, onClose, title, children, head, onPull = null, replace = false, full = false }) {
   const { t } = useT();
   // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트가 숨은 상태
   const covered = useSheetLayer(open, replace);
@@ -623,7 +623,7 @@ export function Sheet({ open, onClose, title, children, head, onPull = null, rep
         backPress.current = false;
         if (fromBack) tryClose();
       }}>
-      <div ref={panel} tabIndex={-1} inert={!open} className="sheet" role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+      <div ref={panel} tabIndex={-1} inert={!open} className={`sheet${full ? ' full' : ''}`} role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
         onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
         <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
         <div className="sheet-heading">

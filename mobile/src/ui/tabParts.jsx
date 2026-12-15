@@ -41,9 +41,10 @@ export function NoticeBell({ c }) {
   return <IconButton icon="Bell" label={t('nav.lists.alerts')} badge={c.counts?.activity || 0} className="notice-bell" onClick={() => c.go('notifications')} />;
 }
 
-/** 스크롤 안 첫 줄의 큰 제목(BigHead 와 함께 씀) */
-export function BigTitle({ title }) {
-  return <h1 className="big-title">{title}</h1>;
+/** 스크롤 안 첫 줄의 큰 제목(BigHead 와 함께 씀). sub: 큰 제목 아래 한 줄(홈의 워크스페이스·에이전트의 Mac 등, 하나만) */
+export function BigTitle({ title, sub = null }) {
+  if (!sub) return <h1 className="big-title">{title}</h1>;
+  return <div className="big-title-wrap"><h1 className="big-title">{title}</h1><div className="big-sub">{sub}</div></div>;
 }
 
 // onActivate: 주면 칸은 누르는 단추처럼 쓰여요(키보드를 띄우지 않고 누르면 onActivate, 채널·DM 탭의 찾기 화면을 엽니다).
