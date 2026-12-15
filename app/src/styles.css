@@ -1290,7 +1290,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .set-body h2.set-head { align-self: stretch; }
 .set-head-action, .set-head > .tip-wrap:has(> .set-head-action) { margin-left: auto; }
 .set-body h3 { font-size: var(--fs-body); font-weight: 600; margin-top: 10px; }
-.set-desc { font-size: var(--fs-ui); color: var(--sub); line-height: var(--lh-body); margin-top: -6px; max-width: 480px; }
+.set-desc { font-size: var(--fs-ui); color: var(--sub); line-height: var(--lh-body); margin-top: -6px; } /* 카드 폭을 다 써요(좁은 max-width 로 일찍 줄바꿈하지 않게) */
 .set-group { display: flex; flex-direction: column; gap: 12px; }
 .set-security .set-group { margin-top: 10px; }
 .set-actions { display: flex; justify-content: flex-end; }
@@ -3100,8 +3100,8 @@ button.task-origin:hover { background: var(--bg-hover); }
 /* ---------- 설정 탭들(docs/design/screens/settings.md) ---------- */
 /* 줄 이름 아래 늘 보이는 한 줄 설명 */
 .set-title-wrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.set-row-desc { margin: 0; font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); max-width: 420px; }
-.set-group > .set-row-desc { margin-bottom: var(--sp-2); max-width: none; }
+.set-row-desc { margin: 0; font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); } /* 카드 폭을 다 써요(좁은 max-width 로 일찍 줄바꿈하지 않게) */
+.set-group > .set-row-desc { margin-bottom: var(--sp-2); }
 .set-card > .set-actions.left { margin: 0; }
 .set-advanced-sub { margin-left: var(--sp-2); font-size: var(--fs-meta); font-weight: 400; color: var(--sub); }
 
