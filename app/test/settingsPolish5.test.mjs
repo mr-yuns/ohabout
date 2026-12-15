@@ -82,7 +82,7 @@ test('the time range tilde, inner confirm buttons and the sticky menu header lin
 test('confirm dialogs round their footer band with the dialog corners', () => {
   const frame = src('src/dialogsFrame.css');
   assert.match(src('src/styles.css'), /\.modal\.confirm \{[^}]*overflow: visible;/);
-  assert.match(rule(frame, '.modal.confirm .modal-foot'), /border-radius: 0 0 calc\(var\(--r-card\) - 1px\) calc\(var\(--r-card\) - 1px\);/);
+  assert.match(rule(frame, '.modal.confirm .modal-foot'), /border-radius: 0 0 var\(--r-card\) var\(--r-card\);/);
 });
 
 test('the sign-in form fits the smallest window and the example cards keep their shadow', () => {
