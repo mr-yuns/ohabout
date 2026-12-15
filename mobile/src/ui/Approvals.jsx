@@ -12,7 +12,7 @@ import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { remainLabel, remainSoon, foreignChoices } from '@app/lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { handoffText } from '@core/botHandoff.mjs';
-import { Busy, Header, Icon, Sheet, haptic, usePull } from './parts.jsx';
+import { Busy, Header, Icon, Sheet, SlideGroup, haptic, usePull } from './parts.jsx';
 import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 
@@ -140,24 +140,29 @@ function Choices({ a, onAnswer, setError }) {
   });
   return (
     <>
-      {(a.questions || []).map((q) => (
-        <div key={q.id} className="ap-q">
-          {q.header ? <p className="ap-label">{q.header}</p> : null}
-          <p className="ap-q-text selectable">{q.question}</p>
-          <div className="ap-options" role={q.multi ? 'group' : 'radiogroup'} aria-label={q.question}>
-            {(q.options || []).map((o) => {
-              const on = !String(typed[q.id] || '').trim() && (picked[q.id] || []).includes(o.label);
-              return (
-                <button key={o.label} type="button" className={`ap-option${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { haptic('select'); setTyped((cur) => ({ ...cur, [q.id]: '' })); toggle(q, o.label); }}>
-                  <b>{o.label}</b>{o.description ? <span>{o.description}</span> : null}
-                  {o.preview ? <pre className="ap-pre ai-q-preview">{o.preview}</pre> : null}
-                </button>
-              );
-            })}
+      {(a.questions || []).map((q) => {
+        // 하나만 고르는 질문은 고른 고리 하나가 미끄러지고(SlideGroup), 여럿 고르는 질문은 칸마다 따로 켜져요.
+        const Options = q.multi ? 'div' : SlideGroup;
+        const ring = q.multi ? {} : { variant: 'ring' };
+        return (
+          <div key={q.id} className="ap-q">
+            {q.header ? <p className="ap-label">{q.header}</p> : null}
+            <p className="ap-q-text selectable">{q.question}</p>
+            <Options {...ring} className="ap-options" role={q.multi ? 'group' : 'radiogroup'} aria-label={q.question}>
+              {(q.options || []).map((o) => {
+                const on = !String(typed[q.id] || '').trim() && (picked[q.id] || []).includes(o.label);
+                return (
+                  <button key={o.label} type="button" className={`ap-option${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { haptic('select'); setTyped((cur) => ({ ...cur, [q.id]: '' })); toggle(q, o.label); }}>
+                    <b>{o.label}</b>{o.description ? <span>{o.description}</span> : null}
+                    {o.preview ? <pre className="ap-pre ai-q-preview">{o.preview}</pre> : null}
+                  </button>
+                );
+              })}
+            </Options>
+            <input className="ap-input" maxLength={2000} value={typed[q.id] || ''} placeholder={q.options?.length ? t('mobile.approvals.typeOther') : t('mobile.approvals.typeAnswer')} aria-label={t('chat.choice.typeAria', { q: q.question })} onChange={(e) => setTyped((cur) => ({ ...cur, [q.id]: e.target.value }))} />
           </div>
-          <input className="ap-input" maxLength={2000} value={typed[q.id] || ''} placeholder={q.options?.length ? t('mobile.approvals.typeOther') : t('mobile.approvals.typeAnswer')} aria-label={t('chat.choice.typeAria', { q: q.question })} onChange={(e) => setTyped((cur) => ({ ...cur, [q.id]: e.target.value }))} />
-        </div>
-      ))}
+        );
+      })}
       <div className="ap-btns">
         <Busy className="btn lg" onClick={() => onAnswer({})} onError={(e) => setError(e.message)}>{t('chat.choice.skip')}</Busy>
         <Busy className="btn primary lg" disabled={!answer} onClick={() => onAnswer(answer)} onError={(e) => setError(e.message)}>{t('chat.choice.send')}</Busy>
@@ -182,13 +187,13 @@ function Plan({ a, onAnswer, setError, foldAt = 0 }) {
       <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={a.detail || ''} names={[]} /></div>
       {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('chat.msg.collapse') : t('ai.parts.viewAll')}</button> : null}
       <p className="ap-label">{t('ai.parts.after')}</p>
-      <div className="ap-options" role="radiogroup" aria-label={t('ai.parts.afterLabel')}>
+      <SlideGroup variant="ring" className="ap-options" role="radiogroup" aria-label={t('ai.parts.afterLabel')}>
         {choices.map((c) => (
           <button key={c.value} type="button" role="radio" aria-checked={next === c.value} className={`ap-option${next === c.value ? ' on' : ''}`} onClick={() => { haptic('select'); setNext(c.value); }}>
             <b>{c.label}</b>{c.description ? <span>{c.description}</span> : null}
           </button>
         ))}
-      </div>
+      </SlideGroup>
       <div className="ap-btns">
         <Busy className="btn lg" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{t('ai.parts.keepPlanning')}</Busy>
         <Busy className="btn primary lg" onClick={() => onAnswer(next)} onError={(e) => setError(e.message)}>{t('ai.parts.approveGo')}</Busy>

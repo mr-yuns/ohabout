@@ -6,7 +6,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서 부르는 createGroup 이 지금 언어로 풀어요
-import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, errorText, haptic, usePull } from './parts.jsx';
+import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, SlideGroup, errorText, haptic, usePull } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { PEOPLE_LIST_MAX, filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
 import { BUILTIN_PRESETS, guideToUpload, linkFieldShown, mineKey, nextGuide, presetCardDesc, presetFill } from '@app/lib/presets.js';
@@ -344,25 +344,25 @@ export function GroupPick({ c, start = 'people' }) { // start: 처음 단계('pe
           <div className="more-settings-body">
             <section className="group-opts" aria-label={t('room.dlg.visibility')}>
               <h2 className="field-label">{t('room.dlg.visibility')}</h2>
-              <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.visibility')}>
+              <SlideGroup variant="ring" className="preset-cards" role="radiogroup" aria-label={t('room.dlg.visibility')}>
                 {['private', 'public'].map((v) => (
                   <button key={v} type="button" role="radio" aria-checked={visibility === v} className={`preset-card${visibility === v ? ' on' : ''}`} onClick={() => { if (v !== visibility) { haptic('select'); setVisibility(v); } }}>
                     <b>{t(v === 'public' ? 'room.dlg.visPublic' : 'room.dlg.visPrivate')}</b>
                     <small>{t(v === 'public' ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')}</small>
                   </button>
                 ))}
-              </div>
+              </SlideGroup>
             </section>
             <section className="group-opts" aria-label={t('room.dlg.how')}>
               <h2 className="field-label">{t('room.dlg.how')}</h2>
-              <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.how')}>
+              <SlideGroup variant="ring" className="preset-cards" role="radiogroup" aria-label={t('room.dlg.how')}>
                 {[...BUILTIN_PRESETS, ...(mine || []).map((p) => ({ key: mineKey(p.id), name: p.name }))].map((p) => (
                   <button key={p.key} type="button" role="radio" aria-checked={preset === p.key} className={`preset-card${preset === p.key ? ' on' : ''}`} onClick={() => pickPreset(p.key)}>
                     <b>{p.name}</b>
                     <small>{presetCardDesc(p.key, { space, mine })}</small>
                   </button>
                 ))}
-              </div>
+              </SlideGroup>
               {linkFieldShown(preset) ? (
                 <label className="field">
                   <span className="field-label">{t('room.dlg.link')} <small>{t('ui.optional')}</small></span>
@@ -393,9 +393,9 @@ export function GroupPick({ c, start = 'people' }) { // start: 처음 단계('pe
               ) : null}
               <div className="field">
                 <span className="field-label" id="my-role-label">{t('room.dlg.myRole')} <small>{t('ui.optional')}</small></span>
-                <div className="role-chips" role="group" aria-labelledby="my-role-label">
+                <SlideGroup variant="ring" className="role-chips" role="group" aria-labelledby="my-role-label">
                   {options.map((r) => <button key={r} type="button" className={`role-chip${myRole === r ? ' on' : ''}`} aria-pressed={myRole === r} onClick={() => { haptic('select'); setMyRole(myRole === r ? '' : r); }}>{roleLabel(r, t)}</button>)}
-                </div>
+                </SlideGroup>
               </div>
               {picked.length ? (
                 <div className="field">

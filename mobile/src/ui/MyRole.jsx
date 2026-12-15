@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { roleLabel } from '@app/lib/stages.js';
 import { ROLE_PRESETS } from '@app/lib/format.js';
-import { errorText, haptic } from './parts.jsx';
+import { SlideGroup, errorText, haptic } from './parts.jsx';
 
 /**
  * 내 역할(Mac 채널 정보 구성원 구역의 MyRoleRow 와 같은 값·같은 요청): 기본 역할 칩을 누르면 바로 저장, [직접 입력]은 칸을 떠나거나 완료를 누르면 저장.
@@ -39,7 +39,7 @@ export default function MyRoleRow({ room, roomId, mine, archived = false, toast 
     <section className="room-details-role" aria-labelledby="my-role-h">
       <h3 id="my-role-h" className={bare ? 'sr-only' : undefined}>{t('room.info.myRole')}</h3>
       <p className="room-details-role-help">{t('room.info.myRoleHelp')}</p>
-      <div className="role-chips" role="group" aria-labelledby="my-role-h" aria-busy={busy || undefined}>
+      <SlideGroup variant="ring" className="role-chips" role="group" aria-labelledby="my-role-h" aria-busy={busy || undefined}>
         {ROLE_PRESETS.map((r) => (
           <button key={r} type="button" className={`role-chip${role === r ? ' on' : ''}`} aria-pressed={role === r} disabled={busy || archived}
             onClick={() => { haptic('select'); const next = role === r ? '' : r; setTyping(false); setRole(next); void save(next); }}>{roleLabel(r, t)}</button>
@@ -51,7 +51,7 @@ export default function MyRoleRow({ room, roomId, mine, archived = false, toast 
         ) : (
           <button type="button" className="role-chip dashed" disabled={busy || archived} onClick={() => { haptic('tap'); setTyping(true); setRole(''); }}>{t('room.dlg.typeOwn')}</button>
         )}
-      </div>
+      </SlideGroup>
     </section>
   );
 }

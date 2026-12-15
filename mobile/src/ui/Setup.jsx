@@ -5,7 +5,7 @@ import { cleanTheme } from '@core/settings.mjs';
 import { PHONE_FLOWS } from '@core/onboarding.mjs';
 import { MBrand, MSpin } from './Auth.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, AvatarColors, Busy, errorText, putPhoto } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, SlideGroup, errorText, putPhoto } from './parts.jsx';
 import AiConsentSettings from './AiConsentSettings.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { haptic } from './haptics.js';
@@ -136,7 +136,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
         <h1>{t('onboarding.steps.look.label')}</h1>
         <p className="lead">{t('mobile.setup.lookLead')}</p>
         <div className="m-fld"><span>{t('onboarding.look.brightness')}</span>
-          <div className="m-modes" role="radiogroup" aria-label={t('onboarding.look.brightness')}>{modes(t).map(([v, l, c]) => <button key={v} type="button" role="radio" aria-checked={theme.mode === v} className={theme.mode === v ? 'on' : ''} onClick={() => setTheme({ mode: v })}><span className={`m-pv ${c}`}><i /><i /><i style={{ width: '70%' }} /><i style={{ width: '40%' }} /></span><span>{l}</span></button>)}</div></div>
+          <SlideGroup variant="ring" item=":scope > .on > .m-pv" className="m-modes" role="radiogroup" aria-label={t('onboarding.look.brightness')}>{modes(t).map(([v, l, c]) => <button key={v} type="button" role="radio" aria-checked={theme.mode === v} className={theme.mode === v ? 'on' : ''} onClick={() => setTheme({ mode: v })}><span className={`m-pv ${c}`}><i /><i /><i style={{ width: '70%' }} /><i style={{ width: '40%' }} /></span><span>{l}</span></button>)}</SlideGroup></div>
         <div className="m-fld" style={{ marginTop: 20 }}><span>{t('settings.accent.label')}</span>
           <div className="m-grp"><div className="m-swatch" role="radiogroup" aria-label={t('settings.accent.label')}>{swatches.map((a) => <button key={a.value} type="button" role="radio" aria-checked={theme.accent === a.value} className={theme.accent === a.value ? 'on' : ''} aria-label={a.label} onClick={() => setTheme({ accent: a.value })}><span className={`dot${a.value === 'custom' ? ' custom' : ''}`} style={a.value === 'custom' ? { '--c': theme.custom || DEFAULT_CUSTOM_ACCENT } : { background: `var(--sw-${a.value})` }}><Ico n="check" s={16} /></span>{a.label}</button>)}</div></div>
           <p className="m-note" style={{ margin: '4px 2px 0' }}>{t('mobile.setup.accentNote')}</p></div>

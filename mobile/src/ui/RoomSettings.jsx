@@ -13,7 +13,7 @@ import { STAGE_ROLE_CHOICES, flowHelp, rolesText, sameRole, toggleRole } from '@
 import { cleanLinks } from '@app/lib/roomLink.js';
 import { GUIDE_MAX, readGuideFiles } from '@app/lib/guideFile.js';
 import { LOCKED_LONG } from '@app/lib/locked.js';
-import { AutoTextarea, ConfirmSheet, ErrorState, FormScreen, Header, Icon, NavRow, Section, Sheet, Skeleton, Switch, errorText, haptic, usePull } from './parts.jsx';
+import { AutoTextarea, ConfirmSheet, ErrorState, FormScreen, Header, Icon, NavRow, Section, Sheet, Skeleton, SlideGroup, Switch, errorText, haptic, usePull } from './parts.jsx';
 import RoomBotPage from './RoomBotSettings.jsx';
 import './roomSettings.css';
 
@@ -29,7 +29,7 @@ const guideExample = (t) => t('room.dlg.guideEx.feature');
 /** 고를 수 있는 두 값(공개 범위·종류): 채널 만들기 화면과 같은 카드 두 장(Mac Seg 두 칸과 같은 글·설명) */
 function CardPick({ label, value, onChange, options }) {
   return (
-    <div className="preset-cards" role="radiogroup" aria-label={label}>
+    <SlideGroup variant="ring" className="preset-cards" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={o.disabled} className={`preset-card${value === o.value ? ' on' : ''}`}
           onClick={() => { if (o.value !== value) { haptic('select'); onChange(o.value); } }}>
@@ -37,7 +37,7 @@ function CardPick({ label, value, onChange, options }) {
           <small>{o.desc}</small>
         </button>
       ))}
-    </div>
+    </SlideGroup>
   );
 }
 
