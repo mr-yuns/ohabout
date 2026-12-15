@@ -5,7 +5,7 @@
 .app.svc-view > :is(.chat-desk, .home-workarea, .work-divider, .list-slot) { display: none !important; }
 .svc-main {
   position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  margin: var(--gap-card) var(--gap-card) var(--gap-card) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-card);
+  margin: 0 var(--gap-card) var(--gap-card) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-card); /* 위는 채널·에이전트 카드처럼 위 막대 바로 아래(왼쪽 막대 윗선과 같은 높이): 막대 단추를 바꿔 눌러도 카드가 위아래로 뛰지 않게 */
   box-shadow: var(--shadow-card); overflow: hidden; word-break: keep-all; overflow-wrap: anywhere;
 }
 .svc-main-top { position: absolute; top: 0; left: 0; right: 0; height: 10px; }
@@ -172,7 +172,7 @@
 .svc-run-st.done { background: var(--ok-bg); color: var(--ok-ink); }
 .svc-run-st.failed { background: var(--danger-bg); color: var(--danger-ink); }
 .svc-run-title { font-size: var(--fs-ui); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.svc-run-where { font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-run-where { font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } /* 어디서·언제는 줄 오른쪽 끝에(걸린 시간 칸이 비어도 가운데 떠 있지 않게) */
 .svc-run.as-btn { width: 100%; border: 0; background: transparent; text-align: left; color: inherit; font: inherit; cursor: default; } /* 줄 모양 단추는 홈 카드 줄(.board-row)·목록 줄처럼 화살표 */
 .svc-run.as-btn:hover { background: var(--hover); }
 .svc-run-detail { padding: 4px 14px 12px 84px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-meta); color: var(--ink-2); }
@@ -687,6 +687,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-rw-card.empty.line { flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; min-height: 0; padding-block: 4px; }
 .svc-rw-card.empty.line > .select, .svc-rw-card.empty.line > :first-child { flex: 1 1 220px; max-width: 320px; }
 .svc-rw-card.empty.line > small { flex-basis: 100%; }
+.svc-rw-card.empty > .btn { margin-top: 0; } /* 공통 빈 화면 단추의 위 여백(.empty .btn 12px)을 받지 않아 [두기]·[만들기]가 선택 상자·안내 글과 한 줄 가운데에 서요 */
 
 /* 설정 탭 한 화면(2026-12-13): 위 묶음 줄 + 아래 한 줄로 이어진 묶음(봇 설정·연결·트리거·기억). 묶음 안의 예전 탭 몸통(.svc-scroll)은 따로 스크롤하지 않아요. */
 .svc-sethub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
