@@ -8,7 +8,7 @@ import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { botNameOf } from '@core/botName.mjs';
-import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, PushedScreen, Sheet, errorText, haptic, useScreenFail } from './parts.jsx';
+import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, PushedScreen, Sheet, SlideGroup, errorText, haptic, useScreenFail } from './parts.jsx';
 import { roomExitAction, deleteRoomAsk, deleteHasMembers } from '@app/lib/roomExit.js';
 import { splitConfirmTitle } from '@app/lib/confirmText.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
@@ -181,12 +181,12 @@ export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, o
   const [visible, setVisible] = useState(60);
   const list = roomCollection(messages).filter(item => !filter || item.kind === filter);
   return <section className="room-details-collection">
-    <div className="chat-chips" role="group" aria-label={t('mobile.details.collectionKinds')}>
+    <SlideGroup className="chat-chips" role="group" aria-label={t('mobile.details.collectionKinds')}>
       {COLLECTION_KINDS.map(kind => (
         <button key={kind || 'all'} type="button" className={`chat-chip${filter === kind ? ' on' : ''}`} aria-pressed={filter === kind}
-          onClick={() => { if (filter !== kind) { haptic('select'); setFilter(kind); setVisible(60); } }}>{kind ? t(KIND_KEYS[kind]) : t('nav.allGroups')}</button>
+          onClick={() => { if (filter !== kind) { haptic('select'); setFilter(kind); setVisible(60); } }}><span className="chat-chip-name">{kind ? t(KIND_KEYS[kind]) : t('nav.allGroups')}</span></button>
       ))}
-    </div>
+    </SlideGroup>
     {!list.length && <p className="sheet-note">{filter ? t(EMPTY_KEYS[filter]) : t('mobile.details.emptyAll')}</p>}
     {list.slice(0, visible).map((item, index) =>
       <button key={`${item.kind}:${item.id}:${index}`} type="button" className="nav-row" onClick={() => onJump(item.id)}>

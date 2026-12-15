@@ -66,7 +66,7 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     const groups = [{ id: 'a', name: '우리 팀', roomIds: [10] }, { id: 'b', name: '프로젝트', roomIds: [] }];
     const rooms = [{ id: 10, joined: true, unread: 4 }];
     const html = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, groups, rooms, selected: 'a', onSelect: noop }));
-    assert.match(html, /aria-pressed="false">전체<\/button>/);
+    assert.match(html, /aria-pressed="false"><span class="chat-chip-name">전체<\/span><\/button>/);
     assert.match(html, /aria-label="우리 팀 그룹, 안 읽은 메시지 4개\. 길게 누르면 메뉴"/);
     assert.match(html, /aria-label="프로젝트 그룹\. 길게 누르면 메뉴"/);
     assert.match(html, /aria-label="새 그룹"/);

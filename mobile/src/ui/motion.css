@@ -91,6 +91,17 @@
 .switch:not(:disabled):active::after { width: 20px; }
 .switch:checked:not(:disabled):active::after { transform: translateX(12px); }
 
+/* ---------- 고른 표시 ----------
+   분할·칩 줄·카드 고르기는 고른 표시 하나가 항목 사이를 미끄러져요(@app/ui/slide.jsx SlideGroup, Mac 과 같은 --spring 420ms·움직임 줄이기 규칙).
+   표시 모양은 원래 고른 칸 그대로: 분할(.seg)은 공용 'seat', 나머지는 아래 값으로 맞춰요. */
+/* 거르기 칩 줄: 고르지 않은 칩도 채운 바탕이라 받침을 칩 바탕 위·글자 아래에 그려요(아래에 두면 옆 칩에 가려 틈에서만 보임).
+   고른 칩은 자기 바탕(--fill)을 그대로 두고, 글자색은 받침이 오가는 동안(--dur-spring) 함께 바뀌어요. */
+.chat-chips { --slide-bg: var(--ink); --slide-shadow: none; --slide-radius: var(--r-pill); }
+.chat-chips.slide-group > .slide-thumb { z-index: 0; }
+.chat-chips.slide-group > .chat-chip > * { position: relative; z-index: 1; }
+.chat-chips.slide-group.slide-fill:has(> .slide-thumb.on) > .chat-chip.on { background: var(--fill); }
+.chat-chips.slide-group > .chat-chip:not(:active) { transition-property: transform, background-color, color, opacity; transition-duration: var(--dur-fast), var(--dur), var(--dur-spring), var(--dur-fast); }
+
 /* ---------- 대화방 ---------- */
 /* 방금 오간 글만 아래에서 살짝 떠오릅니다(Message.jsx 의 fresh: 방을 연 뒤 0.8초가 지나 도착한 6초 안의 글). */
 .msg.fresh { animation: m-rise var(--dur-slow) var(--ease-out) both; }
