@@ -80,7 +80,7 @@ export function hitSnippet(m, q, t) {
 // 위 막대의 입력창 칸이 있는 창(sideW·winW 를 받음)에서는 그 칸의 왼쪽·위에서 이어 펼칩니다(lib/topBar.js paletteBox). 종 왼쪽 사용 한도 알약이 보이면 그 너비만큼 칸 자리가 줄어요.
 // AI에게 묻기를 쓸 수 있는지(window.room.askStatus): 열 때마다 새로 읽고, 직전 값을 남겨 둬 줄이 늦게 나타나며 아래가 밀리지 않게 해요.
 let lastAsk = null;
-export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null }) {
+export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null, svcOn = true }) {
   const { t } = useT();
   const [askStatus, setAskStatus] = useState(lastAsk);
   useEffect(() => {
@@ -200,7 +200,8 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   // 입력 전 예시(U-024): 채널이 없으면 예시를 숨기고 처음 할 일만, 있으면 둘째 예시를 실제 채널 이름으로
   const firstChannel = rooms.find((r) => !r.dm && !r.archived);
   const fresh = global && !query && !firstChannel;
-  const examples = () => { const ex = askExamples(); ex[1] = t('nav.search.exRoom', { name: firstChannel.title }); return ex; };
+  // 셋째 예시(서비스 봇 만들기)는 서비스 봇을 쓰는 계정에만
+  const examples = () => { const ex = askExamples(); ex[1] = t('nav.search.exRoom', { name: firstChannel.title }); return svcOn ? ex : ex.slice(0, 2); };
   const asks = askMode === 'on' ? (query ? [query] : fresh ? [] : examples()) : [];
   const acts = !(global && onAction && !filtered) ? []
     : fresh ? FIRST_ACTIONS.filter((id) => id !== 'connectAgent' || askMode !== 'noagent').map((id) => ACTIONS.find((a) => a.id === id))

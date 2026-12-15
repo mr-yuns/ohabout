@@ -75,3 +75,8 @@ test('봇이 없을 때: 제목 + [만들기] + 템플릿만, 목록 두 줄 안
   assert.doesNotMatch(bots, /bots\.list\.emptyHint/);
   for (const k of ['bots.desk.lead', 'bots.desk.note1.title', 'bots.list.emptyHint']) assert.equal(createI18n('ko').has(k), false, k);
 });
+
+test('⌘K 예시 질문 "서비스 봇은 어떻게 만들어?"는 서비스 봇을 쓰는 계정에만(audit 1-4 #13)', () => {
+  assert.match(read('src/dialogs/SearchPalette.jsx'), /return svcOn \? ex : ex\.slice\(0, 2\);/);
+  assert.match(read('src/App.jsx'), /<SearchPalette svcOn=\{svc\.enabled\} /);
+});
