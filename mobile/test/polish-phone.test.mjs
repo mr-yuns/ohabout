@@ -32,10 +32,12 @@ test('PX-003 실패 알림은 bad 톤 하나(error 로 불러도 빨강·경고 
   assert.match(read('src/ui/parts.jsx'), /tone: tone === 'error' \? 'bad' : tone/);
 });
 
-test('PX-004 알림 줄은 위쪽 머리줄을 덮지 않게 탭 막대 위에 떠요', () => {
-  const rule = /\n\.toast \{[^}]*\}/.exec(read('src/mobile.css'))[0];
-  assert.match(rule, /bottom: calc\(var\(--kb, 0px\)/);
-  assert.doesNotMatch(rule, /top: calc\(var\(--top\)/);
+test('PX-004 알림 줄은 위쪽 머리줄을 덮지 않게 그 아래 가운데에 떠요(2026-12-15 소유자 결정: 아래 대신 가운데 위, Mac 과 같은 모양)', () => {
+  const css = read('src/mobile.css');
+  assert.match(css, /--toast-top: calc\(var\(--top\) \+ var\(--note-h\) \+ var\(--bar-row\) \+ var\(--sp-2\)\);/, '상태 막대·안내 띠·머리줄 아래');
+  const rule = /\n\.toast \{[^}]*\}/.exec(css)[0];
+  assert.doesNotMatch(rule, /bottom:|top:/, '자리는 @app/ui/toast.css 한 곳');
+  assert.match(read('../app/src/ui/toast.css'), /top: var\(--toast-top, 62px\); bottom: auto;/);
 });
 
 test('PX-005 설정 › 연결은 설정 공통 묶음(Section) 안 줄', () => {

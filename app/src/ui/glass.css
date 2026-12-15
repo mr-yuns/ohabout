@@ -130,14 +130,13 @@
 .empty > .empty-icon > svg { width: 26px; height: 26px; }
 .empty > .empty-icon.bad { background: var(--danger-bg); color: var(--danger-ink); }
 
-/* ---------- 떠 있는 면: 메뉴·말풍선·알림 줄(토스트)·찾기 ----------
-   글을 읽는 팝오버라 진한 유리(--glass-strong) + 빛 테두리·하이라이트. 오류·경고 알림 줄(폰 .bad 포함)은 제 색 그대로. */
-.menu, .tip, .msg-actions, .palette, .toast:not(.error, .warning, .bad) {
+/* ---------- 떠 있는 면: 메뉴·말풍선·찾기 ----------
+   글을 읽는 팝오버라 진한 유리(--glass-strong) + 빛 테두리·하이라이트. 알림 줄(토스트)은 눈에 띄게 진한 알약(ui/toast.css). */
+.menu, .tip, .msg-actions, .palette {
   background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong));
   border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass-pop);
   -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
-.toast:not(.error, .warning, .bad) { color: var(--ink); }
 
 /* ---------- 인증번호 칸(CodeInput) ----------
    보이는 칸 여섯 개 위에 실제 입력칸 하나(투명)를 덮어, 붙여넣기·문자 자동 채우기·화면 읽기가 한 칸으로 동작해요.

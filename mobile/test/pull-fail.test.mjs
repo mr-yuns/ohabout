@@ -101,3 +101,20 @@ test('처음 못 불러온 화면: 붉은 글 + [다시 시도] 대신 중립 �
   });
 });
 
+test('알림 줄: 자리는 한 곳(가운데 위, @app/ui/toast.css), 아이콘 + 글, 옛 꼴(ms, action)도 그대로', async (t) => {
+  await withParts(async ({ useToast, useToastPlace, toastPlace }) => {
+    assert.equal(useToastPlace, undefined, '화면마다 위·아래를 고르던 자리 없음');
+    assert.equal(toastPlace, undefined);
+    let shown = null;
+    function Probe() { const [node, toast] = useToast(); shown = { node, toast }; return null; }
+    await mountProbe(t, () => h(Probe));
+    await act(async () => shown.toast('판정했어요.'));
+    assert.match(renderToStaticMarkup(shown.node), /^<div class="toast " role="status"><svg[\s\S]*<span>판정했어요\.<\/span><\/div>$/);
+    await act(async () => shown.toast('못 했어요.', 'error'));
+    assert.match(renderToStaticMarkup(shown.node), /^<div class="toast bad"/);
+    let undone = 0;
+    await act(async () => shown.toast('보관했어요.', '', undefined, { label: '되돌리기', onClick: () => { undone += 1; } }));
+    assert.match(renderToStaticMarkup(shown.node), /<button type="button" class="toast-action">되돌리기<\/button>/, '옛 꼴(ms, action)');
+    assert.equal(undone, 0);
+  });
+});

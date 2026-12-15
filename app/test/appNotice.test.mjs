@@ -134,3 +134,18 @@ test('입력칸: 연결이 끊겨도 입력칸에는 알리지 않음(띠가 알
   assert.doesNotMatch(phone, /composer-offline|composer\.ph\.offline|misc\.send\.offline/);
   assert.match(phone, /const canSend = !busy && !offline/, '끊긴 동안 보내기를 막는 것은 그대로');
 });
+
+test('알림 줄(토스트): Mac·폰 같은 모양으로 가운데 위, 띠·위 막대 아래, 내려오며 나타나고 움직임 줄이기를 따름', () => {
+  const css = noComments(app('ui/toast.css'));
+  assert.match(css, /\.toast \{[^}]*position: fixed;[^}]*top: var\(--toast-top/);
+  assert.match(css, /left: 50%;[^}]*transform: translateX\(-50%\)|translate: -50% 0/);
+  assert.match(css, /box-shadow:/);
+  assert.match(css, /@keyframes toast-down/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(noComments(app('shell.css')), /--toast-top: calc\(var\(--top-h\) \+ var\(--note-h\) \+ 4px\)/, 'Mac: 위 막대와 띠 아래');
+  assert.match(noComments(mobile('mobile.css')), /--toast-top: calc\(var\(--top\) \+ var\(--note-h\) \+ var\(--bar-row\) \+ var\(--sp-2\)\)/, '폰: 상태 막대·띠·머리 줄 아래');
+  assert.match(app('main.jsx'), /import '\.\/ui\/toast\.css';/);
+  assert.match(mobile('main.jsx'), /import '@app\/ui\/toast\.css';/);
+  assert.doesNotMatch(noComments(app('styles.css')), /\.toast \{[^}]*bottom:/, '예전 아래쪽 알림 줄 없음');
+  assert.match(app('App.jsx'), /<span className="toast-icon"/);
+});

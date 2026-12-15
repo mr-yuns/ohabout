@@ -686,28 +686,14 @@ export function SheetAction({ icon, children, onClick, danger = false, sub }) {
 
 // ---------- 알림 줄
 
-// 알림 줄 자리(U-011): 입력칸이 있는 화면(방·스레드·작업 대화)은 머리줄 바로 아래에 띄워 입력칸을 가리지 않게 해요.
-// 그런 화면은 보이는 동안 useToastPlace('top', active) 를 부르고, 띄울 때마다 정하려면 toast(text, tone, { place: 'top' }).
-const toastPlaces = [];
-/** 지금 맨 위 화면이 정한 알림 줄 자리('top' | 'bottom'). 정한 화면이 없으면 'bottom'. */
-export const toastPlace = () => toastPlaces.at(-1)?.place || 'bottom';
-/** 이 화면이 보이는(on) 동안 알림 줄을 place 에 띄워요(기본 'top' = 머리줄 아래). 화면이 사라지거나 on 이 거짓이면 원래대로. */
-export function useToastPlace(place = 'top', on = true) {
-  useEffect(() => {
-    if (!on) return undefined;
-    const token = { place };
-    toastPlaces.push(token);
-    return () => { const i = toastPlaces.indexOf(token); if (i >= 0) toastPlaces.splice(i, 1); };
-  }, [place, on]);
-}
-
 /**
- * 화면 아래쪽(입력칸이 있는 화면은 머리줄 아래)에 잠깐 뜨는 알림 줄. [node, toast] 를 돌려줘요.
- * toast(text, tone?, ms?, action?) — 옛 꼴 그대로. 또는 toast(text, tone?, { ms, action, place }) — place: 'top' | 'bottom'(주지 않으면 toastPlace()).
+ * 화면 가운데 위(머리줄 바로 아래, 안내 띠가 있으면 그 아래)에 잠깐 뜨는 알림 줄. [node, toast] 를 돌려줘요.
+ * 모양은 Mac 과 같은 진한 알약(@app/ui/toast.css, 2026-12-15 소유자 결정: 아래쪽은 눈에 잘 띄지 않음).
+ * toast(text, tone?, ms?, action?) — 옛 꼴 그대로. 또는 toast(text, tone?, { ms, action }).
  */
 export function useToast() {
   const [toast, setToast] = useState(null);
-  // 사라질 때는 짧게 위로 빠지며 흐려진 뒤 지웁니다(ui/motion.css 의 .toast.leaving, --dur-leave 190ms).
+  // 사라질 때는 짧게 위로 빠지며 흐려진 뒤 지웁니다(@app/ui/toast.css 의 .toast.leaving, --dur-leave 190ms).
   const [leaving, setLeaving] = useState(false);
   const dismiss = useCallback(() => setLeaving(true), []);
   useEffect(() => {
@@ -722,7 +708,7 @@ export function useToast() {
     return () => clearTimeout(t);
   }, [leaving]);
   const node = toast ? (
-    <div key={toast.at} className={`toast ${toast.tone || ''}${toast.place === 'top' ? ' top' : ''}${leaving ? ' leaving' : ''}`} role="status" onClick={dismiss}>
+    <div key={toast.at} className={`toast ${toast.tone || ''}${leaving ? ' leaving' : ''}`} role="status" onClick={dismiss}>
       {toast.tone === 'bad' ? <Icon.Info size={18} /> : toast.tone === 'info' ? <Icon.Bell size={18} /> : <Icon.Check size={18} />}
       <span>{toast.text}</span>
       {toast.action ? <button type="button" className="toast-action" onClick={(e) => { e.stopPropagation(); toast.action.onClick(); dismiss(); }}>{toast.action.label}</button> : null}
@@ -733,7 +719,7 @@ export function useToast() {
   const show = useCallback((text, tone = '', ms, action = null) => {
     const o = ms && typeof ms === 'object' ? ms : { ms, action };
     const act = o.action || null;
-    setToast({ text, tone: tone === 'error' ? 'bad' : tone, ms: act && !o.ms ? 5000 : o.ms, action: act, place: o.place || toastPlace(), at: Date.now() });
+    setToast({ text, tone: tone === 'error' ? 'bad' : tone, ms: act && !o.ms ? 5000 : o.ms, action: act, at: Date.now() });
   }, []);
   return [node, show];
 }

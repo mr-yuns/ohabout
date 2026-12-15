@@ -4363,6 +4363,8 @@ export default function App() {
       {toast && (
         <Leave kind="toast" key={toast.slot ?? toast.id} className={`toast ${toast.tone}`} role={toast.tone === 'error' ? 'alert' : undefined}
           onMouseEnter={holdToast} onMouseLeave={releaseToast} onFocus={holdToast} onBlur={releaseToast}>
+          {/* 알림 줄: 가운데 위 진한 알약(ui/toast.css, 폰과 같은 모양). 아이콘: 오류·경고는 i, 대화 알림은 종, 해낸 일은 체크 */}
+          <span className="toast-icon" aria-hidden="true">{toast.tone !== 'info' ? <Icon.Info size={16} /> : toast.roomId != null ? <Icon.Bell size={16} /> : <Icon.Check size={16} />}</span>
           <button key={toast.id} className={`toast-body${toast.slot !== toast.id ? ' swap' : ''}`} title={toast.action?.messageId ? tNow('nav.app.viewSent') : undefined} onClick={() => {
             const t = toast;
             endToast();

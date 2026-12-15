@@ -104,8 +104,8 @@ test('접속 중인 사람 창: 한 번 누르면 프로필·두 번 누르면 �
   assert.match(rail, /className="btn sm online-dm" aria-label="\{name\} 님에게 메시지" onClick=\{\(\) => \{ setAnchor\(null\); onDm\(u\.id\); \}\}>메시지<\/button>/);
 });
 
-test('떠 있는 면(메뉴·말풍선·알림 줄·도구 막대·검색)은 유리 면 한 규칙', () => {
-  assert.match(css, /\.tip, \.toast:not\(\.error\), \.msg-actions, \.palette \{\n\s+background: var\(--glass\);\n\s+-webkit-backdrop-filter: blur\(22px\) saturate\(1\.5\); backdrop-filter: blur\(22px\) saturate\(1\.5\);\n\s+border: 1px solid var\(--line-strong\);\n\s+box-shadow: var\(--shadow-menu\), inset 0 1px 0 var\(--edge\);/);
+test('떠 있는 면(메뉴·말풍선·도구 막대·검색)은 유리 면 한 규칙(알림 줄은 가운데 위 진한 알약, ui/toast.css)', () => {
+  assert.match(css, /\.tip, \.msg-actions, \.palette \{\n\s+background: var\(--glass\);\n\s+-webkit-backdrop-filter: blur\(22px\) saturate\(1\.5\); backdrop-filter: blur\(22px\) saturate\(1\.5\);\n\s+border: 1px solid var\(--line-strong\);\n\s+box-shadow: var\(--shadow-menu\), inset 0 1px 0 var\(--edge\);/);
 });
 
 test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 동작 줄은 ↵ 로 일어나는 일만(없는 "다른 동작"은 두지 않음)', () => {

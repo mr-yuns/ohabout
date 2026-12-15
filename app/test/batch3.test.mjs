@@ -110,12 +110,13 @@ test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을
   const text = '내 AI가 일을 끝내지 못했어요.';
   assert.ok(toastMs(text, 'error') > toastMs(text, 'info'));
   assert.ok(toastMs(text, 'error') <= 15000 && toastMs('가'.repeat(500)) <= 9000);
+  // 창의 가운데 위: 위 막대·안내 띠 아래(--toast-top)에 두어 창 단추·끌기 영역과 입력칸을 가리지 않습니다. 위에서 내려옵니다(ui/toast.css, 폰과 같은 모양).
+  const toast = read('src/ui/toast.css');
+  const rule = toast.slice(toast.indexOf(':root .toast {'), toast.indexOf('}', toast.indexOf(':root .toast {')));
+  assert.ok(rule.includes('left: 50%') && rule.includes('transform: translateX(-50%)') && rule.includes('top: var(--toast-top') && rule.includes('bottom: auto') && !rule.includes('right:'));
+  assert.ok(rule.includes('max-width: min(480px, calc(100vw - 32px))') && rule.includes('animation: toast-down'));
+  assert.match(toast, /@keyframes toast-down \{ from \{ opacity: 0; transform: translate\(-50%, -14px\) scale\(\.97\); \}/);
   const css = read('src/styles.css');
-  const rule = css.slice(css.indexOf('.toast {'), css.indexOf('\n', css.indexOf('.toast {')));
-  // 창의 가운데 위: 머리글(52px) 아래에 두어 창 단추·끌기 영역을 가리지 않고, 입력칸 위(입력칸을 가림)에는 두지 않습니다. 위에서 내려옵니다.
-  assert.ok(rule.includes('left: 50%') && rule.includes('transform: translateX(-50%)') && rule.includes('top: 62px') && !rule.includes('bottom:') && !rule.includes('right:'));
-  assert.ok(rule.includes('max-width: min(420px, calc(100vw - 32px))') && rule.includes('animation: toast-drop'));
-  assert.match(css, /@keyframes toast-drop \{ from \{ opacity: 0; transform: translate\(-50%, -8px\); \} \}/);
   // 링크 카드는 회색 바탕이 아니라 강조색 계열(기존 토큰만)
   assert.match(css, /\.link-chip \{[^}]*background: var\(--accent-bg\); border: 1px solid var\(--accent-line\);[^}]*color: var\(--accent-ink\); \}/);
   assert.match(css, /\.link-chip-x \{[^}]*opacity: \.55;[^}]*\}\n\.link-chip-x:hover, \.link-chip-x:focus-visible \{ opacity: 1;/);

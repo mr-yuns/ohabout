@@ -1,0 +1,31 @@
+/* 알림 줄(토스트) 하나의 모양: Mac(App.jsx)과 폰 앱(parts.jsx useToast)이 함께 써요. 다른 파일보다 뒤에 불러 옛 정의를 이겨요.
+   소유자 결정(2026-12-15): 아래쪽 흰 줄은 눈에 잘 띄지 않아 가운데 위에, 진한 알약(아이콘 + 한두 문장)으로 위에서 내려와요.
+   자리: --toast-top(플랫폼이 정함: Mac shell.css 는 위 막대 아래, 폰 mobile.css 는 머리줄 아래). 앱 맨 위 안내 띠가 보이면 그 아래(--note-h).
+   색: 보통은 글자색 바탕(밝은 화면에서는 진하게, 어두운 화면에서는 밝게 뒤집힘), 경고·오류는 제 색 + 테두리. */
+:root .toast {
+  position: fixed; z-index: var(--toast-z, 80); left: 50%; top: var(--toast-top, 62px); bottom: auto; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; box-sizing: border-box;
+  width: max-content; max-width: min(480px, calc(100vw - 32px)); min-height: 40px; padding: 6px 8px 6px 14px;
+  border: 0; border-radius: 20px;
+  background: var(--ink); color: var(--on-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 10px 28px -6px rgba(0, 0, 0, .32);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  white-space: pre-line; text-wrap: pretty;
+  animation: toast-down var(--dur-slow, 320ms) var(--ease-out, cubic-bezier(.22, 1, .36, 1)) both;
+  -webkit-app-region: no-drag;
+}
+:root .toast.warning { background: var(--warn-bg); color: var(--warn-ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent), 0 10px 28px -6px rgba(0, 0, 0, .28); }
+:root .toast:is(.error, .bad) { background: var(--danger-bg); color: var(--danger-ink); box-shadow: 0 0 0 1px var(--danger), 0 10px 28px -6px rgba(0, 0, 0, .28); }
+.toast > svg, .toast-icon { flex: none; display: inline-flex; line-height: 0; }
+
+/* 위에서 내려오고, 사라질 때는 위로 빠지며 흐려져요(Mac Leave 의 .ghost-toast, 폰 .leaving). */
+@keyframes toast-down { from { opacity: 0; transform: translate(-50%, -14px) scale(.97); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes toast-up { to { opacity: 0; transform: translate(-50%, -10px) scale(.97); } }
+:root .ghost-toast { animation: toast-up var(--dur-leave, 190ms) var(--ease-in, ease-in) forwards !important; }
+:root .toast.leaving { animation: toast-up var(--dur-leave, 190ms) var(--ease-in, ease-in) forwards; pointer-events: none; }
+
+/* 움직임 줄이기: 미끄러지지 않고 바로 나타나고 사라져요. */
+@media (prefers-reduced-motion: reduce) {
+  :root .toast, :root .ghost-toast, :root .toast.leaving { animation-duration: .01ms !important; }
+}
+:where(html[data-reduced-motion]) .toast { animation-duration: .01s !important; }

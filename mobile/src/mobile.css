@@ -716,18 +716,10 @@ html.kb-fit .composer { padding-bottom: 8px; }
 @keyframes sheet-down { to { transform: translateY(100%); } }
 @keyframes fade-out { to { opacity: 0; } }
 
-/* 알림 줄은 아래쪽 탭 막대(66) 바로 위에 떠요. 위에 두면 머리줄의 뒤로 단추·찾기 칸·[취소]를 덮어 그동안 누를 수 없었어요(점검 PX-004).
-   키보드가 떠 있으면 그만큼 위로(--kb), 방 화면에서는 입력창 바로 위예요. */
-.toast { position: fixed; z-index: 45; bottom: calc(var(--kb, 0px) + max(calc(var(--bottom) - 6px), 12px) + 78px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 1.5rem - var(--left) - var(--right)); display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl); background: color-mix(in srgb, var(--ink) 94%, transparent); color: var(--bg); font-size: var(--fs-body); box-shadow: var(--shadow-pop); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: drop-in .35s var(--ease) both; }
-.toast { white-space: pre-line; overflow-wrap: anywhere; }
-.toast svg { flex: none; }
-.toast.bad { background: var(--danger-bg); color: var(--danger-ink); box-shadow: 0 0 0 1px var(--danger), var(--shadow-menu); } /* Mac .toast.error 와 같은 모양 */
-@keyframes drop-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { transform: translate(-50%, 0); } }
-/* 입력칸이 있는 화면(방·스레드·작업 대화)의 알림 줄은 머리줄 바로 아래(parts.jsx useToastPlace · toast(…, { place: 'top' })): 입력칸을 가리지 않게 */
-.toast.top { top: calc(var(--top) + var(--bar-row) + var(--sp-2)); bottom: auto; animation-name: drop-down; }
-.toast.top.leaving { animation-name: toast-out-up; }
-@keyframes drop-down { from { opacity: 0; transform: translate(-50%, -14px) scale(.96); } to { transform: translate(-50%, 0); } }
-@keyframes toast-out-up { to { opacity: 0; transform: translate(-50%, -8px) scale(.97); } }
+/* 알림 줄(토스트): 모양·움직임은 Mac 과 같은 @app/ui/toast.css. 자리는 가운데 위, 머리줄 바로 아래(뒤로 단추·찾기 칸·[취소]를 덮지 않게, 점검 PX-004).
+   앱 맨 위 안내 띠가 보이면 그 아래로 내려가요(--note-h). 시트(.sheet-back 30) 위에 떠요. */
+:root { --toast-top: calc(var(--top) + var(--note-h) + var(--bar-row) + var(--sp-2)); --toast-z: 45; }
+.toast { max-width: calc(100% - 1.5rem - var(--left) - var(--right)); min-height: var(--tap); font-size: var(--fs-body); overflow-wrap: anywhere; }
 
 .viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); animation: viewer-in .25s var(--ease) both; }
 .viewer.dark { background: #000; color: #f4f4f2; }

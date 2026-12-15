@@ -385,14 +385,13 @@
 .ai-approval-foot { justify-content: flex-end; }
 
 /* ---------- 떠 있는 면: 유리 ---------- 메뉴·말풍선·알림 줄·메시지 도구 막대·찾기 */
-.tip, .toast:not(.error), .msg-actions, .palette {
+.tip, .msg-actions, .palette {
   background: var(--glass);
   -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-menu), inset 0 1px 0 var(--edge);
 }
 .menu .presence { border-color: transparent; box-shadow: 0 0 0 2px var(--surface); }
-.toast { border-radius: var(--r-ctl); }
 
 /* 왼쪽 막대의 작은 창(활동·가입 승인·접속 중인 사람·내 계정) */
 .rpop-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 4px; font-size: var(--fs-caption); font-weight: 500; color: var(--sub); }
@@ -498,7 +497,6 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .set-sub + .agent-group { margin-top: 10px; }
 
 /* ---------- 알림(토스트) ---------- 유리 바탕 위 글자는 본문 색(흰 바탕에 흰 글자가 되지 않게) */
-.toast:not(.error) { color: var(--ink); }
 
 /* ---------- 머리 줄 얼굴 ---------- 그룹 타일(30)과 다이렉트 메시지 아바타를 같은 30 으로(바꿀 때 얼굴·제목이 움직이지 않게) */
 .room-heading .room-head-face .avatar { width: 30px; height: 30px; }

@@ -67,7 +67,9 @@ test('확인 창은 열려 있는 메뉴(내 AI 선택 창)보다 위에 떠서 
   const z = (sel) => Number(new RegExp(`${sel.replace(/\./g, '\\.')} \\{[^}]*z-index: (\\d+)`).exec(css)[1]);
   assert.ok(z('.overlay.confirm') > z('.menu'), '확인 창 > 메뉴');
   assert.ok(z('.menu') > z('.overlay'), '메뉴 > 보통 대화상자(대화상자 안에서 연 메뉴가 보여야 함)');
-  assert.ok(z('.tip') > z('.overlay.confirm') && z('.toast') > z('.overlay.confirm'));
+  assert.ok(z('.tip') > z('.overlay.confirm'));
+  // 알림 줄은 ui/toast.css 한 곳(Mac·폰 같은 모양): z-index 는 --toast-z(Mac 기본 80)
+  assert.ok(80 > z('.overlay.confirm') && /z-index: var\(--toast-z, 80\)/.test(read('src/ui/toast.css')));
   assert.match(read('src/ui.jsx'), /<div className=\{`overlay\$\{size === 'confirm' \? ' confirm' : ''\}\$\{centered \? ' center' : ''\}`\}/);
 });
 

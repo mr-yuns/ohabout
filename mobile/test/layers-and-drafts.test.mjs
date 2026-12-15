@@ -12,7 +12,7 @@ test('구슬 경주·오목 전체 화면은 그 위에서 연 시트·알림보
   const marble = zOf(read('ui/marble.css'), '.mfull');
   // 경주 화면의 [공정성]이 연 시트가 예전(1000)에는 경주 화면 뒤에 가려졌어요.
   assert.ok(marble < zOf(app, '.sheet-back'), `경주 화면 ${marble}`);
-  assert.ok(marble < zOf(app, '.toast'));
+  assert.ok(marble < Number(/--toast-z: (\d+);/.exec(app)?.[1]), '알림 줄(@app/ui/toast.css 의 --toast-z)');
   assert.ok(zOf(games, '.omok-full') < zOf(app, '.sheet-back'));
 });
 
