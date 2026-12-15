@@ -39,7 +39,9 @@ function play(type, config, players, seed = randomBytes(32).toString('hex')) {
   };
 }
 const P4 = [11, 12, 13, 14];
-const seedOf = (i) => randomBytes(32).toString('hex').slice(0, 56) + i.toString(16).padStart(8, '0');
+// 통계 시험(자리 고르기 카이제곱)이 매번 같은 결과가 되게 씨앗 앞부분을 고정해요. 뽑기 자체는 실제와 같은 makeRand(HMAC)라 확인 내용은 그대로예요.
+const SEED_PREFIX = '5eed0f1a7c3b9d2e4f6a8b0c1d3e5f7a9b2c4d6e8f0a1b3c5d7e9f2a';
+const seedOf = (i) => SEED_PREFIX + i.toString(16).padStart(8, '0');
 
 test('라이어 배분: 라이어·주제·제시어는 서버 씨앗으로 고르게, 비밀 칸은 본인 것만(라이어는 제시어 없음)', () => {
   const liarSeat = new Map();
