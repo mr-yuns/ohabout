@@ -8,7 +8,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, Kbd, LiveNote, Menu, MenuItem, PickBox, Select, Tip, useEscape } from '../ui.jsx';
+import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, PickBox, Select, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -624,16 +624,16 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
           이 찾기에 걸린 단축키가 없어 오른쪽 글쇠는 두지 않아요. Esc 는 검색어를 지웁니다. 다른 곳(이어 가기·탭 줄의 목록 열기)은 이 칸에 포커스를 줍니다(.solo-find input). */}
       <ListFind className="solo-find" placeholder={t('solo.ui.findTask')} label={t('solo.ui.findTask')} value={query} onChange={setQuery} from={swapFrom?.find}
         onKeyDown={(e) => { if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || !query) return; e.stopPropagation(); setQuery(''); }} />
-      {/* 새 작업: 대화 칸의 '새 대화' 줄과 같은 모양(앞에 연필). 창 없이 오른쪽 칸에 새 작업 시작 화면을 바로 열어요(Home 의 newChat, 2026-12-15 소유자 결정).
-          아래 거르기로 플랫폼을 골라 두면 그 플랫폼이라 줄에 '새 작업 · 플랫폼 이름', '전체'면 칩 줄의 첫 플랫폼으로 열고 시작 화면의 플랫폼 고르기를 펼쳐서 '에이전트 선택'.
+      {/* 새 작업: 대화 칸의 '새 대화' 줄과 같은 모양(앞에 연필 + '새 작업' + ▾ 만). 창 없이 오른쪽 칸에 새 작업 시작 화면을 바로 열어요(Home 의 newChat, 2026-12-15 소유자 결정).
+          갈 곳(아래 거르기로 고른 플랫폼, '전체'면 '에이전트 선택')과 단축키 ⌘⇧N 은 말풍선으로만 보여요.
           ⌄ 는 거르기와 상관없이 플랫폼 고르기를 펼친 채로 열어요(이번만 다른 에이전트). */}
       {/* 연결한 에이전트가 없으면 새 작업 단추를 숨기고, 가운데 빈 칸의 [에이전트 연결] 하나로 안내해요(U-043). */}
       {!noAgents && <div className="solo-new2" role="group" aria-label={t('solo.newTask')}>
-        <button type="button" className="solo-new2-main" onClick={(e) => onNew(e.currentTarget)} title={newTarget ? t('solo.ui.newWith', { name: agentName(newTarget) }) : t('solo.ui.pickAgent')}>
-          <Icon.Edit size={15} />
-          <span className="solo-new2-text"><b>{t('solo.newTask')}</b><span className="solo-new2-to">{newTarget ? <><AgentIcon icon={agentIconOf(newTarget)} label={agentName(newTarget)} size={13} />{agentName(newTarget)}</> : t('solo.ui.pickAgent')}</span></span>
-          <Kbd keys="⌘⇧N" />
-        </button>
+        <Tip text={newTarget ? t('solo.ui.newWith', { name: agentName(newTarget) }) : t('solo.ui.pickAgent')} kbd="⌘⇧N" className="solo-new2-tip">
+          {(id) => <button type="button" className="solo-new2-main" aria-describedby={id} aria-keyshortcuts="Meta+Shift+N" onClick={(e) => onNew(e.currentTarget)}>
+            <Icon.Edit size={15} /><b>{t('solo.newTask')}</b>
+          </button>}
+        </Tip>
         <button type="button" className="solo-new2-more" aria-label={t('solo.ui.newOther')} title={t('solo.ui.newOtherOnce')} onClick={() => onNewMore(agent)}><Icon.Down size={13} /></button>
       </div>}
       <div className="solo-strip" role="group" aria-label={t('solo.ui.filterAria')}>

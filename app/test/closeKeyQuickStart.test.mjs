@@ -155,8 +155,9 @@ test('Home: 모든 새 대화 입구가 newChat 으로, 플랫폼을 쓸 수 없
   for (const entry of ['onNew={newChat}', 'homeNewRef.current = () => { void newChat(); }', 'onNewChat={(el) => newChat(el)}']) assert.ok(home.includes(entry), entry);
   // 쓸 수 없는 폴더의 [다른 폴더에서 새 작업]은 폴더 선택 창부터(기본 폴더로 바로 시작하지 않음)
   assert.match(home, /onNewAt=\{\(ai\) => newChat\(null, ai, \{ chooseFolder: true \}\)\}/);
-  // '새 작업' 단추에는 갈 곳(거르기로 고른 에이전트, '전체'면 '에이전트 선택')
-  assert.match(home, /<b>새 작업<\/b><span className="solo-new2-to">/);
+  // '새 작업' 단추는 글자만, 갈 곳(거르기로 고른 에이전트, '전체'면 '에이전트 선택')과 ⌘⇧N 은 말풍선
+  assert.match(home, /<Tip text=\{newTarget \? '[^']*' : '에이전트 선택'\} kbd="⌘⇧N" className="solo-new2-tip">/);
+  assert.match(home, /<Icon\.Edit size=\{15\} \/><b>새 작업<\/b>\n\s+<\/button>\}/);
   assert.match(home, /const newTarget = newTaskTarget\(check, agent\);/);
 });
 

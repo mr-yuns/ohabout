@@ -5,10 +5,11 @@ import { readKoSource } from './koSource.mjs';
 
 const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ⌘⇧N, 빈 칸은 입력칸 모양, 탭 줄 단추는 닫은 탭 다시 열기만', () => {
+test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 작업’만(⌘⇧N 은 말풍선), 빈 칸은 입력칸 모양, 탭 줄 단추는 닫은 탭 다시 열기만', () => {
   const home = src('src/components/Home.jsx');
   const desk = src('src/components/SessionDesk.jsx');
-  assert.match(home, /<Kbd keys="⌘⇧N" \/>/);
+  assert.match(home, /kbd="⌘⇧N" className="solo-new2-tip"/);
+  assert.doesNotMatch(home, /<Kbd keys="⌘⇧N" \/>|solo-new2-to/);
   assert.doesNotMatch(home, /<kbd>⌘<\/kbd><kbd>N<\/kbd>/);
   // 에이전트가 하나도 없으면 띠·[새 작업]을 숨기고 가운데 [에이전트 연결] 하나(목록 바닥 연결 카드는 없앰)
   assert.match(home, /\{!noAgents && <div className="solo-new2"/);

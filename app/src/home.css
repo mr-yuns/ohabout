@@ -397,16 +397,13 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 
 /* ---------- 에이전트 목록 맨 위: 새 작업 갈라진 단추 · 에이전트 필터 칩 ---------- */
 .solo-new2 { flex: none; display: flex; height: var(--h-lg); margin: 0 8px 10px; border-radius: var(--r-ctl); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); overflow: hidden; box-shadow: var(--shadow-soft); }
-.solo-new2 > button { border: 0; background: transparent; color: inherit; display: flex; align-items: center; transition: background var(--dur-fast), transform var(--dur-press) var(--ease-soft); }
-.solo-new2 > button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.solo-new2 > button:active { transform: scale(.97); }
-.solo-new2-main { flex: 1; min-width: 0; gap: 8px; padding: 0 8px 0 8px; font-size: var(--fs-meta); text-align: left; }
-.solo-new2-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: var(--lh-tight); }
-.solo-new2-text b { font-weight: 600; font-size: var(--fs-meta); }
-.solo-new2-to { min-width: 0; overflow: hidden; white-space: nowrap; color: color-mix(in srgb, var(--accent-ink) 72%, var(--sub)); font-size: var(--fs-caption); display: inline-flex; align-items: center; gap: 4px; }
-.solo-new2 .kbds { flex: none; display: inline-flex; gap: 4px; }
-/* 키캡은 앱 공용 키캡 하나(interact.css kbd, .kbd), 글자색만 단추를 따름 */
-.solo-new2 .kbds kbd { color: var(--accent-ink); } /* 강조 바탕 위 4.5:1 */
+.solo-new2 :is(.solo-new2-main, .solo-new2-more) { border: 0; background: transparent; color: inherit; display: flex; align-items: center; transition: background var(--dur-fast), transform var(--dur-press) var(--ease-soft); }
+.solo-new2 :is(.solo-new2-main, .solo-new2-more):hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.solo-new2 :is(.solo-new2-main, .solo-new2-more):active { transform: scale(.97); }
+/* 주 단추는 연필 + '새 작업' 만. 갈 곳과 단축키(⌘⇧N)는 말풍선(Tip) */
+.solo-new2-tip { flex: 1; min-width: 0; display: flex; align-items: stretch; }
+.solo-new2-main { flex: 1; min-width: 0; gap: 8px; padding: 0 8px; font-size: var(--fs-meta); text-align: left; }
+.solo-new2-main b { font-weight: 600; }
 .solo-new2-more { width: 32px; justify-content: center; border-left: 1px solid color-mix(in srgb, var(--accent) 16%, transparent) !important; flex: none; } /* 분할 경계는 옅게 */
 .solo-strip { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 8px 6px; }
 .solo-strip-sc { flex: 1; min-width: 0; display: flex; gap: 3px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 3px 2px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
