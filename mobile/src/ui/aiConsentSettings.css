@@ -11,8 +11,3 @@
 .wc-platforms { max-height: min(42vh, 20rem); overflow-y: auto; overscroll-behavior: contain; }
 .wc-platforms .switch-row + .switch-row::before { content: ""; position: absolute; inset: 0 0 auto 54px; border-top: .5px solid var(--sep); }
 .workspace-consent .section-body > .switch-row:not(:has(.nav-lead)) + .switch-row::before { left: var(--sp-4); }
-/* 채널 줄 전체 누르기 = 용도별 설정 펼치기(.wc-expand 가 줄을 덮고), 스위치와 [끄기]는 그 위에 */
-.workspace-consent .switch-row:has(.wc-expand) { position: relative; }
-.workspace-consent .wc-expand { display: inline-flex; align-items: center; border: 0; padding: 0 var(--sp-1); background: none; color: var(--sub); }
-.workspace-consent .wc-expand::after { content: ""; position: absolute; inset: 0; }
-.workspace-consent .switch-row:has(.wc-expand) :is(.switch, .link-btn) { position: relative; z-index: 1; }

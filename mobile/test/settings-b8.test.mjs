@@ -94,9 +94,3 @@ test('로그인한 기기: 다른 기기 줄은 줄 전체를 누르면 동작 �
   assert.match(dev, /className="note-row device-row tap" aria-haspopup="dialog"[^>]*\n?\s*onClick=\{\(\) => \{ haptic\('tap'\); setActs\(d\); \}\}/);
   assert.doesNotMatch(dev, /device-more|Icon\.More/);
 });
-
-test('에이전트 전송 동의: 채널 줄 전체 누르기 = 용도별 설정(꺾쇠 하나)', () => {
-  const ac = read('ui/AiConsentSettings.jsx');
-  assert.match(ac, /if \(compact && expanded !== undefined\) \{\n\s+return <button type="button" className="wc-expand"/);
-  assert.match(read('ui/aiConsentSettings.css'), /\.workspace-consent \.wc-expand::after \{ content: ""; position: absolute; inset: 0; \}/);
-});

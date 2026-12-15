@@ -21,15 +21,16 @@ function Select({ label, value, options, disabled, onChange }) {
   </>;
 }
 
-// 채널 줄의 '용도별 설정'은 줄 전체 누르기(꺾쇠 하나): 단추가 줄 위에 펼쳐져 줄 어디를 눌러도 열리고, 스위치와 [끄기]는 그 위에서 따로 눌려요.
+// 채널 줄의 컨트롤은 스위치 하나예요(그 채널의 모든 용도를 켜고 끔). 줄은 다른 화면으로 가지 않으니 꺾쇠를 달지 않고,
+// '용도별 설정'·'접기'·'모두 끄기'는 Mac 설정과 같이 스위치 옆 글자 단추로 둬요(용도별 스위치는 줄 아래에 펼쳐져요).
 function PermissionButton({ children, disabled, onClick, expanded, label, compact, icon }) {
-  if (compact && expanded !== undefined) {
-    return <button type="button" className="wc-expand" aria-label={label} aria-expanded={expanded} disabled={disabled}
-      onClick={() => { haptic('tap'); onClick(); }}><Icon.Chevron open={expanded} size={16} className="nav-chev" /></button>;
+  if (compact) {
+    return <button type="button" className="link-btn" aria-label={label} aria-expanded={expanded} disabled={disabled}
+      onClick={() => { haptic('tap'); onClick(); }}>{children}</button>;
   }
-  return <button type="button" className={compact ? 'link-btn' : 'nav-row'} aria-label={label} aria-expanded={expanded}
+  return <button type="button" className="nav-row" aria-label={label} aria-expanded={expanded}
     disabled={disabled} onClick={() => { haptic('tap'); onClick(); }}>
-    {!compact && icon ? <span className="nav-lead" aria-hidden="true">{icon}</span> : null}{compact ? children : <span className="nav-text"><span className="nav-title">{children}</span></span>}
+    {icon ? <span className="nav-lead" aria-hidden="true">{icon}</span> : null}<span className="nav-text"><span className="nav-title">{children}</span></span>
     {expanded !== undefined && <Icon.Chevron open={expanded} size={16} className="nav-chev" />}
   </button>;
 }
