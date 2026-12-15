@@ -76,7 +76,9 @@
 .tb-usage.warn .tb-usage-fill { stroke: var(--warn); }
 .tb-usage.danger { color: var(--danger-ink); background: color-mix(in srgb, var(--danger) 12%, var(--glass)); }
 .tb-usage.danger .tb-usage-fill { stroke: var(--danger); }
-.tb-usage-pop .usage-pop-list { max-height: min(60vh, 480px); }
+/* 창은 머리(사용 한도·↻)·목록·바닥 안내를 한 기둥으로 묶고 목록만 굴려요. 창 전체가 함께 굴러가면 메뉴 끝 그림자(data-more)가 바닥 안내 위에 회색 띠로 남았어요. */
+.tb-usage-pop { display: flex; flex-direction: column; overflow: hidden; }
+.tb-usage-pop .usage-pop-list { flex: 1 1 auto; min-height: 0; max-height: min(60vh, 480px); }
 .usage-foot { margin: 6px 0 0; padding: 8px 14px 0; border-top: 1px solid var(--line); font-size: var(--fs-caption); color: var(--muted); }
 /* 알림 판: 종 아래로 펼쳐지는 떠 있는 창. 오른쪽 끝은 종 오른쪽 끝(본문 카드 오른쪽 끝), 높이는 창의 70% 이내라 넘치면 안쪽만 스크롤 */
 .alerts-pop { position: fixed; z-index: 60; min-width: 160px; animation: menu-in .1s ease-out; display: flex; flex-direction: column; padding: 0; max-height: 70vh; overflow: hidden; border-radius: var(--r-card); background: var(--pop-bg); backdrop-filter: var(--pop-filter); -webkit-backdrop-filter: var(--pop-filter); border: 1px solid var(--glass-line); box-shadow: var(--pop-shadow); } /* 밝게는 불투명 흰 판(tokens.css --pop-bg), 어둡게는 유리 */
