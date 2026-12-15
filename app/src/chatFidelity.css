@@ -111,11 +111,14 @@
 .sidebar .room-tile, .chat-tab .room-tile, .chat-tab-tile { font-size: var(--fs-caption) !important; }
 
 /* 목록 맨 위 바로 가기(내 차례 · 스레드 · 북마크) */
-.sidebar .c-quick { display: flex; flex-direction: column; gap: 1px; margin-bottom: 8px; }
-.sidebar .c-quick .room-row { height: 30px; }
-.sidebar .c-quick .c-qi { color: var(--muted); }
+.sidebar .c-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; padding: 0 4px; }
+/* 바로 가기 칩: 채널 줄(.room-row)과 다르게 작은 알약. 아이콘 + 이름 + (새 답글 스레드 수) */
+.sidebar .c-qchip { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 var(--sp-3); border-radius: var(--r-chip); border: 1px solid var(--line); background: var(--glass-soft); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; white-space: nowrap; transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast); }
+.sidebar .c-qchip:hover { background: var(--hover); color: var(--ink); }
+.sidebar .c-qchip > svg { flex: none; color: var(--muted); }
+.sidebar .c-qchip:hover > svg { color: var(--ink); }
+.sidebar .c-qcount { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
 .sidebar .c-qn { font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--surface) 70%, transparent); border-radius: var(--r-chrome); padding: 0 8px; min-width: 18px; text-align: center; }
-.sidebar .c-qdot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; }
 
 /* 스레드 입력칸 '채널에도 보내기' */
 .c-also { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-size: var(--fs-meta); color: var(--sub); white-space: nowrap; cursor: pointer; }

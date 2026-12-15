@@ -80,18 +80,19 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
   );
 }
 
-// 목록 맨 위 빠른 줄 '스레드·북마크'(U-038): 두 창의 입구를 한 줄에. 스레드는 새 답글이 있으면 점.
+// 목록 맨 위 바로 가기 '스레드·북마크'(U-038): 채널 줄과 다르게 보이도록 패널 머리 아래 조용한 칩 두 개를 한 줄에.
+// 스레드는 새 답글이 있는 스레드 수를 칩 안 숫자로 보여요(누르면 하는 일은 그대로: 스레드·북마크 창을 엶).
 function QuickRows({ quick }) {
   const { t } = useT();
   return (
     <div className="c-quick" role="group" aria-label={t('nav.quick.label')}>
-      <button type="button" className="row c-qr room-row" onClick={quick.onThreads}>
-        <span className="room-icon c-qi" aria-hidden="true"><Icon.Reply size={15} /></span><span className="room-title grow">{t('nav.quick.threads')}</span>
-        {quick.threadN > 0 && <i className="c-qdot" title={t('nav.quick.newReplies')} />}
+      <button type="button" className="c-qr c-qchip" onClick={quick.onThreads} title={quick.threadN > 0 ? t('nav.quick.newReplies') : undefined}>
+        <Icon.Reply size={14} /><span className="c-qchip-label">{t('nav.quick.threads')}</span>
+        {quick.threadN > 0 && <span className="c-qcount" aria-label={t('nav.quick.newReplies')}>{quick.threadN}</span>}
       </button>
       {quick.onBookmarks && (
-        <button type="button" className="row c-qr room-row" onClick={quick.onBookmarks}>
-          <span className="room-icon c-qi" aria-hidden="true"><Icon.Bookmark size={15} /></span><span className="room-title grow">{t('chat.bookmarks.title')}</span>
+        <button type="button" className="c-qr c-qchip" onClick={quick.onBookmarks}>
+          <Icon.Bookmark size={14} /><span className="c-qchip-label">{t('chat.bookmarks.title')}</span>
         </button>
       )}
     </div>

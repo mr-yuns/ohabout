@@ -53,8 +53,10 @@ test('2 채널 목록 그룹 칩은 groupsForList 로 그 종류만 세어 DM �
 
 test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 카드는 창 없이 가장 급한 질문으로', () => {
   const side = read('src/components/Sidebar.jsx');
-  assert.match(side, /<span className="room-title grow">스레드<\/span>/);
-  assert.match(side, /<Icon\.Bookmark size=\{15\} \/><\/span><span className="room-title grow">북마크<\/span>/);
+  // 2026-12-15: 채널 줄과 다르게 패널 머리 아래 조용한 칩 두 개(아이콘 + 이름 + 새 답글 스레드 수)
+  assert.match(side, /<Icon\.Reply size=\{14\} \/><span className="c-qchip-label">스레드<\/span>/);
+  assert.match(side, /<Icon\.Bookmark size=\{14\} \/><span className="c-qchip-label">북마크<\/span>/);
+  assert.doesNotMatch(side.slice(side.indexOf('function QuickRows('), side.indexOf('function SecLabel(')), /room-row|room-title/);
   assert.doesNotMatch(side, /'내 차례'/);
   const app = read('src/App.jsx');
   assert.match(app, /if \(key === 'ask'\) return ask \? openTurnItem\(ask\) : showList\('channel'\);/);
