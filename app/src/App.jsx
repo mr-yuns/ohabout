@@ -3236,21 +3236,6 @@ export default function App() {
   }
 
   const close = () => setOverlay(null);
-  // 시작 목록: 홈 맨 위 한 줄 카드(HomeBoard start, 다 끝내기 전까지). 접힘은 이 Mac 에 저장해요.
-  const startCard = startListLeft && !approval ? (
-    <StartList done={setupMac.list.done} folded={!!setupMac.list.folded}
-      onToggle={(i) => { const done = setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i]; writeSetupMac({ list: { ...setupMac.list, done } }); }}
-      onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
-      onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
-      onDo={(i) => {
-        const markDone = () => writeSetupMac({ list: startListPatch(setupMac.list, [i]) || setupMac.list });
-        if (i === 0) setOverlay({ type: 'new' });
-        else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
-        else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }
-        else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
-        setTimeout(markDone, 350);
-      }} />
-  ) : null;
   const updateRoomTasks = (list) => setSnap((s) => (s && s.room.id === snap?.room.id && Array.isArray(list) ? { ...s, tasks: list } : s));
   // 진행 단계 동작(넘기기·할 일 없음)의 응답을 이벤트를 기다리지 않고 바로 반영합니다(그 사이 단추가 다시 눌리지 않게).
   const patchRoom = (id, patch) => setSnap((s) => (s && s.room.id === id ? { ...s, ...patch } : s));
@@ -3407,6 +3392,21 @@ export default function App() {
   const { modal: approval, banner: waitingApprovals } = approvalPlacement(windowRequests, placeOpts);
   const moreApprovals = approvalsAfter(windowRequests, placeOpts); // 승인 창의 "뒤에 N건이 더"(이어서 뜰 것만)
   modalOpenRef.current = !!approval;
+  // 시작 목록: 홈 맨 위 한 줄 카드(HomeBoard start, 다 끝내기 전까지). 접힘은 이 Mac 에 저장해요. approval 아래에 둬요(위에 두면 선언 전에 읽어 화면 전체가 멈춰요).
+  const startCard = startListLeft && !approval ? (
+    <StartList done={setupMac.list.done} folded={!!setupMac.list.folded}
+      onToggle={(i) => { const done = setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i]; writeSetupMac({ list: { ...setupMac.list, done } }); }}
+      onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
+      onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
+      onDo={(i) => {
+        const markDone = () => writeSetupMac({ list: startListPatch(setupMac.list, [i]) || setupMac.list });
+        if (i === 0) setOverlay({ type: 'new' });
+        else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
+        else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }
+        else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
+        setTimeout(markDone, 350);
+      }} />
+  ) : null;
   const roomApprovals = snap ? windowRequests.filter((a) => a.roomId === snap.room.id && (!a.choice || a.primaryOnly)) : [];
   const soloRequests = windowRequests.filter(a => typeof a.roomId === 'string');
   // 메시지 ⋯ 메뉴의 "다시 알림": 걸려 있으면 지우고, 없으면 옆 작은 메뉴에서 고른 시각(choice: lib/reminders.js remindChoices 의 value)으로 걸어요.
