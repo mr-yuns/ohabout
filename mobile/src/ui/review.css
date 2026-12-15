@@ -13,7 +13,8 @@
 .rv-branch { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; font-size: var(--fs-sm); color: var(--sub); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-files { list-style: none; margin: 0; padding: 0; }
 .rv-files > li + li { border-top: .5px solid var(--line); }
-.rv-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 3.25rem; padding: 8px 4px; border: 0; background: none; text-align: left; color: var(--ink); }
+.rv-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 3.25rem; padding: 8px 0; border: 0; background: none; text-align: left; color: var(--ink); }
+/* r5: 파일 이름·꺾쇠는 위 "파일 N개"·고르기 칸과 같은 좌우 선(안 여백 4 없음) */
 .rv-file:active:not(:disabled) { background: var(--press); }
 .rv-file:disabled { color: var(--sub); }
 .rv-path { flex: 1; min-width: 0; display: flex; flex-direction: column; }

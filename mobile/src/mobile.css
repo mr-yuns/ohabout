@@ -397,6 +397,7 @@ textarea { resize: none; }
 /* ---------- 묶음 목록(설정·알림) */
 /* 설정 묶음(3-15): 묶음 제목 + 둥근 묶음(겉면은 settingsm.css 의 유리 판) + 아래 설명. 줄 사이 선은 아이콘 뒤부터 0.5px. */
 .section { margin: 0 var(--gut) 22px; }
+.sheet .section { margin-inline: 0; } /* 시트 안 묶음 카드는 시트 안 여백(--gut)에 바로: 화면 여백이 한 번 더 붙어 카드가 시트 제목보다 16 들어가 있었어요(r5) */
 .scroll.grouped > .big-title + .section, .scroll.grouped > :is(.section:first-child, .pull:first-child + .section) { margin-top: 6px; } /* 당겨서 새로 고침 칸(.pull)이 맨 앞에 있어도 첫 묶음 */
 .section-title { margin: 0; padding: 0 16px 8px; font-size: var(--fs-md); font-weight: 500; color: var(--sub); }
 .section-body { background: var(--surface); overflow: hidden; }

@@ -84,6 +84,9 @@
 .limit-group { margin: 0 0 12px; padding: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .limit-group-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
 .limit-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 설정 묶음 카드(.section-body, 내 Mac 시트의 사용 한도) 안에서는 플랫폼마다 카드를 또 두르지 않고 줄 사이 선 하나로: 카드 안 카드의 두 겹 테두리가 보였어요(r5) */
+.section-body > .limit-group { position: relative; margin: 0; border: 0; border-radius: 0; background: none; }
+.section-body > .limit-group + .limit-group::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--sep); pointer-events: none; }
 .limit-bar { display: block; height: 4px; border-radius: var(--r-pill); background: var(--chip); overflow: hidden; }
 .limit-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .limit-bar.warn i { background: var(--warn); }

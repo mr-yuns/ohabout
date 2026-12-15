@@ -3,6 +3,8 @@
 .rep-filter { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 var(--gut) 4px; }
 .rep-filter-now { color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
 .rep-filter .icon-btn.on { color: var(--accent-ink); }
+/* Mac 의 신고 목록 CSS(components/reports.css)가 '.rep-filter svg' 를 숨겨, 폰에서는 거르기 단추가 빈 44pt 자리로만 남았어요(r5) */
+.rep-filter .icon-btn > svg { display: block; }
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 16px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 500; }
@@ -27,7 +29,8 @@
 .sheet-actions.one { grid-template-columns: 1fr; }
 .block-list { list-style: none; padding: 0; }
 .block-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-.block-li + .block-li::before { content: ''; position: absolute; z-index: 1; top: 0; right: 0; left: 56px; border-top: .5px solid var(--sep); }
+.block-li + .block-li::before { content: ''; position: absolute; z-index: 1; top: 0; right: 0; left: 60px; border-top: .5px solid var(--sep); }
+/* 위 선은 이름 글 자리(안쪽 16 + 얼굴 32 + 12 = 60)부터(r5: 4 어긋났어요) */
 .block-row .avatar { width: 32px; height: 32px; font-size: var(--fs-md); flex: none; }
 .block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .block-row b { font-size: var(--fs-base); font-weight: 500; }
@@ -48,6 +51,6 @@
 .rep-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px var(--gut) 12px; }
 .rep-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-md); }
 .rep-chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
-button.rep-card { width: calc(100% - 2 * var(--gut)); border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.rep-card { width: calc(100% - 2 * var(--gut)); border: 1px solid var(--rim); text-align: left; font: inherit; color: inherit; cursor: pointer; } /* 흰 바탕 위 흰 카드: 다른 설정 카드처럼 가는 선(--rim) */
 .rep-card .rep-chev { flex: none; margin-right: -4px; color: var(--muted); }
 .rep-card .p { display: block; margin: 0; font-size: var(--fs-md2); color: var(--sub); }

@@ -24,7 +24,9 @@
 
 /* 내 기기: 아이콘 칸은 네모 */
 .device-row .kind-icon { border-radius: var(--r-md); }
-.device-row + .device-row { border-top: .5px solid var(--line-soft); }
+/* 기기 사이 선은 기기 이름이 시작하는 자리(안쪽 16 + 아이콘 2.3rem + 12)부터 0.5px: 끝까지 긋는 선은 다른 설정 카드와 달랐어요(r5) */
+.device-row { position: relative; }
+.device-row + .device-row::before { content: ''; position: absolute; top: 0; right: 0; left: calc(16px + 2.3rem + 12px); border-top: .5px solid var(--sep); pointer-events: none; }
 .device-row.tap { font: inherit; } /* 다른 기기 줄은 줄 전체가 단추(누르면 동작 시트) */
 /* 시트 아래 단추 줄(Mac 확인 창의 .modal-foot 자리): 두 단추를 반씩, 누르는 칸 크게. .stack 은 한 줄에 하나씩 */
 .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); padding: var(--sp-1) var(--sp-4) var(--sp-2); }
