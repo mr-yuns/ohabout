@@ -54,7 +54,7 @@ export default {
     viewAll: 'View all {n}',
     placeholder: 'Write a note. Enter to save · Shift+Enter for a new line',
     new: 'New note',
-    empty: 'No notes yet. Jot something down for yourself and see it on your Mac and phone.',
+    empty: 'No notes yet.',
     askRemove: 'Delete this note?',
     remove: 'Delete',
     removed: 'Note deleted.',

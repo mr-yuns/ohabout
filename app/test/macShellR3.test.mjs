@@ -81,3 +81,10 @@ test('워크스페이스 설정: 마지막 관리자 안내는 [나가기]를 �
   assert.match(dlg, /\{!space\.isDefault && lastAdmin && leaveBlocked && <p className="hint" id="space-last-admin" role="alert">/);
   assert.match(dlg, /ask\?\.type === 'leave' && lastAdmin\)\) setAsk\(null\)/);
 });
+
+test('홈: 빈 칸은 설명 한 줄, 빈 칸의 [모두 보기]는 숨김', () => {
+  const board = read('src/components/HomeBoard.jsx');
+  assert.match(board, /link=\{agentItems\.length \|\| terms\.length \? t\('home\.board\.viewAll'\) : ''\}/);
+  assert.match(board, /link=\{unread\.length > BOARD_SHOWN \?/);
+  assert.match(read('core/i18n/ko/home.mjs'), /empty: '아직 메모가 없어요\.',/);
+});
