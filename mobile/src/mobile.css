@@ -342,7 +342,7 @@ textarea { resize: none; }
 .empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; color: var(--muted); margin-bottom: 8px; } /* 빈 화면 아이콘은 32, 바탕 타일 없음 */
 .empty-icon.bad { color: var(--danger-ink); }
 .empty-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-body); text-wrap: balance; }
-.empty-text { margin: 0; max-width: 20rem; color: var(--sub); font-size: var(--fs-base); line-height: var(--lh-body); }
+.empty-text { margin: 0; max-width: 20rem; color: var(--sub); font-size: var(--fs-base); line-height: var(--lh-body); text-wrap: balance; } /* 두 줄이 되면 끝 낱말 하나만 다음 줄로 떨어지지 않게 고르게 */
 .empty .btn { margin-top: 12px; }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .empty-actions .btn { margin-top: 0; }
