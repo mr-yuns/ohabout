@@ -804,7 +804,6 @@ export default {
     thisMac: '이 Mac에서 실행',
     runHere: '이 Mac에서 실행하기',
     menu: '봇 메뉴',
-    openSettings: '설정 열기',
   },
   tabs: {
     label: '봇 자세히',

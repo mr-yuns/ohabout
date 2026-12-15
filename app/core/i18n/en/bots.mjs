@@ -805,7 +805,6 @@ export default {
     thisMac: 'Runs on this Mac',
     runHere: 'Run on this Mac',
     menu: 'Bot menu',
-    openSettings: 'Open settings',
   },
   tabs: {
     label: 'Bot details',

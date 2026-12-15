@@ -127,23 +127,21 @@ function runBlocked(bot, toast, openSettings) {
 
 /** 봇 동작 하나를 해요(목록 줄·머리 ⋯ 가 같은 목록 lib/serviceBots.js serviceBotActions 를 씀, U-052). */
 function botAct(id, bot, { svc, toast, onDelete, openSettings }) {
-  if (id === 'run') return runNow(bot, svc, toast, openSettings);
   if (id === 'pause' || id === 'resume') return setState(bot, id === 'pause' ? 'paused' : 'on', svc, toast);
   if (id === 'runHere') return moveHere(bot, svc, toast);
-  if (id === 'settings') return openSettings({});
   if (id === 'rename') return openSettings({ field: 'name' });
   if (id === 'delete') return onDelete();
   return undefined;
 }
 
-/** 봇 메뉴(목록 줄 오른쪽 클릭·Shift+F10, 머리 ⋯): 실행할 수 없으면 [지금 실행]을 흐리게 두고 까닭을 말풍선·누르면 알림으로 */
+/** 봇 메뉴(목록 줄 오른쪽 클릭·Shift+F10, 머리 ⋯) */
 function BotMenu({ bot, anchor, align, label, onClose, onAct }) {
   return (
     <Menu anchor={anchor} align={align} onClose={onClose} width={210} label={label}>
       {serviceBotActions(bot).map((a, i) => {
         if (a.sep) return <hr key={`sep${i}`} />;
         const Glyph = Icon[a.icon];
-        return <MenuItem key={a.id} icon={<Glyph size={14} />} danger={a.danger} muted={!!a.why} aria-disabled={a.why ? true : undefined} title={a.why || undefined}
+        return <MenuItem key={a.id} icon={<Glyph size={14} />} danger={a.danger}
           onClick={() => { onClose(); onAct(a.id); }}>{a.label}</MenuItem>;
       })}
     </Menu>
@@ -202,8 +200,8 @@ function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
         </small>
       </div>
       <div className="svc-hd-actions">
-        {/* 머리 단추는 [지금 실행] 하나(멈춤·다시 켜기는 ⋯ 메뉴에, U-052). 메뉴와 같은 조건으로 흐리고 까닭은 말풍선(U-053). */}
-        <button type="button" className="btn sm" aria-disabled={runWhy ? true : undefined} title={runWhy || undefined} onClick={() => runNow(bot, svc, toast, openSettings)}><Icon.Play size={12} />{t('bots.action.runNow')}</button>
+        {/* 머리 단추는 ▶ [지금 실행] 하나(멈춤·다시 켜기는 ⋯ 메뉴에, U-052). 실행할 수 없으면 흐리고 까닭은 말풍선(U-053). */}
+        <IconButton label={t('bots.action.runNow')} aria-disabled={runWhy ? true : undefined} title={runWhy || undefined} onClick={() => runNow(bot, svc, toast, openSettings)}><Icon.Play size={15} /></IconButton>
         <IconButton label={t('bots.head.menu')} aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
       </div>
       {menu && <BotMenu bot={bot} anchor={menu} align="right" label={t('bots.head.menu')} onClose={() => setMenu(null)} onAct={(id) => botAct(id, bot, { svc, toast, onDelete, openSettings })} />}

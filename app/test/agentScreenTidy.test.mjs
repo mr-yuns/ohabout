@@ -121,8 +121,9 @@ test('서비스 봇 동작 목록 하나(U-052): 순서·아이콘·조건, 목�
   const { serviceBotActions, svcRunBlock } = await import('../src/lib/serviceBots.js');
   const ids = (b) => serviceBotActions(b).map((a) => (a.sep ? '─' : a.id));
   const on = { id: 1, state: 'on', thisMac: true, settings: { platform: 'claude' } };
-  assert.deepEqual(ids(on), ['run', 'pause', '─', 'settings', 'rename', '─', 'delete']);
-  assert.deepEqual(ids({ ...on, state: 'paused', thisMac: false, hostDevice: 'd1' }), ['run', 'resume', 'runHere', '─', 'settings', 'rename', '─', 'delete']);
+  // [지금 실행]은 머리 ▶, 설정은 [설정] 탭에 있어 메뉴에서 뺐어요(r3 D6)
+  assert.deepEqual(ids(on), ['pause', '─', 'rename', '─', 'delete']);
+  assert.deepEqual(ids({ ...on, state: 'paused', thisMac: false, hostDevice: 'd1' }), ['resume', 'runHere', '─', 'rename', '─', 'delete']);
   const acts = serviceBotActions({ ...on, state: 'paused' });
   assert.equal(acts.find((a) => a.id === 'resume').icon, 'Power', "다시 켜기는 Power(지금 실행의 Play 와 다르게)");
   assert.equal(acts.find((a) => a.id === 'delete').danger, true);
@@ -130,13 +131,12 @@ test('서비스 봇 동작 목록 하나(U-052): 순서·아이콘·조건, 목�
   assert.equal(svcRunBlock(on), '');
   assert.equal(svcRunBlock({ ...on, settings: {} }), '플랫폼을 정하면 실행할 수 있어요.');
   assert.equal(svcRunBlock({ ...on, thisMac: false, hostDevice: '' }), '실행할 Mac을 정하면 실행할 수 있어요.');
-  assert.equal(serviceBotActions({ ...on, settings: {} })[0].why, '플랫폼을 정하면 실행할 수 있어요.');
   const bots = src('src/components/ServiceBots.jsx');
   assert.equal((bots.match(/<BotMenu /g) || []).length, 2, '목록 줄과 머리 ⋯ 가 같은 메뉴');
   assert.match(bots, /e\.key === 'ContextMenu' \|\| \(e\.shiftKey && e\.key === 'F10'\)/);
-  // 머리 단추는 [지금 실행] 하나, 메뉴와 같은 조건으로 흐림 + 까닭
+  // 머리 단추는 ▶ 아이콘 [지금 실행] 하나, 실행할 수 없으면 흐림 + 까닭 말풍선
   assert.doesNotMatch(bots, /onClick=\{\(\) => setState\(bot, paused/);
-  assert.match(bots, /aria-disabled=\{runWhy \? true : undefined\} title=\{runWhy \|\| undefined\} onClick=\{\(\) => runNow\(bot, svc, toast, openSettings\)\}/);
+  assert.match(bots, /<IconButton label="지금 실행" aria-disabled=\{runWhy \? true : undefined\} title=\{runWhy \|\| undefined\} onClick=\{\(\) => runNow\(bot, svc, toast, openSettings\)\}><Icon\.Play size=\{15\} \/><\/IconButton>/);
   // 새 서비스 봇 입구는 목록 머리 + 하나
   assert.doesNotMatch(bots, /svc-foot/);
   // 이름 바꾸기 → 설정의 이름 칸에 초점, 실패 알림 → [플랫폼 정하기]

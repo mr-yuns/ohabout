@@ -254,18 +254,16 @@ export function svcRunBlock(bot) {
 
 /**
  * 서비스 봇 동작 목록 하나(ACTION-MAP §4, U-052): 목록 줄 오른쪽 클릭·⋯·Shift+F10 과 봇 머리 ⋯ 가 같이 써요.
- * → [{ id, icon, label, why?, danger? } | { sep: true }]. id: run·pause·resume·runHere·settings·rename·delete
+ * → [{ id, icon, label, danger? } | { sep: true }]. id: pause·resume·runHere·rename·delete
+ * [지금 실행]은 봇 머리 ▶ 단추, 설정은 바로 옆 [설정] 탭에 있어 메뉴에 다시 넣지 않아요(r3 D6).
  * icon 은 Icon 의 이름(화면이 그려요). 멈춘 봇의 '다시 켜기'는 Power(지금 실행의 Play 와 다르게).
  */
 export function serviceBotActions(bot) {
   const paused = bot?.state === 'paused';
-  const why = svcRunBlock(bot);
   return [
-    { id: 'run', icon: 'Play', label: t('bots.action.runNow'), why },
     paused ? { id: 'resume', icon: 'Power', label: t('bots.action.resume') } : { id: 'pause', icon: 'Pause', label: t('bots.action.pause') },
     ...(bot?.thisMac === false ? [{ id: 'runHere', icon: 'Laptop', label: t('bots.head.runHere') }] : []),
     { sep: true },
-    { id: 'settings', icon: 'Gear', label: t('bots.head.openSettings') },
     { id: 'rename', icon: 'Edit', label: t('bots.action.rename') },
     { sep: true },
     { id: 'delete', icon: 'Trash', label: t('bots.action.delete'), danger: true },
