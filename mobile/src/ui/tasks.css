@@ -113,17 +113,25 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .limit-strip .limit-one { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .limit-strip.warn { color: var(--warn-ink); }
 .limit-strip.full { color: var(--danger-ink); }
+/* 사용 한도 자세히 시트(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 머리 제목 · ↻ / 플랫폼 머리(아이콘 · 이름) /
+   "5시간 한도 ···· 42%" · 가는 막대 · 흐린 다시 채워지는 때 */
+.limit-sheet-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.limit-sheet-head .sheet-title { flex: 1; min-width: 0; }
+.limit-refresh { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--sub); }
+.limit-group { margin: 0 0 12px; padding: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.limit-group-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
+.limit-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .limit-bar { display: block; height: 4px; border-radius: var(--r-pill); background: var(--chip); overflow: hidden; }
 .limit-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .limit-bar.warn i { background: var(--warn); }
 .limit-bar.full i { background: var(--danger); }
-.limit-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
-.limit-row-head { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-base); }
-.limit-row-head b { font-weight: 600; }
+.limit-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; }
+.limit-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--fs-md); color: var(--ink-2); }
+.limit-row-head b { flex: none; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .limit-row.warn .limit-row-head b { color: var(--warn-ink); }
 .limit-row.full .limit-row-head b { color: var(--danger-ink); }
-.limit-row small { color: var(--sub); font-size: var(--fs-md); }
-.limit-none { margin: 0; padding: 12px 16px; color: var(--sub); font-size: var(--fs-md); }
+.limit-row small { color: var(--sub); font-size: var(--fs-sm); }
+.limit-none { margin: 0; padding: 4px 16px 6px; color: var(--sub); font-size: var(--fs-md); }
 .limit-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); padding: 8px 4px; border: 0; background: none; color: var(--sub); font-size: var(--fs-md); text-align: left; }
 .limit-note.warn { color: var(--warn-ink); }
 .limit-note.full { color: var(--danger-ink); }

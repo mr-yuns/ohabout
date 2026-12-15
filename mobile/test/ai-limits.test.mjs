@@ -84,8 +84,19 @@ test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼�
     assert.match(none, /<span class="limit-one">사용 한도<\/span>/, '값이 하나도 없으면 이름만(누르면 시트에서 까닭)');
     assert.equal(h(React.createElement(LimitNote, { data: more, ai: 'kiro' })), '', '작업 화면에는 그리지 않음');
     assert.equal(h(React.createElement(LimitNote, { data: null, ai: 'claude' })), '');
-    // 시트는 닫혀 있으면 그리지 않음(열린 모양은 앱에서 확인)
+    // 시트는 닫혀 있으면 그리지 않음
     assert.doesNotMatch(h(React.createElement(LimitSheet, { open: false, onClose() {}, data: data() })), /한도/);
+    // 열린 시트(Claude·Codex 앱의 사용량 화면 모양, 2026-12-15 소유자 피드백): 플랫폼 머리(아이콘 · 이름) 아래 "5시간 한도 ··· 42%" + 막대,
+    // 퍼센트는 줄 오른쪽 끝에 숫자만("42% 사용" 아님), 머리에 ↻ 아이콘(글 "새로고침" 단추 없음)
+    const sheet = h(React.createElement(LimitSheet, { open: true, onClose() {}, data: more, onRefresh: async () => {} }));
+    assert.match(sheet, /class="limit-group-head"><span class="agent-icon">[\s\S]*?<span>Claude Code<\/span>/);
+    assert.match(sheet, /<span class="limit-row-head"><span>5시간 한도<\/span><b>42%<\/b><\/span><span class="limit-bar ok"/);
+    assert.match(sheet, /<span class="limit-row-head"><span>5시간 한도<\/span><b>85%<\/b><\/span><span class="limit-bar warn"/);
+    assert.doesNotMatch(sheet, /% 사용</);
+    assert.match(sheet, /class="limit-refresh" aria-label="사용량 새로고침"/);
+    assert.doesNotMatch(sheet, />새로고침</);
+    assert.match(sheet, /<p class="limit-none">이 플랫폼은 남은 한도를 볼 수 없어요\.<\/p>/);
+    assert.doesNotMatch(h(React.createElement(LimitSheet, { open: true, onClose() {}, data: more })), /limit-refresh/, '다시 읽을 수 없으면 ↻ 도 없음');
   } finally { await server.close(); }
 });
 
@@ -95,11 +106,11 @@ test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·�
   // 에이전트 탭을 아래로 당기면 작업 목록과 함께 사용 한도도 모두 다시 읽어요(폰은 단추 없음)
   assert.match(src('src/ui/HomeAi.jsx'), /Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\), approvals\.refresh\?\.\(\)\]\)/);
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} onRefresh=\{refreshLimits\} \/>/);
-  // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음)
-  assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} onPull=\{onRefresh\}>/);
+  // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음). 시트 머리에는 ↻ 아이콘도(당기기가 닫기 손짓과 겹침)
+  assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} head=\{head\} onPull=\{onRefresh\}>/);
+  assert.match(src('src/ui/AiLimits.jsx'), /\{busy \? <i className="spin icon-spin" aria-hidden="true"><Icon\.Refresh size=\{18\} \/><\/i> : <Icon\.Refresh size=\{18\} \/>\}/, '받는 동안 아이콘이 돌아요');
   assert.match(src('src/ui/parts.jsx'), /const behind = !!sheet && !sheet\.contains\(e\.currentTarget\);/);
   assert.match(src('src/ui/AiParts.jsx'), /useLimitsRefresh\(room, mac\?\.sid \|\| '', !!mac && !off\)/);
-  assert.doesNotMatch(src('src/ui/AiLimits.jsx'), /limit-refresh|limitsRefresh/);
   assert.match(src('src/ui/AiLimits.jsx'), /remote\.limits\(true\)/);
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote data=\{limits\} ai=\{connection\}/);
   assert.match(src('src/ui/AiParts.jsx'), /<LimitNote data=\{limits\} ai=\{ai\}/);
