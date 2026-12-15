@@ -29,7 +29,7 @@ before(async () => {
   const ios = { platform: 'ios', send: async (m) => { pushes.push(m); return { status: 'ok' }; }, sendBadge: async () => ({ status: 'ok' }), close() {} };
   srv = createRoomServer({
     dbPath: join(dir, 'rooms.db'), rateLimit: false, allowedDomain: 'example.com', serviceBots: true, svcConnectors: true, requestLog: 'off',
-    publicUrl: 'https://ohabout.example.com', svcProviders: [fake], clock: () => now, svcTickMs: 3600e3, push: { ios, android: null }, pushDeferMs: 50,
+    publicUrl: 'https://ohabout.example.com', svcProviders: [fake], clock: () => now, svcTickMs: 3600e3, push: { ios, android: null }, pushDeferMs: 50, svcPhonePush: true, // 폰 알림 묶음을 보려고 켜요(기본은 꺼짐)
   });
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${srv.server.address().port}`;

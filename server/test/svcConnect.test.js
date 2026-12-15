@@ -59,7 +59,7 @@ before(async () => {
   const svcFetch = async (url) => ({ ok: true, status: 200, json: async () => ({ app: 'ohabout', serverId: srv.db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get().value, url }) });
   srv = createRoomServer({
     dbPath: join(dir, 'rooms.db'), rateLimit: false, allowedDomain: 'example.com,gone.test', serviceBots: true, svcConnectors: true, requestLog: 'all',
-    publicUrl: 'https://ohabout.example.com', svcProviders: [fake, manual, serverApp], svcFetch, clock: () => now, push: pushF.senders,
+    publicUrl: 'https://ohabout.example.com', svcProviders: [fake, manual, serverApp], svcFetch, clock: () => now, push: pushF.senders, svcPhonePush: true, // 외부 요청 폰 푸시 묶음을 보려고 켜요(기본은 꺼짐)
   });
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${srv.server.address().port}`;

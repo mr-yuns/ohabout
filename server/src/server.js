@@ -706,7 +706,9 @@ export function createRoomServer({
   // badgeGapMs: 읽음으로 바뀐 앱 아이콘 배지를 한 사람에게 보내는 최소 간격(그사이 바뀐 것은 모아 마지막 값 하나만 보냄).
   appOrigins = DEFAULT_APP_ORIGINS, presenceAwayMs = 3000, presencePerMin = 6, push = null, pushRetryMs = [5e3, 30e3, 120e3], pushDeferMs = 120e3, badgeGapMs = 2e3,
   // serviceBots: 서비스 봇 v2(server/src/svcBots.js) 기능 표지(운영 설정 ROOM_SERVICE_BOTS, 기본 꺼짐). svcTickMs: 대기열 정리 간격.
-  serviceBots = false, svcTickMs = 30e3,
+  // svcPhonePush: 서비스 봇 알림(svc_*)을 폰 푸시로도 보낼지. 지금은 꺼 둬요(소유자 결정 D2: 폰에는 서비스 봇이 없고 확인은 Mac에서 해요).
+  //   폰의 서비스 봇을 다시 열면 이 기본값만 true 로 바꾸면 돼요. Mac 알림(소켓)은 이 값과 관계없이 그대로 가요.
+  serviceBots = false, svcTickMs = 30e3, svcPhonePush = false,
   // 로그인 없는 받기 주소(/hooks/…)의 서비스 거부 막기(보안 검토 7번): IP 마다 동시에 받는 수, 본문을 다 받는 시간(넘으면 연결을 끊음)
   svcHookPerIp = 4, svcHookBodyMs = 10e3,
   // svcConnectors: 서비스 봇 외부 연결 바탕(svcConnect.js, 운영 ROOM_SVC_CONNECTORS, 기본 꺼짐. serviceBots 도 켜져 있어야 해요).
@@ -2011,7 +2013,7 @@ export function createRoomServer({
     const pref = data.roomId ? q.pref.get(userId, data.roomId) : null;
     const muted = !!pref?.muted;
     const text = JSON.stringify({ type: 'notify', kind, ...data, ...(muted ? { muted: true } : {}), ...(pref?.muted && pref?.mute_off ? { muteOff: true } : {}) });
-    // 외부 확인 요청은 Mac 최근 알림에 쌓고, 폰은 푸시를 받아 봇 화면을 열어요.
+    // 외부 확인 요청은 Mac 최근 알림에만 쌓아요(폰 소켓에는 보내지 않고, 폰 푸시는 svcPhonePush 가 켜졌을 때만).
     for (const ws of sockets.get(userId) || []) if (live(ws) && (kind !== 'svc_ext_ask' || !ws.mobile)) wsSend(ws, text);
     queuePush(userId, kind, data);
   }
@@ -2074,13 +2076,14 @@ export function createRoomServer({
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
-      // 서비스 봇 알림: 폰이 누르면 그 봇 자세히·승인 시트로 가요(mobile/src/ui/pushRoute.js)
+      // 서비스 봇 알림(svcPhonePush 가 켜졌을 때만 폰으로): 지금 폰은 roomId 가 있으면 그 방, 없으면 홈을 열어요(mobile/src/ui/pushRoute.js)
       ...(Number.isSafeInteger(data.botId) ? { botId: data.botId } : {}), ...(Number.isSafeInteger(data.runId) ? { runId: data.runId } : {}) };
     return { title, body, hiddenBody: i18nFor(lang).t('push.hidden'), badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : '' };
   }
   // 알림을 보낼지 정해 보냅니다. 트랜잭션 안에서 불리면 커밋한 뒤에(되돌린 변경을 알리지 않게), 요청 처리가 끝난 다음 차례에 합니다.
   function queuePush(userId, kind, data) {
     if (!pushOn) return;
+    if (!svcPhonePush && String(kind).startsWith('svc_')) return; // 서비스 봇 알림은 폰으로 보내지 않음(위 svcPhonePush)
     afterCommit(() => later(() => pushNow(userId, kind, data, false), 0));
   }
   function pushNow(userId, kind, data, deferred) {
