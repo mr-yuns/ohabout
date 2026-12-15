@@ -1816,6 +1816,7 @@ function Org({ org, meId, appAdmin = false, onOrgRefresh, onToast, onNewSpace })
               ))}
             </ul>
           )}
+          {companies && companies.length > 0 && <p className="hint">{t('settings.org.companiesNote')}</p>}
         </div>
       )}
     </>

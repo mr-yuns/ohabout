@@ -493,6 +493,7 @@ export default {
     methodFor: '{domain} 가입 방식',
     companies: '회사 목록',
     noCompanies: '아직 회사가 없어요.',
+    companiesNote: '이메일 도메인으로 묶은 대략적인 숫자예요. Gmail·네이버 같은 공개 이메일은 넣지 않아요.',
     companySub: (p) => [`구성원 ${p.members}명`, p.admin ? `회사 관리자 ${p.admin}` : '회사 관리자 없음', p.pending ? `가입 신청 ${p.pending}` : ''].filter(Boolean).join(' · '),
   },
   group: {

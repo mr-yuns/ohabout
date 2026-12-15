@@ -494,6 +494,7 @@ export default {
     methodFor: 'Sign-up for {domain}',
     companies: 'Companies',
     noCompanies: 'No companies yet.',
+    companiesNote: 'Approximate counts grouped by email domain. Public email such as Gmail or Naver is not included.',
     companySub: (p, h) => [h.plural(p.members, { one: '# member', other: '# members' }), p.admin ? `Company admin ${p.admin}` : 'No company admin', p.pending ? h.plural(p.pending, { one: '# sign-up request', other: '# sign-up requests' }) : ''].filter(Boolean).join(' · '),
   },
   group: {

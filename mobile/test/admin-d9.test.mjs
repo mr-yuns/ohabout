@@ -24,6 +24,9 @@ test('회사: 가입 신청·가입 방식·사람 묶음이 없고, 앱 관리�
   assert.match(page, /appAdmin \? room\.api\('GET', '\/api\/admin\/users'\) : null/);
   assert.match(page, /setCompanies\(companiesOf\(u\.users \|\| \[\]\)\)/);
   assert.match(page, /data-company=\{c\.domain\}/);
+  // 가입 신청이 있으면 도메인 아래 대기 수, 목록 아래에 이메일 도메인으로 묶은 대략적인 수라는 안내
+  assert.match(page, /\{c\.pending \? <span className="nav-sub">\{t\('settings\.users\.waiting', \{ n: c\.pending \}\)\}<\/span> : null\}/);
+  assert.match(page, /footer=\{companies\.length \? t\('settings\.org\.companiesNote'\) : null\}/);
 });
 
 test('설정 목록·알림 화면: 사용자 관리 줄은 앱 관리자와 회사 관리자, 배지는 두 대기 수의 합. 알림의 관리 줄도 사용자 관리로', () => {

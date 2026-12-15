@@ -20,8 +20,12 @@ export const isPublicDomain = (domain) => PUBLIC_EMAIL_DOMAINS.includes(String(d
 /** 회사가 있는 사람인지(서버가 알려 준 회사 정보 기준). 모르면(옛 서버·읽기 전) false. */
 export const hasOrg = (org) => !!org && !!org.domain && org.isPublic !== true;
 
-/** 사용자 줄의 회사: 공개 메일이 아닌 메일 도메인(없으면 ''). 서버가 더한 공개 도메인은 모를 수 있어 보여 주는 데만 써요. */
-export const companyOf = (u) => (u?.domain && !isPublicDomain(u.domain) ? String(u.domain).toLowerCase() : '');
+/** 사용자 줄의 회사: 공개 메일(gmail·naver 등)이 아닌 메일 도메인(없으면 ''). 서버가 domain 을 안 주면 메일 주소에서 읽어요.
+ *  서버가 더한 공개 도메인은 모를 수 있어 보여 주는 데만 써요. */
+export const companyOf = (u) => {
+  const domain = String(u?.domain || domainOf(u?.email)).toLowerCase();
+  return domain && !isPublicDomain(domain) ? domain : '';
+};
 
 /** 왼쪽 막대의 가입 신청 단추 수: 내가 승인할 수 있는 대기만(앱 관리자는 앱 대기, 회사 관리자는 회사 대기). 0이면 단추를 숨겨요. */
 export function approvalCount(user, pendingUsers = 0, orgPending = 0) {
@@ -43,7 +47,7 @@ export function signupRequests(appUsers = [], orgUsers = []) {
 }
 
 /**
- * 설정 › 회사(앱 관리자): 서버에 있는 회사(공개 메일이 아닌 메일 도메인) 목록. 사용자 목록에서 셉니다.
+ * 설정 › 회사(앱 관리자): 서버에 있는 회사(공개 메일이 아닌 메일 도메인) 목록. 사용자 목록을 메일 도메인으로 묶어 세요(대략적인 수).
  * members: 사용 중인 계정 수 · pending: 가입 신청 수 · admin: 대표 회사 관리자 이름(없으면 '').
  */
 export function companiesOf(users = []) {

@@ -1083,11 +1083,11 @@ export function OrgPage({ room, user, toast, onBack }) {
             danger={false} confirm={t('account.login.apply')} onConfirm={async () => { await setOnly(askOnly); setAskOnly(null); }} onError={(e) => toast(errorText(e), 'bad')} />
         </>
       ) : org && !appAdmin ? <Section><InfoRow icon="Building" tone="t2" title={t('mobile.me.orgNone')} sub={t('mobile.me.orgPublic', { domain: org.domain })} /></Section> : null}
-      {/* 앱 관리자: 회사 목록(보기만). 한 줄에 도메인과 구성원 수 */}
+      {/* 앱 관리자: 회사 목록(보기만). 한 줄에 도메인과 구성원 수(가입 신청이 있으면 도메인 아래 대기 수), 목록 아래 대략적인 수라는 안내 */}
       {appAdmin && companies ? (
-        <Section title={t('settings.org.companies')} className="org-companies">
+        <Section title={t('settings.org.companies')} className="org-companies" footer={companies.length ? t('settings.org.companiesNote') : null}>
           {companies.length ? companies.map((c) => (
-            <div key={c.domain} className="nav-row info-row kv" data-company={c.domain}><span className="nav-text"><span className="nav-title">{c.domain}</span></span><span className="nav-value">{t('mobile.me.orgMembers', { n: c.members })}</span></div>
+            <div key={c.domain} className="nav-row info-row kv" data-company={c.domain}><span className="nav-text"><span className="nav-title">{c.domain}</span>{c.pending ? <span className="nav-sub">{t('settings.users.waiting', { n: c.pending })}</span> : null}</span><span className="nav-value">{t('mobile.me.orgMembers', { n: c.members })}</span></div>
           )) : <p className="section-empty">{t('settings.org.noCompanies')}</p>}
         </Section>
       ) : null}
