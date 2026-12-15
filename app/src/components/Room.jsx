@@ -898,12 +898,11 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
           {items.length === 0 && !snap.hasMore && (me && hiddenHistory(snap, info) ? (
             <EmptyState title={t('chat.room.olderGone')} />
           ) : (
-            // 빈 채널(소유자 결정 MX-P05): [첫 메시지 쓰기](입력칸으로) · [사람 초대](채널만). 보관한 방·들어가지 않은 방은 안내만
+            // 빈 채널: [사람 초대](채널만) 하나. 첫 메시지는 바로 아래 입력칸에 쓰면 돼서 따로 단추를 두지 않아요(P2). 보관한 방·들어가지 않은 방은 안내만
             <EmptyState icon={<Icon.Chat size={22} />} title={emptyRoomText({ me }).title}
-              action={me && !room.archived && (
+              action={me && !room.archived && !room.dm && (
                 <div className="empty-actions">
-                  <button type="button" className="btn primary" onClick={(e) => e.currentTarget.closest('.main')?.querySelector('.composer-input')?.focus()}><Icon.Compose size={14} />{t('chat.room.firstMessage')}</button>
-                  {!room.dm && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}><Icon.PersonAdd size={14} />{t('chat.room.invite')}</button>}
+                  <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}><Icon.PersonAdd size={14} />{t('chat.room.invite')}</button>
                 </div>
               )}>{me && !room.archived ? t('chat.room.emptyHint') : null}</EmptyState>
           ))}
