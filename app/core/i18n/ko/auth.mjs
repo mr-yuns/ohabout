@@ -180,6 +180,8 @@ export default {
     forgotNote: '이 서버는 이메일로 비밀번호를 다시 정하지 않아요. 앱 관리자에게 임시 비밀번호를 부탁해 주세요.',
     lockedTitle: '로그인 시도가 많아 잠시 막았어요',
     lockedSub: '잠시 기다린 뒤 다시 시도해 주세요.',
+    // 사용이 중지된 계정 오류 아래 바로 가기: 공식 웹 페이지의 문의하기(/support)를 브라우저로 열어요
+    contact: '문의하기',
     loggingIn: '로그인하는 중',
     retryIn: '{time} 뒤에 다시 시도할 수 있어요',
     login: '로그인',

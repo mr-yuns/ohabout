@@ -451,6 +451,8 @@
 
 /* WP4: 로그인 화면 정리(U-063·U-069·U-071·U-072) */
 .au-err .au-retry { margin-left: auto; flex: none; }
+/* 사용이 중지된 계정 오류 아래 [문의하기 ↗](오류 글 바로 아래 한 줄, 링크 모양) */
+.au-err .au-contact { display: flex; align-items: center; gap: 4px; width: fit-content; margin: 4px 0 0; }
 .au-resendrow { display: flex; justify-content: flex-end; margin-top: 6px; }
 .au-nodevice { margin-bottom: 2px; }
 .au-scroll > .au-links { margin-top: 16px; }

@@ -165,3 +165,18 @@ test('서버에 닿지 않을 때: 회사 VPN 없이 인터넷 연결·서버 �
   }
   assert.match(draw('ko', m.ConnectScreen, { serverUrl: 'https://example.test', tries: 1, onRetry() {}, onOtherAccount() {} }), /네트워크 연결을 확인해 주세요\./);
 });
+
+test('사용이 중지된 계정 오류 아래에만 [문의하기 ↗]: 공식 웹 페이지의 /support 를 openExternal 로(Mac·폰)', () => {
+  const auth = fs.readFileSync(src('components/Auth.jsx'), 'utf8');
+  assert.match(auth, /<Lines text=\{error\.message\} \/>\{error\.code === 'disabled' && <ContactLink \/>\}<\/Err>/);
+  assert.match(auth, /function ContactLink\(\) \{[^]*?externalLinkProps\(PUBLIC_SITE_ORIGIN \+ SUPPORT_PATH, \(url\) => window\.room\.openExternal\(url\)\)[^]*?t\('auth\.login\.contact'\)/);
+  assert.equal((auth.match(/<ContactLink \/>/g) || []).length, 1, '다른 오류에는 없음');
+  const parts = fs.readFileSync(src('components/authParts.jsx'), 'utf8');
+  assert.match(parts, /export const SUPPORT_PATH = '\/support';/);
+  const site = fs.readFileSync(new URL('../../server/src/ohabout-site/routes.mjs', import.meta.url), 'utf8');
+  assert.match(site, /\['support', '\/support'\]/, '공식 사이트의 문의하기 주소와 같음');
+  const phone = fs.readFileSync(new URL('../../mobile/src/ui/Auth.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /setContactFor\(err\?\.code === 'disabled' \? errorText\(err\) : ''\)/);
+  assert.match(phone, /\{contactFor && contactFor === problem \? <button type="button" className="m-link m-contact" onClick=\{\(\) => \{ haptic\('tap'\); window\.room\.openExternal\(PUBLIC_SITE_ORIGIN \+ SUPPORT_PATH\); \}\}>\{t\('auth\.login\.contact'\)\}/);
+  m.setLocale('ko');
+});

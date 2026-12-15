@@ -2,7 +2,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Aurora, Busy, CodeInput, ConfirmSheet, GlassPanel, errorText, haptic, usePull } from './parts.jsx';
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
-import { Ico, Match, Meter, Steps } from '@app/components/authParts.jsx';
+import { Ico, Match, Meter, Steps, SUPPORT_PATH } from '@app/components/authParts.jsx';
+import { PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
 import { useT } from '@app/lib/i18n.jsx';
 import { SIGNUP_CODE_RESEND_SEC, domainOf } from '@app/lib/org.js';
 import { clock } from '@app/lib/format.js';
@@ -306,6 +307,8 @@ function Login({ room, email, setEmail, problem, setProblem, onForgot, onPending
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState(false);
   const [retry, setRetry] = useState(false); // 서버에 닿지 못한 오류: [다시 시도]
+  // 사용이 중지된 계정 오류 글(Mac 과 같음): 그 글이 보이는 동안만 아래에 [문의하기 ↗](공식 웹 페이지의 문의하기, 브라우저로)
+  const [contactFor, setContactFor] = useState('');
   // 로그인 시도가 많아 막힘(Mac 로그인과 같음): 서버가 알려 준 남은 초로 막대와 [m:ss 뒤에 다시 시도] 단추를 그려요. 그 이메일에만 해당해요.
   const [locked, setLocked] = useState(null); // { until, span, email }
   const lockLeft = useCountdown(locked?.until || 0);
@@ -327,7 +330,7 @@ function Login({ room, email, setEmail, problem, setProblem, onForgot, onPending
       if (err?.code === 'pending') onPending({ email: email.trim(), password, approvalBy: err.detail?.approvalBy, orgAdminCandidate: err.detail?.orgAdminCandidate === true });
       else if (err?.code === 'must_change') onReset(password);
       else if (err?.code === 'locked' && Number(err.detail?.retryAfter) > 0) { const span = Number(err.detail.retryAfter) * 1000; setProblem(''); setLocked({ until: Date.now() + span, span, email: email.trim().toLowerCase() }); }
-      else { setProblem(errorText(err)); setRetry(RETRYABLE.includes(err?.code)); setBad(!RETRYABLE.includes(err?.code)); }
+      else { setProblem(errorText(err)); setContactFor(err?.code === 'disabled' ? errorText(err) : ''); setRetry(RETRYABLE.includes(err?.code)); setBad(!RETRYABLE.includes(err?.code)); }
     } finally {
       setBusy(false);
     }
@@ -345,7 +348,8 @@ function Login({ room, email, setEmail, problem, setProblem, onForgot, onPending
             <div className="drain"><i style={{ width: `${Math.max(0, Math.min(100, ((locked.until - Date.now()) / locked.span) * 100))}%` }} /></div></div>
         </div>
       ) : null}
-      {problem ? <Err onRetry={retry && !busy ? () => submit({ preventDefault() {} }) : undefined}>{problem}</Err> : null}
+      {problem ? <Err onRetry={retry && !busy ? () => submit({ preventDefault() {} }) : undefined}>{problem}
+        {contactFor && contactFor === problem ? <button type="button" className="m-link m-contact" onClick={() => { haptic('tap'); window.room.openExternal(PUBLIC_SITE_ORIGIN + SUPPORT_PATH); }}>{t('auth.login.contact')}<Ico n="out" s={14} /></button> : null}</Err> : null}
       <Go busy={busy} busyText={t('auth.login.loggingIn')} disabled={busy || !!locked}>{locked ? t('auth.login.retryIn', { time: `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, '0')}` }) : t('auth.login.login')}</Go>
       {busy ? <p className="m-note" role="status" style={{ textAlign: 'center', margin: '-4px 0 0' }}>{t('mobile.auth.loginSlow')}</p> : null}
       {signup}

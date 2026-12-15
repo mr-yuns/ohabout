@@ -146,6 +146,9 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 /* WP4: 로그인 화면 정리(U-063·U-067·U-069·U-071·U-072) */
 .m-err .grow { flex: 1; min-width: 0; }
 .m-err .m-retry { flex: none; font-weight: 600; }
+/* 사용이 중지된 계정 오류 아래 [문의하기 ↗](Mac .au-contact): 오류 글 바로 아래 한 줄 */
+.m-err .m-contact { display: flex; width: fit-content; gap: 4px; align-items: center; min-height: 36px; font-size: var(--fs-sub); position: relative; }
+.m-err .m-contact::after { inset: -4px; left: -4px; width: auto; transform: none; } /* 보이는 높이 36, 누르는 칸 44 */
 .m-pullwrap { overflow-y: auto; }
 .m-checking { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 22px; }
 .m-nodevice { margin: 0 0 8px; }

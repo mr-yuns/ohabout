@@ -28,8 +28,12 @@ const PATH = {
   "laptop": "M5 5h14v10H5zM2 19h20",
   "alert": "M12 3l10 18H2L12 3zM12 10v4.5M12 17.5h.01",
   "device": "M4 5h16v11H4zM9 20h6M12 16v4",
-  "at": "M12 16a4 4 0 100-8 4 4 0 000 8zM16 8v5.5a2.5 2.5 0 005 0V12a9 9 0 10-3.6 7.2"
+  "at": "M12 16a4 4 0 100-8 4 4 0 000 8zM16 8v5.5a2.5 2.5 0 005 0V12a9 9 0 10-3.6 7.2",
+  "out": "M14 5h5v5M19 5l-8 8M11 5H7a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4"
 };
+
+/** 사용이 중지된 계정 오류 아래의 [문의하기 ↗]가 여는 곳: 공식 웹 페이지의 문의하기(사이트 바닥글 '문의하기'와 같은 /support) */
+export const SUPPORT_PATH = '/support';
 
 export function Ico({ n, s = 16 }) {
   return <svg className="i" width={s} height={s} viewBox="0 0 24 24" aria-hidden="true"><path d={PATH[n]} /></svg>;

@@ -11,7 +11,7 @@ import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { domainOf, SIGNUP_CODE_RESEND_SEC, signupCodeError } from '../lib/org.js';
 import { checkWaiting } from '../lib/authWait.js';
-import { Ico, Mark, Meter, Match, StepBar, Steps } from './authParts.jsx';
+import { Ico, Mark, Meter, Match, StepBar, Steps, SUPPORT_PATH } from './authParts.jsx';
 import '../auth.css';
 
 const PAGES = [['/support', 'support'], ['/privacy', 'privacy'], ['/terms', 'terms']]; // 이름표는 auth.page.<이름> 키
@@ -38,6 +38,11 @@ function Note({ tone = 'info', icon = 'info', children, onClose }) {
 function Err({ children, id, onRetry }) {
   const { t } = useT();
   return <div className="au-err" role="alert" id={id}><Ico n="alert" s={14} /><span>{children}</span>{onRetry && <button type="button" className="au-link sm au-retry" onClick={onRetry}>{t('common.retry')}</button>}</div>;
+}
+// 사용이 중지된 계정 오류 아래 [문의하기 ↗]: 공식 웹 페이지의 문의하기를 브라우저로(아래 링크 줄과 같은 안전한 openExternal)
+function ContactLink() {
+  const { t } = useT();
+  return <a className="au-link sm au-contact" {...externalLinkProps(PUBLIC_SITE_ORIGIN + SUPPORT_PATH, (url) => window.room.openExternal(url))}>{t('auth.login.contact')}<Ico n="out" s={12} /></a>;
 }
 // 서버에 닿지 못한 오류는 [다시 시도]로 같은 요청을 한 번 더 보낼 수 있어요.
 const RETRYABLE = ['offline', 'server_busy', 'not_room_server'];
@@ -729,7 +734,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
                   <div className="au-drain"><span className="au-drainbar" style={{ '--p': `${Math.max(0, Math.min(100, ((locked.until - now) / locked.span) * 100))}%` }} /></div></div>
               </div>
             )}
-            {error && <Err onRetry={!signup && RETRYABLE.includes(error.code) ? () => submit({ preventDefault() {} }) : undefined}><Lines text={error.message} /></Err>}
+            {error && <Err onRetry={!signup && RETRYABLE.includes(error.code) ? () => submit({ preventDefault() {} }) : undefined}><Lines text={error.message} />{error.code === 'disabled' && <ContactLink />}</Err>}
             <Go busy={busy || sending} busyText={signup ? (needCode ? t('auth.recovery.sending') : t('auth.login.signingUp')) : t('auth.login.loggingIn')} enter={!signup && !locked} disabled={!!locked && !signup}>
               {signup ? (needCode ? t('auth.getCode') : signupAction) : locked ? (() => { const s = Math.max(0, Math.ceil((locked.until - now) / 1000)); return t('auth.login.retryIn', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); })() : t('auth.login.login')}
             </Go>

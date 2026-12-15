@@ -178,6 +178,7 @@ export default {
     forgotNote: "This server doesn't reset passwords by email. Ask the app admin for a temporary password.",
     lockedTitle: 'Account locked',
     lockedSub: 'Please wait a little, then try again.',
+    contact: 'Contact us',
     loggingIn: 'Signing in',
     retryIn: 'You can try again in {time}',
     login: 'Sign in',
