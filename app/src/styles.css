@@ -1177,7 +1177,14 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .room-invitees { display: grid; gap: 4px; padding: 0; margin: 0 0 6px; list-style: none; }
 .room-invitees li { display: grid; grid-template-columns: auto minmax(4ch, 1fr) minmax(8ch, 2fr) auto; gap: 8px; align-items: center; }
 .room-invitees .member-name { overflow-wrap: anywhere; }
-.invite-person-action { display: flex; align-items: center; gap: 6px; max-width: 50%; }
+/* 고를 수 있는 사람 줄(채널 초대): 줄 전체가 단추, 고른 줄은 칠하고 ✓. 아래에 역할 칸 + [사람 초대] 하나 */
+.user-list .user-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; margin: -8px -6px; padding: 8px 6px; border: 0; border-radius: var(--r-ctl); background: transparent; color: inherit; text-align: left; }
+.user-list .user-pick:hover { background: var(--hover); }
+.user-list li.on .user-pick { background: var(--active); }
+.user-list .user-pick > svg { flex: none; margin-left: auto; color: var(--accent-ink); }
+.invite-pick-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.invite-pick-foot .role-combo { flex: 1; min-width: 0; }
+.invite-pick-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 500; }
 .input.room-role-input { min-width: 0; height: var(--h-sm); font-size: var(--fs-meta); }
 .people-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* 사람 칩·파일 칩은 링크 카드(.link-chip)와 같은 모양: 강조색 계열 바탕·테두리·글자, × 는 올리거나 포커스할 때만 진하게 */

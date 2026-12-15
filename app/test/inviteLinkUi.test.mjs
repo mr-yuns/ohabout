@@ -77,3 +77,14 @@ test('화면을 연 채 유효 기간이 지나면 이전에 발급한 링크도
   assert.match(html, /만료됨/);
   assert.doesNotMatch(html, /<button|expired-fixture/);
 });
+
+test('r3: 초대할 사람은 줄을 골라요. 역할 칸과 [사람 초대]는 목록 아래 하나씩(줄마다 두지 않음)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/dialogs/RoomDialogs.jsx', import.meta.url), 'utf8');
+  const dlg = src.slice(src.indexOf('export function InviteDialog'), src.indexOf('export function ArtifactDialog'));
+  assert.match(dlg, /<UserSearch autoFocus spaceId=\{snap\.room\.spaceId\} picked=\{picked\?\.id \?\? null\} onPick=\{pick\} canPick=/);
+  assert.equal((dlg.match(/<RoleField /g) || []).length, 1);
+  assert.equal((dlg.match(/<BusyButton /g) || []).length, 1);
+  assert.match(dlg, /\{picked && \(\n\s*<div className="invite-pick-foot">/);
+  assert.match(src, /<button type="button" className="user-pick" aria-pressed=\{picked === u\.id\} onClick=\{\(\) => onPick\(u\)\}>/);
+});

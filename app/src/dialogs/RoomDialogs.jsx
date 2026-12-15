@@ -103,7 +103,8 @@ export function ChipChoice({ value, onChange, presets, placeholder = tNow('room.
 
 // 이름·메일·직무로 사람을 찾습니다. spaceId 를 주면 그 공간 구성원 안에서만 찾습니다.
 // source 를 주면 그 주소에서 찾습니다(공간에 넣을 사람 찾기처럼 대상이 다를 때).
-export function UserSearch({ exclude = [], renderAction, placeholder = tNow('room.dlg.searchPh'), autoFocus, spaceId, source, refreshKey, emptyText = tNow('room.dlg.noInvitable'), online }) {
+// onPick 을 주면 canPick(u) 인 줄 전체가 고르는 단추예요(picked: 고른 사람 번호). 고른 뒤 할 일은 목록 아래에서(채널 초대).
+export function UserSearch({ exclude = [], renderAction = () => null, onPick = null, canPick = () => true, picked = null, placeholder = tNow('room.dlg.searchPh'), autoFocus, spaceId, source, refreshKey, emptyText = tNow('room.dlg.noInvitable'), online }) {
   const { t } = useT();
   const [q, setQ] = useState('');
   const [result, setResult] = useState(null);
@@ -130,14 +131,20 @@ export function UserSearch({ exclude = [], renderAction, placeholder = tNow('roo
       <div className="search-field"><Icon.Search size={16} /><input ref={input} autoFocus={autoFocus} value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} aria-label={t('room.dlg.searchPeople')} /></div>
       {current?.error && <ErrorLine text={failureText(t, current.error)} onRetry={() => { setAttempt(n => n + 1); input.current?.focus(); }} />}
       <ul className="user-list" aria-busy={!current}>
-        {list.map((u) => (
-          <li key={u.id}>
-            {/* 접속 중이면 다른 사람 목록(접속 중인 사람)과 같게 아바타에 점을 찍습니다. */}
+        {list.map((u) => {
+          // 접속 중이면 다른 사람 목록(접속 중인 사람)과 같게 아바타에 점을 찍습니다.
+          const who = <>
             {online ? <span className="avatar-wrap"><Avatar id={u.id} name={u.name} />{online.has(u.id) && <i className="presence" />}</span> : <Avatar id={u.id} name={u.name} />}
             <span className="member-text"><span className="member-name">{u.name}</span><span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span></span>
-            {renderAction(u)}
-          </li>
-        ))}
+          </>;
+          const pickable = !!onPick && canPick(u);
+          return (
+            <li key={u.id} className={pickable && picked === u.id ? 'on' : undefined}>
+              {pickable ? <button type="button" className="user-pick" aria-pressed={picked === u.id} onClick={() => onPick(u)}>{who}{picked === u.id && <Icon.Check size={16} />}</button> : who}
+              {renderAction(u)}
+            </li>
+          );
+        })}
         {users && list.length === 0 && <li className="user-empty">{sentenceLines(q.trim() ? (spaceId ? t('room.dlg.noResultSpace') : t('room.dlg.noResultAll')) : emptyText)}</li>}
       </ul>
       {users && users.length >= 50 && <p className="hint">{sentenceLines(t('room.dlg.tooMany'))}</p>}
@@ -369,19 +376,20 @@ export function InviteDialog({ snap, space, onClose }) {
   const [mode, setMode] = useState('people');
   const [done, setDone] = useState([]);
   const [error, setError] = useState('');
-  const [roles, setRoles] = useState({});
-  const [inviting, setInviting] = useState([]);
+  // 줄을 고르면 목록 아래에 역할 칸 하나 + [사람 초대] 하나(r3): 줄마다 칸·단추를 두지 않아요.
+  const [picked, setPicked] = useState(null);
+  const [role, setRole] = useState('');
   const memberIds = snap.members.map((m) => m.userId);
+  const pick = (u) => { setError(''); setPicked(u); setRole(''); };
   async function invite(u) {
     setError('');
-    setInviting(ids => [...ids, u.id]);
     try {
-      await window.room.api('POST', `/api/rooms/${snap.room.id}/members`, { userId: u.id, role: roleText(roles[u.id]) });
+      await window.room.api('POST', `/api/rooms/${snap.room.id}/members`, { userId: u.id, role: roleText(role) });
       setDone((d) => [...d, u.id]);
+      setPicked(null);
+      setRole('');
     } catch (e) {
       setError(e.message);
-    } finally {
-      setInviting(ids => ids.filter(id => id !== u.id));
     }
   }
   return (
@@ -392,14 +400,18 @@ export function InviteDialog({ snap, space, onClose }) {
         { value: 'link', label: t('room.dlg.modeLink') },
       ]} />
       <div hidden={mode !== 'people'}>
-        <UserSearch autoFocus spaceId={snap.room.spaceId} renderAction={(u) => (
+        <UserSearch autoFocus spaceId={snap.room.spaceId} picked={picked?.id ?? null} onPick={pick} canPick={(u) => !done.includes(u.id) && !memberIds.includes(u.id)} renderAction={(u) => (
           done.includes(u.id) ? <span className="row-note ok"><Icon.Check size={14} />{t('room.dlg.invited')}</span>
             : memberIds.includes(u.id) ? <span className="row-note">{t('room.dlg.inChannel')}</span>
-            : <div className="invite-person-action">
-                <RoleField disabled={inviting.includes(u.id)} options={roleOptions(roomStages(snap.room))} label={t('room.dlg.roleOf', { name: u.name })} value={roles[u.id] || ''} onChange={role => setRoles(cur => ({ ...cur, [u.id]: role }))} />
-                <BusyButton className="btn sm" onClick={() => invite(u)}>{t('room.dlg.inviteBtn')}</BusyButton>
-              </div>
+            : null
         )} />
+        {picked && (
+          <div className="invite-pick-foot">
+            <span className="invite-pick-name">{picked.name}</span>
+            <RoleField options={roleOptions(roomStages(snap.room))} label={t('room.dlg.roleOf', { name: picked.name })} value={role} onChange={setRole} />
+            <BusyButton className="btn sm primary" onClick={() => invite(picked)}>{t('room.dlg.inviteBtn')}</BusyButton>
+          </div>
+        )}
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
       </div>
       <div hidden={mode !== 'link'}>
