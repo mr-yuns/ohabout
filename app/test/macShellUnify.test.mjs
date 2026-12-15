@@ -158,11 +158,12 @@ test('U-022: 막대 말풍선은 오른쪽, 가입 신청 이름에 수, 읽어 
   assert.match(src('../core/i18n/ko/nav.mjs'), /approvalsLabel: '가입 신청 \{n\}',/);
 });
 
-test('U-023: 막대에 밝기 단추가 없고 내 메뉴에 내 프로필·화면 모양이 있어요', () => {
+test('U-023: 내 메뉴에 내 프로필, 화면 모양은 다시 막대 단추로(r2: 내 메뉴에는 화면 모양 없음)', () => {
   const rail = src('components/Rail.jsx');
-  assert.doesNotMatch(rail, /function ThemeButton|'theme', 'me'/);
+  assert.match(rail, /function ThemeButton/);
+  assert.match(rail, /'theme', 'me'/);
   assert.match(rail, /t\('nav\.rail\.myProfile'\)/);
-  assert.match(rail, /\{t\('nav\.rail\.look'\)\}<Icon\.Chevron open=\{lookOpen\} className="mi-chev" \/>/);
+  assert.doesNotMatch(rail, /nav\.rail\.look|lookOpen|mi-chev/);
   assert.doesNotMatch(src('App.jsx'), /onProfile=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'account', focusProfile: true \}\)\}/);
 });
 
