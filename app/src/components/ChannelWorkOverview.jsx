@@ -4,7 +4,7 @@ import { pendingDecisionQuestions } from '../lib/infoPanel.js';
 import { useT } from '../lib/i18n.jsx';
 import { roleLabel, roomStages, stageAssignees, stageLabelOf, stageRoles } from '../lib/stages.js';
 
-export default function ChannelWorkOverview({ snap, waiting, onOpen, onJump, connected = true }) {
+export default function ChannelWorkOverview({ snap, waiting, onJump, connected = true }) {
   const { t } = useT();
   const { room, members, tasks = [] } = snap;
   const stage = roomStages(room).find((item) => item.id === room.stage);
@@ -25,9 +25,8 @@ export default function ChannelWorkOverview({ snap, waiting, onOpen, onJump, con
   const active = tasks.filter((task) => !task.locked && ['doing', 'waiting'].includes(task.status));
   return (
     <section className="channel-work-overview" aria-label={t('room.info.sharedWork')}>
-      <div className="section-head"><h3>{t('room.info.sharedWork')}</h3>
-        {snap.me && !room.archived && <button type="button" className="btn sm" onClick={() => onOpen('workspace')}>{t('room.info.viewWorkArea')}</button>}
-      </div>
+      {/* 작업 공간으로 가는 단추는 두지 않아요: 옆 칸 위의 작업 공간 탭이 같은 일을 해요 */}
+      <div className="section-head"><h3>{t('room.info.sharedWork')}</h3></div>
       {stage && <p className="channel-stage"><strong>{stageLabelOf(stage, t)}</strong>
         <span>{names.length ? names.join(', ') : roles.length ? t('room.info.unfilledRoles', { roles: roles.join(', ') }) : t('room.info.allRoles')}</span>
       </p>}

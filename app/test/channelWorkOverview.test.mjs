@@ -28,11 +28,13 @@ const render = (locale, snapshot = snap) => renderToStaticMarkup(React.createEle
   React.createElement(Overview, { snap: snapshot, waiting: [{ id: 10, meta: { title: 'Which policy applies?' }, targetName: 'Riley' }], onOpen() {}, onJump() {} })));
 test('the overview shows the current stage, participating people, active work and the decision recipient', () => {
   const html = render('en');
-  for (const text of ['View my work area', 'Triage', 'Support', 'Hana', 'Check refund policy', 'Which policy applies?', 'Riley']) assert.ok(html.includes(text), text);
+  for (const text of ['Triage', 'Support', 'Hana', 'Check refund policy', 'Which policy applies?', 'Riley']) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /Old work|Hidden work|Suggest to-dos/);
-  assert.match(render('ko'), /내 작업 공간 보기/);
+  // 작업 공간으로 가는 단추는 없음: 옆 칸의 작업 공간 탭이 같은 일을 해요(같은 입구 두 개를 두지 않음)
+  assert.doesNotMatch(html, /View my work area/);
+  assert.doesNotMatch(render('ko'), /내 작업 공간 보기/);
 });
-test('vacant roles are explicit and archived channels have no work area action', () => {
+test('vacant roles are explicit', () => {
   const html = render('en', { ...snap, room: { ...snap.room, archived: true }, members: [] });
   assert.match(html, /Support · Unassigned/);
   assert.doesNotMatch(html, /View my work area/);
