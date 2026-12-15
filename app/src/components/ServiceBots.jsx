@@ -53,7 +53,6 @@ function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, to
           <div className="svc-side-empty">
             <SvcGlyph size={20} />
             <b>{t('bots.list.emptyTitle')}</b>
-            <small>{t('bots.list.emptyHint')}</small>
           </div>
         )}
         {svc.bots && bots.length > 0 && !groups.length && <div className="side-empty">{t('bots.list.noMatch')}</div>}
@@ -245,17 +244,14 @@ function Tabs({ tab, onTab, bot, svc, id }) {
   );
 }
 
-/** 봇이 없을 때 오른쪽(설계안 7.4 시안 15): 만들기 안내 + 템플릿 */
+/** 봇이 없을 때 오른쪽: 제목 + [만들기] + 템플릿만(r3 D6) */
 function EmptyDesk({ onCreate, onTemplate }) {
   const { t } = useT();
   return (
     <div className="svc-empty">
       <div className="svc-empty-hero">
         <span className="svc-empty-icon"><SvcGlyph size={26} /></span>
-        <div>
-          <h2>{t('bots.desk.title')}</h2>
-          <p>{t('bots.desk.lead')}</p>
-        </div>
+        <h2>{t('bots.desk.title')}</h2>
         <button type="button" className="btn primary" onClick={onCreate}><Icon.Plus size={14} />{t('bots.desk.fromScratch')}</button>
       </div>
       <div className="svc-empty-label">{t('bots.desk.templates')}</div>
@@ -268,10 +264,6 @@ function EmptyDesk({ onCreate, onTemplate }) {
             <span className="svc-chip"><Icon.Pause size={10} />{tpl.chip}</span>
           </button>
         ))}
-      </div>
-      <div className="svc-empty-notes">
-        <div><Icon.Laptop size={16} /><span><b>{t('bots.desk.note1.title')}</b><small>{t('bots.desk.note1.body')}</small></span></div>
-        <div><Icon.Clock size={16} /><span><b>{t('bots.desk.note2.title')}</b><small>{t('bots.desk.note2.body')}</small></span></div>
       </div>
     </div>
   );

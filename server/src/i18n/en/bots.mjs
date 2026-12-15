@@ -768,7 +768,6 @@ export default {
     new: 'New service bot',
     find: 'Search service bots',
     emptyTitle: 'No service bots yet',
-    emptyHint: 'Create one from scratch on the right, or select a template.',
     noMatch: 'No matching service bots.',
     otherMac: 'Runs on another Mac',
     menu: 'Menu for {name}',
@@ -810,17 +809,8 @@ export default {
   },
   desk: {
     title: 'Create a service bot',
-    lead: 'Just enter a name and a one-sentence purpose. After it is created, set up schedules, webhooks and where to place it by chatting with the bot.',
     fromScratch: 'Create from scratch',
     templates: 'Start from a template · its triggers are created paused',
-    note1: {
-      title: "Works on the owner's Mac with the owner's agent",
-      body: 'Bot messages are sent with your account and shown as "Service bot".',
-    },
-    note2: {
-      title: 'It waits if the Mac is off',
-      body: 'Requests wait up to 24 hours and run when the Mac turns on.',
-    },
   },
   remote: {
     lead: 'This bot runs on another Mac.',

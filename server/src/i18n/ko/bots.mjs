@@ -767,7 +767,6 @@ export default {
     new: '새 서비스 봇',
     find: '서비스 봇 검색',
     emptyTitle: '아직 서비스 봇이 없어요',
-    emptyHint: '오른쪽에서 처음부터 만들거나 템플릿을 선택해 보세요.',
     noMatch: '맞는 서비스 봇이 없어요.',
     otherMac: '다른 Mac에서 실행',
     menu: '{name} 메뉴',
@@ -809,17 +808,8 @@ export default {
   },
   desk: {
     title: '서비스 봇을 만들어 보세요',
-    lead: '이름과 한 문장 목적만 정하면 돼요. 예약·웹훅·둘 곳은 만든 뒤 봇과 대화하며 하나씩 정해요.',
     fromScratch: '처음부터 만들기',
     templates: '템플릿에서 시작하기 · 템플릿의 트리거는 멈춘 채 만들어져요',
-    note1: {
-      title: '주인 Mac에서 주인의 에이전트로 일해요',
-      body: '봇 글은 내 계정으로 잠가 올리고 ‘서비스 봇’으로 보여요.',
-    },
-    note2: {
-      title: 'Mac이 꺼져 있으면 기다려요',
-      body: '요청은 24시간 기다렸다가 Mac이 켜지면 실행돼요.',
-    },
   },
   remote: {
     lead: '다른 Mac에서 실행하는 봇이에요.',

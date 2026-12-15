@@ -64,3 +64,14 @@ test('설정 탭: 첫 묶음 제목·"봇" 카드 제목 반복 없음, 기억 �
   for (const k of ['bots.mem.noFolder', 'bots.st.purposeSub', 'bots.st.repoNote', 'bots.st.replyCheckNote']) assert.ok(ko.t(k).length <= 40, k);
   assert.equal(ko.has('bots.st.botHead'), false);
 });
+
+test('봇이 없을 때: 제목 + [만들기] + 템플릿만, 목록 두 줄 안내·설명 카드 두 장 없음(r3 D6)', () => {
+  const bots = read('src/components/ServiceBots.jsx');
+  const empty = bots.slice(bots.indexOf('function EmptyDesk('), bots.indexOf('function BotPane('));
+  assert.match(empty, /<h2>\{t\('bots\.desk\.title'\)\}<\/h2>/);
+  assert.match(empty, /bots\.desk\.fromScratch/);
+  assert.match(empty, /TEMPLATES\.map/);
+  assert.doesNotMatch(empty, /desk\.lead|desk\.note|svc-empty-notes/);
+  assert.doesNotMatch(bots, /bots\.list\.emptyHint/);
+  for (const k of ['bots.desk.lead', 'bots.desk.note1.title', 'bots.list.emptyHint']) assert.equal(createI18n('ko').has(k), false, k);
+});
