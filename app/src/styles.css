@@ -758,6 +758,7 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .mini-seg button { height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); }
 .mini-seg button.on { background: var(--seg-on); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-soft); }
 .mini-seg button:not(.on):not(:disabled):hover { color: var(--ink); }
+.mini-seg { --slide-bg: var(--seg-on); --slide-shadow: var(--shadow-soft); --slide-radius: var(--r-chip); } /* 미끄러지는 받침(SlideGroup)도 고른 칸(.on)과 같은 모양 */
 
 .mention-list { position: absolute; left: 8px; bottom: calc(100% + 6px); min-width: 230px; padding: 4px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-menu); z-index: 10; }
 .mention-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: var(--r-chip); font-size: var(--fs-ui); }
@@ -2376,14 +2377,12 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .mini-seg.fit { display: flex; width: 100%; }
 .mini-seg.fit button { flex: 1; padding: 0 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* 내 AI 설정 팝오버: 항목 간격·들여쓰기 통일, 분절 단추(칸 너비 균등·선택 표시가 미끄러짐), 추론 강도 막대 */
+/* 내 AI 설정 팝오버: 항목 간격·들여쓰기 통일, 분절 단추(칸 너비 균등·고른 칸의 흰 바탕 하나가 미끄러짐, ui/slide.css 의 .slide-thumb.fill), 추론 강도 막대 */
 .ai-opt-row { padding: 6px 8px 6px; }
 .ai-opt-row .menu-label { padding: 0 0 4px; }
 .ai-opt-row.ai-opt-line .menu-label, .effort-head .menu-label { padding: 0; }
 .ai-opt-row .mini-seg { margin: 0; }
 .mini-seg.fit { position: relative; display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); width: 100%; }
-.mini-seg.fit::before { content: ''; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n, 1)); border-radius: var(--r-chip); background: var(--seg-on); box-shadow: var(--shadow-soft); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-out), opacity var(--dur-fast); }
-.mini-seg.fit[data-none]::before { opacity: 0; }
 .mini-seg.fit button { position: relative; flex: none; width: auto; padding: 0 4px; text-align: center; font-weight: 400; transition: color var(--dur-fast); }
 .mini-seg.fit button.on { background: transparent; box-shadow: none; color: var(--ink); font-weight: 400; }
 .effort-slider { --fill-w: calc(8px + var(--fill, 0) * (100% - 16px)); }

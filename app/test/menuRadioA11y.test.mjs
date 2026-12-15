@@ -168,7 +168,9 @@ test('라디오 묶음: Seg·MiniSeg 가 공통 처리를 쓰고, 직접 만든 
   const mini = src('src/components/MiniSeg.jsx');
   assert.match(mini, /onKeyDown=\{radioKeys\}/);
   assert.match(mini, /disabled=\{o\.disabled\} title=\{o\.title\} tabIndex=\{tabAt\(k\)\}/);
-  assert.match(mini, /data-none=\{options\.some\(\(o\) => o\.value === value\) \? undefined : ''\}/);
+  // 고른 칸 바탕은 공용 SlideGroup 의 표시 하나가 미끄러짐(고른 칸이 없으면 표시가 숨음, 옛 data-none·::before 는 없음)
+  assert.match(mini, /<SlideGroup className=\{`mini-seg fit \$\{className\}`\.trim\(\)\} role="radiogroup"/);
+  assert.doesNotMatch(mini, /data-none|'--i'/);
   // 새 작업 창은 없어졌어요(2026-12-15): 플랫폼은 시작 화면의 고르기 메뉴에서 하나만 고르는 항목(menuitemradio)으로, 터미널로 여는 에이전트는 그 아래 묶음으로 골라요.
   assert.doesNotMatch(home, /name="new-chat-agent"|<fieldset>/);
   assert.match(home, /checked=\{r\.id === ai\} radio disabled=\{!r\.ok\}/);
