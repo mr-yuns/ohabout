@@ -49,10 +49,11 @@
 .room-find .room-search-more { margin: 4px calc(16px + var(--left)) 16px; }
 
 .room-find-filters { display: flex; flex: none; flex-wrap: wrap; gap: 12px 8px; align-items: center; padding: 8px calc(16px + var(--right)) 8px calc(16px + var(--left)); }
-.room-find-filters > :is(button, select) { min-height: 32px; height: 32px; max-width: 100%; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-chrome); background-color: var(--surface); color: var(--ink-2); font: 500 var(--fs-sub)/var(--lh-tight) var(--font); position: relative; } /* 켜고 끄는 거르기: Mac .choice 와 같은 모양(보이는 32) */
-.room-find-filters > button::after { content: ''; position: absolute; inset: -7px 0; } /* 누름 자리 44(테두리 1 안쪽 30 + 위아래 7) */
+.room-find-filters > :is(button, select) { min-height: 0; height: var(--h-chip); max-width: 100%; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-pill); background-color: var(--fill); color: var(--sub); font: 500 var(--fs-sub)/var(--lh-tight) var(--font); position: relative; } /* 켜고 끄는 거르기: 채널·DM 목록 거르기 칩(.chat-chip)과 같은 채운 알약(보이는 32) */
+.room-find-filters > button::after { content: ''; position: absolute; inset: -6px 0; } /* 누름 자리 44(32 + 위아래 6) */
 .room-find-filters select { width: auto; max-width: 48%; padding-right: 32px; }
-.room-find-filters button[aria-pressed=true], .room-find-filters select:has(option:checked:not([value=""])) { border-color: var(--accent); background-color: var(--accent-bg); color: var(--accent-ink); }
+.room-find-filters button[aria-pressed=true], .room-find-filters select:has(option:checked:not([value=""])) { background-color: var(--ink); color: var(--bg); font-weight: 600; } /* 켠 칩: .chat-chip.on 과 같은 진한 알약 */
+.room-find-filters select:has(option:checked:not([value=""])) { background-image: var(--chevron-on); } /* 진한 알약 위에서도 꺾쇠가 보이게 */
 
 /* 방 안 메시지 검색 빈 칸 안내(점검 PX-020) */
 .room-search-hint { display: inline-flex; align-items: flex-start; gap: 8px; color: var(--sub); text-align: left; }

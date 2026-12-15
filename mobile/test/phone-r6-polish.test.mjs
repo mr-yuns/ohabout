@@ -52,3 +52,17 @@ test('내 봇 시트: 기본 따르기 중이면 "지금"은 기본 따르기 �
   assert.match(rowOf(pinned, 'Claude'), new RegExp(`aria-checked="true"[\\s\\S]*class="bs-hint">${now}</span>`));
   assert.match(rowOf(pinned, ko('bots.core.followDefault')), /disabled/);
 });
+
+test('채널 안 메시지 찾기의 거르기 칩은 채널·DM 목록 거르기 칩과 같은 채운 알약(켜면 진한 알약)', () => {
+  const search = read('../src/ui/search.css');
+  const chip = /\n\.chat-chip \{([^}]*)\}/.exec(css)?.[1] || '';
+  for (const part of ['height: var(--h-chip);', 'border: 0;', 'border-radius: var(--r-pill);', 'background: var(--fill);', 'color: var(--sub);']) assert.ok(chip.includes(part), `.chat-chip ${part}`);
+  const f = /\n\.room-find-filters > :is\(button, select\) \{ min-height: 0;([^}]*)\}/.exec(search)?.[1] || '';
+  for (const part of ['height: var(--h-chip);', 'border: 0;', 'border-radius: var(--r-pill);', 'background-color: var(--fill);', 'color: var(--sub);']) assert.ok(f.includes(part), `거르기 칩 ${part}`);
+  assert.doesNotMatch(search, /\.room-find-filters[^{]*\{[^}]*border: 1px solid var\(--line-strong\)/, '테두리만 있는 칩 아님');
+  assert.match(css, /\.chat-chip\.on, \.chat-chip\[aria-pressed="true"\] \{ background: var\(--ink\); color: var\(--bg\); font-weight: 600;/);
+  assert.match(search, /\.room-find-filters button\[aria-pressed=true\], \.room-find-filters select:has\(option:checked:not\(\[value=""\]\)\) \{ background-color: var\(--ink\); color: var\(--bg\); font-weight: 600; \}/);
+  // 고른 보낸 사람 칩(진한 알약) 위 꺾쇠는 밝은 화면·어두운 화면 모두 보이는 색
+  assert.match(search, /select:has\(option:checked:not\(\[value=""\]\)\) \{ background-image: var\(--chevron-on\); \}/);
+  assert.equal(css.match(/\n {2}--chevron-on: url\(/g)?.length, 2, '밝게·어둡게 둘 다');
+});
