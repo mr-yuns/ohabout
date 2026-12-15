@@ -3997,7 +3997,7 @@ export default function App() {
           onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
           missed={missed && missed.roomId === snap.room.id ? missed : null} onSummarize={actions.summarize} onDismissMissed={() => setMissed(null)} onTicket={actions.ticket} onAskAi={actions.askAi}
-          linkPreview={prefs.linkPreview !== false} onRoomAction={roomAction} onThread={(m, focusReply) => openThread(m.id, null, focusReply)} onReact={actions.react} onPin={actions.pin}
+          linkPreview={prefs.linkPreview !== false} onRoomAction={roomAction} onOpenSvc={svc.enabled && !config.windowRoomId ? (botId) => openSvc({ botId, tab: 'home' }) : null} onThread={(m, focusReply) => openThread(m.id, null, focusReply)} onReact={actions.react} onPin={actions.pin}
           onOpenSource={openQuoteSource} onFocusMessage={(id) => setFocus({ messageId: id, nonce: Date.now() })}
           progress={progress[roomId]} typingStore={typingStore} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}

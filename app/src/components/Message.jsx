@@ -815,18 +815,12 @@ function ThreadLink({ m, ctx }) {
 // top: 말풍선 안 맨 위에 둘 것(오른쪽 내 답장의 원문). aside: 오른쪽에 두는 내 글이면 보낸 시각을 말풍선 바로 왼쪽에 붙입니다(답장 줄·링크 카드가 말풍선보다 넓어도 시각이 떨어지지 않게).
 /**
  * 서비스 봇 진행 카드(설계안 7.6): 본문은 실행 Mac 이 쓴 글(serviceBots/post.mjs cardText)이고, 상태는 실행(svc.run)이 더 새로우면 그것을 따라요.
- * 확인 기다림의 [허용]·[거절]은 봇 주인에게만, 그것도 그 실행을 기다리는 Mac(이 Mac)에서만 보여요(승인은 주인만, 결정 24).
+ * 확인 기다림에는 상태만 보이고 승인 단추는 없어요(r3 결정 D5: 승인은 알림 패널과 봇 홈 탭 두 곳). 봇 주인에게만 [확인하러 가기] → 그 봇의 홈 탭.
  */
 function SvcRunCard({ m, run, ctx, names, me }) {
   const { t } = useT();
   const card = cardOf(m.body, run, m.l10n);
-  const owner = m.authorId === ctx.user?.id;
-  const ask = owner ? (ctx.svc?.asks || []).find((a) => a.runId === m.meta.svcBot.run) : null;
-  const [busy, setBusy] = useState(false);
-  const answer = async (a) => {
-    setBusy(true);
-    try { if (!(await window.room.svcBotApprove(ask.id, a))) ctx.onToast?.(t('chat.msg.alreadyDone')); } catch (e) { ctx.onToast?.(e.message, null, 'error'); } finally { setBusy(false); }
-  };
+  const owner = m.authorId === ctx.user?.id && !!ctx.onOpenSvcBot;
   const state = card.state === 'plain' ? 'done' : card.state;
   return (
     <div className={`svc-runcard ${state}`}>
@@ -840,12 +834,9 @@ function SvcRunCard({ m, run, ctx, names, me }) {
         <>
           <div className="svc-runcard-h warn"><Icon.Shield size={14} /><b>{t('chat.msg.waitingOwnerOk')}</b><span className="svc-runcard-aside">{t('chat.msg.noDeadline')}</span></div>
           {card.step && <p className="svc-runcard-p">{card.step}</p>}
-          {ask && (
+          {owner && (
             <div className="svc-runcard-f">
-              <button type="button" className="btn sm primary" disabled={busy || !Number.isSafeInteger(ask.approvalId)} onClick={() => answer('once')}>{t('chat.msg.allow')}</button>
-              <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>{t('chat.msg.decline')}</button>
-              <span className="grow" />
-              <span className="svc-runcard-aside"><Icon.Eye size={12} />{t('chat.msg.onlyYou')}</span>
+              <button type="button" className="btn sm" onClick={() => ctx.onOpenSvcBot(m.meta.svcBot.id)}>{t('chat.msg.goCheck')}<Icon.Right size={11} /></button>
             </div>
           )}
         </>

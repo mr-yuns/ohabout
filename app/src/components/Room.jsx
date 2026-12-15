@@ -325,7 +325,7 @@ function followNewMessage(el, node) {
 // 채널 봇 상태를 읽는 길(Mac): 방 서버 요청과 서버 알림(lib/useRoomBot.js)
 const roomBotWays = { api: (...a) => window.room.api(...a), listen: (fn) => window.room.onEvent?.(fn) };
 
-export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, draftKey, progress, typingStore, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onSearch, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null }) {
+export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, draftKey, progress, typingStore, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onSearch, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null, onOpenSvc = null }) {
   const { t } = useT();
   const { room, members, messages, me } = snap;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
@@ -717,7 +717,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
   // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
   const latest = useRef({});
-  latest.current = { onAskAi, consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
+  latest.current = { onOpenSvc, onAskAi, consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
   // 봇 쪽(봇에게 묻기·놓친 내용 요약)은 봇 플랫폼(me.ai), 흐름·작업 공간 쪽(티켓 초안·반영 확인·다시 조사)은 작업 공간 에이전트 플랫폼(room:local 의 agentAi)으로 봐요.
   const botOn = !!me && me.ai !== 'none';
   const agentAi = agentAiOf(local?.roomId === room.id ? local : null, me);
@@ -744,6 +744,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const roomBot = useRoomBot(room.id, !!me && !room.dm, roomBotWays);
   const ctx = useMemo(() => ({
     svc: svcRoom,
+    // 서비스 봇 진행 카드의 [확인하러 가기](주인에게만): 그 봇의 홈 탭(r3 결정 D5)
+    onOpenSvcBot: onOpenSvc ? (botId) => latest.current.onOpenSvc?.(botId) : null,
     statusLine: true, // 봇 답변 대기·준비 중은 글 아래 대신 입력칸 위 상태 줄(StatusLine)에 보여요(Message.jsx MentionProgress)
     user, members, names, dupNames, canPost, roomId: room.id, roomTitle: room.title, dm: !!room.dm, linkPreview, hasAi, canInvestigate, bookmarkRefs, reminderRefs, resultTaskIds, openedAt,
     onOpenTask: id => latest.current.onFlowOpen?.(id),

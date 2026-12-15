@@ -192,14 +192,13 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
 }
 
 /**
- * 한 채널·다이렉트 메시지에 둔 서비스 봇과 진행 중인 실행(GET /api/rooms/:id/svc-bots), 이 Mac 의 확인 필요.
- * 진행 카드(Message.jsx)·멘션 후보(Composer)가 써요. 방 이벤트 svc.placed 면 다시 읽고 svc.run 이면 그 실행을 고쳐요.
- * → { bots: [{ id, name, handle, ownerId, ownerName, canAsk, state, mine, triggers }], runs: Map(실행 번호 → 실행), asks: [확인 필요] }
+ * 한 채널·다이렉트 메시지에 둔 서비스 봇과 진행 중인 실행(GET /api/rooms/:id/svc-bots).
+ * 진행 카드(Message.jsx)·멘션 후보(Composer)·머리 서비스 봇 칩이 써요. 방 이벤트 svc.placed 면 다시 읽고 svc.run 이면 그 실행을 고쳐요.
+ * → { bots: [{ id, name, handle, ownerId, ownerName, canAsk, state, mine, triggers }], runs: Map(실행 번호 → 실행) }
  */
 export function useRoomSvcBots(roomId, enabled) {
   const [bots, setBots] = useState([]);
   const [runs, setRuns] = useState(() => new Map());
-  const [asks, setAsks] = useState([]);
   useEffect(() => {
     setBots([]);
     setRuns(new Map());
@@ -211,16 +210,12 @@ export function useRoomSvcBots(roomId, enabled) {
       setRuns((m) => { const next = new Map(m); for (const x of r?.runs || []) next.set(x.id, x); return next; });
     }, () => {});
     void load();
-    room().svcBotsAsks?.().then((a) => live && setAsks(a || []), () => {});
-    const offs = [
-      room().onSvcBotsAsks?.((a) => setAsks(Array.isArray(a) ? a : [])),
-      room().onEvent?.((msg) => {
-        if (msg?.type !== 'event' || Number(msg.roomId) !== Number(roomId)) return;
-        if (msg.event === 'svc.placed') void load();
-        if (msg.event === 'svc.run' && msg.data?.id) setRuns((m) => new Map(m).set(msg.data.id, { ...(m.get(msg.data.id) || {}), ...msg.data }));
-      }),
-    ];
-    return () => { live = false; for (const off of offs) off?.(); };
+    const off = room().onEvent?.((msg) => {
+      if (msg?.type !== 'event' || Number(msg.roomId) !== Number(roomId)) return;
+      if (msg.event === 'svc.placed') void load();
+      if (msg.event === 'svc.run' && msg.data?.id) setRuns((m) => new Map(m).set(msg.data.id, { ...(m.get(msg.data.id) || {}), ...msg.data }));
+    });
+    return () => { live = false; off?.(); };
   }, [roomId, enabled]);
-  return useMemo(() => ({ bots, runs, asks }), [bots, runs, asks]);
+  return useMemo(() => ({ bots, runs }), [bots, runs]);
 }
