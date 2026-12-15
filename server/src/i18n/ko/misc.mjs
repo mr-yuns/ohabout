@@ -52,6 +52,8 @@ export default {
     switchWork: '이 작업으로 바꿔 보기',
     switchRoom: (p) => switchTo(p.kind),
     divider: '채널·다이렉트 메시지와 에이전트 작업 크기 조절',
+    onlyAgent: '여기에는 에이전트 작업만 놓을 수 있어요',
+    onlyChat: '여기에는 채널과 다이렉트 메시지만 놓을 수 있어요',
   },
   act: {
     expired: '제안이 만료됐거나 내용을 다시 확인해야 해요. [수정]에서 내용을 바꿔 올려 주세요.',

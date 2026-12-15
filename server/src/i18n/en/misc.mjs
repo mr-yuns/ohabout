@@ -51,6 +51,8 @@ export default {
     switchWork: 'Switch to this task',
     switchRoom: (p) => (p.kind === 'dm' ? 'Switch to this direct message' : p.kind === 'channel' ? 'Switch to this channel' : 'Switch to this'),
     divider: 'Resize channels/DMs and agent tasks',
+    onlyAgent: 'Only agent tasks can go here',
+    onlyChat: 'Only channels and direct messages can go here',
   },
   act: {
     expired: 'This suggestion expired or needs another look. Change it with [Edit] and post it.',

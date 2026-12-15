@@ -185,7 +185,7 @@ test('.app 바로 아래 자식 순서: 막대 → 채팅 목록 → 에이전�
   assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   // 에이전트 책상은 감싸지 않고 늘 같은 div, 숨길 때는 hidden 만
-  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\}>/);
+  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\}>/);
   // 채팅 책상은 주 창에서 늘 같은 요소(ErrorBoundary > ChatDesk)로 그리고 hidden 으로만 숨김
   assert.match(app, /const withChatDesk = \(live\) => \(config\.windowRoomId \? live : \(\n\s+<ErrorBoundary where="chat-desk"/);
   assert.match(app, /<ChatDesk strips=\{chatStrips\} spaceNameOf=\{[^}]*\}[^\n]*?online=\{connected \? online : null\} active=\{!!chatShown && !homeShown\} hidden=\{!view\.chat\}/);
@@ -239,8 +239,14 @@ test('작업 공간에 끌어 놓기: 숨은 종류의 목록 줄만 맡고, 가
   assert.match(app, /actWork\(zone === 'center' \? \{ type: 'switch', kind \} : \{ type: 'place', kind, side: zone \}\);/);
   // 둘 다 보일 때 다른 종류 책상 위: 놓을 수 없음을 알림
   const css = src('src/workspace-layout.css');
-  assert.match(css, /content: '여기에는 에이전트 작업만 놓을 수 있어요';/);
-  assert.match(css, /content: '여기에는 채널과 다이렉트 메시지만 놓을 수 있어요';/);
+  // 글은 사전에서(책상의 data-drop-note), 흰 바탕에서도 보이게 점선 막 + 떠 있는 이름표, 파란색(놓을 자리 표시)은 쓰지 않음
+  assert.match(css, /content: attr\(data-drop-note\);/);
+  assert.doesNotMatch(css, /content: '여기에는/);
+  const veil = css.slice(css.indexOf('> .chat-desk:not([hidden])::before {'), css.indexOf('> .chat-desk:not([hidden])::after {'));
+  assert.match(veil, /border: 1\.5px dashed/);
+  assert.doesNotMatch(veil, /--accent|--tray\)/);
+  assert.match(src('src/components/ChatDesk.jsx'), /<section className="chat-desk" [^>]*data-drop-note="여기에는 채널과 다이렉트 메시지만 놓을 수 있어요"/);
+  assert.match(app, /<div className="home-workarea" data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요"/);
 });
 
 test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬과 보기 단추, 바꿀 때 글자만 겹쳐 흐리고 아래 내용만 올라옴', () => {

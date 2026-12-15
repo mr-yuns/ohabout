@@ -221,7 +221,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
   });
 
   return (
-    <section className="chat-desk" aria-label={t('chat.desk.aria')} hidden={hidden || undefined}>
+    <section className="chat-desk" aria-label={t('chat.desk.aria')} data-drop-note={t('misc.work.onlyChat')} hidden={hidden || undefined}>
       {/* cover: 책상 자리를 덮는 목록 화면(스레드·북마크, App chatCover). 아래 칸은 그대로 두고 그 위에 그려요. */}
       {cover && <div className="chat-desk-cover">{cover}</div>}
       <div className="desk-content chat-desk-content" ref={content} inert={cover ? true : undefined} data-chat-drop-zone onScroll={(e) => { if (e.target === e.currentTarget) setScrollX(e.currentTarget.scrollLeft); }}>
