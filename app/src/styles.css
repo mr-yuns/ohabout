@@ -3106,7 +3106,8 @@ button.task-origin:hover { background: var(--bg-hover); }
 .set-body .set-card { padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
 .set-body .user-list.set-card { margin: 6px 0 0; padding: 4px var(--sp-4); }
 .user-list .org-add-row { min-height: 40px; } /* 설정 › 회사: 관리자 카드 맨 아래 '+ 서브 관리자 추가' 줄 */
-.org-add-row .link-btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.org-add-row .link-btn { display: inline-flex; align-items: center; gap: 8px; padding: 0; color: var(--accent-ink); font-size: var(--fs-ui); font-weight: 500; } /* 설정의 다른 [+ 더하기] 줄(.set-addline)과 같은 모양·시작선: 들여쓰기 8px 없이 줄 내용 선에 */
+.org-add-row .link-btn:hover:not(:disabled) { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 .set-body .user-group > .list-empty { margin-top: 6px; }
 .set-body .user-group > .btn { align-self: flex-start; margin-top: 8px; }
 /* 바꿀 수 없는 값: 입력칸 모양 없이 글자로(이메일, 회사 도메인, 가입 방식) */

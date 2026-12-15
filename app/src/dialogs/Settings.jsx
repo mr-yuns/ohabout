@@ -1542,7 +1542,7 @@ function Users({ me, org, focus = '', pendingUsers = 0, orgPending = 0, onOrgPen
             {/* [모두 승인](소유자 결정 MX-P02): 줄의 [승인]은 보조, 묶음 위 주 단추 하나(회사 관리자 후보와 다른 회사 관리자가 승인할 신청은 빼고 한 번 확인) */}
             {bulk.length > 1 && <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all: bulk, title: t('ui.approveAllAsk', { n: bulk.length }), confirmLabel: t('ui.approveAll') })}>{t('ui.approveAll')}</button>}</div>
           {requests.length === 0 ? <p className="hint">{t('settings.users.noPending')}</p> : (
-            <ul className="user-list flat">
+            <ul className="user-list flat set-card">
               {requests.map((u) => (
                 <li key={u.id} data-request={u.via}>
                   <Avatar id={u.id} name={u.name} />
@@ -1572,7 +1572,7 @@ function Users({ me, org, focus = '', pendingUsers = 0, orgPending = 0, onOrgPen
       {groups.filter((g) => g.list.length).map((g) => (
         <div key={g.key} className="user-group">
           <div className="mini-label">{g.label}<span className="set-countchip">{g.list.length}</span></div>
-          <ul className="user-list flat">
+          <ul className="user-list flat set-card">
             {g.list.map((u) => (
               // 오른쪽 클릭 = ⋯ 메뉴(사람 동작 목록 하나, ACTION-MAP §5)
               <li key={u.id} onContextMenu={g.key === 'active' && u.id !== me.id ? (e) => { e.preventDefault(); setRowMenu({ u, el: e.currentTarget.querySelector('.user-actions .icon-btn') || e.currentTarget }); } : undefined}>
@@ -1729,7 +1729,7 @@ function Org({ org, meId, appAdmin = false, onOrgRefresh, onToast }) {
       {/* 앱 관리자: 서버에 있는 회사 목록(보기만, 결정 D9). 회사 사람과 가입 신청은 사용자 관리에서 다뤄요. */}
       {appAdmin && (
         <div className="user-group" data-section="companies">
-          <div className="mini-label set-title">{t('settings.org.companies')}{companies?.length > 0 && <span>{companies.length}</span>}</div>
+          <div className="mini-label set-title">{t('settings.org.companies')}{companies?.length > 0 && <span className="set-countchip">{companies.length}</span>}</div>
           {error && (companies ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
           {!companies && !error && <p className="list-empty"><LoadingText /></p>}
           {companies && companies.length === 0 && <p className="hint">{t('settings.org.noCompanies')}</p>}
@@ -1787,7 +1787,7 @@ function OrgHidden({ org, meId, onOrgRefresh, onToast }) {
   );
   return (
     <div className="user-group">
-      <div className="mini-label set-title">{t('settings.org.hiddenTitle')}{hidden.length > 0 && <span>{hidden.length}</span>}</div>
+      <div className="mini-label set-title">{t('settings.org.hiddenTitle')}{hidden.length > 0 && <span className="set-countchip">{hidden.length}</span>}</div>
       <p className="hint">{t('settings.org.hiddenDesc')}</p>
       {error && <ErrorLine text={error} />}
       <ul className="user-list flat set-card">
@@ -1853,7 +1853,7 @@ function OrgScope({ org, meId, onOrgRefresh, onToast }) {
   );
   return (
     <div className="user-group" data-org-section="scope">
-      <div className="mini-label set-title">{t('settings.org.scopeTitle')}{limited.length > 0 && <span>{limited.length}</span>}</div>
+      <div className="mini-label set-title">{t('settings.org.scopeTitle')}{limited.length > 0 && <span className="set-countchip">{limited.length}</span>}</div>
       <p className="hint">{t('settings.org.scopeDesc')}</p>
       {error && <ErrorLine text={error} />}
       <ul className="user-list flat set-card">
@@ -1915,7 +1915,7 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
   }
   return (
     <div className="user-group">
-      <div className="mini-label set-title">{t('settings.org.admins')}{admins.length > 0 && <span>{admins.length}</span>}</div>
+      <div className="mini-label set-title">{t('settings.org.admins')}{admins.length > 0 && <span className="set-countchip">{admins.length}</span>}</div>
       <p className="hint">{t('settings.org.adminsDesc')}</p>
       {error && <ErrorLine text={error} />}
       {admins.length > 0 && (
@@ -2011,7 +2011,7 @@ function OrgSpaces({ onToast }) {
   }
   return (
     <div className="user-group">
-      <div className="mini-label set-title">{t('settings.org.spaces')}{list?.length > 0 && <span>{list.length}</span>}</div>
+      <div className="mini-label set-title">{t('settings.org.spaces')}{list?.length > 0 && <span className="set-countchip">{list.length}</span>}</div>
       <p className="hint">{t('settings.org.spacesDesc')}</p>
       {error && (list ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
       {!list && !error && <p className="list-empty"><LoadingText /></p>}
