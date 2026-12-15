@@ -117,7 +117,8 @@
 .set-pv-link b { display: block; font-size: var(--fs-meta); }
 .set-pv-link small { color: var(--sub); font-size: var(--fs-caption); }
 .set-pv-url { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 900px) { .set-look { grid-template-columns: minmax(0, 1fr); } .set-look-pv { position: static; } }
+/* 창이 1100px 보다 좁으면 미리보기를 아래로: 왼쪽 칸이 밝기 타일 세 칸을 같은 너비로 두고 '시스템 설정 따르기'를 한 줄에 담을 만큼 넓어져요(r7 소유자 결정, 960px 창에서 두 칸이면 타일 줄이 258px 뿐) */
+@media (max-width: 1100px) { .set-look { grid-template-columns: minmax(0, 1fr); } .set-look-pv { position: static; } }
 .set-ttiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
 .set-ttile { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 8px 8px 8px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); font-size: var(--fs-ui); text-align: center; color: var(--sub); }
 .set-ttile.set-lang { padding: 12px 8px; min-width: 0; overflow-wrap: anywhere; align-items: center; gap: 4px; } /* 언어 이름은 그 언어 글자로 길이가 달라서 줄을 바꿔요 */
@@ -326,8 +327,8 @@
 .set-linkval .set-val { color: var(--sub); font-size: var(--fs-ui); }
 /* WP4 U-088: '시스템 설정 따르기'는 언어·화면 모드 고르기에서 한 줄로 */
 .set-ttile.set-lang[data-lang="auto"] { white-space: nowrap; overflow-wrap: normal; }
-/* 화면 › 밝기 타일: 같은 너비 세 칸이면 960px 창에서 '시스템 설정 따르기'가 두 줄이 돼요. 글자 길이만큼은 칸을 잡고 남는 폭을 나눠요(테마 단추 창과 같은 방법) */
-.set-ttiles.set-modes { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+/* 화면 › 밝기 타일: 세 칸은 늘 같은 너비(r7 소유자 결정), '시스템 설정 따르기'는 한 줄. 좁은 창에서는 미리보기가 아래로 내려가 타일 줄이 왼쪽 칸 전체를 써요(위 1100px 규칙) */
+.set-ttiles.set-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .set-ttiles.set-modes .set-ttile { white-space: nowrap; }
 
 /* WP4 U-079: 워크스페이스 설정 창 — [저장] 이 감싸는 칸(이름·설명·진행 단계)을 테두리로, 구성원은 '바로 적용돼요' */

@@ -82,3 +82,13 @@ test('처음 설정 마지막 "이것만 알면 돼요" 타일: ⌘K·⌘N 단�
   for (const k of ['keyK', 'keyN', 'keyAt']) assert.match(keys, new RegExp(`t\\('onboarding\\.done\\.${k}'\\)`));
   assert.match(keys, /\['at', '@', t\('onboarding\.done\.keyAt'\)\]/);
 });
+
+test('설정 › 화면 › 밝기 타일 세 칸은 같은 너비, 좁은 창(1100px 이하)에서는 미리보기가 아래로 가서 타일 줄이 왼쪽 칸 전체를 씀', () => {
+  const css = strip(src('src/settingsPage.css'));
+  assert.match(css, /\.set-ttiles\.set-modes \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
+  assert.match(css, /\.set-ttiles\.set-modes \.set-ttile \{ white-space: nowrap; \}/);
+  assert.doesNotMatch(css, /minmax\(max-content, 1fr\)/);
+  assert.match(css, /@media \(max-width: 1100px\) \{ \.set-look \{ grid-template-columns: minmax\(0, 1fr\); \} \.set-look-pv \{ position: static; \} \}/);
+  // 글자 크기·안쪽 여백은 그대로(본문 작은 글자 이상)
+  assert.match(css, /\.set-ttile \{ border: 1px solid var\(--line\); border-radius: var\(--r-ctl\); padding: 8px 8px 8px;[^}]*font-size: var\(--fs-ui\);/);
+});
