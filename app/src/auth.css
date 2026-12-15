@@ -157,7 +157,6 @@
 .au-accpick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 40px 6px 6px; border: 0; background: transparent; border-radius: var(--r-ctl); text-align: left;  }
 .au-accpick:active { transform: scale(.985); }
 .au-accpick .grow { flex: 1; min-width: 0; line-height: var(--lh-ui); } .au-accpick b { display: block; font-weight: 500; font-size: var(--fs-ui); } .au-accpick small { display: block; color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.au-gohint { display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-meta); opacity: 0; transform: translateX(-4px);  white-space: nowrap; } .au-acc:hover .au-gohint, .au-gohint.on { opacity: 1; transform: none; } .au-gohint .spin { width: 11px; height: 11px; margin-right: 4px; }
 .au-accx { transform: translateY(-50%); position: absolute; right: 6px; top: 50%;  opacity: 0;  } .au-acc:hover .au-accx, .au-accx:focus-visible { opacity: 1; } .au-accx:hover { color: var(--danger); }
 .au-acc.big .au-accpick { padding: 9px 44px 9px 10px; } .au-acc.cur { background: var(--accent-bg); } .au-acc.cur .au-accpick { padding-right: 10px; }
 .au-acc .pill { flex: none; } .au-curp { background: var(--accent-soft); color: var(--accent-ink); } .au-acc.big .pill.warn { margin-right: 0; }
@@ -167,11 +166,7 @@
 .au-addacc:hover { background: var(--hover); border-color: var(--muted); } .au-addacc:active { transform: scale(.985); }
 .au-addacc .grow { flex: 1; min-width: 0; font-weight: 500; line-height: var(--lh-ui); } .au-addacc small { display: block; color: var(--sub); font-weight: 400; font-size: var(--fs-meta); } .au-addacc > .i { color: var(--muted); }
 .au-addic { width: 34px; height: 34px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; color: var(--sub); flex: none; }
-/* 승인 대기·진행 */
-.au-wait { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); }
-.au-wait b { font-weight: 500; font-family: var(--mono); font-size: var(--fs-ui); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .au-wait small { color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
-.au-live { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; position: relative; } .au-live::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0;  }
-.au-wait.ok { background: var(--ok-bg); border-color: transparent; } .au-wait.ok .au-live { background: var(--ok); } .au-wait.ok .au-live::after { border-color: var(--ok); }
+/* 진행 단계 */
 .au-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .au-st { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding-bottom: 12px; } .au-st:last-child { padding-bottom: 0; }
 .au-st::before { content: ""; position: absolute; left: 9px; top: 21px; bottom: 1px; width: 2px; border-radius: 2px; background: var(--line); } .au-st:last-child::before { display: none; } .au-st.done::before { background: color-mix(in srgb, var(--ok) 45%, var(--line)); }
@@ -211,7 +206,6 @@
 .au-lacts { display: inline-flex; align-items: center; gap: 10px; } .au-lacts .au-resend { height: 24px; min-width: 0; padding: 0 8px; font-size: var(--fs-meta); }
 .au-bad .au-match.no { display: none; }
 .auth .grow { flex: 1; min-width: 0; }
-.au-stepw { position: relative; }
 .au-fld > .au-hint { margin-top: 6px; }
 .au-head p, .au-note > span, .au-err > span, .au-hint, .au-netcard span { text-wrap: balance; }
 .au-link { cursor: default; }
@@ -398,9 +392,6 @@
 .au-saved { border-top-color: var(--line); padding-top: 12px; }
 .au-mini { font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
 .au-accpick { min-height: 54px; }
-.au-pillbtn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: var(--r-chrome); background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); font-size: var(--fs-ui); font-weight: 600; color: var(--sub); white-space: nowrap; flex: none; }
-.au-acc:hover .au-pillbtn { color: var(--ink); }
-.au-accx { opacity: .75; } .au-acc:hover .au-accx { opacity: 1; }
 
 
 /* 아래 링크: 세 칸, 마우스를 올린 칸 뒤로 유리 렌즈가 미끄러져요 */
@@ -441,9 +432,12 @@
 }
 
 /* WP4: 로그인 화면 정리(U-063·U-069·U-071·U-072) */
-.au-err .au-retry { margin-left: auto; flex: none; }
 /* 사용이 중지된 계정 오류 아래 [문의하기 ↗](오류 글 바로 아래 한 줄, 링크 모양) */
 .au-err .au-contact { display: flex; align-items: center; gap: 4px; width: fit-content; margin: 4px 0 0; }
 .au-resendrow { display: flex; justify-content: flex-end; margin-top: 6px; }
-.au-nodevice { margin-bottom: 2px; }
 .au-scroll > .au-links { margin-top: 16px; }
+/* 연결 문제 안내 띠(AppNotice): 앱 안과 같은 모양, 창 맨 위 신호등 오른쪽(카드 위 52px 자리 안) */
+.auth.au-shell > .app-notice { position: absolute; z-index: 3; top: 8px; left: 96px; right: 16px; height: 36px; padding: 0 2px 0 14px; border-radius: var(--r-ctl); border: 1px solid color-mix(in srgb, var(--warn-ink) 24%, transparent); box-shadow: var(--shadow-chrome); font-size: var(--fs-ui); }
+/* 승인 대기: '승인되면 자동으로 로그인돼요' 한 줄 + 도는 ↻ */
+.au-autolog { margin-top: 0; }
+.au-autolog .icon-spin { color: var(--accent-ink); }

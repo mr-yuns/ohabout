@@ -63,12 +63,14 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   assert.match(auth, /\['bad_code', 'too_many_codes'\]\.includes\(err\.code\)\) setError\(\{ message: signupCodeError\(err\)/);
 });
 
-test('Mac 가입 화면 부제는 서버 가입 방식 그대로이고, 회사 메일은 회사 방식을 따른다고 덧붙여요', () => {
+test('Mac 가입 화면: 제목은 서버 가입 방식 그대로(신청/가입), 부제·단추 아래 안내 없이 단계 막대만. 승인 대기는 한 줄 + 도는 ↻', () => {
   const auth = readFileSync(new URL('../src/components/Auth.jsx', import.meta.url), 'utf8');
   assert.match(auth, /setSignupPolicy\(info\.signupApproval === false \? 'open' : 'approval'\)/);
-  assert.match(auth, /t\(approval \? 'auth\.login\.applySub' : 'auth\.login\.signupSub'\)\}\$\{orgs \? ` \$\{t\('auth\.login\.orgSignupSub'\)\}` : ''\}/);
+  assert.match(auth, /const signupTitle = t\(approval \? 'auth\.login\.applyTitle' : 'auth\.login\.signupBtn'\);/);
+  assert.match(auth, /<Head title=\{signup \? signupTitle : t\('auth\.login\.loginTitle'\)\} sub=\{signup \? '' :/);
+  assert.doesNotMatch(auth, /auth\.login\.(applySub|signupSub|orgSignupSub|nextStep|domainCodeHint|every5|stepApplied|stepWho)/);
   assert.match(auth, /waitInfo\?\.approvalBy === 'org' \? t\('auth\.whoOrgAdmin'\) : waitInfo\?\.approvalBy === 'app' \? t\('auth\.login\.whoAppAdmin'\) : ''/);
-  assert.match(auth, /waitInfo\?\.emailVerified \? \[\['done', t\('auth\.login\.stepEmail'\)\]\] : \[\]/);
+  assert.match(auth, /<p className="au-status au-autolog" role="status"><i className="spin icon-spin" aria-hidden="true"><Ico n="refresh" s=\{14\} \/><\/i>\{t\('auth\.login\.waitNext'\)\}<\/p>/);
 });
 
 test('설정 › 회사: 회사가 있거나 앱 관리자일 때 탭을 두고, 가입 신청은 사용자 관리 한 곳에서 승인·거절(PATCH /api/org/users/:id), 배지는 사용자 관리에', () => {

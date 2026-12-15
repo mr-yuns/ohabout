@@ -11,6 +11,7 @@ import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { domainOf, SIGNUP_CODE_RESEND_SEC, signupCodeError } from '../lib/org.js';
 import { checkWaiting } from '../lib/authWait.js';
+import AppNotice from './AppNotice.jsx';
 import { Ico, Mark, Meter, Match, StepBar, Steps, SUPPORT_PATH } from './authParts.jsx';
 import '../auth.css';
 
@@ -26,7 +27,8 @@ const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) 
 
 // 줄바꿈이 있는 글(sentenceLines 결과)을 <br> 로 나눠 보여 줍니다.
 const Lines = ({ text }) => String(sentenceLines(text) ?? '').split('\n').flatMap((line, i) => (i ? [<br key={`b${i}`} />, line] : [line]));
-const Head = ({ title, sub }) => <div className="au-head"><h1>{title}</h1>{sub ? <p><Lines text={sub} /></p> : null}</div>;
+// flat: 안내 글을 문장마다 줄을 나누지 않고 한 단락(흐린 글)으로(로그인 끝 안내 등).
+const Head = ({ title, sub, flat }) => <div className="au-head"><h1>{title}</h1>{sub ? <p>{flat ? sub : <Lines text={sub} />}</p> : null}</div>;
 function Note({ tone = 'info', icon = 'info', children, onClose }) {
   const { t } = useT();
   return (
@@ -35,17 +37,17 @@ function Note({ tone = 'info', icon = 'info', children, onClose }) {
   </div>
   );
 }
-function Err({ children, id, onRetry }) {
-  const { t } = useT();
-  return <div className="au-err" role="alert" id={id}><Ico n="alert" s={14} /><span>{children}</span>{onRetry && <button type="button" className="au-link sm au-retry" onClick={onRetry}>{t('common.retry')}</button>}</div>;
+function Err({ children, id }) {
+  return <div className="au-err" role="alert" id={id}><Ico n="alert" s={14} /><span>{children}</span></div>;
 }
 // 사용이 중지된 계정 오류 아래 [문의하기 ↗]: 공식 웹 페이지의 문의하기를 브라우저로(아래 링크 줄과 같은 안전한 openExternal)
 function ContactLink() {
   const { t } = useT();
   return <a className="au-link sm au-contact" {...externalLinkProps(PUBLIC_SITE_ORIGIN + SUPPORT_PATH, (url) => window.room.openExternal(url))}>{t('auth.login.contact')}<Ico n="out" s={12} /></a>;
 }
-// 서버에 닿지 못한 오류는 [다시 시도]로 같은 요청을 한 번 더 보낼 수 있어요.
-const RETRYABLE = ['offline', 'server_busy', 'not_room_server'];
+// 서버에 닿지 못한 오류(연결 문제)는 폼 안 빨간 글 대신 앱 맨 위 안내 띠 한 줄 + ↻ 로 알려요(↻ = 같은 요청을 한 번 더). 빨간 글은 입력 잘못에만.
+const CONN_NOTE = { offline: 'nav.app.conn.offline', server_busy: 'core.conn.busy', not_room_server: 'core.conn.notRoomServer' };
+const connNoteOf = (error, t) => (error && CONN_NOTE[error.code] ? { kind: 'conn', tone: 'warn', text: t(CONN_NOTE[error.code]) } : null);
 function Fld({ label, htmlFor, optional, aside, bad, children }) {
   const { t } = useT();
   return (
@@ -157,11 +159,13 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
 
 // 틀: 오로라 바탕(로그인 전 화면에 한 번) 위에 왼쪽 소개 판 + 오른쪽 폼 판(유리 카드) + 아래 링크(마우스를 올린 링크 뒤로 유리 렌즈가 따라가요).
 // 화면을 오가도 같은 틀 안에서 카드만 바뀝니다.
-function Shell({ scene, serverUrl, info, recovery, links = true, onClose, children }) {
+// note·onRetry: 연결 문제 안내 띠(앱 안 화면과 같은 AppNotice, 창 맨 위 신호등 오른쪽).
+function Shell({ scene, serverUrl, info, recovery, links = true, onClose, note, onRetry, children }) {
   const { t } = useT();
   return (
     <div className={`auth au-shell drag${recovery ? ' recovery-screen' : ''}${onClose ? ' au-over' : ''}`}>
       <Aurora />
+      <AppNotice notice={note} onRefresh={onRetry} icon={<Ico n="refresh" s={16} />} className="no-drag" />
       <Brand scene={scene} serverUrl={serverUrl} info={info} />
       <GlassPanel as="main" tier="strong" className="au-main no-drag rise" style={{ '--rise-i': 1 }}>
         {onClose && <button type="button" className="icon-btn au-close" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}><Ico n="x" s={16} /></button>}
@@ -181,13 +185,13 @@ function Shell({ scene, serverUrl, info, recovery, links = true, onClose, childr
   );
 }
 
-// 이 Mac에 로그인해 둔 다른 계정(계정 전환으로 세워 둔 것): 누르면 비밀번호 없이 그 계정으로, × 로 이 Mac에서 뺍니다.
+// 이 Mac에 로그인해 둔 다른 계정(계정 전환으로 세워 둔 것): 줄 전체를 누르면 비밀번호 없이 그 계정으로(로그인이 끝난 계정은 앱이 로그인 화면으로 안내),
+// × 는 마우스를 올릴 때만 보이고 이 Mac에서 뺍니다. 줄 안에 [바꾸기]·[다시 로그인] 글 단추는 두지 않아요.
 function SavedAccounts({ onSwitch }) {
   const { t } = useT();
   const [list, setList] = useState([]);
-  const [expired, setExpired] = useState({});
   const load = () => window.room.accounts?.().then((r) => setList(Array.isArray(r) ? r.filter((a) => !a.current) : [])).catch(() => {});
-  useEffect(() => { load(); window.room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {}); }, []);
+  useEffect(() => { load(); }, []);
   if (!list.length || !onSwitch) return null;
   return (
     <div className="au-saved saved-accounts no-drag">
@@ -197,7 +201,6 @@ function SavedAccounts({ onSwitch }) {
           <BusyButton className="au-accpick saved-account-pick" onClick={() => onSwitch(a.id)} aria-label={t('auth.saved.switchTo', { name: a.name || a.email })}>
             <span className={`avatar tone${a.tone ?? toneOf(a.id)}`} style={{ width: 28, height: 28, fontSize: 12 }}>{String(a.name || a.email)[0]}</span>
             <span className="grow"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
-            {expired[a.id] || a.expired ? <span className="au-pillbtn">{t('auth.saved.relogin')}</span> : <span className="au-pillbtn">{t('auth.saved.switch')}<Ico n="chev" s={12} /></span>}
           </BusyButton>
           <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={t('auth.saved.removeLabel', { name: a.name || a.email })} title={t('auth.saved.remove')} onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><Ico n="x" s={13} /></BusyButton>
         </div>
@@ -302,19 +305,15 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
       <Head title={t('auth.recovery.title')} sub={!sentTo ? t('auth.recovery.subSend') : device.state === 'waiting' ? t('auth.recovery.subWaiting') : ''} />
       {!sentTo ? (
         <form className="au-form" noValidate onSubmit={request}>
-          {trustedDeviceRecovery && (
-            <div className="au-row au-nodevice">
-              <button type="button" className={`ck${accountOnly ? ' on' : ''}`} aria-pressed={accountOnly} disabled={!!pending} onClick={() => setAccountOnly(!accountOnly)}>
-                <span className="box"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" /></svg></span><span>{t('auth.recovery.noDevice')}</span></button>
-            </div>
-          )}
-          {accountOnly && <div className="au-note warn" role="note"><Ico n="alert" s={15} /><span><Lines text={t('auth.recovery.accountOnlyWarn')} /></span></div>}
           <Fld label={t('auth.recovery.email')} htmlFor="recovery-email" bad={!!problem}>
             <input id="recovery-email" className="input au-in" type="email" autoComplete="username" autoFocus spellCheck="false"
               value={email} onChange={(event) => { setEmail(event.target.value); setProblem(''); }} disabled={!!pending} required />
           </Fld>
+          {accountOnly && <div className="au-note warn" role="note"><Ico n="alert" s={15} /><span><Lines text={t('auth.recovery.accountOnlyWarn')} /></span></div>}
           {problem && <Err><Lines text={problem} /></Err>}
           <Go busy={pending === 'send'} busyText={t('auth.recovery.sending')} disabled={!!pending || !email.trim()}>{t('auth.getCode')}</Go>
+          {/* '로그인된 기기가 없어요'는 이메일 칸보다 앞이 아니라 단추 아래 작은 링크로(누르면 켜고 끄기) */}
+          {trustedDeviceRecovery && <button type="button" className="au-link sm c au-nodevice" aria-pressed={accountOnly} disabled={!!pending} onClick={() => setAccountOnly(!accountOnly)}>{accountOnly ? t('auth.recovery.useDevice') : t('auth.recovery.noDevice')}</button>}
         </form>
       ) : (
         <form className="au-form" noValidate onSubmit={finish}>
@@ -349,18 +348,19 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
               </div>
             </>
           )}
-          {device.notice && (() => { const [tone, icon] = { approved: ['ok', 'check'], rejected: ['danger', 'x'], expired: ['warn', 'clock'] }[device.state] || ['info', 'device']; return <Note tone={tone} icon={icon}>{device.notice}</Note>; })()}
+          {/* 승인을 기다리는 동안은 안내 상자 없이(제목 아래 한 줄과 단계 표시로 충분), 결과(승인·거절·만료)만 알려요 */}
+          {device.notice && device.state !== 'waiting' && (() => { const [tone, icon] = { approved: ['ok', 'check'], rejected: ['danger', 'x'], expired: ['warn', 'clock'] }[device.state] || ['info', 'device']; return <Note tone={tone} icon={icon}>{device.notice}</Note>; })()}
           {accountOnly && !locked && <div className="au-note warn" role="note"><Ico n="alert" s={15} /><span><Lines text={t('auth.recovery.accountOnlyWarn')} /></span></div>}
           {problem && <Err id={codeBad ? 'recovery-code-error' : undefined}><Lines text={problem} /></Err>}
           {device.state === 'waiting'
             ? <button type="submit" className="btn primary lg au-go" disabled><i className="spin sm" aria-hidden="true" />{t('auth.recovery.waitingBtn')}</button>
             : <Go busy={pending === 'finish'} busyText={t('auth.recovery.processing')}
               disabled={!!pending || (!locked && (code.length !== 8 || password.length < pwMin || !repeat))}>{label}</Go>}
-          {locked ? <button type="button" className="au-link sm c" disabled={!!pending} onClick={() => { device.clear(); setProblem(''); }}>{t('auth.recovery.cancelRequest')}</button>
+          {locked ? <button type="button" className="au-link sm c" disabled={!!pending} onClick={() => { device.clear(); setProblem(''); onBack(); }}>{t('auth.recovery.cancelToLogin')}</button>
             : trustedDeviceRecovery && <button type="button" className="au-link sm c" disabled={!!pending} onClick={() => setAccountOnly(!accountOnly)}>{accountOnly ? t('auth.recovery.useDevice') : t('auth.recovery.noDevice')}</button>}
         </form>
       )}
-      <div className="au-foot"><button type="button" className="au-link" disabled={!!pending} onClick={onBack}>{t('auth.toLogin')}</button></div>
+      {!locked && <div className="au-foot"><button type="button" className="au-link" disabled={!!pending} onClick={onBack}>{t('auth.toLogin')}</button></div>}
       {ask && (
         <Modal size="sm" centered icon={<Icon.Alert size={18} />} title={t('auth.recovery.askTitle')} desc={t('auth.recovery.askDesc', { email: sentTo })} onClose={() => setAsk(false)}
           foot={<><span className="grow" /><button type="button" className="btn" onClick={() => setAsk(false)}>{t('common.cancel')}</button>
@@ -385,7 +385,6 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
   const [newPw2, setNewPw2] = useState('');
   const [resetInfo, setResetInfo] = useState(null); // 누가 언제 재설정했는지 { resetBy, resetAt, expiresAt } (임시 비밀번호가 맞을 때만 서버가 알려 줌)
   const [signupPolicy, setSignupPolicy] = useState(null); // 'approval' | 'open'
-  const [orgs, setOrgs] = useState(false); // 회사(메일 도메인) 가입 방식을 따로 두는 서버
   // 새로 정하는 비밀번호의 최소 길이(방 서버가 알려 줌. 인터넷에 열린 서버는 더 김). 메인 프로세스도 같은 값으로 한 번 더 확인합니다.
   const [pwMin, setPwMin] = useState(PASSWORD_MIN);
   // 가입할 때 메일 인증번호가 필요한지(서버의 signupCode). 필요하면 첫 단계에서 번호를 받고 다음 단계에서 입력합니다.
@@ -397,12 +396,11 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
   const [resendAt, setResendAt] = useState(0); // 다시 받을 수 있는 시각(ms)
   const [now, setNow] = useState(() => Date.now());
   const [sending, setSending] = useState(false);
-  const [waitInfo, setWaitInfo] = useState(null); // { approvalBy, orgAdminCandidate, emailVerified }
+  const [waitInfo, setWaitInfo] = useState(null); // { approvalBy, orgAdminCandidate }
   const [form, setForm] = useState({ email: lastEmail || '', name: '', title: '', password: '', password2: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null); // { message, code, field }
   const [showPw, setShowPw] = useState(false);
-  const [checking, setChecking] = useState(false); // 승인 대기: 지금 다시 확인하는 중
   const [rejected, setRejected] = useState(false); // 승인 대기 중 가입 신청이 받아들여지지 않음
   const [keep, setKeep] = useState(true); // 로그인 유지(끄면 앱을 끌 때 이 Mac 의 로그인을 지움)
   const [recScene, setRecScene] = useState({ scene: 'intro', info: {} }); // 비밀번호 재설정 화면이 왼쪽 면에 알리는 장면
@@ -412,7 +410,6 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
     window.room.serverInfo().then((info) => {
       if (!alive) return;
       setSignupPolicy(info.signupApproval === false ? 'open' : 'approval');
-      setOrgs(info.orgs === true);
       setPwMin(passwordMinOf(info));
       setNeedCode(info.signupCode === true);
       setCanRecover(info.accountRecovery === true);
@@ -424,8 +421,6 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
   const approval = signupPolicy === 'approval';
   const signupTitle = t(approval ? 'auth.login.applyTitle' : 'auth.login.signupBtn');
   const signupAction = t(approval ? 'auth.login.applyBtn' : 'auth.login.signupBtn');
-  // 부제는 서버의 가입 방식 그대로: 승인이 필요하면 신청, 아니면 바로 가입. 회사 메일은 회사가 정한 방식을 따른다는 것을 덧붙여요.
-  const signupSub = `${t(approval ? 'auth.login.applySub' : 'auth.login.signupSub')}${orgs ? ` ${t('auth.login.orgSignupSub')}` : ''}`;
   const waiting = mode === 'waiting';
   const resetting = mode === 'reset';
   const recovering = mode === 'recovery';
@@ -447,7 +442,6 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
     setResetInfo(null);
     setSignupPolicy(null);
     setWaitInfo(null);
-    setOrgs(false);
     setPwMin(PASSWORD_MIN);
     setNeedCode(false);
     setCanRecover(false);
@@ -522,7 +516,7 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
         const r = await window.room.signup(form.email, form.name, form.password, form.title, needCode ? code.trim() : undefined);
         signedUp = true;
         if (r.user.status !== 'active') {
-          setWaitInfo({ approvalBy: r.user.approvalBy ?? r.approvalBy, orgAdminCandidate: (r.user.orgAdminCandidate ?? r.orgAdminCandidate) === true, emailVerified: needCode });
+          setWaitInfo({ approvalBy: r.user.approvalBy ?? r.approvalBy, orgAdminCandidate: (r.user.orgAdminCandidate ?? r.orgAdminCandidate) === true });
           return setMode('waiting');
         }
       }
@@ -560,21 +554,19 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
     }
   }
 
-  // 승인 대기: 5초마다 다시 확인해서(확인하는 동안 작은 스피너), 승인되면 바로 들어갑니다.
+  // 승인 대기: 5초마다 다시 확인해서 승인되면 바로 들어갑니다(화면에는 '승인되면 자동으로 로그인돼요' 한 줄 + 도는 ↻).
   // 신청이 받아들여지지 않았으면 빨간 줄 대신 안내 상자로 알려요(무슨 일·할 수 있는 일 + 로그인 화면으로).
   useEffect(() => {
     if (!waiting || rejected) return undefined;
     let alive = true;
     const t = setInterval(async () => {
-      setChecking(true);
       const r = await checkWaiting(window.room, creds.current, keep);
       if (!alive) return;
-      setChecking(false);
       if (r.user) onLoggedIn(r.user);
       else if (r.error?.code === 'disabled') setRejected(true);
       else if (r.error) { setMode('login'); setError(r.error); }
     }, 5000);
-    return () => { alive = false; clearInterval(t); setChecking(false); };
+    return () => { alive = false; clearInterval(t); };
   }, [waiting, rejected]);
 
   function switchMode(next) {
@@ -593,12 +585,13 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
 
   const bad = (f) => error?.field === f;
   const base = { serverUrl };
+  const connNote = connNoteOf(error, t); // 연결 문제는 맨 위 안내 띠로만(폼 안 빨간 글 없음)
 
   if (waiting) {
     const waitEmail = form.email.trim();
     const domain = domainOf(waitEmail);
     const who = waitInfo?.approvalBy === 'org' ? t('auth.whoOrgAdmin') : waitInfo?.approvalBy === 'app' ? t('auth.login.whoAppAdmin') : '';
-    const sub = waitInfo?.orgAdminCandidate && domain ? t('auth.login.waitCandidate', { domain }) : t('auth.login.waitNext');
+    const sub = waitInfo?.orgAdminCandidate && domain ? t('auth.login.waitCandidate', { domain }) : '';
     return (
       <Shell {...base} scene="admin" info={{ name: form.name || waitEmail.split('@')[0], email: waitEmail, title: form.title, who, tone: 3 }}>
         {rejected ? (
@@ -608,13 +601,7 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
           </>
         ) : <>
         <Head title={t('auth.login.waitTitle')} sub={sub} />
-        <div className="au-wait" role="status"><span className="au-live" /><b>{waitEmail}</b>{checking ? <small><i className="spin sm" aria-hidden="true" />{t('auth.login.checking')}</small> : <small>{t('auth.login.every5')}</small>}</div>
-        <div className="au-stepw"><Steps items={[
-          ['done', t('auth.login.stepApplied')],
-          ...(waitInfo?.emailVerified ? [['done', t('auth.login.stepEmail')]] : []),
-          ['now', who ? t('auth.login.stepWho', { who }) : t('auth.login.stepPending')],
-          ['todo', t('auth.login.stepStart'), t('auth.login.waitFirstTask')],
-        ]} /></div>
+        <p className="au-status au-autolog" role="status"><i className="spin icon-spin" aria-hidden="true"><Ico n="refresh" s={14} /></i>{t('auth.login.waitNext')}</p>
         </>}
         <button type="button" className="btn lg au-full" onClick={() => switchMode('login')}>{t('auth.toLogin')}</button>
       </Shell>
@@ -645,12 +632,11 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
     );
   }
   if (mode === 'noRecovery') {
-    // 메일 재설정을 쓰지 않는 서버: 폰과 같은 '비밀번호 재설정' 화면에 안내 한 줄 + 로그인 화면으로.
+    // 메일 재설정을 쓰지 않는 서버: 왼쪽 위 ‹ 로그인 하나 + '비밀번호 재설정' 제목 아래 흐린 안내 한 줄(상자·큰 단추 없음).
     return (
       <Shell {...base} scene="intro">
-        <Head title={t('auth.recovery.title')} />
-        <Note><Lines text={t('auth.login.forgotNote')} /></Note>
-        <button type="button" className="btn lg au-full" onClick={() => switchMode('login')}>{t('auth.toLogin')}</button>
+        <button type="button" className="au-back" onClick={() => switchMode('login')}><Ico n="back" s={14} />{t('auth.login.login')}</button>
+        <Head title={t('auth.recovery.title')} sub={t('auth.login.forgotNote')} flat />
       </Shell>
     );
   }
@@ -664,7 +650,7 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
   }
 
   return (
-    <Shell {...base} scene={codeStep ? 'mail' : 'intro'} info={{ kind: 'signup', email: codeSent?.email }}>
+    <Shell {...base} scene={codeStep ? 'mail' : 'intro'} info={{ kind: 'signup', email: codeSent?.email }} note={connNote} onRetry={() => submit({ preventDefault() {} })}>
       {codeStep ? (
         <>
           {needCode && <StepBar n={2} total={2} />}
@@ -674,17 +660,15 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
             <div className="au-fld"><div className="au-lbl"><label htmlFor="signup-code">{t('auth.login.emailCode')}</label><small className="au-muted">{t('auth.login.pasteOk')}</small></div>
               <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} describedBy={bad('code') ? 'signup-code-error' : undefined} />
               <div className="au-resendrow"><button type="button" className="au-link sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button></div></div>
-            {error && <Err id={bad('code') ? 'signup-code-error' : undefined}><Lines text={error.message} /></Err>}
+            {error && !connNote && <Err id={bad('code') ? 'signup-code-error' : undefined}><Lines text={error.message} /></Err>}
             <Go busy={busy} busyText={t('auth.login.signingUp')} disabled={code.length !== 6}>{signupAction}</Go>
-            {orgs && <small className="au-hint c">{t('auth.login.domainCodeHint')}</small>}
-            <button type="button" className="au-link sm c" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}>{t('auth.changeEmail')}</button>
           </form>
         </>
       ) : (
         <>
           {signup && needCode && <StepBar n={1} total={2} />}
-          <Head title={signup ? signupTitle : t('auth.login.loginTitle')} sub={signup ? signupSub : t('auth.login.loginSub')} />
-          {!signup && notice && <Note><Lines text={notice} /></Note>}
+          {/* 가입은 단계 막대 + 제목만. 로그인이 끝난 까닭 같은 안내는 상자 없이 제목 아래 흐린 글 한 단락(부제 자리) */}
+          <Head title={signup ? signupTitle : t('auth.login.loginTitle')} sub={signup ? '' : notice || t('auth.login.loginSub')} flat={!signup && !!notice} />
           {!signup && <SavedAccounts onSwitch={onSwitchAccount} />}
           {!signup && onDeletionCheck && <BusyButton className="btn wide" onClick={onDeletionCheck}>{t('account.deletion.checkResult')}</BusyButton>}
           <form className="au-form" noValidate onSubmit={submit}>
@@ -723,11 +707,10 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
                   <div className="au-drain"><span className="au-drainbar" style={{ '--p': `${Math.max(0, Math.min(100, ((locked.until - now) / locked.span) * 100))}%` }} /></div></div>
               </div>
             )}
-            {error && <Err onRetry={!signup && RETRYABLE.includes(error.code) ? () => submit({ preventDefault() {} }) : undefined}><Lines text={error.message} />{error.code === 'disabled' && <ContactLink />}</Err>}
+            {error && !connNote && <Err><Lines text={error.message} />{error.code === 'disabled' && <ContactLink />}</Err>}
             <Go busy={busy || sending} busyText={signup ? (needCode ? t('auth.recovery.sending') : t('auth.login.signingUp')) : t('auth.login.loggingIn')} enter={!signup && !locked} disabled={!!locked && !signup}>
               {signup ? (needCode ? t('auth.getCode') : signupAction) : locked ? (() => { const s = Math.max(0, Math.ceil((locked.until - now) / 1000)); return t('auth.login.retryIn', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); })() : t('auth.login.login')}
             </Go>
-            {signup && needCode && <small className="au-hint c"><Ico n="mail" s={12} />{t('auth.login.nextStep')}</small>}
           </form>
           <div className="au-foot">
             {signup
@@ -790,13 +773,12 @@ export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount })
   );
 }
 
-// 계정 바꾸기: 이 Mac 에 로그인해 둔 계정 목록(앱 위에 덮어 열림). 누르면 비밀번호 없이 바꾸고, 로그인이 끝난 계정은 "다시 로그인".
+// 계정 바꾸기: 이 Mac 에 로그인해 둔 계정 목록(앱 위에 덮어 열림). 줄을 누르면 비밀번호 없이 바꾸고(로그인이 끝난 계정은 로그인 화면으로), × 는 마우스를 올릴 때만.
 export function AccountsScreen({ serverUrl, onClose, onSwitch, onAdd }) {
   const { t } = useT();
   const [list, setList] = useState([]);
-  const [expired, setExpired] = useState({});
   const load = () => window.room.accounts?.().then((r) => setList(Array.isArray(r) ? r : [])).catch(() => {});
-  useEffect(() => { load(); window.room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {}); }, []);
+  useEffect(() => { load(); }, []);
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', key);
@@ -814,8 +796,7 @@ export function AccountsScreen({ serverUrl, onClose, onSwitch, onAdd }) {
               <span className={`avatar tone${a.tone ?? toneOf(a.id)}`} style={{ width: 34, height: 34, fontSize: 14 }}>{String(a.name || a.email)[0]}</span>
               <span className="grow"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small>
                 {manyServers && a.serverUrl ? <small className="au-srv"><Ico n="server" s={11} />{hostOf(a.serverUrl)}</small> : null}</span>
-              {a.current ? <span className="pill au-curp"><Ico n="check" s={11} />{t('auth.accounts.current')}</span>
-                : expired[a.id] ? <span className="au-pillbtn">{t('auth.saved.relogin')}</span> : <span className="au-pillbtn">{t('auth.saved.switch')}<Ico n="chev" s={12} /></span>}
+              {a.current ? <span className="pill au-curp"><Ico n="check" s={11} />{t('auth.accounts.current')}</span> : null}
             </BusyButton>
             {!a.current && <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={t('auth.saved.removeLabel', { name: a.name || a.email })} title={t('auth.saved.remove')} onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><Ico n="x" s={13} /></BusyButton>}
           </div>
