@@ -204,10 +204,9 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
             {room.dm ? <span className="avatar-wrap room-head-face" aria-hidden="true"><Avatar id={room.dm.userId} name={room.dm.name || room.title} />{online?.has(room.dm.userId) && <i className="presence" />}</span>
               : <span className="room-head-face"><RoomTile id={room.id} title={room.title} size={30} /></span>}
             <span className="room-ttl">
-              {/* 제목 줄: 이름 · 이름 바꾸기(마우스를 올릴 때) · 즐겨찾기(윤곽선 별) · 표시 · 진행 단계 칩이 제목 바로 뒤에 이어져요(시안 chat.room) */}
+              {/* 제목 줄: 이름 · 즐겨찾기(윤곽선 별) · 표시 · 이름 바꾸기(마우스를 올릴 때) · 진행 단계 칩이 제목 바로 뒤에 이어져요(시안 chat.room) */}
               <span className="room-nrow" ref={nrow}>
                 <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
-                {canRename && fit.rename && <IconButton className="room-title-edit" label={t('chat.room.rename')} onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
                 {/* ☆·🔕 는 상태 표시만(누르는 단추가 아님, U-029): 채운 별·말풍선. 바꾸기는 ⋯ 방 동작 목록 하나에서 */}
                 {info.favorite && !room.dm && <span className="head-meta fav" role="img" title={t('chat.room.favoriteMark')} aria-label={t('chat.room.favoriteMark')}><Icon.Star size={14} filled /></span>}
                 {/* 공개 범위 표시: 공개 채널(워크스페이스 누구나 참여)·비공개 채널(초대받은 사람만). 바꾸기는 채널 설정에서 */}
@@ -216,6 +215,8 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                   : <span className="head-meta" role="img" title={t('room.dlg.visPrivateMark')} aria-label={t('room.dlg.visPrivateMark')}><Icon.Lock size={14} /></span>)}
                 {room.questionContext && <span className="head-meta" title={t('chat.room.questionContext')}><Icon.Bot size={14} /></span>}
                 {info.muted && <span className="head-meta" role="img" title={t('chat.room.muted')} aria-label={t('chat.room.muted')}><Icon.BellOff size={14} /></span>}
+                {/* 이름 바꾸기 연필은 마우스를 올릴 때만 보여요. 보이지 않는 동안에도 자리를 차지하므로 표시(별·자물쇠) 뒤에 두어, 짧은 이름 뒤에 빈칸이 생기고 표시가 떨어져 보이지 않게 해요. */}
+                {canRename && fit.rename && <IconButton className="room-title-edit" label={t('chat.room.rename')} onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
                 {/* 진행 칩 하나(진행 단계 + 할 일 수, '④ 구현 · 3/5'): 누르면 진행 단계 보기·지침 보기·단계 바꾸기 메뉴. 진행 줄이 접혀 있으면(바로 할 일이 없음) 그 상태 점과 할 일 수가 칩에 붙어요.
                     좁으면 단계 이름을 빼고(번호만), 더 좁으면 할 일 수도 빼요(lib/layout.js headerFit). 공지는 머리글 아래 공지 줄(숨겼을 때만 공지 칩). */}
                 {room.kind === 'feature' && (
