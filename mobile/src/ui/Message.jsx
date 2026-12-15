@@ -34,7 +34,7 @@ import { PollCard } from './Poll.jsx';
 
 import ActivityPreview from './ActivityPreview.jsx';
 import HandoffCard from './HandoffCard.jsx';
-import { SvcFace, SvcHead, SvcRunCard } from './ServiceBots.jsx';
+import { SvcFace, SvcHead, SvcRunCard } from './SvcMessage.jsx';
 
 // label 은 사전 키예요(그릴 때 t 로 읽음).
 const KIND = {
@@ -365,7 +365,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
   // 이름·아바타를 누르면 그 사람의 프로필(AI 가 쓴 글도 그 사람의 프로필)
   const profilePerson = { id: m.authorId, name: m.authorName, email: person?.email || '', title: person?.title || '', statusText: person?.statusText || '', tone: person?.tone, photoV: person?.photoV, online: !!person?.online };
   // 서비스 봇 글(설계안 2.3 가·7.6, Mac Message.jsx 와 같은 규칙): 주인 계정으로 올린 글에 서버가 확인한 표지(meta.svcBot). 봇 얼굴·이름 + "서비스 봇" + 주인,
-  // 진행 카드(meta.svcBot.run)는 실행 상태(svc.run)로 그려요. 실행 Mac 이 카드를 고쳐 가므로 "수정됨"은 보이지 않아요.
+  // 진행 카드(meta.svcBot.run)는 실행 Mac 이 고쳐 가는 글의 상태로 그려요. 그래서 "수정됨"은 보이지 않아요.
   const svcMeta = m.authorIsAi && m.meta?.svcBot && Number.isSafeInteger(m.meta.svcBot.id) ? m.meta.svcBot : null;
   const svcCard = !!svcMeta && Number.isSafeInteger(svcMeta.run) && !m.deleted && !m.locked;
   const avatar = svcMeta ? <SvcFace bot={{ id: svcMeta.id, name: svcMeta.name }} size={36} /> : <Avatar id={m.authorId} name={m.authorName} tone={person?.tone} photoV={person?.photoV} ai={!!m.authorIsAi} size="md" letter={letters?.get(String(m.authorName || '').trim())} />;

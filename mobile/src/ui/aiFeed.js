@@ -207,7 +207,7 @@ export class ApprovalQueue extends Store {
     this.on = {
       approval: (d) => {
         const a = d?.approval;
-        if (!a || !Number.isSafeInteger(a.id)) return;
+        if (!a || !Number.isSafeInteger(a.id) || a.svcBot) return; // 서비스 봇 확인은 폰에 보이지 않아요(결정 D2, Mac 에서 답함)
         this.refreshing?.set(a.id, a);
         this.set({ list: [...this.state.list.filter((x) => x.id !== a.id), a].sort(byId), openId: this.state.openId ?? a.id });
         this.onNew(a);
@@ -262,7 +262,7 @@ export class ApprovalQueue extends Store {
     const changes = new Map();
     this.refreshing = changes;
     try {
-      const items = (await this.remote.approvals.list()) || [];
+      const items = ((await this.remote.approvals.list()) || []).filter((item) => !item?.svcBot);
       if (this.refreshing !== changes) return;
       const pending = new Map(items.map(item => [item.id, item]));
       for (const [id, item] of changes) {

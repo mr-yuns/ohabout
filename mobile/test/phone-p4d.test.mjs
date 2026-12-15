@@ -1,5 +1,5 @@
-// P4 묶음 D(2026-12-14): 알림 거르기·북마크 바로 가기, 찾기 거르기 칩, 서비스 봇 설정 한 화면, 봇 기억·메모 다듬기.
-// Mac 과 같은 규칙인지(AlertsBell·AlertsList·SearchPalette·searchFilters·ServiceBotSettingsHub)를 소스와 함수로 확인해요.
+// P4 묶음 D(2026-12-14): 알림 거르기·북마크 바로 가기, 찾기 거르기 칩, 봇 기억·메모 다듬기.
+// Mac 과 같은 규칙인지(AlertsBell·AlertsList·SearchPalette·searchFilters)를 소스와 함수로 확인해요.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,8 +16,9 @@ test('알림 화면: 거르기 시트(보기 · 모두/안 읽은 것만 · 모�
   assert.match(src, /<IconButton icon="Sort" label=\{t\('alerts\.bell\.filter'\)\}/);
   assert.match(src, /<p className="sheet-label">\{t\('alerts\.bell\.view'\)\}<\/p>/);
   for (const k of ['alerts.bell.all', 'alerts.bell.unreadOnly', 'nav.sort.readAll']) assert.ok(src.includes(`t('${k}')`), k);
-  // 안 읽은 것만: 서비스 봇 확인(새 점) · 새 답글 스레드 · 에이전트 새 답변만 남고, 판정·질문·Mac AI 승인·열쇠 확인 요청은 숨김(AlertsList unreadOnly)
-  assert.match(src, /const approvalRows = unreadOnly \? approvals\.list\.filter\(\(a\) => a\.svcBot\) : approvals\.list;/);
+  // 안 읽은 것만: 새 답글 스레드 · 에이전트 새 답변만 남고, 판정·질문·Mac AI 승인·열쇠 확인 요청은 숨김(AlertsList unreadOnly). 서비스 봇 확인은 폰에 없음(결정 D2)
+  assert.match(src, /const approvalRows = unreadOnly \? \[\] : approvals\.list;/);
+  assert.doesNotMatch(src, /svcBot|askSheetTitle/);
   assert.match(src, /const turnDecisions = unreadOnly \? \[\] : decisions;/);
   assert.match(src, /const keyAsks = unreadOnly \? \[\] : c\.asks;/);
   // 거른 채로 있으면 제목 아래 한 줄로 알리고 [모두]로 바로 풀어요
@@ -90,18 +91,6 @@ test('홈 찾기 거르기: Mac ⌘K 와 같은 종류 4개, 고른 칩은 Mac �
   assert.match(src, /\{!query && !filtered \? <RecentSearches /, '칩을 고르면 최근 검색은 숨김');
   const bridge = read('src/bridge/remote.js');
   assert.match(bridge, /find: \(query, spaceId = null, filter = null\) => this\.request\('ask\.find', \{ query, spaceId, \.\.\.\(filter \? \{ filter \} : \{\}\) \}\)/);
-});
-
-test('서비스 봇 설정 한 화면: 누가 부를 수 있나(넓히는 고르기는 한 번 더 묻기) · 기록(보기만) · 둔 곳은 연결 묶음', () => {
-  const src = read('src/ui/ServiceBotsSettings.jsx');
-  assert.match(src, /if \(id === 'room'\) setWiden\(true\);/);
-  assert.match(src, /room\.api\('PATCH', `\/api\/svc-bots\/\$\{bot\.id\}`, \{ whoCanAsk, \.\.\.\(askList \? \{ askList \} : \{\}\) \}\)/);
-  assert.match(src, /room\.api\('GET', `\/api\/svc-bots\/\$\{bot\.id\}\/audit\?limit=50`\)/);
-  assert.ok(src.indexOf("sec('connections'") < src.indexOf("t('bots.st.placeRow')"), '둔 곳은 연결 묶음');
-  // 봇 홈: 할 것이 하나도 없으면 Mac 과 같은 한 줄 안내 + [대화 열기], 트리거는 홈에서도 켜고 멈춤
-  const svc = read('src/ui/ServiceBots.jsx');
-  assert.match(svc, /<p>\{t\('bots\.homeTab\.emptyHint'\)\}<\/p>/);
-  assert.match(svc, /triggers\.length \? <TriggerRows /);
 });
 
 test('봇 기억: 못 불러오면 안내 띠(↻), 고치기 칸은 [취소](글 단추) [저장](주 단추), 목록 줄은 채널·다이렉트 메시지 아이콘', () => {

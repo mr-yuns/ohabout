@@ -149,12 +149,6 @@ export class RemoteAi extends Emitter {
     };
     // 도구 결과 이미지(Mac 이 보관한 참조로, Mac 이 줄여 줌) → data URL. image: 답 카드의 작은 그림, full: 크게 볼 선명한 그림(조각으로 받아 이어 붙임)
     this.ai = { image: (ref) => this.request('ai.image', { ref }).then((v) => v.src), full: (ref) => this.#fullImage(ref) };
-    // 서비스 봇 실행 기록 한 쪽(실행한 Mac 에만 있음): 켜진 Mac 하나에 물어요(ui/serviceBots.js loadRunLog 가 쪽을 이어 붙임)
-    // 기억 정리 [되돌리기](PR 13): 봇 폴더가 있는 실행 Mac 에서 해요(ui/serviceBots.js revertUpkeepOnMac 이 켜진 Mac 에 차례로 물음)
-    this.svcBots = {
-      runLog: (macSid, botId, runId, part = 0) => this.requestTo(macSid, 'svcBots.runLog', { botId, runId, part }),
-      revertUpkeep: (macSid, botId, runId, force = false) => this.requestTo(macSid, 'svcBots.revertUpkeep', { botId, runId, force }),
-    };
     // AI에게 묻기(이 Mac 화면의 묻기를 원격으로): 상태·시작·멈춤은 요청, 답은 ask 이벤트. 메시지 찾기(find)는 Mac 의 찾기 색인에서 미리보기·방·시각만 받아요.
     this.ask = {
       status: () => this.request('ask.status'),
@@ -255,11 +249,6 @@ export class RemoteAi extends Emitter {
     const mac = this.mac;
     if (mac && expectedMacSid && mac.sid !== expectedMacSid) return Promise.reject(err('mac_changed', tNow('mobile.bridge.macChanged')));
     return this.#send(mac, op, args);
-  }
-
-  /** 정한 Mac 한 대(켜져 있을 때)에 요청을 보내요(서비스 봇 실행 기록처럼 그 일을 한 Mac 에 물어야 할 때). */
-  requestTo(macSid, op, args = {}) {
-    return this.#send(this.macs.find((m) => m.online && m.sid === macSid) || null, op, args);
   }
 
   // 앱을 새로 켠 직후에는 Mac 의 기기 번호를 아직 몰라(받는 기기 빈 값), 'info' 가 아닌 첫 요청을 Mac 이 mac_changed 로 거절해요

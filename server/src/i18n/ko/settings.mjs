@@ -17,7 +17,6 @@ export default {
     appearance: '화면',
     users: '사용자 관리',
     org: '회사',
-    connections: '서버·외부 계정 연결',
     feedback: '받은 의견',
     moderation: '신고 관리',
     blocked: '차단한 사용자',

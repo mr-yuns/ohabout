@@ -11,7 +11,6 @@ import Home from './Home.jsx';
 import HomeAi from './HomeAi.jsx';
 import Settings from './Me.jsx';
 import { NoticeBell } from './tabParts.jsx';
-import { svcEnabled } from './serviceBots.js';
 import { prefersReducedMotion } from './motion.js';
 
 // label·name 은 사전 키예요(그릴 때 t 로 읽음, 언어를 바꾸면 따라 바뀜).
@@ -62,7 +61,7 @@ export function TabBar({ tab, counts, onTab }) {
 export default function Tabs({ c, active }) {
   // 홈을 첫 화면으로 열고, 탭을 바꿔도 홈·채널·DM 목록을 유지해 검색·스크롤 위치를 보존합니다.
   const [tab, setTab] = useState('home');
-  // 알림을 눌러 온 탭 바꾸기(MobileApp tabReq, 서비스 봇 알림 → 에이전트 탭)
+  // 다른 화면에서 온 탭 바꾸기(MobileApp tabReq, 설정 안쪽 화면의 아래 탭 막대)
   useEffect(() => { if (c.tabReq?.tab) setTab(c.tabReq.tab); }, [c.tabReq]);
   // 지금 탭을 다시 누르면(U-114) 맨 위로, 이미 맨 위면 그 탭의 첫 화면으로(찾기 닫기·거르기 풀기, reselect 를 받은 탭이 정함)
   const panes = useRef({});
@@ -84,8 +83,8 @@ export default function Tabs({ c, active }) {
         {list('home', <Home c={c} active={active && tab === 'home'} reselect={again('home')} onOpenTask={openTask} onTab={setTab} />)}
         {list('channels', <Chats kind="channel" active={active && tab === 'channels'} reselect={again('channels')} {...listProps} />)}
         {list('dms', <Chats kind="dm" active={active && tab === 'dms'} reselect={again('dms')} {...listProps} />)}
-        {tab === 'ai' ? <div className="tab-pane" ref={paneRef('ai')}><HomeAi room={c.room} rooms={c.rooms} toast={c.toast} active={active} bell={<NoticeBell c={c} />} onOpen={openTask} segReq={c.tabReq}
-          svcOn={svcEnabled(c.user)} onSvcBots={() => c.go('svcBots')} onApprovals={() => c.go('approvals')} onSvcBot={(botId) => c.go('svcBot', { botId })} onMacGuide={() => c.go('settings.mac')} /></div> : null}
+        {tab === 'ai' ? <div className="tab-pane" ref={paneRef('ai')}><HomeAi room={c.room} toast={c.toast} active={active} bell={<NoticeBell c={c} />} onOpen={openTask}
+          onApprovals={() => c.go('approvals')} onMacGuide={() => c.go('settings.mac')} /></div> : null}
         {tab === 'settings' ? <div className="tab-pane" ref={paneRef('settings')}><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} language={c.shared?.language} onReplaySetup={c.replaySetup} connLost={!!c.conn?.notice} /></div> : null}
       </div>
       <TabBar tab={tab} counts={c.counts} onTab={pickTab} />

@@ -15,7 +15,7 @@ const id = (v) => {
 };
 
 /** 알림에 실려 온 값에서 열 곳을 고릅니다(모양이 맞지 않는 값은 버림). */
-// 서비스 봇 알림(svc_*)은 방이 없을 수 있어 봇 번호(botId)·실행 번호(runId)로 갈 곳을 정해요(ui/pushRoute.js).
+// 서비스 봇 알림(svc_*)은 방이 없을 수 있어요. 그때는 홈으로 가요(ui/pushRoute.js).
 const SVC_KINDS = ['svc_needs_owner', 'svc_bot_removed', 'svc_run_expired', 'svc_ext_ask'];
 export function pushTarget(data) {
   const roomId = id(data?.roomId);
@@ -25,7 +25,7 @@ export function pushTarget(data) {
   if ((!roomId && !svc) || !recipientId || !validNotificationSession(notificationSession)) return null;
   return {
     roomId, recipientId, notificationSession, messageId: id(data?.messageId), threadId: id(data?.threadId),
-    ...(svc ? { kind: svc, botId: id(data?.botId), runId: id(data?.runId) } : {}),
+    ...(svc ? { kind: svc } : {}),
   };
 }
 export const validNotificationSession = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/.test(value);

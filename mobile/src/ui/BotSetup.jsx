@@ -15,7 +15,7 @@ import { roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { EFFORT_LABEL } from '../../../app/electron/aiOptions.mjs';
 import { Choice, Icon, Sheet, Spinner, errorText, haptic } from './parts.jsx';
-import { ModelSheet, useMacAis } from './BotChat.jsx';
+import { ModelSheet, useMacAis } from './ModelSheet.jsx';
 import './botSetup.css';
 
 const effortName = (v, t) => (v ? EFFORT_LABEL[v] || v : t('ai.chat.default'));

@@ -26,7 +26,6 @@ import { macroChoices, mentionChoices, pickMacroEdit, pickMentionEdit, replyCanc
 import { myBotForMacro, roomMacroRole } from '@app/lib/roomMacros.js';
 import { draftMentionRanges, mentionSource } from '@app/lib/mentions.js';
 import { mentionNamesOf } from '@app/lib/mentionPick.js';
-import { SvcPick } from './ServiceBots.jsx';
 import { aiLabelOf, MSG_LIMIT } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { REWRITE_STYLES, rewriteDropReason, rewriteSourceMatches } from '@app/lib/rewrite.js';
@@ -71,7 +70,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], roomBot = null, top = null, offline = false, askReq = 0 }) {
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, top = null, offline = false, askReq = 0 }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -91,7 +90,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const others = members.filter((m) => m.userId !== me.id && m.name && !m.disabled);
   // 입력칸 멘션 칠하기(Mac Composer 의 useMentionHighlights 와 같은 이름·같은 범위·같은 색 --accent-ink).
   // Mac 은 Chromium 의 값 범위 강조를 쓰지만 iOS·Android 웹뷰에는 없어, 글 칸 뒤에 같은 글을 그린 판(.composer-mirror)에서 멘션만 칠해요.
-  const mentionRe = useMemo(() => mentionSource([...mentionNamesOf(members), ...svcBots.map((b) => b.name)], !dm && others.length > 0), [members, svcBots, dm, others.length]);
+  const mentionRe = useMemo(() => mentionSource(mentionNamesOf(members), !dm && others.length > 0), [members, dm, others.length]);
   const mirror = useRef(null);
   // 질문 받을 사람(Mac 과 같은 core/botName.mjs askableMembers)
   const askable = askableMembers(others);
@@ -109,7 +108,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   // 지금 쓰는 @이름 조각
   const at = /(^|\s)@([^\s@]{0,20})$/.exec(text.slice(0, caret));
   // 후보: 사람 먼저, 이어서 부를 수 있는 봇("@별칭 · ○○님의 봇", Mac 과 같은 aiMentionCandidates). 1:1 대화에서도 봇은 부를 수 있어요.
-  const picks = at ? mentionChoices(members, me.id, at[2], svcBots) : [];
+  const picks = at ? mentionChoices(members, me.id, at[2]) : [];
   // 맨 앞에서 "/" 를 치는 중이면 이 채널의 채널 봇 매크로(Mac 입력칸의 / 목록과 같은 후보·같은 글). 에이전트 매크로는 내 봇이 맡을 수 없으면 흐리게 + 까닭.
   const macros = at ? [] : macroChoices(text, caret, roomBot, myBotForMacro(members.find((m) => m.userId === me.id)), { dm, thread, asking: !!askTo });
   const pickMacro = (c) => {
@@ -121,8 +120,6 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(pos, pos); });
   };
   const pickMention = (m) => {
-    // 부를 수 없는 서비스 봇은 넣지 않고 까닭만(Mac 과 같은 글: "‘CI 지킴이’는 김주인님만 부를 수 있어요.")
-    if (m.svcBot && !m.canAsk) { haptic('bad'); toast?.(m.ownerName ? t('bots.mentionError.ownerOnly', { name: m.name, owner: m.ownerName }) : t('bots.mentionError.ownerOnlyFallback', { name: m.name }), 'bad'); return; }
     haptic('select');
     // 봇을 고른 자리는 따로 기억해요(같은 이름의 사람이 있는 별칭도 봇 호출로 보게, 보낼 때 resolveAiMentions 가 씀). roomDraft.js pickMentionEdit
     const { text: next, caret: pos, addAiPicks } = pickMentionEdit(text, caret, at[2], m);
@@ -305,10 +302,10 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
       {picks.length > 0 ? (
         <ul className="mention-picks" role="listbox" aria-label={t('mobile.composer.mentionList')}>
           {picks.map((m) => (
-            <li key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'bot' : 'member'}-${m.userId}`}>
-              <button type="button" role="option" aria-selected="false" aria-disabled={m.svcBot && !m.canAsk ? 'true' : undefined} className={m.svcBot && !m.canAsk ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
-                {m.svcBot ? <SvcPick c={m} /> : <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />}
-                {m.svcBot ? null : m.aiMention ? (
+            <li key={`${m.aiMention ? 'bot' : 'member'}-${m.userId}`}>
+              <button type="button" role="option" aria-selected="false" onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
+                <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />
+                {m.aiMention ? (
                   // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
                   <><span className="pick-name">@{botNameOf(m)}</span>
                     <small>{[mentionLabelOf(m, { bot: true }, t).tail, m.ai && m.ai !== 'none' ? <span key="plat" className="plat-inline"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> : '', aiMentionStatusLabel(m, me.id)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</small></>
@@ -325,7 +322,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         <ul className="mention-picks macro-picks" role="listbox" aria-label={t('composer.macros')}>
           {macros.map((c) => (
             <li key={`macro-${c.item}`}>
-              <button type="button" role="option" aria-selected="false" aria-disabled={!c.canUse ? 'true' : undefined} className={!c.canUse ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMacro(c)}>
+              <button type="button" role="option" aria-selected="false" aria-disabled={!c.canUse ? 'true' : undefined} className={!c.canUse ? 'pick-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMacro(c)}>
                 <span className="macro-pick-icon" aria-hidden="true"><Icon.Bot size={16} /></span>
                 <span className="macro-pick-text">
                   <span className="pick-name">/{c.name}</span>

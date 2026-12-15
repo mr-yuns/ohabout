@@ -8,7 +8,7 @@
 //   뒤로 감     { type: 'view', roomId: null, background: true } 를 보내고, 앞에 오면 보던 방으로 view 를 다시 보냄
 //   아이콘 배지 로그인·앞에 옴·방을 읽음·다른 기기에서 읽음·새 알림 때 서버의 안 읽은 수로 맞추고, 끝·계정 전환 때 0 (badge.js)
 import { t as tNow } from '@core/i18n/index.mjs';
-import { botGrants, ownedServiceGrant } from '@app/lib/botConsent.js';
+import { botGrants } from '@app/lib/botConsent.js';
 import { createBookmarks } from './bookmarks.js';
 import { Connection, Content, Emitter, KeyVault, MemoryStore, ROOM_PROTO, account, checkApi, e2ee } from '@core/index.mjs';
 import { getLocale } from '@core/i18n/index.mjs';
@@ -17,8 +17,6 @@ import { RemoteAi } from './remote.js';
 import { BotMemoryStore } from '@core/botMemoryStore.mjs';
 import { liveLines } from '@core/botMemoryMerge.mjs';
 import { botMemoryRestored } from '@core/botName.mjs';
-import { openOwned, sealOwned, sealedKind } from '@core/sealed.mjs';
-import { chatAskBody, openInbox } from '@core/serviceBotInbox.mjs';
 import { memoAddBody, memoEditBody, memoRevGuard, sortMemos } from '@core/memos.mjs';
 import { validNotificationSession } from './push.js';
 
@@ -731,48 +729,15 @@ export class MobileRoom extends Emitter {
     return this.botMem.rooms();
   }
 
-  // ---------- 서비스 봇(설계안 7.8): 주인 열쇠로 잠가 서버에 둔 봇 설정·실행 요약·트리거 지시문을 풀어 보기만 해요(폰은 고치지 않음)
-
-  /**
-   * 내 열쇠로 잠근 서비스 봇 값(svcbot:<봇>·svcrun:<실행>·svctrig:<트리거>) 풀기. 열쇠가 잠겼거나 다른 값이면 null.
-   * Mac 의 electron/serviceBots/ipc.mjs openSettings·openSummary 와 같은 키·판 규칙이에요.
-   */
-  openSvcSealed(body, key, rev) {
-    if (typeof body !== 'string' || !body || !['svcbot', 'svcrun', 'svctrig'].includes(sealedKind(key))) return null;
-    const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey } : null;
-    if (!me) return null;
-    try { return openOwned(body, me, { key, rev }).value; } catch { return null; }
-  }
-
-  /**
-   * 서비스 봇 외부 요청(목록 밖·고리 한도, PR 8)의 봉한 본문을 이 폰 열쇠로 풀어요. 서버가 주인 공개 열쇠로 봉한 값이라 주인만 풀 수 있어요.
-   * Mac 의 electron/serviceBots/ipc.mjs extAsks 와 같은 규칙. 못 풀면 null.
-   */
-  openSvcInbox(body, botId, inboxId) {
-    if (typeof body !== 'string' || !body) return null;
-    const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey } : null;
-    if (!me) return null;
-    try { return openInbox(body, me, { botId, inboxId }).value; } catch { return null; }
-  }
-
-  async authorizeBotCalls({ roomId, meta, members, svcBots, userId, serviceId }) {
+  // 폰은 서비스 봇을 부르지 않아요(결정 D2). 예전 앱이 보내지 못하고 남긴 글에 서비스 봇 호출(meta.svcMentions)이 있으면 botGrants 가 거절해요.
+  async authorizeBotCalls({ roomId, meta, members, userId }) {
     const { epoch } = this;
     const check = () => {
       if (epoch !== this.epoch || userId !== this.user?.id || userId !== this.vault.me?.userId) throw err('consent_changed', tNow('mobile.aiConsent.changed'));
       if (!this.connected || !this.requestAiConsent) throw err('consent_required', tNow('mobile.aiConsent.required'));
     };
     check();
-    const getBot = async (id) => {
-      const me = this.#svcMe();
-      const { bot } = await this.api('GET', `/api/svc-bots/${id}`);
-      check();
-      if (bot?.id !== id || bot.ownerId !== userId || !bot.sealed) return null;
-      const opened = openOwned(bot.sealed, me, { key: `svcbot:${id}`, rev: bot.rev });
-      if (!opened.signed) throw err('svc_resave', tNow('mobile.bridge.svcResaveOnMac'));
-      return { id, ownerId: bot.ownerId, settings: opened.value };
-    };
-    const request = serviceId === undefined ? botGrants({ roomId, meta, members, svcBots, userId, getBot })
-      : ownedServiceGrant(serviceId, roomId, userId, getBot).then((grant) => [grant]);
+    const request = botGrants({ roomId, meta, members, userId });
     const grants = await request.catch((e) => {
       if (e.code === 'unknown_ai_provider') throw err(e.code, tNow('mobile.aiConsent.unknown'));
       throw e;
@@ -780,62 +745,6 @@ export class MobileRoom extends Emitter {
     check();
     if (!grants.length || await this.requestAiConsent(grants) !== true) throw err('consent_required', tNow('mobile.aiConsent.required'));
     check();
-  }
-
-  authorizeService(botId, roomId) {
-    const userId = this.user?.id;
-    return this.authorizeBotCalls({ userId, roomId, serviceId: botId });
-  }
-
-  /**
-   * 서비스 봇에게 봇 대화로 시키기(둘러보기 제안 [시키기]). 글은 이 폰 열쇠(주인 공개 열쇠)로 봉해 보내 서버는 읽지 못해요.
-   * 봉한 본문은 Mac 과 같은 함수(core/serviceBotInbox.mjs chatAskBody)로 만들어요. → { request, run }
-   */
-  async svcAsk(botId, ask) {
-    // 서명 열쇠: 실행 Mac 은 주인 기기가 서명한 요청만 주인이 시킨 일로 돌려요(core/serviceBotInbox.mjs sealOwnerAsk)
-    const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, signKey: this.vault.me.signKey } : null;
-    if (!me) throw err('locked', tNow('mobile.bridge.loginLost'));
-    const id = Number(botId);
-    if (!Number.isSafeInteger(id) || id <= 0) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
-    const roomId = Number.isSafeInteger(ask?.roomId) && ask.roomId > 0 ? ask.roomId : null;
-    await this.authorizeService(id, roomId);
-    return this.api('POST', `/api/svc-bots/${id}/ask`, chatAskBody(me, id, { text: ask?.text, origin: ask?.origin, roomId }));
-  }
-
-  #svcMe() {
-    const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey, signKey: this.vault.me.signKey, signPublicKey: this.vault.me.signPublicKey } : null;
-    if (!me) throw err('locked', tNow('mobile.bridge.loginLost'));
-    return me;
-  }
-
-  /**
-   * 서비스 봇 설정 일부 바꾸기(봇 대화의 칩·설정 카드, 2026-12-13): 서버의 지금 판을 읽어 풀고, 바꿀 칸만 덮어 이 폰 열쇠(주인 열쇠)로 다시 잠가 보내요.
-   * Mac 의 electron/serviceBots/ipc.mjs patchSettings 와 같은 키·판 규칙(svcbot:<봇>, 판 +1). 실행 Mac 은 풀 때 cleanSettings 로 다시 맞춰요.
-   * patch 는 platform·model·effort·permission·purpose 만 받아요. → 서버가 돌려준 봇
-   */
-  async svcSaveSettings(botId, patch = {}) {
-    const me = this.#svcMe();
-    const id = Number(botId);
-    if (!Number.isSafeInteger(id) || id <= 0) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
-    const { bot } = await this.api('GET', `/api/svc-bots/${id}`);
-    const rev = Number.isSafeInteger(bot?.rev) ? bot.rev : 0;
-    let cur = {};
-    let opened = null;
-    if (bot?.sealed) { try { opened = openOwned(bot.sealed, me, { key: `svcbot:${id}`, rev }); cur = opened.value || {}; } catch { throw err('locked', tNow('mobile.bridge.loginLost')); } }
-    // 주인 서명이 없는 설정(옛 앱이 저장함)은 폰에서 일부만 바꿔 서명하지 않아요: 폰은 폴더·지시 같은 다른 칸을 보여 주지 않아서,
-    // 서버가 만든 값이 섞여 있어도 확인 없이 서명하게 돼요. Mac 의 봇 설정에서 한 번 다시 저장하면(모든 칸이 보임) 서명돼요.
-    if (opened && !opened.signed) throw err('svc_resave', tNow('mobile.bridge.svcResaveOnMac'));
-    const keep = Object.fromEntries(['platform', 'model', 'effort', 'permission', 'purpose'].filter((k) => typeof patch[k] === 'string').map((k) => [k, patch[k]]));
-    const sealed = sealOwned({ ...cur, ...keep }, me, { key: `svcbot:${id}`, rev: rev + 1 });
-    return (await this.api('PATCH', `/api/svc-bots/${id}`, { sealed, baseRev: rev })).bot;
-  }
-
-  /** 트리거 지시문 잠가 넣기(설정 카드의 예약·웹훅·규칙). Mac 의 patchTrigger 와 같은 키(svctrig:<트리거>). */
-  svcSaveTriggerText(botId, triggerId, instructions, rev) {
-    const me = this.#svcMe();
-    const text = String(instructions || '').replace(/\r\n?/g, '\n').trim().slice(0, 20000);
-    const sealed = sealOwned({ instructions: text }, me, { key: `svctrig:${Number(triggerId)}`, rev: Number(rev) + 1 });
-    return this.api('PATCH', `/api/svc-bots/${Number(botId)}/triggers/${Number(triggerId)}`, { sealed, baseRev: Number(rev) });
   }
 
   // ---------- 내 메모(홈, core/memos.mjs): 글은 이 폰 열쇠(내 공개 열쇠)로 잠가 서버에 두고 Mac 과 함께 써요. Mac 메인(memo:*)과 같은 함수로 잠그고 풀어요.

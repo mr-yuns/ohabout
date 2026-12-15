@@ -1,6 +1,6 @@
 // 홈 탭(2026-12-03 사용자 결정): Mac 홈 대시보드(app/src/components/HomeBoard.jsx)와 같은 섹션을 한 칸으로. 맨 위는 내 메모(HomeMemo.jsx).
 // 차례는 Mac 과 같은 HOME_ORDER: ① 안 읽은 것(채널·다이렉트 메시지를 가리지 않고 최근 순) ② 에이전트(손이 가야 할 작업 → 최근 작업으로 5개까지, 승인을 기다리는 작업은 숫자 카드 하나로만)
-// ③ 채널 ④ 다이렉트 메시지(각각 최근 5개, '안 읽은 것' 에 있는 방은 빼요) ⑤ 서비스 봇(내 확인 필요 → 진행 중·기다리는 중 → 다가오는 예정 → 최근 결과, 보일 것이 없으면 숨김, ServiceBots.jsx HomeSvcSection). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
+// ③ 채널 ④ 다이렉트 메시지(각각 최근 5개, '안 읽은 것' 에 있는 방은 빼요). 폰에는 서비스 봇이 없어요(r3 D2). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
 // 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
 import { withShownDms } from '@app/lib/dmList.js';
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -14,11 +14,9 @@ import { TaskRow, keepTasks, newTaskAsk, seenTasks } from './HomeAi.jsx';
 import { waitKind, waitTip } from '@app/lib/soloList.js';
 import { isAgentQuestion, waitAsksSub, waitTasksSub } from '@app/lib/waitCounts.js';
 import { BOARD_MAX, HOME_ORDER, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
-import { HomeSvcSection } from './ServiceBots.jsx';
 import { useRoomActions, useTaskActions } from './RowActions.jsx';
 import HomeMemo from './HomeMemo.jsx';
 import Search from './Search.jsx';
-import { svcApprovals, svcEnabled } from './serviceBots.js';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { SpaceSwitch } from './Workspace.jsx';
 import './conversations.css';
@@ -139,11 +137,10 @@ export function HomeDone({ c, onOpenTask }) {
   );
 }
 
-// 승인을 기다리는 작업(작업 키 → 까닭). 서비스 봇 실행의 승인은 서비스 봇 묶음 몫이라 빼요.
-function waitingTasks(list = [], user = null) {
-  const svc = new Set(svcEnabled(user) ? svcApprovals(list).map((a) => a.id) : []);
+// 승인을 기다리는 작업(작업 키 → 까닭). 서비스 봇 실행의 승인은 Mac 에서만 해요(r3 D2).
+function waitingTasks(list = []) {
   const waiting = new Map();
-  for (const a of list || []) if (!svc.has(a.id) && a?.scope?.kind === 'solo' && a.scope.key && !waiting.has(a.scope.key)) waiting.set(a.scope.key, waitKind(a));
+  for (const a of list || []) if (a?.scope?.kind === 'solo' && a.scope.key && !waiting.has(a.scope.key)) waiting.set(a.scope.key, waitKind(a));
   return waiting;
 }
 
@@ -192,11 +189,9 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   const readRooms = useMemo(() => spaceRooms.filter((r) => !unreadIds.has(r.id)), [spaceRooms, unreadIds]);
   const channels = useMemo(() => boardRecent(readRooms, 'channel'), [readRooms]);
   const dms = useMemo(() => boardRecent(readRooms, 'dm'), [readRooms]);
-  // 승인을 기다리는 작업(카드 하나로만 보여요, U-100): 작업 키 → 까닭. 서비스 봇 실행의 승인은 서비스 봇 섹션에서 한 번만 보여요.
-  const waiting = waitingTasks(approvals?.list, c.user);
-  const svcOn = svcEnabled(c.user);
-  const svcAsks = new Set(svcOn ? svcApprovals(approvals?.list).map((a) => a.id) : []);
-  const asks = (approvals?.list || []).filter((a) => !svcAsks.has(a.id));
+  // 승인을 기다리는 작업(카드 하나로만 보여요, U-100): 작업 키 → 까닭. 서비스 봇 실행의 승인은 폰에 보이지 않아요(r3 D2).
+  const waiting = waitingTasks(approvals?.list);
+  const asks = approvals?.list || [];
   // 에이전트 묶음: 같은 작업을 카드와 두 번 보이지 않게 승인을 기다리는 작업은 빼요(카드를 누르면 승인 요청 화면).
   const tasks = boardAgents(c.alertTasks || [], { waiting, max: BOARD_MAX + waiting.size }).filter((x) => x.need !== 'wait').slice(0, BOARD_MAX);
   const agentN = tasks.filter((x) => x.need).length;
@@ -246,7 +241,6 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
     unread: <Group title={t('nav.home.unread')} n={unread.length} link={unread.length > BOARD_MAX ? t('home.board.viewAll') : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), t('nav.home.noUnread'))}</Group>,
     channel: roomGroup('channel', channels, channelCount, t('home.board.noChannels'), t('nav.newChannel'), () => c.go('groupPick')),
     dm: roomGroup('dm', dms, dmCount, t('home.board.noDms'), t('nav.newDm'), () => c.go('dmPick')),
-    svcbot: svcOn ? <HomeSvcSection room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} Group={Group} onMore={(kind) => c.go('svcQueue', { kind })} onBot={(botId) => c.go('svcBot', { botId })} /> : null,
   };
   // 모두 0 이면(U-100) 숫자 카드 4장 대신 시작 목록 카드(알 수 없는 숫자 '—' 가 있으면 카드를 그대로 둬요)
   const allZero = !loading && macKnown && !waitN && !askN && !stats.msgs && !stats.doneN && c.turn?.status !== 'loading';

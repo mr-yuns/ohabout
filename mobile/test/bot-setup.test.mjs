@@ -123,7 +123,7 @@ test('요청: 플랫폼·기본 따르기·부르기·서로 부르기는 Mac �
   assert.match(src, /room\.api\('PUT', `\/api\/rooms\/\$\{roomId\}\/me\/bot-others`, \{ value: next \|\| null \}\)/);
   assert.match(src, /room\.api\('PATCH', `\/api\/rooms\/\$\{roomId\}`, \{ botChain: v \}\)/);
   assert.match(src, /room\.remote\.botOptions\(roomId, ai, patch\)/);
-  assert.match(src, /<ModelSheet open=\{modelOpen\}/, '모델·추론 강도 고르기는 서비스 봇 대화의 같은 시트');
+  assert.match(src, /<ModelSheet open=\{modelOpen\}/, '모델·추론 강도 고르기는 에이전트 작업과 같은 시트(ModelSheet.jsx)');
   assert.match(read('src/bridge/remote.js'), /return this\.request\('room\.botOptions', \{ roomId, ai, \.\.\.\(options \? \{ options \} : \{\}\) \}\);/);
   // 방 화면: 칩은 머리줄 오른쪽 맨 앞, [내 봇 부르기]는 입력칸 앞에 "@내 봇"(askBotPatch)
   const screen = read('src/ui/RoomScreen.jsx');

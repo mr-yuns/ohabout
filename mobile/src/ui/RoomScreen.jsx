@@ -6,10 +6,9 @@ import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
-import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft, svcBotsIn } from './roomDraft.js';
+import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft } from './roomDraft.js';
 import { useRoomBot } from '@app/lib/useRoomBot.js';
 import { myBotForMacro, roomMacroOf } from '@app/lib/roomMacros.js';
-import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
 import { authorOf, mentionNames, replyable } from './replyHead.js';
 import { askBotQuote, askableMembers, botCallStateText, botNameOf } from '@core/botName.mjs';
 import { roomKind, roomWord, thisRoom } from '@core/roomTerms.mjs';
@@ -100,13 +99,11 @@ const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 
 // 채널 봇 상태를 읽는 길(폰): 방 서버 요청과 서버 알림(@app/lib/useRoomBot.js)
 const roomBotWays = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
 
-export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, svcOn = false, offline = false, app = null, titleHint = '' }) {
+export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, offline = false, app = null, titleHint = '' }) {
   const { t, list } = useT();
   const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
   tRef.current = t;
-  // 이 방에 둔 서비스 봇과 진행 중인 실행(설계안 7.5·7.6): 진행 카드·멘션 후보·방 정보가 함께 써요(서버가 서비스 봇을 켠 계정만)
-  const svcRoom = useRoomSvc(room, roomId, svcOn);
   const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
   const [snap, setSnap] = useState(null); // 방: { room, members, hasMore } · 스레드: { root }
   const [messages, setMessages] = useState([]);
@@ -119,7 +116,6 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   }, []);
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsFocus, setDetailsFocus] = useState(null); // ⋯ 의 서비스 봇으로 연 채널 정보(그 칸이 보이게, U-096)
   const [botOpen, setBotOpen] = useState(false); // 머리글의 내 봇 칩으로 연 내 봇 시트
   const [inviteFirst, setInviteFirst] = useState(false); // 빈 채널의 [사람 초대]로 연 채널 정보(초대 시트부터)
   const [searchOpen, setSearchOpen] = useState(false);
@@ -525,7 +521,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   // 서버로 보낼 본문(roomDraft.js messageRequest: 부른 사람·봇을 번호로, 봇 호출 표기는 사람 멘션으로 세지 않음)
   const requestBody = (fields) => {
     const question = threadId && snap?.root?.kind === 'question' ? snap.root : null;
-    return messageRequest(fields, { members: snap?.members || [], meId: me.id, dm: !!dm, threadId, basis: question ? directBasis(question, me.id) : null, svcBots: svcRoom?.bots || [], roomBot: roomBot.state });
+    return messageRequest(fields, { members: snap?.members || [], meId: me.id, dm: !!dm, threadId, basis: question ? directBasis(question, me.id) : null, roomBot: roomBot.state });
   };
   // 보낸 결과(진짜 글)를 목록에 넣습니다. cid 가 있으면 보내는 중 줄과 같은 key 를 붙여 같은 자리에서 바뀌게 합니다.
   const receiveSent = async (out, cid = null) => {
@@ -564,7 +560,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     after();
   };
   const checkingConsent = useRef(false);
-  const authorize = (meta) => room.authorizeBotCalls({ userId: me.id, roomId, meta, members: snap?.members, svcBots: svcRoom?.bots });
+  const authorize = (meta) => room.authorizeBotCalls({ userId: me.id, roomId, meta, members: snap?.members });
   const post = async () => {
     if (checkingConsent.current) return null;
     nearBottom.current = true;
@@ -572,13 +568,11 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     // 부를 수 없는 봇이 있으면 보내지 않고 입력칸 위에 까닭을 보여요(글은 입력칸에 그대로)
     const bots = botsOf(draft.snapshot());
     if (bots.error) { haptic('bad'); draft.update({ error: bots.error }); return null; }
-    const svc = svcBotsIn(draft.snapshot(), svcRoom?.bots, snap?.members, threadId);
-    if (svc.error) { haptic('bad'); draft.update({ error: svc.error }); return null; }
     // 선택한 채널 봇 매크로(Mac Composer 와 같은 규칙): 서버에 닿지 않으면 보내지 않고, 에이전트 매크로는 내 봇을 부를 수 있을 때만.
     const macro = !threadId && !dm && !draft.snapshot().askTo ? roomMacroOf(draft.snapshot().text, draft.snapshot().macroPick, roomBot.state) : null;
     if (macro && offline) { haptic('bad'); draft.update({ error: t('composer.macro.offline') }); return null; }
     if (macro?.rev !== undefined && !myBotForMacro((snap?.members || []).find((m) => m.userId === me.id)).ok) { haptic('bad'); draft.update({ error: t('composer.macro.needsBot') }); return null; }
-    if (bots.ids.length || svc.ids.length || macro?.rev !== undefined) {
+    if (bots.ids.length || macro?.rev !== undefined) {
       const before = draft.snapshot();
       checkingConsent.current = true;
       try {
@@ -802,7 +796,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const listRow = app?.rooms?.find((r) => r.id === roomId) || null;
   const menuRow = lead && app ? { ...(listRow || {}), ...snap.room, id: roomId, joined, unread: listRow?.unread || 0, favorite: snap.room.favorite ?? listRow?.favorite, muted: snap.room.muted ?? listRow?.muted } : null;
   const openSearch = () => setSearchOpen(true);
-  const openDetails = (focus = null) => { setDetailsFocus(focus); setDetailsOpen(true); };
+  const openDetails = () => setDetailsOpen(true);
   const openRoomMenu = () => {
     haptic('tap');
     actions.openMenu(menuRow, {
@@ -811,8 +805,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         !dm && onAskAi ? { label: t('chat.approval.workArea'), icon: <Icon.Bot size={20} />, run: () => onAskAi() } : null,
       ],
       handlers: {
-        svcBots: () => openDetails('svc'),
-        invite: () => { setInviteFirst(true); openDetails(null); },
+        invite: () => { setInviteFirst(true); openDetails(); },
         ...(onSettings ? { roomSettings: onSettings } : {}),
       },
     });
@@ -910,7 +903,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   };
 
   return (
-    <SvcRoomContext.Provider value={svcRoom}>
+    <>
     <div className="screen room-screen" inert={active && searchOpen ? true : undefined}>
       <Header
         backBadge={backBadge}
@@ -930,7 +923,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       {showBotChip ? <BotSetupSheet open={active && botOpen} onClose={() => setBotOpen(false)} room={room} roomId={roomId} info={snap.room} mine={meRow} botDefault={botDefault} botPlatform={botPlatform}
         onAskBot={canWrite ? askMyBot : null} onMemory={onMemory} onChanged={refreshHead} toast={toast} /> : null}
       {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap}
-        open={active && detailsOpen} startInvite={inviteFirst} focus={detailsFocus} onClose={() => { setDetailsOpen(false); setInviteFirst(false); setDetailsFocus(null); }} onProfile={onProfile} messages={shown} toast={toast} onBookmarks={onBookmarks} onLeft={onLeft}
+        open={active && detailsOpen} startInvite={inviteFirst} onClose={() => { setDetailsOpen(false); setInviteFirst(false); }} onProfile={onProfile} messages={shown} toast={toast} onBookmarks={onBookmarks} onLeft={onLeft}
         onSettings={onSettings} onThread={(id) => onThread(id)}
         onJump={id => { void jump(id, null, true); }} /> : null}
       {/* 머리 아래 칩 줄(Mac 머리글의 단계 칩·공지 칩): 단계가 있는 채널의 지금 단계, 공지가 있으면 [공지](숨기지 않은 새 공지는 점) */}
@@ -1066,7 +1059,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         <Composer
           top={threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label> : null}
           room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={focusTick}
-          thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []} roomBot={roomBot.state} offline={offline} askReq={askReq}
+          thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} roomBot={roomBot.state} offline={offline} askReq={askReq}
         />
         </div>
         </>
@@ -1220,6 +1213,6 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     </div>
       <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen} members={snap?.members} roomTitle={threadId ? '' : title}
         onClose={() => setSearchOpen(false)} onSelect={(id) => { void jump(id, null, true); }} />
-    </SvcRoomContext.Provider>
+    </>
   );
 }

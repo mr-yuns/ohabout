@@ -37,7 +37,7 @@ import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
-import { pushRoute, svcAskFor } from './pushRoute.js';
+import { pushRoute } from './pushRoute.js';
 import { askViewedRoom } from './ask.js';
 import { ImageOpener } from '@app/lib/markdown.jsx';
 import ImageViewer from './ImageViewer.jsx';
@@ -378,30 +378,21 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     return () => room.view(0);
   }, [room, phase, topRoom]);
 
-  // 알림을 눌러 열린 경우: 로그인이 끝난 뒤 그 방으로 갑니다. 서비스 봇 알림은 그 봇 자세히나 에이전트 탭 › [서비스 봇] 칸(승인 시트)으로(ui/pushRoute.js).
-  // tabReq: 홈 탭 묶음(Tabs)에 "이 탭·칸을 보여 줘"를 보내는 값(n 이 바뀔 때마다 한 번)
+  // 알림을 눌러 열린 경우: 로그인이 끝난 뒤 그 방으로 갑니다. 방이 없는 서비스 봇 알림은 홈으로(ui/pushRoute.js).
+  // tabReq: 홈 탭 묶음(Tabs)에 "이 탭을 보여 줘"를 보내는 값(n 이 바뀔 때마다 한 번)
   const [tabReq, setTabReq] = useState(null);
-  const { refresh: refreshApprovals, open: openApproval } = approvals;
   useEffect(() => {
     if (phase !== 'main') return undefined;
-    let revision = 0;
     opener.listen((t) => {
       if (!room.matchesPushTarget(t)) return;
       const r = pushRoute(t);
       if (!r) return;
-      const opened = ++revision;
       if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true });
-      if (r.to === 'svcBot') return setStack([HOME, entry('svcBot', { botId: r.botId })]);
       setStack([HOME]);
-      setTabReq((q) => ({ tab: 'ai', seg: 'svc', n: (q?.n || 0) + 1 }));
-      if (r.to === 'svcAsk') void refreshApprovals().then((items) => {
-        if (opened !== revision) return;
-        const hit = svcAskFor(items, r);
-        if (hit) openApproval(hit.id, { fallback: false });
-      });
+      setTabReq((q) => ({ tab: 'home', n: (q?.n || 0) + 1 }));
     });
-    return () => { revision++; opener.listen(null); };
-  }, [phase, opener, openRoom, room, refreshApprovals, openApproval]);
+    return () => { opener.listen(null); };
+  }, [phase, opener, openRoom, room]);
 
   // 앱이 뒤로 가거나 앞에 올 때, Android 의 뒤로 단추
   useEffect(() => {
@@ -493,7 +484,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           )} />
           {/* 뒤에 남은 수: 승인 요청 화면(서비스 봇 요청은 빼고 셈)과 같은 묶음에서 세요. 전에는 서비스 봇 요청까지 세어 '4건 기다리는 중' 화면에서 '뒤에 6건 더'로 보였어요. */}
           <AiConsentPrompt room={room} userId={user.id} rooms={rooms} spaces={spaces} toast={toast} />
-          <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.filter((x) => !x.svcBot === !approvals.current?.svcBot).length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
+          <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
           <InviteSheet
             user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}
             onAccept={() => invite.accept(user.id, ({ roomId, spaceId }) => {

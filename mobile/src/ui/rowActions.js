@@ -63,12 +63,12 @@ export function roomSwipe(info, user) {
 /**
  * 채널·DM 시트 항목 = roomActions(…, { platform: 'phone' }) (Mac RoomMenu 와 같은 목록·같은 여는 곳 규칙, Mac 전용 항목만 빠짐).
  * → [{ id, icon, label(사전 키), danger?, disabled?, hint?(사전 키), text? } | { sep: true } | { title: 사전 키 }]
- * surface: 'row'(줄 길게 누르기: 즐겨찾기 · 알림 · 모두 읽음 | 초대 | 보관 · 나가기) · 'header'(방 머리 ⋯: 즐겨찾기 · 알림 | 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기)
- * svcOn: 서버가 서비스 봇을 켠 계정, folded: 방 머리 ⋯ 에서 열 때 맨 위 '이 화면' 묶음([{ label, icon, run }], roomActions 와 같음)
+ * surface: 'row'(줄 길게 누르기: 즐겨찾기 · 알림 · 모두 읽음 | 초대 | 보관 · 나가기) · 'header'(방 머리 ⋯: 즐겨찾기 · 알림 | 초대 · 채널 설정 | 보관 · 나가기)
+ * folded: 방 머리 ⋯ 에서 열 때 맨 위 '이 화면' 묶음([{ label, icon, run }], roomActions 와 같음)
  */
-export function roomSheetItems(info, user, { surface = 'row', svcOn = false, folded = [] } = {}) {
+export function roomSheetItems(info, user, { surface = 'row', folded = [] } = {}) {
   if (!info) return [];
-  return roomActions(info, user, { surface, platform: 'phone', svcOn, folded });
+  return roomActions(info, user, { surface, platform: 'phone', folded });
 }
 
 /** 폰 작업 줄(remoteAi slimRow) → Mac 메뉴가 보는 모양. 폰 목록에는 채널에 묶인 대화·보관한 대화가 오지 않아요. */

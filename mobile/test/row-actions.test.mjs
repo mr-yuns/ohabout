@@ -42,7 +42,7 @@ test('DM 밀기: 왼쪽으로 알림 끄기 · 다이렉트 메시지 나가기(
 });
 
 test('채널 줄 시트(길게 누르기) = roomActions surface row: 즐겨찾기 · 알림 · 모두 읽음 | 사람 초대 | 보관 · 나가기/삭제', () => {
-  const items = roomSheetItems(channel, me, { svcOn: true });
+  const items = roomSheetItems(channel, me);
   assert.deepEqual(sheet(items), ['favorite', 'mute', 'readAll', '|', 'invite', '|', 'leave']);
   // 정보·파일·역할·봇·채널 설정·그룹에 넣기는 열어서 봐요(r2 메뉴 다듬기)
   for (const id of ['info', 'files', 'members', 'botSetup', 'svcBots', 'roomSettings', 'groupNew']) assert.ok(!sheet(items).includes(id), id);
@@ -63,34 +63,34 @@ test('채널 줄 시트(길게 누르기) = roomActions surface row: 즐겨찾�
   for (const id of LEFT_OUT.room) assert.ok(!sheet(items).includes(id), id);
 });
 
-test('방 머리 ⋯ 시트 = roomActions surface header: 즐겨찾기 · 알림 | 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기', () => {
+test('방 머리 ⋯ 시트 = roomActions surface header: 즐겨찾기 · 알림 | 초대 · 채널 설정 | 보관 · 나가기(서비스 봇은 채널 머리글 버튼, 폰에는 없음)', () => {
   const run = () => {};
-  const items = roomSheetItems(mine, me, { surface: 'header', svcOn: true, folded: [{ label: '메시지 검색', icon: null, run }] });
-  assert.deepEqual(sheet(items), ['#chat.roomMenu.thisScreen', 'folded:0', '|', 'favorite', 'mute', '|', 'invite', 'svcBots', 'roomSettings', '|', 'archive', 'leave']);
+  const items = roomSheetItems(mine, me, { surface: 'header', folded: [{ label: '메시지 검색', icon: null, run }] });
+  assert.deepEqual(sheet(items), ['#chat.roomMenu.thisScreen', 'folded:0', '|', 'favorite', 'mute', '|', 'invite', 'roomSettings', '|', 'archive', 'leave']);
   assert.deepEqual((({ icon, label }) => [icon, label])(items.find((x) => x.id === 'roomSettings')), ['Gear', 'room.dlg.settingsTitle']);
-  assert.ok(!sheet(roomSheetItems(archived, me, { surface: 'header', svcOn: true })).includes('roomSettings'), '보관한 채널은 설정 없음(Mac 과 같음)');
-  assert.deepEqual(sheet(roomSheetItems(dm, me, { surface: 'header', svcOn: true })), ['favorite', 'mute', '|', 'svcBots', '|', 'leaveDm']);
+  assert.ok(!sheet(roomSheetItems(archived, me, { surface: 'header' })).includes('roomSettings'), '보관한 채널은 설정 없음(Mac 과 같음)');
+  assert.deepEqual(sheet(roomSheetItems(dm, me, { surface: 'header' })), ['favorite', 'mute', '|', 'leaveDm']);
   // 줄 시트에는 접힌 단추가 없어요
   assert.ok(!sheet(roomSheetItems(mine, me, { folded: [{ label: 'x', run }] })).some((x) => x.startsWith('folded:')));
 });
 
 test('DM 줄 시트: 즐겨찾기 · 알림 · 모두 읽음 | 다이렉트 메시지 나가기', () => {
-  assert.deepEqual(sheet(roomSheetItems(dm, me, { svcOn: true })), ['favorite', 'mute', 'readAll', '|', 'leaveDm']);
+  assert.deepEqual(sheet(roomSheetItems(dm, me)), ['favorite', 'mute', 'readAll', '|', 'leaveDm']);
 });
 
 test('보관한 채널 줄 시트: 초대 없이 보관 해제(권한) · 나가기', () => {
-  assert.deepEqual(sheet(roomSheetItems(archived, me, { svcOn: true })), ['favorite', 'mute', 'readAll', '|', 'unarchive', 'leave']);
+  assert.deepEqual(sheet(roomSheetItems(archived, me)), ['favorite', 'mute', 'readAll', '|', 'unarchive', 'leave']);
   assert.ok(!sheet(roomSheetItems({ ...archived, canArchive: false, createdBy: 2 }, me)).includes('unarchive'));
 });
 
-test('줄 동작 화면 연결: 줄은 surface row, 방 머리 ⋯ 는 header, 머리 시트는 서비스 봇·초대·채널 설정만 직접 처리', () => {
+test('줄 동작 화면 연결: 줄은 surface row, 방 머리 ⋯ 는 header, 머리 시트는 초대·채널 설정만 직접 처리', () => {
   const root = new URL('../src/ui/', import.meta.url);
   const rows = readFileSync(new URL('RowActions.jsx', root), 'utf8');
-  assert.match(rows, /roomSheetItems\(menu, user, \{ surface: extra \? 'header' : 'row', svcOn: svcEnabled\(user\), folded: extra\?\.folded \|\| \[\] \}\)/);
+  assert.match(rows, /roomSheetItems\(menu, user, \{ surface: extra \? 'header' : 'row', folded: extra\?\.folded \|\| \[\] \}\)/);
   assert.match(rows, /onMenu: \(\) => \{ setExtra\(null\); setMenu\(row\); \}/);
   const room = readFileSync(new URL('RoomScreen.jsx', root), 'utf8');
   const handlers = room.slice(room.indexOf('      handlers: {'), room.indexOf('      },', room.indexOf('      handlers: {')));
-  assert.deepEqual([...handlers.matchAll(/\n\s+(?:\.\.\.\(onSettings \? \{ )?(\w+):/g)].map((m) => m[1]), ['svcBots', 'invite', 'roomSettings']);
+  assert.deepEqual([...handlers.matchAll(/\n\s+(?:\.\.\.\(onSettings \? \{ )?(\w+):/g)].map((m) => m[1]), ['invite', 'roomSettings']);
 });
 
 test('구분선 정리: 처음·끝·이어진 구분선은 빼요', () => {

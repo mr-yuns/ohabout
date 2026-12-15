@@ -7,7 +7,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { CLAUDE_MODES, CODEX_MODES, ACP_MODES, EFFORT_LABEL } from '../../../app/electron/aiOptions.mjs';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
 import { Choice, Icon, Sheet, errorText, haptic } from './parts.jsx';
-import { ModelSheet, useMacAis } from './BotChat.jsx';
+import { ModelSheet, useMacAis } from './ModelSheet.jsx';
 import { useMacs } from './AiParts.jsx';
 
 const modesOf = (ai) => (ai === 'claude' ? CLAUDE_MODES : ai === 'codex' ? CODEX_MODES : ACP_MODES);
@@ -74,10 +74,10 @@ export function TaskMeter({ room, ai, task }) {
       ) : null}
       <ModelSheet open={open === 'model'} bot={{ platform: ai, settings: { platform: ai, model: opts.model, effort: opts.effort } }} ais={ais} save={save} onClose={() => setOpen('')} />
       <Sheet open={open === 'mode'} onClose={() => setOpen('')} title={t('ai.chat.mode')}>
-        <div className="svc-sheet-list">
+        <div className="pick-sheet-list">
           {modes.map((m) => <Choice key={m.value || 'follow'} name="task-mode" checked={m.value === opts.mode} disabled={m.value !== opts.mode} label={m.label} hint={m.desc} onChange={() => {}} />)}
         </div>
-        <p className="svc-sheet-note">{t('mobile.aiHome.modeMacOnly')}</p>
+        <p className="pick-sheet-note">{t('mobile.aiHome.modeMacOnly')}</p>
       </Sheet>
     </>
   );

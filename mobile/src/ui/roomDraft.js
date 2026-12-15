@@ -8,7 +8,6 @@ import { t as tNow } from '@core/i18n/index.mjs';
 import { toWire } from '@app/lib/listInput.js';
 import { hasMentionAll } from '@app/lib/mentions.js';
 import { aiMentionCandidates, moveAiPicks, replyMentionInsert, replyMentionOf, replyMentionUntouched, resolveAiMentions } from '../../../app/electron/aiMentionText.mjs';
-import { svcMentionCandidates, svcMentionsOf } from '@app/lib/serviceBots.js';
 import { askBotInsert, botMentionToken } from '@core/botName.mjs';
 import { keepMacroPick, roomMacroCandidates, roomMacroInsert, roomMacroOf, roomMacroPick, withRoomMacro } from '@app/lib/roomMacros.js';
 import { slashAt } from '@app/lib/slash.js';
@@ -34,10 +33,10 @@ export function mentionsOf(text, members = [], meId = 0, { dm = false } = {}) {
  * @ 목록 후보: 사람 먼저(나·사용 중지 빼고, 이름에 query 가 든 사람 6명까지), 이어서 부를 수 있는 봇 4개까지(Mac 과 같은 aiMentionCandidates,
  * 남이 부르기를 꺼 둔 남의 봇은 빠짐). 봇 줄은 aiMention·mentionName(넣을 표기)이 붙어요.
  */
-// svcBots: 그 방에 둔 서비스 봇(GET /api/rooms/:id/svc-bots). Mac 과 같은 후보(@app/lib/serviceBots.js svcMentionCandidates, 부를 수 없는 봇도 흐리게 보임).
-export function mentionChoices(members = [], meId = 0, query = '', svcBots = []) {
+// 폰에는 서비스 봇이 없어요(결정 D2): 서비스 봇은 후보에 나오지 않아요.
+export function mentionChoices(members = [], meId = 0, query = '') {
   const people = members.filter((m) => m.userId !== meId && m.name && !m.disabled && m.name.includes(query)).slice(0, 6);
-  return [...people, ...aiMentionCandidates(members, query, meId).slice(0, 4), ...svcMentionCandidates(svcBots, query).slice(0, 4)];
+  return [...people, ...aiMentionCandidates(members, query, meId).slice(0, 4)];
 }
 
 /**
@@ -46,7 +45,7 @@ export function mentionChoices(members = [], meId = 0, query = '', svcBots = [])
  */
 export function pickMentionEdit(text, caret, query, m) {
   const before = text.slice(0, caret - query.length - 1);
-  const name = m.aiMention ? m.mentionName : m.name; // 서비스 봇은 봇 이름 그대로(보낼 때 svcMentionsOf 가 본문의 "@이름"으로 찾음)
+  const name = m.aiMention ? m.mentionName : m.name;
   return {
     text: `${before}@${name} ${text.slice(caret)}`,
     caret: before.length + name.length + 2,
@@ -56,8 +55,6 @@ export function pickMentionEdit(text, caret, query, m) {
 
 /** 보낼 글에서 부른 봇(Mac 과 같은 resolveAiMentions): { ids, question, error }. 고른 자리(aiPicks)는 입력칸 글(rawText) 기준이에요. */
 export const botsIn = ({ text, rawText, aiPicks }, members, meId) => resolveAiMentions(rawText ?? text, members || [], aiPicks || [], { meId });
-/** 보낼 글에서 부른 서비스 봇: { ids, error }(부를 수 없는 봇이면 error, Mac 과 같은 글) */
-export const svcBotsIn = ({ text, rawText, askTo }, svcBots, members, threadId = null) => (askTo && !threadId ? { ids: [], error: '' } : svcMentionsOf(rawText ?? text, svcBots || [], members));
 
 /**
  * 입력칸 맨 앞에서 "/" 를 치는 중이면 이 채널의 채널 봇 매크로 후보(Mac Composer 의 / 목록과 같은 lib/roomMacros.js roomMacroCandidates).
@@ -79,11 +76,9 @@ export function pickMacroEdit(text, c) {
  * 봇 호출 표기("@○○님의 봇")는 사람 멘션으로 세지 않아요. ctx: { members, meId, dm, threadId, basis(질문 스레드의 직접 답 근거), roomBot(채널 봇 상태) }
  * 선택한 채널 봇 매크로(macroPick)는 글이 아직 그 "/이름" 으로 시작하고 매크로가 그대로 있을 때만 meta.roomMacro 로 붙여요(에이전트 매크로는 내 봇도 부름).
  */
-export function messageRequest({ text, rawText, aiPicks, files = [], clientId, replyTo, askTo, macroPick = null }, { members = [], meId, dm = false, threadId = null, basis = null, svcBots = [], roomBot = null }) {
+export function messageRequest({ text, rawText, aiPicks, files = [], clientId, replyTo, askTo, macroPick = null }, { members = [], meId, dm = false, threadId = null, basis = null, roomBot = null }) {
   const ask = askTo && !threadId;
   const bots = ask ? { ids: [], question: rawText ?? text } : botsIn({ text, rawText, aiPicks }, members, meId);
-  // 부른 서비스 봇(Mac Composer 와 같은 meta.svcMentions, 서버가 "누가 부를 수 있나"를 다시 확인). 질문에는 붙이지 않아요.
-  const svc = svcBotsIn({ text, rawText, askTo }, svcBots, members, threadId);
   const { mentions, mentionAll } = mentionsOf(bots.question, members, meId, { dm: !!dm });
   const macro = !ask && !threadId && !dm ? roomMacroOf(rawText ?? text, macroPick, roomBot) : null;
   const meta = withRoomMacro({
@@ -91,7 +86,6 @@ export function messageRequest({ text, rawText, aiPicks, files = [], clientId, r
     ...(replyTo && !threadId && !ask ? { replyTo: replyTo.id } : {}),
     ...(mentionAll ? { mentionAll: true } : {}),
     ...(bots.ids.length ? { aiMentions: bots.ids } : {}),
-    ...(svc.ids.length ? { svcMentions: svc.ids } : {}),
   }, macro, meId);
   return {
     kind: ask ? 'question' : 'chat', body: text, clientId,

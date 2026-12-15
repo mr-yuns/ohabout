@@ -29,11 +29,10 @@ test('아이콘만 있는 단추는 모두 화살표(.icon-btn 과 같게), 자�
   }
 });
 
-test('홈·봇 화면의 줄 모양 단추는 서로 같게 화살표(.board-row · .hsvc-title.as-btn · .svc-run.as-btn · .svc-line-text.as-btn)', () => {
+test('홈·봇 화면의 줄 모양 단추는 서로 같게 화살표(.board-row · .svc-run.as-btn · .svc-line-text.as-btn)', () => {
   const board = read('../src/homeBoard.css');
   const svc = read('../src/components/serviceBots.css');
   assert.match(board, /\.board-row \{ cursor: default;/);
-  assert.match(board, /\.hsvc-title\.as-btn \{ cursor: default;/);
   assert.match(svc, /\.svc-run\.as-btn \{[^}]*cursor: default;/);
   assert.match(svc, /\.svc-line-text\.as-btn \{[^}]*cursor: default;/);
 });

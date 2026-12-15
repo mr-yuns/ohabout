@@ -125,10 +125,10 @@ test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
 });
 
 test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널 > 다이렉트 메시지) > 서비스 봇(폰만). Mac 은 메모 한 줄 전체, 그 아래 안 읽은 것 | 에이전트 2열, 서비스 봇 칸 없음(r3)', () => {
-  assert.deepEqual(HOME_ORDER, ['memo', 'unread', 'agent', 'channel', 'dm', 'svcbot']);
+  assert.deepEqual(HOME_ORDER, ['memo', 'unread', 'agent', 'channel', 'dm'], '서비스 봇 칸은 Mac·폰 모두 없어요(r3 D2·D5)');
   const mac = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
   // Mac 은 채널·다이렉트 메시지 전체 카드를 두지 않아요(왼쪽 목록이 맡음, U-014). 메모는 한 줄 전체 카드, 그 아래 두 칸(왼쪽 안 읽은 것 / 오른쪽 에이전트). 서비스 봇 칸은 없어요(r3)
-  const shown = HOME_ORDER.filter((id) => id !== 'channel' && id !== 'dm' && id !== 'svcbot');
+  const shown = HOME_ORDER.filter((id) => id !== 'channel' && id !== 'dm');
   const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : `<BoardSection id="${id}"`);
   assert.doesNotMatch(mac, /\{svc\}|data-board="svcbot"|HomeSvc/);
   assert.ok(shown.every((id) => at(id) >= 0), 'Mac 에 섹션이 모두 있음');

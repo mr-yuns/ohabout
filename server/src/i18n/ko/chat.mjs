@@ -257,7 +257,6 @@ export default {
     waitingOwnerOk: '주인의 확인을 기다려요',
     noDeadline: '기한 없음',
     goCheck: '확인하러 가기',
-    onlyYou: '단추는 나에게만 보여요',
     macOffUntil: '주인 Mac이 꺼져 있어 기다려요 · {until}까지',
     macOff: '주인 Mac이 꺼져 있어 기다려요',
     runStopped: '실행을 멈췄어요.',

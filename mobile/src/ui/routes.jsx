@@ -22,8 +22,7 @@ import { BookmarkList, TurnList } from './Notices.jsx';
 import { WorkspaceScreen } from './WorkspaceScreen.jsx';
 import { ApprovalsScreen } from './Approvals.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
-import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
-import { svcEnabled } from './serviceBots.js';
+import { AgentConnectionsPage } from './AgentConnections.jsx';
 import MacGuidePage, { MacHowPage } from './SetupMac.jsx';
 
 // 새로 만든 대화로 넘어갈 때는 고르던 화면(프로필·새 대화) 자리에 끼웁니다(뒤로 가면 탭으로).
@@ -60,7 +59,7 @@ export const ROUTES = {
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
-      svcOn={svcEnabled(c.user)} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})} onLeft={() => { c.back(); void c.refreshAll(); }}
+      onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})} onLeft={() => { c.back(); void c.refreshAll(); }}
       app={c} titleHint={roomTitle(c, p.roomId)}
       onSettings={() => c.go('roomSettings', { roomId: p.roomId })}
     />
@@ -69,7 +68,7 @@ export const ROUTES = {
     <RoomScreen
       room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })}
-      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})}
+      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})}
     />
   ),
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,
@@ -100,13 +99,9 @@ export const ROUTES = {
   'settings.moderation': (p, c) => <ModerationPage room={c.room} onBack={c.back} />,
   'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
-  // 설정 › 연결(서비스 봇 외부 연결, 설계안 7.8): 보기와 [끊기]만
-  'settings.connections': (p, c) => <SvcConnectionsPage room={c.room} toast={c.toast} onBack={c.back} svcOn={c.user?.features?.svcBotConnectors === true} />,
+  // 설정 › 에이전트 연결: 내 Mac 에서 연결한 에이전트(보기만). 폰에는 서비스 봇 화면이 없어요(결정 D2).
+  'settings.agents': (p, c) => <AgentConnectionsPage room={c.room} onBack={c.back} />,
   'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
-  // 서비스 봇(설계안 7.8): 에이전트 탭 › 서비스 봇 칸의 [내 봇 N개 ›] → 봇 목록 → 봇 자세히(한 장)
-  svcBots: (p, c) => <SvcBotsScreen room={c.room} onBack={c.back} onOpen={(botId) => c.go('svcBot', { botId })} />,
-  svcQueue: (p, c) => svcEnabled(c.user) && <SvcQueueScreen room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} kind={p.kind} onBack={c.back} />,
-  svcBot: (p, c) => <SvcBotScreen room={c.room} rooms={c.rooms} botId={p.botId} toast={c.toast} onBack={c.back} onRoom={(roomId) => c.openRoom(roomId)} />,
   'channelAi.room': (p, c) => (
     <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id) => c.openRoom(p.roomId, { focusId: id })} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.user} toast={c.toast} onBack={c.back} />
   ),

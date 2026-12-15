@@ -96,7 +96,6 @@ export default {
   tab: {
     home: '홈',
     chat: '대화',
-    triggers: '트리거',
     settings: '설정',
   },
   permission: {
@@ -216,7 +215,6 @@ export default {
     template: '템플릿에서 옴',
     moved: '옛 봇에서 옮김',
     copy: '복사함',
-    other: '옮겨 옴',
   },
   summary: {
     schedule: '예약 {text}',
@@ -297,15 +295,6 @@ export default {
   },
   homeKind: {
     all: '전체',
-    ask: '승인',
-    ext: '외부 요청',
-    suggest: '제안',
-    missed: '실패',
-  },
-  homeLine: {
-    expired: '주인 Mac이 꺼져 있어 실행하지 못했어요',
-    failed: '실행하지 못한 요청이에요',
-    suggest: '둘러보기 제안',
   },
   runKind: {
     mention: '멘션',
@@ -321,25 +310,8 @@ export default {
     suggestions: '제안 {n}개',
   },
   runState: {
-    needsOwner: '주인의 확인을 기다려요',
-    runningFor: '일하는 중 · {took}째',
     waitMac: '실행 Mac이 받길 기다려요',
     waitMacUntil: '실행 Mac이 받길 기다려요 · {when}까지',
-    failed: '실패 · {text}',
-    cancelled: '멈춤',
-    done: '끝',
-  },
-  in: {
-    soon: '곧',
-    min: '{n}분 뒤',
-    hour: '{n}시간 뒤',
-  },
-  line: {
-    target: '결과 → {room}',
-    channelFallback: '채널',
-    botPaused: '봇이 멈춰 있어 돌지 않아요',
-    botScreen: '봇 화면에 남겨요',
-    stalled: '멈춘 채예요 · {origin} · 켜야 돌아요',
   },
   rule: {
     botScreen: '봇 화면',
@@ -1028,7 +1000,6 @@ export default {
     mentionTurnOff: '멘션으로 부르기 끄기',
     mentionTurnOn: '멘션으로 부르기 켜기',
     openBotSettings: '봇 설정 열기',
-    placeAria: '둘 곳',
     mentionCall: '멘션으로 부르기',
     ghTitle: 'GitHub 연결',
     ghSub: '{slug} 앱 · 이 서버의 GitHub 앱',

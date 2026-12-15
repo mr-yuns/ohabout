@@ -15,7 +15,6 @@ import { handoffText } from '@core/botHandoff.mjs';
 import { Busy, Header, Icon, Sheet, haptic, usePull } from './parts.jsx';
 import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
-import { askSheetTitle } from './serviceBots.js';
 
 /** 승인 시트의 '플랫폼' 칸: 아이콘 + 이름(플랫폼은 어디서나 아이콘과 함께, Mac 승인 창과 같음) */
 const PlatValue = ({ id, label }) => (id ? <span className="plat-inline"><PlatformIcon id={id} label={label} size={14} />{label}</span> : label);
@@ -98,7 +97,7 @@ function Facts({ a }) {
   return (
     <dl className="ap-facts">
       <div><dt>{t('chat.approval.platform')}</dt><dd><PlatValue id={a.ai} label={aiName(a.ai)} /></dd></div>
-      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{a.svcBot?.pcWork ? t('notes.svc.wait', { wait: '@pcWork' }) : a.kind === 'form' && a.server ? t('desktop.notify.formTool', { server: a.server }) : toolName(a.tool)}</dd></div> : null}
+      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{a.kind === 'form' && a.server ? t('desktop.notify.formTool', { server: a.server }) : toolName(a.tool)}</dd></div> : null}
       {a.server ? <div><dt>{t('chat.approval.mcp')}</dt><dd className="mono-text">{a.server}</dd></div> : null}
       {a.cwd ? <div><dt>{t('mobile.approvals.folder')}</dt><FolderPath cwd={a.cwd} /></div> : null}
     </dl>
@@ -239,20 +238,6 @@ function FlowCard({ a, rooms, onAnswer, setError }) {
   );
 }
 
-// 서비스 봇 PC 작업 확인의 "봇이 하려는 일": 봇이 쓴 마크다운을 글로 그리고, 길면 접어 두고 [전체 보기](계획 승인과 같은 모양)
-function SvcWork({ text }) {
-  const { t } = useT();
-  const long = isLong(text);
-  const [all, setAll] = useState(!long);
-  return (
-    <>
-      <p className="ap-label">{t('chat.approval.botWants')}</p>
-      <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={text} names={[]} /></div>
-      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => { haptic('select'); setAll(!all); }}>{all ? t('chat.msg.collapse') : t('ai.parts.viewAll')}</button> : null}
-    </>
-  );
-}
-
 /** 승인 요청 하나의 시트 */
 export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRespond }) {
   const { t } = useT();
@@ -266,9 +251,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
   // 시트가 뜨면 입력칸의 화면 키보드를 내려 내용과 단추가 가려지지 않게 합니다.
   useEffect(() => { if (a?.id !== undefined) document.activeElement?.blur?.(); }, [a?.id]);
   const { label } = approvalTitle(a || {});
-  // 서비스 봇 실행의 확인(설계안 7.8, 목업 34): 제목은 "CI 지킴이가 명령을 실행하려고 해요", 부제는 "서비스 봇 · ‘채널’". 기한 없이 기다려요.
-  const svc = !!a?.svcBot;
-  const question = svc ? askSheetTitle(a) : approvalQuestion(a || {});
+  const question = approvalQuestion(a || {});
   const answer = (v) => onRespond(a, v);
   return (
     <Sheet
@@ -279,7 +262,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
           <span className="ap-titles">
             <span className="ap-title">{question}</span>
             {/* 부제는 한 줄: "Claude Code · ‘대화 제목’"(길면 끝을 줄임). 경로 조각까지 세 줄로 접히던 것을 고쳤어요(G16). */}
-            <span className="ap-sub">{!svc && a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[svc ? t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
+            <span className="ap-sub">{a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
             {more > 0 ? <span className="ap-more-n">{t('mobile.approvals.moreN', { n: more })}</span> : null}
           </span>
         </div>
@@ -296,9 +279,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
           ) : null}
           {/* 순서: 하려는 일 → 실행할 명령(코드 덩이) → 사실 목록 → 단추 */}
           {approvalSummary(a) && a.kind !== 'plan' && a.kind !== 'flowForeign' && !isBotCard(a) ? <p className="ap-summary">{approvalSummary(a)}</p> : null}
-          {/* PC 작업 확인은 봇이 쓴 할 일·답(마크다운)이라 코드 덩이가 아니라 글로 그려요(Mac 승인 창과 같게) */}
-          {a.canRespond && a.kind === 'tool' && a.detail && a.svcBot?.pcWork ? <SvcWork key={a.id} text={a.detail} /> : null}
-          {a.canRespond && a.kind === 'tool' && a.detail && !a.svcBot?.pcWork ? <Detail text={a.detail} diff={!!a.diff} label={label} lines={approvalLines(a)} /> : null}
+          {a.canRespond && a.kind === 'tool' && a.detail ? <Detail text={a.detail} diff={!!a.diff} label={label} lines={approvalLines(a)} /> : null}
           {a.kind !== 'choice' && a.kind !== 'flowForeign' && !isBotCard(a) ? <Facts a={a} /> : null}
           {a.canRespond && a.kind !== 'flowForeign' && !isBotCard(a) ? <Warnings a={a} /> : null}
           {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
@@ -311,7 +292,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
                 <Busy className="btn lg" onClick={() => answer('deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
                 <Busy className="btn primary lg" onClick={() => answer('once')} onError={(e) => setError(e.message)}>{t('chat.approval.allowOnce')}</Busy>
               </div>
-              <p className="ap-note"><Icon.Info size={14} /> {svc ? t('mobile.approvals.noteSvc') : t('mobile.approvals.noteMac')}</p>
+              <p className="ap-note"><Icon.Info size={14} /> {t('mobile.approvals.noteMac')}</p>
             </>
           ) : null}
           {a.canRespond && a.kind === 'plan' ? <Plan a={a} onAnswer={answer} setError={setError} /> : null}
@@ -392,7 +373,7 @@ export function ApprovalStrip({ list, onOpen, inline = false, right = null, here
 export function ApprovalsScreen({ rooms = [], onBack }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
-  const list = (approvals.list || []).filter((a) => !a.svcBot);
+  const list = approvals.list || [];
   // 아래로 당겨 새로고침(U-119): Mac 의 대기 목록을 다시 받아요. 받지 못하면 보이던 카드는 그대로 두고 앱 맨 위 안내 띠 + ↻.
   const pull = usePull(() => (approvals.reload ? approvals.reload() : approvals.refresh?.()));
   return (

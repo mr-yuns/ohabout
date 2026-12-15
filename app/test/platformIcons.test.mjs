@@ -36,7 +36,7 @@ test('폰: 봇 글의 플랫폼·알림·승인·@ 목록·작업 머리·내 �
   const has = (file, re, why) => assert.match(read(file), re, `${file}: ${why}`);
   has('mobile/src/ui/Message.jsx', /<span className="msg-role msg-platform"><PlatformIcon id=\{m\.meta\.botPlatform\}/, '채널 봇 글');
   has('mobile/src/ui/Activity.jsx', /face=\{r\.ai \? <PlatformIcon id=\{r\.ai\}/, '알림의 에이전트 작업 줄');
-  has('mobile/src/ui/Activity.jsx', /!a\.svcBot && a\.ai \? <PlatformIcon id=\{a\.ai\}/, '알림의 승인 줄');
+  has('mobile/src/ui/Activity.jsx', /\{a\.ai \? <PlatformIcon id=\{a\.ai\}/, '알림의 승인 줄');
   has('mobile/src/ui/Approvals.jsx', /<PlatValue id=\{a\.ai\} label=\{aiName\(a\.ai\)\} \/>/, '승인 시트의 플랫폼 칸');
   has('mobile/src/ui/Composer.jsx', /<PlatformIcon id=\{m\.ai\} label=\{aiLabelOf\(m\.ai\) \|\| m\.ai\} size=\{12\} \/>/, '@ 목록 봇 줄');
   has('mobile/src/ui/HomeAi.jsx', /sub=\{<span className="plat-inline"><AgentIcon icon=\{agentIconOf\(ai\)\}/, '작업 화면 머리');

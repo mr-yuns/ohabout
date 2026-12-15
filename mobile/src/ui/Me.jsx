@@ -427,7 +427,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Laptop" tone="mono" title={t('mobile.mac.title')} value={<MacRowValue remote={room?.remote} connLost={connLost} />} onClick={() => onGo('settings.mac')} />
         <NavRow icon="Bot" tone="mono" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
         <NavRow icon="Shield" tone="mono" title={t('composer.consent.heading')} onClick={() => onGo('settings.aiPermissions')} />
-        {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="mono" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
+        {room?.remote ? <NavRow icon="Link" tone="mono" title={t('settings.nav.ai')} onClick={() => onGo('settings.agents')} /> : null}
         {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}
         {room?.remote || user.isAdmin ? <NavRow icon="Sparkle" tone="mono" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
       </Section>

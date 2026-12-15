@@ -5,8 +5,8 @@ import { approvalCardSummary, directAllow, stripApprovals } from '../src/ui/aiSt
 
 const ask = (id, key, extra = {}) => ({ id, scope: { kind: 'solo', key }, canRespond: true, kind: 'tool', tool: 'Bash', detail: 'npm test', lines: 1, ...extra });
 
-test('승인 띠: 지금 보는 작업의 요청만 빼고 다른 작업·서비스 봇 승인은 그대로 셈', () => {
-  const list = [ask('a', 's1'), ask('b', 's2'), ask('c', 's1', { svcBot: { botId: 1 } }), ask('d', 's3')];
+test('승인 띠: 지금 보는 작업의 요청만 빼고 다른 작업 승인은 그대로 셈', () => {
+  const list = [ask('a', 's1'), ask('b', 's2'), ask('d', 's3')];
   assert.deepEqual(stripApprovals(list, 's1').map((a) => a.id), ['b', 'd']);
   assert.deepEqual(stripApprovals(list, '').map((a) => a.id), ['a', 'b', 'd']);
   assert.equal(stripApprovals([ask('a', 's1')], 's1').length, 0); // 다른 작업 승인이 없을 때만 비어 띠를 숨김

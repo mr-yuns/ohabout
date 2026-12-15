@@ -392,7 +392,7 @@ export function TodoStrip({ parts }) {
 export function useDock(approvals, scope, parts) {
   const [id, setId] = useState(null);
   const ref = useRef(null);
-  const list = useMemo(() => dockParts((approvals?.list || []).filter((a) => !a.svcBot && sameScope(a.scope, scope)), parts), [approvals?.list, scope, parts]);
+  const list = useMemo(() => dockParts((approvals?.list || []).filter((a) => sameScope(a.scope, scope)), parts), [approvals?.list, scope, parts]);
   const index = dockIndex(list, id);
   const ctx = useMemo(() => ({
     ids: new Set(list.map((d) => d.id)),

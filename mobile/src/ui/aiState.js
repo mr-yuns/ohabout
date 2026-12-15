@@ -183,10 +183,9 @@ const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 // ---------- 승인 제목·주어·알림 줄: Mac 과 같은 공용 함수(@app/lib/aiParts.js)를 씁니다(두 앱 공통 승인 표, 최종 검토 B4).
 // 폰이 받는 요청은 범위(scope)로 어디서 왔는지 알려 주므로, 공용 함수가 읽는 Mac 모양(roomId: 'solo:<에이전트>:<키>' 또는 방 번호, choice·form)으로 옮겨 넘깁니다.
-// 서비스 봇 PC 작업 확인(svcBot.pcWork)은 Mac 에서 kind 'svcRun' 이라 공용 함수가 같은 제목("서비스 봇이 이 Mac에서 일해도 될까요?")을 골라요.
+// 서비스 봇 확인은 폰에 오지 않아요(aiFeed.js ApprovalQueue 가 거름, 결정 D2).
 const asMac = (a) => ({
   ...a,
-  ...(a?.svcBot?.pcWork ? { kind: 'svcRun' } : a?.svcBot?.push ? { kind: 'svcPush' } : {}),
   roomId: a?.scope?.kind === 'room' ? Number(a.scope.roomId) || 0 : `solo:${isAgentId(a?.ai) ? a.ai : ''}:${a?.scope?.key || ''}`,
   choice: a?.kind === 'choice', form: a?.kind === 'form',
 });
@@ -284,10 +283,10 @@ export function approvalPreview(a) {
 
 
 /**
- * 위쪽 승인 띠가 알릴 요청: 서비스 봇 승인은 빼고, 지금 보는 작업 화면의 승인 카드(그 작업의 요청)도 뺀 나머지.
+ * 위쪽 승인 띠가 알릴 요청: 지금 보는 작업 화면의 승인 카드(그 작업의 요청)를 뺀 나머지.
  * 비면 띠를 숨기고, 누르면 첫 요청을 열어요(다른 작업의 승인이 가려지지 않게).
  */
-export const stripApprovals = (list, topKey = '') => (list || []).filter((a) => !a.svcBot && !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
+export const stripApprovals = (list, topKey = '') => (list || []).filter((a) => !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
 
 /** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
 export const CARD_LINES = 12;

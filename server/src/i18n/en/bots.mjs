@@ -97,7 +97,6 @@ export default {
   tab: {
     home: 'Home',
     chat: 'Chat',
-    triggers: 'Triggers',
     settings: 'Settings',
   },
   permission: {
@@ -217,7 +216,6 @@ export default {
     template: 'From a template',
     moved: 'Moved from an old bot',
     copy: 'Copied',
-    other: 'Moved over',
   },
   summary: {
     schedule: 'Schedule {text}',
@@ -298,15 +296,6 @@ export default {
   },
   homeKind: {
     all: 'All',
-    ask: 'Approvals',
-    ext: 'External requests',
-    suggest: 'Suggestions',
-    missed: 'Failed',
-  },
-  homeLine: {
-    expired: "Couldn't run because the owner's Mac was off",
-    failed: "A request that couldn't run",
-    suggest: 'Look-around suggestion',
   },
   runKind: {
     mention: 'Mention',
@@ -322,25 +311,8 @@ export default {
     suggestions: (p, h) => h.plural(p.n, { one: '# suggestion', other: '# suggestions' }),
   },
   runState: {
-    needsOwner: 'Waiting for the owner',
-    runningFor: 'Working · {took}',
     waitMac: 'Waiting for the running Mac to pick it up',
     waitMacUntil: 'Waiting for the running Mac to pick it up · until {when}',
-    failed: 'Failed · {text}',
-    cancelled: 'Stopped',
-    done: 'Done',
-  },
-  in: {
-    soon: 'Soon',
-    min: 'In {n} min',
-    hour: 'In {n} hr',
-  },
-  line: {
-    target: 'Result → {room}',
-    channelFallback: 'Channel',
-    botPaused: "The bot is paused, so it isn't running",
-    botScreen: 'Stays on the bot screen',
-    stalled: 'Paused · {origin} · turn it on to run',
   },
   rule: {
     botScreen: 'the bot screen',
@@ -1029,7 +1001,6 @@ export default {
     mentionTurnOff: 'Turn off calling by mention',
     mentionTurnOn: 'Turn on calling by mention',
     openBotSettings: 'Open bot settings',
-    placeAria: 'Where to place it',
     mentionCall: 'Call by mention',
     ghTitle: 'GitHub connection',
     ghSub: "{slug} app · this server's GitHub app",

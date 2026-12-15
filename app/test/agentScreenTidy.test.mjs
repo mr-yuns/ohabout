@@ -158,11 +158,10 @@ test('서비스 봇 실패 실행(U-054): 까닭 한 줄 + 가장 최근 실패�
 
 test('서비스 봇 기다림 까닭·0초·묶음 이름·항상 승인 아이콘(U-055)', async () => {
   const { svcWaitText } = await import('../src/lib/svcText.js');
-  const { weekUsage, runStateText, tookShown } = await import('../src/lib/serviceBots.js');
+  const { weekUsage, tookShown } = await import('../src/lib/serviceBots.js');
   assert.equal(svcWaitText(), '실행 Mac이 받길 기다려요');
   assert.equal(svcWaitText({ until: '오후 3:00' }), '실행 Mac이 받길 기다려요 · 오후 3:00까지');
   assert.equal(svcWaitText({ queued: true }), '봇마다 한 번에 하나씩 해요 · 앞 실행이 끝나면 시작');
-  assert.equal(runStateText({ state: 'waiting_mac' }), svcWaitText(), '홈 카드와 봇 홈이 같은 문장');
   const now = Date.parse('2026-12-14T12:00:00Z');
   assert.equal(weekUsage([{ state: 'failed', endedAt: '2026-12-14T11:00:00Z', usage: { ms: 0 } }], now).text, '이번 주 1번');
   assert.equal(tookShown(300), '');

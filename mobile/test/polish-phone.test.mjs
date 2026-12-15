@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const css = () => [read('src/mobile.css'), ...['room', 'home', 'tasks', 'review', 'serviceBots', 'reportsBlocks', 'ladder', 'games', 'marble', 'settingsm', 'settingsFinal', 'conversations', 'activity', 'search', 'roomDetails', 'authm', 'setupm', 'ask', 'workspaceSheet', 'chatsFidelity', 'peoplePickFinal', 'settingsAccount', 'motion', 'entry'].map((n) => read(`src/ui/${n}.css`))].join('\n');
+const css = () => [read('src/mobile.css'), ...['room', 'home', 'tasks', 'review', 'svcMessage', 'reportsBlocks', 'ladder', 'games', 'marble', 'settingsm', 'settingsFinal', 'conversations', 'activity', 'search', 'roomDetails', 'authm', 'setupm', 'ask', 'workspaceSheet', 'chatsFidelity', 'peoplePickFinal', 'settingsAccount', 'motion', 'entry'].map((n) => read(`src/ui/${n}.css`))].join('\n');
 
 test('PX-001 안드로이드 뒤로 단추: 사진·파일 보기 닫기 단추에 data-close, 없으면 Escape 로 닫음', async () => {
   assert.match(read('src/ui/FileViewer.jsx'), /<IconButton icon="Close" label=\{t\('common\.close'\)\} close onClick=\{onClose\} \/>/);
@@ -40,12 +40,10 @@ test('PX-004 알림 줄은 위쪽 머리줄을 덮지 않게 그 아래 가운�
   assert.match(read('../app/src/ui/toast.css'), /top: var\(--toast-top, 62px\); bottom: auto;/);
 });
 
-test('PX-005 설정 › 연결은 설정 공통 묶음(Section) 안 줄', () => {
-  const src = read('src/ui/ServiceBots.jsx');
-  const page = src.slice(src.indexOf('export function AgentConnections'), src.indexOf('/** 내 연결의 GitLab'));
-  assert.doesNotMatch(page, /className="svc-sec"/);
-  assert.equal((page.match(/<Section className="svc-conn-sec"/g) || []).length, 4); // 아무 연결도 없을 때의 한 덩어리 묶음(MX-P10) 포함
-  assert.match(read('src/ui/serviceBots.css'), /\.section-body > \.svc-conn-row-m \{[^}]*border-radius: 0; background: transparent;/);
+test('PX-005 설정 › 에이전트 연결은 설정 공통 묶음(Section) 안 줄', () => {
+  const page = read('src/ui/AgentConnections.jsx');
+  assert.equal((page.match(/<Section className="agent-conn-sec"/g) || []).length, 1);
+  assert.match(read('src/mobile.css'), /\.section-body > \.agent-conn-row \{[^}]*padding: 8px 16px; \}/);
 });
 
 test('B-004·PR-08 보관한 채널: 미리 받아 0개면 줄을 숨기고, 실패하면 중립 한 줄 + 안내 띠', () => {
@@ -71,7 +69,7 @@ test('B-005·B-006·B-007 저장 계정 빼기는 묻고, 작업 공간 알림·
 
 test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로 넓힘)', () => {
   const all = css();
-  for (const sel of ['.chat-chip', '.picked-chip', '.mfull-mode', '.who-btn', '.ws-chip', '.toast-action', '.svc-sec-act', '.inline-error .link-btn', '.ap-more', '.game-fair']) {
+  for (const sel of ['.chat-chip', '.picked-chip', '.mfull-mode', '.who-btn', '.ws-chip', '.toast-action', '.inline-error .link-btn', '.ap-more', '.game-fair']) {
     assert.ok(all.includes(`${sel},`) || all.includes(`${sel})`), sel);
   }
   assert.match(all, /width: max\(100%, 44px\); height: max\(100%, 44px\)/);
@@ -124,7 +122,7 @@ test('PX-020·PX-021·PX-022·PX-025: 방 검색 빈 칸 안내, 미리보기 �
   assert.match(read('src/mobile.css'), /\.room-preview \{ word-break: keep-all; \}/);
   assert.match(read('src/ui/Search.jsx'), /h\.preview \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)/);
   const act = read('src/ui/Activity.jsx');
-  assert.match(act, /a\.svcBot \? a\.svcBot\.botName \|\| t\('bots\.serviceBot'\) : aiName\(a\.ai\)/);
+  assert.match(act, /<span className="note-sub">\{a\.ai \? <PlatformIcon id=\{a\.ai\} label=\{aiName\(a\.ai\)\} size=\{12\} \/> : null\}\{\[aiName\(a\.ai\), approvalWhere\(a, c\.rooms\)\]/);
   const { createI18n } = await import('../../app/core/i18n/index.mjs');
   const ko = createI18n('ko').t; const en = createI18n('en').t;
   assert.equal(ko('mobile.activity.approvalsTitle', { n: 2 }), '승인 요청 2');
@@ -149,7 +147,7 @@ test('PR-05·PX-050·PX-037·PX-047 홈 숫자 카드는 Mac 과 같은 4장, �
 test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까닭·띄어쓰기·생각 줄·승인 대기·아바타·가입 단계·돌아가기·새 채널·프로필·Mac 꺼짐', async () => {
   const { createI18n } = await import('../../app/core/i18n/index.mjs');
   const ko = createI18n('ko').t;
-  assert.doesNotMatch(read('src/ui/serviceBots.css'), /rgba\(/, 'PX-031 서비스 봇 변경 보기 고정 색 없음');
+  assert.doesNotMatch(read('src/ui/svcMessage.css'), /rgba\(/, 'PX-031 서비스 봇 글 고정 색 없음');
   assert.doesNotMatch(read('src/ui/setupm.css'), /#e9e8e3|#1f1f1d|#3a3935|conic-gradient/, 'PX-031·PX-048 처음 설정 미리보기·무지개는 한 벌 변수');
   assert.match(read('src/ui/setupm.css'), /\.m-modes \.m-pv \{[^}]*inset 0 0 0 1px var\(--line-strong\)/);
   assert.equal((read('src/ui/Me.jsx').match(/<Section className="seg-section"/g) || []).length, 3, 'PX-034');

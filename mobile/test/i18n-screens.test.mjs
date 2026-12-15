@@ -173,10 +173,10 @@ test('입력칸 멘션 칠하기(Mac useMentionHighlights 와 같은 이름·범
     const box = (text) => {
       const state = { text, replyTo: null, askTo: null, busy: false, error: '', files: [] };
       const draft = { subscribe: () => () => {}, snapshot: () => state, edit() {} };
-      return React.createElement(Composer, { room: {}, roomId: 1, draft, members: [{ userId: 1, name: '김하늘' }, { userId: 2, name: '이동료', ai: 'claude' }], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {}, svcBots: [{ id: 5, name: 'CI 지킴이' }] });
+      return React.createElement(Composer, { room: {}, roomId: 1, draft, members: [{ userId: 1, name: '김하늘' }, { userId: 2, name: '이동료', ai: 'claude' }], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {} });
     };
     const html = draw('ko', box('@이동료 확인 부탁해요 @CI 지킴이 a@이동료.com'));
-    assert.match(html, /<div class="composer-mirror" aria-hidden="true"><span class="mention">@이동료<\/span> 확인 부탁해요 <span class="mention">@CI 지킴이<\/span> a@이동료\.com/);
+    assert.match(html, /<div class="composer-mirror" aria-hidden="true"><span class="mention">@이동료<\/span> 확인 부탁해요 @CI 지킴이 a@이동료\.com/, '서비스 봇 이름은 칠하지 않아요(폰에는 서비스 봇이 없음)');
     assert.match(html, /class="composer-input has-marks"/);
     const plain = draw('ko', box('그냥 글'));
     assert.doesNotMatch(plain, /composer-mirror|has-marks/);

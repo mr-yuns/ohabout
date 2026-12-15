@@ -322,6 +322,18 @@ test('승인 대기: 새 요청은 더하고 열기, 닫힘은 빼고 알림(내
   assert.deepEqual(q.state.list, []);
 });
 
+test('승인 대기: 서비스 봇 확인은 받지 않아요(폰에는 서비스 봇이 없음, 결정 D2)', async () => {
+  const remote = fakeRemote();
+  remote.replies['approval.list'] = [{ id: 3, kind: 'tool', canRespond: true }, { id: 4, kind: 'tool', canRespond: true, svcBot: { botId: 1, runId: 9 } }];
+  const q = new ApprovalQueue({ remote });
+  q.start();
+  await settle();
+  assert.deepEqual(q.state.list.map((a) => a.id), [3], '받아 온 목록에서 서비스 봇 확인은 빠져요');
+  remote.fire('approval', { approval: { id: 6, kind: 'tool', canRespond: true, svcBot: { botId: 1, runId: 10 } } });
+  assert.deepEqual([q.state.list.map((a) => a.id), q.state.openId], [[3], null], '새 서비스 봇 확인은 시트를 열지 않아요');
+  q.stop();
+});
+
 test('Mac 전환 중 이전 승인 목록과 처리 결과가 도착해도 선택한 Mac의 요청을 유지한다', async (t) => {
   const remote = fakeRemote({ macs: [{ sid: MAC1, online: true }, { sid: MAC2, online: true }] });
   const queue = new ApprovalQueue({ remote });
@@ -829,7 +841,7 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     const { ApprovalContext } = await load('/src/ui/Approvals.jsx');
     const scope = { kind: 'solo', key: 'k1' };
     const req = (id, extra = {}) => ({ id, scope, ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, summary: '테스트를 돌려요', detail: 'npm test', lines: 1, ...extra });
-    const list = [req(1), req(2, { tool: 'ExitPlanMode', kind: 'plan' }), { ...req(3), scope: { kind: 'solo', key: 'other' } }, req(4, { svcBot: { botId: 1, botName: 'CI 지킴이' } })];
+    const list = [req(1), req(2, { tool: 'ExitPlanMode', kind: 'plan' }), { ...req(3), scope: { kind: 'solo', key: 'other' } }];
     const parts = [{ id: 'ap1', kind: 'approval', approvalId: 1, tool: 'Bash', summary: '테스트를 돌려요', state: 'pending' }];
     const approvals = { list, open: () => {}, respond: async () => {} };
     function Probe() {
@@ -838,7 +850,7 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     }
     const html = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(Probe)));
     assert.match(html, /class="ai-dock"[^>]*aria-label="기다리는 요청"/);
-    assert.match(html, /1\/2/, '다른 대화의 요청과 서비스 봇 승인은 세지 않음');
+    assert.match(html, /1\/2/, '다른 대화의 요청은 세지 않음');
     assert.match(html, /class="ap-card"/, '승인 카드(ApprovalCard)가 칸 안에 있음');
     assert.match(html, /승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요/, '말풍선 안에는 그 한 줄만');
     assert.equal([...html.matchAll(/class="ap-card"/g)].length, 1, '카드는 한 번에 하나');
@@ -997,9 +1009,9 @@ test('당겨서 새로고침·머리 단추: 작업 대화와 작업 공간은 �
   assert.match(ws, /onRefresh=\{\(\) => \(remote\.mac \? read\(true\) : null\)\}/);
 });
 
-test('에이전트 탭: 당기기는 보고 있는 칸을 읽고, 에이전트 없음 빈 화면은 단추 대신 당기기 안내', async () => {
+test('에이전트 탭: 당기기는 작업과 한도를 읽고, 에이전트 없음 빈 화면은 단추 대신 당기기 안내', async () => {
   const src = readFileSync(new URL('../src/ui/HomeAi.jsx', import.meta.url), 'utf8');
-  assert.match(src, /usePull\(\(\) => \(svcView \? Promise\.all\(\[pullSvc\(room\)/, '서비스 봇 칸은 서비스 봇 자료를');
+  assert.doesNotMatch(src, /svcView|pullSvc/, '서비스 봇 칸 없음(결정 D2)');
   assert.match(src, /Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)/, '작업 칸은 작업과 한도를');
   assert.doesNotMatch(src, /settings\.agents\.recheck/, '[다시 확인] 단추 없음');
   assert.match(src, /mobile\.aiHome\.pullToCheck/);

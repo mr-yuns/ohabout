@@ -14,8 +14,6 @@ import { thisRoom } from '@core/roomTerms.mjs';
 import { botOthersOf } from '@core/settings.mjs';
 import { ConfirmSheet, Busy, Icon, Sheet, errorText, haptic } from './parts.jsx';
 import RoomDetails, { saveRoomPreference } from './RoomDetails.jsx';
-import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
-import { svcEnabled } from './serviceBots.js';
 import { roomSheetItems, roomSwipe, taskSheetItems, taskSwipe } from './rowActions.js';
 import './rowActions.css';
 
@@ -56,8 +54,6 @@ function AskSheet({ ask, onClose, onConfirm, onError }) {
 
 /** 목록 줄 시트의 [사람 초대]: 방 화면과 같은 RoomDetails 를 초대부터 열어요. 파일·링크 모아보기는 최근 100개 글에서. */
 function ListRoomDetails({ c, row, open, onClose }) {
-  const svcOn = svcEnabled(c.user);
-  const svc = useRoomSvc(c.room, row.id, svcOn);
   const [messages, setMessages] = useState([]);
   useEffect(() => {
     let live = true;
@@ -65,14 +61,12 @@ function ListRoomDetails({ c, row, open, onClose }) {
     return () => { live = false; };
   }, [c.room, row.id]);
   return (
-    <SvcRoomContext.Provider value={svc}>
-      <RoomDetails room={c.room} roomId={row.id} userId={c.user.id} snapshot={null} messages={messages} open={open} startInvite onClose={onClose} toast={c.toast}
-        botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)} botPlatform={c.shared?.bot?.platform || ''}
-        onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: row.id }) : null}
-        onJump={(id) => c.openRoom(row.id, { focusId: id })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
-        onSettings={() => c.go('roomSettings', { roomId: row.id })}
-        onBookmarks={(id) => c.go('bookmarks', { roomId: id })} onLeft={() => { onClose(); void c.refreshAll(); }} />
-    </SvcRoomContext.Provider>
+    <RoomDetails room={c.room} roomId={row.id} userId={c.user.id} snapshot={null} messages={messages} open={open} startInvite onClose={onClose} toast={c.toast}
+      botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)} botPlatform={c.shared?.bot?.platform || ''}
+      onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: row.id }) : null}
+      onJump={(id) => c.openRoom(row.id, { focusId: id })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
+      onSettings={() => c.go('roomSettings', { roomId: row.id })}
+      onBookmarks={(id) => c.go('bookmarks', { roomId: id })} onLeft={() => { onClose(); void c.refreshAll(); }} />
   );
 }
 
@@ -179,7 +173,7 @@ export function useRoomActions({ c }) {
   };
 
   const handlers = extra?.handlers || {};
-  const items = menu ? roomSheetItems(menu, user, { surface: extra ? 'header' : 'row', svcOn: svcEnabled(user), folded: extra?.folded || [] }) : [];
+  const items = menu ? roomSheetItems(menu, user, { surface: extra ? 'header' : 'row', folded: extra?.folded || [] }) : [];
   const pick = (id) => {
     const row = menu;
     if (!row) return;

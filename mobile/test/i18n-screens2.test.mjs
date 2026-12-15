@@ -54,31 +54,20 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
   });
 });
 
-test('서비스 봇: 외부 요청 카드·시트(en/ko), 자동 실행 묶음', async () => {
+test('서비스 봇 진행 카드(en/ko): 채널의 봇 글은 상태만 보여요(폰에는 서비스 봇 화면이 없음)', async () => {
   await withScreens(async (server, draw) => {
-    const ui = await server.ssrLoadModule('/src/ui/ServiceBots.jsx');
-    const ask = (name, text) => ({ id: 'q'.repeat(22), botId: 3, botName: name, provider: 'github', providerLabel: 'GitHub', reason: 'unknown', extUser: { login: 'octocat' }, ref: { label: 'owner/api#42' }, state: 'pending', createdAt: new Date(Date.now() - 23 * 60e3).toISOString(), sealedPayload: 'i1.sealed', preview: text });
-    const card = (locale, a) => draw(locale, React.createElement(ui.ExtAskCard, { a, onOpen: noop, onAct: noop }));
-    const sheet = (locale, a) => draw(locale, React.createElement(ui.ExtAskSheet, { a, onAct: noop, onClose: noop }));
-    const en = ask('CI Keeper', 'Why does this test fail?');
-    has(card('en', en), ['External request', '@octocat called', 'Ignore', 'Approve once']);
-    assert.doesNotMatch(all(card('en', en)), hangul);
-    assert.equal(card('en', en).split('GitHub owner/api#42').length - 1, 1);
-    has(sheet('en', en), ['If you approve it once', 'Always approve', 'Starts in safe mode (read-only)']);
-    assert.doesNotMatch(all(sheet('en', en)), hangul);
-    const expired = card('en', { ...en, state: 'expired' });
-    has(expired, ['You can send it again within 7 days', 'Send again']);
-    const kor = ask('CI 지킴이', '테스트가 왜 깨져요?');
-    has(card('ko', kor), ['외부 요청', '@octocat 님이 ‘CI 지킴이’를 불렀어요', '무시', '이번만 승인']);
-    has(sheet('ko', kor), ['이번만 승인하면', '항상 승인', '안전 모드(읽기 전용)로 시작']);
-    // 자동 실행: 둘러보기·기억 정리
-    const now = Date.now();
-    const runs = [{ id: 41, kind: 'upkeep', state: 'done', endedAt: new Date(now - 3600e3).toISOString(), marks: {}, summary: { text: 'Tidy', upkeep: { changed: true, summary: 'Merged 4 duplicate lines', added: 1, removed: 3, lines: [] } } }];
-    const triggers = [{ id: 1, kind: 'lookaround', state: 'on', origin: 'self', schedule: { cron: '0 8-20/4 * * 1-5', tz: 'Asia/Seoul' }, nextAt: new Date(now + 3600e3).toISOString() }];
-    const auto = (locale) => draw(locale, React.createElement(ui.AutoSection, { room: {}, bot: { id: 3, state: 'on' }, runs, triggers, store: {}, toast: noop }));
-    has(auto('en'), ['Look around', 'Memory cleanup', 'Turn on or off on the Mac', 'Undo']);
-    assert.doesNotMatch(all(auto('en')).replace(/Merged 4 duplicate lines/, ''), hangul);
-    has(auto('ko'), ['둘러보기', '기억 정리', '켜고 끄기는 Mac에서', '되돌리기']);
+    const { SvcHead, SvcRunCard } = await server.ssrLoadModule('/src/ui/SvcMessage.jsx');
+    const m = (body) => ({ id: 70, authorId: 1, authorName: 'Hana', body, createdAt: '2026-12-02T00:00:00Z', meta: { svcBot: { id: 1, name: 'CI Keeper', run: 9 } } });
+    const card = (locale, body) => draw(locale, React.createElement(SvcRunCard, { m: m(body), names: [], me: { id: 2 } }));
+    const head = (locale) => draw(locale, React.createElement(SvcHead, { m: m(''), people: new Map() }));
+    has(head('en'), ['CI Keeper', 'Service bot', "Hana's"]);
+    assert.doesNotMatch(all(head('en')), hangul);
+    has(card('en', '🟠 주인의 확인을 기다려요'), ["Waiting for the owner's approval", 'No deadline']);
+    assert.doesNotMatch(all(card('en', '🟠 주인의 확인을 기다려요')), hangul);
+    has(card('en', '⏸ 주인 Mac이 실행을 멈춰 다시 기다려요'), ["Waiting because the owner's Mac is off"]);
+    has(card('en', '⏹ 실행을 멈췄어요'), ['The run was stopped.']);
+    has(card('ko', '🟠 주인의 확인을 기다려요'), ['주인의 확인을 기다려요', '기한 없음']);
+    has(head('ko'), ['서비스 봇', 'Hana님']);
   });
 });
 

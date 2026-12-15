@@ -651,6 +651,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .mention-picks { position: absolute; left: calc(.5rem + var(--left)); right: calc(.5rem + var(--right)); bottom: calc(100% + .35rem); list-style: none; margin: 0; padding: 4px; background: var(--surface); border: .5px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); animation: pop .2s var(--ease) both; }
 .mention-picks button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: none; text-align: left; }
 .mention-picks button:active { background: var(--press); }
+.mention-picks button.pick-off { opacity: .5; } /* 쓸 수 없는 매크로(까닭은 누르면 알림) */
 .pick-name { font-weight: 600; }
 .mention-picks small { color: var(--sub); font-size: var(--fs-sm); }
 
@@ -1528,9 +1529,9 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
    보이는 크기는 그대로 두고, 작은 단추는 가운데를 맞춘 투명한 ::after 로 누르는 칸만 44×44 이상으로 넓혀요.
    ::after 를 이미 다른 데 쓰는 부품은 넣지 않아요(이 목록에 넣기 전에 확인). */
 :is(.chat-chip, .picked-chip, .rep-open, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
-  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go) { position: relative; }
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go) { position: relative; }
 :is(.chat-chip, .picked-chip, .rep-open, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
-  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go)::after {
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go)::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
 .up-tile .up-x::after { inset: auto; }
@@ -1561,3 +1562,16 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 html.kb-fit .tabbar { display: none; }
 /* 누름 자리 44: 보이는 크기는 그대로, 칩(36)은 위아래로 넓혀요(시트 ×·지우기·검토 단추는 위 규칙이 이미 44) */
 .chat-chip::before { content: ''; position: absolute; inset: -4px 0; }
+
+/* 켜진 Mac 의 모델·추론 강도 시트(ModelSheet.jsx)와 에이전트 작업 방식 시트 */
+.pick-sheet-list { display: flex; flex-direction: column; }
+.pick-sheet-h { margin: 16px var(--gut) 4px; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; }
+.pick-sheet-note { display: flex; align-items: center; gap: 6px; margin: 10px var(--gut) 4px; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+
+/* 설정 › 에이전트 연결(AgentConnections.jsx, 보기만): 설정 공통 묶음(.section-body) 안의 목록 줄(점검 PX-005) */
+.section-body > .agent-conn-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; }
+.section-body > .agent-conn-row + .agent-conn-row::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--sep); }
+.agent-conn-text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.agent-conn-text b { font-weight: 500; font-size: var(--fs-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-conn-text small { color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.section-body > .agent-conn-loading { display: flex; align-items: center; gap: 8px; margin: 0; padding: 16px; color: var(--sub); font-size: var(--fs-md); }

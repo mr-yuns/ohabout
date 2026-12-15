@@ -11,7 +11,6 @@ import { shortWhen } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
-import { askSheetTitle } from './serviceBots.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import './activity.css';
 
@@ -55,11 +54,11 @@ export default function Activity({ c, active = true, onBack = null }) {
   const threads = c.alertThreads;
   const agents = c.alertAgents || [];
   const openTask = (r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd });
-  // 거르기(Mac 알림 판의 [모두]·[안 읽은 것만]): 안 읽은 것만이면 새 점이 있는 줄(서비스 봇 확인·새 답글 스레드·에이전트 새 답변)만 남기고
+  // 거르기(Mac 알림 판의 [모두]·[안 읽은 것만]): 안 읽은 것만이면 새 점이 있는 줄(새 답글 스레드·에이전트 새 답변)만 남기고
   // 읽음 표시가 없는 처리할 일(판정·질문·Mac AI 승인·열쇠 확인 요청)은 숨겨요(AlertsList unreadOnly 와 같은 규칙).
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [filtering, setFiltering] = useState(false);
-  const approvalRows = unreadOnly ? approvals.list.filter((a) => a.svcBot) : approvals.list;
+  const approvalRows = unreadOnly ? [] : approvals.list;
   const turnDecisions = unreadOnly ? [] : decisions;
   const turnQuestions = unreadOnly ? [] : questions;
   const keyAsks = unreadOnly ? [] : c.asks;
@@ -96,11 +95,10 @@ export default function Activity({ c, active = true, onBack = null }) {
         {approvalRows.length ? <Section title={t('mobile.activity.approvalsTitle', { n: approvalRows.length })} footer={t('mobile.activity.approvalsFooter')}>
           {approvalRows.map((a) => (
             <button key={a.id} type="button" className="note-row tap" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
-              <KindIcon icon={a.svcBot ? 'Bot' : 'Shield'} tone="warn" />
+              <KindIcon icon="Shield" tone="warn" />
               <span className="note-text">
-                <span className="note-title">{a.svcBot ? askSheetTitle(a) : approvalQuestion(a)}</span>
-                {/* 서비스 봇 요청은 봇 이름이 보이게(작업 공간 승인과 섞여 보이지 않게, 점검 PX-022) */}
-                <span className="note-sub">{!a.svcBot && a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[a.svcBot ? a.svcBot.botName || t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, c.rooms)].filter(Boolean).join(' · ')}</span>
+                <span className="note-title">{approvalQuestion(a)}</span>
+                <span className="note-sub">{a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[aiName(a.ai), approvalWhere(a, c.rooms)].filter(Boolean).join(' · ')}</span>
               </span>
               <Icon.Right size={14} className="note-go" />
             </button>

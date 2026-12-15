@@ -1,6 +1,6 @@
 // 에이전트 탭: 승인이 필요한 요청과 Mac에서 진행 중인 대화, 새 답, 지난 대화를 보여 줍니다(낱말은 Mac 에이전트 화면과 같게).
 // 실행은 내 Mac이 하고 폰은 보고·보내고·승인합니다(docs/remote-ai.md). 폴더는 Mac이 알려 준 것(info.folders·defaultFolder)만 고릅니다.
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { num, shortWhen } from '@app/lib/format.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf, localAgentOf } from '@app/lib/agentCatalog.js';
@@ -19,10 +19,8 @@ import { TaskMeter, modeLabel, useTaskOptions } from './AiTaskMeter.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { LimitNote, LimitStrip, useLimitsRefresh } from './AiLimits.jsx';
 import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
-import { agentKinds, aiName, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
+import { agentKinds, aiName, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
-import { AgentSeg, SvcPane } from './ServiceBots.jsx';
-import { needCount, pullSvc, svcStore } from './serviceBots.js';
 import './tasks.css';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
 import { useT } from '@app/lib/i18n.jsx';
@@ -130,21 +128,12 @@ export function TaskRow({ row: r, onOpen, enter = null, actions = null, need = '
   </Row>;
 }
 
-/** 에이전트 탭 */
-// svcOn: 서버가 서비스 봇을 켠 계정이면 머리에 나눔 칩 [작업 · 서비스 봇](설계안 7.8, 결정 8). 고른 칸은 기억해 둬요.
-const SEG_PREF = 'agentSeg';
-// segReq: 알림을 눌러 온 칸 바꾸기({ seg, n }, MobileApp tabReq)
-const noSub = () => () => {};
-const noSnap = () => null;
-export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null, onMacGuide = null }) {
+/** 에이전트 탭(폰에는 서비스 봇이 없어요, r3 D2: 작업만) */
+export default function HomeAi({ room, active, onOpen, bell = null, toast = null, onApprovals = null, onMacGuide = null }) {
   const { t } = useT();
-  const [seg, setSegState] = useState(() => (segReq?.seg === 'svc' || room.prefs?.get(SEG_PREF) === 'svc' ? 'svc' : 'tasks'));
-  const setSeg = (v) => { setSegState(v); room.prefs?.set(SEG_PREF, v); };
-  useEffect(() => { if (segReq?.seg) { setSegState(segReq.seg); room.prefs?.set(SEG_PREF, segReq.seg); } }, [segReq, room]);
-  // 찾기의 [작업 맡기기]로 왔으면 '작업' 칸으로 바꾸고(서비스 봇 칸이면 새 작업 단추가 없음), 15초 안에 못 열면 대기 표시를 지워 나중에 뜬금없이 열리지 않게 해요.
+  // 찾기의 [작업 맡기기]로 왔으면 15초 안에 못 열면 대기 표시를 지워 나중에 뜬금없이 열리지 않게 해요.
   useEffect(() => {
     if (!newTaskAsk.pending) return undefined;
-    setSegState('tasks');
     const t = setTimeout(() => { newTaskAsk.pending = false; }, Math.max(0, 15e3 - (Date.now() - newTaskAsk.at)));
     return () => clearTimeout(t);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -214,10 +203,9 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     }
     finally { if (id === request.current) { setRefreshing(false); setReading(false); } }
   }, [remote, room]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 아래로 당겨 새로고침: 보고 있는 칸을 다시 읽어요(U-119). 작업 칸은 작업 목록과 연결한 플랫폼 모두의 사용 한도, 서비스 봇 칸은 서비스 봇 자료.
+  // 아래로 당겨 새로고침(U-119): 작업 목록과 연결한 플랫폼 모두의 사용 한도.
   // 실패는 칸 안에 붉은 줄을 그리지 않고 앱 맨 위 안내 띠 하나로(↻ = 같은 새로고침). 작업 목록을 하나도 못 받았으면 중립 빈 화면만 둬요.
-  const svcView = svcOn && seg === 'svc';
-  const { bind, indicator, busy: pullBusy } = usePull(() => (svcView ? Promise.all([pullSvc(room), approvals.refresh?.()]) : Promise.all([load({ pull: true }), refreshLimits(), approvals.refresh?.()])));
+  const { bind, indicator, busy: pullBusy } = usePull(() => Promise.all([load({ pull: true }), refreshLimits(), approvals.refresh?.()]));
   const sid = mac?.sid || '';
   const offline = !mac || off;
   // 이 로그인에서 마지막으로 받은 작업 목록(Mac 이 꺼졌을 때 흐리게 보여 줄 것)
@@ -275,12 +263,9 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const counts = platformCounts(rows || []); // 고른 칩에만 보이는 작업 수(Mac 에이전트 목록의 칩과 같은 규칙)
   shown.current = !offline && !!visibleRows?.length;
   const enter = useArrivals(rows?.map((r) => r.key), !!rows);
-  // 서비스 봇 실행의 승인은 서비스 봇 칸의 "내 확인 필요"에 한 번만 보여요(Mac 알림 목록과 같은 규칙, 같은 일은 한 번만)
-  const taskApprovals = svcOn ? approvals.list.filter((a) => !a.svcBot) : approvals.list;
+  // 서비스 봇 실행의 승인은 Mac 에서만 해요(r3 D2): 폰은 작업 승인만
+  const taskApprovals = approvals.list;
   const visibleApprovals = platform === 'all' ? taskApprovals : tasksOnPlatform(taskApprovals, platform);
-  // 외부 요청(목록 밖·고리 한도, PR 8)·실행하지 못한 요청도 서비스 봇 칸의 확인 필요 수에 더해요
-  const svcSnap = useSyncExternalStore(svcOn ? svcStore(room).subscribe : noSub, svcOn ? svcStore(room).snapshot : noSnap, svcOn ? svcStore(room).snapshot : noSnap);
-  const svcCount = svcOn ? needCount(approvals.list, svcSnap) : 0; // 서비스 봇 칸 머리와 같은 규칙(실행하지 못한 요청 포함)
   const platformName = platform === 'all' ? t('home.board.agentFallback') : kinds.find(k => k.id === platform)?.label || aiName(platform);
   // Mac은 켜져 있는데 연결한 에이전트가 하나도 없음(지난 대화·승인 요청도 없음): 고르기 칸 대신 연결 안내 빈 화면을 둡니다.
   const noAgents = !offline && fresh && !!info && !problem && !connectedKinds.length && !rows?.length && !taskApprovals.length;
@@ -306,8 +291,6 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {indicator}
         <BigTitle title={t('nav.lists.agent')} />
         <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
-        {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
-        {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
         <MacConnection remote={remote} macs={macs} mac={mac} off={off} onGuide={onMacGuide} />
         {!offline ? <LimitStrip data={limits} onRefresh={refreshLimits} /> : null}
         {visibleApprovals.length ? (
@@ -364,7 +347,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {!offline ? taskActions.elements : null}
         {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052).
             줄을 누르거나 길게 누르면 같은 작업 시트를 흐린 항목으로 열고 까닭 한 줄을 보여요(반응 없이 막히던 것, U-123). */}
-        {offline && !svcView && lastRows?.length ? (
+        {offline && lastRows?.length ? (
           <div className="task-offline">
             <p className="sec-empty">{t('mobile.aiHome.lastList')}</p>
             <div className="task-offline-list"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={setDimRow} enter={() => false} actions={dimActions} /></div>
@@ -374,7 +357,6 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
           <SheetItems items={dimSheetItems(dimRow)} onPick={() => {}} />
           <p className="sheet-note">{t('mobile.aiHome.whenMacOn')}</p>
         </Sheet>
-        </>}
       </div>
     </div>
   );

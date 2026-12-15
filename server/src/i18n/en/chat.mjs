@@ -251,7 +251,6 @@ export default {
     waitingOwnerOk: "Waiting for the owner's approval",
     noDeadline: 'No deadline',
     goCheck: 'Go check',
-    onlyYou: 'Only you can see these buttons',
     macOffUntil: "The owner's Mac is off, so it's waiting · until {until}",
     macOff: "The owner's Mac is off, so it's waiting",
     runStopped: 'The run was stopped.',
