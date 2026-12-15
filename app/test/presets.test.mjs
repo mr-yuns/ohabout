@@ -47,8 +47,8 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
   assert.match(ui, /aria-disabled=\{blocked\} title=\{why\}/); // blocked: 가득 참, 또는 목록을 아직 모름(roomSettings11.test.mjs)
   // 같은 크기: 이름·설명은 한 줄 말줄임
   assert.match(css, /\.preset-card \.seg-label, \.preset-card \.seg-desc \{ display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  // 진행 방식 격자는 늘 3열(시안 dlg.newRoom): 기본 네 장 다음 자리에 내 방식·[+ 저장]이 이어져요.
-  assert.match(css, /\.preset-grid \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  // 진행 방식 격자는 늘 2열: 기본 네 장이 빈칸 없이 2×2, 그다음 자리에 내 방식·[+ 저장]이 이어져요(폰 .preset-cards 와 같음).
+  assert.match(css, /\.preset-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.doesNotMatch(dialogs, /PresetPicker|PresetSelect|preset-mine/);
 });
 
