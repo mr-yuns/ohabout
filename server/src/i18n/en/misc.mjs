@@ -287,8 +287,6 @@ export default {
     uploading: 'Uploading files.',
     failedUploads: 'Upload the failed attachments again or remove them, then send.',
     noTarget: 'Choose an owner.',
-    offline: "You're offline, so this can't be sent right now.",
-    offlineQueued: "You're offline. Messages you send go out as soon as you reconnect.",
     queuedSend: 'Send when connected',
     disabledTarget: 'Someone you chose can\'t use their account.',
     over: 'It is {length} characters now. You can send up to {limit}.',

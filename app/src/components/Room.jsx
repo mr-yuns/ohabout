@@ -322,9 +322,7 @@ export function RoomSkeleton({ roomId, title, room = null, still = false, offlin
       <div className="thread">
         <MessageSkeleton className="thread-inner" still={still} />
       </div>
-      <div className="dock"><div className="status-line" aria-hidden="true" />{offline ? (
-        <div className="skel-composer offline"><span className="skel-ph">{t('composer.ph.offline')}</span><span className="send" aria-hidden="true"><Icon.Up size={16} /></span></div>
-      ) : <div className="skel-composer" aria-hidden="true" />}</div>
+      <div className="dock"><div className="status-line" aria-hidden="true" /><div className="skel-composer" aria-hidden="true" /></div>
     </main>
   );
 }

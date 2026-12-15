@@ -153,7 +153,7 @@ test('끊겨 있어도 일반 글은 줄을 세우고, 질문은 막음', async 
   assert.equal(sendBlockReason(base), 'offline');
   assert.equal(sendBlockReason({ ...base, queueOffline: true }), '');
   assert.equal(sendBlockReason({ ...base, queueOffline: true, asking: true, targetCount: 1 }), 'offline');
-  assert.deepEqual(composerWarnings({ connected: false, queued: true }), ['연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.']); // 끊긴 동안 입력칸 아래에도 늘 까닭(P09 대신 할 일)
+  assert.deepEqual(composerWarnings({ connected: false, queued: true }), [], '끊김은 입력칸이 아니라 앱 맨 위 안내 띠가 알림(2026-12-15), 줄 세우기는 그대로');
 });
 
 test('긴 방 첫 그림: 끝쪽 150줄만 먼저, 보던 글·새 메시지 줄·찾아간 글은 들어가게', async () => {

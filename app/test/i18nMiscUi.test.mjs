@@ -248,7 +248,7 @@ test('명령 설명·업데이트 진행·터미널 상태·내보내기·기타
   assert.equal(as('ko', () => m.leaveRoomAsk('방', true)), '‘방’에서 나갈까요? 다시 초대받아야 들어올 수 있어요. 내 판정을 기다리는 요청은 닫혀요.');
   noHangul(as('en', () => [m.leaveDmAsk(''), m.leaveRoomAsk('room', true), m.inviteHistoryNote({ historyVisible: true })].join('|')), 'leave en');
   assert.deepEqual(as('ko', () => m.REWRITE_STYLES.map((s) => s.label)), ['짧게', '정중하게', '질문으로']);
-  noHangul(as('en', () => [...m.REWRITE_STYLES.map((s) => s.label), ...Object.values(m.SEND_BLOCK_NOTE), m.composerWarnings({ connected: true, over: true, length: 5000, limit: 4000 }).join('')].join('|')), 'rewrite and send en');
+  noHangul(as('en', () => [...m.REWRITE_STYLES.map((s) => s.label), ...Object.values(m.SEND_BLOCK_NOTE), m.composerWarnings({ over: true, length: 5000, limit: 4000 }).join('')].join('|')), 'rewrite and send en');
 });
 
 // 자료가 있는 화면: 영어로는 한글이 없고, 한국어로는 원래 글 그대로.

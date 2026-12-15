@@ -104,15 +104,14 @@ test('U-034: 연결을 기다리는 채널은 글만(단추는 위 띠 하나), 
   const props = { roomId: 7, title: '점심방', room: { id: 7, title: '점심방', dm: false }, still: true };
   const waiting = renderToStaticMarkup(React.createElement(RoomSkeleton, { ...props, offline: true }));
   assert.doesNotMatch(waiting, /skel-tools/);
-  assert.match(waiting, /class="skel-composer offline"><span class="skel-ph">연결되면 보낼 수 있어요\.<\/span>/);
+  assert.match(waiting, /<div class="skel-composer" aria-hidden="true"><\/div>/);
+  assert.doesNotMatch(waiting, /연결되면/);
   const loading = renderToStaticMarkup(React.createElement(RoomSkeleton, props));
   assert.match(loading, /skel-tools/);
-  assert.doesNotMatch(loading, /연결되면 보낼 수 있어요/);
   const app = src('App.jsx');
   assert.match(app, /offline=\{waitHere && !!roomWait\.waiting\}/);
   assert.match(app, /\{!roomWait\.waiting && <button type="button" className="btn sm" onClick=\{retryRoom\}>/);
-  // 불러온 방의 입력칸: 끊겨서 보낼 수 없을 때(질문 등) 자리 글도 같은 안내
-  assert.match(src('components/Composer.jsx'), /const placeholder = blocked === 'offline' \? t\('composer\.ph\.offline'\)/);
+  assert.doesNotMatch(src('components/Composer.jsx'), /composer\.ph\.offline/, '불러온 방의 입력칸 자리 글도 끊김 안내 없음');
 });
 
 test('U-028: 목록·둘러보기·정보 칸은 맨 위 당기기, 채널 대화·스레드는 최신 끝(아래) 당기기 + ⌘R 등록부', () => {

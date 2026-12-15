@@ -75,7 +75,6 @@ export default {
     message: 'Message',
     pickOwner: 'Select an owner first',
     question: 'Ask a question',
-    offline: 'You can send once you are connected.',
   },
   hint: {
     rests: "{who} has their bot resting, so they'll answer directly.",

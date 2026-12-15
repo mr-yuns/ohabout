@@ -641,7 +641,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // 경고·오류는 입력칸 아래에 줄을 바꿔 끝까지 보여 줍니다(도구 단추와 한 줄에 두면 폭이 모자랄 때 잘림).
   // 담당자를 아직 안 고른 것(noTarget)은 고르는 목록이 함께 떠 있으니, 보내려고 했을 때만 알려요(MX-005: 열자마자 경고가 뜨지 않게).
   const blockNote = hasContent && !(blocked === 'noTarget' && !triedSend) ? SEND_BLOCK_NOTE[blocked] || '' : ''; // 보낼 수 없는 까닭을 조용히 넘기지 않고 알립니다.
-  const warnings = composerWarnings({ fileError, rewriteError, connected, over, length: body.length, limit: MSG_LIMIT, blockNote, queued: queueOffline && !asking });
+  const warnings = composerWarnings({ fileError, rewriteError, over, length: body.length, limit: MSG_LIMIT, blockNote });
 
   async function requestRewrite(style) {
     const selected = rewriteStyle(style);
@@ -914,7 +914,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   const who = targetMember?.name;
   const polishWhere = thisRoom(dm, '에서는', t); // hangul-ok: josa arg of the core helper
-  const placeholder = blocked === 'offline' ? t('composer.ph.offline') : threadMode ? t('composer.ph.reply') : !asking ? t('composer.ph.message')
+  const placeholder = threadMode ? t('composer.ph.reply') : !asking ? t('composer.ph.message')
     : !targetMember ? t('composer.ph.pickOwner')
     : t('composer.ph.question');
   // 질문을 보내면 무슨 일이 일어나는지(상대 AI 상태에 맞게): 담당자 고르기 단추의 말풍선으로 둡니다.

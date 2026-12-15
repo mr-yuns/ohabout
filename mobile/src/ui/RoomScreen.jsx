@@ -1075,7 +1075,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         {!threadId ? <div className="status-line" aria-hidden="true" /> : null}
         <div className="composer composer-wait" aria-hidden="true">
           <div className="composer-card">
-            <span className="composer-wait-text">{offline ? t('composer.ph.offline') : threadId ? t('composer.ph.reply') : t('composer.ph.message')}</span>
+            <span className="composer-wait-text">{threadId ? t('composer.ph.reply') : t('composer.ph.message')}</span>
             <div className="composer-tools"><span className="icon-btn"><Icon.Plus size={20} /></span><span className="icon-btn"><Icon.Smile size={20} /></span><span className="icon-btn"><Icon.At size={20} /></span></div>
           </div>
         </div>

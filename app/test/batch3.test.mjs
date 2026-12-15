@@ -207,8 +207,7 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
   const { composerWarnings } = await import('../src/lib/sendBlock.js');
   const ok = { connected: true, over: false, length: 10, limit: 8000 };
   assert.deepEqual(composerWarnings(ok), []);
-  assert.deepEqual(composerWarnings({ ...ok, connected: false }), ['연결이 끊겨 있어 지금은 보낼 수 없어요.']); // 끊긴 동안 입력칸 아래에도 늘 까닭(P09 대신 할 일)
-  assert.deepEqual(composerWarnings({ ...ok, connected: false, queued: true }), ['연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.']);
+  assert.deepEqual(composerWarnings({ ...ok, connected: false }), [], '연결 끊김은 입력칸이 아니라 앱 맨 위 안내 띠가 알림(2026-12-15)');
   assert.deepEqual(composerWarnings({ ...ok, over: true, length: 9000 }), ['지금 9,000자예요. 8,000자까지 보낼 수 있어요.']);
   assert.deepEqual(composerWarnings({ ...ok, fileError: '파일이 너무 커요.', rewriteError: '다듬지 못했어요.', blockNote: '파일을 올리고 있어요.' }), ['다듬지 못했어요.', '파일이 너무 커요.', '파일을 올리고 있어요.']);
   const css = read('src/styles.css');

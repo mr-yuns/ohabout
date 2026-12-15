@@ -288,8 +288,6 @@ export default {
     uploading: '파일을 올리고 있어요.',
     failedUploads: '실패한 첨부를 다시 올리거나 뺀 뒤 보낼 수 있어요.',
     noTarget: '담당자를 선택해 주세요.',
-    offline: '연결이 끊겨 있어 지금은 보낼 수 없어요.',
-    offlineQueued: '연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.',
     queuedSend: '연결되면 보내요',
     disabledTarget: '계정을 사용할 수 없는 사람이 담당자에 있어요.',
     over: '지금 {length}자예요. {limit}자까지 보낼 수 있어요.',

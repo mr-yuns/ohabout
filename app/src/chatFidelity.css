@@ -143,9 +143,6 @@
 .notice-actions { gap: 4px; }
 
 /* U-034: 연결을 기다리는 채널 뼈대의 입력칸 자리(안내 글 + 흐린 보내기). 머리 오른쪽 도구 자리는 그리지 않아요. */
-.skel-composer.offline { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 12px 10px 10px 16px; color: var(--muted); font-size: var(--fs-body); }
-.skel-composer.offline .skel-ph { align-self: flex-start; min-width: 0; }
-.skel-composer.offline .send { margin-left: 0; opacity: .5; }
 
 /* U-038: 그룹 칩 끝의 ⋯(마우스를 올리거나 포커스가 있을 때, 메뉴가 열려 있을 때). 칩 줄이 넘치면 가려진 쪽 끝을 흐려요. */
 .c-gchip-wrap { position: relative; display: inline-flex; flex: none; }
