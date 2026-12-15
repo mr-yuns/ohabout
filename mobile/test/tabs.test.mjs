@@ -74,7 +74,7 @@ test('첫 화면의 탭은 홈 · 채널 · DM · 에이전트 · 설정 순서(
   }
 });
 
-test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 가리지 않고 최근 순) · 채널 · 다이렉트 메시지(각각 최근 5개, 안 읽은 방은 빼고) · 에이전트, 승인은 카드 하나만(U-100)', async () => {
+test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 가리지 않고 최근 순) · 에이전트 · 채널 · 다이렉트 메시지(각각 최근 5개, 안 읽은 방은 빼고), 승인은 카드 하나만(U-100)', async () => {
   const server = await vite();
   try {
     const { default: Home } = await server.ssrLoadModule('/src/ui/Home.jsx');
@@ -94,11 +94,11 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     const html = draw({ user: { id: 1, features: { memos: true } } });
     assert.match(html, /<h1 class="big-title">홈<\/h1>/);
     const at = (t) => html.indexOf(`<h2><span class="home-group-t">${t}`);
-    assert.ok(at('내 메모') >= 0 && at('내 메모') < at('에이전트'), '숫자 카드 다음은 내 메모(Mac 과 같은 메모)');
+    assert.ok(at('내 메모') >= 0 && at('내 메모') < at('안 읽은 것'), '숫자 카드 다음은 내 메모(Mac 과 같은 메모)');
     assert.match(html, /aria-label="새 메모"/);
-    assert.ok(at('에이전트') < at('안 읽은 것') && at('안 읽은 것') < at('채널'), '섹션 차례(Mac 과 같게)');
+    assert.ok(at('안 읽은 것') < at('에이전트') && at('에이전트') < at('채널'), '섹션 차례(Mac 과 같게: 메모 > 안 읽은 것 > 에이전트)');
     assert.match(html, /<h2><span class="home-group-t">안 읽은 것<\/span><span class="home-group-n">2<\/span>/, '알림을 끈 방은 빼요');
-    const unread = html.slice(at('안 읽은 것'), at('채널'));
+    const unread = html.slice(at('안 읽은 것'), at('에이전트'));
     assert.ok(unread.indexOf('마에스트로') < unread.indexOf('제품-개발'), '채널·다이렉트 메시지를 섞어 최근 순');
     assert.doesNotMatch(unread, /조용한-방/);
     const channels = html.slice(at('채널'), html.indexOf('<h2><span class="home-group-t">다이렉트 메시지') >= 0 ? at('다이렉트 메시지') : undefined);
