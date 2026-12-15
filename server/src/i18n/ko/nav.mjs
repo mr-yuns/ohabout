@@ -119,7 +119,7 @@ export default {
     viewProfileOf: '{name} 프로필 보기',
     viewProfile: '프로필 보기',
     search: '사람 검색',
-    keyMove: '옮기기',
+    keysTip: '↑·↓로 옮기고 Enter로 선택해요',
     list: '사람',
     favorites: '즐겨찾기',
     everyone: '모든 사람',

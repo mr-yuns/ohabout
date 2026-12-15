@@ -121,7 +121,7 @@ export default {
     viewProfileOf: "View {name}'s profile",
     viewProfile: 'View profile',
     search: 'Search people',
-    keyMove: 'Move',
+    keysTip: 'Use ↑ and ↓ to move, Enter to select',
     list: 'People',
     favorites: 'Favorites',
     everyone: 'Everyone',

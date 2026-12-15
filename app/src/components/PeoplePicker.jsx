@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, Icon, Kbd, LoadingText } from '../ui.jsx';
+import { Avatar, Icon, LoadingText } from '../ui.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { PEOPLE_LIST_MAX, filterPeople, moveActive, peopleSub, splitFavorites } from '../lib/people.js';
 import { useScreenFail } from '../lib/appNotice.js';
@@ -89,9 +89,9 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
   };
   return (
     <div className="pick" onKeyDown={onKeyDown}>
-      <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label={t('nav.people.search')} role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)} />
-        {/* 키 안내: ↑↓ 로 줄을 옮기고 ↵ 로 고름(다이렉트 메시지는 열기) */}
-        <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.people.keyMove')}<Kbd keys="↵" />{t('ui.select')}</span></div>
+      {/* 키 안내(↑↓ 로 줄 옮기기, Enter 로 고르기)는 칸 안 글이 아닌 말풍선(title)으로 */}
+      <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label={t('nav.people.search')} role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)}
+          title={t('nav.people.keysTip')} /></div>
       {error && !users && <p className="hint">{t('misc.notice.notLoaded')}</p>}
       <ul id="pick-list" ref={listRef} className={`pick-list${compact ? ' compact' : ''}`} role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
         {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('room.people.favorites')}</li>}

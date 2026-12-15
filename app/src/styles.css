@@ -304,9 +304,6 @@ input[type="checkbox"], input[type="radio"] {
 
 .search-field { display: flex; align-items: center; gap: 8px; height: var(--h-input); padding: 0 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--field-line); color: var(--sub); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
 .search-field input { flex: 1; min-width: 0; border: 0; background: none; font-size: var(--fs-ui); color: var(--ink); user-select: text; }
-.search-field .pick-keys { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-caption); color: var(--muted); } /* 사람 찾기 칸 오른쪽 키 안내 */
-.pick-keys .kbds { margin-left: 4px; }
-.pick-keys .kbds + .kbds { margin-left: 2px; }
 
 .callout { padding: 12px 12px; border-radius: var(--r-ctl); background: var(--chip); color: var(--ink-2); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .callout.ok { background: var(--ok-bg); color: var(--ok-ink); }
