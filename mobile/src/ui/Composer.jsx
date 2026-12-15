@@ -1,7 +1,7 @@
 // 입력칸: 글자를 쓰고, @ 로 구성원과 구성원의 봇을 부르고, 폰의 사진·파일을 잠가 올려 붙입니다. 복사한 이미지는 입력칸에 바로 붙여 넣습니다.
-// 모양은 Mac 입력칸과 같은 카드: 위에 글 칸, 아래 도구 줄 [+] 이모지 @ | 사람에게 질문 · 문장 다듬기 ……… 보내기.
-// 폰 입력칸은 468px 보다 좁아 Mac 의 좁은 입력칸 규칙처럼 글 단추도 아이콘만 보여요(이름은 읽기 프로그램용 이름표).
-// + 단추: 사진 찍기 · 사진·파일 · 투표 만들기 · 게임(Mac + 메뉴의 파일 첨부·투표 만들기·게임). 사람에게 질문을 고르면 글 칸 위에 "○○ 님에게 질문" 줄이 붙고,
+// 모양(2026-12 폰 개편 B5, Claude 모바일 앱의 입력칸처럼): 위에 글 칸, 아래 줄 [+] · [내 봇 칩] ……… [보내기]. 다른 도구는 모두 [+] 시트 안에.
+// + 시트: 사진 찍기 · 사진·파일 · 투표 만들기 · 게임 · 사람에게 질문 · 문장 다듬기 · 이모지(아이콘 + 이름, 설명 줄 없이). @ 는 글자로 쳐요.
+// 사람에게 질문을 고르면 글 칸 위에 "○○ 님에게 질문" 줄이 붙고,
 // 보내면 일반 글 대신 그 사람에게 질문으로 올라갑니다(Mac 의 질문 모드와 같은 질문 카드).
 // 화면 키보드가 올라오면 입력칸이 키보드와 같은 움직임으로 따라 올라가 키보드 바로 위에 붙습니다(keyboard.js).
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -44,13 +44,13 @@ export function clipboardImageFiles(event) {
 }
 
 /**
- * 입력칸 도구. + 시트: 사진 찍기·사진·파일·투표 만들기·게임(투표·게임은 스레드에서 빼요). 도구 줄: 질문(방 입력칸에서 질문받을 사람이 있을 때).
- * mention 은 채널에서 사람을 부를 수 있는지(도구 줄의 @ 는 Mac 처럼 늘 보여요: 1:1 대화에서도 봇을 불러요).
- * @returns {Array<'camera'|'files'|'poll'|'ask'|'game'|'mention'>}
+ * + 시트의 입력칸 도구: 사진 찍기·사진·파일·투표 만들기·게임(투표·게임은 스레드에서 빼요) · 사람에게 질문(방 입력칸에서 질문받을 사람이 있을 때).
+ * 문장 다듬기·이모지는 늘 있어요. @ 는 글자로 쳐요(단추 없음).
+ * @returns {Array<'camera'|'files'|'poll'|'ask'|'game'>}
  */
 // game: 대화방 게임(채널 본문 입력칸에서만, 1:1 대화는 두 사람 게임과 돌림판만 고르기 시트에서 진하게)
-export function composerTools({ thread = false, dm = false, others = 0 } = {}) {
-  return ['camera', 'files', ...(!thread ? ['poll'] : []), ...(!thread && others > 0 ? ['ask'] : []), ...(!thread ? ['game'] : []), ...(!dm && others > 0 ? ['mention'] : [])];
+export function composerTools({ thread = false, others = 0 } = {}) {
+  return ['camera', 'files', ...(!thread ? ['poll'] : []), ...(!thread && others > 0 ? ['ask'] : []), ...(!thread ? ['game'] : [])];
 }
 
 function AttachmentThumbnail({ blob }) {
@@ -70,7 +70,8 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, top = null, offline = false, askReq = 0 }) {
+// bot: 아래 줄 [+] 옆에 두는 내 봇 칩(방 머리에서 옮김, BotSetup.jsx BotHeadChip) · also: 스레드의 '채널에도 보내기' 토글(아래 줄)
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, offline = false, askReq = 0 }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -94,7 +95,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const mirror = useRef(null);
   // 질문 받을 사람(Mac 과 같은 core/botName.mjs askableMembers)
   const askable = askableMembers(others);
-  const tools = composerTools({ thread, dm, others: askable.length });
+  const tools = composerTools({ thread, others: askable.length });
 
   useEffect(() => {
     if (!autoFocus) return undefined;
@@ -265,17 +266,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     requestAnimationFrame(() => input.current?.focus());
   };
   const closePolish = () => { polishReq.current += 1; setPolish(null); };
-  const insertAt = () => {
-    closeTools();
-    const el = input.current;
-    const pos = el ? el.selectionStart ?? text.length : text.length;
-    const lead = pos > 0 && !/\s/.test(text[pos - 1]) ? ' @' : '@';
-    const next = text.slice(0, pos) + lead + text.slice(pos);
-    setText(next);
-    const caretAt = pos + lead.length;
-    setCaret(caretAt);
-    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(caretAt, caretAt); });
-  };
+
 
   const ready = files.filter((f) => !f.pending);
   const over = text.length > TEXT_MAX;
@@ -298,7 +289,6 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
 
   return (
     <div className="composer">
-      {top}
       {picks.length > 0 ? (
         <ul className="mention-picks" role="listbox" aria-label={t('mobile.composer.mentionList')}>
           {picks.map((m) => (
@@ -420,16 +410,13 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           maxLength={TEXT_MAX + 1}
         />
         </div>
-        {/* 도구 줄(Mac 과 같은 차례): [+ 넣기] 이모지 @ | 사람에게 질문 · 문장 다듬기 ……… 보내기. 눌러도 글 칸의 키보드를 내리지 않아요. */}
+        {/* 아래 줄: [+] · 내 봇 칩 · (스레드) 채널에도 보내기 ……… 보내기. 눌러도 글 칸의 키보드를 내리지 않아요. */}
         <div className="composer-tools">
-          <button type="button" className={`icon-btn composer-plus${toolMenu ? ' on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); setToolMenu(true); }} aria-label={t('composer.add')} aria-haspopup="dialog"><Icon.Plus size={20} /></button>
-          <button type="button" className="icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); setEmojiMenu(true); }} aria-label={t('composer.emoji')} aria-haspopup="dialog"><Icon.Smile size={20} /></button>
-          <button type="button" className="icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={insertAt} aria-label={t('composer.mention')}><Icon.At size={20} /></button>
-          <span className="tool-sep" aria-hidden="true" />
-          {tools.includes('ask') ? <button type="button" className={`icon-btn${asking ? ' on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={startAsk} aria-pressed={asking} aria-label={t('composer.askPerson')}><Icon.Question size={20} /></button> : null}
-          <button type="button" className="icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={openPolish} aria-label={t('composer.polish')} aria-haspopup="dialog"><Icon.Wand size={19} /></button>
+          <button type="button" className={`icon-btn composer-plus${toolMenu ? ' on' : ''}${asking ? ' asking' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); setToolMenu(true); }} aria-label={t('composer.add')} aria-haspopup="dialog"><Icon.Plus size={20} /></button>
+          {bot}
+          {also}
           <span className="grow" />
-          {/* 보내기는 도구 줄 오른쪽 끝(Mac 과 같음). 눌러도 입력칸의 포커스(키보드)를 지킵니다(슬랙처럼 이어서 쓰게). */}
+          {/* 보내기는 아래 줄 오른쪽 끝(Mac 과 같음). 눌러도 입력칸의 포커스(키보드)를 지킵니다(슬랙처럼 이어서 쓰게). */}
           <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? t('mobile.composer.sendAsk') : t('composer.send')}>
             {/* 처리 중 스피너는 질문 보내기에만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요). */}
             {busy ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
@@ -437,10 +424,13 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         </div>
       </div>
       <Sheet open={toolMenu} onClose={closeTools} title={t('mobile.composer.addTitle')}>
-        {tools.includes('camera') ? <SheetAction icon="Camera" sub={t('mobile.composer.cameraSub')} onClick={() => pickFiles(camera)}>{t('mobile.composer.camera')}</SheetAction> : null}
-        {tools.includes('files') ? <SheetAction icon="Photo" sub={t('mobile.composer.filesSub')} onClick={() => pickFiles(picker)}>{t('mobile.composer.files')}</SheetAction> : null}
-        {tools.includes('poll') ? <SheetAction icon="Poll" sub={t('composer.menuPollSub')} onClick={() => { closeTools(); setPollMenu(true); }}>{t('composer.menuPoll')}</SheetAction> : null}
-        {tools.includes('game') ? <SheetAction icon="Game" sub={t('composer.menuGameSub')} onClick={() => { closeTools(); setGameMenu('pick'); }}>{t('composer.menuGame')}</SheetAction> : null}
+        {tools.includes('camera') ? <SheetAction icon="Camera" onClick={() => pickFiles(camera)}>{t('mobile.composer.camera')}</SheetAction> : null}
+        {tools.includes('files') ? <SheetAction icon="Photo" onClick={() => pickFiles(picker)}>{t('mobile.composer.files')}</SheetAction> : null}
+        {tools.includes('poll') ? <SheetAction icon="Poll" onClick={() => { closeTools(); setPollMenu(true); }}>{t('composer.menuPoll')}</SheetAction> : null}
+        {tools.includes('game') ? <SheetAction icon="Game" onClick={() => { closeTools(); setGameMenu('pick'); }}>{t('composer.menuGame')}</SheetAction> : null}
+        {tools.includes('ask') ? <SheetAction icon="Question" onClick={startAsk}>{asking ? t('composer.cancelAsk') : t('composer.askPerson')}</SheetAction> : null}
+        <SheetAction icon="Wand" onClick={openPolish}>{t('composer.polish')}</SheetAction>
+        <SheetAction icon="Smile" onClick={() => { closeTools(); setEmojiMenu(true); }}>{t('composer.emoji')}</SheetAction>
       </Sheet>
       <Sheet open={!!polish} onClose={closePolish} title={t('composer.polish')}>
         {polish?.stage === 'pick' ? REWRITE_STYLES.map((s) => <SheetAction key={s.value} icon="Wand" onClick={() => runPolish(s.value)}>{s.label}</SheetAction>) : null}

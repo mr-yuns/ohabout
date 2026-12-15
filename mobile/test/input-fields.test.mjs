@@ -23,7 +23,7 @@ test('대화·AI 입력칸은 같은 자동 높이 훅을 쓰고, 키보드가 �
 test('크기 조절 손잡이는 없고, 늘어나는 칸은 AutoTextarea 를 쓴다', () => {
   assert.match(css, /^textarea \{ resize: none; \}/m);
   assert.doesNotMatch(css, /\.task-field textarea \{[^}]*resize/);
-  assert.match(read('../src/ui/MobileMessageEdit.jsx'), /<AutoTextarea rows=\{4\}/);
+  assert.match(read('../src/ui/MobileMessageEdit.jsx'), /<AutoTextarea className="composer-input" rows=\{1\} max=\{composerMax\}/);
   assert.match(read('../src/ui/HomeMemo.jsx'), /<AutoTextarea className="memo-input" rows=\{1\}/);
 });
 
@@ -32,7 +32,7 @@ test('시트 단추는 스크롤 밖 SheetFooter 에 둔다', () => {
   // 자리(slot)가 생기기 전에는 아무것도 그리지 않아요(그 자리에 그렸다 옮기면 단추 상태가 초기화·깜박임)
   assert.match(parts, /createContext\(undefined\)/);
   assert.match(parts, /if \(slot === undefined\) return <>\{children\}<\/>;\n  return slot \? createPortal\(children, slot\) : null;/);
-  for (const f of ['HomeAi.jsx', 'MobileMessageEdit.jsx', 'HomeMemo.jsx', 'Ask.jsx']) assert.match(read(`../src/ui/${f}`), /<SheetFooter>/);
+  for (const f of ['HomeAi.jsx', 'HomeMemo.jsx', 'Ask.jsx']) assert.match(read(`../src/ui/${f}`), /<SheetFooter>/);
   assert.match(css, /\.sheet-footer \{ flex: none;/);
 });
 

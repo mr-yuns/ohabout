@@ -72,15 +72,15 @@ export function Quotes({ quotes, people = null }) {
   );
 }
 
+// 판정 카드(B5): 세 단추만 바로 보여요(누르면 바로 판정, 지금과 같음). 메모는 [메모 남기기]를 누른 뒤에 칸이 열려요.
 export function DecisionForm({ m, onDecide }) {
   const { t } = useT();
   const [note, setNote] = useState('');
+  const [noting, setNoting] = useState(false);
   const [error, setError] = useState('');
   const kind = m.meta?.decisionKind || 'tech';
   return (
     <div className="decide">
-      <p className="decide-lead"><Icon.Clock size={13} />{t('mobile.message.waitMine')}</p>
-      <textarea className="decide-note" rows={2} maxLength={500} placeholder={t('mobile.message.notePh')} aria-label={t('mobile.message.noteAria')} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="decide-btns">
         {OUTCOMES.map((outcome) => { const label = outcomeLabel(kind, outcome); return (
           <Busy key={outcome} className={`btn decide-btn ${outcome === 'approve' ? 'primary' : outcome}`} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
@@ -88,6 +88,8 @@ export function DecisionForm({ m, onDecide }) {
           </Busy>
         ); })}
       </div>
+      {noting ? <textarea className="decide-note" rows={2} maxLength={500} autoFocus placeholder={t('mobile.message.notePh')} aria-label={t('mobile.message.noteAria')} value={note} onChange={(e) => setNote(e.target.value)} />
+        : <button type="button" className="link-btn decide-add-note" onClick={() => { haptic('tap'); setNoting(true); }}><Icon.Edit size={14} />{t('mobile.message.addNote')}</button>}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
     </div>
   );

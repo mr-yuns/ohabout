@@ -23,6 +23,7 @@ const TAG = /^(input|textarea|select|button)\b/;
 const EXCEPT = [
   [/^\.switch::after$/, 'height', '스위치 손잡이(원): 스위치 높이 21 에서 위아래 2 를 뺀 크기'],
   [/^\.choice$/, 'height', '화면에 보이지 않는 라디오(1px, 줄 전체가 누름 자리)'],
+  [/^\.also-toggle input$/, 'height', '눈에 보이지 않는 체크 칸(1px, 토글 전체가 누름 자리)'],
   [/^\.sheet:not\(\.full\) \.sheet-cancel$/, 'height', '눈에 보이지 않고 화면 읽기 기능에만 있는 시트 닫기 단추(1px)'],
   [/^\.accent-pick input$/, 'height', '강조색 견본 위에 겹친 투명 색 고르기 칸(누름 자리 56)'],
   [/^\.m-saved button$/, 'min-height', '저장된 계정 목록 줄(아바타 + 두 줄 글, SPEC 2.6 목록 줄)'],

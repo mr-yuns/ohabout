@@ -528,7 +528,7 @@ button.work-card:active { transform: scale(.985); }
 .basis summary { min-height: 2rem; display: flex; align-items: center; font-weight: 600; }
 
 .msg-body { font-size: var(--fs-base); line-height: var(--lh-body); color: var(--ink); -webkit-user-select: text; user-select: text; }
-body:has(.sheet-msg) .messages article.msg .msg-body { -webkit-user-select: none; user-select: none; }
+body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -webkit-user-select: none; user-select: none; }
 .msg-body p { margin: 2px 0; }
 .msg-body ul, .msg-body ol { margin: 4px 0; padding-left: 16px; }
 .msg-body li { margin: 2px 0; }
@@ -591,12 +591,12 @@ body:has(.sheet-msg) .messages article.msg .msg-body { -webkit-user-select: none
 .thread-link:active { background: var(--accent-soft); }
 .thread-new { padding: 0 8px; border-radius: var(--r-pill); background: var(--danger); color: var(--on-danger); font-size: var(--fs-xs); font-weight: 600; line-height: 1.35rem; }
 .decide { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
-.decide-lead { margin: 0 0 8px; font-size: var(--fs-md); font-weight: 600; color: var(--warn-ink); }
-.decide-note { min-height: 2.9rem; resize: none; }
+.decide-note { min-height: 2.9rem; margin-top: 8px; resize: none; }
+.decide-add-note { margin-top: 4px; padding: 0; }
 .decide-btns { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 8px; margin-top: 8px; } /* 가장 긴 이름(영어 Conditional)이 끊기지 않게 칸이 글 폭만큼은 넓어짐 */
 .decide-btn { flex-direction: column; gap: 0; min-width: 0; min-height: 3.25rem; padding: 4px 8px; font-size: var(--fs-md); white-space: nowrap; text-align: center; } /* 세 칸이 좁아도(영어 Conditional·320 폭) 글이 테두리에 닿지 않게 */
 .decide-btn.conditional { border-color: var(--field-edge); background: var(--glass-strong); }
-.decide-btn.reject { border-color: var(--danger); color: var(--danger); background: var(--glass-strong); }
+.decide-btn.reject { border-color: var(--field-edge); background: var(--glass-strong); } /* 불가도 조건부와 같은 모양(B5) */
 .decide-btn small { font-size: var(--fs-xs); font-weight: 500; opacity: .85; }
 .ask-mine { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .ask-lead { margin: 0; font-size: var(--fs-md); color: var(--sub); }
@@ -668,13 +668,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .sheet-grip span { width: 36px; height: 5px; border-radius: var(--r-pill); background: var(--line-strong); }
 .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex: none; }
 .sheet-heading > :first-child { min-width: 0; flex: 1; }
-.sheet-heading .sheet-msg { margin: 0; }
 .sheet-title { margin: 0; text-align: start; font-size: var(--fs-xl); line-height: var(--lh-tight); letter-spacing: -.012em; font-weight: 600; text-wrap: balance; }
 /* 시트를 열 때 화면 읽기용으로 제목에 포커스를 주지만, 제목은 누르는 칸이 아니라 테두리를 그리지 않습니다(점검: 제목에 검은·흰 네모). 페이지 제목도 같습니다. */
 .sheet-title:focus, [tabindex="-1"]:is(h1, h2, h3):focus { outline: none; }
-.sheet-msg { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--chip); } /* 안쪽 상자(10) */
-.sheet-msg-who { font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
-.sheet-msg-text { font-size: var(--fs-md); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0; } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
 .sheet-items :focus-visible { outline-offset: -2px; }
 .sheet-items > * { flex-shrink: 0; }

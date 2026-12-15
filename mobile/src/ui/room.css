@@ -12,7 +12,14 @@
 .room-screen .scroll.messages > * { flex-shrink: 0; }
 
 /* 길게 누른 메뉴 맨 위: 자주 쓰는 반응 한 줄 + [+] */
-.react-bar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; margin: 0 0 4px; padding: 0 0 8px; border-bottom: .5px solid var(--sep); } /* 반응 단추는 폭 44 이상(7칸, 사이 0. 전체 이모지는 아래 [반응 추가]) */
+.react-bar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; margin: 0 0 var(--sp-2); padding: 0; } /* 반응 단추는 폭 44 이상(이모지 6 + 끝 [+] 전체 이모지) */
+.react-btn.react-more { color: var(--sub); }
+/* 길게 누르기 시트의 아이콘 단추 셋(스레드 답글·복사·봇에게 묻기): 가로로 나란히, 아이콘 위 이름 아래 */
+.msg-quick { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.msg-quick-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--row-2); padding: var(--sp-2) var(--sp-1); border: 0; border-radius: var(--r-md); background: var(--fill); color: var(--ink); font-size: var(--fs-sub); }
+.msg-quick-btn:active { background: var(--press); }
+.msg-quick-btn svg { color: var(--ink-2); }
+.msg-quick-btn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .react-btn { display: grid; place-items: center; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; font-size: var(--fs-screen); line-height: 1; color: var(--sub); cursor: pointer; }
 .react-btn:active { background: var(--press); }
 .react-btn.on { background: var(--accent-soft); }
@@ -209,7 +216,6 @@
 .room-screen .basis-box { margin: 8px 0; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--fill); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .room-screen .basis-box b { font-weight: 600; color: var(--ink-2); }
 .room-screen .decide { border-top: 0; margin-top: 8px; padding-top: 0; }
-.room-screen .decide-lead { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 400; color: var(--sub); }
 .room-screen .decide-btn { min-height: var(--tap); }
 /* 봇이 다시 쓴 글의 접힌 원문(에이전트 → 봇 → 채널) */
 .room-screen .relay-original { margin: 8px 0 0; }
@@ -229,15 +235,10 @@
   -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 .room-screen > .bar { padding-left: calc(12px + var(--left)); padding-right: calc(12px + var(--right)); margin-bottom: 8px; }
-.room-screen > .msg-area {
-  margin: 0 calc(12px + var(--right)) 0 calc(12px + var(--left)); border-radius: var(--r-panel); overflow: hidden; /* 입력창 줄(좌우 12)과 끝선을 맞춤 */
-  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong));
-  border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
-}
-:where(html[data-transparency="reduce"]) .room-screen > .msg-area { background: var(--glass-strong-solid); }
-@media (prefers-reduced-transparency: reduce) { .room-screen > .msg-area { background: var(--glass-strong-solid); } }
-.room-screen .msg-area .scroll.messages { padding-left: 0; padding-right: 0; }
-.room-screen .msg { padding-left: 12px; padding-right: 12px; }
+/* 대화 칸은 상자 없이 바탕 위에 바로 글을 놓아요(2026-12 폰 개편 B5, Claude 앱처럼). 글 줄은 화면 옆 여백 16 */
+.room-screen > .msg-area { margin: 0; }
+.room-screen .msg-area .scroll.messages { padding-left: var(--left); padding-right: var(--right); }
+.room-screen .msg { padding-left: var(--gut); padding-right: var(--gut); }
 /* 다른 사람 글(말풍선 없는 글자만 있는 본문): 회색 채움 말풍선(내 글 말풍선과 같은 둥글기 16·꼬리 8, 꼬리는 왼쪽 아래). 카드·게임·첨부는 그대로 */
 .room-screen .msg:not(.mine) > .msg-main > .msg-body {
   justify-self: start; width: fit-content; max-width: 100%; padding: 8px 12px; margin-top: 4px;

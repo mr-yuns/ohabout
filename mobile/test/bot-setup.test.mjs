@@ -125,10 +125,11 @@ test('요청: 플랫폼·기본 따르기·부르기·서로 부르기는 Mac �
   assert.match(src, /room\.remote\.botOptions\(roomId, ai, patch\)/);
   assert.match(src, /<ModelSheet open=\{modelOpen\}/, '모델·추론 강도 고르기는 에이전트 작업과 같은 시트(ModelSheet.jsx)');
   assert.match(read('src/bridge/remote.js'), /return this\.request\('room\.botOptions', \{ roomId, ai, \.\.\.\(options \? \{ options \} : \{\}\) \}\);/);
-  // 방 화면: 칩은 머리줄 오른쪽 맨 앞, [내 봇 부르기]는 입력칸 앞에 "@내 봇"(askBotPatch)
+  // 방 화면: 칩은 입력칸 아래 줄 [+] 옆(2026-12 폰 개편 B5, 머리에는 제목과 ⋯ 만), [내 봇 부르기]는 입력칸 앞에 "@내 봇"(askBotPatch)
   const screen = read('src/ui/RoomScreen.jsx');
-  // 머리 오른쪽: (보관됨 칩) 다음 첫 자리가 내 봇 칩, 그 뒤 ⋯(U-096)
-  assert.match(screen, /right=\{<>\s*\{archived && lead \? <span className="room-archived-chip">[^\n]*\n\s*\{showBotChip \? <BotHeadChip /);
+  assert.match(screen, /<Composer\n\s*bot=\{showBotChip \? <BotHeadChip ai=\{meRow\.ai\} archived=\{archived\} open=\{botOpen\} onOpen=\{\(\) => setBotOpen\(true\)\} \/> : null\}/);
+  assert.doesNotMatch(screen.slice(screen.indexOf('<Header'), screen.indexOf('<BotSetupSheet')), /BotHeadChip/);
+  assert.match(read('src/ui/Composer.jsx'), /aria-haspopup="dialog"><Icon\.Plus size=\{20\} \/><\/button>\n\s*\{bot\}\n\s*\{also\}/);
   assert.match(screen, /draft\.edit\(askBotPatch\(draft\.snapshot\(\), meRow, null\)\)/);
   assert.match(screen, /onAskBot=\{canWrite \? askMyBot : null\}/);
   assert.doesNotMatch(screen, /botSub/, '머리 부제의 "내 봇 Claude"는 칩으로 옮김');

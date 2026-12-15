@@ -40,3 +40,37 @@ test('B0 큰 제목 아래 한 줄(sub)은 하나만', () => {
   assert.match(tab, /<div className="big-sub">\{sub\}<\/div>/);
   assert.match(css, /\.big-sub-btn \{[^}]*min-height: var\(--tap\);/);
 });
+
+test('B5 방 머리: 제목(누르면 정보) + 둘째 줄(구성원 · 단계) + ⋯, 단계 칩·봇 칩은 머리에 없음', () => {
+  const room = read('../src/ui/RoomScreen.jsx');
+  const head = room.slice(room.indexOf('<Header'), room.indexOf('<BotSetupSheet'));
+  assert.doesNotMatch(head, /BotHeadChip|stage-chip/);
+  assert.doesNotMatch(room, /className="btn sm room-chip stage-chip"/);
+  assert.match(room, /\[t\('room\.members\.head', \{ n: snap\.members\?\.length \|\| 0 \}\), stageName\]\.filter\(Boolean\)\.join\(' · '\)/);
+  assert.match(room, /stage=\{stageNow \? \{ name: stageName, open: \(\) => setStageOpen\(true\) \} : null\}/);
+  assert.doesNotMatch(room.slice(room.indexOf("title={t('room.dlg.stages')}")), /room\.dlg\.settingsTitle/, '단계 시트의 채널 설정 줄은 정보 화면에 있어 뺐어요');
+  assert.match(read('../src/ui/RoomDetails.jsx'), /title=\{t\('room\.dlg\.stages'\)\} value=\{stage\.name\}/);
+});
+
+test('B5 대화 칸은 상자 없이, 판정 카드는 세 단추 + [메모 남기기], 내 글 고치기는 입력칸 자리에서', () => {
+  const room = read('../src/ui/room.css');
+  assert.match(room, /\.room-screen > \.msg-area \{ margin: 0; \}/);
+  assert.doesNotMatch(/\.room-screen > \.msg-area \{[^}]*\}/.exec(room)[0], /background|border/);
+  const msg = read('../src/ui/Message.jsx');
+  assert.doesNotMatch(msg, /decide-lead|mobile\.message\.waitMine/);
+  assert.match(msg, /\{noting \? <textarea className="decide-note"/);
+  const screen = read('../src/ui/RoomScreen.jsx');
+  assert.match(screen, /\{messageChange && !pick \? \(\n\s*<MobileMessageEdit /);
+  assert.match(screen, /<div style=\{\{ display: pick \|\| messageChange \? 'none' : 'contents' \}\}>/);
+  assert.match(read('../src/ui/MobileMessageEdit.jsx'), /<div className="composer composer-edit">/);
+  assert.doesNotMatch(screen, /<LoadFailed \/>/, '방을 못 읽으면 앱 위 안내 띠 + 당기기만');
+});
+
+test('B5 길게 누르기 시트: 미리보기 상자 없이 반응 줄 → 아이콘 단추 셋 → 나머지 줄, 인용 답장은 밀기(화면 읽기용 숨은 줄)', () => {
+  const screen = read('../src/ui/RoomScreen.jsx');
+  assert.match(screen, /const MSG_QUICK = \['thread', 'copy', 'askBot'\];/);
+  assert.doesNotMatch(screen, /className="sheet-msg"/);
+  assert.match(screen, /\{quote \? <span className="sr-only"><button type="button" onClick=\{\(\) => run\('reply'\)\}>/);
+  const bar = screen.indexOf('className="react-bar"'), quick = screen.indexOf('className="msg-quick"'), rest = screen.indexOf('{rest.map(');
+  assert.ok(bar > 0 && bar < quick && quick < rest);
+});

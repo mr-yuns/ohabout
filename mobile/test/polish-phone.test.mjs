@@ -235,7 +235,7 @@ test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 신청
 
 test('PR-06 입력창 도구 줄 › 문장 다듬기(Mac 입력칸과 같은 자리): Mac 에 room.rewrite 로 맡기고 미리 본 뒤 바꾸기, 글이 없거나 Mac 이 꺼져 있으면 안내', () => {
   const src = read('src/ui/Composer.jsx');
-  assert.match(src, /onClick=\{openPolish\} aria-label=\{t\('composer\.polish'\)\}/);
+  assert.match(src, /<SheetAction icon="Wand" onClick=\{openPolish\}>\{t\('composer\.polish'\)\}<\/SheetAction>/, '문장 다듬기는 [+] 시트 안(B5)');
   assert.match(src, /if \(!text\.trim\(\)\) \{ toast\?\.\(t\('composer\.polishNoBody'\), 'info'\); return; \}/);
   assert.match(src, /if \(!room\.remote\?\.mac\) \{ toast\?\.\(t\('mobile\.composer\.polishNeedMac'\), 'info'\); return; \}/);
   assert.match(src, /room\.remote\.room\.rewrite\(roomId, source, style\)/);

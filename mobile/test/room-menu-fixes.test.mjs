@@ -8,8 +8,10 @@ const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'
 
 test('메시지 메뉴: 맨 위는 반응 한 줄(7개), 그 아래 Mac 과 같은 동작 목록의 [반응 추가]가 전체 이모지 시트를 열어요(U-104)', () => {
   const src = read('ui/RoomScreen.jsx');
-  assert.match(src, /QUICK_EMOJI\.slice\(0, 7\)/);
-  assert.doesNotMatch(src, /react-more|mobile\.room\.moreEmoji/, '반응 줄의 [+] 는 목록의 [반응 추가]와 겹쳐 뺐어요');
+  // B5: 반응 6개 + 끝 [+](전체 이모지). [반응 추가]는 목록에서 빼서 한 곳만
+  assert.match(src, /QUICK_EMOJI\.slice\(0, 6\)/);
+  assert.match(src, /\{react \? <button type="button" className="react-btn react-more" aria-label=\{react\.label\} onClick=\{\(\) => run\('react'\)\}>/);
+  assert.match(src, /const MSG_TOP = \['react', 'reply', \.\.\.MSG_QUICK\];/);
   assert.match(src, /if \(id === 'react'\) setMoreReact\(m\);/);
   assert.match(src, /messageActions\(\{[\s\S]*?platform: 'phone',\s*\}\)/);
   const menu = src.slice(src.indexOf('className="react-bar"'), src.indexOf('<ConfirmSheet open={active && !!deleteAsk}'));
@@ -19,12 +21,9 @@ test('메시지 메뉴: 맨 위는 반응 한 줄(7개), 그 아래 Mac 과 같�
   assert.match(read('ui/room.css'), /\.react-bar \{ display: grid; grid-template-columns: repeat\(7,/);
 });
 
-test('길게 누르기 안내: 처음 내 글을 보낸 직후 한 번만, 해요체', () => {
+test('보낸 뒤 "길게 누르면 수정·삭제…" 안내 알림은 없어요(B5)', () => {
   const src = read('ui/RoomScreen.jsx');
-  assert.match(src, /localStorage\.getItem\(MENU_TIP_KEY\)/);
-  assert.match(src, /toast\(t\('mobile\.room\.menuTip'\)\)/);
-  assert.equal(ko('mobile.room.menuTip'), '길게 누르면 수정·삭제할 수 있어요.');
-  assert.match(src, /await receiveSent\(out, item\.cid\);\n\s+tipMessageMenu\(toast, t\);/);
+  assert.doesNotMatch(src, /MENU_TIP_KEY|tipMessageMenu|mobile\.room\.menuTip/);
 });
 
 test('설정: 이름·직함 30자 표시, 비밀번호 최소 글자 안내는 강도 막대 한 곳, 폰 알림을 쓸 수 없으면 위 한 줄만', () => {
@@ -49,8 +48,8 @@ test('홈 숫자 카드: 0개인 항목은 적지 않아요', () => {
 test('iOS keeps message text selectable except behind the open message action sheet', () => {
   const css = read('mobile.css');
   assert.match(css, /^\.msg-body \{[^}]*user-select: text;/m);
-  assert.match(read('ui/RoomScreen.jsx'), /className="sheet-msg"/);
-  assert.match(css, /body:has\(\.sheet-msg\) \.messages article\.msg \.msg-body \{ -webkit-user-select: none; user-select: none; \}/);
+  assert.match(read('ui/RoomScreen.jsx'), /className="msg-quick"/);
+  assert.match(css, /body:has\(\.sheet :is\(\.react-bar, \.msg-quick\)\) \.messages article\.msg \.msg-body \{ -webkit-user-select: none; user-select: none; \}/);
 });
 
 test('U-104·U-116 반응 칩 길게 누르기 = 반응한 사람, 작은 😊+ 없음, 고르기 줄 [사람에게 질문], 지운 글엔 수정됨 없음', () => {
@@ -61,7 +60,7 @@ test('U-104·U-116 반응 칩 길게 누르기 = 반응한 사람, 작은 😊+ 
   const room = read('ui/RoomScreen.jsx');
   assert.match(room, /title=\{reactors \? t\('mobile\.room\.reactorsTitle', \{ emoji: reactors\.emoji \}\) : ''\}/);
   assert.equal(ko('mobile.room.reactorsTitle', { emoji: '👍' }), '👍 반응한 사람');
-  assert.match(room, /onClick=\{askPicked\}><Icon\.Question size=\{14\} \/>\{t\('chat\.room\.askPerson'\)\}/);
+  assert.match(room, /aria-label=\{t\('chat\.room\.askPerson'\)\} aria-disabled=\{!picked\.length \|\| !!askBlock \|\| undefined\} onClick=\{askPicked\}><Icon\.Question size=\{22\} \/>/);
   assert.match(room, /t\('chat\.room\.askPersonNote', \{ block: askBlock \}\)/);
   assert.match(read('ui/Composer.jsx'), /askReq = 0 \}\) \{/);
 });

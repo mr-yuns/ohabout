@@ -211,7 +211,8 @@ function RoomThreadList({ messages, onOpen }) {
 const cannotRead = (e) => [401, 403, 404].includes(e?.status) || ['no_room', 'not_member', 'session_changed'].includes(e?.code);
 
 // onBookmarks: 이 채널의 북마크 목록으로(소유자 결정 PR-01, U-107). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
-export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, onSettings = null, onThread = null, startInvite = false }) {
+// stage: 단계가 있는 채널의 { name, open }(B5: 방 머리의 단계 칩 대신 정보 안의 '진행 단계' 줄)
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, onSettings = null, onThread = null, startInvite = false, stage = null }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
   tRef.current = t;
@@ -373,6 +374,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
             onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
           {/* 내 역할(Mac 채널 정보 구성원 구역과 같음): 채널만. 보관한 채널은 바꾸지 않아요 */}
           {mine && info && !info.dm ? <MyRoleRow room={room} roomId={roomId} mine={mine} archived={!!info.archived} toast={toast} /> : null}
+          {stage ? <div className="room-details-prefs"><NavRow icon="Layers" tone="t2" title={t('room.dlg.stages')} value={stage.name} onClick={() => { onClose(); stage.open(); }} /></div> : null}
           {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
           {open && onThread ? <RoomThreadList messages={collectionMessages} onOpen={(id) => { onClose(); onThread(id); }} /> : null}
           {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}

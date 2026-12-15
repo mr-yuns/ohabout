@@ -18,8 +18,7 @@
 .room-screen > .bar, .room-screen .msg-area { background: transparent; }
 
 /* 스레드 입력줄 위 '채널에도 보내기' */
-.also-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 calc(var(--gut) + var(--left)); font-size: var(--fs-sm); color: var(--sub); }
-.also-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
 .from-thread { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 500; }
 
 
