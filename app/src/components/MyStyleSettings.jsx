@@ -72,13 +72,13 @@ export default function MyStyleSettings({ onToast, api, initial = {} }) {
     // 길어서 기본으로 접혀 있고 제목 줄을 누르면 펼쳐요(2026-12 글라스 개편 소유자 승인 제안). 펼친 안은 다른 설정 묶음과 같은 카드 하나(점검 M-02).
     <details className="my-style-settings set-fold">
       <summary><h3>{t('settings.myStyle.title')}</h3>{items.length > 0 && <span className="set-fold-sum">{t('settings.myStyle.foldN', { n: items.length })}</span>}<Icon.Right size={14} /></summary>
+      {/* 설명은 봇 기억처럼 제목 아래·카드 밖에, '내 계정에만 저장돼요'는 배우기 줄의 설명으로(round 5: 카드 안에 글이 떠 있었음) */}
+      <p className="set-row-desc bot-usage-sub my-style-intro">{t('settings.myStyle.intro')}</p>
       <div className="set-card my-style-card">
-      <p className="set-row-desc">{t('settings.myStyle.intro')}</p>
       <div className="set-row">
-        <span id={learnId} className="grow">{t('settings.myStyle.learnToggle')}</span>
+        <div className="set-title-wrap grow"><div className="set-title"><b id={learnId}>{t('settings.myStyle.learnToggle')}</b></div><p className="set-row-desc">{t('settings.myStyle.savedWhere')}</p></div>
         <Toggle checked={state.learn !== false} label={t('settings.myStyle.learnToggle')} describedBy={learnId} disabled={busy === 'learn'} onChange={(on) => edit('learn', { op: 'learn', on })} />
       </div>
-      <p className="hint">{t('settings.myStyle.savedWhere')}</p>
       {!items.length && <p id="my-style-empty" className="hint">{t('settings.myStyle.empty')}</p>}
       {items.length > 0 && (
         <ul className="bot-memory-list my-style-list">
