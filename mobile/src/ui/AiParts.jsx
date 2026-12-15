@@ -244,10 +244,11 @@ function Work({ e, ai, me, mode, answer }) {
 }
 
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄 */
-export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null, lastReply = false, toast = null }) {
+export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null, toast = null }) {
   const { t } = useT();
-  // 답 글 복사: 마지막 답 카드 아래 [복사] 줄(B7: 길게 누르면 뜨던 "복사 · 공유" 시트는 이 줄과 겹쳐 뺐어요. 글은 골라 복사할 수 있어요)
-  const copy = async () => { const ok = await copyText(e.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); };
+  // 답 글 복사: 답 카드마다 아래에 작은 복사 아이콘(Claude 앱처럼, 소유자 결정). 글은 골라 복사할 수도 있어요.
+  const copy = async (text) => { const ok = await copyText(text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); };
+  const copyRow = (text) => (text ? <div className="ai-actions"><IconButton icon="Copy" size={18} label={t('ai.task.copy')} onClick={() => { void copy(text); }} /></div> : null);
   const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
   const when = e.at ? clockOf(e.at) : '';
   if (e.type === 'me') {
@@ -287,7 +288,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
           {e.parts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
           {extra ? extra(e) : null}
-          {e.text && lastReply ? <p className="ai-actions"><button type="button" className="link-btn" onClick={() => { haptic('tap'); copy(); }}><Icon.Copy size={14} /> {t('ai.task.copy')}</button></p> : null}
+          {copyRow(e.text)}
         </div>
       </div>
     );
@@ -301,6 +302,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           <Work e={e} ai={ai} me={me} mode={mode} answer />
           {e.said ? <Markdown html text={e.said} names={[]} me={me?.name} /> : null}
           <p className="ai-stop-line"><Icon.Info size={13} /> {e.text || t('mobile.aiParts.stopDefault')}</p>
+          {copyRow(e.said)}
         </div>
       </div>
     );
@@ -566,7 +568,6 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   };
   const retry = (e) => { s.drop(e.id); send(e.text).catch((err) => toast(errorText(err), 'bad')); };
 
-  const lastReplyId = s.entries.findLast((x) => x.type === 'ai' && x.text)?.id; // 답 글이 있는 마지막 답(그 답만 동작이 늘 보임)
   const offline = !mac || off;
   // 아래 끝(최신 끝)에서 위로 밀어 올리면 새로고침(U-119, 방·스레드와 같은 edge 'bottom'): 기록·진행을 다시 받고, 화면이 준 것(onRefresh)도 함께.
   // 실패(기록을 읽지 못함·당기기 실패)는 대화 안에 줄을 그리지 않고 앱 맨 위 안내 띠로 알려요(↻ = 다시 읽기).
@@ -608,7 +609,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
           <TaskBoard tasks={s.extra.tasks} skew={s.skew} heardAt={s.heardAt} idle={!s.live}>
-          {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} lastReply={e.id === lastReplyId} toast={toast} />)}
+          {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} toast={toast} />)}
           <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
           </TaskBoard>
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}

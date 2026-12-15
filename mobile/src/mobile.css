@@ -828,8 +828,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ai-head b { font-size: var(--fs-md); font-weight: 600; }
 .ai-head time { font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; }
 .ai-note { display: flex; align-items: center; gap: 4px; margin: 0 0 var(--sp-1); min-height: 1.6rem; font-size: var(--fs-sm); color: var(--sub); }
-.ai-actions { margin: 4px 0 0; display: flex; gap: 16px; }
-.ai-actions .link-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); font-size: var(--fs-sm); }
+.ai-actions { display: flex; margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); } /* 답 카드 아래 작은 복사 아이콘(44pt 누름 자리, 보이는 칸은 카드 글 줄에 맞춤) */
+.ai-actions > .icon-btn { color: var(--sub); }
 .ai-cut, .ai-tag-line { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--sub); }
 /* 내가 멈춘 답의 끝 줄(오류가 아니라 회색 안내, Mac 의 "작업을 멈췄어요."와 같음) */
 .ai-stop-line { display: flex; align-items: center; gap: 4px; margin: 8px 0 0; font-size: var(--fs-sm); color: var(--sub); }

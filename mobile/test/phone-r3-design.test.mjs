@@ -197,3 +197,12 @@ test('B9 로그인: 칸은 카드 없이 화면 폭, 서버에 닿지 못하면 
   assert.match(src, /<SwipeRow key=\{a\.key\} id=\{`account:\$\{a\.key\}`\} className="m-savedrow saved-account" trail=\{FORGET\} onAct=\{\(\) => setForgetting\(a\)\}/);
   assert.doesNotMatch(src, /m-savedx|className="chev"/);
 });
+
+test('AI 답마다 작은 복사 아이콘(소유자 결정): 에이전트 대화의 모든 답, AI에게 묻기의 모든 답(공유·작업 아이콘은 그 옆 그대로)', () => {
+  const parts = read('../src/ui/AiParts.jsx');
+  assert.match(parts, /const copyRow = \(text\) => \(text \? <div className="ai-actions"><IconButton icon="Copy" size=\{18\} label=\{t\('ai\.task\.copy'\)\}/);
+  assert.equal((parts.match(/\{copyRow\(e\.(text|said)\)\}/g) || []).length, 2, '답 카드와 멈춘 답 카드');
+  assert.doesNotMatch(parts, /lastReply/);
+  const ask = read('../src/ui/Ask.jsx');
+  assert.match(ask, /<IconButton icon="Copy" size=\{20\} label=\{t\('ai\.task\.copy'\)\} onClick=\{\(\) => onCopy\(turn\)\} \/>\n\s*<IconButton icon="Share"/);
+});

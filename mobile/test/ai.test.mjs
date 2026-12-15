@@ -930,13 +930,12 @@ test('답 줄이 왔는데 걸린 시간이 없으면 진행 시계로 채움(�
   feed.stop();
 });
 
-test('마지막 답에는 [복사] 줄이 보이고 지난 답은 길게 눌러 여는 시트에 복사가 있음; 앞을 뺀 차례의 요약은 내 언어로, 잘린 글은 안내', async () => {
+test('답마다 아래에 작은 복사 아이콘(소유자 결정, 마지막 답만이 아님); 앞을 뺀 차례의 요약은 내 언어로, 잘린 글은 안내', async () => {
   await screens(async (load) => {
     const { AiEntry } = await load('/src/ui/AiParts.jsx');
     const row = (e, extra = {}) => renderToStaticMarkup(React.createElement(AiEntry, { e, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {}, ...extra }));
-    const last = row(turnRow(), { lastReply: true });
-    assert.match(last, /class="ai-actions"[\s\S]*복사/);
-    assert.doesNotMatch(row(turnRow(), { lastReply: false }), /class="ai-actions"/, '지난 답은 줄을 늘 보이지 않음(길게 눌러 시트)');
+    assert.match(row(turnRow()), /<div class="ai-actions"><button type="button" class="icon-btn" aria-label="복사">/);
+    assert.doesNotMatch(row(turnRow({ text: '' })), /class="ai-actions"/, '글이 없는 답에는 없음');
     const dropped = row(turnRow({ partsDropped: 30, counts: { kinds: [['command', 90], ['read', 12]], error: 2, denied: 0, stopped: 0 } }));
     assert.match(dropped, /명령 90개 실행함 · 파일 12개 읽음<\/span><span class="ai-step-state error">2개 실패/);
     const { TurnParts } = await load('/src/ui/AiSteps.jsx');
@@ -1035,12 +1034,15 @@ test('승인 방식 이름: 목록에 없는 값(Cursor 의 default)은 원문 �
   });
 });
 
-test('에이전트 답: 길게 누르기 시트 없음(B7), 마지막 답의 [복사] 줄은 그대로', async () => {
+test('에이전트 답: 길게 누르기 시트 없음(B7), 멈춘 답도 쓴 글이 있으면 복사 아이콘', async () => {
   await screens(async (load) => {
     const parts = await load('/src/ui/AiParts.jsx');
     const row = (p) => renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { type: 'ai', id: 'x', text: '끝났어요' }, ai: 'claude', me: { name: 'A' }, onRetry: () => {}, onDrop: () => {}, ...p }));
-    assert.match(row({ lastReply: true }), /class="ai-actions"[\s\S]*복사/);
+    assert.match(row({}), /class="ai-actions"[\s\S]*aria-label="복사"/);
+    const stopped = renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { type: 'error', stopped: true, id: 's', said: '쓰던 답' }, ai: 'claude', me: { name: 'A' }, onRetry: () => {}, onDrop: () => {} }));
+    assert.match(stopped, /class="ai-actions"/);
   });
+  assert.doesNotMatch(readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8'), /lastReply/);
   const src = readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /useLongPress|setMenu|navigator\.share/, '복사 줄과 겹치던 길게 누르기 시트는 뺐어요');
   assert.match(src, /<div className="ai-card">/);
