@@ -1,4 +1,4 @@
-// 개선 요청(앱 안에서 관리자에게 보내는 글)의 순수한 규칙: 종류별 기본 틀, 보낼 수 있는지, 첨부 확인, 이름표.
+// 개선 요청(앱 안에서 관리자에게 보내는 글)의 순수한 규칙: 종류별 예시 글, 보낼 수 있는지, 첨부 확인, 이름표.
 // 한도는 방 서버(server.js)와 같은 값입니다.
 import { t, getLocale } from '../../core/i18n/index.mjs';
 
@@ -19,20 +19,8 @@ export const FEEDBACK_STATUSES = [
 export const kindLabel = (kind) => FEEDBACK_KINDS.find((k) => k.value === kind)?.label || kind;
 export const statusLabel = (status) => FEEDBACK_STATUSES.find((s) => s.value === status)?.label || status;
 
-// 종류에 따라 내용 칸에 처음 채워 두는 틀
-export const FEEDBACK_TEMPLATES = {
-  request: '원하는 것:\n\n필요한 이유:\n\n참고(화면·예시):\n', // hangul-ok: phase 3 (starter text the user sends to the server)
-  issue: '어떤 일이 있었나요:\n\n다시 해 보는 순서:\n1. \n2. \n\n기대한 결과:\n\n실제 결과:\n', // hangul-ok: phase 3 (starter text the user sends to the server)
-};
-export const templateOf = (kind) => FEEDBACK_TEMPLATES[kind] ?? '';
-
-/**
- * 종류를 바꿀 때의 내용: 틀 그대로(손대지 않은 상태)면 새 종류의 틀로 바꾸고, 한 글자라도 고쳤으면 그대로 둡니다.
- * @returns {string}
- */
-export function bodyAfterKindChange(body, fromKind, toKind) {
-  return body === templateOf(fromKind) ? templateOf(toKind) : body;
-}
+// 내용 칸은 비워 두고, 종류마다 흐린 예시 글(placeholder)만 보여요(지울 필요 없게, 점검 Mac 계정 001).
+export const bodyPlaceholder = (kind) => (kind === 'issue' ? t('settings.feedback.bodyPhIssue') : t('settings.feedback.bodyPhRequest'));
 
 /** 보낼 수 없는 까닭(보낼 수 있으면 빈 문자열). 서버도 같은 규칙으로 한 번 더 확인합니다. */
 export function feedbackProblem({ kind, title, body }) {
@@ -41,8 +29,7 @@ export function feedbackProblem({ kind, title, body }) {
   if (!ttl) return t('settings.feedback.needTitle');
   if (ttl.length > FEEDBACK_TITLE_MAX) return t('settings.feedback.titleMax', { n: FEEDBACK_TITLE_MAX });
   const b = String(body || '');
-  // 틀만 남아 있으면(아무것도 적지 않았으면) 보내지 않습니다.
-  if (!b.trim() || b.trim() === templateOf(kind).trim()) return t('settings.feedback.needBody');
+  if (!b.trim()) return t('settings.feedback.needBody');
   if (b.length > FEEDBACK_BODY_MAX) return t('settings.feedback.bodyMax', { n: FEEDBACK_BODY_MAX });
   return '';
 }

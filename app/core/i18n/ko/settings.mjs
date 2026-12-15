@@ -640,6 +640,8 @@ export default {
     fileBig: '‘{name}’ 파일이 너무 커요. 하나에 {max}까지 첨부할 수 있어요.',
     envVersion: '앱 버전 {v}',
     envNote: '{list} 정보를 함께 보내요.',
+    bodyPhRequest: '예: 원하는 것, 필요한 이유, 참고할 화면이나 예시',
+    bodyPhIssue: '예: 어떤 일이 있었는지, 다시 해 보는 순서, 기대한 결과와 실제 결과',
   },
   guide: {
     less: '접기',

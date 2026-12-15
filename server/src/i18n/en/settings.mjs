@@ -641,6 +641,8 @@ export default {
     fileBig: '"{name}" is too large. Each attachment can be up to {max}.',
     envVersion: 'app version {v}',
     envNote: 'We will also send {list}.',
+    bodyPhRequest: 'For example: what you want, why you need it, a screen or example to look at',
+    bodyPhIssue: 'For example: what happened, steps to reproduce, what you expected and what you saw',
   },
   guide: {
     less: 'Show less',
