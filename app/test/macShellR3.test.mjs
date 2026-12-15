@@ -39,3 +39,8 @@ test('채널·다이렉트 메시지 목록 머리: 밖에는 +와 ⋯ 하나, �
   assert.match(menu, /ROOM_SORTS\.map/);
   assert.match(menu, /t\('nav\.sort\.readAll'\)/);
 });
+
+test('새 그룹 창: 위 설명 없이 이름 칸만(입력칸 예시로 충분)', () => {
+  assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /<Modal title=\{title\} onClose=\{onClose\}/);
+  assert.doesNotMatch(read('src/dialogs/ChatGroupDialog.jsx'), /\.desc`\)/);
+});

@@ -27,7 +27,7 @@ export default function ChatGroupDialog({ kind = 'channel', kindOf = () => null,
   };
   const title = fields === 'both' ? t('nav.group.create') : fields === 'name' ? t('nav.group.rename') : t(`nav.group.${k}.addTitle`, { name: group?.name });
   return (
-    <Modal title={title} desc={fields === 'both' ? t(`nav.group.${k}.desc`) : undefined} onClose={onClose}
+    <Modal title={title} onClose={onClose}
       foot={(
         <>
           <button type="button" className="btn text" onClick={onClose}>{t('common.cancel')}</button>

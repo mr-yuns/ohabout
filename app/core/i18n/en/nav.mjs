@@ -95,7 +95,6 @@ export default {
     namePlaceholder: 'e.g. Our team',
     channel: {
       addTitle: 'Channels for "{name}"',
-      desc: 'Group the channels you check often to see them together in the channel list. The channels themselves stay as they are.',
       search: 'Search channel names',
       listLabel: 'Channels to add to the group',
       noMatch: 'No channels match "{q}".',
@@ -105,7 +104,6 @@ export default {
     },
     dm: {
       addTitle: 'Direct messages for "{name}"',
-      desc: 'Group the direct messages you check often to see them together in the direct message list. The direct messages themselves stay as they are.',
       search: 'Search names',
       listLabel: 'Direct messages to add to the group',
       noMatch: 'No direct messages match "{q}".',

@@ -93,7 +93,6 @@ export default {
     namePlaceholder: '예: 우리 팀',
     channel: {
       addTitle: '‘{name}’에 넣을 채널',
-      desc: '자주 보는 채널을 묶어 두면 채널 목록에서 한 번에 모아 볼 수 있어요. 채널은 그대로 남아요.',
       search: '채널 이름 검색',
       listLabel: '그룹에 넣을 채널',
       noMatch: '‘{q}’에 맞는 채널이 없어요.',
@@ -103,7 +102,6 @@ export default {
     },
     dm: {
       addTitle: '‘{name}’에 넣을 다이렉트 메시지',
-      desc: '자주 보는 다이렉트 메시지를 묶어 두면 다이렉트 메시지 목록에서 한 번에 모아 볼 수 있어요. 다이렉트 메시지는 그대로 남아요.',
       search: '이름 검색',
       listLabel: '그룹에 넣을 다이렉트 메시지',
       noMatch: '‘{q}’에 맞는 다이렉트 메시지가 없어요.',
