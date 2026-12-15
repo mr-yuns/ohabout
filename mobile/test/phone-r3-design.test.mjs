@@ -206,3 +206,9 @@ test('AI 답마다 작은 복사 아이콘(소유자 결정): 에이전트 대�
   const ask = read('../src/ui/Ask.jsx');
   assert.match(ask, /<IconButton icon="Copy" size=\{20\} label=\{t\('ai\.task\.copy'\)\} onClick=\{\(\) => onCopy\(turn\)\} \/>\n\s*<IconButton icon="Share"/);
 });
+
+test('워크스페이스 줄(소유자 결정): 안 읽은 것이 있으면 작은 점 하나, 수는 없음', () => {
+  const ws = read('../src/ui/Workspace.jsx');
+  assert.match(ws, /\{n > 0 \? <NewDot className="ws-dot" \/> : null\}/);
+  assert.doesNotMatch(ws, /ws-count|n > 99/);
+});

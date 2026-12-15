@@ -1,7 +1,7 @@
 // 홈 큰 제목 아래의 워크스페이스 전환기: 지금 워크스페이스(이름 + ▾) 한 줄, 누르면 목록 시트(체크).
 // 회사 관리자는 첫 워크스페이스를 만들기 위해 전체 워크스페이스만 있는 상태에서도 이 단추를 엽니다.
 import React, { useEffect, useState } from 'react';
-import { Avatar, Busy, Field, Icon, Sheet, haptic } from './parts.jsx';
+import { Avatar, Busy, Field, Icon, NewDot, Sheet, haptic } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { orderSpaces, spaceLabel, spaceUnread } from './workspace.js';
 import './workspaceSheet.css';
@@ -86,6 +86,8 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
               <button key={s.id} type="button" className="sheet-item ws-item" role="radio" aria-checked={on} aria-label={n ? t('mobile.workspace.itemUnread', { name: spaceLabel(s), n }) : spaceLabel(s)} onClick={() => pick(s)}>
                 <SpaceTile space={s} />
                 <span className="ws-item-tx"><span className="ws-item-name">{spaceLabel(s)}</span>{spaceSub(s) ? <small>{spaceSub(s)}</small> : null}</span>
+                {/* 안 읽은 것이 있으면 작은 점 하나(수는 없음, 소유자 결정). 수는 화면 읽기 이름에만 */}
+                {n > 0 ? <NewDot className="ws-dot" /> : null}
                 <span className="ws-mark" aria-hidden="true">{on ? <Icon.Check size={20} className="ws-check" /> : null}</span>
               </button>
             );
