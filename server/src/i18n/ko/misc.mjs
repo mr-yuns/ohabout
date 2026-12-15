@@ -105,7 +105,7 @@ export default {
     reload: '다시 시도',
     empty: '차단한 사용자가 없어요',
     emptyHint: '사람의 프로필에서 차단할 수 있어요.',
-    hiding: '메시지와 알림을 숨기고 있어요',
+    hiding: '메시지와 알림을 숨기고 있어요.',
   },
   ask: {
     ex1: '이번 주 배포 일정 알려줘',

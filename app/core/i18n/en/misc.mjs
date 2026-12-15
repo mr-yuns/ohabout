@@ -104,7 +104,7 @@ export default {
     reload: 'Try again',
     empty: 'No blocked users',
     emptyHint: 'You can block someone from that person\'s profile.',
-    hiding: 'Their messages and notifications are hidden',
+    hiding: 'Their messages and notifications are hidden.',
   },
   ask: {
     ex1: 'What\'s this week\'s deployment schedule?',

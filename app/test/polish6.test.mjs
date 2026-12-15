@@ -42,3 +42,12 @@ test('이 Mac 에서 내 자료 삭제: 확인 창이 떠 있는 동안에는 �
   assert.match(ask, /wipeAskedAt = answer\.ok \? Date\.now\(\) : 0;/);
   assert.match(ask, /const asked = wipeAskedAt > 0 && Date\.now\(\) - wipeAskedAt < WIPE_ASK_MS;\n\s*wipeAskedAt = 0;\n\s*if \(!asked\) \{\n\s*const answer = await confirmBox\(\{ message: t\('desktop\.dialog\.confirm\.logoutPurge'\) \}\);\n\s*if \(!answer\.ok\) return \{ wiped: false \};/);
 });
+
+test('설정 › 차단한 사용자: 줄 설명도 다른 설정 설명처럼 마침표로 끝나요(ko·en)', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  for (const lang of ['ko', 'en']) {
+    const { t } = createI18n(lang);
+    for (const key of ['misc.block.hiding', 'misc.block.emptyHint']) assert.match(t(key), /\.$/, `${lang} ${key}`);
+  }
+  assert.match(src('src/components/UserBlocks.jsx'), /<small>\{t\('misc\.block\.hiding'\)\}<\/small>/);
+});
