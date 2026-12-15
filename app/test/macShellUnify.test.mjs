@@ -40,7 +40,7 @@ test('U-014: 홈에는 안 읽은 것만(채널·다이렉트 메시지 전체 �
   assert.match(src('App.jsx'), /onList=\{showList\} user=\{user\} onRoomAction=\{roomAction\}/);
 });
 
-test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리로, 홈 카드는 내 차례 창을 그 묶음으로(창 제목 = 카드 이름), 수는 waitCounts 한 곳', () => {
+test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리로, 홈 카드는 창 없이 그 자리로 바로, 수는 waitCounts 한 곳', () => {
   const list = src('components/AlertsList.jsx');
   assert.doesNotMatch(list, /ExtAskRow/);
   assert.match(list, /onOpen=\{\(\) => onSvcExt\?\.\(a\)\}/);
@@ -48,14 +48,13 @@ test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리�
   assert.match(svc, /if \(!full\) \{/);
   assert.match(svc, /const goDecide = \(it\) => \(it\.kind === 'ask' \? open\(it\) : onOpenSvc\(\{ queueKind: it\.kind \}\)\);/);
   const app = src('App.jsx');
-  assert.match(app, /else if \(key === 'wait'\) \{ loadTurnNow\(\); setOverlay\(\{ type: 'myTurn', only: 'agent' \}\); \}/);
+  assert.match(app, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : showList\('agent'\);/);
   assert.match(app, /onSvcExt: \(\) => openSvc\(\{ queueKind: 'ext' \}\)/);
   assert.doesNotMatch(app, /onSvcExtAct: svcExtAct/);
   assert.match(app, /waits: turnWaits/);
   const dlg = src('dialogs/MyTurnDialog.jsx');
-  assert.match(dlg, /<Modal title=\{t\(ONLY\[only\]\?\.title \|\| 'chat\.turn\.title'\)\}/);
-  assert.match(dlg, /agent: \{ pick: \(x\) => x\.type === 'ai' && x\.why !== 'review' && typeof x\.roomId === 'string', title: 'home\.board\.cardWait'/);
-  assert.match(dlg, /asks: \{ pick: \(x\) => ASK_TYPES\.includes\(x\.type\), title: 'home\.board\.cardAsk'/);
+  assert.match(dlg, /<Modal title=\{t\('chat\.turn\.title'\)\}/);
+  assert.doesNotMatch(dlg, /\bonly\b|ONLY|asksOnly/, '홈 카드가 걸러 여는 창은 없어요');
   const board = src('components/HomeBoard.jsx');
   assert.match(board, /card\('wait', t\('home\.board\.cardWait'\), waits\.agentTasks, waitTasksSub\(waits\)/);
   assert.match(board, /card\('ask', t\('home\.board\.cardAsk'\), askN, waitAsksSub\(waits\)/);

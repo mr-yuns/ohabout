@@ -3846,15 +3846,15 @@ export default function App() {
   const liveTurn = (list) => (list || []).filter((x) => x?.locked !== 'gone');
   const turnWaits = waitCounts({ agentRequests: turnLocal.approvals, waitingTerminals: waitingTerminals(desk.tabs, termStatus, waitingKeys), svcAsks: svc.enabled ? svc.counts.asks : 0, decisions: liveTurn(turn?.decisions).length, questions: liveTurn(turn?.questions).length });
   const agentTaskCount = waitCounts({ agentRequests: soloRequests, waitingTerminals: waitingTerminals(desk.tabs, termStatus, waitingKeys) }).agentTasks;
-  // 홈 숫자 카드: 질문은 내 차례 창, 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
-  const boardStat = (key) => {
-    // 숫자와 도착 화면이 같은 것을 가리키게(MX-002·003): 질문 → 내 차례 창의 판정·질문만, 기다림 → 기다리는 첫 작업, 끝남 → 에이전트 목록의 가장 최근 날(오늘) 묶음
-    // 기다림·질문 카드는 '내 차례' 창을 그 묶음으로 걸러 열고 창 제목 = 카드 이름(U-015). 결정은 창의 줄을 눌러 그 자리(작업·채널)에서 해요.
-    if (key === 'ask') { loadTurnNow(); setOverlay({ type: 'myTurn', only: 'asks' }); }
-    else if (key === 'unread') document.querySelector('.home-board [data-board="unread"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else if (key === 'wait') { loadTurnNow(); setOverlay({ type: 'myTurn', only: 'agent' }); }
-    else if (key === 'done') { showList('agent'); requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.solo-list .solo-day')?.scrollIntoView({ block: 'start' }))); }
-    else showList('agent');
+  // 홈 숫자 카드: 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정 — 알림 판·에이전트 목록에서도 볼 수 있어 창이 따로 필요 없음).
+  // 답을 기다리는 작업 → 에이전트 목록에서 기다리는 첫 작업(승인·질문이 걸린 그 자리), 없으면 에이전트 목록 · 나에게 온 질문 → 가장 급한 판정·질문의 그 글(HomeBoard 가 고름), 없으면 채널 목록 ·
+  // 오늘 끝난 작업 → 에이전트 목록의 가장 최근 날(오늘) 묶음. 안 읽은 메시지는 홈 안의 안 읽은 것 카드라 HomeBoard 가 맡아요.
+  const boardStat = (key, ask = null) => {
+    if (key === 'wait') return agentWaiting.length ? openAgentWaiting(agentWaiting[0]) : showList('agent');
+    if (key === 'ask') return ask ? openTurnItem(ask) : showList('channel');
+    showList('agent');
+    if (key === 'done') requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.solo-list .solo-day')?.scrollIntoView({ block: 'start' })));
+    return undefined;
   };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
   async function openBoardAgent(r) {
@@ -4118,7 +4118,7 @@ export default function App() {
           else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
           setTimeout(markDone, 350);
         }} />}
-      {overlay?.type === 'myTurn' && <MyTurnDialog only={overlay.only || ''} turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onRefresh={pullTurn} onClose={close} onOpen={openTurnItem} />}
+      {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onRefresh={pullTurn} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {
         setReminderRefs(await window.room.reminderSet(overlay.roomId, overlay.messageId, overlay.threadId, at));
         close();

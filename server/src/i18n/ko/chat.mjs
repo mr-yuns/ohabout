@@ -466,8 +466,6 @@ export default {
     refreshing: '최신 내용을 불러오는 중',
     allDone: '모두 처리했어요',
     mine: '내가 할 일',
-    asksOnly: '나에게 온 질문',
-    showAll: '내 차례 모두 보기 ({n})',
     loadFail: '불러오지 못했어요.',
     nothingMine: '지금 판정하거나 답할 것이 없어요.',
     waiting: '기다리는 중',

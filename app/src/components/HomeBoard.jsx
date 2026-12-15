@@ -14,6 +14,7 @@ import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
 import RoomMenu from './RoomMenu.jsx';
 import { waitAsksCount, waitAsksSub, waitCounts, waitTasksSub } from '../lib/waitCounts.js';
+import { sortTurn } from '../lib/myTurn.js';
 import { useT } from '../lib/i18n.jsx';
 import '../homeBoard.css';
 
@@ -171,9 +172,17 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   // 기다리는 일 수와 부제는 한 곳(lib/waitCounts.js, U-008·U-015): '답을 기다리는 작업' = 승인·질문이 걸린 작업(+ 입력을 기다리는 터미널), '나에게 온 질문' = 판정 + 사람 질문
   const waits = useMemo(() => waitCounts({ agentRequests: approvals, waitingTerminals: terms.length, decisions: spaceAsks.filter((a) => a.type === 'decision').length, questions: spaceAsks.filter((a) => a.type !== 'decision').length }), [approvals, terms.length, spaceAsks]);
   const askN = waitAsksCount(waits);
+  // 숫자 카드는 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정, App boardStat). 안 읽은 메시지는 이 화면의 안 읽은 것 카드를 모두 펼쳐 그리로 내려가고,
+  // 나에게 온 질문은 이 워크스페이스에서 가장 급한 판정·질문(내 차례와 같은 줄 세우기)을 함께 넘겨요.
+  const unreadRef = useRef(null);
+  const stat = (key) => {
+    if (key !== 'unread') return onStat?.(key, key === 'ask' ? sortTurn(spaceAsks)[0] || null : null);
+    setAllUnread(true);
+    return unreadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   // 숫자 카드: 떠 있는 유리 판, 오른쪽 위 ›, 숫자는 굴러가며 바뀌어요(Odometer, 0 이면 흐리게).
   const card = (key, label, n, sub, accent = false, i = 0) => (
-    <GlassPanel as="button" tier="mid" type="button" className="board-stat rise" style={{ '--rise-i': i }} data-board-stat={key} onClick={() => onStat?.(key)}>
+    <GlassPanel as="button" tier="mid" type="button" className="board-stat rise" style={{ '--rise-i': i }} data-board-stat={key} onClick={() => stat(key)}>
       <span className="board-stat-t">{label}<Icon.Right size={13} /></span><b className={`board-stat-n${accent && n ? ' acc' : ''}`}><Odometer value={n} /></b><small>{sub}</small>
     </GlassPanel>
   );
@@ -205,7 +214,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
           {/* 내 메모는 서비스 봇처럼 한 줄 전체 카드 하나, 그 아래 두 칸(왼쪽 안 읽은 것 | 오른쪽 에이전트, 높이를 맞춤). 좁으면 한 칸으로 홈 차례(HOME_ORDER)대로.
               채널·다이렉트 메시지 전체 카드는 두지 않아요(왼쪽 목록이 맡음, U-014). */}
           {memo}
-          <div className="board-two board-cols">
+          <div className="board-two board-cols" ref={unreadRef}>
             {/* 안 읽은 것은 알림 목록이 아니라 안 읽은 방 목록이라, [모두 보기]는 이 카드 안에서 모두 펼쳐요(폰 홈의 안 읽은 것 화면과 같은 목록). 보이는 것보다 많을 때만. */}
             <BoardSection id="unread" title={t('nav.home.unread')} count={unread.length} link={unread.length > BOARD_SHOWN ? (allUnread ? t('home.board.collapse') : t('home.board.viewAll')) : ''} onLink={() => setAllUnread((v) => !v)}>
               {roomBody(allUnread ? unread : unread.slice(0, BOARD_SHOWN), t('nav.home.noUnread'))}

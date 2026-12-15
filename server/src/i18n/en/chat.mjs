@@ -460,8 +460,6 @@ export default {
     refreshing: 'Loading the latest',
     allDone: "You're all caught up",
     mine: 'To do',
-    asksOnly: 'Questions for me',
-    showAll: 'Show everything on my turn ({n})',
     loadFail: "Couldn't load.",
     nothingMine: 'Nothing to decide or answer right now.',
     waiting: 'Waiting',

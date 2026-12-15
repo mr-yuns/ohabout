@@ -142,3 +142,18 @@ test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널
   assert.doesNotMatch(css, /\.board-col \{|display: contents|\{ order: \d; \}/, '좁을 때 차례를 바꾸는 규칙이 필요 없어요');
   assert.match(css, /\.board-cols \{ gap: 16px; align-items: stretch; \}/, '두 카드 높이를 맞춰요');
 });
+
+test('홈 숫자 카드는 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정): 기다림 → 기다리는 첫 작업, 질문 → 가장 급한 판정·질문, 안 읽은 것 → 이 화면의 카드, 끝남 → 에이전트 목록', () => {
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const fn = app.slice(app.indexOf('const boardStat = (key, ask = null) => {'), app.indexOf('async function openBoardAgent'));
+  assert.ok(fn.length > 0);
+  assert.doesNotMatch(fn, /setOverlay|myTurn/);
+  assert.match(fn, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : showList\('agent'\);/);
+  assert.match(fn, /if \(key === 'ask'\) return ask \? openTurnItem\(ask\) : showList\('channel'\);/);
+  assert.match(fn, /showList\('agent'\);\n\s+if \(key === 'done'\)/);
+  assert.doesNotMatch(app, /only: 'asks'|only: 'agent'|overlay\.only/);
+  const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
+  assert.match(board, /if \(key !== 'unread'\) return onStat\?\.\(key, key === 'ask' \? sortTurn\(spaceAsks\)\[0\] \|\| null : null\);/, '질문은 이 워크스페이스의 가장 급한 것(내 차례와 같은 줄 세우기)');
+  assert.match(board, /setAllUnread\(true\);\n\s+return unreadRef\.current\?\.scrollIntoView/);
+  assert.match(board, /onClick=\{\(\) => stat\(key\)\}/);
+});
