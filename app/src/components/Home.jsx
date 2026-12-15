@@ -345,6 +345,7 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   const [hidden, setHidden] = useState(() => readStripHidden());
   const setHiddenSaved = (next) => { setHidden(next); try { localStorage.setItem(STRIP_HIDDEN_KEY, JSON.stringify([...next])); } catch { /* 저장하지 못해도 이번 화면에서는 그대로 */ } };
   const stripChips = chips.filter((c) => !hidden.has(c.id) || c.id === agent);
+  const stripShown = rows.length > 0 && chips.length > 0;
   const stripRef = useRef(null);
   const [edge, setEdge] = useState({ l: false, r: false });
   const [chipMenu, setChipMenu] = useState(null); // { id, at }
@@ -359,7 +360,7 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(el);
     return () => { el.removeEventListener('scroll', measure); el.removeEventListener('wheel', wheel); ro?.disconnect(); };
-  }, [stripChips.length, agent]);
+  }, [stripChips.length, agent, stripShown]);
   const slide = (dir) => stripRef.current?.scrollBy({ left: dir * 120, behavior: 'smooth' });
   const newTarget = newTaskTarget(check, agent);
   const filtered = useMemo(() => {
@@ -636,32 +637,35 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
         </Tip>
         <button type="button" className="solo-new2-more" aria-label={t('solo.ui.newOther')} title={t('solo.ui.newOtherOnce')} onClick={() => onNewMore(agent)}><Icon.Down size={13} /></button>
       </div>}
-      <div className="solo-strip" role="group" aria-label={t('solo.ui.filterAria')}>
-        <div className="solo-strip-vp">
-          <button type="button" className={`solo-snav l${edge.l ? ' can' : ''}`} aria-label={t('solo.ui.left')} tabIndex={edge.l ? 0 : -1} onClick={() => slide(-1)}><Icon.Left size={13} /></button>
-          <div className={`solo-strip-sc${edge.l ? ' mid-l' : ''}${edge.r ? '' : ' end'}`} data-strip ref={stripRef}>
-            <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} title={t('solo.ui.allAgentsTitle', { n: rows.length })} onClick={() => pickAgent('')}><span className="solo-chip-nm">{t('nav.allGroups')}</span></button>
-            {stripChips.map(({ id, off }) => {
-              const n = rows.filter((r) => historyAgent(r) === id).length;
-              const waits = rows.some((r) => historyAgent(r) === id && waiting.has(r.key));
-              return (
-                <button key={id} type="button" className={`solo-chip${agent === id ? ' on' : ''}${off ? ' dim' : ''}`} aria-pressed={agent === id} aria-label={t('solo.ui.groupAria', { name: agentName(id), n })} title={`${agentName(id)}${off ? t('solo.ui.notConnected') : ''} · ${t('solo.ui.tasksN', { n })}`} onClick={() => pickAgent(agent === id ? '' : id)}
-                  onContextMenu={(e) => { e.preventDefault(); setChipMenu({ id, at: { x: e.clientX, y: e.clientY } }); }}>
-                  <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={16} />
-                  {waits && <i className="solo-chip-st" aria-hidden="true" />}
-                  <span className="solo-chip-nm">{agentName(id)}<small>{n}</small></span>
-                  {!off && <span className="solo-cp" role="button" aria-label={t('solo.ui.newWith', { name: agentName(id) })} title={t('solo.ui.newWith', { name: agentName(id) })} onClick={(e) => { e.stopPropagation(); onNew(e.currentTarget, id); }}><Icon.Plus size={10} /></span>}
-                </button>
-              );
-            })}
+      {/* 작업이 없거나 고를 에이전트가 없으면 칩 줄([전체]·격자)을 숨겨요(거를 것이 없음). */}
+      {stripShown && (
+        <div className="solo-strip" role="group" aria-label={t('solo.ui.filterAria')}>
+          <div className="solo-strip-vp">
+            <button type="button" className={`solo-snav l${edge.l ? ' can' : ''}`} aria-label={t('solo.ui.left')} tabIndex={edge.l ? 0 : -1} onClick={() => slide(-1)}><Icon.Left size={13} /></button>
+            <div className={`solo-strip-sc${edge.l ? ' mid-l' : ''}${edge.r ? '' : ' end'}`} data-strip ref={stripRef}>
+              <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} title={t('solo.ui.allAgentsTitle', { n: rows.length })} onClick={() => pickAgent('')}><span className="solo-chip-nm">{t('nav.allGroups')}</span></button>
+              {stripChips.map(({ id, off }) => {
+                const n = rows.filter((r) => historyAgent(r) === id).length;
+                const waits = rows.some((r) => historyAgent(r) === id && waiting.has(r.key));
+                return (
+                  <button key={id} type="button" className={`solo-chip${agent === id ? ' on' : ''}${off ? ' dim' : ''}`} aria-pressed={agent === id} aria-label={t('solo.ui.groupAria', { name: agentName(id), n })} title={`${agentName(id)}${off ? t('solo.ui.notConnected') : ''} · ${t('solo.ui.tasksN', { n })}`} onClick={() => pickAgent(agent === id ? '' : id)}
+                    onContextMenu={(e) => { e.preventDefault(); setChipMenu({ id, at: { x: e.clientX, y: e.clientY } }); }}>
+                    <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={16} />
+                    {waits && <i className="solo-chip-st" aria-hidden="true" />}
+                    <span className="solo-chip-nm">{agentName(id)}<small>{n}</small></span>
+                    {!off && <span className="solo-cp" role="button" aria-label={t('solo.ui.newWith', { name: agentName(id) })} title={t('solo.ui.newWith', { name: agentName(id) })} onClick={(e) => { e.stopPropagation(); onNew(e.currentTarget, id); }}><Icon.Plus size={10} /></span>}
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" className={`solo-snav r${edge.r ? ' can' : ''}`} aria-label={t('solo.ui.right')} tabIndex={edge.r ? 0 : -1} onClick={() => slide(1)}><Icon.Right size={13} /></button>
           </div>
-          <button type="button" className={`solo-snav r${edge.r ? ' can' : ''}`} aria-label={t('solo.ui.right')} tabIndex={edge.r ? 0 : -1} onClick={() => slide(1)}><Icon.Right size={13} /></button>
+          <Select variant="quiet" size="sm" aria-label={t('solo.ui.viewAll')} value={agent} menuWidth={240}
+            trigger={({ expanded, toggle }) => <IconButton className="solo-all" label={t('solo.ui.viewAll')} aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Grid size={14} /></IconButton>}
+            options={[{ value: '', label: t('solo.ui.allAgents'), icon: <Icon.Bot size={14} /> }, ...chips.map(({ id, off }) => ({ value: id, label: agentName(id), icon: <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={14} />, muted: off, hint: off ? t('solo.ui.notConnectedHint') : undefined }))]}
+            onChange={pickAgent} />
         </div>
-        <Select variant="quiet" size="sm" aria-label={t('solo.ui.viewAll')} value={agent} menuWidth={240}
-          trigger={({ expanded, toggle }) => <IconButton className="solo-all" label={t('solo.ui.viewAll')} aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Grid size={14} /></IconButton>}
-          options={[{ value: '', label: t('solo.ui.allAgents'), icon: <Icon.Bot size={14} /> }, ...chips.map(({ id, off }) => ({ value: id, label: agentName(id), icon: <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={14} />, muted: off, hint: off ? t('solo.ui.notConnectedHint') : undefined }))]}
-          onChange={pickAgent} />
-      </div>
+      )}
       {chipMenu && <ChipMenu chip={chips.find((c) => c.id === chipMenu.id)} at={chipMenu.at} pinned={!hidden.has(chipMenu.id)} onClose={() => setChipMenu(null)}
         onSettings={onSettings}
         onPin={() => { const next = new Set(hidden); if (next.has(chipMenu.id)) next.delete(chipMenu.id); else next.add(chipMenu.id); setHiddenSaved(next); if (agent === chipMenu.id && next.has(chipMenu.id)) pickAgent(''); }} />}

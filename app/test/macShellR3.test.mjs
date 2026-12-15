@@ -59,3 +59,10 @@ test('작업 줄 메뉴: 못 하는 항목은 빼고 "지원하지 않아요" �
   for (const k of ['fork', 'open', 'copy']) assert.ok(!ids.includes(k), k);
   assert.ok(!m.notes.includes(unsupportedText()));
 });
+
+test('에이전트 목록: 작업이 없거나 에이전트가 없으면 칩 줄([전체]·격자)을 숨김', () => {
+  const home = read('src/components/Home.jsx');
+  assert.match(home, /const stripShown = rows\.length > 0 && chips\.length > 0;/);
+  assert.match(home, /\{stripShown && \(\n\s+<div className="solo-strip" role="group"/);
+  assert.match(home, /\}, \[stripChips\.length, agent, stripShown\]\);/);
+});
