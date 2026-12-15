@@ -2888,7 +2888,7 @@ export default function App() {
   // 방 메뉴(⋯): 사이드바의 방 줄과 방 머리글이 함께 씁니다. 다른 방의 일이면 그 방을 연 다음에 이어서 합니다.
   async function roomAction(id, type) {
     const row = roomsRef.current.find((r) => r.id === id) || (archivedRef.current || []).find((r) => r.id === id);
-    if (type === 'svcBots') return setOverlay({ type: 'svcBotsRoom', roomId: id }); // ⋯ › 서비스 봇(설계안 7.5)
+    if (type === 'svcBots') return setOverlay({ type: 'svcBotsRoom', roomId: id }); // 방 머리 서비스 봇 칩(r3 결정 D6, 머리 ⋯ 에는 없음)
     // 옆에 나란히 열기(한 작업 공간): 채팅 책상을 에이전트 책상 오른쪽에 나란히 놓고 그 채팅을 열어요.
     if (type === 'beside') { actWork({ type: 'place', kind: 'chat', side: placeSide }); return openRoom(id); }
     // 새 창에서 열기(목록 줄 ⋯·우클릭, U-029): 채널 머리의 ↗ 와 같은 일

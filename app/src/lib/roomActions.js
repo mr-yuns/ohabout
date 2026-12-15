@@ -3,7 +3,7 @@
 //   · 'row'    목록 줄 ⋯·우클릭(Mac Sidebar·HomeBoard) · 폰 줄 길게 누르기 시트: 방을 열지 않고 하는 일만.
 //               정보·파일·내 역할·봇·채널 설정은 열어서 봐요. 그룹에 넣기는 그룹 칩 메뉴의 [채널/다이렉트 메시지 고르기]에서.
 //   · 'header' 열린 방의 머리 ⋯(Mac Room.jsx) · 폰 방 머리 ⋯ 시트: 방 안에서 다른 단추로 닿지 않는 일만.
-//               채널 정보(⌘I·정보 단추) 안에 파일·링크·내 역할이 있고, 내 봇은 머리 봇 칩, 모두 읽음은 열면 저절로라 빼요.
+//               채널 정보(⌘I·정보 단추) 안에 파일·링크·내 역할이 있고, 내 봇은 머리 봇 칩, 서비스 봇은 머리 서비스 봇 칩(r3 결정 D6), 모두 읽음은 열면 저절로라 빼요.
 // 권한 규칙은 예전 그대로예요: 보관 = canArchiveRoom, 나가기·삭제 = roomExitAction(lib/roomExit.js).
 // 순수 함수라 React·창 없이 시험해요(test/roomActions.test.mjs).
 import { canArchiveRoom, roomExitAction } from './roomExit.js';
@@ -14,7 +14,7 @@ export const ROOM_MAC_ONLY = Object.freeze(['beside', 'newWindow']);
 /** 여는 곳마다 보이는 항목(순서는 아래 목록 순서). 나가기 자리는 roomExitAction 이 셋 중 하나를 골라요. */
 export const ROOM_SURFACES = Object.freeze({
   row: Object.freeze(['favorite', 'mute', 'readAll', 'beside', 'newWindow', 'invite', 'archive', 'unarchive', 'leaveDm', 'deleteRoom', 'leave']),
-  header: Object.freeze(['favorite', 'mute', 'invite', 'svcBots', 'roomSettings', 'archive', 'unarchive', 'leaveDm', 'deleteRoom', 'leave']),
+  header: Object.freeze(['favorite', 'mute', 'invite', 'roomSettings', 'archive', 'unarchive', 'leaveDm', 'deleteRoom', 'leave']),
 });
 
 /**
@@ -24,7 +24,6 @@ export const ROOM_SURFACES = Object.freeze({
  * opts:
  *   surface: 'row' | 'header' — 여는 곳(ROOM_SURFACES)
  *   platform: 'mac' | 'phone' — 'phone' 이면 ROOM_MAC_ONLY 를 빼요
- *   svcOn: 서버가 서비스 봇을 켠 계정(기본: user.features.serviceBots === true)
  *   beside: '옆에 나란히 열기'를 보일지(한 작업 공간이 켜져 있을 때, 부른 쪽이 정함)
  *   newWindow: '새 창에서 열기'를 보일지(Mac 에서 새 창을 열 수 있을 때, 부른 쪽이 정함)
  *   folded: 좁은 머리에서 접힌 단추들 [{ label(번역한 글), icon(React 요소), hint?(단축키 글), run() }] → 맨 위 '이 화면' 묶음(머리에서만)
@@ -34,9 +33,9 @@ export const ROOM_SURFACES = Object.freeze({
  *   { sep: true } · { title: 사전 키 }(작은 제목)
  *   구분선은 정리돼 있어요(처음·끝·연달아 나오는 것 없음).
  * id 는 부른 쪽 동작 이름이에요(App.jsx roomAction · 폰 RowActions.jsx run): favorite mute readAll beside newWindow
- * invite svcBots roomSettings archive unarchive leaveDm deleteRoom leave.
+ * invite roomSettings archive unarchive leaveDm deleteRoom leave.
  */
-export function roomActions(info, user, { surface = 'row', platform = 'mac', svcOn, beside = false, newWindow = false, folded = [] } = {}) {
+export function roomActions(info, user, { surface = 'row', platform = 'mac', beside = false, newWindow = false, folded = [] } = {}) {
   if (!info) return [];
   const mac = platform !== 'phone';
   const shown = ROOM_SURFACES[surface] || ROOM_SURFACES.row;
@@ -44,7 +43,6 @@ export function roomActions(info, user, { surface = 'row', platform = 'mac', svc
   const joined = !!info.joined;
   const live = joined && !info.archived;
   const manage = joined && !dm;
-  const svc = svcOn ?? user?.features?.serviceBots === true;
   const out = [];
 
   // (이 화면) 좁은 머리에서 접힌 단추
@@ -67,10 +65,9 @@ export function roomActions(info, user, { surface = 'row', platform = 'mac', svc
   if (mac && beside && live) out.push({ id: 'beside', icon: 'Split', label: 'chat.roomMenu.beside' });
   if (mac && newWindow) out.push({ id: 'newWindow', icon: 'Out', label: 'chat.roomMenu.newWindow' });
 
-  // 사람·봇·설정
+  // 사람·설정
   out.push({ sep: true });
   if (manage && !info.archived) out.push({ id: 'invite', icon: 'PersonAdd', label: 'chat.room.invite' });
-  if (svc && live) out.push({ id: 'svcBots', icon: 'ServiceBot', label: 'chat.roomMenu.svcBots' });
   if (manage && !info.archived) out.push({ id: 'roomSettings', icon: 'Gear', label: 'room.dlg.settingsTitle' });
 
   // 보관·나가기(누르면 확인을 거쳐요, 부른 쪽 그대로)

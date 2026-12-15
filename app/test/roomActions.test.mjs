@@ -15,7 +15,7 @@ const dm = { id: 20, title: '이동료', joined: true, unread: 0, memberCount: 2
 const GONE = ['info', 'files', 'members', 'botSetup', 'groupNew'];
 
 test('채널 줄(⋯·우클릭): 즐겨찾기 · 알림 · 모두 읽음 | 옆에·새 창 | 사람 초대 | 보관 · 나가기 — 정보·파일·역할·봇·설정·그룹 없음', () => {
-  const items = roomActions(mine, me, { svcOn: true, beside: true, newWindow: true });
+  const items = roomActions(mine, me, { beside: true, newWindow: true });
   assert.deepEqual(shape(items), ['favorite', 'mute', 'readAll', '|', 'beside', 'newWindow', '|', 'invite', '|', 'archive', 'leave']);
   for (const id of [...GONE, 'svcBots', 'roomSettings']) assert.ok(!shape(items).includes(id), id);
   assert.ok(!items.some((x) => x.title || String(x.id).startsWith('group:')), '그룹에 넣기 묶음 없음');
@@ -24,29 +24,29 @@ test('채널 줄(⋯·우클릭): 즐겨찾기 · 알림 · 모두 읽음 | 옆�
   assert.equal(by.leave.danger, true);
   assert.ok(!by.archive.danger, '보관은 빨강 아님');
   // 관리자 줄(보관 권한)도 같은 모양
-  assert.deepEqual(shape(roomActions({ ...channel, canArchive: undefined }, admin, { svcOn: true, newWindow: true })), ['favorite', 'mute', 'readAll', '|', 'newWindow', '|', 'invite', '|', 'archive', 'leave']);
+  assert.deepEqual(shape(roomActions({ ...channel, canArchive: undefined }, admin, { newWindow: true })), ['favorite', 'mute', 'readAll', '|', 'newWindow', '|', 'invite', '|', 'archive', 'leave']);
 });
 
-test('채널 머리 ⋯: 즐겨찾기 · 알림 | 사람 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기 — 모두 읽음·정보·파일·역할·새 창·내 봇 없음', () => {
+test('채널 머리 ⋯: 즐겨찾기 · 알림 | 사람 초대 · 채널 설정 | 보관 · 나가기 — 모두 읽음·정보·파일·역할·새 창·내 봇·서비스 봇(머리 칩) 없음', () => {
   const items = roomActions(mine, me, { surface: 'header', svcOn: true, beside: true, newWindow: true });
-  assert.deepEqual(shape(items), ['favorite', 'mute', '|', 'invite', 'svcBots', 'roomSettings', '|', 'archive', 'leave']);
-  for (const id of [...GONE, 'readAll', 'beside', 'newWindow']) assert.ok(!shape(items).includes(id), id);
-  assert.deepEqual(shape(roomActions(channel, me, { surface: 'header' })), ['favorite', 'mute', '|', 'invite', 'roomSettings', '|', 'leave'], '서비스 봇을 끈 계정·보관 권한 없음');
+  assert.deepEqual(shape(items), ['favorite', 'mute', '|', 'invite', 'roomSettings', '|', 'archive', 'leave']);
+  for (const id of [...GONE, 'svcBots', 'readAll', 'beside', 'newWindow']) assert.ok(!shape(items).includes(id), id);
+  assert.deepEqual(shape(roomActions(channel, me, { surface: 'header' })), ['favorite', 'mute', '|', 'invite', 'roomSettings', '|', 'leave'], '보관 권한 없음');
 });
 
-test('DM: 줄 = 즐겨찾기 · 알림 · 모두 읽음 | 새 창 | 나가기, 머리 = 즐겨찾기 · 알림 | 서비스 봇 | 나가기', () => {
-  assert.deepEqual(shape(roomActions(dm, me, { svcOn: true, newWindow: true })), ['favorite', 'mute', 'readAll', '|', 'newWindow', '|', 'leaveDm']);
-  assert.deepEqual(shape(roomActions(dm, me, { surface: 'header', svcOn: true, newWindow: true })), ['favorite', 'mute', '|', 'svcBots', '|', 'leaveDm']);
+test('DM: 줄 = 즐겨찾기 · 알림 · 모두 읽음 | 새 창 | 나가기, 머리 = 즐겨찾기 · 알림 | 나가기', () => {
+  assert.deepEqual(shape(roomActions(dm, me, { newWindow: true })), ['favorite', 'mute', 'readAll', '|', 'newWindow', '|', 'leaveDm']);
+  assert.deepEqual(shape(roomActions(dm, me, { surface: 'header', svcOn: true, newWindow: true })), ['favorite', 'mute', '|', 'leaveDm']);
 });
 
 test('권한 규칙은 예전 그대로: 보관 = canArchiveRoom, 나가기·삭제 = roomExitAction', () => {
   for (const surface of ['row', 'header']) {
     assert.ok(!shape(roomActions(channel, me, { surface })).includes('archive'), '보관 권한 없음');
     assert.deepEqual(shape(roomActions({ ...mine, memberCount: 1 }, me, { surface })).slice(-2), ['archive', 'deleteRoom'], '혼자 남으면 삭제');
-    assert.deepEqual(shape(roomActions({ ...mine, archived: true, unread: 0 }, me, { surface, svcOn: true })).slice(-2), ['unarchive', 'leave']);
-    assert.ok(!shape(roomActions({ ...mine, archived: true }, me, { surface, svcOn: true })).some((id) => ['invite', 'svcBots', 'roomSettings'].includes(id)), '보관한 채널은 초대·봇·설정 없음');
+    assert.deepEqual(shape(roomActions({ ...mine, archived: true, unread: 0 }, me, { surface })).slice(-2), ['unarchive', 'leave']);
+    assert.ok(!shape(roomActions({ ...mine, archived: true }, me, { surface })).some((id) => ['invite', 'svcBots', 'roomSettings'].includes(id)), '보관한 채널은 초대·봇·설정 없음');
   }
-  assert.deepEqual(shape(roomActions({ id: 30, joined: false, memberCount: 5 }, me, { svcOn: true })), ['favorite'], '참여하지 않은 채널은 즐겨찾기만');
+  assert.deepEqual(shape(roomActions({ id: 30, joined: false, memberCount: 5 }, me)), ['favorite'], '참여하지 않은 채널은 즐겨찾기만');
 });
 
 test('안 읽은 것이 없으면 모두 읽음은 흐리게 + 까닭, 즐겨찾기·알림은 상태에 따라 글·아이콘', () => {
@@ -70,15 +70,19 @@ test('접힌 머리 단추는 머리 ⋯ 맨 위 "이 화면" 묶음에만', () 
 test('폰: Mac 전용(옆에 나란히·새 창)만 빼고 같은 목록', () => {
   assert.deepEqual(ROOM_MAC_ONLY, ['beside', 'newWindow']);
   for (const surface of Object.keys(ROOM_SURFACES)) {
-    const phone = roomActions(mine, me, { surface, platform: 'phone', beside: true, newWindow: true, svcOn: true });
+    const phone = roomActions(mine, me, { surface, platform: 'phone', beside: true, newWindow: true });
     for (const id of ROOM_MAC_ONLY) assert.ok(!shape(phone).includes(id), id);
-    assert.deepEqual(shape(phone), shape(roomActions(mine, me, { surface, svcOn: true })));
+    assert.deepEqual(shape(phone), shape(roomActions(mine, me, { surface })));
   }
 });
 
-test('서비스 봇: svcOn 이 없으면 계정 features.serviceBots 를 봐요(머리 ⋯)', () => {
-  assert.ok(shape(roomActions(channel, { id: 1, features: { serviceBots: true } }, { surface: 'header' })).includes('svcBots'));
-  assert.ok(!shape(roomActions(channel, { id: 1, features: {} }, { surface: 'header' })).includes('svcBots'));
+test('서비스 봇은 어느 방 메뉴에도 없어요(방 머리 서비스 봇 칩 하나, r3 D6)', () => {
+  const svcUser = { id: 1, features: { serviceBots: true } };
+  for (const surface of Object.keys(ROOM_SURFACES)) {
+    assert.ok(!ROOM_SURFACES[surface].includes('svcBots'), surface);
+    assert.ok(!shape(roomActions(channel, svcUser, { surface })).includes('svcBots'), surface);
+    assert.ok(!shape(roomActions(dm, svcUser, { surface })).includes('svcBots'), surface);
+  }
 });
 
 test('구분선 정리', () => {

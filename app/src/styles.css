@@ -419,6 +419,7 @@ input[type="checkbox"], input[type="radio"] {
 .svc-head-chip { display: inline-flex; align-items: center; gap: 4px; height: var(--h-sm); padding: 0 12px; margin-right: 4px; border-radius: var(--r-chrome); background: var(--chip); color: var(--ink-2); font-size: var(--fs-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
 .svc-head-chip svg { color: var(--muted); flex: none; }
 .svc-head-chip:hover { background: var(--active); }
+.svc-head-chip:not(:has(span)) { padding: 0 8px; }
 /* 내 봇 칩(BotChip.jsx): 서비스 봇 칩과 같은 높이·바탕. 긴 플랫폼 이름은 말줄임표, 좁은 머리글에서는 플랫폼 이름과 작은 ▾(.short, 줄지 않음), 가장 좁으면 아이콘과 ▾만(.compact) */
 .bot-head-chip.ai-switch { height: var(--h-sm); padding: 0 12px; border-radius: var(--r-chrome); margin-right: 4px; max-width: 200px; min-width: 0; flex: 0 1 auto; background: var(--chip); color: var(--ink-2); font-size: var(--fs-meta); font-weight: 500; }
 .bot-head-chip.ai-switch.compact { padding: 0 8px; }

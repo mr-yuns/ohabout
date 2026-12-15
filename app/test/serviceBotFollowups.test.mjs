@@ -59,12 +59,14 @@ test('조사: 봇 이름 받침에 맞춰 이/가·을/를·은/는(“이(가)�
   for (const f of files) assert.doesNotMatch(read(f), /이\(가\)|을\(를\)|은\(는\)|과\(와\)|와\(과\)|\(으\)로/, f);
 });
 
-test('방 머리 줄: 구성원 얼굴 옆 서비스 봇 수 칩, 누르면 ⋯ › 서비스 봇 창(둔 봇이 없으면 없음)', () => {
+test('방 머리 줄: 서비스 봇 칩이 이 채널의 서비스 봇 단 하나의 자리(r3 D6): 둘 수 있는 곳이면 0개여도, 막대와 같은 아이콘', () => {
   const room = read('src/components/Room.jsx');
-  assert.match(room, /svcCount > 0 && !room\.archived && <button type="button" className="svc-head-chip"/);
+  assert.match(room, /svcCount != null && <button type="button" className="svc-head-chip"/);
   assert.match(room, /onClick=\{\(\) => onRoomAction\(room\.id, 'svcBots'\)\}/);
-  assert.match(room, /svcCount=\{svcRoom\.bots\.length\}/);
-  // 칩이 여는 창은 ⋯ 메뉴의 [서비스 봇]과 같은 창
+  assert.match(room, /svcCount=\{svcOn && !room\.archived \? svcRoom\.bots\.length : null\}/);
+  assert.match(room, /<Icon\.ServiceBot size=\{14\} \/>\{svcCount > 0 && <span>\{svcCount\}<\/span>\}/);
+  assert.doesNotMatch(room, /<Icon\.Plug size=\{14\} \/><span>\{svcCount\}/, '에이전트 연결의 플러그 아이콘은 쓰지 않음');
+  assert.match(read('src/components/Rail.jsx'), /list: 'svcbot'.*Glyph: Icon\.ServiceBot/);
   assert.match(read('src/App.jsx'), /if \(type === 'svcBots'\) return setOverlay\(\{ type: 'svcBotsRoom', roomId: id \}\)/);
   assert.match(read('src/styles.css'), /\.svc-head-chip \{/);
 });

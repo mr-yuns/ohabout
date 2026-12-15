@@ -135,7 +135,7 @@ export function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onRev
 
 // 대화 머리 줄. 분할·나란히 놓인 칸의 미리보기(ChatPreview, preview)도 같은 부품을 써서, 칸을 눌러 실제 대화가 되어도 얼굴·제목·부제·도구 자리가 같아요.
 // preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
-export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = 0, renderBotChip = null }) {
+export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = null, renderBotChip = null }) {
   const { t } = useT();
   const { room, members, me } = snap;
   const thisRoomOf = thisRoom(room, '의', t); // hangul-ok: josa arg of the core helper
@@ -226,9 +226,10 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·역할·폴더. 작업 공간 플랫폼·모델은 작업 공간 패널에서 따로 골라요. 좁으면 플랫폼 이름만, 가장 좁으면 아이콘만 */}
         {renderBotChip && !preview && renderBotChip(fit.botName)}
         {/* 구성원 얼굴 묶음은 두지 않아요: 구성원은 옆 칸(▯) › 채널 정보에 있고, 수는 제목 아래 부제에 있어요(P2) */}
-        {/* 서비스 봇 수 칩(설계안 7.5 끝): 구성원 얼굴 옆 플러그 아이콘, 누르면 ⋯ › 서비스 봇 창. 스레드·방 정보를 열어 머리가 좁아져도 남아요. 둔 봇이 없거나 서비스 봇을 끈 계정이면 없음 */}
-        {svcCount > 0 && !room.archived && <button type="button" className="svc-head-chip" aria-label={t('chat.room.viewSvc', { n: svcCount })} title={t('chat.room.svcN', { n: svcCount, where: thisRoomOf, dm: !!room.dm })} onClick={() => onRoomAction(room.id, 'svcBots')}>
-          <Icon.Plug size={14} /><span>{svcCount}</span>
+        {/* 서비스 봇 칩(r3 결정 D6): 이 채널의 서비스 봇을 보고·두고·빼는 단 하나의 자리(머리 ⋯ 에는 없음). 봇을 둘 수 있는 곳(서비스 봇을 켠 계정·참여한 방·보관 안 함)이면
+            둔 봇이 없어도 보여요. 아이콘은 막대의 서비스 봇 단추와 같아요. 스레드·방 정보를 열어 머리가 좁아져도 남아요. svcCount: 둘 수 없으면 null */}
+        {svcCount != null && <button type="button" className="svc-head-chip" aria-label={svcCount > 0 ? t('chat.room.viewSvc', { n: svcCount }) : t('chat.roomMenu.svcBots')} title={t('chat.room.svcN', { n: svcCount, where: thisRoomOf, dm: !!room.dm })} onClick={() => onRoomAction(room.id, 'svcBots')}>
+          <Icon.ServiceBot size={14} />{svcCount > 0 && <span>{svcCount}</span>}
         </button>}
         {/* 도구 묶음: 테두리 있는 한 덩어리(얼굴 묶음은 밖에) */}
         <div className="room-tool-group">
@@ -737,7 +738,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     return () => { live = false; off?.(); };
   }, [room.id, !!me]); // eslint-disable-line react-hooks/exhaustive-deps
   // 이 방에 둔 서비스 봇(설계안 7.5·7.6): 진행 카드와 멘션 후보. 서버가 서비스 봇을 켠 계정만 읽어요.
-  const svcRoom = useRoomSvcBots(room.id, user?.features?.serviceBots === true && !!me);
+  const svcOn = user?.features?.serviceBots === true && !!me;
+  const svcRoom = useRoomSvcBots(room.id, svcOn);
   // 이 채널의 채널 봇(server/src/roomBot.js): 입력칸 / 목록의 매크로. 구성원인 채널만 읽고(다이렉트 메시지에는 없음), room.bot.changed 가 오면 다시 읽어요.
   const roomBot = useRoomBot(room.id, !!me && !room.dm, roomBotWays);
   const ctx = useMemo(() => ({
@@ -885,7 +887,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip ? (label) => renderBotChip(label, { onAskBot: botOn && canPost ? () => setBotAsk({ nonce: crypto.randomUUID() }) : null }) : null} />
+      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcOn && !room.archived ? svcRoom.bots.length : null} renderBotChip={renderBotChip ? (label) => renderBotChip(label, { onAskBot: botOn && canPost ? () => setBotAsk({ nonce: crypto.randomUUID() }) : null }) : null} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}
