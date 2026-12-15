@@ -152,7 +152,6 @@
 .agent-limits-worst > b { flex: none; font-weight: inherit; }
 .agent-limits.warn .agent-limits-worst { color: color-mix(in srgb, var(--warn-ink) 72%, var(--ink)); } /* 막대 바탕 위 작은 글자 4.5:1 */
 .agent-limits.danger .agent-limits-worst { color: var(--danger-ink); }
-.agent-limits-menu .ctx-menu-line.limit.warn { color: var(--warn-ink); }
 .side-foot-icons > * { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--tray); border-radius: var(--r-chip); }
 .side-foot-icons > :first-child { margin-left: 0; }
 /* 실제 로고 넷이 글을 밀어 '에이전트 5개 …'로 잘리지 않게 작은 동그라미 20px 로 겹쳐 둡니다(글 폭 확보). */

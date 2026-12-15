@@ -12,8 +12,8 @@ export default {
     big: (p, h) => `${h.number(p.man)}만`,
     ring: '기록 길이 {pct}% · {used} / {window} 토큰',
     ringCost: '기록 길이 {pct}% · {used} / {window} 토큰 · 마지막 답 약 ${cost}',
-    ringValue: '{pct}% · {used} / {window} 토큰',
-    ringValueCost: '{pct}% · {used} / {window} 토큰 · 마지막 답 약 ${cost}',
+    ringValue: '{used} / {window} 토큰',
+    ringValueCost: '{used} / {window} 토큰 · 마지막 답 약 ${cost}',
   },
   group: {
     done: {

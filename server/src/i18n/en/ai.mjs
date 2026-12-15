@@ -12,8 +12,8 @@ export default {
     big: (p, h) => (p.k >= 1000 ? `${h.number(Math.round(p.k / 100) / 10)}M` : `${h.number(p.k)}K`),
     ring: 'History length {pct}% · {used} / {window} tokens',
     ringCost: 'History length {pct}% · {used} / {window} tokens · last reply about ${cost}',
-    ringValue: '{pct}% · {used} / {window} tokens',
-    ringValueCost: '{pct}% · {used} / {window} tokens · last reply about ${cost}',
+    ringValue: '{used} / {window} tokens',
+    ringValueCost: '{used} / {window} tokens · last reply about ${cost}',
   },
   group: {
     done: {

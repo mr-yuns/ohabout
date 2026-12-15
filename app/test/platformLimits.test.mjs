@@ -115,7 +115,7 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   assert.match(chat, /empty=\{emptyKey\}/);
   // 한도 줄 그리기는 AgentLimits.jsx 의 LimitList 하나(링 메뉴·목록 바닥 메뉴가 같이 씀, U-041)
   assert.match(chat, /<LimitList limits=\{limits\} warnAt=\{warnAt\} empty=\{empty\} \/>/);
-  assert.match(src('src/components/AgentLimits.jsx'), /\{empty && <p className="ctx-menu-line hint">\{t\(empty\)\}<\/p>\}/);
+  assert.match(src('src/components/AgentLimits.jsx'), /\{empty && <p className="usage-none">\{t\(empty\)\}<\/p>\}/);
   assert.match(chat, /info \? \{ limits: info\.limits \|\| \[\], source: true \}/, 'Claude·Codex 가 비면 "읽지 못했어요"(플랫폼 탓 아님)');
   assert.match(chat, /\{emptyShort && <span className="limit none">\{t\(emptyShort\)\}<\/span>\}/, '작업 시작 창의 한 줄에도 같은 상태 글');
   assert.match(chat, /statusLimits && !statusLimits\.limits\.length && <><dt>\{t\('ai\.chat\.limits'\)\}<\/dt><dd>\{t\(limitStateKey\(statusLimits\)\)\}<\/dd><\/>/);

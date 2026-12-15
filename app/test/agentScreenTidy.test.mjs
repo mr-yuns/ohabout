@@ -55,11 +55,11 @@ test('손동작 새로고침(U-041): ↻ 단추 대신 당기기·⌘R, 한도 �
   const limits = src('src/components/AgentLimits.jsx');
   const review = src('src/components/ReviewPane.jsx');
   const bots = src('src/components/ServiceBots.jsx');
-  // 화면마다 따로 있던 ↻ 단추가 없음(대화 링 메뉴의 '사용량 새로고침' 한 항목만 남김)
-  assert.doesNotMatch(limits, /agent-limits-refresh|<IconButton/);
-  assert.doesNotMatch(chat, /<IconButton label="사용량 새로고침"/);
+  // 화면마다 따로 있던 ↻ 단추가 없음. 사용량 창(링·바닥 한도)만 머리에 ↻ 아이콘 하나(글 "사용량 새로고침" 항목은 없음, 2026-12-15 소유자 피드백)
+  assert.doesNotMatch(limits, /agent-limits-refresh/);
+  assert.doesNotMatch(chat, /<MenuItem[^\n]*usageRefresh/);
   assert.doesNotMatch(review, /<IconButton label="다시 읽기"|review\.refresh/);
-  // 한도 줄 그리기는 LimitList 하나를 바닥 메뉴와 링 메뉴가 같이 씀
+  // 한도 줄 그리기는 LimitList 하나를 바닥 창과 링 창이 같이 씀
   assert.match(limits, /export function LimitList\(\{ limits = \[\], warnAt, empty = .. \}\)/);
   assert.match(chat, /<LimitList limits=\{limits\} warnAt=\{warnAt\} empty=\{empty\} \/>/);
   // 에이전트 목록 당기기는 연결 상태·목록·사용 한도를 함께, 화면이 오래 묵었을 때는 목록만 조용히

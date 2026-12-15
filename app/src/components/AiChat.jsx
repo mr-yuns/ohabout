@@ -38,7 +38,7 @@ import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { usageNotice, usageWarned } from '../../electron/usage.mjs';
 import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
-import { LimitList } from './AgentLimits.jsx';
+import { LimitGroup, LimitList, UsageHead, UsageMeter } from './AgentLimits.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { effortAt, effortIndex, effortNowText, effortUnknown } from '../lib/effort.js';
@@ -402,10 +402,11 @@ export function UndoButton({ e, api, working, onToast }) {
 const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking', 'summary', 'verbosity']);
 
 // 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않으면 Claude·Codex 에 정해 둔 기본값을 씁니다.
-// 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 메뉴(대화 길이·사용 한도·다시 확인).
-// ctx: lib/aiUsage.js 의 contextRing 값. onRefresh 가 없으면 다시 확인 항목을 두지 않습니다.
+// 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 창(Claude·Codex 앱의 사용량 화면 모양).
+// 창: 머리 "사용량" + 오른쪽 끝 ↻ 아이콘(다시 받는 동안 돌아요) · 기록 길이 칸(이름 · 퍼센트 / 막대 / 토큰 수) · 이 플랫폼 머리(아이콘 · 이름) 아래 5시간·주간 한도 칸.
+// ctx: lib/aiUsage.js 의 contextRing 값. onRefresh(Promise)가 없으면 ↻ 를 두지 않습니다. ai·name: 지금 플랫폼(한도 묶음의 머리).
 // empty: 읽어 봤는데 한도 값이 없을 때 보일 글의 사전 키(읽을 곳 없음 "이 플랫폼은 남은 한도를 볼 수 없어요."·못 읽음 "한도를 읽지 못했어요", app/core/aiLimits.mjs). 폰의 에이전트 탭과 같은 규칙.
-export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
+export function ContextRing({ ctx, ai = '', name = '', limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const R = 6;
@@ -424,13 +425,11 @@ export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = fa
         </button>
       )}</Tip>
       {menu && (
-        <Menu anchor={menu} up align="right" width={260} onClose={() => setMenu(null)} label={t('ai.chat.usage')}>
-          <div className="menu-label">{t('session.info.section.context')}</div>
-          <p className="ctx-menu-line">{ctx.value || ctx.tip}</p>
-          {(limits.length > 0 || empty) && <div className="menu-label">{t('ai.chat.limits')}</div>}
-          {/* 한도 막대 줄은 에이전트 목록의 사용 한도 메뉴와 같은 부품(AgentLimits.jsx LimitList, U-041) */}
-          <LimitList limits={limits} warnAt={warnAt} empty={empty} />
-          {onRefresh && <><div className="menu-sep" role="separator" /><MenuItem icon={<Icon.Refresh size={16} />} onClick={() => { setMenu(null); onRefresh(); }}>{t('ai.chat.usageRefresh')}</MenuItem></>}
+        <Menu anchor={menu} up align="right" width={280} className="usage-pop" onClose={() => setMenu(null)} label={t('ai.chat.usage')}>
+          <UsageHead title={t('ai.chat.usage')} busy={loading} onRefresh={onRefresh} />
+          <UsageMeter label={t('session.info.section.context')} pct={ctx.pct} level={ctx.tone} sub={ctx.value} />
+          {/* 한도 칸은 에이전트 목록의 사용 한도 창과 같은 부품(AgentLimits.jsx LimitGroup·LimitList, U-041) */}
+          {(limits.length > 0 || empty) && <LimitGroup id={ai} name={name}><LimitList limits={limits} warnAt={warnAt} empty={empty} /></LimitGroup>}
         </Menu>
       )}
     </>
@@ -750,7 +749,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     <>
       <div className="ai-meter inline">{pickers}</div>
       {middle}
-      {context && <ContextRing ctx={context} limits={limits} empty={emptyKey} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
+      {context && <ContextRing ctx={context} ai={ai} name={agentName} limits={limits} empty={emptyKey} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
       {menus}
     </>
   );

@@ -58,7 +58,7 @@ export function contextRing(entries = []) {
     const pct = usagePercent(u);
     // 답마다 붙던 막대(대화 길이·비용)를 없애고 이 링 하나로 모았습니다. 비용을 알면 마지막 답의 비용을 덧붙입니다.
     const params = { pct, used: tokensShort(u.used), window: tokensShort(u.window), cost: u.cost > 0 ? dollars(u.cost) : '' };
-    // value: 사용량 메뉴의 '기록 길이' 제목 아래 값 줄(MX-030: 제목을 값 줄에서 한 번 더 말하지 않게)
+    // value: 사용량 창의 기록 길이 칸 막대 아래 흐린 줄(토큰 수·비용). 퍼센트는 칸 윗줄 오른쪽 끝에 있어 되풀이하지 않아요.
     return { pct, tone: usageTone(u), tip: t(u.cost > 0 ? 'ai.usage.ringCost' : 'ai.usage.ring', params), value: t(u.cost > 0 ? 'ai.usage.ringValueCost' : 'ai.usage.ringValue', params), u };
   }
   return null;
