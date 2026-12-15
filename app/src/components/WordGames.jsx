@@ -364,7 +364,7 @@ export function RefereePicker({ members, meId, dm = null, value, onChange, disab
   const choices = refereeChoices(members, meId, dm);
   if (!choices.length) return <p className="word-note">{t('games.wordUi.noBots', { kind: roomKind(dm) })}</p>;
   return (
-    <div className="word-referees" role="radiogroup" aria-label={t('games.wordUi.refereeBot')}>
+    <SlideGroup variant="ring" className="word-referees" role="radiogroup" aria-label={t('games.wordUi.refereeBot')}>
       {choices.map((c) => (
         <button key={c.id} type="button" role="radio" aria-checked={value === c.id} className={`word-referee${value === c.id ? ' on' : ''}`} disabled={disabled || !c.ok}
           title={c.reason || undefined} onClick={() => onChange(c.id)}>
@@ -372,6 +372,6 @@ export function RefereePicker({ members, meId, dm = null, value, onChange, disab
           <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small className="plat-inline"> · <PlatformIcon id={c.ai} label={aiName(c.ai)} size={12} />{aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
         </button>
       ))}
-    </div>
+    </SlideGroup>
   );
 }

@@ -12,6 +12,7 @@ import { NIGHT_QUESTION, ROLE_NAMES, categoryName, hostLine, liarResultText, maf
 import { aiName, refereeChoices } from '../lib/wordGames.js';
 import { Entry } from './WordGames.jsx';
 import { PlatformIcon } from './AgentIcon.jsx';
+import { SlideGroup } from '../ui/slide.jsx';
 import './secretGames.css';
 
 const BTN = {
@@ -370,7 +371,7 @@ export function HostPicker({ members, meId, value, onChange, disabled = false, k
   const name = kind === 'referee' ? t('games.secretUi.referee') : t('games.secretUi.host');
   const choices = refereeChoices(members, meId);
   return (
-    <div className="word-referees" role="radiogroup" aria-label={name}>
+    <SlideGroup variant="ring" className="word-referees" role="radiogroup" aria-label={name}>
       {choices.map((c) => (
         <button key={c.id} type="button" role="radio" aria-checked={value === c.id} className={`word-referee${value === c.id ? ' on' : ''}`} disabled={disabled || !c.ok}
           title={c.reason || undefined} onClick={() => onChange(c.id)}>
@@ -382,7 +383,7 @@ export function HostPicker({ members, meId, value, onChange, disabled = false, k
         {value === 'none' ? <Icon.Check size={14} /> : <Icon.Close size={14} />}
         <span><b>{t(kind === 'referee' ? 'games.secretUi.noReferee' : 'games.secretUi.noHost')}</b><small className="why">{t('games.secretUi.appDefault')}</small></span>
       </button>
-    </div>
+    </SlideGroup>
   );
 }
 

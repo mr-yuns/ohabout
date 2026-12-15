@@ -3,7 +3,7 @@
 // 상태는 서버가 정하고(무작위·점수·차례), 화면은 lib/games.js 의 보관소에서 판 번호가 큰 것을 그려요. 본인 몫의 비밀은 메모리에만 둬요.
 // 폰은 같은 규칙(lib/games.js)으로 mobile/src/ui/Game.jsx 를 따로 그려요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, BusyButton, Confirm, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Seg, Toggle } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Confirm, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Seg, SlideGroup, Toggle } from '../ui.jsx';
 import { GAME_CATALOG, GAME_GROUPS, GAMES_PER_ROOM, GAME_TITLE_MAX, LIVE_STATUSES, catalogState, gameModule } from '../../core/games/index.mjs';
 import {
   cancelLine, fairness, fairnessText, gameActions, gamePostError, gameFoot, gameName, gamePill, gamePreviewLine, gameRecordKind, gameRequest, gameResultText, refreshGame, remainingMs, runGameAction, setupDefaults, setupDesc, setupModeHint,
@@ -517,7 +517,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
             </div>}
         </Field>
         <Field label={t('games.gameUi.setup.map')}>
-          <div className="marble-maps" role="radiogroup" aria-label={t('games.gameUi.setup.map')}>
+          <SlideGroup variant="ring" className="marble-maps" role="radiogroup" aria-label={t('games.gameUi.setup.map')}>
             {MAPS.map((m) => (
               <button key={m.id} type="button" role="radio" aria-checked={f.map === m.id} className={`marble-map${f.map === m.id ? ' on' : ''}`} disabled={busy} onClick={() => set({ map: m.id })} title={m.tagline}>
                 <MapThumb mapId={m.id} className="marble-map-pic" />
@@ -526,7 +526,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
                 <small>{t('games.gameUi.setup.seconds', { n: MARBLE_SECONDS[m.id] })}</small>
               </button>
             ))}
-          </div>
+          </SlideGroup>
         </Field>
         <Field label={t('games.gameUi.setup.rule')} hint={t(f.rule === 'last' ? 'games.gameUi.setup.ruleLast' : f.rule === 'all' ? 'games.gameUi.setup.ruleAll' : 'games.gameUi.setup.ruleFirst')}>
           <Seg value={f.rule} onChange={(v) => set({ rule: v })} options={['first', 'last', 'all'].map((v) => ({ value: v, label: MARBLE_RULE_NAMES[v] }))} />
@@ -561,13 +561,13 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
           {dm ? <p className="game-line">{nameOf(opponent) ? t('games.gameUi.setup.oppNamed', { name: nameOf(opponent) }) : t('games.gameUi.setup.oppNone')}</p> : <>
             <Seg value={f.opponent ? 'pick' : 'any'} onChange={(v) => set({ opponent: v === 'pick' ? rivals.find((p) => p.id === f.opponent)?.id ?? rivals[0]?.id ?? null : null })}
               options={[{ value: 'any', label: t('games.gameUi.setup.oppAnyone') }, { value: 'pick', label: t('games.gameUi.setup.oppPick') }]} />
-            {f.opponent != null && <div className="game-people" role="radiogroup" aria-label={t('games.gameUi.setup.opponent')}>
+            {f.opponent != null && <SlideGroup variant="ring" className="game-people" role="radiogroup" aria-label={t('games.gameUi.setup.opponent')}>
               {rivals.map((p) => {
                 const on = f.opponent === p.id;
                 return <button key={p.id} type="button" role="radio" aria-checked={on} className={`game-person${on ? ' on' : ''}`} disabled={busy}
                   onClick={() => set({ opponent: p.id })}>{on && <Icon.Check size={12} />}{p.name}</button>;
               })}
-            </div>}
+            </SlideGroup>}
           </>}
         </Field>
       )}
@@ -599,10 +599,10 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
         </Field>
         {type === 'liar' && <>
           <Field label={t('games.wordUi.topic')} hint={t('games.gameUi.setup.liarTopicHint')}>
-            <div className="game-people" role="radiogroup" aria-label={t('games.wordUi.topic')}>
+            <SlideGroup variant="ring" className="game-people" role="radiogroup" aria-label={t('games.wordUi.topic')}>
               {LIAR_CATEGORY_CHOICES.map((c) => <button key={c.id} type="button" role="radio" aria-checked={f.category === c.id} className={`game-person${f.category === c.id ? ' on' : ''}`} disabled={busy}
                 onClick={() => set({ category: c.id })}>{f.category === c.id && <Icon.Check size={12} />}{c.name}</button>)}
-            </div>
+            </SlideGroup>
           </Field>
           <Field label={t('games.gameUi.setup.describe')} hint={t('games.gameUi.setup.describeHint')}>
             <Seg value={String(f.liarRounds)} onChange={(v) => set({ liarRounds: Number(v) })} options={[1, 2].map((n) => ({ value: String(n), label: t('games.gameUi.setup.laps', { n }) }))} />

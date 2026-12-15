@@ -3,7 +3,7 @@
 // 폰은 심판(AI)을 돌리지 않고 참가자만 해요. 본인 몫의 비밀은 화면 메모리에만 있고 알림·사본에 쓰지 않아요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, Choice, Field, Icon, Sheet, SheetAction, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, Choice, Field, Icon, Sheet, SheetAction, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
 import { GAME_CATALOG, GAME_GROUPS, GAMES_PER_ROOM, GAME_TITLE_MAX, LIVE_STATUSES, catalogState, gameModule } from '@core/games/index.mjs';
 import {
   cancelLine, fairness, fairnessText, gameActions, gamePostError, gameFoot, gameName, gamePill, gamePreviewLine, gameRecordKind, gameRequest, gameResultText, refreshGame, remainingMs, runGameAction, setupDefaults, setupDesc,
@@ -443,7 +443,7 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
               </div>}
             {f.source === 'custom' ? <p className="sheet-note">{t('games.gameUi.setup.unitCount', { n: splitItems(f.text).length })}</p> : null}
             <p className="game-setup-label">{t('games.gameUi.setup.map')}</p>
-            <div className="marble-maps phone" role="radiogroup" aria-label={t('games.gameUi.setup.map')}>
+            <SlideGroup variant="ring" className="marble-maps phone" role="radiogroup" aria-label={t('games.gameUi.setup.map')}>
               {MAPS.map((m) => (
                 <button key={m.id} type="button" role="radio" aria-checked={f.map === m.id} className={`marble-map${f.map === m.id ? ' on' : ''}`} onClick={() => { haptic('select'); set({ map: m.id }); }}>
                   <MapThumb mapId={m.id} className="marble-map-pic" />
@@ -452,7 +452,7 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
                   <small>{t('games.gameUi.setup.seconds', { n: MARBLE_SECONDS[m.id] })}</small>
                 </button>
               ))}
-            </div>
+            </SlideGroup>
             <p className="game-setup-label">{t('games.gameUi.setup.rule')}</p>
             <Choice name="marble-rule" checked={f.rule === 'first'} label={MARBLE_RULE_NAMES.first} hint={t('mobile.game.ruleFirst')} onChange={() => set({ rule: 'first' })} />
             <Choice name="marble-rule" checked={f.rule === 'last'} label={MARBLE_RULE_NAMES.last} hint={t('mobile.game.ruleLast')} onChange={() => set({ rule: 'last' })} />
@@ -513,10 +513,10 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
             <p className="sheet-note">{t(type === 'mafia' ? 'games.gameUi.setup.hostMafia' : 'games.gameUi.setup.hostLiar')}</p>
             {type === 'liar' ? <>
               <p className="game-setup-label">{t('games.wordUi.topic')}</p>
-              <div className="game-people" role="radiogroup" aria-label={t('games.wordUi.topic')}>
+              <SlideGroup variant="ring" className="game-people" role="radiogroup" aria-label={t('games.wordUi.topic')}>
                 {LIAR_CATEGORY_CHOICES.map((c) => <button key={c.id} type="button" role="radio" aria-checked={f.category === c.id} className={`game-person${f.category === c.id ? ' on' : ''}`}
                   onClick={() => { haptic('select'); set({ category: c.id }); }}>{f.category === c.id ? <Icon.Check size={14} /> : null}{c.name}</button>)}
-              </div>
+              </SlideGroup>
               <p className="game-setup-label">{t('games.gameUi.setup.describe')}</p>
               {[1, 2].map((n) => <Choice key={n} name="liar-rounds" checked={f.liarRounds === n} label={t('games.gameUi.setup.laps', { n })} hint={n === 1 ? t('mobile.game.liarHint') : undefined} onChange={() => set({ liarRounds: n })} />)}
             </> : null}

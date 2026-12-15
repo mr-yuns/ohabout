@@ -10,6 +10,7 @@ import {
 } from '../lib/games.js';
 import { MarbleBody } from './MarbleRace.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { SlideGroup } from '../ui/slide.jsx';
 
 // 움직임 길이는 motion.css 토큰을 읽어 써요(원칙 8: JS 로 움직일 때도 토큰).
 function tokenMs(name, fallback) {
@@ -275,13 +276,13 @@ export function RpsBody({ game, mine, nameOf, face, meId, live = true, pick, onP
             ))}
           </ul>
           {canThrow && (
-            <div className="rps-hands" role="radiogroup" aria-label={t('games.bodyUi.rps.hands')}>
+            <SlideGroup variant="ring" className="rps-hands" role="radiogroup" aria-label={t('games.bodyUi.rps.hands')}>
               {RPS_HANDS.map((h, i) => (
                 <button key={h} type="button" role="radio" aria-checked={pick === h} disabled={busy} className={`rps-hand${pick === h ? ' on' : ''}`} onClick={() => onPick?.(h)}>
                   <HandIcon hand={h} size={22} /><span>{RPS_HAND_NAMES[h]}</span><small>{i + 1}</small>
                 </button>
               ))}
-            </div>
+            </SlideGroup>
           )}
           {mine?.hand && <p className="game-line">{t('games.bodyUi.rps.myHand')} <b>{RPS_HAND_NAMES[mine.hand]}</b> · {t('games.bodyUi.rps.onlyMe')}</p>}
         </>

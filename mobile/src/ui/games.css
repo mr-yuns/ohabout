@@ -134,6 +134,7 @@
 .rps-hand small { font-size: var(--fs-xs); color: var(--muted); }
 .rps-hand:not(:disabled):hover { border-color: var(--accent); }
 .rps-hand.on { border: 2px solid var(--accent); padding: 8px 4px 4px; background: var(--accent-soft); color: var(--accent-ink); }
+.rps-hands { --slide-ring: inset 0 0 0 2px var(--accent); --slide-radius: var(--r-md); } /* 고른 손의 고리 하나가 미끄러져요(@app/ui/slide.jsx SlideGroup ring) */
 .rps-hand.on small { color: var(--accent-ink); }
 .rps-tag { flex: none; margin-left: 6px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); font-weight: 600; }
 .rps-tag.good { background: var(--ok-bg); color: var(--ok-ink); }
@@ -145,6 +146,7 @@
 .game-people { display: flex; flex-wrap: wrap; gap: 8px; }
 .game-person { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; cursor: pointer; }
 .game-person.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.game-people { --slide-ring: inset 0 0 0 1px var(--accent); --slide-radius: var(--r-pill); } /* 고른 칸의 고리 하나가 미끄러져요(@app/ui/slide.jsx SlideGroup ring) */
 .game-wins { display: inline-flex; align-items: center; gap: 8px; }
 .game-wins .input { width: 80px; }
 .wheel-body { flex-direction: column; gap: 16px; }
