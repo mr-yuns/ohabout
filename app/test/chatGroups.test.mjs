@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ALL_GROUP, addGroup, cleanChatGroups, filterByGroup, groupNameProblem, kindIndex, newGroupId, groupUnread, pruneGroups, removeGroup, renameGroup, setGroupRooms, toggleRoomInGroup, validSelection } from '../src/lib/chatGroups.js';
+import { ALL_GROUP, addGroup, cleanChatGroups, filterByGroup, groupNameProblem, kindIndex, newGroupId, groupUnread, pruneGroups, removeGroup, renameGroup, setGroupRooms, validSelection } from '../src/lib/chatGroups.js';
 import { cleanPrefs } from '../electron/ipcGuard.mjs';
 import { readKoSource } from './koSource.mjs';
 import { roomActions } from '../src/lib/roomActions.js';
@@ -48,12 +48,8 @@ test('만들기·이름 바꾸기·지우기: 만든 순서를 지키고 잘못�
   assert.deepEqual(removeGroup(g, 'a').map((x) => x.id), ['b']);
 });
 
-test('대화 넣고 빼기·통째로 정하기', () => {
+test('대화 통째로 정하기(그룹 칩 메뉴의 고르기)', () => {
   const g = [{ id: 'a', name: 'A', roomIds: [1] }, { id: 'b', name: 'B', roomIds: [] }];
-  assert.deepEqual(toggleRoomInGroup(g, 'a', 2)[0].roomIds, [1, 2]);
-  assert.deepEqual(toggleRoomInGroup(g, 'a', 1)[0].roomIds, []);
-  assert.deepEqual(toggleRoomInGroup(g, 'b', 5)[1].roomIds, [5]);
-  assert.deepEqual(toggleRoomInGroup(g, 'a', 2)[1], g[1]); // 다른 그룹은 그대로
   assert.deepEqual(setGroupRooms(g, 'b', [3, 3, 4])[1].roomIds, [3, 4]);
 });
 
@@ -87,15 +83,15 @@ test('저장 값 정리: 잘못된 모양·중복 번호·긴 이름을 걸러 �
   assert.deepEqual(cleanPrefs({ dmGroupSel: 'x'.repeat(41) }), {});
 });
 
-test('화면 연결: 칩 줄·그룹 만들기 창·방 메뉴의 그룹에 넣기', () => {
+test('화면 연결: 칩 줄·그룹 만들기 창, 방 넣기는 그룹 칩 메뉴에서만', () => {
   const side = read('src/components/Sidebar.jsx');
   assert.match(side, /aria-label="새 그룹"/);
   // 그룹은 목록마다 따로: 빈 그룹 안내·방 고르기 단추는 그 목록의 종류(채널·다이렉트 메시지) 이름으로
   assert.match(side, /t\(`nav\.group\.\$\{groupKind\}\.empty`\)/);
   assert.match(side, /t\(`nav\.group\.\$\{kind\}\.pick`\)\}<\/MenuItem>/);
-  // 방 메뉴의 그룹에 넣기는 그 방의 종류가 보이는 그룹만
-  assert.match(side, /chatGroups=\{groupsForList\(chatGroups, roomKind\(r\), kindOf\)\}/);
-  assert.deepEqual(roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }, { groups: [{ id: 'g', name: '운영', roomIds: [4] }] }).filter((x) => x.title || x.id?.startsWith('group')).map((x) => x.title || x.id), ['chat.roomMenu.addToGroup', 'group:g', 'groupNew']);
+  // 방 줄 메뉴에는 그룹에 넣기가 없어요(r2 메뉴 다듬기): 그룹 칩 메뉴의 [고르기]·새 그룹 창이 방을 넣는 길
+  assert.doesNotMatch(side, /chatGroups=\{groupsForList/);
+  assert.ok(!roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }).some((x) => x.title || x.id?.startsWith('group')));
   const app = read('src/App.jsx');
   assert.match(app, /삭제할까요\? 채널과 다이렉트 메시지는 그대로 남아요\./);
   assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /그룹 이름/);

@@ -119,7 +119,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   }, []);
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsFocus, setDetailsFocus] = useState(null); // ⋯ 의 파일·서비스 봇·내 역할로 연 채널 정보(그 칸이 보이게, U-096)
+  const [detailsFocus, setDetailsFocus] = useState(null); // ⋯ 의 서비스 봇으로 연 채널 정보(그 칸이 보이게, U-096)
   const [botOpen, setBotOpen] = useState(false); // 머리글의 내 봇 칩으로 연 내 봇 시트
   const [inviteFirst, setInviteFirst] = useState(false); // 빈 채널의 [사람 초대]로 연 채널 정보(초대 시트부터)
   const [searchOpen, setSearchOpen] = useState(false);
@@ -795,8 +795,9 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const sub = threadId ? snap?.room?.title || '' : dm ? t('nav.lists.dm') : snap ? t('room.members.head', { n: snap.members?.length || 0 }) : '';
   const lead = !threadId && snap?.room;
   const archived = !!snap?.room?.archived;
-  // ---------- 방 머리 ⋯(U-096): 목록 줄과 같은 방 동작(Mac RoomMenu 와 같은 목록) 위에 '이 화면' 묶음(방 안 찾기·작업 공간)
-  const actions = useRoomActions({ c: app || { user: me }, kind: dm ? 'dm' : 'channel' });
+  // ---------- 방 머리 ⋯(U-096): 방 안에서 달리 닿지 않는 방 동작(Mac 머리 ⋯ 와 같은 목록, roomActions surface 'header') 위에 '이 화면' 묶음(방 안 찾기·작업 공간).
+  // 채널 정보·파일·내 역할은 제목(방 정보 시트) 안, 내 봇은 봇 칩에서.
+  const actions = useRoomActions({ c: app || { user: me } });
   const joined = snap?.me?.userId === me.id;
   const listRow = app?.rooms?.find((r) => r.id === roomId) || null;
   const menuRow = lead && app ? { ...(listRow || {}), ...snap.room, id: roomId, joined, unread: listRow?.unread || 0, favorite: snap.room.favorite ?? listRow?.favorite, muted: snap.room.muted ?? listRow?.muted } : null;
@@ -810,12 +811,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         !dm && onAskAi ? { label: t('chat.approval.workArea'), icon: <Icon.Bot size={20} />, run: () => onAskAi() } : null,
       ],
       handlers: {
-        info: () => openDetails(null),
-        files: () => openDetails('collection'),
         svcBots: () => openDetails('svc'),
-        members: () => openDetails('role'),
         invite: () => { setInviteFirst(true); openDetails(null); },
-        ...(showBotChip ? { botSetup: () => setBotOpen(true) } : {}),
         ...(onSettings ? { roomSettings: onSettings } : {}),
       },
     });

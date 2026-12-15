@@ -122,7 +122,7 @@ export function GroupChips({ c, kind = 'channel', label, groups, rooms, selected
   );
 }
 
-export function GroupEdit({ c, fields = 'both', groupId = null, roomId = null, kind = 'channel' }) {
+export function GroupEdit({ c, fields = 'both', groupId = null, kind = 'channel' }) {
   const { t } = useT();
   const groups = c.shared.chatGroups;
   const group = groups.find((g) => g.id === groupId) || null;
@@ -130,7 +130,7 @@ export function GroupEdit({ c, fields = 'both', groupId = null, roomId = null, k
   const joined = roomsOfKind(c.rooms, kind).filter((r) => r.joined && !r.archived);
   const [name, setName] = useState(group?.name || '');
   // 고르는 칸에는 이 종류의 방만: 다른 종류의 방은 저장할 때 그대로 둬요(setKindRooms)
-  const [ids, setIds] = useState(() => new Set((group ? group.roomIds : roomId ? [roomId] : []).filter((id) => joined.some((r) => r.id === id))));
+  const [ids, setIds] = useState(() => new Set((group ? group.roomIds : []).filter((id) => joined.some((r) => r.id === id))));
   const [q, setQ] = useState('');
   const [touched, setTouched] = useState(false);
   const withName = fields !== 'rooms';

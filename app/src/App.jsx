@@ -19,7 +19,7 @@ import Sidebar from './components/Sidebar.jsx';
 import Rail from './components/Rail.jsx';
 import TopBar from './components/TopBar.jsx';
 import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
-import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, toggleRoomInGroup, validSelection } from './lib/chatGroups.js';
+import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
@@ -2745,10 +2745,8 @@ export default function App() {
   // 방을 열어 둔 상태에서 하는 방 메뉴 동작(방 정보·초대·설정·보관·나가기 등).
   // 분할한 칸의 미리보기 옆 칸에서 고른 일(진행 단계·AI 지침 구역, 판정 내보내기, 결과물 창)도 그 칸을 포커스로 바꾼 뒤 여기서 이어 합니다(inPane).
   function runRoomAction(type, arg) {
-    if (type === 'files') showRight('files');
-    else if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
+    if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
     else if (type === 'stages' || type === 'guide' || type === 'members') showRight(type);
-    else if (type === 'botSetup') setAiSetup(Date.now()); // ⋯ 메뉴의 [내 봇 설정]: 머리글 내 봇 칩의 창을 펼쳐요
     else if (type === 'export') actions.exportDecisions(arg);
     else if (type === 'artifact' || type === 'deleteArtifact') setOverlay({ type, a: arg });
     else openOverlay(type);
@@ -2872,9 +2870,6 @@ export default function App() {
   // 방 메뉴(⋯): 사이드바의 방 줄과 방 머리글이 함께 씁니다. 다른 방의 일이면 그 방을 연 다음에 이어서 합니다.
   async function roomAction(id, type) {
     const row = roomsRef.current.find((r) => r.id === id) || (archivedRef.current || []).find((r) => r.id === id);
-    // 즐겨찾는 그룹에 넣기·빼기 / 새 그룹 만들면서 넣기(사이드바 줄의 메뉴)
-    if (type.startsWith('group:')) return savePrefs({ chatGroups: toggleRoomInGroup(prefsRef.current.chatGroups || [], type.slice(6), id) });
-    if (type === 'groupNew') return setOverlay({ type: 'chatGroup', fields: 'both', roomId: id });
     if (type === 'svcBots') return setOverlay({ type: 'svcBotsRoom', roomId: id }); // ⋯ › 서비스 봇(설계안 7.5)
     // 옆에 나란히 열기(한 작업 공간): 채팅 책상을 에이전트 책상 오른쪽에 나란히 놓고 그 채팅을 열어요.
     if (type === 'beside') { actWork({ type: 'place', kind: 'chat', side: placeSide }); return openRoom(id); }
@@ -2899,7 +2894,7 @@ export default function App() {
     if (id === currentRef.current && snapRef.current?.room.id === id) {
       // 지금 보고 있는 방이면 방 정보는 열려 있을 때 닫고, 닫혀 있을 때 엽니다.
       if (type === 'info' || type === 'flow') return showRight(type === 'flow' ? 'flow' : null, true);
-      return runRoomAction(type); // 'files' 는 닫지 않고 파일·링크 구역을 펼쳐 엽니다.
+      return runRoomAction(type);
     }
     pendingAction.current = { roomId: id, type };
     openRoom(id);
@@ -3287,7 +3282,7 @@ export default function App() {
       if (cmd === 'sidebar') toggleListRef.current?.();
       // 세션 정보 칸은 홈에만 있습니다(채널의 내 AI 에는 두지 않음). 채널에서 누르면 숨은 상태만 바뀌어 나중에 홈에서 엉뚱하게 열리지 않게 무시합니다.
       if (cmd === 'sessionInfo' && !snapRef.current) toggleInfoPane(soloKeyRef.current);
-      // 채널·다이렉트 메시지를 보고 있으면 ⌘I 는 그 방의 정보 칸을 열고 닫아요(방 메뉴의 '채널 정보' 키캡과 같음, MX-P06). 홈·서비스 봇 화면이 가리고 있으면 그대로
+      // 채널·다이렉트 메시지를 보고 있으면 ⌘I 는 그 방의 정보 칸을 열고 닫아요(머리의 정보 단추와 같음, MX-P06). 홈·서비스 봇 화면이 가리고 있으면 그대로
       else if (cmd === 'sessionInfo' && snapRef.current && mainViewRef.current === 'chat' && !coversDesks(listRef.current)) openSide(rightRef.current.open && !rightRef.current.ai ? null : 'info');
   }
   runMenuRef.current = runMenu;
@@ -3947,14 +3942,13 @@ export default function App() {
         approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat} onRefresh={refreshHome}
         memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}
         svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onToast={notify} /> : null}
-        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} groups={chatGroups} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
+        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
         <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
           onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
-          onPopout={snap.me && !config.windowRoomId ? () => window.room.openRoomWindow(snap.room.id).catch(e => notify(e.message, null, 'error')) : undefined}
           missed={missed && missed.roomId === snap.room.id ? missed : null} onSummarize={actions.summarize} onDismissMissed={() => setMissed(null)} onTicket={actions.ticket} onAskAi={actions.askAi}
           linkPreview={prefs.linkPreview !== false} onRoomAction={roomAction} onThread={(m, focusReply) => openThread(m.id, null, focusReply)} onReact={actions.react} onPin={actions.pin}
           onOpenSource={openQuoteSource} onFocusMessage={(id) => setFocus({ messageId: id, nonce: Date.now() })}
@@ -4278,12 +4272,12 @@ export default function App() {
         const group = chatGroups.find((g) => g.id === overlay.groupId) || null;
         if (overlay.fields !== 'both' && !group) return null;
         // 그 목록의 종류(채널·다이렉트 메시지)만 고르고, 섞인 예전 그룹의 다른 종류 방은 그대로 둬요(lib/navLists.js).
-        const kind = overlay.kind || (overlay.roomId ? roomKind(rooms.find((r) => r.id === overlay.roomId)) : 'channel');
+        const kind = overlay.kind || 'channel';
         const kindOf = kindIndex([...rooms, ...(archived || [])]);
         const joinedRooms = rooms.filter((r) => r.joined && !r.archived && roomKind(r) === kind);
         const selKey = kind === 'dm' ? 'dmGroupSel' : 'chatGroupSel';
         return (
-          <ChatGroupDialog kind={kind} kindOf={kindOf} fields={overlay.fields} groups={chatGroups} group={group} rooms={joinedRooms} initialIds={group ? group.roomIds.filter((id) => kindOf(id) === kind) : overlay.roomId ? [overlay.roomId] : []} onClose={close}
+          <ChatGroupDialog kind={kind} kindOf={kindOf} fields={overlay.fields} groups={chatGroups} group={group} rooms={joinedRooms} initialIds={group ? group.roomIds.filter((id) => kindOf(id) === kind) : []} onClose={close}
             onSubmit={({ name, roomIds }) => {
               close();
               if (overlay.fields === 'both') { const id = newGroupId(kind); saveGroups(addGroup(chatGroups, { id, name, roomIds }, { kindOf }), { [selKey]: id }); } else if (overlay.fields === 'name') saveGroups(renameGroup(chatGroups, group.id, name, { kindOf }));

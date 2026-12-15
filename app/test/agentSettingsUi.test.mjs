@@ -102,8 +102,8 @@ test('my role is picked in channel info', async () => {
   const html = renderToStaticMarkup(React.createElement(MyRoleRow, { room: { id: 7, archived: false }, me: { userId: 5, role: '기획', ai: 'claude' }, onToast() {} }));
   const [koPack] = await packs();
   assert.ok(html.includes(koPack.room.info.myRole) && html.includes('aria-pressed="true"'), html);
-  // 방 메뉴의 "내 역할과 봇 플랫폼"과 진행 줄의 바로 가기는 채널 정보의 구성원 구역을 열어요
-  assert.deepEqual((({ id, label }) => [id, label])(roomActions({ id: 7, joined: true, memberCount: 3 }, { id: 5 }).find((x) => x.id === 'members')), ['members', 'chat.roomMenu.myRole']);
+  // 내 역할은 방 메뉴에 없고(r2 메뉴 다듬기) 채널 정보의 구성원 구역에서 바꿔요(머리 얼굴 묶음·진행 줄의 바로 가기가 그 구역을 열어요)
+  assert.ok(!roomActions({ id: 7, joined: true, memberCount: 3 }, { id: 5 }, { surface: 'header' }).some((x) => x.id === 'members'));
   const app = src('src/App.jsx');
   assert.match(app, /else if \(type === 'stages' \|\| type === 'guide' \|\| type === 'members'\) showRight\(type\);/);
   assert.match(app, /else if \(kind === 'setup'\) \{ if \(!snap\.me\?\.role\) showRight\('members'\); else showAiPane\(\); \}/);

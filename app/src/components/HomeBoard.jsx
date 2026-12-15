@@ -13,7 +13,6 @@ import { waitTip, folderName, sessionName, waitingSessions } from '../lib/soloLi
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
 import RoomMenu from './RoomMenu.jsx';
-import { groupsForList, kindIndex, roomKind } from '../lib/navLists.js';
 import { waitAsksCount, waitAsksSub, waitCounts, waitTasksSub } from '../lib/waitCounts.js';
 import { useT } from '../lib/i18n.jsx';
 import '../homeBoard.css';
@@ -75,7 +74,7 @@ function useAgentCheck() {
 }
 
 // 방 줄: 누르면 열고, 마우스를 올리면 오른쪽에 ⋯, 오른쪽 클릭으로도 같은 방 동작 목록(lib/roomActions.js, 채널 목록 줄과 같은 RoomMenu, U-014).
-function RoomLine({ room: r, online, user, groups, kindOf, onOpen, onRoomAction }) {
+function RoomLine({ room: r, online, user, onOpen, onRoomAction }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const unread = r.unread || 0;
@@ -98,7 +97,7 @@ function RoomLine({ room: r, online, user, groups, kindOf, onOpen, onRoomAction 
       </span>
     </button>
     {canMenu && <button type="button" className="board-more" aria-label={t('nav.row.menu', { title: r.title })} title={t('nav.row.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></button>}
-    {menu && <RoomMenu anchor={menu} info={r} user={user} groups={groups ? groupsForList(groups, roomKind(r), kindOf) : null} align="right" onClose={() => setMenu(null)} onAction={onRoomAction} />}
+    {menu && <RoomMenu anchor={menu} info={r} user={user} align="right" onClose={() => setMenu(null)} onAction={onRoomAction} />}
     </div>
   );
 }
@@ -143,7 +142,7 @@ function TermLine({ item, onOpen }) {
  * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo·svc: 내 메모·서비스 봇 섹션(없으면 그리지 않음)
  */
 export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', onRetryRooms, online = null, approvals = [], activity = {}, failed = {}, terms = [],
-  memo = null, svc = null, asks = [], user = null, groups = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null }) {
+  memo = null, svc = null, asks = [], user = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null }) {
   const { t } = useT();
   const [agents, reloadAgents] = useAgentRows();
   // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 방 목록·내 차례·서비스 봇(App 의 onRefresh)과 에이전트 줄·내 메모를 다시 읽어요(U-013).
@@ -155,7 +154,6 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   }, { scrollRef });
   const check = useAgentCheck();
   const unread = useMemo(() => boardUnread(rooms), [rooms]);
-  const kindOf = useMemo(() => kindIndex(rooms), [rooms]); // 방 줄 메뉴의 '그룹에 넣기'가 그 종류의 그룹만 보이게(채널 목록 줄과 같음)
   const [allUnread, setAllUnread] = useState(false);
   const waiting = useMemo(() => waitingSessions(approvals), [approvals]);
   const agentItems = useMemo(() => boardAgents(agents?.rows || [], { waiting, failed, max: Math.max(0, BOARD_MAX - terms.length) }), [agents, waiting, failed, terms.length]);
@@ -165,7 +163,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
     if (loadingRooms) return <div className="board-empty" role="status"><LoadingText /></div>;
     if (failedRooms) return <ErrorLine className="board-error" text={t('nav.list.failed')} onRetry={onRetryRooms} />;
     if (!list.length) return <div className="board-empty">{empty}{extra}</div>;
-    return <div className="board-card board-list">{list.map((r) => <RoomLine key={r.id} room={r} online={online} user={user} groups={groups} kindOf={kindOf} onOpen={onOpenRoom} onRoomAction={onRoomAction} />)}</div>;
+    return <div className="board-card board-list">{list.map((r) => <RoomLine key={r.id} room={r} online={online} user={user} onOpen={onOpenRoom} onRoomAction={onRoomAction} />)}</div>;
   };
   const agentNeed = terms.length + agentItems.filter((x) => x.need).length;
   const spaceAsks = useMemo(() => { const ids = new Set(rooms.map((r) => r.id)); return asks.filter((a) => !a.roomId || ids.has(a.roomId)); }, [asks, rooms]); // 지금 워크스페이스의 질문만

@@ -20,12 +20,6 @@ export { tidySeps };
  */
 export const LEFT_OUT = Object.freeze({ room: ['beside', 'newWindow'], task: ['beside', 'export', 'desktop', 'open', 'copy', 'pick'] });
 
-/**
- * 목록에는 있지만 폰 줄 시트(RowActions.jsx run)가 아직 열 화면을 잇지 않은 항목: 내 역할 · 내 봇 설정.
- * 시트를 여는 화면이 이 둘을 처리하면 roomSheetItems(…, { withPending: true }) 로 부르거나 이 목록을 비워요.
- */
-export const ROOM_SHEET_PENDING = Object.freeze(['members', 'botSetup']);
-
 /** 작업 줄 시트에 두는 Mac 항목(이 순서는 sessionMenuItems 가 정함) */
 export const TASK_SHEET_IDS = Object.freeze(['pin', 'read', 'rename', 'fork', 'archive', 'delete']);
 
@@ -67,16 +61,14 @@ export function roomSwipe(info, user) {
 }
 
 /**
- * 채널·DM 줄을 길게 눌러 여는 시트 항목 = roomActions(…, { platform: 'phone' }) (Mac RoomMenu 와 같은 목록, Mac 전용 항목만 빠짐).
- * → [{ id, icon, label(사전 키), params?, danger?, disabled?, hint?(사전 키), check?, text? } | { sep: true } | { title: 사전 키 }]
- * groups: 이 탭에 보이는 즐겨찾는 그룹(null 이면 그룹 칸 없음), svcOn: 서버가 서비스 봇을 켠 계정
- * folded: 방 머리 ⋯ 에서 열 때 맨 위 '이 화면' 묶음([{ label, icon, run }], roomActions 와 같음)
- * withPending: ROOM_SHEET_PENDING(내 역할·내 봇 설정)도 넣기(부른 쪽이 그 항목을 처리할 때)
+ * 채널·DM 시트 항목 = roomActions(…, { platform: 'phone' }) (Mac RoomMenu 와 같은 목록·같은 여는 곳 규칙, Mac 전용 항목만 빠짐).
+ * → [{ id, icon, label(사전 키), danger?, disabled?, hint?(사전 키), text? } | { sep: true } | { title: 사전 키 }]
+ * surface: 'row'(줄 길게 누르기: 즐겨찾기 · 알림 · 모두 읽음 | 초대 | 보관 · 나가기) · 'header'(방 머리 ⋯: 즐겨찾기 · 알림 | 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기)
+ * svcOn: 서버가 서비스 봇을 켠 계정, folded: 방 머리 ⋯ 에서 열 때 맨 위 '이 화면' 묶음([{ label, icon, run }], roomActions 와 같음)
  */
-export function roomSheetItems(info, user, { groups = null, svcOn = false, folded = [], withPending = false } = {}) {
+export function roomSheetItems(info, user, { surface = 'row', svcOn = false, folded = [] } = {}) {
   if (!info) return [];
-  const items = roomActions(info, user, { platform: 'phone', groups, svcOn, folded });
-  return withPending ? items : tidySeps(items.filter((x) => !ROOM_SHEET_PENDING.includes(x.id)));
+  return roomActions(info, user, { surface, platform: 'phone', svcOn, folded });
 }
 
 /** 폰 작업 줄(remoteAi slimRow) → Mac 메뉴가 보는 모양. 폰 목록에는 채널에 묶인 대화·보관한 대화가 오지 않아요. */

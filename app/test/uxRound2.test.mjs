@@ -49,12 +49,11 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 0);
   assert.equal(runner.split('설정에서 작업 공간 기본 플랫폼을 선택해 주세요.').length - 1, 1);
   assert.ok(read('electron/orchestrator.mjs').split('작업 공간에서 확인해 주세요').length - 1 >= 3);
-  // 방 메뉴: 채널 봇 설정은 [내 봇 설정](머리글 내 봇 창), 역할은 [내 역할](채널 정보) 두 줄로 나눠요(2026-12-13 봇 설정을 한곳으로 모음)
-  const ko = createI18n('ko');
-  assert.equal(ko.t('chat.roomMenu.botSetup'), '내 봇 설정');
-  assert.equal(ko.t('chat.roomMenu.myRole'), '내 역할');
-  const labels = roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }).map((x) => x.label);
-  assert.ok(labels.includes('chat.roomMenu.botSetup') && labels.includes('chat.roomMenu.myRole'));
+  // 방 메뉴에는 내 봇 설정·내 역할이 없어요(r2 메뉴 다듬기): 내 봇은 머리글 내 봇 칩, 역할은 채널 정보의 구성원 구역에서
+  for (const surface of ['row', 'header']) {
+    const ids = roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }, { surface }).map((x) => x.id);
+    assert.ok(!ids.includes('botSetup') && !ids.includes('members'), surface);
+  }
 });
 
 test('진행 단계 줄: 이름을 아직 적지 않은 단계는 줄임표가 아니라 "이름 없음"', () => {

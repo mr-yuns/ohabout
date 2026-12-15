@@ -125,8 +125,9 @@ test('c-·d- 그룹은 다른 목록에 보이지 않아, 다른 종류의 방�
   assert.equal(removeKindFromGroup(groups, 'old', rooms, 'channel')[2].roomIds.length, 1);
 });
 
-test('방 줄 길게 누르기 시트: 그 탭에 보이는 그룹만 고르고, 저장은 전체 그룹으로 해서 다른 탭 그룹이 사라지지 않음', () => {
+test('방 줄 길게 누르기 시트에는 그룹에 넣기가 없어요: 방은 그룹 칩 메뉴의 고르기로 넣어요', () => {
   const root = new URL('../src/ui/', import.meta.url);
-  assert.match(readFileSync(new URL('Chats.jsx', root), 'utf8'), /useRoomActions\(\{ c, kind, groups \}\)/);
-  assert.match(readFileSync(new URL('RowActions.jsx', root), 'utf8'), /toggleRoomInGroup\(c\.shared\.chatGroups, id\.slice\(6\), row\.id\)/);
+  assert.match(readFileSync(new URL('Chats.jsx', root), 'utf8'), /useRoomActions\(\{ c \}\)/);
+  assert.doesNotMatch(readFileSync(new URL('RowActions.jsx', root), 'utf8'), /toggleRoomInGroup|'groupNew'/);
+  assert.match(readFileSync(new URL('ChatGroups.jsx', root), 'utf8'), /edit\('rooms'\)/);
 });

@@ -110,7 +110,7 @@ function SecLabel({ star = false, label, n, open, onToggle, onAdd = null, addLab
 }
 
 // 방 한 줄. 마우스를 올리면 오른쪽에 ⋯ 가 나오고, 오른쪽 클릭으로도 같은 메뉴가 열립니다.
-function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect, onRoomAction, beside = false, enter = null }) {
+function RoomRow({ r, user, active, online, ai, draft, onSelect, onRoomAction, beside = false, enter = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const unread = r.joined ? r.unread : 0;
@@ -146,7 +146,7 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
       </button>
       <button className="room-more" aria-label={t('nav.row.menu', { title: r.title })} title={t('nav.row.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></button>
       {/* 새 창에서 열기: 채널 머리의 ↗ 를 이 메뉴로 옮겼어요(U-029). 참여한 대화만 */}
-      {menu && <RoomMenu anchor={menu} info={r} user={user} groups={chatGroups} beside={beside && r.joined && !r.archived} onNewWindow={r.joined ? (id) => onRoomAction(id, 'newWindow') : null} onClose={() => setMenu(null)} onAction={onRoomAction} />}
+      {menu && <RoomMenu anchor={menu} info={r} user={user} beside={beside && r.joined && !r.archived} onNewWindow={r.joined ? (id) => onRoomAction(id, 'newWindow') : null} onClose={() => setMenu(null)} onAction={onRoomAction} />}
     </div>
   );
 }
@@ -231,7 +231,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 고른 방 줄의 바탕은 줄마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js). 자리 옮김 중이면 그 줄을 따라가요.
   useSlideThumb(listRef, { item: '.room-row.active', variant: 'row' });
   const row = (r) => <RoomRow key={r.id} r={r} user={user} active={r.id === currentId} online={connected ? online : null} ai={aiStates[r.id] || null} draft={!!drafts?.has(r.id)} onSelect={onSelect}
-    chatGroups={groupsForList(chatGroups, roomKind(r), kindOf)} onRoomAction={onRoomAction} beside={canBeside} enter={arrival(r.id)} />;
+    onRoomAction={onRoomAction} beside={canBeside} enter={arrival(r.id)} />;
 
   function toggleArchived() {
     const next = !showArchived;

@@ -87,7 +87,7 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
       <RoomHeader preview spaceName={spaceName} snap={snap} user={user} online={online} scrolled={false} aiOn={aiOn} infoOn={infoOn} aiDot={false}
         info={info || { id: room.id, joined: !!me, archived: room.archived, dm: room.dm, createdBy: room.createdBy, unread: 0, ...(snap.prefs || {}) }}
         onPanel={() => onPanel?.()} onRoomAction={NONE} onStage={NONE} onFlowOpen={NONE} onGuideOpen={NONE} onShowBookmarks={NONE}
-        onPopout={me ? NONE : undefined} onSearch={me ? NONE : undefined} noticeChip={noticeChip} onShowNotice={NONE} onToast={NONE} />
+        onSearch={me ? NONE : undefined} noticeChip={noticeChip} onShowNotice={NONE} onToast={NONE} />
       <div className="thread" ref={thread} onScroll={onScroll} onWheel={markUser} onKeyDown={markUser} onTouchStart={markUser}>
         <div className="thread-inner">
           {items.length === 0 && !snap.hasMore && <EmptyState title={emptyRoomText({ me }).title} />}

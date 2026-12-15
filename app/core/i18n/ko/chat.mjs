@@ -1,6 +1,6 @@
 // chat (ko)
 import { withJosa } from '../josa.mjs';
-import { infoTitle, josa as roomJosa, roomPlace, roomWord, shareLabel, thisRoom, unnamed } from '../../roomTerms.mjs';
+import { josa as roomJosa, roomPlace, roomWord, shareLabel, thisRoom, unnamed } from '../../roomTerms.mjs';
 
 // 받침에 맞춘 조사(을/를 같은 짝). 판단이 서지 않으면 앞쪽을 써요(app/src/lib/format.js 의 josa 와 같음).
 // 봇·플랫폼 이름 뒤 조사(옛 botName.withJosa 와 같음: 한글이 아닌 끝 글자는 받침 없음으로 봐요)
@@ -819,13 +819,7 @@ export default {
     mute: '알림 끄기',
     readAll: '모두 읽음으로 표시',
     noUnread: '안 읽은 메시지 없음',
-    addToGroup: '그룹에 넣기',
-    newGroup: '새 그룹 만들기…',
-    files: '파일·링크',
-    myRole: '내 역할',
-    botSetup: '내 봇 설정',
     svcBots: '서비스 봇',
-    info: (p) => infoTitle(p.kind),
     leaveDm: '다이렉트 메시지 나가기',
     unarchive: '보관 해제',
     deleteRoom: '채널 삭제',

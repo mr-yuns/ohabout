@@ -45,7 +45,7 @@ export const ROUTES = {
   groupPick: (p, c) => <GroupPick c={c} />,
   browseChannels: (p, c) => <BrowseChannels c={c} />, // 채널 탭의 '채널 둘러보기': 공개 채널 찾아 참여
   roomSettings: (p, c) => <RoomSettings c={c} roomId={p.roomId} />, // 채널 설정(채널 정보·줄 시트의 [채널 설정], Mac 채널 설정 창과 같은 칸)
-  chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
+  chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} kind={p.kind} />,
   approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
   // 알림 화면의 "목록으로 보기": 판정·나에게 온 질문 전체 목록

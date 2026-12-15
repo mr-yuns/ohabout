@@ -79,7 +79,7 @@ export function HomeUnread({ c, active }) {
     (target.isConnected ? target : title.current)?.focus({ preventScroll: true });
   }, [active]);
   const { bind, indicator } = usePull(c.pullAll);
-  const actions = useRoomActions({ c, kind: 'channel' });
+  const actions = useRoomActions({ c });
   return (
     <div className="screen">
       {/* 화면 제목은 홈 숫자 카드 이름과 같게(점검 PX-037) */}
@@ -220,7 +220,7 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   const switcher = <SpaceSwitcher c={c} />;
   const open = (id) => c.openRoom(id);
   // 홈의 방 줄·작업 줄도 탭과 같은 길게 누르기 시트·밀기(U-099, RowActions.jsx)
-  const roomActs = useRoomActions({ c, kind: 'channel' });
+  const roomActs = useRoomActions({ c });
   const taskActs = useTaskActions({ remote: c.room.remote, toast: c.toast, onOpen: onOpenTask });
   // 빈 묶음: Mac 홈처럼 글 옆에 바로 만드는 글자 단추(새 채널·새 다이렉트 메시지·새 작업)
   const emptyLine = (text, action = null, onAction = null) => <p className="sec-empty">{text}{action && onAction ? <button type="button" className="link-btn home-empty-act" onClick={() => { haptic('tap'); onAction(); }}>{action}</button> : null}</p>;

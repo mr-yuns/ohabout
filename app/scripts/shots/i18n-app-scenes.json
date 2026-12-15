@@ -1038,17 +1038,20 @@
 "wait": 900
 },
 {
-"click": "더 보기",
-"scope": ".icon-btn"
+"clickCss": ".side-pane-btn"
 },
 {
-"wait": 500
+"wait": 600
 },
 {
-"click": {
-"key": "chat.roomMenu.files"
+"click": "채널 정보",
+"scope": "button"
 },
-"scope": ".menu-item"
+{
+"wait": 600
+},
+{
+"eval": "document.querySelector('#info-files .fold-btn[aria-expanded=\"false\"]')?.click(); document.querySelector('#info-files')?.scrollIntoView({ block: 'start' })"
 },
 {
 "wait": 900
@@ -1099,15 +1102,7 @@
 "wait": 900
 },
 {
-"click": "더 보기",
-"scope": ".icon-btn"
-},
-{
-"wait": 500
-},
-{
-"click": "내 역할과 봇 플랫폼",
-"scope": ".menu-item"
+"clickCss": ".avatar-stack"
 },
 {
 "wait": 900

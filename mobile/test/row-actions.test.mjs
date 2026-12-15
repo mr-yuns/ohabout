@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { t } from '../../app/core/i18n/index.mjs';
-import { LEFT_OUT, ROOM_SHEET_PENDING, TASK_SHEET_IDS, roomSheetItems, roomSwipe, taskSheetItems, taskSwipe, tidySeps } from '../src/ui/rowActions.js';
+import { LEFT_OUT, TASK_SHEET_IDS, roomSheetItems, roomSwipe, taskSheetItems, taskSwipe, tidySeps } from '../src/ui/rowActions.js';
 
 const me = { id: 1 };
 const admin = { id: 9, isAdmin: true };
@@ -41,46 +41,56 @@ test('DM 밀기: 왼쪽으로 알림 끄기 · 다이렉트 메시지 나가기(
   assert.deepEqual(ids(roomSwipe({ ...archived, canArchive: false, createdBy: 2 }, me).trail), ['leave'], '권한이 없으면 나가기');
 });
 
-test('채널 시트 = roomActions(Mac RoomMenu 와 같은 목록): 즐겨찾기 · 알림 · 모두 읽음 | 그룹 | 정보 · 파일 | 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기/삭제', () => {
-  const groups = [{ id: 'c-a', name: '운영', roomIds: [10] }, { id: 'c-b', name: '제품', roomIds: [] }];
-  const items = roomSheetItems(channel, me, { groups, svcOn: true });
-  assert.deepEqual(sheet(items), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'group:c-a', 'group:c-b', 'groupNew', '|', 'info', 'files', '|', 'invite', 'svcBots', 'roomSettings', '|', 'leave']);
-  // 내 역할·내 봇 설정은 시트를 여는 화면이 처리할 때만(withPending)
-  assert.deepEqual(ROOM_SHEET_PENDING, ['members', 'botSetup']);
-  assert.deepEqual(sheet(roomSheetItems(channel, me, { svcOn: true, withPending: true })), ['favorite', 'mute', 'readAll', '|', 'info', 'files', 'members', '|', 'invite', 'botSetup', 'svcBots', 'roomSettings', '|', 'leave']);
-  assert.deepEqual(items.filter((x) => x.check !== undefined).map((x) => [x.text, x.check]), [['운영', true], ['제품', false]]);
-  assert.equal(items.find((x) => x.id === 'info').params.kind, 'channel');
+test('채널 줄 시트(길게 누르기) = roomActions surface row: 즐겨찾기 · 알림 · 모두 읽음 | 사람 초대 | 보관 · 나가기/삭제', () => {
+  const items = roomSheetItems(channel, me, { svcOn: true });
+  assert.deepEqual(sheet(items), ['favorite', 'mute', 'readAll', '|', 'invite', '|', 'leave']);
+  // 정보·파일·역할·봇·채널 설정·그룹에 넣기는 열어서 봐요(r2 메뉴 다듬기)
+  for (const id of ['info', 'files', 'members', 'botSetup', 'svcBots', 'roomSettings', 'groupNew']) assert.ok(!sheet(items).includes(id), id);
+  assert.ok(!items.some((x) => x.title || String(x.id).startsWith('group:')));
   assert.equal(items.find((x) => x.id === 'leave').danger, true);
   // 권한이 있으면 보관이 나가기 앞, 혼자 남으면 삭제
   assert.deepEqual(sheet(roomSheetItems(mine, me)).slice(-3), ['|', 'archive', 'leave']);
   assert.deepEqual(sheet(roomSheetItems({ ...alone, canArchive: true }, me)).slice(-2), ['archive', 'deleteRoom']);
-  // 서비스 봇을 끈 계정·그룹 없음
-  assert.ok(!sheet(roomSheetItems(channel, me)).includes('svcBots'));
-  assert.ok(!sheet(roomSheetItems(channel, me)).includes('groupNew'));
+  assert.deepEqual(sheet(roomSheetItems({ ...channel, canArchive: undefined }, admin)).slice(-2), ['archive', 'leave'], '관리자도 같은 규칙');
   // 안 읽은 것이 없으면 모두 읽음은 흐리게 + 까닭(Mac 과 같음)
   const read = roomSheetItems({ ...channel, unread: 0 }, me).find((x) => x.id === 'readAll');
   assert.deepEqual([read.disabled, read.hint], [true, 'chat.roomMenu.noUnread']);
   // 즐겨찾기·알림 글은 상태에 따라
   const on = roomSheetItems({ ...channel, favorite: true, muted: true }, me);
   assert.deepEqual([on[0].label, on[1].label, on[1].icon], ['chat.roomMenu.unfavorite', 'chat.roomMenu.unmute', 'Bell']);
-  // 채널 설정은 Mac 과 같은 자리(서비스 봇 다음), 같은 글·아이콘. 분할 보기만 폰 시트에 없음
+  // 분할 보기·새 창만 폰 시트에 없음
   assert.deepEqual(LEFT_OUT.room, ['beside', 'newWindow']);
-  assert.deepEqual((({ icon, label }) => [icon, label])(items.find((x) => x.id === 'roomSettings')), ['Gear', 'room.dlg.settingsTitle']);
-  assert.ok(!sheet(roomSheetItems(archived, me)).includes('roomSettings'), '보관한 채널은 설정 없음(Mac 과 같음)');
-  assert.ok(!sheet(roomSheetItems(dm, me)).includes('roomSettings'), 'DM 은 채널 설정 없음');
   for (const id of LEFT_OUT.room) assert.ok(!sheet(items).includes(id), id);
 });
 
-test('DM 시트: 초대·보관 없이 정보 · 파일 · 서비스 봇 | 다이렉트 메시지 나가기', () => {
-  assert.deepEqual(sheet(roomSheetItems(dm, me, { groups: [], svcOn: true })), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'groupNew', '|', 'info', 'files', '|', 'svcBots', '|', 'leaveDm']);
-  assert.equal(roomSheetItems(dm, me).find((x) => x.id === 'info').params.kind, 'dm');
+test('방 머리 ⋯ 시트 = roomActions surface header: 즐겨찾기 · 알림 | 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기', () => {
+  const run = () => {};
+  const items = roomSheetItems(mine, me, { surface: 'header', svcOn: true, folded: [{ label: '메시지 검색', icon: null, run }] });
+  assert.deepEqual(sheet(items), ['#chat.roomMenu.thisScreen', 'folded:0', '|', 'favorite', 'mute', '|', 'invite', 'svcBots', 'roomSettings', '|', 'archive', 'leave']);
+  assert.deepEqual((({ icon, label }) => [icon, label])(items.find((x) => x.id === 'roomSettings')), ['Gear', 'room.dlg.settingsTitle']);
+  assert.ok(!sheet(roomSheetItems(archived, me, { surface: 'header', svcOn: true })).includes('roomSettings'), '보관한 채널은 설정 없음(Mac 과 같음)');
+  assert.deepEqual(sheet(roomSheetItems(dm, me, { surface: 'header', svcOn: true })), ['favorite', 'mute', '|', 'svcBots', '|', 'leaveDm']);
+  // 줄 시트에는 접힌 단추가 없어요
+  assert.ok(!sheet(roomSheetItems(mine, me, { folded: [{ label: 'x', run }] })).some((x) => x.startsWith('folded:')));
 });
 
-test('보관한 채널 시트: 그룹·초대·서비스 봇 없이 보관 해제(권한) · 나가기', () => {
-  const items = sheet(roomSheetItems(archived, me, { groups: [{ id: 'c-a', name: '운영', roomIds: [] }], svcOn: true }));
-  assert.deepEqual(items, ['favorite', 'mute', 'readAll', '|', 'info', 'files', '|', 'unarchive', 'leave']);
-  assert.ok(!sheet(roomSheetItems(archived, me, { withPending: true })).includes('botSetup'), '보관한 채널은 내 봇 설정 없음');
+test('DM 줄 시트: 즐겨찾기 · 알림 · 모두 읽음 | 다이렉트 메시지 나가기', () => {
+  assert.deepEqual(sheet(roomSheetItems(dm, me, { svcOn: true })), ['favorite', 'mute', 'readAll', '|', 'leaveDm']);
+});
+
+test('보관한 채널 줄 시트: 초대 없이 보관 해제(권한) · 나가기', () => {
+  assert.deepEqual(sheet(roomSheetItems(archived, me, { svcOn: true })), ['favorite', 'mute', 'readAll', '|', 'unarchive', 'leave']);
   assert.ok(!sheet(roomSheetItems({ ...archived, canArchive: false, createdBy: 2 }, me)).includes('unarchive'));
+});
+
+test('줄 동작 화면 연결: 줄은 surface row, 방 머리 ⋯ 는 header, 머리 시트는 서비스 봇·초대·채널 설정만 직접 처리', () => {
+  const root = new URL('../src/ui/', import.meta.url);
+  const rows = readFileSync(new URL('RowActions.jsx', root), 'utf8');
+  assert.match(rows, /roomSheetItems\(menu, user, \{ surface: extra \? 'header' : 'row', svcOn: svcEnabled\(user\), folded: extra\?\.folded \|\| \[\] \}\)/);
+  assert.match(rows, /onMenu: \(\) => \{ setExtra\(null\); setMenu\(row\); \}/);
+  const room = readFileSync(new URL('RoomScreen.jsx', root), 'utf8');
+  const handlers = room.slice(room.indexOf('      handlers: {'), room.indexOf('      },', room.indexOf('      handlers: {')));
+  assert.deepEqual([...handlers.matchAll(/\n\s+(?:\.\.\.\(onSettings \? \{ )?(\w+):/g)].map((m) => m[1]), ['svcBots', 'invite', 'roomSettings']);
 });
 
 test('구분선 정리: 처음·끝·이어진 구분선은 빼요', () => {

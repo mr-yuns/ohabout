@@ -244,7 +244,7 @@ test('#40 좁은 창: 방 머리글이 좁으면 제목보다 단계 이름·참
   const css = read('src/styles.css');
   assert.ok(/\.room-heading h1 \{ min-width: 96px/.test(css));
   const room = read('src/components/Room.jsx');
-  assert.ok(room.includes('headerFit(headW)') && read('src/components/RoomMenu.jsx').includes('roomActions(info, user, { platform: \'mac\', groups, beside, newWindow: typeof onNewWindow === \'function\', folded })'));
+  assert.ok(room.includes('headerFit(headW)') && read('src/components/RoomMenu.jsx').includes('roomActions(info, user, { surface, platform: \'mac\', beside, newWindow: typeof onNewWindow === \'function\', folded })'));
 });
 
 test('#41 안 읽은 수: 공간 전환기·Dock 배지가 한 기준(참여·보관 안 됨·알림 켬)을 씀(홈에는 안 읽은 대화를 두지 않음)', async () => {

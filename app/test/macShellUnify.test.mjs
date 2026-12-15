@@ -37,7 +37,7 @@ test('U-014: 홈에는 안 읽은 것만(채널·다이렉트 메시지 전체 �
   assert.match(s, /onContextMenu=\{canMenu \? \(e\) => \{ e\.preventDefault\(\); setMenu\(/);
   assert.match(s, /<RoomMenu anchor=\{menu\} info=\{r\} user=\{user\}/);
   assert.match(src('homeBoard.css'), /\.board-list\.board-fixed \{ max-height: none; overflow: visible; \}/);
-  assert.match(src('App.jsx'), /user=\{user\} groups=\{chatGroups\} onRoomAction=\{roomAction\}/);
+  assert.match(src('App.jsx'), /onList=\{showList\} user=\{user\} onRoomAction=\{roomAction\}/);
 });
 
 test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리로, 홈 카드는 내 차례 창을 그 묶음으로(창 제목 = 카드 이름), 수는 waitCounts 한 곳', () => {

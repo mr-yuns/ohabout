@@ -74,11 +74,6 @@ export const removeGroup = (groups, id) => groups.filter((g) => g.id !== id);
 /** 그룹에 넣을 대화를 통째로 정합니다(대화 고르기). */
 export const setGroupRooms = (groups, id, roomIds) => groups.map((g) => (g.id === id ? { ...g, roomIds: [...new Set(roomIds)] } : g));
 
-/** 한 대화를 그룹에 넣거나 뺍니다. */
-export function toggleRoomInGroup(groups, id, roomId) {
-  return groups.map((g) => (g.id !== id ? g : { ...g, roomIds: g.roomIds.includes(roomId) ? g.roomIds.filter((n) => n !== roomId) : [...g.roomIds, roomId] }));
-}
-
 /** 나간 대화·지워진 대화를 그룹에서 뺍니다(knownIds: 지금 있는 대화 번호). 바뀐 것이 없으면 같은 배열을 돌려줍니다. */
 export function pruneGroups(groups, knownIds) {
   const known = knownIds instanceof Set ? knownIds : new Set(knownIds);

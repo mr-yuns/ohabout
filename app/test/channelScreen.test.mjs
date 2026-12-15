@@ -60,13 +60,13 @@ test('U-032: ⋯ 와 오른쪽 클릭은 같은 목록(acts.list), 5분 지난 �
   assert.match(menu, /className="mi-why"/);
 });
 
-test('U-029: 머리의 ☆·🔕 는 표시만, 🔖·↗ 단추 없음(↗ 는 목록의 새 창에서 열기), 칩은 짧은 꼴 → ⋯ 로 접힘', async () => {
+test('U-029: 머리의 ☆·🔕 는 표시만, 🔖·↗ 단추 없음(새 창은 목록 줄 메뉴에서만, r2), 칩은 짧은 꼴 → ⋯ 로 접힘', async () => {
   const room = src('components/Room.jsx');
   const header = room.slice(room.indexOf('export function RoomHeader('), room.indexOf('const headBots'));
   assert.match(header, /<span className="head-meta fav" role="img" title=\{t\('chat\.room\.favoriteMark'\)\}[^>]*><Icon\.Star size=\{14\} filled \/><\/span>/);
   assert.match(header, /<span className="head-meta" role="img" title=\{t\('chat\.room\.muted'\)\}/);
   assert.doesNotMatch(header, /Icon\.Bookmark|onShowBookmarks|chat\.room\.popout/);
-  assert.match(header, /onNewWindow=\{onPopout \? \(\) => onPopout\(\) : null\}/);
+  assert.doesNotMatch(header, /onNewWindow|onPopout/);
   assert.match(header, /fit\.chips === 'fold' && flowChip && \{/);
   assert.match(header, /fit\.chips === 'fold' && noticeChip && \{/);
   assert.match(src('chatFidelity.css'), /\.room-nrow \.head-meta \{ cursor: default; \}/);

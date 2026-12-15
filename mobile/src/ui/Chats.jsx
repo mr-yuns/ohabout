@@ -92,7 +92,7 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
   // 목록을 불러온 뒤 온 줄·새로 생긴 방만 차례로 떠오릅니다(@app/lib/arrivals.js).
   const enter = useArrivals(rooms.map((r) => r.id), !(loading && !rooms.length));
   // 줄 동작(P2): 밀기 칸과 길게 누르기 시트(Mac 줄 메뉴와 같은 항목·권한), 확인·방 정보 시트(RowActions.jsx). 보관한 채널 줄도 같은 길(보관 해제)
-  const actions = useRoomActions({ c, kind, groups });
+  const actions = useRoomActions({ c });
   const row = (r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={actions.openMenu} swipe={actions.swipeFor(r)} enter={enter(r.id)} />;
 
   return (

@@ -212,7 +212,7 @@ function RoomThreadList({ messages, onOpen }) {
 const cannotRead = (e) => [401, 403, 404].includes(e?.status) || ['no_room', 'not_member', 'session_changed'].includes(e?.code);
 
 // onBookmarks: 이 채널의 북마크 목록으로(소유자 결정 PR-01, U-107). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
-// focus: 열 때 바로 보일 칸('collection' 모아보기 · 'svc' 서비스 봇 · 'role' 내 역할, U-096).
+// focus: 열 때 바로 보일 칸('svc' 서비스 봇: 방 머리 ⋯ 의 [서비스 봇], U-096).
 export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, onSettings = null, onThread = null, startInvite = false, focus = null }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
@@ -233,8 +233,8 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const [denied, setDenied] = useState(false);
   const gone = useRef(false);
   const request = useRef(0);
-  // focus 로 연 칸(모아보기·서비스 봇·내 역할): 시트가 올라온 뒤 그 칸이 보이게 내려 줘요
-  const spots = { collection: useRef(null), svc: useRef(null), role: useRef(null) };
+  // focus 로 연 칸(서비스 봇): 시트가 올라온 뒤 그 칸이 보이게 내려 줘요
+  const spots = { svc: useRef(null) };
   useEffect(() => {
     if (!open || !focus) return undefined;
     const at = setTimeout(() => spots[focus]?.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 320);
@@ -382,12 +382,11 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
             onSettings={canInvite && onSettings ? () => { onClose(); onSettings(); } : null}
             onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
           {/* 내 역할(Mac 채널 정보 구성원 구역과 같음): 채널만. 보관한 채널은 바꾸지 않아요 */}
-          {mine && info && !info.dm ? <div ref={spots.role}><MyRoleRow room={room} roomId={roomId} mine={mine} archived={!!info.archived} toast={toast} /></div> : null}
+          {mine && info && !info.dm ? <MyRoleRow room={room} roomId={roomId} mine={mine} archived={!!info.archived} toast={toast} /> : null}
           {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[다른 봇으로 바꾸기]·[둘 봇 고르기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}
           {open && mine ? <div ref={spots.svc}><RoomSvcSection room={room} roomId={roomId} info={info} toast={toast} /></div> : null}
           {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
           {open && onThread ? <RoomThreadList messages={collectionMessages} onOpen={(id) => { onClose(); onThread(id); }} /> : null}
-          {open && onJump && <div ref={spots.collection} />}
           {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}
           {/* 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요 */}
           {onBookmarks ? <div className="room-details-prefs"><NavRow icon="Bookmark" tone="t3" title={t('mobile.details.roomBookmarks', { dm: !!info?.dm })} onClick={() => { onClose(); onBookmarks(roomId); }} /></div> : null}
