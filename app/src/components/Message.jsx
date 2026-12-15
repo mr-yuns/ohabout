@@ -8,7 +8,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup, Tip } from '../ui.jsx';
 import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { GameCard } from './Game.jsx';
@@ -706,9 +706,10 @@ function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, on
       {error && <div className="composer-warn" role="alert">{sentenceLines(error)}</div>}
       {ask && <Confirm title={ask.title} onClose={() => { setAsk(null); input.current?.focus(); }} onConfirm={async () => { const { body, picks } = ask; setAsk(null); await send(body, picks); }} />}
       <div className="edit-actions">
-        <span className="hint">{text.trim() ? t('chat.msg.editKeys') : t('chat.msg.editEmpty')}</span>
+        {/* 키 안내(Enter 저장·Esc 취소)는 보이는 글 대신 [저장] 말풍선에 둬요. 비웠을 때의 안내만 글로 보여요. */}
+        <span className="hint">{text.trim() ? '' : t('chat.msg.editEmpty')}</span>
         <button className="btn text sm" onClick={onCancel}>{t('common.cancel')}</button>
-        <BusyButton className="btn primary sm" busy={busy} busyText={t('chat.msg.saving')} disabled={!text.trim()} onClick={save}>{t('common.save')}</BusyButton>
+        <Tip text={t('chat.msg.editKeys')}>{(id) => <BusyButton className="btn primary sm" aria-describedby={id} busy={busy} busyText={t('chat.msg.saving')} disabled={!text.trim()} onClick={save}>{t('common.save')}</BusyButton>}</Tip>
       </div>
     </div>
   );

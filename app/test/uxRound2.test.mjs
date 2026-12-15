@@ -74,7 +74,7 @@ test('확인 창은 열려 있는 메뉴(내 AI 선택 창)보다 위에 떠서 
 });
 
 test('링크 칸 자리 글, 예전 방 둘러보기는 없고 방은 찾기(⌘K)에서 찾음(공개 채널만 채널 둘러보기에)', () => {
-  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소를 넣고 띄어쓰기',/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소',\n    keysTip: '띄어쓰기·Enter·쉼표를 누르면 링크 카드가 돼요\.',/); // 키 안내는 자리 글이 아니라 말풍선(title)에
   const rooms = read('src/dialogs/RoomDialogs.jsx');
   // 예전 방 둘러보기 창과 그 문구·모양은 없음. 같은 이름의 방 안내는 찾기(⌘K)만 가리킴
   // 채널 둘러보기(BrowseChannelsDialog)는 공개 채널 목록(public-rooms)만 보여 줌(비공개 채널은 초대로만)

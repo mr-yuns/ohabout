@@ -1,7 +1,7 @@
 // 이 방의 참고 링크(이 방의 일에 참고할 주소. 여러 개, 종류는 정하지 않음): 새 방·방 설정의 입력칸과, 방 정보 맨 위의 줄(바로 열기·고치기).
 // 값은 AI 지침처럼 방 열쇠로 잠가 올립니다(content.mjs). 검사·보여 줄 모양은 lib/roomLink.js, 입력칸의 카드 로직은 lib/linkChips.js.
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { BusyButton, Icon } from '../ui.jsx';
+import { BusyButton, Icon, Tip } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { LINKS_MAX, cleanLinks, linkList, linkView } from '../lib/roomLink.js';
@@ -10,7 +10,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
 export const linkHint = () => tNow('chat.roomLink.hint');
-// 띄어쓰기로도 카드가 된다는 것이 칸에서 바로 보이게 합니다(Enter·쉼표도 되지만 자리 글은 한 줄로).
+// 자리 글은 무엇을 넣는지만(https:// 주소). 띄어쓰기·Enter·쉼표로 카드가 된다는 키 안내는 칸의 말풍선(title)에 둬요.
 export const linkPlaceholder = () => tNow('chat.roomLink.placeholder');
 
 /**
@@ -91,7 +91,7 @@ export function LinkInput({ id, value, onChange, disabled = false, autoFocus = f
             })}
           </span>
         )}
-        <input ref={input} id={id} className="link-chip-input mono" value={draft} placeholder={chips.length ? '' : linkPlaceholder()} disabled={disabled} readOnly={full} autoFocus={autoFocus} spellCheck={false} autoComplete="off"
+        <input ref={input} id={id} className="link-chip-input mono" value={draft} placeholder={chips.length ? '' : linkPlaceholder()} title={t('chat.roomLink.keysTip')} disabled={disabled} readOnly={full} autoFocus={autoFocus} spellCheck={false} autoComplete="off"
           aria-invalid={!!problem} aria-describedby={problem || full ? noteId : undefined}
           onChange={onText} onKeyDown={onKey} onPaste={onPaste}
           onBlur={(event) => {
@@ -181,9 +181,10 @@ export function LinkLine({ room, canEdit, onToast }) {
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); }
           }} />
         <div className="room-link-foot">
-          <span className="hint">{text.trim() ? t('chat.roomLink.saveHint') : t('chat.roomLink.emptyHint')}</span>
+          {/* ⌘Enter 안내는 보이는 글 대신 [저장] 말풍선에 둬요. 비웠을 때의 안내(저장하면 링크 삭제)만 글로 보여요. */}
+          <span className="hint">{text.trim() ? '' : t('chat.roomLink.emptyHint')}</span>
           <button type="button" className="btn text sm" onClick={finish}>{t('common.cancel')}</button>
-          <BusyButton className="btn primary sm" busy={busy} busyText={t('chat.roomLink.saving')} disabled={!!cleanLinks(text, t).problem} onClick={save}>{t('chat.roomLink.save')}</BusyButton>
+          <Tip text={t('chat.roomLink.saveHint')}>{(id) => <BusyButton className="btn primary sm" aria-describedby={id} busy={busy} busyText={t('chat.roomLink.saving')} disabled={!!cleanLinks(text, t).problem} onClick={save}>{t('chat.roomLink.save')}</BusyButton>}</Tip>
         </div>
         {error && <span className="hint warn" role="alert">{sentenceLines(error)}</span>}
       </div>

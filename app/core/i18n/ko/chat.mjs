@@ -807,7 +807,8 @@ export default {
   },
   roomLink: {
     hint: '공개 링크는 봇이 본문을 읽어요.',
-    placeholder: 'https:// 주소를 넣고 띄어쓰기',
+    placeholder: 'https:// 주소',
+    keysTip: '띄어쓰기·Enter·쉼표를 누르면 링크 카드가 돼요.',
     added: '넣은 링크',
     editOf: '{name} 수정',
     deleted: '링크를 삭제했어요.',

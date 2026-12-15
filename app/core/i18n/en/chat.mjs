@@ -801,7 +801,8 @@ export default {
   },
   roomLink: {
     hint: 'For public links, the bot reads the page content.',
-    placeholder: 'Enter an https:// address and press space',
+    placeholder: 'https:// address',
+    keysTip: 'Press space, Enter or a comma to turn it into a link card.',
     added: 'Added links',
     editOf: 'Edit {name}',
     deleted: 'Link deleted.',

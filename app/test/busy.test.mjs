@@ -156,8 +156,8 @@ const AUDIT = [
   ['dialogs/Settings.jsx', /<BusyButton className="btn sm" disabled=\{a\.busy[^}]*\}[^>]*onClick=\{\(\) => window\.room\.keyAskOpen/],
   // 글자만 바꾸던 저장·보내기 단추(busy ? '…하는 중' : '…')도 BusyButton busyText 로
   ['components/Presets.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중"/],
-  ['components/Message.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중" disabled=\{!text\.trim\(\)\} onClick=\{save\}>저장<\/BusyButton>/],
-  ['components/RoomLink.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중"/],
+  ['components/Message.jsx', /<BusyButton className="btn primary sm" aria-describedby=\{id\} busy=\{busy\} busyText="저장하는 중" disabled=\{!text\.trim\(\)\} onClick=\{save\}>저장<\/BusyButton>/],
+  ['components/RoomLink.jsx', /<BusyButton className="btn primary sm" aria-describedby=\{id\} busy=\{busy\} busyText="저장하는 중"/],
   ['components/ShareBox.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText=\{asking \|\| personal \? '보내는 중' : '[^']+'\}/],
   ['components/FlowPanel.jsx', /<BusyButton className="btn primary sm" busy=\{bulkBusy\} busyText="[^"]+"/],
   ['components/Auth.jsx', /<BusyButton type="submit" className="btn primary lg au-go" busy=\{busy\} busyText=\{busyText\}/],
