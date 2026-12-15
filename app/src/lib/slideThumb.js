@@ -9,8 +9,11 @@ import { useLayoutEffect, useRef } from 'react';
 // 표시는 이 모듈이 묶음(box) 맨 끝에 직접 붙이는 <i aria-hidden>입니다(React 가 그리는 줄과 섞이지 않음). 묶음은 interact.css 에서
 // position: relative(+ 줄 아래에 그리는 표시면 isolation: isolate)를 줍니다. 표시에는 transform 이 걸리지만 안에 아무것도 그리지 않습니다.
 
+// 움직임 줄이기: Mac 은 시스템 설정(prefers-reduced-motion), 폰은 기기 설정을 ui/motion.js 가 옮긴 html[data-reduced-motion](lib/listSwap.js 와 같음).
 const reduced = () => {
-  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-reduced-motion');
+  } catch { return false; }
 };
 
 /**
