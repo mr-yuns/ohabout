@@ -40,7 +40,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 
 test('유리 토큰: 오로라 바탕색·빛 덩어리 네 개, 유리 3단계(옅게·중간·진하게), 흐림 24·채도 170%, 시안 값 그대로(밝게·어둡게)', () => {
   const want = {
-    light: { '--aurora-base': '#e7ebf2', '--aurora-1': '#afc3f7', '--aurora-2': '#bde5d6', '--aurora-3': '#f5cfbf', '--aurora-4': '#d6cbf5', '--glass-soft': 'rgba(255,255,255,.45)', '--glass': 'rgba(255,255,255,.60)', '--glass-strong': 'rgba(255,255,255,.86)', '--rim': 'rgba(255,255,255,.80)', '--ink': '#15181e', '--sub': '#464b55', '--muted': '#5d626b', '--field-line': '#7a7f88', '--dot': '#767b84', '--badge': '#d0343a', '--accent': '#2563d9', '--accent-ink': '#1d50b5' },
+    light: { '--aurora-base': '#ffffff', '--aurora-1': '#afc3f7', '--aurora-2': '#bde5d6', '--aurora-3': '#f5cfbf', '--aurora-4': '#d6cbf5', '--glass-soft': 'rgba(255,255,255,.45)', '--glass': 'rgba(255,255,255,.60)', '--glass-strong': 'rgba(255,255,255,.86)', '--rim': 'var(--line)', '--ink': '#15181e', '--sub': '#464b55', '--muted': '#5d626b', '--field-line': '#7a7f88', '--dot': '#767b84', '--badge': '#d0343a', '--accent': '#2563d9', '--accent-ink': '#1d50b5' },
     dark: { '--aurora-base': '#0b0d12', '--aurora-1': '#1d2d5e', '--aurora-2': '#12443a', '--aurora-3': '#4a2436', '--aurora-4': '#2e2556', '--glass-soft': 'rgba(255,255,255,.07)', '--glass': 'rgba(24,27,34,.60)', '--glass-strong': 'rgba(20,23,29,.88)', '--rim': 'rgba(255,255,255,.12)', '--ink': '#eef0f3', '--sub': '#c0c5cd', '--muted': '#a3a9b2', '--field-line': '#80868f', '--dot': '#9095a0', '--accent-ink': '#93b6f8' },
   };
   for (const [name, t] of [['light', light], ['dark', dark]]) for (const [k, v] of Object.entries(want[name])) assert.equal(t[k], v, `${name} ${k}`);
@@ -51,13 +51,31 @@ test('유리 토큰: 오로라 바탕색·빛 덩어리 네 개, 유리 3단계(
   assert.equal(light['--tray-img'], 'none');
   assert.equal(light['--aurora-img'].match(/radial-gradient\(/g).length, 4);
   for (const n of [1, 2, 3, 4]) assert.match(light['--aurora-img'], new RegExp(`var\\(--aurora-${n}\\)`));
-  assert.equal(light['--glass-line'], light['--rim'], '옛 --glass-line 은 빛 테두리');
+  assert.equal(light['--glass-line'], light['--rim'], '옛 --glass-line 은 판 테두리(--rim)와 같음');
   assert.equal(dark['--glass-line'], dark['--rim']);
   // 밝게·어둡게 모두 같은 유리 이름을 가짐
   for (const k of ['--glass-soft', '--glass-strong', '--glass-solid', '--glass-soft-solid', '--glass-strong-solid', '--rim', '--rim-solid', '--hi', '--sheen', '--shadow-glass', '--shadow-glass-pop', '--field-line', '--dot', '--shine']) {
     assert.ok(block(':root')[k], `밝게 ${k}`);
     assert.ok(block(':root[data-theme="dark"]')[k], `어둡게 ${k}`);
   }
+});
+
+test('밝게는 흰 위에 흰(2026-12 흰 바탕 개편): 창 바탕·불투명 유리·배지 고리는 흰색, 판 테두리와 고른 칸은 흰 바탕 위에서 보이는 옅은 회색', () => {
+  assert.equal(light['--tray'], '#ffffff', '밝은 창 바탕은 흰색');
+  for (const k of ['--aurora-base', '--glass-soft-solid', '--glass-solid', '--glass-strong-solid', '--rim-solid']) assert.equal(light[k], '#ffffff', k);
+  const resolve = (t, v) => { const m = /^var\((--[\w-]+)\)$/.exec(v); return m ? resolve(t, t[m[1]]) : v; };
+  // 판 테두리(--rim)는 흰 빛 테두리가 아니라 어두운 색을 옅게 깐 선(흰 바탕 위에서 보임)
+  const rim = rgbaOf(resolve(light, light['--rim']));
+  assert.ok(rim.c.every((v) => v < 128) && rim.a >= 0.06, `밝게 --rim ${light['--rim']}`);
+  // 고른 칸(목록 줄·막대·설정 목차)은 흰 받침 대신 옅은 회색 채움이고 판 그림자 없음. 어둡게는 예전 그대로 카드색 받침
+  for (const k of ['--tray-on', '--glass-on', '--rail-on']) {
+    const on = rgbaOf(resolve(light, light[k]));
+    assert.ok(on.c.every((v) => v < 128) && on.a > 0, `밝게 ${k}`);
+  }
+  assert.equal(light['--tray-on-shadow'], 'none');
+  assert.equal(light['--glass-on-shadow'], 'none');
+  assert.equal(dark['--tray-on'], 'var(--surface)');
+  assert.match(dark['--glass-on'], /var\(--glass-strong-solid\)$/);
 });
 
 test('어둡게는 중립 흑연색: 바탕·카드·글자에 따뜻한 갈색이 남지 않음(옛 #1c1916·#efe9de 없음)', () => {

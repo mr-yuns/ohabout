@@ -19,7 +19,7 @@ test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tok
   const tokens = read('src/theme/tokens.css');
   const dark = tokens.slice(tokens.indexOf(':root[data-theme="dark"] {'));
   const light = tokens.slice(0, tokens.indexOf(':root[data-theme="dark"] {'));
-  assert.match(light, /--tray: #e7ebf2;/);
+  assert.match(light, /--tray: #ffffff;/, '밝게는 창 바탕도 흰색(흰 위에 흰, 2026-12 흰 바탕 개편)');
   assert.match(dark, /--tray: #0b0d12;/);
   for (const t of ['--glass', '--edge']) {
     assert.match(light, new RegExp(`${t}: `), t);
