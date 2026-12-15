@@ -415,9 +415,21 @@
   .au-brand.glass-panel { padding: 22px 28px 24px; }
   .au-c3 { display: none !important; }
   .au-bline { font-size: var(--fs-page); }
-  .au-scroll { padding-top: 24px; }
   .au-open .au-mailtxt { display: none; }
+  /* 오른쪽 폼도 한 단계 촘촘히(round 5): 저장된 계정 두 줄 + 오류 한 줄이 있으면 [로그인]이 판 아래로 잘렸어요 */
+  .au-scroll { padding-top: 16px; }
+  .au-head h1 { font-size: var(--fs-page); }
+  .au-head p { margin-top: 3px; }
+  .au-pane { gap: 12px; }
+  .au-form { gap: 10px; }
+  .au-fld { gap: 5px; }
+  .auth .au-fld .input, .auth .input.au-in { height: var(--h-input); }
+  .au-saved { padding-top: 10px; }
+  .au-acc.big .au-accpick, .au-accpick { padding-block: 4px; }
+  .au-accpick { min-height: 46px; }
 }
+/* 소개 판의 예시 카드 그림자가 장면 칸 아래에서 곧은 선으로 잘리지 않게(받은편지함 카드) */
+.au-bstage { overflow: clip; overflow-clip-margin: 28px; }
 @media (max-width: 1100px) {
   .au-brand.glass-panel { padding-inline: 26px; }
   .au-bline { font-size: var(--fs-page); }
