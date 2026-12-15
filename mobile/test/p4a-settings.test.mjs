@@ -12,7 +12,7 @@ test('2.9 Mac 연결 안내: 설정 › 봇과 에이전트 맨 위 줄, 에이�
   for (const k of ['mobile.mac.lead', 'mobile.mac.mine', 'mobile.mac.howTitle', 'mobile.mac.step1', 'mobile.mac.step4', 'mobile.mac.install', 'mobile.mac.withoutTitle', 'mobile.mac.needTitle']) assert.ok(guide.includes(`t('${k}'`), k);
   assert.match(guide, /remote\.pickMac\(m\.sid\)/);
   assert.match(guide, /window\.room\.openExternal\(`\$\{PUBLIC_SITE_ORIGIN\}\/install`\)/);
-  assert.match(read('src/ui/routes.jsx'), /'settings\.mac': \(p, c\) => <MacGuidePage room=\{c\.room\} user=\{c\.user\} onBack=\{c\.back\} \/>/);
+  assert.match(read('src/ui/routes.jsx'), /'settings\.mac': \(p, c\) => <MacGuidePage room=\{c\.room\} onBack=\{c\.back\} onHow=\{\(\) => c\.go\('settings\.mac\.how'\)\} \/>/);
   assert.match(read('src/ui/Tabs.jsx'), /onMacGuide=\{\(\) => c\.go\('settings\.mac'\)\}/);
   assert.match(read('src/ui/AiParts.jsx'), /onGuide \? <button type="button" className="btn" onClick=\{\(\) => \{ haptic\('tap'\); onGuide\(\); \}\}>\{t\('mobile\.mac\.guide'\)\}<\/button>/);
   // Mac 의 실제 설정 위치(설정 › 작업 공간 › 폰에서 작업 공간 사용)를 가리켜요
@@ -30,8 +30,9 @@ test('2.32 계정·2.7 처음 설정: Mac 처럼 프로필 사진 고르기·자
   const me = read('src/ui/Me.jsx');
   assert.match(me, /\.\.\.\(photo !== undefined \? \{ photo \} : \{\}\)/);
   assert.match(me, /if \(sentPhoto\) putPhoto\(out\.user\.id, out\.user\.photoV, sentPhoto\);/);
-  assert.match(me, /onClick=\{\(\) => \{ haptic\('tap'\); setPhoto\(''\); \}\}>\{t\('account\.profile\.removePhoto'\)\}/);
-  assert.match(me, /\{dirty \? <button type="button" className="btn text lg" onClick=\{revert\}>\{t\('account\.profile\.revert'\)\}<\/button> : null\}/);
+  // 사진 고르기·지우기와 색은 얼굴을 누르면 나오는 시트에서
+  assert.match(me, /onClick=\{\(\) => \{ setLook\(false\); setPhoto\(''\); \}\}>\{t\('account\.profile\.removePhoto'\)\}/);
+  assert.match(me, /<button type="button" className="link-btn" onClick=\{revert\}>\{t\('account\.profile\.revert'\)\}<\/button>/);
   assert.match(me, /\{!name\.trim\(\) \? <p className="field-error" role="alert">\{t\('account\.profile\.nameRequired'\)\}<\/p> : null\}/);
   // 사진은 이제 폰에서도 바꿔요(예전 안내 "Mac 앱에서 바꿔요" 없앰)
   assert.doesNotMatch(ko('mobile.me.photoNote'), /Mac 앱의 설정에서/);
@@ -75,7 +76,8 @@ test('2.31 차단 해제는 Mac 처럼 한 번 묻고, 2.33 의견 보내기는 
   assert.match(app, /feedbackProblem\(\{ kind, title, body \}\)/);
   assert.match(app, /room\.api\('POST', '\/api\/feedback', \{ kind, title: title\.trim\(\), body, appVersion: env\?\.appVersion \|\| '', os: env\?\.os \|\| '' \}\)/);
   assert.match(app, /room\.api\('POST', `\/api\/feedback\/\$\{r\.id\}\/submit`\)/);
-  assert.match(read('src/ui/Me.jsx'), /\{RELEASES\.length && onWhatsNew \?/);
+  // 릴리스 노트는 앱 정보의 버전 줄을 눌러 열어요(노트가 있을 때만 누르는 줄)
+  assert.match(read('src/ui/Me.jsx'), /const notes = RELEASES\.length > 0 && !!onWhatsNew;\n[\s\S]*\{notes \? <NavRow icon="Info" tone="mono" title=\{t\('settings\.about\.version'\)\} value=\{pkg\.version\} onClick=\{onWhatsNew\} \/>/);
   // 비밀번호 바꾸기도 로그인 화면처럼 세기·같음 표시
   assert.match(read('src/ui/Me.jsx'), /<Meter pw=\{next\} min=\{min \|\| 6\} \/>/);
 });

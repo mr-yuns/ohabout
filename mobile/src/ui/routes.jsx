@@ -12,7 +12,7 @@ import BrowseChannels from './BrowseChannels.jsx';
 import RoomScreen from './RoomScreen.jsx';
 import RoomSettings from './RoomSettings.jsx';
 import { botOthersOf } from '@core/settings.mjs';
-import { AboutPage, AccountDeletionPage, AccountPage, AiPermissionsPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
+import { AboutPage, AccountDeletionPage, AccountPage, AiPermissionsPage, BlocksPage, BotAliasPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
 import { FeedbackAdminPage, UsersAdminPage } from './OrgAdmin.jsx';
 import { FeedbackPage, WhatsNewPage } from './SettingsApp.jsx';
 import { SoloChat } from './HomeAi.jsx';
@@ -24,7 +24,7 @@ import { ApprovalsScreen } from './Approvals.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
 import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
 import { svcEnabled } from './serviceBots.js';
-import MacGuidePage from './SetupMac.jsx';
+import MacGuidePage, { MacHowPage } from './SetupMac.jsx';
 
 // 새로 만든 대화로 넘어갈 때는 고르던 화면(프로필·새 대화) 자리에 끼웁니다(뒤로 가면 탭으로).
 // 목록이 알려 주는 방 종류(모르면 null)
@@ -76,13 +76,15 @@ export const ROUTES = {
   org: (p, c) => <OrgPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} />,
   'settings.rules': (p, c) => <RulesPage room={c.room} admin={c.user?.isAdmin === true} toast={c.toast} onBack={c.back} />,
   // Mac 연결 안내(흐름 2.9): 설정 › 봇과 에이전트 · 에이전트 탭의 'Mac 없음' 빈 화면에서 들어와요
-  'settings.mac': (p, c) => <MacGuidePage room={c.room} user={c.user} onBack={c.back} />,
+  'settings.mac': (p, c) => <MacGuidePage room={c.room} onBack={c.back} onHow={() => c.go('settings.mac.how')} />,
+  'settings.mac.how': (p, c) => <MacHowPage user={c.user} onBack={c.back} />,
   'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
   'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} onGo={c.go} />,
   'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.push': (p, c) => <PushPage room={c.room} push={c.push} toast={c.toast} onBack={c.back} />,
   'settings.aiPermissions': (p, c) => <AiPermissionsPage room={c.room} user={c.user} rooms={c.rooms} spaces={c.spaces} spaceId={c.space?.id} onBack={c.back} />,
-  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} shared={c.shared} onShared={c.setShared} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} />,
+  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} shared={c.shared} onShared={c.setShared} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} onAlias={() => c.go('settings.botAlias')} active={p.active} />,
+  'settings.botAlias': (p, c) => <BotAliasPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} />,
   // 봇 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 기억이 있는 채널·다이렉트 메시지 목록 → 한 곳의 기억(정보 화면에서도 바로 들어옴)
   'settings.botMemory': (p, c) => <BotMemoryRoomsPage room={c.room} rooms={c.rooms} onBack={c.back} onOpen={(roomId) => c.go('botMemory.room', { roomId })} />,
   'botMemory.room': (p, c) => <BotMemoryPage room={c.room} roomId={p.roomId} title={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} toast={c.toast} onBack={c.back} />,

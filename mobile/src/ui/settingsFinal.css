@@ -1,7 +1,6 @@
 /* 설정 › 앱 정보·회사: 카드 없는 앱 아이콘 머리, 눌러도 가지 않는 설명 줄, 사람 줄(이름 + 작은 단추) */
 .about-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 24px; }
 .about-hero .about-name { margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: -.02em; }
-.about-hero .about-ver { margin: 0; color: var(--sub); font-size: var(--fs-md2); }
 .info-row { cursor: default; }
 .info-row:active { background: none; }
 .info-row .nav-sub { display: block; margin-top: 1px; }

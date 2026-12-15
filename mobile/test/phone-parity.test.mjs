@@ -73,7 +73,7 @@ test('사다리 카드는 이름을 누르기 전에는 가로줄을 가리고 �
   } finally { await server.close(); }
 });
 
-test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 있고 저장 단추가 카드 안에 있어요', async () => {
+test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 있고 저장 단추는 머리 오른쪽에 있어요', async () => {
   const server = await vite();
   try {
     const { AccountPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
@@ -83,9 +83,11 @@ test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 �
     assert.match(html, /maxLength="60"|maxlength="60"/i);
     assert.match(html, /<dd>me@example.com<\/dd>/);
     assert.doesNotMatch(html, /<input[^>]*value="me@example.com"/);
-    assert.equal((html.match(/type="radio"/g) || []).length, 6);
-    assert.match(html, /아바타 색/);
-    assert.ok(html.indexOf('이메일') < html.indexOf('상태 메시지') && html.indexOf('상태 메시지') < html.indexOf('>저장<'), '이메일 아래 상태 메시지, 그 아래 저장');
+    // 색 여섯 개는 얼굴을 누르면 열리는 시트 안(처음에는 닫혀 있음), 저장은 머리 오른쪽
+    assert.equal((html.match(/type="radio"/g) || []).length, 0);
+    assert.match(html, /<button type="button" class="profile-pic" aria-label="프로필 사진과 색">/);
+    assert.ok(html.indexOf('>저장<') < html.indexOf('이메일') && html.indexOf('이메일') < html.indexOf('상태 메시지'), '머리 [저장], 이메일 아래 상태 메시지');
+    assert.match(html, /<button type="button" class="bar-save" disabled="" aria-busy="false">저장<\/button>/);
     assert.match(html, />4\/60</);
   } finally { await server.close(); }
 });

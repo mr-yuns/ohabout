@@ -33,10 +33,10 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
     const user = (name, title) => ({ id: 1, name, email: 'a@example.com', title });
     const settings = (locale, u) => draw(locale, React.createElement(me.default, { room, user: u, org: null, onGo: noop, onBack: noop, toast: noop, tab: true }));
     const en = settings('en', user('Hana Kim', 'Lead'));
-    has(en, ['Settings', 'Language', 'Match system', 'Phone notifications', 'Security', 'About', 'Sign out', 'Add account']);
+    has(en, ['Settings', 'General', 'Language', 'Match system', 'Phone notifications', 'Account and security', 'About', 'Sign out', 'Add account']);
     assert.doesNotMatch(all(en), hangul);
     const ko = settings('ko', user('김하늘', '리드'));
-    has(ko, ['설정', '언어', '시스템 설정 따르기', '폰 알림', '보안', '앱 정보', '로그아웃', '계정 추가']);
+    has(ko, ['설정', '일반', '언어', '시스템 설정 따르기', '폰 알림', '계정과 보안', '앱 정보', '로그아웃', '계정 추가']);
     // 언어 화면: 이름은 팩 목록(app/core/i18n/packs.mjs)에서 가져와 늘 그 언어로
     const { LOCALES, packMeta } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/i18n/packs.mjs', import.meta.url).pathname);
     const langs = draw('en', React.createElement(me.LanguagePage, { language: 'auto', onLanguage: noop, onBack: noop }));

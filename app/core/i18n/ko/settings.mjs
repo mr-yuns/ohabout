@@ -36,7 +36,6 @@ export default {
     noResults: '검색 결과가 없어요.',
   },
   about: {
-    support: '고객 지원 이메일',
     checkFailed: '새 버전을 확인하지 못했어요.',
     checking: '확인하는 중',
     latest: '최신이에요',

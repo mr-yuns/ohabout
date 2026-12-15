@@ -1,19 +1,16 @@
-/* 설정 › 내 신고·차단한 사용자(ReportsBlocks.jsx): 상태로 보기 고르기, 신고 카드, 차단 줄 */
+/* 설정 › 내 신고·차단한 사용자(ReportsBlocks.jsx): 거르기 아이콘, 신고 카드(전체 누르기), 차단 줄(누르기·밀기) */
 .reports-wrap { min-width: 0; margin-top: -8px; padding-left: 0; padding-right: 0; } /* 안의 카드·줄이 저마다 --gut 를 두므로 감싸개는 좌우 0(겹쳐 32 가 되던 것, 점검 PX-013) */
-.rep-filter { margin: 4px var(--gut) 10px; }
-.rep-filter label { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
-.rep-filter select { width: 100%; height: 48px; padding: 0 32px 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background-color: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); } /* 입력·고르기 하나(48·12·테두리 --field-line·16) */
+.rep-filter { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 var(--gut) 4px; }
+.rep-filter-now { color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
+.rep-filter .icon-btn.on { color: var(--accent-ink); }
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 16px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 500; }
 .rep-card p { margin: 0; font-size: var(--fs-md2); color: var(--sub); }
-.rep-open { align-self: flex-start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-base); font-weight: 500; }
 .rep-pill { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; }
 .rep-pill.new { background: var(--warn-bg); color: var(--warn-ink); } /* 상태 색은 Mac(settingsPage .rep-st)과 같은 표: 새 신고 = 노랑, 검토 중 = 강조색, 처리됨 = 초록 */
 .rep-pill.reviewing { background: var(--accent-soft); color: var(--accent-ink); }
 .rep-pill.resolved { background: var(--ok-bg); color: var(--ok-ink); }
-.rep-pad { padding: 0 var(--gut); }
-.rep-pad .btn { width: 100%; }
 .rep-foot, .rep-note, .rep-err { margin: 0; padding: 12px calc(var(--gut) + 16px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
@@ -28,8 +25,9 @@
 .rep-facts dt { color: var(--sub); }
 .rep-facts dd { margin: 0; text-align: right; }
 .sheet-actions.one { grid-template-columns: 1fr; }
-.block-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
-.block-row + .block-row::before { content: ''; position: absolute; top: 0; right: 0; left: 56px; border-top: .5px solid var(--sep); }
+.block-list { list-style: none; padding: 0; }
+.block-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.block-li + .block-li::before { content: ''; position: absolute; z-index: 1; top: 0; right: 0; left: 56px; border-top: .5px solid var(--sep); }
 .block-row .avatar { width: 32px; height: 32px; font-size: var(--fs-md); flex: none; }
 .block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .block-row b { font-size: var(--fs-base); font-weight: 500; }
@@ -46,10 +44,10 @@
 .rep-note-field { display: grid; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
 .rep-note-field textarea { width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); resize: vertical; }
 
-/* WP4: 거르기 칩·카드 누르기 = 자세히(U-086·U-092) */
+/* 받은 의견(OrgAdmin)의 거르기 칩, 카드 전체 누르기 = 자세히(U-086·U-092) */
 .rep-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px var(--gut) 12px; }
 .rep-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-md); }
 .rep-chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 button.rep-card { width: calc(100% - 2 * var(--gut)); border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.rep-card .rep-chev { flex: none; margin-right: -4px; color: var(--muted); }
 .rep-card .p { display: block; margin: 0; font-size: var(--fs-md2); color: var(--sub); }
-.rep-card .rep-open { display: inline-flex; align-items: center; gap: 2px; min-height: 0; margin-top: 4px; }

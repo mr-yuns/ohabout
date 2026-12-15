@@ -46,7 +46,6 @@ export default {
     messageReport: '메시지 신고',
     userReport: '사용자 신고',
     check: '신고 {id} 확인',
-    checkShort: '자세히',
     expires: '이후 정리 예정',
     loading: '불러오는 중',
     more: '이전 신고 더 보기',

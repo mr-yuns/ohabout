@@ -1,6 +1,5 @@
-/* 설정 › Mac 연결(SetupMac.jsx): 머리 설명 · 내 Mac 목록 · 연결하는 방법(번호 단계) · Mac 없이 되는 것/Mac 이 켜져 있어야 하는 것. 설정 묶음(Section) 안의 줄 모양을 그대로 써요. */
+/* 설정 › Mac 연결(SetupMac.jsx): 내 Mac 목록 · 연결 방법 화면(설명 한 줄 · 번호 단계 · Mac 없이 되는 것/Mac 이 켜져 있어야 하는 것). 설정 묶음(Section) 안의 줄 모양을 그대로 써요. */
 .mac-guide-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 24px 20px; text-align: center; }
-.mac-guide-ic { width: 64px; height: 64px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--t0-bg); color: var(--t0-ink); }
 .mac-guide-hero p { margin: 0; font-size: var(--fs-base); line-height: var(--lh-body); color: var(--sub); text-wrap: pretty; max-width: 340px; }
 .mac-guide-warn { display: flex; gap: 10px; align-items: flex-start; margin: 0 var(--left, 16px) 16px; padding: 12px; border-radius: var(--r-ctl); background: var(--warn-bg); color: var(--ink); font-size: var(--fs-md); line-height: var(--lh-body); }
 .mac-guide-warn > svg { flex: none; color: var(--warn-ink); margin-top: 2px; }

@@ -132,14 +132,14 @@ test('비밀번호 재설정 첫 화면: 새 기기 로그인 안내 문구, 메
   assert.match(src, /if \(mode === 'admin'\) \{[^]*?<h1>\{t\('auth\.recovery\.title'\)\}<\/h1>[^]*?auth\.toLogin/);
 });
 
-test('앱 정보: 카드 없는 앱 아이콘 머리, 이 앱이 지키는 것은 폰에 두는 것 → 링크 → 채널 내용', async () => {
+test('앱 정보: 카드 없는 앱 아이콘 머리, 줄은 버전 → 고객 지원 → 개인정보처리방침 → 이용약관만', async () => {
   await withServer(async (server) => {
     const { AboutPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
     const html = renderToStaticMarkup(React.createElement(AboutPage, { onBack: noop }));
     assert.match(html, /<div class="about-hero"><span class="m-brand sm">/);
-    assert.doesNotMatch(html, /about-card|kv-row/);
-    const order = ['폰에 두는 것', '링크', '채널 내용', '고객 지원'].map((t) => html.indexOf(`<span class="nav-title">${t}</span>`));
-    assert.ok(order.every((i) => i > 0) && order.every((i, k) => k === 0 || order[k - 1] < i), '줄 순서');
+    assert.doesNotMatch(html, /about-card|kv-row|폰에 두는 것|고객 지원 이메일/);
+    const titles = [...html.matchAll(/<span class="nav-title">([^<]+)<\/span>/g)].map((m) => m[1]);
+    assert.deepEqual(titles, ['버전', '고객 지원', '개인정보처리방침', '이용약관']);
   });
 });
 
@@ -241,14 +241,13 @@ test('방 안 검색(글라스 시안 제안): 아래 시트 대신 위쪽 검�
   assert.match(read('src/ui/RoomScreen.jsx'), /roomTitle=\{threadId \? '' : title\}/);
 });
 
-test('설정(글라스 시안): 프로필은 따로 큰 카드, 다른 계정 묶음에 다시 로그인 배지, 로그아웃 확인은 Mac 확인 창 틀([취소] [로그아웃]), 묶음은 유리 카드와 색 타일', () => {
+test('설정(글라스 시안): 프로필은 따로 큰 카드, 다른 계정 묶음에 다시 로그인 배지, 로그아웃 확인은 Mac 확인 창 틀([취소] [로그아웃]), 묶음은 유리 카드와 흑백 아이콘', () => {
   const src = read('src/ui/Me.jsx');
-  // 계정 추가·바꾸기는 로그아웃 바로 위(U-073)
-  assert.match(src, /<Section className="accounts-section">\n        <AccountSwitch key=\{accountsKey\} room=\{room\} toast=\{toast\} \/>\n      <\/Section>\n      <Section className="logout-section"/);
+  // 계정 추가·바꾸기와 로그아웃은 맨 아래 한 묶음(U-073, B8)
+  assert.match(src, /<Section className="accounts-section">\n        <AccountSwitch key=\{accountsKey\} room=\{room\} toast=\{toast\} \/>\n        <NavRow title=\{t\('account\.signOut'\)\} danger onClick=\{\(\) => setOut\(true\)\} \/>\n      <\/Section>/);
   assert.match(src, /expired\[a\.key\] \? <span className="chip warn">\{t\('mobile\.auth\.relogin'\)\}<\/span>/);
   assert.match(src, /<ConfirmSheet open=\{out\} onClose=\{\(\) => setOut\(false\)\} title=\{t\('mobile\.me\.logoutAsk'\)\} note=\{t\('mobile\.me\.logoutNote'\)\}\s*confirm=\{t\('account\.signOut'\)\}/, '로그아웃 확인은 Mac 확인 창 틀: [취소] [로그아웃](빨강 채움)');
   const css = read('src/ui/settingsm.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.doesNotMatch(css, /\.nav-icon\.t0, \.nav-icon\.t1[^}]*--tb: var\(--chip\)/, '아이콘 칸은 색 타일(무채색으로 덮지 않음)');
   assert.match(css, /\.section-body \{[^}]*var\(--glass-strong\)/);
   assert.match(read('src/mobile.css'), /\.sheet-note\.confirm-note \{[^}]*text-align: left;/, '묻기 설명은 왼쪽 맞춤');
   assert.equal(ko('mobile.me.previewName'), '가나다 팀', '견본 팀 이름(P-28)');

@@ -107,7 +107,8 @@ test('PX-014·PX-015·PX-016·PX-018: 한도 이름 열 고정, 채널 정보 �
   assert.doesNotMatch(rd, /HelpFold|mobile\.details\.botHelp/);
   assert.doesNotMatch(read('src/ui/roomDetails.css'), /\.room-details-bot\b/);
   assert.match(read('src/ui/search.css'), /\.room-find \.ms-cancel \{ color: var\(--ink\); \}/);
-  assert.match(read('src/ui/reportsBlocks.css'), /\.rep-open \{[^}]*color: var\(--accent-ink\);[^}]*font-weight: 500;/);
+  // 신고 카드는 파란 '자세히' 글 대신 카드 전체 누르기(꺾쇠만, B8)
+  assert.doesNotMatch(read('src/ui/reportsBlocks.css'), /\.rep-open\b/);
   assert.match(read('src/mobile.css'), /\.state-card \{[^}]*margin: 1rem var\(--gut\) 12px;/);
 });
 
@@ -155,7 +156,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   const me = read('src/ui/Me.jsx');
   assert.match(me, /const ISO_TONE = \{ ok: 'ok', stale: 'warn', failed: 'bad' \};/, 'PX-035');
   assert.match(me, /t\('mobile\.me\.isoNotInstalled'\)/);
-  assert.equal((me.match(/className="page-actions-hint"/g) || []).length, 3, 'PX-036');
+  assert.equal((me.match(/className="page-actions-hint"/g) || []).length, 0, 'PX-036 → B8: 바꾼 것이 없으면 단추만 흐리게(까닭 줄 없음)');
   assert.equal(ko('mobile.search.ex1'), '이번 주 배포 일정 알려 줘', 'PX-038');
   assert.match(read('src/ui/AiSteps.jsx'), /think-title">\{`· \$\{p\.title\}`\}/, 'PX-039');
   const auth = read('src/ui/Auth.jsx');
@@ -213,7 +214,7 @@ test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 �
 
 test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 신청(사용자 관리 줄의 숫자 배지 → 사용자 관리의 가입 신청 묶음으로, D9)', () => {
   const me = read('src/ui/Me.jsx');
-  assert.match(me, /room\?\.remote \|\| user\.isAdmin \? <NavRow icon="Sparkle" tone="t3" title=\{t\('settings\.nav\.rules'\)\} onClick=\{\(\) => onGo\('settings\.rules'\)\} \/>/);
+  assert.match(me, /room\?\.remote \|\| user\.isAdmin \? <NavRow icon="Sparkle" tone="mono" title=\{t\('settings\.nav\.rules'\)\} onClick=\{\(\) => onGo\('settings\.rules'\)\} \/>/);
   // U-076: 가입 승인 줄은 따로 두지 않고 사용자 관리 줄 배지로(Mac 과 같은 입구 하나)
   assert.doesNotMatch(me, /title=\{t\('nav\.rail\.approvals'\)\}/);
   assert.match(me, /badge=\{\(user\.isAdmin \? waiting : 0\) \+ \(orgAdmin \? orgWaiting : 0\)\} onClick=\{\(\) => onGo\('settings\.users', waiting \|\| orgWaiting \? \{ focus: 'pending' \} : undefined\)\}/);

@@ -22,9 +22,10 @@
 .screen:not(.tab-screen) .profile-hero { padding-top: 0; margin-top: 4px; }
 .screen:not(.tab-screen) .account-card .form-card { gap: 8px; }
 
-/* 내 기기: 아이콘 칸은 네모, [끝내기]는 회색으로 채운 단추 */
+/* 내 기기: 아이콘 칸은 네모 */
 .device-row .kind-icon { border-radius: var(--r-md); }
 .device-row + .device-row { border-top: .5px solid var(--line-soft); }
+.device-row.tap { font: inherit; } /* 다른 기기 줄은 줄 전체가 단추(누르면 동작 시트) */
 /* 시트 아래 단추 줄(Mac 확인 창의 .modal-foot 자리): 두 단추를 반씩, 누르는 칸 크게. .stack 은 한 줄에 하나씩 */
 .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); padding: var(--sp-1) var(--sp-4) var(--sp-2); }
 .sheet-actions.stack { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }

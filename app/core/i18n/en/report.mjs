@@ -46,7 +46,6 @@ export default {
     messageReport: 'Message report',
     userReport: 'User report',
     check: 'Review report {id}',
-    checkShort: 'Details',
     expires: 'will be cleared after this date',
     loading: 'Loading',
     more: 'Show older reports',

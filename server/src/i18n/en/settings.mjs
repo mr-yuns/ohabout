@@ -37,7 +37,6 @@ export default {
     desc: (p, h) => `It uses the ${h.plural(p.n, { one: '# component', other: '# components' })} below, each under its own license.`,
   },
   about: {
-    support: 'Support email',
     checkFailed: "Couldn't check for a new version.",
     checking: 'Checking',
     latest: "You're up to date",

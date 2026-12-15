@@ -25,7 +25,11 @@ test('설정 › 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록(
     const user = { id: 3, name: '박밥', email: 'a@b.c', features: { personalBot: true } };
     const html = renderToStaticMarkup(React.createElement(BotPage, { room: { api: async () => ({}) }, user, shared: { bot: { others: 'off' }, gameReferee: { allow: true } }, onShared: noop, toast: noop, onBack: noop }));
     assert.match(html, /별칭/);
-    assert.match(html, /기본 이름은 ‘박밥님의 봇’이에요/);
+    // 별칭은 줄 하나(→ 고치는 화면). 기본 이름 안내는 그 화면에서
+    const { BotAliasPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
+    const alias = renderToStaticMarkup(React.createElement(BotAliasPage, { room: { api: async () => ({}) }, user, toast: noop, onBack: noop }));
+    assert.match(alias, /기본 이름은 ‘박밥님의 봇’이에요/);
+    assert.match(alias, /<button type="button" class="bar-save" disabled="" aria-busy="false">저장<\/button>/);
     assert.match(html, /다른 사람이 내 봇 부르기<\/span>[\s\S]*?role="switch"(?:(?!checked)[^>])*>/, '공유 설정 bot.others 가 off 면 꺼짐');
     assert.match(html, /사용 기록/);
     const legacy = renderToStaticMarkup(React.createElement(BotPage, { room: { api: async () => ({}) }, user: { ...user, features: {} }, shared: { gameReferee: { allow: false } }, onShared: noop, toast: noop, onBack: noop }));
