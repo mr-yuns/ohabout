@@ -1,26 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BusyButton, Icon } from '../ui.jsx';
-import PullRefresh from '../components/PullRefresh.jsx';
-import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { connLine, providerIcon } from '../lib/serviceBots.js';
 import { connStatusOf } from '../lib/svcText.js';
-import { GithubMineRows, GithubServerRow, useGithubConnect } from '../components/ServiceBotGithub.jsx';
-import { GitlabMineRows, useGitlab } from '../components/ServiceBotGitlab.jsx';
-import { JiraMineRows, useJira } from '../components/ServiceBotJira.jsx';
-import { SlackMineRows, useSlack } from '../components/ServiceBotSlack.jsx';
-import { GoogleMineRows, useGoogle } from '../components/ServiceBotGoogle.jsx';
+import { GithubMineRows, GithubServerRow, useGithubConnect } from './ServiceBotGithub.jsx';
+import { GitlabMineRows, useGitlab } from './ServiceBotGitlab.jsx';
+import { JiraMineRows, useJira } from './ServiceBotJira.jsx';
+import { SlackMineRows, useSlack } from './ServiceBotSlack.jsx';
+import { GoogleMineRows, useGoogle } from './ServiceBotGoogle.jsx';
 
-// 설정 › 연결(서비스 봇 설계안 7.9, 목업 40, PR 8 틀). 세 묶음:
-//   이 서버(관리자)  서버 공개 주소(바깥에서 닿는지 [다시 확인])와 서버 연결(GitHub 앱 같은 scope server). 관리자가 아니면 이 묶음을 보이지 않아요(손볼 수 없는 서버 정보라서)
-//   내 연결          사람 단위 연결(GitLab 인스턴스·Jira 사이트·Slack 워크스페이스 토큰 등). 한 번 이으면 봇에서는 [켜기]만, [끊기]는 그 연결을 쓰는 트리거를 멈춤
-//   내 외부 계정     다른 사람의 봇이 나를 알아보는 이름(ext_identities). 로그인·이메일로 이은 것과, 손으로 잇는 공급자의 [잇기]
-// GitLab·Jira(PR 10): 내 연결에 주소·토큰 넣기 창·[토큰 바꾸기]·[끊기]·GitLab 계정 잇기(ServiceBotGitlab.jsx·ServiceBotJira.jsx).
-// Google(PR 12): 이 Mac 의 Google 줄(키체인 토큰·테스트 모드·[다시 연결]·[끊기]·OAuth 클라이언트 [바꾸기]·처음 연결 마법사), 다른 Mac 의 Google 연결은 보기만(ServiceBotGoogle.jsx).
-// 연결 만들기(OAuth·토큰 붙여 넣기)는 공급자 PR 이 이 자리에 단추를 더해요. GitHub(PR 9): 이 서버의 앱 줄·만들기 창, 내 연결의 설치·계정 잇기(ServiceBotGithub.jsx). 서버가 꽂은 공급자 목록(providers)으로 무엇을 쓸 수 있는지 보여요.
+// 서비스 봇 외부 연결(서비스 봇 설계안 7.9, PR 8 틀). 자리가 둘이에요(r3 D6, 2026-12-15):
+//   서버 연결(관리자)   설정 › 회사와 관리 › 서버 연결: 서버 공개 주소(바깥에서 닿는지)와 서버 연결(GitHub 앱 같은 scope server). 관리자(data.admin)에게만 보여요
+//   내 계정 연결        서비스 봇 › 설정 › 연결 묶음의 [내 계정 연결]: 사람 단위 연결(GitLab 인스턴스·Jira 사이트·Slack 워크스페이스·Google 등)과
+//                       내 외부 계정(다른 사람의 봇이 나를 알아보는 이름, ext_identities). 한 번 이으면 봇에서는 [켜기]만, [끊기]는 그 연결을 쓰는 트리거를 멈춤
+// 공급자 줄은 공급자 파일(ServiceBotGithub·Gitlab·Jira·Slack·Google.jsx)이 그려요. 서버가 꽂은 공급자 목록(providers)으로 무엇을 쓸 수 있는지 보여요.
 
-/** 설정 › 연결 자료(GET /api/svc-connect). 설정 왼쪽 메뉴의 배지(손볼 연결 수)도 여기서. enabled: features.svcBotConnectors */
+const NEEDS_FIX = ['relogin', 'admin', 'expiring'];
+
+/** 외부 연결 자료(GET /api/svc-connect)와 손볼 연결 수. enabled: features.svcBotConnectors */
 export function useSvcConnect(enabled) {
   const { t } = useT();
   const [data, setData] = useState(null);
@@ -39,9 +37,10 @@ export function useSvcConnect(enabled) {
     if (!enabled) return undefined;
     return window.room.onEvent?.((msg) => { if (msg?.type === 'svc.connections' || msg?.type === 'svc.changed') void load(); });
   }, [enabled, load]);
-  const needs = (data?.mine || []).concat(data?.serverConnections || []).filter((c) => ['relogin', 'admin', 'expiring'].includes(c.status)).length
-    + (data?.admin && data?.server && !data.server.usable ? 1 : 0);
-  return { data, error, load, fetchData, needs };
+  const fix = (list) => (list || []).filter((c) => NEEDS_FIX.includes(c.status)).length;
+  // 손볼 연결 수: 서버 쪽은 설정 › 서버 연결 메뉴 표시, 내 연결은 봇 연결 묶음의 [내 계정 연결] 표시
+  const needsServer = data?.admin ? fix(data.serverConnections) + (data.server && !data.server.usable ? 1 : 0) : 0;
+  return { data, error, load, fetchData, needsServer, needsMine: fix(data?.mine) };
 }
 
 function Chip({ status }) {
@@ -54,7 +53,7 @@ function ConnRow({ c, canDrop, onDrop }) {
   const [sure, setSure] = useState(false);
   const G = Icon[providerIcon(c.provider)] || Icon.Plug;
   return (
-    <div className={`conn-row${['relogin', 'admin', 'expiring'].includes(c.status) ? ` ${connStatusOf(c.status).tone}` : ''}`} data-conn={c.id}>
+    <div className={`conn-row${NEEDS_FIX.includes(c.status) ? ` ${connStatusOf(c.status).tone}` : ''}`} data-conn={c.id}>
       <span className="conn-icon" aria-hidden="true"><G size={17} /></span>
       <div className="conn-text">
         <b>{c.providerLabel}{c.label ? ` · ${c.label}` : ''}</b>
@@ -76,35 +75,80 @@ const serverNameOf = (url) => { try { const parts = new URL(url).hostname.split(
 const PLAIN_URL_PROBLEM = { empty: 'settings.connections.plainEmpty', notHttps: 'settings.connections.plainNotHttps' };
 export const plainUrlProblem = (srv, t) => (PLAIN_URL_PROBLEM[srv?.problemCode] ? t(PLAIN_URL_PROBLEM[srv.problemCode]) : srv?.problem || '');
 
-export default function SettingsConnections({ conn, onToast }) {
+/** 설정 › 회사와 관리 › 서버(앱 관리자) 안의 서버 연결 묶음: 서버 공개 주소와 서버 단위 연결. 서버가 관리자로 보지 않으면 그리지 않아요 */
+export function ServerConnSection({ conn, onToast, refreshRef = null }) {
   const { t } = useT();
   const { data, error, load, fetchData } = conn;
+  const hasGithub = (data?.providers || []).some((p) => p.id === 'github');
+  const gh = useGithubConnect(!!data && hasGithub);
+  // 서버 탭을 위로 당기면(또는 F5·⌘R) 서버 상태와 함께: 서버 공개 주소를 다시 확인하고 연결 목록·GitHub 앱 줄을 다시 읽어요([다시 확인] 단추 대신).
+  const refresh = async () => {
+    await window.room.api('POST', '/api/svc-connect/server/check', {});
+    await fetchData();
+    if (hasGithub) await gh.load?.();
+  };
+  if (refreshRef) refreshRef.current = refresh;
+  useScreenFail(!data && error ? error : '', load); // 처음 못 불러옴: 앱 맨 위 안내 띠(↻)
+  const title = <h3>{t('settings.server.conn')}</h3>;
+  if (!data) return <div className="set-group">{title}<p className="set-sub">{error ? t('misc.notice.notLoaded') : t('common.loading')}</p></div>;
+  if (!data.admin) return null;
+  const srv = data.server || {};
+  const serverProviders = (data.providers || []).filter((p) => p.scope === 'server');
+  const serverConns = data.serverConnections || [];
+  const drop = async (c) => {
+    try { await window.room.api('DELETE', `/api/svc-connect/connections/${c.id}`); onToast(t('settings.connections.dropped', { provider: c.providerLabel })); await load(); } catch (e) { onToast(e.message, null, 'error'); }
+  };
+  // 쓸 수 없는 까닭은 줄 오른쪽 한 줄로(빨간 상자 없이, r3 D6)
+  const reach = srv.reachable === true && srv.https ? { tone: 'ok', text: t('settings.connections.reachable') }
+    : srv.problem ? { tone: 'bad', text: plainUrlProblem(srv, t) } : { tone: '', text: t('settings.connections.notChecked') };
+  return (
+    <div className="set-group">
+      {title}
+      <div className="conn-card">
+        <div className="conn-row">
+          <span className="conn-icon gray" aria-hidden="true"><Icon.Link size={16} /></span>
+          <div className="conn-text">
+            <b>{t('settings.connections.publicUrl')}</b>
+            <small>{srv.publicUrl ? <code>{srv.publicUrl}</code> : <span className="conn-none">{t('settings.connections.empty')}</span>} · {t('settings.connections.publicUrlSub')}</small>
+          </div>
+          <span className={`conn-reach ${reach.tone}`} role={reach.tone === 'bad' ? 'status' : undefined}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : reach.tone === 'bad' ? <Icon.Info size={13} /> : null}{reach.text}</span>
+        </div>
+        {hasGithub && <GithubServerRow gh={gh} serverName={serverNameOf(srv.publicUrl)} usable={!!srv.usable} onToast={onToast}
+          onDrop={() => { const c = serverConns.find((x) => x.provider === 'github'); return c ? drop(c).then(gh.load) : null; }} />}
+        {serverConns.filter((c) => !(hasGithub && c.provider === 'github')).map((c) => <ConnRow key={c.id} c={c} canDrop onDrop={() => drop(c)} />)}
+        {!hasGithub && !serverConns.length && (
+          <div className="conn-row empty">
+            <span className="conn-icon gray" aria-hidden="true"><Icon.Server size={16} /></span>
+            <div className="conn-text"><b>{t('settings.connections.noServerConn')}</b><small>{serverProviders.length ? t('settings.connections.serverCan', { list: serverProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.serverNone')}</small></div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 서비스 봇 › 설정 › 연결 › [내 계정 연결]: 내 연결과 내 외부 계정(사람 단위라 어느 봇에서 열어도 같아요) */
+export default function SvcAccounts({ conn, onToast }) {
+  const { t } = useT();
+  const { data, error, load } = conn;
   const [adding, setAdding] = useState(null); // 손으로 잇는 공급자 id
   const [extId, setExtId] = useState('');
   const [label, setLabel] = useState('');
-  const hasGithub = (data?.providers || []).some((p) => p.id === 'github');
+  const has = (id) => (data?.providers || []).some((p) => p.id === id);
+  const hasGithub = has('github');
+  const hasGitlab = has('gitlab');
+  const hasJira = has('jira');
+  const hasSlack = has('slack');
+  const hasGoogle = has('google');
   const gh = useGithubConnect(!!data && hasGithub);
-  const hasGitlab = (data?.providers || []).some((p) => p.id === 'gitlab');
-  const hasJira = (data?.providers || []).some((p) => p.id === 'jira');
   const gl = useGitlab(!!data && hasGitlab);
-  const hasSlack = (data?.providers || []).some((p) => p.id === 'slack');
   const jr = useJira(!!data && hasJira);
   const sl = useSlack(!!data && hasSlack);
-  const hasGoogle = (data?.providers || []).some((p) => p.id === 'google');
   const gg = useGoogle(!!data && hasGoogle);
-  // 위로 당겨(또는 F5·⌘R) 새로 고침: 관리자면 서버 공개 주소도 다시 확인하고, 연결 목록·공급자 줄을 다시 읽어요([다시 확인] 단추 대신).
-  const pull = usePullRefresh(async () => {
-    if (data?.admin) await window.room.api('POST', '/api/svc-connect/server/check', {});
-    await fetchData();
-    await Promise.all([hasGithub && gh.load?.(), hasGitlab && gl.load?.(), hasJira && jr.load?.(), hasSlack && sl.load?.()].filter(Boolean));
-  });
   const own = (c) => (c.provider === 'gitlab' && !!gl.data) || (c.provider === 'jira' && !!jr.data) || (c.provider === 'slack' && !!sl.data) || (c.provider === 'google' && !!gg.st); // 공급자 자료를 받으면 공급자 줄이 따로 그려요
-  useScreenFail(!data && error ? error : '', load); // 처음 못 불러옴: 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻)
-  if (!data) return <><PullRefresh pull={pull} /><h2>{t('settings.nav.connections')}</h2><p className="set-sub">{error ? t('misc.notice.notLoaded') : t('common.loading')}</p></>;
-  const srv = data.server || {};
+  if (!data) return <p className="svc-mut" role="status">{error ? t('misc.notice.notLoaded') : t('common.loading')}</p>;
   const providers = data.providers || [];
   const userProviders = providers.filter((p) => p.scope === 'user');
-  const serverProviders = providers.filter((p) => p.scope === 'server');
   const manual = providers.filter((p) => p.identity === 'manual');
   const label0 = (id) => providers.find((p) => p.id === id)?.label || id;
   const drop = async (c, refresh = null) => {
@@ -121,45 +165,12 @@ export default function SettingsConnections({ conn, onToast }) {
       await load();
     } catch (e) { onToast(e.message, null, 'error'); }
   };
-  const reach = srv.reachable === true && srv.https ? { tone: 'ok', text: t('settings.connections.reachable') }
-    : srv.problem ? { tone: 'bad', text: plainUrlProblem(srv, t) } : { tone: '', text: t('settings.connections.notChecked') };
-  // 아무 연결도 없으면 빈 상자 셋(서버 연결·내 연결·외부 계정) 대신 한 덩어리(소유자 결정 MX-P10, 폰 연결 화면도 같게)
-  const noServer = !data.admin || (!hasGithub && !(data.serverConnections || []).length);
+  // 아무 연결도 없으면 빈 상자 둘(내 연결·외부 계정) 대신 한 덩어리(소유자 결정 MX-P10)
   const noMine = !(data.mine || []).length && !(hasGithub && gh.data?.app) && !(hasGitlab && gl.data) && !(hasJira && jr.data) && !(hasSlack && sl.data) && !(hasGoogle && gg.st);
   const noIds = !(data.identities || []).length;
-  const allEmpty = noServer && noMine && noIds;
+  const allEmpty = noMine && noIds;
   return (
-    <>
-      <PullRefresh pull={pull} />
-      <h2>{t('settings.nav.connections')}</h2>
-      <p className="set-sub">{t('settings.connections.sub')}</p>
-
-      {data.admin && <>
-      <h3 className="conn-h">{t('settings.connections.thisServer')}<span className="conn-admin"><Icon.Shield size={11} />{t('settings.connections.admin')}</span></h3>
-      <p className="set-desc">{t('settings.adminOnlyNote')}</p>
-      <div className="conn-card">
-        {/* 쓸 수 없는 까닭은 카드 위 띠 한 곳에만(MX-022: 같은 말이 줄 아래와 오른쪽에 두 번, 좁은 칸에서 '(비어 있음)'이 꺾였음) */}
-        {reach.tone === 'bad' && <div className="conn-band bad" role="status"><Icon.Info size={14} /><span><b>{reach.text}</b> {t('settings.connections.unreachable')}</span></div>}
-        <div className="conn-row">
-          <span className="conn-icon gray" aria-hidden="true"><Icon.Link size={16} /></span>
-          <div className="conn-text">
-            <b>{t('settings.connections.publicUrl')}</b>
-            <small>{srv.publicUrl ? <code>{srv.publicUrl}</code> : <span className="conn-none">{t('settings.connections.empty')}</span>} · {t('settings.connections.publicUrlSub')}</small>
-          </div>
-          {reach.tone !== 'bad' && <span className={`conn-reach ${reach.tone}`}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : null}{reach.text}</span>}
-        </div>
-        {data.admin && hasGithub && <GithubServerRow gh={gh} serverName={serverNameOf(srv.publicUrl)} usable={!!srv.usable} onToast={onToast}
-          onDrop={() => { const c = (data.serverConnections || []).find((x) => x.provider === 'github'); return c ? drop(c).then(gh.load) : null; }} />}
-        {data.admin && (data.serverConnections || []).filter((c) => !(hasGithub && c.provider === 'github')).map((c) => <ConnRow key={c.id} c={c} canDrop onDrop={() => drop(c)} />)}
-        {data.admin && !allEmpty && !hasGithub && !(data.serverConnections || []).length && (
-          <div className="conn-row empty">
-            <span className="conn-icon gray" aria-hidden="true"><Icon.Server size={16} /></span>
-            <div className="conn-text"><b>{t('settings.connections.noServerConn')}</b><small>{serverProviders.length ? t('settings.connections.serverCan', { list: serverProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.serverNone')}</small></div>
-          </div>
-        )}
-      </div>
-      </>}
-
+    <div className="svc-accounts">
       <h3 className="conn-h">{t('settings.connections.mine')}</h3>
       <p className="set-desc">{t('settings.connections.mineDesc')}</p>
       <div className="conn-card">
@@ -172,9 +183,7 @@ export default function SettingsConnections({ conn, onToast }) {
         {noMine && (
           <div className="conn-row empty">
             <span className="conn-icon gray" aria-hidden="true"><Icon.Plug size={16} /></span>
-            <div className="conn-text"><b>{allEmpty ? t('settings.connections.noneYet') : t('settings.connections.noMine')}</b><small>{userProviders.length ? t('settings.connections.userCan', { list: userProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.userNone')}</small>
-              {allEmpty && data.admin && <small>{serverProviders.length ? t('settings.connections.serverCan', { list: serverProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.serverNone')}</small>}
-              {allEmpty && !manual.length && <small>{t('settings.connections.noIds')}</small>}</div>
+            <div className="conn-text"><b>{allEmpty ? t('settings.connections.noneYet') : t('settings.connections.noMine')}</b><small>{userProviders.length ? t('settings.connections.userCan', { list: userProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.userNone')}</small></div>
           </div>
         )}
       </div>
@@ -207,6 +216,6 @@ export default function SettingsConnections({ conn, onToast }) {
       </div>
       </>}
       <p className="conn-foot"><Icon.Lock size={12} />{t('settings.connections.foot')}</p>
-    </>
+    </div>
   );
 }

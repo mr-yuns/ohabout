@@ -306,7 +306,7 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
  * @param {{ botId:number|null, tab:string }} p.view 지금 보는 봇과 탭 @param {(v:object) => void} p.onView
  * @param {(id:number) => string} p.roomTitle @param {Array} p.rooms 내 방 목록(결과 올릴 곳 고르기)
  */
-export default function ServiceBots({ svc, user, view, onView, rooms = [], roomTitle, listHidden = false, listResize = null, onOpenRoom, onToast, onOpenSettings = () => {}, strips = null }) {
+export default function ServiceBots({ svc, user, view, onView, rooms = [], roomTitle, listHidden = false, listResize = null, onOpenRoom, onToast, strips = null }) {
   const { t } = useT();
   const toast = onToast || (() => {});
   const [create, setCreate] = useState(null); // { template? }
@@ -330,7 +330,7 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
     const to = tabTarget(t, extra.section);
     onView({ botId: bot.id, tab: to.tab, ...extra, ...(to.section ? { section: to.section, jump: Date.now() } : {}) });
   };
-  const common = { svc, rooms, roomTitle, onToast: toast, onOpenRoom, user, onOpenSettings, view };
+  const common = { svc, rooms, roomTitle, onToast: toast, onOpenRoom, user, view };
   return (
     <>
       <BotList svc={svc} sel={bot?.id ?? null} onSel={(id, t = 'home', extra = {}) => onView({ botId: id, tab: t, ...extra })} onCreate={() => setCreate({})}

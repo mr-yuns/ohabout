@@ -18,7 +18,7 @@ fs.writeFileSync(entry, [
   `export { default as WhatsNewDialog } from ${JSON.stringify(src('dialogs/WhatsNewDialog.jsx'))};`,
   `export { default as DeleteAccount } from ${JSON.stringify(src('dialogs/AccountDelete.jsx'))};`,
   `export { default as Settings } from ${JSON.stringify(src('dialogs/Settings.jsx'))};`,
-  `export { default as SettingsConnections } from ${JSON.stringify(src('dialogs/SettingsConnections.jsx'))};`,
+  `export { default as SvcAccounts, ServerConnSection } from ${JSON.stringify(src('components/SvcAccounts.jsx'))};`,
   `export { AiDefaultRows } from ${JSON.stringify(src('dialogs/AiDefaults.jsx'))};`,
   `export { default as ProfileDialog } from ${JSON.stringify(src('dialogs/ProfileDialog.jsx'))};`,
   `export { default as SessionSwitcher } from ${JSON.stringify(src('dialogs/SessionSwitcher.jsx'))};`,
@@ -120,13 +120,16 @@ for (const tab of ['account', 'bot', 'appearance']) {
 }
 
 const connData = { admin: true, server: { reachable: true, https: true }, providers: [], connections: [{ id: 'c1', provider: 'github', providerLabel: 'GitHub', label: 'octo', scope: 'user' }], identities: [] };
-test('설정 연결 창(관리자, 자료 있음): 관리자 안내는 옛 글(마침표 있음) 그대로, 영어는 한글 없음', () => {
+test('설정 › 서버 탭의 서버 연결·서비스 봇 내 계정 연결(자료 있음): 영어는 한글 없음', () => {
   const props = { conn: { data: connData, error: '', load() {} }, onToast() {} };
-  const ko = draw('ko', m.SettingsConnections, props);
-  assert.match(ko, /<p class="set-desc">관리자에게만 보여요\.<\/p>/);
-  const en = draw('en', m.SettingsConnections, props);
-  assert.match(en, /<p class="set-desc">Only admins can see this\.<\/p>/);
-  noHangul(strip(en), 'connections en');
+  assert.match(draw('ko', m.ServerConnSection, props), /<h3>서버 연결<\/h3>/);
+  const en = draw('en', m.ServerConnSection, props);
+  assert.match(en, /<h3>Server connections<\/h3>/);
+  noHangul(strip(en), 'server connections en');
+  assert.match(draw('ko', m.SvcAccounts, props), /내 연결/);
+  const acc = draw('en', m.SvcAccounts, props);
+  assert.match(acc, /My connections/);
+  noHangul(strip(acc), 'account connections en');
 });
 
 test('AI 기본값 줄·프로필 창: 자료가 있는 줄이 영어로 그려짐', () => {

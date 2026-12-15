@@ -48,5 +48,4 @@ test('설정 봇 탭: 사전의 한국어 글이 core/botName.mjs 상수와 같�
   const L = b.ISOLATION_LABEL;
   eq('settings.isolation.stateOk', L.ok); eq('settings.isolation.stateStale', L.stale); eq('settings.isolation.stateFailed', L.failed);
   eq('settings.isolation.stateUnknown', L.unknown); eq('settings.isolation.stateChecking', L.checking);
-  eq('settings.adminOnlyNote', '관리자에게만 보여요.');
 });

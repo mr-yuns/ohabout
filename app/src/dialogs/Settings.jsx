@@ -1,7 +1,7 @@
 import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
-import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
+import { ServerConnSection, useSvcConnect } from '../components/SvcAccounts.jsx';
 import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
@@ -1323,7 +1323,8 @@ function Appearance({ prefs, onPrefs, user }) {
 
 // 설정 › 서버(앱 관리자): 서버 상태(/api/admin/health: 암호화 여부, 서버 경고, 마지막 DB 사본 날짜)와 감사 기록(서버 관리자가 한 일).
 // 예전에는 사용자 관리 맨 아래에 있었어요(사람과 관계없는 것이라 따로 한 페이지로).
-function ServerPage({ serverUrl }) {
+// conn: 서비스 봇 외부 연결을 켠 서버면 서버 공개 주소·서버 연결 묶음(ServerConnSection)도 여기 한 페이지에. 당겨 새로 고치면 함께 다시 읽어요.
+function ServerPage({ serverUrl, conn = null, onToast }) {
   const { t } = useT();
   const [info, setInfo] = useState(null);
   const [audit, setAudit] = useState(null); // 감사 기록(최근 것부터)
@@ -1337,8 +1338,9 @@ function ServerPage({ serverUrl }) {
     setAudit(a.entries);
   }, []);
   useEffect(() => { load().catch(() => setAudit((cur) => cur || [])); }, [load, serverUrl]);
-  // 위로 당겨 새로 고침(앱 공통): 서버 상태와 감사 기록을 다시 읽어요. 실패는 앱 맨 위 안내 띠로.
-  const pull = usePullRefresh(load);
+  const connRefresh = useRef(null); // ServerConnSection 이 넣는 새로 고침(서버 공개 주소 다시 확인·연결 다시 읽기)
+  // 위로 당겨 새로 고침(앱 공통): 서버 상태·서버 연결·감사 기록을 다시 읽어요. 실패는 앱 맨 위 안내 띠로.
+  const pull = usePullRefresh(() => Promise.all([load(), connRefresh.current?.()]));
   const warnings = Array.isArray(info?.warnings) ? info.warnings.filter((w) => w && w.message) : [];
   return (
     <>
@@ -1361,6 +1363,7 @@ function ServerPage({ serverUrl }) {
           )}
         </div>
       )}
+      {conn && <ServerConnSection conn={conn} onToast={onToast} refreshRef={connRefresh} />}
       {audit && (
         <div className="user-group audit-log">
           <div className="mini-label set-title">{t('settings.users.audit')}{audit.length > 0 && <span>{t('settings.users.auditRecent', { n: audit.length })}</span>}</div>
@@ -2145,14 +2148,14 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     if (user.moderationReports === true) window.room.api('GET', '/api/admin/reports?status=new').then((r) => { if (live) setAdminNew((c) => ({ ...c, moderation: (r.items || []).length })); }).catch(() => {});
     return () => { live = false; };
   }, [user.isAdmin, user.moderationReports, tab === 'feedback' || tab === 'moderation']); // eslint-disable-line react-hooks/exhaustive-deps
-  // 설정 › 연결(서비스 봇 외부 연결, PR 8): 서버가 외부 연결을 켠 계정만. 손볼 연결 수는 왼쪽 메뉴 배지로
+  // 서비스 봇 외부 연결의 관리자 몫(서버 공개 주소·서버 연결)은 회사와 관리 › 서버 탭의 한 묶음이에요: 서버가 외부 연결을 켰고 서버가 관리자로 본 계정만. 손볼 연결 수는 왼쪽 메뉴 표시로.
+  // 내 연결·내 외부 계정은 서비스 봇 › 설정 › 연결의 [내 계정 연결]에 있어요(r3 D6).
   const connOn = user?.features?.svcBotConnectors === true;
-  const conn = useSvcConnect(connOn);
-  useEffect(() => { if (tab === 'connections' && !connOn) setTab('account'); }, [tab, connOn]);
+  const conn = useSvcConnect(connOn && user.isAdmin === true);
+  const serverConnOn = connOn && conn.data?.admin === true;
   // 왼쪽 메뉴: 묶음(개인·AI·회사와 관리·개인정보와 안전·정보)별로 나누고, 검색은 탭 이름과 그 탭의 항목 이름(keys)에서 찾습니다.
   const tabs = [
     { id: 'account', group: 'personal', label: t('settings.nav.account'), icon: <Icon.Person size={16} />, keys: t('settings.keys.account') },
-    ...(connOn ? [{ id: 'connections', group: 'personal', label: t('settings.nav.connections'), icon: <Icon.Link size={16} />, keys: t('settings.keys.connections') }] : []),
     { id: 'notify', group: 'personal', label: t('settings.nav.notify'), icon: <Icon.Bell size={16} />, keys: t('settings.keys.notify') },
     { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance') },
     { id: 'language', group: 'personal', label: t('settings.nav.language'), icon: <Icon.Globe size={16} />, keys: t('settings.keys.language', { language: languageKeys() }) },
@@ -2200,7 +2203,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div key={g} className="set-nav-group" role="group" aria-label={groupLabel[g]}>
             <div className="set-nav-title">{groupLabel[g]}</div>
             {shownTabs.filter((tb) => tb.group === g).map((tb) => (
-              <button key={tb.id} data-tab={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => pickTab(tb.id)}>{tb.icon}{tb.label}{tb.id === 'users' && <CountBadge n={(user.isAdmin ? pendingUsers : 0) + (orgAdmin ? orgPending : 0)} />}{tb.id === 'feedback' && <CountBadge n={adminNew.feedback} />}{tb.id === 'moderation' && <CountBadge n={adminNew.moderation} />}{tb.id === 'connections' && conn.needs > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needs })} title={t('settings.nav.connNeeds', { n: conn.needs })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
+              <button key={tb.id} data-tab={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => pickTab(tb.id)}>{tb.icon}{tb.label}{tb.id === 'users' && <CountBadge n={(user.isAdmin ? pendingUsers : 0) + (orgAdmin ? orgPending : 0)} />}{tb.id === 'feedback' && <CountBadge n={adminNew.feedback} />}{tb.id === 'moderation' && <CountBadge n={adminNew.moderation} />}{tb.id === 'server' && serverConnOn && conn.needsServer > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needsServer })} title={t('settings.nav.connNeeds', { n: conn.needsServer })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
             ))}
           </div>
         ))}
@@ -2216,7 +2219,6 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div className="set-pane" hidden={tab !== 'account'}><Account key={accountKey} shown={tab === 'account'} user={user} onUser={onUser} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onOpenTab={pickTab} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
           {(aiSeen || tab === 'ai') && <div className="set-pane" hidden={tab !== 'ai'}><Ai prefs={prefs} onPrefs={onPrefs} onToast={onToast} rooms={rooms} shown={tab === 'ai'} /></div>}
-          {tab === 'connections' && connOn && <SettingsConnections conn={conn} onToast={onToast} />}
           {tab === 'bot' && <BotSettings key={JSON.stringify([serverUrl, user.id])} user={user} rooms={rooms} prefs={prefs} onPrefs={onPrefs} onToast={onToast} />}
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} admin={user.isAdmin === true} onToast={onToast} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
@@ -2230,8 +2232,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'blocked' && user.userBlocks === true && <><h2>{t('settings.nav.blocked')}</h2><BlockedUsers api={window.room.api} /></>}
           {tab === 'moderation' && user.isAdmin && user.moderationReports === true && <><h2>{t('settings.nav.moderation')}</h2><ReportHistory api={window.room.api} admin /></>}
           {tab === 'users' && showUsers && <Users me={user} org={org} focus={focusSection} pendingUsers={pendingUsers} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} onChanged={onUsersChanged} />}
-          {/* 서버 상태(경고·마지막 DB 사본)와 감사 기록은 앱 관리자의 서버 탭에(주소는 보여 주지 않음). 설정 검색의 "서버 상태"가 이 탭으로 와요. */}
-          {tab === 'server' && user.isAdmin && <ServerPage serverUrl={serverUrl} />}
+          {/* 서버 상태(경고·마지막 DB 사본)·서비스 봇 서버 연결·감사 기록은 앱 관리자의 서버 탭 한 곳에. 설정 검색의 "서버 상태"가 이 탭으로 와요. */}
+          {tab === 'server' && user.isAdmin && <ServerPage serverUrl={serverUrl} conn={connOn ? conn : null} onToast={onToast} />}
         </div>
       </div>
       {leaveAsk && <Confirm title={t('account.askLeave')} confirmLabel={t('account.leave')} onClose={() => setLeaveAsk(null)}

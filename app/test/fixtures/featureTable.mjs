@@ -1762,11 +1762,6 @@ export const FEATURE_ROWS = Object.freeze([
  },
  {
   "area": "17",
-  "name": "설정 › 연결 탭 열기",
-  "mode": "B"
- },
- {
-  "area": "17",
   "name": "외부 계정 잇기·끊기",
   "mode": "X"
  },

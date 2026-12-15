@@ -510,9 +510,10 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-run-fail .btn { color: var(--ink-2); }
 .svc-run-fail .btn[aria-disabled="true"] { opacity: .5; }
 
-/* ---------- 설정 › 연결(설계안 7.9, 목업 40) */
+/* ---------- 외부 연결(설계안 7.9, 목업 40): 설정 › 서버 연결과 봇 연결 묶음의 [내 계정 연결] */
 .conn-h { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
-.conn-admin { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 8px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; }
+.svc-accounts > .conn-h:first-child { margin-top: 4px; }
+.svc-warn-ico { color: var(--warn-ink); }
 .conn-card { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .conn-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .conn-row + .conn-row { border-top: 1px solid var(--line-soft); }
@@ -527,7 +528,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .conn-bad { color: var(--danger-ink) !important; }
 .conn-reach { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--sub); white-space: nowrap; }
 .conn-reach.ok { color: var(--ok-ink); }
-.conn-reach.bad { color: var(--danger-ink); }
+.conn-reach.bad { color: var(--danger-ink); white-space: normal; }
 .conn-ids { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; }
 .conn-id { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px 0 10px; border: 1px solid var(--line); border-radius: var(--r-chrome); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-meta); }
 .conn-id.dashed { border-style: dashed; color: var(--accent-ink); padding-right: 12px; cursor: pointer; background: none; }
@@ -667,10 +668,6 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-upkeep-text { flex: 1; min-width: 0; color: var(--ink); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .svc-upkeep-diff { padding: 0 16px 12px 140px; }
 .svc-upkeep-empty { margin: 0; padding: 12px 16px; }
-/* 설정 › 연결: 카드 위 경고 띠(MX-022) */
-.conn-band { display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px; font-size: var(--fs-ui); line-height: var(--lh-ui); border-bottom: 1px solid var(--line-soft); }
-.conn-band.bad { background: color-mix(in srgb, var(--danger-bg) 55%, transparent); color: var(--danger-ink); }
-.conn-band > svg { flex: none; margin-top: 2px; }
 .conn-none { white-space: nowrap; color: var(--muted); }
 /* 봇 칩 창(MX-017): 카드 안 상자 대신 테두리 없는 한 줄 */
 .svc-rw-card.empty.line { border: 0; background: none; padding-inline: 0; box-shadow: none; }

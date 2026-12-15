@@ -7,7 +7,7 @@ import { readKoSource } from './koSource.mjs';
 const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
 
 test('서버 상태와 감사 기록은 서버 탭에서 앱 관리자(user.isAdmin)일 때만 그림', () => {
-  assert.match(settings, /\{tab === 'server' && user\.isAdmin && <ServerPage serverUrl=\{serverUrl\} \/>\}/);
+  assert.match(settings, /\{tab === 'server' && user\.isAdmin && <ServerPage serverUrl=\{serverUrl\} conn=\{connOn \? conn : null\} onToast=\{onToast\} \/>\}/);
   assert.equal(settings.match(/<ServerPage\b/g).length, 1);
   const page = settings.match(/function ServerPage[\s\S]*?\n\}\n/)[0];
   assert.match(page, /\/api\/admin\/audit/);
