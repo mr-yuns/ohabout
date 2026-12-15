@@ -3122,6 +3122,8 @@ button.task-origin:hover { background: var(--bg-hover); }
 /* 왼쪽 막대의 테마 단추 창(components/Rail.jsx ThemeButton): 밝기(3칸 Seg)와 강조색 견본을 위아래로. 설정 › 화면과 같은 부품이에요. */
 .theme-pop { padding: 4px 4px 8px; }
 .theme-pop-row { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 4px; }
+/* 밝기 칸: 같은 너비 세 칸이면 "시스템 설정 따르기"가 말줄임돼요. 글자 길이만큼 칸을 잡고 남는 폭을 나눠요. */
+.theme-pop .liquid-seg.block { grid-auto-columns: auto; }
 .theme-pop-title { color: var(--sub); font-size: var(--fs-meta); font-weight: 500; }
 .theme-pop .accent-picker { padding: 4px 0 0 4px; gap: 6px; }
 .theme-pop .accent-wrap { gap: 8px; }
