@@ -21,9 +21,11 @@ const reduced = () => {
  * → 'hide'(숨김) | 'still'(움직임 없이 그 자리에) | 'slide'(스프링으로 미끄러짐) | 'follow'(움직이는 항목을 프레임마다 따라감) | 'none'(그대로)
  * cause: 'resize'(창·칸 크기·글꼴) 면 고른 항목이 바뀌었어도 미끄러지지 않습니다.
  */
+// prev.stale: 숨은 화면(display: none)이라 재지 못한 동안 표시는 옛 자리에 켜진 채 남아 있어요. 돌아왔을 때 고른 항목이 없으면 꼭 숨기고
+// (예전에는 'none' 으로 남아, 에이전트 목록이 비면 첫 줄 자리에 옛 고른 줄 바탕이 어두운 띠로 보였음), 있으면 그 자리에 바로 놓아요.
 export function thumbStep(prev, next, { reduce = false, animating = false, cause = '' } = {}) {
   if (!next) return prev && !prev.hidden ? 'hide' : 'none';
-  if (!prev || prev.hidden) return animating && !reduce ? 'follow' : 'still';
+  if (!prev || prev.hidden || prev.stale) return animating && !reduce ? 'follow' : 'still';
   if (prev.el !== next.el) return reduce || cause === 'resize' ? 'still' : 'slide';
   if (sameRect(prev.rect, next.rect)) return animating && !reduce ? 'follow' : 'none';
   return animating && !reduce ? 'follow' : 'still';
@@ -146,7 +148,7 @@ function slideThumb(box, { item, variant, line }) {
     queued = false;
     if (stopped || !box.isConnected) return;
     if (thumb.parentNode !== box) box.appendChild(thumb); // React 가 묶음 안을 통째로 비운 뒤에도 다시 붙입니다
-    if (!box.getClientRects().length) { if (prev) prev = { ...prev, hidden: true }; return; } // 숨은 화면
+    if (!box.getClientRects().length) { if (prev && !prev.hidden) prev = { ...prev, stale: true }; return; } // 숨은 화면: 표시는 켜진 채라 hidden 이 아니라 stale
     const el = box.querySelector(item);
     if (el !== target) {
       if (target) ro?.unobserve(target);

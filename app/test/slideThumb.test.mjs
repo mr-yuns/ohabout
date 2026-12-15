@@ -32,6 +32,19 @@ test('표시 옮기는 방식: 고른 줄이 자리 옮김·등장 움직임 중
   assert.equal(thumbStep({ el: A, rect: r(0, 0) }, { el: A, rect: r(0, 60) }, { animating: true, reduce: true }), 'still');
 });
 
+// 소유자 화면(2026-12): 에이전트 목록에서 칩으로 '작업 없는' 플랫폼을 고르면 빈 화면 아이콘·제목 뒤 첫 줄 자리에 어두운 띠가 남았어요.
+// 목록이 숨은 동안(display: none) 표시는 옛 고른 줄 자리에 켜진 채였고, 돌아와 고른 줄이 없으면 'none' 이라 그대로 남았음.
+test('숨은 화면에서 돌아왔을 때: 고른 항목이 없으면 켜진 채 남은 표시를 숨기고, 있으면 그 자리에 바로', () => {
+  const stale = { el: A, rect: r(0, 0), stale: true };
+  assert.equal(thumbStep(stale, null), 'hide', '옛 자리에 켜진 채 남은 표시(빈 목록 위의 어두운 띠)');
+  assert.equal(thumbStep(stale, { el: A, rect: r(0, 0) }), 'still', '같은 줄이어도 자리를 다시 맞춤');
+  assert.equal(thumbStep(stale, { el: B, rect: r(0, 30) }), 'still', '숨은 동안 바뀐 고른 줄로는 미끄러지지 않고 바로');
+  // 숨겨 둔 표시(hidden)는 그대로 숨김
+  assert.equal(thumbStep({ ...stale, hidden: true }, null), 'none');
+  const lib = read('src/lib/slideThumb.js');
+  assert.match(lib, /if \(!box\.getClientRects\(\)\.length\) \{ if \(prev && !prev\.hidden\) prev = \{ \.\.\.prev, stale: true \}; return; \}/);
+});
+
 test('밑줄 표시는 항목 맨 아래의 가는 막대, 0.1px 안의 차이는 같은 자리', () => {
   assert.deepEqual(lineRect(r(10, 0, 120, 40), 2), { x: 10, y: 38, w: 120, h: 2 });
   assert.deepEqual(lineRect(r(10, 0, 120, 40), 0), r(10, 0, 120, 40));
