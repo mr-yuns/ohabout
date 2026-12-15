@@ -422,14 +422,18 @@ test('"내 AI" 창의 [중지]도 이 방의 흐름 작업을 멈춤(다음 할 
 
 test('담당 넘기기: 내가 요청한 승인 전 분담 요청도 함께 거두고(받은 사람의 카드가 사라짐), 담당을 넘긴 사람에게는 돌려보낼 수 없음', async () => {
   const server = new FakeServer({ stages: STAGES(), guide: GUIDE, members: MEMBERS() });
-  const yun = startApp(server, YUN, { approve: true, disk: fakeDisk({ room: { flowAuto: false } }), ai: script({ plan: () => PLAN('주문 목록 API | 1절', '주문 취소 API | 2절 @정백엔드'), work: () => DONE() }) });
+  // 내 AI는 넘길 때까지 일을 끝내지 않습니다(끝낸 할 일이 생기면 담당을 넘길 수 없음). 넘기기가 일하는 AI를 멈춤.
+  // 다음 단계로 넘길지 물으면 넘기지 않습니다(아래 서버 확인은 이 단계에 머문 채로 봄. 기다리는 시간이 지나도 단계가 바뀌지 않게).
+  const yun = startApp(server, YUN, { approve: true, confirm: () => ({ ok: false, dismissed: false }), disk: fakeDisk({ room: { flowAuto: false } }), ai: script({ plan: () => PLAN('주문 목록 API | 1절', '주문 취소 API | 2절 @정백엔드'), work: (c) => untilAbort(c) }) });
   const jung = startApp(server, JUNG, { approve: true, planTurnMs: 60e3, planBusyMs: 60e3, ai: script({ plan: NO_PLAN, work: () => DONE() }) });
   await Promise.all([yun.orch.sync(), jung.orch.sync()]);
   await yun.orch.flowPlan(1);
   await until(() => yun.state().plans.length === 1, '제안');
   await yun.orch.resolvePlan(1, yun.state().plans[0].id, 'approve');
   await until(() => jung.state().assigned.length === 1, '분담 요청 카드');
+  await until(() => yun.state().running?.kind === 'work' && works(yun).length === 1, '내 AI가 내 할 일을 하는 중');
   await yun.orch.flowClaim(1, 'release');
+  assert.deepEqual([works(yun).length, yun.state().running ?? null], [1, null], '일하던 AI를 멈추고 넘김');
   assert.deepEqual(server.tasks.map((t) => [t.title, t.status]), [['주문 목록 API', 'dropped'], ['주문 취소 API', 'dropped']]);
   await until(() => jung.state().assigned.length === 0, '받은 사람의 카드가 사라짐');
   // 서버: 돌려받을 사람이 "할 일 없음"을 남겼으면 돌려보낼 수 없음
