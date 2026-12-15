@@ -29,8 +29,6 @@ export function memberRows(members, { online = null, meId = null, dups = null } 
 
 /** 접속 중인 구성원 수(접속 정보를 모르면 null). */
 export const onlineCount = (members, online) => (online?.has ? (members || []).filter((m) => online.has(m.userId)).length : null);
-// "구성원 N명"의 수: 사용이 중지된 사람은 세지 않습니다(워크스페이스 설정·전환기의 구성원 수와 같은 규칙. 목록에는 '사용 중지'로 남아 보임).
-export const activeCount = (members) => (members || []).filter((m) => !m.disabled).length;
 
 /**
  * 프로필 창에 띄울 사람. 방 구성원이면 그 줄을 쓰고(inRoom), 아니면 넘겨받은 것(person: 글쓴이 이름, 접속 목록의 줄)과
