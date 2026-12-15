@@ -442,7 +442,8 @@ function DoneStep({ st, F, go, connected, platNow, name, botName }) {
     <>
       <div className="sum">{list}</div>
       <div className="ob-keyh">{t('onboarding.done.keysTitle')}</div>
-      <div className="keys">{[['⌘ K', t('onboarding.done.keyK')], ['⌘ N', t('onboarding.done.keyN')], ['@', t('onboarding.done.keyAt')]].map(([k2, text]) => <div key={k2}><span className="kbds">{k2.split(' ').map((c) => <span key={c} className="kbd">{c}</span>)}</span><small>{text}</small></div>)}</div>
+      {/* 단축키 글(⌘K·⌘N)은 타일에 보이지 않아요(r7 소유자 결정). @ 는 단축키가 아니라 입력하는 글자라 그대로 둬요. */}
+      <div className="keys">{[['k', '', t('onboarding.done.keyK')], ['n', '', t('onboarding.done.keyN')], ['at', '@', t('onboarding.done.keyAt')]].map(([id, chip, text]) => <div key={id}>{chip && <span className="kbds"><span className="kbd">{chip}</span></span>}<small>{text}</small></div>)}</div>
     </>
   );
 }

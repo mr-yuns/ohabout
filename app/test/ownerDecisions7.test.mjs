@@ -74,3 +74,11 @@ test('알림 시간 "매일"은 처음 설정과 설정 › 알림에서 같은 
   assert.match(src('src/components/Onboarding.jsx'), /onPrefs\?\.\(\{ notifyHours: \{ mode, start:/);
   assert.match(src('src/dialogs/Settings.jsx'), /\{ value: 'daily', label: t\('settings\.notify\.daily'\) \}/);
 });
+
+test('처음 설정 마지막 "이것만 알면 돼요" 타일: ⌘K·⌘N 단축키 글 없이 설명만(@ 는 입력하는 글자라 그대로)', () => {
+  const ob = src('src/components/Onboarding.jsx');
+  const keys = ob.slice(ob.indexOf('<div className="keys">'), ob.indexOf('</div>', ob.indexOf('<div className="keys">')) + 6);
+  assert.doesNotMatch(keys, /⌘/);
+  for (const k of ['keyK', 'keyN', 'keyAt']) assert.match(keys, new RegExp(`t\\('onboarding\\.done\\.${k}'\\)`));
+  assert.match(keys, /\['at', '@', t\('onboarding\.done\.keyAt'\)\]/);
+});
