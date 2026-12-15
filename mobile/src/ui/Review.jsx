@@ -130,7 +130,6 @@ export function ListView({ list, sc, onOpen, onRetry }) {
   if (!res?.git) return <p className="rv-hint rv-notgit"><Icon.Info size={15} /><span>{t('review.notGit')}</span></p>;
   return (
     <>
-      <p className="rv-hint rv-quiet">{t('mobile.review.readOnlyPhone')}{sc === 'branch' ? ` ${t('review.readOnly')}` : ''}</p>
       {sc === 'branch' && !bases.length ? <p className="rv-hint">{t('review.noBase')}</p> : null}
       {res.reason === 'turn_unknown' ? <p className="rv-hint">{t('mobile.review.turnGone')}</p> : files.length ? (
         <>
@@ -143,21 +142,14 @@ export function ListView({ list, sc, onOpen, onRetry }) {
   );
 }
 
-/** 범위 고르기(Mac 변경 사항 칸의 분할 단추와 같은 모양: 폰 거르기 막대 .chat-chips, 칸이 많으면 좌우로 밀림)(+ 폴더가 여럿이면 폴더 고르기, 기준 브랜치 고르기) */
+/** 범위 · 폴더(여럿일 때) · 기준 브랜치를 고르개 한 줄로(B7: 칸 나눔이 화면 밖으로 잘리던 것 → 고르개 ⌄) */
 export function ScopeBar({ sc, onScope, folders, folder, onFolder, bases, base, onBase }) {
   const { t } = useT();
-  const multi = folders.length > 1;
   return (
-    <div className="rv-bar">
-      <div className="rv-seg chat-chips" role="group" aria-label={t('review.scope.label')} data-hscroll>
-        {REVIEW_SCOPES.map((s) => <button key={s} type="button" aria-pressed={sc === s} className={`chat-chip rv-chip${sc === s ? ' on' : ''}`} onClick={() => onScope(s)}>{t(`review.scope.${s}`)}</button>)}
-      </div>
-      {multi || bases.length ? (
-        <div className="rv-pick">
-          {multi ? <label className="rv-select"><Icon.Folder size={15} /><select value={folder} aria-label={t('review.folder')} onChange={(e) => onFolder(Number(e.target.value))}>{folders.map((f, i) => <option key={i} value={i}>{f.name}</option>)}</select></label> : null}
-          {bases.length ? <label className="rv-select"><Icon.Branch size={15} /><select value={base} aria-label={t('review.base')} onChange={(e) => onBase(e.target.value)}>{bases.map((b) => <option key={b} value={b}>{b}</option>)}</select></label> : null}
-        </div>
-      ) : null}
+    <div className="rv-bar rv-pick">
+      <label className="rv-select"><Icon.Layers size={15} /><select value={sc} aria-label={t('review.scope.label')} onChange={(e) => onScope(e.target.value)}>{REVIEW_SCOPES.map((s) => <option key={s} value={s}>{t(`review.scope.${s}`)}</option>)}</select></label>
+      {folders.length > 1 ? <label className="rv-select"><Icon.Folder size={15} /><select value={folder} aria-label={t('review.folder')} onChange={(e) => onFolder(Number(e.target.value))}>{folders.map((f, i) => <option key={i} value={i}>{f.name}</option>)}</select></label> : null}
+      {bases.length ? <label className="rv-select"><Icon.Branch size={15} /><select value={base} aria-label={t('review.base')} onChange={(e) => onBase(e.target.value)}>{bases.map((b) => <option key={b} value={b}>{b}</option>)}</select></label> : null}
     </div>
   );
 }
@@ -196,7 +188,6 @@ export function FileDiff({ file, state, path, folderName, folder, comments, draf
   const pick = (r) => { if (r.kind === 'meta' || r.kind === 'hunk' || !(r.new || r.old)) return; setDraft({ path, line: lineOf(r), side: sideOf(r) }); };
   return (
     <div className="rv-diff">
-      <p className="rv-hint rv-quiet">{t('mobile.review.tapHint')}</p>
       {parts.map((p) => (
         <section key={p.part} className={`rv-part ${p.part}`}>
           {d.parts.length > 1 ? <h3 className="rv-part-label">{t(`review.part.${p.part}`)}</h3> : null}

@@ -419,10 +419,10 @@ test('화면 라우트: 에이전트 최근 작업·홈 대화·대화의 작업
     // 2026-11 시각 개편: 큰 제목은 스크롤 안 h1(.big-title), 새 대화는 머리줄 오른쪽 아이콘 단추, 거르기는 고르기 칸 대신 칩 묶음
     assert.match(tab, /<h1 class="big-title">에이전트<\/h1>/);
     assert.match(tab, /aria-label="새 작업"/);
-    assert.match(tab, /aria-label="에이전트 보기"/);
-    // 2026-11 시각 개편: 고르기 칸(select) 두 개 대신 칩 한 줄 + 정렬 글자 단추. 칩은 연결한 에이전트가 둘 이상일 때만 보여요(Mac 정보 전에는 없음)
-    assert.doesNotMatch(tab, /<select/);
-    assert.match(tab, /aria-label="작업 정렬: 최근순"/);
+    // B7: 칩 줄·정렬 글자 단추 대신 머리의 거르기 아이콘 하나(누르면 에이전트 · 정렬 시트), 큰 제목 아래 Mac 한 줄
+    assert.doesNotMatch(tab, /<select|chat-chip|task-sort/);
+    assert.match(tab, /aria-label="작업 보기"/);
+    assert.match(tab, /class="big-sub-btn mac-line on"[^>]*aria-label="실행할 Mac: MacBook, 연결됨"><span class="mac-dot on" aria-hidden="true"><\/span><span>MacBook · 연결됨<\/span>/);
   });
 });
 
@@ -545,23 +545,22 @@ test('Mac 꺼짐: Mac이 없거나 꺼져 있으면 띠와 비활성 입력, 고
     }
     const { default: HomeAi } = await load('/src/ui/HomeAi.jsx');
     const tab = (remote) => renderToStaticMarkup(React.createElement(HomeAi, { room: ctxOf(remote).room, toast: () => {}, active: true, onOpen: () => {} }));
-    // 에이전트 탭은 띠 대신 본문 빈 화면(아이콘·한 문장·할 일이 있으면 단추 하나)으로 알리고, 쓸 수 없는 고르기 칸은 숨깁니다.
+    // 에이전트 탭은 가운데 빈 상자 없이(B7) 큰 제목 아래 Mac 줄이 알리고(누르면 까닭과 Mac 연결 안내 시트), 본문은 한 줄, 연필은 흐리게 막아요.
     const none = tab(fakeRemote({ online: false }));
-    assert.match(none, /class="empty-title">아직 연결된 Mac이 없어요/);
-    assert.match(none, /Mac 앱에 로그인해 두면/);
+    assert.match(none, /class="big-sub-btn mac-line"[^>]*aria-label="실행할 Mac: Mac 없음, 연결 안 됨"/);
+    assert.doesNotMatch(none, /class="empty/, '가운데 상자 없음');
+    assert.match(none, /<p class="sec-empty">Mac이 켜지면 할 수 있어요\.<\/p>/);
+    assert.match(none, /aria-label="새 작업" disabled=""/);
     assert.doesNotMatch(none, /<textarea[^>]*disabled=""/, '오프라인에서는 본문에 입력창을 중복 표시하지 않음');
-    assert.doesNotMatch(none, /aria-label="에이전트 보기"/, 'Mac이 없으면 고르기 칸을 숨김');
-    assert.doesNotMatch(none, /에이전트 연결<\/button>/, '설명 없는 연결 글자 단추를 두지 않음');
+    assert.doesNotMatch(none, /aria-label="작업 보기"/, 'Mac이 없으면 거르기 아이콘을 숨김');
     const sleeping = tab(fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }] }));
-    assert.match(sleeping, /내 Mac이 꺼져 있어요/);
-    assert.match(sleeping, /Mac 앱을 열어 두면/);
+    assert.match(sleeping, /<span>Mac 꺼짐<\/span>/);
     const pickedTwo = fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }, { sid: MAC2, device: 'iMac', online: true }] });
     pickedTwo.picked = MAC1;
     const pickedTab = tab(pickedTwo);
     // 말씨 기준(docs/glossary.md): '고르다' → '선택'
     assert.match(pickedTab, /선택한 Mac\(MacBook\)이 꺼져 있어요/);
-    // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-    assert.match(pickedTab, />다른 Mac 선택</);
+    assert.doesNotMatch(pickedTab, /class="empty/, '다른 Mac 고르기는 Mac 줄의 시트 안(B7)');
     const two = fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }, { sid: MAC2, device: 'iMac', online: true }] });
     two.picked = MAC1;
     const picked = html('homeAi.chat', { key: 'claude:k1', ai: 'claude' }, two);
@@ -1036,15 +1035,14 @@ test('승인 방식 이름: 목록에 없는 값(Cursor 의 default)은 원문 �
   });
 });
 
-test('에이전트 답 길게 누르기: 마지막 답도 시트(복사·공유), [복사] 줄은 그대로', async () => {
+test('에이전트 답: 길게 누르기 시트 없음(B7), 마지막 답의 [복사] 줄은 그대로', async () => {
   await screens(async (load) => {
     const parts = await load('/src/ui/AiParts.jsx');
     const row = (p) => renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { type: 'ai', id: 'x', text: '끝났어요' }, ai: 'claude', me: { name: 'A' }, onRetry: () => {}, onDrop: () => {}, ...p }));
     assert.match(row({ lastReply: true }), /class="ai-actions"[\s\S]*복사/);
   });
   const src = readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8');
-  assert.match(src, /const press = useLongPress\(\(\) => \{ if \(e\.text\) setMenu\(true\); \}\);/, '지난 답·마지막 답 모두');
-  assert.match(src, /<div className="ai-card" \{\.\.\.\(e\.text \? press : \{\}\)\}>/);
-  assert.match(src, /canShare \? <SheetAction icon="Share" onClick=\{share\}>\{t\('mobile\.aiParts\.share'\)\}/);
+  assert.doesNotMatch(src, /useLongPress|setMenu|navigator\.share/, '복사 줄과 겹치던 길게 누르기 시트는 뺐어요');
+  assert.match(src, /<div className="ai-card">/);
   assert.doesNotMatch(src, /macOffPlaceholder/, 'Mac 꺼짐은 띠 하나(입력칸 안내 글 없음)');
 });

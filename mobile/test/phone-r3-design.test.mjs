@@ -115,3 +115,26 @@ test('B4 목록 줄: 그룹 칩 [×]·목록 아래 전체 보기 줄 없음, �
   assert.match(profile, /\{inThatDm \? null : <Busy className="pf-act"/);
   assert.doesNotMatch(profile, /pf-go|pf-fav/);
 });
+
+test('B7 에이전트 탭: 큰 제목 + Mac 한 줄(시트에 한도) + 연필 · 거르기 아이콘, 칩 줄·한도 줄·가운데 상자 없음', async () => {
+  const home = read('../src/ui/HomeAi.jsx');
+  assert.match(home, /<BigTitle title=\{t\('nav\.lists\.agent'\)\} sub=\{<MacLine /);
+  assert.match(home, /<IconButton icon="Filter" label=\{t\('mobile\.aiHome\.viewTitle'\)\}/);
+  assert.doesNotMatch(home, /MacChip|MacConnection|LimitStrip|task-filters|className="task-sort"|starter|Icon\.Plus/);
+  // 거르기 시트: 에이전트 · 정렬, 줄마다 설명 없음
+  const sheet = home.slice(home.indexOf('<Sheet open={viewOpen}'), home.indexOf('</Sheet>', home.indexOf('<Sheet open={viewOpen}')));
+  assert.doesNotMatch(sheet, /Hint/);
+  // 새 작업: 화면을 채우는 입력 + 칩 줄
+  assert.match(home, /<Sheet full open=\{open\}/);
+  assert.match(home, /className="task-picks"/);
+  const parts = read('../src/ui/AiParts.jsx');
+  assert.doesNotMatch(parts, /function MacEmpty|function MacChip|useLongPress/);
+  // 작업 ⋯: 읽음·고정·보관은 목록에만
+  const { taskScreenItems } = await import('../src/ui/rowActions.js');
+  const ids = taskScreenItems({ key: 'claude:k1', ai: 'claude', name: 'x', unread: 1 }).filter((x) => !x.sep).map((x) => x.id);
+  assert.ok(ids.length > 0);
+  for (const id of ['read', 'pin', 'archive']) assert.ok(!ids.includes(id), id);
+  // 변경 사항: 범위는 고르개 하나, 설명 줄 없음
+  const review = read('../src/ui/Review.jsx');
+  assert.doesNotMatch(review, /readOnlyPhone|tapHint|rv-seg/);
+});

@@ -91,4 +91,7 @@ export function taskSheetItems(row) {
   const why = new Set(kept.filter((x) => !x.sep && x.why).map((x) => (/[.?!]$/.test(x.why) ? x.why : `${x.why}.`)));
   return { items: kept.map((x) => (x.sep ? x : { id: x.id, text: x.label, danger: !!x.danger, disabled: !!x.disabled, icon: TASK_ICON[x.id] })), notes: notes.filter((n) => why.has(n)) };
 }
+/** 작업 화면 ⋯ 시트(B7): 읽음(열어 본 작업)·고정·보관은 목록 밀기·길게 누르기에만 두고 이름 바꾸기·분기·삭제만 */
+export const TASK_SCREEN_SKIP = Object.freeze(['read', 'pin', 'archive']);
+export const taskScreenItems = (row) => tidySeps(taskSheetItems(row).items.filter((x) => x.sep || !TASK_SCREEN_SKIP.includes(x.id)));
 const TASK_ICON = { pin: 'Pin', read: 'CheckAll', rename: 'Edit', fork: 'Branch', archive: 'Archive', delete: 'Trash' };

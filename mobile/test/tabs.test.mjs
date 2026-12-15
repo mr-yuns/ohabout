@@ -207,10 +207,10 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.doesNotMatch(act, /회사 관리/, '관리자가 아니면 회사 관리 줄 없음');
     const { default: HomeAi } = await server.ssrLoadModule('/src/ui/HomeAi.jsx');
     const ai = renderToStaticMarkup(React.createElement(HomeAi, { room: c.room, toast: noop, active: true, onOpen: noop }));
-    // Mac 이 꺼져도 새 작업 단추는 자리를 지키고 옅게(누르면 까닭 안내, PX-052)
-    assert.match(ai, /<button type="button" class="icon-btn dim" aria-label="새 작업">/, 'Mac이 연결되지 않으면 새 작업 단추는 옅게');
+    // Mac 이 꺼져도 새 작업 단추는 자리를 지키고 흐리게 막아 둬요(까닭은 큰 제목 아래 Mac 줄, B7)
+    assert.match(ai, /<button type="button" class="icon-btn" aria-label="새 작업" disabled="">/, 'Mac이 연결되지 않으면 새 작업 단추는 흐리게 막아 둠(B7)');
     assert.doesNotMatch(ai, /aria-label="알림/, '알림 단추(종)는 홈에만(B2)');
-    assert.match(ai, /아직 연결된 Mac이 없어요/);
+    assert.match(ai, /<span>Mac 없음<\/span>/);
     assert.doesNotMatch(ai, /<textarea/, 'Mac이 연결되지 않으면 본문 입력창을 만들지 않음');
   } finally {
     await server.close();

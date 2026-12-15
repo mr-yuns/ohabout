@@ -15,7 +15,7 @@ import { copyText } from '@app/lib/copy.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, Empty, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail } from './parts.jsx';
+import { Choice, SheetAction, ErrorState, Header, Icon, IconButton, LoadingLine, NavRow, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -28,7 +28,7 @@ import { LimitCard, TaskStrip } from './AiTasks.jsx';
 import { bgEditText, clock } from '@app/lib/aiTasks.js';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
-import { LimitNote, useLimitsRefresh } from './AiLimits.jsx';
+import { LimitGroups, LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { platformOf, summaryLine, warnLine } from './aiLimits.js';
 import './composer.css';
 
@@ -122,53 +122,39 @@ export function MacPick({ remote, macs, mac }) {
 }
 
 /**
- * 에이전트 탭 본문의 빈 화면: Mac이 없거나 꺼져 있으면 무엇이 없는지 한 문장으로 알리고, 할 수 있는 일이 있을 때만 단추 하나를 둡니다.
- * (대화 화면은 입력칸 위에 띠(MacBanner)로 알립니다. 탭은 본문 전체가 비므로 띠 대신 빈 화면으로 씁니다.)
+ * 에이전트 탭 큰 제목 아래 한 줄(B7): "● MacBook Pro · 연결됨 ⌄". Mac 알약·사용 한도 줄·가운데 빈 상자 대신 이 줄 하나예요.
+ * 누르면 Mac 시트: 꺼져 있으면 까닭 한 줄과 Mac 연결 안내, Mac 이 여럿이면 보낼 Mac 고르기, 켜져 있으면 사용 한도(시트를 당기면 다시 읽어요).
  */
-function MacEmpty({ remote, macs, mac, off, onGuide }) {
-  const { t } = useT();
-  const [pick, setPick] = useState(false);
-  const pickedOff = !off && !mac && remote.picked && macs.some((m) => m.online);
-  const name = macs.find((m) => m.sid === remote.picked)?.device || 'Mac';
-  const [title, text] = off ? [t('mobile.aiParts.offTitle'), t('mobile.aiParts.macSetting')]
-    : pickedOff ? [t('mobile.aiParts.pickedOff', { name }), t('mobile.aiParts.otherOn')]
-      : !macs.length ? [t('mobile.aiParts.noMacTitle'), t('mobile.aiParts.noMacSub')]
-        : [t('mobile.aiParts.macClosedTitle'), t('mobile.aiParts.macClosedSub')];
-  // 다른 Mac 이 켜져 있으면 고르기, 아니면 Mac 연결 안내(설정 › Mac 연결, 흐름 2.9)로
-  const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>{t('mobile.aiParts.pickOther')}</button>
-    : onGuide ? <button type="button" className="btn" onClick={() => { haptic('tap'); onGuide(); }}>{t('mobile.mac.guide')}</button> : null;
-  return (
-    <>
-      <Empty icon="Laptop" title={title} action={action}>{text}</Empty>
-      <MacSheet open={pick} remote={remote} macs={macs} onClose={() => setPick(false)} />
-    </>
-  );
-}
-
-/** 에이전트 탭 본문: Mac이 없거나 꺼져 있을 때만 빈 화면으로 알립니다. 켜져 있으면 연결 상태는 머리줄의 MacChip 이 맡아요. */
-export function MacConnection({ remote, macs, mac, off = false, onGuide = null }) {
-  if (!mac || off) return <MacEmpty remote={remote} macs={macs} mac={mac} off={off} onGuide={onGuide} />;
-  return null;
-}
-
-/**
- * 에이전트 탭 머리줄 왼쪽: 초록 점 + 보낼 Mac 이름. 본문에 따로 두던 "실행할 Mac · 연결됨" 줄을 대신해요.
- * Mac이 두 대 이상이면 눌러서 보낼 Mac을 고르고(꺾쇠 표시), 한 대뿐이면 상태만 보여요.
- */
-export function MacChip({ remote, macs, mac, off = false }) {
+export function MacLine({ remote, macs, mac, off = false, limits = null, onRefresh = null, onGuide = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const on = !!mac && !off;
-  const name = off ? t('mobile.aiParts.phoneOff') : mac ? (mac.device || t('mobile.aiParts.myMac')) : macs.length ? t('mobile.aiParts.macOffShort') : t('mobile.aiParts.noMacShort');
+  const pickedOff = !off && !mac && remote.picked && macs.some((m) => m.online);
+  const pickedName = macs.find((m) => m.sid === remote.picked)?.device || 'Mac';
+  const name = off ? t('mobile.aiParts.phoneOff') : mac ? (mac.device || t('mobile.aiParts.myMac'))
+    : pickedOff ? t('mobile.aiParts.pickedOff', { name: pickedName }) : macs.length ? t('mobile.aiParts.macOffShort') : t('mobile.aiParts.noMacShort');
   const status = t(on ? 'bots.connStatus.ok' : 'chat.fmt.notConnected');
-  const inner = <><span className={`mac-dot${on ? ' on' : ''}`} aria-hidden="true" /><span className="mac-chip-name">{name}</span></>;
-  if (macs.length < 2) return <span className="mac-chip" role="status" aria-label={t('mobile.aiParts.chipAria', { name, status })}>{inner}<Icon.Down size={14} /></span>;
+  const why = on ? '' : off ? t('mobile.aiParts.macSetting') : pickedOff ? t('mobile.aiParts.otherOn') : !macs.length ? t('mobile.aiParts.noMacSub') : t('mobile.aiParts.macClosedSub');
+  const close = () => setOpen(false);
+  const choose = (sid) => { remote.pickMac(sid); close(); };
   return (
     <>
-      <button type="button" className="mac-chip" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={t('mobile.aiParts.chipAriaChange', { name, status })}>
-        {inner}<Icon.Down size={14} />
+      <button type="button" className={`big-sub-btn mac-line${on ? ' on' : ''}`} aria-haspopup="dialog" aria-expanded={open} aria-label={t('mobile.aiParts.chipAria', { name, status })} onClick={() => { haptic('tap'); setOpen(true); }}>
+        <span className={`mac-dot${on ? ' on' : ''}`} aria-hidden="true" />
+        <span>{on ? `${name} · ${status}` : name}</span>
+        <Icon.Down size={14} />
       </button>
-      <MacSheet open={open} remote={remote} macs={macs} onClose={() => setOpen(false)} />
+      <Sheet open={open} onClose={close} title={t('mobile.aiParts.myMac')} onPull={on ? onRefresh : null}>
+        {why ? <p className="sheet-note">{why}</p> : null}
+        {macs.length > 1 ? (
+          <Section title={t('mobile.aiParts.sendMac')}>
+            <Choice name="mac" checked={!remote.picked} onChange={() => choose(null)} label={t('account.profile.auto')} hint={t('mobile.aiParts.autoHint')} />
+            {macs.map((m) => <Choice key={m.sid} name="mac" checked={remote.picked === m.sid} onChange={() => choose(m.sid)} label={m.device || 'Mac'} hint={t(m.online ? 'chat.fmt.aiOnline' : 'chat.fmt.aiOffline')} />)}
+          </Section>
+        ) : null}
+        {on && limits?.platforms?.length ? <Section title={t('ai.chat.limits')}><LimitGroups data={limits} /></Section> : null}
+        {!on && !pickedOff && onGuide ? <Section><NavRow icon="Laptop" title={t('mobile.mac.guide')} onClick={() => { close(); onGuide(); }} /></Section> : null}
+      </Sheet>
     </>
   );
 }
@@ -260,16 +246,8 @@ function Work({ e, ai, me, mode, answer }) {
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄 */
 export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null, lastReply = false, toast = null }) {
   const { t } = useT();
-  const [menu, setMenu] = useState(false);
-  // 답 글 복사·공유: 어느 답이든 카드를 길게 누르면 작은 시트(복사 · 공유, U-121). 마지막 답은 카드 아래 [복사] 줄도 늘 보여요(같은 이름).
-  // 공유는 폰의 공유 창(navigator.share)이 있을 때만 보여요(없는 폰은 복사만).
-  const copy = async () => { const ok = await copyText(e.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenu(false); };
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-  const share = async () => {
-    setMenu(false);
-    try { await navigator.share({ text: e.text }); } catch (err) { if (err?.name !== 'AbortError') toast?.(t('mobile.aiParts.shareFailed'), 'bad'); }
-  };
-  const press = useLongPress(() => { if (e.text) setMenu(true); });
+  // 답 글 복사: 마지막 답 카드 아래 [복사] 줄(B7: 길게 누르면 뜨던 "복사 · 공유" 시트는 이 줄과 겹쳐 뺐어요. 글은 골라 복사할 수 있어요)
+  const copy = async () => { const ok = await copyText(e.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); };
   const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
   const when = e.at ? clockOf(e.at) : '';
   if (e.type === 'me') {
@@ -296,7 +274,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
   if (e.type === 'ai') {
     return (
       <div className="ai-row ai">
-        <div className="ai-card" {...(e.text ? press : {})}>
+        <div className="ai-card">
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
           {/* 요청 없이 이어 온 답(Mac 과 같은 안내): 백그라운드 작업이 끝나 스스로 답함(끝난 작업 이름) · 한도가 풀려 이어 감 */}
           {e.auto === true ? <p className="ai-auto-note"><Icon.Info size={13} />{e.autoTask ? t('ai.tasks.autoReply', { name: e.autoTask }) : t('ai.chat.autoReply')}</p> : null}
@@ -311,12 +289,6 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           {extra ? extra(e) : null}
           {e.text && lastReply ? <p className="ai-actions"><button type="button" className="link-btn" onClick={() => { haptic('tap'); copy(); }}><Icon.Copy size={14} /> {t('ai.task.copy')}</button></p> : null}
         </div>
-        {e.text ? (
-          <Sheet open={menu} onClose={() => setMenu(false)} title={aiName(ai)}>
-            <SheetAction icon="Copy" onClick={copy}>{t('ai.task.copy')}</SheetAction>
-            {canShare ? <SheetAction icon="Share" onClick={share}>{t('mobile.aiParts.share')}</SheetAction> : null}
-          </Sheet>
-        ) : null}
       </div>
     );
   }
@@ -615,7 +587,6 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
         {info ? (
           <dl className="ai-facts ai-facts-card">
             {info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-            <div><dt>{t('mobile.aiParts.runMac')}</dt><dd>{mac?.device || 'Mac'}</dd></div>
             {limit ? <div><dt>{t('ai.chat.limits')}</dt><dd>{summaryLine(limit).replace(`${limit.name} · `, '')}</dd></div> : null}
           </dl>
         ) : null}

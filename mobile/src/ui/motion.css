@@ -38,13 +38,13 @@
 }
 :is(.room-row, .task-line, .task-approval, .nav-row, .note-row, .sheet-item, .sheet-person, .archive-row, .profile-card, .activity-work-open, .ws-item):active { transition-duration: 0s; }
 /* 아이콘 단추·칩·글자 단추는 살짝 들어갔다 돌아옵니다. */
-:is(.icon-btn, .chat-chip, .task-sort, .mac-chip, .big-sub-btn, .sheet-cancel, .reaction, .composer-attach, .composer-send, .link-btn) {
+:is(.icon-btn, .chat-chip, .big-sub-btn, .sheet-cancel, .reaction, .composer-attach, .composer-send, .link-btn) {
   transition: transform var(--dur-fast) var(--ease-soft), background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft);
 }
 :is(.sheet-cancel, .composer-attach):not(:disabled):active { transform: scale(.88); transition-duration: var(--dur-press); }
 .icon-btn:not(:disabled):active { transition-duration: var(--dur-press); }
 .reaction:active { transform: scale(.95); transition-duration: var(--dur-press); }
-:is(.task-sort, .mac-chip, .big-sub-btn):active { opacity: .5; transition-duration: var(--dur-press); }
+.big-sub-btn:active { opacity: .5; transition-duration: var(--dur-press); }
 /* 단추·거르기 칸·글자 단추는 Mac 처럼 누르면 옅은 바탕이 깔려요(mobile.css). 누르는 순간은 바로 칠해요. */
 :is(.btn, .chat-chip, .link-btn):active:not(:disabled) { transition-duration: var(--dur-press); }
 

@@ -76,35 +76,6 @@ function Bar({ used, level }) {
   return <span className={`limit-bar ${level}`} aria-hidden="true"><i style={{ width: `${barPercent(used)}%` }} /></span>;
 }
 
-/** 탭 줄에 쓸 값: 연결한 플랫폼의 한도 가운데 가장 많이 쓴 것 { name, used } (값이 하나도 없으면 null) */
-export function topLimit(data) {
-  let top = null;
-  for (const p of data?.platforms || []) for (const l of p.limits) if (!top || l.used > top.used) top = { name: p.name, used: l.used };
-  return top;
-}
-
-/**
- * 에이전트 탭 Mac 칩 아래 한 줄: "사용 한도 · 가장 높은 Codex 31%  ›"(U-120). 플랫폼마다 한 줄씩 쌓여 작업 목록을 밀어내던 것을 줄였어요.
- * 플랫폼별 값과 한도를 볼 수 없는 에이전트("한도를 볼 수 없어요")는 누르면 여는 시트에서만 보여요. 다시 읽기는 에이전트 탭을 아래로 당겨요(HomeAi usePull).
- */
-export function LimitStrip({ data, onRefresh = null }) {
-  const { t } = useT();
-  const [open, setOpen] = useState(false);
-  if (!data) return null;
-  const top = topLimit(data);
-  const level = top ? limitLevel(top.used, data.warnAt) : 'ok';
-  const line = top ? t('mobile.aiState.limitTop', { name: top.name, used: top.used }) : t('ai.chat.limits');
-  return (
-    <>
-      <button type="button" className={`limit-strip ${level}`} aria-label={t('mobile.aiState.moreAria', { line })} onClick={() => { haptic('tap'); setOpen(true); }}>
-        <span className="limit-one">{line}</span>
-        <Icon.Right size={14} className="nav-chev" />
-      </button>
-      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} onRefresh={onRefresh} />
-    </>
-  );
-}
-
 /**
  * 플랫폼별 자세히(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 플랫폼 머리(아이콘 · 이름) 아래
  * "5시간 한도 ···· 42%" / 가는 막대 / 흐린 "오후 3:20에 다시 채워져요", 주간 한도도 같게. 값이 없는 플랫폼은 흐린 글 한 줄. only 가 있으면 그 플랫폼만.
@@ -113,7 +84,6 @@ export function LimitStrip({ data, onRefresh = null }) {
 export function LimitSheet({ open, onClose, data, only = '', onRefresh = null }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
-  const list = (data?.platforms || []).filter((p) => !only || p.id === only);
   const refresh = () => {
     if (busy || !onRefresh) return;
     haptic('tap');
@@ -132,6 +102,18 @@ export function LimitSheet({ open, onClose, data, only = '', onRefresh = null })
   );
   return (
     <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')} head={head} onPull={onRefresh}>
+      <LimitGroups data={data} only={only} />
+      <p className="sheet-note">{t('mobile.aiState.limitNote')}</p>
+    </Sheet>
+  );
+}
+
+/** 플랫폼별 한도 묶음(LimitSheet 와 에이전트 탭의 Mac 시트가 함께 씀) */
+export function LimitGroups({ data, only = '' }) {
+  const { t } = useT();
+  const list = (data?.platforms || []).filter((p) => !only || p.id === only);
+  return (
+    <>
       {list.map((p) => (
         <div key={p.id} className="limit-group" role="group" aria-label={p.name}>
           <div className="limit-group-head"><AgentIcon icon={agentIconOf(p.id)} label={p.name} size={16} /><span>{p.name}</span></div>
@@ -149,8 +131,7 @@ export function LimitSheet({ open, onClose, data, only = '', onRefresh = null })
           })}
         </div>
       ))}
-      <p className="sheet-note">{t('mobile.aiState.limitNote')}</p>
-    </Sheet>
+    </>
   );
 }
 

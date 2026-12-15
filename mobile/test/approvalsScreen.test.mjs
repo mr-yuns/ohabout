@@ -58,10 +58,10 @@ test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조
   assert.equal(ko('mobile.approvals.none'), '기다리는 승인이 없어요');
 });
 
-test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠 → 칩 줄', () => {
+test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠', () => {
   const home = read('HomeAi.jsx');
   assert.match(home, /<ApprovalStrip inline list=\{visibleApprovals\}/);
-  assert.ok(home.indexOf('className="task-approvals"') < home.indexOf('className="task-filters"'));
+  assert.doesNotMatch(home, /task-filters/, '칩 줄 없음(B7: 거르기는 머리 아이콘)');
   assert.ok(home.indexOf('<AgentSeg') < home.indexOf('className="task-approvals"'));
 });
 

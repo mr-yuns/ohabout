@@ -1,9 +1,4 @@
 /* 에이전트 탭과 새 대화 시트 (2026-11 시각 개편: 대화 탭과 같은 목록 문법) */
-/* 머리줄 왼쪽 Mac 상태: 초록 점 + 이름. 두 대 이상이면 눌러서 바꿔요 */
-.mac-chip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-base); font-weight: 600; }
-.mac-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mac-chip > svg { flex: none; color: var(--sub); }
-button.mac-chip:active { opacity: .55; }
 
 .task-group { margin: 0; }
 .task-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 16px calc(var(--gut) + var(--right)) 4px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
@@ -42,35 +37,6 @@ button.mac-chip:active { opacity: .55; }
 .task-approval .task-text small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; color: var(--ink-2); overflow-wrap: anywhere; }
 .task-approval .ap-left { flex: none; align-self: flex-start; padding-top: 4px; color: var(--warn-ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; background: none; }
 
-.task-request textarea { min-height: 7rem; resize: none; }
-html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있으면 작은 폰에서 시트 안이 좁아요 */
-.task-options { margin-bottom: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.task-options .task-field { margin: 0; }
-.task-options .task-field:last-child:nth-child(odd) { grid-column: 1 / -1; }
-/* 에이전트 고르기(Mac 새 작업 창의 '대화형으로 쓰기' 목록): 두 칸 그리드에서 한 줄 전체, 줄마다 아이콘 칸 · 이름 · 만든 곳 · 체크 */
-.task-options .task-agents { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; min-width: 0; }
-.task-options .task-agents legend { float: left; width: 100%; padding: 8px 12px 2px; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
-.task-options .task-agents .switch-row { padding-left: 12px; padding-right: 12px; }
-.task-options .task-agents .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
-
-@media (max-width: 360px) {
-  .task-options { grid-template-columns: 1fr; }
-}
-
-.large-text .task-options { grid-template-columns: 1fr; }
-
-
-/* 거르기: 플랫폼 칩 한 줄 + 오른쪽 끝 정렬 글자 단추 */
-.task-filters { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin: 2px 0 0; padding: 0 calc(var(--gut) + var(--right)) 0 0; }
-.task-chips { flex: 1; min-width: 0; margin: 0 0 0 calc(var(--gut) + var(--left)); } /* 거르기 막대(Mac 분할 모양)는 화면 여백에서 시작해 [정렬] 앞에서 끝나요 */
-.task-chips .chat-chip .agent-icon { display: inline-flex; }
-.task-chips .chat-chip.icon-chip { min-width: 40px; justify-content: center; padding: 0 var(--sp-2); } /* 고르지 않은 플랫폼 칩은 아이콘만, 고르면 아이콘 + 작업 수 */
-.task-chips .chat-chip.icon-chip.on { padding: 0 var(--sp-3) 0 var(--sp-2); }
-.task-sort { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
-.task-sort:active { opacity: .55; }
-/* 칩이 넘치면 정렬 단추 앞에서 잘리지 않고 흐려지며 사라지게 */
-.task-chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); padding-right: 24px; }
-.task-chips .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-xs); background: var(--surface); color: var(--ink-2); font-weight: 600; line-height: 1; }
 /* 홈 섹션 머리의 [목록 ›](그 탭으로): 제목 줄 오른쪽 끝 */
 .home-group h2 { align-items: center; }
 .home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; min-height: max(44px, var(--tap)); padding: 0 4px 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 500; }
@@ -88,9 +54,6 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .memo-edit { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 12px; }
 .memo-edit .memo-input { min-height: 140px; }
 
-/* 에이전트 탭: 큰 제목 아래 Mac 칩(시안 m.agents: ● MacBook Pro ▾) */
-.task-mac { display: flex; padding: 0 16px 8px; }
-
 /* 에이전트 작업 줄: 구분선 없이 면으로 이어진 줄, 제목 15px, 부제 "에이전트 · □ 폴더" 13px */
 .task-screen .task-group li + li .task-line::before { display: none; }
 .task-screen .task-line { padding-top: 12px; padding-bottom: 12px; gap: 12px; }
@@ -106,15 +69,10 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .ap-lcard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .ap-lcard-text b { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-body); }
 .ap-lcard-text small { color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); overflow-wrap: anywhere; }
-.task-mac .mac-chip { min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-md); }
 .ap-lcard-pre { margin: 0; padding: 4px 8px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink); font-size: var(--fs-md); line-height: var(--lh-body); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .ap-lcard-pre.mono { font-family: var(--mono, ui-monospace, monospace); -webkit-line-clamp: 1; }
 
 /* 에이전트 사용 한도(Mac 에서 연결한 플랫폼 모두, 한도를 모르면 "볼 수 없어요"): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
-.limit-strip { display: flex; align-items: center; gap: 8px; width: calc(100% - 32px); min-height: var(--tap); margin: 0 16px 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--sub); font-size: var(--fs-md); text-align: left; } /* 한 줄(U-120) */
-.limit-strip .limit-one { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.limit-strip.warn { color: var(--warn-ink); }
-.limit-strip.full { color: var(--danger-ink); }
 /* 사용 한도 자세히 시트(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 머리 제목 · ↻ / 플랫폼 머리(아이콘 · 이름) /
    "5시간 한도 ···· 42%" · 가는 막대 · 흐린 다시 채워지는 때 */
 .limit-sheet-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -138,10 +96,6 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .limit-note.warn { color: var(--warn-ink); }
 .limit-note.full { color: var(--danger-ink); }
 .limit-note.ai-limit { padding: 8px 16px; border-bottom: 1px solid var(--line); }
-
-/* Mac 꺼짐: 마지막으로 받은 목록은 흐리게, 새 작업 단추는 옅게(점검 PX-052) */
-.task-offline-list { opacity: .5; } /* 흐리게만: 누르면 흐린 작업 시트(U-123) */
-.icon-btn.dim { color: var(--muted); }
 
 /* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [모델 ⌄] · [승인 방식 ⌄] ……… 보내기.
    칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
@@ -174,3 +128,12 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
   .ai-dock { max-height: 26vh; }
   .ai-limit-card { margin-block: var(--sp-1); padding: var(--sp-3); gap: var(--sp-2); }
 }
+
+/* 에이전트 탭(B7): 큰 제목 아래 Mac 한 줄(● 이름 · 연결됨 ⌄) */
+.mac-line { gap: var(--sp-2); }
+/* 새 작업 입력 화면(B7): 테두리 없는 큰 칸 + 아래 칩 줄 [에이전트 ⌄] [모델 ⌄] [폴더 ⌄](칩 안 고르개가 누르는 칸) */
+.task-compose { width: 100%; min-height: 10rem; flex: 1 0 auto; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-body); line-height: var(--lh-body); resize: none; outline: none; }
+.task-picks { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-3); }
+.task-pick { position: relative; gap: var(--sp-1); max-width: 100%; }
+.task-pick > svg { flex: none; color: var(--sub); }
+.task-pick select { min-width: 0; max-width: 12rem; min-height: var(--tap); margin: -6px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }

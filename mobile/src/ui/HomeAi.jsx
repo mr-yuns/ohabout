@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { num, shortWhen } from '@app/lib/format.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
-import { agentIconOf, localAgentOf } from '@app/lib/agentCatalog.js';
+import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { toWire } from '@app/lib/listInput.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import { useArrivals } from '@app/lib/arrivals.js';
@@ -14,10 +14,10 @@ import { readMacOnce } from './macRead.js';
 import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, useLongPress, usePull } from './parts.jsx';
 import { SwipeRow } from './SwipeRow.jsx';
 import { SheetItems, useTaskActions } from './RowActions.jsx';
-import { taskSheetItems } from './rowActions.js';
+import { taskScreenItems, taskSheetItems } from './rowActions.js';
 import { TaskMeter, modeLabel, useTaskOptions } from './AiTaskMeter.jsx';
-import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
-import { LimitNote, LimitStrip, useLimitsRefresh } from './AiLimits.jsx';
+import { AiChat, MacLine, useMacs } from './AiParts.jsx';
+import { LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
 import { agentKinds, aiName, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
@@ -272,27 +272,26 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
   // 이번에 받기 전에는 기억해 둔 빈 목록으로 빈 화면을 단정하지 않고 뼈대를 둬요.
   const waitingFirst = !offline && !problem && (!rows || (!fresh && !rows.length));
   const showFilters = !offline && !noAgents;
-  const starter = useRef(null); // 머리줄의 새 대화 단추·빈 화면의 [새 대화]가 같은 시트를 엽니다
   // Mac 이 꺼졌을 때 흐린 지난 목록의 줄: 밀기 없이 누르기·길게 누르기 모두 흐린 작업 시트(U-123)
   const [dimRow, setDimRow] = useState(null);
   const dimActions = { swipeFor: () => null, openMenu: setDimRow };
-  const [sortOpen, setSortOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false); // 머리 거르기 아이콘의 시트(에이전트 · 정렬, B7)
   // 머리 줄 아래 막대: 이미 보이는 목록을 다시 받을 때만, 300ms 를 넘을 때부터(최소 500ms). 당기는 중·처음 받기(뼈대)·Mac 꺼짐에는 숨어요.
   const bar = useShownWhile(loadIndicator({ hasData: !!rows && !waitingFirst, pullBusy, refreshing, offline }) === 'bar');
   return (
     <div className="screen tab-screen task-screen">
       <BigHead title={t('nav.lists.agent')} lead={null}
-        right={<>{offline
-          // Mac 이 꺼져도 새 작업 단추는 자리를 지키고, 누르면 까닭을 알려요(사라지면 어디서 시작하는지 몰랐어요, 점검 PX-052)
-          ? <IconButton icon="Compose" label={t('home.board.newTask')} className="dim" onClick={() => toast?.(t('mobile.aiHome.needMacOn'), 'info')} />
-          : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} refreshLimits={refreshLimits} platform={platform} onStarted={onOpen} starter={starter} />}</>} />
+        right={<>
+          {showFilters ? <IconButton icon="Filter" label={t('mobile.aiHome.viewTitle')} dot={platform !== 'all'} onClick={() => setViewOpen(true)} /> : null}
+          {offline
+            // Mac 이 꺼져도 새 작업 단추는 자리를 지키되 흐리게 막아 둬요(까닭은 제목 아래 Mac 줄이 알려요, B7)
+            ? <IconButton icon="Compose" label={t('home.board.newTask')} disabled />
+            : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} refreshLimits={refreshLimits} platform={platform} onStarted={onOpen} />}
+        </>} />
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
-        <BigTitle title={t('nav.lists.agent')} />
-        <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
-        <MacConnection remote={remote} macs={macs} mac={mac} off={off} onGuide={onMacGuide} />
-        {!offline ? <LimitStrip data={limits} onRefresh={refreshLimits} /> : null}
+        <BigTitle title={t('nav.lists.agent')} sub={<MacLine remote={remote} macs={macs} mac={mac} off={off} limits={limits} onRefresh={refreshLimits} onGuide={onMacGuide} />} />
         {visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>
             {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
@@ -300,34 +299,20 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
               onOpen={() => { if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(visibleApprovals[0].id); }} />
           </section>
         ) : null}
-        {showFilters ? (
-          <div className="task-filters">
-            {/* 고르기 칸 두 개 대신 칩 한 줄(연결한 에이전트가 둘 이상일 때) + 오른쪽 끝 정렬 글자 단추 */}
-            <div className="chat-chips task-chips" role="group" aria-label={t('mobile.svc.segLabel')}>
-              {/* Mac 칩과 같은 모양(2026-12-15 소유자 결정): 고른 칩만 수를 보여요(전체 170 · [아이콘] 42). 고르지 않은 플랫폼 칩은 아이콘만, 이름·수·연결 안 됨은 읽기 이름으로 */}
-              {connectedKinds.length > 1 ? [{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => {
-                const on = platform === k.id;
-                const n = k.id === 'all' ? counts.all : counts.by.get(k.id) || 0;
-                const name = k.id === 'all' ? t('solo.ui.allAgentsTitle', { n }) : `${t('solo.ui.groupAria', { name: k.label, n })}${k.off ? t('solo.ui.notConnected') : ''}`;
-                return (
-                  <button key={k.id} type="button" className={`chat-chip${on ? ' on' : ''}${k.off ? ' off' : ''}${k.id === 'all' ? '' : ' icon-chip'}`} aria-pressed={on} aria-label={name} onClick={() => { haptic('select'); choosePlatform(k.id); }}>
-                    {k.id === 'all' ? <span className="chat-chip-name">{k.label}</span> : <AgentIcon icon={agentIconOf(k.id)} label={k.label} size={16} />}
-                    {on ? <span className="chat-chip-count" aria-hidden="true">{num(n)}</span> : null}
-                  </button>
-                );
-              }) : null}
-            </div>
-            <button type="button" className="task-sort" aria-label={t('mobile.aiHome.sortAria', { mode: t(groupByAgent ? 'solo.ui.byAgent' : 'solo.ui.byRecent') })} onClick={() => { haptic('tap'); setSortOpen(true); }}>
-              {t(groupByAgent ? 'solo.ui.byAgent' : 'solo.ui.byRecent')}<Icon.Down size={14} />
-            </button>
-            <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title={t('mobile.aiHome.sortTitle')}>
-              <Section>
-                <Choice name="task-sort" checked={!groupByAgent} onChange={() => { chooseGrouping('recent'); setSortOpen(false); }} label={t('solo.ui.byRecent')} hint={t('mobile.aiHome.recentHint')} />
-                <Choice name="task-sort" checked={groupByAgent} onChange={() => { chooseGrouping('agent'); setSortOpen(false); }} label={t('solo.ui.byAgent')} hint={t('mobile.aiHome.agentHint')} />
-              </Section>
-            </Sheet>
-          </div>
-        ) : null}
+        <Sheet open={viewOpen} onClose={() => setViewOpen(false)} title={t('mobile.aiHome.viewTitle')}>
+          {connectedKinds.length > 1 ? (
+            <Section title={t('mobile.aiHome.agentsTitle')}>
+              {[{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => (
+                <Choice key={k.id} name="task-platform" checked={platform === k.id} onChange={() => { choosePlatform(k.id); setViewOpen(false); }} label={k.label}
+                  hint={k.off ? t('chat.fmt.notConnected') : ''} lead={k.id === 'all' ? null : <AgentIcon icon={agentIconOf(k.id)} label={k.label} tile size={16} />} />
+              ))}
+            </Section>
+          ) : null}
+          <Section title={t('mobile.aiHome.sortTitle')}>
+            <Choice name="task-sort" checked={!groupByAgent} onChange={() => { chooseGrouping('recent'); setViewOpen(false); }} label={t('solo.ui.byRecent')} />
+            <Choice name="task-sort" checked={groupByAgent} onChange={() => { chooseGrouping('agent'); setViewOpen(false); }} label={t('solo.ui.byAgent')} />
+          </Section>
+        </Sheet>
         {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} /> : null}
         {waitingFirst ? <Skeleton rows={4} kind="agents" /> : null}
         {active && reading && !offline && !problem ? <MacWaitNotice mac={mac} /> : null}
@@ -338,21 +323,21 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
           </Empty>
         ) : null}
         {!offline && !noAgents && !waitingFirst && visibleRows?.length === 0 && !problem ? (
-          <Empty icon="Layers" title={platform === 'all' ? t('mobile.aiHome.noTasksAll') : t('mobile.aiHome.noTasksOf', { name: platformName || t('mobile.aiHome.thisAgent') })}
-            action={<button type="button" className="btn" onClick={() => { haptic('tap'); starter.current?.(); }}><Icon.Plus size={16} /> {t('home.board.newTask')}</button>}>
+          // 새 작업은 머리의 연필 하나로(빈 화면의 같은 단추는 뺐어요, B7)
+          <Empty icon="Layers" title={platform === 'all' ? t('mobile.aiHome.noTasksAll') : t('mobile.aiHome.noTasksOf', { name: platformName || t('mobile.aiHome.thisAgent') })}>
             {t('mobile.aiHome.noTasksBody')}
           </Empty>
         ) : null}
         {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} actions={taskActions} /></div> : null}
         {!offline ? taskActions.elements : null}
-        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052).
+        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 그대로 읽을 수 있게 둬요(가운데 상자 없이, B7). 목록이 통째로 사라지지 않게(점검 PX-052).
             줄을 누르거나 길게 누르면 같은 작업 시트를 흐린 항목으로 열고 까닭 한 줄을 보여요(반응 없이 막히던 것, U-123). */}
         {offline && lastRows?.length ? (
           <div className="task-offline">
             <p className="sec-empty">{t('mobile.aiHome.lastList')}</p>
-            <div className="task-offline-list"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={setDimRow} enter={() => false} actions={dimActions} /></div>
+            <TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={setDimRow} enter={() => false} actions={dimActions} />
           </div>
-        ) : null}
+        ) : offline ? <p className="sec-empty">{t('mobile.aiHome.whenMacOn')}</p> : null}
         <Sheet open={!!dimRow} onClose={() => setDimRow(null)} title={dimRow ? dimRow.name || t('solo.unnamedTask') : ''}>
           <SheetItems items={dimSheetItems(dimRow)} onPick={() => {}} />
           <p className="sheet-note">{t('mobile.aiHome.whenMacOn')}</p>
@@ -363,7 +348,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
 }
 
 /** 새 대화 시트: AI·모델·폴더를 고르고 첫 부탁을 보낸 뒤 그 대화로 넘어갑니다. */
-function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarted, starter }) {
+function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarted }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [connection, setConnection] = useState('');
@@ -426,30 +411,37 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
   // 시트를 연 뒤에 Mac 정보가 온 경우(Mac 을 막 다시 켰을 때 등)에도 그때 미리 고릅니다. 실기기에서 '에이전트 선택'으로 비어 있었음.
   const firstAvailable = available.find(entry => entry.id === platform)?.id || available[0]?.id || '';
   useEffect(() => { if (open && !connection && firstAvailable) changeAgent(firstAvailable); }, [open, connection, firstAvailable]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (starter) starter.current = begin;
   useEffect(() => { if (!newTaskAsk.pending || !info) return; newTaskAsk.pending = false; if (Date.now() - newTaskAsk.at < 15e3) begin(); }); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <IconButton icon="Compose" label={t('home.board.newTask')} onClick={begin} />
-      <Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')}>
-        {/* Mac 새 작업 시작 화면과 같은 항목: 에이전트(대화형으로 쓰기 목록) → 모델 → 작업 폴더, 맨 위에 맡길 일(폰은 첫 요청을 함께 보내요) */}
-        <label className="task-field task-request"><span>{t('mobile.aiHome.request')}</span><AutoTextarea ref={listRef} rows={3} readOnly={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('mobile.aiHome.requestPh', { label })} aria-label={t('mobile.aiHome.request')} /></label>
-        <div className="task-options">
+      {/* 새 작업은 화면을 채우는 입력 화면(B7, Claude·Codex 앱의 새 대화처럼): 맡길 일 칸 아래 칩 줄 [에이전트 ⌄] [모델 ⌄] [폴더 ⌄](누르면 폰의 고르기 창) */}
+      <Sheet full open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')}>
+        <AutoTextarea ref={listRef} className="task-compose" rows={6} readOnly={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('mobile.aiHome.requestPh', { label })} aria-label={t('mobile.aiHome.request')} />
+        <div className="task-picks" role="group" aria-label={t('mobile.aiHome.runAgentAria')}>
           {available.length ? (
-            <fieldset className="task-agents" disabled={busy} aria-label={t('mobile.aiHome.runAgentAria')}>
-              <legend>{t('solo.ui.chatMode')}</legend>
-              {available.map((row) => {
-                const maker = localAgentOf(row.id)?.maker || '';
-                return <Choice key={row.id} name="task-agent" checked={connection === row.id} onChange={() => changeAgent(row.id)} label={row.label}
-                  hint={maker && !row.label.toLowerCase().includes(maker.toLowerCase()) ? maker : ''} lead={<AgentIcon icon={agentIconOf(row.id)} label={row.label} tile size={16} />} />;
-              })}
-            </fieldset>
+            <label className="chat-chip task-pick">
+              {connection ? <AgentIcon icon={agentIconOf(connection)} label={label} size={15} /> : null}
+              <select disabled={busy} value={connection} onChange={(e) => changeAgent(e.target.value)} aria-label={t('solo.ui.chatMode')}>{available.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}</select>
+              <Icon.Down size={14} />
+            </label>
           ) : null}
-          {connection && choices.length > 0 && <label className="task-field"><span>{t('solo.ui.model')}</span><select disabled={busy} value={selectedModel} onChange={e => setModel(e.target.value)} aria-label={t('solo.ui.model')}>
-            <option value="">{followLabel(available.find((row) => row.id === connection)?.label || t('home.board.agentFallback'))}</option>
-            {choices.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-          </select></label>}
-          {opts.length ? <label className="task-field"><span>{t('solo.ui.workFolder')}</span><select disabled={busy} value={value} onChange={(e) => setFolder(e.target.value)} aria-label={t('solo.ui.workFolder')}>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label> : null}
+          {connection && choices.length > 0 ? (
+            <label className="chat-chip task-pick">
+              <select disabled={busy} value={selectedModel} onChange={(e) => setModel(e.target.value)} aria-label={t('solo.ui.model')}>
+                <option value="">{followLabel(label)}</option>
+                {choices.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select>
+              <Icon.Down size={14} />
+            </label>
+          ) : null}
+          {opts.length ? (
+            <label className="chat-chip task-pick">
+              <Icon.Folder size={15} />
+              <select disabled={busy} value={value} onChange={(e) => setFolder(e.target.value)} aria-label={t('solo.ui.workFolder')}>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+              <Icon.Down size={14} />
+            </label>
+          ) : null}
         </div>
         {connection ? <LimitNote data={limits} ai={connection} className="task-limit" onRefresh={refreshLimits} /> : null}
         {info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
@@ -499,7 +491,7 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, 
   const folder = folderName(row.cwd || cwd);
   // 모델·추론 강도(입력칸 아래 칩, Mac 작업 화면의 모델 메뉴)와 지금 승인 방식(보기만)
   const task = useTaskOptions(room, sKey, toast);
-  // 작업 정보 시트의 작업 동작(Mac 작업 머리 메뉴와 같은 고정·읽음·이름 바꾸기·갈래·보관·삭제): 보관·삭제하면 목록으로 돌아가요.
+  // 작업 정보 시트의 작업 동작(이름 바꾸기·갈래·삭제): 삭제하면 목록으로 돌아가요.
   const actions = useTaskActions({ remote: room.remote, toast, onOpen, reload: async (id) => {
     if (id === 'archive' || id === 'delete') { onBack?.(); return; }
     try { const list = await room.remote.solo.list(); const next = list.find((r) => r.key === sKey); if (next) setRow(next); } catch { /* 그대로 둠 */ }
@@ -511,8 +503,9 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, 
         room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
         title={row.name || name || t('home.board.newTask')} sub={<span className="plat-inline"><AgentIcon icon={agentIconOf(ai)} label={aiName(ai)} size={12} />{[aiName(ai), folder].filter(Boolean).join(' · ')}</span>}
         placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
-        info={[[t('nav.lists.agent'), <span key="ai" className="plat-inline"><AgentIcon icon={agentIconOf(ai)} label={aiName(ai)} size={14} />{aiName(ai)}</span>], [t('solo.ui.workFolder'), row.cwd || cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), mode ? t('mobile.aiHome.modeOnMac', { mode }) : t('mobile.aiHome.askEach')]]}
-        infoActions={(close) => <SheetItems items={taskSheetItems(row).items} onPick={(id) => { close(); actions.run(row, id); }} />}
+        // 정보는 두세 줄(에이전트는 머리 부제에 있어요), 동작은 이름 바꾸기·분기·삭제만(B7)
+        info={[[t('solo.ui.workFolder'), row.cwd || cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), mode ? t('mobile.aiHome.modeOnMac', { mode }) : t('mobile.aiHome.askEach')]]}
+        infoActions={(close) => <SheetItems items={taskScreenItems(row)} onPick={(id) => { close(); actions.run(row, id); }} />}
         composerFoot={<TaskMeter room={room} ai={ai} task={task} />}
         intro={(
           <Empty icon="Home" title={t('mobile.aiHome.newWithName', { name: aiName(ai) })}>
