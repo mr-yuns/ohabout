@@ -32,9 +32,10 @@ const NOTIFY = {
 };
 export const notifyText = (m) => (NOTIFY[m.kind] ? NOTIFY[m.kind].text(m) : '');
 
-export function KindIcon({ icon, tone }) {
+// face: 아이콘 대신 그릴 것(에이전트 작업 줄은 그 플랫폼의 아이콘, 플랫폼은 어디서나 아이콘과 함께)
+export function KindIcon({ icon, tone, face = null }) {
   const Glyph = Icon[icon] || Icon.Bell;
-  return <span className={`kind-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span>;
+  return <span className={`kind-icon ${tone}`} aria-hidden="true">{face || <Glyph size={18} sw={1.8} />}</span>;
 }
 
 /** 열쇠 확인 요청이 보려는 곳: 워크스페이스·채널·다이렉트 메시지(방 종류는 이 폰의 방 목록에서 찾음) */

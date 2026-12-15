@@ -96,7 +96,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('프로필 창: 상태 메시지가 있으면 "상태 메시지" 줄로 보이고, 없으면 그 줄이 없음', async () => {
   const out = path.join(dir, 'profile.mjs');
-  await build({ entryPoints: [new URL('../src/dialogs/ProfileDialog.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent' });
+  await build({ entryPoints: [new URL('../src/dialogs/ProfileDialog.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', loader: { '.png': 'dataurl' }, logLevel: 'silent' });
   const { default: ProfileDialog } = await import(pathToFileURL(out).href);
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');

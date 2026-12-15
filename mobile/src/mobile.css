@@ -808,6 +808,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .agent-icon.muted { opacity: .55; filter: grayscale(.4); }
 .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-weight: 600; line-height: 1; }
 .ws-switch-line span > .agent-icon { vertical-align: -2px; margin-right: 5px; }
+/* 글 줄 안의 플랫폼(아이콘 + 이름): 플랫폼은 어디서나 아이콘과 함께(Mac styles.css .plat-inline 과 같음) */
+.plat-inline { white-space: nowrap; }
+:is(.plat-inline, .note-sub, .ap-sub, .ap-lcard-text small, .nav-value) > .agent-icon { vertical-align: -2px; margin-right: 4px; }
 .ai-mark .agent-icon { display: inline-flex; color: var(--ink); }
 .ai-mark .agent-icon img { display: block; border-radius: var(--r-xs); }
 .ai-card { min-width: 0; font-size: var(--fs-base); line-height: var(--lh-body); }

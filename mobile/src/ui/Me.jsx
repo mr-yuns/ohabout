@@ -151,7 +151,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory,
       </Section>
       {user?.features?.botPlatform === true ? (
         <Section title={t('settings.bot.platform')} footer={gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : undefined}>
-          <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
+          <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={<>{platform && platform !== 'none' ? <AgentIcon icon={agentIconOf(platform)} label={platformName(platform)} size={14} /> : null}{gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)}</>} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
           <HelpFold className="bot-setting-help" title={t('mobile.me.platformHelp')}><p>{t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}</p></HelpFold>
         </Section>
       ) : null}

@@ -88,6 +88,9 @@
 .solo-platform { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; margin-top: 6px; padding: 3px 8px; border-radius: var(--r-chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 400; text-align: left; }
 .solo-platform:hover { background: var(--side-hover); }
 .solo-platform svg { flex: none; }
+.solo-platform .solo-ai { gap: 4px; } /* 에이전트별 보기의 묶음 머리: 플랫폼 아이콘 + 이름 */
+.solo-note > b { display: inline-flex; align-items: center; gap: 5px; }
+.menu-label-plat { display: flex; align-items: center; gap: 6px; }
 .solo-arch { margin-top: 12px; border-top: 1px solid var(--line-soft); border-radius: 0; padding-top: 10px; }
 /* 세션 줄과 오른쪽의 ⋯(세션 메뉴). ⋯ 는 마우스를 올리거나 포커스가 있거나 메뉴가 열렸을 때만 보이고, 그동안 시각은 숨깁니다. */
 .solo-row-wrap { position: relative; }

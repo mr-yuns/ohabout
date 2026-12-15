@@ -574,7 +574,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(tool, /명령을 실행해도 될까요\?/);
     // 최종 검토 G16: 부제는 한 줄 "Claude Code · ‘대화 제목’"(에이전트 이름이 이미 앞에 있어 '에이전트 대화'는 붙이지 않음),
     // 뒤에 남은 건수는 부제와 따로 둬 부제가 말줄임으로 잘려도 보여요.
-    assert.match(tool, /<span class="ap-sub">Claude Code · ‘파일 만들기’<\/span><span class="ap-more-n">뒤에 2건 더<\/span>/);
+    assert.match(tool, /<span class="ap-sub"><span class="agent-icon"><svg [^>]*>.*?<\/svg><\/span>Claude Code · ‘파일 만들기’<\/span><span class="ap-more-n">뒤에 2건 더<\/span>/);
     assert.match(tool, /echo hi &gt; hello\.txt/);
     assert.match(tool, /명령 실행 \(Bash\)/);
     assert.match(tool, />이번만 승인</);

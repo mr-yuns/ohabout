@@ -13,6 +13,7 @@ import { QuickBody } from './GameBodies.jsx';
 import { GameRecordBody } from './GameRecord.jsx';
 import { OmokBody } from './Omok.jsx';
 import { useBotConsent } from './BotConsent.jsx';
+import { PlatformIcon } from './AgentIcon.jsx';
 import { RefereePicker, WordBody } from './WordGames.jsx';
 import { HostPicker, SecretBody, defaultHost } from './SecretGames.jsx';
 import { LIAR_CATEGORY_CHOICES, isSecretGame } from '../lib/secretGames.js';
@@ -259,7 +260,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
         {game?.referee && (
           <div className="game-ref">
             <span>{isSecretGame(meta.type) ? t('games.gameUi.host') : t('games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" />
-            <b>{refereeBotName}</b>{game.referee.ai && <span>{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
+            <b>{refereeBotName}</b>{game.referee.ai && <span className="plat-inline"><PlatformIcon id={game.referee.ai} label={aiLabelOf(game.referee.ai) || game.referee.ai} size={12} />{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
             {!game.consentRequired && game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span>}
           </div>
         )}

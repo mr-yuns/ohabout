@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon, IconButton, LoadingText } from '../ui.jsx';
-import { shortWhen } from '../lib/format.js';
+import { agentLabel, shortWhen } from '../lib/format.js';
+import { PlatformIcon } from './AgentIcon.jsx';
 import { agentSubject, sessionName } from '../lib/soloList.js';
 import { turnKey } from '../lib/myTurn.js';
 import { turnRowParts } from '../dialogs/MyTurnDialog.jsx';
@@ -14,13 +15,14 @@ import PullRefresh from './PullRefresh.jsx';
 import { useScreenFail } from '../lib/appNotice.js';
 
 // 알림 목록의 한 줄: 아이콘 타일 · 굵은 제목 · 작은 둘째 줄(어디 · 언제), 새것이면 오른쪽 점(시안 nav.noti.b).
-function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false, onOpen, extra = null }) {
+// face: 아이콘 대신 그릴 것(에이전트 작업 줄은 그 플랫폼의 아이콘, 플랫폼은 어디서나 아이콘과 함께).
+function AlertRow({ icon, face = null, tone = '', title, sub, fresh = false, disabled = false, onOpen, extra = null }) {
   const { t } = useT();
   const Glyph = Icon[icon] || Icon.Bell;
   return (
     <div className="room-row-wrap alert-row-wrap">
       <button type="button" className={`alert-row${fresh ? ' fresh' : ''}`} disabled={disabled} onClick={onOpen} title={title}>
-        <span className={`alert-icon${tone ? ` ${tone}` : ''}`} aria-hidden="true"><Glyph size={14} /></span>
+        <span className={`alert-icon${tone ? ` ${tone}` : ''}`} aria-hidden="true">{face || <Glyph size={14} />}</span>
         <span className="alert-text"><b>{title}</b>{sub && <small>{sub}</small>}</span>
         {fresh && <i className="alert-dot" aria-label={t('alerts.list.newDot')} />}
       </button>
@@ -84,7 +86,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
           ))}
           {agents.length > 0 && <div className="side-label">{t('alerts.list.agents')}<span className="side-label-n">{agents.length}</span></div>}
           {agents.map((row) => (
-            <AlertRow key={`agent:${row.key}`} icon="Bot" fresh title={sessionName(row)}
+            <AlertRow key={`agent:${row.key}`} icon="Bot" face={row.ai ? <PlatformIcon id={row.ai} label={agentLabel(row.ai)} size={14} /> : null} fresh title={sessionName(row)}
               sub={[t('alerts.list.agentNewReply', { subject: agentSubject(row.ai) }), row.at ? shortWhen(new Date(row.at).toISOString()) : ''].filter(Boolean).join(' · ')}
               onOpen={() => onAgent?.(row)} />
           ))}

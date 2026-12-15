@@ -14,7 +14,8 @@ import { LadderCard } from './Ladder.jsx';
 import { GameCard } from './Game.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { SvcAvatar } from './ServiceBotParts.jsx';
-import { aiLabelOf, platformTone, DECISION_KIND, deletedLine, OUTCOME_TONE, clock, dateText, linksOf, outcomeLabel, shortWhen, mailId } from '../lib/format.js';
+import { PlatformIcon } from './AgentIcon.jsx';
+import { aiLabelOf, DECISION_KIND, deletedLine, OUTCOME_TONE, clock, dateText, linksOf, outcomeLabel, shortWhen, mailId } from '../lib/format.js';
 import { MessageFiles } from './Attach.jsx';
 import { dueInfo } from '../lib/myTurn.js';
 import { linkKind } from '../lib/linkKind.js';
@@ -135,7 +136,7 @@ function BotWaitRow({ id, message, members }) {
       <div className="msg-main">
         <div className="msg-head">
           <span className="msg-name">{member ? aiMentionLabel(member) : t('chat.msg.bot')}</span>
-          {platform && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(member.ai)}`} aria-hidden="true">{platform[0]}</i>{platform}</span>}
+          {platform && <span className="msg-role msg-platform"><PlatformIcon id={member.ai} label={platform} size={12} />{platform}</span>}
           <span className="msg-request">{requestByLabel(message.authorName, t)}</span>
           <span className="msg-time">{clock(message.createdAt)}</span>
         </div>
@@ -1385,9 +1386,9 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             {ctx.dupNames?.has(m.authorName) && member?.email && <span className="msg-mail" title={member.email}>{mailId(member.email)}</span>}
             {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 서버가 authorBot 으로 알려 줘요(서비스 봇 v2 설계안 8.1) */}
             {legacyBotAuthor(m) && <span className="me-tag">{t('bots.core.legacyServiceBot')}</span>}
-            {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 글자 타일 + 이름 칩으로 보여요(시안 chat.room: 이름 · 플랫폼 · 요청자 · 시각). 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}
+            {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 플랫폼 아이콘 + 이름 칩으로 보여요(시안 chat.room: 이름 · 플랫폼 · 요청자 · 시각). 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}
             {m.authorIsAi
-              ? m.meta?.botPlatform && m.meta.botPlatform !== 'none' && <span className="msg-role msg-platform"><i className={`plat-tile tone-${platformTone(m.meta.botPlatform)}`} aria-hidden="true">{(aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform)[0]}</i>{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span>
+              ? m.meta?.botPlatform && m.meta.botPlatform !== 'none' && <span className="msg-role msg-platform"><PlatformIcon id={m.meta.botPlatform} label={aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform} size={12} />{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span>
               : m.authorRole && !ctx.inThread && <span className="msg-role">{m.authorRole}</span>}
             {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy) */}
             {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId && <span className="msg-request">{requestByLabel(members.find((x) => x.userId === m.meta.botRequestBy)?.name || '', t)}</span>}

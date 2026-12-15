@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, IconButton, LoadingText, Tip, useEscape } from '../ui.jsx';
 import FilePreview from './FilePreview.jsx';
+import { PlatformIcon } from './AgentIcon.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import McpList, { useMcpRows } from './McpList.jsx';
@@ -281,7 +282,7 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
     <aside className={`sinfo sinfo-${mode}`} aria-label={t('session.info.title')}>
       <div className="sinfo-head drag">
         <h2>{t('session.info.title')}</h2>
-        <span className="sinfo-ai" title={model || undefined}>{providerLabel}</span>
+        <span className="sinfo-ai plat-inline" title={model || undefined}><PlatformIcon id={ai} label={providerLabel} size={12} />{providerLabel}</span>
         <span className="grow" />
         {toggle}
       </div>

@@ -30,7 +30,8 @@ test('봇이 쓴 글: Mac 처럼 "봇" 글자 아바타(글쓴이 번호 색) + 
     }));
     // 프로필 색(tone 4)이 아니라 번호 색(8 % 6 = 2), Mac ui.jsx Avatar 와 같음
     assert.match(html, /<span class="avatar md tone-2 ai" aria-hidden="true">봇<\/span>/);
-    assert.match(html, /<span class="msg-author">박밥님의 봇<\/span><span class="msg-role">Claude<\/span><time class="msg-time">/);
+    // 플랫폼은 아이콘 + 이름(2026-12-15 소유자 결정: 플랫폼은 어디서나 아이콘과 함께)
+    assert.match(html, /<span class="msg-author">박밥님의 봇<\/span><span class="msg-role msg-platform"><span class="agent-icon"><svg [^>]*>.*?<\/svg><\/span><span>Claude<\/span><\/span><time class="msg-time">/);
     assert.doesNotMatch(html, /class="ai-tag"/);
     // 2단계: 플랫폼 이름은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)이에요. 그 사람이 지금 Kiro 로 바꿔도 지난 글은 Claude 그대로,
     // 쓴 플랫폼 기록이 없는 옛 글은 지금 플랫폼으로 꾸며 보이지 않아요(예전에는 지금 플랫폼으로 바뀌어 보였음).
@@ -39,7 +40,7 @@ test('봇이 쓴 글: Mac 처럼 "봇" 글자 아바타(글쓴이 번호 색) + 
       m: { id: 53, roomId: 7, kind: 'chat', authorId: 8, authorName: '박밥', authorIsAi: true, body: '예전 답', createdAt: '2026-11-29T09:02:00Z', reactions: [], meta: { botPlatform: 'claude' } },
       room: {}, roomId: 7, me: { id: 3, name: '나' }, names: [], byId: new Map(), people: moved, onMenu: noop, onReply: noop, onThread: noop, onReact: noop, onFile: noop,
     }));
-    assert.match(kept, /<span class="msg-role">Claude<\/span>/);
+    assert.match(kept, /<span class="msg-role msg-platform">.*?<span>Claude<\/span><\/span>/);
     assert.doesNotMatch(kept, /Kiro/);
     const old = renderToStaticMarkup(React.createElement(Message, {
       m: { id: 54, roomId: 7, kind: 'chat', authorId: 8, authorName: '박밥', authorIsAi: true, body: '옛 답', createdAt: '2026-11-29T09:03:00Z', reactions: [] },

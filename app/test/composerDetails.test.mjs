@@ -190,7 +190,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('9. 메시지 동작 단추 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 메시지마다 구분됨', async () => {
   const out = path.join(dir, 'message.mjs');
-  await build({ entryPoints: [new URL('../src/components/Message.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text' } });
+  await build({ entryPoints: [new URL('../src/components/Message.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text', '.png': 'dataurl' } });
   const Message = (await import(pathToFileURL(out).href)).default;
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
@@ -215,7 +215,7 @@ test('9. 메시지 동작 단추 이름: "이도윤 오후 3:10 메시지 더 �
 
 test('작성 도구는 질문의 상대를 고르고, 3b 부터 [작업 맡기기]는 없음(옛 값을 넘겨도 단추가 생기지 않음)', async () => {
   const out = path.join(dir, 'composer.mjs');
-  await build({ entryPoints: [new URL('../src/components/Composer.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text' } });
+  await build({ entryPoints: [new URL('../src/components/Composer.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text', '.png': 'dataurl' } });
   const Composer = (await import(pathToFileURL(out).href)).default;
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');

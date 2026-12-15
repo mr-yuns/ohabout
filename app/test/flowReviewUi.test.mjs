@@ -20,7 +20,7 @@ await build({
     contents: "export { ReviewCard, ReviewSection } from './src/components/FlowReview.jsx'; export { ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey, consultErrorKey } from './src/components/ConsultCard.jsx'; export { PickBar } from './src/components/Room.jsx'; export { outcomeLabel, OUTCOME_TONE } from './src/lib/format.js'; export { I18nProvider } from './src/lib/i18n.jsx';",
     resolveDir: path.join(here, '..'), loader: 'js',
   },
-  outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty' },
+  outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty', '.png': 'dataurl' },
 });
 const { ReviewCard, ReviewSection, ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey, consultErrorKey, PickBar, outcomeLabel, OUTCOME_TONE, I18nProvider } = await import(pathToFileURL(out).href);
 const ko = createI18n('ko').t;
@@ -169,7 +169,7 @@ test('draft send calls flowConsultSend with the picked seat', async () => {
   // 그리기만으로는 눌러 볼 수 없어, 보내는 함수를 따로 꺼내 검사해요.
   const { consultSendArgs } = await import(pathToFileURL(await (async () => {
     const o = path.join(dir, 'args.mjs');
-    await build({ entryPoints: [path.join(here, '../src/components/ConsultCard.jsx')], outfile: o, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty' } });
+    await build({ entryPoints: [path.join(here, '../src/components/ConsultCard.jsx')], outfile: o, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty', '.png': 'dataurl' } });
     return o;
   })()).href);
   assert.deepEqual(consultSendArgs({ ...draft, noGrounds: true }, { to: 3, due: '', edits: null }), ['D1', 3, null, { noGroundsShown: true }]);

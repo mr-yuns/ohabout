@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../ui.jsx';
+import { PlatformIcon } from './AgentIcon.jsx';
 import { aiLabelOf } from '../lib/format.js';
 import { aiMentionLabel, aiMentionStatusLabel } from '../../electron/aiMentionText.mjs';
 import { mentionLabelOf } from '../../core/botName.mjs';
@@ -12,10 +13,21 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 // 이름 옆의 작은 글(Composer 의 목록과 같은 모양):
 //   사람: 역할·직함(동명이인이면 메일) · @ALL: 설명
 //   사람의 봇: "○○님의 봇"(별칭으로 보일 때) · 플랫폼 · 호출 가능 여부 · 게임 심판 가능(남이 부르기를 켠 사람만)
+const botRoleParts = (m, dupNames, { meId = null, dm = false } = {}) => [mentionLabelOf(m, { bot: true }, tNow).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, meId), refereeMentionNote(m, { meId, dm }), dupNames.has(m.name) && (m.email || roleLabel(m.role, tNow) || m.title)];
+
 export function mentionRole(m, dupNames, { meId = null, dm = false } = {}) {
   if (m.all) return m.role;
-  if (m.aiMention) return [mentionLabelOf(m, { bot: true }, tNow).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, meId), refereeMentionNote(m, { meId, dm }), dupNames.has(m.name) && (m.email || roleLabel(m.role, tNow) || m.title)].filter(Boolean).join(' · ');
+  if (m.aiMention) return botRoleParts(m, dupNames, { meId, dm }).filter(Boolean).join(' · ');
   return [roleLabel(m.role, tNow) || m.title, dupNames.has(m.name) ? m.email : ''].filter(Boolean).join(' · '); // 기본 역할은 보는 사람의 언어로
+}
+
+/** 이름 옆 작은 글을 그림: mentionRole 과 같은 글이고, 봇이면 플랫폼 이름 앞에 플랫폼 아이콘(플랫폼은 어디서나 아이콘과 함께, 2026-12-15 소유자 결정) */
+export function MentionRole({ m, dupNames, meId = null, dm = false }) {
+  if (!m.aiMention || !m.ai || m.ai === 'none') return mentionRole(m, dupNames, { meId, dm });
+  const parts = botRoleParts(m, dupNames, { meId, dm });
+  return parts.map((text, i) => (text ? { text, plat: i === 1 } : null)).filter(Boolean).map(({ text, plat }, i) => (
+    <React.Fragment key={i}>{i > 0 && ' · '}{plat ? <span className="plat-inline"><PlatformIcon id={m.ai} label={text} size={12} />{text}</span> : text}</React.Fragment>
+  ));
 }
 
 // 감싼 칸에서 가장 가까운 세로 스크롤 영역(대화 목록). 목록이 그 위로 잘리면 아래로 엽니다.
@@ -49,7 +61,7 @@ export default function MentionList({ picker, dupNames, foot = null, flip = fals
         <button key={`${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item${i === pick ? ' on' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); apply(m); }}>
           {m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
           <span className="mention-name">{m.aiMention ? `@${aiMentionLabel(m)}` : m.name}</span>
-          <span className="mention-role">{mentionRole(m, dupNames, { meId, dm })}</span>
+          <span className="mention-role"><MentionRole m={m} dupNames={dupNames} meId={meId} dm={dm} /></span>
         </button>
       ))}
       <div className="mention-foot">{foot ?? t('chat.mention.foot')}</div>

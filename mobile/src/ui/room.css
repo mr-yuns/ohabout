@@ -33,6 +33,9 @@
 /* AI 글의 이름 뒤 회색 플랫폼 이름("Claude ·"), Mac .msg-role 과 같음. 보라 'AI' 꼬리표는 두지 않아요(최종 검토 취향 5). */
 .room-screen .msg-role { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sub); font-size: var(--fs-sm); }
 .room-screen .msg-role::after { content: '·'; margin-left: 6px; opacity: .7; }
+.room-screen .msg-role.msg-platform { display: inline-flex; align-items: center; gap: 4px; } /* 플랫폼은 늘 아이콘 + 이름 */
+.room-screen .msg-platform > .agent-icon { flex: none; display: inline-flex; }
+.room-screen .msg-platform > span:not(.agent-icon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .room-screen .msg-body { max-width: none; font-size: var(--fs-base); line-height: var(--lh-body); overflow-wrap: anywhere; }
 /* 표 칸은 글자 단위로 끊지 않아요(이름이 한 글자씩 세로로 쌓이던 문제). 넓으면 .md-table 이 가로로 밀립니다. */

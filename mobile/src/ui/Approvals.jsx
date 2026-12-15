@@ -7,6 +7,8 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiLabelOf } from '@app/lib/format.js';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
+
 import { remainLabel, remainSoon, foreignChoices } from '@app/lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { handoffText } from '@core/botHandoff.mjs';
@@ -14,6 +16,9 @@ import { Busy, Header, Icon, Sheet, haptic, usePull } from './parts.jsx';
 import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 import { askSheetTitle } from './serviceBots.js';
+
+/** 승인 시트의 '플랫폼' 칸: 아이콘 + 이름(플랫폼은 어디서나 아이콘과 함께, Mac 승인 창과 같음) */
+const PlatValue = ({ id, label }) => (id ? <span className="plat-inline"><PlatformIcon id={id} label={label} size={14} />{label}</span> : label);
 
 
 export const ApprovalContext = createContext({ list: [], open: () => {} });
@@ -92,7 +97,7 @@ function Facts({ a }) {
   const { t } = useT();
   return (
     <dl className="ap-facts">
-      <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.ai)}</dd></div>
+      <div><dt>{t('chat.approval.platform')}</dt><dd><PlatValue id={a.ai} label={aiName(a.ai)} /></dd></div>
       {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{a.svcBot?.pcWork ? t('notes.svc.wait', { wait: '@pcWork' }) : a.kind === 'form' && a.server ? t('desktop.notify.formTool', { server: a.server }) : toolName(a.tool)}</dd></div> : null}
       {a.server ? <div><dt>{t('chat.approval.mcp')}</dt><dd className="mono-text">{a.server}</dd></div> : null}
       {a.cwd ? <div><dt>{t('mobile.approvals.folder')}</dt><FolderPath cwd={a.cwd} /></div> : null}
@@ -203,7 +208,7 @@ function BotCard({ a, rooms, onAnswer, setError }) {
       <dl className="ap-facts">
         <div><dt>{t('chat.approval.caller')}</dt><dd>{a.bot?.caller || t('mobile.approvals.unknownCaller')}</dd></div>
         <div><dt>{approvalPlaceLabel(a, rooms)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
-        <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.bot?.platform || a.ai)}</dd></div>
+        <div><dt>{t('chat.approval.platform')}</dt><dd><PlatValue id={a.bot?.platform || a.ai} label={aiName(a.bot?.platform || a.ai)} /></dd></div>
         {a.bot?.why ? <div><dt>{t('chat.approval.why')}</dt><dd>{a.bot.why}</dd></div> : null}
       </dl>
       {a.detail ? <Detail text={a.detail} label={card.label} lines={approvalLines(a)} /> : null}
@@ -224,7 +229,7 @@ function FlowCard({ a, rooms, onAnswer, setError }) {
       <dl className="ap-facts">
         <div><dt>{a.flow?.handoff ? handoffText(t).gateLabel : flowStartText(t).foreignTask}</dt><dd>{a.flow?.title || a.detail || ''}</dd></div>
         <div><dt>{foreignRoomLabel(({ channel: false, dm: true })[approvalPlace(a, rooms)] ?? null, t)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
-        <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)}</dd></div>
+        <div><dt>{flowStartText(t).foreignPlatform}</dt><dd><PlatValue id={a.flow?.platform || a.ai} label={aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)} /></dd></div>
       </dl>
       {foreignNotes(a.flow?.askMode, a.flow?.foreign, t).map((line) => <p key={line} className="ap-note"><Icon.Info size={14} /> {line}</p>)}
       <div className="ap-btns ap-btns-3">
@@ -274,7 +279,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
           <span className="ap-titles">
             <span className="ap-title">{question}</span>
             {/* 부제는 한 줄: "Claude Code · ‘대화 제목’"(길면 끝을 줄임). 경로 조각까지 세 줄로 접히던 것을 고쳤어요(G16). */}
-            <span className="ap-sub">{[svc ? t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
+            <span className="ap-sub">{!svc && a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[svc ? t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
             {more > 0 ? <span className="ap-more-n">{t('mobile.approvals.moreN', { n: more })}</span> : null}
           </span>
         </div>
@@ -418,7 +423,7 @@ function ApprovalListCard({ a, rooms, onRespond, onOpen }) {
         <span className="ap-card-icon" aria-hidden="true">{a.canRespond ? <Icon.Shield size={16} /> : <Icon.Lock size={16} />}</span>
         <button type="button" className="ap-lcard-text" onClick={open}>
           <b>{approvalQuestion(a)}</b>
-          <small>{[aiName(a.ai), a.roomTitle ? approvalWhere(a, rooms) : ''].filter(Boolean).join(' · ')}</small>
+          <small>{a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[aiName(a.ai), a.roomTitle ? approvalWhere(a, rooms) : ''].filter(Boolean).join(' · ')}</small>
         </button>
         <Remain expiresAt={a.expiresAt} />
       </div>

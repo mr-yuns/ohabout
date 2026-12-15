@@ -274,7 +274,7 @@ function ChipMenu({ chip, at, pinned, onClose, onPin, onSettings }) {
       {createPortal(<span ref={setAtEl} className="ctx-anchor" aria-hidden="true" style={{ position: 'fixed', left: at.x, top: at.y, width: 0, height: 0 }} />, document.body)}
       {atEl && (
         <Menu anchor={atEl} align="left" onClose={onClose} width={230} label={t('solo.ui.chipMenu', { name: agentName(chip.id) })}>
-          <div className="menu-label">{agentName(chip.id)}{chip.off ? t('solo.ui.notConnected') : ''}</div>
+          <div className="menu-label menu-label-plat"><AgentIcon icon={agentIconOf(chip.id)} label={agentName(chip.id)} size={13} />{agentName(chip.id)}{chip.off ? t('solo.ui.notConnected') : ''}</div>
           <MenuItem icon={pinned ? <Icon.Close size={15} /> : <Icon.Pin size={15} />} onClick={run(onPin)}>{pinned ? t('solo.ui.unstrip') : t('solo.ui.strip')}</MenuItem>
           <MenuItem icon={<Icon.Plug size={15} />} onClick={run(onSettings)}>{t('solo.ui.openConnect')}</MenuItem>
         </Menu>
@@ -586,7 +586,7 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
     if (it.type === 'ai') {
       return (
         <button key={it.id} type="button" data-nav="ai" data-fold={it.fold} className="solo-platform" aria-expanded={it.open} onClick={() => toggle(memo.closed, it.fold)}>
-          {<Icon.Chevron open={it.open} size={12} />}<span className={`solo-ai ${it.ai || it.agent}`}>{agentName(it.agent || it.ai)}</span><span className="grow" /><span className="solo-group-n">{it.count}</span>
+          {<Icon.Chevron open={it.open} size={12} />}<span className={`solo-ai ${it.ai || it.agent}`}><AgentIcon icon={agentIconOf(it.agent || it.ai)} label={agentName(it.agent || it.ai)} size={12} />{agentName(it.agent || it.ai)}</span><span className="grow" /><span className="solo-group-n">{it.count}</span>
         </button>
       );
     }
@@ -678,7 +678,7 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
         <PullRefresh pull={pull} />
         {notes.map(({ k, s, error }) => (
           <div key={k} className="solo-note" role="status">
-            <b>{agentName(k)}</b>
+            <b><AgentIcon icon={agentIconOf(k)} label={agentName(k)} size={13} />{agentName(k)}</b>
             <span>{sentenceLines(!s.ok ? s.help || `${s.text}.` : t('solo.ui.listReadFailed', { error }))}</span>
           </div>
         ))}

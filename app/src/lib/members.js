@@ -65,7 +65,12 @@ export function profileLines(p, { dm = false } = {}) {
   if (p.email) lines.push({ key: 'email', label: t('room.profile.email'), value: p.email, copy: true });
   if (p.inRoom && !p.disabled) {
     lines.push({ key: 'role', label: t('room.profile.roleIn', { room: thisRoom(dm, '에서의', t), dm }), value: p.role || t('room.profile.roleNone') }); // hangul-ok: phase 4.4 (core josa argument)
-    lines.push({ key: 'ai', label: t('room.profile.bot'), value: !p.ai || p.ai === 'none' ? t('room.profile.botOff', { room: thisRoom(dm, '에서', t), dm }) : `${botNameOf(p, t)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` }); // hangul-ok: phase 4.4 (core josa argument)
+    // 봇을 켠 사람: 값 글과 함께 조각(봇 이름 · 플랫폼 · 상태)을 넘겨 화면이 플랫폼 이름 앞에 아이콘을 그려요(플랫폼은 어디서나 아이콘과 함께)
+    if (!p.ai || p.ai === 'none') lines.push({ key: 'ai', label: t('room.profile.bot'), value: t('room.profile.botOff', { room: thisRoom(dm, '에서', t), dm }) }); // hangul-ok: phase 4.4 (core josa argument)
+    else {
+      const parts = [botNameOf(p, t), { platform: p.ai, text: aiLabelOf(p.ai) || p.ai }, aiMentionStatusLabel(p)];
+      lines.push({ key: 'ai', label: t('room.profile.bot'), value: parts.map((x) => (typeof x === 'string' ? x : x.text)).join(' · '), parts });
+    }
   }
   return lines;
 }

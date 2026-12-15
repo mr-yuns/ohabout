@@ -13,6 +13,12 @@ import { sentenceLines } from '../lib/lines.js';
 import { approvalContext } from '../lib/flow.js';
 import { DEST_LABEL } from '../../electron/ai/permissionRules.mjs';
 import { Markdown } from '../lib/markdown.jsx';
+import { PlatformIcon } from '../components/AgentIcon.jsx';
+
+/** 승인 창의 '플랫폼' 칸: 아는 플랫폼이면 아이콘 + 이름(플랫폼은 어디서나 아이콘과 함께), 모르면 대신 보일 글만 */
+function PlatformValue({ id, label, fallback }) {
+  return label ? <span className="plat-inline"><PlatformIcon id={id} label={label} size={13} />{label}</span> : fallback;
+}
 
 /**
  * "다시 묻지 않기"(#7): 엔진(Claude Code·Codex)이 제안한 규칙을 고르면 엔진이 자기 설정에 저장합니다(ohabout 은 따로 저장하지 않음).
@@ -110,7 +116,7 @@ function BotApproval({ req, more, onAnswer, onDismiss }) {
         <dl className="approval-facts">
           <div><dt>{t('chat.approval.caller')}</dt><dd>{req.bot?.caller || t('composer.member')}</dd></div>
           <div><dt>{foreignRoomLabel(req.dm, t)}</dt><dd>{approvalRoomName(req)}</dd></div>
-          <div><dt>{t('chat.approval.platform')}</dt><dd>{aiLabelOf(req.bot?.platform || req.ai) || t('chat.msg.bot')}</dd></div>
+          <div><dt>{t('chat.approval.platform')}</dt><dd><PlatformValue id={req.bot?.platform || req.ai} label={aiLabelOf(req.bot?.platform || req.ai)} fallback={t('chat.msg.bot')} /></dd></div>
           {req.bot?.why && <div><dt>{t('chat.approval.why')}</dt><dd>{req.bot.why}</dd></div>}
         </dl>
         {req.detail && <div><div className="mini-label">{card.label}</div><ApprovalDetail text={req.detail} /></div>}
@@ -148,7 +154,7 @@ function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
         <dl className="approval-facts">
           <div><dt>{req.flow?.handoff ? handoffText(tNow).gateLabel : flowStartText(t).foreignTask}</dt><dd>{req.flow?.title || req.detail || ''}</dd></div>
           <div><dt>{foreignRoomLabel(req.dm, t)}</dt><dd>{approvalRoomName(req)}</dd></div>
-          <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(req.flow?.platform || req.ai) || t('chat.approval.workArea')}</dd></div>
+          <div><dt>{flowStartText(t).foreignPlatform}</dt><dd><PlatformValue id={req.flow?.platform || req.ai} label={aiLabelOf(req.flow?.platform || req.ai)} fallback={t('chat.approval.workArea')} /></dd></div>
         </dl>
         {foreignNotes(req.flow?.askMode, req.flow?.foreign, t).map((line) => <p key={line} className="approval-note"><Icon.Info size={14} />{sentenceLines(line)}</p>)}
       </div>
@@ -208,7 +214,7 @@ function ToolApproval({ req, more, onAnswer, onDismiss }) {
       </div>
       <div className="modal-body">
         <dl className="approval-facts">
-          <div><dt>{t('chat.approval.platform')}</dt><dd>{(typeof req.roomId === 'string' ? agentLabel(req.ai) : aiLabelOf(req.ai)) || t('chat.approval.workArea')}</dd></div>
+          <div><dt>{t('chat.approval.platform')}</dt><dd><PlatformValue id={req.ai} label={typeof req.roomId === 'string' ? agentLabel(req.ai) : aiLabelOf(req.ai)} fallback={t('chat.approval.workArea')} /></dd></div>
           <div><dt>{t('chat.approval.action')}</dt><dd>{toolName(req.tool)}</dd></div>
           {req.server && <div><dt>{t('chat.approval.mcp')}</dt><dd className="mono">{req.server}</dd></div>}
           {req.cwd && <div><dt>{t('chat.approval.refFolder')}</dt><dd className="mono" title={req.cwd}>{req.cwd}</dd></div>}

@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { folderName } from '../lib/soloList.js';
+import { PlatformIcon } from '../components/AgentIcon.jsx';
 import { matchSessions, sessionChoices, switchDestination } from '../lib/sessionSwitcher.js';
 import { layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
 
@@ -102,7 +103,7 @@ export default function SessionSwitcher({ tabs, active, anchor, lastRefresh, onC
           return <button type="button" role="option" id={`${listId}-${i}`} key={c.id} aria-selected={i === selected} aria-setsize={hits.length} aria-posinset={i + 1}
             tabIndex={-1} className={`palette-item switch-item${i === selected ? ' on' : ''}`} style={{ top: offsets[i], height: ROW_HEIGHT }}
             onMouseDown={e => e.preventDefault()} onClick={() => onChoose(c)}>
-            {c.terminal ? <Icon.Terminal size={16} /> : c.tab?.kind === 'new' ? <Icon.Plus size={16} /> : <Icon.Chat size={16} />}
+            {c.terminal ? <Icon.Terminal size={16} /> : c.tab?.kind === 'new' ? <Icon.Plus size={16} /> : c.ai ? <PlatformIcon id={c.ai} label={c.engine} size={16} /> : <Icon.Chat size={16} />}
             <span className="palette-main"><span className="switch-title" title={c.title}>{c.title}</span><span className="palette-snippet" title={detail}>{detail}</span></span>
             {c.row?.pinned && <span className="switch-pin" aria-label={t('settings.switcher.pinned')}><Icon.Pin size={13} /></span>}
             {c.index >= 0 && <span className="palette-meta">{c.id === active ? t('settings.switcher.currentTab') : t('settings.switcher.openTab')} {c.index + 1}</span>}

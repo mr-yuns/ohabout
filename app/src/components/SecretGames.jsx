@@ -11,6 +11,7 @@ import { cancelLine, refreshGame, runGameAction, useGamePrivate } from '../lib/g
 import { NIGHT_QUESTION, ROLE_NAMES, categoryName, hostLine, liarResultText, mafiaPhase, mafiaResultText, nightLogLine, voteRows } from '../lib/secretGames.js';
 import { aiName, refereeChoices } from '../lib/wordGames.js';
 import { Entry } from './WordGames.jsx';
+import { PlatformIcon } from './AgentIcon.jsx';
 import './secretGames.css';
 
 const BTN = {
@@ -374,7 +375,7 @@ export function HostPicker({ members, meId, value, onChange, disabled = false, k
         <button key={c.id} type="button" role="radio" aria-checked={value === c.id} className={`word-referee${value === c.id ? ' on' : ''}`} disabled={disabled || !c.ok}
           title={c.reason || undefined} onClick={() => onChange(c.id)}>
           {value === c.id ? <Icon.Check size={14} /> : <Icon.Sparkle size={14} />}
-          <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small> · {aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
+          <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small className="plat-inline"> · <PlatformIcon id={c.ai} label={aiName(c.ai)} size={12} />{aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
         </button>
       ))}
       <button type="button" role="radio" aria-checked={value === 'none'} className={`word-referee${value === 'none' ? ' on' : ''}`} disabled={disabled} onClick={() => onChange('none')}>

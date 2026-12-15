@@ -36,7 +36,7 @@ import { useTimers } from '../lib/timers.js';
 import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, replyMentionInsert, replyMentionUntouched, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '../../core/botName.mjs';
 import { messageText, previewFields } from '../../core/l10n.mjs';
-import { mentionRole } from './MentionList.jsx';
+import { MentionRole } from './MentionList.jsx';
 import { svcMentionCandidates, svcMentionRole, svcMentionsOf } from '../lib/serviceBots.js';
 import { keepMacroPick, myBotForMacro, roomMacroCandidates, roomMacroInsert, roomMacroOf, roomMacroPick, roomMacroRole, withRoomMacro } from '../lib/roomMacros.js';
 
@@ -976,7 +976,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
               <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} aria-disabled={m.svcBot && !m.canAsk ? true : undefined} className={`mention-item${i === pick ? ' on' : ''}${m.svcBot && !m.canAsk ? ' off' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
                 {m.svcBot ? <span className="mention-svc-icon" aria-hidden="true"><Icon.ServiceBot size={14} /></span> : m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
                 <span className="mention-name">{m.aiMention ? `@${aiMentionLabel(m)}` : m.name}</span>
-                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : mentionRole(m, dupNames, { meId: user.id, dm })}</span>
+                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} meId={user.id} dm={dm} />}</span>
               </button>
             ))}
             <div className="mention-foot">{threadMode ? t('composer.footMention') : t('composer.footMentionAsk')}</div>

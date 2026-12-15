@@ -8,6 +8,7 @@ import { KindIcon, NoticeSections, TurnEntry, noticePlace } from './Notices.jsx'
 import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
 import { readAllAlerts, readAllNotice, readableCount } from '@app/lib/readAlerts.js';
 import { shortWhen } from '@app/lib/format.js';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
 import { askSheetTitle } from './serviceBots.js';
@@ -99,7 +100,7 @@ export default function Activity({ c, active = true, onBack = null }) {
               <span className="note-text">
                 <span className="note-title">{a.svcBot ? askSheetTitle(a) : approvalQuestion(a)}</span>
                 {/* 서비스 봇 요청은 봇 이름이 보이게(작업 공간 승인과 섞여 보이지 않게, 점검 PX-022) */}
-                <span className="note-sub">{[a.svcBot ? a.svcBot.botName || t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, c.rooms)].filter(Boolean).join(' · ')}</span>
+                <span className="note-sub">{!a.svcBot && a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[a.svcBot ? a.svcBot.botName || t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, c.rooms)].filter(Boolean).join(' · ')}</span>
               </span>
               <Icon.Right size={14} className="note-go" />
             </button>
@@ -129,7 +130,7 @@ export default function Activity({ c, active = true, onBack = null }) {
         {agents.length ? <Section title={t('mobile.activity.agents', { n: agents.length })}>
           {agents.map((r) => (
             <button key={r.key} type="button" className="note-row tap" onClick={() => { haptic('tap'); openTask(r); }}>
-              <KindIcon icon="Bot" tone="accent" />
+              <KindIcon icon="Bot" tone="accent" face={r.ai ? <PlatformIcon id={r.ai} label={aiName(r.ai)} size={18} /> : null} />
               <span className="note-text">
                 <span className="note-title">{r.name || t('solo.unnamedTask')}</span>
                 <span className="note-sub">{`${aiName(r.ai)} · ${t('solo.status.unread')}`}</span>

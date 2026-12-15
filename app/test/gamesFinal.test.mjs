@@ -266,7 +266,7 @@ test('멘션 목록 AI 줄: 심판 스위치를 켠 사람·내 AI 에만 "게�
   assert.equal(refereeMentionNote({ aiMention: true, userId: 2 }, { meId: 1, dm: true }), '');
   assert.equal(refereeMentionNote({ userId: 2 }, { meId: 1 }), '');
   assert.match(read('../src/components/MentionList.jsx'), /refereeMentionNote\(m, \{ meId, dm \}\)/);
-  assert.match(read('../src/components/Composer.jsx'), /mentionRole\(m, dupNames, \{ meId: user\.id, dm \}\)/);
+  assert.match(read('../src/components/Composer.jsx'), /<MentionRole m=\{m\} dupNames=\{dupNames\} meId=\{user\.id\} dm=\{dm\} \/>/);
 });
 
 test('기록 보기: 오목 수 순서·끝말잇기 단어·마피아 밤낮 기록(밤 행동은 끝난 뒤에만), 다른 종류·모집 중에는 없음', () => {

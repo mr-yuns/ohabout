@@ -527,9 +527,9 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, 
     <>
       <AiChat
         room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
-        title={row.name || name || t('home.board.newTask')} sub={[aiName(ai), folder].filter(Boolean).join(' · ')}
+        title={row.name || name || t('home.board.newTask')} sub={<span className="plat-inline"><AgentIcon icon={agentIconOf(ai)} label={aiName(ai)} size={12} />{[aiName(ai), folder].filter(Boolean).join(' · ')}</span>}
         placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
-        info={[[t('nav.lists.agent'), aiName(ai)], [t('solo.ui.workFolder'), row.cwd || cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), mode ? t('mobile.aiHome.modeOnMac', { mode }) : t('mobile.aiHome.askEach')]]}
+        info={[[t('nav.lists.agent'), <span key="ai" className="plat-inline"><AgentIcon icon={agentIconOf(ai)} label={aiName(ai)} size={14} />{aiName(ai)}</span>], [t('solo.ui.workFolder'), row.cwd || cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), mode ? t('mobile.aiHome.modeOnMac', { mode }) : t('mobile.aiHome.askEach')]]}
         infoActions={(close) => <SheetItems items={taskSheetItems(row).items} onPick={(id) => { close(); actions.run(row, id); }} />}
         composerFoot={<TaskMeter room={room} ai={ai} task={task} />}
         intro={(

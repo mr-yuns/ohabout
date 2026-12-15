@@ -13,6 +13,7 @@ import { stageLabelOf } from '@app/lib/stages.js';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { dueInfo } from '@app/lib/myTurn.js';
 import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
 import { Avatar, Busy, Icon, errorText, haptic, useLongPress } from './parts.jsx';
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
@@ -397,8 +398,8 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
       ) : <span className="msg-author">{authorOf(m, person, t)}</span>}
       {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy, Mac 과 같은 자리: 이름 바로 뒤) */}
       {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '', t)}</span> : null}
-      {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
-      {m.authorIsAi && m.meta?.botPlatform && m.meta.botPlatform !== 'none' ? <span className="msg-role">{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span> : null}
+      {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 아이콘 + 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
+      {m.authorIsAi && m.meta?.botPlatform && m.meta.botPlatform !== 'none' ? <span className="msg-role msg-platform"><PlatformIcon id={m.meta.botPlatform} label={aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform} size={12} /><span>{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span></span> : null}
       {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 이름 뒤에 회색으로 "옛 서비스 봇"(서비스 봇 v2 설계안 8.1) */}
       {legacyBotAuthor(m) ? <span className="msg-role">{t('bots.core.legacyServiceBot')}</span> : null}
       {pending ? <PendingMark failed={pending === 'failed'} /> : <time className="msg-time">{clock(m.createdAt)}</time>}

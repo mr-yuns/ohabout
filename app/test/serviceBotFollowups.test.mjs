@@ -16,7 +16,7 @@ import { t } from '../core/i18n/index.mjs';
 // 승인 창(JSX)은 esbuild 로 묶어 가져와요(agentLinks.test.mjs 와 같은 방식).
 const tmp = mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-svcf-'));
 writeFileSync(path.join(tmp, 'entry.jsx'), `export { describeApproval } from '${new URL('../src/dialogs/ApprovalDialog.jsx', import.meta.url).pathname}';\nexport { Markdown } from '${new URL('../src/lib/markdown.jsx', import.meta.url).pathname}';\n`);
-await build({ entryPoints: [path.join(tmp, 'entry.jsx')], outfile: path.join(tmp, 'out.mjs'), bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', loader: { '.css': 'empty' }, logLevel: 'silent' });
+await build({ entryPoints: [path.join(tmp, 'entry.jsx')], outfile: path.join(tmp, 'out.mjs'), bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', loader: { '.css': 'empty', '.png': 'dataurl' }, logLevel: 'silent' });
 const { describeApproval, Markdown } = await import(pathToFileURL(path.join(tmp, 'out.mjs')).href);
 rmSync(tmp, { recursive: true, force: true });
 

@@ -11,6 +11,7 @@ import { closeProfile, useProfileTarget } from '../lib/profileCard.js';
 import { presenceText, profileAction, profileLines, profilePerson } from '../lib/members.js';
 import { PEOPLE_LIST_MAX } from '../lib/people.js';
 import ReportDialog from './ReportDialog.jsx';
+import { PlatformIcon } from '../components/AgentIcon.jsx';
 
 // 내 차단 목록(차단·차단 해제 메뉴 이름을 정하는 데 씀). on 이 거짓이면 읽지 않아요.
 function useBlocks(on) {
@@ -82,7 +83,7 @@ export default function ProfileDialog({ person, lines, presence, online, action,
             <div key={l.key} className="profile-line">
               <dt>{l.label}</dt>
               <dd className="selectable">
-                <span className="profile-line-value">{l.value}</span>
+                <span className="profile-line-value">{l.parts ? l.parts.map((x, i) => <React.Fragment key={i}>{i > 0 && ' · '}{typeof x === 'string' ? x : <span className="plat-inline"><PlatformIcon id={x.platform} label={x.text} size={13} />{x.text}</span>}</React.Fragment>) : l.value}</span>
                 {l.copy && <IconButton label={copyLabel(copied, t('account.profileCard.copy', { label: l.label }))} onClick={() => runCopy(l.value)}>{copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}</IconButton>}
               </dd>
             </div>

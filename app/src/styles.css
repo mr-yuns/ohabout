@@ -3059,6 +3059,9 @@ button.task-origin:hover { background: var(--bg-hover); }
 .agent-icon img, .agent-icon-tile img { display: block; border-radius: 3px; }
 .agent-icon-tile { width: var(--tile, 32px); height: var(--tile, 32px); flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); color: var(--ink); }
 .agent-icon-tile.muted, .agent-icon.muted { opacity: .55; filter: grayscale(.4); }
+/* 글 줄 안의 플랫폼(아이콘 + 이름): 플랫폼은 어디서나 아이콘과 함께(2026-12-15 소유자 결정) */
+.plat-inline { white-space: nowrap; }
+.plat-inline > .agent-icon { vertical-align: -2px; margin-right: 4px; }
 .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-chip); background: var(--chip); color: var(--ink-2); font-weight: 600; line-height: 1; }
 /* 묶음 제목: 카드 밖, 카드 왼쪽 선에 맞춤(원칙 6장 설정 묶음) */
 .agent-group { gap: var(--sp-2); }
