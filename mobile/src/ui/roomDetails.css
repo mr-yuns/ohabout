@@ -33,7 +33,7 @@
 .room-details-error { margin: 0 0 12px; color: var(--danger-ink); font-size: var(--fs-md); }
 
 /* 모아보기: 구성원 목록과 같은 왼쪽 선(.35rem)과 줄 구분선 */
-.room-details-collection .chat-chips { margin: 4px 0 8px; }
+.room-details-collection .chat-chips { margin: 4px calc(-1 * var(--gut)) 8px; padding-inline: calc(var(--gut) + 4px); } /* 칩 줄은 화면 끝까지 밀리고, 첫 칩은 아래 줄 글(안쪽 4)과 같은 왼쪽 끝 */
 .room-details-collection .chat-chip.on { pointer-events: none; }
 .room-details-collection .sheet-note { margin: 8px 4px 12px; text-align: left; }
 .room-details-collection .nav-row { min-height: 3.4rem; padding: 8px 4px; }

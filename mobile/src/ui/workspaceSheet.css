@@ -1,4 +1,4 @@
-/* 워크스페이스 고르기·만들기 시트(Workspace.jsx): 카드 한 장 안의 두 줄 목록(타일 · 이름/설명 · 수 · 체크), 왼쪽 맞춤 [워크스페이스 만들기] 줄, 따로 선 만들기 시트 */
+/* 워크스페이스 고르기·만들기 시트(Workspace.jsx): 카드 한 장 안의 두 줄 목록(타일 · 이름/설명 · 수 · 체크), 위 카드 줄과 같은 타일 자리·글 자리에 맞춘 [워크스페이스 만들기] 줄, 따로 선 만들기 시트 */
 .ws-group { margin: 4px 0 8px; border-radius: var(--r-card); background: var(--field); overflow: hidden; }
 .ws-group .ws-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px; border: 0; background: none; text-align: left; position: relative; }
 .ws-group .ws-item + .ws-item::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; border-top: .5px solid var(--sep); }
@@ -8,8 +8,8 @@
 .ws-item-tx .ws-item-name { font-size: var(--fs-body); font-weight: 500; }
 .ws-item-tx small { font-size: var(--fs-sm2); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-mark { flex: none; width: 20px; display: inline-grid; place-items: center; }
-.ws-new { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; background: none; font-size: var(--fs-body); text-align: left; }
-.ws-new-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--chip); color: var(--ink); }
+.ws-new { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px; border: 0; background: none; font-size: var(--fs-body); text-align: left; }
+.ws-new-tile { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--chip); color: var(--ink); }
 .ws-form { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 12px; }
 .ws-form textarea { min-height: 76px; resize: none; }
 .ws-project { display: flex; align-items: center; gap: 12px; font-size: var(--fs-body); }

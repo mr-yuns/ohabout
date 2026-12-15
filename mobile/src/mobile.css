@@ -1299,6 +1299,8 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .pick-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 3.9rem; padding: 8px var(--gut) 8px 8px; border: 0; background: none; text-align: left; transition: background-color .12s; }
 .pick-body.wide { padding-left: var(--gut); }
 .pick-body:active, .pick-avatar:active { background: var(--press); }
+/* 새 채널 ① 단계 맨 위 워크스페이스 칸: 아래 '몇 명 선택'·검색칸과 같은 왼쪽 끝(화면 가장자리에 붙지 않게) */
+.new-chat > .field { padding: 12px var(--gut) 0; }
 .pick-count { margin: 0; padding: 12px var(--gut) 0; color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
 ul.picked { margin: 0; list-style: none; }
 .more-settings { margin: .4rem var(--gut) .2rem; padding: 4px 0; border-top: .5px solid var(--line); }
