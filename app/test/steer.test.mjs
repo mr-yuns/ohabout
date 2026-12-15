@@ -185,7 +185,7 @@ test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 S
   }
   assert.equal(aiSendKey({ key: 'Enter', isComposing: true }, queued), null);
   assert.equal(aiSendKey({ key: 'a' }, queued), null);
-  assert.match(busyPlaceholder(), /Enter.*대기/);
+  assert.equal(busyPlaceholder(), '다음 요청'); // 일하는 중 입력칸 안내는 짧게(2026-12 점검 3차)
   assert.match(steerFallback(), /끝난 뒤 보낼게요/);
   const entries = [{ type: 'me', text: '처음' }, { type: 'me', text: '덧붙임', steered: true }, { type: 'ai', text: '답' }];
   const f = entryFlags(entries);

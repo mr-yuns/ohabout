@@ -140,7 +140,7 @@ export default {
     },
   },
   steerFallback: "It can't be added to what's running now, so it will send when that finishes.",
-  busyPlaceholder: 'Next request · Enter to queue · Shift+Enter for a new line',
+  busyPlaceholder: 'Next request',
   subject: {
     serviceBot: 'The service bot',
     bot: 'Your bot',

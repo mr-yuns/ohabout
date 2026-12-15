@@ -140,7 +140,7 @@ export default {
     },
   },
   steerFallback: '지금 하는 일에는 끼워 넣을 수 없어 끝난 뒤 보낼게요.',
-  busyPlaceholder: '다음 요청 입력 · Enter로 대기열에 추가 · Shift+Enter로 줄바꿈',
+  busyPlaceholder: '다음 요청',
   subject: {
     serviceBot: '서비스 봇이',
     bot: '내 봇이',
