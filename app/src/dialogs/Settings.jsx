@@ -474,10 +474,11 @@ function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, 
   return (
     <div className="set-group agent-group">
       <div className="agent-group-title">
+        {/* 접어 둔 묶음은 머리 줄 전체가 누르는 줄: 다른 접는 구역(SetFold)처럼 제목 · 개수 칩 · 한 줄 설명 · 맨 오른쪽 › (펼치면 아래로) */}
         {collapsed
-          ? <button type="button" className="agent-group-toggle" aria-expanded={open} onClick={() => setOpen(!open)}><Icon.Chevron open={open} size={13} /><span>{title}</span><span className="agent-group-count">{agents.length}</span></button>
-          : <>{title}<span className="set-countchip">{agents.length}</span></>}
-        <span className="agent-group-hint">{hint}</span>{action}
+          ? <button type="button" className="agent-group-toggle" aria-expanded={open} onClick={() => setOpen(!open)}><span>{title}</span><span className="set-countchip">{agents.length}</span><span className="agent-group-hint">{hint}</span><Icon.Right size={14} className="agent-group-chev" /></button>
+          : <>{title}<span className="set-countchip">{agents.length}</span><span className="agent-group-hint">{hint}</span></>}
+        {action}
       </div>
       {open && (
         <div className="set-rows agent-rows">
