@@ -25,8 +25,19 @@ test('지운 메시지 줄: 누가 지웠든 "삭제된 메시지예요.", 시�
   assert.equal(deletedLine(''), '삭제된 메시지예요.');
   // 대화 칸 가운데 한 줄(휴지통·글쓴이 없이), 흐린 글자
   const msg = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
-  assert.match(msg, /<div className=\{`deleted-line\$\{flash \? ' flash' : ''\}`\} data-mid=\{m\.id\}><span>\{deletedLine\(clock\(m\.createdAt\)\)\}<\/span><\/div>/);
-  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.deleted-line \{ display: flex; justify-content: center;[^}]*color: var\(--muted\)/);
+  assert.match(msg, /<EventLine id=\{m\.id\} flash=\{flash\}>\{deletedLine\(clock\(m\.createdAt\)\)\}<\/EventLine>/);
+  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.event-line \{ display: flex; justify-content: center;[^}]*color: var\(--muted\)/);
+});
+
+test('r3: 채널 안내 줄은 모두 가운데 흐린 한 줄(지운 글과 같은 EventLine, 아이콘 없음). 사람·봇 글만 왼쪽·오른쪽', () => {
+  const msg = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
+  assert.match(msg, /export function EventLine\(\{ children, id, flash, onContextMenu \}\) \{\n\s*return \(\n\s*<div className=\{`event-line\$\{flash \? ' flash' : ''\}`\} data-mid=\{id\} onContextMenu=\{onContextMenu\}>\n\s*<span>\{children\}<\/span>/);
+  assert.doesNotMatch(msg, /<EventLine [^>]*icon=|event-icon/);
+  // 서버 안내(들어옴·나감·지침·링크·단계·설정), 판정, 다시 묻기, 차단·잠긴 글, 지운 글: 모두 EventLine
+  assert.equal((msg.match(/<EventLine id=\{m\.id\} flash=\{flash\}>/g) || []).length, 6);
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.event-thread \{ display: flex; justify-content: center;/);
+  assert.doesNotMatch(css, /\.deleted-line|\.event-icon/);
 });
 
 test('빈 방 안내: 들어가지 않은 방은 들어가면 보인다고, 빈 채널은 [사람 초대] 하나(첫 메시지는 바로 아래 입력칸, r3)', () => {

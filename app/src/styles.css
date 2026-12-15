@@ -451,7 +451,7 @@ input[type="checkbox"], input[type="radio"] {
 .msg:hover, html[data-input="key"] .msg:focus-within { background: var(--hover-soft); }
 .msg.grouped { padding-top: 3px; padding-bottom: 3px; } /* 이어진 줄도 호버 배경 안에서 글자가 위아래 가운데에 오게 */
 .msg.to-me { box-shadow: inset 2px 0 0 var(--accent); border-radius: 2px var(--r-ctl) var(--r-ctl) 2px; }
-.msg.flash, .decision.flash, .event-line.flash, .deleted-line.flash { background: var(--found-bg); box-shadow: inset 3px 0 0 var(--accent); }
+.msg.flash, .decision.flash, .event-line.flash { background: var(--found-bg); box-shadow: inset 3px 0 0 var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
   .msg.flash, .decision.flash, .event-line.flash { animation: found var(--found-ms) var(--ease-soft) both; }
   .msg.flash > .msg-main { animation: found-nudge .7s var(--ease-out) .06s both; }
@@ -639,12 +639,10 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .edit-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .edit-actions .hint { flex: 1; }
 
-.event-line, .live-line { display: flex; align-items: flex-start; gap: 8px; padding: 5px 10px 5px 54px; margin: 0 -10px; font-size: var(--fs-meta); color: var(--sub); border-radius: var(--r-ctl); line-height: var(--lh-body); }
-.event-line b { font-weight: 600; color: var(--ink-2); }
-/* 지운 메시지: 누가 지웠든 대화 칸 가운데 한 줄(날짜 줄처럼), 흐린 글자 */
-.deleted-line { display: flex; justify-content: center; padding: 5px 10px; margin: 0 -10px; font-size: var(--fs-meta); color: var(--muted); border-radius: var(--r-ctl); line-height: var(--lh-body); text-align: center; }
-.event-icon { display: inline-flex; color: var(--muted); margin-top: 3px; flex: none; }
-.live-line { align-items: center; color: var(--sub); font-size: var(--fs-ui); padding-top: 8px; }
+/* 채널 안내 줄(들어옴·나감·설정 바뀜·판정·지운 글): 사람 글이 아니라 대화 칸 가운데 흐린 한 줄(날짜 줄처럼). Message.jsx EventLine 하나가 그려요 */
+.event-line { display: flex; justify-content: center; padding: 5px 10px; margin: 0 -10px; font-size: var(--fs-meta); color: var(--muted); border-radius: var(--r-ctl); line-height: var(--lh-body); text-align: center; }
+.event-line b { font-weight: 600; color: var(--sub); }
+.live-line { display: flex; align-items: center; gap: 8px; padding: 8px 10px 5px 54px; margin: 0 -10px; font-size: var(--fs-ui); color: var(--sub); border-radius: var(--r-ctl); line-height: var(--lh-body); }
 
 /* 판정 카드: 흰 바탕에 왼쪽 강조선 하나 */
 .decision { margin: 8px 0 8px 44px; padding: 13px 16px 14px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); box-shadow: var(--shadow-soft); }
@@ -1737,7 +1735,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .thread-when { color: var(--sub); }
 .thread-new { height: 18px; padding: 0 6px; border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); font-weight: 600; line-height: 18px; }
 .reactions + .thread-link { display: flex; width: max-content; }
-.event-thread { padding-left: 54px; margin: -2px -10px 4px; }
+.event-thread { display: flex; justify-content: center; margin: -2px -10px 4px; }
 .thread-panel .panel-sub { font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .thread-scroll { padding: 0 calc(var(--cmp-gutter) - 10px) 10px; }
 .thread-page-controls { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px var(--cmp-gutter); border-bottom: 1px solid var(--line-soft); }
@@ -2826,7 +2824,7 @@ button.task-origin:hover { background: var(--bg-hover); }
 .decision-ai-file { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--ink-2); }
 .decision-ai-file .file-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decision-hint.warn { color: var(--warn-ink); }
-.event-files { margin: -2px 0 6px 44px; }
+.event-files { display: flex; justify-content: center; margin: -2px 0 6px; }
 
 /* ---------- 투표(#11, components/Poll.jsx) ---------- */
 .poll-card { width: min(360px, 100%); padding: 12px 12px 8px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg); display: flex; flex-direction: column; gap: 8px; text-align: left; }

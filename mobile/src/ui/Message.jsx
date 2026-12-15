@@ -290,6 +290,17 @@ function ReactionChip({ m, r, me, onReact, onReactors }) {
   );
 }
 
+// 채널 안내 한 줄(들어옴·나감·설정 바뀜·차단한 사람의 글·지운 글): 사람의 글이 아니라서 왼쪽(남의 글)·오른쪽(내 글) 어디에도 두지 않고
+// 대화 칸 가운데 흐린 한 줄(Mac Message.jsx EventLine 과 같은 모양). 답글이 달려 있으면 그 아래 스레드 줄도 가운데.
+function CenterLine({ id, children, after = null }) {
+  return (
+    <div className="msg-center" id={id != null ? `m-${id}` : undefined}>
+      <p className="msg-center-line">{children}</p>
+      {after}
+    </div>
+  );
+}
+
 function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard, onReactors = null }) {
   const { t } = useT();
   // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
@@ -336,15 +347,12 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
   }
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄: Mac 과 같은 글(core/systemText.mjs). 옛 방에 저장된 옛 문구도 지금 문구로, 들어옴·나감 등에는 Mac 처럼 이름을 붙여요.
-    return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName, stageLabel: (label) => stageLabelOf({ label }, t) })}</span></div>;
+    return <CenterLine id={m.id}>{systemLine(m, t, { name: m.authorName, stageLabel: (label) => stageLabelOf({ label }, t) })}</CenterLine>;
   }
   if (m.concealed) return (
-    <article className="msg-system" id={`m-${m.id}`}>
-      <span className="msg-target">{t('chat.msg.blocked')}</span>
-      {!inThread && m.thread?.count > 0 ? (
-        <button type="button" className="thread-link" onClick={() => onThread(m)}>{t('chat.msg.repliesN', { n: m.thread.count })}</button>
-      ) : null}
-    </article>
+    <CenterLine id={m.id} after={!inThread && m.thread?.count > 0 ? (
+      <button type="button" className="thread-link" onClick={() => onThread(m)}>{t('chat.msg.repliesN', { n: m.thread.count })}</button>
+    ) : null}>{t('chat.msg.blocked')}</CenterLine>
   );
   const kind = KIND[m.kind];
   const files = m.meta?.files || [];
@@ -431,12 +439,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
 
   // 지운 글: 누가 지웠든 대화 칸 가운데 한 줄(날짜 줄처럼, Mac 과 같은 글). 답글이 달려 있으면 스레드 줄은 그대로 둬요. 길게 눌러도 메뉴가 없어요(지금처럼).
   if (m.deleted) {
-    return (
-      <div className="msg-deleted" id={`m-${m.id}`}>
-        <p className="msg-deleted-line">{t('time.deleted')}{stamp && m.createdAt ? ` · ${clock(m.createdAt)}` : ''}</p>
-        {threadLink}
-      </div>
-    );
+    return <CenterLine id={m.id} after={threadLink}>{t('time.deleted')}{stamp && m.createdAt ? ` · ${clock(m.createdAt)}` : ''}</CenterLine>;
   }
 
   if (!card) {

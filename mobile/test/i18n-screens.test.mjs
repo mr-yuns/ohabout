@@ -62,14 +62,18 @@ test('방 글과 입력칸(Message·Composer): en 은 영어, ko 는 원래 글'
     const members = new Map([[1, { name: 'A' }], [2, { name: 'B' }]]);
     const deleted = { id: 3, kind: 'chat', authorId: 2, authorName: 'Jiwon', body: '', deleted: true, createdAt: '2026-11-23T01:06:00Z' };
     const own = { id: 2, kind: 'chat', authorId: 1, authorName: 'Hana Kim', body: 'Looks good', createdAt: '2026-11-23T01:05:00Z' };
+    const joined = { id: 4, kind: 'system', authorId: 2, authorName: 'Jiwon', body: '', meta: { event: 'member_join' }, createdAt: '2026-11-23T01:07:00Z' };
     const row = (m) => React.createElement(Message, { m, me: { id: 1 }, members, rooms: [], onOpen: noop, onProfile: noop, roomId: 10 });
     const state = { text: '', replyTo: null, askTo: null, busy: false, error: '', files: [] };
     const draft = { subscribe: () => () => {}, snapshot: () => state, edit() {} };
     const box = React.createElement(Composer, { room: {}, roomId: 1, draft, members: [], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {} });
-    const en = draw('en', React.createElement(React.Fragment, null, row(deleted), row(own), box));
+    const en = draw('en', React.createElement(React.Fragment, null, row(deleted), row(own), row(joined), box));
     assert.match(en, /This message was deleted\./);
     // 누가 지웠든 가운데 한 줄: 이름 줄·말풍선 없이
-    assert.match(en, /<div class="msg-deleted" id="m-3"><p class="msg-deleted-line">This message was deleted\. · /);
+    assert.match(en, /<div class="msg-center" id="m-3"><p class="msg-center-line">This message was deleted\. · /);
+    // 채널 안내 줄(들어옴 등)도 지운 글과 같은 가운데 한 줄(r3: 사람 글만 왼쪽·오른쪽)
+    assert.match(en, /<div class="msg-center" id="m-4"><p class="msg-center-line">[^<]*Jiwon[^<]*<\/p><\/div>/);
+    assert.doesNotMatch(en, /msg-system/);
     assert.match(en, /Looks good/);
     assert.match(en, /placeholder="Message"/);
     assert.match(en, /aria-label="Add"/); // Mac 입력칸과 같은 도구 줄 [+](composer.add)

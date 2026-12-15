@@ -513,9 +513,10 @@ button.work-card:active { transform: scale(.985); }
 .msg-edited { font-size: var(--fs-xs); color: var(--muted); }
 .msg-system { display: flex; justify-content: center; margin: .5rem var(--gut); }
 .msg-system span { padding: 4px 12px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-sm); text-align: center; }
-/* 지운 글: 누가 지웠든 가운데 한 줄(날짜 줄처럼), 흐린 글자. 답글이 있으면 그 아래 스레드 줄도 가운데 */
-.msg-deleted { display: flex; flex-direction: column; align-items: center; padding: 4px var(--gut); }
-.msg-deleted-line { margin: 0; text-align: center; color: var(--sub); font-size: var(--fs-sm); }
+/* 채널 안내 줄(들어옴·나감·설정 바뀜·차단·지운 글): 사람 글이 아니라 대화 칸 가운데 흐린 한 줄(날짜 줄처럼). Message.jsx CenterLine 하나가 그려요.
+   답글이 있으면 그 아래 스레드 줄도 가운데 */
+.msg-center { display: flex; flex-direction: column; align-items: center; padding: 4px var(--gut); }
+.msg-center-line { margin: 0; text-align: center; color: var(--sub); font-size: var(--fs-sm); }
 .msg-locked { color: var(--sub); font-style: italic; margin: 2px 0; font-size: var(--fs-base); display: flex; align-items: center; gap: 4px; }
 .quote-who { font-weight: 600; color: var(--ink-2); flex: none; }
 .msg-card { margin-top: 4px; padding: 12px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--ts); }

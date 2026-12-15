@@ -235,10 +235,11 @@ function focusAfterDelete(home, id) {
 // 인용 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로 보입니다(core/activityRequest.mjs).
 const snippet = (text, t, n = 80) => activityPlainText(String(text || ''), t).replace(/\*\*|`/g, '').replace(/\s+/g, ' ').slice(0, n);
 
-export function EventLine({ icon, children, id, flash, onContextMenu }) {
+// 채널 안내 한 줄(들어옴·나감·설정 바뀜·판정·지운 글 등): 사람의 글이 아니라서 왼쪽(남의 글)·오른쪽(내 글) 어디에도 두지 않고
+// 대화 칸 가운데 흐린 한 줄로 보여요(날짜 줄처럼). 지운 글과 같은 모양(아이콘 없음).
+export function EventLine({ children, id, flash, onContextMenu }) {
   return (
     <div className={`event-line${flash ? ' flash' : ''}`} data-mid={id} onContextMenu={onContextMenu}>
-      <span className="event-icon">{icon}</span>
       <span>{children}</span>
     </div>
   );
@@ -1088,14 +1089,14 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   if (isGone(m)) return null;
   if (m.concealed) return (
     <>
-      <EventLine id={m.id} flash={flash} icon={<Icon.Lock size={14} />}>{t('chat.msg.blocked')}</EventLine>
+      <EventLine id={m.id} flash={flash}>{t('chat.msg.blocked')}</EventLine>
       {!ctx.inThread && m.thread?.count > 0 && <div className="event-thread"><ThreadLink m={m} ctx={ctx} /></div>}
     </>
   );
   if (m.locked && !m.deleted) {
     return (
       <>
-        <EventLine id={m.id} flash={flash} icon={<Icon.Lock size={14} />}>{t('chat.msg.lockedLine', { name: authorLabel(m, members), ai: !!m.authorIsAi, reason: LOCKED_LONG[m.locked] || LOCKED_LONG.failed })}</EventLine>
+        <EventLine id={m.id} flash={flash}>{t('chat.msg.lockedLine', { name: authorLabel(m, members), ai: !!m.authorIsAi, reason: LOCKED_LONG[m.locked] || LOCKED_LONG.failed })}</EventLine>
         {!ctx.inThread && m.thread?.count > 0 && <div className="event-thread"><ThreadLink m={m} ctx={ctx} /></div>}
       </>
     );
@@ -1105,11 +1106,11 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     const label = outcomeLabel(kind, m.meta?.outcome, m.meta?.choice);
     return (
       <>
-        <EventLine id={m.id} flash={flash} icon={<Icon.Check size={14} />}>
+        <EventLine id={m.id} flash={flash}>
           {tSlots(t, 'chat.msg.decided', { who: <Who m={m} ctx={ctx} />, label: <b>{label}</b> }, { title: m.meta?.title, labelText: label, note: m.meta?.note || '' })}
         </EventLine>
         {ctx.onDecisionWork && m.targetUserId === user.id && m.meta?.requestId && !['closed', 'superseded'].includes(m.meta.outcome) &&
-          <button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.meta.requestId)}>{t('chat.shareBox.resumeInWork')}</button>}
+          <div className="event-thread"><button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.meta.requestId)}>{t('chat.shareBox.resumeInWork')}</button></div>}
         {/* 판정에 붙인 첨부(첨부를 받는 서버에서만 생김) */}
         {m.meta?.files?.length > 0 && <div className="event-files"><MessageFiles files={m.meta.files} source={ctx.files} onToast={ctx.onToast} /></div>}
       </>
@@ -1117,7 +1118,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   }
   if (m.kind === 'redraft') {
     return (
-      <EventLine id={m.id} flash={flash} icon={<Icon.Reply size={14} />}>
+      <EventLine id={m.id} flash={flash}>
         {tSlots(t, 'chat.msg.reAsked', { who: <Who m={m} ctx={ctx} /> })}
       </EventLine>
     );
@@ -1127,9 +1128,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     // 서버가 남기는 안내 줄(들어옴·나감, 봇 지침·링크·단계·설정 바뀜). 글은 core/systemText.mjs 가 meta.event 로 다시 만들고,
     // 옛 방에 저장된 옛 문구(방·채널·대화 시절)도 지금 문구로 바꿔 보여요(폰과 같은 규칙).
     const line = systemRef(m, { hasName: true, stageLabel: (label) => stageLabelOf({ label }, t) }); // 단계 이동 줄도 폰과 같은 규칙으로(사전 system.*, 기본 단계 이름은 보는 사람의 언어로)
-    const icon = ['member_join', 'member_leave'].includes(m.meta?.event) ? <Icon.Person size={14} /> : m.meta?.event === 'stage' ? <Icon.Layers size={14} /> : <Icon.Info size={14} />;
     return (
-      <EventLine id={m.id} flash={flash} icon={icon}>
+      <EventLine id={m.id} flash={flash}>
         {line.key ? tSlots(t, line.key, line.needsName ? { name: <Who m={m} ctx={ctx} /> } : {}, line.params) : line.text}
       </EventLine>
     );
@@ -1141,8 +1141,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     // 지운 글이라도 댓글이 달려 있으면 스레드는 계속 볼 수 있습니다.
     return (
       <>
-        {/* 누가 지웠든 가운데 한 줄(날짜 줄처럼), 흐린 글자. 지운 글에는 동작 단추가 없어요 */}
-        <div className={`deleted-line${flash ? ' flash' : ''}`} data-mid={m.id}><span>{deletedLine(clock(m.createdAt))}</span></div>
+        {/* 누가 지웠든 가운데 한 줄(안내 줄과 같은 EventLine), 흐린 글자. 지운 글에는 동작 단추가 없어요 */}
+        <EventLine id={m.id} flash={flash}>{deletedLine(clock(m.createdAt))}</EventLine>
         {!ctx.inThread && m.thread?.count > 0 && <div className="event-thread"><ThreadLink m={m} ctx={ctx} /></div>}
       </>
     );
