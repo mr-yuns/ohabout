@@ -79,9 +79,9 @@ test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로
   }
 });
 
-test('PX-008 접힌 머리줄은 진한 유리(뒤 글이 제목과 겹치지 않게)', () => {
+test('PX-008 접힌 머리줄은 불투명 판(뒤 글이 제목과 겹치지 않게, 흰 바탕에서 비치지 않게)', () => {
   const m = read('src/mobile.css');
-  assert.match(m, /\.tab-top\.collapsed \{ background: color-mix\(in srgb, var\(--glass-strong-solid\) 94%, transparent\);/);
+  assert.match(m, /\.tab-top\.collapsed \{ background: var\(--glass-strong-solid\);/);
   assert.doesNotMatch(m, /\.tab-top\.collapsed \{ background: var\(--bar-bg-grouped\); \}/);
 });
 
@@ -162,7 +162,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   const auth = read('src/ui/Auth.jsx');
   assert.match(auth, /className="m-note center"/, 'PX-040');
   assert.doesNotMatch(read('src/ui/authm.css'), /\.m-center \.m-person \.avatar \{[^}]*var\(--r-card\)/, 'PX-041');
-  assert.match(auth, /const total = needCode \? 2 : 1;/, 'PX-042 · U-066 가입은 정보 → 코드 두 단계');
+  assert.match(auth, /const total = needCode (\|\| step === 2 )?\? 2 : 1;/, 'PX-042 · U-066 가입은 정보 → 코드 두 단계');
   assert.doesNotMatch(auth, /m-coderow">[\s\S]{0,300}auth\.changeEmail[\s\S]{0,40}<\/div>/, 'PX-043 이메일 바꾸기는 카드 밖');
   assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
   assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');

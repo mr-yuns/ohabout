@@ -32,7 +32,7 @@ test('설정 첫 화면: 일반 · 봇과 에이전트 · 계정과 보안 · �
 
 test('봇: 별칭은 줄 하나 → 고치는 화면(머리 [저장], 바뀐 것이 없으면 흐리게), "바꾼 것이 없어요" 글은 없음', () => {
   const bot = me.slice(me.indexOf('export function BotPage('), me.indexOf('export function BotAliasPage('));
-  assert.match(bot, /<NavRow icon="Edit" tone="mono" title=\{t\('settings\.bot\.cAlias'\)\} value=\{bot \? \(bot\.alias \|\| defaultName\) : ''\}[^>]*onClick=\{\(\) => onAlias\?\.\(\)\}/);
+  assert.match(bot, /<NavRow icon="Edit" tone="accent" title=\{t\('settings\.bot\.cAlias'\)\} value=\{bot \? \(bot\.alias \|\| defaultName\) : ''\}[^>]*onClick=\{\(\) => onAlias\?\.\(\)\}/);
   assert.doesNotMatch(bot, /<input|saveAlias|nothingChanged/);
   const alias = me.slice(me.indexOf('export function BotAliasPage('), me.indexOf('const THEME_MODES'));
   assert.match(alias, /right=\{<Busy className="bar-save" disabled=\{same\} onClick=\{save\}>\{t\('common\.save'\)\}<\/Busy>\}/);

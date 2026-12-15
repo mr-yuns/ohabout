@@ -39,7 +39,8 @@ test('대화 정보는 보기만(B6 줄 목록): 설명, 구성원 ›(수) · �
     assert.match(html, /<span class="nav-title">내 역할<\/span><\/span><span class="nav-value">정하지 않음<\/span>/);
     assert.match(html, /<span class="nav-title">스레드<\/span>/);
     assert.doesNotMatch(html, /role="switch"|nav-sub/, '줄 목록에는 설명 줄 없음');
-    assert.match(html, /<span class="nav-title">비공개 채널 · 초대받은 사람만 들어올 수 있어요<\/span>/);
+    // 공개 범위 줄은 채널 설정의 같은 줄처럼 제목 + 값 한 줄(설명까지 제목에 붙이면 375 폭에서 두 줄로 접혔어요)
+    assert.match(html, /<span class="nav-title">공개 범위<\/span><\/span><span class="nav-value">비공개<\/span>/);
     assert.match(html, /<span class="nav-title">채널 설정<\/span>/);
     // 설정을 열 수 없으면 같은 글을 글로만(누를 곳 없음)
     const plain = renderToStaticMarkup(React.createElement(RoomInfoRows, { info }));

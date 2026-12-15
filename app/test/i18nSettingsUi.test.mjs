@@ -190,5 +190,5 @@ test('설정 › 계정 › 위험 영역: 카드 안 제목 없이 [계정 삭�
   const css = fs.readFileSync(src('accountDelete.css'), 'utf8');
   assert.match(css, /\.account-delete-text \.set-row-desc \{ margin: 0; font-size: var\(--fs-meta\); color: var\(--sub\); \}/);
   const me = fs.readFileSync(new URL('../../mobile/src/ui/Me.jsx', import.meta.url), 'utf8');
-  assert.match(me, /<Section footer=\{t\('account\.deletion\.cardDesc1'\)\}><NavRow icon="Trash" tone="danger" title=\{t\('account\.deletion\.card'\)\} danger onClick=\{onDelete\} \/><\/Section>/);
+  assert.match(me, /<Section footer=\{t\('account\.deletion\.cardDesc1'\)\}><NavRow title=\{t\('account\.deletion\.card'\)\} danger onClick=\{onDelete\} \/><\/Section>/);
 });
