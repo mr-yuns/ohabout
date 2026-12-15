@@ -116,7 +116,7 @@ textarea { padding-block: var(--sp-2); line-height: var(--lh-body); }
 /* Keep the iOS picker recognizable while giving every full-width field the
    same ohabout spacing, weight, and focus treatment. */
 /* 고르기 칸의 꺾쇠: Mac 과 같은 가는 꺾쇠 그림(색은 --sub, 어두운 화면은 --chevron 을 바꿔 씀) */
-select:not(.chip-select select) { appearance: none; -webkit-appearance: none; padding-right: var(--sp-6); background-image: var(--chevron); background-position: right 11px center; background-size: 12px 12px; background-repeat: no-repeat; } /* Mac select 과 같은 꺾쇠 자리·크기 */
+select:not(.chip-select select, .task-pick select) { appearance: none; -webkit-appearance: none; padding-right: var(--sp-6); background-image: var(--chevron); background-position: right 11px center; background-size: 12px 12px; background-repeat: no-repeat; } /* Mac select 과 같은 꺾쇠 자리·크기. 자기 꺾쇠 아이콘을 그리는 칩 안 select 는 빼요(꺾쇠 두 개) */
 input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--accent); }
 /* 시스템 글자 크기가 작아도 본문 입력칸은 16px 이상으로 유지합니다. */
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--focus-line); box-shadow: var(--ring); }
