@@ -63,6 +63,12 @@
 .msg.grouped { margin-top: 0; padding-top: 2px; padding-bottom: 2px; }
 .msg-body { font-size: var(--fs-ui); line-height: var(--lh-body); }
 .msg.theirs .msg-clip { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+/* 다른 사람 글은 말풍선이 없어서(위 줄), 말풍선 머리처럼 아래 선으로 나누던 원문 인용은 본문 폭만큼 떠도는 선이 돼요.
+   흰 바탕에서도 인용인 줄 보이게 답장 카드의 원문(.msg.reply-card > .quote)과 같은 작은 인용 상자로: 왼쪽 막대 + 옅은 바탕, 내용만큼만 넓게. */
+.msg.theirs .msg-clip:has(> .quote) { min-width: 0; }
+.msg.theirs .msg-clip > .quote:not(.compact) { width: fit-content; min-width: 0; max-width: min(520px, 100%); margin: 2px 0 6px; padding: 4px 10px 5px 9px; border: 0; border-left: 2px solid var(--accent-line); border-radius: 0 var(--r-chip) var(--r-chip) 0; background: var(--panel); }
+.msg.theirs .msg-clip > .quote:not(.compact):hover { border-left-color: var(--accent); background: var(--panel-hover-soft); }
+.msg.theirs .msg-clip > .quote:not(.compact) .quote-who { font-size: var(--fs-meta); }
 .msg-head { gap: 6px; margin-bottom: 0; }
 /* 메시지 호버 줄(U-032): 내 글은 말풍선 칸(.msg-main) 안에서 말풍선 바로 위 왼쪽에 붙어요(줄 왼쪽 끝에 떠 위 글의 동작처럼 보이지 않게).
    말풍선이 호버 줄보다 좁으면 줄 오른쪽 끝을 말풍선 오른쪽 끝에 맞춰 화면 밖으로 나가지 않게 해요(148px = 단추 다섯 + 여백). */
