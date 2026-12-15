@@ -691,8 +691,8 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
         {data && items.length === 0 && (query.trim() || !agent
           ? (query.trim() || noAgents
             ? <div className="side-empty">{query.trim() ? t('solo.ui.noMatch', { q: query.trim() }) : t('solo.ui.noTasks')}</div>
-            // 빈 목록의 다음 행동(U-061): 에이전트가 있으면 [새 작업]. 없으면 가운데 빈 칸의 [에이전트 연결] 하나만(U-043).
-            : <div className="side-empty solo-empty-next"><span>{t('solo.ui.noTasks')}</span><button type="button" className="btn sm primary" onClick={(e) => onNew(e.currentTarget)}><Icon.Edit size={14} />{t('solo.newTask')}</button></div>)
+            // 빈 목록: 새 작업은 목록 위 '새 작업' 입구 하나로 열어요(빈 칸에 같은 단추를 또 두지 않음, 2026-12 소유자 결정). 에이전트가 없으면 가운데 빈 칸의 [에이전트 연결] 하나만(U-043).
+            : <div className="side-empty">{t('solo.ui.noTasks')}</div>)
           : (() => { const off = !!chips.find((c) => c.id === agent)?.off; const nm = agentName(agent); return (
             <div className="side-empty solo-agent-empty">
               <AgentIcon icon={agentIconOf(agent)} label={nm} size={32} />
@@ -701,7 +701,8 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
                 josa: josa(nm, '와', '과'), // hangul-ok: phase 4.4 (josa arg of the core helper)
               })}</b>
               <span>{off ? t('solo.ui.connectToStart') : t('solo.ui.startOne')}</span>
-              {off ? <button type="button" className="btn sm" onClick={() => onSettings?.()}>{t('solo.ui.openConnect')}</button> : <button type="button" className="btn sm primary" onClick={(e) => onNew(e.currentTarget, agent)}><Icon.Edit size={14} />{t('solo.ui.newWith', { name: nm })}</button>}
+              {/* 새 작업은 목록 위 '새 작업' 입구(고른 플랫폼으로 열림) 하나로. 꺼진 플랫폼의 [연결]만 둬요(겹치지 않는 다음 행동). */}
+              {off && <button type="button" className="btn sm" onClick={() => onSettings?.()}>{t('solo.ui.openConnect')}</button>}
             </div>); })())}
         {items.length > 0 && (
           // 보이는 범위의 줄은 흐름으로 쌓고(첫 줄 자리는 위 여백 slice.pad), 범위 밖에 그려 둘 줄만 제자리에 절대 위치로 둡니다.

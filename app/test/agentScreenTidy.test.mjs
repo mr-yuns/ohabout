@@ -23,8 +23,14 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 �
   assert.match(home, /onNewChat=\{\(el\) => newChat\(el\)\}/);
   assert.doesNotMatch(desk, /emptyPoint/);
   assert.match(desk, /<MenuItem icon=\{<Icon\.Undo size=\{16\} \/>\} hint="⌘⇧T" disabled=\{!desk\.canReopen\} onClick=\{\(\) => \{ setMoreMenu\(null\); desk\.reopenClosed\(\); \}\}>닫은 탭 다시 열기<\/MenuItem>/);
-  // 빈 목록의 다음 행동: 에이전트가 있으면 [새 작업]
-  assert.match(home, /<div className="side-empty solo-empty-next"><span>작업이 없어요\.<\/span><button type="button" className="btn sm primary" onClick=\{\(e\) => onNew\(e\.currentTarget\)\}>/);
+  // 빈 목록(2026-12 소유자 결정): 새 작업은 목록 위 입구 하나로. 빈 칸에는 같은 단추([새 작업]·[{이름}로 새 작업])를 또 두지 않아요.
+  assert.match(home, /: <div className="side-empty">작업이 없어요\.<\/div>\)/);
+  assert.doesNotMatch(home, /solo-empty-next/);
+  const empty = home.slice(home.indexOf('<div className="side-empty solo-agent-empty">'), home.indexOf('</div>); })())}'));
+  assert.match(empty, /<AgentIcon icon=\{agentIconOf\(agent\)\} label=\{nm\} size=\{32\} \/>/, '아이콘·제목·안내 한 줄은 그대로');
+  assert.match(empty, /\{off \? '연결하면 새 작업을 열 수 있어요\.' : '새 작업을 열어 일을 맡겨 보세요\.'\}|\{off \? t\('solo\.ui\.connectToStart'\) : t\('solo\.ui\.startOne'\)\}/);
+  assert.match(empty, /\{off && <button type="button" className="btn sm" onClick=\{\(\) => onSettings\?\.\(\)\}>/, '꺼진 플랫폼의 [연결]은 남김');
+  assert.doesNotMatch(empty, /onNew|btn sm primary/);
 });
 
 test('에이전트로 거르기(U-044): 칩 메뉴에는 새 작업·작업만 보기가 없음(칩 누르기·격자로)', () => {
