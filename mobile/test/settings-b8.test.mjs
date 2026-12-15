@@ -13,10 +13,14 @@ test('설정 첫 화면: 일반 · 봇과 에이전트 · 계정과 보안 · �
   assert.deepEqual(titles, ['mobile.me.general', 'settings.group.agents', 'mobile.me.security', 'settings.group.admin', 'settings.group.app']);
   assert.equal(ko('mobile.me.general'), '일반');
   assert.equal(ko('mobile.me.security'), '계정과 보안');
-  // 계정과 보안: 계정 · 비밀번호 · 로그인한 기기 · (새 기기 요청) · 차단한 사용자 · 내 신고
+  // 계정과 보안: 비밀번호 · 로그인한 기기 · (새 기기 요청) · 차단한 사용자 · 내 신고. 계정 화면은 맨 위 프로필 카드 하나로만 들어가요(같은 곳으로 가는 '계정' 줄 없음)
   const security = settingsList.slice(settingsList.indexOf("t('mobile.me.security')"), settingsList.indexOf("t('settings.group.admin')"));
-  const order = ['settings.nav.account', 'account.login.change', 'mobile.me.devices', '<ReplacementRequests', 'settings.nav.blocked', 'settings.nav.reports'].map((k) => security.indexOf(k));
+  const order = ['account.login.change', 'mobile.me.devices', '<ReplacementRequests', 'settings.nav.blocked', 'settings.nav.reports'].map((k) => security.indexOf(k));
   assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), String(order));
+  assert.doesNotMatch(security, /settings\.nav\.account|onGo\('settings\.account'\)/);
+  assert.equal(settingsList.match(/onGo\('settings\.account'\)/g)?.length, 1, '계정 화면으로 가는 길은 하나');
+  assert.ok(settingsList.indexOf("onGo('settings.account')") < settingsList.indexOf("t('mobile.me.general')"), '맨 위 프로필 카드');
+  assert.match(settingsList, /<button type="button" className="profile-card" onClick=\{\(\) => \{ haptic\('tap'\); onGo\('settings\.account'\); \}\}/);
   // 색 타일 없이 흑백
   assert.doesNotMatch(settingsList, /tone="t\d"/);
   assert.match(read('mobile.css'), /\.nav-icon\.mono \{ --tb: transparent; --tc: var\(--ink-2\); \}/);

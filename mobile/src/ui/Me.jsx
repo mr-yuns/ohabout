@@ -432,7 +432,6 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         {room?.remote || user.isAdmin ? <NavRow icon="Sparkle" tone="mono" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
       </Section>
       <Section title={t('mobile.me.security')}>
-        <NavRow icon="Person" tone="mono" title={t('settings.nav.account')} onClick={() => onGo('settings.account')} />
         <NavRow icon="Lock" tone="mono" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
         <NavRow icon="Phone" tone="mono" title={t('mobile.me.devices')} onClick={() => onGo('settings.devices')} />
         <ReplacementRequests room={room} toast={toast} />
