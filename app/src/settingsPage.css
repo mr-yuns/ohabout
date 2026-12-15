@@ -380,3 +380,7 @@
 .page.settings .agent-group-toggle > .agent-group-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page.settings .agent-group-chev { flex: none; margin-left: auto; color: var(--muted); transition: transform var(--dur-fast); }
 .page.settings .agent-group-toggle[aria-expanded="true"] > .agent-group-chev { transform: rotate(90deg); }
+/* 줄 오른쪽 고르기(Seg) 칸 글은 한 줄로(사용자 관리 › 가입 방식 '승인 없이 바로 가입'이 두 줄로 꺾였음): 칸이 글만큼 넓어지고 왼쪽 제목·설명이 줄어요 */
+.page.settings .set-row > .seg > .seg-item, .page.settings .set-row > .seg > .seg-item > * { white-space: nowrap; }
+/* 설명 없는 고르기(Seg) 칸의 글은 칸 가운데에(넓은 칸에서 글이 왼쪽에 붙어 칸과 따로 놀았음: 받은 의견 상태·알림 받는 시간·가입 방식) */
+.page.settings .seg > .seg-item:not(.tall) > .seg-top:not(:has(> :nth-child(2))) { justify-content: center; }
