@@ -351,3 +351,5 @@
 .agent-group[data-section="consent"] > .set-rows, .agent-group[data-section="consent"] > .workspace-consent + .set-rows { margin-top: 8px; }
 .agent-group[data-section="consent"] > .set-row-desc { margin: -4px 0 4px; }
 .set-permissions > .set-rows.boxed { margin: 0; } /* 제목·카드·설명 사이를 묶음의 8px 간격 하나로 */
+/* 관리 목록 묶음(회사 목록·회사 워크스페이스 …): 카드 아래 안내 줄은 다른 묶음 설명처럼 카드와 8px 띄워요(카드에 붙어 보였음) */
+.set-body .user-group > .user-list.set-card + .hint { margin-top: 8px; }

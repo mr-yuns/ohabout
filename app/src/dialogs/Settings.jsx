@@ -1702,8 +1702,11 @@ function Org({ org, meId, appAdmin = false, onOrgRefresh, onToast }) {
           {'homeSpace' in org && (
             <div className="set-row" data-setting="org-home">
               <SetTitle title={t('settings.org.home')} desc={t('settings.org.homeDesc')} />
-              <span className="set-value">{home ? home.name : <span className="hint">{t('settings.org.homeNone')}</span>}</span>
-              {canAppoint && <button type="button" className="btn sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
+              {/* 값과 [바꾸기]는 오른쪽에 한 덩어리로(값이 줄 가운데 떠 보이지 않게) */}
+              <span className="set-linkval">
+                <span className="set-value">{home ? home.name : <span className="hint">{t('settings.org.homeNone')}</span>}</span>
+                {canAppoint && <button type="button" className="btn sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
+              </span>
             </div>
           )}
           {/* 회사 전용 가입: 켜면 관리자가 아닌 회사 계정은 전체 워크스페이스에 들어가지 않아요. 기본 워크스페이스가 있어야 켤 수 있어요. */}
