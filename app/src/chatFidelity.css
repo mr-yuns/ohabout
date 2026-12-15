@@ -29,6 +29,8 @@
 /* 그룹 칩의 폴더 아이콘은 즐겨찾기 별(노란 채움)과 헷갈리지 않게 글자색 그대로(U-038) */
 .c-gchip.on svg { color: var(--sub); fill: none; }
 .c-gchip b { font-size: var(--fs-caption); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: var(--r-chrome); min-width: 16px; height: 16px; padding: 0 var(--sp-1); display: inline-grid; place-items: center; }
+/* 긴 그룹 이름은 칩 안에서 줄임표(전체 이름은 title). 칩이 줄을 다 차지해 다음 칩이 반쯤 잘려 보이지 않게 */
+.c-gname { max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
 .c-gchip.add { width: var(--h-sm); padding: 0; justify-content: center; color: var(--muted); }
 .c-groups .side-group-add { width: var(--h-sm); height: var(--h-sm); padding: 0; margin: 0; } /* 옆 묶음 칩(28)과 같은 높이 */
 

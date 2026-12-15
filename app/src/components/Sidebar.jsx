@@ -43,6 +43,10 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
     ro?.observe(el);
     return () => { el.removeEventListener('scroll', measure); ro?.disconnect(); };
   }, [groups.length]);
+  // 고른 칩이 줄 밖(가려진 쪽)에 있으면 보이게 옆으로 밀어요.
+  useEffect(() => {
+    strip.current?.querySelector('.c-gchip.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [selected]);
   return (
     <div ref={strip} className="side-groups c-groups" data-fade={fade || undefined} role="group" aria-label={t('nav.group.label')}>
       <button type="button" className={`c-gchip${all ? ' on' : ''}`} aria-pressed={all} onClick={() => onSelect(ALL_GROUP)}>{t('nav.allGroups')}</button>
@@ -55,7 +59,7 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
           <span key={g.id} className={`c-gchip-wrap${open ? ' menu-open' : ''}`}>
             <button type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? t('nav.group.again', { name: g.name }) : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ id: g.id, anchor: e.currentTarget }); }}>
-              <Icon.Folder size={12} /><span>{g.name}</span>
+              <Icon.Folder size={12} /><span className="c-gname">{g.name}</span>
               {n > 0 && <b aria-label={t('nav.group.unread', { n })}>{n > 99 ? '99+' : n}</b>}
             </button>
             <button type="button" className="c-gmore" aria-label={t('chat.desk.groupMore', { name: g.name })} title={t('chat.desk.groupMore', { name: g.name })} aria-haspopup="menu" aria-expanded={open}

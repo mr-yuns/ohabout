@@ -44,3 +44,10 @@ test('새 그룹 창: 위 설명 없이 이름 칸만(입력칸 예시로 충분
   assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /<Modal title=\{title\} onClose=\{onClose\}/);
   assert.doesNotMatch(read('src/dialogs/ChatGroupDialog.jsx'), /\.desc`\)/);
 });
+
+test('그룹 칩 줄: 긴 이름은 칩 안 줄임표, 고른 칩은 보이게 밀기', () => {
+  const side = read('src/components/Sidebar.jsx');
+  assert.match(side, /<span className="c-gname">\{g\.name\}<\/span>/);
+  assert.match(side, /querySelector\('\.c-gchip\.on'\)\?\.scrollIntoView\?\.\(\{ block: 'nearest', inline: 'nearest' \}\)/);
+  assert.match(read('src/chatFidelity.css'), /\.c-gname \{ max-width: 112px; overflow: hidden; text-overflow: ellipsis; \}/);
+});
