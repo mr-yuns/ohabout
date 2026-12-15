@@ -10,7 +10,7 @@ export default {
     provider: '선택한 플랫폼',
     selectedSpace: '{name} · 워크스페이스',
     allChannels: '모든 채널',
-    catalog: (p, h) => '플랫폼 ' + h.number(p.total) + '개 중 전송 가능 ' + h.number(p.count) + '개',
+    catalog: (p, h) => '전송 가능한 플랫폼 ' + h.number(p.count) + '개',
     terminal: (p, h) => '터미널 전용 ' + h.number(p.count) + '개 · 앱에서 채널 자료를 전송하지 않아요',
     allSelected: (p, h) => '전송 가능한 플랫폼 ' + h.number(p.count) + '개 모두 선택됨',
     empty: '참여 중인 워크스페이스에서 전송 범위를 정할 수 있어요.',

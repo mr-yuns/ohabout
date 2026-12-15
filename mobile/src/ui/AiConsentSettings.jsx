@@ -22,14 +22,14 @@ function Select({ label, value, options, disabled, onChange }) {
 }
 
 // 채널 줄의 '용도별 설정'은 줄 전체 누르기(꺾쇠 하나): 단추가 줄 위에 펼쳐져 줄 어디를 눌러도 열리고, 스위치와 [끄기]는 그 위에서 따로 눌려요.
-function PermissionButton({ children, disabled, onClick, expanded, label, compact }) {
+function PermissionButton({ children, disabled, onClick, expanded, label, compact, icon }) {
   if (compact && expanded !== undefined) {
     return <button type="button" className="wc-expand" aria-label={label} aria-expanded={expanded} disabled={disabled}
       onClick={() => { haptic('tap'); onClick(); }}><Icon.Chevron open={expanded} size={16} className="nav-chev" /></button>;
   }
   return <button type="button" className={compact ? 'link-btn' : 'nav-row'} aria-label={label} aria-expanded={expanded}
     disabled={disabled} onClick={() => { haptic('tap'); onClick(); }}>
-    {compact ? children : <span className="nav-text"><span className="nav-title">{children}</span></span>}
+    {!compact && icon ? <span className="nav-lead" aria-hidden="true">{icon}</span> : null}{compact ? children : <span className="nav-text"><span className="nav-title">{children}</span></span>}
     {expanded !== undefined && <Icon.Chevron open={expanded} size={16} className="nav-chev" />}
   </button>;
 }

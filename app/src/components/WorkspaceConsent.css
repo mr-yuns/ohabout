@@ -1,2 +1,3 @@
 .workspace-consent { min-width: 0; overflow-wrap: anywhere; }
 .workspace-consent .wc-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.workspace-consent .wc-picked-icons, .set-permissions .wc-picked-icons { display: inline-flex; flex: none; align-items: center; gap: 4px; } /* 접은 플랫폼 단추의 고른 플랫폼 아이콘(셋까지) */

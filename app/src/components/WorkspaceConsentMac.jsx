@@ -27,13 +27,13 @@ function Switch({ label, hint, checked, disabled, onChange, actions, nested }) {
   </div>;
 }
 
-function Button({ children, disabled, onClick, expanded, label, compact }) {
+function Button({ children, disabled, onClick, expanded, label, compact, icon }) {
   const chevron = expanded !== undefined && <Icon.Chevron size={14} open={expanded} />;
   if (compact) return <BusyButton className="btn sm" disabled={disabled} aria-expanded={expanded} aria-label={label}
     onClick={onClick}>{chevron}{children}</BusyButton>;
   return <div className="set-row">
     <button type="button" className="set-row-btn" aria-expanded={expanded} aria-label={label} onClick={onClick} disabled={disabled}>
-      <span className="grow">{children}</span>{chevron}
+      {icon}<span className="grow">{children}</span>{chevron}
     </button>
   </div>;
 }

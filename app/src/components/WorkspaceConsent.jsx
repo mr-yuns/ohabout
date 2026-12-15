@@ -20,8 +20,13 @@ export function ProviderPicker({ ui, selected, onChange, disabled, multiple = tr
   const all = selected.length === CHAT_PLATFORM_IDS.length;
   const title = all ? t('composer.permissions.allSelected', { count: names.length }) : names.length === 0 ? t('composer.permissions.choose')
     : names.length <= 2 ? names.join(', ') : t('composer.permissions.more', { name: names[0], count: names.length - 1 });
-  return <Section title={t('composer.permissions.catalog', { count: CHAT_PLATFORM_IDS.length, total: AGENT_PLATFORMS.length })} footer={multiple && !hideDisclosure ? t('composer.permissions.disclosure') : null}>
-    <Button expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>{title}</Button>
+  // 접은 단추에도 고른 플랫폼의 아이콘을 보여요(D12: 플랫폼 이름 옆에는 늘 아이콘). 셋이 넘으면 앞의 셋만.
+  const icons = selected.length ? <span className="wc-picked-icons" aria-hidden="true">
+    {selected.slice(0, 3).map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={providerName(id)} size={18} />)}
+  </span> : null;
+  // 제목은 이 목록에서 고를 수 있는 플랫폼 수만 셉니다(터미널 전용은 아래 따로 줄로 보여요).
+  return <Section title={t('composer.permissions.catalog', { count: CHAT_PLATFORM_IDS.length })} footer={multiple && !hideDisclosure ? t('composer.permissions.disclosure') : null}>
+    <Button expanded={open} disabled={disabled} icon={icons} onClick={() => setOpen(!open)}>{title}</Button>
     {open && multiple && <Button disabled={disabled} onClick={() => onChange(all ? [] : [...CHAT_PLATFORM_IDS])}>
       {t(all ? 'composer.permissions.deselect' : 'composer.permissions.select')}
     </Button>}
@@ -35,7 +40,7 @@ export function ProviderPicker({ ui, selected, onChange, disabled, multiple = tr
       {t('composer.permissions.terminal', { count: terminal.length })}
     </Button>}
     {open && showTerminal && <div className="wc-platforms wc-terminal">
-      {terminal.map(({ id }) => <Button key={id} disabled>{providerName(id)}</Button>)}
+      {terminal.map(({ id }) => <Button key={id} disabled icon={<AgentIcon icon={agentIconOf(id)} label={providerName(id)} size={18} />}>{providerName(id)}</Button>)}
     </div>}
   </Section>;
 }

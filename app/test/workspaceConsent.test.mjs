@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
-import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
+import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 
 const spaces = [{ id: 42, name: 'Team' }, { id: 57, name: 'Other' }];
 const rooms = [
@@ -38,7 +38,7 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   assert.deepEqual(states(selection), []);
   const allPlatforms = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
     React.createElement(ProviderPicker, { ui, selected: CHAT_PLATFORM_IDS, onChange: assert.fail })));
-  assert.ok(allPlatforms.includes('Sharing available on ' + CHAT_PLATFORM_IDS.length + ' of ' + AGENT_PLATFORMS.length));
+  assert.ok(allPlatforms.includes('Sharing available on ' + CHAT_PLATFORM_IDS.length + ' platforms'));
   assert.ok(allPlatforms.includes('All ' + CHAT_PLATFORM_IDS.length + ' eligible platforms selected'));
   const full = render();
   assert.deepEqual(states(full), [true, true, true]);
