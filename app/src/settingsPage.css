@@ -398,3 +398,5 @@
 .page.settings .set-body .report-card .report-form > .btn { justify-self: end; }
 .page.settings .set-body .block-card .block-confirm { grid-template-columns: minmax(0, 1fr) auto auto; }
 .page.settings .set-body .block-card .block-confirm > .btn:first-of-type { grid-column: 2; }
+/* 설정 메뉴를 내리면 고정된 [앱으로 돌아가기] 줄과 프로필 줄 사이 4px 틈으로 지나가는 메뉴 글자가 비쳤음: 프로필은 돌아가기 줄(40 + 위 8) 바로 아래에 붙어요 */
+.page.settings .set-nav > .set-profile { top: 48px; width: auto; } /* 공용 width: 100% 때문에 바탕 띠가 판 오른쪽 24px 앞에서 끊겼어요(어둡게에서 보임) */
