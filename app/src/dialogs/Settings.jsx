@@ -594,7 +594,7 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
       {/* 5. 에이전트 전송 동의: 설정 자체는 그대로, 따로 된 왼쪽 메뉴 탭에서 이 탭의 한 묶음으로(점검 Mac 설정 왼쪽 메뉴) */}
       <div className="set-group agent-group" data-section="consent">
         <div className="agent-group-title">{t('composer.consent.heading')}</div>
-        <BotConsentSettings rooms={rooms} />
+        <BotConsentSettings rooms={rooms} heading={false} />
       </div>
     </>
   );

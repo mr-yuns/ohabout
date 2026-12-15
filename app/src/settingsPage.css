@@ -290,7 +290,7 @@
 :is(.set-body, .modal-body) > .workspace-consent { display: contents; }
 .set-permissions { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .set-permissions > h3 { font-size: var(--fs-body); font-weight: 600; }
-.set-permissions > .set-row-desc { max-width: none; }
+.page.settings .set-body .set-permissions > h3 { margin: 0; } /* 묶음 안 제목은 음수 여백 없이 카드와 8px(gap): 위 설명 줄·카드와 겹치지 않게(소유자 31) */
 .set-permissions .set-purpose { padding-inline-start: var(--sp-4); }
 .set-permissions .set-title-wrap { min-width: 0; overflow-wrap: anywhere; }
 .set-permissions .set-ctl { flex: none; }
@@ -332,3 +332,14 @@
 .org-sub-add li[role="radio"].on { background: var(--accent-soft); }
 .org-sub-add li[role="radio"] > svg { flex: none; margin-left: auto; color: var(--accent); }
 .org-sub-add .set-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* 플랫폼 이름 앞 아이콘(D12): 이름과 8px 띄워요. 동의 철회 줄·허용 확인 목록 */
+.set-title > .agent-icon { flex: none; margin-right: 4px; }
+.set-row.set-row-lead { justify-content: flex-start; gap: 8px; }
+/* 설정 › 에이전트 연결 › 에이전트 전송 동의(소유자 31): 묶음 제목 → 설명 → 플랫폼·워크스페이스·채널 묶음. 묶음끼리는 20px 띄워
+   앞 묶음의 설명 줄과 다음 묶음의 제목이 붙지 않게 해요. */
+.agent-group[data-section="consent"] { gap: 12px; }
+.agent-group[data-section="consent"] > .workspace-consent { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.agent-group[data-section="consent"] > .workspace-consent + .set-permissions, .agent-group[data-section="consent"] > .set-permissions + .set-permissions,
+.agent-group[data-section="consent"] > .set-rows, .agent-group[data-section="consent"] > .workspace-consent + .set-rows { margin-top: 8px; }
+.agent-group[data-section="consent"] > .set-row-desc { margin: -4px 0 4px; }
+.set-permissions > .set-rows.boxed { margin: 0; } /* 제목·카드·설명 사이를 묶음의 8px 간격 하나로 */
