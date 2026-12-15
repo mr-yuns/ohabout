@@ -66,3 +66,10 @@ test('채널 안 메시지 찾기의 거르기 칩은 채널·DM 목록 거르�
   assert.match(search, /select:has\(option:checked:not\(\[value=""\]\)\) \{ background-image: var\(--chevron-on\); \}/);
   assert.equal(css.match(/\n {2}--chevron-on: url\(/g)?.length, 2, '밝게·어둡게 둘 다');
 });
+
+test('찾기 칸의 지우기(×)는 iOS 처럼 작고 옅은 원(보이는 18), 누르는 칸은 그대로 44', () => {
+  assert.match(css, /\n\.search-clear \{ width: 18px; height: 18px; border-radius: 50%; border: 0; background: color-mix\(in srgb, var\(--muted\) 45%, transparent\); color: var\(--bg\);/);
+  assert.match(css, /\n\.search-clear svg \{ width: 10px; height: 10px; stroke-width: 2\.6; \}/);
+  assert.match(css, /@media \(prefers-contrast: more\) \{ \.search-clear \{ background: var\(--muted\); \} \}/, '대비를 높이면 진한 원');
+  assert.match(css, /\.search-clear::before \{\n\s*content: ''; position: absolute;[^}]*width: max\(100%, var\(--tap\)\); height: max\(100%, var\(--tap\)\);/);
+});
