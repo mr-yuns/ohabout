@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Aurora, BusyButton, CodeInput, GlassPanel, Kbd, Modal } from '../ui.jsx';
+import { BusyButton, CodeInput, GlassPanel, Kbd, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -157,14 +157,13 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
   );
 }
 
-// 틀: 오로라 바탕(로그인 전 화면에 한 번) 위에 왼쪽 소개 판 + 오른쪽 폼 판(유리 카드) + 아래 링크(마우스를 올린 링크 뒤로 유리 렌즈가 따라가요).
+// 틀: 흰 단색 바탕(--tray, 앱 안 화면과 같음) 위에 왼쪽 소개 판 + 오른쪽 폼 판(유리 카드) + 아래 링크(마우스를 올린 링크 뒤로 유리 렌즈가 따라가요).
 // 화면을 오가도 같은 틀 안에서 카드만 바뀝니다.
 // note·onRetry: 연결 문제 안내 띠(앱 안 화면과 같은 AppNotice, 창 맨 위 신호등 오른쪽).
 function Shell({ scene, serverUrl, info, recovery, links = true, onClose, note, onRetry, children }) {
   const { t } = useT();
   return (
     <div className={`auth au-shell drag${recovery ? ' recovery-screen' : ''}${onClose ? ' au-over' : ''}`}>
-      <Aurora />
       <AppNotice notice={note} onRefresh={onRetry} icon={<Ico n="refresh" s={16} />} className="no-drag" />
       <Brand scene={scene} serverUrl={serverUrl} info={info} />
       <GlassPanel as="main" tier="strong" className="au-main no-drag rise" style={{ '--rise-i': 1 }}>
@@ -730,7 +729,6 @@ export function BootScreen() {
   useEffect(() => { const timer = setTimeout(() => setSlow(true), 1200); return () => clearTimeout(timer); }, []);
   return (
     <div className="auth au-boot drag" aria-busy="true">
-      <Aurora />
       <GlassPanel tier="strong" className="au-bootc rise" role="status">
         <span className="au-ring"><Mark size={64} /></span><b>{BRAND_NAME}</b>
         <div className="au-bootbar"><i /></div>

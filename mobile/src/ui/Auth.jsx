@@ -1,6 +1,6 @@
 // 로그인 전 화면: 로그인, 가입(가입 정보 → 인증번호, Mac 과 같은 두 단계), 승인 대기, 임시 비밀번호로 새 비밀번호 정하기, 비밀번호 재설정, 이 폰에 로그인한 계정.
 import React, { useEffect, useRef, useState } from 'react';
-import { Aurora, Busy, CodeInput, ConfirmSheet, GlassPanel, Icon, errorText, haptic, usePull } from './parts.jsx';
+import { Busy, CodeInput, ConfirmSheet, GlassPanel, Icon, errorText, haptic, usePull } from './parts.jsx';
 import AppNotice from '@app/components/AppNotice.jsx';
 import { SwipeRow } from './SwipeRow.jsx';
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
@@ -20,12 +20,11 @@ const SWITCH_FAIL = { expired: 'nav.app.acctExpired', locked: 'mobile.auth.switc
 export const MSpin = () => <i className="spin md" aria-hidden="true" />;
 const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) % 6, 0);
 
-// 로그인 전 한 화면의 틀: 오로라 바탕 한 번 + 맨 위 안내 띠(notice, 선택) + 위 줄(뒤로 단추·단계, 선택) + 내용
+// 로그인 전 한 화면의 틀: 흰 단색 바탕(--tray) + 맨 위 안내 띠(notice, 선택) + 위 줄(뒤로 단추·단계, 선택) + 내용
 function Scr({ back, onBack, backDisabled, step, notice = null, children }) {
   const { t } = useT();
   return (
     <main className="m-auth">
-      <Aurora />
       {notice}
       {back ? <div className="top"><button type="button" className="icon-btn m-backb" data-back aria-label={t('mobile.parts.back')} disabled={backDisabled} onClick={onBack}><Ico n="back" s={22} /></button>{step || null}</div> : null}
       {children}
@@ -208,7 +207,6 @@ export function Offline({ room, tries = 1, onRetry, onLogout, onError }) {
   try { host = new URL(room.serverUrl).host; } catch { host = ''; }
   return (
     <main className="m-center m-offline" role="alert">
-      <Aurora />
       <GlassPanel tier="strong" className="m-card">
         <span className="ring warn"><Ico n="wifi" s={28} /></span>
         <b>{off ? t('auth.connect.offTitle') : t('auth.connect.connecting')}</b>
@@ -289,13 +287,13 @@ export function Pending({ room, who, onBack }) {
     ['todo', t('auth.login.stepStart'), t('auth.login.waitNext')],
   ];
   if (rejected) return (
-    <main className="m-center m-pending m-rejected" role="status"><Aurora /><span className="ring warn glass-panel"><Ico n="info" s={36} /></span><b>{t('auth.login.rejectedTitle')}</b>
+    <main className="m-center m-pending m-rejected" role="status"><span className="ring warn glass-panel"><Ico n="info" s={36} /></span><b>{t('auth.login.rejectedTitle')}</b>
       <GlassPanel tier="strong" as="p" className="m-authinfo row"><Ico n="info" s={16} /><span>{t('auth.login.rejectedText')}</span></GlassPanel>
       <div className="acts2"><button type="button" className="btn primary lg wide" onClick={onBack}>{t('auth.toLogin')}</button></div>
     </main>
   );
   return (
-    <main className="m-center m-pending m-pullwrap" role="status" {...pull.bind}><Aurora />{pull.indicator}<span className="ring acc glass-panel"><Ico n="clock" s={36} /></span><b>{t('auth.login.waitTitle')}</b>{domain && <p>{t('auth.login.waitCandidate', { domain })}</p>}
+    <main className="m-center m-pending m-pullwrap" role="status" {...pull.bind}>{pull.indicator}<span className="ring acc glass-panel"><Ico n="clock" s={36} /></span><b>{t('auth.login.waitTitle')}</b>{domain && <p>{t('auth.login.waitCandidate', { domain })}</p>}
       {who?.email ? <GlassPanel tier="strong" className="m-person" style={{ marginTop: 14 }}><span className={`avatar tone${toneOf(who.email)}`}>{String(name[0] || '').toUpperCase()}</span><span className="tx"><b>{name}</b><small>{who.title ? `${who.title} · ${who.email}` : who.email}</small></span><span className="chip warn">{t('settings.users.pending')}</span></GlassPanel> : null}
       <GlassPanel tier="strong" className="m-card m-steps"><Steps items={steps} /></GlassPanel>
       {canCheck ? <p className="m-note center m-checking" aria-live="polite">{checking ? <><MSpin />{t('auth.login.checking')}</> : t('auth.login.every5')}</p> : <p className="m-note center">{t('mobile.auth.reLogin')}</p>}

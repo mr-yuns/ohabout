@@ -68,7 +68,7 @@
   --t4-ink: #a02f28;
   --t5-bg: #eceef2;
   --t5-ink: #4a4f58;
-  /* 창 바탕 = 흰색 단색(--tray, --aurora-base 와 같은 값. 판·카드와 같은 흰색이라 판은 가는 선과 옅은 그림자로만 나뉨). 빛 덩어리(오로라)는 로그인·처음 설정 화면만 --aurora-img 로 씀.
+  /* 창 바탕 = 흰색 단색(--tray, --aurora-base 와 같은 값. 판·카드와 같은 흰색이라 판은 가는 선과 옅은 그림자로만 나뉨). 빛 덩어리(오로라 --aurora-img)는 지금 바탕으로 쓰는 화면이 없음(r7: 로그인·가입 화면도 흰 단색).
      --tray-img 하나가 앱 안 모든 화면(Mac·폰)의 바탕 그림 스위치: none 이면 단색. 쓰는 곳은 background: var(--tray-img), var(--tray) */
   --tray: #ffffff;
   --tray-img: none;

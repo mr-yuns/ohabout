@@ -32,9 +32,9 @@ const draw = (locale, Comp, props = {}) => {
 const props = { serverUrl: 'https://example.test', lastEmail: '', notice: '', onLoggedIn() {}, onSwitchAccount() {}, onDeletionCheck() {} };
 const count = (html, re) => (html.match(re) || []).length;
 
-test('로그인 틀: 오로라 한 번, 소개 판은 중간 유리·폼 판은 진한 유리, 아래 링크 세 칸과 렌즈', () => {
+test('로그인 틀: 오로라 없이 단색 바탕, 소개 판은 중간 유리·폼 판은 진한 유리, 아래 링크 세 칸과 렌즈', () => {
   const html = draw('ko', m.Auth, props);
-  assert.equal(count(html, /class="aurora/g), 1);
+  assert.equal(count(html, /class="aurora/g), 0);
   assert.match(html, /<aside class="glass-panel glass-mid au-brand rise"/);
   assert.match(html, /<main class="glass-panel glass-strong au-main no-drag rise"/);
   assert.match(html, /class="au-lens"/);
@@ -74,9 +74,9 @@ test('표지: 검은 둥근 칸에 흰 표지, 어둡게용 가장자리 선, �
   assert.match(html, /fill="#FAF9F6"/);
 });
 
-test('시작 화면도 오로라 위 유리 카드이고 영어에는 한글이 없어요', () => {
+test('시작 화면도 단색 바탕 위 유리 카드이고 영어에는 한글이 없어요', () => {
   const en = draw('en', m.BootScreen);
-  assert.match(en, /class="aurora/);
+  assert.doesNotMatch(en, /class="aurora/);
   assert.match(en, /glass-panel glass-strong au-bootc/);
   assert.doesNotMatch(en, /[가-힣]/);
 });

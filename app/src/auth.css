@@ -198,7 +198,7 @@
 .au-bootc small { color: var(--sub); font-size: var(--fs-meta); opacity: 0;  }
 
 /* 틀과 바탕: 창 전체를 덮고(--tray 바탕), 맨 위 38px 은 뒤로 줄·신호등 자리 */
-.auth.au-shell { height: 100%; box-sizing: border-box; background: var(--aurora-img), var(--tray); overflow: hidden; }
+.auth.au-shell { height: 100%; box-sizing: border-box; background: var(--tray); overflow: hidden; }
 .au-card { position: relative; padding-top: 38px; }
 .au-card .au-back { position: absolute; top: 9px; left: 20px; margin: 0; }
 .au-links a { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-caption); padding: 3px 7px; border-radius: var(--r-chip); white-space: nowrap; text-decoration: none; }
@@ -228,7 +228,7 @@
 .au-bootc b { font-size: var(--fs-title); font-weight: 600; letter-spacing: -.015em; }
 .au-bootbar { width: 120px; height: 3px; border-radius: 3px; background: var(--chip); overflow: hidden; margin-top: 4px; } .au-bootbar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent); }
 .au-bootc small { color: var(--sub); font-size: var(--fs-meta); display: inline-flex; align-items: center; gap: 6px; min-height: 18px; }
-.auth.au-boot { height: 100%; background: var(--aurora-img), var(--tray); box-sizing: border-box; }
+.auth.au-boot { height: 100%; background: var(--tray); box-sizing: border-box; }
 
 /* 로그인 유지 줄 */
 .au-row .grow { text-align: right; }
@@ -293,7 +293,7 @@
 }
 
 /* ---------- 2단계 유리 개편(design/glass-redesign MacLogin·MacSignupCode) ----------
-   오로라 바탕(Shell 의 Aurora 한 번) 위에 왼쪽 소개 판(중간 유리)과 오른쪽 폼 판(진한 유리)을 16px 사이로 띄워요.
+   흰 단색 바탕(--tray, 2026-12 r7 소유자 결정: 오로라 없음) 위에 왼쪽 소개 판(중간 유리)과 오른쪽 폼 판(진한 유리)을 16px 사이로 띄워요.
    폼은 카드 안 카드 없이 판 위에 바로 놓이고, 판 아래 링크는 세 칸 위로 작은 유리 렌즈가 따라가요. 위 규칙을 덮어써요. */
 .auth.au-shell { position: relative; grid-template-columns: minmax(0, 604fr) minmax(0, 628fr); grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 16px; }
 /* macOS 창 단추는 화면 위 24~38px에 있어요. 인증 단계가 바뀌어도 단추와 카드를 서로 다른 줄에 둬요. */
