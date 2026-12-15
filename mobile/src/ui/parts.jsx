@@ -584,7 +584,7 @@ function useSheetLayer(open, replace) {
   return useSyncExternalStore(sheetSubscribe, () => sheetCovered(sheetLayers, id.current), () => false);
 }
 
-export function Sheet({ open, onClose, title, children, head, onPull = null, replace = false, full = false }) {
+export function Sheet({ open, onClose, title, titleLead = null, children, head, onPull = null, replace = false, full = false }) {
   const { t } = useT();
   // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트가 숨은 상태
   const covered = useSheetLayer(open, replace);
@@ -683,7 +683,7 @@ export function Sheet({ open, onClose, title, children, head, onPull = null, rep
         onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
         <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
         <div className="sheet-heading">
-          {head || <h2 ref={heading} tabIndex={-1} className="sheet-title">{title || t('mobile.parts.menu')}</h2>}
+          {head || <h2 ref={heading} tabIndex={-1} className={`sheet-title${titleLead ? ' has-lead' : ''}`}>{titleLead}{title || t('mobile.parts.menu')}</h2>}
           <button type="button" className="sheet-cancel" data-close aria-label={t('common.close')} onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
         </div>
         {asking ? (

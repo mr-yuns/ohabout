@@ -78,7 +78,8 @@ export default function BotSetupSheet({ open, onClose, ...rest }) {
   // 시트를 아래로 당기면 켜진 Mac 에 플랫폼 상태·모델을 다시 물어요(↻ 단추 대신, U-119). 실패하면 앱 맨 위 안내 띠 + ↻.
   const reload = useRef(null);
   return (
-    <Sheet open={open} onClose={onClose} title={title} onPull={() => reload.current?.()}>
+    // 제목의 플랫폼 이름 앞에도 아이콘(D12: 플랫폼은 어디서나 아이콘과 함께, 입력칸 칩과 같은 모양)
+    <Sheet open={open} onClose={onClose} title={title} titleLead={<PlatformIcon id={ai} label={title} size={20} />} onPull={() => reload.current?.()}>
       <BotSetupBody {...rest} onClose={onClose} pullRef={reload} />
     </Sheet>
   );

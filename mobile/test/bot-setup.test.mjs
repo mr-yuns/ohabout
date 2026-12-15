@@ -145,7 +145,7 @@ test('추론 강도 막대: Mac 과 같은 공용 StepRange 라 손잡이·채�
 test('새로고침은 시트를 당겨서(U-119): ↻ 단추 없이 시트 onPull 이 켜진 Mac 에 다시 묻고, 실패하면 던짐', async () => {
   const html = body();
   assert.doesNotMatch(html, /bs-refresh|aria-label="새로고침"/, '↻ 단추 없음');
-  assert.match(read('src/ui/BotSetup.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{title\} onPull=\{\(\) => reload\.current\?\.\(\)\}>/);
+  assert.match(read('src/ui/BotSetup.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{title\}(?: titleLead=\{<PlatformIcon [^<>]*\/>\})? onPull=\{\(\) => reload\.current\?\.\(\)\}>/);
   assert.doesNotMatch(read('src/ui/botSetup.css'), /bs-refresh/);
   // 당길 때 부르는 다시 읽기: 받은 목록을 넣고, 실패하면 'Mac 없음' 표시와 함께 던짐(시트 맨 위 실패 줄)
   const ref = { current: null };

@@ -674,6 +674,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex: none; }
 .sheet-heading > :first-child { min-width: 0; flex: 1; }
 .sheet-title { margin: 0; text-align: start; font-size: var(--fs-xl); line-height: var(--lh-tight); letter-spacing: -.012em; font-weight: 600; text-wrap: balance; }
+/* 제목 앞 아이콘(플랫폼 시트 등): 글과 한 줄, 사이 8 */
+.sheet-title.has-lead { display: flex; align-items: center; gap: var(--sp-2); }
+.sheet-title.has-lead > .agent-icon { flex: none; }
 /* 시트를 열 때 화면 읽기용으로 제목에 포커스를 주지만, 제목은 누르는 칸이 아니라 테두리를 그리지 않습니다(점검: 제목에 검은·흰 네모). 페이지 제목도 같습니다. */
 .sheet-title:focus, [tabindex="-1"]:is(h1, h2, h3):focus { outline: none; }
 .sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0; } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
@@ -1576,7 +1579,8 @@ html.kb-fit .tabbar { display: none; }
 
 /* 설정 › 에이전트 연결(AgentConnections.jsx, 보기만): 설정 공통 묶음(.section-body) 안의 목록 줄(점검 PX-005) */
 .section-body > .agent-conn-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; }
-.section-body > .agent-conn-row + .agent-conn-row::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--sep); }
+.section-body > .agent-conn-row + .agent-conn-row::before { content: ''; position: absolute; top: 0; right: 0; left: 50px; border-top: .5px solid var(--sep); }
+.agent-conn-row > .agent-icon { flex: none; }
 .agent-conn-text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
 .agent-conn-text b { font-weight: 500; font-size: var(--fs-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-conn-text small { color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }

@@ -7,6 +7,7 @@ import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
 import { useMacs } from './AiParts.jsx';
 import { aiName, isAgentId } from './aiState.js';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { AGENT_PLATFORMS } from '../../../app/electron/agentPlatforms.mjs';
 
 /** 내 Mac에서 연결한 에이전트 줄(Mac 설정 › 에이전트 연결과 같은 이름·만든 곳·상태 알약) */
@@ -52,6 +53,8 @@ export function AgentConnections({ room, pullRef = null }) {
       <Section className="agent-conn-sec">
         {rows?.map((r) => (
           <div key={r.id} className="agent-conn-row" data-agent={r.id}>
+            {/* 플랫폼은 어디서나 아이콘과 함께(D12) */}
+            <PlatformIcon id={r.id} label={r.name} size={22} />
             <span className="agent-conn-text"><b>{r.name}</b>{r.sub ? <small>{r.sub}</small> : null}</span>
             <span className={`chip ${r.tone === 'ok' ? 'ok' : 'warn'}`}>{r.label}</span>
           </div>
