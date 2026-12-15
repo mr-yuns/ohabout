@@ -27,7 +27,7 @@ function useBlocks(on) {
   return { items, setItems, error, reload: () => setAttempt((n) => n + 1) };
 }
 
-// 발판(U-037, ACTION-MAP §5): 왼쪽 ⋯ = 사람 동작(이메일 복사 · 사용자 차단/차단 해제 · 사용자 신고), 오른쪽 = [즐겨찾는 사람에 추가][메시지 보내기].
+// 발판(U-037, ACTION-MAP §5): 왼쪽 ⋯ = 사람 동작(이메일 복사 · 사용자 차단/차단 해제 · 사용자 신고), 오른쪽 = ☆/★(즐겨찾는 사람) · [메시지 보내기].
 // 차단·차단 해제는 지금처럼 확인을 받은 뒤에 해요. load: 이름을 아직 모르면 'loading'(뼈대), 찾지 못하면 'failed'(중립 한 줄 + 앱 맨 위 안내 띠의 ↻).
 export default function ProfileDialog({ person, lines, presence, online, action, favorite = null, onToggleFavorite, onDm, onEdit, onClose, onReport, canBlock, load = null, onRetry, onToast }) {
   const { t } = useT();
@@ -59,7 +59,8 @@ export default function ProfileDialog({ person, lines, presence, online, action,
       <>
         {items.length > 0 && <IconButton className="profile-more" label={t('room.people.more')} aria-haspopup="menu" aria-expanded={!!more} active={!!more} onClick={(e) => setMore(more ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>}
         {!action && <button type="button" className="btn text" data-autofocus onClick={onClose}>{t('common.close')}</button>}
-        {favorite !== null && onToggleFavorite && <button type="button" className="btn text" aria-pressed={favorite} onClick={onToggleFavorite}><Icon.Star size={14} filled={favorite} />{favorite ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}</button>}
+        {/* 즐겨찾는 사람: 글 단추 대신 ☆/★ 아이콘 하나(누르면 바뀜, 이름은 말풍선) */}
+        {favorite !== null && onToggleFavorite && <IconButton className={`profile-fav${favorite ? ' on' : ''}`} label={favorite ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')} aria-pressed={favorite} onClick={onToggleFavorite}><Icon.Star size={16} filled={favorite} /></IconButton>}
         {action === 'dm' && <button type="button" className="btn primary" data-autofocus onClick={onDm}><Icon.Chat size={14} />{t('account.profileCard.dm')}</button>}
         {action === 'edit' && <button type="button" className="btn primary" data-autofocus onClick={onEdit}><Icon.Edit size={14} />{t('account.profileCard.edit')}</button>}
       </>

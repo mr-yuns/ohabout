@@ -1278,7 +1278,8 @@ ul.picked { margin: 0; list-style: none; }
 .more-settings { margin: .4rem var(--gut) .2rem; padding: 4px 0; border-top: .5px solid var(--line); }
 .more-settings > summary { display: flex; align-items: center; min-height: var(--tap, 44px); color: var(--sub); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
 .more-settings-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
-.pf-fav { margin-top: 8px; }
+.pf-report { margin-top: 8px; }
+.bar .pf-fav.on { color: var(--star); }
 
 /* 대화 탭 워크스페이스 전환기(Workspace.jsx) */
 .ws-switch { display: flex; align-items: center; gap: 8px; min-height: 2.75rem; max-width: calc(100% - 2 * var(--gut)); margin: .5rem var(--gut) 0; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--ink); font-size: var(--fs-md); font-weight: 600; }

@@ -232,6 +232,7 @@ test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾�
   assert.doesNotMatch(html, /danger-text|btn text danger/, '본문에 신고·차단 단추 없음');
   assert.match(html, /class="[^"]*profile-more[^"]*"[^>]*aria-label="사람 동작 더 보기"/);
   assert.ok(html.indexOf('profile-more') < html.indexOf('즐겨찾는 사람에 추가') && html.indexOf('즐겨찾는 사람에 추가') < html.indexOf('메시지 보내기'), '⋯ 왼쪽, 오른쪽에 즐겨찾기·메시지 보내기');
+  assert.match(html, /<button type="button" class="icon-btn profile-fav" aria-label="즐겨찾는 사람에 추가" aria-pressed="false">/, '즐겨찾기는 글 단추가 아니라 ☆ 아이콘 하나');
   const loading = renderToStaticMarkup(React.createElement(ProfileDialog, { ...base, person: { userId: 8, name: '' }, lines: [], load: 'loading' }));
   assert.match(loading, /profile-sk-name/);
   assert.doesNotMatch(loading, /이름을 알 수 없어요/);

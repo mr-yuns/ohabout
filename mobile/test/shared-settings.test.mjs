@@ -99,7 +99,7 @@ test('프로필: 메시지 보내기와 ☆ 즐겨찾기(공유 설정 favoriteP
     const html = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 2, name: '다은', email: 'a@b.c' }, fromPicker: false }));
     assert.match(html, /메시지 보내기/);
     assert.match(html, /aria-pressed="true"/);
-    assert.match(html, /즐겨찾는 사람에서 빼기/);
+    assert.match(html, /<button type="button" class="icon-btn pf-fav on" aria-pressed="true" aria-label="즐겨찾는 사람에서 빼기">/, '머리줄 ★ 아이콘 하나');
     const mine = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 1, name: '나' } }));
     assert.doesNotMatch(mine, /메시지 보내기|즐겨찾기/, '내 프로필에는 보내기·즐겨찾기가 없음');
     const msg = read('src/ui/Message.jsx');

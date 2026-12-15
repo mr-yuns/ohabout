@@ -35,7 +35,11 @@ export default function Profile({ c, person, fromPicker = false }) {
   };
   return (
     <div className="screen">
-      <Header title="" onBack={c.back} />
+      {/* 즐겨찾는 사람: 글 단추 대신 머리줄 오른쪽 ☆/★ 아이콘 하나(Mac 프로필 창과 같음) */}
+      <Header title="" onBack={c.back} right={u.id !== me.id ? (
+        <button type="button" className={`icon-btn pf-fav${fav ? ' on' : ''}`} aria-pressed={fav} aria-label={fav ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}
+          onClick={() => { haptic('select'); c.setShared('favoritePeople', toggleFavorite(c.shared.favoritePeople, u.id)); }}><Icon.Star size={22} filled={fav} /></button>
+      ) : null} />
       <div className="scroll pf">
         <div className="pf-card">
           <span className="person-avatar big">
@@ -51,10 +55,7 @@ export default function Profile({ c, person, fromPicker = false }) {
         {u.id !== me.id ? (
           <>
             <Busy className="btn primary lg wide pf-go" onClick={startDm}><Icon.Chat size={19} /> {t('account.profileCard.dm')}</Busy>
-            <button type="button" className="btn lg wide pf-fav" aria-pressed={fav} onClick={() => { haptic('select'); c.setShared('favoritePeople', toggleFavorite(c.shared.favoritePeople, u.id)); }}>
-              <Icon.Star size={19} filled={fav} /> {fav ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}
-            </button>
-            {me.moderationReports === true && !u.disabled && <button type="button" className="btn text danger-text lg wide pf-fav"
+            {me.moderationReports === true && !u.disabled && <button type="button" className="btn text danger-text lg wide pf-report"
               onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}><Icon.Flag size={19} /> {t('account.profileCard.report')}</button>}
             {c.user?.userBlocks === true && !u.disabled && (
               <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} /></div>
