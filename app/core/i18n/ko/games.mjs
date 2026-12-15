@@ -209,7 +209,6 @@ export default {
   word: {
     reason: {
       botOff: (p) => `${thisRoom(p.kind, '에서')} 봇이 쉬고 있어요`,
-      othersOff: '다른 사람이 봇을 부르지 못하게 해 두었어요',
       macOff: 'Mac이 꺼져 있어 지금은 부를 수 없어요',
       playing: '참가 중이라 선택할 수 없어요(정답이 그 봇에 가요)',
     },

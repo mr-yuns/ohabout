@@ -368,7 +368,6 @@ export default {
   },
   approvals: {
     detailLabel: (p) => `${p.label}${p.n > 1 ? ` · ${p.n} lines` : ''}${p.diff ? ' · Red lines are removed, green lines are added' : ''}`,
-    unknownCaller: 'Unknown member',
     viewAllChars: (p, h) => `Show all · ${h.number(p.n)} characters`,
     folder: 'Folder',
     pathAria: 'Folder {path}',
@@ -501,9 +500,6 @@ export default {
     pushDefer: 'Wait 2 minutes while you use the Mac',
     pushDeferHint: "If you see it on the Mac first, your phone isn't notified",
     pushPrivacy: "Channel names and sender names go through Apple's or Google's push service. On iPhone, depending on your notification settings, the message text may show in this device's preview.",
-    othersFooter: 'You can set this separately for each channel and direct message on its info screen.',
-    othersHelp: 'When on, members can call your bot with @ and it replies from your Mac. The usage counts as yours.',
-    chainHelp: "Bots can call each other up to 3 times. After that, select Continue.",
     platformFooter: (p) => `Anywhere the platform isn't pinned, your bot replies with this platform. If it's Off, your bot rests there. Select a platform you've connected on the Mac.${p.unset ? " If you haven't chosen one yet, it's set automatically when you connect an agent on the Mac." : ''}`,
     platformLoading: 'Checking your Mac…',
     platformNoMac: 'Turn on your Mac to see the platforms you can choose.',

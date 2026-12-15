@@ -13,7 +13,7 @@ import { remainLabel, remainSoon, foreignChoices } from '@app/lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { handoffText } from '@core/botHandoff.mjs';
 import { Busy, Header, Icon, Sheet, SlideGroup, haptic, usePull } from './parts.jsx';
-import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
+import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalTitle, approvalWhere, approvalPreview, directAllow, choiceAnswer, folderShown, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
 
 /** 승인 시트의 '플랫폼' 칸: 아이콘 + 이름(플랫폼은 어디서나 아이콘과 함께, Mac 승인 창과 같음) */
@@ -202,29 +202,6 @@ function Plan({ a, onAnswer, setError, foldAt = 0 }) {
   );
 }
 
-// 봇 승인 카드(남이 부른 봇의 파일 읽기·확인하지 않은 플랫폼의 실행 전 확인): Mac 승인 창과 같은 글(@app/lib/aiParts.js botCardText).
-// 누가·어느 대화·어떤 파일(요청)·왜, [거절]·[이 파일만 허용]/[실행]. 계속 허용은 없어요.
-function BotCard({ a, rooms, onAnswer, setError }) {
-  const { t } = useT();
-  const card = botCardText(a);
-  return (
-    <>
-      <dl className="ap-facts">
-        <div><dt>{t('chat.approval.caller')}</dt><dd>{a.bot?.caller || t('mobile.approvals.unknownCaller')}</dd></div>
-        <div><dt>{approvalPlaceLabel(a, rooms)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
-        <div><dt>{t('chat.approval.platform')}</dt><dd><PlatValue id={a.bot?.platform || a.ai} label={aiName(a.bot?.platform || a.ai)} /></dd></div>
-        {a.bot?.why ? <div><dt>{t('chat.approval.why')}</dt><dd>{a.bot.why}</dd></div> : null}
-      </dl>
-      {a.detail ? <Detail text={a.detail} label={card.label} lines={approvalLines(a)} /> : null}
-      <p className="ap-note"><Icon.Info size={14} /> {card.note}</p>
-      <div className="ap-btns">
-        <Busy className="btn lg" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{card.deny}</Busy>
-        <Busy className="btn primary lg" onClick={() => onAnswer('once')} onError={(e) => setError(e.message)}>{card.allow}</Busy>
-      </div>
-    </>
-  );
-}
-
 // 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2): Mac 승인 창과 같은 글·단추 차례(@core/flowStart.mjs). [취소]·[실행](위험)·[매번 묻기로 실행](기본).
 function FlowCard({ a, rooms, onAnswer, setError }) {
   const { t } = useT();
@@ -275,7 +252,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
     >
       {a ? (
         <div className="ap-body">
-          <RemainBar expiresAt={a.expiresAt} long={isBotCard(a) || a.kind === 'flowForeign'} />
+          <RemainBar expiresAt={a.expiresAt} long={a.kind === 'flowForeign'} />
           {!a.canRespond ? (
             <div className="ap-maconly" role="note">
               <Icon.Panel size={20} />
@@ -283,12 +260,11 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
             </div>
           ) : null}
           {/* 순서: 하려는 일 → 실행할 명령(코드 덩이) → 사실 목록 → 단추 */}
-          {approvalSummary(a) && a.kind !== 'plan' && a.kind !== 'flowForeign' && !isBotCard(a) ? <p className="ap-summary">{approvalSummary(a)}</p> : null}
+          {approvalSummary(a) && a.kind !== 'plan' && a.kind !== 'flowForeign' ? <p className="ap-summary">{approvalSummary(a)}</p> : null}
           {a.canRespond && a.kind === 'tool' && a.detail ? <Detail text={a.detail} diff={!!a.diff} label={label} lines={approvalLines(a)} /> : null}
-          {a.kind !== 'choice' && a.kind !== 'flowForeign' && !isBotCard(a) ? <Facts a={a} /> : null}
-          {a.canRespond && a.kind !== 'flowForeign' && !isBotCard(a) ? <Warnings a={a} /> : null}
+          {a.kind !== 'choice' && a.kind !== 'flowForeign' ? <Facts a={a} /> : null}
+          {a.canRespond && a.kind !== 'flowForeign' ? <Warnings a={a} /> : null}
           {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
-          {a.canRespond && isBotCard(a) ? <BotCard a={a} rooms={rooms} onAnswer={answer} setError={setError} /> : null}
           {a.canRespond && a.kind === 'flowForeign' ? <FlowCard a={a} rooms={rooms} onAnswer={answer} setError={setError} /> : null}
           {a.canRespond && a.kind === 'tool' ? (
             <>
@@ -332,7 +308,7 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
         {pager}
       </div>
       {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
-      {summary && !plan && !(a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{summary}</p> : null}
+      {summary && !plan && a.kind !== 'flowForeign' ? <p className="ap-card-sum">{summary}</p> : null}
       {a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {plan ? <Plan a={a} foldAt={PLAN_FOLD_LINES} onAnswer={(v) => onRespond(a, v)} setError={setError} /> : quick ? (

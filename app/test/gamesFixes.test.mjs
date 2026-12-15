@@ -1,5 +1,5 @@
 // 대화방 게임 검토 결함 고침(앱·공용 규칙). 서버 흐름은 server/test/gamesFixes.test.js 가 봐요.
-// ① Mac 심판: 내 설정의 심판 허용을 끄면 일을 받아도 AI 를 돌리지 않음(내가 직접 정한 판은 예외), 멈춤 까닭 denied·gone
+// ① Mac 심판: 일을 받으면 맡고 판정(부르기는 늘 켜짐), 옛 서버가 막으면 그만, 멈춤 까닭 denied·gone
 // ⑤ 숨김 출제 게임의 [심판 바꾸기] 칸은 참가자를 흐리게 · 라이어: 지목된 라이어가 심판 주인이면 AI 판정 없이 서버 비교
 // ⑨ 저절로 취소된 카드의 까닭 한 줄 · ⑪ 바로 시작은 바로 결정 게임만 · ⑫ Codex 요약(심판) 실행은 셸·파일 도구 끔
 import { test } from 'node:test';
@@ -15,24 +15,20 @@ import { cancelLine, gameRequest } from '../src/lib/games.js';
 
 const nameOf = (id) => ({ 1: '기획', 2: '민수', 3: '지영', 9: '구경' }[id] || '누구');
 
-test('① Mac 심판: 심판 허용을 끄면 일을 받아도 AI 를 돌리지 않고 맡지도 않아요(내가 직접 정한 판은 예외)', async () => {
+test('① Mac 심판: 부르기는 늘 켜져 있어 일을 받으면 맡고 판정해요, 서버가 맡기를 막으면(옛 서버의 허용 꺼짐) 그만', async () => {
   const calls = [];
   let runs = 0;
-  const api = (selfAppointed) => async (m, p, b) => {
+  const api = async (m, p, b) => {
     calls.push([m, p.split('/').pop(), b]);
-    if (p.endsWith('/job')) return { gameAuthors: [7], job: { id: 3, task: 'judge_word', input: { word: '기차', first: false, startsWith: ['기'], history: [], rules: '명사' } }, ai: 'claude', selfAppointed };
+    if (p.endsWith('/job')) return { gameAuthors: [7], job: { id: 3, task: 'judge_word', input: { word: '기차', first: false, startsWith: ['기'], history: [], rules: '명사' } }, ai: 'claude', selfAppointed: false };
     if (p.endsWith('/ai-consents?provider=claude')) return { gameAuthors: [7] };
     return { ok: true };
   };
   const run = async () => { runs++; return { text: '```ohabout-game\n{"verdict":"accept"}\n```' }; };
-  assert.equal(await runRefereeJob({ ownerId: 7, api: api(false), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a', allowed: () => false }), 'off');
-  assert.equal(runs, 0, 'AI 를 돌리지 않음');
-  assert.deepEqual(calls.map((c) => c[1]), ['job'], '맡기(judge-claim)도 하지 않음 → 판정 한도에도 세지 않음');
-  calls.length = 0;
-  assert.equal(await runRefereeJob({ ownerId: 7, api: api(true), run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a', allowed: () => false }), 'sent', '내가 직접 내 AI 를 정한 판');
+  assert.equal(await runRefereeJob({ ownerId: 7, api, run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'sent');
   assert.equal(runs, 1);
   assert.deepEqual(calls.map((c) => c[1]), ['job', 'judge-claim', 'job', 'ai-consents?provider=claude', 'judge']);
-  // 서버가 허용 꺼짐·심판 나감으로 맡기를 막으면 그만
+  // 옛 서버가 허용 꺼짐·심판 나감으로 맡기를 막으면 그만
   const refused = async (m, p) => {
     if (p.endsWith('/job')) return { gameAuthors: [7], job: { id: 3, task: 'judge_word', input: { word: '기차', startsWith: ['기'], history: [], rules: '' } }, ai: 'claude' };
     throw Object.assign(new Error('꺼짐'), { code: 'referee_off', status: 409 });

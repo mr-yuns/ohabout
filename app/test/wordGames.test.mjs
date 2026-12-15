@@ -197,7 +197,7 @@ test('숨김 출제(AI 퀴즈·초성·스무고개): 출제 내용은 서버만
   assert.match(t.human(), /사람끼리/, '질문 답은 정답을 아는 심판만');
 });
 
-test('화면 규칙: 심판 고르기 까닭(스위치 꺼짐·AI 없음·Mac 꺼짐), 멈춤 안내, 판정 줄, 투표, 결과 글, 설정 창 요청', () => {
+test('화면 규칙: 심판 고르기 까닭(AI 없음·Mac 꺼짐, 옛 서버의 꺼짐 값은 보지 않음), 멈춤 안내, 판정 줄, 투표, 결과 글, 설정 창 요청', () => {
   const members = [
     { userId: 1, name: '나', ai: 'claude', online: true },
     { userId: 2, name: '민수', ai: 'codex', online: true, gameRefereeOff: true },
@@ -207,16 +207,13 @@ test('화면 규칙: 심판 고르기 까닭(스위치 꺼짐·AI 없음·Mac �
   ];
   const ch = refereeChoices(members, 1);
   assert.equal(ch[0].id, 1);
-  assert.equal(ch.find((c) => c.id === 2).reason, '다른 사람이 봇을 부르지 못하게 해 두었어요');
+  assert.equal(ch.find((c) => c.id === 2).ok, true, '부르기는 늘 켜져 있어 옛 gameRefereeOff 는 보지 않음');
   assert.equal(ch.find((c) => c.id === 3).reason, '이곳에서 봇이 쉬고 있어요', '방 종류를 모르면 종류 없는 말');
   assert.equal(refereeChoices(members, 1, false).find((c) => c.id === 3).reason, '이 채널에서 봇이 쉬고 있어요');
   assert.equal(refereeChoices(members, 1, true).find((c) => c.id === 3).reason, '이 다이렉트 메시지에서 봇이 쉬고 있어요');
-  // 새 서버의 botOthersOff(대화 값·설정 기본값을 합친 값)도 같은 까닭이에요
-  assert.equal(refereeChoices([{ userId: 6, name: '도윤', ai: 'kiro', online: true, botOthersOff: true }], 1)[0].reason, '다른 사람이 봇을 부르지 못하게 해 두었어요');
+  assert.equal(refereeChoices([{ userId: 6, name: '도윤', ai: 'kiro', online: true, botOthersOff: true }], 1)[0].ok, true);
   assert.match(ch.find((c) => c.id === 4).reason, /Mac이 꺼져/);
   assert.equal(ch.find((c) => c.id === 5).ok, true);
-  // 내 AI 는 내가 스위치를 꺼도 쓸 수 있어요(스위치는 다른 사람이 쓰는 것만)
-  assert.equal(refereeChoices([{ ...members[0], gameRefereeOff: true }], 1)[0].ok, true);
   assert.equal(defaultReferee(ch), 1);
   assert.equal(defaultReferee(refereeChoices(members, 3)), 1, '내 AI 가 없으면 고를 수 있는 첫 사람');
   const nameOf = (id) => ({ 1: '나', 2: '민수', 12: '지영' }[id] || '?');
@@ -311,12 +308,10 @@ test('숨김 출제가 주인 Mac 의 AI 대화 기록·화면에 남지 않음:
   assert.equal(calls.length, 1);
 });
 
-test('"다른 사람이 내 봇 부르기"를 끄면 남이 부탁한 말놀이 심판을 올리지 않음(메인 멘션 흐름, 대화 값 → 설정 bot → 옛 gameReferee)', () => {
+test('남이 부탁한 말놀이 심판도 늘 올려요(부르기는 늘 켜짐: 대화 값·설정 bot·옛 gameReferee 를 보지 않음)', () => {
   const src = read('../electron/orchestrator.mjs');
-  assert.match(src, /const refereeOff = fromOther && !this\.botOthersAllowed\(roomId\);/);
-  assert.match(src, /if \(refereeGame && refereeOff\)/);
-  assert.match(src, /return botOthersOf\(this\.roomBotOthers\?\.get\(roomId\) \?\? null, p\.bot, p\.gameReferee\) !== 'off';/);
-  assert.match(read('../electron/main.mjs'), /orchestrator\.botSettings = \(\) => \{ const p = prefsNow\(\); return \{ bot: p\.bot, gameReferee: p\.gameReferee \}; \};/);
+  assert.doesNotMatch(src, /botOthersAllowed|refereeOff|roomBotOthers/);
+  assert.doesNotMatch(read('../electron/main.mjs'), /orchestrator\.botSettings/);
 });
 
 test('runRefereeJob: 형식이 틀리면 한 번 더, 서버가 이미 끝난 일이라 하면 그만', async () => {
@@ -335,7 +330,7 @@ test('직접 지정한 심판도 소유자와 현재·과거 질문 작성자 �
   const state = { job: { task: 'answer_question', text: 'current', userId: 2 }, log: [{ kind: 'question', by: 3, text: 'previous', answer: 'yes' }] };
   const input = gameModule('twenty').jobInput({ state, hidden: { answer: 'demo' } });
   const data = { ai: 'codex', selfAppointed: true, job: { id: 5, task: state.job.task, input }, gameAuthors: [7, 2, 3] };
-  const opts = { ownerId: 7, roomId: 2, gameId: 3, device: 'test', allowed: () => false, fence: (text) => text };
+  const opts = { ownerId: 7, roomId: 2, gameId: 3, device: 'test', fence: (text) => text };
   for (const [job, grants] of [
     [{ ...data, gameAuthors: undefined }, data.gameAuthors],
     [{ ...data, gameAuthors: [2, 3] }, data.gameAuthors],
@@ -355,7 +350,7 @@ test('직접 지정한 심판도 소유자와 현재·과거 질문 작성자 �
 });
 
 test('재시도 전에 심판이 바뀌거나 이전 작성자가 동의를 철회하면 재전송하지 않고 맡은 일을 놓는다', async () => {
-  for (const change of ['provider', 'author', 'job', 'withdrawn', 'permission']) {
+  for (const change of ['provider', 'author', 'job', 'withdrawn']) {
     let runs = 0;
     let released = 0;
     const api = async (method, path, body) => {
@@ -379,7 +374,7 @@ test('재시도 전에 심판이 바뀌거나 이전 작성자가 동의를 철�
       return { text: 'invalid' };
     };
     const outcome = await runRefereeJob({ ownerId: 7, roomId: 2, gameId: 3, device: 'test', api, run,
-      fence: (text) => text, allowed: () => !(runs && change === 'permission') });
+      fence: (text) => text });
     assert.equal(outcome, 'off', change);
     assert.equal(runs, 1, change);
     assert.equal(released, 1, change);

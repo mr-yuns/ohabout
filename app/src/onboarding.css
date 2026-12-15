@@ -157,7 +157,7 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-agmore { text-align: center; color: var(--sub); font-size: var(--fs-meta); padding: 4px; }
 .ob .chat { width: 100%; border-radius: var(--r-card); border: 1px solid var(--line); background: var(--bg); box-shadow: var(--shadow-menu); padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-ui); }
 .ob-chath { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--line-soft); } .ob-chath b { font-weight: 600; } .ob-chath small { margin-left: auto; color: var(--sub); font-size: var(--fs-meta); }
-.ob-m1 { animation: rise .35s var(--ease-out) .1s both; } .ob-m2 { animation: rise .35s var(--ease-out) .7s both; } .ob-off { color: var(--sub); } .ob-off .ob-av { filter: grayscale(1); opacity: .6; }
+.ob-m1 { animation: rise .35s var(--ease-out) .1s both; } .ob-m2 { animation: rise .35s var(--ease-out) .7s both; }
 .ob .desk { width: 100%; display: flex; flex-direction: column; gap: 22px; align-items: center; position: relative; }
 .ob .mnote { width: 270px; border-radius: var(--r-card); padding: 10px 12px; font-size: var(--fs-meta); display: flex; gap: 10px; align-items: flex-start; } .ob .mnote b { display: block; font-size: var(--fs-ui); font-weight: 600; } .ob .mnote span:not(.ob-app) { color: var(--sub); } .ob .mnote.off { opacity: .4; filter: grayscale(1); }
 .ob .ob-app { display: grid; place-items: center; flex: none; } .ob .mnote .ob-app { width: 30px; height: 30px; border-radius: var(--r-ctl); }

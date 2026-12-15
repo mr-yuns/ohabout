@@ -9,7 +9,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Emitter } from '@core/index.mjs';
 import { ApprovalQueue, ScopeFeed } from '../src/ui/aiFeed.js';
-import { approvalLines, approvalPlaceLabel, approvalStripText, approvalSubject, approvalSummary, approvalTitle, approvalWhere, choiceAnswer, folderName, folderShown, imageProblem, macOnlyText, mergeEntries, settleMine, toolNote, toolSummary } from '../src/ui/aiState.js';
+import { approvalLines, approvalStripText, approvalSubject, approvalSummary, approvalTitle, approvalWhere, choiceAnswer, folderName, folderShown, imageProblem, macOnlyText, mergeEntries, settleMine, toolNote, toolSummary } from '../src/ui/aiState.js';
 import { tick } from './support/fakes.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -598,8 +598,8 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(diff, /‘쇼핑몰’(?! 채널)/); // 방 목록도 모르면 종류 없는 말
     assert.match(diff, /class="ap-pre selectable folded"/, '길면 접어 둠');
     assert.match(diff, /전체 보기 · 40줄/);
-    // 한 줄짜리 긴 봇 질문: "1줄" 이 아니라 글자 수로
-    const oneLine = sheet({ id: 4, scope: { kind: 'room', roomId: 7 }, roomTitle: '쇼핑몰', ai: 'kiro', tool: '봇 실행', kind: 'botRun', canRespond: true, detail: '가'.repeat(19500), lines: 1, bot: { caller: '동료', platform: 'kiro' } });
+    // 한 줄짜리 긴 명령: "1줄" 이 아니라 글자 수로
+    const oneLine = sheet({ id: 4, scope: { kind: 'room', roomId: 7 }, roomTitle: '쇼핑몰', ai: 'kiro', tool: 'Bash', kind: 'tool', canRespond: true, detail: '가'.repeat(19500), lines: 1 });
     assert.match(oneLine, /전체 보기 · 19,500자/);
     assert.doesNotMatch(oneLine, /전체 보기 · 1줄/);
     assert.match(diff, /class="diff-add">\+ 넣는 줄 39/, '마지막 줄까지 전문');
@@ -722,16 +722,9 @@ test('승인 출처: 에이전트 작업은 "‘이름’", 예전 Mac의 "홈 �
   const rooms = [{ id: 7, title: '쇼핑몰' }, { id: 8, title: '이동료', dm: { userId: 3 } }];
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 7 }, roomTitle: '쇼핑몰' }, rooms), '‘쇼핑몰’ 채널');
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 8 }, roomTitle: '이동료' }, rooms), '이동료 님과의 다이렉트 메시지');
-  // 승인 시트의 줄 이름: 요청이 온 곳의 종류
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 7 } }, rooms), '채널');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 8 } }, rooms), '다이렉트 메시지');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'solo' } }, rooms), '작업');
   // 방 목록에 없는 방: Mac 이 보낸 dm 을 먼저, 그것도 없으면 채널이라 하지 않고 종류 없는 말
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 99 }, roomTitle: '이동료', dm: true }, rooms), '이동료 님과의 다이렉트 메시지');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 99 }, dm: true }, rooms), '다이렉트 메시지');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 99 }, dm: false }, rooms), '채널');
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 99 }, roomTitle: '쇼핑몰' }, rooms), '‘쇼핑몰’');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 99 } }, rooms), '곳');
 });
 
 // ---------- Mac 과 같은 흐름: 접은 일 한 줄·단계 줄·보기 방식·승인 칸·할 일 줄·일하는 중 시계

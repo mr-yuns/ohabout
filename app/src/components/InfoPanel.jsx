@@ -293,8 +293,8 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
                       <IconButton className="member-dm" label={t('room.info.messageTo', { name: m.name })} busyLabel={t('room.info.openingDm')} onClick={() => quiet(onDm(m.userId))}><Icon.Chat size={14} /></IconButton>
                     )}
                     {m.ai !== 'none' && !m.disabled && (
-                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m, user.id), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
-                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m, user.id)}</span>
+                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
+                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
                       </span>
                     )}
                   </li>

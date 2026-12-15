@@ -429,7 +429,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const mentionNames = useMemo(() => [...mentionNamesOf(members), ...svcBots.map((b) => b.name)], [members, svcBots]);
   useMentionHighlights(input, text, mentionNames, everyoneOpen);
   // 후보 계산은 글 고치기 입력칸(Message.jsx EditBox)과 같은 함수를 씁니다(lib/mentionPick.js).
-  const candidates = mention ? [...mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai: !asking && connected, meId: user.id }), ...(asking ? [] : svcMentionCandidates(svcBots, mention.query))] : [];
+  const candidates = mention ? [...mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai: !asking && connected }), ...(asking ? [] : svcMentionCandidates(svcBots, mention.query))] : [];
   const mentionOpen = candidates.length > 0;
 
   // 질문은 방 입력칸에서만 합니다(스레드 댓글에는 질문·단축어가 없음).
@@ -697,7 +697,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       return;
     }
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
-    const aiResolved = resolveAiMentions(text, members, pickedAi.current, { meId: user.id, dm });
+    const aiResolved = resolveAiMentions(text, members, pickedAi.current, { dm });
     if (!connected && aiResolved.ids.length) { stop(t('chat.mention.offline')); return; }
     if (aiResolved.error) { stop(aiResolved.error); return; }
     if (asking && aiResolved.ids.length) { setMentionError(t('composer.botNormalOnly')); return; }
@@ -975,7 +975,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
               <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item${i === pick ? ' on' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
                 {m.svcBot ? <span className="mention-svc-icon" aria-hidden="true"><Icon.ServiceBot size={14} /></span> : m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
                 <span className="mention-name">{m.aiMention ? `@${aiMentionLabel(m)}` : m.name}</span>
-                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} meId={user.id} dm={dm} />}</span>
+                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} dm={dm} />}</span>
               </button>
             ))}
             <div className="mention-foot">{threadMode ? t('composer.footMention') : t('composer.footMentionAsk')}</div>

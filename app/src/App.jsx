@@ -1437,13 +1437,6 @@ export default function App() {
             .catch(() => {});
         }
       }
-      // 옛 게임 심판 허용을 꺼 두어 "다른 사람이 내 봇 부르기"도 꺼진 채로 옮겨 왔으면 한 번만 알려요.
-      if (plan.notices?.includes('botOthersOff')) {
-        const seen = `botOthersMoved:${serverUrlRef.current}:${owner}`;
-        let shown = false;
-        try { shown = localStorage.getItem(seen) === '1'; localStorage.setItem(seen, '1'); } catch {}
-        if (!shown) notify(tNow('bots.core.othersMoved'), null, 'info');
-      }
     } catch { /* 연결이 돌아오면 다시 맞춥니다 */ }
   }, [config.windowRoomId, applyShared, putShared]); // eslint-disable-line react-hooks/exhaustive-deps
   // 다른 기기에서 지운 그룹을 고치던 창은 닫습니다(없는 그룹을 저장하려 하지 않게).

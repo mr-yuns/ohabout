@@ -106,9 +106,9 @@ test('구성원 줄의 봇 이름·플랫폼·부를 수 있는지는 채널 정
   await withDetails(({ RoomMembers }) => {
     const members = [{ userId: 4, name: '도윤', ai: 'claude', aiMentionStatus: 'online', botAlias: '도우미', botOthersOff: true }, { userId: 5, name: '지민', ai: 'claude', aiMentionStatus: 'online', botOthers: null }];
     const html = renderToStaticMarkup(React.createElement(RoomMembers, { info: { id: 1, title: '점검', kind: 'chat' }, members, onProfile: noop, userId: 5 }));
-    // 남의 봇이 이 대화에서 호출을 받지 않으면 "호출 받지 않음", 별칭이 있으면 별칭(Mac 구성원 줄과 같은 말)
+    // 부르기는 늘 켜져 있어 옛 서버의 botOthersOff 는 보지 않아요. 별칭이 있으면 별칭(Mac 구성원 줄과 같은 말)
     const plat = '<span class="member-ai-plat"><span class="agent-icon"><svg[^]*?</svg></span>'; // 플랫폼 이름 앞 아이콘(Mac 과 같음)
-    assert.match(html, new RegExp(`<span>도우미 · ${plat}Claude</span> · 부르기 꺼 둠</span>`));
+    assert.match(html, new RegExp(`<span>도우미 · ${plat}Claude</span> · 부를 수 있음</span>`));
     assert.match(html, new RegExp(`<span>지민님의 봇 · ${plat}Claude</span> · 부를 수 있음</span>`));
   });
 });

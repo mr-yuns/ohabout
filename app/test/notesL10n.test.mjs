@@ -29,8 +29,6 @@ const NOTES = [
   ['notes.question.failed', { name: 'Dana' }, '질문을 조사하지 못했어요. Dana 님이 직접 답하거나 다시 조사할 거예요.', "Couldn't research the question. Dana will answer directly or research it again."],
   ['notes.question.changed', { name: 'Dana' }, '질문이 수정되어 Dana님의 에이전트가 이번 조사 결과를 올리지 않았어요. 수정된 질문으로 다시 조사할 수 있어요.', "The question was edited, so Dana's agent didn't post this research. The edited question can be researched again."],
   ['notes.question.redraft', {}, '답을 다시 조사해 달라고 했어요.', 'Asked to research the answer again.'],
-  ['notes.bot.refereeOff', { dm: true }, '이 다이렉트 메시지에서는 다른 사람이 봇을 부르지 못하게 해 두어 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.', "Bot calls from others are off in this direct message, so I can't referee. Please ask someone else's bot."],
-  ['notes.bot.refereeOff', { dm: false }, '이 채널에서는 다른 사람이 봇을 부르지 못하게 해 두어 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.', "Bot calls from others are off in this channel, so I can't referee. Please ask someone else's bot."],
   ['notes.flow.done', { title: '시안 정리', summary: '메인 시안을 정리했어요.', handoff: true }, '「시안 정리」 할 일을 끝냈어요.\n\n메인 시안을 정리했어요.\n\n넘길 내용은 진행 단계에서 볼 수 있어요.', 'Finished the to-do "시안 정리".\n\n메인 시안을 정리했어요.\n\nHandoff notes are in the progress stages.'],
   ['notes.flow.done', { title: '시안 정리', summary: '', handoff: false }, '「시안 정리」 할 일을 끝냈어요.', 'Finished the to-do "시안 정리".'],
   ['notes.files.count', { n: 3 }, '파일 3개', '3 files'],
@@ -48,9 +46,6 @@ test('방 메모: ko 글은 예전 글과 같고, 번역 칸으로 영어 화면
   }
   // 조정부가 내보내는 한도 안내도 같은 모양
   assert.deepEqual(limitNote('윤답변', '김질문'), note('notes.question.limit', { name: '윤답변', asker: '김질문' }));
-  // 봇 답 끝에 붙는 한 줄(답 본문에 섞여 번역 칸이 없음)은 예전 한국어
-  assert.equal(koT('notes.bot.readBusy', { owner: '윤' }), '윤님의 확인을 기다리는 요청이 많아 파일을 읽지 못했어요');
-  assert.equal(koT('notes.bot.readDenied', { owner: '윤' }), '윤님이 파일 읽기를 허용하지 않았어요');
 });
 
 test('할 일 끝 글(flow.mjs doneNote): 글은 doneBody 와 같고 번역 칸을 함께 내요', () => {

@@ -577,11 +577,6 @@ async function askApproval(req) {
     // 기한이 없어 expiresAt·waitMin 은 싣지 않아요(화면·폰은 값이 없으면 남은 시간을 보이지 않음). 만든 시각은 "3분 전" 표시에 써요(폰의 내 확인 필요).
     createdAt: new Date().toISOString(),
     noRemember: !!req.noRemember,
-    // 봇 승인 카드: 누가 불렀는지·어떤 파일·왜·어느 플랫폼(카드에 보일 것만)
-    ...(['botRead', 'botRun'].includes(req.kind) && req.bot && typeof req.bot === 'object' ? { bot: {
-      caller: stripBidi(String(req.bot.caller || '')).slice(0, 80), why: stripBidi(String(req.bot.why || '')).slice(0, 300), platform: String(req.bot.platform || '').slice(0, 40),
-      files: (Array.isArray(req.bot.files) ? req.bot.files : []).slice(0, 5).map((f) => stripBidi(String(f)).slice(0, 300)),
-    } } : {}),
     // 서비스 봇 실행의 확인(serviceBots/runner.mjs, 설계안 7.7): 어느 봇·어느 실행인지(내 차례·폰의 "서비스 봇" 항목, 기한 없음)
     ...(req.svcBot && typeof req.svcBot === 'object' ? { svcBot: { botId: Number(req.svcBot.botId) || 0, botName: stripBidi(String(req.svcBot.botName || '')).slice(0, 60), runId: Number(req.svcBot.runId) || 0, askId: Number(req.svcBot.askId) || 0, ...(req.svcBot.where ? { where: stripBidi(String(req.svcBot.where)).slice(0, 200) } : {}) } } : {}),
     // 남의 글 확인 카드(3a-2): 할 일 제목·플랫폼(카드에 보일 것만)
@@ -593,7 +588,7 @@ async function askApproval(req) {
     // "다시 묻지 않기"(엔진이 준 규칙 제안, ai/permissionRules.mjs): 보일 글과 고를 수 있는 저장 위치만 화면에 넘깁니다. 질문 조사·폴더 밖 읽기에는 없음.
     ...(req.rule && !req.noRemember && !req.outside && typeof req.onRule === 'function' ? { rule: { label: stripBidi(req.rule.label).slice(0, 300), raw: stripBidi(req.rule.raw || '').slice(0, 500), dests: (req.rule.dests || []).filter((d) => Object.hasOwn(DEST_LABEL, d)), dest: Object.hasOwn(DEST_LABEL, req.rule.dest) ? req.rule.dest : '' } } : {}),
   };
-  const botTitle = item.kind === 'botRead' ? t('desktop.notify.botReadTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'botRun' ? t('desktop.notify.botRunTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign, t)
+  const botTitle = item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign, t)
     : item.svcBot ? t('desktop.notify.svcAskTitle', { bot: item.svcBot.botName || t('desktop.notify.svcFallback') }) : '';
   const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, req.ai, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), `${item.roomTitle} · ${item.tool}`);
   try { req.onSettled?.(how); } catch {}
@@ -1192,9 +1187,6 @@ async function pushIsolation() {
   if (!orchestrator.me || !conn.connected) return;
   try { await secureConn.api('PUT', '/api/me/settings/botIsolation', { value: { at: new Date().toISOString(), platforms: publicRows(await isolationStatus.list()) } }); } catch (e) { appLog.info('isolation', '안전 실행 상태를 계정에 올리지 못했어요', e); } // hangul-ok: log
 }
-// "다른 사람이 내 봇 부르기"의 기본값(계정 설정 bot, 없으면 옛 gameReferee.allow). 대화마다 정한 값은 orchestrator 가 서버 구성원 줄에서 봐요(botOthersAllowed).
-// 끄면 남이 내 봇을 부르지 못하고(서버가 막음), "○○님의 봇, 게임 심판 봐줘"로 불러도 심판 게임을 올리지 않아요.
-orchestrator.botSettings = () => { const p = prefsNow(); return { bot: p.bot, gameReferee: p.gameReferee }; };
 // "내 AI" 창에서 붙인 파일은 앱 전용 폴더(userData/ai-files/…)에만 둡니다. 방 서버로 보내지 않습니다.
 const aiFiles = new AiFiles(join(app.getPath('userData'), 'ai-files'));
 // 홈 세션에 붙인 파일도 앱 전용 폴더에만 둡니다. 그 줄(이번 실행의 대화)이 메모리에만 있으므로 파일도 이번 실행 동안만 두고, 앱을 켤 때 지난 것을 지웁니다.

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { SETTING_KEYS, botOthersOf, cleanChatGroups, cleanFavoritePeople, cleanSetting } from '../core/settings.mjs';
+import { SETTING_KEYS, cleanChatGroups, cleanFavoritePeople, cleanSetting } from '../core/settings.mjs';
 import { acceptChange, dirtyMap, isDefaultSetting, mergeSetting, pairedSettings, planSync, sameSetting } from '../core/settingsSync.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -149,20 +149,18 @@ test('테마: 올리지 못한 테마가 있는데 그 사이 서버가 바뀌�
   assert.deepEqual(plan.apply.favoritePeople, [3]);
 });
 
-test('봇 설정: 기본값·합치기(한 값이라 기기 값이 이김)·옛 gameReferee 옮기기와 한 번 알림·두 키 함께 맞추기', () => {
+test('봇 설정: 기본값·합치기(한 값이라 기기 값이 이김)·옛 gameReferee 옮기기·두 키 함께 맞추기', () => {
   assert.equal(isDefaultSetting('bot', { others: 'members' }), true);
   assert.equal(isDefaultSetting('bot', undefined), true);
   assert.equal(isDefaultSetting('bot', { others: 'off' }), false);
   assert.deepEqual(mergeSetting('bot', { others: 'members' }, { others: 'off' }), { others: 'off', platform: '', chain: true });
   assert.deepEqual(mergeSetting('bot', 'bad', 'bad'), { others: 'members', platform: '', chain: true });
-  // 옮기기: 서버에 bot 이 없는 옛 사용자는 gameReferee.allow 를 이어받아 적용하고 서버에도 한 번 올려요. 꺼져 있었으면 한 번 알려요.
+  // 옮기기: 서버에 bot 이 없는 옛 사용자는 gameReferee.allow 를 이어받아 적용하고 서버에도 한 번 올려요(옛 앱이 읽는 값, 알림은 없음).
   const off = planSync({ server: { gameReferee: { value: { allow: false, hourly: 300 }, updatedAt: 'a' } }, local: {} });
   assert.deepEqual(off.apply.bot, { others: 'off', platform: '', chain: true });
   assert.deepEqual(off.upload, { bot: { others: 'off', platform: '', chain: true } });
-  assert.deepEqual(off.notices, ['botOthersOff']);
   const on = planSync({ server: { gameReferee: { value: { allow: true, hourly: 120 }, updatedAt: 'a' } }, local: {} });
   assert.deepEqual(on.upload, { bot: { others: 'members', platform: '', chain: true } });
-  assert.deepEqual(on.notices, []);
   // 서버에 bot 이 이미 있으면 옮기지 않고 서버 값을 따라요
   const done = planSync({ server: { gameReferee: { value: { allow: false }, updatedAt: 'a' }, bot: { value: { others: 'members' }, updatedAt: 'b' } }, local: {} });
   assert.deepEqual(done.apply.bot, { others: 'members', platform: '', chain: true });
@@ -170,7 +168,6 @@ test('봇 설정: 기본값·합치기(한 값이라 기기 값이 이김)·옛 
   // 이 기기에서 바꿔 두고 올리지 못한 봇 설정이 있으면 그 값이 이겨요(옛 값으로 덮지 않음)
   const mine = planSync({ server: { gameReferee: { value: { allow: false }, updatedAt: 'a' } }, local: { bot: { others: 'members' } }, dirty: { bot: '' } });
   assert.deepEqual(mine.upload, { bot: { others: 'members', platform: '', chain: true } });
-  assert.deepEqual(mine.notices, []);
   // 두 키 함께 맞추기: 시간당 값은 그대로 두고 허용만, 이미 같으면 아무것도 하지 않아요
   assert.deepEqual(pairedSettings('bot', { others: 'off' }, { gameReferee: { allow: true, hourly: 300 } }), { gameReferee: { allow: false, hourly: 300 } });
   assert.deepEqual(pairedSettings('bot', { others: 'off' }, { gameReferee: { allow: false, hourly: 300 } }), {});
@@ -178,15 +175,6 @@ test('봇 설정: 기본값·합치기(한 값이라 기기 값이 이김)·옛 
   assert.deepEqual(pairedSettings('gameReferee', { allow: false }, { bot: { others: 'members' } }), { bot: { others: 'off', platform: '', chain: true } });
   assert.deepEqual(pairedSettings('gameReferee', { allow: true }, { bot: { others: 'members' } }), {});
   assert.deepEqual(pairedSettings('theme', { mode: 'dark' }, {}), {});
-});
-
-test('"다른 사람이 내 봇 부르기"의 실제 값: 대화 값 → bot.others → 옛 gameReferee.allow 차례(서버·Mac·폰이 같은 함수)', () => {
-  assert.equal(botOthersOf('off', { others: 'members' }, { allow: true }), 'off');
-  assert.equal(botOthersOf('members', { others: 'off' }, { allow: false }), 'members');
-  assert.equal(botOthersOf(null, { others: 'off' }, { allow: true }), 'off');
-  assert.equal(botOthersOf(null, null, { allow: false }), 'off', '봇 설정이 없는 옛 사용자');
-  assert.equal(botOthersOf(null, null, null), 'members', '처음 값');
-  assert.equal(botOthersOf('everyone', { others: 'bad' }, { allow: true }), 'members');
 });
 
 test('봇 기본 플랫폼(bot.platform, 2단계): 정리·기본값 판단·합치기에서 함께 다니고, 옛 gameReferee 를 바꿔도 지워지지 않아요', () => {

@@ -298,7 +298,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
                 {m.aiMention ? (
                   // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
                   <><span className="pick-name">@{botNameOf(m)}</span>
-                    <small>{[mentionLabelOf(m, { bot: true }, t).tail, m.ai && m.ai !== 'none' ? <span key="plat" className="plat-inline"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> : '', aiMentionStatusLabel(m, me.id)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</small></>
+                    <small>{[mentionLabelOf(m, { bot: true }, t).tail, m.ai && m.ai !== 'none' ? <span key="plat" className="plat-inline"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> : '', aiMentionStatusLabel(m)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</small></>
                 ) : (
                   <><span className="pick-name">{m.name}</span>
                     {m.title ? <small>{m.title}</small> : null}</>

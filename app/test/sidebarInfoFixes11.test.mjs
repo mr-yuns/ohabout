@@ -60,7 +60,7 @@ test('7. 좁은 대화 정보에서 이름은 그대로, 봇 줄(봇 · 플랫�
   assert.match(css, /\.member-ai \{ order: 3;[^}]*flex: 1 0 100%; min-width: 0;[^}]*padding-left: 42px;/);
   assert.doesNotMatch(css, /\.member-ai \{[^}]*max-width: 45%/);
   assert.match(css, /\.member-ai-text \{ min-width: 0; overflow-wrap: anywhere;/);
-  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m, t\)\} · <span className="member-ai-plat"><PlatformIcon id=\{m\.ai\}[^>]*\/>\{aiLabelOf\(m\.ai\) \|\| m\.ai\}<\/span> · \{aiMentionStatusLabel\(m, user\.id\)\}<\/span>/);
+  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m, t\)\} · <span className="member-ai-plat"><PlatformIcon id=\{m\.ai\}[^>]*\/>\{aiLabelOf\(m\.ai\) \|\| m\.ai\}<\/span> · \{aiMentionStatusLabel\(m\)\}<\/span>/);
 });
 
 test('8. 대화 링크를 저장하거나 취소하면 연필 단추로 포커스를 돌려줌', () => {

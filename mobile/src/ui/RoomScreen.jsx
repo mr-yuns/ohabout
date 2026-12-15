@@ -511,7 +511,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
 
   // 서버로 보낼 글 본문(일반 글·질문 공용)
   // 부른 봇: @ 목록에서 고른 자리(aiPicks)와 글 속 표기로 정해요(Mac 과 같은 resolveAiMentions). 문제가 있으면 error.
-  const botsOf = (fields) => botsIn(fields, snap?.members || [], me.id);
+  const botsOf = (fields) => botsIn(fields, snap?.members || []);
   // 서버로 보낼 본문(roomDraft.js messageRequest: 부른 사람·봇을 번호로, 봇 호출 표기는 사람 멘션으로 세지 않음)
   const requestBody = (fields) => {
     const question = threadId && snap?.root?.kind === 'question' ? snap.root : null;

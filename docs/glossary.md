@@ -60,7 +60,7 @@
 | --- | --- | --- |
 | [채널에 공유] | [다이렉트 메시지에 공유] | Share to channel / Share to direct message |
 | 채널 정보 | 다이렉트 메시지 정보 | Channel info / Direct message info |
-| 이 채널의 봇 플랫폼 / 이 채널에서 다른 사람이 내 봇 부르기 | 이 다이렉트 메시지의 봇 플랫폼 / 이 다이렉트 메시지에서 다른 사람이 내 봇 부르기 | Bot platform for this channel / Bot platform for this direct message |
+| 이 채널의 봇 플랫폼 | 이 다이렉트 메시지의 봇 플랫폼 | Bot platform for this channel / Bot platform for this direct message |
 | 채널로 돌아가기 / 이 채널로 바꿔 보기 / 채널 열기 | 다이렉트 메시지로 돌아가기 / 이 다이렉트 메시지로 바꿔 보기 / 다이렉트 메시지 열기 | Back to channel / Switch to this channel / Open channel (direct message in place of channel) |
 | ‘배포 준비’ 채널에서 … (알림) | 이동료 님과의 다이렉트 메시지에서 … (알림, 사람 이름으로) | In "Launch prep", ... / In your direct message with Dana, ... (notification) |
 | 채널에 들어왔어요 / 채널에서 나갔어요 | (다이렉트 메시지에는 들고 나는 안내 없음) | Joined the channel / Left the channel |
@@ -115,7 +115,7 @@
 | 봇에게 묻기 | Ask bot | 내 AI에게 묻기(메시지 메뉴) | 메시지 메뉴의 단추. 그 메시지를 인용한 "@내 봇" 호출을 입력칸에 채움(본문은 인용 답장, 스레드는 인용 블록) |
 | AI에게 묻기 | Ask AI | (예외) 화면 글에 AI 낱말 금지 | 검색 창(⌘K)에서 이 Mac 의 기본 에이전트에게 묻는 기능의 이름. 사용자가 정한 이름이라 "AI에게 묻기"·"AI에게 이렇게 물어볼 수 있어요"만 화면에 씁니다(캡션 "이 Mac의 에이전트가 내가 볼 수 있는 대화만 읽고 답해요"는 늘 보임). 시험의 AI 낱말 예외 표에 같은 이름으로 올려 둠 |
 | 작업 공간에 묻기 | Ask work area | 내 AI에게 묻기(선택 줄) | 메시지를 여러 개 선택한 줄의 단추. 고른 메시지를 작업 공간에 넘김 |
-| 다른 사람이 내 봇 부르기 | Let others call my bot | 게임 심판 허용, 다른 사람이 내 AI를 게임 심판으로 쓰기, 호출(봇을 부르는 일은 "부르기"·"불린 기록"·"부를 수 있음") | 채널 구성원이 @로 내 봇을 부르고 게임 심판으로 고를 수 있는지. 설정 › 봇의 스위치가 기본값이고, 채널 정보의 "이 채널에서 다른 사람이 내 봇 부르기"(기본값 따르기·켜기·끄기)가 앞섬. 횟수 한도는 없음 |
+| 다른 사람이 내 봇 부르기 | Let others call my bot | 게임 심판 허용, 다른 사람이 내 AI를 게임 심판으로 쓰기, 호출(봇을 부르는 일은 "부르기"·"불린 기록"·"부를 수 있음") | 채널 구성원이 @로 내 봇을 부르고 게임 심판으로 고를 수 있는 일. 늘 켜져 있어 켜고 끄는 스위치는 없어요(2026-12-15) |
 | 사용 기록 | Usage history | 사용량, 호출 내역 | 설정 › 봇에서 보는, 지난 30일 동안 다른 사람이 내 봇을 부른 횟수(사람별·채널별, 게임 심판 판정 포함) |
 | ○○님의 요청 | Request from <name> | ○○님이 부름, 대리 호출 | 다른 사람이 부른 내 봇의 답 머리에 붙는 표시. 서버가 원문 글쓴이로 확인한 것만 보임 |
 | 봇 지침 | Bot instructions | AI 지침 | 채널마다 적는 기획·작업 기준(구성원의 봇이 읽음). "이 채널의 봇 지침" |

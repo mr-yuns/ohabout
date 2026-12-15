@@ -47,10 +47,12 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
     has(display('en'), ['Brightness', 'Text size', 'Accent color', 'Indigo', 'Graphite']);
     assert.doesNotMatch(all(display('en')), hangul);
     has(display('ko'), ['밝기', '글씨 크기', '강조색', '남색', '흑연']);
-    const bot = (locale) => draw(locale, React.createElement(me.BotPage, { room, user: { id: 1, name: 'A' }, shared: { bot: { others: 'members', chain: false } }, onShared: noop, toast: noop, onBack: noop }));
-    has(bot('en'), ['Bot', 'Calls from others', 'Let others call my bot']);
+    const bot = (locale) => draw(locale, React.createElement(me.BotPage, { room, user: { id: 1, name: 'A' }, shared: { bot: { others: 'members', chain: false } }, toast: noop, onBack: noop }));
+    has(bot('en'), ['Bot', 'Nickname', 'Safe run status']);
     assert.doesNotMatch(all(bot('en')), hangul);
-    has(bot('ko'), ['봇', '다른 사람이 부를 때', '다른 사람이 내 봇 부르기']);
+    has(bot('ko'), ['봇', '별칭', '안전 실행 상태']);
+    // 부르기는 늘 켜져 있어 스위치가 없어요(2026-12-15)
+    assert.doesNotMatch(all(bot('ko')), /다른 사람이 내 봇 부르기|봇끼리 서로 부르기/);
   });
 });
 

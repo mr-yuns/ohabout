@@ -9,7 +9,6 @@ import BotConsentSettings from '../components/BotConsentSettings.jsx';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import MyStyleSettings from '../components/MyStyleSettings.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
-import { botOthersOf } from '../../core/settings.mjs';
 import { cleanLanguage, LOCALES } from '../../core/i18n/locale.mjs';
 import { useT, languageChoices } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -18,7 +17,6 @@ import { openProfile } from '../lib/profileCard.js';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { flowStartText } from '../../core/flowStart.mjs';
 import { roomWord, unnamed } from '../../core/roomTerms.mjs';
-import { pairedSettings } from '../../core/settingsSync.mjs';
 import { USAGE_WARN_RANGE, usageWarnAt } from '../../electron/usage.mjs';
 import { PASSWORD_MIN, passwordMinOf } from '../../electron/passwordRule.mjs';
 import { sentenceLines } from '../lib/lines.js';
@@ -642,9 +640,9 @@ function SetFold({ title, sum = '', className = '', children }) {
   );
 }
 
-function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
+function BotSettings({ user, onToast }) {
   const { t } = useT();
-  const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(설정의 기본값 스위치만 보임)
+  const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요
   const [bot, setBot] = useState(null); // { alias, defaultName, name }
   const [alias, setAlias] = useState('');
   const [aliasError, setAliasError] = useState('');
@@ -684,15 +682,6 @@ function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
       setSaving(false);
     }
   };
-  const others = botOthersOf(null, prefs.bot, prefs.gameReferee) !== 'off';
-  const setOthers = (v) => {
-    // 바꾼 칸만 보내요. 기본 플랫폼(platform)은 PUT /api/me/bot 으로만 바뀌고, 이 경로로 보낸 사본은 서버가 지금 값으로 채워 돌려줘요.
-    const next = { others: v ? 'members' : 'off', chain: chainOn };
-    onPrefs({ bot: next, ...pairedSettings('bot', next, prefs) }); // 옛 앱이 읽는 게임 심판 허용도 함께 맞춰요
-  };
-  // 봇끼리 서로 부르기의 기본값(기본 켜짐): 새 채널의 처음 값이에요. 이미 있는 채널은 채널 정보에서 따로 정해요.
-  const chainOn = prefs.bot?.chain !== false;
-  const setChain = (v) => onPrefs({ bot: { others: others ? 'members' : 'off', chain: v } });
   const defaultName = defaultBotName(user?.name, t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
@@ -721,17 +710,6 @@ function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
         {aliasError ? <ErrorLine text={aliasError} /> : supported && <small className="set-aliaspv"><Avatar ai size="sm" />{tSlots(t, 'settings.bot.aliasPreview', { name: <b className="set-accent-name">@{bot?.alias || defaultName}</b> })}</small>}
       </div>
       {/* 기본 플랫폼은 설정 › 에이전트 연결 한 곳에서 보고 바꿔요(점검 Mac 설정 009, 013) */}
-      <h3>{t('settings.bot.others')}</h3>
-      <div className="set-rows">
-        <div className="set-row">
-          <SetTitle title={t('settings.bot.cOthers')} desc={t('settings.bot.othersDesc')} />
-          <Toggle checked={others} onChange={setOthers} label={t('settings.bot.cOthers')} />
-        </div>
-        <div className="set-row">
-          <SetTitle title={t('settings.bot.chain')} desc={t('settings.bot.chainDesc')} />
-          <Toggle checked={chainOn} disabled={!others} onChange={setChain} label={t('settings.bot.chain')} />
-        </div>
-      </div>
       {supported && (
         <>
           <h3>{t('settings.bot.cUsage')}{usage && !usage.error && <span className="set-h3-right"><Seg aria-label={t('settings.bot.range')} value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: t('settings.bot.last7') }, { value: '30', label: t('settings.bot.days30') }]} /></span>}</h3>
@@ -2161,7 +2139,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div className="set-pane" hidden={tab !== 'account'}><Account key={accountKey} shown={tab === 'account'} user={user} onUser={onUser} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onOpenTab={pickTab} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
           {(aiSeen || tab === 'ai') && <div className="set-pane" hidden={tab !== 'ai'}><Ai prefs={prefs} onPrefs={onPrefs} onToast={onToast} rooms={rooms} shown={tab === 'ai'} /></div>}
-          {tab === 'bot' && <BotSettings key={JSON.stringify([serverUrl, user.id])} user={user} rooms={rooms} prefs={prefs} onPrefs={onPrefs} onToast={onToast} />}
+          {tab === 'bot' && <BotSettings key={JSON.stringify([serverUrl, user.id])} user={user} onToast={onToast} />}
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} admin={user.isAdmin === true} onToast={onToast} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}

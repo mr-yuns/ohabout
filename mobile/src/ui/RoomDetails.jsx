@@ -125,7 +125,7 @@ export function RoomMembers({ members = [], onProfile, userId = null }) {
                     {member.ai && member.ai !== 'none' && !member.disabled ? (
                       <small className="member-ai">
                         {aiMentionStatus(member) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
-                        <span>{botNameOf(member, t)} · <span className="member-ai-plat"><PlatformIcon id={member.ai} label={aiLabelOf(member.ai) || member.ai} size={12} />{aiLabelOf(member.ai) || member.ai}</span> · {aiMentionStatusLabel(member, userId)}</span>
+                        <span>{botNameOf(member, t)} · <span className="member-ai-plat"><PlatformIcon id={member.ai} label={aiLabelOf(member.ai) || member.ai} size={12} />{aiLabelOf(member.ai) || member.ai}</span> · {aiMentionStatusLabel(member)}</span>
                       </small>
                     ) : null}
                   </span>

@@ -2,8 +2,7 @@
 //   · 범위(scope)마다 같은 모양의 요청 묶음(scopeApi): 보기 시작·그만 보기·지난 기록·보내기·멈추기
 //   · 기록 줄 합치기(id 로), 진행 조각에서 글·도구 한 줄 만들기, 승인 요청의 제목·까닭 글
 //   · 폰에서 보내는 작은 그림(128KB) 확인
-import { approvalBannerText, approvalsHere, approvalQuestion as sharedQuestion, approvalRoomName as sharedRoomName, approvalSubject as sharedSubject, botCardText, isBotCard, nestParts, runSummary } from '@app/lib/aiParts.js';
-export { botCardText, isBotCard };
+import { approvalBannerText, approvalsHere, approvalQuestion as sharedQuestion, approvalRoomName as sharedRoomName, approvalSubject as sharedSubject, nestParts, runSummary } from '@app/lib/aiParts.js';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { agentLabel } from '@app/lib/format.js';
 import { roomPlace } from '@core/roomTerms.mjs';
@@ -199,7 +198,6 @@ export const approvalQuestion = (a) => sharedQuestion(asMac(a));
 /** 승인 요청의 제목과 내용 칸 이름 */
 export function approvalTitle(a) {
   const title = approvalQuestion(a);
-  if (isBotCard(a)) return { title, label: botCardText(a).label };
   if (a?.kind === 'flowForeign') return { title, label: tNow(a.flow?.handoff ? 'mobile.aiState.handoffReq' : 'chat.markdown.todo') }; // 넘기기 차례(3b)는 같은 카드에 이름 줄만 다름
   if (a?.kind === 'plan') return { title, label: tNow('mobile.aiState.plan') };
   if (a?.kind === 'choice' || a?.kind === 'form') return { title, label: '' };
@@ -220,9 +218,6 @@ export function approvalPlace(a, rooms = []) {
   const r = (rooms || []).find((x) => x.id === Number(a.scope.roomId));
   return r ? (r.dm ? 'dm' : 'channel') : 'room';
 }
-
-/** 승인 시트의 줄 이름(채널 · 다이렉트 메시지 · 작업) */
-export const approvalPlaceLabel = (a, rooms = []) => ({ channel: tNow('mobile.aiState.placeChannel'), dm: tNow('mobile.aiState.placeDm'), task: tNow('solo.ui.task'), room: foreignRoomLabel(null, tNow) })[approvalPlace(a, rooms)];
 
 /** 어디서 온 요청인지: 에이전트 작업은 "‘…’", 채널은 "‘…’ 채널", 다이렉트 메시지는 "○○ 님과의 다이렉트 메시지"(앞에 에이전트 이름을 붙여 한 줄로 씀) */
 export function approvalWhere(a, rooms = []) {

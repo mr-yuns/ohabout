@@ -30,13 +30,13 @@ export function mentionsOf(text, members = [], meId = 0, { dm = false } = {}) {
   return { ...(ids.size ? { mentions: [...ids] } : {}), ...(all ? { mentionAll: true } : {}) };
 }
 /**
- * @ 목록 후보: 사람 먼저(나·사용 중지 빼고, 이름에 query 가 든 사람 6명까지), 이어서 부를 수 있는 봇 4개까지(Mac 과 같은 aiMentionCandidates,
- * 남이 부르기를 꺼 둔 남의 봇은 빠짐). 봇 줄은 aiMention·mentionName(넣을 표기)이 붙어요.
+ * @ 목록 후보: 사람 먼저(나·사용 중지 빼고, 이름에 query 가 든 사람 6명까지), 이어서 부를 수 있는 봇 4개까지(Mac 과 같은 aiMentionCandidates).
+ * 봇 줄은 aiMention·mentionName(넣을 표기)이 붙어요.
  */
 // 폰에는 서비스 봇이 없어요(결정 D2): 서비스 봇은 후보에 나오지 않아요.
 export function mentionChoices(members = [], meId = 0, query = '') {
   const people = members.filter((m) => m.userId !== meId && m.name && !m.disabled && m.name.includes(query)).slice(0, 6);
-  return [...people, ...aiMentionCandidates(members, query, meId).slice(0, 4)];
+  return [...people, ...aiMentionCandidates(members, query).slice(0, 4)];
 }
 
 /**
@@ -54,7 +54,7 @@ export function pickMentionEdit(text, caret, query, m) {
 }
 
 /** 보낼 글에서 부른 봇(Mac 과 같은 resolveAiMentions): { ids, question, error }. 고른 자리(aiPicks)는 입력칸 글(rawText) 기준이에요. */
-export const botsIn = ({ text, rawText, aiPicks }, members, meId) => resolveAiMentions(rawText ?? text, members || [], aiPicks || [], { meId });
+export const botsIn = ({ text, rawText, aiPicks }, members) => resolveAiMentions(rawText ?? text, members || [], aiPicks || []);
 
 /**
  * 입력칸 맨 앞에서 "/" 를 치는 중이면 이 채널의 채널 봇 매크로 후보(Mac Composer 의 / 목록과 같은 lib/roomMacros.js roomMacroCandidates).
@@ -78,7 +78,7 @@ export function pickMacroEdit(text, c) {
  */
 export function messageRequest({ text, rawText, aiPicks, files = [], clientId, replyTo, askTo, macroPick = null }, { members = [], meId, dm = false, threadId = null, basis = null, roomBot = null }) {
   const ask = askTo && !threadId;
-  const bots = ask ? { ids: [], question: rawText ?? text } : botsIn({ text, rawText, aiPicks }, members, meId);
+  const bots = ask ? { ids: [], question: rawText ?? text } : botsIn({ text, rawText, aiPicks }, members);
   const { mentions, mentionAll } = mentionsOf(bots.question, members, meId, { dm: !!dm });
   const macro = !ask && !threadId && !dm ? roomMacroOf(rawText ?? text, macroPick, roomBot) : null;
   const meta = withRoomMacro({

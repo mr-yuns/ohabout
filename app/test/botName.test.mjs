@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  ASK_BOT, BOT_OTHERS, SERVICE_BOT, TASK_LABEL, WORKSPACE, aliasProblem, askBotQuote, authorLabelOf, botMentionNames, botMentionToken, botNameOf,
+  ASK_BOT, SERVICE_BOT, TASK_LABEL, WORKSPACE, aliasProblem, askBotQuote, authorLabelOf, botMentionNames, botMentionToken, botNameOf,
   defaultBotName, LEGACY_SERVICE_BOT, legacyBotAuthor, legacyMentionName, mentionLabelOf, nameKey, requestByLabel, senderOwner, senderSubject, withJosa,
 } from '../core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
@@ -26,7 +26,6 @@ test('요청 표시·화면 문구 상수: "○○님의 요청", 봇에게 묻�
   assert.equal(TASK_LABEL, '작업 맡기기');
   assert.equal(WORKSPACE, '작업 공간');
   assert.equal(SERVICE_BOT, '서비스 봇');
-  assert.equal(BOT_OTHERS, '다른 사람이 내 봇 부르기');
 });
 
 test('조사는 받침에 맞춰 붙음(별칭은 받침이 있을 수도 없을 수도 있음)', () => {
@@ -75,7 +74,7 @@ test('모든 대화 플랫폼(Claude·Codex·ACP)이 같은 이름·같은 호�
     const [cand] = aiMentionCandidates(members, '도우', 1);
     assert.equal(cand?.userId, 2, ai);
     assert.equal(cand.mentionName, '도우미', ai);
-    const r = resolveAiMentions('@도우미 요약해 줘', members, [], { meId: 1 });
+    const r = resolveAiMentions('@도우미 요약해 줘', members, []);
     assert.deepEqual(r, { ids: [2], question: '요약해 줘', error: '' }, ai);
     assert.equal(botNameOf(members[1]), '도우미', ai);
   }
@@ -125,7 +124,7 @@ test('[봇에게 묻기] 넣기: 이미 고른 봇 자리는 넣은 길이만큼
   const ins = askBotInsert(cur, [{ userId: 2, name: '비서', start: 0, end: 3 }], { quote: '> 박밥:\n> 원문\n', token: '도우미', userId: 1, name: '나' });
   assert.deepEqual(ins.picks.map((p) => ins.text.slice(p.start, p.end)), ['@비서', '@도우미'], '고른 자리가 그 표기를 그대로 가리킴');
   assert.equal(ins.caret, ins.text.indexOf('@비서'));
-  assert.deepEqual(resolveAiMentions(ins.text, members, ins.picks, { meId: 1 }).ids.sort(), [1, 2]);
+  assert.deepEqual(resolveAiMentions(ins.text, members, ins.picks).ids.sort(), [1, 2]);
 });
 
 import { readFileSync as readSrc } from 'node:fs';

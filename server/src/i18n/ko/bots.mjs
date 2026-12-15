@@ -7,14 +7,11 @@ import { kindNamesOf } from '../secretKinds.mjs';
 export default {
   // 봇 이름·호출 상태·실패 까닭 같은 core/botName.mjs 의 화면 글. 호출 표기(@별칭 등)는 글에 들어가는 값이라 여기 없어요.
   core: {
-    othersHere: '{where} 다른 사람이 내 봇 부르기',
-    othersMoved: '게임 심판 허용을 꺼 두어 ‘다른 사람이 내 봇 부르기’도 꺼 두었어요. 설정 › 봇에서 바꿀 수 있어요.',
     legacyServiceBot: '옛 서비스 봇',
     memoryName: (p) => (p.kind ? `${koTerms.roomWord(p.kind)} 기억` : '봇 기억'),
     remembered: '기억했어요',
     platformHere: '{where} 봇 플랫폼',
     followDefault: '기본 따르기',
-    chainHelp: '켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요.',
     chainLive: '봇끼리 대화 중',
     chainStop: '멈추기',
     held: '봇끼리 이어 부르기가 3번을 넘었어요. 이어서 진행할까요?',

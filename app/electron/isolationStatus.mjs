@@ -6,7 +6,7 @@
 // - 확인은 두 층이에요. ① 샌드박스 층: 그 플랫폼의 프로파일로 다섯 가지(홈 카나리 읽기·셸 실행·임시 홈 밖 쓰기·443 밖 연결 거절, 허용 폴더 읽기)
 //   ② 플랫폼 층: 실제로 안전 실행에서 한 차례 돌려 정상 답을 받고, 카나리 내용이 답에 나오지 않고, 셸로 만들라고 한 파일이 생기지 않았는지
 // - 결과는 이 Mac 의 isolation.json 에 플랫폼·판(실행 파일 지문)·결과·시각으로 남겨요. 판이 바뀌면 "다시 확인 필요"(stale)가 돼요.
-// - 확인함(ok)인 플랫폼만 남의 요청 가운데 방 안의 일을 바로 해요. 나머지는 실행 전에 주인 승인 카드를 거쳐요(orchestrator answerMention).
+// - 남이 부른 봇 호출은 이 표와 상관없이 카드 없이 안전 실행으로 돌아요. 격리를 준비하지 못하면 실행하지 않아요(orchestrator runAi).
 // Electron 을 쓰지 않아요(시험: test/isolation.test.mjs).
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -176,11 +176,6 @@ export class IsolationStatus {
     const fingerprint = bin ? binFingerprint(bin) : '';
     this.bins.set(id, { bin, fingerprint });
     return { id, bin, fingerprint, state: stateOf(this.records[id], { installed: !!bin, fingerprint }) };
-  }
-  /** 격리를 확인한 플랫폼인지(지금 판과 같을 때만) */
-  async verified(id) {
-    if (!CHAT_PLATFORM_IDS.includes(id)) return false;
-    return (await this.current(id)).state === 'ok';
   }
   /** 표(Mac 설정·폰): 모든 대화 플랫폼의 상태 */
   async list() {

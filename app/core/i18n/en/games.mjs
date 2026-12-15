@@ -207,7 +207,6 @@ export default {
   word: {
     reason: {
       botOff: (p) => `No bot is turned on in ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this place'}`,
-      othersOff: "Doesn't accept calls from other people",
       macOff: "The Mac is off, so it can't be called right now",
       playing: "Playing in this game, so it can't be chosen (the answer would go to that bot)",
     },
