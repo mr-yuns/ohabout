@@ -641,7 +641,8 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
             hint={t('settings.selfHide.desc')} onChange={changeHidden} />
         </Section>
       ) : null}
-      {canDelete ? <Section><NavRow icon="Trash" tone="danger" title={t('account.deletion.card')} danger onClick={onDelete} /></Section> : null}
+      {/* 계정 삭제 줄 아래에 설명만(Mac 설정 › 계정과 같은 차례: 단추 먼저, 그 아래 작은 설명) */}
+      {canDelete ? <Section footer={t('account.deletion.cardDesc1')}><NavRow icon="Trash" tone="danger" title={t('account.deletion.card')} danger onClick={onDelete} /></Section> : null}
     </Page>
   );
 }

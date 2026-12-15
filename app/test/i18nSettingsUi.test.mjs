@@ -180,3 +180,15 @@ test('사용이 중지된 계정 오류 아래에만 [문의하기 ↗]: 공식 
   assert.match(phone, /\{contactFor && contactFor === problem \? <button type="button" className="m-link m-contact" onClick=\{\(\) => \{ haptic\('tap'\); window\.room\.openExternal\(PUBLIC_SITE_ORIGIN \+ SUPPORT_PATH\); \}\}>\{t\('auth\.login\.contact'\)\}/);
   m.setLocale('ko');
 });
+
+test('설정 › 계정 › 위험 영역: 카드 안 제목 없이 [계정 삭제] 단추가 먼저, 그 아래 작은 설명(폰은 삭제 줄 아래 설명)', () => {
+  const ui = fs.readFileSync(src('dialogs/AccountDelete.jsx'), 'utf8');
+  const card = ui.slice(ui.indexOf('<div className="set-group set-card account-delete">'), ui.indexOf('{open && <DeleteDialog'));
+  assert.doesNotMatch(card, /<b>\{t\('account\.deletion\.card'\)\}<\/b>/, '카드 안 제목 없음');
+  assert.ok(card.indexOf("t('account.deletion.card')") < card.indexOf("t('account.deletion.cardDesc1')"), '단추가 설명보다 먼저');
+  assert.match(ui, /<h3>\{t\('account\.deletion\.danger'\)\}<\/h3>/, '위험 영역 제목은 그대로');
+  const css = fs.readFileSync(src('accountDelete.css'), 'utf8');
+  assert.match(css, /\.account-delete-text \.set-row-desc \{ margin: 0; font-size: var\(--fs-meta\); color: var\(--sub\); \}/);
+  const me = fs.readFileSync(new URL('../../mobile/src/ui/Me.jsx', import.meta.url), 'utf8');
+  assert.match(me, /<Section footer=\{t\('account\.deletion\.cardDesc1'\)\}><NavRow icon="Trash" tone="danger" title=\{t\('account\.deletion\.card'\)\} danger onClick=\{onDelete\} \/><\/Section>/);
+});

@@ -110,19 +110,19 @@ export default function DeleteAccount({ onOpenTab }) {
   return (
     <>
       <h3>{t('account.deletion.danger')}</h3>
+      {/* 카드 안 제목 없이 [계정 삭제] 단추가 먼저, 그 아래 작은 설명(소유자 결정). 처리 결과·오류 줄은 단추 바로 아래. */}
       <div className="set-group set-card account-delete">
-        <div className="account-delete-text">
-          <b>{t('account.deletion.card')}</b>
-          <p className="set-row-desc">{t('account.deletion.cardDesc1')}</p>
-          <p className="set-row-desc">{t('account.deletion.cardDesc2')}</p>
-        </div>
-        {pending && <div className="error-text" role="alert"><Icon.Info size={14} /> {t('account.deletion.noAnswer')}</div>}
-        {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
-        {notice && <div className="hint" role="status">{notice}</div>}
         <div className="set-actions left">
           {pending
             ? <BusyButton className="btn" onClick={check}>{t('account.deletion.checkResult')}</BusyButton>
             : <button type="button" className="btn danger" onClick={() => { setNotice(''); setOpen(true); }}>{t('account.deletion.card')}</button>}
+        </div>
+        {pending && <div className="error-text" role="alert"><Icon.Info size={14} /> {t('account.deletion.noAnswer')}</div>}
+        {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
+        {notice && <div className="hint" role="status">{notice}</div>}
+        <div className="account-delete-text">
+          <p className="set-row-desc">{t('account.deletion.cardDesc1')}</p>
+          <p className="set-row-desc">{t('account.deletion.cardDesc2')}</p>
         </div>
       </div>
       {open && <DeleteDialog onClose={() => setOpen(false)} onPending={setPending} onOpenTab={onOpenTab} />}
