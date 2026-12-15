@@ -39,7 +39,7 @@ function Choice({ on, label, sub, tag, onClick, disabled, tabIndex }) {
   );
 }
 
-export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast, view = null }) {
+export default function ServiceBotSettings({ bot, svc, roomTitle, onToast, onOpenRoom = null, view = null }) {
   const { t } = useT();
   const s = bot.settings || {};
   const [name, setName] = useState(bot.name);
@@ -228,11 +228,11 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
           )}
           <small className="svc-mut">{t('bots.st.reachNote')}</small>
         </Row>
+        {/* 둔 곳은 보기만(r3 결정 D6): 두기·빼기는 채널 머리의 서비스 봇 칩에서. 칩을 누르면 그 채널로 가요 */}
         <Row title={t('bots.st.placeRow')} sub={t('bots.st.placeSub')}>
           <div className="svc-set-line wrap">
-            {(bot.places || []).map((p) => <SvcRoomChip key={p.roomId} id={p.roomId} title={roomTitle(p.roomId)} />)}
+            {(bot.places || []).map((p) => <SvcRoomChip key={p.roomId} id={p.roomId} title={roomTitle(p.roomId)} onClick={onOpenRoom ? () => onOpenRoom(p.roomId) : null} />)}
             {!(bot.places || []).length && <span className="svc-mut">{t('bots.st.noPlaces')}</span>}
-            <button type="button" className="link-btn" onClick={() => onTab('connections')}>{t('bots.st.placeLink')} <Icon.Right size={11} /></button>
           </div>
         </Row>
       </section>

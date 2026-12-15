@@ -58,9 +58,10 @@ export function TriggerIcon({ kind, size = 14 }) {
   return <span className={`svc-kind svc-kind-${kind}`} aria-hidden="true"><G size={size} /></span>;
 }
 
-/** 방 칩: 색 타일 + 이름(결과 올릴 곳·둔 곳) */
-export function SvcRoomChip({ id, title, mini = false }) {
+/** 방 칩: 색 타일 + 이름(결과 올릴 곳·둔 곳). onClick 을 주면 누를 수 있는 칩(봇 설정의 둔 곳 → 그 채널) */
+export function SvcRoomChip({ id, title, mini = false, onClick = null }) {
   if (mini) return <span className="svc-room-mini" title={title}><RoomTile id={id} title={title} size={14} /></span>;
+  if (onClick) return <button type="button" className="svc-room as-btn" title={title} onClick={onClick}><RoomTile id={id} title={title} size={16} /><span>{title}</span></button>;
   return <span className="svc-room" title={title}><RoomTile id={id} title={title} size={16} /><span>{title}</span></span>;
 }
 

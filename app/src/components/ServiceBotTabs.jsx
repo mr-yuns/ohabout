@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, Select, Toggle } from '../ui.jsx';
-import { SvcGlyph, SvcRoomChip, useBusy } from './ServiceBotParts.jsx';
+import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, Toggle } from '../ui.jsx';
+import { SvcGlyph, useBusy } from './ServiceBotParts.jsx';
 import { copyText } from '../lib/copy.js';
 import { PRESET_LABEL, agoText, connBand, connSub, providerIcon, whoLabel } from '../lib/serviceBots.js';
 import { connStatusOf } from '../lib/svcText.js';
@@ -16,7 +16,7 @@ import { useT } from '../lib/i18n.jsx';
 
 // 봇 자세히의 연결 탭(서비스 봇 설계안 7.3.2, PR 8 틀)과 기억 탭(5절, 7.3, 기억 정리 기록은 PR 13).
 // 연결 탭 = 카드 하나에 연결 하나: 아이콘 · 이름 · 상태 칩(연결됨·다시 로그인 필요·관리자 승인 대기·곧 끝남·꺼짐) · 요약 줄 · 부르는 법([복사]) · [관리 ▾].
-//   늘 있는 카드: ohabout(채널·다이렉트 메시지에 두기·멘션) · 예약 · 웹훅(받기 주소·서명 비밀값·받은 호출)
+//   늘 있는 카드: ohabout(멘션으로 부르기. 채널에 두기·빼기는 채널 머리의 서비스 봇 칩 한 곳, r3 결정 D6) · 웹훅(받기 주소·서명 비밀값·받은 호출)
 //   외부 연결 카드: 서버에 꽂힌 공급자(GitHub·GitLab·Jira·Slack·Gmail·Google Calendar, 공급자 PR)를 이 봇에서 켠 것(GET /api/svc-bots/:id/connectors). 상태는 서버가 정해요.
 //   Gmail·Calendar 는 기본 꺼짐이고 이 Mac 의 Google 로그인(키체인)으로 켜요(google 공급자 자체는 사람 단위 연결이라 카드가 없어요).
 //   아직 켜지 않은 공급자는 아래 흐린 줄로("○○ 연결하기 →"): 내 연결이 있으면 바로 켜고, 없으면 설정 › 연결로 가요.
@@ -182,11 +182,9 @@ function useBotConnectors(bot, user) {
   return { ...state, on, load };
 }
 
-export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToast, user, onOpenSettings = () => {}, view = null }) {
+export function ServiceBotConnections({ bot, svc, onTab, onToast, user, onOpenSettings = () => {}, view = null }) {
   const { t } = useT();
-  const [removingRoom, setRemovingRoom] = useState(null);
   const [audit, setAudit] = useState([]);
-  const [pick, setPick] = useState('');
   const [menu, setMenu] = useState(null);
   const [ohMenu, setOhMenu] = useState(null);
   const [busy, run] = useBusy();
@@ -206,13 +204,6 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
   const mention = triggers.find((t) => t.kind === 'mention');
   const places = bot.places || [];
   useEffect(() => { window.room.api('GET', `/api/svc-bots/${bot.id}/audit?limit=200`).then((r) => setAudit((r.entries || []).filter((e) => ['hook_call', 'hook_reject'].includes(e.action)).slice(0, 50)), () => {}); }, [bot.id, triggers.length]);
-  const placeable = rooms.filter((r) => !r.archived && !places.some((p) => p.roomId === r.id));
-  const place = () => run('place', async () => {
-    try { await window.room.api('PUT', `/api/rooms/${Number(pick)}/svc-bots/mine`, { botId: bot.id }); setPick(''); await svc.reloadBot(bot.id); onToast(t('bots.ct.placed', { room: roomTitle(Number(pick)) })); } catch (e) { onToast(e.message, null, 'error'); }
-  });
-  const unplace = (roomId) => run(`un:${roomId}`, async () => {
-    try { await window.room.api('DELETE', `/api/rooms/${roomId}/svc-bots/${bot.id}`); await svc.reloadBot(bot.id); onToast(t('bots.ct.unplaced', { room: roomTitle(roomId) })); } catch (e) { onToast(e.message, null, 'error'); } finally { setRemovingRoom(null); }
-  });
   const setMention = (on) => run('mention', async () => {
     try {
       if (mention) await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${mention.id}`, { state: on ? 'on' : 'paused' });
@@ -258,20 +249,7 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
           </>
         )}>
         <div className="svc-conn-list">
-          {places.map((p) => (
-            <div key={p.roomId} className="svc-conn-row">
-              <SvcRoomChip id={p.roomId} title={roomTitle(p.roomId)} />
-              <span className="svc-mut">{t('bots.ct.placedAgo', { ago: agoText(p.placedAt) })}</span>
-              <span className="grow" />
-              <button type="button" className="btn sm text" disabled={!!busy} onClick={() => setRemovingRoom(p.roomId)}>{t('bots.dlg.remove')}</button>
-            </div>
-          ))}
-          {removingRoom !== null && <Confirm title={t('bots.ct.unplaceAsk', { room: roomTitle(removingRoom) })} confirmLabel={t('bots.dlg.remove')} onConfirm={() => unplace(removingRoom)} onClose={() => setRemovingRoom(null)} />}
           <div className="svc-conn-row">
-            <Select size="sm" value={pick} onChange={setPick} placeholder={t('bots.ct.placePh')} aria-label={t('bots.ct.placeAria')} scratch
-              options={placeable.map((r) => ({ value: String(r.id), label: r.title || t('bots.ct.noName'), group: r.dm ? t('nav.lists.dm') : t('nav.lists.channel') }))} />
-            <button type="button" className="btn sm" disabled={!pick || !!busy} onClick={place}><Icon.Plus size={12} />{t('bots.ct.placeBtn')}</button>
-            <small className="svc-mut">{t('bots.ct.oneEach')}</small>
             <span className="grow" />
             <label className="svc-inline"><span>{t('bots.ct.mentionCall')}</span><Toggle checked={mentionOn} label={t('bots.ct.mentionCall')} disabled={!!busy} onChange={setMention} /></label>
           </div>
