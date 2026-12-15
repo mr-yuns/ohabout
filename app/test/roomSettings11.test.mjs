@@ -116,8 +116,12 @@ test('6 [대화 나가기]가 삭제 확인으로 바뀔 때: 까닭과 되돌�
   assert.equal(splitConfirmTitle(deleteRoomAsk('주간 회의')).sub, '채널과 파일이 모두 삭제되고 되돌릴 수 없어요.');
 });
 
-test('7 대화 열쇠를 기다리는 중이면 [지침 적기]를 숨김(링크 줄과 같음)', () => {
-  assert.match(read('components/Guide.jsx'), /\{room\.aiGuideLocked !== 'waiting' && canEdit && !room\.archived && <button type="button" className="quiet-row" onClick=\{onEdit\}>/);
+test('7 대화 열쇠를 기다리는 중이면 지침 연필을 숨김(링크 줄과 같음), 연필은 제목 줄 오른쪽', () => {
+  const guide = read('components/Guide.jsx');
+  assert.match(guide, /if \(room\.aiGuideLocked === 'waiting' \|\| !canEdit \|\| room\.archived\) return null;/);
+  assert.match(guide, /className="room-link-edit fold-edit"/);
+  assert.doesNotMatch(guide, /className="quiet-row" onClick=\{onEdit\}/); // 상자 아래 왼쪽의 [지침 수정] 줄은 없음
+  assert.match(read('components/InfoPanel.jsx'), /action=\{guideEdit \? null : <GuideEditButton /);
 });
 
 test('8 새 대화의 같은 이름 경고: 지금 고른 워크스페이스에 보이는 대화와만 견줌', () => {

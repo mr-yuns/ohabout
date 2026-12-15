@@ -104,7 +104,6 @@ export default {
     guide: 'Bot instructions',
     guideNone: 'None yet.',
     guideStart: 'Add goals, docs or links for the work area.',
-    upload: 'Add',
     members: 'Members',
     online: '{n} online',
     profileOf: "{name}'s profile",

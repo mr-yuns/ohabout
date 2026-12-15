@@ -21,6 +21,10 @@
 
 /* ---------- 방 정보(한 화면): 접는 구역, 진행 단계 제목 줄의 작업 흐름 스위치 ---------- */
 .info-panel h3.fold-head { margin: 0; }
+/* 제목 줄 오른쪽 동작(지침의 연필): 링크 줄의 연필(.room-link-edit)과 같은 모양·자리 */
+.info-panel h3.fold-head.has-action { display: flex; align-items: center; gap: 4px; }
+.fold-head.has-action > .fold-btn { flex: 1; width: auto; }
+.fold-head > .fold-edit { margin: 0 4px 0 0; }
 .info-panel section.fold { padding: 4px 0; }
 .info-panel section.fold > [id$='-body'] { padding: 6px 0 14px; }
 .fold-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: 0 8px; border-radius: var(--r-chip); font: inherit; font-weight: 600; color: var(--sub); text-align: left; }

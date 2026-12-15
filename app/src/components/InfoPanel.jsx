@@ -5,7 +5,7 @@ import PaneBack from './PaneBack.jsx';
 import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
-import { GuideSection } from './Guide.jsx';
+import { GuideEditButton, GuideSection } from './Guide.jsx';
 import { FlowChecks, FlowStages } from './FlowPanel.jsx';
 import { SourceStatus } from './FlowBrief.jsx';
 import { ReviewSection } from './FlowReview.jsx';
@@ -45,15 +45,17 @@ const STATUS_TONE = { online: 'ok', busy: 'accent', offline: 'idle' };
 const store = () => { try { return window.localStorage; } catch { return null; } };
 
 // 접는 구역의 제목 줄: 단추 하나(키보드로 열고 닫기). 접혀 있을 때는 오른쪽에 요약(summary)을 보입니다.
-function FoldHead({ label, count, open, onToggle, summary, id }) {
+// action: 제목 줄 오른쪽의 구역 동작(연필 등). 펼침 단추 밖에 둬서 따로 눌러요(링크 줄의 연필과 같은 자리·모양).
+function FoldHead({ label, count, open, onToggle, summary, id, action = null }) {
   return (
-    <h3 className="fold-head">
+    <h3 className={`fold-head${action ? ' has-action' : ''}`}>
       <button type="button" className="fold-btn" aria-expanded={open} aria-controls={`${id}-body`} onClick={onToggle}>
         <span className="fold-chev" aria-hidden="true">{<Icon.Chevron open={open} size={14} />}</span>
         <span className="fold-label">{label}</span>
         {count !== undefined && count !== '' && <span className="fold-count">{count}</span>}
         {!open && summary && <span className="fold-sum">{summary}</span>}
       </button>
+      {action}
     </h3>
   );
 }
@@ -225,18 +227,19 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
         {showGuide && (
           <section id="info-guide" className="fold">
             <FoldHead id="info-guide" label={t('room.info.guide')} open={open.guide} onToggle={() => toggle('guide')}
-              summary={room.aiGuide ? guideSummary(room.aiGuide) : room.aiGuideLocked || feature ? '' : t('room.info.guideNone')} />
+              summary={room.aiGuide ? guideSummary(room.aiGuide) : room.aiGuideLocked || feature ? '' : t('room.info.guideNone')}
+              action={guideEdit ? null : <GuideEditButton room={room} canEdit={snap.canEditGuide} onEdit={() => editGuide()} />} />
             {open.guide && (
               <div id="info-guide-body">
                 {guideEdit && snap.canEditGuide && !room.archived
                   ? <GuideEditForm room={room} draft={guideEdit.draft} onDone={() => setGuideEdit(null)} />
-                  : <GuideSection room={room} canEdit={snap.canEditGuide} open={guideLong} onToggle={() => setGuideLong((o) => !o)} onEdit={() => editGuide()} />}
+                  : <GuideSection room={room} open={guideLong} onToggle={() => setGuideLong((o) => !o)} />}
               </div>
             )}
             {!open.guide && !flowBasis(room) && !room.aiGuideLocked && feature && (
               <div className="guide-empty">
+                {/* 올리기는 제목 줄의 연필 하나로(같은 입구 두 개를 두지 않음) */}
                 <p className="hint">{t('room.info.guideStart')}</p>
-                {snap.canEditGuide && !room.archived && <button type="button" className="btn sm" onClick={() => editGuide()}>{t('room.info.upload')}</button>}
               </div>
             )}
           </section>

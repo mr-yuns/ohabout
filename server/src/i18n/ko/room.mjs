@@ -98,7 +98,6 @@ export default {
     guide: '봇 지침',
     guideNone: '아직 없어요.',
     guideStart: '목표·문서·링크를 올리면 작업 공간이 참고해요.',
-    upload: '올리기',
     members: '구성원',
     online: '접속 중 {n}명',
     profileOf: '{name} 님의 프로필',
