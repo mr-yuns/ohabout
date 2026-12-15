@@ -1,0 +1,90 @@
+// 설정·창 다듬기 지킴(4차 소유자 점검 27~33): 플랫폼 이름 옆 아이콘, 카드 글은 카드 폭을 다 쓰기,
+// 제목·설명이 겹치지 않기, 링크 줄은 카드 안쪽 시작선, 도움말 ? 는 글 끝에 붙이기, 입력칸 안내에 키 힌트 넣지 않기.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createI18n } from '../core/i18n/index.mjs';
+
+const src = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const dir = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '.tmp-settings-polish-'));
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+async function load(rel, name) {
+  const out = path.join(dir, `${name}.mjs`);
+  await build({ entryPoints: [fileURLToPath(new URL(rel, import.meta.url))], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty', '.png': 'empty', '.svg': 'empty', '.jpg': 'empty', '.webp': 'empty' } });
+  return import(pathToFileURL(out).href);
+}
+globalThis.window = globalThis.window || { room: {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+
+// CSS 규칙 하나의 본문(선택자가 정확히 같은 첫 규칙)
+const rule = (css, selector) => {
+  const at = css.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `규칙이 없어요: ${selector}`);
+  return css.slice(at, css.indexOf('}', at));
+};
+
+test('the collapsed platform picker shows the chosen platform icons, and its title counts only what the list offers', async () => {
+  const { ProviderPicker } = await load('../src/components/WorkspaceConsent.jsx', 'picker');
+  const { workspaceConsentUi } = await load('../src/components/WorkspaceConsentMac.jsx', 'macui');
+  const { I18nProvider } = await load('../src/lib/i18n.jsx', 'i18n');
+  const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' },
+    React.createElement(ProviderPicker, { ui: workspaceConsentUi, selected: ['claude'], onChange() {} })));
+  const button = html.slice(html.indexOf('<button'), html.indexOf('</button>'));
+  assert.match(button, /class="wc-picked-icons"/, button);
+  assert.match(button, /class="agent-icon"/, button);
+  const { t } = createI18n('ko');
+  const title = t('composer.permissions.catalog', { count: 22 });
+  assert.ok(html.includes(title), html);
+  assert.doesNotMatch(title, /중/); // "플랫폼 44개 중 …" 처럼 목록에 없는 터미널 전용까지 세지 않아요
+  // 터미널 전용 줄도 플랫폼마다 아이콘
+  assert.match(src('src/components/WorkspaceConsent.jsx'), /terminal\.map\(\(\{ id \}\) => <Button key=\{id\} disabled icon=\{<AgentIcon /);
+});
+
+test('consent rows and the confirm list put the platform icon next to the platform name', () => {
+  const s = src('src/components/BotConsentSettings.jsx');
+  for (const line of s.split('\n').filter((l) => /\{providerName\(g\.provider\)\}/.test(l) && !/label=/.test(l.split('{providerName(g.provider)}')[0].slice(-12)))) {
+    assert.match(line, /<AgentIcon /, line.trim());
+  }
+});
+
+test('the consent heading is drawn once in Settings › agent connections', () => {
+  assert.match(src('src/dialogs/Settings.jsx'), /<BotConsentSettings rooms=\{rooms\} heading=\{false\} \/>/);
+  assert.match(src('src/components/BotConsentSettings.jsx'), /heading \? <>\s*<h3>/);
+  // 묶음 안 제목은 음수 아래 여백(-16px)을 쓰지 않아 카드·설명과 겹치지 않아요
+  assert.match(rule(src('src/settingsPage.css'), '.page.settings .set-body .set-permissions > h3'), /margin: 0;/);
+});
+
+test('card body text uses the card width: no narrow max-width on settings descriptions', () => {
+  const styles = src('src/styles.css');
+  for (const sel of ['.set-row-desc', '.set-desc']) assert.doesNotMatch(rule(styles, sel), /max-width:\s*\d+px/, sel);
+  const page = src('src/settingsPage.css');
+  // 글·단추를 담은 카드는 16px 안쪽 여백(줄 목록 카드만 위아래 4px)
+  assert.doesNotMatch(page, /\.page\.settings \.set-body \.set-card \{ padding: 4px/);
+  assert.match(page, /\.page\.settings \.set-body \.user-list\.set-card \{ padding: 4px 16px; \}/);
+  // 링크 줄은 카드 안쪽 시작선에서(들여쓰기 없음)
+  assert.match(rule(page, '.set-body .service-links'), /padding: 12px 0 0;/);
+});
+
+test('a help ? stays glued to the last word of its sentence', async () => {
+  assert.match(src('src/dialogs/Settings.jsx'), /<span className="tip-glue">\{line\.slice\(cut\)\}\{tip\}<\/span>/);
+  assert.match(rule(src('src/settingsPage.css'), '.tip-glue'), /white-space: nowrap;/);
+});
+
+test('an icon before hint text keeps a gap', () => {
+  const css = src('src/components/serviceBots.css');
+  assert.match(css, /\.svc-small:has\(> svg:first-child\) \{ display: flex; align-items: flex-start; gap: 6px; \}/);
+  assert.match(css, /\.svc-run-box > \.bad \{ display: inline-flex; align-items: center; gap: 4px; \}/);
+});
+
+test('role input placeholder holds no keyboard hint; the hint is a tooltip', () => {
+  for (const lang of ['ko', 'en']) {
+    const { t } = createI18n(lang);
+    assert.doesNotMatch(t('presets.editor.customPh'), /Enter|⌘|Shift|Esc/, lang);
+    assert.match(t('presets.editor.customTip'), /Enter/, lang);
+  }
+  assert.match(src('src/components/StageEditor.jsx'), /placeholder=\{t\('presets\.editor\.customPh'\)\} title=\{t\('presets\.editor\.customTip'\)\}/);
+});
