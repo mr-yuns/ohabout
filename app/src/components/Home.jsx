@@ -9,7 +9,7 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ConnStrip from './ConnStrip.jsx';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, Kbd, LiveNote, Menu, MenuItem, Modal, PickBox, Select, Tip, useEscape } from '../ui.jsx';
+import { BusyButton, Confirm, EmptyState, Icon, IconButton, Kbd, LiveNote, Menu, MenuItem, PickBox, Select, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -23,7 +23,7 @@ import { useReviewPane } from '../lib/review.js';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
 import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
-import { createSoloSession, forgetListWidth, homeStartFolder, newSessionChoices, newSessionModel, newSessionModels, newSessionPick, newTaskTarget, quickStartFolder, quickStartPlan, readLastAi, writeLastAi } from '../lib/homeAi.js';
+import { STRIP_HIDDEN_KEY, createSoloSession, forgetListWidth, homeStartFolder, newSessionChoices, newSessionModel, newTaskTarget, quickStartFolder, quickStartPlan, readStripHidden, stripOrder } from '../lib/homeAi.js';
 import { Heights, estimateRow, layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
 import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, listSummary, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, waitingSessions, unsupportedText } from '../lib/soloList.js';
 import { parseSolo } from '../../electron/soloScope.mjs';
@@ -285,7 +285,7 @@ function ChipMenu({ chip, at, pinned, onClose, onPin, onSettings }) {
   );
 }
 
-export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onPinRow = null, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
+export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onPinRow = null, onJump, onNew, onNewMore, onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const { t } = useT();
   const [query, setQueryState] = useState(memo.query);
   const [agent, setAgent] = useState(memo.historyFilter);
@@ -343,8 +343,9 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   // 필터 칩: 연결한 에이전트 먼저, 연결은 끊겼어도 지난 작업이 남은 에이전트(흐리게). 새 작업 단추의 도착은 고른 에이전트, 없으면 마지막에 쓴 것(없으면 첫 칩).
   const chips = useMemo(() => agentChoices(check, rows, agent), [check, rows, agent]);
   // 칩 띠: 띠에서 뺀 에이전트(이 Mac 에만 기억, 고른 칩은 늘 보임), 좌우 넘기기 ‹ ›(양 끝 흐림), 칩 오른쪽 클릭 메뉴
-  const [hidden, setHidden] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('home:stripHidden') || '[]')); } catch { return new Set(); } });
-  const setHiddenSaved = (next) => { setHidden(next); try { localStorage.setItem('home:stripHidden', JSON.stringify([...next])); } catch { /* 저장하지 못해도 이번 화면에서는 그대로 */ } };
+  // '전체'에서 [새 작업]은 이 띠의 첫 플랫폼으로 열어요(Home 의 newChat 이 같은 값을 lib/homeAi.js readStripHidden·stripOrder 로 읽음).
+  const [hidden, setHidden] = useState(() => readStripHidden());
+  const setHiddenSaved = (next) => { setHidden(next); try { localStorage.setItem(STRIP_HIDDEN_KEY, JSON.stringify([...next])); } catch { /* 저장하지 못해도 이번 화면에서는 그대로 */ } };
   const stripChips = chips.filter((c) => !hidden.has(c.id) || c.id === agent);
   const stripRef = useRef(null);
   const [edge, setEdge] = useState({ l: false, r: false });
@@ -362,7 +363,7 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
     return () => { el.removeEventListener('scroll', measure); el.removeEventListener('wheel', wheel); ro?.disconnect(); };
   }, [stripChips.length, agent]);
   const slide = (dir) => stripRef.current?.scrollBy({ left: dir * 120, behavior: 'smooth' });
-  const newTarget = newTaskTarget(check, agent, lastAi);
+  const newTarget = newTaskTarget(check, agent);
   const filtered = useMemo(() => {
     const base = filterSessions(rows, { query, agent });
     if (!hits?.size) return base;
@@ -625,8 +626,9 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
           이 찾기에 걸린 단축키가 없어 오른쪽 글쇠는 두지 않아요. Esc 는 검색어를 지웁니다. 다른 곳(이어 가기·탭 줄의 목록 열기)은 이 칸에 포커스를 줍니다(.solo-find input). */}
       <ListFind className="solo-find" placeholder={t('solo.ui.findTask')} label={t('solo.ui.findTask')} value={query} onChange={setQuery} from={swapFrom?.find}
         onKeyDown={(e) => { if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || !query) return; e.stopPropagation(); setQuery(''); }} />
-      {/* 새 대화: 대화 칸의 '새 대화' 줄과 같은 모양(앞에 연필). 아래 거르기로 플랫폼을 골라 두면 창 없이 그 플랫폼으로 바로 시작하므로(Home 의 newChat)
-          어디로 가는지 줄에 '새 작업 · 플랫폼 이름'으로 보입니다. '전체 에이전트'면 새 작업 창에서 고릅니다. */}
+      {/* 새 작업: 대화 칸의 '새 대화' 줄과 같은 모양(앞에 연필). 창 없이 오른쪽 칸에 새 작업 시작 화면을 바로 열어요(Home 의 newChat, 2026-12-15 소유자 결정).
+          아래 거르기로 플랫폼을 골라 두면 그 플랫폼이라 줄에 '새 작업 · 플랫폼 이름', '전체'면 칩 줄의 첫 플랫폼으로 열고 시작 화면의 플랫폼 고르기를 펼쳐서 '에이전트 선택'.
+          ⌄ 는 거르기와 상관없이 플랫폼 고르기를 펼친 채로 열어요(이번만 다른 에이전트). */}
       {/* 연결한 에이전트가 없으면 새 작업 단추를 숨기고, 가운데 빈 칸의 [에이전트 연결] 하나로 안내해요(U-043). */}
       {!noAgents && <div className="solo-new2" role="group" aria-label={t('solo.newTask')}>
         <button type="button" className="solo-new2-main" onClick={(e) => onNew(e.currentTarget)} title={newTarget ? t('solo.ui.newWith', { name: agentName(newTarget) }) : t('solo.ui.pickAgent')}>
@@ -742,134 +744,12 @@ function renamedToast(r, row, onToast) {
   else if (row.elsewhere) onToast(tNow('solo.ui.otherAppLater'));
 }
 
-// 새 대화: 에이전트 하나와 작업 폴더(Claude·Codex 는 모델도)를 고른 뒤 엽니다(설정 › 에이전트 연결에서 연결한 것만 보임).
-// 대화로 쓰는 에이전트(Claude·Codex·ACP)는 대화 화면으로, 터미널로 여는 에이전트(Aider·Amp 등)는 그 폴더의 터미널 탭으로 엽니다.
-// 목록은 Orca 처럼 한 줄씩(아이콘 · 이름 · 만든 곳), 묶음마다 쓸 수 있는 것을 위로. 많으면 찾기칸을 둡니다(lib/homeAi.js 의 newSessionChoices).
-const NEW_FIND_AT = 7; // 고를 에이전트가 이보다 많으면 찾기칸을 둡니다
-// onImport(ai): ACP 에이전트를 골랐을 때 그 CLI 에 남은 지난 대화를 가져오는 창을 엶(AgentImport.jsx)
-function NewSession({ check, preferredAi, lastAi = '', defaultFolder, folders, home, onClose, onStart, onStartTerminal, onImport, onSettings, onFolders, onToast }) {
-  const { t } = useT();
-  const [query, setQuery] = useState('');
-  const all = useMemo(() => newSessionChoices(check), [check]);
-  const shown = useMemo(() => (query.trim() ? newSessionChoices(check, query) : all), [check, query, all]);
-  const total = all.chat.length + all.terminal.length;
-  const [selected, setSelected] = useState(() => newSessionPick(all, { preferred: [preferredAi, lastAi] }));
-  // 연결 확인이 끝나기 전에 열었으면, 목록이 오면 그때 처음 고른 것을 정합니다.
-  useEffect(() => { if (!selected) setSelected(newSessionPick(all, { preferred: [preferredAi, lastAi] })); }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 찾기로 고른 것이 목록에서 사라지면 보이는 것 가운데 첫째를 고릅니다(안 보이는 에이전트로 시작하지 않게).
-  useEffect(() => {
-    if (!query.trim() || [...shown.chat, ...shown.terminal].some((row) => row.id === selected && row.ok)) return;
-    setSelected(newSessionPick(shown));
-    setModel(null);
-  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [model, setModel] = useState(null);
-  const [folderChoice, setFolderChoice] = useState('');
-  const [catalog, setCatalog] = useState(null);
-  const agent = [...all.chat, ...all.terminal].find((row) => row.id === selected && row.ok) || null;
-  const ai = agent?.id;
-  // 모델 목록은 Claude·Codex 만 있어요(ACP·터미널 에이전트는 그 CLI 의 설정을 그대로 씀).
-  const native = agent?.connect === 'native';
-  const terminal = agent?.connect === 'terminal';
-  useEffect(() => {
-    if (!ai || !native) return undefined;
-    let active = true;
-    window.room.aiInfo(ai, false).then(info => {
-      if (active) setCatalog({ ai, models: info?.models || [], model: info?.model || '' });
-    }).catch(() => {
-      if (active) setCatalog({ ai, models: [], model: '' });
-    });
-    return () => { active = false; };
-  }, [ai, native]);
-  const localModels = catalog && catalog.ai === ai ? catalog.models : [];
-  // 대화 화면의 모델 단추와 같은 목록, 고르지 않으면 설정의 기본 모델(바로 시작과 같은 규칙, lib/homeAi.js)
-  const models = newSessionModels(localModels);
-  const fallback = catalog && catalog.ai === ai ? newSessionModel(catalog, models) : '';
-  const launchModel = model ?? fallback;
-  const folder = folderChoice || (defaultFolder ? 'default' : 'choose');
-  const start = () => {
-    const where = { chooseFolder: folder === 'choose', ...(folder.startsWith('recent:') ? { selectedFolder: folder.slice(7) } : {}) };
-    if (terminal) return onStartTerminal(ai, where);
-    return onStart(ai, native ? { ...where, model: launchModel } : where);
-  };
-  const connect = () => { onClose(); onSettings?.(); };
-  const recentFolder = folder.startsWith('recent:') ? folder.slice(7) : '';
-  async function forgetFolder() {
-    try {
-      onFolders(await window.room.soloForgetFolder(recentFolder));
-      setFolderChoice('');
-    } catch (error) { onToast?.(error.message, null, 'error'); }
-  }
-  function pick(id) {
-    setSelected(id);
-    setModel(null);
-  }
-  const choice = (row) => (
-    <label key={row.id} className={`agent-new-choice${row.ok ? '' : ' off'}`} title={row.ok ? undefined : `${row.label}: ${row.note}`}>
-      {/* 설정 › 에이전트 연결의 줄과 같은 플랫폼 아이콘 칸 */}
-      <AgentIcon icon={agentIconOf(row.id)} label={row.label} tile size={16} muted={!row.ok} />
-      {/* 만든 곳이 이름에 이미 들어 있으면(Cursor·GitHub Copilot 등) 되풀이하지 않습니다. */}
-      <span className="agent-new-name"><b>{row.label}</b>{(!row.ok || !row.label.toLowerCase().includes(row.maker.toLowerCase())) && <small>{row.ok ? row.maker : row.note}</small>}</span>
-      <input type="radio" name="new-chat-agent" className="sr-only" checked={selected === row.id} disabled={!row.ok} onChange={() => pick(row.id)} />
-      {selected === row.id && row.ok && <Icon.Check size={14} className="agent-new-check" />}
-    </label>
-  );
-  return (
-    <Modal title={t('solo.newTask')} onClose={onClose} containFocus foot={<>
-      {onSettings && <button type="button" className="btn text" onClick={connect}>{t('home.board.connect')}</button>}
-      <span className="grow" />
-      <button type="button" className="btn primary" disabled={!agent} onClick={start}>{terminal ? t('solo.menu.terminal') : t('solo.ui.start')}</button>
-    </>}>
-      <div className="agent-new">
-        {total > NEW_FIND_AT && (
-          <label className="solo-search agent-new-find">
-            <Icon.Search size={14} />
-            <input className="input" value={query} placeholder={t('solo.ui.findAgent')} aria-label={t('solo.ui.findAgent')} onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Escape' && query && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.stopPropagation(); setQuery(''); } }} />
-          </label>
-        )}
-        {/* 찾기칸이 있을 만큼 많으면 목록 칸 높이를 고정해, 찾는 동안 결과 수가 바뀌어도 창이 위아래로 흔들리지 않게 합니다 */}
-        <div className={`agent-new-list${total > NEW_FIND_AT ? ' fixed' : ''}`}>
-          {shown.chat.length > 0 && <fieldset>
-            <legend>{t('solo.ui.chatMode')}</legend>
-            {shown.chat.map(choice)}
-          </fieldset>}
-          {shown.terminal.length > 0 && <fieldset>
-            <legend>{t('solo.ui.termMode')}<span className="agent-new-legend-sub">{t('solo.ui.termModeSub')}</span></legend>
-            {shown.terminal.map(choice)}
-          </fieldset>}
-          {!total && <p className="hint agent-new-empty">{check ? t('solo.ui.noAgents') : t('solo.ui.checkingAgents')}</p>}
-          {total > 0 && !shown.chat.length && !shown.terminal.length && <p className="hint agent-new-empty">{t('solo.ui.noAgentMatch', { q: query.trim() })}</p>}
-        </div>
-        {native && <div className="agent-new-field"><span id="agent-new-model">{t('solo.ui.model')}</span>
-          <Select aria-labelledby="agent-new-model" value={launchModel} onChange={setModel}
-            options={[{ value: '', label: t('solo.ui.defaultModel') }, ...models.map(row => ({ value: row.id, label: row.name }))]} />
-        </div>}
-        {agent && <div className="agent-new-field"><span id="agent-new-folder">{t('solo.ui.workFolder')}</span>
-          <Select aria-labelledby="agent-new-folder" value={folder} onChange={setFolderChoice} icon={<Icon.Folder size={14} />}
-            options={[
-              ...(defaultFolder ? [{ value: 'default', label: t('solo.ui.defaultFolder') }] : []),
-              { value: 'choose', label: t('solo.ui.chooseOther') },
-              ...folders.map(path => ({ value: 'recent:' + path, label: folderName(path, home).path, group: t('solo.ui.recentFolders') })),
-            ]} />
-        </div>}
-        {(agent?.connect === 'acp' && onImport) || (agent && recentFolder) ? (
-          <div className="agent-new-more">
-            {/* 다른 곳(그 CLI 자체)에서 시작한 대화를 이어 가기: ACP 에이전트만(Claude·Codex 대화는 목록에 이미 보임) */}
-            {agent?.connect === 'acp' && onImport && <button type="button" className="btn text sm" onClick={() => onImport(ai)}><Icon.Download size={14} />{t('solo.ui.importOld', { name: agent.label })}</button>}
-            {agent && recentFolder && <BusyButton className="btn text sm" onClick={forgetFolder}>{t('solo.ui.forgetFolder')}</BusyButton>}
-          </div>
-        ) : null}
-      </div>
-    </Modal>
-  );
-}
-
 // ---------- 고른 세션의 대화
 
 const resumeDone = (id) => tNow(`solo.ui.resume.${id}`);
 
 // renderWorkspace(channel): 목록 줄이 없어(목록을 읽기 전 되살린 탭) 세션 정보로 채널 작업 공간 세션임을 알았을 때 그 탭(WorkspaceTab)을 그려요.
-function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onOpenKey = null, onOpenTerminal = null, onSwitched, onSessionAct, onPickHere, onNewAt, onSwitchAi = null, onToast, focused, onRenamed, renderWorkspace = null }) {
+function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onOpenKey = null, onOpenTerminal = null, onSwitched, onSessionAct, onPickHere, onNewAt, onSwitchAi = null, pickAi = 0, onPickAiUsed = null, onImport = null, onSettings = null, onForgetFolder = null, onToast, focused, onRenamed, renderWorkspace = null }) {
   const { t } = useT();
   const viewRef = useRef(null);
   const desk = useContext(TerminalContext);
@@ -1012,6 +892,16 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   // 그 폴더의 새 대화로 바뀝니다(/clear 와 같게 모델은 이어 받음). 첫 요청을 보낸 뒤에는 폴더 표시의 말풍선이 바꿀 수 없다고 알려요.
   const [folderMenu, setFolderMenu] = useState(null);
   const [aiMenu, setAiMenu] = useState(null); // 시작 화면의 플랫폼 칩 아래 고르기 목록(연결한 대화 에이전트, 고르면 같은 폴더에서 그 플랫폼으로 바꿈)
+  // [새 작업]이 '전체'에서(또는 ⌄ 로) 연 새 작업: 시작 화면의 플랫폼 고르기를 바로 펼쳐요(pickAi 가 바뀔 때마다 한 번, 지금 플랫폼에 포커스).
+  // 칩은 기록을 읽은 뒤에 그려지므로 칩 요소가 생길 때까지 기다려요.
+  const [aiChip, setAiChip] = useState(null);
+  const [aiMenuKeys, setAiMenuKeys] = useState(false);
+  useEffect(() => {
+    if (!pickAi || !aiChip) return;
+    setAiMenu(aiChip);
+    setAiMenuKeys(true);
+    onPickAiUsed?.();
+  }, [pickAi, aiChip]); // eslint-disable-line react-hooks/exhaustive-deps
   const [moving, setMoving] = useState(false); // 폴더를 바꾸는 중(두 번 눌러 빈 대화가 남지 않게)
   const movingRef = useRef(false);
   const mounted = useRef(true);
@@ -1096,9 +986,9 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   const startPart = startPage ? (
     <div className="ai-start-more">
       <div className="ai-start-chips" role="group" aria-label={t('solo.ui.taskSettings')}>
-        {/* 플랫폼 칩: 창을 띄우지 않고 칩 아래에 연결한 대화 에이전트를 펼쳐요. 고르면 이 시작 화면이 그 플랫폼으로 바뀌고 모델·추론 칩도 따라 바뀌어요(2026-12-14 소유자 결정).
-            새 작업 창은 목록 거르기가 '전체'일 때 [새 작업]을 누를 때만 떠요. 플랫폼 아이콘은 늘 보여요. */}
-        <button type="button" className="ai-start-chip" aria-haspopup="menu" aria-expanded={!!aiMenu} onClick={(e) => setAiMenu(e.currentTarget)} title={t('solo.ui.startOther')}><AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={14} />{agentName(ai)}<Icon.Down size={12} /></button>
+        {/* 플랫폼 칩: 창을 띄우지 않고 칩 아래에 연결한 에이전트를 펼쳐요. 고르면 이 시작 화면이 그 플랫폼으로 바뀌고 모델·추론 칩도 따라 바뀌어요(2026-12-14 소유자 결정).
+            새 작업 창은 없어요: 목록 거르기가 '전체'일 때 [새 작업]을 누르면 칩 줄의 첫 플랫폼으로 열고 이 고르기를 바로 펼쳐요(2026-12-15 소유자 결정). 플랫폼 아이콘은 늘 보여요. */}
+        <button type="button" ref={setAiChip} className="ai-start-chip" aria-haspopup="menu" aria-expanded={!!aiMenu} onClick={(e) => setAiMenu(e.currentTarget)} title={t('solo.ui.startOther')}><AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={14} />{agentName(ai)}<Icon.Down size={12} /></button>
         {folder.path && <button type="button" className="ai-start-chip" disabled={moving || !!folderBlock} aria-haspopup="menu" aria-expanded={!!folderMenu} onClick={(e) => setFolderMenu(e.currentTarget)} title={t('solo.ui.folderFreeTip', { path: folder.path })}><Icon.Folder size={14} />{folder.name}<small>{folder.path.slice(0, Math.max(0, folder.path.lastIndexOf('/')))}</small><Icon.Down size={12} /></button>}
         <span className="ai-start-opts" data-start-opts />
       </div>
@@ -1162,16 +1052,34 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         </div>
       </header>
       {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} wait={waitingSessions(approvals).get(skey) || ''} job={busyJob} view onClose={() => setMenu(null)} onAct={act} onToast={onToast} />}
-      {aiMenu && <Menu anchor={aiMenu} align="left" width={260} label={t('solo.ui.startOther')} onClose={() => setAiMenu(null)}>
+      {aiMenu && <Menu anchor={aiMenu} align="left" width={260} label={t('solo.ui.startOther')} focusChecked={aiMenuKeys} onClose={() => { setAiMenu(null); setAiMenuKeys(false); }}>
         {startChoices.chat.map((r) => (
           <MenuItem key={r.id} icon={<AgentIcon icon={agentIconOf(r.id)} label={r.label} size={15} muted={!r.ok} />} checked={r.id === ai} radio disabled={!r.ok} title={r.ok ? undefined : `${r.label}: ${r.note}`} hint={r.ok ? undefined : r.note}
             onClick={() => { setAiMenu(null); if (r.id !== ai) onSwitchAi?.(skey, r.id, sessionFolder); }}>{r.label}</MenuItem>
         ))}
+        {/* 터미널로 여는 에이전트(Aider·Amp 등): 고르면 이 폴더의 터미널 탭에서 그 CLI 를 열어요 */}
+        {startChoices.terminal.length > 0 && <>
+          <div className="menu-sep" role="separator" />
+          <div className="menu-label">{t('solo.ui.termMode')}</div>
+          {startChoices.terminal.map((r) => (
+            <MenuItem key={r.id} icon={<AgentIcon icon={agentIconOf(r.id)} label={r.label} size={15} muted={!r.ok} />} disabled={!r.ok} title={r.ok ? undefined : `${r.label}: ${r.note}`} hint={r.ok ? undefined : r.note}
+              onClick={() => { setAiMenu(null); onSwitchAi?.(skey, r.id, sessionFolder); }}>{r.label}</MenuItem>
+          ))}
+        </>}
+        {/* 맨 아래: ACP 에이전트면 그 CLI 에 남은 이전 작업 가져오기, 늘 [에이전트 연결](설정 › 에이전트 연결) */}
+        {((acp && onImport) || onSettings) && <div className="menu-sep" role="separator" />}
+        {acp && onImport && <MenuItem icon={<Icon.Download size={15} />} onClick={() => { setAiMenu(null); onImport(ai); }}>{t('solo.ui.importOld', { name: agentName(ai) })}</MenuItem>}
+        {onSettings && <MenuItem icon={<Icon.Plug size={15} />} onClick={() => { setAiMenu(null); onSettings(); }}>{t('home.board.connect')}</MenuItem>}
       </Menu>}
       {folderMenu && <Menu anchor={folderMenu} align="left" width={260} label={t('solo.ui.workFolder')} onClose={() => setFolderMenu(null)}>
         {defaultFolder && <MenuItem checked={sessionFolder === defaultFolder} onClick={() => moveFolder('')}>{t('solo.ui.defaultFolderIs', { name: folderName(defaultFolder, memo.list?.home).name })}</MenuItem>}
         {(memo.list?.folders || []).filter((p) => p !== defaultFolder).slice(0, 8).map((p) => <MenuItem key={p} checked={p === sessionFolder} title={folderName(p, memo.list?.home).path} onClick={() => moveFolder(p)}>{folderName(p, memo.list?.home).path}</MenuItem>)}
         <MenuItem onClick={() => moveFolder(null)}>{t('solo.ui.chooseOther')}</MenuItem>
+        {/* 최근 폴더에서 빼기: 지금 폴더가 기본 작업 폴더가 아닌 최근 폴더일 때만 */}
+        {onForgetFolder && sessionFolder && sessionFolder !== defaultFolder && (memo.list?.folders || []).includes(sessionFolder) && <>
+          <div className="menu-sep" role="separator" />
+          <MenuItem onClick={() => { setFolderMenu(null); onForgetFolder(sessionFolder); }}>{t('solo.ui.forgetFolder')}</MenuItem>
+        </>}
       </Menu>}
       {/* 새 답변은 이 작업이 화면에 보이면(나뉜 칸·채팅 옆에 놓인 칸 포함, 홈·서비스 봇 화면이 덮으면 아님) 바로 읽음이 돼요(ReadReply.jsx) */}
       {row?.unreadReply && visible && !obscured && <ReadReply view={viewRef} scope={skey} unread={row.unreadReply} entries={entries} jump={unreadJump} loaded={log.logLoaded && !!hist} />}
@@ -1190,7 +1098,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
           // 쓸 수 없는 폴더(디스크 전체·시스템 폴더 등): 지난 대화는 읽기만, 입력칸 자리에 짧은 안내와 새 세션 단추
           <div className="solo-locked" role="status">
             <div className="grow"><b>{t('solo.ui.cantHere')}</b><span>{info.locked}</span></div>
-            <button type="button" className="btn sm" onClick={(e) => onNewAt(e.currentTarget)}><Icon.Plus size={14} />{t('solo.ui.newOtherFolder')}</button>
+            <button type="button" className="btn sm" onClick={() => onNewAt(ai)}><Icon.Plus size={14} />{t('solo.ui.newOtherFolder')}</button>
           </div>
         ) : homeAsk ? (
           <div className="solo-locked" role="status">
@@ -1221,7 +1129,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
 // onAgentList: 에이전트 화면 안에서 목록을 여는 단추(기존 대화 열기 등)가 둘째 칸을 에이전트 목록으로 바꿀 때.
 const agentDrag = (source) => source.dataset.dragKind === 'agent';
 
-export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, connNote, connStrip = '', onReconnect, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultAi = '', defaultFolder = '', usageWarnAt, draftKeyOf, lastAiScope = '', onOpenAi, onSettings, onToast, deskCovered = false, firstTaskRequested = false, onFirstTaskOpened }) {
+export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, connNote, connStrip = '', onReconnect, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultFolder = '', usageWarnAt, draftKeyOf, onOpenAi, onSettings, onToast, deskCovered = false, firstTaskRequested = false, onFirstTaskOpened }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const [data, setData] = useState(memo.list);
@@ -1247,13 +1155,14 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const [infoOpenOf, setInfoOpenOf] = useState({});
   // 에이전트 목록의 너비는 대화 목록과 같은 값 하나(App 의 listWidth)를 쓰므로, 예전에 이 목록만 따로 기억해 둔 너비는 지웁니다.
   useEffect(() => { forgetListWidth(); }, []);
-  const [newAt, setNewAt] = useState(null);
-  // 처음 여는 책상도 그려지고 나서 에이전트를 고르게 합니다.
+  // [새 작업]이 '전체'에서 연 새 작업 탭: 그 시작 화면의 플랫폼 고르기를 펼쳐요({ key, n }, SoloView 의 pickAi).
+  const [aiPick, setAiPick] = useState(null);
+  // 시작 목록의 '첫 작업 맡기기': 책상이 그려지고 에이전트 연결을 확인한 뒤 [새 작업]과 같은 길로 열어요.
   useEffect(() => {
-    if (!firstTaskRequested) return;
-    setNewAt({ ai: '' });
+    if (!firstTaskRequested || !check) return;
     onFirstTaskOpened?.();
-  }, [firstTaskRequested, onFirstTaskOpened]);
+    void newChat(); // eslint-disable-line no-use-before-define
+  }, [firstTaskRequested, onFirstTaskOpened, check]); // eslint-disable-line react-hooks/exhaustive-deps
   const [importAi, setImportAi] = useState(''); // 지난 대화를 가져올 ACP 에이전트(가져오기 창)
   const [job, setJob] = useState(null); // 도는 보관·삭제: { action, done, total, stopping }
   const [ask, setAsk] = useState(null); // 확인 창: { action, rows, title, after, scope }
@@ -1308,7 +1217,6 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
     const quiet = () => { const at = document.activeElement; return wasHidden && !liveDesk.current.visible && !!at?.closest?.('.chat-desk') && at.matches('textarea, input, [contenteditable="true"]'); };
     const show = () => { if (!quiet()) desk.activate?.(); };
     const focusOpened = () => { if (liveDesk.current.visible) focusDeskInput(); };
-    setNewAt(null);
     if (!ai) return;
     if (narrow) setListOpen(false);
     try {
@@ -1358,7 +1266,6 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
       show();
       desk.openChat(key);
       focusOpened();
-      writeLastAi(ai, undefined, lastAiScope);
       load();
       return key;
     } catch (e) {
@@ -1371,7 +1278,6 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   // 폴더: 기본 작업 폴더는 '', 최근 폴더는 그 경로, '다른 폴더 선택'은 넘기지 않아 메인이 폴더 고르기 창을 띄웁니다.
   function startTerminal(agent, { chooseFolder = false, selectedFolder = '' } = {}) {
     ++platformRequest.current;
-    setNewAt(null);
     if (!agent) return undefined;
     // 숨은 에이전트 책상은 터미널이 실제로 열리면 보여요(TerminalWorkspace 의 open 이 성공한 뒤 onHome). 취소하면 화면은 그대로.
     if (narrow) setListOpen(false);
@@ -1379,42 +1285,52 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   }
 
   // 시작 화면에서 플랫폼 칩으로 다른 플랫폼을 고름: 같은 폴더에서 그 플랫폼의 새 작업 탭을 열고(모델은 설정의 기본), 쓰지 않은 지금 시작 탭은 닫아요.
-  // 쓸 수 없는 플랫폼이면(목록에서 막혀 있지만 그 사이 바뀐 때) 그 플랫폼을 고른 새 작업 창으로 까닭을 보여요.
+  // 쓸 수 없는 플랫폼이면(목록에서 막혀 있지만 그 사이 바뀐 때) 까닭만 알리고 지금 시작 화면을 그대로 둬요.
   async function switchStartAi(fromKey, ai, folder = '') {
     const plan = quickStartPlan(check, ai);
-    if (!plan.start) { if (plan.note) onToast(plan.note); setNewAt({ ai }); return; }
+    if (!plan.start || plan.ai !== ai) { onToast(plan.note || t('home.ai.notConnected', { label: aiLabelOf(ai) })); return; }
     if (plan.start === 'terminal') { startTerminal(ai, { selectedFolder: folder }); return; }
     const model = plan.native ? newSessionModel(await window.room.aiInfo(ai, false).catch(() => null)) : '';
     const key = await startPlatform(ai, { selectedFolder: folder, model, quick: true });
     if (key && key !== fromKey && liveDesk.current.tabs.some((tab) => tab.id === fromKey)) desk.closeChat(fromKey);
   }
 
-  // 새 대화(목록 맨 위 줄·탭 줄의 +·빈 칸의 [새 대화]·⌘T 새 탭의 [새 대화]가 모두 여기로):
-  // 목록 거르기가 '전체 에이전트'면 새 대화 창을, 플랫폼 하나를 골라 두었으면 창 없이 그 플랫폼의 새 대화 탭을 바로 엽니다.
-  // 바로 시작도 창의 [대화 시작]과 같은 길(startPlatform·startTerminal)로, 모델은 설정의 기본 모델로 엽니다.
-  // 폴더는 기본 작업 폴더 → 없으면 가장 최근 폴더 → 그것도 없으면 폴더 선택 창(lib/homeAi.js 의 quickStartFolder). 시작한 뒤 머리 줄의 폴더 단추로 바꿉니다.
-  // 플랫폼을 쓸 수 없으면(연결 안 됨·로그인·설치 필요) 까닭을 알리고 그 플랫폼을 고른 창을 띄웁니다.
-  // 바로 시작하는 동안 다시 누르면 받지 않습니다(한 번 누르면 대화 하나만 만들어 엶). 누른 순간 도는 다른 시작은 멈춥니다(요청 번호).
+  // 새 작업(목록 위 주 단추·⌄·칩의 +·빈 목록의 [새 작업]·⌘⇧N·⌘K·홈 대시보드·시작 목록이 모두 여기로): 새 작업 창 없이
+  // 오른쪽 칸에 새 작업 시작 화면(플랫폼 고르기 · 폴더 · 모델 · 입력칸)을 바로 엽니다(2026-12-15 소유자 결정, lib/homeAi.js 의 quickStartPlan).
+  // 목록 거르기로 플랫폼을 골라 두었으면 그 플랫폼으로, '전체'면 목록 칩 줄의 첫 플랫폼으로 열고 시작 화면의 플랫폼 고르기를 펼쳐 바로 고르게 해요.
+  // 고른 플랫폼을 쓸 수 없으면(연결 안 됨·로그인·설치 필요) 까닭을 알리고 '전체'처럼 엽니다. 쓸 수 있는 에이전트가 하나도 없으면 까닭을 알리고 에이전트 연결을 엽니다.
+  // pick: ⌄(이번만 다른 에이전트)처럼 거르기와 상관없이 플랫폼 고르기를 펼침. chooseFolder: 쓸 수 없는 폴더의 [다른 폴더에서 새 작업](폴더 선택 창부터).
+  // 모델은 설정의 기본 모델, 폴더는 기본 작업 폴더 → 없으면 가장 최근 폴더 → 그것도 없으면 폴더 선택 창(lib/homeAi.js 의 quickStartFolder). 시작한 뒤 시작 화면에서 바꿉니다.
+  // 바로 시작하는 동안 다시 누르면 받지 않습니다(한 번 누르면 작업 하나만 만들어 엶). 누른 순간 도는 다른 시작은 멈춥니다(요청 번호).
   const quickStarting = useRef(false);
-  async function newChat(_anchor, only = '') {
+  async function newChat(_anchor, only = '', { pick = false, chooseFolder = false } = {}) {
     const filter = typeof only === 'string' && only ? only : memo.historyFilter;
-    const plan = quickStartPlan(check, filter, readLastAi(undefined, lastAiScope));
-    if (plan.dialog) {
-      if (plan.note) onToast(plan.note);
-      setNewAt({ ai: filter });
+    const plan = quickStartPlan(check, filter, stripOrder(agentChoices(check, data?.rows || [], ''), readStripHidden()));
+    if (plan.note) onToast(plan.note);
+    if (!plan.start) {
+      if (check) onSettings?.();
       return undefined;
     }
     if (quickStarting.current) return undefined;
     quickStarting.current = true;
     ++platformRequest.current;
     try {
-      const where = quickStartFolder(await window.room.defaultWorkFolder().catch(() => ''), memo.list?.folders || data?.folders);
+      const where = chooseFolder ? { chooseFolder: true } : quickStartFolder(await window.room.defaultWorkFolder().catch(() => ''), memo.list?.folders || data?.folders);
       if (plan.start === 'terminal') return await startTerminal(plan.ai, where);
       const model = plan.native ? newSessionModel(await window.room.aiInfo(plan.ai, false).catch(() => null)) : '';
-      return await startPlatform(plan.ai, { ...where, model, quick: true });
+      const key = await startPlatform(plan.ai, { ...where, model, quick: true });
+      if (key && (plan.pick || pick)) setAiPick((cur) => ({ key, n: (cur?.n || 0) + 1 }));
+      return key;
     } finally {
       quickStarting.current = false;
     }
+  }
+  // 최근 작업 폴더에서 빼기(시작 화면의 폴더 메뉴): 메인이 돌려준 최근 폴더로 목록 자료를 고쳐요.
+  async function forgetFolder(folder) {
+    try {
+      const folders = await window.room.soloForgetFolder(folder);
+      setData((current) => { const next = current && { ...current, folders }; if (next) memo.list = next; return next; });
+    } catch (e) { onToast(e.message, null, 'error'); }
   }
 
   // 조회 중에 도착한 새 답·읽음·보관 이벤트는 현재 응답 뒤에 다시 읽습니다.
@@ -1661,7 +1577,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const stop = () => { setJob((cur) => (cur ? { ...cur, stopping: true } : cur)); window.room.soloManageStop().catch(() => {}); };
 
   // 에이전트 목록: 주 창은 둘째 칸 자리(listSlot)에 portal 로, 별도 창·자리가 없을 때는 예전처럼 이 화면 안 왼쪽에.
-  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onPinRow={(key) => desk.pin?.(key)} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi(undefined, lastAiScope)} onRefresh={({ silent } = {}) => (silent ? load(false, false, true) : Promise.all([readCheck(true), load(true, false, true, true), refreshAgentLimits()]))} resize={narrow ? null : listResize}
+  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onPinRow={(key) => desk.pin?.(key)} onJump={setJump} onNew={newChat} onNewMore={(ai) => newChat(null, ai, { pick: true })} onRefresh={({ silent } = {}) => (silent ? load(false, false, true) : Promise.all([readCheck(true), load(true, false, true, true), refreshAgentLimits()]))} resize={narrow ? null : listResize}
     onManage={manage} onStop={stop} onSessionAct={sessionAct} onSettings={onSettings} onToast={onToast} />;
 
   return (
@@ -1681,13 +1597,11 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
               listOpen={true} focused={focused} infoMode={paneW ? infoPaneMode(paneW, 0) : infoPaneMode(bodyW, listOpen && !narrow ? listWidth : 0)} /* 칸이 나뉘면 그 칸의 폭으로(작업 폭이 최소 폭보다 좁아지지 않게) */
               onInfoOpen={(open) => setInfoOpenOf((cur) => (!!cur[tab.id] === open ? cur : { ...cur, [tab.id]: open }))}
               approvals={approvals.filter(a => a.roomId === tab.id)} approvalFocus={focused ? approvalFocus : 0} usageWarnAt={usageWarnAt} draftKey={draftKeyOf(tab.id)} draftKeyOf={draftKeyOf}
-              jump={jump?.key === tab.id ? jump : null} busyJob={!!job} onShowList={showList} onOpenAi={onOpenAi} onOpenKey={(key) => { desk.openChat(key); desk.closeChat(tab.id); }} onOpenTerminal={(a, f) => startTerminal(a, f ? { selectedFolder: f } : {})} onToast={onToast} onSessionAct={sessionAct} onNewAt={() => setNewAt({ ai: '' })} onSwitchAi={switchStartAi}
+              jump={jump?.key === tab.id ? jump : null} busyJob={!!job} onShowList={showList} onOpenAi={onOpenAi} onOpenKey={(key) => { desk.openChat(key); desk.closeChat(tab.id); }} onOpenTerminal={(a, f) => startTerminal(a, f ? { selectedFolder: f } : {})} onToast={onToast} onSessionAct={sessionAct} onNewAt={(ai) => newChat(null, ai, { chooseFolder: true })} onSwitchAi={switchStartAi}
+              pickAi={aiPick?.key === tab.id ? aiPick.n : 0} onPickAiUsed={() => setAiPick(null)} onImport={setImportAi} onSettings={onSettings} onForgetFolder={forgetFolder}
               onPickHere={key => { showList(); setPickReq(cur => ({key, n:(cur?.n || 0)+1})); }}
               onSwitched={(key, replace = true) => { if (replace) desk.replaceChat(tab.id, key); else desk.openChat(key); load(); }} onRenamed={name => desk.renameChat(tab.id, name)} />} />
         </div>
-      {newAt && <NewSession check={check} preferredAi={newAt.ai || defaultAi} lastAi={readLastAi(undefined, lastAiScope)} defaultFolder={defaultFolder} folders={data?.folders || []} home={data?.home}
-        onClose={() => setNewAt(null)} onSettings={onSettings} onStart={startPlatform} onStartTerminal={startTerminal} onImport={(ai) => { setNewAt(null); setImportAi(ai); }} onToast={onToast}
-        onFolders={folders => setData(current => { const next = current && { ...current, folders }; if (next) memo.list = next; return next; })} />}
       {importAi && <AgentImport ai={importAi} home={data?.home} onClose={() => setImportAi('')} onToast={onToast}
         onOpen={(key) => { setImportAi(''); if (narrow) setListOpen(false); desk.activate?.(); desk.openChat(key); focusDeskInput(); load(); }} />}
       {ask && <Confirm title={ask.title} onClose={() => setAsk(null)} onConfirm={() => { const a = ask; setAsk(null); return run(a.action, a.rows, { after: a.after, req: a.req }); }} />}

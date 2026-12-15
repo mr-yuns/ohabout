@@ -8,7 +8,7 @@ import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform } from '../electron/a
 import { aiChoices, AI_LABEL, aiCheckLabel } from '../src/lib/format.js';
 import { DEFAULT_AI_VALUES, cleanPrefs, defaultAiOf, homeAiNo } from '../electron/ipcGuard.mjs';
 import { migrateLegacyPrefsData } from '../electron/personalPrefs.mjs';
-import { newSessionAi } from '../src/lib/homeAi.js';
+import { quickStartPlan } from '../src/lib/homeAi.js';
 import { unsupportedText, sessionMenuItems } from '../src/lib/soloList.js';
 import { sectionSupport } from '../src/lib/sessionInfo.js';
 import { aiLoginCommand } from '../electron/resume.mjs';
@@ -42,12 +42,14 @@ test('채널의 내 AI 고르기·기본 AI·홈 대화 시작: 모든 플랫폼
     assert.equal(defaultAiOf({ defaultAi: id }), id);
     assert.equal(cleanPrefs({ defaultAi: id }).defaultAi, id);
     assert.equal(homeAiNo(id), id);
-    assert.equal(newSessionAi({ usable: (k) => k === id }), id);
+    // 홈 새 작업: 그 플랫폼만 연결했으면 거르기와 상관없이 그 플랫폼으로 열림
+    const only = { [id]: { connected: true, available: true, login: 'ok' } };
+    assert.equal(quickStartPlan(only, id).ai, id, id);
+    assert.equal(quickStartPlan(only, '').ai, id, id);
     // 옛 전역 기본 AI 옮기기도 같은 규칙
     const data = { prefs: { defaultAi: id } };
     assert.equal(migrateLegacyPrefsData(data, 'scope', 7, { resume: true }), true, id);
   }
-  assert.equal(newSessionAi({ usable: () => false }), '', '쓸 수 있는 것이 없으면 Claude 로 대신하지 않음');
 });
 
 test('로그인: 모든 플랫폼이 같은 길(터미널에서 그 CLI 의 로그인 명령)', () => {

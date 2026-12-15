@@ -32,11 +32,11 @@ test('에이전트 카드 빈 화면의 [새 작업]은 목록만 여는 게 아
   assert.match(read('src/components/Home.jsx'), /if \(homeNewRef\) homeNewRef\.current = \(\) => \{ void newChat\(\); \};/);
 });
 
-test('첫 개인 작업은 새 책상이 그려진 뒤 에이전트 선택을 열고 선택을 완료로 세지 않아요', () => {
+test('첫 개인 작업은 에이전트 연결을 확인한 뒤 [새 작업]과 같은 길로 시작 화면을 열고 선택을 완료로 세지 않아요', () => {
   const app = read('src/App.jsx');
   assert.match(app, /if \(i === 3\) \{ goHome\(\); setFirstTaskRequested\(true\); return; \}/);
   assert.match(app, /firstTaskRequested=\{firstTaskRequested\} onFirstTaskOpened=\{\(\) => setFirstTaskRequested\(false\)\}/);
-  assert.match(read('src/components/Home.jsx'), /if \(!firstTaskRequested\) return;\s+setNewAt\(\{ ai: '' \}\);\s+onFirstTaskOpened\?\.\(\);/);
+  assert.match(read('src/components/Home.jsx'), /if \(!firstTaskRequested \|\| !check\) return;\s+onFirstTaskOpened\?\.\(\);\s+void newChat\(\);/);
 });
 
 test('HomeSvc inbox 는 실행 상태가 바뀐 봇만 다시 읽고 옛 응답은 버려요. App 의 roomOk·roomTitle 은 내용이 바뀔 때만 새 함수', () => {

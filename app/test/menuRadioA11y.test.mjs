@@ -169,10 +169,10 @@ test('라디오 묶음: Seg·MiniSeg 가 공통 처리를 쓰고, 직접 만든 
   assert.match(mini, /onKeyDown=\{radioKeys\}/);
   assert.match(mini, /disabled=\{o\.disabled\} title=\{o\.title\} tabIndex=\{tabAt\(k\)\}/);
   assert.match(mini, /data-none=\{options\.some\(\(o\) => o\.value === value\) \? undefined : ''\}/);
-  // 새 대화 창이 모든 에이전트 플랫폼을 다루며 '대화로 쓰기'·'터미널로 열기' 두 묶음(fieldset)이 되었어요. 두 묶음은 같은 name 의 기본 라디오라 하나만 고릅니다.
-  assert.match(home, /<fieldset>\s*<legend>대화형으로 쓰기<\/legend>/);
-  assert.match(home, /<fieldset>\s*<legend>터미널로 열기/);
-  assert.match(home, /<input type="radio" name="new-chat-agent"/);
+  // 새 작업 창은 없어졌어요(2026-12-15): 플랫폼은 시작 화면의 고르기 메뉴에서 하나만 고르는 항목(menuitemradio)으로, 터미널로 여는 에이전트는 그 아래 묶음으로 골라요.
+  assert.doesNotMatch(home, /name="new-chat-agent"|<fieldset>/);
+  assert.match(home, /checked=\{r\.id === ai\} radio disabled=\{!r\.ok\}/);
+  assert.match(home, /<div className="menu-label">터미널로 열기<\/div>/);
   assert.ok(!/role="radiogroup"/.test(home));
   assert.match(chat, /<MiniSeg label=\{OPTION_LABEL\[key\]\} value=\{opts\[key\]\} onChange=\{\(v\) => change\(key, v\)\}/);
   assert.ok(!/role="radiogroup"/.test(chat));

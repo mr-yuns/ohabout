@@ -1,9 +1,9 @@
 // 화면: Claude·Codex 밖의 에이전트 플랫폼(ACP 대화·터미널로 여는 CLI)을 Claude·Codex 와 같은 자리에서 쓰기
-// (새 대화 창, 목록 탭·묶음, 세션 메뉴, 대화 화면의 칩, 작업 공간의 에이전트 터미널 탭)
+// (새 작업 시작 화면, 목록 탭·묶음, 세션 메뉴, 대화 화면의 칩, 작업 공간의 에이전트 터미널 탭)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { newSessionAi, newSessionChoices, newSessionPick, readHomeTab, readLastAi, writeHomeTab, writeLastAi } from '../src/lib/homeAi.js';
+import { newSessionChoices, quickStartPlan, readHomeTab, writeHomeTab } from '../src/lib/homeAi.js';
 import { AI_LABEL, providerDisplayName } from '../src/lib/format.js';
 import { AIS, sessionItems, sessionMenuItems } from '../src/lib/soloList.js';
 import { savedTab } from '../src/lib/sessionDeskStorage.js';
@@ -15,21 +15,15 @@ const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 const UUID = '123e4567-e89b-12d3-a456-426614174000';
 
-test('홈의 마지막 플랫폼·탭 기억: ACP 플랫폼도 받고, 터미널로만 여는 플랫폼·모르는 값은 받지 않음', () => {
+test('홈의 탭 기억: ACP 플랫폼도 받고, 터미널로만 여는 플랫폼·모르는 값은 받지 않음', () => {
   const s = box();
-  writeLastAi('cursor', s);
-  assert.equal(readLastAi(s), 'cursor');
-  writeLastAi('aider', s); // 터미널 에이전트는 대화 세션이 없음
-  assert.equal(readLastAi(s), 'cursor');
   writeHomeTab('gemini', s);
   assert.equal(readHomeTab(s), 'gemini');
   writeHomeTab('amp', s);
   assert.equal(readHomeTab(s), 'claude');
-  assert.equal(newSessionAi({ defaultAi: 'claude', last: 'copilot', usable: (k) => k === 'copilot' }), 'copilot');
-  assert.equal(newSessionAi({ usable: (k) => k === 'goose' }), 'goose');
 });
 
-test('새 대화 창의 에이전트: 연결한 것만, 대화·터미널 두 묶음, 묶음마다 쓸 수 있는 것을 위로, 찾기칸으로 거름', () => {
+test('시작 화면 플랫폼 고르기의 에이전트: 연결한 것만, 대화·터미널 두 묶음, 묶음마다 쓸 수 있는 것을 위로', () => {
   assert.deepEqual(newSessionChoices(null), { chat: [], terminal: [] });
   const check = {
     claude: { connected: true, available: true, login: 'ok' },
@@ -46,13 +40,11 @@ test('새 대화 창의 에이전트: 연결한 것만, 대화·터미널 두 �
   assert.deepEqual(c.terminal.map((r) => r.id), ['aider']);
   assert.equal(c.chat.find((r) => r.id === 'copilot').connect, 'acp');
   assert.equal(c.terminal[0].connect, 'terminal');
-  assert.deepEqual(newSessionChoices(check, 'github').chat.map((r) => r.id), ['copilot']); // 만든 곳으로도 찾음
-  assert.deepEqual(newSessionChoices(check, 'aider').terminal.map((r) => r.id), ['aider']);
-  // 처음 고른 것: 기본 AI·마지막 것 가운데 쓸 수 있는 것 → 쓸 수 있는 첫째(쓸 수 없는 cursor 는 고르지 않음)
-  assert.equal(newSessionPick(c, { preferred: ['cursor', 'copilot'] }), 'copilot');
-  assert.equal(newSessionPick(c, { preferred: ['codex'] }), 'claude');
-  assert.equal(newSessionPick({ chat: [], terminal: c.terminal }), 'aider');
-  assert.equal(newSessionPick({ chat: [], terminal: [] }), '');
+  // '전체'에서 [새 작업]이 처음 고르는 것: 목록 칩 줄 차례의 쓸 수 있는 첫째(쓸 수 없는 cursor 는 건너뜀), 없으면 쓸 수 있는 대화 에이전트의 첫째
+  assert.equal(quickStartPlan(check, '', ['cursor', 'copilot']).ai, 'copilot');
+  assert.equal(quickStartPlan(check, '', ['codex']).ai, 'claude');
+  assert.equal(quickStartPlan({ aider: check.aider }, '').ai, 'aider', '대화 에이전트가 없으면 터미널 에이전트');
+  assert.equal(quickStartPlan({}, '').start, '');
 });
 
 test('이름표: ACP·터미널 플랫폼은 플랫폼 목록의 이름, Claude·Codex 는 예전 이름 그대로', () => {
@@ -109,15 +101,15 @@ test('세션 정보 칸: ACP 대화는 커넥터(MCP) 구획을 두지 않음', 
   assert.match(src('src/components/SessionInfo.jsx'), /connectors: support\.connectors \? <McpList /);
 });
 
-test('화면 연결: 새 대화 창·대화 화면·작업 공간·설정이 플랫폼 종류에 맞게 그림', () => {
+test('화면 연결: 새 작업 시작 화면·대화 화면·작업 공간·설정이 플랫폼 종류에 맞게 그림', () => {
   const home = src('src/components/Home.jsx');
-  // 새 대화 창: 연결한 에이전트 목록, 터미널 에이전트는 터미널 탭으로, ACP 는 모델 없이 시작
-  assert.match(home, /const all = useMemo\(\(\) => newSessionChoices\(check\), \[check\]\);/);
-  assert.match(home, /if \(terminal\) return onStartTerminal\(ai, where\);/);
+  // 새 작업 시작 화면의 플랫폼 고르기: 연결한 에이전트 목록, 터미널 에이전트는 터미널 탭으로, ACP 는 모델 없이 시작
+  assert.match(home, /const startChoices = startPage \? newSessionChoices\(check\) : \{ chat: \[\], terminal: \[\] \};/);
+  assert.match(home, /if \(plan\.start === 'terminal'\) \{ startTerminal\(ai, \{ selectedFolder: folder \}\); return; \}/);
   assert.match(home, /return desk\.openAgent\(agent, chooseFolder \? undefined : selectedFolder \|\| ''\)\.then\(focusDeskInput\);/);
-  assert.match(src('src/lib/homeAi.js'), /return isAcpPlatform\(ai\) \? room\.soloNew\(ai, folder\) : room\.soloNew\(ai, folder, model\);/); // 새 대화 창·바로 시작·폴더 바꾸기가 함께 씀(createSoloSession)
-  assert.match(home, /if \(!ai \|\| !native\) return undefined;/, 'aiInfo 는 Claude·Codex 에만');
-  assert.match(home, /아직 연결한 에이전트가 없어요\./); // 길 안내 문장 대신 창 아래 [에이전트 연결] 단추(U-043)
+  assert.match(src('src/lib/homeAi.js'), /return isAcpPlatform\(ai\) \? room\.soloNew\(ai, folder\) : room\.soloNew\(ai, folder, model\);/); // 바로 시작·폴더 바꾸기가 함께 씀(createSoloSession)
+  assert.match(home, /const model = plan\.native \? newSessionModel\(await window\.room\.aiInfo\(plan\.ai, false\)/, 'aiInfo 는 Claude·Codex 에만');
+  assert.match(src('src/lib/homeAi.js'), /아직 연결한 에이전트가 없어요\./); // 쓸 수 있는 에이전트가 없으면 까닭을 알리고 에이전트 연결을 엶
   // 목록 줄·머리 줄 아이콘과 세션 키에서 플랫폼 알기
   assert.match(home, /<AgentIcon icon=\{agentIconOf\(row\.ai\)\}/);
   assert.match(home, /const ai = info\?\.ai \|\| row\?\.ai \|\| parseSolo\(skey\)\?\.ai \|\| '';/, 'Claude 를 기본으로 두지 않음');

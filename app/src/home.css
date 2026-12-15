@@ -350,33 +350,6 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-history-controls { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px 6px; }
 .solo-history-controls .select { width: auto; max-width: 62%; }
 .solo-history-controls .select + .select { max-width: 38%; }
-/* 새 대화 창: 에이전트는 Orca 의 목록처럼 한 줄씩(아이콘 · 이름 · 만든 곳). 줄마다 상자를 두르지 않고, 고른 줄만 강조색 바탕과 체크로 보입니다.
-   대화로 쓰기·터미널로 열기 두 묶음은 같은 라디오 묶음이라 하나만 고릅니다. 많으면 목록만 스크롤되고 찾기칸·모델·폴더는 제자리에 있습니다. */
-.agent-new-field > span:first-child { font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); }
-.agent-new { display: grid; gap: 12px; }
-.agent-new-find { flex: none; }
-.agent-new-list { display: grid; gap: 12px; max-height: min(44vh, 340px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
-/* 많을 때: 찾기칸 + 목록 + 모델·폴더 두 칸만큼 높이를 잡아 둡니다(모델 칸이 없는 ACP·터미널을 골라도 창이 줄지 않게) */
-.agent-new:has(> .agent-new-list.fixed) { display: flex; flex-direction: column; min-height: calc(28px + min(44vh, 340px) + 2 * 60px + 3 * 12px); }
-.agent-new-list.fixed { height: min(44vh, 340px); max-height: none; flex: 1 0 auto; align-content: start; } /* 남는 높이는 목록 칸이 채워 폴더 칸이 늘 아래에 붙음 */
-.agent-new fieldset { min-width: 0; display: grid; gap: 2px; border: 0; padding: 0; margin: 0; }
-.agent-new legend { display: flex; align-items: baseline; gap: 8px; padding: 0 0 4px; font-size: var(--fs-meta); font-weight: 600; color: var(--ink-2); }
-.agent-new-legend-sub { font-weight: 400; color: var(--sub); }
-/* 줄이 기준 상자(position)여야 숨긴 라디오(sr-only, absolute)가 목록 안에 머뭅니다. 아니면 창(.modal)이 기준이 되어 창 전체가 스크롤돼 내용이 사라져 보였어요. */
-.agent-new-choice { position: relative; display: flex; gap: 12px; align-items: center; min-height: 36px; padding: 4px 12px 4px 8px; border-radius: var(--r-chip); cursor: pointer; }
-.agent-new-choice:hover { background: var(--hover); }
-.agent-new-choice:has(:checked) { background: var(--accent-soft); }
-.agent-new-choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-.agent-new-choice.off { cursor: default; }
-.agent-new-choice.off:hover { background: none; }
-.agent-new-choice.off b { color: var(--sub); font-weight: 500; }
-.agent-new-choice .agent-new-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
-.agent-new-choice b { font-weight: 500; white-space: nowrap; }
-.agent-new-choice small { min-width: 0; color: var(--sub); font-size: var(--fs-meta); overflow-wrap: anywhere; }
-.agent-new-check { flex: none; color: var(--accent-ink); }
-.agent-new-field { display: grid; gap: 4px; }
-.agent-new-empty { margin: 0; }
-
 /* 쓸 수 있는 AI가 없을 때의 안내: 창 맨 위(신호등·목록 접기 단추 자리)에 깔지 않고, 대화 칸 오른쪽 위에 떠 있는 작은 알림으로 둡니다. */
 .main.home { position: relative; }
 .home-ai-need { position: absolute; top: calc(var(--tab-h) + 10px); right: 14px; z-index: 5; max-width: min(520px, calc(100% - 28px)); padding: 5px 6px 5px 12px; border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); box-shadow: var(--shadow-menu); animation: menu-in var(--dur-fast) var(--ease-out); }
@@ -398,11 +371,9 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-skeleton-row:nth-child(2) b { width: 64%; } .solo-skeleton-row:nth-child(3) b { width: 90%; } .solo-skeleton-row:nth-child(4) b { width: 56%; } .solo-skeleton-row:nth-child(5) b { width: 74%; }
 .solo-skeleton-row:nth-child(2) em { width: 30%; } .solo-skeleton-row:nth-child(4) em { width: 44%; }
 
-/* 새 대화 창 아래의 보조 동작(지난 대화 가져오기·최근 폴더에서 빼기): 글자 단추 한 줄 */
-.agent-new-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -4px 0 0 -8px; }
-.agent-new-more .btn.text { display: inline-flex; align-items: center; gap: 6px; }
 /* 지난 대화 가져오기 창: 대화 한 줄(이름 · 폴더·시각, 끝에 할 일). 줄마다 상자를 두르지 않고 누를 수 있는 목록 줄로 둡니다. */
 .agent-import { display: grid; gap: 12px; }
+.agent-import-find { flex: none; }
 .agent-import-list { display: grid; gap: 2px; max-height: min(50vh, 380px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
 .agent-import-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 10px; border-radius: var(--r-chip); text-align: left; }
 .agent-import-row:hover:not(:disabled) { background: var(--hover); }

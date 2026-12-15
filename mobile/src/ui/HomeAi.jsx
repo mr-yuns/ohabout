@@ -443,7 +443,7 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
     <>
       <IconButton icon="Compose" label={t('home.board.newTask')} onClick={begin} />
       <Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')}>
-        {/* Mac 새 작업 창과 같은 차례: 에이전트(대화형으로 쓰기 목록) → 모델 → 작업 폴더, 맨 위에 맡길 일(폰은 첫 요청을 함께 보내요) */}
+        {/* Mac 새 작업 시작 화면과 같은 항목: 에이전트(대화형으로 쓰기 목록) → 모델 → 작업 폴더, 맨 위에 맡길 일(폰은 첫 요청을 함께 보내요) */}
         <label className="task-field task-request"><span>{t('mobile.aiHome.request')}</span><AutoTextarea ref={listRef} rows={3} readOnly={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('mobile.aiHome.requestPh', { label })} aria-label={t('mobile.aiHome.request')} /></label>
         <div className="task-options">
           {available.length ? (

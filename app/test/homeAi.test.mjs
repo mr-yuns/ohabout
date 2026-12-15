@@ -1,20 +1,15 @@
 // 홈: 새 세션의 처음 플랫폼과 세션 목록의 탭 기억
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIST_W_KEY, forgetListWidth, newSessionAi, readHomeTab, readLastAi, writeHomeTab, writeLastAi } from '../src/lib/homeAi.js';
+import { LIST_W_KEY, forgetListWidth, isLastAiStorageKey, readHomeTab, writeHomeTab } from '../src/lib/homeAi.js';
 import { readFileSync } from 'node:fs';
 
-test('새 세션의 처음 플랫폼: 기본 AI → 마지막으로 고른 것 → 쓸 수 있는 것', () => {
-  assert.equal(newSessionAi({ last: 'codex', defaultAi: 'claude' }), 'claude');
-  assert.equal(newSessionAi({ last: 'codex', defaultAi: 'claude', usable: k => k !== 'claude' }), 'codex');
-  assert.equal(newSessionAi({ last: 'codex', defaultAi: 'claude', usable: (k) => k !== 'codex' }), 'claude');
-  assert.equal(newSessionAi({ last: '', defaultAi: 'none', usable: (k) => k === 'codex' }), 'codex');
-  const box = new Map();
-  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
-  assert.equal(readLastAi(storage), '');
-  writeLastAi('codex', storage);
-  writeLastAi('none', storage);
-  assert.equal(readLastAi(storage), 'codex');
+test('예전 마지막 플랫폼 기억은 더 쓰지 않고 로그아웃 정리 대상으로만 남김', () => {
+  assert.ok(isLastAiStorageKey('home:lastAi'));
+  assert.ok(isLastAiStorageKey('home:lastAi:https://a:1'));
+  assert.ok(!isLastAiStorageKey('home:tab'));
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(home, /LastAi|lastAiScope/);
 });
 
 test('세션 목록의 탭 기억: 전체·Claude·Codex, 처음과 모르는 값은 전체', () => {

@@ -47,7 +47,7 @@ export default function AgentImport({ ai, home = '', onClose, onOpen, onToast })
     <Modal title={t('agent.import.title')} desc={t('agent.import.desc', { name })} icon={<AgentIcon icon={agentIconOf(ai)} label={name} tile size={18} />} onClose={onClose} containFocus>
       <div className="agent-import">
         {total > FIND_AT && (
-          <label className="solo-search agent-new-find">
+          <label className="solo-search agent-import-find">
             <Icon.Search size={14} />
             <input className="input" value={query} placeholder={t('agent.import.find')} aria-label={t('agent.import.find')} onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape' && query && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.stopPropagation(); setQuery(''); } }} />
