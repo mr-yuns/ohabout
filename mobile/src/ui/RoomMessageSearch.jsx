@@ -13,19 +13,21 @@ const inaccessible = (error) => [401, 403, 404].includes(error?.status)
   || ['not_member', 'private_room', 'session_changed'].includes(error?.code);
 
 // 찾은 글자 강조(Mac 과 같은 --found-bg): 검색어를 대소문자 구분 없이 <mark> 로
+// '@김하늘' 이 '@' 뒤에서 줄이 바뀌지 않게 '@' 와 이름 사이에 줄 안 바꿈 표시(U+2060)를 넣어요. 찾기 맞춤은 원문으로 하고 보이는 조각에만(r5)
+const glueAt = (part) => part.replace(/@(?=\S)/g, '@\u2060');
 export function markHits(text, query) {
   const q = String(query || '').trim();
   const s = String(text ?? '');
-  if (!q) return s;
+  if (!q) return glueAt(s);
   const out = [];
   const low = s.toLowerCase(); const ql = q.toLowerCase();
   let at = 0;
   for (let i = low.indexOf(ql); i >= 0; i = low.indexOf(ql, at)) {
-    if (i > at) out.push(s.slice(at, i));
-    out.push(<mark key={i} className="found">{s.slice(i, i + q.length)}</mark>);
+    if (i > at) out.push(glueAt(s.slice(at, i)));
+    out.push(<mark key={i} className="found">{glueAt(s.slice(i, i + q.length))}</mark>);
     at = i + q.length;
   }
-  if (at < s.length) out.push(s.slice(at));
+  if (at < s.length) out.push(glueAt(s.slice(at)));
   return out;
 }
 

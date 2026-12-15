@@ -40,8 +40,11 @@
 /* AI 글의 이름 뒤 회색 플랫폼 이름("Claude ·"), Mac .msg-role 과 같음. 보라 'AI' 꼬리표는 두지 않아요(최종 검토 취향 5). */
 .room-screen .msg-role { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sub); font-size: var(--fs-sm); }
 .room-screen .msg-role::after { content: '·'; margin-left: 6px; opacity: .7; }
-.room-screen .msg-role.msg-platform { display: inline-flex; align-items: center; gap: 4px; } /* 플랫폼은 늘 아이콘 + 이름 */
-.room-screen .msg-platform > .agent-icon { flex: none; display: inline-flex; }
+.room-screen .msg-role.msg-platform { display: inline-flex; align-items: baseline; gap: 4px; } /* 플랫폼은 늘 아이콘 + 이름 */
+/* 아이콘만 줄 가운데, 이름 글은 옆 이름·시각과 같은 글자 바닥선: 묶음 전체를 가운데 맞추면 아이콘 바닥이 바닥선이 되어 'Codex'가 4 위로 떴어요.
+   '·' 앞 간격은 다른 꼬리표(글 뒤 6)와 같게(사이 4 + 2) — 'Codex  · 오전' 처럼 앞만 넓었어요(점검 R5) */
+.room-screen .msg-platform > .agent-icon { flex: none; display: inline-flex; align-self: center; }
+.room-screen .msg-role.msg-platform::after { margin-left: 2px; }
 .room-screen .msg-platform > span:not(.agent-icon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .room-screen .msg-body { max-width: none; font-size: var(--fs-base); line-height: var(--lh-body); overflow-wrap: anywhere; }

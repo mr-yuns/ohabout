@@ -744,6 +744,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 /* 알림 줄(토스트): 모양·움직임은 Mac 과 같은 @app/ui/toast.css. 자리는 가운데 위, 머리줄 바로 아래(뒤로 단추·찾기 칸·[취소]를 덮지 않게, 점검 PX-004).
    앱 맨 위 안내 띠가 보이면 그 아래로 내려가요(--note-h). 시트(.sheet-back 30) 위에 떠요. */
 :root { --toast-top: calc(var(--top) + var(--note-h) + var(--bar-row) + var(--sp-2)); --toast-z: 45; }
+/* 채널 화면은 머리줄이 두 줄(이름·구성원)짜리 떠 있는 알약이라 한 줄 막대(--bar-row)보다 아래로 내려와요:
+   알림 줄이 알약 아래쪽과 겹쳐 '구성원 4명 · 4단계' 글을 반쯤 덮었어요(r5). 두 줄 막대 + 알약 아래 4 + 간격 8 */
+:root:has(.layer.top .room-screen) { --toast-top: calc(var(--top) + var(--note-h) + var(--bar-row) + 32px); }
 .toast { max-width: calc(100% - 1.5rem - var(--left) - var(--right)); min-height: var(--tap); font-size: var(--fs-body); overflow-wrap: anywhere; }
 
 .viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); animation: viewer-in .25s var(--ease) both; }
