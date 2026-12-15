@@ -15,6 +15,7 @@ import { markAdding } from './addAccount.js';
 import { OrgHomeForm } from './OrgHome.jsx';
 import { MacRowValue } from './SetupMac.jsx';
 import { handoffPlace } from '@app/lib/accountDeletion.js';
+import { companiesOf } from '@app/lib/org.js';
 import { useMacs } from './AiParts.jsx';
 import { RELEASES } from './SettingsApp.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
@@ -372,7 +373,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
   }, [push]);
   // 앱 관리자: Mac 설정 › 사용자 관리 줄처럼 승인 기다리는 사람 수를 줄에 표시(설정 탭을 열 때 한 번 읽음)
   const [waiting, setWaiting] = useState(0);
-  // 회사 관리자: 회사 가입 신청 수는 회사 줄의 배지로(따로 '가입 승인' 줄을 두지 않음)
+  // 회사 관리자: 회사 가입 신청 수도 사용자 관리 줄의 배지로(가입 신청은 사용자 관리 한 곳, D9)
   const [orgWaiting, setOrgWaiting] = useState(0);
   const [accountsKey, setAccountsKey] = useState(0);
   // 앱 관리자: 새 의견·새 신고 수도 줄 배지로(Mac 설정과 같음)
@@ -389,6 +390,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
   useEffect(() => { loadCounts().catch(() => {}); }, [loadCounts]);
   const refresh = async () => { setAccountsKey((n) => n + 1); setState(push?.state || 'off'); await loadCounts(); };
   const company = org && !org.isPublic ? org.domain : '';
+  const orgAdmin = !!company && org?.me?.orgAdmin === true;
   return (
     <Page title={t('settings.title')} onBack={onBack} tab={tab} onPull={refresh}>
       {/* 프로필은 큰 유리 카드 하나, 이 폰의 다른 계정·다른 계정 추가는 그 아래 묶음(글라스 시안 PhoneSettings). 아이콘 칸 색은 아바타 색(t0~t5)이라 강조색을 바꿔도 그대로예요. */}
@@ -414,20 +416,20 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Shield" tone="t5" title={t('composer.consent.heading')} onClick={() => onGo('settings.aiPermissions')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
         {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}
-        {room?.remote ? <NavRow icon="Sparkle" tone="t3" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
+        {room?.remote || user.isAdmin ? <NavRow icon="Sparkle" tone="t3" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
       </Section>
       <Section title={t('mobile.me.security')}>
         <NavRow icon="Lock" tone="t1" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
         <NavRow icon="Phone" tone="t0" title={t('mobile.me.devices')} onClick={() => onGo('settings.devices')} />
         <ReplacementRequests room={room} toast={toast} />
       </Section>
-      <Section title={t('settings.group.admin')}>
-        <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} badge={org?.me?.orgAdmin ? orgWaiting : 0} onClick={() => onGo('org', orgWaiting ? { focus: 'pending' } : undefined)} />
-        {/* 앱 관리자만(Mac 설정의 관리 묶음과 같은 차례): 사용자 관리 · 개선 요청 · 신고 관리 */}
-        {user.isAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} badge={waiting} onClick={() => onGo('settings.users')} /> : null}
+      {company || user.isAdmin ? <Section title={t('settings.group.admin')}>
+        {/* Mac 설정의 관리 묶음과 같은 차례: 회사(회사가 있거나 앱 관리자) · 사용자 관리(앱 관리자·회사 관리자) · 개선 요청 · 신고 관리 */}
+        <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company} onClick={() => onGo('org')} />
+        {user.isAdmin || orgAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} badge={(user.isAdmin ? waiting : 0) + (orgAdmin ? orgWaiting : 0)} onClick={() => onGo('settings.users', waiting || orgWaiting ? { focus: 'pending' } : undefined)} /> : null}
         {user.isAdmin ? <NavRow icon="Chat" tone="t4" title={t('settings.nav.feedback')} badge={newFeedback} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
         {user.isAdmin && user.moderationReports === true ? <NavRow icon="Flag" tone="t5" title={t('settings.nav.moderation')} badge={newReports} onClick={() => onGo('settings.moderation')} /> : null}
-      </Section>
+      </Section> : null}
       {user.userBlocks === true || user.moderationReports === true ? (
         <Section title={t('settings.group.privacy')}>
           {user.userBlocks === true && <NavRow icon="Lock" tone="t5" title={t('settings.nav.blocked')} onClick={() => onGo('settings.blocked')} />}
@@ -647,7 +649,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   );
 }
 
-const PHONE_HANDOFF_PLACE = { users: 'settings.users', org: 'org' };
+const PHONE_HANDOFF_PLACE = { users: 'settings.users' };
 
 function handoffText(t, item) {
   if (item.kind === 'server') return t('account.deletion.handoffServer');
@@ -913,15 +915,39 @@ export function DevicesPage({ room, toast, onBack }) {
  * 설정 › 작업 공간(보기만, 소유자 결정 PR-07): Mac 설정 › 작업 공간의 규칙을 같은 이름으로 보여 줘요. 바꾸기는 Mac 에서만.
  * Mac 이 꺼져 있거나 옛 Mac 이면 까닭 한 줄.
  */
-export function RulesPage({ room, onBack }) {
+export function RulesPage({ room, admin = false, toast, onBack }) {
   const remote = room.remote;
-  if (!remote) return <RulesView onBack={onBack} />;
-  return <RulesLive remote={remote} onBack={onBack} />;
+  // 앱 관리자: 서버 전체 설정인 '질문 조사 때 채널의 최근 메시지 참고 허용'을 맨 아래 관리 묶음에서 바꿔요(Mac 설정 › 작업 공간과 같은 자리)
+  const extra = admin ? <ContextAllowedSection room={room} toast={toast} /> : null;
+  if (!remote) return <RulesView onBack={onBack} extra={extra} />;
+  return <RulesLive remote={remote} onBack={onBack} extra={extra} />;
+}
+
+function ContextAllowedSection({ room, toast }) {
+  const { t } = useT();
+  const [on, setOn] = useState(null);
+  useEffect(() => {
+    room.api('GET', '/api/admin/settings').then((r) => setOn('questionContextAllowed' in (r.settings || {}) ? !!r.settings.questionContextAllowed : null)).catch(() => {});
+  }, [room]);
+  if (on === null) return null;
+  const change = async (v) => {
+    try {
+      const r = await room.api('PATCH', '/api/admin/settings', { questionContextAllowed: v });
+      setOn(!!r.settings?.questionContextAllowed);
+      haptic('ok');
+      toast(v ? t('settings.users.ctxOn') : t('settings.users.ctxOff'));
+    } catch (e) { haptic('bad'); toast(errorText(e), 'bad'); }
+  };
+  return (
+    <Section title={t('settings.rules.adminGroup')} className="rules-admin">
+      <Switch checked={on} label={t('settings.users.context')} hint={t('settings.users.contextDesc')} onChange={change} />
+    </Section>
+  );
 }
 
 // Mac 이 켜져 있는지는 설정 › Mac 연결과 같은 출처(켜진 Mac 목록, useMacs)로 봐요.
 // 목록에는 켜져 있는데 답이 없으면 '꺼져 있다'고 하지 않고 답이 없다고 앱 맨 위 안내 띠로 알리고 ↻ 로 다시 물어요(U-124 와 같은 말).
-function RulesLive({ remote, onBack }) {
+function RulesLive({ remote, onBack, extra = null }) {
   const { t } = useT();
   const { mac } = useMacs(remote);
   const [rules, setRules] = useState(null);
@@ -938,10 +964,10 @@ function RulesLive({ remote, onBack }) {
     return () => { live = false; };
   }, [remote, sid, again, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const pullRules = sid ? async () => { setRules(await remote.rules()); setProblem(null); } : undefined;
-  return <RulesView onBack={onBack} on={!!sid} rules={rules} problem={problem} onRetry={() => { haptic('tap'); setAgain((x) => x + 1); }} onPull={pullRules} />;
+  return <RulesView onBack={onBack} on={!!sid} rules={rules} problem={problem} onRetry={() => { haptic('tap'); setAgain((x) => x + 1); }} onPull={pullRules} extra={extra} />;
 }
 
-function RulesView({ onBack, on = false, rules = null, problem = null, onRetry, onPull }) {
+function RulesView({ onBack, on = false, rules = null, problem = null, onRetry, onPull, extra = null }) {
   const { t } = useT();
   // 다시 읽을 수 있는 실패는 앱 맨 위 안내 띠에 까닭 + ↻(= 다시 읽기), 칸에는 중립 한 줄. 옛 Mac 처럼 다시 읽어도 안 되는 까닭만 칸에 남겨요.
   useScreenFail(on && problem?.retry && !rules ? problem.text : '', onRetry);
@@ -976,81 +1002,29 @@ function RulesView({ onBack, on = false, rules = null, problem = null, onRetry, 
               </Section>
             </>
           )}
+      {extra}
     </Page>
   );
 }
 
-// focus: 'pending' 이면 열자마자 가입 승인 묶음으로 내려가요(설정 › 가입 승인, PR-07)
-export function OrgPage({ room, toast, onBack, focus = '' }) {
+// 설정 › 회사(결정 D9): 회사 전체에 걸리는 설정만(기본 워크스페이스 · 회사 전용 가입). 가입 신청·가입 방식·관리자·숨긴 계정은 설정 › 사용자 관리로.
+// 앱 관리자에게는 서버의 회사 목록(도메인 · 구성원 수)을 보기만으로 보여요. 회사 이름은 따로 없어 도메인이 이름이에요.
+export function OrgPage({ room, user, toast, onBack }) {
   const { t } = useT();
+  const appAdmin = user?.isAdmin === true;
   const [org, setOrg] = useState(null);
-  const [pending, setPending] = useState([]);
-  const focused = useRef(false);
-  useEffect(() => {
-    if (focus !== 'pending' || !org || focused.current) return;
-    focused.current = true;
-    requestAnimationFrame(() => document.querySelector('.org-pending')?.scrollIntoView({ block: 'start' }));
-  }, [focus, org]);
+  const [companies, setCompanies] = useState(null);
   const [problem, setProblem] = useState('');
-  const [handoff, setHandoff] = useState(null); // undefined: 같은 회사 구성원을 고르는 중
-  const [appointing, setAppointing] = useState(false); // 서브 관리자로 지정할 사람을 고르는 중
-  const [appointPick, setAppointPick] = useState(null); // 고른 사람(아래 [지정]으로 확정)
-  const [rejecting, setRejecting] = useState(null); // 가입 신청을 거절할지 묻는 중인 사람
-  const [approvingAll, setApprovingAll] = useState(false); // [모두 승인]을 확인하는 중
-  const [askAuto, setAskAuto] = useState(false); // 가입 방식을 '승인 없이 바로 가입'으로 바꿀지 묻는 중
-  const [hiding, setHiding] = useState(false); // 구성원 목록에서 숨길 사람을 고르는 중
-  const [hidePick, setHidePick] = useState(null); // 고른 사람(아래 [숨기기]로 확정)
   const [homeOpen, setHomeOpen] = useState(false); // 회사 기본 워크스페이스를 바꾸는 시트
   const [askOnly, setAskOnly] = useState(null); // 회사 전용 가입을 켤지(true)·끌지(false) 묻는 중
-  const [scoping, setScoping] = useState(false); // 회사 전용으로 바꿀 사람을 고르는 중
-  const [scopeAsk, setScopeAsk] = useState(null); // { member, on } 회사 전용으로 바꾸거나 다시 열지 묻는 중
   const fetchOrg = useCallback(async () => {
-    const o = await room.api('GET', '/api/org');
+    const [o, u] = await Promise.all([room.api('GET', '/api/org'), appAdmin ? room.api('GET', '/api/admin/users') : null]);
     setOrg(o);
+    if (u) setCompanies(companiesOf(u.users || []));
     setProblem('');
-    if (o.me?.orgAdmin) setPending((await room.api('GET', '/api/org/pending')).users || []);
-  }, [room]);
+  }, [room, appAdmin]);
   const load = useCallback(() => fetchOrg().catch((e) => setProblem(errorText(e))), [fetchOrg]);
-  useEffect(() => {
-    load();
-    const on = (m) => { if (m?.kind === 'org_pending') load(); };
-    room.on('notify', on);
-    return () => room.off('notify', on);
-  }, [room, load]);
-  const decide = async (u, status) => {
-    await room.api('PATCH', `/api/org/users/${u.id}`, { status });
-    haptic('ok');
-    toast(status === 'active' ? t('settings.users.approved', { name: u.name }) : t('settings.users.declined', { name: u.name }));
-    await load();
-  };
-  const setSubAdmin = async (member) => {
-    const sub = member.role !== 'sub';
-    await room.api('PATCH', `/api/org/admins/${member.id}`, { sub });
-    toast(sub ? t('mobile.me.subSet', { name: member.name }) : t('mobile.me.subUnset', { name: member.name }));
-    await load();
-  };
-  const transfer = async (member) => {
-    await room.api('PATCH', `/api/org/admins/main/${member.id}`, {});
-    setHandoff(null);
-    toast(t('settings.org.handedOff', { name: member.name }));
-    await load();
-  };
-  // 가입 방식(대표 회사 관리자만 고름, 서버가 확인). 바로 가입은 가입 때 메일 확인을 하는 서버에서만 고를 수 있어요.
-  const autoOn = org?.settings?.autoApprove === true;
-  const autoAvailable = org?.settings?.autoApproveAvailable === true;
-  const setJoin = async (auto) => {
-    await room.api('PATCH', '/api/org/settings', { autoApprove: auto });
-    haptic('ok');
-    toast(auto ? t('mobile.me.autoOnToast') : t('settings.org.autoOff'));
-    await load();
-  };
-  // 구성원 목록에서 숨기기(회사 관리자·서브 관리자, 같은 회사 계정만. 서버가 확인): 사람 검색·접속 중·워크스페이스 구성원 목록에서만 빠져요.
-  const setHidden = async (member, hidden) => {
-    await room.api('PATCH', `/api/org/users/${member.id}/hidden`, { hidden });
-    haptic('ok');
-    toast(hidden ? t('settings.users.hidden', { name: member.name }) : t('settings.users.shownAgain', { name: member.name }));
-    await load();
-  };
+  useEffect(() => { load(); }, [load]);
   // 회사 기본 워크스페이스·회사 전용 가입(Mac 설정 › 회사와 같은 규칙). 옛 서버는 값이 없어 그리지 않아요.
   // 회사 전용을 켜면 관리자가 아닌 회사 계정이 전체 워크스페이스에서 빠지고 회사 워크스페이스 안에서만 지내요. 기본 워크스페이스가 있어야 켤 수 있어요.
   const home = org?.homeSpace || null;
@@ -1062,186 +1036,52 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
     toast(on ? t('settings.org.companyOnlyOn') : t('settings.org.companyOnlyOff'));
     await load();
   };
-  // 계정마다 전체 워크스페이스에 다시 열거나 회사 전용으로 닫기(회사 관리자·서브 관리자, 앱 관리자 계정은 아님. 서버가 확인).
-  const scopeShown = (org?.members || []).some((member) => 'canScope' in member) && !!home;
-  const limited = (org?.members || []).filter((member) => member.companyOnly);
-  const scopeOthers = (org?.members || []).filter((member) => !member.companyOnly && member.canScope);
-  const setScope = async (member, on) => {
-    await room.api('PATCH', `/api/org/users/${member.id}/scope`, { companyOnly: on });
-    haptic('ok');
-    toast(on ? t('settings.org.scopeClosed', { name: member.name }) : t('settings.org.scopeOpened', { name: member.name }));
-    await load();
-  };
-  // hidden: 관리자가 숨김(다시 보이게 할 수 있음) · selfHidden: 본인이 숨김(본인만 바꿈, '본인이 숨김'으로만 보여 줘요)
-  const hiddenMembers = (org?.members || []).filter((member) => member.hidden || member.selfHidden);
-  // canHide: 서브 관리자는 회사 관리자·앱 관리자 계정을 바꾸지 못해요(서버가 알려 줌, 옛 서버는 값이 없어 모두 바꿀 수 있는 것으로 봐요).
-  const hideable = (org?.members || []).filter((member) => !member.hidden && !member.selfHidden && member.canHide !== false);
-  const candidates = (org?.members || []).filter((member) => member.role !== 'main');
-  const subs = (org?.members || []).filter((member) => member.role === 'sub');
-  const appointable = candidates.filter((member) => member.role !== 'sub');
   const myRole = org?.me?.orgRole === 'main' ? t('mobile.me.roleMain') : org?.me?.orgRole === 'sub' ? t('settings.users.subAdmin') : t('mobile.me.roleMember');
-  const initial = (name) => String(name || '?').trim()[0] || '?';
+  const mine = org && !org.isPublic;
   return (
     <Page title={t('settings.nav.org')} onBack={onBack} onPull={fetchOrg}>
       {problem && !org ? <ErrorState text={problem} onRetry={() => { setProblem(''); return load(); }} /> : null}
       {!org && !problem ? <Skeleton rows={2} kind="rows" /> : null}
-      {org ? (
+      {mine ? (
         <>
           <Section>
-            <InfoRow icon="Building" tone="t2" title={org.isPublic ? t('mobile.me.orgNone') : org.domain}
-              sub={org.isPublic ? t('mobile.me.orgPublic', { domain: org.domain }) : org.members ? t('mobile.me.orgMembers', { n: org.members.length }) : org.admin ? t('mobile.me.orgAdminIs', { name: org.admin.name }) : t('mobile.me.orgAdminNone')} />
+            <InfoRow icon="Building" tone="t2" title={org.domain}
+              sub={org.members ? t('mobile.me.orgMembers', { n: org.members.length }) : org.admin ? t('mobile.me.orgAdminIs', { name: org.admin.name }) : t('mobile.me.orgAdminNone')} />
             <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{t('mobile.me.myRights')}</span></span><span className="nav-value">{myRole}</span></div>
-            {!org.isPublic && !org.me?.canAppoint ? <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{t('settings.org.signup')}</span></span><span className="nav-value">{autoOn ? t('mobile.me.joinAuto') : t('settings.org.orgShort')}</span></div> : null}
           </Section>
-          {org.me?.canAppoint ? (
-            <Section title={t('settings.org.method')} footer={autoAvailable ? (autoOn ? t('mobile.me.joinFooterAuto') : t('mobile.me.joinFooterOrg')) : t('mobile.me.joinFooterNoAuto')}>
-              <Choice name="org-join" checked={!autoOn} label={t('settings.org.orgApproval')} onChange={() => { if (autoOn) setJoin(false).catch((e) => toast(errorText(e), 'bad')); }} />
-              <Choice name="org-join" checked={autoOn} disabled={!autoAvailable} label={t('settings.org.autoJoin')} hint={t('mobile.me.joinAutoHint')} onChange={() => { if (!autoOn) setAskAuto(true); }} />
-            </Section>
-          ) : null}
-          {!org.isPublic && 'homeSpace' in org ? (
+          {'homeSpace' in org ? (
             <Section title={t('settings.org.home')} footer={t('settings.org.homeDesc')}>
               {org.me?.canAppoint
                 ? <NavRow icon="Layers" tone="t2" title={home ? home.name : t('settings.org.homeNone')} value={t('settings.org.homeChange')} onClick={() => setHomeOpen(true)} />
                 : <div className="nav-row info-row kv" data-org-home><span className="nav-text"><span className="nav-title">{home ? home.name : t('settings.org.homeNone')}</span></span></div>}
             </Section>
           ) : null}
-          {!org.isPublic && 'companyOnly' in (org.settings || {}) ? (
+          {'companyOnly' in (org.settings || {}) ? (
             <Section footer={org.me?.canAppoint && !home && !onlyOn ? t('settings.org.companyOnlyNeedHome') : t('settings.org.companyOnlyDesc')}>
               {org.me?.canAppoint
                 ? <Switch checked={onlyOn} disabled={!home && !onlyOn} label={t('settings.org.companyOnly')} onChange={(v) => setAskOnly(v)} />
                 : <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{t('settings.org.companyOnly')}</span></span><span className="nav-value">{onlyOn ? t('settings.org.onShort') : t('settings.org.offShort')}</span></div>}
             </Section>
           ) : null}
-          {org.me?.orgAdmin && scopeShown ? (
-            <Section title={t('settings.org.scopeTitle')} footer={t('settings.org.scopeDesc')}>
-              {limited.map((member) => (
-                <div className="org-person" key={member.id} data-org-scope={member.id}>
-                  <span className="avatar">{initial(member.name)}</span>
-                  <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
-                  {member.canScope ? <button type="button" className="btn sm" onClick={() => setScopeAsk({ member, on: false })}>{t('settings.org.scopeOpen')}</button> : null}
-                </div>
-              ))}
-              {!limited.length ? <p className="section-empty">{t('settings.org.scopeNone')}</p> : null}
-              {scopeOthers.length ? <NavRow icon="Lock" tone="t3" title={t('settings.org.scopeAdd')} chevron={false} onClick={() => setScoping(true)} /> : null}
-            </Section>
-          ) : null}
-          {org.me?.orgAdmin ? (
-            <Section className="org-pending" title={t('settings.org.pending')} footer={autoOn ? t('mobile.me.pendingFooterAuto') : t('mobile.me.pendingFooterOrg')}>
-              {/* [모두 승인](소유자 결정 MX-P02, Mac 과 같게): 줄의 [승인]은 보조, 여러 건이면 목록 위 주 단추 하나 */}
-              {pending.length > 1 ? <div className="org-bulk"><button type="button" className="btn sm primary" onClick={() => setApprovingAll(true)}>{t('ui.approveAll')}</button></div> : null}
-              {pending.length ? pending.map((u) => (
-                <div key={u.id} className="org-person">
-                  <span className="avatar">{initial(u.name)}</span>
-                  <span className="tx"><b>{u.name}{u.title ? ` · ${u.title}` : ''}</b><small>{u.email} · {shortWhen(u.createdAt)}</small></span>
-                  <button type="button" className="btn sm" onClick={() => setRejecting(u)}>{t('ui.reject')}</button>
-                  <Busy className="btn sm" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
-                </div>
-              )) : <p className="section-empty">{t('mobile.me.pendingNone')}</p>}
-            </Section>
-          ) : null}
-          {org.me?.orgRole === 'main' && Array.isArray(org.admins) && org.admins.some((admin) => admin.role === 'main') ? (
-            <Section title={t('mobile.me.mainTitle')} footer={t('mobile.me.mainFooter')}>
-              {org.admins.filter((admin) => admin.role === 'main').map((admin) => (
-                <div className="org-person" key={admin.id}>
-                  <span className="avatar">{initial(admin.name)}</span>
-                  <span className="tx"><b>{t('mobile.me.mainMe', { name: admin.name })}</b><small>{admin.email}</small></span>
-                </div>
-              ))}
-              {candidates.length ? <NavRow title={t('mobile.me.handoffAction')} onClick={() => setHandoff(undefined)} /> : null}
-            </Section>
-          ) : null}
-          {org.me?.canAppoint && (subs.length || appointable.length) ? (
-            <Section title={t('settings.users.subAdmin')}>
-              {subs.map((member) => (
-                <div className="org-person" key={member.id}>
-                  <span className="avatar">{initial(member.name)}</span>
-                  <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
-                  <Busy className="btn sm" onClick={() => setSubAdmin(member)} onError={(error) => toast(errorText(error), 'bad')}>{t('mobile.me.subRevoke')}</Busy>
-                </div>
-              ))}
-              {appointable.length ? <NavRow icon="PersonAdd" tone="t0" title={t('mobile.me.subPick')} chevron={false} onClick={() => { setAppointPick(null); setAppointing(true); }} /> : null}
-            </Section>
-          ) : null}
-          {org.me?.orgAdmin && Array.isArray(org.members) ? (
-            <Section title={t('settings.org.hiddenTitle')} footer={t('settings.org.hiddenDesc')}>
-              {hiddenMembers.map((member) => (
-                <div className="org-person" key={member.id}>
-                  <span className="avatar">{initial(member.name)}</span>
-                  <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
-                  {member.hidden && member.canHide !== false
-                    ? <Busy className="btn sm" onClick={() => setHidden(member, false)} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.showAgain')}</Busy>
-                    : !member.hidden ? <span className="nav-value">{t('settings.users.selfHiddenTag')}</span> : null}
-                </div>
-              ))}
-              {hideable.length ? <NavRow icon="Eye" tone="t3" title={t('mobile.me.hiddenPick')} chevron={false} onClick={() => { setHidePick(null); setHiding(true); }} /> : null}
-            </Section>
-          ) : null}
-          <Sheet open={org.me?.canAppoint && handoff !== null} title={t('mobile.me.handoffTitle')} onClose={() => setHandoff(null)}>
-            {handoff ? <>
-              <p className="sheet-note">{t('mobile.me.handoffAsk', { name: handoff.name })}</p>
-              <div className="sheet-actions">
-                <button type="button" className="btn text lg" onClick={() => { haptic('tap'); setHandoff(null); }}>{t('common.cancel')}</button>
-                <Busy className="btn lg danger-solid" onClick={() => transfer(handoff)} onError={(error) => toast(errorText(error), 'bad')}>{t('mobile.me.handoffAction')}</Busy>
-              </div>
-            </> : candidates.map((member) => <button key={member.id} type="button" className="sheet-item" onClick={() => setHandoff(member)}>{member.name} · {member.email}</button>)}
-          </Sheet>
-          <Sheet open={appointing} title={t('mobile.me.subPick')} onClose={() => setAppointing(false)}>
-            {appointable.map((member) => (
-              <button key={member.id} type="button" role="radio" aria-checked={appointPick?.id === member.id} className="sheet-item" onClick={() => { haptic('select'); setAppointPick(member); }}>
-                <span className="note-text"><span className="note-title">{member.name}</span><span className="note-sub">{member.email}</span></span>
-                {appointPick?.id === member.id ? <Icon.Check size={20} /> : null}
-              </button>
-            ))}
-            <div className="sheet-actions one"><Busy className="btn lg primary" disabled={!appointPick} onClick={async () => { await setSubAdmin(appointPick); setAppointing(false); setAppointPick(null); }} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.assign')}</Busy></div>
-          </Sheet>
-          <Sheet open={hiding} title={t('settings.users.hideFromList')} onClose={() => setHiding(false)}>
-            {hideable.map((member) => (
-              <button key={member.id} type="button" role="radio" aria-checked={hidePick?.id === member.id} className="sheet-item" onClick={() => { haptic('select'); setHidePick(member); }}>
-                <span className="note-text"><span className="note-title">{member.name}</span><span className="note-sub">{member.email}</span></span>
-                {hidePick?.id === member.id ? <Icon.Check size={20} /> : null}
-              </button>
-            ))}
-            <p className="sheet-note">{t('mobile.me.hideNote')}</p>
-            <div className="sheet-actions one"><Busy className="btn lg primary" disabled={!hidePick} onClick={async () => { await setHidden(hidePick, true); setHiding(false); setHidePick(null); }} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.hide')}</Busy></div>
-          </Sheet>
           <Sheet open={homeOpen} title={t('settings.org.homeTitle')} onClose={() => setHomeOpen(false)}>
             {homeOpen ? <OrgHomeForm room={room} org={org} toast={toast} onDone={async () => { setHomeOpen(false); await load(); }} /> : null}
           </Sheet>
           <ConfirmSheet open={askOnly !== null} title={askOnly ? t('settings.org.askCompanyOnly', { n: willLimit }) : t('settings.org.askCompanyOnlyOff')} onClose={() => setAskOnly(null)}
             danger={false} confirm={t('account.login.apply')} onConfirm={async () => { await setOnly(askOnly); setAskOnly(null); }} onError={(e) => toast(errorText(e), 'bad')} />
-          <Sheet open={scoping} title={t('settings.org.scopeAdd')} onClose={() => setScoping(false)}>
-            {scopeOthers.map((member) => (
-              <button key={member.id} type="button" className="sheet-item" onClick={() => { setScoping(false); setScopeAsk({ member, on: true }); }}>
-                <span className="note-text"><span className="note-title">{member.name}</span><span className="note-sub">{member.email}</span></span>
-              </button>
-            ))}
-          </Sheet>
-          <ConfirmSheet open={!!scopeAsk} title={scopeAsk ? (scopeAsk.on ? t('settings.org.askScopeClose', { name: scopeAsk.member.name }) : t('settings.org.askScopeOpen', { name: scopeAsk.member.name })) : ''} onClose={() => setScopeAsk(null)}
-            danger={false} confirm={scopeAsk?.on ? t('settings.org.scopeMake') : t('settings.org.scopeOpen')}
-            onConfirm={async () => { const a = scopeAsk; await setScope(a.member, a.on); setScopeAsk(null); }} onError={(e) => toast(errorText(e), 'bad')} />
-          <ConfirmSheet open={askAuto} title={t('mobile.me.askAutoTitle')} onClose={() => setAskAuto(false)} note={t('mobile.me.askAutoNote')}
-            danger={false} confirm={t('account.login.apply')} onConfirm={async () => { await setJoin(true); setAskAuto(false); }} onError={(e) => toast(errorText(e), 'bad')} />
-          <ConfirmSheet open={approvingAll} title={t('ui.approveAllAsk', { n: pending.length })} onClose={() => setApprovingAll(false)}
-            danger={false} confirm={t('ui.approveAll')} onConfirm={async () => {
-                // 중간에 실패해도 앞서 승인한 수를 알리고 목록을 다시 읽어요(목록 읽기 실패만 onError 가 알림)
-                let n = 0;
-                let err = null;
-                try { for (const u of pending) { await room.api('PATCH', `/api/org/users/${u.id}`, { status: 'active' }); n += 1; } } catch (e) { err = e; }
-                setApprovingAll(false);
-                await load();
-                if (err) toast(n ? t('ui.approvePartial', { n, failed: pending.length - n }) : errorText(err), 'bad');
-                else { haptic('ok'); toast(t('ui.approvedN', { n })); }
-              }} onError={(e) => toast(errorText(e), 'bad')} />
-          <ConfirmSheet open={!!rejecting} title={rejecting ? t('mobile.me.rejectAsk', { name: rejecting.name }) : ''} onClose={() => setRejecting(null)} note={t('mobile.me.rejectNote')}
-            confirm={t('ui.reject')} onConfirm={async () => { const u = rejecting; await decide(u, 'rejected'); setRejecting(null); }} onError={(e) => toast(errorText(e), 'bad')} />
         </>
+      ) : org && !appAdmin ? <Section><InfoRow icon="Building" tone="t2" title={t('mobile.me.orgNone')} sub={t('mobile.me.orgPublic', { domain: org.domain })} /></Section> : null}
+      {/* 앱 관리자: 회사 목록(보기만). 한 줄에 도메인과 구성원 수 */}
+      {appAdmin && companies ? (
+        <Section title={t('settings.org.companies')} className="org-companies">
+          {companies.length ? companies.map((c) => (
+            <div key={c.domain} className="nav-row info-row kv" data-company={c.domain}><span className="nav-text"><span className="nav-title">{c.domain}</span></span><span className="nav-value">{t('mobile.me.orgMembers', { n: c.members })}</span></div>
+          )) : <p className="section-empty">{t('settings.org.noCompanies')}</p>}
+        </Section>
       ) : null}
     </Page>
   );
 }
 
-// 눌러도 가지 않는 설명 줄(아이콘 칸 + 두 줄). 설정 묶음 안에서 NavRow 와 같은 모양이에요.
 function InfoRow({ icon, tone = 'accent', title, sub }) {
   const Glyph = Icon[icon];
   return (

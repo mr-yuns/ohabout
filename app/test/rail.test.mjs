@@ -164,7 +164,6 @@ test('막대 단추 메뉴(현재 접속자·내 계정 등)는 단추 오른쪽
   // 막대의 작은 창은 모두 같은 모양(유리 면 .rpop, shell.css)
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} label="계정 메뉴" className="rpop">/);
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} reflow=\{[^\n]+\} label="현재 접속자" className="rpop">/);
-  assert.match(rail, /<Menu anchor=\{anchor\} side="right" up keyNav onClose=\{\(\) => setAnchor\(null\)\} width=\{300\} reflow=\{[^\n]+\} label="가입 신청 목록" className="rpop">/);
   assert.match(read('src/components/SpaceSwitcher.jsx'), /<Menu anchor=\{anchor\} onClose=\{close\} width=\{280\}>/);
   assert.doesNotMatch(read('src/components/SpaceSwitcher.jsx'), /side="right"/);
 });

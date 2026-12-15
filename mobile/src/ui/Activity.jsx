@@ -142,7 +142,7 @@ export default function Activity({ c, active = true, onBack = null }) {
         {/* 빈 화면은 다른 탭과 같은 한 모양(원 아이콘 · 제목 · 설명, parts.jsx 의 Empty). 예전에는 테두리 상자 안 초록 ✓ 라 모양이 달랐음 */}
         {/* 관리 묶음이 함께 있으면 큰 빈 화면 대신 그 자리 한 줄만(빈 화면이 묶음을 밀어내지 않게) */}
         {!hasWork && (unreadOnly || (!turnLoading && !turnError)) && !disconnected ? <div aria-live="polite">{admin ? <p className="sec-empty activity-none">{t('alerts.list.emptyTitle')}</p> : <Empty icon="CheckAll" title={t('alerts.list.emptyTitle')}>{t('mobile.activity.emptyHint')}</Empty>}</div> : null}
-        {admin ? <Section title={t('mobile.activity.manage')} className="activity-manage"><NavRow icon="Building" tone="t2" title={t('mobile.activity.org')} sub={t('mobile.activity.orgSub')} onClick={() => c.go('org')} /></Section> : null}
+        {admin ? <Section title={t('mobile.activity.manage')} className="activity-manage"><NavRow icon="People" tone="t0" title={t('settings.nav.users')} sub={t('mobile.activity.usersSub')} onClick={() => c.go('settings.users')} /></Section> : null}
         {!unreadOnly ? <TurnEntry decisions={decisions.length} questions={questions.length} onOpen={(kind) => c.go(kind === 'question' ? 'questions' : 'decisions')} /> : null}
       </div>
       <Sheet open={filtering} onClose={() => setFiltering(false)} title={t('alerts.bell.filter')}>

@@ -73,8 +73,8 @@ export const ROUTES = {
     />
   ),
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,
-  org: (p, c) => <OrgPage room={c.room} toast={c.toast} onBack={c.back} focus={p.focus || ''} />,
-  'settings.rules': (p, c) => <RulesPage room={c.room} onBack={c.back} />,
+  org: (p, c) => <OrgPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} />,
+  'settings.rules': (p, c) => <RulesPage room={c.room} admin={c.user?.isAdmin === true} toast={c.toast} onBack={c.back} />,
   // Mac 연결 안내(흐름 2.9): 설정 › 봇과 에이전트 · 에이전트 탭의 'Mac 없음' 빈 화면에서 들어와요
   'settings.mac': (p, c) => <MacGuidePage room={c.room} user={c.user} onBack={c.back} />,
   'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
@@ -93,7 +93,7 @@ export const ROUTES = {
   'settings.whatsNew': (p, c) => <WhatsNewPage onBack={c.back} />,
   'settings.feedback': (p, c) => <FeedbackPage room={c.room} toast={c.toast} onBack={c.back} />,
   // 앱 관리자 화면(Mac 설정 › 관리 묶음): 사용자 관리 · 개선 요청 · 신고 관리. 관리자가 아니면 서버가 거절하고, 줄도 보이지 않아요.
-  'settings.users': (p, c) => <UsersAdminPage room={c.room} me={c.user} toast={c.toast} onBack={c.back} onProfile={(person) => c.go('profile', { userId: person.id, person })} />,
+  'settings.users': (p, c) => <UsersAdminPage room={c.room} me={c.user} toast={c.toast} onBack={c.back} focus={p.focus || ''} onProfile={(person) => c.go('profile', { userId: person.id, person })} />,
   'settings.feedbackAdmin': (p, c) => <FeedbackAdminPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.moderation': (p, c) => <ModerationPage room={c.room} onBack={c.back} />,
   'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,

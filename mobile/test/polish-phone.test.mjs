@@ -91,7 +91,7 @@ test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 �
   const me = read('src/ui/Me.jsx');
   // 봇과 에이전트 묶음 맨 위는 Mac 연결(흐름 2.9: Mac 이 없어도 늘 보임), 그다음 내 봇
   assert.match(me, /<Section title=\{t\('settings\.group\.agents'\)\}>\s*<NavRow icon="Laptop"[^\n]*onGo\('settings\.mac'\)\} \/>\s*<NavRow icon="Bot"/);
-  assert.match(me, /<Section title=\{t\('settings\.group\.admin'\)\}>\s*<NavRow icon="Building"/);
+  assert.match(me, /\{company \|\| user\.isAdmin \? <Section title=\{t\('settings\.group\.admin'\)\}>\s*\{\/\*[^\n]*\*\/\}\s*<NavRow icon="Building"/);
   assert.doesNotMatch(me, /<Empty /);
   const rb = read('src/ui/ReportsBlocks.jsx');
   assert.doesNotMatch(rb, /<Empty /);
@@ -211,20 +211,25 @@ test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 �
   assert.match(src, /readAgent: \(r\) => c\.room\.remote\?\.solo\?\.read\(r\.key\)/);
 });
 
-test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인(관리자만, 회사 줄의 숫자 배지 → 회사 화면의 가입 승인 묶음으로)', () => {
+test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 신청(사용자 관리 줄의 숫자 배지 → 사용자 관리의 가입 신청 묶음으로, D9)', () => {
   const me = read('src/ui/Me.jsx');
-  assert.match(me, /room\?\.remote \? <NavRow icon="Sparkle" tone="t3" title=\{t\('settings\.nav\.rules'\)\} onClick=\{\(\) => onGo\('settings\.rules'\)\} \/>/);
-  // U-076: 가입 승인 줄은 따로 두지 않고 회사 줄 배지로(Mac 과 같은 입구 하나)
+  assert.match(me, /room\?\.remote \|\| user\.isAdmin \? <NavRow icon="Sparkle" tone="t3" title=\{t\('settings\.nav\.rules'\)\} onClick=\{\(\) => onGo\('settings\.rules'\)\} \/>/);
+  // U-076: 가입 승인 줄은 따로 두지 않고 사용자 관리 줄 배지로(Mac 과 같은 입구 하나)
   assert.doesNotMatch(me, /title=\{t\('nav\.rail\.approvals'\)\}/);
-  assert.match(me, /badge=\{org\?\.me\?\.orgAdmin \? orgWaiting : 0\} onClick=\{\(\) => onGo\('org', orgWaiting \? \{ focus: 'pending' \} : undefined\)\}/);
+  assert.match(me, /badge=\{\(user\.isAdmin \? waiting : 0\) \+ \(orgAdmin \? orgWaiting : 0\)\} onClick=\{\(\) => onGo\('settings\.users', waiting \|\| orgWaiting \? \{ focus: 'pending' \} : undefined\)\}/);
   assert.match(me, /export function RulesPage\(/);
   // Mac 켜짐은 설정 › Mac 연결과 같은 출처(useMacs), 목록엔 켜져 있는데 답이 없으면 안내 띠 + ↻(점검 P59, 2026-12-15 화면 안 [다시 시도] 대신)
-  assert.match(me, /function RulesLive\(\{ remote, onBack \}\) \{\n  const \{ t \} = useT\(\);\n  const \{ mac \} = useMacs\(remote\);/);
+  assert.match(me, /function RulesLive\(\{ remote, onBack, extra = null \}\) \{\n  const \{ t \} = useT\(\);\n  const \{ mac \} = useMacs\(remote\);/);
   assert.match(me, /e\?\.code === 'offline' \|\| e\?\.code === 'timeout' \? \{ text: t\('mobile\.me\.rulesMacNoAnswer'\), retry: true \}/);
   assert.match(me, /useScreenFail\(on && problem\?\.retry && !rules \? problem\.text : '', onRetry\);/);
   assert.match(me, /problem\.retry \? <p className="section-empty">\{t\('mobile\.parts\.loadFailed'\)\}<\/p> : <ErrorLine className="section-empty" text=\{problem\.text\} \/>/, '다시 할 수 없는 까닭(옛 Mac 등)은 글만');
-  assert.match(me, /<Section className="org-pending"/);
-  assert.match(read('src/ui/routes.jsx'), /'settings\.rules': \(p, c\) => <RulesPage room=\{c\.room\} onBack=\{c\.back\} \/>/);
+  assert.match(read('src/ui/OrgAdmin.jsx'), /<Section className="ua-group ua-requests"/);
+  assert.match(read('src/ui/OrgAdmin.jsx'), /document\.querySelector\('\.ua-requests'\)\?\.scrollIntoView/);
+  assert.match(read('src/ui/routes.jsx'), /'settings\.rules': \(p, c\) => <RulesPage room=\{c\.room\} admin=\{c\.user\?\.isAdmin === true\} toast=\{c\.toast\} onBack=\{c\.back\} \/>/);
+  // 질문 조사 때 채널 최근 메시지 참고 허용(앱 관리자)은 작업 공간 규칙의 관리 묶음에서(Mac 설정 › 작업 공간과 같은 자리)
+  assert.match(me, /function ContextAllowedSection\(/);
+  assert.match(me, /room\.api\('PATCH', '\/api\/admin\/settings', \{ questionContextAllowed: v \}\)/);
+  assert.doesNotMatch(read('src/ui/OrgAdmin.jsx'), /questionContextAllowed/);
   assert.match(read('src/bridge/remote.js'), /rules\(\) \{\n    return this\.request\('rules'\);/);
   assert.match(read('../app/electron/remoteAi.mjs'), /export const REMOTE_OPS = \['info', 'limits', 'rules',/);
 });

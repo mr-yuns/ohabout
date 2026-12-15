@@ -386,13 +386,12 @@
 }
 .menu .presence { border-color: transparent; box-shadow: 0 0 0 2px var(--surface); }
 
-/* 왼쪽 막대의 작은 창(활동·가입 승인·접속 중인 사람·내 계정) */
+/* 왼쪽 막대의 작은 창(접속 중인 사람·내 계정) */
 .rpop-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 4px; font-size: var(--fs-caption); font-weight: 500; color: var(--sub); }
 .rpop-head > span { margin-left: auto; font-weight: 400; }
 .rpop .prow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-radius: var(--r-ctl); transition: background var(--dur-fast); }
 .rpop .prow:hover { background: var(--hover); }
 .rpop .prow .avatar { width: 28px; height: 28px; font-size: var(--fs-meta); }
-.rpop .prow .btn.sm { padding: 0 12px; }
 /* 내 메뉴 맨 위 이름 줄 = 내 프로필 단추(U-023) */
 .rpop .prow-btn { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .rpop .prow-btn:focus-visible { background: var(--hover); outline: none; }
@@ -401,10 +400,6 @@
 .prow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
 .prow-text b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow-text small { font-size: var(--fs-caption); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prow-done { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--sub); }
-.prow-done.ok { color: var(--ok-ink); }
-.prow-note { flex: none; font-size: var(--fs-caption); color: var(--sub); }
-.rpop-error { color: var(--danger-ink); }
 .rpop .menu-item.two-line { min-height: 44px; }
 .rpop .menu-item.two-line .mi-icon { width: 28px; }
 .rpop .menu-item.two-line .mi-icon .avatar { width: 28px; height: 28px; font-size: var(--fs-meta); margin: 0; }
@@ -588,7 +583,6 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .solo-foot-row > .solo-list-foot { flex: none; padding: 0 0 0 10px; white-space: nowrap; } /* '작업 18개'는 짧아 늘 다 보이고 */
 .solo-foot-row > .agent-limits { flex: 1 1 auto; min-width: 0; margin: 0; } /* 한도 쪽이 남는 폭을 쓰고 줄어들면 플랫폼 글자가 말줄임 */
 .solo-foot-row:not(:has(.agent-limits)):has(> .grow) { display: none; }
-.rpop-bulk { display: flex; justify-content: flex-end; padding: 0 8px 4px; }
 /* 끊긴 동안 줄을 세우는 보내기(MX-010): 강조색 대신 보조색 + 시계 */
 .send.ready.queued { background: var(--chip); border-color: var(--line); color: var(--ink-2); }
 

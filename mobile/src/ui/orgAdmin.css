@@ -16,7 +16,6 @@
 .ua-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .ua-tx small { font-size: var(--fs-sm2); color: var(--sub); overflow-wrap: anywhere; }
 .ua-tx .ua-org { color: var(--muted); }
-.ua-more { flex: none; color: var(--muted); }
 .ua-acts { display: flex; justify-content: flex-end; gap: 8px; padding: 0 16px 12px 64px; }
 .ua-note { margin: 0; padding: 0 16px 12px 64px; color: var(--sub); font-size: var(--fs-md); }
 .ua-note.sheet-note { padding: 8px 0; }

@@ -81,21 +81,13 @@ test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대�
   assert.match(read('src/dialogs/SearchPalette.jsx'), /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{26\} \/>/);
 });
 
-test('가입 승인 창: 기다리는 사람을 그 자리에서 승인·거절(설정과 같은 요청), 거절과 회사 관리자 후보 승인은 한 번 물음', () => {
+test('가입 신청 단추: 떠 있는 승인 창 없이 설정 › 사용자 관리(가입 신청을 다루는 한 곳, D9)로 바로 가요', () => {
   const rail = read('src/components/Rail.jsx');
-  const fn = rail.slice(rail.indexOf('function ApprovalButton'), rail.indexOf('function OnlineButton'));
-  assert.match(fn, /window\.room\.api\('GET', '\/api\/admin\/users'\)/);
-  assert.match(fn, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
-  assert.match(fn, /window\.room\.orgReview\(u\.id, status === 'active' \? 'active' : 'rejected'\)/);
-  assert.match(fn, /window\.room\.api\('POST', `\/api\/admin\/users\/\$\{u\.id\}`, \{ status: status === 'active' \? 'active' : 'disabled' \}\)/);
-  assert.match(fn, /setAsk\(\{ u, status: 'reject', title: '\{name\} 님의 가입 신청을 거절할까요\?' \}\)/);
-  assert.match(fn, /u\.orgAdminCandidate\n\s+\? <button[^\n]+setAsk\(\{ u, status: 'active'/);
-  assert.match(fn, /<Confirm title=\{ask\.title\}/);
-  assert.match(fn, /onChanged\?\.\(\);/); // 막대 배지 수를 다시 읽음
-  assert.match(read('src/App.jsx'), /onPendingChanged=\{\(\) => \{ loadRooms\(\)\.catch\(\(\) => \{\}\); loadOrg\(\); \}\}/);
-  // 관리 화면으로 가는 줄은 그대로
-  assert.match(fn, /onClick=\{\(\) => open\(onPending\)\}>사용자 관리 열기/);
-  assert.match(fn, /onClick=\{\(\) => open\(onOrg\)\}>회사 설정 열기/);
+  const fn = rail.slice(rail.indexOf('function ApprovalButton'), rail.indexOf('\n}\n', rail.indexOf('function ApprovalButton')));
+  assert.match(fn, /onClick=\{\(\) => onPending\?\.\(\)\}/);
+  assert.doesNotMatch(fn, /<Menu|orgReview|\/api\/org\/pending|\/api\/admin\/users|<Confirm/);
+  assert.doesNotMatch(read('src/App.jsx'), /onPendingChanged=|onOrg=\{\(\) => setOverlay/);
+  assert.match(read('src/App.jsx'), /onPending=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'users' \}\)\}/);
 });
 
 test('접속 중인 사람 창: 한 번 누르면 프로필·두 번 누르면 메시지(그대로)에 [메시지] 단추를 더함', () => {

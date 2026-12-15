@@ -40,7 +40,7 @@ import PullRefresh from '../components/PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import DefaultFolderField from './DefaultFolderField.jsx';
 import { AiDefaultRows } from './AiDefaults.jsx';
-import { hasOrg, isPublicDomain } from '../lib/org.js';
+import { companiesOf, companyOf, hasOrg, signupRequests } from '../lib/org.js';
 import AgentIcon, { PlatformIcon } from '../components/AgentIcon.jsx';
 import { agentIconOf, chatAgents, terminalAgents } from '../lib/agentCatalog.js';
 import { externalLinkProps } from '../lib/externalLink.js';
@@ -992,12 +992,39 @@ function IsolationTable({ onToast }) {
 // 작업 공간과 봇이 하는 일의 설정: 올리기 전 확인, 질문 조사 방식, 조사 한도. (설정 › 작업 공간)
 // 설정 줄의 제목. help 는 이름만으로 드러나지 않는 줄에만 넘깁니다(제목 옆 ? 말풍선, ui.jsx 의 HelpTip).
 // desc: 이름 아래 늘 보이는 한 줄 설명(켜고 끄면 무엇이 달라지는지). 긴 설명만 help(? 말풍선)에 둡니다(점검: 설명이 ? 에만 있어 차이를 알기 어려웠음).
-function SetTitle({ title, help, desc }) {
+// warn: 설명 줄을 주의 색으로(켜 두면 위험한 것을 늘 보이게).
+function SetTitle({ title, help, desc, warn = false }) {
   const head = <div className="set-title"><b>{title}</b>{help && <HelpTip label={title} text={help} />}</div>;
-  return desc ? <div className="set-title-wrap">{head}<p className="set-row-desc">{desc}</p></div> : head;
+  return desc ? <div className="set-title-wrap">{head}<p className={`set-row-desc${warn ? ' warn' : ''}`}>{desc}</p></div> : head;
 }
 
-function AiRules({ prefs, onPrefs }) {
+// 질문 조사 때 채널 최근 메시지 참고 허용은 서버 전체 설정이라 관리자에게만, 작업 공간 탭의 '관리' 묶음으로 보여요.
+function ContextAllowedRow({ onToast }) {
+  const { t } = useT();
+  const [on, setOn] = useState(null);
+  useEffect(() => { window.room.api('GET', '/api/admin/settings').then((r) => setOn('questionContextAllowed' in (r.settings || {}) ? !!r.settings.questionContextAllowed : null)).catch(() => {}); }, []);
+  if (on === null) return null;
+  async function change(v) {
+    try {
+      const r = await window.room.api('PATCH', '/api/admin/settings', { questionContextAllowed: v });
+      setOn(!!r.settings?.questionContextAllowed);
+      onToast?.(v ? t('settings.users.ctxOn') : t('settings.users.ctxOff'));
+    } catch (e) { onToast?.(e.message, null, 'error'); }
+  }
+  return (
+    <>
+      <h3>{t('settings.rules.adminGroup')}</h3>
+      <div className="set-rows">
+        <div className="set-row">
+          <SetTitle title={t('settings.users.context')} desc={t('settings.users.contextDesc')} />
+          <Toggle checked={on} onChange={change} label={t('settings.users.context')} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function AiRules({ prefs, onPrefs, admin = false, onToast }) {
   const { t } = useT();
   const limits = prefs.limits || { perAskerPerHour: 10, totalPerHour: 30, concurrent: 2 };
   const setLimit = async (key, n) => (await onPrefs({ limits: { ...limits, [key]: n } }))?.limits?.[key];
@@ -1041,6 +1068,7 @@ function AiRules({ prefs, onPrefs }) {
           <Toggle checked={prefs.remoteApprovals !== false} disabled={prefs.remoteAi === false} onChange={(v) => onPrefs({ remoteApprovals: v })} label={t('settings.rules.remoteApprove')} />
         </div>
       </div>
+      {admin && <ContextAllowedRow onToast={onToast} />}
       <details className="set-advanced">
         <summary><Icon.Right size={14} className="set-advanced-chev" />{t('settings.rules.advanced')}<span className="set-advanced-sub">{t('settings.rules.advancedSub')}</span></summary>
         <div className="set-advanced-body">
@@ -1353,300 +1381,46 @@ function Appearance({ prefs, onPrefs, user }) {
   );
 }
 
-// 방 서버가 앱 관리자에게만 알려 주는 상태(/api/admin/health): 암호화 여부, 서버 경고(저장 공간·백업 등), 마지막 DB 사본 날짜
-function ServerHealth({ serverUrl }) {
+// 설정 › 서버(앱 관리자): 서버 상태(/api/admin/health: 암호화 여부, 서버 경고, 마지막 DB 사본 날짜)와 감사 기록(서버 관리자가 한 일).
+// 예전에는 사용자 관리 맨 아래에 있었어요(사람과 관계없는 것이라 따로 한 페이지로).
+function ServerPage({ serverUrl }) {
   const { t } = useT();
   const [info, setInfo] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    window.room.serverAdminHealth().then((h) => { if (alive) setInfo(h); }).catch(() => { if (alive) setInfo({ failed: true }); });
-    return () => { alive = false; };
-  }, [serverUrl]);
-  if (!info || info.unavailable) return null;
-  if (info.failed) return <p className="hint">{sentenceLines(t('settings.server.failed'))}</p>;
-  const warnings = Array.isArray(info.warnings) ? info.warnings.filter((w) => w && w.message) : [];
-  return (
-    <div className="set-group">
-      <h3>{t('settings.server.title')}</h3>
-      {warnings.length > 0 ? (
-        <ul className="server-warnings" role="status">
-          {warnings.map((w, i) => <li key={`${w.code}-${i}`} className="callout warn"><Icon.Info size={14} /><span>{w.message}</span></li>)}
-        </ul>
-      ) : null}
-      {/* 정상(HTTPS)일 때는 적지 않고, 암호화가 없을 때만 알립니다. 서버 경고(no_tls)가 이미 알려 주면 같은 말을 한 번 더 적지 않습니다. */}
-      {info.encrypted === false && !warnings.some((w) => w.code === 'no_tls') && <p className="hint warn">{t('settings.server.noTls')}</p>}
-      {info.lastBackup && <p className="hint">{t('settings.server.backup', { date: dateText(info.lastBackup) })}</p>}
-    </div>
-  );
-}
-
-// 회사가 있는 사용자인지(메일 도메인이 공개 메일이 아님). 서버가 더한 공개 도메인은 서버가 거절합니다(public_domain).
-const orgOf = (u) => !!u.domain && !isPublicDomain(u.domain);
-
-function Users({ me, pendingUsers, onToast, onChanged }) {
-  const { t } = useT();
-  const [users, setUsers] = useState(null);
-  const [error, setError] = useState('');
-  const [rowMenu, setRowMenu] = useState(null); // 사용 중 줄의 ⋯ 메뉴 { u, el }
-  const [ask, setAsk] = useState(null); // 확인 창에 띄울 것 { u, body, done, title, desc, label }
-  const [temp, setTemp] = useState(null); // 방금 재설정한 임시 비밀번호 { u, password } (한 번만 보여 줌)
-  const [copied, runCopy] = useCopy(1500);
-  const [settings, setSettings] = useState(null); // 서버 설정 { signupApproval, allowedDomain, pendingUsers }
-  const [askApproval, setAskApproval] = useState(false);
-  const [askPublicMail, setAskPublicMail] = useState(false);
-  const [audit, setAudit] = useState(null); // 감사 기록(최근 것부터): 서버 관리자가 한 일
+  const [audit, setAudit] = useState(null); // 감사 기록(최근 것부터)
   const [auditAll, setAuditAll] = useState(false);
-  const loadAudit = () => window.room.api('GET', '/api/admin/audit?limit=100').then((r) => setAudit(r.entries)).catch(() => {});
-  const load = () => { loadAudit(); return window.room.api('GET', '/api/admin/users').then((r) => setUsers(r.users)).catch((e) => setError(e.message)); };
-  // 처음 목록을 못 불러왔으면 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
-  useScreenFail(!users && error ? error : '', () => { setError(''); window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch(() => {}); return load(); });
-  // 위로 당겨 새로 고침(앱 공통): 사용자 목록과 감사 기록을 다시 읽습니다. 실패는 앱 맨 위 안내 띠로.
-  const pull = usePullRefresh(async () => {
-    const [r] = await Promise.all([window.room.api('GET', '/api/admin/users'), loadAudit()]);
-    setUsers(r.users);
-    setError('');
-  });
-  useEffect(() => {
-    window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch((e) => setError(e.message));
+  const load = useCallback(async () => {
+    const [h, a] = await Promise.all([
+      window.room.serverAdminHealth().catch(() => ({ failed: true })),
+      window.room.api('GET', '/api/admin/audit?limit=100'),
+    ]);
+    setInfo(h);
+    setAudit(a.entries);
   }, []);
-  // 창을 열어 둔 사이에 가입 신청이 오면(승인 대기 수가 바뀌면) 목록을 다시 읽습니다.
-  useEffect(() => { load(); }, [pendingUsers]);
-
-  // 질문 조사 때 방의 최근 대화 참고를 서버 전체에서 허용할지(끄면 어느 방도 참고하지 않음). 방마다 따로 켜야 동작합니다.
-  async function setContextAllowed(on) {
-    setError('');
-    try {
-      const r = await window.room.api('PATCH', '/api/admin/settings', { questionContextAllowed: on });
-      setSettings(r.settings);
-      onToast(on ? t('settings.users.ctxOn') : t('settings.users.ctxOff'));
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  // 가입 승인 켜기/끄기. 끌 때는 확인을 받습니다.
-  async function setApproval(on) {
-    setError('');
-    try {
-      const r = await window.room.api('PATCH', '/api/admin/settings', { signupApproval: on });
-      setSettings(r.settings);
-      await load();
-      onToast(on ? t('settings.users.approvalOn') : t('settings.users.approvalOff'));
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  // 공용 메일 바로 가입 켜기/끄기(메일 인증번호를 받는 서버만). 켤 때는 확인을 받습니다.
-  async function setPublicMail(on) {
-    setError('');
-    try {
-      const r = await window.room.api('PATCH', '/api/admin/settings', { publicMailAuto: on });
-      setSettings(r.settings);
-      onToast(on ? t('settings.users.publicMailOn') : t('settings.users.publicMailOff'));
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  // 비밀번호 재설정: 임시 비밀번호는 이 창에서 한 번만 보입니다. 관리자가 본인에게 직접 전달합니다(메일은 보내지 않음).
-  async function resetPassword(u) {
-    setError('');
-    try {
-      const r = await window.room.api('POST', `/api/admin/users/${u.id}/reset-password`, {});
-      setTemp({ u, password: r.tempPassword, expiresAt: r.expiresAt });
-      await load();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  // [모두 승인](MX-P02): 한 번 확인한 뒤 차례로 승인하고 알림 줄은 한 번만
-  async function approveAll(list) {
-    setError('');
-    let n = 0;
-    try {
-      for (const u of list) { await window.room.api('POST', `/api/admin/users/${u.id}`, { status: 'active' }); n += 1; }
-    } catch (e) {
-      setError(e.message);
-    }
-    if (n) onToast(t('ui.approvedN', { n }));
-    await load();
-    onChanged?.();
-  }
-  async function update(u, body, done, undo = null) {
-    setError('');
-    try {
-      await window.room.api('POST', `/api/admin/users/${u.id}`, body);
-      if (undo) onToast(done, null, 'info', { label: t('settings.users.undo'), run: () => update(u, undo.body, undo.done) }); else onToast(done);
-      await load();
-      onChanged?.();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  // 구성원 목록에서 숨기기(확인을 거침, 되돌리기 있음)와 다시 보이기(바로).
-  const hideAsk = (u) => setAsk({
-    u, body: { hidden: true }, confirmLabel: t('settings.users.hide'), done: t('settings.users.hidden', { name: u.name }),
-    undo: { body: { hidden: false }, done: t('settings.users.shownAgain', { name: u.name }) },
-    title: t('settings.users.askHide', { name: u.name }),
-  });
-  const showAgain = (u) => update(u, { hidden: false }, t('settings.users.shownAgain', { name: u.name }));
-
-  const all = users || [];
-  const groups = [
-    { key: 'pending', label: t('settings.users.pending'), list: all.filter((u) => u.status === 'pending') },
-    { key: 'active', label: t('settings.users.active'), list: all.filter((u) => u.status === 'active') },
-    { key: 'disabled', label: t('settings.users.disabled'), list: all.filter((u) => u.status === 'disabled') },
-  ];
-
+  useEffect(() => { load().catch(() => setAudit((cur) => cur || [])); }, [load, serverUrl]);
+  // 위로 당겨 새로 고침(앱 공통): 서버 상태와 감사 기록을 다시 읽어요. 실패는 앱 맨 위 안내 띠로.
+  const pull = usePullRefresh(load);
+  const warnings = Array.isArray(info?.warnings) ? info.warnings.filter((w) => w && w.message) : [];
   return (
     <>
       <PullRefresh pull={pull} />
-      <h2 className="set-head">{t('settings.nav.users')}</h2>
-      <p className="set-sub">{t('settings.users.sub')}</p>
-      {settings && (
-        <div className="set-rows boxed">
-          <div className="set-row">
-            <div>
-              <b>{t('settings.users.signupApproval')}</b>
-              {settings.signupApproval && !settings.publicMode && <p className="set-row-desc">{t('settings.users.signupApprovalDesc')}</p>}
-              {/* 승인을 끈 동안 생기는 위험은 말풍선이 아니라 늘 보이게 */}
-              {!settings.signupApproval && <p className="hint warn">{t('settings.users.noApprovalWarn', { domain: settings.allowedDomain })}</p>}
-              {settings.publicMode && <p className="hint">{t('settings.users.publicMode')}</p>}
-            </div>
-            <Toggle checked={settings.signupApproval} disabled={settings.signupApproval && (!settings.allowedDomain || !!settings.publicMode)} onChange={(v) => (v ? setApproval(true) : setAskApproval(true))} label={t('settings.users.signupApproval')} />
-          </div>
-          {'publicMailAuto' in settings && (
-            <div className="set-row" data-setting="public-mail-auto">
-              <div>
-                <b>{t('settings.users.publicMail')}</b>
-                <p className="set-row-desc">{settings.publicMailAutoAvailable ? t('settings.users.publicMailDesc') : t('settings.users.publicMailUnavailable')}</p>
-              </div>
-              <Toggle checked={settings.publicMailAuto} disabled={!settings.publicMailAutoAvailable && !settings.publicMailAuto} onChange={(v) => (v ? setAskPublicMail(true) : setPublicMail(false))} label={t('settings.users.publicMail')} />
-            </div>
-          )}
-          {'questionContextAllowed' in settings && (
-            <div className="set-row">
-              <div>
-                <b>{t('settings.users.context')}</b>
-                <p className="set-row-desc">{t('settings.users.contextDesc')}</p>
-              </div>
-              <Toggle checked={settings.questionContextAllowed} onChange={setContextAllowed} label={t('settings.users.context')} />
-            </div>
+      <h2>{t('settings.nav.server')}</h2>
+      {info && !info.unavailable && (
+        <div className="set-group">
+          <h3>{t('settings.server.title')}</h3>
+          {info.failed ? <p className="hint">{t('settings.server.failed')}</p> : (
+            <>
+              {warnings.length > 0 && (
+                <ul className="server-warnings" role="status">
+                  {warnings.map((w, i) => <li key={`${w.code}-${i}`} className="callout warn"><Icon.Info size={14} /><span>{w.message}</span></li>)}
+                </ul>
+              )}
+              {/* 정상(HTTPS)일 때는 적지 않고, 암호화가 없을 때만 알립니다. 서버 경고(no_tls)가 이미 알려 주면 같은 말을 한 번 더 적지 않습니다. */}
+              {info.encrypted === false && !warnings.some((w) => w.code === 'no_tls') && <p className="hint warn">{t('settings.server.noTls')}</p>}
+              {info.lastBackup && <p className="hint">{t('settings.server.backup', { date: dateText(info.lastBackup) })}</p>}
+            </>
           )}
         </div>
       )}
-      {askPublicMail && (
-        <Confirm title={t('settings.users.askPublicMail')} confirmLabel={t('account.login.apply')} onClose={() => setAskPublicMail(false)}
-          onConfirm={async () => { await setPublicMail(true); setAskPublicMail(false); }} />
-      )}
-      {askApproval && (
-        <Confirm title={t('settings.users.askApprovalOff', { domain: settings?.allowedDomain })} onClose={() => setAskApproval(false)}
-          onConfirm={async () => { await setApproval(false); setAskApproval(false); }} />
-      )}
-      {temp && (
-        <Modal title={t('settings.users.tempTitle', { name: temp.u.name })} size="sm" lockOutside="strict" lockEscape onClose={() => setTemp(null)}
-          desc={t('settings.users.tempDesc')}
-          foot={<button className="btn primary" data-autofocus onClick={() => setTemp(null)}>{t('settings.users.tempDone')}</button>}>
-          <div className="temp-pw">
-            <code className="selectable">{temp.password}</code>
-            <button className="btn sm" onClick={() => runCopy(temp.password)}>{copyLabel(copied)}</button>
-          </div>
-          {temp.expiresAt && <p className="hint">{t('settings.users.tempUntil', { when: whenText(temp.expiresAt) })}</p>}
-        </Modal>
-      )}
-      {error && (users ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
-      {!users && !error && <p className="hint"><LoadingText /></p>}
-      {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.all) await approveAll(ask.all); else if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
-      {groups.filter((g) => g.list.length).map((g) => (
-        <div key={g.key} className="user-group">
-          <div className="mini-label">{g.label}<span className="set-countchip">{g.key === 'pending' ? t('settings.users.waiting', { n: g.list.length }) : g.list.length}</span>
-            {/* [모두 승인](소유자 결정 MX-P02): 줄의 [승인]은 보조, 묶음 위 주 단추 하나(회사 관리자 후보·회사 관리자가 승인할 신청은 빼고 한 번 확인) */}
-            {g.key === 'pending' && g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate).length > 1 && (() => { const all = g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate); return <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all, title: t('ui.approveAllAsk', { n: all.length }), confirmLabel: t('ui.approveAll') })}>{t('ui.approveAll')}</button>; })()}</div>
-          <ul className="user-list flat">
-            {g.list.map((u) => (
-              // 오른쪽 클릭 = ⋯ 메뉴(사람 동작 목록 하나, ACTION-MAP §5)
-              <li key={u.id} onContextMenu={g.key === 'active' && u.id !== me.id ? (e) => { e.preventDefault(); setRowMenu({ u, el: e.currentTarget.querySelector('.user-actions .icon-btn') || e.currentTarget }); } : undefined}>
-                <Avatar id={u.id} name={u.name} />
-                <span className="member-text">
-                  <span className="member-name">{u.name}{u.id === me.id && <span className="me-tag">{t('settings.users.me')}</span>}{u.isAdmin && <span className="me-tag">{t('settings.users.admin')}</span>}{u.orgAdmin && <span className="me-tag org">{u.orgRole === 'sub' ? t('settings.users.subAdmin') : t('settings.users.orgAdmin')}</span>}{g.key === 'pending' && u.orgAdminCandidate && <span className="me-tag org" title={t('settings.users.candidateTitle', { domain: u.domain })}>{t('settings.users.candidate')}</span>}{u.mustChange && <span className="me-tag" title={t('settings.users.mustChangeTitle')}>{t('settings.users.mustChange')}</span>}{u.hidden && <span className="me-tag" title={t('settings.users.hiddenTitle')}>{t('settings.users.hiddenTag')}</span>}{u.selfHidden && <span className="me-tag" title={t('settings.users.selfHiddenTitle')}>{t('settings.users.selfHiddenTag')}</span>}</span>
-                  <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
-                  {/* 회사(메일 도메인): 공개 메일이면 회사가 없습니다. 회사 관리자가 승인할 수 있는 신청은 함께 적습니다. */}
-                  {u.domain && <span className="member-spaces"><span className="space-chip" title={orgOf(u) ? t('settings.users.sameDomain') : t('settings.users.publicEmail')}>{orgOf(u) ? t('settings.users.company', { domain: u.domain }) : t('settings.users.publicDomain', { domain: u.domain })}</span></span>}
-                </span>
-                {/* 단추 묶음: 좁은 창에서는 이름 아래로 내려가 오른쪽에 붙습니다(이름·이메일이 지나치게 줄지 않게). */}
-                <span className="user-actions">
-                {g.key === 'pending' && u.approvalBy === 'org' && <span className="hint">{t('settings.users.orgApproves')}</span>}
-                {g.key === 'pending' && u.approvalBy !== 'org' && (
-                  <>
-                    <button className="btn sm" onClick={() => setAsk({ u, body: { status: 'disabled' }, done: t('settings.users.declined', { name: u.name }), title: t('settings.users.askDecline', { name: u.name }) })}>{t('ui.reject')}</button>
-                    {/* 회사 관리자 후보는 승인하면 그 회사의 관리자가 되므로 한 번 확인합니다. */}
-                    {u.orgAdminCandidate
-                      ? <button className="btn sm" onClick={() => setAsk({ u, body: { status: 'active' }, done: t('settings.users.approved', { name: u.name }), title: t('settings.users.askApprove', { name: u.name, domain: u.domain }) })}>{t('ui.approve')}</button>
-                      : <BusyButton className="btn sm" onClick={() => update(u, { status: 'active' }, t('settings.users.approved', { name: u.name }))}>{t('ui.approve')}</BusyButton>}
-                  </>
-                )}
-                {/* 내 계정은 행 메뉴가 없어, 구성원 목록에서 숨기기만 따로 둡니다(앱 관리자 계정을 다른 사람 목록에서 빼고 싶을 때). */}
-                {/* 내가 스스로 숨었으면(설정 › 계정) 여기서는 바꾸지 않아요(관리자 표시까지 켜면 계정 설정의 스위치로 풀 수 없게 돼요). */}
-                {g.key === 'active' && u.id === me.id && (u.hidden
-                  ? <BusyButton className="btn text sm" onClick={() => showAgain(u)}>{t('settings.users.showAgain')}</BusyButton>
-                  : !u.selfHidden && <button className="btn text sm hov-only" onClick={() => hideAsk(u)}>{t('settings.users.hideFromList')}</button>)}
-                {g.key === 'active' && u.id !== me.id && (
-                  <>
-                    {(u.canResetPassword ?? !orgOf(u)) && <button className="btn text sm hov-only" onClick={() => setAsk({
-                      u, reset: true, title: t('settings.users.askReset', { name: u.name }),
-                    })}>{t('settings.users.reset')}</button>}
-                    <button type="button" className="icon-btn" aria-label={t('settings.users.menuFor', { name: u.name })} aria-haspopup="menu" title={t('settings.users.more')} onClick={(e) => setRowMenu({ u, el: e.currentTarget })}><Icon.More size={16} /></button>
-                  </>
-                )}
-                {g.key === 'disabled' && <BusyButton className="btn sm" onClick={() => update(u, { status: 'active' }, t('settings.users.reactivated', { name: u.name }))}>{t('settings.users.reactivate')}</BusyButton>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {rowMenu && (
-        <Menu anchor={rowMenu.el} align="right" width={250} onClose={() => setRowMenu(null)}>
-          {(rowMenu.u.canResetPassword ?? !orgOf(rowMenu.u))
-            ? <MenuItem icon={<Icon.Lock size={15} />} hint={t('settings.users.resetHint')} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, reset: true, title: t('settings.users.askReset', { name: u.name }) }); }}>{t('settings.users.reset')}</MenuItem>
-            : <MenuItem icon={<Icon.Lock size={15} />} disabled hint={t('settings.users.resetOrgHint')}>{t('settings.users.reset')}</MenuItem>}
-          {/* 관리자로 정하면 서버 전체 권한이 생기므로 다른 위험한 동작처럼 한 번 확인합니다. 해제는 바로 합니다. */}
-          {rowMenu.u.isAdmin
-            ? <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); update(u, { isAdmin: false }, t('settings.users.adminRemoved')); }}>{t('settings.users.removeAdmin')}</MenuItem>
-            : <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { isAdmin: true }, done: t('settings.users.adminMade', { name: u.name }), title: t('settings.users.askAdmin', { name: u.name }) }); }}>{t('settings.users.makeAdmin')}</MenuItem>}
-          {/* 구성원 목록에서 숨기기: 사람 검색·접속 중·워크스페이스 구성원 목록에서만 빠지고 로그인·대화는 그대로예요. 숨길 때만 한 번 확인합니다. */}
-          {rowMenu.u.hidden
-            ? <MenuItem icon={<Icon.Eye size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); showAgain(u); }}>{t('settings.users.showInList')}</MenuItem>
-            : <MenuItem icon={<Icon.Eye size={15} />} hint={t('settings.users.hideHint')} onClick={() => { const u = rowMenu.u; setRowMenu(null); hideAsk(u); }}>{t('settings.users.hideFromList')}</MenuItem>}
-          <MenuItem icon={<Icon.Person size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); openProfile({ userId: u.id, person: { name: u.name, title: u.title, email: u.email } }); }}>{t('settings.users.viewProfile')}</MenuItem>
-          <MenuItem icon={<Icon.Copy size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); window.room.copyText(u.email).then(() => onToast(t('settings.users.emailCopied'))).catch(() => onToast(t('settings.users.copyFailed'), null, 'error')); }}>{t('settings.users.copyEmail')}</MenuItem>
-          {/* 회사 관리자가 없는 회사(대표를 회수했거나 아직 없음)의 사람은 앱 관리자가 회사 관리자로 정할 수 있어요. 대표가 있으면 그 회사 안에서 넘깁니다. */}
-          {!rowMenu.u.orgAdmin && orgOf(rowMenu.u) && rowMenu.u.orgHasMain === false && (
-            <MenuItem icon={<Icon.Shield size={15} />} hint={t('settings.users.assignHint')} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({
-              u, body: { orgAdmin: true }, confirmLabel: t('settings.users.assign'), done: t('settings.users.assigned', { name: u.name, domain: u.domain }),
-              title: t('settings.users.askAssign', { name: u.name, domain: u.domain }),
-            }); }}>{t('settings.users.assignAdmin')}</MenuItem>
-          )}
-          <div className="menu-sep" role="separator" />
-          {/* 회사 관리자 회수(앱 관리자): 대표를 회수하면 그 회사의 새 가입 신청은 앱 관리자가 승인해요. 대표는 다시 지정해 되돌릴 수 있어요. */}
-          {rowMenu.u.orgAdmin && (
-            <MenuItem danger icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk(u.orgRole === 'sub' ? {
-              u, body: { orgAdmin: false }, danger: true, confirmLabel: t('settings.users.revoke'), done: t('settings.users.subRevoked', { name: u.name }),
-              title: t('settings.users.askSubRevoke', { name: u.name }),
-            } : {
-              u, body: { orgAdmin: false }, danger: true, confirmLabel: t('settings.users.revoke'), done: t('settings.users.orgRevoked', { name: u.name }),
-              // 회수 때 꺼진 '바로 가입'은 되살리지 않아요(새로 정해진 대표가 다시 고름). 되돌린 뒤의 가입 방식을 함께 알립니다.
-              undo: { body: { orgAdmin: true }, done: t('settings.users.orgReassigned', { name: u.name }) },
-              title: t('settings.users.askOrgRevoke', { name: u.name }),
-            }); }}>{t('settings.users.revokeOrg')}</MenuItem>
-          )}
-          <MenuItem danger icon={<Icon.Stop size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { status: 'disabled' }, done: t('settings.users.disabledDone', { name: u.name }), undo: { body: { status: 'active' }, done: t('settings.users.reactivated', { name: u.name }) }, title: t('settings.users.askDisable', { name: u.name }) }); }}>{t('settings.users.disabled')}</MenuItem>
-        </Menu>
-      )}
-      {/* 감사 기록: 서버 관리자가 한 일을 누가·무엇을·언제로 보여 줍니다(최근 것부터). */}
       {audit && (
         <div className="user-group audit-log">
           <div className="mini-label set-title">{t('settings.users.audit')}{audit.length > 0 && <span>{t('settings.users.auditRecent', { n: audit.length })}</span>}</div>
@@ -1673,25 +1447,353 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
   );
 }
 
-// 설정 › 회사: 회사(메일 도메인)와 회사 관리자. 회사 관리자는 같은 회사의 가입 신청을 승인·거절합니다(앱 관리자도 할 수 있음).
-// org: 방 서버의 GET /api/org. 공개 메일 사용자에게는 이 탭이 없습니다.
-// appPending·onOpenUsers: 앱 관리자에게는 회사 가입 신청과 따로인 '앱 가입 신청' 수를 사용자 관리로 가는 링크로 보여 줘요(U-076)
-function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast, appPending = 0, onOpenUsers, onNewSpace }) {
+// 회사가 있는 사용자인지(메일 도메인이 공개 메일이 아님). 서버가 더한 공개 도메인은 서버가 거절합니다(public_domain).
+const orgOf = (u) => !!companyOf(u);
+
+// 설정 › 사용자 관리(결정 D9): 사람과 가입에 관한 것은 모두 여기 한 곳이에요.
+// 앱 관리자: 가입 승인 설정 · 가입 신청(앱·회사 신청 한 목록) · 모든 사용자(사용 중·사용 중지).
+// 회사 관리자: 회사 가입 방식 · 회사 가입 신청 · 관리자(서브 관리자·대표 인계) · 숨긴 계정 · 회사 전용 계정.
+// 둘 다면 둘 다 보여요. 누가 무엇을 바꾸고 승인할 수 있는지는 서버가 그대로 확인해요(화면은 단추를 보일 곳만 고름).
+function Users({ me, org, pendingUsers = 0, orgPending = 0, onOrgPending, onOrgRefresh, onToast, onChanged }) {
   const { t } = useT();
-  const admin = org.me?.orgAdmin === true;
-  const [list, setList] = useState(null);
+  const app = me.isAdmin === true;
+  const company = hasOrg(org) && org.me?.orgAdmin === true;
+  const [users, setUsers] = useState(null);
+  const [orgList, setOrgList] = useState(null); // 회사 관리자에게 온 가입 신청(GET /api/org/pending)
   const [error, setError] = useState('');
-  const [ask, setAsk] = useState(null); // 거절 확인 { u }
-  const canAppoint = org.me?.canAppoint === true;
-  const autoOn = org.settings?.autoApprove === true;
-  const autoAvailable = org.settings?.autoApproveAvailable === true;
-  const [askAuto, setAskAuto] = useState(false); // 바로 가입으로 바꿀지 묻는 중
+  const [rowMenu, setRowMenu] = useState(null); // 사용 중 줄의 ⋯ 메뉴 { u, el }
+  const [ask, setAsk] = useState(null); // 확인 창에 띄울 것 { u, body, done, title, desc, label }
+  const [temp, setTemp] = useState(null); // 방금 재설정한 임시 비밀번호 { u, password } (한 번만 보여 줌)
+  const [copied, runCopy] = useCopy(1500);
+  const [settings, setSettings] = useState(null); // 서버 설정 { signupApproval, allowedDomain, pendingUsers }
+  const [askApproval, setAskApproval] = useState(false);
+  const [askPublicMail, setAskPublicMail] = useState(false);
+  const [askAuto, setAskAuto] = useState(false); // 회사 가입 방식을 바로 가입으로 바꿀지 묻는 중
+  const fetchUsers = () => (app ? window.room.api('GET', '/api/admin/users').then((r) => setUsers(r.users)) : Promise.resolve());
+  const fetchOrg = () => (company ? window.room.api('GET', '/api/org/pending').then((r) => {
+    const list = Array.isArray(r?.users) ? r.users : [];
+    setOrgList(list);
+    onOrgPending?.(list.length);
+  }) : Promise.resolve());
+  const fetchSettings = () => (app ? window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)) : Promise.resolve());
+  const load = () => Promise.all([fetchUsers(), fetchOrg()]).then(() => setError('')).catch((e) => setError(e.message));
+  const loaded = (!app || users) && (!company || orgList);
+  // 처음 목록을 못 불러왔으면 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(!loaded && error ? error : '', () => { setError(''); fetchSettings().catch(() => {}); return load(); });
+  // 위로 당겨 새로 고침(앱 공통): 가입 신청·사용자 목록과 회사 정보를 다시 읽습니다. 실패는 앱 맨 위 안내 띠로.
+  const pull = usePullRefresh(async () => {
+    await Promise.all([fetchUsers(), fetchOrg(), fetchSettings(), onOrgRefresh?.()]);
+    setError('');
+  });
+  useEffect(() => { fetchSettings().catch((e) => setError(e.message)); }, [app]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 창을 열어 둔 사이에 가입 신청이 오면(승인 대기 수가 바뀌면) 목록을 다시 읽습니다.
+  useEffect(() => { load(); }, [pendingUsers, orgPending, app, company]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 가입 승인 켜기/끄기. 끌 때는 확인을 받습니다.
+  async function setApproval(on) {
+    setError('');
+    try {
+      const r = await window.room.api('PATCH', '/api/admin/settings', { signupApproval: on });
+      setSettings(r.settings);
+      await load();
+      onToast(on ? t('settings.users.approvalOn') : t('settings.users.approvalOff'));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // 공용 메일 바로 가입 켜기/끄기(메일 인증번호를 받는 서버만). 켤 때는 확인을 받습니다.
+  async function setPublicMail(on) {
+    setError('');
+    try {
+      const r = await window.room.api('PATCH', '/api/admin/settings', { publicMailAuto: on });
+      setSettings(r.settings);
+      onToast(on ? t('settings.users.publicMailOn') : t('settings.users.publicMailOff'));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // 회사 가입 방식 바꾸기(대표 회사 관리자만, 서버가 확인). 바꾼 뒤 회사 정보를 다시 읽어 고른 칸을 맞춥니다.
+  async function setJoin(auto) {
+    try {
+      await window.room.api('PATCH', '/api/org/settings', { autoApprove: auto });
+      onToast(auto ? t('settings.org.autoOn') : t('settings.org.autoOff'));
+      await onOrgRefresh?.();
+    } catch (e) {
+      onToast(e.message, null, 'error');
+    }
+  }
+
+  // 비밀번호 재설정: 임시 비밀번호는 이 창에서 한 번만 보입니다. 관리자가 본인에게 직접 전달합니다(메일은 보내지 않음).
+  async function resetPassword(u) {
+    setError('');
+    try {
+      const r = await window.room.api('POST', `/api/admin/users/${u.id}/reset-password`, {});
+      setTemp({ u, password: r.tempPassword, expiresAt: r.expiresAt });
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // 가입 신청 하나 승인·거절: 회사 관리자로 받은 신청은 회사 경로(거절 = rejected), 앱 관리자로 받은 신청은 사용자 경로(거절 = 사용 중지)로 보내요.
+  const send = (u, approve) => (u.via === 'org'
+    ? window.room.orgReview(u.id, approve ? 'active' : 'rejected')
+    : window.room.api('POST', `/api/admin/users/${u.id}`, { status: approve ? 'active' : 'disabled' }));
+  async function decide(u, approve) {
+    setError('');
+    try {
+      await send(u, approve);
+      onToast(approve ? t('settings.users.approved', { name: u.name }) : t('settings.users.declined', { name: u.name }));
+      await load();
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  // [모두 승인](MX-P02): 한 번 확인한 뒤 차례로 승인하고 알림 줄은 한 번만. 중간 실패는 수와 마지막 오류로 남기고 목록은 늘 다시 읽어요.
+  async function approveAll(list) {
+    setError('');
+    let n = 0;
+    let failed = 0;
+    let last = '';
+    for (const u of list) {
+      try { await send(u, true); n += 1; } catch (e) { failed += 1; last = e.message; }
+    }
+    if (failed) { onToast(t('ui.approvePartial', { n, failed })); setError(last); } else if (n) onToast(t('ui.approvedN', { n }));
+    await load();
+    onChanged?.();
+  }
+  async function update(u, body, done, undo = null) {
+    setError('');
+    try {
+      await window.room.api('POST', `/api/admin/users/${u.id}`, body);
+      if (undo) onToast(done, null, 'info', { label: t('settings.users.undo'), run: () => update(u, undo.body, undo.done) }); else onToast(done);
+      await load();
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // 구성원 목록에서 숨기기(확인을 거침, 되돌리기 있음)와 다시 보이기(바로).
+  const hideAsk = (u) => setAsk({
+    u, body: { hidden: true }, confirmLabel: t('settings.users.hide'), done: t('settings.users.hidden', { name: u.name }),
+    undo: { body: { hidden: false }, done: t('settings.users.shownAgain', { name: u.name }) },
+    title: t('settings.users.askHide', { name: u.name }),
+  });
+  const showAgain = (u) => update(u, { hidden: false }, t('settings.users.shownAgain', { name: u.name }));
+
+  const all = users || [];
+  const requests = signupRequests(app ? all : [], company ? orgList || [] : []);
+  // 둘 다 받는 관리자에게만 줄마다 누가 승인하는 신청인지 적어요(한쪽만 받으면 모두 같아서 적지 않음).
+  const mixed = app && company;
+  const actionable = requests.filter((u) => !u.byOrg);
+  const bulk = actionable.filter((u) => !u.orgAdminCandidate);
+  const groups = [
+    { key: 'active', label: t('settings.users.active'), list: all.filter((u) => u.status === 'active') },
+    { key: 'disabled', label: t('settings.users.disabled'), list: all.filter((u) => u.status === 'disabled') },
+  ];
+  const autoOn = org?.settings?.autoApprove === true;
+  const autoAvailable = org?.settings?.autoApproveAvailable === true;
+  const canAppoint = org?.me?.canAppoint === true;
+
+  return (
+    <>
+      <PullRefresh pull={pull} />
+      <h2 className="set-head">{t('settings.nav.users')}</h2>
+      {/* 가입: 앱 가입 승인 설정(앱 관리자)과 회사 가입 방식(회사 관리자). 가입 승인을 바꾸는 곳은 여기 한 곳이에요. */}
+      {((app && settings) || company) && (
+        <div className="set-rows boxed" data-section="signup">
+          {app && settings && (
+            <div className="set-row">
+              {/* 승인을 끈 동안 생기는 위험은 말풍선이 아니라 늘 보이게(설명 줄을 주황으로) */}
+              <SetTitle title={t('settings.users.signupApproval')} warn={!settings.signupApproval}
+                desc={!settings.signupApproval ? t('settings.users.noApprovalWarn', { domain: settings.allowedDomain }) : settings.publicMode ? t('settings.users.publicMode') : t('settings.users.signupApprovalDesc')} />
+              <Toggle checked={settings.signupApproval} disabled={settings.signupApproval && (!settings.allowedDomain || !!settings.publicMode)} onChange={(v) => (v ? setApproval(true) : setAskApproval(true))} label={t('settings.users.signupApproval')} />
+            </div>
+          )}
+          {app && settings && 'publicMailAuto' in settings && (
+            <div className="set-row" data-setting="public-mail-auto">
+              <SetTitle title={t('settings.users.publicMail')} desc={settings.publicMailAutoAvailable ? t('settings.users.publicMailDesc') : t('settings.users.publicMailUnavailable')} />
+              <Toggle checked={settings.publicMailAuto} disabled={!settings.publicMailAutoAvailable && !settings.publicMailAuto} onChange={(v) => (v ? setAskPublicMail(true) : setPublicMail(false))} label={t('settings.users.publicMail')} />
+            </div>
+          )}
+          {/* 회사 가입 방식: 대표 회사 관리자만 고르고, 서브 관리자에게는 지금 값만 글자로 보여 줍니다. 바로 가입은 이메일 인증을 하는 서버에서만 선택돼요. */}
+          {company && (
+            <div className="set-row" data-setting="org-signup">
+              <SetTitle title={t('settings.org.methodFor', { domain: org.domain })} desc={!canAppoint ? undefined : !autoAvailable ? t('settings.org.noAuto') : autoOn ? t('settings.org.autoDesc') : t('settings.org.orgDesc')} />
+              {canAppoint
+                ? <Seg cols={2} aria-label={t('settings.org.method')} value={autoOn ? 'auto' : 'org'} onChange={(v) => { if (v === 'auto' && !autoOn) setAskAuto(true); else if (v === 'org' && autoOn) setJoin(false); }} options={[
+                  { value: 'org', label: t('settings.org.orgApproval') }, { value: 'auto', label: t('settings.org.autoJoin'), disabled: !autoAvailable },
+                ]} />
+                : <span className="set-value">{autoOn ? t('settings.org.autoShort') : t('settings.org.orgShort')}</span>}
+            </div>
+          )}
+        </div>
+      )}
+      {askPublicMail && (
+        <Confirm title={t('settings.users.askPublicMail')} confirmLabel={t('account.login.apply')} onClose={() => setAskPublicMail(false)}
+          onConfirm={async () => { await setPublicMail(true); setAskPublicMail(false); }} />
+      )}
+      {askApproval && (
+        <Confirm title={t('settings.users.askApprovalOff', { domain: settings?.allowedDomain })} onClose={() => setAskApproval(false)}
+          onConfirm={async () => { await setApproval(false); setAskApproval(false); }} />
+      )}
+      {askAuto && (
+        <Confirm title={t('settings.org.askAuto')} confirmLabel={t('account.login.apply')}
+          onClose={() => setAskAuto(false)} onConfirm={async () => { await setJoin(true); setAskAuto(false); }} />
+      )}
+      {temp && (
+        <Modal title={t('settings.users.tempTitle', { name: temp.u.name })} size="sm" lockOutside="strict" lockEscape onClose={() => setTemp(null)}
+          desc={t('settings.users.tempDesc')}
+          foot={<button className="btn primary" data-autofocus onClick={() => setTemp(null)}>{t('settings.users.tempDone')}</button>}>
+          <div className="temp-pw">
+            <code className="selectable">{temp.password}</code>
+            <button className="btn sm" onClick={() => runCopy(temp.password)}>{copyLabel(copied)}</button>
+          </div>
+          {temp.expiresAt && <p className="hint">{t('settings.users.tempUntil', { when: whenText(temp.expiresAt) })}</p>}
+        </Modal>
+      )}
+      {error && (loaded ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
+      {!loaded && !error && <p className="hint"><LoadingText /></p>}
+      {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.all) await approveAll(ask.all); else if (ask.reset) await resetPassword(ask.u); else if (ask.review) await decide(ask.u, ask.review === 'approve'); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
+      {/* 가입 신청: 앱 관리자가 받은 신청과 회사 관리자가 받은 신청을 한 목록으로(결정 D9). 다른 회사 관리자가 승인할 신청은 보기만 해요. */}
+      {loaded && (
+        <div className="user-group" data-section="requests">
+          <div className="mini-label">{t('settings.users.pending')}{actionable.length > 0 && <span className="set-countchip">{t('settings.users.waiting', { n: actionable.length })}</span>}
+            {/* [모두 승인](소유자 결정 MX-P02): 줄의 [승인]은 보조, 묶음 위 주 단추 하나(회사 관리자 후보와 다른 회사 관리자가 승인할 신청은 빼고 한 번 확인) */}
+            {bulk.length > 1 && <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all: bulk, title: t('ui.approveAllAsk', { n: bulk.length }), confirmLabel: t('ui.approveAll') })}>{t('ui.approveAll')}</button>}</div>
+          {requests.length === 0 ? <p className="hint">{t('settings.users.noPending')}</p> : (
+            <ul className="user-list flat">
+              {requests.map((u) => (
+                <li key={u.id} data-request={u.via}>
+                  <Avatar id={u.id} name={u.name} />
+                  <span className="member-text">
+                    <span className="member-name">{u.name}{u.orgAdminCandidate && <span className="me-tag org" title={t('settings.users.candidateTitle', { domain: u.domain })}>{t('settings.users.candidate')}</span>}{mixed && u.via === 'org' && <span className="me-tag org">{t('settings.org.orgApproval')}</span>}</span>
+                    <span className="member-sub">{[u.title, u.email, u.createdAt && t('settings.org.requested', { when: whenText(u.createdAt) })].filter(Boolean).join(' · ')}</span>
+                    {/* 회사(메일 도메인): 공개 메일이면 회사가 없습니다. */}
+                    {u.domain && u.via === 'app' && <span className="member-spaces"><span className="space-chip" title={orgOf(u) ? t('settings.users.sameDomain') : t('settings.users.publicEmail')}>{orgOf(u) ? t('settings.users.company', { domain: u.domain }) : t('settings.users.publicDomain', { domain: u.domain })}</span></span>}
+                  </span>
+                  <span className="user-actions">
+                    {u.byOrg ? <span className="hint">{t('settings.users.orgApproves')}</span> : (
+                      <>
+                        <button className="btn sm" onClick={() => setAsk({ u, review: 'reject', title: t('settings.users.askDecline', { name: u.name }) })}>{t('ui.reject')}</button>
+                        {/* 회사 관리자 후보는 승인하면 그 회사의 관리자가 되므로 한 번 확인합니다. */}
+                        {u.orgAdminCandidate
+                          ? <button className="btn sm" onClick={() => setAsk({ u, review: 'approve', title: t('settings.users.askApprove', { name: u.name, domain: u.domain }) })}>{t('ui.approve')}</button>
+                          : <BusyButton className="btn sm" onClick={() => decide(u, true)}>{t('ui.approve')}</BusyButton>}
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {groups.filter((g) => g.list.length).map((g) => (
+        <div key={g.key} className="user-group">
+          <div className="mini-label">{g.label}<span className="set-countchip">{g.list.length}</span></div>
+          <ul className="user-list flat">
+            {g.list.map((u) => (
+              // 오른쪽 클릭 = ⋯ 메뉴(사람 동작 목록 하나, ACTION-MAP §5)
+              <li key={u.id} onContextMenu={g.key === 'active' && u.id !== me.id ? (e) => { e.preventDefault(); setRowMenu({ u, el: e.currentTarget.querySelector('.user-actions .icon-btn') || e.currentTarget }); } : undefined}>
+                <Avatar id={u.id} name={u.name} />
+                <span className="member-text">
+                  <span className="member-name">{u.name}{u.id === me.id && <span className="me-tag">{t('settings.users.me')}</span>}{u.isAdmin && <span className="me-tag">{t('settings.users.admin')}</span>}{u.orgAdmin && <span className="me-tag org">{u.orgRole === 'sub' ? t('settings.users.subAdmin') : t('settings.users.orgAdmin')}</span>}{u.mustChange && <span className="me-tag" title={t('settings.users.mustChangeTitle')}>{t('settings.users.mustChange')}</span>}{u.hidden && <span className="me-tag" title={t('settings.users.hiddenTitle')}>{t('settings.users.hiddenTag')}</span>}{u.selfHidden && <span className="me-tag" title={t('settings.users.selfHiddenTitle')}>{t('settings.users.selfHiddenTag')}</span>}</span>
+                  <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
+                  {u.domain && <span className="member-spaces"><span className="space-chip" title={orgOf(u) ? t('settings.users.sameDomain') : t('settings.users.publicEmail')}>{orgOf(u) ? t('settings.users.company', { domain: u.domain }) : t('settings.users.publicDomain', { domain: u.domain })}</span></span>}
+                </span>
+                {/* 단추 묶음: 좁은 창에서는 이름 아래로 내려가 오른쪽에 붙습니다(이름·이메일이 지나치게 줄지 않게). */}
+                <span className="user-actions">
+                {/* 내 계정은 행 메뉴가 없어, 구성원 목록에서 숨기기만 따로 둡니다(앱 관리자 계정을 다른 사람 목록에서 빼고 싶을 때). */}
+                {/* 내가 스스로 숨었으면(설정 › 계정) 여기서는 바꾸지 않아요(관리자 표시까지 켜면 계정 설정의 스위치로 풀 수 없게 돼요). */}
+                {g.key === 'active' && u.id === me.id && (u.hidden
+                  ? <BusyButton className="btn text sm" onClick={() => showAgain(u)}>{t('settings.users.showAgain')}</BusyButton>
+                  : !u.selfHidden && <button className="btn text sm hov-only" onClick={() => hideAsk(u)}>{t('settings.users.hideFromList')}</button>)}
+                {g.key === 'active' && u.id !== me.id && (
+                  <>
+                    {(u.canResetPassword ?? !orgOf(u)) && <button className="btn text sm hov-only" onClick={() => setAsk({
+                      u, reset: true, title: t('settings.users.askReset', { name: u.name }),
+                    })}>{t('settings.users.reset')}</button>}
+                    <button type="button" className="icon-btn" aria-label={t('settings.users.menuFor', { name: u.name })} aria-haspopup="menu" title={t('settings.users.more')} onClick={(e) => setRowMenu({ u, el: e.currentTarget })}><Icon.More size={16} /></button>
+                  </>
+                )}
+                {g.key === 'disabled' && <BusyButton className="btn sm" onClick={() => update(u, { status: 'active' }, t('settings.users.reactivated', { name: u.name }))}>{t('settings.users.reactivate')}</BusyButton>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {/* 줄 메뉴: 설명은 항목 오른쪽 글 대신 말풍선(title)으로, 할 수 없는 항목은 숨겨요(Mac 관리자 013) */}
+      {rowMenu && (
+        <Menu anchor={rowMenu.el} align="right" width={210} onClose={() => setRowMenu(null)}>
+          {(rowMenu.u.canResetPassword ?? !orgOf(rowMenu.u)) && <MenuItem icon={<Icon.Lock size={15} />} title={t('settings.users.resetHint')} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, reset: true, title: t('settings.users.askReset', { name: u.name }) }); }}>{t('settings.users.reset')}</MenuItem>}
+          {/* 관리자로 정하면 서버 전체 권한이 생기므로 다른 위험한 동작처럼 한 번 확인합니다. 해제는 바로 합니다. */}
+          {rowMenu.u.isAdmin
+            ? <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); update(u, { isAdmin: false }, t('settings.users.adminRemoved')); }}>{t('settings.users.removeAdmin')}</MenuItem>
+            : <MenuItem icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { isAdmin: true }, done: t('settings.users.adminMade', { name: u.name }), title: t('settings.users.askAdmin', { name: u.name }) }); }}>{t('settings.users.makeAdmin')}</MenuItem>}
+          {/* 구성원 목록에서 숨기기: 사람 검색·접속 중·워크스페이스 구성원 목록에서만 빠지고 로그인·대화는 그대로예요. 숨길 때만 한 번 확인합니다. */}
+          {rowMenu.u.hidden
+            ? <MenuItem icon={<Icon.Eye size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); showAgain(u); }}>{t('settings.users.showInList')}</MenuItem>
+            : <MenuItem icon={<Icon.Eye size={15} />} title={t('settings.users.hideHint')} onClick={() => { const u = rowMenu.u; setRowMenu(null); hideAsk(u); }}>{t('settings.users.hideFromList')}</MenuItem>}
+          <MenuItem icon={<Icon.Person size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); openProfile({ userId: u.id, person: { name: u.name, title: u.title, email: u.email } }); }}>{t('settings.users.viewProfile')}</MenuItem>
+          <MenuItem icon={<Icon.Copy size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); window.room.copyText(u.email).then(() => onToast(t('settings.users.emailCopied'))).catch(() => onToast(t('settings.users.copyFailed'), null, 'error')); }}>{t('settings.users.copyEmail')}</MenuItem>
+          {/* 회사 관리자가 없는 회사(대표를 회수했거나 아직 없음)의 사람은 앱 관리자가 회사 관리자로 정할 수 있어요. 대표가 있으면 그 회사 안에서 넘깁니다. */}
+          {!rowMenu.u.orgAdmin && orgOf(rowMenu.u) && rowMenu.u.orgHasMain === false && (
+            <MenuItem icon={<Icon.Shield size={15} />} title={t('settings.users.assignHint')} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({
+              u, body: { orgAdmin: true }, confirmLabel: t('settings.users.assign'), done: t('settings.users.assigned', { name: u.name, domain: u.domain }),
+              title: t('settings.users.askAssign', { name: u.name, domain: u.domain }),
+            }); }}>{t('settings.users.assignAdmin')}</MenuItem>
+          )}
+          <div className="menu-sep" role="separator" />
+          {/* 회사 관리자 회수(앱 관리자): 대표를 회수하면 그 회사의 새 가입 신청은 앱 관리자가 승인해요. 대표는 다시 지정해 되돌릴 수 있어요. */}
+          {rowMenu.u.orgAdmin && (
+            <MenuItem danger icon={<Icon.Shield size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk(u.orgRole === 'sub' ? {
+              u, body: { orgAdmin: false }, danger: true, confirmLabel: t('settings.users.revoke'), done: t('settings.users.subRevoked', { name: u.name }),
+              title: t('settings.users.askSubRevoke', { name: u.name }),
+            } : {
+              u, body: { orgAdmin: false }, danger: true, confirmLabel: t('settings.users.revoke'), done: t('settings.users.orgRevoked', { name: u.name }),
+              // 회수 때 꺼진 '바로 가입'은 되살리지 않아요(새로 정해진 대표가 다시 고름). 되돌린 뒤의 가입 방식을 함께 알립니다.
+              undo: { body: { orgAdmin: true }, done: t('settings.users.orgReassigned', { name: u.name }) },
+              title: t('settings.users.askOrgRevoke', { name: u.name }),
+            }); }}>{t('settings.users.revokeOrg')}</MenuItem>
+          )}
+          <MenuItem danger icon={<Icon.Stop size={15} />} onClick={() => { const u = rowMenu.u; setRowMenu(null); setAsk({ u, body: { status: 'disabled' }, done: t('settings.users.disabledDone', { name: u.name }), undo: { body: { status: 'active' }, done: t('settings.users.reactivated', { name: u.name }) }, title: t('settings.users.askDisable', { name: u.name }) }); }}>{t('settings.users.disabled')}</MenuItem>
+        </Menu>
+      )}
+      {/* 회사 사람: 관리자(서브 관리자·대표 인계) · 숨긴 계정 · 회사 전용 계정(예전 설정 › 회사에서 옮김, 결정 D9) */}
+      {company && <OrgAdmins org={org} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
+      {company && <OrgHidden org={org} meId={me.id} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
+      {company && <OrgScope org={org} meId={me.id} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
+    </>
+  );
+}
+
+// 설정 › 회사(결정 D9): 사람·가입이 아닌 회사 전체 설정만 있어요(가입 방식·가입 신청·관리자는 사용자 관리에).
+// 회사가 있는 사람: 회사 도메인 · (관리자가 아니면) 회사 관리자 · 회사 기본 워크스페이스 · 회사 전용 가입 · (회사 관리자) 회사 워크스페이스.
+// 앱 관리자: 서버에 있는 회사 목록(보기만). org: 방 서버의 GET /api/org(공개 메일이면 회사 부분이 없음).
+function Org({ org, meId, appAdmin = false, onOrgRefresh, onToast, onNewSpace }) {
+  const { t } = useT();
+  const mine = hasOrg(org);
+  const admin = mine && org.me?.orgAdmin === true;
+  const canAppoint = org?.me?.canAppoint === true;
   const [homeOpen, setHomeOpen] = useState(false); // 회사 기본 워크스페이스 바꾸기 창
   const [askOnly, setAskOnly] = useState(null); // 회사 전용 가입을 켜거나 끌지 묻는 중(true·false)
-  const home = org.homeSpace || null;
-  const onlyOn = org.settings?.companyOnly === true;
+  const [companies, setCompanies] = useState(null); // 앱 관리자: 회사 목록
+  const [error, setError] = useState('');
+  const home = org?.homeSpace || null;
+  const onlyOn = org?.settings?.companyOnly === true;
   // 회사 전용 가입을 켜면 함께 제한될 계정 수(관리자·앱 관리자·이미 회사 전용인 계정 빼고). 서버가 목록을 준 회사 관리자에게만 셉니다.
-  const willLimit = (Array.isArray(org.members) ? org.members : []).filter((m) => !m.role && !m.companyOnly && m.canScope !== false).length;
+  const willLimit = (Array.isArray(org?.members) ? org.members : []).filter((m) => !m.role && !m.companyOnly && m.canScope !== false).length;
+  const fetchCompanies = () => (appAdmin ? window.room.api('GET', '/api/admin/users').then((r) => { setCompanies(companiesOf(r.users)); setError(''); }) : Promise.resolve());
+  useEffect(() => { fetchCompanies().catch((e) => setError(e.message)); }, [appAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+  useScreenFail(appAdmin && !companies && error ? error : '', fetchCompanies); // 처음 목록을 못 불러옴: 앱 맨 위 안내 띠(↻)
+  // 위로 당겨 새로 고침(앱 공통): 회사 정보와 회사 목록을 다시 읽습니다. 실패는 앱 맨 위 안내 띠로.
+  const pull = usePullRefresh(async () => { await Promise.all([onOrgRefresh?.(), fetchCompanies()]); });
   // 회사 전용 가입 켜기·끄기(대표 회사 관리자만, 서버가 확인). 켜면 서버가 기존 계정도 함께 제한해요.
   async function setOnly(on) {
     try {
@@ -1702,139 +1804,65 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast, a
       onToast(e.message, null, 'error');
     }
   }
-  // 가입 방식 바꾸기(대표 회사 관리자만, 서버가 확인). 바꾼 뒤 회사 정보를 다시 읽어 고른 칸을 맞춥니다.
-  async function setJoin(auto) {
-    try {
-      await window.room.api('PATCH', '/api/org/settings', { autoApprove: auto });
-      onToast(auto ? t('settings.org.autoOn') : t('settings.org.autoOff'));
-      await onOrgRefresh?.();
-    } catch (e) {
-      onToast(e.message, null, 'error');
-    }
-  }
-  const load = () => {
-    if (!admin) return Promise.resolve();
-    return window.room.api('GET', '/api/org/pending').then((r) => {
-      const users = Array.isArray(r?.users) ? r.users : [];
-      setList(users);
-      setError('');
-      onOrgPending?.(users.length);
-    }).catch((e) => setError(e.message));
-  };
-  // 창을 열어 둔 사이에 새 신청이 오면(대기 수가 바뀌면) 다시 읽습니다.
-  useEffect(() => { load(); }, [admin, orgPending]); // eslint-disable-line react-hooks/exhaustive-deps
-  useScreenFail(admin && !list && error ? error : '', load); // 처음 목록을 못 불러옴: 앱 맨 위 안내 띠(↻)
-  // 위로 당겨 새로 고침(앱 공통): 회사 정보와 가입 대기 목록을 다시 읽습니다. 실패는 앱 맨 위 안내 띠로.
-  const pull = usePullRefresh(async () => {
-    await onOrgRefresh?.();
-    if (!admin) return;
-    const r = await window.room.api('GET', '/api/org/pending');
-    const users = Array.isArray(r?.users) ? r.users : [];
-    setList(users);
-    setError('');
-    onOrgPending?.(users.length);
-  });
-  async function review(u, status) {
-    setError('');
-    try {
-      await window.room.orgReview(u.id, status);
-      onToast(status === 'active' ? t('settings.users.approved', { name: u.name }) : t('settings.users.declined', { name: u.name }));
-      await load();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-  // [모두 승인]: 한 사람씩 승인하되 알림은 한 번, 중간 실패는 수와 마지막 오류로 남기고 목록은 늘 다시 읽어요.
-  async function reviewAll(all) {
-    setError('');
-    let n = 0;
-    let failed = 0;
-    let last = '';
-    for (const u of all) {
-      try { await window.room.orgReview(u.id, 'active'); n += 1; } catch (e) { failed += 1; last = e.message; }
-    }
-    if (failed) { onToast(t('ui.approvePartial', { n, failed })); setError(last); } else if (n) onToast(t('ui.approvedN', { n }));
-    await load();
-  }
   return (
     <>
       <PullRefresh pull={pull} />
       <h2>{t('settings.nav.org')}</h2>
-      <p className="set-sub">{t('settings.org.sub')}</p>
-      <div className="set-rows boxed">
-        <div className="set-row">
-          <SetTitle title={t('settings.org.domain')} />
-          {/* 바꿀 수 없는 값은 입력칸처럼 보이지 않게 글자로만 둡니다. */}
-          <span className="set-value org-domain">{org.domain}</span>
-        </div>
-        <div className="set-row">
-          <SetTitle title={t('settings.users.orgAdmin')} />
-          {/* '나'는 회사 관리자가 나일 때만(서브 관리자도 관리자라 예전에는 남의 이름에 '나'가 붙었음) */}
-          <span className="org-admin">{org.admin ? <>{org.admin.name}{org.admin.id === meId && <span className="me-tag">{t('settings.users.me')}</span>}</> : <span className="hint">{t('settings.org.noAdmin')}</span>}</span>
-        </div>
-        {/* 가입 방식: 대표 회사 관리자만 고르고, 다른 사람에게는 지금 값만 글자로 보여 줍니다. 바로 가입은 이메일 인증을 하는 서버에서만 선택돼요. */}
-        <div className="set-row">
-          <SetTitle title={t('settings.org.signup')} desc={!canAppoint ? undefined : !autoAvailable ? t('settings.org.noAuto')
-            : autoOn ? t('settings.org.autoDesc') : t('settings.org.orgDesc')} />
-          {canAppoint
-            ? <Seg cols={2} aria-label={t('settings.org.method')} value={autoOn ? 'auto' : 'org'} onChange={(v) => { if (v === 'auto' && !autoOn) setAskAuto(true); else if (v === 'org' && autoOn) setJoin(false); }} options={[
-              { value: 'org', label: t('settings.org.orgApproval') }, { value: 'auto', label: t('settings.org.autoJoin'), disabled: !autoAvailable },
-            ]} />
-            : <span className="set-value">{autoOn ? t('settings.org.autoShort') : t('settings.org.orgShort')}</span>}
-        </div>
-        {/* 회사 기본 워크스페이스(옛 서버는 값이 없어 그리지 않음): 회사 가입자가 모두 자동으로 들어가요. 대표만 바꿔요. */}
-        {'homeSpace' in org && (
-          <div className="set-row" data-setting="org-home">
-            <SetTitle title={t('settings.org.home')} desc={t('settings.org.homeDesc')} />
-            <span className="set-value">{home ? home.name : <span className="hint">{t('settings.org.homeNone')}</span>}</span>
-            {canAppoint && <button type="button" className="btn sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
+      {mine && (
+        <div className="set-rows boxed" data-section="company">
+          <div className="set-row">
+            <SetTitle title={t('settings.org.domain')} />
+            {/* 바꿀 수 없는 값은 입력칸처럼 보이지 않게 글자로만 둡니다. */}
+            <span className="set-value org-domain">{org.domain}</span>
           </div>
-        )}
-        {/* 회사 전용 가입: 켜면 관리자가 아닌 회사 계정은 전체 워크스페이스에 들어가지 않아요. 기본 워크스페이스가 있어야 켤 수 있어요. */}
-        {'companyOnly' in (org.settings || {}) && (
-          <div className="set-row" data-setting="org-company-only">
-            <SetTitle title={t('settings.org.companyOnly')} desc={canAppoint && !home && !onlyOn ? t('settings.org.companyOnlyNeedHome') : t('settings.org.companyOnlyDesc')} />
-            {canAppoint
-              ? <Toggle checked={onlyOn} disabled={!home && !onlyOn} onChange={(v) => setAskOnly(v)} label={t('settings.org.companyOnly')} />
-              : <span className="set-value">{onlyOn ? t('settings.org.onShort') : t('settings.org.offShort')}</span>}
-          </div>
-        )}
-      </div>
+          {/* 회사 관리자 목록은 관리자에게만 사용자 관리에 있어요. 구성원에게는 누가 회사 관리자인지 한 줄로 */}
+          {!admin && (
+            <div className="set-row">
+              <SetTitle title={t('settings.users.orgAdmin')} />
+              <span className="org-admin">{org.admin ? <>{org.admin.name}{org.admin.id === meId && <span className="me-tag">{t('settings.users.me')}</span>}</> : <span className="hint">{t('settings.org.noAdmin')}</span>}</span>
+            </div>
+          )}
+          {/* 회사 기본 워크스페이스(옛 서버는 값이 없어 그리지 않음): 회사 가입자가 모두 자동으로 들어가요. 대표만 바꿔요. */}
+          {'homeSpace' in org && (
+            <div className="set-row" data-setting="org-home">
+              <SetTitle title={t('settings.org.home')} desc={t('settings.org.homeDesc')} />
+              <span className="set-value">{home ? home.name : <span className="hint">{t('settings.org.homeNone')}</span>}</span>
+              {canAppoint && <button type="button" className="btn sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
+            </div>
+          )}
+          {/* 회사 전용 가입: 켜면 관리자가 아닌 회사 계정은 전체 워크스페이스에 들어가지 않아요. 기본 워크스페이스가 있어야 켤 수 있어요. */}
+          {'companyOnly' in (org.settings || {}) && (
+            <div className="set-row" data-setting="org-company-only">
+              <SetTitle title={t('settings.org.companyOnly')} desc={canAppoint && !home && !onlyOn ? t('settings.org.companyOnlyNeedHome') : t('settings.org.companyOnlyDesc')} help={t('settings.org.companyOnlyHelp')} />
+              {canAppoint
+                ? <Toggle checked={onlyOn} disabled={!home && !onlyOn} onChange={(v) => setAskOnly(v)} label={t('settings.org.companyOnly')} />
+                : <span className="set-value">{onlyOn ? t('settings.org.onShort') : t('settings.org.offShort')}</span>}
+            </div>
+          )}
+        </div>
+      )}
       {homeOpen && <OrgHomeDialog org={org} onClose={() => setHomeOpen(false)} onToast={onToast} onDone={async () => { setHomeOpen(false); await onOrgRefresh?.(); }} />}
       {askOnly !== null && (
         <Confirm title={askOnly ? t('settings.org.askCompanyOnly', { n: willLimit }) : t('settings.org.askCompanyOnlyOff')} confirmLabel={t('account.login.apply')}
           onClose={() => setAskOnly(null)} onConfirm={async () => { await setOnly(askOnly); setAskOnly(null); }} />
       )}
-      {askAuto && (
-        <Confirm title={t('settings.org.askAuto')} confirmLabel={t('account.login.apply')}
-          onClose={() => setAskAuto(false)} onConfirm={async () => { await setJoin(true); setAskAuto(false); }} />
-      )}
-      {admin && <OrgAdmins org={org} onOrgRefresh={onOrgRefresh} onToast={onToast} onOpenUsers={onOpenUsers} />}
-      {admin && <OrgHidden org={org} meId={meId} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
-      {admin && <OrgScope org={org} meId={meId} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
       {admin && <OrgSpaces onToast={onToast} onNewSpace={onNewSpace} />}
-      {admin && (
-        <div className="user-group">
-          <div className="mini-label set-title">{t('settings.org.pending')}{list?.length > 0 && <span>{list.length}</span>}</div>
-          {error && (list ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
-          {!list && !error && <p className="list-empty"><LoadingText /></p>}
-          {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
-          {appPending > 0 && onOpenUsers && <p className="hint"><button type="button" className="link-btn" onClick={onOpenUsers}>{t('settings.org.appPendingLink', { n: appPending })}</button></p>}
-          {ask && (ask.all
-            ? <Confirm title={t('ui.approveAllAsk', { n: ask.all.length })} confirmLabel={t('ui.approveAll')} onClose={() => setAsk(null)} onConfirm={async () => { await reviewAll(ask.all); setAsk(null); }} />
-            : <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />)}
-          {list && list.length > 1 && <div className="set-bulk-row"><button type="button" className="btn primary sm" onClick={() => setAsk({ all: list })}>{t('ui.approveAll')}</button></div>}
-          {list && list.length > 0 && (
+      {/* 앱 관리자: 서버에 있는 회사 목록(보기만, 결정 D9). 회사 사람과 가입 신청은 사용자 관리에서 다뤄요. */}
+      {appAdmin && (
+        <div className="user-group" data-section="companies">
+          <div className="mini-label set-title">{t('settings.org.companies')}{companies?.length > 0 && <span>{companies.length}</span>}</div>
+          {error && (companies ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
+          {!companies && !error && <p className="list-empty"><LoadingText /></p>}
+          {companies && companies.length === 0 && <p className="hint">{t('settings.org.noCompanies')}</p>}
+          {companies && companies.length > 0 && (
             <ul className="user-list flat set-card">
-              {list.map((u) => (
-                <li key={u.id}>
-                  <Avatar id={u.id} name={u.name} />
+              {companies.map((c) => (
+                <li key={c.domain} data-company={c.domain}>
+                  <span className="org-tile" aria-hidden="true"><Icon.Building size={16} /></span>
                   <span className="member-text">
-                    <span className="member-name">{u.name}</span>
-                    <span className="member-sub">{[u.title, u.email, u.createdAt && t('settings.org.requested', { when: whenText(u.createdAt) })].filter(Boolean).join(' · ')}</span>
+                    <span className="member-name">{c.domain}</span>
+                    <span className="member-sub">{t('settings.org.companySub', { members: c.members, admin: c.admin, pending: c.pending })}</span>
                   </span>
-                  <button className="btn text sm" onClick={() => setAsk({ u })}>{t('ui.reject')}</button>
-                  <BusyButton className="btn sm" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>
                 </li>
               ))}
             </ul>
@@ -1977,7 +2005,7 @@ function OrgScope({ org, meId, onOrgRefresh, onToast }) {
 }
 
 // 설정 › 회사의 관리자: 회사 관리자(한 명, 앱 관리자가 정함)와 서브 관리자(여러 명, 회사 관리자가 정함). 서브 관리자도 회사 일을 똑같이 해요.
-function OrgAdmins({ org, onOrgRefresh, onToast, onOpenUsers }) {
+function OrgAdmins({ org, onOrgRefresh, onToast }) {
   const { t } = useT();
   const canAppoint = org.me?.canAppoint === true;
   const admins = Array.isArray(org.admins) ? org.admins : [];
@@ -2008,7 +2036,7 @@ function OrgAdmins({ org, onOrgRefresh, onToast, onOpenUsers }) {
   return (
     <div className="user-group">
       <div className="mini-label set-title">{t('settings.org.admins')}{admins.length > 0 && <span>{admins.length}</span>}</div>
-      <p className="hint">{t('settings.org.adminsDesc')}{onOpenUsers && <> <button type="button" className="link-btn" onClick={onOpenUsers}>{t('settings.org.changeInUsers')}</button></>}</p>
+      <p className="hint">{t('settings.org.adminsDesc')}</p>
       {error && <ErrorLine text={error} />}
       {admins.length > 0 && (
         <ul className="user-list flat set-card">
@@ -2145,9 +2173,13 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   useEffect(() => { if (tab === 'ai') setAiSeen(true); }, [tab]);
   // 창을 열 때 회사 정보를 다시 읽습니다(앱 관리자가 회사 관리자를 바꿨을 수 있음).
   useEffect(() => { onOrgRefresh?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const showOrg = hasOrg(org);
-  // 회사 탭에 있다가 회사 정보가 없어지면(공개 메일·옛 서버) 계정 탭으로 돌아갑니다.
+  // 회사 탭: 회사가 있는 사람(회사 전체 설정)과 앱 관리자(회사 목록). 사용자 관리 탭: 앱 관리자와 회사 관리자(결정 D9).
+  const showOrg = hasOrg(org) || user.isAdmin === true;
+  const orgAdmin = hasOrg(org) && org.me?.orgAdmin === true;
+  const showUsers = user.isAdmin === true || orgAdmin;
+  // 회사·사용자 관리 탭에 있다가 볼 수 없게 되면(공개 메일·옛 서버·권한 회수) 계정 탭으로 돌아갑니다.
   useEffect(() => { if (tab === 'org' && org !== undefined && !showOrg) setTab('account'); }, [tab, showOrg]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === 'users' && org !== undefined && !showUsers) setTab('account'); }, [tab, showUsers]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = accountDirty;
   // 계정 탭에 저장하지 않은 내용이 있으면: Esc 처럼 다른 메뉴로 가거나 [앱으로 돌아가기] 를 누를 때도 한 번 묻고, 가면 고친 내용을 버려요.
   const [leaveAsk, setLeaveAsk] = useState(null); // { go }
@@ -2180,8 +2212,10 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: t('settings.keys.rules') },
     { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: t('settings.keys.ai') },
     ...(showOrg ? [{ id: 'org', group: 'admin', label: t('settings.nav.org'), icon: <Icon.Building size={16} />, keys: t('settings.keys.org') }] : []),
-    ...(user.isAdmin ? [{ id: 'users', group: 'admin', admin: true, label: t('settings.nav.users'), icon: <Icon.People size={16} />, keys: t('settings.keys.users') }, { id: 'feedback', group: 'admin', admin: true, label: t('settings.nav.feedback'), icon: <Icon.Chat size={16} />, keys: t('settings.keys.feedback') }] : []),
-    ...(user.isAdmin && user.moderationReports === true ? [{ id: 'moderation', group: 'admin', admin: true, label: t('settings.nav.moderation'), icon: <Icon.Flag size={16} />, keys: t('settings.keys.moderation') }] : []),
+    ...(showUsers ? [{ id: 'users', group: 'admin', label: t('settings.nav.users'), icon: <Icon.People size={16} />, keys: t('settings.keys.users') }] : []),
+    ...(user.isAdmin ? [{ id: 'feedback', group: 'admin', label: t('settings.nav.feedback'), icon: <Icon.Chat size={16} />, keys: t('settings.keys.feedback') }] : []),
+    ...(user.isAdmin && user.moderationReports === true ? [{ id: 'moderation', group: 'admin', label: t('settings.nav.moderation'), icon: <Icon.Flag size={16} />, keys: t('settings.keys.moderation') }] : []),
+    ...(user.isAdmin ? [{ id: 'server', group: 'admin', label: t('settings.nav.server'), icon: <Icon.Server size={16} />, keys: t('settings.keys.server') }] : []),
     ...(user.userBlocks === true ? [{ id: 'blocked', group: 'privacy', label: t('settings.nav.blocked'), icon: <Icon.Lock size={16} />, keys: t('settings.keys.blocked') }] : []),
     ...(user.moderationReports === true ? [{ id: 'reports', group: 'privacy', label: t('settings.nav.reports'), icon: <Icon.Flag size={16} />, keys: t('settings.keys.reports') }] : []),
     { id: 'about', group: 'app', label: t('settings.nav.about'), icon: <Icon.Info size={16} />, keys: t('settings.keys.about', { news: !!onWhatsNew }) },
@@ -2217,7 +2251,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div key={g} className="set-nav-group" role="group" aria-label={groupLabel[g]}>
             <div className="set-nav-title">{groupLabel[g]}</div>
             {shownTabs.filter((tb) => tb.group === g).map((tb) => (
-              <button key={tb.id} data-tab={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => pickTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'feedback' && <CountBadge n={adminNew.feedback} />}{tb.id === 'moderation' && <CountBadge n={adminNew.moderation} />}{tb.id === 'connections' && conn.needs > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needs })} title={t('settings.nav.connNeeds', { n: conn.needs })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
+              <button key={tb.id} data-tab={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => pickTab(tb.id)}>{tb.icon}{tb.label}{tb.id === 'users' && <CountBadge n={(user.isAdmin ? pendingUsers : 0) + (orgAdmin ? orgPending : 0)} />}{tb.id === 'feedback' && <CountBadge n={adminNew.feedback} />}{tb.id === 'moderation' && <CountBadge n={adminNew.moderation} />}{tb.id === 'connections' && conn.needs > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needs })} title={t('settings.nav.connNeeds', { n: conn.needs })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
             ))}
           </div>
         ))}
@@ -2229,7 +2263,6 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
         <div className="set-toolbar" aria-hidden="true" />
         <div className="set-body">
           <span className="set-tile" aria-hidden="true">{tabs.find((tb) => tb.id === tab)?.icon}</span>
-          {tabs.find((tb) => tb.id === tab)?.admin && <span className="set-adminpill"><Icon.Shield size={11} />{t('settings.adminOnly')}</span>}
           {/* 계정 탭은 다른 탭으로 옮겨도 내려가지 않게 숨겨 둡니다(저장하지 않은 프로필이 사라지지 않게). */}
           <div className="set-pane" hidden={tab !== 'account'}><Account key={accountKey} shown={tab === 'account'} user={user} onUser={onUser} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onSwitchAccount={onSwitchAccount} onOpenTab={pickTab} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
@@ -2237,21 +2270,21 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'connections' && connOn && <SettingsConnections conn={conn} onToast={onToast} />}
           {tab === 'consent' && <><h2>{t('composer.consent.heading')}</h2><BotConsentSettings rooms={rooms} /></>}
           {tab === 'bot' && <BotSettings key={JSON.stringify([serverUrl, user.id])} user={user} rooms={rooms} prefs={prefs} onPrefs={onPrefs} onToast={onToast} onOpenTab={pickTab} />}
-          {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
+          {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} admin={user.isAdmin === true} onToast={onToast} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}
           {tab === 'language' && <LanguageTab prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
-          {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast}
-            appPending={user?.isAdmin ? pendingUsers : 0} onOpenUsers={user?.isAdmin ? () => pickTab('users') : undefined} onNewSpace={user?.orgAdmin && onNewSpace ? () => guard(onNewSpace) : undefined} />}
+          {tab === 'org' && showOrg && <Org org={org} meId={user?.id} appAdmin={user.isAdmin === true} onOrgRefresh={onOrgRefresh} onToast={onToast}
+            onNewSpace={user?.orgAdmin && onNewSpace ? () => guard(onNewSpace) : undefined} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}
           {tab === 'reports' && user.moderationReports === true && <><h2>{t('settings.nav.reports')}</h2><p className="set-sub">{t('settings.reportsSub')}</p><ReportHistory api={window.room.api} /></>}
           {tab === 'blocked' && user.userBlocks === true && <><h2>{t('settings.nav.blocked')}</h2><p className="set-sub">{t('settings.blockedSub')}</p><BlockedUsers api={window.room.api} /></>}
           {tab === 'moderation' && user.isAdmin && user.moderationReports === true && <><h2>{t('settings.nav.moderation')}</h2><p className="set-sub">{t('settings.moderationSub')}</p><ReportHistory api={window.room.api} admin /></>}
-          {tab === 'users' && <Users me={user} pendingUsers={pendingUsers} onToast={onToast} onChanged={onUsersChanged} />}
-          {/* 서버 상태(경고·마지막 DB 사본)는 서버 관리자가 보는 사용자 관리 아래에 둡니다(주소는 보여 주지 않음). 설정 검색의 "서버 상태"가 이 탭으로 와요. */}
-          {tab === 'users' && user.isAdmin && <ServerHealth serverUrl={serverUrl} />}
+          {tab === 'users' && showUsers && <Users me={user} org={org} pendingUsers={pendingUsers} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} onChanged={onUsersChanged} />}
+          {/* 서버 상태(경고·마지막 DB 사본)와 감사 기록은 앱 관리자의 서버 탭에(주소는 보여 주지 않음). 설정 검색의 "서버 상태"가 이 탭으로 와요. */}
+          {tab === 'server' && user.isAdmin && <ServerPage serverUrl={serverUrl} />}
         </div>
       </div>
       {leaveAsk && <Confirm title={t('account.askLeave')} confirmLabel={t('account.leave')} onClose={() => setLeaveAsk(null)}

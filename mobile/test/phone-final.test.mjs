@@ -116,8 +116,9 @@ test('폰 메시지 찾기 결과: 가입했고 보관하지 않은 방의 글�
 });
 
 test('서브 관리자 지정: 사람을 고르는 것만으로는 지정하지 않고 아래 [지정]으로 확정', () => {
-  const src = read('src/ui/Me.jsx');
-  assert.match(src, /onClick=\{\(\) => \{ haptic\('select'\); setAppointPick\(member\); \}\}/, '고르기는 상태만 바꿈');
+  const src = read('src/ui/OrgAdmin.jsx');
+  assert.match(src, /onClick=\{\(\) => \{ haptic\('select'\); onPick\(member\); \}\}/, '고르기는 상태만 바꿈');
+  assert.match(src, /\{pickList\(appointable, appointPick, setAppointPick\)\}/);
   assert.match(src, /<Busy className="btn lg primary" disabled=\{!appointPick\} onClick=\{async \(\) => \{ await setSubAdmin\(appointPick\);/);
   assert.doesNotMatch(src, /onClick=\{async \(\) => \{ await setSubAdmin\(member\); setAppointing/);
   assert.match(src, /org\.me\?\.canAppoint && \(subs\.length \|\| appointable\.length\)/, '지정할 사람도 해제할 사람도 없으면 구역을 그리지 않음');

@@ -149,6 +149,7 @@ export const SETTINGS_TABS = [
   { id: 'users', get label() { return t('settings.nav.users'); }, need: 'admin', feature: { area: '17', name: '설정 › 사용자 관리 탭 열기(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'feedback', get label() { return t('settings.nav.feedback'); }, need: 'admin', feature: { area: '17', name: '설정 › 개선 요청 탭(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'moderation', get label() { return t('settings.nav.moderation'); }, need: 'adminReports', feature: { area: '17', name: '설정 › 신고 관리(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'server', get label() { return t('settings.nav.server'); }, need: 'admin', feature: { area: '17', name: '서버 감사 기록·서버 상태' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'blocked', get label() { return t('settings.nav.blocked'); }, need: 'blocks', feature: { area: '17', name: '설정 › 차단한 사용자' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'reports', get label() { return t('settings.nav.reports'); }, need: 'reports', feature: { area: '17', name: '설정 › 내 신고' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'about', get label() { return t('settings.nav.about'); }, need: null, feature: { area: '17', name: '설정 › 앱 정보 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음

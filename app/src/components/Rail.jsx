@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, BusyButton, Confirm, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
+import { Avatar, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
 import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
@@ -134,91 +134,15 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
 }
 
 // 가입 승인 대기: 관리자 계정에서는 항상 자리를 유지하고, 실제 대기 건수만 배지로 표시합니다.
-// 누르면 떠 있는 작은 창에 기다리는 사람을 한 줄씩 보이고, 그 자리에서 [거절]·[승인]합니다(설정 › 사용자 관리·회사와 같은 요청).
-// 거절과 회사 관리자 후보의 승인은 설정 화면처럼 한 번 묻습니다. 맨 아래 줄로 설정 › 사용자 관리(앱 관리자)·회사(회사 관리자)를 엽니다.
-function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onOrg, onChanged, onToast = null }) {
+// 누르면 설정 › 사용자 관리의 가입 신청 목록을 바로 열어요(가입 신청은 그 한 곳에서만 다뤄요, D9).
+function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending }) {
   const { t } = useT();
-  const [anchor, setAnchor] = useState(null);
-  const [list, setList] = useState(null); // [{ id, name, email, title, via: 'app'|'org', orgAdminCandidate, domain, byOrg }]
-  const [done, setDone] = useState({}); // id → 'approved' | 'rejected'
-  const [error, setError] = useState('');
-  const [ask, setAsk] = useState(null); // { u, status, title }
   const app = !!user?.isAdmin;
   const company = !!user?.orgAdmin;
-  const count = (app ? pendingUsers : 0) + (company ? orgPending : 0);
-  useEffect(() => {
-    if (!anchor) return undefined;
-    let alive = true;
-    setList(null);
-    setError('');
-    setDone({});
-    Promise.all([
-      app ? window.room.api('GET', '/api/admin/users').then((r) => (r?.users || []).filter((u) => u.status === 'pending').map((u) => ({ ...u, via: 'app', byOrg: u.approvalBy === 'org' }))) : [],
-      company ? window.room.api('GET', '/api/org/pending').then((r) => (Array.isArray(r?.users) ? r.users : []).map((u) => ({ ...u, via: 'org' }))) : [],
-    ]).then(([a, o]) => {
-      if (!alive) return;
-      const byId = new Map();
-      for (const u of [...o, ...a]) if (!byId.has(u.id) || byId.get(u.id).byOrg) byId.set(u.id, u); // 회사 관리자이기도 하면 회사 승인으로 처리
-      setList([...byId.values()]);
-    }).catch((e) => { if (alive) { setList([]); setError(e.message); } });
-    return () => { alive = false; };
-  }, [anchor, app, company]);
   if (!app && !company) return null;
+  const count = (app ? pendingUsers : 0) + (company ? orgPending : 0);
   const label = app ? t('nav.rail.approvalsLabel', { n: count }) : t('nav.rail.approvalsOrgLabel', { n: count }); // '가입 신청 {n}'(U-022)
-  function open(action) { setAnchor(null); action?.(); }
-  async function review(u, status) {
-    setError('');
-    try {
-      if (u.via === 'org') await window.room.orgReview(u.id, status === 'active' ? 'active' : 'rejected');
-      else await window.room.api('POST', `/api/admin/users/${u.id}`, { status: status === 'active' ? 'active' : 'disabled' });
-      setDone((d) => ({ ...d, [u.id]: status === 'active' ? 'approved' : 'rejected' }));
-      onChanged?.();
-      return true;
-    } catch (e) {
-      setError(e.message);
-      return false;
-    }
-  }
-  // [모두 승인]: 메뉴는 이미 닫혀 있어 오류 줄이 안 보이므로, 성공·실패 수를 알림 한 번으로 알려요.
-  async function reviewAll(all) {
-    let n = 0;
-    let failed = 0;
-    for (const u of all) { if (await review(u, 'active')) n += 1; else failed += 1; }
-    if (failed) onToast?.(t('ui.approvePartial', { n, failed }), null, 'bad');
-    else if (n) onToast?.(t('ui.approvedN', { n }));
-  }
-  const waiting = (list || []).filter((u) => !done[u.id] && !u.byOrg).length; // 막대 배지와 같은 수(회사 관리자가 승인할 사람은 빼요)
-  // [모두 승인](소유자 결정 MX-P02): 줄 단추는 보조, 묶음 위 주 단추 하나. 회사 관리자 후보는 하나씩 확인하므로 빼요.
-  const bulk = (list || []).filter((u) => !done[u.id] && !u.byOrg && !u.orgAdminCandidate);
-  return <>
-    <RailButton label={label} counted badge={count} tone="accent" active={!!anchor} aria-haspopup="menu" aria-expanded={!!anchor}
-      onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}><Icon.PersonAdd size={18} /></RailButton>
-    {anchor && <Menu anchor={anchor} side="right" up keyNav onClose={() => setAnchor(null)} width={300} reflow={`${list === null}:${(list || []).length}`} label={t('nav.rail.approvalsList')} className="rpop">
-      <div className="menu-label rpop-head">{t('nav.rail.approvals')}{waiting > 0 && <span>{t('nav.rail.approvalsWaiting', { n: waiting })}</span>}</div>
-      {bulk.length > 1 && <div className="rpop-bulk"><button type="button" className="btn sm primary" onClick={() => { setAnchor(null); setAsk({ all: bulk, status: 'active', title: t('ui.approveAllAsk', { n: bulk.length }) }); }}>{t('ui.approveAll')}</button></div>}
-      {!list && <div className="menu-empty" role="status"><LoadingText /></div>}
-      {list && list.length === 0 && !error && <div className="menu-empty">{t('nav.rail.approvalsNone')}</div>}
-      {error && <div className="menu-empty rpop-error" role="alert">{error}</div>}
-      {(list || []).map((u) => (
-        <div key={u.id} className="prow">
-          <Avatar id={u.id} name={u.name} />
-          <span className="prow-text"><b>{u.name}</b><small title={u.email}>{u.email || u.title}</small></span>
-          {done[u.id] ? <span className={`prow-done${done[u.id] === 'approved' ? ' ok' : ''}`} role="status">{done[u.id] === 'approved' && <Icon.Check size={12} />}{t(done[u.id] === 'approved' ? 'nav.rail.approved' : 'nav.rail.rejected')}</span>
-            : u.byOrg ? <span className="prow-note">{t('nav.rail.byOrg')}</span>
-              : <>
-                <button type="button" className="btn sm" onClick={() => { setAnchor(null); setAsk({ u, status: 'reject', title: t('nav.rail.rejectAsk', { name: u.name }) }); }}>{t('ui.reject')}</button>
-                {u.orgAdminCandidate
-                  ? <button type="button" className="btn sm" onClick={() => { setAnchor(null); setAsk({ u, status: 'active', title: t('nav.rail.approveAdminAsk', { name: u.name, domain: u.domain }) }); }}>{t('ui.approve')}</button>
-                  : <BusyButton className="btn sm" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>}
-              </>}
-        </div>
-      ))}
-      <hr />
-      {app && <MenuItem icon={<Icon.People size={16} />} hint={pendingUsers || undefined} onClick={() => open(onPending)}>{t('nav.rail.openUsers')}</MenuItem>}
-      {company && <MenuItem icon={<Icon.Building size={16} />} hint={orgPending || undefined} onClick={() => open(onOrg)}>{t('nav.rail.openOrg')}</MenuItem>}
-    </Menu>}
-    {ask && <Confirm title={ask.title} confirmLabel={ask.all ? t('ui.approveAll') : ask.status === 'active' ? t('ui.approve') : t('ui.reject')} danger={ask.status !== 'active'} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.all) await reviewAll(ask.all); else await review(ask.u, ask.status); setAsk(null); }} />}
-  </>;
+  return <RailButton label={label} counted badge={count} tone="accent" onClick={() => onPending?.()}><Icon.PersonAdd size={18} /></RailButton>;
 }
 
 // 화면 모양 단추(현재 접속자와 내 계정 사이): 누르면 바로 밝기·강조색을 고르는 작은 창. 설정 › 화면과 같은 부품·같은 저장(계정에 저장해 폰과 함께 씀).
@@ -335,7 +259,7 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = 0, onDm, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
@@ -355,7 +279,7 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
       <div className="rail-spacer" />
       <div className="rail-group">
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
-        <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} onOrg={onOrg} onChanged={onPendingChanged} onToast={onToast} />
+        <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} />
         <OnlineButton count={onlineCount} spaceId={space?.id} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} meId={user.id} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
         <AccountButton user={user} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />

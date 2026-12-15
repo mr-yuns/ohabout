@@ -2033,7 +2033,7 @@ function notify(m) {
     if (m.roomId) send('ui:openRoom', { roomId: m.roomId, messageId: m.messageId, threadId: m.threadId || null, ...(['turn', 'assign', 'returned'].includes(m.kind) ? { flow: true } : {}) });
     if (m.kind === 'space_added' && m.spaceId) send('ui:openSpace', { spaceId: m.spaceId });
     if (m.kind === 'pending') primaryNavigation.send('menu:command', 'users');
-    if (m.kind === 'org_pending') primaryNavigation.send('menu:command', 'org');
+    if (m.kind === 'org_pending') primaryNavigation.send('menu:command', 'users');
   });
   n.show();
 }
