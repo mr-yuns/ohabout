@@ -94,6 +94,7 @@ const SPRING_OK = [
   (sel) => /^\.slide-thumb(\.[a-z-]+)*$/.test(last(sel)), // 고른 표시(lib/slideThumb.js)
   (sel) => /(^|\s)\.toggle[^\s]* i$/.test(sel), // 스위치 손잡이
   (sel) => /^\.send(\.[a-z-]+)*$/.test(last(sel)), // 보내기 단추(30px)
+  (sel) => /^\.step-(knob|fill)$/.test(last(sel)), // 단계 막대의 손잡이(16px)·채움(4px 높이), ui/slide.css
 ];
 const POP_PARTS = /^(\.(reaction|reaction-emoji|reaction-n|num|badge|rail-badge|chat-tab-badge|pick-box|mi-check|accent-swatch|btn-done|solo-cp)|input\[type="checkbox"\])([.:[][^\s]*)?$/;
 const POP_OK = [(sel) => POP_PARTS.test(last(sel))]; // 반응·숫자·배지·체크·강조색 고리·단추 안 끝남 표시
@@ -124,7 +125,8 @@ test('스프링 토큰: 시안과 같은 값, 넘침은 4%·12% 를 넘지 않�
     const body = stripComments(read(`src/${f}`));
     assert.doesNotMatch(body, /var\(--(spring|spring-pop|dur-spring|dur-pop)\)/, `${f}: 스프링은 interact.css 에`);
   }
-  const css = stripComments(read('src/interact.css'));
+  // 고르는 부품의 공용 움직임(ui/slide.css, Mac·폰 공용)도 같은 허용 목록으로 봐요.
+  const css = stripComments(read('src/interact.css')) + stripComments(read('src/ui/slide.css'));
   assert.ok(usesOf(css, '--spring').length >= 2 && usesOf(css, '--spring-pop').length >= 8, '허용 목록 검사가 실제 규칙을 봄');
   for (const sel of [...usesOf(css, '--spring'), ...usesOf(css, '--dur-spring')]) {
     assert.ok(SPRING_OK.some((ok) => ok(sel)), `--spring 은 48px 이하 부품에만: ${sel}`);

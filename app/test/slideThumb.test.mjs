@@ -52,8 +52,11 @@ test('붙인 곳: Seg·옆 칸 탭·두 탭 줄·막대·대화 목록·에이�
   assert.match(read('src/dialogs/Settings.jsx'), /useSlideThumb\(nav, \{ item: '\.set-tab\.on', variant: 'nav' \}\);/);
   assert.match(read('src/dialogs/Settings.jsx'), /<nav ref=\{nav\} className="set-nav" aria-label="설정 메뉴">/);
   const css = read('src/interact.css');
-  assert.match(css, /\.slide-thumb \{[^}]*transition: transform var\(--dur-spring\) var\(--spring\), width var\(--dur-spring\) var\(--spring\), height var\(--dur-spring\) var\(--spring\)/);
-  assert.match(css, /\.slide-thumb\.still \{ transition: none; \}/);
+  // 표시의 바탕 규칙(자리·움직임·.still)은 Mac·폰 공용 ui/slide.css 하나에만
+  const shared = read('src/ui/slide.css');
+  assert.match(shared, /\.slide-thumb \{[^}]*transition: transform var\(--dur-spring\) var\(--spring\), width var\(--dur-spring\) var\(--spring\), height var\(--dur-spring\) var\(--spring\)/);
+  assert.match(shared, /\.slide-thumb\.still \{ transition: none; \}/);
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\.slide-thumb \{/, 'Mac 묶음 파일에 바탕 규칙을 다시 두지 않음');
   // 묶음은 기준 상자(relative)이고, 줄 아래 표시가 묶음 바탕 위에 오게 isolation
   assert.match(css, /\.seg, \.compact-pane-switch, \.rail-group, \.room-list, \.solo-rows, \.set-nav \{ position: relative; isolation: isolate; \}/);
   for (const re of [
@@ -75,11 +78,12 @@ test('붙인 곳: Seg·옆 칸 탭·두 탭 줄·막대·대화 목록·에이�
 
 test('둘 중 고르기(Seg): 바탕 --panel + 안쪽 선의 길 위로 카드 색 받침(--seg-on + --shadow-thumb)이 미끄러짐', () => {
   const css = read('src/interact.css');
+  const shared = read('src/ui/slide.css'); // 받침(.seat)은 폰 .seg 도 같이 써서 공용 파일에
   assert.match(css, /\.seg \{[^}]*padding: 4px; border-radius: var\(--r-ctl\); background: var\(--panel\); box-shadow: inset 0 0 0 1px var\(--line\);/);
-  assert.match(css, /\.slide-thumb\.seat \{ background: var\(--seg-on\); border-radius: var\(--r-chip\); box-shadow: var\(--shadow-thumb\), 0 0 0 1px var\(--line\); \}/);
+  assert.match(shared, /\.slide-thumb\.seat \{ background: var\(--seg-on\); border-radius: var\(--r-chip\); box-shadow: var\(--shadow-thumb\), 0 0 0 1px var\(--line\); \}/);
   // 칸은 테두리·바탕이 없고 글자색만 바뀜(옛 강조색 테두리 고리는 없음)
   assert.match(css, /\.seg > \.seg-item \{[^}]*border: 0;[^}]*background: transparent; color: var\(--sub\);/);
   assert.doesNotMatch(css, /\.slide-thumb\.ring/);
   // 받침은 칸 글자 뒤(z-index -1 기본), 고리처럼 위에 얹지 않음
-  assert.doesNotMatch(css.match(/\.slide-thumb\.seat \{[^}]*\}/)[0], /z-index/);
+  assert.doesNotMatch(shared.match(/\.slide-thumb\.seat \{[^}]*\}/)[0], /z-index/);
 });

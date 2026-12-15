@@ -279,8 +279,9 @@ test('탭 줄: 두 화면 같은 40px·여백, 빈 곳은 창 끌기(두 번 누
   assert.match(home, /\.desk-tabs \{ -webkit-app-region: drag; \}\n\.session-desk-toolbar button, \.desk-tabs \.desk-tab-group \{ -webkit-app-region: no-drag; \}/);
   assert.match(home, /\.desk-tabs \{[^}]*scrollbar-width: none; \}/);
   // 고른 탭 위의 알약(.slide-thumb)은 탭 줄의 drag 를 물려받으면 고른 탭(과 ×)을 창 끌기로 덮어 실제 마우스로 눌리지 않아요.
-  const interact = readFileSync(new URL('../src/interact.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(interact, /\.slide-thumb \{[^}]*-webkit-app-region: no-drag;/);
+  // 표시의 바탕 규칙은 Mac·폰 공용 ui/slide.css 에 있어요.
+  const slide = readFileSync(new URL('../src/ui/slide.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(slide, /\.slide-thumb \{[^}]*-webkit-app-region: no-drag;/);
   // 머리 줄의 끌기 영역 위에 뜨는 층(알림 줄·메뉴·창·핀볼 창)도 끌기에서 빼야 실제 마우스로 눌려요.
   assert.match(styles, /\.toast, \.menu, \.overlay, \.marble-win \{ -webkit-app-region: no-drag; \}/);
 });
