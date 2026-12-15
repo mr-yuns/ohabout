@@ -857,9 +857,13 @@ function SetTitle({ title, help, desc, warn = false }) {
 }
 
 // 묶음 제목 아래 설명: 한 줄 + 남은 설명은 ⓘ 말풍선
+// 말풍선 단추는 마지막 낱말과 붙여 둬요: 줄이 꽉 차도 ? 하나만 다음 줄로 떨어지지 않게(소유자 29).
 function SetDesc({ text, label, className = '' }) {
   const { line, more } = splitDesc(text);
-  return <p className={`set-row-desc one ${className}`.trim()}>{line}{more && <HelpTip label={label} text={more} />}</p>;
+  if (!more) return <p className={`set-row-desc one ${className}`.trim()}>{line}</p>;
+  const tip = <HelpTip label={label} text={more} />;
+  const cut = typeof line === 'string' ? line.lastIndexOf(' ') + 1 : -1;
+  return <p className={`set-row-desc one ${className}`.trim()}>{cut < 0 ? <>{line}{tip}</> : <>{line.slice(0, cut)}<span className="tip-glue">{line.slice(cut)}{tip}</span></>}</p>;
 }
 
 // 질문 조사 때 채널 최근 메시지 참고 허용은 서버 전체 설정이라 관리자에게만, 작업 공간 탭의 '관리' 묶음으로 보여요.

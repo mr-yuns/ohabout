@@ -166,7 +166,7 @@
 .set-row-desc.warn { color: var(--warn-ink); }
 /* 줄 설명은 한 줄까지(남은 설명은 제목 옆 ⓘ 말풍선, lib/descLine.js) */
 .set-title-wrap > .set-row-desc.one { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
-.set-row-desc.one > .help-tip { margin-left: 4px; vertical-align: -2px; }
+.set-row-desc.one .help-tip { margin-left: 4px; vertical-align: -2px; }
 /* 설정 › 회사의 회사 목록(앱 관리자): 줄 앞 회사 아이콘 칸 */
 .org-tile { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--chip); color: var(--sub); }
 
@@ -340,6 +340,7 @@
 .page.settings .set-body .my-style-card > .set-row { min-height: 0; padding: 4px 0 12px; }
 .page.settings .set-body .my-style-card > .hint, .page.settings .set-body .my-style-card > .set-row-desc { margin: 0; }
 .page.settings .set-body .my-style-card > .my-style-actions { margin: 4px 0 0; }
+.tip-glue { white-space: nowrap; } /* 설명 끝 낱말 + ? 말풍선 단추를 한 덩어리로 */
 /* 설정 › 에이전트 연결 › 에이전트 전송 동의(소유자 31): 묶음 제목 → 설명 → 플랫폼·워크스페이스·채널 묶음. 묶음끼리는 20px 띄워
    앞 묶음의 설명 줄과 다음 묶음의 제목이 붙지 않게 해요. */
 .agent-group[data-section="consent"] { gap: 12px; }
