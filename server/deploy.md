@@ -223,7 +223,7 @@ node server/scripts/build-kr-ranges.mjs <delegated-apnic-latest 파일 경로>
 |---|---|---|
 | `ROOM_SERVICE_BOTS` | `0` | `1` 이면 서비스 봇(봇 만들기·채널 배치·멘션 대기열, `server/src/svcBots.js`)을 켜요. 꺼져 있으면 `/api/svc-bots*` 가 404 예요 |
 | `ROOM_SVC_CONNECTORS` | `0` | `1` 이면 서비스 봇 외부 연결(`server/src/svcConnect.js`)을 켜요. `ROOM_SERVICE_BOTS=1` 일 때만 뜻이 있고, `PUBLIC_URL` 이 https 이며 바깥에서 닿아야 해요 |
-| `ROOM_SVC_GITHUB` | `1` | `0` 이면 GitHub 앱 연결(`server/src/connectors/github.js`)을 꺼요. 관리자가 설정 › 연결에서 GitHub 앱을 한 번 만들어요. 앱 웹훅은 `<PUBLIC_URL>/hooks/github-app`, 사용자 인증 돌아올 주소는 `<PUBLIC_URL>/o/github/callback` 이에요 |
+| `ROOM_SVC_GITHUB` | `1` | `0` 이면 GitHub 앱 연결(`server/src/connectors/github.js`)을 꺼요. 관리자가 설정 › 서버에서 GitHub 앱을 한 번 만들어요. 앱 웹훅은 `<PUBLIC_URL>/hooks/github-app`, 사용자 인증 돌아올 주소는 `<PUBLIC_URL>/o/github/callback` 이에요 |
 | `ROOM_SVC_GITLAB` | `1` | `0` 이면 GitLab 연결(`server/src/connectors/gitlab.js`)을 꺼요. 사람마다 GitLab 주소와 토큰(범위 `api`)을 넣으면 서버가 프로젝트 웹훅(`<PUBLIC_URL>/hooks/gitlab/<연결 번호>`)을 만들어요 |
 | `ROOM_SVC_JIRA` | `1` | `0` 이면 Jira 연결(`server/src/connectors/jira.js`)을 꺼요. Jira Cloud(메일 + API 토큰) 또는 Data Center(개인 토큰)를 이어 이슈 댓글로 답해요. 받기 주소는 `<PUBLIC_URL>/hooks/jira/<연결 번호>` 예요 |
 | `ROOM_SVC_SLACK` | `1` | `0` 이면 Slack 연결(`server/src/connectors/slack.js`)을 꺼요. 워크스페이스 구성 토큰을 한 번 넣으면 봇마다 서버가 Slack 앱을 만들어요 |

@@ -41,7 +41,7 @@ export default {
     if (p.reason === 'loop') return `${Bot(p)} was called too often from the same place and stopped. Check whether to continue`;
     return `${p.who || 'Someone'} called ${bot(p)} from ${p.provider || 'outside'}${p.where ? ` ${p.where}` : ''}`;
   },
-  svc_identity_moved: (p) => `The link to your ${p.provider || 'external'} account${p.label ? ` ${p.label}` : ''} was moved to another Oh! About account. If this wasn't you, check Settings › Connections`,
+  svc_identity_moved: (p) => `The link to your ${p.provider || 'external'} account${p.label ? ` ${p.label}` : ''} was moved to another Oh! About account. If this wasn't you, check Service bots › Settings › Connections › [My account connections]`,
   svc_run_expired: (p) => `Couldn't run the request for ${bot(p)}. The owner's Mac was off for 24 hours`,
   // Settings › Phone notifications › Send test (this phone only)
   test: 'Notifications are working. New messages and mentions will show up like this.',

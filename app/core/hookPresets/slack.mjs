@@ -14,7 +14,7 @@ import { clean, hookError, rawCard } from './events.mjs';
 export const SLACK_BOT_SCOPES = ['app_mentions:read', 'chat:write', 'channels:history', 'groups:history', 'im:history', 'channels:read', 'groups:read', 'reactions:write', 'users:read'];
 export const SLACK_USER_SCOPES = ['users:read'];
 export const SLACK_BOT_EVENTS = ['app_mention', 'message.im', 'message.channels', 'message.groups', 'app_uninstalled', 'tokens_revoked'];
-/** 화면에 보일 범위 칩(설정 › 연결·봇 연결 흐름) */
+/** 화면에 보일 범위 칩(내 계정 연결·봇 연결 흐름) */
 export const SLACK_SCOPE_CHIPS = ['멘션 읽기', '다이렉트 메시지 읽기', '들어간 채널 글 읽기', '글 쓰기', '반응 달기', '채널·사람 이름']; // hangul-ok: Slack 권한 이름(서버가 돌려주는 한국어 원본, 화면은 쓰지 않아요)
 
 /** 실행 이벤트 이름표(PC 작업 확인 "Slack 이벤트(채널 새 글)") */

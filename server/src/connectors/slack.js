@@ -21,7 +21,7 @@
 //       POST /hooks/slack/:연결/:봇/actions: 버튼(같은 서명). [다시 이어 하기](실패한 스레드, 주인·부른 사람만)는 그 요청을 다시 줄 세워요.
 // 답    svcConnect.replyRun → reply: 같은 스레드(채널 글이면 그 글을 스레드로)에 봇 앱으로 mrkdwn + [Oh! About에서 열기] 단추, "기다려요" 글이 있으면 고쳐 씀.
 //       끝나면 👀 → ✅, 실패하면 ❌ + [다시 이어 하기]. 채널마다 초당 1개(outKey·outGapMs), 429·Retry-After 는 8단계 줄이 3번까지.
-// 내 계정 잇기  구성 토큰 주인·앱을 설치한 사람은 자동(로그인으로 확인), 그 밖의 사람은 설정 › 연결 [Slack 계정 잇기](그 워크스페이스의 봇 앱으로
+// 내 계정 잇기  구성 토큰 주인·앱을 설치한 사람은 자동(로그인으로 확인), 그 밖의 사람은 서비스 봇 › 설정 › 연결 › [내 계정 연결]의 [Slack 계정 연결](그 워크스페이스의 봇 앱으로
 //       OAuth 사용자 인증 → authed_user 번호만 쓰고 토큰은 버림). 외부 계정 번호는 `<팀>:<사용자>`.
 //
 // API(사람 계정)
@@ -569,7 +569,7 @@ export function createSlackProvider({
       q.putThread.run(bot.id, m.channel, m.threadTs || m.ts, x.clock());
       track(react(bot.id, m.channel, m.ts, 'eyes'));
     } else if (r.result === 'asked' && r.guidance) {
-      const hint = 'Oh! About을 쓰고 있다면 설정 › 연결의 [Slack 계정 연결]을 눌러 주세요. 연결한 뒤 봇 주인이 허용한 사람이면 바로 불러요.'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+      const hint = 'Oh! About을 쓰고 있다면 서비스 봇 › 설정 › 연결의 [내 계정 연결]에서 [Slack 계정 연결]을 눌러 주세요. 연결한 뒤 봇 주인이 허용한 사람이면 바로 불러요.'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       track(x.connect.guide('slack', { connection: conn, bot, ref, extUser, text: `${r.guidance}\n${hint}` }).catch(() => {}));
     }
     return `call:${r.result}`;

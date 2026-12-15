@@ -52,7 +52,7 @@ export default {
     return p.reason === 'loop' ? `서비스 봇 ‘${n}’${josa(n, '이/가')} 같은 곳에서 너무 자주 불려 멈췄어요. 이어 갈지 확인해 주세요` : `${p.who || '외부 사람'} 님이 ${p.provider || '외부'}${p.where ? ` ${p.where}` : ''}에서 ‘${n}’${josa(n, '을/를')} 불렀어요`;
   },
   // 외부 계정 잇기를 다른 Oh! About 계정이 로그인으로 가져감
-  svc_identity_moved: (p) => `${p.provider || '외부'} 계정${p.label ? ` ${p.label}` : ''}의 연결이 다른 Oh! About 계정으로 옮겨졌어요. 내가 한 일이 아니면 설정 › 연결에서 확인해 주세요`,
+  svc_identity_moved: (p) => `${p.provider || '외부'} 계정${p.label ? ` ${p.label}` : ''}의 연결이 다른 Oh! About 계정으로 옮겨졌어요. 내가 한 일이 아니면 서비스 봇 › 설정 › 연결의 [내 계정 연결]에서 확인해 주세요`,
   svc_run_expired: (p) => `서비스 봇 ‘${p.botName || '서비스 봇'}’ 요청을 실행하지 못했어요. 주인 Mac이 24시간 동안 꺼져 있었어요`,
   // 설정 › 폰 알림의 [시험 알림](이 폰에만)
   test: '알림이 잘 와요. 새 메시지와 멘션도 이렇게 알려 드려요.',

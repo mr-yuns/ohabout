@@ -7,7 +7,7 @@ export default {
     page: {
       closeNote: '이 창은 닫아도 돼요. Oh! About 앱이 저절로 다음 걸음으로 넘어가요.',
       expired: { title: '링크가 지났어요', text: 'Oh! About에서 다시 시작해 주세요.' },
-      expiredSettings: { title: '링크가 지났어요', text: 'Oh! About 설정 › 연결에서 다시 시작해 주세요.' },
+      expiredSettings: { title: '링크가 지났어요', text: 'Oh! About 서비스 봇 › 설정 › 연결의 [내 계정 연결]에서 다시 시작해 주세요.' },
       mismatch: { title: '링크가 맞지 않아요', text: '이 브라우저에서 시작한 연결이 아니에요. Oh! About 앱에서 다시 시작해 주세요.' },
       badLink: { title: '링크가 맞지 않아요', text: 'Oh! About에서 다시 시작해 주세요.' },
       tryAgain: '다시 시도해 주세요.',
@@ -25,7 +25,7 @@ export default {
       linkText: 'Slack 승인으로 내 Slack 계정을 아래 Oh! About 계정에 연결해요.',
       denied: { title: '설치를 마치지 않았어요', text: '관리자 승인을 요청했다면 승인된 뒤 Oh! About에서 [Slack에서 설치]를 다시 눌러 주세요.' },
       unfinished: { title: 'Slack 승인이 끝나지 않았어요', text: 'Oh! About에서 다시 시작해 주세요.' },
-      noWorkspace: { title: '워크스페이스 연결이 없어요', text: '설정 › 연결에서 Slack 워크스페이스를 다시 연결해 주세요.' },
+      noWorkspace: { title: '워크스페이스 연결이 없어요', text: 'Oh! About 서비스 봇 › 설정 › 연결의 [내 계정 연결]에서 Slack 워크스페이스를 다시 연결해 주세요.' },
       noBotApp: { title: '봇 앱을 찾을 수 없어요', text: 'Oh! About에서 다시 시작해 주세요.' },
       installUnchecked: { title: 'Slack 설치를 확인하지 못했어요', text: '잠시 뒤 Oh! About에서 [Slack에서 설치]를 다시 눌러 주세요.' },
       otherWorkspace: { title: '다른 워크스페이스에 설치했어요', text: '{label} 워크스페이스에 설치해 주세요.' },
@@ -194,7 +194,7 @@ export default {
     backup_stale: '최근 이틀 동안 DB 백업이 없어요.',
     event_loop_slow: '최근 1분 사이에 서버가 2초 넘게 멈춘 적이 있어요.',
   },
-  // 서버 공개 주소(PUBLIC_URL)를 쓸 수 없는 까닭(설정 › 연결, 연결 오류 문구에 붙음)
+  // 서버 공개 주소(PUBLIC_URL)를 쓸 수 없는 까닭(설정 › 서버, 연결 오류 문구에 붙음)
   urlProblem: {
     empty: 'PUBLIC_URL 이 비어 있어요.',
     notHttps: 'PUBLIC_URL 이 https 주소가 아니에요.',

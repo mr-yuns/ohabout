@@ -25,7 +25,7 @@ export function googleScopes({ send = false, calendarWrite = false } = {}) {
   const s = GOOGLE_SCOPE;
   return [s.openid, s.email, s.gmailRead, s.gmailCompose, s.calRead, ...(send ? [s.gmailSend] : []), ...(calendarWrite ? [s.calEvents] : [])];
 }
-/** 받은 범위 → 화면 칩(설정 › 연결·마법사 마지막 걸음) */
+/** 받은 범위 → 화면 칩(내 계정 연결·마법사 마지막 걸음) */
 export function scopeChips(granted = []) {
   const g = new Set(granted);
   const s = GOOGLE_SCOPE;

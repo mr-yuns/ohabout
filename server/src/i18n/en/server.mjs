@@ -7,7 +7,7 @@ export default {
     page: {
       closeNote: 'You can close this window. The Oh! About app will move on to the next step by itself.',
       expired: { title: 'This link has expired', text: 'Please start again in Oh! About.' },
-      expiredSettings: { title: 'This link has expired', text: 'Please start again in Oh! About Settings › Connections.' },
+      expiredSettings: { title: 'This link has expired', text: 'Please start again in Oh! About at Service bots › Settings › Connections › [My account connections].' },
       mismatch: { title: "This link doesn't match", text: "This connection wasn't started in this browser. Please start again in the Oh! About app." },
       badLink: { title: "This link isn't valid", text: 'Please start again in Oh! About.' },
       tryAgain: 'Please try again.',
@@ -25,7 +25,7 @@ export default {
       linkText: 'This connects your Slack account to the Oh! About account below, using Slack approval.',
       denied: { title: "Installation wasn't finished", text: 'If you asked an admin for approval, click "Install on Slack" in Oh! About again once it is approved.' },
       unfinished: { title: "Slack approval wasn't finished", text: 'Please start again in Oh! About.' },
-      noWorkspace: { title: 'No workspace connection', text: 'Connect your Slack workspace again in Settings › Connections.' },
+      noWorkspace: { title: 'No workspace connection', text: 'Connect your Slack workspace again in Oh! About at Service bots › Settings › Connections › [My account connections].' },
       noBotApp: { title: "Can't find the bot app", text: 'Please start again in Oh! About.' },
       installUnchecked: { title: "Couldn't verify the Slack installation", text: 'Wait a moment, then click "Install on Slack" in Oh! About again.' },
       otherWorkspace: { title: 'Installed in a different workspace', text: 'Please install it in the {label} workspace.' },
