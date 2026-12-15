@@ -27,8 +27,10 @@ const FAKE_MAILER = { transport: 'fake', send: async () => {} };
 const h = await createHarness({ prefix: 'ohabout-auth-shot-', lang: opt.lang, serverOptions: { signupCode: true, accountRecoveryEnabled: true, mailer: FAKE_MAILER, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
 
 // Auth 컴포넌트의 useState 이름을 선언 순서대로. 리액트 파이버에서 훅 목록을 찾아 값을 바꿉니다(제품 코드에는 시험용 길이 없음).
-const AUTH_STATE = ['adoptError', 'mode', 'newPw', 'newPw2', 'resetInfo', 'approval', 'pwMin', 'needCode', 'canRecover', 'trustedDeviceRecovery', 'code', 'codeSent', 'resendAt', 'now', 'sending', 'waitInfo', 'form', 'busy', 'error', 'showPw', 'forgot', 'keep', 'recScene', 'waitSince', 'locked'];
-const SET_AUTH = (patch) => `(() => {
+const AUTH_STATE = ['mode', 'newPw', 'newPw2', 'resetInfo', 'signupPolicy', 'pwMin', 'needCode', 'canRecover', 'trustedDeviceRecovery', 'code', 'codeSent', 'resendAt', 'now', 'sending', 'waitInfo', 'form', 'busy', 'error', 'showPw', 'rejected', 'keep', 'recScene', 'locked'];
+// 예전 장면 칸 이름을 지금 상태로 옮김: approval(참/거짓) → signupPolicy('approval'|'open'). 없어진 상태(waitSince·forgot·adoptError)는 건너뜀.
+const authPatch = (patch) => Object.fromEntries(Object.entries(patch).flatMap(([k, v]) => (k === 'approval' ? [['signupPolicy', v ? 'approval' : 'open']] : ['waitSince', 'forgot', 'adoptError'].includes(k) ? [] : [[k, v]])));
+const SET_AUTH = (raw) => { const patch = authPatch(raw); return `(() => {
   const names = ${JSON.stringify(AUTH_STATE)};
   const root = document.querySelector('.auth'); if (!root) return 'no .auth';
   const key = Object.keys(root).find((k) => k.startsWith('__reactFiber$')); let f = root[key];
@@ -39,10 +41,10 @@ const SET_AUTH = (patch) => `(() => {
   const patch = ${JSON.stringify(patch)};
   // 대표 값 확인: 훅 순서가 어긋났으면(상태를 더하거나 뺐으면) 엉뚱한 칸을 바꾸지 않고 멈춥니다.
   const val = (n) => hooks[names.indexOf(n)]?.memoizedState;
-  if (typeof val('mode') !== 'string' || typeof val('form') !== 'object' || typeof val('approval') !== 'boolean' || typeof val('pwMin') !== 'number') return 'Auth 상태 순서가 달라요(AUTH_STATE 를 고쳐 주세요)';
+  if (typeof val('mode') !== 'string' || typeof val('form') !== 'object' || typeof val('showPw') !== 'boolean' || typeof val('keep') !== 'boolean' || typeof val('pwMin') !== 'number') return 'Auth 상태 순서가 달라요(AUTH_STATE 를 고쳐 주세요)';
   for (const [k, v] of Object.entries(patch)) { const i = names.indexOf(k); if (i < 0 || !hooks[i]) return 'unknown ' + k; hooks[i].queue.dispatch(typeof v === 'object' && v && v.__merge ? (old) => ({ ...old, ...v.__merge }) : typeof v === 'object' && v && v.__future ? Date.now() + v.__future : typeof v === 'object' && v && v.__lock ? { until: Date.now() + v.__lock, span: 600000, email: v.email || 'me@example.com' } : typeof v === 'object' && v && v.__tomorrow ? (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(v.__tomorrow[0], v.__tomorrow[1], 0, 0); return { ...v.info, expiresAt: d.toISOString() }; })() : v); }
   return 'ok';
-})()`;
+})()`; };
 
 // 이 Mac에 로그인해 둔 다른 계정 목록(SavedAccounts 의 useState 하나)을 직접 채웁니다.
 const SET_SAVED = (list) => `(() => {
