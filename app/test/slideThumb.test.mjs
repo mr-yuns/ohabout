@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lineRect, sameRect, thumbStep } from '../src/lib/slideThumb.js';
+import { SIZE_PROP, lineRect, sameRect, thumbStep } from '../src/lib/slideThumb.js';
 import { readKoSource } from './koSource.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -43,6 +43,18 @@ test('숨은 화면에서 돌아왔을 때: 고른 항목이 없으면 켜진 �
   assert.equal(thumbStep({ ...stale, hidden: true }, null), 'none');
   const lib = read('src/lib/slideThumb.js');
   assert.match(lib, /if \(!box\.getClientRects\(\)\.length\) \{ if \(prev && !prev\.hidden\) prev = \{ \.\.\.prev, stale: true \}; return; \}/);
+});
+
+// 에이전트 목록의 플랫폼 칩: 고른 칩만 넓어지며 수를 보여요. 표시가 미끄러지는 동안 그 칩이 넓어지면(ResizeObserver) 툭 맞추지 않고 이어 미끄러져요.
+test('미끄러지는 중에 고른 항목의 크기가 바뀌면 새 목표로 이어 미끄러지고, 멈춰 있을 때·움직임 줄이기면 바로', () => {
+  assert.equal(thumbStep({ el: A, rect: r(40, 0, 28) }, { el: A, rect: r(40, 0, 60) }, { sliding: true, cause: 'resize' }), 'slide');
+  assert.equal(thumbStep({ el: A, rect: r(40, 0, 28) }, { el: A, rect: r(40, 0, 60) }, { cause: 'resize' }), 'still');
+  assert.equal(thumbStep({ el: A, rect: r(40, 0, 28) }, { el: A, rect: r(40, 0, 60) }, { sliding: true, reduce: true }), 'still');
+  assert.equal(thumbStep({ el: A, rect: r(40, 0, 28) }, { el: A, rect: r(40, 0, 28) }, { sliding: true }), 'none');
+  assert.match(read('src/lib/slideThumb.js'), /a\.playState === 'running' && a\.transitionProperty !== 'opacity'/);
+  // 다른 항목의 크기 전환이 끝나도 다시 재요(앞 칩이 좁아지며 고른 칩을 밂). 색·그림자 전환은 무시
+  for (const p of ['max-width', 'width', 'padding-left', 'padding', 'gap', 'margin-inline-start', 'flex-basis']) assert.ok(SIZE_PROP.test(p), p);
+  for (const p of ['color', 'background-color', 'box-shadow', 'opacity', 'transform', 'border-color']) assert.ok(!SIZE_PROP.test(p), p);
 });
 
 test('밑줄 표시는 항목 맨 아래의 가는 막대, 0.1px 안의 차이는 같은 자리', () => {
