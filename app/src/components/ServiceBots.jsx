@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
+import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, SlideGroup } from '../ui.jsx';
 import { CountBadge } from '../ui/glass.jsx';
 import ListHead from './ListHead.jsx';
 import ListFind from './ListFind.jsx';
@@ -232,7 +232,7 @@ function Tabs({ tab, onTab, bot, svc, id }) {
     onTab(TABS[next].id);
   };
   return (
-    <div className="svc-tabs" role="tablist" aria-label={t('bots.tabs.label')} onKeyDown={onKey}>
+    <SlideGroup className="svc-tabs" variant="line" line={2} role="tablist" aria-label={t('bots.tabs.label')} onKeyDown={onKey}>
       {TABS.map((tb) => (
         <button key={tb.id} id={`${id}-tab-${tb.id}`} type="button" role="tab" aria-controls={`${id}-pane-${tb.id}`} tabIndex={tab === tb.id ? 0 : -1} aria-selected={tab === tb.id} className={`svc-tab${tab === tb.id ? ' on' : ''}`} onClick={() => onTab(tb.id)}>
           {tb.label}
@@ -240,7 +240,7 @@ function Tabs({ tab, onTab, bot, svc, id }) {
           {tb.id === 'settings' && bot.memoryReview && <i className="svc-dot warn" role="img" aria-label={t('nav.rail.needsReview')} />}
         </button>
       ))}
-    </div>
+    </SlideGroup>
   );
 }
 

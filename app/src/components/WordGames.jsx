@@ -11,6 +11,7 @@ import { PlatformIcon } from './AgentIcon.jsx';
 import { TWENTY_ANSWER_NAMES, aiName, wordResultText, humanReason, judgingText, letterText, pausedRefereeChoices, pauseText, refereeChoices, scoreRows, verdictLine, voteView, wordProblem } from '../lib/wordGames.js';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { SlideGroup } from '../ui/slide.jsx';
 import './wordGames.css';
 
 const BTN = {
@@ -328,10 +329,10 @@ function Twenty({ game, nameOf, meId, live, busy, send, b }) {
       ) : null}
       {game.phase === 'vote' && st.answer ? <p className="word-note">{t('games.wordUi.voteNote', { answer: st.answer })}</p> : null}
       {myTurn && live ? <>
-        <div className="word-seg" role="radiogroup" aria-label={t('games.wordUi.actionGroup')}>
+        <SlideGroup className="word-seg" role="radiogroup" aria-label={t('games.wordUi.actionGroup')}>
           <button type="button" role="radio" aria-checked={kind === 'ask'} className={kind === 'ask' ? 'on' : ''} onClick={() => setKind('ask')}>{t('games.wordUi.ask')}</button>
           <button type="button" role="radio" aria-checked={kind === 'guess'} className={kind === 'guess' ? 'on' : ''} onClick={() => setKind('guess')}>{t('games.wordUi.guess')}</button>
-        </div>
+        </SlideGroup>
         <Entry key={`${game.turnSeq}-${kind}`} autoFocus placeholder={kind === 'ask' ? t('games.wordUi.askPlaceholder') : t('games.wordUi.answer')} label={kind === 'ask' ? t('games.wordUi.ask') : t('games.wordUi.answer')} b={b} busy={busy} maxLength={80}
           onSend={(text) => send({ path: 'move', body: { kind, data: { text } } }, 'entry')} />
       </> : null}

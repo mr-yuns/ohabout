@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Confirm, Icon, Menu, MenuItem, Select, Seg, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { AutoTextarea, Confirm, Icon, Menu, MenuItem, Select, Seg, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import { EVENTS } from '../../core/hookPresets/events.mjs';
 import { failText } from '../lib/svcText.js';
@@ -365,13 +365,13 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
         {!all.length && <p className="svc-mut">{t('bots.tf.empty')}</p>}
         {many && (
           <>
-            <div className="svc-filters" role="radiogroup" aria-label={t('bots.tf.filterAria')} onKeyDown={radioKeys}>
+            <SlideGroup className="svc-filters" role="radiogroup" aria-label={t('bots.tf.filterAria')} onKeyDown={radioKeys}>
               {FILTERS.map(([k], i) => {
                 const label = t(`bots.tf.filter.${k}`);
                 const n = all.filter((trg) => triggerFilter(trg, runs, k)).length;
                 return <button key={k} type="button" role="radio" aria-checked={filter === k} tabIndex={tabFilter(i)} className={`svc-filter${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{label} <span>{n}</span></button>;
               })}
-            </div>
+            </SlideGroup>
             <label className="side-find side-find-input svc-trig-find"><Icon.Search size={13} /><input value={query} placeholder={t('bots.tf.find')} aria-label={t('bots.tf.find')} onChange={(e) => setQuery(e.target.value)} /></label>
             <Select size="sm" value={sort} onChange={setSort} aria-label={t('bots.tf.sortAria')} scratch options={[{ value: 'recent', label: t('bots.tf.sortRecent') }, { value: 'name', label: t('bots.dlg.name') }]} />
           </>
@@ -418,10 +418,10 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
                     </div>
                     {isOpen && (
                       <div className="svc-trig-open">
-                        <div className="svc-subtabs" role="tablist">
+                        <SlideGroup className="svc-subtabs" role="tablist">
                           <button type="button" role="tab" aria-selected={sub === 'form'} className={sub === 'form' ? 'on' : ''} onClick={() => setSub('form')}>{t('bots.tf.overview')}</button>
                           <button type="button" role="tab" aria-selected={sub === 'runs'} className={sub === 'runs' ? 'on' : ''} onClick={() => setSub('runs')}>{t('bots.tf.runsTab', { n: hist.length })}</button>
-                        </div>
+                        </SlideGroup>
                         {sub === 'form'
                           ? <TriggerForm key={trg.id} bot={bot} trg={trg} svc={svc} roomTitle={roomTitle} onToast={onToast} onDone={(id, cancelled) => setOpen(cancelled ? null : id)} ext={ext} />
                           : <RunHistory runs={hist} now={now} />}

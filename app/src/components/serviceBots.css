@@ -96,6 +96,9 @@
 .svc-tab-n { font-size: var(--fs-caption); color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .svc-tab-badge { min-width: var(--h-badge); height: var(--h-badge); padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--warn); color: var(--on-warn); font-size: var(--fs-caption); font-weight: 600; display: inline-grid; place-items: center; }
 .svc-tab .svc-dot { width: 6px; height: 6px; }
+/* 고른 탭의 밑줄(강조색 2px)은 하나가 탭 사이를 미끄러져요(ui/slide.jsx 의 SlideGroup line). 원래 밑줄처럼 양옆 8px 안쪽 */
+.svc-tabs > .slide-thumb.line { margin-left: 8px; width: calc(var(--w, 0px) - 16px); border-radius: 1px; }
+.svc-tabs:has(> .slide-thumb.on) > .svc-tab.on::after { display: none; }
 .svc-other-mac { flex: none; display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-meta); color: var(--ink-2); }
 .svc-other-mac > span { flex: 1; min-width: 0; }
 .svc-other-mac svg { color: var(--sub); flex: none; }
@@ -304,6 +307,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-filter { height: var(--h-sm); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-chip); /* .seg 칸과 같음 */ background: transparent; color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
 .svc-filter span { color: var(--muted); margin-left: 2px; font-variant-numeric: tabular-nums; }
 .svc-filter.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-soft); }
+.svc-filters { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft); --slide-radius: var(--r-chip); } /* 고른 칸 받침 하나가 미끄러짐(SlideGroup), 모양은 위 .on 그대로 */
 .svc-trig-top .svc-trig-find { margin: 0; flex: 1; min-width: 140px; max-width: 240px; }
 .svc-trig-list { overflow: visible; }
 .svc-trig-g { padding: 8px 14px 5px; font-size: var(--fs-meta); font-weight: 600; color: var(--sub); background: var(--panel); border-top: 1px solid var(--line-soft); }
@@ -324,6 +328,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-subtabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-ctl); background: var(--chip); align-self: flex-start; }
 .svc-subtabs button { height: var(--h-sm); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--sub); font-size: var(--fs-meta); }
 .svc-subtabs button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-soft); }
+.svc-subtabs { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft); --slide-radius: var(--r-ctl); } /* 고른 탭 받침 하나가 미끄러짐(SlideGroup) */
 .svc-new { padding: 12px 14px; overflow: visible; }
 .svc-new-h { margin-bottom: 8px; }
 .svc-form { display: flex; flex-direction: column; gap: 12px; }
@@ -616,6 +621,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .gg-modes { display: inline-flex; align-self: flex-start; padding: 2px; border-radius: var(--r-chrome); background: var(--chip); gap: 2px; }
 .gg-mode { border: 0; background: none; padding: 5px 12px; border-radius: var(--r-chrome); font: inherit; font-size: var(--fs-meta); color: var(--sub); cursor: pointer; }
 .gg-mode.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.gg-modes { --slide-bg: var(--surface); --slide-shadow: 0 1px 2px rgb(0 0 0 / 0.08); --slide-radius: var(--r-chrome); } /* 고른 방식 받침 하나가 미끄러짐(SlideGroup) */
 .gg-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; list-style: none; margin: 0; padding: 0; }
 .gg-tabs button { width: 100%; display: flex; align-items: center; gap: 7px; padding: 8px 12px; border: 0; border-bottom: 2px solid var(--line); background: none; font: inherit; font-size: var(--fs-meta); color: var(--sub); cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gg-steps.compact .gg-tabs button { border: 1px solid var(--line-soft); border-radius: var(--r-ctl); background: var(--surface); }

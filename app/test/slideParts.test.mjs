@@ -76,3 +76,26 @@ test('AI 설정의 추론 강도 막대는 StepRange(손잡이·채움이 미끄
   assert.doesNotMatch(bar, /<input type="range"/);
   assert.doesNotMatch(read('styles.css'), /\.effort-slider[^{]*::-webkit-slider-thumb|--fill-w/);
 });
+
+test('Mac 분할·탭 묶음: 고른 칸 받침·밑줄 하나가 미끄러지고(SlideGroup), 모양은 원래 고른 칸 그대로', () => {
+  const comp = (p) => read(`components/${p}`);
+  assert.match(comp('Onboarding.jsx'), /<SlideGroup className="seg" variant="seat" role="radiogroup">\{\[\[false,/);
+  assert.match(comp('Onboarding.jsx'), /<SlideGroup className="seg" variant="seat" role="radiogroup">\{HOURS\.map\(/);
+  assert.match(comp('Composer.jsx'), /<SlideGroup className="mini-seg kind-pick" role="radiogroup"/);
+  assert.match(comp('Composer.jsx'), /<SlideGroup className="mini-seg due-pick" role="group"/);
+  assert.match(comp('ServiceBots.jsx'), /<SlideGroup className="svc-tabs" variant="line" line=\{2\} role="tablist"/);
+  assert.match(comp('ServiceBotTriggers.jsx'), /<SlideGroup className="svc-filters" role="radiogroup"/);
+  assert.match(comp('ServiceBotTriggers.jsx'), /<SlideGroup className="svc-subtabs" role="tablist">/);
+  assert.match(comp('ServiceBotGoogle.jsx'), /<SlideGroup className="gg-modes" role="radiogroup"/);
+  // 폰과 같이 쓰는 게임 부품은 Mac 전용 ui.jsx 대신 공용 파일에서
+  assert.match(comp('GameSpeed.jsx'), /import \{ SlideGroup \} from '\.\.\/ui\/slide\.jsx';/);
+  assert.match(comp('GameSpeed.jsx'), /<SlideGroup as="span" className=\{`speed-pick/);
+  assert.match(comp('WordGames.jsx'), /import \{ SlideGroup \} from '\.\.\/ui\/slide\.jsx';/);
+  assert.match(comp('WordGames.jsx'), /<SlideGroup className="word-seg" role="radiogroup"/);
+  // 받침 모양 = 원래 고른 칸(.on)
+  const svc = read('components/serviceBots.css');
+  assert.match(svc, /\.svc-filter\.on \{ background: var\(--surface\);[^}]*box-shadow: var\(--shadow-soft\); \}\n\.svc-filters \{ --slide-bg: var\(--surface\); --slide-shadow: var\(--shadow-soft\); --slide-radius: var\(--r-chip\); \}/);
+  assert.match(svc, /\.gg-mode\.on \{[^}]*box-shadow: 0 1px 2px rgb\(0 0 0 \/ 0\.08\); \}\n\.gg-modes \{ --slide-bg: var\(--surface\); --slide-shadow: 0 1px 2px rgb\(0 0 0 \/ 0\.08\); --slide-radius: var\(--r-chrome\); \}/);
+  assert.match(svc, /\.svc-tabs:has\(> \.slide-thumb\.on\) > \.svc-tab\.on::after \{ display: none; \}/, '밑줄이 켜지면 탭의 원래 밑줄은 지움');
+  assert.match(read('styles.css'), /\.mini-seg \{ --slide-bg: var\(--seg-on\); --slide-shadow: var\(--shadow-soft\); --slide-radius: var\(--r-chip\); \}/);
+});

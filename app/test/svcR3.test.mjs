@@ -50,7 +50,7 @@ test('트리거 묶음: 거르기·검색·정렬은 트리거가 많을 때만,
   const trig = read('src/components/ServiceBotTriggers.jsx');
   assert.match(trig, /const MANY_TRIGGERS = 6;/);
   assert.match(trig, /const many = all\.length >= MANY_TRIGGERS;/);
-  assert.match(trig, /\{many && \(\n\s+<>\n\s+<div className="svc-filters"/);
+  assert.match(trig, /\{many && \(\n\s+<>\n\s+<SlideGroup className="svc-filters"/);
   assert.doesNotMatch(trig, /bots\.tf\.note|bots\.tf\.footNote|svc-foot-note/);
   for (const l of ['ko', 'en']) for (const k of ['bots.tf.note', 'bots.tf.footNote']) assert.equal(createI18n(l).has(k), false, k);
 });

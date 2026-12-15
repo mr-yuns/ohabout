@@ -6,7 +6,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { WorkspaceConsentButton } from './BotConsentSettings.jsx';
 import { Mark } from './authParts.jsx';
-import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal } from '../ui.jsx';
+import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal, SlideGroup } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
 import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
@@ -304,7 +304,7 @@ function LookStep({ st, setLook }) {
         <div className="swatches" role="radiogroup" aria-label={t('settings.accent.label')}>{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} style={{ background: `var(--sw-${a.value})` }} title={accName(t, a.value)} aria-label={accName(t, a.value)} onClick={() => setLook({ accent: a.value })} />)}</div>
       </div>
       <div className="fld"><span className="lbl">{t('onboarding.look.spacing')}</span>
-        <div className="seg" role="radiogroup">{[[false, t('onboarding.look.roomy')], [true, t('onboarding.look.compact')]].map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</div>
+        <SlideGroup className="seg" variant="seat" role="radiogroup">{[[false, t('onboarding.look.roomy')], [true, t('onboarding.look.compact')]].map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</SlideGroup>
       </div>
     </>
   );
@@ -420,7 +420,7 @@ function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
       <div className="fld-row"><div><b>{t('onboarding.notify.receive')}</b><small>{sub}</small></div><button type="button" className="btn sm text" onClick={() => (st.notify ? test() : patch({ nudge: Date.now() }))}>{t('onboarding.notify.test')}</button><Toggle on={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
       {st.perm === 'denied' && <div className="ob-note warn"><Icon.Alert size={15} /><span>{t('onboarding.notify.deniedNote')}</span><BusyButton className="btn sm" onClick={() => window.room.setupOpenNotifySettings().catch(() => {})}>{t('onboarding.notify.openSettings')}</BusyButton></div>}
       <div className="fld-row"><div><b>{t('onboarding.notify.hoursTitle')}</b><small>{t('onboarding.notify.hoursHint')}</small></div>
-        <div className="seg" role="radiogroup">{HOURS.map((v) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{t(`onboarding.notify.hours.${v}`)}</button>)}</div></div>
+        <SlideGroup className="seg" variant="seat" role="radiogroup">{HOURS.map((v) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{t(`onboarding.notify.hours.${v}`)}</button>)}</SlideGroup></div>
       {st.hours === 'daily' && <div className="ob-hours"><span>{t('onboarding.notify.every')}</span><input className="input" value={st.start} aria-label={t('onboarding.notify.startLabel')} onChange={(e) => patch({ start: e.target.value })} onBlur={(e) => setHours('daily', { start: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : '09:00' })} /><span>{t('onboarding.notify.from')}</span><input className="input" value={st.end} aria-label={t('onboarding.notify.endLabel')} onChange={(e) => patch({ end: e.target.value })} onBlur={(e) => setHours('daily', { end: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : '18:00' })} /><span>{t('onboarding.notify.until')}</span></div>}
       <div className="fld-row"><div><b>{t('onboarding.notify.dock')}</b><small>{t('onboarding.notify.dockHint')}</small></div><Toggle on={st.dock} onChange={onDock} label={t('onboarding.notify.dock')} /></div>
     </>

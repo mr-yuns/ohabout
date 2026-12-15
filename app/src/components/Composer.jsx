@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, Tip, Toggle, escTaken } from '../ui.jsx';
+import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, SlideGroup, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import { GamePicker, GameSetupDialog } from './Game.jsx';
@@ -1003,14 +1003,14 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
               {/* 판정 필요를 켜면 나오는 묶음(종류·기한): 자리가 모자라면 둘이 함께 다음 줄로 갑니다. */}
               {needsDecision && (
                 <div className="bar-group">
-                  <div className="mini-seg kind-pick" role="radiogroup" aria-label={t('composer.decisionKind')} onKeyDown={onKindKey}>
+                  <SlideGroup className="mini-seg kind-pick" role="radiogroup" aria-label={t('composer.decisionKind')} onKeyDown={onKindKey}>
                     <span className="due-label" aria-hidden="true">{t('composer.kindLabel')}</span>
                     {Object.entries(DECISION_KIND).map(([k, label]) => (
                       <button key={k} data-kind={k} role="radio" aria-checked={decisionKind === k} tabIndex={decisionKind === k ? 0 : -1} className={decisionKind === k ? 'on' : ''} title={t(k === 'tech' ? 'composer.kindTechTip' : 'composer.kindReviewTip')} onClick={() => setDecisionKind(k)}>{label}</button>
                     ))}
-                  </div>
+                  </SlideGroup>
                   {/* 판정 기한: 그날 끝까지입니다. 하루 전과 지난 직후에 판정할 사람에게 알림이 갑니다. */}
-                  <div className="mini-seg due-pick" role="group" aria-label={t('composer.decisionDue')}>
+                  <SlideGroup className="mini-seg due-pick" role="group" aria-label={t('composer.decisionDue')}>
                     <span className="due-label">{t('composer.due')}</span>
                     {[['', t('composer.dueNone')], ['today', t('common.today')], ['tomorrow', t('common.tomorrow')]].map(([k, label]) => (
                       <button key={k} aria-pressed={due === k} className={due === k ? 'on' : ''} onClick={() => setDue(k)}>{label}</button>
@@ -1018,7 +1018,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                     <input type="date" className={`due-date${/^\d{4}-/.test(due) ? ' on' : ''}`} aria-label={t('composer.dueDate')} min={minDay}
                       onFocus={() => setMinDay(dateInputValue(new Date()))}
                       value={/^\d{4}-/.test(due) ? due : ''} onChange={(e) => setDue(e.target.value)} />
-                  </div>
+                  </SlideGroup>
                 </div>
               )}
             </div>

@@ -81,6 +81,7 @@
 .word-seg { display: inline-flex; align-self: flex-start; padding: 4px; border-radius: var(--r-ctl); background: var(--chip); }
 .word-seg button { padding: 4px 12px; border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
 .word-seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.word-seg { --slide-bg: var(--surface); --slide-shadow: 0 0 0 1px var(--line); --slide-radius: var(--r-chip); } /* 고른 칸 받침 하나가 미끄러짐(@app/ui/slide.jsx) */
 .word-body.phone .word-seg button { padding: 8px 16px; }
 
 /* 사람끼리 판정 */

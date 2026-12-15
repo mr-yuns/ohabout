@@ -4,18 +4,19 @@
 // 이 파일은 Mac 전용 부품(ui.jsx)을 부르지 않아요(폰 빌드가 같이 가져가요).
 import React, { useEffect, useRef } from 'react';
 import { useT } from '../lib/i18n.jsx';
+import { SlideGroup } from '../ui/slide.jsx';
 import './gameSpeed.css';
 
 /** 빠르기 고르기: [1× 2× 4×]. 화면 읽기는 "빠르기, 2배" */
 export function SpeedPicker({ value, onChange, speeds = [1, 2, 4], className = '', disabled = false }) {
   const { t } = useT();
   return (
-    <span className={`speed-pick${className ? ` ${className}` : ''}`} role="radiogroup" aria-label={t('games.speed.label')}>
+    <SlideGroup as="span" className={`speed-pick${className ? ` ${className}` : ''}`} role="radiogroup" aria-label={t('games.speed.label')}>
       {speeds.map((n) => (
         <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={t('games.speed.times', { n })} className={value === n ? 'on' : ''} disabled={disabled}
           onClick={() => onChange(n)}>{n}×</button>
       ))}
-    </span>
+    </SlideGroup>
   );
 }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon, Modal, Select, Toggle } from '../ui.jsx';
+import { BusyButton, Icon, Modal, Select, SlideGroup, Toggle } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { agoText } from '../lib/serviceBots.js';
 import { GOOGLE_MODES, GOOGLE_STEPS, calendarRuleSentence, connStatusOf, gmailRuleSentence, scopeChips } from '../lib/svcText.js';
@@ -204,9 +204,9 @@ export function GoogleSteps({ g, onToast, compact = false, step: stepIn, onStep,
   );
   return (
     <div className={`gg-steps${compact ? ' compact' : ''}`}>
-      <div className="gg-modes" role="radiogroup" aria-label={t('bots.svcGg.modeAria')}>
+      <SlideGroup className="gg-modes" role="radiogroup" aria-label={t('bots.svcGg.modeAria')}>
         {GOOGLE_MODES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={`gg-mode${mode === m.id ? ' on' : ''}`} title={m.desc} onClick={() => pickMode(m.id)}>{m.label}</button>)}
-      </div>
+      </SlideGroup>
       <ol className="gg-tabs" aria-label={t('bots.svcGg.stepsAria')}>
         {GOOGLE_STEPS.map((s, k) => (
           <li key={s.id}><button type="button" className={`${s.id === step ? 'now' : ''}${isDone(s.id) ? ' done' : ''}`} onClick={() => setStep(s.id)} aria-current={s.id === step ? 'step' : undefined}>
