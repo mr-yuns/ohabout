@@ -74,3 +74,16 @@ test('B5 길게 누르기 시트: 미리보기 상자 없이 반응 줄 → 아�
   const bar = screen.indexOf('className="react-bar"'), quick = screen.indexOf('className="msg-quick"'), rest = screen.indexOf('{rest.map(');
   assert.ok(bar > 0 && bar < quick && quick < rest);
 });
+
+test('B2 탭 머리: 종은 홈에만, 워크스페이스 고르개는 홈 큰 제목 아래 한 줄, 홈 찾기는 머리 🔍', () => {
+  const home = read('../src/ui/Home.jsx');
+  assert.match(home, /<BigHead title=\{t\('nav\.lists\.home'\)\} right=\{<><IconButton icon="Search" label=\{t\('mobile\.search\.placeholder'\)\} onClick=\{\(\) => setSearching\(true\)\} \/><NoticeBell c=\{c\} \/><\/>\} \/>/);
+  assert.match(home, /<BigTitle title=\{t\('nav\.lists\.home'\)\} sub=\{<SpaceSwitcher c=\{c\} \/>\} \/>/);
+  assert.doesNotMatch(home, /className="m-find"/);
+  for (const f of ['Chats.jsx', 'HomeAi.jsx', 'Tabs.jsx', 'BrowseChannels.jsx']) {
+    const src = read(`../src/ui/${f}`);
+    assert.doesNotMatch(src, /<NoticeBell|SpaceSwitch|bell=/, f);
+  }
+  assert.doesNotMatch(read('../src/ui/BrowseChannels.jsx'), /room\.browse\.workspace|<select/);
+  assert.match(read('../src/ui/Workspace.jsx'), /<button type="button" className="big-sub-btn" aria-haspopup="dialog"/);
+});

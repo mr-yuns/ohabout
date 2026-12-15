@@ -12,7 +12,8 @@ import './roomDetails.css';
 export default function BrowseChannels({ c }) {
   const { t } = useT();
   const { room, spaces = [], toast } = c;
-  const [spaceId, setSpaceId] = useState(pickerSpaceId(c.space, spaces));
+  // 워크스페이스는 홈 큰 제목 아래에서 고른 것을 따라요(B2: 고르개는 홈 한 곳)
+  const spaceId = pickerSpaceId(c.space, spaces);
   const [query, setQuery] = useState('');
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -49,14 +50,6 @@ export default function BrowseChannels({ c }) {
       <div className="scroll list-scroll browse-channels" {...pull.bind}>
         {pull.indicator}
         <p className="field-hint browse-desc">{t('room.browse.desc')}</p>
-        {spaces.length > 1 ? (
-          <label className="field browse-space">
-            <span className="field-label">{t('room.browse.workspace')}</span>
-            <select value={spaceId ?? ''} onChange={(e) => setSpaceId(Number(e.target.value))}>
-              {spaces.map((s) => <option key={s.id} value={s.id}>{s.isDefault ? t('nav.allWorkspaces') : s.name}</option>)}
-            </select>
-          </label>
-        ) : null}
         <SearchField value={query} onChange={setQuery} placeholder={t('room.browse.searchPh')} />
         {result?.old ? <Empty icon="Globe" title={t('room.browse.serverOld')} /> : null}
         {result?.error ? <ErrorState text={result.error} onRetry={() => setAttempt((n) => n + 1)} /> : null}

@@ -1,5 +1,5 @@
-// 채널 탭·DM 탭(2026-12 사용자 결정: 예전 대화 탭의 한 목록을 종류별 두 탭으로): 머리줄 왼쪽 워크스페이스·오른쪽 새로 만들기(연필)와 알림 단추(종),
-// 큰 제목, 채운 찾기 칸, 거르기 칩 한 줄([전체][안 읽음] + 그 탭의 종류가 든 즐겨찾는 그룹, ChatGroups.jsx), 그 아래 최근 순 한 목록(즐겨찾기는 맨 위),
+// 채널 탭·DM 탭(2026-12 사용자 결정: 예전 대화 탭의 한 목록을 종류별 두 탭으로): 머리줄 오른쪽 새로 만들기(연필) 하나(B2: 종은 홈에만, 워크스페이스는 홈 큰 제목 아래에서 고르고 이 탭은 따라요),
+// 큰 제목, 그 아래 찾기 칸, 거르기 칩 한 줄([전체][안 읽음] + 그 탭의 종류가 든 즐겨찾는 그룹, ChatGroups.jsx), 그 아래 최근 순 한 목록(즐겨찾기는 맨 위),
 // 채널 탭 끝의 '보관한 채널' 줄(다이렉트 메시지는 보관이 없어요).
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -7,12 +7,11 @@ import { useT } from '@app/lib/i18n.jsx';
 import { Empty, Icon, IconButton, LoadFailed, Skeleton, haptic, usePull, useScreenFail } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
-import { BigHead, BigTitle, NoticeBell, SearchField } from './tabParts.jsx';
+import { BigHead, BigTitle, SearchField } from './tabParts.jsx';
 import { ChatFind } from './Search.jsx';
 import { GroupChips } from './ChatGroups.jsx';
 import { useRoomActions } from './RowActions.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
-import { SpaceSwitcher } from './Home.jsx';
 import { ALL_GROUP, filterByGroup, validSelection } from '@app/lib/chatGroups.js';
 import { groupsForKind, roomsOfKind } from './navLists.js';
 import { dmShown } from '@app/lib/dmList.js';
@@ -101,12 +100,10 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
   return (
     <div className={`screen tab-screen home-screen chats-screen ${kind}-screen`}>
       {finding ? <ChatFind c={c} joined={joined} placeholder={T.findPh} noun={T.title} none={T.match} onClose={() => setFinding(false)} /> : null}
-      <BigHead title={T.title} right={<><IconButton icon="Compose" label={T.compose} onClick={compose} size={22} /><NoticeBell c={c} /></>} />
+      <BigHead title={T.title} right={<IconButton icon="Compose" label={T.compose} onClick={compose} size={22} />} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title={T.title} />
-        {/* 워크스페이스 고르개(U-111): 홈과 같은 자리·같은 시트. 이 탭도 고른 워크스페이스의 방만 보여요. */}
-        <SpaceSwitcher c={c} />
         <SearchField value="" onChange={() => {}} placeholder={T.search} onActivate={() => setFinding(true)} />
         {/* 칩 줄은 이 탭에 방이 있을 때만(U-105: 비었는데 그룹 칩만 남지 않게) */}
         {!joined.length ? null : <GroupChips c={c} kind={kind} label={T.filter} groups={groups} rooms={joined} selected={selected} onSelect={(id) => { setFilter('all'); setSel(id); }}

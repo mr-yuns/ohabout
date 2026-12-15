@@ -109,12 +109,12 @@ const base = (over = {}) => ({
   conn: { status: 'connected' }, toast: noop, go: noop, back: noop, openRoom: noop, refreshAll: async () => {}, ...over,
 });
 
-test('채널 탭·DM 탭: 워크스페이스가 둘 이상이면 전환기, 하나면 없음 · 고른 워크스페이스의 그 종류 방만 · 칩 개수도 그 안에서', async () => {
+test('채널 탭·DM 탭: 전환기 없이 홈에서 고른 워크스페이스의 그 종류 방만 · 칩 개수도 그 안에서', async () => {
   await withServer(async (server) => {
     const { default: Chats } = await server.ssrLoadModule('/src/ui/Chats.jsx');
     const draw = (c, kind = 'channel') => renderToStaticMarkup(React.createElement(Chats, { c, kind, rooms: c.rooms, loading: false, problem: '', problemCode: '', conn: c.conn, onOpen: noop, onRefresh: noop }));
     const all = draw(base({ space: home }));
-    assert.match(all, /워크스페이스 바꾸기/, '워크스페이스가 여럿이면 채널·DM 탭에도 홈과 같은 전환기(U-111)');
+    assert.doesNotMatch(all, /워크스페이스 바꾸기/, '전환기는 홈 큰 제목 아래 한 곳(B2)');
     assert.match(all, /전체-공지/);
     assert.match(all, /나래-기획/);
     const a = draw(base({ space: teamA }));
@@ -128,7 +128,6 @@ test('채널 탭·DM 탭: 워크스페이스가 둘 이상이면 전환기, 하�
     assert.match(aDm, /<span class="chat-chip-name">안 읽음<\/span><span class="chat-chip-count">1<\/span>/);
     const one = draw(base({ spaces: [home], space: home }));
     assert.match(one, /전체-공지/);
-    assert.doesNotMatch(one, /워크스페이스 바꾸기/, '워크스페이스가 하나면 전환기 없음');
     const none = draw(base({ space: { id: 9, name: '빈 공간', memberIds: [] }, spaces: [home, { id: 9, name: '빈 공간', memberIds: [] }] }));
     assert.match(none, /이 워크스페이스에는 아직 채널이 없어요/);
     assert.match(none, /새 채널<\/button>/);

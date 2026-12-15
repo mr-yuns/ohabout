@@ -1205,7 +1205,6 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .new-chat-title { padding: 8px var(--gut) 0; }
 /* 채널 둘러보기(BrowseChannels.jsx): 안내·워크스페이스 고르기·공개 채널 줄(초대 링크 줄과 같은 모양)을 새 채널 화면과 같은 여백에 */
 .browse-channels .browse-desc { margin: 12px var(--gut) 0; }
-.browse-channels .browse-space { padding: 12px var(--gut) 4px; }
 .browse-channels .search { margin-top: 12px; }
 .browse-channels .browse-rows { margin: 8px var(--gut) 0; }
 .browse-channels .browse-rows .invite-link:first-child { border-top: 0; }
@@ -1297,8 +1296,6 @@ ul.picked { margin: 0; list-style: none; }
 .bar .pf-fav.on { color: var(--star); }
 
 /* 대화 탭 워크스페이스 전환기(Workspace.jsx) */
-.ws-switch { display: flex; align-items: center; gap: 8px; min-height: 2.75rem; max-width: calc(100% - 2 * var(--gut)); margin: .5rem var(--gut) 0; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
-.ws-switch > svg { color: var(--sub); flex: none; }
 .ws-name, .ws-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-tile { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r-sm); background: var(--press); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; line-height: 1; }
 .ws-tile.all { background: var(--accent-soft); color: var(--accent-ink); }
@@ -1367,8 +1364,6 @@ ul.picked { margin: 0; list-style: none; }
 .archive-row b { color: var(--sub); font-weight: 500; font-size: var(--fs-md); }
 .archive-row > svg:last-child { color: var(--muted); }
 /* 워크스페이스(머리줄 왼쪽): 알약 대신 글자 단추 */
-.toolbar-lead .ws-switch { margin: 0; max-width: 100%; min-height: var(--tap); padding: 0; gap: 8px; border-radius: 0; background: none; font-size: var(--fs-base); font-weight: 600; }
-.toolbar-lead .ws-switch .ws-tile { width: 26px; height: 26px; }
 
 /* 입력창 하나(SPEC 2.2·2.3, 방·스레드·내 AI·서비스 봇·작업 공간 같은 모양): [+] 44 유리 원 · 입력칸 최소 44 알약(테두리 1 --field-line) · 칸 안 오른쪽 보내기(누름 자리 44, 보이는 원 28).
    한 줄일 때는 알약이고, 줄이 늘면 둥글기(칸 높이의 반)가 그대로라 모서리만 둥근 상자가 돼요(긴 글이 타원 밖으로 나가지 않게).

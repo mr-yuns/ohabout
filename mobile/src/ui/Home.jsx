@@ -5,7 +5,7 @@
 import { withShownDms } from '@app/lib/dmList.js';
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Empty, Header, Icon, NavRow, Odometer, Section, Skeleton, haptic, usePull } from './parts.jsx';
+import { Empty, Header, Icon, IconButton, NavRow, Odometer, Section, Skeleton, haptic, usePull } from './parts.jsx';
 import { RoomRow } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell } from './tabParts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
@@ -93,7 +93,7 @@ export function HomeUnread({ c, active }) {
 }
 
 /**
- * 큰 제목 위 워크스페이스 이름 ▾(홈·채널·DM 탭이 같은 시트, U-111). 고를 워크스페이스가 하나뿐이고 만들 수도 없으면 그리지 않아요.
+ * 홈 큰 제목 아래 워크스페이스 이름 ▾(B2: 고르개는 홈 한 곳, 채널·DM 탭은 고른 워크스페이스를 따라요). 고를 워크스페이스가 하나뿐이고 만들 수도 없으면 그리지 않아요.
  */
 export function SpaceSwitcher({ c }) {
   const { t } = useT();
@@ -104,11 +104,7 @@ export function SpaceSwitcher({ c }) {
     if (failures.length) c.toast(t('mobile.home.spaceCreatedPartial', { n: failures.length }), 'bad');
     else c.toast(t('nav.app.spaceCreated'));
   };
-  return (
-    <div className="home-wsrow">
-      <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={canCreate} userId={c.user?.id} api={(method, path, body) => c.room.api(method, path, body)} onCreated={created} />
-    </div>
-  );
+  return <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={canCreate} userId={c.user?.id} api={(method, path, body) => c.room.api(method, path, body)} onCreated={created} />;
 }
 
 // 오늘 끝난 작업(U-100): 홈의 '오늘 끝난 작업' 카드 숫자(boardStats doneN)와 같은 규칙으로 고른 작업만 한 목록에 보여요.
@@ -212,7 +208,6 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
     if (askN) return c.go('notifications');
     return c.go('questions');
   };
-  const switcher = <SpaceSwitcher c={c} />;
   const open = (id) => c.openRoom(id);
   // 홈의 방 줄·작업 줄도 탭과 같은 길게 누르기 시트·밀기(U-099, RowActions.jsx)
   const roomActs = useRoomActions({ c });
@@ -248,12 +243,11 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   return (
     <div className="screen tab-screen home-screen">
       {searching && <Search c={c} onClose={() => setSearching(false)} onTab={(tab) => { setSearching(false); onTab(tab); }} />}
-      <BigHead title={t('nav.lists.home')} right={<NoticeBell c={c} />} />
+      {/* 머리 오른쪽은 찾기·알림 두 개(B2: 찾기 칸 대신 아이콘, 종은 홈에만). 워크스페이스는 큰 제목 아래 한 줄 */}
+      <BigHead title={t('nav.lists.home')} right={<><IconButton icon="Search" label={t('mobile.search.placeholder')} onClick={() => setSearching(true)} /><NoticeBell c={c} /></>} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
-        <BigTitle title={t('nav.lists.home')} />
-        {switcher}
-        <button type="button" className="m-find" onClick={() => { haptic('tap'); setSearching(true); }}><Icon.Search size={18} /><span>{t('mobile.search.placeholder')}</span></button>
+        <BigTitle title={t('nav.lists.home')} sub={<SpaceSwitcher c={c} />} />
         {/* 숫자 카드는 누르면 그 대상으로 가요(결정 단추는 홈에 두지 않아요, D-2): 승인 요청 화면 · 판정/질문 목록 · 안 읽은 것 · 오늘 끝난 작업 */}
         {allZero ? <StartCard c={c} onNewTask={newTask} /> : (
           <div className="home-stat">

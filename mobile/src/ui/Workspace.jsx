@@ -1,4 +1,4 @@
-// 대화 탭 큰 제목 아래의 워크스페이스 전환기: 지금 워크스페이스(타일 + 이름 + ▾) 단추, 누르면 목록 시트(체크 + 안 읽은 수).
+// 홈 큰 제목 아래의 워크스페이스 전환기: 지금 워크스페이스(이름 + ▾) 한 줄, 누르면 목록 시트(체크).
 // 회사 관리자는 첫 워크스페이스를 만들기 위해 전체 워크스페이스만 있는 상태에서도 이 단추를 엽니다.
 import React, { useEffect, useState } from 'react';
 import { Avatar, Busy, Field, Icon, Sheet, haptic } from './parts.jsx';
@@ -11,6 +11,7 @@ export function SpaceTile({ space }) {
   return <span className={`ws-tile${space?.isDefault ? ' all' : ''}`} aria-hidden="true">{space?.isDefault ? <Icon.Layers size={14} /> : (space?.name || '?').trim().slice(0, 1)}</span>;
 }
 
+// 단추는 홈 큰 제목 아래 한 줄(이름 ▾, B2: 워크스페이스 고르개는 홈 한 곳)
 export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false, userId, api = null, onCreated = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -71,8 +72,7 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   };
   return (
     <>
-      <button type="button" className="ws-switch" aria-haspopup="dialog" aria-expanded={open} aria-label={t('nav.space.switchLabel', { name: spaceLabel(space) })} onClick={() => { haptic('tap'); setOpen(true); }}>
-        <SpaceTile space={space} />
+      <button type="button" className="big-sub-btn" aria-haspopup="dialog" aria-expanded={open} aria-label={t('nav.space.switchLabel', { name: spaceLabel(space) })} onClick={() => { haptic('tap'); setOpen(true); }}>
         <span className="ws-name">{spaceLabel(space)}</span>
         <Icon.Down size={14} />
       </button>

@@ -1,5 +1,5 @@
 // 로그인 뒤 첫 화면: 아래 탭 5개(홈 · 채널 · DM · 에이전트 · 설정, 2026-12 사용자 결정). 탭 이름만 "DM"이고 화면 안의 글은 "다이렉트 메시지"예요.
-// 알림은 탭이 아니라 설정을 뺀 탭들 머리줄 맨 오른쪽의 종 단추(tabParts.jsx NoticeBell)로 열어요(routes.jsx notifications).
+// 알림은 탭이 아니라 홈 머리줄 맨 오른쪽의 종 단추(tabParts.jsx NoticeBell)로 열어요(routes.jsx notifications, B2: 홈에만).
 // 설정 탭은 설정(나) 첫 화면이고, 줄을 누르면 계정·비밀번호 같은 화면이 한 장씩 쌓입니다.
 // 탭 화면 위로 대화·프로필 같은 화면이 한 장씩 쌓이고, 탭 막대는 첫 화면에서만 보입니다(쌓인 화면은 뒤로 가기로 돌아옴).
 // 모든 줄은 화면 폭에 맞추고 가로로 밀리지 않습니다.
@@ -10,7 +10,6 @@ import Chats from './Chats.jsx';
 import Home from './Home.jsx';
 import HomeAi from './HomeAi.jsx';
 import Settings from './Me.jsx';
-import { NoticeBell } from './tabParts.jsx';
 import { prefersReducedMotion } from './motion.js';
 
 // label·name 은 사전 키예요(그릴 때 t 로 읽음, 언어를 바꾸면 따라 바뀜).
@@ -83,7 +82,7 @@ export default function Tabs({ c, active }) {
         {list('home', <Home c={c} active={active && tab === 'home'} reselect={again('home')} onOpenTask={openTask} onTab={setTab} />)}
         {list('channels', <Chats kind="channel" active={active && tab === 'channels'} reselect={again('channels')} {...listProps} />)}
         {list('dms', <Chats kind="dm" active={active && tab === 'dms'} reselect={again('dms')} {...listProps} />)}
-        {tab === 'ai' ? <div className="tab-pane" ref={paneRef('ai')}><HomeAi room={c.room} toast={c.toast} active={active} bell={<NoticeBell c={c} />} onOpen={openTask}
+        {tab === 'ai' ? <div className="tab-pane" ref={paneRef('ai')}><HomeAi room={c.room} toast={c.toast} active={active} onOpen={openTask}
           onApprovals={() => c.go('approvals')} onMacGuide={() => c.go('settings.mac')} /></div> : null}
         {tab === 'settings' ? <div className="tab-pane" ref={paneRef('settings')}><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} language={c.shared?.language} onReplaySetup={c.replaySetup} connLost={!!c.conn?.notice} /></div> : null}
       </div>

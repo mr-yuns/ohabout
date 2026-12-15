@@ -56,9 +56,9 @@ test('첫 화면의 탭은 홈 · 채널 · DM · 에이전트 · 설정 순서(
     assert.match(html, /grid-template-columns:repeat\(5, minmax\(0, 1fr\)\)/);
     const bar = html.slice(html.indexOf('class="tabbar"'));
     assert.ok(['홈', '채널', '다이렉트 메시지', '에이전트', '설정'].map((l) => bar.indexOf(`aria-label="${l}`)).every((i, k, arr) => i > 0 && (k === 0 || i > arr[k - 1])), '탭 순서');
-    // 알림 단추: 홈·채널·DM 머리줄 맨 오른쪽, 숫자는 예전 활동 탭 숫자(100 이 넘으면 99+)
+    // 알림 단추: 홈 머리줄 맨 오른쪽 한 곳(B2), 숫자는 예전 활동 탭 숫자(100 이 넘으면 99+)
     const bells = html.match(/<div class="toolbar-side">[\s\S]*?<\/div>/g).filter((side) => /aria-label="알림, 120개"/.test(side));
-    assert.equal(bells.length, 3, '홈·채널·DM 세 머리줄에 알림 단추');
+    assert.equal(bells.length, 1, '알림 단추는 홈 머리줄에만');
     for (const side of bells) assert.match(side, /class="icon-btn notice-bell"[^>]*aria-label="알림, 120개"><svg[\s\S]*?<span class="icon-badge" aria-hidden="true">99\+<\/span><\/button><\/div>$/, '알림 단추는 머리줄 맨 오른쪽');
     assert.match(html, /aria-label="새 채널"/);
     assert.match(html, /aria-label="새 다이렉트 메시지"/);
@@ -206,11 +206,10 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.match(act, /직접 답하기/);
     assert.doesNotMatch(act, /회사 관리/, '관리자가 아니면 회사 관리 줄 없음');
     const { default: HomeAi } = await server.ssrLoadModule('/src/ui/HomeAi.jsx');
-    const { NoticeBell } = await server.ssrLoadModule('/src/ui/tabParts.jsx');
-    const ai = renderToStaticMarkup(React.createElement(HomeAi, { room: c.room, toast: noop, active: true, onOpen: noop, bell: React.createElement(NoticeBell, { c }) }));
+    const ai = renderToStaticMarkup(React.createElement(HomeAi, { room: c.room, toast: noop, active: true, onOpen: noop }));
     // Mac 이 꺼져도 새 작업 단추는 자리를 지키고 옅게(누르면 까닭 안내, PX-052)
     assert.match(ai, /<button type="button" class="icon-btn dim" aria-label="새 작업">/, 'Mac이 연결되지 않으면 새 작업 단추는 옅게');
-    assert.match(ai, /aria-label="알림, 120개"><svg[\s\S]*?<\/button><\/div>/, '에이전트 탭도 같은 자리에 알림 단추');
+    assert.doesNotMatch(ai, /aria-label="알림/, '알림 단추(종)는 홈에만(B2)');
     assert.match(ai, /아직 연결된 Mac이 없어요/);
     assert.doesNotMatch(ai, /<textarea/, 'Mac이 연결되지 않으면 본문 입력창을 만들지 않음');
   } finally {

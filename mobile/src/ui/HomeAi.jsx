@@ -128,8 +128,8 @@ export function TaskRow({ row: r, onOpen, enter = null, actions = null, need = '
   </Row>;
 }
 
-/** 에이전트 탭(폰에는 서비스 봇이 없어요, r3 D2: 작업만) */
-export default function HomeAi({ room, active, onOpen, bell = null, toast = null, onApprovals = null, onMacGuide = null }) {
+/** 에이전트 탭(폰에는 서비스 봇이 없어요, r3 D2: 작업만). 알림 종은 홈에만(B2) */
+export default function HomeAi({ room, active, onOpen, toast = null, onApprovals = null, onMacGuide = null }) {
   const { t } = useT();
   // 찾기의 [작업 맡기기]로 왔으면 15초 안에 못 열면 대기 표시를 지워 나중에 뜬금없이 열리지 않게 해요.
   useEffect(() => {
@@ -285,7 +285,7 @@ export default function HomeAi({ room, active, onOpen, bell = null, toast = null
         right={<>{offline
           // Mac 이 꺼져도 새 작업 단추는 자리를 지키고, 누르면 까닭을 알려요(사라지면 어디서 시작하는지 몰랐어요, 점검 PX-052)
           ? <IconButton icon="Compose" label={t('home.board.newTask')} className="dim" onClick={() => toast?.(t('mobile.aiHome.needMacOn'), 'info')} />
-          : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} refreshLimits={refreshLimits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
+          : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} refreshLimits={refreshLimits} platform={platform} onStarted={onOpen} starter={starter} />}</>} />
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
