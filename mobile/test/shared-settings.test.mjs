@@ -99,7 +99,9 @@ test('프로필: 메시지 보내기와 ☆ 즐겨찾기(공유 설정 favoriteP
     const html = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 2, name: '다은', email: 'a@b.c' }, fromPicker: false }));
     assert.match(html, /메시지 보내기/);
     assert.match(html, /aria-pressed="true"/);
-    assert.match(html, /<button type="button" class="icon-btn pf-fav on" aria-pressed="true" aria-label="즐겨찾는 사람에서 빼기">/, '머리줄 ★ 아이콘 하나');
+    // B4: ★ 는 머리줄이 아니라 동그란 동작 줄의 [즐겨찾기] 하나
+    assert.match(html, /<button type="button" class="pf-act on" aria-pressed="true" aria-label="즐겨찾는 사람에서 빼기">/, '동작 줄 ★ 하나');
+    assert.doesNotMatch(html, /pf-fav/, '머리줄 ★ 없음');
     const mine = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 1, name: '나' } }));
     assert.doesNotMatch(mine, /메시지 보내기|즐겨찾기/, '내 프로필에는 보내기·즐겨찾기가 없음');
     // B4: 동그란 아이콘 단추 줄, 그 사람과의 다이렉트 메시지에서 열면 [메시지] 없음
