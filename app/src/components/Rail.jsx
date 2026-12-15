@@ -4,6 +4,7 @@ import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, useTheme } from './Th
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
+import { approvalCount } from '../lib/org.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
 import { t } from '../../core/i18n/index.mjs';
@@ -133,16 +134,14 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
   );
 }
 
-// 가입 승인 대기: 관리자 계정에서는 항상 자리를 유지하고, 실제 대기 건수만 배지로 표시합니다.
-// 누르면 설정 › 사용자 관리의 가입 신청 목록을 바로 열어요(가입 신청은 그 한 곳에서만 다뤄요, D9).
+// 가입 승인 대기: 내가 승인할 수 있는 가입 신청이 있을 때만 보여요(없으면 자리도 없음). 눈에 띄게 강조색 칸 + 빨간 숫자.
+// 누르면 설정 › 사용자 관리의 가입 신청 목록으로 바로 가요(승인은 그 한 곳에서만, 팝업 없음, D9). 수는 App 이 살아 있게 맞춰요.
 function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending }) {
   const { t } = useT();
-  const app = !!user?.isAdmin;
-  const company = !!user?.orgAdmin;
-  if (!app && !company) return null;
-  const count = (app ? pendingUsers : 0) + (company ? orgPending : 0);
-  const label = app ? t('nav.rail.approvalsLabel', { n: count }) : t('nav.rail.approvalsOrgLabel', { n: count }); // '가입 신청 {n}'(U-022)
-  return <RailButton label={label} counted badge={count} tone="accent" onClick={() => onPending?.()}><Icon.PersonAdd size={18} /></RailButton>;
+  const count = approvalCount(user, pendingUsers, orgPending);
+  if (count <= 0) return null;
+  const label = user?.isAdmin ? t('nav.rail.approvalsLabel', { n: count }) : t('nav.rail.approvalsOrgLabel', { n: count }); // '가입 신청 {n}'(U-022)
+  return <RailButton label={label} counted badge={count} className="rail-attn" data-rail-approvals="" onClick={() => onPending?.()}><Icon.PersonAdd size={18} /></RailButton>;
 }
 
 // 화면 모양 단추(현재 접속자와 내 계정 사이): 누르면 바로 밝기·강조색을 고르는 작은 창. 설정 › 화면과 같은 부품·같은 저장(계정에 저장해 폰과 함께 씀).

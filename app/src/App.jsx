@@ -2471,7 +2471,8 @@ export default function App() {
         }));
         if (msg.kind === 'svc_run_expired') notify(tNow('nav.app.svcExpired', { name: botName }));
         if (msg.kind === 'due') notify(msg.phase === 'over' ? tNow('nav.app.dueOver', { body: msg.body }) : tNow('nav.app.dueSoon', { body: msg.body }));
-        if (msg.kind === 'pending') notify(tNow('nav.app.pending', { name: msg.name }));
+        // 앱 관리자에게 온 가입 신청: 알리고, 대기 수(왼쪽 막대의 가입 신청 단추)를 바로 맞춰요.
+        if (msg.kind === 'pending') { notify(tNow('nav.app.pending', { name: msg.name })); refreshRooms(); }
         // 회사 관리자에게 온 같은 회사의 가입 신청: 대기 수를 맞추고, 늘었을 때만 알립니다.
         if (msg.kind === 'org_pending') {
           const count = Math.max(0, Number(msg.count) || 0);
@@ -3960,7 +3961,7 @@ export default function App() {
       <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
-        onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })}
+        onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users', focus: 'requests' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
       {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
@@ -4306,7 +4307,7 @@ export default function App() {
       )}
       {overlay?.type === 'feedback' && <FeedbackDialog onClose={close} onToast={notify} />}
       {overlay?.type === 'settings' && (
-        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onNewSpace={() => setOverlay({ type: 'newSpace', parentId: null })} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }}
+        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusSection={overlay.focus || ''} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onNewSpace={() => setOverlay({ type: 'newSpace', parentId: null })} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }}
           onRoomMute={async (id, mute) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { mute, muted: mute !== 'on' }); applyPrefs(id, p); return true; } catch (e) { notify(e.message, null, 'error'); return false; } }}
           onUser={setUser} onUsersChanged={() => { loadRooms().catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {

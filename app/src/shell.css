@@ -79,6 +79,12 @@
 .rail-btn[aria-current="page"] { color: var(--on-accent); }
 .rail-btn:hover:not(.on):not([aria-current="page"]) { background: var(--side-hover); }
 .rail-btn[aria-expanded="true"] { background: var(--side-on); color: var(--ink); }
+/* 아래 묶음의 조건부 단추(업데이트 · 가입 신청): 같은 간격(.rail-group gap)에 끼고 구분선은 없어요. 묶음이 위로만 자라 아래 단추(접속자·화면·내 프로필)는 그대로.
+   생길 때 제자리에서 살짝 나타나요(넘침 없음, 움직임 줄이기면 styles.css 의 공통 규칙으로 멈춤). 가입 신청은 강조색 옅은 칸 + 빨간 수 배지로 바로 눈에 띄어요. */
+@keyframes rail-in { from { opacity: 0; transform: scale(.88); } }
+.rail .rail-update.ready, .rail-btn.rail-attn { animation: rail-in var(--dur) var(--ease-out) backwards; }
+.rail-btn.rail-attn { background: var(--accent-soft); color: var(--accent-ink); }
+.rail .rail-btn.rail-attn:hover:not(.on) { background: var(--accent-soft); filter: brightness(.96); } /* 막대 공통 hover(회색 칸)보다 앞서요 */
 /* 검색 단추는 막대에 없어요(위 막대의 입력창 칸이 맡음) */
 
 /* ---------- 둘째 칸(대화 목록) ---------- */

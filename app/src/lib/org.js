@@ -23,6 +23,11 @@ export const hasOrg = (org) => !!org && !!org.domain && org.isPublic !== true;
 /** 사용자 줄의 회사: 공개 메일이 아닌 메일 도메인(없으면 ''). 서버가 더한 공개 도메인은 모를 수 있어 보여 주는 데만 써요. */
 export const companyOf = (u) => (u?.domain && !isPublicDomain(u.domain) ? String(u.domain).toLowerCase() : '');
 
+/** 왼쪽 막대의 가입 신청 단추 수: 내가 승인할 수 있는 대기만(앱 관리자는 앱 대기, 회사 관리자는 회사 대기). 0이면 단추를 숨겨요. */
+export function approvalCount(user, pendingUsers = 0, orgPending = 0) {
+  return Math.max(0, (user?.isAdmin ? Number(pendingUsers) || 0 : 0) + (user?.orgAdmin ? Number(orgPending) || 0 : 0));
+}
+
 /**
  * 설정 › 사용자 관리의 가입 신청 목록 하나: 앱 관리자가 받은 신청(GET /api/admin/users 의 pending, 모든 회사 포함)과
  * 회사 관리자가 받은 신청(GET /api/org/pending)을 한 목록으로 합쳐요. 같은 사람이 둘 다에 있으면 회사 쪽 줄로 처리해요(회사 관리자 승인이 그 신청의 길).

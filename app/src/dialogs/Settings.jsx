@@ -1394,7 +1394,7 @@ const orgOf = (u) => !!companyOf(u);
 // 앱 관리자: 가입 승인 설정 · 가입 신청(앱·회사 신청 한 목록) · 모든 사용자(사용 중·사용 중지).
 // 회사 관리자: 회사 가입 방식 · 회사 가입 신청 · 관리자(서브 관리자·대표 인계) · 숨긴 계정 · 회사 전용 계정.
 // 둘 다면 둘 다 보여요. 누가 무엇을 바꾸고 승인할 수 있는지는 서버가 그대로 확인해요(화면은 단추를 보일 곳만 고름).
-function Users({ me, org, pendingUsers = 0, orgPending = 0, onOrgPending, onOrgRefresh, onToast, onChanged }) {
+function Users({ me, org, focus = '', pendingUsers = 0, orgPending = 0, onOrgPending, onOrgRefresh, onToast, onChanged }) {
   const { t } = useT();
   const app = me.isAdmin === true;
   const company = hasOrg(org) && org.me?.orgAdmin === true;
@@ -1418,6 +1418,15 @@ function Users({ me, org, pendingUsers = 0, orgPending = 0, onOrgPending, onOrgR
   const fetchSettings = () => (app ? window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)) : Promise.resolve());
   const load = () => Promise.all([fetchUsers(), fetchOrg()]).then(() => setError('')).catch((e) => setError(e.message));
   const loaded = (!app || users) && (!company || orgList);
+  // 왼쪽 막대의 가입 신청 단추로 왔으면 목록을 읽은 뒤 가입 신청 묶음으로 한 번 스크롤하고 포커스를 둬요.
+  const requestsRef = useRef(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focus !== 'requests' || !loaded || focused.current || !requestsRef.current) return;
+    focused.current = true;
+    requestsRef.current.scrollIntoView?.({ block: 'start' });
+    requestsRef.current.focus?.({ preventScroll: true });
+  }, [focus, loaded]);
   // 처음 목록을 못 불러왔으면 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
   useScreenFail(!loaded && error ? error : '', () => { setError(''); fetchSettings().catch(() => {}); return load(); });
   // 위로 당겨 새로 고침(앱 공통): 가입 신청·사용자 목록과 회사 정보를 다시 읽습니다. 실패는 앱 맨 위 안내 띠로.
@@ -1601,7 +1610,7 @@ function Users({ me, org, pendingUsers = 0, orgPending = 0, onOrgPending, onOrgR
       {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.all) await approveAll(ask.all); else if (ask.reset) await resetPassword(ask.u); else if (ask.review) await decide(ask.u, ask.review === 'approve'); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
       {/* 가입 신청: 앱 관리자가 받은 신청과 회사 관리자가 받은 신청을 한 목록으로(결정 D9). 다른 회사 관리자가 승인할 신청은 보기만 해요. */}
       {loaded && (
-        <div className="user-group" data-section="requests">
+        <div className="user-group" data-section="requests" ref={requestsRef} tabIndex={-1}>
           <div className="mini-label">{t('settings.users.pending')}{actionable.length > 0 && <span className="set-countchip">{t('settings.users.waiting', { n: actionable.length })}</span>}
             {/* [모두 승인](소유자 결정 MX-P02): 줄의 [승인]은 보조, 묶음 위 주 단추 하나(회사 관리자 후보와 다른 회사 관리자가 승인할 신청은 빼고 한 번 확인) */}
             {bulk.length > 1 && <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all: bulk, title: t('ui.approveAllAsk', { n: bulk.length }), confirmLabel: t('ui.approveAll') })}>{t('ui.approveAll')}</button>}</div>
@@ -2105,7 +2114,7 @@ function OrgSpaces({ onToast, onNewSpace }) {
 
 // 설정(⌘,): 왼쪽에서 항목을 고르고 오른쪽에서 바꿉니다.
 // org: 방 서버의 회사 정보(GET /api/org, 옛 서버면 null, 아직 읽기 전이면 undefined). orgPending: 회사 관리자에게 온 가입 승인 대기 수.
-export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onNewSpace, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute, onOpenRoomInfo }) {
+export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusSection = '', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onNewSpace, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute, onOpenRoomInfo }) {
   const { t } = useT();
   // 에이전트 전송 동의는 에이전트 연결 탭 안 한 묶음으로 옮겼어요(점검 Mac 설정 왼쪽 메뉴). 옛 이름으로 열면 그 탭으로.
   const [tab, setTab] = useState(initialTab === 'consent' ? 'ai' : initialTab);
@@ -2221,7 +2230,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'reports' && user.moderationReports === true && <><h2>{t('settings.nav.reports')}</h2><ReportHistory api={window.room.api} /></>}
           {tab === 'blocked' && user.userBlocks === true && <><h2>{t('settings.nav.blocked')}</h2><BlockedUsers api={window.room.api} /></>}
           {tab === 'moderation' && user.isAdmin && user.moderationReports === true && <><h2>{t('settings.nav.moderation')}</h2><ReportHistory api={window.room.api} admin /></>}
-          {tab === 'users' && showUsers && <Users me={user} org={org} pendingUsers={pendingUsers} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} onChanged={onUsersChanged} />}
+          {tab === 'users' && showUsers && <Users me={user} org={org} focus={focusSection} pendingUsers={pendingUsers} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} onChanged={onUsersChanged} />}
           {/* 서버 상태(경고·마지막 DB 사본)와 감사 기록은 앱 관리자의 서버 탭에(주소는 보여 주지 않음). 설정 검색의 "서버 상태"가 이 탭으로 와요. */}
           {tab === 'server' && user.isAdmin && <ServerPage serverUrl={serverUrl} />}
         </div>

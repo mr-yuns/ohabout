@@ -2710,7 +2710,6 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .rail-btn.rail-me { height: 40px; width: 40px; }
 /* 배지: 40px 단추 오른쪽 위 모서리에 걸쳐(막대 안쪽 6px 여백까지) 작게. 글자는 가장 작은 토큰(11px)으로 읽히게 둡니다. */
 .rail-badge { position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px; padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--badge); color: var(--badge-ink); font-size: var(--fs-caption); font-weight: 600; line-height: 16px; text-align: center; box-sizing: border-box; box-shadow: 0 0 0 1.5px var(--side-bg); } /* 아이콘 위 배지(SPEC 1.4): 16 */
-.rail-badge.accent { background: var(--badge); color: var(--badge-ink); } /* 막대 배지는 빨강 */
 .rail-badge.warn { background: var(--warn); color: var(--on-warn); } /* 에이전트: 내 차례(승인·질문·계획 확인을 기다리는) 세션 수 */
 /* 접속자 수: 읽지 않은 알림처럼 보이지 않게 채운 배지 대신 초록 점과 작은 숫자 */
 .rail-badge.ok { background: var(--side-bg); color: var(--ok-ink); padding: 0 4px 0 8px; min-width: 0; font-weight: 600; }

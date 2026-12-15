@@ -89,7 +89,7 @@ test('가입 신청 단추: 떠 있는 승인 창 없이 설정 › 사용자 �
   assert.match(fn, /onClick=\{\(\) => onPending\?\.\(\)\}/);
   assert.doesNotMatch(fn, /<Menu|orgReview|\/api\/org\/pending|\/api\/admin\/users|<Confirm/);
   assert.doesNotMatch(read('src/App.jsx'), /onPendingChanged=|onOrg=\{\(\) => setOverlay/);
-  assert.match(read('src/App.jsx'), /onPending=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'users' \}\)\}/);
+  assert.match(read('src/App.jsx'), /onPending=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'users', focus: 'requests' \}\)\}/);
 });
 
 test('접속 중인 사람 창: 한 번 누르면 프로필·두 번 누르면 메시지(그대로)에 [메시지] 단추를 더함', () => {
