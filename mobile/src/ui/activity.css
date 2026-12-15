@@ -61,7 +61,7 @@
 .activity-feed, .scroll.activity-feed { background: transparent; }
 .activity-feed .section, .activity-feed .section.activity-manage { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); background: var(--surface); border: 1px solid var(--rim); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; } /* 떠 있는 카드(20·테두리 --rim·그림자, 설정 묶음과 같음) */
 .activity-feed .activity-manage .section-body { border-radius: 0; background: transparent; box-shadow: none; } /* 카드는 바깥 .section 하나 */
-.activity-feed .section-title, .activity-feed .activity-manage .section-title { padding: 16px 16px 4px; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
+.activity-feed .section-title, .activity-feed .activity-manage .section-title { padding: 12px 16px 4px; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; } /* 카드 안 머리(관리): 위 여백을 줄 아래 여백(12)·판정 카드 위 여백과 같게(위 16·아래 12로 위만 넓었음, r6) */
 .activity-feed .section-foot { padding: 8px 16px 16px; }
 .activity-feed .note-row, .activity-work { padding-inline: 16px; }
 .activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before { left: 68px; right: 20px; }

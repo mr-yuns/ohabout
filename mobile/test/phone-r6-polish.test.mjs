@@ -102,3 +102,10 @@ test('홈 머리줄: 알림 종도 찾기 단추·다른 탭 머리줄 아이콘
   assert.match(read('../src/ui/tabParts.jsx'), /<IconButton icon="Bell" label=\{t\('nav\.lists\.alerts'\)\} badge=\{c\.counts\?\.activity \|\| 0\} className="notice-bell"/);
   assert.match(css, /\.toolbar-side > \.icon-btn, \.bar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘은 모두 같은 색');
 });
+
+test('알림 화면 카드 안 머리(관리)는 위 여백이 카드 아래 여백(줄 12)·판정 카드 위 여백과 같아요', () => {
+  const a = read('../src/ui/activity.css');
+  assert.match(a, /\.activity-feed \.section-title, \.activity-feed \.activity-manage \.section-title \{ padding: 12px 16px 4px;/);
+  assert.match(a, /\.activity-work \{ min-height: 4\.2rem; padding: 12px var\(--gut\);/, '판정 줄 위아래 12');
+  assert.match(a, /\.activity-feed \.note-row, \.activity-work \{ padding-inline: 16px; \}/, '왼쪽·오른쪽은 16 그대로');
+});
