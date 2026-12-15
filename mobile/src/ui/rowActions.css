@@ -35,7 +35,7 @@ html.row-swiping, html.row-swiping * { -webkit-user-select: none !important; use
 
 /* 줄 시트: Mac 메뉴(.menu hr · .menu-label)와 같은 구분선·작은 제목 */
 .sheet-sep { flex: none; height: 1px; margin: 4px 0; border: 0; background: var(--line-soft); }
-.sheet-label { padding: 8px 8px 4px; color: var(--sub); font-size: var(--fs-sub); }
+.sheet-label { margin: 0; padding: 8px 8px 4px; color: var(--sub); font-size: var(--fs-sub); }
 .sheet-item-gap { flex: none; width: 20px; }
 .row-sheet-notes { margin: 8px 8px 4px; text-align: left; line-height: var(--lh-body); }
 .row-rename { margin: 4px var(--sp-1) 12px; }

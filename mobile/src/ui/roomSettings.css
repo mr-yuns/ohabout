@@ -34,6 +34,7 @@
 .rs-guide-count.over { color: var(--danger-ink); }
 
 /* 작은 화면 안의 스위치: 설정 화면과 같은 묶음 카드 */
+.field > .rs-switches { margin-top: var(--sp-3); } /* 단계 목록 아래 [단계 추가] 줄과 작업 흐름 카드가 붙지 않게 */
 .rs-switches { border: .5px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .rs-switches .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
 .dock-action > .inline-error { margin: 0; justify-content: center; }
