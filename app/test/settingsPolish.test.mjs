@@ -88,3 +88,24 @@ test('role input placeholder holds no keyboard hint; the hint is a tooltip', () 
   }
   assert.match(src('src/components/StageEditor.jsx'), /placeholder=\{t\('presets\.editor\.customPh'\)\} title=\{t\('presets\.editor\.customTip'\)\}/);
 });
+
+test('the people picker search field carries no key chips inside it; the keys are its tooltip', () => {
+  const jsx = src('src/components/PeoplePicker.jsx');
+  const field = jsx.slice(jsx.indexOf('<div className="search-field">'), jsx.indexOf('</div>', jsx.indexOf('<div className="search-field">')));
+  assert.doesNotMatch(field, /<Kbd|pick-keys/);
+  assert.match(field, /title=\{t\('nav\.people\.keysTip'\)\}/);
+  for (const lang of ['ko', 'en']) assert.match(createI18n(lang).t('nav.people.keysTip'), /↑/, lang);
+});
+
+test('settings admin lists use one look: every user list is a card and counts are chips', () => {
+  const jsx = src('src/dialogs/Settings.jsx');
+  assert.doesNotMatch(jsx, /<ul className="user-list flat">/);
+  assert.doesNotMatch(jsx, /mini-label set-title">\{t\('settings\.org\.[a-zA-Z]+'\)\}\{[^}]+&& <span>\{/);
+});
+
+test('report and block rows keep their parts aligned', () => {
+  const css = src('src/settingsPage.css');
+  assert.match(css, /\.set-body \.reports-wrap > \.rep-chips \{ margin-bottom: 12px; \}/);
+  assert.match(css, /\.set-body \.rep-head \+ \.rep-exp \{ padding-left: 58px; \}/);
+  assert.match(css, /\.set-body \.block-card \.btn, \.set-body \.block-card \.btn:not\(\.sm\) \{ margin: 0 14px 0 0; \}/);
+});
