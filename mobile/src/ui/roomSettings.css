@@ -17,6 +17,8 @@
 .rs-stage-main input { min-height: 40px; }
 /* 담당 역할 줄의 글은 위 단계 이름 칸의 글(안쪽 12 + 테두리 1)과 같은 왼쪽 끝 */
 .rs-stage-roles { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); max-width: 100%; padding: 0 4px 0 calc(var(--sp-3) + 1px); border: 0; background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
+/* 지금 단계: [지금] 배지의 글(배지 안쪽 6)이 같은 왼쪽 끝에 오게 배지 몫만큼 덜 들여 375 폭에서도 한 줄로 */
+.rs-stage-roles:has(> .rs-stage-now) { padding-left: calc(var(--sp-3) + 1px - 6px); }
 .rs-stage-roles > span { min-width: 0; overflow-wrap: anywhere; } /* 좁은 폭에서도 담당 역할을 다 보이게(줄바꿈) */
 .rs-stage-roles > svg { flex: none; }
 .rs-stage-now { flex: none; padding: 0 6px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-style: normal; font-weight: 600; font-size: var(--fs-xs); }

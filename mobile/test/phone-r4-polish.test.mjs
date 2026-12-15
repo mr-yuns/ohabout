@@ -68,6 +68,8 @@ test('왼쪽 끝 맞춤: 채널 탭 거르기 칩·새 채널 워크스페이스
   assert.match(rule(read('../src/ui/roomDetails.css'), '.room-details-collection .chat-chips'), /margin: 4px calc\(-1 \* var\(--gut\)\) 8px; padding-inline: calc\(var\(--gut\) \+ 4px\);/);
   // 채널 설정 › 진행 단계: 담당 역할 줄 글은 위 이름 칸의 글(안쪽 12 + 테두리 1)과 같은 자리
   assert.match(rule(read('../src/ui/roomSettings.css'), '.rs-stage-roles'), /padding: 0 4px 0 calc\(var\(--sp-3\) \+ 1px\);/);
+  // 지금 단계의 [지금] 배지 줄은 배지 안쪽만큼 덜 들여 375 폭에서 "에이전트가 판단"이 두 줄로 접히지 않게
+  assert.match(rule(read('../src/ui/roomSettings.css'), '.rs-stage-roles:has(> .rs-stage-now)'), /padding-left: calc\(var\(--sp-3\) \+ 1px - 6px\);/);
 });
 
 test('두 겹 선·두 개 꺾쇠 없음: 사람 줄 나눔선은 하나, 칩 안 select 는 자기 꺾쇠 하나', () => {
