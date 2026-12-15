@@ -334,10 +334,6 @@ export default {
     byMe: 'I reply myself',
     offChip: 'Bot off',
     offNote: (p) => `The bot doesn't reply ${p.kind === 'dm' ? 'in this direct message' : p.kind === 'channel' ? 'in this channel' : 'here'}. You reply yourself.`,
-    model: 'Model and reasoning effort',
-    calling: 'Calling',
-    askBot: 'Ask my bot',
-    askBotHint: 'Adds it to your message',
   },
   parts: {
     awaiting: 'Waiting for approval',

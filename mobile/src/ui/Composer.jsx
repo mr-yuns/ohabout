@@ -70,7 +70,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
-// bot: 아래 줄 [+] 옆에 두는 내 봇 칩(방 머리에서 옮김, BotSetup.jsx BotHeadChip) · also: 스레드의 '채널에도 보내기' 토글(아래 줄)
+// bot: 아래 줄 오른쪽 보내기 바로 앞의 내 봇 칩(BotSetup.jsx BotChip) · also: 스레드의 '채널에도 보내기' 토글(아래 줄 왼쪽)
 export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, offline = false, askReq = 0 }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
@@ -410,12 +410,12 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           maxLength={TEXT_MAX + 1}
         />
         </div>
-        {/* 아래 줄: [+] · 내 봇 칩 · (스레드) 채널에도 보내기 ……… 보내기. 눌러도 글 칸의 키보드를 내리지 않아요. */}
+        {/* 아래 줄: [+] · (스레드) 채널에도 보내기 ……… 내 봇 칩 · 보내기(Mac 채널 입력칸과 같은 차례). 눌러도 글 칸의 키보드를 내리지 않아요. */}
         <div className="composer-tools">
           <button type="button" className={`icon-btn composer-plus${toolMenu ? ' on' : ''}${asking ? ' asking' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); setToolMenu(true); }} aria-label={t('composer.add')} aria-haspopup="dialog"><Icon.Plus size={20} /></button>
-          {bot}
           {also}
           <span className="grow" />
+          {bot}
           {/* 보내기는 아래 줄 오른쪽 끝(Mac 과 같음). 눌러도 입력칸의 포커스(키보드)를 지킵니다(슬랙처럼 이어서 쓰게). */}
           <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? t('mobile.composer.sendAsk') : t('composer.send')}>
             {/* 처리 중 스피너는 질문 보내기에만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요). */}

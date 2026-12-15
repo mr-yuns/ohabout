@@ -20,7 +20,8 @@ import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMe
 import { setRoomClockSkew } from '@app/lib/roomCache.js';
 import { editAnswers } from '@app/lib/msgEdit.js';
 import RoomDetails, { RoomDetailsButton } from './RoomDetails.jsx';
-import BotSetupSheet, { BotHeadChip } from './BotSetup.jsx';
+import BotSetupSheet, { BotChip, useBotOptions } from './BotSetup.jsx';
+import { useMacAis } from './AiChip.jsx';
 import RoomMessageSearch from './RoomMessageSearch.jsx';
 import { prefersReducedMotion } from './motion.js';
 import { messageActions } from '@app/lib/msgActions.js';
@@ -86,14 +87,13 @@ export function stampOf(m, next) {
   return new Date(next.createdAt).setSeconds(0, 0) !== new Date(m.createdAt).setSeconds(0, 0);
 }
 
-// botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 머리글의 내 봇 시트에서 "기본값 따르기(켜짐)"처럼 보여요.
 // botPlatform: 봇 기본 플랫폼(설정 › 봇, 내 봇 시트의 "기본 따르기"), onMemory: 이곳의 봇 기억 화면으로(내 봇 시트 맨 아래)
 // 자주 쓰는 반응의 읽어 주는 이름은 보는 사람의 언어로(예전에는 한국어 검색어 표를 그대로 읽었어요, 점검 PX-025)
 const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 'pray', '❤️': 'heart', '😄': 'smile', '🎉': 'party', '🤔': 'thinking' };
 // 채널 봇 상태를 읽는 길(폰): 방 서버 요청과 서버 알림(@app/lib/useRoomBot.js)
 const roomBotWays = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
 
-export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, offline = false, app = null, titleHint = '' }) {
+export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, offline = false, app = null, titleHint = '' }) {
   const { t, list } = useT();
   const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
@@ -110,7 +110,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   }, []);
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [botOpen, setBotOpen] = useState(false); // 머리글의 내 봇 칩으로 연 내 봇 시트
+  const [botOpen, setBotOpen] = useState(false); // 입력칸의 내 봇 칩으로 연 내 봇 시트
   const [inviteFirst, setInviteFirst] = useState(false); // 빈 채널의 [사람 초대]로 연 채널 정보(초대 시트부터)
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOpener = useRef(null);
@@ -764,20 +764,19 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   }, [onThread, threadId]);
 
   const waiting = snap?.keyState === 'waiting';
-  // 머리글의 내 봇 칩(Mac 머리글의 BotChip 과 같은 자리·같은 말): 누르면 내 봇 시트(BotSetup.jsx)에서 플랫폼·모델·부르기·기억을 한곳에서 골라요.
-  // 서비스 봇 줄·옛 서버(내 줄에 aiPinned 가 없음)에는 없어요. 보관한 곳은 흐리게 두고 시트에서 까닭을 알려요.
+  // 입력칸의 내 봇 칩(Mac 채널 입력칸의 BotChip 과 같은 자리·같은 말): 누르면 내 봇 시트(BotSetup.jsx)에서 플랫폼·모델·추론 강도·기억을 한곳에서 골라요.
+  // 서비스 봇 줄·옛 서버(내 줄에 aiPinned 가 없음)·스레드에는 없어요. 보관한 곳은 시트에서 까닭을 알려요.
   const showBotChip = !threadId && !!meRow && !meRow.bot && 'aiPinned' in meRow;
+  // 칩의 "모델 · 추론 강도"와 시트가 함께 쓰는 이 방 봇의 값(켜진 Mac 의 botOptions)
+  const macAis = useMacAis(room);
+  const botAi = meRow?.ai || 'none';
+  const botOpts = useBotOptions(room, roomId, botAi, showBotChip && botAi !== 'none' && !snap?.room?.archived && Array.isArray(macAis), toast);
   // 내 봇 시트에서 바꾼 뒤 방 머리(구성원 줄·방 줄)를 다시 읽어요(서버 알림이 늦거나 오지 않아도 칩·시트가 새 값을 보이게).
   const refreshHead = async () => {
     try {
       const out = await room.api('GET', `/api/rooms/${roomId}?limit=1`);
       if (out?.members) setSnap((s) => (s && !s.root ? { ...s, room: out.room ? { ...s.room, ...out.room } : s.room, members: out.members } : s));
     } catch { /* 다음 알림·다시 열기에서 맞춰요 */ }
-  };
-  // [내 봇 부르기](Mac 내 봇 창과 같음): 입력칸 앞에 "@내 봇"을 넣고 입력칸에 초점을 줘요(시트가 닫히며 칩으로 초점을 돌린 뒤).
-  const askMyBot = () => {
-    draft.edit(askBotPatch(draft.snapshot(), meRow, null));
-    setTimeout(() => scroller.current?.closest('.screen')?.querySelector('.composer textarea')?.focus(), 60);
   };
   const lead = !threadId && snap?.room;
   const archived = !!snap?.room?.archived;
@@ -914,8 +913,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           {!menuRow && lead && !dm && onAskAi ? <IconButton icon="Bot" label={t('chat.approval.workArea')} onClick={() => onAskAi()} size={24} /> : null}
         </>}
       />
-      {showBotChip ? <BotSetupSheet open={active && botOpen} onClose={() => setBotOpen(false)} room={room} roomId={roomId} info={snap.room} mine={meRow} botDefault={botDefault} botPlatform={botPlatform}
-        onAskBot={canWrite ? askMyBot : null} onMemory={onMemory} onChanged={refreshHead} toast={toast} /> : null}
+      {showBotChip ? <BotSetupSheet open={active && botOpen} onClose={() => setBotOpen(false)} room={room} roomId={roomId} info={snap.room} mine={meRow} botPlatform={botPlatform} options={botOpts}
+        onMemory={onMemory} onChanged={refreshHead} toast={toast} /> : null}
       {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap}
         open={active && detailsOpen} startInvite={inviteFirst} onClose={() => { setDetailsOpen(false); setInviteFirst(false); }} onProfile={onProfile} messages={shown} toast={toast} onBookmarks={onBookmarks} onLeft={onLeft}
         onSettings={onSettings} onThread={(id) => onThread(id)} stage={stageNow ? { name: stageName, open: () => setStageOpen(true) } : null}
@@ -1051,7 +1050,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         ) : null}
         <div style={{ display: pick || messageChange ? 'none' : 'contents' }}>
         <Composer
-          bot={showBotChip ? <BotHeadChip ai={meRow.ai} archived={archived} open={botOpen} onOpen={() => setBotOpen(true)} /> : null}
+          bot={showBotChip ? <BotChip ai={botAi} ais={macAis} opts={botOpts.opts} open={botOpen} onOpen={() => setBotOpen(true)} /> : null}
           also={threadId ? <label className={`also-toggle${alsoChannel ? ' on' : ''}`}><input type="checkbox" role="switch" checked={alsoChannel} onChange={(e) => { haptic('select'); setAlsoChannel(e.target.checked); }} /><Icon.Channels size={16} /><span>{t('composer.alsoChannel')}</span></label> : null}
           room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={focusTick}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} roomBot={roomBot.state} offline={offline} askReq={askReq}

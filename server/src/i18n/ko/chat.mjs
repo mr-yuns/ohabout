@@ -110,8 +110,6 @@ export default {
     archived: '보관됨',
     viewSvc: '서비스 봇 {n}개 보기',
     botChip: '내 봇 · {name}',
-    botChipRest: '쉬는 중',
-    botChipRestShort: '봇 쉬는 중',
     svcN: (p) => `${p.where} 서비스 봇 ${p.n}개`,
     showNotice: '공지 보기',
     find: '메시지 검색',

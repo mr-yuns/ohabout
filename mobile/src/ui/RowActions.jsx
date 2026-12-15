@@ -11,7 +11,6 @@ import { leaveRoomAsk } from '@app/lib/historyText.js';
 import { manageAsk, manageResult } from '@app/lib/soloList.js';
 import { aiLabelOf } from '@app/lib/format.js';
 import { thisRoom } from '@core/roomTerms.mjs';
-import { botOthersOf } from '@core/settings.mjs';
 import { ConfirmSheet, Busy, Icon, Sheet, errorText, haptic } from './parts.jsx';
 import RoomDetails, { saveRoomPreference } from './RoomDetails.jsx';
 import { roomSheetItems, roomSwipe, taskSheetItems, taskSwipe } from './rowActions.js';
@@ -62,7 +61,6 @@ function ListRoomDetails({ c, row, open, onClose }) {
   }, [c.room, row.id]);
   return (
     <RoomDetails room={c.room} roomId={row.id} userId={c.user.id} snapshot={null} messages={messages} open={open} startInvite onClose={onClose} toast={c.toast}
-      botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)} botPlatform={c.shared?.bot?.platform || ''}
       onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: row.id }) : null}
       onJump={(id) => c.openRoom(row.id, { focusId: id })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       onSettings={() => c.go('roomSettings', { roomId: row.id })}

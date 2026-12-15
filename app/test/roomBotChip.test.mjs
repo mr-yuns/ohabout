@@ -100,14 +100,13 @@ test('문구: 내 봇 칩·기본 따르기 알림이 한국어·영어에 있�
   assert.equal(en.ai.setup.followed({ where: '', kind: 'dm', name: 'Claude' }), 'The bot in this direct message follows the default platform (Claude).');
 });
 
-test('폰: 방 머리글 오른쪽의 내 봇 칩(스레드·서비스 봇 줄에는 없음)이 내 봇 시트를 열고, 머리 부제에는 봇 이름을 두지 않음', () => {
+test('폰: 입력칸 아래 줄 오른쪽의 내 봇 칩(스레드·서비스 봇 줄에는 없음)이 내 봇 시트를 열고, 머리 부제에는 봇 이름을 두지 않음', () => {
   const screen = src('../mobile/src/ui/RoomScreen.jsx');
   assert.match(screen, /const showBotChip = !threadId && !!meRow && !meRow\.bot && 'aiPinned' in meRow;/);
-  assert.match(screen, /<BotHeadChip ai=\{meRow\.ai\}/);
+  assert.match(screen, /<BotChip ai=\{botAi\}/);
   assert.match(screen, /<BotSetupSheet open=\{active && botOpen\}/);
   assert.doesNotMatch(screen, /botSub|chat\.room\.botSub/);
-  // 칩 모양 규칙은 Mac 칩과 같아요: 쉬면 "봇 쉬는 중", 화면 읽기는 "내 봇 · 이름"
+  // 칩 모양 규칙은 Mac 칩과 같아요: 쓰지 않으면 "봇 사용 안 함", 쓰면 "내 봇 · 이름"
   const chip = src('../mobile/src/ui/BotSetup.jsx');
-  assert.match(chip, /t\('chat\.room\.botChipRestShort'\)/);
-  assert.match(chip, /aria-label=\{t\('chat\.room\.botChip', \{ name \}\)\}/);
+  assert.match(chip, /const name = usesAi \? t\('chat\.room\.botChip', \{ name: aiLabelOf\(ai\) \|\| ai \}\) : t\('ai\.setup\.offChip'\);/);
 });

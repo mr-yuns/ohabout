@@ -15,9 +15,6 @@
 .composer-tools .composer-plus.on > svg { transform: rotate(45deg); }
 /* 사람에게 질문 중이면 [+] 에 강조색 점(질문 끝내기는 [+] 시트·질문 줄의 ✕) */
 .composer-tools .composer-plus.asking::after { content: ''; position: absolute; top: 10px; right: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--t0-ink); }
-/* 내 봇 칩(방 머리에서 옮김): Claude 앱 입력칸의 모델 고르개처럼 글자만 조용히 */
-.composer-tools .bot-head-chip { justify-content: flex-start; max-width: 10rem; }
-.composer-tools .bot-head-chip .chip { height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: none; color: var(--sub); font-size: var(--fs-sub); }
 /* 스레드의 '채널에도 보내기': 아래 줄의 작은 토글(켜면 강조색) */
 .also-toggle { position: relative; display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; height: var(--h-chip); padding: 0 var(--sp-3); border-radius: var(--r-pill); color: var(--sub); font-size: var(--fs-sub); white-space: nowrap; }
 .also-toggle::after { content: ''; position: absolute; inset: -6px 0; }

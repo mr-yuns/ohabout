@@ -43,7 +43,7 @@ test('다리: ws.info·ws.open 요청 모양, ws 이벤트는 그 방에만, 해
   assert.deepEqual(got, ['working']);
 });
 
-test('화면: 없으면 열기·이어 가기 단추, 있으면 폴더·브랜치·플랫폼·크기 칩과 숨김 안내(경로 없음)', async () => {
+test('화면: 없으면 열기·이어 가기 단추, 있으면 폴더·브랜치·크기 칩과 숨김 안내(경로 없음)', async () => {
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { OpenBar, WorkspaceChips } = await server.ssrLoadModule('/src/ui/WorkspaceScreen.jsx');
@@ -56,11 +56,11 @@ test('화면: 없으면 열기·이어 가기 단추, 있으면 폴더·브랜�
     // 폴더가 없어도 같은 [작업 공간 열기]가 보이고, 누르면 폴더 고르기 시트를 먼저 띄워요(3b 검토 F9). 안내는 "먼저 폴더를 선택해요"
     assert.ok(noFolder.includes(WS_TEXT.pickFirst) && noFolder.includes(WS_TEXT.openButton) && !noFolder.includes(WS_TEXT.pickOnMac));
     const chips = renderToStaticMarkup(React.createElement(WorkspaceChips, { ws: { has: true, mode: 'worktree', folderLabel: 'shop', branch: 'ohabout/r7-login-very-long-branch-name', platform: 'kiro', bytes: 2048, hidden: ['.kiro/steering/ohabout-work.md'] } }));
-    const order = ['shop', 'ohabout/r7-login', 'Kiro', '2KB'].map((t) => chips.indexOf(t));
+    const order = ['shop', 'ohabout/r7-login', '2KB'].map((t) => chips.indexOf(t));
     assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), `차례 ${order}`);
     assert.ok(chips.includes('원래 저장소에서'));
     assert.ok(!chips.replace(/<(img|link) [^>]*>/g, '').includes('/Users/'), '폴더 경로 없음(개발 서버의 플랫폼 아이콘 그림 주소·미리 읽기 줄은 빼고 봄)');
-    assert.match(chips, /<span class="ws-chip ws-chip-platform"[^>]*><span class="agent-icon"><img [^>]*><\/span><span class="ws-chip-text">Kiro<\/span>/, '플랫폼 칩 앞머리에 플랫폼 아이콘(Mac 과 같음)');
+    assert.ok(!chips.includes('Kiro') && !chips.includes('ws-chip-platform'), '플랫폼은 머리줄이 아니라 입력칸의 칩(Mac 과 같음)');
     const direct = renderToStaticMarkup(React.createElement(WorkspaceChips, { ws: { has: true, mode: 'direct', folderLabel: 'notes', platform: 'claude', bytes: 0 } }));
     assert.ok(direct.includes(WS_TEXT.directChip));
     assert.equal(renderToStaticMarkup(React.createElement(WorkspaceChips, { ws: { has: false } })), '');
@@ -99,7 +99,7 @@ test('Mac 과 같은 문구·차례(실제로 그려 견줌): 열기 줄의 안�
 });
 
 // 4단계: 작업 공간 플랫폼 고르기(docs/ACP.md "작업 공간 플랫폼 전환"). 실제 바꾸기는 Mac 이 해요(ws.platform).
-test('플랫폼 고르기: 다리 ws.platform 요청 모양, 칩 자리·글은 그대로 단추로(Mac 과 같은 글·차례), 옛 Mac(목록 없음)·원격이 없으면 칩만', async () => {
+test('플랫폼 고르기: 다리 ws.platform 요청 모양, 입력칸의 칩 하나에서 시트로 고르기, 옛 Mac(목록 없음)·원격이 없으면 누를 수 없는 칩', async () => {
   const sent = [];
   const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000 });
   remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC, device: 'MacBook', online: true, lastSeen: '2026-12-01T00:00:00Z' }] });
@@ -113,27 +113,22 @@ test('플랫폼 고르기: 다리 ws.platform 요청 모양, 칩 자리·글은 
 
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
-    const mac = await server.ssrLoadModule(`${here}../app/src/components/WorkspaceParts.jsx`);
-    const { PlatformChip } = await server.ssrLoadModule(`${here}../app/src/components/WorkspacePlatform.jsx`);
     const phone = await server.ssrLoadModule('/src/ui/WorkspaceScreen.jsx');
     const platforms = [{ id: 'kiro', name: 'Kiro', ok: true, connected: true, available: true, login: '' }, { id: 'claude', name: 'Claude Code', ok: true, connected: true, available: true, login: '' }];
     const ws = { has: true, mode: 'worktree', folder: '/u/shop', folderLabel: 'shop', branch: 'ohabout/r7-login', platform: 'kiro', bytes: 2048, platforms, switchBusy: '' };
-    const phoneHtml = renderToStaticMarkup(React.createElement(phone.WorkspaceChips, { ws, remote, roomId: 7 }));
-    assert.match(phoneHtml, /<button[^>]*class="ws-chip ws-chip-platform ws-chip-pick"[^>]*><span class="agent-icon">/, '폰: 플랫폼 칩이 단추, 앞머리는 플랫폼 아이콘(Mac 과 같은 칸 이름)');
-    const macHtml = renderToStaticMarkup(React.createElement(mac.WorkspaceHead, { ws, pick: React.createElement(PlatformChip, { ws, roomId: 7 }) }));
-    assert.match(macHtml, /<button[^>]*class="ws-chip ws-chip-platform ws-chip-pick"/, 'Mac: 같은 자리의 단추');
-    assert.deepEqual(visible(phoneHtml), visible(macHtml), '같은 글·차례(칩 ↔ 고르기 전환에도 다른 칩은 그대로)');
-    // 칩일 때(목록 없음)와 고르기일 때 보이는 글이 같음: 자리·글은 제자리, 모양만 단추로
+    const chip = (props) => renderToStaticMarkup(React.createElement(phone.WorkspacePlatformChip, props));
+    const html = chip({ ws, remote, roomId: 7 });
+    assert.match(html, /<button[^>]*class="ai-chip"[^>]*>[\s\S]*<b class="ai-chip-name">Kiro<\/b>/, '입력칸의 칩 하나: 플랫폼 아이콘·굵은 이름(Mac 입력칸 칩과 같은 모양)');
+    assert.doesNotMatch(html, /disabled/, '목록과 원격이 있으면 누를 수 있음');
     const plain = { ...ws };
     delete plain.platforms;
-    assert.deepEqual(visible(renderToStaticMarkup(React.createElement(phone.WorkspaceChips, { ws: plain, remote, roomId: 7 }))), visible(phoneHtml));
-    assert.doesNotMatch(renderToStaticMarkup(React.createElement(phone.WorkspaceChips, { ws: plain, remote, roomId: 7 })), /ws-chip-pick/, '옛 Mac: 고르기 숨김');
-    assert.doesNotMatch(renderToStaticMarkup(React.createElement(phone.WorkspaceChips, { ws })), /ws-chip-pick/, '원격이 없으면 칩만');
-    assert.doesNotMatch(renderToStaticMarkup(React.createElement(mac.WorkspaceHead, { ws })), /ws-chip-pick/, 'Mac: 고르기를 주지 않으면(보관한 대화) 칩만');
-    assert.doesNotMatch(renderToStaticMarkup(React.createElement(mac.WorkspaceHead, { ws: plain, pick: React.createElement(PlatformChip, { ws: plain, roomId: 7 }) })), /ws-chip-pick/, 'Mac: 목록이 없으면 칩만');
+    assert.match(chip({ ws: plain, remote, roomId: 7 }), /<button[^>]*disabled/, '옛 Mac(목록 없음): 칩만');
+    assert.match(chip({ ws }), /<button[^>]*disabled/, '원격이 없으면 칩만');
+    assert.equal(chip({ ws: { has: false } }), '', '작업 공간이 없으면 칩 없음');
   } finally { await server.close(); }
   const src = read('src/ui/WorkspaceScreen.jsx');
   assert.match(src, /SW\.oldMac/, '옛 Mac 이 요청을 모르면(bad_op) 업데이트 안내');
+  assert.match(src, /composerChip=\{ws\?\.has \? <WorkspacePlatformChip /, '칩은 입력칸 오른쪽(보내기 앞) 자리');
   assert.match(src, /aiCheckLabel\(p, label\)/, 'Mac 봇 플랫폼 고르기와 같은 상태 글');
   assert.match(src, /const label = aiLabelOf\(p\.id\) \|\| p\.name;/, 'Mac 고르기 줄과 같은 이름');
 });

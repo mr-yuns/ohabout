@@ -839,7 +839,6 @@ export default {
     askEach: 'Ask every time · Change it on your Mac',
     modeOnMac: '{mode} · Change it on your Mac',
     modeMacOnly: "Change the approval mode on your Mac. Your phone never lowers this protection.",
-    modelAria: 'Model and reasoning: {name}',
     modeAria: 'Approval mode: {name}',
     newWithName: 'New task with {name}',
     soloIntro: (p) => `${p.folder ? `Works in the '${p.folder}' folder on your Mac. ` : ''}When it wants to edit a file or run a command, an approval request comes to your phone.`,
