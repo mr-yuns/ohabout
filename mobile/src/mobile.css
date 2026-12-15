@@ -188,6 +188,8 @@ textarea { resize: none; }
 :root:has(.app > .app-notice) { --note-h: 40px; }
 .app > .app-notice { position: relative; z-index: 40; flex: none; min-height: calc(40px + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-md); }
 .app > .app-notice .app-notice-refresh { width: var(--tap); height: 40px; }
+/* 폰 폭에서는 안내 문장이 '…'로 잘리지 않게 두 줄까지 이어 보여요(점검 R5: '네트워크를 확인하고 …'). Mac 은 한 줄(appNotice.css) 그대로. */
+:is(.app, .m-auth) > .app-notice .app-notice-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; padding-block: 10px; text-wrap: pretty; word-break: keep-all; }
 .app:has(> .app-notice) > .nav { --top: 0px; }
 
 /* ---------- 단추: Mac(app/src/styles.css .btn)과 같은 부품 하나.

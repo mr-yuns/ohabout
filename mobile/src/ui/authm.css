@@ -10,7 +10,7 @@
 .m-auth > .aurora { position: fixed; }
 .m-auth .top { min-height: 44px; display: flex; align-items: center; gap: 12px; margin: 0 0 4px; flex: none; }
 .m-auth h1 { font-size: var(--fs-hero); font-weight: 600; margin: 12px 2px 2px; letter-spacing: -.02em; line-height: var(--lh-tight); }
-.m-auth .lead { font-size: var(--fs-base); line-height: var(--lh-body); color: var(--sub); margin: 0 2px 14px; text-wrap: pretty; }
+.m-auth .lead { font-size: var(--fs-base); line-height: var(--lh-body); color: var(--sub); margin: 0 2px 14px; text-wrap: balance; } /* 두 줄이 고르게: '사용할 / 수 있어요' 같은 끊김 없이(점검 R5) */
 .m-auth .lead b { color: var(--ink); font-weight: 600; }
 /* 단계: 뒤로 단추 옆에 '가입 2단계 중 1단계' + 막대 두 칸(남은 칸도 보이게 --field-line) */
 .m-auth .step { flex: 1; min-width: 0; font-size: var(--fs-md); color: var(--accent-ink); font-weight: 600; display: flex; flex-direction: column; gap: 8px; }
@@ -73,7 +73,7 @@
 .m-pw:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--focus-ring); } .m-pw:has(.m-in.bad) { border-color: var(--danger); }
 .m-pw .m-eye { flex: none; }
 .m-done { position: relative; display: block; } .m-done .m-in { padding-right: 32px; } .m-done .ok { position: absolute; right: 12px; top: 15px; color: var(--ok-ink); }
-.m-err { font-size: var(--fs-sub); font-weight: 600; color: var(--m-danger-t); display: flex; gap: 8px; align-items: flex-start; margin: 0; } .m-note { font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-body); margin: 0; }
+.m-err { font-size: var(--fs-sub); font-weight: 600; color: var(--m-danger-t); display: flex; gap: 8px; align-items: flex-start; margin: 0; } .m-note { font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-body); margin: 0; text-wrap: pretty; }
 .m-err svg { margin-top: 2px; }
 /* 인증번호: 공용 CodeInput 칸을 폰 폭에 맞게 늘림(칸 58, 사이 8) */
 .m-auth .code-input { display: flex; width: 100%; }
@@ -82,10 +82,13 @@
 .m-auth .code-input.long .code-cells { gap: 4px; } .m-auth .code-input.long .code-cell { font-size: var(--fs-screen); border-radius: var(--r-md); }
 .m-coderow { display: flex; align-items: center; justify-content: flex-end; gap: 4px 12px; flex-wrap: wrap; }
 /* 저장된 계정: 폼 위 머리글 + 유리 목록(줄을 누르면 그 계정으로, 왼쪽으로 밀면 빼기 — SwipeRow) */
-.m-savedttl { margin: 16px 8px 8px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); } /* 오로라 바탕 위 4.5:1 */
+.m-savedttl { margin: 16px 0 8px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); } /* 오로라 바탕 위 4.5:1 */
 .m-saved { list-style: none; margin: 0; border-radius: var(--r-panel); overflow: hidden; padding: 0; } .m-saved .row-body > button { width: 100%; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; position: relative; min-height: 60px; color: var(--ink); font: inherit; }
 .m-saved .tx { flex: 1; min-width: 0; } .m-saved b { display: block; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .m-saved small { display: block; font-size: var(--fs-md); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-savedrow + .m-savedrow { border-top: 1px solid var(--line); }
+/* 줄 사이 선은 이름 글자 시작(아바타 40 + 사이 12 + 안쪽 12)부터 — 설정 카드와 같은 규칙. 목록 아래는 다음 칸 이름(이메일)과 띄워요(점검 R5) */
+.m-savedrow { position: relative; }
+.m-savedrow + .m-savedrow::before { content: ''; position: absolute; top: 0; right: 0; left: 64px; border-top: .5px solid var(--sep); pointer-events: none; z-index: 1; }
+.saved-accounts { margin-bottom: 16px; }
 .m-savedrow .row-body:active { background: var(--press); }
 .m-person { border-radius: var(--r-panel); padding: 12px 16px; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
 .m-person .tx { flex: 1; min-width: 0; } .m-person .tx b { display: block; font-size: var(--fs-lg); font-weight: 600; } .m-person .tx small { display: block; font-size: var(--fs-md); color: var(--muted); }
@@ -106,7 +109,8 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 
 /* P4 묶음 A: Mac 로그인 화면(auth.css)과 같은 부품의 폰 값. 공용 부품 Meter·Match·Steps 가 Mac 과 같은 이름표(au-*)를 그려요. color-mix 없이 공용 토큰만. */
 :is(.m-fld, .field) .au-meter { display: flex; align-items: center; gap: 4px; margin-top: -2px; }
-:is(.m-fld, .field) .au-meter i { flex: 1 1 0; max-width: 48px; height: 4px; border-radius: var(--r-key); background: var(--chip); }
+:is(.m-fld, .field) .au-meter i { flex: 1 1 0; max-width: 48px; height: 4px; border-radius: var(--r-key); background: var(--field-line); opacity: .35; } /* 빈 칸: 흰 바탕에 묻히던 --chip 대신 단계 막대(.step .bars)와 같은 회색(점검 R5) */
+:is(.m-fld, .field) :is(.au-meter[data-s="1"] i:nth-child(1), .au-meter[data-s="2"] i:nth-child(-n+2), .au-meter[data-s="3"] i:nth-child(-n+3), .au-meter[data-s="4"] i) { opacity: 1; }
 :is(.m-fld, .field) .au-meter small { margin-left: 6px; color: var(--sub); font-size: var(--fs-md); font-weight: 500; white-space: nowrap; }
 :is(.m-fld, .field) .au-meter[data-s="1"] i:nth-child(1) { background: var(--danger); } :is(.m-fld, .field) .au-meter[data-s="1"] small { color: var(--m-danger-t, var(--danger-ink)); }
 :is(.m-fld, .field) .au-meter[data-s="2"] i:nth-child(-n+2) { background: var(--warn); }

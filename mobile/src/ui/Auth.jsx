@@ -430,7 +430,8 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
     if (bad) { setProblem(bad); return; }
     finish();
   };
-  const total = needCode ? 2 : 1;
+  // 번호 단계(2)에 와 있으면 단계 수는 늘 2 — 서버 상태가 뒤늦게 바뀌어도 '1단계 중 2단계'가 되지 않게(점검 R5)
+  const total = needCode || step === 2 ? 2 : 1;
   if (step === 1) return (
     <Scr back onBack={onBack} step={needCode ? <Step k={1} n={total} t={t('auth.login.stepOf', { n: 1, total })} /> : null}>
       <h1>{t(open ? 'auth.login.signupBtn' : 'auth.login.applyTitle')}</h1><p className="lead">{sub}</p>
