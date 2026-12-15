@@ -213,15 +213,47 @@ export function storedAiOptions(prefs, ai) {
 
 /**
  * 세션(채널의 세션, 홈의 각 세션)마다 기억한 모델·세부 설정·승인 방식. 그 세션에서 고른 적이 없으면 AI 별 전역값(prefs)을 따릅니다.
- * own: 그 세션에 저장된 값(없거나 모양이 맞지 않으면 전역값)
+ * own: 그 세션에 저장된 값(없거나 모양이 맞지 않으면 전역값) · base: 고르지 않은 칸이 따를 값(채널 봇은 botBaseOptions)
  */
-export function scopedAiOptions(prefs, ai, own) {
-  const base = storedAiOptions(prefs, ai);
+export function scopedAiOptions(prefs, ai, own, base = storedAiOptions(prefs, ai)) {
   if (!own || typeof own !== 'object' || Array.isArray(own)) return base;
   let cleaned;
   try { cleaned = cleanAiOptions(ai, own); } catch { return base; } // 깨진 값은 전역값으로
   // 그 세션에 적힌 칸만 덮습니다(승인 방식만 기억한 세션은 모델 등은 전역값을 따름).
   for (const k of AI_KEYS[ai]) if (Object.hasOwn(own, k)) base[k] = cleaned[k];
+  return base;
+}
+
+// 가벼운 모델을 알아보는 이름(앞의 것일수록 더 가벼움). Claude 는 Haiku 계열, Codex 는 nano·mini.
+const LIGHT_NAMES = { claude: [/haiku/i], codex: [/(^|[^a-z])nano([^a-z]|$)/i, /(^|[^a-z])mini([^a-z]|$)/i] };
+
+/** 모델 목록에서 가장 가벼운 모델(별칭이 있으면 별칭, 없으면 새 버전). 모르면 Claude 는 별칭 haiku, 그 밖은 ''(기본 모델). */
+export function lightestModel(ai, models) {
+  const list = sortModels((Array.isArray(models) ? models : []).filter((m) => m?.id && m.id !== 'default' && NAME.test(m.id)));
+  for (const re of LIGHT_NAMES[ai] || []) {
+    const hits = list.filter((m) => re.test(m.id) || re.test(m.name || ''));
+    if (hits.length) return (hits.find((m) => !/\d/.test(m.id)) || hits[0]).id;
+  }
+  return ai === 'claude' && !list.length ? 'haiku' : '';
+}
+
+/**
+ * 채널 봇의 처음 값(그 방에서 봇 값을 고른 적이 없을 때, 2026-12-15 소유자 결정): 가장 가벼운 모델과 가장 낮은 추론 강도.
+ * Claude·Codex: 가벼운 모델 + 낮음(그 모델에 없으면 가장 낮은 단계). ACP: 에이전트 기본 모델 + 가장 낮은 생각 수준.
+ * 나머지 칸(빠르게·승인 방식 등)은 기본값이에요. 기억한 값(새 작업의 시작 값)은 따르지 않아요.
+ * settings: ACP 에이전트가 알려 준 세션 설정(모르면 생각 수준도 기본값)
+ */
+export function botBaseOptions(ai, models, settings = []) {
+  const base = cleanAiOptions(ai, {});
+  if (isAcpPlatform(ai)) {
+    const thought = (Array.isArray(settings) ? settings : []).find((x) => x?.category === 'thought_level' && x.options?.length > 1);
+    if (thought && ACP_ID.test(thought.id) && ACP_VALUE.test(thought.options[0].value || '')) base.config = { [thought.id]: thought.options[0].value };
+    return base;
+  }
+  base.model = lightestModel(ai, models);
+  const efforts = (modelInfo(models, base.model)?.efforts || []).filter((e) => WORD.test(e));
+  if (efforts.length) base.effort = efforts.includes('low') ? 'low' : efforts[0];
+  if (ai === 'claude' && base.effort && !CLAUDE_EFFORTS.includes(base.effort)) base.effort = '';
   return base;
 }
 

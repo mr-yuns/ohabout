@@ -52,7 +52,7 @@ import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { acknowledgeContext, appendLog, readLog, updateLog } from './privateLog.mjs';
 import { rewritePrompt, validateRewriteResult } from './rewrite.mjs';
 import { aiErrorL10n, friendlyAiError, stoppedBy } from './aiError.mjs';
-import { scopedAiOptions, runAiOptions, roomOptionsOf, MODE_KEY } from './aiOptions.mjs';
+import { scopedAiOptions, runAiOptions, roomOptionsOf, botBaseOptions, MODE_KEY } from './aiOptions.mjs';
 import { askReadyText } from './askRun.mjs';
 import { ASK_TOOL_LIMITS, ASK_TOOL_NAMES, askSessionByToken, createAskSession } from './askTools.mjs';
 import { NC_BRIDGE, listenAskSocket, sdkMcpConfig } from './askMcp.mjs';
@@ -780,9 +780,9 @@ export class Orchestrator extends EventEmitter {
     await this.syncAgentFlag(ids);
   }
 
-  /** 채널 봇의 모델·세부 설정(R5): 이 방의 봇 전용 칸(botOptions), 없으면 전역값. */
-  botOptions(roomId, ai) {
-    return scopedAiOptions(this.prefs(), ai, roomOptionsOf(this.store.room(roomId), ai, 'bot'));
+  /** 채널 봇의 모델·세부 설정(R5): 이 방의 봇 전용 칸(botOptions), 고르지 않은 칸은 가장 가벼운 모델·가장 낮은 추론 강도(botBaseOptions). */
+  botOptions(roomId, ai, models) {
+    return scopedAiOptions(this.prefs(), ai, roomOptionsOf(this.store.room(roomId), ai, 'bot'), botBaseOptions(ai, models));
   }
 
   /**
@@ -3694,8 +3694,8 @@ export class Orchestrator extends EventEmitter {
     // 기준 문서 조사(mine)도 이 채널에서 고른 값(승인 방식 포함)을 씁니다.
     if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
     // 생각하는 일(question: 할 일 제안·기준 문서·다시 검토·받은 질문 조사)은 이 채널의 작업 공간 모델 칸(aiOptions)을 쓰되, 승인 방식은 전역값을 따릅니다(flowRunner.planOptions, R5).
-    // 봇의 일(summary)은 봇 전용 칸(botOptions → 전역값).
-    const chosenOptions = runAiOptions(me.ai, mode === 'chat' || mine ? scopedAiOptions(this.prefs(), me.ai, local.aiOptions?.[me.ai]) : mode === 'question' ? this.flow.planOptions(roomId, me.ai) : this.botOptions(roomId, me.ai), models);
+    // 봇의 일(summary)은 봇 전용 칸(botOptions → 가장 가벼운 모델·가장 낮은 추론 강도).
+    const chosenOptions = runAiOptions(me.ai, mode === 'chat' || mine ? scopedAiOptions(this.prefs(), me.ai, local.aiOptions?.[me.ai]) : mode === 'question' ? this.flow.planOptions(roomId, me.ai) : this.botOptions(roomId, me.ai, models), models);
     // [매번 묻기로 실행](흐름 작업의 남의 글 확인 카드, 3a-2): 이 차례만 그 플랫폼의 "매번 묻기"로 돌려요(flowGate.askTurnOptions). 저장한 값은 바꾸지 않아요.
     let askNow = mode === 'chat' && askTurn === true;
     let aiOptions = askNow ? askTurnOptions(me.ai, chosenOptions) : chosenOptions;

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
-import { roomOptionsOf, roomOptionsPatch } from '../electron/aiOptions.mjs';
+import { botBaseOptions, roomOptionsOf, roomOptionsPatch } from '../electron/aiOptions.mjs';
 import { aiOptionScope, cleanPrefs } from '../electron/ipcGuard.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
@@ -71,13 +71,28 @@ test('bot options live apart from the room aiOptions', () => {
   assert.equal(roomOptionsOf(rooms[1], 'codex', 'bot'), undefined);
 });
 
-test('botOptions: falls back to the global options when the room has none', () => {
-  const h = harness({ bot: 'claude', prefs: { models: { claude: 'g' } } });
+test('botOptions: with no room values the bot starts on the lightest model and the lowest effort, not the remembered options', () => {
+  const h = harness({ bot: 'claude', prefs: { models: { claude: 'g' }, aiOptions: { claude: { effort: 'high', speed: 'fast' } } } });
+  const models = [{ id: 'default', isDefault: true, efforts: ['low', 'high'] }, { id: 'opus', name: 'Opus', efforts: ['low', 'high'] }, { id: 'claude-haiku-4-5', name: 'Haiku 4.5', efforts: ['low', 'medium'] }, { id: 'haiku', name: 'Haiku', efforts: ['medium', 'high'] }];
   try {
-    assert.equal(h.orch.botOptions(1, 'claude').model, 'g');
+    const base = h.orch.botOptions(1, 'claude', models);
+    assert.equal(base.model, 'haiku', 'alias first');
+    assert.equal(base.effort, 'medium', 'low when supported, else the lowest step');
+    assert.equal(base.speed, '', 'remembered switches are not inherited');
+    assert.equal(h.orch.botOptions(1, 'claude', null).model, 'haiku', 'unknown list: the haiku alias');
     h.disk.store.setRoom(1, { botOptions: { claude: { model: 'b' } } });
-    assert.equal(h.orch.botOptions(1, 'claude').model, 'b');
+    assert.equal(h.orch.botOptions(1, 'claude', models).model, 'b');
   } finally { h.done(); }
+});
+
+test('botBaseOptions: Codex picks nano then mini with low; ACP keeps the agent model and takes the lowest thought level', () => {
+  const codex = [{ id: 'gpt-5.5', efforts: ['low', 'high'] }, { id: 'gpt-5.5-codex-mini', efforts: ['minimal', 'low', 'medium'] }, { id: 'gpt-5.4-mini', efforts: ['low'] }];
+  assert.deepEqual([botBaseOptions('codex', codex).model, botBaseOptions('codex', codex).effort], ['gpt-5.5-codex-mini', 'low']);
+  assert.equal(botBaseOptions('codex', [...codex, { id: 'gpt-5-nano', efforts: [] }]).model, 'gpt-5-nano');
+  assert.deepEqual([botBaseOptions('codex', [{ id: 'gpt-5.5', efforts: ['high'] }]).model, botBaseOptions('codex', []).effort], ['', '']);
+  const settings = [{ id: 'mode', category: 'mode', options: [{ value: 'a' }, { value: 'b' }] }, { id: 'effort', category: 'thought_level', options: [{ value: 'minimal' }, { value: 'high' }] }];
+  assert.deepEqual(botBaseOptions('kiro', [], settings), { model: '', approval: '', config: { effort: 'minimal' } });
+  assert.deepEqual(botBaseOptions('kiro', []), { model: '', approval: '', config: {} });
 });
 
 test('cleanPrefs: the separate default workspace platform is gone (the workspace follows the default platform)', () => {

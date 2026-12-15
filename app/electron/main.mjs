@@ -44,7 +44,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
+import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -1499,7 +1499,7 @@ const remoteAi = new RemoteAi({
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 머리줄 고르기와 같은 길
     wsSetPlatform: async (roomId, platform) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.wsSetPlatform(id, platform); orchestrator.reportStatus(id); return { changed: !!r?.changed, count: r?.count || 0 }; },
     // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트): Mac 의 내 봇 창(AiMeter modelOnly, ai:setOptions { roomId, use: 'bot' })과 같은 칸(botOptions)·같은 맞추기.
-    // 폰은 모델·추론 강도만 바꿔요. 승인 방식 같은 다른 값은 이 방에 따로 둔 값 그대로라(없으면 전역값을 따름) 폰에서 보호를 낮출 수 없어요.
+    // 폰은 모델·추론 강도만 바꿔요. 승인 방식 같은 다른 값은 이 방에 따로 둔 값 그대로라(없으면 기본값) 폰에서 보호를 낮출 수 없어요.
     roomBotOptions: async (roomId, rawAi, patch) => {
       needUser();
       const ai = optionAi(rawAi);
@@ -1511,13 +1511,13 @@ const remoteAi = new RemoteAi({
         const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
         const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
         const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
-        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
         const own = { ...(scopeOwn(scope, ai) || {}) };
         for (const k of Object.keys(pick)) own[k] = merged[k];
         // 봇 칸은 기억한 값(다음 새 작업의 시작 값)에 옮기지 않아요(rememberOptions 는 내 에이전트의 작업에서 고른 것만).
         store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'));
       }
-      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
       return { model: now.model || '', effort: now.effort || '' };
     },
     // 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩): Mac 작업 화면의 모델 메뉴(AiMeter, ai:setOptions { key })와 같은 칸·같은 맞추기.
@@ -1533,14 +1533,14 @@ const remoteAi = new RemoteAi({
         const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
         const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
         const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
-        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
         const own = { ...(scopeOwn(scope, ai) || {}) };
         for (const k of Object.keys(pick)) own[k] = merged[k];
         await saveScopeOptions(scope, ai, own);
         rememberOptions(ai, scope, pick);
-        if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope), models)).catch(() => null);
+        if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope, models), models)).catch(() => null);
       }
-      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
       const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now);
       return { model: now.model || '', effort: now.effort || '', mode };
     },
@@ -3901,7 +3901,8 @@ const saveScopeOptions = async (scope, ai, options) => {
   if (scope.key) { if (parseSolo(scope.key)?.ai === ai) await orchestrator.solo.keepOptions(scope.key, options); return; }
   store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, options, scope.use));
 };
-const currentOptions = (ai, scope) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai));
+// 채널 봇 칸(use 'bot')에서 고르지 않은 칸은 가장 가벼운 모델·가장 낮은 추론 강도(botBaseOptions). models: 그 플랫폼의 모델 목록
+const currentOptions = (ai, scope, models) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai), ...(scope?.use === 'bot' ? [botBaseOptions(ai, models, isAcpPlatform(ai) ? acpChoices(ai, scope).settings : [])] : []));
 /**
  * 플랫폼마다 마지막으로 고른 값을 기억해요(aiOptions.mjs rememberedAfterSave): 다음 새 작업(홈 작업·폰 새 작업)이 이 값으로 시작하고,
  * 따로 고르지 않은 채널 작업 공간·흐름 작업·곁가지 질문도 이 값을 따라요. 채널 봇 칸(use 'bot')은 기억하지 않아요(봇은 가장 가벼운 값에서 시작).
@@ -3921,13 +3922,13 @@ handle('ai:info', async (rawAi, force, rawScope) => {
   if (isAcpPlatform(ai)) {
     const c = acpChoices(ai, scope);
     // 기억한 목록은 지난 세션 것이라 고른 값을 지우지 않습니다(목록에 없는 값은 실행부가 건너뜀). 열린 세션의 목록에 없는 모델만 기본으로 돌립니다.
-    const options = normalizeAiOptions(ai, currentOptions(ai, scope), c.state === 'live' ? c.models : []);
+    const options = normalizeAiOptions(ai, currentOptions(ai, scope, c.models), c.state === 'live' ? c.models : []);
     return { available: true, connected: true, acp: true, ...acpView(ai, c), limits: [], model: options.model, options, userMode: '' };
   }
   const live = ai === 'codex' ? await codexInfo() : await claudeInfo(!!force);
   // Claude·Codex: 새로 읽은 모델 목록은 기억해 두고, 읽지 못했으면(시간 초과 등) 같은 실행 파일에서 읽어 둔 목록을 씁니다.
   const info = await modelCatalog.take(ai, live);
-  const options = normalizeAiOptions(ai, currentOptions(ai, scope), info.models);
+  const options = normalizeAiOptions(ai, currentOptions(ai, scope, info.models), info.models);
   // Codex 계획 모드를 이 Codex 가 알려 주지 않으면(실험 API 를 받지 않는 판) 고른 계획 모드는 보이지 않게 끔
   if (ai === 'codex' && !info.planMode) options.collab = '';
   const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
@@ -4000,7 +4001,7 @@ handle('ai:acpPrepare', async (rawAi, rawScope) => {
   if (!scope?.key) throw localError(t('main.app.scopeIsntValid'));
   await orchestrator.solo.prepareAcp(scope.key);
   const c = acpChoices(ai, scope);
-  const options = normalizeAiOptions(ai, currentOptions(ai, scope), c.state === 'live' ? c.models : []);
+  const options = normalizeAiOptions(ai, currentOptions(ai, scope, c.models), c.state === 'live' ? c.models : []);
   return { available: true, connected: true, acp: true, ...acpView(ai, c), limits: [], model: options.model, options, userMode: '' };
 });
 

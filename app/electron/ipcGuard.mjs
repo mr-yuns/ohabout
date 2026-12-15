@@ -243,7 +243,7 @@ export function aiOptionScope(ai, raw, soloStore, rooms) {
   }
   const roomId = roomNo(raw.roomId);
   if (!rooms.has(roomId)) throw bad(tr('main.ipcGuard.isntChannelDirectMessage'));
-  // use 'bot': 채널 봇 전용 모델 칸(botOptions). 없으면 에이전트(내 AI)의 칸.
+  // use 'bot': 채널 봇 전용 모델 칸(botOptions). 아니면 에이전트(내 AI)의 칸.
   return raw.use === 'bot' ? { roomId, use: 'bot' } : { roomId };
 }
 
