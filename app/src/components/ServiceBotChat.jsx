@@ -326,8 +326,8 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
           <PermissionChip bot={bot} save={save} />
           <TargetChip places={places} value={target} onChange={setTarget} />
           <span className="grow" />
-          <span className="svc-hint"><kbd>↵</kbd> {t('bots.svcChat.send')}</span>
-          <button type="button" className="svc-send" aria-label={t('bots.svcChat.send')} disabled={!text.trim() || !!busy} onClick={send}><Icon.Up size={14} /></button>
+          {/* 키 안내(Enter 보내기 · Shift+Enter 줄바꿈)는 글로 두지 않고 보내기 단추 말풍선으로(채널 입력칸과 같은 composer.sendTip) */}
+          <button type="button" className="svc-send" aria-label={t('bots.svcChat.send')} title={t('composer.sendTip')} disabled={!text.trim() || !!busy} onClick={send}><Icon.Up size={14} /></button>
         </div>
       </div>
     </div>

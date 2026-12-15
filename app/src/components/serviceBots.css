@@ -237,10 +237,8 @@
 .svc-menu-two small { font-size: var(--fs-caption); color: var(--sub); line-height: var(--lh-ui); }
 .svc-cchip .warn { color: inherit; display: inline-flex; align-items: center; gap: 6px; }
 .svc-cchip .warn::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); } /* 아직 안 정함: 칩 글자색은 같게, 앞에 주황 점 */
-.svc-hint { font-size: var(--fs-caption); color: var(--muted); display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; height: var(--h-sm); }
 /* 키캡: 앱 공용 규격(높이 18 · 글자 11 · 둥글기 4 · 테두리 없이 옅은 바탕) */
-.svc-hint kbd, .svc-form-f kbd, .modal-foot .btn kbd { margin-left: 4px; color: inherit; } /* 공용 키캡 하나 */
-.svc-hint kbd { margin-left: 0; }
+.svc-form-f kbd, .modal-foot .btn kbd { margin-left: 4px; color: inherit; } /* 공용 키캡 하나 */
 .svc-send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
 .svc-send:disabled { background: var(--chip); color: var(--muted); }
 .svc-chat-warn { flex: none; margin: 0 16px 6px; padding-left: 15px; /* 입력창 글 시작선(테두리 1 + 안쪽 14)과 맞춤 */ font-size: var(--fs-caption); color: var(--warn-ink); display: flex; align-items: center; gap: 5px; }
