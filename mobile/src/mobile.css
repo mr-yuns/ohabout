@@ -752,6 +752,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 /* 채널 화면은 머리줄이 두 줄(이름·구성원)짜리 떠 있는 알약이라 한 줄 막대(--bar-row)보다 아래로 내려와요:
    알림 줄이 알약 아래쪽과 겹쳐 '구성원 4명 · 4단계' 글을 반쯤 덮었어요(r5). 두 줄 막대 + 알약 아래 4 + 간격 8 */
 :root:has(.layer.top .room-screen) { --toast-top: calc(var(--top) + var(--note-h) + var(--bar-row) + 32px); }
+/* 새 다이렉트 메시지는 머리줄 바로 아래 찾기 칸(40)이 있어 알림 줄이 칸을 덮었어요(r6): 찾기 칸 아래 8 에 띄워요. 머리 아래 1 + 칸 40 + 간격 8 */
+:root:has(.layer.top .dm-pick) { --toast-top: calc(var(--top) + var(--note-h) + var(--bar-row) + 49px); }
 .toast { max-width: calc(100% - 1.5rem - var(--left) - var(--right)); min-height: var(--tap); font-size: var(--fs-body); overflow-wrap: anywhere; }
 
 .viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); animation: viewer-in .25s var(--ease) both; }

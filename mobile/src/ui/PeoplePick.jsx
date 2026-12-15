@@ -235,7 +235,8 @@ export function DmPick({ c }) {
   return (
     <div className="screen">
       <Header title={t('nav.search.act.dm')} onBack={c.back} />
-      <div className="scroll list-scroll new-chat" aria-busy={busy} {...pull.bind}>
+      {/* dm-pick: 알림 줄(실패 알림)이 맨 위 찾기 칸을 덮지 않게 그 아래에 띄워요(mobile.css --toast-top) */}
+      <div className="scroll list-scroll new-chat dm-pick" aria-busy={busy} {...pull.bind}>
         {pull.indicator}
         <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="single" subOf={dmSub} onPick={open} onProfile={(u) => openProfile(c, u)} />
       </div>

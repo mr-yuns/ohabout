@@ -109,3 +109,10 @@ test('알림 화면 카드 안 머리(관리)는 위 여백이 카드 아래 여
   assert.match(a, /\.activity-work \{ min-height: 4\.2rem; padding: 12px var\(--gut\);/, '판정 줄 위아래 12');
   assert.match(a, /\.activity-feed \.note-row, \.activity-work \{ padding-inline: 16px; \}/, '왼쪽·오른쪽은 16 그대로');
 });
+
+test('새 다이렉트 메시지: 알림 줄은 머리줄 아래 찾기 칸을 덮지 않고 그 아래에(채널 화면 r5 와 같은 방법)', () => {
+  assert.match(read('../src/ui/PeoplePick.jsx'), /<Header title=\{t\('nav\.search\.act\.dm'\)\} onBack=\{c\.back\} \/>\n(\s*\{\/\*.*\*\/\}\n)?\s*<div className="scroll list-scroll new-chat dm-pick"/);
+  assert.match(css, /:root:has\(\.layer\.top \.dm-pick\) \{ --toast-top: calc\(var\(--top\) \+ var\(--note-h\) \+ var\(--bar-row\) \+ 49px\); \}/);
+  // 49 = 머리 아래 1 + 찾기 칸 40 + 간격 8
+  assert.match(css, /\n\.search \{ min-height: 40px; margin: 0 var\(--gut\) 8px;/);
+});
