@@ -67,7 +67,8 @@ export default function ServiceBotSettingsHub({ bot, svc, view, onTab, now, comm
         <div className="svc-sethub-body" ref={body}>
         {SETTINGS_SECTIONS.map((s) => (
           <section key={s.id} className={`svc-sethub-sec svc-sec-${s.id}`} id={`svc-${bot.id}-sec-${s.id}`} aria-label={s.label} ref={(el) => { refs.current[s.id] = el; }}>
-            <h2 className="svc-sethub-h">{s.label}</h2>
+            {/* 첫 묶음은 바로 위 묶음 줄과 같은 이름이라 제목을 다시 달지 않아요(r3 D6) */}
+            {s.id !== 'general' && <h2 className="svc-sethub-h">{s.label}</h2>}
             {s.id === 'general' && <ServiceBotSettings {...pane} />}
             {s.id === 'connections' && <ServiceBotConnections {...pane} />}
             {s.id === 'triggers' && <ServiceBotTriggers {...pane} now={now} />}

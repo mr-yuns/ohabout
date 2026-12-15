@@ -145,8 +145,8 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onToast, onOpe
           confirmLabel={t('bots.setup.action.change')} danger={widen.value === 'bypass'} onClose={() => setWiden(null)}
           onConfirm={async () => { const w = widen; setWiden(null); if (w.kind === 'perm') await setPermission(w.value); else await setWho(w.value); }} />
       )}
+      {/* 첫 카드는 제목 없이(묶음 줄 "봇 설정" 바로 아래라 "봇" 제목이 겹쳐요, r3 D6) */}
       <section className="svc-set">
-        <div className="svc-set-h">{t('bots.st.botHead')}</div>
         <Row title={t('bots.st.nameRow')} sub={t('bots.st.nameSub')}>
           <div className="svc-set-line">
             <SvcAvatar bot={bot} size={36} />

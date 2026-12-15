@@ -54,3 +54,13 @@ test('트리거 묶음: 거르기·검색·정렬은 트리거가 많을 때만,
   assert.doesNotMatch(trig, /bots\.tf\.note|bots\.tf\.footNote|svc-foot-note/);
   for (const l of ['ko', 'en']) for (const k of ['bots.tf.note', 'bots.tf.footNote']) assert.equal(createI18n(l).has(k), false, k);
 });
+
+test('설정 탭: 첫 묶음 제목·"봇" 카드 제목 반복 없음, 기억 묶음은 상자 없이 한 줄 + 단추(r3 D6)', () => {
+  assert.match(read('src/components/ServiceBotSettingsHub.jsx'), /\{s\.id !== 'general' && <h2 className="svc-sethub-h">\{s\.label\}<\/h2>\}/);
+  assert.doesNotMatch(read('src/components/ServiceBotSettings.jsx'), /bots\.st\.botHead/);
+  const mem = read('src/components/ServiceBotTabs.jsx');
+  assert.match(mem, /<div className="svc-line"><p className="svc-mut">\{t\('bots\.mem\.noFolder'\)\}<\/p>/);
+  const ko = createI18n('ko');
+  for (const k of ['bots.mem.noFolder', 'bots.st.purposeSub', 'bots.st.repoNote', 'bots.st.replyCheckNote']) assert.ok(ko.t(k).length <= 40, k);
+  assert.equal(ko.has('bots.st.botHead'), false);
+});

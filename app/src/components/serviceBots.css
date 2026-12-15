@@ -298,7 +298,8 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 
 /* ---------- 트리거 탭 ---------- */
 .svc-trig-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.svc-trig-top > .svc-mut { margin: 0; flex: 1; }
+.svc-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.svc-trig-top, .svc-line) > .svc-mut { margin: 0; flex: 1; }
 .svc-filters { display: flex; gap: 4px; padding: 4px; border-radius: var(--r-ctl); background: var(--chip); flex-wrap: wrap; }
 .svc-filter { height: var(--h-sm); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-chip); /* .seg 칸과 같음 */ background: transparent; color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
 .svc-filter span { color: var(--muted); margin-left: 2px; font-variant-numeric: tabular-nums; }

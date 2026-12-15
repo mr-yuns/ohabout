@@ -362,7 +362,8 @@ export function ServiceBotMemory({ bot, svc, onToast, now }) {
   if (!files.exists) {
     return (
       <div className="svc-scroll">
-        <div className="svc-note"><Icon.Info size={14} /><span>{t('bots.mem.noFolder')}</span>
+        {/* 상자 없이 한 줄 + 단추(r3 D6) */}
+        <div className="svc-line"><p className="svc-mut">{t('bots.mem.noFolder')}</p>
           <BusyButton className="btn sm" busy={busy === 'prep'} busyText={t('bots.dlg.creating')} disabled={!!busy} onClick={prepare}>{t('bots.mem.makeFolder')}</BusyButton></div>
       </div>
     );
