@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, Confirm, Icon, Kbd, Menu, MenuItem, Tip, Toggle, escTaken } from '../ui.jsx';
+import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import { GamePicker, GameSetupDialog } from './Game.jsx';
@@ -1106,7 +1106,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {dueError && <div className="composer-warn" role="alert">{sentenceLines(dueError)}</div>}
         {warnings.map((w) => <div key={w} className="composer-warn" role="status">{sentenceLines(w)}</div>)}
         {/* 도구 줄: [+ 넣기 메뉴] 이모지 · 멘션 | 질문 · 문장 다듬기 ……… 예약 · 보내기
-            아이콘 단추는 앱 말풍선(Tip)으로 이름을 보이고, 첨부·투표·사다리처럼 가끔 쓰는 것은 + 메뉴에 이름·설명과 함께 모읍니다. */}
+            모두 아이콘 단추이고 이름은 앱 말풍선(Tip)으로 보여요(글 단추·글쇠 안내 없음, P7). 첨부·투표·게임처럼 가끔 쓰는 것은 + 메뉴에 이름 한 줄로 모읍니다. */}
         <div className="composer-row">
           <ToolIcon label={t('composer.add')} className={`composer-plus${plusAnchor ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={!!plusAnchor}
             disabled={!connected} onClick={(event) => setPlusAnchor(plusAnchor ? null : event.currentTarget)}><Icon.Plus size={16} /></ToolIcon>
@@ -1115,20 +1115,17 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           <ToolIcon label={t('composer.mention')} kbd="@" onClick={insertAt}><Icon.At size={16} /></ToolIcon>
           {!threadMode && <span className="tool-sep" aria-hidden="true" />}
           {!threadMode && (
-            <button type="button" className={`tool-btn${asking ? ' on' : ''}`} onClick={toggleAsking} aria-pressed={asking}
-              title={t('composer.askPersonTip')}><Icon.Question size={16} /><span className="tool-label">{t('composer.askPerson')}</span></button>
+            <ToolIcon label={t('composer.askPerson')} tip={t('composer.askPersonTip')} className={asking ? 'on' : ''} onClick={toggleAsking} aria-pressed={asking}><Icon.Question size={16} /></ToolIcon>
           )}
           {/* 문장 다듬기는 지팡이 모양(시안 c-wand). 스레드 답글 입력칸에는 두지 않아요(시안: + · 이모지 · @ · 채널에도 보내기). */}
           {/* 봇이 쉬고 있을 때도 보이고(onNeedAi), 누르면 봇 플랫폼 선택 창부터 연 뒤 고르면 다듬는 방식 메뉴가 이어서 열립니다. */}
           {!threadMode && (rewriteEnabled || onNeedAi) && <>
-            <button ref={rewriteAnchor} className="tool-btn" disabled={!canRewrite(body, true, rewriteBusy)} aria-haspopup="menu" aria-expanded={rewriteOpen}
-              onClick={() => { if (rewriteEnabled) setRewriteOpen(!rewriteOpen); else onNeedAi?.('ai', () => setRewriteOpen(true)); }}
-              title={!body.trim() ? t('composer.polishNoBody') : rewriteEnabled ? t('composer.polishOn') : t('composer.polishNeedBot', { where: polishWhere, dm: !!dm })}><Icon.Wand size={15} /><span className="tool-label">{rewriteBusy ? t('composer.polishing') : t('composer.polish')}</span></button>
+            <ToolIcon label={rewriteBusy ? t('composer.polishing') : t('composer.polish')} disabled={!canRewrite(body, true, rewriteBusy)} aria-haspopup="menu" aria-expanded={rewriteOpen}
+              onClick={(e) => { rewriteAnchor.current = e.currentTarget; if (rewriteEnabled) setRewriteOpen(!rewriteOpen); else onNeedAi?.('ai', () => setRewriteOpen(true)); }}
+              tip={!body.trim() ? t('composer.polishNoBody') : rewriteEnabled ? t('composer.polishOn') : t('composer.polishNeedBot', { where: polishWhere, dm: !!dm })}>{rewriteBusy ? <i className="spin sm" aria-hidden="true" /> : <Icon.Wand size={15} />}</ToolIcon>
           </>}
           <span className="grow" />
-          {/* 글쇠 안내: 입력칸이 넉넉할 때만 보여요(shell.css 의 @container composer) */}
           {threadMode && <label className="c-also"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label>}
-          <span className="composer-keys" aria-hidden="true"><Kbd keys="↵" />{t('composer.keySend')}<Kbd keys="⇧↵" />{t('composer.keyNewline')}</span>
           {!threadMode && <ToolIcon label={t('composer.schedule')} disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}
@@ -1153,18 +1150,12 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         <ScheduledListDialog items={scheduledHere} onClose={() => setScheduledOpen(false)} onSendNow={sendScheduledNow} onBack={backScheduled} onDelete={deleteScheduled} />
       )}
       {plusAnchor && (
-        <Menu anchor={plusAnchor} up onClose={() => setPlusAnchor(null)} width={264} label={t('composer.add')}>
-          <MenuItem className="menu-item rich" icon={<Icon.Clip size={16} />} disabled={attach.uploading > 0} onClick={() => { setPlusAnchor(null); attach.pick().finally(() => input.current?.focus()); }}>
-            <span className="mi-name">{t('composer.menuAttach')}</span><span className="mi-sub-line">{t('composer.menuAttachSub')}</span>
-          </MenuItem>
+        <Menu anchor={plusAnchor} up onClose={() => setPlusAnchor(null)} width={180} label={t('composer.add')}>
+          <MenuItem icon={<Icon.Clip size={16} />} disabled={attach.uploading > 0} onClick={() => { setPlusAnchor(null); attach.pick().finally(() => input.current?.focus()); }}>{t('composer.menuAttach')}</MenuItem>
           {!threadMode && <>
-            <MenuItem className="menu-item rich" icon={<Icon.Poll size={16} />} onClick={() => { setPlusAnchor(null); setPollOpen(true); }} aria-label={t('composer.menuPoll')}>
-              <span className="mi-name">{t('composer.menuPoll')}</span><span className="mi-sub-line">{t('composer.menuPollSub')}</span>
-            </MenuItem>
-            {/* 사다리는 게임 고르기 창의 '바로 결정' 묶음으로 옮겼어요(사다리 자체 동작은 그대로). 메뉴는 첨부·투표·게임 세 줄(사용자 확정). */}
-            <MenuItem className="menu-item rich" icon={<Icon.Game size={16} />} onClick={() => { setPlusAnchor(null); setGameOpen('pick'); }} aria-label={t('composer.menuGame')}>
-              <span className="mi-name">{t('composer.menuGame')}<span className="mi-new">{t('composer.menuGameNew')}</span></span><span className="mi-sub-line">{t('composer.menuGameSub')}</span>
-            </MenuItem>
+            <MenuItem icon={<Icon.Poll size={16} />} onClick={() => { setPlusAnchor(null); setPollOpen(true); }}>{t('composer.menuPoll')}</MenuItem>
+            {/* 사다리는 게임 고르기 창의 '바로 결정' 묶음으로 옮겼어요(사다리 자체 동작은 그대로). 메뉴는 첨부·투표·게임 세 줄, 이름 한 줄씩(r3). */}
+            <MenuItem icon={<Icon.Game size={16} />} onClick={() => { setPlusAnchor(null); setGameOpen('pick'); }}>{t('composer.menuGame')}</MenuItem>
           </>}
         </Menu>
       )}
@@ -1179,10 +1170,11 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 }
 
 // 입력칸 도구 줄의 아이콘 단추: 앱 말풍선(Tip)으로 이름(과 단축키)을 보입니다. 이름은 읽기 프로그램용 aria-label 로도 겁니다.
-function ToolIcon({ label, kbd = '', className = '', children, ...rest }) {
+// tip: 말풍선에 이름 대신 보일 한 줄(예: 사람에게 질문의 쓰임, 문장 다듬기를 쓸 수 없는 까닭). 읽기 프로그램에는 설명(aria-describedby)으로 걸려요.
+function ToolIcon({ label, tip = '', kbd = '', className = '', children, ...rest }) {
   return (
-    <Tip text={label} kbd={kbd} className="icon-tip">
-      {() => <button type="button" className={`tool-btn icon${className ? ` ${className}` : ''}`} aria-label={label} {...rest}>{children}</button>}
+    <Tip text={tip || label} kbd={kbd} className="icon-tip">
+      {(id) => <button type="button" className={`tool-btn icon${className ? ` ${className}` : ''}`} aria-label={label} aria-describedby={tip && tip !== label ? id : undefined} {...rest}>{children}</button>}
     </Tip>
   );
 }

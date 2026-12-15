@@ -117,10 +117,10 @@ test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 동작 줄은 �
   assert.match(css, /\.palette-list:has\(> \.slide-thumb\.on\) > \.palette-item\.on \{ background: transparent; \}/);
 });
 
-test('입력칸: 보내기는 쓸 수 있을 때 강조색, 글쇠 안내는 넉넉할 때만', () => {
+test('입력칸: 보내기는 쓸 수 있을 때 강조색, 글쇠 안내(↵ 보내기 ⇧↵ 줄바꿈)는 없음(r3)', () => {
   assert.match(css, /\.send\.ready \{ background: var\(--accent\); border-color: transparent; color: var\(--on-accent\); \}/);
-  assert.match(css, /@container composer \(max-width: 640px\) \{ \.composer-keys \{ display: none; \} \}/);
-  assert.match(read('src/components/Composer.jsx'), /<span className="composer-keys" aria-hidden="true"><Kbd keys="↵" \/>보내기<Kbd keys="⇧↵" \/>줄바꿈<\/span>/);
+  assert.doesNotMatch(css, /composer-keys/);
+  assert.doesNotMatch(read('src/components/Composer.jsx'), /composer-keys|keySend|keyNewline/);
 });
 
 test('탭은 알약(높이 30): 고른 탭 바탕이 미끄러지고, 분할에서는 포커스 칸의 고른 탭만 강조색', () => {

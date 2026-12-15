@@ -124,7 +124,7 @@ test('8. 메뉴를 여는 단추: aria-haspopup="menu"·aria-expanded, 반응 �
   assert.match(room, /<IconButton label="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
   assert.match(room, /className=\{`stage-chip[^\n]*aria-haspopup="menu" aria-expanded=\{!!stageMenu\}/);
   assert.match(composer, /className="picker"[^>]*aria-label="담당자 \{choice\}"[^>]*aria-haspopup="menu" aria-expanded=\{!!anchor\}/);
-  assert.match(composer, /aria-haspopup="menu" aria-expanded=\{rewriteOpen\}\s*onClick=\{\(\) => \{ if \(rewriteEnabled\) setRewriteOpen\(!rewriteOpen\);/);
+  assert.match(composer, /aria-haspopup="menu" aria-expanded=\{rewriteOpen\}\s*onClick=\{\(e\) => \{ rewriteAnchor\.current = e\.currentTarget; if \(rewriteEnabled\) setRewriteOpen\(!rewriteOpen\);/);
   assert.match(message, /className="reaction add"[^\n]*aria-haspopup="menu" aria-expanded=\{open\}/);
   assert.match(message, /a\.id === 'react' \? \{ 'aria-haspopup': 'menu', 'aria-expanded': !!picker \}/);
   assert.match(message, /<EmojiPicker menu selected=/);
@@ -225,10 +225,13 @@ test('작성 도구는 질문의 상대를 고르고, 3b 부터 [작업 맡기�
     roomId: 3, draftKey: 'test:composer-controls', user, members, connected: true, ...options,
   }));
   const ready = render({ onAiTask() {}, aiTaskBlock: '내 AI가 준비되지 않았어요.' });
-  assert.match(ready, /title="[^"]*\/질문[^"]*"[^>]*>.*?<span class="tool-label">사람에게 질문<\/span><\/button>/);
+  // 사람에게 질문·문장 다듬기는 글 단추가 아니라 아이콘 + 말풍선(r3): 이름은 aria-label, 쓰임은 말풍선(설명)
+  assert.match(ready, /<button type="button" class="tool-btn icon" aria-label="사람에게 질문" aria-describedby="[^"]+" aria-pressed="false">/);
+  assert.match(ready, /<span id="[^"]+" hidden="">[^<]*\/질문[^<]*<\/span>/);
+  assert.doesNotMatch(ready, /tool-label/);
   assert.doesNotMatch(ready, /작업 맡기기/);
   assert.doesNotMatch(ready, /작업 공간 설정<\/span><\/button>/);
-  assert.doesNotMatch(render({ threadMode: true }), /사람에게 질문<\/span><\/button>/);
+  assert.doesNotMatch(render({ threadMode: true }), /aria-label="사람에게 질문"/);
 });
 
 test('channel, direct message, thread and agent composers start the hint at the caret, like the service bot composer', () => {

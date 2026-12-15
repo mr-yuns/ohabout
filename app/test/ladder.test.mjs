@@ -128,7 +128,8 @@ test('화면 연결: 입력칸의 사다리 단추, 글은 사다리 카드로 �
   const composer = readFileSync(new URL('../src/components/Composer.jsx', import.meta.url), 'utf8');
   // [+] 메뉴는 첨부·투표·게임 세 줄이고, 사다리는 게임 고르기 창의 '바로 결정' 칸에서 열어요(사다리 만들기 창은 그대로).
   assert.doesNotMatch(composer, /aria-label="사다리 게임 만들기"/);
-  assert.match(composer, /<MenuItem className="menu-item rich" icon=\{<Icon\.Game size=\{16\} \/>\} onClick=\{\(\) => \{ setPlusAnchor\(null\); setGameOpen\('pick'\); \}\} aria-label="게임">/);
+  assert.match(composer, /<MenuItem icon=\{<Icon\.Game size=\{16\} \/>\} onClick=\{\(\) => \{ setPlusAnchor\(null\); setGameOpen\('pick'\); \}\}>게임<\/MenuItem>/);
+  assert.doesNotMatch(composer, /mi-sub-line|mi-new|menu-item rich/, '+ 메뉴는 이름 한 줄씩(설명·새로 생김 표 없음)');
   assert.match(composer, /onPick=\{\(type\) => \{ if \(type === 'ladder'\) \{ setGameOpen\(null\); setLadderOpen\(true\); \}/);
   const message = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
   assert.match(message, /\{ladder && <LadderCard /);

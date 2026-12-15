@@ -711,13 +711,8 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .tool-btn { display: inline-flex; align-items: center; gap: 4px; height: var(--h-sm); padding: 0 8px; border-radius: var(--r-ctl); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; transition: background var(--dur-fast), color var(--dur-fast); }
 .tool-btn.icon { width: var(--h-sm); padding: 0; justify-content: center; border-radius: var(--r-chip); } /* 아이콘 단추 md(SPEC 1.2) */
 .tool-btn > svg { flex: none; }
-/* 입력칸이 좁으면(내 AI·대화 정보 칸을 함께 열었을 때) 글 단추를 아이콘만 남겨 도구 줄이 한 줄을 지킵니다. 시안 mod-chat.css 는 본문 카드가 500px 이하일 때 접고,
-   입력칸은 카드보다 좌우 16px씩 좁아서 468px 이하예요. 글은 화면 밖으로 숨길 뿐이라 읽기 프로그램은 그대로 읽고, 이름은 title 말풍선으로 보입니다. */
+/* 입력칸 너비에 맞춘 규칙(@container composer)이 쓰는 이름 */
 .composer { container-type: inline-size; container-name: composer; }
-@container composer (max-width: 468px) {
-  .composer-row .tool-btn:not(.icon) { width: 28px; padding: 0; justify-content: center; }
-  .composer-row .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
 /* 도구 줄의 묶음 사이 가는 세로선(아이콘 묶음 | 글 단추 묶음) */
 .tool-sep { flex: none; width: 1px; height: 16px; margin: 0 5px; background: var(--line); }
 .composer-row .icon-tip { display: inline-flex; }
@@ -725,11 +720,6 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .composer-plus svg { transition: transform var(--dur) var(--ease-out); }
 .composer-plus.on svg { transform: rotate(45deg); }
 .composer-plus.on { background: var(--active); color: var(--ink); }
-/* 이름과 짧은 설명 두 줄을 가진 메뉴 항목(+ 넣기 메뉴) */
-.menu-item.rich { min-height: 44px; padding-block: 4px; gap: 12px; }
-.menu-item.rich .mi-icon { width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: var(--r-ctl); background: var(--chip); color: var(--ink-2); }
-.menu-item.rich .mi-label { display: flex; flex-direction: column; gap: 1px; line-height: var(--lh-tight); }
-.menu-item.rich:not(:disabled):hover .mi-icon { background: var(--surface); box-shadow: var(--shadow-soft); }
 .tool-btn:not(:disabled):hover { background: var(--hover); color: var(--ink); }
 .tool-btn.on { background: var(--accent-soft); color: var(--accent-ink); }
 .send { display: inline-flex; align-items: center; justify-content: center; width: var(--h-sm); height: var(--h-sm); margin-left: auto; border-radius: 50%; flex: none; background: transparent; border: 1px solid transparent; color: var(--muted); transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast), transform var(--dur-fast); }
@@ -3033,7 +3023,6 @@ button.task-origin:hover { background: var(--bg-hover); }
 .ai-referee { height: auto; padding-top: 4px; padding-bottom: 4px; }
 /* 심판 띠 아래 대화 줄: 띠의 밑줄 하나만(도구 줄 뒤와 같이, 선이 두 줄로 겹치지 않게) */
 .ai-referee + .ai-log-wrap { border-top: 0; margin-top: 0; }
-.mi-new { margin-left: 6px; font-size: var(--fs-caption); font-weight: 600; color: var(--accent-ink); }
 .shelf-open .artifact-title .dot { margin-left: 6px; flex: none; }
 .shelf-game-icon { flex: none; width: 28px; height: 28px; border-radius: var(--r-ctl); display: inline-flex; align-items: center; justify-content: center; background: var(--chip); color: var(--ink-2); }
 .turn-icon.game { color: var(--warn-ink); }

@@ -96,7 +96,7 @@ test('누를 때 보낼 선택: 하나만 고르기는 바꾸거나 거두고, �
 test('화면 연결: 입력칸의 투표 단추, 글은 투표 카드로 그리고 고칠 수 없음', () => {
   const composer = readFileSync(new URL('../src/components/Composer.jsx', import.meta.url), 'utf8');
   // 투표 만들기는 도구 줄의 + 넣기 메뉴 항목(스레드 입력칸에는 없음). + 단추는 연결이 끊기면 꺼집니다.
-  assert.match(composer, /\{!threadMode && <>\n\s*<MenuItem className="menu-item rich" icon=\{<Icon\.Poll size=\{16\} \/>\} onClick=\{\(\) => \{ setPlusAnchor\(null\); setPollOpen\(true\); \}\} aria-label="투표 만들기">/);
+  assert.match(composer, /\{!threadMode && <>\n\s*<MenuItem icon=\{<Icon\.Poll size=\{16\} \/>\} onClick=\{\(\) => \{ setPlusAnchor\(null\); setPollOpen\(true\); \}\}>투표 만들기<\/MenuItem>/);
   assert.match(composer, /<ToolIcon label="넣기"[^>]*\n\s*disabled=\{!connected\}/);
   const message = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
   assert.match(message, /\{poll && <PollCard /);

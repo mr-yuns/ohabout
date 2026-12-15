@@ -370,10 +370,6 @@
 .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-soft); }
 .send.ready { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .send.ready:hover { opacity: 1; background: var(--accent-hover); border-color: transparent; }
-.composer-keys { flex: none; display: inline-flex; align-items: center; gap: 5px; padding-right: 6px; font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; }
-.composer-keys .kbds { margin-left: 0; }
-.composer-keys .kbds + .kbds, .composer-keys > .kbds:not(:first-child) { margin-left: 4px; }
-@container composer (max-width: 640px) { .composer-keys { display: none; } }
 
 /* ---------- 작업 공간(옆 칸) ---------- 승인 카드·단계 표시 */
 .ai-approval { padding: 12px; gap: 10px; }
