@@ -95,6 +95,23 @@ test('밝게 그림자는 중립 회색으로 옅게(round 5): 카드·유리·�
   assert.equal(light['--shadow-composer'], '0 1px 2px rgba(20,28,48,.04), 0 6px 18px rgba(20,28,48,.06)', '입력창은 옅은 그림자 그대로');
 });
 
+test('떠 있는 메뉴·팝오버(round 5): 밝게는 불투명 흰색·흐림 없음(흰 바탕 위에서 뒤 글자가 비치지 않음), 어둡게는 예전 유리 그대로', () => {
+  assert.equal(light['--menu-bg'], '#ffffff');
+  assert.equal(light['--menu-filter'], 'none');
+  assert.equal(light['--pop-bg'], '#ffffff');
+  assert.equal(light['--pop-filter'], 'none');
+  assert.equal(dark['--menu-bg'], 'var(--glass-strong)');
+  assert.equal(dark['--menu-filter'], 'var(--glass-filter)');
+  assert.equal(dark['--pop-bg'], 'var(--glass)');
+  const rule = glass.slice(glass.indexOf('.menu, .tip, .msg-actions, .palette {'));
+  const body = rule.slice(0, rule.indexOf('}'));
+  assert.match(body, /linear-gradient\(var\(--menu-bg\), var\(--menu-bg\)\)/);
+  assert.match(body, /backdrop-filter: var\(--menu-filter\)/);
+  assert.match(body, /border: 1px solid var\(--rim\)/);
+  const shell = read('../src/shell.css');
+  assert.match(shell, /\.alerts-pop \{[^}]*background: var\(--pop-bg\); backdrop-filter: var\(--pop-filter\);[^}]*box-shadow: var\(--pop-shadow\);/);
+});
+
 test('어둡게는 중립 흑연색: 바탕·카드·글자에 따뜻한 갈색이 남지 않음(옛 #1c1916·#efe9de 없음)', () => {
   const d = block(':root[data-theme="dark"]');
   for (const k of ['--bg', '--panel', '--surface', '--side-bg', '--chip', '--tray']) {

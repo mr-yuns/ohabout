@@ -131,11 +131,12 @@
 .empty > .empty-icon.bad { background: var(--danger-bg); color: var(--danger-ink); }
 
 /* ---------- 떠 있는 면: 메뉴·말풍선·찾기 ----------
-   글을 읽는 팝오버라 진한 유리(--glass-strong) + 빛 테두리·하이라이트. 알림 줄(토스트)은 눈에 띄게 진한 알약(ui/toast.css). */
+   글을 읽는 팝오버라 밝게는 불투명 흰색(--menu-bg, 흰 바탕 위에서 뒤 글자가 비치지 않게), 어둡게는 진한 유리 + 흐림. 가는 테두리·하이라이트·부드러운 그림자.
+   알림 줄(토스트)은 눈에 띄게 진한 알약(ui/toast.css). */
 .menu, .tip, .msg-actions, .palette {
-  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong));
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--menu-bg), var(--menu-bg));
   border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass-pop);
-  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--menu-filter); backdrop-filter: var(--menu-filter);
 }
 
 /* ---------- 인증번호 칸(CodeInput) ----------
