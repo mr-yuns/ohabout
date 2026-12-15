@@ -2,7 +2,8 @@
 // 보내는 길: window.room.myStyle() -> {items, mutedCount, learn, offline?}, myStyleEdit({op:'edit'|'remove'|'removeAll'|'unmuteAll'|'learn', id?, fields?, on?}),
 // onMyStyle(fn)(다른 기기에서 바뀌면 다시 그려요). 파일로 저장은 window.room.saveText.
 import React, { useEffect, useState } from 'react';
-import { BusyButton, Confirm, ErrorLine, Icon, IconButton, LoadingText, Toggle } from '../ui.jsx';
+import { BusyButton, Confirm, Icon, IconButton, LoadingText, Toggle } from '../ui.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { styleLine, fieldLabel } from './MyStyleAsk.jsx';
 
@@ -45,8 +46,10 @@ export default function MyStyleSettings({ onToast, api, initial = {} }) {
     const off = room?.onMyStyle?.((x) => { if (live && x) setState((s) => ({ ...(s && !s.error ? s : {}), items: x.items || [], mutedCount: x.mutedCount || 0, learn: x.learn !== false })); });
     return () => { live = false; off?.(); };
   }, []);
+  // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(state?.error || '', () => { setState(null); return load(); });
   if (!state) return <p className="hint" role="status"><LoadingText text={t('settings.myStyle.title')} /></p>;
-  if (state.error) return <ErrorLine text={state.error} onRetry={() => { setState(null); void load(); }} />;
+  if (state.error) return <p className="hint">{t('misc.notice.notLoaded')}</p>;
   const items = state.items || [];
 
   const edit = async (key, req) => {

@@ -99,7 +99,7 @@ test('U-031: 공지 줄은 줄 누르기 하나(⌄), 펼친 칸은 [메시지�
   assert.match(src('chatFidelity.css'), /\.notice-row, \.notice-inner, \.flow-bar-in \{ max-width: none; margin: 0;/);
 });
 
-test('U-034: 연결을 기다리는 채널은 글만(단추는 위 띠 하나), 입력칸 자리 안내, 머리 오른쪽 빈 칸 없음', async () => {
+test('U-034: 연결을 기다리는 채널은 뼈대만(끊김·실패는 앱 맨 위 안내 띠 하나), 입력칸에는 끊김 안내 없음, 머리 오른쪽 빈 칸 없음', async () => {
   const { RoomSkeleton } = await load('components/Room.jsx', 'room');
   const props = { roomId: 7, title: '점심방', room: { id: 7, title: '점심방', dm: false }, still: true };
   const waiting = renderToStaticMarkup(React.createElement(RoomSkeleton, { ...props, offline: true }));
@@ -110,7 +110,8 @@ test('U-034: 연결을 기다리는 채널은 글만(단추는 위 띠 하나), 
   assert.match(loading, /skel-tools/);
   const app = src('App.jsx');
   assert.match(app, /offline=\{waitHere && !!roomWait\.waiting\}/);
-  assert.match(app, /\{!roomWait\.waiting && <button type="button" className="btn sm" onClick=\{retryRoom\}>/);
+  assert.doesNotMatch(app, /skel-wait|onClick=\{retryRoom\}/, '열지 못한 채널의 [다시 시도] 없음');
+  assert.match(app, /useScreenFail\(roomFailText, retryRoom\)/, '열지 못한 채널은 안내 띠(↻ = 다시 읽기)');
   assert.doesNotMatch(src('components/Composer.jsx'), /composer\.ph\.offline/, '불러온 방의 입력칸 자리 글도 끊김 안내 없음');
 });
 
@@ -224,7 +225,7 @@ test('U-036: 새 채널·새 다이렉트 메시지 창: 꺼진 까닭은 단추
   assert.match(src('chatFidelity.css'), /\.pick-list\.compact \{ max-height: 188px; \}/);
 });
 
-test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾는 동안 뼈대, 실패면 한 줄 + [다시 시도]', async () => {
+test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾는 동안 뼈대, 실패면 중립 한 줄 + 안내 띠', async () => {
   const { default: ProfileDialog } = await load('dialogs/ProfileDialog.jsx', 'profile');
   const base = { person: { userId: 8, name: '박밥', email: 'bob@example.com' }, lines: [{ key: 'email', label: '이메일', value: 'bob@example.com', copy: true }], presence: '', online: false, action: 'dm', favorite: false,
     onToggleFavorite() {}, onDm() {}, onClose() {}, onReport() {}, canBlock: true };
@@ -236,8 +237,9 @@ test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾�
   assert.match(loading, /profile-sk-name/);
   assert.doesNotMatch(loading, /이름을 알 수 없어요/);
   const failed = renderToStaticMarkup(React.createElement(ProfileDialog, { ...base, person: { userId: 8, name: '' }, lines: [], load: 'failed', onRetry() {} }));
-  assert.match(failed, /프로필을 불러오지 못했어요\./);
-  assert.match(failed, /다시 시도/);
+  assert.match(failed, /아직 불러오지 못했어요\./, '창 안은 중립 한 줄');
+  assert.doesNotMatch(failed, /다시 시도|role="alert"/, '까닭과 ↻ 는 앱 맨 위 안내 띠');
+  assert.match(src('dialogs/ProfileDialog.jsx'), /useScreenFail\(load === 'failed' \? t\('account\.profileCard\.loadFailed'\) : '', onRetry\)/);
   const s = src('dialogs/ProfileDialog.jsx');
   // 차단·차단 해제는 지금처럼 확인을 받은 뒤
   assert.match(s, /\{asking && <Confirm title=\{blocked \? t\('misc\.block\.askUnblock'/);

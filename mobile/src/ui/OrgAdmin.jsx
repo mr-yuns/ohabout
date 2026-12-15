@@ -7,7 +7,7 @@ import { confirmAction } from '@app/lib/confirmText.js';
 import { dateText, whenText } from '@app/lib/format.js';
 import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '@app/lib/feedback.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, ConfirmSheet, Icon, Section, Sheet, SheetAction, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, ConfirmSheet, ErrorState, Icon, Section, Sheet, SheetAction, Skeleton, Switch, errorText, haptic } from './parts.jsx';
 import { Page } from './Me.jsx';
 import './orgAdmin.css';
 import './reportsBlocks.css';
@@ -99,7 +99,7 @@ export function UsersAdminPage({ room, me, toast, onBack, onProfile }) {
   return (
     <Page title={t('settings.nav.users')} onBack={onBack} onPull={fetchAll}>
       <p className="page-lead">{t('settings.users.sub')}</p>
-      {problem && !users ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
+      {problem && !users ? <ErrorState text={problem} onRetry={load} /> : null}
       {!users && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {settings ? (
         <Section
@@ -261,7 +261,7 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
   }
   return (
     <Page title={t('chat.feedback.title')} onBack={onBack} onPull={fetchItems}>
-      {problem && !items ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
+      {problem && !items ? <ErrorState text={problem} onRetry={load} /> : null}
       {!items && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {items && !items.length ? <Section><p className="section-empty">{t('chat.feedback.none')}</p></Section> : null}
       {items?.length ? (

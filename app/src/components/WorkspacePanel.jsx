@@ -40,6 +40,7 @@ import { PlatformChip } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
 import { flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { wsRoomText, wsText } from '../../core/workspaceText.mjs';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
@@ -732,8 +733,9 @@ function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, fo
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState('');
   const [ask, setAsk] = useState(null);
-  const [failed, setFailed] = useState(''); // 불러오지 못한 까닭: "대화가 없어요"로 보이지 않게 따로 보이고 다시 시도를 둠
+  const [failed, setFailed] = useState(''); // 불러오지 못한 까닭: "대화가 없어요"로 보이지 않게 중립 한 줄, 까닭과 ↻ 는 앱 맨 위 안내 띠
   const [attempt, setAttempt] = useState(0);
+  useScreenFail(failed ? failureText(t, failed) : '', () => setAttempt((n) => n + 1));
   useEffect(() => {
     let alive = true;
     setRows(null);
@@ -789,7 +791,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, fo
         )}
         <ul className="adopt-list" aria-busy={rows === null || !!busy}>
           {rows === null && <li className="hint"><LoadingText text={t('workspace.panel.pickerLoading')} /></li>}
-          {failed && <li className="hint warn" role="alert">{failureText(t, failed)} <button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></li>}
+          {failed && <li className="hint">{t('misc.notice.notLoaded')}</li>}
           {rows !== null && !shown.length && (!failed || rows.length > 0) && <li className="hint">{mine.length ? t('workspace.panel.noResult') : only && blocked[only] ? blocked[only] : only ? t('workspace.panel.noneToContinue', { ai: aiLabelOf(only) || '' }) : t('workspace.panel.noneToContinueAny')}</li>}
           {shown.map((r) => (
             <li key={r.key}>

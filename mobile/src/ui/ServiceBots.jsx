@@ -18,7 +18,7 @@ import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, extWho, failText, 
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
 import { extLabelText, runLogSteps } from '@core/serviceBotText.mjs';
-import { Busy, ConfirmSheet, Empty, ErrorLine, Header, Icon, RoomContext, Section, Sheet, Spinner, errorText, haptic, usePull } from './parts.jsx';
+import { Busy, ConfirmSheet, Empty, Header, Icon, RoomContext, Section, Sheet, Spinner, errorText, haptic, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
@@ -44,11 +44,11 @@ export function useSvc(room) {
   return { ...s, store };
 }
 
-/** 서비스 봇 자료를 받지 못했을 때 한 줄 + [다시 시도](U-010 모양) */
+/** 서비스 봇 자료를 받지 못했을 때: 화면에는 그리지 않고 앱 맨 위 안내 띠에 까닭 + ↻(= 다시 받기)로 알려요. */
 function SvcRefreshError({ svc }) {
   const problem = svc.error || svc.extError;
-  if (!problem) return null;
-  return <ErrorLine text={problem} onRetry={() => { haptic('tap'); void (svc.error ? svc.store.load() : svc.store.loadExtAsks()); }} />;
+  useScreenFail(problem || '', () => (svc.error ? svc.store.load() : svc.store.loadExtAsks()));
+  return null;
 }
 
 /** 봇 얼굴: 둥근 네모 + 첫 글자 + 오른쪽 아래 번개(Mac SvcAvatar 와 같은 모양) */
@@ -314,8 +314,8 @@ const QueueGroup = ({ children }) => children;
 export function SvcQueueScreen({ room, rooms, space, toast, kind = 'all', onBack }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
-  // 당겨서 새로고침(U-119): 실패 까닭은 아래 칸의 실패 줄(SvcRefreshError)이 보여 줘요
-  const pull = usePull(() => Promise.all([pullSvc(room), approvals.refresh?.()]), { failLine: false });
+  // 당겨서 새로고침(U-119): 실패 까닭은 앱 맨 위 안내 띠(SvcRefreshError)가 알려요
+  const pull = usePull(() => Promise.all([pullSvc(room), approvals.refresh?.()]));
   return (
     <div className="screen svc-queue-screen">
       <Header title={t('mobile.svc.queueTitle')} onBack={onBack} />
@@ -995,6 +995,7 @@ export function AgentConnections({ room, pullRef = null }) {
     readMacOnce(remote, 'info', () => remote.info()).then((v) => { if (live) { setRows(agentConnRows(v?.ais)); setFailed(false); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [remote, sid, off, gen, again]);
+  useScreenFail(failed ? t('mobile.svc.agentsFailed') : '', () => setAgain((n) => n + 1)); // 내 Mac 에이전트를 못 읽음: 앱 맨 위 안내 띠
   if (pullRef) {
     pullRef.current = async () => {
       if (!sid || off) return;
@@ -1019,7 +1020,6 @@ export function AgentConnections({ room, pullRef = null }) {
         {sid && !off && !rows && !failed ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
         {rows && !rows.length ? <p className="section-empty">{t('mobile.svc.agentsNone')}</p> : null}
         {!sid || off ? <p className="section-empty">{t('mobile.svc.agentsNoMac')}</p> : null}
-        {failed ? <ErrorLine className="section-empty" text={t('mobile.svc.agentsFailed')} onRetry={() => { haptic('tap'); setAgain((n) => n + 1); }} /> : null}
       </Section>
       {sid && !off && !rows && !failed ? <MacWaitNotice mac={mac} /> : null}
     </>
@@ -1035,7 +1035,7 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
   const [inst, setInst] = useState(null);
-  // strict(당겨서 새로고침): 받지 못하면 던져요(보이던 연결은 그대로, 까닭은 아래 실패 줄)
+  // strict(당겨서 새로고침): 받지 못하면 던져요(보이던 연결은 그대로, 까닭은 앱 맨 위 안내 띠)
   const load = async (strict = false) => {
     try {
       const d = await room.api('GET', '/api/svc-connect');
@@ -1047,8 +1047,9 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
     } catch (e) { setError(errorText(e)); if (strict === true) throw e; }
   };
   const agents = useRef(null);
-  // 당겨서 새로고침(U-119·U-083 의 연결 화면): 에이전트 연결(내 Mac)과 서비스 연결을 함께 다시 읽어요. 실패 까닭은 각 묶음의 실패 줄이 보여요.
-  const pull = usePull(() => Promise.all([agents.current?.(), svcOn ? load(true) : null]), { failLine: false });
+  // 당겨서 새로고침(U-119·U-083 의 연결 화면): 에이전트 연결(내 Mac)과 서비스 연결을 함께 다시 읽어요. 실패는 앱 맨 위 안내 띠로.
+  const pull = usePull(() => Promise.all([agents.current?.(), svcOn ? load(true) : null]));
+  useScreenFail(svcOn && error ? error : '', () => load());
   const forget = async (i) => { await room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); haptic('ok'); toast?.(t('mobile.svc.forgotInstall', { account: i.account })); setInst(null); await load(); };
   useEffect(() => {
     if (!svcOn) return undefined;
@@ -1068,7 +1069,6 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
       <div className="scroll grouped svc-conn-page" {...pull.bind}>
         {pull.indicator}
         {room.remote ? <AgentConnections room={room} pullRef={agents} /> : null}
-        {svcOn && error ? <ErrorLine text={error} onRetry={() => { haptic('tap'); void load(); }} /> : null}
         {svcOn && !data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
         {svcOn && data && !(data.mine || []).length && !(gh?.installs || []).length && !gh?.pending && !(data.identities || []).length ? (
           // 아무 연결도 없으면 빈 묶음 둘 대신 한 덩어리(소유자 결정 MX-P10, Mac 설정 › 연결과 같게)

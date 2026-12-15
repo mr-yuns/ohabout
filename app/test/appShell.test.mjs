@@ -51,7 +51,7 @@ test('막대·대화 목록은 바탕 위에 선 없이, 칸 하나(본문 + 옆
   assert.match(css, /\.app\.popout::before \{[^}]*-webkit-app-region: drag;/);
   // 신호등은 위 막대 가운데(y=31)에 맞춤
   assert.match(read('electron/main.mjs'), /trafficLightPosition: trafficLights\(process\.getSystemVersion\?\.\(\)\)\.position/); // 자리와 크기는 trafficLights.mjs(OS 버전마다 다름)
-  assert.match(css, /\.list-toggle \{ top: calc\(var\(--top-h\) \+ 5px\); left: calc\(var\(--rail-col\) \+ var\(--side-w\) - 40px\); \}/); // 위 막대 아래 제목 줄 가운데
+  assert.match(css, /\.list-toggle \{ top: calc\(var\(--top-h\) \+ var\(--note-h\) \+ 5px\); left: calc\(var\(--rail-col\) \+ var\(--side-w\) - 40px\); \}/); // 위 막대 아래 제목 줄 가운데
   assert.match(css, /\.app\.popout \.room-header \{ padding-left: calc\(var\(--lights-end\) \+ 4px\); \}/); // 별도 창: 머리 줄 내용은 신호등 끝에서 4px 뒤부터(카드가 8px 안쪽)
   // 창 바탕은 화면이 칠함: 창 뒤 비침(vibrancy)은 기본 끔(설정 › 화면 스위치를 켠 때만, test/windowVibrancy.test.mjs), 처음 그릴 때 번쩍이지 않게 바탕색을 미리 깖
   assert.doesNotMatch(read('electron/main.mjs'), /^\s*vibrancy: 'sidebar'/m);

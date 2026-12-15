@@ -39,6 +39,7 @@ import FlowStartRow from './FlowStartRow.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { shownName } from '../../core/displayNames.mjs';
 import { failure, failureText } from '../lib/failure.js';
+import { useScreenFail } from '../lib/appNotice.js';
 
 const STATUS_TONE = { online: 'ok', busy: 'accent', offline: 'idle' };
 const store = () => { try { return window.localStorage; } catch { return null; } };
@@ -453,6 +454,8 @@ function ActivityCollectionSection({ roomId, refresh = 0, dm = null, canPost = f
   const openMessage = (event, item) => onOpenMessage?.(item.id, item.threadId, event.detail === 0);
   // 새 게임(U-040): 입력칸의 게임 고르기 창과 같은 창(GamePicker → 설정 창, 사다리는 사다리 창)
   const [gameOpen, setGameOpen] = useState(null); // 'pick' | 게임 종류 | 'ladder'
+  // 못 읽었으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기).
+  useScreenFail(open && problem ? failureText(t, problem) : '', () => load(history?.before ?? null));
   const newGame = canPost && <button type="button" className="h3-action" onClick={() => setGameOpen('pick')}><Icon.Game size={14} />{t('chat.desk.newGame')}</button>;
   return <section id="info-activities" className="fold">
     <FoldHead id="info-activities" label={t('room.info.collection')} open={open} onToggle={onToggle} summary={summary} action={newGame} />
@@ -460,8 +463,7 @@ function ActivityCollectionSection({ roomId, refresh = 0, dm = null, canPost = f
     {gameOpen === 'ladder' && <LadderDialog roomId={roomId} dm={!!dm} members={members} me={me} onToast={onToast} onClose={() => setGameOpen(null)} />}
     {gameOpen && gameOpen !== 'pick' && gameOpen !== 'ladder' && <GameSetupDialog roomId={roomId} type={gameOpen} members={members} me={me} dm={!!dm} onToast={onToast} onBack={() => setGameOpen('pick')} onClose={() => setGameOpen(null)} />}
     {open && <div id="info-activities-body" aria-busy={loading}>
-      {problem && <p className="section-empty" role="alert">{failureText(t, problem)} <button type="button" className="link-btn" onClick={() => load(history?.before ?? null)}>{t('common.retry')}</button></p>}
-      {!items.length && !problem && <p className="section-empty">{loading ? <LoadingText text={t('room.info.collectionLoading')} /> : t('room.info.collectionNone')}</p>}
+      {!items.length && <p className="section-empty">{loading ? <LoadingText text={t('room.info.collectionLoading')} /> : problem ? t('misc.notice.notLoaded') : t('room.info.collectionNone')}</p>}
       {items.length > 0 && <ul className="artifact-list shelf-list">{items.map(item => item.kind === 'game' ? <GameShelfRow key={item.id} item={item} meId={meId} nameOf={nameOf} onOpen={openMessage} /> : (
         <li key={item.id}>
           <button type="button" className="artifact-text shelf-open" onClick={event => openMessage(event, item)}>
@@ -515,6 +517,7 @@ function ShelfSection({ room, version, open, onToggle, onOpenMessage, onToast })
     return () => clearTimeout(t);
   }, [open, data]);
   const all = useMemo(() => shelfLists(data?.rows), [data]);
+  useScreenFail(open && data?.failed ? t('nav.list.failed') : '', () => setPoll((n) => n + 1)); // 까닭과 ↻ 는 앱 맨 위 안내 띠
   const { files, links } = useMemo(() => (q ? shelfLists(data?.rows, q) : all), [all, data, q]);
   const sub = (msg, extra) => [msg.authorName, shortWhen(msg.createdAt), extra].filter(Boolean).join(' · ');
   // 키보드·보조 기술의 클릭(detail 0)은 원래 메시지에도 초점을 옮깁니다.
@@ -528,7 +531,7 @@ function ShelfSection({ room, version, open, onToggle, onOpenMessage, onToast })
           {(all.files.length + all.links.length > 8 || q) && (
             <div className="search-field shelf-search"><Icon.Search size={14} /><input value={q} placeholder={t('room.info.shelfSearchPh')} aria-label={t('room.info.shelfSearch')} onChange={(e) => setQ(e.target.value)} /></div>
           )}
-          {data?.failed && <p className="section-empty" role="alert">{t('nav.list.failed')} <button type="button" className="link-btn" onClick={() => setPoll((n) => n + 1)}>{t('common.retry')}</button></p>}
+          {data?.failed && <p className="section-empty">{t('misc.notice.notLoaded')}</p>}
           {data?.filling && <p className="fold-note">{t('room.info.shelfFilling')}</p>}
           <h4 className="fold-sub">{t('room.info.files')} <span>{files.length || ''}</span></h4>
           {data && !data.failed && !files.length && <p className="section-empty">{q ? t('room.info.noFileMatch') : t('room.info.noFiles')}</p>}

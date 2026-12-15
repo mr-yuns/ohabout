@@ -174,7 +174,7 @@ function AgentWaitRow({ item, onOpen }) {
  * list 가 바뀌어도 이 요소(aside.sidebar)·머리 줄·찾기 칸은 그대로이고 제목 글자와 아래 목록만 바뀌어요(lib/listSwap.js).
  * 묶음 순서는 키보드 이동(lib/roomNav.js sidebarOrder)과 같아요.
  */
-export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, onRefreshRooms = null, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
+export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRefreshRooms = null, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, quick = null }) {
   const { t } = useT();
@@ -266,12 +266,8 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const [moreMenu, setMoreMenu] = useState(null);
   const moreButton = onReadAll && <IconButton label={t('chat.desk.listMore')} aria-haspopup="menu" aria-expanded={!!moreMenu} active={!!moreMenu} onClick={(e) => setMoreMenu(moreMenu ? null : e.currentTarget)}><Icon.More size={15} /></IconButton>;
   const skeleton = <div className="side-skeleton" role="status" aria-label={t('nav.list.loading')}>{[0, 1, 2, 3].map((i) => <span key={i} className="side-skeleton-row" style={{ '--sk-i': i }}><i className="sk" /><b className="sk" /></span>)}</div>;
-  const failed = (
-    <div className="side-empty side-first" role="alert">
-      {t('nav.list.failed')}
-      <button type="button" className="btn sm" onClick={onRetryRooms}>{t('common.retry')}</button>
-    </div>
-  );
+  // 처음 목록을 못 불러옴: 여기는 중립 빈 줄만, 까닭과 ↻ 는 앱 맨 위 안내 띠(App.jsx useScreenFail).
+  const failed = <div className="side-empty side-first">{t('misc.notice.notLoaded')}</div>;
   // 채널(또는 다이렉트 메시지)이 하나도 없으면 그룹 칩 줄은 숨겨요(U-038).
   const groupRows = ofKind.length > 0 && (shownGroups.length > 0 || list === 'channel' || list === 'dm')
     ? <GroupRows kind={groupKind} groups={shownGroups} rooms={roomList} selected={groupSel || ALL_GROUP} onSelect={selectGroup} onCreate={() => onChatGroupAction(null, 'create', groupKind)} onAction={(id, type) => onChatGroupAction(id, type, groupKind)} />

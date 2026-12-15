@@ -173,11 +173,11 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const approvals = React.useContext(ApprovalContext);
   const request = useRef(0);
   const seenKey = (s) => `${room.epoch ?? 0}:${s}`;
-  // 보이는 작업 줄이 있는지(당기기가 실패해도 목록을 지우지 않고 실패 줄만 더해요, U-001)
+  // 보이는 작업 줄이 있는지(당기기가 실패해도 목록을 지우지 않고 앱 맨 위 안내 띠로 알려요, U-001)
   const shown = useRef(false);
   // 마지막으로 당긴 때: 당긴 직후 Mac 이 보낸 바뀜 알림으로 다시 받을 때는 머리 아래 막대를 켜지 않아요(당기기 표시와 막대가 함께 움직이던 것, U-119)
   const pulledAt = useRef(0);
-  // pull: 당겨서 새로 고침(실패하면 던짐), manual: [다시 시도]. 둘 다 그 자리의 표시가 따로 있어 머리 아래 막대(refreshing)를 켜지 않아요(한 영역에 표시 하나, G1).
+  // pull: 당겨서 새로 고침(실패하면 던짐), manual: 안내 띠의 ↻. 둘 다 그 자리의 표시가 따로 있어 머리 아래 막대(refreshing)를 켜지 않아요(한 영역에 표시 하나, G1).
   const load = useCallback(async (opts) => {
     const currentSid = remote.mac?.sid;
     if (!currentSid) {
@@ -207,7 +207,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
       lastSeen.set(key, newer ? { ...lastSeen.get(key), info: v } : { rows: list, info: v, at: Date.now() });
     } catch (e) {
       if (id === request.current && remote.mac?.sid === currentSid) {
-        // 당기기가 실패했는데 목록이 보이면 목록은 그대로 두고 당기기 실패 줄만(빈 화면일 때만 오류 화면)
+        // 당기기가 실패했는데 목록이 보이면 목록은 그대로 두고 안내 띠만(빈 화면일 때만 중립 빈 화면)
         if (!(opts?.pull && shown.current)) setProblem(errorText(e));
       }
       if (opts?.pull) throw e;
@@ -215,9 +215,9 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     finally { if (id === request.current) { setRefreshing(false); setReading(false); } }
   }, [remote, room]); // eslint-disable-line react-hooks/exhaustive-deps
   // 아래로 당겨 새로고침: 보고 있는 칸을 다시 읽어요(U-119). 작업 칸은 작업 목록과 연결한 플랫폼 모두의 사용 한도, 서비스 봇 칸은 서비스 봇 자료.
-  // 실패 줄은 칸마다 하나: 작업 칸은 목록이 보일 때 당기기 실패 줄, 빈 화면이면 오류 화면, 서비스 봇 칸은 그 칸의 실패 줄(SvcRefreshError).
+  // 실패는 칸 안에 붉은 줄을 그리지 않고 앱 맨 위 안내 띠 하나로(↻ = 같은 새로고침). 작업 목록을 하나도 못 받았으면 중립 빈 화면만 둬요.
   const svcView = svcOn && seg === 'svc';
-  const { bind, indicator, busy: pullBusy, failLine: pullFail } = usePull(() => (svcView ? Promise.all([pullSvc(room), approvals.refresh?.()]) : Promise.all([load({ pull: true }), refreshLimits(), approvals.refresh?.()])), { failLine: false });
+  const { bind, indicator, busy: pullBusy } = usePull(() => (svcView ? Promise.all([pullSvc(room), approvals.refresh?.()]) : Promise.all([load({ pull: true }), refreshLimits(), approvals.refresh?.()])));
   const sid = mac?.sid || '';
   const offline = !mac || off;
   // 이 로그인에서 마지막으로 받은 작업 목록(Mac 이 꺼졌을 때 흐리게 보여 줄 것)
@@ -303,7 +303,6 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
-        {!svcView && !offline && !problem ? pullFail : null}
         <BigTitle title={t('nav.lists.agent')} />
         <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
@@ -338,7 +337,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
             </Sheet>
           </div>
         ) : null}
-        {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} hint={t('mobile.parts.pullHint')} /> : null}
+        {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} /> : null}
         {waitingFirst ? <Skeleton rows={4} kind="agents" /> : null}
         {active && reading && !offline && !problem ? <MacWaitNotice mac={mac} /> : null}
         {noAgents ? (

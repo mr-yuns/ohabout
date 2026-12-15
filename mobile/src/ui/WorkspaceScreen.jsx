@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { Busy, Choice, Empty, ErrorLine, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
+import { Busy, Choice, Empty, ErrorLine, Icon, Section, Sheet, errorText, haptic, useScreenFail } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { WorkspaceDecisionAction } from './WorkspaceDecisionAction.jsx';
@@ -268,6 +268,9 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
   const remote = room.remote;
   const kind = roomKind(place);
   const { ws, failed, loading, read, setWs } = useWorkspace(remote, roomId);
+  // 다시 읽을 수 있는 실패(Mac 이 답하지 않음 등)는 앱 맨 위 안내 띠에 까닭 + ↻. 옛 Mac 처럼 다시 읽어도 안 되는 까닭만 머리줄 안내 줄로 남겨요.
+  const retryable = !!(failed?.text && !ws && failed.retry && remote.mac);
+  useScreenFail(active && retryable ? failed.text : '', () => read());
   const pick = useFolderPick(remote, kind);
   const [reviewed, setReviewed] = useState('');
   const host = remote.mac?.sid;
@@ -334,8 +337,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)
       head={<>
         {loading && !ws ? <MacWaitNotice mac={remote.mac} /> : null}
-        {failed?.text && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
-          <ErrorLine className="ws-note" text={failed.text} onRetry={failed.retry && remote.mac ? () => { haptic('tap'); void read(); } : null} />
+        {failed?.text && !ws && !retryable ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
+          <ErrorLine className="ws-note" text={failed.text} />
         </div> : null}
         <WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} />
         <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />

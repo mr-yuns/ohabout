@@ -37,10 +37,8 @@ export function SessionStatus({ status }) {
 // waiting: 내 차례인 세션(Map 세션 키 → 기다리는 종류, lib/soloList.js 의 waitingSessions), failed: 마지막 차례가 오류로 끝난 세션({ 키: 까닭 })
 // agents: 연결한 대화 에이전트 id(빈 칸 안내의 아이콘, 정해 둔 순서). 없으면 Claude·Codex 아이콘을 보입니다.
 // work: App 의 작업 공간 조작(한 작업 공간, 숨은 채팅 표시·분할 메뉴의 옆에 놓기·자리 바꾸기·숨기기). 별도 창은 없음.
-// strip: 창 전체 알림 띠(연결 끊김). 책상에 한 번만, 카드 안 탭 줄 바로 아래·칸들(캔버스) 위의 흐름 속에 둬요:
-// 포커스 칸을 바꿔도 아무 칸도 움직이지 않고(터미널 줄 수 그대로), 띠가 뜨고 사라질 때만 캔버스 전체가 띠 높이만큼 움직여요.
 // noAgents: 연결한 에이전트가 없음(확인 뒤). 빈 칸이 [에이전트 연결](onConnect = 설정 › 에이전트 연결) 하나로 안내해요(U-043).
-export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], noAgents = false, onConnect = null, picked = null, listOpen, onShowList, renderChat, strip = null }) {
+export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], noAgents = false, onConnect = null, picked = null, listOpen, onShowList, renderChat }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const { tabs, panes, activePane } = desk;
@@ -279,7 +277,6 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
         <WorkMenuItems work={work} kind="agent" close={() => setMenu(null)} />
       </>
     </Menu>}
-    {strip}
     <div className="desk-content" ref={content} data-session-drop-zone>
       <div className="desk-canvas" data-desk-canvas style={canvasSize}>
       {tabs.map(tab => {

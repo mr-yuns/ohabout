@@ -4,7 +4,7 @@
 // 줄을 누르면 지금처럼 탭으로 열려요(App 이 그 종류의 목록으로 옮기며 책상을 다시 보여 줌, 열려 있던 탭은 그대로).
 // 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). 작업 목록은 이 Mac 의 기록(window.room.soloList)을 읽고, 서버로는 보내지 않아요.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, CountBadge, ErrorLine, GlassPanel, Icon, LoadingText, Odometer, RoomTile } from '../ui.jsx';
+import { Avatar, CountBadge, GlassPanel, Icon, LoadingText, Odometer, RoomTile } from '../ui.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
@@ -142,7 +142,7 @@ function TermLine({ item, onOpen }) {
  * title: 지금 워크스페이스 이름(막대의 전환기로 바꾸면 rooms 와 함께 바뀜) · rooms: 지금 워크스페이스의 방 · roomsLoad: 'loading'|'ready'|'failed' · approvals: 에이전트 작업의 기다리는 요청(App soloRequests) ·
  * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo·svc: 내 메모·서비스 봇 섹션(없으면 그리지 않음)
  */
-export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', onRetryRooms, online = null, approvals = [], activity = {}, failed = {}, terms = [],
+export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', online = null, approvals = [], activity = {}, failed = {}, terms = [],
   memo = null, svc = null, asks = [], user = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null }) {
   const { t } = useT();
   const [agents, reloadAgents] = useAgentRows();
@@ -162,7 +162,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   const failedRooms = roomsLoad === 'failed' && !rooms.length;
   const roomBody = (list, empty, extra = null) => {
     if (loadingRooms) return <div className="board-empty" role="status"><LoadingText /></div>;
-    if (failedRooms) return <ErrorLine className="board-error" text={t('nav.list.failed')} onRetry={onRetryRooms} />;
+    if (failedRooms) return <div className="board-empty">{t('misc.notice.notLoaded')}</div>; // 까닭과 ↻ 는 앱 맨 위 안내 띠(App.jsx useScreenFail)
     if (!list.length) return <div className="board-empty">{empty}{extra}</div>;
     return <div className="board-card board-list">{list.map((r) => <RoomLine key={r.id} room={r} online={online} user={user} onOpen={onOpenRoom} onRoomAction={onRoomAction} />)}</div>;
   };

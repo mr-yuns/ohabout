@@ -2,7 +2,7 @@
 // 맨 위 내 Mac AI·서비스 봇의 승인 요청(누르면 승인 시트), 내 차례(판정·질문), 새 답글이 있는 스레드, 새 답변이 있는 에이전트 작업, 열쇠 확인 요청.
 // 처리하거나 읽을 것만 모여요(Mac 알림 목록과 같은 규칙): 대상을 읽거나 처리하면 빠지고, 다른 기기에서 읽어도 서버의 읽음 기록이라 함께 빠져요.
 import React, { useContext, useEffect, useState } from 'react';
-import { Empty, ErrorLine, Icon, IconButton, NavRow, Section, Sheet, Skeleton, haptic, useLongPress, usePull } from './parts.jsx';
+import { Empty, Icon, IconButton, NavRow, Section, Sheet, Skeleton, haptic, useLongPress, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { KindIcon, NoticeSections, TurnEntry, noticePlace } from './Notices.jsx';
 import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
@@ -40,11 +40,13 @@ export function useUnreadThreads(room, active, roomsRef = { current: null }) {
 export default function Activity({ c, active = true, onBack = null }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
-  const { bind, indicator, error: pullError } = usePull(c.pullAll);
+  const { bind, indicator } = usePull(c.pullAll);
   const turn = c.turn;
   const { decisions, questions } = turn.list;
   const turnLoading = turn.status === 'loading';
   const turnError = turn.status === 'error';
+  // 내 차례를 못 받으면 앱 맨 위 안내 띠에 한 줄 + ↻(= 다시 받기)로 알려요(붉은 줄 + [다시 시도] 대신).
+  useScreenFail(turnError ? t('mobile.activity.turnFailed') : '', c.loadTurn);
   const admin = !!(c.user.orgAdmin || c.user.isAdmin);
   // 잠깐 다시 붙는 동안(앱 전환 등)에는 빈 화면 안내를 숨겼다 보였다 하지 않습니다. 오래 끊겼을 때만 숨깁니다.
   const disconnected = !!c.conn?.notice;
@@ -104,7 +106,6 @@ export default function Activity({ c, active = true, onBack = null }) {
           ))}
         </Section> : null}
         {!unreadOnly && turnLoading && !decisions.length && !questions.length ? <Skeleton kind="rows" rows={2} label={t('mobile.activity.loadingTurn')} /> : null}
-        {!unreadOnly && turnError && !pullError ? <ErrorLine className="activity-state" text={t('mobile.activity.turnFailed')} onRetry={() => { haptic('tap'); void c.loadTurn(); }} /> : null}
         {turnDecisions.length || turnQuestions.length ? <Section title={t('chat.turn.title')}>
           {turnDecisions.length ? <div className="activity-work-list">
             {turnDecisions.map((d) => <WorkItem key={`decision:${d.messageId}`} kind="decision" item={d} rooms={c.rooms} onOpen={c.openRoom} />)}

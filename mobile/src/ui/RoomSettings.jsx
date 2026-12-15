@@ -316,7 +316,7 @@ export default function RoomSettings({ c, roomId }) {
   const { t } = useT();
   const [snap, setSnap] = useState(null);
   const [problem, setProblem] = useState('');
-  // quiet: 당겨서 다시 읽기(U-095) — 실패는 던져 당기기 실패 줄이 말해요(보이던 칸은 그대로)
+  // quiet: 당겨서 다시 읽기(U-095) — 실패는 던져 앱 맨 위 안내 띠가 말해요(보이던 칸은 그대로)
   const load = async (quiet = false) => {
     if (!quiet) setProblem('');
     try {
@@ -339,7 +339,7 @@ export default function RoomSettings({ c, roomId }) {
       <Header title={t('room.dlg.settingsTitle')} onBack={c.back} />
       <div className="scroll list-scroll rs-body" {...pull.bind}>
         {pull.indicator}
-        {problem ? <ErrorState text={problem} onRetry={() => load()} hint={t('mobile.parts.pullHint')} /> : <Skeleton rows={6} />}
+        {problem ? <ErrorState text={problem} onRetry={() => load()} /> : <Skeleton rows={6} />}
       </div>
     </div>
   );

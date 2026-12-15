@@ -71,7 +71,7 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
     setDiffs((cur) => new Map(cur).set(key, out));
   }, [api, reqOf, t]);
 
-  // pull: 당기기·⌘R 이 부른 읽기(U-041). 실패하면 보이는 목록을 그대로 두고 throw 해 한 줄 + [다시 시도]로 보여요.
+  // pull: 당기기·⌘R 이 부른 읽기(U-041). 실패하면 보이는 목록을 그대로 두고 throw 해 앱 맨 위 안내 띠(↻)로 알려요.
   const load = useCallback(async ({ pull = false } = {}) => {
     const n = ++loadSeq.current;
     let next;

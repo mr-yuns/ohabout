@@ -2,11 +2,12 @@
 // 줄마다 [수정]·[지우기], 아래에 [더하기]. 저장은 메인 프로세스(botMemory.mjs)가 서버의 잠긴 값과 이 Mac 의 사본에 해요.
 // 다른 기기(Mac·iPhone)에서 바뀌면 알림(onBotMemory)으로 다시 그려요. 서버에 닿지 못하면 사본을 보이고 고친 것은 다음에 올려요.
 import React, { useEffect, useRef, useState } from 'react';
-import { BusyButton, ErrorLine, Icon, IconButton, LoadingText } from '../ui.jsx';
+import { BusyButton, Icon, IconButton, LoadingText } from '../ui.jsx';
 import { botMemoryName } from '../../core/botName.mjs';
 import { MEMORY_TEXT_MAX } from '../../core/botMemoryMerge.mjs';
 import { shortWhen } from '../lib/format.js';
 import { roomKind } from '../../core/roomTerms.mjs';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 
 // room: 그 방 또는 room.dm(이름 "채널 기억"/"다이렉트 메시지 기억", 모르면 "봇 기억")
@@ -43,8 +44,10 @@ export default function BotMemoryEditor({ roomId, room = null, compact = false, 
       setBusy('');
     }
   };
+  // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(state?.error || state?.failed ? state.error || t('ai.memory.loadFailed', { name }) : '', () => { setState(null); return load(); });
   if (!state) return <p className="hint" role="status"><LoadingText text={t('ai.memory.loading', { name })} /></p>;
-  if (state.error || state.failed) return <ErrorLine text={state.error || t('ai.memory.loadFailed', { name })} onRetry={() => { setState(null); void load(); }} />;
+  if (state.error || state.failed) return <p className="hint">{t('misc.notice.notLoaded')}</p>;
   const lines = state.lines || [];
   const editor = (id, initial) => (
     <form className="bot-memory-edit" onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (v) void save(id === 'new' ? 'add' : 'edit', id === 'new' ? '' : id, v); }}>

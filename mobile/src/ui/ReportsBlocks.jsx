@@ -2,7 +2,7 @@
 // 내 신고는 상태 칩 + 신고 카드(제목·상태 · 이유·날짜 · 정리 예정, 카드를 누르면 자세히) + [이전 신고 더 보기] + 안내 글,
 // 차단한 사용자는 한 카드 안의 줄 오른쪽에 작은 [차단 해제]. 목록 새로 고침은 화면(Page onPull)을 당겨서: pullRef 에 다시 읽기를 걸어 둬요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Avatar, ConfirmSheet, Icon, Sheet, haptic } from './parts.jsx';
+import { Avatar, ConfirmSheet, ErrorState, Icon, Sheet, haptic } from './parts.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES } from '@app/lib/reports.js';
 import { shortWhen, clock } from '@app/lib/format.js';
@@ -144,8 +144,8 @@ export function ReportsList({ api, initial = null, admin = false, pullRef = null
   return (
     <section className="reports-wrap" aria-label={admin ? t('report.history.adminList') : t('report.history.myList')} aria-busy={loading}>
       {loading && !result.items.length ? <p className="rep-note" role="status"><LoadingText /></p> : null}
-      {/* 못 불러왔고 빈 화면일 때만 [다시 시도](목록이 있으면 당겨서 새로 고침) */}
-      {error ? <p className="rep-err" role="alert">{error}{!loading && !result.items.length ? <> <button type="button" className="rep-retry" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></> : null}</p> : null}
+      {/* 못 불러왔고 빈 화면이면 중립 빈 화면 + 앱 맨 위 안내 띠(까닭 + ↻). 목록이 있으면 그 아래 한 줄(더 읽기 실패 등) */}
+      {error && !loading && !result.items.length ? <ErrorState text={error} onRetry={() => setAttempt((n) => n + 1)} /> : error ? <p className="rep-err" role="alert">{error}</p> : null}
       {/* 빈 상태는 설정 하위 화면 공통: 카드 안 한 줄 + 카드 아래 설명(점검 PX-013) */}
       {admin && result.overdue > 0 ? <p className="rep-err rep-warn" role="status"><Icon.Clock size={15} /> {t('report.history.overdue', { n: result.overdue })}</p> : null}
       {empty && !(admin && status) ? <><div className="section-body"><p className="section-empty">{t('report.history.empty')}</p></div>{admin ? null : <p className="section-foot">{t('report.history.emptyHint')}</p>}</> : null}
@@ -216,7 +216,7 @@ export function BlockedList({ api, toast = noop, initial = null, pullRef = null 
   };
   return (
     <section className="reports-wrap" aria-label={t('misc.block.aria')}>
-      {error ? <p className="rep-err" role="alert">{error}{!items?.length ? <> <button type="button" className="rep-retry" onClick={() => setLoad((n) => n + 1)}>{t('common.retry')}</button></> : null}</p> : null}
+      {error && !items?.length ? <ErrorState text={error} onRetry={() => setLoad((n) => n + 1)} /> : error ? <p className="rep-err" role="alert">{error}</p> : null}
       {!items && !error ? <p className="rep-note" role="status"><LoadingText /></p> : null}
       {items && !items.length ? <><div className="section-body"><p className="section-empty">{t('misc.block.empty')}</p></div><p className="section-foot">{t('misc.block.emptyHint')}</p></> : null}
       {items?.length ? (

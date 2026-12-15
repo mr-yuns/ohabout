@@ -129,7 +129,7 @@ const AUDIT = [
   ['components/AiChat.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.saveText\(/],
   ['components/AiChat.jsx', /<BusyButton type="button" className="link-btn" onClick=\{\(\) => Promise\.resolve\(api\.memoryOpen/],
   ['components/McpList.jsx', /<IconButton label="\{name\} 다시 연결" busy=\{busy === \(m\.id \|\| m\.name\)\} busyLabel="다시 연결하는 중"/],
-  ['components/ConnStrip.jsx', /<BusyButton className="strip-btn" busyText="연결 확인하는 중" onClick=\{onReconnect\}>지금 다시 연결<\/BusyButton>/],
+  ['components/AppNotice.jsx', /aria-busy=\{busy \|\| undefined\} onClick=\{\(\) => \{ void press\(\); \}\}>\n\s*<i className=\{busy \? 'app-notice-icon spin icon-spin' : 'app-notice-icon'\}/],
   // 거절은 안전한 선택이라 보통 단추(최종 디자인 검토 B4: 두 앱 같은 [거절] [한 번 허용])
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn" onClick=\{\(\) => onAnswer\('deny'\)\}>\{req.kind === 'mentionReply' \? '공유 안 함' : '거절'\}<\/BusyButton>/],
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn primary" disabled=\{req\.truncated\}/],

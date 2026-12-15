@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Icon, Kbd, LoadingText } from '../ui.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { PEOPLE_LIST_MAX, filterPeople, moveActive, peopleSub, splitFavorites } from '../lib/people.js';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 
@@ -15,6 +16,8 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
   const [users, setUsers] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // 처음 목록을 못 불러옴: 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 목록 자리는 중립 한 줄.
+  useScreenFail(error && !users ? failureText(t, error) : '', () => setAttempt((n) => n + 1));
   const [active, setActive] = useState(null);
   const listRef = useRef(null);
   useEffect(() => {
@@ -89,7 +92,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
       <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label={t('nav.people.search')} role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)} />
         {/* 키 안내: ↑↓ 로 줄을 옮기고 ↵ 로 고름(다이렉트 메시지는 열기) */}
         <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.people.keyMove')}<Kbd keys="↵" />{t('ui.select')}</span></div>
-      {error && !users && <div className="error-text error-line" role="alert">{failureText(t, error)}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div>}
+      {error && !users && <p className="hint">{t('misc.notice.notLoaded')}</p>}
       <ul id="pick-list" ref={listRef} className={`pick-list${compact ? ' compact' : ''}`} role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
         {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('room.people.favorites')}</li>}
         {favRows.map(row)}

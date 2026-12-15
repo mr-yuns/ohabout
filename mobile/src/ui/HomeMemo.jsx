@@ -4,7 +4,7 @@
 // 글은 이 폰 열쇠로 잠가 서버에 두고(bridge/session.js memo*, core/memos.mjs) Mac 과 함께 써요. 다른 기기에서 바뀌면 memo.changed 로 다시 읽어요.
 import React, { useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { AutoTextarea, Busy, ConfirmSheet, Icon, Sheet, SheetAction, SheetFooter, Spinner, errorText, haptic } from './parts.jsx';
+import { AutoTextarea, Busy, ConfirmSheet, Icon, Sheet, SheetAction, SheetFooter, Spinner, errorText, haptic, useScreenFail } from './parts.jsx';
 import { copyText } from '@app/lib/copy.js';
 import { memoWhen } from '@app/lib/homeBoard.js';
 import { linkParts } from '@app/lib/externalLink.js';
@@ -61,6 +61,7 @@ export default function HomeMemo({ room, toast, Group }) {
     }
   };
   const memos = list || [];
+  useScreenFail(error && !memos.length ? error : '', reload); // 메모를 못 받으면 앱 맨 위 안내 띠에 까닭 + ↻
   const latest = edit && memos.find((m) => m.id === edit.m.id);
   const shown = all ? memos : memos.slice(0, SHOWN);
   return (
@@ -75,7 +76,7 @@ export default function HomeMemo({ room, toast, Group }) {
         ) : null}
       </div>
       {list === null ? <p className="sec-empty"><Spinner small /> {t('mobile.memo.loading')}</p>
-        : error && !memos.length ? <p className="sec-empty" role="alert">{error} <button type="button" className="link-btn" onClick={reload}>{t('common.retry')}</button></p>
+        : error && !memos.length ? <p className="sec-empty">{t('misc.notice.notLoaded')}</p>
           : !memos.length ? <p className="sec-empty">{t('mobile.memo.empty')}</p>
           : (
             <ul className="memo-list">

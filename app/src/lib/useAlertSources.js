@@ -20,7 +20,7 @@ export function useThreads({ active = true, key = null, canSee = () => true, onT
   const toastRef = useRef(onToast);
   toastRef.current = onToast;
 
-  // pull: 당겨서 새로고침(U-013)이 부를 때. 실패하면 보이던 목록은 그대로 두고 throw 해요(실패 줄은 당기기 표시가 그림).
+  // pull: 당겨서 새로고침(U-013)이 부를 때. 실패하면 보이던 목록은 그대로 두고 throw 해요(실패는 앱 맨 위 안내 띠).
   const load = useCallback(async ({ pull = false } = {}) => {
     const mine = ++seq.current;
     try {

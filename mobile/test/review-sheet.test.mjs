@@ -97,21 +97,24 @@ test('파일 목록 상태(ko·en): 저장소 아님·폴더 없음·빈 범위�
   });
 });
 
-test('오류(ko·en): Mac 꺼짐·폰 다리의 코드 글·옛 Mac(bad_op)은 업데이트 안내, 다시 시도 단추', async () => {
-  await withUi(async ({ ui, draw }) => {
+test('오류(ko·en): Mac 꺼짐·폰 다리의 코드 글·옛 Mac(bad_op)은 업데이트 안내, 화면은 중립 빈 화면 + 앱 맨 위 안내 띠(↻)', async () => {
+  await withUi(async ({ ui, draw, core }) => {
     const err = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
     const view = (e) => h(ui.ListView, { list: { error: e }, sc: 'uncommitted', onOpen() {}, onRetry() {} });
     const off = draw('ko', view(err('offline', ko('mobile.bridge.macOffline'))));
-    assert.match(off, /role="alert"[\s\S]*켜져 있는 내 Mac이 없어요/);
-    assert.match(off, /다시 시도/);
-    assert.match(draw('ko', view(err('bad_op', '이 Mac 이 모르는 요청이에요.'))), new RegExp(ko('mobile.review.macOld')));
-    assert.match(draw('en', view(err('bad_op', 'x'))), new RegExp(en('mobile.review.macOld')));
+    assert.match(off, /class="empty error-state"/);
+    assert.doesNotMatch(off, /role="alert"|다시 시도/, '붉은 글 + [다시 시도] 대신 띠(2026-12-15)');
+    // 띠에 올리는 한 줄(problemText): 폰 언어로
+    const line = (lang, e) => { core.setLocale(lang); try { return ui.problemText(e, core.t); } finally { core.setLocale('ko'); } };
+    assert.match(line('ko', err('offline', ko('mobile.bridge.macOffline'))), /켜져 있는 내 Mac이 없어요/);
+    assert.equal(line('ko', err('bad_op', '이 Mac 이 모르는 요청이에요.')), ko('mobile.review.macOld'));
+    assert.equal(line('en', err('bad_op', 'x')), en('mobile.review.macOld'));
     // Mac 이 번역 열쇠를 실어 보낸 오류(저장소 아님 등)는 폰 언어로
-    assert.match(draw('en', view(err('review_not_git', '한글 원문', { key: 'review.error.notGit' }))), new RegExp(en('review.error.notGit')));
+    assert.match(line('en', err('review_not_git', '한글 원문', { key: 'review.error.notGit' })), new RegExp(en('review.error.notGit')));
     // 홈 폴더 전체 세션·나간 방: Mac 이 번역 열쇠를 실어 보내 폰 언어로
-    assert.match(draw('en', view(err('review_protected', '한글 원문', { key: 'review.error.protected' }))), /reviewed on the phone/);
-    assert.match(draw('ko', view(err('review_gone', 'x', { key: 'review.error.gone' }))), /더 이상 쓸 수 없어요/);
-    assert.match(draw('ko', view(err('remote_off', 'Mac 설정에서 폰의 내 AI 사용을 껐어요.'))), /Mac 설정에서/);
+    assert.match(line('en', err('review_protected', '한글 원문', { key: 'review.error.protected' })), /reviewed on the phone/);
+    assert.match(line('ko', err('review_gone', 'x', { key: 'review.error.gone' })), /더 이상 쓸 수 없어요/);
+    assert.match(line('ko', err('remote_off', 'Mac 설정에서 폰의 내 AI 사용을 껐어요.')), /Mac 설정에서/);
   });
 });
 
@@ -146,7 +149,7 @@ test('파일 diff 상태(ko·en): 너무 커요(폰 120KB)·바이너리·바뀐
     assert.match(draw('ko', view({ res: { path: 'a', status: 'modified', binary: true, parts: [] } })), /바이너리 파일이라/);
     assert.match(draw('ko', view({ res: { path: 'a', status: 'modified', parts: [] } })), /보여 줄 바뀐 줄이 없어요/);
     assert.match(draw('ko', view({ loading: true })), /role="status" aria-busy="true"/);
-    assert.match(draw('ko', view({ error: Object.assign(new Error('x'), { code: 'offline' }) })), /role="alert"/);
+    assert.match(draw('ko', view({ error: Object.assign(new Error('x'), { code: 'offline' }) })), /class="empty error-state"/, '오류: 중립 빈 화면(까닭은 안내 띠)');
     const two = { res: { ...DIFF, parts: [{ part: 'staged', hunks: DIFF.parts[0].hunks }, { part: 'unstaged', hunks: DIFF.parts[0].hunks }] } };
     const k = draw('ko', view(two));
     assert.match(k, /rv-part-label">스테이징됨/);

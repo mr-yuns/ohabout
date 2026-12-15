@@ -2,7 +2,8 @@
 // 메시지의 이름·아바타, 구성원 목록, 방 정보의 구성원 줄, 접속 중인 사람 목록이 같은 창을 엽니다(lib/profileCard.js 의 openProfile).
 // 보일 줄과 단추는 lib/members.js 가 정합니다.
 import React, { useEffect, useState } from 'react';
-import { Avatar, Confirm, ErrorLine, Icon, IconButton, Menu, MenuItem, Modal } from '../ui.jsx';
+import { Avatar, Confirm, Icon, IconButton, Menu, MenuItem, Modal } from '../ui.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { copyLabel, useCopy } from '../lib/copy.js';
 import { useProfile } from '../lib/profiles.js';
@@ -27,7 +28,7 @@ function useBlocks(on) {
 }
 
 // 발판(U-037, ACTION-MAP §5): 왼쪽 ⋯ = 사람 동작(이메일 복사 · 사용자 차단/차단 해제 · 사용자 신고), 오른쪽 = [즐겨찾는 사람에 추가][메시지 보내기].
-// 차단·차단 해제는 지금처럼 확인을 받은 뒤에 해요. load: 이름을 아직 모르면 'loading'(뼈대), 찾지 못하면 'failed'(+ [다시 시도]).
+// 차단·차단 해제는 지금처럼 확인을 받은 뒤에 해요. load: 이름을 아직 모르면 'loading'(뼈대), 찾지 못하면 'failed'(중립 한 줄 + 앱 맨 위 안내 띠의 ↻).
 export default function ProfileDialog({ person, lines, presence, online, action, favorite = null, onToggleFavorite, onDm, onEdit, onClose, onReport, canBlock, load = null, onRetry, onToast }) {
   const { t } = useT();
   const [copied, runCopy] = useCopy();
@@ -43,6 +44,7 @@ export default function ProfileDialog({ person, lines, presence, online, action,
     onReport && { key: 'report', icon: <Icon.Flag size={16} />, label: t('account.profileCard.report'), danger: true, run: onReport },
   ].filter(Boolean).map((it, i, list) => ({ ...it, sep: i > 0 && list[i - 1].key === 'copyEmail' }));
   const loading = load === 'loading';
+  useScreenFail(load === 'failed' ? t('account.profileCard.loadFailed') : '', onRetry); // 못 불러옴: 앱 맨 위 안내 띠(↻)
   const setBlocked = async () => {
     try {
       const result = await window.room.api(blocked ? 'DELETE' : 'PUT', `/api/me/blocks/${person.userId}`);
@@ -71,7 +73,7 @@ export default function ProfileDialog({ person, lines, presence, online, action,
           {presence && <div className={`profile-card-presence${online ? ' on' : ''}`}>{presence}</div>}
         </div>
       </div>
-      {load === 'failed' && <ErrorLine text={t('account.profileCard.loadFailed')} onRetry={onRetry} />}
+      {load === 'failed' && <p className="hint">{t('misc.notice.notLoaded')}</p>}
       {loading && !lines.length && <div className="profile-lines" aria-hidden="true">{[0, 1].map((i) => <b key={i} className="sk profile-sk-line" style={{ '--sk-i': i }} />)}</div>}
       {lines.length > 0 && (
         <dl className="profile-lines">
@@ -110,7 +112,7 @@ export function ProfileHost({ snap, user, online, connected = true, favorites = 
   useEffect(() => () => closeProfile(), []); // 로그아웃 등으로 화면이 사라지면 닫아 둡니다
   const inRoom = !!target && !!snap && target.roomId === snap.room.id;
   const base = target && user ? profilePerson({ userId: target.userId, person: target.person, members: inRoom ? snap.members : [], profile, me: user }) : null;
-  // 이름을 모르고 연 프로필(접속 중인 사람 목록 등): 사람 목록에서 찾아 채워요. 찾는 동안 뼈대, 찾지 못하면 한 줄 + [다시 시도](U-037).
+  // 이름을 모르고 연 프로필(접속 중인 사람 목록 등): 사람 목록에서 찾아 채워요. 찾는 동안 뼈대, 찾지 못하면 중립 한 줄 + 안내 띠(U-037).
   const [lookup, setLookup] = useState(null); // { userId, state: 'loading'|'failed'|'done', person }
   const [attempt, setAttempt] = useState(0);
   const needLookup = !!base && !base.name;

@@ -32,7 +32,17 @@
 /* ---------- 창 틀: 위 막대 + 떠 있는 왼쪽 막대 ---------- */
 /* 위 막대 자리(--top-h 62: 위 8 + 칸 46 + 아래 8)와 왼쪽 막대 칸(--rail-col 76)은 lib/layout.js TOP_H·RAIL_W 와 같은 값이에요. 신호등 자리 0~92 × 0~42 는 비워 둬요. */
 :root { --top-h: 62px; --rail-col: 76px; }
-.app { box-sizing: border-box; padding-top: var(--top-h); } /* 별도 창은 아래 .app.popout 의 padding 이 이겨 위 막대 자리가 없어요 */
+.app { box-sizing: border-box; padding-top: calc(var(--top-h) + var(--note-h)); } /* 별도 창은 아래 .app.popout 의 padding 이 이겨 위 막대 자리가 없어요 */
+/* 앱 맨 위 안내 띠(AppNotice, 겉모양 ui/appNotice.css): 위 막대 바로 아래, 왼쪽 막대 왼쪽 끝부터 창 오른쪽 끝까지 한 줄.
+   보이는 동안 --note-h(띠 36 + 아래 8)만큼 본문·목록·설정 화면·알림 줄이 내려가요. 설정 화면·창(대화상자)이 열려 있어도 그 위에 보여요. */
+:root { --note-h: 0px; --toast-top: calc(var(--top-h) + var(--note-h) + 4px); } /* 알림 줄(ui/toast.css)은 위 막대·안내 띠 바로 아래 가운데 */
+:root:has(.app-notice) { --note-h: 44px; }
+.app > .app-notice { position: fixed; z-index: 55; top: var(--top-h); left: 16px; right: 8px; height: 36px; padding: 0 2px 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--rim); box-shadow: var(--shadow-chrome); font-size: var(--fs-ui); }
+.app > .app-notice.warn { border-color: color-mix(in srgb, var(--warn-ink) 24%, transparent); }
+.app.popout > .app-notice { top: calc(var(--gap-card) + 1px); left: 88px; right: calc(var(--gap-card) + 1px); } /* 별도 창: 위 막대가 없어 맨 위, 신호등 오른쪽 */
+.app.popout { padding-top: calc(var(--gap-card) + 1px + var(--note-h)); }
+.app.popout::after { top: calc(var(--gap-card) + var(--note-h)); }
+:root:has(.page.settings) .app > .app-notice { top: 12px; left: 96px; right: 12px; } /* 설정 화면(위 막대 없음): 맨 위, 신호등 오른쪽. 본문은 그만큼 내려가요(settingsPage.css) */
 .topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 30; height: var(--top-h); box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 0 96px; }
 .topbar .glass { background: var(--glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); }
 .topbar .chrome { box-shadow: var(--shadow-chrome); }
@@ -63,7 +73,6 @@
 .alerts-turn { flex: none; display: flex; align-items: baseline; gap: 8px; padding: 0 16px 6px; font-size: var(--fs-meta); color: var(--sub); min-width: 0; }
 .alerts-turn b { font-weight: 600; color: var(--ink); white-space: nowrap; }
 .alerts-turn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.alerts-error { margin: 6px 12px 4px; font-size: var(--fs-meta); }
 .alerts-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 8px; scrollbar-width: thin; }
 
 /* ---------- 왼쪽 막대 ---------- */
@@ -475,7 +484,7 @@
    목록을 접어도 막대 칸 너비는 그대로(--rail-col)이고 겹칠 일이 없어요. 옆 칸 너비 계산은 칸을 직접 재서 쓰므로(App 의 deskPaneW, Home 의 자기 너비) 따로 맞출 값이 없어요. */
 html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 넣으므로 순서와 상관없이 그 값이 이겨요 */
 /* 목록 접기 단추: 목록이 열려 있으면 목록 머리 오른쪽 끝, 접혀 있으면 막대 바로 뒤(본문 카드 안 탭 줄 맨 앞). 둘 다 탭 줄 가운데 높이 */
-.list-toggle { top: calc(var(--top-h) + 5px); left: calc(var(--rail-col) + var(--side-w) - 40px); }
+.list-toggle { top: calc(var(--top-h) + var(--note-h) + 5px); left: calc(var(--rail-col) + var(--side-w) - 40px); }
 .app:not(:has(> .sidebar:not([data-list="closed"]), > .home-workarea:not([hidden]) .solo-body:not(.list-closed):not(.narrow) > .solo-list)) > .list-toggle { left: calc(var(--rail-col) + 10px); }
 .solo-body:is(.list-closed, .narrow) .session-desk-toolbar { padding-left: 42px; }
 @media (prefers-reduced-motion: reduce) { .list-toggle { transition: none; } }
@@ -541,12 +550,8 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 /* ---------- "(선택)" 표기 ---------- Field 라벨(.field > label: flex · gap 6px)과 같은 간격을 Field 밖 라벨(신고 창·AI 작업 창)에도 */
 .label-line { display: flex; align-items: center; gap: 6px; }
 
-/* ---------- 에이전트 카드의 연결 띠 ---------- 책상에 한 번, 탭 줄 바로 아래·칸들(캔버스) 위의 흐름 속(SessionDesk strip). 모양은 채팅 카드의 띠와 같은 .conn-strip(높이·글자·아이콘) */
-.session-desk > .conn-strip { position: static; flex: none; }
-
 /* ---------- 채팅 쪽 빈·뼈대 화면의 알림 띠(App chatStrips) ---------- 실제 채팅(Room)의 띠와 같은 자리: 머리 줄(52) 바로 아래, 카드 안 너비 */
 .chat-strips { display: flex; flex-direction: column; flex: none; }
-.chat-strips > .conn-strip { position: static; }
 .skel-host > .chat-strips { position: absolute; top: var(--head-h); left: 0; right: 0; z-index: 4; }
 
 /* ---------- 낮은 칸의 빈 상태 ---------- 에이전트 대화 목록(.ai-log, styles.css 에서 높이도 재는 size 컨테이너)은, 내용보다 낮으면 위가 잘리지 않게 위쪽부터 놓고 여백·아이콘을 줄여요 */
@@ -608,5 +613,4 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 /* ---------- 홈 보드·서비스 봇 화면의 창 전체 띠(U-017) ---------- 채팅·에이전트 책상이 숨는 화면이라 그 화면 맨 위 흐름 속 한 곳(연결 띠·끄기 대기 등) */
 .shell-strips { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 8px 6px 24px; }
 .svc-main > .shell-strips { padding: 8px 12px 0; }
-.shell-strips > .conn-strip { position: static; }
 .shell-strips > .approval-strip { margin: 0; max-width: 100%; align-self: stretch; }

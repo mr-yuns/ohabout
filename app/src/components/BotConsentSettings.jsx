@@ -3,6 +3,7 @@ import { BusyButton, ErrorLine, LoadingText, Modal } from '../ui.jsx';
 import { ConsentRooms, spaceLabel } from './BotConsent.jsx';
 import { workspaceConsentUi } from './WorkspaceConsentMac.jsx';
 import WorkspaceConsent, { ProviderPicker } from './WorkspaceConsent.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { splitConfirmTitle } from '../lib/confirmText.js';
 import { separateGrants, botGrant, providerName, hasGrant, readGrants } from '../lib/botConsent.js';
@@ -39,6 +40,9 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false 
     return () => { live = false; };
   }, [attempt]);
 
+  // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(error && !grants ? t('composer.consent.failed') : '', () => { setError(false); setAttempt((n) => n + 1); });
+
   const save = async (changes, batch = true) => {
     setBusy(true);
     setError(false);
@@ -65,7 +69,7 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false 
       <h3>{t('composer.consent.heading')}</h3>
       <p className="set-row-desc set-gdesc">{t('composer.consent.note')}</p>
     </>}
-    {error && <ErrorLine text={t('composer.consent.failed')} onRetry={() => { setError(false); setGrants(null); setAttempt(attempt + 1); }} />}
+    {error && (grants ? <ErrorLine text={t('composer.consent.failed')} onRetry={() => { setError(false); setGrants(null); setAttempt(attempt + 1); }} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
     {!grants && !error && <LoadingText />}
     {grants && <WorkspaceConsent ui={workspaceConsentUi} rooms={channels} spaces={spaces} roomId={room?.id} spaceId={room?.spaceId ?? spaceId}
       grants={grants} onChange={save} busy={busy} />}

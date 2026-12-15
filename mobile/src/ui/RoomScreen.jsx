@@ -25,7 +25,7 @@ import BotSetupSheet, { BotHeadChip } from './BotSetup.jsx';
 import RoomMessageSearch from './RoomMessageSearch.jsx';
 import { prefersReducedMotion } from './motion.js';
 import { messageActions } from '@app/lib/msgActions.js';
-import { Avatar, Busy, ConfirmSheet, Empty, ErrorLine, ErrorState, Header, Icon, IconButton, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
+import { Avatar, Busy, ConfirmSheet, Empty, Header, Icon, IconButton, LoadFailed, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, errorText, haptic, usePull, useScreenFail } from './parts.jsx';
 import { useRoomActions } from './RowActions.jsx';
 import { canArchiveRoom } from '@app/lib/roomExit.js';
 import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
@@ -235,7 +235,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     setProblem(accessProblem(dmKnown.current, tRef.current));
   }, [setHistory]);
 
-  // quiet: 당겨서 다시 읽기(U-095). 실패는 당기기 실패 줄이 말하고 보이던 글은 그대로 둬요 → 던져요.
+  // quiet: 당겨서 다시 읽기(U-095). 실패는 앱 맨 위 안내 띠가 말하고 보이던 글은 그대로 둬요 → 던져요.
   const load = useCallback(async (latest = false, position = null, quiet = false) => {
     const version = ++loadVersion.current;
     removedDuringLoad.current.clear();
@@ -826,6 +826,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     await load(latest, latest ? null : draft.position, true);
   }, [load, draft]);
   const pull = usePull(pullRoom, { edge: 'bottom' });
+  // 방을 못 읽으면(연결은 됨) 앱 맨 위 안내 띠에 까닭 + ↻(= 다시 읽기). 끊겨 있으면 끊김 띠가 알려요.
+  useScreenFail(active && problem && !offline ? problem : '', () => load());
   // 입력칸 위 상태 줄(@app/lib/statusLine.js, Mac Room StatusLine 과 같은 규칙): 봇끼리 대화 · 봇 답변 대기/준비 중을 " · " 로 이은 한 줄.
   // 봇 연결 대기(봇 주인이 꺼져 있음)는 오래 남는 안내라 글 아래 봇 줄(BotLines)에 그대로 둬요.
   // 지난 기록 창(hasNewer)에서도 모아요: 글 아래 봇 줄은 늘 진행 중 상태를 상태 줄에 맡기므로(Message liveInStatus), 여기서 빼면 아무 데도 안 보여요(Mac 과 같음).
@@ -950,9 +952,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       ) : null}
       <div className={`msg-area${pick ? ' picking' : ''}`}>
         <div className="scroll messages" ref={scroller} onScroll={onScroll} {...pull.bind}>
-          {/* 못 읽었을 때: 끊김 띠가 떠 있으면 띠가 다시 잇기를 맡아 가운데 [다시 시도]는 두지 않아요(U-102) */}
-          {problem && !snap ? <ErrorState text={problem} onRetry={offline ? null : () => load()} hint={t('mobile.parts.pullHint')} /> : null}
-          {problem && snap && !offline ? <ErrorLine text={problem} onRetry={() => load()} /> : null}
+          {/* 못 읽었을 때: 까닭과 ↻ 는 앱 맨 위 안내 띠 하나(끊겨 있으면 끊김 띠가 앞서요). 보일 글이 없으면 중립 빈 화면만 둬요. */}
+          {problem && !snap ? <LoadFailed /> : null}
           {!snap && !problem ? <Skeleton rows={7} kind="messages" label={t('mobile.room.loadingMsgs')} /> : null}
           {hasMore ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('chat.room.loadingOlder')} idle={t('mobile.room.pullOlder')} /></div> : null}
           {snap && !hasMore && !threadId && !rendered.length ? (

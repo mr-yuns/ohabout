@@ -68,7 +68,7 @@ export default function BotSetupSheet({ open, onClose, ...rest }) {
   const { t } = useT();
   const ai = rest.mine?.ai || 'none';
   const name = ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(ai) || ai;
-  // 시트를 아래로 당기면 켜진 Mac 에 플랫폼 상태·모델을 다시 물어요(↻ 단추 대신, U-119). 실패하면 시트 맨 위에 한 줄 + [다시 시도].
+  // 시트를 아래로 당기면 켜진 Mac 에 플랫폼 상태·모델을 다시 물어요(↻ 단추 대신, U-119). 실패하면 앱 맨 위 안내 띠 + ↻.
   const reload = useRef(null);
   return (
     <Sheet open={open} onClose={onClose} title={t('chat.room.botChip', { name })} onPull={() => reload.current?.()}>

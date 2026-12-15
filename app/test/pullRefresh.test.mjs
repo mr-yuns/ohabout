@@ -8,7 +8,7 @@ import { readKoSource } from './koSource.mjs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import {
-  PULL_IDLE_MS, PULL_WHEEL_AT, atPullEdge, attachPull, pickVisiblePulls, pullErrorText, pullRefresher, refreshVisible, registerPull, touchProgress, watchStale, wheelDelta, wheelPull,
+  PULL_IDLE_MS, PULL_WHEEL_AT, atPullEdge, attachPull, pickVisiblePulls, pullRefresher, refreshVisible, refreshVisibleJobs, registerPull, touchProgress, watchStale, wheelDelta, wheelPull,
 } from '../src/lib/usePullRefresh.js';
 
 const src = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -66,16 +66,11 @@ test('휠 거리: 줄 단위 마우스도 px 로 맞추고, 터치는 손가락�
   assert.equal(touchProgress(400), 1);
 });
 
-test('실패 문구: 까닭을 붙이고, 같은 말은 되풀이하지 않음', () => {
-  assert.equal(pullErrorText(new Error('연결이 끊겼어요.'), '신고 목록을 새로 읽지 못했어요.'), '신고 목록을 새로 읽지 못했어요. 연결이 끊겼어요.');
-  assert.equal(pullErrorText(null), '새로고침하지 못했어요.');
-});
-
 function harness(call, opts = {}) {
   const states = [];
   const errors = [];
   let t = 0;
-  const ctl = pullRefresher({ call, setState: (s) => states.push(s), setError: (e) => errors.push(e), now: () => t, minBusyMs: 0, doneMs: 0, ...opts });
+  const ctl = pullRefresher({ call, setState: (s) => states.push(s), onFail: (e) => errors.push(e), now: () => t, minBusyMs: 0, doneMs: 0, ...opts });
   return { ctl, states, errors, advance: (ms) => { t += ms; } };
 }
 
@@ -92,13 +87,13 @@ test('진행: 직접 당기면 busy → done → idle, 겹쳐 당겨도 한 번�
   assert.equal(await b, true);
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(h.states, ['busy', 'done', 'idle']);
-  assert.deepEqual(h.errors, ['']);
+  assert.deepEqual(h.errors, [false], '성공하면 안내 띠의 실패를 내림');
 });
 
-test('진행: 직접 당겨 실패하면 한 줄 알림, 조용히 읽다 실패하면 알리지 않음', async () => {
-  const h = harness(async () => { throw new Error('서버가 답하지 않아요.'); }, { failText: () => '차단 목록을 새로 읽지 못했어요.' });
+test('진행: 직접 당겨 실패하면 앱 맨 위 안내 띠에 올리고(화면 안 줄 없음), 조용히 읽다 실패하면 알리지 않음', async () => {
+  const h = harness(async () => { throw new Error('서버가 답하지 않아요.'); });
   assert.equal(await h.ctl.refresh(), false);
-  assert.deepEqual(h.errors, ['', '차단 목록을 새로 읽지 못했어요. 서버가 답하지 않아요.']);
+  assert.deepEqual(h.errors, [true]);
   const q = harness(async () => { throw new Error('x'); });
   assert.equal(await q.ctl.refresh({ silent: true }), false);
   assert.deepEqual(q.errors, []);
@@ -131,6 +126,21 @@ test('보이는 칸 등록부(⌘R·F5): 보이는 칸만 새로 읽고, 맨 위
   assert.deepEqual(calls, ['home']);
   off.forEach((f) => f());
   assert.equal(refreshVisible({ doc: null }), false, '빼면 다시 없음');
+});
+
+test('안내 띠 ↻(refreshVisibleJobs): 보이는 칸마다 당긴 것처럼 읽는 Promise, reveal 이면 칸을 맨 위로 올린 뒤 읽음', async () => {
+  const seen = [];
+  const box = (name, shown) => ({ visible: () => shown, refresh: async () => { seen.push(name); return true; }, reveal: () => seen.push(`reveal:${name}`) });
+  const off = [registerPull(box('list', true)), registerPull(box('hidden', false))];
+  const jobs = refreshVisibleJobs({ doc: null, reveal: true });
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(await Promise.all(jobs), [true]);
+  assert.deepEqual(seen, ['reveal:list', 'list'], '먼저 맨 위로 올려 당기는 표시가 보이게');
+  seen.length = 0;
+  await Promise.all(refreshVisibleJobs({ doc: null }));
+  assert.deepEqual(seen, ['list'], 'reveal 없이 부르면(⌘R) 자리는 그대로');
+  off.forEach((f) => f());
+  assert.deepEqual(refreshVisibleJobs({ doc: null }), []);
 });
 
 test('오래됨: 마지막으로 읽은 뒤 staleMs 가 지나야 오래된 것, markFresh 로 다시 셈', async () => {
@@ -303,7 +313,7 @@ async function bundle(entry, name) {
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
 
-test('표시: 쉴 때는 숨은 자리(읽기 프로그램에도 숨김), 읽는 중에는 상태 알림, 실패는 목록 위 한 줄', async () => {
+test('표시: 쉴 때는 숨은 자리(읽기 프로그램에도 숨김), 읽는 중에는 상태 알림, 실패 줄은 없음(안내 띠)', async () => {
   const { default: PullRefresh } = await bundle('../src/components/PullRefresh.jsx', 'pull.mjs');
   const draw = (pull) => renderToStaticMarkup(React.createElement(PullRefresh, { pull: { anchorRef: () => {}, state: 'idle', error: '', ...pull } }));
   const idle = draw({});
@@ -316,19 +326,15 @@ test('표시: 쉴 때는 숨은 자리(읽기 프로그램에도 숨김), 읽는
   assert.doesNotMatch(idle, /class="spin/);
   assert.match(draw({ state: 'busy' }), /<i class="spin icon-spin" aria-hidden="true"><svg/);
   assert.doesNotMatch(draw({ state: 'busy' }), /pull-refresh-icon/);
-  // U-002: 실패 줄은 ErrorLine(글 + [다시 시도]) 하나, 다시 시도는 같은 새로 읽기
-  let retried = 0;
-  const failed = draw({ error: '신고 목록을 새로 읽지 못했어요.', refresh: () => { retried += 1; } });
-  assert.match(failed, /<div class="error-text error-line pull-refresh-error" role="alert"><span>신고 목록을 새로 읽지 못했어요\.<\/span><button type="button" class="btn text sm">다시 시도<\/button><\/div>/);
-  assert.ok(failed.indexOf('pull-refresh-error') > failed.indexOf('data-state'), '맨 위 칸: 표시 아래(목록 바로 위)');
-  // 아래 끝 칸(대화): 표시는 bottom, 실패 줄은 표시 위(마지막 메시지 바로 아래)
-  const bottom = draw({ edge: 'bottom', error: '새로고침하지 못했어요.' });
+  // 2026-12-15: 실패는 화면 안 줄로 두지 않고 앱 맨 위 안내 띠 하나(lib/appNotice.js). 표시에는 실패 줄이 없어요.
+  assert.doesNotMatch(draw({ error: '신고 목록을 새로 읽지 못했어요.' }), /error|role="alert"|다시 시도/);
+  const bottom = draw({ edge: 'bottom' });
   assert.match(bottom, /class="pull-refresh bottom" data-state="idle"/);
-  assert.ok(bottom.indexOf('pull-refresh-error') < bottom.indexOf('data-state'));
   const { ErrorLine } = await bundle('../src/ui.jsx', 'ui.mjs');
   const { createElement: h } = React;
+  let retried = 0;
   const line = renderToStaticMarkup(h(ErrorLine, { text: '불러오지 못했어요.', onRetry: () => { retried += 1; } }));
-  assert.match(line, /^<div class="error-text error-line" role="alert"><span>불러오지 못했어요\.<\/span><button type="button" class="btn text sm">다시 시도<\/button><\/div>$/, 'U-010: 다시 시도 모양 하나');
+  assert.match(line, /^<div class="error-text error-line" role="alert"><span>불러오지 못했어요\.<\/span><button type="button" class="btn text sm">다시 시도<\/button><\/div>$/, 'U-010: (저장 실패 같은 동작 오류에 남은) 다시 시도 모양 하나');
   assert.doesNotMatch(renderToStaticMarkup(h(ErrorLine, { text: 'x' })), /<button/, '다시 할 수 없으면 글만');
   assert.equal(retried, 0);
 });
@@ -359,7 +365,8 @@ test('적용: 목록 새로 고침 단추를 없애고 위로 당겨서 새로 �
   const invite = src('dialogs/InviteLinkForm.jsx');
   assert.doesNotMatch(invite, /초대 링크 목록 새로고침|Icon\.Refresh/);
   assert.match(invite, /<Field label=\{t\('chat\.invite\.state'\)\}>\n\s*<PullRefresh pull=\{pull\} \/>/);
-  assert.match(invite, /onRetry=\{refresh\}/, '처음 읽기 실패의 [다시 시도]는 그대로');
+  assert.match(invite, /useScreenFail\(active && loadState === 'failed' \? t\('chat\.invite\.loadFail'\) : '', \(\) => refresh\(\)\)/, '처음 읽기 실패는 안내 띠, ↻ 는 같은 다시 읽기');
+  assert.doesNotMatch(invite, /onRetry=\{refresh\}/, '창 안의 [다시 시도] 없음');
   const blocks = src('components/UserBlocks.jsx');
   assert.match(blocks, /<PullRefresh pull=\{pull\} \/>/);
   assert.match(koSrc('components/UserBlocks.jsx'), /차단 상태 다시 확인/, '한 사람의 차단 상태 재확인(목록 아님)은 단추로 둠');

@@ -31,9 +31,6 @@
 /* 아래 끝 당기기(대화 칸): 목록 맨 끝에 붙고, 간격은 위쪽에서 빼요. */
 .pull-refresh.bottom { margin-bottom: 0; margin-top: calc(var(--pull-gap, 0px) * -1); }
 
-/* 실패 한 줄(ui.jsx ErrorLine + [다시 시도]): 목록 바로 위(아래 끝 칸은 바로 아래) */
-.pull-refresh-error { margin: 0 0 6px; font-size: var(--fs-meta); color: var(--danger-ink, var(--danger)); overflow-wrap: anywhere; }
-
 /* 움직임 줄이기: 자라고 줄어드는 움직임은 없애되, 새로 읽는 동안의 스피너는 계속 돌아요('일하는 중'이라는 정보라서요, loading.css). */
 @media (prefers-reduced-motion: reduce) {
   .pull-refresh, .pull-refresh-slot { transition: none; }

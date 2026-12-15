@@ -1,5 +1,5 @@
-// 폰 공용 부품(src/ui/parts.jsx): 당기기 실패 줄 + [다시 시도](U-001), 아래 끝 당기기, [다시 시도] 모양 하나(U-010),
-// 입력칸이 있는 화면의 알림 줄 자리(U-011).
+// 폰 공용 부품(src/ui/parts.jsx): 당기기 실패는 화면 안 줄 대신 앱 맨 위 안내 띠(@app/lib/appNotice.js, 2026-12-15 소유자 결정),
+// 아래 끝 당기기, 처음 못 불러온 화면은 중립 빈 화면 + 띠, 알림 줄(토스트)은 가운데 위 한 자리(@app/ui/toast.css).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,10 @@ const h = React.createElement;
 async function withParts(fn) {
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
-    return await fn(await server.ssrLoadModule('/src/ui/parts.jsx'));
+    const parts = await server.ssrLoadModule('/src/ui/parts.jsx');
+    const notice = await server.ssrLoadModule('@app/lib/appNotice.js'); // parts.jsx 와 같은 모듈(같은 띠 상태)
+    notice.resetFails();
+    return await fn(parts, notice);
   } finally {
     await server.close();
   }
@@ -38,74 +41,63 @@ async function mountProbe(t, render) {
 }
 const wait = (ms) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 
-test('당기기 실패: 던지면 한 줄 + [다시 시도](같은 새로 읽기), 성공하면 지움', async (t) => {
-  await withParts(async ({ usePull, PULL_MIN_MS }) => {
+test('당기기 실패: 화면 안 줄 없이 앱 맨 위 안내 띠에 올리고(↻ = 같은 새로 읽기), 성공하면 띠에서 내림', async (t) => {
+  await withParts(async ({ usePull, PULL_MIN_MS }, { currentFail, retryFails }) => {
     let seen = null;
     let fail = true;
     let calls = 0;
     const refresh = async () => { calls += 1; if (fail) throw new Error('연결이 끊겼어요.'); };
     function Probe() { seen = usePull(refresh); return null; }
     await mountProbe(t, () => h(Probe));
-    assert.equal(seen.error, '');
-    assert.equal(seen.failLine, null);
+    assert.equal(seen.error, undefined, '화면에 둘 실패 글이 없음');
+    assert.equal(seen.failLine, undefined);
+    assert.equal(currentFail(), null);
     await act(async () => { void seen.retry(); });
     await wait(PULL_MIN_MS + 50);
     assert.equal(calls, 1);
-    assert.equal(seen.error, '새로고침하지 못했어요.');
+    assert.deepEqual(currentFail(), { text: '', count: 1 }, "띠의 기본 글('새로고침하지 못했어요.')");
     const html = renderToStaticMarkup(h(React.Fragment, null, seen.indicator));
-    assert.match(html, /^<div class="pull"[\s\S]*<\/div><div class="inline-error error-line pull-fail" role="alert"><span>새로고침하지 못했어요\.<\/span><button type="button" class="btn text sm">다시 시도<\/button><\/div>/, '맨 위 칸: 표시 아래 한 줄');
+    assert.doesNotMatch(html, /pull-fail|role="alert"|다시 시도/, '표시 옆 실패 줄 없음');
     fail = false;
-    await act(async () => { void seen.retry(); });
+    await act(async () => { await retryFails(); });
     await wait(PULL_MIN_MS + 50);
-    assert.equal(seen.error, '', '성공하면 실패 줄을 지움');
-    assert.equal(seen.failLine, null);
+    assert.equal(calls, 2, '띠의 ↻ 는 같은 새로 읽기');
+    assert.equal(currentFail(), null, '성공하면 띠에서 내림');
   });
 });
 
-test('아래 끝 당기기(방·스레드·작업 대화): 맨 아래에서 위로 밀어 올릴 때만, 실패 줄은 표시 위', async (t) => {
-  await withParts(async ({ usePull, atPullEdge, PULL_MIN_MS }) => {
+test('아래 끝 당기기(방·스레드·작업 대화): 맨 아래에서 위로 밀어 올릴 때만, 표시는 아래', async (t) => {
+  await withParts(async ({ usePull, atPullEdge }) => {
     assert.equal(atPullEdge({ scrollTop: 400, clientHeight: 600, scrollHeight: 1000 }, 'bottom'), true);
     assert.equal(atPullEdge({ scrollTop: 0, clientHeight: 600, scrollHeight: 1000 }, 'bottom'), false);
     assert.equal(atPullEdge({ scrollTop: 0 }), true);
     let seen = null;
-    function Probe() { seen = usePull(async () => { throw new Error('x'); }, { edge: 'bottom' }); return null; }
+    function Probe() { seen = usePull(async () => {}, { edge: 'bottom' }); return null; }
     await mountProbe(t, () => h(Probe));
     assert.equal(seen.edge, 'bottom');
-    await act(async () => { void seen.retry(); });
-    await wait(PULL_MIN_MS + 50);
-    const html = renderToStaticMarkup(h(React.Fragment, null, seen.indicator));
-    assert.ok(html.indexOf('pull-fail') < html.indexOf('class="pull bottom'), html);
+    assert.match(renderToStaticMarkup(h(React.Fragment, null, seen.indicator)), /class="pull bottom/);
   });
 });
 
-test('[다시 시도] 모양 하나: 글 + 바로 오른쪽 작은 글자 단추(Mac ErrorLine 과 같은 단추), 다시 할 수 없으면 글만', async () => {
-  await withParts(async ({ ErrorLine, ErrorState }) => {
+test('처음 못 불러온 화면: 붉은 글 + [다시 시도] 대신 중립 빈 화면, 까닭과 ↻ 는 안내 띠(사라지면 내림)', async (t) => {
+  await withParts(async ({ ErrorLine, ErrorState, LoadFailed }, { currentFail, retryFails }) => {
+    // 저장 실패처럼 동작에 붙은 오류 줄은 그대로(다시 할 수 없으면 글만)
     assert.equal(renderToStaticMarkup(h(ErrorLine, { text: '불러오지 못했어요.', onRetry() {} })),
       '<div class="inline-error error-line" role="alert"><span>불러오지 못했어요.</span><button type="button" class="btn text sm">다시 시도</button></div>');
     assert.doesNotMatch(renderToStaticMarkup(h(ErrorLine, { text: 'x' })), /<button/);
-    // 비었을 때의 오류 화면은 [다시 시도] 아래 한 줄을 둘 수 있음(U-095 '아래로 당겨도 다시 시도해요.')
-    assert.match(renderToStaticMarkup(h(ErrorState, { text: 'x', onRetry() {}, hint: '아래로 당겨도 다시 시도해요.' })), /<p class="empty-text error-state-hint">아래로 당겨도 다시 시도해요\.<\/p>/);
+    const empty = renderToStaticMarkup(h(LoadFailed));
+    assert.doesNotMatch(empty, /role="alert"|<button|다시 시도/);
+    let retried = 0;
+    let drawn = '';
+    // 화면 없이 훅만 돌려요: ErrorState 가 그릴 것은 글로 바꿔 보고, 자리에는 아무것도 두지 않아요.
+    function Probe() { drawn = renderToStaticMarkup(ErrorState({ text: '채널을 불러오지 못했어요.', onRetry: () => { retried += 1; } })); return null; }
+    const root = await mountProbe(t, () => h(Probe));
+    assert.equal(drawn, empty, '중립 빈 화면(LoadFailed)과 같음');
+    assert.deepEqual(currentFail(), { text: '채널을 불러오지 못했어요.', count: 1 });
+    await act(async () => { await retryFails(); });
+    assert.equal(retried, 1);
+    await act(async () => root.render(null));
+    assert.equal(currentFail(), null, '화면이 사라지면 띠에서 내림');
   });
 });
 
-test('알림 줄 자리: 입력칸이 있는 화면은 머리줄 아래(top), 띄울 때 정할 수도 있고, 옛 꼴(ms, action)도 그대로', async (t) => {
-  await withParts(async ({ useToast, useToastPlace, toastPlace }) => {
-    assert.equal(toastPlace(), 'bottom');
-    let shown = null;
-    let place = true;
-    function Probe() { const [node, toast] = useToast(); useToastPlace('top', place); shown = { node, toast }; return null; }
-    const root = await mountProbe(t, () => h(Probe));
-    assert.equal(toastPlace(), 'top', '방 화면이 보이는 동안');
-    await act(async () => shown.toast('판정했어요.'));
-    assert.match(renderToStaticMarkup(shown.node), /^<div class="toast  top" role="status">/);
-    await act(async () => shown.toast('복사했어요.', 'info', { place: 'bottom' }));
-    assert.doesNotMatch(renderToStaticMarkup(shown.node), /class="toast[^"]* top"/, '띄울 때 정한 자리가 먼저');
-    let undone = 0;
-    await act(async () => shown.toast('보관했어요.', '', undefined, { label: '되돌리기', onClick: () => { undone += 1; } }));
-    assert.match(renderToStaticMarkup(shown.node), /<button type="button" class="toast-action">되돌리기<\/button>/, '옛 꼴(ms, action)');
-    assert.equal(undone, 0);
-    place = false;
-    await act(async () => root.render(h(Probe)));
-    assert.equal(toastPlace(), 'bottom', '화면이 가려지면 원래대로');
-  });
-});

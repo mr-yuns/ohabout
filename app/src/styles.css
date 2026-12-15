@@ -431,16 +431,9 @@ input[type="checkbox"], input[type="radio"] {
 .head-btn:hover { background: var(--hover); }
 .head-btn.on { background: var(--active); }
 .head-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 1px; }
-.conn-strip { position: absolute; top: var(--head-h); left: 0; right: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; background: var(--chip); color: var(--sub); font-size: var(--fs-meta); transition: background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft); }
-.conn-strip.long { background: var(--warn-bg); color: var(--warn-ink); } /* 15초 넘게 못 붙음: 까닭과 [지금 다시 연결](ConnStrip.jsx) */
-.main > .conn-strip { position: static; } /* 방에서는 머리 줄 바로 아래 흐름 속 한 줄(공지·진행 줄보다 위) */
-.main > .room-header ~ .conn-strip { margin-top: var(--head-h); } /* 머리글은 위에 겹쳐 떠 있어 그 아래로 내립니다 */
-.main > .room-header ~ .conn-strip ~ :is([class*="-strip"], .flow-bar, .notice-bar) { margin-top: 0; }
-.main > .room-header ~ .conn-strip ~ .thread { padding-top: 0; }
 
 /* ---------- 대화 ---------- */
 .thread { flex: 1; overflow-y: auto; padding-top: var(--head-h); scrollbar-gutter: stable both-edges; }
-.thread.offline { padding-top: 84px; } /* 끊김 띠(위에 겹쳐 뜸)가 첫 줄을 덮지 않게 */
 .thread-inner { max-width: calc(var(--col) + 48px); margin: 0 auto; padding: 16px var(--cmp-gutter) 10px; min-height: 100%; display: flex; flex-direction: column; }
 .thread-inner > .empty { padding-bottom: 80px; }
 .older { text-align: center; color: var(--sub); font-size: var(--fs-meta); padding: 4px 0 10px; }
@@ -705,9 +698,6 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .skel-composer { height: 86px; border-radius: var(--cmp-radius); border: 1px solid var(--line); background: var(--surface); }
 /* 열지 못한 채널(기억해 둔 화면 없음): 뼈대 가운데에 "연결되면 불러와요"와 [다시 시도]. 감싸는 칸이 .app 의 본문 자리(order 2)를 대신합니다. */
 .skel-host { order: 2; flex: 1; min-width: 0; display: flex; position: relative; }
-.skel-wait { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); padding: 10px 12px 10px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--sub); font-size: var(--fs-meta); box-shadow: var(--shadow-menu); }
-.skel-wait > span { min-width: 0; }
-.skel-wait .btn { flex: none; }
 /* 화면에는 보이지 않고 화면 읽기 프로그램만 읽는 글(늘 떠 있는 실시간 영역 등) */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -1052,7 +1042,6 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 알림 줄 뒤의 진행 줄·공지 줄은 이미 머리글 아래에 있으므로 더 내리지 않고, 대화·홈은 머리글 몫의 위 여백을 두지 않습니다. */
 .approval-strip ~ .flow-bar, .approval-strip ~ .notice-bar { margin-top: 0; }
 .approval-strip ~ .thread { padding-top: 0; }
-.approval-strip ~ .conn-strip { position: static; }
 .approval-strip + .approval-strip { margin-top: 0; } /* 알림 줄이 둘 이상이면(끄기 대기·업데이트 진행 등) 첫 줄만 머리글 아래로 내립니다 */
 .approval-strip svg { color: var(--accent); flex: none; }
 .approval-strip .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -1395,10 +1384,6 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .share-sources .input.sm { height: var(--h-sm); font-size: var(--fs-meta); padding: 0 8px; border-radius: var(--r-chip); }
 
 /* ---------- 3차 점검에서 더한 것 ---------- */
-/* 연결 안내 줄: 지금 다시 연결 */
-.conn-strip { height: auto; min-height: 28px; padding: 4px 12px; }
-.strip-btn { margin-left: 8px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); font-weight: 500; color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 14%, transparent); border: 0; } /* 상태 칩(누름) 모양 */
-.strip-btn:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
 
 /* 입력칸 보조 문구 */
 .composer-note { font-size: var(--fs-meta); color: var(--sub); margin-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -2047,7 +2032,6 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .callout.warn { background: var(--warn-bg, var(--chip)); color: var(--warn-ink); }
 
 /* 검토 뒤 고친 것: 묶인 안내, 좁은 창에서 옆 창이 입력칸을 가리지 않게 */
-.conn-strip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 한 줄(머리 줄 바로 아래 띠) */
 /* 옆 창(내 AI·방 정보)이 대화 위에 겹쳐 열릴 때(--ovl-w), 입력칸과 보내기 단추는 가려지지 않게 그만큼 줄입니다. */
 .composer-wrap { margin-right: clamp(0px, calc(100% - 420px), var(--ovl-w, 0px)); } /* 겹침 폭만큼 줄이되, 입력칸이 420px 아래로 줄지는 않게 */
 
@@ -2086,7 +2070,7 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 /* 문장마다 한 줄: 화면 글을 sentenceLines 로 나눈 줄바꿈(\n)을 그대로 보여 줍니다. */
 .hint, .error-text, .set-desc, .callout, .notice-text span, .notice.slim > span, .empty p, .modal-head p,
 .approval-reason, .approval-note, .decision-hint, .decision-wait, .section-empty, .side-empty, .menu-empty,
-.user-empty, .palette-more, .palette-empty, .conn-strip > span, .missed-strip > span, .ask-hint, .q-state > span,
+.user-empty, .palette-more, .palette-empty, .missed-strip > span, .ask-hint, .q-state > span,
 .share-head span, .ai-event > span, .resume-note, .set-row p, .auth-head p, .preview-empty span, .mini-label,
 .help-notes p, .guide-note, .menu-label,
 /* toast-body: 첫 줄에 무슨 일인지, 다음 줄에 할 일 */
@@ -2366,13 +2350,13 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 /* ---------- 글줄 다듬기 ---------- */
 /* 안내 글: 마지막 줄에 낱말 하나만 덩그러니 남지 않게 줄을 고르게 나눕니다. */
 .hint, .error-text, .set-desc, .callout, .notice-text span, .notice.slim > span, .empty p, .modal-head p, .approval-reason, .approval-note,
-.decision-hint, .decision-wait, .section-empty, .side-empty, .menu-empty, .user-empty, .palette-more, .palette-empty, .conn-strip > span,
+.decision-hint, .decision-wait, .section-empty, .side-empty, .menu-empty, .user-empty, .palette-more, .palette-empty,
 .missed-strip > span, .ask-hint, .q-state > span, .share-head span, .ai-event > span, .resume-note, .set-row p, .auth-head p, .preview-empty span,
 .help-notes p, .guide-note, .menu-label, .toast { text-wrap: pretty; }
 /* 제목: 두 줄이 되면 비슷한 길이로 */
 .empty h2, .auth-head h1, .notice-text b, .modal-head h1 { text-wrap: balance; }
 /* 단추·탭·칩 글자는 줄바꿈하지 않습니다. */
-.set-tab, .side-action > span, .head-btn, .tool-btn, .menu-done, .pw-toggle, .strip-btn, .stage-chip, .new-pill, .link-btn, .quiet-row, .pending-row > span { white-space: nowrap; }
+.set-tab, .side-action > span, .head-btn, .tool-btn, .menu-done, .pw-toggle, .stage-chip, .new-pill, .link-btn, .quiet-row, .pending-row > span { white-space: nowrap; }
 
 
 
@@ -2481,7 +2465,6 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .store-strip + .approval-strip { margin-top: 0; }
 .store-strip ~ .flow-bar, .store-strip ~ .notice-bar { margin-top: 0; }
 .store-strip ~ .thread { padding-top: 0; }
-.store-strip ~ .conn-strip { position: static; }
 
 /* 내 AI 오류 줄의 [자세히]: 실행부가 알려 준 까닭(stderr 끝) */
 .ai-err-detail { margin: 2px 0 0 22px; font-size: var(--fs-meta); color: var(--sub); }

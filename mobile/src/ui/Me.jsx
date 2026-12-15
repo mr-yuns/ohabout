@@ -2,7 +2,7 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, SheetAction, Skeleton, Spinner, Switch, errorText, haptic, putPhoto, usePull } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, Field, Header, HelpFold, Icon, NavRow, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, Spinner, Switch, errorText, haptic, putPhoto, usePull, useScreenFail } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
@@ -43,7 +43,7 @@ const pushShortText = (t, state) => (PUSH_SHORT_KEY[state] ? t(`mobile.me.pushSh
 const ISO_TONE = { ok: 'ok', stale: 'warn', failed: 'bad' };
 const ISOLATION_STATE_KEY = { ok: 'stateOk', stale: 'stateStale', failed: 'stateFailed', unknown: 'stateUnknown', missing: 'stateUnknown', checking: 'stateChecking' };
 
-// onPull: 서버에서 읽어 보여 주는 화면은 당겨서 새로 고침(실패하면 맨 위 한 줄 + [다시 시도], 보이던 값은 그대로). 입력 화면은 주지 않아요.
+// onPull: 서버에서 읽어 보여 주는 화면은 당겨서 새로 고침(실패하면 앱 맨 위 안내 띠 + ↻, 보이던 값은 그대로). 입력 화면은 주지 않아요.
 export function Page({ title, onBack, children, right, tab = false, onPull }) {
   const pull = usePull(onPull);
   const bind = onPull ? pull.bind : undefined;
@@ -203,7 +203,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       {supported ? (
         <Section title={t('settings.bot.cUsage')} footer={t('mobile.me.usageHint')}>
           {!usage ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.usageLoading')}</span></span></div>
-            : usage.error ? <NavRow title={usage.error} value={t('common.retry')} onClick={() => { setUsage(null); void load(); }} />
+            : usage.error ? <NotLoadedRow text={usage.error} onRetry={() => { setUsage(null); return load(); }} />
               : (
                 <>
                   <NavRow chevron={false} title={t('settings.bot.statCalls')} value={t('mobile.me.usageRange', { n7: usage.days7 || 0, n30: usage.days30 || 0 })} />
@@ -827,7 +827,7 @@ export function PushPage({ room, push, toast, onBack }) {
         <span>{pushStateText(t, state)}</span>
       </div>
       {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.pushAllow')}</Busy></div> : null}
-      {problem && !prefs ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); fetchPrefs().catch((e) => setProblem(errorText(e))); }}>{t('common.retry')}</button></p> : null}
+      {problem && !prefs ? <ErrorState text={problem} onRetry={() => { setProblem(''); return fetchPrefs().catch((e) => setProblem(errorText(e))); }} /> : null}
       {!prefs && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {prefs ? (
         <>
@@ -879,8 +879,8 @@ export function DevicesPage({ room, toast, onBack }) {
   };
   return (
     <Page title={t('mobile.me.devices')} onBack={onBack} onPull={fetchList}>
-      {/* 못 불러왔을 때 Mac(ErrorLine)처럼 다시 시도할 수 있게 */}
-      {problem && !list ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
+      {/* 못 불러왔을 때: 중립 빈 화면, 까닭과 ↻(= 다시 읽기)는 앱 맨 위 안내 띠 */}
+      {problem && !list ? <ErrorState text={problem} onRetry={() => { setProblem(''); return load(); }} /> : null}
       {!list && !problem ? <Skeleton rows={3} kind="devices" /> : null}
       {list ? (
         <Section title={t('account.devices.title')} footer={t('mobile.me.devEndedFooter')}>
@@ -920,7 +920,7 @@ export function RulesPage({ room, onBack }) {
 }
 
 // Mac 이 켜져 있는지는 설정 › Mac 연결과 같은 출처(켜진 Mac 목록, useMacs)로 봐요.
-// 목록에는 켜져 있는데 답이 없으면 '꺼져 있다'고 하지 않고 답이 없다고 알리고 [다시 시도]를 둬요(U-124 와 같은 말).
+// 목록에는 켜져 있는데 답이 없으면 '꺼져 있다'고 하지 않고 답이 없다고 앱 맨 위 안내 띠로 알리고 ↻ 로 다시 물어요(U-124 와 같은 말).
 function RulesLive({ remote, onBack }) {
   const { t } = useT();
   const { mac } = useMacs(remote);
@@ -943,13 +943,15 @@ function RulesLive({ remote, onBack }) {
 
 function RulesView({ onBack, on = false, rules = null, problem = null, onRetry, onPull }) {
   const { t } = useT();
+  // 다시 읽을 수 있는 실패는 앱 맨 위 안내 띠에 까닭 + ↻(= 다시 읽기), 칸에는 중립 한 줄. 옛 Mac 처럼 다시 읽어도 안 되는 까닭만 칸에 남겨요.
+  useScreenFail(on && problem?.retry && !rules ? problem.text : '', onRetry);
   const onOff = (v) => <span className="nav-value">{v ? t('settings.org.onShort') : t('settings.org.offShort')}</span>;
   const kv = (title, value) => <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{title}</span></span>{value}</div>;
   const n = (v, unit) => <span className="nav-value">{v == null ? '–' : t('mobile.me.rulesValue', { n: v, unit })}</span>;
   return (
     <Page title={t('settings.nav.rules')} onBack={onBack} onPull={onPull}>
       {!on ? <Section><p className="section-empty">{t('mobile.me.rulesNoMac')}</p></Section>
-        : problem && !rules ? <Section><ErrorLine className="section-empty" text={problem.text} onRetry={problem.retry ? onRetry : null} /></Section>
+        : problem && !rules ? <Section>{problem.retry ? <p className="section-empty">{t('mobile.parts.loadFailed')}</p> : <ErrorLine className="section-empty" text={problem.text} />}</Section>
           : !rules ? <Section><p className="section-empty"><Spinner small /> {t('common.loading')}</p></Section> : (
             <>
               <Section title={t('settings.rules.tasks')}>
@@ -1081,7 +1083,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
   const initial = (name) => String(name || '?').trim()[0] || '?';
   return (
     <Page title={t('settings.nav.org')} onBack={onBack} onPull={fetchOrg}>
-      {problem && !org ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
+      {problem && !org ? <ErrorState text={problem} onRetry={() => { setProblem(''); return load(); }} /> : null}
       {!org && !problem ? <Skeleton rows={2} kind="rows" /> : null}
       {org ? (
         <>

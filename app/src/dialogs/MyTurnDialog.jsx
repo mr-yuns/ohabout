@@ -123,7 +123,7 @@ function TurnRow({ item, onOpen }) {
 // local: 이 Mac 에만 있는 할 일(내 AI 가 기다리는 것, 시각이 된 다시 알림). lib/myTurn.js 의 localTurn 참고.
 export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, loading, error = '', onRetry, onRefresh = null, onClose, onOpen }) {
   const { t } = useT();
-  // 목록 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 다시 읽어요(U-013). 실패 줄은 당기기 표시가 그려요.
+  // 목록 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 다시 읽어요(U-013). 실패는 앱 맨 위 안내 띠가 알려요.
   const pull = usePullRefresh(onRefresh, { disabled: !onRefresh });
   const lists = turnLists(turn, flowChecks, rooms, null, local);
   const { mine, waiting, waitingLabel } = lists;

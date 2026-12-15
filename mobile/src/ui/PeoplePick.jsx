@@ -81,7 +81,7 @@ export function usePeople(room, spaceId, query = '') {
     room.api('GET', `/api/online${spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => setOnline(new Set((r.users || []).map((u) => u.id)))).catch(() => {});
   }, [room, spaceId]);
   useEffect(() => { setUsers(null); load(); }, [load]);
-  // 당겨서 다시 읽기(U-095): 보이던 목록은 그대로 두고 실패는 던져요(당기기 실패 줄)
+  // 당겨서 다시 읽기(U-095): 보이던 목록은 그대로 두고 실패는 던져요(앱 맨 위 안내 띠)
   const reload = useCallback(async () => {
     const r = await room.api('GET', `/api/users?q=&limit=${PEOPLE_LIST_MAX}${spaceId ? `&spaceId=${spaceId}` : ''}`);
     setUsers(r.users || []);
@@ -142,7 +142,7 @@ export function PickList({ people, query, onQuery, favorites, user, mode, picked
       <SearchField value={query} onChange={onQuery} placeholder={t('room.dlg.peoplePh')} autoFocus={mode === 'single'} />
       {/* 그룹 대화 만들기에서는 목록을 상자 안에서만 스크롤해, 아래의 대화 이름·진행 방식·역할이 멀리 밀려나지 않게 합니다(Mac 과 같은 순서). */}
       <div className={boxed ? 'pick-box' : undefined}>
-        {problem && !users ? <ErrorState text={problem} onRetry={load} hint={t('mobile.parts.pullHint')} /> : null}
+        {problem && !users ? <ErrorState text={problem} onRetry={load} /> : null}
         {!users && !problem ? <Skeleton rows={7} /> : null}
         {users && !favRows.length && !others.length ? (
           lookupPending ? <p className="hint loading-line" role="status"><LoadingLine active text={t('mobile.people.findingEmail')} /></p>

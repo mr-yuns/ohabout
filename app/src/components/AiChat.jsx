@@ -1197,7 +1197,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const restoring = useRef(null);
   const follow = useScrollFollow(list, [scopeKey]);
   // 대화 칸 당기기·⌘R(onRefresh 를 준 곳만, 지금은 에이전트 작업): 부른 쪽이 상태·기록을 다시 읽고, 여기서는 모델·사용량을 다시 읽어요(AiMeter reload).
-  // 실패하면 목록 끝에 한 줄 + [다시 시도](PullRefresh), 보이는 기록은 그대로예요.
+  // 실패하면 앱 맨 위 안내 띠(↻)로 알리고, 보이는 기록은 그대로예요.
   const [meterReload, setMeterReload] = useState(0);
   const pull = usePullRefresh(async () => { await onRefresh?.(); setMeterReload((n) => n + 1); }, { scrollRef: list, edge: 'bottom', disabled: !onRefresh });
   useLayoutEffect(() => {

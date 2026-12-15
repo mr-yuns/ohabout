@@ -46,11 +46,12 @@ test('PX-005 설정 › 연결은 설정 공통 묶음(Section) 안 줄', () => 
   assert.match(read('src/ui/serviceBots.css'), /\.section-body > \.svc-conn-row-m \{[^}]*border-radius: 0; background: transparent;/);
 });
 
-test('B-004·PR-08 보관한 채널: 미리 받아 0개면 줄을 숨기고, 실패하면 안내 + [다시 시도]', () => {
+test('B-004·PR-08 보관한 채널: 미리 받아 0개면 줄을 숨기고, 실패하면 중립 한 줄 + 안내 띠', () => {
   const src = read('src/ui/Chats.jsx');
   assert.match(src, /\.then\(\(r\) => setArchived\(r\.rooms \|\| \[\]\), \(\) => setArchived\('failed'\)\)/);
   assert.match(src, /joined\.length && \(archived === 'failed' \|\| archivedShown\?\.length\)/);
-  assert.match(src, /<ErrorLine className="sec-empty" text=\{t\('mobile\.chats\.archivedFailed'\)\} onRetry=\{loadArchived\} \/>/);
+  assert.match(src, /useScreenFail\(archivedOpen && archived === 'failed' \? t\('mobile\.chats\.archivedFailed'\) : '', loadArchived\);/, '실패는 앱 맨 위 안내 띠(↻ = 다시 받기)');
+  assert.match(src, /\{archivedOpen && archived === 'failed' \? <p className="sec-empty">\{t\('misc\.notice\.notLoaded'\)\}<\/p> : null\}/);
   assert.doesNotMatch(src, /catch\(\(\) => setArchived\(\[\]\)\)/, '실패를 빈 목록으로 삼키지 않음');
 });
 
@@ -68,7 +69,7 @@ test('B-005·B-006·B-007 저장 계정 빼기는 묻고, 작업 공간 알림·
 
 test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로 넓힘)', () => {
   const all = css();
-  for (const sel of ['.chat-chip', '.picked-chip', '.rep-retry', '.mfull-mode', '.who-btn', '.ws-chip', '.toast-action', '.svc-sec-act', '.inline-error .link-btn', '.activity-state .link-btn', '.ap-more', '.game-fair']) {
+  for (const sel of ['.chat-chip', '.picked-chip', '.mfull-mode', '.who-btn', '.ws-chip', '.toast-action', '.svc-sec-act', '.inline-error .link-btn', '.ap-more', '.game-fair']) {
     assert.ok(all.includes(`${sel},`) || all.includes(`${sel})`), sel);
   }
   assert.match(all, /width: max\(100%, 44px\); height: max\(100%, 44px\)/);
@@ -215,10 +216,11 @@ test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인
   assert.doesNotMatch(me, /title=\{t\('nav\.rail\.approvals'\)\}/);
   assert.match(me, /badge=\{org\?\.me\?\.orgAdmin \? orgWaiting : 0\} onClick=\{\(\) => onGo\('org', orgWaiting \? \{ focus: 'pending' \} : undefined\)\}/);
   assert.match(me, /export function RulesPage\(/);
-  // Mac 켜짐은 설정 › Mac 연결과 같은 출처(useMacs), 목록엔 켜져 있는데 답이 없으면 ErrorLine + [다시 시도](점검 P59)
+  // Mac 켜짐은 설정 › Mac 연결과 같은 출처(useMacs), 목록엔 켜져 있는데 답이 없으면 안내 띠 + ↻(점검 P59, 2026-12-15 화면 안 [다시 시도] 대신)
   assert.match(me, /function RulesLive\(\{ remote, onBack \}\) \{\n  const \{ t \} = useT\(\);\n  const \{ mac \} = useMacs\(remote\);/);
   assert.match(me, /e\?\.code === 'offline' \|\| e\?\.code === 'timeout' \? \{ text: t\('mobile\.me\.rulesMacNoAnswer'\), retry: true \}/);
-  assert.match(me, /<ErrorLine className="section-empty" text=\{problem\.text\} onRetry=\{problem\.retry \? onRetry : null\} \/>/);
+  assert.match(me, /useScreenFail\(on && problem\?\.retry && !rules \? problem\.text : '', onRetry\);/);
+  assert.match(me, /problem\.retry \? <p className="section-empty">\{t\('mobile\.parts\.loadFailed'\)\}<\/p> : <ErrorLine className="section-empty" text=\{problem\.text\} \/>/, '다시 할 수 없는 까닭(옛 Mac 등)은 글만');
   assert.match(me, /<Section className="org-pending"/);
   assert.match(read('src/ui/routes.jsx'), /'settings\.rules': \(p, c\) => <RulesPage room=\{c\.room\} onBack=\{c\.back\} \/>/);
   assert.match(read('src/bridge/remote.js'), /rules\(\) \{\n    return this\.request\('rules'\);/);

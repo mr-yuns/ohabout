@@ -1,5 +1,5 @@
 import React from 'react';
-import { ErrorLine, Icon, IconButton, LoadingText } from '../ui.jsx';
+import { Icon, IconButton, LoadingText } from '../ui.jsx';
 import { shortWhen } from '../lib/format.js';
 import { agentSubject, sessionName } from '../lib/soloList.js';
 import { turnKey } from '../lib/myTurn.js';
@@ -11,6 +11,7 @@ import { failureText } from '../lib/failure.js';
 import { threadPreview } from '../lib/unreadThreads.js';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 
 // 알림 목록의 한 줄: 아이콘 타일 · 굵은 제목 · 작은 둘째 줄(어디 · 언제), 새것이면 오른쪽 점(시안 nav.noti.b).
 function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false, onOpen, extra = null }) {
@@ -47,13 +48,15 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
   // 스레드는 새 답글이 있는 것만(방 서버가 그런 것만 줌, 읽으면 빠짐, 다른 기기에서 읽은 것도 같은 서버 기록이라 함께 빠짐)
   const threadRows = threads.items || [];
   const loading = (!unreadOnly && turnLoading) || threads.items === null; // 안 읽은 것만 볼 때 내 차례는 숨기니 그것을 읽는 중이어도 기다림 글을 보이지 않아요
-  const empty = !loading && !turnRows.length && !svcRows.length && !extRows.length && !threadRows.length && !agents.length && !turnError && !threads.error;
+  const nothing = !loading && !turnRows.length && !svcRows.length && !extRows.length && !threadRows.length && !agents.length;
+  const empty = nothing && !turnError && !threads.error;
+  // 읽기 실패(U-016)는 목록 안에 붉은 줄 + [다시 시도]로 두지 않고 앱 맨 위 안내 띠 한 곳에(↻ = 다시 읽기). 보이던 줄은 그대로 둬요.
+  useScreenFail(turnError, onTurnRetry);
+  useScreenFail(threads.error ? failureText(t, threads.error) : '', threads.retry);
   return (
     <>
       {onRefresh && <PullRefresh pull={pull} />}
-      {/* 읽기 실패 줄은 목록 맨 위 한 곳(U-016, U-002 모양): 내 차례·스레드 중 못 읽은 것과 [다시 시도]. 보이던 줄은 그대로 둬요. */}
-      {turnError && <ErrorLine className="alerts-error" text={turnError} onRetry={onTurnRetry} />}
-      {threads.error && <ErrorLine className="alerts-error" text={failureText(t, threads.error)} onRetry={threads.retry} />}
+      {nothing && !empty && <div className="side-empty side-first">{t('misc.notice.notLoaded')}</div>}
       {loading && <div className="side-empty side-first" role="status"><LoadingText /></div>}
       {empty && (
         <div className="side-empty side-first alert-empty">
@@ -62,7 +65,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
           <small>{t('alerts.list.emptyHint')}</small>
         </div>
       )}
-      {!loading && !empty && (
+      {!nothing && !loading && (
         <>
           {turnRows.length + svcRows.length + extRows.length > 0 && <div className="side-label">{t('chat.turn.title')}{turnCount && <span className="side-label-n">{turnRows.length + svcRows.length + extRows.length}</span>}</div>}
           {svcRows.map(({ a, row }) => <AlertRow key={row.key} icon="ServiceBot" tone="warn" title={row.title} sub={row.sub} fresh onOpen={() => onSvcAsk?.(a)} />)}

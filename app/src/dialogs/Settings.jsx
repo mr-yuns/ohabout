@@ -47,6 +47,7 @@ import { externalLinkProps } from '../lib/externalLink.js';
 import { failReason } from '../lib/updateProgress.js';
 import LeftoverWorkspaces from '../components/LeftoverWorkspaces.jsx';
 import DeleteAccount from './AccountDelete.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 
 const TONES = [0, 1, 2, 3, 4, 5]; // 아바타 색(styles.css 의 tone-0 … tone-5)
 
@@ -93,8 +94,10 @@ function DevicesGroup({ onToast, refreshRef = null }) {
   const load = () => fetchList().catch((e) => setLoadError(e.message || t('account.devices.loadError')));
   if (refreshRef) refreshRef.current = fetchList;
   useEffect(() => { load(); }, [t]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(loadError && !list ? loadError : '', () => { setLoadError(''); return load(); });
   if (!list && !loadError) return null;
-  if (loadError && !list) return (<><h3>{t('account.devices.title')}</h3><ErrorLine text={loadError} onRetry={() => { setLoadError(''); load(); }} /></>);
+  if (loadError && !list) return (<><h3>{t('account.devices.title')}</h3><p className="hint">{t('misc.notice.notLoaded')}</p></>);
   if (!list.length) return null;
   const sub = (d) => t('account.devices.sub', { mobile: d.client === 'mobile', current: !!d.current, last: d.current ? '' : whenText(d.lastSeen), push: !!d.push });
   return (
@@ -1395,7 +1398,9 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
   const [auditAll, setAuditAll] = useState(false);
   const loadAudit = () => window.room.api('GET', '/api/admin/audit?limit=100').then((r) => setAudit(r.entries)).catch(() => {});
   const load = () => { loadAudit(); return window.room.api('GET', '/api/admin/users').then((r) => setUsers(r.users)).catch((e) => setError(e.message)); };
-  // 위로 당겨 새로 고침(앱 공통): 사용자 목록과 감사 기록을 다시 읽습니다. 실패는 목록 위 한 줄로.
+  // 처음 목록을 못 불러왔으면 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(!users && error ? error : '', () => { setError(''); window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch(() => {}); return load(); });
+  // 위로 당겨 새로 고침(앱 공통): 사용자 목록과 감사 기록을 다시 읽습니다. 실패는 앱 맨 위 안내 띠로.
   const pull = usePullRefresh(async () => {
     const [r] = await Promise.all([window.room.api('GET', '/api/admin/users'), loadAudit()]);
     setUsers(r.users);
@@ -1552,7 +1557,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
           {temp.expiresAt && <p className="hint">{t('settings.users.tempUntil', { when: whenText(temp.expiresAt) })}</p>}
         </Modal>
       )}
-      {error && <ErrorLine text={error} onRetry={!users ? () => { setError(''); window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch(() => {}); load(); } : undefined} />}
+      {error && (users ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
       {!users && !error && <p className="hint"><LoadingText /></p>}
       {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.all) await approveAll(ask.all); else if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
       {groups.filter((g) => g.list.length).map((g) => (
@@ -1718,7 +1723,8 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast, a
   };
   // 창을 열어 둔 사이에 새 신청이 오면(대기 수가 바뀌면) 다시 읽습니다.
   useEffect(() => { load(); }, [admin, orgPending]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 위로 당겨 새로 고침(앱 공통): 회사 정보와 가입 대기 목록을 다시 읽습니다. 실패는 목록 위 한 줄로.
+  useScreenFail(admin && !list && error ? error : '', load); // 처음 목록을 못 불러옴: 앱 맨 위 안내 띠(↻)
+  // 위로 당겨 새로 고침(앱 공통): 회사 정보와 가입 대기 목록을 다시 읽습니다. 실패는 앱 맨 위 안내 띠로.
   const pull = usePullRefresh(async () => {
     await onOrgRefresh?.();
     if (!admin) return;
@@ -1810,7 +1816,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast, a
       {admin && (
         <div className="user-group">
           <div className="mini-label set-title">{t('settings.org.pending')}{list?.length > 0 && <span>{list.length}</span>}</div>
-          {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
+          {error && (list ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
           {!list && !error && <p className="list-empty"><LoadingText /></p>}
           {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
           {appPending > 0 && onOpenUsers && <p className="hint"><button type="button" className="link-btn" onClick={onOpenUsers}>{t('settings.org.appPendingLink', { n: appPending })}</button></p>}
@@ -2083,6 +2089,7 @@ function OrgSpaces({ onToast, onNewSpace }) {
   const [error, setError] = useState('');
   const [ask, setAsk] = useState(null); // 삭제 확인 { sp }
   const load = () => window.room.api('GET', '/api/org/spaces').then((r) => { setList(Array.isArray(r?.spaces) ? r.spaces : []); setError(''); }).catch((e) => setError(e.message));
+  useScreenFail(!list && error ? error : '', load); // 처음 목록을 못 불러옴: 앱 맨 위 안내 띠(↻)
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function act(sp, kind) {
     setError('');
@@ -2098,7 +2105,7 @@ function OrgSpaces({ onToast, onNewSpace }) {
     <div className="user-group">
       <div className="mini-label set-title">{t('settings.org.spaces')}{list?.length > 0 && <span>{list.length}</span>}</div>
       <p className="hint">{t('settings.org.spacesDesc')}</p>
-      {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
+      {error && (list ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
       {!list && !error && <p className="list-empty"><LoadingText /></p>}
       {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noSpaces')}>{onNewSpace ? null : t('settings.org.noSpacesHint')}</EmptyState>}
       {onNewSpace && <p className="hint"><button type="button" className="link-btn" onClick={onNewSpace}><Icon.Plus size={14} />{t('nav.space.create')}</button></p>}

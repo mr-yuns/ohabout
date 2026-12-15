@@ -7,9 +7,6 @@ export default {
     updateNow: '지금 업데이트',
   },
   conn: {
-    reconnecting: '다시 연결하는 중',
-    checking: '연결 확인하는 중',
-    reconnect: '지금 다시 연결',
     needed: '연결되면 할 수 있어요.',
   },
   find: {
@@ -108,7 +105,6 @@ export default {
     askUnblock: '{name} 님의 차단을 해제할까요?',
     askBlock: '{name} 님을 차단할까요?\n서로 다이렉트 메시지를 주고받을 수 없어요.\n채널에서는 이 사람의 글과 알림을 숨겨요.',
     recheck: '차단 상태 다시 확인',
-    pullFail: '새로고침하지 못했어요.',
     aria: '차단한 사용자',
     reload: '다시 시도',
     empty: '차단한 사용자가 없어요',
@@ -225,6 +221,8 @@ export default {
     editExpired: '보낸 지 5분이 지나 수정할 수 없어요.',
   },
   notice: {
+    refresh: '새로고침',
+    notLoaded: '아직 불러오지 못했어요.',
     pinnedBy: '{author} · {name} 님이 올림',
   },
   outbox: {
@@ -338,7 +336,6 @@ export default {
   prompt: {
     sendFail: '답을 보내지 못했어요. 다시 시도해 주세요.',
   },
-  pullFail: '새로고침하지 못했어요.',
   drag: {
     left: '왼쪽에 놓기',
     right: '오른쪽에 놓기',

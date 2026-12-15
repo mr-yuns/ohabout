@@ -173,8 +173,13 @@ textarea { resize: none; }
 .icon-dot { position: absolute; top: .55rem; right: .55rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--rim-solid); } /* 회색 점 = 새 글만 있음(빨간 숫자는 .icon-badge) */
 
 /* 오래 붙지 못할 때만 보이는 차분한 띠(connNotice.js). 더 길어지면(.long) 주의 색으로 바꿉니다. 나타날 때는 천천히 번집니다. */
-.conn-strip { flex: none; display: flex; align-items: center; gap: 8px; min-height: 2rem; padding: 4px calc(var(--gut) + var(--right)) 4px calc(var(--gut) + var(--left)); background: var(--chip); color: var(--sub); font-size: var(--fs-md); animation: fade .3s ease both; }
-.conn-strip.long { background: var(--warn-bg); color: var(--warn-ink); }
+/* 앱 맨 위 안내 띠(@app/components/AppNotice.jsx, 겉모양 @app/ui/appNotice.css): 상태 표시줄 바로 아래 화면 폭 한 줄 + 오른쪽 ↻.
+   띠가 상태 표시줄 자리(--top)를 맡고, 아래 화면들은 그 자리를 비우지 않아도 되게 --top 을 0 으로 받아요. 시트(30) 위, 알림 줄(45) 아래. */
+:root { --note-h: 0px; }
+:root:has(.app > .app-notice) { --note-h: 40px; }
+.app > .app-notice { position: relative; z-index: 40; flex: none; min-height: calc(40px + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-md); }
+.app > .app-notice .app-notice-refresh { width: var(--tap); height: 40px; }
+.app:has(> .app-notice) > .nav { --top: 0px; }
 
 /* ---------- 단추: Mac(app/src/styles.css .btn)과 같은 부품 하나.
    3단계: 주(.primary) · 보조(.btn, 흰 바탕 + 옅은 테두리 + 옅은 그림자) · 글자(.text). 위험은 .danger(옅은 빨강)·.danger-solid(지우기 확정).
@@ -319,9 +324,6 @@ textarea { resize: none; }
 .inline-error .link-btn { min-height: 0; padding: 0; }
 /* [다시 시도] 모양 하나(parts.jsx ErrorLine, Mac ui.jsx ErrorLine 과 같음): 실패 글 + 바로 오른쪽 작은 글자 단추 */
 .error-line .btn.text.sm { flex: none; padding-inline: var(--sp-2); color: var(--accent-ink); font-weight: 600; }
-/* 당기기 실패 줄(usePull): 칸 맨 위(아래 끝 칸은 맨 끝). 보이던 목록은 그대로 두고 한 줄만 더해요. */
-.pull-fail { margin-block: var(--sp-2); }
-.error-state-hint { margin-top: var(--sp-2); }
 .activity-preview { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); margin-block: var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); overflow-wrap: anywhere; }
 /* 말풍선 안에서는 상자를 겹치지 않고 위 가는 선으로만 나눕니다(원칙 1장: 카드 안에 카드를 두지 않음) */
 .activity-preview ul { margin: 0; padding-inline-start: 16px; }
@@ -765,9 +767,6 @@ html.kb-fit .composer { padding-bottom: 8px; }
 
 /* 홈 대화 목록·새 대화 */
 .section-empty { margin: 0; padding: 16px 16px; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); } /* 설정·묶음 안 빈 상태는 이 한 줄 모양 하나(점검 PX-013) */
-.activity-state { display: flex; align-items: center; gap: 8px; margin: 1rem var(--gut) 0; padding: 12px 16px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); color: var(--sub); font-size: var(--fs-md); box-shadow: none; }
-.activity-state.error { color: var(--danger-ink); background: var(--danger-bg); box-shadow: none; }
-.activity-state .link-btn { min-height: 0; padding: 0; color: inherit; font-size: inherit; font-weight: 600; }
 .activity-work-list { display: flex; flex-direction: column; }
 .activity-work { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--surface); }
 .activity-work-open { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
@@ -1528,10 +1527,10 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 /* ---------- 누르는 칸 44pt(점검 PX-012, 단추 B-008~B-022)
    보이는 크기는 그대로 두고, 작은 단추는 가운데를 맞춘 투명한 ::after 로 누르는 칸만 44×44 이상으로 넓혀요.
    ::after 를 이미 다른 데 쓰는 부품은 넣지 않아요(이 목록에 넣기 전에 확인). */
-:is(.chat-chip, .picked-chip, .rep-open, .rep-retry, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
-  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .activity-state .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go) { position: relative; }
-:is(.chat-chip, .picked-chip, .rep-open, .rep-retry, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
-  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .activity-state .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go)::after {
+:is(.chat-chip, .picked-chip, .rep-open, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go) { position: relative; }
+:is(.chat-chip, .picked-chip, .rep-open, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go)::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
 .up-tile .up-x::after { inset: auto; }

@@ -12,6 +12,7 @@ import { externalLinkProps, linkParts } from '../lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from './MemoConflict.jsx';
 import { memoRows } from '../lib/memoRows.js';
 import { useMemoList } from '../lib/useMemoList.js';
+import { useScreenFail } from '../lib/appNotice.js';
 import { MEMO_MAX } from '../../core/memos.mjs';
 import { useT } from '../lib/i18n.jsx';
 
@@ -129,6 +130,7 @@ export default function HomeMemo({ onToast, switchingAccount = false, offline = 
   const now = Date.now(); // 그릴 때마다 지금 시각으로("3시간 전"이 시계에 맞게)
   const list = memos.list || [];
   const shown = memoRows(list, editing, all ? Infinity : MEMO_SHOWN);
+  useScreenFail(memos.error && !shown.length ? memos.error : '', memos.reload); // 메모를 못 받으면 앱 맨 위 안내 띠에 까닭 + ↻
   const setBase = (id, base) => setEditing((current) => {
     const next = new Map(current);
     if (base) next.set(id, base);
@@ -150,7 +152,7 @@ export default function HomeMemo({ onToast, switchingAccount = false, offline = 
           {(text.trim() || saving) && <button type="button" className="btn primary memo-save" disabled={saving} aria-disabled={offline || undefined} title={offline ? t('misc.conn.needed') : undefined} onClick={offline ? undefined : add}>{t('common.save')}</button>}
         </div>
         {memos.list === null ? <div className="memo-empty" role="status"><LoadingText /></div>
-          : memos.error && !shown.length ? <div className="memo-empty" role="alert">{memos.error} <button type="button" className="link-btn" onClick={memos.reload}>{t('common.retry')}</button></div>
+          : memos.error && !shown.length ? <div className="memo-empty">{t('misc.notice.notLoaded')}</div>
             : !shown.length ? <div className="memo-empty">{t('home.memo.empty')}</div>
               : (
                 <div className={`memo-list${all ? ' all' : ''}`}>

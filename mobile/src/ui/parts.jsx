@@ -13,6 +13,8 @@ import { fieldWatch } from '@app/lib/modal.js';
 import { busyState } from '@app/lib/busy.js';
 import { useShownWhile } from '@app/lib/loadPhase.js';
 import { confirmAction } from '@app/lib/confirmText.js';
+import { clearFail, reportFail, useScreenFail } from '@app/lib/appNotice.js';
+import { registerPull, scrollParentOf } from '@app/lib/usePullRefresh.js';
 
 // 유리 공용 부품(Mac 과 같은 파일 @app/ui/glass.jsx · glass.css, 2026-12 글라스 개편). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
 // 폰의 Badge(무채색·강조 개수)와 이름이 겹치지 않게 빨간 숫자는 CountBadge, 회색 점은 NewDot 이에요.
@@ -342,24 +344,34 @@ export function Empty({ icon = 'Chat', title, children, desc, action, primary, s
   );
 }
 
-// 오류 화면(보일 것이 하나도 없을 때만): 제목 + 까닭 + [다시 시도]. hint: 단추 아래 한 줄(예: mobile.parts.pullHint '아래로 당겨도 다시 시도해요.').
-// 목록이 이미 보이는 칸의 실패는 이 화면 대신 ErrorLine 한 줄(당기기 실패는 usePull 이 저절로 그림)이에요.
-export function ErrorState({ text, onRetry, hint }) {
+// 불러오지 못한 화면(보일 것이 하나도 없을 때만): 중립 빈 화면(아이콘 + '불러오지 못했어요')만 둬요. 붉은 글·[다시 시도]는 두지 않고,
+// 까닭(text)과 ↻(= onRetry)는 앱 맨 위 안내 띠 하나로 알려요(@app/lib/appNotice.js, 2026-12-15 소유자 결정). 아래로 당겨도 다시 읽어요.
+export function ErrorState({ text, onRetry }) {
+  useScreenFail(text || true, onRetry);
+  return <LoadFailed />;
+}
+/** ErrorState 의 중립 빈 화면만(띠에 알리는 일은 화면이 useScreenFail 로 따로 할 때). */
+export function LoadFailed() {
   const { t } = useT();
   return (
-    <div className="empty error-state" role="alert">
-      <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={32} /></span>
+    <div className="empty error-state">
+      <span className="empty-icon" aria-hidden="true"><Icon.Info size={32} /></span>
       <h2 className="empty-title">{t('mobile.parts.loadFailed')}</h2>
-      <p className="empty-text">{text}</p>
-      {onRetry ? <button type="button" className="btn sm" onClick={onRetry}><Icon.Refresh size={16} /> {t('common.retry')}</button> : null}
-      {hint ? <p className="empty-text error-state-hint">{hint}</p> : null}
     </div>
   );
 }
+/** 목록 묶음 안의 중립 한 줄 '아직 불러오지 못했어요.'(설정 줄 모양). 까닭(text)과 ↻(= onRetry)는 앱 맨 위 안내 띠로 알려요. */
+export function NotLoadedRow({ text, onRetry }) {
+  const { t } = useT();
+  useScreenFail(text || true, onRetry);
+  return <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('misc.notice.notLoaded')}</span></span></div>;
+}
+export { useScreenFail };
 
 /**
  * [다시 시도] 의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 작은 글자 단추 [다시 시도](btn text sm).
- * 당기기 실패 줄(usePull), 시트·칸 안의 읽기·저장 실패에 씁니다. 링크 단추(.link-btn)·큰 단추로 다시 시도를 따로 만들지 않아요.
+ * 시트·칸 안에서 사람이 한 일(저장·보내기 등)의 실패에 씁니다. 목록·화면을 읽지 못한 것은 여기 대신 앱 맨 위 안내 띠(useScreenFail·usePull)로 알려요.
+ * 링크 단추(.link-btn)·큰 단추로 다시 시도를 따로 만들지 않아요.
  * onRetry 가 없으면 글만. retryLabel: 단추 이름을 바꿔야 할 때만(기본 '다시 시도').
  */
 export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
@@ -750,10 +762,11 @@ export function atPullEdge(el, edge = 'top') {
  * 목록을 맨 위에서 아래로 당기면 onRefresh 를 부릅니다. 돌려주는 bind 를 스크롤 칸에, indicator 를 그 칸 맨 위에 둡니다.
  * usePull(onRefresh, { edge = 'top', failLine = true })
  *  - edge 'bottom': 방·스레드·작업 대화처럼 맨 위가 이전 메시지인 칸. 맨 아래(최신 끝)에서 위로 밀어 올리면 새로 읽고, indicator 는 칸 맨 끝에 둡니다(Mac U-002 와 같은 규칙).
- *  - 실패(U-001): onRefresh 가 던지면 error 에 '새로고침하지 못했어요.' 를 들고, indicator 에 한 줄 + [다시 시도](같은 run)를 함께 그려요. 다음에 성공하면 지워요.
- *    failLine: false 면 indicator 에는 그리지 않고, 화면이 pull.failLine 을 원하는 자리에 둡니다.
- *  - 화면 쪽 약속: ① 실패하면 throw(삼키지 않기), ② 실패해도 지금 보이는 목록·숫자는 지우지 않기(실패 줄만 더함).
- *  - 돌려주는 값: { bind, indicator, busy, error, failLine(노드 또는 null), retry(= run), edge }
+ *  - 실패(U-001): onRefresh 가 던지면 칸 안에는 줄을 그리지 않고 앱 맨 위 안내 띠(@app/lib/appNotice.js)에 '새로고침하지 못했어요.' + ↻ 를 올려요.
+ *    다음에 성공하거나 칸이 사라지면 내려요(2026-12-15 소유자 결정: 붉은 글 + [다시 시도] 대신 띠 하나).
+ *  - 안내 띠의 ↻ 는 Mac 과 같은 등록부(@app/lib/usePullRefresh.js registerPull)로 지금 보이는 칸의 run 을 불러요(같은 도는 아이콘).
+ *  - 화면 쪽 약속: ① 실패하면 throw(삼키지 않기), ② 실패해도 지금 보이는 목록·숫자는 지우지 않기(띠만 뜸).
+ *  - 돌려주는 값: { bind, indicator, busy, retry(= run), edge }
  * iOS 의 튕김은 CSS(overscroll-behavior)로 끄고 같은 모양으로 직접 그립니다(Android 와 똑같이 보이게).
  * iOS 기본 당겨서 새로 고침처럼 화살표·글 없이 원 하나만: 당기는 동안 원이 차오르고, 놓으면 그 자리에서 돌다가(최소 500ms) 칸이 220ms 에 줄어들어요.
  * busy: 받는 중(스피너가 보이는 동안). 화면은 이 동안 같은 목록의 막대를 숨겨요(@app/lib/loadPhase.js 의 loadIndicator, 한 영역에 표시 하나).
@@ -765,12 +778,13 @@ export function pullDirection(dx, dy, slop = 6) {
   return Math.abs(dx) > Math.abs(dy) ? 'side' : 'vertical';
 }
 export const H_SCROLL = '.chat-chips, .marble-maps, pre, .md-table, [data-hscroll]';
-export function usePull(onRefresh, { edge = 'top', failLine: drawFail = true } = {}) {
+export function usePull(onRefresh, { edge = 'top' } = {}) {
   const { t } = useT();
   const [pull, setPull] = useState(0);
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [error, setError] = useState('');
+  const [anchor, setAnchor] = useState(null); // 도는 표시 요소(보이는지·스크롤 칸을 찾는 데 씀)
+  const failKey = useRef({}); // 안내 띠에 올린 실패의 열쇠(이 칸 하나)
   const start = useRef(null);
   const startX = useRef(0);
   const decided = useRef(false);
@@ -779,30 +793,55 @@ export function usePull(onRefresh, { edge = 'top', failLine: drawFail = true } =
   const box = useRef(null); // 당기는 스크롤 칸(아래 끝 칸을 맨 아래에 붙여 두는 데 씀)
   const alive = useRef(true);
   const bottom = edge === 'bottom';
-  useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(closeTimer.current); }; }, []);
+  useEffect(() => { alive.current = true; const key = failKey.current; return () => { alive.current = false; clearTimeout(closeTimer.current); clearFail(key); }; }, []);
   // 아래 끝 칸: 표시가 자라거나 도는 동안 칸을 맨 아래에 붙여 둬요(자란 표시가 보이게).
+  // 사람이 당기지 않고(안내 띠의 ↻) 읽을 때는 이미 맨 아래 근처일 때만 붙여요(읽던 옛 글에서 끌어내리지 않게, Mac 과 같음).
   useLayoutEffect(() => {
-    if (bottom && box.current && (pull > 0 || busy)) box.current.scrollTop = box.current.scrollHeight;
-  }, [bottom, pull, busy]);
-  const run = useCallback(async () => {
-    const since = Date.now();
-    clearTimeout(closeTimer.current);
-    setClosing(false);
-    setBusy(true);
-    // 실패는 한 줄로 남겨요(보이던 목록은 화면이 그대로 둠). 성공하면 지워요.
-    let failed = false;
-    try { await onRefresh?.(); } catch { failed = true; }
-    if (!alive.current) return;
-    setError(failed ? t('misc.pull.failShort') : '');
-    // 표시에만 최소 시간을 겁니다(목록은 이미 바뀌어 있어요).
-    const left = PULL_MIN_MS - (Date.now() - since);
-    if (left > 0) await new Promise((done) => setTimeout(done, left));
-    if (!alive.current) return;
-    setBusy(false);
-    setPull(0);
-    setClosing(true);
-    closeTimer.current = setTimeout(() => setClosing(false), PULL_CLOSE_MS);
-  }, [onRefresh, t]);
+    if (!bottom || !(pull > 0 || busy)) return;
+    if (box.current) { box.current.scrollTop = box.current.scrollHeight; return; }
+    const el = anchor && scrollParentOf(anchor);
+    if (el && el.scrollHeight - el.clientHeight - el.scrollTop <= 48) el.scrollTop = el.scrollHeight;
+  }, [bottom, pull, busy, anchor]);
+  const busyRef = useRef(null); // 읽는 중인 run(겹쳐 불러도 하나)
+  const run = useCallback(() => {
+    if (busyRef.current) return busyRef.current;
+    const job = (async () => {
+      const since = Date.now();
+      clearTimeout(closeTimer.current);
+      setClosing(false);
+      setBusy(true);
+      // 실패는 안내 띠로(보이던 목록은 화면이 그대로 둠, 띠의 ↻ = 같은 run). 성공하면 띠에서 내려요.
+      let failed = false;
+      try { await onRefresh?.(); } catch { failed = true; }
+      if (!alive.current) return;
+      if (failed) reportFail(failKey.current, { retry: () => runRef.current?.() });
+      else clearFail(failKey.current);
+      // 표시에만 최소 시간을 겁니다(목록은 이미 바뀌어 있어요).
+      const left = PULL_MIN_MS - (Date.now() - since);
+      if (left > 0) await new Promise((done) => setTimeout(done, left));
+      if (!alive.current) return;
+      setBusy(false);
+      setPull(0);
+      setClosing(true);
+      closeTimer.current = setTimeout(() => setClosing(false), PULL_CLOSE_MS);
+    })().finally(() => { busyRef.current = null; });
+    busyRef.current = job;
+    return job;
+  }, [onRefresh, anchor]);
+  const runRef = useRef(run);
+  runRef.current = run;
+  // 안내 띠의 ↻·새로고침 등록부(Mac 과 같은 registerPull): 이 칸이 보이는 동안(숨은 탭·뒤에 깔린 화면은 아님) 같은 run 을 불러요.
+  // 맨 위 칸은 맨 위로 올려 도는 표시가 보이게 해요.
+  const canRefresh = !!onRefresh;
+  useEffect(() => {
+    if (!anchor || !canRefresh) return undefined;
+    const visible = () => !document.hidden && anchor.isConnected && !anchor.closest('[inert]') && (anchor.parentElement?.getClientRects().length ?? 0) > 0;
+    const reveal = () => {
+      const el = box.current || scrollParentOf(anchor);
+      if (el && !bottom) el.scrollTop = 0;
+    };
+    return registerPull({ visible, refresh: () => runRef.current(), el: anchor, reveal });
+  }, [anchor, bottom, canRefresh]);
   const bind = {
     onTouchStart: (e) => {
       box.current = e.currentTarget;
@@ -841,16 +880,12 @@ export function usePull(onRefresh, { edge = 'top', failLine: drawFail = true } =
   };
   const h = busy ? 52 : closing ? 0 : pull;
   const spinner = (
-    <div className={`pull${bottom ? ' bottom' : ''}${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
+    <div ref={setAnchor} className={`pull${bottom ? ' bottom' : ''}${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
       {/* 다시 읽는 동안: 같은 새로고침 아이콘이 다 읽을 때까지 돌아요(글자 없이, 2026-12-14 소유자 결정). 도는 움직임은 공용 .spin 을 그대로 써요. */}
       {busy || closing ? <span className="spin icon-spin pull-icon" role={busy ? 'status' : undefined} aria-label={busy ? t('mobile.parts.refreshing') : undefined}><Icon.Refresh size={22} /></span> : h > 8 ? <PullIcon progress={pull / PULL_AT} /> : null}
     </div>
   );
-  // 실패 줄: 칸 맨 위(아래 끝 칸은 맨 끝). 다시 읽는 동안은 숨겨요(도는 아이콘이 대신 말함).
-  const failLine = error && !busy ? <ErrorLine className="pull-fail" text={error} onRetry={() => { haptic('tap'); void run(); }} /> : null;
-  const shownFail = drawFail ? failLine : null;
-  const indicator = bottom ? <>{shownFail}{spinner}</> : <>{spinner}{shownFail}</>;
-  return { bind, indicator, busy, error, failLine, retry: run, edge };
+  return { bind, indicator: spinner, busy, retry: run, edge };
 }
 
 /** 길게 누르기(0.45초). 누르는 동안 손가락이 움직이면(스크롤) 취소합니다. 짧게 누르면 onTap. */

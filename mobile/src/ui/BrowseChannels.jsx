@@ -26,7 +26,7 @@ export default function BrowseChannels({ c }) {
       .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult(e?.code === 'not_found' ? { old: true } : { error: errorText(e, t('room.browse.loadFailed')) }));
     return () => { alive = false; };
   }, [room, spaceId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 당겨서 다시 읽기(U-095): 보이던 목록은 그대로 두고, 실패는 당기기 실패 줄로(던져요)
+  // 당겨서 다시 읽기(U-095): 보이던 목록은 그대로 두고, 실패는 앱 맨 위 안내 띠로(던져요)
   const pullList = useCallback(async () => {
     if (!spaceId) return;
     const r = await room.api('GET', `/api/spaces/${spaceId}/public-rooms`);
@@ -59,7 +59,7 @@ export default function BrowseChannels({ c }) {
         ) : null}
         <SearchField value={query} onChange={setQuery} placeholder={t('room.browse.searchPh')} />
         {result?.old ? <Empty icon="Globe" title={t('room.browse.serverOld')} /> : null}
-        {result?.error && !pull.error ? <ErrorState text={result.error} onRetry={() => setAttempt((n) => n + 1)} hint={t('mobile.parts.pullHint')} /> : null}
+        {result?.error ? <ErrorState text={result.error} onRetry={() => setAttempt((n) => n + 1)} /> : null}
         {!result ? <Skeleton rows={4} /> : null}
         {result?.rooms && !list.length ? (
           needle ? <p className="sec-empty">{t('room.browse.noMatch')}</p> : <Empty icon="Globe" title={t('room.browse.empty')}>{t('room.browse.emptyHint')}</Empty>

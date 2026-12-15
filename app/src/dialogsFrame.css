@@ -24,8 +24,6 @@ body:has(.composer-wrap):not(:has(.page.settings)) .toast { bottom: 124px; }
 .approval-strip.manage-strip, .approval-strip.update-strip, .approval-strip.quit-wait-strip { background: var(--surface); border-color: var(--line); color: var(--ink); }
 .approval-strip.manage-strip svg { color: var(--sub); }
 .approval-strip.store-strip { border-radius: var(--r-ctl); }
-.conn-strip { top: 58px; left: 12px; right: 12px; justify-content: flex-start; gap: 12px; min-height: 38px; padding: 4px 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-ui); }
-.conn-strip.long { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn-ink) 22%, transparent); color: var(--warn-ink); }
 
 /* ---------- 스크롤 막대: 얇고 거의 안 보이게(찾기 창 목록과 같은 모양을 앱 전체에) ---------- */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

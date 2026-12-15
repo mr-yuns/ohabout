@@ -43,7 +43,7 @@
 .rs-bot-label { font-size: var(--fs-body); font-weight: 600; }
 .rs-bot-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rs-bot-foot .field-hint { flex: 1; min-width: 0; }
-.rs-bot-retry, .rs-bot-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.rs-bot-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
 .rs-bot-empty { color: var(--sub); font-size: var(--fs-sm); }
 .rs-bot-macros { list-style: none; margin: 0; padding: 0; border: .5px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .rs-bot-macros > li + li { border-top: .5px solid var(--line-soft); }

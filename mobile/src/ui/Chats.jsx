@@ -4,7 +4,7 @@
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Empty, ErrorLine, ErrorState, Icon, IconButton, Skeleton, haptic, usePull } from './parts.jsx';
+import { Empty, Icon, IconButton, LoadFailed, Skeleton, haptic, usePull, useScreenFail } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell, SearchField } from './tabParts.jsx';
@@ -44,7 +44,7 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
     const archivedNow = kind === 'channel' ? c.room.api('GET', '/api/rooms?archived=1').then((r) => setArchived(r.rooms || []), () => {}) : null;
     await Promise.all([onRefresh(), archivedNow]);
   }, [onRefresh, kind, c.room]);
-  const { bind, indicator, error: pullError } = usePull(pullList);
+  const { bind, indicator } = usePull(pullList);
   const allGroups = c.shared.chatGroups;
   // 이 탭에 보일 그룹(Mac 과 같은 규칙, navLists.js groupsForKind): 앞 글자(c-·d-)가 있으면 그 탭에만, 예전 그룹은 든 방의 종류로
   const groups = useMemo(() => groupsForKind(allGroups, c.rooms || rooms, kind), [allGroups, c.rooms, rooms, kind]);
@@ -76,11 +76,14 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
   const visibleProblem = problem && !(reconnecting && problemCode === 'offline') ? problem : '';
   const compose = () => c.go(kind === 'dm' ? 'dmPick' : 'groupPick');
   const browse = () => c.go('browseChannels'); // 채널 둘러보기(공개 채널 찾아 참여, Mac 채널 목록 머리의 같은 단추)
-  // 보관한 채널은 채널 탭을 열 때 한 번 받아 둬요: 0개면 줄을 숨기고(소유자 결정 PR-08), 받지 못하면 줄을 두고 펼치면 안내 + [다시 시도](점검 B-004).
+  // 보관한 채널은 채널 탭을 열 때 한 번 받아 둬요: 0개면 줄을 숨기고(소유자 결정 PR-08), 받지 못하면 줄을 두고 펼치면 중립 한 줄 + 앱 맨 위 안내 띠의 ↻(점검 B-004).
   const loadArchived = useCallback(() => {
     setArchived(null);
     c.room.api('GET', '/api/rooms?archived=1').then((r) => setArchived(r.rooms || []), () => setArchived('failed'));
   }, [c.room]);
+  // 읽지 못한 목록·보관한 채널은 화면에 붉은 줄 대신 앱 맨 위 안내 띠에 한 줄 + ↻(= 다시 읽기)로 알려요.
+  useScreenFail(visibleProblem, () => onRefresh().catch(() => {}));
+  useScreenFail(archivedOpen && archived === 'failed' ? t('mobile.chats.archivedFailed') : '', loadArchived);
   useEffect(() => { if (kind === 'channel' && active && archived === null) loadArchived(); }, [kind, active]); // eslint-disable-line react-hooks/exhaustive-deps
   // 채널을 보관하거나 풀면 내 채널 목록이 바뀌어요: 받아 둔 보관 목록도 줄을 숨기지 않은 채 다시 받아요(처음 받기 전에는 위 효과가 받음).
   const roomIds = (rooms || []).map((r) => (r.archived ? `${r.id}:a` : r.id)).join(',');
@@ -109,9 +112,8 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
         {!joined.length ? null : <GroupChips c={c} kind={kind} label={T.filter} groups={groups} rooms={joined} selected={selected} onSelect={(id) => { setFilter('all'); setSel(id); }}
           kinds={[{ id: 'all', label: t('nav.allGroups') }, { id: 'unread', label: t('mobile.chats.unreadChip'), n: unreadN }]}
           kindValue={selected === ALL_GROUP ? filter : ''} onKind={(k) => { setFilter(k); setSel(ALL_GROUP); }} />}
-        {/* 보일 것이 없을 때만 오류 화면 하나: [다시 시도] + '아래로 당겨도 다시 시도해요.'(U-095). 목록이 있으면 실패 한 줄(당기기 실패 줄이 있으면 그것만). */}
-        {visibleProblem && !rooms.length && !pullError ? <ErrorState text={visibleProblem} onRetry={() => { void onRefresh().catch(() => {}); }} hint={t('mobile.parts.pullHint')} /> : null}
-        {visibleProblem && rooms.length && !pullError ? <ErrorLine text={visibleProblem} onRetry={() => { haptic('tap'); void onRefresh().catch(() => {}); }} /> : null}
+        {/* 목록을 못 받으면 까닭과 ↻ 는 앱 맨 위 안내 띠(useScreenFail 위). 보일 것이 없을 때만 중립 빈 화면 하나(U-095, 아래로 당겨도 다시 읽어요). */}
+        {visibleProblem && !rooms.length ? <LoadFailed /> : null}
         {loading && !rooms.length ? <Skeleton rows={8} /> : null}
         {!loading && !(problem && !rooms.length) && !joined.length ? (
           <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<div className="empty-actions">
@@ -146,8 +148,8 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
             <button type="button" className="archive-row" aria-expanded={archivedOpen} onClick={toggleArchived}>
               <span className="archive-icon" aria-hidden="true"><Icon.Archive size={18} /></span><span className="archive-name">{t('nav.archived.channels')}</span>{archivedShown ? <b>{archivedShown.length}</b> : null}<Icon.Chevron open={archivedOpen} size={14} />
             </button>
+            {archivedOpen && archived === 'failed' ? <p className="sec-empty">{t('misc.notice.notLoaded')}</p> : null}
             {archivedOpen && archivedShown?.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={actions.openMenu} swipe={actions.swipeFor(r)} />)}</ul> : null}
-            {archivedOpen && archived === 'failed' ? <ErrorLine className="sec-empty" text={t('mobile.chats.archivedFailed')} onRetry={loadArchived} /> : null}
           </div>
         ) : null}
       </div>

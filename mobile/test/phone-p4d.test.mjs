@@ -104,9 +104,10 @@ test('서비스 봇 설정 한 화면: 누가 부를 수 있나(넓히는 고르
   assert.match(svc, /triggers\.length \? <TriggerRows /);
 });
 
-test('봇 기억: 못 불러오면 [다시 시도], 고치기 칸은 [취소](글 단추) [저장](주 단추), 목록 줄은 채널·다이렉트 메시지 아이콘', () => {
+test('봇 기억: 못 불러오면 안내 띠(↻), 고치기 칸은 [취소](글 단추) [저장](주 단추), 목록 줄은 채널·다이렉트 메시지 아이콘', () => {
   const src = read('src/ui/BotMemory.jsx');
-  assert.match(src, /primary=\{\{ label: t\('common\.retry'\)/);
+  assert.match(src, /state\.error \? <ErrorState text=\{state\.error\} onRetry=/, '못 불러오면 중립 빈 화면 + 안내 띠(↻)');
+  assert.doesNotMatch(src, /t\('common\.retry'\)/);
   assert.match(src, /<button type="button" className="btn text" onClick=\{\(\) => setEditing\(''\)\}>\{t\('common\.cancel'\)\}<\/button>\s*<Busy className="btn primary"/);
   assert.match(src, /icon=\{place\?\.dm \? 'Dm' : 'Channels'\}/);
 });

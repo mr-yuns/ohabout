@@ -119,7 +119,6 @@ export default {
     deviceRemoved: '이 기기에서 로그아웃됐어요.',
     setupSkipped: '남은 설정은 설정 탭에서 언제든 할 수 있어요.',
     setupSaved: '설정을 저장했어요. Mac 앱에도 같이 적용돼요.',
-    connLost: '연결이 끊겼어요 · 다시 연결하는 중',
   },
   room: {
     reactorsTitle: '{emoji} 반응한 사람',
@@ -359,7 +358,6 @@ export default {
     discardSub: '닫으면 입력한 내용은 사라져요.',
     keepWriting: '계속 쓰기',
     refreshing: '새로고침하는 중',
-    pullHint: '아래로 당겨도 다시 시도해요.',
   },
   people: {
     findingEmail: '이메일로 찾는 중',
@@ -1098,7 +1096,6 @@ export default {
     savedOnPhone: '서버에 닿지 못해 이 폰에 남겨 두었어요. 연결되면 올려요.',
     editLabel: '내용 수정',
     placeholder: '한 줄로 입력해 주세요',
-    loadFailed: '기억을 불러오지 못했어요',
     offline: '서버에 닿지 못해 이 폰에 저장된 것을 보여요.',
     pending: '고친 것은 연결되면 올려요.',
   },

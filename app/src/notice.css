@@ -26,7 +26,6 @@
 
 /* 공지 줄이 머리글 아래를 차지하는 동안: 글 목록은 위 여백(머리글 자리)을 빼고, 연결 끊김 줄은 공지 줄 아래 흐름에 놓입니다. */
 .main.has-notice > .thread { padding-top: 0; }
-.main.has-notice > .conn-strip { position: static; }
 
 /* ---------- 입력칸 위 안내 줄 ---------- */
 /* 좌우 여백은 .dock 이 입력칸과 같은 --cmp-gutter 로 잡고, 줄 사이 간격은 .dock 의 gap 하나로 균일합니다. */

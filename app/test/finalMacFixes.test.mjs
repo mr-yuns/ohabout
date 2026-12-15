@@ -62,7 +62,11 @@ test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 �
 });
 
 test('4 연결 끊김 offline 까닭 글이 되살아 있고 입력칸에는 끊김 안내가 없음', () => {
-  assert.match(read('src/App.jsx'), /conn\.reason === 'offline' \? '서버에 닿지 않아요\. 네트워크 연결을 확인해 주세요\./);
+  // 2026-12-15: 까닭 글은 앱 맨 위 안내 띠 한 줄(lib/appNotice.js connText, Mac·폰 같은 글)
+  assert.match(read('src/lib/appNotice.js'), /const known = \['limited', 'busy', 'timeout', 'unavailable', 'offline'\];/);
+  assert.match(read('core/i18n/ko/nav.mjs'), /offline: '서버에 닿지 않아요\. 네트워크를 확인해 주세요\.'/);
+  assert.match(read('src/App.jsx'), /note: connText\(conn\)/);
+  assert.doesNotMatch(read('src/components/Composer.jsx'), /연결되면 보낼 수 있어요/);
 });
 
 test('5·6 로그아웃: 늘 묻고, 취소하면 끝내지 않고, 키캡·닫기 X 는 keys 로, IPC 실패는 알림', async () => {

@@ -8,7 +8,7 @@ import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { botNameOf } from '@core/botName.mjs';
-import { Avatar, ConfirmSheet, ErrorLine, Icon, LoadingLine, NavRow, Sheet, errorText, haptic } from './parts.jsx';
+import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, Sheet, errorText, haptic, useScreenFail } from './parts.jsx';
 import { roomExitAction, deleteRoomAsk, deleteHasMembers } from '@app/lib/roomExit.js';
 import { splitConfirmTitle } from '@app/lib/confirmText.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
@@ -278,7 +278,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     } finally { if (seq === collectionRequest.current) setCollectionLoading(false); }
   }, [collectionLoading, collectionMore, collectionMessages, room, roomId, clearAccess]);
 
-  // quiet: 당겨서 다시 읽기(실패는 시트의 당기기 실패 줄이 말하고, 보이던 정보는 그대로 둠 → 던져요)
+  // quiet: 당겨서 다시 읽기(실패는 앱 맨 위 안내 띠가 말하고, 보이던 정보는 그대로 둠 → 던져요)
   const load = useCallback(async (quiet = false) => {
     const seq = ++request.current;
     if (!quiet) { setLoading(true); setReadError(''); }
@@ -371,10 +371,10 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
   const pullDetails = useCallback(async () => { if (!gone.current) await load(true); }, [load]);
+  useScreenFail(open && readError ? readError : '', () => load()); // 못 읽으면 시트 안 붉은 줄 대신 앱 맨 위 안내 띠에 까닭 + ↻
   return (
     <>
     <Sheet open={open && !inviteOpen} onClose={onClose} onPull={denied ? null : pullDetails} title={denied || !info?.title ? t(info?.dm ? 'mobile.details.infoDm' : 'mobile.details.infoChannel') : t(info?.dm ? 'mobile.details.titleDm' : 'mobile.details.titleChannel', { title: info.title })}>
-      {readError ? <ErrorLine text={readError} onRetry={() => load()} /> : null}
       {!denied ? (
         <>
           {loading ? <p className="sheet-note" role="status">{t(info?.dm ? 'mobile.details.loadingDm' : 'mobile.details.loadingChannel')}</p> : null}

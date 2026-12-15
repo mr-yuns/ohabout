@@ -5,6 +5,7 @@ import ListHead from './ListHead.jsx';
 import ListFind from './ListFind.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { useScreenFail } from '../lib/appNotice.js';
 import HomeSvc from './HomeSvc.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcGlyph, SvcRoomChip } from './ServiceBotParts.jsx';
@@ -39,7 +40,8 @@ function BotList({ svc, sel, onSel, onOpen = null, onPin = null, onCreate, roomT
   const bots = svc.bots || [];
   const groups = groupBots(bots, svc.askCount, query);
   const statusOf = (b) => statusFor(svc, b, now);
-  // 목록 새로고침(U-041): 맨 위에서 더 당기기·⌘R·F5. 봇 목록·실행·확인 요청을 다시 읽어요. 실패하면 목록 위 한 줄 + [다시 시도].
+  // 목록 새로고침(U-041): 맨 위에서 더 당기기·⌘R·F5. 봇 목록·실행·확인 요청을 다시 읽어요. 실패하면 앱 맨 위 안내 띠(↻ = 다시 읽기).
+  useScreenFail(svc.error ? failureText(t, svc.error) : '', () => svc.reload());
   const listRef = useRef(null);
   const pull = usePullRefresh(({ silent } = {}) => Promise.all([svc.reload({ pull: !silent }), svc.loadExtAsks?.()]), { scrollRef: listRef, disabled: svc.bots === null });
   return (
@@ -50,8 +52,7 @@ function BotList({ svc, sel, onSel, onOpen = null, onPin = null, onCreate, roomT
       <ListFind placeholder={t('bots.list.find')} value={query} onChange={setQuery} />
       <div className="room-list svc-list" ref={listRef}>
         <PullRefresh pull={pull} />
-        {svc.bots === null && <div className="side-empty side-first" role="status"><LoadingText text={t('common.loading')} /></div>}
-        {svc.error && <div className="side-empty" role="alert">{failureText(t, svc.error)} <button type="button" className="link-btn" onClick={svc.reload}>{t('common.retry')}</button></div>}
+        {svc.bots === null && (svc.error ? <div className="side-empty side-first">{t('misc.notice.notLoaded')}</div> : <div className="side-empty side-first" role="status"><LoadingText text={t('common.loading')} /></div>)}
         {svc.bots && !bots.length && (
           <div className="svc-side-empty">
             <SvcGlyph size={20} />

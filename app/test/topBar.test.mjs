@@ -54,7 +54,7 @@ test('조립: 위 막대는 창 끄는 영역, 워크스페이스 칸(SpaceSwitc
   assert.match(css, /\.tb-ws, \.tb-cmd \{ height: 46px;/);
   assert.ok(css.includes(`.tb-cmd { flex: 0 1 ${TB_CMD_MAX}px; margin-inline: auto; }`), '검색 알약 최대 너비·가운데가 lib/topBar.js TB_CMD_MAX 와 같아야 찾기 창이 알약 자리에서 열려요');
   assert.match(css, /\.topbar \{ position: absolute; top: 0; left: 0; right: 0;[^}]*padding: 8px 8px 0 96px; \}/);
-  assert.match(css, /\.app \{ box-sizing: border-box; padding-top: var\(--top-h\); \}/);
+  assert.match(css, /\.app \{ box-sizing: border-box; padding-top: calc\(var\(--top-h\) \+ var\(--note-h\)\); \}/);
   assert.match(css, /\.app\.popout \{ isolation: isolate; padding: calc\(var\(--gap-card\) \+ 1px\); \}/); // 별도 창은 이 padding 이 이겨 위 막대 자리가 없음
   assert.match(css, /\.app\.popout \.home-workarea \.session-desk \{ margin-top: var\(--gap-card\); \}/);
 });

@@ -15,7 +15,7 @@ import { copyText } from '@app/lib/copy.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, Empty, ErrorLine, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useToastPlace } from './parts.jsx';
+import { Choice, Empty, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail, useToastPlace } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -598,8 +598,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const lastReplyId = s.entries.findLast((x) => x.type === 'ai' && x.text)?.id; // 답 글이 있는 마지막 답(그 답만 동작이 늘 보임)
   const offline = !mac || off;
   // 아래 끝(최신 끝)에서 위로 밀어 올리면 새로고침(U-119, 방·스레드와 같은 edge 'bottom'): 기록·진행을 다시 받고, 화면이 준 것(onRefresh)도 함께.
-  // 실패 줄은 하나만: 기록을 읽지 못한 까닭(problem)이 있으면 그 줄이, 아니면 당기기 실패 줄이 보여요.
-  const pull = usePull(() => Promise.all([s.reload(), onRefresh ? onRefresh() : null]), { edge: 'bottom', failLine: false });
+  // 실패(기록을 읽지 못함·당기기 실패)는 대화 안에 줄을 그리지 않고 앱 맨 위 안내 띠로 알려요(↻ = 다시 읽기).
+  const pull = usePull(() => Promise.all([s.reload(), onRefresh ? onRefresh() : null]), { edge: 'bottom' });
+  useScreenFail(s.problem && s.entries.length ? s.problem : '', s.load);
   // 할 일이 하나뿐인 정보 시트(작업 공간: '변경 사항 검토' 한 줄)는 ⋯ 대신 그 단추를 바로 둬요(U-124).
   const onlyReview = !info && !infoActions;
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
@@ -632,7 +633,6 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       <div className="msg-area">
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll} {...pull.bind}>
           {s.problem && !s.entries.length ? <ErrorState text={s.problem} onRetry={s.load} /> : null}
-          {s.problem && s.entries.length ? <ErrorLine text={s.problem} onRetry={s.load} /> : null}
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
@@ -641,7 +641,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
           </TaskBoard>
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
-          {s.problem ? null : pull.failLine}{pull.indicator}
+          {pull.indicator}
         </div>
       </div>
       <AiDock dock={dock} approvals={approvals} />

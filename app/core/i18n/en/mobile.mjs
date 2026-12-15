@@ -119,7 +119,6 @@ export default {
     deviceRemoved: 'This device was signed out.',
     setupSkipped: 'You can finish the remaining setup in the Settings tab anytime.',
     setupSaved: 'Settings saved. They apply to the Mac app too.',
-    connLost: 'Connection lost · Reconnecting',
   },
   room: {
     reactorsTitle: 'Reacted with {emoji}',
@@ -358,7 +357,6 @@ export default {
     discardSub: 'What you entered will be lost.',
     keepWriting: 'Keep writing',
     refreshing: 'Refreshing',
-    pullHint: 'You can also pull down to try again.',
   },
   people: {
     findingEmail: 'Looking up by email',
@@ -1097,7 +1095,6 @@ export default {
     savedOnPhone: "Couldn't reach the server. Saved on this phone, and it uploads when you're connected.",
     editLabel: 'Edit memory',
     placeholder: 'Enter a single line',
-    loadFailed: "Couldn't load memories",
     offline: "Couldn't reach the server. Showing what's saved on this phone.",
     pending: "Your changes upload when you're connected.",
   },

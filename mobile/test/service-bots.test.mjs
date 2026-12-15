@@ -294,7 +294,7 @@ test('홈 서비스 봇 섹션: 승인 → 외부 요청 → 못 한 요청 → 
     assert.equal(draw(room), '', '할 것이 없으면 섹션이 없음');
     store.state = { ...store.state, extError: '외부 요청을 새로 불러오지 못했어요.', extLoading: false };
     const queue = (kind = 'all') => renderToStaticMarkup(React.createElement(ui.SvcQueueScreen, { room, rooms: [], kind, onBack: noop }));
-    assert.match(queue(), /role="alert"[\s\S]*다시 시도/);
+    assert.doesNotMatch(queue(), /role="alert"|다시 시도/, '새로 읽지 못함은 화면 안 줄 대신 앱 맨 위 안내 띠(2026-12-15)');
     assert.doesNotMatch(queue(), /지금 확인할 것이 없어요/);
     store.state = { ...store.state, extError: '' };
     assert.match(queue(), /지금 확인할 것이 없어요/);

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, ErrorLine, Icon } from '../ui.jsx';
+import { BusyButton, Icon } from '../ui.jsx';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { connLine, providerIcon } from '../lib/serviceBots.js';
 import { connStatusOf } from '../lib/svcText.js';
@@ -98,7 +99,8 @@ export default function SettingsConnections({ conn, onToast }) {
     await Promise.all([hasGithub && gh.load?.(), hasGitlab && gl.load?.(), hasJira && jr.load?.(), hasSlack && sl.load?.()].filter(Boolean));
   });
   const own = (c) => (c.provider === 'gitlab' && !!gl.data) || (c.provider === 'jira' && !!jr.data) || (c.provider === 'slack' && !!sl.data) || (c.provider === 'google' && !!gg.st); // 공급자 자료를 받으면 공급자 줄이 따로 그려요
-  if (!data) return <><PullRefresh pull={pull} /><h2>{t('settings.nav.connections')}</h2>{error ? <ErrorLine text={error} onRetry={load} /> : <p className="set-sub">{t('common.loading')}</p>}</>;
+  useScreenFail(!data && error ? error : '', load); // 처음 못 불러옴: 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻)
+  if (!data) return <><PullRefresh pull={pull} /><h2>{t('settings.nav.connections')}</h2><p className="set-sub">{error ? t('misc.notice.notLoaded') : t('common.loading')}</p></>;
   const srv = data.server || {};
   const providers = data.providers || [];
   const userProviders = providers.filter((p) => p.scope === 'user');

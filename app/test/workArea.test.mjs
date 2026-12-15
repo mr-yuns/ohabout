@@ -610,10 +610,10 @@ test('여섯 번째 검토: 알림 띠는 정확히 한 곳, 잠깐 연 칸은 �
   assert.deepEqual(panesToClose({ width: 690, sidebar: 0, open, openedAt: { thread: 100, ai: 200 } }), []); // 스레드 그대로
   assert.deepEqual(panesForClosing({ thread: true, side: true, peek: false }), { thread: true, ai: true });
   const sd = src('src/components/SessionDesk.jsx');
-  assert.match(sd, /\{strip\}\n\s*<div className="desk-content" ref=\{content\} data-session-drop-zone>/); // 탭 줄 아래·캔버스 위 한 번
-  assert.doesNotMatch(sd, /stripTab|stripHere/);
+  // 2026-12-15: 연결 띠는 책상 안에 두지 않고 앱 맨 위 안내 띠 하나(AppNotice)
+  assert.doesNotMatch(sd, /\{strip\}|stripTab|stripHere/);
   assert.doesNotMatch(src('src/home.css'), /\.home\.solo > \.conn-strip/);
-  assert.match(src('src/shell.css'), /\.session-desk > \.conn-strip \{ position: static; flex: none; \}/);
+  assert.doesNotMatch(src('src/shell.css'), /\.conn-strip/);
   assert.match(src('src/App.jsx'), /open: panesForClosing\(\{ thread: !!openThreadNow, side: sideShown, peek: !!peekTab \}\)/);
 });
 
@@ -654,7 +654,7 @@ test('여덟 번째 검토: 뼈대는 늘 같은 틀, 빈 칸에도 띠, 실제�
   // (b) 두 책상 저장값·에이전트 탭 0개·포커스 work: 에이전트 쪽이 실제로 안 보이면 desk 가 아님
   assert.equal(stripPlace({ roomOpen: false, chatFocus: false, chatShown: true, deskShown: false }), 'chat');
   const app = src('src/App.jsx');
-  assert.match(app, /if \(!waitHere\) return <div className="skel-host">\{skel\}\{chatStrips\}<\/div>;/);
+  assert.match(app, /return <div className="skel-host">\{skel\}\{chatStrips\}<\/div>; \/\/ 띠 유무와 상관없이 같은 틀/);
   assert.match(app, /deskShown: !!\(agentShown \?\? homeShown\) \}\);/);
   assert.match(app, /const resizeAi = \(w\) => \{ const next = clampAiWidth\(w, \{ width, sidebar: 0, squeeze: !paneRule \}\);/);
   // 띠는 책상에 포커스가 없어도(에이전트 쪽 포커스) 포커스 칸에 그려요: 어디에도 안 보이는 경우가 없게

@@ -203,8 +203,6 @@
 .board-row-sub small.board-need.wait { background: var(--warn-bg); }
 .board-row-sub small.board-need.failed { background: var(--danger-bg); color: var(--danger-ink); }
 .board-row-sub small.board-need.unread { background: var(--accent-soft); }
-/* 방 목록을 받지 못했을 때의 한 줄 + [다시 시도](ErrorLine, U-027): 다른 화면의 실패 줄과 같은 모양, 카드 안 자리만 맞춤 */
-.board-sec > .board-error { margin: 4px 16px 16px; }
 /* 에이전트 카드: 최근 5개 고정 높이, 카드 안 스크롤 없음(U-014) */
 .board-list.board-fixed { max-height: none; overflow: visible; }
 /* 방 줄의 ⋯(마우스를 올리면, 채널 목록 줄과 같은 방 동작 목록, U-014) */

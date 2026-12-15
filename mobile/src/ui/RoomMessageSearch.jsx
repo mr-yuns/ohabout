@@ -140,7 +140,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
     }
   }
 
-  // 당겨서 다시 찾기(U-095): 지금 검색어·칩으로 처음부터 다시 찾아요. 보이던 결과는 새 결과가 올 때까지 그대로, 실패는 당기기 실패 줄로(던져요).
+  // 당겨서 다시 찾기(U-095): 지금 검색어·칩으로 처음부터 다시 찾아요. 보이던 결과는 새 결과가 올 때까지 그대로, 실패는 앱 맨 위 안내 띠로(던져요).
   const pull = usePull(async () => {
     if ((query.trim().length < 2 && !filtered) || request.current) return;
     const out = await findRoomMessageBatch(room, { roomId, threadId, query: usable(query), before: null, filtered });

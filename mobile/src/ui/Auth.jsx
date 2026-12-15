@@ -270,7 +270,7 @@ export function Pending({ room, who, onBack }) {
     const timer = setInterval(() => { check().catch(() => {}); }, PENDING_EVERY_MS);
     return () => clearInterval(timer);
   }, [canCheck, rejected]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pull = usePull(canCheck && !rejected ? check : undefined, { failLine: false });
+  const pull = usePull(canCheck && !rejected ? check : undefined);
   const name = who?.name || String(who?.email || '').split('@')[0];
   // Pending sign-in responses may omit the approver. Never infer it from the email.
   const approver = who?.approvalBy === 'org' ? t('auth.whoOrgAdmin')

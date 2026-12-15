@@ -21,10 +21,11 @@ test('U-013: 홈 보드·알림 목록(종 판·알림 목록 화면)·내 차�
   assert.match(src('components/HomeMemo.jsx'), /addEventListener\(HOME_REFRESH_EVENT, later\)/);
 });
 
-test('U-027: 홈 보드의 방 목록 실패 줄은 공용 ErrorLine([다시 시도])', () => {
+test('U-027: 홈 보드의 방 목록 실패는 화면 안 줄 없이 중립 한 줄, 까닭과 ↻ 는 앱 맨 위 안내 띠(2026-12-15)', () => {
   const s = src('components/HomeBoard.jsx');
-  assert.match(s, /<ErrorLine className="board-error" text=\{t\('nav\.list\.failed'\)\} onRetry=\{onRetryRooms\} \/>/);
-  assert.doesNotMatch(s, /link-btn" onClick=\{onRetryRooms\}/);
+  assert.match(s, /if \(failedRooms\) return <div className="board-empty">\{t\('misc\.notice\.notLoaded'\)\}<\/div>;/);
+  assert.doesNotMatch(s, /ErrorLine|onRetryRooms/);
+  assert.match(src('App.jsx'), /useScreenFail\(roomsLoad === 'failed' && !rooms\.length \? tNow\('nav\.list\.failed'\) : '', \(\) => retryRooms\(\)\)/);
 });
 
 test('U-014: 홈에는 안 읽은 것만(채널·다이렉트 메시지 전체 카드 없음), 에이전트 카드는 안쪽 스크롤 없이 최근 5개, 방 줄 우클릭·⋯ = 방 동작 목록', () => {
@@ -62,7 +63,7 @@ test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리�
   assert.match(src('components/AlertsBell.jsx'), /turnCount: !\(alerts\.waits\?\.total > 0\),/, '요약 줄이 있으면 묶음 제목에 다른 수를 다시 적지 않음');
 });
 
-test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 Filter 아이콘으로 모두·안 읽은 것만, 북마크 줄 없음(⌘K 북마크), 실패 줄은 목록 맨 위', () => {
+test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 Filter 아이콘으로 모두·안 읽은 것만, 북마크 줄 없음(⌘K 북마크), 실패는 안내 띠', () => {
   const bell = src('components/AlertsBell.jsx');
   assert.equal((bell.match(/onReadAll\?\.\(\)/g) || []).length, 1, '모두 읽음 동작은 한 곳');
   assert.match(bell, /<Icon\.Filter size=\{15\} \/>/);
@@ -71,29 +72,29 @@ test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 F
   const list = src('components/AlertsList.jsx');
   assert.doesNotMatch(list, /onBookmarks|bookmarkCount/);
   assert.doesNotMatch(src('App.jsx'), /bookmarkCount: bookmarkRefs\.length/);
-  // 실패 줄(ErrorLine)은 로딩·빈 상태·묶음보다 앞
-  const err = list.indexOf('<ErrorLine className="alerts-error" text={turnError}');
-  assert.ok(err > 0 && err < list.indexOf('{loading && ') && err < list.indexOf("t('chat.turn.title')"));
-  assert.match(list, /<ErrorLine className="alerts-error" text=\{failureText\(t, threads\.error\)\} onRetry=\{threads\.retry\} \/>/);
+  // 읽기 실패는 목록 안 줄 없이 앱 맨 위 안내 띠(↻ = 다시 읽기). 보일 것이 하나도 없으면 중립 한 줄.
+  assert.doesNotMatch(list, /ErrorLine|alerts-error/);
+  assert.match(list, /useScreenFail\(turnError, onTurnRetry\);\n\s*useScreenFail\(threads\.error \? failureText\(t, threads\.error\) : '', threads\.retry\);/);
+  assert.match(list, /\{nothing && !empty && <div className="side-empty side-first">\{t\('misc\.notice\.notLoaded'\)\}<\/div>\}/);
   const pal = src('dialogs/SearchPalette.jsx');
   assert.match(pal, /action\('bookmarks', Icon\.Bookmark\)/);
   assert.match(pal, /const LABEL_OF = \{ bookmarks: 'nav\.list\.bookmarks' \};/);
   assert.match(src('App.jsx'), /bookmarks: \(\) => setOverlay\(\{ type: 'bookmarks' \}\)/);
 });
 
-test('U-017: 홈 보드·서비스 봇 화면에도 연결 띠가 한 곳(단추 하나), 끊긴 동안 서버 단추는 흐림 + 말풍선, 다시 붙으면 보이는 칸을 새로 읽어요', () => {
+test('U-017: 홈 보드·서비스 봇 화면도 연결 안내는 앱 맨 위 띠 한 곳(↻ 하나), 끊긴 동안 서버 단추는 흐림 + 말풍선, 다시 붙으면 보이는 칸을 새로 읽어요', () => {
   const app = src('App.jsx');
   assert.match(app, /const shellStripsOn = boardOn \|\| \(svc\.enabled && list === 'svcbot'\);/);
   assert.match(app, /const stripAt = shellStripsOn \? 'shell' : stripPlace\(\{/);
-  assert.match(app, /const shellStrips = stripAt === 'shell' && \(topStrip \|\| connStrip\) \? <>\{topStrip\}\{connStrip && <ConnStrip /);
+  assert.match(app, /const shellStrips = stripAt === 'shell' && topStrip \? topStrip : null;/, '연결 띠는 칸마다 두지 않고 앱 맨 위 안내 띠 하나');
   assert.equal((app.match(/strips=\{shellStrips\}/g) || []).length, 2, '홈 보드·서비스 봇 화면');
   assert.match(app, /else if \(connected && connWasDown\.current\) \{ connWasDown\.current = false; refreshVisible\(\); \}/);
   assert.match(app, /offline: !connected,/);
   assert.match(src('components/HomeBoard.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);
   assert.match(src('components/ServiceBots.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);
   for (const file of ['components/AlertsBell.jsx', 'components/AlertsList.jsx', 'components/HomeMemo.jsx']) assert.match(src(file), /t\('misc\.conn\.needed'\)/, file);
-  // 띠의 단추는 [지금 다시 연결] 하나
-  assert.equal((src('components/ConnStrip.jsx').match(/<BusyButton /g) || []).length, 1);
+  // 띠의 단추는 ↻ 아이콘 하나(글자 단추 없음): 보이는 칸 새로고침 + 끊겼으면 다시 연결
+  assert.equal((src('components/AppNotice.jsx').match(/<button /g) || []).length, 1);
 });
 
 test('U-018: 빈 오른쪽 칸은 왼쪽 목록에 맞는 안내와 단추 하나(목록이 비면 비었다고)', async () => {
@@ -200,8 +201,9 @@ test('홈 줄 ⋯ 가 보일 때는 시각·안 읽은 수를 숨겨 그 위에 
   assert.match(src('homeBoard.css'), /\.board-row-wrap:hover :is\(\.board-when, \.board-count\), \.board-row-wrap\.menu-open :is\(\.board-when, \.board-count\)[^{]*\{ visibility: hidden; \}/);
 });
 
-test('설정 화면의 당겨서 새로고침 표시·실패 줄은 머리(타일·제목·설명) 아래에 와요', () => {
+test('설정 화면의 당겨서 새로고침 표시는 머리(타일·제목·설명) 아래에 와요(실패는 안내 띠)', () => {
   const css = src('settingsPage.css');
-  assert.match(css, /\.page\.settings :is\(\.set-body, \.set-pane\) > :is\(\.pull-refresh, \.pull-refresh-error\) \{ order: 1; \}/);
-  assert.match(css, /\.page\.settings :is\(\.set-body, \.set-pane\) > :not\(h2, \.set-sub, \.set-tile, \.pull-refresh, \.pull-refresh-error\) \{ order: 2; \}/);
+  assert.match(css, /\.page\.settings :is\(\.set-body, \.set-pane\) > \.pull-refresh \{ order: 1; \}/);
+  assert.match(css, /\.page\.settings :is\(\.set-body, \.set-pane\) > :not\(h2, \.set-sub, \.set-tile, \.pull-refresh\) \{ order: 2; \}/);
+  assert.doesNotMatch(css, /pull-refresh-error/, '실패 줄은 앱 맨 위 안내 띠');
 });

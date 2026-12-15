@@ -54,7 +54,7 @@ import { closeKeyAction } from './lib/closeKey.js';
 import { readAllNote } from './lib/roomSort.js';
 import { adjacentPane, deskCompact } from './lib/sessionGeometry.js';
 import Room, { RoomSkeleton } from './components/Room.jsx';
-import ConnStrip from './components/ConnStrip.jsx';
+import AppNotice from './components/AppNotice.jsx';
 import { composerMemo } from './components/Composer.jsx';
 import { clearThumbs } from './lib/fileSource.js';
 import { forgetAllPromptDrafts, forgetPromptDraft } from './lib/promptDraft.js';
@@ -65,7 +65,8 @@ import AiPanel, { clearAiDrafts, useAiLog } from './components/WorkspacePanel.js
 import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';
 import BotChip from './components/BotChip.jsx';
-import { refreshVisible } from './lib/usePullRefresh.js';
+import { refreshVisible, refreshVisibleJobs } from './lib/usePullRefresh.js';
+import { connText, noticeOf, retryFails, useFailNotice, useScreenFail } from './lib/appNotice.js';
 import { emptyPane } from './lib/emptyPane.js';
 import { startAchieved, startListPatch, START_COUNT } from './lib/startList.js';
 import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
@@ -253,7 +254,7 @@ export default function App() {
   const [inviteError, setInviteError] = useState('');
   const acceptingInvite = useRef(false);
   const [rooms, setRooms] = useState([]);
-  const [roomsLoad, setRoomsLoad] = useState('loading'); // 방 목록: loading(받는 중) · ready(받음) · failed(처음 받기에 실패: 사이드바에 [다시 시도])
+  const [roomsLoad, setRoomsLoad] = useState('loading'); // 방 목록: loading(받는 중) · ready(받음) · failed(처음 받기에 실패: 앱 맨 위 안내 띠에 ↻)
   const [roomWait, setRoomWait] = useState(null); // 열지 못한 채널(기억해 둔 화면 없음): { roomId, waiting(연결을 기다림) }
   const roomsRef = useRef([]);
   roomsRef.current = rooms;
@@ -424,18 +425,13 @@ export default function App() {
     window.room.connState().then(st => { if (!updated && st && st.status !== 'idle') setConn(st); }).catch(() => {});
     return () => { updated = true; off(); };
   }, [user?.id]);
-  const connNote = conn.status === 'connecting' ? tNow('nav.app.conn.connecting')
-    : conn.reason === 'limited' ? tNow('nav.app.conn.limited')
-    : conn.reason === 'busy' ? tNow('nav.app.conn.busy')
-    : conn.reason === 'timeout' ? tNow('nav.app.conn.timeout')
-    : conn.reason === 'unavailable' ? tNow('nav.app.conn.unavailable')
-    : conn.reason === 'offline' ? tNow('nav.app.conn.offline')
-    : tNow('nav.app.conn.lost');
-  // 홈·방 위의 연결 띠(ConnStrip): 끊겨도 4.5초 안에 다시 붙으면 띠를 보이지 않고, 그 뒤 회색 "다시 연결하는 중"(soft),
-  // 15초가 더 지나도 못 붙으면 주황 띠(long: 까닭 + [지금 다시 연결])로 바꿔요(lib/connNotice.js, 폰과 같은 시간).
+  // 앱 맨 위 안내 띠(AppNotice, 2026-12-15 소유자 결정: 연결·새로고침 문제는 모두 이 띠 하나로): 끊겨도 4.5초 안에 다시 붙으면 띠를 보이지 않고,
+  // 그 뒤 차분한 띠 "다시 연결하는 중"(soft), 15초가 더 지나도 못 붙으면 주황 띠(long: 까닭 한 줄)로 바꿔요(lib/connNotice.js, 폰과 같은 시간). 띠의 ↻ 는 다시 연결 + 새로고침.
   // 다른 기기의 연결이 너무 많음(limited)은 사람이 할 일이 있어 띠가 뜨면 바로 주황으로 알려요. '' 이면 띠 없음.
   const connBand = useConnNotice(conn.status, true);
   const connStrip = connected || !connBand.shown ? '' : connBand.long || conn.reason === 'limited' ? 'long' : 'soft';
+  const refreshFail = useFailNotice();
+  const appNotice = noticeOf({ conn: connStrip, note: connText(conn), fail: refreshFail });
   // 띠가 보일 만큼 끊겼다가 다시 붙으면 지금 보이는 칸(당기기로 등록된 목록·홈·알림)을 새로 읽어요(U-017, ⌘R 과 같은 refreshVisible).
   const connWasDown = useRef(false);
   useEffect(() => {
@@ -1024,7 +1020,7 @@ export default function App() {
       .then(() => setTurnLoad({ busy: false, error: '' }))
       .catch((e) => { if (gen === sessionGen.current) setTurnLoad({ busy: false, error: e?.code === 'cancelled' ? '' : (e?.message || ''), failed: e?.code !== 'cancelled' && !e?.message }); });
   }, [turnListRead]);
-  // 당겨서 새로고침(U-013, 홈·알림·내 차례 창): 내 차례를 바로 다시 읽어요. 실패하면 throw 해요(보이던 목록은 그대로, 실패 줄은 당기기 표시가 그림).
+  // 당겨서 새로고침(U-013, 홈·알림·내 차례 창): 내 차례를 바로 다시 읽어요. 실패하면 throw 해요(보이던 목록은 그대로, 실패는 앱 맨 위 안내 띠).
   const pullTurn = useCallback(() => {
     const gen = sessionGen.current;
     clearTimeout(timers.current.turn);
@@ -1758,8 +1754,8 @@ export default function App() {
   }, [user?.id, config.windowRoomId, loadRooms, loadSpaces, notify, refreshTurn, loadShared]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 채널을 열지 못했을 때(ROOM_GONE·ROOM_WAIT): 정말 열 수 없으면 기억해 둔 모습을 버리고 닫습니다(닫을 때 다시 캐시에 넣지 않게 화면도 비움).
-  // 그 밖에는 기억해 둔 화면을 남깁니다. 연결이 끊겨 기다리는 중이면 연결 안내(ConnStrip)가 알리므로 알림 줄을 띄우지 않고,
-  // 기억해 둔 화면도 없으면 뼈대 위에 "연결되면 불러와요"와 [다시 시도]를 둡니다.
+  // 그 밖에는 기억해 둔 화면을 남깁니다. 연결이 끊겨 기다리는 중이면 앱 맨 위 안내 띠가 알리므로 알림 줄을 띄우지 않고,
+  // 기억해 둔 화면도 없으면 뼈대를 멈춰 두고 '불러오지 못했어요'는 안내 띠(↻ = 다시 읽기)로 알려요.
   const roomLoadFailed = useCallback((id) => (e) => {
     if (ROOM_GONE.has(e?.code)) {
       notify(e.message, null, 'error');
@@ -1778,10 +1774,17 @@ export default function App() {
   }, [notify, closeRoomView]);
   const retryRoom = () => {
     const id = currentRef.current;
-    if (!id) return;
+    if (!id) return undefined;
     setRoomWait(null);
-    loadRoom(id).catch(roomLoadFailed(id));
+    return loadRoom(id).catch(roomLoadFailed(id));
   };
+  // 열지 못한 채널(연결은 됨): 안내 띠에 한 줄 + ↻(= 다시 읽기). 연결을 기다리는 중이면 끊김 띠가 알려요.
+  const roomFailText = roomWait && !roomWait.waiting && roomWait.roomId === currentId
+    ? tNow('nav.app.loadRoomFailed', { what: roomWord(rooms.find((r) => r.id === roomWait.roomId) || null, '을/를', tNow) }) // hangul-ok: josa arg of the core helper
+    : '';
+  useScreenFail(roomFailText, retryRoom);
+  // 채널·DM 목록을 처음부터 못 불러옴: 목록 자리(사이드바·홈 판)는 중립 빈 줄, 까닭과 ↻ 는 안내 띠 한 곳.
+  useScreenFail(roomsLoad === 'failed' && !rooms.length ? tNow('nav.list.failed') : '', () => retryRooms());
 
   // 방 바꾸기. 그리기 전에(useLayoutEffect) 바꿔서, 이전 방이 한 번 더 보이거나 빈 화면이 끼지 않게 합니다.
   // 떠나는 방의 모습은 캐시에 두고, 이미 본 방은 캐시로 바로 그린 뒤 뒤에서 최신 쪽을 받아 맞춥니다. 처음 여는 방은 뼈대를 보입니다.
@@ -3472,15 +3475,24 @@ export default function App() {
   const hiddenUpdateLine = !config.windowRoomId && sideHidden ? updateLine(updateProg) : null;
   const updateStrip = hiddenUpdateLine ? <UpdateStrip line={hiddenUpdateLine} onRetry={retryUpdate} /> : null;
   const topStrip = quitStrip || storeStrip || approvalStrip || manageStrip || updateStrip || lateStrip ? <>{quitStrip}{storeStrip}{approvalStrip}{manageStrip}{updateStrip}{lateStrip}</> : null;
-  // 창 전체 알림 띠(topStrip·연결 띠)는 한 곳에만: 실제 채팅(Room)이 보이면 그 카드 안, 아니면(에이전트만 보이거나, 두 책상에서 에이전트 쪽 포커스라 채팅 칸이 모두 미리보기,
+  // 창 전체 알림 띠(topStrip)는 한 곳에만(연결 끊김은 앱 맨 위 안내 띠 AppNotice 가 알려요): 실제 채팅(Room)이 보이면 그 카드 안, 아니면(에이전트만 보이거나, 두 책상에서 에이전트 쪽 포커스라 채팅 칸이 모두 미리보기,
   // 채팅 책상이 비어 있음) 에이전트 쪽 카드 안. 두 책상이 함께 보일 때 두 번 뜨지 않게.
   // 홈 보드·서비스 봇 화면은 채팅·에이전트 책상을 숨기므로 띠를 그 화면 맨 위 한 곳에(U-017: 끊긴 채 옛 숫자만 보이지 않게).
   const shellStripsOn = boardOn || (svc.enabled && list === 'svcbot');
   const stripAt = shellStripsOn ? 'shell' : stripPlace({ roomOpen: !!snap && !homeShown && (!!config.windowRoomId || snap.room.id === currentId), popout: !!config.windowRoomId, chatFocus: chatShown, chatShown: view.chat, deskShown: !!(agentShown ?? homeShown) }); // 에이전트 쪽(Home)이 실제로 보이는지(.home-workarea 의 hidden 과 같은 식)
   const stripsInRoom = stripAt === 'room';
-  const shellStrips = stripAt === 'shell' && (topStrip || connStrip) ? <>{topStrip}{connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={reconnect} />}</> : null;
+  const shellStrips = stripAt === 'shell' && topStrip ? topStrip : null;
   // 채팅만 보이는데 실제 칸이 없음(열린 채팅 없음·불러오는 뼈대): 그 화면의 카드 안 같은 자리에(에이전트 책상이 숨어 있어 띠가 어디에도 안 보이지 않게)
-  const chatStrips = stripAt === 'chat' && (topStrip || connStrip) ? <div className="chat-strips">{topStrip}{connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={reconnect} />}</div> : null;
+  const chatStrips = stripAt === 'chat' && topStrip ? <div className="chat-strips">{topStrip}</div> : null;
+  // 안내 띠의 ↻: 지금 보이는 칸을 아래로 당긴 것처럼 새로 읽고(칸마다 도는 아이콘), 띠에 오른 실패도 다시 읽어요.
+  // 끊겨 있으면 다시 연결도 해 봐요(예전 [지금 다시 연결]). 등록된 칸이 없으면 ⌘R 처럼 지금 대화를 다시 읽어요.
+  const noticeRefresh = () => {
+    const jobs = refreshVisibleJobs({ reveal: true });
+    if (!jobs.length && snapRef.current) jobs.push(reloadHere(snapRef.current.room.id));
+    jobs.push(retryFails());
+    if (!connected) jobs.push(reconnect());
+    return Promise.allSettled(jobs);
+  };
   aiShownRef.current = showAi;
   // 방마다 내 AI 상태: 확인을 기다림(승인·선택·답 확인·제안·결과) / 일하는 중. 사이드바 방 줄과 홈의 "내 AI" 묶음이 함께 씁니다.
   const aiStates = aiRoomStates({ activity, approvals, reviews: aiReviews, flowChecks });
@@ -3529,10 +3541,10 @@ export default function App() {
   const flowLine = snap && hasFlow(snap.room) ? progressLine({ room: snap.room, tasks: snap.tasks || [], passes: snap.passes || [], members: snap.members, meId: user.id, flow: flowNow, online, now: Date.now() + clockSkew.current + flowTick * 0 }) : null;
   const badges = spaceBadges(rooms, spaces);
 
-  // 사이드바의 [다시 시도](처음 방 목록 받기에 실패): 방 목록과 공간을 다시 받고, 알림 이동을 받을 준비가 됐다고 알립니다.
+  // 처음 방 목록 받기에 실패했을 때 안내 띠의 ↻: 방 목록과 공간을 다시 받고, 알림 이동을 받을 준비가 됐다고 알립니다.
   function retryRooms() {
     setRoomsLoad('loading');
-    Promise.all([loadRooms(), loadSpaces()]).then(() => setNavigationReady(true)).catch((e) => notify(e.message, null, 'error'));
+    return Promise.all([loadRooms(), loadSpaces()]).then(() => setNavigationReady(true)).catch((e) => notify(e.message, null, 'error'));
   }
 
   async function reconnect() {
@@ -3910,12 +3922,14 @@ export default function App() {
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
         onCreate={() => setOverlay({ type: 'newSpace', parentId: space && !space.isDefault && space.canManage ? space.id : null })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })}
         onLeave={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'leave' })} onDelete={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'delete' })} /></ErrorBoundary>}
+      {/* 앱 맨 위 안내 띠 하나: 위 막대 바로 아래 창 폭(별도 창은 맨 위). 연결 끊김·새로고침 실패를 한 줄 + ↻ 로(shell.css .app-notice) */}
+      <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
-      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
+      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}
         onRoomAction={roomAction} canBeside={workCtl?.canBeside('chat')} onReadAll={readRoomsAll} onNewDm={() => setOverlay({ type: 'dm' })}
@@ -3936,14 +3950,14 @@ export default function App() {
         roomOk={svcRoomOk} onExtAct={svcExtAct} strips={shellStrips} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
         listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} onOpenSettings={() => setOverlay({ type: 'settings', tab: 'connections' })} /></ErrorBoundary>}
       {/* 홈 대시보드: 둘째 칸 목록 없이 오른쪽 전체. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). */}
-      {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? tNow('nav.allWorkspaces') : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} online={connected ? online : null}
+      {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? tNow('nav.allWorkspaces') : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} online={connected ? online : null}
         approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat} onRefresh={refreshHome}
         memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}
         svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onToast={notify} /> : null}
         onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
-        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
+        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
           onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
@@ -3991,8 +4005,7 @@ export default function App() {
           onNeedAi={snap.me ? withAi : undefined}
           onDecide={actions.decide} onRedraft={actions.redraft} onLoadOlder={loadOlder} onLoadNewer={loadNewer} onLatest={goLatest}
           bottomRef={atBottom} onReachBottom={markRead} onToast={notify}
-          pending={pendingFor(outbox, snap.room.id, null, snap.messages)} onRetry={actions.retrySend} onDiscard={actions.discardSend}
-          onReconnect={reconnect} />
+          pending={pendingFor(outbox, snap.room.id, null, snap.messages)} onRetry={actions.retrySend} onDiscard={actions.discardSend} />
       ) : (!homeShown && !currentId && !config.windowRoomId ? (
         // 대화 보기인데 열린 대화가 없을 때(새 사용자·대화를 나감·빈 공간으로 옮김): 왼쪽 목록은 그대로 보이고 오른쪽에 안내
         <main className="empty-main">
@@ -4010,26 +4023,14 @@ export default function App() {
       ) : !homeShown && (() => {
         const waitHere = roomWait?.roomId === currentId;
         const skelRow = rooms.find((r) => r.id === currentId) || (archived || []).find((r) => r.id === currentId) || null;
+        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대를 멈춰 두고, 까닭과 ↻ 는 앱 맨 위 안내 띠 하나로(roomFailText·끊김 띠). 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
         const skel = <RoomSkeleton key={currentId} roomId={currentId} still={waitHere} offline={waitHere && !!roomWait.waiting} room={skelRow} title={skelRow?.title || ''} />;
-        if (!waitHere) return <div className="skel-host">{skel}{chatStrips}</div>; // 띠 유무와 상관없이 같은 틀(뼈대가 다시 마운트되지 않게)
-        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대 위에 까닭과 [다시 시도]. 연결을 기다릴 때는 글만(다시 연결 단추는 위 띠 하나, U-034). 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
-        return (
-          <div className="skel-host">
-            {skel}
-            {chatStrips}
-            <div className="skel-wait" role="status">
-              <span>{roomWait.waiting ? tNow('nav.app.loadWhenConnected') : tNow('nav.app.loadRoomFailed', {
-            what: roomWord(skelRow, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
-          })}</span>
-              {!roomWait.waiting && <button type="button" className="btn sm" onClick={retryRoom}>{tNow('common.retry')}</button>}
-            </div>
-          </div>
-        );
+        return <div className="skel-host">{skel}{chatStrips}</div>; // 띠 유무와 상관없이 같은 틀(뼈대가 다시 마운트되지 않게)
       })()
       ))}
       {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)} inert={(agentNarrow && homeListOpen) || undefined}>
         {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room, tNow)}</button>}
-        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null} connNote={connNote} connStrip={stripAt === 'desk' ? connStrip : ''} onReconnect={reconnect}
+        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null}
             listWidth={sideColW} listResize={sideHandle} onListOpen={setHomeListOpen} listToggleRef={homeListToggle} listOpenPref={!sideHidden} onListOpenPref={setListShown} active={!!homeShown} sel={soloKey} onSel={setSoloKey} activity={soloActivity} approvals={soloRequests} failed={soloFailed} approvalFocus={approvalFocus} roomActivity={activity} roomApprovals={windowRequests.filter((a) => typeof a.roomId === 'number')}
             firstTaskRequested={firstTaskRequested} onFirstTaskOpened={() => setFirstTaskRequested(false)}
             defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>

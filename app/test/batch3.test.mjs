@@ -15,18 +15,16 @@ test('#21 폴더 미선택 안내: 토스트·AI 기록 빨간 줄·패널 안 �
   assert.ok(read('src/components/Room.jsx').includes("'폴더 선택'"));
 });
 
-test('#22 연결 끊김: 홈·방이 같은 띠 컴포넌트를 쓰고, 사이드바는 글자 없이 점 색만 바꿈', () => {
-  // 2026-11 불러오기 표시 통일: 숨 쉬는 점(pulse) 대신 작은 스피너(.spin.sm)를 써요. 처음은 회색, 오래 못 붙으면(long) 주황.
-  const strip = read('src/components/ConnStrip.jsx');
-  assert.ok(strip.includes('<i className="spin sm" aria-hidden="true" />') && !strip.includes('pulse'));
-  assert.ok(strip.includes("className={`conn-strip${long ? ' long' : ''}`}"));
+test('#22 연결 끊김: 홈·방이 따로 띠를 두지 않고 앱 맨 위 안내 띠 하나(AppNotice), 사이드바는 글자 없이 점 색만 바꿈', () => {
+  // 2026-12-15 소유자 결정: 연결 끊김·새로고침 실패는 앱 맨 위 띠 하나(한 줄 + ↻). 화면마다 두던 ConnStrip 은 없앴어요.
+  assert.ok(read('src/App.jsx').includes('<AppNotice notice={appNotice}'));
   for (const f of ['Home', 'Room']) {
     const src = read(`src/components/${f}.jsx`);
-    assert.ok(src.includes('<ConnStrip') && !src.includes('className="conn-strip"'));
+    assert.ok(!src.includes('ConnStrip') && !src.includes('conn-strip'), f);
   }
   const side = read('src/components/Sidebar.jsx');
   assert.ok(!side.includes('접속 중인 사람을 확인할 수 없어요') && !side.includes('다시 연결하고 있어요'));
-  assert.ok(read('src/styles.css').includes('.thread.offline { padding-top'));
+  assert.ok(!read('src/styles.css').includes('.thread.offline'));
 });
 
 test('#25 창 바깥 누르기: 입력하는 창은 닫지 않고, 머리에 × 가 있음', async () => {
@@ -168,12 +166,14 @@ test('#33 전체 언급: 한글 조사를 붙여 써도 알아보고, 조사가 
   assert.deepEqual('@전체에게 그리고 @모두가'.match(new RegExp(MENTION_ALL_SOURCE, 'gu')), ['@전체', '@모두']);
 });
 
-test('#35 목록을 불러오지 못했을 때: 저장한 메시지·개선 요청·사용자 관리 오류 줄 옆에 "다시 시도"가 있음', () => {
-  assert.ok(read('src/ui.jsx').includes('다시 시도'));
-  for (const f of ['BookmarksDialog', 'FeedbackAdmin', 'Settings']) {
+test('#35 목록을 불러오지 못했을 때: 창 안 붉은 줄 + "다시 시도" 대신 앱 맨 위 안내 띠(↻)와 중립 한 줄', () => {
+  // 2026-12-15 소유자 결정: 처음 못 불러온 목록은 useScreenFail 로 안내 띠에 올리고, 그 자리에는 '아직 불러오지 못했어요.'만.
+  for (const f of ['BookmarksDialog', 'Settings']) {
     const src = read(`src/dialogs/${f}.jsx`);
-    assert.ok(src.includes('<ErrorLine') && src.includes('onRetry='), f);
+    assert.ok(src.includes('useScreenFail(') && src.includes('아직 불러오지 못했어요.') && !src.includes('onRetry={() => { setItems(null)'), f);
   }
+  // 받은 의견은 당기기 실패도 띠로(처음 목록을 못 읽으면 줄 + 다시 시도는 그대로 둔 자리)
+  assert.ok(read('src/dialogs/FeedbackAdmin.jsx').includes('<PullRefresh pull={pull} />'));
 });
 
 test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 일·질문 조사 한도"로 나누고, 받은 의견 탭 아이콘을 따로 둠', () => {

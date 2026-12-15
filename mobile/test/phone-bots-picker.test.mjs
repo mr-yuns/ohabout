@@ -62,12 +62,12 @@ test('Me.jsx: 안전 실행 줄은 static, Mac 정보는 처음·시트 열 때�
   assert.match(me, /settings\.bot\.platformDisconnected/);
 });
 
-test('ServiceBots.jsx: 에이전트 연결 목록에 [다시 시도]와 foreground 새로고침', () => {
+test('ServiceBots.jsx: 에이전트 연결 목록 실패는 안내 띠(↻), foreground 새로고침', () => {
   const sb = read('../src/ui/ServiceBots.jsx');
   const i = sb.indexOf('export function AgentConnections');
   const body = sb.slice(i, sb.indexOf('/** svcOn', i));
   assert.match(body, /room\.on\?\.\('foreground', front\)/);
-  assert.match(body, /<ErrorLine[^>]*text=\{t\('mobile\.svc\.agentsFailed'\)\} onRetry=/, '실패 줄은 공용 ErrorLine([다시 시도])');
+  assert.match(body, /useScreenFail\(failed \? t\('mobile\.svc\.agentsFailed'\) : ''/, '실패는 앱 맨 위 안내 띠(↻ = 다시 받기)');
 });
 
 test('문구: 영어·한국어 모두 있고 영어에 암호 용어가 없어요', () => {

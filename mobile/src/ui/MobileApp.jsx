@@ -16,8 +16,11 @@ import { useUnreadThreads } from './Activity.jsx';
 import { useTasks } from './Home.jsx';
 import { notificationToast } from '@core/notificationPreview.mjs';
 import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
-import { Aurora, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
+import { Aurora, HeaderStatusContext, Icon, RoomContext, clearPhotos, errorText, useToast } from './parts.jsx';
 import { useShownWhile } from '@app/lib/loadPhase.js';
+import AppNotice from '@app/components/AppNotice.jsx';
+import { connText, noticeOf, retryFails, useFailNotice } from '@app/lib/appNotice.js';
+import { refreshVisibleJobs } from '@app/lib/usePullRefresh.js';
 import { ApprovalContext, ApprovalSheet, ApprovalStrip, useApprovals } from './Approvals.jsx';
 import { stripApprovals } from './aiState.js';
 import { useConnNotice } from './connNotice.js';
@@ -88,6 +91,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 앱이 앞에 나와 있는지(연결 띠는 앞에 있는 동안 오래 끊겼을 때만 보임, connNotice.js)
   const [awake, setAwake] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
   const connNote = useConnNotice(conn.status, awake);
+  const refreshFail = useFailNotice(); // 앱 맨 위 안내 띠에 오른 새로고침 실패(@app/lib/appNotice.js)
   const [toastNode, toast] = useToast();
   const stackRef = useRef(stack);
   stackRef.current = stack;
@@ -285,7 +289,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   }, [room]);
   const loadOrg = useCallback(() => room.api('GET', '/api/org').then(setOrg, () => {}), [room]);
   const refreshAll = useCallback(() => Promise.all([loadList(), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
-  // 당겨서 새로고침(U-001·U-095): refreshAll 과 같은 일인데, 목록이나 내 차례를 받지 못하면 던져요(usePull 이 실패 줄 + [다시 시도]를 그림).
+  // 당겨서 새로고침(U-001·U-095): refreshAll 과 같은 일인데, 목록이나 내 차례를 받지 못하면 던져요(usePull 이 앱 맨 위 안내 띠 + ↻ 로 알림).
   // 받지 못해도 보이던 목록·숫자는 그대로예요(loadList·loadTurn 이 실패 때 지우지 않음).
   const pullAll = useCallback(async () => {
     const [list, myTurn] = await refreshAll();
@@ -461,12 +465,17 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 띠 문장(U-115): 지금 보는 방·작업은 빼고 '다른 작업 N개가 승인·답을 기다려요'(Mac 띠와 같은 approvalBannerText)
   const topParams = stack.at(-1)?.params || {};
   const stripHere = topKind === 'homeAi.chat' ? `solo:${topParams.ai || ''}:${topParams.key || ''}` : topParams.roomId != null ? Number(topParams.roomId) : null;
+  // 앱 맨 위 안내 띠 하나(@app/components/AppNotice.jsx, Mac 과 같음): 끊김(잠깐은 차분하게, 오래면 까닭 한 줄)과 새로고침 실패를 한 줄 + ↻ 로.
+  // ↻ = 지금 보이는 칸을 아래로 당긴 것처럼 새로 읽기(같은 도는 아이콘) + 띠에 오른 실패 다시 읽기 + 끊겨 있으면 다시 연결.
+  const appNotice = noticeOf({ conn: connNote.shown ? (connNote.long || conn.reason === 'limited' ? 'long' : 'soft') : '', note: connText(conn), fail: refreshFail });
+  const noticeRefresh = () => {
+    const jobs = refreshVisibleJobs({ reveal: true });
+    if (!jobs.length) jobs.push(pullAll());
+    jobs.push(retryFails());
+    if (connNote.shown) room.reconnectNow?.();
+    return Promise.allSettled(jobs);
+  };
   const headerStatus = <>
-    {connNote.shown ? (
-      <div className={`conn-strip${connNote.long ? ' long' : ''}`} role="status">
-        <Spinner small /> {connNote.long ? t('mobile.app.connLost') : t('misc.conn.reconnecting')}
-      </div>
-    ) : null}
     {!approvals.current && STRIP_KINDS.has(topKind) && stripList.length ? (
       <ApprovalStrip list={stripList} here={stripHere} onOpen={() => approvals.open(stripList[0].id)} />
     ) : null}
@@ -476,6 +485,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       <ApprovalContext.Provider value={approvals}>
         <ImageOpener.Provider value={openImage}>
         <div className="app">
+          <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={18} />} />
           <Nav stack={stack} onBack={back} render={(e, active) => (
             <HeaderStatusContext.Provider value={active ? headerStatus : null}>
               {ROUTES[e.kind]({ ...e.params, active }, ctx)}

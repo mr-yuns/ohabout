@@ -130,12 +130,14 @@ test('8 새 대화의 같은 이름 경고: 지금 고른 워크스페이스에 
   assert.equal(sameIn({ id: 1, isDefault: true }, '회의')?.id, 2);
 });
 
-test('9 내 방식을 불러오지 못하면: 예전 서버(not_found)만 빈 목록, 그 밖은 안내와 [다시 시도], 그동안 [+ 저장]은 개수를 모르므로 막음', () => {
+test('9 내 방식을 불러오지 못하면: 예전 서버(not_found)만 빈 목록, 그 밖은 안내 띠(↻), 그동안 [+ 저장]은 개수를 모르므로 막음', () => {
   const ui = read('components/Presets.jsx');
   assert.match(ui, /if \(e\?\.code === 'not_found'\) setMine\(\[\]\);\n\s*else setFailed\(true\);/);
   assert.doesNotMatch(ui, /\.catch\(\(\) => alive && setMine\(\[\]\)\)/);
   assert.match(ui, /\}, \[enabled, attempt\]\);\n\s*return \[mine, setMine, \{ failed, retry: \(\) => setAttempt\(\(n\) => n \+ 1\) \}\];/);
-  assert.match(ui, /\{load\?\.failed && <ErrorLine text="내 방식을 불러오지 못했어요\." onRetry=\{load\.retry\} \/>\}/);
+  // 2026-12-15: 카드 아래는 중립 한 줄, 까닭과 ↻(= load.retry)는 앱 맨 위 안내 띠
+  assert.match(ui, /\{load\?\.failed && <p className="hint">아직 불러오지 못했어요\.<\/p>\}/);
+  assert.match(ui, /useScreenFail\(load\?\.failed \? '내 방식을 불러오지 못했어요\.' : '', \(\) => load\?\.retry\?\.\(\)\);/);
   // [+ 저장] 카드: 목록을 모르면(null) 막음. 저장 칸도 목록을 모르면 저장을 막음
   assert.match(ui, /const unknown = mine === null \|\| mine === undefined;\n\s*const full = \(mine \|\| \[\]\)\.length >= PRESETS_MAX;\n\s*const blocked = unknown \|\| full;/);
   assert.match(ui, /onClick=\{\(\) => \{ if \(!blocked\) onClick\(\); \}\}/);

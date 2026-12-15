@@ -4,6 +4,7 @@ import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { roleLabel, roleText, STAGE_ROLE_MAX } from '../lib/stages.js';
 import { makeInviteLink } from '../../core/inviteLinks.mjs';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
 import { intlLocale } from '../lib/format.js';
@@ -68,14 +69,14 @@ export default function InviteLinkForm({ roomId, active }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  // 목록 새로 고침은 위로 당겨서(창 맨 위에서). 실패하면 목록 위에 한 줄로 알리고 보이던 목록은 그대로 둡니다.
+  // 목록 새로 고침은 위로 당겨서(창 맨 위에서). 실패하면 앱 맨 위 안내 띠가 알리고 보이던 목록은 그대로 둡니다.
   const pull = usePullRefresh(async () => {
     const { invites: latest } = await window.room.api('GET', path);
     if (!Array.isArray(latest)) { setLoadState('unavailable'); return; }
     setInvites(latest);
     setNow(Date.now());
     setLoadState('ready');
-  }, { disabled: !active || loadState !== 'ready', failText: t('chat.invite.refreshFail') });
+  }, { disabled: !active || loadState !== 'ready' });
   const { markFresh } = pull;
 
   function refresh() {
@@ -182,8 +183,10 @@ export default function InviteLinkForm({ roomId, active }) {
     }
   }
 
+  // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(active && loadState === 'failed' ? t('chat.invite.loadFail') : '', () => refresh());
   if (loadState === 'unavailable') return <p className="hint">{t('chat.invite.unavailable')}</p>;
-  if (loadState === 'failed') return <ErrorLine text={t('chat.invite.loadFail')} onRetry={refresh} />;
+  if (loadState === 'failed') return <p className="hint">{t('misc.notice.notLoaded')}</p>;
   if (loadState === 'loading' && !invites.length) return <p className="hint" role="status"><LoadingText text={t('chat.invite.loading')} /></p>;
 
   return (

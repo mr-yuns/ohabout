@@ -1,7 +1,8 @@
 // 진행 방식 카드(새 방 창)와 "내 방식으로 저장" 칸(새 방 창·방 설정). 판단은 lib/presets.js 가 맡습니다.
 import React, { useEffect, useState } from 'react';
-import { BusyButton, Confirm, ErrorLine, Icon, Menu, MenuItem, Modal, radioKeys, radioTabs } from '../ui.jsx';
+import { BusyButton, Confirm, Icon, Menu, MenuItem, Modal, radioKeys, radioTabs } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { BUILTIN_PRESETS, PRESETS_MAX, PRESET_NAME_MAX, mineKey, presetCardDesc, presetNameProblem, presetPayload, presetSaveProblem, presetSummary } from '../lib/presets.js';
 
@@ -9,7 +10,7 @@ const PRESETS_PATH = '/api/me/stage-presets';
 
 /**
  * 내 방식 목록을 서버에서 읽습니다. 읽기 전과 읽지 못한 동안은 null(몇 개인지 모름).
- * 내 방식을 모르는 예전 서버(없는 경로 not_found)만 빈 목록으로 두고, 그 밖의 실패는 load.failed 로 알려 [다시 시도](load.retry)를 보이게 합니다.
+ * 내 방식을 모르는 예전 서버(없는 경로 not_found)만 빈 목록으로 두고, 그 밖의 실패는 load.failed 로 알려 앱 맨 위 안내 띠의 ↻(load.retry)로 다시 읽게 합니다.
  * 돌려주는 값: [mine, setMine, { failed, retry }]
  */
 export function useMyPresets(enabled = true) {
@@ -38,13 +39,14 @@ const failText = (what, e) => `${what}${e?.message ? ` ${e.message}` : ''}`;
 // Tab 은 고른 카드 하나에만 서며 방향키·Home·End 로 고릅니다(ui.jsx 의 radioKeys). 내 방식 카드의 ⋯ 와 [+ 저장] 은 따로 Tab 이 섭니다.
 // 내 방식 카드 오른쪽 위 ⋯ 는 카드 고르기와 따로 눌리고(고르지 않음), 이름 바꾸기·지금 내용으로 덮어쓰기·지우기 메뉴를 엽니다.
 // current: 덮어쓸 때 쓸 지금 내용 { stages, flow, guide }. canOverwrite: 덮어쓸 수 있는지(자유 논의를 고른 동안에는 막음, [+ 저장] 카드를 숨기는 조건과 같음)
-// load: useMyPresets 의 { failed, retry }. 목록을 읽지 못했으면 카드 아래에 알리고 [다시 시도]를 둡니다.
+// load: useMyPresets 의 { failed, retry }. 목록을 읽지 못했으면 카드 아래는 중립 한 줄, 까닭과 ↻ 는 앱 맨 위 안내 띠(useScreenFail).
 export function PresetCards({ value, onPick, mine, onMine, space, current, canOverwrite = true, aside, load }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null); // { id, anchor }
   const [renaming, setRenaming] = useState(null); // { id, name }
   const [ask, setAsk] = useState(null); // { kind: 'overwrite'|'remove', preset }
   const [error, setError] = useState('');
+  useScreenFail(load?.failed ? t('presets.card.loadFailed') : '', () => load?.retry?.());
   const list = mine || [];
   const replace = (p) => onMine(list.map((x) => (x.id === p.id ? p : x)));
   async function act() {
@@ -95,7 +97,7 @@ export function PresetCards({ value, onPick, mine, onMine, space, current, canOv
         })}
         {aside}
       </div>
-      {load?.failed && <ErrorLine text={t('presets.card.loadFailed')} onRetry={load.retry} />}
+      {load?.failed && <p className="hint">{t('misc.notice.notLoaded')}</p>}
       {error && <span className="hint warn" role="alert">{sentenceLines(error)}</span>}
       {menuPreset && (
         <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)}>

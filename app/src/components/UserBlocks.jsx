@@ -82,7 +82,7 @@ export function BlockedUsers({ api }) {
 export function BlockedList({ api, items, setItems, error, reload, refresh }) {
   const { t } = useT();
   // 목록 새로 고침은 위로 당겨서. 처음 읽기에 실패했을 때의 [다시 불러오기]는 실패한 것 다시 시도라 그대로 둡니다.
-  const pull = usePullRefresh(refresh, { failText: t('misc.block.pullFail') });
+  const pull = usePullRefresh(refresh);
   return (
     <section className="reports-wrap" aria-label={t('misc.block.aria')}>
       <PullRefresh pull={pull} />

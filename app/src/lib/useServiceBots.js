@@ -64,7 +64,7 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
     if (r) setRuns((m) => ({ ...m, [id]: r }));
   }, [isCurrent]);
 
-  // opts.pull: 목록 당기기·⌘R 이 부름. 실패하면 이미 보이는 목록은 두고 throw 해 그 칸에 한 줄 + [다시 시도]로 보여요(U-041).
+  // opts.pull: 목록 당기기·⌘R 이 부름. 실패하면 이미 보이는 목록은 두고 throw 해 앱 맨 위 안내 띠(↻)로 알려요(U-041).
   const reload = useCallback(async (opts) => {
     const pull = opts?.pull === true;
     if (!enabled || !isCurrent()) return;
@@ -88,7 +88,7 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
     }
   }, [enabled, isCurrent, session, loadBot]);
 
-  // opts.pull: 봇 화면 당기기·⌘R. 읽지 못하면(지운 봇 말고) throw 해 그 칸에 실패 줄을 보여요.
+  // opts.pull: 봇 화면 당기기·⌘R. 읽지 못하면(지운 봇 말고) throw 해 앱 맨 위 안내 띠로 알려요.
   const reloadBot = useCallback(async (id, opts) => {
     const pull = opts?.pull === true;
     if (!isCurrent()) return;

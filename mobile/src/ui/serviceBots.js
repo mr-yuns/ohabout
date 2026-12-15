@@ -354,7 +354,7 @@ export async function revertUpkeepOnMac(remote, botId, runId, force = false) {
 
 /**
  * 당겨서 새로고침(U-119): 서비스 봇 자료(봇·트리거·실행·받은 요청·외부 요청)를 다시 받아요. 받지 못하면 던져요(보이던 자료는 그대로).
- * 서비스 봇 칸·대기 목록은 까닭을 그 칸의 실패 줄(SvcRefreshError)이 보여 줘서 당기기 실패 줄을 따로 그리지 않아요(failLine: false).
+ * 실패는 앱 맨 위 안내 띠 하나로 알려요(당기기 실패와 서비스 봇 자료의 까닭 SvcRefreshError 모두).
  */
 export async function pullSvc(room) {
   const store = svcStore(room);

@@ -6,9 +6,6 @@ export default {
     updateNow: 'Update now',
   },
   conn: {
-    reconnecting: 'Reconnecting',
-    checking: 'Checking connection',
-    reconnect: 'Reconnect now',
     needed: "You can do this once you're connected.",
   },
   find: {
@@ -107,7 +104,6 @@ export default {
     askUnblock: 'Unblock {name}?',
     askBlock: "Block {name}?\nYou can't send each other direct messages.\nIn channels, their messages and alerts are hidden.",
     recheck: 'Check block status again',
-    pullFail: 'Couldn\'t refresh.',
     aria: 'Blocked users',
     reload: 'Try again',
     empty: 'No blocked users',
@@ -224,6 +220,8 @@ export default {
     editExpired: 'You can edit only within 5 minutes of sending.',
   },
   notice: {
+    refresh: 'Refresh',
+    notLoaded: 'Not loaded yet.',
     pinnedBy: '{author} · pinned by {name}',
   },
   outbox: {
@@ -337,7 +335,6 @@ export default {
   prompt: {
     sendFail: 'Couldn\'t send the answer. Try again.',
   },
-  pullFail: 'Couldn\'t refresh.',
   drag: {
     left: 'Drop on the left',
     right: 'Drop on the right',

@@ -388,7 +388,7 @@ export function ApprovalsScreen({ rooms = [], onBack }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
   const list = (approvals.list || []).filter((a) => !a.svcBot);
-  // 아래로 당겨 새로고침(U-119): Mac 의 대기 목록을 다시 받아요. 받지 못하면 보이던 카드는 그대로 두고 실패 줄 + [다시 시도].
+  // 아래로 당겨 새로고침(U-119): Mac 의 대기 목록을 다시 받아요. 받지 못하면 보이던 카드는 그대로 두고 앱 맨 위 안내 띠 + ↻.
   const pull = usePull(() => (approvals.reload ? approvals.reload() : approvals.refresh?.()));
   return (
     <div className="screen approvals-screen">

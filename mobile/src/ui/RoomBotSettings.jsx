@@ -9,7 +9,7 @@ import {
   ROOM_BOT_NAME_MAX, ROOM_BOT_TEXT_MAX, ROOM_MACROS_MAX, ROOM_MACRO_DESC_MAX, ROOM_MACRO_NAME_MAX,
   SLOT_TOKENS, botItemOf, cleanMacroName, macroItems, macroModeLabel, macroNameProblem, macroSentence, roomBotApi, staleError,
 } from '@app/lib/roomMacros.js';
-import { AutoTextarea, Busy, ConfirmSheet, Icon, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { AutoTextarea, Busy, ConfirmSheet, Icon, Sheet, Switch, errorText, haptic, useScreenFail } from './parts.jsx';
 
 const waysOf = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
 
@@ -35,12 +35,12 @@ export default function RoomBotSection({ c, roomId }) {
       return false;
     }
   };
+  useScreenFail(!state && loadError ? t('room.bot.loadFailed') : '', () => reload()); // 못 불러옴: [다시 시도] 대신 앱 맨 위 안내 띠(↻)
   if (!state) {
     return (
       <section className="field rs-bot" aria-label={t('room.bot.title')}>
         <h2 className="field-label">{t('room.bot.title')}</h2>
-        <span className={`field-hint${loadError ? ' warn' : ''}`}>{loadError ? t('room.bot.loadFailed') : t('room.bot.intro')}</span>
-        {loadError ? <button type="button" className="btn sm rs-bot-retry" onClick={() => void reload()}>{t('common.retry')}</button> : null}
+        <span className="field-hint">{loadError ? t('misc.notice.notLoaded') : t('room.bot.intro')}</span>
       </section>
     );
   }

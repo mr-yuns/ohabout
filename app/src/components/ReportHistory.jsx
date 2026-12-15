@@ -117,7 +117,7 @@ export default function ReportHistory({ api, admin = false }) {
     } finally {
       if (mine === seq.current) setLoading(false);
     }
-  }, { failText: t('report.history.refreshFailed') });
+  });
   const loadMore = () => {
     const mine = seq.current;
     setMore(true);

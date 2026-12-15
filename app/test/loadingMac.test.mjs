@@ -73,22 +73,17 @@ test('연결 띠 시간 규칙(lib/connNotice.js): 폰과 같은 값, 4.5초 유
   assert.doesNotMatch(src('lib/connNotice.js').replace(/\/\/.*$/gm, ''), /\b(window|document|room)\b/);
 });
 
-test('연결 띠: App 이 connStrip(soft·long)을 정하고, 홈·방은 그때만 띠를 그림(끊기자마자 주황으로 뜨지 않음)', () => {
+test('연결 띠: App 이 connStrip(soft·long)을 정하고, 그때만 앱 맨 위 안내 띠 하나를 그림(끊기자마자 주황으로 뜨지 않음)', () => {
   const app = src('App.jsx');
   assert.match(app, /const connBand = useConnNotice\(conn\.status, true\);/);
   assert.match(app, /const connStrip = connected \|\| !connBand\.shown \? '' : connBand\.long \|\| conn\.reason === 'limited' \? 'long' : 'soft';/);
-  assert.match(src('components/Room.jsx'), /\{connStrip && <ConnStrip note=\{connNote\} long=\{connStrip === 'long'\} onReconnect=\{onReconnect\} \/>\}/);
-  // 에이전트 쪽은 카드(SessionDesk) 안 같은 자리에, 창 전체 띠는 한 곳에만(stripsInRoom)
-  assert.match(src('components/Home.jsx'), /<SessionDesk paneMin=\{[^\n]*?\} strip=\{connStrip \? <ConnStrip note=\{connNote\} long=\{connStrip === 'long'\} onReconnect=\{onReconnect\} \/> : null\}/);
-  assert.match(app, /topStrip=\{stripAt === 'desk' \? topStrip : null\} connNote=\{connNote\} connStrip=\{stripAt === 'desk' \? connStrip : ''\}/);
-  assert.match(src('shell.css'), /\.session-desk > \.conn-strip \{ position: static; flex: none; \}/);
-  assert.match(src('components/Room.jsx'), /className=\{`thread\$\{connStrip \? ' offline' : ''\}/, '띠가 없을 때는 첫 줄 자리를 비우지 않음');
-  const strip = src('components/ConnStrip.jsx');
-  assert.match(strip, /\{long \? note \|\| '[^']*' : '다시 연결하는 중'\}/);
-  assert.match(strip, /\{long && <BusyButton className="strip-btn"/, '[지금 다시 연결]은 오래 못 붙을 때만');
-  const css = src('styles.css');
-  assert.match(css, /\.conn-strip \{[^}]*background: var\(--chip\); color: var\(--sub\);/, '처음은 회색');
-  assert.match(css, /\.conn-strip\.long \{ background: var\(--warn-bg\); color: var\(--warn-ink\); \}/);
+  assert.match(app, /const appNotice = noticeOf\(\{ conn: connStrip, note: connText\(conn\), fail: refreshFail \}\);/);
+  // 홈·방·에이전트 카드 안에 따로 두던 띠(ConnStrip)는 없어요(2026-12-15 소유자 결정: 모든 안내는 앱 맨 위 띠)
+  for (const f of ['components/Room.jsx', 'components/Home.jsx', 'components/SessionDesk.jsx']) assert.doesNotMatch(src(f), /ConnStrip|conn-strip|connStrip/, f);
+  assert.doesNotMatch(src('shell.css'), /\.conn-strip/);
+  const css = src('ui/appNotice.css');
+  assert.match(css, /\.app-notice\.soft \{[^}]*background: var\(--chip\);/, '처음은 회색');
+  assert.match(css, /\.app-notice\.warn \{[^}]*background: var\(--warn-bg\); color: var\(--warn-ink\);/, '오래 못 붙으면 주황');
 });
 
 const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-loading-'));

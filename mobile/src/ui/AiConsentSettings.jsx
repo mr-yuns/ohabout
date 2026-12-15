@@ -3,7 +3,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { botGrant, exactGrant, gameGrant, hasGrant, providerName, readGrants, separateGrants } from '@app/lib/botConsent.js';
 import WorkspaceConsent, { ProviderPicker } from '@app/components/WorkspaceConsent.jsx';
 import './aiConsentSettings.css';
-import { Busy, Choice, ConfirmSheet, Icon, NavRow, Section, Sheet, Spinner, Switch, haptic } from './parts.jsx';
+import { Busy, Choice, ConfirmSheet, Icon, NavRow, NotLoadedRow, Section, Sheet, Spinner, Switch, haptic } from './parts.jsx';
 
 function Select({ label, value, options, disabled, onChange }) {
   const { t } = useT();
@@ -104,7 +104,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
     if (missing.length === 1) return run('allow', missing[0]);
     if (missing.length > 1) setPending(missing);
   };
-  const status = failed ? <p className="section-empty" role="alert">{t('composer.consent.failed')} <Busy className="link-btn" disabled={busy} onClick={() => run('load')}>{t('common.retry')}</Busy></p>
+  const status = failed ? <NotLoadedRow text={t('composer.consent.failed')} onRetry={() => run('load')} />
     : !rows ? <p className="section-empty"><Spinner small /> {t('common.loading')}</p> : null;
   if (status) return workspaceOnly ? status : <Section title={user.email || user.name}>{status}</Section>;
   const workspace = <WorkspaceConsent ui={workspaceConsentUi} rooms={rooms} spaces={spaces} grants={rows} onChange={(changes) => run('batch', changes)}

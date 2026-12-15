@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EmptyState, ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
+import { EmptyState, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
 import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { messageText } from '../../core/l10n.mjs';
 import { failure, failureText } from '../lib/failure.js';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from '../components/PullRefresh.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 
 // 북마크 목록: 메인 프로세스의 계정·서버별 저장소(글 번호만)에서 읽고, 내용은 그때그때 방 서버나 이 Mac 의 보관소에서 가져옵니다.
 // 지워졌거나 지금 읽을 수 없는 글(나간 방·열쇠 없음·이 Mac 에 없음)은 열 수 없고 해제만 할 수 있습니다.
@@ -27,7 +28,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
     (row?.querySelector('[data-bm-remove]') || at.dialog)?.focus();
   }, [items]);
 
-  // pull: 당겨서 새로고침(U-013). 실패하면 보이던 목록은 그대로 두고 throw 해요(실패 줄은 당기기 표시가 그림).
+  // pull: 당겨서 새로고침(U-013). 실패하면 보이던 목록은 그대로 두고 throw 해요(실패는 앱 맨 위 안내 띠).
   const load = useCallback(({ pull = false } = {}) => {
     const seq = ++loadSeq.current;
     if (!pull) setError('');
@@ -45,6 +46,8 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
       });
   }, []);
   const pull = usePullRefresh(() => load({ pull: true }));
+  // 못 읽었으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(error ? failureText(t, error) : '', () => { setItems(null); return load(); });
 
   useEffect(() => {
     mounted.current = true;
@@ -79,7 +82,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
   return (
     <Modal title={t('chat.bookmarks.title')} desc={t('chat.bookmarks.desc')} size="lg" onClose={onClose}>
       <PullRefresh pull={pull} />
-      {error && <ErrorLine text={failureText(t, error)} onRetry={() => { setItems(null); load(); }} />}
+      {error && !items?.length && <p className="hint">{t('misc.notice.notLoaded')}</p>}
       {items === null && <p className="hint"><LoadingText /></p>}
       {items?.some(item => item.offline) && <p className="hint">{t('chat.bookmarks.offline')}</p>}
       {items && !items.length && !error && <EmptyState icon={<Icon.Bookmark size={22} />} title={t('chat.bookmarks.none')}>{t('chat.bookmarks.noneHint')}</EmptyState>}

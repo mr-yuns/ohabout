@@ -142,8 +142,9 @@ test('플랫폼 고르기: 다리 ws.platform 요청 모양, 칩 자리·글은 
 test('옛 Mac 에 붙은 새 폰: ws.info 가 bad_op 이면 업데이트 안내만 보이고 작업 공간 칩·열기 줄은 그리지 않음', async () => {
   const src = read('src/ui/WorkspaceScreen.jsx');
   assert.match(src, /e\?\.code === 'bad_op' \? \{ text: wsText\(t\)\.oldMac, retry: false \}/);
-  // 실패 줄은 공용 ErrorLine 모양(U-010): 다시 시도는 Mac 이 켜져 있고 다시 물을 수 있을 때만
-  assert.match(src, /<ErrorLine className="ws-note" text=\{failed\.text\} onRetry=\{failed\.retry && remote\.mac \? /);
+  // 다시 물을 수 있는 실패(Mac 켜짐)는 앱 맨 위 안내 띠(↻), 다시 할 수 없는 까닭(옛 Mac 등)만 화면에 글로(2026-12-15)
+  assert.match(src, /const retryable = !!\(failed\?\.text && !ws && failed\.retry && remote\.mac\);\n\s*useScreenFail\(active && retryable \? failed\.text : '', \(\) => read\(\)\);/);
+  assert.match(src, /<ErrorLine className="ws-note" text=\{failed\.text\} \/>/);
   assert.doesNotMatch(src, /\{failed \? ` \(\$\{failed\}\)` : ''\}/);
   assert.equal(WS_TEXT.oldMac, 'Mac을 최신 버전으로 업데이트하면 폰에서도 작업 공간 정보를 볼 수 있어요.');
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });

@@ -400,8 +400,9 @@ test('동작 이름: 한국어·영어 사전 값에 쓰지 않는 말(새로 �
   const pick = (d, k) => k.split('.').reduce((o, x) => o?.[x], d);
   for (const k of DICT_ALLOWED.keys()) { const [lang, key] = k.split(':'); assert.ok(pick(lang === 'ko' ? ko : en, key) !== undefined, k); }
   // 대표 값
-  assert.equal(pick(ko, 'misc.pullFail'), '새로고침하지 못했어요.');
-  assert.equal(pick(en, 'misc.pullFail'), "Couldn't refresh.");
+  assert.equal(pick(ko, 'misc.pull.failShort'), '새로고침하지 못했어요.');
+  assert.equal(pick(en, 'misc.pull.failShort'), "Couldn't refresh.");
+  assert.equal(pick(ko, 'misc.notice.refresh'), '새로고침');
   assert.equal(pick(ko, 'misc.pull.busy'), '새로고침하는 중');
   assert.equal(pick(ko, 'chat.desk.reload'), '새로고침');
   assert.equal(pick(ko, 'nav.rail.addAccount'), '계정 추가');

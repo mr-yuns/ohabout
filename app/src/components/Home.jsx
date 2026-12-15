@@ -8,7 +8,6 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import ConnStrip from './ConnStrip.jsx';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, Kbd, LiveNote, Menu, MenuItem, PickBox, Select, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '../lib/format.js';
@@ -836,7 +835,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
     }).catch((e) => onToast(e.message, null, 'error')).finally(() => setOlderBusy(false));
   }, [skey, api, olderBusy, onToast]);
   // 대화 칸 당기기·⌘R(U-041): 작업 정보(이름·폴더·이어 갈 수 있는지)와 최근 기록을 다시 읽어요. 앞쪽을 더 읽어 둔 기록은 남기고 최근 쪽만 바꿔 끼워요.
-  // 실패하면 throw(대화 칸 끝에 한 줄 + [다시 시도]), 보이는 기록은 지우지 않아요. 모델·사용량은 AiChat 이 같이 다시 읽어요.
+  // 실패하면 throw(앱 맨 위 안내 띠 + ↻), 보이는 기록은 지우지 않아요. 모델·사용량은 AiChat 이 같이 다시 읽어요.
   const refreshTask = useCallback(async () => {
     const [x, r] = await Promise.all([window.room.soloInfo(skey), api.history(null)]);
     setInfo(x);
@@ -1129,7 +1128,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
 // onAgentList: 에이전트 화면 안에서 목록을 여는 단추(기존 대화 열기 등)가 둘째 칸을 에이전트 목록으로 바꿀 때.
 const agentDrag = (source) => source.dataset.dragKind === 'agent';
 
-export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, connNote, connStrip = '', onReconnect, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultFolder = '', usageWarnAt, draftKeyOf, onOpenAi, onSettings, onToast, deskCovered = false, firstTaskRequested = false, onFirstTaskOpened }) {
+export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultFolder = '', usageWarnAt, draftKeyOf, onOpenAi, onSettings, onToast, deskCovered = false, firstTaskRequested = false, onFirstTaskOpened }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const [data, setData] = useState(memo.list);
@@ -1340,7 +1339,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   // 주기적 읽기·메인의 바뀜 알림·당겨서 새로 고침(제 표시가 있음)은 quiet 로, 기억해 둔 목록 읽기(cached, 곧 끝남)와 함께 막대 없이 읽어요.
   // 당기는 중에 창 포커스 읽기가 겹쳐 reading 이 켜져도, 한 칸에 표시는 하나라서 막대는 숨고 당기기 스피너만 보여요(loadIndicator).
   const [reading, setReading] = useState(false);
-  // pull: 당기기·⌘R 이 부른 읽기. 실패하면 알림 대신 throw 해 목록 위 한 줄 + [다시 시도]로 보여요(보이는 목록은 그대로).
+  // pull: 당기기·⌘R 이 부른 읽기. 실패하면 알림 대신 throw 해 앱 맨 위 안내 띠(↻)로 알려요(보이는 목록은 그대로).
   const load = useCallback((force = false, cached = false, quiet = false, pull = false) => {
     if (!quiet && !cached) setReading(true);
     if (listRequest.current) {
@@ -1592,7 +1591,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
         <div className={`solo-body${listOpen ? '' : ' list-closed'}${narrow ? ' narrow' : ''}${listMotion ? ' list-moving' : ''}${inSlot ? ' slotted' : ''}`}>
           {listOpen && narrow && !inSlot && <div className="solo-scrim" onMouseDown={(e) => { if (!menuDismissedBy(e.nativeEvent)) setListOpen(false); }} />}
           {!inSlot && listEl}
-          <SessionDesk paneMin={(tab) => (tab.kind === 'chat' ? soloPaneMin(!!infoOpenOf[tab.id]) : 0)} strip={connStrip ? <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} /> : null} work={work} rows={rows} activity={deskActivity} waiting={waiting} failed={failed} agents={connectedChat} noAgents={noAgents} onConnect={onSettings} picked={pickCount} listOpen={listOpen} onShowList={() => { showList(); focusListFind(); }}
+          <SessionDesk paneMin={(tab) => (tab.kind === 'chat' ? soloPaneMin(!!infoOpenOf[tab.id]) : 0)} work={work} rows={rows} activity={deskActivity} waiting={waiting} failed={failed} agents={connectedChat} noAgents={noAgents} onConnect={onSettings} picked={pickCount} listOpen={listOpen} onShowList={() => { showList(); focusListFind(); }}
           renderChat={(tab, focused, paneW, shown = focused) => rows.find(r => r.key === tab.id)?.channel?.workspace ? workspaceTab(tab, rows.find(r => r.key === tab.id).channel, focused) : <SoloView defaultFolder={defaultFolder} renderWorkspace={(channel) => workspaceTab(tab, channel, focused)} unreadJump={unreadJump?.key === tab.id ? unreadJump : null} obscured={narrow && listOpen} visible={shown && !deskCovered} skey={tab.id} row={rows.find(r => r.key === tab.id)} check={check} activity={activity[tab.id]}
               listOpen={true} focused={focused} infoMode={paneW ? infoPaneMode(paneW, 0) : infoPaneMode(bodyW, listOpen && !narrow ? listWidth : 0)} /* 칸이 나뉘면 그 칸의 폭으로(작업 폭이 최소 폭보다 좁아지지 않게) */
               onInfoOpen={(open) => setInfoOpenOf((cur) => (!!cur[tab.id] === open ? cur : { ...cur, [tab.id]: open }))}

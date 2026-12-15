@@ -4,23 +4,24 @@
 // 쓰는 법(표시는 components/PullRefresh.jsx):
 //   const pull = usePullRefresh(async ({ silent }) => { ...목록을 새로 읽고, 실패하면 throw... }, { staleMs, disabled, scrollRef });
 //   <div className="스크롤-칸"> <PullRefresh pull={pull} /> ...목록... </div>
-// - onRefresh 는 Promise 를 돌려주고, 실패하면 거부(throw)해야 목록 위 한 줄 알림이 뜹니다.
+// - onRefresh 는 Promise 를 돌려주고, 실패하면 거부(throw)해야 앱 맨 위 안내 띠(lib/appNotice.js)에 '새로고침하지 못했어요.'가 뜹니다.
 //   silent: 칸이 다시 보여서 조용히 새로 읽는 경우 true(표시·오류 알림 없음).
 // - scrollRef: 스크롤 칸 ref. 없으면 표시 자리에서 가장 가까운 스크롤 조상(overflow-y auto·scroll)을 씁니다.
 // - staleMs: 칸이 다시 보일 때(창 포커스 복귀·앱이 앞으로·숨긴 칸이 보임) 마지막으로 읽은 지 이보다 오래면 조용히 새로 읽습니다. 0 이면 끔.
 // - disabled: 당기기와 다시 보일 때 읽기를 모두 끕니다(읽을 수 없는 상태 등).
 // - edge: 'top'(기본) 이면 맨 위에서 위로 더 당길 때, 'bottom' 이면 맨 아래(최신 끝)에서 아래로 더 내릴 때 새로 읽습니다.
 //   채널·DM·스레드·작업 대화처럼 맨 위가 '이전 메시지 더 읽기'인 칸은 'bottom' 을 쓰고, 표시(<PullRefresh pull={pull} />)를 목록 맨 끝에 둡니다.
-// - 돌려주는 값: { anchorRef, state('idle'|'busy'|'done'), error, edge, refresh({ silent }), markFresh(), clearError() }
+// - 돌려주는 값: { anchorRef, state('idle'|'busy'|'done'), edge, refresh({ silent }), markFresh() }
 //   markFresh: 화면이 따로 목록을 읽었을 때 불러 두면, 다시 보일 때 불필요하게 또 읽지 않습니다.
-//   error: 직접 당겨 실패했을 때의 한 줄. PullRefresh 가 [다시 시도](= refresh)와 함께 그리고, 다음에 성공하면 지워집니다.
+//   실패(직접 당긴 것)는 화면에 줄을 그리지 않고 안내 띠에 올리고(띠의 ↻ = 같은 refresh), 다음에 성공하거나 칸이 사라지면 내려요(2026-12-15 소유자 결정).
 // - 키보드: 목록 칸 안에 포커스가 있을 때 F5 로도 새로 읽습니다(당기기를 할 수 없는 사람도 쓸 수 있게).
 // - ⌘R·F5·보기 › 새로고침(U-003): 마운트된 당기기는 모두 등록부(registerPull)에 들어가고, refreshVisible() 이 지금 보이는 칸을 모두 새로 읽습니다.
-//   화면 쪽 약속: ① 실패하면 throw, ② 실패해도 지금 보이는 목록·숫자는 지우지 않음(실패 줄만 더함).
+//   안내 띠의 ↻ 도 refreshVisibleJobs({ reveal: true }) 로 같은 칸을 새로 읽어요(맨 위 칸은 맨 위로 올려 도는 아이콘이 보이게).
+//   화면 쪽 약속: ① 실패하면 throw, ② 실패해도 지금 보이는 목록·숫자는 지우지 않음(안내 띠만 뜸).
 //
 // 당기는 동안의 움직임(당긴 정도)은 화면을 다시 그리지 않고 표시 요소의 CSS 변수(--pull)와 data-pull 에 바로 씁니다(긴 목록도 끊기지 않게).
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { t as tNow } from '../../core/i18n/index.mjs';
+import { useEffect, useRef, useState } from 'react';
+import { clearFail, reportFail } from './appNotice.js';
 
 export const PULL_WHEEL_AT = 140; // 휠·트랙패드: 맨 위에서 위로 더 굴린 누적 거리(px). 넘으면 바로 새로 읽음
 export const PULL_TOUCH_AT = 64; // 터치: 손가락이 내려온 거리의 절반이 이만큼이면 놓을 때 새로 읽음
@@ -64,12 +65,6 @@ export function atPullEdge(el, edge = 'top') {
   return edge === 'bottom' ? el.scrollTop + el.clientHeight >= el.scrollHeight - 1 : el.scrollTop <= 0;
 }
 
-/** 실패 알림 한 줄: "새로고침하지 못했어요. <까닭>" */
-export function pullErrorText(err, failText = tNow('misc.pullFail')) {
-  const why = String(err?.message || '').trim();
-  return why && why !== failText ? `${failText} ${why}` : failText;
-}
-
 /** el 에서 가장 가까운 세로 스크롤 칸(없으면 부모). */
 export function scrollParentOf(el) {
   for (let node = el?.parentElement; node; node = node.parentElement) {
@@ -90,9 +85,10 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * 새로 읽기 진행(겹친 요청 합치기, 최소 표시 시간, 끝난 뒤 짧게 사라짐, 실패 알림). React 밖의 순수 객체라 시험에서 바로 씁니다.
- * call({ silent }) 이 Promise 를 돌려주고, setState('idle'|'busy'|'done')·setError(문구)로 화면에 알립니다.
+ * call({ silent }) 이 Promise 를 돌려주고, setState('idle'|'busy'|'done')로 화면에 알립니다.
+ * onFail(true): 직접 당겨 실패(안내 띠에 올림), onFail(false): 새로 읽기에 성공(조용히 읽은 것도, 띠에서 내림).
  */
-export function pullRefresher({ call, setState, setError, failText = () => tNow('misc.pullFail'), alive = () => true, now = Date.now, minBusyMs = PULL_MIN_BUSY_MS, doneMs = PULL_DONE_MS }) {
+export function pullRefresher({ call, setState, onFail = () => {}, alive = () => true, now = Date.now, minBusyMs = PULL_MIN_BUSY_MS, doneMs = PULL_DONE_MS }) {
   let running = null; // 읽는 중인 Promise(겹쳐 부르면 같은 것을 기다림)
   let shown = false; // 지금 진행 표시를 보이는 중
   let freshAt = now();
@@ -103,7 +99,6 @@ export function pullRefresher({ call, setState, setError, failText = () => tNow(
     if (!silent) {
       shown = true;
       clearTimeout(doneTimer);
-      setError('');
       setState('busy');
     }
     if (!running) {
@@ -111,10 +106,11 @@ export function pullRefresher({ call, setState, setError, failText = () => tNow(
         try {
           await call({ silent });
           freshAt = now();
+          onFail(false);
           return true;
-        } catch (err) {
-          // 조용히 읽다 실패하면 알리지 않습니다(보이던 목록은 그대로). 직접 당긴 것이면 목록 위에 한 줄로 알립니다.
-          if (alive() && shown) setError(pullErrorText(err, failText()));
+        } catch {
+          // 조용히 읽다 실패하면 알리지 않습니다(보이던 목록은 그대로). 직접 당긴 것이면 앱 맨 위 안내 띠로 알립니다.
+          if (alive() && shown) onFail(true);
           return false;
         } finally {
           running = null;
@@ -219,11 +215,15 @@ export function clearPull(anchor) {
   anchor.style.setProperty('--pull', '0');
 }
 
-// ---------- 보이는 칸 등록부(⌘R·F5·보기 › 새로고침, U-003)
-// 마운트된 당기기가 { visible(), refresh(), el? } 로 들어와요. refreshVisible() 이 지금 보이는 것을 모두 새로 읽습니다(각 칸에 도는 아이콘).
+// ---------- 보이는 칸 등록부(⌘R·F5·보기 › 새로고침, U-003, 안내 띠의 ↻)
+// 마운트된 당기기가 { visible(), refresh(), el?, reveal? } 로 들어와요. refreshVisible() 이 지금 보이는 것을 모두 새로 읽습니다(각 칸에 도는 아이콘).
+// 폰 앱의 당기기(mobile parts.jsx usePull)도 같은 등록부를 써요.
 const pulls = new Set();
 
-/** 당기기 하나를 등록부에 넣습니다. 빼는 함수를 돌려줍니다. ctl: { visible: () => boolean, refresh: () => Promise, el?: Element(포함 관계를 보는 데만) } */
+/**
+ * 당기기 하나를 등록부에 넣습니다. 빼는 함수를 돌려줍니다.
+ * ctl: { visible: () => boolean, refresh: () => Promise, el?: Element(포함 관계를 보는 데만), reveal?: () => void(안내 띠의 ↻ 로 읽을 때 도는 표시가 보이게 칸을 당기는 끝으로) }
+ */
 export function registerPull(ctl) {
   pulls.add(ctl);
   return () => { pulls.delete(ctl); };
@@ -240,13 +240,22 @@ export function pickVisiblePulls(list, top = null) {
   return inTop.length ? inTop : shown;
 }
 
-/** 지금 보이는 당기기 칸을 모두 새로 읽어요. 읽은 칸이 하나라도 있으면 true, 없으면 false(부른 쪽이 따로 정하게). */
-export function refreshVisible({ doc = typeof document === 'undefined' ? null : document } = {}) {
+/**
+ * 지금 보이는 당기기 칸을 모두 새로 읽고, 그 Promise 들을 돌려줘요(없으면 빈 배열).
+ * reveal: 안내 띠의 ↻ 처럼 사람이 당기지 않고 읽을 때, 칸을 당기는 끝으로 옮겨 도는 아이콘이 보이게 해요.
+ */
+export function refreshVisibleJobs({ doc = typeof document === 'undefined' ? null : document, reveal = false } = {}) {
   const modals = doc?.querySelectorAll?.('[aria-modal="true"]');
   const top = modals?.length ? modals[modals.length - 1] : null;
-  const picked = pickVisiblePulls(pulls, top);
-  for (const c of picked) void c.refresh();
-  return picked.length > 0;
+  return pickVisiblePulls(pulls, top).map((c) => {
+    if (reveal) { try { c.reveal?.(); } catch { /* 칸이 막 사라졌어도 읽기는 해요 */ } }
+    return Promise.resolve(c.refresh());
+  });
+}
+
+/** 지금 보이는 당기기 칸을 모두 새로 읽어요. 읽은 칸이 하나라도 있으면 true, 없으면 false(부른 쪽이 따로 정하게). */
+export function refreshVisible({ doc = typeof document === 'undefined' ? null : document } = {}) {
+  return refreshVisibleJobs({ doc }).length > 0;
 }
 
 /**
@@ -279,21 +288,20 @@ export function watchStale({ el, ctl, staleMs, visible, doc = document, win = wi
   };
 }
 
-export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, staleMs = PULL_STALE_MS, failText = tNow('misc.pullFail'), edge = 'top' } = {}) {
+export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, staleMs = PULL_STALE_MS, edge = 'top' } = {}) {
   const [anchor, setAnchor] = useState(null);
   const [state, setState] = useState('idle');
-  const [error, setError] = useState('');
   const fn = useRef(onRefresh);
   fn.current = onRefresh;
-  const text = useRef(failText);
-  text.current = failText;
   const alive = useRef(true);
   const ctlRef = useRef(null);
   if (!ctlRef.current) {
-    ctlRef.current = pullRefresher({ call: (o) => fn.current?.(o), setState, setError, failText: () => text.current, alive: () => alive.current });
+    // 실패는 안내 띠로(이 칸이 열쇠, 띠의 ↻ 는 같은 refresh). 성공하면 띠에서 내려요.
+    const onFail = (failed) => (failed ? reportFail(ctlRef, { retry: () => ctlRef.current?.refresh() }) : clearFail(ctlRef));
+    ctlRef.current = pullRefresher({ call: (o) => fn.current?.(o), setState, onFail, alive: () => alive.current });
   }
   const ctl = ctlRef.current;
-  useEffect(() => { alive.current = true; return () => { alive.current = false; ctl.dispose(); }; }, [ctl]);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; ctl.dispose(); clearFail(ctlRef); }; }, [ctl]);
 
   // 당기기(휠·터치·F5)
   useEffect(() => {
@@ -313,8 +321,13 @@ export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, 
   useEffect(() => {
     if (!anchor || disabled) return undefined;
     const visible = () => !document.hidden && anchor.isConnected && (anchor.parentElement?.getClientRects().length ?? 0) > 0;
-    return registerPull({ visible, refresh: () => ctl.refresh(), el: anchor });
-  }, [anchor, disabled, ctl]);
+    // 안내 띠의 ↻: 맨 위 칸은 맨 위로 올려 도는 아이콘이 보이게(아래 끝 칸은 이미 맨 아래 근처일 때 붙여 둠, 아래 효과)
+    const reveal = () => {
+      const el = scrollRef?.current || scrollParentOf(anchor);
+      if (el && edge !== 'bottom') el.scrollTop = 0;
+    };
+    return registerPull({ visible, refresh: () => ctl.refresh(), el: anchor, reveal });
+  }, [anchor, disabled, ctl, scrollRef, edge]);
 
   // 진행 표시가 나타나면 당기던 모양을 지웁니다(끝날 때 높이가 부드럽게 줄어들게).
   // 아래 끝 칸은 표시가 자라도 맨 아래가 보이게 붙여 둬요(이미 맨 아래였을 때만).
@@ -334,5 +347,5 @@ export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, 
     return watchStale({ el, ctl, staleMs, visible });
   }, [anchor, disabled, staleMs, scrollRef, ctl]);
 
-  return { anchorRef: setAnchor, state, error, edge, refresh: ctl.refresh, markFresh: ctl.markFresh, clearError: useCallback(() => setError(''), []) };
+  return { anchorRef: setAnchor, state, edge, refresh: ctl.refresh, markFresh: ctl.markFresh };
 }

@@ -17,7 +17,6 @@
 .rep-foot, .rep-note, .rep-err { margin: 0; padding: 12px calc(var(--gut) + 16px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
-.rep-retry { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
 .rpt-track { display: flex; gap: 12px; list-style: none; margin: 0 0 14px; padding: 0; }
 .rpt-track li { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: var(--fs-sub); }
 .rpt-track li i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--sep); color: var(--on-accent); }

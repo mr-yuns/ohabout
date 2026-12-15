@@ -32,7 +32,8 @@ export function ChangedRow({ e }) {
 }
 
 // 폰이 볼 수 있는 까닭: Mac 이 이 요청을 모르면(옛 Mac) 업데이트 안내, 그 밖에는 Mac 이 준 오류 글
-const problemText = (e, t) => (e?.code === 'bad_op' ? t('mobile.review.macOld') : errorText(e, t('review.failed')));
+// 못 불러온 까닭 한 줄: 화면에는 중립 빈 화면(ErrorState), 이 글과 ↻ 는 앱 맨 위 안내 띠에 올라가요.
+export const problemText = (e, t) => (e?.code === 'bad_op' ? t('mobile.review.macOld') : errorText(e, t('review.failed')));
 
 /**
  * 시트. req: 열림 요청({ scope, turn?, n })이고 닫히면 null. scope: { kind:'solo', key } | { kind:'room', roomId }

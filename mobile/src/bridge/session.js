@@ -889,6 +889,11 @@ export class MobileRoom extends Emitter {
     this.#sendView();
   }
 
+  /** 앱 맨 위 안내 띠의 ↻: 끊긴 연결을 기다리지 않고 지금 다시 붙어 봐요(예전 [지금 다시 연결]과 같은 일). */
+  reconnectNow() {
+    this.conn.reconnectNow();
+  }
+
   /** 앱이 앞에 옴: 보던 방을 다시 알리고, 끊긴 연결은 바로 다시 붙습니다. 화면은 'foreground' 로 내 AI 구독·승인 목록을 다시 받습니다. */
   foreground() {
     this.backgrounded = false;

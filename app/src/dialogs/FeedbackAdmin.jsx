@@ -119,7 +119,7 @@ export default function FeedbackAdmin({ onToast }) {
     setError('');
     setItems(r.items);
     setNext(r.next);
-  }, { failText: t('chat.feedback.refreshFail') });
+  });
   async function loadMore() {
     setMore(true);
     try {

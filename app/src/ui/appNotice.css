@@ -1,0 +1,27 @@
+/* 앱 맨 위 안내 띠(components/AppNotice.jsx). Mac 과 폰 앱이 함께 쓰는 겉모양입니다.
+   자리(어디에 붙는지)와 글자 크기는 플랫폼 쪽에서 정해요: Mac shell.css(위 막대 바로 아래, 창 폭), 폰 mobile.css(상태 표시줄 바로 아래).
+   띠가 보이는 동안 :root 의 --note-h(플랫폼 쪽에서 정함)가 띠가 차지하는 높이가 되어 본문·알림 줄(토스트)이 그만큼 내려가요. */
+.app-notice {
+  display: flex; align-items: center; gap: 8px; box-sizing: border-box;
+  color: var(--ink); background: var(--surface);
+  animation: app-notice-in var(--dur, 220ms) var(--ease-out, cubic-bezier(.16, 1, .3, 1)) both;
+}
+/* 잠깐 끊겨 다시 연결하는 중: 차분한 색 */
+.app-notice.soft { background: var(--chip); color: var(--sub); }
+/* 오래 끊김·새로고침 실패: 눈에 띄는 주의 색(붉은 오류색은 쓰지 않아요) */
+.app-notice.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.app-notice-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ↻ 아이콘 단추: 누르면 지금 화면을 당겨서 새로고침한 것과 같아요(돌 동안 .spin.icon-spin, loading.css). */
+.app-notice-refresh {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-ctl, 8px);
+  background: transparent; color: inherit; cursor: pointer; -webkit-app-region: no-drag;
+}
+.app-notice-refresh:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.app-notice-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-notice-icon { display: inline-flex; line-height: 0; }
+
+@keyframes app-notice-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .app-notice { animation: none; } }
+:where(html[data-reduced-motion]) .app-notice { animation: none; }
