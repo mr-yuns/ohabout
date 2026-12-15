@@ -104,6 +104,7 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
     return true;
   };
   const [menu, setMenu] = useState(null);
+  const [moreMenu, setMoreMenu] = useState(null);
   const [findRequest, setFindRequest] = useState(null);
   const findTerminal = () => setFindRequest({ id: selected });
   const [dragResize, setDragResize] = useState(null);
@@ -260,14 +261,16 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
         </div>)}
       </div>
       <HiddenDesk work={work} own="agent" />
-      {/* 탭 줄의 단추는 '닫은 탭 다시 열기' 하나(U-043): 새 작업은 목록 위 주 단추·⌘⇧N 이 맡아요. 다시 열 탭이 없으면 흐려요. */}
-      <IconButton label={t('session.desk.reopenTab')} shortcut="⌘⇧T" disabled={!desk.canReopen} onClick={() => desk.reopenClosed()}><Icon.Undo size={16} /></IconButton>
-      {/* '새 답변 N' 단추는 없앴습니다: 왼쪽 목록 줄의 '새 답변' 표시와 겹치고 뜻이 드러나지 않았음. 다음 새 답변은 ⌘⌥U 로 엽니다(sessionKeys.js). */}
-      {/* [대화형으로 보기]·[터미널에서 찾기]는 터미널 탭의 머리 줄(termHead)에 있어요: 대화 탭의 [터미널로 보기]와 같은 자리, 탭 줄의 단추는 탭마다 같게 */}
-      <IconButton label={t('session.goTo')} shortcut="⌘P" onClick={desk.showSwitcher}><Icon.Compass size={16} /></IconButton>
-      <IconButton label={t('session.shortcutsTitle')} onClick={desk.showKeys}><Icon.Keyboard size={16} /></IconButton>
+      {/* 탭 줄 단추는 둘: 칸 나누기와 ⋯(닫은 탭 다시 열기·작업으로 이동·작업 단축키). 새 작업은 목록 위 주 단추·⌘⇧N 이 맡아요.
+          '새 답변 N' 단추는 없앴습니다(다음 새 답변은 ⌘⌥U, sessionKeys.js). [대화형으로 보기]·[터미널에서 찾기]는 터미널 탭의 머리 줄(termHead)에 있어요. */}
       <IconButton label={split ? t('session.desk.changeSplit') : t('session.desk.splitScreen')} aria-haspopup="menu" aria-expanded={!!menu} onClick={e => setMenu(e.currentTarget)}><Icon.Split size={16} /></IconButton>
+      <IconButton label={t('session.desk.tabMore')} aria-haspopup="menu" aria-expanded={!!moreMenu} active={!!moreMenu} onClick={e => setMoreMenu(moreMenu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
     </div>
+    {moreMenu && desk.visible && <Menu anchor={moreMenu} align="right" width={220} keyNav onClose={() => setMoreMenu(null)} label={t('session.desk.tabMore')}>
+      <MenuItem icon={<Icon.Undo size={16} />} hint="⌘⇧T" disabled={!desk.canReopen} onClick={() => { setMoreMenu(null); desk.reopenClosed(); }}>{t('session.desk.reopenTab')}</MenuItem>
+      <MenuItem icon={<Icon.Compass size={16} />} hint="⌘P" onClick={() => { setMoreMenu(null); desk.showSwitcher(); }}>{t('session.goTo')}</MenuItem>
+      <MenuItem icon={<Icon.Keyboard size={16} />} onClick={() => { setMoreMenu(null); desk.showKeys(); }}>{t('session.shortcutsTitle')}</MenuItem>
+    </Menu>}
     {menu && desk.visible && <Menu anchor={menu} align="right" width={190} onClose={() => setMenu(null)}>
       <>
         <MenuItem hint="⌘D" disabled={compact} onClick={() => { setMenu(null); desk.split('columns'); }}>{t('session.desk.splitCols')}</MenuItem>

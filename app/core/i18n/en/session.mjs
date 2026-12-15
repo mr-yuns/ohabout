@@ -165,6 +165,7 @@ export default {
     changeSplit: 'Change split',
     splitScreen: 'Split screen',
     reopenTab: 'Reopen closed tab',
+    tabMore: 'Tab menu',
     splitCols: 'Split this pane left and right',
     splitRows: 'Split this pane top and bottom',
     toCols: 'Switch this split to left and right',

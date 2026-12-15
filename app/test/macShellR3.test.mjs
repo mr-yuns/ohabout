@@ -66,3 +66,11 @@ test('에이전트 목록: 작업이 없거나 에이전트가 없으면 칩 줄
   assert.match(home, /\{stripShown && \(\n\s+<div className="solo-strip" role="group"/);
   assert.match(home, /\}, \[stripChips\.length, agent, stripShown\]\);/);
 });
+
+test('작업 탭 줄: 칸 나누기와 ⋯ 두 단추, 닫은 탭 다시 열기·이동·단축키는 ⋯ 안', () => {
+  const desk = read('src/components/SessionDesk.jsx');
+  const bar = desk.slice(desk.indexOf('<HiddenDesk work={work} own="agent" />'), desk.indexOf('{moreMenu && desk.visible'));
+  assert.equal((bar.match(/<IconButton /g) || []).length, 2);
+  assert.match(bar, /label=\{t\('session\.desk\.tabMore'\)\}/);
+  assert.doesNotMatch(bar, /Icon\.(Undo|Compass|Keyboard)/);
+});

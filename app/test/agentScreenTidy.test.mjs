@@ -5,7 +5,7 @@ import { readKoSource } from './koSource.mjs';
 
 const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 작업’만(⌘⇧N 은 말풍선), 빈 칸은 입력칸 모양, 탭 줄 단추는 닫은 탭 다시 열기만', () => {
+test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 작업’만(⌘⇧N 은 말풍선), 빈 칸은 입력칸 모양, 탭 줄 단추는 칸 나누기와 ⋯ 둘', () => {
   const home = src('src/components/Home.jsx');
   const desk = src('src/components/SessionDesk.jsx');
   assert.match(home, /kbd="⌘⇧N" className="solo-new2-tip"/);
@@ -18,11 +18,11 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 �
   assert.match(desk, /if \(noAgents\) return <>/);
   assert.match(desk, /<h2>아직 연결한 에이전트가 없어요<\/h2>/);
   assert.match(desk, /onClick=\{onConnect\}><Icon\.Plug size=\{14\} \/>에이전트 연결<\/button>/);
-  // 빈 칸(한 칸)은 설명 대신 새 작업 입력칸 모양 단추(⌘⇧N 과 같은 newChat), 탭 줄 단추는 닫은 탭 다시 열기(⌘⇧T) 하나
+  // 빈 칸(한 칸)은 설명 대신 새 작업 입력칸 모양 단추(⌘⇧N 과 같은 newChat), 탭 줄 단추는 칸 나누기와 ⋯(닫은 탭 다시 열기 ⌘⇧T 등)
   assert.match(desk, /<button type="button" className="desk-start" aria-keyshortcuts="Meta\+Shift\+N" onClick=\{\(e\) => onNewChat\(e\.currentTarget\)\}>/);
   assert.match(home, /onNewChat=\{\(el\) => newChat\(el\)\}/);
   assert.doesNotMatch(desk, /emptyPoint/);
-  assert.match(desk, /<IconButton label="닫은 탭 다시 열기" shortcut="⌘⇧T" disabled=\{!desk\.canReopen\} onClick=\{\(\) => desk\.reopenClosed\(\)\}>/);
+  assert.match(desk, /<MenuItem icon=\{<Icon\.Undo size=\{16\} \/>\} hint="⌘⇧T" disabled=\{!desk\.canReopen\} onClick=\{\(\) => \{ setMoreMenu\(null\); desk\.reopenClosed\(\); \}\}>닫은 탭 다시 열기<\/MenuItem>/);
   // 빈 목록의 다음 행동: 에이전트가 있으면 [새 작업]
   assert.match(home, /<div className="side-empty solo-empty-next"><span>작업이 없어요\.<\/span><button type="button" className="btn sm primary" onClick=\{\(e\) => onNew\(e\.currentTarget\)\}>/);
 });
@@ -96,7 +96,7 @@ test('작업 머리(U-047): 연필 대신 제목 두 번 누르기, 이어 연 �
   assert.match(desk, /: tab\.kind === 'terminal' \? termName\(tab\) :/);
   assert.match(desk, /<span className="solo-sub-ai">터미널<\/span>/);
   // 단축키 창 아이콘은 키보드(정보 i 와 헷갈리지 않게)
-  assert.match(desk, /<IconButton label="작업 단축키" onClick=\{desk\.showKeys\}><Icon\.Keyboard size=\{16\} \/><\/IconButton>/);
+  assert.match(desk, /<MenuItem icon=\{<Icon\.Keyboard size=\{16\} \/>\} onClick=\{\(\) => \{ setMoreMenu\(null\); desk\.showKeys\(\); \}\}>작업 단축키<\/MenuItem>/);
 });
 
 test('머리 줄 브랜치는 작업 정보 칸과 같은 git 읽기 결과(U-048)', async () => {

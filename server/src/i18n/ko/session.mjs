@@ -165,6 +165,7 @@ export default {
     changeSplit: '분할 방식 변경',
     splitScreen: '화면 분할',
     reopenTab: '닫은 탭 다시 열기',
+    tabMore: '탭 메뉴',
     splitCols: '현재 칸 좌우 분할',
     splitRows: '현재 칸 상하 분할',
     toCols: '이 분할을 좌우로 전환',
