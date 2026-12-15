@@ -518,7 +518,10 @@ export class SoloRunner {
     if (issue) throw friendly(this.folderIssueText(issue, { here: true }));
     if (!home) await this.confirmFolder(cwd);
     const key = newSoloKey(ai, crypto.randomUUID());
-    this.store.put(key, { ai, cwd, at: Date.now(), fresh: true, ...(home ? { homeOk: true } : {}), ...(model ? { options: { model } } : {}) });
+    // 새 작업은 이 플랫폼에서 마지막으로 고른 값(승인 방식·모델·추론 강도·켜고 끈 설정, aiOptions.mjs rememberedAfterSave)으로 시작해요.
+    // 모두 이 작업 칸에 적어 두어, 뒤에 다른 작업에서 고른 값이 이미 시작한 작업으로 번지지 않아요.
+    const options = { ...scopedAiOptions(this.orch.prefs(), ai, null), ...(model ? { model } : {}) };
+    this.store.put(key, { ai, cwd, at: Date.now(), fresh: true, ...(home ? { homeOk: true } : {}), options });
     this.store.touchFolder(cwd);
     this.orch.emit('soloList');
     return key;

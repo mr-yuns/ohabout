@@ -101,11 +101,8 @@ test('"고르지 않음"의 이름: 잘리지 않게 모든 플랫폼·메뉴·�
   assert.equal(optionChoices('claude', models, 'm').effort[0].label, '기본 설정');
   const chat = src('src/components/AiChat.jsx');
   assert.doesNotMatch(chat, />기본값<|label: '기본값'|: '기본값'\}/);
-  assert.match(chat, /<span className="mode-name">\{followLabel\(agentName\)\}<\/span>/);
-  assert.match(chat, /\{followLabel\(agentName\)\}<span className="mi-sub">기본 모델<\/span>/);
-  const defaults = src('src/dialogs/AiDefaults.jsx');
-  assert.doesNotMatch(defaults, /'앱 기본값'|'에이전트 기본값'|>에이전트 기본값</);
-  assert.match(src('../mobile/src/ui/HomeAi.jsx'), /<option value="">\{followLabel\(/);
+  assert.match(src('src/components/AiOptionsPanel.jsx'), /\{followLabel\(agentName\)\}<span className="mi-sub">기본 모델<\/span>/);
+  assert.match(src('../mobile/src/ui/AiChip.jsx'), /label=\{followLabel\(\)\} hint="기본 모델"/, '폰 모델 칸의 첫 줄도 같은 말(Mac 과 같은 "기본 설정 · 기본 모델")');
 });
 
 test('처음 기본 AI 를 고르는 곳(설정 › 에이전트 연결 › 기본 AI)은 연결한 모든 대화용 에이전트를 보여 줌', () => {

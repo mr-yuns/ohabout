@@ -28,7 +28,7 @@ import { connectedInInfo, platformDisconnected, sheetPlatformIds } from '@core/p
 import { aiLabelOf } from '@app/lib/format.js';
 import './settingsAccount.css';
 import './settingsFinal.css';
-import { botOthersOf, cleanTheme } from '@core/settings.mjs';
+import { cleanTheme } from '@core/settings.mjs';
 import { TEXT_SIZES, readTextSize, saveTextSize } from './textSize.js';
 import { VIEW_MODES } from '@app/lib/aiKeys.js';
 import { setAiView, useAiView } from '@app/lib/aiView.js';
@@ -69,10 +69,10 @@ export function Page({ title, onBack, children, right, tab = false, onPull }) {
 
 // 봇 설정(Mac 설정 › 봇과 같은 내용·같은 값): 별칭(서버 personal_bots), 다른 사람이 내 봇 부르기의 기본값(계정 설정 bot, Mac 과 공유),
 // 사용 기록(다른 사람이 부른 횟수, 서버 bot_calls). 대화마다 따로 정하는 것은 대화 정보에서 해요.
-// shared/onShared: 공유 설정 값과 바꾸기(sharedSettings.js). 봇 설정을 바꾸면 옛 앱이 읽는 게임 심판 허용도 함께 맞춰요.
-export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory, onAlias, active = true }) {
+// shared: 공유 설정 값(sharedSettings.js, 봇 기본 플랫폼을 처음 보일 때 씀).
+export function BotPage({ room, user, shared, toast, onBack, onMemory, onAlias, active = true }) {
   const { t } = useT();
-  const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(기본값 스위치만 보임)
+  const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(별칭 자리에 안내만 보임)
   const [bot, setBot] = useState(null); // { alias, defaultName, name }
   const [usage, setUsage] = useState(null); // null 불러오는 중 · { error } · 서버 묶음
   // 안전 실행 상태 표(Mac 설정 › 봇 › 안전 실행 상태와 같은 표, 2b): Mac 이 계정 상태 botIsolation 에 올린 것을 읽기만 해요. 확인은 Mac 에서 해요.
@@ -98,8 +98,6 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory,
   }, [room, supported]);
   // 별칭 화면에서 돌아올 때(이 화면이 다시 앞에 올 때)도 새로 읽어요
   useEffect(() => { if (active) void load(); }, [load, active]);
-  const others = botOthersOf(null, shared?.bot, shared?.gameReferee) !== 'off';
-  const chainOn = shared?.bot?.chain !== false; // 봇끼리 서로 부르기의 기본값(새 채널의 처음 값, 기본 켜짐, Mac 과 같은 설정)
   // 봇 기본 플랫폼(Mac 설정 › 봇 › 기본 플랫폼과 같은 값, 3.5): 고정하지 않은 대화도 함께 바뀌어요. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
   const [platformOpen, setPlatformOpen] = useState(false);
   // Mac 설정과 같은 규칙: 이 Mac 에 연결한 플랫폼만 고르게 해요. macAis: null = 받는 중, 'off' = Mac 이 꺼졌거나 닿지 않음, 배열 = 받음.
@@ -166,12 +164,6 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory,
           </Section>
         </Sheet>
       ) : null}
-      <Section title={t('settings.bot.others')} footer={t('mobile.me.othersFooter')}>
-        <Switch checked={others} disabled={!onShared} label={t('settings.bot.cOthers')} hint={t('mobile.me.othersHelp')}
-          onChange={(v) => onShared?.('bot', { others: v ? 'members' : 'off', chain: chainOn })} />{/* 기본 플랫폼은 PUT /api/me/bot 으로만 바뀜 */}
-        <Switch checked={chainOn} disabled={!onShared || !others} label={t('settings.bot.chain')} hint={t('mobile.me.chainHelp')}
-          onChange={(v) => onShared?.('bot', { others: others ? 'members' : 'off', chain: v })} />
-      </Section>
       {supported ? (
         <Section title={t('settings.bot.cUsage')} footer={t('mobile.me.usageHint')}>
           {!usage ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.usageLoading')}</span></span></div>

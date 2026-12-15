@@ -24,7 +24,7 @@ const POSTED = () => [
 ];
 
 /**
- * bot: 이 채널의 내 봇 플랫폼(서버 구성원 줄 ai), prefs: 이 Mac 의 설정(defaultWorkspaceAi 등), room: 이 방의 로컬 값(aiOptions·botOptions).
+ * bot: 이 채널의 내 봇 플랫폼(서버 구성원 줄 ai), prefs: 이 Mac 의 설정(defaultAi 등), room: 이 방의 로컬 값(aiOptions·botOptions).
  * 실행부를 플랫폼마다 감싸 어느 플랫폼으로 어떤 인자를 받았는지 runs 에 적어요(ACP 는 agent 이름).
  */
 function setup(t, { bot = 'claude', prefs = {}, room = {}, flow = false, acp = false, ai = null } = {}) {
@@ -42,7 +42,7 @@ function setup(t, { bot = 'claude', prefs = {}, room = {}, flow = false, acp = f
 }
 
 test('brief, plan and review run on the agent platform', async (t) => {
-  const { server, app, runs, folder } = setup(t, { bot: 'claude', prefs: { defaultWorkspaceAi: 'codex' } });
+  const { server, app, runs, folder } = setup(t, { bot: 'claude', prefs: { defaultAi: 'codex' } });
   await app.orch.flowPlan(1); await settle(app);
   assert.ok(runs.some((r) => isBrief(r.args)), '기준 문서 정리가 돎');
   assert.ok(runs.some((r) => !isBrief(r.args) && !isReview(r.args)), '할 일 제안이 돎');
@@ -57,7 +57,7 @@ test('brief, plan and review run on the agent platform', async (t) => {
 
 test('question research runs on the agent with the room options', async (t) => {
   const { server, app, runs } = setup(t, {
-    bot: 'claude', prefs: { defaultWorkspaceAi: 'codex', models: { codex: 'global-model' } },
+    bot: 'claude', prefs: { defaultAi: 'codex', models: { codex: 'global-model' } },
     room: { aiOptions: { codex: { model: 'room-model' } }, botOptions: { codex: { model: 'bot-model' }, claude: { model: 'bot-claude' } } },
   });
   await app.orch.sync();
@@ -72,7 +72,7 @@ test('question research runs on the agent with the room options', async (t) => {
 });
 
 test('redo passes model and effort', async (t) => {
-  const { server, app, runs } = setup(t, { bot: 'claude', prefs: { defaultWorkspaceAi: 'codex' }, room: { aiOptions: { codex: { model: 'm1', effort: 'high' } } } });
+  const { server, app, runs } = setup(t, { bot: 'claude', prefs: { defaultAi: 'codex' }, room: { aiOptions: { codex: { model: 'm1', effort: 'high' } } } });
   server.setDirection(POSTED(), { by: ME.id });
   await settle(app);
   const asks = [];
@@ -107,14 +107,14 @@ test('runAsk: Claude·Codex get model and effort but not the approval mode; ACP 
 });
 
 test('bot off: the flow still runs', async (t) => {
-  const { server, app, runs } = setup(t, { bot: 'none', prefs: { defaultWorkspaceAi: 'codex' } });
+  const { server, app, runs } = setup(t, { bot: 'none', prefs: { defaultAi: 'codex' } });
   await app.orch.flowPlan(1); await settle(app);
   assert.ok(runs.length >= 2, '기준 문서·할 일 제안이 돎');
   assert.deepEqual([...new Set(runs.map((r) => r.platform))], ['codex']);
   assert.ok(app.state().plans.length >= 1, '제안이 나옴');
   assert.equal(app.orch.agentAi(1), 'codex');
   // 자동 진행: 봇이 꺼져 있어도 흐름 확인이 멈추지 않고 할 일 제안까지 가요.
-  const { server: s2, app: a2, runs: r2 } = setup(t, { bot: 'none', prefs: { defaultWorkspaceAi: 'codex' }, flow: true });
+  const { server: s2, app: a2, runs: r2 } = setup(t, { bot: 'none', prefs: { defaultAi: 'codex' }, flow: true });
   await a2.orch.flow.checkOnce(1); await settle(a2);
   assert.ok(r2.length >= 1, '자동 진행이 생각하는 일을 시작함');
   assert.deepEqual([...new Set(r2.map((r) => r.platform))], ['codex']);
@@ -149,7 +149,7 @@ test('no agent: friendly error with the new text', async (t) => {
 
 test('bot work stays on the bot', async (t) => {
   const { server, app, runs } = setup(t, {
-    bot: 'claude', prefs: { defaultWorkspaceAi: 'codex' },
+    bot: 'claude', prefs: { defaultAi: 'codex' },
     room: { aiOptions: { claude: { model: 'room-claude' }, codex: { model: 'room-codex' } }, botOptions: { claude: { model: 'bot-claude' } } },
   });
   server.humanPost(PARK.id, '오늘 회의는 3시예요.');
@@ -174,7 +174,7 @@ test('ACP: the run kind does not widen', async (t) => {
   const markers = (a) => ({ agent: a.agent, once: a.once, safe: a.safe, approval: a.approval, config: a.config, answerFirst: a.answerFirst, sessionId: a.sessionId || '', model: a.model });
   const before = setup(t, { bot: 'kiro', acp: true });
   await before.app.orch.runAi(1, '조사', { mode: 'question', noSession: true, asker: '박디자인' });
-  const after = setup(t, { bot: 'claude', acp: true, prefs: { defaultWorkspaceAi: 'kiro' } });
+  const after = setup(t, { bot: 'claude', acp: true, prefs: { defaultAi: 'kiro' } });
   await after.app.orch.runAi(1, '조사', { mode: 'question', noSession: true, asker: '박디자인' });
   const b = markers(before.runs.at(-1).args), a = markers(after.runs.at(-1).args);
   assert.deepEqual(a, b);

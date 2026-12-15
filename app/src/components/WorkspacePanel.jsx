@@ -36,7 +36,7 @@ import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
 import { adoptPlatforms, agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
-import { PlatformChip } from './WorkspacePlatform.jsx';
+import { workspacePlatform } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
 import { flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { wsRoomText, wsText } from '../../core/workspaceText.mjs';
@@ -465,7 +465,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm, roomStages(room)), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
   }), [room.id, room.dm, room.kind, room.archived, room.stageSeq, stage?.id, stage?.label, taskAllowed, canPostActivity, others, members, user, draftKey, reviewEdits, currentDeferredId, brief]);
   // 이 패널은 작업 공간 에이전트의 자리예요: 봇 플랫폼(me.ai)이 아니라 에이전트 플랫폼(room:local 의 agentAi, orchestrator.agentAi R2)이 있으면 일해요.
-  // 봇을 쉬게 둔 사람도 작업 공간 플랫폼(또는 설정의 작업 공간 기본 플랫폼)이 있으면 여기서 일하고 흐름에 참여해요.
+  // 봇을 쉬게 둔 사람도 작업 공간 플랫폼(또는 설정의 기본 플랫폼)이 있으면 여기서 일하고 흐름에 참여해요.
   const hasAi = !!me && !!agentAiOf(local?.roomId === room.id ? local : null, me);
   // 작업 공간 차례(입력칸·준비 줄·세션 메뉴)와 흐름의 할 일 제안은 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).
   const wsLocal = local && typeof local.wsReady === 'boolean' ? { ...local, ready: local.wsReady, notReady: local.wsNotReady || '', aiDown: !!local.wsAiDown } : local;
@@ -576,7 +576,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 탭 줄이 제목을 대신하는 칸에서도 머리가 비지 않게(MX-007): 열린 작업 공간이면 폴더 이름, 아니면 '나만 볼 수 있어요' */}
           <span className="panel-sub ws-head-sub">{ws?.has && ws.folder ? pathParts(ws.folder).base || ws.folder : t('workspace.panel.private')}</span>
         </div>
-        {/* 채팅방 봇의 플랫폼·모델은 채널 머리글의 내 봇 칩(BotChip.jsx)에서, 내 역할은 채널 정보에서 바꿔요. 이 패널에는 작업 공간 플랫폼·작업 폴더(머리줄 칩)·모델(입력칸 아래)·작업 공간 설정(⋯ 메뉴)을 둬요. */}
+        {/* 채팅방 봇의 플랫폼·모델은 채널 입력칸의 내 봇 칩(BotChip.jsx)에서, 내 역할은 채널 정보에서 바꿔요. 이 패널에는 작업 폴더(머리줄 칩)·작업 공간 플랫폼과 모델(입력칸의 칩)·작업 공간 설정(⋯ 메뉴)을 둬요. */}
         {/* 넓게 보기: 이 작업 공간을 에이전트 탭의 탭으로 크게 열어요(이미 열려 있으면 그 탭으로) */}
         {onOpenWide && ws?.has && session?.has && <IconButton label={t('ai.wide.open')} title={t('ai.wide.tip')} data-ws-wide onClick={() => onOpenWide(room.id, wsAi)}><Icon.Expand size={16} /></IconButton>}
         {onSwap && <IconButton label={t('workspace.panel.swap', {
@@ -679,14 +679,14 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         </section>
       )}
       {!hasAi ? (
-        // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 작업 공간 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
+        // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
         wsGate && !room.archived && !!me
           ? <WorkspaceEntryPlatform key={room.id} ws={ws} roomId={room.id} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick}
               collaboration={collaboration} skipFirst={directedOpen} onChooseSession={setAdopting} onSettings={() => onOpen('aiSettings')} onToast={onToast} />
           : <EmptyState title={t('workspace.panel.agentNone')} action={!room.archived && <button className="btn" onClick={() => onOpen('aiSettings')}>{t('workspace.panel.agentSettings')}</button>} />
       ) : (
         <>
-          <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null}
+          <WorkspaceHead ws={ws} dm={!!room.dm}
             onFolder={!room.archived ? folderPick.pick : null} folderBusy={folderPick.busy} folderError={folderPick.error} nextFolder={nextFolderName(ws, local)} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
           {ws?.collaborationStart === 'failed' && !room.archived && (
@@ -701,7 +701,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
-          <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
+          <AiChat api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, onChanged: () => readWs(), onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
             empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
             composer={wsGate ? <span hidden /> : null} // 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠)

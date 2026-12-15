@@ -34,14 +34,14 @@ export function resolveMentions(body, picked, members) {
 
 /**
  * @ 목록의 후보: 맨 위 @ALL(all 일 때), 사람(나 빼고, 이름·역할·직함으로 찾음. 서비스 봇도 여기), 부를 수 있는 봇(ai 일 때) 순서입니다.
- * others: 나를 뺀 구성원, members: 나를 포함한 구성원(내 봇도 부를 수 있음). meId: 나(남이 부르기를 꺼 둔 남의 봇은 후보에서 빼요).
+ * others: 나를 뺀 구성원, members: 나를 포함한 구성원(내 봇도 부를 수 있음).
  */
-export function mentionCandidates({ query, members, others, all = false, ai = false, meId = null }) {
+export function mentionCandidates({ query, members, others, all = false, ai = false }) {
   const key = String(query || '').toLowerCase();
   return [
     ...(all && matchesMentionAll(query) ? [MENTION_ALL] : []),
     ...others.filter((m) => !m.disabled && `${m.name} ${m.role} ${m.title}`.toLowerCase().includes(key)).slice(0, 50),
-    ...(ai ? aiMentionCandidates(members, query, meId).slice(0, 50) : []),
+    ...(ai ? aiMentionCandidates(members, query).slice(0, 50) : []),
   ];
 }
 
@@ -73,7 +73,7 @@ export function editMentions({ text, message, members, userId, dm = false, onlin
   if (!aiCallable(message)) {
     return { mentions: resolveMentions(text, picked, others), mentionAll: everyone && hasMentionAll(text) };
   }
-  const ai = resolveAiMentions(text, members, pickedAi, { meId: userId, dm });
+  const ai = resolveAiMentions(text, members, pickedAi, { dm });
   if (!online && ai.ids.length) return { error: t('chat.mention.offline') };
   if (ai.error) return { error: ai.error };
   return {

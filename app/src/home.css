@@ -438,20 +438,17 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-chat.is-start .ai-composer-wrap { flex: none; padding-top: 0; }
 .solo-chat.is-start .ai-composer-wrap .composer { min-height: 118px; }
 .solo-chat.is-start .ai-composer-wrap .composer textarea { min-height: 64px; }
-.ai-start-slot, .ai-start-opts { display: contents; }
-/* 모델·승인 방식 칩은 AiChat 이 입력칸 밖 이 칩 줄로 옮겨 그려요(시안 ag.new): 다른 칩과 같은 모양 */
-.ai-start-opts .ai-meter { display: contents; padding: 0; }
-.ai-start-opts .ai-meter .picker { max-width: 100%; border-color: var(--line); background: var(--surface); color: var(--ink-2); font-weight: 400; }
-.ai-start-opts .ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line); }
-.solo-chat.is-start .composer-hint { flex: 1; text-align: right; color: var(--sub); font-size: var(--fs-caption); white-space: nowrap; }
-.solo-chat.is-start .composer-hint kbd { margin-right: 4px; color: inherit; } /* 공용 키캡 하나 */
+.ai-start-slot { display: contents; }
+/* 입력칸 위 밖에는 작업 폴더 칩만(플랫폼·모델·승인 방식은 입력칸 안의 칩, 2026-12-15 소유자 결정). 아래 한 줄은 다음 새 작업이 시작하는 값 안내. */
+.solo-chat.is-start .ai-start-top { width: 100%; max-width: 640px; margin: 0 auto 8px; flex: none; }
+.ai-start-note { margin: 2px 0 0; font-size: var(--fs-caption); color: var(--sub); line-height: var(--lh-ui); }
 .ai-start-hero { width: 100%; max-width: 640px; margin: 36px auto 0; display: flex; align-items: center; gap: 12px; text-align: left; }
 .ai-start-tile { flex: none; display: inline-grid; place-items: center; }
 .ai-start-hero h2 { margin: 0; font-size: var(--fs-page); font-weight: 600; letter-spacing: -.01em; }
 .ai-start-hero p { margin: 6px 0 0; font-size: var(--fs-meta); color: var(--sub); }
 .ai-start-hero > div { min-width: 0; }
 .ai-start-more { padding: 0 0 28px; display: flex; flex-direction: column; gap: 14px; flex: none; }
-.ai-start-chips { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 4px; min-width: 0; }
+.ai-start-chips { display: flex; flex-wrap: nowrap; gap: 8px; min-width: 0; }
 .ai-start-chip { height: var(--h-sm); padding: 0 var(--sp-3); display: inline-flex; align-items: center; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-ctl); /* 도구 칩(SPEC 1.4) */ background: var(--surface); color: var(--ink-2); font-size: var(--fs-meta); box-shadow: var(--shadow-soft); max-width: 100%; }
 .ai-start-chip:hover:not(:disabled) { background: var(--hover); }
 .ai-start-chip small { color: var(--muted); font-size: var(--fs-caption); min-width: 0; overflow: hidden; white-space: nowrap; }

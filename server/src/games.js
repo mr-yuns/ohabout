@@ -33,9 +33,7 @@
 //   심판 판정 상한(judge.mjs): 한 게임 안에서 심판 주인의 AI 실행 수(200)를 세요(맡기, 맡기 없이 온 옛 앱의 판정·출제). 판이 끝없이 돌지 않게 하는 장치예요.
 //     넘으면 일을 보내지 않고(game.judge·…/job·jobs·맡기·판정 모두 DB 기준으로 다시 봐서 서버를 다시 켜도 같음) 곧 멈춤(pause.reason 'limit'). soft 일(진행 멘트)은 멈추지 않고 보내지만 않아요.
 //     예전의 시간당 판정 한도(설정 gameReferee.hourly)는 없앴어요. 남이 부른 판정은 사용 기록(bot_calls 'referee')에만 남아요.
-//   심판 허용 = 그 대화의 "다른 사람이 내 봇 부르기"(대화 값 → 설정 bot.others → 옛 gameReferee.allow, userSettings.mjs botOthersOf):
-//     일을 낼 때·맡을 때·판정을 받을 때마다 다시 봐요. 꺼져 있으면 일을 보내지 않고 곧 멈춤(pause.reason 'denied').
-//     심판을 그 자리에 정한 사람이 심판 본인이면(판을 연 사람이 자기 봇을 고름, 멈춘 판에서 자기 봇으로 바꿈) 해당 없어요.
+//   남이 정한 심판도 늘 받아요(다른 사람이 내 봇 부르기는 늘 켜짐, 2026-12-15 결정). 옛 판에 남은 멈춤 까닭 'denied' 는 화면이 그대로 읽어요.
 //   심판이 채널에서 빠지면(나가기·공간에서 빠짐) 일을 보낼 수 없어 멈춰요(pause.reason 'gone'). 그 사람이 참가자였으면 나감으로 처리해요(onMemberRemoved).
 // 모집 상태의 저절로 하는 일(규칙 모듈 openTtlMs·openAutoStartMs): 구슬 경주 준비 카드 30분 → 취소, 가위바위보 2명이 모인 뒤 15초 → 시작(마지막 참가자의 salt).
 // 모집·멈춤 상태로 30분 동안 아무 일이 없으면(참가·수·판정 등 마지막 기록부터) 저절로 취소해요(cancel_reason 'idle', 카드에 까닭을 보여요).
@@ -46,7 +44,6 @@ import crypto from 'node:crypto';
 import { advance, canStartGame, COMMIT_RE, gameAuthors, gameModule, GAMES_PER_ROOM, LIVE_STATUSES, SALT_RE, seedHashOf, seedRevealed } from './games/index.mjs';
 import { HELD_PAUSES, JUDGE_GAME_MAX, JUDGE_MS } from './games/judge.mjs';
 import { makeRand } from './games/random.mjs';
-import { botOthersOf } from './userSettings.mjs';
 import { createI18n } from './i18n/index.mjs';
 
 // hangul-ok-start: SQL comments inside the table definitions (developer notes, never shown)
@@ -384,7 +381,7 @@ export function createGames(d) {
     let referee = null;
     if (raw.referee !== undefined && raw.referee !== null) {
       if (mod.referee === 'none') throw new HttpError(400, 'bad_game', 'errors.bad_game_10', undefined, { name: mod.name, type: mod.type });
-      referee = refereeOf(raw.referee, user.id, byId, room);
+      referee = refereeOf(raw.referee, byId);
     } else if (mod.referee === 'required') throw new HttpError(400, 'bad_game', 'errors.bad_game_11');
     // 심판을 고를 수 있는 종류(라이어·마피아): 심판(진행자) AI 가 있는지와 그 주인을 서버가 설정에 적어요(앱이 보낸 값은 쓰지 않아요).
     // 규칙 모듈은 config.ai 일 때만 심판 일을 내고, 라이어는 지목된 사람이 심판 주인이면 AI 판정을 부르지 않아요(config.referee).
@@ -410,12 +407,11 @@ export function createGames(d) {
     const t = Date.now();
     for (const [k, p] of pledges) if (p.until <= t) pledges.delete(k);
   }
-  // 심판: 이 방의 활성 구성원의 봇(그 방에서 봇이 쉬지 않음). 남의 봇은 그 사람이 이 대화에서 "다른 사람이 내 봇 부르기"를 켰을 때만(기본 켜짐).
-  function refereeOf(id, selfId, byId, room) {
+  // 심판: 이 방의 활성 구성원의 봇(그 방에서 봇이 쉬지 않음). 남의 봇도 고를 수 있어요(남이 부르기는 늘 켜짐).
+  function refereeOf(id, byId) {
     if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'bad_game', 'errors.bad_game_12');
     const m = byId.get(id);
     if (!m || m.user_status !== 'active' || !m.ai || m.ai === 'none') throw new HttpError(409, 'referee_unavailable', 'errors.referee_unavailable');
-    if (id !== selfId && !refereeAllowed(m)) throw new HttpError(409, 'referee_off', 'errors.referee_off', undefined, { room });
     return { userId: id, ai: m.ai };
   }
   function notifyJudge(row, job) {
@@ -471,28 +467,19 @@ export function createGames(d) {
     if (!job || !ref) return null;
     const member = q.member.get(row.room_id, ref);
     if (!member) return { gone: true };
-    if (appointedBy(row) !== ref && !refereeAllowed(member)) return { denied: true };
     if (!authors) return { consent: true };
     if (g$.runOf.get(row.message_id, job.id, ref)) return null;
     const over = overLimit(ref, row.message_id);
     return over ? { over } : null;
   }
   /** 마감 사건에 남길 까닭(규칙 모듈 pauseFor) */
-  const heldData = (b) => (b?.over ? { overLimit: b.over } : b?.denied ? { refereeDenied: true } : b?.gone ? { refereeGone: true } : null);
+  const heldData = (b) => (b?.over ? { overLimit: b.over } : b?.gone ? { refereeGone: true } : null);
   // row: 게임 줄(그 방의 종류로 "이 채널"/"이 다이렉트 메시지", 방을 못 찾으면 종류 없는 말)
   const heldError = (b, row) => (b.consent ? new HttpError(409, 'consent_required', 'errors.game_consent_required')
     : b.over ? new HttpError(409, 'judge_limit', 'errors.judge_limit')
-    : b.denied ? new HttpError(409, 'referee_off', 'errors.referee_off_2', undefined, { room: q.room.get(row.room_id) }) : new HttpError(409, 'referee_gone', 'errors.referee_gone', undefined, { room: q.room.get(row.room_id) }));
+    : new HttpError(409, 'referee_gone', 'errors.referee_gone', undefined, { room: q.room.get(row.room_id) }));
   /** 지금 심판을 그 자리에 정한 사람: 마지막 [심판 바꾸기]를 한 사람, 없으면 판을 연 사람 */
   const appointedBy = (row) => g$.lastReferee.get(row.message_id)?.user_id ?? row.created_by;
-  /**
-   * 남이 정한 심판을 받는지: 그 대화의 "다른 사람이 내 봇 부르기"(기본 켜짐). member 는 심판 주인의 구성원 줄(user_id·bot_others).
-   * 대화 값 → 설정 bot.others → 봇 설정이 없는 옛 사용자는 gameReferee.allow 차례로 읽어요.
-   */
-  function refereeAllowed(member) {
-    const setting = (key) => parse(q.userSetting.get(member.user_id, key)?.value, null);
-    return botOthersOf(member.bot_others, setting('bot'), setting('gameReferee')) !== 'off';
-  }
   /** 판정 상한을 넘었는지: 이 게임에서 이 사람의 판정·출제 수. 넘었으면 { per: 'game', max }(시간당 한도는 없음) */
   function overLimit(userId, gameId) {
     if (g$.judgedGame.get(gameId, userId).n >= JUDGE_GAME_MAX) return { per: 'game', max: JUDGE_GAME_MAX };
@@ -724,7 +711,7 @@ export function createGames(d) {
       const { user, room, row, mod } = gameFor(req, id, gid);
       pausedControl(row, user);
       const byId = new Map(q.members.all(room.id).map((m) => [m.user_id, m]));
-      const ref = refereeOf(b?.userId, user.id, byId, room);
+      const ref = refereeOf(b?.userId, byId);
       // 숨김 출제 게임(퀴즈·초성·스무고개): 정답이 새 심판의 Mac 으로 가므로 참가자의 AI 는 고를 수 없어요(처음부터 주인이 참가하는 판은 그대로).
       if (mod.hiddenByReferee && playersOf(row.message_id).includes(ref.userId)) throw new HttpError(409, 'referee_is_player', 'errors.referee_is_player');
       g$.setReferee.run(ref.userId, ref.ai, row.message_id);
@@ -921,5 +908,5 @@ export function createGames(d) {
     return null;
   }
 
-  return { onGameConsent, checkCreate, insert, outsFor, onMessageDeleted, onMemberRemoved, onRoomDeleted, routes, restoreTimers, close, gameOut, refereeAllowed, turnsFor, jobsFor, threadProblem, memoryStats };
+  return { onGameConsent, checkCreate, insert, outsFor, onMessageDeleted, onMemberRemoved, onRoomDeleted, routes, restoreTimers, close, gameOut, turnsFor, jobsFor, threadProblem, memoryStats };
 }

@@ -104,7 +104,7 @@ function flySend(btn) {
   btn.addEventListener('animationend', end);
 }
 
-export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null }) {
+export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null, botChip = null }) {
   const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
@@ -429,7 +429,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const mentionNames = useMemo(() => [...mentionNamesOf(members), ...svcBots.map((b) => b.name)], [members, svcBots]);
   useMentionHighlights(input, text, mentionNames, everyoneOpen);
   // 후보 계산은 글 고치기 입력칸(Message.jsx EditBox)과 같은 함수를 씁니다(lib/mentionPick.js).
-  const candidates = mention ? [...mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai: !asking && connected, meId: user.id }), ...(asking ? [] : svcMentionCandidates(svcBots, mention.query))] : [];
+  const candidates = mention ? [...mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai: !asking && connected }), ...(asking ? [] : svcMentionCandidates(svcBots, mention.query))] : [];
   const mentionOpen = candidates.length > 0;
 
   // 질문은 방 입력칸에서만 합니다(스레드 댓글에는 질문·단축어가 없음).
@@ -697,7 +697,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       return;
     }
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
-    const aiResolved = resolveAiMentions(text, members, pickedAi.current, { meId: user.id, dm });
+    const aiResolved = resolveAiMentions(text, members, pickedAi.current, { dm });
     if (!connected && aiResolved.ids.length) { stop(t('chat.mention.offline')); return; }
     if (aiResolved.error) { stop(aiResolved.error); return; }
     if (asking && aiResolved.ids.length) { setMentionError(t('composer.botNormalOnly')); return; }
@@ -975,7 +975,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
               <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item${i === pick ? ' on' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
                 {m.svcBot ? <span className="mention-svc-icon" aria-hidden="true"><Icon.ServiceBot size={14} /></span> : m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
                 <span className="mention-name">{m.aiMention ? `@${aiMentionLabel(m)}` : m.name}</span>
-                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} meId={user.id} dm={dm} />}</span>
+                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} dm={dm} />}</span>
               </button>
             ))}
             <div className="mention-foot">{threadMode ? t('composer.footMention') : t('composer.footMentionAsk')}</div>
@@ -1125,6 +1125,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           </>}
           <span className="grow" />
           {threadMode && <label className="c-also"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label>}
+          {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·모델·추론 강도. 채널 입력칸에는 승인 방식 칩이 없어요(봇은 늘 안전 실행). */}
+          {!threadMode && botChip}
           {!threadMode && <ToolIcon label={t('composer.schedule')} disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}

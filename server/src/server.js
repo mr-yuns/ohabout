@@ -23,7 +23,7 @@ import { createGithub, githubConfig } from './github.js';
 import { backupDateMs } from './backupRetention.js';
 import { createPasswordRecovery, RECOVERY_SECONDS } from './passwordRecovery.js';
 import { createAiConsent } from './aiConsent.mjs';
-import { SETTING_KEYS, STATUS_KEYS, BOT_OTHERS, botOthersOf, cleanSetting, cleanBot, refereeFromBot, botFromReferee, botPlatformOk } from './userSettings.mjs';
+import { SETTING_KEYS, STATUS_KEYS, BOT_OTHERS, cleanSetting, cleanBot, refereeFromBot, botFromReferee, botPlatformOk } from './userSettings.mjs';
 import { PUSH_TOKEN_RE, createPushSenders, pushConfigFromEnv } from './push.js';
 import { pollDeadline, pollIsClosed } from './poll.mjs';
 import { createGames } from './games.js';
@@ -1106,7 +1106,6 @@ export function createRoomServer({
     memoPin: db.prepare('UPDATE memos SET pinned = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
     memoDelete: db.prepare('DELETE FROM memos WHERE id = ? AND user_id = ?'),
     sealedPut: db.prepare('INSERT INTO user_sealed (user_id, key, rev, body, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET rev = excluded.rev, body = excluded.body, updated_at = excluded.updated_at'),
-    setBotChain: db.prepare('UPDATE rooms SET bot_chain = ?, updated_at = ? WHERE id = ?'),
     lastThreadOther: db.prepare('SELECT * FROM messages WHERE thread_id = ? AND author_id != ? AND deleted = 0 ORDER BY id DESC LIMIT 1'),
     // 봇끼리 대화를 멈출 때 볼 이 대화의 최근 봇 호출 글(meta 에 aiMentions 가 있는 글)
     recentBotCalls: db.prepare("SELECT id, meta FROM messages WHERE room_id = ? AND deleted = 0 AND kind = 'chat' AND meta LIKE '%\"aiMentions\"%' ORDER BY id DESC LIMIT ?"),
@@ -3277,8 +3276,8 @@ export function createRoomServer({
       questionContextAllowed: questionContextAllowed(),
       // 새 구성원에게 이전 대화 보이기(기본 켬). 초대할 때의 값이 그 사람에게 굳습니다. 1:1 대화에는 없습니다.
       historyVisible: !isDm(room) && !!room.history_visible,
-      // 봇끼리 서로 부르기(기본 켬). 옛 줄(열이 없던 때)은 켜짐으로 봐요.
-      botChain: room.bot_chain !== 0,
+      // 봇끼리 서로 부르기: 늘 켜짐(2026-12-15 결정). 옛 앱이 읽는 칸이라 남겨 둬요(rooms.bot_chain 은 더 보지 않음).
+      botChain: true,
     };
   }
   // 새로 들어오는 사람(초대·다시 열기)의 시작점: 이전 대화 보이기가 켜져 있으면 0(처음 글부터), 꺼져 있으면 지금 마지막 글 번호(그 뒤의 글부터).
@@ -3316,11 +3315,10 @@ export function createRoomServer({
     ...(m.user_id === viewerId ? { lastReadId: m.last_read_id, aiChosen: !!m.ai_chosen, aiPinned: !!m.ai_pinned } : {}),
     // online: AI 를 맡을 수 있는 앱(Mac)이 켜져 있는지(작업 흐름 판정용, 폰은 세지 않음). 화면의 접속 표시는 presence 이벤트와 /api/online 이 맡습니다.
     aiFromId: m.ai_from_id || 0, ...(dm ? {} : { fromId: m.from_id || 0 }), disabled: m.user_status !== 'active', online: macOnline(m.user_id),
-    // 사람의 봇(서비스 봇 줄에는 없음): botAlias 는 별칭(없으면 빠짐, 화면은 "○○님의 봇"), botOthersOff 는 이 대화에서 "다른 사람이 내 봇 부르기"가 꺼짐
-    // (대화 값 → 설정 bot.others → 옛 gameReferee.allow 차례, botOthersOf). 꺼진 사람의 봇은 남이 부를 수 없고 게임 심판으로도 고를 수 없어요(games.js 가 다시 확인).
-    // gameRefereeOff 는 옛 앱이 읽는 같은 뜻의 값이라 함께 둬요. botOthers 는 본인 줄에만: 이 대화에서 따로 정한 값('members'·'off', 없으면 null = 기본값 따르기).
+    // 사람의 봇(서비스 봇 줄에는 없음): botAlias 는 별칭(없으면 빠짐, 화면은 "○○님의 봇"). 남이 부르기는 늘 켜져 있어 botOthersOff 는 싣지 않아요(2026-12-15 결정).
+    // botOthers 는 본인 줄에만: 옛 앱의 대화별 스위치가 둔 값('members'·'off', 없으면 null). 옛 앱 화면이 읽기만 하고 서버는 보지 않아요.
     // botMention: 이 대화에서 봇 호출을 받을 기기가 모두 새 호출 표기(@별칭·@○○님의 봇)를 아는 앱인지. 아니면 부르는 앱이 옛 표기로 넣어요(옛 Mac 앱이 답하게).
-    ...(m.bot_alias ? { botAlias: m.bot_alias } : {}), ...(botOthersOffOf(m) ? { botOthersOff: true, gameRefereeOff: true } : {}), botMention: botMentionOf(m.user_id, roomId, m.ai),
+    ...(m.bot_alias ? { botAlias: m.bot_alias } : {}), botMention: botMentionOf(m.user_id, roomId, m.ai),
     ...(m.user_id === viewerId ? { botOthers: BOT_OTHERS.includes(m.bot_others) ? m.bot_others : null } : {}),
     // 켜 둔 앱이 작업 흐름을 지원하는지(예전 앱이면 false: 그 사람의 AI는 흐름에 응답하지 못함. 폰만 켠 사람은 true)
     flowApp: flowAppOf(m.user_id),
@@ -3375,10 +3373,6 @@ export function createRoomServer({
     const taken = botNameKey(user.name) === key || q.roomMatesOf.all(user.id).some((u) => u.id !== user.id
       && (botNameKey(u.name) === key || u.alias_key === key || botNameKey(`${u.name}님의 봇`) === key)); // hangul-ok: 저장하는 기본 봇 이름·예약어 검사(데이터). 화면은 botName 이 그림
     if (taken) throw new HttpError(409, 'bot_alias_taken', 'errors.bot_alias_taken');
-  }
-  /** 이 대화에서 "다른 사람이 내 봇 부르기"가 꺼졌는지. m 은 구성원 줄(user_id·bot_others). 대화 값이 설정 기본값보다 앞서요. */
-  function botOthersOffOf(m) {
-    return botOthersOf(m?.bot_others, settingOf(m.user_id, 'bot'), settingOf(m.user_id, 'gameReferee')) === 'off';
   }
   function membersOut(roomId, viewerId = null) {
     const dm = isDm(q.room.get(roomId));
@@ -3919,8 +3913,7 @@ export function createRoomServer({
     return [...new Set(picked.map(Number))].filter((id) => inRoom.has(id) && id !== selfId).slice(0, 50);
   }
 
-  // 봇 호출(meta.aiMentions): 부를 수 있는 사람의 봇만 남깁니다. callerId 는 부른 사람이에요.
-  // 남의 봇은 그 사람이 이 대화에서 "다른 사람이 내 봇 부르기"를 꺼 두었으면(대화 값 → 설정 기본값, botOthersOffOf) 403 bot_others_off 예요.
+  // 봇 호출(meta.aiMentions): 부를 수 있는 사람의 봇만 남깁니다. callerId 는 부른 사람이에요. 남이 부르기는 늘 켜져 있어요(2026-12-15 결정).
   // 한도는 두지 않아요(사용 기록 bot_calls 만 남김, recordBotCalls). 서비스 봇은 부를 수 없어요(봇 줄에는 AI 가 없음).
   function aiMentionIds(raw, members, spaceId, asAi, callerId) {
     if (raw === undefined) return [];
@@ -3930,18 +3923,12 @@ export function createRoomServer({
     const ids = [...new Set(raw)];
     if (ids.length > 10) throw new HttpError(400, 'too_many_ai_mentions', 'errors.too_many_ai_mentions');
     const notReady = [];
-    const off = [];
     for (const id of ids) {
       const member = byId.get(id);
       if (!member || member.user_status !== 'active' || !inSpace(spaceId, id) || !member.ai || member.ai === 'none') {
         throw new HttpError(409, 'ai_mention_unavailable', 'errors.ai_mention_unavailable');
       }
-      if (id !== callerId && botOthersOffOf(member)) off.push(id);
-      else if (effectiveAiMentionStatus(id, member.room_id, member.ai) === 'offline') notReady.push(id);
-    }
-    if (off.length) {
-      const names = off.map((id) => byId.get(id).name);
-      throw new HttpError(403, 'bot_others_off', 'errors.bot_others_off', { userIds: off }, { names: names.join(', '), room: q.room.get(byId.get(off[0])?.room_id) });
+      if (effectiveAiMentionStatus(id, member.room_id, member.ai) === 'offline') notReady.push(id);
     }
     if (notReady.length) throw new HttpError(409, 'ai_mention_not_ready', 'errors.ai_mention_not_ready', { userIds: notReady });
     return ids;
@@ -3990,9 +3977,9 @@ export function createRoomServer({
   }
   /**
    * 봇이 쓴 글에서 부를 사람의 봇. 사람의 글과 달리 받을 수 없는 봇은 거절하지 않고 빼요(봇의 답 자체는 올라가게).
-   * 대화의 "봇끼리 서로 부르기"가 꺼졌으면 아무도 부르지 않아요. 자기 봇·서비스 봇·쉬는 봇·남이 부르기를 끈 봇·주인 Mac 이 꺼진 봇은 빼요.
+   * 봇끼리 서로 부르기는 늘 켜져 있어요(2026-12-15 결정). 자기 봇·서비스 봇·쉬는 봇·주인 Mac 이 꺼진 봇은 빼요.
    */
-  // 받을 수 없는 봇은 까닭과 함께 skipped 로 돌려줘 그 글에 안내해요(meta.botCallsSkipped): chain_off·others_off·offline·old_app·fanout.
+  // 받을 수 없는 봇은 까닭과 함께 skipped 로 돌려줘 그 글에 안내해요(meta.botCallsSkipped): offline·old_app·fanout(옛 글의 chain_off·others_off 는 화면이 그대로 읽음).
   // 한 글이 부를 수 있는 봇은 BOT_FANOUT_MAX 개까지예요.
   function botCallIds(raw, members, room, callerId, chain) {
     if (!Array.isArray(raw) || raw.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new HttpError(400, 'bad_ai_mentions', 'errors.bad_ai_mentions');
@@ -4002,7 +3989,7 @@ export function createRoomServer({
     for (const id of [...new Set(raw)].slice(0, 10)) {
       const m = byId.get(id);
       if (!m || id === callerId || m.user_status !== 'active' || !inSpace(room.space_id, id) || !m.ai || m.ai === 'none') continue;
-      const why = !room?.bot_chain ? 'chain_off' : botOthersOffOf(m) ? 'others_off' : effectiveAiMentionStatus(id, room.id, m.ai) === 'offline' ? 'offline'
+      const why = effectiveAiMentionStatus(id, room.id, m.ai) === 'offline' ? 'offline'
         : !chainReadyOf(id, room.id, m.ai) ? 'old_app' : ids.length >= BOT_FANOUT_MAX ? 'fanout' : '';
       if (why) skipped.push({ userId: id, why }); else ids.push(id);
     }
@@ -4010,13 +3997,13 @@ export function createRoomServer({
   }
   // 봇끼리 대화를 멈춰요: 이 대화의 최근 봇 글이 부른 호출 가운데 아직 끝나지 않은 것(대기·작업 중·걸어 둠)을 'stopped' 로 끝내고,
   // 그 글이 깨운 서비스 봇의 받지 않은 사건도 지워요. 주인 Mac 은 바뀐 상태를 보고 하던 차례를 멈춰요. 멈춘 호출 수를 돌려줘요.
-  // root 를 주면 그 줄기(meta.botChain.root)만, 없으면 이 대화의 모든 줄기(대화 설정을 끌 때)를 멈춰요.
-  function stopBotChain(roomId, root = null) {
+  // root: 멈출 줄기(meta.botChain.root).
+  function stopBotChain(roomId, root) {
     let n = 0;
     for (const row of q.recentBotCalls.all(roomId, 300)) {
       const meta = JSON.parse(row.meta || '{}');
       if (!(meta.botHop > 0) && !(meta.botContinued > 0)) continue; // [이어 하기]로 hop 을 0으로 다시 센 봇 글도 봇끼리 대화예요
-      if (root !== null && meta.botChain?.root !== root) continue;
+      if (meta.botChain?.root !== root) continue;
       const states = { ...(meta.aiMentionStates || {}) };
       let changed = false;
       for (const [id, st] of Object.entries(states)) {
@@ -6309,10 +6296,9 @@ export function createRoomServer({
       if (key === 'bot' && typeof b?.value?.chain !== 'boolean') checked.value.chain = botBefore.chain;
       const prev = q.userSetting.get(user.id, key);
       const stale = typeof b?.baseUpdatedAt === 'string' && !!prev && prev.updated_at !== b.baseUpdatedAt;
-      const before = botOthersOf(null, settingOf(user.id, 'bot'), settingOf(user.id, 'gameReferee'));
       const updatedAt = putSetting(user.id, key, checked.value);
-      // 봇 설정과 옛 게임 심판 설정은 같은 뜻이라 함께 맞춰요: 새 앱이 bot 을 바꾸면 옛 앱이 읽는 gameReferee.allow 를,
-      // 옛 앱·옛 폰이 gameReferee 를 바꾸면 bot.others 를 바꿔요. 이미 같으면 쓰지 않아요.
+      // 봇 설정과 옛 게임 심판 설정은 옛 앱이 같은 뜻으로 읽는 값이라 함께 맞춰 둬요(지금은 둘 다 보지 않음, 부르기·심판은 늘 켜짐):
+      // bot 이 바뀌면 gameReferee.allow 를, 옛 앱·옛 폰이 gameReferee 를 바꾸면 bot.others 를 바꿔요. 이미 같으면 쓰지 않아요.
       if (key === 'bot') {
         const referee = settingOf(user.id, 'gameReferee');
         const next = refereeFromBot(checked.value, referee);
@@ -6321,10 +6307,6 @@ export function createRoomServer({
         const bot = settingOf(user.id, 'bot');
         const next = { ...cleanBot(bot), others: botFromReferee(checked.value).others };
         if (!bot || cleanBot(bot).others !== next.others) putSetting(user.id, 'bot', next);
-      }
-      // "다른 사람이 내 봇 부르기" 기본값이 바뀌면 내가 있는 대화의 구성원 줄(botOthersOff·gameRefereeOff)을 다시 알려요(부르는 사람의 후보·심판 고르기가 바로 맞춰지게).
-      if (before !== botOthersOf(null, settingOf(user.id, 'bot'), settingOf(user.id, 'gameReferee'))) {
-        for (const r of q.memberRooms.all(user.id)) memberChanged(r.room_id, user.id);
       }
       return { key, value: checked.value, updatedAt, stale };
     }),
@@ -6535,7 +6517,8 @@ export function createRoomServer({
       if (deleted) sendTo(user.id, { type: 'workspace.changed', roomId, exists: false });
       return { deleted };
     }),
-    // 이 대화에서 "다른 사람이 내 봇 부르기" { value: 'members'|'off'|null }. null 이면 설정의 기본값을 따라요. 본인 구성원 줄만 바꿔요.
+    // 옛 앱의 대화별 "다른 사람이 내 봇 부르기" { value: 'members'|'off'|null }. 남이 부르기는 늘 켜져 있어(2026-12-15 결정) 값을 받아 두기만 하고 보지 않아요.
+    // 옛 앱이 오류 없이 스위치를 그리도록 같은 모양으로 답해요(botOthersOff 는 늘 false).
     R('PUT', '/api/rooms/(\\d+)/me/bot-others', (req, b, [id]) => {
       const user = auth(req);
       const roomId = Number(id);
@@ -6545,7 +6528,7 @@ export function createRoomServer({
       if (value !== null && !BOT_OTHERS.includes(value)) throw new HttpError(400, 'bad_bot_others', 'errors.bad_bot_others');
       q.setBotOthers.run(value, roomId, user.id);
       memberChanged(roomId, user.id);
-      return { botOthers: value, botOthersOff: botOthersOffOf(q.member.get(roomId, user.id)) };
+      return { botOthers: value, botOthersOff: false };
     }),
     // 봇 사용 기록: 지난 30일 동안 다른 사람이 내 봇을 부른 횟수(지난 7일 수 함께)와 부른 사람·대화별 수, 게임 심판 판정 수.
     // → { days7, days30, people: [{ userId, name, n7, n30 }], rooms: [{ roomId, title, dm, n7, n30 }], referee: { n7, n30 } }
@@ -7432,8 +7415,6 @@ export function createRoomServer({
       if (b.flow !== undefined && typeof b.flow !== 'boolean') throw new HttpError(400, 'bad_flow', 'errors.bad_flow_2');
       const res = q.insertRoomIn.run(title, clean(b.description, LIMITS.desc), kind, visibility, kind === 'feature' ? stages[0].id : null, JSON.stringify(stages), user.id, t, t, space.id, kind === 'feature' && b.flow !== false ? 1 : 0, t);
       const roomId = Number(res.lastInsertRowid);
-      // 봇끼리 서로 부르기는 채널마다 정하는 값(rooms.bot_chain, 기본 켜짐)이고, 설정 › 봇의 bot.chain 은 새 채널의 처음 값이에요. 이미 있는 채널은 건드리지 않아요.
-      if (cleanBot(settingOf(user.id, 'bot')).chain === false) q.setBotChain.run(0, t, roomId);
       // 만든 사람은 이 방의 AI를 정한 것으로 둡니다. 기본 AI를 아직 고르지 않은 앱은 chosen: false 를 보내, 고른 뒤 방을 열 때 맞출 수 있게 합니다.
       setMember(roomId, user.id, cleanRole(b.role), aiOk(aiValue(b.ai)) ? aiValue(b.ai) : 'none', 0, t, 0, b.chosen !== false);
       // 새 대화를 만든 사람의 봇 플랫폼은 기본 플랫폼으로 시작해요(기본 따르기). 앱이 pinned: true 로 보내면 고정해요.
@@ -7519,13 +7500,8 @@ export function createRoomServer({
       }
       // 새 구성원에게 이전 대화 보이기: 최근 대화 참고와 같은 사람(방을 만든 사람과 공간·서버 관리자)이 바꿉니다. 1:1 대화에는 없습니다.
       // 바꾼 뒤에 들어오는 사람에게만 작용합니다(이미 들어온 사람의 시작점은 그대로).
-      // 봇끼리 서로 부르기: 대화 구성원 누구나 켜고 꺼요(봇 지침처럼). 끄면 봇이 쓴 글의 봇 호출을 서버가 빼요.
-      let botChain = null;
-      if (b.botChain !== undefined) {
-        if (typeof b.botChain !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
-        if (!q.member.get(roomId, user.id)) throw new HttpError(403, 'not_member', 'errors.not_member_3');
-        if (b.botChain !== !!room.bot_chain) botChain = b.botChain;
-      }
+      // 봇끼리 서로 부르기는 늘 켜져 있어요(2026-12-15 결정). 옛 앱이 보내는 botChain 은 모양만 보고 바꾸지 않아요(안내 줄도 남기지 않음).
+      if (b.botChain !== undefined && typeof b.botChain !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
       let historyVisible = null;
       if (b.historyVisible !== undefined) {
         if (typeof b.historyVisible !== 'boolean' || isDm(room)) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
@@ -7592,13 +7568,6 @@ export function createRoomServer({
           ? '질문 조사 때 최근 메시지 참고를 켰어요.' // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
           : '질문 조사 때 최근 메시지 참고를 껐어요.'; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, text, 0, JSON.stringify({ event: 'question_context', on: questionContext }), now(), null);
-        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
-      }
-      if (botChain !== null) {
-        q.setBotChain.run(botChain ? 1 : 0, now(), roomId);
-        // 끄면 지금 주고받는 봇끼리 대화도 멈춰요(걸어 둔 호출 포함).
-        if (!botChain) stopBotChain(roomId);
-        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, botChain ? '봇끼리 서로 부르기를 켰어요.' : '봇끼리 서로 부르기를 껐어요.', 0, JSON.stringify({ event: 'bot_chain', on: botChain }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
       if (visibility !== room.visibility) {

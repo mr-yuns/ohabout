@@ -119,8 +119,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const spaceSelRef = useRef(spaceSelId);
   spaceSelRef.current = spaceSelId;
   const setSpace = useCallback((id) => { setSpaceSelId(id); writeSpaceSel(room.prefs, user?.id, id); }, [room, user?.id]);
-  const botMovedNotice = useCallback(() => toast(t('bots.core.othersMoved'), 'info'), [toast]);
-  const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id, onNotice: botMovedNotice });
+  const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id });
   // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림 → 에이전트 동의. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
   const setupKey = user?.id ? `setupPhone.${user.id}` : '';
   const [setupRec, setSetupRec] = useState(null);

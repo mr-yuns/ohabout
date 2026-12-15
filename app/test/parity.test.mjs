@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appSlashItems, findAppCommand, mergeSlashItems, filterSlashItems, opPrompt, CODEX_INIT_PROMPT, claudeSlashItems, findRunnable } from '../electron/aiCommands.mjs';
 import { memoryCandidates, memoryList, memoryPath } from '../electron/memoryFiles.mjs';
-import { scopedAiOptions, prefsWithAiOptions, storedAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm } from '../electron/aiOptions.mjs';
+import { scopedAiOptions, prefsWithAiOptions, storedAiOptions, rememberedAfterSave, fullAccessNeedsConfirm } from '../electron/aiOptions.mjs';
 import { readFileSync } from 'node:fs';
 import { claudeTokens } from '../electron/ai/claude.mjs';
 import { codexTokens } from '../electron/ai/codex.mjs';
@@ -128,13 +128,16 @@ test('되감기 범위: 고른 말부터 끝까지, 답 줄에 적힌 자리, �
   assert.equal(REWOUND_LINE('  여러 줄\n말 '), '‘여러 줄 말’부터 다시 시작해요. 그 아래 기록은 에이전트가 기억하지 않아요.');
 });
 
-test('세션 범위 저장: 그 세션에만 저장, 전역에는 추론 강도 등만 옮기고 모델·승인 방식(설정의 기본값)은 옮기지 않음, 전체 접근 확인은 그 세션에 적힌 값으로', () => {
+test('세션 범위 저장: 그 세션에 저장하고 플랫폼마다 마지막으로 고른 값을 기억(전체 접근·모든 권한 건너뛰기는 빼고), 전체 접근 확인은 그 세션에 적힌 값으로', () => {
   const prefs = prefsWithAiOptions({}, 'codex', { model: 'gpt-5', effort: '', speed: '', summary: '', verbosity: '', approval: 'read-only' });
-  const chosen = { model: 'gpt-5-mini', effort: 'high', speed: '', summary: '', verbosity: '', approval: 'full-access', collab: 'plan' };
-  const g = globalAfterScopedSave(prefs, 'codex', chosen);
-  assert.deepEqual([g.model, g.effort, g.approval, g.collab], ['gpt-5', 'high', 'read-only', ''], '대화에서 고른 모델·전체 접근·계획 모드는 기본값으로 번지지 않음');
-  const c = globalAfterScopedSave(prefsWithAiOptions({}, 'claude', { model: 'claude-fable-5-2', permission: 'acceptEdits' }), 'claude', { model: 'haiku', effort: 'low', permission: 'bypassPermissions' });
-  assert.deepEqual([c.model, c.effort, c.permission], ['claude-fable-5-2', 'low', 'acceptEdits']);
+  const chosen = { model: 'gpt-5-mini', effort: 'high', speed: '', summary: 'concise', verbosity: '', approval: 'full-access', collab: 'plan' };
+  const g = rememberedAfterSave(prefs, 'codex', chosen);
+  assert.deepEqual([g.model, g.effort, g.summary, g.approval, g.collab], ['gpt-5-mini', 'high', 'concise', 'read-only', 'plan'], '모델·추론 강도·켜고 끈 설정은 기억하고 전체 접근은 앞서 기억한 값');
+  assert.equal(rememberedAfterSave(prefs, 'codex', { ...chosen, approval: 'auto' }).approval, 'auto');
+  const c = rememberedAfterSave(prefsWithAiOptions({}, 'claude', { model: 'claude-fable-5-2', permission: 'acceptEdits' }), 'claude', { model: 'haiku', effort: 'low', permission: 'bypassPermissions' });
+  assert.deepEqual([c.model, c.effort, c.permission], ['haiku', 'low', 'acceptEdits']);
+  // 옛 기본값이 이미 넓은 방식이었으면(예전 설정에서 확인 창을 거쳐 정함) 그대로 둬요(옮겨 심은 값이 바뀌지 않게).
+  assert.equal(rememberedAfterSave(prefsWithAiOptions({}, 'claude', { permission: 'bypassPermissions' }), 'claude', { permission: 'bypassPermissions' }).permission, 'bypassPermissions');
   assert.equal(storedAiOptions(prefsWithAiOptions(prefs, 'codex', g), 'codex').approval, 'read-only');
   // 확인 창: 세션 범위는 그 세션에 적힌 값으로만(전역이 전체 접근이어도 세션이 고른 적 없으면 물음)
   const full = { approval: 'full-access' };
@@ -146,7 +149,10 @@ test('세션 범위 저장: 그 세션에만 저장, 전역에는 추론 강도 
   assert.equal(fullAccessNeedsConfirm('claude', full, {}), false);
   // 메인: 범위가 있으면 그 범위에만 저장하고 전역은 승인 방식을 뺀 값만, 범위는 있는 세션·내가 구성원인 채널만
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /if \(scope\) \{\n\s*await saveScopeOptions\(scope, ai, options\);\n\s*store\.set\('prefs', prefsWithAiOptions\(prefs, ai, globalAfterScopedSave\(prefs, ai, options\)\)\);\n\s*\} else store\.set\('prefs', prefsWithAiOptions\(prefs, ai, options\)\);/);
+  assert.match(main, /if \(scope\) \{\n\s*await saveScopeOptions\(scope, ai, options\);\n\s*rememberOptions\(ai, scope, options\);\n\s*\} else store\.set\('prefs', prefsWithAiOptions\(store\.get\('prefs'\) \|\| \{\}, ai, options\)\);/);
+  assert.match(main, /function rememberOptions\(ai, scope, picked\) \{\n\s*if \(scope\?\.use === 'bot'\) return;/, '채널 봇 칸은 기억하지 않음');
+  const solo = readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8');
+  assert.match(solo, /const options = \{ \.\.\.scopedAiOptions\(this\.orch\.prefs\(\), ai, null\), \.\.\.\(model \? \{ model \} : \{\}\) \};/, '새 작업은 기억한 값을 모두 그 작업 칸에 적고 시작');
   // 연결한 모델(llm)의 참여 채널 범위(llmJoinedRooms)를 없애 두 곳 모두 search.rooms 로 확인합니다.
   assert.equal((main.match(/const scope = aiOptionScope\(ai, rawScope, soloStore, search\.rooms\);/g) || []).length, 3, '모델 조회·저장·ACP 목록 받기에서 동일한 범위 검사를 적용');
 });

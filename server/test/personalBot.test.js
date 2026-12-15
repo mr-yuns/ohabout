@@ -95,38 +95,22 @@ test('사람의 /api/me 에는 features.personalBot(R-4)', async () => {
   assert.equal((await raw('GET', '/api/me', null, T.me)).user.features.personalBot, true);
 });
 
-test('다른 사람이 내 봇 부르기: 기본값을 끄면 403 bot_others_off, 대화 값이 기본값보다 앞서요. 주인은 늘 부를 수 있어요', async () => {
+test('다른 사람이 내 봇 부르기는 늘 켜짐: 설정·옛 앱의 대화 값을 꺼도 남이 부를 수 있고, 구성원 줄에 botOthersOff 를 싣지 않아요', async () => {
   await ready(T.me, ID.me, [room, other]);
-  assert.equal((await callBot(T.peer, ID.me)).status, 200, '처음 값은 구성원 모두');
-  assert.equal((await setBot(T.me, { others: 'off' })).status, 200);
-  const off = await callBot(T.peer, ID.me);
-  assert.equal(off.status, 403);
-  assert.equal(off.error.code, 'bot_others_off');
-  assert.match(off.error.message, /나주인님이 이 채널에서는 다른 사람이 봇을 부르지 못하게 해 두었어요/);
-  assert.deepEqual(off.error.detail.userIds, [ID.me]);
-  assert.equal((await callBot(T.me, ID.me, '내 봇은 불러요')).status, 200);
-  assert.equal((await memberOf(T.peer, ID.me)).botOthersOff, true);
-  assert.equal((await memberOf(T.peer, ID.me)).gameRefereeOff, true, '옛 앱이 읽는 같은 뜻의 값');
-  // 한 대화만 켜면 그 대화에서만 돼요
-  const r = await setRoom(T.me, 'members');
-  assert.deepEqual(r, { status: 200, botOthers: 'members', botOthersOff: false });
-  assert.equal((await memberOf(T.me, ID.me)).botOthers, 'members', '본인 줄에만 대화 값');
+  assert.equal((await callBot(T.peer, ID.me)).status, 200);
+  assert.equal((await setBot(T.me, { others: 'off' })).status, 200, '옛 앱이 보낸 값은 받아 두기만');
+  assert.equal((await callBot(T.peer, ID.me)).status, 200, '꺼도 부를 수 있어요');
+  assert.equal((await memberOf(T.peer, ID.me)).botOthersOff, undefined);
+  assert.equal((await memberOf(T.peer, ID.me)).gameRefereeOff, undefined);
+  // 옛 앱의 대화별 스위치: 같은 모양으로 답하고(botOthersOff 는 늘 false) 값은 보지 않아요
+  assert.deepEqual(await setRoom(T.me, 'off'), { status: 200, botOthers: 'off', botOthersOff: false });
+  assert.equal((await memberOf(T.me, ID.me)).botOthers, 'off', '본인 줄에만 옛 앱이 둔 값');
   assert.equal((await memberOf(T.peer, ID.me)).botOthers, undefined);
-  assert.equal((await call('GET', `/api/rooms/${room}?limit=1`, null, T.me)).me.botOthers, 'members', '대화 응답의 me 에도 같은 값(Mac 이 대화를 열 때 읽음)');
   assert.equal((await callBot(T.peer, ID.me)).status, 200);
-  assert.equal((await callBot(T.peer, ID.me, '다른 대화', other)).error.code, 'bot_others_off');
-  // 기본값이 켜져 있어도 대화 값 'off' 가 앞서요
-  await setBot(T.me, { others: 'members' });
-  assert.equal((await setRoom(T.me, 'off')).botOthersOff, true);
-  assert.equal((await callBot(T.peer, ID.me)).error.code, 'bot_others_off');
   assert.equal((await callBot(T.peer, ID.me, '다른 대화', other)).status, 200);
-  // null 이면 기본값 따르기
-  assert.equal((await setRoom(T.me, null)).botOthers, null);
-  assert.equal((await memberOf(T.me, ID.me)).botOthers, null);
-  assert.equal((await callBot(T.peer, ID.me)).status, 200);
   assert.equal((await setRoom(T.me, 'all')).error.code, 'bad_bot_others');
-  assert.equal((await call('PUT', `/api/rooms/${room}/me/bot-others`, { value: 'off' }, T.third)).status, 200, '내 줄만 바꿈');
-  await setRoom(T.third, null);
+  assert.equal((await setRoom(T.me, null)).botOthers, null);
+  await setBot(T.me, { others: 'members' });
 });
 
 test('옛 gameReferee 이어받기: bot 이 없는 옛 사용자는 allow 대로, 두 키는 서버가 함께 맞춰요(settings.changed 도 둘 다)', async () => {
@@ -134,7 +118,7 @@ test('옛 gameReferee 이어받기: bot 이 없는 옛 사용자는 allow 대로
   srv.db.prepare("DELETE FROM user_settings WHERE user_id = ? AND key IN ('bot', 'gameReferee')").run(ID.peer);
   srv.db.prepare("INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, 'gameReferee', ?, ?)").run(ID.peer, JSON.stringify({ allow: false, hourly: 300 }), new Date().toISOString());
   await ready(T.peer, ID.peer, [room], { provider: 'codex' });
-  assert.equal((await callBot(T.me, ID.peer)).error.code, 'bot_others_off', '옛 심판 허용을 끈 사람은 봇 호출도 꺼짐');
+  assert.equal((await callBot(T.me, ID.peer)).status, 200, '옛 심판 허용을 꺼 두었어도 부를 수 있어요(늘 켜짐)');
   // 옛 앱이 gameReferee 를 켜면 bot.others 도 켜져요
   const s = await openSocket(WebSocket, base, T.peer);
   sockets.push(s);
@@ -213,16 +197,11 @@ test('봇 호출 표기: 준비된 기기가 모두 새 앱이면 botMention tru
   assert.equal((await memberOf(T.peer, ID.me)).botMention, false);
 });
 
-test('게임 심판도 같은 스위치: 꺼 둔 사람은 남이 심판으로 고를 수 없고, 대화 값이 앞서고, 시간당 한도 없이 사용 기록(referee)에 남아요', async () => {
+test('게임 심판: 남이 고른 내 봇도 늘 심판이 되고(스위치 없음), 시간당 한도 없이 사용 기록(referee)에 남아요', async () => {
   const wordchain = (token) => call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '', game: { type: 'wordchain', title: '끝말', config: { lives: 2 }, referee: ID.me } }, token);
   await setBot(T.me, { others: 'off' });
-  const denied = await wordchain(T.peer);
-  assert.equal(denied.error.code, 'referee_off');
-  assert.match(denied.error.message, /다른 사람이 봇을 부르지 못하게 해 두었어요/);
-  assert.equal((await wordchain(T.me)).status, 200, '내가 고른 내 봇은 됨');
-  await setRoom(T.me, 'members');
   const ok = await wordchain(T.peer);
-  assert.equal(ok.status, 200, '대화 값이 앞섬');
+  assert.equal(ok.status, 200, '옛 앱이 꺼 둔 값과 상관없이 받아요');
   // 남이 정한 심판의 판정은 사용 기록(referee)에 남아요
   const gid = ok.messages[0].id;
   await gameConsent(call, room, [T.me, T.peer, T.third], ['claude']);

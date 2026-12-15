@@ -5,9 +5,6 @@ import { BusyButton, Icon, Modal, Tip } from '../ui.jsx';
 import { FolderPath, useFolderPick } from './FolderPick.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { fileSize } from '../lib/format.js';
-import { shortAiName } from '../../electron/agentPlatforms.mjs';
-import AgentIcon from './AgentIcon.jsx';
-import { agentIconOf } from '../lib/agentCatalog.js';
 import { pathParts } from '../lib/pathParts.js';
 import { useT } from '../lib/i18n.jsx';
 import { headNotes, openButtons, openHint, openedText, wsText } from '../../core/workspaceText.mjs';
@@ -37,28 +34,25 @@ export function useWorkspace(roomId, working) {
 }
 
 /**
- * 머리줄 칩: 폴더 · 브랜치 · 플랫폼 · 크기. 긴 이름은 말줄임표로 줄이고 전체는 말풍선으로 보여요.
- * pick(4단계): 플랫폼 칩 자리에 둘 고르기 단추(WorkspacePlatform.jsx 의 PlatformChip, 같은 자리·같은 칩 모양). Mac 이 고르기 목록(ws.platforms)을 줄 때만 써요.
+ * 머리줄 칩: 폴더 · 브랜치 · 크기. 긴 이름은 말줄임표로 줄이고 전체는 말풍선으로 보여요.
+ * 플랫폼은 입력칸의 플랫폼 칩에서 보고 바꿔요(WorkspacePlatform.jsx, 2026-12-15 소유자 결정).
  * onFolder: 폴더 칩을 누르면 작업 폴더를 다시 골라요(FolderPick.jsx 의 useFolderPick: 확인 창·위험 폴더 차단을 거쳐 store.room.folder 에 저장). 없으면 보기만 하는 칩.
  * nextFolder: 이미 연 작업 공간의 폴더와 다른 작업 폴더를 골랐으면 그 폴더 이름(R1: 작업 공간은 다음에 열 때 바뀌어요, 지금 세션의 폴더는 그대로).
  * folderBusy·folderError: 고르는 중·고르지 못한 까닭(취소는 조용히).
  */
 // dm: 작업 공간이 있는 방의 종류(room.dm): 안내 줄의 "이 채널의"/"이 다이렉트 메시지의"(core/roomTerms.mjs)
-export function WorkspaceHead({ ws, pick = null, dm = null, onFolder = null, folderBusy = false, folderError = '', nextFolder = '' }) {
+export function WorkspaceHead({ ws, dm = null, onFolder = null, folderBusy = false, folderError = '', nextFolder = '' }) {
   const { t } = useT();
   if (!ws?.has) return null;
   const folder = pathParts(ws.folder || '');
   const chips = [
     { key: 'folder', icon: <Icon.Folder size={12} />, text: folder.base || ws.folder, full: ws.folder, label: wsText(t).folderChip },
     ...(ws.mode === 'worktree' ? [{ key: 'branch', icon: <Icon.Split size={12} />, text: ws.branch, full: `${ws.branch}\n${wsText(t).branchHelp}`, label: wsText(t).branchChip }] : [{ key: 'direct', text: wsText(t).directChip, full: wsText(t).directHelp, label: wsText(t).directChip }]),
-    ...(ws.platform ? [{ key: 'platform', icon: <AgentIcon icon={agentIconOf(ws.platform)} label={shortAiName(ws.platform) || ws.platform} size={13} />, text: shortAiName(ws.platform) || ws.platform, full: shortAiName(ws.platform) || ws.platform, label: wsText(t).platformChip }] : []),
     { key: 'size', text: ws.sizing ? wsText(t).sizing : `${fileSize(ws.bytes || 0)}${ws.more ? '+' : ''}`, full: ws.sizing ? wsText(t).sizingHelp : wsText(t).sizeHelp, label: wsText(t).sizeChip },
   ];
   return (
     <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
-      {chips.map((c) => (c.key === 'platform' && pick && Array.isArray(ws.platforms)
-        ? <React.Fragment key={c.key}>{pick}</React.Fragment>
-        : c.key === 'folder' && onFolder ? (
+      {chips.map((c) => (c.key === 'folder' && onFolder ? (
           <Tip key={c.key} text={`${c.full}\n${t('workspace.panel.folderChange')}`}>{(id) => (
             <button type="button" className="ws-chip ws-chip-folder" aria-label={`${c.label} ${c.text}`} aria-describedby={id} disabled={folderBusy} onClick={onFolder}>{c.icon}<span className="ws-chip-text">{c.text}</span></button>
           )}</Tip>

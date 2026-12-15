@@ -1472,11 +1472,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); min-width: 0; }
 .ws-chip { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; max-width: 100%; height: var(--h-tag); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-sub); font-weight: 500; } /* 상태 칩: Mac .chip 과 같은 모양 */
 .ws-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ws-chip-platform .agent-icon img { border-radius: 2px; }
 .ws-chip-folder, .ws-chip-branch { max-width: 60%; flex: 0 1 auto; }
 .ws-chip-branch .ws-chip-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-/* 작업 공간 플랫폼 칩(4단계): 같은 칩 모양의 단추(테두리·글꼴만 칩에 맞춤, 뒤에 작은 ▾) */
-button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cursor: pointer; }
 .ws-note { flex-basis: 100%; margin: var(--sp-1) 0 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .ws-note.warn { color: var(--danger); }
 /* 남의 글이 든 세션 알림(3a-2): Mac 과 같은 글, 막지 않음 */
@@ -1573,9 +1570,8 @@ html.kb-fit .tabbar { display: none; }
 /* 누름 자리 44: 보이는 크기는 그대로, 칩(36)은 위아래로 넓혀요(시트 ×·지우기·검토 단추는 위 규칙이 이미 44) */
 .chat-chip::before { content: ''; position: absolute; inset: -4px 0; }
 
-/* 켜진 Mac 의 모델·추론 강도 시트(ModelSheet.jsx)와 에이전트 작업 방식 시트 */
+/* 입력칸 플랫폼 칩 시트의 모델 목록(AiChip.jsx ModelPane)과 에이전트 작업 방식 시트 */
 .pick-sheet-list { display: flex; flex-direction: column; }
-.pick-sheet-h { margin: 16px var(--gut) 4px; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; }
 .pick-sheet-note { display: flex; align-items: center; gap: 6px; margin: 10px var(--gut) 4px; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
 
 /* 설정 › 에이전트 연결(AgentConnections.jsx, 보기만): 설정 공통 묶음(.section-body) 안의 목록 줄(점검 PX-005) */

@@ -44,7 +44,7 @@ test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조
   assert.equal(directAllow({ ...ok, detail: Array.from({ length: 40 }, (_, i) => `l${i}`).join('\n') }), false, '긴 내용');
   assert.equal(directAllow({ ...ok, kind: 'plan' }), false, '계획');
   assert.equal(directAllow({ ...ok, tool: 'ExitPlanMode' }), false);
-  assert.equal(directAllow({ ...ok, kind: 'botRun' }), false, '도구가 아닌 요청');
+  assert.equal(directAllow({ ...ok, kind: 'flowForeign' }), false, '도구가 아닌 요청');
   assert.equal(directAllow({ ...ok, canRespond: false }), false);
   assert.equal(approvalPreview(ok), '$ npm test');
   assert.equal(approvalPreview({ kind: 'plan', detail: '\n# 알림 화면 개편\n1. 나누기' }), '알림 화면 개편');

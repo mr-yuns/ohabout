@@ -139,7 +139,7 @@ export default {
   count: '{a} / {b}',
   send: 'Send',
   uploading: 'Uploading files.',
-  sendTip: 'Send (Enter)',
+  sendTip: 'Enter to send · Shift+Enter for a new line',
   dropAsk: "Remove this unsent message from the list?\nThis can't be undone.",
   askEarly: 'Send the question anyway?\nMessages from before {names} joined will be visible too.',
   menuAttach: 'Attach files',

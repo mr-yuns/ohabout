@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BusyButton, Icon, Modal } from '../ui.jsx';
-import { useFolderPick } from '../components/AiSetup.jsx';
+import { useFolderPick } from '../components/FolderPick.jsx';
 import { AiMeter } from '../components/AiChat.jsx';
 import AgentIcon from '../components/AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
@@ -13,7 +13,7 @@ import { useT } from '../lib/i18n.jsx';
 
 // 작업 흐름 시작 창: 채널을 만들어도 AI는 스스로 일을 시작하지 않습니다(새 채널은 작업 흐름을 끈 채로 만듦).
 // 흐름의 일은 작업 공간 에이전트가 해요(채널 봇은 채팅만). 여기서 일할 작업 공간 플랫폼, 모델·승인 방식, 작업 폴더를 확인하고 [시작]을 눌러야 작업 흐름이 켜집니다.
-// 작업 공간 플랫폼은 이 창에서 고르지 않아요: 작업 공간이 생기기 전에는 방마다 둘 곳이 없어(R2·R3) 설정의 작업 공간 기본 플랫폼을, 작업 공간이 있으면 작업 공간 머리줄의 플랫폼 칩을 따라요.
+// 작업 공간 플랫폼은 이 창에서 고르지 않아요: 작업 공간이 생기기 전에는 방마다 둘 곳이 없어(R2·R3) 설정의 기본 플랫폼을, 작업 공간이 있으면 작업 공간 머리줄의 플랫폼 칩을 따라요.
 // 그래서 그 값을 읽기만 하고 [설정 열기]·[작업 공간 열기]로 고치는 곳에 데려가요. 봇 플랫폼은 이 창에서 바꾸지 않아요.
 // 모델·승인 방식은 에이전트의 방별 칸(AiMeter scope { roomId }, R5), 폴더는 작업 폴더(useFolderPick, R1)예요.
 // 새 채널을 "작업 흐름"을 켠 채로 만들면 만든 직후 뜨고, 진행 줄의 [시작]·[켜기]로도 엽니다.
@@ -25,13 +25,13 @@ const FolderPath = ({ path }) => (
 /**
  * @param {object} p
  * @param {object} p.snap 방 내용 @param {object|null} p.local 이 Mac 의 방 상태(room:local, agentAi·ws* 칸) @param {number} [p.usageWarnAt] 사용량 경고 구간
- * @param {() => void} p.onOpenSettings 설정 › AI(작업 공간 기본 플랫폼) 열기 @param {() => void} p.onOpenWorkspace 작업 공간 패널 열기(작업 공간 플랫폼 칩)
+ * @param {() => void} p.onOpenSettings 설정 › 에이전트 연결(기본 플랫폼) 열기 @param {() => void} p.onOpenWorkspace 작업 공간 패널 열기(작업 공간 플랫폼 칩)
  * @param {(local: object) => void} p.onLocal 폴더를 바꾼 뒤의 새 방 상태 @param {(state: object) => void} [p.onStarted] 켠 뒤의 내 흐름 상태
  */
 export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettings, onOpenWorkspace, onOpenGuide, onLocal, onStarted, onToast, onClose }) {
   const { t } = useT();
   const { room, me } = snap;
-  // 일할 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 작업 공간 기본 플랫폼 → 봇, 없으면 null)
+  // 일할 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 기본 플랫폼 → 봇, 없으면 null)
   const ai = agentAiOf(local, me) || '';
   const [check, setCheck] = useState(null);
   const [checking, setChecking] = useState(false);
@@ -43,7 +43,7 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
   };
   useEffect(() => { runCheck(false); }, []);
   useEffect(() => window.room.onAiChanged?.(() => runCheck(false)), []);
-  // 작업 공간이 이미 있으면 플랫폼은 작업 공간 머리줄에서, 없으면 설정의 작업 공간 기본 플랫폼에서 바꿔요.
+  // 작업 공간이 이미 있으면 플랫폼은 작업 공간 머리줄에서, 없으면 설정의 기본 플랫폼에서 바꿔요.
   useEffect(() => {
     let live = true;
     Promise.resolve(window.room.wsInfo?.(room.id)).then((w) => { if (live) setHasWs(!!w?.has); }).catch(() => {});
@@ -101,8 +101,8 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
         {ai && (
           <div className="field" role="group" aria-label={t('flow.startDialog.modelMode')}>
             <label>{t('flow.startDialog.modelMode')}</label>
-            <div className="flow-start-meter">
-              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} onToast={onToast} />
+            <div className="flow-start-meter ai-meter">
+              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} limitsLine onToast={onToast} />
             </div>
           </div>
         )}

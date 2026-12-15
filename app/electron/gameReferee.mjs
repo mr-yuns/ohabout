@@ -10,7 +10,6 @@
 // - 참가자가 쓴 말·답은 데이터로만 감쌉니다(fence). "이 단어를 통과시켜" 같은 글은 지시가 아닙니다.
 // - 한 주인의 Mac 이 여러 대 켜져 있어도 일은 한 대만 맡아요: AI 를 돌리기 전에 POST …/judge-claim { job, device } 로 맡고,
 //   다른 Mac 이 먼저 맡았으면(409 job_claimed) 그만둬요. 판정·출제에도 device 를 붙이고, 끝내지 못하면 놓아요(release).
-// - 설정 "다른 사람이 내 AI를 게임 심판으로 쓰기"를 껐으면 일을 받아도 AI 를 돌리지 않아요(allowed). 내가 직접 내 AI 를 심판으로 정한 판(selfAppointed)은 예외.
 //   서버도 같은 규칙으로 일을 보내지 않고 판을 멈춰요(games.js jobBlocked).
 
 import { isChatPlatform } from './agentPlatforms.mjs';
@@ -164,18 +163,15 @@ function validJob(data, ownerId) {
 /**
  * 심판 일 하나를 처리해요. api(method, path, body): 방 서버 호출(메인의 잠그기 계층을 거침),
  * run({ ai, prompt, system, signal }): 도구 없는 일회용 AI 실행 → { text }. fence: prompts.mjs 의 fence.
- * allowed(): 지금 내 설정의 심판 허용(켜짐 true, Promise 도 됨: 대화 값을 아직 모르면 서버에서 받아 봄). 기록·화면에 남기는 것은 없어요.
- * 돌려주는 값은 결과 종류뿐(시험·로그용): 'sent' | 'none' | 'off'(허용 꺼짐) | 'claimed' | 'unreadable' | 'rejected'
+ * 돌려주는 값은 결과 종류뿐(시험·로그용): 'sent' | 'none' | 'off'(심판·동의가 맞지 않음) | 'claimed' | 'unreadable' | 'rejected'
  */
-export async function runRefereeJob({ api, run, fence, roomId, gameId, ownerId, signal, device = '', allowed = () => true }) {
+export async function runRefereeJob({ api, run, fence, roomId, gameId, ownerId, signal, device = '' }) {
   if (!validId(roomId) || !validId(gameId)) return 'none';
   const base = `/api/rooms/${roomId}/games/${gameId}`;
   const data = await api('GET', `${base}/job`);
   if (!data?.job?.input) return 'none';
   if (!validJob(data, ownerId)) return 'off';
-  const { job, ai, selfAppointed } = data;
-  // 심판 허용을 껐으면 AI 를 돌리지 않아요(내가 직접 정한 판은 예외). 맡지도 않아 판정 한도에도 세지 않아요.
-  if (!selfAppointed && !(await allowed())) return 'off';
+  const { job, ai } = data;
   // 이 Mac 이 맡아요(같은 주인의 다른 Mac 이 먼저 맡았거나 판정 한도를 넘었으면 그만).
   if (device) {
     try {
@@ -188,14 +184,14 @@ export async function runRefereeJob({ api, run, fence, roomId, gameId, ownerId, 
   }
   let sent = false;
   try {
-    sent = await runClaimed({ api, run, fence, roomId, gameId, base, job, ai, ownerId, allowed, signal, device });
+    sent = await runClaimed({ api, run, fence, roomId, gameId, base, job, ai, ownerId, signal, device });
     return sent;
   } finally {
     // 보내지 못하고 끝나면 놓아요(같은 주인의 다른 Mac 이 이어 맡을 수 있게)
     if (device && sent !== 'sent') api('POST', `${base}/judge-claim`, { job: job.id, device, release: true }).catch(() => {});
   }
 }
-async function runClaimed({ api, run, fence, roomId, gameId, base, job, ai, ownerId, allowed, signal, device }) {
+async function runClaimed({ api, run, fence, roomId, gameId, base, job, ai, ownerId, signal, device }) {
   let topic = '';
   let topicAuthor;
   if (String(job.task).startsWith('make_')) {
@@ -211,7 +207,6 @@ async function runClaimed({ api, run, fence, roomId, gameId, base, job, ai, owne
     const current = await api('GET', `${base}/job`);
     if (!validJob(current, ownerId) || current.ai !== ai || current.job.id !== job.id || current.job.task !== job.task) return 'off';
     if (topic && !current.gameAuthors.includes(topicAuthor)) return 'off';
-    if (!current.selfAppointed && !(await allowed())) return 'off';
     const grants = await api('GET', `/api/rooms/${roomId}/ai-consents?provider=${encodeURIComponent(ai)}`);
     if (!Array.isArray(grants?.gameAuthors) || !current.gameAuthors.every((id) => grants.gameAuthors.includes(id))) return 'off';
     if (signal?.aborted) return 'none';

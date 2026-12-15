@@ -227,16 +227,15 @@ test('권한: 만들 때 확인(종류·1:1·인원·심판 스위치·동시 3�
   const raw = (meta) => rawCall('POST', `${R()}/messages`, { kind: 'chat', body: 'v1.' + 'A'.repeat(16) + '.' + 'A'.repeat(32), keyVersion: 1, meta }, T.plan);
   assert.equal((await raw({ game: { type: 'dice', config: {}, players: [ID.plan] } })).error.code, 'bad_salt');
   assert.equal((await raw({ game: { type: 'nope' } })).error.code, 'bad_game');
-  // 심판: AI 를 연결하지 않은 사람은 안 됨, 스위치를 끈 사람의 AI 는 남이 고를 수 없음(내 AI 는 됨)
+  // 심판: AI 를 연결하지 않은 사람은 안 됨, 남의 AI 는 옛 앱이 심판 허용을 꺼 두었어도 고를 수 있음(늘 허용)
   assert.equal((await open(T.plan, { type: 'secretTest', referee: ID.back })).error.code, 'referee_unavailable');
   await call('POST', `${R()}/join`, { role: '', ai: 'claude' }, T.back);
   await call('PUT', '/api/me/settings/gameReferee', { value: { allow: false } }, T.back);
-  assert.equal((await open(T.plan, { type: 'secretTest', referee: ID.back })).error.code, 'referee_off');
   const own = (await open(T.back, { type: 'secretTest', referee: ID.back })).messages[0];
   assert.deepEqual(own.game.referee, { userId: ID.back, ai: 'claude' });
-  await call('PUT', '/api/me/settings/gameReferee', { value: { allow: true } }, T.back);
   const theirs = (await open(T.plan, { type: 'secretTest', referee: ID.back })).messages[0];
   assert.equal(theirs.game.referee.userId, ID.back);
+  await call('PUT', '/api/me/settings/gameReferee', { value: { allow: true } }, T.back);
   // 동시에 모집·진행 중인 게임은 3개까지(앞 시험의 끝난 게임은 세지 않음)
   const third = (await open(T.pub, { type: 'dice' })).messages[0];
   assert.equal((await open(T.pub, { type: 'dice' })).error.code, 'too_many_games');

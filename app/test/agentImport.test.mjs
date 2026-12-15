@@ -22,8 +22,8 @@ test('가져오기 줄: 제목이 없으면 이름 없는 대화, 이미 가져�
 
 test('화면 연결: ACP 작업의 시작 화면 플랫폼 고르기 → 가져오기 창 → 가져온 대화를 엶', () => {
   const home = src('src/components/Home.jsx');
-  // 새 작업 창이 없어져(2026-12-15) 가져오기는 시작 화면 플랫폼 고르기 메뉴의 맨 아래 항목
-  assert.match(home, /\{acp && onImport && <MenuItem icon=\{<Icon\.Download size=\{15\} \/>\} onClick=\{\(\) => \{ setAiMenu\(null\); onImport\(ai\); \}\}>/);
+  // 새 작업 창이 없어져(2026-12-15) 가져오기는 시작 화면 입력칸 칩이 여는 플랫폼 칸의 맨 아래 항목
+  assert.match(home, /\{acp && onImport && <MenuItem icon=\{<Icon\.Download size=\{15\} \/>\} onClick=\{\(\) => \{ close\(\); onImport\(ai\); \}\}>/);
   assert.match(home, /onImport=\{setImportAi\}/);
   assert.match(home, /\{importAi && <AgentImport ai=\{importAi\}/);
   assert.match(home, /onOpen=\{\(key\) => \{ setImportAi\(''\); if \(narrow\) setListOpen\(false\); desk\.activate\?\.\(\); desk\.openChat\(key\); focusDeskInput\(\); load\(\); \}\}/);

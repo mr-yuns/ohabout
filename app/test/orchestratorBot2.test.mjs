@@ -108,14 +108,14 @@ test('더 읽기 블록이 오면 앞의 대화를 더 넣고 다시 실행해�
   assert.equal(posts(h.calls)[0][2].body, '다 읽었어요.');
 });
 
-test('봇끼리 부르기: 답에 다른 구성원의 봇을 부르면 meta.aiMentions 로 실어 보내요(자기 봇·남이 부르기 끈 봇은 빼고, 대화 설정을 끄면 싣지 않음)', async () => {
+test('봇끼리 부르기: 답에 다른 구성원의 봇을 부르면 meta.aiMentions 로 실어 보내요(자기 봇은 빼고, 늘 켜져 있어 옛 서버의 botChain false 도 보지 않음)', async () => {
   const h = harness({ runText: '@셋째님의 봇 국밥집 위치 알려 줄래요? @도우미' });
   await h.o.answerMention(3, 90);
   assert.deepEqual(posts(h.calls)[0][2].meta.aiMentions, [5]);
-  const off = harness({ snap: room({ botChain: false }), runText: '@셋째님의 봇 의견 주세요' });
-  await off.o.answerMention(3, 90);
-  assert.equal(posts(off.calls)[0][2].meta.aiMentions, undefined);
-  assert.ok(!off.prompts[0].includes('부를 수 있는 봇'), '끈 대화에서는 부르는 방법을 알리지 않음');
+  const old = harness({ snap: room({ botChain: false }), runText: '@셋째님의 봇 의견 주세요' });
+  await old.o.answerMention(3, 90);
+  assert.deepEqual(posts(old.calls)[0][2].meta.aiMentions, [5]);
+  assert.match(old.prompts[0], /부를 수 있는 봇/);
   assert.match(h.prompts[0], /부를 수 있는 봇: .*@동료님의 봇/);
 });
 

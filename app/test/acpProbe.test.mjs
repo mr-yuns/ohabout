@@ -53,6 +53,6 @@ test('메인: 연결할 때·켤 때 미리 받고, 화면에 받는 중·실패
   assert.match(main, /await acpPool\.probe\(\{ agent: ai, cwd: dir, signal: AbortSignal\.timeout\(60e3\) \}\)/);
   assert.match(main, /handle\('ai:acpProbe'/);
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
-  assert.match(chat, /info\.probe\?\.state === 'loading'/);
+  assert.match(readFileSync(new URL('../src/components/AiOptionsPanel.jsx', import.meta.url), 'utf8'), /info\.probe\?\.state === 'loading'/);
   assert.match(chat, /window\.room\.aiAcpProbe\(ai\)/);
 });

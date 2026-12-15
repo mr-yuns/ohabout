@@ -71,16 +71,14 @@ export function mergeSetting(key, server, local) {
 
 /**
  * @param {{ server?: Record<string, { value: any, updatedAt: string }>, local?: Record<string, any>, dirty?: Record<string, string>|Iterable<string> }} o
- * @returns {{ apply: Record<string, any>, upload: Record<string, any>, meta: Record<string, string>, notices: string[] }}
+ * @returns {{ apply: Record<string, any>, upload: Record<string, any>, meta: Record<string, string> }}
  *   apply: 기기에 적용할 값 · upload: 서버에 올릴 값 · meta: 알고 있는 서버 updatedAt
- *   notices: 한 번 알려 줄 것. 'botOthersOff' = 옛 게임 심판 허용을 꺼 두어 "다른 사람이 내 봇 부르기"도 꺼진 채로 옮겨 옴
  */
 export function planSync({ server = {}, local = {}, dirty = {} } = {}) {
   const wasDirty = dirtyMap(dirty);
   const apply = {};
   const upload = {};
   const meta = {};
-  const notices = [];
   for (const key of SETTING_KEYS) {
     // 한 키를 맞추다 문제가 나도 다른 키는 계속 맞춥니다(그 키는 이번에 건너뛰고 다음 연결 때 다시 봄).
     try { planKey(key); } catch { /* 다음에 다시 */ }
@@ -93,10 +91,9 @@ export function planSync({ server = {}, local = {}, dirty = {} } = {}) {
       const bot = cleanSetting('bot', botFromReferee(checked.value)).value;
       apply.bot = bot;
       upload.bot = bot;
-      if (bot.others === 'off') notices.push('botOthersOff');
     }
   }
-  return { apply, upload, meta, notices };
+  return { apply, upload, meta };
   function planKey(key) {
     const remote = server[key];
     if (remote) meta[key] = remote.updatedAt;

@@ -100,8 +100,8 @@
 .limit-note.full { color: var(--danger-ink); }
 .limit-note.ai-limit { padding: 8px 16px; border-bottom: 1px solid var(--line); }
 
-/* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [모델 ⌄] · [승인 방식 ⌄] ……… 보내기.
-   칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
+/* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [승인 방식 ⌄] ……… [플랫폼 칩, aiChip.css] · 보내기.
+   승인 방식 칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
 .ai-composer .composer-tools { gap: 2px; min-width: 0; }
 .ai-composer .composer-attach-tool { flex: none; }
 .ai-meter { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 46%; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
@@ -134,9 +134,12 @@
 
 /* 에이전트 탭(B7): 큰 제목 아래 Mac 한 줄(● 이름 · 연결됨 ⌄) */
 .mac-line { gap: var(--sp-2); }
-/* 새 작업 입력 화면(B7): 테두리 없는 큰 칸 + 아래 칩 줄 [에이전트 ⌄] [모델 ⌄] [폴더 ⌄](칩 안 고르개가 누르는 칸) */
+/* 새 작업 입력 화면(B7): 위에 작업 폴더 칩(칩 안 고르개가 누르는 칸), 테두리 없는 큰 칸, 아래 줄 오른쪽 플랫폼 칩, 그 아래 안내 한 줄 */
 .task-compose { width: 100%; min-height: 10rem; flex: 1 0 auto; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-body); line-height: var(--lh-body); resize: none; outline: none; }
 .task-picks { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-3); }
 .task-pick { position: relative; gap: var(--sp-1); max-width: 100%; }
 .task-pick > svg { flex: none; color: var(--sub); }
 .task-pick select { min-width: 0; max-width: 12rem; min-height: var(--tap); margin: -6px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
+.task-start-tools { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.task-start-tools .grow { flex: 1 1 auto; }
+.task-remember { margin: var(--sp-1) 0 var(--sp-3); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }

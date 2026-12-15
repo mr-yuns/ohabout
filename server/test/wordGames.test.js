@@ -188,16 +188,11 @@ test('심판 Mac 이 꺼져 있으면 잠깐 뒤 멈춤(Mac 꺼짐) → [심판 
   g = (await look(T.plan, g.id)).game;
   assert.equal(g.status, 'paused');
   assert.equal(g.state.pause.reason, 'off');
-  // [심판 바꾸기]: 구경꾼·끝난 판은 안 되고, AI 가 없는 사람·스위치를 끈 사람은 고를 수 없음
+  // [심판 바꾸기]: 구경꾼·끝난 판은 안 되고, AI 가 없는 사람은 고를 수 없음. 옛 앱이 심판 허용을 꺼 두어도 꺼짐 표시는 없어요(늘 허용)
   assert.equal((await act(T.pub, g.id, 'referee', { userId: ID.pub })).error.code, 'referee_unavailable');
   await call('PUT', '/api/me/settings/gameReferee', { value: { allow: false } }, T.plan);
-  // 방 구성원 줄에 꺼짐 표시(심판 고르기에서 까닭을 보임)
   const snap = await call('GET', R(), null, T.pub);
-  assert.equal(snap.members.find((m) => m.userId === ID.plan).gameRefereeOff, true);
-  assert.equal(snap.members.find((m) => m.userId === ID.back).gameRefereeOff, undefined);
-  assert.equal((await act(T.pub, g.id, 'referee', { userId: ID.plan })).error.code, 'referee_off');
-  // 새로 만들 때도 꺼진 사람의 AI 는 심판이 될 수 없어요(내 AI 는 됨)
-  assert.equal((await open(T.pub, { type: 'quiz', config: {}, referee: ID.plan })).error.code, 'referee_off');
+  assert.equal(snap.members.find((m) => m.userId === ID.plan).gameRefereeOff, undefined);
   await call('PUT', '/api/me/settings/gameReferee', { value: { allow: true } }, T.plan);
   const planMac = await ws(T.plan);
   g = (await act(T.pub, g.id, 'referee', { userId: ID.plan })).game;

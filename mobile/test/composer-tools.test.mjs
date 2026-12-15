@@ -42,10 +42,10 @@ test('입력칸 도구: 복사한 이미지 붙여넣기 항목은 없고, 투�
   } finally {
     await server.close();
   }
-  // 모양(2026-12 폰 개편 B5, Claude 앱 입력칸처럼): 글 칸 위, 아래 줄 [+] · 내 봇 칩 ……… 보내기. 이모지·질문·다듬기는 [+] 시트 안(설명 줄 없이)
+  // 모양(2026-12-15 입력칸 통일, Mac 과 같은 자리): 글 칸 위, 아래 줄 [+] · 도구 ……… 내 봇 칩 · 보내기. 이모지·질문·다듬기는 [+] 시트 안(설명 줄 없이)
   const src = source('Composer.jsx');
   const row = src.slice(src.indexOf('className="composer-tools"'), src.indexOf('<Sheet open={toolMenu}'));
-  const order = ["t('composer.add')", '{bot}', '{also}', 'composer-send'].map((k) => row.indexOf(k));
+  const order = ["t('composer.add')", '{also}', 'className="grow"', '{bot}', 'composer-send'].map((k) => row.indexOf(k));
   assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `아래 줄 차례: ${order}`);
   for (const gone of ["t('composer.emoji')", "t('composer.mention')", 'tool-sep', "t('composer.polish')", "t('composer.askPerson')"]) assert.ok(!row.includes(gone), gone);
   const plus = src.slice(src.indexOf('<Sheet open={toolMenu}'), src.indexOf('<Sheet open={!!polish}'));

@@ -12,7 +12,6 @@ import { GroupEdit } from './ChatGroups.jsx';
 import BrowseChannels from './BrowseChannels.jsx';
 import RoomScreen from './RoomScreen.jsx';
 import RoomSettings from './RoomSettings.jsx';
-import { botOthersOf } from '@core/settings.mjs';
 import { AboutPage, AccountDeletionPage, AccountPage, AiPermissionsPage, BlocksPage, BotAliasPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
 import { FeedbackAdminPage, UsersAdminPage } from './OrgAdmin.jsx';
 import { FeedbackPage, WhatsNewPage } from './SettingsApp.jsx';
@@ -57,7 +56,6 @@ export const ROUTES = {
   room: (p, c) => (
     <RoomScreen
       room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
-      botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person, fromRoom: p.roomId })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
@@ -84,7 +82,7 @@ export const ROUTES = {
   'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.push': (p, c) => <PushPage room={c.room} push={c.push} toast={c.toast} onBack={c.back} />,
   'settings.aiPermissions': (p, c) => <AiPermissionsPage room={c.room} user={c.user} rooms={c.rooms} spaces={c.spaces} spaceId={c.space?.id} onBack={c.back} />,
-  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} shared={c.shared} onShared={c.setShared} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} onAlias={() => c.go('settings.botAlias')} active={p.active} />,
+  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} shared={c.shared} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} onAlias={() => c.go('settings.botAlias')} active={p.active} />,
   'settings.botAlias': (p, c) => <BotAliasPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} />,
   // 봇 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 기억이 있는 채널·다이렉트 메시지 목록 → 한 곳의 기억(정보 화면에서도 바로 들어옴)
   'settings.botMemory': (p, c) => <BotMemoryRoomsPage room={c.room} rooms={c.rooms} onBack={c.back} onOpen={(roomId) => c.go('botMemory.room', { roomId })} />,

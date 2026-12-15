@@ -1,0 +1,38 @@
+/* 입력칸 오른쪽 아래의 플랫폼 칩(Mac .ai-chip 과 같은 모양): 아이콘 · 굵은 이름 · 흐린 모델 · ▾. 누르는 칸은 44, 보이는 모양은 조용한 칩.
+   이름은 남기고 모델 글이 먼저 말줄임으로 줄어요. */
+.ai-chip { display: inline-flex; align-items: center; gap: var(--sp-1); flex: 0 1 auto; min-width: 0; max-width: 62%; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: none; color: var(--ink-2); font-size: var(--fs-sub); transition: background-color var(--dur-fast) var(--ease-soft); }
+.ai-chip > svg { flex: none; }
+.ai-chip > svg:last-child, .ai-chip .ai-chip-lock { color: var(--muted); }
+.ai-chip-name { flex: none; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.ai-chip-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+.ai-chip:active, .ai-chip[aria-expanded="true"] { background: var(--press); }
+.ai-chip:disabled { color: var(--sub); }
+.ai-chip:focus-visible { outline-offset: -2px; }
+@media (max-width: 359px) { .ai-chip-model { display: none; } }
+
+/* 시트의 줄(Mac 칸 왼쪽 줄 모양): 앞 아이콘 · 이름 · 오른쪽 작은 상태 글 · 고른 줄 체크, 묶음 사이 가는 선 */
+.bs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 2rem; padding: var(--sp-1) var(--sp-2); }
+.bs-head h3 { margin: 0; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; line-height: var(--lh-tight); word-break: keep-all; }
+.sheet-item.bs-row { gap: var(--sp-3); padding-block: var(--sp-1); } /* 좁은 화면에서 이름·상태 글이 두 줄이 되어도 다음 줄과 붙지 않게 */
+.bs-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; color: var(--sub); }
+.bs-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.bs-row .sheet-item-text { flex: 1 1 auto; }
+.bs-hint { flex: 0 1 auto; max-width: 55%; color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-tight); text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
+.sheet-item.bs-row svg.bs-check { color: var(--accent-ink); }
+.sheet-item.bs-row svg.bs-more { color: var(--sub); }
+.bs-sep { margin: var(--sp-2) 0; border: 0; border-top: .5px solid var(--line); }
+.bs-note { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) var(--sp-2) var(--sp-2); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
+
+/* 추론 강도 막대: Mac 과 같은 공용 StepRange(ui/slide.jsx·slide.css)라 손잡이·채움이 같은 스프링으로 미끄러지고, 기본값 흐림·모르는 단계·움직임 줄이기도 거기서 해요.
+   폰에서는 누르는 자리만 위아래로 넓혀요(보이는 길·손잡이 자리는 그대로, 위아래 5px 씩 넓힌 만큼 바깥 여백을 줄여 높이는 같음). */
+.effort-row { padding: var(--sp-2); }
+.effort-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 2rem; }
+.effort-label { color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; }
+.effort-now { flex: 1 1 auto; min-width: 0; color: var(--sub); font-size: var(--fs-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.effort-reset { flex: none; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-sub); }
+.effort-reset:disabled { color: var(--muted); }
+.effort-slider { margin-top: var(--sp-1); }
+.effort-slider .step-range input[type=range] { height: 28px; margin: -5px 0; }
+.effort-ticks { display: flex; justify-content: space-between; padding: 0 7px; margin-top: -2px; pointer-events: none; }
+.effort-ticks i { width: 2px; height: 5px; border-radius: 1px; background: var(--line-strong); }
+.effort-ends { display: flex; justify-content: space-between; margin-top: 2px; color: var(--sub); font-size: var(--fs-caption); }

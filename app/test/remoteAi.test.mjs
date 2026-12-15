@@ -255,13 +255,13 @@ test('승인: 폰 승인이 켜져 있으면 무엇을 실행하는지 그대로
   assert.ok(t.lines.every((l) => !l.includes('npm test')), '앱 기록에 명령 내용이 없음');
 });
 
-test('승인: 기한이 없어 폰 공개 모양에 남은 시간(expiresAt·waitMin)을 싣지 않고, 닫힘 까닭은 answered·abort 뿐이에요(봇·남의 글 카드도 같음)', async () => {
+test('승인: 기한이 없어 폰 공개 모양에 남은 시간(expiresAt·waitMin)을 싣지 않고, 닫힘 까닭은 answered·abort 뿐이에요(남의 글 카드도 같음)', async () => {
   const t = setup({ approvals: [] });
-  t.r.approval({ ...BASH, id: 21, kind: 'botRun', bot: { caller: '동료', platform: 'kiro' } }, true);
+  t.r.approval({ ...BASH, id: 21, kind: 'flowForeign', flow: { title: '할 일', platform: 'kiro' } }, true);
   const shown = t.events('approval').at(-1).approval;
   assert.equal('expiresAt' in shown, false);
   assert.equal('waitMin' in shown, false);
-  t.r.approval({ ...BASH, id: 21, kind: 'botRun' }, false, 'abort');
+  t.r.approval({ ...BASH, id: 21, kind: 'flowForeign' }, false, 'abort');
   assert.deepEqual(t.events('approval_closed').at(-1), { ...t.events('approval_closed').at(-1), id: 21, reason: 'abort' });
   assert.equal('waitMin' in t.events('approval_closed').at(-1), false);
   t.r.approval({ ...BASH, id: 22 }, false, 'user');

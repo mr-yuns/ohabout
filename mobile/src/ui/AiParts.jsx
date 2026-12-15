@@ -406,7 +406,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
 // ---------- 입력칸
 
 /** 내 AI 입력칸: 글과 128KB 이하의 그림 하나. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다. */
-export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null }) {
+export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null }) {
   const { t } = useT();
   const [text, setText] = useState('');
   const [image, setImage] = useState(null); // { name, bytes, url }
@@ -472,7 +472,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
           <button type="button" className="up-x" onClick={() => setImage(null)} aria-label={t('mobile.aiParts.removeImage', { name: image.name })}><Icon.Close size={12} sw={2} /></button>
         </div>
       ) : null}
-      {/* Mac 작업 화면 입력칸과 같은 카드: 위에 글 칸, 아래 도구 줄 [그림 붙이기] · (모델·승인 방식 칩, foot) ……… 보내기/멈추기(ui/composer.css) */}
+      {/* Mac 작업 화면 입력칸과 같은 카드: 위에 글 칸, 아래 도구 줄 [그림 붙이기] · (승인 방식 칩, foot) ……… (플랫폼 칩, chip) · 보내기/멈추기(ui/composer.css) */}
       <div className="composer-card">
         <div className="composer-text">
         <textarea
@@ -486,6 +486,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
           <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
           {foot}
           <span className="grow" />
+          {chip}
           {showStop ? (
             <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('ai.chat.stop')}>
               {stopping ? <Spinner small /> : <span className="stop-square" aria-hidden="true" />}
@@ -514,7 +515,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
 // head: 머리 아래 줄(작업 공간 칩) · composer: 입력칸 대신 둘 것(작업 공간이 없을 때 [작업 공간 열기])
 // entryExtra(e): 기록 줄 아래에 덧붙일 것(작업 공간의 넘겨받은 요청 줄·[방에 올리기], 3b). 홈 대화는 주지 않아요.
 // onRefresh: 당길 때 기록과 함께 다시 읽을 것(작업 공간 정보 등, 실패하면 던짐)
-export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, infoActions = null, onRefresh = null }) {
+export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, composerChip = null, infoActions = null, onRefresh = null }) {
   const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
@@ -621,7 +622,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {/* 백그라운드 작업판과 한도 기다림(설계 agent-visibility 3.5·4.6): 한도 기다림이 있으면 그 카드가 작업판 자리(도는 작업이 있으면 함께) */}
       {s.extra.wait ? <LimitCard wait={s.extra.wait} skew={s.skew} onAction={s.noLimitAction ? null : (a) => s.limitAction(a)} toast={toast} /> : null}
       {s.extra.tasks.length && (!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg)) ? <TaskStrip tasks={s.extra.tasks} skew={s.skew} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} /> : null}
-      {composer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} />}
+      {composer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} />}
     </div>
     </ReviewContext.Provider>
     </DockProvider>

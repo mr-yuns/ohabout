@@ -8,7 +8,7 @@ import { acceptChange, dirtyMap, pairedSettings, planSync, sameSetting } from '@
 import { createKeyedWriter } from '@core/settingsWriter.mjs';
 
 // gameReferee: 옛 앱의 게임 심판 허용(새 앱은 bot.others 를 쓰고 두 키를 함께 맞춰요, Mac 과 같음)
-// bot: 사람의 봇 설정 { others }("다른 사람이 내 봇 부르기"의 기본값). 아직 정한 적 없으면 null 이고 옛 gameReferee.allow 를 따라요(core/settings.mjs botOthersOf).
+// bot: 사람의 봇 설정 { others, platform, chain }(others·chain 은 옛 앱이 읽는 값, 부르기는 늘 켜짐). 아직 정한 적 없으면 null 이에요.
 // onboarding: 처음 설정 진행(core/onboarding.mjs). 서버에 아직 없으면 null — 있어야 "기존 계정"과 "새 계정"을 가를 수 있어요.
 export const EMPTY = { favoritePeople: [], chatGroups: [], theme: DEFAULT_THEME, gameReferee: DEFAULT_GAME_REFEREE, bot: null, onboarding: null, language: DEFAULT_LANGUAGE };
 const cacheKey = (userId) => `shared.${userId}`;
@@ -30,7 +30,7 @@ const writeCache = (prefs, userId, values, dirty) => { try { prefs?.set(cacheKey
 /**
  * @returns {{ values: typeof EMPTY, set: (key: string, value: any) => Promise<void>, ready: boolean, loaded: boolean }}
  */
-export function useSharedSettings({ room, enabled, userId, onNotice = null }) {
+export function useSharedSettings({ room, enabled, userId }) {
   const [values, setValues] = useState(EMPTY);
   const [readyFor, setReadyFor] = useState(null); // 이 계정의 사본을 읽었는지(읽기 전 값은 빈 기본값이라 테마 등에 쓰지 않음)
   const [loadedFor, setLoadedFor] = useState(null); // 이 계정의 서버 설정을 받았는지(처음 설정이 필요한지 판단할 때: 서버에 onboarding 이 정말 없는지 알려면 받은 뒤여야 함)
@@ -39,8 +39,6 @@ export function useSharedSettings({ room, enabled, userId, onNotice = null }) {
   const meta = useRef({});
   const userRef = useRef(userId);
   userRef.current = userId;
-  const noticeRef = useRef(onNotice);
-  noticeRef.current = onNotice;
   const apply = useCallback((patch, owner = userRef.current) => {
     if (owner !== userRef.current) return;
     valuesRef.current = { ...valuesRef.current, ...patch };
@@ -77,13 +75,6 @@ export function useSharedSettings({ room, enabled, userId, onNotice = null }) {
       if (Object.keys(toApply).length) apply(toApply);
       for (const [key, value] of Object.entries(idle(plan.upload))) put(key, value);
       setLoadedFor(userRef.current);
-      // 옛 게임 심판 허용을 꺼 두어 "다른 사람이 내 봇 부르기"도 꺼진 채로 옮겨 왔으면 한 번만 알려요(Mac 과 같은 글).
-      if (plan.notices?.includes('botOthersOff')) {
-        const key = `botOthersMoved.${userRef.current}`;
-        let shown = false;
-        try { shown = room.prefs?.get(key) === '1'; room.prefs?.set(key, '1'); } catch { /* 표시만 못 남김 */ }
-        if (!shown) noticeRef.current?.();
-      }
     } catch { /* 연결이 돌아오면 다시 맞춥니다 */ }
   }, [room, apply, put]);
 

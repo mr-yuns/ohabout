@@ -196,11 +196,12 @@ test('연결 카드의 부르는 법 칩은 한 줄(U-057)', async () => {
 });
 
 test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 부르기] 없음, ↻ 는 남김', () => {
-  const setup = src('src/components/AiSetup.jsx');
-  assert.match(setup, /hint=\{k === ai && !following \? /);
-  assert.doesNotMatch(setup, /onAskBot|<Icon\.At /);
-  assert.match(setup, /className="mode-refresh" onClick=\{\(\) => runCheck\(true\)\}/);
-  assert.doesNotMatch(src('src/components/BotChip.jsx'), /onAskBot/);
+  // 플랫폼 줄은 PlatformRows.jsx 하나(채널 봇·작업 공간), ↻ 는 입력칸 칩 칸의 왼쪽 머리(AiOptionsPanel.jsx)에
+  assert.match(src('src/components/PlatformRows.jsx'), /const now = k === current && !following;/);
+  const chip = src('src/components/BotChip.jsx');
+  assert.doesNotMatch(chip, /onAskBot|<Icon\.At /);
+  assert.match(src('src/components/AiOptionsPanel.jsx'), /className="mode-refresh" onClick=\{platforms\.recheck\}/);
+  assert.match(src('src/components/AiChat.jsx'), /recheck: platform\?\.items \? \(\) => runCheck\(true\) : null,/);
 });
 
 test('할 일이 와 있으면 빈 작업 공간 안내는 한 줄(U-059)', async () => {

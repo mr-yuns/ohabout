@@ -537,7 +537,6 @@ const soloAi = (req) => (typeof req?.roomId === 'string' ? /^solo:([a-z0-9-]+):/
  */
 export function approvalSubject(req) {
   if (req?.svcBot) return t('ai.subject.serviceBot'); // 서비스 봇 실행의 확인(electron/serviceBots/runner.mjs, 설계안 7.7)
-  if (isBotCard(req)) return t('ai.subject.bot');
   if (isFlowCard(req)) return t('ai.subject.workArea');
   const ai = soloAi(req);
   if (!ai && typeof req?.roomId !== 'string') return t('ai.subject.workArea');
@@ -545,27 +544,11 @@ export function approvalSubject(req) {
   return name ? t('ai.subject.agent', { name }) : t('ai.subject.agentFallback');
 }
 
-/** 승인 카드·창·시트의 제목: 사람이 답할 질문(두 앱 같은 글). 계획·되묻기·입력 요청은 주어를 붙인 알림 글. */
-// 봇 승인 카드: 남이 부른 봇의 파일 읽기(botRead)·격리를 확인하지 않은 플랫폼의 실행 전 확인(botRun). Mac·폰이 같은 글을 써요.
-export const BOT_CARD_KINDS = ['botRead', 'botRun'];
-export function isBotCard(req) { return req?.kind === 'botRead' || req?.kind === 'botRun'; }
-/** 봇 카드의 제목·내용 이름·단추 글·안내(카드에 보일 것: 누가, 어느 방에서, 어떤 파일·명령을, 왜) */
-export function botCardText(req) {
-  const who = String(req?.bot?.caller || t('ai.botCard.caller'));
-  if (req?.kind === 'botRead') {
-    const files = req?.bot?.files || [];
-    // 파일 이름 뒤에는 조사를 붙이지 않아요(영문 이름의 받침을 알 수 없음). 파일 목록은 내용 칸에 그대로 보여요.
-    return { title: files.length > 1 ? t('ai.botCard.readMany', { who, n: files.length }) : t('ai.botCard.readOne', { who }), label: t('ai.botCard.filesLabel'), allow: files.length > 1 ? t('ai.botCard.allowFiles') : t('ai.botCard.allowFile'), deny: t('ai.botCard.deny'),
-      note: t('ai.botCard.readNote') };
-  }
-  return { title: t('ai.botCard.runTitle', { who }), label: t('ai.botCard.runLabel'), allow: t('ai.botCard.run'), deny: t('ai.botCard.deny'),
-    note: t('ai.botCard.runNote') };
-}
 /** 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2, core/flowStart.mjs): Mac 승인 창·폰 승인 시트가 같은 글·단추 차례. */
 export const isFlowCard = (req) => req?.kind === 'flowForeign';
+/** 승인 카드·창·시트의 제목: 사람이 답할 질문(두 앱 같은 글). 계획·되묻기·입력 요청은 주어를 붙인 알림 글. */
 export function approvalQuestion(req) {
   if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign, t); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
-  if (isBotCard(req)) return botCardText(req).title;
   if (req?.kind === 'svcRun') return t('ai.question.svcRun');
   if (req?.kind === 'svcPush') return t('ai.question.svcPush');
   if (req?.kind === 'plan') return t('ai.question.plan');

@@ -293,8 +293,8 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
                       <IconButton className="member-dm" label={t('room.info.messageTo', { name: m.name })} busyLabel={t('room.info.openingDm')} onClick={() => quiet(onDm(m.userId))}><Icon.Chat size={14} /></IconButton>
                     )}
                     {m.ai !== 'none' && !m.disabled && (
-                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m, user.id), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
-                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m, user.id)}</span>
+                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
+                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
                       </span>
                     )}
                   </li>
@@ -303,7 +303,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
               {canEdit && !dm && <button className="quiet-row" onClick={() => onOpen('invite')}><Icon.PersonAdd size={16} />{t('room.members.invite')}</button>}
               {/* 채널에서 나: 내 역할(진행 단계 담당 판정). 다이렉트 메시지에는 진행 단계가 없어 두지 않아요 */}
               {me && !dm && <MyRoleRow room={room} me={me} onToast={onToast} />}
-              {/* 채널 봇의 플랫폼·모델·부르기(다른 사람이 내 봇 부르기·봇끼리 서로 부르기)는 머리글의 내 봇 창(AiSetup.jsx) 한곳에서 정해요 */}
+              {/* 채널 봇의 플랫폼·모델은 채널 입력칸의 내 봇 칩(BotChip.jsx) 한곳에서 정해요 */}
             </div>
           )}
         </section>

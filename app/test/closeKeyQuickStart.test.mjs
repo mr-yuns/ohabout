@@ -94,8 +94,11 @@ test('새 작업 시작 화면: 보내기 전 새 탭만, 최근 폴더·바로 
   assert.match(home, /<h2>무엇을 맡길까요\?<\/h2>/);
   assert.match(home, /최근 폴더에서 이어 하기/);
   assert.match(home, /<h3>최근 폴더<\/h3>/);
-  assert.match(chat, /\{blank && start && <div ref=\{startRef\} className="ai-start-slot">\{start\}<\/div>\}/, '입력칸 아래에 놓는 자리');
-  assert.match(chat, /createPortal\(React\.cloneElement\(meter, \{ middle: null \}\), optsEl\)/, '모델·승인 방식 칩은 입력칸 밖 칩 줄로');
+  assert.match(chat, /\{blank && start && <div className="ai-start-slot">\{start\}<\/div>\}/, '입력칸 아래에 놓는 자리');
+  // 입력칸 위 밖에는 작업 폴더 칩만, 플랫폼·모델·승인 방식은 입력칸 안의 칩(2026-12-15)
+  assert.match(chat, /\{blank && startTop && <div className="ai-start-top">\{startTop\}<\/div>\}/, '입력칸 위의 폴더 칩 줄');
+  assert.doesNotMatch(chat, /createPortal|optsEl/);
+  assert.match(home, /<p className="ai-start-note">플랫폼마다 마지막으로 선택한 모델·추론 강도·승인 방식·켜고 끈 설정으로 다음 새 작업을 시작해요\.<\/p>/);
 });
 
 test('바로 시작 판단: 쓸 수 있는 플랫폼은 그대로, 쓸 수 없으면 까닭을 알리고 첫 플랫폼으로 열어 고르기를 펼침, 하나도 없으면 열지 않음', () => {

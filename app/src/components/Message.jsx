@@ -689,7 +689,7 @@ function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, on
   return (
     <div className="edit-box">
       {botConsent.dialog}
-      {picker.open && <MentionList picker={picker} dupNames={dupNames || NO_NAMES} flip meId={user?.id} dm={dm} />}
+      {picker.open && <MentionList picker={picker} dupNames={dupNames || NO_NAMES} flip dm={dm} />}
       <AutoTextarea ref={input} list autoFocus value={text} min={44} aria-label={t('chat.msg.editMessage')} {...picker.comboProps}
         onBeforeInput={(e) => { beforeEdit.current = { start: e.target.selectionStart, end: e.target.selectionEnd }; }}
         onChange={(e) => { picker.change(e.target.value, beforeEdit.current); beforeEdit.current = null; picker.refresh(e.target); }}

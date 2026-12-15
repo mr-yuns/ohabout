@@ -95,7 +95,7 @@ test('알림 줄: 떠 있는 줄에 새 알림이 오면 줄은 그대로(같은
 
 test('펼치는 칸: 실제 높이만큼 열림(interpolate-size + @starting-style)', () => {
   assert.match(css, /:root \{ interpolate-size: allow-keywords; \}/);
-  assert.match(css, /@starting-style \{ \.ai-tools-body, \.agent-row-detail, \.set-advanced-body \{ height: 0; opacity: 0; \} \}/);
+  assert.match(css, /@starting-style \{ \.ai-tools-body, \.set-advanced-body \{ height: 0; opacity: 0; \} \}/);
   assert.doesNotMatch(css, /\binfinite\b/);
 });
 

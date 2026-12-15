@@ -59,7 +59,7 @@ test('로그인: 모든 플랫폼이 같은 길(터미널에서 그 CLI 의 로�
   assert.equal(aiLoginCommand({ ai: 'antigravity' }), 'agy');
   assert.throws(() => aiLoginCommand({ ai: 'aider' }), '터미널로만 여는 플랫폼은 대화용 로그인이 아님');
   // 화면: 로그인 단추·기본 AI 로 정하기를 Claude·Codex 에만 두지 않음
-  assert.doesNotMatch(src('src/components/AiSetup.jsx'), /k === 'claude' \|\| k === 'codex'/);
+  for (const f of ['src/components/BotChip.jsx', 'src/components/PlatformRows.jsx']) assert.doesNotMatch(src(f), /k === 'claude' \|\| k === 'codex'/);
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /\{expandable && connected && status\.login && <AiLoginButton/);
   assert.match(settings, /\{expandable && <MenuItem icon=\{<Icon\.Star size=\{15\} \/>\}/);
@@ -232,7 +232,7 @@ test('4단계 동등성: 작업 공간 플랫폼 전환·그사이 한 일은 �
   assert.doesNotMatch(src('electron/workspaceJournal.mjs'), /'(claude|codex|kiro|gemini)'/);
   // Mac 고르기(AiRows)·폰 고르기 모두 연결한 대화용 플랫폼 전부
   assert.deepEqual(aiChoices(connectedAll), CHAT_PLATFORM_IDS);
-  assert.match(src('src/components/WorkspacePlatform.jsx'), /<AiRows ai=\{ws\.platform\}/, 'Mac: 봇 플랫폼 고르기와 같은 줄 부품');
+  assert.match(src('src/components/WorkspacePlatform.jsx'), /items: \(check\) => platformRows\(check, ws\.platform, /, 'Mac: 봇 플랫폼 고르기와 같은 줄 부품');
   const journal = CHAT_PLATFORM_IDS.map((p, i) => ({ seq: i + 1, kind: 'turn', platform: p, request: `요청 ${p}`, summary: '답', files: [], foreign: '' }));
   for (const id of CHAT_PLATFORM_IDS) {
     const d = delta(journal, id, { lastSeq: 0 });

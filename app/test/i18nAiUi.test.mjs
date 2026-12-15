@@ -138,7 +138,6 @@ test('신고 보내기 창(ReportForm): 영어에는 한글이 없고 한국어�
 test('approvalSubject: 한국어·영어 주어와, 부르는 곳(선택·입력·승인·계획 창, 알림 배너)의 문장', () => {
   const cases = [
     ['서비스 봇', { svcBot: true }],
-    ['봇 카드', { kind: 'botRead' }],
     ['작업 공간 카드', { kind: 'flowForeign' }],
     ['방의 작업 공간(방 번호)', { roomId: 7, ai: 'claude' }],
     ['홈 세션의 Claude', { roomId: 'solo:1', ai: 'claude' }],
@@ -153,7 +152,6 @@ test('approvalSubject: 한국어·영어 주어와, 부르는 곳(선택·입력
     assert.ok(ko && en && !/[가-힣]/.test(en), `${name}: ${ko} / ${en}`);
   }
   assert.deepEqual(seen['서비스 봇'], { ko: '서비스 봇이', en: 'The service bot' });
-  assert.deepEqual(seen['봇 카드'], { ko: '내 봇이', en: 'Your bot' });
   assert.deepEqual(seen['작업 공간 카드'], { ko: '내 에이전트가', en: 'Your agent' });
   assert.deepEqual(seen['방의 작업 공간(방 번호)'], { ko: '내 에이전트가', en: 'Your agent' });
   // 부르는 곳 문장: 같은 주어로 한·영 문장이 자연스럽게 이어진다.

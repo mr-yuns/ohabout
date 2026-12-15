@@ -73,7 +73,7 @@ test('접속한 사람이나 구버전의 프로젝트 상태로 AI 호출 가�
   assert.equal(aiMentionStatusLabel({...old, aiMentionStatus:'busy'}), '부를 수 있음 · 작업 중');
 });
 
-// ── 1단계: 새 호출 표기(@별칭·@○○님의 봇), 별칭과 사람 이름 겹침, 남이 부르기 꺼짐, 옛 앱 주인에게는 옛 표기
+// ── 1단계: 새 호출 표기(@별칭·@○○님의 봇), 별칭과 사람 이름 겹침, 옛 서버의 남이 부르기 꺼짐 값(무시), 옛 앱 주인에게는 옛 표기
 const bots = [
   { userId: 1, name: '김기획', ai: 'claude', aiMentionStatus: 'online', botAlias: '도우미' },
   { userId: 3, name: '박운영', ai: 'kiro', aiMentionStatus: 'online' },
@@ -106,15 +106,11 @@ test('별칭이 사람 이름과 겹치면: 목록에서 봇을 고른 자리만
   assert.match(bodyWithoutAiMentions('@도우미 확인', room), /@도우미/);
 });
 
-test('남이 부르기를 꺼 둔 봇: 후보에서 빼고 직접 쳐도 막아요(주인은 자기 봇을 불러요), 상태 글은 "호출 받지 않음"', () => {
-  assert.deepEqual(aiMentionCandidates(bots, '', 1).map((m) => m.userId), [1, 3]);
-  assert.deepEqual(aiMentionCandidates(bots, '', 5).map((m) => m.userId), [1, 3, 5]);
-  assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1, dm: false }).error, /최서비스님이 이 채널에서는 다른 사람이 봇을 부르지 못하게 해 두었어요/);
-  assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1, dm: true }).error, /최서비스님이 이 다이렉트 메시지에서는 다른 사람이 봇을 부르지 못하게 해 두었어요/);
-  assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1 }).error, /최서비스님이 이곳에서는/, '방 종류를 모르면 종류 없는 말');
-  assert.deepEqual(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 5 }).ids, [5]);
-  assert.equal(aiMentionStatusLabel(bots[2], 1), '부르기 꺼 둠');
-  assert.equal(aiMentionStatusLabel(bots[2], 5), '부를 수 있음');
+test('부르기는 늘 켜져 있어요: 옛 서버가 botOthersOff 를 실어 보내도 후보에 넣고 직접 쳐도 불러요', () => {
+  assert.deepEqual(aiMentionCandidates(bots, '').map((m) => m.userId), [1, 3, 5]);
+  assert.deepEqual(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { dm: false }).ids, [5]);
+  assert.deepEqual(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { dm: true }).ids, [5]);
+  assert.equal(aiMentionStatusLabel(bots[2]), '부를 수 있음');
 });
 
 test('주인의 앱이 옛 앱이면(botMention false) 넣는 표기는 옛 "@○○님의 AI"이고, 새 앱이면 별칭·기본 이름이에요', () => {
@@ -134,12 +130,12 @@ test('목록에서 고른 자리를 먼저 맞춰요: 고른 봇의 표기가 �
   ];
   const text = '@철수님의 봇 도우미 정리해 줘';
   const picks = [{ userId: 3, name: '철수님의 봇 도우미', start: 0, end: 11 }];
-  assert.deepEqual(resolveAiMentions(text, members, picks, { meId: 1 }).ids, [3], '고른 영희의 봇');
+  assert.deepEqual(resolveAiMentions(text, members, picks).ids, [3], '고른 영희의 봇');
   assert.equal(bodyWithoutAiMentions(text, members, null, picks).trim(), '정리해 줘');
   // 고르지 않고 친 표기는 지금처럼 "@철수님의 봇"(철수)으로 읽어요
-  assert.deepEqual(resolveAiMentions(text, members, [], { meId: 1 }).ids, [2]);
+  assert.deepEqual(resolveAiMentions(text, members, []).ids, [2]);
   // 고른 자리의 글이 바뀌었으면(고른 표기와 다르면) 그 선택은 쓰지 않아요
-  assert.deepEqual(resolveAiMentions('@철수님의 봇 도움 정리', members, picks, { meId: 1 }).ids, [2]);
+  assert.deepEqual(resolveAiMentions('@철수님의 봇 도움 정리', members, picks).ids, [2]);
 });
 
 test('별칭 검사: "님의 봇"·"님의 AI"는 어디에 있어도 거절(서버 botAliasFree 와 같은 규칙)', async () => {

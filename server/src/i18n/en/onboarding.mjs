@@ -192,7 +192,6 @@ export default {
     question: '{mention} what went wrong in the last release?',
     answer: 'The payment module cache was cleared late. This time, clear it before releasing.',
     chip: 'Request from {name} · read-only',
-    offNote: '{name} has turned off calls from other people.',
     permLabel: 'Allow notifications',
     permTitle: '"OhAbout" would like to send you notifications',
     permBody: 'Notifications may include alerts, sounds and icon badges. You can change this in System Settings.',
@@ -216,8 +215,6 @@ export default {
     pickFrom: (p, h) => `Select from the ${h.plural(p.n, { one: '# connected agent', other: '# connected agents' })}.`,
     noAgents: "You haven't connected any agents yet. Connect one in an earlier step, or choose later in Settings › Bot.",
     goConnect: 'Go connect',
-    others: 'Let others call my bot',
-    othersHint: 'When a channel member calls it with @, it answers read-only on my Mac. The usage counts as mine.',
   },
   quit: {
     title: 'Stop setting up?',

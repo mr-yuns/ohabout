@@ -19,7 +19,7 @@ export const agentNeed = (need) => need === 'task' || need === 'agent';
  * need 'task': 작업 공간에 묻기·흐름 [시작]처럼 작업 공간 에이전트가 이 Mac 에서 작업 폴더로 일하는 동작(폴더·로그인까지 준비돼야 함).
  * need 'agent': 작업 공간 입력칸에 채우기만 하는 동작(티켓 초안·반영 확인·고른 글로 묻기). 작업 공간 플랫폼이 있고 실행할 수 있으면 됨.
  * need 'ai': 문장 다듬기·놓친 글 요약처럼 채널 봇이 폴더 없이 하는 동작(봇 플랫폼을 이 Mac 에서 실행할 수 있으면 됨).
- * 작업 공간 쪽은 봇이 쉬어도 돼요: room:local 의 agentAi(작업 공간 → 작업 공간 기본 플랫폼 → 봇, agentAiOf)로 봐요.
+ * 작업 공간 쪽은 봇이 쉬어도 돼요: room:local 의 agentAi(작업 공간 → 기본 플랫폼 → 봇, agentAiOf)로 봐요.
  */
 export function aiNeedBlock(need, snap, local) {
   if (!snap?.me) return t('ai.first.notMember', { where: thisRoom(snap?.room, '의', t), kind: roomKind(snap?.room) }); // hangul-ok: josa arg of the core helper

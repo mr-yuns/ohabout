@@ -564,26 +564,29 @@ test('K9: 칩·구분 줄·고르기 줄·확인 카드에 보이는 이름은 �
     for (const id of CHAT_PLATFORM_IDS) assert.equal(shortAiName(id), aiLabelOf(id), `${id}: 메인의 이름과 화면 고르기 줄의 이름이 같음`);
   } finally { h.done(); }
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-  assert.match(src('src/components/WorkspaceParts.jsx'), /text: shortAiName\(ws\.platform\) \|\| ws\.platform/);
-  assert.match(src('src/components/WorkspacePlatform.jsx'), /const name = shortAiName\(ws\.platform\) \|\| ws\.platform;/);
+  // Mac: 작업 공간 입력칸의 플랫폼 칩(AiMeter)과 고르기 줄(PlatformRows)이 같은 이름(aiLabelOf, ACP 는 platformName 이 같은 값)
+  assert.match(src('src/components/AiChat.jsx'), /const agentName = acp \? platformName\(ai\) : aiLabelOf\(ai\);/);
+  assert.match(src('src/components/PlatformRows.jsx'), /id: k, label: aiLabelOf\(k\),/);
+  for (const id of ACP_PLATFORM_IDS) assert.equal(platformName(id), aiLabelOf(id), id);
   assert.match(src('../mobile/src/ui/WorkspaceScreen.jsx'), /const platformName = \(id\) => shortAiName\(id\)/);
   assert.match(src('../mobile/src/ui/Approvals.jsx'), /aiLabelOf\(a\.flow\?\.platform \|\| a\.ai\)/, '폰 확인 카드');
   assert.match(src('src/dialogs/ApprovalDialog.jsx'), /aiLabelOf\(req\.flow\?\.platform \|\| req\.ai\)/, 'Mac 확인 카드');
 });
 
-test('K8: 채팅방 봇 플랫폼은 채널 머리글의 "내 봇 · 이름" 칩에서, 작업 공간 패널에는 작업 공간 플랫폼 칩만(둘이 한 패널에 섞이지 않게)', () => {
+test('K8: 채팅방 봇 플랫폼은 채널 입력칸의 "내 봇 · 이름" 칩에서, 작업 공간은 작업 공간 입력칸의 칩에서(둘이 한 칸에 섞이지 않게)', () => {
   const panel = readKoSource(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8');
   const chip = readKoSource(new URL('../src/components/BotChip.jsx', import.meta.url), 'utf8');
   const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(panel, /ai-switch-text|봇 · \{name\}/, '작업 공간 패널에 봇 칩 없음');
-  assert.match(panel, /<WorkspaceHead ws=\{ws\} dm=\{!!room\.dm\} pick=\{[^}]*<PlatformChip /, '작업 공간 플랫폼 칩은 그대로');
-  assert.match(chip, /\{label !== 'icon' && <span className="ai-switch-text">\{label === 'short' \? \(ai === 'none' \? '봇 쉬는 중' : botName\) : '내 봇 · \{name\}'\}<\/span>\}/);
-  assert.match(chip, /<\/span>\}<Icon\.Down size=\{label === 'short' \? 10 : 12\} \/>/, '좁을 때(short)도 작은 ▾ 로 단추임을 보여요');
-  assert.match(chip, /aria-label="내 봇 · \{name\}" title=\{onMine \? '내 봇 플랫폼·역할·폴더 바꾸기' : archivedNote\(\)\}/);
-  assert.match(chip, /aria-disabled=\{!onMine \|\| undefined\}\n\s*onClick=\{\(e\) => \{ if \(onMine\) setMenu\(e\.currentTarget\); \}\}/, '보관한 대화는 열지 않지만 초점은 받음');
-  assert.match(chip, /const botName = ai === 'none' \? '쉬는 중' : aiLabelOf\(ai\) \|\| ai;/);
-  assert.match(room, /\{renderBotChip && !preview && renderBotChip\(fit\.botName\)\}/, '머리글이 좁으면 플랫폼 이름만, 가장 좁으면 아이콘만');
-  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;[\s\S]*\.bot-head-chip\.ai-switch \{ height: var\(--h-sm\);|\.bot-head-chip\.ai-switch \{ height: var\(--h-sm\);[\s\S]*\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '긴 이름은 말줄임표');
+  assert.doesNotMatch(panel, /<BotChip|봇 · \{name\}/, '작업 공간 패널에 봇 칩 없음');
+  // 작업 공간 머리줄에는 폴더 칩만, 플랫폼은 입력칸 칩의 왼쪽 칸(wsSetPlatform)
+  assert.match(panel, /<WorkspaceHead ws=\{ws\} dm=\{!!room\.dm\}/);
+  assert.doesNotMatch(panel, /PlatformChip|pick=\{/);
+  assert.match(panel, /platform=\{workspacePlatform\(\{/);
+  assert.match(chip, /label: usesAi \? '내 봇 · \{name\}' : '봇 사용 안 함',/);
+  // 채널 머리글에는 내 봇 칩이 없고(2026-12-15), 입력칸 아래 줄에 놓여요
+  assert.doesNotMatch(room, /renderBotChip\(fit|bot-head-chip/);
+  assert.match(room, /botChip=\{renderBotChip \? renderBotChip\(\) : null\}/);
+  assert.match(readFileSync(new URL('../src/components/Composer.jsx', import.meta.url), 'utf8'), /\{!threadMode && botChip\}/);
 });
 
 test('N1(재검토 U3): 일지가 비워진 뒤 옛 lastSeq 보다 길게 쌓여도 새 일지의 앞쪽 일을 빼먹지 않음(일지 번호표가 달라 옛 넘긴 지점을 0 으로 봄)', async () => {

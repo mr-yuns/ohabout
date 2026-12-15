@@ -160,8 +160,8 @@ test('runRefereeJob: AI 를 돌리기 전에 judge-claim 으로 맡고, 다른 M
   assert.equal(await runRefereeJob({ ownerId: 7, api: old, run, fence: (t) => t, roomId: 1, gameId: 2, device: 'mac-a' }), 'off');
   // 잠그기 계층이 맡기 경로를 평문으로 내보내요(번호·기기만)
   assert.match(read('../core/content.mjs'), /join\|leave\|start\|move\|cancel\|end\|judge\|hidden\|referee\|human\|judge-claim/);
-  // 일을 받을 때마다 그 대화의 "다른 사람이 내 봇 부르기"를 보는 allowed 가 더해졌어요(꺼져 있으면 AI 를 돌리지 않음)
-  assert.match(read('../electron/orchestrator.mjs'), /runRefereeJob\(\{ api: \(\.\.\.a\) => this\.conn\.api\(\.\.\.a\), run, fence, roomId, gameId, ownerId, signal: ac\.signal, device: this\.deviceId \|\| '', allowed: \(\) => this\.botOthersAllowedFresh\(roomId\) \}\)/);
+  // 부르기는 늘 켜져 있어 일을 받을 때 따로 허용을 묻지 않아요(allowed 없음)
+  assert.match(read('../electron/orchestrator.mjs'), /runRefereeJob\(\{ api: \(\.\.\.a\) => this\.conn\.api\(\.\.\.a\), run, fence, roomId, gameId, ownerId, signal: ac\.signal, device: this\.deviceId \|\| '' \}\)/);
 });
 
 // ── 4·5. 모집 자동 일, 돌림판 칸 비중, 혼자 주사위, 명령, 미리보기 [수정]
@@ -259,14 +259,13 @@ test('AI 미리보기 [수정]: 제안을 설정 창 값으로 채워요(돌림�
 
 // ── 6. 멘션 목록, 7. 기록 보기
 
-test('멘션 목록 AI 줄: 심판 스위치를 켠 사람·내 AI 에만 "게임 심판 가능", 1:1 대화와 사람 줄에는 없음', () => {
-  assert.equal(refereeMentionNote({ aiMention: true, userId: 2 }, { meId: 1 }), '게임 심판 가능');
-  assert.equal(refereeMentionNote({ aiMention: true, userId: 2, gameRefereeOff: true }, { meId: 1 }), '');
-  assert.equal(refereeMentionNote({ aiMention: true, userId: 1, gameRefereeOff: true }, { meId: 1 }), '게임 심판 가능', '내 AI 는 늘');
-  assert.equal(refereeMentionNote({ aiMention: true, userId: 2 }, { meId: 1, dm: true }), '');
-  assert.equal(refereeMentionNote({ userId: 2 }, { meId: 1 }), '');
-  assert.match(read('../src/components/MentionList.jsx'), /refereeMentionNote\(m, \{ meId, dm \}\)/);
-  assert.match(read('../src/components/Composer.jsx'), /<MentionRole m=\{m\} dupNames=\{dupNames\} meId=\{user\.id\} dm=\{dm\} \/>/);
+test('멘션 목록 AI 줄: 봇이 있는 사람 줄마다 "게임 심판 가능"(부르기는 늘 켜짐), 1:1 대화와 사람 줄에는 없음', () => {
+  assert.equal(refereeMentionNote({ aiMention: true, userId: 2 }), '게임 심판 가능');
+  assert.equal(refereeMentionNote({ aiMention: true, userId: 2, gameRefereeOff: true }), '게임 심판 가능', '옛 서버의 꺼짐 값은 보지 않음');
+  assert.equal(refereeMentionNote({ aiMention: true, userId: 2 }, { dm: true }), '');
+  assert.equal(refereeMentionNote({ userId: 2 }), '');
+  assert.match(read('../src/components/MentionList.jsx'), /refereeMentionNote\(m, \{ dm \}\)/);
+  assert.match(read('../src/components/Composer.jsx'), /<MentionRole m=\{m\} dupNames=\{dupNames\} dm=\{dm\} \/>/);
 });
 
 test('기록 보기: 오목 수 순서·끝말잇기 단어·마피아 밤낮 기록(밤 행동은 끝난 뒤에만), 다른 종류·모집 중에는 없음', () => {

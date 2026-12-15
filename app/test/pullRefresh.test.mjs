@@ -381,5 +381,6 @@ test('남기는 단추: 목록이 아닌 상태 재확인·동작은 그대로',
   assert.match(koSrc('components/AgentLimits.jsx'), /<IconButton className="usage-refresh" label="사용량 새로고침" [^\n]*spinIcon busy=\{busy\} onClick=\{onRefresh\}>/, '사용량 창 머리의 ↻ 아이콘');
   assert.match(koSrc('components/McpList.jsx'), /다시 연결"/);
   assert.match(koSrc('components/FlowBrief.jsx'), /자료 다시 확인<\/BusyButton>/);
-  assert.match(koSrc('components/AiSetup.jsx'), /AI 상태 새로고침/);
+  // 입력칸 칩 칸의 플랫폼 머리 ↻(연결한 플랫폼 상태 다시 읽기)
+  assert.match(koSrc('components/AiOptionsPanel.jsx'), /className="mode-refresh" onClick=\{platforms\.recheck\}/);
 });

@@ -14,7 +14,7 @@ export { wordProblem };
 
 /**
  * 심판 고르기 칸: 방 구성원 가운데 AI 를 연결한 사람(나 먼저). 고를 수 없으면 까닭을 함께(design.md 6.3, 사용자 확정).
- * members: 방 구성원 줄({ userId, name, ai, online, gameRefereeOff, disabled })
+ * members: 방 구성원 줄({ userId, name, ai, online, disabled })
  * @returns {Array<{ id, name, ai, mine, ok, reason }>}
  */
 // dm: 게임이 있는 방의 종류(room.dm, 모르면 null → 종류 없는 말, core/roomTerms.mjs)
@@ -23,8 +23,7 @@ export function refereeChoices(members = [], meId = null, dm = null) {
     const mine = m.userId === meId;
     const ai = m.ai && m.ai !== 'none' ? m.ai : '';
     const reason = !ai ? t('games.word.reason.botOff', { kind: roomKind(dm) })
-      : !mine && (m.botOthersOff || m.gameRefereeOff) ? t('games.word.reason.othersOff')
-        : m.online === false ? t('games.word.reason.macOff') : '';
+      : m.online === false ? t('games.word.reason.macOff') : '';
     return { id: m.userId, name: m.name || '', ai, mine, ok: !reason, reason };
   });
   return rows.sort((a, b) => (b.mine - a.mine) || (b.ok - a.ok));
@@ -45,9 +44,9 @@ export const aiName = (ai) => aiLabelOf(ai);
 
 /**
  * 멘션 목록 AI 줄의 보조 글(design.md 6.3): "Claude · 호출 가능 · 게임 심판 가능".
- * 심판 스위치를 끈 사람(gameRefereeOff)의 AI 와 1:1 대화(심판이 있는 게임을 열 수 없음)에는 붙이지 않아요. 내 AI 는 늘 심판이 될 수 있어요.
+ * 1:1 대화(심판이 있는 게임을 열 수 없음)에는 붙이지 않아요. 남이 부르기는 늘 켜져 있어 누구의 봇이든 심판이 될 수 있어요.
  */
-export const refereeMentionNote = (m, { meId = null, dm = false } = {}) => (m?.aiMention && !dm && (m.userId === meId || !(m.botOthersOff || m.gameRefereeOff)) ? t('games.word.mention') : '');
+export const refereeMentionNote = (m, { dm = false } = {}) => (m?.aiMention && !dm ? t('games.word.mention') : '');
 
 /**
  * 멈춤 안내 한 줄: "민수님의 AI가 자리를 비웠어요(Mac 꺼짐)" · "민수님의 AI 판정 한도(시간당 120회)를 넘었어요" ·

@@ -44,7 +44,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
+import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -577,11 +577,6 @@ async function askApproval(req) {
     // 기한이 없어 expiresAt·waitMin 은 싣지 않아요(화면·폰은 값이 없으면 남은 시간을 보이지 않음). 만든 시각은 "3분 전" 표시에 써요(폰의 내 확인 필요).
     createdAt: new Date().toISOString(),
     noRemember: !!req.noRemember,
-    // 봇 승인 카드: 누가 불렀는지·어떤 파일·왜·어느 플랫폼(카드에 보일 것만)
-    ...(['botRead', 'botRun'].includes(req.kind) && req.bot && typeof req.bot === 'object' ? { bot: {
-      caller: stripBidi(String(req.bot.caller || '')).slice(0, 80), why: stripBidi(String(req.bot.why || '')).slice(0, 300), platform: String(req.bot.platform || '').slice(0, 40),
-      files: (Array.isArray(req.bot.files) ? req.bot.files : []).slice(0, 5).map((f) => stripBidi(String(f)).slice(0, 300)),
-    } } : {}),
     // 서비스 봇 실행의 확인(serviceBots/runner.mjs, 설계안 7.7): 어느 봇·어느 실행인지(내 차례·폰의 "서비스 봇" 항목, 기한 없음)
     ...(req.svcBot && typeof req.svcBot === 'object' ? { svcBot: { botId: Number(req.svcBot.botId) || 0, botName: stripBidi(String(req.svcBot.botName || '')).slice(0, 60), runId: Number(req.svcBot.runId) || 0, askId: Number(req.svcBot.askId) || 0, ...(req.svcBot.where ? { where: stripBidi(String(req.svcBot.where)).slice(0, 200) } : {}) } } : {}),
     // 남의 글 확인 카드(3a-2): 할 일 제목·플랫폼(카드에 보일 것만)
@@ -593,7 +588,7 @@ async function askApproval(req) {
     // "다시 묻지 않기"(엔진이 준 규칙 제안, ai/permissionRules.mjs): 보일 글과 고를 수 있는 저장 위치만 화면에 넘깁니다. 질문 조사·폴더 밖 읽기에는 없음.
     ...(req.rule && !req.noRemember && !req.outside && typeof req.onRule === 'function' ? { rule: { label: stripBidi(req.rule.label).slice(0, 300), raw: stripBidi(req.rule.raw || '').slice(0, 500), dests: (req.rule.dests || []).filter((d) => Object.hasOwn(DEST_LABEL, d)), dest: Object.hasOwn(DEST_LABEL, req.rule.dest) ? req.rule.dest : '' } } : {}),
   };
-  const botTitle = item.kind === 'botRead' ? t('desktop.notify.botReadTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'botRun' ? t('desktop.notify.botRunTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign, t)
+  const botTitle = item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign, t)
     : item.svcBot ? t('desktop.notify.svcAskTitle', { bot: item.svcBot.botName || t('desktop.notify.svcFallback') }) : '';
   const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, req.ai, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), `${item.roomTitle} · ${item.tool}`);
   try { req.onSettled?.(how); } catch {}
@@ -1084,8 +1079,9 @@ const orchestrator = new Orchestrator({ connection: secureConn, askApproval, ask
   deps: { localAgentAllowed, limitStore, limitPrecheck: (w) => (w.platform === 'codex' && !fakeAi ? codexUsageAllowed() : null), promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
-// 작업 공간 기본 플랫폼(설정 › AI, 계정별 개인 설정): orchestrator.workspaceAi·agentAi 가 작업 공간 플랫폼이 없는 방에서 읽어요(R2).
-orchestrator.workspaceDefault = () => prefsNow().defaultWorkspaceAi;
+// 작업 공간은 기본 플랫폼(설정 › 에이전트 연결, 계정별 개인 설정)으로 일해요: orchestrator.workspaceAi·agentAi 가 작업 공간 플랫폼이 없는 방에서 읽어요(R2).
+// 따로 두던 "작업 공간 기본 플랫폼"은 없앴어요(2026-12-15 소유자 결정). 저장돼 있던 옛 값(defaultWorkspaceAi)은 읽지 않아요.
+orchestrator.workspaceDefault = () => prefsNow().defaultAi;
 // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 서버에 내 열쇠로 잠가 두고(user_sealed), 이 Mac 에는 잠긴 사본을 둬요. 바뀌면 화면(설정·작업 공간 패널·봇 답의 "기억했어요")에 알려요.
 const botMemory = new BotMemory({
   api: (method, path, body) => secureConn.api(method, path, body),
@@ -1191,9 +1187,6 @@ async function pushIsolation() {
   if (!orchestrator.me || !conn.connected) return;
   try { await secureConn.api('PUT', '/api/me/settings/botIsolation', { value: { at: new Date().toISOString(), platforms: publicRows(await isolationStatus.list()) } }); } catch (e) { appLog.info('isolation', '안전 실행 상태를 계정에 올리지 못했어요', e); } // hangul-ok: log
 }
-// "다른 사람이 내 봇 부르기"의 기본값(계정 설정 bot, 없으면 옛 gameReferee.allow). 대화마다 정한 값은 orchestrator 가 서버 구성원 줄에서 봐요(botOthersAllowed).
-// 끄면 남이 내 봇을 부르지 못하고(서버가 막음), "○○님의 봇, 게임 심판 봐줘"로 불러도 심판 게임을 올리지 않아요.
-orchestrator.botSettings = () => { const p = prefsNow(); return { bot: p.bot, gameReferee: p.gameReferee }; };
 // "내 AI" 창에서 붙인 파일은 앱 전용 폴더(userData/ai-files/…)에만 둡니다. 방 서버로 보내지 않습니다.
 const aiFiles = new AiFiles(join(app.getPath('userData'), 'ai-files'));
 // 홈 세션에 붙인 파일도 앱 전용 폴더에만 둡니다. 그 줄(이번 실행의 대화)이 메모리에만 있으므로 파일도 이번 실행 동안만 두고, 앱을 켤 때 지난 것을 지웁니다.
@@ -1497,8 +1490,8 @@ const remoteAi = new RemoteAi({
     wsHandoffPost: async (roomId, logId, text) => { needUser(); const r = await orchestrator.postHandoffResult(roomNo(roomId), uuid(logId, 'entryNo'), cleanText(text, 20000, 'postBody')); return { posted: Number.isSafeInteger(r?.posted) ? r.posted : null, ...(r?.noCard ? { noCard: true } : {}) }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 머리줄 고르기와 같은 길
     wsSetPlatform: async (roomId, platform) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.wsSetPlatform(id, platform); orchestrator.reportStatus(id); return { changed: !!r?.changed, count: r?.count || 0 }; },
-    // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트): Mac 의 내 봇 창(AiMeter modelOnly, ai:setOptions { roomId, use: 'bot' })과 같은 칸(botOptions)·같은 맞추기.
-    // 폰은 모델·추론 강도만 바꿔요. 승인 방식 같은 다른 값은 이 방에 따로 둔 값 그대로라(없으면 전역값을 따름) 폰에서 보호를 낮출 수 없어요.
+    // 채팅방 봇의 모델·추론 강도(폰 채널 입력칸의 내 봇 시트): Mac 채널 입력칸의 내 봇 칩(AiMeter modelOnly, ai:setOptions { roomId, use: 'bot' })과 같은 칸(botOptions)·같은 맞추기.
+    // 폰은 모델·추론 강도만 바꿔요. 승인 방식 같은 다른 값은 이 방에 따로 둔 값 그대로라(없으면 기본값) 폰에서 보호를 낮출 수 없어요.
     roomBotOptions: async (roomId, rawAi, patch) => {
       needUser();
       const ai = optionAi(rawAi);
@@ -1510,14 +1503,13 @@ const remoteAi = new RemoteAi({
         const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
         const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
         const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
-        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
         const own = { ...(scopeOwn(scope, ai) || {}) };
         for (const k of Object.keys(pick)) own[k] = merged[k];
+        // 봇 칸은 기억한 값(다음 새 작업의 시작 값)에 옮기지 않아요(rememberOptions 는 내 에이전트의 작업에서 고른 것만).
         store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'));
-        const prefs = store.get('prefs') || {};
-        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
       }
-      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
       return { model: now.model || '', effort: now.effort || '' };
     },
     // 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩): Mac 작업 화면의 모델 메뉴(AiMeter, ai:setOptions { key })와 같은 칸·같은 맞추기.
@@ -1533,15 +1525,14 @@ const remoteAi = new RemoteAi({
         const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
         const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
         const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
-        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
         const own = { ...(scopeOwn(scope, ai) || {}) };
         for (const k of Object.keys(pick)) own[k] = merged[k];
         await saveScopeOptions(scope, ai, own);
-        const prefs = store.get('prefs') || {};
-        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
-        if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope), models)).catch(() => null);
+        rememberOptions(ai, scope, pick);
+        if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope, models), models)).catch(() => null);
       }
-      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
       const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now);
       return { model: now.model || '', effort: now.effort || '', mode };
     },
@@ -2960,7 +2951,7 @@ const roomLocal = (roomId) => {
     ai: orchestrator.roomAi.get(roomId) || 'none',
     // 작업 공간 플랫폼(4단계, 봇 플랫폼과 따로): 작업 공간 패널의 준비 줄·세션 메뉴가 이 값으로 봐요. 작업 공간이 없으면 봇 플랫폼과 같아요.
     ...(() => { const w = orchestrator.workspaceAi(roomId); return { wsAi: w || 'none', wsReady: orchestrator.isReady(roomId, w), wsNotReady: orchestrator.notReadyReason(roomId, w), wsAiDown: !!w && w !== 'none' && orchestrator.aiOk[w] === false }; })(),
-    // 흐름의 생각하는 일을 하는 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 작업 공간 기본 플랫폼 → 봇, 없으면 null). 화면의 흐름·작업 공간 쪽 조건(src/lib/agentSettings.js)이 봐요.
+    // 흐름의 생각하는 일을 하는 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 기본 플랫폼 → 봇, 없으면 null). 화면의 흐름·작업 공간 쪽 조건(src/lib/agentSettings.js)이 봐요.
     agentAi: orchestrator.agentAi(roomId) || null,
   };
 };
@@ -3902,7 +3893,19 @@ const saveScopeOptions = async (scope, ai, options) => {
   if (scope.key) { if (parseSolo(scope.key)?.ai === ai) await orchestrator.solo.keepOptions(scope.key, options); return; }
   store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, options, scope.use));
 };
-const currentOptions = (ai, scope) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai));
+// 채널 봇 칸(use 'bot')에서 고르지 않은 칸은 가장 가벼운 모델·가장 낮은 추론 강도(botBaseOptions). models: 그 플랫폼의 모델 목록
+const currentOptions = (ai, scope, models) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai), ...(scope?.use === 'bot' ? [botBaseOptions(ai, models, isAcpPlatform(ai) ? acpChoices(ai, scope).settings : [])] : []));
+/**
+ * 플랫폼마다 마지막으로 고른 값을 기억해요(aiOptions.mjs rememberedAfterSave): 다음 새 작업(홈 작업·폰 새 작업)이 이 값으로 시작하고,
+ * 따로 고르지 않은 채널 작업 공간·흐름 작업·곁가지 질문도 이 값을 따라요. 채널 봇 칸(use 'bot')은 기억하지 않아요(봇은 가장 가벼운 값에서 시작).
+ * picked: 이번에 고른 칸들(모두 또는 폰처럼 모델·추론 강도만). 기억한 다른 칸은 그대로예요.
+ */
+function rememberOptions(ai, scope, picked) {
+  if (scope?.use === 'bot') return;
+  const prefs = store.get('prefs') || {};
+  const risky = isAcpPlatform(ai) && picked.config ? riskyConfig(acpChoices(ai, scope).settings, picked.config, {}).map((r) => `${r.id}=${r.value}`) : [];
+  store.set('prefs', prefsWithAiOptions(prefs, ai, rememberedAfterSave(prefs, ai, { ...storedAiOptions(prefs, ai), ...picked }, risky)));
+}
 handle('ai:info', async (rawAi, force, rawScope) => {
   const ai = optionAi(rawAi);
   if (!localAgentAllowed(ai)) return { available: false, connected: false, models: [], options: {}, userMode: '' };
@@ -3911,13 +3914,13 @@ handle('ai:info', async (rawAi, force, rawScope) => {
   if (isAcpPlatform(ai)) {
     const c = acpChoices(ai, scope);
     // 기억한 목록은 지난 세션 것이라 고른 값을 지우지 않습니다(목록에 없는 값은 실행부가 건너뜀). 열린 세션의 목록에 없는 모델만 기본으로 돌립니다.
-    const options = normalizeAiOptions(ai, currentOptions(ai, scope), c.state === 'live' ? c.models : []);
+    const options = normalizeAiOptions(ai, currentOptions(ai, scope, c.models), c.state === 'live' ? c.models : []);
     return { available: true, connected: true, acp: true, ...acpView(ai, c), limits: [], model: options.model, options, userMode: '' };
   }
   const live = ai === 'codex' ? await codexInfo() : await claudeInfo(!!force);
   // Claude·Codex: 새로 읽은 모델 목록은 기억해 두고, 읽지 못했으면(시간 초과 등) 같은 실행 파일에서 읽어 둔 목록을 씁니다.
   const info = await modelCatalog.take(ai, live);
-  const options = normalizeAiOptions(ai, currentOptions(ai, scope), info.models);
+  const options = normalizeAiOptions(ai, currentOptions(ai, scope, info.models), info.models);
   // Codex 계획 모드를 이 Codex 가 알려 주지 않으면(실험 API 를 받지 않는 판) 고른 계획 모드는 보이지 않게 끔
   if (ai === 'codex' && !info.planMode) options.collab = '';
   const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
@@ -3972,13 +3975,11 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
   }
   const info = { models: isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai) };
   const options = normalizeAiOptions(ai, patch, info.models);
-  // 범위가 있으면 그 세션에만 저장합니다. 모델·추론 강도 같은 값은 새 세션의 기본값으로도 옮기되, 승인 방식은 전역값에 옮기지 않습니다.
-  // 범위 없는 저장(설정)만 전역의 승인 방식을 바꿉니다.
-  const prefs = store.get('prefs') || {};
+  // 범위가 있으면 그 세션에 저장하고, 고른 값은 플랫폼마다 기억해 다음 새 작업이 그 값으로 시작해요(rememberOptions). 범위 없는 저장은 기억한 값을 그대로 바꿔요.
   if (scope) {
     await saveScopeOptions(scope, ai, options);
-    store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, options)));
-  } else store.set('prefs', prefsWithAiOptions(prefs, ai, options));
+    rememberOptions(ai, scope, options);
+  } else store.set('prefs', prefsWithAiOptions(store.get('prefs') || {}, ai, options));
   // ACP: 그 대화(홈 대화·채널)의 세션이 열려 있으면 고른 값을 바로 에이전트에 씁니다(일하는 중이면 다음 차례 시작 때 씀).
   if (isAcpPlatform(ai) && acpScopeKey(scope)) await acpPool.apply(acpScopeKey(scope), options).catch(() => null);
   return options;
@@ -3992,24 +3993,8 @@ handle('ai:acpPrepare', async (rawAi, rawScope) => {
   if (!scope?.key) throw localError(t('main.app.scopeIsntValid'));
   await orchestrator.solo.prepareAcp(scope.key);
   const c = acpChoices(ai, scope);
-  const options = normalizeAiOptions(ai, currentOptions(ai, scope), c.state === 'live' ? c.models : []);
+  const options = normalizeAiOptions(ai, currentOptions(ai, scope, c.models), c.state === 'live' ? c.models : []);
   return { available: true, connected: true, acp: true, ...acpView(ai, c), limits: [], model: options.model, options, userMode: '' };
-});
-
-// 설정 › AI 의 기본 모델·기본 승인 방식: 설치된 Claude Code·Codex 가 알려 준 모델 전부와 지금 정한 기본값(새 대화·채널이 따르는 전역값).
-// 읽어 둔 목록이 있으면 AI 를 띄우지 않고 바로 돌려주고, force(다시 확인)면 새로 읽습니다. 사용 한도는 읽지 않습니다.
-handle('ai:models', async (rawAi, force) => {
-  const ai = optionAi(rawAi);
-  if (!localAgentAllowed(ai)) return { models: [], options: {}, userMode: '' };
-  if (isAcpPlatform(ai)) {
-    // ACP: 마지막에 받은 목록(대화를 한 번 열면 생김). 기본값은 그 목록에 없어도 지우지 않습니다.
-    const c = acpChoices(ai, null);
-    return { ...acpView(ai, c), acp: true, options: storedAiOptions(store.get('prefs') || {}, ai), userMode: '' };
-  }
-  const list = await modelCatalog.list(ai, { force: force === true });
-  const options = normalizeAiOptions(ai, storedAiOptions(store.get('prefs') || {}, ai), list.models);
-  const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
-  return { ...list, options, userMode };
 });
 
 // ---------- 첨부 파일
@@ -5451,7 +5436,7 @@ const prefsNow = () => {
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
   // aiAutoResume: 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · aiTaskSummaries: 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬)
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, aiAutoResume: true, aiTaskSummaries: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultWorkspaceAi: isChatPlatform(personal.defaultWorkspaceAi) ? personal.defaultWorkspaceAi : '', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, aiAutoResume: true, aiTaskSummaries: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
 };
 handle('prefs:get', () => prefsNow());
 // 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
@@ -5516,9 +5501,9 @@ handle('prefs:set', async (patch) => {
   }
   if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
   const autoBefore = prefsNow().aiAutoAnswer === true;
-  const wsDefaultBefore = prefsNow().defaultWorkspaceAi;
+  const wsDefaultBefore = prefsNow().defaultAi;
   const personal = {};
-  for (const key of ['defaultAi', 'defaultWorkspaceAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
+  for (const key of ['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
   const common = Object.fromEntries(Object.entries(clean).filter(([key]) => !(key in personal)));
   let folderDeclined = false; // 폴더 확인을 거절함: 폴더만 빼고 나머지(기본 AI 등)는 저장한 뒤 알립니다
   if (Object.keys(personal).length) {
@@ -5559,8 +5544,8 @@ handle('prefs:set', async (patch) => {
     orchestrator.refreshStatus();
     if (clean.aiAutoAnswer) orchestrator.sync().catch(() => {});
   }
-  // 작업 공간 기본 플랫폼이 바뀌면: 작업 공간 플랫폼을 따로 정하지 않은 방의 에이전트가 바뀌어요(R2). 화면의 방 상태·흐름 준비 상태를 다시 알리고 서버의 agent 칸을 맞춰요.
-  if ('defaultWorkspaceAi' in personal && next.defaultWorkspaceAi !== wsDefaultBefore) void orchestrator.defaultAgentChanged().catch(() => {});
+  // 기본 플랫폼이 바뀌면: 작업 공간 플랫폼을 따로 정하지 않은 방의 에이전트가 바뀌어요(R2). 화면의 방 상태·흐름 준비 상태를 다시 알리고 서버의 agent 칸을 맞춰요.
+  if ('defaultAi' in personal && next.defaultAi !== wsDefaultBefore) void orchestrator.defaultAgentChanged().catch(() => {});
   send('prefs:changed', next);
   if ('aiAutoResume' in clean) orchestrator.limitWait?.settingsChanged();
   if ('aiTaskSummaries' in clean) setLiveSummaries(next.aiTaskSummaries !== false);

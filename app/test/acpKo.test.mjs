@@ -88,8 +88,8 @@ test('위험 판정은 원문으로: 한국어로 바꾼 뒤에도 메인은 원
   assert.equal(riskyChoice(autopilot, 'on'), true, '원문(Autopilot)으로는 위험');
   assert.equal(koOptionName('kiro', autopilot, 'on'), '자동 실행');
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  // 화면으로 넘기는 네 곳 모두 acpView(한국어)로, 위험 판정(riskyConfig)은 원문(acpChoices)으로
-  assert.equal((main.match(/\.\.\.acpView\(ai, c\)/g) || []).length, 4);
+  // 화면으로 넘기는 세 곳(ai:info·목록 받기·세션 미리 열기) 모두 acpView(한국어)로, 위험 판정(riskyConfig)은 원문(acpChoices)으로
+  assert.equal((main.match(/\.\.\.acpView\(ai, c\)/g) || []).length, 3);
   assert.match(main, /const raw = acpChoices\(ai, scope\)\.settings;\n\s+const risky = riskyConfig\(raw, patch\.config, \{\}\)/);
   assert.match(main, /koModels\(id, acpModels\(acpCatalog\.get\(id\)\.settings\)\)/, '폰에 보내는 모델 목록도 같은 사전');
 });

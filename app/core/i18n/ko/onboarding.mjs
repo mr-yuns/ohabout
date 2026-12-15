@@ -192,7 +192,6 @@ export default {
     question: '{mention} 지난 배포에서 뭐가 문제였죠?',
     answer: '결제 모듈 캐시가 늦게 비워졌어요. 이번에는 배포 전에 비우면 돼요.',
     chip: '{name}님의 요청 · 읽기 전용',
-    offNote: '{name} 님이 다른 사람이 봇을 부르지 못하게 해 두었어요.',
     permLabel: '알림 허용',
     permTitle: '“OhAbout”에서 알림을 보내려고 해요',
     permBody: '알림에는 경고, 사운드, 아이콘 배지가 포함될 수 있어요. 시스템 설정에서 바꿀 수 있어요.',
@@ -216,8 +215,6 @@ export default {
     pickFrom: (p, h) => `연결한 ${h.number(p.n)}개 가운데서 선택해요.`,
     noAgents: '연결한 에이전트가 아직 없어요. 앞 단계에서 연결하거나, 나중에 설정 › 봇에서 선택해도 돼요.',
     goConnect: '연결하러 가기',
-    others: '다른 사람이 내 봇 부르기',
-    othersHint: '채널 구성원이 @로 부르면 내 Mac에서 읽기 전용으로 답해요. 사용량은 내 몫이에요.',
   },
   quit: {
     title: '처음 설정을 그만둘까요?',

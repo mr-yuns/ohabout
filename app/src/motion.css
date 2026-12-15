@@ -154,7 +154,7 @@
 .msg .msg-main { transition: opacity var(--dur) var(--ease-soft); }
 
 /* 펼쳐지는 내용: 위에서 살짝 내려오며 나타납니다. */
-.ai-tools-body, .ai-card .tag-list, .ai-card .mini-label, .ai-card-tools, .memo-body, .fold-body, .side-group-body { animation: m-drop var(--dur) var(--ease-out) both; }
+.ai-tools-body, .memo-body, .fold-body, .side-group-body { animation: m-drop var(--dur) var(--ease-out) both; }
 @keyframes m-drop { from { opacity: 0; transform: translateY(-4px); } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -181,7 +181,6 @@
 .dot, .solo-status, .status-pill { transition: background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft); }
 /* 말풍선 안 승인 대기 칸·설정에서 펼친 에이전트 줄: 생길 때 살짝 떠오르거나 내려옵니다. */
 .ai-approval { animation: m-rise var(--dur) var(--ease-out) both; }
-.agent-row-detail { animation: m-drop var(--dur) var(--ease-out) both; }
 
 /* ---------- 탭 줄(대화 .chat-tabs · 에이전트 .desk-tabs) ---------- */
 /* 고른 탭을 바꾸면 바탕·밑줄·글자색이 번지듯 옮겨 가고, 새로 연 탭은 살짝 떠오르며 생깁니다(그린 뒤에 생긴 탭만, ChatDesk·SessionDesk 의 tab-enter).

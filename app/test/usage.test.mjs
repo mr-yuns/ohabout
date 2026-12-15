@@ -73,10 +73,10 @@ test('입력칸 컨텍스트 링: 마지막으로 알려진 대화 길이(창 �
   assert.equal(contextRing([{ type: 'ai', usage: { used: 190000, window: 200000 } }]).tone, 'danger');
 });
 
-test('입력칸 도구 줄: 모델·승인 방식 칩은 입력칸 안(AiMeter inline), 사용량 새로고침은 컨텍스트 링 메뉴로', () => {
+test('입력칸 도구 줄: 승인 방식 칩·플랫폼 칩은 입력칸 안(AiMeter), 사용량 새로고침은 컨텍스트 링 메뉴로', () => {
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   const row = chat.slice(chat.indexOf('<div className="composer-row">'), chat.indexOf('<button className={`send'));
-  assert.match(row, /<AttachButton[\s\S]*<AiMeter key=\{`\$\{scopeKey\}:\$\{ai\}`\} inline /);
+  assert.match(row, /<AttachButton[\s\S]*<AiMeter key=\{`\$\{scopeKey\}:\$\{ai\}`\} ai=\{ai\} /);
   assert.match(row, /context=\{ring\}/);
   // 입력칸 위에는 칩 줄을 두지 않고, 경고 구간 안내 한 줄만
   const wrap = chat.slice(chat.indexOf('<div className="ai-composer-wrap"'), chat.indexOf('<div className="composer-wrap"'));

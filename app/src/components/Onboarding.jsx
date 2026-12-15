@@ -38,7 +38,7 @@ export function initialState({ flow = 'full', step = '', user, prefs, resumed = 
     name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: false,
     mode: theme.mode || 'system', accent: theme.accent || 'blue', dense: prefs?.compactChat === true,
     scan: 'idle', scanN: 0, found: 0, check: null, q: '', open: {}, busy: {}, ready: {}, note: {},
-    alias: '', plat: null, others: prefs?.bot?.others !== 'off',
+    alias: '', plat: null,
     notify: false, perm: '', banner: 0, hours: hours.mode || 'off', start: hours.start || '09:00', end: hours.end || '18:00', dock: prefs?.dockBadge !== false,
     quit: false, how: null, platMenu: null,
   };
@@ -175,7 +175,6 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
   // 고르지 않았으면(null) 이 Mac 의 기본 플랫폼을 보여요: 처음 연결한 에이전트가 기본 플랫폼으로 정해지기 때문입니다(감사 기록의 "첫 연결 때 기본 플랫폼").
   const platId = st.plat === null ? (prefs?.bot?.platform || prefs?.defaultAi || '') : st.plat;
   const platNow = connected.find((a) => a.id === platId) || null;
-  const setOthers = (v) => { patch({ others: v }); setTick((n) => n + 1); onPrefs?.({ bot: { others: v ? 'members' : 'off' } }); };
 
   // ---- 알림: 켜면 시험 알림을 띄워 macOS 가 허용을 묻게 합니다.
   const sendTest = async () => {
@@ -224,7 +223,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
               {key === 'look' && <LookStep st={st} setLook={setLook} />}
               {key === 'agents' && <AgentsStep st={st} patch={patch} catalog={catalog} terms={terms} statusOf={statusOf} canAll={canAll} connect={connect} disconnect={disconnect} login={login} connectAll={connectAll} onRescan={() => { patch({ scan: 'idle', q: '' }); }} />}
               {key === 'agents' && <WorkspaceConsentButton />}
-              {key === 'bot' && <BotStep st={st} patch={patch} connected={connected} platNow={platNow} name={name} onOthers={setOthers} onGoAgents={() => go(F.indexOf('agents'))} hasAgents={F.includes('agents')} onReplay={() => setTick((n) => n + 1)} />}
+              {key === 'bot' && <BotStep st={st} patch={patch} connected={connected} platNow={platNow} name={name} onGoAgents={() => go(F.indexOf('agents'))} hasAgents={F.includes('agents')} onReplay={() => setTick((n) => n + 1)} />}
               {key === 'notify' && <NotifyStep st={st} patch={patch} toggle={toggleNotify} test={sendTest} setHours={setHours} onDock={(v) => { patch({ dock: v }); onPrefs?.({ dockBadge: v }); }} />}
               {key === 'done' && <DoneStep st={st} F={F} go={go} connected={connected} platNow={platNow} name={name} botName={botName} />}
             </div>
@@ -396,7 +395,7 @@ function HowPop({ how, onClose, onRescan }) {
 function Toggle({ on, onChange, label }) {
   return <button type="button" className={`toggle${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><i /></button>;
 }
-function BotStep({ st, patch, connected, platNow, name, onOthers, onGoAgents, hasAgents }) {
+function BotStep({ st, patch, connected, platNow, name, onGoAgents, hasAgents }) {
   const { t } = useT();
   return (
     <>
@@ -408,7 +407,6 @@ function BotStep({ st, patch, connected, platNow, name, onOthers, onGoAgents, ha
           ? <><button type="button" className="btn ob-plat" onClick={(e) => patch({ platMenu: e.currentTarget })}>{platNow ? <><AgentIcon icon={platNow.icon} label={platNow.label} size={18} /><span>{platNow.label}</span></> : <span className="ob-platn"><Icon.Bot size={15} />{t('onboarding.bot.later')}</span>}<span className="grow" /><Icon.Down size={14} /></button><small>{t('onboarding.bot.pickFrom', { n: connected.length })}</small></>
           : <div className="ob-nobot"><Icon.Plug size={16} /><span className="grow">{t('onboarding.bot.noAgents')}</span>{hasAgents && <button type="button" className="btn sm" onClick={onGoAgents}>{t('onboarding.bot.goConnect')}</button>}</div>}
       </div>
-      <div className="fld-row"><div><b>{t('onboarding.bot.others')}</b><small>{t('onboarding.bot.othersHint')}</small></div><Toggle on={st.others} onChange={onOthers} label={t('onboarding.bot.others')} /></div>
     </>
   );
 }
@@ -479,10 +477,9 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
     <div className="aglist ob-aglist">{connected.length ? <><div className="ob-aghd"><b>{t('onboarding.pv.connectedAgents')}</b><small>{t('onboarding.pv.count', { n: connected.length })}</small></div>{connected.slice(0, 5).map((a) => <div className="agcard" key={a.id}><AgentIcon icon={a.icon} label={a.label} size={18} tile /><div><b>{a.label}</b><small>{t('onboarding.pv.usableInChannels')}</small></div><Icon.Check size={15} /></div>)}{connected.length > 5 && <div className="ob-agmore">{t('onboarding.pv.more', { n: connected.length - 5 })}</div>}</> : <div className="emp"><Icon.Plug size={20} /><span>{t('onboarding.pv.emptyA')}<br />{t('onboarding.pv.emptyB')}</span></div>}</div>
   );
   if (k === 'bot') return (
-    <div className="chat ob-chat" key={`${replay}-${st.others}`}><div className="ob-chath"><Tile ch={t('onboarding.pv.weekendInit')} tone={0} size={18} /><b>{t('onboarding.pv.weekend')}</b><small>{t('onboarding.pv.members', { n: 4, bots: 1 })}</small></div>
+    <div className="chat ob-chat" key={replay}><div className="ob-chath"><Tile ch={t('onboarding.pv.weekendInit')} tone={0} size={18} /><b>{t('onboarding.pv.weekend')}</b><small>{t('onboarding.pv.members', { n: 4, bots: 1 })}</small></div>
       <div className="pv-msg ob-m1"><Av ch={t('onboarding.pv.coworkerInit')} tone={3} /><div><b>{t('onboarding.pv.coworker')}</b><span className="meta">{t('onboarding.pv.role')}</span><p>{tSlots(t, 'onboarding.pv.question', { mention: <span className="mention">@{botName}</span> })}</p></div></div>
-      {st.others ? <div className="pv-msg ob-m2">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><div className="ob-lb"><p>{t('onboarding.pv.answer')}</p><span className="chipx">{t('onboarding.pv.chip', { name: t('onboarding.pv.coworker') })}</span></div></div></div></div>
-        : <div className="pv-msg ob-m2 ob-off">{bot()}<div><p>{t('onboarding.pv.offNote', { name })}</p></div></div>}</div>
+      <div className="pv-msg ob-m2">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><div className="ob-lb"><p>{t('onboarding.pv.answer')}</p><span className="chipx">{t('onboarding.pv.chip', { name: t('onboarding.pv.coworker') })}</span></div></div></div></div></div>
   );
   if (k === 'notify') { const on = st.notify && st.perm !== 'ask'; return ( // 허용을 묻는 동안·거절했을 때는 흐린 안내 알림
     <div className="desk ob-desk">

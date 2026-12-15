@@ -280,7 +280,7 @@ export function aiSwitchBlock({ working = false, pendingApproval = false, queued
 
 /**
  * 이 방의 내 AI 기록(useAiLog 의 live)·일하는 중(activity)·승인 요청으로 aiSwitchBlock 을 계산해요.
- * 작업 공간 패널(새 세션·작업 공간 플랫폼)과 채널 머리글의 내 봇 칩(BotChip.jsx)이 같은 까닭을 보여요.
+ * 작업 공간 패널(새 세션·작업 공간 플랫폼)과 채널 입력칸의 내 봇 칩(BotChip.jsx)이 같은 까닭을 보여요.
  */
 export function aiSwitchBlockOf({ activity = null, live = null, approvals = [] } = {}) {
   const working = !!activity;

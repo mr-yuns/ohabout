@@ -113,11 +113,11 @@ test('화면 연결: 새 작업 시작 화면·대화 화면·작업 공간·설
   assert.match(home, /<AgentIcon icon=\{agentIconOf\(row\.ai\)\}/);
   assert.match(home, /const ai = info\?\.ai \|\| row\?\.ai \|\| parseSolo\(skey\)\?\.ai \|\| '';/, 'Claude 를 기본으로 두지 않음');
   assert.match(home, /\.\.\.\(acp \? \{\} : \{ fork: \(\) => onSessionAct\('fork', \{ key: skey, ai \}\) \}\),/); // /fork 명령(앱 명령)은 플랫폼마다 있는 명령만
-  // 대화 화면: ACP 도 Claude·Codex 와 같은 자리에 모델·승인 방식·에이전트 모드 칩(AiMeter). 되감기는 없고, AI 명령 목록은 에이전트가 알린 것
+  // 대화 화면: ACP 도 Claude·Codex 와 같은 자리에 승인 방식 칩·플랫폼 칩(AiMeter). 되감기는 없고, AI 명령 목록은 에이전트가 알린 것
   const chat = src('src/components/AiChat.jsx');
   assert.match(chat, /const acp = isAcpPlatform\(ai\);/);
   assert.doesNotMatch(chat, /\{acp \? <>[\s\S]*?<\/> : <AiMeter /);
-  assert.match(chat, /<AiMeter key=\{`\$\{scopeKey\}:\$\{ai\}`\} inline ai=\{ai\}/);
+  assert.match(chat, /<AiMeter key=\{`\$\{scopeKey\}:\$\{ai\}`\} ai=\{ai\} busy=\{working\}/);
   assert.match(chat, /const modes = acp \? ACP_MODES : /);
   assert.match(chat, /rewinds=\{ready && api\.rewind && !acp && !streaming \? rewinds : null\}/);
   assert.match(chat, /if \(!ai \|\| \(!acp && itemsKey\.current === k\)\) return;/);
@@ -125,12 +125,11 @@ test('화면 연결: 새 작업 시작 화면·대화 화면·작업 공간·설
   const ws = src('src/components/TerminalWorkspace.jsx');
   assert.match(ws, /openAgent: \(agent, folder\) => open\(null, 'agent', null, state\.activePane, null, \{ agent, folder \}\),/);
   assert.match(ws, /const how = mode === 'agent' \? \{ agent: agent\?\.agent \|\| ended\?\.agent,/);
-  // 설정: 펼침·로그인·기본 AI 는 대화로 쓰는 에이전트 모두(연결된 도구 목록만 Claude·Codex)
+  // 설정: 로그인·기본 AI 는 대화로 쓰는 에이전트 모두. 줄은 펼치지 않아요(플랫폼별 기본 설정 칸이 없어짐).
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /\{expandable && connected && status\.login && <AiLoginButton/);
-  // 줄(이름 칸)을 누르면 펼치고, 따로 › 단추는 없어요(U-088).
-  assert.match(settings, /\{expandable && ready \? \(\s*<button type="button" className="agent-row-text agent-row-toggle" aria-expanded=\{open\}/);
-  assert.doesNotMatch(settings, /agent-row-expand"/);
+  assert.match(settings, /<div className="agent-row-text">/);
+  assert.doesNotMatch(settings, /agent-row-expand"|agent-row-toggle/);
   assert.match(settings, /\{expandable && <MenuItem icon=\{<Icon\.Star size=\{15\} \/>\}/);
   // 빈 칸: 여러 에이전트에 맞는 입력칸 모양 한 줄(설명 대신)
   assert.match(src('src/components/SessionDesk.jsx'), /<span>무엇을 맡길까요\?<\/span>/);
