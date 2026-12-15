@@ -59,12 +59,12 @@ export default {
     hours: {
       off: '항상',
       weekdays: '평일만',
-      daily: '시간 정하기',
+      daily: '매일',
     },
     hoursText: {
       off: '항상',
       weekdays: '평일만',
-      daily: '정한 시간',
+      daily: '매일',
     },
     subDenied: 'macOS 설정 › 알림에서 OhAbout을 허용해야 받을 수 있어요.',
     subAsk: 'macOS가 허용할지 묻고 있어요. 오른쪽 창에서 선택해 주세요.',

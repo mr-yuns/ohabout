@@ -64,7 +64,7 @@ export default {
     hoursText: {
       off: 'Always',
       weekdays: 'Weekdays only',
-      daily: 'Set hours',
+      daily: 'Every day',
     },
     subDenied: 'Allow OhAbout in macOS Settings › Notifications to receive them.',
     subAsk: 'macOS is asking whether to allow them. Choose in the window on the right.',

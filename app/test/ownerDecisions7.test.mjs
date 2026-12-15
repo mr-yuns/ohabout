@@ -60,3 +60,17 @@ test('서버가 http:// 일 때 경고는 보안 말 없이 주소 모양으로 
   }
   assert.equal(src('core/i18n/ko/server.mjs'), fs.readFileSync(new URL('../../server/src/i18n/ko/server.mjs', import.meta.url), 'utf8'));
 });
+
+test('알림 시간 "매일"은 처음 설정과 설정 › 알림에서 같은 이름(같은 값 notifyHours.mode = daily)', async () => {
+  const { default: ko } = await import('../core/i18n/ko/index.mjs');
+  const { default: en } = await import('../core/i18n/en/index.mjs');
+  for (const d of [ko, en]) {
+    assert.equal(d.onboarding.notify.hours.daily, d.settings.notify.daily);
+    assert.equal(d.onboarding.notify.hoursText.daily, d.settings.notify.daily);
+  }
+  assert.equal(ko.onboarding.notify.hours.daily, '매일');
+  // 같은 선택지: 처음 설정도 설정 › 알림과 같은 notifyHours.mode 'daily' 를 저장
+  assert.match(src('src/components/Onboarding.jsx'), /const HOURS = \['off', 'weekdays', 'daily'\];/);
+  assert.match(src('src/components/Onboarding.jsx'), /onPrefs\?\.\(\{ notifyHours: \{ mode, start:/);
+  assert.match(src('src/dialogs/Settings.jsx'), /\{ value: 'daily', label: t\('settings\.notify\.daily'\) \}/);
+});
