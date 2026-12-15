@@ -452,3 +452,13 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .channel-work-details > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); } /* 다른 접기 줄(.fold-btn)과 같은 글자 크기·색·높이(2026-12-13: 혼자 크고 진하게 보였음) */
 .channel-work-details > summary:hover { background: var(--hover-soft); color: var(--ink); } /* 다른 접기 줄과 같은 › 아이콘(MX-019) */
 .channel-work-details > summary::-webkit-details-marker { display: none; }
+/* 채널 정보의 접기 줄은 한 왼쪽 선(r5): › 아이콘·설정 줄·안내 글이 모두 칸 글의 왼쪽 끝에 서고, 가리킬 때 바탕만 양옆 8px 밖으로 번져요(답변 대기 줄 .decision-list 와 같은 방식).
+   단계별 작업 관리(details)도 다른 접기 구역(section.fold)과 같은 위 구분선·간격·보통 굵기 이름이라 앞 구역(봇 지침)과 선 없이 붙어 보이지 않아요.
+   펼친 안의 '할 일이 왔어요' 카드는 아래 진행 단계 카드들과 같은 폭(양옆 들임 없음). '답변 대기' 제목은 아래 질문과 붙여 빈 줄처럼 보이지 않게. */
+.info-panel .fold-btn, .info-panel .channel-work-details > summary { margin-inline: -8px; width: calc(100% + 16px); }
+.info-panel .fold-head.has-action > .fold-btn { width: auto; margin-right: 0; }
+.info-panel .fold-head > .fold-edit { margin-right: -5px; }
+.info-panel .channel-work-details { margin: 0; padding: 4px 0; border-top: 1px solid var(--line-soft); }
+.info-panel .channel-work-details > summary { font-weight: 400; }
+.info-panel .channel-work-details > .flow-go { margin: 8px 0 14px; }
+.channel-work-pending h4 { margin: 14px 0 2px; }
