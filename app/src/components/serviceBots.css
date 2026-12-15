@@ -384,7 +384,8 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-set-run { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .svc-set-save { display: flex; align-items: center; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--line-soft); font-size: var(--fs-meta); }
 .svc-choices { display: grid; gap: 8px; width: 100%; }
-.svc-choices.four { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.svc-choices.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* 승인 방식 4개: 2×2 로(자동 채움이면 3 + 1 로 하나만 아래 줄에 떨어졌음) */
+@container svc-pane (min-width: 1100px) { .svc-choices.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .svc-choices.three { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); flex: 1; }
 .svc-choice { display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); text-align: left; color: var(--ink); min-width: 0; }
 .svc-choice:hover:not(:disabled) { border-color: var(--line-strong); }
