@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   agentOn: (roomId, ai) => call('room:agentOn', roomId, ai),
   setRoomAutoAnswer: (roomId, value) => call('room:setAutoAnswer', roomId, value),
   applyDefaultFolder: (roomId) => call('room:applyDefaultFolder', roomId),
+  wipeLocalAsk: () => call('local:wipeAsk'),
   wipeLocal: () => call('local:wipe'),
   pickFolder: () => call('dialog:pickFolder'),
   defaultWorkFolder: () => call('prefs:defaultWorkFolder'),

@@ -152,7 +152,8 @@ const AUDIT = [
   ['components/Auth.jsx', /<BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>저장<\/BusyButton>/],
   // 지운 자료는 되살릴 수 없어 위험 단추(btn danger)로 둡니다(docs/design/screens/settings.md).
-  ['dialogs/Settings.jsx', /<BusyButton className="btn danger"[^\n]*window\.room\.wipeLocal\(\)/],
+  // 확인을 받은 뒤에만 처리 중(busy={wiping}): 확인 창이 떠 있는 동안 스피너가 돌지 않게(r6)
+  ['dialogs/Settings.jsx', /<BusyButton className="btn danger" busy=\{wiping\} onClick=\{\(\) => \{ void wipe\(\); \}\}>/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn sm" disabled=\{a\.busy[^}]*\}[^>]*onClick=\{\(\) => window\.room\.keyAskOpen/],
   // 글자만 바꾸던 저장·보내기 단추(busy ? '…하는 중' : '…')도 BusyButton busyText 로
   ['components/Presets.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중"/],

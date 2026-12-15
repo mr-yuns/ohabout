@@ -25,3 +25,20 @@ test('설정 › 화면 › 밝기 타일은 960px 창에서도 한 줄(글자 �
   assert.match(css, /\.set-ttiles\.set-modes \{ grid-template-columns: repeat\(3, minmax\(max-content, 1fr\)\); \}/);
   assert.match(css, /\.set-ttiles\.set-modes \.set-ttile \{ white-space: nowrap; \}/);
 });
+
+test('이 Mac 에서 내 자료 삭제: 확인 창이 떠 있는 동안에는 단추가 돌지 않고, 확인한 뒤에만 처리 중', () => {
+  const settings = src('src/dialogs/Settings.jsx');
+  const wipe = settings.slice(settings.indexOf('const wipe = async () => {'), settings.indexOf('const check = async () => {'));
+  // 먼저 묻고(확인 창), 확인했을 때만 wiping 을 켠 뒤 지워요
+  assert.match(wipe, /if \(!\(await window\.room\.wipeLocalAsk\(\)\)\?\.ok\) return;\n\s*setWiping\(true\);\n\s*const r = await window\.room\.wipeLocal\(\);/);
+  assert.match(wipe, /finally \{ setWiping\(false\); \}/);
+  // 단추는 onClick 이 Promise 를 돌려주지 않아 스스로 처리 중이 되지 않고, busy={wiping} 만 따라요
+  assert.match(settings, /<BusyButton className="btn danger" busy=\{wiping\} onClick=\{\(\) => \{ void wipe\(\); \}\}>/);
+  const preload = fs.readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
+  assert.match(preload, /wipeLocalAsk: \(\) => call\('local:wipeAsk'\),\n\s*wipeLocal: \(\) => call\('local:wipe'\),/);
+  // 지우기는 여전히 메인이 받은 확인(한 번, 잠깐)이 없으면 스스로 다시 물어요
+  const main = fs.readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const ask = main.slice(main.indexOf("handle('local:wipeAsk'"), main.indexOf('async function wipeLiveAccount'));
+  assert.match(ask, /wipeAskedAt = answer\.ok \? Date\.now\(\) : 0;/);
+  assert.match(ask, /const asked = wipeAskedAt > 0 && Date\.now\(\) - wipeAskedAt < WIPE_ASK_MS;\n\s*wipeAskedAt = 0;\n\s*if \(!asked\) \{\n\s*const answer = await confirmBox\(\{ message: t\('desktop\.dialog\.confirm\.logoutPurge'\) \}\);\n\s*if \(!answer\.ok\) return \{ wiped: false \};/);
+});

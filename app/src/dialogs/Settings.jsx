@@ -299,7 +299,19 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
   const { t } = useT();
   const [appVersion, setAppVersion] = useState('');
   const [wiped, setWiped] = useState(false);
+  const [wiping, setWiping] = useState(false);
   const [error, setError] = useState('');
+  // 내 자료 삭제: 먼저 확인 창으로 묻고, [삭제]를 누른 뒤에만 단추가 처리 중이 돼요(확인 창 뒤에서 스피너가 돌지 않게).
+  const wipe = async () => {
+    if (wiping) return;
+    setWiped(false); setError('');
+    try {
+      if (!(await window.room.wipeLocalAsk())?.ok) return;
+      setWiping(true);
+      const r = await window.room.wipeLocal();
+      if (r?.wiped) { setWiped(true); onWiped?.(); }
+    } catch (e) { setError(e.message); } finally { setWiping(false); }
+  };
   const [upd, setUpd] = useState({ state: 'idle', version: null }); // idle · checking · latest · new
   // 업데이트 길(main.mjs updateInfo): canInstall 이면 [업데이트], moveNeeded 면 [응용 프로그램 폴더로 옮기기], 둘 다 아니면 [설치 명령 복사]
   const [how, setHow] = useState({ canInstall: true, moveNeeded: false, command: '' });
@@ -381,7 +393,7 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
         {wiped && <p className="hint ok" role="status"><Icon.Check size={13} /> {t('settings.about.wiped')}</p>}
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
         <div className="set-actions left">
-          <BusyButton className="btn danger" onClick={async () => { setWiped(false); setError(''); try { const r = await window.room.wipeLocal(); if (r?.wiped) { setWiped(true); onWiped?.(); } } catch (e) { setError(e.message); } }}><Icon.Trash size={14} />{t('settings.about.wipe')}</BusyButton>
+          <BusyButton className="btn danger" busy={wiping} onClick={() => { void wipe(); }}><Icon.Trash size={14} />{t('settings.about.wipe')}</BusyButton>
         </div>
       </div>
     </>

@@ -2798,9 +2798,22 @@ handle('account:deletionCheck', async () => { const r = await accountDeletion.ch
 handle('account:deletionPending', async () => { await accountDeletion.load(); return accountDeletion.pending(); });
 // 이 Mac 에서 내 자료 지우기: 이 계정의 내 AI 기록·붙인 파일·방별 폴더와 세션 번호·처리한 질문 목록·마지막 이메일을 지웁니다.
 // 화면에 쓰던 글(입력칸 초안)은 화면 쪽이 함께 지우고, 들고 있던 방·스레드도 비운 뒤 다시 읽습니다. Claude·Codex 가 따로 보관하는 세션 기록은 지우지 않습니다.
-handle('local:wipe', async () => {
+// 설정 화면은 먼저 묻고(local:wipeAsk) 확인을 받은 뒤에 지우기를 불러요. 그래야 확인 창이 떠 있는 동안 단추가 처리 중(스피너)으로 보이지 않아요.
+// 받은 확인은 바로 뒤 지우기 한 번에만, 잠깐 동안만 쓰여요. 확인 없이 부르면 여기서 다시 물어요.
+const WIPE_ASK_MS = 60_000;
+let wipeAskedAt = 0;
+handle('local:wipeAsk', async () => {
   const answer = await confirmBox({ message: t('desktop.dialog.confirm.logoutPurge') });
-  if (!answer.ok) return { wiped: false };
+  wipeAskedAt = answer.ok ? Date.now() : 0;
+  return { ok: !!answer.ok };
+});
+handle('local:wipe', async () => {
+  const asked = wipeAskedAt > 0 && Date.now() - wipeAskedAt < WIPE_ASK_MS;
+  wipeAskedAt = 0;
+  if (!asked) {
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.logoutPurge') });
+    if (!answer.ok) return { wiped: false };
+  }
   return wipeLocalData();
 });
 // 열려 있는 계정의 도는 일·메모리·자료를 멈추고 지웁니다(다시 열거나 다시 받지 않음). 이 Mac 에서 내 자료 지우기와 계정 삭제가 같이 씁니다.
