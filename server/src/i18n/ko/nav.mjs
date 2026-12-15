@@ -181,10 +181,6 @@ export default {
     },
     exRoom: '‘{name}’ 채널에서 정한 것만 요약해 줘',
     askAi: 'AI에게 묻기',
-    run: '실행',
-    openDm: '다이렉트 메시지 열기',
-    openChannel: '채널 열기',
-    viewInThread: '스레드에서 보기',
     goToMessage: '메시지로 이동',
     group: {
       channel: '채널',
@@ -247,7 +243,6 @@ export default {
     recheck: '답글 다시 확인',
     actions: '할 수 있는 일',
     count: (p) => `메시지 ${p.n}건`,
-    move: '이동',
   },
   app: {
     heldNote: '다시 로그인하면 쓰던 글을 되살려요.',

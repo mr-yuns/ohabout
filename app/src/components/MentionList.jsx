@@ -43,7 +43,7 @@ function scrollParent(el) {
  * @ 목록(lib/useMentionPicker.js 와 함께 씀). 감싼 칸(position: relative) 위에 뜨고,
  * flip 이면 위쪽 자리가 모자랄 때(대화 맨 위의 글을 고칠 때 등) 아래로 엽니다.
  */
-export default function MentionList({ picker, dupNames, foot = null, flip = false, dm = false }) {
+export default function MentionList({ picker, dupNames, flip = false, dm = false }) {
   const { t } = useT();
   const ref = useRef(null);
   const [below, setBelow] = useState(false);
@@ -64,7 +64,6 @@ export default function MentionList({ picker, dupNames, foot = null, flip = fals
           <span className="mention-role"><MentionRole m={m} dupNames={dupNames} dm={dm} /></span>
         </button>
       ))}
-      <div className="mention-foot">{foot ?? t('chat.mention.foot')}</div>
     </div>
   );
 }

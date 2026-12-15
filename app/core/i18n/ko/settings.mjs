@@ -635,8 +635,6 @@ export default {
     loading: '작업을 불러오는 중',
     noMatch: '‘{query}’에 맞는 작업이 없어요.',
     none: '아직 열어 본 작업이 없어요.',
-    move: '이동',
-    open: '열기',
     openRight: '오른쪽에 열기',
     openBelow: '아래에 열기',
   },

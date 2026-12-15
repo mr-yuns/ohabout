@@ -636,8 +636,6 @@ export default {
     loading: 'Loading tasks',
     noMatch: 'No tasks match "{query}".',
     none: "You haven't opened any tasks yet.",
-    move: 'Move',
-    open: 'Open',
     openRight: 'Open to the right',
     openBelow: 'Open below',
   },

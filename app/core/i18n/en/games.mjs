@@ -375,8 +375,7 @@ export default {
     hintRelease: 'Let go to return to normal speed',
     hintHold: 'Press and hold the board to go 3× faster',
     hintMine: "Only you see this. Click [Live] to see the same scene as everyone",
-    keysFast: 'Space fast · 1·2·4 speed · Esc close',
-    keysClose: 'Esc close',
+    speedKeysTip: 'Keys 1, 2 and 4 also set the speed. Hold Space for 3×.',
     reducedWait: 'The race is on. The result appears on the right when it ends.',
   },
   bodyUi: {

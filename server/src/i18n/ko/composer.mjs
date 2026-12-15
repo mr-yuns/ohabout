@@ -88,7 +88,6 @@ export default {
   },
   emoji: '이모지',
   commands: '명령',
-  footSelect: 'Enter 선택 · Esc 닫기',
   // 채널 봇 매크로(/ 목록, app/src/lib/roomMacros.js)
   macros: '채널 매크로',
   macro: {
@@ -98,8 +97,6 @@ export default {
     offline: '서버에 연결되면 매크로를 보낼 수 있어요.',
   },
   pickPeople: '멘션할 사람',
-  footMention: 'Enter 멘션',
-  footMentionAsk: 'Enter 멘션 · Shift+Enter 질문하기',
   owner: '담당자',
   ownerAria: '담당자 {choice}',
   needsDecision: '판정 필요',
@@ -133,7 +130,7 @@ export default {
   add: '넣기',
   mention: '멘션',
   askPerson: '사람에게 질문',
-  askPersonTip: '담당자를 선택해요. 담당자나 담당자의 에이전트가 답해요. (/질문)',
+  askPersonTip: '담당자를 선택해요. 담당자나 담당자의 에이전트가 답해요. (/질문 · @ 목록에서 Shift+Enter)',
   polishNoBody: '메시지를 작성하면 다듬을 수 있어요.',
   polishOn: '작성한 메시지를 자연스럽게 다듬어요.',
   polishNeedBot: (p) => `${p.where} 봇이 쉬고 있어요.\n누르면 봇 플랫폼부터 선택해요. 쓰던 글은 그대로예요.`,

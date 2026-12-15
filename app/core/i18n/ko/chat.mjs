@@ -43,7 +43,6 @@ export default {
     none: '0개',
   },
   mention: {
-    foot: 'Enter 멘션 · Esc 닫기',
     offline: '다시 연결된 뒤 봇을 불러 주세요.',
     allRole: '이 채널의 모든 사람',
   },

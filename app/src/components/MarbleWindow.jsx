@@ -155,13 +155,12 @@ export function MarbleWindow({ game, meta, meId, start = 'live', onClose, onFair
         {canFast && <>
           {!ended && <button type="button" className={`btn sm${mode === 'live' ? ' on' : ''}`} aria-pressed={mode === 'live'} onClick={() => { play.live(); scenes.current?.main.snap(); }}>{t('games.winUi.live')}</button>}
           <button type="button" className="btn sm" onClick={() => { play.replay(ended ? replayFrom(race) : 0); scenes.current?.main.snap(); }}>{t('games.winUi.fromStart')}</button>
-          <SpeedPicker value={play.speed} onChange={(n) => play.setSpeed(n)} />
+          <SpeedPicker value={play.speed} onChange={(n) => play.setSpeed(n)} title={t('games.winUi.speedKeysTip')} />
         </>}
         <span className="marble-foot-hint">{follow != null ? t('games.winUi.following', { name: names.labels[follow] })
           : !canFast ? (ended ? t('games.winUi.hintEnded') : t('games.winUi.hintLate'))
             : play.holding ? t('games.winUi.hintRelease')
               : mode === 'live' ? t('games.winUi.hintHold') : ended ? t('games.winUi.hintHold') : t('games.winUi.hintMine')}</span>
-        <span className="grow" /><span className="marble-foot-hint">{canFast ? t('games.winUi.keysFast') : t('games.winUi.keysClose')}</span>
       </div>
       <span className="sr-only" aria-live="polite">{line}</span>
     </div>

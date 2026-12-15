@@ -452,8 +452,6 @@
 .palette-foot .kbds { margin-left: 0; }
 .palette-brand { color: var(--sub); font-weight: 600; }
 .palette-mark { width: 16px; height: 16px; border-radius: var(--r-key); background: url("./assets/app-icon.svg") center / contain no-repeat; }
-.palette-act b { color: var(--ink); font-weight: 500; }
-.palette-sep { width: 1px; height: 14px; background: var(--line-strong); }
 .sidebar .room-list { border-bottom: 0; }
 
 /* ---------- 신호등 자리와 목록을 접었을 때 ----------

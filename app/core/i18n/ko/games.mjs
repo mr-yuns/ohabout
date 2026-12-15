@@ -375,8 +375,7 @@ export default {
     hintRelease: '손을 떼면 원래 빠르기로 돌아가요',
     hintHold: '판을 누르고 있으면 3배로 빨라져요',
     hintMine: '내 화면에서만 보고 있어요. [실시간]으로 모두와 같은 장면',
-    keysFast: 'Space 빨리 · 1·2·4 빠르기 · Esc 닫기',
-    keysClose: 'Esc 닫기',
+    speedKeysTip: '숫자 키 1·2·4로도 바꿀 수 있어요. Space를 누르고 있으면 3배로 빨라져요.',
     reducedWait: '경주 중이에요. 결과는 끝나면 오른쪽에 나와요.',
   },
   bodyUi: {

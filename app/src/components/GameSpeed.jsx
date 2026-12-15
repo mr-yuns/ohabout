@@ -8,10 +8,10 @@ import { SlideGroup } from '../ui/slide.jsx';
 import './gameSpeed.css';
 
 /** 빠르기 고르기: [1× 2× 4×]. 화면 읽기는 "빠르기, 2배" */
-export function SpeedPicker({ value, onChange, speeds = [1, 2, 4], className = '', disabled = false }) {
+export function SpeedPicker({ value, onChange, speeds = [1, 2, 4], className = '', disabled = false, title }) {
   const { t } = useT();
   return (
-    <SlideGroup as="span" className={`speed-pick${className ? ` ${className}` : ''}`} role="radiogroup" aria-label={t('games.speed.label')}>
+    <SlideGroup as="span" className={`speed-pick${className ? ` ${className}` : ''}`} role="radiogroup" aria-label={t('games.speed.label')} title={title}>
       {speeds.map((n) => (
         <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={t('games.speed.times', { n })} className={value === n ? 'on' : ''} disabled={disabled}
           onClick={() => onChange(n)}>{n}×</button>

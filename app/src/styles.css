@@ -1906,8 +1906,6 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .preview-note svg { flex: none; }
 .preview-meta { color: var(--sub); }
 
-/* ---------- 질문 단축어: "/" 명령 목록, @ 목록 아래 안내 ---------- */
-.mention-foot { position: sticky; bottom: -4px; margin: 4px -4px -4px; padding: 8px 12px; border-top: 1px solid var(--line-soft); border-radius: 0 0 var(--r-ctl) var(--r-ctl); background: var(--surface); font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; }
 .flow-condition-answer { display: grid; gap: 7px; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line-soft); }
 .flow-condition-label { font-size: var(--fs-meta); color: var(--sub); }
 .select.flow-condition-select { width: 100%; }

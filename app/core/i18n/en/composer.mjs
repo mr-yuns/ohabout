@@ -83,7 +83,6 @@ export default {
   },
   emoji: 'Emoji',
   commands: 'Commands',
-  footSelect: 'Enter to select · Esc to close',
   // Channel bot macros (/ list, app/src/lib/roomMacros.js)
   macros: 'Channel macros',
   macro: {
@@ -93,8 +92,6 @@ export default {
     offline: 'You can send macros once you are connected to the server.',
   },
   pickPeople: 'People to mention',
-  footMention: 'Enter to mention',
-  footMentionAsk: 'Enter to mention · Shift+Enter to ask',
   owner: 'Owner',
   ownerAria: 'Owner: {choice}',
   needsDecision: 'Needs decision',
@@ -128,7 +125,7 @@ export default {
   add: 'Add',
   mention: 'Mention',
   askPerson: 'Ask a person',
-  askPersonTip: 'Select an owner. They or their agent will answer. (/ask)',
+  askPersonTip: 'Select an owner. They or their agent will answer. (/ask · Shift+Enter in the @ list)',
   polishNoBody: 'Write a message first to polish it.',
   polishOn: 'Polish your message so it reads naturally.',
   polishNeedBot: (p) => `The bot is resting in this ${p.dm ? 'direct message' : 'channel'}.\nSelect a bot platform first. Your text stays as it is.`,

@@ -102,11 +102,10 @@ test('떠 있는 면(메뉴·말풍선·도구 막대·검색)은 유리 면 한
   assert.match(css, /\.tip, \.msg-actions, \.palette \{\n\s+background: var\(--glass\);\n\s+-webkit-backdrop-filter: blur\(22px\) saturate\(1\.5\); backdrop-filter: blur\(22px\) saturate\(1\.5\);\n\s+border: 1px solid var\(--line-strong\);\n\s+box-shadow: var\(--shadow-menu\), inset 0 1px 0 var\(--edge\);/);
 });
 
-test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 동작 줄은 ↵ 로 일어나는 일만(없는 "다른 동작"은 두지 않음)', () => {
+test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 줄에는 키보드 안내 글(↑↓ 이동·↵ 동작)이 없음(r7 소유자 결정)', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
   assert.match(pal, /useSlideThumb\(listRef, \{ item: '\.palette-item\.on', variant: 'pal' \}\);/);
-  assert.match(pal, /const actionOf = \(it, t\) => \(it\.type === 'ask' \? 'AI에게 묻기' : it\.type === 'act' \? '실행' : it\.type === 'room' \? \(it\.r\.dm \? '다이렉트 메시지 열기' : '채널 열기'\) : it\.m\.threadId \? '스레드에서 보기' : '메시지로 이동'\);/);
-  assert.match(pal, /<span className="palette-act"><b>\{actionOf\(items\[pick\], t\)\}<\/b><Kbd keys="↵" \/><\/span>/);
+  assert.doesNotMatch(pal, /actionOf|palette-act|nav\.search\.move/);
   assert.doesNotMatch(pal, /다른 동작/);
   assert.match(css, /\.palette-list:has\(> \.slide-thumb\.on\) > \.palette-item\.on \{ background: transparent; \}/);
 });

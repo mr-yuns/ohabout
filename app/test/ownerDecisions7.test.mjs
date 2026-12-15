@@ -17,3 +17,32 @@ test('로그인·가입·시작 화면 바탕은 앱 안과 같은 단색(--tray
   assert.match(auth, /<GlassPanel as="main" tier="strong" className="au-main no-drag rise"/);
   assert.match(strip(src('src/ui/glass.css')), /\.glass-panel \{\n\s+border: 1px solid var\(--rim\);[^}]*box-shadow: var\(--hi\), var\(--shadow-glass\);/);
 });
+
+test('목록·검색 창 아래 키보드 안내 글 없음(@·/ 목록, 에이전트 명령·이전 요청·파일 목록, ⌘K 검색, ⌘P 작업 이동, 구슬 경주 창)', () => {
+  const files = ['src/components/MentionList.jsx', 'src/components/Composer.jsx', 'src/components/AiChat.jsx', 'src/dialogs/SearchPalette.jsx', 'src/dialogs/SessionSwitcher.jsx', 'src/components/MarbleWindow.jsx'];
+  for (const f of files) assert.doesNotMatch(src(f), /mention-foot|palette-act|footSelect|footMention|commandsFoot|histFoot|filesFoot|search\.move|switcher\.move|switcher\.open'|keysFast|keysClose/, f);
+  assert.doesNotMatch(src('src/styles.css'), /\.mention-foot/);
+  // ⌘P 창 아래는 ⌘↵ 칩이 붙은 단추 둘만(단추 위 칩은 그대로)
+  const sw = src('src/dialogs/SessionSwitcher.jsx');
+  assert.match(sw, /<div className="palette-foot switch-foot">\n\s+<button type="button" disabled=\{!canSplit\}[^\n]*<kbd>⌘Enter<\/kbd>[^\n]*\n\s+<button type="button" disabled=\{!canSplit\}[^\n]*<kbd>⌘⇧Enter<\/kbd>[^\n]*\n\s+<\/div>/);
+  // 키보드 동작은 그대로
+  assert.match(src('src/components/Composer.jsx'), /if \(e\.key === 'Enter' && e\.shiftKey && !threadMode\)/);
+  assert.match(src('src/components/AiChat.jsx'), /e\.ctrlKey && e\.code === 'KeyR'/);
+});
+
+test('숨은 기능의 키 안내는 가장 가까운 단추·입력칸의 말풍선으로 옮김', async () => {
+  const { default: ko } = await import('../core/i18n/ko/index.mjs');
+  const { default: en } = await import('../core/i18n/en/index.mjs');
+  // Shift+Enter 질문하기 → [사람에게 질문] 단추 말풍선
+  assert.match(src('src/components/Composer.jsx'), /<ToolIcon label=\{t\('composer\.askPerson'\)\} tip=\{t\('composer\.askPersonTip'\)\}/);
+  assert.match(ko.composer.askPersonTip, /Shift\+Enter/);
+  assert.match(en.composer.askPersonTip, /Shift\+Enter/);
+  // ⌃R 다음 → 이전 요청 검색칸 말풍선
+  assert.match(src('src/components/AiChat.jsx'), /aria-label=\{t\('ai\.chat\.histSearch'\)\} title=\{t\('ai\.chat\.histNextTip'\)\}/);
+  assert.match(ko.ai.chat.histNextTip, /⌃R/);
+  assert.match(en.ai.chat.histNextTip, /⌃R/);
+  // 구슬 경주 1·2·4·Space → 빠르기 고르기 말풍선
+  assert.match(src('src/components/MarbleWindow.jsx'), /<SpeedPicker value=\{play\.speed\} onChange=\{\(n\) => play\.setSpeed\(n\)\} title=\{t\('games\.winUi\.speedKeysTip'\)\} \/>/);
+  assert.match(src('src/components/GameSpeed.jsx'), /aria-label=\{t\('games\.speed\.label'\)\} title=\{title\}>/);
+  for (const d of [ko, en]) assert.match(d.games.winUi.speedKeysTip, /1.*2.*4.*Space/);
+});

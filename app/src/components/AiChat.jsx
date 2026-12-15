@@ -1775,14 +1775,13 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                   </React.Fragment>
                 ))}
                 {aiItems === null && <div className="menu-label">{t('ai.chat.commandsChecking', { name: aiLabelOf(ai) })}</div>}
-                <div className="mention-foot">{t('ai.chat.commandsFoot')}</div>
               </div>
             )}
             {histSearch && (
               <div className="mention-list slash-list ai-history" role="dialog" aria-label={t('ai.chat.histSearch')}>
                 <div className="hist-search">
                   <Icon.Search size={14} />
-                  <input autoFocus value={histSearch.query} placeholder={t('ai.chat.histSearch')} aria-label={t('ai.chat.histSearch')}
+                  <input autoFocus value={histSearch.query} placeholder={t('ai.chat.histSearch')} aria-label={t('ai.chat.histSearch')} title={t('ai.chat.histNextTip')}
                     onChange={(e) => setHistSearch({ query: e.target.value, pick: 0 })}
                     onBlur={() => setTimeout(() => setHistSearch(null), 120)}
                     onKeyDown={(e) => {
@@ -1805,7 +1804,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                   ))}
                 </div>
                 {!found.length && <div className="menu-label">{t(histSearch.query ? 'ai.chat.histNoMatch' : 'ai.chat.histNone')}</div>}
-                <div className="mention-foot">{t('ai.chat.histFoot')}</div>
               </div>
             )}
             {mentionOpen && (
@@ -1821,7 +1819,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 ))}
                 {mentionItems === null && <div className="menu-label">{t('ai.chat.filesSearching')}</div>}
                 {mentionItems !== null && !mentionShown.length && <div className="menu-label">{t(mention.query ? 'ai.chat.filesNoMatch' : 'ai.chat.filesNone')}</div>}
-                <div className="mention-foot">{t('ai.chat.filesFoot')}</div>
               </div>
             )}
             {quotes.length > 0 && (

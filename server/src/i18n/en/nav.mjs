@@ -183,10 +183,6 @@ export default {
     },
     exRoom: 'Summarize only what was decided in ‘{name}’',
     askAi: 'Ask AI',
-    run: 'Run',
-    openDm: 'Open direct message',
-    openChannel: 'Open channel',
-    viewInThread: 'View in thread',
     goToMessage: 'Go to message',
     group: {
       channel: 'Channels',
@@ -249,7 +245,6 @@ export default {
     recheck: 'Check replies again',
     actions: 'Things you can do',
     count: (p, h) => h.plural(p.n, { one: '# message', other: '# messages' }),
-    move: 'Move',
   },
   app: {
     heldNote: 'Sign in again to restore what you were writing.',

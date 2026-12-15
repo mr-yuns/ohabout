@@ -966,7 +966,6 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                 <span className="slash-alias">{c.names.slice(1).map((n) => `/${n}`).join(' ')}</span>
               </button>
             ))}
-            <div className="mention-foot">{t('composer.footSelect')}</div>
           </div>
         )}
         {mentionOpen && !slashOpen && (
@@ -978,7 +977,6 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                 <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} dm={dm} />}</span>
               </button>
             ))}
-            <div className="mention-foot">{threadMode ? t('composer.footMention') : t('composer.footMentionAsk')}</div>
           </div>
         )}
         {asking && (

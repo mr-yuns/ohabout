@@ -114,7 +114,6 @@ export default function SessionSwitcher({ tabs, active, anchor, lastRefresh, onC
     {!hits.length && <div className="palette-empty" role="status">{loading ? <LoadingText text={t('settings.switcher.loading')} /> : query.trim() ? t('settings.switcher.noMatch', { query: query.trim() }) : t('settings.switcher.none')}</div>}
     {error && <div className="palette-more warn" role="status">{error} <button className="link-btn" onClick={() => setAttempt(n => n + 1)}>{t('common.retry')}</button></div>}
     <div className="palette-foot switch-foot">
-      <span><kbd>↑</kbd><kbd>↓</kbd> {t('settings.switcher.move')}</span><span><kbd>Enter</kbd> {t('settings.switcher.open')}</span>
       <button type="button" disabled={!canSplit} onClick={() => onChoose(hits[selected], 'right')}><kbd>⌘Enter</kbd> {t('settings.switcher.openRight')}</button>
       <button type="button" disabled={!canSplit} onClick={() => onChoose(hits[selected], 'bottom')}><kbd>⌘⇧Enter</kbd> {t('settings.switcher.openBelow')}</button>
     </div>

@@ -39,7 +39,6 @@ const ACTIONS = [
 ];
 // 채널이 하나도 없을 때(처음 쓰는 사람, U-024) 입력 전 '할 수 있는 일': 없는 채널 이름이 든 예시 대신 처음 할 일 셋
 const FIRST_ACTIONS = ['newRoom', 'connectAgent', 'settings'];
-const actionOf = (it, t) => (it.type === 'ask' ? t('nav.search.askAi') : it.type === 'act' ? t('nav.search.run') : it.type === 'room' ? (it.r.dm ? t('nav.search.openDm') : t('nav.search.openChannel')) : it.m.threadId ? t('nav.search.viewInThread') : t('nav.search.goToMessage'));
 
 function highlight(text, q) {
   const match = findQueryMatch(text, q);
@@ -328,12 +327,10 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
             );
           })}
         </div>
-        {/* 아래 동작 줄: 왼쪽은 ohabout 표시, 오른쪽은 지금 고른 줄에서 ↵ 를 누르면 일어나는 일 */}
+        {/* 아래 줄: ohabout 표시와 결과 수만(키보드 안내 글은 두지 않음, r7 소유자 결정) */}
         <div className="palette-foot">
           <span className="palette-brand"><i className="palette-mark" aria-hidden="true" />{BRAND_NAME}</span>
           {text && hits.length > 0 && <span className="palette-count">{t('nav.search.count', { n: hits.length })}</span>}
-          <span><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.search.move')}</span>
-          {items[pick] && !picking && <><i className="palette-sep" aria-hidden="true" /><span className="palette-act"><b>{actionOf(items[pick], t)}</b><Kbd keys="↵" /></span></>}
         </div>
       </div>
     </div>

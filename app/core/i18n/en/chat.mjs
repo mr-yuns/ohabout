@@ -37,7 +37,6 @@ export default {
     none: '0',
   },
   mention: {
-    foot: 'Enter to mention · Esc to close',
     offline: 'Reconnect before calling a bot.',
     allRole: 'Everyone in this channel',
   },
