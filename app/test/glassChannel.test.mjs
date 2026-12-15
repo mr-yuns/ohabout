@@ -18,27 +18,25 @@ test('승인 띠: 지금 방의 요청과 방이 없는 요청만, 다른 방 �
   assert.match(app, /onClick=\{\(\) => viewRequest\(hereApprovals\[0\]\)\}/);
 });
 
-test('공지 줄은 기본으로 머리 칩으로 접히고 칩을 누르면 펼쳐짐, 새 공지는 칩에 회색 점', () => {
+test('r3: 공지는 머리 칩 없이 공지 줄 하나(공지가 있으면 늘 보임), 미리보기 칸에도 공지 칩 없음', () => {
   const room = read('components/Room.jsx');
-  assert.match(room, /const \[noticeOpen, setNoticeOpen\] = useState\(false\);/);
+  assert.match(room, /const showBar = notices\.length > 0;/);
+  assert.doesNotMatch(room, /noticeChip|notice-chip|noticeOpen|foldNotice|onShowNotice|NewDot/);
   const preview = read('components/ChatPreview.jsx');
-  assert.match(preview, /noticeChipFor\(noticeList\(snap\.pins\), loadFolded\(prefScope\)\)/);
-  assert.match(preview, /noticeChip=\{noticeChip\}/);
-  assert.match(room, /const showBar = notices\.length > 0 && noticeOpen;/);
-  assert.match(room, /const showNotice = \(\) => setNoticeOpen\(true\);/);
-  assert.match(room, /noticeChip=\{noticeChipFor\(notices, foldedId, noticeOpen\)\}/);
-  assert.match(room, /className="head-chip notice-chip"[^>]*onClick=\{onShowNotice\}>/);
-  assert.match(room, /\{noticeChip\.unseen && <NewDot \/>\}/);
-  // [공지 숨기기]는 접은 기록을 남기고 줄을 닫음
-  assert.match(room, /const foldNotice = \(\) => \{ const id = notices\[0\]\?\.messageId \?\? null; saveFolded\(prefScope, id\); setFoldedId\(id\); setNoticeOpen\(false\); \};/);
+  assert.doesNotMatch(preview, /noticeChip|loadFolded|prefScope/);
+  assert.doesNotMatch(read('shell.css'), /\.notice-chip|\.head-chip/);
 });
 
-test('진행 줄은 바로 가기 단추·확인할 것이 없을 때만 머리 칩으로 접히고, 칩을 누르면 진행 현황', () => {
+test('r3: 진행 단계 칩과 할 일 칩을 하나로("④ 구현 · 3/5"): 진행 줄이 접혀 있을 때만 상태 점·할 일 수가 칩에 붙어요', () => {
   const room = read('components/Room.jsx');
   assert.match(room, /const flowFolded = !!flowLine && !flowLine\.cta && !flowLine\.cta2 && !\(flowLine\.checks > 0\);/);
   assert.match(room, /\{flowLine && !flowFolded && <FlowBar /);
-  assert.match(room, /flowChip=\{flowFolded \? \{ line: flowLine, open: !!flowOpen, onToggle: onFlowToggle \} : null\}/);
-  assert.match(room, /className=\{`head-chip flow-chip\$\{flowChip\.open \? ' on' : ''\}`\} aria-expanded=\{flowChip\.open\}/);
-  const css = read('shell.css');
-  assert.match(css, /\.head-chip \{ flex: none; display: inline-flex;/);
+  assert.match(room, /flowLine=\{flowFolded \? flowLine : null\}/);
+  const header = room.slice(room.indexOf('export function RoomHeader('), room.indexOf('// 머리 줄 제목 아래 한 줄'));
+  assert.match(header, /<span className="stage-n">\{stage\.n\}<\/span>\{fit\.stageLabel && <span className="stage-label">/);
+  assert.match(header, /\{fit\.count && flowLine\?\.counts\?\.total > 0 && <span className="stage-count">\{`\$\{flowLine\.counts\.done\}\/\$\{flowLine\.counts\.total\}`\}<\/span>\}/);
+  assert.doesNotMatch(header, /flow-chip|flowChip/);
+  // 누르면 메뉴 맨 위 [진행 단계 보기](옆 칸 진행 단계), 단계 바꾸기는 그 메뉴 그대로
+  assert.match(header, /<MenuItem icon=\{<Icon\.Layers size=\{16\} \/>\} onClick=\{\(\) => \{ setStageMenu\(null\); onFlowOpen\(\); \}\}>\{t\('chat\.room\.viewStages'\)\}/);
+  assert.match(read('styles.css'), /\.stage-chip \.stage-count \{/);
 });

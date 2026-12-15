@@ -224,18 +224,15 @@ export function readOpen(saved, legacyPanel, name) {
 export const readSide = (saved) => (saved === 'left' ? 'left' : 'right');
 
 /**
- * 방 머리글(제목·단계 칩·참여자·도구)이 좁을 때 무엇을 줄일지(화면 없이 시험할 수 있는 순수 함수).
+ * 방 머리글(제목·진행 칩·도구)이 좁을 때 무엇을 줄일지(화면 없이 시험할 수 있는 순수 함수).
  * 제목이 "…"만 남지 않도록 제목 말고 덜 급한 것부터 줄입니다. 너비를 모르면(null) 모두 보입니다.
- *   spaceTag: 공간 이름 꼬리표, stageLabel: 단계 칩의 이름 글자(좁으면 번호만), people: 참여자 얼굴 묶음(방 정보 단추로 볼 수 있음),
- *   chips: 진행·공지 칩의 모양 — 'full'('● 할 일 3/5'·'📣 공지') → 'short'('3/5'·'📣') → 'fold'(머리 ⋯ 의 '이 화면' 묶음으로, U-029)
+ *   spaceTag: 공간 이름 꼬리표, stageLabel: 진행 칩의 단계 이름(좁으면 번호만), count: 진행 칩의 할 일 수('3/5', 아주 좁으면 뺌)
  */
 export function headerFit(width) {
   // 아주 좁으면(두 책상을 나란히 놓고 채팅 쪽을 좁힘·분할 칸) 대화에서 찾기와 이름 바꾸기 ✎ 도 '더 보기' 메뉴로 접어요(제목·도구가 겹치지 않게).
   // botName: 내 봇 칩의 글자. 'full' 은 "내 봇 · Claude"(자리가 모자라면 끝의 플랫폼 이름이 말줄임으로 줄어요), 'icon' 은 아이콘과 ▾만.
   //   '내 봇'은 늘 남겨 누구 봇인지 보이게 하고(U-029, 점검 F-11: 'Claude'만 남아 누구 봇인지 사라졌음), 아이콘만 남기는 것은 분할 칸처럼 가장 좁은 머리글(340 아래)뿐이에요.
   //   칩의 aria-label 은 늘 "내 봇 · 이름" 전체예요.
-  // chips: 칩이 잘려 '할'·'📣 공'만 남지 않게(점검 F-11) 700 아래에서는 짧은 꼴, 420 아래에서는 머리 ⋯ 메뉴로 접어요.
-  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, chips: 'full', people: true, search: true, rename: true, botName: 'full' };
-  // people: 얼굴 묶음(약 110px)과 단계 이름은 700 아래에서 접어요. 분할 칸(머리글 약 520~560)에서 얼굴이 남아 제목이 한 글자만 보였어요(2026-12-09).
-  return { spaceTag: width >= 560, stageLabel: width >= 700, chips: width >= 700 ? 'full' : width >= 420 ? 'short' : 'fold', people: width >= 700, search: width >= 330, rename: width >= 300, botName: width >= 340 ? 'full' : 'icon' };
+  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, count: true, search: true, rename: true, botName: 'full' };
+  return { spaceTag: width >= 560, stageLabel: width >= 700, count: width >= 420, search: width >= 330, rename: width >= 300, botName: width >= 340 ? 'full' : 'icon' };
 }

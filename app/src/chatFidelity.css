@@ -53,8 +53,6 @@
 /* 머리의 상태 표시(☆ 즐겨찾기한 채널 · 🔕 알림 꺼짐 · 공개 범위)는 누르는 단추가 아니에요(U-029): 손가락 커서·눌림 모양 없이, 별은 채운 모양 */
 .room-nrow .head-meta { cursor: default; }
 .room-nrow .head-meta.fav svg { color: var(--warn-ink); fill: currentColor; }
-/* 진행·공지 칩은 잘리지 않아요: 좁으면 짧은 꼴('3/5'·'📣'), 더 좁으면 ⋯ 메뉴로(lib/layout.js headerFit chips) */
-.room-nrow > .head-chip { flex: none; min-width: auto; overflow: visible; }
 
 /* ---------- 메시지 ---------- */
 .thread-inner { max-width: none; margin: 0; padding: 12px 16px 16px; }

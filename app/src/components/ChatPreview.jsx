@@ -2,7 +2,6 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canArchiveRoom } from '../lib/roomExit.js';
 import Message from './Message.jsx';
 import { RoomHeader, viewportAnchor } from './Room.jsx';
-import { noticeChipFor, loadFolded, noticeList } from '../lib/notice.js';
 import { EmptyState } from '../ui.jsx';
 import { dayLabel, dupNameSet } from '../lib/format.js';
 import { buildItems, emptyRoomText, firstWindow, quotable, replyTargetId } from '../lib/roomItems.js';
@@ -19,8 +18,8 @@ const EMPTY = [];
 // 스크롤만 됩니다. 보던 자리는 실제 대화와 같은 기록(views)에 남겨, 이 칸을 누르면 같은 자리에서 이어집니다.
 // 머리 줄의 내 AI·대화 정보 단추는 이 칸의 옆 칸을 열고 닫습니다(누르는 동안 칸을 포커스로 바꾸지 않음: data-pane-keep, ChatDesk.jsx).
 // info: 방 목록의 이 방 한 줄(즐겨찾기·알림 끄기 표시), online: 접속 중인 사람(다이렉트 메시지 부제). 머리 줄은 실제 대화와 같은 부품(RoomHeader).
-// spaceName·prefScope: 실제 대화와 같은 워크스페이스 표시·접은 공지(머리 줄의 '공지 보기' 단추 자리)를 쓰려고 받아요.
-export default function ChatPreview({ snap, user, views, linkPreview, title, info = null, online = null, spaceName = '', prefScope = '', aiOn = false, infoOn = false, onPanel }) {
+// spaceName: 실제 대화와 같은 워크스페이스 표시를 쓰려고 받아요.
+export default function ChatPreview({ snap, user, views, linkPreview, title, info = null, online = null, spaceName = '', aiOn = false, infoOn = false, onPanel }) {
   const { t } = useT();
   const { room, members, messages, me } = snap;
   const canPost = !!me && !room.archived && !room.dmUnavailable; // Room.jsx 와 같은 조건
@@ -41,7 +40,6 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
     onDm: null, onOpenSource: NONE, onEdit: NONE, onDelete: NONE, onDecide: NONE, onRedraft: NONE, onRetry: NONE, onDiscard: NONE, onTicket: null,
   }), [user, members, names, dupNames, room.id, room.dm, linkPreview, openedAt, byId]);
   const lastId = messages[messages.length - 1]?.id;
-  const noticeChip = useMemo(() => noticeChipFor(noticeList(snap.pins), loadFolded(prefScope)), [snap.pins, prefScope]);
 
   // 처음 보일 때: 실제 대화에서 위로 올려 읽던 중이면 그 글을 같은 높이에, 아니면 맨 아래를 보입니다.
   useLayoutEffect(() => {
@@ -87,7 +85,7 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
       <RoomHeader preview spaceName={spaceName} snap={snap} user={user} online={online} scrolled={false} aiOn={aiOn} infoOn={infoOn} aiDot={false}
         info={info || { id: room.id, joined: !!me, archived: room.archived, dm: room.dm, createdBy: room.createdBy, unread: 0, ...(snap.prefs || {}) }}
         onPanel={() => onPanel?.()} onRoomAction={NONE} onStage={NONE} onFlowOpen={NONE} onGuideOpen={NONE} onShowBookmarks={NONE}
-        onSearch={me ? NONE : undefined} noticeChip={noticeChip} onShowNotice={NONE} onToast={NONE} />
+        onSearch={me ? NONE : undefined} onToast={NONE} />
       <div className="thread" ref={thread} onScroll={onScroll} onWheel={markUser} onKeyDown={markUser} onTouchStart={markUser}>
         <div className="thread-inner">
           {items.length === 0 && !snap.hasMore && <EmptyState title={emptyRoomText({ me }).title} />}

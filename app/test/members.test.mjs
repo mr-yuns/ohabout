@@ -101,10 +101,9 @@ test('프로필 창 저장소: 어디서든 열고 닫음(사람 번호가 없�
   assert.equal(profileTarget(), null);
 });
 
-test('화면: 아바타 묶음은 정보 칸 구성원을 열고(좁으면 ⋯ 메뉴의 "구성원", U-030), 같은 프로필 창을 메시지·안내 줄·방 정보·접속 목록·@이름에서 엶', () => {
+test('화면: 구성원은 옆 칸 정보의 구성원 한 곳(머리 얼굴 묶음 없음, r3), 같은 프로필 창을 메시지·안내 줄·방 정보·접속 목록·@이름에서 엶', () => {
   const room = read('components/Room.jsx');
-  assert.match(room, /className="avatar-stack" aria-label=[^\n]*onClick=\{\(\) => onRoomAction\(room\.id, 'members'\)\}/);
-  assert.match(room, /!fit\.people && !room\.dm && \{ label: '구성원', icon: <Icon\.People size=\{16\} \/>, run: \(\) => onRoomAction\(room\.id, 'members'\) \}/);
+  assert.doesNotMatch(room, /avatar-stack|fit\.people/);
   assert.doesNotMatch(room, /MembersMenu/, '머리에 구성원 팝업을 따로 두지 않음');
   assert.equal(fs.existsSync(new URL('../src/components/Members.jsx', import.meta.url)), false);
   // 사람 초대는 방 동작 목록과 정보 칸 구성원 끝 한 줄(같은 이름)

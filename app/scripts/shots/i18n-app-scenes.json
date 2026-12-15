@@ -553,7 +553,13 @@
 "wait": 900
 },
 {
-"clickCss": ".avatar-stack"
+"clickCss": ".side-pane-btn"
+},
+{
+"wait": 500
+},
+{
+"eval": "document.querySelectorAll('.compact-pane-switch [role=tab]')[1]?.click()"
 },
 {
 "wait": 900
@@ -1102,7 +1108,13 @@
 "wait": 900
 },
 {
-"clickCss": ".avatar-stack"
+"clickCss": ".side-pane-btn"
+},
+{
+"wait": 500
+},
+{
+"eval": "document.querySelectorAll('.compact-pane-switch [role=tab]')[1]?.click()"
 },
 {
 "wait": 900
