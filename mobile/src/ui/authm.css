@@ -134,7 +134,7 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 /* 연결 끊김: 까닭 목록(Mac .au-why) + 시도 횟수 한 줄(Mac .au-tries) */
 .m-why { list-style: none; margin: 8px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; text-align: left; }
 .m-why li { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); } .m-why li:first-child { border-top: 0; }
-.m-why li > svg.i { color: var(--muted); margin-top: 2px; } .m-why li.hl { background: var(--warn-bg); } .m-why li.hl > svg.i { color: var(--warn-ink); }
+.m-why li > svg.i { color: var(--muted); margin-top: 2px; }
 .m-center .m-why b { display: block; font-size: var(--fs-base); font-weight: 600; letter-spacing: 0; } .m-why small { display: block; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .m-center p.m-tries { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--sub); font-size: var(--fs-md); font-variant-numeric: tabular-nums; } .m-tries svg.i { color: var(--muted); }
 /* 확인 시트 안의 경고 줄 + 알고 진행할게요 체크(Mac .au-warn · .au-ack) */

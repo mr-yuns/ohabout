@@ -154,3 +154,14 @@ test('세션 전환 창: 영어로는 한글 없음', () => {
   noHangul(strip(en), 'session switcher en');
   assert.match(draw('ko', m.SessionSwitcher, props), /[가-힣]/);
 });
+
+test('서버에 닿지 않을 때: 회사 VPN 없이 인터넷 연결·서버 점검 두 까닭, 그림은 이 Mac — 서버(소유자 결정)', () => {
+  for (const locale of ['ko', 'en']) {
+    const html = draw(locale, m.ConnectScreen, { serverUrl: 'https://example.test', tries: 4, onRetry() {}, onOtherAccount() {} });
+    assert.doesNotMatch(html, /VPN/i, locale);
+    assert.equal((html.match(/<li>/g) || []).length, 2, `${locale}: 까닭 둘`);
+    assert.equal((html.match(/class="au-nn"/g) || []).length, 2, `${locale}: 그림의 칸 둘(이 Mac · 서버)`);
+    assert.doesNotMatch(html, /au-nn mid|class="hl"/);
+  }
+  assert.match(draw('ko', m.ConnectScreen, { serverUrl: 'https://example.test', tries: 1, onRetry() {}, onOtherAccount() {} }), /네트워크 연결을 확인해 주세요\./);
+});

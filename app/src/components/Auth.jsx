@@ -118,8 +118,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
     stage = (
       <>
         <div className={`au-net${off ? ' off' : ''}`}>
-          <div className="au-nn"><Ico n="laptop" s={20} /><b>{t('auth.brand.thisMac')}</b><small>{t('auth.brand.internet')}</small></div><i className="au-nl" />
-          <div className="au-nn mid"><Ico n="shield" s={20} /><b>{t('auth.brand.vpn')}</b><small>{off ? t('auth.brand.checkIt') : t('auth.brand.passing')}</small></div><i className="au-nl two"><em><Ico n="x" s={11} /></em></i>
+          <div className="au-nn"><Ico n="laptop" s={20} /><b>{t('auth.brand.thisMac')}</b><small>{t('auth.brand.internet')}</small></div><i className="au-nl"><em><Ico n="x" s={11} /></em></i>
           <div className="au-nn"><Ico n="server" s={20} /><b>{t('auth.brand.server')}</b><small>{host}</small></div>
         </div>
         <div className="au-mc au-netcard" style={{ '--k': 1 }}><Ico n="lock" s={14} /><span>{t('auth.brand.netCard')}</span></div>
@@ -780,7 +779,6 @@ export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount })
           <Head title={t('auth.connect.offTitle')} sub={t('auth.connect.offSub')} />
           <ul className="au-why">
             <li><Ico n="wifi" s={16} /><div><b>{t('auth.connect.net')}</b><small>{t('auth.connect.netSub')}</small></div></li>
-            <li className="hl"><Ico n="shield" s={16} /><div><b>{t('auth.brand.vpn')}</b><small>{t('auth.connect.vpnSub')}</small></div></li>
             <li><Ico n="server" s={16} /><div><b>{t('auth.connect.maint')}</b><small>{t('auth.connect.maintSub', { host })}<br />{t('auth.connect.askAdmin')}</small></div></li>
           </ul>
           <div className="au-tries"><Ico n="clock" s={13} /><span className="au-trytxt">{t('auth.connect.tries', { n: tries, time: clockSec })}</span></div>

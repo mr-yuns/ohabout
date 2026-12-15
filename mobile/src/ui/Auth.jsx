@@ -189,7 +189,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
 }
 
 // 저장된 로그인이 있는데 서버에 닿지 않을 때(Mac ConnectScreen 과 같은 흐름): 처음 세 번은 "연결하는 중" + 몇 번째인지,
-// 그 뒤로는 까닭 목록(인터넷 · VPN · 서버 점검)과 시도 횟수·마지막 시각. [지금 다시 시도] 주 단추, [로그아웃]은 이 폰의 사본을 지우므로 한 번 묻습니다.
+// 그 뒤로는 까닭 목록(인터넷 연결 · 서버 점검)과 시도 횟수·마지막 시각. [지금 다시 시도] 주 단추, [로그아웃]은 이 폰의 사본을 지우므로 한 번 묻습니다.
 export function Offline({ room, tries = 1, onRetry, onLogout, onError }) {
   const { t } = useT();
   const [askOut, setAskOut] = useState(false);
@@ -209,7 +209,6 @@ export function Offline({ room, tries = 1, onRetry, onLogout, onError }) {
         {off ? (
           <ul className="m-why">
             <li><Ico n="wifi" s={16} /><div><b>{t('auth.connect.net')}</b><small>{t('mobile.auth.netSub')}</small></div></li>
-            <li className="hl"><Ico n="shield" s={16} /><div><b>{t('auth.brand.vpn')}</b><small>{t('auth.connect.vpnSub')}</small></div></li>
             <li><Ico n="server" s={16} /><div><b>{t('auth.connect.maint')}</b><small>{host ? t('auth.connect.maintSub', { host }) : null} {t('auth.connect.askAdmin')}</small></div></li>
           </ul>
         ) : null}
