@@ -27,3 +27,14 @@ test('서비스 봇 화면은 봇 하나만 보여요(탭 줄·나란히 보기 
   // 예전 배치 값은 로그아웃할 때 계속 지워요
   assert.match(read('src/lib/draftKey.js'), /k\.startsWith\('svcDesk:'\)/);
 });
+
+test('확인 수는 막대·목록 줄·홈 탭 배지에만: 봇 머리 "확인 필요" 칩·홈 탭 묶음 숫자·"답할 때까지 남아요" 없음', () => {
+  const bots = read('src/components/ServiceBots.jsx');
+  const head = bots.slice(bots.indexOf('function DetailHead('), bots.indexOf('async function moveHere('));
+  assert.doesNotMatch(head, /status\.key === 'asks'|nav\.rail\.needsReview/);
+  assert.match(bots, /tb\.id === 'home' && asks > 0 && <span className="svc-tab-badge">/);
+  const home = read('src/components/ServiceBotHome.jsx');
+  assert.match(home, /<Section title=\{t\('bots\.group\.asks'\)\} tone="warn">/);
+  assert.doesNotMatch(home, /askAside/);
+  for (const l of ['ko', 'en']) assert.equal(createI18n(l).has('bots.homeTab.askAside'), false);
+});

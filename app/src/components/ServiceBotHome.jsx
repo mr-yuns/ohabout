@@ -131,7 +131,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
         </div>
       )}
       {askCount > 0 && (
-        <Section title={t('bots.group.asks')} count={askCount} tone="warn" aside={t('bots.homeTab.askAside')}>
+        <Section title={t('bots.group.asks')} tone="warn">
           <div className="svc-card warn">
             {asks.map((a) => (
               <div key={a.id} className="svc-ask">

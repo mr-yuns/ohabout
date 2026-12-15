@@ -836,7 +836,6 @@ export default {
   homeTab: {
     emptyHint: 'Nothing to do yet. In chat, try something like "Summarize what changed yesterday, weekdays at 9".',
     openChat: 'Open chat',
-    askAside: 'Stays until you answer',
     deny: 'Decline',
     allow: 'Approve',
     expiredTitle: "The owner's Mac was off, so it couldn't run",

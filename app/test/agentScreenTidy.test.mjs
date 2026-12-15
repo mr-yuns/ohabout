@@ -168,7 +168,7 @@ test('서비스 봇 기다림 까닭·0초·묶음 이름·항상 승인 아이�
   assert.equal(tookShown(300), '');
   const home = src('src/components/ServiceBotHome.jsx');
   assert.match(home, /<small>\{svcWaitText\(\{ queued, until: /);
-  assert.match(home, /<Section title="서비스 봇 확인" count=\{askCount\}/);
+  assert.match(home, /<Section title="서비스 봇 확인" tone="warn">/);
   assert.match(src('src/components/ServiceBotChat.jsx'), /bot\.thisMac === false \? svcWaitText\(\) :/);
   assert.match(src('src/components/ServiceBotParts.jsx'), /<MenuItem icon=\{<Icon\.Shield size=\{14\} \/>\} hint=/);
 });

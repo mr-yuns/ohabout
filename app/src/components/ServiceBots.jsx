@@ -190,8 +190,7 @@ function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
       <div className="svc-hd-text">
         <div className="svc-hd-name">
           <b>{bot.name}</b>
-          {/* 머리 칩은 상태 하나만(소유자 결정 MX-P03): '서비스 봇' 칩은 이 화면 안이라 빼고, 핸들은 아래 부제 줄 맨 앞으로 */}
-          {status.key === 'asks' && <span className="svc-st warn"><Icon.Shield size={11} />{t('nav.rail.needsReview')}</span>}
+          {/* 머리 칩은 상태 하나만(소유자 결정 MX-P03). 확인할 수는 목록 줄·홈 탭 배지에만 보여요(r3 D6) */}
           {status.key === 'running' && <span className="svc-st acc"><i className="spin" aria-hidden="true" />{t('bots.head.working')}</span>}
           {paused && <span className="svc-st"><Icon.Pause size={11} />{t('bots.paused')}</span>}
         </div>

@@ -835,7 +835,6 @@ export default {
   homeTab: {
     emptyHint: '아직 할 일이 없어요. 대화에서 ‘평일 9시에 어제 바뀐 것 요약해 줘’처럼 말해 보세요.',
     openChat: '대화 열기',
-    askAside: '답할 때까지 남아요',
     deny: '거절',
     allow: '승인',
     expiredTitle: '주인 Mac이 꺼져 있어 실행하지 못했어요',
