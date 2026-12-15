@@ -4,6 +4,8 @@
 .modal { border: 1px solid var(--line-strong); border-radius: var(--r-card); box-shadow: var(--shadow-pop), inset 0 1px 0 var(--edge); }
 /* 창 머리·몸·바닥 여백은 styles.css 의 .modal-* 한 정의(MX-040). 여기는 겉면만: 바닥 줄은 옅은 바탕 띠 */
 .modal-foot { border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 60%, transparent); }
+/* 확인 창(.modal.confirm)은 잘라내기를 꺼 둬서(overflow: visible) 바닥 띠의 네모 모서리가 둥근 창 밖으로 비쳤어요: 띠도 창 모서리를 따라요 */
+.modal.confirm .modal-foot { border-radius: 0 0 calc(var(--r-card) - 1px) calc(var(--r-card) - 1px); }
 
 /* ---------- 위쪽 알림 줄: 본문 폭을 채우는 한 모양, 상태는 색으로 ---------- */
 .approval-strip { align-self: stretch; max-width: none; margin: 58px 12px 6px; height: auto; min-height: 38px; padding: 4px 6px 4px 12px; gap: 10px; border-radius: var(--r-ctl); background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); }
