@@ -176,8 +176,9 @@ test('라디오 묶음: Seg·MiniSeg 가 공통 처리를 쓰고, 직접 만든 
   assert.match(home, /checked=\{r\.id === ai\} radio disabled=\{!r\.ok\}/);
   assert.match(home, /<div className="menu-label">터미널로 열기<\/div>/);
   assert.ok(!/role="radiogroup"/.test(home));
-  assert.match(chat, /<MiniSeg label=\{OPTION_LABEL\[key\]\} value=\{opts\[key\]\} onChange=\{\(v\) => change\(key, v\)\}/);
-  assert.ok(!/role="radiogroup"/.test(chat));
+  const panel = src('src/components/AiOptionsPanel.jsx'); // 모델·추론 강도 창(입력칸·내 봇 창이 함께 씀)
+  assert.match(panel, /<MiniSeg label=\{OPTION_LABEL\[key\]\} value=\{opts\[key\]\} onChange=\{\(v\) => change\(key, v\)\}/);
+  assert.ok(!/role="radiogroup"/.test(chat) && !/role="radiogroup"/.test(panel));
   // 아바타 색·진행 방식 카드는 모양이 달라 같은 처리만 넣음
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /<span className="tone-picks" role="radiogroup" aria-label="아바타 색" onKeyDown=\{radioKeys\}>/);

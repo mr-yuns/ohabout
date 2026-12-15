@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Confirm, Icon, Menu, MenuItem } from '../ui.jsx';
 import AgentIcon from './AgentIcon.jsx';
-import { EffortBar, modelDefaultEffort } from './AiChat.jsx';
+import { EffortBar, modelDefaultEffort } from './AiOptionsPanel.jsx';
 import { useChatPlatforms } from './ServiceBotParts.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { aiLabelOf } from '../lib/format.js';

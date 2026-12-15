@@ -10,9 +10,9 @@ import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { createPortal } from 'react-dom';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, StepRange, Tip, Toggle, escOpen } from '../ui.jsx';
+import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
-import { MiniSeg } from './MiniSeg.jsx';
+import AiOptionsPanel, { effortOf } from './AiOptionsPanel.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
 import { roomKind, roomWord, shareLabel } from '../../core/roomTerms.mjs';
 import { gameName } from '../lib/gameNames.js';
@@ -41,8 +41,8 @@ import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
 import { LimitGroup, LimitList, UsageHead, UsageMeter } from './AgentLimits.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
-import { effortAt, effortIndex, effortNowText, effortUnknown } from '../lib/effort.js';
-import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
+import { effortNowText } from '../lib/effort.js';
+import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
@@ -398,8 +398,6 @@ export function UndoButton({ e, api, working, onToast }) {
   );
 }
 
-// 세부 설정 항목 이름(고를 값이 기본값뿐인 항목은 보이지 않습니다)
-const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking', 'summary', 'verbosity']);
 
 // 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않으면 Claude·Codex 에 정해 둔 기본값을 씁니다.
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 창(Claude·Codex 앱의 사용량 화면 모양).
@@ -513,14 +511,11 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   }, [ai, busy]);
   useEffect(() => { if (reload) load(true); }, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
   const allModels = info?.models || [];
-  // ACP 는 에이전트가 준 차례 그대로(에이전트가 정한 우선순위), Claude·Codex 는 계열끼리 모으고 새 버전이 위
-  const models = useMemo(() => (acp ? allModels : sortModels(allModels.filter((m) => m.id !== 'default'))), [allModels, acp]);
   // 모델에 맞지 않는 값을 지울 때 쓰는 목록: ACP 는 열린 세션의 목록일 때만(마지막에 받은 목록은 지난 것이라 고른 값을 지우지 않음)
   const fitModels = acp && info?.state !== 'live' ? [] : allModels;
   const opts = info?.options || Object.fromEntries(((Object.hasOwn(AI_KEYS, ai) && AI_KEYS[ai]) || []).map((k) => [k, k === 'model' ? info?.model || '' : k === 'config' ? {} : '']));
   const extra = acp ? info?.settings || [] : [];
   const modeSettings = extra.filter((s) => s.category === 'mode');
-  const otherSettings = extra.filter((s) => s.category !== 'mode');
   const agentName = acp ? platformName(ai) : aiLabelOf(ai);
   // ACP 설정 하나의 보이는 값: 고른 값, 없으면 열린 세션의 지금 값(모르면 '')
   const cfgValue = (s) => opts.config?.[s.id] || (info?.state === 'live' ? s.current || '' : '');
@@ -539,7 +534,6 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   // 메인이 연결·앱을 켤 때 목록을 미리 받습니다. 받는 중·받음·못 받음 알림이 오면 다시 읽습니다.
   useEffect(() => (acp ? window.room.onAiAcpCatalog?.((m) => { if (m?.ai === ai) load(false); }) : undefined), [ai, acp]); // eslint-disable-line react-hooks/exhaustive-deps
   const choices = optionChoices(ai, allModels, opts.model);
-  const current = modelDefaultEffort(allModels, opts.model);
   const optsRef = useRef(opts);
   optsRef.current = opts;
   // 화면은 바로 바꾸고, 저장은 뒤에서 합니다(막대를 끄는 동안은 150ms 마다 한 번만). 나중에 바꾼 값이 먼저 보낸 저장의 응답에 덮이지 않게 마지막 요청의 응답만 씁니다.
@@ -626,71 +620,12 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       })}
     </>
   );
-  // ACP 모델 메뉴의 아래쪽: 모델 밖의 설정(생각 수준 등)과 목록 상태 안내
-  const acpMore = acp && (
-    <>
-      {otherSettings.map((s) => (
-        <div key={s.id} className="ai-opt-row">
-          <div className="menu-label" title={s.description || undefined}>{s.name}</div>
-          {s.options.length <= 4
-            ? <MiniSeg label={s.name} value={opts.config?.[s.id] || ''} onChange={(v) => setConfig(s.id, v)} options={[{ value: '', label: followLabel(agentName) }, ...s.options.map((o) => ({ value: o.value, label: o.name }))]} />
-            : (
-              <div className="menu-scroll ai-opt-list">
-                <MenuItem checked={!opts.config?.[s.id]} onClick={() => setConfig(s.id, '')}>{followLabel(agentName)}</MenuItem>
-                {s.options.map((o) => <MenuItem key={o.value} checked={opts.config?.[s.id] === o.value} title={o.description || undefined} onClick={() => setConfig(s.id, o.value)}>{o.name}</MenuItem>)}
-              </div>
-            )}
-        </div>
-      ))}
-      {info?.state === 'none' ? (
-        <div className="ai-acp-note">
-          {info.probe?.state === 'loading' || preparing
-            ? <p className="hint" role="status"><span className="ai-shimmer">{t('ai.chat.acpLoading', { name: agentName })}</span></p>
-            : <p className="hint">{info.probe?.state === 'failed' ? t('ai.chat.acpFailed', { name: agentName, error: info.probe.error || '' }) : t('ai.chat.acpNone', { name: agentName })} {t('ai.chat.acpMeanwhile', { name: agentName })}</p>}
-          {info.probe?.state !== 'loading' && <BusyButton className="btn sm" busy={preparing} busyText={t('ai.chat.receiving')} onClick={prepare}>{info.probe?.state === 'failed' ? t('ai.chat.receiveAgain') : t('ai.chat.receiveNow')}</BusyButton>}
-        </div>
-      ) : !allModels.length && !extra.length ? (
-        <p className="hint ai-acp-note">{t('ai.chat.acpNoChoices', { name: agentName })}</p>
-      ) : info?.state === 'saved' ? (
-        <p className="hint ai-acp-note">{t('ai.chat.acpSaved', { name: agentName })}</p>
-      ) : null}
-    </>
-  );
   const cfgOpen = cfgMenu && modeSettings.find((s) => s.id === cfgMenu.id);
   const menus = (
     <>
-      {menu && (
-        // 줄 모양(rows)은 메뉴 안의 줄이라 위로 열면 그 메뉴를 덮어요: 줄 오른쪽 옆에(자리가 없으면 왼쪽 옆, 그래도 없으면 아래·위로) 열어요.
-        <Menu anchor={menu} {...(rows ? { side: 'right', beside: true } : { up: true })} onClose={() => setMenu(null)} width={280} reflow={`${opts.model}|${Object.keys(choices).join()}`}>
-          <div className="mode-head"><span className="menu-label">{t('ai.chat.model')}</span></div>
-          <div className="menu-scroll ai-opt-models">
-            <MenuItem checked={!opts.model} onClick={() => { change('model', ''); setMenu(null); }}>{followLabel(agentName)}<span className="mi-sub">{t('ai.chat.defaultModel')}</span></MenuItem>
-            {models.map((m) => <MenuItem key={m.id} checked={opts.model === m.id} title={acp && m.description ? m.description : undefined} onClick={() => { change('model', m.id); setMenu(null); }}>{m.name}</MenuItem>)}
-          </div>
-          {acpMore}
-          {Object.entries(choices).map(([key, list]) => {
-            const steps = list.filter((c) => c.value !== '');
-            if (key === 'effort') return <EffortBar key={key} steps={steps} value={opts.effort} modelDefault={current} onChange={(v, drag) => change('effort', v, drag ? 150 : 0)} />;
-            // 고를 것이 하나뿐(기본값 아니면 그것)인 항목은 토글 한 줄
-            if (steps.length === 1) {
-              const on = opts[key] === steps[0].value;
-              const label = steps[0].label;
-              return (
-                <div key={key} className="ai-opt-row ai-opt-line">
-                  <span className="menu-label">{label}</span>
-                  <Toggle checked={on} onChange={(v) => change(key, v ? steps[0].value : '')} label={label} />
-                </div>
-              );
-            }
-            return (
-              <div key={key} className="ai-opt-row">
-                <div className="menu-label">{OPTION_LABEL[key]}</div>
-                <MiniSeg label={OPTION_LABEL[key]} value={opts[key]} onChange={(v) => change(key, v)} options={list.map((c) => ({ value: c.value, label: c.label }))} />
-              </div>
-            );
-          })}
-        </Menu>
-      )}
+      {/* 모델·추론 강도 칸(하나뿐, AiOptionsPanel.jsx): 입력칸의 모델 칩과 채널 봇 메뉴의 모델 줄이 같은 칸을 열어요.
+          줄 모양(rows)은 메뉴 안의 줄이라 위로 열면 그 메뉴를 덮어요: 줄 오른쪽 옆에(자리가 없으면 왼쪽 옆, 그래도 없으면 아래·위로) 열어요. */}
+      {menu && <AiOptionsPanel anchor={menu} beside={rows} ai={ai} info={info} opts={opts} change={change} setConfig={setConfig} agentName={agentName} preparing={preparing} onPrepare={prepare} onClose={() => setMenu(null)} />}
       {cfgOpen && (
         <Menu anchor={cfgMenu.anchor} up onClose={() => setCfgMenu(null)} width={300}>
           <div className="mode-head"><span className="menu-label">{cfgOpen.name}</span></div>
@@ -727,9 +662,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   // 내 봇 선택 창의 줄 모양: 메뉴의 다른 줄(MenuItem)과 같은 높이·아이콘 자리. 이름은 왼쪽, 지금 값은 오른쪽에 다 보여요.
   if (rows) {
     const parts = info ? optionsParts(ai, opts, allModels) : null;
-    const effortSteps = (choices.effort || []).filter((c) => c.value !== '');
+    const effort = effortOf(ai, info, opts);
     const modelValue = parts ? [parts.model, ...parts.extras].join(' · ') : t('ai.chat.modelCheckingShort');
-    const effortValue = effortNowText(effortSteps, opts.effort, current, t('ai.chat.default'));
+    const effortValue = effortNowText(effort.steps, effort.value, effort.modelDefault, t('ai.chat.default'));
     const row = (key, icon, label, value) => (
       <button key={key} type="button" role="menuitem" className="menu-item ai-meter-row" ref={key === 'model' ? modelBtn : undefined} aria-haspopup="menu" disabled={!info}
         aria-label={`${label}: ${value}`} onClick={(e) => setMenu(e.currentTarget)}>
@@ -739,7 +674,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     return (
       <div className="ai-meter-rows">
         {row('model', <Icon.Layers size={15} />, t('ai.chat.model'), modelValue)}
-        {info && effortSteps.length > 0 && row('effort', <Icon.Bulb size={15} />, OPTION_LABEL.effort, effortValue)}
+        {info && effort.steps.length > 0 && row('effort', <Icon.Bulb size={15} />, effort.label, effortValue)}
         {menus}
       </div>
     );
@@ -895,38 +830,6 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
       )}
     </div>
   );
-}
-
-// 추론 강도: 단계 눈금이 있는 막대. 기본값이면 흐리게 보이고 손잡이는 모델 기본 단계에 둡니다.
-// 그 단계를 모르면(Claude) 손잡이를 그리지 않습니다. 맨 앞에 놓이면 "낮음"을 고른 것처럼 보이기 때문입니다.
-export function EffortBar({ steps, value, modelDefault, onChange }) {
-  const { t } = useT();
-  const isDefault = !value;
-  const idx = effortIndex(steps, value, modelDefault);
-  const unknown = effortUnknown(steps, value, modelDefault);
-  return (
-    <div className="ai-opt-row">
-      <div className="effort-head">
-        <span className="menu-label">{OPTION_LABEL.effort}</span>
-        <span className="effort-now">{effortNowText(steps, value, modelDefault, t('ai.chat.default'))}</span>
-        <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>{t('ai.chat.toDefault')}</button>
-      </div>
-      {/* 손잡이와 채움이 새 단계로 미끄러져요(ui/slide.jsx 의 StepRange, Seg 와 같은 스프링) */}
-      <div className="effort-slider">
-        <StepRange value={idx} max={steps.length - 1} dim={isDefault} noThumb={unknown} aria-label={OPTION_LABEL.effort} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(i) => onChange(effortAt(steps, i), true)}
-          // 기본값일 때 손잡이가 놓인 자리(보이지 않는 맨 앞 포함)를 누르면 값이 바뀌지 않아 change 가 오지 않습니다. 누른 단계를 그대로 고릅니다.
-          onPointerUp={(e) => isDefault && onChange(effortAt(steps, e.currentTarget.value))} />
-        <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>
-        <div className="effort-ends"><span>{steps[0]?.label}</span><span>{steps[steps.length - 1]?.label}</span></div>
-      </div>
-    </div>
-  );
-}
-
-// Codex 는 모델마다 기본 추론 강도를 알려 줍니다(Claude 는 알려 주지 않음).
-export function modelDefaultEffort(models, id) {
-  const m = id ? models.find((x) => x.id === id) : models.find((x) => x.isDefault);
-  return m?.defaultEffort || '';
 }
 
 // 지난 기록 목록: 답 글이 쓰이는 동안(진행 묶음이 올 때마다)에는 이 목록을 통째로 건너뜁니다.
