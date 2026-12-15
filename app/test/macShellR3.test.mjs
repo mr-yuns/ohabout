@@ -28,3 +28,14 @@ test('찾기 창: 거르기 칩은 입력하거나 거르는 중일 때만, 보�
   // 줄 전체 고르기는 채널 초대와 같은 UserSearch onPick(RoomDialogs.jsx)
   assert.match(read('src/dialogs/RoomDialogs.jsx'), /<button type="button" className="user-pick" aria-pressed=\{picked === u\.id\} onClick=\{\(\) => onPick\(u\)\}>/);
 });
+
+test('채널·다이렉트 메시지 목록 머리: 밖에는 +와 ⋯ 하나, 둘러보기·정렬·모두 읽음은 ⋯ 안', () => {
+  const side = read('src/components/Sidebar.jsx');
+  const head = side.slice(side.indexOf('<ListHead '), side.indexOf('</ListHead>'));
+  assert.equal((head.match(/<IconButton /g) || []).length, 3, '홈 연필 · 채널 + · 다이렉트 메시지 +');
+  assert.match(head, /\{moreButton\}/);
+  const menu = side.slice(side.indexOf('<Menu anchor={moreMenu}'), side.indexOf('</Menu>', side.indexOf('<Menu anchor={moreMenu}')));
+  assert.match(menu, /list === 'channel' && onBrowse && <><MenuItem icon=\{<Icon\.Globe size=\{16\} \/>\}/);
+  assert.match(menu, /ROOM_SORTS\.map/);
+  assert.match(menu, /t\('nav\.sort\.readAll'\)/);
+});

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, Select } from '../ui.jsx';
+import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
@@ -257,13 +257,9 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const headTitle = list === 'home' ? spaceTitle : listTitle(t, list);
   const swapFrom = useListSwap(list, headTitle, t('nav.topBar.search'));
   const [newMenu, setNewMenu] = useState(null);
-  const sortButton = (
-    <Select value={sort} options={ROOM_SORTS} aria-label={t('nav.sort.label')} menuWidth={280} onChange={(v) => { writeRoomSort(v); setSort(v); }}
-      trigger={({ expanded, toggle }) => <IconButton label={t('nav.sort.label')} aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort2 size={15} /></IconButton>} />
-  );
-  // 목록 머리 ⋯(U-038): 보이는 범위 모두 읽음. 정렬 메뉴 아래에 붙어 있던 것을 옮겼어요(정렬은 정렬만).
+  // 목록 머리 ⋯ 하나(3차 점검): 채널 둘러보기·정렬(최근순·이름순)·보이는 범위 모두 읽음. 머리 밖에는 새로 만들기(+)와 칸 접기만 둡니다.
   const [moreMenu, setMoreMenu] = useState(null);
-  const moreButton = onReadAll && <IconButton label={t('chat.desk.listMore')} aria-haspopup="menu" aria-expanded={!!moreMenu} active={!!moreMenu} onClick={(e) => setMoreMenu(moreMenu ? null : e.currentTarget)}><Icon.More size={15} /></IconButton>;
+  const moreButton = <IconButton label={t('chat.desk.listMore')} aria-haspopup="menu" aria-expanded={!!moreMenu} active={!!moreMenu} onClick={(e) => setMoreMenu(moreMenu ? null : e.currentTarget)}><Icon.More size={15} /></IconButton>;
   const skeleton = <div className="side-skeleton" role="status" aria-label={t('nav.list.loading')}>{[0, 1, 2, 3].map((i) => <span key={i} className="side-skeleton-row" style={{ '--sk-i': i }}><i className="sk" /><b className="sk" /></span>)}</div>;
   // 처음 목록을 못 불러옴: 여기는 중립 빈 줄만, 까닭과 ↻ 는 앱 맨 위 안내 띠(App.jsx useScreenFail).
   const failed = <div className="side-empty side-first">{t('misc.notice.notLoaded')}</div>;
@@ -382,21 +378,21 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
     // motion: 여닫기 움직임 단계(lib/listMotion.js). 닫는 동안(data-list="closed")에는 누를 수 없고 읽기 프로그램·Tab 에서 빠집니다.
     <aside data-nav={list} className={`sidebar${motion ? ` list-${motion}` : ''}${swapFrom ? ' list-swap-in' : ''}`} data-list={motion === 'closing' ? 'closed' : 'open'} inert={motion === 'closing' || undefined} aria-hidden={motion === 'closing' || undefined}
       hidden={hidden} aria-label={list === 'home' ? t('nav.lists.home') : listTitle(t, list)} onAnimationEnd={onListAnimEnd(onMotionEnd)}>
-      {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지는 그 목록 이름. 오른쪽에 새로 만들기와 정렬과 보기.
-          정렬과 보기는 에이전트 목록의 '최근순' 고르기와 같은 부품(Select)·같은 메뉴에 '모두 읽음으로 표시'를 더한 것이고, 자리가 좁아 아이콘 단추로 엽니다.
-          새로 만들기는 홈이 메뉴(새 채널·새 다이렉트 메시지), 채널·다이렉트 메시지 목록은 바로 그 종류를 만드는 +예요. 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
+      {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지는 그 목록 이름. 오른쪽에 새로 만들기와 ⋯ 하나.
+          ⋯ 안에 채널 둘러보기(채널 목록)·정렬(최근순·이름순)·모두 읽음으로 표시가 있어요.
+          새로 만들기는 홈이 메뉴(새 채널·새 다이렉트 메시지), 채널·다이렉트 메시지 목록은 바로 그 종류를 만드는 +예요. ⋯ 왼쪽이라 목록을 바꿔도 ⋯ 는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
       <ListHead title={headTitle} label={list === 'home' ? t('nav.lists.home') : listTitle(t, list)} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
         {list === 'home' && <IconButton label={t('nav.create')} aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
         {list === 'channel' && <IconButton label={t('nav.newChannel')} shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}
-        {/* 채널 둘러보기: 이 워크스페이스의 공개 채널을 찾아 참여(비공개 채널은 초대로만). 새 채널 + 오른쪽 */}
-        {list === 'channel' && onBrowse && <IconButton label={t('nav.browseChannels')} onClick={onBrowse}><Icon.Globe size={15} /></IconButton>}
         {list === 'dm' && <IconButton label={t('nav.newDm')} onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
-        {sortButton}
         {moreButton}
       </ListHead>
       {moreMenu && (
         <Menu anchor={moreMenu} keyNav onClose={() => setMoreMenu(null)} align="right" width={240} label={t('chat.desk.listMore')}>
-          <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!unreadIds.length} hint={unreadIds.length ? undefined : t('nav.sort.noUnread')} onClick={() => { setMoreMenu(null); onReadAll(unreadIds); }}>{t('nav.sort.readAll')}</MenuItem>
+          {/* 채널 둘러보기: 이 워크스페이스의 공개 채널을 찾아 참여(비공개 채널은 초대로만) */}
+          {list === 'channel' && onBrowse && <><MenuItem icon={<Icon.Globe size={16} />} onClick={() => { setMoreMenu(null); onBrowse(); }}>{t('nav.browseChannels')}</MenuItem><div className="menu-sep" role="separator" /></>}
+          {ROOM_SORTS.map((o) => <MenuItem key={o.value} radio checked={sort === o.value} onClick={() => { setMoreMenu(null); writeRoomSort(o.value); setSort(o.value); }}>{o.label}</MenuItem>)}
+          {onReadAll && <><div className="menu-sep" role="separator" /><MenuItem icon={<Icon.CheckAll size={16} />} disabled={!unreadIds.length} hint={unreadIds.length ? undefined : t('nav.sort.noUnread')} onClick={() => { setMoreMenu(null); onReadAll(unreadIds); }}>{t('nav.sort.readAll')}</MenuItem></>}
         </Menu>
       )}
       {newMenu && (

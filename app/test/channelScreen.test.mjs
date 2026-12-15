@@ -151,10 +151,10 @@ test('U-038: 그룹 칩 ⋯(오른쪽 클릭과 같은 메뉴)·넘치면 끝 �
   assert.doesNotMatch(side, /className="btn sm primary" onClick=\{onNew\}/);
   assert.doesNotMatch(side, /className="btn sm primary" onClick=\{onNewDm\}/);
   assert.match(side, /quick\.onBookmarks && \(/);
-  // 정렬 메뉴는 정렬만, 모두 읽음은 목록 머리 ⋯
-  const sort = side.slice(side.indexOf('const sortButton = ('), side.indexOf('const moreButton'));
-  assert.doesNotMatch(sort, /footer=|readAll/);
-  assert.match(side, /<Menu anchor=\{moreMenu\}[^\n]*\n\s*<MenuItem icon=\{<Icon\.CheckAll size=\{16\} \/>\} disabled=\{!unreadIds\.length\}/);
+  // 목록 머리 ⋯ 하나에 둘러보기·정렬·모두 읽음
+  assert.doesNotMatch(side, /sortButton|<Select /);
+  assert.match(side, /\{ROOM_SORTS\.map\(\(o\) => <MenuItem key=\{o\.value\} radio checked=\{sort === o\.value\}/);
+  assert.match(side, /<MenuItem icon=\{<Icon\.CheckAll size=\{16\} \/>\} disabled=\{!unreadIds\.length\}/);
 });
 
 test('U-039: 목록에서 그냥 누르면 미리보기 탭 하나를 바꿔 쓰고, 두 번 누르기·⌘클릭·글 보내기·끌어 놓기는 고정', async () => {

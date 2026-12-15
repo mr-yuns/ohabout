@@ -121,14 +121,14 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   assert.match(read('src/components/ListHead.jsx'), /<h2 className="side-title" aria-label=\{label\}>/);
   assert.match(side, /space\.isDefault \? '전체 워크스페이스' : space\.name/);
   assert.doesNotMatch(side, /<SpaceSwitcher/);
-  // 오른쪽 단추: 새로 만들기(홈은 연필 메뉴: 새 채널·새 다이렉트 메시지, 채널·다이렉트 메시지 목록은 머리의 +: 시안 nav.ch·nav.dm) 뒤에 정렬과 보기.
-  // 정렬이 맨 오른쪽이라 목록을 바꿔도 제자리. 알림 목록은 단추가 없어요.
+  // 오른쪽 단추: 새로 만들기(홈은 연필 메뉴: 새 채널·새 다이렉트 메시지, 채널·다이렉트 메시지 목록은 머리의 +: 시안 nav.ch·nav.dm) 뒤에 ⋯ 하나.
+  // ⋯ 이 맨 오른쪽이라 목록을 바꿔도 제자리.
   assert.match(side, /\{list === 'home' && <IconButton label="새로 만들기" aria-haspopup="menu"[^\n]*<Icon\.Compose size=\{15\} \/><\/IconButton>\}/);
   assert.match(side, /\{list === 'channel' && <IconButton label="새 채널" shortcut="⌘N"[^\n]*onClick=\{onNew\}><Icon\.Plus size=\{15\} \/><\/IconButton>\}/);
   assert.match(side, /\{list === 'dm' && <IconButton label="새 다이렉트 메시지" onClick=\{onNewDm\}><Icon\.Plus size=\{15\} \/><\/IconButton>\}/);
   assert.doesNotMatch(side, /onAdd=\{onNewDm\}|addLabel="새 채널"/); // 묶음 머리의 +는 워크스페이스 묶음에만
-  assert.match(side, /\n\s+\{sortButton\}\n\s+\{moreButton\}/);
-  assert.match(side, /<Select value=\{sort\} options=\{ROOM_SORTS\} aria-label="정렬과 보기"/);
+  assert.match(side, /<Icon\.Plus size=\{15\} \/><\/IconButton>\}\n\s+\{moreButton\}\n\s+<\/ListHead>/);
+  assert.doesNotMatch(side, /<IconButton label="채널 둘러보기"/);
   // 검색 칸·막대의 검색 단추는 없어요: ⌘K 는 위 막대 입력창 칸(components/TopBar.jsx)이 열어요
   assert.doesNotMatch(side, /<ListFind|onSearch/);
   assert.match(read('src/components/TopBar.jsx'), /<button type="button" className="tb-cmd glass chrome" aria-label="검색" aria-keyshortcuts="Meta\+K" onClick=\{onSearch\}>/);
