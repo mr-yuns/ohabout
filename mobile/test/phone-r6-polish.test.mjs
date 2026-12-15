@@ -95,3 +95,10 @@ test('답 끝 "파일 N개를 바꿨어요" 줄의 [검토]는 회색 글이 아
   assert.match(read('../src/ui/review.css'), /\.ai-changed-go \{[^}]*color: var\(--accent-ink\); font-weight: 500; \}/);
   assert.match(css, /\.ai-cut, \.ai-tag-line \{[^}]*color: var\(--sub\); \}/, '앞 설명 글은 회색 그대로');
 });
+
+test('홈 머리줄: 알림 종도 찾기 단추·다른 탭 머리줄 아이콘처럼 맨 아이콘(유리 원 없음)', () => {
+  assert.doesNotMatch(css, /\.notice-bell::before/);
+  assert.doesNotMatch(css, /\.notice-bell \{ isolation: isolate; \}/);
+  assert.match(read('../src/ui/tabParts.jsx'), /<IconButton icon="Bell" label=\{t\('nav\.lists\.alerts'\)\} badge=\{c\.counts\?\.activity \|\| 0\} className="notice-bell"/);
+  assert.match(css, /\.toolbar-side > \.icon-btn, \.bar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘은 모두 같은 색');
+});
