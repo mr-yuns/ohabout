@@ -1198,7 +1198,7 @@ function Appearance({ prefs, onPrefs, user }) {
       <div className="set-rows">
         <div className="set-row stack">
           <SetTitle title={t('settings.appearance.mode')} />
-          <SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label={t('settings.appearance.mode')}>
+          <SlideGroup className="set-ttiles set-modes" variant="ring" role="radiogroup" aria-label={t('settings.appearance.mode')}>
             {THEME_MODE_OPTIONS.map((o) => (
               <button key={o.value} type="button" role="radio" aria-checked={theme.mode === o.value} className={`set-ttile${theme.mode === o.value ? ' on' : ''}`} onClick={() => setTheme({ mode: o.value })}>
                 <span className="set-tthumb">{o.value === 'system' ? <><i data-m="light" /><i data-m="dark" /></> : <i data-m={o.value} />}</span>{o.label}

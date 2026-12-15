@@ -105,7 +105,7 @@ test('Mac 분할·탭 묶음: 고른 칸 받침·밑줄 하나가 미끄러지�
 // 소유자가 예로 든 설정 › 화면 › 밝기: 고른 타일의 고리가 옆으로 미끄러져요. 카드 고르기는 모두 같은 움직임(고리 하나, 카드 위).
 test('Mac 카드 고르기: 고른 카드의 강조 고리 하나가 미끄러지고(SlideGroup ring), 고리 모양은 원래 고른 카드 그대로', () => {
   const comp = (p) => read(p);
-  assert.match(comp('dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label=\{t\('settings\.appearance\.mode'\)\}>/);
+  assert.match(comp('dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles set-modes" variant="ring" role="radiogroup" aria-label=\{t\('settings\.appearance\.mode'\)\}>/);
   assert.match(comp('dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label=\{t\('settings\.language\.title'\)\}>/);
   assert.match(comp('components/Onboarding.jsx'), /<SlideGroup className="ttiles" variant="ring">\{MODES\.map\(/);
   assert.equal((comp('components/ServiceBotSettings.jsx').match(/<SlideGroup className="svc-choices (four|three)" variant="ring" role="radiogroup"/g) || []).length, 2);

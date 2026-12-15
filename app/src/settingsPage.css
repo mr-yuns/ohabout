@@ -326,6 +326,9 @@
 .set-linkval .set-val { color: var(--sub); font-size: var(--fs-ui); }
 /* WP4 U-088: '시스템 설정 따르기'는 언어·화면 모드 고르기에서 한 줄로 */
 .set-ttile.set-lang[data-lang="auto"] { white-space: nowrap; overflow-wrap: normal; }
+/* 화면 › 밝기 타일: 같은 너비 세 칸이면 960px 창에서 '시스템 설정 따르기'가 두 줄이 돼요. 글자 길이만큼은 칸을 잡고 남는 폭을 나눠요(테마 단추 창과 같은 방법) */
+.set-ttiles.set-modes { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+.set-ttiles.set-modes .set-ttile { white-space: nowrap; }
 
 /* WP4 U-079: 워크스페이스 설정 창 — [저장] 이 감싸는 칸(이름·설명·진행 단계)을 테두리로, 구성원은 '바로 적용돼요' */
 .space-save-box { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card); }

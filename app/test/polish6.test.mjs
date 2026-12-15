@@ -18,3 +18,10 @@ test('아이콘 항목이 섞인 메뉴는 아이콘 없는 항목의 글도 아
   assert.match(side, /ROOM_SORTS\.map\(\(o\) => <MenuItem key=\{o\.value\} radio/);
   assert.match(side, /<MenuItem icon=\{<Icon\.CheckAll size=\{16\} \/>\}/);
 });
+
+test('설정 › 화면 › 밝기 타일은 960px 창에서도 한 줄(글자 길이만큼 칸을 잡고 남는 폭을 나눔)', () => {
+  assert.match(src('src/dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles set-modes" variant="ring" role="radiogroup" aria-label=\{t\('settings\.appearance\.mode'\)\}>/);
+  const css = src('src/settingsPage.css');
+  assert.match(css, /\.set-ttiles\.set-modes \{ grid-template-columns: repeat\(3, minmax\(max-content, 1fr\)\); \}/);
+  assert.match(css, /\.set-ttiles\.set-modes \.set-ttile \{ white-space: nowrap; \}/);
+});
