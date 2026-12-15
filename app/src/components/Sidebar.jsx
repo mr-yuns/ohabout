@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile } from '../ui.jsx';
+import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, SlideGroup } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
@@ -48,7 +48,7 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
     strip.current?.querySelector('.c-gchip.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [selected]);
   return (
-    <div ref={strip} className="side-groups c-groups" data-fade={fade || undefined} role="group" aria-label={t('nav.group.label')}>
+    <SlideGroup ref={strip} className="side-groups c-groups" item=".c-gchip.on" data-fade={fade || undefined} role="group" aria-label={t('nav.group.label')}>
       <button type="button" className={`c-gchip${all ? ' on' : ''}`} aria-pressed={all} onClick={() => onSelect(ALL_GROUP)}>{t('nav.allGroups')}</button>
       {groups.map((g) => {
         const n = groupUnread(rooms, g);
@@ -76,7 +76,7 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
           <MenuItem icon={<Icon.Trash size={16} />} danger onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'delete'); }}>{t('nav.group.delete')}</MenuItem>
         </Menu>
       )}
-    </div>
+    </SlideGroup>
   );
 }
 

@@ -117,3 +117,11 @@ test('Mac 카드 고르기: 고른 카드의 강조 고리 하나가 미끄러�
   const css = read('ui/slide.css');
   assert.match(css, /\.slide-thumb\.ring \{ z-index: 1; background: transparent;/);
 });
+
+test('Mac 칩 거르기 줄: 묶음 칩·작업 이어 가기 플랫폼 칩도 고른 칩 받침 하나가 미끄러짐', () => {
+  assert.match(read('components/Sidebar.jsx'), /<SlideGroup ref=\{strip\} className="side-groups c-groups" item="\.c-gchip\.on" data-fade=\{fade \|\| undefined\} role="group"/);
+  assert.match(read('components/WorkspacePanel.jsx'), /<SlideGroup className="adopt-plats solo-strip-sc" role="group"/);
+  const css = read('chatFidelity.css');
+  assert.match(css, /\.c-groups \{ --slide-bg: var\(--surface\); --slide-shadow: var\(--shadow-soft\), 0 0 0 1px var\(--side-line\); --slide-radius: var\(--r-ctl\); \}/);
+  assert.match(css, /\.c-groups:has\(> \.slide-thumb\.on\) \.c-gchip\.on \{ background: transparent; box-shadow: none; \}/);
+});

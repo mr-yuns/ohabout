@@ -5,7 +5,7 @@ import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_MIN_HOME, INFO_PANE_W } from '../lib/sessionInfo.js';
-import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, SlideGroup, Tip, Toggle } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
@@ -777,7 +777,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, fo
         </div>
         {/* 에이전트 목록과 같은 전체·플랫폼 칩(이어 갈 수 있는 플랫폼이 둘 이상일 때) */}
         {many && (
-          <div className="adopt-plats solo-strip-sc" role="group" aria-label={t('solo.ui.filterAria')}>
+          <SlideGroup className="adopt-plats solo-strip-sc" role="group" aria-label={t('solo.ui.filterAria')}>
             <button type="button" className={`solo-chip all${only ? '' : ' on'}`} aria-pressed={!only} onClick={() => setOnly('')}>
               <span className="solo-chip-nm">{t('nav.allGroups')}{rows !== null && <small>{rows.length}</small>}</span>
             </button>
@@ -787,7 +787,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, fo
                 <span className="solo-chip-nm">{aiLabelOf(x)}{rows !== null && <small>{countOf(x)}</small>}</span>
               </button>
             ))}
-          </div>
+          </SlideGroup>
         )}
         <ul className="adopt-list" aria-busy={rows === null || !!busy}>
           {rows === null && <li className="hint"><LoadingText text={t('workspace.panel.pickerLoading')} /></li>}

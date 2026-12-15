@@ -26,6 +26,9 @@
 .c-gchip { position: relative; height: var(--h-sm); padding: 0 var(--sp-3); border: 0; background: transparent; border-radius: var(--r-ctl); font-size: var(--fs-meta); font-weight: 500; color: var(--sub); /* 도구 칩(SPEC 1.4) */ display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
 .c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
 .c-gchip.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
+/* 고른 묶음 칩의 받침 하나가 칩 사이를 미끄러져요(ui/slide.jsx 의 SlideGroup, 모양은 위 .on 그대로). 칩이 ⋯ 와 함께 감싸여 있어 지우기 규칙도 여기에 */
+.c-groups { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); --slide-radius: var(--r-ctl); }
+.c-groups:has(> .slide-thumb.on) .c-gchip.on { background: transparent; box-shadow: none; }
 /* 그룹 칩의 폴더 아이콘은 즐겨찾기 별(노란 채움)과 헷갈리지 않게 글자색 그대로(U-038) */
 .c-gchip.on svg { color: var(--sub); fill: none; }
 .c-gchip b { font-size: var(--fs-caption); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: var(--r-chrome); min-width: 16px; height: 16px; padding: 0 var(--sp-1); display: inline-grid; place-items: center; }
