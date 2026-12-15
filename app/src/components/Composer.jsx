@@ -579,7 +579,6 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   function applyMention(m) {
     const el = input.current;
-    if (m.svcBot && !m.canAsk) { setMentionError(m.ownerName ? t('composer.svcOwnerOnly', { name: m.name, owner: m.ownerName }) : t('composer.svcNoCall', { name: m.name })); return; }
     const mentionText = m.aiMention ? m.mentionName : m.name;
     const next = `${text.slice(0, mention.start)}@${mentionText} ${text.slice(el.selectionStart)}`;
     updateDraftText(next, { start: mention.start, end: el.selectionStart });
@@ -973,7 +972,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {mentionOpen && !slashOpen && (
           <div className="mention-list" id={listId} role="listbox" aria-label={t('composer.pickPeople')}>
             {candidates.map((m, i) => (
-              <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} aria-disabled={m.svcBot && !m.canAsk ? true : undefined} className={`mention-item${i === pick ? ' on' : ''}${m.svcBot && !m.canAsk ? ' off' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
+              <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item${i === pick ? ' on' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
                 {m.svcBot ? <span className="mention-svc-icon" aria-hidden="true"><Icon.ServiceBot size={14} /></span> : m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
                 <span className="mention-name">{m.aiMention ? `@${aiMentionLabel(m)}` : m.name}</span>
                 <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} meId={user.id} dm={dm} />}</span>

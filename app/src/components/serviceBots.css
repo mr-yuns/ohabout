@@ -465,7 +465,6 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-steps svg { color: var(--ok); flex: none; }
 .svc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .mention-svc-icon { width: 22px; height: 22px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
-.mention-item.off { opacity: .55; }
 /* 고르기 칸은 줄을 다 차지하지 않게(서비스 봇 화면의 줄 안 고르기) */
 :is(.svc-main, .svc-create, .svc-roomwin) .select.boxed { width: auto; min-width: 180px; max-width: 320px; }
 /* 만들기 창의 템플릿 고르기는 작게(이름 + 트리거 칩) */

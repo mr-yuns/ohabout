@@ -121,12 +121,12 @@ test('진행 카드: 번역 칸(notes.svc.card.*)으로 보는 사람 언어의 
   } finally { setLocale('ko'); }
 });
 
-test('멘션: 후보는 이름·핸들로, 부를 수 없는 봇은 "○○님만", 보낼 때 막고 긴 이름부터 맞춤', () => {
+test('멘션: 후보는 이름·핸들로, 부를 수 있는 봇만(r3 D6), 직접 적은 부를 수 없는 봇은 보낼 때 막고 긴 이름부터 맞춤', () => {
   const bots = [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', ownerName: '김하늘', canAsk: false }, { id: 2, name: 'CI', handle: 'ci', ownerName: '나주인', canAsk: true }];
   const c = svcMentionCandidates(bots, 'ci');
-  assert.deepEqual(c.map((x) => [x.id, x.canAsk]), [[1, false], [2, true]]);
-  assert.equal(svcMentionRole(c[0]), '서비스 봇 · 김하늘님만 부를 수 있어요');
-  assert.equal(svcMentionRole(c[1]), '서비스 봇 · 나주인님');
+  assert.deepEqual(c.map((x) => x.id), [2]);
+  assert.equal(svcMentionRole(c[0]), '서비스 봇 · 나주인님');
+  assert.equal(svcMentionRole({ ...c[0], paused: true }), '서비스 봇 · 나주인님 · 멈춤');
   assert.match(svcMentionsOf('@CI 지킴이 봐 줘', bots).error, /김하늘님만/);
   assert.deepEqual(svcMentionsOf('@CI 봐 줘', bots), { ids: [2], error: '' });
   assert.deepEqual(svcMentionsOf('그냥 글', bots), { ids: [], error: '' });

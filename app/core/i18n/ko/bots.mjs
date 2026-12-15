@@ -283,8 +283,6 @@ export default {
   },
   mentionRole: {
     owner: '{owner}님',
-    ownerOnly: '{owner}님만 부를 수 있어요',
-    noCall: '부를 수 없어요',
   },
   mentionError: {
     ownerOnly: (p) => `‘${p.name}’${roomJosa(p.name, '은/는')} ${p.owner}님만 부를 수 있어요.`,

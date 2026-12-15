@@ -64,8 +64,6 @@ export default {
   targetSelect: '선택',
   replyGone: '답장할 원문을 볼 수 없어요.',
   replyCheckFailed: '답장할 원문을 확인하지 못했어요.',
-  svcOwnerOnly: (p) => `‘${p.name}’${jo(p.name, '은', '는')} ${p.owner}님만 부를 수 있어요`,
-  svcNoCall: (p) => `‘${p.name}’${jo(p.name, '은', '는')} 부를 수 없어요`,
   rewriteFailed: '문장을 다듬지 못했어요.',
   cantSchedule: '지금은 예약할 수 없어요. 입력칸 아래 안내를 확인해 주세요.',
   botNormalOnly: '봇은 일반 메시지에서만 부를 수 있어요. 질문 모드를 끄고 보내 주세요.',

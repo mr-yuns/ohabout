@@ -386,17 +386,16 @@ export function chipOf(c) {
 
 // ---------- 멘션(설계안 7.6 끝, 6.2)
 
-/** 방에 둔 서비스 봇 가운데 검색어에 맞는 멘션 후보(부를 수 없는 봇은 흐리게 + "○○님만") */
+/** 방에 둔 서비스 봇 가운데 검색어에 맞는 멘션 후보. 내가 부를 수 있는 봇만 보여요(고를 수 없는 줄로 목록을 늘리지 않게, r3 D6). */
 export function svcMentionCandidates(bots = [], query = '') {
   const key = String(query || '').toLowerCase();
-  return bots.filter((b) => `${b.name} ${b.handle || ''}`.toLowerCase().includes(key)).slice(0, 20).map((b) => ({
-    svcBot: true, id: b.id, name: b.name, ownerName: b.ownerName || '', canAsk: b.canAsk !== false, paused: b.state === 'paused',
+  return bots.filter((b) => b.canAsk !== false && `${b.name} ${b.handle || ''}`.toLowerCase().includes(key)).slice(0, 20).map((b) => ({
+    svcBot: true, id: b.id, name: b.name, ownerName: b.ownerName || '', paused: b.state === 'paused',
   }));
 }
-/** 후보의 작은 글: "서비스 봇 · 김OO님" (+ 부를 수 없으면 "김OO님만") */
+/** 후보의 작은 글: "서비스 봇 · 김OO님" (+ 멈췄으면 "멈춤") */
 export function svcMentionRole(c) {
   const owner = c.ownerName ? t('bots.mentionRole.owner', { owner: c.ownerName }) : '';
-  if (!c.canAsk) return [svcBotWord(), c.ownerName ? t('bots.mentionRole.ownerOnly', { owner: c.ownerName }) : t('bots.mentionRole.noCall')].join(' · ');
   return [svcBotWord(), owner, c.paused ? t('bots.status.paused') : ''].filter(Boolean).join(' · ');
 }
 /**

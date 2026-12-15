@@ -284,8 +284,6 @@ export default {
   },
   mentionRole: {
     owner: '{owner}',
-    ownerOnly: 'Only {owner} can call it',
-    noCall: "Can't be called",
   },
   mentionError: {
     ownerOnly: 'Only {owner} can call "{name}".',

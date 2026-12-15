@@ -59,8 +59,6 @@ export default {
   targetSelect: 'Select',
   replyGone: "Can't open the message you're replying to.",
   replyCheckFailed: "Couldn't check the message you're replying to.",
-  svcOwnerOnly: 'Only {owner} can call "{name}".',
-  svcNoCall: "You can't call \"{name}\".",
   rewriteFailed: "Couldn't polish the text.",
   cantSchedule: "You can't schedule right now. See the note below the input.",
   botNormalOnly: 'You can only call a bot in a regular message. Turn off question mode and send again.',
