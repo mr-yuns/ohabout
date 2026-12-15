@@ -70,11 +70,10 @@ test('목록: 전체 보기와 플랫폼 보기에 ACP 대화가 Claude·Codex �
   assert.deepEqual(cursor.filter((x) => x.type === 'row').map((x) => x.row.key), ['b']);
 });
 
-test('세션 메뉴: ACP 대화의 갈래 만들기·터미널에서 열기·이어 가는 명령 복사는 숨기지 않고 흐리게("이 에이전트는 지원하지 않아요")', () => {
+test('세션 메뉴: ACP 대화의 갈래 만들기·터미널에서 열기·이어 가는 명령 복사는 줄 메뉴에서 빠짐', () => {
   const ids = (ai) => sessionMenuItems({ key: `solo:${ai}:s1`, ai, has: true }, { resume: { ok: true } }).items.filter((x) => !x.sep).map((x) => x.id);
   const acp = ids('cursor');
-  const items = sessionMenuItems({ key: 'solo:cursor:s1', ai: 'cursor', has: true }, { resume: { ok: true } }).items;
-  for (const id of ['fork', 'open', 'copy']) assert.equal(items.find((x) => x.id === id)?.disabled, true, id);
+  for (const id of ['fork', 'open', 'copy']) assert.ok(!acp.includes(id), id);
   assert.ok(!acp.includes('desktop'), 'Claude 앱에서 열기는 Claude 앱 자체 기능');
   for (const id of ['rename', 'export', 'archive', 'delete']) assert.ok(acp.includes(id), id);
   assert.ok(ids('claude').includes('fork') && ids('claude').includes('desktop'));

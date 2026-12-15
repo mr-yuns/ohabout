@@ -265,7 +265,7 @@ Claude·Codex(`agentFailures`)와 같은 규칙이에요(`acp.mjs`의 `acpEndSta
 
 ## 플랫폼 동등성
 
-에이전트·AI 기능은 대화로 쓰는 모든 플랫폼(Claude·Codex와 ACP 20개)이 대상이에요. 시험 `app/test/parityPlatforms.test.mjs`가 플랫폼 목록을 돌며 같은 규칙인지 봐요. 플랫폼 기능 차이로 못 하는 것(위 표의 ×)은 화면에서 숨기지 않고 "이 에이전트는 지원하지 않아요"로 보여요. 플랫폼 실행기 자체(`claude.mjs`·`claudeLive.mjs`·`codex.mjs`·`codexHosts.mjs`)만 플랫폼마다 달라요.
+에이전트·AI 기능은 대화로 쓰는 모든 플랫폼(Claude·Codex와 ACP 20개)이 대상이에요. 시험 `app/test/parityPlatforms.test.mjs`가 플랫폼 목록을 돌며 같은 규칙인지 봐요. 플랫폼 기능 차이로 못 하는 것(위 표의 ×)은 화면에서 숨기지 않고 "이 에이전트는 지원하지 않아요"로 보여요. 다만 작업 줄 메뉴(⋯·오른쪽 클릭)에서는 못 하는 항목(작업 분기·터미널에서 열기·이어 가는 명령 복사)을 빼요. 플랫폼 실행기 자체(`claude.mjs`·`claudeLive.mjs`·`codex.mjs`·`codexHosts.mjs`)만 플랫폼마다 달라요.
 
 - 서버는 채널 내 AI(`members.ai`)를 정해진 목록이 아니라 id 형식으로 받아요. 이상한 id(`constructor` 등)는 받지 않고, 이름표 표는 `Object.hasOwn`·프로토타입 없는 표로 찾아요.
 - 채널 내 AI 고르기, 기본 AI, 폰에 보내는 AI 목록은 모두 "이 Mac에서 연결한 것만"이에요.

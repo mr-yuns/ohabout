@@ -1,6 +1,6 @@
 // 플랫폼 동등성: ohabout 의 에이전트·AI 기능은 Claude·Codex 한정이 아니라 대화로 쓰는 모든 플랫폼(Claude·Codex·ACP 에이전트)이 대상이에요.
 // 플랫폼 목록(agentPlatforms.mjs 의 CHAT_PLATFORM_IDS)을 돌며 같은 기능이 같은 규칙으로 열리는지 봐요. 플랫폼 기능 차이로 정말 못 하는 것은
-// 숨기지 않고 "이 에이전트는 지원하지 않아요"로 보이는지 봐요(docs/ACP.md "플랫폼 동등성").
+// "이 에이전트는 지원하지 않아요"로 보이는지 봐요(docs/ACP.md "플랫폼 동등성"). 작업 줄 메뉴만은 못 하는 항목을 빼요.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readKoSource as readFileSync } from './koSource.mjs';
@@ -66,17 +66,15 @@ test('로그인: 모든 플랫폼이 같은 길(터미널에서 그 CLI 의 로�
   assert.match(src('electron/main.mjs'), /handle\('ai:login', async \(rawAi\) => \{\n  needUser\(\);\n  const ai = optionAi\(rawAi\);/);
 });
 
-test('세션 메뉴: 모든 플랫폼이 같은 항목, ACP 가 못 하는 것은 숨기지 않고 "이 에이전트는 지원하지 않아요"', () => {
+test('세션 메뉴: 모든 플랫폼이 같은 항목, ACP 가 못 하는 것(갈래·터미널·이어 가는 명령)만 줄 메뉴에서 빠지고 까닭 줄은 없음', () => {
   const menu = (ai) => sessionMenuItems({ key: `solo:${ai}:s1`, ai, has: true }, { resume: { ok: true } });
   const base = menu('codex').items.filter((x) => !x.sep).map((x) => x.id);
+  const acpOnly = ['fork', 'open', 'copy'];
   for (const id of CHAT_PLATFORM_IDS) {
     const m = menu(id);
     const ids = m.items.filter((x) => !x.sep).map((x) => x.id).filter((x) => x !== 'desktop'); // Claude 앱에서 열기는 Claude 앱 자체 기능(실행기 몫)
-    assert.deepEqual(ids, base, id);
-    if (isAcpPlatform(id)) {
-      for (const k of ['fork', 'open', 'copy']) assert.equal(m.items.find((x) => x.id === k).disabled, true, `${id} ${k}`);
-      assert.ok(m.notes.includes(unsupportedText()), id);
-    }
+    assert.deepEqual(ids, isAcpPlatform(id) ? base.filter((x) => !acpOnly.includes(x)) : base, id);
+    assert.ok(!m.notes.includes(unsupportedText()), id);
   }
 });
 

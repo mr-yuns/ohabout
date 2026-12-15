@@ -51,3 +51,11 @@ test('그룹 칩 줄: 긴 이름은 칩 안 줄임표, 고른 칩은 보이게 �
   assert.match(side, /querySelector\('\.c-gchip\.on'\)\?\.scrollIntoView\?\.\(\{ block: 'nearest', inline: 'nearest' \}\)/);
   assert.match(read('src/chatFidelity.css'), /\.c-gname \{ max-width: 112px; overflow: hidden; text-overflow: ellipsis; \}/);
 });
+
+test('작업 줄 메뉴: 못 하는 항목은 빼고 "지원하지 않아요" 줄은 없음', async () => {
+  const { sessionMenuItems, unsupportedText } = await import('../src/lib/soloList.js');
+  const m = sessionMenuItems({ key: 'solo:cursor:s1', ai: 'cursor', has: true }, { resume: { ok: true } });
+  const ids = m.items.filter((x) => !x.sep).map((x) => x.id);
+  for (const k of ['fork', 'open', 'copy']) assert.ok(!ids.includes(k), k);
+  assert.ok(!m.notes.includes(unsupportedText()));
+});

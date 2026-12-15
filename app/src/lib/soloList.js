@@ -365,19 +365,20 @@ export function sessionMenuItems(target, { resume = null, working = false, job =
   const far = !resume ? '' : !resume.ok ? String(resume.reason || '').split(/(?<=[.?!])\s/)[0] : '';
   const resumeWhy = channel || unsent || far;
   // ACP 대화(Kiro·Cursor 등): 갈래·다른 곳에서 열기(터미널·이어 가는 명령)는 ACP 표준에 그 요청이 없어 할 수 없어요.
-  // 항목을 숨기지 않고 흐리게 두고 까닭("이 에이전트는 지원하지 않아요")을 보여요(모든 플랫폼이 같은 메뉴, docs/ACP.md 플랫폼 동등성).
+  // 줄 메뉴에서는 그 항목을 아예 빼요(흐린 항목과 '지원하지 않아요' 줄 없이, 2026-12 점검 3차). 나머지 항목은 모든 플랫폼이 같아요.
   const acp = isAcpPlatform(tg.ai);
-  const noAcp = acp ? unsupportedText() : '';
   const items = [
     ...(beside && !tg.channel && !tg.archived ? [{ id: 'beside', label: t('solo.menu.beside'), why: '' }, { sep: true }] : []),
     ...(!tg.channel && !tg.archived ? [{ id: 'pin', label: tg.pinned ? t('solo.menu.unpin') : t('solo.menu.pin'), why: '' }] : []),
     ...(tg.unreadReply && !tg.channel ? [{ id: 'read', label: t('solo.menu.markRead'), why: '' }] : []),
     { id: 'rename', label: t('solo.menu.rename'), why: channel },
-    { id: 'fork', label: t('solo.menu.fork'), why: noAcp || channel || unsent || busy },
+    ...(acp ? [] : [{ id: 'fork', label: t('solo.menu.fork'), why: channel || unsent || busy }]),
     { id: 'export', label: t('solo.menu.export'), why: channel || (tg.hasLocalTranscript ? '' : unsent) },
     ...(tg.ai === 'claude' ? [{ id: 'desktop', label: t('solo.menu.desktop'), why: resumeWhy || (resume?.busy ? busy || (typeof resume.busy === 'string' ? resume.busy : t('solo.menu.busy')) : ''), wait: !resume }] : []),
-    { id: 'open', label: t('solo.menu.terminal'), why: noAcp || resumeWhy, wait: !acp && !resume },
-    { id: 'copy', label: t('solo.menu.copyCommand'), why: noAcp || resumeWhy, wait: !acp && !resume },
+    ...(acp ? [] : [
+      { id: 'open', label: t('solo.menu.terminal'), why: resumeWhy, wait: !resume },
+      { id: 'copy', label: t('solo.menu.copyCommand'), why: resumeWhy, wait: !resume },
+    ]),
     { sep: true },
     ...(picking ? [] : [{ id: 'pick', label: t('ui.select'), why: '' }]),
     tg.archived

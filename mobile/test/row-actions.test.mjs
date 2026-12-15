@@ -122,8 +122,10 @@ test('작업 시트 = Mac sessionMenuItems 에서 폰이 할 수 있는 것만(�
   assert.equal(fresh.notes.length, 1);
   // 일하는 중: 분기만 막힘
   assert.deepEqual(taskSheetItems({ ...task, busy: true }).items.filter((x) => x.disabled).map((x) => x.id), ['fork']);
-  // ACP 에이전트: 분기는 지원하지 않음(Mac 과 같은 까닭)
-  assert.deepEqual(taskSheetItems({ ...task, ai: 'kiro' }).items.filter((x) => x.disabled).map((x) => x.id), ['fork']);
+  // ACP 에이전트: 분기는 지원하지 않아 Mac 줄 메뉴처럼 시트에서 빠짐(흐린 항목·까닭 줄 없음)
+  const acp = taskSheetItems({ ...task, ai: 'kiro' });
+  assert.ok(!sheet(acp.items).includes('fork'));
+  assert.deepEqual(acp.items.filter((x) => x.disabled).map((x) => x.id), []);
 });
 
 test('연결: 채널·DM 탭과 보관한 채널 줄, 에이전트 탭 줄이 같은 동작을 쓰고, 실행은 Mac 과 같은 요청', () => {
