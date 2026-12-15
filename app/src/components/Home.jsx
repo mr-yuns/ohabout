@@ -8,7 +8,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, PickBox, Select, Tip, useEscape } from '../ui.jsx';
+import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, PickBox, Select, SlideGroup, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa, num } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -362,6 +362,8 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
     return () => { el.removeEventListener('scroll', measure); el.removeEventListener('wheel', wheel); ro?.disconnect(); };
   }, [stripChips.length, agent, stripShown]);
   const slide = (dir) => stripRef.current?.scrollBy({ left: dir * 120, behavior: 'smooth' });
+  // 격자 메뉴·키로 고른 칩이 띠 밖(가려진 쪽)에 있으면 보이게 옆으로 밀어요(양 끝 넘기기 단추·흐림 밖으로, scroll-padding).
+  useEffect(() => { stripRef.current?.querySelector('.solo-chip.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [agent, stripShown]);
   const newTarget = newTaskTarget(check, agent);
   // 검색어(이름·폴더, 두 글자부터 내용도)에 맞는 작업 → 고른 플랫폼으로 거른 것이 목록. 칩의 수는 거르기 전 것을 플랫폼마다 셉니다(platformCounts).
   const matched = useMemo(() => {
@@ -645,7 +647,8 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
         <div className="solo-strip" role="group" aria-label={t('solo.ui.filterAria')}>
           <div className="solo-strip-vp">
             <button type="button" className={`solo-snav l${edge.l ? ' can' : ''}`} aria-label={t('solo.ui.left')} tabIndex={edge.l ? 0 : -1} onClick={() => slide(-1)}><Icon.Left size={13} /></button>
-            <div className={`solo-strip-sc${edge.l ? ' mid-l' : ''}${edge.r ? '' : ' end'}`} data-strip ref={stripRef}>
+            {/* 고른 칩의 흰 받침은 하나가 칩 사이를 미끄러져요(ui/slide.jsx, 설정 › 화면 › 밝기와 같은 움직임). 고른 칩이 넓어지며 수를 보이는 동안에도 따라가요. */}
+            <SlideGroup className={`solo-strip-sc${edge.l ? ' mid-l' : ''}${edge.r ? '' : ' end'}`} data-strip ref={stripRef}>
               {/* 고른 칩만 넓어지며 수를 보여요(전체 170 · [아이콘] 42, 2026-12-15 소유자 결정). 고르지 않은 칩은 아이콘만, 수는 말풍선·읽기 이름으로. 검색 중이면 찾은 작업 수 */}
               <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} aria-label={t('solo.ui.allAgentsTitle', { n: counts.all })} title={t('solo.ui.allAgentsTitle', { n: counts.all })} onClick={() => pickAgent('')}><span className="solo-chip-nm">{t('nav.allGroups')}</span><span className="solo-chip-n" aria-hidden="true">{num(counts.all)}</span></button>
               {stripChips.map(({ id, off }) => {
@@ -661,7 +664,7 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
                   </button>
                 );
               })}
-            </div>
+            </SlideGroup>
             <button type="button" className={`solo-snav r${edge.r ? ' can' : ''}`} aria-label={t('solo.ui.right')} tabIndex={edge.r ? 0 : -1} onClick={() => slide(1)}><Icon.Right size={13} /></button>
           </div>
           <Select variant="quiet" size="sm" aria-label={t('solo.ui.viewAll')} value={agent} menuWidth={240}

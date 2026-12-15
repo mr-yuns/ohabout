@@ -502,9 +502,13 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 
 /* 칩 띠 넘기기: 양 끝은 흐리고 넘길 곳이 있으면 ‹ › 단추가 떠요. 칩 위에 올리면 오른쪽 위에 + 로 바로 새 작업 */
 .solo-strip-vp { position: relative; flex: 1; min-width: 0; display: flex; }
-.solo-strip-vp > .solo-strip-sc { flex: 1; --fl: 0px; --fr: 18px; mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); scroll-behavior: smooth; }
-.solo-strip-sc.mid-l { --fl: 22px; }
-.solo-strip-sc.end { --fr: 0px; }
+/* 칩 띠의 양 끝: 넘기기 단추(‹ ›, 24px) 아래는 칩이 완전히 비치지 않고, 그 안쪽 12px 에서 흐려져요(단추 밑에 반쯤 잘린 아이콘이 보이지 않게).
+   더 넘길 쪽이 없으면 흐리지 않아요. 고른 칩을 보이게 밀 때(scrollIntoView)도 이 흐림 밖에 놓여요(scroll-padding). */
+.solo-strip-vp > .solo-strip-sc { flex: 1; --edge: var(--h-xs); --fade: 12px; --fl0: 0px; --fl: 0px; --fr0: 0px; --fr: 0px; mask-image: linear-gradient(90deg, transparent 0, transparent var(--fl0), #000 var(--fl), #000 calc(100% - var(--fr)), transparent calc(100% - var(--fr0)), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent var(--fl0), #000 var(--fl), #000 calc(100% - var(--fr)), transparent calc(100% - var(--fr0)), transparent 100%); scroll-behavior: smooth; scroll-padding-inline: calc(var(--edge) + var(--fade)); }
+.solo-strip-sc.mid-l { --fl0: var(--edge); --fl: calc(var(--edge) + var(--fade)); }
+.solo-strip-sc:not(.end) { --fr0: var(--edge); --fr: calc(var(--edge) + var(--fade)); }
+/* 고른 칩의 받침(흰 바탕 + 옅은 그림자 + 옆 칸 선)은 하나가 칩 사이를 미끄러져요(ui/slide.css 의 .slide-thumb.fill). 원래 고른 칩 모양 그대로 */
+.solo-strip-sc { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); --slide-radius: var(--r-ctl); }
 .solo-snav { position: absolute; top: 3px; z-index: 2; width: var(--h-xs); height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-chip); background: var(--side-bg); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
 .solo-snav.l { left: 0; } .solo-snav.r { right: 0; }
 .solo-strip-vp:hover > .solo-snav.can, .solo-snav.can:focus-visible { opacity: 1; pointer-events: auto; }

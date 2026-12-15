@@ -56,3 +56,20 @@ test('폰: 에이전트 탭 거르기 시트도 같은 규칙(D19: 플랫폼 줄
   assert.doesNotMatch(src, /chat-chip-count|icon-chip/, '칩 줄은 없어요(B7)');
   assert.match(readKoSource(new URL('../../mobile/src/ui/tasks.css', import.meta.url), 'utf8'), /\.task-pick-n \{[^}]*font-variant-numeric: tabular-nums;/);
 });
+
+// 2026-12 소유자 화면: 고른 칩의 받침이 칩 사이를 미끄러지지 않고 툭 옮겨 갔고, 띠 오른쪽 끝의 칩이 넘기기 단추 밑에 반쯤 잘려 보였어요.
+test('Mac 칩 띠: 고른 칩의 받침 하나가 미끄러지고(SlideGroup), 양 끝 넘기기 단추 밑은 비치지 않게 흐림, 고른 칩은 보이게 밀어요', () => {
+  const home = read('src/components/Home.jsx');
+  assert.match(home, /<SlideGroup className=\{`solo-strip-sc\$\{edge\.l \? ' mid-l' : ''\}\$\{edge\.r \? '' : ' end'\}`\} data-strip ref=\{stripRef\}>/);
+  assert.match(home, /useEffect\(\(\) => \{ stripRef\.current\?\.querySelector\('\.solo-chip\.on'\)\?\.scrollIntoView\?\.\(\{ block: 'nearest', inline: 'nearest' \}\); \}, \[agent, stripShown\]\);/);
+  const css = read('src/home.css');
+  // 받침 모양은 원래 고른 칩(.solo-chip.on) 그대로
+  assert.match(css, /\.solo-chip\.on \{[^}]*background: var\(--surface\); box-shadow: var\(--shadow-soft\), 0 0 0 1px var\(--side-line\); \}/);
+  assert.match(css, /\.solo-strip-sc \{ --slide-bg: var\(--surface\); --slide-shadow: var\(--shadow-soft\), 0 0 0 1px var\(--side-line\); --slide-radius: var\(--r-ctl\); \}/);
+  // 단추(24px) 밑은 완전히 비치지 않고 그 안쪽 12px 에서 흐려짐, 더 넘길 쪽이 없으면 흐리지 않음
+  assert.match(css, /--edge: var\(--h-xs\); --fade: 12px;/);
+  assert.match(css, /transparent var\(--fl0\), #000 var\(--fl\), #000 calc\(100% - var\(--fr\)\), transparent calc\(100% - var\(--fr0\)\)/);
+  assert.match(css, /scroll-padding-inline: calc\(var\(--edge\) \+ var\(--fade\)\);/);
+  assert.match(css, /\.solo-strip-sc\.mid-l \{ --fl0: var\(--edge\); --fl: calc\(var\(--edge\) \+ var\(--fade\)\); \}\n\.solo-strip-sc:not\(\.end\) \{ --fr0: var\(--edge\); --fr: calc\(var\(--edge\) \+ var\(--fade\)\); \}/);
+  assert.match(css, /\.solo-snav \{[^}]*width: var\(--h-xs\);/, '넘기기 단추 너비 = 비치지 않는 끝 너비');
+});
