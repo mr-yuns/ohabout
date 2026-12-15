@@ -87,6 +87,7 @@ export default {
     folderDesc: 'New tasks start in this folder. The folder path is only saved, never shared.',
     searchPh: 'Search agents · name, command, maker',
     searchLabel: 'Search agents',
+    noMatch: 'No agents match "{query}".',
     chatTitle: 'Agents used in chat view',
     chatHint: 'Uses the accounts you are signed in to on this Mac',
     connectAll: 'Connect all',

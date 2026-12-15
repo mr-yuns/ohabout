@@ -86,6 +86,7 @@ export default {
     folderDesc: '새 작업이 이 폴더에서 시작해요. 폴더 경로는 저장할 뿐 공유하지 않아요.',
     searchPh: '에이전트 검색 · 이름, 명령, 만든 곳',
     searchLabel: '에이전트 검색',
+    noMatch: '‘{query}’에 맞는 에이전트가 없어요.',
     chatTitle: '대화형으로 사용하는 에이전트',
     chatHint: '이 Mac에 로그인한 계정을 그대로 사용해요',
     connectAll: '모두 연결',

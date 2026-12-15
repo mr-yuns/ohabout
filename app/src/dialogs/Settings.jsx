@@ -480,7 +480,8 @@ function AgentGroup({ title, hint, action = null, agents, check, defaultChoice, 
           : <>{title}<span className="set-countchip">{agents.length}</span><span className="agent-group-hint">{hint}</span></>}
         {action}
       </div>
-      {open && (
+      {/* 검색에 맞는 에이전트가 없으면 빈 테두리 카드(선 한 줄)를 그리지 않아요(round 5) */}
+      {open && agents.length > 0 && (
         <div className="set-rows agent-rows">
           {head.map(row)}
           {rest.length > 0 && (head.length === 0 || more || search ? rest.map(row) : (
@@ -572,12 +573,15 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
         </div>
       </div>
       <div className="set-agfind"><label className="set-find"><Icon.Search size={14} /><input value={agq} placeholder={t('settings.agents.searchPh')} aria-label={t('settings.agents.searchLabel')} onChange={(e) => setAgq(e.target.value)} /></label></div>
+      {/* 검색에 맞는 에이전트가 하나도 없으면 두 묶음 대신 한 줄 안내(빈 카드 두 개가 선처럼 남았음, round 5) */}
+      {agq.trim() && !chatAgents().some(agMatch) && !terminalAgents().some(agMatch) ? <div className="set-rows agent-none"><div className="set-row"><span className="hint">{t('settings.agents.noMatch', { query: agq.trim() })}</span></div></div> : <>
       {/* 2. 대화로 쓰는 에이전트: Claude·Codex 와 ACP 로 붙는 CLI(Orca 의 목록). 설치·로그인한 것만 연결돼요. */}
       <AgentGroup title={t('settings.agents.chatTitle')} hint={t('settings.agents.chatHint')} action={<BusyButton className="btn sm text agent-group-action" onClick={connectAll}>{t('settings.agents.connectAll')}</BusyButton>}
         agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} />
       {/* 3. 터미널로 여는 에이전트: ACP 를 내지 않는 CLI. 새 대화에서 고르면 그 폴더의 터미널 탭으로 열려요. */}
       <AgentGroup title={t('settings.agents.termTitle')} hint={t('settings.agents.termHint')} collapsed
         agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} />
+      </>}
       {/* 4. 에이전트 작업: 에이전트가 일하는 방식(작업 공간 탭에서 옮김, U-075). 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
       <div className="set-group agent-group">
         <div className="agent-group-title">{t('settings.rules.agentWork')}</div>
