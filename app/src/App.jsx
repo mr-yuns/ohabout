@@ -1494,6 +1494,7 @@ export default function App() {
   }, [setupDecision]); // eslint-disable-line react-hooks/exhaustive-deps
   const setupResume = setupDecision?.kind === 'resume' && !setupOpen && !setupLater ? setupDecision : null;
   const startListShown = !!setupMac?.done && !setupMac.list.closed && !setupOpen && !setupResume && !!userId && !config.windowRoomId;
+  const startListLeft = startListShown && (setupMac.list.done?.length || 0) < START_COUNT; // 홈 맨 위 카드는 다 끝내기 전까지만
   // 시작 목록을 보일 때 이미 이룬 항목(채널 있음·구성원 2명 이상·봇을 부른 글)을 한 번 체크해 저장하고, 넷이 다 차면 접어요(U-019, lib/startList.js).
   // 계정마다 한 번만(그 뒤 사람이 체크를 풀어도 다시 채우지 않음).
   const startAutoFor = useRef(null);
@@ -1503,9 +1504,6 @@ export default function App() {
     const patch = startListPatch(setupMac.list, startAchieved({ rooms, messages: snap?.messages || [], userId }));
     if (patch) writeSetupMac({ list: patch });
   }, [startListShown, roomsLoad, userId, rooms, snap, setupMac, writeSetupMac]);
-  // 시작 목록은 홈에서만 펼쳐 보여요. 다른 화면에서는 머리 줄로 접혀 목록·대화·입력칸을 덮지 않고, 펼치기를 누르면 그 화면에서만 잠깐 펼쳐요.
-  const [startPeek, setStartPeek] = useState(false);
-  useEffect(() => { setStartPeek(false); }, [boardOn, list]);
   const setupProgress = useCallback(({ step, done }) => {
     if (setupOpen?.replay) return;
     const rec = {};
@@ -3235,6 +3233,21 @@ export default function App() {
   }
 
   const close = () => setOverlay(null);
+  // 시작 목록: 홈 맨 위 한 줄 카드(HomeBoard start, 다 끝내기 전까지). 접힘은 이 Mac 에 저장해요.
+  const startCard = startListLeft && !approval ? (
+    <StartList done={setupMac.list.done} folded={!!setupMac.list.folded}
+      onToggle={(i) => { const done = setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i]; writeSetupMac({ list: { ...setupMac.list, done } }); }}
+      onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
+      onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
+      onDo={(i) => {
+        const markDone = () => writeSetupMac({ list: startListPatch(setupMac.list, [i]) || setupMac.list });
+        if (i === 0) setOverlay({ type: 'new' });
+        else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
+        else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }
+        else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
+        setTimeout(markDone, 350);
+      }} />
+  ) : null;
   const updateRoomTasks = (list) => setSnap((s) => (s && s.room.id === snap?.room.id && Array.isArray(list) ? { ...s, tasks: list } : s));
   // 진행 단계 동작(넘기기·할 일 없음)의 응답을 이벤트를 기다리지 않고 바로 반영합니다(그 사이 단추가 다시 눌리지 않게).
   const patchRoom = (id, patch) => setSnap((s) => (s && s.room.id === id ? { ...s, ...patch } : s));
@@ -3960,7 +3973,8 @@ export default function App() {
         approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat} onRefresh={refreshHome}
         memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}
         svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onToast={notify} /> : null}
-        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
+        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })}
+        start={startCard} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
         <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
@@ -4105,26 +4119,11 @@ export default function App() {
       {/* 회사 기본 워크스페이스(dialogs/OrgHomeDialog.jsx): 대표 회사 관리자가 아직 정하지 않았으면 꼭 정하게 해요(닫을 수 없음). 처음 설정 중에는 끝난 뒤에 떠요. */}
       {org?.me?.orgRole === 'main' && org.isPublic !== true && 'homeSpace' in org && !org.homeSpace && !setupOpen && !approval && !invitePending
         && <OrgHomeDialog required org={org} onToast={notify} onDone={async () => { await loadOrg(); await loadSpaces(); }} />}
-      {/* 처음 설정(components/Onboarding.jsx): 새 계정은 전체, 새 Mac 은 이 Mac 에서 할 것만. 그만두면 이어 하기 카드, 끝내면 시작 목록이 앱 왼쪽 아래에 떠요. */}
+      {/* 처음 설정(components/Onboarding.jsx): 새 계정은 전체, 새 Mac 은 이 Mac 에서 할 것만. 그만두면 이어 하기 카드, 끝내면 시작 목록이 홈 맨 위 카드로(startCard). */}
       {setupOpen && !approval && <Onboarding flow={setupOpen.flow} step={setupOpen.step} resumed={setupOpen.resumed} user={user} prefs={prefs} onPrefs={savePrefs} onUser={setUser} onProgress={setupProgress} onFinish={setupFinish} onQuit={setupQuit} onToast={notify} />}
       {setupResume && !approval && !overlay && <ResumeCard progress={resumeProgress(setupResume.flow, setupMac?.step)}
         onGo={() => { writeSetupMac({ quit: false }); setSetupOpen({ flow: setupResume.flow, step: setupMac?.step || MAC_FLOWS[setupResume.flow][0], resumed: true, replay: false }); }}
         onLater={() => { setSetupLater(true); notify(tNow('nav.app.askLater'), null, 'info'); }} onClose={() => setSetupLater(true)} />}
-      {startListShown && !approval && !overlay && <StartList done={setupMac.list.done} folded={setupMac.list.folded || (!boardOn && !startPeek)}
-        onToggle={(i) => { const done = setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i]; writeSetupMac({ list: { ...setupMac.list, done, ...(done.length >= START_COUNT ? { folded: true } : {}) } }); }}
-        onFold={() => {
-          if (boardOn) { writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } }); return; }
-          if (setupMac.list.folded) { writeSetupMac({ list: { ...setupMac.list, folded: false } }); setStartPeek(true); } else setStartPeek((v) => !v);
-        }}
-        onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
-        onDo={(i) => {
-          const markDone = () => writeSetupMac({ list: startListPatch(setupMac.list, [i]) || setupMac.list });
-          if (i === 0) setOverlay({ type: 'new' });
-          else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
-          else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }
-          else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
-          setTimeout(markDone, 350);
-        }} />}
       {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onRefresh={pullTurn} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {
         setReminderRefs(await window.room.reminderSet(overlay.roomId, overlay.messageId, overlay.threadId, at));

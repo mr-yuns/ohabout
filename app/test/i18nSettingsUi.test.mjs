@@ -62,7 +62,7 @@ test('첫 설정: 단계 화면·이어 하기 카드·시작 목록(줄 목록)
   const resume = draw('en', m.ResumeCard, { progress: { total: 5, done: 2, next: 'look' }, onGo() {}, onLater() {}, onClose() {} });
   noHangul(resume, 'resume en');
   const list = draw('en', m.StartList, { done: [0, 2], folded: false, onToggle() {}, onDo() {}, onFold() {}, onClose() {} });
-  assert.match(list, /2 \/ 4/);
+  assert.match(list, /2 left/);
   assert.match(list, /aria-label="Mark &quot;Open your first agent task&quot; as done" aria-pressed="false"/);
   assert.match(list, /aria-label="Mark &quot;Create your first channel&quot; as done" aria-pressed="true"/);
   assert.ok(list.indexOf('Open your first agent task') < list.indexOf('Create your first channel'));

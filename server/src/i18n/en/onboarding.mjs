@@ -290,11 +290,9 @@ export default {
       d: 'Try asking for a summary of the README in your work folder',
     },
     title: 'Getting started',
-    expand: 'Expand',
-    collapse: 'Collapse',
+    left: '{n} left',
     close: 'Close getting started list',
     markDone: 'Mark "{name}" as done',
     tryIt: 'Try it',
-    allDone: 'All done. Now try it with your team.',
   },
 };

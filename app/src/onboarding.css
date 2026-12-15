@@ -167,7 +167,7 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-banner .ob-app { width: 30px; height: 30px; border-radius: var(--r-ctl); } .ob-banner b { display: block; font-size: var(--fs-ui); font-weight: 600; } .ob-banner span:not(.ob-app) { color: var(--sub); } .ob-banner > div { flex: 1; min-width: 0; } .ob-banner small { margin-left: auto; color: var(--muted); font-size: var(--fs-caption); flex: none; }
 .ob-banner.show { transform: none; opacity: 1; animation: ob-bannerout .3s ease 3.2s forwards; } @keyframes ob-bannerout { to { transform: translateX(calc(100% + 30px)); opacity: 0; } }
 
-/* 앱 위에 남는 카드: 이어 하기, 시작 목록 */
+/* 앱 위에 남는 카드: 이어 하기(시작 목록은 홈 맨 위 카드, 아래 .board-start) */
 .ob-float { position: fixed; left: calc(var(--rail-col, 76px) + 8px); bottom: 16px; /* 막대 오른쪽, 목록 칸 위(막대 아이콘을 가리지 않게, U-019) */ z-index: 44; width: 262px; border-radius: var(--r-card); padding: 12px; display: flex; flex-direction: column; gap: 9px; font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); animation: ob-floatin .5s var(--ease-out) .1s both; transform-origin: 15% 100%; }
 @keyframes ob-floatin { from { opacity: 0; transform: translateY(16px) scale(.94); } }
 .ob-float * { box-sizing: border-box; } .ob-float b, .ob-float small { margin: 0; } .ob-float .grow { flex: 1; min-width: 0; }
@@ -176,20 +176,23 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-rsbar { display: flex; gap: 4px; } .ob-rsbar i { flex: 1; height: 4px; border-radius: var(--r-key); background: var(--line-strong); } .ob-rsbar i.done { background: var(--accent-line); } .ob-rsbar i.now { background: var(--accent); }
 .ob-rsact { display: flex; justify-content: flex-end; gap: 6px; }
 .ob-check { gap: 8px; }
-.ob-chh { display: flex; align-items: center; gap: 7px; } .ob-chh > svg:first-child { color: var(--accent-ink); } .ob-chh b { font-weight: 600; } .ob-chh small { margin-left: auto; color: var(--sub); font-variant-numeric: tabular-nums; font-size: var(--fs-meta); } .ob-chh .icon-btn:last-child { margin-right: -4px; }
-.ob-check.folded .ob-chh .icon-btn:nth-last-child(2) svg { transform: rotate(-90deg); }
-.ob-chbar { height: 4px; border-radius: var(--r-key); background: var(--chip); overflow: hidden; } .ob-chbar i { display: block; height: 100%; width: var(--p, 0%); background: var(--accent); border-radius: var(--r-key); transition: width .42s var(--ease-out); }
+/* 시작 목록: 홈 맨 위 한 줄 카드(진한 유리 판, homeBoard 의 섹션 카드와 같은 겉모양). 머리 줄 '시작 목록 · 남은 것 n개 ›' 를 누르면 카드 안에서 펼쳐요 */
+.board-start { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 6px 6px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); }
+.board-start * { box-sizing: border-box; } .board-start b, .board-start small { margin: 0; } .board-start .grow { flex: 1; min-width: 0; }
+.ob-chh { display: flex; align-items: center; gap: 4px; }
+.ob-chtoggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; }
+.ob-chtoggle:hover { background: var(--hover); } .ob-chtoggle > svg:first-child { color: var(--accent-ink); } .ob-chtoggle b { font-weight: 600; }
+.ob-chleft { color: var(--sub); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; } .ob-chtoggle > svg:last-child { color: var(--muted); transition: transform .2s var(--ease-out); }
+.ob-chtoggle[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
 .ob-chl { display: flex; flex-direction: column; gap: 1px; } .ob-check.folded .ob-chl { display: none; }
 .ob-chi { display: flex; align-items: center; gap: 2px; border-radius: var(--r-ctl); transition: background .14s; } .ob-chi:hover { background: var(--hover); }
-.ob-float .ck { display: inline-flex; border: 0; background: transparent; padding: 8px 4px 8px 8px; cursor: default; }
-.ob-float .ck-box { width: 17px; height: 17px; border-radius: var(--r-chip); border: 1.5px solid var(--muted); display: grid; place-items: center; flex: none; color: var(--on-accent); } .ob-float .ck.on .ck-box { background: var(--accent); border-color: var(--accent); }
+.ob-check .ck { display: inline-flex; border: 0; background: transparent; padding: 8px 4px 8px 8px; cursor: default; }
+.ob-check .ck-box { width: 17px; height: 17px; border-radius: var(--r-chip); border: 1.5px solid var(--muted); display: grid; place-items: center; flex: none; color: var(--on-accent); } .ob-check .ck.on .ck-box { background: var(--accent); border-color: var(--accent); }
 .ob-cht { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 4px; border: 0; background: transparent; text-align: left; border-radius: var(--r-ctl); font: inherit; color: inherit; cursor: default; }
 .ob-cht .grow { line-height: var(--lh-ui); font-size: var(--fs-ui); } .ob-cht small { display: block; color: var(--sub); font-size: var(--fs-meta); }
 .ob-chgo { display: inline-flex; align-items: center; color: var(--accent-ink); font-size: var(--fs-meta); font-weight: 500; opacity: 0; transform: translateX(-3px); transition: opacity .14s, transform .2s var(--ease-out); white-space: nowrap; } .ob-chi:hover .ob-chgo { opacity: 1; transform: none; }
 .ob-chi:first-child .ob-chgo, .ob-chi:focus-within .ob-chgo { opacity: 1; transform: none; }
 .ob-chi.done .ob-cht .grow { color: var(--sub); text-decoration: line-through; text-decoration-color: var(--muted); } .ob-chi.done .ob-chgo { display: none; }
-.ob-chdone { display: none; align-items: center; gap: 8px; padding: 8px 6px 2px 8px; color: var(--ok-ink); font-size: var(--fs-ui); border-top: 1px solid var(--line-soft); } .ob-check.all .ob-chdone { display: flex; }
-.ob-check.folded .ob-chdone, .ob-check.folded .ob-chbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .ob *, .ob-float { animation-duration: .01ms !important; animation-delay: 0s !important; } }
 .ob-foot .btn.primary { min-width: 170px; justify-content: center; }
 .ob .fld > .seg { align-self: flex-start; }

@@ -127,7 +127,7 @@ test('U-019: 시작 목록은 이미 이룬 항목(채널·구성원 2명 이상
   const app = src('App.jsx');
   assert.match(app, /const patch = startListPatch\(setupMac\.list, startAchieved\(\{ rooms, messages: snap\?\.messages \|\| \[\], userId \}\)\);/);
   assert.match(app, /startAutoFor\.current === userId\) return;/, '계정마다 한 번만');
-  assert.match(src('onboarding.css'), /\.ob-float \{ position: fixed; left: calc\(var\(--rail-col, 76px\) \+ 8px\);/);
+  assert.match(src('onboarding.css'), /\.board-start \{ display: flex;/, '떠 있는 판이 아니라 홈 맨 위 카드');
 });
 
 test('U-020: 북마크를 넣거나 빼면 결과 알림 줄(넣으면 [보기]로 북마크 창), 두 메시지 자리가 같은 함수', () => {
@@ -189,12 +189,18 @@ test('U-026: 워크스페이스 메뉴는 이름 ⌄ 와 우클릭이 같고, �
   assert.match(dlg, /const parentChoices = pickParent \? newSpaceParents\(spaces\) : \[\];/);
 });
 
-test('시작 목록은 홈에서만 펼쳐요: 다른 화면에서는 머리 줄로 접혀 목록·대화·입력칸을 덮지 않아요', () => {
+test('시작 목록은 홈 맨 위 한 줄 카드(다 끝내기 전까지): 떠 있는 판 없이, 머리 줄을 누르면 카드 안에서 펼치고 접어요', () => {
   const app = src('App.jsx');
-  assert.match(app, /<StartList done=\{setupMac\.list\.done\} folded=\{setupMac\.list\.folded \|\| \(!boardOn && !startPeek\)\}/);
-  assert.match(app, /useEffect\(\(\) => \{ setStartPeek\(false\); \}, \[boardOn, list\]\);/);
-  // 홈 밖에서 펼치기를 누르면 그 화면에서만 잠깐 펼치고, 저장된 접힘 값은 홈에서만 바꿔요.
-  assert.match(app, /if \(boardOn\) \{ writeSetupMac\(\{ list: \{ \.\.\.setupMac\.list, folded: !setupMac\.list\.folded \} \}\); return; \}/);
+  assert.match(app, /const startListLeft = startListShown && \(setupMac\.list\.done\?\.length \|\| 0\) < START_COUNT;/);
+  assert.match(app, /const startCard = startListLeft && !approval \? \(\s*<StartList done=\{setupMac\.list\.done\} folded=\{!!setupMac\.list\.folded\}/);
+  assert.match(app, /start=\{startCard\} \/><\/ErrorBoundary>\}/);
+  assert.doesNotMatch(app, /startPeek/);
+  assert.equal((app.match(/<StartList /g) || []).length, 1);
+  const board = src('components/HomeBoard.jsx');
+  assert.ok(board.indexOf('{start}') < board.indexOf('<div className="board-stats">'), '숫자 카드 위');
+  const ob = src('components/Onboarding.jsx');
+  assert.match(ob, /<button type="button" className="ob-chtoggle" aria-expanded=\{!folded\} onClick=\{onFold\}>/);
+  assert.doesNotMatch(ob, /ob-float ob-check|ob-chdone|ob-chbar/);
 });
 
 test('홈 줄 ⋯ 가 보일 때는 시각·안 읽은 수를 숨겨 그 위에 겹쳐 그리지 않아요', () => {

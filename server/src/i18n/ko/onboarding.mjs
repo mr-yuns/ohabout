@@ -290,11 +290,9 @@ export default {
       d: '예를 들어 작업 폴더의 README를 요약해 달라고 해 보세요',
     },
     title: '시작 목록',
-    expand: '펼치기',
-    collapse: '접기',
+    left: '남은 것 {n}개',
     close: '시작 목록 닫기',
     markDone: '{name} 끝냄 표시',
     tryIt: '해 보기',
-    allDone: '모두 끝냈어요. 이제 팀과 함께 써 보세요.',
   },
 };

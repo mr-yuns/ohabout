@@ -143,7 +143,7 @@ function TermLine({ item, onOpen }) {
  * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo·svc: 내 메모·서비스 봇 섹션(없으면 그리지 않음)
  */
 export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', online = null, approvals = [], activity = {}, failed = {}, terms = [],
-  memo = null, svc = null, asks = [], user = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null }) {
+  memo = null, svc = null, asks = [], user = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null, start = null }) {
   const { t } = useT();
   const [agents, reloadAgents] = useAgentRows();
   // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 방 목록·내 차례·서비스 봇(App 의 onRefresh)과 에이전트 줄·내 메모를 다시 읽어요(U-013).
@@ -199,12 +199,8 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
       <div className="board-scroll" ref={scrollRef}>
         <PullRefresh pull={pull} />
         <div className="board-grid">
-          {onConnectAgents && needsAgentConnect(check) && (
-            <div className="board-empty board-connect" role="status">
-              <b>{t('home.board.connectTitle')}</b><span>{t('home.board.connectBody')}</span>
-              <button type="button" className="btn sm primary" onClick={onConnectAgents}>{t('home.board.connect')}</button>
-            </div>
-          )}
+          {/* 시작 목록(다 끝내기 전까지): 떠 있는 판 대신 맨 위 한 줄 카드(App startCard) */}
+          {start}
           <div className="board-stats">
             {card('wait', t('home.board.cardWait'), waits.agentTasks, waitTasksSub(waits) || t('home.board.waitNone'), true, 0)}
             {card('ask', t('home.board.cardAsk'), askN, waitAsksSub(waits) || t('home.board.askNone'), false, 1)}
@@ -219,10 +215,13 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
             <BoardSection id="unread" title={t('nav.home.unread')} count={unread.length} link={unread.length > BOARD_SHOWN ? (allUnread ? t('home.board.collapse') : t('home.board.viewAll')) : ''} onLink={() => setAllUnread((v) => !v)}>
               {roomBody(allUnread ? unread : unread.slice(0, BOARD_SHOWN), t('nav.home.noUnread'))}
             </BoardSection>
-            {/* 에이전트: 최근 5개만 고정 높이로(카드 안 스크롤 없음, 바깥 스크롤과 겹치지 않게). 나머지는 [모두 보기]로 에이전트 목록. */}
-            <BoardSection id="agent" title={t('nav.lists.agent')} count={agentNeed} calls link={t('home.board.viewAll')} onLink={() => onList('agent')}>
+            {/* 에이전트: 최근 5개만 고정 높이로(카드 안 스크롤 없음, 바깥 스크롤과 겹치지 않게). 나머지는 [모두 보기]로 에이전트 목록(빈 칸이면 숨김).
+                연결된 에이전트가 없으면 연결 권유는 이 칸 한 곳에만([에이전트 연결], 홈 맨 위 띠 없음). */}
+            <BoardSection id="agent" title={t('nav.lists.agent')} count={agentNeed} calls link={agentItems.length || terms.length ? t('home.board.viewAll') : ''} onLink={() => onList('agent')}>
               {!agents ? <div className="board-empty" role="status"><LoadingText /></div>
-                : !agentItems.length && !terms.length ? <div className="board-empty">{t('home.board.noRecent')} <button type="button" className="link-btn" onClick={onNewAgent}>{t('home.board.newTask')}</button></div>
+                : !agentItems.length && !terms.length ? (onConnectAgents && needsAgentConnect(check)
+                  ? <div className="board-empty">{t('home.board.noAgent')} <button type="button" className="link-btn" onClick={onConnectAgents}>{t('home.board.connect')}</button></div>
+                  : <div className="board-empty">{t('home.board.noRecent')} <button type="button" className="link-btn" onClick={onNewAgent}>{t('home.board.newTask')}</button></div>)
                   : (
                     <div className="board-card board-list board-fixed">
                       {terms.slice(0, BOARD_MAX).map((tm) => <TermLine key={tm.key} item={tm} onOpen={onOpenTerm} />)}
