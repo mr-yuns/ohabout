@@ -410,6 +410,9 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (searchCancel) { searchCancel.click(); return; }
       const authBack = document.querySelector('.auth [data-back]');
       if (authBack) { authBack.click(); return; }
+      // 단계가 있는 화면(새 채널 ② 단계 등, data-step-back)은 그 화면의 뒤로 단추로 앞 단계에 가요
+      const stepBack = [...document.querySelectorAll('.screen[data-step-back] .bar-back')].filter((el) => !el.closest('[inert]')).at(-1);
+      if (stepBack) { stepBack.click(); return; }
       if (stackRef.current.length > 1) back();
       else App.minimizeApp?.();
     }).then((s) => subs.push(s));

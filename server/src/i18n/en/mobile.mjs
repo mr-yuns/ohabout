@@ -62,7 +62,6 @@ export default {
     },
   },
   groups: {
-    clear: 'Clear the {name} group filter',
     title: 'Group',
     chip: '{name} group. Press and hold for the menu',
     chipUnread: (p, h) => `${p.name} group, ${h.plural(p.n, { one: '# unread message', other: '# unread messages' })}. Press and hold for the menu`,
@@ -903,6 +902,9 @@ export default {
     accountSettings: 'Account settings',
     offline: 'Offline',
     reported: 'Report #{id} received. You can check its status in Settings.',
+    actMessage: 'Message',
+    actFavorite: 'Favorite',
+    actReport: 'Report',
   },
   viewer: {
     cut: '… (showing the beginning only)',

@@ -28,11 +28,11 @@ test('새 그룹 대화: 내 역할 칩은 en 이면 영어(한글 없음), ko �
     const { GroupPick } = await server.ssrLoadModule('/src/ui/PeoplePick.jsx');
     const c = { room, user: { id: 1, name: 'Ann' }, spaces: [{ id: 1, name: 'Everyone', isDefault: true }], space: null, toast: noop, refreshAll: noop, openRoom: noop, back: noop, go: noop, shared: { favoritePeople: [] } };
     const chipsOf = (html) => (html.match(/class="role-chip[^"]*"[^>]*>[^<]*</g) || []).map((s) => s.replace(/^.*>([^<]*)<$/, '$1'));
-    const en = draw('en', React.createElement(GroupPick, { c }));
+    const en = draw('en', React.createElement(GroupPick, { c, start: 'details' }));
     const enChips = chipsOf(en);
     for (const s of ['Product', 'Backend', 'Design', 'Markup', 'Frontend', 'QA', 'Other']) assert.ok(enChips.includes(s), s);
     assert.deepEqual(enChips.join(' ').match(hangul), null);
-    const koChips = chipsOf(draw('ko', React.createElement(GroupPick, { c })));
+    const koChips = chipsOf(draw('ko', React.createElement(GroupPick, { c, start: 'details' })));
     for (const s of ['기획', '백엔드', '디자인', '퍼블리싱', '프론트', 'QA', '기타']) assert.ok(koChips.includes(s), s);
   });
 });

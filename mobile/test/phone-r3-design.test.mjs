@@ -97,3 +97,21 @@ test('B3 폰 홈(D3): 숫자 카드는 이름·숫자만, 채널 · DM · 에이
   const homeCss = read('../src/ui/home.css');
   assert.doesNotMatch(homeCss, /home-stat-two|\.home-stat-c > span|\.home-stat-c small svg/);
 });
+
+test('B4 목록 줄: 그룹 칩 [×]·목록 아래 전체 보기 줄 없음, 새 채널은 두 단계, 프로필은 동그란 아이콘 단추', () => {
+  const groups = read('../src/ui/ChatGroups.jsx');
+  assert.doesNotMatch(groups, /chat-chip-x|onClear/);
+  assert.doesNotMatch(read('../src/ui/Chats.jsx'), /group-all-row/);
+  const pick = read('../src/ui/PeoplePick.jsx');
+  assert.match(pick, /if \(step === 'people'\) \{/);
+  assert.match(pick, /onClick=\{\(\) => \{ haptic\('tap'\); setStep\('details'\); \}\}>\{t\('onboarding\.next'\)\}<\/button>/);
+  assert.match(pick, /<div className="screen" data-step-back>\s*<Header title=\{t\('nav\.newChannel'\)\} onBack=\{\(\) => setStep\('people'\)\} \/>/);
+  // ② 단계: 이름 칸 + 접힌 설정 더 보기 안에 공개 범위·방식
+  const second = pick.slice(pick.indexOf('data-step-back>'));
+  assert.ok(second.indexOf('room.dlg.channelName') < second.indexOf('<details className="more-settings">'));
+  assert.ok(second.indexOf('<details className="more-settings">') < second.indexOf("t('room.dlg.visibility')"));
+  assert.match(read('../src/ui/MobileApp.jsx'), /document\.querySelectorAll\('\.screen\[data-step-back\] \.bar-back'\)/);
+  const profile = read('../src/ui/Profile.jsx');
+  assert.match(profile, /\{inThatDm \? null : <Busy className="pf-act"/);
+  assert.doesNotMatch(profile, /pf-go|pf-fav/);
+});

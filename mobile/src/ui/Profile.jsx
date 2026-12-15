@@ -1,5 +1,5 @@
-// 사람 프로필: 사진·이름·직함·이메일·접속 상태, [메시지 보내기]와 ☆ 즐겨찾기(Mac 과 함께 쓰는 설정 favoritePeople).
-// 메시지의 글쓴이, 사람 고르기 화면의 아바타에서 열리고, 뒤로 가면 보던 자리로 돌아갑니다.
+// 사람 프로필: 사진·이름·직함·이메일·접속 상태, 그 아래 동그란 아이콘 단추 줄(B4): 메시지 · ☆ 즐겨찾기(Mac 과 함께 쓰는 설정 favoritePeople) · 신고.
+// 메시지의 글쓴이, 사람 고르기 화면의 아바타에서 열리고, 뒤로 가면 보던 자리로 돌아갑니다. 그 사람과의 다이렉트 메시지에서 열었으면 [메시지]는 없어요(이미 그 대화).
 import React, { useCallback, useEffect, useState } from 'react';
 import { Avatar, Busy, Header, Icon, NavRow, Sheet, errorText, haptic } from './parts.jsx';
 import { toggleFavorite } from '@app/lib/people.js';
@@ -8,7 +8,7 @@ import ReportForm from '@app/components/ReportForm.jsx';
 import { ProfileBlockAction } from '@app/components/UserBlocks.jsx';
 import './entry.css';
 
-export default function Profile({ c, person, fromPicker = false }) {
+export default function Profile({ c, person, fromPicker = false, fromRoom = null }) {
   const { t } = useT();
   const { room, me, toast } = c;
   const api = useCallback((...args) => room.api(...args), [room]);
@@ -24,6 +24,8 @@ export default function Profile({ c, person, fromPicker = false }) {
     return () => { alive = false; room.off('event', onEvent); };
   }, [room, person.id]);
   const fav = c.shared.favoritePeople.includes(u.id);
+  const inThatDm = fromRoom != null && (c.rooms || []).some((r) => r.id === fromRoom && r.dm?.userId === u.id);
+  const canReport = me.moderationReports === true && !u.disabled;
   const startDm = async () => {
     try {
       const s = await room.api('POST', '/api/dm', { userId: u.id });
@@ -35,11 +37,8 @@ export default function Profile({ c, person, fromPicker = false }) {
   };
   return (
     <div className="screen">
-      {/* 즐겨찾는 사람: 글 단추 대신 머리줄 오른쪽 ☆/★ 아이콘 하나(Mac 프로필 창과 같음) */}
-      <Header title="" onBack={c.back} right={u.id !== me.id ? (
-        <button type="button" className={`icon-btn pf-fav${fav ? ' on' : ''}`} aria-pressed={fav} aria-label={fav ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}
-          onClick={() => { haptic('select'); c.setShared('favoritePeople', toggleFavorite(c.shared.favoritePeople, u.id)); }}><Icon.Star size={22} filled={fav} /></button>
-      ) : null} />
+      {/* 즐겨찾기는 이름 아래 동그란 아이콘 단추 줄의 한 칸(B4) */}
+      <Header title="" onBack={c.back} />
       <div className="scroll pf">
         <div className="pf-card">
           <span className="person-avatar big">
@@ -54,9 +53,15 @@ export default function Profile({ c, person, fromPicker = false }) {
         </div>
         {u.id !== me.id ? (
           <>
-            <Busy className="btn primary lg wide pf-go" onClick={startDm}><Icon.Chat size={19} /> {t('account.profileCard.dm')}</Busy>
-            {me.moderationReports === true && !u.disabled && <button type="button" className="btn text danger-text lg wide pf-report"
-              onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}><Icon.Flag size={19} /> {t('account.profileCard.report')}</button>}
+            <div className="pf-actions">
+              {inThatDm ? null : <Busy className="pf-act" aria-label={t('account.profileCard.dm')} onClick={startDm}><span className="pf-act-i"><Icon.Chat size={22} /></span><span>{t('mobile.profile.actMessage')}</span></Busy>}
+              <button type="button" className={`pf-act${fav ? ' on' : ''}`} aria-pressed={fav} aria-label={fav ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')} onClick={() => { haptic('select'); c.setShared('favoritePeople', toggleFavorite(c.shared.favoritePeople, u.id)); }}>
+                <span className="pf-act-i"><Icon.Star size={22} filled={fav} /></span><span>{t('mobile.profile.actFavorite')}</span>
+              </button>
+              {canReport ? <button type="button" className="pf-act" aria-label={t('account.profileCard.report')} onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}>
+                <span className="pf-act-i"><Icon.Flag size={22} /></span><span>{t('mobile.profile.actReport')}</span>
+              </button> : null}
+            </div>
             {c.user?.userBlocks === true && !u.disabled && (
               <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} /></div>
             )}

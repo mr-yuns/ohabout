@@ -4,7 +4,7 @@
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Empty, Icon, IconButton, LoadFailed, Skeleton, haptic, usePull, useScreenFail } from './parts.jsx';
+import { Empty, Icon, IconButton, LoadFailed, Skeleton, usePull, useScreenFail } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, SearchField } from './tabParts.jsx';
@@ -122,10 +122,6 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
           <section key={g.key} className="task-group home-group">
             <h2><span className="home-group-t">{g.title}</span>{g.n ? <span className="home-group-n">{g.n}</span> : null}</h2>
             <ul className="rows">{g.rows.map(row)}</ul>
-            {/* 그룹을 고른 채면 목록 맨 아래 '전체 채널 보기'(U-105, 칩의 [×]와 같은 일) */}
-            {inGroup ? <button type="button" className="archive-row browse-row group-all-row" onClick={() => { haptic('select'); setSel(ALL_GROUP); }}>
-              <span className="archive-icon" aria-hidden="true"><Icon.Channels size={18} /></span><span className="browse-row-name">{t('mobile.chats.allChannels', { dm: kind === 'dm' })}</span><Icon.Right size={14} />
-            </button> : null}
           </section>
         ))}</div> : (
           inGroup

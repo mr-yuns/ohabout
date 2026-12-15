@@ -1196,7 +1196,6 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .pf-state.on { background: var(--ok-bg); color: var(--ok-ink); }
 .pf-state.on .dot { background: var(--ok); }
 .pf-status { margin: 8px 0 0; color: var(--ink-2); font-size: var(--fs-base); }
-.pf-go { margin-top: 8px; }
 
 /* 새 대화 */
 .picked { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px var(--gut) 4px; }
@@ -1292,8 +1291,6 @@ ul.picked { margin: 0; list-style: none; }
 .more-settings { margin: .4rem var(--gut) .2rem; padding: 4px 0; border-top: .5px solid var(--line); }
 .more-settings > summary { display: flex; align-items: center; min-height: var(--tap, 44px); color: var(--sub); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
 .more-settings-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
-.pf-report { margin-top: 8px; }
-.bar .pf-fav.on { color: var(--star); }
 
 /* 대화 탭 워크스페이스 전환기(Workspace.jsx) */
 .ws-name, .ws-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

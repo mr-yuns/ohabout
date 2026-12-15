@@ -244,16 +244,18 @@ export function DmPick({ c }) {
 }
 
 /** 그룹 대화 만들기: 한 명만 골라도 그룹으로 만듭니다(다이렉트 메시지로 바꾸지 않음). */
-export function GroupPick({ c }) {
+export function GroupPick({ c, start = 'people' }) { // start: 처음 단계('people' | 'details', 시험이 ② 단계를 그릴 때)
   const { t } = useT();
   const { room, user, spaces, toast } = c;
   const defaultSpace = spaces.find((s) => s.isDefault) || spaces[0] || null;
-  // 처음 워크스페이스는 대화 탭에서 고른 것(전체 워크스페이스면 기본 공간). 아래 설정 더 보기에서 바꿀 수 있어요.
+  // 처음 워크스페이스는 홈에서 고른 것(전체 워크스페이스면 기본 공간). 워크스페이스가 여럿이면 ① 단계 맨 위에서 바꿀 수 있어요.
   const [spaceId, setSpaceId] = useState(pickerSpaceId(c.space, spaces));
   const [query, setQuery] = useState('');
   const people = usePeople(room, spaceId, query);
   const pull = usePull(people.reload);
   const [picked, setPicked] = useState([]);
+  // 두 단계(B4): ① 함께할 사람 고르기 → [다음] ② 채널 이름 + 접힌 '설정 더 보기'(공개 범위·방식·역할·워크스페이스·설명) → [만들기]
+  const [step, setStep] = useState(start);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
@@ -290,114 +292,130 @@ export function GroupPick({ c }) {
       if (notice) toast(notice, 'bad');
     } catch (e) { setError(errorText(e)); toast(errorText(e), 'bad'); throw e; }
   };
+  if (step === 'people') {
+    return (
+      <div className="screen">
+        <Header title={t('nav.newChannel')} onBack={c.back} />
+        <div className="scroll list-scroll new-chat" {...pull.bind}>
+          {pull.indicator}
+          {/* 워크스페이스는 고를 사람 목록을 정해서 ① 단계 맨 위(바꾸면 고른 사람을 비워요) */}
+          {spaces.length > 1 ? (
+            <label className="field">
+              <span className="field-label">{t('room.dlg.workspace')}</span>
+              <select value={spaceId ?? ''} onChange={(e) => { setPicked([]); setSpaceId(Number(e.target.value)); }}>
+                {spaces.map((s) => <option key={s.id} value={s.id}>{s.isDefault ? t('nav.allWorkspaces') : s.name}</option>)}
+              </select>
+            </label>
+          ) : null}
+          <p className="pick-count" aria-live="polite">{t('mobile.people.picked', { n: picked.length })}</p>
+          {picked.length ? (
+            <ul className="picked" aria-label={t('room.dlg.pickedPeople')}>
+              {picked.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className="picked-chip" onClick={() => { haptic('select'); toggle(p); }} aria-label={t('room.dlg.removeName', { name: p.name })}>
+                    <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
+                    <span>{p.name}</span>
+                    <Icon.Close size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={(u) => openProfile(c, u)} boxed />
+        </div>
+        <div className="dock-action">
+          <button type="button" className="btn primary lg wide" onClick={() => { haptic('tap'); setStep('details'); }}>{t('onboarding.next')}</button>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="screen">
-      <Header title={t('nav.newChannel')} onBack={c.back} />
-      <div className="scroll list-scroll new-chat" {...pull.bind}>
-        {pull.indicator}
-        <p className="pick-count" aria-live="polite">{t('mobile.people.picked', { n: picked.length })}</p>
-        {picked.length ? (
-          <ul className="picked" aria-label={t('room.dlg.pickedPeople')}>
-            {picked.map((p) => (
-              <li key={p.id}>
-                <button type="button" className="picked-chip" onClick={() => { haptic('select'); toggle(p); }} aria-label={t('room.dlg.removeName', { name: p.name })}>
-                  <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
-                  <span>{p.name}</span>
-                  <Icon.Close size={12} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <PickList people={people} query={query} onQuery={setQuery} favorites={c.shared.favoritePeople} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={(u) => openProfile(c, u)} boxed />
+    // data-step-back: Android 뒤로 단추도 이 화면의 뒤로(① 사람 고르기로) 가요(MobileApp.jsx backButton)
+    <div className="screen" data-step-back>
+      <Header title={t('nav.newChannel')} onBack={() => setStep('people')} />
+      <div className="scroll list-scroll new-chat">
+        <p className="pick-count">{t('mobile.people.picked', { n: picked.length })}</p>
         <label className="field new-chat-title">
           <span className="field-label">{t('room.dlg.channelName')} <small>{t('ui.optional')}</small></span>
           <input value={title} maxLength={NAME_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle || t('mobile.people.titleAuto')} />
         </label>
-        <section className="group-opts" aria-label={t('room.dlg.visibility')}>
-          <h2 className="field-label">{t('room.dlg.visibility')}</h2>
-          <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.visibility')}>
-            {['private', 'public'].map((v) => (
-              <button key={v} type="button" role="radio" aria-checked={visibility === v} className={`preset-card${visibility === v ? ' on' : ''}`} onClick={() => { if (v !== visibility) { haptic('select'); setVisibility(v); } }}>
-                <b>{t(v === 'public' ? 'room.dlg.visPublic' : 'room.dlg.visPrivate')}</b>
-                <small>{t(v === 'public' ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')}</small>
-              </button>
-            ))}
-          </div>
-        </section>
-        <section className="group-opts" aria-label={t('room.dlg.how')}>
-          <h2 className="field-label">{t('room.dlg.how')}</h2>
-          <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.how')}>
-            {[...BUILTIN_PRESETS, ...(mine || []).map((p) => ({ key: mineKey(p.id), name: p.name }))].map((p) => (
-              <button key={p.key} type="button" role="radio" aria-checked={preset === p.key} className={`preset-card${preset === p.key ? ' on' : ''}`} onClick={() => pickPreset(p.key)}>
-                <b>{p.name}</b>
-                <small>{presetCardDesc(p.key, { space, mine })}</small>
-              </button>
-            ))}
-          </div>
-          {linkFieldShown(preset) ? (
-            <label className="field">
-              <span className="field-label">{t('room.dlg.link')} <small>{t('ui.optional')}</small></span>
-              <input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t('chat.roomLink.placeholder')} />
-              <span className={`field-hint${linkCheck.problem ? ' warn' : ''}`}>{linkCheck.problem || t('chat.roomLink.hint')}</span>
-            </label>
-          ) : null}
-          {feature ? (
-            <div className="stage-box">
-              <div className="stage-head">
-                <h2 className="field-label">{t('room.dlg.stages')}</h2>
-              </div>
-              <ol className="stage-list">
-                {fill.stages.map((s, i) => (
-                  <li key={`${i}-${s.label}`}><span className="stage-no">{i + 1}</span><span className="stage-name">{stageLabelOf(s, t)}</span>{stageRoles(s).length ? <small>{stageRoles(s).map((r) => roleLabel(r, t)).join(' · ')}</small> : null}</li>
-                ))}
-              </ol>
-              {/* 작업 흐름은 AI·폴더를 고르는 Mac 시작 창에서만 켤 수 있어 폰에는 스위치를 두지 않습니다. */}
-              <p className="field-hint">{t('mobile.people.flowNote')}</p>
-            </div>
-          ) : null}
-          {feature ? (
-            <div className="field">
-              <span className="field-label">{t('room.dlg.goalAndMaterials')} <small>{t('ui.optional')}</small></span>
-              <GuideField label="room.dlg.goalAndMaterials" value={guide.value} onChange={(value) => setGuide((g) => ({ ...g, value, kept: false }))} placeholder={t(`room.dlg.guideEx.${['feature', 'issue', 'collaboration'].includes(preset) ? preset : 'feature'}`)} />
-              {guideHint ? <span className="field-hint">{guideHint}</span> : null}
-            </div>
-          ) : null}
-          <div className="field">
-            <span className="field-label" id="my-role-label">{t('room.dlg.myRole')} <small>{t('ui.optional')}</small></span>
-            <div className="role-chips" role="group" aria-labelledby="my-role-label">
-              {options.map((r) => <button key={r} type="button" className={`role-chip${myRole === r ? ' on' : ''}`} aria-pressed={myRole === r} onClick={() => { haptic('select'); setMyRole(myRole === r ? '' : r); }}>{roleLabel(r, t)}</button>)}
-            </div>
-          </div>
-          {picked.length ? (
-            <div className="field">
-              <span className="field-label">{t('room.dlg.othersRole')} <small>{t('ui.optional')}</small></span>
-              <ul className="role-people">
-                {picked.map((p) => (
-                  <li key={p.id}>
-                    <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
-                    <span className="role-person">{p.name}</span>
-                    <select aria-label={t('room.dlg.roleOf', { name: p.name })} value={roles[p.id] || ''} onChange={(e) => setRoles((m) => ({ ...m, [p.id]: e.target.value }))}>
-                      <option value="">{t('room.info.notSet')}</option>
-                      {options.map((r) => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
-                    </select>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </section>
         <details className="more-settings">
           <summary>{t('room.dlg.moreSettings')}</summary>
           <div className="more-settings-body">
-            {spaces.length > 1 ? (
-              <label className="field">
-                <span className="field-label">{t('room.dlg.workspace')}</span>
-                <select value={spaceId ?? ''} onChange={(e) => { setPicked([]); setSpaceId(Number(e.target.value)); }}>
-                  {spaces.map((s) => <option key={s.id} value={s.id}>{s.isDefault ? t('nav.allWorkspaces') : s.name}</option>)}
-                </select>
-              </label>
-            ) : <p className="field-hint">{t('mobile.people.createdIn', { name: defaultSpace?.isDefault ? t('nav.allWorkspaces') : defaultSpace?.name || '' })}</p>}
+            <section className="group-opts" aria-label={t('room.dlg.visibility')}>
+              <h2 className="field-label">{t('room.dlg.visibility')}</h2>
+              <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.visibility')}>
+                {['private', 'public'].map((v) => (
+                  <button key={v} type="button" role="radio" aria-checked={visibility === v} className={`preset-card${visibility === v ? ' on' : ''}`} onClick={() => { if (v !== visibility) { haptic('select'); setVisibility(v); } }}>
+                    <b>{t(v === 'public' ? 'room.dlg.visPublic' : 'room.dlg.visPrivate')}</b>
+                    <small>{t(v === 'public' ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')}</small>
+                  </button>
+                ))}
+              </div>
+            </section>
+            <section className="group-opts" aria-label={t('room.dlg.how')}>
+              <h2 className="field-label">{t('room.dlg.how')}</h2>
+              <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.how')}>
+                {[...BUILTIN_PRESETS, ...(mine || []).map((p) => ({ key: mineKey(p.id), name: p.name }))].map((p) => (
+                  <button key={p.key} type="button" role="radio" aria-checked={preset === p.key} className={`preset-card${preset === p.key ? ' on' : ''}`} onClick={() => pickPreset(p.key)}>
+                    <b>{p.name}</b>
+                    <small>{presetCardDesc(p.key, { space, mine })}</small>
+                  </button>
+                ))}
+              </div>
+              {linkFieldShown(preset) ? (
+                <label className="field">
+                  <span className="field-label">{t('room.dlg.link')} <small>{t('ui.optional')}</small></span>
+                  <input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t('chat.roomLink.placeholder')} />
+                  <span className={`field-hint${linkCheck.problem ? ' warn' : ''}`}>{linkCheck.problem || t('chat.roomLink.hint')}</span>
+                </label>
+              ) : null}
+              {feature ? (
+                <div className="stage-box">
+                  <div className="stage-head">
+                    <h2 className="field-label">{t('room.dlg.stages')}</h2>
+                  </div>
+                  <ol className="stage-list">
+                    {fill.stages.map((s, i) => (
+                      <li key={`${i}-${s.label}`}><span className="stage-no">{i + 1}</span><span className="stage-name">{stageLabelOf(s, t)}</span>{stageRoles(s).length ? <small>{stageRoles(s).map((r) => roleLabel(r, t)).join(' · ')}</small> : null}</li>
+                    ))}
+                  </ol>
+                  {/* 작업 흐름은 AI·폴더를 고르는 Mac 시작 창에서만 켤 수 있어 폰에는 스위치를 두지 않습니다. */}
+                  <p className="field-hint">{t('mobile.people.flowNote')}</p>
+                </div>
+              ) : null}
+              {feature ? (
+                <div className="field">
+                  <span className="field-label">{t('room.dlg.goalAndMaterials')} <small>{t('ui.optional')}</small></span>
+                  <GuideField label="room.dlg.goalAndMaterials" value={guide.value} onChange={(value) => setGuide((g) => ({ ...g, value, kept: false }))} placeholder={t(`room.dlg.guideEx.${['feature', 'issue', 'collaboration'].includes(preset) ? preset : 'feature'}`)} />
+                  {guideHint ? <span className="field-hint">{guideHint}</span> : null}
+                </div>
+              ) : null}
+              <div className="field">
+                <span className="field-label" id="my-role-label">{t('room.dlg.myRole')} <small>{t('ui.optional')}</small></span>
+                <div className="role-chips" role="group" aria-labelledby="my-role-label">
+                  {options.map((r) => <button key={r} type="button" className={`role-chip${myRole === r ? ' on' : ''}`} aria-pressed={myRole === r} onClick={() => { haptic('select'); setMyRole(myRole === r ? '' : r); }}>{roleLabel(r, t)}</button>)}
+                </div>
+              </div>
+              {picked.length ? (
+                <div className="field">
+                  <span className="field-label">{t('room.dlg.othersRole')} <small>{t('ui.optional')}</small></span>
+                  <ul className="role-people">
+                    {picked.map((p) => (
+                      <li key={p.id}>
+                        <Avatar id={p.id} name={p.name} tone={p.tone} photoV={p.photoV} size="xs" />
+                        <span className="role-person">{p.name}</span>
+                        <select aria-label={t('room.dlg.roleOf', { name: p.name })} value={roles[p.id] || ''} onChange={(e) => setRoles((m) => ({ ...m, [p.id]: e.target.value }))}>
+                          <option value="">{t('room.info.notSet')}</option>
+                          {options.map((r) => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
+                        </select>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </section>
+            {spaces.length > 1 ? null : <p className="field-hint">{t('mobile.people.createdIn', { name: defaultSpace?.isDefault ? t('nav.allWorkspaces') : defaultSpace?.name || '' })}</p>}
             <label className="field">
               <span className="field-label">{t('room.dlg.description')} <small>{t('ui.optional')}</small></span>
               <input value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />

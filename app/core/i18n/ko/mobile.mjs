@@ -62,7 +62,6 @@ export default {
     },
   },
   groups: {
-    clear: '{name} 그룹 거르기 풀기',
     title: '그룹',
     chip: '{name} 그룹. 길게 누르면 메뉴',
     chipUnread: (p) => `${p.name} 그룹, 안 읽은 메시지 ${p.n}개. 길게 누르면 메뉴`,
@@ -904,6 +903,9 @@ export default {
     accountSettings: '계정 설정',
     offline: '접속 안 함',
     reported: '신고 #{id}을 접수했어요. 설정에서 상태를 확인할 수 있어요.',
+    actMessage: '메시지',
+    actFavorite: '즐겨찾기',
+    actReport: '신고',
   },
   viewer: {
     cut: '… (앞부분만 보여요)',

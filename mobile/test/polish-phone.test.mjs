@@ -164,7 +164,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.doesNotMatch(auth, /m-coderow">[\s\S]{0,300}auth\.changeEmail[\s\S]{0,40}<\/div>/, 'PX-043 이메일 바꾸기는 카드 밖');
   assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
   assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');
-  assert.match(read('src/ui/Profile.jsx'), /className="btn text danger-text lg wide pf-report"/, 'PX-049: 신고는 조용한 위험 글자 단추(Mac .btn.text.danger-text)');
+  assert.match(read('src/ui/Profile.jsx'), /className="pf-act" aria-label=\{t\('account\.profileCard\.report'\)\}/, 'B4: 신고는 프로필 아이콘 단추 줄의 한 칸');
   assert.doesNotMatch(read('src/ui/WorkspaceScreen.jsx'), /macOffTitle/, 'PX-051 → U-123: Mac 꺼짐은 위 띠 하나와 흐린 입력칸으로만');
   assert.match(read('src/ui/HomeAi.jsx'), /className="dim" onClick=\{\(\) => toast\?\.\(t\('mobile\.aiHome\.needMacOn'\), 'info'\)\}/, 'PX-052');
 });

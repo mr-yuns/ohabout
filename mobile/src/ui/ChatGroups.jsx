@@ -32,21 +32,17 @@ export function useFadeEdges(deps = []) {
   return [ref, edges];
 }
 
-// 고른 그룹 칩은 오른쪽에 [×](누르면 전체로, U-105). 길게 누르면 그룹 메뉴.
-function Chip({ g, on, n, onSelect, onMenu, onClear }) {
+// 그룹 칩: 누르면 그 그룹만, 길게 누르면 그룹 메뉴. 전체로 돌아가기는 맨 앞 [전체] 칩 한 곳(B4: 칩의 [×]·목록 아래 '전체 보기' 줄 없음).
+function Chip({ g, on, n, onSelect, onMenu }) {
   const { t } = useT();
   const press = useLongPress(() => onMenu(g), { onTap: () => { haptic('select'); onSelect(g.id); } });
   return (
-    <span className={`chat-chip-wrap${on ? ' on' : ''}`}>
-      <button type="button" className={`chat-chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={n ? t('mobile.groups.chipUnread', { name: g.name, n }) : t('mobile.groups.chip', { name: g.name })} {...press}>
-        <Icon.Folder size={14} /><span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
-      </button>
-      {on ? <button type="button" className="chat-chip-x" aria-label={t('mobile.groups.clear', { name: g.name })} onClick={() => { haptic('select'); onClear(); }}><Icon.Close size={12} sw={2.2} /></button> : null}
-    </span>
+    <button type="button" className={`chat-chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={n ? t('mobile.groups.chipUnread', { name: g.name, n }) : t('mobile.groups.chip', { name: g.name })} {...press}>
+      <Icon.Folder size={14} /><span className="chat-chip-name">{g.name}</span>{n > 0 ? <span className="chat-chip-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
+    </button>
   );
 }
 
-/** 그룹 이름 바꾸기 시트(U-112): 바뀐 것이 있을 때만 [저장]. 같은 이름 검사는 Mac 과 같은 규칙(@app/lib/chatGroups.js). */
 function RenameGroupSheet({ c, group, onClose }) {
   const { t } = useT();
   const [name, setName] = useState('');
@@ -99,7 +95,7 @@ export function GroupChips({ c, kind = 'channel', label, groups, rooms, selected
             <span className="chat-chip-name">{k.label}</span>{k.n ? <ChipCount n={k.n} /> : null}
           </button>
         )) : <button type="button" className={`chat-chip${selected === ALL_GROUP ? ' on' : ''}`} aria-pressed={selected === ALL_GROUP} onClick={() => { haptic('select'); onSelect(ALL_GROUP); }}>{t('nav.allGroups')}</button>}
-        {groups.map((g) => <Chip key={g.id} g={g} on={selected === g.id} n={groupUnread(rooms, g)} onSelect={onSelect} onMenu={setMenu} onClear={() => onSelect(ALL_GROUP)} />)}
+        {groups.map((g) => <Chip key={g.id} g={g} on={selected === g.id} n={groupUnread(rooms, g)} onSelect={onSelect} onMenu={setMenu} />)}
         <button type="button" className="chat-chip add" aria-label={t('nav.group.create')} onClick={() => { haptic('tap'); c.go('chatGroup', { fields: 'both', kind }); }}><Icon.Plus size={16} /></button>
       </div>
       <Sheet open={!!menu} onClose={close} title={menu?.name || t('mobile.groups.title')}>

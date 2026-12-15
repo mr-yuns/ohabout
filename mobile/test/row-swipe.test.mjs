@@ -86,7 +86,8 @@ test('화면 쪽: 움직임 줄이기에서는 옮겨 가는 움직임 없음, �
   const css = readFileSync(new URL('../src/ui/rowActions.css', import.meta.url), 'utf8');
   assert.match(css, /html\[data-reduced-motion\]\) \.swipe-row > \.row-body/);
   assert.match(css, /touch-action: pan-y/);
-  for (const tone of ['accent', 'warn', 'danger']) assert.match(css, new RegExp(`\\.row-act\\.${tone} \\{ background: var\\(--${tone}\\); color: var\\(--on-${tone}\\); \\}`));
+  assert.match(css, /\.row-act\.accent \{ background: var\(--accent\); color: var\(--on-accent\); \}/);
+  assert.doesNotMatch(css, /\.row-act\.(warn|danger)/, '밀기에는 되돌릴 수 없는 동작이 없어요(B4)');
   assert.match(css, /\.row-act\.neutral \{ background: var\(--chip\)/);
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /#[0-9a-f]{3,8}\b|rgba?\(/i, '색 값을 직접 쓰지 않음');
   const row = readFileSync(new URL('../src/ui/SwipeRow.jsx', import.meta.url), 'utf8');

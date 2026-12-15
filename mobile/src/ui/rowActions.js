@@ -3,10 +3,11 @@
 //   · 채널·DM: app/src/lib/roomActions.js roomActions(Mac RoomMenu.jsx 와 같은 목록, ACTION-MAP §2)
 //   · 작업: app/src/lib/soloList.js sessionMenuItems(막힌 항목은 흐리게 + 까닭 한 줄)
 // 폰에서 할 수 없는 Mac 항목은 뺍니다(아래 LEFT_OUT, 까닭은 주석). 밀기 칸 배열의 [0] 은 늘 가장자리 쪽 칸이고 가득 밀면 그 칸의 동작을 해요(rowSwipe.js).
-// 밀기 칸 글 = 시트(목록) 글이고(두 줄까지), 가장자리는 되돌리기 쉬운 동작이에요(보관·나가기·삭제는 안쪽 칸, 누르면 확인 그대로).
+// 밀기 칸 글 = 시트(목록) 글이고(두 줄까지), 밀기에는 되돌리기 쉬운 동작만 둬요(B4): 앞쪽 = 읽음, 뒤쪽 = 알림 끄기·보관(방) / 보관(작업).
+// 나가기·삭제처럼 되돌릴 수 없는 일은 밀기에 두지 않고 길게 누르기 시트에서만(누르면 확인 그대로).
 // 시험: test/row-actions.test.mjs
 import { roomActions, tidySeps } from '@app/lib/roomActions.js';
-import { canArchiveRoom, roomExitAction } from '@app/lib/roomExit.js';
+import { canArchiveRoom } from '@app/lib/roomExit.js';
 import { sessionMenuItems } from '@app/lib/soloList.js';
 
 export { tidySeps };
@@ -26,37 +27,27 @@ export const TASK_SHEET_IDS = Object.freeze(['pin', 'read', 'rename', 'fork', 'a
 // 칸 모양(색은 토큰만: accent · warn · danger · neutral(--chip)). 글은 목록 항목과 같은 사전 키.
 const TILE = {
   readAll: { icon: 'CheckAll', tone: 'accent', label: 'chat.roomMenu.readAll' },
-  favorite: { icon: 'Star', tone: 'warn', label: 'chat.roomMenu.favorite' },
-  unfavorite: { icon: 'Star', tone: 'warn', label: 'chat.roomMenu.unfavorite' },
   mute: { icon: 'BellOff', tone: 'neutral', label: 'chat.roomMenu.mute' },
   unmute: { icon: 'Bell', tone: 'neutral', label: 'chat.roomMenu.unmute' },
   archive: { icon: 'Archive', tone: 'accent', label: 'solo.verb.archiveLabel' },
   unarchive: { icon: 'Archive', tone: 'accent', label: 'chat.roomMenu.unarchive' },
-  leave: { icon: 'Exit', tone: 'danger', label: 'chat.roomMenu.leave' },
-  leaveDm: { icon: 'Exit', tone: 'danger', label: 'chat.roomMenu.leaveDm' },
-  deleteRoom: { icon: 'Trash', tone: 'danger', label: 'chat.roomMenu.deleteRoom' },
-  pin: { icon: 'Pin', tone: 'warn', label: 'solo.menu.pin' },
-  unpin: { icon: 'Pin', tone: 'warn', label: 'solo.menu.unpin' },
   read: { icon: 'CheckAll', tone: 'accent', label: 'solo.menu.markRead' },
-  delete: { icon: 'Trash', tone: 'danger', label: 'common.delete' },
 };
 // id: 할 일(시트 항목과 같은 이름), look: 칸 모양
 const tile = (id, look = id) => ({ id, ...TILE[look] });
 
 /**
  * 채널·DM 줄의 밀기 칸. info: 방 목록 한 줄, user: 나({ id, isAdmin })
- * 오른쪽으로 밀기(왼쪽 끝): 모두 읽음으로 표시(안 읽은 것이 있을 때, 가장자리) · 즐겨찾기에 추가/빼기
- * 왼쪽으로 밀기(오른쪽 끝): 알림 끄기/켜기(가장자리) · 보관(보관 권한) · 나가기(DM 나가기, 혼자 남은 채널은 삭제)
- * 보관한 채널: 오른쪽 끝에 보관 해제(권한이 있을 때) 또는 나가기만
+ * 오른쪽으로 밀기(왼쪽 끝): 모두 읽음으로 표시(안 읽은 것이 있을 때, 가득 밀면 바로)
+ * 왼쪽으로 밀기(오른쪽 끝): 알림 끄기/켜기(가장자리) · 보관(보관 권한)
+ * 보관한 채널: 오른쪽 끝에 보관 해제(권한이 있을 때)만. 즐겨찾기·그룹·나가기는 길게 누르기 시트에.
  */
 export function roomSwipe(info, user) {
   if (!info) return { lead: [], trail: [] };
   const owner = !info.dm && info.joined && canArchiveRoom(info, user);
-  const exit = roomExitAction(info);
-  const exitTile = exit ? [tile(exit)] : [];
-  if (info.archived) return { lead: [], trail: owner ? [tile('unarchive')] : exitTile };
-  const lead = [...(info.joined && info.unread ? [tile('readAll')] : []), tile('favorite', info.favorite ? 'unfavorite' : 'favorite')];
-  const trail = [...(info.joined ? [tile('mute', info.muted ? 'unmute' : 'mute')] : []), ...(owner ? [tile('archive')] : []), ...exitTile];
+  if (info.archived) return { lead: [], trail: owner ? [tile('unarchive')] : [] };
+  const lead = info.joined && info.unread ? [tile('readAll')] : [];
+  const trail = [...(info.joined ? [tile('mute', info.muted ? 'unmute' : 'mute')] : []), ...(owner ? [tile('archive')] : [])];
   return { lead, trail };
 }
 
@@ -79,7 +70,7 @@ export const taskTarget = (row) => ({
 
 /**
  * 작업 줄의 밀기 칸.
- * 오른쪽으로 밀기(왼쪽 끝): 읽음으로 표시(새 답이 있을 때, 가장자리) · 고정. 왼쪽으로 밀기(오른쪽 끝): 보관(가장자리) · 삭제(안쪽, 확인을 거침).
+ * 오른쪽으로 밀기(왼쪽 끝): 읽음으로 표시(새 답이 있을 때). 왼쪽으로 밀기(오른쪽 끝): 보관. 고정·이름 바꾸기·분기·삭제는 길게 누르기 시트에.
  * Mac 메뉴에서 막힌 동작(보내기 전 대화의 보관 등)은 칸에서 빼요(시트에서는 흐리게 까닭과 함께).
  */
 export function taskSwipe(row) {
@@ -87,8 +78,8 @@ export function taskSwipe(row) {
   const { items } = sessionMenuItems(taskTarget(row));
   const ok = (id) => items.some((x) => x.id === id && !x.disabled);
   return {
-    lead: [...(ok('read') ? [tile('read')] : []), ...(ok('pin') ? [tile('pin', row.pinned ? 'unpin' : 'pin')] : [])],
-    trail: [...(ok('archive') ? [tile('archive')] : []), ...(ok('delete') ? [tile('delete')] : [])],
+    lead: ok('read') ? [tile('read')] : [],
+    trail: ok('archive') ? [tile('archive')] : [],
   };
 }
 

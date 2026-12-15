@@ -41,7 +41,7 @@ export const ROUTES = {
   // 홈 '오늘 끝난 작업' 카드: 오늘 끝난 작업만 모은 목록(U-100)
   homeDone: (p, c) => <HomeDone c={c} onOpenTask={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
   memos: (p, c) => <MemoScreen c={c} />, // 홈 맨 아래 '내 메모' 줄(D3)
-  profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} />,
+  profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} fromRoom={p.fromRoom ?? null} />, // fromRoom: 연 방(그 사람과의 DM 이면 [메시지] 없음)
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
   browseChannels: (p, c) => <BrowseChannels c={c} />, // 채널 탭의 '채널 둘러보기': 공개 채널 찾아 참여
@@ -59,7 +59,7 @@ export const ROUTES = {
       room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
-      onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
+      onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person, fromRoom: p.roomId })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
       onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})} onLeft={() => { c.back(); void c.refreshAll(); }}
       app={c} titleHint={roomTitle(c, p.roomId)}
@@ -70,7 +70,7 @@ export const ROUTES = {
     <RoomScreen
       room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })}
-      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})}
+      onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person, fromRoom: p.roomId })} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})}
     />
   ),
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,

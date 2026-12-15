@@ -86,8 +86,8 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     const sheet = renderToStaticMarkup(React.createElement(SheetItems, { items: roomSheetItems({ id: 10, title: '제품', joined: true }, { id: 1 }), onPick: noop }));
     assert.doesNotMatch(sheet, /menuitemcheckbox|우리 팀|새 그룹 만들기/);
     assert.match(sheet, /즐겨찾기에 추가/);
-    // 고른 그룹 칩의 [×](U-105), 이름 바꾸기는 시트(U-112)
-    assert.match(html, /class="chat-chip-x" aria-label="우리 팀 그룹 거르기 풀기"/);
+    // 고른 그룹 칩에 [×] 없음(B4: 전체로는 [전체] 칩), 이름 바꾸기는 시트(U-112)
+    assert.doesNotMatch(html, /chat-chip-x|그룹 거르기 풀기/);
     assert.match(src, /function RenameGroupSheet/);
   });
 });
@@ -102,6 +102,12 @@ test('프로필: 메시지 보내기와 ☆ 즐겨찾기(공유 설정 favoriteP
     assert.match(html, /<button type="button" class="icon-btn pf-fav on" aria-pressed="true" aria-label="즐겨찾는 사람에서 빼기">/, '머리줄 ★ 아이콘 하나');
     const mine = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 1, name: '나' } }));
     assert.doesNotMatch(mine, /메시지 보내기|즐겨찾기/, '내 프로필에는 보내기·즐겨찾기가 없음');
+    // B4: 동그란 아이콘 단추 줄, 그 사람과의 다이렉트 메시지에서 열면 [메시지] 없음
+    assert.match(html, /<div class="pf-actions"><button type="button" class="pf-act" [^>]*aria-label="메시지 보내기"/);
+    const fromDm = renderToStaticMarkup(React.createElement(Profile, { c: { ...c, rooms: [{ id: 30, dm: { userId: 2 } }] }, person: { id: 2, name: '다은' }, fromRoom: 30 }));
+    assert.doesNotMatch(fromDm, /메시지 보내기/);
+    assert.match(fromDm, /즐겨찾는 사람에서 빼기/);
+    assert.match(read('src/ui/routes.jsx'), /c\.go\('profile', \{ userId: person\.id, person, fromRoom: p\.roomId \}\)/);
     const msg = read('src/ui/Message.jsx');
     assert.match(msg, /aria-label=\{t\('nav\.people\.viewProfileOf', \{ name: m\.authorName \}\)\}/);
     assert.equal(ko('nav.people.viewProfileOf', { name: '다은' }), '다은 프로필 보기');
