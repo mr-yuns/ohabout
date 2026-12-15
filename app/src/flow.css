@@ -434,6 +434,8 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .channel-work-items { list-style: none; padding: 0; }
 .channel-work-items li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; overflow-wrap: anywhere; }
 .channel-work-details { margin-block: 12px; }
+/* 단계별 작업 관리를 펼쳤을 때 그릴 것이 없는 구역(방향·다시 검토 등)은 빈 줄과 겹친 구분선만 남기므로 숨겨요 */
+.channel-work-details > section:empty { display: none; }
 .channel-work-details > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); } /* 다른 접기 줄(.fold-btn)과 같은 글자 크기·색·높이(2026-12-13: 혼자 크고 진하게 보였음) */
 .channel-work-details > summary:hover { background: var(--hover-soft); color: var(--ink); } /* 다른 접기 줄과 같은 › 아이콘(MX-019) */
 .channel-work-details > summary::-webkit-details-marker { display: none; }
