@@ -5,6 +5,7 @@
 import React from 'react';
 import Tabs, { TabBar } from './Tabs.jsx';
 import { HomeDone, HomeUnread } from './Home.jsx';
+import MemoScreen from './HomeMemo.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
@@ -39,6 +40,7 @@ export const ROUTES = {
   homeUnread: (p, c) => <HomeUnread c={c} active={p.active} />,
   // 홈 '오늘 끝난 작업' 카드: 오늘 끝난 작업만 모은 목록(U-100)
   homeDone: (p, c) => <HomeDone c={c} onOpenTask={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
+  memos: (p, c) => <MemoScreen c={c} />, // 홈 맨 아래 '내 메모' 줄(D3)
   profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} />,
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,

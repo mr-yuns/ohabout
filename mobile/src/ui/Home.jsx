@@ -1,7 +1,7 @@
-// 홈 탭(2026-12-03 사용자 결정): Mac 홈 대시보드(app/src/components/HomeBoard.jsx)와 같은 섹션을 한 칸으로. 맨 위는 내 메모(HomeMemo.jsx).
-// 차례는 Mac 과 같은 HOME_ORDER: ① 안 읽은 것(채널·다이렉트 메시지를 가리지 않고 최근 순) ② 에이전트(손이 가야 할 작업 → 최근 작업으로 5개까지, 승인을 기다리는 작업은 숫자 카드 하나로만)
-// ③ 채널 ④ 다이렉트 메시지(각각 최근 5개, '안 읽은 것' 에 있는 방은 빼요). 폰에는 서비스 봇이 없어요(r3 D2). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
-// 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
+// 홈 탭(D3, 2026-12): 숫자 카드(숫자 + 이름만) 다음에 ① 채널 ② 다이렉트 메시지 ③ 에이전트(손이 가야 할 작업 → 최근 작업으로 5개까지, 승인을 기다리는 작업은 숫자 카드 하나로만).
+// '안 읽은 것' 섹션과 서비스 봇 섹션은 폰 홈에 두지 않아요(안 읽은 것은 숫자 카드를 누르면 나오는 목록, 안 읽은 방은 채널·DM 섹션에 배지로). Mac 홈의 섹션 차례(homeBoard.js)는 그대로예요.
+// 내 메모는 홈 맨 아래 "내 메모 ›" 한 줄에서 여는 화면(HomeMemo.jsx MemoScreen), 그 아래 북마크. 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
+// 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [모두 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽은 찾기·알림 단추(종은 홈에만).
 import { withShownDms } from '@app/lib/dmList.js';
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
@@ -12,10 +12,8 @@ import { ApprovalContext } from './Approvals.jsx';
 import { useMacs } from './AiParts.jsx';
 import { TaskRow, keepTasks, newTaskAsk, seenTasks } from './HomeAi.jsx';
 import { waitKind, waitTip } from '@app/lib/soloList.js';
-import { isAgentQuestion, waitAsksSub, waitTasksSub } from '@app/lib/waitCounts.js';
-import { BOARD_MAX, HOME_ORDER, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
+import { BOARD_MAX, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
 import { useRoomActions, useTaskActions } from './RowActions.jsx';
-import HomeMemo from './HomeMemo.jsx';
 import Search from './Search.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { SpaceSwitch } from './Workspace.jsx';
@@ -118,7 +116,7 @@ export function doneToday(rows = [], waiting = new Map(), now = new Date()) {
 export function HomeDone({ c, onOpenTask }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
-  const waiting = waitingTasks(approvals?.list, c.user);
+  const waiting = waitingTasks(approvals?.list);
   const rows = doneToday(c.alertTasks || [], waiting);
   const actions = useTaskActions({ remote: c.room.remote, toast: c.toast, onOpen: onOpenTask });
   return (
@@ -180,11 +178,9 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   // 나간 다이렉트 메시지(글이 없는 1:1)는 홈 묶음에도 빼요(Mac 홈과 같은 withShownDms)
   const spaceRooms = useMemo(() => withShownDms(roomsInSpace(c.rooms, c.space)), [c.rooms, c.space]);
   const unread = useMemo(() => boardUnread(spaceRooms), [spaceRooms]);
-  // 같은 방을 두 번 보이지 않게(U-100): 채널·다이렉트 메시지 묶음은 '안 읽은 것' 에 이미 있는 방을 빼고 골라요.
-  const unreadIds = useMemo(() => new Set(unread.map((r) => r.id)), [unread]);
-  const readRooms = useMemo(() => spaceRooms.filter((r) => !unreadIds.has(r.id)), [spaceRooms, unreadIds]);
-  const channels = useMemo(() => boardRecent(readRooms, 'channel'), [readRooms]);
-  const dms = useMemo(() => boardRecent(readRooms, 'dm'), [readRooms]);
+  // 폰 홈에는 '안 읽은 것' 섹션이 없어서(D3) 채널·다이렉트 메시지 묶음은 안 읽은 방도 함께 최근 순(줄 끝 배지로 보여요)
+  const channels = useMemo(() => boardRecent(spaceRooms, 'channel'), [spaceRooms]);
+  const dms = useMemo(() => boardRecent(spaceRooms, 'dm'), [spaceRooms]);
   // 승인을 기다리는 작업(카드 하나로만 보여요, U-100): 작업 키 → 까닭. 서비스 봇 실행의 승인은 폰에 보이지 않아요(r3 D2).
   const waiting = waitingTasks(approvals?.list);
   const asks = approvals?.list || [];
@@ -220,23 +216,22 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   const needNote = (need, key) => (need === 'wait' ? waitTip(waiting.get(key)) : need === 'failed' ? t('home.board.needFailed') : need === 'unread' ? t('home.board.needUnread') : '');
   const channelCount = useMemo(() => boardRecent(spaceRooms, 'channel', Infinity).length, [spaceRooms]);
   const dmCount = useMemo(() => boardRecent(spaceRooms, 'dm', Infinity).length, [spaceRooms]);
-  // 묶음: 비었으면 '모두 보기'·'0' 을 숨겨요. 모든 방이 '안 읽은 것' 에 있으면 그 종류 묶음은 숨겨요(같은 방 두 번 없음).
-  const roomGroup = (kind, list, total, empty, action, onAction) => (total && !list.length && !loading ? null : (
-    <Group title={t(kind === 'dm' ? 'nav.lists.dm' : 'nav.lists.channel')} n={total} link={total ? t('home.board.viewAll') : ''} onLink={() => onTab(kind === 'dm' ? 'dms' : 'channels')}>
+  // 묶음: 비었으면 '모두 보기'·'0' 을 숨겨요.
+  const roomGroup = (kind, list, total, empty, action, onAction) => (
+    <Group key={kind} title={t(kind === 'dm' ? 'nav.lists.dm' : 'nav.lists.channel')} n={total} link={total ? t('home.board.viewAll') : ''} onLink={() => onTab(kind === 'dm' ? 'dms' : 'channels')}>
       {rooms(list, empty, action, onAction)}
     </Group>
-  ));
-  const sections = {
-    memo: c.user?.features?.memos === true ? <HomeMemo key={c.room.epoch} room={c.room} toast={c.toast} Group={Group} /> : null,
-    agent: (
-      <Group title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewAll') : ''} onLink={() => onTab('ai')}>
+  );
+  const sections = [
+    roomGroup('channel', channels, channelCount, t('home.board.noChannels'), t('nav.newChannel'), () => c.go('groupPick')),
+    roomGroup('dm', dms, dmCount, t('home.board.noDms'), t('nav.newDm'), () => c.go('dmPick')),
+    (
+      <Group key="agent" 
+title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewAll') : ''} onLink={() => onTab('ai')}>
         {tasks.length ? <ul>{tasks.map(({ row, need }) => <TaskRow key={`t:${row.key}`} row={row} need={need} note={needNote(need, row.key)} actions={taskActs} onOpen={onOpenTask} />)}</ul> : emptyLine(t('home.board.noRecent'), t('home.board.newTask'), newTask)}
       </Group>
     ),
-    unread: <Group title={t('nav.home.unread')} n={unread.length} link={unread.length > BOARD_MAX ? t('home.board.viewAll') : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), t('nav.home.noUnread'))}</Group>,
-    channel: roomGroup('channel', channels, channelCount, t('home.board.noChannels'), t('nav.newChannel'), () => c.go('groupPick')),
-    dm: roomGroup('dm', dms, dmCount, t('home.board.noDms'), t('nav.newDm'), () => c.go('dmPick')),
-  };
+  ];
   // 모두 0 이면(U-100) 숫자 카드 4장 대신 시작 목록 카드(알 수 없는 숫자 '—' 가 있으면 카드를 그대로 둬요)
   const allZero = !loading && macKnown && !waitN && !askN && !stats.msgs && !stats.doneN && c.turn?.status !== 'loading';
   const macSub = t('mobile.home.macOffSub');
@@ -248,31 +243,31 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
       <div className="scroll list-scroll" {...bind}>
         {indicator}
         <BigTitle title={t('nav.lists.home')} sub={<SpaceSwitcher c={c} />} />
-        {/* 숫자 카드는 누르면 그 대상으로 가요(결정 단추는 홈에 두지 않아요, D-2): 승인 요청 화면 · 판정/질문 목록 · 안 읽은 것 · 오늘 끝난 작업 */}
+        {/* 숫자 카드는 이름과 숫자만(D3, 풀이는 화면 읽기 기능 이름에), 누르면 그 대상으로 가요(결정 단추는 홈에 두지 않아요, D-2): 승인 요청 화면 · 판정/질문 목록 · 안 읽은 것 · 오늘 끝난 작업.
+            Mac 이 꺼져 있으면 에이전트 숫자는 '—' 만(U-101) */}
         {allZero ? <StartCard c={c} onNewTask={newTask} /> : (
           <div className="home-stat">
             <button type="button" className="home-stat-c" aria-label={macKnown ? t('mobile.home.waitAria', { n: waitN }) : `${t('mobile.home.waiting')}, ${macSub}`} onClick={() => { haptic('tap'); openWaiting(); }}>
-              <small>{t('mobile.home.waiting')}<Icon.Right size={13} /></small>
+              <small>{t('mobile.home.waiting')}</small>
               {macKnown ? <b className={waitN ? 'acc' : ''}><Odometer value={waitN} /></b> : <b className="home-stat-unknown">—</b>}
-              <span>{!macKnown ? macSub : waitN ? waitTasksSub({ approvals: asks.filter((a) => !isAgentQuestion(a)).length, agentQuestions: asks.filter(isAgentQuestion).length }) : t('home.board.waitNone')}</span>
             </button>
             <button type="button" className="home-stat-c" aria-label={t('mobile.home.askAria', { n: askN, decisions: decisions.length, questions: questions.length })} onClick={() => { haptic('tap'); openAsks(); }}>
-              <small>{t('home.board.cardAsk')}<Icon.Right size={13} /></small><b className={askN ? 'acc' : ''}><Odometer value={askN} /></b><span>{askN ? waitAsksSub({ decisions: decisions.length, questions: questions.length }) : t('home.board.askNone')}</span>
+              <small>{t('home.board.cardAsk')}</small><b className={askN ? 'acc' : ''}><Odometer value={askN} /></b>
             </button>
             <button type="button" className="home-stat-c" aria-label={t('mobile.home.unreadAria', { msgs: stats.msgs, channels: stats.channels, dms: stats.dms })} onClick={() => { haptic('tap'); c.go('homeUnread'); }}>
-              <small>{t('home.board.cardUnread')}<Icon.Right size={13} /></small><b><Odometer value={stats.msgs} /></b><span className="home-stat-two">{t('mobile.home.unreadSplit', { channels: stats.channels, dms: stats.dms })}</span>
+              <small>{t('home.board.cardUnread')}</small><b><Odometer value={stats.msgs} /></b>
             </button>
             {/* 오늘 끝난 작업(Mac 홈 카드와 같은 값): 누르면 오늘 끝난 작업만 모은 목록 */}
             <button type="button" className="home-stat-c" aria-label={macKnown ? `${t('home.board.cardDone')}, ${stats.doneSub}` : `${t('home.board.cardDone')}, ${macSub}`} onClick={() => { haptic('tap'); c.go('homeDone'); }}>
-              <small>{t('home.board.cardDone')}<Icon.Right size={13} /></small>
+              <small>{t('home.board.cardDone')}</small>
               {macKnown ? <b><Odometer value={stats.doneN} /></b> : <b className="home-stat-unknown">—</b>}
-              <span>{macKnown ? stats.doneSub : macSub}</span>
             </button>
           </div>
         )}
-        {HOME_ORDER.map((id) => <React.Fragment key={id}>{sections[id]}</React.Fragment>)}
-        {/* 북마크(U-107): 알림 화면 맨 위에서 홈 맨 아래로 옮겼어요(나만 보는 목록이라 할 일과 섞지 않음) */}
+        {sections}
+        {/* 나만 보는 목록은 맨 아래 줄로(할 일과 섞지 않음): 내 메모(D3, 예전 홈 맨 위 메모 칸) · 북마크(U-107) */}
         <Section className="home-bookmarks">
+          {c.user?.features?.memos === true ? <NavRow icon="Edit" tone="t4" title={t('home.memo.title')} onClick={() => c.go('memos')} /> : null}
           <NavRow icon="Bookmark" tone="t4" title={t('chat.bookmarks.title')} onClick={() => c.go('bookmarks')} />
         </Section>
       </div>

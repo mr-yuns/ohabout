@@ -83,7 +83,6 @@ export default {
     waiting: 'Waiting on you',
     none: 'None',
     unreadAria: (p, h) => `${h.plural(p.msgs, { one: '# unread message', other: '# unread messages' })}, ${h.plural(p.channels, { one: '# channel', other: '# channels' })}, ${h.plural(p.dms, { one: '# direct message', other: '# direct messages' })}`,
-    unreadSplit: (p, h) => `${h.plural(p.channels, { one: '# channel', other: '# channels' })}, ${h.plural(p.dms, { one: '# direct message', other: '# direct messages' })}`,
     question: 'Question',
   },
   memo: {

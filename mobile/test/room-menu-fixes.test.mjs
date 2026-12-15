@@ -38,11 +38,11 @@ test('설정: 이름·직함 30자 표시, 비밀번호 최소 글자 안내는 
   assert.match(src, /\{prefs && !unavailable \? \(/);
 });
 
-test('홈 숫자 카드: 0개인 항목은 적지 않아요', () => {
-  // Mac 홈과 같은 말(승인 N개)·같은 4장(PR-05), 0개면 '없어요' 글
-  // 0개면 '없어요' 글, 있으면 종류별 수(waitTasksSub: 승인 N · 질문 N, Mac 과 같은 말), Mac 이 꺼져 있으면 '—'(U-101)
-  assert.match(read('ui/Home.jsx'), /waitN \? waitTasksSub\(\{ approvals: [^}]+\}\) : t\('home\.board\.waitNone'\)/);
-  assert.equal(ko('home.board.wait.approval', { n: 3 }), '승인 3개');
+test('홈 숫자 카드(D3): 이름과 숫자만, 풀이 줄 없음', () => {
+  // 종류별 수(승인 N · 질문 N)는 카드에 적지 않아요. Mac 이 꺼져 있으면 '—' 만(U-101)
+  const src = read('ui/Home.jsx');
+  assert.doesNotMatch(src, /waitTasksSub|waitAsksSub|home\.board\.(waitNone|askNone)|unreadSplit|home-stat-two/);
+  assert.match(src, /<small>\{t\('mobile\.home\.waiting'\)\}<\/small>/);
 });
 
 test('iOS keeps message text selectable except behind the open message action sheet', () => {

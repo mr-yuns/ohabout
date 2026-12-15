@@ -157,7 +157,7 @@ test('화면 글에 채팅·1:1 을 쓰지 않고 DM 은 탭 이름에만(주석
   const walk = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(`${dir}/${d.name}`) : /\.(jsx?|mjs)$/.test(d.name) && !/ 2\./.test(d.name) ? [`${dir}/${d.name}`] : []));
   const noComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1');
   assert.equal(ko('mobile.tabs.dm'), 'DM');
-  assert.equal(ko('mobile.home.unreadSplit', { channels: 2, dms: 3 }), '채널 2개, 다이렉트 메시지 3개');
+  assert.equal(ko('mobile.home.unreadAria', { msgs: 4, channels: 2, dms: 3 }), '안 읽은 메시지 4개, 채널 2개, 다이렉트 메시지 3개');
   for (const f of walk('src')) {
     const lines = noComments(read(f)).split('\n');
     assert.deepEqual(lines.filter((line) => /채팅|1:1/.test(line)), [], f);

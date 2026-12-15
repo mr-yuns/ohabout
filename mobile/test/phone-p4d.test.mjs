@@ -101,8 +101,9 @@ test('봇 기억: 못 불러오면 안내 띠(↻), 고치기 칸은 [취소](�
   assert.match(src, /icon=\{place\?\.dm \? 'Dm' : 'Channels'\}/);
 });
 
-test('내 메모: 시트에 [복사], 다섯 개를 넘으면 Mac 과 같은 [모두 보기 n]', () => {
+test('내 메모: 시트에 [복사], 내 메모 화면은 메모를 모두 보여요(D3)', () => {
   const src = read('src/ui/HomeMemo.jsx');
   assert.match(src, /<SheetAction icon="Copy"/);
-  assert.match(src, /t\('home\.memo\.viewAll', \{ n: memos\.length \}\)/);
+  assert.match(src, /\{memos\.map\(\(m\) =>/);
+  assert.doesNotMatch(src, /SHOWN|home\.memo\.viewAll/);
 });

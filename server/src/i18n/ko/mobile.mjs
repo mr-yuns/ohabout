@@ -83,7 +83,6 @@ export default {
     waiting: '답을 기다리는 작업',
     none: '없어요',
     unreadAria: '안 읽은 메시지 {msgs}개, 채널 {channels}개, 다이렉트 메시지 {dms}개',
-    unreadSplit: '채널 {channels}개, 다이렉트 메시지 {dms}개',
     question: '질문',
   },
   memo: {

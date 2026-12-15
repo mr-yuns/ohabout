@@ -87,3 +87,13 @@ test('B2 탭 머리: 종은 홈에만, 워크스페이스 고르개는 홈 큰 �
   assert.doesNotMatch(read('../src/ui/BrowseChannels.jsx'), /room\.browse\.workspace|<select/);
   assert.match(read('../src/ui/Workspace.jsx'), /<button type="button" className="big-sub-btn" aria-haspopup="dialog"/);
 });
+
+test('B3 폰 홈(D3): 숫자 카드는 이름·숫자만, 채널 · DM · 에이전트 섹션, 안 읽은 것·서비스 봇 섹션 없음, 내 메모는 맨 아래 한 줄 → 메모 화면', () => {
+  const home = read('../src/ui/Home.jsx');
+  assert.doesNotMatch(home, /HOME_ORDER|HomeSvcSection|<HomeMemo|import HomeMemo|t\('nav\.home\.unread'\)/);
+  assert.doesNotMatch(home, /home-stat-c[^\n]*<Icon\.Right/, '카드에 › 없음');
+  assert.match(home, /<NavRow icon="Edit" tone="t4" title=\{t\('home\.memo\.title'\)\} onClick=\{\(\) => c\.go\('memos'\)\} \/>/);
+  assert.match(read('../src/ui/routes.jsx'), /memos: \(p, c\) => <MemoScreen c=\{c\} \/>/);
+  const homeCss = read('../src/ui/home.css');
+  assert.doesNotMatch(homeCss, /home-stat-two|\.home-stat-c > span|\.home-stat-c small svg/);
+});
