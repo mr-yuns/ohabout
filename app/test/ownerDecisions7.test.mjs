@@ -92,3 +92,8 @@ test('설정 › 화면 › 밝기 타일 세 칸은 같은 너비, 좁은 창(1
   // 글자 크기·안쪽 여백은 그대로(본문 작은 글자 이상)
   assert.match(css, /\.set-ttile \{ border: 1px solid var\(--line\); border-radius: var\(--r-ctl\); padding: 8px 8px 8px;[^}]*font-size: var\(--fs-ui\);/);
 });
+
+test('처음 설정 창 오른쪽 미리보기 칸도 강조색 번짐 없이 앱 바탕과 같은 단색', () => {
+  const css = strip(src('src/onboarding.css'));
+  assert.match(css, /\.ob-right \{ background: var\(--tray\); border-left: 1px solid var\(--line\);/);
+});

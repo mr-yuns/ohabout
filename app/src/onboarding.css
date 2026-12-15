@@ -118,8 +118,8 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-howh { display: flex; align-items: center; gap: 8px; } .ob-howh b { font-weight: 600; } .ob-howh code { margin-left: auto; font: 11px var(--mono); color: var(--sub); background: var(--chip); padding: 1px 6px; border-radius: var(--r-key); }
 .ob-how p { color: var(--ink-2); line-height: var(--lh-body); word-break: keep-all; } .ob-howact { display: flex; justify-content: flex-end; gap: 6px; }
 
-/* 오른쪽 미리보기 */
-.ob-right { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 9%, var(--panel)), var(--panel) 60%); border-left: 1px solid var(--line); padding: 22px; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+/* 오른쪽 미리보기: 앱 안 바탕과 같은 단색(--tray). 강조색 번짐 없음(r7 소유자 결정: 처음 설정 바탕도 흰색), 미리보기 카드는 테두리·그림자로 나뉨 */
+.ob-right { background: var(--tray); border-left: 1px solid var(--line); padding: 22px; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .ob-right .cap { font-size: var(--fs-meta); color: var(--sub); min-height: 1lh; } /* 아래 설명이 비어도(환영) 줄 높이를 지켜 미리보기 위치가 단계마다 같게 */
 .pvwrap { flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; } .pvwrap > * { animation: ob-pv .4s var(--ease-out) both; } @keyframes ob-pv { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 .ob .pv { width: 100%; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--tray); overflow: hidden; display: grid; grid-template-columns: 92px minmax(0, 1fr); padding: 5px 5px 5px 0; min-height: 300px; box-shadow: var(--shadow-menu); }
