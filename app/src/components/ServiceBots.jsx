@@ -34,7 +34,7 @@ function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, to
   const [menu, setMenu] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const bots = svc.bots || [];
-  const groups = groupBots(bots, svc.askCount, query);
+  const groups = groupBots(bots, query);
   const statusOf = (b) => statusFor(svc, b, now);
   // 목록 새로고침(U-041): 맨 위에서 더 당기기·⌘R·F5. 봇 목록·실행·확인 요청을 다시 읽어요. 실패하면 앱 맨 위 안내 띠(↻ = 다시 읽기).
   useScreenFail(svc.error ? failureText(t, svc.error) : '', () => svc.reload());
@@ -59,7 +59,7 @@ function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, to
         {svc.bots && bots.length > 0 && !groups.length && <div className="side-empty">{t('bots.list.noMatch')}</div>}
         {groups.map((g) => (
           <React.Fragment key={g.key}>
-            <div className={`side-label${g.tone ? ` ${g.tone}` : ''}`}>{g.label}<span className="side-label-n">{g.bots.length}</span></div>
+            {g.label && <div className="side-label">{g.label}<span className="side-label-n">{g.bots.length}</span></div>}
             {g.bots.map((b) => {
               const st = statusOf(b);
               const asks = svc.askCount(b.id);
@@ -328,7 +328,7 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
     if (picked.current || !svc.bots?.length) return;
     picked.current = true;
     if (view.botId != null && byId.has(view.botId)) return;
-    const first = groupBots(svc.bots, svc.askCount)[0]?.bots[0];
+    const first = groupBots(svc.bots)[0]?.bots[0];
     if (first) onView({ botId: first.id, tab: 'home' });
   }, [svc.bots]); // eslint-disable-line react-hooks/exhaustive-deps
   const bot = view.botId != null ? byId.get(view.botId) || null : null;

@@ -242,7 +242,6 @@ export default {
   },
   group: {
     asks: 'Service bot checks',
-    mine: 'My bots',
     other: 'Not running on this Mac',
     gh: {
       new: 'New issues & PRs',

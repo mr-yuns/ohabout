@@ -38,3 +38,10 @@ test('확인 수는 막대·목록 줄·홈 탭 배지에만: 봇 머리 "확인
   assert.doesNotMatch(home, /askAside/);
   for (const l of ['ko', 'en']) assert.equal(createI18n(l).has('bots.homeTab.askAside'), false);
 });
+
+test('봇 목록은 하나: "서비스 봇 확인"·"내 봇" 묶음 이름 없음, 다른 Mac 봇만 작은 묶음(r3 D6)', () => {
+  const bots = read('src/components/ServiceBots.jsx');
+  assert.match(bots, /\{g\.label && <div className="side-label">/);
+  assert.match(bots, /groupBots\(bots, query\)/);
+  for (const l of ['ko', 'en']) assert.equal(createI18n(l).has('bots.group.mine'), false);
+});

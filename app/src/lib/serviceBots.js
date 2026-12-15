@@ -285,17 +285,16 @@ export function botStatus(bot, info = {}, now = Date.now()) {
   return { key: 'idle', tone: '', text: bot?.places?.length ? t('bots.status.places', { n: bot.places.length }) : t('bots.status.noPlaces') };
 }
 
-/** 목록 묶음(설계안 7.2): 확인 필요 · 내 봇 · 이 Mac에서 실행하지 않음 */
-export function groupBots(bots = [], askCount = () => 0, query = '') {
+/**
+ * 목록(r3 D6): 봇은 한 목록에 그대로 있고(확인할 게 생겨도 자리를 옮기지 않아요, 줄 배지만), "이 Mac에서 실행하지 않음" 봇만 아래 작은 묶음.
+ * → [{ key: 'main', label: '', bots }, { key: 'other', label, bots }] 중 봇이 있는 것만. 찾기는 이름·핸들.
+ */
+export function groupBots(bots = [], query = '') {
   const key = String(query || '').trim().toLowerCase();
   const shown = bots.filter((b) => !key || `${b.name} ${b.handle}`.toLowerCase().includes(key));
-  const asks = shown.filter((b) => askCount(b.id) > 0);
-  const mine = shown.filter((b) => !asks.includes(b) && b.thisMac !== false);
-  const other = shown.filter((b) => !asks.includes(b) && b.thisMac === false);
   return [
-    { key: 'asks', label: t('bots.group.asks'), tone: 'warn', bots: asks },
-    { key: 'mine', label: t('bots.group.mine'), tone: '', bots: mine },
-    { key: 'other', label: t('bots.group.other'), tone: '', bots: other },
+    { key: 'main', label: '', bots: shown.filter((b) => b.thisMac !== false) },
+    { key: 'other', label: t('bots.group.other'), bots: shown.filter((b) => b.thisMac === false) },
   ].filter((g) => g.bots.length);
 }
 

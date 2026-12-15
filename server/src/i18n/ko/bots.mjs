@@ -241,7 +241,6 @@ export default {
   },
   group: {
     asks: '서비스 봇 확인',
-    mine: '내 봇',
     other: '이 Mac에서 실행하지 않음',
     gh: {
       new: '새 이슈·PR',

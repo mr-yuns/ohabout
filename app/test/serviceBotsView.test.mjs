@@ -28,12 +28,12 @@ test('상태 한 줄: 확인 필요 > 일하는 중 > 기다리는 중 > 실패 
   assert.equal(botStatus({ state: 'on', places: [] }).text, '아직 둔 곳이 없어요');
 });
 
-test('목록 묶음: 확인 필요 · 내 봇 · 이 Mac에서 실행하지 않음, 찾기는 이름·핸들', () => {
+test('목록 하나(r3 D6): 확인할 게 있어도 자리 그대로, 이 Mac에서 실행하지 않는 봇만 작은 묶음, 찾기는 이름·핸들', () => {
   const bots = [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', thisMac: true }, { id: 2, name: '주간 보고 봇', handle: 'weekly', thisMac: true }, { id: 3, name: '배포 알림 봇', handle: 'deploy', thisMac: false }];
-  const g = groupBots(bots, (id) => (id === 2 ? 1 : 0));
-  assert.deepEqual(g.map((x) => [x.key, x.bots.map((b) => b.id)]), [['asks', [2]], ['mine', [1]], ['other', [3]]]);
-  assert.deepEqual(groupBots(bots, () => 0, 'GUARD').map((x) => x.bots.map((b) => b.id)), [[1]]);
-  assert.deepEqual(groupBots(bots, () => 0, '없는').length, 0);
+  const g = groupBots(bots);
+  assert.deepEqual(g.map((x) => [x.key, x.label, x.bots.map((b) => b.id)]), [['main', '', [1, 2]], ['other', '이 Mac에서 실행하지 않음', [3]]]);
+  assert.deepEqual(groupBots(bots, 'GUARD').map((x) => x.bots.map((b) => b.id)), [[1]]);
+  assert.deepEqual(groupBots(bots, '없는').length, 0);
 });
 
 test('예약 글과 폼 왕복: 서버가 저장한 cron 을 폼으로 열어 다시 보내면 같은 예약', () => {
