@@ -1,7 +1,7 @@
 // 서비스 봇 r3 정리(소유자 결정 D2·D5·D6, 2026-12-15): 채널 안 단 하나의 자리, 승인은 알림 패널·봇 홈 탭 두 곳, 봇 화면 군더더기 빼기.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createI18n } from '../core/i18n/index.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -15,4 +15,15 @@ test('채널 진행 카드: [승인]·[거절] 없이 상태 + 주인에게만 [
   assert.match(read('src/App.jsx'), /onOpenSvc=\{svc\.enabled && !config\.windowRoomId \? \(botId\) => openSvc\(\{ botId, tab: 'home' \}\) : null\}/);
   assert.equal(createI18n('ko').t('chat.msg.goCheck'), '확인하러 가기');
   assert.equal(createI18n('en').t('chat.msg.goCheck'), 'Go check');
+});
+
+test('서비스 봇 화면은 봇 하나만 보여요(탭 줄·나란히 보기 없음)', () => {
+  const bots = read('src/components/ServiceBots.jsx');
+  assert.doesNotMatch(bots, /SvcDesk|useSvcDesk|svcDesk|data-drag-kind="svcbot"|onPin/);
+  assert.match(bots, /<BotPane key=\{bot\.id\} bot=\{bot\} tab=\{tab\} onTab=\{setTab\}/);
+  assert.match(bots, /onClick=\{\(\) => onSel\(b\.id\)\}/);
+  for (const f of ['src/components/SvcDesk.jsx', 'src/lib/svcDesk.js', 'src/lib/useSvcDesk.js']) assert.equal(existsSync(new URL(`../${f}`, import.meta.url)), false, f);
+  assert.doesNotMatch(read('src/App.jsx'), /svcDeskStorageKey|deskKey=/);
+  // 예전 배치 값은 로그아웃할 때 계속 지워요
+  assert.match(read('src/lib/draftKey.js'), /k\.startsWith\('svcDesk:'\)/);
 });

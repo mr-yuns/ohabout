@@ -25,12 +25,6 @@ export default {
     fileTip: (p) => `Opens from ${p.kind === 'dm' ? "this direct message's" : p.kind === 'channel' ? "this channel's" : "this one's"} reference folder.`,
     search: 'Searched the web for: {text}',
   },
-  svc: {
-    aria: 'Service bots',
-    bot: 'Service bot',
-    blank: 'Service bot to open in this pane',
-    blankHint: 'Select a service bot in the list on the left, or drag one into this pane.',
-  },
   work: {
     narrow: 'The window is too narrow',
     short: 'The window is too short',

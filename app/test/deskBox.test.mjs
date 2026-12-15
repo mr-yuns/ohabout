@@ -46,8 +46,8 @@ test('되먹임: 막대가 생긴 크기로 그린 캔버스는 막대가 없어
   assert.equal(flips, 0);
 });
 
-test('세 책상(에이전트·채팅·서비스 봇)이 모두 deskBox 로 재요(clientWidth 를 그대로 캔버스 크기로 쓰지 않게)', () => {
-  for (const file of ['SessionDesk.jsx', 'ChatDesk.jsx', 'SvcDesk.jsx']) {
+test('두 책상(에이전트·채팅)이 모두 deskBox 로 재요(clientWidth 를 그대로 캔버스 크기로 쓰지 않게)', () => {
+  for (const file of ['SessionDesk.jsx', 'ChatDesk.jsx']) {
     const src = readFileSync(new URL(`../src/components/${file}`, import.meta.url), 'utf8');
     assert.match(src, /deskBox\(el, entries\?\.\[entries\.length - 1\]\)/, file);
     assert.doesNotMatch(src, /const width = el\.clientWidth, height = el\.clientHeight/, file);

@@ -26,12 +26,6 @@ export default {
     fileTip: (p) => `${thisRoom(p.kind, '의')} 참고 폴더에서 열어 봐요.`,
     search: '웹에서 찾아본 말: {text}',
   },
-  svc: {
-    aria: '서비스 봇',
-    bot: '서비스 봇',
-    blank: '이 칸에서 열 서비스 봇',
-    blankHint: '왼쪽 목록에서 서비스 봇을 누르거나 이 칸으로 끌어다 놓아 주세요.',
-  },
   work: {
     narrow: '창이 좁아요',
     short: '창이 낮아요',

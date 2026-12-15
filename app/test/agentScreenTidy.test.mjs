@@ -204,7 +204,7 @@ test('할 일이 와 있으면 빈 작업 공간 안내는 한 줄(U-059)', asyn
   assert.match(readFileSync(new URL('../src/components/workspace.css', import.meta.url), 'utf8'), /\.ws-todo-next \{ margin: 0; padding: 8px 12px; \}/);
 });
 
-test('작업·서비스 봇 미리보기 탭(U-060): 그냥 누르면 한 자리를 바꿔 쓰고, 고정하면 남아요', async () => {
+test('작업 미리보기 탭(U-060): 그냥 누르면 한 자리를 바꿔 쓰고, 고정하면 남아요', async () => {
   const { sessionDesk, initialDesk } = await import('../src/lib/sessionDesk.js');
   const id = (n) => `solo:claude:0000000${n}-0000-4000-8000-000000000000`;
   const chat = (n) => ({ id: id(n), kind: 'chat' });
@@ -223,26 +223,11 @@ test('작업·서비스 봇 미리보기 탭(U-060): 그냥 누르면 한 자리
   s = sessionDesk(s, { type: 'renameChat', id: id(5), name: '새 이름' });
   assert.equal(s.preview, undefined);
 
-  const { svcDesk, initialSvcDesk } = await import('../src/lib/svcDesk.js');
-  let d = svcDesk(initialSvcDesk(), { type: 'open', room: 1, preview: true });
-  d = svcDesk(d, { type: 'open', room: 2, preview: true });
-  assert.deepEqual(d.panes.p1, { tabs: [2], active: 2, preview: 2 });
-  d = svcDesk(d, { type: 'open', room: 3, pin: true });
-  assert.deepEqual(d.panes.p1, { tabs: [2, 3], active: 3, preview: 2 });
-  d = svcDesk(d, { type: 'open', room: 4, preview: true });
-  assert.deepEqual(d.panes.p1, { tabs: [4, 3], active: 4, preview: 4 });
-  d = svcDesk(d, { type: 'pin', room: 4 });
-  assert.deepEqual(d.panes.p1, { tabs: [4, 3], active: 4 });
-
   const home = src('src/components/Home.jsx');
   assert.match(home, /onDoubleClick=\{pick \? undefined : \(\) => ev\.current\.pin\(row\)\} onAuxClick=/);
   assert.match(home, /else desk\.openChat\(r\.key, how && !how\.pin \? \{ preview: true \} : null\);/);
   assert.match(home, /return \{ \.\.\.base, chat: pinned\(base\.chat\), steer: pinned\(base\.steer\), shell: pinned\(base\.shell\) \};/);
   assert.match(src('src/components/SessionDesk.jsx'), /onDoubleClick=\{desk\.preview === tab\.id \? \(\) => desk\.pin\?\.\(tab\.id\) : undefined\}/);
-  assert.match(src('src/components/SvcDesk.jsx'), /onDoubleClick=\{pane\.preview === id \? \(\) => act\(\{ type: 'pin', room: id \}\) : undefined\}/);
-  const bots = src('src/components/ServiceBots.jsx');
-  assert.match(bots, /onClick=\{\(e\) => \(onOpen \? onOpen\(b\.id, \{ pin: e\.metaKey \|\| e\.ctrlKey \}\) : onSel\(b\.id\)\)\}/);
-  assert.match(src('src/components/ServiceBotChat.jsx'), /onSent\?\.\(\);/);
 });
 
 test('항상 승인 체크 상자(U-062): 같은 머리말 + 범위, 폰 안내도 같은 말', async () => {

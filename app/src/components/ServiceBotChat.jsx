@@ -221,7 +221,7 @@ function useConnectors(bot, on) {
   return { list, load };
 }
 
-export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onToast, view, user, pull = null, onSent = null }) {
+export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onToast, view, user, pull = null }) {
   const { t } = useT();
   const extOn = user?.features?.svcBotConnectors === true;
   const conns = useConnectors(bot, extOn);
@@ -253,7 +253,6 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
     try {
       if (!await svc.approveService(bot.id, target)) return;
       const r = await window.room.svcBotAsk(bot.id, { text: body, roomId: target });
-      onSent?.(); // 글을 보내면 이 봇의 미리보기 탭은 고정 탭이 돼요(U-060)
       setSent((m) => ({ ...m, [r.run.id]: body }));
       setText((cur) => (cur.trim() === body ? '' : cur));
       await svc.loadBot(bot.id);

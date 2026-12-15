@@ -53,8 +53,6 @@ fs.writeFileSync(entry, [
   exp('default as StageEditor', 'components/StageEditor.jsx'),
   exp('default as AlertsList', 'components/AlertsList.jsx'),
   exp('default as AlertsBell', 'components/AlertsBell.jsx'),
-  exp('default as SvcDesk', 'components/SvcDesk.jsx'),
-  exp('svcDesk, initialSvcDesk', 'lib/svcDesk.js'),
   exp('BlockedUsers, BlockedList', 'components/UserBlocks.jsx'),
   exp('default as ActivityPreview', 'components/ActivityPreview.jsx'),
   exp('outItem, matchPending', 'lib/outbox.js'),
@@ -294,11 +292,6 @@ test('진행 단계 편집기·알림 목록·종·서비스 봇 책상(자료 �
   noHangul(enAgents, 'alerts agents en');
   assert.match(draw('ko', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {} }), /알림 · 처리할 알림 2/);
   noHangul(draw('en', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {} }), 'alerts bell en');
-  const desk = { desk: m.svcDesk(m.initialSvcDesk(), { type: 'open', room: 5 }), act() {}, appRef: { current: null }, botOf: (id) => ({ id, name: 'Deploy bot' }), renderBot: () => React.createElement('i'), emptyBody: React.createElement('i') };
-  const enDesk = draw('en', m.SvcDesk, desk);
-  assert.match(enDesk, /Service bots/);
-  noHangul(enDesk, 'svc desk en');
-  assert.match(draw('ko', m.SvcDesk, desk), /서비스 봇/);
 });
 
 test('차단 목록(자료 있음)·활동 제안 미리보기·담당자 고르기', async () => {
