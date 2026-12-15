@@ -1261,8 +1261,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .chat-chip { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 36px; max-width: 11rem; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-chip); background: transparent; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; position: relative; -webkit-touch-callout: none; user-select: none; transition: background-color var(--dur-fast, 120ms), color var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
 .chat-chip.on, .chat-chip[aria-pressed="true"] { background: var(--seg-on); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
 /* 연결이 끊겼어도 대화가 남은 에이전트: 아이콘·이름을 흐리게, 오른쪽에 작게 "연결 안 됨"(Mac 의 에이전트 고르기 메뉴와 같은 모양) */
-.chat-chip.off > :not(.chat-chip-off) { opacity: .5; }
-.chat-chip-off { flex: none; font-size: var(--fs-caption); font-weight: 500; color: var(--sub); }
+.chat-chip.off > * { opacity: .5; }
 .chat-chip.add { width: 36px; padding: 0; justify-content: center; color: var(--sub); }
 .chat-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-chip-n { flex: none; min-width: 1.1rem; padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); font-weight: 600; line-height: 1.1rem; text-align: center; }

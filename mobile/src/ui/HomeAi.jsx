@@ -1,13 +1,13 @@
 // 에이전트 탭: 승인이 필요한 요청과 Mac에서 진행 중인 대화, 새 답, 지난 대화를 보여 줍니다(낱말은 Mac 에이전트 화면과 같게).
 // 실행은 내 Mac이 하고 폰은 보고·보내고·승인합니다(docs/remote-ai.md). 폴더는 Mac이 알려 준 것(info.folders·defaultFolder)만 고릅니다.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { shortWhen } from '@app/lib/format.js';
+import { num, shortWhen } from '@app/lib/format.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf, localAgentOf } from '@app/lib/agentCatalog.js';
 import { toWire } from '@app/lib/listInput.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import { useArrivals } from '@app/lib/arrivals.js';
-import { dayBucket, sessionStatus } from '@app/lib/soloList.js';
+import { dayBucket, platformCounts, sessionStatus } from '@app/lib/soloList.js';
 import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
@@ -272,6 +272,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const kinds = agentKinds(info?.ais);
   const connectedKinds = chipKinds(kinds, info?.ais, rows);
   const visibleRows = rows && (platform === 'all' ? rows : tasksOnPlatform(rows, platform));
+  const counts = platformCounts(rows || []); // 고른 칩에만 보이는 작업 수(Mac 에이전트 목록의 칩과 같은 규칙)
   shown.current = !offline && !!visibleRows?.length;
   const enter = useArrivals(rows?.map((r) => r.key), !!rows);
   // 서비스 봇 실행의 승인은 서비스 봇 칸의 "내 확인 필요"에 한 번만 보여요(Mac 알림 목록과 같은 규칙, 같은 일은 한 번만)
@@ -320,11 +321,18 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
           <div className="task-filters">
             {/* 고르기 칸 두 개 대신 칩 한 줄(연결한 에이전트가 둘 이상일 때) + 오른쪽 끝 정렬 글자 단추 */}
             <div className="chat-chips task-chips" role="group" aria-label={t('mobile.svc.segLabel')}>
-              {connectedKinds.length > 1 ? [{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => (
-                <button key={k.id} type="button" className={`chat-chip${platform === k.id ? ' on' : ''}${k.off ? ' off' : ''}`} aria-pressed={platform === k.id} onClick={() => { haptic('select'); choosePlatform(k.id); }}>
-                  {k.id === 'all' ? null : <AgentIcon icon={agentIconOf(k.id)} label={k.label} size={15} />}<span className="chat-chip-name">{k.label}</span>{k.off ? <small className="chat-chip-off">{t('chat.fmt.notConnected')}</small> : null}
-                </button>
-              )) : null}
+              {/* Mac 칩과 같은 모양(2026-12-15 소유자 결정): 고른 칩만 수를 보여요(전체 170 · [아이콘] 42). 고르지 않은 플랫폼 칩은 아이콘만, 이름·수·연결 안 됨은 읽기 이름으로 */}
+              {connectedKinds.length > 1 ? [{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => {
+                const on = platform === k.id;
+                const n = k.id === 'all' ? counts.all : counts.by.get(k.id) || 0;
+                const name = k.id === 'all' ? t('solo.ui.allAgentsTitle', { n }) : `${t('solo.ui.groupAria', { name: k.label, n })}${k.off ? t('solo.ui.notConnected') : ''}`;
+                return (
+                  <button key={k.id} type="button" className={`chat-chip${on ? ' on' : ''}${k.off ? ' off' : ''}${k.id === 'all' ? '' : ' icon-chip'}`} aria-pressed={on} aria-label={name} onClick={() => { haptic('select'); choosePlatform(k.id); }}>
+                    {k.id === 'all' ? <span className="chat-chip-name">{k.label}</span> : <AgentIcon icon={agentIconOf(k.id)} label={k.label} size={16} />}
+                    {on ? <span className="chat-chip-count" aria-hidden="true">{num(n)}</span> : null}
+                  </button>
+                );
+              }) : null}
             </div>
             <button type="button" className="task-sort" aria-label={t('mobile.aiHome.sortAria', { mode: t(groupByAgent ? 'solo.ui.byAgent' : 'solo.ui.byRecent') })} onClick={() => { haptic('tap'); setSortOpen(true); }}>
               {t(groupByAgent ? 'solo.ui.byAgent' : 'solo.ui.byRecent')}<Icon.Down size={14} />

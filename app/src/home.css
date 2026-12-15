@@ -408,7 +408,7 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-strip { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 8px 6px; }
 .solo-strip-sc { flex: 1; min-width: 0; display: flex; gap: 3px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 3px 2px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
 .solo-strip-sc::-webkit-scrollbar { display: none; }
-.solo-chip { position: relative; flex: none; height: 28px; min-width: 28px; padding: 0 4px; border: 0; background: transparent; border-radius: var(--r-ctl); display: inline-flex; align-items: center; gap: 0; color: var(--sub); font-size: var(--fs-meta); font-weight: 500; transition: color var(--dur-fast), background var(--dur-fast), gap .26s var(--ease-out), padding .26s var(--ease-out); }
+.solo-chip { position: relative; flex: none; height: 28px; min-width: 28px; padding: 0 4px; border: 0; background: transparent; border-radius: var(--r-ctl); display: inline-flex; align-items: center; gap: 0; color: var(--sub); font-size: var(--fs-meta); font-weight: 500; transition: color var(--dur-fast), background var(--dur-fast), gap .2s var(--ease-out), padding .2s var(--ease-out); }
 .solo-chip:hover:not(.on) { background: var(--side-hover); }
 .solo-chip.dim .agent-icon { filter: grayscale(1); opacity: .55; }
 .solo-chip-nm { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; transition: max-width .3s var(--ease-out), opacity .2s; }
@@ -417,6 +417,11 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-chip.on .solo-chip-nm { max-width: 150px; opacity: 1; }
 .solo-chip.all { padding: 0 var(--sp-2); }
 .solo-chip.all .solo-chip-nm { max-width: none; opacity: 1; }
+/* 고른 칩의 작업 수(전체 170 · [아이콘] 42): 고르지 않은 칩은 접혀 아이콘(전체는 글자)만, 고르면 0.2초 안에 넓어지며 수가 나타나요 */
+.solo-chip-n { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; color: var(--sub); font-variant-numeric: tabular-nums; transition: max-width .2s var(--ease-out), opacity .15s; }
+.solo-chip.on .solo-chip-n { max-width: 64px; opacity: 1; }
+.solo-chip.on:has(> .solo-chip-n) { gap: 6px; padding: 0 var(--sp-2); }
+@media (prefers-reduced-motion: reduce) { .solo-chip, .solo-chip-n { transition: none; } }
 .solo-chip-st { position: absolute; left: 17px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--tray, var(--bg)); }
 .solo-all { flex: none; width: 28px; height: 28px; border-radius: var(--r-chip); border: 0; background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--sub); }
 .solo-all:hover, .solo-all[aria-expanded="true"] { background: var(--surface); color: var(--ink); }

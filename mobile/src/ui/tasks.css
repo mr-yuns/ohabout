@@ -64,6 +64,8 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .task-filters { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin: 2px 0 0; padding: 0 calc(var(--gut) + var(--right)) 0 0; }
 .task-chips { flex: 1; min-width: 0; margin: 0 0 0 calc(var(--gut) + var(--left)); } /* 거르기 막대(Mac 분할 모양)는 화면 여백에서 시작해 [정렬] 앞에서 끝나요 */
 .task-chips .chat-chip .agent-icon { display: inline-flex; }
+.task-chips .chat-chip.icon-chip { min-width: 40px; justify-content: center; padding: 0 var(--sp-2); } /* 고르지 않은 플랫폼 칩은 아이콘만, 고르면 아이콘 + 작업 수 */
+.task-chips .chat-chip.icon-chip.on { padding: 0 var(--sp-3) 0 var(--sp-2); }
 .task-sort { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
 .task-sort:active { opacity: .55; }
 /* 칩이 넘치면 정렬 단추 앞에서 잘리지 않고 흐려지며 사라지게 */

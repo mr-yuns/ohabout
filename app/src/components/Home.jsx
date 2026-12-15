@@ -10,7 +10,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { createPortal } from 'react-dom';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, PickBox, Select, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
-import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '../lib/format.js';
+import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa, num } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
 import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
@@ -24,7 +24,7 @@ import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
 import { STRIP_HIDDEN_KEY, createSoloSession, forgetListWidth, homeStartFolder, newSessionChoices, newSessionModel, newTaskTarget, quickStartFolder, quickStartPlan, readStripHidden, stripOrder } from '../lib/homeAi.js';
 import { Heights, estimateRow, layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
-import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, waitingSessions, unsupportedText } from '../lib/soloList.js';
+import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, platformCounts, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, waitingSessions, unsupportedText } from '../lib/soloList.js';
 import { parseSolo } from '../../electron/soloScope.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
@@ -363,12 +363,15 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   }, [stripChips.length, agent, stripShown]);
   const slide = (dir) => stripRef.current?.scrollBy({ left: dir * 120, behavior: 'smooth' });
   const newTarget = newTaskTarget(check, agent);
-  const filtered = useMemo(() => {
-    const base = filterSessions(rows, { query, agent });
+  // 검색어(이름·폴더, 두 글자부터 내용도)에 맞는 작업 → 고른 플랫폼으로 거른 것이 목록. 칩의 수는 거르기 전 것을 플랫폼마다 셉니다(platformCounts).
+  const matched = useMemo(() => {
+    const base = filterSessions(rows, { query });
     if (!hits?.size) return base;
     const have = new Set(base.map((r) => r.key));
-    return rows.filter((r) => have.has(r.key) || (hits.has(r.key) && (!agent || historyAgent(r) === agent)));
-  }, [rows, query, agent, hits]);
+    return rows.filter((r) => have.has(r.key) || hits.has(r.key));
+  }, [rows, query, hits]);
+  const filtered = useMemo(() => (agent ? matched.filter((r) => historyAgent(r) === agent) : matched), [matched, agent]);
+  const counts = useMemo(() => platformCounts(matched), [matched]);
   // 세션이 하나뿐인 폴더는 한 줄로 줄이고(compact), 날짜가 바뀌는 곳에 구분 줄을 둡니다(now). 날짜는 목록을 다시 읽을 때마다 새로 셉니다.
   const now = useMemo(() => Date.now(), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => {
@@ -643,16 +646,17 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
           <div className="solo-strip-vp">
             <button type="button" className={`solo-snav l${edge.l ? ' can' : ''}`} aria-label={t('solo.ui.left')} tabIndex={edge.l ? 0 : -1} onClick={() => slide(-1)}><Icon.Left size={13} /></button>
             <div className={`solo-strip-sc${edge.l ? ' mid-l' : ''}${edge.r ? '' : ' end'}`} data-strip ref={stripRef}>
-              <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} title={t('solo.ui.allAgentsTitle', { n: rows.length })} onClick={() => pickAgent('')}><span className="solo-chip-nm">{t('nav.allGroups')}</span></button>
+              {/* 고른 칩만 넓어지며 수를 보여요(전체 170 · [아이콘] 42, 2026-12-15 소유자 결정). 고르지 않은 칩은 아이콘만, 수는 말풍선·읽기 이름으로. 검색 중이면 찾은 작업 수 */}
+              <button type="button" className={`solo-chip all${agent ? '' : ' on'}`} aria-pressed={!agent} aria-label={t('solo.ui.allAgentsTitle', { n: counts.all })} title={t('solo.ui.allAgentsTitle', { n: counts.all })} onClick={() => pickAgent('')}><span className="solo-chip-nm">{t('nav.allGroups')}</span><span className="solo-chip-n" aria-hidden="true">{num(counts.all)}</span></button>
               {stripChips.map(({ id, off }) => {
-                const n = rows.filter((r) => historyAgent(r) === id).length;
+                const n = counts.by.get(id) || 0;
                 const waits = rows.some((r) => historyAgent(r) === id && waiting.has(r.key));
                 return (
                   <button key={id} type="button" className={`solo-chip${agent === id ? ' on' : ''}${off ? ' dim' : ''}`} aria-pressed={agent === id} aria-label={t('solo.ui.groupAria', { name: agentName(id), n })} title={`${agentName(id)}${off ? t('solo.ui.notConnected') : ''} · ${t('solo.ui.tasksN', { n })}`} onClick={() => pickAgent(agent === id ? '' : id)}
                     onContextMenu={(e) => { e.preventDefault(); setChipMenu({ id, at: { x: e.clientX, y: e.clientY } }); }}>
                     <AgentIcon icon={agentIconOf(id)} label={agentName(id)} size={16} />
                     {waits && <i className="solo-chip-st" aria-hidden="true" />}
-                    <span className="solo-chip-nm">{agentName(id)}<small>{n}</small></span>
+                    <span className="solo-chip-n" aria-hidden="true">{num(n)}</span>
                     {!off && <span className="solo-cp" role="button" aria-label={t('solo.ui.newWith', { name: agentName(id) })} title={t('solo.ui.newWith', { name: agentName(id) })} onClick={(e) => { e.stopPropagation(); onNew(e.currentTarget, id); }}><Icon.Plus size={10} /></span>}
                   </button>
                 );

@@ -240,6 +240,20 @@ export function sessionNote(row) {
 }
 
 /**
+ * 플랫폼 거르기 칩의 작업 수(Mac 에이전트 목록·폰 에이전트 탭): 지금 목록에 보일 작업(검색어가 있으면 찾은 작업) 가운데 플랫폼마다 몇 개인지.
+ * 고른 칩만 수를 보이고(전체 170 · [아이콘] 42), 고르지 않은 칩은 말풍선·읽기 이름으로 알려요.
+ * @returns {{ all: number, by: Map<string, number> }}
+ */
+export function platformCounts(rows = []) {
+  const by = new Map();
+  for (const r of rows || []) {
+    const id = historyAgent(r);
+    if (id) by.set(id, (by.get(id) || 0) + 1);
+  }
+  return { all: (rows || []).length, by };
+}
+
+/**
  * 에이전트 목록 위 [전체 에이전트] 고르기의 항목(사용자 결정 '연결됨 + 대화 있음', 폰의 에이전트 칩과 같은 기준).
  * 연결된(지금 쓸 수 있는: 연결함·설치됨·로그인 필요 아님) 에이전트를 먼저, 그다음 연결은 끊겼어도 지난 대화가 남은 에이전트를 둡니다.
  * 각 묶음 안은 플랫폼 순서예요. 고른 값이 둘 다 아니어도(예: 대화를 모두 지움) 단추가 비지 않게 끊긴 쪽에 남깁니다.
