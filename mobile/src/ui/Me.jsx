@@ -894,8 +894,9 @@ export function DevicesPage({ room, toast, onBack }) {
       {/* 못 불러왔을 때: 중립 빈 화면, 까닭과 ↻(= 다시 읽기)는 앱 맨 위 안내 띠 */}
       {problem && !list ? <ErrorState text={problem} onRetry={() => { setProblem(''); return load(); }} /> : null}
       {!list && !problem ? <Skeleton rows={3} kind="devices" /> : null}
+      {/* 화면 제목이 '로그인한 기기'라 같은 말의 묶음 제목은 두지 않아요(r6) */}
       {list ? (
-        <Section title={t('account.devices.title')} footer={t('mobile.me.devEndedFooter')}>
+        <Section footer={t('mobile.me.devEndedFooter')}>
           {list.map((d) => (
             // 다른 기기 줄은 줄 전체를 누르면 동작 시트(⋯ 없음). 이 기기 줄은 할 일이 없어 누르지 않아요.
             d.current ? <div key={d.id} className="note-row device-row"><DeviceText d={d} /></div>

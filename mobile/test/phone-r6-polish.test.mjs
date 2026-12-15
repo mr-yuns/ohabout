@@ -73,3 +73,12 @@ test('찾기 칸의 지우기(×)는 iOS 처럼 작고 옅은 원(보이는 18),
   assert.match(css, /@media \(prefers-contrast: more\) \{ \.search-clear \{ background: var\(--muted\); \} \}/, '대비를 높이면 진한 원');
   assert.match(css, /\.search-clear::before \{\n\s*content: ''; position: absolute;[^}]*width: max\(100%, var\(--tap\)\); height: max\(100%, var\(--tap\)\);/);
 });
+
+test('로그인한 기기 화면: 화면 제목과 같은 말의 묶음 제목을 또 두지 않음', () => {
+  const me = read('../src/ui/Me.jsx');
+  const dev = me.slice(me.indexOf('export function DevicesPage('), me.indexOf('export function RulesPage('));
+  assert.match(dev, /<Page title=\{t\('mobile\.me\.devices'\)\}/);
+  assert.equal(ko('mobile.me.devices'), ko('account.devices.title'), '두 말이 같아서 묶음 제목을 뺐어요');
+  assert.match(dev, /<Section footer=\{t\('mobile\.me\.devEndedFooter'\)\}>/);
+  assert.doesNotMatch(dev, /<Section title=\{t\('account\.devices\.title'\)\}/);
+});
