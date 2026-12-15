@@ -204,8 +204,8 @@ export default {
   },
   roomSettings: {
     consentWhere: '설정 › 에이전트 전송 동의에서 바꿔요',
-    saveScope: '[저장]은 위의 이름·설명·공개 범위·종류·진행 단계·봇 지침에 적용돼요.',
-    autoSaved: '바로 저장돼요',
+    nameTitle: '이름·설명',
+    stagesCount: '{n}단계',
     moveUp: '{n}번째 단계를 위로',
     moveDown: '{n}번째 단계를 아래로',
     rolePh: '직접 입력',

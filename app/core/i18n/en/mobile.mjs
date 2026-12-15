@@ -203,8 +203,8 @@ export default {
   },
   roomSettings: {
     consentWhere: 'Change it in Settings › AI sharing permissions',
-    saveScope: 'Save applies to the name, description, visibility, type, stages and bot guide above.',
-    autoSaved: 'Saves right away',
+    nameTitle: 'Name and description',
+    stagesCount: (p) => `${p.n} ${p.n === 1 ? 'stage' : 'stages'}`,
     moveUp: 'Move stage {n} up',
     moveDown: 'Move stage {n} down',
     rolePh: 'Type a role',

@@ -1,6 +1,8 @@
 // 채널 설정 화면(폰): Mac 채널 설정 창(app/src/dialogs/RoomDialogs.jsx RoomSettingsDialog)과 같은 칸·같은 권한·같은 요청(PATCH /api/rooms/:id).
-//   이름 · 설명 · 공개 범위(만든 사람·관리자) · 종류(단계가 있는 협업/자유 논의) · 링크(단계가 있는 협업, 구성원) · 진행 단계 · 봇 지침(구성원)
-//   · 질문 조사 때 최근 메시지 참고 · 새 구성원에게 이전 메시지 보이기(둘 다 만든 사람·관리자)
+// 첫 화면은 줄 목록이고 줄마다 작은 화면이 밀려 들어와요:
+//   이름·설명(+ 링크: 단계가 있는 협업, 구성원) · 공개 범위(만든 사람·관리자) · 진행 단계(종류 · 단계 · 작업 흐름) · 봇 지침(구성원)
+//   · 입장 인사·매크로(RoomBotSettings.jsx) · 스위치 둘(질문 조사 때 최근 메시지 참고 · 새 구성원에게 이전 메시지 보이기, 만든 사람·관리자) · 에이전트 전송 동의
+// 저장 규칙은 하나: 고치는 화면은 머리 오른쪽 [저장], 스위치는 바로 저장.
 // 내가 고친 칸만 보내고, 고치지 않은 칸은 화면을 연 동안 다른 사람이 바꾼 값을 따라가요(Mac 과 같은 lockedField 규칙).
 // 들어오는 길: 채널 정보 시트의 [채널 설정], 채널 목록 줄을 길게 눌러 여는 시트의 [채널 설정].
 import React, { useEffect, useRef, useState } from 'react';
@@ -11,8 +13,8 @@ import { STAGE_ROLE_CHOICES, flowHelp, rolesText, sameRole, toggleRole } from '@
 import { cleanLinks } from '@app/lib/roomLink.js';
 import { GUIDE_MAX, readGuideFiles } from '@app/lib/guideFile.js';
 import { LOCKED_LONG } from '@app/lib/locked.js';
-import { AutoTextarea, Busy, ConfirmSheet, ErrorState, Header, Icon, NavRow, Sheet, Skeleton, Switch, errorText, haptic, usePull } from './parts.jsx';
-import RoomBotSection from './RoomBotSettings.jsx';
+import { AutoTextarea, ConfirmSheet, ErrorState, FormScreen, Header, Icon, NavRow, Section, Sheet, Skeleton, Switch, errorText, haptic, usePull } from './parts.jsx';
+import RoomBotPage from './RoomBotSettings.jsx';
 import './roomSettings.css';
 
 const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
@@ -168,71 +170,29 @@ export function GuideField({ value, onChange, disabled = false, placeholder, lab
   );
 }
 
-// 받은 방(snap: GET /api/rooms/:id 의 room·canEditGuide·canEditContext)으로 칸을 채운 본문. 방이 바뀌면(room.changed) 고치지 않은 칸만 따라가요.
-// pull: 당겨서 다시 읽기(바꾼 칸이 없을 때만 — 고친 글이 새 값에 밀리지 않게, U-095)
-function SettingsForm({ c, snap, roomId, pull = null, onSaved }) {
+// 작은 화면마다 그 화면의 칸만 담아요. 열 때마다 새로 채우고(닫으면 고친 것은 버려요), 방이 바뀌면(room.changed) 고치지 않은 칸만 따라가요.
+// send: 고친 칸만 PATCH 로 보내고 그 화면을 닫아요. 저장 규칙은 하나: 고치는 화면은 머리 오른쪽 [저장], 스위치는 바로 저장.
+
+/** 이름·설명(단계가 있는 협업이면 링크도) */
+function NamePage({ snap, open, onClose, send }) {
   const { t } = useT();
   const room = snap.room;
-  const space = (c.spaces || []).find((s) => s.id === room.spaceId) || null;
+  const canGuide = !!snap.canEditGuide;
   const [title, setTitle, titleChanged] = useBaseField(room.title, sameText);
   const [description, setDescription, descriptionChanged] = useBaseField(room.description || '', sameText);
-  const [kind, setKind, kindChanged] = useBaseField(room.kind);
-  const [visibility, setVisibility, visibilityChanged] = useBaseField(room.visibility === 'public' ? 'public' : 'private');
-  const [askPublic, setAskPublic] = useState(false);
-  const [guideField, setGuideField] = useState(() => openField({ text: room.aiGuide, locked: room.aiGuideLocked }));
   const [linkField, setLinkField] = useState(() => openField({ text: room.link, locked: room.linkLocked }));
-  useEffect(() => { setGuideField((f) => syncField(f, { text: room.aiGuide, locked: room.aiGuideLocked })); }, [room.aiGuide, room.aiGuideLocked]);
   useEffect(() => { setLinkField((f) => syncField(f, { text: room.link, locked: room.linkLocked })); }, [room.link, room.linkLocked]);
-  const [stages, setStages, stagesChanged] = useBaseField(roomStages(room), sameStages);
-  const [flow, setFlow, flowChanged] = useBaseField(!!room.flow);
-  const stagesError = kind === 'feature' ? stagesProblem(stages) : '';
-  const canGuide = !!snap.canEditGuide;
-  const canContext = !!snap.canEditContext;
-  const hasContext = 'questionContext' in room;
-  const [questionContext, setQuestionContext, contextChanged] = useBaseField(!!room.questionContext);
-  const hasHistory = 'historyVisible' in room;
-  const [historyVisible, setHistoryVisible, historyChanged] = useBaseField(room.historyVisible !== false);
-  const aiGuide = guideField.value;
-  const guideChanged = canGuide && fieldChanged(guideField);
-  const guideOver = guideChanged && aiGuide.trim().length > GUIDE_MAX;
-  const linkKnown = room.link !== undefined;
+  const linkShown = room.kind === 'feature' && room.link !== undefined;
+  const linkEditable = linkShown && canGuide && linkField.base !== null;
   const link = linkField.value;
-  const linkEditable = kind === 'feature' && linkKnown && canGuide && linkField.base !== null;
   const linkCheck = linkEditable ? cleanLinks(link, t) : { value: '', problem: '' };
-  const linkChanged = linkEditable && fieldChanged(linkField, (v) => cleanLinks(v).value);
   const patch = {};
   if (titleChanged) patch.title = title.trim();
   if (descriptionChanged) patch.description = description.trim();
-  if (kindChanged) patch.kind = kind;
-  if (canContext && visibilityChanged && !room.dm) patch.visibility = visibility;
-  if (kind === 'feature' && stagesChanged) patch.stages = stagesPayload(stages);
-  if (kind === 'feature' && flowChanged) patch.flow = flow;
-  if (guideChanged) patch.aiGuide = aiGuide.trim();
-  if (linkChanged) patch.link = linkCheck.value;
-  if (canContext && hasContext && contextChanged) patch.questionContext = questionContext;
-  if (canContext && hasHistory && historyChanged) patch.historyVisible = historyVisible;
-  const edited = Object.keys(patch).length > 0;
-  const [error, setError] = useState('');
-  const [leaveAsk, setLeaveAsk] = useState(false);
-  // 저장을 막는 까닭(Mac 과 같은 조건): 빈 이름 · 단계 문제 · 지침 글자 수 초과 · 링크 문제. 빈 이름은 단추만 막고, 나머지는 칸 아래에 이미 보여요.
-  const blocked = !title.trim() || !!stagesError || guideOver || !!linkCheck.problem;
-  const submit = async () => {
-    setError('');
-    try {
-      if (edited) await c.room.api('PATCH', `/api/rooms/${roomId}`, patch);
-      haptic('ok');
-      onSaved();
-    } catch (e) { setError(errorText(e)); throw e; }
-  };
-  const save = () => (patch.visibility === 'public' && room.visibility !== 'public' ? (setAskPublic(true), undefined) : submit());
-  // 뒤로 가기: 고친 칸이 있으면 한 번 물어요(Mac 창은 고친 동안 Esc 로 닫히지 않음)
-  const back = () => (edited ? setLeaveAsk(true) : c.back());
-  const guideLock = room.aiGuideLocked ? LOCKED_LONG[room.aiGuideLocked] || LOCKED_LONG.failed : '';
+  if (linkEditable && fieldChanged(linkField, (v) => cleanLinks(v).value)) patch.link = linkCheck.value;
   return (
-    <div className="screen">
-      <Header title={t('room.dlg.settingsTitle')} onBack={back} />
-      <div className="scroll list-scroll rs-body" {...(pull && !edited ? pull.bind : {})}>
-        {pull ? pull.indicator : null}
+    <FormScreen open={open} title={t('mobile.roomSettings.nameTitle')} edited={Object.keys(patch).length > 0} blocked={!title.trim() || !!linkCheck.problem} onSave={() => send(patch)} onClose={onClose}>
+      <div className="rs-body">
         <label className="field">
           <span className="field-label">{t('room.dlg.channelName')}</span>
           <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
@@ -242,17 +202,61 @@ function SettingsForm({ c, snap, roomId, pull = null, onSaved }) {
           <input value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />
           <span className="field-hint">{t('room.dlg.descHelp')}</span>
         </label>
-        {!room.dm ? (
-          <section className="field">
-            <h2 className="field-label">{t('room.dlg.visibility')}</h2>
-            {/* 공개 범위는 만든 사람과 관리자만 바꿔요(서버 canEditContext): 다른 구성원에게는 지금 값만 고를 수 있게 보이고 까닭을 적어요 */}
-            <CardPick label={t('room.dlg.visibility')} value={visibility} onChange={setVisibility} options={[
-              { value: 'private', label: t('room.dlg.visPrivate'), desc: t('room.dlg.visPrivateDesc') },
-              { value: 'public', label: t('room.dlg.visPublic'), desc: t('room.dlg.visPublicDesc') },
-            ].map((o) => (canContext || o.value === visibility ? o : { ...o, disabled: true }))} />
-            {!canContext ? <span className="field-hint">{t('room.dlg.contextLocked')}</span> : null}
-          </section>
+        {linkShown ? (
+          <label className="field">
+            <span className="field-label">{t('room.dlg.link')} <small>{t('ui.optional')}</small></span>
+            <AutoTextarea value={link} disabled={!linkEditable} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={t('chat.roomLink.placeholder')} onChange={(e) => setLinkField((f) => ({ ...f, value: e.target.value }))} />
+            <span className={`field-hint${linkCheck.problem ? ' warn' : ''}`}>{linkCheck.problem || (!canGuide ? t('room.dlg.linkMembersOnly') : linkField.base === null ? t('room.dlg.linkWaiting') : room.linkLocked ? t('room.dlg.linkLocked') : t('chat.roomLink.hint'))}</span>
+          </label>
         ) : null}
+      </div>
+    </FormScreen>
+  );
+}
+
+/** 공개 범위: 만든 사람과 관리자만 바꿔요(서버 canEditContext). 다른 구성원에게는 지금 값만 보이고 까닭을 적어요. */
+function VisibilityPage({ c, snap, open, onClose, send }) {
+  const { t } = useT();
+  const room = snap.room;
+  const canContext = !!snap.canEditContext;
+  const [visibility, setVisibility, changed] = useBaseField(room.visibility === 'public' ? 'public' : 'private');
+  const [askPublic, setAskPublic] = useState(false);
+  const patch = canContext && changed ? { visibility } : {};
+  const save = () => (visibility === 'public' && room.visibility !== 'public' ? (setAskPublic(true), undefined) : send(patch));
+  return (
+    <FormScreen open={open} title={t('room.dlg.visibility')} readOnly={!canContext} edited={!!patch.visibility} onSave={save} onClose={onClose}>
+      <div className="rs-body">
+        <CardPick label={t('room.dlg.visibility')} value={visibility} onChange={setVisibility} options={[
+          { value: 'private', label: t('room.dlg.visPrivate'), desc: t('room.dlg.visPrivateDesc') },
+          { value: 'public', label: t('room.dlg.visPublic'), desc: t('room.dlg.visPublicDesc') },
+        ].map((o) => (canContext || o.value === visibility ? o : { ...o, disabled: true }))} />
+        {!canContext ? <span className="field-hint">{t('room.dlg.contextLocked')}</span> : null}
+      </div>
+      <ConfirmSheet open={askPublic} onClose={() => setAskPublic(false)} title={t('room.dlg.visPublicAsk')} danger={false}
+        note={t('room.dlg.visPublicAskBody', { history: room.historyVisible !== false })}
+        confirm={t('room.dlg.visPublicConfirm')} onConfirm={async () => { setAskPublic(false); await send(patch); }}
+        onError={(e) => { setAskPublic(false); c.toast(errorText(e), 'bad'); }} />
+    </FormScreen>
+  );
+}
+
+/** 종류와 진행 단계: 단계가 있는 협업이면 단계 목록과 작업 흐름 */
+function StagesPage({ c, snap, open, onClose, send }) {
+  const { t } = useT();
+  const room = snap.room;
+  const space = (c.spaces || []).find((s) => s.id === room.spaceId) || null;
+  const [kind, setKind, kindChanged] = useBaseField(room.kind);
+  const [stages, setStages, stagesChanged] = useBaseField(roomStages(room), sameStages);
+  const [flow, setFlow, flowChanged] = useBaseField(!!room.flow);
+  const feature = kind === 'feature';
+  const stagesError = feature ? stagesProblem(stages) : '';
+  const patch = {};
+  if (kindChanged) patch.kind = kind;
+  if (feature && stagesChanged) patch.stages = stagesPayload(stages);
+  if (feature && flowChanged) patch.flow = flow;
+  return (
+    <FormScreen open={open} title={t('room.dlg.stages')} edited={Object.keys(patch).length > 0} blocked={!!stagesError} onSave={() => send(patch)} onClose={onClose}>
+      <div className="rs-body">
         <section className="field">
           <h2 className="field-label">{t('room.dlg.type')}</h2>
           <CardPick label={t('room.dlg.type')} value={kind} onChange={setKind} options={[
@@ -260,14 +264,7 @@ function SettingsForm({ c, snap, roomId, pull = null, onSaved }) {
             { value: 'discussion', label: t('room.dlg.typeDiscussion'), desc: t('room.dlg.typeDiscussionDesc') },
           ]} />
         </section>
-        {kind === 'feature' && linkKnown ? (
-          <label className="field">
-            <span className="field-label">{t('room.dlg.link')} <small>{t('ui.optional')}</small></span>
-            <AutoTextarea value={link} disabled={!linkEditable} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={t('chat.roomLink.placeholder')} onChange={(e) => setLinkField((f) => ({ ...f, value: e.target.value }))} />
-            <span className={`field-hint${linkCheck.problem ? ' warn' : ''}`}>{linkCheck.problem || (!canGuide ? t('room.dlg.linkMembersOnly') : linkField.base === null ? t('room.dlg.linkWaiting') : room.linkLocked ? t('room.dlg.linkLocked') : t('chat.roomLink.hint'))}</span>
-          </label>
-        ) : null}
-        {kind === 'feature' ? (
+        {feature ? (
           <section className="field">
             <h2 className="field-label">{t('room.dlg.stages')}</h2>
             <StageRows value={stages} onChange={setStages} defaults={spaceStages(space)} current={room.stage} />
@@ -275,38 +272,98 @@ function SettingsForm({ c, snap, roomId, pull = null, onSaved }) {
             <div className="rs-switches"><Switch label={t('flow.panel.flow')} hint={flowHelp()} checked={flow} onChange={setFlow} /></div>
           </section>
         ) : null}
-        <section className="field">
-          <h2 className="field-label">{t('room.dlg.botGuide')} <small>{t('ui.optional')}</small></h2>
-          {guideLock ? <span className="field-hint">{guideLock}</span> : null}
-          <GuideField value={aiGuide} onChange={(value) => setGuideField((f) => ({ ...f, value }))} disabled={!canGuide || guideField.base === null} placeholder={guideExample(t)} />
-          {!canGuide ? <span className="field-hint">{t('room.dlg.guideMembersOnly')}</span> : null}
-        </section>
-        {/* 채널 봇(Mac 채널 설정과 같은 자리: 봇 지침 바로 아래, RoomBotSettings.jsx). 칸마다 바로 저장해요. */}
-        <RoomBotSection c={c} roomId={roomId} />
-        {/* 에이전트 전송 동의는 내 계정의 설정이라(워크스페이스 모든 채널) 이 화면에 펼치지 않고 설정 화면으로 이어요(U-106) */}
-        <section className="field">
-          <h2 className="field-label">{t('composer.consent.heading')}</h2>
-          <div className="rs-consent"><NavRow icon="Shield" tone="t5" title={t('mobile.roomSettings.consentWhere')} onClick={() => c.go('settings.aiPermissions')} /></div>
-        </section>
-        {hasContext || hasHistory ? (
-          <div className="rs-switches">
-            {hasContext ? (
-              <Switch label={t('room.dlg.ctxTitle')} checked={questionContext} disabled={!canContext || (!room.questionContextAllowed && !questionContext)} onChange={setQuestionContext}
-                hint={!room.questionContextAllowed ? t('room.dlg.ctxBlocked') : canContext ? t('room.dlg.ctxOn') : `${t('room.dlg.ctxOn')} ${t('room.dlg.contextLocked')}`} />
-            ) : null}
-            {hasHistory ? <Switch label={t('room.dlg.historyTitle')} checked={historyVisible} disabled={!canContext} onChange={setHistoryVisible} hint={canContext ? null : t('room.dlg.contextLocked')} /> : null}
-          </div>
-        ) : null}
       </div>
-      <div className="dock-action">
-        {error ? <p className="inline-error" role="alert">{error}</p> : <p className="dock-hint">{t('mobile.roomSettings.saveScope')}</p>}
-        <Busy className="btn primary lg wide" disabled={!edited || blocked} onClick={save}>{t('common.save')}</Busy>
+    </FormScreen>
+  );
+}
+
+/** 봇 지침: 구성원만 고쳐요(서버 canEditGuide) */
+function GuidePage({ snap, open, onClose, send }) {
+  const { t } = useT();
+  const room = snap.room;
+  const canGuide = !!snap.canEditGuide;
+  const [guideField, setGuideField] = useState(() => openField({ text: room.aiGuide, locked: room.aiGuideLocked }));
+  useEffect(() => { setGuideField((f) => syncField(f, { text: room.aiGuide, locked: room.aiGuideLocked })); }, [room.aiGuide, room.aiGuideLocked]);
+  const aiGuide = guideField.value;
+  const changed = canGuide && fieldChanged(guideField);
+  const guideLock = room.aiGuideLocked ? LOCKED_LONG[room.aiGuideLocked] || LOCKED_LONG.failed : '';
+  return (
+    <FormScreen open={open} title={t('room.dlg.botGuide')} readOnly={!canGuide} edited={changed} blocked={aiGuide.trim().length > GUIDE_MAX} onSave={() => send({ aiGuide: aiGuide.trim() })} onClose={onClose}>
+      <div className="rs-body">
+        {guideLock ? <span className="field-hint">{guideLock}</span> : null}
+        <GuideField value={aiGuide} onChange={(value) => setGuideField((f) => ({ ...f, value }))} disabled={!canGuide || guideField.base === null} placeholder={guideExample(t)} />
+        {!canGuide ? <span className="field-hint">{t('room.dlg.guideMembersOnly')}</span> : null}
       </div>
-      <ConfirmSheet open={askPublic} onClose={() => setAskPublic(false)} title={t('room.dlg.visPublicAsk')} danger={false}
-        note={t('room.dlg.visPublicAskBody', { history: hasHistory ? historyVisible : room.historyVisible !== false })}
-        confirm={t('room.dlg.visPublicConfirm')} onConfirm={async () => { setAskPublic(false); await submit(); }} onError={() => setAskPublic(false)} />
-      <ConfirmSheet open={leaveAsk} onClose={() => setLeaveAsk(false)} title={t('mobile.parts.discardQ')} note={t('mobile.parts.discardSub')} confirm={t('common.close')} danger
-        onConfirm={() => { setLeaveAsk(false); c.back(); }} />
+    </FormScreen>
+  );
+}
+
+/** 바로 저장되는 스위치 두 개(만든 사람·관리자): 누르면 그 값만 보내고, 실패하면 되돌리고 알려요. */
+function LiveSwitches({ c, snap, roomId }) {
+  const { t } = useT();
+  const room = snap.room;
+  const canContext = !!snap.canEditContext;
+  const hasContext = 'questionContext' in room;
+  const hasHistory = 'historyVisible' in room;
+  const now = { questionContext: !!room.questionContext, historyVisible: room.historyVisible !== false };
+  const [on, setOn] = useState(now);
+  useEffect(() => { setOn(now); }, [now.questionContext, now.historyVisible]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flip = async (key, value) => {
+    setOn((s) => ({ ...s, [key]: value }));
+    try { await c.room.api('PATCH', `/api/rooms/${roomId}`, { [key]: value }); }
+    catch (e) { setOn((s) => ({ ...s, [key]: !value })); haptic('bad'); c.toast(errorText(e), 'bad'); }
+  };
+  if (!hasContext && !hasHistory) return null;
+  return (
+    <Section footer={canContext ? null : t('room.dlg.contextLocked')}>
+      {hasContext ? (
+        <Switch label={t('room.dlg.ctxTitle')} checked={on.questionContext} disabled={!canContext || (!room.questionContextAllowed && !on.questionContext)} onChange={(v) => void flip('questionContext', v)}
+          hint={room.questionContextAllowed ? t('room.dlg.ctxOn') : t('room.dlg.ctxBlocked')} />
+      ) : null}
+      {hasHistory ? <Switch label={t('room.dlg.historyTitle')} checked={on.historyVisible} disabled={!canContext} onChange={(v) => void flip('historyVisible', v)} /> : null}
+    </Section>
+  );
+}
+
+const PAGES = { name: NamePage, visibility: VisibilityPage, stages: StagesPage, guide: GuidePage };
+
+// 채널 설정 첫 화면: 줄 목록 → 줄마다 작은 화면(Mac 채널 설정 창과 같은 칸·같은 권한·같은 요청)
+function SettingsList({ c, snap, roomId, pull, onSaved }) {
+  const { t } = useT();
+  const room = snap.room;
+  const [page, setPage] = useState('');
+  const [opened, setOpened] = useState(0);
+  const go = (p) => { setOpened((n) => n + 1); setPage(p); };
+  const close = () => setPage('');
+  const send = async (patch) => {
+    if (Object.keys(patch).length) await c.room.api('PATCH', `/api/rooms/${roomId}`, patch);
+    haptic('ok');
+    close();
+    onSaved();
+  };
+  const feature = room.kind === 'feature';
+  return (
+    <div className="screen">
+      <Header title={t('room.dlg.settingsTitle')} onBack={c.back} />
+      <div className="scroll grouped" {...pull.bind}>
+        {pull.indicator}
+        <Section>
+          <NavRow icon="Edit" tone="accent" title={t('mobile.roomSettings.nameTitle')} sub={room.title} onClick={() => go('name')} />
+          <NavRow icon={room.visibility === 'public' ? 'Globe' : 'Lock'} tone="t3" title={t('room.dlg.visibility')} value={t(room.visibility === 'public' ? 'room.dlg.visPublic' : 'room.dlg.visPrivate')} onClick={() => go('visibility')} />
+          <NavRow icon="Layers" tone="t2" title={t('room.dlg.stages')} value={feature ? t('mobile.roomSettings.stagesCount', { n: roomStages(room).length }) : t('room.dlg.typeDiscussion')} onClick={() => go('stages')} />
+        </Section>
+        <Section>
+          <NavRow icon="Sparkle" tone="t4" title={t('room.dlg.botGuide')} onClick={() => go('guide')} />
+          <NavRow icon="Bot" tone="t4" title={t('room.bot.title')} onClick={() => go('bot')} />
+        </Section>
+        <LiveSwitches c={c} snap={snap} roomId={roomId} />
+        {/* 에이전트 전송 동의는 내 계정의 설정이라(워크스페이스 모든 채널) 설정 화면으로 이어요(U-106) */}
+        <Section>
+          <NavRow icon="Shield" tone="t5" title={t('composer.consent.heading')} sub={t('mobile.roomSettings.consentWhere')} onClick={() => c.go('settings.aiPermissions')} />
+        </Section>
+      </div>
+      {Object.entries(PAGES).map(([id, Page]) => <Page key={`${id}:${opened}`} c={c} snap={snap} open={page === id} onClose={close} send={send} />)}
+      <RoomBotPage key={`bot:${opened}`} c={c} roomId={roomId} open={page === 'bot'} onClose={close} />
     </div>
   );
 }
@@ -333,11 +390,11 @@ export default function RoomSettings({ c, roomId }) {
     c.room.on('event', changed);
     return () => c.room.off('event', changed);
   }, [roomId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (snap && !problem) return <SettingsForm c={c} snap={snap} roomId={roomId} pull={pull} onSaved={() => { void c.refreshAll(); c.back(); }} />;
+  if (snap && !problem) return <SettingsList c={c} snap={snap} roomId={roomId} pull={pull} onSaved={() => { void c.refreshAll(); load(true).catch(() => {}); }} />;
   return (
     <div className="screen">
       <Header title={t('room.dlg.settingsTitle')} onBack={c.back} />
-      <div className="scroll list-scroll rs-body" {...pull.bind}>
+      <div className="scroll grouped" {...pull.bind}>
         {pull.indicator}
         {problem ? <ErrorState text={problem} onRetry={() => load()} /> : <Skeleton rows={6} />}
       </div>

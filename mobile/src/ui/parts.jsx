@@ -96,7 +96,7 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
  * 화면 이동(routes)을 새로 쌓지 않고 부른 화면의 상태(단계 시트·메시지로 가기 등)를 그대로 쓰려고 그 화면 안에 덮어 그려요.
  * 뒤로 단추·Android 뒤로(role=dialog + data-close)·Esc 로 닫혀요. onPull: 아래로 당겨 다시 읽기.
  */
-export function PushedScreen({ open, title, onBack, onPull = null, className = '', children }) {
+export function PushedScreen({ open, title, onBack, onPull = null, right = null, className = '', children }) {
   const [shown, setShown] = useState(open);
   const instant = prefersInstantSheet();
   const pull = usePull(onPull);
@@ -113,12 +113,35 @@ export function PushedScreen({ open, title, onBack, onPull = null, className = '
   return (
     <div ref={box} tabIndex={-1} className={`screen pushed${open ? '' : ' leaving'}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} inert={!open || undefined}
       onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); onBack(); } }}>
-      <Header title={title} onBack={onBack} backClose />
+      <Header title={title} onBack={onBack} right={right} backClose />
       <div className="scroll list-scroll" {...pull.bind}>
         {pull.indicator}
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * 고치는 작은 화면(채널 설정의 이름·설명 등): 저장 규칙 하나 — 머리 오른쪽 [저장], 고친 것이 있을 때 뒤로 가면 버릴지 한 번 물어요.
+ * readOnly: 볼 수만 있는 사람에게는 [저장]이 없어요. onSave 가 던지면 화면 아래에 까닭을 적어요.
+ */
+export function FormScreen({ open, title, edited, blocked = false, readOnly = false, onSave, onClose, className = '', children }) {
+  const { t } = useT();
+  const [error, setError] = useState('');
+  const [leaveAsk, setLeaveAsk] = useState(false);
+  const save = async () => {
+    setError('');
+    try { await onSave(); } catch (e) { setError(errorText(e)); throw e; }
+  };
+  return (
+    <PushedScreen open={open} title={title} className={className} onBack={() => (edited && !readOnly ? setLeaveAsk(true) : onClose())}
+      right={readOnly ? null : <Busy className="btn text bar-save" disabled={!edited || blocked} onClick={save}>{t('common.save')}</Busy>}>
+      {children}
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+      <ConfirmSheet open={leaveAsk} onClose={() => setLeaveAsk(false)} title={t('mobile.parts.discardQ')} note={t('mobile.parts.discardSub')} confirm={t('common.close')} danger
+        onConfirm={() => { setLeaveAsk(false); onClose(); }} />
+    </PushedScreen>
   );
 }
 

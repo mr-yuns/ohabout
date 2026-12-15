@@ -60,7 +60,7 @@ test('정보는 방 위로 밀려 들어오는 화면(PushedScreen): 뒤로·And
   assert.match(src, /<MyRoleRow [^>]*bare \/>/, '내 역할은 줄 → 시트');
   const parts = readFileSync(new URL('../src/ui/parts.jsx', import.meta.url), 'utf8');
   assert.match(parts, /role="dialog" aria-modal="true" aria-label=\{title\}/);
-  assert.match(parts, /<Header title=\{title\} onBack=\{onBack\} backClose \/>/);
+  assert.match(parts, /<Header title=\{title\} onBack=\{onBack\} right=\{right\} backClose \/>/);
   assert.match(parts, /className="bar-back" size=\{24\} close=\{backClose\}/, 'Android 뒤로(closeModal)는 [data-close] 뒤로 단추를 눌러요');
 });
 

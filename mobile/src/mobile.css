@@ -1168,6 +1168,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .toolbar-side > .notice-bell::before { content: ''; position: absolute; inset: 2px; z-index: -1; border-radius: 50%; background: var(--glass-soft); box-shadow: var(--hi), inset 0 0 0 1px var(--rim); }
 .toolbar-side > .notice-bell { isolation: isolate; }
 .toolbar-side > .icon-btn, .bar-side > .icon-btn { color: var(--ink); } /* 머리줄 아이콘은 모든 탭·방 화면에서 같은 색(점검 P-07). 유리 원 위·빨간 배지 옆이라 --sub 보다 진하게(대비 3:1 이상) */
+.bar-side > .btn.bar-save { padding: 0 var(--sp-2); color: var(--accent-ink); font-weight: 600; } /* 고치는 작은 화면의 머리 오른쪽 [저장](FormScreen) */
 .big-title { margin: 0; padding: 4px calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); font-size: var(--fs-hero); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -.022em; }
 /* 큰 제목 아래 한 줄(B0): 워크스페이스·Mac 이름 하나만. 누르면 고르기 시트(줄 전체가 44 누르는 자리) */
 .big-title-wrap { margin: 0 0 var(--sp-2); }

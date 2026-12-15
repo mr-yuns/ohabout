@@ -116,6 +116,29 @@ test('B4 목록 줄: 그룹 칩 [×]·목록 아래 전체 보기 줄 없음, �
   assert.doesNotMatch(profile, /pf-go|pf-fav/);
 });
 
+test('B6b 채널 설정: 줄 목록 → 작은 화면, 저장 규칙 하나(머리 [저장] · 스위치는 바로), 입장 인사·매크로는 화면 하나', () => {
+  const src = read('../src/ui/RoomSettings.jsx');
+  const parts = read('../src/ui/parts.jsx');
+  // 작은 화면은 FormScreen 하나: 머리 오른쪽 [저장], 고친 것이 있으면 뒤로 갈 때 버릴지 묻기, 볼 수만 있으면 [저장] 없음
+  assert.match(parts, /export function FormScreen\(/);
+  assert.match(parts, /right=\{readOnly \? null : <Busy className="btn text bar-save" disabled=\{!edited \|\| blocked\} onClick=\{save\}>/);
+  assert.match(parts, /onBack=\{\(\) => \(edited && !readOnly \? setLeaveAsk\(true\) : onClose\(\)\)\}/);
+  for (const page of ['NamePage', 'VisibilityPage', 'StagesPage', 'GuidePage']) assert.match(src, new RegExp(`function ${page}\\([^)]*\\) \\{[\\s\\S]*?<FormScreen `), page);
+  assert.match(src, /const PAGES = \{ name: NamePage, visibility: VisibilityPage, stages: StagesPage, guide: GuidePage \};/);
+  // 첫 화면: 줄 목록(긴 양식·화면 아래 [저장]·범위 설명 없음)
+  assert.doesNotMatch(src, /dock-action|dock-hint|<RoomBotSection/);
+  for (const row of ["go\\('name'\\)", "go\\('visibility'\\)", "go\\('stages'\\)", "go\\('guide'\\)", "go\\('bot'\\)"]) assert.match(src, new RegExp(`<NavRow [^>]*onClick=\\{\\(\\) => ${row}\\} />`), row);
+  // 스위치는 바로 저장(그 값만 보내고 실패하면 되돌림)
+  assert.match(src, /await c\.room\.api\('PATCH', `\/api\/rooms\/\$\{roomId\}`, \{ \[key\]: value \}\);/);
+  assert.match(src, /setOn\(\(s\) => \(\{ \.\.\.s, \[key\]: !value \}\)\)/);
+  // 입장 인사·매크로: 글은 머리 [저장] 하나(칸마다 [저장] 없음), "바로 저장돼요" 표시 없음
+  const bot = read('../src/ui/RoomBotSettings.jsx');
+  assert.match(bot, /<FormScreen open=\{open\} title=\{t\('room\.bot\.title'\)\} readOnly=\{!canEdit\} edited=\{edited\} onSave=\{save\} onClose=\{onClose\}>/);
+  assert.doesNotMatch(bot, /function BotName|rs-bot-foot|rs-auto/);
+  assert.equal((bot.match(/t\('common\.save'\)/g) || []).length, 1, '매크로 시트의 [저장] 하나만');
+  assert.doesNotMatch(read('../src/ui/roomSettings.css'), /\.rs-auto|\.rs-consent|\.rs-bot-foot/);
+});
+
 test('B7 에이전트 탭: 큰 제목 + Mac 한 줄(시트에 한도) + 연필 · 거르기 아이콘, 칩 줄·한도 줄·가운데 상자 없음', async () => {
   const home = read('../src/ui/HomeAi.jsx');
   assert.match(home, /<BigTitle title=\{t\('nav\.lists\.agent'\)\} sub=\{<MacLine /);

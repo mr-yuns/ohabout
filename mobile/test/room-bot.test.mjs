@@ -93,9 +93,9 @@ test('보낼 본문: 선택한 매크로가 글 맨 앞에 그대로면 meta.roo
   assert.equal(draft.snapshot().macroPick, null);
 });
 
-test('폰 화면이 Mac 과 같은 자리에 둬요: 채널 설정 › 채널 봇, 입력칸 / 목록, 방 화면의 채널 봇 상태·보내기 막힘', () => {
+test('폰 화면이 Mac 과 같은 자리에 둬요: 채널 설정 › 입장 인사·매크로, 입력칸 / 목록, 방 화면의 채널 봇 상태·보내기 막힘', () => {
   const settings = read('../src/ui/RoomSettings.jsx');
-  assert.match(settings, /<RoomBotSection c=\{c\} roomId=\{roomId\} \/>/);
+  assert.match(settings, /<RoomBotPage key=\{`bot:\$\{opened\}`\} c=\{c\} roomId=\{roomId\} open=\{page === 'bot'\} onClose=\{close\} \/>/);
   const section = read('../src/ui/RoomBotSettings.jsx');
   assert.match(section, /staleError\(e\)\) \{ await reload\(\); setNote\(\{ text: t\('room\.bot\.stale'\)/);
   assert.match(section, /disabled=\{!canEdit\}/);
