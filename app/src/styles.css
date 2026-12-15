@@ -967,8 +967,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { .ai-entry-box.flash > * { animation: none; outline: 2px solid var(--accent-line); } }
 .view-menu-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .view-menu-label kbd { color: var(--muted); }
-/* 보기 방식 항목의 글은 아이콘 항목의 글과 같은 자리에서 시작(아이콘 칸 16px + 사이 9px, S3) */
-.view-menu-label ~ .menu-item[role="menuitemradio"] { padding-left: 33px; }
+/* 보기 방식 항목의 글은 아이콘 항목의 글과 같은 자리에서 시작(S3): 메뉴 공통 규칙(.menu:has(.mi-icon), 메뉴 절)이 맞춰요 */
 /* 할 일과 답 끝의 "파일 N개 바뀜"은 따로 다루는 물건이라 같은 모양의 카드로 둡니다. */
 .part-todo, .part-files { border: 1px solid var(--line); padding: 4px 10px 6px; background: var(--surface); }
 .part-todo .part-head, .part-files > .part-head { margin-left: -4px; }
@@ -1112,7 +1111,9 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .menu-item:not(:disabled):hover { background: var(--hover); }
 .menu-item:disabled { opacity: .45; cursor: not-allowed; }
 .menu-item.danger { color: var(--danger-ink); }
-.mi-icon { display: inline-flex; color: var(--sub); flex: none; }
+.mi-icon { display: inline-flex; justify-content: center; min-width: 16px; color: var(--sub); flex: none; } /* 아이콘 칸 16(principles.md 메뉴): 14·15px 아이콘도 글이 같은 자리에서 시작 */
+/* 아이콘 항목이 섞인 메뉴: 아이콘 없는 항목(정렬 최근순·이름순, 보기 방식 등)의 글도 아이콘 항목 글과 같은 세로선에서 시작(아이콘 칸 16 + 사이 8) */
+.menu:has(.menu-item > .mi-icon) .menu-item:not(:has(> .mi-icon)) { padding-left: calc(var(--sp-2) + 16px + 8px); }
 .menu-item.danger .mi-icon { color: inherit; }
 .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mi-sub, .mi-hint { color: var(--sub); font-size: var(--fs-meta); }
