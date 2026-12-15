@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BusyButton, Icon, IconButton, Menu, MenuItem, Tip } from '../ui.jsx';
+import { BusyButton, Icon, IconButton, Kbd, Menu, MenuItem, Tip } from '../ui.jsx';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
 import { deskTabName } from '../lib/sessionSwitcher.js';
@@ -38,7 +38,7 @@ export function SessionStatus({ status }) {
 // agents: 연결한 대화 에이전트 id(빈 칸 안내의 아이콘, 정해 둔 순서). 없으면 Claude·Codex 아이콘을 보입니다.
 // work: App 의 작업 공간 조작(한 작업 공간, 숨은 채팅 표시·분할 메뉴의 옆에 놓기·자리 바꾸기·숨기기). 별도 창은 없음.
 // noAgents: 연결한 에이전트가 없음(확인 뒤). 빈 칸이 [에이전트 연결](onConnect = 설정 › 에이전트 연결) 하나로 안내해요(U-043).
-export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], noAgents = false, onConnect = null, picked = null, listOpen, onShowList, renderChat }) {
+export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], noAgents = false, onConnect = null, onNewChat = null, picked = null, listOpen, onShowList, renderChat }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const { tabs, panes, activePane } = desk;
@@ -209,8 +209,9 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
     const span = horizontal ? divider.bounds.width : divider.bounds.height;
     return splitRatio((distance - gap / 2) / Math.max(1, span - gap));
   };
-  // 빈 칸: 무엇을 하는 곳인지와, 새 작업은 목록 위 주 단추(⌘⇧N)로 한다는 한 줄(U-043, 새 작업 입구는 그 단추 하나).
-  // 목록을 접어 두었으면 목록에서 고를 수 없어 [기존 작업 열기] 하나를 둬요. 에이전트 아이콘은 연결한 것에서 셋까지(겹쳐 그림).
+  // 빈 칸(나누지 않은 한 칸): 설명 대신 바로 새 작업 입력칸 모양(누르면 새 작업 시작 화면이 이 칸에 열리고 입력칸에 포커스, ⌘⇧N 과 같음).
+  // 나눈 칸의 빈 칸은 '이 칸에서 열 작업' 한 줄. 목록을 접어 두었으면 목록에서 고를 수 없어 [기존 작업 열기] 하나를 둬요.
+  // 에이전트 아이콘은 연결한 것에서 셋까지(겹쳐 그림).
   // 연결한 에이전트가 없으면 '아직 연결한 에이전트가 없어요' + [에이전트 연결] 하나만(목록 바닥 카드·띠·[새 작업]은 숨김).
   const marks = agents.slice(0, 3);
   function chooser(heading) {
@@ -226,10 +227,12 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
       <h2 aria-live="polite">{t('solo.ui.pickedPane', { n: picked })}</h2>
       <p className="desk-empty-sub">{t('solo.ui.pickedPaneSub')}</p>
     </>;
+    const start = !split && onNewChat;
     return <>
       <span className="desk-empty-marks" aria-hidden="true">{marks.map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={localAgentOf(id)?.label || id} tile size={18} />)}</span>
-      <h2>{heading}</h2>
-      <p className="desk-empty-sub">{listOpen ? t('session.desk.emptyPoint') : t('session.desk.emptyPointClosed')}</p>
+      {start
+        ? <button type="button" className="desk-start" aria-keyshortcuts="Meta+Shift+N" onClick={(e) => onNewChat(e.currentTarget)}><Icon.Edit size={15} /><span>{t('session.desk.startPh')}</span><Kbd keys="⌘⇧N" /></button>
+        : <h2>{heading}</h2>}
       {!listOpen && <div className="desk-choices"><button type="button" className="btn" onClick={onShowList}>{t('session.desk.openOld')}</button></div>}
     </>;
   }

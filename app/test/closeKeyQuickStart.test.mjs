@@ -151,9 +151,8 @@ test('Home: 모든 새 대화 입구가 newChat 으로, 플랫폼을 쓸 수 없
   assert.match(home, /if \(plan\.start === 'terminal'\) return await startTerminal\(plan\.ai, where\);/);
   assert.match(home, /const key = await startPlatform\(plan\.ai, \{ \.\.\.where, model, quick: true \}\);\n      if \(key && \(plan\.pick \|\| pick\)\) setAiPick/);
   assert.doesNotMatch(home, /기본 작업 폴더가 없어요/);
-  // 새 작업 입구는 목록 위 주 단추(onNew)·⌘⇧N(homeNewRef) 하나(U-043): 오른쪽 빈 칸·탭 줄 + 에는 새 작업 단추가 없음
-  for (const entry of ['onNew={newChat}', 'homeNewRef.current = () => { void newChat(); }']) assert.ok(home.includes(entry), entry);
-  assert.ok(!home.includes('onNewChat='));
+  // 새 작업 입구: 목록 위 주 단추(onNew)·⌘⇧N(homeNewRef)·빈 칸의 입력칸 모양(onNewChat) 모두 newChat
+  for (const entry of ['onNew={newChat}', 'homeNewRef.current = () => { void newChat(); }', 'onNewChat={(el) => newChat(el)}']) assert.ok(home.includes(entry), entry);
   // 쓸 수 없는 폴더의 [다른 폴더에서 새 작업]은 폴더 선택 창부터(기본 폴더로 바로 시작하지 않음)
   assert.match(home, /onNewAt=\{\(ai\) => newChat\(null, ai, \{ chooseFolder: true \}\)\}/);
   // '새 작업' 단추에는 갈 곳(거르기로 고른 에이전트, '전체'면 '에이전트 선택')

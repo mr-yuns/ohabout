@@ -218,6 +218,10 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 .desk-empty-marks > * + * { margin-left: -8px; box-shadow: 0 0 0 2px var(--bg); }
 .desk-empty-sub { margin: 0; max-width: 340px; color: var(--sub); font-size: var(--fs-ui); line-height: var(--lh-body); }
 .desk-empty .desk-choices { margin-top: var(--sp-2); }
+/* 빈 칸의 새 작업 입력칸 모양 단추: 누르면 새 작업 시작 화면(입력칸에 포커스) */
+.desk-start { display: flex; align-items: center; gap: 10px; width: min(520px, 100%); height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); color: var(--muted); font: inherit; font-size: var(--fs-ui); text-align: left; cursor: text; transition: border-color var(--dur-fast); }
+.desk-start > span { flex: 1; min-width: 0; }
+.desk-start:hover { border-color: var(--accent-line); }
 .desk-choices { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 /* 칸이 좁으면 시작 단추 넷이 3+1 로 갈라지지 않게 두 줄 두 칸, 더 좁으면 한 줄씩 같은 너비로 쌓음 */
 .desk-empty { container-type: inline-size; }

@@ -133,6 +133,6 @@ test('화면 연결: 새 작업 시작 화면·대화 화면·작업 공간·설
   assert.match(settings, /\{expandable && ready \? \(\s*<button type="button" className="agent-row-text agent-row-toggle" aria-expanded=\{open\}/);
   assert.doesNotMatch(settings, /agent-row-expand"/);
   assert.match(settings, /\{expandable && <MenuItem icon=\{<Icon\.Star size=\{15\} \/>\}/);
-  // 빈 칸 안내: 여러 에이전트에 맞는 문구
-  assert.match(src('src/components/SessionDesk.jsx'), /목록 위 ‘새 작업’\(⌘⇧N\)으로 시작하거나/); // 빈 칸은 주 단추를 가리키는 한 줄(U-043)
+  // 빈 칸: 여러 에이전트에 맞는 입력칸 모양 한 줄(설명 대신)
+  assert.match(src('src/components/SessionDesk.jsx'), /<span>무엇을 맡길까요\?<\/span>/);
 });
