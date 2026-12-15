@@ -27,7 +27,7 @@
 .board-stat-n.acc { color: var(--accent-ink); }
 .board-stat small { font-size: var(--fs-ui); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 줄: 내 메모(한 줄 전체) / 에이전트 | 안 읽은 것 / 채널 | 다이렉트 메시지(넓으면 2열, 좁으면 한 칸) / 서비스 봇(한 줄 전체) */
+/* 줄: 내 메모(한 줄 전체) / 안 읽은 것 | 에이전트(넓으면 2열, 좁으면 한 칸) / 서비스 봇(한 줄 전체) */
 .board-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 @container board (max-width: 759.9px) {
   .board-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -153,7 +153,7 @@
 .home-board button, .home-board .link-btn { cursor: default; }
 
 /* ---------- 2단계 유리 개편(design/glass-redesign MacHome) ----------
-   날짜 제목만(요약 문장은 화면 읽기에만), 떠 있는 유리 숫자 카드 4개, 아래 두 기둥(왼쪽 메모·채널·다이렉트 메시지 / 오른쪽 에이전트·안 읽은 것),
+   날짜 제목만(요약 문장은 화면 읽기에만), 떠 있는 유리 숫자 카드 4개, 아래 내 메모(한 줄 전체) / 두 칸(왼쪽 안 읽은 것 / 오른쪽 에이전트),
    섹션은 머리까지 담은 진한 유리 카드 하나(카드 안 카드 없음). 섹션 카드는 흐림 없이 불투명에 가까운 유리라 스크롤해도 가벼워요. */
 .board-hd { padding: 6px 8px 6px 26px; }
 .board-hd h1 { font-weight: 600; letter-spacing: -.03em; }
@@ -166,8 +166,8 @@
 .board-stat-n { font-weight: 600; line-height: 42px; }
 .board-stat-n .odometer { line-height: inherit; }
 .board-stat-n.acc .odometer { color: var(--accent-ink); }
-.board-cols { gap: 16px; }
-.board-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* 안 읽은 것 | 에이전트: 두 카드의 높이를 맞춰요(짧은 쪽은 카드 아래가 비어요) */
+.board-cols { gap: 16px; align-items: stretch; }
 .board-sec { gap: 0; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); overflow: hidden; }
 .board-sec-h { min-height: 48px; padding: 12px 16px 8px 16px; }
 .board-sec-h h2 { font-weight: 600; }
@@ -203,11 +203,6 @@
 .board-row-sub small.board-need.wait { background: var(--warn-bg); }
 .board-row-sub small.board-need.failed { background: var(--danger-bg); color: var(--danger-ink); }
 .board-row-sub small.board-need.unread { background: var(--accent-soft); }
-/* 좁으면(한 기둥) 두 기둥 묶음을 풀어 홈 차례(lib/homeBoard.js HOME_ORDER, 폰과 같음)대로: 메모 > 에이전트 > 안 읽은 것 > 채널 > 다이렉트 메시지 */
-@container board (max-width: 759.9px) {
-  .board-cols > .board-col { display: contents; }
-  .board-cols [data-board="memo"] { order: 1; } .board-cols [data-board="agent"] { order: 2; } .board-cols [data-board="unread"] { order: 3; }
-}
 /* 방 목록을 받지 못했을 때의 한 줄 + [다시 시도](ErrorLine, U-027): 다른 화면의 실패 줄과 같은 모양, 카드 안 자리만 맞춤 */
 .board-sec > .board-error { margin: 4px 16px 16px; }
 /* 에이전트 카드: 최근 5개 고정 높이, 카드 안 스크롤 없음(U-014) */

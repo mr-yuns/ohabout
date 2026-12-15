@@ -114,5 +114,5 @@ export function memoWhen(iso, now = Date.now()) {
   return whenText(iso);
 }
 
-/** 홈 섹션 차례(숫자 카드 다음): Mac·폰이 같이 씀. Mac 은 에이전트|안 읽은 것, 채널|다이렉트 메시지를 2열로 묶어 같은 차례로 놓음 */
-export const HOME_ORDER = ['memo', 'agent', 'unread', 'channel', 'dm', 'svcbot'];
+/** 홈 섹션 차례(숫자 카드 다음): Mac·폰이 같이 씀. Mac 은 메모를 한 줄 전체로, 안 읽은 것|에이전트를 2열로 묶어 같은 차례로 놓음(채널·다이렉트 메시지는 폰만) */
+export const HOME_ORDER = ['memo', 'unread', 'agent', 'channel', 'dm', 'svcbot'];

@@ -73,7 +73,7 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
   assert.match(app, /const listOpenNow = boardOn \? false :/);
   assert.match(app, /const toggleList = \(\) => \{ if \(boardOn\) showList\(lastListRef\.current\);/);
   assert.match(css, /repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(css, /\.board-two \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, '에이전트|안 읽은 것, 채널|다이렉트 메시지는 2열');
+  assert.match(css, /\.board-two \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, '안 읽은 것|에이전트는 2열');
   assert.match(css, /@container board \(max-width: 759\.9px\) \{\n\s+\.board-stats \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\n\s+\.board-two \{ grid-template-columns: minmax\(0, 1fr\); \}/, '좁으면 숫자 카드 2열·섹션 1열');
 });
 
@@ -124,21 +124,21 @@ test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
   assert.equal(memoWhen('', now), '');
 });
 
-test('홈 섹션 차례: 메모 > 에이전트 > 안 읽은 것 > (폰만 채널 > 다이렉트 메시지) > 서비스 봇(Mac 은 2열로 묶어 같은 차례)', () => {
-  assert.deepEqual(HOME_ORDER, ['memo', 'agent', 'unread', 'channel', 'dm', 'svcbot']);
+test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널 > 다이렉트 메시지) > 서비스 봇(Mac 은 메모 한 줄 전체, 그 아래 안 읽은 것 | 에이전트 2열)', () => {
+  assert.deepEqual(HOME_ORDER, ['memo', 'unread', 'agent', 'channel', 'dm', 'svcbot']);
   const mac = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
-  // Mac 은 채널·다이렉트 메시지 전체 카드를 두지 않아요(왼쪽 목록이 맡음, U-014). 넓으면 두 기둥(왼쪽 메모·안 읽은 것 / 오른쪽 에이전트), 좁으면 기둥을 풀어 order 로 같은 차례
+  // Mac 은 채널·다이렉트 메시지 전체 카드를 두지 않아요(왼쪽 목록이 맡음, U-014). 메모는 서비스 봇처럼 한 줄 전체 카드, 그 아래 두 칸(왼쪽 안 읽은 것 / 오른쪽 에이전트)
   const shown = HOME_ORDER.filter((id) => id !== 'channel' && id !== 'dm');
   const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : id === 'svcbot' ? '{svc}' : `<BoardSection id="${id}"`);
   assert.ok(shown.every((id) => at(id) >= 0), 'Mac 에 섹션이 모두 있음');
   assert.equal(at('channel'), -1);
   assert.equal(at('dm'), -1);
-  const left = mac.indexOf('<div className="board-col">'), right = mac.indexOf('<div className="board-col">', left + 1);
-  assert.ok(left < at('memo') && at('memo') < at('unread') && at('unread') < right, '왼쪽 기둥: 메모 · 안 읽은 것');
-  assert.ok(right < at('agent') && at('agent') < at('svcbot'), '오른쪽 기둥: 에이전트, 그 아래 서비스 봇');
+  const cols = mac.indexOf('<div className="board-two board-cols"');
+  assert.ok(at('memo') < cols, '메모는 두 칸 묶음 밖(한 줄 전체)');
+  assert.ok(cols < at('unread') && at('unread') < at('agent') && at('agent') < at('svcbot'), '두 칸: 안 읽은 것 | 에이전트, 그 아래 서비스 봇');
+  assert.deepEqual(shown.map(at), [...shown.map(at)].sort((a, b) => a - b), '그리는 차례 = 홈 차례(좁으면 한 칸으로 그대로)');
+  assert.doesNotMatch(mac, /className="board-col"/, '기둥 묶음 없음');
   const css = readKoSource(new URL('../src/homeBoard.css', import.meta.url), 'utf8');
-  const narrow = css.slice(css.lastIndexOf('@container board (max-width: 759.9px)'));
-  assert.match(narrow, /\.board-cols > \.board-col \{ display: contents; \}/);
-  const orders = shown.filter((id) => id !== 'svcbot').map((id) => Number(new RegExp(`\\[data-board="${id}"\\] \\{ order: (\\d); \\}`).exec(narrow)?.[1]));
-  assert.deepEqual(orders, [1, 2, 3], '좁으면 홈 차례대로');
+  assert.doesNotMatch(css, /\.board-col \{|display: contents|\{ order: \d; \}/, '좁을 때 차례를 바꾸는 규칙이 필요 없어요');
+  assert.match(css, /\.board-cols \{ gap: 16px; align-items: stretch; \}/, '두 카드 높이를 맞춰요');
 });

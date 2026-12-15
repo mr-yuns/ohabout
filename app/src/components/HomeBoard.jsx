@@ -1,5 +1,5 @@
 // 홈 대시보드(막대의 홈, 2026-12-03 사용자 결정): 둘째 칸 목록 대신 오른쪽 화면 전체에 섹션으로 보여요.
-// 위에서 아래로 숫자 카드 / 내 메모 · 안 읽은 것 | 에이전트(두 기둥, 채널·다이렉트 메시지 전체 목록은 왼쪽 목록이 맡아 홈에 두지 않음, U-014) /
+// 위에서 아래로 숫자 카드 / 내 메모(한 줄 전체) / 안 읽은 것 | 에이전트(두 칸, 채널·다이렉트 메시지 전체 목록은 왼쪽 목록이 맡아 홈에 두지 않음, U-014) /
 // 서비스 봇(svc 자리, 내 확인 필요 → 진행 중·기다리는 중 · 다가오는 예정 · 최근 결과, 보일 것이 없으면 숨김). 줄 수 규칙은 lib/homeBoard.js. 머리 줄의 [… 목록]은 그 막대 단추와 같아요.
 // 줄을 누르면 지금처럼 탭으로 열려요(App 이 그 종류의 목록으로 옮기며 책상을 다시 보여 줌, 열려 있던 탭은 그대로).
 // 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). 작업 목록은 이 Mac 의 기록(window.room.soloList)을 읽고, 서버로는 보내지 않아요.
@@ -202,17 +202,14 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
             {card('unread', t('home.board.cardUnread'), stats.msgs, stats.unreadSub, false, 2)}
             {card('done', t('home.board.cardDone'), stats.doneN, stats.doneSub, false, 3)}
           </div>
-          {/* 두 기둥(시안): 왼쪽 내 메모 · 안 읽은 것, 오른쪽 에이전트. 좁으면 한 기둥으로 차례대로.
+          {/* 내 메모는 서비스 봇처럼 한 줄 전체 카드 하나, 그 아래 두 칸(왼쪽 안 읽은 것 | 오른쪽 에이전트, 높이를 맞춤). 좁으면 한 칸으로 홈 차례(HOME_ORDER)대로.
               채널·다이렉트 메시지 전체 카드는 두지 않아요(왼쪽 목록이 맡음, U-014). */}
+          {memo}
           <div className="board-two board-cols">
-          <div className="board-col">
-            {memo}
             {/* 안 읽은 것은 알림 목록이 아니라 안 읽은 방 목록이라, [모두 보기]는 이 카드 안에서 모두 펼쳐요(폰 홈의 안 읽은 것 화면과 같은 목록). 보이는 것보다 많을 때만. */}
             <BoardSection id="unread" title={t('nav.home.unread')} count={unread.length} link={unread.length > BOARD_SHOWN ? (allUnread ? t('home.board.collapse') : t('home.board.viewAll')) : ''} onLink={() => setAllUnread((v) => !v)}>
               {roomBody(allUnread ? unread : unread.slice(0, BOARD_SHOWN), t('nav.home.noUnread'))}
             </BoardSection>
-          </div>
-          <div className="board-col">
             {/* 에이전트: 최근 5개만 고정 높이로(카드 안 스크롤 없음, 바깥 스크롤과 겹치지 않게). 나머지는 [모두 보기]로 에이전트 목록. */}
             <BoardSection id="agent" title={t('nav.lists.agent')} count={agentNeed} calls link={t('home.board.viewAll')} onLink={() => onList('agent')}>
               {!agents ? <div className="board-empty" role="status"><LoadingText /></div>
@@ -224,7 +221,6 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
                     </div>
                   )}
             </BoardSection>
-          </div>
           </div>
           {svc}
         </div>
