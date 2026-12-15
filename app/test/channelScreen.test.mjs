@@ -86,7 +86,7 @@ test('U-030 + r3: 머리에 얼굴 묶음 없음(구성원은 옆 칸, 수는 �
   assert.match(src('components/InfoPanel.jsx'), /onSettings=\{\(\) => setView\(\{ name: 'settings' \}\)\}/);
 });
 
-test('U-031 + r3: 공지 줄은 줄 누르기 하나(⌄), 펼친 칸은 [메시지로 이동] + (쓸 수 있으면) [공지 내리기], 숨기기 없음', () => {
+test('U-031 + r3: 공지 줄은 줄 누르기 하나(⌄), 펼친 칸은 [메시지로 이동] + (쓸 수 있으면) [공지 내리기] + [공지 숨기기]', () => {
   const room = src('components/Room.jsx');
   const bar = room.slice(room.indexOf('function NoticeBar('), room.indexOf('function Banner('));
   assert.doesNotMatch(bar, /notice-toggle|chat\.room\.open'/);
@@ -94,7 +94,8 @@ test('U-031 + r3: 공지 줄은 줄 누르기 하나(⌄), 펼친 칸은 [메시
   const actions = bar.slice(bar.indexOf('<div className="notice-actions">'), bar.indexOf('</div>', bar.indexOf('<div className="notice-actions">')));
   assert.match(actions, /chat\.room\.toMessage/);
   assert.match(actions, /\{canPost && <button type="button" className="btn text sm" onClick=\{\(\) => quiet\(onUnpin\(cur\)\)\}>\{t\('chat\.room\.unpin'\)\}<\/button>\}/);
-  assert.doesNotMatch(bar, /hideNotice|noticeMore|onFold|<Menu /);
+  assert.match(actions, /<button type="button" className="btn text sm" onClick=\{\(\) => \{ setOpen\(false\); onFold\(\); \}\}>\{t\('chat\.room\.hideNotice'\)\}<\/button>/);
+  assert.doesNotMatch(bar, /noticeMore|<Menu /);
   assert.match(src('chatFidelity.css'), /\.notice-row, \.notice-inner, \.flow-bar-in \{ max-width: none; margin: 0;/);
 });
 

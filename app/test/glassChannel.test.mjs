@@ -18,13 +18,22 @@ test('승인 띠: 지금 방의 요청과 방이 없는 요청만, 다른 방 �
   assert.match(app, /onClick=\{\(\) => viewRequest\(hereApprovals\[0\]\)\}/);
 });
 
-test('r3: 공지는 머리 칩 없이 공지 줄 하나(공지가 있으면 늘 보임), 미리보기 칸에도 공지 칩 없음', () => {
+test('r3: 공지 줄은 기본으로 보이고, [공지 숨기기]로 접으면 머리에 공지 칩(확성기 + 수)만, 칩을 누르면 다시 펼침', () => {
   const room = read('components/Room.jsx');
-  assert.match(room, /const showBar = notices\.length > 0;/);
-  assert.doesNotMatch(room, /noticeChip|notice-chip|noticeOpen|foldNotice|onShowNotice|NewDot/);
+  // 접은 기록은 예전처럼 채널마다 이 Mac 에(lib/notice.js loadFolded·saveFolded), 새 공지가 고정되면 다시 보임(isNoticeFolded)
+  assert.match(room, /const \[foldedId, setFoldedId\] = useState\(\(\) => loadFolded\(prefScope\)\);/);
+  assert.match(room, /const noticeFolded = isNoticeFolded\(notices, foldedId\);/);
+  assert.match(room, /const foldNotice = \(\) => \{ const id = notices\[0\]\?\.messageId \?\? null; saveFolded\(prefScope, id\); setFoldedId\(id\); \};/);
+  assert.match(room, /const showNotice = \(\) => \{ saveFolded\(prefScope, null\); setFoldedId\(null\); \};/);
+  assert.match(room, /const showBar = notices\.length > 0 && !noticeFolded;/);
+  // 칩은 접었을 때만(공지가 없거나 펼쳐 있으면 없음)
+  assert.match(room, /noticeCount=\{noticeFolded \? notices\.length : 0\} onShowNotice=\{showNotice\}/);
+  assert.match(room, /\{noticeCount > 0 && onShowNotice && \(\n\s*<button type="button" className="notice-chip" aria-label=\{t\('chat\.room\.showNotice'\)\}[^\n]*onClick=\{onShowNotice\}>\n\s*<Icon\.Megaphone size=\{13\} \/><span>\{noticeCount\}<\/span>/);
+  assert.match(room, /onFold=\{foldNotice\} \/>\}/);
+  assert.doesNotMatch(room, /noticeChipFor|NewDot/);
   const preview = read('components/ChatPreview.jsx');
   assert.doesNotMatch(preview, /noticeChip|loadFolded|prefScope/);
-  assert.doesNotMatch(read('shell.css'), /\.notice-chip|\.head-chip/);
+  assert.match(read('styles.css'), /\.notice-chip \{ flex: none; display: inline-flex;/);
 });
 
 test('r3: 진행 단계 칩과 할 일 칩을 하나로("④ 구현 · 3/5"): 진행 줄이 접혀 있을 때만 상태 점·할 일 수가 칩에 붙어요', () => {

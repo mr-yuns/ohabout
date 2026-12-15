@@ -27,7 +27,7 @@ import { keyWaitText } from '../lib/keyWait.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { sentenceLines } from '../lib/lines.js';
 import { Markdown } from '../lib/markdown.jsx';
-import { noticeList, pickNotice, noticeLine, noticeWho } from '../lib/notice.js';
+import { noticeList, pickNotice, noticeLine, noticeWho, isNoticeFolded, loadFolded, saveFolded } from '../lib/notice.js';
 import { renderL10n, previewFields } from '../../core/l10n.mjs';
 import { headerFit } from '../lib/layout.js';
 import { visibleBanners, loadDismissed, dismissBanner } from '../lib/banners.js';
@@ -50,10 +50,11 @@ const PIN_MS = FOUND_MS;
 
 const EMPTY = [];
 
-// 머리글 아래의 공지 줄(방에 고정된 글). 공지가 있으면 늘 한 줄로 보여요(머리글의 공지 칩은 없앴어요: 같은 것을 두 번 보이지 않게, P2).
+// 머리글 아래의 공지 줄(방에 고정된 글). 공지가 있으면 기본으로 한 줄로 보여요.
 // 가장 최근에 고정한 글의 첫 줄을 보이고, 줄을 누르면(오른쪽 ⌄) 펼쳐 전체 내용과 나머지 공지를 봅니다.
-// 펼친 칸의 동작은 [메시지로 이동]과, 글을 쓸 수 있으면 [공지 내리기]예요.
-function NoticeBar({ list, canPost, names, me, onJump, onUnpin }) {
+// 펼친 칸의 동작은 [메시지로 이동], 글을 쓸 수 있으면 [공지 내리기], 그리고 [공지 숨기기]예요.
+// 숨기면 줄은 사라지고 머리글에 작은 공지 칩(확성기 + 수)만 남아요. 숨기지 않았으면 칩은 없어요(같은 것을 두 번 보이지 않게, P2).
+function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(null);
@@ -86,6 +87,8 @@ function NoticeBar({ list, canPost, names, me, onJump, onUnpin }) {
             <div className="notice-actions">
               <button type="button" className="btn text sm" onClick={() => { setOpen(false); onJump(cur.messageId); }}>{t('chat.room.toMessage')}</button>
               {canPost && <button type="button" className="btn text sm" onClick={() => quiet(onUnpin(cur))}>{t('chat.room.unpin')}</button>}
+              {/* 공지 숨기기: 줄을 접고 머리글에 작은 공지 칩(확성기 + 수)만 남겨요. 칩을 누르면 다시 펼쳐요. 새 공지가 고정되면 저절로 다시 보여요(lib/notice.js). */}
+              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onFold(); }}>{t('chat.room.hideNotice')}</button>
             </div>
           </div>
         </div>
@@ -132,7 +135,7 @@ export function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onRev
 
 // 대화 머리 줄. 분할·나란히 놓인 칸의 미리보기(ChatPreview, preview)도 같은 부품을 써서, 칸을 눌러 실제 대화가 되어도 얼굴·제목·부제·도구 자리가 같아요.
 // preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
-export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, onToast, svcCount = 0, renderBotChip = null }) {
+export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = 0, renderBotChip = null }) {
   const { t } = useT();
   const { room, members, me } = snap;
   const thisRoomOf = thisRoom(room, '의', t); // hangul-ok: josa arg of the core helper
@@ -195,7 +198,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 {room.questionContext && <span className="head-meta" title={t('chat.room.questionContext')}><Icon.Bot size={14} /></span>}
                 {info.muted && <span className="head-meta" role="img" title={t('chat.room.muted')} aria-label={t('chat.room.muted')}><Icon.BellOff size={14} /></span>}
                 {/* 진행 칩 하나(진행 단계 + 할 일 수, '④ 구현 · 3/5'): 누르면 진행 단계 보기·지침 보기·단계 바꾸기 메뉴. 진행 줄이 접혀 있으면(바로 할 일이 없음) 그 상태 점과 할 일 수가 칩에 붙어요.
-                    좁으면 단계 이름을 빼고(번호만), 더 좁으면 할 일 수도 빼요(lib/layout.js headerFit). 공지는 머리글 아래 공지 줄 하나만(칩 없음). */}
+                    좁으면 단계 이름을 빼고(번호만), 더 좁으면 할 일 수도 빼요(lib/layout.js headerFit). 공지는 머리글 아래 공지 줄(숨겼을 때만 공지 칩). */}
                 {room.kind === 'feature' && (
                   <button className={`stage-chip${fit.stageLabel ? '' : ' n-only'}`} onClick={(e) => setStageMenu(e.currentTarget)} title={t('chat.room.viewStages')} aria-haspopup="menu" aria-expanded={!!stageMenu}
                     aria-label={flowLine ? t('flow.bar.ariaClosed', { aria: flowLine.aria }) : undefined}>
@@ -203,6 +206,12 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                     <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stageLabelOf(stage, t)}</span>}
                     {fit.count && flowLine?.counts?.total > 0 && <span className="stage-count">{`${flowLine.counts.done}/${flowLine.counts.total}`}</span>}
                     <Icon.Down size={11} />
+                  </button>
+                )}
+                {/* 공지를 숨겨 둔 동안만: 확성기 + 공지 수. 누르면 공지 줄을 다시 펼쳐요(숨기지 않았거나 공지가 없으면 칩 없음) */}
+                {noticeCount > 0 && onShowNotice && (
+                  <button type="button" className="notice-chip" aria-label={t('chat.room.showNotice')} title={t('chat.room.showNotice')} onClick={onShowNotice}>
+                    <Icon.Megaphone size={13} /><span>{noticeCount}</span>
                   </button>
                 )}
                 {room.archived && <span className="chip">{t('chat.room.archived')}</span>}
@@ -828,7 +837,13 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 폴더를 아직 고르지 않은 방은 묻지 않고, 고른 폴더가 사라졌거나 에이전트 플랫폼을 실행할 수 없을 때만 알립니다. 고치는 곳은 작업 공간 패널이에요.
   const folderNote = folderBanner({ me, room, local: local?.roomId === room.id ? local : null, agentAi });
   const needsFolder = !!folderNote;
-  const showBar = notices.length > 0;
+  // 공지 숨기기(이 Mac, 채널마다 기억): 접은 뒤 새로 고정된 공지가 있으면 다시 보여요(lib/notice.js isNoticeFolded).
+  const [foldedId, setFoldedId] = useState(() => loadFolded(prefScope));
+  useEffect(() => { setFoldedId(loadFolded(prefScope)); }, [prefScope]);
+  const noticeFolded = isNoticeFolded(notices, foldedId);
+  const foldNotice = () => { const id = notices[0]?.messageId ?? null; saveFolded(prefScope, id); setFoldedId(id); };
+  const showNotice = () => { saveFolded(prefScope, null); setFoldedId(null); };
+  const showBar = notices.length > 0 && !noticeFolded;
   // 진행 줄도 할 일이 없으면(바로 가기 단추·확인할 것 없음) 머리의 진행 칩('④ 구현 · 3/5')으로 접혀요.
   const flowFolded = !!flowLine && !flowLine.cta && !flowLine.cta2 && !(flowLine.checks > 0);
   const banners = visibleBanners({
@@ -870,12 +885,12 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip ? (label) => renderBotChip(label, { onAskBot: botOn && canPost ? () => setBotAsk({ nonce: crypto.randomUUID() }) : null }) : null} />
+      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip ? (label) => renderBotChip(label, { onAskBot: botOn && canPost ? () => setBotAsk({ nonce: crypto.randomUUID() }) : null }) : null} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}
       {flowLine && !flowFolded && <FlowBar line={flowLine} open={!!flowOpen} onToggle={onFlowToggle} onCta={onFlowCta} compact={!!showBar || (!!missed && botOn && !room.archived)} />}
-      {showBar && <NoticeBar list={notices} canPost={canPost} names={names} me={user.name} onJump={onFocusMessage} onUnpin={(p) => onPin({ id: p.messageId }, false)} />}
+      {showBar && <NoticeBar list={notices} canPost={canPost} names={names} me={user.name} onJump={onFocusMessage} onUnpin={(p) => onPin({ id: p.messageId }, false)} onFold={foldNotice} />}
 
       {/* 안 읽은 글이 많을 때: 내 AI에게 요약을 시킵니다. 요약은 "내 AI" 창에만 보이고 방에는 올라가지 않습니다. AI를 쓰지 않으면 보이지 않습니다. */}
       {missed && botOn && !room.archived && (
