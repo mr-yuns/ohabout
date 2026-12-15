@@ -40,7 +40,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 
 test('유리 토큰: 오로라 바탕색·빛 덩어리 네 개, 유리 3단계(옅게·중간·진하게), 흐림 24·채도 170%, 시안 값 그대로(밝게·어둡게)', () => {
   const want = {
-    light: { '--aurora-base': '#ffffff', '--aurora-1': '#afc3f7', '--aurora-2': '#bde5d6', '--aurora-3': '#f5cfbf', '--aurora-4': '#d6cbf5', '--glass-soft': 'rgba(255,255,255,.45)', '--glass': 'rgba(255,255,255,.60)', '--glass-strong': 'rgba(255,255,255,.86)', '--rim': 'var(--line)', '--ink': '#15181e', '--sub': '#464b55', '--muted': '#5d626b', '--field-line': '#7a7f88', '--dot': '#767b84', '--badge': '#d0343a', '--accent': '#2563d9', '--accent-ink': '#1d50b5' },
+    light: { '--aurora-base': '#ffffff', '--aurora-1': '#afc3f7', '--aurora-2': '#bde5d6', '--aurora-3': '#f5cfbf', '--aurora-4': '#d6cbf5', '--glass-soft': 'rgba(255,255,255,.45)', '--glass': 'rgba(255,255,255,.60)', '--glass-strong': 'rgba(255,255,255,.86)', '--rim': 'rgba(20,28,48,.11)', '--ink': '#15181e', '--sub': '#464b55', '--muted': '#5d626b', '--field-line': '#7a7f88', '--dot': '#767b84', '--badge': '#d0343a', '--accent': '#2563d9', '--accent-ink': '#1d50b5' },
     dark: { '--aurora-base': '#0b0d12', '--aurora-1': '#1d2d5e', '--aurora-2': '#12443a', '--aurora-3': '#4a2436', '--aurora-4': '#2e2556', '--glass-soft': 'rgba(255,255,255,.07)', '--glass': 'rgba(24,27,34,.60)', '--glass-strong': 'rgba(20,23,29,.88)', '--rim': 'rgba(255,255,255,.12)', '--ink': '#eef0f3', '--sub': '#c0c5cd', '--muted': '#a3a9b2', '--field-line': '#80868f', '--dot': '#9095a0', '--accent-ink': '#93b6f8' },
   };
   for (const [name, t] of [['light', light], ['dark', dark]]) for (const [k, v] of Object.entries(want[name])) assert.equal(t[k], v, `${name} ${k}`);
@@ -67,6 +67,9 @@ test('밝게는 흰 위에 흰(2026-12 흰 바탕 개편): 창 바탕·불투명
   // 판 테두리(--rim)는 흰 빛 테두리가 아니라 어두운 색을 옅게 깐 선(흰 바탕 위에서 보임)
   const rim = rgbaOf(resolve(light, light['--rim']));
   assert.ok(rim.c.every((v) => v < 128) && rim.a >= 0.06, `밝게 --rim ${light['--rim']}`);
+  // 1배 화면에서도 막대·위 막대 알약·홈 카드 둘레가 또렷하게(round 5): 목록 선(--side-line 9%)보다 진하고 굵은 선(--line-strong 14%)보다 옅게
+  const sideLine = rgbaOf(light['--side-line']).a, strong = rgbaOf(light['--line-strong']).a;
+  assert.ok(rim.a >= sideLine && rim.a < strong, `밝게 --rim ${rim.a} 는 ${sideLine}~${strong} 사이`);
   // 고른 칸(목록 줄·막대·설정 목차)은 흰 받침 대신 옅은 회색 채움이고 판 그림자 없음. 어둡게는 예전 그대로 카드색 받침
   for (const k of ['--tray-on', '--glass-on', '--rail-on']) {
     const on = rgbaOf(resolve(light, light[k]));
