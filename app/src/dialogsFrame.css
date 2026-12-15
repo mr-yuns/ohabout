@@ -27,7 +27,7 @@
 .alert-empty, .solo-agent-empty, .preview-empty, .palette-empty.none { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 32px 20px; color: var(--sub); font-size: var(--fs-ui); line-height: var(--lh-body); }
 :is(.alert-empty, .solo-agent-empty, .preview-empty) > b { color: var(--ink); font-size: var(--fs-body); font-weight: 600; }
 :is(.alert-empty, .solo-agent-empty) > :is(small, span) { font-size: var(--fs-ui); color: var(--sub); }
-.side-empty, .section-empty, .menu-empty, .user-empty, .set-nav-empty, .memo-empty, .hsvc-empty { font-size: var(--fs-meta); color: var(--muted); }
+.side-empty, .section-empty, .menu-empty, .user-empty, .set-nav-empty, .memo-empty { font-size: var(--fs-meta); color: var(--muted); }
 .sidebar .side-empty { color: var(--sub); } /* 막대 바탕(오로라) 위라 한 단계 진하게(4.5:1) */
 
 /* 창 바닥의 '왜 누를 수 없는지' 한 줄(MX-006): 단추 왼쪽에 늘 보여요(title 만으로 두지 않음) */

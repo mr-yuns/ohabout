@@ -371,8 +371,6 @@ export function cleanPrefs(patch) {
   if (typeof patch.chatGroupSel === 'string' && patch.chatGroupSel.length <= 40) out.chatGroupSel = patch.chatGroupSel;
   // 다이렉트 메시지 목록에서 고른 그룹(채널 목록의 chatGroupSel 과 따로, 이 Mac 에만)
   if (typeof patch.dmGroupSel === 'string' && patch.dmGroupSel.length <= 40) out.dmGroupSel = patch.dmGroupSel;
-  // 홈 서비스 봇 카드에서 고른 종류(전체·승인·외부 요청·제안·실패, 이 Mac 에만)
-  if (['all', 'ask', 'ext', 'suggest', 'missed'].includes(patch.homeSvcKind)) out.homeSvcKind = patch.homeSvcKind;
   // 화면 테마(밝기·강조색): 계정에 저장해 Mac·폰이 함께 씁니다(core/settings.mjs).
   if (patch.theme && typeof patch.theme === 'object' && !Array.isArray(patch.theme)) out.theme = cleanTheme(patch.theme);
   // 앱 언어(auto 또는 등록된 언어 팩 코드): 계정에 저장해 Mac·폰이 각자 이 값으로 실제 언어를 정해요(core/settings.mjs). 모르는 값은 버립니다.

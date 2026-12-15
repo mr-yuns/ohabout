@@ -74,50 +74,6 @@
 .board-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .board-row .spin.sm { width: 11px; height: 11px; flex: none; }
 
-/* 서비스 봇 카드(components/HomeSvc.jsx): 20개까지 카드 안에서 스크롤. 줄의 단추 칸은 모든 종류가 같아요:
-   [⋯ 자리 28] [둘째 단추 72] [첫째 단추 96], 오른쪽 끝·높이가 줄마다 같고, 제목 줄에 맞춰 위에 붙어요(글 길이에 따라 가운데로 움직이지 않게). */
-.board-svc { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; max-height: none; } /* 스크롤 막대가 생겨도(종류를 바꿔도) 단추 오른쪽 끝이 그대로 */
-.hsvc-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; min-width: 0; }
-.hsvc-row + .hsvc-row { border-top: 1px solid var(--line-soft); }
-.hsvc-row .svc-ask-icon { margin-top: 0; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); }
-.hsvc-row .svc-ask-icon.gray { background: var(--chip); color: var(--sub); }
-.hsvc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: var(--lh-body); }
-.hsvc-title { font-size: var(--fs-body); font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.hsvc-title.as-btn { cursor: default; border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-body); font-weight: 500; color: var(--ink); max-width: 100%; }
-.hsvc-title.as-btn:hover { text-decoration: underline; }
-.hsvc-text small { font-size: var(--fs-ui); color: var(--sub); overflow-wrap: anywhere; }
-.hsvc-text .svc-ext-quote { margin-top: 4px; }
-.hsvc-acts { flex: none; display: flex; gap: 8px; align-items: center; }
-.hsvc-acts > span { display: inline-flex; min-width: 0; }
-.hsvc-acts > span:empty { display: none; }
-.hsvc-acts .btn { white-space: nowrap; }
-/* 종류 막대: 칸 너비를 같게(고른 칸 바탕이 칸 너비만큼 미끄러지는 MiniSeg 규칙) 두되 막대는 짧게 */
-.hsvc-kinds.mini-seg.fit { margin-left: auto; width: auto; flex: none; grid-template-columns: repeat(var(--n, 1), 84px); }
-@container board (max-width: 519.9px) {
-  .hsvc-row { flex-wrap: wrap; }
-  .hsvc-acts { margin-left: auto; }
-}
-/* 서비스 봇 카드의 묶음: 맨 위 내 확인 필요(한 줄 전체), 아래 진행 중·기다리는 중 / 다가오는 예정 / 최근 결과(넓으면 세 칸, 좁으면 한 칸씩 — 위 네 칸과 같은 경계) */
-.hsvc-groups { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.hsvc-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.hsvc-group-h { display: flex; align-items: center; gap: 8px; min-height: 28px; min-width: 0; }
-.hsvc-group-h h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.hsvc-group-h .board-n.warn { background: var(--warn-bg); color: var(--warn-ink); }
-.hsvc-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
-@container board (max-width: 879.9px) {
-  .hsvc-trio { grid-template-columns: minmax(0, 1fr); }
-}
-.hsvc-lines { max-height: none; }
-.hsvc-line-icon { flex: none; width: 28px; height: 28px; border-radius: var(--r-ctl); background: var(--chip); color: var(--sub); display: inline-grid; place-items: center; }
-.hsvc-line-icon.warn { background: var(--warn-bg); color: var(--warn-ink); }
-.hsvc-line-icon.bad { background: var(--danger-bg, var(--chip)); color: var(--danger-ink); }
-.hsvc-line-icon .spin.sm { width: 11px; height: 11px; }
-.hsvc-empty { font-size: var(--fs-ui); }
-
-/* 내 메모(components/HomeMemo.jsx): 한 줄 전체 카드. 맨 위 쓰기 칸, 아래 목록은 카드 안에서 스크롤(20개, [모두 보기]면 모두). */
-.memo-card { display: flex; flex-direction: column; }
-.memo-new { display: flex; align-items: flex-start; gap: 8px; padding: 12px; }
-.memo-input { flex: 1; min-width: 0; min-height: 36px; max-height: 176px; resize: none; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--bg); padding: 8px 12px; font: inherit; font-size: var(--fs-body); line-height: 20px; color: var(--ink); overflow-y: auto; outline: none; transition: box-shadow .14s, border-color .14s; }
 .memo-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--focus-ring); }
 .memo-input[readonly] { color: var(--sub); background: var(--panel); }
 .memo-save { flex: none; align-self: flex-start; margin-top: 2px; }
@@ -187,9 +143,6 @@
 .memo-row:hover { background: var(--hover); }
 .memo-foot { display: flex; padding: 12px 16px; border-top: 1px solid var(--line-soft); }
 .memo-foot .link-btn { border: 0; background: none; padding: 0; height: 24px; color: var(--accent-ink); font-weight: 600; font-size: var(--fs-ui); }
-/* 서비스 봇 카드: 안쪽 묶음은 카드 안 여백만 두고 줄 사이 선으로(카드 속 카드 그림자 없음) */
-.board-sec[data-board="svcbot"] > :not(.board-sec-h) { padding: 0 14px 14px; }
-.board-sec[data-board="svcbot"] .board-card { box-shadow: none; background: var(--glass-soft); border-color: var(--line); border-radius: var(--r-card); }
 @media (prefers-reduced-motion: reduce) { .board-stat.rise { animation: none; } }
 .memo-meta .link-btn.memo-more { color: var(--accent-ink); font-weight: 600; }
 /* 에이전트 줄 상태: 글자색만이 아니라 옅은 알약(시안: 입력을 기다려요·새 답이 왔어요·끝나지 못했어요) */
@@ -206,5 +159,3 @@
 .board-more:hover { background: var(--hover); color: var(--ink); }
 /* The ⋯ button takes the time and unread count's place while it shows, so it never draws over them. */
 .board-row-wrap:hover :is(.board-when, .board-count), .board-row-wrap.menu-open :is(.board-when, .board-count), .board-row-wrap:has(.board-more:focus-visible) :is(.board-when, .board-count) { visibility: hidden; }
-/* 홈의 서비스 봇 '내 확인 필요' 요약 줄: 결정 단추 대신 › (누르면 서비스 봇 화면의 그 자리, U-015) */
-.hsvc-go { display: inline-flex; color: var(--muted); }

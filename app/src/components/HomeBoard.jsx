@@ -1,6 +1,6 @@
 // 홈 대시보드(막대의 홈, 2026-12-03 사용자 결정): 둘째 칸 목록 대신 오른쪽 화면 전체에 섹션으로 보여요.
-// 위에서 아래로 숫자 카드 / 내 메모(한 줄 전체) / 안 읽은 것 | 에이전트(두 칸, 채널·다이렉트 메시지 전체 목록은 왼쪽 목록이 맡아 홈에 두지 않음, U-014) /
-// 서비스 봇(svc 자리, 내 확인 필요 → 진행 중·기다리는 중 · 다가오는 예정 · 최근 결과, 보일 것이 없으면 숨김). 줄 수 규칙은 lib/homeBoard.js. 머리 줄의 [… 목록]은 그 막대 단추와 같아요.
+// 위에서 아래로 숫자 카드 / 내 메모(한 줄 전체) / 안 읽은 것 | 에이전트(두 칸, 채널·다이렉트 메시지 전체 목록은 왼쪽 목록이 맡아 홈에 두지 않음, U-014).
+// 서비스 봇 칸은 없어요(r3 결정: 확인은 알림 패널·봇 홈 탭 두 곳). 줄 수 규칙은 lib/homeBoard.js. 머리 줄의 [… 목록]은 그 막대 단추와 같아요.
 // 줄을 누르면 지금처럼 탭으로 열려요(App 이 그 종류의 목록으로 옮기며 책상을 다시 보여 줌, 열려 있던 탭은 그대로).
 // 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). 작업 목록은 이 Mac 의 기록(window.room.soloList)을 읽고, 서버로는 보내지 않아요.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -140,10 +140,10 @@ function TermLine({ item, onOpen }) {
 
 /**
  * title: 지금 워크스페이스 이름(막대의 전환기로 바꾸면 rooms 와 함께 바뀜) · rooms: 지금 워크스페이스의 방 · roomsLoad: 'loading'|'ready'|'failed' · approvals: 에이전트 작업의 기다리는 요청(App soloRequests) ·
- * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo·svc: 내 메모·서비스 봇 섹션(없으면 그리지 않음)
+ * activity·failed: 작업마다 일하는 중·실패 · terms: 입력을 기다리는 터미널 탭 항목 · memo: 내 메모 섹션(없으면 그리지 않음)
  */
 export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', online = null, approvals = [], activity = {}, failed = {}, terms = [],
-  memo = null, svc = null, asks = [], user = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null, start = null }) {
+  memo = null, asks = [], user = null, onRoomAction = null, onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onConnectAgents, onStat, onRefresh = null, strips = null, start = null }) {
   const { t } = useT();
   const [agents, reloadAgents] = useAgentRows();
   // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 방 목록·내 차례·서비스 봇(App 의 onRefresh)과 에이전트 줄·내 메모를 다시 읽어요(U-013).
@@ -207,7 +207,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
             {card('unread', t('home.board.cardUnread'), stats.msgs, stats.unreadSub, false, 2)}
             {card('done', t('home.board.cardDone'), stats.doneN, stats.doneSub, false, 3)}
           </div>
-          {/* 내 메모는 서비스 봇처럼 한 줄 전체 카드 하나, 그 아래 두 칸(왼쪽 안 읽은 것 | 오른쪽 에이전트, 높이를 맞춤). 좁으면 한 칸으로 홈 차례(HOME_ORDER)대로.
+          {/* 내 메모는 한 줄 전체 카드 하나, 그 아래 두 칸(왼쪽 안 읽은 것 | 오른쪽 에이전트, 높이를 맞춤). 좁으면 한 칸으로 홈 차례(HOME_ORDER)대로.
               채널·다이렉트 메시지 전체 카드는 두지 않아요(왼쪽 목록이 맡음, U-014). */}
           {memo}
           <div className="board-two board-cols" ref={unreadRef}>
@@ -230,7 +230,6 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
                   )}
             </BoardSection>
           </div>
-          {svc}
         </div>
       </div>
     </main>

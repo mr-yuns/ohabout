@@ -264,7 +264,7 @@ test('외부 요청 줄(서비스 봇 화면): 누가·어디서·첫 줄(남의
   assert.match(src2, /extRows\.map\(\(a\) => <AlertRow key=\{`ext-\$\{a\.id\}`\} icon="ServiceBot" tone="warn" title=\{extAskTitle\(a\)\}/);
   assert.doesNotMatch(src2, /ExtAskRow/);
   const app = read('src/App.jsx');
-  assert.match(app, /svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], onSvcExt: \(\) => openSvc\(\{ queueKind: 'ext' \}\)/);
+  assert.match(app, /svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], onSvcExt: \(a\) => openSvc\(\{ botId: a\.botId, tab: 'home' \}\)/, '외부 요청 줄은 그 봇의 홈 탭(r3: 결정은 알림 패널·봇 홈 탭 두 곳)');
   assert.match(app, /window\.room\.api\('GET', `\/api\/svc-runs\/\$\{runId\}\/where`\)/);
   assert.match(read('electron/main.mjs'), /const openForApp = \(url\) => inviteForApp\(url\) \|\| svcRunForApp\(url\);/);
   assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: 'personal', label: '서버·외부 계정 연결'/);

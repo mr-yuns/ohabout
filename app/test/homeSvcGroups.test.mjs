@@ -84,15 +84,13 @@ test('워크스페이스·꺼진 기능: 결과 채널이 지금 워크스페이
 });
 
 test('화면: Mac 카드와 폰 홈이 같은 함수·같은 묶음 이름, 내 확인 필요가 맨 위, "사용자가 빼기로 했다"는 옛 주석은 없음', () => {
-  const mac = readKoSource(new URL('../src/components/HomeSvc.jsx', import.meta.url), 'utf8');
   const phone = readKoSource(new URL('../../mobile/src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   const phoneLib = readKoSource(new URL('../../mobile/src/ui/serviceBots.js', import.meta.url), 'utf8');
-  for (const src of [mac, phone]) {
+  for (const src of [phone]) {
     assert.match(src, /homeSvcGroups\(/);
     for (const t of ['진행 중·기다리는 중', '다가오는 예정', '최근 결과']) assert.ok(src.includes(`'${t}'`) || (src === phone && ['live', 'soon', 'recent'].every((k) => src.includes(`'home.svc.group.${k}'`))) || (src === mac && readKoSource(new URL('../core/i18n/ko/home.mjs', import.meta.url), 'utf8').includes(`'${t}'`)), t); // 맥 카드의 묶음 이름은 사전 home.svc.group.* 에 있음
     assert.doesNotMatch(src, /꼭 답해야 할 것만|봇 화면에서 봐요/);
   }
-  assert.ok(mac.indexOf('<h3>내 확인 필요</h3>') < mac.indexOf('<div className="hsvc-trio">'));
   assert.ok(phone.indexOf('내 확인 필요{total') < phone.indexOf('HOME_GROUPS.map'));
   assert.match(phoneLib, /export \{ RUN_KIND, endedRuns, liveRuns, runStateText, runTitle, upcoming \} from '@app\/lib\/serviceBots\.js';/);
   const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');

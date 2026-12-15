@@ -124,18 +124,19 @@ test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
   assert.equal(memoWhen('', now), '');
 });
 
-test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널 > 다이렉트 메시지) > 서비스 봇(Mac 은 메모 한 줄 전체, 그 아래 안 읽은 것 | 에이전트 2열)', () => {
+test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널 > 다이렉트 메시지) > 서비스 봇(폰만). Mac 은 메모 한 줄 전체, 그 아래 안 읽은 것 | 에이전트 2열, 서비스 봇 칸 없음(r3)', () => {
   assert.deepEqual(HOME_ORDER, ['memo', 'unread', 'agent', 'channel', 'dm', 'svcbot']);
   const mac = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
-  // Mac 은 채널·다이렉트 메시지 전체 카드를 두지 않아요(왼쪽 목록이 맡음, U-014). 메모는 서비스 봇처럼 한 줄 전체 카드, 그 아래 두 칸(왼쪽 안 읽은 것 / 오른쪽 에이전트)
-  const shown = HOME_ORDER.filter((id) => id !== 'channel' && id !== 'dm');
-  const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : id === 'svcbot' ? '{svc}' : `<BoardSection id="${id}"`);
+  // Mac 은 채널·다이렉트 메시지 전체 카드를 두지 않아요(왼쪽 목록이 맡음, U-014). 메모는 한 줄 전체 카드, 그 아래 두 칸(왼쪽 안 읽은 것 / 오른쪽 에이전트). 서비스 봇 칸은 없어요(r3)
+  const shown = HOME_ORDER.filter((id) => id !== 'channel' && id !== 'dm' && id !== 'svcbot');
+  const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : `<BoardSection id="${id}"`);
+  assert.doesNotMatch(mac, /\{svc\}|data-board="svcbot"|HomeSvc/);
   assert.ok(shown.every((id) => at(id) >= 0), 'Mac 에 섹션이 모두 있음');
   assert.equal(at('channel'), -1);
   assert.equal(at('dm'), -1);
   const cols = mac.indexOf('<div className="board-two board-cols"');
   assert.ok(at('memo') < cols, '메모는 두 칸 묶음 밖(한 줄 전체)');
-  assert.ok(cols < at('unread') && at('unread') < at('agent') && at('agent') < at('svcbot'), '두 칸: 안 읽은 것 | 에이전트, 그 아래 서비스 봇');
+  assert.ok(cols < at('unread') && at('unread') < at('agent'), '두 칸: 안 읽은 것 | 에이전트');
   assert.deepEqual(shown.map(at), [...shown.map(at)].sort((a, b) => a - b), '그리는 차례 = 홈 차례(좁으면 한 칸으로 그대로)');
   assert.doesNotMatch(mac, /className="board-col"/, '기둥 묶음 없음');
   const css = readKoSource(new URL('../src/homeBoard.css', import.meta.url), 'utf8');

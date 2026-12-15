@@ -38,7 +38,7 @@ function AlertRow({ icon, face = null, tone = '', title, sub, fresh = false, dis
  * threads·agents: 막대 알림 단추의 수와 같은 자료(lib/useAlertSources.js, App 이 받음). onAgent: 에이전트 줄을 누름(그 작업을 열어 새 답변으로).
  */
 // svcAsks: 이 Mac 의 서비스 봇 실행기가 기다리는 "내 확인 필요"(설계안 7.7). 내 차례 묶음 맨 위에 두고, 누르면 그 봇의 홈 탭(onSvcAsk).
-// svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 여기서는 한 줄 요약만, 누르면 서비스 봇 화면의 외부 요청 목록(onSvcExt)에서 [무시]·[이번만 승인]을 해요(U-015, 결정 단추는 한 곳).
+// svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 여기서는 한 줄 요약만, 누르면 그 봇의 홈 탭(onSvcExt)에서 [무시]·[이번만 승인]을 해요(U-015, r3: 결정은 알림 패널·봇 홈 탭 두 곳).
 export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExt, svcRoomTitle = () => '', onSvcAsk, onThread, unreadOnly = false, onRefresh = null, offline = false }) {
   const { t } = useT();
   // 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 내 차례·스레드·에이전트 새 답변·서비스 봇 확인을 다시 읽어요(U-013). 종 판과 알림 목록이 같은 것.

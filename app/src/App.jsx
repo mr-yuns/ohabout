@@ -1,8 +1,6 @@
 import { ConsentRooms, useBotConsent } from './components/BotConsent.jsx';
 import { BRAND_NAME } from '../core/brand.mjs';
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
-import { EXT_ACT_DONE, extActLoop } from './lib/svcText.js';
-import { extActNotice } from './lib/serviceBots.js';
 import { HELD_DRAFTS, applyDraftMoves, heldBy, popoutDraftMoves, roomDraftKey, sessionKeys } from './lib/draftKey.js';
 import { roomScope, bannerKey } from './lib/banners.js';
 import { defaultAiTries, saveMine, shouldApplyDefaultAi } from './lib/roomAi.js';
@@ -156,7 +154,6 @@ import useServiceBots from './lib/useServiceBots.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
 import ServiceBots from './components/ServiceBots.jsx';
 import HomeBoard from './components/HomeBoard.jsx';
-import HomeSvc from './components/HomeSvc.jsx';
 import HomeMemo from './components/HomeMemo.jsx';
 import { ServiceBotsRoom } from './components/ServiceBotDialogs.jsx'; // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
 
@@ -304,7 +301,7 @@ export default function App() {
   const newTaskRef = useRef(null);
   const runMenuRef = useRef(null);
   const toggleLookRef = useRef(null);
-  const svcRoomFns = useRef({ key: null, ok: null, rooms: null, archived: null, title: null }); // 서비스 봇 화면·홈 카드에 넘길 roomOk·roomTitle(내용이 바뀔 때만 새 함수, 아래)
+  const svcRoomFns = useRef({ rooms: null, archived: null, title: null }); // 서비스 봇 화면에 넘길 roomTitle(내용이 바뀔 때만 새 함수, 아래)
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
   const homeNewRef = useRef(null); // 새 작업 시작(Home 이 채움, 홈 대시보드 에이전트 카드의 [새 작업])
@@ -3616,29 +3613,14 @@ export default function App() {
   showSvcListRef.current = () => openSvc();
   // 서비스 봇의 결과 메시지로 이동(채널·다이렉트 메시지 공통).
   const openSvcRoom = (roomId, messageId) => openRoom(roomId, messageId || null);
-  // 서비스 봇 화면·홈 카드의 roomTitle·roomOk: 그릴 때마다 새 함수를 주면 카드의 묶음 계산(useMemo)이 매번 다시 돌아요. 방 목록·워크스페이스가 바뀔 때만 새로 만들어요.
+  // 서비스 봇 화면의 roomTitle: 그릴 때마다 새 함수를 주면 묶음 계산(useMemo)이 매번 다시 돌아요. 방 목록이 바뀔 때만 새로 만들어요.
   const fns = svcRoomFns.current;
   if (fns.rooms !== rooms || fns.archived !== archived) {
     const all = rooms;
     const arch = archived;
     Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.dm?.name || r?.title || tNow('nav.app.unknownPlace'); } });
   }
-  const okKey = `${space?.id ?? ''}|${space?.isDefault ? 1 : 0}|${spaceRooms.map((r) => r.id).join(',')}`;
-  if (fns.key !== okKey) {
-    const sp = space;
-    const ids = new Set(spaceRooms.map((r) => r.id));
-    Object.assign(fns, { key: okKey, ok: (id) => !sp || sp.isDefault || ids.has(id) });
-  }
   const svcRoomTitle = fns.title;
-  const svcRoomOk = fns.ok;
-  // 외부 요청에 답하기(알림 목록·봇 홈): [이번만 실행]·[늘 허용]·[무시]
-  const svcExtAct = async (a, action) => {
-    try {
-      const result = await svc.actExtAsk(a, action);
-      const n = extActNotice({ ask: a, action, result, texts: { loop: extActLoop(), done: EXT_ACT_DONE }, undo: async (botId, entry) => { try { await svc.unallowExt(botId, entry); notify(tNow('nav.app.unallowed')); } catch (e) { notify(e.message, null, 'error'); } } });
-      notify(n.text, null, 'info', n.action);
-    } catch (e) { notify(e.message, null, 'error'); }
-  };
   // "ohabout에서 열기"(ohabout://svc-run/<실행>): 주인이면 그 봇 홈, 결과 방 구성원이면 그 결과 카드
   const openSvcRun = async (runId) => {
     if (!runId) return;
@@ -3944,7 +3926,7 @@ export default function App() {
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
   const alertsTotal = alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents }); // 종 배지
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
-    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: () => openSvc({ queueKind: 'ext' }), offline: !connected, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts } : null;
+    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: (a) => openSvc({ botId: a.botId, tab: 'home' }), offline: !connected, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts } : null;
   return (
     <ConsentRooms.Provider value={{ rooms, spaces, active: snap?.room, spaceId: space?.id }}>
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
@@ -3981,13 +3963,12 @@ export default function App() {
       {/* 서비스 봇 화면(설계안 7.1~7.4): 둘째 칸 봇 목록 + 오른쪽 봇 자세히. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.svc-view, serviceBots.css). */}
       {botConsent.dialog}
       {svc.enabled && list === 'svcbot' && <ErrorBoundary key={JSON.stringify([config.serverUrl, user.id, sessionGen.current])} where="svcbots" className="sidebar-error"><ServiceBots svc={svc} user={user} view={svcView} onView={setSvcView} rooms={rooms} roomTitle={svcRoomTitle}
-        roomOk={svcRoomOk} onExtAct={svcExtAct} strips={shellStrips} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
+        strips={shellStrips} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
         listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} onOpenSettings={() => setOverlay({ type: 'settings', tab: 'connections' })} /></ErrorBoundary>}
       {/* 홈 대시보드: 둘째 칸 목록 없이 오른쪽 전체. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). */}
       {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? tNow('nav.allWorkspaces') : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} online={connected ? online : null}
         approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat} onRefresh={refreshHome}
         memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}
-        svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onToast={notify} /> : null}
         onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })}
         start={startCard} /></ErrorBoundary>}
 

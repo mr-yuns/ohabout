@@ -100,17 +100,13 @@ test('[시키기]·[넘기기]: 봇 홈 탭과 홈 카드가 같은 함수(actSu
   assert.equal((auto.match(/svcBotAsk\(/g) || []).length, 1, '보내는 곳은 actSuggestion 한 곳');
   assert.match(auto, /await actSuggestion\(bot\.id, s, 'dismissed', svc\)/);
   assert.match(auto, /await actSuggestion\(bot\.id, s, 'asked', svc\)/);
-  const home = read('../src/components/HomeSvc.jsx');
-  assert.match(home, /await actSuggestion\(it\.botId, it\.sug, action, svc\)/);
-  assert.doesNotMatch(home, /svcBotAsk|\/marks/, '홈 카드는 따로 보내지 않음');
   const ipc = read('../electron/serviceBots/ipc.mjs');
   assert.match(ipc, /chatAskBody\(me\(\), id, \{ text, roomId: room, origin \}, newRemoteId\(\)\)/);
   const phone = read('../../mobile/src/bridge/session.js');
   assert.match(phone, /chatAskBody\(me, id, \{ text: ask\?\.text, origin: ask\?\.origin, roomId \}\)/);
   assert.match(read('../../mobile/src/ui/serviceBots.js'), /if \(action === 'asked'\) await this\.room\.svcAsk\(botId, suggestionAsk\(s\)\);/);
-  // App: 기능을 켠 계정만 카드를 넘기고, 워크스페이스 거르기는 지금 워크스페이스의 방으로
-  const app = read('../src/App.jsx');
-  assert.match(app, /svc=\{svc\.enabled \? <HomeSvc svc=\{svc\} kind=\{prefs\.homeSvcKind \|\| 'all'\} onKind=\{\(v\) => savePrefs\(\{ homeSvcKind: v \}\)\} roomTitle=\{svcRoomTitle\} roomOk=\{svcRoomOk\}/);
+  // Mac 홈에는 서비스 봇 칸이 없어요(r3): 제안은 봇 홈 탭에서만
+  assert.doesNotMatch(read('../src/App.jsx'), /HomeSvc|homeSvcKind/);
 });
 
 test('suggestionAsk 글과 chatAskBody 봉함: 주인 열쇠로만 풀리고, 빈 글·너무 긴 글은 받지 않아요', () => {
@@ -129,19 +125,4 @@ test('suggestionAsk 글과 chatAskBody 봉함: 주인 열쇠로만 풀리고, �
   assert.match(chatAskBody(me, 7, ask).inboxId, /^[A-Za-z0-9_-]{22}$/);
   assert.throws(() => chatAskBody(me, 7, { text: '  ' }), { code: 'bad_request' });
   assert.throws(() => chatAskBody(me, 7, { text: 'x'.repeat(4001) }), { code: 'bad_request' });
-});
-
-test('줄의 단추 칸: 모든 종류가 [⋯ 자리] [둘째] [첫째] 같은 칸이고 제목 줄에 맞춰 위에 붙어요, 종류 거르기는 이 Mac 의 개인 설정에', () => {
-  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  const home = read('../src/components/HomeSvc.jsx');
-  assert.match(home, /<span className="hsvc-more">\{more\}<\/span>\n\s+<span className="hsvc-second">\{second\}<\/span>\n\s+<span className="hsvc-first">\{first\}<\/span>/);
-  assert.doesNotMatch(home, /<ExtAskRow/, '외부 요청도 같은 줄 부품으로');
-  const css = read('../src/homeBoard.css');
-  assert.match(css, /\.hsvc-row \{ display: flex; align-items: flex-start;/);
-  assert.match(css, /\.hsvc-acts \{ flex: none; display: flex; gap: 8px; align-items: center; \}/, '단추 칸은 오른쪽 끝에 붙여 나란히');
-  assert.match(css, /\.hsvc-acts \.btn \{ white-space: nowrap; \}/);
-  const app = read('../src/App.jsx');
-  assert.match(app, /kind=\{prefs\.homeSvcKind \|\| 'all'\} onKind=\{\(v\) => savePrefs\(\{ homeSvcKind: v \}\)\}/);
-  assert.match(read('../electron/ipcGuard.mjs'), /if \(\['all', 'ask', 'ext', 'suggest', 'missed'\]\.includes\(patch\.homeSvcKind\)\) out\.homeSvcKind = patch\.homeSvcKind;/);
-  assert.match(read('../electron/main.mjs'), /'dmGroupSel', 'homeSvcKind', 'theme'/);
 });

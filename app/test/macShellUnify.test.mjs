@@ -45,12 +45,10 @@ test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리�
   const list = src('components/AlertsList.jsx');
   assert.doesNotMatch(list, /ExtAskRow/);
   assert.match(list, /onOpen=\{\(\) => onSvcExt\?\.\(a\)\}/);
-  const svc = src('components/HomeSvc.jsx');
-  assert.match(svc, /if \(!full\) \{/);
-  assert.match(svc, /const goDecide = \(it\) => \(it\.kind === 'ask' \? open\(it\) : onOpenSvc\(\{ queueKind: it\.kind \}\)\);/);
   const app = src('App.jsx');
   assert.match(app, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : showList\('agent'\);/);
-  assert.match(app, /onSvcExt: \(\) => openSvc\(\{ queueKind: 'ext' \}\)/);
+  assert.match(app, /onSvcExt: \(a\) => openSvc\(\{ botId: a\.botId, tab: 'home' \}\)/);
+  assert.doesNotMatch(app, /queueKind/, '서비스 봇 화면의 모아 보기 목록은 없어요(r3)');
   assert.doesNotMatch(app, /onSvcExtAct: svcExtAct/);
   assert.doesNotMatch(app, /turnWaits/, '알림 판 머리 아래 내역 줄 없음(숫자는 머리 하나)');
   const dlg = src('dialogs/MyTurnDialog.jsx');

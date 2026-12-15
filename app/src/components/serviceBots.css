@@ -105,8 +105,6 @@
 .svc-other-mac svg { color: var(--sub); flex: none; }
 .svc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .svc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
-.svc-queue { padding: 24px 22px; }
-.svc-queue .board-svc { max-height: none; overflow: visible; }
 
 /* ---------- 공통 조각 ---------- */
 .svc-sec { display: flex; flex-direction: column; gap: 8px; }

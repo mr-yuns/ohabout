@@ -325,7 +325,6 @@ export default {
     sessionEnded: '로그인 연결이 끝났어요. 다시 로그인해 주세요.',
     reconnectFailed: '재연결 요청을 보내지 못했어요.',
     unknownPlace: '알 수 없는 곳',
-    unallowed: '허용 목록에서 뺐어요.',
     noRunResult: '이 실행의 결과를 볼 수 있는 곳이 없어요.',
     runNotFound: '실행을 찾을 수 없어요. 다른 계정의 실행이거나 지난 지 90일이 넘었어요.',
     noTab: '다시 열 탭이 없어요.',

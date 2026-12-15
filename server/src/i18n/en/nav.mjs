@@ -327,7 +327,6 @@ export default {
     sessionEnded: 'Your sign-in has ended. Please sign in again.',
     reconnectFailed: "Couldn't send the reconnect request.",
     unknownPlace: 'Unknown',
-    unallowed: 'Removed from the allow list.',
     noRunResult: "There's nowhere to see the result of this run.",
     runNotFound: "Can't find the run. It belongs to another account or is more than 90 days old.",
     noTab: 'No tab to reopen.',
