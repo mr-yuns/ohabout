@@ -41,7 +41,7 @@ const keepsFocus = (e) => !e.currentTarget.contains(e.target) || !!e.target.clos
 // hidden 은 작업 공간에서 숨었는지(늘 그려 두고 숨겨, 오가도 다시 만들지 않음). onActivate: 이 책상을 누르면 포커스를 이쪽으로.
 // work: App 의 작업 공간 조작(숨은 에이전트 대화 표시·분할 메뉴의 옆에 놓기·자리 바꾸기·숨기기).
 // strips: 채팅만 보는데 실제 칸이 없을 때의 알림 띠(App chatStrips). 포커스 칸이 비어 있으면 그 칸의 머리 줄 자리 아래에 그려요.
-export default function ChatDesk({ strips = null, spaceNameOf = null, online = null, active = true, hidden = false, onActivate = null, work = null, desk, act, visible, appRef, rows, currentId, live, livePanels = null, liveOverlay = 0, previewPanels, sidesOf, onSide, onFocusWidth, mins = null, user, views, entryOf, linkPreview, zoomed, onZoom, canReopen, onReopen, onNew, onNewDm, onListDrop, previewFailed, onRetryPreview  = null }) {
+export default function ChatDesk({ strips = null, spaceNameOf = null, online = null, active = true, hidden = false, onActivate = null, work = null, desk, act, visible, appRef, rows, currentId, live, livePanels = null, liveOverlay = 0, previewPanels, sidesOf, onSide, onFocusWidth, mins = null, user, views, entryOf, linkPreview, zoomed, onZoom, canReopen, onReopen, onNew, onNewDm, onListDrop, previewFailed, onRetryPreview  = null, cover = null }) {
   const { t } = useT();
   const leaves = chatLeaves(desk);
   const split = leaves.length > 1;
@@ -203,7 +203,9 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
 
   return (
     <section className="chat-desk" aria-label={t('chat.desk.aria')} hidden={hidden || undefined}>
-      <div className="desk-content chat-desk-content" ref={content} data-chat-drop-zone onScroll={(e) => { if (e.target === e.currentTarget) setScrollX(e.currentTarget.scrollLeft); }}>
+      {/* cover: 책상 자리를 덮는 목록 화면(스레드·북마크, App chatCover). 아래 칸은 그대로 두고 그 위에 그려요. */}
+      {cover && <div className="chat-desk-cover">{cover}</div>}
+      <div className="desk-content chat-desk-content" ref={content} inert={cover ? true : undefined} data-chat-drop-zone onScroll={(e) => { if (e.target === e.currentTarget) setScrollX(e.currentTarget.scrollLeft); }}>
         <div className="desk-canvas" data-desk-canvas style={canvas}>
           {leaves.map((pid, index) => {
             const rect = zoomedPid ? (pid === zoomedPid ? { x: 0, y: 0, ...size } : null) : geometry.panes[index];

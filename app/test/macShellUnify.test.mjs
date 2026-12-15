@@ -80,7 +80,7 @@ test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 F
   const pal = src('dialogs/SearchPalette.jsx');
   assert.match(pal, /action\('bookmarks', Icon\.Bookmark\)/);
   assert.match(pal, /const LABEL_OF = \{ bookmarks: 'nav\.list\.bookmarks' \};/);
-  assert.match(src('App.jsx'), /bookmarks: \(\) => setOverlay\(\{ type: 'bookmarks' \}\)/);
+  assert.match(src('App.jsx'), /bookmarks: \(\) => openCover\('bookmarks'\)/);
 });
 
 test('U-017: 홈 보드·서비스 봇 화면도 연결 안내는 앱 맨 위 띠 한 곳(↻ 하나), 끊긴 동안 서버 단추는 흐림 + 말풍선, 다시 붙으면 보이는 칸을 새로 읽어요', () => {
@@ -134,7 +134,7 @@ test('U-019: 시작 목록은 이미 이룬 항목(채널·구성원 2명 이상
 test('U-020: 북마크를 넣거나 빼면 결과 알림 줄(넣으면 [보기]로 북마크 창), 두 메시지 자리가 같은 함수', () => {
   const app = src('App.jsx');
   assert.equal((app.match(/onBookmark=\{snap\.me \? \(m, on\) => bookmarkMsg\(snap\.room\.id, m, on\) : undefined\}/g) || []).length, 2);
-  assert.match(app, /if \(on\) notify\(tNow\('chat\.bookmarks\.added'\), null, 'info', \{ run: \(\) => setOverlay\(\{ type: 'bookmarks' \}\), label: tNow\('nav\.app\.view'\) \}\);/);
+  assert.match(app, /if \(on\) notify\(tNow\('chat\.bookmarks\.added'\), null, 'info', \{ run: \(\) => openCover\('bookmarks'\), label: tNow\('nav\.app\.view'\) \}\);/);
   assert.match(app, /else notify\(tNow\('chat\.bookmarks\.removed'\), null, 'info'\);/);
 });
 

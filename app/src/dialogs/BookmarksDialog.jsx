@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EmptyState, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
+import { EmptyState, Icon, IconButton, LoadingText } from '../ui.jsx';
+import ListPage from '../components/ListPage.jsx';
 import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { messageText } from '../../core/l10n.mjs';
@@ -10,7 +11,8 @@ import { useScreenFail } from '../lib/appNotice.js';
 
 // 북마크 목록: 메인 프로세스의 계정·서버별 저장소(글 번호만)에서 읽고, 내용은 그때그때 방 서버나 이 Mac 의 보관소에서 가져옵니다.
 // 지워졌거나 지금 읽을 수 없는 글(나간 방·열쇠 없음·이 Mac 에 없음)은 열 수 없고 해제만 할 수 있습니다.
-export default function BookmarksDialog({ onClose, onOpen, onToast }) {
+// 주 창에서는 채팅 책상 자리를 덮는 화면(ListPage), 별도 창(modal)에서는 창으로 열려요.
+export default function BookmarksDialog({ modal = false, onClose, onOpen, onToast }) {
   const { t } = useT();
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
@@ -24,7 +26,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
     focusAfter.current = null;
     const rows = listRef.current?.querySelectorAll('.bookmark-row') || [];
     const row = rows[Math.min(at.index, rows.length - 1)];
-    // 줄이 하나도 남지 않으면 창으로 옮깁니다(포커스가 창 밖으로 사라지지 않게).
+    // 줄이 하나도 남지 않으면 목록 화면(창)으로 옮깁니다(포커스가 밖으로 사라지지 않게).
     (row?.querySelector('[data-bm-remove]') || at.dialog)?.focus();
   }, [items]);
 
@@ -70,7 +72,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
     try {
       await window.room.bookmarkSet(item.roomId, item.messageId, false);
       if (mounted.current) {
-        focusAfter.current = { index: Math.max(0, (items || []).findIndex(same)), dialog: listRef.current?.closest('[role="dialog"]') };
+        focusAfter.current = { index: Math.max(0, (items || []).findIndex(same)), dialog: listRef.current?.closest('.list-page, [role="dialog"]') };
         setItems((current) => current.filter((x) => !same(x)));
       }
       onToast?.(t('chat.bookmarks.removed'));
@@ -80,7 +82,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
   }
 
   return (
-    <Modal title={t('chat.bookmarks.title')} desc={t('chat.bookmarks.desc')} size="lg" onClose={onClose}>
+    <ListPage title={t('chat.bookmarks.title')} modal={modal} onClose={onClose}>
       <PullRefresh pull={pull} />
       {error && !items?.length && <p className="hint">{t('misc.notice.notLoaded')}</p>}
       {items === null && <p className="hint"><LoadingText /></p>}
@@ -99,6 +101,6 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
           ))}
         </ul>
       )}
-    </Modal>
+    </ListPage>
   );
 }

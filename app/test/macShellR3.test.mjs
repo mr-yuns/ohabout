@@ -88,3 +88,24 @@ test('홈: 빈 칸은 설명 한 줄, 빈 칸의 [모두 보기]는 숨김', () 
   assert.match(board, /link=\{unread\.length > BOARD_SHOWN \?/);
   assert.match(read('core/i18n/ko/home.mjs'), /empty: '아직 메모가 없어요\.',/);
 });
+
+test('스레드·북마크: 가운데 창 대신 채팅 책상 자리를 덮는 화면(별도 창만 창), 채널을 열거나 목록을 바꾸면 닫힘', () => {
+  const app = read('src/App.jsx');
+  assert.match(app, /onThreads: \(\) => openCover\('threads'\), onBookmarks: \(\) => openCover\('bookmarks'\)/);
+  assert.match(app, /if \(config\.windowRoomId\) \{ setOverlay\(\{ type: kind \}\); return; \}/);
+  assert.match(app, /setOverlay\(null\);\n    setChatCover\(null\);/);
+  assert.match(app, /if \(next !== list\) setChatCover\(null\);/);
+  assert.match(app, /cover=\{chatCoverEl\} \/>/);
+  assert.match(app, /<BookmarksDialog modal onClose=\{close\}/);
+  const desk = read('src/components/ChatDesk.jsx');
+  assert.match(desk, /\{cover && <div className="chat-desk-cover">\{cover\}<\/div>\}/);
+  assert.match(desk, /inert=\{cover \? true : undefined\}/);
+  const page = read('src/components/ListPage.jsx');
+  assert.match(page, /if \(modal\) return <Modal title=\{title\} size="lg" onClose=\{onClose\}>\{children\}<\/Modal>;/);
+  assert.match(page, /useEscape\(onClose, !modal\);/);
+  for (const f of ['src/dialogs/BookmarksDialog.jsx', 'src/dialogs/ThreadsDialog.jsx']) {
+    assert.match(read(f), /<ListPage title=\{t\('chat\.(bookmarks|threads)\.title'\)\} modal=\{modal\} onClose=\{onClose\}>/);
+    assert.doesNotMatch(read(f), /\.desc'\)/);
+  }
+  assert.match(read('src/chatDesk.css'), /\.chat-desk-cover \{ position: absolute; z-index: 40;/);
+});

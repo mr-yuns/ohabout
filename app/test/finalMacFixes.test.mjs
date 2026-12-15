@@ -58,7 +58,7 @@ test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 �
   assert.doesNotMatch(side, /'내 차례'/);
   const app = read('src/App.jsx');
   assert.match(app, /if \(key === 'ask'\) return ask \? openTurnItem\(ask\) : showList\('channel'\);/);
-  assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => setOverlay\(\{ type: 'threads' \}\), onBookmarks: \(\) => setOverlay\(\{ type: 'bookmarks' \}\) \}\}/);
+  assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => openCover\('threads'\), onBookmarks: \(\) => openCover\('bookmarks'\) \}\}/);
 });
 
 test('4 연결 끊김 offline 까닭 글이 되살아 있고 입력칸에는 끊김 안내가 없음', () => {

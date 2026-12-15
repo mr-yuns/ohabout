@@ -133,7 +133,7 @@ test('9 개선 요청: 상세를 열면 제목에, 목록으로 돌아오면 보
   assert.match(f, /className="fb-row" data-id=\{x\.id\} onClick=\{\(\) => open\(x\.id\)\}/);
   assert.match(f, /\(rows\.find\(\(r\) => r\.dataset\.id === String\(id\)\) \|\| rows\[Math\.min\(index, rows\.length - 1\)\] \|\| headRef\.current\)\?\.focus\(\);/);
   const b = src('dialogs/BookmarksDialog.jsx');
-  assert.match(b, /focusAfter\.current = \{ index: Math\.max\(0, \(items \|\| \[\]\)\.findIndex\(same\)\), dialog: listRef\.current\?\.closest\('\[role="dialog"\]'\) \};/);
+  assert.match(b, /focusAfter\.current = \{ index: Math\.max\(0, \(items \|\| \[\]\)\.findIndex\(same\)\), dialog: listRef\.current\?\.closest\('\.list-page, \[role="dialog"\]'\) \};/);
   assert.match(b, /const row = rows\[Math\.min\(at\.index, rows\.length - 1\)\];/);
   assert.match(b, /\(row\?\.querySelector\('\[data-bm-remove\]'\) \|\| at\.dialog\)\?\.focus\(\);/);
 });

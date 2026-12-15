@@ -544,7 +544,6 @@ export default {
     removed: 'Bookmark removed.',
     removeFail: "Couldn't remove the bookmark.",
     title: 'Bookmarks',
-    desc: 'Only you can see these.',
     offline: 'Showing content saved on this Mac while offline.',
     none: 'No bookmarks',
     noneHint: 'Hover a message and choose "Bookmark" from the ⋯ More menu to collect it here.',
@@ -559,7 +558,6 @@ export default {
   },
   threads: {
     title: 'Threads',
-    desc: 'Threads on your messages, threads you replied in, and threads where a reply mentioned you.',
     none: 'No threads yet',
     noneHint: 'They collect here when you reply or someone replies to your message.',
     hideHint: "You can hide threads from this Mac's list. Notifications follow the channel settings.",

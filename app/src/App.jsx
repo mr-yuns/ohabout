@@ -489,6 +489,16 @@ export default function App() {
   // 스레드를 내 AI·방 정보와 나란히 놓을 수 있는 너비인지. 아니면 예전처럼 한 번에 하나만(스레드를 열면 내 AI·방 정보는 잠시 숨김).
   const wideRef = useRef(false);
   const [overlay, setOverlay] = useState(null);
+  // 채팅 책상 자리를 덮는 목록 화면('threads' | 'bookmarks', components/ListPage.jsx): 목록 위 스레드·북마크 줄, 북마크 알림의 [보기], ⌘K.
+  // 채널을 열거나(openRoom) 막대로 다른 목록에 가면 닫혀요. 별도 창은 채팅 책상이 없어 전처럼 창(overlay)으로 띄워요.
+  const [chatCover, setChatCover] = useState(null);
+  const openCover = (kind) => {
+    if (config.windowRoomId) { setOverlay({ type: kind }); return; }
+    setOverlay(null);
+    boardLeave.current?.('channel');
+    setMainView('chat');
+    setChatCover(kind);
+  };
   const [ask, setAsk] = useState(null); // AI에게 묻기 답 창({ question, box, status }). 찾기 창에서 Enter 로 열어요(dialogs/AskPanel.jsx).
   useEffect(() => { if (ask && overlay && overlay.type !== 'soloShare') setAsk(null); }, [overlay]);
   const overlayRef = useRef(null);
@@ -1312,6 +1322,7 @@ export default function App() {
   const openRoom = useCallback((id, messageId, threadId, moveFocus = false, tab = null) => {
     openingRoomRef.current = id; // 바로 뒤 openSide 가 잠깐 여는 옆 칸을 이 방에 묶게(같은 사건 안, 다음 그리기에서 지움)
     setOverlay(null);
+    setChatCover(null);
     if (config.windowRoomId && id !== config.windowRoomId) {
       window.room.openInMain(id, messageId, threadId).catch(e => notify(e.message, null, 'error'));
       return;
@@ -2358,6 +2369,7 @@ export default function App() {
         setSnap((state) => state && { ...state, messages: state.messages.map(hide) });
         setThread((state) => state && { ...state, root: hide(state.root), replies: (state.replies || []).map(hide) });
         setOverlay((state) => ['search', 'bookmarks'].includes(state?.type) ? null : state);
+        setChatCover((cover) => (cover === 'bookmarks' ? null : cover));
         refreshRooms();
         refreshTurn();
         return;
@@ -2388,6 +2400,7 @@ export default function App() {
         }
         setRooms((list) => list.map((r) => authors.has(r.last?.authorId) ? { ...r, last: null } : r));
         setOverlay((state) => ['search', 'bookmarks', 'file', 'preview'].includes(state?.type) ? null : state);
+        setChatCover((cover) => (cover === 'bookmarks' ? null : cover));
         setPreviewTick((n) => n + 1);
         refreshRooms();
         refreshTurn();
@@ -3324,13 +3337,13 @@ export default function App() {
   async function bookmarkMsg(roomId, m, on) {
     try {
       setBookmarkRefs(await window.room.bookmarkSet(roomId, m.id, on));
-      if (on) notify(tNow('chat.bookmarks.added'), null, 'info', { run: () => setOverlay({ type: 'bookmarks' }), label: tNow('nav.app.view') });
+      if (on) notify(tNow('chat.bookmarks.added'), null, 'info', { run: () => openCover('bookmarks'), label: tNow('nav.app.view') });
       else notify(tNow('chat.bookmarks.removed'), null, 'info');
     } catch (e) { notify(e.message, null, 'error'); }
   }
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
-    browseChannels: () => setOverlay({ type: 'browse' }), bookmarks: () => setOverlay({ type: 'bookmarks' }), connectAgent: () => setOverlay({ type: 'settings', tab: 'ai' }),
+    browseChannels: () => setOverlay({ type: 'browse' }), bookmarks: () => openCover('bookmarks'), connectAgent: () => setOverlay({ type: 'settings', tab: 'ai' }),
     theme: () => { close(); toggleLook(); },
   };
   // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
@@ -3588,6 +3601,7 @@ export default function App() {
     if (next === 'svcbot' && !svc.enabled) return; // 서비스 봇을 끈 계정(막대 단추도 없음)
     actWork({ type: 'list', list: next });
     if (sideHidden && expand && next !== 'home') toggleSidebar(); // 홈에는 둘째 칸 목록이 없어 접어 둔 것을 펼치지 않아요(펼치면 홈을 떠날 때 목록이 열려 있음)
+    if (next !== list) setChatCover(null); // 다른 목록으로 가면 덮는 목록 화면(스레드·북마크)은 닫혀요(openCover 는 이 뒤에 다시 엶)
   }
   boardLeave.current = (next) => { if (coversDesks(list)) showList(next, false); };
   const showAgentList = () => showList('agent');
@@ -3828,6 +3842,9 @@ export default function App() {
   })() : null;
   // 주 창은 채팅 책상을 늘 그려 두고 작업 공간에서 숨길 때는 hidden 으로만 숨겨요(한 작업 공간: 오갈 때 다시 만들지 않게, 같은 자리 같은 요소).
   // 포커스가 에이전트 책상에 있으면(active 아님) 모든 칸이 미리보기이고 지금 대화(live)는 없어요.
+  const closeCover = () => setChatCover(null);
+  const chatCoverEl = chatCover === 'bookmarks' ? <BookmarksDialog onClose={closeCover} onOpen={openRoom} onToast={notify} />
+    : chatCover === 'threads' ? <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={closeCover} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} /> : null;
   const withChatDesk = (live) => (config.windowRoomId ? live : (
     <ErrorBoundary where="chat-desk" resetKey={user.id}>
       <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={dispatchChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
@@ -3835,7 +3852,7 @@ export default function App() {
         entryOf={(id) => (snap && snap.room.id === id ? { snap } : roomCache.current.peek(id))} linkPreview={prefs.linkPreview !== false}
         zoomed={chatZoomed} onZoom={zoomChat} canReopen={chatCanReopen} onReopen={() => runChat('reopen')} previewFailed={previewFailed} onRetryPreview={retryPreview}
         onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })}
-        onListDrop={(room, target) => { dispatchChat({ type: 'drop', room, target }); setMainView('chat'); }} />
+        onListDrop={(room, target) => { dispatchChat({ type: 'drop', room, target }); setMainView('chat'); }} cover={chatCoverEl} />
     </ErrorBoundary>
   ));
   const favoritePeople = Array.isArray(prefs.favoritePeople) ? prefs.favoritePeople : [];
@@ -3954,7 +3971,7 @@ export default function App() {
         onSelect={(id, how) => openRoom(id, undefined, undefined, false, how?.pin ? 'pin' : 'preview')} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
-        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
+        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => openCover('threads'), onBookmarks: () => openCover('bookmarks') }}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
       {/* 늘 그려 두고 채팅 목록을 보는 동안은 숨겨요: Home 이 떠 있는 동안(에이전트 탭이 있거나 에이전트 책상·목록을 보는 중)은 목록을 오가도
@@ -4075,8 +4092,8 @@ export default function App() {
           }} />
       </Suspense>}
       {infoPaneAsk}
-      {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
-      {overlay?.type === 'threads' && <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
+      {overlay?.type === 'bookmarks' && <BookmarksDialog modal onClose={close} onOpen={openRoom} onToast={notify} />}
+      {overlay?.type === 'threads' && <ThreadsDialog modal threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
       {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
         sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
