@@ -3,7 +3,7 @@
    color-mix() 로 만든 값은 iOS 16.0·16.1 이 못 읽어서(16.2 부터), 맨 아래 @supports 블록이 같은 값을 고정색으로 다시 정합니다(기본 파랑 기준).
    밝게 = :root, 어둡게 = :root[data-theme="dark"]. data-theme 은 화면(Mac main.jsx · 폰 ui/theme.js)이 붙입니다.
    글자 크기·간격·단추 높이는 Mac 은 px, 폰은 rem 이라 각 styles.css · mobile.css 에 둡니다.
-   2026-12 글라스 개편(design/glass-redesign): 바탕은 오로라(--tray 바탕색 + --tray-img 빛 덩어리 네 개), 판은 유리 3단계(--glass-soft · --glass · --glass-strong),
+   2026-12 글라스 개편(design/glass-redesign): 바탕은 차분한 단색(--tray, 로그인·처음 설정만 오로라 --aurora-img), 판은 유리 3단계(--glass-soft · --glass · --glass-strong),
    글자는 ink/sub/muted, 어둡게는 중립 흑연색. 옛 이름(--tray · --glass · --glass-line · --edge 등)은 그대로 두고 새 값으로 이었어요. 새 이름 표는 COMPONENTS.md. */
 :root {
   color-scheme: light;
@@ -66,9 +66,10 @@
   --t4-ink: #a02f28;
   --t5-bg: #eceef2;
   --t5-ink: #4a4f58;
-  /* 창 바탕 = 오로라: 바탕색(--tray, --aurora-base 와 같은 값) 위에 빛 덩어리 네 개(--tray-img = --aurora-img). 쓰는 곳은 background: var(--tray-img), var(--tray) */
+  /* 창 바탕 = 차분한 단색(--tray, --aurora-base 와 같은 값). 빛 덩어리(오로라)는 로그인·처음 설정 화면만 --aurora-img 로 씀.
+     --tray-img 하나가 앱 안 모든 화면(Mac·폰)의 바탕 그림 스위치: none 이면 단색. 쓰는 곳은 background: var(--tray-img), var(--tray) */
   --tray: #e7ebf2;
-  --tray-img: var(--aurora-img);
+  --tray-img: none;
   /* 앱 안에서만 쓰는 이름: 위 값에서 같은 방향으로 이어 만듦 */
   --hover-soft: rgba(20,28,48,.028);
   --bg-hover: color-mix(in srgb, var(--bg), var(--ink) 5%);
@@ -304,10 +305,10 @@
   --shine: rgba(255,255,255,.22);
 }
 
-/* 창 뒤 비침(설정 › 화면, <html data-vibrancy="on">): 창 바탕(--tray · --tray-img 오로라 빛 덩어리)만 반투명으로, 카드·목록·입력창은 불투명 그대로.
+/* 창 뒤 비침(설정 › 화면, <html data-vibrancy="on">): 창 바탕(--tray, 로그인 화면은 --aurora-img 빛 덩어리도)만 반투명으로, 카드·목록·입력창은 불투명 그대로.
    바탕 뒤에 흰·검은 바탕화면이 와도 글자(--ink · --sub · --muted)가 4.5:1 이상 남는 정도(밝게 95% · 어둡게 86%)로 test/contrast.test.mjs 가 봅니다. */
-:root[data-vibrancy="on"] { --tray: rgba(231,235,242,.95); --tray-img: radial-gradient(38% 48% at 10% 14%, rgba(175,195,247,.95), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(214,203,245,.95), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(189,229,214,.95), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(245,207,191,.95), transparent 70%); }
-:root[data-theme="dark"][data-vibrancy="on"] { --tray: rgba(11,13,18,.86); --tray-img: radial-gradient(38% 48% at 10% 14%, rgba(29,45,94,.86), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(46,37,86,.86), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(18,68,58,.86), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(74,36,54,.86), transparent 70%); }
+:root[data-vibrancy="on"] { --tray: rgba(231,235,242,.95); --aurora-img: radial-gradient(38% 48% at 10% 14%, rgba(175,195,247,.95), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(214,203,245,.95), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(189,229,214,.95), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(245,207,191,.95), transparent 70%); }
+:root[data-theme="dark"][data-vibrancy="on"] { --tray: rgba(11,13,18,.86); --aurora-img: radial-gradient(38% 48% at 10% 14%, rgba(29,45,94,.86), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(46,37,86,.86), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(18,68,58,.86), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(74,36,54,.86), transparent 70%); }
 
 /* 투명도 줄이기(macOS·iOS 손쉬운 사용, 또는 화면이 <html data-transparency="reduce"> 를 붙였을 때): 유리 세 단계를 같은 자리의 불투명 색으로 바꾸고 흐림을 끕니다.
    --glass 를 쓰는 옛 자리(막대·머리 줄·메뉴·탭 막대)도 함께 불투명해져요. */

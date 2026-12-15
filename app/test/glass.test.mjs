@@ -45,10 +45,10 @@ test('유리 토큰: 오로라 바탕색·빛 덩어리 네 개, 유리 3단계(
   };
   for (const [name, t] of [['light', light], ['dark', dark]]) for (const [k, v] of Object.entries(want[name])) assert.equal(t[k], v, `${name} ${k}`);
   assert.equal(light['--glass-filter'], 'blur(24px) saturate(170%)');
-  // 옛 이름은 새 값에 이어짐: 창 바탕(--tray)은 오로라 바탕색, 빛 번짐(--tray-img)은 오로라 빛 덩어리
+  // 창 바탕(--tray)은 오로라 바탕색 그대로 단색, 앱 안 바탕 그림(--tray-img)은 없음. 빛 덩어리(--aurora-img)는 로그인·처음 설정 화면만
   assert.equal(light['--tray'], light['--aurora-base']);
   assert.equal(dark['--tray'], dark['--aurora-base']);
-  assert.equal(light['--tray-img'], 'var(--aurora-img)');
+  assert.equal(light['--tray-img'], 'none');
   assert.equal(light['--aurora-img'].match(/radial-gradient\(/g).length, 4);
   for (const n of [1, 2, 3, 4]) assert.match(light['--aurora-img'], new RegExp(`var\\(--aurora-${n}\\)`));
   assert.equal(light['--glass-line'], light['--rim'], '옛 --glass-line 은 빛 테두리');

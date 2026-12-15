@@ -21,11 +21,13 @@ test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tok
   const light = tokens.slice(0, tokens.indexOf(':root[data-theme="dark"] {'));
   assert.match(light, /--tray: #e7ebf2;/);
   assert.match(dark, /--tray: #0b0d12;/);
-  for (const t of ['--tray-img', '--glass', '--edge']) {
+  for (const t of ['--glass', '--edge']) {
     assert.match(light, new RegExp(`${t}: `), t);
     assert.match(dark, new RegExp(`${t}: `), `${t} 어두운 값`);
   }
-  assert.match(light, /--tray-img: var\(--aurora-img\);/);
+  // 앱 안 바탕은 차분한 단색: 바탕 그림 스위치 하나(--tray-img)가 none, 오로라는 로그인·처음 설정만
+  assert.match(light, /--tray-img: none;/);
+  assert.doesNotMatch(dark, /--tray-img:/, '어둡게·창 뒤 비침도 바탕 그림을 다시 켜지 않음');
   assert.match(light, /--aurora-img: radial-gradient\(.*radial-gradient\(.*radial-gradient\(.*radial-gradient\(/);
   // 색 토큰은 styles.css 에 남지 않음
   assert.doesNotMatch(styles, /--tray:|--glass:/);

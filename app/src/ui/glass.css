@@ -23,9 +23,9 @@
 }
 
 /* ---------- 오로라 바탕 ----------
-   바탕색 + 빛 덩어리 네 개(--tray-img, 창 뒤 비침을 따름) 위로 흐린 덩어리 세 개가 천천히 오가요(34초 안팎). 덩어리는 filter 대신
+   로그인·처음 설정 화면에만 써요(앱 안 화면은 단색 --tray). 바탕색 + 빛 덩어리 네 개(--aurora-img, 창 뒤 비침을 따름) 위로 흐린 덩어리 세 개가 천천히 오가요(34초 안팎). 덩어리는 filter 대신
    가장자리가 흐린 원형 그라데이션이라 가볍고, transform 만 움직여요. 부모가 position 을 가져야 하고, 내용은 그 위(z-index 1 이상)에 둬요. */
-.aurora { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--tray-img), var(--tray); }
+.aurora { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--aurora-img), var(--tray); }
 .aurora > i { position: absolute; display: block; width: 44vmax; height: 44vmax; border-radius: 50%; opacity: .7; background: radial-gradient(closest-side, var(--blob), transparent); animation: g-drift var(--dur-aurora) ease-in-out infinite alternate; will-change: transform; }
 .aurora > i:nth-child(1) { --blob: var(--aurora-1); left: -10%; top: -8%; }
 .aurora > i:nth-child(2) { --blob: var(--aurora-2); left: 56%; top: 30%; animation-duration: calc(var(--dur-aurora) * 1.18); animation-delay: -12s; }

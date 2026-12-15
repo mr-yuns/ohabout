@@ -3,7 +3,7 @@
    color-mix() 를 쓰지 않아 iOS 16.0·16.1 에서도 같은 색이에요(공용 토큰은 고정값). 처음 설정(setupm.css)도 이 파일의 칸·단추를 써요. */
 .m-auth, .m-splash, .m-center { --m-bg: var(--tray); --m-sep: var(--line); --m-danger-t: var(--danger); }
 :root[data-theme="dark"] .m-auth, :root[data-theme="dark"] .m-splash, :root[data-theme="dark"] .m-center { --m-danger-t: var(--danger-ink); }
-.m-auth, .m-splash, .m-center { position: absolute; inset: 0; isolation: isolate; background: var(--tray-img), var(--tray); color: var(--ink); font-size: var(--fs-lg); line-height: var(--lh-body); }
+.m-auth, .m-splash, .m-center { position: absolute; inset: 0; isolation: isolate; background: var(--aurora-img), var(--tray); color: var(--ink); font-size: var(--fs-lg); line-height: var(--lh-body); }
 /* 오로라는 화면 맨 뒤 한 번, 내용은 그 위 */
 .m-auth > :not(.aurora), .m-splash > :not(.aurora), .m-center > :not(.aurora) { position: relative; z-index: 1; }
 .m-auth { overflow-y: auto; padding: calc(var(--top) + 8px) 16px calc(var(--bottom) + 16px); display: flex; flex-direction: column; scrollbar-width: none; }
