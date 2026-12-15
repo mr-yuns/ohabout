@@ -177,7 +177,12 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 사용자 관리
 test('빈 가입 신청은 한 줄, 회사의 빈 워크스페이스는 채널과 같은 빈 화면을 쓰고 로딩은 구분해요', () => {
   const fs = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
   assert.ok(fs.includes("{requests.length === 0 ? <p className=\"hint\">{t('settings.users.noPending')}</p> : ("));
-  // 워크스페이스가 없을 때: '새 워크스페이스' 링크가 바로 아래에 있으면 '왼쪽 위 메뉴에서' 안내는 빼요(U-094)
-  assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org.noSpaces')}>{onNewSpace ? null : t('settings.org.noSpacesHint')}</EmptyState>"));
+  // 워크스페이스가 없을 때: 설정 › 회사에는 [새 워크스페이스]가 없고(점검 Mac 작업 공간 001/008), 위 막대 워크스페이스 메뉴에서 만들라고 안내해요
+  assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org.noSpaces')}>{t('settings.org.noSpacesHint')}</EmptyState>"));
+  assert.doesNotMatch(fs, /onNewSpace|nav\.space\.create/);
+  assert.doesNotMatch(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /<Settings [^\n]*onNewSpace=/);
+  // 만드는 길은 위 막대 워크스페이스 메뉴에 그대로(회사 관리자)
+  assert.match(readFileSync(new URL('../src/lib/spaceMenu.js', import.meta.url), 'utf8'), /user\.orgAdmin && \{ id: 'create' \}/);
+  assert.match(readFileSync(new URL('../src/components/SpaceSwitcher.jsx', import.meta.url), 'utf8'), /\{has\('create'\) && <MenuItem icon=\{<Icon\.Plus size=\{16\} \/>\} onClick=\{\(\) => \{ close\(\); onCreate\(\); \}\}>\{t\('nav\.space\.create'\)\}<\/MenuItem>\}/);
   assert.match(fs, /!list && !error && <p className="list-empty"><LoadingText/);
 });

@@ -1725,7 +1725,7 @@ function Users({ me, org, focus = '', pendingUsers = 0, orgPending = 0, onOrgPen
 // 설정 › 회사(결정 D9): 사람·가입이 아닌 회사 전체 설정만 있어요(가입 방식·가입 신청·관리자는 사용자 관리에).
 // 회사가 있는 사람: 회사 도메인 · (관리자가 아니면) 회사 관리자 · 회사 기본 워크스페이스 · 회사 전용 가입 · (회사 관리자) 회사 워크스페이스.
 // 앱 관리자: 서버에 있는 회사 목록(보기만). org: 방 서버의 GET /api/org(공개 메일이면 회사 부분이 없음).
-function Org({ org, meId, appAdmin = false, onOrgRefresh, onToast, onNewSpace }) {
+function Org({ org, meId, appAdmin = false, onOrgRefresh, onToast }) {
   const { t } = useT();
   const mine = hasOrg(org);
   const admin = mine && org.me?.orgAdmin === true;
@@ -1795,7 +1795,7 @@ function Org({ org, meId, appAdmin = false, onOrgRefresh, onToast, onNewSpace })
         <Confirm title={askOnly ? t('settings.org.askCompanyOnly', { n: willLimit }) : t('settings.org.askCompanyOnlyOff')} confirmLabel={t('account.login.apply')}
           onClose={() => setAskOnly(null)} onConfirm={async () => { await setOnly(askOnly); setAskOnly(null); }} />
       )}
-      {admin && <OrgSpaces onToast={onToast} onNewSpace={onNewSpace} />}
+      {admin && <OrgSpaces onToast={onToast} />}
       {/* 앱 관리자: 서버에 있는 회사 목록(보기만, 결정 D9). 회사 사람과 가입 신청은 사용자 관리에서 다뤄요. */}
       {appAdmin && (
         <div className="user-group" data-section="companies">
@@ -2060,8 +2060,8 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
 
 // 설정 › 회사의 워크스페이스: 이 회사가 가진 워크스페이스(지운 것 포함). 회사 관리자·서브 관리자가 지우고 되살려요.
 // 만들기와 설정·구성원 관리는 왼쪽 위 워크스페이스 메뉴에서 해요.
-// onNewSpace: '새 워크스페이스' 창(위 막대 워크스페이스 메뉴와 같은 창)을 열어요(U-094)
-function OrgSpaces({ onToast, onNewSpace }) {
+// 새 워크스페이스는 여기 없어요: 위 막대의 워크스페이스 메뉴 한 곳에서 만들어요(점검 Mac 작업 공간 001/008). 비었으면 그 길을 안내해요.
+function OrgSpaces({ onToast }) {
   const { t } = useT();
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
@@ -2085,8 +2085,7 @@ function OrgSpaces({ onToast, onNewSpace }) {
       <p className="hint">{t('settings.org.spacesDesc')}</p>
       {error && (list ? <ErrorLine text={error} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
       {!list && !error && <p className="list-empty"><LoadingText /></p>}
-      {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noSpaces')}>{onNewSpace ? null : t('settings.org.noSpacesHint')}</EmptyState>}
-      {onNewSpace && <p className="hint"><button type="button" className="link-btn" onClick={onNewSpace}><Icon.Plus size={14} />{t('nav.space.create')}</button></p>}
+      {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noSpaces')}>{t('settings.org.noSpacesHint')}</EmptyState>}
       {ask && (
         <Confirm
           title={t('settings.org.askDeleteSpace', { name: ask.sp.name, rooms: ask.sp.roomCount || 0 })}
@@ -2115,7 +2114,7 @@ function OrgSpaces({ onToast, onNewSpace }) {
 
 // 설정(⌘,): 왼쪽에서 항목을 고르고 오른쪽에서 바꿉니다.
 // org: 방 서버의 회사 정보(GET /api/org, 옛 서버면 null, 아직 읽기 전이면 undefined). orgPending: 회사 관리자에게 온 가입 승인 대기 수.
-export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusSection = '', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onNewSpace, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute, onOpenRoomInfo }) {
+export default function Settings({ user, serverUrl, prefs, initialTab = 'account', focusSection = '', focusProfile = false, whatsNewDot = false, onWhatsNew, onReplaySetup, pendingUsers = 0, org, orgPending = 0, onOrgRefresh, onOrgPending, onClose, onUser, onPrefs, onLogout, onToast, onUsersChanged, onWiped, rooms = [], onRoomMute, onOpenRoomInfo }) {
   const { t } = useT();
   // 에이전트 전송 동의는 에이전트 연결 탭 안 한 묶음으로 옮겼어요(점검 Mac 설정 왼쪽 메뉴). 옛 이름으로 열면 그 탭으로.
   const [tab, setTab] = useState(initialTab === 'consent' ? 'ai' : initialTab);
@@ -2225,8 +2224,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'language' && <LanguageTab prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
-          {tab === 'org' && showOrg && <Org org={org} meId={user?.id} appAdmin={user.isAdmin === true} onOrgRefresh={onOrgRefresh} onToast={onToast}
-            onNewSpace={user?.orgAdmin && onNewSpace ? () => guard(onNewSpace) : undefined} />}
+          {tab === 'org' && showOrg && <Org org={org} meId={user?.id} appAdmin={user.isAdmin === true} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}
           {tab === 'reports' && user.moderationReports === true && <><h2>{t('settings.nav.reports')}</h2><ReportHistory api={window.room.api} /></>}
           {tab === 'blocked' && user.userBlocks === true && <><h2>{t('settings.nav.blocked')}</h2><BlockedUsers api={window.room.api} /></>}
