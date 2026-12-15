@@ -70,3 +70,15 @@ test('계속 움직이는 표시는 공용 loading.css 의 넷과 결정형뿐: 
   }
   assert.doesNotMatch(read('../src/mobile.css'), /\.spinner\b|@keyframes (spin|shimmer|breathe|pulse|ai-pulse)\b/, '옛 스피너·뼈대 물결·숨 쉬는 로고·점은 지움');
 });
+
+// 2026-12 고르는 부품 통일: 스위치 손잡이는 Mac(.toggle i, app/src/interact.css)과 같은 스프링으로 transform 이 미끄러지고, 바탕·테두리색은 옅게 바뀌어요.
+test('스위치: 손잡이는 transform 스프링(Mac 과 같음), 바탕·테두리는 옅게, 움직임 줄이기면 바로', () => {
+  assert.match(phone, /\.switch::after \{ transition: transform var\(--dur-spring\) var\(--spring\), width var\(--dur-fast\) var\(--ease-soft\); \}/);
+  assert.match(read('../../app/src/interact.css'), /\.toggle i \{ transition: transform var\(--dur-spring\) var\(--spring\)/, 'Mac 손잡이와 같은 곡선');
+  assert.match(phone, /\.switch, input\.switch \{ transition: background-color var\(--dur\) var\(--ease-soft\), border-color var\(--dur\) var\(--ease-soft\); \}/);
+  // 손잡이 자리는 justify-content 가 아니라 transform 으로 옮겨요
+  const base = read('../src/mobile.css');
+  assert.match(base, /\.switch:checked::after \{ transform: translateX\(16px\); \}/);
+  assert.doesNotMatch(base, /\.switch[^{]*\{[^}]*justify-content/);
+  assert.match(read('../../app/src/ui/slide.css'), /:where\(html\[data-reduced-motion\]\) \.switch::after \{ transition: none !important; \}/);
+});
