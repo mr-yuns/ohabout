@@ -246,8 +246,8 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           {!threadScope && !inRoom && space && !space.isDefault && <span className="space-tag">{space.name}</span>}
           <kbd>esc</kbd>
         </div>
-        {!threadScope && (
-          // 거르기 칩: 같은 칩을 다시 누르면 풀립니다. 보낸 사람은 고른 사람 칩을 누르면 풀립니다.
+        {!threadScope && (q.trim() || filtered || picking) && (
+          // 거르기 칩: 무언가 입력했거나 이미 거르는 중일 때만 보입니다. 같은 칩을 다시 누르면 풀립니다. 보낸 사람은 고른 사람 칩을 누르면 풀립니다.
           <div className="palette-more chip-choice" role="group" aria-label={t('nav.search.filters')}>
             {person
               ? <button type="button" className="choice on" aria-pressed="true" title={t('nav.search.clearSender')} aria-label={t('nav.search.clearSenderNamed', { name: person.name })} onClick={() => setPerson(null)}>{`${person.name} ×`}</button>
@@ -260,7 +260,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           // 보낸 사람 고르기: 사람 찾기는 다른 창과 같이 서버의 사람 목록(지금 워크스페이스)에서 합니다. 메시지 거르기는 이 Mac 의 색인에서 합니다.
           <div className="palette-list">
             <UserSearch autoFocus spaceId={space?.id} placeholder={t('nav.search.senderPh')} emptyText={t('nav.search.senderEmpty')}
-              renderAction={(u) => <button type="button" className="choice" onClick={() => { setPerson({ id: u.id, name: u.name }); setPicking(false); input.current?.focus(); }}>{t('ui.select')}</button>} />
+              onPick={(u) => { setPerson({ id: u.id, name: u.name }); setPicking(false); input.current?.focus(); }} />
           </div>
         )}
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label={t('nav.search.results')} hidden={picking}>

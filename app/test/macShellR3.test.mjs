@@ -19,3 +19,12 @@ test('막대: 서비스 봇 아이콘은 에이전트(로봇 얼굴)와 다른 �
   assert.doesNotMatch(svc, /h\.01/, '로봇 눈 없음');
   assert.match(bot, /h\.01/);
 });
+
+test('찾기 창: 거르기 칩은 입력하거나 거르는 중일 때만, 보낸 사람은 줄을 눌러 고름', () => {
+  const pal = read('src/dialogs/SearchPalette.jsx');
+  assert.match(pal, /\{!threadScope && \(q\.trim\(\) \|\| filtered \|\| picking\) && \(/);
+  assert.match(pal, /onPick=\{\(u\) => \{ setPerson\(\{ id: u\.id, name: u\.name \}\); setPicking\(false\);/);
+  assert.doesNotMatch(pal, /t\('ui\.select'\)/);
+  // 줄 전체 고르기는 채널 초대와 같은 UserSearch onPick(RoomDialogs.jsx)
+  assert.match(read('src/dialogs/RoomDialogs.jsx'), /<button type="button" className="user-pick" aria-pressed=\{picked === u\.id\} onClick=\{\(\) => onPick\(u\)\}>/);
+});
