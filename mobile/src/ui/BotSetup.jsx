@@ -153,13 +153,14 @@ export function BotSetupBody({ room, roomId, info, mine, botPlatform = '', optio
     <div className="bot-setup" aria-busy={!!saving || undefined}>
       <PaneHead label={t('ai.setup.platformOf', { where: whereOf, kind })} />
       <div role="radiogroup" aria-label={t('ai.setup.platformOf', { where: whereOf, kind })}>
+        {/* 기본 따르기 중이면 '지금'은 이 줄에만(아래 플랫폼 줄에는 상태 글만, '지금'이 두 번 보이지 않게). 고른 줄은 누를 일이 없어도 흐리게 그리지 않아요 */}
         {known ? (
           <PickRow role="radio" icon={<PlatformIcon id={def && def !== 'none' ? def : 'none'} label={defLabel} size={18} />} label={t('bots.core.followDefault')} checked={following}
-            hint={following ? t('ai.setup.nowWith', { text: defLabel }) : defLabel} disabled={!!saving || archived || !canFollow} onClick={pickFollow} />
+            hint={following ? t('ai.setup.nowWith', { text: defLabel }) : defLabel} disabled={!!saving || archived || (!following && !canFollow)} onClick={pickFollow} />
         ) : null}
         {rows.map(({ k, s }) => (
           <PickRow key={k} role="radio" icon={<PlatformIcon id={k} label={aiLabelOf(k) || k} size={18} />} label={aiLabelOf(k) || k} checked={!following && k === ai}
-            hint={k === ai ? (s.tone === 'ok' || !s.text ? t('ai.setup.now') : t('ai.setup.nowWith', { text: s.text })) : s.text}
+            hint={k === ai && !following ? (s.tone === 'ok' || !s.text ? t('ai.setup.now') : t('ai.setup.nowWith', { text: s.text })) : s.text}
             disabled={!!saving || archived || (k !== ai && (!s.ok || !!s.pending))} onClick={() => pickAi(k)} />
         ))}
         <hr className="bs-sep" />
