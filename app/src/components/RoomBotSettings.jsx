@@ -53,10 +53,13 @@ export default function RoomBotSection({ roomId }) {
         <span title={canEdit ? undefined : t('room.bot.managersOnly')}><Toggle checked={!!bot.on} disabled={!canEdit} onChange={(on) => void run(() => api.setBot({ on }))} label={t('room.bot.on')} /></span>
       </div>
       {!canEdit && <p className="hint">{t('room.bot.managersOnly')}</p>}
-      <BotName key={`name:${bot.rev}`} value={bot.name || ''} canEdit={canEdit} onSave={(name) => run(() => api.setBot({ name }))} />
-      <BotText kind="join" item={botItemOf(state, 'join')} canEdit={canEdit} api={api} run={run} />
-      <BotText kind="leave" item={botItemOf(state, 'leave')} canEdit={canEdit} api={api} run={run} />
-      <Macros state={state} canEdit={canEdit} api={api} run={run} />
+      {/* 켰을 때만 봇 이름·입장 인사·나감 문구·매크로 칸이 보여요(꺼져 있으면 쓰지 않는 칸이라 숨김, P7) */}
+      {bot.on && <>
+        <BotName key={`name:${bot.rev}`} value={bot.name || ''} canEdit={canEdit} onSave={(name) => run(() => api.setBot({ name }))} />
+        <BotText kind="join" item={botItemOf(state, 'join')} canEdit={canEdit} api={api} run={run} />
+        <BotText kind="leave" item={botItemOf(state, 'leave')} canEdit={canEdit} api={api} run={run} />
+        <Macros state={state} canEdit={canEdit} api={api} run={run} />
+      </>}
       {note.text && <p className={note.bad ? 'error-text' : 'hint'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
     </section>
   );

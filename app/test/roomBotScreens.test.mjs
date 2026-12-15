@@ -160,5 +160,7 @@ test('Mac 화면이 같은 규칙을 써요: 메시지(채널 봇 글)·입력�
   const settings = read('../src/components/RoomBotSettings.jsx');
   assert.match(settings, /staleError\(e\)\) \{ await reload\(\); setNote\(\{ text: t\('room\.bot\.stale'\)/);
   assert.match(settings, /disabled=\{!canEdit\}/);
+  // 꺼져 있으면 봇 이름·입장 인사·나감 문구·매크로 칸을 숨겨요(r3, P7)
+  assert.match(settings, /\{bot\.on && <>\n\s*<BotName [\s\S]*<Macros [^\n]*\/>\n\s*<\/>\}/);
   assert.match(settings, /macroNameProblem\(name, items, item\?\.id \?\? null\)/);
 });
