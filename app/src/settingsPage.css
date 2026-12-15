@@ -63,7 +63,7 @@
 .set-dirty { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-meta); color: var(--warn-ink); }
 .set-dirty i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .page.settings .set-foot { border-top: 0; padding-top: 0; }
-.page.settings .set-body h3 { margin-bottom: -16px; }
+.page.settings :is(.set-body, .set-pane) > h3 { margin-bottom: -16px; } /* 본문 바로 아래 묶음 제목만 카드에 8px 로 당겨요(본문 간격 24px 기준). 접힌 구역·고급 같은 다른 간격 안의 제목은 당기지 않아 카드에 겹치지 않아요 */
 .page.settings .set-back { margin-bottom: 4px; padding: 0 10px; }
 .page.settings .set-back .kbd { margin-left: auto; color: var(--muted); }
 .page.settings .set-profile { gap: 12px; padding: 8px; }
@@ -72,7 +72,7 @@
 .page.settings .set-profile-text span { font-size: var(--fs-meta); }
 
 /* 알림: 시험 알림 단추 줄, 채널별 알림 예외 */
-.set-gdesc { margin: -12px 0 -4px; max-width: none; }
+.set-gdesc { margin: -6px 0 -16px; } /* 묶음 제목 바로 아래 한 줄(2px), 카드와는 8px: 제목과 겹치지 않게 */
 .set-mute { gap: 12px; justify-content: flex-start; }
 .set-mute .set-title-wrap { flex: 1; min-width: 0; }
 .set-mute-face { flex: none; display: grid; place-items: center; }
