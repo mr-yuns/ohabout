@@ -10,9 +10,9 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ⌘⇧N, 
   const desk = src('src/components/SessionDesk.jsx');
   assert.match(home, /<Kbd keys="⌘⇧N" \/>/);
   assert.doesNotMatch(home, /<kbd>⌘<\/kbd><kbd>N<\/kbd>/);
-  // 에이전트가 하나도 없으면 띠·바닥 카드·[새 작업]을 숨기고 가운데 [에이전트 연결] 하나
+  // 에이전트가 하나도 없으면 띠·[새 작업]을 숨기고 가운데 [에이전트 연결] 하나(목록 바닥 연결 카드는 없앰)
   assert.match(home, /\{!noAgents && <div className="solo-new2"/);
-  assert.match(home, /\{!noAgents && <AgentFoot onOpen=\{onSettings\} \/>\}/);
+  assert.doesNotMatch(home, /AgentFoot/);
   assert.match(home, /check && !noAgents && CHAT_PLATFORM_IDS\.every/);
   assert.match(desk, /if \(noAgents\) return <>/);
   assert.match(desk, /<h2>아직 연결한 에이전트가 없어요<\/h2>/);

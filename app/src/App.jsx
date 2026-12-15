@@ -3957,7 +3957,6 @@ export default function App() {
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
-        onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
       {/* 늘 그려 두고 채팅 목록을 보는 동안은 숨겨요: Home 이 떠 있는 동안(에이전트 탭이 있거나 에이전트 책상·목록을 보는 중)은 목록을 오가도

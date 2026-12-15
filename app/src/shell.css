@@ -143,15 +143,7 @@
 .room-row.unread:not(.muted) .room-badges .badge { color: var(--ink); } /* 안 읽은 줄의 개수: 무채색 그대로 글자만 진하게 */
 .side-label { padding: 12px 9px 4px; }
 
-/* 맨 아래 에이전트 연결 카드 */
-.side-foot {
-  flex: none; display: flex; align-items: center; gap: 8px; margin: 6px 8px 8px; padding: 8px 10px; text-align: left;
-  border-radius: var(--r-ctl); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 62%, transparent);
-  color: var(--sub); font-size: var(--fs-meta); transition: background var(--dur-fast), border-color var(--dur-fast);
-}
-.side-foot:hover { background: var(--surface); border-color: var(--line-strong); }
-.side-foot-icons { display: inline-flex; flex: none; }
-/* 에이전트 탭의 사용 한도 한 줄(연결 카드 바로 위, AgentLimits.jsx): 늘 한 줄, 넘치는 요약은 말줄임. 경고 기준 이상이면 주의 색 */
+/* 에이전트 탭의 사용 한도 한 줄(목록 맨 아래, AgentLimits.jsx): 늘 한 줄, 넘치는 요약은 말줄임. 경고 기준 이상이면 주의 색 */
 .agent-limits { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; min-height: var(--h-sm); padding: 4px 12px; min-width: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--sub); font-size: var(--fs-meta); text-align: left; }
 .agent-limits:hover { background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--ink); }
 .agent-limits > svg { flex: none; }
@@ -161,16 +153,6 @@
 .agent-limits-worst > b { flex: none; font-weight: inherit; }
 .agent-limits.warn .agent-limits-worst { color: color-mix(in srgb, var(--warn-ink) 72%, var(--ink)); } /* 막대 바탕 위 작은 글자 4.5:1 */
 .agent-limits.danger .agent-limits-worst { color: var(--danger-ink); }
-.side-foot-icons > * { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--tray); border-radius: var(--r-chip); }
-.side-foot-icons > :first-child { margin-left: 0; }
-/* 실제 로고 넷이 글을 밀어 '에이전트 5개 …'로 잘리지 않게 작은 동그라미 20px 로 겹쳐 둡니다(글 폭 확보). */
-.side-foot-icons > .agent-icon-tile { width: 20px; height: 20px; border-radius: 50%; margin-left: -6px; }
-.side-foot-icons > .agent-icon-tile:first-child { margin-left: 0; }
-.side-foot-icons .agent-icon-tile :is(img, svg) { width: 12px; height: 12px; }
-.side-foot-icon { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); }
-.side-foot-text { min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-ui); }
-.side-foot-text b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-foot-text small { font-size: var(--fs-caption); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: break-word; }
 
 /* 대화 색 타일(ui.jsx RoomTile): 크기·둥글기(30%)·글자 크기는 부품이 크기에 맞춰 넣어요 */
 .room-tile { display: inline-grid; place-items: center; flex: none; font-weight: 600; line-height: 1; letter-spacing: -.01em; }

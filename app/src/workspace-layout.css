@@ -105,7 +105,7 @@
 .side-find > .list-swap-old { left: 31px; font-size: var(--fs-meta); color: var(--sub); }
 .side-find:has(> .list-swap-old) > .kbds { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 @keyframes list-rise { from { opacity: 0; transform: translateY(5px); } }
-:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .side-foot, .solo-actions, .side-jumps, .solo-list-foot, .solo-foot-row) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
+:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .solo-actions, .side-jumps, .solo-list-foot, .solo-foot-row) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .list-swap-old, .list-swap-new, :is(.sidebar, .solo-list).list-swap-in > * { animation: none !important; } }
 
 /* 빈 채팅 책상의 숨은 에이전트 대화 표시: 탭 줄 자리(높이 40) 오른쪽에 같은 모양으로 */
@@ -114,8 +114,6 @@
 
 /* 두 목록의 첫 줄 아이콘(채팅: 바로 가기, 에이전트: 새 대화)은 같은 크기·같은 색 */
 .solo-actions .solo-new .room-icon { color: var(--muted); }
-/* 바닥 연결 카드: 연결 전 아이콘 칸도 연결된 타일과 같은 높이(카드 높이가 바뀌지 않게) */
-.side-foot .side-foot-icon { width: 32px; height: 32px; }
 /* 제목 자간: 에이전트 목록 제목은 단추라 브라우저 기본(normal)으로 돌아가서, 채팅 목록 제목(-.01em)과 같게 물려받아요 */
 .list-head .solo-list-title { letter-spacing: inherit; }
 

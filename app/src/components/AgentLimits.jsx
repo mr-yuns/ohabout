@@ -15,7 +15,7 @@ import { barPercent, cleanLimits, limitLevel, limitName, limitState, limitStateK
 const REFRESH_MS = 60e3; // 보이는 동안 받아 둔 값을 새로 받는 간격(메인의 받아 둔 값 TTL 과 같음)
 const CHECKING_MS = 15e3; // 아직 "확인 중"인 플랫폼이 있으면 이 시간 뒤에 한 번 더 받아요
 
-let last = null; // 목록을 다시 그릴 때 빈 모양이 잠깐 비치지 않게 모듈에 남겨 둠(AgentFoot 과 같은 방식)
+let last = null; // 목록을 다시 그릴 때 빈 모양이 잠깐 비치지 않게 모듈에 남겨 둠
 const subs = new Set(); // 그려진 한도 줄들(목록 당기기가 새로 받은 값을 함께 받음)
 const LEVEL_CLASS = { ok: '', warn: ' warn', full: ' danger' };
 const load = (keep, force = false) => Promise.resolve(window.room.aiLimitsAll?.(force)).then((v) => { last = cleanLimits(v); keep(last); return last; }).catch(() => last);

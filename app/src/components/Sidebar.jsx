@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, Select } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
-import AgentFoot from './AgentFoot.jsx';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
 import RoomMenu from './RoomMenu.jsx';
@@ -175,7 +174,7 @@ function AgentWaitRow({ item, onOpen }) {
  * 묶음 순서는 키보드 이동(lib/roomNav.js sidebarOrder)과 같아요.
  */
 export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRefreshRooms = null, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
-  chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
+  chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, quick = null }) {
   const { t } = useT();
   const [showArchived, setShowArchived] = useState(false);
@@ -419,7 +418,6 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
           <Icon.PersonAdd size={16} /><span>{t('nav.viewRequests')}</span><span className="badge accent">{keyAsks}</span>
         </button>
       )}
-      <AgentFoot onOpen={onAgentSettings} />
       {resize /* 오른쪽 경계: 끌어서 칸 너비를 바꿈(App 이 에이전트 목록과 같은 너비로 맞춤) */}
     </aside>
   );

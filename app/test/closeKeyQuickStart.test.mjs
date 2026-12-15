@@ -172,19 +172,13 @@ test('빈 새 대화: 첫 요청 전에는 머리 줄의 폴더를 눌러 바꾸
   assert.match(read('src/home.css'), /^button\.solo-folder-in \{ height: var\(--h-chip\); padding: 0 var\(--sp-1\);/m);
 });
 
-// ---------- 두 목록의 같은 에이전트 연결 카드
+// ---------- 목록 맨 아래 에이전트 연결 카드는 없앰(연결 상태는 설정 › 에이전트 연결 한 곳, 2026-12 점검 Mac 홈 002)
 
-test('에이전트 연결 카드: 대화 목록과 에이전트 목록이 같은 부품(AgentFoot.jsx)을 씀', () => {
-  const foot = read('src/components/AgentFoot.jsx');
-  assert.match(foot, /^export default function AgentFoot\(\{ onOpen \}\)/m);
-  assert.match(foot, /LOCAL_AGENTS\.filter\(\(a\) => check\[a\.id\]\?\.connected\)/);
-  for (const src of [side, home]) assert.match(src, /^import AgentFoot from '\.\/AgentFoot\.jsx';$/m);
-  assert.doesNotMatch(side, /function AgentFoot/);
-  assert.match(side, /<AgentFoot onOpen=\{onAgentSettings\} \/>/);
-  assert.match(home, /<AgentFoot onOpen=\{onSettings\} \/>/);
-  // 예전 '에이전트 연결' 줄은 없앰(같은 일을 카드가 함). 대화 수 줄은 카드 위에 그대로
+test('대화 목록·에이전트 목록 맨 아래에 에이전트 연결 카드가 없어요', () => {
+  for (const src of [side, home]) assert.doesNotMatch(src, /AgentFoot|side-foot/);
   assert.doesNotMatch(home, /solo-agent-connect/);
-  assert.ok(home.indexOf('className="solo-list-foot"') < home.indexOf('<AgentFoot onOpen={onSettings} />'));
+  assert.doesNotMatch(read('src/App.jsx'), /onAgentSettings/);
+  assert.doesNotMatch(read('src/shell.css'), /\.side-foot/);
 });
 
 test('빈 새 대화의 폴더 바꾸기: 쓰던 글·선택한 메시지·붙인 이름은 새 대화로, 붙인 파일·예약 작업이 있으면 막고 까닭, 두 번 누름·닫힌 화면은 무시', () => {

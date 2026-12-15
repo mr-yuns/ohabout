@@ -45,7 +45,6 @@ import AgentIcon from './AgentIcon.jsx';
 import AgentImport from './AgentImport.jsx';
 import { startStillCurrent } from '../lib/workspace.js';
 import '../workspace-layout.css';
-import AgentFoot from './AgentFoot.jsx';
 import AgentLimits, { refreshAgentLimits } from './AgentLimits.jsx';
 import ListFind from './ListFind.jsx';
 import ListHead from './ListHead.jsx';
@@ -725,8 +724,6 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
           : <span className="grow" />}
         <AgentLimits />
       </div>
-      {/* 목록 맨 아래의 에이전트 연결 카드: 대화 화면의 목록과 같은 부품(AgentFoot.jsx)·같은 자리·같은 동작(설정 › 에이전트 연결 열기) */}
-      {!noAgents && <AgentFoot onOpen={onSettings} />}
       {resize}
     </aside>
   );

@@ -1,13 +1,7 @@
 // agent (en).
 export default {
   foot: {
-    ariaOn: (p, h) => `${h.plural(p.n, { one: '# agent connected', other: '# agents connected' })}, open agent connections`,
-    ariaOpen: 'Open agent connections',
     connect: 'Connect agents',
-    connected: (p, h) => h.plural(p.n, { one: '# agent connected', other: '# agents connected' }),
-    none: 'No agents connected',
-    runsHere: 'Runs on this Mac',
-    pressToConnect: 'Select to connect an agent',
   },
   files: {
     notImage: "That isn't an image.",

@@ -1,13 +1,7 @@
 // agent (ko).
 export default {
   foot: {
-    ariaOn: '에이전트 {n}개 연결됨, 에이전트 연결 열기',
-    ariaOpen: '에이전트 연결 열기',
     connect: '에이전트 연결',
-    connected: '에이전트 {n}개 연결됨',
-    none: '연결한 에이전트가 없어요',
-    runsHere: '이 Mac에서 실행해요',
-    pressToConnect: '눌러서 에이전트를 연결해요',
   },
   files: {
     notImage: '이미지가 아니에요.',

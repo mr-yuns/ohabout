@@ -41,8 +41,6 @@
 .sidebar .c-labn { color: var(--sub); font-variant-numeric: tabular-nums; margin-left: 4px; }
 .sidebar .c-archb { width: 100%; text-align: left; margin-top: 8px; border-radius: var(--r-chip); padding-top: 4px; } /* 위 간격은 상자 밖(여백)으로: 글자가 줄 가운데 */
 
-/* 맨 아래 에이전트 연결 카드 */
-.sidebar .side-foot { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-ctl); }
 
 /* ---------- 탭 줄 · 머리 ---------- */
 .chat-tabs .desk-tab-group button[role="tab"] { font-size: var(--fs-ui); }
@@ -121,9 +119,7 @@
 .from-thread:hover { color: var(--ink); }
 .msg.mine > .from-thread { align-self: flex-end; margin-right: 8px; }
 
-/* 에이전트 연결 카드의 초록 점(연결한 에이전트가 있을 때)·막대 내 아바타의 접속 점(시안 c-live·rb-me .pres) */
-.side-foot { position: relative; }
-.side-foot-live { position: absolute; right: 10px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+/* 막대 내 아바타의 접속 점(시안 rb-me .pres) */
 .rail-me .presence { border-color: var(--surface); }
 
 /* 정보 칸 진행 단계의 작업 흐름 상태 한 줄(U-030): 켜고 끄기는 채널 설정 한 곳 */

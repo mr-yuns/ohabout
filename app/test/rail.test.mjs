@@ -142,8 +142,7 @@ test('둘째 칸(홈·채널·다이렉트 메시지·알림): 머리는 목록 
   // 바로 가기(내 차례·스레드·북마크)는 홈에 두지 않아요. 북마크는 알림 목록에서 빠지고 ⌘K '북마크'로(U-016)
   assert.doesNotMatch(side, /side-jumps/);
   assert.doesNotMatch(read('src/components/AlertsList.jsx'), /<span className="room-title">북마크<\/span>/);
-  assert.match(side, /<AgentFoot onOpen=\{onAgentSettings\} \/>/);
-  assert.match(read('src/App.jsx'), /onAgentSettings=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'ai' \}\)\}/);
+  assert.doesNotMatch(side, /AgentFoot/, '목록 맨 아래 연결 카드 없음(설정 › 에이전트 연결 한 곳)');
   assert.doesNotMatch(side, /className="room-row side-new"/);
   assert.match(side, /<GroupRows kind=\{groupKind\} groups=\{shownGroups\}/);
   assert.ok(!side.includes('GroupChips') && !side.includes('chat-chip'));
