@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ko } from './support/dict.mjs';
+import { ko, en } from './support/dict.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -81,4 +81,12 @@ test('로그인한 기기 화면: 화면 제목과 같은 말의 묶음 제목�
   assert.equal(ko('mobile.me.devices'), ko('account.devices.title'), '두 말이 같아서 묶음 제목을 뺐어요');
   assert.match(dev, /<Section footer=\{t\('mobile\.me\.devEndedFooter'\)\}>/);
   assert.doesNotMatch(dev, /<Section title=\{t\('account\.devices\.title'\)\}/);
+});
+
+test('입장 인사·매크로 설명은 자연스러운 두 문장(" / 매크로" 처럼 빗금이 낱말 사이에 떠 있지 않음)', () => {
+  const intro = ko('room.bot.intro');
+  assert.equal(intro, '채널 도우미가 들어온 사람을 반기고 나간 사람을 알려요. /로 부르는 매크로에도 답해요.');
+  assert.doesNotMatch(intro, /, \/ /);
+  assert.doesNotMatch(en('room.bot.intro'), /answers \/ macros/);
+  assert.match(en('room.bot.intro'), /macros you call with \/\.$/);
 });

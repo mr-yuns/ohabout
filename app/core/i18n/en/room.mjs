@@ -317,7 +317,7 @@ export default {
   // Channel settings › Channel bot (one per channel, app/src/lib/roomMacros.js · server/src/roomBot.js). Macro names, descriptions and messages are locked so only channel members can read them.
   bot: {
     title: 'Welcome message and macros',
-    intro: 'The channel helper welcomes people who join, lets everyone know when someone leaves, and answers / macros.',
+    intro: 'The channel helper welcomes people who join and lets everyone know when someone leaves. It also answers macros you call with /.',
     on: 'Use welcome message and macros',
     managersOnly: 'Only the person who created the channel or an admin can change the welcome message and macros.',
     name: 'Bot name',
