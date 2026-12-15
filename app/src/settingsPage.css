@@ -360,3 +360,10 @@
 .set-body .user-group > .user-list.set-card + .hint { margin-top: 8px; }
 /* 관리 목록 묶음 제목(가입 신청·사용 중·회사 목록 …)도 h3 묶음 제목처럼 앞 카드와 본문 간격(24px)만 띄워요(앞 카드와 34~48px 로 들쭉날쭉했음) */
 .page.settings .set-body > .user-group > .mini-label:first-child { margin-top: 0; }
+
+/* ---------- round 5(흰 위에 흰 전체 점검) ---------- */
+/* 화면 탭: 왼쪽 세로 칸(.set-look-c) 안 묶음 제목도 다른 탭처럼 카드와 8px(24px 간격에서 당김: 채널·창 제목만 카드와 멀었음) */
+.page.settings .set-look-c > h3 { margin-bottom: -16px; }
+/* 봇 › 사용 기록: 제목 줄 오른쪽 기간 고르기(Seg)가 제목 줄을 키우지 않게 글줄 높이 안에 두고, 아래 설명은 12px(제목과 설명 사이가 36px 로 벌었음) */
+.page.settings .set-body h3 > .set-h3-right { display: inline-flex; align-items: center; height: 1lh; }
+.page.settings .set-body > h3:has(> .set-h3-right) { margin-bottom: -12px; }
