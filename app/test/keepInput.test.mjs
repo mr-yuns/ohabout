@@ -61,7 +61,7 @@ test('내 AI 로그인 단추가 실패하면 알림, 일하는 중에는 이어
   assert.match(panel, /<AiLoginButton ai=\{ai\} onChecked=\{recheck\} onError=\{\(m\) => onToast\?\.\(m, null, 'error'\)\} \/>/);
   // ⋯ 메뉴는 꼭 필요한 것만: 외부 앱·터미널에서 이어 가기와 주간 정리 초안은 뺐습니다.
   assert.doesNotMatch(panel, /resumeIn\(|aiWeekly\(/);
-  assert.match(read('src/components/AiSetup.jsx'), /onLoginError=\{\(m\) => onToast\(m, null, 'error'\)\}/);
+  assert.match(read('src/components/BotChip.jsx'), /onLoginError=\{\(m\) => onToast\(m, null, 'error'\)\}/);
   assert.match(read('src/dialogs/Settings.jsx'), /<AiLoginButton ai=\{agent\.id\} label="로그인" onChecked=\{onReload\} onError=\{setProblem\} \/>/);
 });
 

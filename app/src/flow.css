@@ -308,10 +308,9 @@
 .flow-start { display: flex; flex-direction: column; gap: 16px; }
 .flow-start .field-head.mode-head { padding-right: 0; }
 .flow-start-ai { display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
-.flow-start-ai .ai-switch-note { padding: 4px 8px; color: var(--sub); font-size: var(--fs-meta); }
-.flow-start-meter .ai-meter { padding: 0; min-height: 0; flex-wrap: wrap; row-gap: 6px; }
-.flow-start-meter .ai-meter .picker { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
-.flow-start-meter .ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line-strong); }
+.flow-start-meter.ai-meter { padding: 0; min-height: 0; flex-wrap: wrap; row-gap: 6px; }
+.flow-start-meter.ai-meter .picker { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+.flow-start-meter.ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line-strong); }
 .flow-start-meter .ai-limits { flex-wrap: wrap; row-gap: 2px; }
 
 /* 자료 읽기 상태(채널 정보의 링크 아래): "AI가 읽은 자료 N/M", 펼치면 자료마다 상태 칩·까닭·고칠 단추 */

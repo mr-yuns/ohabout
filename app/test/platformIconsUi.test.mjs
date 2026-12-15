@@ -1,5 +1,5 @@
 // 플랫폼을 고르거나 지금 플랫폼을 보이는 곳은 플랫폼 아이콘을 함께 보여요(내 봇 칩 메뉴와 같은 AgentIcon):
-// 작업 공간 머리줄 플랫폼 칩, 설정 › 에이전트 연결의 기본 플랫폼·작업 공간 기본 플랫폼, 채널 정보의 봇 플랫폼, 작업 공간 전환 구분 줄.
+// 입력칸의 플랫폼 칩·칸, 설정 › 에이전트 연결의 기본 플랫폼·작업 공간 기본 플랫폼, 채널 정보의 봇 플랫폼, 작업 공간 전환 구분 줄.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,18 +20,19 @@ async function load(rel, name) {
 globalThis.window = globalThis.window || { room: {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
 const CLAUDE_FILL = 'fill="#D97757"'; // AgentIcon 의 Claude 모양
 
-test('work area platform chip shows the platform icon (button and read-only chip)', async () => {
-  const { PlatformChip } = await load('../src/components/WorkspacePlatform.jsx', 'chip');
-  const chip = renderToStaticMarkup(React.createElement(PlatformChip, { ws: { has: true, platform: 'claude' }, roomId: 3, onToast() {} }));
-  assert.match(chip, /class="ws-chip ws-chip-platform ws-chip-pick"/);
+test('composer platform chip shows the platform icon; the work area lists platforms with icons', async () => {
+  const { AiMeter } = await load('../src/components/AiChat.jsx', 'chip');
+  const chip = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', scope: { roomId: 3 }, onToast() {} }));
+  assert.match(chip, /class="picker ai-chip"/);
   assert.ok(chip.includes('class="agent-icon"') && chip.includes(CLAUDE_FILL), chip);
-  const codex = renderToStaticMarkup(React.createElement(PlatformChip, { ws: { has: true, platform: 'codex' }, roomId: 3, onToast() {} }));
+  const codex = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'codex', scope: { roomId: 3 }, onToast() {} }));
   assert.ok(codex.includes('class="agent-icon"') && !codex.includes(CLAUDE_FILL), '플랫폼마다 제 아이콘');
-  // 고를 수 없는 머리줄(보관된 방 등)의 읽기 전용 칩도 같은 아이콘
+  // 작업 공간 머리줄에는 플랫폼 칩이 없어요(입력칸 칩 하나, 2026-12-15)
   const { WorkspaceHead } = await load('../src/components/WorkspaceParts.jsx', 'head');
   const head = renderToStaticMarkup(React.createElement(WorkspaceHead, { ws: { has: true, folder: '/w/app', mode: 'direct', platform: 'claude', bytes: 10 } }));
-  const platformChip = head.slice(head.indexOf('ws-chip ws-chip-platform'));
-  assert.ok(platformChip.includes(CLAUDE_FILL), head);
+  assert.ok(!head.includes('ws-chip-platform') && !head.includes(CLAUDE_FILL), head);
+  // 칸의 왼쪽 줄은 아이콘과 함께(AiOptionsPanel.jsx)
+  assert.match(src('src/components/AiOptionsPanel.jsx'), /<MenuItem icon=\{<AgentIcon icon=\{agentIconOf\(it\.icon \|\| it\.id\)\}/);
 });
 
 test('PlatformIcon draws the catalog icon, and "none" draws the bot-off icon', async () => {
@@ -47,9 +48,9 @@ test('platform choices in settings and channel info carry icons; switch lines sh
   assert.doesNotMatch(settings, /workspacePlatformSame/); // 작업 공간은 기본 플랫폼을 따라요(따로 고르는 칸 없음)
   assert.match(settings, /onChange=\{setDefault\} options=\{aiChoices\} \/>/);
   const info = src('src/components/InfoPanel.jsx');
-  // 채널 봇 플랫폼 고르기는 내 봇 창(AiSetup.jsx)의 아이콘 줄 하나만(채널 정보에 겹친 고르기 없음)
+  // 채널 봇 플랫폼 고르기는 입력칸 내 봇 칩 칸(BotChip.jsx → AiOptionsPanel.jsx)의 아이콘 줄 하나만(채널 정보에 겹친 고르기 없음)
   assert.doesNotMatch(info, /function BotPlatformRow/);
-  assert.match(src('src/components/AiSetup.jsx'), /<MenuItem key=\{k\} icon=\{<AgentIcon icon=\{agentIconOf\(k\)\}/);
+  assert.match(src('src/components/BotChip.jsx'), /platform=\{platform\}/);
   const chat = src('src/components/AiChat.jsx');
   assert.match(chat, /\{e\.wsSwitch && <PlatformIcon id=\{e\.wsSwitch\.to\}/);
   assert.match(chat, /<dd className="ai-info-platform"><PlatformIcon id=\{ai\}/); // /status 칸의 플랫폼 줄

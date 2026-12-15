@@ -135,7 +135,7 @@ export function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onRev
 
 // 대화 머리 줄. 분할·나란히 놓인 칸의 미리보기(ChatPreview, preview)도 같은 부품을 써서, 칸을 눌러 실제 대화가 되어도 얼굴·제목·부제·도구 자리가 같아요.
 // preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
-export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = null, renderBotChip = null }) {
+export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = null }) {
   const { t } = useT();
   const { room, members, me } = snap;
   const thisRoomOf = thisRoom(room, '의', t); // hangul-ok: josa arg of the core helper
@@ -223,8 +223,6 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {spaceName && fit.spaceTag && <span className="space-tag">{spaceName}</span>}
       </div>
       <div className="room-tools no-drag">
-        {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·역할·폴더. 작업 공간 플랫폼·모델은 작업 공간 패널에서 따로 골라요. 좁으면 플랫폼 이름만, 가장 좁으면 아이콘만 */}
-        {renderBotChip && !preview && renderBotChip(fit.botName)}
         {/* 구성원 얼굴 묶음은 두지 않아요: 구성원은 옆 칸(▯) › 채널 정보에 있고, 수는 제목 아래 부제에 있어요(P2) */}
         {/* 서비스 봇 칩(r3 결정 D6): 이 채널의 서비스 봇을 보고·두고·빼는 단 하나의 자리(머리 ⋯ 에는 없음). 봇을 둘 수 있는 곳(서비스 봇을 켠 계정·참여한 방·보관 안 함)이면
             둔 봇이 없어도 보여요. 아이콘은 막대의 서비스 봇 단추와 같아요. 스레드·방 정보를 열어 머리가 좁아져도 남아요. svcCount: 둘 수 없으면 null */}
@@ -889,7 +887,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcOn && !room.archived ? svcRoom.bots.length : null} renderBotChip={renderBotChip ? (label) => renderBotChip(label, { onAskBot: botOn && canPost ? () => setBotAsk({ nonce: crypto.randomUUID() }) : null }) : null} />
+      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcOn && !room.archived ? svcRoom.bots.length : null} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}
@@ -984,7 +982,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             onCopy={copyPicked} onCancel={() => endPick()} />
         )}
         {/* 고르는 동안에는 입력칸을 숨기기만 합니다(쓰던 글·질문 설정이 그대로 남게). */}
-        {canPost && <div style={{ display: pick ? 'none' : 'contents' }}><Composer onToast={onToast} roomId={room.id} draftKey={draftKey} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} keyWaiting={snap.keyState === 'waiting'} queueOffline onSend={send} onUpEdit={upEdit} quoteReq={quoteReq} replyTo={replyTo} botAsk={botAsk} svcBots={svcRoom.bots} roomBot={roomBot.state} onReplyCancel={() => setReplyTo(null)} onNeedAi={onNeedAi} /></div>}
+        {canPost && <div style={{ display: pick ? 'none' : 'contents' }}><Composer onToast={onToast} roomId={room.id} draftKey={draftKey} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} keyWaiting={snap.keyState === 'waiting'} queueOffline onSend={send} onUpEdit={upEdit} quoteReq={quoteReq} replyTo={replyTo} botAsk={botAsk} svcBots={svcRoom.bots} roomBot={roomBot.state} onReplyCancel={() => setReplyTo(null)} onNeedAi={onNeedAi} botChip={renderBotChip ? renderBotChip() : null} /></div>}
         {room.dmUnavailable && <p className="hint" role="status">{t('chat.room.dmUnavailable')}</p>}
       </div>
     </main>

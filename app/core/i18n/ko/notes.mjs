@@ -452,7 +452,7 @@ export default {
       },
       joinToOpen: (p) => `${roomWord(p.room, '에')} 참여한 뒤 작업 공간을 열 수 있어요.`,
       handoffMembership: (p) => `${roomWord(p.room)} 참여 상태가 바뀌어 넘기지 않았어요.`,
-      botOff: (p) => `${thisRoom(p.room, '에서는')} 봇이 쉬고 있어요. 머리글의 내 봇에서 플랫폼을 선택해 주세요.`,
+      botOff: (p) => `${thisRoom(p.room, '에서는')} 봇이 쉬고 있어요. 입력칸의 내 봇에서 플랫폼을 선택해 주세요.`,
       agentOff: '작업 공간 플랫폼이 없어요. 설정에서 작업 공간 기본 플랫폼을 선택해 주세요.',
       adoptNoWs: '작업 공간을 연 뒤에 에이전트 작업을 가져올 수 있어요.',
       adoptBranch: '브랜치 작업 공간에서는 다른 폴더의 작업을 이어 갈 수 없어요. 작업 공간을 닫은 뒤 가져와 주세요.',

@@ -488,7 +488,7 @@ export default {
     scores: 'Scores',
     unitWords: (p, h) => h.plural(p.n, { one: ' word', other: ' words' }),
     unitPoints: (p, h) => h.plural(p.n, { one: ' pt', other: ' pts' }),
-    noBots: (p) => `Nobody in ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this place'} has a bot turned on. Turn on your bot from My bot in the header to referee.`,
+    noBots: (p) => `Nobody in ${p.kind === 'dm' ? 'this direct message' : p.kind === 'channel' ? 'this channel' : 'this place'} has a bot turned on. Turn on your bot from My bot in the message box to referee.`,
     refereeBot: 'Referee bot',
   },
   secretUi: {

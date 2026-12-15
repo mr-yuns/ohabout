@@ -17,8 +17,6 @@ export default {
   viewTerminal: 'View in terminal',
   archivedOff: (p) => `Not available in an archived ${p.room}`,
   alerts: 'Work area notices',
-  platformChecking: 'Checking platform status',
-  platformRefresh: 'Refresh platform status',
   ans: {
     kind: 'Answer to a question',
     pending: 'Awaiting review',

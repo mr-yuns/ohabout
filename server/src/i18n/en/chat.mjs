@@ -105,7 +105,6 @@ export default {
     botChip: 'My bot · {name}',
     botChipRest: 'Resting',
     botChipRestShort: 'Bot resting',
-    botChipChange: 'Change my bot platform, role and folder',
     viewSvc: (p, h) => `View ${h.plural(p.n, { one: '# service bot', other: '# service bots' })}`,
     svcN: (p, h) => `${h.plural(p.n, { one: '# service bot', other: '# service bots' })} in this ${p.dm ? 'direct message' : 'channel'}`,
     showNotice: 'Show notice',

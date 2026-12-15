@@ -303,7 +303,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
               {canEdit && !dm && <button className="quiet-row" onClick={() => onOpen('invite')}><Icon.PersonAdd size={16} />{t('room.members.invite')}</button>}
               {/* 채널에서 나: 내 역할(진행 단계 담당 판정). 다이렉트 메시지에는 진행 단계가 없어 두지 않아요 */}
               {me && !dm && <MyRoleRow room={room} me={me} onToast={onToast} />}
-              {/* 채널 봇의 플랫폼·모델·부르기(다른 사람이 내 봇 부르기·봇끼리 서로 부르기)는 머리글의 내 봇 창(AiSetup.jsx) 한곳에서 정해요 */}
+              {/* 채널 봇의 플랫폼·모델은 채널 입력칸의 내 봇 칩(BotChip.jsx) 한곳에서 정해요 */}
             </div>
           )}
         </section>

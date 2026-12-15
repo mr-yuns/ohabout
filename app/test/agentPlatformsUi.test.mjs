@@ -113,11 +113,11 @@ test('화면 연결: 새 작업 시작 화면·대화 화면·작업 공간·설
   assert.match(home, /<AgentIcon icon=\{agentIconOf\(row\.ai\)\}/);
   assert.match(home, /const ai = info\?\.ai \|\| row\?\.ai \|\| parseSolo\(skey\)\?\.ai \|\| '';/, 'Claude 를 기본으로 두지 않음');
   assert.match(home, /\.\.\.\(acp \? \{\} : \{ fork: \(\) => onSessionAct\('fork', \{ key: skey, ai \}\) \}\),/); // /fork 명령(앱 명령)은 플랫폼마다 있는 명령만
-  // 대화 화면: ACP 도 Claude·Codex 와 같은 자리에 모델·승인 방식·에이전트 모드 칩(AiMeter). 되감기는 없고, AI 명령 목록은 에이전트가 알린 것
+  // 대화 화면: ACP 도 Claude·Codex 와 같은 자리에 승인 방식 칩·플랫폼 칩(AiMeter). 되감기는 없고, AI 명령 목록은 에이전트가 알린 것
   const chat = src('src/components/AiChat.jsx');
   assert.match(chat, /const acp = isAcpPlatform\(ai\);/);
   assert.doesNotMatch(chat, /\{acp \? <>[\s\S]*?<\/> : <AiMeter /);
-  assert.match(chat, /<AiMeter key=\{`\$\{scopeKey\}:\$\{ai\}`\} inline ai=\{ai\}/);
+  assert.match(chat, /<AiMeter key=\{`\$\{scopeKey\}:\$\{ai\}`\} ai=\{ai\} busy=\{working\}/);
   assert.match(chat, /const modes = acp \? ACP_MODES : /);
   assert.match(chat, /rewinds=\{ready && api\.rewind && !acp && !streaming \? rewinds : null\}/);
   assert.match(chat, /if \(!ai \|\| \(!acp && itemsKey\.current === k\)\) return;/);

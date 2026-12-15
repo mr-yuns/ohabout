@@ -854,7 +854,7 @@ export class RemoteAi {
         const r = await d.wsSetPlatform(roomId, a.platform);
         return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
       }
-      // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트, Mac 내 봇 창의 모델 줄과 같은 칸). options 가 없으면 지금 값만 읽어요.
+      // 채팅방 봇의 모델·추론 강도(폰·Mac 채널 입력칸의 내 봇 칩이 여는 칸과 같은 칸). options 가 없으면 지금 값만 읽어요.
       // 폰은 모델·추론 강도 글자만 보낼 수 있고, 값이 맞는지·그 플랫폼이 이 Mac 에 연결됐는지는 Mac 이 다시 봐요(main.mjs roomBotOptions).
       case 'room.botOptions': {
         const roomId = roomArg(a.roomId);

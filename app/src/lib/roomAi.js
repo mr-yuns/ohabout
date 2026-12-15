@@ -1,5 +1,5 @@
 // 이 방의 내 역할·AI 저장과, 방을 처음 열 때 기본 AI로 맞출지 정하는 규칙.
-// 저장은 내 봇 선택 창(채널 머리글의 BotChip → AiSetup.jsx)·채널 정보의 봇 플랫폼 줄·기본 AI 맞추기가 모두 saveMine 하나를 씁니다.
+// 저장은 채널 입력칸의 내 봇 칩(BotChip.jsx)·기본 AI 맞추기가 모두 saveMine 하나를 씁니다.
 // 고를 수 있는 AI: Claude·Codex 와 ACP 에이전트(isChatPlatform, 실행은 orchestrator.runAi 가 나눔).
 import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 

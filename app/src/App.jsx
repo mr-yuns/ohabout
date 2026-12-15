@@ -609,8 +609,8 @@ export default function App() {
     else setWhatsNewDot(notesUnseen(NOTES, previous));
   }, [userId, config.windowRoomId]);
   const closeWhatsNew = () => { if (NOTES) remember('whatsNew', NOTES.id); setWhatsNew(false); setWhatsNewDot(false); };
-  const [aiSetup, setAiSetup] = useState(0); // 채널 머리글의 내 봇 칩에서 선택 창을 펼칩니다.
-  const [aiSetupClose, setAiSetupClose] = useState(0); // 내 봇 칩의 선택 창을 닫습니다(고른 뒤 원래 하려던 동작으로 넘어갈 때).
+  const [aiSetup, setAiSetup] = useState(0); // 채널 입력칸의 내 봇 칩에서 플랫폼 칸을 펼칩니다.
+  const [aiSetupClose, setAiSetupClose] = useState(0); // 내 봇 칩의 플랫폼 칸을 닫습니다(고른 뒤 원래 하려던 동작으로 넘어갈 때).
   // "내 AI 부터" 문지기(lib/aiFirst.js 의 createAiGate): 고른 뒤 이어 할 동작을 선택 창이 열려 있는 동안 쥐고 있습니다.
   // notify·openOverlay 는 그릴 때마다 새로 만들어지므로 지금 것을 aiGateDeps 로 부릅니다.
   const aiGateDeps = useRef(null);
@@ -2767,7 +2767,7 @@ export default function App() {
     pendingAction.current = { roomId: id, type, arg };
     openRoom(id);
   }
-  // 창 열기. 봇 플랫폼('join')은 창을 띄우지 않고 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼칩니다(내 역할은 채널 정보의 구성원 구역 'members').
+  // 창 열기. 봇 플랫폼('join')은 창을 띄우지 않고 채널 입력칸의 내 봇 칩(BotChip.jsx)이 플랫폼 칸을 펼칩니다(내 역할은 채널 정보의 구성원 구역 'members').
   function openOverlay(type) {
     // 채널 정보의 자료 읽기 상태에서 [연결 확인]: 설정의 AI 탭
     if (type === 'aiSettings') return setOverlay({ type: 'settings', tab: 'ai' });
@@ -2779,7 +2779,7 @@ export default function App() {
     if (type === 'flowStart' && snapRef.current?.me) return setOverlay({ type, roomId: snapRef.current.room.id });
     if (type === 'join') {
       if (!snapRef.current?.me) return;
-      setAiSetup(Date.now()); // 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼쳐요(작업 공간 패널을 열지 않음)
+      setAiSetup(Date.now()); // 채널 입력칸의 내 봇 칩(BotChip.jsx)이 플랫폼 칸을 펼쳐요(작업 공간 패널을 열지 않음)
       return;
     }
     setOverlay({ type });
@@ -3981,9 +3981,9 @@ export default function App() {
           onOpenSource={openQuoteSource} onFocusMessage={(id) => setFocus({ messageId: id, nonce: Date.now() })}
           progress={progress[roomId]} typingStore={typingStore} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}
-          // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
-          renderBotChip={snap.me ? (label, extra = {}) => (
-            <BotChip snap={snap} prefs={prefs} features={user.features} label={label}
+          // 입력칸의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
+          renderBotChip={snap.me ? () => (
+            <BotChip key={snap.room.id} snap={snap} prefs={prefs} features={user.features}
               busyReason={aiSwitchBlockOf({ activity: activity[snap.room.id], live: log.live, approvals: roomApprovals })}
               openNonce={aiSetup} closeNonce={aiSetupClose} onSetupClose={() => settleAiWait(true)}
               onMine={snap.room.archived ? undefined : async (mine) => {

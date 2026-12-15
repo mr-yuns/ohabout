@@ -171,12 +171,13 @@ test('라디오 묶음: Seg·MiniSeg 가 공통 처리를 쓰고, 직접 만든 
   // 고른 칸 바탕은 공용 SlideGroup 의 표시 하나가 미끄러짐(고른 칸이 없으면 표시가 숨음, 옛 data-none·::before 는 없음)
   assert.match(mini, /<SlideGroup className=\{`mini-seg fit \$\{className\}`\.trim\(\)\} role="radiogroup"/);
   assert.doesNotMatch(mini, /data-none|'--i'/);
-  // 새 작업 창은 없어졌어요(2026-12-15): 플랫폼은 시작 화면의 고르기 메뉴에서 하나만 고르는 항목(menuitemradio)으로, 터미널로 여는 에이전트는 그 아래 묶음으로 골라요.
+  // 새 작업 창은 없어졌어요(2026-12-15): 플랫폼은 입력칸 칩이 여는 칸의 왼쪽에서 하나만 고르는 항목(menuitemradio)으로, 터미널로 여는 에이전트는 그 아래 묶음으로 골라요.
   assert.doesNotMatch(home, /name="new-chat-agent"|<fieldset>/);
-  assert.match(home, /checked=\{r\.id === ai\} radio disabled=\{!r\.ok\}/);
-  assert.match(home, /<div className="menu-label">터미널로 열기<\/div>/);
+  assert.match(home, /on: r\.id === ai, disabled: !r\.ok,/);
+  assert.match(home, /group: '터미널로 열기'/);
   assert.ok(!/role="radiogroup"/.test(home));
-  const panel = src('src/components/AiOptionsPanel.jsx'); // 모델·추론 강도 창(입력칸·내 봇 창이 함께 씀)
+  const panel = src('src/components/AiOptionsPanel.jsx'); // 입력칸 칩의 칸(채널 봇·작업 공간·에이전트 탭이 함께 씀)
+  assert.match(panel, /checked=\{it\.on === undefined \? undefined : !!it\.on\} radio disabled=\{!!it\.disabled\}/);
   assert.match(panel, /<MiniSeg label=\{OPTION_LABEL\[key\]\} value=\{opts\[key\]\} onChange=\{\(v\) => change\(key, v\)\}/);
   assert.ok(!/role="radiogroup"/.test(chat) && !/role="radiogroup"/.test(panel));
   // 아바타 색·진행 방식 카드는 모양이 달라 같은 처리만 넣음

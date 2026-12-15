@@ -39,11 +39,12 @@ test('Home: 새 작업 창(모달)과 그 CSS 가 없고, 모든 입구가 newCh
 });
 
 test('시작 화면: pickAi 가 오면 플랫폼 고르기를 펼치고, 그 안에 터미널 묶음·[에이전트 연결]이 있음', () => {
-  assert.match(home, /if \(!pickAi \|\| !aiChip\) return;\n    setAiMenu\(aiChip\);\n    setAiMenuKeys\(true\);\n    onPickAiUsed\?\.\(\);/);
-  assert.match(home, /<button type="button" ref=\{setAiChip\} className="ai-start-chip"/);
+  // 플랫폼은 입력칸 칩이 여는 칸의 왼쪽 칸(AiChat.jsx AiMeter 의 platform): pickAi 번호표가 오면 칸을 펼쳐요
+  assert.match(home, /openNow: pickAi,\n\s*onOpened: onPickAiUsed,/);
+  assert.doesNotMatch(home, /setAiChip|setAiMenu/); // 폴더 칩(ai-start-chip)만 입력칸 위에 남아요
   assert.match(home, /pickAi=\{aiPick\?\.key === tab\.id \? aiPick\.n : 0\} onPickAiUsed=\{\(\) => setAiPick\(null\)\}/);
-  const menu = home.slice(home.indexOf('{aiMenu && <Menu anchor={aiMenu}'), home.indexOf('</Menu>', home.indexOf('{aiMenu && <Menu anchor={aiMenu}')));
-  assert.match(menu, /focusChecked=\{aiMenuKeys\}/);
-  assert.match(menu, /<div className="menu-label">터미널로 열기<\/div>/);
-  assert.match(menu, /onClick=\{\(\) => \{ setAiMenu\(null\); onSettings\(\); \}\}>에이전트 연결<\/MenuItem>/);
+  const menu = home.slice(home.indexOf('const platform = startPage ? {'), home.indexOf("} : { key: `solo:${skey}`"));
+  assert.match(menu, /group: '터미널로 열기'/);
+  assert.match(menu, /onClick=\{\(\) => \{ close\(\); onSettings\(\); \}\}>에이전트 연결<\/MenuItem>/);
+  assert.match(readKoSource(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8'), /if \(platform\?\.openNow && modelBtn\.current\) \{ openPanel\(modelBtn\.current\); platform\.onOpened\?\.\(\); \}/);
 });

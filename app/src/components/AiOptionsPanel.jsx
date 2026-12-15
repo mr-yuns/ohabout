@@ -1,15 +1,28 @@
 // 모델·추론 강도 칸(하나뿐): 모든 플랫폼(Claude·Codex·ACP 에이전트)이 같은 칸·같은 차례로 고를 것을 다 보여요(2026-12-15 소유자 결정).
 // 위에서 아래로: 모델 목록(✓·기본 설정) → 추론 강도 막대(낮음…최고, [기본값으로]. ACP 는 에이전트가 부르는 이름, 예: 생각 수준) →
 // 켜고 끄는 것(스위치: Claude 빠르게·생각 없이 답하기, Codex 빠르게 등) → 여러 값 가운데 고르는 것(나눔 단추: 추론 요약·답 길이·ACP 에이전트 설정).
-// 플랫폼이 지원하지 않는 것만 빠져요. 입력칸의 모델 칩과 채널 봇 메뉴의 모델 줄(AiChat.jsx AiMeter)이 이 칸을 열어요.
+// 플랫폼이 지원하지 않는 것만 빠져요. 입력칸 오른쪽 아래의 칩 하나(AiChat.jsx AiMeter: 채널·작업 공간·에이전트 탭)가 이 칸을 열어요.
+// 입력칸에서 열면 두 칸이에요(2026-12-15 소유자 결정): 왼쪽은 플랫폼 목록, 오른쪽은 고른 플랫폼의 모델·추론 강도·설정. 플랫폼을 골라도 칸은 닫히지 않아요.
 import React, { useMemo } from 'react';
-import { BusyButton, Menu, MenuItem, Toggle } from '../ui.jsx';
+import { BusyButton, Icon, Menu, MenuItem, Toggle } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
 import { effortAt, effortIndex, effortNowText, effortUnknown } from '../lib/effort.js';
 import { followLabel, isAcpPlatform } from '../../electron/agentPlatforms.mjs';
 import { optionChoices, sortModels } from '../../electron/aiOptions.mjs';
+import AgentIcon from './AgentIcon.jsx';
+import { agentIconOf } from '../lib/agentCatalog.js';
+
+// 플랫폼을 고르면 칩이 새로 그려질 수 있어요(작업 공간·새 작업 탭이 그 플랫폼으로 바뀜). 새로 그려진 같은 자리의 칩이 칸을 이어서 열게 잠깐 적어 둬요.
+let reopen = { key: '', at: 0 };
+export const keepPanelOpen = (key) => { reopen = { key, at: Date.now() }; };
+export const reopenPending = (key) => !!key && reopen.key === key && Date.now() - reopen.at < 5000;
+export function takePanelOpen(key) {
+  const hit = !!key && reopen.key === key && Date.now() - reopen.at < 5000;
+  if (hit) reopen = { key: '', at: 0 };
+  return hit;
+}
 
 // 세부 설정 항목 이름(고를 값이 기본값뿐인 항목은 보이지 않습니다)
 export const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking', 'summary', 'verbosity']);
@@ -65,22 +78,25 @@ export function EffortBar({ steps, value, modelDefault, onChange, label = OPTION
 
 /**
  * @param {object} p
- * @param {Element} p.anchor 연 단추 @param {boolean} p.beside 메뉴 안의 줄에서 열면 그 줄 옆에(아니면 위로)
- * @param {string} p.ai 플랫폼 @param {object} p.info ai:info 결과(models·settings·state·probe·planMode) @param {object} p.opts 지금 값
+ * @param {Element} p.anchor 연 단추
+ * @param {string} p.ai 플랫폼(채널 봇을 쓰지 않으면 '') @param {object} p.info ai:info 결과(models·settings·state·probe·planMode) @param {object} p.opts 지금 값
  * @param {(key: string|object, value?: any, delay?: number) => void} p.change 값 바꾸기(AiMeter 의 change) @param {(id: string, value: string) => void} p.setConfig ACP 설정 바꾸기
- * @param {string} p.agentName 플랫폼 이름("○○ 기본값 따르기") @param {boolean} p.preparing ACP 목록 받는 중 @param {() => void} p.onPrepare ACP 목록 받기
- * @param {boolean} p.withModes 승인 방식 쪽 값(Codex 계획 모드 스위치, ACP 의 모드 종류 설정)도 이 칸에서 고름. 입력칸에 따로 칩이 있으면 false.
+ * @param {string} p.agentName 플랫폼 이름("기본 설정") @param {boolean} p.preparing ACP 목록 받는 중 @param {() => void} p.onPrepare ACP 목록 받기
+ * @param {boolean} p.withModes 승인 방식 쪽 값(Codex 계획 모드 스위치, ACP 의 모드 종류 설정)도 이 칸에서 고름(채널 봇은 승인 방식이 없어 false)
+ * @param {object} [p.platforms] 왼쪽 칸 { head, headExtra, items: [{ id, icon, label, note, on, disabled, title, divider, group }], onPick, footer, recheck, checking, off, offText }
  */
-export default function AiOptionsPanel({ anchor, beside = false, ai, info, opts, change, setConfig, agentName, preparing = false, onPrepare, withModes = false, onClose }) {
+export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConfig, agentName, preparing = false, onPrepare, withModes = false, platforms = null, onClose }) {
   const { t } = useT();
   const acp = isAcpPlatform(ai);
   const allModels = info?.models || [];
   // ACP 는 에이전트가 준 차례 그대로(에이전트가 정한 우선순위), Claude·Codex 는 계열끼리 모으고 새 버전이 위
   const models = useMemo(() => (acp ? allModels : sortModels(allModels.filter((m) => m.id !== 'default'))), [allModels, acp]);
-  const choices = acp ? {} : optionChoices(ai, allModels, opts.model);
-  const effort = effortOf(ai, info, opts);
+  const choices = acp || !ai ? {} : optionChoices(ai, allModels, opts.model);
+  const effort = ai ? effortOf(ai, info, opts) : { steps: [] };
   const settings = acp ? (info?.settings || []).filter((s) => s !== effort.thought && (withModes || s.category !== 'mode')) : [];
   const setEffort = (v, drag) => (effort.thought ? setConfig(effort.thought.id, v) : change('effort', v, drag ? 150 : 0));
+  // 모델을 고르면 칸 하나짜리는 닫고, 두 칸은 그대로 둬요(아래 설정을 이어 고를 수 있게).
+  const pickModel = (id) => { change('model', id); if (!platforms) onClose(); };
   // ACP 에이전트 설정 하나: 고를 것이 적으면 나눔 단추, 많으면 목록
   const cfgRow = (s) => (
     <div key={s.id} className="ai-opt-row">
@@ -95,12 +111,12 @@ export default function AiOptionsPanel({ anchor, beside = false, ai, info, opts,
         )}
     </div>
   );
-  return (
-    <Menu anchor={anchor} {...(beside ? { side: 'right', beside: true } : { up: true })} onClose={onClose} width={280} reflow={`${opts.model}|${Object.keys(choices).join()}|${settings.length}`}>
+  const body = !info ? <p className="hint ai-opt-wait" role="status">{t('ai.chat.modelCheckingShort')}</p> : (
+    <>
       <div className="mode-head"><span className="menu-label">{t('ai.chat.model')}</span></div>
       <div className="menu-scroll ai-opt-models">
-        <MenuItem checked={!opts.model} onClick={() => { change('model', ''); onClose(); }}>{followLabel(agentName)}<span className="mi-sub">{t('ai.chat.defaultModel')}</span></MenuItem>
-        {models.map((m) => <MenuItem key={m.id} checked={opts.model === m.id} title={acp && m.description ? m.description : undefined} onClick={() => { change('model', m.id); onClose(); }}>{m.name}</MenuItem>)}
+        <MenuItem checked={!opts.model} onClick={() => pickModel('')}>{followLabel(agentName)}<span className="mi-sub">{t('ai.chat.defaultModel')}</span></MenuItem>
+        {models.map((m) => <MenuItem key={m.id} checked={opts.model === m.id} title={acp && m.description ? m.description : undefined} onClick={() => pickModel(m.id)}>{m.name}</MenuItem>)}
       </div>
       {effort.steps.length > 0 && <EffortBar steps={effort.steps} value={effort.value} modelDefault={effort.modelDefault} label={effort.label} onChange={setEffort} />}
       {Object.entries(choices).map(([key, list]) => {
@@ -144,6 +160,36 @@ export default function AiOptionsPanel({ anchor, beside = false, ai, info, opts,
       ) : info?.state === 'saved' ? (
         <p className="hint ai-acp-note">{t('ai.chat.acpSaved', { name: agentName })}</p>
       ) : null)}
+    </>
+  );
+  const reflow = `${ai}|${info ? 1 : 0}|${opts.model}|${Object.keys(choices).join()}|${settings.length}`;
+  if (!platforms) return <Menu anchor={anchor} up onClose={onClose} width={280} reflow={reflow}>{body}</Menu>;
+  return (
+    <Menu anchor={anchor} up align="right" onClose={onClose} width={560} className="ai-opt-two" label={t('ai.chat.platformPanel')} reflow={`${reflow}|${platforms.items.length}|${platforms.off ? 1 : 0}`}>
+      <div className="ai-opt-plats">
+        <div className="mode-head">
+          <span className="menu-label">{platforms.head}</span>{platforms.headExtra}
+          {platforms.recheck && (
+            <button type="button" className="mode-refresh" onClick={platforms.recheck} disabled={platforms.checking} aria-busy={platforms.checking || undefined} aria-label={platforms.checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>
+              {platforms.checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}
+            </button>
+          )}
+        </div>
+        {platforms.items.map((it) => (
+          <React.Fragment key={it.id}>
+            {it.divider && <div className="menu-sep" role="separator" />}
+            {it.group && <div className="menu-label ai-opt-group">{it.group}</div>}
+            <MenuItem icon={<AgentIcon icon={agentIconOf(it.icon || it.id)} label={it.label} size={15} muted={!!it.disabled} />} checked={it.on === undefined ? undefined : !!it.on} radio disabled={!!it.disabled} title={it.title}
+              onClick={() => platforms.onPick(it.id)}>
+              <span className="mode-name">{it.label}</span>{it.note && <span className="mode-desc">{it.note}</span>}
+            </MenuItem>
+          </React.Fragment>
+        ))}
+        {platforms.footer}
+      </div>
+      <div className="ai-opt-main">
+        {platforms.off ? <p className="hint ai-opt-off">{platforms.offText}</p> : body}
+      </div>
     </Menu>
   );
 }

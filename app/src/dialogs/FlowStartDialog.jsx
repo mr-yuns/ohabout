@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BusyButton, Icon, Modal } from '../ui.jsx';
-import { useFolderPick } from '../components/AiSetup.jsx';
+import { useFolderPick } from '../components/FolderPick.jsx';
 import { AiMeter } from '../components/AiChat.jsx';
 import AgentIcon from '../components/AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
@@ -101,8 +101,8 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
         {ai && (
           <div className="field" role="group" aria-label={t('flow.startDialog.modelMode')}>
             <label>{t('flow.startDialog.modelMode')}</label>
-            <div className="flow-start-meter">
-              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} onToast={onToast} />
+            <div className="flow-start-meter ai-meter">
+              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} limitsLine onToast={onToast} />
             </div>
           </div>
         )}

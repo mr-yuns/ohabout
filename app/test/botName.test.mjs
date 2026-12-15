@@ -92,8 +92,8 @@ test('대화 목록 미리보기·답장 머리: 봇 글은 서버가 실은 별
   // 답장·[봇에게 묻기]의 "○○에게 답장"도 봇 글이면 봇 이름(실제 확인에서 "김나래에게 답장"으로 보였음)
   assert.equal((room.match(/authorName: authorLabelOf\(m, members\.find\(\(x\) => x\.userId === m\.authorId\), tNow\)/g) || []).length, 2);
   // 대화 정보의 대화별 설정은 내 구성원 줄의 botOthers 를 봐요(대화 응답의 me 만 보면 바꾼 뒤 바로 보이지 않았음)
-  // 다른 사람이 내 봇 부르기는 내 구성원 줄(botOthers)로 정해요: 머리글 내 봇 창이 내 구성원 줄을 찾아 넘겨요(채널 정보에서 옮김, 2026-12-13)
-  assert.match(readFileSync(new URL('../src/components/AiSetup.jsx', import.meta.url), 'utf8'), /mine=\{\(snap\.members \|\| \[\]\)\.find\(\(m\) => m\.userId === me\.userId\)\}/);
+  // 다른 사람이 내 봇 부르기는 늘 켜져 있어 고르는 곳이 없어요(2026-12-15): 입력칸 내 봇 칩은 그 값을 넘기지 않아요
+  assert.doesNotMatch(readFileSync(new URL('../src/components/BotChip.jsx', import.meta.url), 'utf8'), /botOthers|mine=\{/);
 });
 
 test('알림 주어: 봇이면 봇 이름(별칭)에 조사, 사람이면 "○○ 님이"(fromBot 이 없는 옛 서버는 "님의 봇"으로 끝나는지로)', async () => {

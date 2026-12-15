@@ -144,7 +144,7 @@ export default {
   count: '{a} / {b}자',
   send: '보내기',
   uploading: '파일을 올리고 있어요.',
-  sendTip: '보내기 (Enter)',
+  sendTip: 'Enter 보내기 · Shift+Enter 줄바꿈',
   dropAsk: '이 보내지 못한 글을 목록에서 뺄까요?\n되돌릴 수 없어요.',
   askEarly: '그래도 질문을 보낼까요?\n{names} 님이 들어오기 전 메시지도 보여요.',
   menuAttach: '파일 첨부',

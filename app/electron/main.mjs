@@ -1498,7 +1498,7 @@ const remoteAi = new RemoteAi({
     wsHandoffPost: async (roomId, logId, text) => { needUser(); const r = await orchestrator.postHandoffResult(roomNo(roomId), uuid(logId, 'entryNo'), cleanText(text, 20000, 'postBody')); return { posted: Number.isSafeInteger(r?.posted) ? r.posted : null, ...(r?.noCard ? { noCard: true } : {}) }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 머리줄 고르기와 같은 길
     wsSetPlatform: async (roomId, platform) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.wsSetPlatform(id, platform); orchestrator.reportStatus(id); return { changed: !!r?.changed, count: r?.count || 0 }; },
-    // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트): Mac 의 내 봇 창(AiMeter modelOnly, ai:setOptions { roomId, use: 'bot' })과 같은 칸(botOptions)·같은 맞추기.
+    // 채팅방 봇의 모델·추론 강도(폰 채널 입력칸의 내 봇 시트): Mac 채널 입력칸의 내 봇 칩(AiMeter modelOnly, ai:setOptions { roomId, use: 'bot' })과 같은 칸(botOptions)·같은 맞추기.
     // 폰은 모델·추론 강도만 바꿔요. 승인 방식 같은 다른 값은 이 방에 따로 둔 값 그대로라(없으면 기본값) 폰에서 보호를 낮출 수 없어요.
     roomBotOptions: async (roomId, rawAi, patch) => {
       needUser();

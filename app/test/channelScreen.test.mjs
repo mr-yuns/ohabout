@@ -72,7 +72,7 @@ test('U-029: 머리의 ☆·🔕 는 표시만, 🔖·↗ 단추 없음(새 창�
   assert.match(src('chatFidelity.css'), /\.room-nrow \.head-meta \{ cursor: default; \}/);
   const { headerFit } = await import('../src/lib/layout.js');
   assert.equal(headerFit(650).stageLabel, false);
-  assert.equal(headerFit(650).botName, 'full', "'내 봇'을 남겨요");
+  assert.equal(headerFit(650).search, true);
 });
 
 test('U-030 + r3: 머리에 얼굴 묶음 없음(구성원은 옆 칸, 수는 부제), 정보 칸 작업 흐름은 상태 한 줄 + 채널 설정 링크', () => {

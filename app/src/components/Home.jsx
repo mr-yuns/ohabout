@@ -901,17 +901,6 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   // 작업 폴더 바꾸기: 아직 아무것도 보내지 않은 새 대화에서만(에이전트의 세션은 처음 보낼 때 그 폴더에서 만들어짐). 고르면 같은 탭 자리에서
   // 그 폴더의 새 대화로 바뀝니다(/clear 와 같게 모델은 이어 받음). 첫 요청을 보낸 뒤에는 폴더 표시의 말풍선이 바꿀 수 없다고 알려요.
   const [folderMenu, setFolderMenu] = useState(null);
-  const [aiMenu, setAiMenu] = useState(null); // 시작 화면의 플랫폼 칩 아래 고르기 목록(연결한 대화 에이전트, 고르면 같은 폴더에서 그 플랫폼으로 바꿈)
-  // [새 작업]이 '전체'에서(또는 ⌄ 로) 연 새 작업: 시작 화면의 플랫폼 고르기를 바로 펼쳐요(pickAi 가 바뀔 때마다 한 번, 지금 플랫폼에 포커스).
-  // 칩은 기록을 읽은 뒤에 그려지므로 칩 요소가 생길 때까지 기다려요.
-  const [aiChip, setAiChip] = useState(null);
-  const [aiMenuKeys, setAiMenuKeys] = useState(false);
-  useEffect(() => {
-    if (!pickAi || !aiChip) return;
-    setAiMenu(aiChip);
-    setAiMenuKeys(true);
-    onPickAiUsed?.();
-  }, [pickAi, aiChip]); // eslint-disable-line react-hooks/exhaustive-deps
   const [moving, setMoving] = useState(false); // 폴더를 바꾸는 중(두 번 눌러 빈 대화가 남지 않게)
   const movingRef = useRef(false);
   const mounted = useRef(true);
@@ -995,13 +984,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   const lastRow = recentRows.find((r) => !sessionFolder || r.cwd === sessionFolder) || recentRows[0] || null;
   const startPart = startPage ? (
     <div className="ai-start-more">
-      <div className="ai-start-chips" role="group" aria-label={t('solo.ui.taskSettings')}>
-        {/* 플랫폼 칩: 창을 띄우지 않고 칩 아래에 연결한 에이전트를 펼쳐요. 고르면 이 시작 화면이 그 플랫폼으로 바뀌고 모델·추론 칩도 따라 바뀌어요(2026-12-14 소유자 결정).
-            새 작업 창은 없어요: 목록 거르기가 '전체'일 때 [새 작업]을 누르면 칩 줄의 첫 플랫폼으로 열고 이 고르기를 바로 펼쳐요(2026-12-15 소유자 결정). 플랫폼 아이콘은 늘 보여요. */}
-        <button type="button" ref={setAiChip} className="ai-start-chip" aria-haspopup="menu" aria-expanded={!!aiMenu} onClick={(e) => setAiMenu(e.currentTarget)} title={t('solo.ui.startOther')}><AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={14} />{agentName(ai)}<Icon.Down size={12} /></button>
-        {folder.path && <button type="button" className="ai-start-chip" disabled={moving || !!folderBlock} aria-haspopup="menu" aria-expanded={!!folderMenu} onClick={(e) => setFolderMenu(e.currentTarget)} title={t('solo.ui.folderFreeTip', { path: folder.path })}><Icon.Folder size={14} />{folder.name}<small>{folder.path.slice(0, Math.max(0, folder.path.lastIndexOf('/')))}</small><Icon.Down size={12} /></button>}
-        <span className="ai-start-opts" data-start-opts />
-      </div>
+      {/* 다음 새 작업이 시작하는 값: 플랫폼마다 마지막으로 고른 값(aiOptions.mjs rememberedAfterSave) */}
+      <p className="ai-start-note">{t('solo.ui.rememberNote')}</p>
       <div className="ai-start-cards">
         <button type="button" className="ai-start-card" disabled={!lastRow || !onOpenKey} onClick={() => lastRow && onOpenKey?.(lastRow.key)}><span className="ai-start-card-ic"><Icon.Refresh size={14} /></span><b>{t('solo.ui.resumeRecent')}</b><small>{lastRow ? sessionName(lastRow) : t('solo.ui.nothingToResume')}</small></button>
         <button type="button" className="ai-start-card" disabled={!onOpenTerminal} onClick={() => onOpenTerminal?.(ai, sessionFolder)}><span className="ai-start-card-ic"><Icon.Terminal size={14} /></span><b>{t('solo.ui.termMode')}</b><small>{ai}{folder.name ? t('solo.ui.inFolder', { name: folder.name }) : ''}</small></button>
@@ -1023,6 +1007,36 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
       )}
     </div>
   ) : null;
+  // 입력칸 위 밖에는 작업 폴더 칩만 둬요. 플랫폼은 입력칸 안의 칩(AiChat.jsx AiMeter)에서 골라요(2026-12-15 소유자 결정).
+  const startTop = startPage && folder.path ? (
+    <div className="ai-start-chips" role="group" aria-label={t('solo.ui.taskSettings')}>
+      <button type="button" className="ai-start-chip" disabled={moving || !!folderBlock} aria-haspopup="menu" aria-expanded={!!folderMenu} onClick={(e) => setFolderMenu(e.currentTarget)} title={t('solo.ui.folderFreeTip', { path: folder.path })}><Icon.Folder size={14} />{folder.name}<small>{folder.path.slice(0, Math.max(0, folder.path.lastIndexOf('/')))}</small><Icon.Down size={12} /></button>
+    </div>
+  ) : null;
+  // 입력칸 칩의 왼쪽 칸(플랫폼). 새 작업: 연결한 대화 에이전트(고르면 같은 폴더에서 그 플랫폼의 새 작업으로 바뀌고, 칸은 그대로 열려 있어요),
+  // 그 아래 터미널로 여는 에이전트, 맨 아래 이전 작업 가져오기·에이전트 연결. [새 작업]이 '전체'에서 연 새 작업이면 칸을 바로 펼쳐요(pickAi).
+  // 시작한 작업: 플랫폼은 그대로(칩에 자물쇠), 칸에는 지금 플랫폼 하나와 안내 한 줄만. 모델·추론 강도 등은 바꿀 수 있어요.
+  const platform = startPage ? {
+    key: 'solo-start',
+    head: t('ai.chat.platformHead'),
+    openNow: pickAi,
+    onOpened: onPickAiUsed,
+    items: () => [
+      ...startChoices.chat.map((r) => ({ id: r.id, label: r.label, on: r.id === ai, disabled: !r.ok, title: r.ok ? undefined : `${r.label}: ${r.note}`, note: r.ok ? (r.id === ai ? t('ai.setup.now') : '') : r.note })),
+      ...startChoices.terminal.map((r, i) => ({ id: `term:${r.id}`, icon: r.id, label: r.label, disabled: !r.ok, title: r.ok ? undefined : `${r.label}: ${r.note}`, note: r.ok ? '' : r.note, ...(i === 0 ? { divider: true, group: t('solo.ui.termMode') } : {}) })),
+    ],
+    onPick: (id) => {
+      const term = id.startsWith('term:');
+      if (!term && id === ai) return false;
+      onSwitchAi?.(skey, term ? id.slice(5) : id, sessionFolder);
+      return !term;
+    },
+    footer: ({ close }) => ((acp && onImport) || onSettings) && <>
+      <div className="menu-sep" role="separator" />
+      {acp && onImport && <MenuItem icon={<Icon.Download size={15} />} onClick={() => { close(); onImport(ai); }}>{t('solo.ui.importOld', { name: agentName(ai) })}</MenuItem>}
+      {onSettings && <MenuItem icon={<Icon.Plug size={15} />} onClick={() => { close(); onSettings(); }}>{t('home.board.connect')}</MenuItem>}
+    </>,
+  } : { key: `solo:${skey}`, head: t('ai.chat.platformHead'), locked: true };
   return (
     <div ref={viewRef} className={`solo-main${infoOpen ? ` info-${infoMode}` : ''}`}>
     {/* 겹쳐 연 대화 정보는 대화 쪽을 누르면 닫아 대화를 다시 보이게 합니다. */}
@@ -1062,25 +1076,6 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         </div>
       </header>
       {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} wait={waitingSessions(approvals).get(skey) || ''} job={busyJob} view onClose={() => setMenu(null)} onAct={act} onToast={onToast} />}
-      {aiMenu && <Menu anchor={aiMenu} align="left" width={260} label={t('solo.ui.startOther')} focusChecked={aiMenuKeys} onClose={() => { setAiMenu(null); setAiMenuKeys(false); }}>
-        {startChoices.chat.map((r) => (
-          <MenuItem key={r.id} icon={<AgentIcon icon={agentIconOf(r.id)} label={r.label} size={15} muted={!r.ok} />} checked={r.id === ai} radio disabled={!r.ok} title={r.ok ? undefined : `${r.label}: ${r.note}`} hint={r.ok ? undefined : r.note}
-            onClick={() => { setAiMenu(null); if (r.id !== ai) onSwitchAi?.(skey, r.id, sessionFolder); }}>{r.label}</MenuItem>
-        ))}
-        {/* 터미널로 여는 에이전트(Aider·Amp 등): 고르면 이 폴더의 터미널 탭에서 그 CLI 를 열어요 */}
-        {startChoices.terminal.length > 0 && <>
-          <div className="menu-sep" role="separator" />
-          <div className="menu-label">{t('solo.ui.termMode')}</div>
-          {startChoices.terminal.map((r) => (
-            <MenuItem key={r.id} icon={<AgentIcon icon={agentIconOf(r.id)} label={r.label} size={15} muted={!r.ok} />} disabled={!r.ok} title={r.ok ? undefined : `${r.label}: ${r.note}`} hint={r.ok ? undefined : r.note}
-              onClick={() => { setAiMenu(null); onSwitchAi?.(skey, r.id, sessionFolder); }}>{r.label}</MenuItem>
-          ))}
-        </>}
-        {/* 맨 아래: ACP 에이전트면 그 CLI 에 남은 이전 작업 가져오기, 늘 [에이전트 연결](설정 › 에이전트 연결) */}
-        {((acp && onImport) || onSettings) && <div className="menu-sep" role="separator" />}
-        {acp && onImport && <MenuItem icon={<Icon.Download size={15} />} onClick={() => { setAiMenu(null); onImport(ai); }}>{t('solo.ui.importOld', { name: agentName(ai) })}</MenuItem>}
-        {onSettings && <MenuItem icon={<Icon.Plug size={15} />} onClick={() => { setAiMenu(null); onSettings(); }}>{t('home.board.connect')}</MenuItem>}
-      </Menu>}
       {folderMenu && <Menu anchor={folderMenu} align="left" width={260} label={t('solo.ui.workFolder')} onClose={() => setFolderMenu(null)}>
         {defaultFolder && <MenuItem checked={sessionFolder === defaultFolder} onClick={() => moveFolder('')}>{t('solo.ui.defaultFolderIs', { name: folderName(defaultFolder, memo.list?.home).name })}</MenuItem>}
         {(memo.list?.folders || []).filter((p) => p !== defaultFolder).slice(0, 8).map((p) => <MenuItem key={p} checked={p === sessionFolder} title={folderName(p, memo.list?.home).path} onClick={() => moveFolder(p)}>{folderName(p, memo.list?.home).path}</MenuItem>)}
@@ -1100,7 +1095,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         // 새 대화(아직 주고받은 말이 없음): 빈 본문 대신 어느 에이전트가 어느 폴더에서 일할지 한 줄로(실제 시험에서 본문이 완전히 비어 보였음)
         // 기록(이 Mac 의 지난 대화 hist·이 앱의 기록 log)을 다 받기 전에는 빈 화면 대신 뼈대를 보여요(AiChat 의 loaded).
         loaded={log.logLoaded && !!hist}
-        start={startPart} onBlank={setChatBlank}
+        start={startPart} startTop={startTop} platform={platform} onBlank={setChatBlank}
         empty={hist?.error ? <EmptyState title={t('solo.ui.histFailed')}>{hist.error}</EmptyState>
           : startPage ? <div className="ai-start-hero"><span className="ai-start-tile"><AgentIcon icon={agentIconOf(ai)} label={providerLabel} size={20} tile /></span><div><h2>{t('solo.ui.heroTitle')}</h2><p>{folder.name ? t('solo.ui.heroInFolder', { folder: folder.name, name: agentName(ai) }) : t('solo.ui.hero', { name: agentName(ai) })}</p></div></div>
           : <EmptyState icon={<AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={32} />} title={t('solo.ui.emptyTitle', { name: agentName(ai) })}>{folder.name ? t('solo.ui.emptyInFolder', { folder: folder.name }) + (folderFree ? t('solo.ui.emptyFolderFree') : '') : t('solo.ui.emptyType')}</EmptyState>}

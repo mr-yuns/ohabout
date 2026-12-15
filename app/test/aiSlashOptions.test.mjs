@@ -290,18 +290,15 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   // 쓸 수 있음 표시는 내 역할과 AI 창과 같은 함수: 설치 안 됨·로그인 필요는 막고 까닭을 보임, 확인 중에도 고를 수 없음
   assert.deepEqual([aiCheckLabel({ available: false }, 'Codex').ok, aiCheckLabel({ available: true, login: 'needed' }, 'Codex').ok, aiCheckLabel({ available: true }, 'Codex').ok, aiCheckLabel(null).pending], [false, false, true, true]);
   const panel = readFileSync(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8');
-  const setup = readFileSync(new URL('../src/components/AiSetup.jsx', import.meta.url), 'utf8');
-  // 선택 창: Claude·Codex 는 쓸 수 없거나 바쁠 때 막고, '안 씀'도 여기서 고름(쓰는 중에 바쁘면 막음)
-  // Claude·Codex 줄은 홈과 함께 쓰는 AiRows 부품(보관된 채널은 blocked 로 막음)
-  assert.match(setup, /disabled=\{saving \|\| !!blocked \|\| \(k !== ai && \(!!busyReason \|\| !s\.ok \|\| !!s\.pending\)\)\}/);
-  // 연결한 모델의 방별 확인 결과(roomCheck)를 없애 AI 확인 결과를 그대로 넘깁니다.
-  assert.match(setup, /<AiRows ai=\{ai\} check=\{check\} checking=\{checking\} saving=\{saving\} busyReason=\{busyReason\} blocked=\{archived \? archivedNote\(\) : ''\}/);
+  const setup = readFileSync(new URL('../src/components/BotChip.jsx', import.meta.url), 'utf8');
+  const rows = readFileSync(new URL('../src/components/PlatformRows.jsx', import.meta.url), 'utf8');
+  // 플랫폼 줄: 쓸 수 없거나 바쁠 때 막고(보관된 채널은 blocked), '사용 안 함'도 여기서 고름(쓰는 중에 바쁘면 막음)
+  assert.match(rows, /disabled: saving \|\| !!blocked \|\| \(k !== current && \(!!busyReason \|\| !s\.ok \|\| !!s\.pending\)\),/);
+  assert.match(setup, /platformRows\(check, ai, \{ busyReason, blocked, saving, following \}\)/);
   // 말씨 기준(docs/glossary.md): '안 씀' → '사용 안 함'
-  assert.match(setup, /disabled=\{saving \|\| archived \|\| \(usesAi && !!busyReason\)\} onClick=\{\(\) => pickAi\('none'\)\}>사용 안 함<\/MenuItem>/);
-  // 채팅방 봇의 선택 창은 채널 머리글의 내 봇 칩(BotChip.jsx)이 열고, 작업 공간 패널에는 봇 칩이 없음(작업 공간 플랫폼·모델만)
-  const chip = readFileSync(new URL('../src/components/BotChip.jsx', import.meta.url), 'utf8');
+  assert.match(setup, /\{ id: 'none', icon: 'none', label: '사용 안 함', note: '내가 직접 답해요', on: !usesAi, divider: true, disabled: saving \|\| archived \|\| \(usesAi && !!busyReason\) \}/);
+  // 채팅방 봇의 칸은 채널 입력칸의 내 봇 칩(BotChip.jsx)이 열고, 작업 공간 패널에는 봇 칩이 없음(작업 공간 플랫폼·모델만)
   assert.doesNotMatch(panel, /AiSwitch|AiSetupMenu|openNonce/);
-  assert.match(chip, /<AiSetupMenu anchor=\{menu\} snap=\{snap\} prefs=\{prefs\} features=\{features\} busyReason=\{busyReason\}/);
   // ‘내 역할과 AI’ 창으로 보내는 링크는 없음. 봇 창은 플랫폼·모델만(역할은 채널 정보, 폴더·스위치는 작업 공간 패널, agentSettingsUi.test.mjs)
   assert.doesNotMatch(panel + setup, /‘내 역할과 AI’에서|onOpenJoin/);
   for (const part of ['<Head label="내 역할"', '<Head label="참고 폴더"', '<Head label="추가 폴더"', '공유하기 전에 내가 확인']) assert.ok(!setup.includes(part), part);
@@ -321,7 +318,7 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   assert.equal((app + dialogs + panel + setup).match(/\/join`/g), null, 'join 요청은 saveMine 한 곳에서만');
   // 봇이 필요한 동작('join')은 창을 띄우지 않고 머리글 내 봇 칩의 선택 창을 펼침(방 메뉴의 내 역할·진행 줄의 정하기는 채널 정보·작업 공간으로)
   assert.match(app, /if \(type === 'join'\) \{\n\s*if \(!snapRef\.current\?\.me\) return;\n\s*setAiSetup\(Date\.now\(\)\);[^\n]*\n\s*return;/);
-  assert.match(app, /<BotChip snap=\{snap\} prefs=\{prefs\} features=\{user\.features\} label=\{label\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
+  assert.match(app, /<BotChip key=\{snap\.room\.id\} snap=\{snap\} prefs=\{prefs\} features=\{user\.features\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
   assert.equal((app.match(/setOverlay\(\{ type: 'join' \}\)|type: kind === 'guide' \? 'roomSettings' : 'join'/g) || []).length, 0);
 });
 

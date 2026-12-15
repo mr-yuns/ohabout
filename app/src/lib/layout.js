@@ -230,9 +230,7 @@ export const readSide = (saved) => (saved === 'left' ? 'left' : 'right');
  */
 export function headerFit(width) {
   // 아주 좁으면(두 책상을 나란히 놓고 채팅 쪽을 좁힘·분할 칸) 대화에서 찾기와 이름 바꾸기 ✎ 도 '더 보기' 메뉴로 접어요(제목·도구가 겹치지 않게).
-  // botName: 내 봇 칩의 글자. 'full' 은 "내 봇 · Claude"(자리가 모자라면 끝의 플랫폼 이름이 말줄임으로 줄어요), 'icon' 은 아이콘과 ▾만.
-  //   '내 봇'은 늘 남겨 누구 봇인지 보이게 하고(U-029, 점검 F-11: 'Claude'만 남아 누구 봇인지 사라졌음), 아이콘만 남기는 것은 분할 칸처럼 가장 좁은 머리글(340 아래)뿐이에요.
-  //   칩의 aria-label 은 늘 "내 봇 · 이름" 전체예요.
-  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, count: true, search: true, rename: true, botName: 'full' };
-  return { spaceTag: width >= 560, stageLabel: width >= 700, count: width >= 420, search: width >= 330, rename: width >= 300, botName: width >= 340 ? 'full' : 'icon' };
+  // 내 봇 칩은 머리글에 없어요(채널 입력칸의 칩, BotChip.jsx).
+  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, count: true, search: true, rename: true };
+  return { spaceTag: width >= 560, stageLabel: width >= 700, count: width >= 420, search: width >= 330, rename: width >= 300 };
 }

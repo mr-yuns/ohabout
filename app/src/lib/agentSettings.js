@@ -1,5 +1,5 @@
 // 작업 공간 에이전트와 채널 봇을 나눈 화면의 작은 규칙(docs 설계 agent-bot-split 4.2).
-// 봇 창(AiSetup.jsx)은 플랫폼·모델만, 내 역할은 채널 정보(InfoPanel.jsx), 폴더·스위치는 작업 공간 패널(WorkspacePanel.jsx)에서 바꿔요.
+// 채널 입력칸의 내 봇 칩(BotChip.jsx)은 플랫폼·모델만, 내 역할은 채널 정보(InfoPanel.jsx), 폴더·스위치는 작업 공간 패널(WorkspacePanel.jsx)에서 바꿔요.
 import { canContinueAgentTask, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { pathParts } from './pathParts.js';
 import { aiCheckLabel, aiLabelOf, cantUseText } from './format.js';
