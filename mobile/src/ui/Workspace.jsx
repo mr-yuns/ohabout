@@ -45,7 +45,8 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   const closeCreate = () => { setCreating(false); setError(''); };
   // [워크스페이스 만들기]: 목록 시트를 닫고 만들기 시트를 열어요(처음 상위는 지금 보는 팀 워크스페이스).
   const startCreate = () => { haptic('tap'); setOpen(false); if (!parentId && !space.isDefault && parentOptions.some((item) => item.id === space.id)) setParentId(String(space.id)); setCreating(true); };
-  const spaceSub = (s) => (s.isDefault ? t('mobile.workspace.allSub') : s.parentId ? t('space.dlg.parent', { name: (spaces || []).find((x) => x.id === s.parentId)?.name || '' }) : s.description || (s.memberCount ? t('mobile.workspace.memberCount', { n: s.memberCount }) : ''));
+  // 줄 아래 작은 글은 하위 워크스페이스의 상위 이름만(B9: 첫 줄 설명·설명·인원 수 줄은 뺐어요)
+  const spaceSub = (s) => (s.parentId ? t('space.dlg.parent', { name: (spaces || []).find((x) => x.id === s.parentId)?.name || '' }) : '');
   const create = async () => {
     if (!api) return;
     if (!name.trim()) { haptic('bad'); setError(t('mobile.workspace.nameRequired')); return; }
@@ -85,7 +86,6 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
               <button key={s.id} type="button" className="sheet-item ws-item" role="radio" aria-checked={on} aria-label={n ? t('mobile.workspace.itemUnread', { name: spaceLabel(s), n }) : spaceLabel(s)} onClick={() => pick(s)}>
                 <SpaceTile space={s} />
                 <span className="ws-item-tx"><span className="ws-item-name">{spaceLabel(s)}</span>{spaceSub(s) ? <small>{spaceSub(s)}</small> : null}</span>
-                {n > 0 ? <span className="ws-count" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
                 <span className="ws-mark" aria-hidden="true">{on ? <Icon.Check size={20} className="ws-check" /> : null}</span>
               </button>
             );

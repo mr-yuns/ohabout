@@ -82,28 +82,8 @@ const TURN_TEXT = {
   question: { title: 'chat.turn.kind.question', count: 'mobile.notices.questionCount', icon: 'Question', chipIcon: 'Question', chip: 'mobile.home.question', tone: 'accent', emptyTitle: 'mobile.notices.questionEmptyTitle', emptyText: 'mobile.notices.questionEmptyText' },
 }; // 값 중 글은 사전 키(그릴 때 풀어요)
 
-/** 알림 화면 맨 아래 "목록으로 보기": 판정·나에게 온 질문 전체 목록으로 가는 길 */
-export function TurnEntry({ decisions, questions, onOpen }) {
-  const { t } = useT();
-  const rows = [['decision', decisions, t('mobile.notices.decisionEmptyTitle')], ['question', questions, t('mobile.notices.questionEmptyTitle')]];
-  return (
-    <Section title={t('mobile.notices.listAll')}>
-      {rows.map(([kind, n, none]) => (
-        <button key={kind} type="button" className="note-row tap" onClick={() => { haptic('tap'); onOpen(kind); }}>
-          <KindIcon icon={TURN_TEXT[kind].icon} tone={TURN_TEXT[kind].tone} />
-          <span className="note-text">
-            <span className="note-title">{t(TURN_TEXT[kind].title)}</span>
-            <span className="note-sub">{n ? t(TURN_TEXT[kind].count, { n }) : none}</span>
-          </span>
-          <Icon.Right size={14} className="note-go" />
-        </button>
-      ))}
-    </Section>
-  );
-}
-
 /**
- * 판정 목록·나에게 온 질문 목록(알림 화면의 "목록으로 보기"). 내 차례 자료(c.turn)를 그대로 쓰는 한 장짜리 화면이에요.
+ * 판정 목록·나에게 온 질문 목록(홈 숫자 카드). 내 차례 자료(c.turn)를 그대로 쓰는 한 장짜리 화면이에요.
  * 판정은 그 글을 열어 확정·조건부·반려로 하고, 질문은 직접 답하거나 답하지 않기로 닫아요(조사는 내 Mac 이 해요).
  */
 export function TurnList({ c, kind }) {

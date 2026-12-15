@@ -138,3 +138,22 @@ test('B7 에이전트 탭: 큰 제목 + Mac 한 줄(시트에 한도) + 연필 �
   const review = read('../src/ui/Review.jsx');
   assert.doesNotMatch(review, /readOnlyPhone|tapHint|rv-seg/);
 });
+
+test('B9 찾기·알림·작업 공간 시트·답 동작: 최근 검색 먼저, 칩은 글을 친 뒤, 승인 한 줄 + 시간 순 한 목록, 숫자·설명 없는 워크스페이스 줄', () => {
+  const search = read('../src/ui/Search.jsx');
+  assert.ok(search.indexOf('<RecentSearches') < search.indexOf('{note ? ('), '최근 검색이 안내 줄보다 위');
+  assert.match(search, /const showFilters = state === 'on' && \(!!query \|\| filtered\);/);
+  assert.doesNotMatch(search, /askExamples|nav\.search\.actions/);
+  const act = read('../src/ui/Activity.jsx');
+  assert.match(act, /\]\.sort\(\(a, b\) => b\.at - a\.at\);/);
+  assert.doesNotMatch(act, /TurnEntry|mobile\.activity\.(threads|agents|approvalsFooter)/);
+  const ws = read('../src/ui/Workspace.jsx');
+  assert.doesNotMatch(ws, /ws-count|allSub|memberCount/);
+  const ask = read('../src/ui/Ask.jsx');
+  assert.match(ask, /<IconButton icon="Share" size=\{20\} label=\{shareLabel\('channel', t\)\}/);
+  assert.match(ask, /<IconButton icon="Bot" size=\{20\} label=\{t\('ai\.ask\.toTask'\)\}/);
+  // 대화를 못 읽으면 본문 상자 대신 앱 맨 위 안내 띠
+  const parts = read('../src/ui/AiParts.jsx');
+  assert.match(parts, /useScreenFail\(s\.problem && !offline \? s\.problem : '', s\.load\);/);
+  assert.doesNotMatch(parts, /<ErrorState/);
+});

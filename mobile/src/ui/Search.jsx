@@ -1,16 +1,15 @@
-// 홈 탭 맨 위 찾기창을 누르면 홈 위에 덮이는 찾기 화면(아래 탭 막대는 그대로): 입력하면 채널·다이렉트 메시지 이름과 할 수 있는 일,
+// 홈 탭 맨 위 찾기창을 누르면 홈 위에 덮이는 찾기 화면(아래 탭 막대는 그대로): 처음엔 최근 검색, 입력하면 채널·다이렉트 메시지 이름과 거르기 칩,
 // 그리고 같은 사람의 Mac 에 물어 찾은 메시지 묶음과 "AI에게 묻기" 줄. 폰에는 전체 메시지 색인이 없어 메시지 찾기와 묻기는 모두 켜진 Mac 이 해요(원격 ask.find·ask.start, docs/remote-ai.md).
 // Mac 이 꺼져 있으면 채널·사람 이름 찾기만 하고 "Mac이 켜져 있을 때 AI에게 물어볼 수 있어요" 안내를 보여요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Icon, haptic } from './parts.jsx';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { useMacs } from './AiParts.jsx';
-import { newTaskAsk } from './HomeAi.jsx';
 import { matchesQuery } from '../../../app/electron/choseong.mjs';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { roomsInSpace } from './workspace.js';
-import { askExamples, askSpaceId, askState } from './ask.js';
+import { askSpaceId, askState } from './ask.js';
 import { addRecent, clearRecent, readRecent, removeRecent } from './recentSearch.js';
 import { useFadeEdges } from './ChatGroups.jsx';
 import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel, filterPayload, periodStart } from '@app/lib/searchFilters.js';
@@ -170,7 +169,7 @@ export function filterHomeHits(hits, { authorId = 0, period = '', kind = '' } = 
     && (kind !== 'ai' || !!h.authorIsAi));
 }
 
-export default function Search({ c, onClose, onTab }) {
+export default function Search({ c, onClose }) {
   const { t } = useT();
   const [q, setQ] = useState('');
   const input = useRef(null);
@@ -191,8 +190,8 @@ export default function Search({ c, onClose, onTab }) {
     if (add.length) setSenderNames((m) => { const next = new Map(m); for (const h of add) next.set(h.authorId, h.authorName); return next; });
   }, [found]); // eslint-disable-line react-hooks/exhaustive-deps
   const senders = [...senderNames].filter(([id]) => id === authorId || (found || []).some((h) => h.authorId === id));
-  // Mac ⌘K 처럼 Mac 에 찾을 수 있으면 칩을 늘 보여요(찾는 말 없이 칩만 골라도 찾음)
-  const showFilters = state === 'on';
+  // 거르기 칩은 글을 친 뒤에(B9). 이미 고른 칩이 있으면 지울 수 있게 그대로 둬요
+  const showFilters = state === 'on' && (!!query || filtered);
   const [chipRow, chipEdges] = useFadeEdges([showFilters, senders.length]); // 칩 줄이 넘치면 끝을 흐리게(U-108)
   const joined = useMemo(() => roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived), [c.rooms, c.space]);
   const rows = useMemo(() => (query ? joined.filter((r) => matchesQuery(r.title, query)) : []), [joined, query]);
@@ -201,17 +200,13 @@ export default function Search({ c, onClose, onTab }) {
   const [recent, setRecent] = useState(() => readRecent(uid));
   const remember = () => { if (query) setRecent(addRecent(uid, query)); };
   const ask = (text) => { haptic('tap'); remember(); c.go('ask', { question: text, spaceId, status }); };
-  const asks = state === 'on' ? (query ? [query] : filtered ? [] : askExamples(t)) : [];
+  const asks = state === 'on' && query ? [query] : []; // 처음엔 최근 검색만(B9: 예시 질문 두 줄은 뺐어요)
   const agentName = status?.agent?.name || t('home.board.agentFallback');
   const note = state === 'macoff' ? t('mobile.search.noteMacoff')
     : state === 'noagent' ? t('nav.search.noAgent')
       : state === 'check' ? t('mobile.search.noteCheck')
         : state === 'blocked' ? (status?.reason || t('mobile.search.noteBlocked'))
           : state === 'update' ? t('mobile.search.noteUpdate') : '';
-  const acts = [
-    { id: 'newRoom', label: t('nav.search.act.newRoom'), Ic: Icon.Plus, run: () => c.go('groupPick') },
-    { id: 'newTask', label: t('nav.search.act.newTask'), Ic: Icon.Bot, run: () => { newTaskAsk.pending = true; newTaskAsk.at = Date.now(); onTab('ai'); } },
-  ];
   return (
     <div className="search-screen" role="search">
       <header className="ms-bar">
@@ -223,6 +218,8 @@ export default function Search({ c, onClose, onTab }) {
         <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>
       </header>
       <div className="scroll list-scroll">
+        {/* 처음 화면은 최근 검색이 맨 위(B9), Mac 안내는 그 아래 한 줄 */}
+        {!query && !filtered ? <RecentSearches uid={uid} recent={recent} setRecent={setRecent} onPick={(text) => { setQ(text); input.current?.focus(); }} /> : null}
         {note ? (
           <section className="ms-group">
             <p className="ms-note"><Icon.Info size={15} /><span>{note}</span></p>
@@ -231,10 +228,8 @@ export default function Search({ c, onClose, onTab }) {
             {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastChange'), 'info')}>{t('nav.search.changeAgent')}</button></div> : null}
           </section>
         ) : null}
-        {!query && !filtered ? <RecentSearches uid={uid} recent={recent} setRecent={setRecent} onPick={(text) => { setQ(text); input.current?.focus(); }} /> : null}
         {asks.length ? (
           <section className="ms-group">
-            <h2>{query ? '' : t('mobile.search.examplesTitle')}</h2>
             <ul className="ms-actions">{asks.map((text) => <li key={text}><button type="button" className="ms-act" onClick={() => ask(text)}><span className="ms-tile ask" aria-hidden="true"><Icon.Sparkle size={17} /></span><span className="ms-act-text">{query ? t('nav.search.askQuery', { text }) : text}</span><Icon.Right size={16} /></button></li>)}</ul>
             <p className="ms-cap">{t('nav.search.answersHere', { name: agentName })}</p>
           </section>
@@ -257,12 +252,6 @@ export default function Search({ c, onClose, onTab }) {
         ) : null}
         <MessageHits hits={hits} query={query} c={c} onOpen={remember} />
         {filtered && !hits.length ? <p className="sec-empty" role="status">{t('nav.search.noResult', { q: [query, filterLabel({ person: authorId ? { name: senderNames.get(authorId) } : null, period, kind })].filter(Boolean).join(' · ') })}</p> : null}
-        {query && !filtered ? (
-          <section className="ms-group">
-            <h2>{t('nav.search.actions')}</h2>
-            <ul className="ms-actions">{acts.map((a) => <li key={a.id}><button type="button" className="ms-act" onClick={() => { haptic('tap'); a.run(); }}><a.Ic size={17} /><span className="ms-act-text">{a.label}</span></button></li>)}</ul>
-          </section>
-        ) : null}
       </div>
     </div>
   );

@@ -77,7 +77,7 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
   assert.match(css, /@container board \(max-width: 759\.9px\) \{\n\s+\.board-stats \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\n\s+\.board-two \{ grid-template-columns: minmax\(0, 1fr\); \}/, '좁으면 숫자 카드 2열·섹션 1열');
 });
 
-test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에서 안 읽은 방을 모두 펼치고(폰 홈의 안 읽은 것 화면과 같은 boardUnread), 보이는 것보다 많을 때만', () => {
+test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에서 안 읽은 방을 모두 펼치고(폰의 안 읽은 것 화면과 같은 boardUnread), 보이는 것보다 많을 때만', () => {
   const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
   const sec = board.slice(board.indexOf('<BoardSection id="unread"'), board.indexOf('{svc}'));
   assert.doesNotMatch(sec, /onList\('alerts'\)/);
@@ -85,7 +85,8 @@ test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에�
   assert.match(sec, /roomBody\(allUnread \? unread : unread\.slice\(0, BOARD_SHOWN\), '안 읽은 것이 없어요\.'\)/);
   const phone = readKoSource(new URL('../../mobile/src/ui/Home.jsx', import.meta.url), 'utf8');
   assert.match(phone, /const unread = boardUnread\(roomsInSpace\(c\.rooms, c\.space\)\);/);
-  assert.match(phone, /link=\{unread\.length > BOARD_MAX \? '모두 보기' : ''\}/, 'Mac 홈 묶음 링크와 같은 말');
+  // 폰 홈에는 안 읽은 것 묶음이 없고(폰 개편 B3·D3), 숫자 카드를 누르면 같은 boardUnread 목록 화면이 열려요
+  assert.match(phone, /c\.go\('homeUnread'\)/);
 });
 
 test('홈 숫자 카드: 실제 자료로 계산하고, 자료가 없으면 0 과 "없어요" 문구(비교 문구는 어제 자료가 있을 때만)', () => {

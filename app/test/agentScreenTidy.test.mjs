@@ -232,11 +232,11 @@ test('작업 미리보기 탭(U-060): 그냥 누르면 한 자리를 바꿔 쓰�
   assert.match(src('src/components/SessionDesk.jsx'), /onDoubleClick=\{desk\.preview === tab\.id \? \(\) => desk\.pin\?\.\(tab\.id\) : undefined\}/);
 });
 
-test('항상 승인 체크 상자(U-062): 같은 머리말 + 범위, 폰 안내도 같은 말', async () => {
+test('항상 승인 체크 상자(U-062): 같은 머리말 + 범위', async () => {
   const { t } = await import('../core/i18n/index.mjs');
   assert.equal(t('chat.approval.keepApproving'), '항상 승인 · 이 요청');
   assert.equal(t('chat.approval.neverAsk', { rule: t('agents.rule.commandStartsWith', { cmd: 'npm test' }) }), '항상 승인 · ‘npm test’로 시작하는 명령');
   assert.equal(t('agents.remember.label'), '항상 승인 · 이 작업 동안 이 도구');
-  assert.equal(t('mobile.activity.approvalsFooter'), '항상 승인은 Mac에서 정해요.');
-  assert.doesNotMatch(t('mobile.activity.approvalsFooter'), /계속 허용|다시 묻지 않기/);
+  // 폰 알림 화면의 "항상 승인은 Mac에서 정해요." 설명 줄은 승인 한 줄 요약으로 바뀌며 뺐어요(폰 개편 B9)
+  assert.equal(t('mobile.activity.approvalsFooter'), 'mobile.activity.approvalsFooter');
 });

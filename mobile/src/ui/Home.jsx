@@ -237,7 +237,7 @@ title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewA
   const macSub = t('mobile.home.macOffSub');
   return (
     <div className="screen tab-screen home-screen">
-      {searching && <Search c={c} onClose={() => setSearching(false)} onTab={(tab) => { setSearching(false); onTab(tab); }} />}
+      {searching && <Search c={c} onClose={() => setSearching(false)} />}
       {/* 머리 오른쪽은 찾기·알림 두 개(B2: 찾기 칸 대신 아이콘, 종은 홈에만). 워크스페이스는 큰 제목 아래 한 줄 */}
       <BigHead title={t('nav.lists.home')} right={<><IconButton icon="Search" label={t('mobile.search.placeholder')} onClick={() => setSearching(true)} /><NoticeBell c={c} /></>} />
       <div className="scroll list-scroll" {...bind}>

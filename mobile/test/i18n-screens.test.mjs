@@ -124,10 +124,12 @@ test('알림 화면(Activity)과 질문 목록(TurnList): en 은 영어, ko 는 
       return draw(locale, React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(React.Fragment, null, React.createElement(Activity, { c, active: true }), React.createElement(TurnList, { c, kind: 'question' }))));
     };
     const en = screen('en');
-    for (const s of ['Notifications', 'Your turn', 'Answer myself', 'Threads 1', '2 new replies', 'Agents 1', 'New reply', 'Requests to view messages', 'Decline', 'User management', 'View lists']) assert.ok(textOf(en).includes(s), s);
+    // B9: 종류별 묶음 제목(내 차례·스레드 n·에이전트 n)과 "목록으로 보기" 없이 시간 순 한 목록
+    for (const s of ['Notifications', 'Answer myself', '2 new replies', 'New reply', 'Requests to view messages', 'Decline', 'User management']) assert.ok(textOf(en).includes(s), s);
+    for (const s of ['Your turn', 'Threads 1', 'Agents 1', 'View lists']) assert.ok(!textOf(en).includes(s), s);
     assert.doesNotMatch(textOf(en), hangul);
     const ko = screen('ko');
-    for (const s of ['알림', '내 차례', '직접 답하기', '스레드 1', '새 답글 2', '에이전트 1', '새 답변', '메시지 보기 요청', '거절', '사용자 관리', '목록으로 보기', '답하지 않기']) assert.ok(textOf(ko).includes(s), s);
+    for (const s of ['알림', '직접 답하기', '새 답글 2', '새 답변', '메시지 보기 요청', '거절', '사용자 관리', '답하지 않기']) assert.ok(textOf(ko).includes(s), s);
   });
 });
 

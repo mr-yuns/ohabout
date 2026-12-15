@@ -122,7 +122,10 @@ test('PX-020·PX-021·PX-022·PX-025: 방 검색 빈 칸 안내, 미리보기 �
   assert.match(read('src/mobile.css'), /\.room-preview \{ word-break: keep-all; \}/);
   assert.match(read('src/ui/Search.jsx'), /h\.preview \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)/);
   const act = read('src/ui/Activity.jsx');
-  assert.match(act, /<span className="note-sub">\{a\.ai \? <PlatformIcon id=\{a\.ai\} label=\{aiName\(a\.ai\)\} size=\{12\} \/> : null\}\{\[aiName\(a\.ai\), approvalWhere\(a, c\.rooms\)\]/);
+  // 알림 화면의 승인은 한 줄 요약(B9): "승인 요청 n" + 첫 요청의 내용, 누르면 목록(하나면 그 승인 시트)
+  assert.match(act, /<span className="note-title">\{t\('mobile\.activity\.approvalsTitle', \{ n: approvalRows\.length \}\)\}<\/span>/);
+  assert.match(act, /if \(approvalRows\.length === 1\) approvals\.open\(approvalRows\[0\]\.id\); else c\.go\('approvals'\);/);
+  assert.match(act, /<PlatformIcon id=\{approvalRows\[0\]\.ai\}/, 'D12: 요약 줄에도 플랫폼 아이콘');
   const { createI18n } = await import('../../app/core/i18n/index.mjs');
   const ko = createI18n('ko').t; const en = createI18n('en').t;
   assert.equal(ko('mobile.activity.approvalsTitle', { n: 2 }), '승인 요청 2');
@@ -155,7 +158,6 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.match(me, /const ISO_TONE = \{ ok: 'ok', stale: 'warn', failed: 'bad' \};/, 'PX-035');
   assert.match(me, /t\('mobile\.me\.isoNotInstalled'\)/);
   assert.equal((me.match(/className="page-actions-hint"/g) || []).length, 0, 'PX-036 → B8: 바꾼 것이 없으면 단추만 흐리게(까닭 줄 없음)');
-  assert.equal(ko('mobile.search.ex1'), '이번 주 배포 일정 알려 줘', 'PX-038');
   assert.match(read('src/ui/AiSteps.jsx'), /think-title">\{`· \$\{p\.title\}`\}/, 'PX-039');
   const auth = read('src/ui/Auth.jsx');
   assert.match(auth, /className="m-note center"/, 'PX-040');

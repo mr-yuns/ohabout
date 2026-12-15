@@ -25,6 +25,7 @@
 .ak-src > svg:last-child { flex: none; color: var(--muted); }
 .ak-sic { width: 22px; height: 22px; display: grid; place-items: center; flex: none; color: var(--sub); }
 .ak-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.ak-acts.ak-icons { gap: 0; margin-left: -10px; color: var(--sub); } /* 아이콘 두 개(B9): 누름 자리 44, 첫 아이콘을 글 줄에 맞춰요 */
 .ak-sk { display: block; height: 11px; border-radius: var(--r-xs); background: var(--chip); }
 .ak-err p { color: var(--sub); }
 .ak-eic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); }

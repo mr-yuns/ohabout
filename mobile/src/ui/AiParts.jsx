@@ -15,7 +15,7 @@ import { copyText } from '@app/lib/copy.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, SheetAction, ErrorState, Header, Icon, IconButton, LoadingLine, NavRow, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail } from './parts.jsx';
+import { Choice, SheetAction, Header, Icon, IconButton, LoadingLine, NavRow, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -571,7 +571,8 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   // 아래 끝(최신 끝)에서 위로 밀어 올리면 새로고침(U-119, 방·스레드와 같은 edge 'bottom'): 기록·진행을 다시 받고, 화면이 준 것(onRefresh)도 함께.
   // 실패(기록을 읽지 못함·당기기 실패)는 대화 안에 줄을 그리지 않고 앱 맨 위 안내 띠로 알려요(↻ = 다시 읽기).
   const pull = usePull(() => Promise.all([s.reload(), onRefresh ? onRefresh() : null]), { edge: 'bottom' });
-  useScreenFail(s.problem && s.entries.length ? s.problem : '', s.load);
+  // 읽지 못한 까닭은 본문 상자 대신 앱 맨 위 안내 띠 하나(↻ = 다시 읽기, B9). Mac 이 꺼져 있으면 위 Mac 띠가 이미 알려요
+  useScreenFail(s.problem && !offline ? s.problem : '', s.load);
   // 할 일이 하나뿐인 정보 시트(작업 공간: '변경 사항 검토' 한 줄)는 ⋯ 대신 그 단추를 바로 둬요(U-124).
   const onlyReview = !info && !infoActions;
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
@@ -602,7 +603,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {head}
       <div className="msg-area">
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll} {...pull.bind}>
-          {s.problem && !s.entries.length ? <ErrorState text={s.problem} onRetry={s.load} /> : null}
+          {offline && !s.entries.length && !s.loading ? <p className="sec-empty">{t('mobile.aiHome.whenMacOn')}</p> : null}
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}

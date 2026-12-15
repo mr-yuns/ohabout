@@ -57,7 +57,7 @@ test('방 안 찾기: 검색어 없이 칩만 골라도 찾고(Mac 과 같음), 
   assert.match(src, /SEARCH_KINDS\.map\(/);
 });
 
-test('홈 찾기 거르기: Mac 이 준 결과를 보낸 사람 · 기간 · 봇 답으로 걸러요, 고르면 채널 줄·할 수 있는 일은 숨김(Mac 과 같음)', async () => {
+test('홈 찾기 거르기: Mac 이 준 결과를 보낸 사람 · 기간 · 봇 답으로 걸러요, 고르면 채널 줄은 숨김(Mac 과 같음), 할 수 있는 일 묶음은 없음(B9)', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { filterHomeHits } = await server.ssrLoadModule('/src/ui/Search.jsx');
@@ -74,19 +74,19 @@ test('홈 찾기 거르기: Mac 이 준 결과를 보낸 사람 · 기간 · 봇
   } finally { await server.close(); }
   const src = read('src/ui/Search.jsx');
   assert.match(src, /\{query && rows\.length && !filtered \? \(/);
-  assert.match(src, /\{query && !filtered \? \(/);
+  assert.doesNotMatch(src, /nav\.search\.actions|acts\.map/, '찾기와 관계없는 할 수 있는 일 묶음은 뺐어요(B9)');
   // 메시지는 처음 5개, [모두 보기]로 Mac 이 준 결과 전부
   assert.match(src, /t\('mobile\.search\.showAll', \{ n: hits\.length \}\)/);
   assert.equal(ko('mobile.search.showAll', { n: 12 }), '메시지 12개 모두 보기');
 });
 
-test('홈 찾기 거르기: Mac ⌘K 와 같은 종류 4개, 고른 칩은 Mac 에 보내 걸러 받고, 찾는 말 없이 칩만 골라도 찾음', () => {
+test('홈 찾기 거르기: Mac ⌘K 와 같은 종류 4개, 고른 칩은 Mac 에 보내 걸러 받고, 고른 칩이 남아 있으면 찾는 말 없이도 찾음', () => {
   const src = read('src/ui/Search.jsx');
   assert.match(src, /const HOME_KINDS = SEARCH_KINDS;/);
   assert.match(src, /remote\.ask\.find\(query, spaceId, filter\)/);
   assert.match(src, /if \(\(!query && !filter\) \|\| !online/);
   assert.match(src, /filterPayload\(\{ person: authorId \? \{ id: authorId, name: senderNames\.get\(authorId\) \|\| '' \} : null, period, kind \}\)/);
-  assert.match(src, /const showFilters = state === 'on';/);
+  assert.match(src, /const showFilters = state === 'on' && \(!!query \|\| filtered\);/, '칩은 글을 친 뒤에(B9)');
   assert.match(src, /if \(!hits\.length\) return null;/, '찾는 말이 없어도 칩으로 찾은 결과를 보임');
   assert.match(src, /\{!query && !filtered \? <RecentSearches /, '칩을 고르면 최근 검색은 숨김');
   const bridge = read('src/bridge/remote.js');

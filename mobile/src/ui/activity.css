@@ -7,7 +7,6 @@
 /* 머리(큰 제목)와 같은 바탕: 위아래 색이 갈라지지 않게 */
 .scroll.activity-feed { background: var(--bg); }
 /* 내 차례 줄도 알림·관리 줄처럼 화면 폭 구분선, 글은 화면 여백 안에 */
-.activity-work-list { padding: 0; }
 .activity-work { min-height: 4.2rem; padding: 12px var(--gut); border-bottom: 1px solid var(--line-soft); border-radius: 0; background: transparent; }
 .activity-work-open { gap: 4px; }
 .activity-work-open .kind-chip { height: auto; margin-bottom: 4px; padding: 0; border: 0; background: transparent; font-size: var(--fs-xs); font-weight: 600; }

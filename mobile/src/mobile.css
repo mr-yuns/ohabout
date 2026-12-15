@@ -772,14 +772,13 @@ html.kb-fit .composer { padding-bottom: 8px; }
 
 /* 홈 대화 목록·새 대화 */
 .section-empty { margin: 0; padding: 16px 16px; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); } /* 설정·묶음 안 빈 상태는 이 한 줄 모양 하나(점검 PX-013) */
-.activity-work-list { display: flex; flex-direction: column; }
 .activity-work { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--surface); }
 .activity-work-open { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .activity-work-open strong { width: 100%; font-size: var(--fs-lg); line-height: var(--lh-body); font-weight: 600; overflow-wrap: anywhere; }
 .activity-work-open > small { width: 100%; overflow: hidden; color: var(--sub); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
 .activity-work-open { position: relative; }
 .activity-work-open:has(.work-chevron) { padding-right: 24px; }
-.activity-work + .activity-work, .activity-work-list + .activity-work-list { border-top: 1px solid var(--line-soft); }
+.activity-work + .activity-work { border-top: 1px solid var(--line-soft); }
 .activity-answer { flex: none; }
 .large-text .activity-work { flex-wrap: wrap; }
 .large-text .activity-work-open { flex-basis: 100%; }

@@ -85,7 +85,8 @@ test('홈 내 메모: 맨 위 카드, Enter 저장·Shift+Enter 줄바꿈(한글
   assert.match(memo, /externalLinkProps\(p\.href, \(u\) => window\.room\.openExternal\(u\)\)/);
   const app = read('../src/App.jsx');
   assert.ok(app.includes('memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}'));
-  assert.ok(read('../../mobile/src/ui/Home.jsx').includes('<HomeMemo key={c.room.epoch}'));
+  // 폰 홈은 "내 메모" 한 줄(폰 개편 B3·D3), 누르면 메모 화면
+  assert.match(read('../../mobile/src/ui/Home.jsx'), /<NavRow icon="Edit" tone="t4" title=[^>]*onClick=\{\(\) => c\.go\('memos'\)\} \/>/);
   const board = read('../src/components/HomeBoard.jsx');
   assert.ok(board.indexOf('board-stats') < board.indexOf('{memo}') && board.indexOf('{memo}') < board.indexOf('<BoardSection id="unread"'), '숫자 카드 다음 왼쪽 기둥 맨 위가 메모');
 });

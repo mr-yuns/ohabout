@@ -4,13 +4,13 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { Empty, Icon, IconButton, NavRow, Section, Sheet, Skeleton, haptic, useLongPress, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
-import { KindIcon, NoticeSections, TurnEntry, noticePlace } from './Notices.jsx';
+import { KindIcon, NoticeSections, noticePlace } from './Notices.jsx';
 import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
 import { readAllAlerts, readAllNotice, readableCount } from '@app/lib/readAlerts.js';
 import { shortWhen } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
+import { aiName, approvalQuestion } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import './activity.css';
 
@@ -36,6 +36,9 @@ export function useUnreadThreads(room, active, roomsRef = { current: null }) {
   }, [room, active, roomsRef]);
   return items;
 }
+
+/** 줄의 때(ms): 글자 시각·숫자 모두 받아요. 모르면 0(맨 뒤로) */
+const timeOf = (v) => (typeof v === 'number' ? v : Date.parse(v || '') || 0);
 
 export default function Activity({ c, active = true, onBack = null }) {
   const { t } = useT();
@@ -63,6 +66,31 @@ export default function Activity({ c, active = true, onBack = null }) {
   const turnQuestions = unreadOnly ? [] : questions;
   const keyAsks = unreadOnly ? [] : c.asks;
   const hasWork = approvalRows.length || turnDecisions.length || turnQuestions.length || keyAsks.length || threads?.length || agents.length;
+  // 한 목록(B9): 판정·질문·새 답글 스레드·에이전트 새 답변을 시간 순(최근 것 먼저)으로
+  const feed = [
+    ...turnDecisions.map((d) => ({ key: `decision:${d.messageId}`, at: timeOf(d.createdAt ?? d.updatedAt), node: <WorkItem kind="decision" item={d} rooms={c.rooms} onOpen={c.openRoom} /> })),
+    ...turnQuestions.map((q) => ({ key: `question:${q.messageId}`, at: timeOf(q.createdAt ?? q.updatedAt), node: <WorkItem kind="question" item={q} rooms={c.rooms} onOpen={c.openRoom} /> })),
+    ...(threads || []).map((th) => ({ key: `thread:${th.roomId}:${th.threadId}`, at: timeOf(th.lastAt), node: (
+      <button type="button" className="note-row tap" onClick={() => { haptic('tap'); c.openRoom(th.roomId, { focusId: th.threadId, threadId: th.threadId }); }}>
+        <KindIcon icon="Reply" tone="accent" />
+        <span className="note-text">
+          <span className="note-title">{threadPreview(th, t) || t('chat.turn.noContent')}</span>
+          <span className="note-sub">{[noticePlace({ roomId: th.roomId, roomTitle: c.rooms.find((r) => r.id === th.roomId)?.title || '' }, c.rooms), t('chat.threads.newReplies', { n: th.unread > 99 ? '99+' : th.unread })].filter(Boolean).join(' · ')}</span>
+        </span>
+        <span className="note-when">{th.lastAt ? shortWhen(th.lastAt) : ''}</span>
+      </button>
+    ) })),
+    ...agents.map((r) => ({ key: `agent:${r.key}`, at: timeOf(r.at), node: (
+      <button type="button" className="note-row tap" onClick={() => { haptic('tap'); openTask(r); }}>
+        <KindIcon icon="Bot" tone="accent" face={r.ai ? <PlatformIcon id={r.ai} label={aiName(r.ai)} size={18} /> : null} />
+        <span className="note-text">
+          <span className="note-title">{r.name || t('solo.unnamedTask')}</span>
+          <span className="note-sub">{`${aiName(r.ai)} · ${t('solo.status.unread')}`}</span>
+        </span>
+        <span className="note-when">{r.at ? shortWhen(new Date(r.at).toISOString()) : ''}</span>
+      </button>
+    ) })),
+  ].sort((a, b) => b.at - a.at);
   // 모두 읽음(소유자 결정 PR-04, Mac 알림 판과 같은 lib/readAlerts.js): 새 답글 스레드(방 서버 읽음)와 에이전트 새 답변(Mac 의 읽음 기록)만.
   // 승인·판정·질문은 읽음이 아니라 답해야 빠지는 일이라 그대로 둬요.
   const [readingAll, setReadingAll] = useState(false);
@@ -92,57 +120,25 @@ export default function Activity({ c, active = true, onBack = null }) {
         {indicator}
         <BigTitle title={t('nav.lists.alerts')} />
         {unreadOnly ? <p className="activity-filter-note"><Icon.Sort size={15} /><span>{t('alerts.bell.unreadOnly')}</span><button type="button" className="link-btn" onClick={() => { haptic('select'); setUnreadOnly(false); }}>{t('alerts.bell.all')}</button></p> : null}
-        {approvalRows.length ? <Section title={t('mobile.activity.approvalsTitle', { n: approvalRows.length })} footer={t('mobile.activity.approvalsFooter')}>
-          {approvalRows.map((a) => (
-            <button key={a.id} type="button" className="note-row tap" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
-              <KindIcon icon="Shield" tone="warn" />
-              <span className="note-text">
-                <span className="note-title">{approvalQuestion(a)}</span>
-                <span className="note-sub">{a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[aiName(a.ai), approvalWhere(a, c.rooms)].filter(Boolean).join(' · ')}</span>
-              </span>
-              <Icon.Right size={14} className="note-go" />
-            </button>
-          ))}
+        {/* 승인 요청은 한 줄 요약(B9): 누르면 승인 요청 목록(하나뿐이면 그 승인 시트). 카드 여러 장을 여기 또 늘어놓지 않아요 */}
+        {approvalRows.length ? <Section>
+          <button type="button" className="note-row tap activity-approvals" onClick={() => { haptic('tap'); if (approvalRows.length === 1) approvals.open(approvalRows[0].id); else c.go('approvals'); }}>
+            <KindIcon icon="Shield" tone="warn" />
+            <span className="note-text">
+              <span className="note-title">{t('mobile.activity.approvalsTitle', { n: approvalRows.length })}</span>
+              <span className="note-sub">{approvalRows[0].ai ? <PlatformIcon id={approvalRows[0].ai} label={aiName(approvalRows[0].ai)} size={12} /> : null}{approvalQuestion(approvalRows[0])}</span>
+            </span>
+            <Icon.Right size={14} className="note-go" />
+          </button>
         </Section> : null}
         {!unreadOnly && turnLoading && !decisions.length && !questions.length ? <Skeleton kind="rows" rows={2} label={t('mobile.activity.loadingTurn')} /> : null}
-        {turnDecisions.length || turnQuestions.length ? <Section title={t('chat.turn.title')}>
-          {turnDecisions.length ? <div className="activity-work-list">
-            {turnDecisions.map((d) => <WorkItem key={`decision:${d.messageId}`} kind="decision" item={d} rooms={c.rooms} onOpen={c.openRoom} />)}
-          </div> : null}
-          {turnQuestions.length ? <div className="activity-work-list">
-            {turnQuestions.map((q) => <WorkItem key={`question:${q.messageId}`} kind="question" item={q} rooms={c.rooms} onOpen={c.openRoom} />)}
-          </div> : null}
-        </Section> : null}
-        {threads?.length ? <Section title={t('mobile.activity.threads', { n: threads.length })}>
-          {threads.map((th) => (
-            <button key={`${th.roomId}:${th.threadId}`} type="button" className="note-row tap" onClick={() => { haptic('tap'); c.openRoom(th.roomId, { focusId: th.threadId, threadId: th.threadId }); }}>
-              <KindIcon icon="Reply" tone="accent" />
-              <span className="note-text">
-                <span className="note-title">{threadPreview(th, t) || t('chat.turn.noContent')}</span>
-                <span className="note-sub">{[noticePlace({ roomId: th.roomId, roomTitle: c.rooms.find((r) => r.id === th.roomId)?.title || '' }, c.rooms), t('chat.threads.newReplies', { n: th.unread > 99 ? '99+' : th.unread })].filter(Boolean).join(' · ')}</span>
-              </span>
-              <span className="note-when">{th.lastAt ? shortWhen(th.lastAt) : ''}</span>
-            </button>
-          ))}
-        </Section> : null}
-        {agents.length ? <Section title={t('mobile.activity.agents', { n: agents.length })}>
-          {agents.map((r) => (
-            <button key={r.key} type="button" className="note-row tap" onClick={() => { haptic('tap'); openTask(r); }}>
-              <KindIcon icon="Bot" tone="accent" face={r.ai ? <PlatformIcon id={r.ai} label={aiName(r.ai)} size={18} /> : null} />
-              <span className="note-text">
-                <span className="note-title">{r.name || t('solo.unnamedTask')}</span>
-                <span className="note-sub">{`${aiName(r.ai)} · ${t('solo.status.unread')}`}</span>
-              </span>
-              <span className="note-when">{r.at ? shortWhen(new Date(r.at).toISOString()) : ''}</span>
-            </button>
-          ))}
-        </Section> : null}
+        {/* 나머지는 종류별 묶음 없이 최근 것부터 한 목록(B9) */}
+        {feed.length ? <Section className="activity-recent">{feed.map((x) => <React.Fragment key={x.key}>{x.node}</React.Fragment>)}</Section> : null}
         <NoticeSections room={c.room} rooms={c.rooms} asks={keyAsks} toast={c.toast} />
         {/* 빈 화면은 다른 탭과 같은 한 모양(원 아이콘 · 제목 · 설명, parts.jsx 의 Empty). 예전에는 테두리 상자 안 초록 ✓ 라 모양이 달랐음 */}
         {/* 관리 묶음이 함께 있으면 큰 빈 화면 대신 그 자리 한 줄만(빈 화면이 묶음을 밀어내지 않게) */}
         {!hasWork && (unreadOnly || (!turnLoading && !turnError)) && !disconnected ? <div aria-live="polite">{admin ? <p className="sec-empty activity-none">{t('alerts.list.emptyTitle')}</p> : <Empty icon="CheckAll" title={t('alerts.list.emptyTitle')}>{t('mobile.activity.emptyHint')}</Empty>}</div> : null}
         {admin ? <Section title={t('mobile.activity.manage')} className="activity-manage"><NavRow icon="People" tone="t0" title={t('settings.nav.users')} sub={t('mobile.activity.usersSub')} onClick={() => c.go('settings.users')} /></Section> : null}
-        {!unreadOnly ? <TurnEntry decisions={decisions.length} questions={questions.length} onOpen={(kind) => c.go(kind === 'question' ? 'questions' : 'decisions')} /> : null}
       </div>
       <Sheet open={filtering} onClose={() => setFiltering(false)} title={t('alerts.bell.filter')}>
         <p className="sheet-label">{t('alerts.bell.view')}</p>
