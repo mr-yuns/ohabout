@@ -90,6 +90,7 @@ const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 
 // 방 알림 방식(room_prefs): 'on' 모든 글 · 'mention' 멘션만(muted=1, 옛 "알림 끄기") · 'off' 알림 끔(muted=1 + mute_off=1, 키워드만). 앱의 notifyRules.mjs OFF_SILENT 와 같음.
 const MUTE_MODES = ['on', 'mention', 'off'];
 const OFF_SILENT = ['mention', 'question', 'reply', 'decision_request'];
+const REPLIES_BATCH_ROOTS = 200; // GET /api/rooms/:id/replies 의 roots 상한(메시지 한 쪽 120개보다 넉넉히)
 const muteModeOf = (p) => (!p?.muted ? 'on' : p.mute_off ? 'off' : 'mention');
 const MAC_ACTIVE_MS = 60e3; // Mac 이 이 시간 안에 입력이 있었다고 알렸으면(active) 폰 알림을 미룹니다.
 const FRONT_MS = 30e3; // 폰 소켓이 이 시간 안에 무엇이든 보냈어야(pong 포함) "앞에 있음"으로 봅니다.
@@ -1340,6 +1341,8 @@ export function createRoomServer({
       WHERE m.thread_id = ? ORDER BY m.id DESC LIMIT ?`),
     threadReply: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
       WHERE m.thread_id = ? AND m.id = ?`),
+    repliesOfRoots: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.thread_id IN (SELECT value FROM json_each(?1)) AND m.id > ?2 ORDER BY m.id ASC LIMIT ?3`),
     threadReplyExistsBefore: db.prepare('SELECT 1 AS x FROM messages WHERE thread_id = ? AND id < ? LIMIT 1'),
     threadReplyExistsAfter: db.prepare('SELECT 1 AS x FROM messages WHERE thread_id = ? AND id > ? LIMIT 1'),
     threadStats: db.prepare(`SELECT thread_id, COUNT(*) AS n, MAX(id) AS last_id, MAX(created_at) AS last_at FROM messages x
@@ -6057,6 +6060,8 @@ export function createRoomServer({
         signupCode, orgs: true,
         // draftFiles: AI 답(ai_draft)에 첨부를 붙일 수 있음. decisionFiles: 판정(POST /decisions)에 첨부를 붙일 수 있음. 옛 서버는 두 값이 없어 앱이 첨부 칸을 숨깁니다.
         draftFiles: true, decisionFiles: true,
+        // repliesBatch: 여러 스레드의 댓글을 한 번에 주는 GET /api/rooms/:id/replies 가 있음(Mac 의 지난 글 채우기가 스레드마다 묻지 않게). 옛 서버는 없어 앱이 스레드마다 받아요.
+        repliesBatch: true,
         // games: 대화방 게임 틀(games.js)의 판. 옛 서버는 값이 없고 GET /games 가 404 라, 새 앱의 게임 고르기 창이 "서버를 업데이트하면 게임을 열 수 있어요"를 보이고 사다리만 열어요.
         games: 1,
         // push: 폰 알림을 보낼 수 있는지(발송부 키가 있는지). 둘 다 false 면 등록은 받지만 알림은 가지 않습니다.
@@ -7956,6 +7961,29 @@ export function createRoomServer({
         hasNewer,
         lastReadId: Math.max(q.threadRead.get(user.id, root.id)?.last_read_id || 0, q.member.get(roomId, user.id)?.thread_floor || 0),
       };
+    }),
+    // 여러 스레드의 댓글(Mac 의 지난 글 채우기): roots 로 준 원글들의 댓글을 after 뒤부터 번호순으로 limit 개까지 한 번에 줍니다.
+    // 스레드 하나를 읽는 경로(위)와 같은 규칙이에요: 이 방의 원글이고 내가 받을 수 있는 글(시작점 뒤)일 때만, 댓글은 지운 것을 포함해 같은 모양으로.
+    // 받을 수 없는 원글은 빼고 그 번호를 roots 에 넣지 않아요(앱은 roots 에 든 원글만 다 받은 것으로 봐요). hasNewer: 뒤에 댓글이 더 있음.
+    R('GET', '/api/rooms/(\\d+)/replies', (req, b, [id], url) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const raw = String(url.searchParams.get('roots') || '');
+      if (!/^\d+(,\d+)*$/.test(raw)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
+      const ids = [...new Set(raw.split(',').map(Number))];
+      if (ids.length > REPLIES_BATCH_ROOTS || ids.some((n) => !Number.isSafeInteger(n) || n < 1)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
+      const afterRaw = url.searchParams.get('after') ?? '0';
+      const limitRaw = url.searchParams.get('limit') ?? '500';
+      if (!/^\d+$/.test(afterRaw) || !/^\d+$/.test(limitRaw)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
+      const after = Number(afterRaw);
+      const limit = Number(limitRaw);
+      if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new HttpError(400, 'bad_limit', 'errors.bad_limit_2');
+      const floor = floorOf(roomId, user.id);
+      const roots = q.messagesByIds.all(JSON.stringify(ids)).filter((m) => m.room_id === roomId && !m.thread_id && m.id > floor).map((m) => m.id).sort((x, y) => x - y);
+      const rows = roots.length ? q.repliesOfRoots.all(JSON.stringify(roots), after, limit + 1) : [];
+      const page = rows.slice(0, limit);
+      return { roots, replies: decorate(page.map(rowMessage).map(withDecision), user.id), hasNewer: rows.length > limit };
     }),
     R('POST', '/api/rooms/(\\d+)/threads/(\\d+)/read', (req, b, [id, mid]) => {
       const user = auth(req);
