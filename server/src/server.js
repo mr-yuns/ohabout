@@ -1198,6 +1198,8 @@ export function createRoomServer({
     removeBlock: db.prepare('DELETE FROM user_blocks WHERE user_id = ? AND target_id = ?'),
     hasBlock: db.prepare('SELECT created_at AS createdAt FROM user_blocks WHERE user_id = ? AND target_id = ?'),
     hasBlocks: db.prepare('SELECT 1 FROM user_blocks WHERE user_id = ? LIMIT 1'),
+    blockersOf: db.prepare('SELECT user_id FROM user_blocks WHERE target_id = ?'),
+    blockersAmong: db.prepare('SELECT DISTINCT user_id FROM user_blocks WHERE user_id IN (SELECT value FROM json_each(?))'),
     pairBlocked: db.prepare('SELECT 1 FROM user_blocks WHERE (user_id = ?1 AND target_id = ?2) OR (user_id = ?2 AND target_id = ?1) LIMIT 1'),
     insertFeedback: db.prepare('INSERT INTO feedback (user_id, kind, title, body, app_version, os, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     feedback: db.prepare('SELECT f.*, u.name AS user_name, u.email AS user_email FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.id = ?'),
@@ -1867,13 +1869,19 @@ export function createRoomServer({
     const ownerToken = m.authorIsAi && m.authorId && m.meta?.botHandoff ? handoffTokenOf(m.id) : '';
     const ownerText = ownerToken ? JSON.stringify({ type: 'event', roomId, event, data: { ...m, meta: { ...m.meta, botHandoff: { ...m.meta.botHandoff, token: ownerToken } } } }) : '';
     const group = !isDm(q.room.get(roomId));
-    for (const id of readersOf(roomId, linked || m.threadId || m.id)) {
+    // 차단 관계는 받는 사람마다 묻지 않고 한 번에 읽어요: 글쓴이·판정한 사람을 차단한 사람, (스레드 댓글이면) 누구든 차단한 사람.
+    const readers = readersOf(roomId, linked || m.threadId || m.id).filter((id) => sockets.get(id)?.size);
+    if (!readers.length) return;
+    const blockersOf = (target) => new Set(target ? q.blockersOf.all(target).map((r) => r.user_id) : []);
+    const authorBlockers = m.authorId && m.kind !== 'system' ? blockersOf(m.authorId) : new Set();
+    const decisionBlockers = blockersOf(m.decision?.decidedBy);
+    const anyBlockers = m.threadRoot ? new Set(q.blockersAmong.all(JSON.stringify(readers)).map((r) => r.user_id)) : new Set();
+    for (const id of readers) {
       const sessions = sockets.get(id);
-      if (!sessions?.size) continue;
-      const blocked = m.authorId && m.kind !== 'system' && q.hasBlock.get(id, m.authorId);
-      const hiddenDecision = m.decision?.decidedBy && q.hasBlock.get(id, m.decision.decidedBy);
+      const blocked = authorBlockers.has(id);
+      const hiddenDecision = decisionBlockers.has(id);
       let payload = id === replyRecipient ? personal : ownerText && id === m.authorId ? ownerText : text;
-      if (blocked || hiddenDecision || (m.threadRoot && q.hasBlocks.get(id))) {
+      if (blocked || hiddenDecision || anyBlockers.has(id)) {
         let data = id === replyRecipient ? { ...m, replyToMe: true } : m;
         if (hiddenDecision) data = { ...data, decision: { ...m.decision, body: '', keyVersion: 0 } };
         if (blocked) data = group ? concealMessage(m) : { ...m, blockedByViewer: true };
