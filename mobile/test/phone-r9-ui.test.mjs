@@ -6,6 +6,7 @@
 //      짧은 폰(320×568)에서 [다음]까지 내려 누르면 다음 단계가 내려간 채로 열려 제목이 가려졌어요: 단계마다 맨 위부터 열어요.
 //   3. 처음 설정의 카드: 설정 단계(화면·알림)는 회색 카드, 동의 단계는 폰의 다른 묶음과 같은 흰 유리 카드(.section-body)였어요.
 //      모든 단계가 같은 카드(밝게는 흰 바탕 위 흰 카드·가는 선, 어둡게는 진한 유리)를 써요.
+//      짧은 폰(320×568)의 알림 단계에서는 카드가 세로로 눌려 줄이 잘렸어요: 카드는 제 높이를 지켜요.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -97,4 +98,13 @@ test('onboarding cards use the same card as the consent step and the rest of the
   for (const rule of setup.match(/[^}]*\.m-grp \{[^}]*\}/g) || []) assert.doesNotMatch(rule, /background|box-shadow|border:/, rule);
   // 고른 색 고리의 틈은 카드 바탕색이에요.
   assert.match(setup, /\.m-setup \.m-grp \{[^}]*--m-card: var\(--glass-strong-solid\)/);
+});
+
+test('onboarding cards keep their height on short phones', () => {
+  const setup = setupCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = setup.match(/\.m-setup \.m-grp \{([^}]*)\}/)[1];
+  // 화면은 세로 flex 줄이고 카드는 overflow: hidden 이라, flex: none 이 없으면 줄어들 수 있어요(min-height: auto 가 0 이 됨).
+  assert.match(authCss, /\.m-auth \{[^}]*display: flex; flex-direction: column/);
+  assert.match(rule, /overflow: hidden/);
+  assert.match(rule, /flex: none/);
 });
