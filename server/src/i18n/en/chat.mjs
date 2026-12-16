@@ -60,6 +60,7 @@ export default {
     preparing: 'Getting ready',
     switchApproval: 'A request is waiting for approval. You can switch after you approve or decline it.',
     switchWorking: 'The work area is busy. You can switch after it finishes or stops.',
+    switchBotWorking: 'Your bot is replying in this channel. You can switch after it finishes.',
     switchQueued: 'There are queued requests. You can switch after they are sent or canceled.',
     platform: 'Platform',
     checking: 'Checking',

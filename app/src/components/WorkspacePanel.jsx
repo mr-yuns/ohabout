@@ -690,7 +690,12 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
             onFolder={!room.archived ? folderPick.pick : null} folderBusy={folderPick.busy} folderError={folderPick.error} nextFolder={nextFolderName(ws, local)} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
           {ws?.collaborationStart === 'failed' && !room.archived && (
-            <div className="ws-note" role="status">{t('workspace.collaboration.failed')} <BusyButton className="link-btn" onClick={() => window.room.wsOpen(room.id, false).then(readWs).catch(e => onToast?.(e.message, null, 'error'))}>{t('common.retry')}</BusyButton></div>
+            // 첫 작업 실패 줄: 머리(.ws-head)와 같은 좌우 여백의 띠, 경고 아이콘 · 글(남는 폭) · [다시 시도] 단추(2026-12-16 소유자: 글처럼 붙어 보이던 것)
+            <div className="ws-fail" role="alert">
+              <Icon.Alert size={14} />
+              <span>{sentenceLines(t('workspace.collaboration.failed'))}</span>
+              <BusyButton className="btn sm" onClick={() => window.room.wsOpen(room.id, false).then(readWs).catch(e => onToast?.(e.message, null, 'error'))}>{t('common.retry')}</BusyButton>
+            </div>
           )}
           {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
           <div className="ws-flow-slot" tabIndex={-1}>

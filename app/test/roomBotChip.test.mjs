@@ -6,7 +6,7 @@ import { readKoSource } from './koSource.mjs';
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('내 봇 칩: 바꿀 수 없는 까닭은 작업 공간 패널과 같은 계산(일하는 중·승인 대기·줄 선 요청)', async () => {
+test('작업 공간 패널은 일하는 중·승인 대기·줄 선 요청이면 막고, 내 봇 칩은 채널 봇이 답하는 중일 때만 막음', async () => {
   const { aiSwitchBlockOf, aiSwitchBlock } = await import('../src/lib/format.js');
   assert.equal(aiSwitchBlockOf({}), '');
   assert.equal(aiSwitchBlockOf({ activity: { progress: 1 } }), aiSwitchBlock({ working: true }));
@@ -16,7 +16,13 @@ test('내 봇 칩: 바꿀 수 없는 까닭은 작업 공간 패널과 같은 �
   assert.equal(aiSwitchBlockOf({ live: { queue: [], parts: [{ kind: 'approval', state: 'pending' }] } }), aiSwitchBlock({ pendingApproval: true }));
   const panel = src('src/components/WorkspacePanel.jsx');
   assert.match(panel, /const switchBlock = aiSwitchBlockOf\(\{ activity, live, approvals \}\);/);
-  assert.match(src('src/App.jsx'), /busyReason=\{aiSwitchBlockOf\(\{ activity: activity\[snap\.room\.id\], live: log\.live, approvals: roomApprovals \}\)\}/);
+  // 채널 봇 칩은 작업 공간과 따로(2026-12-16 소유자): 작업 공간이 일하는 중(activity.workspace)·작업 공간 승인·줄 선 작업 공간 요청으로는 막지 않고, 채널 봇이 답하는 중일 때만 막아요
+  assert.match(src('src/App.jsx'), /busyReason=\{botSwitchBlockOf\(\{ activity: activity\[snap\.room\.id\] \}\)\}/);
+  const { botSwitchBlockOf } = await import('../src/lib/format.js');
+  assert.equal(botSwitchBlockOf({}), '');
+  assert.equal(botSwitchBlockOf({ activity: { label: 'x', workspace: true } }), '');
+  assert.match(botSwitchBlockOf({ activity: { label: 'x' } }), /내 봇이 이 채널에서 답하는 중/);
+  assert.match(src('electron/orchestrator.mjs'), /\.\.\.\(a\.private && !a\.mentionReply \? \{ workspace: true \} : \{\}\)/);
 });
 
 test('saveMine: pinned true 는 같은 플랫폼도 고정, false 는 고정을 풀어 기본값을 따름, 없으면 서버 규칙대로', async () => {

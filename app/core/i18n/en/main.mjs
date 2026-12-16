@@ -324,7 +324,7 @@ const main = {
     searchTextIsntValid: "The search text isn't valid.",
     commandNameIsntValid: "The command name isn't valid.",
     reviewTargetIsntValid: "The review target isn't valid.",
-    questionContextNotice: 'Turn on referencing recent messages? Messages will be sent to Anthropic and OpenAI.',
+    questionContextNotice: "Turn on referencing recent messages? They go to the asked person's bot platform.",
     settingsAlsoIncludedWhen: 'Your settings are also included when researching questions.',
     botWorkAreaAnswers: 'Bot and work area answers will be shared to the channel or direct message without review.',
     workAreaUsedPhone: 'The work area can be used from your phone.',

@@ -19,6 +19,7 @@ import { t as tNow, i18nFor, koT } from '../../core/i18n/index.mjs';
 import { l10nLang, messageText } from '../../core/l10n.mjs';
 import { topBarCols, paletteBox } from '../lib/topBar.js';
 import { askState, askExamples } from '../lib/askAvailable.js';
+import { platformSearchKeys } from '../lib/agentCatalog.js';
 
 // ↵ 로 일어나는 일(아래 동작 줄): 대화는 열고, 메시지는 그 자리로(스레드 댓글이면 스레드를 엶)
 const ROOM_GROUP_MAX = 8; // ⌘K 방 묶음(채널·다이렉트 메시지)마다 보이는 줄 수
@@ -26,7 +27,9 @@ const ROOM_IDLE_MAX = { channel: 4, dm: 3 }; // 입력 전에는 묶음마다 �
 // 맨 아래 "할 수 있는 일": 입력이 없으면 앞의 3개, 있으면 이름·낱말이 맞는 4개까지(onAction 의 키와 같음)
 // label·kw 는 읽을 때 풀어요(언어를 바꾸면 곧바로 따라가게).
 const LABEL_OF = { bookmarks: 'nav.list.bookmarks' }; // 다른 곳과 같은 이름을 쓰는 항목(북마크 창 입구, U-016)
-const action = (id, Ic, keys) => ({ id, Ic, keys, get label() { return tNow(LABEL_OF[id] || `nav.search.act.${id}`); }, get kw() { return tNow(`nav.search.kw.${id}`); } });
+// 에이전트 연결은 모든 플랫폼 이름으로도 찾아져요(platformSearchKeys, 사전에 이름을 적어 두지 않음)
+const KW_EXTRA = { connectAgent: platformSearchKeys };
+const action = (id, Ic, keys) => ({ id, Ic, keys, get label() { return tNow(LABEL_OF[id] || `nav.search.act.${id}`); }, get kw() { return [tNow(`nav.search.kw.${id}`), KW_EXTRA[id]?.()].filter(Boolean).join(' '); } });
 const ACTIONS = [
   action('newRoom', Icon.Plus, '⌘N'),
   action('newTask', Icon.Bot, '⌘⇧N'),

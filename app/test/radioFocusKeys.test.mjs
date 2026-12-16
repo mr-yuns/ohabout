@@ -43,16 +43,16 @@ test('radioKeys(기본): 다른 묶음은 그대로 방향키로 골라요', () 
   assert.deepEqual(g.log, ['focus 1', 'click 1']);
 });
 
-test('서비스 봇 설정: 두 묶음은 radioFocusKeys, 넓히는 고르기는 확인 창', () => {
+test('서비스 봇 설정: 누가 부를 수 있나는 radioFocusKeys, 넓히는 고르기는 확인 창(승인 방식은 대화 칩에서, 2026-12-16)', () => {
   const src = read('src/components/ServiceBotSettings.jsx');
-  assert.match(src, /role="radiogroup" aria-label="승인 방식" onKeyDown=\{radioFocusKeys\}/);
   assert.match(src, /role="radiogroup" aria-label="누가 부를 수 있나" onKeyDown=\{radioFocusKeys\}/);
+  assert.doesNotMatch(src, /aria-label="승인 방식"|pickPermission|PERMISSIONS/, '승인 방식은 설정 화면에 다시 두지 않음');
   assert.doesNotMatch(src, /onKeyDown=\{radioKeys\}/);
-  assert.match(src, /onClick=\{\(\) => pickPermission\(p\.id\)\}/);
   assert.match(src, /onClick=\{\(\) => pickWho\(w\.id\)\}/);
-  assert.match(src, /PERM_RANK\[id\] > PERM_RANK\[s\.permission \|\| 'ask'\] && \(id === 'auto' \|\| id === 'bypass'\)\) setWiden\(\{ kind: 'perm', value: id \}\)/);
   assert.match(src, /if \(id === 'room'\) setWiden\(\{ kind: 'who', value: id \}\);/);
-  assert.match(src, /<Confirm title=\{widen\.kind === 'perm' \? WIDEN_TEXT\[widen\.value\]/);
+  // 승인 방식을 넓히는 고르기(나 대신 판단·모든 권한)의 확인은 대화 칩에 있어요
+  const chips = read('src/components/ServiceBotChips.jsx');
+  assert.match(chips, /PERM_RANK\[id\] > PERM_RANK\[now\] && \(id === 'auto' \|\| id === 'bypass'\)\) setWiden\(id\)/);
   // 다른 묶음은 바꾸지 않음
   for (const f of ['src/components/MiniSeg.jsx', 'src/components/ThemePicker.jsx', 'src/components/Presets.jsx', 'src/dialogs/Settings.jsx', 'src/components/ServiceBotTriggers.jsx']) assert.match(read(f), /onKeyDown=\{radioKeys\}/, f);
 });

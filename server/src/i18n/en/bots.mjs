@@ -67,6 +67,8 @@ export default {
   chips: {
     platform: 'Platform',
     platformTitle: 'Pick the platform this bot works with',
+    platformModel: 'Platform and model',
+    platformModelTitle: 'Pick the platform, model and reasoning effort this bot works with',
     platformSaved: (p) => `Switched the platform to ${p.name}`,
     noPlatforms: 'No platform is connected on this Mac. Connect one first in Settings › Agents.',
     modelTitle: 'Pick the model and reasoning effort',

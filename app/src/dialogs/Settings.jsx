@@ -38,7 +38,7 @@ import { usePullRefresh } from '../lib/usePullRefresh.js';
 import DefaultFolderField from './DefaultFolderField.jsx';
 import { companiesOf, companyOf, hasOrg, signupRequests } from '../lib/org.js';
 import AgentIcon, { PlatformIcon } from '../components/AgentIcon.jsx';
-import { agentIconOf, chatAgents, terminalAgents } from '../lib/agentCatalog.js';
+import { agentIconOf, chatAgents, platformSearchKeys, terminalAgents } from '../lib/agentCatalog.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { splitDesc } from '../lib/descLine.js';
 import { failReason } from '../lib/updateProgress.js';
@@ -2112,7 +2112,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: t('settings.keys.bot') },
     // 에이전트 전송 동의는 따로 한 줄(폰 설정과 같게)
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: t('settings.keys.rules') },
-    { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: t('settings.keys.ai') },
+    { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: `${t('settings.keys.ai')} ${platformSearchKeys()}` },
     ...(showOrg ? [{ id: 'org', group: 'admin', label: t('settings.nav.org'), icon: <Icon.Building size={16} />, keys: t('settings.keys.org') }] : []),
     ...(showUsers ? [{ id: 'users', group: 'admin', label: t('settings.nav.users'), icon: <Icon.People size={16} />, keys: t('settings.keys.users') }] : []),
     ...(user.isAdmin ? [{ id: 'feedback', group: 'admin', label: t('settings.nav.feedback'), icon: <Icon.Chat size={16} />, keys: t('settings.keys.feedback') }] : []),

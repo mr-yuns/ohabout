@@ -306,6 +306,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (m?.type === 'event' && applyGameEvent(m.event, m.data)) return;
       if (['rooms.changed', 'spaces.changed', 'read', 'room.prefs', 'hello', 'blocks.changed'].includes(m?.type)) soon();
       if (m?.type === 'event' && ['message.created', 'message.updated', 'member.changed', 'room.changed'].includes(m.event)) soon();
+      // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
+      if (m?.type === 'event' && m.event === 'member.changed' && m.data?.removed === true && m.data.left === room.user?.id) {
+        toast(tNow('nav.app.removedFrom', { title: roomsRef.current.find((r) => r.id === Number(m.roomId))?.title || '' }), 'info');
+      }
       if (m?.type === 'event' && m.event === 'message.created') {
         const info = shouldTellMain(m.data, roomsRef.current.find((r) => r.id === (m.roomId || m.data?.roomId)), room.user);
         if (info) onNotify({ kind: 'chat', ...info, messageId: m.data.id });

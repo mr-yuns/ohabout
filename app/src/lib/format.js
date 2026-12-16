@@ -282,6 +282,14 @@ export function aiSwitchBlock({ working = false, pendingApproval = false, queued
  * 이 방의 내 AI 기록(useAiLog 의 live)·일하는 중(activity)·승인 요청으로 aiSwitchBlock 을 계산해요.
  * 작업 공간 패널(새 세션·작업 공간 플랫폼)과 채널 입력칸의 내 봇 칩(BotChip.jsx)이 같은 까닭을 보여요.
  */
+/**
+ * 채널 입력칸의 내 봇 칩(BotChip.jsx)에서 봇 플랫폼을 바꿀 수 없는 까닭. 채널 봇과 작업 공간 에이전트는 따로라(2026-12-16 소유자),
+ * 작업 공간이 일하거나 승인을 기다려도 막지 않고, 채널 봇이 이 채널에서 답하는 중일 때만 막아요. 작업 공간은 시작할 때 정한 제 플랫폼으로 계속 돌아요.
+ */
+export function botSwitchBlockOf({ activity = null } = {}) {
+  return activity && !activity.workspace ? t('chat.fmt.switchBotWorking') : '';
+}
+
 export function aiSwitchBlockOf({ activity = null, live = null, approvals = [] } = {}) {
   const working = !!activity;
   const queued = (live?.queue || []).filter((q) => ['chat', 'summary'].includes(q.kind) && (q.held || working));
