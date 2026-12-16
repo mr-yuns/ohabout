@@ -33,6 +33,11 @@
 .room-screen .msg .avatar.md.ai { font-size: var(--fs-sm); }
 
 .room-screen .msg-head { flex-wrap: nowrap; align-items: baseline; gap: 4px; min-width: 0; min-height: 0; margin-bottom: 1px; white-space: nowrap; }
+.room-screen .msg-head:has(> .msg-request) { flex-wrap: wrap; row-gap: 0; } /* 남이 부른 봇 답(이름 · ○○님의 요청 · 플랫폼 · 시각)은 한 줄에 다 들어가지 않으면 다음 줄로: 한 줄에 두면 셋 다 "…"로 잘렸어요 */
+.room-screen .msg-head:has(> .msg-request) > :is(.msg-author, .msg-role) { max-width: 100%; }
+/* ○○님의 요청은 이름 줄 아래 한 줄로(이름 · 플랫폼 · 시각은 위 줄에 그대로): 그냥 꺾으면 "Claude ·"처럼 점이 줄 끝에 남았어요 */
+.room-screen .msg-head > .msg-request { order: 1; flex-basis: 100%; }
+.room-screen .msg-head > .msg-request::after { content: none; }
 .room-screen .msg-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-base); font-weight: 600; letter-spacing: -.01em; }
 .room-screen .msg-time { flex: none; color: var(--sub); font-size: var(--fs-sm); }
 .room-screen .msg-edited { flex: none; color: var(--sub); font-size: var(--fs-sm); }
@@ -127,7 +132,7 @@
 .room-screen .thread-link:active { background: none; opacity: .6; }
 .room-screen .thread-faces { display: inline-flex; }
 .room-screen .thread-faces .avatar { width: 18px; height: 18px; font-size: var(--fs-caption); box-shadow: 0 0 0 1.5px var(--bg); }
-.room-screen .thread-faces .avatar + .avatar { margin-left: -5px; }
+.room-screen .thread-faces .avatar + .avatar { margin-left: -3px; } /* 겹침은 고리(1.5)까지 3px 만: 5px 면 앞 얼굴 글자(이→0|)가 반쯤 가려졌어요 */
 .room-screen .thread-when { color: var(--sub); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 /* 판정·질문 카드(.msg-card): 본문 폭 한 겹 카드. 왼쪽 3px 색 띠는 없앱니다. */

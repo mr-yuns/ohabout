@@ -37,6 +37,8 @@ export { haptic };
 export const errorText = (e, fallback) => (e?.key && tCore.has(e.key) ? tCore(e.key, e.params) : e && typeof e.message === 'string' && e.message) || fallback || tCore('mobile.message.tryLater');
 
 /** 화면 어디서나 폰 다리(room)를 꺼내 씁니다(아바타 사진 받기 등). */
+// 폰 이모지 판의 자주 사용 줄에 보일 최대 개수(소유자 결정 7개). 좁은 폰은 판의 한 줄 칸 수만큼만 보여요(EmojiPicker quickFit).
+export const EMOJI_QUICK_MAX = 7;
 export const RoomContext = createContext(null);
 export const useRoom = () => useContext(RoomContext);
 

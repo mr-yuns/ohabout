@@ -4,6 +4,7 @@ import { roleLabel } from '@app/lib/stages.js';
 import { isGone } from '@app/lib/locked.js';
 import { clock, dayLabel } from '@app/lib/format.js';
 import { messageText } from '@core/l10n.mjs';
+import { plainPreview } from '@core/notificationPreview.mjs';
 import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
@@ -212,7 +213,7 @@ function RoomThreadList({ messages, onOpen }) {
         return (
           <button key={m.id} type="button" className="nav-row" onClick={() => { haptic('tap'); onOpen(m.id); }}>
             <span className="nav-text">
-              <span className="nav-title">{messageText(m, t).split('\n').find((l) => l.trim()) || t('chat.threadPanel.title')}</span>
+              <span className="nav-title">{plainPreview(messageText(m, t)).split('\n').find((l) => l.trim()) || t('chat.threadPanel.title')}</span>
               <span className="nav-sub">{[m.authorName, t('chat.msg.repliesN', { n: m.thread.count }), m.thread.unread ? t('chat.msg.newReplies', { n: m.thread.unread }) : '', `${dayLabel(when)} ${clock(when)}`].filter(Boolean).join(' · ')}</span>
             </span>
             <Icon.Right size={16} />
@@ -375,6 +376,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     toast?.(t('nav.app.deleted'));
     onLeft();
   };
+  const leaveText = splitConfirmTitle(exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId)));
   const delText = delAsk ? splitConfirmTitle(deleteRoomAsk(info?.title || '', { last: delAsk.last })) : null;
   const memberRows = data?.members || snapshot?.members || [];
   const mine = memberRows.find((m) => m.userId === userId);
@@ -427,11 +429,11 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
         <MyRoleRow room={room} roomId={roomId} mine={mine} archived={!!info.archived} toast={toast} bare />
       </Sheet>
     ) : null}
-    <ConfirmSheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}
-      note={exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}
-      confirm={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onConfirm={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }} />
+    {/* 나가기·삭제 확인은 채널 목록 줄·방 머리 메뉴(RowActions AskSheet)와 같은 모양: 질문이 제목, 뒤 글은 설명, 단추는 질문의 동사(confirmAction) */}
+    <ConfirmSheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={leaveText.q} note={leaveText.sub}
+      onConfirm={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }} />
     <ConfirmSheet open={open && !!delAsk} onClose={() => setDelAsk(null)} title={delText?.q || t('chat.roomMenu.deleteRoom')} note={delText?.sub}
-      confirm={t('chat.roomMenu.deleteRoom')} onConfirm={removeRoom} onError={(e) => { setDelAsk(null); toast?.(errorText(e), 'bad'); }} />
+      onConfirm={removeRoom} onError={(e) => { setDelAsk(null); toast?.(errorText(e), 'bad'); }} />
     {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
     </>
   );

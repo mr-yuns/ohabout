@@ -63,3 +63,4 @@
 .rs-bot-slash input { flex: 1; min-width: 0; }
 .rs-bot-sentence { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
 .rs-bot-sentence > svg { flex: none; margin-top: 2px; }
+.rs-arrow-down { transform: rotate(180deg); } /* 진행 단계 순서 단추: 아래로도 위로와 같은 화살표(꺾쇠 ⌄ 는 고르기 칸 표시라 섞이지 않게) */

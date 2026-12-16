@@ -251,6 +251,7 @@ export default {
   feed: {
     moreLines: (p) => `… (${p.n}줄 더 있어요)`,
     charsOmitted: (p, h) => `… (${h.number(p.n)}자 생략) …`,
+    linesOmitted: (p, h) => `… (${h.number(p.n)}줄 생략) …`,
     timedOut: '시간이 지나 끝났어요.',
   },
   shell: {

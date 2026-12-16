@@ -95,7 +95,7 @@ test('시트 안 작은 머리글(sheet-label)은 문단 기본 여백 없이: �
 });
 
 test('알림 화면: 판정·질문 줄도 앞 아이콘 자리와 나눔선 하나(스레드·에이전트 줄과 같은 왼쪽 끝)', () => {
-  assert.match(read('../src/ui/Activity.jsx'), /<article className="activity-work">\s*<KindIcon icon=\{question \? 'Question' : 'CheckAll'\} tone=\{question \? 'accent' : 'warn'\} \/>/);
+  assert.match(read('../src/ui/Activity.jsx'), /<article className="activity-work">\s*<KindIcon icon=\{question \? 'Question' : 'Flag'\} tone=\{question \? 'accent' : 'warn'\} \/>/);
   const css = read('../src/ui/activity.css');
   assert.match(css, /\.activity-feed \.section-body > \* \+ \.activity-work \{ border-top: 0; \}/, 'mobile.css 의 줄 위 테두리와 두 겹이 되지 않게');
   assert.match(css, /\.activity-feed \.section-body > \* \+ \.activity-work::before \{ left: 68px; right: 20px; \}/);

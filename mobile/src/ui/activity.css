@@ -14,6 +14,10 @@
 .activity-work-open strong { font-size: var(--fs-base); font-weight: 600; text-wrap: balance; } /* '판정해 / 주세요' 처럼 한 낱말만 내려가지 않게 */
 .activity-work-open > small { color: var(--sub); font-size: var(--fs-sm); }
 .activity-answer { min-height: var(--tap); border: 0; border-radius: var(--r-sm); font-size: var(--fs-sm); }
+/* 질문 줄: [직접 답하기]는 글 아래(글 왼쪽 끝에 맞춤). 오른쪽에 두면 질문 글이 150px 남짓한 칸에서 네다섯 줄로 꺾였어요 */
+.activity-work:has(> .activity-answer) { flex-wrap: wrap; row-gap: 8px; }
+.activity-work:has(> .activity-answer) > .activity-work-open { flex-basis: calc(100% - 48px); }
+.activity-work > .activity-answer { margin-left: 48px; }
 .activity-feed .note-row { min-height: 3.4rem; padding-inline: var(--gut); border-bottom: 1px solid var(--line-soft); border-radius: 0; background: transparent; }
 .activity-feed .note-row.tap:active { background: var(--press); }
 /* 관리 묶음은 알림 줄이 아니라 다른 화면으로 가는 설정 줄이라, 설정 탭과 같은 둥근 카드와 회색 아이콘 칸으로 둡니다. */
@@ -32,7 +36,7 @@
 .activity-feed .section-title { padding-top: 8px; }
 .activity-feed .activity-manage .section-body { border: 0; }
 .activity-feed .activity-manage .section-title { padding: 0 16px 8px; }
-.activity-none { margin: 8px var(--gut) 0; padding: 16px 16px; border-radius: var(--r-md); background: var(--fill); color: var(--sub); font-size: var(--fs-md); }
+.activity-none { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); padding: 16px 16px; border-radius: var(--r-md); background: var(--fill); color: var(--sub); font-size: var(--fs-md); } /* 아래 관리 카드와 카드 사이 간격(16)·같은 양옆 끝 */
 
 /* 알림 화면은 탭 머리줄(BigHead)을 쓰지만 쌓이는 화면이라 왼쪽에 뒤로 단추가 있어요. 큰 제목이 접혀도 뒤로 단추는 숨기지 않아요(탭의 왼쪽 칩만 숨김). */
 .tab-top.collapsed .toolbar-lead:has(> .bar-back) { opacity: 1; pointer-events: auto; }

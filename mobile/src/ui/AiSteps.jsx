@@ -4,7 +4,7 @@
 //   PartList    단계 줄 목록(도구 한 줄마다 종류 아이콘·이름·대상·상태·+/−, 같은 종류 묶음·이어진 일 접기). 일하는 중에도 같은 줄을 차례대로 그림
 //   LiveStatus  일하는 중 줄 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림, 멈추기는 입력칸의 것 하나)
 //   TodoStrip   일하는 중 입력칸 위의 할 일 줄 · AiDock 입력칸 위에 모은 기다리는 승인·질문·계획 카드
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import {
@@ -68,21 +68,65 @@ function Mark({ status, kind = '' }) {
 
 const imageCount = (p) => (Array.isArray(p.images) ? p.images.length : Number(p.images) || 0);
 
-// 한 줄: 머리(표시·이름·대상·꼬리)를 누르면 길게 잘린 대상이 모두 보이고, 안에 든 줄(보조 AI 안의 일·묶음)이 있으면 펼칩니다.
-function Step({ mark, label, target = '', tail = null, kids = null, className = '', open: initial = false }) {
+// 머리 글(이름·대상)이 말줄임으로 잘렸는지 재요. 잘렸으면 눌러 모두 볼 수 있고, 안 잘렸고 안에 든 것도 없으면 누를 것이 없어요.
+function useClipped(ref, open) {
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || open) return undefined;
+    const check = () => setClipped([...el.querySelectorAll(':scope > .ai-step-head > :is(.ai-step-label, .ai-step-target)')].some((x) => x.scrollWidth > x.clientWidth + 1));
+    check();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [ref, open]);
+  return clipped;
+}
+
+// 한 줄: 머리(표시·이름·대상·꼬리)를 누르면 길게 잘린 대상이 모두 보이고, 안에 든 것(body: 명령과 출력, kids: 보조 AI 안의 일·묶음)이 있으면 펼칩니다.
+// 펼쳐도 보일 것이 없는 줄(안에 든 것이 없고 머리 글도 다 보임)은 누르는 줄이 아니라 펼침 표시(⌄)를 그리지 않아요(Mac 의 Fold 와 같게).
+function Step({ mark, label, target = '', tail = null, kids = null, body = null, className = '', open: initial = false }) {
   const { verbose } = useContext(Steps);
-  const [open, setOpen] = useState(initial || verbose);
+  const [open, setOpen] = useState((initial || verbose) && !!(kids || body)); // 자세히 보기도 안에 든 것이 있는 줄만 펼쳐 둠
+  const ref = useRef(null);
+  const clipped = useClipped(ref, open);
+  const can = !!(kids || body) || clipped || open;
+  const head = (
+    <>
+      {mark}
+      <span className="ai-step-label">{label}</span>
+      {target ? <span className="ai-step-target">{target}</span> : null}
+      {tail}
+      {can ? <Icon.Chevron open={open} size={12} /> : <span className="ai-step-caret" aria-hidden="true" />}
+    </>
+  );
   return (
-    <div className={['ai-step', className, open ? 'open' : ''].filter(Boolean).join(' ')}>
-      <button type="button" className="ai-step-head" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>
-        {mark}
-        <span className="ai-step-label">{label}</span>
-        {target ? <span className="ai-step-target">{target}</span> : null}
-        {tail}
-        <Icon.Chevron open={open} size={12} />
-      </button>
+    <div ref={ref} className={['ai-step', className, open ? 'open' : ''].filter(Boolean).join(' ')}>
+      {can ? <button type="button" className="ai-step-head" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>{head}</button> : <div className="ai-step-head">{head}</div>}
+      {open && body ? <div className="ai-step-body">{body}</div> : null}
       {open && kids ? <div className="ai-step-kids">{kids}</div> : null}
     </div>
+  );
+}
+
+const isCommand = (p) => p.group === 'command' || p.tool === 'Bash' || p.tool === 'command';
+// 도구 줄을 펼친 안(Mac 의 ToolBody 와 같은 차례): 명령은 "$ 명령", 받은 출력이 있으면 결과(긴 줄은 접어 넘기고, 높이를 넘으면 칸 안에서 밀어 봐요).
+// Mac 은 명령 단계에만 명령과 앞뒤만 남긴 출력을 보내요(docs/remote-ai.md). output 칸이 있으면(빈 글이어도) 받은 것이고,
+// 칸이 없을 때(옛 Mac·기록 쪽의 자리가 모자라 뺀 오래된 단계)만 출력은 Mac 에서 본다고 알려요.
+const toolInput = (p) => String(p.input || (isCommand(p) ? p.target : '') || '').trim();
+const toolOutput = (p) => (typeof p.output === 'string' ? p.output.replace(/\s+$/, '') : '');
+function ToolBody({ p }) {
+  const { t } = useT();
+  const command = isCommand(p);
+  const input = toolInput(p);
+  const output = toolOutput(p);
+  const received = typeof p.output === 'string';
+  return (
+    <>
+      {input ? <pre className={`ai-step-pre selectable${command ? ' cmd' : ''}`}>{command ? <span className="ai-step-prompt" aria-hidden="true">$ </span> : null}{input}</pre> : null}
+      {output ? <><p className="ai-step-out-head">{t('ai.parts.result')}</p><pre className="ai-step-pre out selectable">{output}</pre></> : null}
+      {command && !received ? <p className="ai-step-note">{t('mobile.aiParts.outputOnMac')}</p> : null}
+    </>
   );
 }
 
@@ -106,7 +150,8 @@ function ToolRow({ p, kids }) {
   const sub = kids?.length || note ? <>{note ? <p className="ai-step-note">{note}</p> : null}{kids?.length ? <PartRows parts={kids} nested /> : null}</> : null;
   const taskLive = LIVE_STATES.has(partTaskState(p, board.byId));
   const mark = <span className="ai-step-mark"><Mark status={p.status} kind={p.group} />{taskLive && p.status !== 'running' ? <i className="ai-task-dot sm run" aria-hidden="true" /> : null}</span>;
-  return <Step className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} />;
+  const body = toolInput(p) || toolOutput(p) ? <ToolBody p={p} /> : null;
+  return <Step className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
 }
 
 function DiffRow({ p }) {
