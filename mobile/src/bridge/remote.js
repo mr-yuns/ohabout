@@ -7,7 +7,7 @@
 //   remote.pickMac(sid|null)          보낼 Mac 고르기(null 이면 자동)
 //   remote.macGen                     보낼 Mac 이 (다시) 켜질 때마다 1씩 오름. Mac 앱이 다시 시작돼 같은 Mac 이 꺼졌다 켜진 것도 셈(화면이 목록을 다시 받는 신호)
 //   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
-//   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
+//   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder, model?, effort?)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
@@ -101,7 +101,8 @@ export class RemoteAi extends Emitter {
       rename: (key, name) => this.request('solo.rename', { key, name }),
       fork: (key) => this.request('solo.fork', { key }).then((v) => v.key),
       manage: (action, key, busy = false) => this.request('solo.manage', { action, key, busy: !!busy }),
-      start: (ai, folder = '', model) => this.request('solo.start', { ai, folder, ...(model ? { model } : {}) }).then((v) => v.key),
+      // effort(새 작업 시트의 추론 강도, 빈 글은 "기본"): 주면 모델도 빈 글까지 그대로 보내 Mac 이 고른 둘을 그 작업에 적어요. 옛 Mac(info.startEffort 없음)에는 보내지 않아요.
+      start: (ai, folder = '', model, effort) => this.request('solo.start', { ai, folder, ...(typeof effort === 'string' ? { model: model || '', effort } : model ? { model } : {}) }).then((v) => v.key),
       send: (key, text, { image } = {}) => this.request('solo.send', { key, text, ...(image ? { image: imagePayload(image) } : {}) }),
       stop: (key) => this.request('solo.stop', { key }),
       watch: (key) => this.request('solo.watch', { key }),
