@@ -899,11 +899,19 @@ export function createRoomServer({
     issueUrl: f.issue_url || '', issueIid: f.issue_iid ?? null, issueState: f.issue_state || 'pending', issueError: issueErrorText(f.issue_error, locale),
   });
   // 내려받기 폴더의 version.json: { version, file, arch, sha256 } (app/scripts/release.mjs 가 만듭니다)
+  // version.json 은 파일 시각·크기가 바뀔 때만 다시 읽어요(앱이 다시 붙을 때마다 부르는 /api/health 가 매번 파일을 읽고 풀지 않게).
+  let releaseRead = null; // { key, bytes, info }
   function release() {
     if (!downloadDir) return null;
     try {
-      const bytes = readFileSync(join(downloadDir, 'version.json'));
-      const info = JSON.parse(bytes);
+      const path = join(downloadDir, 'version.json');
+      const st = statSync(path);
+      const key = `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+      if (releaseRead?.key !== key) {
+        const bytes = readFileSync(path);
+        releaseRead = { key, bytes, info: JSON.parse(bytes) };
+      }
+      const { bytes, info } = releaseRead;
       // 파일 이름은 내려받기 폴더 바로 아래의 것만 받습니다(경로 글자가 있으면 없는 것으로 봄).
       return info.file && /^[\w.-]+$/.test(info.file) && !info.file.startsWith('.') && existsSync(join(downloadDir, info.file)) ? { info, bytes } : null;
     } catch {
