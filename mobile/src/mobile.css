@@ -150,7 +150,11 @@ textarea { resize: none; }
 /* 화면 키보드가 떠 있으면 그 높이만큼 앱 아래를 비웁니다(--kb-fit). 움직임은 keyboard.js 가 transform 으로 맞추고, 이 값은 움직임 앞이나 뒤에 한 번만 바뀝니다. */
 .app { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; position: relative; overflow: hidden; padding-bottom: var(--kb-fit, 0px); }
 .screen { height: 100%; display: flex; flex-direction: column; min-height: 0; position: relative; }
-.scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: none; min-height: 0; padding: 0 var(--right) calc(1.5rem + var(--bottom)) var(--left); }
+/* iOS 고무줄 튕김은 목록 칸 안에서만(2026-12-16 소유자 결정): 칸 끝에서 말랑하게 튕기되 바깥(본문·웹뷰)으로 이어지지 않아요(contain).
+   body 와 웹뷰(capacitor.config.json scrollEnabled false)는 그대로 움직이지 않고, 당겨서 새로 고침은 이 튕김 위에서 돌아요(parts.jsx usePull). */
+.scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; min-height: 0; padding: 0 var(--right) calc(1.5rem + var(--bottom)) var(--left); }
+/* 칸 안의 작은 스크롤 칸도 끝에 닿으면 바깥 칸으로 이어 밀지 않아요(튕김은 그 칸 안에서만). 시트 안에서는 시트 끌기가 이런 칸에서 시작하지 않아요(parts.jsx). */
+:is(.ai-dock, .ai-dock .ap-plan, .ai-todo-strip .ai-todo, .pick-box, .macro-picks, .workspace-candidates, .viewer-body, .rv-tray-list, .polish-preview, .handoff-summary, .ak-preview, .mfull-sheet-scroll, .omok-full-body, .m-auth, .m-pullwrap) { overscroll-behavior: contain; }
 .scroll.grouped { background: transparent; } /* 바탕은 화면 층(.layer)의 번지는 빛 */
 
 /* ---------- 화면 쌓기(Nav.jsx) */
@@ -158,7 +162,9 @@ textarea { resize: none; }
 .layer { position: absolute; inset: 0; isolation: isolate; background: var(--tray-img), var(--tray); display: flex; flex-direction: column; transition: transform .34s var(--ease-nav); }
 .layer.top { z-index: 1; }
 .layer.under { transform: translateX(-28%); }
-.layer.under::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, .1); opacity: var(--dim, 1); pointer-events: none; }
+/* 아래 화면 덮개(Nav.jsx 의 .layer-dim, 층의 맨 끝 요소라 예전 ::after 와 같은 자리·같은 순서로 그려져요). 뒤로 끌 때는 이 판의 투명도만 바꿔요. */
+.layer > .layer-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; }
+.layer.under > .layer-dim { opacity: 1; }
 .layer.buried { visibility: hidden; transform: translateX(-28%); }
 .layer.enter { animation: push-in .34s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
 .layer.leave { z-index: 2; animation: pop-out .26s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
@@ -166,6 +172,10 @@ textarea { resize: none; }
 .layer.settling { transition: transform .22s ease-out; }
 @keyframes push-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes pop-out { from { transform: none; } to { transform: translateX(100%); } }
+/* 화면이 밀려 들어오거나 빠지거나 끌리는 동안에는 그 안의 흐림(backdrop-filter)을 잠시 꺼요: 움직이는 층 안의 흐림은 매 장면 뒤를 다시 흐리게 해서 끊겨 보여요.
+   바탕색은 그대로 두어요(이 칸들 뒤는 화면 바탕 한 가지라 흐림을 꺼도 거의 같아 보이고, 멈추면 다시 켜져요). */
+.nav:has(> .layer:is(.enter, .leave, .dragging, .settling)) :is(.bar.solid, .composer, .composer-attach, .to-bottom, .day span, .glass-panel),
+.nav:has(> .layer:is(.enter, .leave, .dragging, .settling)) .room-screen > .bar::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* 화면 안에서 밀려 들어오는 화면(PushedScreen, B6): 부른 화면을 덮고 화면 층과 같은 바탕·같은 움직임 */
 .screen.pushed { position: absolute; inset: 0; z-index: 30; background: var(--tray-img), var(--tray); animation: push-in .34s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
 .screen.pushed:focus { outline: none; }
@@ -1342,6 +1352,13 @@ html.kb-fit .ai-dock { max-height: calc((100dvh - var(--kb-fit, 0px)) * .35); }
 .pick-box { max-height: 44vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 var(--gut) 8px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--rim); } /* 흰 바탕 위 흰 상자는 가는 선으로 보이게: 선이 없으면 상자 안쪽 여백만큼 들어간 얼굴이 위 찾기 칸과 어긋나 보였어요(점검 R5) */
 /* 줄 구분선은 목록 공통 하나(.rows > li + li::before)만 — 줄 아래 선을 따로 그리면 두 겹이었어요(점검 PX-045) */
 .pick-li { display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 3.9rem; }
+/* 긴 목록 줄(채널·DM 줄, 에이전트 작업 줄, 알림·기기 줄)도 화면에서 먼 줄은 그리기를 건너뛰어요(사람 고르기 .pick-li 와 같은 처방).
+   자리는 한 번 그린 높이를 기억하고(auto), 처음에는 보통 높이(글자 크기를 따라 rem)만 잡아요. 위에서 아래로 읽는 목록이라 아래쪽 줄의 크기가 늦게 정해져도 보던 자리는 그대로예요.
+   대화 글(.msg)은 아래에서 위로 거슬러 읽는 목록이라 넣지 않았어요: WebKit 은 스크롤 고정(overflow-anchor)이 없어, 위쪽 글이 처음 그려지며 높이가 바뀔 때마다 보던 글이 밀려요. */
+:is(.room-row, .task-line, .note-row) { content-visibility: auto; }
+.room-row { contain-intrinsic-size: auto 4.2rem; }
+.task-line { contain-intrinsic-size: auto 5rem; }
+.note-row { contain-intrinsic-size: auto 4rem; }
 .pick-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap, 44px); min-height: 3.9rem; padding: 0 4px 0 var(--gut); border: 0; background: none; }
 .pick-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 3.9rem; padding: 8px var(--gut) 8px 8px; border: 0; background: none; text-align: left; transition: background-color .12s; }
 .pick-body.wide { padding-left: var(--gut); }
