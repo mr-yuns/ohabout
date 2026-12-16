@@ -138,3 +138,8 @@ test('@ 고르기 목록: 좁은 폭에서도 봇 이름은 한 줄, 뒤 설명�
   assert.match(rule(css, '.mention-picks:not(.macro-picks) .pick-name'), /white-space: nowrap;/);
   assert.match(rule(css, '.mention-picks:not(.macro-picks) button > small'), /text-overflow: ellipsis;/);
 });
+
+test('새 그룹: 채널 고르기 목록은 사람 고르기와 같은 상자 안(줄 선이 화면 끝까지 닿지 않음)', () => {
+  assert.match(rule(css, '.new-chat > .rows.pick-rows'), /border: 1px solid var\(--rim\);/);
+  assert.match(read('../src/ui/ChatGroups.jsx'), /<ul className="rows pick-rows"/);
+});

@@ -1335,6 +1335,8 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* 사람 줄 사이 선은 이름 글 자리(얼굴 단추 안쪽 --gut + 얼굴 lg + 4 + 글 앞 8)부터: 목록 공통 값(+60)은 2 어긋났어요 */
 .rows.pick-rows > .pick-li + .pick-li::before { left: calc(var(--gut) + 2.85rem + 12px); }
 .rows.pick-rows > .pick-li + .pick-li:has(> .pick-body.wide):not(:has(.avatar))::before { left: var(--gut); }
+/* 새 그룹·그룹 고치기의 채널 목록도 사람 고르기(.pick-box)처럼 가는 선의 상자 안에: 상자 없이 줄 선이 화면 오른쪽 끝까지 닿았어요 */
+.new-chat > .rows.pick-rows { margin: 8px var(--gut); border: 1px solid var(--rim); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 .pick-body:active, .pick-avatar:active { background: var(--press); }
 /* 새 채널 ① 단계 맨 위 워크스페이스 칸: 아래 '몇 명 선택'·검색칸과 같은 왼쪽 끝(화면 가장자리에 붙지 않게) */
 .new-chat > .field { padding: 12px var(--gut) 0; }
