@@ -76,11 +76,13 @@ test('고무줄 튕김은 목록 칸 안에서만(contain), 바깥 본문·웹�
   assert.equal(cap.ios.scrollEnabled, false, '웹뷰 전체는 끌리지 않음');
 });
 
-test('긴 목록 줄은 화면에서 멀면 그리기를 건너뛰고(content-visibility), 대화 글은 넣지 않음', () => {
+test('긴 목록 줄(채널·작업·알림 줄)과 대화 글에는 그리기 건너뛰기(content-visibility)를 넣지 않음', () => {
+  // 2026-12 움직임 2차에 넣었다가 뺐어요: 칠할 범위를 줄 하나로 묶으면(paint containment) 소수점 자리에 선 줄의 글이 1px 옮겨 그려졌고(가만히 있는 모양이 달라짐),
+  // 처음 높이 어림도 실제와 달라 돌아온 자리가 어긋날 수 있었어요. 대화 글(.msg)은 WebKit 에 스크롤 고정이 없어 처음부터 넣지 않아요.
   const css = read('mobile.css');
-  assert.match(css, /:is\(\.room-row, \.task-line, \.note-row\) \{ content-visibility: auto; \}/);
-  assert.match(css, /\.room-row \{ contain-intrinsic-size: auto 4\.2rem; \}/);
-  for (const line of css.split('\n').filter((l) => /content-visibility: auto/.test(l) && !l.startsWith('/*') && !l.startsWith('   '))) assert.doesNotMatch(line.split('{')[0], /\.msg\b/, line);
+  for (const line of css.split('\n').filter((l) => /content-visibility: auto/.test(l) && !l.startsWith('/*') && !l.startsWith('   '))) {
+    assert.doesNotMatch(line.split('{')[0], /\.(msg|room-row|task-line|note-row)\b/, line);
+  }
 });
 
 test('큰 제목 접힘: 스크롤한 만큼 0~1 로 이어서(24~48px), 끝 모양은 예전 두 모양과 같음', async () => {

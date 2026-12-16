@@ -1360,13 +1360,6 @@ html.kb-fit .ai-dock { max-height: calc((100dvh - var(--kb-fit, 0px)) * .35); }
 .pick-box { max-height: 44vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 var(--gut) 8px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--rim); } /* 흰 바탕 위 흰 상자는 가는 선으로 보이게: 선이 없으면 상자 안쪽 여백만큼 들어간 얼굴이 위 찾기 칸과 어긋나 보였어요(점검 R5) */
 /* 줄 구분선은 목록 공통 하나(.rows > li + li::before)만 — 줄 아래 선을 따로 그리면 두 겹이었어요(점검 PX-045) */
 .pick-li { display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 3.9rem; }
-/* 긴 목록 줄(채널·DM 줄, 에이전트 작업 줄, 알림·기기 줄)도 화면에서 먼 줄은 그리기를 건너뛰어요(사람 고르기 .pick-li 와 같은 처방).
-   자리는 한 번 그린 높이를 기억하고(auto), 처음에는 보통 높이(글자 크기를 따라 rem)만 잡아요. 위에서 아래로 읽는 목록이라 아래쪽 줄의 크기가 늦게 정해져도 보던 자리는 그대로예요.
-   대화 글(.msg)은 아래에서 위로 거슬러 읽는 목록이라 넣지 않았어요: WebKit 은 스크롤 고정(overflow-anchor)이 없어, 위쪽 글이 처음 그려지며 높이가 바뀔 때마다 보던 글이 밀려요. */
-:is(.room-row, .task-line, .note-row) { content-visibility: auto; }
-.room-row { contain-intrinsic-size: auto 4.2rem; }
-.task-line { contain-intrinsic-size: auto 5rem; }
-.note-row { contain-intrinsic-size: auto 4rem; }
 .pick-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap, 44px); min-height: 3.9rem; padding: 0 4px 0 var(--gut); border: 0; background: none; }
 .pick-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 3.9rem; padding: 8px var(--gut) 8px 8px; border: 0; background: none; text-align: left; transition: background-color .12s; }
 .pick-body.wide { padding-left: var(--gut); }
