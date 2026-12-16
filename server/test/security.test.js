@@ -691,7 +691,8 @@ test('L11 소켓 토큰: 주소 대신 첫 메시지로 인증할 수 있고(주
 });
 
 test('L11 인증 전 소켓: 접속 주소마다 정해진 수까지만 받음', async () => {
-  const t = await start({ authWaitMs: 400, limits: { pendingSocketsPerIp: 2 } });
+  // 줄 세우기를 끄면(queuedSocketsPerIp 0) 예전과 같이 자리가 없을 때 바로 1013. 줄 세우기는 preAuthQueue.test.js
+  const t = await start({ authWaitMs: 400, limits: { pendingSocketsPerIp: 2, queuedSocketsPerIp: 0 } });
   const a = await t.socket('');
   const b = await t.socket('');
   const c = await t.socket('');
