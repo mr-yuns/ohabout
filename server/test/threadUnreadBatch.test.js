@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
-import { THREAD_UNREAD_SQL } from '../src/server.js';
+import { THREAD_UNREAD_SQL, LAST_MESSAGES_SQL } from '../src/server.js';
 import { fillRooms } from '../scripts/rooms-fixture.mjs';
 
 // 고치기 전에 스레드 하나마다 부르던 SQL(server.js 의 q.threadUnread 그대로)
@@ -54,4 +54,41 @@ test('스레드 안 읽은 수: 빈 목록이면 빈 결과', () => {
   const db = openDb(':memory:');
   assert.deepEqual(db.prepare(THREAD_UNREAD_SQL).all('[]', 1), []);
   db.close();
+});
+
+// 방 목록의 마지막 글(미리보기)을 방마다 묻던 것(q.lastMessage)을 한 번에 고르도록 묶은 뒤에도(LAST_MESSAGES_SQL) 고른 글이 같은지 봅니다.
+const OLD_LAST_SQL = `SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, (SELECT pb.alias FROM personal_bots pb WHERE pb.user_id = m.author_id) AS author_bot_alias FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.room_id = ?1 AND m.id > ?2 AND m.deleted = 0 AND m.thread_id IS NULL AND m.kind IN ('chat','question','ai_draft','ai_note','decision')
+      AND NOT (m.kind IN ('decision_request', 'decision') AND COALESCE(json_extract(m.meta, '$.questionId'), 0) BETWEEN 1 AND ?2)
+      AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = ?3 AND b.target_id = m.author_id) ORDER BY m.id DESC LIMIT 1`;
+
+test('방 목록 마지막 글: 한 번에 고른 글이 방마다 고른 글과 같음(차단·시작점·지운 글·판정 글 포함)', () => {
+  const seen = { compared: 0, found: 0, differsFromNewest: 0 };
+  for (const seed of [31, 32, 33]) {
+    const db = openDb(':memory:');
+    fillRooms(db, { seed, users: USERS, rooms: 10, messages: 2000, memberRate: 0.6, realistic: false });
+    const at = '2026-12-01T00:00:00.000Z';
+    for (const [u, t] of [[1, 2], [2, 3], [3, 1], [4, 5], [6, 4], [7, 8]]) db.prepare('INSERT OR IGNORE INTO user_blocks (user_id, target_id, created_at) VALUES (?, ?, ?)').run(u, t, at);
+    // 방 본문 끝 글 일부를 지우거나 판정 글·안내 줄로 바꿔, 가장 마지막 글이 아닌 글이 골라지는 경우를 만듭니다.
+    db.exec("UPDATE messages SET deleted = 1 WHERE thread_id IS NULL AND id % 11 = 0");
+    db.exec("UPDATE messages SET kind = 'system' WHERE thread_id IS NULL AND id % 13 = 0");
+    db.exec("UPDATE messages SET kind = 'decision', meta = json_set(meta, '$.questionId', id % 300 + 1) WHERE thread_id IS NULL AND id % 17 = 0");
+    const oldQ = db.prepare(OLD_LAST_SQL);
+    const newQ = db.prepare(LAST_MESSAGES_SQL);
+    for (let user = 1; user <= USERS; user++) {
+      const mine = db.prepare('SELECT room_id, from_id FROM members WHERE user_id = ? ORDER BY room_id').all(user);
+      const got = new Map(newQ.all(JSON.stringify(mine.map((m) => [m.room_id, m.from_id || 0])), user).map((m) => [m.room_id, { ...m }]));
+      for (const { room_id: roomId, from_id: fromId } of mine) {
+        const want = oldQ.get(roomId, fromId || 0, user);
+        assert.deepEqual(got.get(roomId) || null, want ? { ...want } : null, `씨앗 ${seed}, 사용자 ${user}, 방 ${roomId}`);
+        seen.compared++;
+        if (want) {
+          seen.found++;
+          if (want.id !== db.prepare('SELECT MAX(id) AS id FROM messages WHERE room_id = ? AND thread_id IS NULL').get(roomId).id) seen.differsFromNewest++;
+        }
+      }
+    }
+    db.close();
+  }
+  for (const [name, n] of Object.entries(seen)) assert.ok(n > 10, `${name} 가 너무 적음: ${n}`);
 });

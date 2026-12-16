@@ -641,6 +641,12 @@ export const THREAD_UNREAD_SQL = `SELECT json_extract(w.value, '$[0]') AS thread
         (SELECT COUNT(*) FROM messages x WHERE x.thread_id = json_extract(w.value, '$[0]') AND x.deleted = 0 AND x.author_id != ?2 AND x.id > json_extract(w.value, '$[1]')
           AND ${authorVisible('x', '?2')} AND (json_extract(w.value, '$[2]') = 1 OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = ?2) OR json_extract(x.meta, '$.mentionAll') = 1)) AS n
       FROM json_each(?1) w`;
+// 방 목록 줄마다의 마지막 글(미리보기, 잠긴 채로)을 한 번에 골라요. ?1: [[방 번호, 그 사람의 시작점(from_id)], ...], ?2: 보는 사람.
+// 방마다: 시작점 뒤의, 지우지 않은 방 본문 글(스레드 댓글 제외) 가운데 보이는 종류의 가장 마지막 글. 들어오기 전 질문에 걸린 판정 글과 내가 차단한 사람의 글은 뺍니다.
+export const LAST_MESSAGES_SQL = `SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, (SELECT pb.alias FROM personal_bots pb WHERE pb.user_id = m.author_id) AS author_bot_alias
+      FROM json_each(?1) w JOIN messages m ON m.id = (SELECT x.id FROM messages x WHERE x.room_id = json_extract(w.value, '$[0]') AND x.id > json_extract(w.value, '$[1]') AND x.deleted = 0 AND x.thread_id IS NULL
+          AND x.kind IN ('chat','question','ai_draft','ai_note','decision') AND ${linkedOk('x', "json_extract(w.value, '$[1]')")} AND ${authorVisible('x', '?2')} ORDER BY x.id DESC LIMIT 1)
+        JOIN users u ON u.id = m.author_id`;
 // 새 답글이 있는 내 스레드(알림 목록, GET /api/my-threads/unread): 방 목록의 thread_unread 와 같은 조건(원글·답글을 내가 썼거나 답글이 나를 부름, 아직 읽지 않은 남의 답글).
 // 일의 양을 묶어요: 최근 답글(?2: 이 번호보다 뒤의 글, 서버 전체 마지막 글 번호 - UNREAD_THREADS_WINDOW)만 읽어요. 그보다 오래된 안 읽은 답글은 방 목록의 숫자로만 남아요.
 // 댓글만 담은 인덱스(messages_replies: room_id, id)를 방마다 범위로 읽게 "x.id > ?2" 와 thread_floor 조건을 따로 적었어요. 측정: scripts/bench-rooms.mjs
@@ -1061,8 +1067,7 @@ export function createRoomServer({
 
     // 방에 들어오기 전의 글(m.from_id 까지)은 안 읽은 수·열린 요청 수에 넣지 않습니다(그 글은 이 사람에게 주지 않음).
     rooms: db.prepare(ROOMS_SQL),
-    lastMessage: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, (SELECT pb.alias FROM personal_bots pb WHERE pb.user_id = m.author_id) AS author_bot_alias FROM messages m JOIN users u ON u.id = m.author_id
-      WHERE m.room_id = ?1 AND m.id > ?2 AND m.deleted = 0 AND m.thread_id IS NULL AND m.kind IN ('chat','question','ai_draft','ai_note','decision') AND ${linkedOk('m', '?2')} AND ${authorVisible('m', '?3')} ORDER BY m.id DESC LIMIT 1`),
+    lastMessages: db.prepare(LAST_MESSAGES_SQL),
     room: db.prepare('SELECT * FROM rooms WHERE id = ?'),
     updateRoom: db.prepare('UPDATE rooms SET title = ?, description = ?, kind = ?, visibility = ?, stage = ?, stages = ?, archived = ?, updated_at = ? WHERE id = ?'),
     touchRoom: db.prepare('UPDATE rooms SET updated_at = ? WHERE id = ?'),
@@ -4910,9 +4915,11 @@ export function createRoomServer({
   }
 
   function roomsFor(user, archived) {
-    return q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0).map((r) => {
-      // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다.
-      const last = r.my_ai ? q.lastMessage.get(r.id, r.my_from_id || 0, user.id) : null;
+    const rows = q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0);
+    // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다(방마다 묻지 않고 한 번에).
+    const lasts = new Map(q.lastMessages.all(JSON.stringify(rows.filter((r) => r.my_ai).map((r) => [r.id, r.my_from_id || 0])), user.id).map((m) => [m.room_id, m]));
+    return rows.map((r) => {
+      const last = r.my_ai ? lasts.get(r.id) || null : null;
       const dm = dmOf(r, user.id);
       return {
         ...(dm ? { dm } : {}), favorite: !!r.favorite, muted: !!r.muted, mute: muteModeOf(r),
