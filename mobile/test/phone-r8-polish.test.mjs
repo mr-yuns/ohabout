@@ -85,3 +85,7 @@ test('받은 의견: 상태 칩은 채널 목록·모아보기와 같은 칩이�
   assert.match(org, /<SlideGroup className="chat-chips fa-chips"/);
   assert.doesNotMatch(org, /rep-chip/);
 });
+
+test('게임 고르기 칸: 320 폭에서는 아이콘을 글 위로 올려 이름이 한두 글자씩 꺾이지 않음', () => {
+  assert.match(read('../src/ui/games.css'), /@media \(max-width: 359px\) \{ \.game-tile \{ flex-direction: column;/);
+});
