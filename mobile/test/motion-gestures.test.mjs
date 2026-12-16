@@ -180,3 +180,38 @@ test('키보드와 시트: 높이가 그대로인 시트는 transform 으로 함
   assert.match(css, /\.sheet-back \{ position: fixed; inset: 0 0 var\(--kb, 0px\);/, '다 움직인 뒤의 자리는 그대로 --kb');
 });
 
+test('당겨서 새로 고침: 튕김 위에서 손가락을 따라가요(튕긴 틈 읽기·고무줄 어림·보이는 높이로 모양), 끄는 동안은 다시 그리지 않음', async () => {
+  await withServer(async (server) => {
+    const { rubberBand, pullLook, bounceOf, pullIconStyle } = await server.ssrLoadModule('/src/ui/parts.jsx');
+    assert.equal(rubberBand(0, 700), 0);
+    assert.equal(rubberBand(-10, 700), 0);
+    const a = rubberBand(100, 700);
+    const b = rubberBand(200, 700);
+    assert.ok(a > 40 && a < 55, `100px 당김 → ${a}`);
+    assert.ok(b > a && b < 200 * 0.55, '당길수록 덜 따라와요');
+    assert.deepEqual(pullLook(0, 4), { show: false, progress: 4 / 64, armed: false });
+    assert.equal(pullLook(0, 40).show, true);
+    assert.equal(pullLook(0, 64).armed, true);
+    assert.equal(pullLook(30, 40).armed, true, '칸 + 틈이 보이는 높이');
+    assert.equal(pullLook(0, 200).progress, 1);
+    assert.equal(bounceOf({ scrollTop: -30, clientHeight: 500, scrollHeight: 900 }), 30);
+    assert.equal(bounceOf({ scrollTop: 10, clientHeight: 500, scrollHeight: 900 }), 0);
+    assert.equal(bounceOf({ scrollTop: 420, clientHeight: 500, scrollHeight: 900 }, 'bottom'), 20);
+    assert.equal(bounceOf({ scrollTop: 380, clientHeight: 500, scrollHeight: 900 }, 'bottom'), 0);
+    assert.deepEqual(pullIconStyle(0.5), { transform: 'rotate(135deg)', opacity: 0.675 });
+  });
+  const parts = read('ui/parts.jsx');
+  const css = read('mobile.css');
+  const pull = parts.slice(parts.indexOf('export function usePull'), parts.indexOf('/** 길게 누르기'));
+  // 끄는 동안의 값(당긴 높이·진행)은 React 상태가 아니에요: 상태는 끌기 시작·놓기·기준선에서만
+  assert.doesNotMatch(pull, /useState\(0\)/);
+  assert.doesNotMatch(pull, /setPull\(/);
+  assert.match(pull, /pullEl\.current\?\.style\.setProperty\('--g'/);
+  assert.match(pull, /if \(look\.armed && !armed\.current\) \{ armed\.current = true; haptic\('select'\); \}/);
+  // 놓은 뒤 튕김이 돌아오다 도는 칸 높이에 닿으면 칸을 열고 스크롤을 끝으로(그 자리에 멈춤), 닿지 않으면 220ms 에 열기
+  assert.match(pull, /else if \(g <= PULL_HOLD\) settle\(true\);/);
+  assert.match(pull, /p\.style\.height = `\$\{PULL_HOLD\}px`;\n\s*el\.scrollTop = bottom \? el\.scrollHeight : 0;/);
+  assert.match(css, /\.pull \{ [^}]*--g: 0px; clip-path: inset\(calc\(-1 \* var\(--g\)\) 0 0 0\); \}/);
+  assert.match(css, /\.pull-mark \{ [^}]*transform: translate\(-50%, calc\(-50% - var\(--g\) \/ 2\)\); \}/);
+  assert.doesNotMatch(css, /\.pull \{[^}]*overflow: hidden/, '틈까지 보여야 해서 clip-path 로 잘라요');
+});
