@@ -365,6 +365,7 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
         {updFail && <ErrorLine text={updFail} />}
         <ServiceLinks />
       </div>
+      <h3>{t('settings.about.help')}</h3>
       <div className="set-rows">
         {onReplaySetup && (
           <div className="set-row">

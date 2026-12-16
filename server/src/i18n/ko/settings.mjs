@@ -54,6 +54,7 @@ export default {
     logs: '기록 폴더',
     logsDesc: '문제를 알릴 때 이 폴더의 기록을 함께 보내면 빨리 찾아요.',
     openFinder: 'Finder에서 열기',
+    help: '도움말',
     leftover: '이 Mac에 남은 내 자료',
     wipe: '이 Mac에서 내 자료 삭제',
     wipeDesc: '로그아웃해도 이 Mac에 남는 메시지 사본과 작업 공간 기록을 삭제해요. 삭제한 자료는 되살릴 수 없어요.',

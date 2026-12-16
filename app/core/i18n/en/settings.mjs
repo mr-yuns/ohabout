@@ -55,6 +55,7 @@ export default {
     logs: 'Log folder',
     logsDesc: 'Send the logs in this folder when you report a problem and it gets fixed faster.',
     openFinder: 'Show in Finder',
+    help: 'Help',
     leftover: 'Your data on this Mac',
     wipe: 'Delete my data from this Mac',
     wipeDesc: 'Erases the message copies and work area history that stay on this Mac after you sign out. Deleted data cannot be recovered.',
