@@ -185,6 +185,8 @@ export function resolveSpec(platformId, { home = homedir(), tempHome = '', short
     // link: 임시 홈 안 같은 자리에 원본을 가리키는 링크(플랫폼이 홈 기준으로 찾는 번들 런타임 등, 읽기만). 링크 대상은 read 에도 있어야 읽혀요.
     link: (spec.link || []).map((p) => ({ from: expandHome(p, home), to: toHome(relative(home, expandHome(p, home))) })).filter((l) => l.from && !l.to.startsWith('..')),
     exec: (spec.exec || []).map((p) => expandHome(p, home)).filter(Boolean),
+    // execDirs: 그 아래 실행 파일을 모두 실행해도 되는 폴더(플랫폼이 판마다 다른 해시 폴더에 풀어 둔 번들 런타임). 원래 홈의 읽기 전용 폴더만 적어요.
+    execDirs: (spec.execDirs || []).map((p) => expandHome(p, home)).filter(Boolean),
     env: Object.fromEntries(Object.entries(spec.env || {}).map(([k, v]) => [k, String(v).replace(/\$HOME/g, tempHome || '$HOME').replace(/\$TMP/g, tempHome ? join(dirname(tempHome), 'tmp') : '$TMP').replace(/\$SHORT/g, shortDir || '$SHORT')])),
     // $SHORT: 이 실행만 쓰는 짧은 폴더가 필요한 칸(prepareIsolation 이 만들어요)
     short: Object.values(spec.env || {}).some((v) => String(v).includes('$SHORT')),
@@ -925,9 +927,11 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     for (const p of reads) if (p === '/' || p === realHome || p === dirname(realHome) || realHome.startsWith(`${p}${sep}`)) throw friendly(tr('agents.iso.wholeHome'));
     const ro = readDirs.map((p) => realOf(p)).filter(Boolean);
     const exec = [...new Set([...launcher.exec, ...spec.exec.map((p) => realOf(p)).filter(Boolean), ...extraExec])];
+    const execDirs = [...new Set(spec.execDirs.map((p) => realOf(p)).filter(Boolean))];
+    for (const p of execDirs) if (p === '/' || p === realHome || realHome.startsWith(`${p}${sep}`) || !reads.includes(p)) throw friendly(tr('agents.iso.wholeHome'));
     // 실행 파일들이 기대는 동적 라이브러리(Homebrew node 등)만 읽기 전용으로 열어요. 폴더째 열지 않아요(2b CI 에서 찾음).
     const libs = dylibClosure(exec).files;
-    const profile = sandboxProfile({ exec, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal, short].filter(Boolean), mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost, sockets, socketDirs: short ? [short] : [] });
+    const profile = sandboxProfile({ exec, execDirs, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal, short].filter(Boolean), mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost, sockets, socketDirs: short ? [short] : [] });
     writeFileSync(profilePath, profile, { mode: 0o600 });
     // OHABOUT_RUN: 이 실행의 프로세스를 정리 때 찾는 표지(endRunProcesses)
     const env = { ...isolatedEnv(baseEnv, { home: tempHome, tmp, launcher, spec }), OHABOUT_RUN: runId };

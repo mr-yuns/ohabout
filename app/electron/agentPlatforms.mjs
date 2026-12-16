@@ -11,10 +11,10 @@ import { t } from '../core/i18n/index.mjs';
 const acp = (args, env = {}) => ({ args, env });
 // 안전 실행(ai/isolation.mjs) 칸: auth(임시 홈에 복사할 로그인 정보), read(더 읽을 경로), link(임시 홈 같은 자리에 둘 읽기 전용 링크), exec(더 실행할 파일), env(덮어쓸 변수, $HOME 은 임시 홈·$TMP 는 임시 폴더·$SHORT 는 이 실행만 쓰는 짧은 폴더로, 쓰기와 그 안의 유닉스 소켓만 열려요), pass(바깥에서 넘길 변수 이름, 끝 * 는 앞부분), mach(더 열 서비스, 'keychain' 은 키체인), net(더 열 연결, 'localhost')
 // launch(있을 때만): 셸 런처가 같은 폴더의 번들 런타임으로 스크립트를 띄우는 CLI 를 셸 없이 띄울 힌트 { runtime, entry, flags, env, exec }. 이름은 런처의 실제 폴더 기준 파일 이름 하나(경로·판 이름 없음). 확인은 isolation.mjs hintedLauncher.
-const iso = ({ auth = [], read = [], link = [], exec = [], env = {}, pass = [], mach = [], net = [], launch = null } = {}) => ({ auth, read, link, exec, env, pass, mach, net, ...(launch ? { launch } : {}) });
+const iso = ({ auth = [], read = [], link = [], exec = [], execDirs = [], env = {}, pass = [], mach = [], net = [], launch = null } = {}) => ({ auth, read, link, exec, execDirs, env, pass, mach, net, ...(launch ? { launch } : {}) });
 // 로그인 파일 하나(없어도 실행은 해 보고, 플랫폼이 로그인이 필요하다고 알림). 이 Mac 에서 확인하지 않은 플랫폼은 공개 자료의 기본 위치예요.
 // 터미널로 여는 CLI 는 봇·일회용 실행에 쓰이지 않아 격리 칸이 비어 있어요(안전 실행으로 띄우지 않음).
-const TERMINAL_ISO = Object.freeze({ auth: [], read: [], link: [], exec: [], env: {}, pass: [], mach: [], net: [], none: true });
+const TERMINAL_ISO = Object.freeze({ auth: [], read: [], link: [], exec: [], execDirs: [], env: {}, pass: [], mach: [], net: [], none: true });
 const file = (from, more = {}) => ({ from, optional: true, ...more });
 
 export const AGENT_PLATFORMS = [
@@ -58,8 +58,16 @@ export const AGENT_PLATFORMS = [
   { id: 'grok', label: 'Grok', maker: 'xAI', cmd: 'grok', homepage: 'https://x.ai/cli', connect: 'acp', acp: acp(['agent', 'stdio']), login: 'grok login',
     // 로그인은 ~/.grok/auth.json 에 있어요(grok 1.0.104, 이 Mac 에서 확인: 이 파일만 있는 임시 홈에서 session/new 가 됨). 맨 위 키가 `https://auth.x.ai::<계정 id>` 라 '*' 로 가리켜요.
     // 접근 토큰(key, JWT)은 6시간이라 격리 안에서 갱신될 수 있어요. JWT 의 계정 표지(sub·principal_id·team_id)가 같을 때만 토큰 칸을 원본에 돌려놓아요.
+    // grok 2.x(2.0.21, 이 Mac 에서 확인)는 세션마다 백그라운드 서비스를 띄워요:
+    // - 소켓은 기본이 ~/.grok/agent-host/daemon-<pid>.sock 인데 임시 홈에서는 104바이트(SUN_LEN)를 넘어 GROK_AGENT_HOST_SOCKET 으로 짧은 폴더에 둬요.
+    // - 그 서비스는 grok 이 ~/.grok/runtime/<해시>/node 에 풀어 둔 Node 로 돌아요. 임시 홈에 새로 풀면 실행이 막혀서(임시 홈은 쓰기만, 실행 금지),
+    //   원래 ~/.grok/runtime 을 읽기·실행 전용으로 이어 둬요. 새 판이 런타임을 새로 풀어야 하면 grok 을 한 번 그냥 실행해 두면 돼요.
+    // - 서비스를 감시하는 짧은 셸 스크립트(/bin/sh → macOS 에서는 /bin/bash)가 env·cat·sleep·rm 을 써서, Grok 에만 이 다섯 개를 실행 허용으로 더해요
+    //   (2026-12-16 소유자 결정). 파일 읽기·쓰기 범위와 HTTPS 전용 네트워크는 다른 플랫폼과 같아요.
     isolation: iso({ auth: [file('~/.grok/auth.json', { rotate: '*.refresh_token',
-      sync: { fields: ['*.key', '*.refresh_token', '*.expires_at', '*.create_time'], identity: { jwt: ['*.key'], claims: [['sub'], ['principal_id'], ['team_id']] } } })], pass: ['GROK_API_KEY', 'XAI_API_KEY'] }) },
+      sync: { fields: ['*.key', '*.refresh_token', '*.expires_at', '*.create_time'], identity: { jwt: ['*.key'], claims: [['sub'], ['principal_id'], ['team_id']] } } })],
+      read: ['~/.grok/runtime'], link: ['~/.grok/runtime'], execDirs: ['~/.grok/runtime'], exec: ['/bin/sh', '/bin/bash', '/usr/bin/env', '/bin/cat', '/bin/sleep', '/bin/rm'],
+      env: { GROK_AGENT_HOST_SOCKET: '$SHORT/agent-host.sock' }, pass: ['GROK_API_KEY', 'XAI_API_KEY'] }) },
   { id: 'opencode', label: 'OpenCode', maker: 'SST', cmd: 'opencode', homepage: 'https://opencode.ai/docs/cli/', connect: 'acp', acp: acp(['acp'], { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' }), login: 'opencode auth login', isolation: iso({ auth: [file('~/.local/share/opencode/auth.json')], pass: ['OPENCODE_*', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] }) },
   { id: 'opencode2', label: 'OpenCode 2', maker: 'SST', cmd: 'opencode2', homepage: 'https://opencode.ai/v2/docs/', connect: 'acp', acp: acp(['acp'], { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' }), login: 'opencode2 auth login', isolation: iso({ auth: [file('~/.local/share/opencode/auth.json')], pass: ['OPENCODE_*', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] }) },
   { id: 'qwen-code', label: 'Qwen Code', maker: 'Alibaba', cmd: 'qwen', homepage: 'https://github.com/QwenLM/qwen-code', connect: 'acp', acp: acp(['--acp']), login: 'qwen', isolation: iso({ auth: [file('~/.qwen/oauth_creds.json'), file('~/.qwen/settings.json')], pass: ['DASHSCOPE_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL'] }) },
@@ -70,9 +78,11 @@ export const AGENT_PLATFORMS = [
     isolation: iso({
       // 갱신은 접근 토큰만 바꿔요(이 Mac 에서 확인: 갱신 토큰 그대로). 토큰이 불투명해 계정을 확인할 수 없어 돌려놓지 않고, 갱신 토큰이 바뀌면 알려요.
       auth: [{ from: '~/Library/Application Support/kiro-cli/data.sqlite3', kind: 'sqlite', tables: { auth_kv: null, state: ['api.codewhisperer.profile'], migrations: null, extracted_kas_versions: null }, key: 'key', rotate: { table: 'auth_kv', key: 'kirocli:social:token', path: 'refresh_token' } }],
-      read: ['~/Library/Application Support/kiro-cli/node', '~/Library/Application Support/kiro-cli/node.sha256', '~/Library/Application Support/kiro-cli/kas'],
-      link: ['~/Library/Application Support/kiro-cli/node', '~/Library/Application Support/kiro-cli/node.sha256', '~/Library/Application Support/kiro-cli/kas'],
-      exec: ['~/Library/Application Support/kiro-cli/node'],
+      // kiro-cli 3.10 부터는 판마다 runtime/<판-해시>/ 에 node·kas 를 풀어 둬요(이 Mac 에서 확인). 원래 홈의 그 폴더를 읽기·실행 전용으로 이어 둬요.
+      // 새 판이 아직 풀어 두지 않았으면 kiro-cli 를 한 번 그냥 실행하면 풀려요(임시 홈에 풀면 실행이 막혀요).
+      read: ['~/Library/Application Support/kiro-cli/node', '~/Library/Application Support/kiro-cli/node.sha256', '~/Library/Application Support/kiro-cli/kas', '~/Library/Application Support/kiro-cli/runtime'],
+      link: ['~/Library/Application Support/kiro-cli/node', '~/Library/Application Support/kiro-cli/node.sha256', '~/Library/Application Support/kiro-cli/kas', '~/Library/Application Support/kiro-cli/runtime'],
+      exec: ['~/Library/Application Support/kiro-cli/node'], execDirs: ['~/Library/Application Support/kiro-cli/runtime'],
     }) },
   { id: 'goose', label: 'Goose', maker: 'Block', cmd: 'goose', homepage: 'https://goose-docs.ai/docs/quickstart/', connect: 'acp', acp: acp(['acp']), login: 'goose configure', isolation: iso({ auth: [file('~/.config/goose/config.yaml'), file('~/.config/goose/secrets.yaml')], pass: ['GOOSE_*', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] }) },
   { id: 'aug', label: 'Auggie', maker: 'Augment', cmd: 'auggie', homepage: 'https://docs.augmentcode.com/cli/overview', connect: 'acp', acp: acp(['--acp']), login: 'auggie login', isolation: iso({ auth: [file('~/.augment/session.json')], pass: ['AUGMENT_SESSION_AUTH'] }) },
