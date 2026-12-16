@@ -49,7 +49,8 @@ test('다른 확인이 돌고 있으면(줄 단추·다시 연 설정 창) [모�
   const table = s.slice(s.indexOf('function IsolationTable'), s.indexOf('// 작업 공간과 봇이 하는 일의 설정'));
   assert.match(table, /const busy = !!all \|\| isolationBusy\(state\?\.rows\)/);
   assert.match(table, /const canAll = hasTargets && !busy;/);
-  assert.match(table, /\{\(hasTargets \|\| all\) && /, '다른 확인 중에도 단추는 흐리게 남아요');
+  // [모두 확인]은 에이전트 연결의 [모두 연결]처럼 제목 줄 오른쪽(SetFold action)에 둬요(2026-12-16 소유자).
+  assert.match(table, /action=\{\(hasTargets \|\| all\) \? /, '다른 확인 중에도 단추는 흐리게 남아요');
   assert.match(table, /disabled=\{r\.state === 'checking' \|\| state\.supported === false \|\| busy\}/);
   assert.match(table, /return \{ ok, why \}/, '확인 결과에 까닭을 담아요');
 });

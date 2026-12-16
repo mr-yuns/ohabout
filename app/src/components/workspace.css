@@ -24,6 +24,10 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 .ws-open-text { margin: 0; font-size: 13px; line-height: var(--lh-body); }
 .ws-open .hint { margin: 0; overflow-wrap: anywhere; }
 .ws-open-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 입력칸 자리의 열기 줄(닫은 작업 공간 아래): 입력칸처럼 칸 아래에 붙고, 주 단추는 줄을 꽉 채운 파란 단추 */
+.ws-open-dock { align-items: stretch; padding: 10px 12px 12px; border-top: 0; }
+.ws-open-dock .ws-open-actions { flex-direction: column; gap: 6px; }
+.ws-open-dock .ws-open-actions .btn { width: 100%; justify-content: center; min-height: var(--h-md); }
 /* 설정 › 작업 공간 › 남은 작업 폴더(LeftoverWorkspaces.jsx): 다른 구획처럼 h3 + 설명 + 둥근 카드(.set-rows.boxed) 안의 줄 */
 .ws-left-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 2px 0 8px; }
 .ws-left-head .btn { flex: none; }

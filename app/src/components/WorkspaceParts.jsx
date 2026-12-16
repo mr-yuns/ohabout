@@ -178,7 +178,8 @@ export function WorkspaceNotes({ ws, roomId, onChanged }) {
  * 작업 공간이 없을 때 입력칸 자리: 옛 기록이 있으면 [작업 공간 열기로 이어 가기]·[새 작업 공간 열기], 없으면 [작업 공간 열기].
  * 폴더가 없으면 먼저 폴더를 골라요(onPick). 작업 공간은 이 단추로만 생겨요(봇 호출·패널 열기로는 생기지 않음).
  */
-export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onToast, collaboration = false, skipFirst = false, openingPlatform, onChooseSession }) {
+// dock: 기록이 남은 대화의 입력칸 자리(닫은 작업 공간 아래): 설명 없이 단추만, [새 작업 공간 열기]로(폰 OpenBar 와 같은 자리).
+export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onToast, collaboration = false, skipFirst = false, openingPlatform, onChooseSession, dock = false }) {
   const { t } = useT();
   const [busy, setBusy] = useState('');
   if (!ws || ws.has) return null;
@@ -197,12 +198,12 @@ export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onT
     }
   };
   return (
-    <div className="ws-open">
+    <div className={`ws-open${dock ? ' ws-open-dock' : ''}`}>
       {ws.carry && <p className="ws-open-text">{wsText(t).carryText}</p>}
-      <p className="hint">{collaboration && !skipFirst ? t('workspace.collaboration.openHint') : openHint(ws, { needFolder }, t)}</p>
+      {(!dock || needFolder || ws.carry) && <p className="hint">{collaboration && !skipFirst ? t('workspace.collaboration.openHint') : openHint(ws, { needFolder }, t)}</p>}
       {!archived && (
         <div id="workspace-open-actions" className="ws-open-actions">
-          {openButtons(ws, t).map((b) => (
+          {openButtons(ws, t, { again: dock }).map((b) => (
             <BusyButton key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy === b.label} disabled={!!busy && busy !== b.label} onClick={() => open(b.carry, b.label)}>{b.label}</BusyButton>
           ))}
           {onChooseSession && <button type="button" className="btn sm" disabled={!!busy} onClick={onChooseSession}>{t('workspace.collaboration.openExisting')}</button>}

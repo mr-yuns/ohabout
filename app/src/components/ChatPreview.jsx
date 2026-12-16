@@ -107,7 +107,7 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
   const markUser = () => { userScroll.current = true; };
 
   return (
-    <main className={`main chat-preview${showBar || flowLine ? ' has-notice' : ''}`} aria-label={t('chat.preview.aria', { kind: roomKind(room) || '', name: title })}>
+    <main className={`main chat-preview${showBar || (flowLine && !flowFolded) ? ' has-notice' : ''}`} aria-label={t('chat.preview.aria', { kind: roomKind(room) || '', name: title })}>
       {/* 실제 대화와 같은 머리 줄(얼굴 타일 30·제목·부제·도구 묶음): 칸을 눌러 실제 대화가 되어도 자리가 움직이지 않아요.
           미리보기에서 쓰지 않는 도구는 자리만 지켜요(누르면 칸이 실제 대화가 되고 그다음에 써요). */}
       <RoomHeader preview spaceName={spaceName} snap={snap} user={user} online={online} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={false}

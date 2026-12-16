@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { BusyButton, Confirm, Icon, IconButton, LoadingText, Toggle } from '../ui.jsx';
 import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
+import { revealFold } from '../lib/revealFold.js';
 import { styleLine, fieldLabel } from './MyStyleAsk.jsx';
 
 /** 파일로 저장할 글: 화면에 보이는 줄만(번호·세는 값 없이). */
@@ -70,7 +71,7 @@ export default function MyStyleSettings({ onToast, api, initial = {} }) {
 
   return (
     // 길어서 기본으로 접혀 있고 제목 줄을 누르면 펼쳐요(2026-12 글라스 개편 소유자 승인 제안). 펼친 안은 다른 설정 묶음과 같은 카드 하나(점검 M-02).
-    <details className="my-style-settings set-fold">
+    <details className="my-style-settings set-fold" onToggle={revealFold}>
       <summary><h3>{t('settings.myStyle.title')}</h3>{items.length > 0 && <span className="set-fold-sum">{t('settings.myStyle.foldN', { n: items.length })}</span>}<Icon.Right size={14} /></summary>
       {/* 설명은 봇 기억처럼 제목 아래·카드 밖에, '내 계정에만 저장돼요'는 배우기 줄의 설명으로(round 5: 카드 안에 글이 떠 있었음) */}
       <p className="set-row-desc bot-usage-sub my-style-intro">{t('settings.myStyle.intro')}</p>

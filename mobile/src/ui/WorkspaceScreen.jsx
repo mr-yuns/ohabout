@@ -132,13 +132,13 @@ export function WorkspacePlatformChip({ ws, remote, roomId, toast, onWs }) {
  * 작업 공간이 없을 때 입력칸 자리(Mac 과 같은 단추·차례). onOpen(carry)
  * 폴더가 없으면 같은 [작업 공간 열기]가 폴더 고르기 시트를 먼저 띄워요(3b 검토 F9, Mac 에서 이미 쓴 폴더만. 새 폴더 권한은 폰에서 주지 않음).
  */
-export function OpenBar({ ws, onOpen }) {
+export function OpenBar({ ws, onOpen, again = false }) {
   const { t } = useT();
   return (
     <div className="ws-open">
       {ws.carry ? <p className="ws-open-text">{wsText(t).carryText}</p> : null}
       <p className="hint">{openHint(ws, { needFolder: !ws.folderLabel }, t)}</p>
-      <div className="ws-open-actions">{openButtons(ws, t).map((b) => <Busy key={b.label} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => onOpen(b.carry)}>{b.label}</Busy>)}</div>
+      <div className="ws-open-actions">{openButtons(ws, t, { again }).map((b) => <Busy key={b.label} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => onOpen(b.carry)}>{b.label}</Busy>)}</div>
     </div>
   );
 }
@@ -346,7 +346,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       </>}
       // 플랫폼은 입력칸 아래 줄 오른쪽 칩에서 바꿔요(Mac 작업 공간 입력칸과 같은 자리)
       composerChip={ws?.has ? <WorkspacePlatformChip ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} /> : null}
-      composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
+      // 닫은 작업 공간의 기록이 남아 있으면 Mac 처럼 [새 작업 공간 열기](composer 함수가 기록 유무를 받아요)
+      composer={gate ? ({ hasLog }) => <><OpenBar ws={ws} onOpen={open} again={hasLog} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
       intro={gate ? (
         <Empty icon="Bot" title={wsRoomText(t).noneTitle(kind)}>{wsText(t).phoneOpenMac}</Empty>
       ) : (
