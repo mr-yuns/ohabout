@@ -635,6 +635,12 @@ export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_cho
         AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
         AND r.archived = ?
       ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`;
+// 스레드마다 이 사람이 안 읽은 댓글 수(decorate 의 thread.unread)를 한 번에 셉니다. ?1: [[원글 번호, 이 번호 뒤부터 셈, 따라가는지(1·0)], ...], ?2: 보는 사람.
+// 원글을 썼거나 댓글을 단 사람(따라가는 사람)은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다. 스레드마다 SQL 3개를 부르던 것을 묶었어요(결과는 같음).
+export const THREAD_UNREAD_SQL = `SELECT json_extract(w.value, '$[0]') AS thread_id,
+        (SELECT COUNT(*) FROM messages x WHERE x.thread_id = json_extract(w.value, '$[0]') AND x.deleted = 0 AND x.author_id != ?2 AND x.id > json_extract(w.value, '$[1]')
+          AND ${authorVisible('x', '?2')} AND (json_extract(w.value, '$[2]') = 1 OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = ?2) OR json_extract(x.meta, '$.mentionAll') = 1)) AS n
+      FROM json_each(?1) w`;
 // 새 답글이 있는 내 스레드(알림 목록, GET /api/my-threads/unread): 방 목록의 thread_unread 와 같은 조건(원글·답글을 내가 썼거나 답글이 나를 부름, 아직 읽지 않은 남의 답글).
 // 일의 양을 묶어요: 최근 답글(?2: 이 번호보다 뒤의 글, 서버 전체 마지막 글 번호 - UNREAD_THREADS_WINDOW)만 읽어요. 그보다 오래된 안 읽은 답글은 방 목록의 숫자로만 남아요.
 // 댓글만 담은 인덱스(messages_replies: room_id, id)를 방마다 범위로 읽게 "x.id > ?2" 와 thread_floor 조건을 따로 적었어요. 측정: scripts/bench-rooms.mjs
@@ -1332,9 +1338,9 @@ export function createRoomServer({
       WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted = 0 AND ${authorVisible('x', '?2')} GROUP BY thread_id`),
     threadAuthors: db.prepare(`SELECT DISTINCT thread_id, author_id FROM messages x
       WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted = 0 AND ${authorVisible('x', '?2')}`),
-    threadUnread: db.prepare(`SELECT COUNT(*) AS n FROM messages x WHERE x.thread_id = ?1 AND x.deleted = 0 AND x.author_id != ?2 AND x.id > ?3
-      AND ${authorVisible('x', '?2')} AND (?4 = 1 OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = ?2) OR json_extract(x.meta, '$.mentionAll') = 1)`),
+    threadUnreadMany: db.prepare(THREAD_UNREAD_SQL),
     threadRead: db.prepare('SELECT last_read_id FROM thread_reads WHERE user_id = ? AND thread_id = ?'),
+    threadReadsOf: db.prepare('SELECT thread_id, last_read_id FROM thread_reads WHERE user_id = ? AND thread_id IN (SELECT value FROM json_each(?))'),
     unreadThreads: db.prepare(UNREAD_THREADS_SQL),
     lastMessageId: db.prepare('SELECT MAX(id) AS id FROM messages'),
     setThreadRead: db.prepare(`INSERT INTO thread_reads (user_id, thread_id, last_read_id) VALUES (?, ?, ?)
@@ -3502,6 +3508,7 @@ export function createRoomServer({
     const stats = new Map(q.threadStats.all(ids, userId ?? 0).map((t) => [t.thread_id, t]));
     const authors = new Map();
     if (stats.size) for (const a of q.threadAuthors.all(ids, userId ?? 0)) (authors.get(a.thread_id) || authors.set(a.thread_id, []).get(a.thread_id)).push(a.author_id);
+    const unread = userId && stats.size ? threadUnreadOf(list.filter((m) => stats.has(m.id)), authors, userId) : new Map();
     const blocks = userId && !isDm(q.room.get(list[0].roomId)) ? new Set(q.blockIds.all(userId).map((row) => row.userId)) : null;
     const questionDecisions = new Map();
     if (userId) {
@@ -3541,7 +3548,7 @@ export function createRoomServer({
       const t = stats.get(m.id);
       if (t) {
         out.thread = { count: t.n, lastId: t.last_id, lastAt: t.last_at, participants: authors.get(m.id) || [] };
-        if (userId) out.thread.unread = threadUnread(m.roomId, m.id, m.authorId, out.thread.participants, userId);
+        if (userId) out.thread.unread = unread.get(m.id) || 0;
       }
       // 시도 표(G2)는 보는 사람이 글쓴이(봇 주인)일 때만
       if (userId && m.authorIsAi && m.authorId === userId && m.meta?.botHandoff) {
@@ -3558,13 +3565,20 @@ export function createRoomServer({
     const t = JSON.parse(row.meta || '{}').botHandoff?.token;
     return typeof t === 'string' ? t : '';
   }
-  // 스레드에서 이 사람이 안 읽은 댓글 수. 원글을 썼거나 댓글을 단 사람은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다.
-  function threadUnread(roomId, rootId, rootAuthorId, participants, userId) {
-    const me = q.member.get(roomId, userId);
-    if (!me) return 0;
-    const from = Math.max(q.threadRead.get(userId, rootId)?.last_read_id || 0, me.thread_floor || 0);
-    const follows = rootAuthorId === userId || participants.includes(userId);
-    return q.threadUnread.get(rootId, userId, from, follows ? 1 : 0).n;
+  // 스레드에서 이 사람이 안 읽은 댓글 수(원글 번호 → 수). 원글을 썼거나 댓글을 단 사람은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다.
+  // 방의 구성원이 아니면 0 입니다. 원글마다 SQL 을 부르지 않고 방마다 구성원 줄 하나, 스레드 읽음 한 번, 셈 한 번으로 묶어요(THREAD_UNREAD_SQL).
+  function threadUnreadOf(roots, authors, userId) {
+    const out = new Map();
+    const byRoom = new Map();
+    for (const m of roots) (byRoom.get(m.roomId) || byRoom.set(m.roomId, []).get(m.roomId)).push(m);
+    for (const [roomId, list] of byRoom) {
+      const me = q.member.get(roomId, userId);
+      if (!me) continue;
+      const reads = new Map(q.threadReadsOf.all(userId, JSON.stringify(list.map((m) => m.id))).map((r) => [r.thread_id, r.last_read_id]));
+      const want = list.map((m) => [m.id, Math.max(reads.get(m.id) || 0, me.thread_floor || 0), m.authorId === userId || (authors.get(m.id) || []).includes(userId) ? 1 : 0]);
+      for (const r of q.threadUnreadMany.all(JSON.stringify(want), userId)) out.set(r.thread_id, r.n);
+    }
+    return out;
   }
   function messageOut(id, userId) {
     return decorate([withDecision(rowMessage(q.message.get(id)))], userId)[0];
