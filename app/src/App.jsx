@@ -12,7 +12,13 @@ import ThreadsDialog from './dialogs/ThreadsDialog.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearProfiles, rememberProfiles } from './lib/profiles.js';
-import Auth, { AccountsScreen, BootScreen, ConnectScreen } from './components/Auth.jsx';
+import { BootScreen } from './components/BootScreen.jsx';
+import { lazyScreen } from './lib/lazyScreen.jsx';
+// 처음 화면에 필요 없는 큰 화면은 따로 받아요(lib/lazyScreen.jsx: 첫 그리기 뒤 한가할 때 미리 받고, 실패하면 다시 시도 안내).
+// 로그인·연결 화면은 받는 동안 같은 바탕의 시작 화면(BootScreen)을 그대로 보여 줘요.
+const Auth = lazyScreen(() => import('./components/Auth.jsx'), { where: 'auth', fallback: <BootScreen />, crash: 'app' });
+const ConnectScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.ConnectScreen, where: 'connect', fallback: <BootScreen />, crash: 'app' });
+const AccountsScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.AccountsScreen, where: 'accounts' });
 import Sidebar from './components/Sidebar.jsx';
 import Rail from './components/Rail.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -25,7 +31,10 @@ import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/
 import { svcNameField, withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
 import { MAC_FLOWS, accountAfter, accountChanged, decideSetup, resumeProgress } from '../core/onboarding.mjs';
-import Onboarding, { ResumeCard, StartList } from './components/Onboarding.jsx';
+// 따로 받는 화면의 CSS 는 처음 CSS 의 원래 자리에 그대로 둬요(CSS 순서가 같아야 모양이 같음). 아래 두 곳(설정·서비스 봇)도 같아요.
+import './components/WorkspaceConsent.css';
+import { ResumeCard, StartList } from './components/OnboardingCards.jsx';
+const Onboarding = lazyScreen(() => import('./components/Onboarding.jsx'), { where: 'onboarding' });
 import { createKeyedWriter } from '../core/settingsWriter.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
 import { openProfile } from './lib/profileCard.js';
@@ -93,16 +102,18 @@ import ApprovalDialog from './dialogs/ApprovalDialog.jsx';
 import ChoiceDialog from './dialogs/ChoiceDialog.jsx';
 import FormDialog from './dialogs/FormDialog.jsx';
 import WhatsNewDialog from './dialogs/WhatsNewDialog.jsx';
-import OrgHomeDialog from './dialogs/OrgHomeDialog.jsx';
-import FlowStartDialog from './dialogs/FlowStartDialog.jsx';
+const OrgHomeDialog = lazyScreen(() => import('./dialogs/OrgHomeDialog.jsx'), { where: 'orgHome' });
+const FlowStartDialog = lazyScreen(() => import('./dialogs/FlowStartDialog.jsx'), { where: 'flowStart' });
 import { releaseHistory, notesUnseen, NO_NOTES } from './lib/whatsNew.js';
 import whatsNewText from './whats-new.md?raw';
-import SearchPalette from './dialogs/SearchPalette.jsx';
-import AskPanel from './dialogs/AskPanel.jsx';
+const SearchPalette = lazyScreen(() => import('./dialogs/SearchPalette.jsx'), { where: 'search' });
+const AskPanel = lazyScreen(() => import('./dialogs/AskPanel.jsx'), { where: 'ask' });
 import { holdAskHandoff, takeAskHandoff } from './lib/askHandoff.js';
-import Settings from './dialogs/Settings.jsx';
-import FeedbackDialog from './dialogs/FeedbackDialog.jsx';
-import { NewSpaceDialog, SpaceSettingsDialog } from './dialogs/SpaceDialogs.jsx';
+const Settings = lazyScreen(() => import('./dialogs/Settings.jsx'), { where: 'settings' });
+import './components/serviceLinks.css';
+const FeedbackDialog = lazyScreen(() => import('./dialogs/FeedbackDialog.jsx'), { where: 'feedback' });
+const NewSpaceDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { pick: (m) => m.NewSpaceDialog, where: 'newSpace' });
+const SpaceSettingsDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { pick: (m) => m.SpaceSettingsDialog, where: 'spaceSettings' });
 import { elsewhereBadge, spaceBadges } from './lib/spaces.js';
 import { dmSpaceOf, foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
@@ -151,10 +162,11 @@ import { openFlowResult } from './components/FlowStartRow.jsx'; // 진행 줄 [�
 import { flowStartText } from '../core/flowStart.mjs';
 import useServiceBots from './lib/useServiceBots.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
-import ServiceBots from './components/ServiceBots.jsx';
+const ServiceBots = lazyScreen(() => import('./components/ServiceBots.jsx'), { where: 'svcbots' });
+import './components/serviceBots.css';
 import HomeBoard from './components/HomeBoard.jsx';
 import HomeMemo from './components/HomeMemo.jsx';
-import { ServiceBotsRoom } from './components/ServiceBotDialogs.jsx'; // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
+const ServiceBotsRoom = lazyScreen(() => import('./components/ServiceBotDialogs.jsx'), { pick: (m) => m.ServiceBotsRoom, where: 'svcbotRoom' }); // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
 
 const MISSED_MIN = 10; // 안 읽은 글이 이만큼 넘으면 "놓친 내용 요약"을 권합니다.
 const api = (...args) => window.room.api(...args);

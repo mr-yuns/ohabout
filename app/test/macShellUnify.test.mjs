@@ -197,7 +197,7 @@ test('시작 목록은 홈 맨 위 한 줄 카드(다 끝내기 전까지): 떠 
   assert.equal((app.match(/<StartList /g) || []).length, 1);
   const board = src('components/HomeBoard.jsx');
   assert.ok(board.indexOf('{start}') < board.indexOf('<div className="board-stats">'), '숫자 카드 위');
-  const ob = src('components/Onboarding.jsx');
+  const ob = src('components/Onboarding.jsx') + src('components/OnboardingCards.jsx'); // 시작 목록 카드는 OnboardingCards.jsx(홈에서 바로 그려요)
   assert.match(ob, /<button type="button" className="ob-chtoggle" aria-expanded=\{!folded\} onClick=\{onFold\}>/);
   assert.doesNotMatch(ob, /ob-float ob-check|ob-chdone|ob-chbar/);
 });

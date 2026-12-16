@@ -722,21 +722,8 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
   );
 }
 
-// 앱을 켜고 저장된 로그인을 확인하는 동안: 로고와 이름, 1초가 넘으면 안내 글. 창 끌기 영역과 바탕은 로그인 화면과 같아요.
-export function BootScreen() {
-  const { t } = useT();
-  const [slow, setSlow] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setSlow(true), 1200); return () => clearTimeout(timer); }, []);
-  return (
-    <div className="auth au-boot drag" aria-busy="true">
-      <GlassPanel tier="strong" className="au-bootc rise" role="status">
-        <span className="au-ring"><Mark size={64} /></span><b>{BRAND_NAME}</b>
-        <div className="au-bootbar"><i /></div>
-        {slow ? <small><i className="spin sm" aria-hidden="true" />{t('auth.boot.checking')}</small> : <small aria-hidden="true">&nbsp;</small>}
-      </GlassPanel>
-    </div>
-  );
-}
+// 시작 화면(BootScreen)은 처음 그리는 묶음에 두려고 BootScreen.jsx 로 옮겼어요. 이 파일(로그인·가입)은 따로 받아요(App.jsx).
+export { BootScreen } from './BootScreen.jsx';
 
 // 저장된 로그인이 있는데 방 서버에 닿지 못할 때: 로그인 화면으로 보내지 않고, 연결될 때까지 기다립니다.
 // 세 번 넘게 실패하면 까닭을 알려 주는 안내로 바뀝니다.
