@@ -767,6 +767,8 @@ async function reconcileDeletedAuthors() {
 // 받은 글은 위의 내용 계층을 거치며 풀려 색인에 들어갑니다. 열쇠가 아직 없는 방은 열쇠가 온 뒤에 받습니다.
 const searchFill = new SearchFill({
   index: search, request: (method, path) => content.request(method, path), roomReady: (roomId) => vault.roomState(roomId) === 'ready',
+  // 새 서버는 한 쪽의 스레드 댓글을 한 번에 줘요(스레드마다 묻지 않게). 다시 붙은 뒤 첫 요청은 0~8초 흩뜨려 서버를 다시 켠 직후 몰리지 않게 해요.
+  batchReplies: () => conn.health?.repliesBatch === true, startJitterMs: 8000,
   // 방 목록을 온전히 받을 때마다: 사본은 있는데 목록에 없는 방을 방 서버에 따로 물어 "없는 방"(404 no_room)이라는 답을 받으면 표시해 두고,
   // 표시한 지 7일이 지나면 그 방의 사본을 지웁니다(roomPurge.mjs). 그 사이 다시 구성원이 되면 표시를 풉니다.
   // 홈 세션 목록도 이 목록으로 "채널에 묶인 세션"을 가립니다: 삭제됐거나 나간 채널에 남은 세션은 홈에서 이어 가거나 보관·삭제할 수 있습니다.
