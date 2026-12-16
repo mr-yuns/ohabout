@@ -3,6 +3,7 @@
 //      판은 폭과 관계없이 7칸이라 375·320 폭에서도 한 줄을 꽉 채워요. Mac 이모지 판(8칸)은 그대로예요.
 //   2. 처음 설정 1~4단계: 내용이 짧은 단계(프로필·알림)만 세로 가운데로 내려와 단계마다 제목이 튀었어요.
 //      단계 표시(.step)가 로그인 화면의 flex: 1 을 이어받아 세로로 늘어났기 때문이에요. 모든 단계가 위에서 시작해요.
+//      짧은 폰(320×568)에서 [다음]까지 내려 누르면 다음 단계가 내려간 채로 열려 제목이 가려졌어요: 단계마다 맨 위부터 열어요.
 //   3. 처음 설정의 카드: 설정 단계(화면·알림)는 회색 카드, 동의 단계는 폰의 다른 묶음과 같은 흰 유리 카드(.section-body)였어요.
 //      모든 단계가 같은 카드(밝게는 흰 바탕 위 흰 카드·가는 선, 어둡게는 진한 유리)를 써요.
 import test from 'node:test';
@@ -73,6 +74,14 @@ test('onboarding steps start at the top: the step indicator does not stretch', (
   // 남는 자리는 단추 위의 .grow 하나만 가져가요(가운데 정렬 없음).
   assert.equal((setup.match(/<div className="grow" \/>/g) || []).length, 2, 'one spacer per screen (welcome, steps)');
   assert.doesNotMatch(setupCss, /\.m-setup[^{]*\{[^}]*justify-content: (center|space-between|space-around)/);
+});
+
+test('each onboarding step opens scrolled to the top', () => {
+  const setup = read('../src/ui/Setup.jsx');
+  assert.match(setup, /useLayoutEffect\(\(\) => \{ if \(stepsRef\.current\) stepsRef\.current\.scrollTop = 0; \}, \[key\]\);/);
+  assert.match(setup, /<main ref=\{stepsRef\} className="m-auth m-setup" aria-label=\{t\('mobile\.setup\.stepN'/);
+  // 훅은 첫 화면(알림 안내)으로 먼저 돌아가는 return 보다 위에 있어야 해요.
+  assert.ok(setup.indexOf('useLayoutEffect(() =>') < setup.indexOf("if (key === 'push') return"));
 });
 
 test('onboarding cards use the same card as the consent step and the rest of the phone', () => {
