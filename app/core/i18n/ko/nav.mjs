@@ -177,7 +177,7 @@ export default {
       settings: '설정',
       browseChannels: '채널 둘러보기 공개 참여 찾기',
       bookmarks: '북마크 저장 표시한 메시지',
-      connectAgent: '에이전트 연결 AI 클로드 코덱스',
+      connectAgent: '에이전트 연결 AI 플랫폼 클로드 코덱스 제미나이 커서 그록 키로',
     },
     exRoom: '‘{name}’ 채널에서 정한 것만 요약해 줘',
     askAi: 'AI에게 묻기',

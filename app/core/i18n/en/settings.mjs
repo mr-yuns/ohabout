@@ -496,7 +496,7 @@ export default {
     notify: 'do not disturb notification hours keywords test notification channel notification exceptions muted channels Dock badge bounce',
     bot: 'bot name nickname let others call my bot calls usage history game referee',
     rules: 'review before sharing auto-research flow auto-join phone approval question research limits usage warning agent settings ACP recent messages context allow',
-    ai: 'Claude Codex Kiro default platform model approval mode working folder MCP tools agent tasks limit auto resume sub-agent progress summary agent data sharing consent send allow',
+    ai: 'default platform model approval mode working folder MCP tools agent tasks limit auto resume sub-agent progress summary agent data sharing consent send allow',
     org: 'company domain company admin default workspace company-only sign-up company workspaces companies',
     users: 'users sign-up requests sign-up approval sign-up method approval disable admin sub-admin hand off hidden accounts company-only accounts temporary password',
     feedback: 'received feedback improvement request',

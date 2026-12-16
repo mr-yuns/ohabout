@@ -179,7 +179,7 @@ export default {
       settings: 'settings preferences',
       browseChannels: 'browse public channels join find',
       bookmarks: 'bookmarks saved marked messages',
-      connectAgent: 'agent connect ai claude codex',
+      connectAgent: 'agent connect ai platform',
     },
     exRoom: 'Summarize only what was decided in ‘{name}’',
     askAi: 'Ask AI',

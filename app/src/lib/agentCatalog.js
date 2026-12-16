@@ -26,5 +26,11 @@ export const chatAgents = () => LOCAL_AGENTS.filter((a) => a.connect !== 'termin
 export const terminalAgents = () => LOCAL_AGENTS.filter((a) => a.connect === 'terminal');
 export const supportedLocalAgents = () => LOCAL_AGENTS;
 export const localAgentOf = (id) => LOCAL_AGENTS.find((a) => a.id === id) || null;
+/**
+ * 찾기(설정 찾기·⌘K)에 붙이는 플랫폼 이름 낱말: 연결할 수 있는 모든 플랫폼의 이름과 id(2026-12-16 소유자: 문구를 Claude·Codex 로 한정하지 않게).
+ * 사전에 이름을 적어 두지 않고 목록에서 만들어, 플랫폼이 늘면 찾기도 따라가요.
+ */
+let platformKeysCache = null;
+export const platformSearchKeys = () => (platformKeysCache ??= [...new Set(LOCAL_AGENTS.flatMap((a) => [a.label, a.id, a.maker].filter(Boolean)))].join(' '));
 /** 아이콘 이름(AgentIcon 의 icon) */
 export const agentIconOf = (id) => localAgentOf(id)?.icon || String(id || '');
