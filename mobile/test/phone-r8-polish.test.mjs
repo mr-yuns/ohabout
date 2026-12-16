@@ -29,3 +29,7 @@ test('판정 요청은 어디서나 깃발 + "판정 요청"(방 카드와 같�
   assert.match(notices, /decision_request: \{ icon: 'Flag'/);
   assert.match(notices, /decision: \{ title: 'mobile\.notices\.decisionTitle', count: 'mobile\.notices\.decisionCount', icon: 'Flag', chipIcon: 'Flag', chip: 'chat\.msg\.dkRequest'/);
 });
+
+test('알림 화면: "처리할 일이 없어요" 상자는 아래 관리 카드와 카드 사이 간격(16)으로 떨어짐', () => {
+  assert.match(rule(read('../src/ui/activity.css'), '.activity-none'), /^ margin: 0 calc\(var\(--gut\) \+ var\(--right\)\) 16px calc\(var\(--gut\) \+ var\(--left\)\);/);
+});

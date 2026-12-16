@@ -32,7 +32,7 @@
 .activity-feed .section-title { padding-top: 8px; }
 .activity-feed .activity-manage .section-body { border: 0; }
 .activity-feed .activity-manage .section-title { padding: 0 16px 8px; }
-.activity-none { margin: 8px var(--gut) 0; padding: 16px 16px; border-radius: var(--r-md); background: var(--fill); color: var(--sub); font-size: var(--fs-md); }
+.activity-none { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); padding: 16px 16px; border-radius: var(--r-md); background: var(--fill); color: var(--sub); font-size: var(--fs-md); } /* 아래 관리 카드와 카드 사이 간격(16)·같은 양옆 끝 */
 
 /* 알림 화면은 탭 머리줄(BigHead)을 쓰지만 쌓이는 화면이라 왼쪽에 뒤로 단추가 있어요. 큰 제목이 접혀도 뒤로 단추는 숨기지 않아요(탭의 왼쪽 칩만 숨김). */
 .tab-top.collapsed .toolbar-lead:has(> .bar-back) { opacity: 1; pointer-events: auto; }
