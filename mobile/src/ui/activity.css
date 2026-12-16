@@ -14,6 +14,10 @@
 .activity-work-open strong { font-size: var(--fs-base); font-weight: 600; text-wrap: balance; } /* '판정해 / 주세요' 처럼 한 낱말만 내려가지 않게 */
 .activity-work-open > small { color: var(--sub); font-size: var(--fs-sm); }
 .activity-answer { min-height: var(--tap); border: 0; border-radius: var(--r-sm); font-size: var(--fs-sm); }
+/* 질문 줄: [직접 답하기]는 글 아래(글 왼쪽 끝에 맞춤). 오른쪽에 두면 질문 글이 150px 남짓한 칸에서 네다섯 줄로 꺾였어요 */
+.activity-work:has(> .activity-answer) { flex-wrap: wrap; row-gap: 8px; }
+.activity-work:has(> .activity-answer) > .activity-work-open { flex-basis: calc(100% - 48px); }
+.activity-work > .activity-answer { margin-left: 48px; }
 .activity-feed .note-row { min-height: 3.4rem; padding-inline: var(--gut); border-bottom: 1px solid var(--line-soft); border-radius: 0; background: transparent; }
 .activity-feed .note-row.tap:active { background: var(--press); }
 /* 관리 묶음은 알림 줄이 아니라 다른 화면으로 가는 설정 줄이라, 설정 탭과 같은 둥근 카드와 회색 아이콘 칸으로 둡니다. */

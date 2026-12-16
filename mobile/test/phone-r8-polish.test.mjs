@@ -113,3 +113,9 @@ test('새 채널 › 설정 더 보기: 접힌 줄에 도움말 접기와 같은
   assert.match(read('../src/ui/PeoplePick.jsx'), /<summary><Icon\.Right size=\{14\} \/>\{t\('room\.dlg\.moreSettings'\)\}<\/summary>/);
   assert.match(rule(css, '.more-settings[open] > summary svg'), /rotate\(90deg\)/);
 });
+
+test('알림의 질문 줄: [직접 답하기]는 질문 글 아래로(글이 좁은 칸에서 네다섯 줄로 꺾이지 않게)', () => {
+  const act = read('../src/ui/activity.css');
+  assert.match(rule(act, '.activity-work:has(> .activity-answer)'), /flex-wrap: wrap;/);
+  assert.match(rule(act, '.activity-work > .activity-answer'), /margin-left: 48px;/);
+});
