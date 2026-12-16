@@ -85,7 +85,7 @@ function useNow(active) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!active) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 250);
+    const t = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 250); // 앱이 뒤에 있으면 건너뜀
     return () => clearInterval(t);
   }, [active]);
   return now;

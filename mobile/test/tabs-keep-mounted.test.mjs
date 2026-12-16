@@ -29,3 +29,14 @@ test('push.watch: 상태가 바뀔 때 알리고 끊을 수 있어요', async ()
   const { PushFlow } = await import('../src/bridge/push.js');
   assert.equal(typeof PushFlow.prototype.watch, 'function');
 });
+
+test('시계·묻기: 앱이 뒤에 있으면(document.hidden) 다시 그리지 않고, 작업 시계는 보일 때만', () => {
+  for (const f of ['Approvals.jsx', 'AiTasks.jsx', 'AiSteps.jsx', 'Game.jsx', 'OmokFull.jsx']) {
+    const src = read(`../src/ui/${f}`);
+    assert.doesNotMatch(src, /setInterval\(\(\) => setNow\(Date\.now\(\)\)/, `${f}: 가드 없는 시계`);
+  }
+  const steps = read('../src/ui/AiSteps.jsx');
+  const clock = steps.slice(steps.indexOf('function LiveClock'), steps.indexOf('export function LiveStatus'));
+  assert.match(clock, /new IntersectionObserver/);
+  assert.match(clock, /if \(shown && !document\.hidden\) setNow\(Date\.now\(\)\)/);
+});

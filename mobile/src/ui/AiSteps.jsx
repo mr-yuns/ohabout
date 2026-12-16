@@ -37,7 +37,7 @@ function TaskTail({ p }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!live) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 10e3);
+    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 10e3); // 앱이 뒤에 있으면 건너뜀
     return () => clearInterval(timer);
   }, [live]);
   if (!st || st === 'done') return null;
@@ -379,16 +379,23 @@ function LiveClock({ since, parts = [] }) {
   const { t } = useT();
   const board = useContext(Board);
   const [now, setNow] = useState(() => Date.now());
+  const self = useRef(null);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    // 화면에 보이고 앱이 앞에 있을 때만 1초마다 다시 그려요(작업 글이 여럿이면 글마다 시계가 돌아요). 다시 보이면 바로 맞춰요.
+    let shown = true;
+    const tick = () => { if (shown && !document.hidden) setNow(Date.now()); };
+    const io = typeof IntersectionObserver === 'function' && self.current ? new IntersectionObserver(([e]) => { shown = e.isIntersecting; tick(); }) : null;
+    if (io) io.observe(self.current);
+    document.addEventListener('visibilitychange', tick);
+    const id = setInterval(tick, 1000);
+    return () => { clearInterval(id); io?.disconnect(); document.removeEventListener('visibilitychange', tick); };
   }, []);
   // 꼬리(Mac 과 같은 말): 보조 에이전트 수, 3분 넘게 아무 소식이 없으면 "4분째 소식이 없어요 · 마지막 활동 4분 전"(도는 명령은 경과가 보여 뺌)
   const lastAt = Math.max(Number(board.heardAt) || 0, Number(since) || 0, board.lastAt ? board.lastAt + board.skew : 0);
   const quiet = quietFor({ working: true, lastAt, now, runningCommand: hasRunningCommand(parts) });
   const agents = board.agents || parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length; // 작업판이 없으면(Codex) 도는 보조 AI 줄
   const more = [agents > 0 && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean).join(' · ');
-  return <span className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{t('ai.live.working', { time: elapsedText(now - since) })}{more ? ` · ${more}` : ''}</span>;
+  return <span ref={self} className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{t('ai.live.working', { time: elapsedText(now - since) })}{more ? ` · ${more}` : ''}</span>;
 }
 
 /**

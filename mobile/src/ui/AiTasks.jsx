@@ -16,7 +16,7 @@ function useMacNow(active, skew = 0, ms = 5000) {
   useEffect(() => {
     if (!active) return undefined;
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), ms);
+    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, ms); // 앱이 뒤에 있으면 건너뜀
     return () => clearInterval(timer);
   }, [active, ms]);
   return now - (Number(skew) || 0);
