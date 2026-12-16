@@ -29,7 +29,7 @@ test.before(async () => {
 test.after(() => vite?.close());
 
 const OUT = ['> real-shop@1.4.0 test', '> node --test test/cart.test.js', '', '▶ cart', '  ✖ total multiplies price by qty (1.92ms)', '    12000 !== 36000', '        at TestContext.<anonymous> (file:///Users/me/real-shop/test/cart.test.js:18:10)', 'ℹ fail 1'].join('\n');
-// Mac 이 지금 보내는 모양(remoteAi.mjs turnPart: 이름·대상·상태·종료 코드·걸린 시간, 입력·출력 없음)
+// 출력 칸이 없는 명령 단계(옛 Mac, 또는 기록 쪽의 자리가 모자라 출력을 뺀 단계: 이름·대상·상태·종료 코드·걸린 시간만, phone-r9-data 참고)
 const cmd = (extra = {}) => ({ id: 'c1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm test -- cart', status: 'error', exit: 1, ms: 3200, ...extra });
 const turn = (parts, mode = 'verbose') => renderToStaticMarkup(React.createElement(steps.TurnParts, { id: `r8-${Math.random()}`, parts, took: 0, answer: true, mode }));
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -46,7 +46,7 @@ test('명령 단계: 펼치면 "$ 명령"과 받은 출력이 안에 보여요(�
   assert.ok(!body.includes(ko('mobile.aiParts.outputOnMac')), '출력이 있으면 Mac 안내는 없음');
 });
 
-test('명령 단계: 지금 Mac 이 보내는 모양(출력 없음)으로도 펼친 안이 비지 않아요 — 명령과 "출력은 Mac 에서" 안내', () => {
+test('명령 단계: 출력 칸이 없는 모양(옛 Mac·뺀 단계)으로도 펼친 안이 비지 않아요 — 명령과 "출력은 Mac 에서" 안내', () => {
   const html = turn([cmd()]);
   const open = openSteps(html);
   assert.equal(open.length, 1, '명령 줄이 펼쳐짐');

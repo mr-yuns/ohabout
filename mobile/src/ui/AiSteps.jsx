@@ -110,7 +110,9 @@ function Step({ mark, label, target = '', tail = null, kids = null, body = null,
 }
 
 const isCommand = (p) => p.group === 'command' || p.tool === 'Bash' || p.tool === 'command';
-// 도구 줄을 펼친 안(Mac 의 ToolBody 와 같은 차례): 명령은 "$ 명령", 받은 출력이 있으면 결과. 폰은 명령 출력을 받지 않아(docs/remote-ai.md) 출력은 Mac 에서 본다고 알려요.
+// 도구 줄을 펼친 안(Mac 의 ToolBody 와 같은 차례): 명령은 "$ 명령", 받은 출력이 있으면 결과(긴 줄은 접어 넘기고, 높이를 넘으면 칸 안에서 밀어 봐요).
+// Mac 은 명령 단계에만 명령과 앞뒤만 남긴 출력을 보내요(docs/remote-ai.md). output 칸이 있으면(빈 글이어도) 받은 것이고,
+// 칸이 없을 때(옛 Mac·기록 쪽의 자리가 모자라 뺀 오래된 단계)만 출력은 Mac 에서 본다고 알려요.
 const toolInput = (p) => String(p.input || (isCommand(p) ? p.target : '') || '').trim();
 const toolOutput = (p) => (typeof p.output === 'string' ? p.output.replace(/\s+$/, '') : '');
 function ToolBody({ p }) {
@@ -118,11 +120,12 @@ function ToolBody({ p }) {
   const command = isCommand(p);
   const input = toolInput(p);
   const output = toolOutput(p);
+  const received = typeof p.output === 'string';
   return (
     <>
       {input ? <pre className={`ai-step-pre selectable${command ? ' cmd' : ''}`}>{command ? <span className="ai-step-prompt" aria-hidden="true">$ </span> : null}{input}</pre> : null}
       {output ? <><p className="ai-step-out-head">{t('ai.parts.result')}</p><pre className="ai-step-pre out selectable">{output}</pre></> : null}
-      {command && !output ? <p className="ai-step-note">{t('mobile.aiParts.outputOnMac')}</p> : null}
+      {command && !received ? <p className="ai-step-note">{t('mobile.aiParts.outputOnMac')}</p> : null}
     </>
   );
 }
