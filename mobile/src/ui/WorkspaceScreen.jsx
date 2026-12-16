@@ -4,9 +4,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { Busy, Choice, Empty, ErrorLine, Icon, Section, Sheet, errorText, useScreenFail } from './parts.jsx';
+import { Busy, Empty, ErrorLine, Icon, Sheet, Spinner, errorText, haptic, useScreenFail } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
-import { AiChip } from './AiChip.jsx';
+import { AiChip, ModelPane, PaneHead, PickRow, modelText, useMacAis } from './AiChip.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { WorkspaceDecisionAction } from './WorkspaceDecisionAction.jsx';
 import { HandoffEntry } from './HandoffCard.jsx';
@@ -83,47 +83,98 @@ export function WorkspaceChips({ ws, place = null }) {
 }
 
 /**
- * 작업 공간 입력칸의 플랫폼 칩(4단계, Mac 작업 공간 입력칸의 칩과 같은 자리·모양): 누르면 시트에서 고르고, 실제 바꾸기는 Mac 이 해요(ws.platform).
- * 목록은 Mac 이 보낸 것(이 Mac 에서 연결한 대화용 플랫폼)이고 상태 글은 Mac 의 플랫폼 줄과 같은 글(aiCheckLabel)이에요.
- * 옛 Mac(platforms 칸이 없음)이면 칩만 보여요(누를 수 없음). 작업 공간 모델은 폰에서 바꾸지 않아 칩에는 플랫폼 이름만 있어요.
+ * 작업 공간의 모델·추론 강도(Mac 작업 공간 입력칸 AiMeter 와 같은 칸, 원격 ws.options). opts: null 읽는 중 · { model, effort } · { error }
+ * 플랫폼이 바뀌면 비우고 다시 읽어요. 옛 Mac(요청을 모름)이면 error 'old'.
+ */
+export function useWsOptions(remote, roomId, ai, enabled, toast) {
+  const { t } = useT();
+  const [opts, setOpts] = useState(null);
+  useEffect(() => {
+    setOpts(null);
+    if (!enabled || !ai || typeof remote?.wsOptions !== 'function') return undefined;
+    let live = true;
+    remote.wsOptions(roomId, ai).then((v) => { if (live) setOpts({ model: v?.model || '', effort: v?.effort || '' }); },
+      (e) => { if (live) setOpts({ error: e?.code === 'bad_op' ? 'old' : errorText(e) }); });
+    return () => { live = false; };
+  }, [remote, roomId, ai, enabled]);
+  const save = async (patch, note) => {
+    try {
+      const v = await remote.wsOptions(roomId, ai, patch);
+      setOpts({ model: v?.model || '', effort: v?.effort || '' });
+      haptic('ok');
+      if (note) toast?.(note);
+      return true;
+    } catch (e) {
+      haptic('bad');
+      toast?.(e?.code === 'bad_op' ? t('mobile.botSetup.oldMac') : errorText(e), 'bad');
+      return false;
+    }
+  };
+  return { opts, save };
+}
+
+/**
+ * 작업 공간 입력칸의 플랫폼 칩(Mac 작업 공간 입력칸의 칩과 같은 자리·모양, 2026-12-16 소유자: 채널 봇·에이전트 작업과 같은 공용 칩·시트).
+ * 칩: 아이콘 · 플랫폼 · 모델 · 추론 강도. 시트: 위에 플랫폼 줄(PickRow, 실제 바꾸기는 Mac 이 해요 ws.platform), 아래에 모델 목록과 추론 강도 막대(ModelPane, ws.options).
+ * 플랫폼 목록은 Mac 이 보낸 것(이 Mac 에서 연결한 대화용 플랫폼)이고 상태 글은 Mac 의 플랫폼 줄과 같은 글(aiCheckLabel)이에요.
+ * 옛 Mac(platforms 칸이 없음)이거나 원격이 없으면 칩만 보여요(누를 수 없음). 모델 요청(ws.options)을 모르는 Mac 이면 시트의 모델 칸에 업데이트 안내.
  */
 export function WorkspacePlatformChip({ ws, remote, roomId, toast, onWs }) {
+  if (!ws?.has || !ws.platform) return null;
+  // 원격이 없으면(켜진 Mac 과 이어지지 않음) 칩만: 모델을 읽을 곳이 없어요
+  if (!remote) return <AiChip icon={ws.platform} name={platformName(ws.platform)} disabled onOpen={() => {}} />;
+  return <WorkspaceChipLive ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={onWs} />;
+}
+
+function WorkspaceChipLive({ ws, remote, roomId, toast, onWs }) {
   const { t } = useT();
   const SW = switchText(t);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!ws?.has || !ws.platform) return null;
-  const name = platformName(ws.platform);
-  const pickable = Array.isArray(ws.platforms) && !!remote?.ws?.platform && !!roomId;
+  const ai = ws?.has ? ws.platform || '' : '';
+  const ais = useMacAis({ remote });
+  const wsOpts = useWsOptions(remote, roomId, ai, !!ai && !!roomId, toast);
+  if (!ai) return null;
+  const name = platformName(ai);
+  const canSwitch = Array.isArray(ws.platforms) && !!remote?.ws?.platform && !!roomId;
   const blocked = ws.switchBusy || (ws.state === 'working' ? SW.busy : '');
   const pick = async (id) => {
-    if (busy || id === ws.platform) return;
+    if (busy || id === ai || !canSwitch) return;
     setBusy(true);
     try {
       const r = await remote.ws.platform(roomId, id);
       if (r?.workspace) onWs?.(r.workspace);
+      haptic('ok');
     } catch (e) {
+      haptic('bad');
       toast?.(e?.code === 'bad_op' ? SW.oldMac : { ws_busy: SW.busy, ws_elsewhere: SW.elsewhere, switch_failed: SW.failed }[e?.code] || errorText(e) || SW.failed, 'bad'); // 코드가 있는 전환 오류는 보는 사람의 언어로
     } finally {
       setBusy(false);
     }
   };
+  const rows = canSwitch ? ws.platforms : [];
+  const { opts } = wsOpts;
   return (
     <>
-      <AiChip icon={ws.platform} name={name} open={open} disabled={!pickable} onOpen={() => setOpen(true)} />
-      {pickable ? (
-        <Sheet open={open} onClose={() => setOpen(false)} title={SW.pickLabel}>
-          <Section footer={blocked || SW.pickHelp}>
-            {ws.platforms.map((p) => {
-              const label = aiLabelOf(p.id) || p.name; // Mac 고르기 줄(PlatformRows)과 같은 이름
-              const s = aiCheckLabel(p, label);
-              const now = p.id === ws.platform;
-              const hint = now ? (s.tone === 'ok' ? t('ai.setup.now') : t('mobile.wsScreen.nowWith', { text: s.text })) : p.ok ? s.text : s.ok ? t('mobile.wsScreen.unavailable') : s.text;
-              return <Choice key={p.id} name="ws-platform" lead={<PlatformIcon id={p.id} label={label} size={20} />} checked={now} label={label} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onChange={() => pick(p.id)} />;
-            })}
-          </Section>
-        </Sheet>
-      ) : null}
+      <AiChip icon={ai} name={name} detail={opts && !opts.error ? modelText(ais, ai, opts) : ''} open={open} disabled={!canSwitch} onOpen={() => setOpen(true)} />
+      <Sheet open={open && canSwitch} onClose={() => setOpen(false)} title={t('ai.chat.platformPanel')}>
+        <PaneHead label={SW.pickLabel} />
+        <div role="radiogroup" aria-label={SW.pickLabel} aria-busy={busy || undefined}>
+          {rows.map((p) => {
+            const label = aiLabelOf(p.id) || p.name; // Mac 고르기 줄(PlatformRows)과 같은 이름
+            const s = aiCheckLabel(p, label);
+            const now = p.id === ai;
+            const hint = now ? (s.tone === 'ok' ? t('ai.setup.now') : t('mobile.wsScreen.nowWith', { text: s.text })) : p.ok ? s.text : s.ok ? t('mobile.wsScreen.unavailable') : s.text;
+            return <PickRow key={p.id} role="radio" icon={<PlatformIcon id={p.id} label={label} size={18} />} label={label} checked={now} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onClick={() => pick(p.id)} />;
+          })}
+        </div>
+        <p className="bs-note" role="note">{blocked || SW.pickHelp}</p>
+        <hr className="bs-sep" />
+        {opts?.error ? <p className="bs-note">{opts.error === 'old' ? t('mobile.botSetup.oldMac') : opts.error}</p>
+          : opts ? <ModelPane ai={ai} ais={ais} opts={opts} save={wsOpts.save} name="ws-model" />
+            : ais === 'off' ? <p className="bs-note">{t('mobile.svc.chipsMacOff')}</p>
+              : <p className="bs-note"><Spinner small /> {t('ai.chat.modelCheckingShort')}</p>}
+      </Sheet>
     </>
   );
 }

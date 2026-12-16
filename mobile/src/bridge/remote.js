@@ -233,6 +233,14 @@ export class RemoteAi extends Emitter {
    * 에이전트 작업의 모델·추론 강도(작업 화면 입력칸 아래 모델 칩, Mac 작업 화면의 모델 메뉴와 같은 칸): options 없이 부르면 지금 값
    * { model, effort, mode } 만 읽고, { model?, effort? } 를 주면 그 작업에 저장해요. 승인 방식(mode)은 읽기만이에요. 옛 Mac 은 bad_op.
    */
+  /**
+   * 작업 공간의 모델·추론 강도(작업 공간 입력칸의 플랫폼 칩 시트, Mac 작업 공간 입력칸의 모델 메뉴와 같은 칸): ai 는 지금 작업 공간 플랫폼.
+   * options 없이 부르면 지금 값 { model, effort } 만 읽고, { model?, effort? } 를 주면 저장해요. 옛 Mac 은 bad_op.
+   */
+  wsOptions(roomId, ai, options) {
+    return this.request('ws.options', { roomId, ai, ...(options ? { options } : {}) });
+  }
+
   taskOptions(key, options) {
     return this.request('solo.options', { key, ...(options ? { options } : {}) });
   }

@@ -1513,6 +1513,8 @@ const remoteAi = new RemoteAi({
       return { model: now.model || '', effort: now.effort || '' };
     },
     soloOptions: remoteTaskOptions, // 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩)
+    // 작업 공간의 모델·추론 강도(폰 작업 공간 칩 시트): Mac 작업 공간 입력칸 AiMeter 와 같은 칸(scope { roomId }, lib/aiBackend.js)·같은 맞추기
+    wsOptions: (roomId, rawAi, patch) => { needUser(); const ai = optionAi(rawAi); return remoteScopeOptions(ai, { roomId: roomNo(roomId) }, patch); },
     wsHandoffRetry: async (roomId, logId) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, 'entryNo')); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
     flowNote: async (roomId, taskId, text, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { how: String(r?.how || '') }; },
     liveSnapshot: (scope) => orchestrator.live.snapshot(scope),
@@ -1593,9 +1595,12 @@ const phoneFolderRisk = (f) => { const r = folderRiskReal(f); return r.level ===
 async function remoteTaskOptions(rawKey, patch) {
   needUser();
   const key = soloNo(rawKey);
-  const ai = optionAi(parseSolo(key).ai);
+  return remoteScopeOptions(optionAi(parseSolo(key).ai), { key }, patch);
+}
+// 폰이 고른 모델·추론 강도를 Mac 화면의 AiMeter 와 같은 범위 칸에 저장하고 지금 값을 돌려줘요(에이전트 작업 { key } · 작업 공간 { roomId }).
+async function remoteScopeOptions(ai, where, patch) {
   if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
-  const scope = aiOptionScope(ai, { key }, soloStore, search.rooms);
+  const scope = aiOptionScope(ai, where, soloStore, search.rooms);
   const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
   if (patch) {
     const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));

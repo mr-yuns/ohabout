@@ -33,7 +33,7 @@ test.before(async () => {
 test.after(() => vite?.close());
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const turn = (parts) => renderToStaticMarkup(React.createElement(steps.TurnParts, { id: `r9-${Math.random()}`, parts, took: 0, answer: true, mode: 'verbose' }));
+const turn = (parts) => renderToStaticMarkup(React.createElement(steps.StepsOpen.Provider, { value: true }, React.createElement(steps.TurnParts, { id: `r9-${Math.random()}`, parts, took: 0, answer: true, mode: 'verbose' })));
 const body = (html) => html.slice(html.indexOf('class="ai-step-body"'));
 // Mac 의 원래 단계(feed 모양) → Mac 이 폰에 보내는 모양(remoteAi.mjs slimPart)
 const relayed = (part) => mac.slimPart({ id: 'c1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: '장바구니 시험', status: 'error', exit: 1, ms: 3200, ...part });

@@ -259,7 +259,7 @@ const chatEntries = [
 ];
 const chatProps = { api: chatApi, scopeKey: 'k1', ai: 'claude', ready: true, working: false, activity: null, entries: chatEntries, live: { on: false, parts: [], queue: [] }, approvals: [], draftKey: 'k1', folder: '/w', loaded: true, onToast() {} };
 
-test('끝난 차례(TurnParts): 간단히는 "작업함" 한 줄로 접고, 보통은 지금 모양, 자세히는 묶지 않고 생각을 펼침', () => {
+test('끝난 차례(TurnParts): 간단히는 "작업함" 한 줄로 접고, 보통은 지금 모양, 자세히는 묶지 않음(생각 줄은 닫힌 채)', () => {
   const done = toolParts.slice(0, 5); // 생각·읽기 2개·명령·중간 글
   const view = (mode, locale = 'ko') => draw(locale, (p) => React.createElement(m.PartsView.Provider, { value: mode }, React.createElement(m.TurnParts, p)), { parts: done, sid: `tp-${mode}`, took: 192000, onToast() {} });
   const compact = view('compact');
@@ -273,7 +273,8 @@ test('끝난 차례(TurnParts): 간단히는 "작업함" 한 줄로 접고, 보�
   const verbose = view('verbose');
   assert.ok(!verbose.includes('part-run') && !verbose.includes('part-group'), '자세히는 묶지 않음');
   assert.equal((verbose.match(/class="part part-tool/g) || []).length, 3, '도구마다 한 줄');
-  assert.ok(verbose.includes('Plan the change'), '생각 칸은 펼침');
+  assert.ok(!verbose.includes('Plan the change'), '생각 칸도 닫힌 채 시작(2026-12-16 소유자: 누르면 펼침)');
+  assert.match(verbose, /class="part part-think"/);
 });
 
 test('AI 대화 화면(AiChat): 영어에는 한글이 없고 한국어는 정확한 원문', () => {

@@ -47,6 +47,8 @@ function TaskTail({ p }) {
 }
 
 // 단계 줄 안에서 필요한 바깥 값: 누구의 대화인지(승인 줄의 주어)·글을 어떻게 그릴지·자세히인지·기다리는 승인 칸 연결
+// 펼친 모양을 한꺼번에 볼 때(시험·견본 그림): 안에 든 것이 있는 줄을 모두 펼친 채 그려요. 실제 화면은 쓰지 않아 늘 닫힌 채 시작해요.
+export const StepsOpen = createContext(false);
 const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: false, awaiting: false, me: null, streamingId: '' });
 // 입력칸 위 승인 칸에 올라가 있는 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
 const Docked = createContext(null);
@@ -86,8 +88,9 @@ function useClipped(ref, open) {
 // 한 줄: 머리(표시·이름·대상·꼬리)를 누르면 길게 잘린 대상이 모두 보이고, 안에 든 것(body: 명령과 출력, kids: 보조 AI 안의 일·묶음)이 있으면 펼칩니다.
 // 펼쳐도 보일 것이 없는 줄(안에 든 것이 없고 머리 글도 다 보임)은 누르는 줄이 아니라 펼침 표시(⌄)를 그리지 않아요(Mac 의 Fold 와 같게).
 function Step({ mark, label, target = '', tail = null, kids = null, body = null, className = '', open: initial = false }) {
-  const { verbose } = useContext(Steps);
-  const [open, setOpen] = useState((initial || verbose) && !!(kids || body)); // 자세히 보기도 안에 든 것이 있는 줄만 펼쳐 둠
+  // 생각·명령 같은 줄은 보기 방식과 상관없이 닫힌 채(> 표시) 시작해요(2026-12-16 소유자, Mac Fold 와 같음). 자세히 보기는 묶지 않고 한 줄씩 보일 뿐이에요.
+  const openAll = useContext(StepsOpen);
+  const [open, setOpen] = useState((initial || openAll) && !!(kids || body));
   const ref = useRef(null);
   const clipped = useClipped(ref, open);
   const can = !!(kids || body) || clipped || open;

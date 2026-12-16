@@ -1,0 +1,23 @@
+// 에이전트 대화의 생각·명령·고친 내용 줄은 보기 방식(간단히·보통·자세히)과 상관없이 닫힌 채(>) 시작해요(2026-12-16 소유자: 열린 채 쌓이면 보기 어려움).
+// 자세히 보기는 묶지 않고 도구마다 한 줄씩 보일 뿐 줄을 펼치지 않아요. 폰(mobile/src/ui/AiSteps.jsx Step)도 같아요.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+
+test('Mac: 생각·고친 내용 줄은 자세히 보기에서도 처음에 펼치지 않음', () => {
+  const parts = src('src/components/AiParts.jsx');
+  const think = parts.slice(parts.indexOf('const ThinkingPart = memo('), parts.indexOf('const ThinkingPart = memo(') + 900);
+  assert.match(think, /<Fold k=\{k\} match=\{useFound\(p\)\} className="part-think"/);
+  assert.doesNotMatch(think, /initial=/);
+  assert.doesNotMatch(parts, /initial=\{verbose/, '보기 방식으로 줄을 펼치지 않음');
+  assert.match(parts, /initial=\{req\.lines <= 12\}/, '기다리는 승인의 짧은 내용은 그대로 보임(무엇을 허용하는지)');
+});
+
+test('폰: 단계 줄은 자세히 보기에서도 닫힌 채 시작(펼친 모양은 StepsOpen 으로만)', () => {
+  const steps = src('../mobile/src/ui/AiSteps.jsx');
+  assert.match(steps, /const \[open, setOpen\] = useState\(\(initial \|\| openAll\) && !!\(kids \|\| body\)\);/);
+  assert.doesNotMatch(steps, /initial \|\| verbose/);
+  assert.doesNotMatch(src('../mobile/src/ui/AiSteps.jsx').split('export const StepsOpen')[0], /StepsOpen\.Provider/);
+});
