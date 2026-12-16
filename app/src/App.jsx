@@ -3640,6 +3640,20 @@ export default function App() {
     } catch (e) { notify(e?.code === 'no_svc_run' ? tNow('nav.app.runNotFound') : e.message, null, 'error'); }
   };
   openSvcRunRef.current = openSvcRun;
+  // 좌우로 나누기: 두 칸의 최소 너비 합(lib/layout.js chatPaneMin)이 책상보다 넓으면, 목록을 접으면 들어갈 때는 목록을 접고(목록 머리 접기 단추와 같은 동작)
+  // 그래도 모자라면 위아래로 나눠요. 예전에는 960 창에서 가로 스크롤이 생기고 보던 칸이 목록 뒤로 가려졌어요.
+  function splitChat(action) {
+    if (action?.type === 'split' && action.direction === 'columns' && !config.windowRoomId) {
+      const box = document.querySelector('[data-chat-drop-zone]');
+      const need = chatPaneMin() * 2;
+      const w = box ? box.clientWidth : 0;
+      if (w && w < need) {
+        if (!sideHidden && !homeShown && w + sideColW >= need) setListShown(false);
+        else action = { ...action, direction: 'rows' };
+      }
+    }
+    dispatchChat(action);
+  }
   // 대화 화면의 탭·분할 단축키: 작업 화면과 같은 키(lib/sessionKeys.js)를 TerminalWorkspace 가 받아, 작업 화면이 보이지 않을 때 여기로 넘깁니다.
   // ⌘1~9 는 포커스 칸의 n번째 탭을 골라요(작업 화면의 탭과 같음). 처리했으면 true(다른 단축키가 받지 않음).
   function runChat(command) {
@@ -3680,8 +3694,8 @@ export default function App() {
       return true;
     }
     if (command === 'columns' || command === 'rows') {
-      // 좁은 칸에서는 메뉴처럼 좌우 분할을 쓰지 않습니다. ⌘D 도 위아래로 나눕니다.
-      dispatchChat({ type: 'split', direction: command === 'columns' && viewport && deskCompact(viewport.clientWidth) ? 'rows' : command });
+      // 좁은 칸에서는 메뉴처럼 좌우 분할을 쓰지 않습니다. ⌘D 도 위아래로 나눕니다. 두 칸이 들어갈 너비가 모자라면 목록을 접어 자리를 내요(splitChat).
+      splitChat({ type: 'split', direction: command === 'columns' && viewport && deskCompact(viewport.clientWidth) ? 'rows' : command });
       focusChatInput();
       return true;
     }
@@ -3854,7 +3868,7 @@ export default function App() {
     : chatCover === 'threads' ? <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={closeCover} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} /> : null;
   const withChatDesk = (live) => (config.windowRoomId ? live : (
     <ErrorBoundary where="chat-desk" resetKey={user.id}>
-      <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={dispatchChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
+      <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={splitChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
         livePanels={sidePanes} liveOverlay={layout.overlay < sideW - 160 ? layout.overlay : 0 /* 칸보다 넓게 겹쳐 뜨면 본문을 줄이지 않고 덮음 */} previewPanels={previewPanels} previewChat={previewChat} sidesOf={previewSides} onSide={toggleRoomSide} onFocusWidth={onDeskWidths} mins={chatMins}
         entryOf={(id) => (snap && snap.room.id === id ? { snap } : roomCache.current.peek(id))} linkPreview={prefs.linkPreview !== false}
         zoomed={chatZoomed} onZoom={zoomChat} canReopen={chatCanReopen} onReopen={() => runChat('reopen')} previewFailed={previewFailed} onRetryPreview={retryPreview}

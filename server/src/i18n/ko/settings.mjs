@@ -551,7 +551,6 @@ export default {
     reachable: '바깥에서 닿아요',
     notChecked: '아직 확인하지 않았어요',
     publicUrl: '서버 공개 주소',
-    empty: '비어 있음',
     publicUrlSub: 'GitHub·Slack·GitLab·Jira가 이 주소로 보내요',
     noServerConn: '서버 연결이 없어요',
     serverCan: '이 서버에 추가할 수 있는 연결: {list}',

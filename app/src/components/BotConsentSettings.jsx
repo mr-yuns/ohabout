@@ -89,7 +89,7 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false,
       ))}
     </div>}
     {grants && !workspaceOnly && !!joined.length && <>
-      <Section title={hasDm ? undefined : t('composer.consent.scope.context')}
+      <Section title={hasDm ? t('composer.consent.othersTitle') : t('composer.consent.scope.context')}
         footer={t(scope === 'game' ? 'composer.consent.gameDesc' : 'composer.consent.contextDesc')}>
         {hasDm && <Select label={t('composer.consent.scopeLabel')} disabled={busy} value={scope}
           options={['context', 'game'].map((value) => ({ value, label: t('composer.consent.scope.' + value) }))}

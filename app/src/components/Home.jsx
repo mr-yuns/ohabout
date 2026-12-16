@@ -1274,6 +1274,12 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
       load();
       return key;
     } catch (e) {
+      // 폴더를 찾지 못했거나 쓸 수 없는 폴더(기본 폴더가 지워짐 등): 알림이 '폴더를 다시 선택해 주세요' 라서, 막힌 빈 탭을 남기지 않고 폴더 선택 창을 바로 열어요.
+      // 고른 뒤에는 그 폴더로 이어서 시작하고, 취소하면 화면은 그대로예요(quickStartFolder ③ 과 같은 흐름).
+      if (current() && e.code === 'folder_blocked' && !chooseFolder) {
+        onToast(e.message, null, 'error');
+        return startPlatform(ai, { chooseFolder: true, model, quick });
+      }
       if (current() && e.code !== 'cancelled') { show(); desk.openNew(ai); onToast(e.message, null, 'error'); }
     }
   }

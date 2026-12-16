@@ -552,7 +552,6 @@ export default {
     reachable: 'Reachable from outside',
     notChecked: 'Not checked yet',
     publicUrl: 'Server public address',
-    empty: 'Empty',
     publicUrlSub: 'GitHub, Slack, GitLab and Jira send events to this address',
     noServerConn: 'No server connections',
     serverCan: 'Connections this server can create: {list}',

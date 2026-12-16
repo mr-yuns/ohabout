@@ -133,7 +133,8 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
           <NavRow title={t('mobile.aiPermissions.revokeAll')} danger disabled={busy} onClick={() => setConfirm(true)} />
         </>}
     </Section>
-    <Section footer={t(mode === 'game' ? 'mobile.aiConsent.game' : 'composer.consent.contextDesc')}>
+    {/* 위 묶음(이메일 제목)과 나뉘게 제목을 둬요(Mac 설정 › 에이전트와 같은 말) */}
+    <Section title={t('composer.consent.othersTitle')} footer={t(mode === 'game' ? 'mobile.aiConsent.game' : 'composer.consent.contextDesc')}>
       {!options.length ? <p className="section-empty">{t('mobile.aiPermissions.noChannels')}</p> : <>
         {hasDm ? <Select label={t('mobile.aiPermissions.scope')} value={mode} disabled={busy}
           options={[{ value: 'context', label: t('composer.consent.scope.context') }, { value: 'game', label: t('mobile.aiPermissions.dmGame') }]}

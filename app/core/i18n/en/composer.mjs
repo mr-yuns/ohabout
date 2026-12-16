@@ -47,6 +47,7 @@ export default {
     spaceHint: 'For this platform and purpose only. Includes current and future channels you join. Excludes direct messages.',
     spaceName: '{name} · Entire workspace',
     gameHeld: 'Agent judging waits for consent. You can allow game data sharing in Settings.',
+    othersTitle: 'When others call a bot',
     scopeLabel: 'Permission to grant',
     gameDesc: 'To prepare questions and judge moves, the agent receives relevant game topics, questions, answers and earlier moves you entered. Regular messages and names are excluded.',
     contextDesc: 'Choose a channel and a platform to share your messages as context when others call a bot or ask AI.',
