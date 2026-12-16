@@ -276,6 +276,12 @@ export default {
     hex: 'Hex color value',
     label: 'Accent color',
   },
+  tint: {
+    label: 'Color fill',
+    point: 'Accents only',
+    full: 'Whole app',
+    desc: 'Whole app adds a soft tint of your accent color to lists, the sidebar and the window background.',
+  },
   mode: {
     system: 'Match system',
     light: 'Light',

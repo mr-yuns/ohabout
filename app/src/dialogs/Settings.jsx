@@ -8,7 +8,7 @@ import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, iso
 import BotConsentSettings from '../components/BotConsentSettings.jsx';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import MyStyleSettings from '../components/MyStyleSettings.jsx';
-import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
+import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, TINT_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { cleanLanguage, LOCALES } from '../../core/i18n/locale.mjs';
 import { useT, languageChoices } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -1227,6 +1227,10 @@ function Appearance({ prefs, onPrefs, user }) {
         <div className="set-row stack">
           <SetTitle title={t('settings.accent.label')} />
           <div className="set-accrow"><span className="set-accname">{ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label}</span><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
+        </div>
+        <div className="set-row stack">
+          <SetTitle title={t('settings.tint.label')} desc={t('settings.tint.desc')} />
+          <Seg cols={2} aria-label={t('settings.tint.label')} value={theme.tint === 'full' ? 'full' : 'point'} onChange={(v) => setTheme({ tint: v })} options={TINT_OPTIONS} />
         </div>
       </div>
       <h3>{t('settings.appearance.channels')}</h3>

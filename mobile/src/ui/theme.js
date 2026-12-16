@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { cleanTheme } from '@core/settings.mjs';
-import { applyAccent } from '@core/accent.mjs';
+import { applyAccent, applyTint } from '@core/accent.mjs';
 
 const darkQuery = () => globalThis.window?.matchMedia?.('(prefers-color-scheme: dark)');
 // 마지막으로 그린 테마(이 기기 사본). 켤 때 로그인·계정 설정을 받기 전부터 고른 밝기로 그려 반대 색이 번쩍이지 않게 합니다.
@@ -26,10 +26,11 @@ export function resolveMode(theme, systemDark) {
 export function applyTheme(theme, doc = globalThis.document) {
   const root = doc?.documentElement;
   if (!root) return 'light';
-  const { accent, custom } = cleanTheme(theme);
+  const { accent, custom, tint } = cleanTheme(theme);
   const mode = resolveMode(theme, !!darkQuery()?.matches);
   root.dataset.theme = mode;
   applyAccent(root, accent, custom);
+  applyTint(root, tint); // 색 입히기: 앱 전체면 data-tint="full"(theme/tokens.css)
   return mode;
 }
 

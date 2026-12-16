@@ -20,7 +20,7 @@ import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
 import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
-import { applyAccent } from '../core/accent.mjs';
+import { applyAccent, applyTint } from '../core/accent.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
 import { svcNameField, withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
@@ -1547,6 +1547,13 @@ export default function App() {
       if (customAccent) localStorage.setItem('ohabout.accent.custom', customAccent); else localStorage.removeItem('ohabout.accent.custom');
     } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
   }, [accent, customAccent]);
+  // 색 입히기(설정 › 화면, 계정 theme.tint): 앱 전체면 <html data-tint="full">(theme/tokens.css). 받은 값은 다음에 켤 때를 위해 이 Mac 에도 남깁니다(main.jsx).
+  const tint = user && prefs.theme ? (prefs.theme.tint === 'full' ? 'full' : 'point') : undefined;
+  useEffect(() => {
+    if (!tint) return;
+    applyTint(document.documentElement, tint);
+    try { if (tint === 'full') localStorage.setItem('ohabout.tint.last', 'full'); else localStorage.removeItem('ohabout.tint.last'); } catch { /* 남기지 못해도 이번 실행은 그대로 */ }
+  }, [tint]);
   // 창 뒤 비침(설정 › 화면, 이 Mac 에만 저장): 켜져 있고 macOS 의 투명도 줄이기가 꺼져 있을 때만 <html data-vibrancy="on"> 로 창 바탕을 반투명하게 칠합니다(theme/tokens.css).
   // 설정을 받기 전에는 건드리지 않고(처음 그릴 때는 main.jsx 가 마지막 값으로 그림), 받은 값은 다음에 켤 때를 위해 남깁니다. 창 자체의 vibrancy 는 메인 프로세스가 겁니다.
   const vibrancy = prefs.windowVibrancy === undefined ? undefined : prefs.windowVibrancy === true && prefs.windowVibrancyBlocked !== true;

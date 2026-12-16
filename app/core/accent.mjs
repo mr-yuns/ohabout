@@ -99,3 +99,9 @@ export function applyAccent(root, accent, custom) {
   const vars = useCustom ? customAccentVars(custom) : {};
   for (const k of CUSTOM_ACCENT_VARS) { if (vars[k]) root.style.setProperty(k, vars[k]); else root.style.removeProperty(k); }
 }
+
+/** <html>(root)에 색 입히기를 적습니다. 앱 전체(full)만 data-tint="full" 을 두고, 포인트만(기본)은 걷어 냅니다(theme/tokens.css). */
+export function applyTint(root, tint) {
+  if (!root) return;
+  if (tint === 'full') root.dataset.tint = 'full'; else delete root.dataset.tint;
+}
