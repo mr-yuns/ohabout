@@ -244,7 +244,6 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           {inRoom && <span className="scope-chip"><span className="scope-chip-text">{roomScope.title}</span><button type="button" aria-label={t('nav.search.widen')} title={t('nav.search.widen')} onClick={widen}><Icon.Close size={12} /></button></span>}
           <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId} aria-activedescendant={items.length && !picking ? `${listId}-${pick}` : undefined} value={q} placeholder={threadScope ? t('nav.search.input.thread') : inRoom ? t('nav.search.input.room') : t('nav.topBar.placeholder')} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} aria-label={threadScope ? t('nav.search.input.label.thread') : inRoom ? t('nav.search.input.label.room') : t('nav.search.input.label.all')} />
           {!threadScope && !inRoom && space && !space.isDefault && <span className="space-tag">{space.name}</span>}
-          <kbd>esc</kbd>
         </div>
         {!threadScope && (q.trim() || filtered || picking) && (
           // 거르기 칩: 무언가 입력했거나 이미 거르는 중일 때만 보입니다. 같은 칩을 다시 누르면 풀립니다. 보낸 사람은 고른 사람 칩을 누르면 풀립니다.
