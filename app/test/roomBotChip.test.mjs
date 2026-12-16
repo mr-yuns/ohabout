@@ -21,7 +21,7 @@ test('작업 공간 패널은 일하는 중·승인 대기·줄 선 요청이면
   const { botSwitchBlockOf } = await import('../src/lib/format.js');
   assert.equal(botSwitchBlockOf({}), '');
   assert.equal(botSwitchBlockOf({ activity: { label: 'x', workspace: true } }), '');
-  assert.match(botSwitchBlockOf({ activity: { label: 'x' } }), /채널 봇이 답하는 중/);
+  assert.match(botSwitchBlockOf({ activity: { label: 'x' } }), /내 봇이 이 채널에서 답하는 중/);
   assert.match(src('electron/orchestrator.mjs'), /\.\.\.\(a\.private && !a\.mentionReply \? \{ workspace: true \} : \{\}\)/);
 });
 

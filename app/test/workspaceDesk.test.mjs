@@ -199,6 +199,9 @@ test('탭 머리 줄: 어느 채널의 작업 공간인지, [채널로 이동]·
   assert.match(html, /‘로그인’ 채널의 작업 공간/);
   assert.match(html, /aria-label="채널로 이동"/);
   assert.match(html, /aria-label="터미널로 보기"[^>]*data-view-toggle="terminal"/);
+  // ⋯ 메뉴: 에이전트 탭·채널 작업 공간 패널과 같은 보기 방식(간단히·보통·자세히) 구획을 맨 위에(2026-12-16 소유자)
+  assert.match(html, /aria-label="더 보기"[^>]*aria-haspopup="menu"/);
+  assert.match(read('src/components/WorkspaceTab.jsx'), /<Menu anchor=\{menu\}[^\n]*>\n\s*<ViewMenuItems close=\{\(\) => setMenu\(null\)\} onToast=\{onToast\} \/>/);
   assert.equal(deskTermBlock({ ai: 'claude', has: true, working: false }), '');
   assert.equal(deskTermBlock({ ai: 'claude', has: false, working: false }), WS_DESK_TEXT.termNeedFirst);
   assert.equal(deskTermBlock({ ai: 'codex', has: true, working: true }), WS_DESK_TEXT.termBusy);

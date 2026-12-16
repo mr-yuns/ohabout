@@ -7,10 +7,10 @@
 // - [채널에 공유]·[질문으로 보내기]·넘겨받은 요청의 [방에 올리기]는 채널 패널과 같은 부품이에요.
 // - 누른 작업의 플랫폼이 작업 공간 플랫폼과 다르면 알리고 [○○로 바꾸기](작업 공간 플랫폼 전환: 일지로 그사이 한 일만 넘김, docs/ACP.md "작업 공간 플랫폼 전환")를 둬요.
 import React, { useContext, useEffect, useMemo, useState } from 'react';
-import { BusyButton, EmptyState, Icon, IconButton, Tip } from '../ui.jsx';
+import { BusyButton, EmptyState, Icon, IconButton, Menu, MenuItem, Tip } from '../ui.jsx';
 import { aiLabelOf, aiSwitchBlock } from '../lib/format.js';
 import { workspaceDeskAi } from '../lib/aiBackend.js';
-import { AiChat, useAiLog } from './AiChat.jsx';
+import { AiChat, useAiLog, ViewMenuItems } from './AiChat.jsx';
 import ShareBox from './ShareBox.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
 import { useWorkspace, WorkspaceHead, WorkspaceNotes } from './WorkspaceParts.jsx';
@@ -49,6 +49,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
   const [ws, readWs] = useWorkspace(roomId, working);
   // 이 Mac 의 방 상태(작업 공간 플랫폼의 준비): 채널 패널과 같은 room:local 의 ws* 칸
   const [local, setLocal] = useState(null);
+  const [menu, setMenu] = useState(null); // 머리 줄 ⋯ 메뉴(보기 방식·채널에서 열기)
   useEffect(() => {
     let alive = true;
     const read = () => window.room.local(roomId).then((l) => alive && setLocal(l)).catch(() => {});
@@ -131,8 +132,16 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
             <div className="room-tool-group">
               <IconButton label={wsDeskText(t).open(place)} onClick={() => onOpenAi(roomId)}><Icon.Chat size={16} /></IconButton>
               <IconButton label={t('workspace.viewTerminal')} shortcut="⌘⇧J" title={termBlock || undefined} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={16} /></IconButton>
+              {/* ⋯: 에이전트 탭(Home.jsx SessionMenu view)·채널 작업 공간 패널과 같은 보기 방식(간단히·보통·자세히, ⌃O) 구획을 맨 위에(2026-12-16 소유자: 같은 세션인데 여기만 없었음) */}
+              <IconButton label={t('workspace.panel.more')} aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
             </div>
           </div>
+          {menu && (
+            <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={250} label={t('workspace.panel.more')}>
+              <ViewMenuItems close={() => setMenu(null)} onToast={onToast} />
+              <MenuItem icon={<Icon.Chat size={16} />} onClick={() => { setMenu(null); onOpenAi(roomId); }}>{wsDeskText(t).open(place)}</MenuItem>
+            </Menu>
+          )}
         </header>
         {ws && !ws.has ? (
           <EmptyState title={wsDeskText(t).closed(place)} action={<button type="button" className="btn sm" onClick={() => onOpenAi(roomId)}>{wsDeskText(t).open(place)}</button>}>{wsDeskText(t).closedText(place)}</EmptyState>
