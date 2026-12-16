@@ -122,6 +122,9 @@
 /* 채팅 글 열은 투명도만(움직이면 스크롤 칸의 넘침이 3px 늘어 바닥에 붙은 글이 3px 올라간 채 남았어요) */
 .main:not(.room-skel) > .thread > .thread-inner { animation: m-swap-fade var(--dur) var(--ease-out) both; }
 @keyframes m-swap-fade { from { opacity: .6; } }
+/* 나눈 칸(채팅 칸 여럿·에이전트 책상과 나란히)에서는 다른 칸을 누를 때마다 같은 대화가 미리보기(ChatPreview) ↔ 실제 대화(Room)로 갈아 끼워져요.
+   그때마다 글 열이 60% 에서 다시 나타나 번쩍였어요(2026-12-16 소유자 영상): 나눈 칸에서는 효과 없이 바로 바꿔요. */
+.chat-pane.split .main > .thread > .thread-inner { animation: none; }
 .room-skel > .thread { animation: m-fade var(--dur-slow) var(--ease-soft) .08s both; }
 
 /* 둘째 칸(대화·에이전트 목록) 여닫기(lib/listMotion.js, Codex 처럼): 여닫기 단추·⌘\ 로 바꿀 때만 움직이고, 처음 그릴 때·화면을 바꿀 때·경계를 끌 때는 움직이지 않습니다.
