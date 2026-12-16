@@ -13,7 +13,10 @@ import BrowseChannels from './BrowseChannels.jsx';
 import RoomScreen from './RoomScreen.jsx';
 import RoomSettings from './RoomSettings.jsx';
 import { AboutPage, AccountDeletionPage, AccountPage, AiPermissionsPage, BlocksPage, BotAliasPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
-import { FeedbackAdminPage, UsersAdminPage } from './OrgAdmin.jsx';
+import { lazyScreen } from '@app/lib/lazyScreen.jsx';
+// 관리자 화면은 따로 받아요(첫 그리기 뒤 한가할 때 미리 받음, @app/lib/lazyScreen.jsx).
+const FeedbackAdminPage = lazyScreen(() => import('./OrgAdmin.jsx'), { pick: (m) => m.FeedbackAdminPage, where: 'feedbackAdmin' });
+const UsersAdminPage = lazyScreen(() => import('./OrgAdmin.jsx'), { pick: (m) => m.UsersAdminPage, where: 'usersAdmin' });
 import { FeedbackPage, WhatsNewPage } from './SettingsApp.jsx';
 import { SoloChat } from './HomeAi.jsx';
 import Ask from './Ask.jsx';

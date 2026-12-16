@@ -23,16 +23,8 @@ const prefs = {
   set: (k, v) => { try { if (v) localStorage.setItem(`ohabout.${k}`, v); else localStorage.removeItem(`ohabout.${k}`); } catch {} },
 };
 
-/** 기기의 언어 목록과 지역(자동 언어를 풀 때 쓰는 입력, app/core/i18n/locale.mjs resolveLocale). */
-export function deviceLocaleInput() {
-  let region = '';
-  try {
-    const loc = new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale);
-    region = loc.region || loc.maximize().region || '';
-  } catch { /* 지역을 못 읽으면 비워 둠 */ }
-  const languages = typeof navigator !== 'undefined' && Array.isArray(navigator.languages) ? [...navigator.languages] : [];
-  return { languages, region };
-}
+// 기기 언어 입력은 앱 코드보다 먼저 읽는 시작부(main.jsx)도 쓰므로 가벼운 파일에 따로 둬요.
+export { deviceLocaleInput } from './deviceLocale.js';
 
 export function createRoom({ onPushOpen }) {
   const platform = Capacitor.getPlatform();

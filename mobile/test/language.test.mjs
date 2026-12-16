@@ -65,8 +65,11 @@ test('연결: 설정 줄·경로·루트 제공자·기기 언어 입력이 이�
   assert.match(read('src/ui/Me.jsx'), /onGo\('settings\.language'\)/);
   assert.match(read('src/ui/routes.jsx'), /'settings\.language':[^\n]*setShared\('language'/);
   assert.match(read('src/ui/MobileApp.jsx'), /<I18nProvider locale=\{locale\}>/);
-  assert.match(read('src/bridge/platform.js'), /export function deviceLocaleInput\(\)/);
-  assert.match(read('src/main.jsx'), /applyLocale\(lastLocale\(deviceLocaleInput\)\)/);
+  // 기기 언어 입력은 시작부도 쓰는 가벼운 파일(deviceLocale.js)에 있고 platform.js 가 다시 내보내요. 시작부는 그 언어의 사전을 받은 뒤 번역기를 맞춰요.
+  assert.match(read('src/bridge/deviceLocale.js'), /export function deviceLocaleInput\(\)/);
+  assert.match(read('src/bridge/platform.js'), /export \{ deviceLocaleInput \} from '\.\/deviceLocale\.js'/);
+  assert.match(read('src/main.jsx'), /const firstLocale = lastLocale\(deviceLocaleInput\);/);
+  assert.match(read('src/main.jsx'), /loadLocale\(firstLocale\)[^\n]*\n[^\n]*\n?[\s\S]*applyLocale\(await packsReady\)/);
 });
 
 test('번역된 화면(탭 막대·찾기): 저장된 언어로 첫 그리기, 제공자 언어가 바뀌면 다시 로드 없이 같은 화면이 새 언어로', async () => {
@@ -114,7 +117,9 @@ test('같은 화면 요소를 그대로 두고 제공자 언어만 바꾸면 새
     // 루트(MobileApp)는 언어를 상태로 쥐고, 계정 설정이 오면 같은 상태를 바꿔 제공자에 내려요(다시 로드 없음)
     const src = read('src/ui/MobileApp.jsx');
     assert.match(src, /const \[locale, setLocale\] = useState\(\(\) => lastLocale\(deviceLocale\)\)/);
-    assert.match(src, /setLocale\(applyLocale\(resolvePhoneLocale\(setting, deviceLocale\)\)\)/);
+    // 새 언어 사전을 받은 뒤에 바꿔요(받는 동안은 지금 언어 그대로, 마지막 요청만)
+    assert.match(src, /const next = resolvePhoneLocale\(setting, deviceLocale\), mine = \+\+langSeq\.current;/);
+    assert.match(src, /loadLocale\(next\)\.then\(\(\) => \{ if \(mine === langSeq\.current\) setLocale\(applyLocale\(next\)\); \}, \(\) => \{\}\)/);
     assert.match(src, /<I18nProvider locale=\{locale\}>/);
   });
 });

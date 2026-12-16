@@ -10,14 +10,13 @@ import { useT } from '@app/lib/i18n.jsx';
 import { SIGNUP_CODE_RESEND_SEC, domainOf } from '@app/lib/org.js';
 import { clock } from '@app/lib/format.js';
 import { t as tNow } from '@core/i18n/index.mjs';
-import { MBrand } from './brand.jsx';
-export { MBrand };
+import { MBrand, MSpin } from './brand.jsx';
+export { MBrand, MSpin }; // 시작 화면·처음 설정도 쓰는 작은 부품은 brand.jsx 에(이 파일은 로그인 때만 따로 받아요, MobileApp.jsx)
 import ServiceLinks from '@app/components/ServiceLinks.jsx';
 import './authm.css';
 import { addingFrom, clearAdding } from './addAccount.js';
 
 const SWITCH_FAIL = { expired: 'nav.app.acctExpired', locked: 'mobile.auth.switchLocked', offline: 'mobile.auth.switchOffline' };
-export const MSpin = () => <i className="spin md" aria-hidden="true" />;
 const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) % 6, 0);
 
 // 로그인 전 한 화면의 틀: 흰 단색 바탕(--tray) + 맨 위 안내 띠(notice, 선택) + 위 줄(뒤로 단추·단계, 선택) + 내용

@@ -3,7 +3,7 @@ import { Ico } from '@app/components/authParts.jsx';
 import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT } from '@core/accent.mjs';
 import { cleanTheme } from '@core/settings.mjs';
 import { PHONE_FLOWS } from '@core/onboarding.mjs';
-import { MBrand, MSpin } from './Auth.jsx';
+import { MBrand, MSpin } from './brand.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { Avatar, AvatarColors, Busy, SlideGroup, errorText, putPhoto } from './parts.jsx';
 import AiConsentSettings from './AiConsentSettings.jsx';

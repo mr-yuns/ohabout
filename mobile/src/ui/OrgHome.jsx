@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Ico } from '@app/components/authParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { MSpin } from './Auth.jsx';
+import { MSpin } from './brand.jsx';
 import { Busy, Choice, Field, Section, errorText, haptic } from './parts.jsx';
 import './setupm.css';
 

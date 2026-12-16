@@ -2,7 +2,17 @@
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
 import { BRAND_NAME } from '@core/brand.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Auth, { MBrand, MSpin, Offline } from './Auth.jsx';
+// CSS 순서: 예전에 Auth.jsx 를 읽던 자리와 같게 둬요(따로 받는 로그인 화면의 CSS 도 처음 CSS 의 원래 자리에, 모양이 같으려면 순서가 같아야 해요).
+import '@app/ui/appNotice.css';
+import './rowActions.css';
+import { MBrand, MSpin } from './brand.jsx';
+import '@app/components/serviceLinks.css';
+import { lazyScreen } from '@app/lib/lazyScreen.jsx';
+// 로그인·연결 화면과 처음 설정은 따로 받아요(@app/lib/lazyScreen.jsx: 첫 그리기 뒤 한가할 때 미리 받고, 실패하면 다시 시도 안내).
+// 받는 동안은 시작 화면(m-splash)을 그대로 보여 줘요.
+const splash = <main className="m-splash" aria-busy="true"><span className="disc glass-panel"><MBrand /></span><span className="wm">{BRAND_NAME}</span></main>;
+const Auth = lazyScreen(() => import('./Auth.jsx'), { where: 'auth', fallback: splash, crash: 'app' });
+const Offline = lazyScreen(() => import('./Auth.jsx'), { pick: (m) => m.Offline, where: 'offline', fallback: splash, crash: 'app' });
 import { closeModal, visibleSearchCancel } from './backTargets.js';
 import AiConsentPrompt from './AiConsentPrompt.jsx';
 import InviteSheet from './InviteSheet.jsx';
@@ -29,7 +39,7 @@ import { alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
 import { useTheme } from './theme.js';
 import { I18nProvider, useT } from '@app/lib/i18n.jsx';
-import { t as tNow } from '@core/i18n/index.mjs';
+import { loadLocale, t as tNow } from '@core/i18n/index.mjs';
 import { shownRooms } from '@core/displayNames.mjs';
 import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
@@ -41,7 +51,7 @@ import { pushRoute } from './pushRoute.js';
 import { askViewedRoom } from './ask.js';
 import { ImageOpener } from '@app/lib/markdown.jsx';
 import ImageViewer from './ImageViewer.jsx';
-import Setup from './Setup.jsx';
+const Setup = lazyScreen(() => import('./Setup.jsx'), { where: 'setup' });
 import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
 
 // 승인 띠를 머리줄 아래에 두는 쌓인 화면(PR-02)
@@ -515,9 +525,12 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
 export default function MobileApp(props) {
   const { deviceLocale } = props;
   const [locale, setLocale] = useState(() => lastLocale(deviceLocale));
+  const langSeq = useRef(0);
   const onLanguage = useCallback((setting) => {
     if (setting == null) return; // 계정 설정을 받기 전
-    setLocale(applyLocale(resolvePhoneLocale(setting, deviceLocale)));
+    // 새 언어 사전을 받은 뒤에 바꿔요(받는 동안은 지금 언어 그대로, 못 받으면 지금 언어로 남음, 빨리 두 번 바뀌면 마지막 것만).
+    const next = resolvePhoneLocale(setting, deviceLocale), mine = ++langSeq.current;
+    loadLocale(next).then(() => { if (mine === langSeq.current) setLocale(applyLocale(next)); }, () => {});
   }, [deviceLocale]);
   return <I18nProvider locale={locale}><MobileAppBody {...props} onLanguage={onLanguage} /></I18nProvider>;
 }
