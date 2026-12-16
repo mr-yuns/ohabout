@@ -42,10 +42,14 @@ test('StepRange: 보이는 길·채움·손잡이는 따로, 기본 range 는 �
 test('공용 CSS: 표시·손잡이·채움은 같은 스프링(--dur-spring·--spring), 움직임 줄이기면 바로', () => {
   const css = read('ui/slide.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(css, /\.slide-thumb \{[^}]*transition: transform var\(--dur-spring\) var\(--spring\), width var\(--dur-spring\) var\(--spring\), height var\(--dur-spring\) var\(--spring\), opacity var\(--dur-fast\) var\(--ease-soft\);/);
-  assert.match(css, /\.step-knob \{[^}]*transform: translateX\(calc\(var\(--fill, 0\) \* 100%\)\); transition: transform var\(--dur-spring\) var\(--spring\);/);
+  // 손잡이는 너비 0 인 점을 left 로 옮겨요(길 너비 막대를 transform 으로 밀면 바깥으로 넘쳐 폰 시트가 옆으로 밀렸어요)
+  assert.match(css, /\.step-knob \{[^}]*left: calc\(var\(--fill, 0\) \* 100%\); top: 0; width: 0; height: 0; transition: left var\(--dur-spring\) var\(--spring\);/);
+  assert.doesNotMatch(css, /\.step-knob \{[^}]*transform/);
   assert.match(css, /\.step-fill \{[^}]*transition: width var\(--dur-spring\) var\(--spring\);/);
   // 기본 range 의 손잡이는 움직임을 줄 수 없어 투명하게(누르는 자리만)
-  assert.match(css, /\.step-range input\[type=range\]::-webkit-slider-thumb \{[^}]*background: transparent;/);
+  assert.match(css, /\.step-range input\[type=range\]::-webkit-slider-thumb \{[^}]*background: transparent; box-shadow: none;/);
+  // iOS 가 기본 손잡이 자리에 흰 상자를 그리지 않게 range 자체를 숨겨요(누르기·끌기·키보드는 그대로)
+  assert.match(css, /\.step-range input\[type=range\] \{[^}]*opacity: 0;/);
   // 표시가 켜지면 고른 항목의 원래 바탕(fill·seat)·고리(ring)는 지워 두 번 그리지 않음
   assert.match(css, /\.slide-group:is\(\.slide-fill, \.slide-seat\):has\(> \.slide-thumb\.on\) > :is\(\.on, \[aria-checked="true"\], \[aria-selected="true"\]\):not\(\.slide-thumb\) \{ background: transparent; box-shadow: none; \}/);
   assert.match(css, /\.slide-group\.slide-ring:has\(> \.slide-thumb\.on\) > :is\(\.on, \[aria-checked="true"\], \[aria-selected="true"\]\):not\(\.slide-thumb\) \{ border-color: transparent; box-shadow: none; \}/);
