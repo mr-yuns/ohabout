@@ -736,6 +736,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 /* Mac 응답 기다림 안내(MacWaitNotice): 시트가 아니라 화면(에이전트 탭·설정 › 에이전트 연결)에 놓여, 화면 좌우 여백 안에서 고르게 두 줄로 */
 .mac-wait { padding-inline: calc(var(--gut) + var(--left)) calc(var(--gut) + var(--right)); text-wrap: balance; }
 .sheet-note.confirm-note { padding: 0 var(--sp-1); text-align: left; line-height: var(--lh-body); } /* 묻기 시트 설명: Mac 확인 창처럼 제목 아래 왼쪽 맞춤 */
+.sheet-items > .sheet-note:first-child { padding: 0 var(--sp-1); text-align: left; line-height: var(--lh-body); } /* 제목 바로 아래 설명 줄(투표·게임·회사 기본 워크스페이스 시트 등)도 왼쪽 맞춤: 가운데면 왼쪽 제목·칸과 어긋났어요 */
 .sheet-cancel { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--chip); color: var(--sub); } /* 작은 원 단추(28, 지우기·반응 더하기와 같음) */
 .sheet-cancel::after { content: ''; position: absolute; inset: -8px; } /* 누름 자리 44 */
 .sheet-cancel:active { opacity: .8; }

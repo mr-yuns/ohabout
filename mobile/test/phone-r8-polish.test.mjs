@@ -54,3 +54,7 @@ test('스레드 답글 줄의 겹친 얼굴은 앞 얼굴 글자를 가리지 �
   assert.match(rule(room, '.room-screen .thread-faces .avatar + .avatar'), /margin-left: -3px;/);
   assert.match(rule(room, '.room-screen .thread-faces .avatar'), /box-shadow: 0 0 0 1\.5px var\(--bg\);/);
 });
+
+test('시트 제목 바로 아래 설명 줄은 제목·칸과 같은 왼쪽 맞춤(가운데 아님)', () => {
+  assert.match(rule(css, '.sheet-items > .sheet-note:first-child'), /text-align: left;/);
+});
