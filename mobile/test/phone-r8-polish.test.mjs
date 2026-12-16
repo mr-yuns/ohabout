@@ -48,3 +48,9 @@ test('진행 단계 순서 단추: 위·아래 모두 같은 화살표(아래만
   assert.match(src, /onClick=\{\(\) => move\(i, 1\)\}><Icon\.Up size=\{16\} className="rs-arrow-down" \/><\/button>/);
   assert.match(read('../src/ui/roomSettings.css'), /\.rs-arrow-down \{ transform: rotate\(180deg\); \}/);
 });
+
+test('스레드 답글 줄의 겹친 얼굴은 앞 얼굴 글자를 가리지 않을 만큼만 겹침', () => {
+  const room = read('../src/ui/room.css');
+  assert.match(rule(room, '.room-screen .thread-faces .avatar + .avatar'), /margin-left: -3px;/);
+  assert.match(rule(room, '.room-screen .thread-faces .avatar'), /box-shadow: 0 0 0 1\.5px var\(--bg\);/);
+});

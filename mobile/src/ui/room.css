@@ -127,7 +127,7 @@
 .room-screen .thread-link:active { background: none; opacity: .6; }
 .room-screen .thread-faces { display: inline-flex; }
 .room-screen .thread-faces .avatar { width: 18px; height: 18px; font-size: var(--fs-caption); box-shadow: 0 0 0 1.5px var(--bg); }
-.room-screen .thread-faces .avatar + .avatar { margin-left: -5px; }
+.room-screen .thread-faces .avatar + .avatar { margin-left: -3px; } /* 겹침은 고리(1.5)까지 3px 만: 5px 면 앞 얼굴 글자(이→0|)가 반쯤 가려졌어요 */
 .room-screen .thread-when { color: var(--sub); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 /* 판정·질문 카드(.msg-card): 본문 폭 한 겹 카드. 왼쪽 3px 색 띠는 없앱니다. */
