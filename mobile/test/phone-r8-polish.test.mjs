@@ -19,3 +19,13 @@ test('홈 찾기: Mac 없이 맞는 채널이 없으면 빈 화면 대신 결과
   const src = read('../src/ui/Search.jsx');
   assert.match(src, /query && !filtered && !rows\.length && !hits\.length && !asks\.length && !note \? <p className="sec-empty ms-none" role="status">\{t\('nav\.search\.noResult', \{ q: query \}\)\}/);
 });
+
+test('판정 요청은 어디서나 깃발 + "판정 요청"(방 카드와 같게, ✓✓ 는 모두 읽음 단추에만)', () => {
+  assert.match(read('../src/ui/Message.jsx'), /decision_request: \{ label: 'chat\.msg\.dkRequest', icon: 'Flag'/);
+  const act = read('../src/ui/Activity.jsx');
+  assert.match(act, /const Glyph = question \? Icon\.Question : Icon\.Flag;/);
+  assert.match(act, /t\('chat\.msg\.dkRequest'\)\}<\/span>/);
+  const notices = read('../src/ui/Notices.jsx');
+  assert.match(notices, /decision_request: \{ icon: 'Flag'/);
+  assert.match(notices, /decision: \{ title: 'mobile\.notices\.decisionTitle', count: 'mobile\.notices\.decisionCount', icon: 'Flag', chipIcon: 'Flag', chip: 'chat\.msg\.dkRequest'/);
+});

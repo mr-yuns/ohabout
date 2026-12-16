@@ -16,7 +16,7 @@ const NOTIFY = {
   chat: { icon: 'Chat', tone: 'accent', text: (m) => tCore('mobile.notices.chat', who(m)) },
   question: { icon: 'Question', tone: 'accent', text: (m) => tCore('mobile.notices.question', who(m)) },
   mention: { icon: 'At', tone: 'accent', text: (m) => tCore('mobile.notices.mention', who(m)) },
-  decision_request: { icon: 'CheckAll', tone: 'warn', text: () => tCore('room.info.waitMine') },
+  decision_request: { icon: 'Flag', tone: 'warn', text: () => tCore('room.info.waitMine') },
   decision: { icon: 'CheckAll', tone: 'ok', text: (m) => tCore('mobile.notices.decided', { name: m.from }) },
   answer: { icon: 'Bot', tone: 'violet', text: (m) => tCore('mobile.notices.answer', who(m)) },
   reply: { icon: 'Reply', tone: 'accent', text: (m) => tCore('mobile.notices.reply', who(m)) },
@@ -78,7 +78,7 @@ export function NoticeSections({ room, rooms = [], asks, toast }) {
 }
 
 const TURN_TEXT = {
-  decision: { title: 'mobile.notices.decisionTitle', count: 'mobile.notices.decisionCount', icon: 'CheckAll', chipIcon: 'Check', chip: 'chat.msg.decision', tone: 'warn', emptyTitle: 'mobile.notices.decisionEmptyTitle', emptyText: 'mobile.notices.decisionEmptyText' },
+  decision: { title: 'mobile.notices.decisionTitle', count: 'mobile.notices.decisionCount', icon: 'Flag', chipIcon: 'Flag', chip: 'chat.msg.dkRequest', tone: 'warn', emptyTitle: 'mobile.notices.decisionEmptyTitle', emptyText: 'mobile.notices.decisionEmptyText' },
   question: { title: 'chat.turn.kind.question', count: 'mobile.notices.questionCount', icon: 'Question', chipIcon: 'Question', chip: 'mobile.home.question', tone: 'accent', emptyTitle: 'mobile.notices.questionEmptyTitle', emptyText: 'mobile.notices.questionEmptyText' },
 }; // 값 중 글은 사전 키(그릴 때 풀어요)
 

@@ -170,16 +170,16 @@ function ReadAllButton({ disabled, onRead, toast }) {
 function WorkItem({ kind, item, rooms = [], onOpen }) {
   const { t } = useT();
   const question = kind === 'question';
-  const Glyph = question ? Icon.Question : Icon.CheckAll;
+  const Glyph = question ? Icon.Question : Icon.Flag; // 판정 요청은 방의 판정 카드와 같은 깃발(✓✓ 는 머리줄 '모두 읽음' 단추)
   const title = item.locked ? t('misc.locked.shortWaiting') : item.title || (question ? t('mobile.home.question') : t('mobile.activity.decisionRequest'));
   const dm = rooms.some((r) => r.id === item.roomId && r.dm); // 다이렉트 메시지는 # 없이 상대 이름
   const sender = [item.roomTitle && (dm ? item.roomTitle : `# ${item.roomTitle}`), item.from || item.authorName].filter(Boolean).join(' · ');
   const open = (answer = false) => onOpen(item.roomId, { focusId: item.messageId, ...(answer ? { threadId: item.messageId, answering: true } : {}) });
-  // 앞 아이콘(판정 ✓✓·질문 ?)은 같은 카드의 다른 줄(스레드·에이전트)과 같은 자리라 글이 한 왼쪽 끝에 서요
+  // 앞 아이콘(판정 요청 깃발·질문 ?)은 같은 카드의 다른 줄(스레드·에이전트)과 같은 자리라 글이 한 왼쪽 끝에 서요
   return <article className="activity-work">
-    <KindIcon icon={question ? 'Question' : 'CheckAll'} tone={question ? 'accent' : 'warn'} />
+    <KindIcon icon={question ? 'Question' : 'Flag'} tone={question ? 'accent' : 'warn'} />
     <button type="button" className="activity-work-open" onClick={() => { haptic('tap'); open(); }}>
-      <span className={`kind-chip ${question ? 'accent' : 'warn'}`}><Glyph size={13} sw={1.9} />{question ? t('mobile.home.question') : t('chat.msg.decision')}</span>
+      <span className={`kind-chip ${question ? 'accent' : 'warn'}`}><Glyph size={13} sw={1.9} />{question ? t('mobile.home.question') : t('chat.msg.dkRequest')}</span>
       <strong>{title}</strong>
       <small>{sender}</small>
       {!question ? <Icon.Right size={15} className="work-chevron" /> : null}
