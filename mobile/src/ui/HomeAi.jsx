@@ -16,7 +16,7 @@ import { SwipeRow } from './SwipeRow.jsx';
 import { SheetItems, useTaskActions } from './RowActions.jsx';
 import { taskScreenItems, taskSheetItems } from './rowActions.js';
 import { TaskModeChip, TaskPlatformChip, modeLabel, useTaskOptions } from './AiTaskMeter.jsx';
-import { AiChip, ModelPane, PaneHead, PickRow } from './AiChip.jsx';
+import { AiChip, ModelPane, PaneHead, PickRow, modelText } from './AiChip.jsx';
 import { AiChat, MacLine, useMacs } from './AiParts.jsx';
 import { LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
@@ -353,7 +353,51 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
   );
 }
 
-/** 새 대화 시트: AI·모델·폴더를 고르고 첫 부탁을 보낸 뒤 그 대화로 넘어갑니다. */
+/**
+ * 새 작업 시트의 플랫폼 칩을 누르면 열리는 칸(제목 "플랫폼 · 모델 · 추론 강도"): 플랫폼 줄(아이콘과 이름, D12) → 그 플랫폼의 모델 목록 → 추론 강도 막대.
+ * 모델·추론 강도는 작업 화면 입력칸의 칩(AiTaskMeter TaskPlatformChip)과 같은 ModelPane 이라 고르는 움직임·기본값 규칙이 같아요.
+ * withEffort 가 false 면(옛 Mac: 새 작업에 추론 강도를 받지 않음) 막대를 숨겨요.
+ */
+export function StartPlatformPane({ available, ais, connection, sel, withEffort, busy = false, onAgent, onPick }) {
+  const { t } = useT();
+  const choices = (Array.isArray(ais) ? ais.find((x) => x.id === connection)?.choices : null) || [];
+  return (
+    <>
+      <PaneHead label={t('ai.chat.platformHead')} />
+      <div role="radiogroup" aria-label={t('ai.chat.platformHead')}>
+        {available.map((row) => (
+          <PickRow key={row.id} role="radio" icon={<AgentIcon icon={agentIconOf(row.id)} label={row.label} size={18} />} label={row.label} checked={row.id === connection}
+            hint={row.id === connection ? t('ai.setup.now') : ''} disabled={busy} onClick={() => { if (row.id !== connection) onAgent(row.id); }} />
+        ))}
+      </div>
+      {connection && choices.length > 0 ? (
+        <>
+          <hr className="bs-sep" />
+          {/* 작업 화면 칩과 같은 모델 목록·추론 강도 막대. 고른 값은 시작할 때 함께 보내요 */}
+          <ModelPane ai={connection} ais={ais} opts={sel} save={onPick} withEffort={withEffort} name="start-model" />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 새 작업 시트가 처음 고른 값(순수): 새 작업에 추론 강도를 받는 Mac(info.startEffort)이면 그 플랫폼에서 마지막으로 고른 모델·추론 강도(ais[].last, D20),
+ * 시트에서 고른 것이 있으면 그것. 옛 Mac 이면 모델만(기본 ''). → { withEffort, sel: { model, effort } }
+ */
+export function startPick(info, kind, picks = {}) {
+  const withEffort = !!info?.startEffort;
+  const last = withEffort ? info?.ais?.find((x) => x.id === kind)?.last : null;
+  const base = { model: typeof last?.model === 'string' ? last.model : '', effort: typeof last?.effort === 'string' ? last.effort : '' };
+  return { withEffort, base, sel: picks[kind] || base };
+}
+
+/**
+ * 새 대화 시트: 플랫폼·모델·추론 강도·폴더를 고르고 첫 부탁을 보낸 뒤 그 대화로 넘어갑니다.
+ * 플랫폼 칩의 시트는 작업 화면 입력칸의 칩(AiTaskMeter TaskPlatformChip)과 같은 부품·같은 움직임: 플랫폼 줄(아이콘과 이름, D12) → 모델 목록 → 추론 강도 막대(ModelPane).
+ * 처음 고른 값은 그 플랫폼에서 마지막으로 고른 모델·추론 강도(Mac 이 info 의 ais[].last 로 알려 줌, D20)이고, 시작할 때 고른 값을 함께 보내요(solo.start 의 model·effort).
+ * Mac 은 그 작업에 적고 플랫폼마다 마지막 값으로 기억해요(Mac 새 작업 화면의 칩과 같은 길). 옛 Mac(startEffort 없음)은 모델만 받아 추론 강도 막대를 숨겨요.
+ */
 function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarted }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -361,19 +405,20 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
   const [text, setText] = useState('');
   const [folder, setFolder] = useState(undefined);
   const [busy, setBusy] = useState(false);
-  const [model, setModel] = useState(null);
+  const [picks, setPicks] = useState({}); // 시트를 연 동안 플랫폼마다 고른 { model, effort }(고르지 않은 플랫폼은 Mac 이 알려 준 마지막 값)
   const [pickOpen, setPickOpen] = useState(false); // 플랫폼 칩의 시트
   const [error, setError] = useState('');
   const task = useRef(null);
   const kind = connection;
   const ai = info?.ais?.find(x => x.id === kind);
   const available = agentKinds(info?.ais).filter(row => info.ais.some(entry => entry.id === row.id && entry.ok));
-  const choices = ai?.choices || [];
   const label = available.find(entry => entry.id === connection)?.label || t('home.board.agentFallback');
   const opts = folderOptions(info);
   const value = folder !== undefined && opts.some((o) => o.value === folder) ? folder : opts[0]?.value;
-  const selectedModel = model ?? '';
-  const changeAgent = id => { setConnection(id); setModel(null); setFolder(undefined); setError(''); };
+  const { withEffort, base, sel } = startPick(info, kind, picks); // withEffort: 새 작업에 추론 강도를 받는 Mac
+  const selectedModel = sel.model;
+  const pick = async (patch) => { setPicks((cur) => ({ ...cur, [kind]: { ...(cur[kind] || base), ...patch } })); return true; };
+  const changeAgent = id => { setConnection(id); setFolder(undefined); setError(''); };
   const ready = !busy && !!text.trim() && value !== undefined && ai?.ok && remote.mac?.sid === sid;
   const assertTarget = () => {
     if (remote.mac?.sid !== sid) throw new Error(t('mobile.aiHome.macChanged'));
@@ -387,12 +432,12 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
     try {
       const f = value;
       assertTarget();
-      const settings = JSON.stringify([kind, f, selectedModel]);
+      const settings = JSON.stringify([kind, f, selectedModel, withEffort ? sel.effort : null]);
       if (task.current?.settings !== settings) {
         if (selectedModel && !info?.agentSessionModels) {
           throw new Error(t('mobile.aiHome.macOld'));
         }
-        const key = await remote.solo.start(kind, f, info?.agentSessionModels ? selectedModel : undefined);
+        const key = withEffort ? await remote.solo.start(kind, f, selectedModel, sel.effort) : await remote.solo.start(kind, f, info?.agentSessionModels ? selectedModel : undefined);
         task.current = { key, settings };
       }
       assertTarget();
@@ -412,6 +457,7 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
   const begin = () => {
     // 처음부터 에이전트를 고른 채로 엽니다(보던 에이전트 → 맨 앞). 비워 두면 연결 문제가 없는데도 "연결을 확인해 주세요"가 보였습니다.
     const initial = available.find(entry => entry.id === platform)?.id || available[0]?.id || '';
+    setPicks({});
     changeAgent(initial);
     setOpen(true);
   };
@@ -438,25 +484,12 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
         {available.length ? (
           <div className="task-start-tools" role="group" aria-label={t('mobile.aiHome.runAgentAria')}>
             <span className="grow" />
-            <AiChip icon={connection || 'none'} name={label} detail={selectedModel ? choices.find((m) => m.id === selectedModel)?.name || selectedModel : ''} open={pickOpen} disabled={busy} onOpen={() => setPickOpen(true)} />
+            <AiChip icon={connection || 'none'} name={label} detail={modelText(info?.ais, connection, withEffort ? sel : { model: selectedModel })} open={pickOpen} disabled={busy} onOpen={() => setPickOpen(true)} />
           </div>
         ) : null}
         <p className="task-remember">{t('solo.ui.rememberNote')}</p>
         <Sheet open={pickOpen} onClose={() => setPickOpen(false)} title={t('ai.chat.platformPanel')}>
-          <PaneHead label={t('ai.chat.platformHead')} />
-          <div role="radiogroup" aria-label={t('ai.chat.platformHead')}>
-            {available.map((row) => (
-              <PickRow key={row.id} role="radio" icon={<AgentIcon icon={agentIconOf(row.id)} label={row.label} size={18} />} label={row.label} checked={row.id === connection}
-                hint={row.id === connection ? t('ai.setup.now') : ''} disabled={busy} onClick={() => { if (row.id !== connection) changeAgent(row.id); }} />
-            ))}
-          </div>
-          {connection && choices.length > 0 ? (
-            <>
-              <hr className="bs-sep" />
-              {/* 시작할 때 폰이 보낼 수 있는 것은 모델뿐이라(remote.solo.start) 추론 강도는 Mac 이 그 플랫폼에서 마지막으로 고른 값으로 시작해요 */}
-              <ModelPane ai={connection} ais={info?.ais || []} opts={{ model: selectedModel, effort: '' }} save={async (patch) => { if ('model' in patch) setModel(patch.model); return true; }} withEffort={false} name="start-model" />
-            </>
-          ) : null}
+          <StartPlatformPane available={available} ais={info?.ais || []} connection={connection} sel={sel} withEffort={withEffort} busy={busy} onAgent={changeAgent} onPick={pick} />
         </Sheet>
         {connection ? <LimitNote data={limits} ai={connection} className="task-limit" onRefresh={refreshLimits} /> : null}
         {info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}

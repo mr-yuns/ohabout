@@ -5,6 +5,7 @@ import { t as tNow } from '@core/i18n/index.mjs';
 import { sourceEditedAfter } from '@app/lib/msgEdit.js';
 import { activityPlainText } from '@core/activityRequest.mjs';
 import { messageText } from '@core/l10n.mjs';
+import { plainPreview } from '@core/notificationPreview.mjs';
 import { authorLabelOf, botMentionNames, legacyBotAuthor } from '@core/botName.mjs';
 
 /**
@@ -43,7 +44,8 @@ export function replyHead(target, locked = '', reply = null, person = null, t = 
   if (target.locked === 'gone' && !target.deleted) return { who: tNow('composer.unsentReply'), text: tNow('time.deleted'), open: false };
   if (target.deleted) return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text: tNow('time.deleted'), open: false };
   // 원문 한 줄: 투표·사다리 블록은 JSON 대신 "[투표 제안]"으로(core/activityRequest.mjs)
-  const text = locked || activityPlainText(messageText(target, t), t).replace(/\s+/g, ' ').trim().slice(0, 120);
+  // **굵게**·`코드` 같은 서식 기호는 빼고 글자만(채널 목록 미리보기와 같은 정리)
+  const text = locked || plainPreview(activityPlainText(messageText(target, t), t)).replace(/\s+/g, ' ').trim().slice(0, 120);
   return { who: tNow('chat.msg.replyTo', { name: authorOf(target, person, tNow) }), text, open: true, ...(sourceEditedAfter(target, reply) ? { edited: true } : {}) };
 }
 

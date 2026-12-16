@@ -72,6 +72,11 @@ export default {
   members: {
     head: '구성원 {n}명',
     invite: '사람 초대',
+    // 구성원 내보내기(채널 관리자): 구성원 줄의 단추, 확인 창, 끝난 뒤 알림. Mac 정보 패널·폰 구성원 화면이 같이 써요.
+    kick: '내보내기',
+    kickOf: '{name} 님 내보내기',
+    askKick: '{name} 님을 이 채널에서 내보낼까요?\n내보낸 사람은 이 채널의 메시지를 더 볼 수 없어요. 다시 초대하면 돌아올 수 있어요.',
+    kicked: '{name} 님을 채널에서 내보냈어요.',
   },
   info: {
     allQuestionsAwaitingReply: '답변 대기',

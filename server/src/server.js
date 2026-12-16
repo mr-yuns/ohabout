@@ -3302,6 +3302,11 @@ export function createRoomServer({
   // 방의 보관을 바꿀 사람: 방을 만든 사람과 서버 관리자. 만든 사람이 공간에서 빠졌으면 그 공간의 관리자도(아무도 못 바꾸는 방이 남지 않게).
   // 앱은 목록 줄·스냅숏의 canArchive 로 [보관]/[보관 해제]를 보일지 정합니다(구성원이 아니거나 1:1 대화면 false).
   const canArchive = (room, user) => room.created_by === user.id || platformRoomAdmin(room, user) || (!inSpace(room.space_id, room.created_by) && !!q.spaceMember.get(room.space_id, user.id)?.is_admin);
+  // 채널 구성원을 내보낼 사람(채널 관리자): 방을 만든 사람, 그 공간의 관리자, 서버 관리자(전체 공간), 회사 관리자(그 회사 공간).
+  // canEditContext 와 같은 사람에 orgRoomAdmin 을 더했어요: 구성원 관리는 다시 열기(reopen)와 같은 "방 관리"라, 회사 공간에서는 회사 관리자가
+  // 서버 관리자 자리를 맡는다는 orgRoomAdmin 의 규칙을 따라요(회사 공간 관리자를 따로 두지 않은 회사도 문제 구성원을 내보낼 수 있게).
+  // 내보내기 경로는 이 사람이 그 채널의 구성원이기도 해야 받아요(참여하지 않은 채널의 구성원 목록은 보지 않으므로).
+  const canManageMembers = (room, user) => room.created_by === user.id || platformRoomAdmin(room, user) || orgRoomAdmin(room, user) || !!q.spaceMember.get(room.space_id, user.id)?.is_admin;
   // 어디까지 읽었는지(lastReadId)는 본인 줄에만 넣습니다(남이 어디까지 읽었는지 알 수 없게).
   // aiFromId 는 앱이 "이 질문을 상대의 AI 가 맡는지"를 그리는 데 써서 그대로 둡니다.
   // fromId(방에 들어오기 전의 글을 받지 않는 시작점)는 앱이 "고른 글 가운데 이 사람이 들어오기 전 글이 있는지" 알려 주는 데 씁니다.
@@ -3389,9 +3394,13 @@ export function createRoomServer({
   // 들어온 줄은 구성원으로 넣기 전에, 나간 줄은 구성원에서 뺀 뒤에 남깁니다: 남아 있는 사람만 받고,
   // 들어온 사람이 받는 글은 지금처럼 들어온 뒤의 글부터입니다(이 줄이 그 시작점 앞에 놓임).
   // 안내 글은 안 읽은 글로 세지 않고 방을 목록 위로 올리지도 않습니다. 1:1 대화에는 남기지 않습니다.
-  function memberNote(room, user, role, joined) {
+  // by: 관리자가 내보낸 때 내보낸 사람. 줄의 글쓴이는 빠진 사람이고, 내보낸 사람은 meta.by 에 둬요(앱이 "○○ 님이 △△ 님을 내보냈어요"로 그림).
+  function memberNote(room, user, role, joined, by = null) {
     if (isDm(room)) return;
-    const r = q.insertMessage.run(room.id, 'system', user.id, 0, role || '', null, null, joined ? '채널에 들어왔어요.' : '채널에서 나갔어요.', 0, JSON.stringify({ event: joined ? 'member_join' : 'member_leave' }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+    const event = joined ? 'member_join' : by ? 'member_removed' : 'member_leave';
+    const body = joined ? '채널에 들어왔어요.' : by ? '채널에서 내보내졌어요.' : '채널에서 나갔어요.'; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+    const meta = by ? { event, by: { id: by.id, name: by.name } } : { event };
+    const r = q.insertMessage.run(room.id, 'system', user.id, 0, role || '', null, null, body, 0, JSON.stringify(meta), now(), null);
     broadcastMessage(room.id, messageOut(Number(r.lastInsertRowid)));
   }
   function addInvitedRoomMember(room, target, role, by) {
@@ -3886,6 +3895,8 @@ export function createRoomServer({
       canEditGuide: !!me && !isDm(room) && canEditGuide(room, q.userById.get(userId)),
       canEditContext: !!me && !isDm(room) && canEditContext(room, q.userById.get(userId)),
       canArchive: !!me && !isDm(room) && canArchive(room, q.userById.get(userId)),
+      // 구성원 줄의 [내보내기]를 보일지(채널 관리자, 보관하지 않은 채널). 누구를 내보낼 수 있는지(본인·만든 사람 제외)는 화면이 구성원 줄로 정해요.
+      canManageMembers: !!me && !isDm(room) && !room.archived && canManageMembers(room, q.userById.get(userId)),
       artifacts: artifactsOut(roomId),
       tasks: tasksOut(roomId),
       passes: passesOut(roomId),
@@ -5198,8 +5209,8 @@ export function createRoomServer({
     if (on) shownOnline.add(user.id); else shownOnline.delete(user.id);
     for (const id of presenceAudience(user.id)) sendTo(id, { type: 'presence', userId: user.id, name: user.name, online: on });
   }
-  // 방에서 나가기: 스스로 나갈 때와, 공간에서 빠져 그 공간의 방에서 함께 빠질 때 씁니다.
-  function leaveRoom(room, user) {
+  // 방에서 나가기: 스스로 나갈 때, 공간에서 빠져 그 공간의 방에서 함께 빠질 때, 채널 관리자가 내보낼 때(by: 내보낸 사람) 씁니다.
+  function leaveRoom(room, user, { by = null } = {}) {
     const roomId = room.id;
     // 나가는 사람에게 걸려 있던 판정 요청은 닫습니다(아무도 판정할 수 없는 요청이 남지 않게).
     for (const r of q.openRequestsOf.all(roomId, user.id)) {
@@ -5211,7 +5222,7 @@ export function createRoomServer({
     const role = q.member.get(roomId, user.id)?.role;
     if (room.kind === 'feature') q.bumpPlanRevision.run(roomId);
     removeMember(roomId, user.id);
-    memberNote(room, user, role, false);
+    memberNote(room, user, role, false, by);
     roomBot.onLeave(room, user); // 채팅방 봇의 나감 문구(남은 사람만 받음)
     dropTasksOf(roomId, user.id);
     // 나간 사람이 방 열쇠를 알고 있으므로, 다음 글부터 새 열쇠를 쓰게 합니다(모든 방이 구성원마다 잠근 방 열쇠를 씁니다).
@@ -5231,8 +5242,10 @@ export function createRoomServer({
     }
     publishedFlow.delete(`${user.id}:${roomId}`);
     const memberCount = q.memberCount.get(roomId).n;
-    broadcastRoom(roomId, 'member.changed', { left: user.id, memberCount });
-    sendTo(user.id, { type: 'event', roomId, event: 'member.changed', data: { left: user.id, memberCount } });
+    // removed: 관리자가 내보냈어요. 빠진 사람의 앱이 "나갔어요" 대신 "내보내졌어요"라고 알려요.
+    const data = { left: user.id, memberCount, ...(by ? { removed: true } : {}) };
+    broadcastRoom(roomId, 'member.changed', data);
+    sendTo(user.id, { type: 'event', roomId, event: 'member.changed', data });
     // 글과 첨부는 방에 그대로 남습니다(서버가 방이 삭제될 때까지 보관. docs/e2ee-design.md 0절).
   }
   // 방 삭제: 혼자 남은 구성원이 방을 지울 때(DELETE /api/rooms/:id), 그리고 서버를 켤 때 모두 나간 방을 정리할 때 씁니다(1:1 대화 제외).
@@ -7707,6 +7720,30 @@ export function createRoomServer({
       leaveRoom(room, user);
       sendTo(user.id, { type: 'rooms.changed' });
       return { ok: true };
+    })),
+    // 채널 관리자가 구성원 내보내기(canManageMembers). 요청한 사람도 그 채널의 구성원이어야 해요.
+    // 1:1 대화(두 사람뿐)·보관된 채널은 거절하고, 자기 자신은 [나가기](POST /leave)로 나가요.
+    // 채널을 만든 사람은 내보낼 수 없어요: 만든 사람은 채널 관리자이기도 해서, 공간 관리자와 서로 내보내는 일이 생기지 않게 하고
+    // 비공개 채널을 만든 사람이 제 채널에서 밀려나 다시 들어올 길이 없어지지 않게요.
+    // 빠지는 일은 스스로 나갈 때와 같은 leaveRoom 으로(판정·상담 요청 닫기, 할 일 정리, 그 사람 몫의 열쇠 줄 지우기 → 다음 글부터 새 열쇠),
+    // 채널에는 "관리자가 내보냈어요" 줄이 남고, 빠진 사람의 앱은 member.changed 의 removed 로 알려요. 감사 기록에도 남겨요.
+    R('DELETE', '/api/rooms/(\\d+)/members/(\\d+)', T((req, b, [id, uid]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const targetId = Number(uid);
+      requireMember(roomId, user.id);
+      const room = q.room.get(roomId);
+      requireNotDm(room, 'errors.dm_room_kick');
+      if (!canManageMembers(room, user)) throw new HttpError(403, 'not_room_manager', 'errors.not_room_manager');
+      if (room.archived) throw new HttpError(409, 'archived', 'errors.archived_2');
+      if (targetId === user.id) throw new HttpError(400, 'kick_self', 'errors.kick_self');
+      const target = q.userById.get(targetId);
+      if (!target || !q.member.get(roomId, targetId)) throw new HttpError(404, 'not_room_member', 'errors.not_room_member');
+      if (room.created_by === targetId) throw new HttpError(403, 'kick_creator', 'errors.kick_creator');
+      leaveRoom(room, target, { by: user });
+      audit(user, 'room.member_remove', { target, space: q.space.get(room.space_id), detail: room.title });
+      sendTo(target.id, { type: 'rooms.changed' });
+      return { members: membersOut(roomId, user.id) };
     })),
     // 방 삭제: 그 방의 구성원이 나 혼자일 때만(1:1 대화 제외). 보관된 방도 지울 수 있습니다. 대화·파일·판정 기록이 모두 지워지고 되돌릴 수 없습니다.
     // DB 의 삭제가 커밋된 뒤에 디스크의 첨부를 지웁니다. 첨부를 지우지 못해도 방은 이미 지워졌으므로 기록만 남기고 성공으로 답합니다.

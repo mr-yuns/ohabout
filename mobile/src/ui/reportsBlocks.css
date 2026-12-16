@@ -5,6 +5,12 @@
 .rep-filter .icon-btn.on { color: var(--accent-ink); }
 /* Mac 의 신고 목록 CSS(components/reports.css)가 '.rep-filter svg' 를 숨겨, 폰에서는 거르기 단추가 빈 44pt 자리로만 남았어요(r5) */
 .rep-filter .icon-btn > svg { display: block; }
+/* 머리 오른쪽 자리에 둔 거르기(알림 화면과 같은 자리) + 거르는 중이면 목록 위 왼쪽에 상태 이름 한 줄 */
+.bar-slot { display: inline-flex; align-items: center; }
+.bar-slot .rep-filter-btn > svg { display: block; }
+/* 거르는 중 한 줄은 알림 화면의 '안 읽은 알림만' 줄(.activity-filter-note)과 같은 모양 */
+.rep-filter-note { display: flex; align-items: center; gap: 8px; margin: 0 var(--gut) 12px; color: var(--sub); font-size: var(--fs-md); }
+.rep-filter-note svg { flex: none; }
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 16px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 500; }
@@ -47,10 +53,8 @@
 .rep-note-field { display: grid; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
 .rep-note-field textarea { width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); resize: vertical; }
 
-/* 받은 의견(OrgAdmin)의 거르기 칩, 카드 전체 누르기 = 자세히(U-086·U-092) */
-.rep-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px var(--gut) 12px; }
-.rep-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-md); }
-.rep-chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+/* 받은 의견(OrgAdmin)의 거르기 칩은 채널 목록과 같은 .chat-chip(mobile.css), 카드 전체 누르기 = 자세히(U-086·U-092) */
+.fa-chips { margin-bottom: var(--sp-1); }
 button.rep-card { width: calc(100% - 2 * var(--gut)); border: 1px solid var(--rim); text-align: left; font: inherit; color: inherit; cursor: pointer; } /* 흰 바탕 위 흰 카드: 다른 설정 카드처럼 가는 선(--rim) */
 .rep-card .rep-chev { flex: none; margin-right: -4px; color: var(--muted); }
 .rep-card .p { display: block; margin: 0; font-size: var(--fs-md2); color: var(--sub); }

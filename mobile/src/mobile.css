@@ -124,6 +124,9 @@ textarea { padding-block: var(--sp-2); line-height: var(--lh-body); }
 /* 고르기 칸의 꺾쇠: Mac 과 같은 가는 꺾쇠 그림(색은 --sub, 어두운 화면은 --chevron 을 바꿔 씀) */
 select:not(.chip-select select, .task-pick select) { appearance: none; -webkit-appearance: none; padding-right: var(--sp-6); background-image: var(--chevron); background-position: right 11px center; background-size: 12px 12px; background-repeat: no-repeat; } /* Mac select 과 같은 꺾쇠 자리·크기. 자기 꺾쇠 아이콘을 그리는 칩 안 select 는 빼요(꺾쇠 두 개) */
 input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--accent); }
+/* 단계 막대(공용 StepRange, 추론 강도)의 range 는 누르는 자리만 맡고 길·채움·손잡이는 따로 그려요. 위 입력칸 모양(테두리·바탕·높이 48·안쪽 여백·초점 고리)을 받으면
+   손잡이 줄 위에 빈 입력칸이 덮여 막대가 깨져 보였어요(r8, 실제 iPhone). 그 모양을 모두 걷어요. */
+.step-range input[type="range"] { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 /* 시스템 글자 크기가 작아도 본문 입력칸은 16px 이상으로 유지합니다. */
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--focus-line); box-shadow: var(--ring); }
 select:disabled, textarea:disabled, input:disabled { background-color: var(--hover-soft); color: var(--muted); }
@@ -331,10 +334,10 @@ textarea { resize: none; }
 .room-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .room-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-lg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
 .room-row.unread .room-name { font-weight: 600; }
-.room-flag { flex: none; color: var(--muted); }
+.room-flag { flex: none; align-self: center; color: var(--muted); } /* 줄이 위 맞춤(.room-line flex-start)이어도 별·알림 끔 표시는 이름 글자의 세로 가운데 */
 .room-flag.star { color: var(--warn); }
 .room-when { margin-left: auto; padding-left: 8px; flex: none; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.room-row.unread .room-when { color: var(--accent-ink); font-weight: 600; }
+.room-row.unread .room-when { color: var(--sub); } /* 안 읽은 줄도 시각은 회색(홈·채널·DM 목록과 같은 모양, 새 글 표시는 오른쪽 점·배지 하나) */
 .room-preview { flex: 1; min-width: 0; color: var(--sub); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-row.unread .room-preview { color: var(--ink-2); }
 .inline-error { display: flex; align-items: center; gap: 8px; margin: .5rem var(--gut); color: var(--danger-ink); font-size: var(--fs-md); flex-wrap: wrap; }
@@ -615,9 +618,14 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .decide-btn.reject { border-color: var(--field-edge); background: var(--glass-strong); } /* 불가도 조건부와 같은 모양(B5) */
 .decide-btn small { font-size: var(--fs-xs); font-weight: 500; opacity: .85; }
 .ask-mine { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+/* 내 질문 단추: [직접 답하기]는 한 줄 전체, 나머지는 한 줄에 들어가면 나란히·아니면 각자 한 줄(세 단추가 한 줄에서 두세 줄로 꺾이던 것) */
+.ask-mine .btn-row .btn { flex: 1 1 auto; white-space: nowrap; }
+.ask-mine .btn-row .btn.primary { flex-basis: 100%; }
 .ask-lead { margin: 0; font-size: var(--fs-md); color: var(--sub); }
 .to-bottom { position: absolute; z-index: 4; right: calc(var(--gut) + var(--right)); bottom: .75rem; display: inline-flex; align-items: center; gap: 4px; min-width: var(--tap); height: var(--tap); padding: 0 12px; justify-content: center; border: .5px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-md); font-weight: 600; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: pop .25s var(--ease) both; }
 .to-bottom.has-new { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+/* @·/ 고르기 목록이 열려 있으면 입력칸 묶음을 맨 아래로 가기 단추(z 4) 위로: 단추가 목록의 마지막 줄을 가렸어요 */
+.composer:has(.mention-picks) { z-index: 5; }
 @keyframes pop { from { opacity: 0; transform: scale(.85) translateY(6px); } }
 
 /* 입력칸(대화·내 AI 같은 모양): 메신저처럼 한 줄 높이(약 38px)의 둥근 칸과 위아래 여백을 합쳐 약 52px. 글이 길면 여섯 줄 남짓까지 늘고 그 뒤로는 칸 안에서 스크롤됩니다.
@@ -672,6 +680,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .mention-picks button.pick-off { opacity: .5; } /* 쓸 수 없는 매크로(까닭은 누르면 알림) */
 .pick-name { font-weight: 600; }
 .mention-picks small { color: var(--sub); font-size: var(--fs-sm); }
+/* 좁은 폭(320)에서 봇 줄이 "@이동료님의 / 봇"·"부를 수 / 있음"으로 꺾였어요: 이름은 통째로 두고, 뒤 설명이 줄어 …로 끝나요 */
+.mention-picks:not(.macro-picks) .pick-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-picks:not(.macro-picks) button > small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- 아래 메뉴·알림 줄·첨부 보기 */
 .sheet-back { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); animation: fade .2s ease both; }
@@ -733,6 +744,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 /* Mac 응답 기다림 안내(MacWaitNotice): 시트가 아니라 화면(에이전트 탭·설정 › 에이전트 연결)에 놓여, 화면 좌우 여백 안에서 고르게 두 줄로 */
 .mac-wait { padding-inline: calc(var(--gut) + var(--left)) calc(var(--gut) + var(--right)); text-wrap: balance; }
 .sheet-note.confirm-note { padding: 0 var(--sp-1); text-align: left; line-height: var(--lh-body); } /* 묻기 시트 설명: Mac 확인 창처럼 제목 아래 왼쪽 맞춤 */
+.sheet-items > .sheet-note:first-child { padding: 0 var(--sp-1); text-align: left; line-height: var(--lh-body); } /* 제목 바로 아래 설명 줄(투표·게임·회사 기본 워크스페이스 시트 등)도 왼쪽 맞춤: 가운데면 왼쪽 제목·칸과 어긋났어요 */
 .sheet-cancel { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--chip); color: var(--sub); } /* 작은 원 단추(28, 지우기·반응 더하기와 같음) */
 .sheet-cancel::after { content: ''; position: absolute; inset: -8px; } /* 누름 자리 44 */
 .sheet-cancel:active { opacity: .8; }
@@ -883,6 +895,13 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-work:not(.failed) .ai-work-head .ai-step-state:is(.error, .denied) { color: var(--sub); } /* 성공한 차례의 접은 줄에서는 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(Mac 과 같게, S2) */
 .ai-step.sub { padding-left: 12px; }
 .ai-step-kids { margin: 0 0 4px 8px; padding-left: 8px; border-left: 1px solid var(--line); }
+.ai-step-caret { flex: none; width: 12px; } /* 펼칠 것이 없는 줄: 펼침 표시 자리만 남겨 꼬리(종료·+/−)가 다른 줄과 같은 끝에 서요 */
+/* 도구 줄을 펼친 안(명령·출력): 표시 아이콘(14) + 간격(8) 뒤, 이름과 같은 선에서 시작. 긴 줄은 접어 넘기고 높이는 화면 안에서 스크롤 */
+.ai-step-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0 0 6px 22px; }
+.ai-step-pre { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: var(--fs-xs); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ai-step-prompt { color: var(--sub); }
+.ai-step-out-head { margin: 2px 0 0; color: var(--sub); font-size: var(--fs-xs); }
+.ai-step-body .ai-step-note { margin: 0; }
 .ai-step-text { margin: 2px 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-step-text.dropped { display: block; font-style: italic; }
 .ai-step-todo { margin: 4px 0; }
@@ -1318,14 +1337,22 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* 사람 줄 사이 선은 이름 글 자리(얼굴 단추 안쪽 --gut + 얼굴 lg + 4 + 글 앞 8)부터: 목록 공통 값(+60)은 2 어긋났어요 */
 .rows.pick-rows > .pick-li + .pick-li::before { left: calc(var(--gut) + 2.85rem + 12px); }
 .rows.pick-rows > .pick-li + .pick-li:has(> .pick-body.wide):not(:has(.avatar))::before { left: var(--gut); }
+/* 새 그룹·그룹 고치기의 채널 목록도 사람 고르기(.pick-box)처럼 가는 선의 상자 안에: 상자 없이 줄 선이 화면 오른쪽 끝까지 닿았어요 */
+.new-chat > .rows.pick-rows { margin: 8px var(--gut); border: 1px solid var(--rim); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 .pick-body:active, .pick-avatar:active { background: var(--press); }
 /* 새 채널 ① 단계 맨 위 워크스페이스 칸: 아래 '몇 명 선택'·검색칸과 같은 왼쪽 끝(화면 가장자리에 붙지 않게) */
 .new-chat > .field { padding: 12px var(--gut) 0; }
 .pick-count { margin: 0; padding: 12px var(--gut) 0; color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
 ul.picked { margin: 0; list-style: none; }
 .more-settings { margin: .4rem var(--gut) .2rem; padding: 4px 0; border-top: .5px solid var(--line); }
-.more-settings > summary { display: flex; align-items: center; min-height: var(--tap, 44px); color: var(--sub); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
+.more-settings > summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap, 44px); color: var(--sub); font-size: var(--fs-md); font-weight: 600; cursor: pointer; list-style: none; }
+/* 접힘 표시는 도움말 접기(HelpFold)와 같은 › (펴면 아래로 돌아감). 표시가 없어 누를 수 있는 줄인지 몰랐어요 */
+.more-settings > summary::-webkit-details-marker { display: none; }
+.more-settings > summary svg { flex: none; color: var(--muted); transition: transform .2s; }
+.more-settings[open] > summary svg { transform: rotate(90deg); }
 .more-settings-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+/* 접힌 설정 안의 묶음은 접힘 줄이 이미 --gut 만큼 들어가 있어 좌우를 또 들이지 않아요(공개 범위·진행 방식이 설명 칸보다 16 더 들어가 있었음) */
+.more-settings .group-opts { padding-left: 0; padding-right: 0; }
 
 /* 대화 탭 워크스페이스 전환기(Workspace.jsx) */
 .ws-name, .ws-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1339,6 +1366,7 @@ ul.picked { margin: 0; list-style: none; }
 .emoji-picker { display: grid; gap: 8px; padding: 8px 12px; min-width: 0; }
 .emoji-picker .emoji-search { width: 100%; min-width: 0; }
 .emoji-group-title { color: var(--sub); font-size: var(--fs-sm); padding-block: 4px; }
+/* 칸 수는 폭에 따라(390 은 7칸, 375 는 6칸, 320 은 5칸): 단추는 손가락 크기(44) 아래로 줄지 않아요. 자주 사용 줄은 이 칸 수만큼만 보여 한 줄을 채워요(EmojiPicker quickFit). */
 .emoji-row, .emoji-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; }
 .emoji-btn { min-width: 44px; min-height: 44px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; font-size: var(--fs-screen); cursor: pointer; }
 .emoji-btn.on { border-color: var(--accent); }
@@ -1466,6 +1494,11 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .nav-icon.danger { --tb: var(--danger-bg, #fae7e3); --tc: var(--danger-ink); }
 .nav-title { font-size: var(--fs-lg); letter-spacing: -.01em; text-wrap: balance; } /* 두 줄이 되면 고르게: '…메시지 / 선택' 처럼 한 낱말만 내려가지 않게(점검 R5) */
 .nav-sub { text-wrap: pretty; }
+/* 320 폭: 긴 값("시스템 설정 따르기 · 파랑")이 자리를 다 가져가 제목 "화면"이 "화/면"으로 한 글자씩 꺾였어요.
+   제목은 낱말 가운데서 꺾지 않고(넘칠 때만) 두 글자 폭은 남기며, 값이 줄어 두 줄로 내려가요 */
+.nav-text { min-width: 2.5em; }
+.nav-title { word-break: keep-all; overflow-wrap: anywhere; }
+.nav-row > .nav-value { flex: 0 1 auto; min-width: 0; }
 .nav-warn { color: var(--warn-ink); font-weight: 500; }
 .nav-row.danger { justify-content: center; }
 .nav-row.danger .nav-text { flex: none; align-items: center; }
@@ -1489,7 +1522,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .archive-block .inline-error { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); }
 /* 어두운 화면: 시트·설정 묶음(--surface #2c2c29) 위의 입력칸은 --field(#2f2f2c)와 거의 같아 경계가 안 보여요. 한 단계 밝은 --chip 으로 */
 /* 다만 칩·검색칸·입력창 안에 든 투명한 입력(폴더 칩 select, 새 작업 칸 등)은 빼요. 칩 안에 어긋난 회색 상자가 겹치고 새 작업 글이 칸 끝에 붙어 보였어요(r5) */
-:root[data-theme="dark"] :is(.sheet, .section-body, .ap-card) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select):not(:is(.task-compose, .chat-chip, .task-pick, .rv-select, .search, .ms-field, .composer, .memo-field, .accent-pick) *, .task-compose) { background-color: var(--chip); }
+:root[data-theme="dark"] :is(.sheet, .section-body, .ap-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):not(:is(.task-compose, .chat-chip, .task-pick, .rv-select, .search, .ms-field, .composer, .memo-field, .accent-pick) *, .task-compose) { background-color: var(--chip); }
 
 /* 방 기억 화면(BotMemory.jsx): 줄마다 수정·지우기, 서버에 닿지 못했을 때 안내 */
 .inline-note { display: flex; align-items: center; gap: 8px; margin: .5rem var(--gut); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }

@@ -103,6 +103,8 @@ export function systemRef(m, { hasName = false, stageLabel = (label) => label, c
   switch (meta.event) {
     case 'member_join': return person('system.memberJoin');
     case 'member_leave': return person('system.memberLeave');
+    // 채널 관리자가 내보냄: 줄의 글쓴이는 빠진 사람, 내보낸 사람은 meta.by(서버 memberNote). 이름을 모르면 by 없이
+    case 'member_removed': return person('system.memberRemoved', { by: String(meta.by?.name ?? '').trim() });
     case 'ai_guide': return person(`system.aiGuide.${meta.cleared ? 'cleared' : meta.first ? 'first' : 'changed'}`);
     case 'link': return person(`system.link.${meta.cleared ? 'cleared' : saved === LINK.put ? 'put' : 'changed'}`);
     case 'flow': return person(meta.on ? 'system.flowOn' : 'system.flowOff');

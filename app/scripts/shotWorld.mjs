@@ -111,6 +111,10 @@ export const CHANNELS = [
   { key: 'infra', title: '인프라 점검', tone: 5, who: ['lee', 'park', 'me'], msgs: [], phoneTitle: '인프라 알림', phoneMsgs: [[[11, 27, 18, 2], 'lee', '배포 파이프라인이 끝났어요 · 3분 12초']] },
   // 내가 아직 들어가지 않은 공개 채널: '채널 둘러보기'에 보임(내 채널 목록에는 없음)
   { key: 'notice', title: '사내 공지', public: true, description: '회사 소식과 행사 안내', who: ['lee', 'kim', 'park'], msgs: [[[12, 1, 9, 0], 'lee', '12월 송년회는 19일 금요일이에요.']] },
+  // SHOT_LONG_NAMES=1: 긴 채널 이름·긴 설명·긴 메시지가 줄을 넘칠 때를 눌러 보는 점검용(폰 r8 점검). 평소 촬영에는 없어요.
+  ...(process.env.SHOT_LONG_NAMES ? [{ key: 'long', title: '2026년 하반기 결제 시스템 개편과 배포 자동화 태스크포스 논의', tone: 4, description: '결제 재시도 정책, 배포 파이프라인 자동화, 장애 대응 순서를 한곳에서 정리하고 결정하는 채널이에요. 회의록과 체크리스트는 채널 정보의 파일에 모아 둬요.', who: ['lee', 'kim', 'me'], unread: 1, msgs: [
+    [D(15, 30), 'lee', '긴 글 점검: 다음 주 화요일 오후 2시 배포 전에 결제 재시도 3회 정책, 마이그레이션 0042_cart_qty 되돌리기 스크립트, 배포 알림 채널 담당자 지정, 시험 서버 결제 모듈 타임아웃 5초→10초 변경, 알림 문구 검수, 롤백 리허설 일정까지 모두 확인해 주세요. 아주긴영문없는한단어처럼붙여쓴문장이줄끝을넘어갈때도화면밖으로밀리지않는지확인해요https://example.com/a/very/long/path/that/keeps/going/without/any/break/release-checklist-2026-12'],
+  ] }] : []),
 ];
 // 폰 기준 화면의 다이렉트 메시지: 세 사람만, 마지막 글이 다름
 export const PHONE_DMS = [
@@ -452,7 +456,8 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     for (const [k, ai] of Object.entries(BOTS[ch.key] || {})) socks[k]?.send({ type: 'ai_status', roomId: room.id, status: 'online', mentionProvider: ai, mentionStatus: 'online', mentionDevice: 'shot-' + k, botMention: true, botChain: true });
     for (const [key, b] of Object.entries(SVC_POSTERS)) if (b.rooms.includes(ch.key) && svcIds[key]) await soft('서비스 봇 붙이기', () => P[b.owner].c.api('PUT', `/api/rooms/${room.id}/svc-bots/mine`, { botId: svcIds[key] }));
     await delay(200);
-    await sendAll(room.id, phone && ch.phoneMsgs ? ch.phoneMsgs : ch.msgs, ch.title, ch.who, ch.key);
+    // SHOT_FULL_MSGS=1: 폰 촬영에서도 Mac 견본 글 전부(투표·스레드·링크·지운 글·고친 글·봇 호출)를 넣어 눌러 보는 점검에 써요(평소 폰 촬영은 phoneMsgs).
+    await sendAll(room.id, phone && ch.phoneMsgs && !process.env.SHOT_FULL_MSGS ? ch.phoneMsgs : ch.msgs, ch.title, ch.who, ch.key);
     if (flow) await soft('진행 단계', async () => { // 지금 단계를 정하고 할 일을 올려 일부는 끝냄, 하나는 내 봇이 작업 중
       const stages = JSON.parse(db.prepare('SELECT stages FROM rooms WHERE id = ?').get(room.id).stages);
       const stageId = stages[flow.at].id;

@@ -14,6 +14,10 @@ const roomBotText = (p) => p.text || (p.event === 'join' ? `Welcome, ${roomBotWh
 export default {
   memberJoin: { named: '{name} joined the channel.', plain: 'Joined the channel.' },
   memberLeave: { named: '{name} left the channel.', plain: 'Left the channel.' },
+  memberRemoved: {
+    named: (p) => (p.by ? `${p.by} removed ${p.name} from the channel.` : `${p.name} was removed from the channel.`),
+    plain: (p) => (p.by ? `${p.by} removed someone from the channel.` : 'Removed from the channel.'),
+  },
   aiGuide: {
     first: { named: '{name} added bot instructions for this channel.', plain: 'Added bot instructions for this channel.' },
     changed: { named: '{name} changed the bot instructions for this channel.', plain: 'Changed the bot instructions for this channel.' },

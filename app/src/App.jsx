@@ -904,7 +904,8 @@ export default function App() {
   const roomListRead = useMemo(latestListRead, []);
   const spaceListRead = useMemo(latestListRead, []);
   const turnListRead = useMemo(latestListRead, []);
-  const revokeRoomAccess = useCallback(id => {
+  // removed: 채널 관리자가 나를 내보냈어요(member.changed 의 removed). 보고 있지 않던 채널이어도 "‘…’ 채널에서 내보내졌어요"를 알려요.
+  const revokeRoomAccess = useCallback((id, { removed = false } = {}) => {
     clearRoomDrafts(id);
     forgetRoom(id);
     const gone = roomsRef.current.find(room => room.id === id) || (snapRef.current?.room?.id === id ? snapRef.current.room : null); // 알림 글의 방 종류
@@ -914,11 +915,12 @@ export default function App() {
     setArchived(list => list && list.filter(room => room.id !== id));
     const shown = currentRef.current === id;
     closeRoomView(id);
+    if (removed) notify(tNow('nav.app.removedFrom', { title: gone?.title || '' }));
     if (shown) {
       currentRef.current = null;
       setSnap(null);
       setThread(null);
-      notify(tNow('nav.app.notMember', {
+      if (!removed) notify(tNow('nav.app.notMember', {
           where: thisRoom(gone, '의', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
           what: roomWord(gone, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
         }));
@@ -2310,7 +2312,7 @@ export default function App() {
         if (who === user.id) {
           roomLoads.current.invalidate(roomId);
           if (data.left === user.id) {
-            revokeRoomAccess(roomId);
+            revokeRoomAccess(roomId, { removed: data.removed === true });
             refreshRooms();
             return;
           }

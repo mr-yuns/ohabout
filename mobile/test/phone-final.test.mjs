@@ -245,7 +245,7 @@ test('설정(글라스 시안): 프로필은 따로 큰 카드, 다른 계정 �
   assert.match(src, /expired\[a\.key\] \? <span className="chip warn">\{t\('mobile\.auth\.relogin'\)\}<\/span>/);
   assert.match(src, /<ConfirmSheet open=\{out\} onClose=\{\(\) => setOut\(false\)\} title=\{t\('mobile\.me\.logoutAsk'\)\} note=\{t\('mobile\.me\.logoutNote'\)\}\s*confirm=\{t\('account\.signOut'\)\}/, '로그아웃 확인은 Mac 확인 창 틀: [취소] [로그아웃](빨강 채움)');
   const css = read('src/ui/settingsm.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /\.section-body \{[^}]*var\(--glass-strong\)/);
+  assert.match(css, /\.section-body(, [^,{]+)* \{[^}]*var\(--glass-strong\)/);
   assert.match(read('src/mobile.css'), /\.sheet-note\.confirm-note \{[^}]*text-align: left;/, '묻기 설명은 왼쪽 맞춤');
   assert.equal(ko('mobile.me.previewName'), '가나다 팀', '견본 팀 이름(P-28)');
 });

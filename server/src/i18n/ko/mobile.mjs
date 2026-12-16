@@ -790,6 +790,7 @@ export default {
     chipAria: '실행할 Mac: {name}, {status}',
     cut: '…앞부분만 보여요',
     longCut: '글이 길어 일부만 보여요. 전체는 Mac에서 볼 수 있어요.',
+    outputOnMac: '명령 출력은 Mac에서 볼 수 있어요.',
     partial: '끝나기 전에 멈춘 답',
     stopDefault: '작업을 멈췄어요.',
     failedSend: '보내지 못했어요 · {reason}',

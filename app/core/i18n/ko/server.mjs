@@ -168,6 +168,7 @@ export default {
     room_delete: '{actor} 님이 ‘{space}’ 워크스페이스의 채널 ‘{detail}’을 삭제했어요.',
     room_purge_empty: '서버를 켤 때 ‘{space}’ 워크스페이스의 구성원이 없는 채널(채널 번호 {detail})을 정리했어요.',
     room_reopen: '{actor} 님이 ‘{space}’ 워크스페이스의 빈 채널 ‘{detail}’을 다시 열었어요.',
+    room_member_remove: '{actor} 님이 ‘{space}’ 워크스페이스의 채널 ‘{detail}’에서 {target} 님을 내보냈어요.',
     user_self_hide: '{actor} 님이 스스로 워크스페이스 구성원 목록과 사람 검색에서 숨었어요.',
     user_self_show: '{actor} 님이 스스로 워크스페이스 구성원 목록과 사람 검색에 다시 보이게 했어요.',
     settings_public_auto_on: '{actor} 님이 공용 이메일(gmail·naver 등) 가입을 승인 없이 바로 받도록 켰어요.',
