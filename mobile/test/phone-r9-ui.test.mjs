@@ -3,6 +3,8 @@
 //      판은 폭과 관계없이 7칸이라 375·320 폭에서도 한 줄을 꽉 채워요. Mac 이모지 판(8칸)은 그대로예요.
 //   2. 처음 설정 1~4단계: 내용이 짧은 단계(프로필·알림)만 세로 가운데로 내려와 단계마다 제목이 튀었어요.
 //      단계 표시(.step)가 로그인 화면의 flex: 1 을 이어받아 세로로 늘어났기 때문이에요. 모든 단계가 위에서 시작해요.
+//   3. 처음 설정의 카드: 설정 단계(화면·알림)는 회색 카드, 동의 단계는 폰의 다른 묶음과 같은 흰 유리 카드(.section-body)였어요.
+//      모든 단계가 같은 카드(밝게는 흰 바탕 위 흰 카드·가는 선, 어둡게는 진한 유리)를 써요.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,6 +18,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const css = read('../src/mobile.css');
 const setupCss = read('../src/ui/setupm.css');
 const authCss = read('../src/ui/authm.css');
+const settingsCss = read('../src/ui/settingsm.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 let vite;
 let picker;
@@ -70,4 +73,19 @@ test('onboarding steps start at the top: the step indicator does not stretch', (
   // 남는 자리는 단추 위의 .grow 하나만 가져가요(가운데 정렬 없음).
   assert.equal((setup.match(/<div className="grow" \/>/g) || []).length, 2, 'one spacer per screen (welcome, steps)');
   assert.doesNotMatch(setupCss, /\.m-setup[^{]*\{[^}]*justify-content: (center|space-between|space-around)/);
+});
+
+test('onboarding cards use the same card as the consent step and the rest of the phone', () => {
+  // 바탕·테두리·그림자는 .section-body 와 한 규칙(투명도 줄이기 포함)이에요.
+  const card = settingsCss.match(/\.section-body, \.m-setup \.m-grp \{([^}]*)\}/);
+  assert.ok(card, 'one rule for both cards');
+  for (const part of [/border: 1px solid var\(--rim\)/, /border-radius: var\(--r-panel\)/, /box-shadow: var\(--hi\), var\(--shadow-glass\)/, /var\(--glass-strong\)/]) assert.match(card[1], part);
+  assert.match(settingsCss, /html\[data-transparency="reduce"\]\) \.m-setup \.m-grp \{ background: var\(--glass-strong-solid\)/);
+  assert.match(settingsCss, /prefers-reduced-transparency: reduce\) \{ \.section-body, \.m-setup \.m-grp \{/);
+  // 처음 설정 쪽에는 다른 바탕·그림자를 두지 않아요(예전 회색 카드 --m-grp-bg 없음).
+  const setup = setupCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(setup, /--m-grp-bg/);
+  for (const rule of setup.match(/[^}]*\.m-grp \{[^}]*\}/g) || []) assert.doesNotMatch(rule, /background|box-shadow|border:/, rule);
+  // 고른 색 고리의 틈은 카드 바탕색이에요.
+  assert.match(setup, /\.m-setup \.m-grp \{[^}]*--m-card: var\(--glass-strong-solid\)/);
 });
