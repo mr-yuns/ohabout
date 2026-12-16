@@ -15,7 +15,7 @@ import { cleanLanguage, LOCALES } from '../../core/i18n/locale.mjs';
 import { useT, languageChoices } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
 import { revealFold } from '../lib/revealFold.js';
-import { createI18n } from '../../core/i18n/index.mjs';
+import { createI18n, packsVersion } from '../../core/i18n/index.mjs';
 import { openProfile } from '../lib/profileCard.js';
 import { muteCandidates, mutedRooms } from '../../core/notifyRooms.mjs';
 import { flowStartText } from '../../core/flowStart.mjs';
@@ -474,7 +474,8 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault }
 // 설정 검색에서 언어 줄을 어느 언어로 쳐도 찾게 등록된 모든 언어 팩의 "언어" 글을 함께 둡니다(번역이 없는 팩은 en 글이라 한 번만).
 // 모듈을 불러올 때가 아니라 설정 창을 처음 그릴 때 한 번 만들어 둡니다.
 let languageKeysCache = null;
-const languageKeys = () => (languageKeysCache ??= [...new Set(LOCALES.map((code) => createI18n(code).t('settings.language.title')))].join(' '));
+let languageKeysAt = -1; // 언어 팩을 나중에 받으면 다시 만들어요
+const languageKeys = () => ((languageKeysAt === packsVersion() && languageKeysCache) || (languageKeysAt = packsVersion(), languageKeysCache = [...new Set(LOCALES.map((code) => createI18n(code).t('settings.language.title')))].join(' ')));
 
 // 에이전트 묶음: 설치된 것을 위로, 아직 없는 것은 아래로 모아 접어 둡니다(Orca 의 에이전트 목록처럼 이름순이 아니라 쓸 수 있는 것 먼저).
 

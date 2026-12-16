@@ -19,7 +19,7 @@ import { Choice, SheetAction, Header, Icon, IconButton, LoadingLine, NavRow, Sec
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { createI18n, t as tNow } from '@core/i18n/index.mjs';
+import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
 import { aiName, imageProblem } from './aiState.js';
 import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
@@ -34,8 +34,9 @@ import './composer.css';
 
 const TEXT_MAX = 20000;
 // 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
-let badWords = null; // 모듈이 뜰 때가 아니라 처음 쓸 때 한 번 만들어요(언어와 상관없이 ko·en 둘)
-const NOTE_BAD_WORDS = () => (badWords ||= ['ko', 'en'].flatMap((l) => ['error', 'denied', 'stopped'].map((k) => createI18n(l).t(`ai.tail.${k}`, { n: '\u0001' }).replace('\u0001', '').trim())));
+let badWords = null; // 모듈이 뜰 때가 아니라 처음 쓸 때 만들어요(언어와 상관없이 ko·en 둘). 언어 팩을 나중에 받으면 다시 만들어요.
+let badWordsAt = -1;
+const NOTE_BAD_WORDS = () => (badWordsAt === packsVersion() && badWords) || (badWordsAt = packsVersion(), badWords = ['ko', 'en'].flatMap((l) => ['error', 'denied', 'stopped'].map((k) => createI18n(l).t(`ai.tail.${k}`, { n: '\u0001' }).replace('\u0001', '').trim())));
 const NOTE_BAD_OLD = /실패|거절|멈춤/; // hangul-ok: Mac 이 보낸 한국어 요약의 꼬리를 알아보는 옛 패턴
 const noteBad = (e) => e.noteBad === true || NOTE_BAD_WORDS().some((w) => e.note.includes(w)) || NOTE_BAD_OLD.test(e.note);
 
