@@ -1,6 +1,6 @@
 // 폰 화면의 작은 부품: 머리줄, 아이콘 단추, 아바타, 묶음 목록 줄, 켜고 끄는 단추, 아래에서 올라오는 메뉴, 알림 줄,
 // 빈 화면·불러오는 중·오류 화면, 당겨서 새로고침, 길게 누르기.
-import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, forwardRef, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { Icon as AppIcon } from '@app/lib/icons.jsx';
@@ -26,12 +26,13 @@ export { SLIDE_ITEM, SlideGroup, StepRange } from '@app/ui/slide.jsx'; // 고르
 const Line = ({ size = 16, sw = 1.6, children, ...rest }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>{children}</svg>
 );
-export const Icon = {
-  ...AppIcon,
+const PHONE_ICONS = {
   Camera: (p) => <Line {...p}><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.4" /></Line>,
   Photo: (p) => <Line {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.7" /><path d="m20.5 16-4.6-4.6a1.4 1.4 0 0 0-2 0L5 20.2" /></Line>,
   Flag: (p) => <Line {...p}><path d="M5 21V4" /><path d="M5 4.5c2.2-1.2 4.4-1.2 6.6 0s4.4 1.2 6.6 0v9c-2.2 1.2-4.4 1.2-6.6 0s-4.4-1.2-6.6 0" /></Line>,
 };
+// 폰에서만 쓰는 아이콘도 Mac 묶음처럼 memo(같은 값이면 다시 그리지 않음)
+export const Icon = { ...AppIcon, ...Object.fromEntries(Object.entries(PHONE_ICONS).map(([name, Draw]) => [name, memo(Draw)])) };
 
 export { haptic };
 // 코어가 열쇠(key·params)를 실어 던진 오류는 보는 사람의 언어로 풀어요(message 는 한국어 원문).

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 
 // 선으로만 그린 작은 아이콘 묶음
 const I = ({ d, size = 16, sw = 1.6, children, ...rest }) => (
@@ -7,7 +7,7 @@ const I = ({ d, size = 16, sw = 1.6, children, ...rest }) => (
   </svg>
 );
 
-export const Icon = {
+const DRAWN = {
   // 대화방 게임(core/games, design.md 시안 아이콘). Game: [+] 메뉴의 "게임" 줄, 나머지는 고르기 창의 종류별 칸
   Game: (p) => <I {...p}><rect x="3" y="7" width="18" height="11" rx="4" /><path d="M8 10.5v4M6 12.5h4" /><circle cx="15.5" cy="11.5" r=".9" fill="currentColor" /><circle cx="17.5" cy="13.8" r=".9" fill="currentColor" /></I>,
   Wheel: (p) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="M12 3v9l7.8 4.5M12 12l-7.8 4.5" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /></I>,
@@ -89,7 +89,6 @@ export const Icon = {
   Folder: (p) => <I {...p} d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />,
   Link: (p) => <I {...p} d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />,
   Out: (p) => <I {...p} d="M14 5h5v5M19 5l-8 8M11 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />,
-  Spark: (p) => <I {...p} d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6z" />,
   Warn: (p) => <I {...p} d="M12 4l9 16H3L12 4zM12 10v4M12 17h.01" />,
   Alert: (p) => <I {...p}><path d="M12 3l10 18H2L12 3zM12 10v4.5M12 17.5h.01" /></I>,
   Info: (p) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6h.01" /></I>,
@@ -162,3 +161,11 @@ export const Icon = {
   DmFill: (p) => <I {...p}><path fill="currentColor" d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></I>,
   Dm: (p) => <I {...p} d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />, // 말풍선 하나(Lucide message-circle)
 };
+
+// 아이콘마다 memo: 받는 값(크기·굵기·class)이 같으면 다시 그리지 않아요. 글 하나가 와도 레일·목록의 아이콘 수백 개가
+// 다시 그려지던 것(2026-12-16 측정 상위 1위)을 막아요. 쓰는 법은 그대로 <Icon.Home size={16} /> 예요.
+export const Icon = Object.fromEntries(Object.entries(DRAWN).map(([name, Draw]) => {
+  const Memo = memo(Draw);
+  Memo.displayName = `Icon.${name}`;
+  return [name, Memo];
+}));
