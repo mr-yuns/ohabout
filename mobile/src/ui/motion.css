@@ -76,6 +76,8 @@
 /* ---------- 시트·알림 ---------- */
 /* 시트는 아래에서 빠르게 올라와 부드럽게 멈춥니다(닫을 때는 짧게). */
 .sheet { animation: sheet-up var(--dur-slow) var(--ease-out) both; }
+/* 다 올라온 시트는 움직임을 떼요(parts.jsx 의 settled): 남아 있는 움직임이 끌기·키보드에 맞춘 transform 을 덮지 않게. 닫힘(.closing)은 그대로 이겨요. */
+.sheet.settled { animation: none; }
 .sheet-back { animation: m-fade var(--dur) var(--ease-soft) both; }
 .sheet-back.closing { animation: fade-out var(--dur-leave) var(--ease-in) both; }
 .sheet-back.closing .sheet { animation: sheet-down var(--dur-leave) var(--ease-in) both; }

@@ -705,7 +705,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .mention-picks:not(.macro-picks) button > small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- 아래 메뉴·알림 줄·첨부 보기 */
-.sheet-back { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); animation: fade .2s ease both; }
+.sheet-back { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease both; }
+/* 어두운 배경은 따로 한 겹(parts.jsx .sheet-scrim): 시트를 끄는 만큼 이 판의 투명도만 바꿔요. 시트 뒤(z-index -1)에 깔려 누르기는 .sheet-back 이 받아요. */
+.sheet-scrim { position: absolute; inset: 0; z-index: -1; background: var(--scrim); pointer-events: none; }
 .sheet-back.closing { animation: fade-out .18s ease both; }
 /* 위에 확인 시트(ConfirmSheet replaceSheet)가 열린 동안 아래 시트는 숨김(parts.jsx Sheet covered) */
 .sheet-back.covered { visibility: hidden; animation: none; }
@@ -721,8 +723,10 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .sheet-title.has-lead > .agent-icon { flex: none; }
 /* 시트를 열 때 화면 읽기용으로 제목에 포커스를 주지만, 제목은 누르는 칸이 아니라 테두리를 그리지 않습니다(점검: 제목에 검은·흰 네모). 페이지 제목도 같습니다. */
 .sheet-title:focus, [tabindex="-1"]:is(h1, h2, h3):focus { outline: none; }
-.sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0; } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
+.sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: none; padding: 0; } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
 .sheet-items :focus-visible { outline-offset: -2px; }
+/* 시트 목록은 튕기지 않아요(맨 위에서 아래로 당기면 시트가 따라 내려옴, parts.jsx). 당겨서 새로 고침이 있는 시트만 그 당김이 튕김 위에서 돌아요. */
+.sheet-items:has(> .pull) { overscroll-behavior-y: contain; }
 .sheet-items > * { flex-shrink: 0; }
 /* 시트 아래 단추 자리(parts.jsx SheetFooter): 스크롤 밖이라 키보드가 떠도 [저장]·[작업 시작]이 보여요. */
 .sheet-footer { flex: none; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; background: var(--surface); }

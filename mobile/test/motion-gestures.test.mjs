@@ -109,3 +109,71 @@ test('큰 제목 접힘: 스크롤한 만큼 0~1 로 이어서(24~48px), 끝 모
   assert.match(motion, /\.toolbar-title \{ transform: translate\(-50%, calc\(\(1 - var\(--collapse, 1\)\) \* 6px\)\); \}/);
   assert.doesNotMatch(motion, /\.tab-top\.collapsed \.toolbar-title/);
 });
+
+test('시트 끌기: 세로로 움직일 때만 시작(본문은 아래로만), 빠르게 쓸거나 70px 넘게 끌면 닫기, 놓은 자리에서 이어 닫기', async () => {
+  await withServer(async (server) => {
+    const { sheetDragStart, sheetShouldClose } = await server.ssrLoadModule('/src/ui/parts.jsx');
+    assert.equal(sheetDragStart(2, 3, 'head'), 'wait');
+    assert.equal(sheetDragStart(20, 6, 'head'), 'cancel', '가로(줄 밀기)는 시트 끌기 아님');
+    assert.equal(sheetDragStart(1, 8, 'head'), 'drag');
+    assert.equal(sheetDragStart(1, -8, 'head'), 'drag', '머리는 위아래 모두 잡음(위로는 0 에서 멈춤)');
+    assert.equal(sheetDragStart(1, 8, 'body'), 'drag');
+    assert.equal(sheetDragStart(1, -8, 'body'), 'cancel', '본문을 위로 밀면 목록 스크롤');
+    assert.equal(sheetShouldClose(80, 0), true);
+    assert.equal(sheetShouldClose(80, -0.5), false, '위로 되돌리며 놓으면 제자리');
+    assert.equal(sheetShouldClose(30, 0.8), true, '빠르게 쓸면 짧아도 닫힘');
+    assert.equal(sheetShouldClose(8, 2), false, '거의 안 움직인 튕김은 아님');
+    assert.equal(sheetShouldClose(40, 0.2), false);
+  });
+  const parts = read('ui/parts.jsx');
+  const css = read('mobile.css');
+  const motion = read('ui/motion.css');
+  // 끄는 동안 상태를 바꾸지 않고 transform·배경 판 투명도만, 목록 스크롤은 막음(직접 단 touchmove)
+  assert.match(parts, /el\.addEventListener\('touchmove', move, \{ passive: false \}\)/);
+  assert.match(parts, /el\.style\.transform = `translateY\(\$\{d\.off\}px\)`/);
+  assert.match(parts, /scrim\.current\.style\.opacity = String\(Math\.max\(0, 1 - d\.off \/ d\.h\)\)/);
+  assert.doesNotMatch(parts, /panel\.current\.style\.transform = '';\n\s*if \(dy > 70\)/, '닫기 전에 0 으로 되돌리지 않음');
+  assert.match(parts, /<i ref=\{scrim\} className="sheet-scrim" aria-hidden="true" \/>/);
+  assert.match(css, /\.sheet-scrim \{ position: absolute; inset: 0; z-index: -1; background: var\(--scrim\); pointer-events: none; \}/);
+  assert.doesNotMatch(/\.sheet-back \{[^}]*\}/.exec(css)[0], /background/, '배경색은 판으로 옮김');
+  // 제자리로 돌아갈 때는 올라올 때와 같은 곡선
+  assert.match(parts, /el\.style\.transition = 'transform var\(--dur\) var\(--ease-out\)'/);
+  assert.match(motion, /\.sheet \{ animation: sheet-up var\(--dur-slow\) var\(--ease-out\) both; \}/);
+  assert.match(motion, /\.sheet\.settled \{ animation: none; \}/);
+  // 시트 목록은 튕기지 않고(끌기와 겹치지 않게), 당겨서 새로 고침이 있는 시트만 튕김
+  assert.match(css, /\.sheet-items \{ [^}]*overscroll-behavior: none;/);
+  assert.match(css, /\.sheet-items:has\(> \.pull\) \{ overscroll-behavior-y: contain; \}/);
+});
+
+test('시트 닫힘: 닫힘 움직임이 끝난 신호(sheet-down)에서 지우고, 시각은 --dur-leave(190ms) + 여유', () => {
+  const parts = read('ui/parts.jsx');
+  assert.match(parts, /const SHEET_LEAVE_MS = 190;/);
+  assert.match(read('ui/motion.css'), /--dur-leave: 190ms;/);
+  assert.match(parts, /if \(e\.animationName === 'sheet-down' && !open\) setShown\(false\);/);
+  assert.match(parts, /setTimeout\(\(\) => setShown\(false\), SHEET_LEAVE_MS \+ 80\)/);
+  assert.doesNotMatch(parts, /setTimeout\(\(\) => setShown\(false\), 180\)/);
+});
+
+test('키보드와 시트: 높이가 그대로인 시트는 transform 으로 함께(move), 높이 한도에 걸리거나 full 이면 아래 끝을 같은 곡선으로(resize)', async () => {
+  await withServer(async (server) => {
+    const { sheetKeyboardPlan, KEYBOARD_MS, KEYBOARD_EASE } = await server.ssrLoadModule('/src/ui/keyboard.js');
+    assert.equal(KEYBOARD_MS, 260);
+    assert.match(KEYBOARD_EASE, /^cubic-bezier/);
+    // 844 화면에 키보드 336: 300px 시트는 줄어든 판(508)의 92%(467) 안 → 그대로 옮김
+    assert.equal(sheetKeyboardPlan({ sheetHeight: 300, area: 844, from: 0, to: 336 }), 'move');
+    // 600px 시트는 줄어든 판에 들어가지 않아 높이가 바뀜
+    assert.equal(sheetKeyboardPlan({ sheetHeight: 600, area: 844, from: 0, to: 336 }), 'resize');
+    assert.equal(sheetKeyboardPlan({ sheetHeight: 300, area: 844, full: true, from: 0, to: 336 }), 'resize');
+    // 내려갈 때: 지금 한도(92%)에 걸려 있던 시트만 커져요
+    assert.equal(sheetKeyboardPlan({ sheetHeight: 300, area: 508, from: 336, to: 0 }), 'move');
+    assert.equal(sheetKeyboardPlan({ sheetHeight: 467, area: 508, from: 336, to: 0 }), 'resize');
+  });
+  const kb = read('ui/keyboard.js');
+  const css = read('mobile.css');
+  // 판의 아래 끝은 --kb 가 바뀌기 전에 지금 자리에 묶고(순간 이동 없음), 키보드 곡선으로 옮긴 뒤 인라인을 지워 --kb 배치로 돌아가요.
+  assert.match(kb, /const sheets = prefersReducedMotion\(\) \? \[\] : sheetsOf\(from, to\);\n\s*root\.style\.setProperty\('--kb'/);
+  assert.match(kb, /back\.style\.transition = `transform \$\{ease\}`;/);
+  assert.match(kb, /back\.style\.transition = `bottom \$\{ease\}`;/);
+  assert.match(kb, /sheetTimer = setTimeout\(\(\) => \{ finishSheets\?\.\(\); finishSheets = null; \}, KEYBOARD_MS\)/);
+  assert.match(css, /\.sheet-back \{ position: fixed; inset: 0 0 var\(--kb, 0px\);/, '다 움직인 뒤의 자리는 그대로 --kb');
+});

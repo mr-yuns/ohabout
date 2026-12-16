@@ -590,6 +590,43 @@ function useSheetLayer(open, replace) {
   return useSyncExternalStore(sheetSubscribe, () => sheetCovered(sheetLayers, id.current), () => false);
 }
 
+// ---------- 시트 끌어 닫기(손가락을 따라가요)
+/** 시트 닫힘 움직임 길이(ms). motion.css 의 --dur-leave 와 같아요. 끝 신호(animationend)가 오지 않을 때만 이 시각 + 여유에 지워요. */
+const SHEET_LEAVE_MS = 190;
+/** 끌어 놓았을 때 닫을지: 아래로 빠르게(0.5px/ms 넘게) 쓸었거나, 70px 넘게 끌고 위로 되돌리던 중이 아니면 닫아요. */
+export function sheetShouldClose(dy, speed) {
+  return (speed > 0.5 && dy > 12) || (dy > 70 && speed > -0.3);
+}
+/** 처음 움직임으로 시트 끌기를 정해요: 'wait'(아직 모름) | 'drag' | 'cancel'. 본문(body)은 맨 위에서 아래로 당길 때만, 머리(head)는 세로면 끌어요. */
+export function sheetDragStart(dx, dy, zone, slop = 5) {
+  if (Math.abs(dx) < slop && Math.abs(dy) < slop) return 'wait';
+  if (Math.abs(dx) > Math.abs(dy)) return 'cancel';
+  if (zone === 'body' && dy <= 0) return 'cancel';
+  return 'drag';
+}
+/** 끄는 동안 적어 둔 [{ t, v }] 에서 놓기 직전(마지막 100ms) 속도(px/ms). */
+function recentSpeed(samples, windowMs = 100) {
+  const last = samples.at(-1);
+  if (!last) return 0;
+  const first = samples.find((p) => last.t - p.t <= windowMs) || last;
+  return last.t > first.t ? (last.v - first.v) / (last.t - first.t) : 0;
+}
+// 손가락이 시작된 자리로 끌 수 있는지: 손잡이·제목 줄은 'head', 목록은 맨 위이고 안쪽에 따로 스크롤되는 칸·가로 줄·글 칸이 아닐 때 'body'.
+// 당겨서 새로 고침이 있는 시트(onPull)의 목록은 그 당김이 먼저라 끌지 않아요(머리로는 끌 수 있음).
+function sheetDragZone(target, panel, pullable) {
+  if (!target?.closest || !panel.contains(target)) return null;
+  if (target.closest('input, textarea, select, [contenteditable="true"], .step-range')) return null;
+  if (target.closest('.sheet-grip, .sheet-heading')) return 'head';
+  const items = target.closest('.sheet-items');
+  if (!items || pullable || target.closest(H_SCROLL)) return null;
+  for (let el = target; el && el !== panel; el = el.parentElement) {
+    const scrolls = el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY);
+    if (el === items) return el.scrollTop <= 0 ? 'body' : null;
+    if (scrolls) return null; // 시트 안의 작은 스크롤 칸(사람 고르기 등)은 그 칸이 먼저
+  }
+  return null;
+}
+
 export function Sheet({ open, onClose, title, titleLead = null, children, head, onPull = null, replace = false, full = false }) {
   const { t } = useT();
   // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트가 숨은 상태
@@ -599,9 +636,10 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
   const [shown, setShown] = useState(open);
   const [foot, setFoot] = useState(null);
   const panel = useRef(null);
+  const scrim = useRef(null);
   const heading = useRef(null);
-  const drag = useRef(null);
   const backPress = useRef(false);
+  const [settled, setSettled] = useState(false); // 올라오는 움직임이 끝났는지(끝나면 움직임을 떼어 끌기·키보드 transform 이 바로 먹게)
   const [asking, setAsking] = useState(false);
   const askFrom = useRef(null);
   // 시트 안 글 칸 지켜보기: 열 때마다 새로 둡니다. 시트에는 바로 저장되는 스위치가 섞일 수 있어 글 쓰는 칸만 봅니다.
@@ -625,9 +663,11 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
     if (open) { setShown(true); return undefined; }
     if (!shown) return undefined;
     if (instant) { setShown(false); return undefined; }
-    const timer = setTimeout(() => setShown(false), 180);
+    // 닫힘 움직임(sheet-down)이 끝나면(onAnimationEnd) 지워요. 이 시각은 신호가 오지 않을 때만(예전 180ms 는 190ms 움직임의 끝 10ms 를 잘랐어요).
+    const timer = setTimeout(() => setShown(false), SHEET_LEAVE_MS + 80);
     return () => clearTimeout(timer);
   }, [open, instant, shown]);
+  useEffect(() => { if (!shown) setSettled(false); }, [shown]);
   useEffect(() => {
     if (!open || !shown) return undefined;
     const before = document.activeElement;
@@ -642,21 +682,79 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
     if (wasCovered.current && !covered && open && !panel.current?.contains(document.activeElement)) (heading.current || panel.current)?.focus({ preventScroll: true });
     wasCovered.current = covered;
   }, [covered, open]);
+  // 끌어 닫기: 손잡이·제목 줄 어디서든, 목록은 맨 위에서 아래로 당길 때만. 끄는 동안은 상태를 바꾸지 않고 시트(transform)와 배경 판(opacity)만 직접 옮겨요(Nav 뒤로 끌기와 같은 방식).
+  // touchmove 는 막을 수 있어야 해서(목록이 함께 스크롤되지 않게) React 대신 요소에 직접 달아요.
+  const ctl = useRef(null);
+  ctl.current = { open, asking, tryClose, pullable: !!onPull };
+  useEffect(() => {
+    const el = panel.current;
+    if (!shown || !el) return undefined;
+    let d = null;
+    let tidyTimer = 0;
+    const snapBack = () => {
+      // 제자리로: 시트가 올라올 때와 같은 곡선(--ease-out)
+      el.style.transition = 'transform var(--dur) var(--ease-out)';
+      el.style.transform = '';
+      el.style.animationTimingFunction = '';
+      if (scrim.current) { scrim.current.style.transition = 'opacity var(--dur) var(--ease-out)'; scrim.current.style.opacity = ''; }
+      clearTimeout(tidyTimer);
+      tidyTimer = setTimeout(() => { el.style.transition = ''; if (scrim.current) scrim.current.style.transition = ''; }, 300);
+    };
+    const start = (e) => {
+      d = null;
+      const c = ctl.current;
+      if (!c.open || c.asking || e.touches.length !== 1) return;
+      const zone = sheetDragZone(e.target, el, c.pullable);
+      if (zone) d = { zone, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, off: 0, h: el.offsetHeight || 1, samples: [] };
+    };
+    const move = (e) => {
+      if (!d) return;
+      const p = e.touches[0];
+      if (!d.on) {
+        const way = sheetDragStart(p.clientX - d.x, p.clientY - d.y, d.zone);
+        if (way === 'wait') return;
+        if (way === 'cancel') { d = null; return; }
+        d.on = true;
+        clearTimeout(tidyTimer);
+        el.style.transition = 'none';
+        if (scrim.current) scrim.current.style.transition = 'none';
+      }
+      if (e.cancelable) e.preventDefault();
+      d.off = Math.max(0, p.clientY - d.y);
+      d.samples.push({ t: e.timeStamp || performance.now(), v: d.off });
+      if (d.samples.length > 8) d.samples.shift();
+      el.style.transform = `translateY(${d.off}px)`;
+      if (scrim.current) scrim.current.style.opacity = String(Math.max(0, 1 - d.off / d.h));
+    };
+    const end = (e) => {
+      const s = d;
+      d = null;
+      if (!s?.on) return;
+      const speed = recentSpeed(s.samples);
+      if (e.type === 'touchend' && sheetShouldClose(s.off, speed)) {
+        // 놓은 자리에서 그대로 이어 내려가요(transform 을 비우지 않음: 닫힘 움직임 sheet-down 은 지금 자리에서 시작). 빠르게 쓸었으면 처음부터 같은 빠르기로.
+        if (speed > 0.3) el.style.animationTimingFunction = 'linear';
+        haptic('tap');
+        ctl.current.tryClose();
+        // 닫히지 않았으면(쓰던 글이 있어 묻는 중이거나 부른 쪽이 닫지 않음) 제자리로 돌아가요.
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (ctl.current.open) snapBack(); }));
+        return;
+      }
+      snapBack();
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end, { passive: true });
+    el.addEventListener('touchcancel', end, { passive: true });
+    return () => {
+      clearTimeout(tidyTimer);
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  }, [shown]);
   if (!shown || (!open && instant)) return null;
-  const onTouchStart = (e) => { drag.current = { y: e.touches[0].clientY, dy: 0 }; };
-  const onTouchMove = (e) => {
-    if (!drag.current || !panel.current) return;
-    const dy = Math.max(0, e.touches[0].clientY - drag.current.y);
-    drag.current.dy = dy;
-    panel.current.style.transform = `translateY(${dy}px)`;
-  };
-  const onTouchEnd = () => {
-    if (!drag.current || !panel.current) return;
-    const { dy } = drag.current;
-    drag.current = null;
-    panel.current.style.transform = '';
-    if (dy > 70) tryClose();
-  };
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -685,9 +783,16 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
         backPress.current = false;
         if (fromBack) tryClose();
       }}>
-      <div ref={panel} tabIndex={-1} inert={!open} className={`sheet${full ? ' full' : ''}`} role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+      {/* 어두운 배경 판: 시트를 끄는 만큼 옅어져요(누르기는 뒤 .sheet-back 이 받음). */}
+      <i ref={scrim} className="sheet-scrim" aria-hidden="true" />
+      <div ref={panel} tabIndex={-1} inert={!open} className={`sheet${full ? ' full' : ''}${settled ? ' settled' : ''}`} role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+        onAnimationEnd={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.animationName === 'sheet-up' && open) setSettled(true);
+          if (e.animationName === 'sheet-down' && !open) setShown(false);
+        }}
         onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
-        <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
+        <div className="sheet-grip" aria-hidden="true"><span /></div>
         <div className="sheet-heading">
           {head || <h2 ref={heading} tabIndex={-1} className={`sheet-title${titleLead ? ' has-lead' : ''}`}>{titleLead}{title || t('mobile.parts.menu')}</h2>}
           <button type="button" className="sheet-cancel" data-close aria-label={t('common.close')} onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
