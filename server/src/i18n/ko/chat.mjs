@@ -71,7 +71,7 @@ export default {
     platform: '플랫폼',
     checking: '확인 중',
     notConnected: '연결 안 됨',
-    connectHelp: '설정 › 에이전트 연결에서 연결해 주세요.',
+    connectHelp: '설정 › 에이전트에서 연결해 주세요.',
     setupNeeded: '설치 필요',
     notFound: (p) => `${p.name}${wj(p.name, '을를')} 찾지 못했어요. 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.`,
     signInNeeded: '로그인 필요',

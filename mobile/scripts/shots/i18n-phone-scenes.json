@@ -1818,9 +1818,8 @@
 "wait": 800
 },
 {
-"click": "연결",
-"scope": ".nav-row",
-"includes": true
+"click": "에이전트",
+"scope": ".nav-row"
 },
 {
 "wait": 900
@@ -1864,9 +1863,8 @@
 "wait": 800
 },
 {
-"click": "연결",
-"scope": ".nav-row",
-"includes": true
+"click": "에이전트",
+"scope": ".nav-row"
 },
 {
 "wait": 900

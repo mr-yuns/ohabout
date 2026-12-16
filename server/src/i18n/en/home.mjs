@@ -82,7 +82,7 @@ export default {
     },
   },
   ai: {
-    notConnected: '{label}: not connected. Select another agent, or connect it in Settings › Agent connections.',
+    notConnected: '{label}: not connected. Select another agent, or connect it in Settings › Agents.',
   },
   svc: {
     loopReason: 'More than 3 times in 10 minutes or 20 times a day from the same place',

@@ -287,9 +287,11 @@ textarea { resize: none; }
 
 /* 분할(Seg): Mac .seg(app/src/interact.css)와 같은 모양 — 옅은 길(--panel + 안쪽 1px 선, 둥글기 10·안쪽 4) 위에서 고른 칸만 흰 받침
    (--seg-on + --shadow-thumb + 1px 선, 둥글기 6). 칸 글자는 고르지 않으면 --sub 500, 고르면 --ink 600. 칸 높이만 누르는 칸 44. */
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); padding: var(--sp-1); border-radius: var(--r-ctl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
-.seg button { min-height: var(--tap); border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font-weight: 500; font-size: var(--fs-body); transition: background-color var(--dur-fast, 120ms), color var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); padding: var(--sp-1); border-radius: var(--r-chrome); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.seg button { min-height: var(--tap); border: 0; border-radius: var(--r-chrome); background: none; color: var(--sub); font-weight: 500; font-size: var(--fs-body); transition: background-color var(--dur-fast, 120ms), color var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
 .seg button.on { background: var(--seg-on); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
+/* 분할 고르기는 Mac 의 LiquidSeg 처럼 바탕·칸·미끄러지는 받침 모두 알약 모양(2026-12-16 소유자: 네모 → 동그라미) */
+.seg > .slide-thumb.seat { border-radius: var(--r-chrome); }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .signup-step { gap: 12px; }
 .signup-progress { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; }
@@ -1159,14 +1161,14 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
   border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass-pop);
 }
 .kb .tabbar { display: none; }
-/* 고른 탭 뒤 알약: 옅은 강조색 유리 + 빛 테두리, 위에서 비추는 옅은 빛 원뿔. 칸 폭만큼 transform 으로 미끄러져요(스프링). */
+/* 고른 탭 뒤 알약: 옅은 강조색 유리 + 빛 테두리, 위에서 비추는 옅은 빛. 칸 폭만큼 transform 으로 미끄러져요(스프링). */
 .tab-pill {
   position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--tab-n, 5));
   border-radius: var(--r-pill); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--rim);
   transform: translateX(calc(100% * var(--tab-i, 0))); transition: transform var(--dur-pill, 500ms) var(--spring, cubic-bezier(.34, 1.35, .5, 1));
   overflow: hidden; pointer-events: none;
 }
-.tab-pill > i { position: absolute; left: -18%; right: -18%; top: -4px; height: 62px; background: linear-gradient(180deg, var(--accent-glow), transparent 85%); clip-path: polygon(34% 0, 66% 0, 100% 100%, 0 100%); opacity: .34; }
+.tab-pill > i { position: absolute; inset: 0; background: linear-gradient(180deg, var(--accent-glow), transparent 85%); opacity: .34; } /* 위에서 비추는 옅은 빛을 알약 전체 폭에 고르게(원뿔 모양은 위 양 모서리가 비어 보였음, 2026-12-16 소유자) */
 :where(html[data-reduced-motion]) .tab-pill { transition: none; }
 @media (prefers-reduced-motion: reduce) { .tab-pill { transition: none; } }
 /* 탭: 고른 탭은 알약 위 강조 글자색 + 채운 아이콘 */

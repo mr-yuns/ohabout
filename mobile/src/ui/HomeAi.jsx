@@ -108,7 +108,8 @@ export function TaskRow({ row: r, onOpen, enter = null, actions = null, need = '
   const folder = folderName(r.cwd);
   const name = r.name || t('solo.unnamedTask');
   const when = shortWhen(r.at);
-  const platformLabel = String(r.model || aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, ''); // 줄에는 짧은 이름(Claude · Codex · Kiro …)
+  // 줄에는 플랫폼의 짧은 이름(Claude · Codex · Kiro …). 고른 모델(opus·fable 같은)은 여기 쓰지 않아요: 목록이 플랫폼마다 같은 말로 보이게(2026-12-16 소유자, Mac 목록과 같음)
+  const platformLabel = String(aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, '');
   // 목록 꼬리(Mac 과 같은 말): 한도 기다림("오전 3:40 이어서")·차례 없이 도는 백그라운드 작업("백그라운드 2")
   const tail = sessionStatus({ busy: !!r.busy, limit: r.limitWait || null, bg: r.bgTasks || 0 });
   const tailText = tail.state === 'limit' || tail.state === 'bg' ? tail.text : '';

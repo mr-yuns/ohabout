@@ -65,7 +65,7 @@ export default {
     platform: 'Platform',
     checking: 'Checking',
     notConnected: 'Not connected',
-    connectHelp: 'Connect it in Settings › Agent connections.',
+    connectHelp: 'Connect it in Settings › Agents.',
     setupNeeded: 'Setup needed',
     notFound: "Couldn't find {name}. Install it and sign in, then select \"Check again\".",
     signInNeeded: 'Sign-in needed',
