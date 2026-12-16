@@ -1,6 +1,7 @@
 // 2026-12 r9(소유자 결정): 폰 화면 두 곳이 다시 어긋나지 않게 지키는 검사예요.
-//   1. 이모지 판의 "자주 사용" 줄: 8개가 7칸 판에 놓여 한 개만 다음 줄로 넘어갔어요. 폰은 한 줄 칸 수(7)만큼만 보이고,
-//      판은 폭과 관계없이 7칸이라 375·320 폭에서도 한 줄을 꽉 채워요. Mac 이모지 판(8칸)은 그대로예요.
+//   1. 이모지 판의 "자주 사용" 줄: 8개가 7칸 판에 놓여 한 개만 다음 줄로 넘어갔어요. 폰은 최대 7개(소유자 결정)이고,
+//      판의 한 줄 칸 수가 더 적은 좁은 폰(375 는 6칸, 320 은 5칸)은 그 칸 수만큼만 보여 언제나 한 줄을 채워요.
+//      단추는 손가락 크기(44) 아래로 줄이지 않아요(칸 수는 폭에 따라). Mac 이모지 판(8개)은 그대로예요.
 //   2. 처음 설정 1~4단계: 내용이 짧은 단계(프로필·알림)만 세로 가운데로 내려와 단계마다 제목이 튀었어요.
 //      단계 표시(.step)가 로그인 화면의 flex: 1 을 이어받아 세로로 늘어났기 때문이에요. 모든 단계가 위에서 시작해요.
 //      짧은 폰(320×568)에서 [다음]까지 내려 누르면 다음 단계가 내려간 채로 열려 제목이 가려졌어요: 단계마다 맨 위부터 열어요.
@@ -12,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import React from 'react';
+import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -39,30 +40,86 @@ const frequentRow = (props) => {
   return [...grid[1].matchAll(/class="emoji-btn/g)].length;
 };
 
-test('phone emoji picker shows one full row of frequent emoji; the Mac keeps all of them', () => {
-  assert.equal(parts.EMOJI_COLUMNS, 7);
-  assert.equal(frequentRow({ quickCount: parts.EMOJI_COLUMNS }), 7, 'phone: one full row');
+test('phone emoji picker shows at most 7 frequent emoji; the Mac keeps all of them', () => {
+  assert.equal(parts.EMOJI_QUICK_MAX, 7);
+  // 칸 수를 재기 전(서버 그리기)에는 최대 개수 그대로
+  assert.equal(frequentRow({ quickCount: parts.EMOJI_QUICK_MAX, quickFit: true }), 7, 'phone: seven');
   assert.equal(frequentRow({}), picker.QUICK_EMOJI.length, 'Mac default: every frequent emoji');
   assert.equal(picker.QUICK_EMOJI.length, 8, 'the shared list is unchanged');
 });
 
-test('both phone emoji sheets cap the frequent row at the grid column count', () => {
+test('both phone emoji sheets cap the frequent row at 7 and fit it to one grid row', () => {
   for (const file of ['../src/ui/Composer.jsx', '../src/ui/RoomScreen.jsx']) {
     const src = read(file);
     const uses = [...src.matchAll(/<EmojiPicker\b[^>]*/g)].map((m) => m[0]);
     assert.ok(uses.length > 0, file);
-    for (const use of uses) assert.match(use, /quickCount=\{EMOJI_COLUMNS\}/, file);
+    for (const use of uses) assert.match(use, /quickCount=\{EMOJI_QUICK_MAX\} quickFit\b/, file);
+  }
+  // Mac 은 quickFit 없이 그대로
+  for (const file of ['../../app/src/components/Composer.jsx', '../../app/src/components/Message.jsx']) {
+    const src = read(file);
+    assert.match(src, /<EmojiPicker menu/, file);
+    assert.doesNotMatch(src, /<EmojiPicker\b[^>]*quick(Count|Fit)/, file);
   }
 });
 
-test('phone emoji grids have a fixed 7-column row at every width', () => {
+test('the frequent row is cut to the measured column count', () => {
+  const src = read('../../app/src/components/EmojiPicker.jsx');
+  assert.match(src, /const quickShown = quickFit && quickCols > 0 \? Math\.min\(quickCount, quickCols\) : quickCount;/);
+  assert.match(src, /<div className="emoji-grid" ref=\{quickRef\}>\{QUICK_EMOJI\.slice\(0, quickShown\)/);
+  // 계산된 값의 칸 수: auto-fit 으로 접힌 빈 칸(0px)도 한 칸(그 폭에 들어가는 칸 수)
+  const { gridColumnCount } = picker;
+  assert.equal(gridColumnCount('49.4px 49.4px 49.4px 49.4px 49.4px 49.4px 49.4px'), 7);
+  assert.equal(gridColumnCount('48px 48px 48px 48px 48px 0px'), 6);
+  assert.equal(gridColumnCount(' 50px 50px 50px 50px 50px '), 5);
+  assert.equal(gridColumnCount('none'), 0);
+  assert.equal(gridColumnCount(''), 0);
+  assert.equal(gridColumnCount(undefined), 0);
+});
+
+// 훅만 돌려 보는 자리(pull-fail.test.mjs 와 같은 방식): 화면 없이 ref 에 가짜 판을 붙여 칸 수가 따라오는지 봐요.
+test('useGridColumns follows the grid width and stops when the row goes away', async (t) => {
+  const { createRoot } = await import('react-dom/client');
+  const doc = { nodeType: 9, hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {} };
+  const container = { nodeType: 1, tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, addEventListener() {}, removeEventListener() {} };
+  const view = { document: doc, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {} };
+  doc.defaultView = view;
+  let cols = '48px 48px 48px 48px 48px';
+  const observers = [];
+  class FakeResizeObserver { constructor(cb) { this.cb = cb; this.on = false; observers.push(this); } observe() { this.on = true; } disconnect() { this.on = false; } }
+  const keys = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT', 'getComputedStyle', 'ResizeObserver'];
+  const before = Object.fromEntries(keys.map((k) => [k, globalThis[k]]));
+  Object.assign(globalThis, { window: view, document: doc, IS_REACT_ACT_ENVIRONMENT: true, getComputedStyle: () => ({ gridTemplateColumns: cols }), ResizeObserver: FakeResizeObserver });
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    for (const k of keys) { if (before[k] === undefined) delete globalThis[k]; else globalThis[k] = before[k]; }
+  });
+  let seen;
+  const Probe = ({ on }) => { seen = picker.useGridColumns(on); return null; };
+  await act(async () => root.render(React.createElement(Probe, { on: true })));
+  const grid = {};
+  await act(async () => seen[1](grid));
+  assert.equal(seen[0], 5, '320 phone: five columns');
+  cols = '48px 48px 48px 48px 48px 48px 48px';
+  await act(async () => observers.at(-1).cb());
+  assert.equal(seen[0], 7, 'wider sheet: seven columns');
+  await act(async () => seen[1](null));
+  assert.equal(observers.at(-1).on, false, 'stops watching when the row unmounts');
+  // Mac(quickFit 없음): 재지 않아요
+  await act(async () => root.render(React.createElement(Probe, { on: false })));
+  const count = observers.length;
+  await act(async () => seen[1](grid));
+  assert.equal(observers.length, count);
+});
+
+test('phone emoji grids keep 44px buttons and a width-dependent column count', () => {
   const rule = css.match(/\.emoji-row, \.emoji-grid \{([^}]*)\}/);
   assert.ok(rule);
-  assert.match(rule[1], /grid-template-columns: repeat\(7, minmax\(0, 1fr\)\)/);
-  assert.doesNotMatch(rule[1], /auto-fit|auto-fill/, 'column count must not depend on the phone width');
+  assert.match(rule[1], /grid-template-columns: repeat\(auto-fit, minmax\(44px, 1fr\)\)/);
   const btn = css.match(/\.emoji-btn \{([^}]*)\}/)[1];
+  assert.match(btn, /min-width: 44px/, 'tap width stays 44');
   assert.match(btn, /min-height: 44px/, 'tap height stays 44');
-  assert.match(btn, /min-width: 0/, 'a 44px minimum width would overflow 7 columns on a 320 phone');
 });
 
 test('onboarding steps start at the top: the step indicator does not stretch', () => {
