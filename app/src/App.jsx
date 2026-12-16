@@ -3595,6 +3595,9 @@ export default function App() {
     if (next !== list) setChatCover(null); // 다른 목록으로 가면 덮는 목록 화면(스레드·북마크)은 닫혀요(openCover 는 이 뒤에 다시 엶)
   }
   boardLeave.current = (next) => { if (coversDesks(list)) showList(next, false); };
+  // 왼쪽 막대의 탭(홈·채널·다이렉트 메시지·에이전트·서비스 봇): 둘째 칸을 접어 두었으면 접은 채로 옮겨요(2026-12-16 소유자: 탭을 옮길 때마다 저절로 펼쳐졌음).
+  // 펼치기·접기는 목록 단추(⌘ 단축키 포함)로만 바꾸고, 그 값(sideHidden)은 탭 사이에서 하나로 기억해요.
+  const railList = (next) => showList(next, false);
   const showAgentList = () => showList('agent');
   showAgentListRef.current = showAgentList;
   // 서비스 봇 화면 열기(막대·⌘⇧B·알림의 확인 필요 줄·방 ⋯ 창). view 를 주면 그 봇·탭으로.
@@ -3952,7 +3955,7 @@ export default function App() {
       <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
-        onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users', focus: 'requests' })}
+        onList={railList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users', focus: 'requests' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
       {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
