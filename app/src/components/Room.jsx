@@ -1,7 +1,7 @@
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
 import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
 import PullRefresh from './PullRefresh.jsx';
@@ -16,7 +16,11 @@ import Message, { cancelAuthorClicks } from './Message.jsx';
 import { roomFiles } from '../lib/fileSource.js';
 import RoomMenu from './RoomMenu.jsx';
 import { canArchiveRoom } from '../lib/roomExit.js';
-import Composer from './Composer.jsx';
+import ComposerView from './Composer.jsx';
+import { memoHandlers } from '../lib/memoHandlers.js';
+// 입력칸·머리 줄은 방 화면이 다시 그려져도(다른 방에 글이 옴·접속 표시·App 의 다른 상태) 받는 값이 같으면 다시 그리지 않아요.
+// on* 처리 함수는 늘 같은 대리 함수로 넘어가고 부를 때 마지막 함수를 불러요(lib/memoHandlers.js). 입력칸 안 동작은 그대로예요.
+const Composer = memoHandlers(ComposerView);
 import { RoomStatusLine } from './StatusLine.jsx';
 import { chainStopBody, liveBotCalls } from '../lib/statusLine.js';
 import { aiMentionLabel, aiMentionStatus, replyMentionOf } from '../../electron/aiMentionText.mjs';
@@ -142,6 +146,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
   const infoTitleOf = infoTitle(snap.room, t);
   const [menu, setMenu] = useState(null);
   const [stageMenu, setStageMenu] = useState(null);
+  const openMenu = useCallback((e) => setMenu(e.currentTarget), []); // ⋯ 단추(IconButton memo)에 늘 같은 처리 함수
   // 대화 이름 바꾸기: 이름 옆 ✎ 를 누르면 그 자리에서 고칩니다(Enter·바깥 누르기 저장, Esc 취소). 다이렉트 메시지와 보관한 대화는 바꾸지 않습니다(서버 규칙과 같음).
   const canRename = !room.dm && !room.archived && !!me;
   const [titleEdit, setTitleEdit] = useState(null);
@@ -260,7 +265,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         <IconButton data-pane-keep={preview || undefined} className="side-pane-btn" label={t('chat.room.wsInfo', { info: infoTitleOf, kind: roomKind(snap.room) })} shortcut={me ? '⌘J' : ''} active={aiOn || infoOn} aria-pressed={aiOn || infoOn} onClick={() => onPanel('side')}>
           <Icon.PanelRight size={16} />{me && aiDot && !aiOn && <i className="head-dot" aria-hidden="true" />}
         </IconButton>
-        <IconButton label={t('chat.room.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
+        <IconButton label={t('chat.room.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={openMenu}><Icon.More size={16} /></IconButton>
         </div>
       </div>
       {stageMenu && (
@@ -289,6 +294,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
     </header>
   );
 }
+const RoomHeaderMemo = memoHandlers(RoomHeader);
 
 // 머리 줄 제목 아래 한 줄: 그룹 대화는 "구성원 N명 · 봇 M"(이 대화에서 쉬지 않는 봇만), 다이렉트 메시지는 상대의 접속 상태
 function headSub(room, members, online) {
@@ -912,7 +918,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcOn && !room.archived ? svcRoom.bots.length : null} />
+      <RoomHeaderMemo spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcOn && !room.archived ? svcRoom.bots.length : null} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}

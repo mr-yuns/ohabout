@@ -19,9 +19,15 @@ import { lazyScreen } from './lib/lazyScreen.jsx';
 const Auth = lazyScreen(() => import('./components/Auth.jsx'), { where: 'auth', fallback: <BootScreen />, crash: 'app' });
 const ConnectScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.ConnectScreen, where: 'connect', fallback: <BootScreen />, crash: 'app' });
 const AccountsScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.AccountsScreen, where: 'accounts' });
-import Sidebar from './components/Sidebar.jsx';
-import Rail from './components/Rail.jsx';
-import TopBar from './components/TopBar.jsx';
+import SidebarView from './components/Sidebar.jsx';
+import RailView from './components/Rail.jsx';
+import TopBarView from './components/TopBar.jsx';
+import { memoHandlers } from './lib/memoHandlers.js';
+import { keepShape } from './lib/sameProps.js';
+// 왼쪽 막대·목록·위 막대는 App 이 다시 그려도 보이는 값이 같으면 다시 그리지 않아요(lib/memoHandlers.js: on* 처리 함수는 늘 같은 대리 함수로 넘김).
+const Sidebar = memoHandlers(SidebarView);
+const Rail = memoHandlers(RailView);
+const TopBar = memoHandlers(TopBarView);
 import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
 import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
@@ -313,6 +319,7 @@ export default function App() {
   const newTaskRef = useRef(null);
   const runMenuRef = useRef(null);
   const toggleLookRef = useRef(null);
+  const turnsKeep = useRef(undefined); // 내 차례 묶음: 내용이 같으면 지난 객체(아래 keepShape, 위 막대 memo)
   const svcRoomFns = useRef({ rooms: null, archived: null, title: null }); // 서비스 봇 화면에 넘길 roomTitle(내용이 바뀔 때만 새 함수, 아래)
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
@@ -901,7 +908,9 @@ export default function App() {
   }, [showToast]);
   // 알림 목록과 막대 알림 단추의 수가 함께 쓰는 자료(lib/useAlertSources.js): 로그인한 주 창에서만 받아요(같은 것을 세게).
   const alertsOn = !!user && !config.windowRoomId;
-  const alertThreads = useThreads({ active: alertsOn, key: user?.id, canSee: (id) => roomsRef.current.some((r) => r.id === id), onToast: notify });
+  const alertThreadsLive = useThreads({ active: alertsOn, key: user?.id, canSee: (id) => roomsRef.current.some((r) => r.id === id), onToast: notify });
+  // 목록·오류가 같으면 같은 묶음(위 막대·알림 판 memo 가 그릴 때마다 깨지지 않게). retry·refresh·hide 는 바뀌지 않는 것(setItems·load·ref)만 써서 어느 그림의 것이든 같아요.
+  const alertThreads = useMemo(() => alertThreadsLive, [alertThreadsLive.items, alertThreadsLive.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const alertAgents = useAgentUnread({ active: alertsOn, key: user?.id });
   const [readingAll, setReadingAll] = useState(false);
   const readingAllRef = useRef(false);
@@ -3289,7 +3298,7 @@ export default function App() {
   }
   const searchThread = openThreadNow && snap.me ? () => setOverlay({ type: 'search', threadScope: {roomId, rootId: openThreadNow.rootId} }) : undefined;
   // 밝게·어둡게 바꾸기(⌘⇧L·찾기 창): 지금 보이는 밝기의 반대로 고정
-  const toggleLook = () => savePrefs({ theme: { mode: 'system', accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } });
+  const toggleLook = () => savePrefs({ theme: { accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } });
   toggleLookRef.current = toggleLook;
   // 앱 메뉴 명령. 메뉴 단축키와 묻기 창의 카드 [열기]가 같이 써요.
   function runMenu(cmd) {
@@ -3608,7 +3617,7 @@ export default function App() {
   }
   // 서비스 봇 실행의 승인(req.svcBot)은 알림 목록의 "서비스 봇" 줄(svc.asks)로 한 번만 세요(설계안 7.1·7.7, 같은 일은 한 번만).
   const turnLocal = { approvals: svc.enabled ? approvals.filter((a) => !a.svcBot) : approvals, reviews: aiReviews, reminders: reminderRefs }; // 이 Mac 에만 있는 내 할 일(내 AI 대기·다시 알림)
-  const turns = turnLists(turn, flowChecks, rooms, spaces, turnLocal);
+  const turns = keepShape(turnsKeep, turnLists(turn, flowChecks, rooms, spaces, turnLocal));
   // 막대의 홈·채널·다이렉트 메시지·에이전트·알림 단추(한 작업 공간): 둘째 칸 목록만 그 목록으로 바꿉니다(접혀 있으면 펼침). 오른쪽 작업 공간·포커스는 그대로예요.
   // expand: 접힌 목록을 펼칠지. 목록이 있는 막대 단추를 누른 때만 펼치고(홈은 목록이 없어 펼치지 않음), 홈·서비스 봇 화면에서 방·작업이 열려 저절로 떠날 때(boardLeave)는 접힌 채로 둬요.
   function showList(next, expand = true) {
