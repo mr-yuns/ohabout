@@ -8,7 +8,7 @@ const css = readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url)
 test('분할 고르기(.seg): 바탕·칸·받침 모두 알약', () => {
   assert.match(css, /\n\.seg \{[^}]*border-radius: var\(--r-chrome\)/);
   assert.match(css, /\n\.seg button \{[^}]*border-radius: var\(--r-chrome\)/);
-  assert.match(css, /\.seg > \.slide-thumb\.seat \{ border-radius: var\(--r-chrome\); \}/);
+  assert.match(readFileSync(new URL('../src/ui/slide.css', import.meta.url), 'utf8'), /\.slide-thumb\.seat \{[^}]*border-radius: var\(--r-chrome\)/);
 });
 
 test('하단 탭 고른 알약: 빛은 알약 전체(원뿔로 자르지 않음)', () => {
@@ -27,6 +27,5 @@ test('Mac 분할 고르기(.seg)와 새 작업 단추도 알약', () => {
   const ia = readFileSync(new URL('../src/interact.css', import.meta.url), 'utf8');
   assert.match(ia, /\n\.seg \{[^}]*border-radius: var\(--r-chrome\)/);
   assert.match(ia, /\.seg > \.seg-item \{[^}]*border-radius: var\(--r-chrome\)/);
-  assert.match(ia, /\.seg > \.slide-thumb\.seat \{ border-radius: var\(--r-chrome\); \}/);
   assert.match(readFileSync(new URL('../src/home.css', import.meta.url), 'utf8'), /\.solo-new2 \{[^}]*border-radius: var\(--r-chrome\)/);
 });

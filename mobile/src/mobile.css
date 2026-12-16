@@ -291,7 +291,6 @@ textarea { resize: none; }
 .seg button { min-height: var(--tap); border: 0; border-radius: var(--r-chrome); background: none; color: var(--sub); font-weight: 500; font-size: var(--fs-body); transition: background-color var(--dur-fast, 120ms), color var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
 .seg button.on { background: var(--seg-on); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
 /* 분할 고르기는 Mac 의 LiquidSeg 처럼 바탕·칸·미끄러지는 받침 모두 알약 모양(2026-12-16 소유자: 네모 → 동그라미) */
-.seg > .slide-thumb.seat { border-radius: var(--r-chrome); }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .signup-step { gap: 12px; }
 .signup-progress { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; }

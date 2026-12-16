@@ -19,7 +19,6 @@
 .seg > .seg-item:enabled:hover { border: 0; color: var(--ink); }
 .seg > .seg-item.on, .seg > .seg-item.on:hover { border: 0; background: var(--seg-on); color: var(--ink); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
 .seg > .seg-item.on .seg-label { color: var(--ink); font-weight: 600; }
-.seg > .slide-thumb.seat { border-radius: var(--r-chrome); }
 .seg:has(> .slide-thumb.on) > .seg-item.on, .seg:has(> .slide-thumb.on) > .seg-item.on:hover { background: transparent; box-shadow: none; } /* 받침이 켜진 묶음은 고른 칸의 바탕을 지워 두 번 그리지 않음 */
 .seg:has(> .seg-item.on:disabled) > .slide-thumb.seat { opacity: .55; } /* 쓸 수 없는 칸이 골라져 있으면 받침도 흐리게(칸의 흐림과 같이) */
 
