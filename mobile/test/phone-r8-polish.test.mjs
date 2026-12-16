@@ -104,3 +104,7 @@ test('북마크·스레드 목록·답장 머리의 원문 한 줄은 **굵게**
   const head = replyHead({ id: 1, authorName: '이동료', body: '**배포 파이프라인** · `release/1.0.41` 빌드가 끝났어요.' });
   assert.equal(head.text, '배포 파이프라인 · release/1.0.41 빌드가 끝났어요.');
 });
+
+test('새 채널 › 설정 더 보기: 공개 범위·진행 방식 묶음이 설명 칸과 같은 왼쪽 선(겹친 들여쓰기 없음)', () => {
+  assert.match(rule(css, '.more-settings .group-opts'), /padding-left: 0; padding-right: 0;/);
+});
