@@ -1211,6 +1211,9 @@ export function createRoomServer({
     staleFiles: db.prepare('SELECT * FROM files WHERE message_id IS NULL AND created_at < ?'),
     message: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
       JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id WHERE m.id = ?`),
+    // q.message 를 여러 글에 한 번에(번호 JSON 배열)
+    messagesByIds: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
+      JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id WHERE m.id IN (SELECT value FROM json_each(?))`),
     pendingAiMentions: db.prepare(`SELECT m.room_id AS roomId, m.id AS messageId
       FROM members me JOIN rooms r ON r.id = me.room_id AND r.archived = 0
       JOIN spaces s ON s.id = r.space_id AND s.deleted_at IS NULL
@@ -8325,12 +8328,15 @@ export function createRoomServer({
     R('GET', '/api/my-threads/unread', (req) => {
       const user = auth(req);
       const floor = Math.max(0, (q.lastMessageId.get()?.id || 0) - UNREAD_THREADS_WINDOW);
-      const rows = q.unreadThreads.all(user.id, floor).filter((t) => canSeeRoom(t.roomId, user.id));
+      const seeRoom = new Map(); // 방마다 한 번만 확인해요(스레드 50개가 몇 방에 모여 있음)
+      const rows = q.unreadThreads.all(user.id, floor).filter((t) => seeRoom.get(t.roomId) ?? seeRoom.set(t.roomId, canSeeRoom(t.roomId, user.id)).get(t.roomId));
       // decorate 는 한 방의 글들을 한 번에 붙이는 함수라(차단·방 종류가 방마다 다름) 방별로 모아 한 번씩만 불러요(스레드마다 부르지 않게).
+      // 원글도 한 번에 읽어요(스레드마다 q.message 를 부르지 않게).
+      const rootRows = new Map(q.messagesByIds.all(JSON.stringify(rows.map((t) => t.threadId))).map((m) => [m.id, m]));
       const roots = new Map();
       const byRoom = new Map();
       for (const t of rows) {
-        const m = withDecision(rowMessage(q.message.get(t.threadId)));
+        const m = withDecision(rowMessage(rootRows.get(t.threadId)));
         (byRoom.get(m.roomId) || byRoom.set(m.roomId, []).get(m.roomId)).push(m);
       }
       for (const list of byRoom.values()) for (const m of decorate(list, user.id)) roots.set(m.id, m);
