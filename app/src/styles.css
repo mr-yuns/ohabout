@@ -11,6 +11,7 @@
   --fs-avatar: 24px; /* 프로필 카드의 큰 아바타 글자(처음 설정 미리보기) */
   --fs-glyph: 17px; /* 아이콘 칸 속 글자(알림 허용 창·Dock 미리보기 앱 타일, 이모지 단추) */
   --fs-reading-code: calc(var(--fs-reading) - 1.5px);
+  --fs-reading-ui: calc(var(--fs-reading) - (var(--fs-body) - var(--fs-ui))); /* 채널·DM·스레드 글(기본 13px): 글자 크기(⌘+ ⌘−)를 따라 같이 바뀌어요 */
   --h-xs: 24px; --h-sm: 28px; --h-md: 32px; --h-lg: 40px;
   --h-tag: 16px; --h-key: 18px; --h-badge: 18px; --h-chip: 20px; /* 꼬리표 16 · 키캡·숫자 배지 18 · 상태 칩 20(SPEC 1.4) */
   --h-input: 36px;
@@ -284,6 +285,7 @@ input[type="checkbox"], input[type="radio"] {
 .seg-item.on { border-color: var(--accent); background: var(--accent-bg); }
 .seg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .seg-label { min-width: min-content; font-size: var(--fs-ui); font-weight: 500; overflow-wrap: break-word; line-height: var(--lh-tight); } /* 긴 이름은 칸 안에서 두 줄까지 줄바꿈 */
+.seg.cols .seg-label { min-width: 0; } /* 칸 수를 정한 Seg(같은 폭 칸)는 글이 칸 안에서 줄바꿈해요(영어 'Company admin approval' 이 옆 칸 글자를 덮었어요) */
 .seg-item.on .seg-label { color: var(--accent-ink); }
 .seg-desc { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-ui); }
 .seg-status { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-meta); color: var(--sub); }
@@ -1226,6 +1228,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .palette-item:disabled { opacity: .55; cursor: default; }
 .palette-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .palette-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-ui); font-weight: 500; }
+.palette-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 찾은 말 강조(<mark>)가 든 이름을 한 덩어리로: 긴 이름이 글자 단위로 세로로 꺾이지 않고 한 줄 말줄임(.room-title 과 같은 규칙) */
 .palette-title svg { color: var(--muted); }
 .palette-room { font-size: var(--fs-meta); font-weight: 400; color: var(--sub); }
 .palette-reply { flex: none; font-size: var(--fs-meta); font-weight: 500; color: var(--accent-ink); margin-right: 6px; }

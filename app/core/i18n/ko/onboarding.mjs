@@ -45,7 +45,7 @@ export default {
   },
   look: {
     mode: {
-      system: 'Mac 설정 따르기',
+      system: '시스템 설정 따르기',
       light: '밝게',
       dark: '어둡게',
     },
@@ -70,7 +70,6 @@ export default {
     subAsk: 'macOS가 허용할지 묻고 있어요. 오른쪽 창에서 선택해 주세요.',
     subDefault: '켜면 macOS가 알림을 허용할지 한 번 물어요.',
     receive: 'Mac 알림 받기',
-    test: '시험 알림 보내기',
     deniedNote: '알림을 허용하지 않았어요. 시스템 설정 › 알림 › OhAbout에서 켤 수 있어요.',
     openSettings: '시스템 설정 열기',
     hoursTitle: '알림 받는 시간',
@@ -84,6 +83,7 @@ export default {
     dockHint: '앱 아이콘에 숫자가 붙어요.',
   },
   agents: {
+    consentHint: '봇이 채널 자료를 연결한 에이전트로 보내도 되는지 정해요. 나중에 설정에서도 바꿀 수 있어요.',
     desc: {
       on: '사용 가능',
       off: '사용 가능',

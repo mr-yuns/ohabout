@@ -717,7 +717,7 @@ export function Seg({ value, onChange, options, cols, scratch = false, pill = fa
   const box = useRef(null);
   useSlideThumb(box, { item: '.seg-item.on', variant: 'seat' });
   return (
-    <div ref={box} className={`seg${pill ? ' pill' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: 'row' } : undefined} data-scratch={scratch || undefined} role="radiogroup" {...named} onKeyDown={radioKeys}>
+    <div ref={box} className={`seg${pill ? ' pill' : ''}${cols ? ' cols' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: 'row' } : undefined} data-scratch={scratch || undefined} role="radiogroup" {...named} onKeyDown={radioKeys}>
       {options.map((o, i) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={o.disabled} tabIndex={tabAt(i)} className={`seg-item${value === o.value ? ' on' : ''}${o.desc ? ' tall' : ''}`} onClick={() => onChange(o.value)}>
           <span className="seg-top"><span className="seg-label" title={typeof o.label === 'string' ? o.label : undefined}>{o.label}</span>{o.extra}</span>

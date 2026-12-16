@@ -12,7 +12,7 @@ import { aiLabelOf, DECISION_KIND, MAX_QUESTION_TARGETS, MSG_LIMIT, num } from '
 import { dateInputValue, dueFromChoice } from '../lib/myTurn.js';
 import { directReplyBasis } from '../lib/questionStates.js';
 import { roomFiles } from '../lib/fileSource.js';
-import { CHANNEL_COMMANDS, gameSlash, leadingSlash, matchSlash, removeMention, slashAt, stripSlash } from '../lib/slash.js';
+import { CHANNEL_COMMANDS, gameSlash, leadingSlash, matchSlash, removeMention, slashAt, slashLabel, stripSlash } from '../lib/slash.js';
 import { gameRequest, setupDefaults, splitItems } from '../lib/games.js';
 import { gameProblem } from '../../core/games/index.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
@@ -961,9 +961,9 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
               </React.Fragment>
             ) : (
               <button key={c.id} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item slash-item${i === pick ? ' on' : ''}`} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); runSlash(c); }}>
-                <span className="slash-name">/{c.names[0]}</span>
+                <span className="slash-name">/{slashLabel(c).name}</span>
                 <span className="slash-desc">{c.desc}</span>
-                <span className="slash-alias">{c.names.slice(1).map((n) => `/${n}`).join(' ')}</span>
+                <span className="slash-alias">{slashLabel(c).aliases.map((n) => `/${n}`).join(' ')}</span>
               </button>
             ))}
           </div>
@@ -1125,7 +1125,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           {threadMode && <label className="c-also"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label>}
           {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·모델·추론 강도. 채널 입력칸에는 승인 방식 칩이 없어요(봇은 늘 안전 실행). */}
           {!threadMode && botChip}
-          {!threadMode && <ToolIcon label={t('composer.schedule')} disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
+          {/* 끊긴 동안 보내기 단추가 '연결되면 보내요' 시계가 되므로, 같은 시계 모양 예약 단추는 숨겨 둘을 헷갈리지 않게 해요(연결되면 다시 보여요). */}
+          {!threadMode && !offlineQueue && <ToolIcon label={t('composer.schedule')} disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}
           {/* 끊긴 동안 줄을 세우는 입력칸이면 보내기 단추는 '연결되면 보내요'(시계, 보조색): 눌러도 바로 가지 않는다는 것을 미리 보여요(MX-010) */}

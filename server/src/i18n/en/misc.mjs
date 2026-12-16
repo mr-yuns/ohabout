@@ -291,6 +291,8 @@ export default {
     game: 'Choose a game to play together.',
     wheel: 'Post a wheel. Add items separated by commas to spin right away (e.g. /wheel pizza, ramen).',
     dice: 'Roll a die on your own and post the result right away.',
+    // The command name shown first in the list (any name in lib/slash.js names still works)
+    name: { ask: 'ask', decide: 'decide', game: 'game', wheel: 'wheel', dice: 'dice' },
   },
   term: {
     permission: 'Waiting for approval',

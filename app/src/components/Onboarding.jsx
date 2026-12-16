@@ -222,7 +222,8 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
               {key === 'profile' && <ProfileStep st={st} patch={patch} name={name} onPhoto={pickPhoto} user={user} toneNow={toneNow} />}
               {key === 'look' && <LookStep st={st} setLook={setLook} />}
               {key === 'agents' && <AgentsStep st={st} patch={patch} catalog={catalog} terms={terms} statusOf={statusOf} canAll={canAll} connect={connect} disconnect={disconnect} login={login} connectAll={connectAll} onRescan={() => { patch({ scan: 'idle', q: '' }); }} />}
-              {key === 'agents' && <WorkspaceConsentButton />}
+              {/* 동의 단추는 무엇을 정하는지 한 줄 설명과 함께, 내용 폭만큼(창 폭을 채우면 [이전]·[계속] 같은 다음 단계 단추처럼 보였어요) */}
+              {key === 'agents' && <div className="ob-consent"><p className="hint">{t('onboarding.agents.consentHint')}</p><WorkspaceConsentButton /></div>}
               {key === 'bot' && <BotStep st={st} patch={patch} connected={connected} platNow={platNow} name={name} onGoAgents={() => go(F.indexOf('agents'))} hasAgents={F.includes('agents')} onReplay={() => setTick((n) => n + 1)} />}
               {key === 'notify' && <NotifyStep st={st} patch={patch} toggle={toggleNotify} test={sendTest} setHours={setHours} onDock={(v) => { patch({ dock: v }); onPrefs?.({ dockBadge: v }); }} />}
               {key === 'done' && <DoneStep st={st} F={F} go={go} connected={connected} platNow={platNow} name={name} botName={botName} />}
@@ -415,7 +416,7 @@ function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
   const sub = st.perm === 'denied' ? t('onboarding.notify.subDenied') : st.perm === 'ask' ? t('onboarding.notify.subAsk') : t('onboarding.notify.subDefault');
   return (
     <>
-      <div className="fld-row"><div><b>{t('onboarding.notify.receive')}</b><small>{sub}</small></div><button type="button" className="btn sm text" onClick={() => (st.notify ? test() : patch({ nudge: Date.now() }))}>{t('onboarding.notify.test')}</button><Toggle on={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
+      <div className="fld-row">{/* [시험 알림]은 설정 › 알림처럼 설명 아래 작은 단추로: 오른쪽에는 스위치 하나만(꺼진 스위치 옆 글자 단추가 켜진 것처럼 보였어요) */}<div><b>{t('onboarding.notify.receive')}</b><small>{sub}</small><button type="button" className="btn sm ob-test-btn" onClick={() => (st.notify ? test() : patch({ nudge: Date.now() }))}>{t('settings.notify.test')}</button></div><Toggle on={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
       {st.perm === 'denied' && <div className="ob-note warn"><Icon.Alert size={15} /><span>{t('onboarding.notify.deniedNote')}</span><BusyButton className="btn sm" onClick={() => window.room.setupOpenNotifySettings().catch(() => {})}>{t('onboarding.notify.openSettings')}</BusyButton></div>}
       <div className="fld-row"><div><b>{t('onboarding.notify.hoursTitle')}</b><small>{t('onboarding.notify.hoursHint')}</small></div>
         <SlideGroup className="seg" variant="seat" role="radiogroup">{HOURS.map((v) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{t(`onboarding.notify.hours.${v}`)}</button>)}</SlideGroup></div>

@@ -583,7 +583,7 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
             {/* 고를 것이 늘어도 한 줄에 맞게 드롭다운으로 둡니다. */}
             <Select size="sm" className="set-select" aria-label={t('settings.agents.platform')} disabled={!check} value={aiChoices.some((row) => row.value === defaultChoice) ? defaultChoice : 'none'} onChange={setDefault} options={aiChoices} />
           </div>
-          <div className="set-row default-folder-row">
+          <div className="set-row default-folder-row stack">
             <SetTitle title={t('settings.agents.folder')} desc={t('settings.agents.folderDesc')} />
             <DefaultFolderField compact value={prefs.defaultFolder || ''} onChange={async (folder) => (await onPrefs({ defaultFolder: folder })) ? true : false} />
           </div>
@@ -1121,7 +1121,7 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onOpenRoomInfo, onToast }) 
           <SetTitle title={t('settings.notify.dnd')} desc={t('settings.notify.dndDesc')} />
           <Toggle checked={!!prefs.dnd} onChange={(v) => onPrefs({ dnd: v })} label={t('settings.notify.dnd')} />
         </div>
-        <div className="set-row">
+        <div className="set-row stack">
           <SetTitle title={t('settings.notify.hours')} desc={t('settings.notify.hoursDesc')} help={t('settings.notify.hoursHelp')} />
           {/* '끔'은 '알림을 안 받음'으로 읽혀서(실제 뜻은 시간 제한 없음) '항상'으로 부릅니다. 값(off)은 그대로. */}
           <Seg cols={3} aria-label={t('settings.notify.hours')} value={hours.mode} onChange={(mode) => setHours({ mode })} options={[
@@ -1533,7 +1533,7 @@ function Users({ me, org, focus = '', pendingUsers = 0, orgPending = 0, onOrgPen
           )}
           {/* 회사 가입 방식: 대표 회사 관리자만 고르고, 서브 관리자에게는 지금 값만 글자로 보여 줍니다. 바로 가입은 이메일 인증을 하는 서버에서만 선택돼요. */}
           {company && (
-            <div className="set-row" data-setting="org-signup">
+            <div className="set-row stack" data-setting="org-signup">
               <SetTitle title={t('settings.org.methodFor', { domain: org.domain })} desc={!canAppoint ? undefined : !autoAvailable ? t('settings.org.noAuto') : autoOn ? t('settings.org.autoDesc') : t('settings.org.orgDesc')} />
               {canAppoint
                 ? <Seg cols={2} aria-label={t('settings.org.method')} value={autoOn ? 'auto' : 'org'} onChange={(v) => { if (v === 'auto' && !autoOn) setAskAuto(true); else if (v === 'org' && autoOn) setJoin(false); }} options={[

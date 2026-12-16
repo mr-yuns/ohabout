@@ -183,7 +183,7 @@ test('막대의 화면 모양 단추: 현재 접속자와 내 계정 사이, 누
   // 내 메뉴(내 프로필 단추)에는 화면 모양이 없어요. 이름 줄 = 내 프로필 창
   const account = rail.slice(rail.indexOf('function AccountButton'), rail.indexOf('function UpdateButton'));
   assert.doesNotMatch(account, /theme|THEME_MODE_OPTIONS|lookOpen|⌘⇧L/);
-  assert.match(rail, /<AccountButton user=\{user\} onSettings=/);
+  assert.match(rail, /<AccountButton user=\{user\} offline=\{offline\} onSettings=/);
   assert.match(rail, /className="prow prow-btn" title="내 프로필"/);
   assert.match(rail, /onClick=\{go\(\(\) => openProfile\(\{ userId: user\.id, person: user \}\)\)\}/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);

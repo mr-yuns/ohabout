@@ -22,7 +22,7 @@
 /* 즐겨찾는 그룹 칩 */
 .c-groups, .side-groups.c-groups { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 4px; padding: 2px; margin: 2px 0 4px; border-radius: var(--r-ctl); overflow-x: auto; scrollbar-width: none; } /* 한 줄로(MX-026: [+]만 둘째 줄로 꺾였음). 넘치면 옆으로 밀어 봐요 */
 .c-groups::-webkit-scrollbar { display: none; }
-.c-groups > * { flex: none; }
+.c-groups, .c-groups > * { flex: none; } /* 줄 자체도 줄지 않게: 채널이 많아 목록이 길면 칩 줄이 4px 로 눌려 폴더를 고를 수 없었어요 */
 .c-gchip { position: relative; height: var(--h-sm); padding: 0 var(--sp-3); border: 0; background: transparent; border-radius: var(--r-ctl); font-size: var(--fs-meta); font-weight: 500; color: var(--sub); /* 도구 칩(SPEC 1.4) */ display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
 .c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
 .c-gchip.on { background: var(--tray-on); color: var(--ink); font-weight: 500; box-shadow: var(--tray-on-shadow); }
@@ -61,7 +61,7 @@
 .thread-inner { max-width: none; margin: 0; padding: 12px 16px 16px; }
 .msg { padding: 4px 8px; margin: 8px 0 0; column-gap: 12px; }
 .msg.grouped { margin-top: 0; padding-top: 2px; padding-bottom: 2px; }
-.msg-body { font-size: var(--fs-ui); line-height: var(--lh-body); }
+.msg-body { font-size: var(--fs-reading-ui); line-height: var(--lh-body); } /* 기본 13px(--fs-ui), 글자 크기(⌘+ ⌘−)를 따라 함께 바뀌어요 */
 .msg.theirs .msg-clip { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
 /* 다른 사람 글은 말풍선이 없어서(위 줄), 말풍선 머리처럼 아래 선으로 나누던 원문 인용은 본문 폭만큼 떠도는 선이 돼요.
    흰 바탕에서도 인용인 줄 보이게 답장 카드의 원문(.msg.reply-card > .quote)과 같은 작은 인용 상자로: 왼쪽 막대 + 옅은 바탕, 내용만큼만 넓게. */
@@ -85,7 +85,7 @@
 :is(.dock, .thread-dock, .ai-composer-wrap) .composer { padding: 12px 12px 8px 16px; } /* 글자는 왼쪽 16px 에서 시작(서비스 봇 입력창 .svc-in 과 같은 자리) */
 :is(.dock, .thread-dock, .ai-composer-wrap) .composer:not(.dragging):not(.shell):focus-within { border-color: var(--accent); box-shadow: var(--shadow-composer); }
 /* 안내 글은 들여 쓰지 않아요: 깜빡이는 커서 바로 옆에서 시작(채널·DM·에이전트·서비스 봇 입력창이 모두 같은 모양). */
-:is(.dock, .thread-dock, .ai-composer-wrap) .composer-input { min-height: 36px; font-size: var(--fs-body); line-height: var(--lh-body); }
+:is(.dock, .thread-dock, .ai-composer-wrap) .composer-input { min-height: 36px; font-size: var(--fs-reading); line-height: var(--lh-body); } /* 기본 14px(--fs-body), 글자 크기 설정을 따라요 */
 @media (forced-colors: active) {
   :is(.dock, .thread-dock, .ai-composer-wrap) .composer:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
 }

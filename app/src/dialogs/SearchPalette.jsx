@@ -285,7 +285,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
                 return (
                   <button key={r.id} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'room', r })}>
                     {r.dm ? <span className="palette-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name || r.title} size="sm" /></span> : <span className="palette-face"><RoomTile id={r.id} title={r.title} size={26} /></span>}
-                    <span className="palette-main"><span className="palette-title">{highlight(r.title, query)}{tagOf(r) && <span className="space-tag">{tagOf(r)}</span>}</span></span>
+                    <span className="palette-main"><span className="palette-title"><span className="palette-name" title={r.title}>{highlight(r.title, query)}</span>{tagOf(r) && <span className="space-tag">{tagOf(r)}</span>}</span></span>
                     {!r.dm && <span className="palette-meta">{t('nav.search.members', { n: r.memberCount })}</span>}
                   </button>
                 );

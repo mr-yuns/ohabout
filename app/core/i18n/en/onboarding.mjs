@@ -45,7 +45,7 @@ export default {
   },
   look: {
     mode: {
-      system: 'Follow Mac settings',
+      system: 'Match system',
       light: 'Light',
       dark: 'Dark',
     },
@@ -70,7 +70,6 @@ export default {
     subAsk: 'macOS is asking whether to allow them. Choose in the window on the right.',
     subDefault: 'When you turn this on, macOS asks once whether to allow notifications.',
     receive: 'Get Mac notifications',
-    test: 'Send test notification',
     deniedNote: 'Notifications are not allowed. You can turn them on in System Settings › Notifications › OhAbout.',
     openSettings: 'Open System Settings',
     hoursTitle: 'Notification hours',
@@ -84,6 +83,7 @@ export default {
     dockHint: 'A number appears on the app icon.',
   },
   agents: {
+    consentHint: 'Choose whether bots can send channel data to the agents you connect. You can change this later in Settings.',
     desc: {
       on: 'Available',
       off: 'Available',

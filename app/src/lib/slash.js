@@ -30,6 +30,14 @@ export function slashAt(text, caret) {
   return m ? { query: m[1] } : null;
 }
 
+// 목록에 보이는 이름: 보는 사람 언어의 이름(사전 misc.slash.name), 나머지 이름은 같은 뜻의 다른 이름으로 옆에 흐리게.
+export function slashLabel(c) {
+  const id = c.game || c.id;
+  const shown = tNow('misc.slash.name.' + id);
+  const name = c.names.includes(shown) ? shown : c.names[0];
+  return { name, aliases: c.names.filter((n) => n !== name) };
+}
+
 // 친 글자로 시작하는 명령들. 아무것도 안 쳤으면 모두.
 export function matchSlash(query, list = SLASH_COMMANDS) {
   const q = key(query);

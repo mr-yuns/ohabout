@@ -41,6 +41,8 @@
 .ob-step[data-dir="back"] { animation-name: ob-back; }
 @keyframes ob-in { from { opacity: 0; transform: translateX(20px); } } @keyframes ob-back { from { opacity: 0; transform: translateX(-20px); } }
 .ob-step.k-agents { gap: 10px; }
+.ob-consent { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ob .fld-row .ob-test-btn { display: flex; margin-top: 8px; } /* 알림 받기 설명 아래 [시험 알림](설정 › 알림의 .set-test-btn 과 같은 자리) */
 .ob-err { color: var(--danger-ink); font-size: var(--fs-meta); }
 .ob-warn { color: var(--warn-ink); font-size: var(--fs-meta); margin-top: -8px; }
 .ob-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line-soft); }

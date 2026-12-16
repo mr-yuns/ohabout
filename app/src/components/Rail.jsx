@@ -40,7 +40,7 @@ function RailButton({ label, shortcut = '', active = false, badge = 0, tone = ''
 // 내 프로필 단추: 누르면 계정 메뉴(내 프로필·설정…·의견 보내기·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
 // 맨 위 이름 줄을 누르면 내 프로필 창(다른 사람 이름을 눌렀을 때와 같은 창, U-023). 화면 모양은 이 메뉴가 아니라 막대의 화면 모양 단추(ThemeButton)에서 골라요.
 // 계정 전환: 이 Mac 에 로그인해 둔 다른 계정을 누르면 비밀번호 없이 바뀌고, '다른 계정 추가'는 지금 계정을 세워 두고 로그인 화면으로 갑니다.
-function AccountButton({ user, onSettings, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts }) {
+function AccountButton({ user, offline = false, onSettings, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts }) {
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const [accounts, setAccounts] = useState([]);
@@ -53,13 +53,13 @@ function AccountButton({ user, onSettings, onFeedback, onWhatsNew, whatsNewDot, 
   return (
     <>
       <RailButton label={t('nav.rail.account', { name: user.name })} className="rail-me" active={!!anchor} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
-        <span className="avatar-wrap"><Avatar id={user.id} name={user.name} size="sm" /><i className="presence" /></span>{/* 내 계정은 늘 접속 중(시안 rb-me) */}
+        <span className="avatar-wrap"><Avatar id={user.id} name={user.name} size="sm" /><i className={`presence${offline ? ' off' : ''}`} /></span>{/* 내 계정은 접속 중(시안 rb-me), 서버와 끊긴 동안만 꺼진 점(채널 목록 접속 점과 같은 규칙) */}
       </RailButton>
       {/* 사용법(한 번·두 번 누르기)은 목록 위 글 대신 줄 말풍선으로 둬요(Slack 처럼 목록만, 최종 디자인 검토 취향 2) */}
       {anchor && (
         <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label={t('nav.rail.accountMenu')} className="rpop">
           <button type="button" role="menuitem" className="prow prow-btn" title={t('nav.rail.myProfile')} aria-label={`${user.name} · ${t('nav.rail.myProfile')}`} onClick={go(() => openProfile({ userId: user.id, person: user }))}>
-            <span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 늘 접속 중 */}<i className="presence" /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
+            <span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 접속 중(끊긴 동안만 꺼짐) */}<i className={`presence${offline ? ' off' : ''}`} /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
           </button>
           <hr />
           <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>{t('nav.rail.settings')}{whatsNewDot && onWhatsNew ? <Dot tone="accent" /> : null}</MenuItem>
@@ -199,7 +199,8 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 // 현재 접속자: 사람 아이콘과 지금 워크스페이스에서 접속 중인 사람 수(App 의 spaceOnline). 누르면 그 워크스페이스의 접속자 목록이 뜨고(서버가 워크스페이스로 거름),
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
 
-function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', meId, onDm }) {
+function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', me = null, offline = false, onDm }) {
+  const meId = me?.id;
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const [users, setUsers] = useState(null);
@@ -217,8 +218,10 @@ function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', m
     window.room.api('GET', `/api/online${allSpaces ? '?all=1' : spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => { if (alive) setUsers(Array.isArray(r?.users) ? r.users : []); }).catch(() => { if (alive) setUsers((u) => u || []); });
     return () => { alive = false; };
   }, [anchor, spaceId, allSpaces, count]);
-  const list = (users || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
-  usersRef.current = users;
+  // 전체 워크스페이스(?all=1)에서는 서버 목록에 내가 빠질 때가 있어요. 연결돼 있으면 나는 늘 접속 중이라 맨 위에 넣어요(내 점은 초록인데 '접속 중 0명'이던 것).
+  const withMe = users && me && !offline && !users.some((u) => u.id === meId) ? [{ id: me.id, name: me.name, title: me.title, email: me.email, statusText: me.statusText }, ...users] : users;
+  const list = (withMe || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
+  usersRef.current = withMe;
   return (
     <>
       <RailButton label={t('nav.rail.online', { n: count })} counted badge={count} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
@@ -226,9 +229,9 @@ function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', m
       </RailButton>
       {anchor && (
         <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${users === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop">
-          <div className="menu-label rpop-head">{t('nav.rail.onlineHead', { n: users ? users.length : count })}{spaceName && <span>{spaceName}</span>}</div>
+          <div className="menu-label rpop-head">{t('nav.rail.onlineHead', { n: withMe ? withMe.length : count })}{spaceName && <span>{spaceName}</span>}</div>
           {!users && <div className="menu-empty" role="status"><LoadingText /></div>}
-          {users && users.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
+          {withMe && withMe.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
           <div className="online-list">
             {list.map((u) => (
               <div key={u.id} className="menu-row online-row">
@@ -262,7 +265,7 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = 0, onDm, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = 0, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
@@ -283,9 +286,9 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
       <div className="rail-group">
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} />
-        <OnlineButton count={onlineCount} spaceId={space?.id} allSpaces={!!space?.isDefault} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} meId={user.id} onDm={onDm} />
+        <OnlineButton count={onlineCount} spaceId={space?.id} allSpaces={!!space?.isDefault} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} me={user} offline={offline} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
-        <AccountButton user={user} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
+        <AccountButton user={user} offline={offline} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>
     </nav>
   );
