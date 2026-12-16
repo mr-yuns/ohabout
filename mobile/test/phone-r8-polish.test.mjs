@@ -89,3 +89,8 @@ test('받은 의견: 상태 칩은 채널 목록·모아보기와 같은 칩이�
 test('게임 고르기 칸: 320 폭에서는 아이콘을 글 위로 올려 이름이 한두 글자씩 꺾이지 않음', () => {
   assert.match(read('../src/ui/games.css'), /@media \(max-width: 359px\) \{ \.game-tile \{ flex-direction: column;/);
 });
+
+test('내게 온 질문 단추: [직접 답하기]는 한 줄 전체, 나머지는 글이 꺾이지 않게', () => {
+  assert.match(rule(css, '.ask-mine .btn-row .btn'), /white-space: nowrap;/);
+  assert.match(rule(css, '.ask-mine .btn-row .btn.primary'), /flex-basis: 100%;/);
+});

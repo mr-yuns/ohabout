@@ -618,6 +618,9 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .decide-btn.reject { border-color: var(--field-edge); background: var(--glass-strong); } /* 불가도 조건부와 같은 모양(B5) */
 .decide-btn small { font-size: var(--fs-xs); font-weight: 500; opacity: .85; }
 .ask-mine { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+/* 내 질문 단추: [직접 답하기]는 한 줄 전체, 나머지는 한 줄에 들어가면 나란히·아니면 각자 한 줄(세 단추가 한 줄에서 두세 줄로 꺾이던 것) */
+.ask-mine .btn-row .btn { flex: 1 1 auto; white-space: nowrap; }
+.ask-mine .btn-row .btn.primary { flex-basis: 100%; }
 .ask-lead { margin: 0; font-size: var(--fs-md); color: var(--sub); }
 .to-bottom { position: absolute; z-index: 4; right: calc(var(--gut) + var(--right)); bottom: .75rem; display: inline-flex; align-items: center; gap: 4px; min-width: var(--tap); height: var(--tap); padding: 0 12px; justify-content: center; border: .5px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-md); font-weight: 600; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: pop .25s var(--ease) both; }
 .to-bottom.has-new { background: var(--accent); color: var(--on-accent); border-color: transparent; }
