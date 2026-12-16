@@ -974,6 +974,7 @@ export { Icon };
 // width: 내 AI 의 지금 너비, side: 내 AI 가 있는 쪽('left'|'right'). 너비를 정하는 일(최소·최대 지키기, 기억)은 위에서 합니다.
 export function SplitHandle({ width, min, max, side, label, onResize, onCommit, onReset }) {
   const { t } = useT();
+  useEffect(() => () => document.body.classList.remove('split-hover'), []); // 올려 둔 채 사라져도 스크롤 막대가 돌아오게
   function onMouseDown(e) {
     e.preventDefault();
     const startX = e.clientX;
@@ -998,6 +999,7 @@ export function SplitHandle({ width, min, max, side, label, onResize, onCommit, 
       aria-valuenow={Math.round(width)} aria-valuemin={min} aria-valuemax={max}
       title={t('ui.splitTip')}
       onMouseDown={onMouseDown} onDoubleClick={onReset}
+      onMouseEnter={() => document.body.classList.add('split-hover')} onMouseLeave={() => document.body.classList.remove('split-hover')}
       onKeyDown={(e) => {
         const d = keyAiDelta(e.key, side);
         if (d === null) return;

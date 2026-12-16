@@ -2102,7 +2102,8 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 .split-handle:hover::after, .split-handle:focus-visible::after, .split-handle.dragging::after { width: 2px; background: var(--accent); }
 /* 경계에 마우스를 올리거나 끄는 동안에는 근처 스크롤 막대를 숨깁니다: 경계 바로 옆의 회색 막대가 강조선과 나란히 두 줄처럼 보였음(사용자 보고).
    강조선 하나만 보이게 하고, 손을 떼면 그대로 돌아옵니다. */
-html:has(.split-handle:hover) ::-webkit-scrollbar-thumb, body.resizing ::-webkit-scrollbar-thumb { background: transparent; }
+/* 경계 위(split-hover)는 SplitHandle 이 마우스 들어옴·나감에 body 에 붙여요(예전 html:has(.split-handle:hover) 는 문서 전체 다시 계산을 부름, workspace-layout.css 참고). */
+body.split-hover ::-webkit-scrollbar-thumb, body.resizing ::-webkit-scrollbar-thumb { background: transparent; }
 .split-handle:focus-visible { outline: none; }
 body.resizing { cursor: col-resize; user-select: none; }
 body.resizing * { cursor: col-resize !important; }
