@@ -251,6 +251,7 @@ export default {
   feed: {
     moreLines: (p, h) => h.plural(p.n, { one: '… (# more line)', other: '… (# more lines)' }),
     charsOmitted: (p, h) => `… (${h.number(p.n)} characters omitted) …`,
+    linesOmitted: (p, h) => h.plural(p.n, { one: '… (# line omitted) …', other: '… (# lines omitted) …' }),
     timedOut: 'Timed out.',
   },
   shell: {

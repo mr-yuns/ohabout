@@ -359,8 +359,60 @@ test('조각 줄이기: 모르는 종류는 버리고, 긴 글은 뒤쪽만', ()
   const p = slimPart({ id: 'p', kind: 'text', text: 'a'.repeat(50) + 'END' }, { textMax: 10 });
   assert.deepEqual(p, { id: 'p', kind: 'text', text: 'aaaaaaaEND', cut: true });
   assert.deepEqual(slimPart({ id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, diff: '+secret', status: 'done', path: '/abs/a.js' }), { id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, status: 'done' });
-  // 도구의 묶음(group)은 남겨 폰의 진행 줄이 Mac 처럼 "명령을 실행하는 중"으로 보이게 합니다(입력·출력은 보내지 않음).
-  assert.deepEqual(slimPart({ id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command', input: '{"command":"npm test"}', output: 'PASS' }), { id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command' });
+  // 도구의 묶음(group)은 남겨 폰의 진행 줄이 Mac 처럼 "명령을 실행하는 중"으로 보이게 합니다.
+  // 명령 단계는 명령(input)과 앞뒤만 남긴 출력(output)을 함께 보냅니다(2026-12 소유자 결정). 다른 단계의 입력·출력은 보내지 않아요.
+  assert.deepEqual(slimPart({ id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command', input: 'npm test', output: 'PASS\n' }), { id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command', input: 'npm test', output: 'PASS' });
+  assert.deepEqual(slimPart({ id: 'c', kind: 'tool', tool: 'Bash', label: '명령 실행', target: '테스트 돌리기', status: 'running', group: 'command', input: 'npm test' }).output, '', '출력이 아직 없어도 칸은 있음(폰은 받은 것으로 봄)');
+  for (const group of ['read', 'edit', 'search', 'web', 'mcp', 'agent', 'other']) {
+    const p = slimPart({ id: 'r', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', status: 'done', group, input: '/abs/a.js', output: 'SECRET-FILE' });
+    assert.ok(!('input' in p) && !('output' in p), `${group} 단계는 입력·출력 없음`);
+  }
+});
+
+test('명령 출력(폰): 앞 40줄·뒤 40줄과 "N줄 생략" 한 줄, 8KB 를 넘으면 앞뒤 바이트만, 명령은 2KB 까지', async () => {
+  const { clipStepText, STEP_OUT_BYTES, STEP_IN_BYTES, STEP_OUT_LINES } = await import('../electron/remoteAi.mjs');
+  assert.equal(STEP_OUT_LINES, 40);
+  const lines = Array.from({ length: 500 }, (_, i) => `줄 ${i}`);
+  const out = slimPart({ id: 'c', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'x', status: 'done', input: 'npm test', output: lines.join('\n') }).output.split('\n');
+  assert.equal(out.length, 81);
+  assert.deepEqual(out.slice(0, 40), lines.slice(0, 40));
+  assert.deepEqual(out.slice(-40), lines.slice(-40));
+  assert.equal(out[40], '… (420줄 생략) …');
+  const wide = clipStepText('가'.repeat(20000));
+  assert.ok(Buffer.byteLength(wide) <= STEP_OUT_BYTES && /자 생략/.test(wide) && wide.startsWith('가') && wide.endsWith('가'), '긴 한 줄은 앞뒤 바이트만(깨진 글자 없음)');
+  assert.ok(!wide.includes('\uFFFD'));
+  const cmd = clipStepText(`cat <<'EOF'\n${'x'.repeat(9000)}\nEOF`, { lines: 20, bytes: STEP_IN_BYTES });
+  assert.ok(Buffer.byteLength(cmd) <= STEP_IN_BYTES && cmd.startsWith("cat <<'EOF'") && cmd.endsWith('EOF'));
+});
+
+test('명령 출력(폰): 진행 묶음·지금 진행·답 줄에 실리고, 너무 크면 출력부터 빼고 보냄(조각은 남김)', async () => {
+  const t = setup();
+  await t.ask('solo.send', { key: 'claude:k1', text: '시작' }, { from: PHONE });
+  t.r.live('claude:k1', { streamId: 's1', seq: 1, begin: true, kind: 'chat' });
+  t.r.live('claude:k1', { streamId: 's1', seq: 2, changes: [{ id: 't1', part: { id: 't1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: '테스트', input: 'npm test', output: 'ok 1\nok 2', status: 'done' } },
+    { id: 'r1', part: { id: 'r1', kind: 'tool', tool: 'Read', group: 'read', label: '읽기', target: 'a.js', input: '/abs/a.js', output: 'SECRET-FILE', status: 'done' } }] });
+  t.r.live('claude:k1', { streamId: 's1', seq: 3, end: true });
+  const [c, r] = t.events('stream')[0].items[1].changes;
+  assert.equal(c.input, 'npm test');
+  assert.equal(c.output, 'ok 1\nok 2');
+  assert.ok(!('output' in r) && !JSON.stringify(t.events()).includes('SECRET-FILE'), '읽기 단계의 내용은 보내지 않음');
+  // 묶음 하나의 출력 합은 24KB 까지: 넘으면 오래된 바뀜부터 출력 없이
+  t.r.live('claude:k1', { streamId: 's2', seq: 1, begin: true, kind: 'chat' });
+  t.r.live('claude:k1', { streamId: 's2', seq: 2, changes: Array.from({ length: 10 }, (_, i) => ({ id: `b${i}`, part: { id: `b${i}`, kind: 'tool', tool: 'Bash', group: 'command', label: '명령', target: 'x', input: 'make', output: `${i}`.repeat(7000), status: 'done' } })) });
+  t.r.live('claude:k1', { streamId: 's2', seq: 3, end: true });
+  const big = t.events('stream')[1].items[1].changes;
+  assert.equal(big.length, 10);
+  assert.ok(big.filter((x) => typeof x.output === 'string').length < 10 && typeof big.at(-1).output === 'string' && big[0].output === undefined);
+  // 답 줄(entry): 명령 단계에 출력이 실림
+  t.r.entry('claude:k1', { id: 'a1', type: 'ai', text: '끝', parts: [{ id: 't1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: '테스트', input: 'npm test', output: 'ok', status: 'done' }] });
+  assert.deepEqual(t.events('entry')[0].entry.parts.map((p) => [p.input, p.output]), [['npm test', 'ok']]);
+  // 잠근 body 가 256KB 를 넘으면 출력부터 빼고 보냄(emitTo): 조각과 요약은 남음
+  const lean = { t: 'event', ev: 'entry', scope: { kind: 'solo', key: 'claude:k1' }, entry: { id: 'z', type: 'ai', text: '끝', note: '명령 1개 실행함', parts: [{ id: 'p1', kind: 'tool', group: 'command', label: '명령', target: 'x', status: 'done', input: 'x', output: 'y'.repeat(REMOTE_BODY_MAX) }] } };
+  const before = t.sent.length;
+  assert.equal(t.r.emitTo(PHONE, lean), true);
+  const got = openFromSelf(t.sent[before].body, ME, { id: t.sent[before].id, dir: 'm2p' }).value;
+  assert.deepEqual(got.entry.parts, [{ id: 'p1', kind: 'tool', group: 'command', label: '명령', target: 'x', status: 'done' }], '출력만 빠지고 조각은 남음');
+  assert.ok(t.sent[before].body.length <= REMOTE_BODY_MAX);
 });
 
 test('Mac 설정 › AI: 두 스위치(기본 켜짐), 꺼 두었다가 다시 켤 때만 확인 창, 불리언만 받음', async () => {
