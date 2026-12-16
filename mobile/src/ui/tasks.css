@@ -150,4 +150,5 @@
 .task-pick select { min-width: 0; max-width: 12rem; min-height: var(--tap); margin: -6px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
 .task-start-tools { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .task-start-tools .grow { flex: 1 1 auto; }
+.task-start-tools .ai-chip { max-width: 100%; } /* 새 작업 줄에는 칩 하나뿐이라 "모델 · 추론 강도"를 줄 끝까지 써요(입력칸 줄은 승인 칩·보내기와 나눠 62%) */
 .task-remember { margin: var(--sp-1) 0 var(--sp-3); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }

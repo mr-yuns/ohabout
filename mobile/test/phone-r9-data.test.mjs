@@ -175,3 +175,10 @@ test('새 작업 시트: 고른 추론 강도를 시작 요청(solo.start)에 �
   assert.match(src, /<Sheet open=\{pickOpen\} onClose=\{\(\) => setPickOpen\(false\)\} title=\{t\('ai\.chat\.platformPanel'\)\}>/);
   assert.match(src, /detail=\{modelText\(info\?\.ais, connection, withEffort \? sel : \{ model: selectedModel \}\)\}/, '칩에도 모델 · 추론 강도(작업 화면 칩과 같은 글)');
 });
+
+test('새 작업 시트: 칩 하나뿐인 줄에서는 "모델 · 추론 강도"를 줄 끝까지 써요(입력칸 줄의 62% 상한은 그대로)', () => {
+  const tasksCss = read('../src/ui/tasks.css');
+  const chipCss = read('../src/ui/aiChip.css');
+  assert.match(chipCss, /\.ai-chip \{[^}]*max-width: 62%;/, '입력칸 줄(승인 칩·보내기와 나눔)');
+  assert.match(tasksCss, /\n\.task-start-tools \.ai-chip \{ max-width: 100%; \}/, '새 작업 줄');
+});
