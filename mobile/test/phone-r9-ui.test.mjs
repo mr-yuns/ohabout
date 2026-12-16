@@ -1,6 +1,8 @@
 // 2026-12 r9(소유자 결정): 폰 화면 두 곳이 다시 어긋나지 않게 지키는 검사예요.
 //   1. 이모지 판의 "자주 사용" 줄: 8개가 7칸 판에 놓여 한 개만 다음 줄로 넘어갔어요. 폰은 한 줄 칸 수(7)만큼만 보이고,
 //      판은 폭과 관계없이 7칸이라 375·320 폭에서도 한 줄을 꽉 채워요. Mac 이모지 판(8칸)은 그대로예요.
+//   2. 처음 설정 1~4단계: 내용이 짧은 단계(프로필·알림)만 세로 가운데로 내려와 단계마다 제목이 튀었어요.
+//      단계 표시(.step)가 로그인 화면의 flex: 1 을 이어받아 세로로 늘어났기 때문이에요. 모든 단계가 위에서 시작해요.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,6 +14,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const css = read('../src/mobile.css');
+const setupCss = read('../src/ui/setupm.css');
+const authCss = read('../src/ui/authm.css');
 
 let vite;
 let picker;
@@ -54,4 +58,16 @@ test('phone emoji grids have a fixed 7-column row at every width', () => {
   const btn = css.match(/\.emoji-btn \{([^}]*)\}/)[1];
   assert.match(btn, /min-height: 44px/, 'tap height stays 44');
   assert.match(btn, /min-width: 0/, 'a 44px minimum width would overflow 7 columns on a 320 phone');
+});
+
+test('onboarding steps start at the top: the step indicator does not stretch', () => {
+  const setup = read('../src/ui/Setup.jsx');
+  // 단계 표시는 화면(main.m-setup)의 바로 아래 칸이고, 로그인 화면의 .step 은 늘어나는 칸(flex: 1)이에요.
+  assert.match(setup, /const bars = \(\s*<div className="step">/);
+  assert.match(setup, /\{bars\}/);
+  assert.match(authCss, /\.m-auth \.step \{[^}]*flex: 1/);
+  assert.match(setupCss, /\.m-setup > \.step \{[^}]*flex: none/, 'the step indicator keeps its own height');
+  // 남는 자리는 단추 위의 .grow 하나만 가져가요(가운데 정렬 없음).
+  assert.equal((setup.match(/<div className="grow" \/>/g) || []).length, 2, 'one spacer per screen (welcome, steps)');
+  assert.doesNotMatch(setupCss, /\.m-setup[^{]*\{[^}]*justify-content: (center|space-between|space-around)/);
 });
