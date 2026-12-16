@@ -68,8 +68,10 @@ export function i18nPacks({ keepMobile = null } = {}) {
  * Build only: <link rel="stylesheet"> for their CSS and <link rel="modulepreload"> for dynamic chunks whose source ends with one of `suffixes` (and their static imports).
  * main.jsx loads the viewer's dictionary first and then imports boot.jsx; the preload lets the browser fetch and compile
  * the app chunk meanwhile, without running it before the dictionary is in.
+ * `fonts` (a RegExp on asset file names) adds <link rel="preload" as="font"> first in <head>, so the screen font starts loading
+ * before the CSS that names it is parsed (theme/fonts.css uses font-display: swap; main.jsx waits for it briefly).
  */
-export const preloadDynamic = (suffixes, { cssFirst = false } = {}) => ({
+export const preloadDynamic = (suffixes, { cssFirst = false, fonts = null } = {}) => ({
   name: 'ohabout-preload-dynamic',
   apply: 'build',
   transformIndexHtml: {
@@ -89,6 +91,10 @@ export const preloadDynamic = (suffixes, { cssFirst = false } = {}) => ({
       const at = cssFirst ? html.indexOf('<link rel="stylesheet"') : -1;
       if (links && at >= 0) html = `${html.slice(0, at)}${links}\n    ${html.slice(at)}`;
       else tags.unshift(...css.map((f) => ({ tag: 'link', attrs: { rel: 'stylesheet', crossorigin: true, href: `./${f}` }, injectTo: 'head' })));
+      if (fonts) {
+        const assets = Object.values(ctx.bundle || {}).filter((a) => a.type === 'asset' && fonts.test(a.fileName) && !html.includes(`/${a.fileName}"`));
+        tags.unshift(...assets.map((a) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true, href: `./${a.fileName}` }, injectTo: 'head-prepend' })));
+      }
       return { html, tags };
     },
   },

@@ -27,6 +27,7 @@ import { installTitleDoubleClick } from './lib/titleDrag.js';
 import { applyHtmlLang, pickLocale } from './lib/i18n.jsx';
 import { loadLocale, setLocale as setCoreLocale } from '../core/i18n/index.mjs';
 import { DEFAULT_LOCALE } from '../core/i18n/locale.mjs';
+import { fontReady } from './lib/fontReady.js';
 import { THEME_ACCENTS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
 import { watchGlassRebuild } from './lib/glassRebuild.js';
@@ -82,7 +83,8 @@ installTitleDoubleClick();
 window.room.getLocale().catch(() => DEFAULT_LOCALE).then(async (initial) => {
   let locale = pickLocale(initial);
   // 사전을 못 받으면(드묾) 기준 언어로 한 번 더 받아 봐요.
-  await loadLocale(locale).catch(() => { locale = DEFAULT_LOCALE; return loadLocale(locale); }).catch(() => {});
+  // 사전과 화면 글꼴을 같이 기다려요(글꼴은 최대 0.5초, lib/fontReady.js).
+  await Promise.all([loadLocale(locale).catch(() => { locale = DEFAULT_LOCALE; return loadLocale(locale); }).catch(() => {}), fontReady()]);
   setCoreLocale(locale);
   applyHtmlLang(locale); // 첫 그리기 전에 <html lang> 도 맞춤(index.html 은 인라인 스크립트를 두지 않아요: CSP)
   const { start } = await import('./boot.jsx');

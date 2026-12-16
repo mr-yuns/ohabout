@@ -21,6 +21,7 @@ import { Capacitor } from '@capacitor/core';
 import { applyLocale, lastLocale } from './ui/locale.js';
 import { loadLocale } from '@core/i18n/index.mjs';
 import { DEFAULT_LOCALE } from '@core/i18n/locale.mjs';
+import { fontReady } from '@app/lib/fontReady.js';
 
 // ohabout은 운영 서버 하나(DEFAULT_SERVER)만 씁니다. 통신은 그 서버로만 묶습니다.
 applyServerCsp(document, DEFAULT_SERVER);
@@ -31,9 +32,11 @@ applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음�
 // 사전은 앱 묶음 안의 작은 파일이라 바로 와요. 못 받으면(드묾) 기준 언어 en 으로 그려요.
 const firstLocale = lastLocale(deviceLocaleInput);
 const packsReady = loadLocale(firstLocale).then(() => firstLocale, () => loadLocale(DEFAULT_LOCALE).then(() => DEFAULT_LOCALE, () => firstLocale));
+const fontWait = fontReady(); // 화면 글꼴도 같이(최대 0.5초, @app/lib/fontReady.js)
 // 움직임 설정을 읽는 동안 사전도 같이 받아요.
 await followMotionPreference();
 applyLocale(await packsReady);
+await fontWait;
 // 화면 확대(두 손가락)는 막지 않아요: PDF·표·코드를 키워 볼 수 있게. 이미지 보기(ui/ImageViewer.jsx)가 열린 동안만
 // 화면 확대를 막고(viewport·iOS 확대 몸짓) 그림만 손가락 움직임(pointer)으로 키워요.
 // 다만 iOS 는 작은 글자 입력칸에 포커스가 가면 화면을 확대하고 그대로 둬서, 글 입력칸을 누르는 동안만 확대를 묶어요(ui/focusZoom.js).
