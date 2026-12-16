@@ -33,3 +33,11 @@ test('판정 요청은 어디서나 깃발 + "판정 요청"(방 카드와 같�
 test('알림 화면: "처리할 일이 없어요" 상자는 아래 관리 카드와 카드 사이 간격(16)으로 떨어짐', () => {
   assert.match(rule(read('../src/ui/activity.css'), '.activity-none'), /^ margin: 0 calc\(var\(--gut\) \+ var\(--right\)\) 16px calc\(var\(--gut\) \+ var\(--left\)\);/);
 });
+
+test('채널 정보의 나가기·삭제 확인은 방 메뉴·목록 줄과 같은 모양(질문 제목 + 설명 + 동사 단추)', () => {
+  const src = read('../src/ui/RoomDetails.jsx');
+  assert.match(src, /const leaveText = splitConfirmTitle\(exit === 'leaveDm' \? leaveDmAsk\(info\?\.title\) : leaveRoomAsk\(/);
+  assert.match(src, /<ConfirmSheet open=\{open && leaveOpen\} onClose=\{\(\) => setLeaveOpen\(false\)\} title=\{leaveText\.q\} note=\{leaveText\.sub\}\s+onConfirm=\{leave\}/);
+  assert.doesNotMatch(src, /confirm=\{t\('chat\.roomMenu\.(deleteRoom|leave)/, '단추 이름은 질문의 동사(confirmAction)로, 방 메뉴와 같게');
+  assert.match(read('../src/ui/RowActions.jsx'), /const \{ q, sub \} = splitConfirmTitle\(text\);\s+const act = confirmAction\(text\);/);
+});
