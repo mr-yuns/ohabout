@@ -1779,7 +1779,8 @@ export class Orchestrator extends EventEmitter {
   activity(roomId) {
     const a = this.running.get(roomId);
     // 대기열 이름표는 방에 알리는 한국어 원본이라 이 Mac 의 언어로 바꿔 보여요(실행부가 알린 진행은 그대로).
-    return a ? { label: shownJobLabel(a.label), progress: shownJobLabel(a.progress), ...(a.why ? { why: a.why } : {}) } : null;
+    // workspace: 내 작업 공간(나만 보는 실행)이 일하는 중. 채널 봇 칩은 이것으로 막지 않아요(작업 공간은 제 플랫폼을 따로 가짐, 2026-12-16 소유자).
+    return a ? { label: shownJobLabel(a.label), progress: shownJobLabel(a.progress), ...(a.why ? { why: a.why } : {}), ...(a.private && !a.mentionReply ? { workspace: true } : {}) } : null;
   }
 
   // ---------- 방의 내 AI 세션(방마다 실행부별 하나, aiSession.mjs)

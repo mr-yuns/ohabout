@@ -66,6 +66,7 @@ export default {
     preparing: '준비하는 중',
     switchApproval: '승인을 기다리는 요청이 있어요. 승인하거나 거절한 뒤에 바꿀 수 있어요.',
     switchWorking: '작업 공간에서 일하는 중이에요. 끝나거나 멈춘 뒤에 바꿀 수 있어요.',
+    switchBotWorking: '채널 봇이 답하는 중이에요. 끝난 뒤에 바꿀 수 있어요.',
     switchQueued: '대기 중인 요청이 있어요. 보내거나 취소한 뒤에 바꿀 수 있어요.',
     platform: '플랫폼',
     checking: '확인 중',

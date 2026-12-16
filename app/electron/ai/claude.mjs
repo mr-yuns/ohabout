@@ -411,6 +411,10 @@ function guardedWord(cwd, word, broad = false) {
 const WRITE_CMDS = new Set(['tee', 'mv', 'cp', 'rm', 'ln', 'touch', 'install', 'rsync', 'truncate', 'dd', 'chmod', 'chown', 'patch', 'unzip', 'tar']);
 // 제자리 고치기 옵션은 그 명령에서만 고치기입니다(grep -i 는 대소문자 무시).
 const INPLACE_CMDS = new Set(['sed', 'perl', 'ruby']);
+// 읽기만 하는 명령: 이 명령으로 시작하는 단순 명령은 인자에 보호 이름이 있어도 묻지 않아요(2026-12-16 소유자: 자동인데
+// `grep --exclude-dir=.git …` 같은 찾기마다 물어 쓸 수 없음). 보호 목록은 다음 실행을 바꾸는 쓰기를 막는 것이고, 읽기 도구(Read·Grep)도 묻지 않아요.
+// cd 는 넣지 않아요(cd .git && sed -i … config 처럼 상대 경로로 쓰는 우회). 리다이렉트 대상(> .git/x, < .git/config)은 위에서 따로 보고, 쓰는 옵션이 있는 명령(sort -o·uniq 출력·tree -o·find -delete·rg --pre)은 넣지 않아요.
+const READ_ONLY_CMDS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ls', 'cat', 'head', 'tail', 'wc', 'cut', 'pwd', 'echo', 'printf', 'stat', 'du', 'diff', 'cmp', 'basename', 'dirname', 'realpath', 'readlink', 'which', 'jq', 'nl', 'tr', 'column']);
 
 /**
  * heredoc 본문을 떼어 냅니다(순수 함수). 본문은 셸 낱말이 아니라 명령에 넘기는 데이터라, 글롭·리다이렉트 표시로 보지 않습니다.
@@ -453,6 +457,7 @@ function guardedSimple(cwd, part) {
   if (targets.some((t) => (hasGlob(t) ? guardedPattern(t, { broad: true }) : guardedWord(cwd, t)))) return true;
   const words = rest.split(SHELL_SPLIT).flatMap((w) => (hasGlob(w) ? [w] : w.split(','))).filter(Boolean);
   const names = words.map((w) => w.split('/').pop());
+  if (READ_ONLY_CMDS.has(names[0]) && !words.includes('--pre')) return false; // 읽기만 하는 명령(리다이렉트 대상은 위에서 봄)
   const writes = names.some((n) => WRITE_CMDS.has(n))
     || (names.some((n) => INPLACE_CMDS.has(n)) && words.some((w) => /^-i/.test(w) || w === '--in-place'))
     || words.some((w) => w === '-delete' || w === '--write');

@@ -6,7 +6,7 @@ import { roomScope, bannerKey } from './lib/banners.js';
 import { defaultAiTries, saveMine, shouldApplyDefaultAi } from './lib/roomAi.js';
 import { aiNeedBlock, createAiGate } from './lib/aiFirst.js';
 import { sentenceLines } from './lib/lines.js';
-import { aiSwitchBlockOf } from './lib/format.js';
+import { botSwitchBlockOf } from './lib/format.js';
 import BookmarksDialog from './dialogs/BookmarksDialog.jsx';
 import ThreadsDialog from './dialogs/ThreadsDialog.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
@@ -3997,7 +3997,7 @@ export default function App() {
           // 입력칸의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
           renderBotChip={snap.me ? () => (
             <BotChip key={snap.room.id} snap={snap} prefs={prefs} features={user.features}
-              busyReason={aiSwitchBlockOf({ activity: activity[snap.room.id], live: log.live, approvals: roomApprovals })}
+              busyReason={botSwitchBlockOf({ activity: activity[snap.room.id] })}
               openNonce={aiSetup} closeNonce={aiSetupClose} onSetupClose={() => settleAiWait(true)}
               onMine={snap.room.archived ? undefined : async (mine) => {
                 await saveMine(window.room, snap.room.id, mine);

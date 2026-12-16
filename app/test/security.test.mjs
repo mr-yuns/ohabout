@@ -1349,7 +1349,7 @@ test('보호를 낮추는 설정만 확인 창을 거침: 내 설정도 쓰기 �
   assert.equal(turnsOnQuestionContext('POST', '/api/rooms/12', { questionContext: true }), false);
   assert.equal(turnsOnQuestionContext('PATCH', '/api/rooms/12', { questionContext: 'true' }), false);
   // 확인 문구는 실제로 어디로 가는지(질문받은 사람의 봇이 쓰는 플랫폼)를 알립니다. 특정 회사만 적지 않아요(모든 플랫폼 대상, 2026-12-16).
-  assert.match(questionContextNotice(), /질문받은 사람의 봇이 쓰는 플랫폼/);
+  assert.match(questionContextNotice(), /질문받은 사람의 봇 플랫폼/);
   assert.doesNotMatch(questionContextNotice(), /Anthropic|OpenAI/);
   assert.equal(loweredSecurity(now, cleanPrefs({ reviewBeforeShare: false })).length, 1);
   assert.equal(loweredSecurity(now, cleanPrefs({ limits: { perAskerPerHour: 200, totalPerHour: 1000, concurrent: 4 } })).length, 3);
@@ -1489,12 +1489,12 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
     const nested = join(dir, '.claude', 'worktrees', 'w1');
     mkdirSync(join(nested, 'src'), { recursive: true });
     assert.deepEqual([guardedWrite(nested, 'Write', { file_path: join(nested, 'src', 'a.js') }), guardedWrite(nested, 'Write', { file_path: 'CLAUDE.md' })], [false, true]);
-    // 명령: 보호하는 경로가 낱말로 나오면 물음(읽기·쓰기를 글만으로 가릴 수 없음)
-    for (const c of ['echo x > .git/hooks/pre-commit', 'sed -i s/a/b/ .claude/settings.json', 'cp a CLAUDE.md', 'tee AGENTS.md', "printf x >'.mcp.json'", 'git --git-dir=.git config core.hooksPath x', 'mv x ~/.codex/config.toml', 'cat .github/workflows/ci.yml', 'rm -rf .husky']) assert.equal(g('Bash', { command: c }), true, c);
-    for (const c of ['git status', 'grep -rn foo src', 'sed -n 1,10p src/a.js', 'ls -la', 'cat .gitignore', 'npm test', 'echo claude', 'cd . && ls']) assert.equal(g('Bash', { command: c }), false, c);
+    // 명령: 보호하는 경로가 낱말로 나오면 물음. 다만 읽기만 하는 명령(cat·grep·ls 등, READ_ONLY_CMDS)은 인자로는 묻지 않음(2026-12-16, 리다이렉트 대상은 그대로 봄)
+    for (const c of ['echo x > .git/hooks/pre-commit', 'sed -i s/a/b/ .claude/settings.json', 'cp a CLAUDE.md', 'tee AGENTS.md', "printf x >'.mcp.json'", 'git --git-dir=.git config core.hooksPath x', 'mv x ~/.codex/config.toml', 'python3 x.py .github/workflows/ci.yml', 'rm -rf .husky']) assert.equal(g('Bash', { command: c }), true, c);
+    for (const c of ['git status', 'grep -rn foo src', 'sed -n 1,10p src/a.js', 'ls -la', 'cat .gitignore', 'npm test', 'echo claude', 'cd . && ls', 'cat .github/workflows/ci.yml']) assert.equal(g('Bash', { command: c }), false, c);
     assert.equal(g('Bash', { command: ['rm', '.git'] }), true);
     // 우회 입력: 따옴표·\ 로 쪼갠 이름, 글롭(? [ ] { }), git 설정·훅·원격을 바꾸는 명령(.git 경로를 쓰지 않아도)
-    for (const c of ["echo a > .gi''t/hooks/pre-commit", 'echo a > .gi"t"/hooks/x', 'echo a > .gi?/hooks/pre-commit', 'echo a > .g\\it/hooks/pre-commit', 'cp x {.claude,}/settings.local.json', "echo '{}' > CLAUDE.m[d]", 'echo x > .c*/settings.json', 'cat .github/work*/ci.yml',
+    for (const c of ["echo a > .gi''t/hooks/pre-commit", 'echo a > .gi"t"/hooks/x', 'echo a > .gi?/hooks/pre-commit', 'echo a > .g\\it/hooks/pre-commit', 'cp x {.claude,}/settings.local.json', "echo '{}' > CLAUDE.m[d]", 'echo x > .c*/settings.json', 'cp x .github/work*/ci.yml',
       'git config core.hooksPath /tmp/h', "git config alias.st '!sh -c id'", 'git -c core.fsmonitor=x status', 'git -C sub config user.name x', 'git --git-dir=x remote add o y', 'git submodule add u', 'git update-index --chmod=+x a', 'git hook run pre-commit', "x=1; git config --global core.pager 'sh'"]) assert.equal(g('Bash', { command: c }), true, c);
     for (const c of ['git status', 'git log --oneline', 'git diff', 'git commit -m "고침"', 'ls src/*.js', 'cat src/a?.js', 'npx prettier --write .', 'echo a,b', 'rm -f out/{a,b}.txt']) assert.equal(g('Bash', { command: c }), false, c);
     // git 실행 파일 경로·$(which git)·clone/init 의 설정·템플릿도 늘 물음
@@ -1502,11 +1502,11 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
     for (const c of ['git clone https://x/y.git d', 'git init d', '/usr/bin/git status']) assert.equal(g('Bash', { command: c }), false, c);
     // 넓은 글롭(*, *.md)은 읽기만 하면 묻지 않고, 고치는 명령과 함께면 물음. 보호 이름을 겨냥한 글롭은 늘 물음
     for (const c of ['ls *.md', 'grep -rn foo *', "find . -name '*.ts' -exec wc -l {} ;", 'wc -l *.json']) assert.equal(g('Bash', { command: c }), false, c);
-    for (const c of ["sed -i 's/a/b/' *.md", 'rm -rf * ', 'cp x *.md', 'echo x > *.md', 'cat AGENT[S].md']) assert.equal(g('Bash', { command: c }), true, c);
+    for (const c of ["sed -i 's/a/b/' *.md", 'rm -rf * ', 'cp x *.md', 'echo x > *.md', 'cp x AGENT[S].md']) assert.equal(g('Bash', { command: c }), true, c);
     // 설계 한계(글로 막을 수 없음, docs/features.md): 셸이 실행할 때 만들어지는 이름
     for (const c of ['d=.gi; echo a > ${d}t/hooks/pre-commit', "echo a > $'\\x2egit'/hooks/x", "python3 -c \"open('.cla'+'ude/settings.json','w')\""]) assert.equal(g('Bash', { command: c }), false, c);
     // 작업 폴더 안 절대 경로는 폴더 기준으로(작업 폴더가 .claude 아래여도 cd 마다 묻지 않음)
-    assert.deepEqual([guardedWrite(nested, 'Bash', { command: `cd ${join(nested, 'src')} && ls` }), guardedWrite(nested, 'Bash', { command: `cat ${join(nested, 'CLAUDE.md')}` })], [false, true]);
+    assert.deepEqual([guardedWrite(nested, 'Bash', { command: `cd ${join(nested, 'src')} && ls` }), guardedWrite(nested, 'Bash', { command: `cp x ${join(nested, 'CLAUDE.md')}` }), guardedWrite(nested, 'Bash', { command: `cat ${join(nested, 'CLAUDE.md')}` })], [false, true, false]);
     // command 글이 있는 다른 셸 도구도 같은 판정, MCP 도구는 경로처럼 보이는 입력 값으로
     assert.equal(g('Monitor', { command: 'echo a > .claude/settings.local.json', description: 'x' }), true);
     assert.equal(g('Monitor', { command: 'tail -f build.log' }), false);
@@ -1552,8 +1552,13 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
       'ls *.md; echo done > out.txt',
       'grep -rn foo * | head -20 > /tmp/grep.txt',
       'cd src && ls -la && npm test 2>&1 | tail -5',
+      // 읽기만 하는 명령은 인자에 보호 이름이 있어도 묻지 않음(2026-12-16 소유자 보고: 자동인데 찾기마다 물음)
+      'cd /tmp/x; grep -rnI -E "v?1\\.3" --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=test src 2>/dev/null | grep -v "\\.svg" | cut -c1-220 | head -40',
+      'rg -n foo --glob "!.git" .', 'ls -la .claude', 'cat CLAUDE.md | head -20', 'diff AGENTS.md CLAUDE.md', 'wc -l .github/workflows/ci.yml',
     ];
     for (const c of notAsked) assert.equal(g('Bash', { command: c }), false, c);
+    // 읽기 명령이라도 보호 이름으로 쓰거나(리다이렉트), 쓰는 옵션이 있는 명령은 그대로 물어요
+    for (const c of ['grep foo src > .git/hooks/pre-commit', 'cat a >> CLAUDE.md', 'echo x | tee .claude/settings.json', 'sort -o .git/config a', 'rg --pre ./x foo .claude', 'cd .git && sed -i s/a/b/ config']) assert.equal(g('Bash', { command: c }), true, c);
     const asks = [
       "cat > x.py <<'EOF'\nopen('.claude/settings.json', 'w').write('{}')\nEOF", // 본문에 보호 이름이 글자로 드러남
       "python3 - <<EOF\nimport os\nos.system('git config core.hooksPath /tmp/h')\nEOF", // 본문의 git 설정 바꾸기
