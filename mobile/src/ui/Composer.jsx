@@ -11,7 +11,7 @@ import EmojiPicker from '@app/components/EmojiPicker.jsx';
 import { fileSize } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { tSlots } from '@app/lib/tSlots.jsx';
-import { Avatar, Icon, Sheet, SheetAction, Spinner, errorText, composerMax, haptic, pasteWillCut, useAutoGrow } from './parts.jsx';
+import { Avatar, Icon, Sheet, SheetAction, Spinner, errorText, EMOJI_COLUMNS, composerMax, haptic, pasteWillCut, useAutoGrow } from './parts.jsx';
 import { nativeImagePaste, onImagePaste, readClipboardImage, setPasteTarget } from '../bridge/imageClipboard.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import { viewKind } from './FileViewer.jsx';
@@ -450,7 +450,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
       <GamePickerSheet open={gameMenu === 'pick'} room={room} roomId={roomId} dm={dm} onClose={() => setGameMenu(null)} onPick={(type) => setGameMenu(type)} />
       <GameSetupSheet open={!!gameMenu && gameMenu !== 'pick'} room={room} roomId={roomId} type={gameMenu && gameMenu !== 'pick' ? gameMenu : null} members={members} me={me} dm={dm} toast={toast} onClose={() => setGameMenu(null)} />
       <Sheet open={emojiMenu} onClose={() => setEmojiMenu(false)} title={t('mobile.room.addEmoji')}>
-        {emojiMenu && <EmojiPicker onPick={insertEmoji} />}
+        {emojiMenu && <EmojiPicker quickCount={EMOJI_COLUMNS} onPick={insertEmoji} />}
       </Sheet>
       <Sheet open={askMenu} onClose={() => setAskMenu(false)} title={t('mobile.composer.askWho')}>
         <ul className="rows sheet-people">

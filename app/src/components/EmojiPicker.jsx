@@ -61,7 +61,8 @@ function rememberEmoji(emoji) {
   try { localStorage.setItem(EMOJI_RECENT_KEY, JSON.stringify([emoji, ...readRecentEmoji().filter((e) => e !== emoji)].slice(0, 12))); } catch {}
 }
 
-export default function EmojiPicker({ onPick, selected = new Set(), menu = false }) {
+// quickCount: 자주 사용 줄에 보일 개수(기본은 모두). 폰은 판의 한 줄 칸 수만큼만 넘겨 한 개가 다음 줄로 혼자 넘어가지 않게 해요.
+export default function EmojiPicker({ onPick, selected = new Set(), menu = false, quickCount = QUICK_EMOJI.length }) {
   const { t, locale } = useT();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('Smileys & Emotion');
@@ -83,7 +84,7 @@ export default function EmojiPicker({ onPick, selected = new Set(), menu = false
     {(isEmoji(pickInput) || catalog?.some((row) => row.emoji === pickInput)) && <button type="button" className="emoji-use-input" onClick={() => { rememberEmoji(pickInput); onPick(pickInput); }}>{t('chat.emoji.use', { emoji: pickInput })}</button>}
     {!query && recent.length > 0 && <div className="emoji-group"><div className="emoji-group-title">{t('chat.emoji.recent')}</div><div className="emoji-row">{recent.map((emoji) => <EmojiButton key={`recent-${emoji}`} emoji={emoji} selected={selected.has(emoji)} menu={menu} onPick={onPick} />)}</div></div>}
     {!search && <>
-      <div className="emoji-group"><div className="emoji-group-title">{t('chat.emoji.frequent')}</div><div className="emoji-grid">{QUICK_EMOJI.map((emoji) => <EmojiButton key={emoji} emoji={emoji} selected={selected.has(emoji)} menu={menu} onPick={onPick} />)}</div></div>
+      <div className="emoji-group"><div className="emoji-group-title">{t('chat.emoji.frequent')}</div><div className="emoji-grid">{QUICK_EMOJI.slice(0, quickCount).map((emoji) => <EmojiButton key={emoji} emoji={emoji} selected={selected.has(emoji)} menu={menu} onPick={onPick} />)}</div></div>
       <select className="input" aria-label={t('chat.emoji.category')} value={group} onChange={(e) => { setGroup(e.target.value); setLimit(96); }}>
         <option value="">{t('chat.emoji.all')}</option>
         {Object.keys(GROUP_KO).map((value) => <option key={value} value={value}>{t(`chat.emoji.group.${GROUP_ID[value]}`)}</option>)}

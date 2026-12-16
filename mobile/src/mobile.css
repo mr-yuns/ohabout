@@ -1366,8 +1366,9 @@ ul.picked { margin: 0; list-style: none; }
 .emoji-picker { display: grid; gap: 8px; padding: 8px 12px; min-width: 0; }
 .emoji-picker .emoji-search { width: 100%; min-width: 0; }
 .emoji-group-title { color: var(--sub); font-size: var(--fs-sm); padding-block: 4px; }
-.emoji-row, .emoji-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; }
-.emoji-btn { min-width: 44px; min-height: 44px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; font-size: var(--fs-screen); cursor: pointer; }
+/* 한 줄 7칸(parts.jsx EMOJI_COLUMNS)은 폭과 관계없이 같아요: 자주 사용 7개가 375·320 폭에서도 한 줄을 꽉 채우고, 아래 판과 칸이 맞아요. 높이는 손가락 크기(44) 그대로. */
+.emoji-row, .emoji-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.emoji-btn { min-width: 0; min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; font-size: var(--fs-screen); cursor: pointer; }
 .emoji-btn.on { border-color: var(--accent); }
 
 /* 설정 › 화면 › 강조색: 색 동그라미와 이름을 한 칸에. 고른 색은 바깥 고리(맥 설정 › 화면과 같은 모양). */

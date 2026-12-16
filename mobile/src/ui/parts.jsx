@@ -37,6 +37,8 @@ export { haptic };
 export const errorText = (e, fallback) => (e?.key && tCore.has(e.key) ? tCore(e.key, e.params) : e && typeof e.message === 'string' && e.message) || fallback || tCore('mobile.message.tryLater');
 
 /** 화면 어디서나 폰 다리(room)를 꺼내 씁니다(아바타 사진 받기 등). */
+// 폰 이모지 판의 한 줄 칸 수(mobile.css .emoji-grid 의 열 수와 같은 값). 자주 사용 줄은 이만큼만 보여 한 줄을 꽉 채워요.
+export const EMOJI_COLUMNS = 7;
 export const RoomContext = createContext(null);
 export const useRoom = () => useContext(RoomContext);
 
