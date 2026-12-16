@@ -81,7 +81,7 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
    누르면 아주 살짝 눌려 들어갑니다(--dur-press). 테두리는 진한 선(--line-strong) 대신 옅은 선을 써 카드·목록 바탕에 스며들게 합니다. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: var(--h-md); padding: 0 var(--sp-3); border-radius: var(--r-ctl); flex: none;
+  height: var(--h-md); padding: 0 var(--sp-3); border-radius: var(--r-chrome); flex: none; /* 일반 단추는 알약(Mac·폰 같음, 2026-12-16 소유자) */
   background: var(--surface); border: 1px solid var(--line); color: var(--ink);
   box-shadow: var(--shadow-soft);
   font-size: var(--fs-ui); font-weight: 500; white-space: nowrap;

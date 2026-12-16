@@ -129,7 +129,7 @@ test('단추(.btn)는 작은 28·보통 32·큰 40 높이 토큰을 씀', () => 
   const t = css['styles.css'];
   assert.match(t, /\.btn\.sm \{ height: var\(--h-sm\)/);
   assert.match(t, /\.btn\.lg \{ height: var\(--h-lg\)/);
-  assert.match(t, /height: var\(--h-md\); padding: 0 var\(--sp-3\); border-radius: var\(--r-ctl\); flex: none;/);
+  assert.match(t, /height: var\(--h-md\); padding: 0 var\(--sp-3\); border-radius: var\(--r-chrome\); flex: none;/); // 알약(2026-12-16 소유자)
   assert.doesNotMatch(t, /\.modal-foot \.btn \{ height:/);
   // 로그인·처음 설정은 자체 단추를 두지 않고 공용 .btn 을 씀(MX-033)
   for (const f of ['auth.css', 'onboarding.css']) assert.doesNotMatch(css[f], /^\.(auth|ob) \.btn[^{]*\{[^}]*(height:|border-radius|font:)/m, f);

@@ -205,7 +205,7 @@ textarea { resize: none; }
    폰만 다른 것은 높이 하나: 누르는 칸 44pt(--tap) 이상, 화면 폭 큰 단추(.lg)는 50(--h-big). */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
-  min-height: var(--tap); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-ctl);
+  min-height: var(--tap); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-chrome); /* 일반 단추는 알약(Mac·폰 같음, 2026-12-16 소유자) */
   background: var(--surface); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-soft);
   font-size: var(--fs-body); font-weight: 500; line-height: var(--lh-tight);
   transition: background-color var(--dur-fast, 120ms), border-color var(--dur-fast, 120ms), color var(--dur-fast, 120ms), opacity var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms), transform var(--dur-press, 90ms) var(--ease-soft, ease);
