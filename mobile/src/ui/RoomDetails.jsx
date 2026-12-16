@@ -4,6 +4,7 @@ import { roleLabel } from '@app/lib/stages.js';
 import { isGone } from '@app/lib/locked.js';
 import { clock, dayLabel } from '@app/lib/format.js';
 import { messageText } from '@core/l10n.mjs';
+import { plainPreview } from '@core/notificationPreview.mjs';
 import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
@@ -212,7 +213,7 @@ function RoomThreadList({ messages, onOpen }) {
         return (
           <button key={m.id} type="button" className="nav-row" onClick={() => { haptic('tap'); onOpen(m.id); }}>
             <span className="nav-text">
-              <span className="nav-title">{messageText(m, t).split('\n').find((l) => l.trim()) || t('chat.threadPanel.title')}</span>
+              <span className="nav-title">{plainPreview(messageText(m, t)).split('\n').find((l) => l.trim()) || t('chat.threadPanel.title')}</span>
               <span className="nav-sub">{[m.authorName, t('chat.msg.repliesN', { n: m.thread.count }), m.thread.unread ? t('chat.msg.newReplies', { n: m.thread.unread }) : '', `${dayLabel(when)} ${clock(when)}`].filter(Boolean).join(' · ')}</span>
             </span>
             <Icon.Right size={16} />

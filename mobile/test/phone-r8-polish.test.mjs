@@ -96,3 +96,11 @@ test('내게 온 질문 단추: [직접 답하기]는 한 줄 전체, 나머지�
   assert.match(rule(css, '.ask-mine .btn-row .btn'), /white-space: nowrap;/);
   assert.match(rule(css, '.ask-mine .btn-row .btn.primary'), /flex-basis: 100%;/);
 });
+
+test('북마크·스레드 목록·답장 머리의 원문 한 줄은 **굵게**·`코드` 기호 없이(채널 목록 미리보기와 같은 정리)', async () => {
+  assert.match(read('../src/ui/Notices.jsx'), /plainPreview\(messageText\(item, t\)\)/);
+  assert.match(read('../src/ui/RoomDetails.jsx'), /plainPreview\(messageText\(m, t\)\)\.split/);
+  const { replyHead } = await import('../src/ui/replyHead.js');
+  const head = replyHead({ id: 1, authorName: '이동료', body: '**배포 파이프라인** · `release/1.0.41` 빌드가 끝났어요.' });
+  assert.equal(head.text, '배포 파이프라인 · release/1.0.41 빌드가 끝났어요.');
+});
