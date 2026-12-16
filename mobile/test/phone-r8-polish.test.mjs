@@ -133,3 +133,8 @@ test('서비스 봇 글에 답장하면 그 봇을 만든 사람의 봇을 대�
   assert.equal(replyMentionOf({ ...svc, meta: {} }, members, 1)?.bot, true); // 같은 사람의 봇 글이면 그 봇을 불러요
   assert.equal(replyMentionOf(svc, members, 1), null);
 });
+
+test('@ 고르기 목록: 좁은 폭에서도 봇 이름은 한 줄, 뒤 설명은 …로 줄어듦', () => {
+  assert.match(rule(css, '.mention-picks:not(.macro-picks) .pick-name'), /white-space: nowrap;/);
+  assert.match(rule(css, '.mention-picks:not(.macro-picks) button > small'), /text-overflow: ellipsis;/);
+});

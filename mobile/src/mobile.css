@@ -678,6 +678,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .mention-picks button.pick-off { opacity: .5; } /* 쓸 수 없는 매크로(까닭은 누르면 알림) */
 .pick-name { font-weight: 600; }
 .mention-picks small { color: var(--sub); font-size: var(--fs-sm); }
+/* 좁은 폭(320)에서 봇 줄이 "@이동료님의 / 봇"·"부를 수 / 있음"으로 꺾였어요: 이름은 통째로 두고, 뒤 설명이 줄어 …로 끝나요 */
+.mention-picks:not(.macro-picks) .pick-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-picks:not(.macro-picks) button > small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- 아래 메뉴·알림 줄·첨부 보기 */
 .sheet-back { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); animation: fade .2s ease both; }
