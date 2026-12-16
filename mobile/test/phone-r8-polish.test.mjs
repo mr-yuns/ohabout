@@ -41,3 +41,10 @@ test('채널 정보의 나가기·삭제 확인은 방 메뉴·목록 줄과 같
   assert.doesNotMatch(src, /confirm=\{t\('chat\.roomMenu\.(deleteRoom|leave)/, '단추 이름은 질문의 동사(confirmAction)로, 방 메뉴와 같게');
   assert.match(read('../src/ui/RowActions.jsx'), /const \{ q, sub \} = splitConfirmTitle\(text\);\s+const act = confirmAction\(text\);/);
 });
+
+test('진행 단계 순서 단추: 위·아래 모두 같은 화살표(아래만 꺾쇠였음)', () => {
+  const src = read('../src/ui/RoomSettings.jsx');
+  assert.match(src, /onClick=\{\(\) => move\(i, -1\)\}><Icon\.Up size=\{16\} \/><\/button>/);
+  assert.match(src, /onClick=\{\(\) => move\(i, 1\)\}><Icon\.Up size=\{16\} className="rs-arrow-down" \/><\/button>/);
+  assert.match(read('../src/ui/roomSettings.css'), /\.rs-arrow-down \{ transform: rotate\(180deg\); \}/);
+});

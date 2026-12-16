@@ -98,7 +98,7 @@ export function StageRows({ value, onChange, defaults, current, disabled = false
               </span>
               <span className="rs-stage-tools">
                 <button type="button" className="icon-btn small" disabled={disabled || i === 0} aria-label={t('mobile.roomSettings.moveUp', { n: i + 1 })} onClick={() => move(i, -1)}><Icon.Up size={16} /></button>
-                <button type="button" className="icon-btn small" disabled={disabled || last} aria-label={t('mobile.roomSettings.moveDown', { n: i + 1 })} onClick={() => move(i, 1)}><Icon.Down size={16} /></button>
+                <button type="button" className="icon-btn small" disabled={disabled || last} aria-label={t('mobile.roomSettings.moveDown', { n: i + 1 })} onClick={() => move(i, 1)}><Icon.Up size={16} className="rs-arrow-down" /></button>
                 <button type="button" className="icon-btn small" disabled={disabled || value.length <= STAGES_MIN} aria-label={t('presets.editor.removeLabel', { n: i + 1 })} onClick={() => remove(i)}><Icon.Close size={16} /></button>
               </span>
             </li>
