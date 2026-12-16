@@ -9,6 +9,8 @@ import BotConsentSettings from '../components/BotConsentSettings.jsx';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import MyStyleSettings from '../components/MyStyleSettings.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, TINT_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
+import { VIEW_MODES } from '../lib/aiKeys.js';
+import { setAiView, useAiView } from '../lib/aiView.js';
 import { cleanLanguage, LOCALES } from '../../core/i18n/locale.mjs';
 import { useT, languageChoices } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -518,6 +520,7 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
   // 머리 단추는 누른 확인에만 스피너를 보여요. 처음 확인은 줄마다 '확인하는 중' 알약이 이미 말해서 한 번만 말해요.
   const [checking, setChecking] = useState(false);
   const [agq, setAgq] = useState(''); // 에이전트 검색(이름·명령·만든 곳)
+  const aiView = useAiView(); // 끝난 작업 보기 방식(이 Mac 하나에 한 값, lib/aiView.js)
   // 탭에 돌아올 때마다 다시 읽으므로, 늦게 온 이전 확인 결과가 새 결과를 덮지 않게 마지막 요청만 받습니다.
   const loadSeq = useRef(0);
   const load = (refresh) => {
@@ -583,6 +586,11 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
           <div className="set-row default-folder-row">
             <SetTitle title={t('settings.agents.folder')} desc={t('settings.agents.folderDesc')} />
             <DefaultFolderField compact value={prefs.defaultFolder || ''} onChange={async (folder) => (await onPrefs({ defaultFolder: folder })) ? true : false} />
+          </div>
+          {/* 보기 방식: 에이전트 탭·채널 작업 공간의 끝난 작업(이 Mac 하나에 한 값, 대화의 ⌃O 와 같은 값). 폰 설정 › 에이전트 › 보기 방식과 같은 말 */}
+          <div className="set-row">
+            <SetTitle title={t('ai.view.title')} desc={t('settings.agents.viewDesc')} />
+            <Seg cols={3} aria-label={t('ai.view.title')} value={aiView} onChange={(m) => setAiView(m)} options={VIEW_MODES.map((m) => ({ value: m, label: t(`ai.view.${m}`) }))} />
           </div>
         </div>
       </div>

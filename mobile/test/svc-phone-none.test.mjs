@@ -42,9 +42,9 @@ test('화면·경로: 서비스 봇 화면·대기 목록·연결 페이지가 �
   }
   const routes = read('../src/ui/routes.jsx');
   assert.doesNotMatch(routes, /svcBots:|svcQueue:|svcBot:|'settings\.connections'|svcOn=/);
-  assert.match(routes, /'settings\.agents': \(p, c\) => <AgentConnectionsPage room=\{c\.room\} onBack=\{c\.back\} \/>/);
+  assert.match(routes, /'settings\.agents': \(p, c\) => <AgentConnectionsPage room=\{c\.room\} onBack=\{c\.back\} onConsent=\{\(\) => c\.go\('settings\.aiPermissions'\)\} \/>/);
   const me = read('../src/ui/Me.jsx');
-  assert.match(me, /\{room\?\.remote \? <NavRow icon="Link" tone="mono" title=\{t\('settings\.nav\.ai'\)\} onClick=\{\(\) => onGo\('settings\.agents'\)\} \/> : null\}/);
+  assert.match(me, /<NavRow icon="Link" tone="mono" title=\{t\('settings\.nav\.ai'\)\} onClick=\{\(\) => onGo\('settings\.agents'\)\} \/>/);
   assert.doesNotMatch(me, /svcBotConnectors/);
   const tabs = read('../src/ui/HomeAi.jsx');
   assert.doesNotMatch(tabs, /AgentSeg|SvcPane|svcOn|onSvcBot/);

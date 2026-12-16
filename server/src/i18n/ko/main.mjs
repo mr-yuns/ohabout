@@ -133,7 +133,7 @@ const main = {
     pressDirectlyMainWindow: '주 창에서 직접 눌러 주세요.',
     unknownPlatform: '알 수 없는 플랫폼이에요.',
     isntInstalledMacInstall: '{platformName}가 이 Mac에 설치되어 있지 않아요. 설치한 뒤 다시 눌러 주세요.',
-    connectFirstSettingsConnect: '{platformName}를 설정 › 에이전트 연결에서 먼저 연결해 주세요.',
+    connectFirstSettingsConnect: '{platformName}를 설정 › 에이전트에서 먼저 연결해 주세요.',
     safeRunIsntAvailable: '이 Mac에서 안전 실행을 할 수 없어요.',
     unknownRequest: '알 수 없는 요청이에요.',
     pressButtonDirectlyMain: '주 창에서 버튼을 직접 눌러 주세요.',

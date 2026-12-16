@@ -1,8 +1,12 @@
-// 설정 › 에이전트 연결(폰, 보기만): 내 Mac에서 연결한 에이전트와 그 상태. 연결하기·끊기는 Mac에서 해요.
+// 설정 › 에이전트(폰): 보기 방식(이 폰에 한 값) + 연결(보기만, 내 Mac에서 연결한 에이전트와 그 상태. 연결하기·끊기는 Mac에서 해요) + 에이전트 전송 동의(자세한 화면으로).
+// Mac 설정 › 에이전트와 같은 묶음이에요(기본값·연결·전송 동의).
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiCheckLabel } from '@app/lib/format.js';
-import { Header, Section, Spinner, usePull, useScreenFail } from './parts.jsx';
+import { Header, NavRow, Section, SlideGroup, Spinner, usePull, useScreenFail } from './parts.jsx';
+import { haptic } from './haptics.js';
+import { VIEW_MODES } from '@app/lib/aiKeys.js';
+import { setAiView, useAiView } from '@app/lib/aiView.js';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
 import { useMacs } from './AiParts.jsx';
@@ -19,7 +23,7 @@ export function agentConnRows(ais) {
   });
 }
 // pullRef: 화면을 당길 때 부를 다시 읽기(읽지 못하면 던짐, 보이던 줄은 그대로). Mac 이 꺼져 있으면 할 일이 없어 그냥 끝나요.
-export function AgentConnections({ room, pullRef = null }) {
+export function AgentConnections({ room, pullRef = null, title = '' }) {
   const { t } = useT();
   const remote = room.remote;
   const { mac, off, gen } = useMacs(remote);
@@ -50,7 +54,7 @@ export function AgentConnections({ room, pullRef = null }) {
   // 설정 공통 묶음(카드 한 장, 좌우 --gut, 화면 제목이 곧 이름이라 머리글 없음). 빈 상태·불러오는 중·실패도 카드 안 한 줄로 같은 모양이에요(점검 PX-005·PX-013).
   return (
     <>
-      <Section className="agent-conn-sec">
+      <Section className="agent-conn-sec" title={title || undefined}>
         {rows?.map((r) => (
           <div key={r.id} className="agent-conn-row" data-agent={r.id}>
             {/* 플랫폼은 어디서나 아이콘과 함께(D12) */}
@@ -68,7 +72,7 @@ export function AgentConnections({ room, pullRef = null }) {
   );
 }
 
-export function AgentConnectionsPage({ room, onBack }) {
+export function AgentConnectionsPage({ room, onBack, onConsent = null }) {
   const { t } = useT();
   const agents = useRef(null);
   // 당겨서 새로고침: 내 Mac 의 에이전트 연결을 다시 읽어요. 실패는 앱 맨 위 안내 띠로.
@@ -78,8 +82,28 @@ export function AgentConnectionsPage({ room, onBack }) {
       <Header title={t('settings.nav.ai')} onBack={onBack} />
       <div className="scroll grouped agent-conn-page" {...pull.bind}>
         {pull.indicator}
-        <AgentConnections room={room} pullRef={agents} />
+        <AiViewSection />
+        {room?.remote ? <AgentConnections room={room} pullRef={agents} title={t('settings.agents.connections')} /> : null}
+        {onConsent ? <Section><NavRow icon="Shield" tone="mono" title={t('composer.consent.heading')} onClick={onConsent} /></Section> : null}
       </div>
     </div>
+  );
+}
+
+// 보기 방식: 에이전트 탭·채널 작업 공간에서 끝난 작업을 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값(Mac 설정 › 에이전트 › 보기 방식과 같은 말)
+export function AiViewSection() {
+  const { t } = useT();
+  const aiView = useAiView();
+  return (
+    <Section className="seg-section" title={t('ai.view.title')}>
+      <div className="text-size-pick">
+        <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('ai.view.title')} style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}>
+          {VIEW_MODES.map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={aiView === m} className={aiView === m ? 'on' : ''}
+              onClick={() => { if (aiView !== m) { haptic('select'); setAiView(m); } }}><span>{t(`ai.view.${m}`)}</span></button>
+          ))}
+        </SlideGroup>
+      </div>
+    </Section>
   );
 }

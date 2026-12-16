@@ -30,8 +30,6 @@ import './settingsAccount.css';
 import './settingsFinal.css';
 import { cleanTheme } from '@core/settings.mjs';
 import { TEXT_SIZES, readTextSize, saveTextSize } from './textSize.js';
-import { VIEW_MODES } from '@app/lib/aiKeys.js';
-import { setAiView, useAiView } from '@app/lib/aiView.js';
 import { cleanLanguage } from '@core/i18n/locale.mjs';
 import { useT, languageChoices, languageName } from '@app/lib/i18n.jsx';
 import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
@@ -264,7 +262,6 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   const now = cleanTheme(theme);
   const set = (patch) => onTheme({ ...now, ...patch });
   const [textSize, setTextSize] = useState(readTextSize);
-  const aiView = useAiView(); // AI 대화(에이전트 탭·채널 작업 공간)에서 끝난 작업을 보이는 방식, 이 폰 하나에 한 값
   const saved = isHexColor(now.custom) ? now.custom : DEFAULT_CUSTOM_ACCENT;
   // 색 고르개를 끄는 동안과 16진 값을 쓰는 동안은 화면에만 미리 보여 주고, 저장은 확정할 때 한 번만 합니다(서버 설정 저장에 분당 한도가 있음).
   const [live, setLive] = useState('');
@@ -309,16 +306,6 @@ export function DisplayPage({ theme, onTheme, onBack }) {
             <span className="text-size-preview-name">{t('mobile.me.previewName')}</span>
             <span className="text-size-preview-line">{t('mobile.me.previewLine')}</span>
           </div>
-        </div>
-      </Section>
-      <Section className="seg-section" title={t('mobile.me.aiView')}>
-        <div className="text-size-pick">
-          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.aiView')} style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}>
-            {VIEW_MODES.map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={aiView === m} className={aiView === m ? 'on' : ''}
-                onClick={() => { if (aiView !== m) { haptic('select'); setAiView(m); } }}><span>{t(`ai.view.${m}`)}</span></button>
-            ))}
-          </SlideGroup>
         </div>
       </Section>
       <Section title={t('settings.accent.label')}>
@@ -432,10 +419,10 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       <Section title={t('settings.group.agents')}>
         <NavRow icon="Laptop" tone="mono" title={t('mobile.mac.title')} value={<MacRowValue remote={room?.remote} connLost={connLost} />} onClick={() => onGo('settings.mac')} />
         <NavRow icon="Bot" tone="mono" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
-        <NavRow icon="Shield" tone="mono" title={t('composer.consent.heading')} onClick={() => onGo('settings.aiPermissions')} />
-        {room?.remote ? <NavRow icon="Link" tone="mono" title={t('settings.nav.ai')} onClick={() => onGo('settings.agents')} /> : null}
         {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}
         {room?.remote || user.isAdmin ? <NavRow icon="Sparkle" tone="mono" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
+        {/* 에이전트: 보기 방식(이 폰) · 내 Mac 의 연결 · 에이전트 전송 동의를 한 화면에 묶어요(Mac 설정 › 에이전트와 같은 묶음, 2026-12-16 소유자). 보기 방식은 Mac 없이도 바꿀 수 있어 늘 보여요 */}
+        <NavRow icon="Link" tone="mono" title={t('settings.nav.ai')} onClick={() => onGo('settings.agents')} />
       </Section>
       <Section title={t('mobile.me.security')}>
         <NavRow icon="Lock" tone="mono" title={t('account.login.change')} onClick={() => onGo('settings.password')} />

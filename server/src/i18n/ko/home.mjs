@@ -82,7 +82,7 @@ export default {
     },
   },
   ai: {
-    notConnected: '{label}: 연결되어 있지 않아요. 다른 에이전트를 선택하거나 설정 › 에이전트 연결에서 연결해 주세요.',
+    notConnected: '{label}: 연결되어 있지 않아요. 다른 에이전트를 선택하거나 설정 › 에이전트에서 연결해 주세요.',
   },
   svc: {
     loopReason: '같은 곳에서 10분에 3번·하루 20번을 넘음',

@@ -399,7 +399,7 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .agent-import-skeleton .solo-skeleton-row { grid-template-columns: minmax(0, 1fr) 44px; padding: 0 10px; }
 
 /* ---------- 에이전트 목록 맨 위: 새 작업 갈라진 단추 · 에이전트 필터 칩 ---------- */
-.solo-new2 { flex: none; display: flex; height: var(--h-lg); margin: 0 8px 10px; border-radius: var(--r-ctl); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); overflow: hidden; box-shadow: var(--shadow-soft); }
+.solo-new2 { flex: none; display: flex; height: var(--h-lg); margin: 0 8px 10px; border-radius: var(--r-chrome); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); overflow: hidden; box-shadow: var(--shadow-soft); }
 .solo-new2 :is(.solo-new2-main, .solo-new2-more) { border: 0; background: transparent; color: inherit; display: flex; align-items: center; transition: background var(--dur-fast), transform var(--dur-press) var(--ease-soft); }
 .solo-new2 :is(.solo-new2-main, .solo-new2-more):hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .solo-new2 :is(.solo-new2-main, .solo-new2-more):active { transform: scale(.97); }

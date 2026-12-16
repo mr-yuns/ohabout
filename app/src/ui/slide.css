@@ -18,7 +18,7 @@
 .slide-thumb.still { transition: none; }
 
 /* Seg(분할): 카드 색 받침(--seg-on + --shadow-thumb + 1px 선). Mac Seg·폰 .seg 가 같이 써요. */
-.slide-thumb.seat { background: var(--seg-on); border-radius: var(--r-chip); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
+.slide-thumb.seat { background: var(--seg-on); border-radius: var(--r-chrome); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
 
 /* ---------- 묶음(SlideGroup) ---------- */
 .slide-group { position: relative; isolation: isolate; }

@@ -885,17 +885,20 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
   });
 });
 
-test('설정 › 화면: AI 작업 보기 방식(간단히·보통·자세히), 영어도', async () => {
+test('설정 › 에이전트: 보기 방식(간단히·보통·자세히), 영어도 · 화면 설정에는 없음(2026-12-16 소유자)', async () => {
   await screens(async (load) => {
     const me = await load('/src/ui/Me.jsx');
     const { I18nProvider } = await load('/@fs/' + fileURLToPath(new URL('../../app/src/lib/i18n.jsx', import.meta.url)));
     const core = await load('@core/i18n/index.mjs');
-    const draw = (locale) => renderToStaticMarkup(React.createElement(I18nProvider, { locale }, React.createElement(me.DisplayPage, { theme: { mode: 'system', accent: 'blue' }, onTheme: () => {}, onBack: () => {} })));
+    const conn = await load('/src/ui/AgentConnections.jsx');
+    const display = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(me.DisplayPage, { theme: { mode: 'system', accent: 'blue' }, onTheme: () => {}, onBack: () => {} })));
+    assert.doesNotMatch(display, /보기 방식|간단히/, '화면 설정에는 보기 방식이 없음');
+    const draw = (locale) => renderToStaticMarkup(React.createElement(I18nProvider, { locale }, React.createElement(conn.AiViewSection)));
     const ko = draw('ko');
-    assert.match(ko, /에이전트 작업 보기 방식[\s\S]*role="radiogroup"[\s\S]*간단히[\s\S]*보통[\s\S]*자세히/);
+    assert.match(ko, /보기 방식[\s\S]*role="radiogroup"[\s\S]*간단히[\s\S]*보통[\s\S]*자세히/);
     assert.match(ko, /aria-checked="true" class="on"><span>간단히/, '기본은 간단히');
     core.setLocale('en');
-    try { assert.match(draw('en'), /Agent work view[\s\S]*Compact[\s\S]*Normal[\s\S]*Verbose/); } finally { core.setLocale('ko'); }
+    try { assert.match(draw('en'), /View[\s\S]*Compact[\s\S]*Normal[\s\S]*Verbose/); } finally { core.setLocale('ko'); }
   });
 });
 
