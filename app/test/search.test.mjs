@@ -425,6 +425,111 @@ test('지난 글 채우기: 최근 방의 새 쪽부터 받고, 방마다 한 �
   assert.equal(index.search('방2의').length, 40);
 });
 
+// 서버가 여러 스레드의 댓글을 한 번에 주면(repliesBatch) 한 쪽의 스레드들을 한 요청으로 받아요. 스레드마다 받을 때와 색인 결과가 같아야 해요.
+function withRepliesBatch(server, index, page = 500) {
+  return async (method, path) => {
+    const m = /^\/api\/rooms\/(\d+)\/replies\?roots=([\d,]+)&after=(\d+)&limit=(\d+)$/.exec(path);
+    if (!m) return server.request(method, path);
+    server.log.push(path);
+    const room = server.state.rooms.find((r) => r.id === Number(m[1]));
+    const roots = m[2].split(',').map(Number).filter((id) => room.messages.some((x) => x.id === id && !x.threadId));
+    const all = room.messages.filter((x) => roots.includes(x.threadId) && x.id > Number(m[3])).sort((a, b) => a.id - b.id);
+    const replies = all.slice(0, Math.min(page, Number(m[4])));
+    index.put(replies);
+    return { roots, replies, hasNewer: all.length > replies.length };
+  };
+}
+
+test('지난 글 채우기: 여러 스레드를 한 번에 받아도 스레드마다 받은 것과 색인이 같고 요청이 줄어듦', async () => {
+  const build = () => {
+    const room = roomOf(1, 300);
+    // 쪽마다 댓글 달린 원글 여럿(그중 하나는 못 푼 댓글, 하나는 댓글이 많아 여러 쪽)
+    for (const [root, n] of [[1005, 3], [1010, 2], [1150, 4], [1200, 1], [1290, 7], [1299, 2]]) {
+      for (let i = 0; i < n; i++) room.messages.push({ ...msg(5000 + root * 10 + i, `원글 ${root}의 댓글 ${i}`), roomId: 1, threadId: root });
+    }
+    room.messages.push({ ...msg(99999, '', { locked: 'failed' }), roomId: 1, threadId: 1150 });
+    return room;
+  };
+  const run = async (batch, page = 4) => {
+    const index = new SearchIndex({ dir: tmp(), safeStorage: fakeSafeStorage() });
+    await index.open('http://a', 7);
+    const server = fakeServer(index, [build()]);
+    const request = batch ? withRepliesBatch(server, index, page) : server.request;
+    const fill = new SearchFill({ index, request, gapMs: 0, batchReplies: () => batch });
+    await fill.start();
+    const out = {
+      ids: index.entries(1).map((m) => m.id).sort((a, b) => a - b),
+      seen: [1005, 1010, 1150, 1200, 1290, 1299].map((id) => index.threadSeen(1, id)),
+      requests: [...server.log],
+    };
+    // 다시 연결: 지운 댓글과 새 댓글을 맞춤
+    const room = server.state.rooms[0];
+    room.messages = room.messages.filter((x) => x.id !== 5000 + 1290 * 10 + 6); // 마지막 댓글을 지우면 그 스레드의 마지막 번호가 바뀌어 다시 받음
+    room.messages.push({ ...msg(5000 + 1299 * 10 + 5, '나중에 단 댓글'), roomId: 1, threadId: 1299 });
+    server.log.length = 0;
+    await fill.start('connected');
+    out.after = index.entries(1).map((m) => m.id).sort((a, b) => a - b);
+    out.afterSeen = [1290, 1299].map((id) => index.threadSeen(1, id));
+    out.again = [...server.log];
+    fill.stop();
+    index.close();
+    return out;
+  };
+  const one = await run(false);
+  const many = await run(true);
+  assert.deepEqual(many.ids, one.ids);
+  assert.deepEqual(many.seen, one.seen);
+  assert.equal(one.seen[2], 0, '못 푼 댓글이 있는 스레드는 다 받은 것으로 적지 않음');
+  assert.deepEqual(many.after, one.after);
+  assert.deepEqual(many.afterSeen, one.afterSeen);
+  assert.ok(!many.after.includes(5000 + 1290 * 10 + 6) && many.after.includes(5000 + 1299 * 10 + 5));
+  // 스레드마다: 스레드 6개 → 6요청. 한 번에: 쪽마다 한 요청(4개씩 나눠 받음)
+  assert.equal(one.requests.filter((p) => p.includes('/threads/')).length, 6);
+  assert.equal(many.requests.filter((p) => p.includes('/threads/')).length, 0);
+  // 4개씩 나눠 받아도(쪽 넘기기) 같은 결과. 실제 크기(500개)로는 쪽마다 한 요청
+  assert.ok(many.requests.some((p) => /after=[1-9]/.test(p)), '쪽 넘기기가 있어야 함');
+  const whole = await run(true, 500);
+  assert.deepEqual([whole.ids, whole.seen, whole.after, whole.afterSeen], [one.ids, one.seen, one.after, one.afterSeen]);
+  assert.equal(whole.requests.filter((p) => p.includes('/replies?')).length, 3, whole.requests.join('\n'));
+  assert.ok(whole.requests.length < one.requests.length);
+});
+
+test('지난 글 채우기: (다시) 연결된 뒤 첫 요청 전에 정한 만큼 흩뜨려 쉼', async () => {
+  const index = new SearchIndex({ dir: tmp(), safeStorage: fakeSafeStorage() });
+  await index.open('http://a', 7);
+  const server = fakeServer(index, [roomOf(1, 3)]);
+  const fill = new SearchFill({ index, request: server.request, gapMs: 0, startJitterMs: 200, random: () => 0.5 });
+  const t0 = Date.now();
+  await fill.start('connected');
+  assert.ok(Date.now() - t0 >= 95, `${Date.now() - t0}ms`);
+  const t1 = Date.now();
+  await fill.start('rooms'); // 연결이 아닌 이유로 다시 돌 때는 쉬지 않음
+  assert.ok(Date.now() - t1 < 95);
+  fill.stop();
+  index.close();
+});
+
+test('지난 글 채우기: 여러 스레드를 한 번에 받는 서버에는 요청 사이를 batchGapMs 만큼 쉼(아니면 gapMs)', async () => {
+  const timed = async (batch) => {
+    const index = new SearchIndex({ dir: tmp(), safeStorage: fakeSafeStorage() });
+    await index.open('http://a', 7);
+    const server = fakeServer(index, [roomOf(1, 3)]);
+    let n = 0;
+    const request = (m, p) => { n += 1; return server.request(m, p); };
+    const fill = new SearchFill({ index, request, gapMs: 0, batchGapMs: 30, batchReplies: () => batch });
+    const t0 = Date.now();
+    await fill.start('rooms');
+    const ms = Date.now() - t0;
+    fill.stop();
+    index.close();
+    return { ms, n };
+  };
+  const plain = await timed(false);
+  const batched = await timed(true);
+  assert.ok(batched.ms >= 30 * batched.n * 0.9, JSON.stringify(batched));
+  assert.ok(plain.ms < 30 * plain.n * 0.5, JSON.stringify(plain));
+});
+
 test('백업 복원 뒤 검색: 없어진 원글·답글을 지우고 재조회 중 도착한 글은 유지', async () => {
   const index = new SearchIndex({ dir: tmp(), safeStorage: fakeSafeStorage() });
   await index.open('http://a', 7);

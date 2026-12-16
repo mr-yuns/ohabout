@@ -730,6 +730,11 @@ export function openDb(path) {
   db.exec("CREATE INDEX IF NOT EXISTS messages_drafts_by_author ON messages(parent_id, author_id) WHERE kind = 'ai_draft' AND deleted = 0");
   db.exec(`CREATE INDEX IF NOT EXISTS messages_replies_to_by_author ON messages(json_extract(meta, '$.replyTo'), author_id)
     WHERE kind = 'chat' AND deleted = 0 AND json_extract(meta, '$.replyTo') IS NOT NULL`);
+  // 방의 첨부·판정 기록, 사람의 열쇠 요청, 회사(메일 도메인)의 사람 찾기가 표 전체를 훑지 않게 합니다(이미 있으면 그대로).
+  db.exec('CREATE INDEX IF NOT EXISTS artifacts_room ON artifacts(room_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS decisions_room ON decisions(room_id, id)');
+  db.exec('CREATE INDEX IF NOT EXISTS key_requests_user ON key_requests(user_id)');
+  db.exec("CREATE INDEX IF NOT EXISTS users_domain ON users(substr(email, instr(email, '@') + 1))");
   // done_at: 요청을 끝냄(done)으로 바꾼 때(끝낸 지 오래된 요청의 첨부를 지우는 데 씀). 끝내기 전이면 빈 값입니다.
   // GitLab 이슈 등록 상태: issue_state 는 'pending'(아직 안 올림)·'created'·'failed'·'closed'(GitLab 에서 닫힘), issue_tries 는 시도한 횟수,
   // issue_at 은 마지막으로 시도한 때, submitted_at 은 앱이 "다 보냈다"고 알린 때입니다.
