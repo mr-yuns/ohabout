@@ -9,6 +9,7 @@ import { isSensitivePath, isSensitivePattern } from './sensitive.mjs';
 import { guardedPath } from './workGuard.mjs';
 import { RISKY } from './acpKo.mjs';
 import { koT } from '../../core/i18n/index.mjs'; // 원본 설정 이름은 언어와 상관없이 같게(보이는 이름은 acpKo 가 id 로 찾음)
+import { fullModelName } from './modelCatalog.mjs';
 
 const SETTINGS_MAX = 12; // 한 에이전트에서 받는 설정 수
 const OPTIONS_MAX = 200; // 설정 하나의 고를 것 수
@@ -81,7 +82,7 @@ export function acpSettings({ configOptions, modes, models } = {}) {
 /** 화면에 넘길 모델 목록(aiOptions 의 models 모양: { id, name, description?, isDefault }) */
 export function acpModels(settings) {
   const s = (settings || []).find(isModelSetting);
-  return s ? s.options.map((o) => ({ id: o.value, name: o.name, ...(o.description ? { description: o.description } : {}), isDefault: o.value === s.current })) : [];
+  return s ? s.options.map((o) => ({ id: o.value, name: fullModelName(o.name, o.description) || o.value, ...(o.description ? { description: o.description } : {}), isDefault: o.value === s.current })) : [];
 }
 
 /**
