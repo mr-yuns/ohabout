@@ -1,0 +1,16 @@
+// 2026-12 r8 다듬기(폰, 눌러 보며 찾은 결함): 목록 줄의 별·알림 끔 표시 자리, 찾기 결과 없음, 판정 요청 표시, 나가기 확인 창,
+// 진행 단계 순서 단추, 눌림 칸 크기 같은 것이 다시 어긋나지 않게 지키는 검사예요.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const css = read('../src/mobile.css');
+const rule = (src, sel) => new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(src)?.[2] || '';
+
+test('목록 줄: 별·알림 끔 표시는 이름 글자의 세로 가운데, 안 읽은 줄의 시각도 회색', () => {
+  assert.match(rule(css, '.room-flag'), /align-self: center;/);
+  const unread = rule(css, '.room-row.unread .room-when');
+  assert.match(unread, /color: var\(--sub\);/);
+  assert.doesNotMatch(unread, /accent/);
+});

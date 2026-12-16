@@ -334,10 +334,10 @@ textarea { resize: none; }
 .room-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .room-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-lg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
 .room-row.unread .room-name { font-weight: 600; }
-.room-flag { flex: none; color: var(--muted); }
+.room-flag { flex: none; align-self: center; color: var(--muted); } /* 줄이 위 맞춤(.room-line flex-start)이어도 별·알림 끔 표시는 이름 글자의 세로 가운데 */
 .room-flag.star { color: var(--warn); }
 .room-when { margin-left: auto; padding-left: 8px; flex: none; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.room-row.unread .room-when { color: var(--accent-ink); font-weight: 600; }
+.room-row.unread .room-when { color: var(--sub); } /* 안 읽은 줄도 시각은 회색(홈·채널·DM 목록과 같은 모양, 새 글 표시는 오른쪽 점·배지 하나) */
 .room-preview { flex: 1; min-width: 0; color: var(--sub); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-row.unread .room-preview { color: var(--ink-2); }
 .inline-error { display: flex; align-items: center; gap: 8px; margin: .5rem var(--gut); color: var(--danger-ink); font-size: var(--fs-md); flex-wrap: wrap; }
