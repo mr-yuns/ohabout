@@ -43,6 +43,9 @@ test('책상을 가린 동안 채팅 탭 단축키(⌘W·⌘1~9·분할)는 보�
 test('홈을 저절로 떠날 때(방·작업이 열림)는 접어 둔 목록을 펼치지 않아요. 막대 단추는 그대로 펼쳐요', () => {
   assert.match(app, /function showList\(next, expand = true\) \{[\s\S]{0,400}?if \(sideHidden && expand && next !== 'home'\) toggleSidebar\(\);/);
   assert.match(app, /boardLeave\.current = \(next\) => \{ if \(coversDesks\(list\)\) showList\(next, false\); \};/);
+  // 왼쪽 막대 탭은 접어 둔 둘째 칸을 펼치지 않고 옮겨요(열림·닫힘 기억, 2026-12-16 소유자)
+  assert.match(app, /const railList = \(next\) => showList\(next, false\);/);
+  assert.match(app, /<Rail [\s\S]{0,600}?onList=\{railList\}/);
   // 막대 단추·⌘\ 는 기본값(펼침)
   assert.match(app, /const showAgentList = \(\) => showList\('agent'\);/);
 });

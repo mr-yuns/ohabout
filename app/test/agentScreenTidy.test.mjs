@@ -20,6 +20,8 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 �
   assert.match(desk, /onClick=\{onConnect\}><Icon\.Plug size=\{14\} \/>에이전트 연결<\/button>/);
   // 빈 칸(한 칸)은 설명 대신 새 작업 입력칸 모양 단추(⌘⇧N 과 같은 newChat), 탭 줄 단추는 칸 나누기와 ⋯(닫은 탭 다시 열기 ⌘⇧T 등)
   assert.match(desk, /<button type="button" className="desk-start" aria-keyshortcuts="Meta\+Shift\+N" onClick=\{\(e\) => onNewChat\(e\.currentTarget\)\}>/);
+  // 입력칸 모양 단추에는 단축키 글자(⌘⇧N)를 그리지 않아요: 입력칸에 글자처럼 보여 어색했음(소유자 2026-12-16). 단축키는 aria-keyshortcuts 로만.
+  assert.doesNotMatch(desk, /<Kbd keys="⌘⇧N" \/>/);
   assert.match(home, /onNewChat=\{\(el\) => newChat\(el\)\}/);
   assert.doesNotMatch(desk, /emptyPoint/);
   assert.match(desk, /<MenuItem icon=\{<Icon\.Undo size=\{16\} \/>\} hint="⌘⇧T" disabled=\{!desk\.canReopen\} onClick=\{\(\) => \{ setMoreMenu\(null\); desk\.reopenClosed\(\); \}\}>닫은 탭 다시 열기<\/MenuItem>/);

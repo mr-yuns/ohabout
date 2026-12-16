@@ -622,7 +622,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {/* 백그라운드 작업판과 한도 기다림(설계 agent-visibility 3.5·4.6): 한도 기다림이 있으면 그 카드가 작업판 자리(도는 작업이 있으면 함께) */}
       {s.extra.wait ? <LimitCard wait={s.extra.wait} skew={s.skew} onAction={s.noLimitAction ? null : (a) => s.limitAction(a)} toast={toast} /> : null}
       {s.extra.tasks.length && (!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg)) ? <TaskStrip tasks={s.extra.tasks} skew={s.skew} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} /> : null}
-      {composer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} />}
+      {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} />}
     </div>
     </ReviewContext.Provider>
     </DockProvider>

@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BusyButton, Icon, IconButton, Kbd, Menu, MenuItem, Tip } from '../ui.jsx';
+import { BusyButton, Icon, IconButton, Menu, MenuItem, Tip } from '../ui.jsx';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
 import { deskTabName } from '../lib/sessionSwitcher.js';
@@ -232,7 +232,7 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
     return <>
       <span className="desk-empty-marks" aria-hidden="true">{marks.map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={localAgentOf(id)?.label || id} tile size={18} />)}</span>
       {start
-        ? <button type="button" className="desk-start" aria-keyshortcuts="Meta+Shift+N" onClick={(e) => onNewChat(e.currentTarget)}><Icon.Edit size={15} /><span>{t('session.desk.startPh')}</span><Kbd keys="⌘⇧N" /></button>
+        ? <button type="button" className="desk-start" aria-keyshortcuts="Meta+Shift+N" onClick={(e) => onNewChat(e.currentTarget)}><Icon.Edit size={15} /><span>{t('session.desk.startPh')}</span></button>
         : <h2>{heading}</h2>}
       {!listOpen && <div className="desk-choices"><button type="button" className="btn" onClick={onShowList}>{t('session.desk.openOld')}</button></div>}
     </>;

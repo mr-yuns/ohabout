@@ -23,10 +23,23 @@ export function binStamp(bin) {
 }
 
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * 플랫폼이 알려 준 모델 이름을 판 번호까지 그대로 씁니다(2026-12-16 소유자: 실제 앱처럼 "Opus 5.5").
+ * Claude Code 의 supportedModels() 는 이름 칸에 별칭 이름("Opus")만 주고, 판 번호가 붙은 이름은 설명 앞머리("Opus 5.5 · …")에 줘요.
+ * 설명이 그 이름 + 판 번호로 시작하면 그 앞머리를 이름으로 씁니다. 이미 판 번호까지 든 이름(Codex "GPT-6.3-Astra")이나 설명이 다른 줄은 그대로예요.
+ */
+export function fullModelName(name, description) {
+  const n = typeof name === 'string' ? name.trim() : '';
+  const d = typeof description === 'string' ? description.trim() : '';
+  if (!n || !d) return n;
+  const m = d.match(new RegExp(`^(${escapeRe(n)}[ -]v?\\d[\\w.-]*)(?=$|\\s)`, 'i'));
+  return m ? m[1] : n;
+}
 /** 기억할 모델 한 줄(아는 칸·모양만). 화면과 실행이 쓰는 모양(claudeInfo·codexInfo 의 models)과 같습니다. */
 export function cleanModel(m) {
   if (!m || typeof m !== 'object' || !ID.test(m.id)) return null;
-  const out = { id: m.id, name: text(m.name, 80) || m.id, isDefault: m.isDefault === true };
+  const out = { id: m.id, name: text(fullModelName(m.name, m.description), 80) || m.id, isDefault: m.isDefault === true };
   if (text(m.description, 300)) out.description = text(m.description, 300);
   out.efforts = Array.isArray(m.efforts) ? m.efforts.filter((e) => typeof e === 'string' && WORD.test(e)) : [];
   if (m.fast === true) out.fast = true;

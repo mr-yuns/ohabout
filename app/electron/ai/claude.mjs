@@ -32,6 +32,7 @@ import { ownError } from './ownError.mjs';
 import { toolStep } from './toolSteps.mjs';
 import { ASK_TOOL_NAMES, ASK_TOOL_LIMITS } from '../askTools.mjs';
 import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
+import { fullModelName } from './modelCatalog.mjs';
 
 // Claude Code 자식 프로세스를 띄웁니다(SDK 가 부름). 따로 묶어 띄우고 적어 둡니다(앱이 꺼질 때 함께 끝내고, 강제로 꺼졌으면 다음에 켤 때 정리).
 // stderr 는 버리지 않고 끝의 몇 KB 를 tail 에 남깁니다(실패했을 때 까닭을 기록과 오류 상세에 보임).
@@ -733,7 +734,7 @@ async function loadClaudeInfo() {
     // 모델마다 고를 수 있는 세부 설정: 추론 강도 단계, 빠른 모드, 생각 끄기(CLI 가 돌려주는 supportsThinkingOff)
     // 이 Claude Code 가 쓸 수 있다고 알려 준 모델 전부(별칭 opus·fable 과 claude-fable-5-2 같은 전체 이름 포함). 앱이 목록을 따로 적어 두지 않습니다.
     data.models = models.map((m) => ({
-      id: m.value, name: m.displayName, isDefault: m.value === 'default', description: typeof m.description === 'string' ? m.description : '',
+      id: m.value, name: fullModelName(m.displayName, m.description), isDefault: m.value === 'default', description: typeof m.description === 'string' ? m.description : '',
       efforts: m.supportsEffort === false ? [] : m.supportedEffortLevels || [],
       fast: !!m.supportsFastMode, thinkingOff: m.supportsThinkingOff === true,
     }));
