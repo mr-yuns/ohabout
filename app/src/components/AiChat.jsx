@@ -440,12 +440,17 @@ export function ContextRing({ ctx, ai = '', name = '', limits = [], empty = '', 
 // limitsLine: 입력칸 밖(흐름 시작 창)에서 칩 옆에 사용 한도 막대와 경고 안내를 함께 보여요.
 // platform: 왼쪽 칸 { key, head, label, items(check) → 줄들, onPick, footer, off, offText, locked }. 없으면 지금 플랫폼 하나만(고정) 보여요.
 // reload: 이 값이 바뀌면(대화 칸 당기기·⌘R) 받아 둔 값을 건너뛰고 모델·사용량을 다시 읽어요(U-041).
+// 칩이 마지막으로 받은 모델 정보(플랫폼·범위마다). 같은 칩을 다시 그릴 때(나눈 칸의 미리보기 ↔ 실제 대화, 탭 오가기) '모델 확인하는 중'으로 깜빡이지 않고
+// 아는 값부터 보이고, 새로 읽은 값으로 바꿔요(2026-12-16 소유자 영상).
+const METER_SEEN = new Map();
+const meterKey = (ai, scope) => `${ai}|${JSON.stringify(scope || null)}`;
+
 export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelOnly = false, platform = null, context = null, middle = null, limitsLine = false, reload = 0, onNotice, onToast, onSaving }) {
   const { t } = useT();
   // ACP 에이전트(Kiro·Gemini 등): 모델·에이전트 설정(모드·생각 수준 등)은 에이전트가 세션을 열 때 알려 준 목록에서 고르고(info.state: live 열린 세션 · saved 마지막에 받은 목록 · none 아직 없음),
   // 승인 방식은 ohabout 정책(ACP_MODES)입니다. 모드 종류(category 'mode') 설정은 칩을 따로 두고, 그 밖의 설정은 모델 메뉴 아래에 둡니다.
   const acp = isAcpPlatform(ai);
-  const [info, setInfo] = useState(null);
+  const [info, setInfo] = useState(() => (ai ? METER_SEEN.get(meterKey(ai, scope)) || null : null));
   const [menu, setMenu] = useState(null);
   const [modeMenu, setModeMenu] = useState(null); // 승인 방식 메뉴를 연 단추
   const [check, setCheck] = useState(null); // 왼쪽 칸 플랫폼 줄의 상태(window.room.checkAi)
@@ -491,7 +496,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
         .then((r) => ({ ai, limits: Array.isArray(r?.limits) ? r.limits : [], source: r?.source === true }), () => ({ ai, limits: [], source: false }))
         .then((v) => { if (n === limitsReq.current) setAcpLimits(v); });
     }
+    const seenKey = meterKey(ai, scope);
     const infoDone = window.room.aiInfo(ai, force, scope)
+      .then((next) => { if (next) METER_SEEN.set(seenKey, next); return next; })
       .then((next) => setInfo((cur) => (dirty.current && cur ? { ...next, model: cur.model, options: cur.options } : next)))
       .catch(() => setInfo((cur) => cur || { models: [], limits: [], model: '', options: null }));
     return Promise.all([infoDone, limitsDone]).finally(() => setLoading(false));

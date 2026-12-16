@@ -167,6 +167,9 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
   useLayoutEffect(() => {
     const el = head.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    // 첫 그림 전에 바로 재요: ResizeObserver 를 기다리면 몇 프레임 동안 '넓은 머리 줄'로 그려져, 나눈 칸을 오갈 때 워크스페이스 이름(space-tag)이 번쩍였어요(2026-12-16 소유자 영상).
+    const cs = getComputedStyle(el);
+    setHeadW(Math.round(el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)));
     const ro = new ResizeObserver(([entry]) => setHeadW(Math.round(entry.contentRect.width)));
     ro.observe(el);
     return () => ro.disconnect();
