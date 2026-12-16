@@ -289,6 +289,11 @@ test('구성원으로 넣으면 보임: 공간별 방 목록·사람 찾기·접
   const onAll = await call('GET', `/api/online?spaceId=${S.all}`, null, T.back);
   assert.deepEqual(onAll.users.map((u) => u.id).sort(), [ID.pub].sort());
   assert.equal(onAll.total, 5);
+  // all=1: 내가 속한 모든 워크스페이스를 합쳐서 셈(화면의 "전체 워크스페이스" 보기는 모든 워크스페이스의 채널을 함께 보여 줌, 2026-12-16)
+  const onMine = await call('GET', '/api/online?all=1', null, T.back);
+  assert.deepEqual(onMine.users.map((u) => u.id), [ID.pub]);
+  assert.equal(onMine.total, 5);
+  assert.deepEqual((await call('GET', '/api/online?all=1&presence=1', null, T.back)).users.map((u) => u.id), [ID.pub]);
   // 두 공간의 방에 쓴 글이 각 방의 마지막 글로 보임(다른 구성원의 앱이 풀어서). 초대받으면 그 전의 글도 보임(이전 대화 보이기, 기본 켬)
   await call('POST', `/api/rooms/${T.allRoom}/messages`, { kind: 'chat', body: '들어오기 전의 인사' }, T.pub);
   assert.equal((await rooms(T.back)).find((r) => r.id === T.allRoom), undefined);

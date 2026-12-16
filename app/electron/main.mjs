@@ -5566,7 +5566,7 @@ handle('prefs:set', async (patch) => {
     }
     if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
     store.setScopedPrefs(personal);
-    if ('theme' in personal) applyThemeMode();
+    if ('theme' in personal) { applyThemeMode(); repaintWindows(); }
     if ('language' in personal) applyLocaleNow();
     if ('defaultFolder' in personal) orchestrator.emit('soloList', { cached: true });
   }
@@ -6013,14 +6013,27 @@ const WINDOW_BG_DARK = '#14110f'; // --tray 어둡게
 const vibrancyOn = () => process.platform === 'darwin' && (store.get('prefs') || {}).windowVibrancy === true && !nativeTheme.prefersReducedTransparency;
 const windowBackground = () => (vibrancyOn() ? '#00000000' : nativeTheme.shouldUseDarkColors ? WINDOW_BG_DARK : WINDOW_BG_LIGHT);
 const vibrancyState = () => ({ windowVibrancy: (store.get('prefs') || {}).windowVibrancy === true, windowVibrancyBlocked: nativeTheme.prefersReducedTransparency === true });
-function applyVibrancy() {
+// 창마다 지금 건 비침·바탕색을 기억해 달라질 때만 다시 겁니다. 밝기를 바꿀 때마다 setVibrancy 를 다시 걸면 창 뒤 흐림 층을 새로 만들면서
+// 화면 일부가 비거나(왼쪽 막대·목록이 사라짐) 반쪽이 옛 색으로 남았어요(2026-12-16 소유자 화면). 흐림 층은 앱 밝기를 스스로 따라가므로 다시 걸 필요가 없어요.
+const windowLook = new WeakMap();
+function applyVibrancy({ repaint = false } = {}) {
   for (const w of BrowserWindow.getAllWindows()) {
-    if (process.platform === 'darwin') w.setVibrancy(vibrancyOn() ? 'sidebar' : null);
-    w.setBackgroundColor(windowBackground());
+    if (w.isDestroyed()) continue;
+    const want = { vibrancy: vibrancyOn(), background: windowBackground() };
+    const had = windowLook.get(w);
+    if (process.platform === 'darwin' && had?.vibrancy !== want.vibrancy) w.setVibrancy(want.vibrancy ? 'sidebar' : null);
+    if (had?.background !== want.background) w.setBackgroundColor(want.background);
+    windowLook.set(w, want);
+    if (repaint && !w.webContents.isDestroyed()) w.webContents.invalidate(); // 밝기가 바뀐 뒤 창 전체를 한 번 새로 그림(남은 옛 조각이 없게)
   }
 }
 // 투명도 줄이기는 실행 중에도 바뀝니다: 창을 다시 맞추고 화면에는 비침 관련 두 값만 알립니다(다른 설정은 건드리지 않음).
-function vibrancyChanged() { applyVibrancy(); send('ui:vibrancy', vibrancyState()); }
+// 테마(밝기·강조색)를 저장한 뒤 화면이 새 색을 칠할 틈을 두고 모든 창을 한 번 새로 그립니다. 창 뒤 비침을 켠 창에서 일부 조각(말풍선·막대)이
+// 옛 색으로 남던 것을 막아요(2026-12-16 소유자: 강조색을 바꿔도 말풍선이 다 바뀌지 않음).
+function repaintWindows(after = 150) {
+  setTimeout(() => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.invalidate(); }, after);
+}
+function vibrancyChanged() { applyVibrancy({ repaint: true }); send('ui:vibrancy', vibrancyState()); }
 
 function createWindow(popoutRoomId = null) {
   applyThemeMode();
@@ -6042,6 +6055,7 @@ function createWindow(popoutRoomId = null) {
       additionalArguments: [trafficLightsArg(process.getSystemVersion?.())], // 신호등 끝 자리를 처음 그리기 전에 넣게 preload 에 넘김(trafficLights.mjs)
     },
   });
+  windowLook.set(window, { vibrancy: vibrancyOn(), background: windowBackground() }); // 만들 때 건 모양(applyVibrancy 가 같은 값을 다시 걸지 않게)
   const contents = window.webContents;
   const contentsId = contents.id;
   contents.on('did-finish-load', () => contents.send('ui:chatFontSize', chatFontSize(store.get('chatFontSize'))));

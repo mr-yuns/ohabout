@@ -6748,8 +6748,12 @@ export function createRoomServer({
         const shared = one === user.id || (visibleSet(user, false).has(one) && !!q.sharedSpace.get(user.id, one));
         return { users: shared && them?.status === 'active' && isShownOnline(one) ? [peopleOut(user, them)] : [] };
       }
-      const space = requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id);
-      const inside = spaceIds(space.id);
+      // all=1: 내가 속한 모든 워크스페이스(화면의 "전체 워크스페이스" 보기는 모든 워크스페이스의 채널을 함께 보여 주므로 접속자도 함께 셈).
+      // 예전에는 시작 워크스페이스 한 곳만 세서 다른 워크스페이스에만 있는 사람이 대화 중이어도 빠졌어요(2026-12-16 소유자).
+      const all = url.searchParams.get('all') === '1';
+      const inside = all
+        ? new Set(q.mySpaces.all(user.id).flatMap((s) => [...spaceIds(s.id)]))
+        : spaceIds(requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id).id);
       // presence=1: 앱이 접속 표시(방 구성원의 초록 점)를 채울 때 씁니다. 숨긴 계정도 넣되, 그 계정을 관리하지 않는 사람에게는 번호만 줘요
       // (이름·직함 같은 사람 정보와 숨김 표시는 빼요). 관리하는 사람에게는 hidden 표시와 함께. presence 가 없으면 사람 목록용이라 숨긴 계정을 빼요.
       const presence = url.searchParams.get('presence') === '1';
