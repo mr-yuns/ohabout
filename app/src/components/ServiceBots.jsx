@@ -88,7 +88,7 @@ function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, to
       {resize}
       {menu && (
         <BotMenu bot={menu.bot} anchor={menu.anchor} label={t('bots.list.menu', { name: menu.bot.name })} onClose={() => setMenu(null)}
-          onAct={(id) => botAct(id, menu.bot, { svc, toast, onDelete: () => setDeleting(menu.bot), openSettings: (extra) => onSel(menu.bot.id, 'settings', { section: 'general', jump: Date.now(), ...extra }) })} />
+          onAct={(id) => botAct(id, menu.bot, { svc, toast, onDelete: () => setDeleting(menu.bot), openSettings: (extra) => (extra?.field === 'platform' ? onSel(menu.bot.id, 'chat', { field: 'platform', jump: Date.now() }) : onSel(menu.bot.id, 'settings', { section: 'general', jump: Date.now(), ...extra })) })} />
       )}
       {deleting && <DeleteBot bot={deleting} svc={svc} toast={toast} onClose={() => setDeleting(null)} />}
     </aside>
@@ -107,7 +107,8 @@ function statusFor(svc, b, now) {
   }, now);
 }
 
-// openSettings: 플랫폼을 정하지 않아 실행하지 못한 알림의 [플랫폼 정하기]가 봇 설정의 플랫폼 칸으로 가요(U-053). 없으면 단추 없이 알림만.
+// openSettings: 플랫폼을 정하지 않아 실행하지 못한 알림의 [플랫폼 정하기]는 대화 탭 입력칸의 플랫폼·모델 칩 창을 열어요(U-053, 2026-12-16 설정 화면의 플랫폼 칸은 없앰).
+// 없으면 단추 없이 알림만.
 async function runNow(bot, svc, toast, openSettings = null) {
   if (svcRunBlock(bot)) { runBlocked(bot, toast, openSettings); return; }
   try {
@@ -175,7 +176,7 @@ function DeleteBot({ bot, svc, onClose, onDone, toast }) {
 /** 오른쪽 머리 줄(설계안 7.3): 사진·이름·꼬리표·상태·핸들 / 플랫폼·둔 곳·실행 Mac·이번 주 사용량 / [지금 실행] [멈춤] ⋯ */
 function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
   const runWhy = svcRunBlock(bot);
-  const openSettings = (extra) => onTab('settings', { section: 'general', ...extra });
+  const openSettings = (extra) => (extra?.field === 'platform' ? onTab('chat', { field: 'platform', jump: Date.now() }) : onTab('settings', { section: 'general', ...extra }));
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const places = bot.places || [];
@@ -291,7 +292,7 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
       )}
       {TABS.filter((t) => t.id !== tab).map((t) => <div hidden role="tabpanel" id={`${tabId}-pane-${t.id}`} aria-labelledby={`${tabId}-tab-${t.id}`} key={t.id} />)}
       <div className={`svc-body svc-body-${tab}`} role="tabpanel" id={`${tabId}-pane-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} key={`${bot.id}:${tab}`}>
-        {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} pull={pull} onRetryRun={() => runNow(bot, svc, toast, (extra) => onTab('settings', { section: 'general', ...extra }))} />}
+        {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} pull={pull} onRetryRun={() => runNow(bot, svc, toast, openSettings)} />}
         {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} pull={pull} />}
         {tab === 'settings' && <ServiceBotSettingsHub bot={bot} svc={svc} view={common.view} onTab={onTab} now={now} common={common} pull={pull} />}
       </div>

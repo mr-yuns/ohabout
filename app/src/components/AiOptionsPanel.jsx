@@ -86,14 +86,17 @@ export function EffortBar({ steps, value, modelDefault, onChange, label = OPTION
  * @param {string} p.agentName 플랫폼 이름("기본 설정") @param {boolean} p.preparing ACP 목록 받는 중 @param {() => void} p.onPrepare ACP 목록 받기
  * @param {boolean} p.withModes 승인 방식 쪽 값(Codex 계획 모드 스위치, ACP 의 모드 종류 설정)도 이 칸에서 고름(채널 봇은 승인 방식이 없어 false)
  * @param {object} [p.platforms] 왼쪽 칸 { head, headExtra, items: [{ id, icon, label, note, on, disabled, title, divider, group }], onPick, footer, recheck, checking, off, offText }
+ * @param {string[]} [p.optionKeys] 보일 세부 설정 종류(없으면 플랫폼이 아는 것 전부). 서비스 봇은 저장하는 모델·추론 강도만 보여요.
+ * @param {'left'|'right'} [p.align] 칸을 단추의 어느 끝에 맞출지(입력칸 오른쪽 칩은 right, 서비스 봇 입력칸의 왼쪽 칩은 left)
  */
-export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConfig, agentName, preparing = false, onPrepare, withModes = false, platforms = null, onClose }) {
+export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConfig, agentName, preparing = false, onPrepare, withModes = false, platforms = null, optionKeys = null, align = 'right', onClose }) {
   const { t } = useT();
   const acp = isAcpPlatform(ai);
   const allModels = info?.models || [];
   // ACP 는 에이전트가 준 차례 그대로(에이전트가 정한 우선순위), Claude·Codex 는 계열끼리 모으고 새 버전이 위
   const models = useMemo(() => (acp ? allModels : sortModels(allModels.filter((m) => m.id !== 'default'))), [allModels, acp]);
-  const choices = acp || !ai ? {} : optionChoices(ai, allModels, opts.model);
+  const allChoices = acp || !ai ? {} : optionChoices(ai, allModels, opts.model);
+  const choices = optionKeys ? Object.fromEntries(Object.entries(allChoices).filter(([k]) => optionKeys.includes(k))) : allChoices;
   const effort = ai ? effortOf(ai, info, opts) : { steps: [] };
   const settings = acp ? (info?.settings || []).filter((s) => s !== effort.thought && (withModes || s.category !== 'mode')) : [];
   const setEffort = (v, drag) => (effort.thought ? setConfig(effort.thought.id, v) : change('effort', v, drag ? 150 : 0));
@@ -167,7 +170,7 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConf
   const reflow = `${ai}|${info ? 1 : 0}|${opts.model}|${Object.keys(choices).join()}|${settings.length}`;
   if (!platforms) return <Menu anchor={anchor} up onClose={onClose} width={280} reflow={reflow}>{body}</Menu>;
   return (
-    <Menu anchor={anchor} up align="right" onClose={onClose} width={560} className="ai-opt-two" label={t('ai.chat.platformPanel')} reflow={`${reflow}|${platforms.items.length}|${platforms.off ? 1 : 0}`}>
+    <Menu anchor={anchor} up align={align === 'right' ? 'right' : undefined} onClose={onClose} width={560} className="ai-opt-two" label={t('ai.chat.platformPanel')} reflow={`${reflow}|${platforms.items.length}|${platforms.off ? 1 : 0}`}>
       <div className="ai-opt-plats">
         <div className="mode-head">
           <span className="menu-label">{platforms.head}</span>{platforms.headExtra}

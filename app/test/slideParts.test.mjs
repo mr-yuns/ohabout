@@ -108,7 +108,8 @@ test('Mac 카드 고르기: 고른 카드의 강조 고리 하나가 미끄러�
   assert.match(comp('dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles set-modes" variant="ring" role="radiogroup" aria-label=\{t\('settings\.appearance\.mode'\)\}>/);
   assert.match(comp('dialogs/Settings.jsx'), /<SlideGroup className="set-ttiles" variant="ring" role="radiogroup" aria-label=\{t\('settings\.language\.title'\)\}>/);
   assert.match(comp('components/Onboarding.jsx'), /<SlideGroup className="ttiles" variant="ring">\{MODES\.map\(/);
-  assert.equal((comp('components/ServiceBotSettings.jsx').match(/<SlideGroup className="svc-choices (four|three)" variant="ring" role="radiogroup"/g) || []).length, 2);
+  // 승인 방식(four)은 대화 칩으로 옮겨 누가 부를 수 있나(three) 하나만 남아요(2026-12-16)
+  assert.equal((comp('components/ServiceBotSettings.jsx').match(/<SlideGroup className="svc-choices (four|three)" variant="ring" role="radiogroup"/g) || []).length, 1);
   assert.match(comp('components/ServiceBotGithub.jsx'), /<SlideGroup className="gh-who" variant="ring" role="radiogroup"/);
   assert.match(comp('components/ServiceBotDialogs.jsx'), /<SlideGroup className="svc-tmpl-pick" variant="ring" role="radiogroup"/);
   assert.match(comp('components/Message.jsx'), /<SlideGroup className="decision-ai-outcomes" variant="ring" role="radiogroup"/);
