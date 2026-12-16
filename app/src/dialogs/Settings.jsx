@@ -650,12 +650,11 @@ function UsageBars({ items }) {
 }
 
 // 길어서 기본으로 접어 두는 구역(봇 기억·안전 실행 상태, 2026-12 글라스 개편 소유자 승인 제안): 제목 줄을 누르면 펼쳐요. sum: 접힌 동안 제목 옆 한 줄 요약.
-// action: 제목 줄 오른쪽 단추(에이전트 연결의 [모두 연결]과 같은 자리). 단추를 눌러도 구역이 접히거나 펼쳐지지 않아요.
 // 펼쳤을 때 안쪽이 화면 아래에 가려 있으면 보이게 부드럽게 올려요(맨 아래 '봇 기억'·'내 방식'을 눌러도 아무 일 없어 보였음).
-function SetFold({ title, sum = '', className = '', action = null, children }) {
+function SetFold({ title, sum = '', className = '', children }) {
   return (
     <details className={`set-fold${className ? ` ${className}` : ''}`} onToggle={revealFold}>
-      <summary><h3>{title}</h3>{sum ? <span className="set-fold-sum">{sum}</span> : null}{action ? <span className="set-fold-act" onClick={(e) => e.preventDefault()}>{action}</span> : null}<Icon.Right size={14} /></summary>
+      <summary><h3>{title}</h3>{sum ? <span className="set-fold-sum">{sum}</span> : null}<Icon.Right size={14} /></summary>
       {children}
     </details>
   );
@@ -841,9 +840,12 @@ function IsolationTable({ onToast }) {
   const isoLabel = { ok: t('settings.isolation.stateOk'), stale: t('settings.isolation.stateStale'), failed: t('settings.isolation.stateFailed'), unknown: t('settings.isolation.stateUnknown'), missing: t('settings.isolation.stateUnknown'), checking: t('settings.isolation.stateChecking') };
   return (
     <>
-      <SetFold title={t('settings.isolation.title')} sum={state?.rows ? isolationSummaryLine(state.rows, t) : ''}
-        action={(hasTargets || all) ? <BusyButton className="btn sm text" busy={!!all} busyText={all ? t('settings.isolation.checkingAll', { done: all.done, total: all.total }) : ''} disabled={!canAll && !all} onClick={checkAll}>{t('settings.isolation.checkAll')}</BusyButton> : null}>
-      <SetDesc className="bot-usage-sub" label={t('settings.isolation.title')} text={t('settings.isolation.help')} />
+      <SetFold title={t('settings.isolation.title')} sum={state?.rows ? isolationSummaryLine(state.rows, t) : ''}>
+      {/* 표 바로 위 줄: 왼쪽 설명 · 오른쪽 [모두 확인](에이전트 연결의 묶음 제목 줄과 [모두 연결]처럼, 2026-12-16 소유자) */}
+      <div className="set-fold-head">
+        <SetDesc className="bot-usage-sub" label={t('settings.isolation.title')} text={t('settings.isolation.help')} />
+        {(hasTargets || all) && <BusyButton className="btn sm text set-fold-head-act" busy={!!all} busyText={all ? t('settings.isolation.checkingAll', { done: all.done, total: all.total }) : ''} disabled={!canAll && !all} onClick={checkAll}>{t('settings.isolation.checkAll')}</BusyButton>}
+      </div>
       {!state ? <p className="hint" role="status"><LoadingText text={t('settings.isolation.loading')} /></p>
         : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><BusyButton className="btn sm" onClick={load}>{t('common.retry')}</BusyButton></div></div>
           : (

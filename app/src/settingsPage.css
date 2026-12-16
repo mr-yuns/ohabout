@@ -278,9 +278,10 @@
 .page.settings .set-body .set-fold > summary > h3 { margin: 0; }
 .set-fold > summary .set-fold-sum { color: var(--sub); font-size: var(--fs-meta); font-weight: 400; }
 .set-fold > summary > svg { flex: none; margin-left: auto; color: var(--muted); transition: transform var(--dur-fast); }
-/* 제목 줄 오른쪽 단추(안전 실행 상태의 [모두 확인]): 에이전트 연결의 [모두 연결]처럼 제목 줄 맨 오른쪽, › 바로 앞 */
-.set-fold > summary > .set-fold-act { margin-left: auto; }
-.set-fold > summary > .set-fold-act + svg { margin-left: 0; }
+/* 펼친 구역의 표 바로 위 줄: 왼쪽 설명 · 오른쪽 단추(안전 실행 상태의 [모두 확인]). 에이전트 연결의 묶음 제목 줄([모두 연결])과 같은 배치 */
+.set-fold-head { display: flex; align-items: center; gap: var(--sp-2); margin: -4px 0 6px; }
+.set-fold-head > .set-row-desc { flex: 1; min-width: 0; margin: 0; }
+.set-fold-head > .set-fold-head-act { flex: none; margin-left: auto; }
 .set-fold[open] > summary > svg { transform: rotate(90deg); }
 .set-fold[open] > summary { margin-bottom: 6px; }
 .set-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
