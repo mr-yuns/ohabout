@@ -455,10 +455,11 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
       {!items && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {items && !items.length ? <Section><p className="section-empty">{t('chat.feedback.none')}</p></Section> : null}
       {items?.length ? (
-        <div className="rep-chips fa-chips" role="group" aria-label={t('chat.feedback.status')}>
-          <button type="button" className={`rep-chip${newOnly ? '' : ' on'}`} aria-pressed={!newOnly} onClick={() => setNewOnly(false)}>{t('report.history.allStates')}</button>
-          <button type="button" className={`rep-chip${newOnly ? ' on' : ''}`} aria-pressed={newOnly} onClick={() => { haptic('select'); setNewOnly(true); }}>{t('settings.feedback.newOnly')}</button>
-        </div>
+        // 상태 칩은 채널 목록·모아보기와 같은 칩(고른 칩이 미끄러져 옮겨 감)
+        <SlideGroup className="chat-chips fa-chips" role="group" aria-label={t('chat.feedback.status')}>
+          <button type="button" className={`chat-chip${newOnly ? '' : ' on'}`} aria-pressed={!newOnly} onClick={() => setNewOnly(false)}><span className="chat-chip-name">{t('report.history.allStates')}</span></button>
+          <button type="button" className={`chat-chip${newOnly ? ' on' : ''}`} aria-pressed={newOnly} onClick={() => { haptic('select'); setNewOnly(true); }}><span className="chat-chip-name">{t('settings.feedback.newOnly')}</span></button>
+        </SlideGroup>
       ) : null}
       {items?.length && newOnly && !items.some((x) => x.status === 'new') ? <Section><p className="section-empty">{t('settings.feedback.noNew')}</p></Section> : null}
       {items?.some((x) => !newOnly || x.status === 'new') ? (
