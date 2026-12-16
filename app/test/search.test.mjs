@@ -509,6 +509,27 @@ test('지난 글 채우기: (다시) 연결된 뒤 첫 요청 전에 정한 만�
   index.close();
 });
 
+test('지난 글 채우기: 여러 스레드를 한 번에 받는 서버에는 요청 사이를 batchGapMs 만큼 쉼(아니면 gapMs)', async () => {
+  const timed = async (batch) => {
+    const index = new SearchIndex({ dir: tmp(), safeStorage: fakeSafeStorage() });
+    await index.open('http://a', 7);
+    const server = fakeServer(index, [roomOf(1, 3)]);
+    let n = 0;
+    const request = (m, p) => { n += 1; return server.request(m, p); };
+    const fill = new SearchFill({ index, request, gapMs: 0, batchGapMs: 30, batchReplies: () => batch });
+    const t0 = Date.now();
+    await fill.start('rooms');
+    const ms = Date.now() - t0;
+    fill.stop();
+    index.close();
+    return { ms, n };
+  };
+  const plain = await timed(false);
+  const batched = await timed(true);
+  assert.ok(batched.ms >= 30 * batched.n * 0.9, JSON.stringify(batched));
+  assert.ok(plain.ms < 30 * plain.n * 0.5, JSON.stringify(plain));
+});
+
 test('백업 복원 뒤 검색: 없어진 원글·답글을 지우고 재조회 중 도착한 글은 유지', async () => {
   const index = new SearchIndex({ dir: tmp(), safeStorage: fakeSafeStorage() });
   await index.open('http://a', 7);

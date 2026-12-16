@@ -33,11 +33,13 @@ export class SearchFill {
    *   (빠진 방의 이 Mac 사본을 표시해 두었다가 지우는 데 씀. 목록을 제대로 받지 못했으면 부르지 않음)
    * @param {() => boolean} [o.batchReplies] 방 서버가 여러 스레드의 댓글을 한 번에 주는지(/api/health 의 repliesBatch).
    *   참이면 한 쪽의 스레드들을 GET /api/rooms/:id/replies 로 한 번에(500개씩) 받고, 거짓이면 스레드마다 받습니다.
+   * @param {number} [o.batchGapMs] batchReplies 가 참일 때 요청 사이에 쉬는 시간(요청 하나가 스레드 여러 개를 받으므로 더 쉬어서, 1분에 서버가 하는 일을 스레드마다 받던 때와 비슷하게 둠). 없으면 gapMs
    * @param {number} [o.startJitterMs] (다시) 연결된 뒤 첫 요청 전에 0~이만큼 쉽니다(서버를 다시 켠 뒤 모든 Mac 이 같은 순간에 몰리지 않게).
    * @param {() => number} [o.random]
    */
-  constructor({ index, request, roomReady = () => true, gapMs = 1000, retryMs = 60e3, rewalkMs = 7 * 24 * 3600e3, now = Date.now, onRooms = null, batchReplies = () => false, startJitterMs = 0, random = Math.random }) {
+  constructor({ index, request, roomReady = () => true, gapMs = 1000, retryMs = 60e3, rewalkMs = 7 * 24 * 3600e3, now = Date.now, onRooms = null, batchReplies = () => false, batchGapMs = gapMs, startJitterMs = 0, random = Math.random }) {
     this.onRooms = onRooms;
+    this.batchGapMs = batchGapMs;
     this.batchReplies = batchReplies;
     this.startJitterMs = startJitterMs;
     this.random = random;
@@ -169,7 +171,8 @@ export class SearchFill {
   }
 
   async #get(turn, path) {
-    await new Promise((r) => { const t = setTimeout(r, this.gapMs); t.unref?.(); });
+    const gap = this.batchReplies() ? this.batchGapMs : this.gapMs;
+    await new Promise((r) => { const t = setTimeout(r, gap); t.unref?.(); });
     if (turn !== this.turn) throw STOP;
     const out = await this.request('GET', path);
     if (turn !== this.turn) throw STOP;
