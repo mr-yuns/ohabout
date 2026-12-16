@@ -1339,6 +1339,10 @@ export function createRoomServer({
     threadAuthors: db.prepare(`SELECT DISTINCT thread_id, author_id FROM messages x
       WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted = 0 AND ${authorVisible('x', '?2')}`),
     threadUnreadMany: db.prepare(THREAD_UNREAD_SQL),
+    // othersEver: 이 방에 나 말고 다른 사람이 있었던 적(구성원·글·할 일)
+    otherMember: db.prepare('SELECT 1 FROM members WHERE room_id = ? AND user_id != ? LIMIT 1'),
+    otherAuthor: db.prepare('SELECT 1 FROM messages WHERE room_id = ? AND author_id != ? LIMIT 1'),
+    otherTask: db.prepare('SELECT 1 FROM tasks WHERE room_id = ? AND (owner_id != ? OR COALESCE(created_by, owner_id) != ?) LIMIT 1'),
     threadRead: db.prepare('SELECT last_read_id FROM thread_reads WHERE user_id = ? AND thread_id = ?'),
     threadReadsOf: db.prepare('SELECT thread_id, last_read_id FROM thread_reads WHERE user_id = ? AND thread_id IN (SELECT value FROM json_each(?))'),
     unreadThreads: db.prepare(UNREAD_THREADS_SQL),
@@ -3873,9 +3877,7 @@ export function createRoomServer({
   // 다른 사람이 있었던 적: 만든 사람이 아니거나, 다른 구성원(지금), 다른 사람이 쓴 글(들어옴·나감 기록 포함, 지운 글도 셈), 다른 사람이 맡거나 올린 할 일
   function othersEver(room, userId) {
     if (room.created_by !== userId) return true;
-    return !!(db.prepare('SELECT 1 FROM members WHERE room_id = ? AND user_id != ? LIMIT 1').get(room.id, userId)
-      || db.prepare('SELECT 1 FROM messages WHERE room_id = ? AND author_id != ? LIMIT 1').get(room.id, userId)
-      || db.prepare('SELECT 1 FROM tasks WHERE room_id = ? AND (owner_id != ? OR COALESCE(created_by, owner_id) != ?) LIMIT 1').get(room.id, userId, userId));
+    return !!(q.otherMember.get(room.id, userId) || q.otherAuthor.get(room.id, userId) || q.otherTask.get(room.id, userId, userId));
   }
 
   function roomSnapshot(roomId, userId, { around = null, latest = false, limit = null } = {}) {
@@ -3889,13 +3891,15 @@ export function createRoomServer({
     let win = messageWindow(roomId, around ? { around, limit } : { limit }, userId);
     if (!around && !latest && firstUnreadId && win.hasMore && win.messages.length && firstUnreadId < win.messages[0].id) win = messageWindow(roomId, { around: firstUnreadId, limit }, userId);
     const { messages, hasMore, hasNewer } = win;
+    const pref = q.pref.get(userId, roomId);
+    const viewer = me && !isDm(room) ? q.userById.get(userId) : null;
     return {
       // 서버의 지금 시각: 기다리는 시간(단계에 들어온 뒤 5분 등)을 이 Mac 의 시계가 아니라 서버 기준으로 셉니다.
       now: now(),
       // othersEver(3a-2): 이 방에 나 말고 다른 사람이 있었던 적이 있는지(지금·예전 구성원, 다른 사람이 쓴 글·할 일, 만든 사람).
       // 흐름 작업은 이 값이 참이면 늘 남의 글 차례로 봐요. 앱은 값이 없으면(옛 서버) 있었던 것으로 봐요.
       room: { ...roomOut(room, userId), othersEver: othersEver(room, userId) },
-      prefs: { favorite: !!q.pref.get(userId, roomId)?.favorite, muted: !!q.pref.get(userId, roomId)?.muted, mute: muteModeOf(q.pref.get(userId, roomId)) },
+      prefs: { favorite: !!pref?.favorite, muted: !!pref?.muted, mute: muteModeOf(pref) },
       pins: pinsOut(roomId, floor, userId),
       // botOthers: 이 대화에서 정한 "다른 사람이 내 봇 부르기"('members'·'off', 없으면 null = 기본값 따르기). 구성원 줄의 같은 값과 같아요.
       me: me ? { userId: me.user_id, role: me.role, ai: me.ai, lastReadId: me.last_read_id, aiChosen: !!me.ai_chosen, botOthers: BOT_OTHERS.includes(me.bot_others) ? me.bot_others : null } : null,
@@ -3906,11 +3910,11 @@ export function createRoomServer({
       firstUnreadId,
       // 안 읽은 글 수("놓친 내용 요약" 단추를 보일지 정하는 데 씁니다)
       unreadCount: me ? q.unreadCount.get(roomId, readTo, userId, floor).n : 0,
-      canEditGuide: !!me && !isDm(room) && canEditGuide(room, q.userById.get(userId)),
-      canEditContext: !!me && !isDm(room) && canEditContext(room, q.userById.get(userId)),
-      canArchive: !!me && !isDm(room) && canArchive(room, q.userById.get(userId)),
+      canEditGuide: !!viewer && canEditGuide(room, viewer),
+      canEditContext: !!viewer && canEditContext(room, viewer),
+      canArchive: !!viewer && canArchive(room, viewer),
       // 구성원 줄의 [내보내기]를 보일지(채널 관리자, 보관하지 않은 채널). 누구를 내보낼 수 있는지(본인·만든 사람 제외)는 화면이 구성원 줄로 정해요.
-      canManageMembers: !!me && !isDm(room) && !room.archived && canManageMembers(room, q.userById.get(userId)),
+      canManageMembers: !!viewer && !room.archived && canManageMembers(room, viewer),
       artifacts: artifactsOut(roomId),
       tasks: tasksOut(roomId),
       passes: passesOut(roomId),
