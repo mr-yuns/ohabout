@@ -1,9 +1,11 @@
 /* 폰의 처음 설정: 알림 안내 + 프로필·화면·알림. 로그인 전 화면(authm.css)의 틀을 그대로 쓰고, 색은 공용 토큰만 씁니다. */
 .m-setup { --m-card: var(--surface); --m-gut: 0px; z-index: 70; }
-/* 묶음은 떠 있는 카드(유리 판 테두리 --rim·그림자, 설정 묶음과 같은 모양). 바탕은 페이지보다 한 톤 밝게. 아래 단추는 다른 화면의 주 단추와 같은 굵기(600). */
-.m-setup { --m-grp-bg: color-mix(in srgb, var(--chip) 80%, #fff); }
-:root[data-theme="dark"] .m-setup { --m-grp-bg: color-mix(in srgb, var(--surface) 70%, #4a4945); }
-.m-setup .m-grp { margin: 0 0 8px; background: var(--m-grp-bg); border: 1px solid var(--rim); border-radius: var(--r-panel); overflow: hidden; box-shadow: var(--shadow-card); }
+/* 묶음의 바탕·테두리·그림자는 폰의 다른 묶음 카드(설정·동의 단계의 .section-body)와 한 벌이라 settingsm.css 에 있어요. 고른 색 고리의 틈(--m-card)도 카드 바탕색. */
+/* 카드는 제 높이 그대로(flex: none): 세로 줄의 칸이라 overflow: hidden 카드는 내용이 넘치는 짧은 폰(320×568)에서 눌려 줄이 잘렸어요(r9). */
+.m-setup .m-grp { --m-card: var(--glass-strong-solid); flex: none; margin: 0 0 8px; overflow: hidden; }
+/* 단계 표시(막대·처음 설정 n/4)는 제 높이만: 로그인 화면의 .step(flex: 1, 윗줄 안 가로 자리)이 여기서는 세로로 늘어나 아래 .grow 와 빈 자리를 나눠
+   내용이 짧은 단계(프로필·알림)만 가운데로 내려왔어요. 이제 모든 단계가 위에서 시작해 제목이 같은 자리에 있어요(r9). */
+.m-setup > .step { flex: none; }
 .m-setup .m-grph { font-size: var(--fs-md); color: var(--sub); font-weight: 600; padding: 16px 4px 8px; }
 .m-setup .m-note { font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-body); margin: 0; }
 .m-setup .m-wait { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: var(--fs-sub); }

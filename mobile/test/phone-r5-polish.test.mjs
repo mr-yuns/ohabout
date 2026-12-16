@@ -130,7 +130,7 @@ test('사람 고르기 상자·줄 나눔선, 채널 글의 플랫폼 이름 줄
   assert.match(room, /\.room-screen \.msg-role\.msg-platform \{ display: inline-flex; align-items: baseline; gap: 4px; \}/, '이름과 시각이 같은 글 기준선');
   assert.match(room, /\.room-screen \.msg-role\.msg-platform::after \{ margin-left: 2px; \}/, '이름 뒤 · 앞 간격');
   // 칩 안 select·새 작업 칸은 어두운 화면에서도 투명(칩 위 어긋난 회색 상자, 칸 끝에 붙은 글 없음)
-  assert.match(css, /:root\[data-theme="dark"\] :is\(\.sheet, \.section-body, \.ap-card\) :is\(input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\), textarea, select\):not\(:is\(\.task-compose, \.chat-chip, \.task-pick, \.rv-select, \.search, \.ms-field, \.composer, \.memo-field, \.accent-pick\) \*, \.task-compose\) \{ background-color: var\(--chip\); \}/);
+  assert.match(css, /:root\[data-theme="dark"\] :is\(\.sheet, \.section-body, \.ap-card\) :is\(input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\), textarea, select\):not\(:is\(\.task-compose, \.chat-chip, \.task-pick, \.rv-select, \.search, \.ms-field, \.composer, \.memo-field, \.accent-pick\) \*, \.task-compose\) \{ background-color: var\(--chip\); \}/);
   const chip = read('../src/ui/aiChip.css');
   assert.match(chip, /\.bs-note:has\(> \.spin:first-child\) \{ gap: var\(--sp-3\); \}/, '불러오는 중 글이 위 줄 이름과 같은 선');
   assert.match(chip, /\.bs-note > \.spin\.md:first-child \{ margin-inline: 2px; \}/, '스피너가 아이콘 칸 가운데');

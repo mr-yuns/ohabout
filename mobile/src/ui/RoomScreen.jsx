@@ -25,7 +25,7 @@ import { useMacAis } from './AiChip.jsx';
 import RoomMessageSearch from './RoomMessageSearch.jsx';
 import { prefersReducedMotion } from './motion.js';
 import { messageActions } from '@app/lib/msgActions.js';
-import { Avatar, Busy, ConfirmSheet, Empty, Header, Icon, IconButton, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, errorText, haptic, usePull, useScreenFail } from './parts.jsx';
+import { Avatar, Busy, ConfirmSheet, Empty, Header, Icon, IconButton, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, EMOJI_QUICK_MAX, errorText, haptic, usePull, useScreenFail } from './parts.jsx';
 import { useRoomActions } from './RowActions.jsx';
 import { canArchiveRoom } from '@app/lib/roomExit.js';
 import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
@@ -1150,7 +1150,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       </Sheet>
       <Sheet open={active && !!moreReact} onClose={() => setMoreReact(null)} title={t('mobile.room.addEmoji')}>
         {moreReact ? (
-          <EmojiPicker selected={new Set((moreReact.reactions || []).filter(value => value.users.some(user => user.id === me.id)).map(value => value.emoji))}
+          <EmojiPicker quickCount={EMOJI_QUICK_MAX} quickFit selected={new Set((moreReact.reactions || []).filter(value => value.users.some(user => user.id === me.id)).map(value => value.emoji))}
             onPick={emoji => { haptic('select'); react(moreReact, emoji); setMoreReact(null); }} />
         ) : null}
       </Sheet>

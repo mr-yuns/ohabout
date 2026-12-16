@@ -341,7 +341,7 @@ export function GroupPick({ c, start = 'people' }) { // start: 처음 단계('pe
           <input value={title} maxLength={NAME_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle || t('mobile.people.titleAuto')} />
         </label>
         <details className="more-settings">
-          <summary>{t('room.dlg.moreSettings')}</summary>
+          <summary><Icon.Right size={14} />{t('room.dlg.moreSettings')}</summary>
           <div className="more-settings-body">
             <section className="group-opts" aria-label={t('room.dlg.visibility')}>
               <h2 className="field-label">{t('room.dlg.visibility')}</h2>

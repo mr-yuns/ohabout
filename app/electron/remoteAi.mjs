@@ -121,7 +121,7 @@ export function roomFolderFor(folder, { current = {}, risk = () => ({ level: 'ok
   return { cwd, same: false };
 }
 
-/** 스트리밍 조각 하나를 폰용으로 줄입니다(생각 글·도구 입력/출력·diff 본문은 싣지 않음). 모르는 종류는 null. */
+/** 스트리밍 조각 하나를 폰용으로 줄입니다(생각 글·diff 본문은 싣지 않고, 도구 입력/출력은 명령 단계의 앞뒤만 남긴 것만 — commandIO). 모르는 종류는 null. */
 export function slimPart(part, { textMax = 40000 } = {}) {
   if (!part || typeof part !== 'object' || typeof part.kind !== 'string') return null;
   const id = String(part.id ?? '');
@@ -132,7 +132,7 @@ export function slimPart(part, { textMax = 40000 } = {}) {
     // 결과 이미지는 참조만(폰이 ai.image 로 작은 그림을 받음), 명령은 종료 코드·걸린 시간까지(Mac 의 "종료 1 · 3.2초"와 같게)
     case 'tool': return { id, kind: 'tool', tool: str(part.tool, 80), label: str(part.label, 80), target: str(part.target, 200), status: str(part.status, 20), ...(part.group ? { group: str(part.group, 20) } : {}), ...(part.sub ? { sub: true } : {}), ...(part.parent ? { parent: str(part.parent, 80) } : {}),
       ...(Array.isArray(part.images) && part.images.length ? { images: part.images.slice(0, 8).map((x) => String(x?.ref || '')).filter((r) => IMAGE_REF.test(r)) } : {}),
-      ...(Number.isInteger(part.exit) ? { exit: part.exit } : {}), ...(Number(part.ms) > 0 ? { ms: Math.round(Number(part.ms)) } : {}), ...taskBits(part) };
+      ...(Number.isInteger(part.exit) ? { exit: part.exit } : {}), ...(Number(part.ms) > 0 ? { ms: Math.round(Number(part.ms)) } : {}), ...taskBits(part), ...commandIO(part) };
     case 'diff': return { id, kind: 'diff', file: str(part.file, 200), added: Number(part.added) || 0, removed: Number(part.removed) || 0, status: str(part.status, 20), ...(part.created ? { created: true } : {}), ...(part.parent ? { parent: str(part.parent, 80) } : {}) };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(part.items) ? part.items : []).slice(0, 50).map((x) => ({ text: str(x?.text, 300), status: str(x?.status, 20) })) };
     case 'notice': return { id, kind: 'notice', tone: str(part.tone, 20), text: str(part.text, 1000) };
@@ -154,6 +154,49 @@ function taskBits(p) {
   if (typeof p.note === 'string' && p.note.trim()) out.note = str(p.note, 160);
   if (p.stats && typeof p.stats === 'object') out.stats = { tools: Number(p.stats.tools) || 0, tokens: Number(p.stats.tokens) || 0, ms: Number(p.stats.ms) || 0 };
   return out;
+}
+
+// ---------- 명령 단계의 입력·출력(2026-12 소유자 결정: 폰에서도 명령 출력을 봐요)
+// 명령 단계(group 'command')만 명령(input)과 출력(output)을 싣습니다. 파일 읽기·고치기·찾기 같은 다른 단계의 입력·출력은 그대로 싣지 않아요.
+// 출력은 앞 40줄·뒤 40줄만 남기고 가운데는 "… (N줄 생략) …" 한 줄로, 그래도 8KB(UTF-8)를 넘으면 앞뒤 바이트만 남겨요. 명령은 2KB 까지.
+// output 칸이 있으면(빈 글이어도) 폰은 받은 것으로 보고, 칸이 없으면(옛 Mac·자리가 모자라 뺀 단계) "명령 출력은 Mac에서 볼 수 있어요"를 보여요.
+export const STEP_OUT_LINES = 40; // 앞뒤로 남기는 줄 수(각각)
+export const STEP_OUT_BYTES = 8 * 1024; // 단계 하나의 출력
+export const STEP_IN_BYTES = 2 * 1024; // 단계 하나의 명령
+const LIVE_IO_BUDGET = 24 * 1024; // 진행 묶음 하나·지금 진행(watch 의 live) 하나에 싣는 입력·출력의 합(넘으면 오래된 단계부터 뺌)
+const ENTRY_IO_BUDGET = 48 * 1024; // 끝난 차례 한 줄(entry 이벤트)에 싣는 입력·출력의 합
+const PAGE_IO_BUDGET = 48 * 1024; // 기록 한 쪽에 싣는 입력·출력의 합(조각을 다 얹고 남은 자리 안에서, 새 줄·새 단계부터)
+
+/** 글을 앞뒤만 남깁니다(순수): 줄이 많으면 앞뒤 lines 줄씩, 그래도 bytes 를 넘으면 앞뒤 바이트씩. 끝의 빈 줄·공백은 뺍니다. */
+export function clipStepText(text, { lines = STEP_OUT_LINES, bytes = STEP_OUT_BYTES } = {}) {
+  let s = String(text ?? '').replace(/\s+$/, '');
+  const rows = s.split('\n');
+  if (rows.length > lines * 2 + 1) s = [...rows.slice(0, lines), t('agents.feed.linesOmitted', { n: rows.length - lines * 2 }), ...rows.slice(-lines)].join('\n');
+  if (Buffer.byteLength(s) <= bytes) return s;
+  const half = Math.max(0, Math.floor((bytes - 96) / 2));
+  const buf = Buffer.from(s);
+  const head = buf.subarray(0, half).toString().replace(/\uFFFD+$/, ''); // 자른 자리에서 깨진 글자는 버림
+  const tail = buf.subarray(buf.length - half).toString().replace(/^\uFFFD+/, '');
+  return `${head}\n${t('agents.feed.charsOmitted', { n: Math.max(0, s.length - head.length - tail.length) })}\n${tail}`;
+}
+const isCommandStep = (p) => p?.kind === 'tool' && p.group === 'command';
+/** 명령 단계면 { input, output }(앞뒤만), 아니면 {}. output 은 아직 없어도 '' 로 실어요(받은 것으로 보게). */
+export function commandIO(p) {
+  if (!isCommandStep(p)) return {};
+  return { input: clipStepText(p.input, { lines: 20, bytes: STEP_IN_BYTES }), output: clipStepText(typeof p.output === 'string' ? p.output : '') };
+}
+const ioBytes = (p) => (p && typeof p.output === 'string' ? Buffer.byteLength(JSON.stringify(p.input ?? '')) + Buffer.byteLength(JSON.stringify(p.output)) + 20 : 0);
+const dropIO = (p) => { delete p.input; delete p.output; };
+/** 조각들(이 자리에서 고침)의 입력·출력 합을 budget 안으로: 뒤(새 단계)부터 남기고 들지 않는 단계는 입력·출력을 뺍니다. → 쓴 바이트 */
+export function fitIO(parts, budget) {
+  let used = 0;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const n = ioBytes(parts[i]);
+    if (!n) continue;
+    if (used + n <= budget) used += n;
+    else dropIO(parts[i]);
+  }
+  return used;
 }
 
 const BOARD_ROWS = 30;
@@ -214,7 +257,8 @@ function thinkingPart(part, id) {
 }
 
 // ---------- 끝난 차례의 조각(기록 줄의 parts): 폰이 Mac 처럼 "작업함 · 3분 12초"로 접을 수 있게 줄여 보냅니다.
-// 단계마다 이름·대상·상태·+/− 만 싣고 출력·입력·diff 본문·생각 글·그림 참조는 뺍니다(그림은 개수만). 한 차례에 60개까지(뒤쪽을 남기고 앞은 개수만 알림).
+// 단계마다 이름·대상·상태·+/− 만 싣고 diff 본문·생각 글·그림 참조는 뺍니다(그림은 개수만). 입력·출력은 명령 단계만 앞뒤를 남겨(commandIO) 자리가 있는 만큼 싣습니다.
+// 한 차례에 60개까지(뒤쪽을 남기고 앞은 개수만 알림).
 export const TURN_PARTS_MAX = 60;
 const PARTS_TEXT = 160; // 일하는 중간에 나온 글은 첫머리만(답이 따로 없는 줄은 끝의 글이 답이라 더 길게)
 const PARTS_ANSWER_TEXT = 2000;
@@ -236,7 +280,7 @@ function turnPart(p, { answerText }) {
     case 'thinking': return thinkingPart(p, id);
     case 'tool': return { id, kind: 'tool', tool: str(p.tool, 40), label: str(p.label || p.tool, 60), target: str(p.target, 120), status: str(p.status, 20), ...(p.group ? { group: str(p.group, 20) } : {}), ...kin,
       ...(Array.isArray(p.images) && p.images.length ? { images: Math.min(p.images.length, 99) } : {}),
-      ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p) };
+      ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p), ...commandIO(p) };
     case 'diff': return { id, kind: 'diff', file: str(p.file, 120), added: Number(p.added) || 0, removed: Number(p.removed) || 0, status: str(p.status, 20), ...(p.created ? { created: true } : {}), ...kin };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(p.items) ? p.items : []).slice(0, 30).map((x) => ({ text: str(x?.text, 120), status: str(x?.status, 20) })) };
     case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, 300) };
@@ -266,9 +310,10 @@ export function capParts(all, max = TURN_PARTS_MAX) {
  * 기록 줄의 조각을 폰용으로 줄입니다(순수). 조각이 없으면 {} (옛 줄·옛 Mac 과 같게 폰은 note 한 줄을 그림).
  * 번호는 이 차례 안에서 p1·p2… 로 새로 매기고(부모 번호도 따라 바꿈) 승인 번호(approvalId)는 그대로 둡니다.
  * 60개를 넘어 앞을 뺐으면 partsDropped 와 함께, 폰이 자기 언어로 요약을 만들 종류별 개수(counts)를 보냅니다.
+ * io: 명령 단계의 입력·출력에 쓸 바이트(새 단계부터, 넘는 단계는 입력·출력 없이)
  * → { parts, partsDropped?, counts? }
  */
-export function slimTurnParts(e) {
+export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
   if (!Array.isArray(e?.parts)) return {};
   const raw = entryParts(e);
   // 답이 따로 없는 줄은 끝에 이어진 본 글이 지금까지의 답(turnFold 와 같은 규칙)이라 그 글만 길게 보냅니다.
@@ -278,6 +323,7 @@ export function slimTurnParts(e) {
   const { parts: kept, dropped } = capParts(all);
   const num = new Map(kept.map((p, i) => [p.id, `p${i + 1}`]));
   const parts = kept.map((p) => { const { parent, ...rest } = p; return { ...rest, id: num.get(p.id), ...(parent && num.has(parent) ? { parent: num.get(parent) } : {}) }; });
+  fitIO(parts, io);
   const counts = dropped.length ? runCounts(nestParts(raw.filter((p) => p && (p.kind === 'tool' || p.kind === 'diff' || p.kind === 'approval'))).top) : null;
   return { parts, ...(dropped.length ? { partsDropped: dropped.length, counts } : {}) };
 }
@@ -304,10 +350,23 @@ function withoutParts(value) {
   return null;
 }
 
+// 보낼 값에서 명령 단계의 입력·출력을 뺀 사본(뺄 것이 없으면 null): 진행 묶음(items)·답 줄(entry)·기록 쪽(entries·recent)·지금 진행(live)
+function withoutIO(value) {
+  let hit = false;
+  const lean = (list) => (Array.isArray(list) ? list.map((p) => { if (!p || typeof p.output !== 'string') return p; hit = true; const { input, output, ...rest } = p; return rest; }) : list);
+  const entry = (e) => (e && Array.isArray(e.parts) ? { ...e, parts: lean(e.parts) } : e);
+  const out = { ...value };
+  if (Array.isArray(value?.items)) out.items = value.items.map((it) => (Array.isArray(it?.changes) ? { ...it, changes: lean(it.changes) } : it));
+  if (value?.entry) out.entry = entry(value.entry);
+  const v = value?.value;
+  if (v && typeof v === 'object') out.value = { ...v, ...(Array.isArray(v.entries) ? { entries: v.entries.map(entry) } : {}), ...(Array.isArray(v.recent) ? { recent: v.recent.map(entry) } : {}), ...(v.live?.parts ? { live: { ...v.live, parts: lean(v.live.parts) } } : {}) };
+  return hit ? out : null;
+}
+
 const changedCount = (e) => { const n = changedFiles(entryParts(e), Array.isArray(e.changed) ? e.changed : []).files.length; return n ? { changed: n } : {}; };
 
-/** 기록 한 줄을 폰용으로(내 말·답·오류·알림 줄). cap: 글의 상한. */
-export function slimEntry(e, cap = 20000, { took = 0 } = {}) {
+/** 기록 한 줄을 폰용으로(내 말·답·오류·알림 줄). cap: 글의 상한. io: 명령 단계의 입력·출력에 쓸 바이트(slimTurnParts) */
+export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {}) {
   if (!e || typeof e !== 'object') return null;
   const text = String(e.text ?? '');
   return {
@@ -331,7 +390,7 @@ export function slimEntry(e, cap = 20000, { took = 0 } = {}) {
     ...(e.type === 'ai' ? workNote(e.parts) : {}),
     // 끝난 차례의 조각과 걸린 시간: 폰이 Mac 처럼 일을 "작업함 · 3분 12초" 한 줄로 접어요. 없으면(옛 줄) 폰은 위의 note 한 줄을 그대로 그려요.
     // 멈춘 줄의 글은 said 로 따로 가므로 조각에서는 뺍니다.
-    ...(e.type === 'ai' || (e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text') } : e) : {}),
+    ...(e.type === 'ai' || (e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text') } : e, { io }) : {}),
     ...((e.type === 'ai' || e.type === 'error') && Math.round(took || Number(e.took)) > 0 ? { took: Math.round(took || Number(e.took)) } : {}),
     // 도구 결과 이미지(참조만, 8개까지): 폰이 답 카드 아래에 작은 그림으로(ai.image)
     ...(e.type === 'ai' && Array.isArray(e.parts) ? entryImages(e.parts) : {}),
@@ -375,6 +434,7 @@ const SHOWN = new Set(['me', 'ai', 'error', 'session', 'shell']);
  */
 export function liveView(live, now = Date.now()) {
   const { parts, dropped } = capParts((live.parts || []).map((p) => slimPart(p)).filter(Boolean));
+  fitIO(parts, LIVE_IO_BUDGET); // 명령 출력은 새 단계부터 자리만큼
   const started = Number(live.startedAt) || 0;
   // droppedIds: 뺀 조각의 번호(폰이 그 조각의 늦은 바뀜을 맨 뒤에 새로 붙이지 않게 알아 둠)
   return { streamId: live.streamId, kind: str(live.kind, 20), startedAt: started || null, ...(started > 0 ? { elapsed: Math.max(0, now - started) } : {}), parts, ...(dropped.length ? { partsDropped: dropped.length, droppedIds: dropped.slice(-500) } : {}) };
@@ -382,22 +442,46 @@ export function liveView(live, now = Date.now()) {
 /**
  * 기록 한 쪽(여러 줄)을 폰용으로. 줄마다 글 상한을 나누고, took 이 없으면 내 말 시각부터 셉니다.
  * 조각은 마지막에 얹습니다: 조각 없는 쪽의 바이트를 재고, room(보낼 수 있는 바이트) 안에서 새 줄부터 채우며 안 들어가는 줄은 조각 없이(note 한 줄만) 둡니다.
+ * 명령 단계의 입력·출력은 그다음에 남은 자리(PAGE_IO_BUDGET 까지)에 새 줄·새 단계부터 얹고, 자리가 모자란 오래된 단계는 입력·출력 없이 둡니다.
  * room: 이 쪽이 쓸 수 있는 JSON 바이트(기본 PAGE_BYTES, 같은 답에 다른 것이 실리면 그만큼 뺀 값)
  */
 export function slimPage(entries, { room = PAGE_BYTES } = {}) {
   const list = (Array.isArray(entries) ? entries : []).filter((e) => SHOWN.has(e?.type) && !e.rewound);
   const cap = Math.max(1000, Math.floor(PAGE_BUDGET / Math.max(1, list.length)));
   const tooks = entryTook(list); // 줄의 took 이 없으면 내 말 시각부터(예전 기록·가져온 기록)
-  const out = list.map((e, i) => slimEntry(e, cap, { took: tooks[i] }));
-  const extra = out.map((e) => { if (!e.parts) return null; const x = { parts: e.parts, partsDropped: e.partsDropped, counts: e.counts }; delete e.parts; delete e.partsDropped; delete e.counts; return x; });
-  let left = Math.min(PAGE_PARTS_BUDGET, room - jsonBytes(out));
+  const out = list.map((e, i) => slimEntry(e, cap, { took: tooks[i], io: Infinity }));
+  const extra = out.map((e) => {
+    if (!e.parts) return null;
+    const x = { parts: e.parts, partsDropped: e.partsDropped, counts: e.counts };
+    delete e.parts; delete e.partsDropped; delete e.counts;
+    // 입력·출력은 따로 떼어 두었다가 조각을 다 얹은 뒤 남은 자리에 얹어요(조각 자리를 먼저 지킴)
+    const io = x.parts.map((p) => (typeof p.output === 'string' ? { input: p.input, output: p.output } : null));
+    for (const p of x.parts) if (typeof p.output === 'string') dropIO(p);
+    return { x, io };
+  });
+  const base = jsonBytes(out);
+  const partsRoom = Math.min(PAGE_PARTS_BUDGET, room - base);
+  let left = partsRoom;
   for (let i = out.length - 1; i >= 0; i--) {
     if (!extra[i]) continue;
-    const n = jsonBytes(extra[i]) + 12;
-    if (n > left) continue; // 이 줄은 안 들어감: 더 오래된(작은) 줄은 들어갈 수 있어 계속
+    const { x } = extra[i];
+    const n = jsonBytes(x) + 12;
+    if (n > left) { extra[i] = null; continue; } // 이 줄은 안 들어감: 더 오래된(작은) 줄은 들어갈 수 있어 계속
     left -= n;
-    out[i].parts = extra[i].parts;
-    if (extra[i].partsDropped) { out[i].partsDropped = extra[i].partsDropped; out[i].counts = extra[i].counts; }
+    out[i].parts = x.parts;
+    if (x.partsDropped) { out[i].partsDropped = x.partsDropped; out[i].counts = x.counts; }
+  }
+  let ioLeft = Math.min(PAGE_IO_BUDGET, room - base - (partsRoom - left));
+  for (let i = out.length - 1; i >= 0 && ioLeft > 0; i--) {
+    if (!extra[i]) continue;
+    const { x, io } = extra[i];
+    for (let k = x.parts.length - 1; k >= 0; k--) {
+      if (!io[k]) continue;
+      const n = ioBytes(io[k]);
+      if (n > ioLeft) continue; // 이 단계는 출력 없이(폰은 "Mac에서 볼 수 있어요")
+      ioLeft -= n;
+      Object.assign(x.parts[k], io[k]);
+    }
   }
   return out;
 }
@@ -503,7 +587,8 @@ export class RemoteAi {
     if (!me) return false;
     const seal = (v) => sealSigned(v, me, { dir: REMOTE_DIR.toPhone, from: this.deviceFn(), at: this.now() });
     let sealed = seal(value);
-    // 너무 크면 조각(parts)을 빼고 한 번 더 보냅니다(조각은 접은 줄을 위한 덤이고 없어도 폰이 note 한 줄로 그려요).
+    // 너무 크면 먼저 명령 출력을 빼고(폰은 "Mac에서 볼 수 있어요"), 그래도 크면 조각(parts)을 빼고 한 번 더 보냅니다(조각은 접은 줄을 위한 덤이고 없어도 폰이 note 한 줄로 그려요).
+    if (sealed.body.length > REMOTE_BODY_MAX) { const lean = withoutIO(value); if (lean) { value = lean; sealed = seal(lean); } }
     if (sealed.body.length > REMOTE_BODY_MAX) { const lean = withoutParts(value); if (lean) sealed = seal(lean); }
     if (sealed.body.length > REMOTE_BODY_MAX) {
       this.log.warn('remote', `원격 응답이 너무 커서 보내지 않았어요: ${value?.ev || value?.t || ''}`); // hangul-ok: log
@@ -711,7 +796,9 @@ export class RemoteAi {
         if (!isChatPlatform(a.ai)) throw refuse('bad_request', t('main.app.platformNameIsntValid')); // Claude·Codex 와 ACP 에이전트(Mac 이 다시 연결 여부를 봄)
         if (typeof a.folder !== 'string') throw refuse('bad_request', t('main.remoteAi.folderIsntValid'));
         if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 120)) throw refuse('bad_request', t('main.remoteAi.modelNameIsntValid'));
-        const key = await d.soloStart(a.ai, a.folder, a.model);
+        // 새 작업 시트의 추론 강도(새 폰): 글자 모양만 여기서 보고, 그 플랫폼·모델에 맞는지는 Mac 이 작업 화면의 칩과 같은 맞추기로 다시 봐요(main.mjs remoteSoloStart).
+        if (a.effort !== undefined && (typeof a.effort !== 'string' || !/^[a-z]{0,20}$/.test(a.effort))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
+        const key = await d.soloStart(a.ai, a.folder, a.model, a.effort);
         this.watch(from, key);
         return { key };
       }
@@ -1126,6 +1213,7 @@ export class RemoteAi {
     if (!b) return;
     if (b.timer) this.timers.clear(b.timer);
     this.buf.delete(k);
+    fitIO(b.items.flatMap((it) => it.changes || []), LIVE_IO_BUDGET); // 한 묶음의 명령 출력은 새 바뀜부터 자리만큼
     if (b.items.length) this.toWatchers(scope, 'stream', { items: b.items });
   }
 

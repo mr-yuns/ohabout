@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ico } from '@app/components/authParts.jsx';
 import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT } from '@core/accent.mjs';
 import { cleanTheme } from '@core/settings.mjs';
@@ -32,6 +32,9 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
   // 첫 단계(알림 안내)에서 켰는지: 그 뒤 알림 단계에서는 켜기 스위치를 다시 보이지 않아요.
   const [pushOnAlready, setPushOnAlready] = useState(false);
   const key = list[state.i] || list[0];
+  // 단계가 바뀌면 맨 위부터: 같은 화면 틀(main)을 다시 써서, 짧은 폰에서 [다음]까지 내려 누르면 다음 단계도 내려간 채로 열려 제목이 가려졌어요(r9).
+  const stepsRef = useRef(null);
+  useLayoutEffect(() => { if (stepsRef.current) stepsRef.current.scrollTop = 0; }, [key]);
   const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3, 동의 4
   const theme = cleanTheme(shared?.theme);
   const toneNow = state.tone ?? accountTone(user?.id);
@@ -110,7 +113,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
     <div className="step"><span className="bars">{list.slice(1).map((step, i) => <i key={step} className={i < k ? 'on' : ''} />)}</span><span>{t('mobile.setup.stepN', { k, total: list.length - 1 })}</span></div>
   );
   return (
-    <main className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k, total: list.length - 1 })}>
+    <main ref={stepsRef} className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k, total: list.length - 1 })}>
       <div className="top" style={{ justifyContent: 'space-between' }}>
         {state.i > 1 ? <button type="button" className="icon-btn m-backb" disabled={savingConsent} aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
         <button type="button" className="m-link" disabled={savingConsent} style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('onboarding.skip')}</button>

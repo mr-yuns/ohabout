@@ -1164,7 +1164,7 @@
 "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
 },
 {
-"clickCss": ".m-find"
+"clickCss": ".home-screen:not(.chats-screen) > .tab-top .toolbar-side > .icon-btn:first-child"
 },
 {
 "wait": 800
@@ -1201,7 +1201,7 @@
 "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
 },
 {
-"clickCss": ".m-find"
+"clickCss": ".home-screen:not(.chats-screen) > .tab-top .toolbar-side > .icon-btn:first-child"
 },
 {
 "wait": 600
@@ -1247,7 +1247,7 @@
 "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
 },
 {
-"clickCss": ".m-find"
+"clickCss": ".home-screen:not(.chats-screen) > .tab-top .toolbar-side > .icon-btn:first-child"
 },
 {
 "wait": 600
@@ -3081,7 +3081,7 @@ false
 "*",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {
@@ -3219,7 +3219,7 @@ false
 "new@example.com",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {
@@ -3251,7 +3251,7 @@ false
 "me@example.com",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {
@@ -3283,7 +3283,7 @@ false
 "me@example.com",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {
@@ -3333,7 +3333,7 @@ false
 "me@example.com",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {
@@ -3368,7 +3368,7 @@ false
 "me@example.com",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {
@@ -3433,7 +3433,7 @@ false
 "me@example.com",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {
@@ -3525,7 +3525,7 @@ false
 "me@example.com",
 "*",
 "*",
-false,
+"*",
 false
 ],
 "set": {

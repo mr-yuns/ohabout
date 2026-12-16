@@ -982,7 +982,11 @@ test('P4 Cursor 칸: launch 힌트(상대 이름만·판 폴더 없음)와 키�
   assert.ok(cursor.auth.some((a) => a.from === '~/.cursor/cli-config.json'), '설정 파일은 그대로');
   const spec = resolveSpec('cursor', { home: '/Users/me', tempHome: '/private/tmp/run/home' });
   assert.equal(spec.keychain, true);
-  for (const p of AGENT_PLATFORMS) if (p.id !== 'cursor') assert.equal(p.isolation.launch, undefined, p.id);
+  // Grok 2.x 백그라운드 서비스 소켓(SUN_LEN 104바이트를 넘지 않게, 2026-12-16)
+  const grok = resolveSpec('grok', { home: '/Users/me', tempHome: '/private/var/x/run-1/home', shortDir: '/private/tmp/oha-run-1' });
+  assert.equal(grok.env.GROK_AGENT_HOST_SOCKET, '/private/tmp/oha-run-1/agent-host.sock');
+  assert.equal(grok.short, true);
+  for (const p of AGENT_PLATFORMS) if (!['cursor', 'grok'].includes(p.id)) assert.equal(p.isolation.launch, undefined, p.id);
 });
 
 test('P4 prepareIsolation: Cursor 꼴 런처는 힌트로 풀어 sandbox-exec 아래 런타임을 바로 띄우고, 번들 rg 만 실행을 열어요(가짜 키체인·가짜 --version)', async (t) => {
@@ -1023,13 +1027,17 @@ test('P5 프로파일: socketDirs 는 그 폴더 아래 유닉스 소켓 bind·c
   assert.ok(!/network-bind[^\n]*unix-socket/.test(none) && !/remote unix-socket \(subpath/.test(none), '칸이 원하지 않으면 소켓을 열지 않아요');
 });
 
-test('P5 칸: Cursor 만 데이터 폴더를 $SHORT 로 두고, resolveSpec 은 짧은 폴더로 바꿔요(순수)', () => {
+test('P5 칸: Cursor·Grok 만 $SHORT(짧은 폴더)를 쓰고, resolveSpec 은 짧은 폴더로 바꿔요(순수)', () => {
   const cursor = AGENT_PLATFORMS.find((p) => p.id === 'cursor').isolation;
   assert.deepEqual(cursor.env, { CURSOR_DATA_DIR: '$SHORT' });
   const spec = resolveSpec('cursor', { home: '/Users/me', tempHome: '/private/var/x/run-1/home', shortDir: '/private/tmp/oha-run-1' });
   assert.equal(spec.env.CURSOR_DATA_DIR, '/private/tmp/oha-run-1');
   assert.equal(spec.short, true);
-  for (const p of AGENT_PLATFORMS) if (p.id !== 'cursor') assert.equal(resolveSpec(p.id, { home: '/Users/me', tempHome: '/r/home', shortDir: '/s' })?.short ?? false, false, p.id);
+  // Grok 2.x 백그라운드 서비스 소켓(SUN_LEN 104바이트를 넘지 않게, 2026-12-16)
+  const grok = resolveSpec('grok', { home: '/Users/me', tempHome: '/private/var/x/run-1/home', shortDir: '/private/tmp/oha-run-1' });
+  assert.equal(grok.env.GROK_AGENT_HOST_SOCKET, '/private/tmp/oha-run-1/agent-host.sock');
+  assert.equal(grok.short, true);
+  for (const p of AGENT_PLATFORMS) if (!['cursor', 'grok'].includes(p.id)) assert.equal(resolveSpec(p.id, { home: '/Users/me', tempHome: '/r/home', shortDir: '/s' })?.short ?? false, false, p.id);
 });
 
 test('P5 실제 sandbox-exec: socketDirs 폴더 안에서는 소켓을 열고 붙고, 쓰기만 연 폴더에서는 막혀요', async (t) => {
@@ -1543,4 +1551,23 @@ test('실제 샌드박스: nc 는 허용한 소켓에만 닿아요', async (t) =
 test('prepareIsolation: 모양이 다른 소켓 경로는 받지 않아요', async (t) => {
   if (!mac) return t.skip('macOS 가 아니에요');
   await assert.rejects(prepareIsolation('claude', { bin: '/bin/echo', sockets: ['/tmp/x.s'] }), /안전 실행에 쓸 수 없는 연결이에요/);
+});
+
+test('번들 런타임 폴더(execDirs): Grok·Kiro 는 원래 홈의 런타임을 읽기·실행 전용으로 잇고, Grok 만 감시 셸을 실행해요(2026-12-16)', () => {
+  const home = '/Users/me';
+  const grok = resolveSpec('grok', { home, tempHome: '/r/home', shortDir: '/s' });
+  assert.deepEqual(grok.execDirs, ['/Users/me/.grok/runtime']);
+  assert.ok(grok.read.includes('/Users/me/.grok/runtime'));
+  assert.ok(grok.link.some((l) => l.from === '/Users/me/.grok/runtime' && l.to === '/r/home/.grok/runtime'));
+  assert.deepEqual(grok.exec, ['/bin/sh', '/bin/bash', '/usr/bin/env', '/bin/cat', '/bin/sleep', '/bin/rm']);
+  const kiro = resolveSpec('kiro', { home, tempHome: '/r/home', shortDir: '/s' });
+  assert.deepEqual(kiro.execDirs, ['/Users/me/Library/Application Support/kiro-cli/runtime']);
+  assert.ok(kiro.read.includes('/Users/me/Library/Application Support/kiro-cli/runtime'));
+  // 다른 플랫폼은 실행 폴더를 열지 않고, 셸은 Grok 에만 있어요
+  for (const p of AGENT_PLATFORMS) {
+    const spec = resolveSpec(p.id, { home, tempHome: '/r/home', shortDir: '/s' });
+    if (!spec) continue;
+    if (!['grok', 'kiro'].includes(p.id)) assert.deepEqual(spec.execDirs, [], p.id);
+    if (p.id !== 'grok') assert.ok(!spec.exec.includes('/bin/sh') && !spec.exec.includes('/bin/bash'), p.id);
+  }
 });

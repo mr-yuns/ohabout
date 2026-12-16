@@ -1,8 +1,9 @@
 /* 설정 화면 줄 모양(2026-12 글라스 시안 PhoneSettings): 묶음은 진한 유리 카드(흐림 없음, 빛 테두리), 아이콘 칸은 아바타 색(t0~t5) 타일. mobile.css 의 설정 묶음 규칙 뒤에서 이겨요. */
-.section-body { border-radius: var(--r-panel); border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
+/* 처음 설정의 묶음(.m-setup .m-grp, setupm.css)도 같은 카드예요: 회색 카드였던 설정 단계가 동의 단계(.section-body)와 달라 보였어요(r9). */
+.section-body, .m-setup .m-grp { border-radius: var(--r-panel); border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
   background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
-:where(html[data-transparency="reduce"]) .section-body { background: var(--glass-strong-solid); }
-@media (prefers-reduced-transparency: reduce) { .section-body { background: var(--glass-strong-solid); } }
+:where(html[data-transparency="reduce"]) .section-body, :where(html[data-transparency="reduce"]) .m-setup .m-grp { background: var(--glass-strong-solid); }
+@media (prefers-reduced-transparency: reduce) { .section-body, .m-setup .m-grp { background: var(--glass-strong-solid); } }
 .nav-icon { width: 30px; height: 30px; border-radius: var(--r-ctl); }
 .nav-row, .switch-row { min-height: 52px; }
 /* 프로필: 큰 카드 하나(아바타 · 이름 · 이메일 · ›) */

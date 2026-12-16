@@ -507,14 +507,16 @@ export function ReportsPage({ room, onBack }) {
   const { t } = useT();
   const api = useCallback((...args) => room.api(...args), [room]);
   const pullRef = useRef(null);
-  return <Page title={t('settings.nav.reports')} onBack={onBack} onPull={() => pullRef.current?.()}><ReportsList api={api} pullRef={pullRef} /></Page>;
+  const [slot, setSlot] = useState(null); // 거르기 아이콘이 들어갈 머리 오른쪽 자리
+  return <Page title={t('settings.nav.reports')} onBack={onBack} onPull={() => pullRef.current?.()} right={<span className="bar-slot" ref={setSlot} />}><ReportsList api={api} pullRef={pullRef} filterSlot={slot} /></Page>;
 }
 // 설정 › 신고 관리(앱 관리자 + 신고 기능): Mac 과 같은 목록(GET /api/admin/reports)을 상태로 거르고, 신고를 눌러 처리 상태·메모를 저장해요.
 export function ModerationPage({ room, onBack }) {
   const { t } = useT();
   const api = useCallback((...args) => room.api(...args), [room]);
   const pullRef = useRef(null);
-  return <Page title={t('settings.nav.moderation')} onBack={onBack} onPull={() => pullRef.current?.()}><p className="page-lead">{t('settings.moderationSub')}</p><ReportsList api={api} admin pullRef={pullRef} /></Page>;
+  const [slot, setSlot] = useState(null);
+  return <Page title={t('settings.nav.moderation')} onBack={onBack} onPull={() => pullRef.current?.()} right={<span className="bar-slot" ref={setSlot} />}><p className="page-lead">{t('settings.moderationSub')}</p><ReportsList api={api} admin pullRef={pullRef} filterSlot={slot} /></Page>;
 }
 export function BlocksPage({ room, onBack, toast }) {
   const { t } = useT();

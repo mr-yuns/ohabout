@@ -9,6 +9,7 @@ import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서도 부르
 import { senderSubject } from '@core/botName.mjs';
 import { flowStartText } from '@core/flowStart.mjs';
 import { messageText } from '@core/l10n.mjs';
+import { plainPreview } from '@core/notificationPreview.mjs';
 
 const who = (m) => ({ subject: senderSubject(m.from, m.fromBot, m.fromSvc), name: m.from, bot: !!m.fromBot, svc: !!m.fromSvc });
 const NOTIFY = {
@@ -16,7 +17,7 @@ const NOTIFY = {
   chat: { icon: 'Chat', tone: 'accent', text: (m) => tCore('mobile.notices.chat', who(m)) },
   question: { icon: 'Question', tone: 'accent', text: (m) => tCore('mobile.notices.question', who(m)) },
   mention: { icon: 'At', tone: 'accent', text: (m) => tCore('mobile.notices.mention', who(m)) },
-  decision_request: { icon: 'CheckAll', tone: 'warn', text: () => tCore('room.info.waitMine') },
+  decision_request: { icon: 'Flag', tone: 'warn', text: () => tCore('room.info.waitMine') },
   decision: { icon: 'CheckAll', tone: 'ok', text: (m) => tCore('mobile.notices.decided', { name: m.from }) },
   answer: { icon: 'Bot', tone: 'violet', text: (m) => tCore('mobile.notices.answer', who(m)) },
   reply: { icon: 'Reply', tone: 'accent', text: (m) => tCore('mobile.notices.reply', who(m)) },
@@ -78,7 +79,7 @@ export function NoticeSections({ room, rooms = [], asks, toast }) {
 }
 
 const TURN_TEXT = {
-  decision: { title: 'mobile.notices.decisionTitle', count: 'mobile.notices.decisionCount', icon: 'CheckAll', chipIcon: 'Check', chip: 'chat.msg.decision', tone: 'warn', emptyTitle: 'mobile.notices.decisionEmptyTitle', emptyText: 'mobile.notices.decisionEmptyText' },
+  decision: { title: 'mobile.notices.decisionTitle', count: 'mobile.notices.decisionCount', icon: 'Flag', chipIcon: 'Flag', chip: 'chat.msg.dkRequest', tone: 'warn', emptyTitle: 'mobile.notices.decisionEmptyTitle', emptyText: 'mobile.notices.decisionEmptyText' },
   question: { title: 'chat.turn.kind.question', count: 'mobile.notices.questionCount', icon: 'Question', chipIcon: 'Question', chip: 'mobile.home.question', tone: 'accent', emptyTitle: 'mobile.notices.questionEmptyTitle', emptyText: 'mobile.notices.questionEmptyText' },
 }; // 값 중 글은 사전 키(그릴 때 풀어요)
 
@@ -180,7 +181,7 @@ export function BookmarkList({ c, roomId = null }) {
           <article key={`${item.roomId}:${item.messageId}`} className="turn-card bookmark-card">
             <button type="button" className="turn-open" disabled={item.unavailable} onClick={() => { haptic('tap'); c.openRoom(item.roomId, { focusId: item.messageId, ...(item.threadId ? { threadId: item.threadId } : {}) }); }}>
               <small className="bookmark-head"><b>{item.roomTitle ? (item.dm ? item.roomTitle : `# ${item.roomTitle}`) : t('room.unnamedChannel')}</b>{item.unavailable ? '' : [item.svcName || item.authorName, item.createdAt ? clock(item.createdAt) : ''].filter(Boolean).map((part) => ` · ${part}`).join('')}</small>
-              <strong>{item.unavailable ? t('chat.bookmarks.gone') : messageText(item, t) || t('chat.turn.noContent')}</strong>
+              <strong>{item.unavailable ? t('chat.bookmarks.gone') : plainPreview(messageText(item, t)).trim() || t('chat.turn.noContent')}</strong>
             </button>
             <button type="button" className="icon-btn bookmark-off" aria-label={t('chat.bookmarks.remove')} onClick={() => { haptic('tap'); remove(item); }}><Icon.Bookmark size={18} filled /></button>
           </article>
