@@ -324,7 +324,7 @@ const main = {
     searchTextIsntValid: '검색할 글자가 맞지 않아요.',
     commandNameIsntValid: '명령 이름이 맞지 않아요.',
     reviewTargetIsntValid: '검토 대상이 맞지 않아요.',
-    questionContextNotice: '최근 메시지 참고를 켤까요? 메시지가 Anthropic·OpenAI로 보내져요.',
+    questionContextNotice: '최근 메시지 참고를 켤까요? 켜면 최근 메시지가 질문받은 사람의 봇이 쓰는 플랫폼(Claude·Codex·Gemini 등)으로 보내져요.',
     settingsAlsoIncludedWhen: '질문 조사에도 내 설정이 실려요.',
     botWorkAreaAnswers: '봇과 작업 공간의 답이 확인 없이 채널이나 다이렉트 메시지에 공유돼요.',
     workAreaUsedPhone: '폰에서 작업 공간을 사용할 수 있어요.',

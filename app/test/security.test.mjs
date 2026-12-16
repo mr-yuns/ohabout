@@ -1348,8 +1348,9 @@ test('보호를 낮추는 설정만 확인 창을 거침: 내 설정도 쓰기 �
   assert.equal(turnsOnQuestionContext('PATCH', '/api/rooms/12/members/3', { questionContext: true }), false);
   assert.equal(turnsOnQuestionContext('POST', '/api/rooms/12', { questionContext: true }), false);
   assert.equal(turnsOnQuestionContext('PATCH', '/api/rooms/12', { questionContext: 'true' }), false);
-  // 확인 문구는 실제로 어디로 가는지(외부 AI 서비스)를 알립니다(문구 길이 기준: 보조 한 줄).
-  assert.match(questionContextNotice(), /Anthropic·OpenAI/);
+  // 확인 문구는 실제로 어디로 가는지(질문받은 사람의 봇이 쓰는 플랫폼)를 알립니다. 특정 회사만 적지 않아요(모든 플랫폼 대상, 2026-12-16).
+  assert.match(questionContextNotice(), /질문받은 사람의 봇이 쓰는 플랫폼/);
+  assert.doesNotMatch(questionContextNotice(), /Anthropic|OpenAI/);
   assert.equal(loweredSecurity(now, cleanPrefs({ reviewBeforeShare: false })).length, 1);
   assert.equal(loweredSecurity(now, cleanPrefs({ limits: { perAskerPerHour: 200, totalPerHour: 1000, concurrent: 4 } })).length, 3);
   assert.equal(loweredSecurity(now, cleanPrefs({ investigateWithMySettings: true, reviewBeforeShare: false, limits: { totalPerHour: 31 } })).length, 3);
