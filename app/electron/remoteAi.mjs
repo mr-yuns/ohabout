@@ -796,7 +796,9 @@ export class RemoteAi {
         if (!isChatPlatform(a.ai)) throw refuse('bad_request', t('main.app.platformNameIsntValid')); // Claude·Codex 와 ACP 에이전트(Mac 이 다시 연결 여부를 봄)
         if (typeof a.folder !== 'string') throw refuse('bad_request', t('main.remoteAi.folderIsntValid'));
         if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 120)) throw refuse('bad_request', t('main.remoteAi.modelNameIsntValid'));
-        const key = await d.soloStart(a.ai, a.folder, a.model);
+        // 새 작업 시트의 추론 강도(새 폰): 글자 모양만 여기서 보고, 그 플랫폼·모델에 맞는지는 Mac 이 작업 화면의 칩과 같은 맞추기로 다시 봐요(main.mjs remoteSoloStart).
+        if (a.effort !== undefined && (typeof a.effort !== 'string' || !/^[a-z]{0,20}$/.test(a.effort))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
+        const key = await d.soloStart(a.ai, a.folder, a.model, a.effort);
         this.watch(from, key);
         return { key };
       }

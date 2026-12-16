@@ -747,7 +747,8 @@ test('작업 화면 모델 칩(폰): solo.options 는 모델·추론 강도 글�
   }
   assert.deepEqual(t.calls.filter((c) => c[0] === 'soloOptions'), [['soloOptions', key, null], ['soloOptions', key, { model: 'claude-sonnet', effort: 'low' }]], '승인 방식 같은 다른 칸·틀린 모양은 Mac 실행부에 닿지 않음');
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  const body = main.split('soloOptions: async')[1].split('\n    },\n')[0];
+  assert.match(main, /soloOptions: remoteTaskOptions,/);
+  const body = main.split('async function remoteTaskOptions(')[1].split('\n}\n')[0];
   assert.match(body, /aiOptionScope\(ai, \{ key \}/, 'Mac 작업 화면 모델 메뉴와 같은 작업 칸');
   assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
   assert.match(body, /own\[k\] = merged\[k\]/, '그 작업에 따로 둔 승인 방식은 그대로');
@@ -1248,4 +1249,37 @@ test('remote requests use current effective membership for space-wide consent', 
   await r.run('room.ask', args, PHONE);
   grant.roomIds = [10];
   await assert.rejects(r.run('room.ask', args, PHONE), { code: 'consent_required' });
+});
+
+test('폰 새 작업의 추론 강도(2026-12 소유자 결정): solo.start 가 effort 를 받아 Mac 에 넘기고, 모양이 틀리면 거절', async () => {
+  const t = setup();
+  t.deps.soloStart = async (...args) => { t.calls.push(['soloStart', ...args]); return 'claude:new2'; };
+  assert.equal(t.resultOf(await t.ask('solo.start', { ai: 'claude', folder: '/work/shop', model: 'opus', effort: 'high' })).value.key, 'claude:new2');
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', 'opus', 'high']);
+  await t.ask('solo.start', { ai: 'claude', folder: '/work/shop', model: '', effort: '' });
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', '', ''], '빈 값은 "기본"을 고른 것');
+  await t.ask('solo.start', { ai: 'claude', folder: '/work/shop' });
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', undefined, undefined], '옛 폰: 추론 강도 없음(Mac 이 마지막 값으로 시작)');
+  const n = t.calls.length;
+  for (const effort of [3, 'HIGH', 'x'.repeat(21), 'high; rm', null]) {
+    const r = t.resultOf(await t.ask('solo.start', { ai: 'claude', folder: '/work/shop', effort }));
+    assert.equal(r.error?.code, 'bad_request', String(effort));
+  }
+  assert.equal(t.calls.length, n, '틀린 값으로는 작업을 만들지 않음');
+});
+
+test('폰 새 작업의 추론 강도: Mac 은 작업 화면의 칩과 같은 길(remoteTaskOptions)로 그 작업에 적고 기억하며, 시트가 처음 고를 마지막 값을 알려요', () => {
+  const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const start = main.slice(main.indexOf('async function remoteSoloStart('), main.indexOf('\n}\n', main.indexOf('async function remoteSoloStart(')));
+  assert.match(start, /async function remoteSoloStart\(rawAi, folder, model, effort\)/);
+  assert.match(start, /if \(effort === undefined\) return solo\.create\(ai, cwd, \{ model: chosen \}\);/, '옛 폰은 예전 그대로');
+  assert.match(start, /aiOptionsPatch\(ai, picked\);[^\n]*\n\s*const key = await solo\.create/, '모양 확인은 작업을 만들기 전에');
+  assert.match(start, /await remoteTaskOptions\(key, picked\);/, '폰 작업 화면 칩(solo.options)·Mac ai:setOptions { key } 와 같은 저장·기억');
+  assert.match(main, /soloOptions: remoteTaskOptions,/, 'solo.options 와 한 함수');
+  const fn = main.slice(main.indexOf('async function remoteTaskOptions('), main.indexOf('async function remoteSoloStart('));
+  assert.match(fn, /await saveScopeOptions\(scope, ai, own\);\n\s*rememberOptions\(ai, scope, pick\);/, '그 작업 칸에 저장하고 플랫폼마다 마지막 값으로 기억(D20)');
+  // 폰 시트가 처음 고를 값: 새 작업이 시작할 값(solo.create 와 같은 scopedAiOptions(prefs, ai, null))
+  assert.match(main, /startEffort: true,/);
+  assert.match(main, /scopedAiOptions\(store\.get\('prefs'\) \|\| \{\}, id, null\)/);
+  assert.match(main, /choices: lists\[i\], \.\.\.\(lasts\[i\] \? \{ last: lasts\[i\] \} : \{\}\)/);
 });

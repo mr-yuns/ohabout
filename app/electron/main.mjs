@@ -1512,30 +1512,7 @@ const remoteAi = new RemoteAi({
       const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
       return { model: now.model || '', effort: now.effort || '' };
     },
-    // 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩): Mac 작업 화면의 모델 메뉴(AiMeter, ai:setOptions { key })와 같은 칸·같은 맞추기.
-    // 폰은 모델·추론 강도만 바꾸고, 그 작업에 따로 둔 다른 값(승인 방식 등)은 그대로라 폰에서 보호를 낮출 수 없어요. 승인 방식은 보여 주기만(mode).
-    soloOptions: async (rawKey, patch) => {
-      needUser();
-      const key = soloNo(rawKey);
-      const ai = optionAi(parseSolo(key).ai);
-      if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
-      const scope = aiOptionScope(ai, { key }, soloStore, search.rooms);
-      const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
-      if (patch) {
-        const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
-        const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
-        const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
-        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
-        const own = { ...(scopeOwn(scope, ai) || {}) };
-        for (const k of Object.keys(pick)) own[k] = merged[k];
-        await saveScopeOptions(scope, ai, own);
-        rememberOptions(ai, scope, pick);
-        if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope, models), models)).catch(() => null);
-      }
-      const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
-      const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now);
-      return { model: now.model || '', effort: now.effort || '', mode };
-    },
+    soloOptions: remoteTaskOptions, // 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩)
     wsHandoffRetry: async (roomId, logId) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, 'entryNo')); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
     flowNote: async (roomId, taskId, text, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { how: String(r?.how || '') }; },
     liveSnapshot: (scope) => orchestrator.live.snapshot(scope),
@@ -1584,13 +1561,22 @@ async function remoteInfo() {
     const efforts = (m) => (Array.isArray(m.efforts) ? { efforts: m.efforts.filter((e) => typeof e === 'string' && /^[a-z]{1,20}$/.test(e)).slice(0, 10), ...(typeof m.defaultEffort === 'string' ? { defaultEffort: m.defaultEffort } : {}) } : {});
     return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m, ...efforts(m) })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
   };
+  // 새 작업이 시작할 값(플랫폼마다 마지막으로 고른 모델·추론 강도, solo.create 와 같은 scopedAiOptions): 폰 새 작업 시트가 처음에 이 값을 골라 둬요(D20).
+  const lastOf = async (id) => {
+    if (!ai[id]?.available) return null;
+    const models = isAcpPlatform(id) ? acpModels(acpCatalog.get(id).settings) : await modelCatalog.models(id).catch(() => []);
+    const o = normalizeAiOptions(id, scopedAiOptions(store.get('prefs') || {}, id, null), models);
+    return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: o.effort || '' } : {}) };
+  };
   const ids = CHAT_PLATFORM_IDS.filter((id) => ai[id]?.connected === true);
   const lists = await Promise.all(ids.map(choicesOf));
+  const lasts = await Promise.all(ids.map((id) => lastOf(id).catch(() => null)));
   return {
     device: macName(),
     agentSessionModels: true,
+    startEffort: true, // 새 작업(solo.start)에 고른 추론 강도(effort)를 받아 모델과 함께 그 작업에 적고 기억해요. 옛 Mac 은 없어서 폰이 추론 강도 막대를 숨겨요.
     roomFolder: true, // 작업 공간 열기·[시작]·[넘기기]에 폰이 고른 폴더(folder)를 받아요(3b 검토 F9). 옛 Mac 은 없어서 폰이 Mac 에서 고르라고 안내해요.
-    ais: ids.map((id, i) => ({ id, name: platformName(id), connected: true, ok: !!ai[id]?.available && ai[id].login !== 'needed', available: !!ai[id]?.available, ...(ai[id]?.login ? { login: ai[id].login } : {}), choices: lists[i] })),
+    ais: ids.map((id, i) => ({ id, name: platformName(id), connected: true, ok: !!ai[id]?.available && ai[id].login !== 'needed', available: !!ai[id]?.available, ...(ai[id]?.login ? { login: ai[id].login } : {}), choices: lists[i], ...(lasts[i] ? { last: lasts[i] } : {}) })),
     folders: soloStore.recentFolders().filter(usable).slice(0, 30),
     defaultFolder: defaultFolder && usable(defaultFolder) ? defaultFolder : '',
     // 폴더마다 위험 수준(ok 가 아닌 것만, 3b 검토 G1). 폰의 작업 공간 폴더 고르기는 warn 폴더를 고를 수 없게 보여요(까닭 글은 core/workspaceText.mjs 한곳).
@@ -1601,13 +1587,47 @@ async function remoteInfo() {
 // 폰에서 고르는 작업 공간 폴더의 위험 수준(folderRisk). 개발 실행의 화면 확인용: ROOM_TEST_WARN_FOLDER 에 적은 폴더는 warn 으로 봐요(사용자의 실제 문서 폴더를 열지 않고 확인).
 // 적힌 경로와 실제 경로 둘 다로 봐요(folderRiskReal, 3b 검토 H1). 시험용 값은 수준을 올리기만 해요(block 은 그대로).
 const phoneFolderRisk = (f) => { const r = folderRiskReal(f); return r.level === 'ok' && devEnv('ROOM_TEST_WARN_FOLDER') && f === devEnv('ROOM_TEST_WARN_FOLDER') ? { level: 'warn', reason: t('main.app.folderTreatedWarningFolder') } : r; };
+// 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩): Mac 작업 화면의 모델 메뉴(AiMeter, ai:setOptions { key })와 같은 칸·같은 맞추기.
+// 폰은 모델·추론 강도만 바꾸고, 그 작업에 따로 둔 다른 값(승인 방식 등)은 그대로라 폰에서 보호를 낮출 수 없어요. 승인 방식은 보여 주기만(mode).
+// 폰 새 작업 시트에서 고른 모델·추론 강도도 이 길로 그 작업에 적어요(remoteSoloStart).
+async function remoteTaskOptions(rawKey, patch) {
+  needUser();
+  const key = soloNo(rawKey);
+  const ai = optionAi(parseSolo(key).ai);
+  if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
+  const scope = aiOptionScope(ai, { key }, soloStore, search.rooms);
+  const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
+  if (patch) {
+    const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
+    const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
+    const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
+    const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
+    const own = { ...(scopeOwn(scope, ai) || {}) };
+    for (const k of Object.keys(pick)) own[k] = merged[k];
+    await saveScopeOptions(scope, ai, own);
+    rememberOptions(ai, scope, pick);
+    if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope, models), models)).catch(() => null);
+  }
+  const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
+  const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now);
+  return { model: now.model || '', effort: now.effort || '', mode };
+}
 // 폰에서 새 홈 대화: 폴더는 이 Mac 에서 이미 확인한 것만(최근 폴더·기본 작업 폴더, remoteFolder).
-async function remoteSoloStart(rawAi, folder, model) {
+// effort 를 주면(새 폰의 새 작업 시트: 플랫폼 → 모델 → 추론 강도) 고른 모델·추론 강도를 Mac 새 작업 화면의 칩에서 고른 것과 같게 적어요:
+// 그 작업 칸에 저장하고 플랫폼마다 마지막 값으로 기억해요(remoteTaskOptions = ai:setOptions { key } 와 같은 맞추기, D20).
+// 값이 맞지 않으면 작업을 만들기 전에 거절해요. effort 가 없으면(옛 폰) 예전처럼 모델만 그 작업에 두고 나머지는 마지막 값으로 시작해요.
+async function remoteSoloStart(rawAi, folder, model, effort) {
   needUser();
   const ai = homeAiNo(rawAi);
   const solo = orchestrator.solo;
   const { cwd } = remoteFolder(folder, { recentFolders: soloStore.recentFolders(), defaultFolder: defaultWorkFolderNow(), confirmed: (f) => solo.folderConfirmed(f), exists: (f) => existsQuietly(f, existsSync) });
-  return solo.create(ai, cwd, { model: await chosenSoloModel(ai, model) });
+  const chosen = await chosenSoloModel(ai, model);
+  if (effort === undefined) return solo.create(ai, cwd, { model: chosen });
+  const picked = { model: chosen, ...(AI_KEYS[ai].includes('effort') ? { effort } : {}) };
+  aiOptionsPatch(ai, picked); // 모양 확인(맞지 않으면 여기서 거절, 작업은 만들지 않음)
+  const key = await solo.create(ai, cwd, { model: chosen });
+  await remoteTaskOptions(key, picked);
+  return key;
 }
 // 폰에서 작업 공간을 열·[시작]·[넘기기] 때 폴더가 없으면 폰이 고른 폴더를 이 대화에 연결해요(3b 검토 F9). 부르는 곳은 openWorkspace 의 폴더 없음 자리뿐(G5).
 // 고를 수 있는 것은 새 홈 대화와 같은 목록·같은 검사(remoteFolder: 이 Mac 에서 이미 확인한 최근 폴더·기본 작업 폴더)이고, 막는 폴더(folderRisk)는 받지 않아요.
