@@ -147,7 +147,7 @@ test('설정은 아래 탭(실험실·작업 켜기 없음): 탭 화면이 설�
   assert.match(me, /if \(tab\) \{/);
   const tabs = read('src/ui/Tabs.jsx');
   assert.doesNotMatch(tabs, /labsWork|tabsFor|beta/);
-  assert.match(tabs, /<Settings tab room=\{c\.room\}/);
+  assert.match(tabs, /<Settings tab active=\{active && tab === .settings.\} room=\{c\.room\}/);
   assert.doesNotMatch(read('src/ui/sharedSettings.js'), /labsWork/);
 });
 
