@@ -886,6 +886,13 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-work:not(.failed) .ai-work-head .ai-step-state:is(.error, .denied) { color: var(--sub); } /* 성공한 차례의 접은 줄에서는 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(Mac 과 같게, S2) */
 .ai-step.sub { padding-left: 12px; }
 .ai-step-kids { margin: 0 0 4px 8px; padding-left: 8px; border-left: 1px solid var(--line); }
+.ai-step-caret { flex: none; width: 12px; } /* 펼칠 것이 없는 줄: 펼침 표시 자리만 남겨 꼬리(종료·+/−)가 다른 줄과 같은 끝에 서요 */
+/* 도구 줄을 펼친 안(명령·출력): 표시 아이콘(14) + 간격(8) 뒤, 이름과 같은 선에서 시작. 긴 줄은 접어 넘기고 높이는 화면 안에서 스크롤 */
+.ai-step-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0 0 6px 22px; }
+.ai-step-pre { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: var(--fs-xs); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ai-step-prompt { color: var(--sub); }
+.ai-step-out-head { margin: 2px 0 0; color: var(--sub); font-size: var(--fs-xs); }
+.ai-step-body .ai-step-note { margin: 0; }
 .ai-step-text { margin: 2px 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-step-text.dropped { display: block; font-style: italic; }
 .ai-step-todo { margin: 4px 0; }

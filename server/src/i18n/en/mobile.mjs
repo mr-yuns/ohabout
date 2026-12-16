@@ -789,6 +789,7 @@ export default {
     chipAria: 'Mac to run on: {name}, {status}',
     cut: '…only the beginning is shown',
     longCut: "This is long, so only part is shown. You can see all of it on your Mac.",
+    outputOnMac: 'You can see the command output on your Mac.',
     partial: 'Answer stopped before it finished',
     stopDefault: 'The task was stopped.',
     failedSend: "Couldn't send · {reason}",
