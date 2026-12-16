@@ -624,6 +624,8 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .ask-lead { margin: 0; font-size: var(--fs-md); color: var(--sub); }
 .to-bottom { position: absolute; z-index: 4; right: calc(var(--gut) + var(--right)); bottom: .75rem; display: inline-flex; align-items: center; gap: 4px; min-width: var(--tap); height: var(--tap); padding: 0 12px; justify-content: center; border: .5px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-md); font-weight: 600; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: pop .25s var(--ease) both; }
 .to-bottom.has-new { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+/* @·/ 고르기 목록이 열려 있으면 입력칸 묶음을 맨 아래로 가기 단추(z 4) 위로: 단추가 목록의 마지막 줄을 가렸어요 */
+.composer:has(.mention-picks) { z-index: 5; }
 @keyframes pop { from { opacity: 0; transform: scale(.85) translateY(6px); } }
 
 /* 입력칸(대화·내 AI 같은 모양): 메신저처럼 한 줄 높이(약 38px)의 둥근 칸과 위아래 여백을 합쳐 약 52px. 글이 길면 여섯 줄 남짓까지 늘고 그 뒤로는 칸 안에서 스크롤됩니다.

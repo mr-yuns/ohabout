@@ -143,3 +143,8 @@ test('새 그룹: 채널 고르기 목록은 사람 고르기와 같은 상자 �
   assert.match(rule(css, '.new-chat > .rows.pick-rows'), /border: 1px solid var\(--rim\);/);
   assert.match(read('../src/ui/ChatGroups.jsx'), /<ul className="rows pick-rows"/);
 });
+
+test('@ 고르기 목록이 열리면 맨 아래로 가기 단추가 목록을 가리지 않음', () => {
+  assert.match(rule(css, '.composer:has(.mention-picks)'), /z-index: 5;/);
+  assert.match(rule(css, '.to-bottom'), /z-index: 4;/);
+});
