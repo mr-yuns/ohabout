@@ -1338,7 +1338,11 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .pick-count { margin: 0; padding: 12px var(--gut) 0; color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
 ul.picked { margin: 0; list-style: none; }
 .more-settings { margin: .4rem var(--gut) .2rem; padding: 4px 0; border-top: .5px solid var(--line); }
-.more-settings > summary { display: flex; align-items: center; min-height: var(--tap, 44px); color: var(--sub); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
+.more-settings > summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap, 44px); color: var(--sub); font-size: var(--fs-md); font-weight: 600; cursor: pointer; list-style: none; }
+/* 접힘 표시는 도움말 접기(HelpFold)와 같은 › (펴면 아래로 돌아감). 표시가 없어 누를 수 있는 줄인지 몰랐어요 */
+.more-settings > summary::-webkit-details-marker { display: none; }
+.more-settings > summary svg { flex: none; color: var(--muted); transition: transform .2s; }
+.more-settings[open] > summary svg { transform: rotate(90deg); }
 .more-settings-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
 /* 접힌 설정 안의 묶음은 접힘 줄이 이미 --gut 만큼 들어가 있어 좌우를 또 들이지 않아요(공개 범위·진행 방식이 설명 칸보다 16 더 들어가 있었음) */
 .more-settings .group-opts { padding-left: 0; padding-right: 0; }

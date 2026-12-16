@@ -92,7 +92,7 @@ test('그룹 대화 만들기: 고른 사람 전원을 invite 로 담아 그룹�
     assert.equal(ko('mobile.people.picked', { n: 2 }), '2명 선택');
     assert.match(src, /aria-label=\{t\('room\.dlg\.removeName', \{ name: p\.name \}\)\}/);
     assert.equal(ko('room.dlg.removeName', { name: '다은' }), '다은 빼기');
-    assert.match(src, /<summary>\{t\('room\.dlg\.moreSettings'\)\}<\/summary>/);
+    assert.match(src, /<summary><Icon\.Right size=\{14\} \/>\{t\('room\.dlg\.moreSettings'\)\}<\/summary>/);
     assert.equal(ko('room.dlg.moreSettings'), '설정 더 보기');
     assert.match(src, /placeholder=\{autoTitle \|\| /);
   });

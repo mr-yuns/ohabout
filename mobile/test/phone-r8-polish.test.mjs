@@ -108,3 +108,8 @@ test('북마크·스레드 목록·답장 머리의 원문 한 줄은 **굵게**
 test('새 채널 › 설정 더 보기: 공개 범위·진행 방식 묶음이 설명 칸과 같은 왼쪽 선(겹친 들여쓰기 없음)', () => {
   assert.match(rule(css, '.more-settings .group-opts'), /padding-left: 0; padding-right: 0;/);
 });
+
+test('새 채널 › 설정 더 보기: 접힌 줄에 도움말 접기와 같은 › 표시(펴면 돌아감)', () => {
+  assert.match(read('../src/ui/PeoplePick.jsx'), /<summary><Icon\.Right size=\{14\} \/>\{t\('room\.dlg\.moreSettings'\)\}<\/summary>/);
+  assert.match(rule(css, '.more-settings[open] > summary svg'), /rotate\(90deg\)/);
+});
