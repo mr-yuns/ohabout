@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, memo, useContext, useEffect, useMemo, useState } from 'react';
 import { highlight, langLabel } from './highlight.js';
 import { copyLabel, useCopy } from './copy.js';
 import { draftMentionRanges, mentionSource, hasMentionAll } from './mentions.js';
@@ -435,7 +435,7 @@ function markActivities(src) {
 }
 
 // html: 짧은 꾸밈 태그(<kbd>·<sub> 등)를 요소로 그릴지. 내 에이전트의 답(AiParts 의 MemoMarkdown)에서만 켜요. 받은 채널 글의 태그는 글자 그대로.
-export function Markdown({ text, names, me, className = 'msg-body', streaming = false, onMention, conversation = false, includeAll = true, html = false }) {
+function MarkdownBody({ text, names, me, className = 'msg-body', streaming = false, onMention, conversation = false, includeAll = true, html = false }) {
   useT(); // 언어가 바뀌면 다시 그려요(안쪽 함수는 core 의 t 를 써요)
   const files = useContext(LocalFiles);
   const openImage = useContext(ImageOpener);
@@ -600,3 +600,7 @@ export function Markdown({ text, names, me, className = 'msg-body', streaming = 
   if (code) closeCode();
   return <div className={`${className} selectable`}>{out}</div>;
 }
+
+// 글·이름표·표시 방식이 같으면 다시 그리지 않아요(memo). 목록의 다른 글이 바뀌거나 입력칸에 글자를 칠 때 글마다 본문 전체를
+// 다시 나누던 일을 막아요. 언어(useT)·열 파일·그림 열기(context)가 바뀌면 그대로 다시 그려요.
+export const Markdown = memo(MarkdownBody);

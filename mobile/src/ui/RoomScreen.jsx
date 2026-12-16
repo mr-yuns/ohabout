@@ -28,6 +28,7 @@ import { messageActions } from '@app/lib/msgActions.js';
 import { Avatar, Busy, ConfirmSheet, Empty, Header, Icon, IconButton, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, EMOJI_QUICK_MAX, errorText, haptic, usePull, useScreenFail } from './parts.jsx';
 import { useRoomActions } from './RowActions.jsx';
 import { canArchiveRoom } from '@app/lib/roomExit.js';
+import { useStableCallback } from '@app/lib/useStableCallback.js';
 import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
 import { dayLabel, distinctInitials } from '@app/lib/format.js';
 import { LOCKED_LONG, isGone } from '@app/lib/locked.js';
@@ -50,9 +51,12 @@ import './conversations.css';
 import './room.css'; // 대화방 Slack 형 글 줄(이름 줄·본문 전체 폭·날짜 선·새 메시지 선·반응·스레드 줄·답장 머리)
 
 const PAGE = 40;
+const SAVE_POS_MS = 120; // 스크롤이 이만큼 멈추면 돌아올 자리를 적어요
 // 길게 누르기 시트 맨 위 아이콘 단추 셋(B5)과, 시트의 줄 목록에서 빼는 항목(반응은 이모지 줄 끝 [+], 인용 답장은 밀기)
 const MSG_QUICK = ['thread', 'copy', 'askBot'];
 const MSG_TOP = ['react', 'reply', ...MSG_QUICK];
+// 글 줄의 mine(내 차례 질문·판정) 값 넷: 늘 같은 객체를 넘겨 Message 의 memo 가 통하게 해요. [질문*2 + 판정]
+const MINE = [{ question: false, decision: false }, { question: false, decision: true }, { question: true, decision: false }, { question: true, decision: true }].map(Object.freeze);
 const GROUP_MS = 5 * 60 * 1000; // 같은 사람이 5분 안에 이어 쓴 글은 한 묶음
 const byIdOf = (list) => new Map(list.map((m) => [m.id, m]));
 const merge = (list, m) => (list.some((x) => x.id === m.id) ? list.map((x) => mergeMessageRevision(x, m)) : [...list, m].sort((a, b) => a.id - b.id));
@@ -142,7 +146,10 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const lastRead = useRef(0);
   const unreadFrom = useRef(null); // 처음 열었을 때 처음 안 읽은 글 번호(그 앞에 '새 메시지' 선)
   const draft = roomDraft(room, me.id, roomId, threadId);
-  const { outbox } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
+  // 보낼 글 상자(outbox)만 골라 구독해요: 입력칸에 글자를 칠 때마다 초안 전체가 바뀌어 방 전체(글 줄 전부)가 다시 그려지던 것을 막아요.
+  // 초안의 다른 값(글·답장 대상 등)은 입력칸(Composer)이 따로 구독해요.
+  const outboxOf = useCallback(() => draft.snapshot().outbox, [draft]);
+  const outbox = useSyncExternalStore(draft.subscribe, outboxOf, outboxOf);
   const initialPosition = useRef(draft.position);
   const loadVersion = useRef(0);
   const removedDuringLoad = useRef(new Set());
@@ -480,20 +487,26 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     }
   };
 
+  const savePosTimer = useRef(0);
+  useEffect(() => () => clearTimeout(savePosTimer.current), []);
+  const savePosition = (el) => {
+    if (!visible.current || !el.isConnected || !el.dataset.placed) return;
+    const rect = el.getBoundingClientRect();
+    const anchor = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 12)?.closest('article.msg');
+    if (anchor && el.contains(anchor) && anchor.id) { // 보내는 중인 글(번호 없음)은 자리 기준으로 쓰지 않음
+      const id = Number(anchor.id.slice(2));
+      if (id !== threadId) draft.position = { id, offset: anchor.getBoundingClientRect().top - rect.top, top: el.scrollTop };
+    }
+  };
   const onScroll = (e) => {
     const el = e.currentTarget;
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     nearBottom.current = near;
     if (visible.current && el.dataset.placed) {
+      clearTimeout(savePosTimer.current);
       if (near && !hasNewer) draft.position = null;
-      else {
-        const rect = el.getBoundingClientRect();
-        const anchor = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 12)?.closest('article.msg');
-        if (anchor && el.contains(anchor) && anchor.id) { // 보내는 중인 글(번호 없음)은 자리 기준으로 쓰지 않음
-          const id = Number(anchor.id.slice(2));
-          if (id !== threadId) draft.position = { id, offset: anchor.getBoundingClientRect().top - rect.top, top: el.scrollTop };
-        }
-      }
+      // 돌아올 자리(맨 위 글)는 스크롤이 멈춘 뒤 한 번만 재요: 스크롤마다 elementFromPoint·레이아웃 읽기를 하면 긴 방 스크롤이 거칠어져요.
+      else savePosTimer.current = setTimeout(() => savePosition(el), SAVE_POS_MS);
     }
     if (el.scrollTop < 160) loadOlder();
     if (near) { markRead(messages); if (below) setBelow(0); } else if (!below && el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight) setBelow(-1);
@@ -762,6 +775,14 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     if (threadId && String(x.id) === String(threadId)) setFocusTick((n) => n + 1);
     else onThread(x.id, { answering: true });
   }, [onThread, threadId]);
+  // 글 줄(memo 한 Message)에 넘기는 처리 함수는 늘 같은 정체로: 그릴 때마다 새 함수면 글 줄 전부가 다시 그려져요.
+  const reactStable = useStableCallback(react);
+  const openFileStable = useStableCallback(openFile);
+  const decideStable = useStableCallback(decide);
+  const closeStable = useStableCallback(closeQuestion);
+  const jumpStable = useStableCallback(jump);
+  const reviewDecision = useStableCallback((id) => onAskAi?.(id));
+  const showReactors = useCallback((msg, r) => setReactors({ emoji: r.emoji, users: r.users }), []);
 
   const waiting = snap?.keyState === 'waiting';
   // 입력칸의 내 봇 칩(Mac 채널 입력칸의 BotChip 과 같은 자리·같은 말): 누르면 내 봇 시트(BotSetup.jsx)에서 플랫폼·모델·추론 강도·기억을 한곳에서 골라요.
@@ -964,11 +985,11 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
                 replyAbove={!!prev && m.meta?.replyTo === prev.id}
                 stamp={stampOf(m, rendered[i + 1])}
                 openedAt={openedAt.current}
-                mine={{ question: turn.questions.has(m.id), decision: turn.decisions.has(m.id) }}
+                mine={MINE[(turn.questions.has(m.id) ? 2 : 0) + (turn.decisions.has(m.id) ? 1 : 0)]}
                 remembered={m.authorIsAi && m.authorId === me.id ? remembered.get(m.id) || null : null} onForget={forgetLine}
-                onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={react} onFile={openFile}
-                onReviewDecision={onAskAi && !dm ? (id) => onAskAi(id) : null} onDecide={decide} onAnswer={answer} onClose={closeQuestion} onJump={jump} onProfile={onProfile}
-                onRetry={retry} onDiscard={discard} onReactors={(msg, r) => setReactors({ emoji: r.emoji, users: r.users })}
+                onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={reactStable} onFile={openFileStable}
+                onReviewDecision={onAskAi && !dm ? reviewDecision : null} onDecide={decideStable} onAnswer={answer} onClose={closeStable} onJump={jumpStable} onProfile={onProfile}
+                onRetry={retry} onDiscard={discard} onReactors={showReactors}
               />
             );
             // 날짜 줄은 가는 선 + 가운데 글자, 새 메시지 줄은 강조색 선 + 오른쪽 '새 메시지'(room.css).
