@@ -228,6 +228,7 @@
 .svc-cchip > svg, .svc-cchip .agent-icon { flex: none; }
 .svc-cchip:hover, .svc-ctools .select.quiet:not(:disabled):hover, .svc-ctools .select.quiet.open { background: var(--hover); color: var(--ink); }
 .svc-cchip-caret { flex: none; margin-left: -4px; color: var(--muted); }
+.svc-cchip-name { font-weight: 600; color: var(--ink); margin-right: -2px; } /* 플랫폼·모델 칩: 이름(굵게) · 모델 · 추론 강도, 채널 입력칸의 칩과 같은 차례 */
 .svc-cchip[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
 .svc-cchip-text { min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 5px; }
 .svc-cchip-text i { font-style: normal; color: var(--muted); }

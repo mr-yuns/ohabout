@@ -66,6 +66,8 @@ export default {
   chips: {
     platform: '플랫폼',
     platformTitle: '봇이 일할 때 쓰는 플랫폼을 선택해요',
+    platformModel: '플랫폼과 모델',
+    platformModelTitle: '봇이 일할 때 쓰는 플랫폼·모델·추론 강도를 선택해요',
     platformSaved: (p) => `플랫폼을 ${p.name}${roomJosa(p.name, '으로/로')} 바꿨어요`,
     noPlatforms: '이 Mac에 연결한 플랫폼이 없어요. 설정 › 에이전트에서 먼저 연결해 주세요.',
     modelTitle: '모델과 추론 강도를 선택해요',

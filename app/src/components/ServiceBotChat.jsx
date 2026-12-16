@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { AutoTextarea, BusyButton, Icon } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { SvcAvatar, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
-import { ModelChip, PermissionChip, PlatformChip, TargetChip, useSaveBotSettings } from './ServiceBotChips.jsx';
+import { PermissionChip, PlatformModelChip, TargetChip, useSaveBotSettings } from './ServiceBotChips.jsx';
 import { clock, dayLabel, sameDay } from '../lib/format.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { setupCard, setupCardsOf, settingsPatch, starterAsks } from '../lib/serviceBots.js';
@@ -18,7 +18,7 @@ import { useT } from '../lib/i18n.jsx';
 import PullRefresh from './PullRefresh.jsx';
 
 // 봇 자세히의 대화 탭(서비스 봇 설계안 7.3, 7.3.5): 주인이 봇에게 직접 일을 시키고, 설정은 봇이 답 끝에 낸 제안을 카드로 보여 주인이 눌러야 바뀌어요.
-// 2026-12-13 개편: 글은 고르고·끌고·복사할 수 있고(.selectable, 마우스를 올리면 [복사]), 입력칸의 칩(플랫폼·모델·추론 강도·권한·결과 올릴 곳)은
+// 2026-12-13 개편: 글은 고르고·끌고·복사할 수 있고(.selectable, 마우스를 올리면 [복사]), 입력칸의 칩(플랫폼·모델·추론 강도는 칩 하나의 두 칸 창, 권한, 결과 올릴 곳)은
 // 그 자리에서 메뉴로 열려 바로 저장해요(설정 화면으로 넘어가지 않음). 빈 대화에는 한 번에 보내는 시작 제안을 둬요.
 // 대화 한 번 = 서버 대기열의 실행 하나(kind 'chat'). 내 글은 메인 프로세스가 내 공개 열쇠로 봉해 보내고(서버는 못 읽음),
 // 봇의 답·제안은 실행 요약(주인 열쇠로 잠금)에 들어 있어 실행 목록을 읽으면 같이 와요. 카드는 이 대화(주인이 연 것)에서만 떠요.
@@ -321,8 +321,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
         <AutoTextarea ref={input} className="svc-in" min={22} max={180} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
           placeholder={t('bots.svcChat.placeholder', { name: bot.name })} aria-label={t('bots.svcChat.aria', { name: bot.name })} />
         <div className="svc-ctools">
-          <PlatformChip bot={bot} save={save} />
-          <ModelChip bot={bot} save={save} />
+          <PlatformModelChip bot={bot} save={save} onToast={onToast} openKey={view?.field === 'platform' ? view.jump || 1 : 0} />
           <PermissionChip bot={bot} save={save} />
           <TargetChip places={places} value={target} onChange={setTarget} />
           <span className="grow" />

@@ -37,11 +37,22 @@ test('딥 링크: 옛 탭 이름(connections·triggers·memory)은 설정 화면
 test('입력칸 칩: 플랫폼·모델·권한·결과 둘 곳은 그 자리 메뉴로 열고 바로 저장(설정 화면으로 가지 않음)', () => {
   const chat = read('../src/components/ServiceBotChat.jsx');
   const chips = read('../src/components/ServiceBotChips.jsx');
-  for (const c of ['PlatformChip', 'ModelChip', 'PermissionChip', 'TargetChip']) assert.match(chat, new RegExp(`<${c} `), c);
+  for (const c of ['PlatformModelChip', 'PermissionChip', 'TargetChip']) assert.match(chat, new RegExp(`<${c} `), c);
+  assert.doesNotMatch(chat, /<PlatformChip |<ModelChip /, '플랫폼·모델은 칩 하나(2026-12-16)');
   assert.doesNotMatch(chips, /onTab\(|onView\(|setTab\(/, '칩은 화면을 옮기지 않음');
   assert.match(chips, /svcBotSaveSettings\(/, '칩은 봇 설정을 바로 저장');
   assert.match(chips, /<Menu anchor=\{menu\} up /, '칩 메뉴는 입력칸 위로 열림');
-  assert.match(chips, /EffortBar/, '추론 강도는 플랫폼이 지원할 때만(EffortBar)');
+  // 플랫폼·모델은 채널 입력칸과 같은 두 칸 창(왼쪽 플랫폼 줄, 오른쪽 모델·추론 강도), 봇이 저장하는 추론 강도만 보여요
+  assert.match(chips, /<AiOptionsPanel anchor=\{menu\}[\s\S]*?optionKeys=\{\['effort'\]\} align="left"/);
+  assert.match(chips, /items: rows,\s*onPick: pickPlatform,/);
+  assert.match(chips, /const rows = platformRows\(check, plat\);/);
+  // 플랫폼을 바꾸면 모델·추론 강도는 그 플랫폼의 기본값으로
+  assert.match(chips, /save\(\{ platform: id, model: '', effort: '' \}/);
+  // [플랫폼 정하기] 알림은 설정 화면이 아니라 대화 탭의 이 칩 창을 열어요(설정 화면의 플랫폼 칸은 없앰)
+  const bots = read('../src/components/ServiceBots.jsx');
+  assert.equal((bots.match(/extra\?\.field === 'platform' \? on(Tab|Sel)\((menu\.bot\.id, )?'chat', \{ field: 'platform', jump: Date\.now\(\) \}\)/g) || []).length, 2);
+  assert.match(chat, /openKey=\{view\?\.field === 'platform' \? view\.jump \|\| 1 : 0\}/);
+  assert.doesNotMatch(read('../src/components/ServiceBotSettings.jsx'), /setField\('platform'|useChatPlatforms/);
   // 입력칸 글 자리는 채널·에이전트와 같아요(composerDetails.test.mjs 의 .svc-in)
   assert.match(chat, /<AutoTextarea ref=\{input\} className="svc-in"/);
 });

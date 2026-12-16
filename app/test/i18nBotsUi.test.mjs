@@ -147,11 +147,11 @@ test('서비스 봇 목록·홈·트리거·설정·연결 카드: ko 원문, en
     assert.match(en, /Add trigger/);
   });
   pair(m.ServiceBotSettings, common, ({ ko, en }) => {
-    assert.match(ko, /승인 방식/);
-    for (const x of ['매번 묻기', '파일 쓰기·명령마다 승인', '편집 자동 수락', '파일은 바로, 명령은 승인', '나 대신 판단', '되는 플랫폼만', '모든 권한', '묻지 않아요']) assert.ok(ko.includes(x), x);
-    assert.match(en, /Approval mode/);
-    for (const x of ['Ask every time', 'Auto-accept edits', 'Full access']) assert.ok(en.includes(x), x);
-    assert.match(en, /Approval mode/);
+    // 승인 방식·플랫폼은 대화 탭의 칩에서만 골라요(2026-12-16). 설정 화면에는 원본 답 확인·누가 부를 수 있나가 남아요.
+    for (const x of ['원본 답 확인', '누가 부를 수 있나']) assert.ok(ko.includes(x), x);
+    for (const x of ['Check replies to the source', 'Who can call it']) assert.ok(en.includes(x), x);
+    assert.doesNotMatch(ko, /승인 방식|매번 묻기/);
+    assert.doesNotMatch(en, /Approval mode|Ask every time/);
   });
   pair(m.ConnCard, { icon: null, title: 'GitHub', status: 'ok', sub: 'x' });
 });
