@@ -1,6 +1,6 @@
 // 글라스 개편 2단계 · 로그인 전 화면(design/glass-redesign MacLogin·MacSignupCode).
 // 오로라 바탕은 한 번, 왼쪽 소개 판·오른쪽 폼 판은 유리, 예시 장면 글씨는 사전에서(언어를 바꾸면 모두 바뀜),
-// 예전 자료 안내는 카드 위 띠, 가입은 단계 표시, 표지는 검은 칸 흰 표지예요.
+// 가입은 단계 표시, 표지는 검은 칸 흰 표지예요.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -32,9 +32,9 @@ const draw = (locale, Comp, props = {}) => {
 const props = { serverUrl: 'https://example.test', lastEmail: '', notice: '', onLoggedIn() {}, onSwitchAccount() {}, onDeletionCheck() {} };
 const count = (html, re) => (html.match(re) || []).length;
 
-test('로그인 틀: 오로라 한 번, 소개 판은 중간 유리·폼 판은 진한 유리, 아래 링크 세 칸과 렌즈', () => {
+test('로그인 틀: 오로라 없이 단색 바탕, 소개 판은 중간 유리·폼 판은 진한 유리, 아래 링크 세 칸과 렌즈', () => {
   const html = draw('ko', m.Auth, props);
-  assert.equal(count(html, /class="aurora/g), 1);
+  assert.equal(count(html, /class="aurora/g), 0);
   assert.match(html, /<aside class="glass-panel glass-mid au-brand rise"/);
   assert.match(html, /<main class="glass-panel glass-strong au-main no-drag rise"/);
   assert.match(html, /class="au-lens"/);
@@ -51,11 +51,10 @@ test('예시 장면 글씨는 사전에서 와요: 영어로 그리면 시간·�
   assert.match(ko, /채널 · 주말 모임|주말 모임/);
 });
 
-test('예전 자료 안내는 카드 위 띠로 먼저 나와요(작은 창에서도 첫 화면에 보이게)', () => {
-  const html = draw('ko', m.Auth, { ...props, oldData: true });
-  const band = html.indexOf('old-data-note');
-  const card = html.indexOf('class="au-card');
-  assert.ok(band > 0 && card > 0 && band < card, '띠가 카드보다 앞');
+test('예전 자료 안내는 없어요(소유자 결정: 예전 이름의 자료를 가져오지 않음), 카드가 판의 첫 내용', () => {
+  const html = draw('ko', m.Auth, props);
+  assert.doesNotMatch(html, /old-data-note|au-under|예전 자료/);
+  assert.ok(html.indexOf('class="au-card') > 0);
 });
 
 test('가입 단계 표시: ko·en 문구와 채운 막대 수', () => {
@@ -75,9 +74,9 @@ test('표지: 검은 둥근 칸에 흰 표지, 어둡게용 가장자리 선, �
   assert.match(html, /fill="#FAF9F6"/);
 });
 
-test('시작 화면도 오로라 위 유리 카드이고 영어에는 한글이 없어요', () => {
+test('시작 화면도 단색 바탕 위 유리 카드이고 영어에는 한글이 없어요', () => {
   const en = draw('en', m.BootScreen);
-  assert.match(en, /class="aurora/);
+  assert.doesNotMatch(en, /class="aurora/);
   assert.match(en, /glass-panel glass-strong au-bootc/);
   assert.doesNotMatch(en, /[가-힣]/);
 });

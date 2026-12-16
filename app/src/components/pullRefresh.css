@@ -1,4 +1,4 @@
-/* 위로 당겨 새로 고침(PullRefresh.jsx · lib/usePullRefresh.js). 앱과 폰 앱이 함께 씁니다.
+/* 당겨서 새로고침(PullRefresh.jsx · lib/usePullRefresh.js). 앱과 폰 앱이 함께 씁니다.
    --pull: 당긴 정도(0..1, 훅이 바로 씀), --pull-gap: 감싼 flex·grid 칸의 간격(나타날 때 목록이 그만큼 튀지 않게 빼 줌).
    폰 앱(mobile.css)에는 --dur·--ease-out 이 없어 같은 값을 기본값으로 둡니다. */
 .pull-refresh {
@@ -28,8 +28,8 @@
 .pull-refresh-icon { display: inline-flex; flex: none; line-height: 0; opacity: calc(.35 + var(--pull) * .65); transform: rotate(calc(var(--pull) * 270deg)); }
 .pull-refresh[data-pull="ready"] .pull-refresh-icon { color: var(--ink); }
 
-/* 실패 한 줄: 목록 바로 위 */
-.pull-refresh-error { margin: 0 0 6px; font-size: var(--fs-meta); color: var(--danger-ink, var(--danger)); overflow-wrap: anywhere; }
+/* 아래 끝 당기기(대화 칸): 목록 맨 끝에 붙고, 간격은 위쪽에서 빼요. */
+.pull-refresh.bottom { margin-bottom: 0; margin-top: calc(var(--pull-gap, 0px) * -1); }
 
 /* 움직임 줄이기: 자라고 줄어드는 움직임은 없애되, 새로 읽는 동안의 스피너는 계속 돌아요('일하는 중'이라는 정보라서요, loading.css). */
 @media (prefers-reduced-motion: reduce) {

@@ -55,7 +55,7 @@ export default {
   memo: {
     tooLong: (p, h) => `메모는 ${h.number(p.max)}자까지 쓸 수 있어요.`,
     empty: '메모를 적어 주세요.',
-    emptyEdit: '메모를 적어 주세요. 지우려면 [삭제]를 눌러 주세요.',
+    emptyEdit: '메모를 적어 주세요. 삭제하려면 [삭제]를 눌러 주세요.',
   },
   activity: {
     poll: '투표 제안',
@@ -130,7 +130,7 @@ export default {
     quotedTooLong: '선택한 메시지와 질문이 너무 길어요. 조금 줄여 주세요.',
     quotedTooLongEdit: '선택한 메시지와 질문을 합치면 너무 길어요. 질문을 짧게 수정해 주세요.',
     cannotOpenEdit: '열 수 없는 메시지는 수정할 수 없어요.',
-    ladderNotEditable: '사다리 게임은 수정할 수 없어요. 지우고 새로 만들어 주세요.',
+    ladderNotEditable: '사다리 게임은 수정할 수 없어요. 삭제하고 새로 만들어 주세요.',
     answerUnavailable: '답변을 확인할 수 없어 판정할 수 없어요.',
     answerEdited: '답변이 수정됐어요. 수정된 답변을 확인한 뒤 판정해 주세요.',
     badUrl: '링크는 http:// 또는 https://로 시작해야 해요.',
@@ -146,7 +146,7 @@ export default {
     fileTooLarge: (p) => `파일 하나는 20MB까지 올릴 수 있어요. ${p.name} 파일이 더 커요.`,
     fileChanged: '파일 내용이 바뀌었어요. 파일을 빼고 다시 첨부해 주세요.',
     cancelled: '첨부가 취소됐어요.',
-    fileDeleted: '작성자가 지운 파일이에요.',
+    fileDeleted: '작성자가 삭제한 파일이에요.',
     fileBlocked: '차단한 사용자의 파일이에요.',
     fileMissing: '이 파일은 서버에 없고, 이 Mac에 받아 둔 것도 없어요.',
     noLocalCopy: '이 Mac에 받아 둔 내용이 없어요.',
@@ -157,9 +157,9 @@ export default {
     badPath: '요청 주소가 맞지 않아요.',
   },
   conn: {
-    notRoomServer: '이 주소에서 서버를 찾지 못했어요. 서버 주소를 확인해 주세요.',
+    notRoomServer: '지금 서버에 연결할 수 없어요. 잠시 뒤 다시 시도하거나 관리자에게 문의해 주세요.',
     disconnected: '서버와 연결이 끊겨 있어요. 다시 연결되면 다시 시도해 주세요.',
-    unreachable: '서버에 연결할 수 없어요. 서버 주소와 네트워크를 확인해 주세요.',
+    unreachable: '지금 서버에 연결할 수 없어요. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.',
     busy: '서버가 잠시 응답하지 않아요. 조금 뒤에 다시 시도해 주세요.',
     uploadOffline: '파일을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
     uploadFailed: '파일을 올리지 못했어요.',
@@ -175,7 +175,7 @@ export default {
       too_fast: '요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.',
       bad_content_type: '서버가 요청 형식을 받지 않았어요. 앱을 최신 버전으로 올려 주세요.',
       cross_site: '서버가 요청을 거절했어요. 앱을 업데이트해 주세요.',
-      bad_host: '서버가 이 주소로 온 요청을 받지 않아요. 서버 주소를 확인해 주세요.',
+      bad_host: '지금 서버가 요청을 받지 않아요. 잠시 뒤 다시 시도하거나 관리자에게 문의해 주세요.',
     },
   },
   // 나만 읽는 값(core/sealed.mjs: 방 기억·메모·서비스 봇 설정)을 저장하지 못한 까닭

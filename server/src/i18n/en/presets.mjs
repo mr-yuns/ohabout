@@ -35,7 +35,7 @@ export default {
     nameLabel: 'My style name',
     busy: 'Saving',
     withGuide: 'Also save this channel\'s bot instructions as a template',
-    guideWarn: 'Server admins can see these instructions. Don\'t include sensitive content.',
+    guideWarn: 'App admins can see these instructions. Don\'t include sensitive content.',
   },
   rename: {
     title: 'Rename my style',
@@ -66,7 +66,8 @@ export default {
     more: 'More',
     rolesLabel: 'Role in charge · 0 to {max}',
     removeRole: 'Select to remove',
-    customPh: 'Type a role, then press Enter',
+    customPh: 'Type a role',
+    customTip: 'Press Enter to add',
     customLabel: 'Custom role in charge',
     change: 'Change',
     gripLabel: 'Stage {n}, drag or use the up and down arrows to reorder',

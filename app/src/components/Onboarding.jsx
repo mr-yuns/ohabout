@@ -6,7 +6,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { WorkspaceConsentButton } from './BotConsentSettings.jsx';
 import { Mark } from './authParts.jsx';
-import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal } from '../ui.jsx';
+import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal, SlideGroup } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
 import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
@@ -38,7 +38,7 @@ export function initialState({ flow = 'full', step = '', user, prefs, resumed = 
     name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: false,
     mode: theme.mode || 'system', accent: theme.accent || 'blue', dense: prefs?.compactChat === true,
     scan: 'idle', scanN: 0, found: 0, check: null, q: '', open: {}, busy: {}, ready: {}, note: {},
-    alias: '', plat: null, others: prefs?.bot?.others !== 'off',
+    alias: '', plat: null,
     notify: false, perm: '', banner: 0, hours: hours.mode || 'off', start: hours.start || '09:00', end: hours.end || '18:00', dock: prefs?.dockBadge !== false,
     quit: false, how: null, platMenu: null,
   };
@@ -175,7 +175,6 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
   // 고르지 않았으면(null) 이 Mac 의 기본 플랫폼을 보여요: 처음 연결한 에이전트가 기본 플랫폼으로 정해지기 때문입니다(감사 기록의 "첫 연결 때 기본 플랫폼").
   const platId = st.plat === null ? (prefs?.bot?.platform || prefs?.defaultAi || '') : st.plat;
   const platNow = connected.find((a) => a.id === platId) || null;
-  const setOthers = (v) => { patch({ others: v }); setTick((n) => n + 1); onPrefs?.({ bot: { others: v ? 'members' : 'off' } }); };
 
   // ---- 알림: 켜면 시험 알림을 띄워 macOS 가 허용을 묻게 합니다.
   const sendTest = async () => {
@@ -224,7 +223,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
               {key === 'look' && <LookStep st={st} setLook={setLook} />}
               {key === 'agents' && <AgentsStep st={st} patch={patch} catalog={catalog} terms={terms} statusOf={statusOf} canAll={canAll} connect={connect} disconnect={disconnect} login={login} connectAll={connectAll} onRescan={() => { patch({ scan: 'idle', q: '' }); }} />}
               {key === 'agents' && <WorkspaceConsentButton />}
-              {key === 'bot' && <BotStep st={st} patch={patch} connected={connected} platNow={platNow} name={name} onOthers={setOthers} onGoAgents={() => go(F.indexOf('agents'))} hasAgents={F.includes('agents')} onReplay={() => setTick((n) => n + 1)} />}
+              {key === 'bot' && <BotStep st={st} patch={patch} connected={connected} platNow={platNow} name={name} onGoAgents={() => go(F.indexOf('agents'))} hasAgents={F.includes('agents')} onReplay={() => setTick((n) => n + 1)} />}
               {key === 'notify' && <NotifyStep st={st} patch={patch} toggle={toggleNotify} test={sendTest} setHours={setHours} onDock={(v) => { patch({ dock: v }); onPrefs?.({ dockBadge: v }); }} />}
               {key === 'done' && <DoneStep st={st} F={F} go={go} connected={connected} platNow={platNow} name={name} botName={botName} />}
             </div>
@@ -298,13 +297,13 @@ function LookStep({ st, setLook }) {
   return (
     <>
       <div className="fld"><span className="lbl">{t('onboarding.look.brightness')}</span>
-        <div className="ttiles">{MODES.map((v) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{t(`onboarding.look.mode.${v}`)}</button>)}</div>
+        <SlideGroup className="ttiles" variant="ring">{MODES.map((v) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{t(`onboarding.look.mode.${v}`)}</button>)}</SlideGroup>
       </div>
       <div className="fld"><span className="lbl">{t('settings.accent.label')} <small>{accName(t, st.accent)}</small></span>
         <div className="swatches" role="radiogroup" aria-label={t('settings.accent.label')}>{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} style={{ background: `var(--sw-${a.value})` }} title={accName(t, a.value)} aria-label={accName(t, a.value)} onClick={() => setLook({ accent: a.value })} />)}</div>
       </div>
       <div className="fld"><span className="lbl">{t('onboarding.look.spacing')}</span>
-        <div className="seg" role="radiogroup">{[[false, t('onboarding.look.roomy')], [true, t('onboarding.look.compact')]].map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</div>
+        <SlideGroup className="seg" variant="seat" role="radiogroup">{[[false, t('onboarding.look.roomy')], [true, t('onboarding.look.compact')]].map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</SlideGroup>
       </div>
     </>
   );
@@ -396,7 +395,7 @@ function HowPop({ how, onClose, onRescan }) {
 function Toggle({ on, onChange, label }) {
   return <button type="button" className={`toggle${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><i /></button>;
 }
-function BotStep({ st, patch, connected, platNow, name, onOthers, onGoAgents, hasAgents }) {
+function BotStep({ st, patch, connected, platNow, name, onGoAgents, hasAgents }) {
   const { t } = useT();
   return (
     <>
@@ -408,7 +407,6 @@ function BotStep({ st, patch, connected, platNow, name, onOthers, onGoAgents, ha
           ? <><button type="button" className="btn ob-plat" onClick={(e) => patch({ platMenu: e.currentTarget })}>{platNow ? <><AgentIcon icon={platNow.icon} label={platNow.label} size={18} /><span>{platNow.label}</span></> : <span className="ob-platn"><Icon.Bot size={15} />{t('onboarding.bot.later')}</span>}<span className="grow" /><Icon.Down size={14} /></button><small>{t('onboarding.bot.pickFrom', { n: connected.length })}</small></>
           : <div className="ob-nobot"><Icon.Plug size={16} /><span className="grow">{t('onboarding.bot.noAgents')}</span>{hasAgents && <button type="button" className="btn sm" onClick={onGoAgents}>{t('onboarding.bot.goConnect')}</button>}</div>}
       </div>
-      <div className="fld-row"><div><b>{t('onboarding.bot.others')}</b><small>{t('onboarding.bot.othersHint')}</small></div><Toggle on={st.others} onChange={onOthers} label={t('onboarding.bot.others')} /></div>
     </>
   );
 }
@@ -420,7 +418,7 @@ function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
       <div className="fld-row"><div><b>{t('onboarding.notify.receive')}</b><small>{sub}</small></div><button type="button" className="btn sm text" onClick={() => (st.notify ? test() : patch({ nudge: Date.now() }))}>{t('onboarding.notify.test')}</button><Toggle on={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
       {st.perm === 'denied' && <div className="ob-note warn"><Icon.Alert size={15} /><span>{t('onboarding.notify.deniedNote')}</span><BusyButton className="btn sm" onClick={() => window.room.setupOpenNotifySettings().catch(() => {})}>{t('onboarding.notify.openSettings')}</BusyButton></div>}
       <div className="fld-row"><div><b>{t('onboarding.notify.hoursTitle')}</b><small>{t('onboarding.notify.hoursHint')}</small></div>
-        <div className="seg" role="radiogroup">{HOURS.map((v) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{t(`onboarding.notify.hours.${v}`)}</button>)}</div></div>
+        <SlideGroup className="seg" variant="seat" role="radiogroup">{HOURS.map((v) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{t(`onboarding.notify.hours.${v}`)}</button>)}</SlideGroup></div>
       {st.hours === 'daily' && <div className="ob-hours"><span>{t('onboarding.notify.every')}</span><input className="input" value={st.start} aria-label={t('onboarding.notify.startLabel')} onChange={(e) => patch({ start: e.target.value })} onBlur={(e) => setHours('daily', { start: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : '09:00' })} /><span>{t('onboarding.notify.from')}</span><input className="input" value={st.end} aria-label={t('onboarding.notify.endLabel')} onChange={(e) => patch({ end: e.target.value })} onBlur={(e) => setHours('daily', { end: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : '18:00' })} /><span>{t('onboarding.notify.until')}</span></div>}
       <div className="fld-row"><div><b>{t('onboarding.notify.dock')}</b><small>{t('onboarding.notify.dockHint')}</small></div><Toggle on={st.dock} onChange={onDock} label={t('onboarding.notify.dock')} /></div>
     </>
@@ -428,22 +426,24 @@ function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
 }
 function DoneStep({ st, F, go, connected, platNow, name, botName }) {
   const { t } = useT();
-  const line = (ok, text, step) => (
+  // icons: 줄에 나온 플랫폼·에이전트의 아이콘(D12: 플랫폼 이름 옆에는 늘 아이콘)
+  const line = (ok, text, step, icons = []) => (
     <button type="button" className={`ck ob-sumln${ok ? ' on' : ''}`} key={step + text} onClick={() => F.includes(step) && go(F.indexOf(step))}>
-      <span className="ck-box">{ok ? <Icon.Check size={12} /> : null}</span><span className="grow">{text}</span>{F.includes(step) && <small>{t('onboarding.done.change')}<Icon.Chevron size={11} /></small>}
+      <span className="ck-box">{ok ? <Icon.Check size={12} /> : null}</span>{icons.length > 0 && <span className="ob-sumic" aria-hidden="true">{icons.map((a) => <AgentIcon key={a.id} icon={a.icon} label={a.label} size={14} />)}</span>}<span className="grow">{text}</span>{F.includes(step) && <small>{t('onboarding.done.change')}<Icon.Chevron size={11} /></small>}
     </button>
   );
   const list = [];
   if (st.flow === 'full') { list.push(line(true, `${st.name.trim() || t('onboarding.done.noName')}${st.title.trim() ? ` · ${st.title.trim()}` : ''}`, 'profile')); list.push(line(true, t('onboarding.done.look', { mode: t(`onboarding.look.mode.${st.mode}`), accent: accName(t, st.accent), dense: st.dense }), 'look')); }
-  list.push(line(connected.length > 0, connected.length ? t('onboarding.done.agents', { list: connected.slice(0, 3).map((a) => a.label).join(', '), more: Math.max(0, connected.length - 3) }) : t('onboarding.done.agentsLater'), 'agents'));
-  if (st.flow === 'full') list.push(line(!!platNow, platNow ? `${botName} · ${platNow.label}` : t('onboarding.done.botLater', { botName }), 'bot'));
+  list.push(line(connected.length > 0, connected.length ? t('onboarding.done.agents', { list: connected.slice(0, 3).map((a) => a.label).join(', '), more: Math.max(0, connected.length - 3) }) : t('onboarding.done.agentsLater'), 'agents', connected.slice(0, 3)));
+  if (st.flow === 'full') list.push(line(!!platNow, platNow ? `${botName} · ${platNow.label}` : t('onboarding.done.botLater', { botName }), 'bot', platNow ? [platNow] : []));
   list.push(line(st.notify, st.notify ? t('onboarding.done.notifyOn', { hours: t(`onboarding.notify.hoursText.${st.hours}`), dock: st.dock }) : t('onboarding.done.notifyLater'), 'notify'));
   void name;
   return (
     <>
       <div className="sum">{list}</div>
       <div className="ob-keyh">{t('onboarding.done.keysTitle')}</div>
-      <div className="keys">{[['⌘ K', t('onboarding.done.keyK')], ['⌘ N', t('onboarding.done.keyN')], ['@', t('onboarding.done.keyAt')]].map(([k2, text]) => <div key={k2}><span className="kbds">{k2.split(' ').map((c) => <span key={c} className="kbd">{c}</span>)}</span><small>{text}</small></div>)}</div>
+      {/* 단축키 글(⌘K·⌘N)은 타일에 보이지 않아요(r7 소유자 결정). @ 는 단축키가 아니라 입력하는 글자라 그대로 둬요. */}
+      <div className="keys">{[['k', '', t('onboarding.done.keyK')], ['n', '', t('onboarding.done.keyN')], ['at', '@', t('onboarding.done.keyAt')]].map(([id, chip, text]) => <div key={id}>{chip && <span className="kbds"><span className="kbd">{chip}</span></span>}<small>{text}</small></div>)}</div>
     </>
   );
 }
@@ -479,10 +479,9 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
     <div className="aglist ob-aglist">{connected.length ? <><div className="ob-aghd"><b>{t('onboarding.pv.connectedAgents')}</b><small>{t('onboarding.pv.count', { n: connected.length })}</small></div>{connected.slice(0, 5).map((a) => <div className="agcard" key={a.id}><AgentIcon icon={a.icon} label={a.label} size={18} tile /><div><b>{a.label}</b><small>{t('onboarding.pv.usableInChannels')}</small></div><Icon.Check size={15} /></div>)}{connected.length > 5 && <div className="ob-agmore">{t('onboarding.pv.more', { n: connected.length - 5 })}</div>}</> : <div className="emp"><Icon.Plug size={20} /><span>{t('onboarding.pv.emptyA')}<br />{t('onboarding.pv.emptyB')}</span></div>}</div>
   );
   if (k === 'bot') return (
-    <div className="chat ob-chat" key={`${replay}-${st.others}`}><div className="ob-chath"><Tile ch={t('onboarding.pv.weekendInit')} tone={0} size={18} /><b>{t('onboarding.pv.weekend')}</b><small>{t('onboarding.pv.members', { n: 4, bots: 1 })}</small></div>
+    <div className="chat ob-chat" key={replay}><div className="ob-chath"><Tile ch={t('onboarding.pv.weekendInit')} tone={0} size={18} /><b>{t('onboarding.pv.weekend')}</b><small>{t('onboarding.pv.members', { n: 4, bots: 1 })}</small></div>
       <div className="pv-msg ob-m1"><Av ch={t('onboarding.pv.coworkerInit')} tone={3} /><div><b>{t('onboarding.pv.coworker')}</b><span className="meta">{t('onboarding.pv.role')}</span><p>{tSlots(t, 'onboarding.pv.question', { mention: <span className="mention">@{botName}</span> })}</p></div></div>
-      {st.others ? <div className="pv-msg ob-m2">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><div className="ob-lb"><p>{t('onboarding.pv.answer')}</p><span className="chipx">{t('onboarding.pv.chip', { name: t('onboarding.pv.coworker') })}</span></div></div></div></div>
-        : <div className="pv-msg ob-m2 ob-off">{bot()}<div><p>{t('onboarding.pv.offNote', { name })}</p></div></div>}</div>
+      <div className="pv-msg ob-m2">{bot()}<div><b>{botName}</b>{platNow && <span className="meta ob-plat-meta"><AgentIcon icon={platNow.icon} label={platNow.label} size={12} />{platNow.label}</span>}<div className="ob-swap"><p className="ob-typing"><i /><i /><i /></p><div className="ob-lb"><p>{t('onboarding.pv.answer')}</p><span className="chipx">{t('onboarding.pv.chip', { name: t('onboarding.pv.coworker') })}</span></div></div></div></div></div>
   );
   if (k === 'notify') { const on = st.notify && st.perm !== 'ask'; return ( // 허용을 묻는 동안·거절했을 때는 흐린 안내 알림
     <div className="desk ob-desk">
@@ -496,7 +495,7 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
     <div className="pv"><div className="pv-side"><div className="on"><Tile ch={t('onboarding.pv.weekendInit')} tone={0} />{t('onboarding.pv.weekend')}</div><div><Tile ch={t('onboarding.pv.lunchInit')} tone={1} />{t('onboarding.pv.lunch')}</div><div><Tile ch={t('onboarding.pv.familyInit')} tone={2} />{t('onboarding.pv.family')}</div><div><Tile ch={t('onboarding.pv.coworkerInit')} tone={4} dm />{t('onboarding.pv.coworker')}</div></div>
       <div className="pv-main" style={{ '--pv-gap': `${st.dense ? 6 : 12}px` }}><div className="pv-msg"><Av ch={t('onboarding.pv.coworkerInit')} tone={3} /><div><b>{t('onboarding.pv.coworker')}</b><span className="meta">{t('onboarding.pv.role')}</span><p>{t('onboarding.pv.msgA')}</p></div></div>
         <div className="pv-msg">{me}<div><b>{name}</b><span className="meta">{st.title.trim()}</span><p>{tSlots(t, 'onboarding.pv.msgB', { mention: <span className="mention">@{botName}</span> })}</p></div></div>
-        <div className="pv-msg">{bot()}<div><b>{botName}</b>{platNow && <span className="meta">{platNow.label}</span>}<p>{t('onboarding.pv.msgC')}</p></div></div><span className="pv-btn">{t('onboarding.pv.viewList')}</span></div></div>
+        <div className="pv-msg">{bot()}<div><b>{botName}</b>{platNow && <span className="meta ob-plat-meta"><AgentIcon icon={platNow.icon} label={platNow.label} size={12} />{platNow.label}</span>}<p>{t('onboarding.pv.msgC')}</p></div></div><span className="pv-btn">{t('onboarding.pv.viewList')}</span></div></div>
   );
 }
 
@@ -513,22 +512,23 @@ export function ResumeCard({ progress, onGo, onLater, onClose }) {
   );
 }
 // 완료 표시는 이 Mac 에 저장한 번호를 그대로 쓰고, 개인 작업을 맨 위에 보여 줍니다.
+// 시작 목록은 떠 있는 판이 아니라 홈 맨 위 한 줄 카드예요(다 끝내기 전까지): '시작 목록 · 남은 것 n개 ›' 를 누르면 그 카드 안에서 펼치고 접어요. 다 끝내면 앱이 그리지 않아요.
 const START_TASKS = [[3, 'delegate'], [0, 'channel'], [1, 'invite'], [2, 'mention']];
 export function StartList({ done = [], folded = false, onToggle, onDo, onFold, onClose }) {
   const { t } = useT();
-  const n = done.length;
+  const left = START_TASKS.length - done.length;
   return (
-    <div className={`ob-float ob-check glass${folded ? ' folded' : ''}${n === START_TASKS.length ? ' all' : ''}`} role="region" aria-label={t('onboarding.startList.title')}>
-      <div className="ob-chh"><Icon.Sparkle size={15} /><b>{t('onboarding.startList.title')}</b><small>{n} / {START_TASKS.length}</small>
-        <button type="button" className="icon-btn" title={folded ? t('onboarding.startList.expand') : t('onboarding.startList.collapse')} aria-label={folded ? t('onboarding.startList.expand') : t('onboarding.startList.collapse')} onClick={onFold}><Icon.Down size={14} /></button>
+    <section className={`ob-check board-start${folded ? ' folded' : ''}`} aria-label={t('onboarding.startList.title')}>
+      <div className="ob-chh">
+        <button type="button" className="ob-chtoggle" aria-expanded={!folded} onClick={onFold}>
+          <Icon.Sparkle size={15} /><b>{t('onboarding.startList.title')}</b><span className="ob-chleft">{t('onboarding.startList.left', { n: left })}</span><Icon.Right size={12} />
+        </button>
         <button type="button" className="icon-btn" title={t('onboarding.startList.close')} aria-label={t('onboarding.startList.close')} onClick={onClose}><Icon.Close size={13} /></button></div>
-      <div className="ob-chbar"><i style={{ '--p': `${(n / START_TASKS.length) * 100}%` }} /></div>
       <div className="ob-chl">{START_TASKS.map(([i, id]) => (
         <div className={`ob-chi${done.includes(i) ? ' done' : ''}`} key={id}>
           <button type="button" className={`ck${done.includes(i) ? ' on' : ''}`} aria-label={t('onboarding.startList.markDone', { name: t(`onboarding.startList.${id}.n`) })} aria-pressed={done.includes(i)} onClick={() => onToggle(i)}><span className="ck-box">{done.includes(i) ? <Icon.Check size={12} /> : null}</span></button>
           <button type="button" className="ob-cht" onClick={() => onDo(i)}><span className="grow">{t(`onboarding.startList.${id}.n`)}<small>{t(`onboarding.startList.${id}.d`)}</small></span><span className="ob-chgo">{t('onboarding.startList.tryIt')}<Icon.Chevron size={12} /></span></button>
         </div>))}</div>
-      <div className="ob-chdone"><Icon.Check size={14} /><span className="grow">{t('onboarding.startList.allDone')}</span><button type="button" className="btn sm text" onClick={onClose}>{t('common.close')}</button></div>
-    </div>
+    </section>
   );
 }

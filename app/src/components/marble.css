@@ -66,6 +66,8 @@
 .marble-maps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .marble-map { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
 .marble-map.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* 고른 지도의 고리 하나가 지도 사이를 미끄러져요(ui/slide.jsx SlideGroup ring, 모양은 위 .on 그대로) */
+.marble-maps { --slide-ring: inset 0 0 0 1px var(--accent), 0 0 0 1px var(--accent); --slide-radius: var(--r-ctl); }
 .marble-map-pic { width: 100%; height: 54px; border-radius: 6px; display: block; }
 .marble-map b { font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .marble-map small { font-size: var(--fs-caption); color: var(--sub); }

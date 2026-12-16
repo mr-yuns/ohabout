@@ -66,7 +66,7 @@ const WAIT = {
   prText: 'PR 제목·본문',
   gmailDraft: 'Gmail 답장 초안',
   calNote: 'Calendar 일정 메모',
-  permission: '권한 방식 확인',
+  permission: '승인 방식 확인',
 };
 const named = (table, v) => {
   if (typeof v !== 'string' || !v.startsWith('@')) return v == null ? '' : String(v);
@@ -189,12 +189,8 @@ export default {
   },
   // 봇 호출의 답(orchestrator.mjs)
   bot: {
-    refereeOff: (p) => `${thisRoom(p.dm, '에서는')} 다른 사람이 봇을 부르지 못하게 해 두어 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.`,
-    // 봇의 답 끝에 붙는 한 줄(botTurn.mjs). 답 본문은 봇이 쓴 글이라 번역 칸이 없어 한국어(koT)로 붙여요.
-    readBusy: '{owner}님의 확인을 기다리는 요청이 많아 파일을 읽지 못했어요',
-    readDenied: '{owner}님이 파일 읽기를 허용하지 않았어요',
     // 채널 봇의 에이전트 매크로를 맡지 못한 까닭(부른 사람의 봇 답, orchestrator answerMention). 보는 사람의 언어로 보여요.
-    macroGone: '이 매크로가 삭제됐거나 꺼져 있어 맡지 못했어요. 채널 설정 › 채널 봇에서 확인해 주세요.',
+    macroGone: '이 매크로가 삭제됐거나 꺼져 있어 맡지 못했어요. 채널 설정 › 입장 인사·매크로에서 확인해 주세요.',
     macroChanged: '보낸 뒤 매크로 내용이 바뀌어 맡지 않았어요. / 목록에서 다시 선택해 보내 주세요.',
     macroLocked: '매크로 내용을 열 수 없어 맡지 못했어요. 잠시 뒤 다시 보내 주세요.',
   },
@@ -446,13 +442,11 @@ export default {
       tool: {
         handoff: '작업 공간 넘기기',
         flowTask: '흐름 작업',
-        botRun: '봇 실행',
-        botRead: '파일 읽기',
         shareAnswer: (p) => `${roomKindName(p.room)} 답변 공유`,
       },
       joinToOpen: (p) => `${roomWord(p.room, '에')} 참여한 뒤 작업 공간을 열 수 있어요.`,
       handoffMembership: (p) => `${roomWord(p.room)} 참여 상태가 바뀌어 넘기지 않았어요.`,
-      botOff: (p) => `${thisRoom(p.room, '에서는')} 봇이 쉬고 있어요. 머리글의 내 봇에서 플랫폼을 선택해 주세요.`,
+      botOff: (p) => `${thisRoom(p.room, '에서는')} 봇이 쉬고 있어요. 입력칸의 내 봇에서 플랫폼을 선택해 주세요.`,
       agentOff: '작업 공간 플랫폼이 없어요. 설정에서 작업 공간 기본 플랫폼을 선택해 주세요.',
       adoptNoWs: '작업 공간을 연 뒤에 에이전트 작업을 가져올 수 있어요.',
       adoptBranch: '브랜치 작업 공간에서는 다른 폴더의 작업을 이어 갈 수 없어요. 작업 공간을 닫은 뒤 가져와 주세요.',
@@ -462,10 +456,7 @@ export default {
       folderNewTask: '참고 폴더를 바꿔서 다음 요청부터 새 작업으로 시작해요.',
       flowPlatform: (p) => `작업 흐름이 켜진 채널이라 이 채널의 봇 플랫폼을 기본 플랫폼(${p.name})으로 맞췄어요. 바꾸려면 채널 머리글의 봇 이름을 눌러 주세요.`,
       refereeBotOff: (p) => `${thisRoom(p.room, '에서')} 봇이 쉬고 있어 심판을 볼 수 없어요.`,
-      botRunReason: (p) => `${p.caller}님이 봇을 불렀어요. ${p.platform}는 이 Mac에서 안전 실행을 확인하지 못했어요. 실행하면 안전 실행으로 돌아요.`,
       botCallStopped: '봇 호출을 멈췄어요.',
-      botReadReason: (p) => `${p.caller}님의 요청${p.why ? ` · ${p.why}` : ''}`,
-      botReadAs: (p) => `${p.path} (요청한 이름: ${p.name})`,
       // 질문 조사의 질문한 사람(조사 프롬프트와 승인 창). bot 이면 그 사람의 봇이 물은 것
       asker: (p) => `${p.name}${p.bot ? '님의 봇' : ' 님'}${p.role ? ` (${p.role})` : ''}`,
       mentionReason: (p) => `${p.name || '구성원'}님의 질문 · ${p.question}`,
@@ -700,7 +691,7 @@ export default {
       memoryChanged: '‘{bot}’ 기억이 남이 부른 실행 뒤 바뀌었어요. 설정 › 기억에서 확인해 주세요.',
       resaveSettings: '‘{bot}’ 봇 설정을 이 Mac에서 확인하지 못해 읽기만 하는 안전 모드로 돌았어요. Mac에서 봇 설정을 한 번 다시 저장해 주세요.',
       unsignedAsk: '‘{bot}’에게 온 요청이 내 기기에서 보낸 것인지 확인하지 못해 안전 모드로 돌았어요. 폰과 Mac의 Oh! About을 최신으로 업데이트해 주세요.',
-      permissionWider: (p) => `‘${p.bot}’ 봇의 권한 방식이 다른 기기에서 ‘${p.to}’${roomJosa(p.to, '으로/로')} 넓어졌어요. 이 Mac에서는 지금까지 ‘${p.from}’${roomJosa(p.from, '이었/였')}어요. 이 권한으로 실행할까요? 허용하지 않으면 이번에는 ‘${p.from}’${roomJosa(p.from, '으로/로')} 실행해요.`,
+      permissionWider: (p) => `‘${p.bot}’ 봇의 승인 방식이 다른 기기에서 ‘${p.to}’${roomJosa(p.to, '으로/로')} 넓어졌어요. 이 Mac에서는 지금까지 ‘${p.from}’${roomJosa(p.from, '이었/였')}어요. 이 권한으로 실행할까요? 허용하지 않으면 이번에는 ‘${p.from}’${roomJosa(p.from, '으로/로')} 실행해요.`,
       suggested: (p) => `‘${p.bot}’${roomJosa(p.bot, '이/가')} 둘러보고 제안 ${p.n}개를 남겼어요. 봇 홈에서 확인해 주세요.`,
       upkeepRestored: (p) => `‘${p.bot}’ 기억 정리가 ${p.files}${roomJosa(p.last, '을/를')} 고쳐 되돌렸어요.`,
       moreFiles: '…그 밖에 {n}개',

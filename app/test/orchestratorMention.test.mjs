@@ -236,22 +236,13 @@ function peerHarness({ roomValue = null, settings = {}, meta = {}, quoted = null
 const posts = (calls) => calls.filter(([method, path]) => method === 'POST' && path.endsWith('/messages'));
 const dismissed = (calls) => calls.some(([, path, body]) => path.endsWith('/ai-mention-claim') && body?.dismiss);
 
-test('남이 부르기: 대화 값 off 면 답하지 않고 놓고(dismiss), 대화 값 members 는 기본값 off 보다 앞서고, 기본값 off 는 대화 값이 없을 때 막아요', async () => {
-  const roomOff = peerHarness({ roomValue: 'off', settings: { bot: { others: 'members' } } });
-  await roomOff.o.answerMention(3, 11);
-  assert.equal(posts(roomOff.calls).length, 0);
-  assert.ok(dismissed(roomOff.calls));
-  const roomOn = peerHarness({ roomValue: 'members', settings: { bot: { others: 'off' } } });
-  await roomOn.o.answerMention(3, 11);
-  assert.equal(posts(roomOn.calls).length, 1, '대화 값이 앞섬');
-  const defaultOff = peerHarness({ settings: { bot: { others: 'off' } } });
-  await defaultOff.o.answerMention(3, 11);
-  assert.equal(posts(defaultOff.calls).length, 0);
-  // 봇 설정이 없는 옛 사용자는 게임 심판 허용(gameReferee.allow)을 따라요
-  const legacy = peerHarness({ settings: { gameReferee: { allow: false } } });
-  await legacy.o.answerMention(3, 11);
-  assert.equal(posts(legacy.calls).length, 0);
-  assert.equal(roomOff.o.botOthersAllowed(3), false);
+test('남이 부르기는 늘 켜져 있어요: 옛 대화 값 off·설정 bot.others off·옛 gameReferee.allow false 가 남아 있어도 답해요', async () => {
+  for (const opts of [{ roomValue: 'off', settings: { bot: { others: 'members' } } }, { settings: { bot: { others: 'off' } } }, { settings: { gameReferee: { allow: false } } }]) {
+    const h = peerHarness(opts);
+    await h.o.answerMention(3, 11);
+    assert.equal(posts(h.calls).length, 1, JSON.stringify(opts));
+    assert.ok(!dismissed(h.calls));
+  }
 });
 
 test('한도 없이 연달아 받음: 남이 20번 불러도 20번 모두 답하고, 답에는 "○○님의 요청"(botRequestBy)이 붙어요', async () => {
@@ -370,14 +361,3 @@ test('옛 별칭으로 부른 호출: 글 속에서 지금 내 봇 표기를 찾
   assert.ok(dismissed(empty.calls));
 });
 
-test('앱을 다시 켠 뒤 게임 심판 일: 대화 값을 아직 모르면 서버에서 받아 봐요(기본값 끔 + 이 대화만 켬이면 심판을 봐요, 검토 재현)', async () => {
-  const h = peerHarness({ roomValue: 'members', settings: { bot: { others: 'off' } } });
-  h.o.roomBotOthers = new Map(); // 다시 켠 직후: 대화를 연 적 없음
-  assert.equal(h.o.botOthersAllowed(3), false, '모르는 채로 보면 기본값(끔)');
-  assert.equal(await h.o.botOthersAllowedFresh(3), true, '서버의 대화 값(켬)이 앞섬');
-  assert.ok(h.calls.some(([method, path]) => method === 'GET' && path.startsWith('/api/rooms/3')));
-  const { runRefereeJob } = await import('../electron/gameReferee.mjs');
-  const api = async (method, path) => (path.endsWith('/job') ? { gameAuthors: [7], job: { id: 4, input: { task: 'x' } }, ai: 'claude', selfAppointed: false } : (() => { throw Object.assign(new Error('그만'), { code: 'job_claimed' }); })());
-  assert.equal(await runRefereeJob({ ownerId: 7, api, run: async () => ({}), fence: (x) => x, roomId: 3, gameId: 1, device: 'd', allowed: async () => false }), 'off', 'Promise 도 받음');
-  assert.equal(await runRefereeJob({ ownerId: 7, api, run: async () => ({}), fence: (x) => x, roomId: 3, gameId: 1, device: 'd', allowed: async () => true }), 'claimed');
-});

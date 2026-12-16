@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { forgetMenuAnchor, opensMenu, rememberMenuAnchor, rememberOutside, returnsMenuFocus, takeOpener } from './lib/focusReturn.js';
 import { Icon } from './lib/icons.jsx';
 import { listenForMenuDismissal, menuDismissedBy, nextMenuIndex, nextRadioIndex, radioTabStop, typeaheadIndex } from './lib/menuNav.js';
+import { menuAvoid, menuPlace, scrollMore } from './lib/menuPlace.js';
 import { initial, toneOf } from './lib/format.js';
 import { useProfile, usePhoto } from './lib/profiles.js';
 import { dragAiWidth, keyAiDelta } from './lib/layout.js';
@@ -59,6 +60,7 @@ export { default as LoadingText } from './components/LoadingText.jsx';
 
 // 유리 공용 부품(2026-12 글라스 개편, 폰과 같은 파일 ui/glass.jsx · ui/glass.css). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
 export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from './ui/glass.jsx';
+export { SLIDE_ITEM, SlideGroup, StepRange } from './ui/slide.jsx'; // 고르는 부품의 공용 움직임(폰과 공용)
 
 // 상태 점(움직이지 않아요): 내 차례 주황, 실패 빨강, 연결됨 초록 등. '일하는 중'은 점 대신 .spin.sm.accent 를 써요(loading.css).
 // tone 'new' 는 새 글만 있음을 알리는 회색 점(--dot, ui/glass.css). 숫자가 필요한 '나를 부름'은 CountBadge(빨간 숫자)를 써요.
@@ -325,18 +327,23 @@ export function FullPage({ label, onClose, lockEscape = false, className = '', c
   );
 }
 
-// 확인 창의 기본 모양: 질문 한두 줄, 필요할 때의 체크박스, [거절](빨강) [승인](강조색).
-// 기본 포커스는 거절에 둡니다(Enter 로 실수로 승인하지 않게). 포커스 고리는 키보드로 조작할 때만 보입니다(styles.css).
-// Esc·바깥 누르기는 onClose(기본은 거절). qkey: 줄 서 있던 다음 질문으로 바뀔 때 창(배경)은 그대로 두고 카드만 바꿉니다.
-// keys: [동작 ⌘↵] 키캡과 닫기 X(시안 auth.logout). 이 카드 안에서 ⌘↵ 를 누르면 동작을 합니다.
-function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel, approveLabel, danger = false, keys = false }) {
+// 확인 창 규칙 하나(U-007, 용어집 '확인 창' 줄): 질문 한 줄 + 필요할 때 보조 한 줄(첫 "?" 까지가 질문, lib/confirmText.js).
+//  · 앱 안의 동작 확인 = [취소] [동작 이름](Confirm, ConfirmHost 의 내 동작 확인). 단추 이름·빨강은 질문의 동사로(confirmAction): 빨강은 지우기·내보내기만.
+//  · 남이 묻는 것을 받아들이는 창 = [거절](빨강) [승인](ConfirmModal 에 rejectLabel 없이).
+//  · 모든 확인 카드에 닫기 ×(Esc·바깥 누르기와 같은 onClose, 없으면 onReject).
+//  · ⌘↵ 로 동작하기는 [취소] [동작] 확인 모두에(Confirm·ConfirmHost, 키캡이 단추에 보임). [거절] [승인] 창·동의 창에는 두지 않아요(승인은 단추를 직접 눌러서만 — 승인 정책).
+//  · 바쁨 표시는 확인을 누른 뒤에만(BusyButton). 처음 포커스는 늘 왼쪽 단추(Enter 로 실수로 하지 않게).
+// qkey: 줄 서 있던 다음 질문으로 바뀔 때 창(배경)은 그대로 두고 카드만 바꿉니다.
+// keys: ⌘↵ 를 둘지(Confirm·ConfirmHost 의 내 동작 확인이 켬). 받아들이기 창·동의 창에는 켜지 마세요.
+function ConfirmCard({ title, checkbox, busy, onApprove, onReject, onClose, rejectLabel, approveLabel, danger = false, keys = false }) {
   const { t } = useT();
   const [checked, setChecked] = useState(false);
   // "?" 로 끝나는 첫 문장은 질문, 나머지는 보조 글(lib/confirmText.js).
   const { q, sub } = splitConfirmTitle(title);
+  const keyed = !!keys;
   return (
-    <div className={`confirm-card${keys ? ' keyed' : ''}`} onKeyDown={keys ? modEnterHandler(() => { if (!busy) onApprove(checked); }) : undefined}>
-      {keys && <button type="button" className="icon-btn modal-x confirm-x" aria-label={t('common.close')} title={t('common.close')} tabIndex={-1} disabled={busy} onClick={onReject}><Icon.Close size={16} /></button>}
+    <div className={`confirm-card${keyed ? ' keyed' : ''}`} onKeyDown={keyed ? modEnterHandler(() => { if (!busy) onApprove(checked); }) : undefined}>
+      <button type="button" className="icon-btn modal-x confirm-x" aria-label={t('common.close')} title={t('common.close')} tabIndex={-1} disabled={busy} onClick={onClose || onReject}><Icon.Close size={16} /></button>
       <div className="confirm-main">
         <h1 className="confirm-q">{sentenceLines(q)}</h1>
         {sub && <p className="confirm-sub">{sentenceLines(sub)}</p>}
@@ -345,7 +352,7 @@ function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel, 
       <div className="modal-foot">
         {/* 받아들이기(승인) 창은 [거절](빨강) [승인], 앱 안의 동작 확인은 [취소] [동작](지우는 동작만 빨강). 처음 포커스는 늘 왼쪽 단추입니다. */}
         <button className={rejectLabel == null ? 'btn danger' : 'btn text'} autoFocus data-autofocus disabled={busy} onClick={onReject}>{rejectLabel ?? t('ui.reject')}</button>
-        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel ?? t('ui.approve')}{keys && <Kbd keys="⌘↵" />}</BusyButton>
+        <BusyButton className={danger ? 'btn danger-solid' : 'btn primary'} busy={busy} onClick={() => onApprove(checked)}>{approveLabel ?? t('ui.approve')}{keyed && <Kbd keys="⌘↵" />}</BusyButton>
       </div>
     </div>
   );
@@ -354,17 +361,18 @@ function ConfirmCard({ title, checkbox, busy, onApprove, onReject, rejectLabel, 
 export function ConfirmModal({ title, checkbox, busy, qkey, onApprove, onReject, onClose, rejectLabel, approveLabel, danger, keys = false }) {
   return (
     <Modal bare title={title.replace(/\n/g, ' ')} size="confirm" onClose={onClose || onReject} lockEscape={!!busy} lockOutside={busy ? 'strict' : false}>
-      <ConfirmCard key={qkey} title={title} checkbox={checkbox} busy={busy} onApprove={onApprove} onReject={onReject} rejectLabel={rejectLabel} approveLabel={approveLabel} danger={danger} keys={keys} />
+      <ConfirmCard key={qkey} title={title} checkbox={checkbox} busy={busy} onApprove={onApprove} onReject={onReject} onClose={onClose} rejectLabel={rejectLabel} approveLabel={approveLabel} danger={danger} keys={keys} />
     </Modal>
   );
 }
 
+// 앱 안의 동작 확인 하나: [취소] [동작 이름](질문의 동사, confirmAction), × · ⌘↵ 있음. confirmLabel·danger 를 주면 그 값이 먼저예요.
 export function Confirm({ title, onConfirm, onClose, confirmLabel, danger }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const act = confirmAction(title);
   return (
-    <ConfirmModal title={title} busy={busy} rejectLabel={t('common.cancel')} approveLabel={confirmLabel || act.label} danger={danger ?? act.danger} onReject={onClose} onApprove={async () => {
+    <ConfirmModal title={title} busy={busy} keys rejectLabel={t('common.cancel')} approveLabel={confirmLabel || act.label} danger={danger ?? act.danger} onReject={onClose} onApprove={async () => {
       setBusy(true);
       // 실패는 부른 쪽이 알립니다(토스트). 여기서 받지 않으면 처리 안 된 거절로 남습니다.
       try { await onConfirm(); } catch {} finally { setBusy(false); }
@@ -381,7 +389,8 @@ const MENU_TAB_STOPS = 'button:not(:disabled):not([tabindex="-1"]), input:not(:d
 // reflow: 안의 내용 높이가 바뀔 때(찾기 등) 자리를 다시 잡게 하는 값
 // beside: 기준 단추의 왼쪽 옆에 엽니다(아래로 열면 같은 줄에 늘어선 다른 단추들을 가릴 때).
 // label: 메뉴 이름(aria-label). 화면 읽기 프로그램이 어느 메뉴인지 읽습니다(예: ‘기획’ 폴더의 대화 정리).
-export function Menu({ anchor, onClose, children, align = 'left', up = false, width, reflow, keyNav = true, focusOnOpen = false, focusChecked = false, beside = false, side = '', label, className = '' }) {
+// sub: 다른 메뉴 항목에서 옆으로 펼친 작은 메뉴(예: 메시지 ⋯ › 다시 알림). 그 안을 눌러도 바깥 메뉴가 닫히지 않아요(lib/menuNav.js).
+export function Menu({ anchor, onClose, children, align = 'left', up = false, width, reflow, keyNav = true, focusOnOpen = false, focusChecked = false, beside = false, side = '', label, className = '', sub = false }) {
   const ref = useRef(null);
   const [style, setStyle] = useState({ visibility: 'hidden' });
   // 열린 뒤 내용이 늦게 채워지면(계정 목록·접속자처럼 불러온 뒤 그리는 메뉴) 크기가 바뀝니다.
@@ -422,14 +431,21 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
       setStyle({ left: r.left - 6 - box.width, top: Math.max(8, Math.min(r.top, window.innerHeight - box.height - 8)), '--menu-origin': '100% 0' });
       return;
     }
-    const goUp = up || r.bottom + 6 + box.height > window.innerHeight - 8;
-    let left = align === 'right' ? r.right - box.width : r.left;
-    left = Math.max(8, Math.min(left, window.innerWidth - box.width - 8));
-    const top = goUp ? Math.max(8, r.top - 6 - box.height) : r.bottom + 6;
+    // 아래로 열 자리가 모자라면 위로, 둘 다 모자라면 넓은 쪽에 최대 높이 + 안쪽 굴림(끝 그림자 data-more).
+    // 위 막대(.topbar)·왼쪽 막대(.rail)는 덮지 않아요(lib/menuPlace.js, U-006). 높이는 줄이기 전 원래 높이(CSS 최대 높이 안)로 잽니다.
+    const el = ref.current;
+    const prevMax = el.style.maxHeight;
+    el.style.maxHeight = '';
+    const cssMax = parseFloat(getComputedStyle(el).maxHeight) || Infinity;
+    const natural = Math.min(cssMax, el.scrollHeight + (el.offsetHeight - el.clientHeight));
+    el.style.maxHeight = prevMax;
+    const p = menuPlace(r, { width: box.width, height: natural }, { width: window.innerWidth, height: window.innerHeight }, { align, up, avoid: menuAvoid() });
     // 연 단추 쪽에서 자라나게 합니다(motion.css 의 --menu-origin): 가로는 단추 가운데, 세로는 단추에 붙은 쪽.
-    const ox = Math.max(0, Math.min(box.width, r.left + r.width / 2 - left));
-    setStyle({ left, top, '--menu-origin': `${Math.round(ox)}px ${goUp ? '100%' : '0'}` });
+    setStyle({ left: p.left, top: p.top, ...(p.maxHeight ? { maxHeight: p.maxHeight } : {}), '--menu-origin': `${p.originX}px ${p.up ? '100%' : '0'}` });
   }, [anchor, align, up, reflow, beside, side, size]);
+  // 굴리는 메뉴: 아래(위)에 더 있으면 끝 그림자(styles.css .menu[data-more])
+  const markMore = () => { const el = ref.current; if (el) el.dataset.more = scrollMore(el); };
+  useLayoutEffect(markMore, [style]);
   useLayoutEffect(() => { const el = ref.current; return () => leave(el, 'menu'); }, []);
   useEffect(() => listenForMenuDismissal(ref.current, anchor, onClose), [anchor, onClose]);
   // 메뉴는 body 바로 아래에 그립니다. 흐림 효과가 있는 머리글 안에 그리면 자리가 어긋나 화면 밖으로 나갑니다.
@@ -517,7 +533,7 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     items[nextMenuIndex(items.length, items.indexOf(document.activeElement), key)]?.focus();
   } : undefined;
   return createPortal(
-    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, minWidth: width }} role="menu" aria-label={label} onKeyDown={onKeyDown}>
+    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, minWidth: width }} role="menu" aria-label={label} data-sub={sub || undefined} onKeyDown={onKeyDown} onScroll={markMore}>
       {children}
     </div>,
     document.body,
@@ -558,7 +574,7 @@ const keyboardFocus = (el) => {
 // kbd: 말풍선 끝에 흐리게 붙일 단축키(예: ⌘J).
 // 감싼 단추를 누르면(마우스·Enter·Space) 말풍선을 닫고, 마우스가 나갔다 오거나 포커스가 나갔다 올 때까지 다시 띄우지 않습니다
 // (눌러서 연 메뉴·창을 말풍선이 가리지 않게).
-export function Tip({ text, className = '', delay = 200, kbd = '', children }) {
+export function Tip({ text, className = '', delay = 200, kbd = '', side = 'bottom', children }) {
   const id = useId();
   const box = useRef(null);
   const bubble = useRef(null);
@@ -601,7 +617,7 @@ export function Tip({ text, className = '', delay = 200, kbd = '', children }) {
     if (!open || !box.current || !bubble.current) return;
     const r = box.current.getBoundingClientRect();
     const b = bubble.current.getBoundingClientRect();
-    const { left, top } = tipPlace(r, { width: b.width, height: b.height }, { width: window.innerWidth, height: window.innerHeight });
+    const { left, top } = tipPlace(r, { width: b.width, height: b.height }, { width: window.innerWidth, height: window.innerHeight }, 6, 8, side);
     setStyle({ left, top });
   }, [open]);
   return (
@@ -884,13 +900,16 @@ export function BusyButton({ busy = false, busyText = '', doneText = '', onClick
   );
 }
 
-// 목록을 불러오지 못했을 때의 오류 줄. onRetry 가 있으면 옆에 "다시 시도"를 둡니다(창을 닫았다 열지 않아도 되게).
-export function ErrorLine({ text, onRetry }) {
+// [다시 시도] 의 모양 하나(U-010): 실패 글 한 줄 + 바로 오른쪽 작은 글자 단추 [다시 시도](btn text sm).
+// 목록·칸을 불러오지 못했을 때, 당겨서 새로고침이 실패했을 때(PullRefresh), 저장·보내기가 실패한 자리에서 모두 이것을 씁니다.
+// 링크(.link)·회색 글·큰 단추로 다시 시도를 따로 만들지 않아요. 폰은 mobile/src/ui/parts.jsx 의 ErrorLine 이 같은 모양이에요.
+// onRetry 가 없으면 단추 없이 글만. retryLabel: 단추 이름을 바꿔야 할 때만(기본 '다시 시도'). className: 자리에 맞춘 여백용.
+export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
   const { t } = useT();
   return (
-    <div className="error-text error-line" role="alert">
+    <div className={`error-text error-line${className ? ` ${className}` : ''}`} role="alert">
       <span>{sentenceLines(text)}</span>
-      {onRetry && <button type="button" className="btn text sm" onClick={onRetry}>{t('common.retry')}</button>}
+      {onRetry && <button type="button" className="btn text sm" onClick={onRetry}>{retryLabel || t('common.retry')}</button>}
     </div>
   );
 }

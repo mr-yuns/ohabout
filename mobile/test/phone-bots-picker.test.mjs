@@ -2,7 +2,7 @@
 //   · 보기만 하는 줄은 단추가 아니에요(눌림·진동 없음)
 //   · Mac 이 꺼졌거나 받는 중이면 안내를 보이고 고른 것은 그대로 보여요, Mac 이 켜지면 목록을 다시 받아요
 //   · 연결이 끊긴 플랫폼은 '연결이 끊겼어요'로 보여요
-//   · 에이전트 연결 목록은 실패하면 [다시 시도]가 있고 앱이 앞으로 돌아오면 다시 받아요
+//   · 에이전트 연결 목록(test/conn-agents.test.mjs)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -60,14 +60,6 @@ test('Me.jsx: 안전 실행 줄은 static, Mac 정보는 처음·시트 열 때�
   assert.match(me, /if \(manual === true\) setMacAis\(null\)/, '다시 시도는 받는 중으로 바뀜');
   assert.match(me, /catch\(\(\) => \{ if \(live\) setMacAis\('off'\)/, '실패하면 늘 꺼짐 안내');
   assert.match(me, /settings\.bot\.platformDisconnected/);
-});
-
-test('ServiceBots.jsx: 에이전트 연결 목록에 [다시 시도]와 foreground 새로고침', () => {
-  const sb = read('../src/ui/ServiceBots.jsx');
-  const i = sb.indexOf('export function AgentConnections');
-  const body = sb.slice(i, sb.indexOf('/** svcOn', i));
-  assert.match(body, /room\.on\?\.\('foreground', front\)/);
-  assert.match(body, /agentsFailed[\s\S]{0,200}common\.retry/);
 });
 
 test('문구: 영어·한국어 모두 있고 영어에 암호 용어가 없어요', () => {

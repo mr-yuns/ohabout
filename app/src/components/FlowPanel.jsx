@@ -988,6 +988,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   const claims = claimLines(stage, { room, members, tasks });
   const cv = now ? claimView(stage, { room, members, tasks, meId: user.id }) : null;
   const [claimAsk, setClaimAsk] = useState(null); // 'take' | 'release' | 'plan'
+  const [moreAt, setMoreAt] = useState(null); // 단계 동작 줄의 ⋯ 메뉴 자리
   async function claim(action) {
     try { onFlowState(await window.room.flowClaim(roomId, action)); } catch (e) { onToast(e.message, null, 'error'); } finally { setClaimAsk(null); }
   }
@@ -1080,22 +1081,33 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
           {/* 지금 단계에서 내가 행동할 수 있을 때 */}
           {now && canAct && (
             <div className="flow-stage-actions">
+              {/* 동작은 한 줄: 왼쪽에 자주 쓰는 [할 일 추가]·[할 일 제안받기], 드문 동작(할 일 없음·넘겨받기·담당 넘기기)은 ⋯ 메뉴,
+                  오른쪽 끝에 [다음 단계로 넘기기](넘길 때가 되면 주 단추). 줄이 좁으면 왼쪽 두 단추는 아이콘만 남아요(이름은 말풍선·읽기 프로그램, flow.css). */}
               {adding
-                ? <AddTask roomId={roomId} stageId={stage.id} stageLabel={stage.label} mates={cv?.mates || []} onTasks={onTasks} onToast={onToast} onClose={() => setAdding(false)} />
-                : (
-                  <div className="flow-action-row">
-                    <button type="button" className="btn sm" onClick={() => setAdding(true)}><Icon.Plus size={14} />{t('flow.panel.addTask')}</button>
-                    {canAi && flow?.deferredPlan?.stageId !== stage.id && <BusyButton className="btn sm" busy={planning} busyText={t('flow.panel.stage.sorting')} disabled={planBusy || !!planBlock} title={planBlock || undefined} onClick={mine?.state === 'pass' ? () => plan(true) : askPlan}>{mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBot')}</BusyButton>}
-                    {mine && mine.state === 'pass' && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(false)}>{t('flow.panel.stage.clearNone')}</button>}
-                    {mine && !['pass', 'tasks', 'claimed'].includes(mine.state) && <button type="button" className="btn sm" disabled={passBusy} onClick={() => pass(true)}>{t('flow.panel.markNone')}</button>}
-                    {cv?.take && <button type="button" className="btn sm" onClick={() => setClaimAsk('take')}>{t('flow.panel.stage.takeOver')}</button>}
-                    {cv?.release && <button type="button" className="btn sm" title={t('flow.panel.stage.releaseTitle')} onClick={() => setClaimAsk('release')}>{t('flow.panel.stage.handOver')}</button>}
-                  </div>
-                )}
+                ? <>
+                  <AddTask roomId={roomId} stageId={stage.id} stageLabel={stage.label} mates={cv?.mates || []} onTasks={onTasks} onToast={onToast} onClose={() => setAdding(false)} />
+                  {info && !info.last && <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>{t('flow.panel.stage.next')}<Icon.Right size={14} /></button>}
+                </>
+                : (() => {
+                  const more = [
+                    mine && mine.state === 'pass' && <MenuItem key="clear" disabled={passBusy} onClick={() => { setMoreAt(null); pass(false); }}>{t('flow.panel.stage.clearNone')}</MenuItem>,
+                    mine && !['pass', 'tasks', 'claimed'].includes(mine.state) && <MenuItem key="none" disabled={passBusy} onClick={() => { setMoreAt(null); pass(true); }}>{t('flow.panel.markNone')}</MenuItem>,
+                    cv?.take && <MenuItem key="take" onClick={() => { setMoreAt(null); setClaimAsk('take'); }}>{t('flow.panel.stage.takeOver')}</MenuItem>,
+                    cv?.release && <MenuItem key="release" title={t('flow.panel.stage.releaseTitle')} onClick={() => { setMoreAt(null); setClaimAsk('release'); }}>{t('flow.panel.stage.handOver')}</MenuItem>,
+                  ].filter(Boolean);
+                  return (
+                    <div className="flow-action-row">
+                      <button type="button" className="btn sm" aria-label={t('flow.panel.addTask')} title={t('flow.panel.addTask')} onClick={() => setAdding(true)}><Icon.Plus size={14} /><span className="btn-label">{t('flow.panel.addTask')}</span></button>
+                      {canAi && flow?.deferredPlan?.stageId !== stage.id && <BusyButton className="btn sm flow-ask" busy={planning} busyText={t('flow.panel.stage.sorting')} disabled={planBusy || !!planBlock} title={planBlock || (mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBot'))} aria-label={mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBotShort')} onClick={mine?.state === 'pass' ? () => plan(true) : askPlan}><Icon.Sparkle size={14} /><span className="btn-label">{mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBotShort')}</span></BusyButton>}
+                      {more.length > 0 && <IconButton className="flow-action-more" label={t('flow.panel.stage.more')} aria-haspopup="menu" aria-expanded={!!moreAt} active={!!moreAt} onClick={(e) => setMoreAt(moreAt ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>}
+                      {moreAt && more.length > 0 && <Menu anchor={moreAt} width={200} onClose={() => setMoreAt(null)} label={t('flow.panel.stage.more')}>{more}</Menu>}
+                      {info && !info.last && (
+                        <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>{t('flow.panel.stage.next')}<Icon.Right size={14} /></button>
+                      )}
+                    </div>
+                  );
+                })()}
               {canAi && !adding && flow && !flow.ready && <p className="hint">{sentenceLines(notReadyText(flow.notReady))}</p>}
-              {info && !info.last && (
-                <button type="button" className={`btn sm flow-advance${ready ? ' primary' : ''}`} onClick={() => onAsk(info)}>{t('flow.panel.stage.next')}<Icon.Right size={14} /></button>
-              )}
             </div>
           )}
           {claimAsk && (
@@ -1221,7 +1233,7 @@ export function FlowSwitch({ checked, onChange, disabled }) {
 }
 
 // 진행 단계(늘 펼침): 제목 줄의 작업 흐름 스위치, 단계 목록(지금 단계만 펼침), 맨 아래 "내 AI 자동 진행" 스위치.
-export function FlowStages({ snap, onStartFlow, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
+export function FlowStages({ snap, onStartFlow, onSettings = null, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
   const { t } = useT();
   const { room, me } = snap;
   const roomId = room.id;
@@ -1232,13 +1244,6 @@ export function FlowStages({ snap, onStartFlow, taskFocus, user, online, flow, l
     if (focusedStage) setOpenMap(map => map[focusedStage] ? map : { ...map, [focusedStage]:true });
   }, [taskFocus, focusedStage]);
   const [ask, setAsk] = useState(null); // 단계 넘기기 확인 { open, stage, next }
-  const [flowBusy, setFlowBusy] = useState(false);
-  // 작업 흐름 켜고 끄기: 방 구성원이면 누구나. 바꾸면 방에 안내 한 줄이 남고, 켜면 그때부터 각자의 AI가 움직입니다.
-  async function setFlowOn(on) {
-    if (on && onStartFlow) return onStartFlow();
-    setFlowBusy(true);
-    try { await window.room.api('PATCH', `/api/rooms/${roomId}`, { flow: on }); } catch (e) { onToast(e.message, null, 'error'); } finally { setFlowBusy(false); }
-  }
   // 흐름의 일은 작업 공간 에이전트가 해요: 봇을 꺼 둬도 에이전트 플랫폼(room:local 의 agentAi, R2)이 있으면 자동 진행 스위치·제안 단추를 보여요.
   const agentAi = agentAiOf(local?.roomId === roomId ? local : null, me);
   const canAi = !!me && supportsAgentWork(agentAi) && !room.archived;
@@ -1259,8 +1264,13 @@ export function FlowStages({ snap, onStartFlow, taskFocus, user, online, flow, l
   return (
     <section id="info-stages" className="flow-stages-sec">
       <h3>{t('flow.panel.stages')} <span>{stages.length}</span>
-        <FlowSwitch checked={!!room.flow} disabled={flowBusy || !me || !!room.archived} onChange={setFlowOn} />
       </h3>
+      {/* 작업 흐름 켜고 끄기는 채널 설정 한 곳(U-030). 여기는 지금 상태 한 줄과 [시작](꺼져 있을 때, 시작 창: 플랫폼·폴더 확인) · 채널 설정으로 가는 링크 */}
+      <p className="flow-state-line">
+        <Dot tone={room.flow ? 'ok' : 'idle'} /><span>{t(room.flow ? 'flow.panel.flowIsOn' : 'flow.panel.flowIsOff')}</span>
+        {!room.flow && me && !room.archived && onStartFlow && <button type="button" className="link-btn" onClick={onStartFlow}>{t('flow.line.start')}</button>}
+        {me && !room.archived && onSettings && <button type="button" className="link-btn" onClick={onSettings}>{t('chat.room.changeInSettings')}<Icon.Right size={12} /></button>}
+      </p>
       <ol className="flow-stage-list">
         {stages.map((s, i) => {
           const state = stageState(stages, room.stage, s.id);

@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, IconButton, LoadingText, Tip, useEscape } from '../ui.jsx';
 import FilePreview from './FilePreview.jsx';
+import { PlatformIcon } from './AgentIcon.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import McpList, { useMcpRows } from './McpList.jsx';
@@ -122,7 +123,7 @@ const TASK_KIND = tTable('session.info.taskKind', ['agent', 'shell', 'monitor', 
 
 // toggle: 칸이 열린 동안 칸 머리 줄 오른쪽 끝에 둘 토글 단추(닫힌 때 그 단추가 있던 창 오른쪽 끝과 같은 자리)
 // routine: 예약 작업 구획의 내용(홈의 내 대화만 넘김, 채널의 내 AI 창에는 이 구획이 없음)
-export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), model, cwd, entries, live, working, mode = 'dock', toggle = null, onClose = null, escActive = true, routine, onToast }) {
+export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), model, cwd, entries, live, working, mode = 'dock', toggle = null, onClose = null, escActive = true, routine, onToast, onGit = null }) {
   const { t, locale } = useT();
   const focus = useInfoFocus(api.key); // 'tasks' 면 백그라운드 작업 구획을 펼치고 그 자리로 옮김(/tasks·/ps)
   const [folds, setFolds] = useState(() => readFolds(localStorage));
@@ -137,11 +138,17 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
   const fold = (id) => setFolds((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); writeFolds(localStorage, next); return next; });
   // 환경·변경 사항: 칸을 열 때, 세션을 바꿨을 때, 일이 끝났을 때 다시 읽습니다(메인이 그 세션·채널의 폴더에서 읽기 전용 git 명령으로).
   const gitRequest = React.useRef(0);
+  const onGitRef = React.useRef(onGit);
+  onGitRef.current = onGit;
   const readGit = useCallback(async () => {
     const request = ++gitRequest.current;
     let result;
     try { result = await api.gitInfo?.(); } catch { result = []; }
-    if (request === gitRequest.current) setFolders(Array.isArray(result) ? result : []);
+    if (request === gitRequest.current) {
+      const next = Array.isArray(result) ? result : [];
+      setFolders(next);
+      onGitRef.current?.(next); // 머리 줄 브랜치도 같은 결과로(U-048)
+    }
   }, [api]);
   useEffect(() => {
     setFolders(null);
@@ -275,7 +282,7 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
     <aside className={`sinfo sinfo-${mode}`} aria-label={t('session.info.title')}>
       <div className="sinfo-head drag">
         <h2>{t('session.info.title')}</h2>
-        <span className="sinfo-ai" title={model || undefined}>{providerLabel}</span>
+        <span className="sinfo-ai plat-inline" title={model || undefined}><PlatformIcon id={ai} label={providerLabel} size={12} />{providerLabel}</span>
         <span className="grow" />
         {toggle}
       </div>

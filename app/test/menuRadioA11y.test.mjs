@@ -89,8 +89,8 @@ test('같은 이름 단추: 대화 메뉴·폴더 정리·칸 닫기에 대상�
 });
 
 test('메뉴를 여는 단추: aria-haspopup·aria-expanded, 메뉴는 label 을 aria-label 로', () => {
-  assert.match(ui, /export function Menu\(\{[^}]*, label, className = '' \}\)/);
-  assert.match(ui, /<div className=\{`menu\$\{className \? ` \$\{className\}` : ''\}`\} ref=\{ref\} style=\{\{ \.\.\.style, minWidth: width \}\} role="menu" aria-label=\{label\} onKeyDown=\{onKeyDown\}>/);
+  assert.match(ui, /export function Menu\(\{[^}]*, label, className = '', sub = false \}\)/);
+  assert.match(ui, /<div className=\{`menu\$\{className \? ` \$\{className\}` : ''\}`\} ref=\{ref\} style=\{\{ \.\.\.style, minWidth: width \}\} role="menu" aria-label=\{label\} data-sub=\{sub \|\| undefined\} onKeyDown=\{onKeyDown\} onScroll=\{markMore\}>/);
   assert.match(home, /<IconButton label=\{tidy\} aria-haspopup="menu" aria-expanded=\{!!menu\} disabled=\{disabled\}/);
   assert.match(home, /<Menu anchor=\{menu\} align="right" onClose=\{\(\) => setMenu\(null\)\} width=\{240\} label=\{tidy\}>/);
   assert.match(home, /label="‘\{name\}’ 작업 메뉴">/);
@@ -168,21 +168,25 @@ test('라디오 묶음: Seg·MiniSeg 가 공통 처리를 쓰고, 직접 만든 
   const mini = src('src/components/MiniSeg.jsx');
   assert.match(mini, /onKeyDown=\{radioKeys\}/);
   assert.match(mini, /disabled=\{o\.disabled\} title=\{o\.title\} tabIndex=\{tabAt\(k\)\}/);
-  assert.match(mini, /data-none=\{options\.some\(\(o\) => o\.value === value\) \? undefined : ''\}/);
-  // 새 대화 창이 모든 에이전트 플랫폼을 다루며 '대화로 쓰기'·'터미널로 열기' 두 묶음(fieldset)이 되었어요. 두 묶음은 같은 name 의 기본 라디오라 하나만 고릅니다.
-  assert.match(home, /<fieldset>\s*<legend>대화형으로 쓰기<\/legend>/);
-  assert.match(home, /<fieldset>\s*<legend>터미널로 열기/);
-  assert.match(home, /<input type="radio" name="new-chat-agent"/);
+  // 고른 칸 바탕은 공용 SlideGroup 의 표시 하나가 미끄러짐(고른 칸이 없으면 표시가 숨음, 옛 data-none·::before 는 없음)
+  assert.match(mini, /<SlideGroup className=\{`mini-seg fit \$\{className\}`\.trim\(\)\} role="radiogroup"/);
+  assert.doesNotMatch(mini, /data-none|'--i'/);
+  // 새 작업 창은 없어졌어요(2026-12-15): 플랫폼은 입력칸 칩이 여는 칸의 왼쪽에서 하나만 고르는 항목(menuitemradio)으로, 터미널로 여는 에이전트는 그 아래 묶음으로 골라요.
+  assert.doesNotMatch(home, /name="new-chat-agent"|<fieldset>/);
+  assert.match(home, /on: r\.id === ai, disabled: !r\.ok,/);
+  assert.match(home, /group: '터미널로 열기'/);
   assert.ok(!/role="radiogroup"/.test(home));
-  assert.match(chat, /<MiniSeg label=\{OPTION_LABEL\[key\]\} value=\{opts\[key\]\} onChange=\{\(v\) => change\(key, v\)\}/);
-  assert.ok(!/role="radiogroup"/.test(chat));
+  const panel = src('src/components/AiOptionsPanel.jsx'); // 입력칸 칩의 칸(채널 봇·작업 공간·에이전트 탭이 함께 씀)
+  assert.match(panel, /checked=\{it\.on === undefined \? undefined : !!it\.on\} radio disabled=\{!!it\.disabled\}/);
+  assert.match(panel, /<MiniSeg label=\{OPTION_LABEL\[key\]\} value=\{opts\[key\]\} onChange=\{\(v\) => change\(key, v\)\}/);
+  assert.ok(!/role="radiogroup"/.test(chat) && !/role="radiogroup"/.test(panel));
   // 아바타 색·진행 방식 카드는 모양이 달라 같은 처리만 넣음
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /<span className="tone-picks" role="radiogroup" aria-label="아바타 색" onKeyDown=\{radioKeys\}>/);
   assert.match(settings, /tabIndex=\{toneTab\(0\)\}/);
   assert.match(settings, /tabIndex=\{toneTab\(n \+ 1\)\}/);
   const presets = src('src/components/Presets.jsx');
-  assert.match(presets, /<div className="preset-grid" role="radiogroup" aria-label="진행 방식" onKeyDown=\{radioKeys\}>/);
+  assert.match(presets, /<SlideGroup className="preset-grid" variant="ring" role="radiogroup" aria-label="진행 방식" onKeyDown=\{radioKeys\}>/);
   assert.match(presets, /tabIndex=\{tabAt\(i\)\} onClick=\{\(\) => pick\(p\.key\)\}/);
   assert.match(presets, /tabIndex=\{tabAt\(BUILTIN_PRESETS\.length \+ i\)\} onClick=\{\(\) => pick\(mineKey\(p\.id\)\)\}/);
 });

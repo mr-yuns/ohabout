@@ -29,8 +29,6 @@ export function memberRows(members, { online = null, meId = null, dups = null } 
 
 /** 접속 중인 구성원 수(접속 정보를 모르면 null). */
 export const onlineCount = (members, online) => (online?.has ? (members || []).filter((m) => online.has(m.userId)).length : null);
-// "구성원 N명"의 수: 사용이 중지된 사람은 세지 않습니다(워크스페이스 설정·전환기의 구성원 수와 같은 규칙. 목록에는 '사용 중지'로 남아 보임).
-export const activeCount = (members) => (members || []).filter((m) => !m.disabled).length;
 
 /**
  * 프로필 창에 띄울 사람. 방 구성원이면 그 줄을 쓰고(inRoom), 아니면 넘겨받은 것(person: 글쓴이 이름, 접속 목록의 줄)과
@@ -67,7 +65,12 @@ export function profileLines(p, { dm = false } = {}) {
   if (p.email) lines.push({ key: 'email', label: t('room.profile.email'), value: p.email, copy: true });
   if (p.inRoom && !p.disabled) {
     lines.push({ key: 'role', label: t('room.profile.roleIn', { room: thisRoom(dm, '에서의', t), dm }), value: p.role || t('room.profile.roleNone') }); // hangul-ok: phase 4.4 (core josa argument)
-    lines.push({ key: 'ai', label: t('room.profile.bot'), value: !p.ai || p.ai === 'none' ? t('room.profile.botOff', { room: thisRoom(dm, '에서', t), dm }) : `${botNameOf(p, t)} · ${aiLabelOf(p.ai) || p.ai} · ${aiMentionStatusLabel(p)}` }); // hangul-ok: phase 4.4 (core josa argument)
+    // 봇을 켠 사람: 값 글과 함께 조각(봇 이름 · 플랫폼 · 상태)을 넘겨 화면이 플랫폼 이름 앞에 아이콘을 그려요(플랫폼은 어디서나 아이콘과 함께)
+    if (!p.ai || p.ai === 'none') lines.push({ key: 'ai', label: t('room.profile.bot'), value: t('room.profile.botOff', { room: thisRoom(dm, '에서', t), dm }) }); // hangul-ok: phase 4.4 (core josa argument)
+    else {
+      const parts = [botNameOf(p, t), { platform: p.ai, text: aiLabelOf(p.ai) || p.ai }, aiMentionStatusLabel(p)];
+      lines.push({ key: 'ai', label: t('room.profile.bot'), value: parts.map((x) => (typeof x === 'string' ? x : x.text)).join(' · '), parts });
+    }
   }
   return lines;
 }

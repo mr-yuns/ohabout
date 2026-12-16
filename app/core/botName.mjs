@@ -8,7 +8,7 @@
 //     옛 서비스 봇(PR #9 토큰 봇)은 없앴어요. 그 봇이 쓴 옛 글(서버의 authorBot)만 글쓴이 옆에 "옛 서비스 봇"으로 보여요.
 // 대화 화면에서는 "AI" 대신 "봇", 사람마다 방에서 일하는 곳은 "작업 공간"이라고 불러요. 작업 공간에서 일하는 AI는 "내 에이전트"·"○○님의 에이전트"이고,
 // "봇"은 채널 쪽 일(@ 호출·멘션 답·요약·다시 쓰기·게임 심판)에만 써요(docs/glossary.md "봇과 작업 공간").
-// 방 종류(채널·다이렉트 메시지)로 갈리는 글은 방 또는 room.dm 을 받는 함수(botOthersHere·botPlatformHere·botMemoryName·botMemoryRestored, core/roomTerms.mjs)로 정해요.
+// 방 종류(채널·다이렉트 메시지)로 갈리는 글은 방 또는 room.dm 을 받는 함수(botPlatformHere·botMemoryName·botMemoryRestored, core/roomTerms.mjs)로 정해요.
 // 화면에 보이는 글을 만드는 함수는 마지막 자리에 보는 사람의 t 를 받아요(주지 않으면 한국어, messageAlert·senderName 만 지금 언어). 호출 표기(@별칭·@○○님의 봇·옛 @○○님의 AI)는 글에 들어가 다른 앱이 읽으니 늘 한국어예요.
 import { roomKind, roomWord, thisRoom } from './roomTerms.mjs';
 import { shownName } from './displayNames.mjs';
@@ -32,21 +32,10 @@ export const BOT_ALIAS_MAX = 20; // 별칭 글자 수(서버 server.js BOT_ALIAS
 // hangul-ok-start
 export const ASK_BOT = '봇에게 묻기'; // 메시지 메뉴: 그 메시지를 인용한 @봇 호출을 입력칸에 채움
 export const TASK_LABEL = '작업 맡기기'; // 옛 "내 AI에게 요청"(3b단계에 없앰)
-export const BOT_OTHERS = '다른 사람이 내 봇 부르기';
-/** 채널·다이렉트 메시지 정보의 줄 이름: 이 채널에서 … / 이 다이렉트 메시지에서 … */
-export const botOthersHere = (room, t = koT) => t('bots.core.othersHere', { where: thisRoom(room, '에서', t) });
-export const BOT_OTHERS_HELP = '켜면 구성원이 @로 내 봇을 불러 내 Mac에서 답해요. 사용량은 내 몫이에요.';
-export const BOT_OTHERS_CHOICES = [
-  { value: null, label: '기본값 따르기' },
-  { value: 'members', label: '켜기' },
-  { value: 'off', label: '끄기' },
-];
 export const BOT_USAGE = '사용 기록';
 export const BOT_USAGE_HELP = '지난 30일 동안 다른 사람이 내 봇을 부른 횟수예요. 횟수를 제한하지는 않아요.';
 export const BOT_ALIAS = '별칭';
 export const BOT_ALIAS_HELP = '다른 사람이 @별칭으로 내 봇을 불러요. 비워 두면 기본 이름을 사용해요.';
-/** 옛 게임 심판 허용을 꺼 두어 "다른 사람이 내 봇 부르기"도 꺼진 채로 옮겨 온 사람에게 한 번 알리는 글 */
-export const BOT_OTHERS_MOVED = '게임 심판 허용을 꺼 두어 ‘다른 사람이 내 봇 부르기’도 꺼 두었어요. 설정 › 봇에서 바꿀 수 있어요.';
 // hangul-ok-end
 
 // 이름 뒤 조사(받침에 맞춰 붙임)는 core/i18n/josa.mjs 에 있어요(사전도 같은 함수를 써요. server/src/i18n 은 같은 사본).
@@ -196,14 +185,11 @@ export const BOT_MEMORY_HELP = '봇이 채널이나 다이렉트 메시지에서
 export const BOT_MEMORY_EMPTY = '아직 기억한 것이 없어요. 봇이 메시지에서 정한 것을 기억하거나, 직접 입력할 수 있어요.';
 export const BOT_REMEMBERED = '기억했어요';
 export const BOT_PLATFORM = '기본 플랫폼';
-export const BOT_PLATFORM_HELP = '새 채널·다이렉트 메시지와 플랫폼을 고정하지 않은 곳에서 봇이 이 플랫폼으로 답해요. ‘사용 안 함’이면 그런 곳에서 봇이 쉬어요. 바꿔도 봇은 봇 기억과 최근 메시지로 이어 가요.';
 // 기본 플랫폼의 '봇 쉬기'(none) 선택지 이름: 설정 › 봇(Mac·폰)에서 한눈에 알아보게 짧게(2026-12 사용자 요청)
 export const BOT_PLATFORM_NONE = '사용 안 함';
 /** 채널·다이렉트 메시지 정보의 줄 이름: 이 채널의 봇 플랫폼 / 이 다이렉트 메시지의 봇 플랫폼 */
 export const botPlatformHere = (room, t = koT) => t('bots.core.platformHere', { where: thisRoom(room, '의', t) });
 export const FOLLOW_DEFAULT = '기본 따르기';
-export const BOT_CHAIN = '봇끼리 서로 부르기';
-export const BOT_CHAIN_HELP = '켜면 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요.';
 export const BOT_CHAIN_LIVE = '봇끼리 대화 중';
 export const BOT_CHAIN_STOP = '멈추기';
 export const BOT_HELD = '봇끼리 이어 부르기가 3번을 넘었어요. 이어서 진행할까요?';

@@ -5,23 +5,20 @@
 .app.svc-view > :is(.chat-desk, .home-workarea, .work-divider, .list-slot) { display: none !important; }
 .svc-main {
   position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  margin: var(--gap-card) var(--gap-card) var(--gap-card) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-card);
+  margin: 0 var(--gap-card) var(--gap-card) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-card); /* 위는 채널·에이전트 카드처럼 위 막대 바로 아래(왼쪽 막대 윗선과 같은 높이): 막대 단추를 바꿔 눌러도 카드가 위아래로 뛰지 않게 */
   box-shadow: var(--shadow-card); overflow: hidden; word-break: keep-all; overflow-wrap: anywhere;
 }
 .svc-main-top { position: absolute; top: 0; left: 0; right: 0; height: 10px; }
-/* 봇을 볼 때는 칸마다 카드(.chat-pane, shell.css)가 틀을 그리므로 바깥 틀은 투명하게 두고, 탭 줄이 목록 접기 단추 자리를 비워요(shell.css .chat-pane[data-corner]) */
-.svc-main.is-desk { margin: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
-.svc-desk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; word-break: keep-all; overflow-wrap: anywhere; }
-.svc-desk .desk-content { overflow: hidden; }
+/* 고른 봇 하나를 카드 안에 그려요. 목록을 접으면 접기·펼치기 단추(.list-toggle)가 카드 왼쪽 위에 오므로 머리 줄을 그 뒤에서 시작해요. */
 .svc-botview { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: svc-pane / inline-size; }
-/* 칸이 좁으면(나란히 놓은 1/3 칸 등) 머리 줄의 [지금 실행]·[멈춤]·⋯ 이 이름 아래 줄로 내려가요 */
+.app.side-hidden .svc-botview > .svc-hd { padding-left: 58px; }
+/* 창이 좁으면 머리 줄의 단추가 이름 아래 줄로 내려가요 */
 @container svc-pane (max-width: 560px) {
   .svc-botview .svc-hd { flex-wrap: wrap; row-gap: 8px; padding-right: 12px; }
   .svc-botview .svc-hd-text { flex: 1 1 calc(100% - 56px); }
   .svc-botview .svc-hd-actions { flex: 1 1 100%; align-self: auto; padding-left: 56px; }
   .svc-botview .svc-hd-sub { row-gap: 2px; }
 }
-.svc-pane .chat-pane-body > .empty { flex: 1; }
 .svc-main .empty { flex: 1; }
 .svc-loading { padding: 24px; color: var(--sub); }
 
@@ -29,7 +26,6 @@
 .svc-side { word-break: keep-all; }
 .svc-side > .list-head { margin-top: 33px; } /* 시안 svc.list: 제목 줄이 에이전트 목록(y≈82)보다 아래 y≈113 */
 .svc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 1px; }
-.svc-list .side-label.warn { color: color-mix(in srgb, var(--warn-ink) 72%, var(--ink)); } /* 막대 바탕(오로라) 위 작은 글자 4.5:1 */
 .svc-row {
   position: relative; width: 100%; min-height: 50px; padding: 7px 8px; border: 0; background: transparent; border-radius: var(--r-ctl);
   display: flex; align-items: center; gap: 12px; text-align: left; color: var(--ink-2); -webkit-app-region: no-drag;
@@ -37,7 +33,7 @@
 }
 .svc-row:hover:not(.on) { background: var(--side-hover); }
 .svc-row:active { transform: scale(.985); }
-.svc-row.on { background: var(--surface); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); color: var(--ink); }
+.svc-row.on { background: var(--tray-on); box-shadow: var(--tray-on-shadow); color: var(--ink); }
 .svc-row.dim .svc-av { opacity: .6; }
 .svc-row.dim .svc-row-text b { color: var(--sub); }
 .svc-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: var(--lh-tight); }
@@ -83,6 +79,7 @@
 .svc-hd-plat { display: inline-flex; align-items: center; gap: 4px; }
 .svc-hd-actions { flex: none; display: flex; align-items: center; gap: 6px; align-self: flex-start; }
 .svc-hd-actions .btn { gap: 4px; }
+.svc-hd-actions .btn[aria-disabled="true"] { opacity: .5; } /* 실행할 수 없는 [지금 실행]: 누르면 까닭 알림(U-053) */
 .svc-tag { height: var(--h-tag); padding: 0 var(--sp-1); border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-caption); font-weight: 500; /* 꼬리표(SPEC 1.4) */ display: inline-flex; align-items: center; white-space: nowrap; flex: none; }
 .svc-hd-sub .svc-handle { color: var(--sub); } /* 핸들은 부제 줄의 글(MX-P03, 폰과 같게 @핸들) */
 .svc-st { height: 20px; padding: 0 7px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
@@ -99,13 +96,14 @@
 .svc-tab-n { font-size: var(--fs-caption); color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .svc-tab-badge { min-width: var(--h-badge); height: var(--h-badge); padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--warn); color: var(--on-warn); font-size: var(--fs-caption); font-weight: 600; display: inline-grid; place-items: center; }
 .svc-tab .svc-dot { width: 6px; height: 6px; }
+/* 고른 탭의 밑줄(강조색 2px)은 하나가 탭 사이를 미끄러져요(ui/slide.jsx 의 SlideGroup line). 원래 밑줄처럼 양옆 8px 안쪽 */
+.svc-tabs > .slide-thumb.line { margin-left: 8px; width: calc(var(--w, 0px) - 16px); border-radius: 1px; }
+.svc-tabs:has(> .slide-thumb.on) > .svc-tab.on::after { display: none; }
 .svc-other-mac { flex: none; display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-meta); color: var(--ink-2); }
 .svc-other-mac > span { flex: 1; min-width: 0; }
 .svc-other-mac svg { color: var(--sub); flex: none; }
 .svc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .svc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
-.svc-queue { padding: 24px 22px; }
-.svc-queue .board-svc { max-height: none; overflow: visible; }
 
 /* ---------- 공통 조각 ---------- */
 .svc-sec { display: flex; flex-direction: column; gap: 8px; }
@@ -139,10 +137,12 @@
 .svc-inline { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-meta); color: var(--sub); white-space: nowrap; }
 .grow { flex: 1; }
 .svc-small { font-size: var(--fs-meta); }
+.svc-small:has(> svg:first-child) { display: flex; align-items: flex-start; gap: 6px; } /* ⓘ + 안내 한 줄: 아이콘과 글 사이를 띄워요 */
+.svc-small > svg:first-child { flex: none; margin-top: 3px; }
 .svc-main .bad, .svc-create .bad, .svc-setup-error { color: var(--danger-ink); }
 .svc-main small.warn { color: var(--warn-ink); display: inline-flex; align-items: center; gap: 4px; }
 .svc-create small.ok { color: var(--ok-ink); display: inline-flex; align-items: center; gap: 4px; }
-.svc-create small.bad { display: inline-flex; align-items: center; gap: 4px; }
+.svc-create small.bad, .svc-run-box > .bad { display: inline-flex; align-items: center; gap: 4px; }
 .svc-setup-error { margin: 0; font-size: var(--fs-meta); }
 
 /* ---------- 홈 탭 ---------- */
@@ -172,7 +172,7 @@
 .svc-run-st.done { background: var(--ok-bg); color: var(--ok-ink); }
 .svc-run-st.failed { background: var(--danger-bg); color: var(--danger-ink); }
 .svc-run-title { font-size: var(--fs-ui); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.svc-run-where { font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-run-where { font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } /* 어디서·언제는 줄 오른쪽 끝에(걸린 시간 칸이 비어도 가운데 떠 있지 않게) */
 .svc-run.as-btn { width: 100%; border: 0; background: transparent; text-align: left; color: inherit; font: inherit; cursor: default; } /* 줄 모양 단추는 홈 카드 줄(.board-row)·목록 줄처럼 화살표 */
 .svc-run.as-btn:hover { background: var(--hover); }
 .svc-run-detail { padding: 4px 14px 12px 84px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-meta); color: var(--ink-2); }
@@ -237,10 +237,8 @@
 .svc-menu-two small { font-size: var(--fs-caption); color: var(--sub); line-height: var(--lh-ui); }
 .svc-cchip .warn { color: inherit; display: inline-flex; align-items: center; gap: 6px; }
 .svc-cchip .warn::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); } /* 아직 안 정함: 칩 글자색은 같게, 앞에 주황 점 */
-.svc-hint { font-size: var(--fs-caption); color: var(--muted); display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; height: var(--h-sm); }
 /* 키캡: 앱 공용 규격(높이 18 · 글자 11 · 둥글기 4 · 테두리 없이 옅은 바탕) */
-.svc-hint kbd, .svc-form-f kbd, .modal-foot .btn kbd { margin-left: 4px; color: inherit; } /* 공용 키캡 하나 */
-.svc-hint kbd { margin-left: 0; }
+.svc-form-f kbd, .modal-foot .btn kbd { margin-left: 4px; color: inherit; } /* 공용 키캡 하나 */
 .svc-send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
 .svc-send:disabled { background: var(--chip); color: var(--muted); }
 .svc-chat-warn { flex: none; margin: 0 16px 6px; padding-left: 15px; /* 입력창 글 시작선(테두리 1 + 안쪽 14)과 맞춤 */ font-size: var(--fs-caption); color: var(--warn-ink); display: flex; align-items: center; gap: 5px; }
@@ -284,8 +282,9 @@
 .svc-conn-t small { color: var(--sub); font-size: var(--fs-meta); }
 .svc-how { display: flex; align-items: center; gap: 10px; padding-left: 48px; font-size: var(--fs-meta); color: var(--sub); flex-wrap: wrap; }
 .svc-how > span:first-child { flex: none; }
-.svc-copy { display: inline-flex; align-items: center; gap: 4px; }
-.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: var(--ink); border-radius: 6px; padding: 3px 8px; }
+/* 부르는 법 칩: 위의 .svc-copy(24px 복사 단추)와 이름이 같아 폭을 풀어 줘요. 한 줄로 두고, 자리가 모자라면 다음 줄로(U-057) */
+span.svc-copy { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-width: 0; max-width: 100%; }
+span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: var(--ink); border-radius: 6px; padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .svc-conn-list { padding-left: 48px; display: flex; flex-direction: column; gap: 6px; }
 .svc-conn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 30px; }
 .svc-hook { border: 1px solid var(--line-soft); border-radius: var(--r-ctl); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
@@ -302,10 +301,13 @@
 
 /* ---------- 트리거 탭 ---------- */
 .svc-trig-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.svc-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.svc-trig-top, .svc-line) > .svc-mut { margin: 0; flex: 1; }
 .svc-filters { display: flex; gap: 4px; padding: 4px; border-radius: var(--r-ctl); background: var(--chip); flex-wrap: wrap; }
 .svc-filter { height: var(--h-sm); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-chip); /* .seg 칸과 같음 */ background: transparent; color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
 .svc-filter span { color: var(--muted); margin-left: 2px; font-variant-numeric: tabular-nums; }
 .svc-filter.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-soft); }
+.svc-filters { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft); --slide-radius: var(--r-chip); } /* 고른 칸 받침 하나가 미끄러짐(SlideGroup), 모양은 위 .on 그대로 */
 .svc-trig-top .svc-trig-find { margin: 0; flex: 1; min-width: 140px; max-width: 240px; }
 .svc-trig-list { overflow: visible; }
 .svc-trig-g { padding: 8px 14px 5px; font-size: var(--fs-meta); font-weight: 600; color: var(--sub); background: var(--panel); border-top: 1px solid var(--line-soft); }
@@ -326,6 +328,7 @@
 .svc-subtabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-ctl); background: var(--chip); align-self: flex-start; }
 .svc-subtabs button { height: var(--h-sm); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--sub); font-size: var(--fs-meta); }
 .svc-subtabs button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-soft); }
+.svc-subtabs { --slide-bg: var(--surface); --slide-shadow: var(--shadow-soft); --slide-radius: var(--r-ctl); } /* 고른 탭 받침 하나가 미끄러짐(SlideGroup) */
 .svc-new { padding: 12px 14px; overflow: visible; }
 .svc-new-h { margin-bottom: 8px; }
 .svc-form { display: flex; flex-direction: column; gap: 12px; }
@@ -346,7 +349,6 @@
 .svc-sentence svg { color: var(--accent-ink); flex: none; margin-top: 3px; }
 .svc-form-f { display: flex; align-items: center; gap: 8px; }
 .svc-hist { display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: var(--r-ctl); background: var(--surface); }
-.svc-foot-note { margin: 0; font-size: var(--fs-meta); color: var(--sub); display: flex; align-items: center; gap: 6px; }
 
 /* ---------- 기억 탭 ---------- */
 .svc-file { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
@@ -380,11 +382,13 @@
 .svc-set-run { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .svc-set-save { display: flex; align-items: center; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--line-soft); font-size: var(--fs-meta); }
 .svc-choices { display: grid; gap: 8px; width: 100%; }
-.svc-choices.four { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.svc-choices.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* 승인 방식 4개: 2×2 로(자동 채움이면 3 + 1 로 하나만 아래 줄에 떨어졌음) */
+@container svc-pane (min-width: 1100px) { .svc-choices.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .svc-choices.three { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); flex: 1; }
 .svc-choice { display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); text-align: left; color: var(--ink); min-width: 0; }
 .svc-choice:hover:not(:disabled) { border-color: var(--line-strong); }
 .svc-choice.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 1px var(--accent) inset; }
+.svc-choices { --slide-ring: inset 0 0 0 2px var(--accent); --slide-radius: var(--r-ctl); } /* 고른 카드의 고리(선 1 + 안쪽 1) 하나가 미끄러지고, 옅은 강조 바탕은 카드에 남음(SlideGroup ring) */
 .svc-choice > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .svc-choice b { font-size: var(--fs-ui); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .svc-choice small { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-ui); }
@@ -402,9 +406,7 @@
 /* ---------- 비었을 때(템플릿) ---------- */
 .svc-empty { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 28px 32px; display: flex; flex-direction: column; gap: 16px; }
 .svc-empty-hero { display: flex; align-items: center; gap: 16px; }
-.svc-empty-hero > div { flex: 1; min-width: 0; }
-.svc-empty-hero h2 { margin: 0 0 4px; font-size: var(--fs-page); letter-spacing: -.01em; }
-.svc-empty-hero p { margin: 0; color: var(--sub); font-size: var(--fs-ui); }
+.svc-empty-hero h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-page); letter-spacing: -.01em; }
 .svc-empty-icon { width: 56px; height: 56px; border-radius: 16px; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
 .svc-empty-label { font-size: var(--fs-meta); font-weight: 600; color: var(--sub); }
 .svc-tmpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
@@ -414,12 +416,7 @@
 .svc-tmpl small { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-ui); flex: 1; }
 .svc-tmpl-icon { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; }
 .svc-tmpl.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 1px var(--accent) inset; }
-.svc-empty-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-.svc-empty-notes > div { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r-card); background: var(--panel); border: 1px solid var(--line-soft); }
-.svc-empty-notes svg { color: var(--accent-ink); flex: none; margin-top: 2px; }
-.svc-empty-notes span { display: flex; flex-direction: column; gap: 3px; }
-.svc-empty-notes b { font-size: var(--fs-ui); }
-.svc-empty-notes small { font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-ui); }
+.svc-tmpl-pick { --slide-ring: inset 0 0 0 2px var(--accent); --slide-radius: var(--r-card); } /* 고른 본보기 카드의 고리 하나가 미끄러짐(SlideGroup ring) */
 
 /* ---------- 만들기 창 ---------- */
 .svc-create { display: flex; flex-direction: column; gap: 10px; word-break: keep-all; }
@@ -476,7 +473,6 @@
 .svc-steps svg { color: var(--ok); flex: none; }
 .svc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .mention-svc-icon { width: 22px; height: 22px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
-.mention-item.off { opacity: .55; }
 /* 고르기 칸은 줄을 다 차지하지 않게(서비스 봇 화면의 줄 안 고르기) */
 :is(.svc-main, .svc-create, .svc-roomwin) .select.boxed { width: auto; min-width: 180px; max-width: 320px; }
 /* 만들기 창의 템플릿 고르기는 작게(이름 + 트리거 칩) */
@@ -517,10 +513,15 @@
 .svc-run-ext { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 76px; font-size: var(--fs-meta); color: var(--ok-ink); }
 .svc-run-ext.failed { color: var(--danger-ink); }
 .svc-run-ext a { color: inherit; display: inline-flex; align-items: center; gap: 4px; }
+.svc-run-fail { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 76px; font-size: var(--fs-meta); color: var(--danger-ink); }
+.svc-run-fail > span { flex: 1; min-width: 0; }
+.svc-run-fail .btn { color: var(--ink-2); }
+.svc-run-fail .btn[aria-disabled="true"] { opacity: .5; }
 
-/* ---------- 설정 › 연결(설계안 7.9, 목업 40) */
+/* ---------- 외부 연결(설계안 7.9, 목업 40): 설정 › 서버 연결과 봇 연결 묶음의 [내 계정 연결] */
 .conn-h { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
-.conn-admin { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 8px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; }
+.svc-accounts > .conn-h:first-child { margin-top: 4px; }
+.svc-warn-ico { color: var(--warn-ink); }
 .conn-card { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .conn-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .conn-row + .conn-row { border-top: 1px solid var(--line-soft); }
@@ -535,7 +536,7 @@
 .conn-bad { color: var(--danger-ink) !important; }
 .conn-reach { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--sub); white-space: nowrap; }
 .conn-reach.ok { color: var(--ok-ink); }
-.conn-reach.bad { color: var(--danger-ink); }
+.conn-reach.bad { color: var(--danger-ink); white-space: normal; }
 .conn-ids { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; }
 .conn-id { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px 0 10px; border: 1px solid var(--line); border-radius: var(--r-chrome); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-meta); }
 .conn-id.dashed { border-style: dashed; color: var(--accent-ink); padding-right: 12px; cursor: pointer; background: none; }
@@ -580,6 +581,7 @@
 .gh-who-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .gh-who-opt small { color: var(--sub); font-size: var(--fs-meta); }
 .gh-who-opt.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 1px var(--accent); }
+.gh-who { --slide-ring: inset 0 0 0 1px var(--accent), 0 0 0 1px var(--accent); --slide-radius: var(--r-ctl); } /* 고른 카드의 고리 하나가 미끄러짐(SlideGroup ring) */
 .gh-perms { display: flex; flex-wrap: wrap; gap: 6px; }
 .gh-pem { min-height: 96px; font-size: 12px; resize: vertical; }
 .gh-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -623,6 +625,7 @@
 .gg-modes { display: inline-flex; align-self: flex-start; padding: 2px; border-radius: var(--r-chrome); background: var(--chip); gap: 2px; }
 .gg-mode { border: 0; background: none; padding: 5px 12px; border-radius: var(--r-chrome); font: inherit; font-size: var(--fs-meta); color: var(--sub); cursor: pointer; }
 .gg-mode.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.gg-modes { --slide-bg: var(--surface); --slide-shadow: 0 1px 2px rgb(0 0 0 / 0.08); --slide-radius: var(--r-chrome); } /* 고른 방식 받침 하나가 미끄러짐(SlideGroup) */
 .gg-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; list-style: none; margin: 0; padding: 0; }
 .gg-tabs button { width: 100%; display: flex; align-items: center; gap: 7px; padding: 8px 12px; border: 0; border-bottom: 2px solid var(--line); background: none; font: inherit; font-size: var(--fs-meta); color: var(--sub); cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gg-steps.compact .gg-tabs button { border: 1px solid var(--line-soft); border-radius: var(--r-ctl); background: var(--surface); }
@@ -675,10 +678,6 @@
 .svc-upkeep-text { flex: 1; min-width: 0; color: var(--ink); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .svc-upkeep-diff { padding: 0 16px 12px 140px; }
 .svc-upkeep-empty { margin: 0; padding: 12px 16px; }
-/* 설정 › 연결: 카드 위 경고 띠(MX-022) */
-.conn-band { display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px; font-size: var(--fs-ui); line-height: var(--lh-ui); border-bottom: 1px solid var(--line-soft); }
-.conn-band.bad { background: color-mix(in srgb, var(--danger-bg) 55%, transparent); color: var(--danger-ink); }
-.conn-band > svg { flex: none; margin-top: 2px; }
 .conn-none { white-space: nowrap; color: var(--muted); }
 /* 봇 칩 창(MX-017): 카드 안 상자 대신 테두리 없는 한 줄 */
 .svc-rw-card.empty.line { border: 0; background: none; padding-inline: 0; box-shadow: none; }
@@ -686,6 +685,7 @@
 .svc-rw-card.empty.line { flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; min-height: 0; padding-block: 4px; }
 .svc-rw-card.empty.line > .select, .svc-rw-card.empty.line > :first-child { flex: 1 1 220px; max-width: 320px; }
 .svc-rw-card.empty.line > small { flex-basis: 100%; }
+.svc-rw-card.empty > .btn { margin-top: 0; } /* 공통 빈 화면 단추의 위 여백(.empty .btn 12px)을 받지 않아 [두기]·[만들기]가 선택 상자·안내 글과 한 줄 가운데에 서요 */
 
 /* 설정 탭 한 화면(2026-12-13): 위 묶음 줄 + 아래 한 줄로 이어진 묶음(봇 설정·연결·트리거·기억). 묶음 안의 예전 탭 몸통(.svc-scroll)은 따로 스크롤하지 않아요. */
 .svc-sethub { flex: 1; min-height: 0; display: flex; flex-direction: column; }

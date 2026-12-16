@@ -2,8 +2,7 @@
 //   · 범위(scope)마다 같은 모양의 요청 묶음(scopeApi): 보기 시작·그만 보기·지난 기록·보내기·멈추기
 //   · 기록 줄 합치기(id 로), 진행 조각에서 글·도구 한 줄 만들기, 승인 요청의 제목·까닭 글
 //   · 폰에서 보내는 작은 그림(128KB) 확인
-import { approvalBannerText, approvalQuestion as sharedQuestion, approvalRoomName as sharedRoomName, approvalSubject as sharedSubject, botCardText, isBotCard, nestParts, runSummary } from '@app/lib/aiParts.js';
-export { botCardText, isBotCard };
+import { approvalBannerText, approvalsHere, approvalQuestion as sharedQuestion, approvalRoomName as sharedRoomName, approvalSubject as sharedSubject, nestParts, runSummary } from '@app/lib/aiParts.js';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { agentLabel } from '@app/lib/format.js';
 import { roomPlace } from '@core/roomTerms.mjs';
@@ -183,10 +182,9 @@ const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 // ---------- 승인 제목·주어·알림 줄: Mac 과 같은 공용 함수(@app/lib/aiParts.js)를 씁니다(두 앱 공통 승인 표, 최종 검토 B4).
 // 폰이 받는 요청은 범위(scope)로 어디서 왔는지 알려 주므로, 공용 함수가 읽는 Mac 모양(roomId: 'solo:<에이전트>:<키>' 또는 방 번호, choice·form)으로 옮겨 넘깁니다.
-// 서비스 봇 PC 작업 확인(svcBot.pcWork)은 Mac 에서 kind 'svcRun' 이라 공용 함수가 같은 제목("서비스 봇이 이 Mac에서 일해도 될까요?")을 골라요.
+// 서비스 봇 확인은 폰에 오지 않아요(aiFeed.js ApprovalQueue 가 거름, 결정 D2).
 const asMac = (a) => ({
   ...a,
-  ...(a?.svcBot?.pcWork ? { kind: 'svcRun' } : a?.svcBot?.push ? { kind: 'svcPush' } : {}),
   roomId: a?.scope?.kind === 'room' ? Number(a.scope.roomId) || 0 : `solo:${isAgentId(a?.ai) ? a.ai : ''}:${a?.scope?.key || ''}`,
   choice: a?.kind === 'choice', form: a?.kind === 'form',
 });
@@ -200,7 +198,6 @@ export const approvalQuestion = (a) => sharedQuestion(asMac(a));
 /** 승인 요청의 제목과 내용 칸 이름 */
 export function approvalTitle(a) {
   const title = approvalQuestion(a);
-  if (isBotCard(a)) return { title, label: botCardText(a).label };
   if (a?.kind === 'flowForeign') return { title, label: tNow(a.flow?.handoff ? 'mobile.aiState.handoffReq' : 'chat.markdown.todo') }; // 넘기기 차례(3b)는 같은 카드에 이름 줄만 다름
   if (a?.kind === 'plan') return { title, label: tNow('mobile.aiState.plan') };
   if (a?.kind === 'choice' || a?.kind === 'form') return { title, label: '' };
@@ -222,9 +219,6 @@ export function approvalPlace(a, rooms = []) {
   return r ? (r.dm ? 'dm' : 'channel') : 'room';
 }
 
-/** 승인 시트의 줄 이름(채널 · 다이렉트 메시지 · 작업) */
-export const approvalPlaceLabel = (a, rooms = []) => ({ channel: tNow('mobile.aiState.placeChannel'), dm: tNow('mobile.aiState.placeDm'), task: tNow('solo.ui.task'), room: foreignRoomLabel(null, tNow) })[approvalPlace(a, rooms)];
-
 /** 어디서 온 요청인지: 에이전트 작업은 "‘…’", 채널은 "‘…’ 채널", 다이렉트 메시지는 "○○ 님과의 다이렉트 메시지"(앞에 에이전트 이름을 붙여 한 줄로 씀) */
 export function approvalWhere(a, rooms = []) {
   const name = approvalRoomName(a);
@@ -240,7 +234,8 @@ export function approvalWhere(a, rooms = []) {
 }
 
 /** 위쪽 알림 줄의 글: "Claude Code가 승인을 기다려요 (2건) · ‘대화 제목’"(Mac 띠와 같은 글. 길면 화면이 한 줄로 줄임) */
-export const approvalStripText = (list) => approvalBannerText((list || []).map(asMac), null);
+// here: 지금 보는 곳(방 번호 또는 'solo:<ai>:<작업 키>'). 주면 '다른 작업 N개가 …'(그곳은 빼고 셈, U-008·U-115), 없으면 '작업 N개가 …'.
+export const approvalStripText = (list, here = null) => approvalBannerText((list || []).map(asMac), here);
 
 // Mac 이 요약 끝에 붙이는 줄 수("… 바꿔요 (2줄).")는 빼요. 줄 수는 내용 칸 머리("쓸 내용 · 2줄")에 한 번만 보여요(G16).
 export const approvalSummary = (a) => String(a?.summary || '').replace(/\s*\(\d+줄\)(?=\.?\s*$)/, '').trim(); // hangul-ok: strips the ko line count the Mac appends (Mac text is translated in Phase 4)
@@ -283,10 +278,15 @@ export function approvalPreview(a) {
 
 
 /**
- * 위쪽 승인 띠가 알릴 요청: 서비스 봇 승인은 빼고, 지금 보는 작업 화면의 승인 카드(그 작업의 요청)도 뺀 나머지.
- * 비면 띠를 숨기고, 누르면 첫 요청을 열어요(다른 작업의 승인이 가려지지 않게).
+ * 위쪽 승인 띠가 알릴 요청(r3 D4, Mac approvalsHere 와 같은 규칙): 지금 보는 방·작업(here)의 요청만.
+ * 다른 방·작업의 요청은 종·탭 배지·홈이 알려요. 지금 보는 작업 화면은 그 작업의 승인 카드가 입력칸 위에 있어 띠에서 빼요(topKey).
+ * 비면 띠를 숨기고, 누르면 첫 요청을 열어요.
  */
-export const stripApprovals = (list, topKey = '') => (list || []).filter((a) => !a.svcBot && !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
+export function stripApprovals(list, here = null, topKey = '') {
+  const all = list || [];
+  const shown = new Set(approvalsHere(all.map(asMac), here).map((a) => a.id));
+  return all.filter((a) => shown.has(a.id) && !(topKey && a.scope?.kind === 'solo' && a.scope.key === topKey));
+}
 
 /** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
 export const CARD_LINES = 12;

@@ -21,7 +21,7 @@ test('봇 글에 답장하면 그 봇(내 봇 포함), 부를 수 없는 봇은 
   assert.equal(replyMentionOf({ authorId: 2, authorIsAi: true }, members, 1).token, '이동료님의 봇');
   assert.equal(replyMentionOf({ authorId: 1, authorIsAi: true }, members, 1).token, '나주인님의 봇');
   assert.equal(replyMentionOf({ authorId: 3, authorIsAi: true }, members, 1), null); // 봇을 끔
-  assert.equal(replyMentionOf({ authorId: 4, authorIsAi: true }, members, 1), null); // 남이 부르기를 꺼 둠
+  assert.equal(replyMentionOf({ authorId: 4, authorIsAi: true }, members, 1).token, '최유나님의 봇'); // 옛 서버의 남이 부르기 꺼짐 값은 보지 않음(늘 켜짐)
   assert.equal(replyMentionOf({ authorId: 2, authorIsAi: true, svcName: 'CI' }, members, 1), null); // 서비스 봇 글
 });
 
@@ -30,7 +30,7 @@ test('입력칸 앞에 넣고, 이미 있으면 두며, 봇 자리는 보낼 때
   const ins = replyMentionInsert('고마워요', [], t);
   assert.equal(ins.text, '@이동료님의 봇 고마워요');
   assert.equal(ins.caret, ins.text.length);
-  assert.deepEqual(resolveAiMentions(ins.text, members, ins.picks, { meId: 1 }).ids, [2]);
+  assert.deepEqual(resolveAiMentions(ins.text, members, ins.picks).ids, [2]);
   assert.equal(replyMentionInsert(ins.text, ins.picks, t), null);
   const p = replyMentionInsert('', [], replyMentionOf({ authorId: 2 }, members, 1));
   assert.deepEqual([p.text, p.picks], ['@이동료 ', []]);
@@ -55,7 +55,7 @@ test('손대지 않은 자동 @는 다른 글에 답하면 바뀌고, 무언가 
   assert.equal(a.text, '@박서준 ');
   const b = replyMentionInsert(a.text, a.picks, bot, park);
   assert.equal(b.text, '@이동료님의 봇 ');
-  assert.deepEqual(resolveAiMentions(b.text + '고마워요', members, b.picks, { meId: 1 }).ids, [2]);
+  assert.deepEqual(resolveAiMentions(b.text + '고마워요', members, b.picks).ids, [2]);
   const c = replyMentionInsert('@박서준 확인 부탁해요', [], bot, park);
   assert.equal(c.text, '@이동료님의 봇 @박서준 확인 부탁해요');
   assert.equal(replyMentionUntouched('@박서준 ', park), true);

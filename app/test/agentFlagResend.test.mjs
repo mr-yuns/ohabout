@@ -78,21 +78,21 @@ test('the flag is not resent when the server already has the same value', async 
   } finally { h.done(); }
 });
 
-test("default workspace platform '' -> codex resends agent 'on' for joined rooms and refreshes the room state", async () => {
+test("default platform none -> codex resends agent 'on' for joined rooms and refreshes the room state", async () => {
   const h = harness({ bot: 'none', role: 'Design', agent: 'off' });
   try {
     assert.equal(h.orch.agentAi(1), null);
-    h.disk.store.set('prefs', { ...(h.disk.store.get('prefs') || {}), defaultWorkspaceAi: 'codex' });
+    h.disk.store.set('prefs', { ...(h.disk.store.get('prefs') || {}), defaultAi: 'codex' });
     await h.orch.defaultAgentChanged();
     assert.deepEqual(h.joins, [{ role: 'Design', ai: 'none', agent: 'on', chosen: false }]);
     assert.ok(h.locals.includes(1), 'room state (local.agentAi) is sent again');
   } finally { h.done(); }
 });
 
-test("default workspace platform codex -> '' with the bot off turns the agent flag off", async () => {
-  const h = harness({ bot: 'none', role: '', agent: 'on', prefs: { defaultWorkspaceAi: 'codex' } });
+test("default platform codex -> none with the bot off turns the agent flag off", async () => {
+  const h = harness({ bot: 'none', role: '', agent: 'on', prefs: { defaultAi: 'codex' } });
   try {
-    h.disk.store.set('prefs', { ...(h.disk.store.get('prefs') || {}), defaultWorkspaceAi: '' });
+    h.disk.store.set('prefs', { ...(h.disk.store.get('prefs') || {}), defaultAi: 'none' });
     await h.orch.defaultAgentChanged();
     assert.deepEqual(h.joins, [{ role: '', ai: 'none', agent: 'off', chosen: false }]);
   } finally { h.done(); }
@@ -101,9 +101,9 @@ test("default workspace platform codex -> '' with the bot off turns the agent fl
 test('main wires the default and the workspace platform changes to the resend', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(src, /'defaultWorkspaceAi' in personal[^\n]*orchestrator\.defaultAgentChanged\(\)/, 'prefs:set resends after a default change');
-  // 작업 공간 기본 플랫폼은 계정별 개인 설정(store.setScopedPrefs)이라 공통 prefs 로는 orchestrator 에 닿지 않아요.
-  assert.match(src, /orchestrator\.workspaceDefault = \(\) => prefsNow\(\)\.defaultWorkspaceAi;/);
+  assert.match(src, /'defaultAi' in personal[^\n]*orchestrator\.defaultAgentChanged\(\)/, 'prefs:set resends after a default change');
+  // 작업 공간은 기본 플랫폼을 따라요. 기본 플랫폼은 계정별 개인 설정(store.setScopedPrefs)이라 공통 prefs 로는 orchestrator 에 닿지 않아요.
+  assert.match(src, /orchestrator\.workspaceDefault = \(\) => prefsNow\(\)\.defaultAi;/);
 });
 
 test('the personal default (main workspaceDefault) decides the agent, not the shared prefs', () => {
@@ -113,7 +113,7 @@ test('the personal default (main workspaceDefault) decides the agent, not the sh
     h.orch.workspaceDefault = () => 'codex';
     assert.equal(h.orch.agentAi(1), 'codex');
     h.orch.workspaceDefault = () => '';
-    h.disk.store.set('prefs', { ...(h.disk.store.get('prefs') || {}), defaultWorkspaceAi: 'claude' });
+    h.disk.store.set('prefs', { ...(h.disk.store.get('prefs') || {}), defaultAi: 'claude' });
     assert.equal(h.orch.agentAi(1), null, 'the hook wins over the shared prefs');
   } finally { h.done(); }
 });
@@ -133,7 +133,7 @@ test("closing the workspace falls back to the default and the bot, and the flag 
 });
 
 test("room sync: an old member row (no agent) with the bot off but a default work area platform sends agent 'on' once, role kept", async () => {
-  const h = harness({ bot: 'none', role: 'Backend', prefs: { defaultWorkspaceAi: 'codex' } });
+  const h = harness({ bot: 'none', role: 'Backend', prefs: { defaultAi: 'codex' } });
   try {
     await h.orch.syncOnce();
     await until(() => h.joins.length === 1, 'join with the agent flag');
@@ -160,7 +160,7 @@ test('room sync: no join when the server row (or the old rule for a missing one)
 });
 
 test('room sync: a server without the agent rule gets no agent join', async () => {
-  const h = harness({ bot: 'none', role: 'Backend', prefs: { defaultWorkspaceAi: 'codex' } });
+  const h = harness({ bot: 'none', role: 'Backend', prefs: { defaultAi: 'codex' } });
   try {
     h.orch.setUser({ ...ME, features: {} });
     await h.orch.syncOnce();

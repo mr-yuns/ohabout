@@ -46,5 +46,8 @@ test('연결 처리기는 비어 있을 때만 서버 봇 플랫폼과 기본 AI
   assert.match(main, /await secureConn\.api\('PUT', '\/api\/me\/bot', \{ platform: picked \}\);/);
   assert.match(main, /send\('ai:defaultSet', \{ ai: picked, label: platformName\(picked\) \}\);/);
   assert.match(read('src/App.jsx'), /기본 플랫폼을 \{with\} 정했어요\./);
-  assert.match(read('src/components/HomeBoard.jsx'), /<b>에이전트를 연결해 봇을 쓰세요<\/b>/);
+  // 연결 권유는 홈 에이전트 칸 안 한 곳(맨 위 띠 없음)
+  const board = read('src/components/HomeBoard.jsx');
+  assert.match(board, /onConnectAgents && needsAgentConnect\(check\)\s*\? <div className="board-empty">연결된 에이전트가 없어요\. <button type="button" className="link-btn" onClick=\{onConnectAgents\}>에이전트 연결<\/button><\/div>/);
+  assert.doesNotMatch(board, /board-connect/);
 });

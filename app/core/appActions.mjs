@@ -138,7 +138,6 @@ export const actionList = (area = null) => APP_ACTIONS.filter((a) => !area || a.
 // 차례와 이름은 Settings.jsx 의 왼쪽 메뉴 그대로예요. need 는 그 탭이 보이는 조건이에요.
 export const SETTINGS_TABS = [
   { id: 'account', get label() { return t('settings.nav.account'); }, need: null, feature: { area: '17', name: '설정 › 계정 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
-  { id: 'connections', get label() { return t('settings.nav.connections'); }, need: 'connectors', feature: { area: '17', name: '설정 › 연결 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'notify', get label() { return t('settings.nav.notify'); }, need: null, feature: { area: '17', name: '설정 › 알림 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'appearance', get label() { return t('settings.nav.appearance'); }, need: null, feature: { area: '17', name: '설정 › 화면 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'language', get label() { return t('settings.nav.language'); }, need: null, feature: { area: '17', name: '설정 › 언어 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
@@ -149,6 +148,7 @@ export const SETTINGS_TABS = [
   { id: 'users', get label() { return t('settings.nav.users'); }, need: 'admin', feature: { area: '17', name: '설정 › 사용자 관리 탭 열기(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'feedback', get label() { return t('settings.nav.feedback'); }, need: 'admin', feature: { area: '17', name: '설정 › 개선 요청 탭(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'moderation', get label() { return t('settings.nav.moderation'); }, need: 'adminReports', feature: { area: '17', name: '설정 › 신고 관리(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'server', get label() { return t('settings.nav.server'); }, need: 'admin', feature: { area: '17', name: '서버 감사 기록·서버 상태' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'blocked', get label() { return t('settings.nav.blocked'); }, need: 'blocks', feature: { area: '17', name: '설정 › 차단한 사용자' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'reports', get label() { return t('settings.nav.reports'); }, need: 'reports', feature: { area: '17', name: '설정 › 내 신고' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'about', get label() { return t('settings.nav.about'); }, need: null, feature: { area: '17', name: '설정 › 앱 정보 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
@@ -172,7 +172,6 @@ export function screenAllowed(need, user) {
     case 'adminReports': return user?.isAdmin === true && user?.moderationReports === true;
     case 'blocks': return user?.userBlocks === true;
     case 'reports': return user?.moderationReports === true;
-    case 'connectors': return user?.features?.svcBotConnectors === true;
     default: return true; // null, 'org'(회사 정보가 있는지는 settingsTabFor 가 봐요)
   }
 }

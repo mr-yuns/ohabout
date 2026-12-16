@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, Modal, Seg, Select } from '../ui.jsx';
+import { BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, Modal, Seg, Select, SlideGroup } from '../ui.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcGlyph, useBusy, useChatPlatforms } from './ServiceBotParts.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
@@ -78,7 +78,7 @@ export function ServiceBotCreate({ svc, start = {}, onClose, onCreated, onToast 
       <div ref={formRef} className="svc-create" onKeyDown={onKey}>
         <Seg value={mode} onChange={setMode} scratch aria-label={t('bots.dlg.howLabel')} options={[{ value: 'blank', label: t('bots.dlg.blank') }, { value: 'template', label: t('bots.dlg.fromTemplate') }]} />
         {mode === 'template' && (
-          <div className="svc-tmpl-pick" role="radiogroup" aria-label={t('bots.dlg.template')}>
+          <SlideGroup className="svc-tmpl-pick" variant="ring" role="radiogroup" aria-label={t('bots.dlg.template')}>
             {TEMPLATES.map((tpl) => (
               <button key={tpl.id} type="button" role="radio" aria-checked={tmpl === tpl.id} className={`svc-tmpl sm${tmpl === tpl.id ? ' on' : ''}`} onClick={() => setTmpl(tpl.id)}>
                 <span className="svc-tmpl-icon" aria-hidden="true"><SvcGlyph kind={tpl.icon} size={14} /></span>
@@ -86,7 +86,7 @@ export function ServiceBotCreate({ svc, start = {}, onClose, onCreated, onToast 
                 <span className="svc-chip"><Icon.Pause size={10} />{tpl.chip}</span>
               </button>
             ))}
-          </div>
+          </SlideGroup>
         )}
         <div className="svc-create-id">
           <SvcAvatar bot={{ id: 0, name: name || t('bots.botWord') }} size={64} photo="" />

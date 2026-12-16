@@ -23,11 +23,12 @@ export function sessionChoices(tabs, rows) {
     const id = tab?.id || row.key;
     const title = tab ? deskTabName(tab, tabs, row) : sessionName(row);
     const terminal = tab?.kind === 'terminal' || tab?.kind === 'ended';
-    const engine = terminal ? tab.label : tab?.kind === 'new' ? (aiLabelOf(tab.ai) || '') : aiLabelOf(row?.ai || id.split(':')[1]); // 모르는 플랫폼을 Claude 로 대신하지 않음
+    const ai = terminal ? '' : tab?.kind === 'new' ? tab.ai || '' : row?.ai || id.split(':')[1] || '';
+    const engine = terminal ? tab.label : aiLabelOf(ai); // 모르는 플랫폼을 Claude 로 대신하지 않음
     const type = terminal ? t('session.tab.terminal') : engine ? t('session.tab.task') : '';
     const cwd = tab?.cwd || row?.cwd || '';
     const search = [title, cwd, engine, type, tab?.mode].join(' ').normalize('NFC').toLowerCase();
-    choices.push({ id, title, cwd, engine, type, terminal, tab, row, index, search });
+    choices.push({ id, title, cwd, ai: engine && !terminal ? ai : '', engine, type, terminal, tab, row, index, search });
   }
   tabs.forEach((tab, i) => {
     const row = byKey.get(tab.id);

@@ -18,18 +18,16 @@ export function sendBlockReason({ connected, over, uploading, failedUploads = 0,
   return '';
 }
 
-/** 안내 글이 따로 없는 까닭(offline·over 는 입력칸 아래 기존 문구가 있음)에 대한 문구. */
+/** 안내 글이 따로 없는 까닭에 대한 문구(over 는 입력칸 아래 글자 수 문구, offline 은 앱 맨 위 안내 띠가 알려요). */
 export const SEND_BLOCK_NOTE = tTable('misc.send', ['keyWaiting', 'uploading', 'failedUploads', 'noTarget', 'disabledTarget']);
 
 /**
  * 입력칸 아래에 줄을 바꿔 전체를 보여 줄 경고·오류 문구 목록(잘리면 안 되는 글). 단축키 안내·글자 수 같은 부가 글은 여기에 넣지 않습니다.
- * 첨부 오류, 다듬기 오류, 글자 수 초과, 보낼 수 없는 까닭 순서입니다(연결 끊김은 연결 띠가 알려요).
+ * 첨부 오류, 다듬기 오류, 글자 수 초과, 보낼 수 없는 까닭 순서입니다. 연결 끊김은 입력칸에 적지 않고 앱 맨 위 안내 띠가 알려요.
  */
-export function composerWarnings({ fileError = '', rewriteError = '', connected, over, length = 0, limit = 0, blockNote = '', queued = false }) {
+export function composerWarnings({ fileError = '', rewriteError = '', over, length = 0, limit = 0, blockNote = '' }) {
   const list = [rewriteError, fileError];
-  // 연결이 끊긴 동안은 입력칸 아래에도 늘 까닭을 보여요(MX-010·P09 대신 할 일): 줄을 세울 수 있는 입력칸은 '연결되는 대로 보내요', 아니면 '지금은 못 보내요'.
-  if (!connected) list.push(tNow(queued ? 'misc.send.offlineQueued' : 'misc.send.offline'));
-  else if (over) list.push(tNow('misc.send.over', { length: num(length), limit: num(limit) }));
+  if (over) list.push(tNow('misc.send.over', { length: num(length), limit: num(limit) }));
   else if (blockNote) list.push(blockNote);
   return list.filter(Boolean);
 }

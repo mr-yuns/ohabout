@@ -33,52 +33,43 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
     const user = (name, title) => ({ id: 1, name, email: 'a@example.com', title });
     const settings = (locale, u) => draw(locale, React.createElement(me.default, { room, user: u, org: null, onGo: noop, onBack: noop, toast: noop, tab: true }));
     const en = settings('en', user('Hana Kim', 'Lead'));
-    has(en, ['Settings', 'Language', 'Automatic (device)', 'Phone notifications', 'Security', 'About', 'Sign out', 'Add another account']);
+    has(en, ['Settings', 'General', 'Language', 'Match system', 'Phone notifications', 'Account and security', 'About', 'Sign out', 'Add account']);
     assert.doesNotMatch(all(en), hangul);
     const ko = settings('ko', user('김하늘', '리드'));
-    has(ko, ['설정', '언어', '자동(기기 따름)', '폰 알림', '보안', '앱 정보', '로그아웃', '다른 계정 추가']);
+    has(ko, ['설정', '일반', '언어', '시스템 설정 따르기', '폰 알림', '계정과 보안', '앱 정보', '로그아웃', '계정 추가']);
     // 언어 화면: 이름은 팩 목록(app/core/i18n/packs.mjs)에서 가져와 늘 그 언어로
     const { LOCALES, packMeta } = await server.ssrLoadModule('/@fs' + new URL('../../app/core/i18n/packs.mjs', import.meta.url).pathname);
     const langs = draw('en', React.createElement(me.LanguagePage, { language: 'auto', onLanguage: noop, onBack: noop }));
     for (const code of LOCALES) assert.ok(textOf(langs).includes(packMeta(code).name), code);
-    assert.ok(textOf(langs).includes('Automatic (device)'));
+    assert.ok(textOf(langs).includes('Match system'));
     // 화면(DisplayPage)·봇(BotPage)
     const display = (locale) => draw(locale, React.createElement(me.DisplayPage, { theme: { mode: 'system', accent: 'blue' }, onTheme: noop, onBack: noop }));
     has(display('en'), ['Brightness', 'Text size', 'Accent color', 'Indigo', 'Graphite']);
     assert.doesNotMatch(all(display('en')), hangul);
     has(display('ko'), ['밝기', '글씨 크기', '강조색', '남색', '흑연']);
-    const bot = (locale) => draw(locale, React.createElement(me.BotPage, { room, user: { id: 1, name: 'A' }, shared: { bot: { others: 'members', chain: false } }, onShared: noop, toast: noop, onBack: noop }));
-    has(bot('en'), ['Bot', 'Calls from others', 'Let others call my bot']);
+    const bot = (locale) => draw(locale, React.createElement(me.BotPage, { room, user: { id: 1, name: 'A' }, shared: { bot: { others: 'members', chain: false } }, toast: noop, onBack: noop }));
+    has(bot('en'), ['Bot', 'Nickname', 'Safe run status']);
     assert.doesNotMatch(all(bot('en')), hangul);
-    has(bot('ko'), ['봇', '다른 사람이 부를 때', '다른 사람이 내 봇 부르기']);
+    has(bot('ko'), ['봇', '별칭', '안전 실행 상태']);
+    // 부르기는 늘 켜져 있어 스위치가 없어요(2026-12-15)
+    assert.doesNotMatch(all(bot('ko')), /다른 사람이 내 봇 부르기|봇끼리 서로 부르기/);
   });
 });
 
-test('서비스 봇: 외부 요청 카드·시트(en/ko), 자동 실행 묶음', async () => {
+test('서비스 봇 진행 카드(en/ko): 채널의 봇 글은 상태만 보여요(폰에는 서비스 봇 화면이 없음)', async () => {
   await withScreens(async (server, draw) => {
-    const ui = await server.ssrLoadModule('/src/ui/ServiceBots.jsx');
-    const ask = (name, text) => ({ id: 'q'.repeat(22), botId: 3, botName: name, provider: 'github', providerLabel: 'GitHub', reason: 'unknown', extUser: { login: 'octocat' }, ref: { label: 'owner/api#42' }, state: 'pending', createdAt: new Date(Date.now() - 23 * 60e3).toISOString(), sealedPayload: 'i1.sealed', preview: text });
-    const card = (locale, a) => draw(locale, React.createElement(ui.ExtAskCard, { a, onOpen: noop, onAct: noop }));
-    const sheet = (locale, a) => draw(locale, React.createElement(ui.ExtAskSheet, { a, onAct: noop, onClose: noop }));
-    const en = ask('CI Keeper', 'Why does this test fail?');
-    has(card('en', en), ['External request', '@octocat called', 'Ignore', 'Approve once']);
-    assert.doesNotMatch(all(card('en', en)), hangul);
-    assert.equal(card('en', en).split('GitHub owner/api#42').length - 1, 1);
-    has(sheet('en', en), ['If you approve it once', 'Always approve', 'Starts in safe mode (read-only)']);
-    assert.doesNotMatch(all(sheet('en', en)), hangul);
-    const expired = card('en', { ...en, state: 'expired' });
-    has(expired, ['You can send it again within 7 days', 'Send again']);
-    const kor = ask('CI 지킴이', '테스트가 왜 깨져요?');
-    has(card('ko', kor), ['외부 요청', '@octocat 님이 ‘CI 지킴이’를 불렀어요', '무시', '이번만 승인']);
-    has(sheet('ko', kor), ['이번만 승인하면', '항상 승인', '안전 모드(읽기 전용)로 시작']);
-    // 자동 실행: 둘러보기·기억 정리
-    const now = Date.now();
-    const runs = [{ id: 41, kind: 'upkeep', state: 'done', endedAt: new Date(now - 3600e3).toISOString(), marks: {}, summary: { text: 'Tidy', upkeep: { changed: true, summary: 'Merged 4 duplicate lines', added: 1, removed: 3, lines: [] } } }];
-    const triggers = [{ id: 1, kind: 'lookaround', state: 'on', origin: 'self', schedule: { cron: '0 8-20/4 * * 1-5', tz: 'Asia/Seoul' }, nextAt: new Date(now + 3600e3).toISOString() }];
-    const auto = (locale) => draw(locale, React.createElement(ui.AutoSection, { room: {}, bot: { id: 3, state: 'on' }, runs, triggers, store: {}, toast: noop }));
-    has(auto('en'), ['Look around', 'Memory cleanup', 'Turn on or off on the Mac', 'Undo']);
-    assert.doesNotMatch(all(auto('en')).replace(/Merged 4 duplicate lines/, ''), hangul);
-    has(auto('ko'), ['둘러보기', '기억 정리', '켜고 끄기는 Mac에서', '되돌리기']);
+    const { SvcHead, SvcRunCard } = await server.ssrLoadModule('/src/ui/SvcMessage.jsx');
+    const m = (body) => ({ id: 70, authorId: 1, authorName: 'Hana', body, createdAt: '2026-12-02T00:00:00Z', meta: { svcBot: { id: 1, name: 'CI Keeper', run: 9 } } });
+    const card = (locale, body) => draw(locale, React.createElement(SvcRunCard, { m: m(body), names: [], me: { id: 2 } }));
+    const head = (locale) => draw(locale, React.createElement(SvcHead, { m: m(''), people: new Map() }));
+    has(head('en'), ['CI Keeper', 'Service bot', "Hana's"]);
+    assert.doesNotMatch(all(head('en')), hangul);
+    has(card('en', '🟠 주인의 확인을 기다려요'), ["Waiting for the owner's approval", 'No deadline']);
+    assert.doesNotMatch(all(card('en', '🟠 주인의 확인을 기다려요')), hangul);
+    has(card('en', '⏸ 주인 Mac이 실행을 멈춰 다시 기다려요'), ["Waiting because the owner's Mac is off"]);
+    has(card('en', '⏹ 실행을 멈췄어요'), ['The run was stopped.']);
+    has(card('ko', '🟠 주인의 확인을 기다려요'), ['주인의 확인을 기다려요', '기한 없음']);
+    has(head('ko'), ['서비스 봇', 'Hana님']);
   });
 });
 
@@ -107,7 +98,7 @@ test('로그인(Auth)·승인 대기·비밀번호 재설정(en/ko)', async () =
     has(login('en'), ['Email', 'Password', 'Sign in', 'Forgot your password?', 'Request to join']);
     assert.doesNotMatch(all(login('en')), hangul);
     has(login('ko'), ['이메일', '비밀번호', '로그인', '비밀번호를 잊었나요?', '가입 신청']);
-    const pending = (locale, name, extra = {}) => draw(locale, React.createElement(a.Pending, { room, who: { ...extra, email: 'new@example.com', name, password: 'pw' }, checking: false, setChecking: noop, toast: noop, toastNode: null, onBack: noop }));
+    const pending = (locale, name, extra = {}) => draw(locale, React.createElement(a.Pending, { room, who: { ...extra, email: 'new@example.com', name, password: 'pw' }, onBack: noop }));
     assert.doesNotMatch(all(pending('en', 'Dana')), hangul);
     assert.match(all(pending('ko', '정새봄')), /정새봄|승인/);
     for (const locale of ['ko', 'en']) {
@@ -123,7 +114,7 @@ test('로그인(Auth)·승인 대기·비밀번호 재설정(en/ko)', async () =
       assert.match(screen({ approvalBy: 'app', orgAdminCandidate: true }), /example\.com/);
       for (const approvalBy of [undefined, 'app', 'org']) {
         const text = screen({ approvalBy });
-        assert.match(text, isKo ? /승인 후.*다시 확인/ : /After approval.*Check again/);
+        assert.match(text, isKo ? /승인되면 자동으로 로그인돼요/ : /signed in automatically once you're approved/);
         assert.doesNotMatch(text, /바로 들어가요|바로 이어져요|right away|as soon as/i);
       }
     }
@@ -145,12 +136,12 @@ test('처음 설정(Setup): 프로필·화면·알림 단계(en/ko)', async () =
     const screen = (locale, step, name = 'Hana Kim') => draw(locale, React.createElement(Setup, props(step, name)));
     has(screen('en', 'profile'), ['First-time setup 1/4', 'Profile', 'Name', 'Next', 'Skip']);
     has(screen('en', 'look'), ['First-time setup 2/4', 'Appearance', 'Accent color', 'Blue', 'Graphite']);
-    has(screen('en', 'push'), ['Turn on notifications', 'Later']);
+    has(screen('en', 'push'), ['Turn on notifications', 'Do it later']);
     has(screen('en', 'consent'), ['First-time setup 4/4', 'AI sharing permissions', 'Skip']);
     for (const step of ['profile', 'look', 'push', 'consent']) assert.doesNotMatch(all(screen('en', step)), hangul, step);
     has(screen('ko', 'profile', '김하늘'), ['처음 설정 1/4', '프로필', '이름', '다음', '건너뛰기']);
     has(screen('ko', 'look', '김하늘'), ['처음 설정 2/4', '강조색', '파랑', '흑연']);
-    has(screen('ko', 'push', '김하늘'), ['알림 켜기', '나중에']);
+    has(screen('ko', 'push', '김하늘'), ['알림 켜기', '나중에 하기']);
   });
 });
 
@@ -177,9 +168,9 @@ test('신고(ReportDetail)·차단·봇 기억: en 은 영어, ko 는 원래 글
     const nextYear = new Date(new Date().getFullYear() + 1, 1, 3, 12).toISOString(); // 해가 바뀌어도 같은 모양(월·일만)
     const item = { id: 7, kind: 'message', status: 'reviewing', reason: 'spam', createdAt: new Date().toISOString(), expiresAt: nextYear };
     const detail = (locale, i) => draw(locale, React.createElement(r.ReportDetail, { item: i, onClose: noop }));
-    has(detail('en', item), ['Report progress', 'Received', 'Under review', 'Resolved', 'Message report', 'Reason', 'Spam or scam', 'Scheduled cleanup', 'After February 3', 'Today', 'Close details']);
+    has(detail('en', item), ['Report progress', 'Received', 'Under review', 'Resolved', 'Message report', 'Reason', 'Spam or scam', 'Scheduled cleanup', 'After February 3', 'Today', 'Close']);
     assert.doesNotMatch(all(detail('en', item)), hangul);
-    has(detail('ko', { ...item, kind: 'user', status: 'dismissed', reason: 'harassment', expiresAt: undefined, createdAt: '2026-11-03T05:00:00Z' }), ['처리 단계', '접수', '검토 중', '조치 없이 종료', '사용자 신고', '괴롭힘·위협', '11월 3일', '상세 닫기']);
+    has(detail('ko', { ...item, kind: 'user', status: 'dismissed', reason: 'harassment', expiresAt: undefined, createdAt: '2026-11-03T05:00:00Z' }), ['처리 단계', '접수', '검토 중', '조치 없이 종료', '사용자 신고', '괴롭힘·위협', '11월 3일', '닫기']);
     has(detail('ko', { ...item, expiresAt: nextYear }), ['오늘', '2월 3일 이후']); // ko 는 다른 해여도 월·일만(원래 글 그대로)
     const lists = { items: [{ ...item, id: 9 }, { ...item, id: 8, kind: 'user', status: 'resolved', expiresAt: undefined }], next: null };
     const list = (locale) => draw(locale, React.createElement(r.ReportsList, { api: async () => lists, initial: lists }));
@@ -203,8 +194,8 @@ test('신고(ReportDetail)·차단·봇 기억: en 은 영어, ko 는 원래 글
     assert.ok(all(draw('en', React.createElement(mem.BotMemoryPage, { room: pending, roomId: 3, title: 'product-dev', onBack: noop }))).includes('Loading memories…'));
     const lines = { lines: [{ id: 'a', text: 'Deploys go out on Fridays', by: 'bot', at: new Date().toISOString() }, { id: 'b', text: 'Prefers short answers', by: 'me', at: new Date().toISOString() }], offline: true, pending: true };
     const memo = (locale) => draw(locale, React.createElement(mem.BotMemoryPage, { room: pending, roomId: 3, title: 'product-dev', initial: lines, onBack: noop }));
-    has(memo('en'), ['Deploys go out on Fridays', 'Added by you', 'Remembered by the bot', 'Edit', 'Remove', 'Add your own', "Couldn't reach the server. Showing what's saved on this phone.", "Your changes upload when you're connected."]);
-    has(memo('ko'), ['봇이 기억함', '직접 적음', '수정', '지우기', '직접 적기', '서버에 닿지 못해 이 폰에 저장된 것을 보여요.', '고친 것은 연결되면 올려요.']);
+    has(memo('en'), ['Deploys go out on Fridays', 'Added by you', 'Remembered by the bot', 'Edit', 'Delete', 'Add your own', "Couldn't reach the server. Showing what's saved on this phone.", "Your changes upload when you're connected."]);
+    has(memo('ko'), ['봇이 기억함', '직접 적음', '수정', '삭제', '직접 적기', '서버에 닿지 못해 이 폰에 저장된 것을 보여요.', '고친 것은 연결되면 올려요.']);
     const roomsList = [{ roomId: 3, rev: 1, updatedAt: new Date().toISOString() }, { roomId: 99, rev: 1, updatedAt: new Date().toISOString() }];
     const rl = (locale) => draw(locale, React.createElement(mem.BotMemoryRoomsPage, { room: pending, rooms: [{ id: 3, title: 'product-dev' }], initial: roomsList, onOpen: noop, onBack: noop }));
     has(rl('en'), ['product-dev', 'Channel you left']);
@@ -219,7 +210,7 @@ test('작은 화면 조각: 답장 머리·파일 보기·사진 보기는 언�
     const { replyHead } = await server.ssrLoadModule('/src/ui/replyHead.js');
     setLocale('en');
     assert.deepEqual([replyHead(null).who, replyHead(null).text], ['Reply', 'View original message']);
-    assert.equal(replyHead({ deleted: true, authorName: 'Jiwon' }).who, 'Reply to Jiwon');
+    assert.equal(replyHead({ deleted: true, authorName: 'Jiwon' }).who, 'Quote reply · Jiwon');
     setLocale('ko');
     assert.deepEqual([replyHead(null).who, replyHead(null).text], ['답장', '답장한 원문 보기']);
     const { default: FileViewer } = await server.ssrLoadModule('/src/ui/FileViewer.jsx');
@@ -240,8 +231,8 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
   await withScreens(async (server, draw) => {
     const me = await server.ssrLoadModule('/src/ui/Me.jsx');
     const summary = (locale) => draw(locale, React.createElement(me.default, { room, user: { id: 1, name: 'A', email: 'a@example.com' }, org: null, onGo: noop, onBack: noop, toast: noop, tab: true, theme: { mode: 'system', accent: 'custom', custom: '#336699' } }));
-    assert.ok(all(summary('ko')).includes('시스템 · 직접 고르기'), 'ko 요약은 원래 글 그대로');
-    assert.ok(all(summary('en')).includes('System · Custom'));
+    assert.ok(all(summary('ko')).includes('시스템 설정 따르기 · 직접 고르기'), 'ko 요약은 원래 글 그대로');
+    assert.ok(all(summary('en')).includes('Match system · Custom'));
     const g = await server.ssrLoadModule('/src/ui/Game.jsx');
     const sheet = (locale) => draw(locale, React.createElement(g.GameSetupSheet, { open: true, room, roomId: 1, type: 'wheel', members: [], me: { id: 1, name: 'A' }, onClose: noop, toast: noop }));
     assert.ok(all(sheet('en')).includes('Wheel'));
@@ -256,9 +247,10 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
     assert.match(en('mobile.game.marbleHint', { n: 1 }), /^1 ball ·/);
     const parts = await server.ssrLoadModule('/src/ui/AiParts.jsx');
     const box = (locale) => draw(locale, React.createElement(parts.AiComposer, { disabled: true, busy: false, queued: 0, placeholder: 'x', onSend: noop, onStop: noop, toast: noop }));
-    assert.ok(all(box('en')).includes('Your Mac needs to be on to send'));
+    // 꺼진 Mac 은 위 띠가 알리고 입력칸은 흐린 채 같은 안내 글을 둬요(U-123)
+    assert.ok(all(box('en')).includes('placeholder="x"'));
     assert.doesNotMatch(all(box('en')), hangul);
-    assert.ok(all(box('ko')).includes('내 Mac이 켜져 있어야 보낼 수 있어요'));
+    assert.doesNotMatch(all(box('ko')), /켜져 있어야/);
     const entry = (locale, e) => draw(locale, React.createElement(parts.AiEntry, { e: { type: 'ai', id: 'x', text: 'Done', ...e }, ai: 'claude', me: { name: 'A' }, onRetry: noop, onDrop: noop }));
     assert.match(entry('en', { note: 'Ran commands', noteBad: true }), /ai-tool-bad/);
     assert.match(entry('en', { note: 'Ran 3 commands · 1 failed' }), /ai-tool-bad/, 'Mac 이 보낸 영어 요약');

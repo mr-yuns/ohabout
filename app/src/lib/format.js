@@ -18,8 +18,6 @@ export const AI_LABEL = Object.assign(Object.create(null), {
 Object.defineProperty(AI_LABEL, 'none', { enumerable: true, get: () => t('chat.fmt.botRest') });
 /** AI id 의 이름표(표에 있는 것만, Object.hasOwn). 모르는 id 는 ''. */
 export const aiLabelOf = (ai) => (typeof ai === 'string' && Object.hasOwn(AI_LABEL, ai) ? AI_LABEL[ai] : '');
-/** 플랫폼 글자 타일의 색(0~5): 플랫폼 목록의 순서대로 돌려 써요(시안 logo tone). 모르는 id 는 5. */
-export const platformTone = (ai) => { const at = AGENT_PLATFORMS.findIndex((p) => p.id === ai); return at < 0 ? 5 : at % 6; };
 export const AI_STATUS = { get online() { return t('chat.fmt.aiOnline'); }, get busy() { return t('chat.fmt.aiBusy'); }, get offline() { return t('chat.fmt.aiOffline'); } };
 export const providerDisplayName = (ai) => aiLabelOf(ai) || platformName(ai);
 /** 에이전트 대화에서 부르는 에이전트 이름: 설정 › 에이전트 연결과 같은 이름(claude → 'Claude Code'). 모르면 ''. */
@@ -133,9 +131,9 @@ const sameYear = (d) => d.getFullYear() === new Date().getFullYear();
 const koMonthDay = (d) => t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
 const koYear = (d) => `${t('time.year', { y: d.getFullYear() })} `;
 
-// 지운 메시지 자리의 문구: 내가 지웠으면 "내가", 아니면 지운 사람 이름. 시각이 있으면 붙입니다.
-export function deletedLine(authorName, mine, when) {
-  return `${mine ? t('time.deletedMine') : t('time.deletedBy', { name: authorName })}${when ? ` · ${when}` : ''}`;
+// 지운 메시지 자리의 문구: 누가 지웠든 같은 한 줄. 시각이 있으면 붙입니다.
+export function deletedLine(when) {
+  return `${t('time.deleted')}${when ? ` · ${when}` : ''}`;
 }
 
 export function clock(iso) {
@@ -282,7 +280,7 @@ export function aiSwitchBlock({ working = false, pendingApproval = false, queued
 
 /**
  * 이 방의 내 AI 기록(useAiLog 의 live)·일하는 중(activity)·승인 요청으로 aiSwitchBlock 을 계산해요.
- * 작업 공간 패널(새 세션·작업 공간 플랫폼)과 채널 머리글의 내 봇 칩(BotChip.jsx)이 같은 까닭을 보여요.
+ * 작업 공간 패널(새 세션·작업 공간 플랫폼)과 채널 입력칸의 내 봇 칩(BotChip.jsx)이 같은 까닭을 보여요.
  */
 export function aiSwitchBlockOf({ activity = null, live = null, approvals = [] } = {}) {
   const working = !!activity;

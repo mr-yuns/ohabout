@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PaneBack from './PaneBack.jsx';
 import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
-import { GuideSection } from './Guide.jsx';
+import { GuideEditButton, GuideSection } from './Guide.jsx';
 import { FlowChecks, FlowStages } from './FlowPanel.jsx';
 import { SourceStatus } from './FlowBrief.jsx';
 import { ReviewSection } from './FlowReview.jsx';
@@ -33,23 +35,27 @@ import { rolePatch } from '../lib/agentSettings.js';
 import { ChipChoice } from '../dialogs/RoomDialogs.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import FlowStartRow from './FlowStartRow.jsx';
+import RoomSettingsPane, { GuideEditForm } from './RoomSettingsPane.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { shownName } from '../../core/displayNames.mjs';
 import { failure, failureText } from '../lib/failure.js';
+import { useScreenFail } from '../lib/appNotice.js';
 
 const STATUS_TONE = { online: 'ok', busy: 'accent', offline: 'idle' };
 const store = () => { try { return window.localStorage; } catch { return null; } };
 
 // 접는 구역의 제목 줄: 단추 하나(키보드로 열고 닫기). 접혀 있을 때는 오른쪽에 요약(summary)을 보입니다.
-function FoldHead({ label, count, open, onToggle, summary, id }) {
+// action: 제목 줄 오른쪽의 구역 동작(연필 등). 펼침 단추 밖에 둬서 따로 눌러요(링크 줄의 연필과 같은 자리·모양).
+function FoldHead({ label, count, open, onToggle, summary, id, action = null }) {
   return (
-    <h3 className="fold-head">
+    <h3 className={`fold-head${action ? ' has-action' : ''}`}>
       <button type="button" className="fold-btn" aria-expanded={open} aria-controls={`${id}-body`} onClick={onToggle}>
         <span className="fold-chev" aria-hidden="true">{<Icon.Chevron open={open} size={14} />}</span>
         <span className="fold-label">{label}</span>
         {count !== undefined && count !== '' && <span className="fold-count">{count}</span>}
         {!open && summary && <span className="fold-sum">{summary}</span>}
       </button>
+      {action}
     </h3>
   );
 }
@@ -95,7 +101,7 @@ export function MyRoleRow({ room, me, onToast }) {
   );
 }
 
-export default function InfoPanel({ snap, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast }) {
+export default function InfoPanel({ snap, space = null, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
   const hidden = hiddenIds(useDecisionView(snap.room.id));
@@ -103,8 +109,18 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
   const [exportMenu, setExportMenu] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [guideLong, setGuideLong] = useState(false); // 지침 전체를 펼쳤는지(길면 [더 보기])
+  // 채널 설정은 이 칸 안의 한 화면이에요(r3): view 'settings' 면 채널 정보 대신 설정을 보여요. linkDraft: 다시 올릴 링크
+  const [view, setView] = useState({ name: 'info' });
+  // 봇 지침 고치기(한 곳): 지침 구역 안에서 바로 고쳐요. draft: 채널을 만들 때 올리지 못한 지침을 다시 올리는 경우
+  const [guideEdit, setGuideEdit] = useState(null);
   const scroll = useRef(null);
   const scrollFrame = useRef(0);
+  // 칸 맨 위에서 위로 더 당기면 구성원·파일·기록(이 대화)과 투표·게임, 작업 흐름을 한 번에 다시 읽어요(U-028). 보이던 내용은 그대로 두고, 실패하면 맨 위 한 줄.
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const pull = usePullRefresh(async () => {
+    await Promise.all([onReload(), hasFlow(snap.room) && onFlowReload ? Promise.resolve(onFlowReload()).catch(() => {}) : null]);
+    setRefreshNonce((n) => n + 1);
+  }, { scrollRef: scroll, staleMs: 0, disabled: !onReload });
   const { room, members, artifacts, decisions, messages, me } = snap;
   const [open, setOpen] = useState(() => readFolds(store(), room.id));
   const toggle = (k) => setOpen((o) => { const next = { ...o, [k]: !o[k] }; writeFolds(store(), room.id, next); return next; });
@@ -144,15 +160,27 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
       pane.scrollTo({top, behavior:'instant'});
     });
   }
+  // 다른 채널로 옮기면 채널 정보 첫 화면으로 돌아가요.
+  useEffect(() => { setView({ name: 'info' }); setGuideEdit(null); }, [room.id]);
+  // 봇 지침 고치기를 열어요: 지침 구역을 펼치고 그 자리로 옮겨요.
+  function editGuide(draft = '') {
+    setView({ name: 'info' });
+    setGuideEdit({ draft });
+    if (!open.guide) toggle('guide');
+    showSection('info-guide');
+  }
   useLayoutEffect(() => {
     if (!focus || (focus.roomId && focus.roomId !== room.id)) return; // 다른 방에서 연 구역은 따르지 않음
+    usedFocus.current = focus.nonce;
+    if (focus.section === 'settings') { setView({ name: 'settings', linkDraft: focus.linkDraft || '' }); return undefined; }
+    if (focus.section === 'guideEdit') { editGuide(focus.guideDraft || ''); return () => cancelAnimationFrame(scrollFrame.current); }
+    setView({ name: 'info' });
     const id = focusTarget(focus.section, { feature, checks });
     if (id === 'info-stages' || id === 'info-checks') setDetailsOpen(true);
     if (id === 'info-guide' && !open.guide) toggle('guide');
     if (id === 'info-members' && !membersOpen) toggle('members');
     if (id === 'info-files' && !open.files) toggle('files');
     if (!focus.taskId || !snap.tasks?.some(t => t.id === focus.taskId && !t.locked && t.status !== 'dropped')) showSection(id);
-    usedFocus.current = focus.nonce;
     return () => cancelAnimationFrame(scrollFrame.current);
   }, [focus?.nonce]);
   // 옮긴 요청은 이 패널이 내려갈 때(닫음·다른 방·스레드에 가려짐) App 에 알려 비웁니다. 남겨 두면 다시 열 때마다 접어 둔 구역이 다시
@@ -178,6 +206,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
         <div className="panel-title"><h2>{infoTitle(room, t)}</h2></div>
         <IconButton className="pane-head-close" label={t('room.info.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>
+      {view.name === 'settings' ? <RoomSettingsPane key={room.id} snap={snap} space={space} linkDraft={view.linkDraft} onBack={() => setView({ name: 'info' })} /> : <>
       {/* 둘째 머리 줄(52px): 옆 대화 칸 머리 줄과 같은 높이라 아래 선이 이어집니다. 무엇의 정보인지(대화 이름·구성원 수)를 보여 줍니다. */}
       <div className="panel-subhead"><span className="panel-subhead-title">{room.title}</span><span className="panel-subhead-meta">{room.dm ? t('room.share.dm') : t('room.info.meta.members', { n: members.filter((x) => !x.disabled).length })}</span></div>
       {/* 지침을 펼쳐 길어졌을 때 아래 구역으로 바로 가는 줄(펼쳤을 때만 보여요) */}
@@ -187,27 +216,30 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
         </nav>
       )}
       <div className="panel-scroll" ref={scroll}>
-        {feature && <ChannelWorkOverview snap={snap} connected={connected} waiting={waiting.filter(m => !m.locked && (m.meta?.title || m.body))} onOpen={onOpen} onJump={onJump} />}
+        <PullRefresh pull={pull} />
+        {feature && <ChannelWorkOverview snap={snap} connected={connected} waiting={waiting.filter(m => !m.locked && (m.meta?.title || m.body))} onJump={onJump} />}
         {/* 이 방의 참고 링크: 다섯 구역보다 위에 한 줄. 누르면 바로 열리고, 방 구성원은 연필 단추로 그 자리에서 고칩니다. */}
         {!dm && <LinkLine room={room} canEdit={!!snap.canEditGuide} onToast={onToast} />}
         {/* 작업 공간이 기준 문서를 정리하며 읽은 자료(링크·지침·폴더)의 상태: "에이전트가 읽은 자료 N/M", 펼치면 자료마다 상태와 고칠 단추 */}
         {feature && <SourceStatus roomId={room.id} brief={flow?.brief} onOpen={onOpen} onToast={onToast} />}
-        {room.description && <p className="room-desc selectable">{room.description}</p>}
 
         {/* 이 방의 AI 지침(이 방의 기획): 누구나 볼 수 있고, 방 구성원과 공간·서버 관리자가 방 설정에서 고칩니다. 기본은 접힘. */}
         {showGuide && (
           <section id="info-guide" className="fold">
             <FoldHead id="info-guide" label={t('room.info.guide')} open={open.guide} onToggle={() => toggle('guide')}
-              summary={room.aiGuide ? guideSummary(room.aiGuide) : room.aiGuideLocked || feature ? '' : t('room.info.guideNone')} />
+              summary={room.aiGuide ? guideSummary(room.aiGuide) : room.aiGuideLocked || feature ? '' : t('room.info.guideNone')}
+              action={guideEdit ? null : <GuideEditButton room={room} canEdit={snap.canEditGuide} onEdit={() => editGuide()} />} />
             {open.guide && (
               <div id="info-guide-body">
-                <GuideSection room={room} canEdit={snap.canEditGuide} open={guideLong} onToggle={() => setGuideLong((o) => !o)} onEdit={() => onOpen('roomSettings')} />
+                {guideEdit && snap.canEditGuide && !room.archived
+                  ? <GuideEditForm room={room} draft={guideEdit.draft} onDone={() => setGuideEdit(null)} />
+                  : <GuideSection room={room} open={guideLong} onToggle={() => setGuideLong((o) => !o)} />}
               </div>
             )}
             {!open.guide && !flowBasis(room) && !room.aiGuideLocked && feature && (
               <div className="guide-empty">
+                {/* 올리기는 제목 줄의 연필 하나로(같은 입구 두 개를 두지 않음) */}
                 <p className="hint">{t('room.info.guideStart')}</p>
-                {snap.canEditGuide && !room.archived && <button type="button" className="btn sm" onClick={() => onOpen('roomSettings')}>{t('room.info.upload')}</button>}
               </div>
             )}
           </section>
@@ -230,7 +262,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
-            <FlowStages onStartFlow={() => onOpen('flowStart')} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
+            <FlowStages onStartFlow={() => onOpen('flowStart')} onSettings={() => setView({ name: 'settings' })} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
           </>}
           </details>
         )}
@@ -264,8 +296,8 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
                       <IconButton className="member-dm" label={t('room.info.messageTo', { name: m.name })} busyLabel={t('room.info.openingDm')} onClick={() => quiet(onDm(m.userId))}><Icon.Chat size={14} /></IconButton>
                     )}
                     {m.ai !== 'none' && !m.disabled && (
-                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m, user.id), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
-                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m, user.id)}</span>
+                      <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
+                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
                       </span>
                     )}
                   </li>
@@ -274,14 +306,14 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
               {canEdit && !dm && <button className="quiet-row" onClick={() => onOpen('invite')}><Icon.PersonAdd size={16} />{t('room.members.invite')}</button>}
               {/* 채널에서 나: 내 역할(진행 단계 담당 판정). 다이렉트 메시지에는 진행 단계가 없어 두지 않아요 */}
               {me && !dm && <MyRoleRow room={room} me={me} onToast={onToast} />}
-              {/* 채널 봇의 플랫폼·모델·부르기(다른 사람이 내 봇 부르기·봇끼리 서로 부르기)는 머리글의 내 봇 창(AiSetup.jsx) 한곳에서 정해요 */}
+              {/* 채널 봇의 플랫폼·모델은 채널 입력칸의 내 봇 칩(BotChip.jsx) 한곳에서 정해요 */}
             </div>
           )}
         </section>
 
         {/* 파일·링크: 이 Mac 에 받아 둔 메시지에서 모은 첨부와 링크. 참여한 채널만(검색과 같은 범위). 기본은 접힘(요약 "파일 3 · 링크 5"). */}
         {me && <ShelfSection room={room} version={shelfVersion} open={open.files} onToggle={() => toggle('files')} onOpenMessage={onOpenMessage} onToast={onToast} />}
-        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
+        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} refresh={refreshNonce} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
           meId={user.id} nameOf={(id) => (members || []).find((m) => m.userId === id)?.name || ''} />}
 
         {/* 기록: 산출물과 판정 기록. 기본은 접힘(요약 "산출물 2 · 판정 3"). */}
@@ -347,13 +379,16 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
             </div>
           )}
         </section>
+        {/* 채널 설정(이름·종류·단계·채널 봇·공개 범위): 이 칸 안의 한 화면으로 열어요(머리 ⋯ 의 채널 설정과 같은 곳) */}
+        {!dm && me && !room.archived && <button type="button" className="quiet-row info-settings-row" onClick={() => setView({ name: 'settings' })}><Icon.Gear size={16} />{t('room.dlg.settingsTitle')}</button>}
       </div>
+      </>}
     </aside>
   );
 }
 
 // 대화 목록에 아직 열지 않은 이전 페이지도 방 구성원 권한으로 읽습니다.
-function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
+function ActivityCollectionSection({ roomId, refresh = 0, dm = null, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
   const { t } = useT();
   const [history, setHistory] = useState(null);
   const [problem, setProblem] = useState('');
@@ -410,6 +445,13 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
     return () => { generation.current += 1; pending.current = false; unsubscribe?.(); };
   }, [open, roomId, load]);
 
+  // 정보 칸을 당겨 새로 읽으면(refresh) 보이던 목록은 둔 채 최신 쪽을 다시 받아요.
+  const refreshed = useRef(refresh);
+  useEffect(() => {
+    if (refreshed.current === refresh) return;
+    refreshed.current = refresh;
+    if (open) void load(null);
+  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // 대화방 게임은 서버 목록(GET /games)으로 오래된 것도 찾아요. 불러온 글에 없는 카드는 글 하나씩 받아 제목을 풀어요(20개까지).
   const [olderGames, setOlderGames] = useState([]);
   useEffect(() => {
@@ -422,7 +464,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
       if (alive) setOlderGames(got.filter(Boolean));
     }).catch(() => {});
     return () => { alive = false; };
-  }, [open, denied, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, denied, roomId, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => {
     if (denied) return [];
     const merged = new Map([...olderGames, ...(history?.messages || [])].map(message => [message.id, message]));
@@ -432,11 +474,12 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
   const polls = items.filter(item => item.kind === 'poll').length;
   const summary = items.length ? t('room.info.collectionSummary', { polls, games: items.length - polls }) : '';
   const openMessage = (event, item) => onOpenMessage?.(item.id, item.threadId, event.detail === 0);
+  // 못 읽었으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기).
+  useScreenFail(open && problem ? failureText(t, problem) : '', () => load(history?.before ?? null));
   return <section id="info-activities" className="fold">
     <FoldHead id="info-activities" label={t('room.info.collection')} open={open} onToggle={onToggle} summary={summary} />
     {open && <div id="info-activities-body" aria-busy={loading}>
-      {problem && <p className="section-empty" role="alert">{failureText(t, problem)} <button type="button" className="link-btn" onClick={() => load(history?.before ?? null)}>{t('common.retry')}</button></p>}
-      {!items.length && !problem && <p className="section-empty">{loading ? <LoadingText text={t('room.info.collectionLoading')} /> : t('room.info.collectionNone')}</p>}
+      {!items.length && <p className="section-empty">{loading ? <LoadingText text={t('room.info.collectionLoading')} /> : problem ? t('misc.notice.notLoaded') : t('room.info.collectionNone')}</p>}
       {items.length > 0 && <ul className="artifact-list shelf-list">{items.map(item => item.kind === 'game' ? <GameShelfRow key={item.id} item={item} meId={meId} nameOf={nameOf} onOpen={openMessage} /> : (
         <li key={item.id}>
           <button type="button" className="artifact-text shelf-open" onClick={event => openMessage(event, item)}>
@@ -490,6 +533,7 @@ function ShelfSection({ room, version, open, onToggle, onOpenMessage, onToast })
     return () => clearTimeout(t);
   }, [open, data]);
   const all = useMemo(() => shelfLists(data?.rows), [data]);
+  useScreenFail(open && data?.failed ? t('nav.list.failed') : '', () => setPoll((n) => n + 1)); // 까닭과 ↻ 는 앱 맨 위 안내 띠
   const { files, links } = useMemo(() => (q ? shelfLists(data?.rows, q) : all), [all, data, q]);
   const sub = (msg, extra) => [msg.authorName, shortWhen(msg.createdAt), extra].filter(Boolean).join(' · ');
   // 키보드·보조 기술의 클릭(detail 0)은 원래 메시지에도 초점을 옮깁니다.
@@ -503,7 +547,7 @@ function ShelfSection({ room, version, open, onToggle, onOpenMessage, onToast })
           {(all.files.length + all.links.length > 8 || q) && (
             <div className="search-field shelf-search"><Icon.Search size={14} /><input value={q} placeholder={t('room.info.shelfSearchPh')} aria-label={t('room.info.shelfSearch')} onChange={(e) => setQ(e.target.value)} /></div>
           )}
-          {data?.failed && <p className="section-empty" role="alert">{t('nav.list.failed')} <button type="button" className="link-btn" onClick={() => setPoll((n) => n + 1)}>{t('common.retry')}</button></p>}
+          {data?.failed && <p className="section-empty">{t('misc.notice.notLoaded')}</p>}
           {data?.filling && <p className="fold-note">{t('room.info.shelfFilling')}</p>}
           <h4 className="fold-sub">{t('room.info.files')} <span>{files.length || ''}</span></h4>
           {data && !data.failed && !files.length && <p className="section-empty">{q ? t('room.info.noFileMatch') : t('room.info.noFiles')}</p>}

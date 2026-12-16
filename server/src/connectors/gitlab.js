@@ -284,7 +284,7 @@ export function createGitlabProvider({ fetchImpl = globalThis.fetch, outGapMs = 
     const r = await asConn(conn, 'POST', path, { body: text });
     return { postId: `n${r?.id}` };
   }
-  /** 연결을 끊으면 이 연결로 만든 웹훅을 GitLab 에서 지우고 기록을 정리해요(토큰 자체는 사람이 GitLab 에서 지움: 설정 › 연결 안내) */
+  /** 연결을 끊으면 이 연결로 만든 웹훅을 GitLab 에서 지우고 기록을 정리해요(토큰 자체는 사람이 GitLab 에서 지움: 서비스 봇 › 설정 › 연결 안내) */
   async function onDisconnect({ connection, secrets }) {
     const id = connection?.id;
     if (!id) return;

@@ -1,52 +1,82 @@
-// 채널 머리글의 내 봇 칩: "내 봇 · 이름"을 누르면 내 봇 선택 창(AiSetup.jsx)이 열려요. 이 대화 봇의 플랫폼·모델(기본 따르기·고정·쉬기, 모델·추론 강도)만 그 자리에서 바꿔요.
-// 채팅방의 봇은 여기서, 작업 공간의 플랫폼·모델·폴더·스위치는 작업 공간 패널(머리줄의 플랫폼·폴더 칩, 입력칸 아래 모델, ⋯ 메뉴)에서, 내 역할은 채널 정보의 구성원 구역에서 골라요.
-// openNonce: 다른 화면(내 봇이 없을 때 누른 봇 단추 등)이 이 창을 펼치라고 보낸 번호표. 한 번만 써요.
-// closeNonce: 고른 봇으로 원래 하려던 동작을 이어 할 때 App 이 이 창을 닫으라고 보낸 번호표.
-// onSetupClose: 사람이 이 창을 닫았을 때(바깥 누르기·Esc, 또는 대화가 바뀌어 칩이 사라짐). App 이 기다리던 동작을 이어 하거나 그만둬요(lib/aiFirst.js).
-// label: 머리글 너비에 맞춘 글자(lib/layout.js headerFit botName). 'full' "내 봇 · Claude", 'short' 플랫폼 이름만("Claude"·"쉬는 중"), 'icon' 아이콘과 ▾만.
-//   어느 때든 aria-label 은 "내 봇 · 이름" 전체예요.
-import React, { useEffect, useRef, useState } from 'react';
-import { Icon } from '../ui.jsx';
+// 채널 입력칸의 내 봇 칩(2026-12-15 소유자 결정): 입력칸 오른쪽 아래 "아이콘 · 내 봇 · 플랫폼 · 모델 · 추론 강도 ▾"(봇을 쓰지 않으면 "봇 사용 안 함").
+// 누르면 두 칸짜리 칸(AiOptionsPanel.jsx)이 열려요. 왼쪽: 이 대화 봇의 플랫폼(기본 따르기 · 연결한 플랫폼 · 구분선 · 사용 안 함), 오른쪽: 그 봇의 모델·추론 강도·설정.
+// 봇 값은 이 방의 봇 전용 칸(store.room.botOptions)이고 승인 방식은 없어요(봇은 늘 안전 실행). 플랫폼을 골라도 칸은 닫히지 않아요.
+// openNonce: 다른 화면(내 봇이 없을 때 누른 봇 단추 등)이 이 칸을 펼치라고 보낸 번호표. 한 번만 써요.
+// closeNonce: 고른 봇으로 원래 하려던 동작을 이어 할 때 App 이 이 칸을 닫으라고 보낸 번호표.
+// onSetupClose: 사람이 이 칸을 닫았을 때(바깥 누르기·Esc, 또는 대화가 바뀌어 칩이 사라짐). App 이 기다리던 동작을 이어 하거나 그만둬요(lib/aiFirst.js).
+import React, { useRef, useState } from 'react';
+import { AiMeter } from './AiChat.jsx';
+import { PlatformNotes, platformRows } from './PlatformRows.jsx';
 import { aiLabelOf } from '../lib/format.js';
-import AiSetupMenu, { archivedNote } from './AiSetup.jsx';
-import AgentIcon from './AgentIcon.jsx';
-import { agentIconOf } from '../lib/agentCatalog.js';
+import { botFollowState } from '../lib/roomAi.js';
+import { botPickPatch } from '../lib/agentSettings.js';
+import { withJosa } from '../../core/botName.mjs';
+import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
+
+// 보관된 방에서 봇 플랫폼을 막은 까닭(한 줄)
+export const archivedNote = (t) => t('ai.setup.archived');
 
 let setupSeen = 0;
 let closeSeen = 0;
-export default function BotChip({ snap, prefs = null, features = null, busyReason, openNonce = 0, closeNonce = 0, label = 'full', onMine, onFollow, onAskBot = null, onToast, onSetupClose }) {
+export default function BotChip({ snap, prefs = null, features = null, busyReason, openNonce = 0, closeNonce = 0, onMine, onFollow, onToast, onSetupClose }) {
   const { t } = useT();
-  const [menu, setMenu] = useState(null);
-  const btn = useRef(null);
-  const ai = snap.me.ai || 'none';
-  const botName = ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(ai) || ai;
-  useEffect(() => {
-    if (!openNonce || openNonce === setupSeen) return;
-    setupSeen = openNonce;
-    setMenu(btn.current);
-  }, [openNonce]);
-  useEffect(() => {
-    if (!closeNonce || closeNonce === closeSeen) return;
-    closeSeen = closeNonce;
-    setMenu(null);
-  }, [closeNonce]);
-  const opened = useRef(false);
-  opened.current = !!menu;
-  const closed = useRef(onSetupClose);
-  closed.current = onSetupClose;
-  useEffect(() => () => { if (opened.current) closed.current?.(); }, []);
-  return (
-    <>
-      {/* 이름은 보이는 글자 그대로(좁아 글자가 숨어도 같은 이름). 보관한 대화는 눌러도 열리지 않지만 초점은 받아 까닭(말풍선)을 읽을 수 있게 aria-disabled 로 둬요. */}
-      <button type="button" ref={btn} className={`bot-head-chip ai-switch${label === 'icon' ? ' compact' : label === 'short' ? ' short' : ''}`} aria-haspopup="menu" aria-expanded={!!menu} aria-disabled={!onMine || undefined}
-        onClick={(e) => { if (onMine) setMenu(e.currentTarget); }}
-        aria-label={t('chat.room.botChip', { name: botName })} title={onMine ? t('chat.room.botChipChange') : archivedNote()}>
-        {/* 플랫폼 아이콘(설정 › 에이전트 연결과 같은 것, components/AgentIcon.jsx) */}
-        <AgentIcon icon={agentIconOf(ai)} label={aiLabelOf(ai)} size={14} />
-        {label !== 'icon' && <span className="ai-switch-text">{label === 'short' ? (ai === 'none' ? t('chat.room.botChipRestShort') : botName) : t('chat.room.botChip', { name: botName })}</span>}<Icon.Down size={label === 'short' ? 10 : 12} />{/* 좁을 때(short)도 작은 ▾ 를 둬 누르는 단추로 읽히게 */}
-      </button>
-      {menu && <AiSetupMenu anchor={menu} snap={snap} prefs={prefs} features={features} busyReason={busyReason} onMine={onMine} onFollow={onFollow} onAskBot={onAskBot} onToast={onToast} onClose={() => { setMenu(null); onSetupClose?.(); }} />}
-    </>
-  );
+  const { room, me } = snap;
+  const kind = roomKind(room);
+  const whereOf = thisRoom(room, '의', t); const whereIn = thisRoom(room, '에서는', t); // hangul-ok: josa args of the core helper
+  const ai = me.ai || 'none';
+  const usesAi = ai !== 'none';
+  // 기본 따르기(docs/features.md "봇"): 고정하지 않은 대화(aiPinned false)는 설정의 기본 플랫폼을 따라요. 고정 여부는 내 구성원 줄에 있어요(lib/roomAi.js).
+  const follow = botFollowState({ me, members: snap.members, prefs, features });
+  const showFollow = !!onFollow && follow.known;
+  const { def, following } = follow;
+  const defLabel = def === 'none' ? t('room.info.botRest') : aiLabelOf(def) || def || t('room.info.notSet');
+  const archived = !!room.archived || !onMine;
+  const blocked = archived ? archivedNote(t) : '';
+  const [saving, setSaving] = useState(false);
+  // 플랫폼 바꾸기와 기본 따르기는 차례대로 보냅니다(응답 순서가 뒤바뀌어 옛 값으로 되돌아가지 않게).
+  const chain = useRef(Promise.resolve());
+  const sendMine = (patch) => (chain.current = chain.current.catch(() => {}).then(() => onMine(patch)));
+  const run = async (fn, done) => {
+    setSaving(true);
+    try { await fn(); onToast(done()); } catch (e) { onToast(e.message, null, 'error'); } finally { setSaving(false); }
+  };
+  const pickAi = (next) => {
+    // 기본 따르기 중에 지금 플랫폼을 다시 누르면 그 플랫폼을 이 대화에 고정해요(기본값을 바꿔도 따라가지 않게).
+    if ((next === ai && !(following && next !== 'none')) || saving || archived) return false;
+    // 서버는 join 의 role 로 내 역할을 덮어써요: 역할 칸이 없어도 지금 역할을 그대로 실어 보내요(lib/agentSettings.js).
+    void run(() => sendMine(botPickPatch(me, next, next === ai ? { pinned: true } : {})),
+      () => (next === 'none' ? t('ai.setup.rests', { where: whereIn, kind }) : t('ai.setup.switched', { where: whereOf, kind, name: aiLabelOf(next), ko: withJosa(aiLabelOf(next), '으로로') }))); // hangul-ok: josa arg of the core helper
+    return true;
+  };
+  const pickFollow = () => {
+    if (following || saving || archived || !showFollow || !follow.canFollow) return false;
+    // 봇이 쉬던 대화는 고정 풀기만으로는 켜지지 않아 기본 플랫폼으로 켜면서 고정을 풀어요(서버 unpin 은 봇 쉬기인 대화를 그대로 둠).
+    void run(() => (usesAi ? (chain.current = chain.current.catch(() => {}).then(() => onFollow())) : sendMine(botPickPatch(me, def, { pinned: false }))),
+      () => t('ai.setup.followed', { where: whereOf, kind, name: defLabel }));
+    return true;
+  };
+  const rowsOf = (check) => platformRows(check, ai, { busyReason, blocked, saving, following });
+  const platform = {
+    key: `bot:${room.id}`,
+    head: t('ai.setup.platformOf', { where: whereOf, kind }),
+    label: usesAi ? t('chat.room.botChip', { name: aiLabelOf(ai) || ai }) : t('ai.setup.offChip'),
+    off: !usesAi,
+    offText: t('ai.setup.offNote', { where: whereIn, kind }),
+    openNow: openNonce && openNonce !== setupSeen ? openNonce : 0,
+    onOpened: () => { setupSeen = openNonce; },
+    closeNow: closeNonce && closeNonce !== closeSeen ? closeNonce : 0,
+    onClosed: () => { closeSeen = closeNonce; },
+    onPanelClose: onSetupClose,
+    items: (check) => [
+      ...(showFollow ? [{ id: 'follow', icon: def && def !== 'none' ? def : 'none', label: t('bots.core.followDefault'), on: following, note: following ? t('ai.setup.nowWith', { text: defLabel }) : defLabel,
+        disabled: saving || archived || !follow.canFollow || (!following && def !== ai && !!busyReason) }] : []),
+      ...rowsOf(check),
+      { id: 'none', icon: 'none', label: t('ai.setup.none'), note: t('ai.setup.byMe'), on: !usesAi, divider: true, disabled: saving || archived || (usesAi && !!busyReason) },
+    ],
+    onPick: (id) => (id === 'follow' ? pickFollow() : pickAi(id)),
+    footer: ({ check, recheck }) => <PlatformNotes rows={rowsOf(check)} blocked={blocked} busyReason={busyReason} onRecheck={recheck} onLoginError={(m) => onToast(m, null, 'error')} />,
+  };
+  // 봇의 모델·추론 강도는 이 대화 봇 전용 칸(scope use 'bot'). 플랫폼이 바뀌면 칩을 새로 그리고, 칸은 이어서 열려요(AiOptionsPanel.jsx keepPanelOpen).
+  return <AiMeter key={`${room.id}:${ai}`} ai={usesAi ? ai : ''} scope={{ roomId: room.id, use: 'bot' }} modelOnly platform={platform} onToast={onToast} />;
 }

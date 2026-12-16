@@ -45,7 +45,7 @@ test('radioKeys(기본): 다른 묶음은 그대로 방향키로 골라요', () 
 
 test('서비스 봇 설정: 두 묶음은 radioFocusKeys, 넓히는 고르기는 확인 창', () => {
   const src = read('src/components/ServiceBotSettings.jsx');
-  assert.match(src, /role="radiogroup" aria-label="권한 방식" onKeyDown=\{radioFocusKeys\}/);
+  assert.match(src, /role="radiogroup" aria-label="승인 방식" onKeyDown=\{radioFocusKeys\}/);
   assert.match(src, /role="radiogroup" aria-label="누가 부를 수 있나" onKeyDown=\{radioFocusKeys\}/);
   assert.doesNotMatch(src, /onKeyDown=\{radioKeys\}/);
   assert.match(src, /onClick=\{\(\) => pickPermission\(p\.id\)\}/);

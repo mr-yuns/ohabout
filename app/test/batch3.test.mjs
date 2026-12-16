@@ -15,18 +15,16 @@ test('#21 폴더 미선택 안내: 토스트·AI 기록 빨간 줄·패널 안 �
   assert.ok(read('src/components/Room.jsx').includes("'폴더 선택'"));
 });
 
-test('#22 연결 끊김: 홈·방이 같은 띠 컴포넌트를 쓰고, 사이드바는 글자 없이 점 색만 바꿈', () => {
-  // 2026-11 불러오기 표시 통일: 숨 쉬는 점(pulse) 대신 작은 스피너(.spin.sm)를 써요. 처음은 회색, 오래 못 붙으면(long) 주황.
-  const strip = read('src/components/ConnStrip.jsx');
-  assert.ok(strip.includes('<i className="spin sm" aria-hidden="true" />') && !strip.includes('pulse'));
-  assert.ok(strip.includes("className={`conn-strip${long ? ' long' : ''}`}"));
+test('#22 연결 끊김: 홈·방이 따로 띠를 두지 않고 앱 맨 위 안내 띠 하나(AppNotice), 사이드바는 글자 없이 점 색만 바꿈', () => {
+  // 2026-12-15 소유자 결정: 연결 끊김·새로고침 실패는 앱 맨 위 띠 하나(한 줄 + ↻). 화면마다 두던 ConnStrip 은 없앴어요.
+  assert.ok(read('src/App.jsx').includes('<AppNotice notice={appNotice}'));
   for (const f of ['Home', 'Room']) {
     const src = read(`src/components/${f}.jsx`);
-    assert.ok(src.includes('<ConnStrip') && !src.includes('className="conn-strip"'));
+    assert.ok(!src.includes('ConnStrip') && !src.includes('conn-strip'), f);
   }
   const side = read('src/components/Sidebar.jsx');
   assert.ok(!side.includes('접속 중인 사람을 확인할 수 없어요') && !side.includes('다시 연결하고 있어요'));
-  assert.ok(read('src/styles.css').includes('.thread.offline { padding-top'));
+  assert.ok(!read('src/styles.css').includes('.thread.offline'));
 });
 
 test('#25 창 바깥 누르기: 입력하는 창은 닫지 않고, 머리에 × 가 있음', async () => {
@@ -36,7 +34,7 @@ test('#25 창 바깥 누르기: 입력하는 창은 닫지 않고, 머리에 × 
   assert.equal(outsideCloses({ target: el, currentTarget: el }, true), false);
   assert.equal(outsideCloses({ target: {}, currentTarget: el }), false);
   assert.ok(read('src/ui.jsx').includes('className="icon-btn modal-x"'));
-  for (const [f, n] of [['RoomDialogs', 4], ['SpaceDialogs', 2], ['FeedbackDialog', 1]]) {
+  for (const [f, n] of [['RoomDialogs', 3], ['SpaceDialogs', 2], ['FeedbackDialog', 1]]) {
     assert.equal((read(`src/dialogs/${f}.jsx`).match(/<Modal lockOutside /g) || []).length, n, f);
   }
 });
@@ -67,7 +65,7 @@ test('Esc·바깥 누르기: 메뉴·팝오버가 열려 있으면 그것만 닫
   assert.match(editor, /setMenu\(\(m\) => \(m\?\.key === key \? null : \{ key, anchor \}\)\)/);
   // 새 방 창: 쓰던 글·초대·바꾼 단계(내 역할·작업 흐름·워크스페이스·진행 방식 포함)가 있으면 Esc 로 닫히지 않음(바깥 누르기는 늘 막힘). 자세한 시험은 roomSettings11.test.mjs
   assert.match(read('src/dialogs/RoomDialogs.jsx'), /const edited = !!\(title\.trim\(\) \|\| description\.trim\(\) \|\| guideEdited \|\| invite\.length \|\| stagesEdited \|\| link\.trim\(\)\n/);
-  assert.match(read('src/dialogs/RoomDialogs.jsx'), /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="채널 만들기"/);
+  assert.match(read('src/dialogs/RoomDialogs.jsx'), /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="새 채널"/);
 });
 
 test('#26 공간 설정: 푸터 "취소 / 저장" 한 쌍으로 이름·설명과 기본 진행 단계를 함께 저장', async () => {
@@ -83,7 +81,7 @@ test('#26 공간 설정: 푸터 "취소 / 저장" 한 쌍으로 이름·설명�
   assert.equal(canSaveSpace({ ...base, manage: false, stagesDirty: true }), true);
   assert.equal(canSaveSpace({ ...base, canStages: false, stagesDirty: true }), false);
   const src = read('src/dialogs/SpaceDialogs.jsx');
-  assert.ok(src.includes('onClick={saveAll}') && !src.includes('onClick={saveStages}') && !src.includes('onClick={save}>'));
+  assert.ok(src.includes('void saveAll();') && !src.includes('onClick={saveStages}') && !src.includes('onClick={save}>'));
 });
 
 test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고, 방에 들어가기 창은 없으며(공개 채널은 채널 둘러보기에서 참여), 폴더 안내는 내 AI 선택 창에 늘 보이고 민감 정보 경고는 한 곳만', () => {
@@ -101,7 +99,7 @@ test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고,
   assert.ok(read('src/dialogs/FlowStartDialog.jsx').includes('폴더를 선택해야 작업 공간에서 일해요.'));
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.ok(read('src/components/WorkspacePanel.jsx').includes('폴더를 선택하면 작업 공간에서 일해요.'));
-  assert.equal((readFileSync(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8').match(/서버 관리자도 볼 수 있어요/g) || []).length, 1); // 문구는 사전에 한 곳만
+  assert.equal((readFileSync(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8').match(/앱 관리자도 볼 수 있어요/g) || []).length, 1); // 문구는 사전에 한 곳만
 });
 
 test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을 수 있고, 입력칸과 대화 글자를 가리지 않는 머리글 아래 오른쪽에 뜸', async () => {
@@ -112,12 +110,13 @@ test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을
   const text = '내 AI가 일을 끝내지 못했어요.';
   assert.ok(toastMs(text, 'error') > toastMs(text, 'info'));
   assert.ok(toastMs(text, 'error') <= 15000 && toastMs('가'.repeat(500)) <= 9000);
+  // 창의 가운데 위: 위 막대·안내 띠 아래(--toast-top)에 두어 창 단추·끌기 영역과 입력칸을 가리지 않습니다. 위에서 내려옵니다(ui/toast.css, 폰과 같은 모양).
+  const toast = read('src/ui/toast.css');
+  const rule = toast.slice(toast.indexOf(':root .toast {'), toast.indexOf('}', toast.indexOf(':root .toast {')));
+  assert.ok(rule.includes('left: 50%') && rule.includes('transform: translateX(-50%)') && rule.includes('top: var(--toast-top') && rule.includes('bottom: auto') && !rule.includes('right:'));
+  assert.ok(rule.includes('max-width: min(480px, calc(100vw - 32px))') && rule.includes('animation: toast-down'));
+  assert.match(toast, /@keyframes toast-down \{ from \{ opacity: 0; transform: translate\(-50%, -14px\) scale\(\.97\); \}/);
   const css = read('src/styles.css');
-  const rule = css.slice(css.indexOf('.toast {'), css.indexOf('\n', css.indexOf('.toast {')));
-  // 창의 가운데 위: 머리글(52px) 아래에 두어 창 단추·끌기 영역을 가리지 않고, 입력칸 위(입력칸을 가림)에는 두지 않습니다. 위에서 내려옵니다.
-  assert.ok(rule.includes('left: 50%') && rule.includes('transform: translateX(-50%)') && rule.includes('top: 62px') && !rule.includes('bottom:') && !rule.includes('right:'));
-  assert.ok(rule.includes('max-width: min(420px, calc(100vw - 32px))') && rule.includes('animation: toast-drop'));
-  assert.match(css, /@keyframes toast-drop \{ from \{ opacity: 0; transform: translate\(-50%, -8px\); \} \}/);
   // 링크 카드는 회색 바탕이 아니라 강조색 계열(기존 토큰만)
   assert.match(css, /\.link-chip \{[^}]*background: var\(--accent-bg\); border: 1px solid var\(--accent-line\);[^}]*color: var\(--accent-ink\); \}/);
   assert.match(css, /\.link-chip-x \{[^}]*opacity: \.55;[^}]*\}\n\.link-chip-x:hover, \.link-chip-x:focus-visible \{ opacity: 1;/);
@@ -168,15 +167,17 @@ test('#33 전체 언급: 한글 조사를 붙여 써도 알아보고, 조사가 
   assert.deepEqual('@전체에게 그리고 @모두가'.match(new RegExp(MENTION_ALL_SOURCE, 'gu')), ['@전체', '@모두']);
 });
 
-test('#35 목록을 불러오지 못했을 때: 저장한 메시지·개선 요청·사용자 관리 오류 줄 옆에 "다시 시도"가 있음', () => {
-  assert.ok(read('src/ui.jsx').includes('다시 시도'));
-  for (const f of ['BookmarksDialog', 'FeedbackAdmin', 'Settings']) {
+test('#35 목록을 불러오지 못했을 때: 창 안 붉은 줄 + "다시 시도" 대신 앱 맨 위 안내 띠(↻)와 중립 한 줄', () => {
+  // 2026-12-15 소유자 결정: 처음 못 불러온 목록은 useScreenFail 로 안내 띠에 올리고, 그 자리에는 '아직 불러오지 못했어요.'만.
+  for (const f of ['BookmarksDialog', 'Settings']) {
     const src = read(`src/dialogs/${f}.jsx`);
-    assert.ok(src.includes('<ErrorLine') && src.includes('onRetry='), f);
+    assert.ok(src.includes('useScreenFail(') && src.includes('아직 불러오지 못했어요.') && !src.includes('onRetry={() => { setItems(null)'), f);
   }
+  // 받은 의견은 당기기 실패도 띠로(처음 목록을 못 읽으면 줄 + 다시 시도는 그대로 둔 자리)
+  assert.ok(read('src/dialogs/FeedbackAdmin.jsx').includes('<PullRefresh pull={pull} />'));
 });
 
-test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 일·질문 조사 한도"로 나누고, 개선 요청 탭 아이콘을 따로 둠', () => {
+test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 일·질문 조사 한도"로 나누고, 받은 의견 탭 아이콘을 따로 둠', () => {
   const src = read('src/dialogs/Settings.jsx');
   assert.ok(!src.includes("id: 'collab'") && !src.includes('label: \'협업\''));
   // 탭은 묶음(group)별로 나뉩니다: 알림은 '개인', 내 AI 작업(AiRules)은 'AI' 묶음의 따로 된 탭
@@ -187,7 +188,7 @@ test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 �
   const rules = src.slice(src.indexOf('function AiRules('), src.indexOf('function Notify('));
   for (const t of ['공유하기 전에 내가 확인', '질문 조사에 내 에이전트 설정 사용', '사용량 경고']) assert.ok(rules.includes(t), t);
   assert.ok(src.includes("{tab === 'rules' && <AiRules prefs={prefs}"));
-  assert.ok(src.includes("label: '개선 요청', icon: <Icon.Megaphone"));
+  assert.ok(src.includes("label: '받은 의견', icon: <Icon.Chat"));
   // 화면 문구가 가리키는 이름과 탭 이름이 맞음
   for (const f of ['electron/orchestrator.mjs', 'electron/ai/codex.mjs']) assert.ok(!read(f).includes('설정 › 협업'), f);
 });
@@ -207,8 +208,7 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
   const { composerWarnings } = await import('../src/lib/sendBlock.js');
   const ok = { connected: true, over: false, length: 10, limit: 8000 };
   assert.deepEqual(composerWarnings(ok), []);
-  assert.deepEqual(composerWarnings({ ...ok, connected: false }), ['연결이 끊겨 있어 지금은 보낼 수 없어요.']); // 끊긴 동안 입력칸 아래에도 늘 까닭(P09 대신 할 일)
-  assert.deepEqual(composerWarnings({ ...ok, connected: false, queued: true }), ['연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.']);
+  assert.deepEqual(composerWarnings({ ...ok, connected: false }), [], '연결 끊김은 입력칸이 아니라 앱 맨 위 안내 띠가 알림(2026-12-15)');
   assert.deepEqual(composerWarnings({ ...ok, over: true, length: 9000 }), ['지금 9,000자예요. 8,000자까지 보낼 수 있어요.']);
   assert.deepEqual(composerWarnings({ ...ok, fileError: '파일이 너무 커요.', rewriteError: '다듬지 못했어요.', blockNote: '파일을 올리고 있어요.' }), ['다듬지 못했어요.', '파일이 너무 커요.', '파일을 올리고 있어요.']);
   const css = read('src/styles.css');
@@ -219,29 +219,27 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
 
 test('#40 좁은 창: 방 머리글이 좁으면 제목보다 단계 이름·참여자·일부 아이콘을 먼저 줄이고, 제목 최소 폭을 늘림', async () => {
   const { headerFit, computeLayout, SIDEBAR_W } = await import('../src/lib/layout.js');
-  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, chipText: true, people: false, extraIcons: true, search: true, rename: true, botName: 'short' });
-  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: true, rename: true, botName: 'short' });
+  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, count: true, search: true, rename: true });
+  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, count: true, search: true, rename: true });
+  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, count: true, search: true, rename: true });
+  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, count: false, search: true, rename: true });
   // 아주 좁은 칸(두 책상 나란히): 찾기·이름 바꾸기도 더 보기로
-  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: false, rename: false, botName: 'icon' });
-  // 내 봇 칩의 플랫폼 이름은 늘 읽혀요(2026-12-09 소유자): 단계 이름·얼굴·공간 꼬리표·북마크/별도 창 아이콘을 먼저 접고, 아이콘만은 분할 칸처럼 340 아래에서만
-  assert.equal(headerFit(760).botName, 'full');
-  assert.equal(headerFit(699).botName, 'short');
-  assert.equal(headerFit(340).botName, 'short');
-  assert.equal(headerFit(330).botName, 'icon');
-  for (const w of [700, 560, 480]) { const f = headerFit(w - 1); assert.equal(f.botName, 'short', `${w - 1}`); }
-  assert.equal(headerFit(699).stageLabel || headerFit(699).people || headerFit(559).spaceTag || headerFit(479).extraIcons, false, '다른 것을 먼저 접음');
-  // 1100 창에 옆 칸(내 AI)을 열어도 이름은 보여요
-  const at1100 = computeLayout({ width: 1100, sidebar: SIDEBAR_W, ai: true }).chatWidth;
-  assert.notEqual(headerFit(at1100 - 36).botName, 'icon');
+  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, count: false, search: false, rename: false });
+  // 내 봇 칩은 머리글이 아니라 채널 입력칸에 있어 머리글 폭과 상관없어요(2026-12-15)
+  assert.equal(headerFit(330).botName, undefined);
+  // 진행 칩 하나: 좁으면 단계 이름을 빼고(번호 + '3/5'), 더 좁으면 할 일 수도 빼요
+  assert.equal(headerFit(700).stageLabel, true);
+  assert.equal(headerFit(699).stageLabel, false);
+  assert.equal(headerFit(420).count, true);
+  assert.equal(headerFit(419).count, false);
+  assert.equal(headerFit(699).stageLabel || headerFit(559).spaceTag, false, '다른 것을 먼저 접음');
   // 최소 창(960)에서 내 AI 를 열면 머리글 안쪽 폭은 가장 좁은 구간
   const chat = computeLayout({ width: 960, sidebar: SIDEBAR_W, ai: true }).chatWidth;
-  assert.equal(headerFit(chat - 36).extraIcons, false);
+  assert.equal(headerFit(chat - 36).stageLabel, false);
   const css = read('src/styles.css');
   assert.ok(/\.room-heading h1 \{ min-width: 96px/.test(css));
   const room = read('src/components/Room.jsx');
-  assert.ok(room.includes('headerFit(headW)') && read('src/components/RoomMenu.jsx').includes('folded.map'));
+  assert.ok(room.includes('headerFit(headW)') && read('src/components/RoomMenu.jsx').includes('roomActions(info, user, { surface, platform: \'mac\', beside, newWindow: typeof onNewWindow === \'function\', folded })'));
 });
 
 test('#41 안 읽은 수: 공간 전환기·Dock 배지가 한 기준(참여·보관 안 됨·알림 켬)을 씀(홈에는 안 읽은 대화를 두지 않음)', async () => {
@@ -264,11 +262,12 @@ test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 �
   assert.ok(!home.includes('home-actions') && !home.includes('onSearch') && !home.includes('hasJoined'));
   assert.ok(!home.includes('채팅 둘러보기') && !home.includes('onBrowse'));
   const side = read('src/components/Sidebar.jsx');
-  // 채널 목록의 빈 상태(시안 nav.ch.empty): 참여한 채널이 없어요 + [새 채널]. 새 채널은 머리의 + 와 ⌘N 으로도
-  for (const t of ['label="채널"', '참여한 채널이 없어요.', '새 채널</button>', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
+  // 채널 목록의 빈 상태: 참여한 채널이 없어요 + [채널 둘러보기]만(U-038). 새 채널은 머리의 + 와 ⌘N, 오른쪽 칸 하나(U-018)
+  for (const t of ['label="채널"', '참여한 채널이 없어요.', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
+  assert.ok(!side.includes('새 채널</button>'), '빈 목록의 [새 채널] 은 뺌');
   assert.match(side, /label="새 채널" shortcut="⌘N"/); // 머리의 +
   assert.doesNotMatch(side, /그룹 채팅|새 채팅/);
-  // 공개 채널 찾기: 채널 목록 머리의 [채널 둘러보기]와 빈 상태의 두 번째 단추(홈 화면에는 없음)
+  // 공개 채널 찾기: 채널 목록 머리의 [채널 둘러보기]와 빈 상태의 단추(홈 화면에는 없음)
   assert.ok(side.includes('채널 둘러보기') && side.includes('onBrowse') && !side.includes('room-lock'));
   assert.ok(!read('src/home.css').includes('.home-actions'));
 });

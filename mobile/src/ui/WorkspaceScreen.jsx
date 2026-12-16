@@ -4,8 +4,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { Busy, Choice, Empty, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
+import { Busy, Choice, Empty, ErrorLine, Icon, Section, Sheet, errorText, useScreenFail } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
+import { AiChip } from './AiChip.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { WorkspaceDecisionAction } from './WorkspaceDecisionAction.jsx';
 import { HandoffEntry } from './HandoffCard.jsx';
@@ -28,7 +29,8 @@ function useWorkspace(remote, roomId) {
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const device = useRef(null);
-  const read = useCallback(async () => {
+  // strict(당겨서 새로고침): 받지 못하면 던져요(까닭 줄은 그대로 그려요)
+  const read = useCallback(async (strict = false) => {
     const id = ++request.current;
     const sid = remote.mac?.sid;
     const gen = remote.macGen;
@@ -45,8 +47,12 @@ function useWorkspace(remote, roomId) {
       if (request.current === id) {
         setWs(null);
         // Mac 이 꺼져 있으면 위 'Mac 꺼짐' 띠가 이미 알려요: 같은 말을 한 줄 더 두지 않아요(점검 PX-051)
-        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : e?.code === 'offline' ? { text: '', retry: false, offline: true } : { text: errorText(e), retry: true });
+        // 설정 › Mac 연결과 같은 출처(켜진 Mac 목록, remote.mac)로 봐요: 목록에는 켜져 있는데 답이 없으면 '꺼져 있다'고 하지 않고 답이 없다고 알려요(U-124)
+        const off = e?.code === 'offline' && !remote.mac;
+        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : off ? { text: '', retry: false, offline: true }
+          : e?.code === 'offline' ? { text: t('mobile.wsScreen.macNoAnswer'), retry: true } : { text: errorText(e), retry: true });
       }
+      if (strict === true) throw e;
     } finally { if (request.current === id) setLoading(false); }
   }, [remote, roomId, t]);
   useEffect(() => {
@@ -60,8 +66,8 @@ function useWorkspace(remote, roomId) {
   return { ws, failed, loading, read, setWs };
 }
 
-/** 머리줄: 폴더 · 브랜치(또는 폴더 그대로) · 플랫폼 · 크기(Mac 과 같은 차례). 긴 이름은 줄임표. */
-export function WorkspaceChips({ ws, remote = null, roomId = null, toast = null, onWs = null, place = null }) {
+/** 머리줄: 폴더 · 브랜치(또는 폴더 그대로) · 크기(Mac 과 같은 차례). 긴 이름은 줄임표. 플랫폼은 입력칸의 칩(WorkspacePlatformChip)으로 옮겼어요(2026-12-15). */
+export function WorkspaceChips({ ws, place = null }) {
   const { t } = useT();
   if (!ws?.has) return null;
   return (
@@ -70,9 +76,6 @@ export function WorkspaceChips({ ws, remote = null, roomId = null, toast = null,
       {ws.mode === 'worktree'
         ? <span className="ws-chip ws-chip-branch" aria-label={`${wsText(t).branchChip} ${ws.branch}`}><span className="ws-chip-text">{ws.branch}</span></span>
         : <span className="ws-chip">{wsText(t).directChip}</span>}
-      {ws.platform && Array.isArray(ws.platforms) && remote?.ws?.platform && roomId
-        ? <PlatformChip ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={onWs} />
-        : ws.platform ? <span className="ws-chip ws-chip-platform" aria-label={`${wsText(t).platformChip} ${platformName(ws.platform)}`}><PlatformIcon id={ws.platform} label={platformName(ws.platform)} size={13} /><span className="ws-chip-text">{platformName(ws.platform)}</span></span> : null}
       <span className="ws-chip" aria-label={`${wsText(t).sizeChip} ${ws.sizing ? wsText(t).sizing : fileSize(ws.bytes || 0)}`}>{ws.sizing ? wsText(t).sizing : `${fileSize(ws.bytes || 0)}${ws.more ? '+' : ''}`}</span>
       {headNotes(ws, place, t).map((n) => <p key={n.text} className={`ws-note${n.warn ? ' warn' : ''}`} role={n.warn ? 'status' : 'note'}>{n.text}</p>)}
     </div>
@@ -80,16 +83,18 @@ export function WorkspaceChips({ ws, remote = null, roomId = null, toast = null,
 }
 
 /**
- * 작업 공간 플랫폼 칩·고르기(4단계): Mac 머리줄과 같은 자리·모양의 칩(뒤에 작은 ▾)을 누르면 시트에서 고르고, 실제 바꾸기는 Mac 이 해요(ws.platform).
- * 목록은 Mac 이 보낸 것(이 Mac 에서 연결한 대화용 플랫폼)이고 상태 글은 Mac 의 봇 플랫폼 고르기와 같은 글(aiCheckLabel)이에요.
- * 옛 Mac(platforms 칸이 없음)이면 칩만 보여요(WorkspaceChips 가 가름).
+ * 작업 공간 입력칸의 플랫폼 칩(4단계, Mac 작업 공간 입력칸의 칩과 같은 자리·모양): 누르면 시트에서 고르고, 실제 바꾸기는 Mac 이 해요(ws.platform).
+ * 목록은 Mac 이 보낸 것(이 Mac 에서 연결한 대화용 플랫폼)이고 상태 글은 Mac 의 플랫폼 줄과 같은 글(aiCheckLabel)이에요.
+ * 옛 Mac(platforms 칸이 없음)이면 칩만 보여요(누를 수 없음). 작업 공간 모델은 폰에서 바꾸지 않아 칩에는 플랫폼 이름만 있어요.
  */
-function PlatformChip({ ws, remote, roomId, toast, onWs }) {
+export function WorkspacePlatformChip({ ws, remote, roomId, toast, onWs }) {
   const { t } = useT();
   const SW = switchText(t);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  if (!ws?.has || !ws.platform) return null;
   const name = platformName(ws.platform);
+  const pickable = Array.isArray(ws.platforms) && !!remote?.ws?.platform && !!roomId;
   const blocked = ws.switchBusy || (ws.state === 'working' ? SW.busy : '');
   const pick = async (id) => {
     if (busy || id === ws.platform) return;
@@ -97,7 +102,6 @@ function PlatformChip({ ws, remote, roomId, toast, onWs }) {
     try {
       const r = await remote.ws.platform(roomId, id);
       if (r?.workspace) onWs?.(r.workspace);
-      setOpen(false);
     } catch (e) {
       toast?.(e?.code === 'bad_op' ? SW.oldMac : { ws_busy: SW.busy, ws_elsewhere: SW.elsewhere, switch_failed: SW.failed }[e?.code] || errorText(e) || SW.failed, 'bad'); // 코드가 있는 전환 오류는 보는 사람의 언어로
     } finally {
@@ -106,21 +110,20 @@ function PlatformChip({ ws, remote, roomId, toast, onWs }) {
   };
   return (
     <>
-      {/* 앞머리는 플랫폼 아이콘(Mac 머리줄 플랫폼 칩·고르기 줄과 같은 것) */}
-      <button type="button" className="ws-chip ws-chip-platform ws-chip-pick" aria-haspopup="dialog" aria-label={`${wsText(t).platformChip} ${name}`} onClick={() => { haptic('select'); setOpen(true); }}>
-        <PlatformIcon id={ws.platform} label={name} size={13} /><span className="ws-chip-text">{name}</span><Icon.Down size={10} />
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={SW.pickLabel}>
-        <Section footer={blocked || SW.pickHelp}>
-          {ws.platforms.map((p) => {
-            const label = aiLabelOf(p.id) || p.name; // Mac 고르기 줄(AiRows)과 같은 이름
-            const s = aiCheckLabel(p, label);
-            const now = p.id === ws.platform;
-            const hint = now ? (s.tone === 'ok' ? t('ai.setup.now') : t('mobile.wsScreen.nowWith', { text: s.text })) : p.ok ? s.text : s.ok ? t('mobile.wsScreen.unavailable') : s.text;
-            return <Choice key={p.id} name="ws-platform" lead={<PlatformIcon id={p.id} label={label} size={20} />} checked={now} label={label} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onChange={() => pick(p.id)} />;
-          })}
-        </Section>
-      </Sheet>
+      <AiChip icon={ws.platform} name={name} open={open} disabled={!pickable} onOpen={() => setOpen(true)} />
+      {pickable ? (
+        <Sheet open={open} onClose={() => setOpen(false)} title={SW.pickLabel}>
+          <Section footer={blocked || SW.pickHelp}>
+            {ws.platforms.map((p) => {
+              const label = aiLabelOf(p.id) || p.name; // Mac 고르기 줄(PlatformRows)과 같은 이름
+              const s = aiCheckLabel(p, label);
+              const now = p.id === ws.platform;
+              const hint = now ? (s.tone === 'ok' ? t('ai.setup.now') : t('mobile.wsScreen.nowWith', { text: s.text })) : p.ok ? s.text : s.ok ? t('mobile.wsScreen.unavailable') : s.text;
+              return <Choice key={p.id} name="ws-platform" lead={<PlatformIcon id={p.id} label={label} size={20} />} checked={now} label={label} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onChange={() => pick(p.id)} />;
+            })}
+          </Section>
+        </Sheet>
+      ) : null}
     </>
   );
 }
@@ -263,6 +266,9 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
   const remote = room.remote;
   const kind = roomKind(place);
   const { ws, failed, loading, read, setWs } = useWorkspace(remote, roomId);
+  // 다시 읽을 수 있는 실패(Mac 이 답하지 않음 등)는 앱 맨 위 안내 띠에 까닭 + ↻. 옛 Mac 처럼 다시 읽어도 안 되는 까닭만 머리줄 안내 줄로 남겨요.
+  const retryable = !!(failed?.text && !ws && failed.retry && remote.mac);
+  useScreenFail(active && retryable ? failed.text : '', () => read());
   const pick = useFolderPick(remote, kind);
   const [reviewed, setReviewed] = useState('');
   const host = remote.mac?.sid;
@@ -320,6 +326,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
     <AiChat
       // ai: 작업 공간 플랫폼(Claude 등). 답 줄의 얼굴이 "작" 글자 하나가 아니라 Mac 처럼 그 에이전트 아이콘으로 보여요(최종 검토 S18)
       room={room} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack}
+      // 아래 끝에서 밀어 올려 새로고침하면 기록과 함께 작업 공간 정보(폴더·브랜치·흐름)도 다시 물어요(U-119). Mac 이 꺼져 있으면 위 띠가 알려요.
+      onRefresh={() => (remote.mac ? read(true) : null)}
       title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindLabel(kind, t)}
       placeholder={t('ai.chat.idle')}
       composeReady={ws?.has === true && ws.available !== false}
@@ -327,23 +335,22 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)
       head={<>
         {loading && !ws ? <MacWaitNotice mac={remote.mac} /> : null}
-        {failed?.text && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
-          <p className="ws-note" role="status">{failed.text}</p>
-          {failed.retry && remote.mac ? <button type="button" className="link-btn" onClick={read}>{t('common.retry')}</button> : null}
+        {failed?.text && !ws && !retryable ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
+          <ErrorLine className="ws-note" text={failed.text} />
         </div> : null}
-        <WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} />
+        <WorkspaceChips ws={ws} place={kind} />
         <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
         {decisionId && ws?.has && reviewed !== target ? <div className="ws-alert"><p>{t('mobile.wsScreen.reviewPrivate')}</p><Busy className="btn primary" onClick={review}>{t('mobile.wsScreen.reviewStart')}</Busy></div> : null}
         {!decisionId && ws?.has && ws.collaborationStart === 'failed' ? <div className="ws-alert"><p role="status">{t('mobile.wsScreen.startFailed')}</p><Busy className="btn" onClick={() => open(false)}>{t('common.retry')}</Busy></div> : null}
         {ws?.has ? <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}
       </>}
+      // 플랫폼은 입력칸 아래 줄 오른쪽 칩에서 바꿔요(Mac 작업 공간 입력칸과 같은 자리)
+      composerChip={ws?.has ? <WorkspacePlatformChip ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} /> : null}
       composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
       intro={gate ? (
         <Empty icon="Bot" title={wsRoomText(t).noneTitle(kind)}>{wsText(t).phoneOpenMac}</Empty>
-      ) : failed?.offline ? (
-        // Mac 이 꺼져 있을 때는 지금 보낼 수 있는 것처럼 읽히지 않게(점검 PX-051)
-        <Empty icon="Bot" title={t('mobile.wsScreen.macOffTitle')}>{wsRoomText(t).introText(kind)}</Empty>
       ) : (
+        // Mac 이 꺼져 있을 때는 위 띠 하나와 흐린 입력칸으로만 알려요(같은 안내가 세 번 보이던 것, U-123)
         <Empty icon="Bot" title={wsRoomText(t).introTitle(kind)}>{wsRoomText(t).introText(kind)}</Empty>
       )}
     />

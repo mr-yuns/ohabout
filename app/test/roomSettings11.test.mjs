@@ -40,10 +40,10 @@ test('1 대화 설정의 보통 칸: 고치지 않은 칸은 다른 사람이 �
   assert.deepEqual(followField(stages, s2, sameStages), { value: s2, base: s2 });
 });
 
-test('1 화면: 대화 설정 창은 칸마다 창을 연 때의 값을 기준으로 두고, 지금 방 값과 견주지 않음', () => {
-  const dialogs = read('dialogs/RoomDialogs.jsx');
-  const settings = dialogs.slice(dialogs.indexOf('export function RoomSettingsDialog'), dialogs.indexOf('export function ArtifactDialog'));
-  assert.match(dialogs, /function useBaseField\(now, same = Object\.is\) \{\n\s*const \[field, setField\] = useState\(\(\) => baseField\(now\)\);\n\s*useEffect\(\(\) => \{ setField\(\(f\) => followField\(f, now, same\)\); \}, \[now\]\);/);
+test('1 화면: 채널 설정(옆 칸)은 칸마다 연 때의 값을 기준으로 두고, 지금 방 값과 견주지 않음', () => {
+  const pane = read('components/RoomSettingsPane.jsx');
+  const settings = pane.slice(pane.indexOf('export default function RoomSettingsPane'), pane.indexOf('export function GuideEditForm'));
+  assert.match(pane, /function useBaseField\(now, same = Object\.is\) \{\n\s*const \[field, setField\] = useState\(\(\) => baseField\(now\)\);\n\s*useEffect\(\(\) => \{ setField\(\(f\) => followField\(f, now, same\)\); \}, \[now\]\);/);
   for (const line of [
     'const [title, setTitle, titleChanged] = useBaseField(room.title, sameText);',
     "const [description, setDescription, descriptionChanged] = useBaseField(room.description || '', sameText);",
@@ -66,12 +66,15 @@ test('1 화면: 대화 설정 창은 칸마다 창을 연 때의 값을 기준�
   assert.doesNotMatch(settings, /!== room\.title|!== \(room\.description|kind !== room\.kind|sameStages\(stages, roomStages\(room\)\)|!== !!room\.(flow|questionContext|historyVisible)/);
 });
 
-test('2 Esc 로 닫기 전 확인: 대화 설정은 보낼 값(patch)과 같은 판정, 새 대화는 내 역할·작업 흐름·워크스페이스·진행 방식까지 봄', () => {
+test('2 돌아가기 전 확인: 채널 설정은 보낼 값(patch)과 같은 판정, 새 대화는 내 역할·작업 흐름·워크스페이스·진행 방식까지 봄', () => {
   const dialogs = read('dialogs/RoomDialogs.jsx');
-  assert.match(dialogs, /const edited = Object\.keys\(patch\)\.length > 0;\n\s*const \{ busy, error, submit \} = useSubmit\(async \(\) => \{\n\s*if \(edited\) await window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, patch\);/);
-  assert.match(dialogs, /<Modal lockOutside lockEscape=\{edited\} title="채널 설정"/);
+  const pane = read('components/RoomSettingsPane.jsx');
+  assert.match(pane, /const edited = Object\.keys\(patch\)\.length > 0;\n\s*const \{ busy, error, submit \} = useSubmit\(async \(\) => \{\n\s*if \(edited\) await window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, patch\);/);
+  // 큰 창이 아니라 옆 칸 안의 한 화면: ‹ 로 돌아가기 전, 고친 칸이 있으면 한 번 물어요
+  assert.match(pane, /const back = \(\) => \(edited \? setAskLeave\(true\) : onBack\(\)\);/);
+  assert.doesNotMatch(pane, /<Modal/);
   assert.match(dialogs, /\|\| myRole\.trim\(\) \|\| flow !== first\.flow \|\| spaceId !== viewing\?\.id \|\| preset !== 'discussion' \|\| visibility !== 'private'\);/);
-  assert.match(dialogs, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="채널 만들기"/);
+  assert.match(dialogs, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="새 채널"/);
 });
 
 test('3 [보관]/[보관 해제]: 방 서버의 canArchive 를 쓰고, 없는 예전 서버면 만든 사람·서버 관리자', () => {
@@ -86,10 +89,10 @@ test('3 [보관]/[보관 해제]: 방 서버의 canArchive 를 쓰고, 없는 �
   assert.equal(canArchiveRoom({ createdBy: 3 }, { id: 7, isAdmin: true }), true);
   assert.equal(canArchiveRoom({ createdBy: 3, canArchive: undefined }, me), false);
   // 방 메뉴와 채널 머리의 [보관 해제]가 이 판정을 씀
-  assert.match(read('components/RoomMenu.jsx'), /const owner = canArchiveRoom\(info, user\);/);
+  assert.match(read('lib/roomActions.js'), /if \(manage && canArchiveRoom\(info, user\)\)/);
   const room = read('components/Room.jsx');
   assert.match(room, /const owner = canArchiveRoom\(\{ createdBy: room\.createdBy, canArchive: info\?\.canArchive \?\? snap\.canArchive \}, user\);/);
-  assert.doesNotMatch(room + read('components/RoomMenu.jsx'), /createdBy === user\.id \|\| user\.isAdmin/);
+  assert.doesNotMatch(room + read('lib/roomActions.js'), /createdBy === user\.id \|\| user\.isAdmin/);
 });
 
 test('4 로그인 화면: 서버 주소를 바꿔도 다시 그리지 않고(입력·가입 모드 유지), 이전 서버에만 맞던 상태만 비움', () => {
@@ -113,8 +116,12 @@ test('6 [대화 나가기]가 삭제 확인으로 바뀔 때: 까닭과 되돌�
   assert.equal(splitConfirmTitle(deleteRoomAsk('주간 회의')).sub, '채널과 파일이 모두 삭제되고 되돌릴 수 없어요.');
 });
 
-test('7 대화 열쇠를 기다리는 중이면 [지침 적기]를 숨김(링크 줄과 같음)', () => {
-  assert.match(read('components/Guide.jsx'), /\{room\.aiGuideLocked !== 'waiting' && canEdit && !room\.archived && <button type="button" className="quiet-row" onClick=\{onEdit\}>/);
+test('7 대화 열쇠를 기다리는 중이면 지침 연필을 숨김(링크 줄과 같음), 연필은 제목 줄 오른쪽', () => {
+  const guide = read('components/Guide.jsx');
+  assert.match(guide, /if \(room\.aiGuideLocked === 'waiting' \|\| !canEdit \|\| room\.archived\) return null;/);
+  assert.match(guide, /className="room-link-edit fold-edit"/);
+  assert.doesNotMatch(guide, /className="quiet-row" onClick=\{onEdit\}/); // 상자 아래 왼쪽의 [지침 수정] 줄은 없음
+  assert.match(read('components/InfoPanel.jsx'), /action=\{guideEdit \? null : <GuideEditButton /);
 });
 
 test('8 새 대화의 같은 이름 경고: 지금 고른 워크스페이스에 보이는 대화와만 견줌', () => {
@@ -130,19 +137,37 @@ test('8 새 대화의 같은 이름 경고: 지금 고른 워크스페이스에 
   assert.equal(sameIn({ id: 1, isDefault: true }, '회의')?.id, 2);
 });
 
-test('9 내 방식을 불러오지 못하면: 예전 서버(not_found)만 빈 목록, 그 밖은 안내와 [다시 시도], 그동안 [+ 저장]은 개수를 모르므로 막음', () => {
+test('9 내 방식을 불러오지 못하면: 예전 서버(not_found)만 빈 목록, 그 밖은 안내 띠(↻), 그동안 [+ 저장]은 개수를 모르므로 막음', () => {
   const ui = read('components/Presets.jsx');
   assert.match(ui, /if \(e\?\.code === 'not_found'\) setMine\(\[\]\);\n\s*else setFailed\(true\);/);
   assert.doesNotMatch(ui, /\.catch\(\(\) => alive && setMine\(\[\]\)\)/);
   assert.match(ui, /\}, \[enabled, attempt\]\);\n\s*return \[mine, setMine, \{ failed, retry: \(\) => setAttempt\(\(n\) => n \+ 1\) \}\];/);
-  assert.match(ui, /\{load\?\.failed && <ErrorLine text="내 방식을 불러오지 못했어요\." onRetry=\{load\.retry\} \/>\}/);
+  // 2026-12-15: 카드 아래는 중립 한 줄, 까닭과 ↻(= load.retry)는 앱 맨 위 안내 띠
+  assert.match(ui, /\{load\?\.failed && <p className="hint">아직 불러오지 못했어요\.<\/p>\}/);
+  assert.match(ui, /useScreenFail\(load\?\.failed \? '내 방식을 불러오지 못했어요\.' : '', \(\) => load\?\.retry\?\.\(\)\);/);
   // [+ 저장] 카드: 목록을 모르면(null) 막음. 저장 칸도 목록을 모르면 저장을 막음
   assert.match(ui, /const unknown = mine === null \|\| mine === undefined;\n\s*const full = \(mine \|\| \[\]\)\.length >= PRESETS_MAX;\n\s*const blocked = unknown \|\| full;/);
   assert.match(ui, /onClick=\{\(\) => \{ if \(!blocked\) onClick\(\); \}\}/);
   assert.match(ui, /const problem = mine \? presetSaveProblem\(\{ name, stages, guide: shownGuide, mine \}\) : '내 방식을 불러온 뒤 저장할 수 있어요\.';/);
   // 새 채널 창은 카드 아래에, 채널 설정 창은 저장 칸 아래에 안내
-  const dialogs = read('dialogs/RoomDialogs.jsx');
+  const dialogs = read('dialogs/RoomDialogs.jsx') + read('components/RoomSettingsPane.jsx'); // 새 채널 창 + 채널 설정(옆 칸)
   assert.equal((dialogs.match(/const \[mine, setMine, presetsLoad\] = useMyPresets\(\);/g) || []).length, 2);
   assert.match(dialogs, /<PresetCards [^\n]*load=\{presetsLoad\}/);
   assert.match(dialogs, /\{saving && presetsLoad\.failed && <ErrorLine text="내 방식을 불러오지 못했어요\." onRetry=\{presetsLoad\.retry\} \/>\}/);
+});
+
+test('r3: 채널 설정은 옆 칸 › 채널 정보 안의 한 화면, 봇 지침은 지침 구역 한 곳에서 고침', () => {
+  const app = read('App.jsx');
+  const panel = read('components/InfoPanel.jsx');
+  const pane = read('components/RoomSettingsPane.jsx');
+  // 큰 창은 없어지고 머리 ⋯·진행 줄·작업 공간에서 오는 길은 옆 칸으로
+  assert.doesNotMatch(app + read('dialogs/RoomDialogs.jsx'), /RoomSettingsDialog/);
+  assert.match(app, /if \(type === 'roomSettings'\) return showRight\('settings'\);/);
+  assert.match(app, /if \(type === 'guideEdit'\) return showRight\('guideEdit'\);/);
+  assert.match(panel, /focus\.section === 'settings'\) \{ setView\(\{ name: 'settings', linkDraft: focus\.linkDraft \|\| '' \}\)/);
+  assert.match(panel, /<RoomSettingsPane key=\{room\.id\} snap=\{snap\} space=\{space\}/);
+  assert.match(panel, /<GuideEditForm room=\{room\} draft=\{guideEdit\.draft\}/);
+  assert.doesNotMatch(panel, /onOpen\('roomSettings'\)/);
+  // 지침 칸·동의 단추는 채널 설정에 다시 두지 않음
+  assert.doesNotMatch(pane.slice(0, pane.indexOf('export function GuideEditForm')), /<GuideEditor|WorkspaceConsentButton|patch\.aiGuide/);
 });

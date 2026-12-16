@@ -182,15 +182,14 @@ test('번역 칸 크기: 본문 상한(UTF-8)까지 싣고, 넘으면 번역 칸
   assert.equal(big.opened.body, big.body);
 });
 
-test('실행 기록의 걸음: 남긴 "@…" 코드는 보는 사람 언어의 글로, 에이전트가 알린 글은 그대로(Mac 홈 탭·폰)', () => {
+test('실행 기록의 걸음: 남긴 "@…" 코드는 보는 사람 언어의 글로, 에이전트가 알린 글은 그대로(Mac 봇 홈)', () => {
   const steps = ['@work', '@more:1:3', 'Bash 실행'];
   assert.deepEqual(runLogSteps(steps, tKo), ['일하는 중', '앞 메시지를 더 읽는 중 (1/3)', 'Bash 실행']);
   assert.deepEqual(runLogSteps(steps, tEn), ['Working', 'Reading earlier messages (1/3)', 'Bash 실행']);
   assert.deepEqual(runLogSteps(['저장소 읽기'], tEn), ['저장소 읽기']); // 옛 기록(한국어 글)은 그대로
   assert.deepEqual(runLogSteps(undefined, tEn), []);
-  // 기록을 그리는 두 화면이 모두 이 함수를 거쳐요(폰은 새 Mac 의 stepCodes 를 먼저)
+  // 기록을 그리는 화면(Mac 봇 홈)이 이 함수를 거쳐요. 폰에는 서비스 봇 화면이 없어요(결정 D2).
   assert.match(readFileSync(new URL('../src/components/ServiceBotHome.jsx', import.meta.url), 'utf8'), /runLogSteps\(runLog\.steps, t\)/);
-  assert.match(readFileSync(new URL('../../mobile/src/ui/ServiceBots.jsx', import.meta.url), 'utf8'), /runLogSteps\(full\.log\.stepCodes \|\| full\.log\.steps, t\)/);
 });
 
 test('Google 원본 답 실패: 코드와 HTTP 상태로 싣고, ko 글은 google/service.mjs 의 오류 글과 같아요', () => {

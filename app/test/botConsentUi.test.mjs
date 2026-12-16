@@ -118,14 +118,14 @@ test('workspace is preselected only on eligible channels, and the dialog require
   } finally { await server.close(); }
 });
 
-test('Mac setup and channel settings expose permissions while personal, DM and context grants stay separate', async () => {
+test('Mac setup and settings expose permissions while personal, DM and context grants stay separate; channel settings do not repeat them', async () => {
   const [{ createServer }, React, { renderToStaticMarkup }, { fileURLToPath }, { default: ko }] = await Promise.all([
     import('vite'), import('react'), import('react-dom/server'), import('node:url'), import('../core/i18n/ko/index.mjs'),
   ]);
   const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { default: Onboarding } = await server.ssrLoadModule('/src/components/Onboarding.jsx');
-    const { RoomSettingsDialog } = await server.ssrLoadModule('/src/dialogs/RoomDialogs.jsx');
+    const { default: RoomSettingsPane } = await server.ssrLoadModule('/src/components/RoomSettingsPane.jsx');
     const { default: Settings } = await server.ssrLoadModule('/src/dialogs/Settings.jsx');
     const room = { id: 42, title: 'Demo', spaceId: 9, joined: true, kind: 'discussion' };
     const rooms = [room, { id: 5, dm: { userId: 2 } }, { id: 6, archived: true }];
@@ -143,14 +143,26 @@ test('Mac setup and channel settings expose permissions while personal, DM and c
     const original = globalThis.window;
     try {
       globalThis.window = { room: {} };
-      assert.ok(render(Settings, { user, rooms, prefs: {}, initialTab: 'bot' }).includes(heading));
+      // 에이전트 전송 동의는 설정 › 에이전트 연결 안의 한 묶음(따로 된 왼쪽 메뉴 탭 없음). 옛 탭 이름으로 열어도 그 탭이 열려요.
+      for (const initialTab of ['ai', 'consent']) {
+        const html = render(Settings, { user, rooms, prefs: {}, initialTab });
+        assert.ok(html.includes('data-section="consent"') && html.includes(heading), initialTab);
+      }
+      assert.ok(!render(Settings, { user, rooms, prefs: {}, initialTab: 'bot' }).includes('data-tab="consent"'));
     } finally {
       if (original === undefined) delete globalThis.window;
       else globalThis.window = original;
     }
-    const settings = (room) => render(RoomSettingsDialog, { snap: { me: { userId: 1 }, room, members: [] } });
-    assert.ok(settings(room).includes(heading));
-    assert.ok(!settings({ ...room, dm: { userId: 2 } }).includes(heading));
-    assert.ok(!settings({ ...room, archived: true }).includes(heading));
+    // r3: 에이전트 전송 동의는 설정·처음 설정 한 곳에서만 해요. 채널 설정(옆 칸)에는 다시 두지 않아요.
+    const settings = (room) => render(RoomSettingsPane, { snap: { me: { userId: 1 }, room, members: [] }, onBack() {} });
+    globalThis.window = { room: {} };
+    try {
+      const html = settings(room);
+      assert.ok(html.includes(ko.room.dlg.settingsTitle));
+      assert.ok(!html.includes(heading));
+    } finally {
+      if (original === undefined) delete globalThis.window;
+      else globalThis.window = original;
+    }
   } finally { await server.close(); }
 });

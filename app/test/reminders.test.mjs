@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Reminders } from '../electron/reminders.mjs';
 import { inputValue, remindChoices, remindFromInput, remindWhen, reminderOf } from '../src/lib/reminders.js';
 import { localTurn, turnKey, turnLists } from '../src/lib/myTurn.js';
@@ -98,10 +99,11 @@ test('알릴 시각을 오늘·내일·날짜로 보여 줌', () => {
 
 test('메시지 ⋯ 메뉴: 다시 알림은 북마크 다음, 걸려 있으면 취소', () => {
   const ids = (list) => list.map((a) => a.id);
-  const full = messageActions({ canPost: true, bookmarks: true, reminders: true, canEdit: true });
-  assert.deepEqual(ids(full.more), ['pin', 'bookmark', 'remind', 'edit', 'delete']);
-  assert.equal(messageActions({ reminders: true, reminded: true }).more[0].label, '다시 알림 취소');
-  assert.equal(messageActions({ reminders: true }).more[0].label, '다시 알림');
+  const full = messageActions({ canPost: true, bookmarks: true, reminders: true, canEdit: true, canCopy: false });
+  assert.deepEqual(ids(full.more).slice(0, 5), ['pin', 'bookmark', 'remind', 'edit', 'delete']); // 호버 ⋯ 는 호버 줄 넷을 빼요
+  const remind = (o) => messageActions({ canCopy: false, ...o }).more[0].label;
+  assert.equal(remind({ reminders: true, reminded: true }), '다시 알림 취소');
+  assert.equal(remind({ reminders: true }), '다시 알림');
   assert.ok(!ids(messageActions({ canPost: true }).more).includes('remind')); // 로그인 전처럼 연결이 없으면 보이지 않음
 });
 
@@ -145,4 +147,39 @@ test('지웠거나 빠진 채널의 사본을 지울 때 그 채널에 건 다�
   assert.equal(told, 1); // 메인이 타이머를 다시 걸고 화면에 알리도록
   dropRoomCopy(8, { chats: noop, search: noop, bookmarks: { dropRoom: () => null }, reminders: s.r, onReminders: () => { told += 1; } });
   assert.equal(told, 1); // 지운 것이 없으면 알리지 않음
+});
+
+test('다시 알림은 ⋯ 메뉴 옆으로 펼치는 작은 메뉴: 시각은 바로 걸고, 직접 선택만 창(날짜와 시각 칸 하나)', () => {
+  const msg = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
+  const menu = msg.slice(msg.indexOf('function ActionMenu('), msg.indexOf('// 판정 기한 표시'));
+  assert.match(menu, /<Menu anchor=\{sub\.anchor\} side="right" sub /);
+  assert.match(menu, /onPick\('remind', c\.value\)/);
+  assert.match(menu, /onPick\('remind', 'custom'\)/);
+  assert.match(menu, /'aria-haspopup': 'menu'/);
+  assert.match(menu, /e\.key === 'ArrowRight'/);
+  assert.match(menu, /e\.key === 'ArrowLeft'/);
+  assert.match(msg, /\{ \.\.\.a, choices: remindChoices\(\) \}/);
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /const remindFor = \(roomId\) => async \(m, existing, choice\) => \{/);
+  assert.match(app, /if \(!existing && \(!choice \|\| choice === 'custom'\)\) return setOverlay\(\{ type: 'remind'/);
+  const dlg = readFileSync(new URL('../src/dialogs/RemindDialog.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(dlg, /<Seg|remindChoices|desc=/);
+  assert.match(dlg, /type="datetime-local"/);
+  // 옆 메뉴 안을 눌러도 바깥 메뉴가 닫히지 않아요
+  const nav = readFileSync(new URL('../src/lib/menuNav.js', import.meta.url), 'utf8');
+  assert.match(nav, /closest\?\.\('\.menu\[data-sub\]'\)/);
+});
+
+test('옆 메뉴(data-sub) 안의 mousedown 은 바깥 메뉴를 닫지 않고, 그 밖은 닫아요', async () => {
+  const { listenForMenuDismissal } = await import('../src/lib/menuNav.js');
+  const handlers = {};
+  const root = { addEventListener: (type, fn) => { handlers[type] = fn; }, removeEventListener: () => {} };
+  const el = (sub) => ({ closest: (q) => (q === '.menu[data-sub]' && sub ? {} : null) });
+  const menu = { contains: () => false, matches: () => false };
+  let closed = 0;
+  listenForMenuDismissal(menu, null, () => { closed += 1; }, root);
+  handlers.mousedown({ target: el(true) });
+  assert.equal(closed, 0);
+  handlers.mousedown({ target: el(false) });
+  assert.equal(closed, 1);
 });

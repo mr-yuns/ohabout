@@ -24,31 +24,28 @@ test('공용: Field 의 help 는 HelpTip(= Tip + HelpIcon)으로 제목 옆에 �
 });
 
 test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖으로 나가는 칸에만 넘기고, 칸 아래 hint 는 입력 검사·상태만: 새 방·방 설정·내 역할과 AI·공간·개선 요청·설정', () => {
-  const files = ['dialogs/RoomDialogs.jsx', 'dialogs/SpaceDialogs.jsx', 'dialogs/FeedbackDialog.jsx', 'dialogs/Settings.jsx'];
+  const files = ['dialogs/RoomDialogs.jsx', 'components/RoomSettingsPane.jsx', 'dialogs/SpaceDialogs.jsx', 'dialogs/FeedbackDialog.jsx', 'dialogs/Settings.jsx'];
   for (const f of files) assert.doesNotMatch(read(f), /<Field [^>]*hint="/, `${f}: 글자 그대로의 hint 가 남음`);
-  const room = read('dialogs/RoomDialogs.jsx');
+  const room = read('dialogs/RoomDialogs.jsx') + read('components/RoomSettingsPane.jsx'); // 새 채널 창 + 채널 설정(옆 칸)
   // 남는 도움말: 설명(관리자 열람)·링크(AI 전송)
   for (const pattern of [
-    /<Field label="설명" htmlFor="room-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
+    /<Field label="설명" htmlFor="room-desc" optional help="앱 관리자도 볼 수 있어요\.">/,
     /<Field label="링크" htmlFor="room-link" optional help=\{linkHint\(\)\}>/,
-    /<Field label="설명" htmlFor="rs-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
+    /<Field label="설명" htmlFor="rs-desc" optional help="앱 관리자도 볼 수 있어요\.">/,
     /<Field label="링크" htmlFor="rs-link" optional help=\{linkHint\(\)\} hint=\{!canGuide \? '링크는 이 채널의 구성원만 고칠 수 있어요\.' : linkField\.base === null \? '링크를 기다리는 중이에요\.' : room\.linkLocked \? '지금 링크를 열 수 없어요\. 새로 넣으면 바뀌어요\.' : undefined\}>/,
   ]) assert.match(room, pattern);
-  assert.match(room, /help="서버 관리자도 볼 수 있어요\."/);
+  assert.match(room, /help="앱 관리자도 볼 수 있어요\."/);
   // 이름이 설명하는 칸(AI 지침·이전 대화 보이기)은 도움말이 없음
   assert.doesNotMatch(room, /HelpTip|HISTORY_HELP|guideHelp|HELP\.guide/);
   // 내 봇 선택 창: 플랫폼·모델 제목만(도움말 없음). 내 역할은 채널 정보의 구성원 구역에서 도움말과 함께
-  const setup = read('components/AiSetup.jsx');
-  for (const pattern of [
-    /<Head label="\{where\} 봇 플랫폼">\n\s*\{\/\* AI 상태 새로고침/,
-    /<Head label="모델과 추론 강도" \/>/,
-    /\{help && <HelpTip label=\{label\} text=\{help\} \/>\}/,
-  ]) assert.match(setup, pattern);
-  assert.doesNotMatch(setup, /helpOf|ai-setup-title/);
+  // 입력칸 내 봇 칩의 칸: 플랫폼 제목만(도움말 없음)
+  const setup = read('components/BotChip.jsx');
+  assert.match(setup, /head: '\{where\} 봇 플랫폼',/);
+  assert.doesNotMatch(setup, /HelpTip|helpOf|ai-setup-title/);
   assert.match(read('components/InfoPanel.jsx'), /<span className="bot-others-label">내 역할<HelpTip label="내 역할" text="진행 단계 담당자를 정할 때 사용해요\." \/><\/span>/);
   // 칸 아래에 남는 것: 입력 검사·경고·상태. 채널 이름 검사는 칸을 건드린 뒤에만 보임(열자마자 '입력해 주세요'가 뜨지 않게)
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional=\{invite\.length > 0\} hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
+  assert.match(room, /<Field label=\{invite\.length > 0 \? '채널 이름' : <>채널 이름<span className="optional">\(필수\)<\/span><\/>\} htmlFor="room-title" optional=\{invite\.length > 0\} hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
   assert.match(room, /onChange=\{\(e\) => \{ setTitle\(e\.target\.value\); setTitleTouched\(true\); \}\}/);
   // 공개 범위: 이름이 설명하는 칸이라 도움말 없이 고르기 칸만(고르기마다 설명 글), 새 채널은 기본 비공개
   assert.match(room, /<Field label="공개 범위">\n\s*<Seg cols=\{2\} aria-label="공개 범위" value=\{visibility\}/);
@@ -81,7 +78,8 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   const src = read('dialogs/Settings.jsx');
   // 설정 다듬기(docs/design/screens/settings.md): 무엇을 하는지 알기 어려운 줄은 제목 아래에 늘 보이는 설명(desc)을 둡니다.
   // 물음표 도움말(help)은 설명으로 다 담지 못한 예외(알림 받는 시간의 승인 요청, 키워드 알림의 끈 대화)에만 남깁니다.
-  assert.match(src, /function SetTitle\(\{ title, help, desc \}\) \{\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{help && <HelpTip label=\{title\} text=\{help\} \/>\}<\/div>;\n\s*return desc \? <div className="set-title-wrap">\{head\}<p className="set-row-desc">\{desc\}<\/p><\/div> : head;/);
+  // 설명은 흐린 한 줄까지: 첫 문장만 보이고 남은 설명은 ⓘ 말풍선으로(점검 Mac 설정 001~021, lib/descLine.js)
+  assert.match(src, /function SetTitle\(\{ title, help, desc, warn = false \}\) \{\n\s*const \{ line, more \} = splitDesc\(desc\);\n\s*const tip = \[more, help\]\.filter\(Boolean\)\.join\('\\n\\n'\);\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{tip && <HelpTip label=\{title\} text=\{tip\} \/>\}<\/div>;/);
   assert.match(src, /<SetTitle title="작업 흐름에 작업 공간 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
   assert.match(src, /<SetTitle title="방해 금지" desc="[^"]*작업 공간 승인 요청 알림도 오지 않아요\." \/>/);
   assert.match(src, /<SetTitle title="질문 조사에 내 에이전트 설정 사용" \/>/);
@@ -113,12 +111,12 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.doesNotMatch(settings, /<HelpTip label="다시 확인"|설치하거나 로그인한 뒤 눌러 주세요/);
   assert.doesNotMatch(settings, /실험실|function Labs/); // 실험실 탭은 없음(작업은 늘 있는 정식 기능)
   assert.match(settings, /<SetTitle title="메시지 간격 줄이기" desc="[^"]+" \/>/); // 설정 다듬기: 무엇이 바뀌는지 설명을 둠
-  // 사용자 관리: 제목만, 가입 승인을 끈 동안의 위험은 그 줄 아래에 한 줄로 늘 보임
+  // 사용자 관리: 제목만, 가입 승인을 끈 동안의 위험은 그 줄의 설명 자리에 주황 한 줄로 늘 보임
   assert.match(settings, /<h2 className="set-head">사용자 관리<\/h2>/);
-  assert.match(settings, /\{!settings\.signupApproval && <p className="hint warn">@\{domain\} 이메일이면 승인 없이 가입돼요\.<\/p>\}/);
+  assert.match(settings, /<SetTitle title="가입할 때 관리자 승인 받기" warn=\{!settings\.signupApproval\}\s*desc=\{!settings\.signupApproval \? '@\{domain\} 이메일이면 승인 없이 가입돼요\.'/);
   assert.doesNotMatch(settings, /가입 신청을 여기서 승인해야 들어와요|지금은 가입하면 승인 없이 바로 들어와요/);
   // 방 설정의 내 방식 저장 칸: 지침을 담기로 켠 동안만 서버가 볼 수 있다는 경고를 늘 보임
-  assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('서버 관리자가 이 지침을 볼 수 있어요\./);
+  assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('앱 관리자가 이 지침을 볼 수 있어요\./);
   // 말풍선: 열린 동안 스크롤하면 닫힘, mini-label 의 글자 꾸밈은 도움말 래퍼에 걸리지 않음
   assert.match(read('ui.jsx'), /window\.addEventListener\('scroll', hide, true\);/);
   assert.match(read('styles.css'), /\.mini-label > span:not\(\.tip-wrap, \.set-countchip\) \{/); // 개수 꼬리표도 그 꾸밈을 받지 않음

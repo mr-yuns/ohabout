@@ -1338,7 +1338,7 @@ export function migrateSvcBots(db) {
       PRIMARY KEY (bot_id, channel, thread_ts)
     )`);
     // Google 연결(PR 12, connectors/google.js). 토큰은 주인 Mac 키체인에만 있고 서버에는 없어요. 연결(svc_connections scope user, provider google)마다
-    // 어느 Mac 이 이었는지·테스트 모드·받은 범위·OAuth 클라이언트 앞부분(화면 표시용)만 둬요(설정 › 연결·폰 읽기 전용 줄).
+    // 어느 Mac 이 이었는지·테스트 모드·받은 범위·OAuth 클라이언트 앞부분(화면 표시용)만 둬요(서비스 봇의 내 계정 연결 줄).
     db.exec(`CREATE TABLE IF NOT EXISTS svc_google_macs (
       connection_id INTEGER PRIMARY KEY,
       device TEXT NOT NULL,

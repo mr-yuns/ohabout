@@ -13,12 +13,12 @@ export default {
     },
   },
   time: {
-    deletedBy: '{name} apagou esta mensagem.',
+    deleted: 'Esta mensagem foi apagada.',
   },
-  account: {
-    saved: {
+  chat: {
+    room: {
       // 복수형은 함수 값으로(h.plural: 포르투갈어 PluralRules 의 one·many·other, 없는 형태는 other 로)
-      unread: (p, h) => h.plural(p.n, { one: '# mensagem não lida', other: '# mensagens não lidas' }),
+      unreadN: (p, h) => h.plural(p.n, { one: '# mensagem não lida', other: '# mensagens não lidas' }),
     },
   },
 };

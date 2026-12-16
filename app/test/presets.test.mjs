@@ -37,7 +37,7 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
   assert.match(dialogs, /<summary>진행 단계<\/summary>\n\s*<StageEditor key=\{preset\}/);
   assert.match(ui, /const \[withGuide, setWithGuide\] = useState\(!withGuideChoice\);/);
   // 카드: 라디오 묶음, 고른 카드만 강조(내 방식 카드 포함), ⋯ 는 카드 고르기를 일으키지 않음, 덮어쓰기는 canOverwrite 일 때만
-  assert.match(ui, /<div className="preset-grid" role="radiogroup"/);
+  assert.match(ui, /<SlideGroup className="preset-grid" variant="ring" role="radiogroup"/); // 고른 카드의 선 하나가 미끄러짐(ui/slide.jsx)
   assert.match(ui, /role="radio" aria-checked=\{value === p\.key\} className=\{`seg-item tall preset-card\$\{value === p\.key \? ' on' : ''\}`\}/);
   assert.match(ui, /className=\{`seg-item tall preset-card mine\$\{on \? ' on' : ''\}`\}/);
   assert.match(ui, /onClick=\{\(e\) => \{ e\.stopPropagation\(\);/);
@@ -47,14 +47,14 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
   assert.match(ui, /aria-disabled=\{blocked\} title=\{why\}/); // blocked: 가득 참, 또는 목록을 아직 모름(roomSettings11.test.mjs)
   // 같은 크기: 이름·설명은 한 줄 말줄임
   assert.match(css, /\.preset-card \.seg-label, \.preset-card \.seg-desc \{ display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  // 진행 방식 격자는 늘 3열(시안 dlg.newRoom): 기본 네 장 다음 자리에 내 방식·[+ 저장]이 이어져요.
-  assert.match(css, /\.preset-grid \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  // 진행 방식 격자는 늘 2열: 기본 네 장이 빈칸 없이 2×2, 그다음 자리에 내 방식·[+ 저장]이 이어져요(폰 .preset-cards 와 같음).
+  assert.match(css, /\.preset-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.doesNotMatch(dialogs, /PresetPicker|PresetSelect|preset-mine/);
 });
 
 test('화면: 채널 생성의 단계 설정은 접혀 있고 기존 채널에서는 작업 흐름 스위치를 제공, 도움말은 말풍선과 aria-describedby', () => {
   const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
-  const dialogs = read('dialogs/RoomDialogs.jsx');
+  const dialogs = read('dialogs/RoomDialogs.jsx') + read('components/RoomSettingsPane.jsx'); // 새 채널 창 + 채널 설정(옆 칸)
   const panel = read('components/FlowPanel.jsx');
   const ui = read('ui.jsx');
   const css = read('styles.css');
@@ -63,8 +63,10 @@ test('화면: 채널 생성의 단계 설정은 접혀 있고 기존 채널에�
   assert.match(dialogs, /<summary>진행 단계<\/summary>\n\s*<StageEditor key=\{preset\}/);
   assert.equal((dialogs.match(/aside=\{<FlowSwitch /g) || []).length, 1);
   assert.doesNotMatch(dialogs, /<Field label="작업 흐름"/);
-  // 방 정보의 진행 단계 제목 줄도 같은 스위치
-  assert.match(panel, /<h3>진행 단계 <span>\{stages\.length\}<\/span>\n\s*<FlowSwitch checked=\{!!room\.flow\} /);
+  // 방 정보의 진행 단계는 스위치 대신 상태 한 줄 + [시작](꺼져 있을 때 시작 창) + '채널 설정에서 바꾸기'(U-030: 켜고 끄기는 채널 설정 한 곳)
+  assert.match(panel, /<h3>진행 단계 <span>\{stages\.length\}<\/span>\n\s*<\/h3>\n[^\n]*\n\s*<p className="flow-state-line">/);
+  assert.doesNotMatch(panel.slice(panel.indexOf('export function FlowStages(')), /<FlowSwitch /);
+  assert.match(panel, /onClick=\{onSettings\}>채널 설정에서 바꾸기<Icon\.Right size=\{12\} \/><\/button>/);
   // 스위치: "작업 흐름" 글자 + 도움말 아이콘 + 스위치를 말풍선(Tip)으로 감싸고, 아이콘과 스위치가 같은 설명 글을 읽음. 브라우저 title 은 쓰지 않음
   assert.match(panel, /<Tip text=\{flowHelp\(\)\} className="flow-switch">/);
   assert.match(panel, /<HelpIcon label="작업 흐름" describedBy=\{tipId\} \/>/); // 도움말 아이콘은 ui.jsx 의 HelpIcon(Field 의 help 와 같은 단추)

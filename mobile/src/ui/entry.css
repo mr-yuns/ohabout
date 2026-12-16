@@ -4,10 +4,20 @@
 .group + .group { margin-top: 8px; }
 /* 프로필 카드와 1:1 대화 단추는 같은 좌우 여백(.pf 의 화면 여백) 안에서 폭을 맞춥니다. */
 .pf-card { padding: 16px 16px 16px; margin: 12px 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
-.pf-go { margin: 12px 0 0; }
+/* B4: 동그란 아이콘 단추 줄(메시지 · 즐겨찾기 · 신고), 아이콘 44 + 짧은 이름 */
+.pf-actions { display: flex; justify-content: center; gap: var(--sp-6); margin: var(--sp-4) 0 0; }
+.pf-act { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); min-width: 64px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-caption); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pf-act-i { display: grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: 50%; background: var(--fill); color: var(--accent-ink); }
+.pf-act.on .pf-act-i { color: var(--warn); }
+.pf-act:active .pf-act-i { opacity: .7; }
+.pf-act:disabled { opacity: .5; }
+.pf-act:focus-visible { outline: none; }
+.pf-act:focus-visible .pf-act-i { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pf-block { display: grid; margin: 8px 0 0; } /* 다른 단추와 같은 폭(좌우 여백을 두 번 두지 않음, 점검 PX-049) */
 /* 신고·차단은 한 단계 낮은 위험 단추: 빨간 글, 바탕 없음(주 단추와 무게가 같아 보이지 않게, 점검 PX-049) */
 .pf-block > .btn { min-height: var(--h-big); padding: var(--sp-2) var(--sp-4); font-size: var(--fs-title-s); } /* 공용 차단 단추(@app 부품이라 클래스를 못 줌)도 .btn.lg 크기 */
 .pf-block > .btn.danger { background: transparent; box-shadow: none; } /* 공용 차단 단추도 신고와 같은 Mac 글자 위험 단추(.btn.text.danger-text) */
 .pf-block > .btn.danger:not(:disabled):active { background: var(--danger-bg); }
 
+/* WP5 U-113: 내 프로필 카드의 [계정 설정 ›] */
+.pf-self { margin-top: 12px; border-block: 1px solid var(--line); }

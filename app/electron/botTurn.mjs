@@ -3,8 +3,7 @@
 //   2. 답이 <ohabout-more/> 면 그 앞 40개를 더 넣어 다시 실행해요. 최대 3번이고, 4번째 요청은 무시해요(횟수는 코드가 셈, 프롬프트만 믿지 않음).
 //   3. <ohabout-search q=… from=… to=…/> 면 방 검색 결과를 넣어 다시 실행해요. 최대 2번이에요.
 //   4. 남은 횟수가 없는데도 블록만 내면 한 번 더 "지금 아는 것으로 답하세요"를 붙여 실행해요(그래도 빈 답이면 실패).
-//   4b. <ohabout-read-files paths=… why=…/> 면 ohabout 이 읽은 파일(주인이 부른 호출은 참고 폴더 안 바로, 남이 부른 호출은 주인 승인 카드를 거친 것)을 넣어 다시 실행해요.
-//       최대 2번(READ_ROUNDS_MAX)이고, 읽기를 거절당했으면 그 사실을 답 끝에 붙여요(notes).
+//   4b. <ohabout-read-files paths=… why=…/> 면 ohabout 이 읽은 참고 폴더 안 파일(누가 불렀든 같음)을 넣어 다시 실행해요. 최대 2번(READ_ROUNDS_MAX)이에요.
 //   5. 답에 섞인 블록은 빼고 올려요. <ohabout-remember src=…>…</ohabout-remember> 는 주인 모드에서만, 근거가 이번 호출에 넣은 방 글일 때만 받아요.
 //   6. <ohabout-handoff title=…>요약</ohabout-handoff>(3b, 3.3): 업무라 작업 공간으로 넘길지 묻는 제안이에요. 주인·안전 모드 모두 제안만 하고(결정은 주인 카드),
 //      넣은 글·요청에 든 넘기기 블록을 옮겨 쓴 것은 버려요(남의 글이 카드를 꾸미지 못하게). 제목·요약은 카드 모양(content.mjs cleanHandoff*)으로 줄여요.
@@ -113,7 +112,7 @@ export function statusNote({ more, search, final = false }) {
  * @param {'owner'|'safe'} o.mode
  * @param {{ label:string, from:number|null, to:number|null, terms:string[] }|null} [o.past] 특정 과거(pastRef): 첫 차례 전에 검색
  * @param {(event:string, detail?:object) => void} [o.log]
- * @param {(req:{paths:string[], why:string}) => Promise<{text:string, note?:string}>} [o.readFiles] 파일 읽기(주인 승인 카드 포함). 없으면 "읽을 수 없어요"
+ * @param {(req:{paths:string[], why:string}) => Promise<{text:string}>} [o.readFiles] 파일 읽기(참고 폴더 안만). 없으면 "읽을 수 없어요"
  * @param {AbortSignal} [o.signal]
  */
 export async function botTurn({ run, continues = false, ctx, head, question, questionHead = '부른 사람의 요청(답할 것):', mode = 'owner', past = null, log = () => {}, readFiles = null, signal }) { // hangul-ok: AI-facing context
@@ -121,7 +120,6 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
   const first = await ctx.first();
   if (first) sections.push(first);
   let more = 0, search = 0, reads = 0, rounds = 0, final = false;
-  const notes = []; // 답 끝에 붙일 사실(주인이 파일 읽기를 허용하지 않음 등) — 봇이 빠뜨려도 부른 사람이 알게
   let moreIgnored = 0;
   let idle = 0; // 아무것도 하지 못한 차례(상한을 넘은 블록만 냄): 검색이 남았으면 한 번은 그대로 이어 줌
   if (past) {
@@ -164,7 +162,6 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
       const res = readFiles ? await readFiles(want) : { text: '이 호출에서는 파일을 읽을 수 없어요.' }; // hangul-ok: AI-facing context
       if (signal?.aborted) throw Object.assign(localError(t('main.botTurn.botCallStopped')), { code: 'aborted' });
       log('readFiles', { n: reads, files: want.paths.length });
-      if (res?.note && !notes.includes(res.note)) notes.push(res.note);
       sections.push(res?.text || '파일을 읽지 못했어요.'); // hangul-ok: AI-facing context
       continue;
     }
@@ -197,8 +194,7 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
     const handoffCopied = (h) => [h.title, h.summary].map(sameText).filter(Boolean).some((x) => [...plantedHandoff].some((y) => y === x || (x.length >= 6 && y.includes(x)) || (y.length >= 6 && x.includes(y))));
     const handoff = p.handoffs.find((h) => !handoffCopied(h)) || null;
     if (p.handoffs.length && !handoff) log('handoffDropped', { n: p.handoffs.length, mode });
-    const text = notes.length ? `${p.text}\n\n${notes.map((n) => `(${n})`).join('\n')}` : p.text;
-    return { text, remembers, handoff, more, search, reads, rounds, moreIgnored, notes };
+    return { text: p.text, remembers, handoff, more, search, reads, rounds, moreIgnored };
   }
   throw Object.assign(localError(t('main.botTurn.botDidntFinishIts')), { friendly: true, code: 'rounds' });
 }

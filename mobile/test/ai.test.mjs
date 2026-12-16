@@ -9,7 +9,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Emitter } from '@core/index.mjs';
 import { ApprovalQueue, ScopeFeed } from '../src/ui/aiFeed.js';
-import { approvalLines, approvalPlaceLabel, approvalStripText, approvalSubject, approvalSummary, approvalTitle, approvalWhere, choiceAnswer, folderName, folderShown, imageProblem, macOnlyText, mergeEntries, settleMine, toolNote, toolSummary } from '../src/ui/aiState.js';
+import { approvalLines, approvalStripText, approvalSubject, approvalSummary, approvalTitle, approvalWhere, choiceAnswer, folderName, folderShown, imageProblem, macOnlyText, mergeEntries, settleMine, toolNote, toolSummary } from '../src/ui/aiState.js';
 import { tick } from './support/fakes.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -91,6 +91,10 @@ test('도구 한 줄·그림 확인·승인 글', () => {
   assert.equal(approvalTitle({ kind: 'plan', ai: 'claude' }).title, '계획을 확인해 주세요');
   // 위쪽 알림 줄은 Mac 띠와 같은 글(두 앱 공통 표 3)
   assert.equal(approvalStripText([{ ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 쓰기 시험' }]), 'Claude Code가 승인을 기다려요 · ‘파일 쓰기 시험’');
+  // 방 위 띠(U-115): 지금 보는 방은 빼고 '다른 작업 N개가 …'
+  const two = [{ ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 쓰기 시험' }, { ai: 'claude', scope: { kind: 'room', roomId: 7 }, roomTitle: '제품' }, { ai: 'codex', scope: { kind: 'solo', key: 'j' }, roomTitle: '에이전트 · 정리' }];
+  assert.equal(approvalStripText(two, 7), '다른 작업 2개가 승인·답을 기다려요 · ‘파일 쓰기 시험’');
+  assert.equal(approvalStripText(two), '작업 3개가 승인·답을 기다려요 · ‘파일 쓰기 시험’');
   // 요약 끝의 "(2줄)"은 빼고, 내용 칸 줄 수는 Mac 이 붙인 "파일: 경로"와 빈 줄을 뺀 본문 기준(G16: "(2줄)"과 "쓸 내용 · 4줄"이 달랐음)
   assert.equal(approvalSummary({ summary: '‘a.txt’ 파일을 새로 쓰거나 통째로 바꿔요 (2줄).' }), '‘a.txt’ 파일을 새로 쓰거나 통째로 바꿔요.');
   assert.equal(approvalLines({ detail: '파일: /w/a.txt\n\nhello\n', lines: 4 }), 2);
@@ -318,6 +322,18 @@ test('승인 대기: 새 요청은 더하고 열기, 닫힘은 빼고 알림(내
   assert.deepEqual(q.state.list, []);
 });
 
+test('승인 대기: 서비스 봇 확인은 받지 않아요(폰에는 서비스 봇이 없음, 결정 D2)', async () => {
+  const remote = fakeRemote();
+  remote.replies['approval.list'] = [{ id: 3, kind: 'tool', canRespond: true }, { id: 4, kind: 'tool', canRespond: true, svcBot: { botId: 1, runId: 9 } }];
+  const q = new ApprovalQueue({ remote });
+  q.start();
+  await settle();
+  assert.deepEqual(q.state.list.map((a) => a.id), [3], '받아 온 목록에서 서비스 봇 확인은 빠져요');
+  remote.fire('approval', { approval: { id: 6, kind: 'tool', canRespond: true, svcBot: { botId: 1, runId: 10 } } });
+  assert.deepEqual([q.state.list.map((a) => a.id), q.state.openId], [[3], null], '새 서비스 봇 확인은 시트를 열지 않아요');
+  q.stop();
+});
+
 test('Mac 전환 중 이전 승인 목록과 처리 결과가 도착해도 선택한 Mac의 요청을 유지한다', async (t) => {
   const remote = fakeRemote({ macs: [{ sid: MAC1, online: true }, { sid: MAC2, online: true }] });
   const queue = new ApprovalQueue({ remote });
@@ -403,10 +419,10 @@ test('화면 라우트: 에이전트 최근 작업·홈 대화·대화의 작업
     // 2026-11 시각 개편: 큰 제목은 스크롤 안 h1(.big-title), 새 대화는 머리줄 오른쪽 아이콘 단추, 거르기는 고르기 칸 대신 칩 묶음
     assert.match(tab, /<h1 class="big-title">에이전트<\/h1>/);
     assert.match(tab, /aria-label="새 작업"/);
-    assert.match(tab, /aria-label="에이전트 보기"/);
-    // 2026-11 시각 개편: 고르기 칸(select) 두 개 대신 칩 한 줄 + 정렬 글자 단추. 칩은 연결한 에이전트가 둘 이상일 때만 보여요(Mac 정보 전에는 없음)
-    assert.doesNotMatch(tab, /<select/);
-    assert.match(tab, /aria-label="작업 정렬: 최근순"/);
+    // B7: 칩 줄·정렬 글자 단추 대신 머리의 거르기 아이콘 하나(누르면 에이전트 · 정렬 시트), 큰 제목 아래 Mac 한 줄
+    assert.doesNotMatch(tab, /<select|chat-chip|task-sort/);
+    assert.match(tab, /aria-label="작업 보기"/);
+    assert.match(tab, /class="big-sub-btn mac-line on"[^>]*aria-label="실행할 Mac: MacBook, 연결됨"><span class="mac-dot on" aria-hidden="true"><\/span><span>MacBook · 연결됨<\/span>/);
   });
 });
 
@@ -524,27 +540,27 @@ test('Mac 꺼짐: Mac이 없거나 꺼져 있으면 띠와 비활성 입력, 고
       const off = html(k, { key: 'claude:k1', ai: 'claude', roomId: 7 }, fakeRemote({ online: false }));
       assert.match(off, /내 Mac 꺼짐/, k);
       assert.match(off, /<textarea[^>]*disabled=""/, k);
-      assert.match(off, /내 Mac이 켜져 있어야 보낼 수 있어요/, k);
+      // Mac 꺼짐은 위 띠 하나로만 알리고 입력칸은 흐리게(같은 안내를 입력칸에 또 쓰지 않음, U-123)
+      assert.doesNotMatch(off, /켜져 있어야 보낼 수 있어요/, k);
     }
     const { default: HomeAi } = await load('/src/ui/HomeAi.jsx');
     const tab = (remote) => renderToStaticMarkup(React.createElement(HomeAi, { room: ctxOf(remote).room, toast: () => {}, active: true, onOpen: () => {} }));
-    // 에이전트 탭은 띠 대신 본문 빈 화면(아이콘·한 문장·할 일이 있으면 단추 하나)으로 알리고, 쓸 수 없는 고르기 칸은 숨깁니다.
+    // 에이전트 탭은 가운데 빈 상자 없이(B7) 큰 제목 아래 Mac 줄이 알리고(누르면 까닭과 Mac 연결 안내 시트), 본문은 한 줄, 연필은 흐리게 막아요.
     const none = tab(fakeRemote({ online: false }));
-    assert.match(none, /class="empty-title">아직 연결된 Mac이 없어요/);
-    assert.match(none, /Mac 앱에 로그인해 두면/);
+    assert.match(none, /class="big-sub-btn mac-line"[^>]*aria-label="실행할 Mac: Mac 없음, 연결 안 됨"/);
+    assert.doesNotMatch(none, /class="empty/, '가운데 상자 없음');
+    assert.match(none, /<p class="sec-empty">Mac이 켜지면 할 수 있어요\.<\/p>/);
+    assert.match(none, /aria-label="새 작업" disabled=""/);
     assert.doesNotMatch(none, /<textarea[^>]*disabled=""/, '오프라인에서는 본문에 입력창을 중복 표시하지 않음');
-    assert.doesNotMatch(none, /aria-label="에이전트 보기"/, 'Mac이 없으면 고르기 칸을 숨김');
-    assert.doesNotMatch(none, /에이전트 연결<\/button>/, '설명 없는 연결 글자 단추를 두지 않음');
+    assert.doesNotMatch(none, /aria-label="작업 보기"/, 'Mac이 없으면 거르기 아이콘을 숨김');
     const sleeping = tab(fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }] }));
-    assert.match(sleeping, /내 Mac이 꺼져 있어요/);
-    assert.match(sleeping, /Mac 앱을 열어 두면/);
+    assert.match(sleeping, /<span>Mac 꺼짐<\/span>/);
     const pickedTwo = fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }, { sid: MAC2, device: 'iMac', online: true }] });
     pickedTwo.picked = MAC1;
     const pickedTab = tab(pickedTwo);
     // 말씨 기준(docs/glossary.md): '고르다' → '선택'
     assert.match(pickedTab, /선택한 Mac\(MacBook\)이 꺼져 있어요/);
-    // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-    assert.match(pickedTab, />다른 Mac 선택</);
+    assert.doesNotMatch(pickedTab, /class="empty/, '다른 Mac 고르기는 Mac 줄의 시트 안(B7)');
     const two = fakeRemote({ macs: [{ sid: MAC1, device: 'MacBook', online: false }, { sid: MAC2, device: 'iMac', online: true }] });
     two.picked = MAC1;
     const picked = html('homeAi.chat', { key: 'claude:k1', ai: 'claude' }, two);
@@ -569,7 +585,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(tool, /명령을 실행해도 될까요\?/);
     // 최종 검토 G16: 부제는 한 줄 "Claude Code · ‘대화 제목’"(에이전트 이름이 이미 앞에 있어 '에이전트 대화'는 붙이지 않음),
     // 뒤에 남은 건수는 부제와 따로 둬 부제가 말줄임으로 잘려도 보여요.
-    assert.match(tool, /<span class="ap-sub">Claude Code · ‘파일 만들기’<\/span><span class="ap-more-n">뒤에 2건 더<\/span>/);
+    assert.match(tool, /<span class="ap-sub"><span class="agent-icon"><svg [^>]*>.*?<\/svg><\/span>Claude Code · ‘파일 만들기’<\/span><span class="ap-more-n">뒤에 2건 더<\/span>/);
     assert.match(tool, /echo hi &gt; hello\.txt/);
     assert.match(tool, /명령 실행 \(Bash\)/);
     assert.match(tool, />이번만 승인</);
@@ -582,8 +598,8 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(diff, /‘쇼핑몰’(?! 채널)/); // 방 목록도 모르면 종류 없는 말
     assert.match(diff, /class="ap-pre selectable folded"/, '길면 접어 둠');
     assert.match(diff, /전체 보기 · 40줄/);
-    // 한 줄짜리 긴 봇 질문: "1줄" 이 아니라 글자 수로
-    const oneLine = sheet({ id: 4, scope: { kind: 'room', roomId: 7 }, roomTitle: '쇼핑몰', ai: 'kiro', tool: '봇 실행', kind: 'botRun', canRespond: true, detail: '가'.repeat(19500), lines: 1, bot: { caller: '동료', platform: 'kiro' } });
+    // 한 줄짜리 긴 명령: "1줄" 이 아니라 글자 수로
+    const oneLine = sheet({ id: 4, scope: { kind: 'room', roomId: 7 }, roomTitle: '쇼핑몰', ai: 'kiro', tool: 'Bash', kind: 'tool', canRespond: true, detail: '가'.repeat(19500), lines: 1 });
     assert.match(oneLine, /전체 보기 · 19,500자/);
     assert.doesNotMatch(oneLine, /전체 보기 · 1줄/);
     assert.match(diff, /class="diff-add">\+ 넣는 줄 39/, '마지막 줄까지 전문');
@@ -615,9 +631,9 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     const { ApprovalStrip } = await load('/src/ui/Approvals.jsx');
     // 위쪽 알림 줄은 Mac 띠와 같은 글(두 앱 공통 표 3). 예전 "승인 요청 2"는 누가 어디서 기다리는지 알 수 없었어요.
     const pending = [{ id: 1, ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 만들기' }, { id: 2, ai: 'codex', scope: { kind: 'solo', key: 'j' } }];
-    // 에이전트가 섞이면(Claude Code·Codex) 첫 건의 이름으로 모두를 부르지 않고 주어 없이(최종 검토 M5), 한 에이전트면 지금 글
-    assert.match(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: pending, onOpen: () => {} })), /승인·답을 기다리는 작업 2건 · ‘파일 만들기’ 외/);
-    assert.match(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: [pending[0], { ...pending[0], id: 3 }], onOpen: () => {} })), /Claude Code가 승인을 기다려요 \(2건\) · ‘파일 만들기’/);
+    // 작업이 여럿이면 주어 없이 작업 수(최종 검토 M5, U-008 '작업 N개'), 한 작업의 요청 여러 건은 작업 하나라 지금 글
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: pending, onOpen: () => {} })), /작업 2개가 승인·답을 기다려요 · ‘파일 만들기’/);
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: [pending[0], { ...pending[0], id: 3 }], onOpen: () => {} })), /Claude Code가 승인을 기다려요 · ‘파일 만들기’/);
     assert.equal(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: [], onOpen: () => {} })), '');
     // 최종 검토 G2: 닫히는 동안(요청이 비어도) 마지막으로 보인 요청으로 그려 제목이 기본 "도구를 써도 될까요?"로 바뀌지 않아요.
     // 시트를 여는지는 지금 요청으로만 정해요(요청이 없으면 닫힘).
@@ -706,16 +722,9 @@ test('승인 출처: 에이전트 작업은 "‘이름’", 예전 Mac의 "홈 �
   const rooms = [{ id: 7, title: '쇼핑몰' }, { id: 8, title: '이동료', dm: { userId: 3 } }];
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 7 }, roomTitle: '쇼핑몰' }, rooms), '‘쇼핑몰’ 채널');
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 8 }, roomTitle: '이동료' }, rooms), '이동료 님과의 다이렉트 메시지');
-  // 승인 시트의 줄 이름: 요청이 온 곳의 종류
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 7 } }, rooms), '채널');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 8 } }, rooms), '다이렉트 메시지');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'solo' } }, rooms), '작업');
   // 방 목록에 없는 방: Mac 이 보낸 dm 을 먼저, 그것도 없으면 채널이라 하지 않고 종류 없는 말
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 99 }, roomTitle: '이동료', dm: true }, rooms), '이동료 님과의 다이렉트 메시지');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 99 }, dm: true }, rooms), '다이렉트 메시지');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 99 }, dm: false }, rooms), '채널');
   assert.equal(approvalWhere({ scope: { kind: 'room', roomId: 99 }, roomTitle: '쇼핑몰' }, rooms), '‘쇼핑몰’');
-  assert.equal(approvalPlaceLabel({ scope: { kind: 'room', roomId: 99 } }, rooms), '곳');
 });
 
 // ---------- Mac 과 같은 흐름: 접은 일 한 줄·단계 줄·보기 방식·승인 칸·할 일 줄·일하는 중 시계
@@ -824,7 +833,7 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     const { ApprovalContext } = await load('/src/ui/Approvals.jsx');
     const scope = { kind: 'solo', key: 'k1' };
     const req = (id, extra = {}) => ({ id, scope, ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, summary: '테스트를 돌려요', detail: 'npm test', lines: 1, ...extra });
-    const list = [req(1), req(2, { tool: 'ExitPlanMode', kind: 'plan' }), { ...req(3), scope: { kind: 'solo', key: 'other' } }, req(4, { svcBot: { botId: 1, botName: 'CI 지킴이' } })];
+    const list = [req(1), req(2, { tool: 'ExitPlanMode', kind: 'plan' }), { ...req(3), scope: { kind: 'solo', key: 'other' } }];
     const parts = [{ id: 'ap1', kind: 'approval', approvalId: 1, tool: 'Bash', summary: '테스트를 돌려요', state: 'pending' }];
     const approvals = { list, open: () => {}, respond: async () => {} };
     function Probe() {
@@ -833,7 +842,7 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     }
     const html = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(Probe)));
     assert.match(html, /class="ai-dock"[^>]*aria-label="기다리는 요청"/);
-    assert.match(html, /1\/2/, '다른 대화의 요청과 서비스 봇 승인은 세지 않음');
+    assert.match(html, /1\/2/, '다른 대화의 요청은 세지 않음');
     assert.match(html, /class="ap-card"/, '승인 카드(ApprovalCard)가 칸 안에 있음');
     assert.match(html, /승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요/, '말풍선 안에는 그 한 줄만');
     assert.equal([...html.matchAll(/class="ap-card"/g)].length, 1, '카드는 한 번에 하나');
@@ -914,13 +923,12 @@ test('답 줄이 왔는데 걸린 시간이 없으면 진행 시계로 채움(�
   feed.stop();
 });
 
-test('마지막 답에는 [복사] 줄이 보이고 지난 답은 길게 눌러 여는 시트에 복사가 있음; 앞을 뺀 차례의 요약은 내 언어로, 잘린 글은 안내', async () => {
+test('답마다 아래에 작은 복사 아이콘(소유자 결정, 마지막 답만이 아님); 앞을 뺀 차례의 요약은 내 언어로, 잘린 글은 안내', async () => {
   await screens(async (load) => {
     const { AiEntry } = await load('/src/ui/AiParts.jsx');
     const row = (e, extra = {}) => renderToStaticMarkup(React.createElement(AiEntry, { e, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {}, ...extra }));
-    const last = row(turnRow(), { lastReply: true });
-    assert.match(last, /class="ai-actions"[\s\S]*복사/);
-    assert.doesNotMatch(row(turnRow(), { lastReply: false }), /class="ai-actions"/, '지난 답은 줄을 늘 보이지 않음(길게 눌러 시트)');
+    assert.match(row(turnRow()), /<div class="ai-actions"><button type="button" class="icon-btn" aria-label="복사">/);
+    assert.doesNotMatch(row(turnRow({ text: '' })), /class="ai-actions"/, '글이 없는 답에는 없음');
     const dropped = row(turnRow({ partsDropped: 30, counts: { kinds: [['command', 90], ['read', 12]], error: 2, denied: 0, stopped: 0 } }));
     assert.match(dropped, /명령 90개 실행함 · 파일 12개 읽음<\/span><span class="ai-step-state error">2개 실패/);
     const { TurnParts } = await load('/src/ui/AiSteps.jsx');
@@ -950,4 +958,86 @@ test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추�
 test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {
   const src = readFileSync(fileURLToPath(new URL('../src/ui/AiParts.jsx', import.meta.url)), 'utf8');
   assert.match(src, /\{limit && warnLine\(limit, limits\?\.warnAt\) \? <LimitNote data=\{limits\} ai=\{ai\} className="ai-limit" onRefresh=\{refreshLimits\} \/> : null\}/);
+});
+
+// ---------- WP6: 당겨서 새로고침(U-119)·한도 한 줄(U-120)·답 길게 누르기(U-121)·Mac 꺼짐 안내(U-123)·작업 공간 머리(U-124)·승인 방식 이름(U-125)
+
+test('당겨서 새로고침: 승인 대기 목록은 strict 로 부르면 실패를 던지고(보이던 목록은 그대로), 평소에는 조용히 넘어감', async (t) => {
+  const remote = fakeRemote();
+  const queue = new ApprovalQueue({ remote });
+  t.after(() => queue.stop());
+  remote.replies['approval.list'] = [{ id: 1, canRespond: true }];
+  queue.start();
+  await settle();
+  remote.replies['approval.list'] = () => { throw err('busy', 'Mac이 바빠요'); };
+  await queue.refresh(); // 앱이 앞에 올 때 같은 평소 다시 읽기: 던지지 않음
+  await assert.rejects(() => queue.refresh(true), /Mac이 바빠요/);
+  assert.deepEqual(queue.state.list.map((a) => a.id), [1], '실패해도 보이던 요청은 남음');
+  const off = new ApprovalQueue({ remote: fakeRemote({ online: false }) });
+  off.start();
+  await assert.rejects(() => off.refresh(true), (e) => e.code === 'offline');
+  off.stop();
+});
+
+test('당겨서 새로고침·머리 단추: 작업 대화와 작업 공간은 아래 끝 당기기, 작업 공간 머리는 ⋯ 대신 [변경 사항 검토] 하나', async () => {
+  await screens(async (load) => {
+    const { ROUTES } = await load('/src/ui/routes.jsx');
+    const c = ctxOf(fakeRemote());
+    const html = (k, p) => renderToStaticMarkup(React.createElement(() => ROUTES[k](p, c)));
+    const chat = html('homeAi.chat', { key: 'claude:k1', ai: 'claude', name: '배포 점검', cwd: '/Users/me/work/shop' });
+    assert.match(chat, /<div class="pull bottom"/, '작업 대화: 최신 끝에서 밀어 올려 새로고침');
+    assert.match(chat, /aria-label="작업 정보"/, '작업 대화는 정보·동작이 여럿이라 ⋯ 그대로');
+    const ws = html('channelAi.room', { roomId: 7 });
+    assert.match(ws, /<div class="pull bottom"/, '작업 공간도 같은 당기기');
+    assert.match(ws, /aria-label="변경 사항 검토"/);
+    assert.doesNotMatch(ws, /aria-label="작업 정보"/, '항목이 하나뿐인 시트 대신 그 단추');
+  });
+  const src = (p) => readFileSync(new URL(`../src/ui/${p}`, import.meta.url), 'utf8');
+  // 작업 공간 정보를 받지 못한 줄은 [다시 시도] 모양 하나(U-010), Mac 꺼짐 제목은 따로 두지 않음(위 띠 하나)
+  const ws = src('WorkspaceScreen.jsx');
+  assert.match(ws, /<ErrorLine className="ws-note" text=\{failed\.text\}/);
+  assert.doesNotMatch(ws, /macOffTitle|className="link-btn" onClick=\{read\}/);
+  assert.match(ws, /onRefresh=\{\(\) => \(remote\.mac \? read\(true\) : null\)\}/);
+});
+
+test('에이전트 탭: 당기기는 작업과 한도를 읽고, 에이전트 없음 빈 화면은 단추 대신 당기기 안내', async () => {
+  const src = readFileSync(new URL('../src/ui/HomeAi.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /svcView|pullSvc/, '서비스 봇 칸 없음(결정 D2)');
+  assert.match(src, /Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)/, '작업 칸은 작업과 한도를');
+  assert.doesNotMatch(src, /settings\.agents\.recheck/, '[다시 확인] 단추 없음');
+  assert.match(src, /mobile\.aiHome\.pullToCheck/);
+  await screens(async (load) => {
+    const { default: HomeAi, dimSheetItems } = await load('/src/ui/HomeAi.jsx');
+    const html = renderToStaticMarkup(React.createElement(HomeAi, { room: ctxOf(fakeRemote()).room, toast: () => {}, active: true, onOpen: () => {} }));
+    assert.match(html, /<div class="scroll list-scroll"[^>]*><div class="pull"/);
+    // Mac 이 꺼졌을 때 흐린 작업 줄의 시트: 같은 작업 항목을 모두 흐리게
+    const items = dimSheetItems({ key: 'claude:k1', ai: 'claude', name: '배포', pinned: false });
+    assert.ok(items.some((x) => !x.sep), '항목이 있음');
+    assert.ok(items.filter((x) => !x.sep).every((x) => x.disabled), '모두 흐림');
+    assert.deepEqual(dimSheetItems(null), []);
+  });
+});
+
+test('승인 방식 이름: 목록에 없는 값(Cursor 의 default)은 원문 대신 "기본 설정"', async () => {
+  await screens(async (load) => {
+    const { modeLabel } = await load('/src/ui/AiTaskMeter.jsx');
+    assert.equal(modeLabel('cursor', 'default'), '기본 설정');
+    assert.equal(modeLabel('cursor', ''), '매번 묻기');
+    assert.equal(modeLabel('cursor', null), '');
+  });
+});
+
+test('에이전트 답: 길게 누르기 시트 없음(B7), 멈춘 답도 쓴 글이 있으면 복사 아이콘', async () => {
+  await screens(async (load) => {
+    const parts = await load('/src/ui/AiParts.jsx');
+    const row = (p) => renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { type: 'ai', id: 'x', text: '끝났어요' }, ai: 'claude', me: { name: 'A' }, onRetry: () => {}, onDrop: () => {}, ...p }));
+    assert.match(row({}), /class="ai-actions"[\s\S]*aria-label="복사"/);
+    const stopped = renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { type: 'error', stopped: true, id: 's', said: '쓰던 답' }, ai: 'claude', me: { name: 'A' }, onRetry: () => {}, onDrop: () => {} }));
+    assert.match(stopped, /class="ai-actions"/);
+  });
+  assert.doesNotMatch(readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8'), /lastReply/);
+  const src = readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /useLongPress|setMenu|navigator\.share/, '복사 줄과 겹치던 길게 누르기 시트는 뺐어요');
+  assert.match(src, /<div className="ai-card">/);
+  assert.doesNotMatch(src, /macOffPlaceholder/, 'Mac 꺼짐은 띠 하나(입력칸 안내 글 없음)');
 });

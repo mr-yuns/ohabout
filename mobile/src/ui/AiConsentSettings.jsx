@@ -3,7 +3,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { botGrant, exactGrant, gameGrant, hasGrant, providerName, readGrants, separateGrants } from '@app/lib/botConsent.js';
 import WorkspaceConsent, { ProviderPicker } from '@app/components/WorkspaceConsent.jsx';
 import './aiConsentSettings.css';
-import { Busy, Choice, ConfirmSheet, Icon, NavRow, Section, Sheet, Spinner, Switch, haptic } from './parts.jsx';
+import { Busy, Choice, ConfirmSheet, Icon, NavRow, NotLoadedRow, Section, Sheet, Spinner, Switch, haptic } from './parts.jsx';
 
 function Select({ label, value, options, disabled, onChange }) {
   const { t } = useT();
@@ -21,10 +21,16 @@ function Select({ label, value, options, disabled, onChange }) {
   </>;
 }
 
-function PermissionButton({ children, disabled, onClick, expanded, label, compact }) {
-  return <button type="button" className={compact ? 'link-btn' : 'nav-row'} aria-label={label} aria-expanded={expanded}
+// 채널 줄의 컨트롤은 스위치 하나예요(그 채널의 모든 용도를 켜고 끔). 줄은 다른 화면으로 가지 않으니 꺾쇠를 달지 않고,
+// '용도별 설정'·'접기'·'모두 끄기'는 Mac 설정과 같이 스위치 옆 글자 단추로 둬요(용도별 스위치는 줄 아래에 펼쳐져요).
+function PermissionButton({ children, disabled, onClick, expanded, label, compact, icon }) {
+  if (compact) {
+    return <button type="button" className="link-btn" aria-label={label} aria-expanded={expanded} disabled={disabled}
+      onClick={() => { haptic('tap'); onClick(); }}>{children}</button>;
+  }
+  return <button type="button" className="nav-row" aria-label={label} aria-expanded={expanded}
     disabled={disabled} onClick={() => { haptic('tap'); onClick(); }}>
-    {compact ? children : <span className="nav-text"><span className="nav-title">{children}</span></span>}
+    {icon ? <span className="nav-lead" aria-hidden="true">{icon}</span> : null}<span className="nav-text"><span className="nav-title">{children}</span></span>
     {expanded !== undefined && <Icon.Chevron open={expanded} size={16} className="nav-chev" />}
   </button>;
 }
@@ -104,7 +110,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
     if (missing.length === 1) return run('allow', missing[0]);
     if (missing.length > 1) setPending(missing);
   };
-  const status = failed ? <p className="section-empty" role="alert">{t('composer.consent.failed')} <Busy className="link-btn" disabled={busy} onClick={() => run('load')}>{t('common.retry')}</Busy></p>
+  const status = failed ? <NotLoadedRow text={t('composer.consent.failed')} onRetry={() => run('load')} />
     : !rows ? <p className="section-empty"><Spinner small /> {t('common.loading')}</p> : null;
   if (status) return workspaceOnly ? status : <Section title={user.email || user.name}>{status}</Section>;
   const workspace = <WorkspaceConsent ui={workspaceConsentUi} rooms={rooms} spaces={spaces} grants={rows} onChange={(changes) => run('batch', changes)}

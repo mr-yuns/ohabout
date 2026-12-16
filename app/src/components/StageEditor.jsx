@@ -65,7 +65,7 @@ function RolesMenu({ anchor, stage, last, onChange, onClose }) {
       ))}
       {custom.map((r) => <MenuItem key={r} checked title={t('presets.editor.removeRole')} onClick={() => onChange(toggleRole(roles, r))}>{r}</MenuItem>)}
       <div className="roles-input">
-        <input className="input" value={text} maxLength={STAGE_ROLE_MAX} placeholder={t('presets.editor.customPh')} disabled={full} aria-label={t('presets.editor.customLabel')}
+        <input className="input" value={text} maxLength={STAGE_ROLE_MAX} placeholder={t('presets.editor.customPh')} title={t('presets.editor.customTip')} disabled={full} aria-label={t('presets.editor.customLabel')}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
       </div>

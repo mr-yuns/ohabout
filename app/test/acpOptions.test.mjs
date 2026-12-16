@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { AcpPool } from '../electron/ai/acp.mjs';
 import { acpAutoAnswer, acpModels, acpSettings, acpWrites, calmRunPlan, cleanSettings, isModeSetting, isModelSetting, safeRunPlan } from '../electron/ai/acpOptions.mjs';
 import { createAcpCatalog } from '../electron/ai/acpCatalog.mjs';
-import { ACP_MODES, cleanAiOptions, fullAccessNeedsConfirm, fullAccessQuestion, globalAfterScopedSave, modeLabel, normalizeAiOptions, optionsSummary, prefsWithAiOptions, scopedAiOptions, storedAiOptions } from '../electron/aiOptions.mjs';
+import { ACP_MODES, cleanAiOptions, fullAccessNeedsConfirm, fullAccessQuestion, rememberedAfterSave, modeLabel, normalizeAiOptions, optionsSummary, prefsWithAiOptions, scopedAiOptions, storedAiOptions } from '../electron/aiOptions.mjs';
 import { ACP_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { sessionSlot, sessionSlots } from '../electron/aiSession.mjs';
 import { liveLine } from '../src/lib/format.js';
@@ -116,13 +116,14 @@ test('승인 방식별 자동 응답: 매번 묻기·편집 자동 수락·모�
   assert.equal(ans('bypassInside', run), null);
 });
 
-test('저장 모양: ACP 는 { model, approval, config }, 대화에서 고른 값은 기본값으로 번지지 않고, 모든 권한 건너뛰기는 확인 창', () => {
+test('저장 모양: ACP 는 { model, approval, config }, 마지막으로 고른 값을 기억하되 모든 권한 건너뛰기·묻지 않게 하는 설정은 빼고, 모든 권한 건너뛰기는 확인 창', () => {
   assert.deepEqual(cleanAiOptions('kiro', { model: 'auto', approval: 'acceptEdits', config: { mode: 'spec', autopilot: '' }, permission: 'bypassPermissions' }), { model: 'auto', approval: 'acceptEdits', config: { mode: 'spec' } });
   assert.deepEqual(cleanAiOptions('gemini', null), { model: '', approval: '', config: {} });
   const prefs = prefsWithAiOptions({}, 'kiro', { model: 'auto', approval: '', config: { mode: 'vibe' } });
   assert.deepEqual(storedAiOptions(prefs, 'kiro'), { model: 'auto', approval: '', config: { mode: 'vibe' } });
   assert.deepEqual(scopedAiOptions(prefs, 'kiro', { config: { mode: 'plan' } }), { model: 'auto', approval: '', config: { mode: 'plan' } });
-  assert.deepEqual(globalAfterScopedSave(prefs, 'kiro', { model: 'claude-haiku-4.5', approval: 'bypassPermissions', config: { mode: 'plan' } }), { model: 'auto', approval: '', config: { mode: 'vibe' } });
+  assert.deepEqual(rememberedAfterSave(prefs, 'kiro', { model: 'claude-haiku-4.5', approval: 'acceptEdits', config: { mode: 'plan' } }), { model: 'claude-haiku-4.5', approval: 'acceptEdits', config: { mode: 'plan' } });
+  assert.deepEqual(rememberedAfterSave(prefs, 'kiro', { model: 'claude-haiku-4.5', approval: 'bypassPermissions', config: { mode: 'autopilot' } }, ['mode=autopilot']), { model: 'claude-haiku-4.5', approval: '', config: { mode: 'vibe' } });
   assert.equal(fullAccessNeedsConfirm('kiro', { approval: 'bypassPermissions' }, { scoped: false, global: {} }), true);
   assert.equal(fullAccessNeedsConfirm('kiro', { approval: 'acceptEdits' }, {}), false);
   assert.match(fullAccessQuestion('antigravity').ask, /Antigravity의 모든 권한 확인을 건너뛸까요/);

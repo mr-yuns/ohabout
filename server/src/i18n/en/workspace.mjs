@@ -17,8 +17,6 @@ export default {
   viewTerminal: 'View in terminal',
   archivedOff: (p) => `Not available in an archived ${p.room}`,
   alerts: 'Work area notices',
-  platformChecking: 'Checking platform status',
-  platformRefresh: 'Refresh platform status',
   ans: {
     kind: 'Answer to a question',
     pending: 'Awaiting review',
@@ -257,6 +255,7 @@ export default {
     room: {
       noneTitle: 'No work area in {where}',
       noneText: "There's no work area in {where}.",
+      startToOpen: 'The work area opens when you start the to-do.',
       alsoOther: (p) => `The work area of ${p.where} is also open on another Mac${p.paren ? ` ${p.paren}` : ''}. Close it on one of them so only one Mac uses it.`,
       folderOut: 'Folder contents may go to the {room} in a reply.',
       folderAsk: 'Connect the "{name}" folder as the working folder of {where}?',

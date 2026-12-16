@@ -9,8 +9,11 @@ import { useLayoutEffect, useRef } from 'react';
 // 표시는 이 모듈이 묶음(box) 맨 끝에 직접 붙이는 <i aria-hidden>입니다(React 가 그리는 줄과 섞이지 않음). 묶음은 interact.css 에서
 // position: relative(+ 줄 아래에 그리는 표시면 isolation: isolate)를 줍니다. 표시에는 transform 이 걸리지만 안에 아무것도 그리지 않습니다.
 
+// 움직임 줄이기: Mac 은 시스템 설정(prefers-reduced-motion), 폰은 기기 설정을 ui/motion.js 가 옮긴 html[data-reduced-motion](lib/listSwap.js 와 같음).
 const reduced = () => {
-  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-reduced-motion');
+  } catch { return false; }
 };
 
 /**
@@ -18,12 +21,15 @@ const reduced = () => {
  * → 'hide'(숨김) | 'still'(움직임 없이 그 자리에) | 'slide'(스프링으로 미끄러짐) | 'follow'(움직이는 항목을 프레임마다 따라감) | 'none'(그대로)
  * cause: 'resize'(창·칸 크기·글꼴) 면 고른 항목이 바뀌었어도 미끄러지지 않습니다.
  */
-export function thumbStep(prev, next, { reduce = false, animating = false, cause = '' } = {}) {
+// prev.stale: 숨은 화면(display: none)이라 재지 못한 동안 표시는 옛 자리에 켜진 채 남아 있어요. 돌아왔을 때 고른 항목이 없으면 꼭 숨기고
+// (예전에는 'none' 으로 남아, 에이전트 목록이 비면 첫 줄 자리에 옛 고른 줄 바탕이 어두운 띠로 보였음), 있으면 그 자리에 바로 놓아요.
+// sliding: 표시가 지금 미끄러지는 중. 그동안 고른 항목의 크기·자리가 바뀌면(고른 칩이 넓어지며 수를 보임 등) 툭 맞추지 않고 새 목표로 이어 미끄러져요.
+export function thumbStep(prev, next, { reduce = false, animating = false, sliding = false, cause = '' } = {}) {
   if (!next) return prev && !prev.hidden ? 'hide' : 'none';
-  if (!prev || prev.hidden) return animating && !reduce ? 'follow' : 'still';
+  if (!prev || prev.hidden || prev.stale) return animating && !reduce ? 'follow' : 'still';
   if (prev.el !== next.el) return reduce || cause === 'resize' ? 'still' : 'slide';
   if (sameRect(prev.rect, next.rect)) return animating && !reduce ? 'follow' : 'none';
-  return animating && !reduce ? 'follow' : 'still';
+  return animating && !reduce ? 'follow' : sliding && !reduce ? 'slide' : 'still';
 }
 
 export const sameRect = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 0.1 && Math.abs(a.y - b.y) < 0.1 && Math.abs(a.w - b.w) < 0.1 && Math.abs(a.h - b.h) < 0.1;
@@ -85,6 +91,9 @@ function moving(el, box) {
   return false;
 }
 
+/** 다른 항목의 전환 중 고른 항목의 자리를 밀 수 있는 것(크기·여백·간격). */
+export const SIZE_PROP = /^(?:(?:min-|max-)?(?:width|height)|padding(?:-[a-z]+)*|margin(?:-[a-z]+)*|(?:column-|row-)?gap|flex(?:-[a-z]+)*)$/;
+
 /** 묶음 안에 다른 기능이 잠깐 붙이는 요소(탭 끌기 삽입선 등): 표시 자리와 상관없어 바뀜을 무시해요. */
 export const isForeign = (n) => !!n?.classList?.contains?.('session-tab-drop-marker');
 
@@ -143,7 +152,7 @@ function slideThumb(box, { item, variant, line }) {
     queued = false;
     if (stopped || !box.isConnected) return;
     if (thumb.parentNode !== box) box.appendChild(thumb); // React 가 묶음 안을 통째로 비운 뒤에도 다시 붙입니다
-    if (!box.getClientRects().length) { if (prev) prev = { ...prev, hidden: true }; return; } // 숨은 화면
+    if (!box.getClientRects().length) { if (prev && !prev.hidden) prev = { ...prev, stale: true }; return; } // 숨은 화면: 표시는 켜진 채라 hidden 이 아니라 stale
     const el = box.querySelector(item);
     if (el !== target) {
       if (target) ro?.unobserve(target);
@@ -151,7 +160,8 @@ function slideThumb(box, { item, variant, line }) {
       if (el) ro?.observe(el);
     }
     const next = el && el.getClientRects().length ? { el, rect: lineRect(layoutRect(el, box), line) } : null;
-    const step = thumbStep(prev, next, { reduce: reduced() || document.hidden, animating: !!next && moving(next.el, box), cause });
+    const sliding = (thumb.getAnimations?.() || []).some((a) => a.playState === 'running' && a.transitionProperty !== 'opacity');
+    const step = thumbStep(prev, next, { reduce: reduced() || document.hidden, animating: !!next && moving(next.el, box), sliding, cause });
     if (step === 'none') return;
     if (step === 'hide') { cancelAnimationFrame(raf); hide(); prev = { ...prev, hidden: true }; return; }
     if (step === 'follow') { prev = { ...next, hidden: false }; follow(); return; }
@@ -185,10 +195,11 @@ function slideThumb(box, { item, variant, line }) {
   // 미끄러짐이 끝나면 한 번 더 재서 소수점 자리를 맞춥니다(고른 순간에는 누르기 줄어듦이 돌아 정수 배치 자리를 씀).
   const slid = (e) => { if (e.propertyName === 'transform') measure('resize'); };
   thumb.addEventListener('transitionend', slid);
-  // 고른 항목(또는 그 위 칸)의 전환·움직임이 끝났을 때도(밝기 바꿈의 색 전환, 줄 등장 등) 표시가 미끄러지는 중이 아니면 다시 맞춥니다.
+  // 고른 항목(또는 그 위 칸)의 전환·움직임이 끝났을 때도(밝기 바꿈의 색 전환, 줄 등장 등) 다시 맞춥니다. 다른 항목의 크기 전환이 끝났을 때도
+  // (고른 칩은 넓어지고 앞 칩은 좁아지며 고른 칩이 옆으로 밀림) 다시 재요. 표시가 미끄러지는 중이면 thumbStep 이 툭 맞추지 않고 이어 미끄러지게 해요.
   const ended = (e) => {
-    if (e.target === thumb || !prev?.el || !(e.target instanceof Node) || !e.target.contains(prev.el)) return;
-    if (thumb.getAnimations().some((a) => a.playState === 'running')) return;
+    if (e.target === thumb || !prev?.el || !(e.target instanceof Node)) return;
+    if (!e.target.contains(prev.el) && !(e.type === 'transitionend' && SIZE_PROP.test(e.propertyName || ''))) return;
     measure('resize');
   };
   box.addEventListener('transitionend', ended);

@@ -211,7 +211,7 @@ test('초대 확인 시트는 현재 계정과 참여 동작, 오류에서 계�
     const draw = (problem) => renderToStaticMarkup(React.createElement(InviteSheet, { ...props, invite: { pending: true, busy: false, problem } }));
     assert.match(draw(''), /member@example.invalid/);
     assert.match(draw(''), /채널 참여/);
-    assert.match(draw('invalid_invite'), /다른 계정/);
+    assert.match(draw('invalid_invite'), /계정 바꾸기/);
     assert.doesNotMatch(draw('invalid_invite'), /채널 참여/);
     assert.match(draw('retry'), /다시 시도/);
   } finally { await vite.close(); }

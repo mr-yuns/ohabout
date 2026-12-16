@@ -19,18 +19,21 @@ export function GuideText({ text, open, onToggle }) {
   );
 }
 
-// 방 정보와 진행 현황 창이 같이 쓰는 "이 방의 AI 지침" 구역(제목 줄 아래의 내용). 구성원 누구나 보고, 고칠 수 있는 사람에게는 [지침 적기]/[지침 고치기]가 나옵니다.
-export function GuideSection({ room, canEdit, open, onToggle, onEdit }) {
+// 채널 정보의 "이 방의 AI 지침" 구역(제목 줄 아래의 내용). 구성원 누구나 봐요.
+// 고치기는 다른 구역과 같이 제목 줄 오른쪽의 연필 단추(GuideEditButton, 링크 줄의 연필과 같은 모양)로 해요.
+export function GuideSection({ room, open, onToggle }) {
   const { t } = useT();
-  return (
-    <>
-      {room.aiGuideLocked ? <p className="section-empty">{sentenceLines(LOCKED_LONG[room.aiGuideLocked] || LOCKED_LONG.failed)}</p>
-        : room.aiGuide ? <GuideText text={room.aiGuide} open={open} onToggle={onToggle} />
-          : <p className="section-empty">{t('settings.guide.none')}</p>}
-      {/* 열쇠를 기다리는 중이면 지침 칸이 막혀 있으므로 단추를 숨깁니다(링크 줄과 같음). */}
-      {room.aiGuideLocked !== 'waiting' && canEdit && !room.archived && <button type="button" className="quiet-row" onClick={onEdit}><Icon.Edit size={16} />{room.aiGuide ? t('settings.guide.edit') : t('settings.guide.write')}</button>}
-    </>
-  );
+  return room.aiGuideLocked ? <p className="section-empty">{sentenceLines(LOCKED_LONG[room.aiGuideLocked] || LOCKED_LONG.failed)}</p>
+    : room.aiGuide ? <GuideText text={room.aiGuide} open={open} onToggle={onToggle} />
+      : <p className="section-empty">{t('settings.guide.none')}</p>;
+}
+
+// 지침 구역 제목 줄 오른쪽의 연필 단추. 열쇠를 기다리는 중이면 지침 칸이 막혀 있으므로 숨깁니다(링크 줄과 같음).
+export function GuideEditButton({ room, canEdit, onEdit }) {
+  const { t } = useT();
+  if (room.aiGuideLocked === 'waiting' || !canEdit || room.archived) return null;
+  const label = room.aiGuide ? t('settings.guide.edit') : t('settings.guide.write');
+  return <button type="button" className="room-link-edit fold-edit" aria-label={label} title={label} onClick={onEdit}><Icon.Edit size={14} /></button>;
 }
 
 // 지침 입력칸(새 방·방 설정이 같이 씁니다): 직접 쓰기, md·txt 파일 끌어다 놓기·첨부, 글자 수. 한도를 넘으면 칸 아래에 알립니다.

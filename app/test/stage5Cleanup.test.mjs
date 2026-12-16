@@ -50,7 +50,7 @@ test('짝 맞춤: 폰이 보내는 원격 요청은 모두 REMOTE_OPS 에 있고
   const sent = new Set([...phone.matchAll(/this\.request(?:To\([^,()]+,\s*)?(?:\()?'([a-zA-Z.]+)'/g)].map((m) => m[1]));
   for (const [, op] of phone.matchAll(/this\.#send\(mac,\s*'([a-zA-Z.]+)'/g)) sent.add(op);
   assert.ok(sent.has('consent.preflight'), '본문을 보내기 전 Mac에 직접 묻는 요청도 셈');
-  assert.ok(sent.has('svcBots.runLog'), '정한 Mac 으로 보내는 요청(requestTo)도 셈');
+  assert.ok(!sent.has('svcBots.runLog'), '폰은 서비스 봇 실행 기록을 묻지 않아요(r3 D2, 옛 폰을 위해 Mac 은 계속 받아요)');
   assert.deepEqual([...sent].filter((op) => !REMOTE_OPS.includes(op)), []);
   const mac = read('electron/remoteAi.mjs');
   const handled = new Set([...mac.matchAll(/(?:case |const preflight = op === )'([a-zA-Z.]+)'/g)].map((m) => m[1]));

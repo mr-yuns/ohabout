@@ -854,7 +854,7 @@ export class RemoteAi {
         const r = await d.wsSetPlatform(roomId, a.platform);
         return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
       }
-      // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트, Mac 내 봇 창의 모델 줄과 같은 칸). options 가 없으면 지금 값만 읽어요.
+      // 채팅방 봇의 모델·추론 강도(폰·Mac 채널 입력칸의 내 봇 칩이 여는 칸과 같은 칸). options 가 없으면 지금 값만 읽어요.
       // 폰은 모델·추론 강도 글자만 보낼 수 있고, 값이 맞는지·그 플랫폼이 이 Mac 에 연결됐는지는 Mac 이 다시 봐요(main.mjs roomBotOptions).
       case 'room.botOptions': {
         const roomId = roomArg(a.roomId);
@@ -998,10 +998,9 @@ export class RemoteAi {
     const why = this.respondable(item);
     const base = {
       id: item.id, scope: scopeOf(item.roomId), roomTitle: str(item.roomTitle, 200), ai: str(item.ai, 20), tool: str(item.tool, 200),
-      // botRead·botRun: 봇 승인 카드(남이 부른 봇의 파일 읽기·격리를 확인하지 않은 플랫폼의 실행 전 확인). 답은 도구 승인과 같이 once·deny.
       // svcRun(서비스 봇 PC 작업 확인)은 폰이 아는 도구 승인 모양(once·deny)으로 보내고, 어느 봇·실행인지는 svcBot 에 실어요.
       // pcWork: PC 작업 확인(봇이 쓴 할 일·답을 폰이 글로 그림), 아니면 그 실행의 도구 승인. 폰의 "내 확인 필요" 한 목록이 써요(설계안 7.8).
-      kind: item.choice ? 'choice' : item.form ? 'form' : item.kind === 'plan' ? 'plan' : ['botRead', 'botRun', 'flowForeign'].includes(item.kind) ? item.kind : 'tool',
+      kind: item.choice ? 'choice' : item.form ? 'form' : item.kind === 'plan' ? 'plan' : item.kind === 'flowForeign' ? item.kind : 'tool',
       ...(item.svcBot ? { svcBot: { botId: item.svcBot.botId, botName: str(item.svcBot.botName, 60), runId: item.svcBot.runId, ...(item.kind === 'svcRun' ? { pcWork: true } : {}), ...(item.kind === 'svcPush' ? { push: true } : {}), ...(item.svcBot.where ? { where: str(item.svcBot.where, 200) } : {}) } } : {}),
       // 기한은 없어요(main.mjs askApproval): expiresAt·waitMin 을 싣지 않아 폰은 남은 시간을 보이지 않아요(옛 Mac 이 보낸 값만 보임).
       // createdAt: 요청이 생긴 시각(폰의 "내 확인 필요" 카드가 "3분 전"으로 보임, 목업 31). 옛 Mac 은 싣지 않아 폰은 시각을 비워요.
@@ -1021,7 +1020,6 @@ export class RemoteAi {
       ...(item.reason ? { reason: str(item.reason, 2000) } : {}), context: item.context || { kind: 'chat' },
       ...(item.kind === 'plan' ? { planChoices: (item.planChoices || [['plan-default'], ['plan-acceptEdits']]).map((c) => ({ value: c[0], label: c[1] || '', description: c[2] || '' })) } : {}),
       ...(item.form ? { title: str(item.title || item.message, 300) } : {}),
-      ...(item.bot ? { bot: { caller: str(item.bot.caller, 80), why: str(item.bot.why, 300), platform: str(item.bot.platform, 40), files: (item.bot.files || []).slice(0, 5).map((f) => str(f, 300)) } } : {}),
       ...(item.flow ? { flow: { title: str(item.flow.title, 200), platform: str(item.flow.platform, 40), askMode: str(item.flow.askMode, 40), foreign: item.flow.foreign === 'external' ? 'external' : 'members', ...(item.flow.handoff ? { handoff: true } : {}) } } : {}),
     };
   }

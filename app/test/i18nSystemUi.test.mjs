@@ -44,8 +44,8 @@ test('Mac 안내 줄(Message.jsx): en 은 한글 없이 이름이 들어간 영�
   assert.doesNotMatch(stageEn, HANGUL);
   assert.match(text(draw('ko', { m: stage, ctx: ctxOf('Mina') })), /Dana\|? ?님이 진행 단계를 ‘Design’\(으\)로 넘겼어요\./);
   const admin = { ...join, id: 7, body: '서버 관리자가 막아 최근 메시지 참고가 꺼졌어요.', meta: { event: 'question_context', by: 'admin' } };
-  assert.match(text(draw('en', { m: admin, ctx: ctxOf('Mina') })), /A server admin turned off using recent messages for question research\./);
-  assert.match(text(draw('ko', { m: admin, ctx: ctxOf('Mina') })), /서버 관리자가 막아 최근 메시지 참고가 꺼졌어요\./);
+  assert.match(text(draw('en', { m: admin, ctx: ctxOf('Mina') })), /An app admin turned off using recent messages for question research\./);
+  assert.match(text(draw('ko', { m: admin, ctx: ctxOf('Mina') })), /앱 관리자가 막아 최근 메시지 참고가 꺼졌어요\./);
   const stop = { ...join, id: 8, body: 'Dana 님이 봇끼리 대화를 멈췄어요.', meta: { event: 'bot_chain_stop', chain: 3 } };
   assert.match(text(draw('en', { m: stop, ctx: ctxOf('Mina') })), /Dana stopped the bot-to-bot conversation\./);
   assert.match(text(draw('ko', { m: stop, ctx: ctxOf('Mina') })), /Dana 님이 봇끼리 대화를 멈췄어요\./);

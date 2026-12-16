@@ -1,7 +1,7 @@
 // Mac·폰이 함께 쓰는 사용 한도 함수(app/core/aiLimits.mjs): 한도 값이 없는 플랫폼의 상태(볼 수 없어요·확인 중·읽지 못했어요)와 요약, 가장 많이 쓴 한도.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLimits, cleanWin, limitName, limitState, limitStateKey, limitStateText, summaryLine, worstLimit } from '../core/aiLimits.mjs';
+import { cleanLimits, cleanWin, limitName, limitState, limitStateKey, limitStateText, summaryLine, usagePeak, worstLimit } from '../core/aiLimits.mjs';
 import { setLocale } from '../core/i18n/index.mjs';
 
 const rows = cleanLimits({ warnAt: 80, platforms: [
@@ -34,6 +34,26 @@ test('가장 많이 쓴 한도(에이전트 탭 한 줄 요약): 모든 플랫�
   assert.equal(w.l.used, 85);
   assert.equal(worstLimit({ platforms: rows.slice(2) }), null);
   assert.equal(worstLimit(null), null);
+});
+
+test('위 막대 사용 한도 알약(usagePeak): 모든 플랫폼의 5시간·주간 가운데 가장 높은 값과 단계, 값이 없으면 숨김', () => {
+  const data = cleanLimits({ warnAt: 80, platforms: [
+    { id: 'claude', name: 'Claude Code', source: true, limits: [{ label: '5h', used: 42 }, { label: 'week', used: 61 }] },
+    { id: 'codex', name: 'Codex', source: true, limits: [{ label: '5h', used: 12 }, { label: 'week', used: 70 }] },
+    { id: 'kiro', name: 'Kiro', limits: [] },
+  ] });
+  const peak = usagePeak(data);
+  assert.deepEqual([peak.p.id, peak.l.label, peak.used, peak.level], ['codex', 'week', 70, 'ok'], '주간 한도도 견줌');
+  data.platforms[0].limits[0].used = 85;
+  assert.deepEqual([usagePeak(data).p.id, usagePeak(data).used, usagePeak(data).level], ['claude', 85, 'warn'], '경고 기준(80%) 이상');
+  data.platforms[1].limits[1].used = 100;
+  assert.deepEqual([usagePeak(data).p.id, usagePeak(data).level], ['codex', 'full'], '100% 는 다 씀');
+  assert.equal(usagePeak({ warnAt: 90, platforms: [{ id: 'a', name: 'A', limits: [{ label: 'x', used: 85 }] }] }).level, 'ok', 'Mac 설정의 경고 기준을 따름');
+  const tie = cleanLimits({ platforms: [{ id: 'claude', name: 'Claude Code', limits: [{ label: '5h', used: 50 }] }, { id: 'codex', name: 'Codex', limits: [{ label: '5h', used: 50 }] }] });
+  assert.equal(usagePeak(tie).p.id, 'claude', '같으면 플랫폼 차례에서 앞선 것');
+  assert.equal(usagePeak({ platforms: rows.slice(2) }), null, '한도를 읽은 플랫폼이 없으면 숨김');
+  assert.equal(usagePeak(cleanLimits({ platforms: [] })), null, '연결한 에이전트가 없으면 숨김');
+  assert.equal(usagePeak(null), null);
 });
 
 test('구간 코드: 폰·Mac 이 자기 언어로 이름표를 만들고, 코드가 없으면(옛 Mac) 받은 글, 모르는 구간도 낱말이 겹치지 않음', () => {

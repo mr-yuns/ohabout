@@ -25,7 +25,6 @@ const ONE_LINE = [
   '가온 님의 가입 신청을 거절할까요?',
   '가온 님의 사용을 중지할까요? 바로 로그아웃돼요.',
   '‘개선 요청’ 요청을 지울까요? 첨부 파일도 함께 지워지고 되돌릴 수 없어요.',
-  '예전 자료를 가져오고 앱을 다시 열까요?',
   '이 Mac에 받아 둔 대화와 내 AI 기록을 지울까요? 이번 업데이트 전에 받은 메시지와 내 AI 기록은 이 Mac에만 있어 되살릴 수 없어요.',
   '이 방에서 내 AI의 답을 확인 없이 바로 올리게 바꿀까요?',
   '‘run.sh’ 파일은 열면 프로그램이 실행될 수 있는 종류(.sh)예요. 저장할까요?',
@@ -61,7 +60,15 @@ test('닫는 따옴표·괄호는 질문에 붙는다', () => {
 test('앱 안의 확인 창 단추는 질문의 동사에서 이름과 위험 표시를 정함(지우는 동작만 빨강)', async () => {
   const { confirmAction } = await import('../src/lib/confirmText.js');
   assert.deepEqual(confirmAction('이 메시지를 삭제할까요? 되돌릴 수 없어요.'), { label: '삭제', danger: true });
-  assert.deepEqual(confirmAction('‘주문’ 채팅에서 나갈까요?'), { label: '나가기', danger: true });
+  // 빨강은 지우기·내보내기(사람)·빼기·덮어쓰기만(U-007): 나가기·중지·거절·재설정은 강조색
+  assert.deepEqual(confirmAction('‘주문’ 채팅에서 나갈까요?'), { label: '나가기', danger: false });
+  assert.deepEqual(confirmAction('가온 님의 사용을 중지할까요?'), { label: '중지', danger: false });
+  assert.deepEqual(confirmAction('이 요청을 거절할까요?'), { label: '거절', danger: false });
+  assert.deepEqual(confirmAction('가온 님의 비밀번호를 재설정할까요?'), { label: '재설정', danger: false });
+  assert.deepEqual(confirmAction('이 글을 목록에서 뺄까요?'), { label: '빼기', danger: true });
+  assert.deepEqual(confirmAction('‘기본’ 방식을 덮어쓸까요?'), { label: '덮어쓰기', danger: true });
+  assert.equal(confirmAction('Leave "Orders"?').danger, false);
+  assert.equal(confirmAction('Delete "Orders"?').danger, true);
   assert.deepEqual(confirmAction('가온 님을 이 워크스페이스에서 내보낼까요? 채널에서도 함께 나가요.'), { label: '내보내기', danger: true });
   assert.deepEqual(confirmAction('판정 기록을 내보낼까요?'), { label: '내보내기', danger: false }); // 파일로 내보내기는 지우는 동작이 아님
   assert.deepEqual(confirmAction('이 채널을 보관할까요? 모두에게 읽기 전용이 돼요.'), { label: '보관', danger: false });
@@ -82,9 +89,10 @@ test('메인 프로세스가 내 동작을 한 번 더 묻는 확인도 [취소]
   assert.deepEqual(confirmAction('Claude의 모든 권한 확인을 건너뛸까요?\n이 Mac 전체에서 묻지 않고 실행해요.'), { label: '건너뛰기', danger: false });
 });
 
-test('남이 묻는 물음(닫을 수 있는 창)만 [거절] [승인], 내 동작 확인은 질문의 동사로 단추를 정함', async () => {
+test('남이 묻는 물음(닫을 수 있는 창)만 [거절] [승인], 내 동작 확인은 질문의 동사로 단추를 정함(⌘↵ 는 내 동작 확인에만)', async () => {
   const { readFile } = await import('node:fs/promises');
   const src = (await import('./koSource.mjs')).koSource(await readFile(new URL('../src/ConfirmHost.jsx', import.meta.url), 'utf8'));
   assert.match(src, /const own = req\.dismissable \? null : confirmAction\(req\.message\);/);
   assert.match(src, /rejectLabel: '취소', approveLabel: own\.label, danger: own\.danger/);
+  assert.match(src, /keys=\{!!own\}/);
 });

@@ -5,6 +5,7 @@
 // 폰 mobile/src/ui/RoomBotSettings.jsx 와 같은 칸·같은 글이에요.
 import React, { useEffect, useState } from 'react';
 import { Confirm, Field, Icon, Seg, Toggle } from '../ui.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { useRoomBot } from '../lib/useRoomBot.js';
 import {
@@ -32,11 +33,11 @@ export default function RoomBotSection({ roomId }) {
       return false;
     }
   };
+  useScreenFail(!state && loadError ? t('room.bot.loadFailed') : '', () => reload()); // 못 불러옴: [다시 시도] 대신 앱 맨 위 안내 띠(↻)
   if (!state) {
     return (
       <section className="room-bot-set" aria-label={t('room.bot.title')}>
-        <div className="set-row"><div><b>{t('room.bot.title')}</b><p>{loadError ? t('room.bot.loadFailed') : t('room.bot.intro')}</p></div></div>
-        {loadError && <button type="button" className="btn sm" onClick={() => void reload()}>{t('common.retry')}</button>}
+        <div className="set-row"><div><b>{t('room.bot.title')}</b><p>{loadError ? t('misc.notice.notLoaded') : t('room.bot.intro')}</p></div></div>
       </section>
     );
   }
@@ -52,10 +53,13 @@ export default function RoomBotSection({ roomId }) {
         <span title={canEdit ? undefined : t('room.bot.managersOnly')}><Toggle checked={!!bot.on} disabled={!canEdit} onChange={(on) => void run(() => api.setBot({ on }))} label={t('room.bot.on')} /></span>
       </div>
       {!canEdit && <p className="hint">{t('room.bot.managersOnly')}</p>}
-      <BotName key={`name:${bot.rev}`} value={bot.name || ''} canEdit={canEdit} onSave={(name) => run(() => api.setBot({ name }))} />
-      <BotText kind="join" item={botItemOf(state, 'join')} canEdit={canEdit} api={api} run={run} />
-      <BotText kind="leave" item={botItemOf(state, 'leave')} canEdit={canEdit} api={api} run={run} />
-      <Macros state={state} canEdit={canEdit} api={api} run={run} />
+      {/* 켰을 때만 봇 이름·입장 인사·나감 문구·매크로 칸이 보여요(꺼져 있으면 쓰지 않는 칸이라 숨김, P7) */}
+      {bot.on && <>
+        <BotName key={`name:${bot.rev}`} value={bot.name || ''} canEdit={canEdit} onSave={(name) => run(() => api.setBot({ name }))} />
+        <BotText kind="join" item={botItemOf(state, 'join')} canEdit={canEdit} api={api} run={run} />
+        <BotText kind="leave" item={botItemOf(state, 'leave')} canEdit={canEdit} api={api} run={run} />
+        <Macros state={state} canEdit={canEdit} api={api} run={run} />
+      </>}
       {note.text && <p className={note.bad ? 'error-text' : 'hint'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
     </section>
   );

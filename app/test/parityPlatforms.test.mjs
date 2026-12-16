@@ -1,6 +1,6 @@
 // 플랫폼 동등성: ohabout 의 에이전트·AI 기능은 Claude·Codex 한정이 아니라 대화로 쓰는 모든 플랫폼(Claude·Codex·ACP 에이전트)이 대상이에요.
 // 플랫폼 목록(agentPlatforms.mjs 의 CHAT_PLATFORM_IDS)을 돌며 같은 기능이 같은 규칙으로 열리는지 봐요. 플랫폼 기능 차이로 정말 못 하는 것은
-// 숨기지 않고 "이 에이전트는 지원하지 않아요"로 보이는지 봐요(docs/ACP.md "플랫폼 동등성").
+// "이 에이전트는 지원하지 않아요"로 보이는지 봐요(docs/ACP.md "플랫폼 동등성"). 작업 줄 메뉴만은 못 하는 항목을 빼요.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readKoSource as readFileSync } from './koSource.mjs';
@@ -8,7 +8,7 @@ import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform } from '../electron/a
 import { aiChoices, AI_LABEL, aiCheckLabel } from '../src/lib/format.js';
 import { DEFAULT_AI_VALUES, cleanPrefs, defaultAiOf, homeAiNo } from '../electron/ipcGuard.mjs';
 import { migrateLegacyPrefsData } from '../electron/personalPrefs.mjs';
-import { newSessionAi } from '../src/lib/homeAi.js';
+import { quickStartPlan } from '../src/lib/homeAi.js';
 import { unsupportedText, sessionMenuItems } from '../src/lib/soloList.js';
 import { sectionSupport } from '../src/lib/sessionInfo.js';
 import { aiLoginCommand } from '../electron/resume.mjs';
@@ -42,12 +42,14 @@ test('채널의 내 AI 고르기·기본 AI·홈 대화 시작: 모든 플랫폼
     assert.equal(defaultAiOf({ defaultAi: id }), id);
     assert.equal(cleanPrefs({ defaultAi: id }).defaultAi, id);
     assert.equal(homeAiNo(id), id);
-    assert.equal(newSessionAi({ usable: (k) => k === id }), id);
+    // 홈 새 작업: 그 플랫폼만 연결했으면 거르기와 상관없이 그 플랫폼으로 열림
+    const only = { [id]: { connected: true, available: true, login: 'ok' } };
+    assert.equal(quickStartPlan(only, id).ai, id, id);
+    assert.equal(quickStartPlan(only, '').ai, id, id);
     // 옛 전역 기본 AI 옮기기도 같은 규칙
     const data = { prefs: { defaultAi: id } };
     assert.equal(migrateLegacyPrefsData(data, 'scope', 7, { resume: true }), true, id);
   }
-  assert.equal(newSessionAi({ usable: () => false }), '', '쓸 수 있는 것이 없으면 Claude 로 대신하지 않음');
 });
 
 test('로그인: 모든 플랫폼이 같은 길(터미널에서 그 CLI 의 로그인 명령)', () => {
@@ -57,24 +59,22 @@ test('로그인: 모든 플랫폼이 같은 길(터미널에서 그 CLI 의 로�
   assert.equal(aiLoginCommand({ ai: 'antigravity' }), 'agy');
   assert.throws(() => aiLoginCommand({ ai: 'aider' }), '터미널로만 여는 플랫폼은 대화용 로그인이 아님');
   // 화면: 로그인 단추·기본 AI 로 정하기를 Claude·Codex 에만 두지 않음
-  assert.doesNotMatch(src('src/components/AiSetup.jsx'), /k === 'claude' \|\| k === 'codex'/);
+  for (const f of ['src/components/BotChip.jsx', 'src/components/PlatformRows.jsx']) assert.doesNotMatch(src(f), /k === 'claude' \|\| k === 'codex'/);
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /\{expandable && connected && status\.login && <AiLoginButton/);
   assert.match(settings, /\{expandable && <MenuItem icon=\{<Icon\.Star size=\{15\} \/>\}/);
   assert.match(src('electron/main.mjs'), /handle\('ai:login', async \(rawAi\) => \{\n  needUser\(\);\n  const ai = optionAi\(rawAi\);/);
 });
 
-test('세션 메뉴: 모든 플랫폼이 같은 항목, ACP 가 못 하는 것은 숨기지 않고 "이 에이전트는 지원하지 않아요"', () => {
+test('세션 메뉴: 모든 플랫폼이 같은 항목, ACP 가 못 하는 것(갈래·터미널·이어 가는 명령)만 줄 메뉴에서 빠지고 까닭 줄은 없음', () => {
   const menu = (ai) => sessionMenuItems({ key: `solo:${ai}:s1`, ai, has: true }, { resume: { ok: true } });
   const base = menu('codex').items.filter((x) => !x.sep).map((x) => x.id);
+  const acpOnly = ['fork', 'open', 'copy'];
   for (const id of CHAT_PLATFORM_IDS) {
     const m = menu(id);
     const ids = m.items.filter((x) => !x.sep).map((x) => x.id).filter((x) => x !== 'desktop'); // Claude 앱에서 열기는 Claude 앱 자체 기능(실행기 몫)
-    assert.deepEqual(ids, base, id);
-    if (isAcpPlatform(id)) {
-      for (const k of ['fork', 'open', 'copy']) assert.equal(m.items.find((x) => x.id === k).disabled, true, `${id} ${k}`);
-      assert.ok(m.notes.includes(unsupportedText()), id);
-    }
+    assert.deepEqual(ids, isAcpPlatform(id) ? base.filter((x) => !acpOnly.includes(x)) : base, id);
+    assert.ok(!m.notes.includes(unsupportedText()), id);
   }
 });
 
@@ -162,7 +162,7 @@ test('지난 봇 글의 플랫폼 표시(Mac 화면): 그 글을 쓴 플랫폼(m
   const dir = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '.tmp-parity-'));
   try {
     const out = path.join(dir, 'message.mjs');
-    await build({ entryPoints: [fileURLToPath(new URL('../src/components/Message.jsx', import.meta.url))], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text' } });
+    await build({ entryPoints: [fileURLToPath(new URL('../src/components/Message.jsx', import.meta.url))], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.png': 'dataurl' } });
     const { default: Message } = await import(pathToFileURL(out).href);
     const React = (await import('react')).default;
     const { renderToStaticMarkup } = await import('react-dom/server');
@@ -170,10 +170,12 @@ test('지난 봇 글의 플랫폼 표시(Mac 화면): 그 글을 쓴 플랫폼(m
     const bot = (extra = {}) => ({ id: 51, roomId: 7, kind: 'chat', authorId: 8, authorName: '박밥', authorIsAi: true, body: '점심 후보예요.', createdAt: '2026-11-29T09:00:00Z', reactions: [], meta: { botPlatform: 'claude' }, ...extra });
     // 지금은 Kiro 로 바꾼 사람의 지난 Claude 답: Claude 그대로
     const html = render(bot(), [{ userId: 8, name: '박밥', ai: 'kiro' }, { userId: 3, name: '나', ai: 'claude' }]);
-    assert.match(html, /<span class="msg-role msg-platform"><i class="plat-tile tone-[0-5]" aria-hidden="true">C<\/i>Claude<\/span>/);
-    assert.doesNotMatch(html, /<span class="msg-role msg-platform"><i class="plat-tile tone-[0-5]" aria-hidden="true">K<\/i>Kiro<\/span>/);
+    // 플랫폼은 글자 타일이 아니라 플랫폼 아이콘 + 이름(2026-12-15 소유자 결정: 플랫폼은 어디서나 아이콘으로)
+    assert.match(html, /<span class="msg-role msg-platform"><span class="agent-icon"><svg [^>]*>.*?<\/svg><\/span>Claude<\/span>/);
+    assert.doesNotMatch(html, /msg-platform">[^]*?Kiro<\/span>/);
+    assert.doesNotMatch(html, /plat-tile/);
     // 쓴 플랫폼 기록이 없는 옛 글은 지금 플랫폼으로 꾸며 보이지 않아요
-    assert.doesNotMatch(render(bot({ id: 52, meta: {} }), [{ userId: 8, name: '박밥', ai: 'kiro' }]), /<span class="msg-role msg-platform"><i class="plat-tile tone-[0-5]" aria-hidden="true">K<\/i>Kiro<\/span>/);
+    assert.doesNotMatch(render(bot({ id: 52, meta: {} }), [{ userId: 8, name: '박밥', ai: 'kiro' }]), /msg-platform/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -230,7 +232,7 @@ test('4단계 동등성: 작업 공간 플랫폼 전환·그사이 한 일은 �
   assert.doesNotMatch(src('electron/workspaceJournal.mjs'), /'(claude|codex|kiro|gemini)'/);
   // Mac 고르기(AiRows)·폰 고르기 모두 연결한 대화용 플랫폼 전부
   assert.deepEqual(aiChoices(connectedAll), CHAT_PLATFORM_IDS);
-  assert.match(src('src/components/WorkspacePlatform.jsx'), /<AiRows ai=\{ws\.platform\}/, 'Mac: 봇 플랫폼 고르기와 같은 줄 부품');
+  assert.match(src('src/components/WorkspacePlatform.jsx'), /items: \(check\) => platformRows\(check, ws\.platform, /, 'Mac: 봇 플랫폼 고르기와 같은 줄 부품');
   const journal = CHAT_PLATFORM_IDS.map((p, i) => ({ seq: i + 1, kind: 'turn', platform: p, request: `요청 ${p}`, summary: '답', files: [], foreign: '' }));
   for (const id of CHAT_PLATFORM_IDS) {
     const d = delta(journal, id, { lastSeq: 0 });

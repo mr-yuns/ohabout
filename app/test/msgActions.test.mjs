@@ -5,40 +5,66 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { messageActions, selectedTextIn } from '../src/lib/msgActions.js';
+import { MSG_PHONE_LEFT_OUT, messageActions, selectedTextIn } from '../src/lib/msgActions.js';
 import { readKoSource } from './koSource.mjs';
 
 const ids = (list) => list.map((a) => a.id);
 
-test('아이콘 줄은 반응·맡기기·선택·답장·답글·복사(있는 것만), 나머지는 ⋯ 메뉴(지우기는 위험·맨 뒤), 오른쪽 클릭은 모두', () => {
-  const full = messageActions({ canPost: true, pinned: false, bookmarks: true, bookmarked: false, pickable: true, canEdit: true });
-  assert.deepEqual(ids(full.bar), ['react', 'pick', 'reply', 'thread', 'copy']);
-  assert.deepEqual(ids(full.more), ['pin', 'bookmark', 'edit', 'delete']);
-  assert.deepEqual(ids(full.all), ['react', 'pick', 'reply', 'thread', 'copy', 'pin', 'bookmark', 'edit', 'delete']);
-  // 봇에게 묻기를 쓸 수 있으면 아이콘 줄 두 번째: 반응 › 봇에게 묻기 › 선택 › 답장 › 답글 › 복사
-  assert.deepEqual(ids(messageActions({ canPost: true, pickable: true, askBot: true, aiTask: true }).bar), ['react', 'askBot', 'pick', 'reply', 'thread', 'copy']);
-  assert.equal(messageActions({ canPost: true, askBot: true }).bar[1].label, '봇에게 묻기');
-  // 3b: 작업 맡기기는 없앴어요(옛 값을 넘겨도 어느 메뉴에도 없음)
-  assert.ok(!messageActions({ canPost: true, aiTask: true }).all.some((a) => a.id === 'aiTask'));
-  // 스레드 안에서도 봇에게 묻기는 보여요(인용 블록으로 채움)
+test('메시지 동작 목록 하나(U-004): 오른쪽 클릭 = 폰 길게 누르기, ACTION-MAP §1 순서와 구분선, 호버 줄은 지름길 넷 + ⋯ 는 나머지', () => {
+  const full = messageActions({ canPost: true, pinned: false, bookmarks: true, bookmarked: false, reminders: true, pickable: true, canEdit: true, canReport: false, askBot: true });
+  assert.deepEqual(ids(full.list), ['react', 'thread', 'reply', 'askBot', 'copy', 'pin', 'bookmark', 'remind', 'pick', 'edit', 'delete']);
+  assert.deepEqual(full.list.filter((a) => a.sep).map((a) => a.id), ['pin', 'edit'], '묶음 첫 항목 앞에 구분선');
+  // 호버 줄 ⋯ 는 호버 줄에 이미 있는 넷을 빼요(P2). 오른쪽 클릭·Shift+F10 은 list 전체
+  assert.deepEqual(ids(full.more), ['copy', 'pin', 'bookmark', 'remind', 'pick', 'edit', 'delete']);
+  assert.deepEqual(full.more.filter((a) => a.sep).map((a) => a.id), ['pin', 'edit']);
+  assert.equal(full.all, undefined);
+  const noCopy = messageActions({ canPost: true, canCopy: false, canEdit: true });
+  assert.equal(noCopy.more[0].id, 'pin');
+  assert.equal(noCopy.more[0].sep, undefined, '첫 항목 앞에는 구분선 없음');
+  // 호버 줄: 반응 · 스레드에 답글 · 인용 답장 · 봇에게 묻기(선택·복사는 메뉴에만)
+  assert.deepEqual(ids(full.bar), ['react', 'thread', 'reply', 'askBot']);
+  assert.ok(full.bar.every((a) => !a.sep));
+  assert.equal(full.bar[3].label, '봇에게 묻기');
+  // 이름·아이콘(같은 이름: 채널·DM 모두 '인용 답장', 신고는 깃발)
+  assert.deepEqual(full.list.slice(0, 5).map((a) => a.label), ['반응 추가', '스레드에 답글', '인용 답장', '봇에게 묻기', '복사']);
+  assert.equal(messageActions({ canPost: true, dm: true }).list.find((a) => a.id === 'reply').label, '인용 답장');
+  const other = messageActions({ canPost: true, canReport: true });
+  assert.deepEqual([other.list.at(-1).id, other.list.at(-1).icon, other.list.at(-1).danger], ['report', 'Flag', true]);
+  assert.equal(full.list.find((a) => a.id === 'pin').icon, 'Megaphone');
+  assert.equal(full.list.at(-1).danger, true);
+  assert.equal(full.list.filter((a) => a.danger).length, 1);
+  assert.equal(full.list.find((a) => a.id === 'pin').label, '공지로 올리기');
+  assert.equal(messageActions({ canPost: true, pinned: true }).list.find((a) => a.id === 'pin').label, '공지 내리기');
+  assert.equal(messageActions({ bookmarks: true, bookmarked: true }).list.find((a) => a.id === 'bookmark').label, '북마크 해제');
+  assert.match(full.list.find((a) => a.id === 'pick').tip, /선택해/);
+  // 3b: 작업 맡기기는 없앴어요(옛 값을 넘겨도 어느 메뉴에도 없음). 스레드 안에서도 봇에게 묻기는 보여요(인용 블록으로 채움)
+  assert.ok(!messageActions({ canPost: true, aiTask: true }).list.some((a) => a.id === 'aiTask'));
   assert.ok(messageActions({ canPost: true, inThread: true, askBot: true }).bar.some((a) => a.id === 'askBot'));
-  assert.equal(full.more.at(-1).danger, true);
-  assert.equal(full.more.filter((a) => a.danger).length, 1);
-  assert.equal(full.more[0].label, '공지로 올리기');
-  assert.equal(messageActions({ canPost: true, pinned: true }).more[0].label, '공지 내리기');
-  assert.equal(messageActions({ bookmarks: true, bookmarked: true }).more[0].label, '북마크 해제');
-  assert.match(full.bar.find((a) => a.id === 'pick').tip, /선택해/);
+  for (const a of full.list) assert.ok(a.icon, a.id);
 });
 
-test('조건: 보관된 방·구성원이 아님(복사만, ⋯ 없음), 남의 글(고치기·지우기 없음), 스레드 안(댓글·공지·선택 없음)', () => {
+test('수정: 5분이 지나면 메뉴에서 숨겨요(D8, 규칙 그대로), 폰은 다시 알림을 빼요(이 Mac 에만 저장)', () => {
+  const late = messageActions({ canPost: true, canEdit: false, editExpired: true, canDelete: true });
+  assert.ok(!late.list.some((a) => a.id === 'edit'), '옛 editExpired 를 넘겨도 흐린 줄 없이 숨김');
+  assert.ok(late.list.some((a) => a.id === 'delete'), '삭제는 그대로');
+  assert.ok(late.list.every((a) => !a.disabled && !a.hint));
+  assert.ok(!messageActions({ canPost: true }).list.some((a) => a.id === 'edit'), '남의 글·고칠 수 없는 종류는 없음');
+  const phone = messageActions({ canPost: true, bookmarks: true, reminders: true, platform: 'phone' });
+  assert.ok(!phone.list.some((a) => a.id === 'remind'));
+  assert.deepEqual(MSG_PHONE_LEFT_OUT, ['remind']);
+  assert.deepEqual(ids(phone.list), ['react', 'thread', 'reply', 'copy', 'pin', 'bookmark']);
+  assert.equal(messageActions({ canCopy: false }).list.length, 0, '본문 없는 글은 복사도 없음');
+});
+
+test('조건: 보관된 방·구성원이 아님(복사만), 남의 글(수정·삭제 없음), 스레드 안(스레드에 답글·인용 답장·공지·선택 없음)', () => {
   const read = messageActions({ canPost: false, pickable: false });
-  assert.deepEqual(ids(read.bar), ['copy']);
-  assert.deepEqual(read.more, []); // 메뉴에 항목이 없으면 ⋯ 를 숨김
+  assert.deepEqual(ids(read.list), ['copy']);
+  assert.deepEqual(read.bar, []);
   const others = messageActions({ canPost: true, pickable: true, canEdit: false });
-  assert.deepEqual(ids(others.more), ['pin']);
+  assert.deepEqual(ids(others.list), ['react', 'thread', 'reply', 'copy', 'pin', 'pick']);
   const thread = messageActions({ canPost: true, inThread: true, pickable: true, bookmarks: true, canEdit: true });
-  assert.deepEqual(ids(thread.bar), ['react', 'copy']);
-  assert.deepEqual(ids(thread.more), ['bookmark', 'edit', 'delete']);
+  assert.deepEqual(ids(thread.bar), ['react']);
+  assert.deepEqual(ids(thread.list), ['react', 'copy', 'bookmark', 'edit', 'delete']);
 });
 
 test('오른쪽 클릭의 고른 글자: 그 글 안에서 고른 글자만(비었거나 다른 글에 걸치면 빈 글자)', () => {
@@ -86,7 +112,8 @@ test('글의 동작 줄(구조): 아이콘은 messageActions 의 bar 로만 그�
   assert.doesNotMatch(bar, /label="(공지로 올리기|공지 내리기|북마크|고치기|지우기)"/); // 줄에는 없음
   assert.match(src, /onContextMenu=\{onContextMenu\}/);
   assert.match(src, /e\.key === 'ContextMenu' \|\| \(e\.shiftKey && e\.key === 'F10'\)/);
-  assert.match(src, /actMenu\.full \? acts\.all : acts\.more/);
+  assert.match(src, /\.\.\.\(actMenu\.full \? acts\.list : acts\.more\)\]/); // 오른쪽 클릭·메뉴 키(full)는 목록 전체, 호버 ⋯ 는 나머지
+  assert.match(src, /setActMenu\(\{ full: true, anchor: moreBtn\(\), sel: '', focusOnOpen: true \}\)/); // Shift+F10: 키보드로도 모든 동작
   assert.match(src, /className=\{`msg[^`]*\$\{anyMenu \? ' menu-open' : ''\}/); // 메뉴가 열린 동안 단추 줄을 남김
 });
 

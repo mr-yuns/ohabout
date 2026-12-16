@@ -209,7 +209,6 @@ export default {
   word: {
     reason: {
       botOff: (p) => `${thisRoom(p.kind, '에서')} 봇이 쉬고 있어요`,
-      othersOff: '다른 사람이 봇을 부르지 못하게 해 두었어요',
       macOff: 'Mac이 꺼져 있어 지금은 부를 수 없어요',
       playing: '참가 중이라 선택할 수 없어요(정답이 그 봇에 가요)',
     },
@@ -376,8 +375,7 @@ export default {
     hintRelease: '손을 떼면 원래 빠르기로 돌아가요',
     hintHold: '판을 누르고 있으면 3배로 빨라져요',
     hintMine: '내 화면에서만 보고 있어요. [실시간]으로 모두와 같은 장면',
-    keysFast: 'Space 빨리 · 1·2·4 빠르기 · Esc 닫기',
-    keysClose: 'Esc 닫기',
+    speedKeysTip: '숫자 키 1·2·4로도 바꿀 수 있어요. Space를 누르고 있으면 3배로 빨라져요.',
     reducedWait: '경주 중이에요. 결과는 끝나면 오른쪽에 나와요.',
   },
   bodyUi: {
@@ -488,7 +486,7 @@ export default {
     scores: '점수',
     unitWords: '단어',
     unitPoints: '점',
-    noBots: (p) => `${thisRoom(p.kind, '에')} 봇을 켠 사람이 없어요. 머리글의 내 봇에서 봇을 켜면 심판을 볼 수 있어요.`,
+    noBots: (p) => `${thisRoom(p.kind, '에')} 봇을 켠 사람이 없어요. 입력칸의 내 봇에서 봇을 켜면 심판을 볼 수 있어요.`,
     refereeBot: '심판 봇',
   },
   secretUi: {

@@ -137,11 +137,12 @@ test('최근 쓴 폴더 빼기(x): 목록에서만 빼고 확인받은 기록·�
   assert.equal(s.recentFolders()[0], '/w/a');
 });
 
-test('최근 쓴 폴더 빼기 통로: 목록에 있는 경로만 받고 남은 목록(지금 있는 폴더만)을 돌려줌, 화면은 줄마다 x 단추', () => {
+test('최근 쓴 폴더 빼기 통로: 목록에 있는 경로만 받고 남은 목록(지금 있는 폴더만)을 돌려줌, 화면은 시작 화면 폴더 메뉴의 항목', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const h = main.slice(main.indexOf("handle('solo:forgetFolder'")).split('\nhandle(')[0];
   assert.match(h, /needUser\(\)/);
   assert.match(h, /!soloStore\.recentFolders\(\)\.includes\(folder\)\) throw/);
   const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
-  assert.match(home, /await window\.room\.soloForgetFolder\(recentFolder\)/);
+  assert.match(home, /const folders = await window\.room\.soloForgetFolder\(folder\);/);
+  assert.match(home, /onClick=\{\(\) => \{ setFolderMenu\(null\); onForgetFolder\(sessionFolder\); \}\}>/);
 });

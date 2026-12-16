@@ -60,16 +60,12 @@ test('요약 줄과 안내 글: 한 줄 요약, 가장 많이 쓴 한도만 안�
 test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼짐·옛 Mac·한도 없는 에이전트) 아무것도 그리지 않음', async () => {
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
-    const { LimitStrip, LimitNote, LimitSheet } = await server.ssrLoadModule('/src/ui/AiLimits.jsx');
+    const { LimitGroups, LimitNote, LimitSheet } = await server.ssrLoadModule('/src/ui/AiLimits.jsx');
     const h = (el) => renderToStaticMarkup(el);
-    const strip = h(React.createElement(LimitStrip, { data: data() }));
-    assert.match(strip, /aria-label="사용 한도 자세히 보기"/);
-    assert.match(strip, /<b>Claude Code<\/b>/);
-    assert.match(strip, /<span>5시간 42%<\/span>/);
-    assert.match(strip, /<span>주간 18%<\/span>/);
-    assert.match(strip, /limit-item warn[^>]*><span>5시간 85%/, 'Codex 85% 는 주의 색');
-    assert.match(strip, /limit-item ok[^>]*><span>5시간 42%/);
-    assert.equal(h(React.createElement(LimitStrip, { data: null })), '', '값이 없으면 줄을 숨김');
+    // 에이전트 탭에는 한도 줄이 없고(B7) Mac 시트 안에 플랫폼별 묶음(LimitGroups)으로 보여요
+    const groups = h(React.createElement(LimitGroups, { data: data() }));
+    assert.match(groups, /<span class="limit-row-head"><span>5시간 한도<\/span><b>85%<\/b><\/span><span class="limit-bar warn"/, 'Codex 85% 는 주의 색');
+    assert.equal(h(React.createElement(LimitGroups, { data: null })), '', '값이 없으면 그리지 않음');
     const note = h(React.createElement(LimitNote, { data: data(), ai: 'codex' }));
     assert.match(note, /limit-note warn/);
     assert.match(note, /5시간 한도를 85% 사용했어요\./);
@@ -77,16 +73,21 @@ test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼�
     assert.equal(h(React.createElement(LimitNote, { data: data(), ai: 'kiro' })), '', 'Mac 이 보내지 않은 에이전트는 숨김');
     // 연결했지만 한도를 읽을 곳이 없는 플랫폼: 에이전트 탭 줄에 "한도를 볼 수 없어요"(숨기지 않음, 오류 아님), 작업 화면의 한 줄은 그리지 않음
     const more = cleanLimits({ warnAt: 80, platforms: [...data().platforms, { id: 'antigravity', name: 'Antigravity', source: true, limits: [{ label: '주간', used: 13 }] }, { id: 'kiro', name: 'Kiro', limits: [] }, { id: 'grok', name: 'Grok', source: true, checking: true, limits: [] }] });
-    const all = h(React.createElement(LimitStrip, { data: more }));
-    assert.deepEqual([...all.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ['Claude Code', 'Codex', 'Antigravity', 'Kiro', 'Grok'], '연결한 플랫폼 모두');
-    assert.match(all, /<b>Grok<\/b><span class="limit-item none"><span>확인 중<\/span>/, '아직 읽는 중이면 "확인 중"');
-    assert.match(all, /<span>주간 13%<\/span>/);
-    assert.match(all, /aria-label="Kiro · 한도를 볼 수 없어요"><b>Kiro<\/b><span class="limit-item none"><span>한도를 볼 수 없어요<\/span><\/span>/);
-    assert.doesNotMatch(all, /danger|오류/);
     assert.equal(h(React.createElement(LimitNote, { data: more, ai: 'kiro' })), '', '작업 화면에는 그리지 않음');
     assert.equal(h(React.createElement(LimitNote, { data: null, ai: 'claude' })), '');
-    // 시트는 닫혀 있으면 그리지 않음(열린 모양은 앱에서 확인)
+    // 시트는 닫혀 있으면 그리지 않음
     assert.doesNotMatch(h(React.createElement(LimitSheet, { open: false, onClose() {}, data: data() })), /한도/);
+    // 열린 시트(Claude·Codex 앱의 사용량 화면 모양, 2026-12-15 소유자 피드백): 플랫폼 머리(아이콘 · 이름) 아래 "5시간 한도 ··· 42%" + 막대,
+    // 퍼센트는 줄 오른쪽 끝에 숫자만("42% 사용" 아님), 머리에 ↻ 아이콘(글 "새로고침" 단추 없음)
+    const sheet = h(React.createElement(LimitSheet, { open: true, onClose() {}, data: more, onRefresh: async () => {} }));
+    assert.match(sheet, /class="limit-group-head"><span class="agent-icon">[\s\S]*?<span>Claude Code<\/span>/);
+    assert.match(sheet, /<span class="limit-row-head"><span>5시간 한도<\/span><b>42%<\/b><\/span><span class="limit-bar ok"/);
+    assert.match(sheet, /<span class="limit-row-head"><span>5시간 한도<\/span><b>85%<\/b><\/span><span class="limit-bar warn"/);
+    assert.doesNotMatch(sheet, /% 사용</);
+    assert.match(sheet, /class="limit-refresh" aria-label="사용량 새로고침"/);
+    assert.doesNotMatch(sheet, />새로고침</);
+    assert.match(sheet, /<p class="limit-none">이 플랫폼은 남은 한도를 볼 수 없어요\.<\/p>/);
+    assert.doesNotMatch(h(React.createElement(LimitSheet, { open: true, onClose() {}, data: more })), /limit-refresh/, '다시 읽을 수 없으면 ↻ 도 없음');
   } finally { await server.close(); }
 });
 
@@ -94,13 +95,16 @@ test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·�
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(src('src/bridge/remote.js'), /limits\(force = false\) \{\s*return this\.request\('limits', force \? \{ force: true \} : \{\}\);/);
   // 에이전트 탭을 아래로 당기면 작업 목록과 함께 사용 한도도 모두 다시 읽어요(폰은 단추 없음)
-  assert.match(src('src/ui/HomeAi.jsx'), /usePull\(\(\) => Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)\]\)\)/);
-  assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} onRefresh=\{refreshLimits\} \/>/);
-  // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음)
-  assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} onPull=\{onRefresh\}>/);
+  assert.match(src('src/ui/HomeAi.jsx'), /Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\), approvals\.refresh\?\.\(\)\]\)/);
+  // 에이전트 탭의 한도는 큰 제목 아래 Mac 줄을 누르면 여는 시트에(B7: 목록 위 한도 줄 없음), 시트를 당기면 다시 읽어요
+  assert.match(src('src/ui/HomeAi.jsx'), /<MacLine remote=\{remote\} macs=\{macs\} mac=\{mac\} off=\{off\} limits=\{limits\} onRefresh=\{refreshLimits\} onGuide=\{onMacGuide\} \/>/);
+  assert.doesNotMatch(src('src/ui/HomeAi.jsx'), /LimitStrip/);
+  assert.match(src('src/ui/AiParts.jsx'), /onPull=\{on \? onRefresh : null\}>[\s\S]*<LimitGroups data=\{limits\} \/>/);
+  // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음). 시트 머리에는 ↻ 아이콘도(당기기가 닫기 손짓과 겹침)
+  assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} head=\{head\} onPull=\{onRefresh\}>/);
+  assert.match(src('src/ui/AiLimits.jsx'), /\{busy \? <i className="spin icon-spin" aria-hidden="true"><Icon\.Refresh size=\{18\} \/><\/i> : <Icon\.Refresh size=\{18\} \/>\}/, '받는 동안 아이콘이 돌아요');
   assert.match(src('src/ui/parts.jsx'), /const behind = !!sheet && !sheet\.contains\(e\.currentTarget\);/);
   assert.match(src('src/ui/AiParts.jsx'), /useLimitsRefresh\(room, mac\?\.sid \|\| '', !!mac && !off\)/);
-  assert.doesNotMatch(src('src/ui/AiLimits.jsx'), /limit-refresh|limitsRefresh/);
   assert.match(src('src/ui/AiLimits.jsx'), /remote\.limits\(true\)/);
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote data=\{limits\} ai=\{connection\}/);
   assert.match(src('src/ui/AiParts.jsx'), /<LimitNote data=\{limits\} ai=\{ai\}/);

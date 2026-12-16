@@ -114,18 +114,19 @@ test('메시지를 새로 읽는 동안 받은 최신 판과 삭제는 남기고
   assert.deepEqual(receiveMessageWindow([outside, latest, deleted], [BASE, { ...BASE, id: 12 }, inserted]), [latest, deleted, inserted]);
 });
 
-test('수정 시트에는 기존 본문을 입력값으로 보여 주고 삭제 시트에서만 삭제 확정을 제공한다', async () => {
+test('수정 시트에는 기존 본문을 입력값으로 보여 주고, 삭제는 방 화면의 확인 시트 [취소][삭제](U-104)', async () => {
   const vite = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { default: MessageChange } = await vite.ssrLoadModule('/src/ui/MobileMessageEdit.jsx');
     const draw = (mode) => renderToStaticMarkup(React.createElement(MessageChange, { change: { mode, message: BASE }, canWrite: true, onApply() {} }));
     assert.match(draw('edit'), /<textarea[^>]*>이전 메시지<\/textarea>/);
     assert.match(draw('edit'), /저장/);
-    assert.doesNotMatch(draw('edit'), />삭제하기<\/button>/);
-    assert.match(draw('delete'), /다시 되돌릴 수 없어요/);
-    assert.match(draw('delete'), />삭제하기<\/button>/);
-    assert.doesNotMatch(draw('delete'), /<textarea/);
+    assert.doesNotMatch(draw('edit'), /삭제/);
   } finally { await vite.close(); }
+  const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
+  assert.match(screen, /<ConfirmSheet open=\{active && !!deleteAsk\}[\s\S]{0,80}title=\{t\('mobile\.room\.askDelete'\)\} note=\{t\(dm \? 'mobile\.edit\.deleteInDm' : 'mobile\.edit\.deleteInChannel'\)\}/);
+  assert.match(screen, /confirm=\{t\('misc\.msg\.delete'\)\} danger onConfirm=\{deleteOwnMessage\}/);
+  assert.match(screen, /submitOwnMessageChange\(room, \{ \.\.\.changeScope, mode: 'delete', message, text: ''/);
 });
 
 // 메시지 수정 규칙(Mac 과 같음, app/core/editRule.mjs·app/src/lib/msgEdit.js): 수정은 보낸 지 5분 안의 사람 글만, 삭제는 5분이 지나도 남음.
@@ -146,8 +147,10 @@ test('수정 노출: 보낸 지 5분 안의 내 사람 글만(서버 시각 기�
   assert.equal(mayEditOwnMessage(fresh, { ...scope, canWrite: false }, NOW), false);
   // 방 화면이 메뉴의 [수정]과 [삭제]를 따로 판단하고, 방을 불러올 때 서버 시각을 맞춥니다.
   const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
-  assert.match(screen, /\{mayEditOwnMessage\(menu, changeScope\) \? <SheetAction icon="Edit"/);
-  assert.match(screen, /\{mayChangeOwnMessage\(menu, changeScope\) \? <SheetAction icon="Trash" danger/);
+  // 메시지 시트는 Mac 과 같은 목록(msgActions): 5분 안이면 [수정], 지나면 숨김(D8), [삭제]는 그대로
+  assert.match(screen, /canEdit: mayEditOwnMessage\(m, changeScope\),/);
+  assert.doesNotMatch(screen, /editExpired/);
+  assert.match(screen, /canDelete: mayChangeOwnMessage\(m, changeScope\)/);
   assert.equal((screen.match(/setRoomClockSkew\(Date\.parse\((?:info|out)\.now\) - Date\.now\(\)\)/g) || []).length, 2);
 });
 
@@ -160,7 +163,7 @@ test('시트를 연 채 5분이 지나 저장하면 서버 거절(edit_window_pa
 
 test('답이 달린 메시지 수정: 첫 [저장]은 확인 문구를 보이고 한 번 더 눌러야 저장(Mac 의 확인 창과 같은 뜻)', async () => {
   const src = readFileSync(new URL('../src/ui/MobileMessageEdit.jsx', import.meta.url), 'utf8');
-  assert.match(src, /if \(!deleting && answered && !asking\) \{ setAsking\(true\); return; \}/);
+  assert.match(src, /if \(answered && !asking\) \{ setAsking\(true\); return; \}/);
   assert.match(src, /asking \? t\('mobile\.edit\.saveAnyway'\) : t\('common\.save'\)/);
   assert.match(src, /t\('mobile\.edit\.answered'\)/);
   const ask = ko('mobile.edit.answered');

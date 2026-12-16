@@ -116,7 +116,7 @@ test('7. 고르기 모드: 시작하면 고른 메시지로, 끝나면(취소·E
   assert.match(room, /onCopy=\{copyPicked\} onCancel=\{\(\) => endPick\(\)\}/);
   const end = fnBody(room, 'function endPick(');
   assert.match(end, /if \(a && a !== document\.body && a\.isConnected && \(a\.tabIndex >= 0 \|\| a\.closest\('\[role="dialog"\]'\)\)\) return;/); // 다른 곳이 가져간 포커스는 두기
-  assert.match(end, /\.msg-actions \[data-act="pick"\]/);
+  assert.match(end, /\.msg-actions \[data-act="more"\]/); // 선택은 ⋯ 목록 안이라(호버 줄에 없음) 고른 메시지의 ⋯ 로 돌아가요
   assert.match(end, /\.dock \.composer-input/);
 });
 
@@ -124,7 +124,7 @@ test('8. 메뉴를 여는 단추: aria-haspopup="menu"·aria-expanded, 반응 �
   assert.match(room, /<IconButton label="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
   assert.match(room, /className=\{`stage-chip[^\n]*aria-haspopup="menu" aria-expanded=\{!!stageMenu\}/);
   assert.match(composer, /className="picker"[^>]*aria-label="담당자 \{choice\}"[^>]*aria-haspopup="menu" aria-expanded=\{!!anchor\}/);
-  assert.match(composer, /aria-haspopup="menu" aria-expanded=\{rewriteOpen\}\s*onClick=\{\(\) => \{ if \(rewriteEnabled\) setRewriteOpen\(!rewriteOpen\);/);
+  assert.match(composer, /aria-haspopup="menu" aria-expanded=\{rewriteOpen\}\s*onClick=\{\(e\) => \{ rewriteAnchor\.current = e\.currentTarget; if \(rewriteEnabled\) setRewriteOpen\(!rewriteOpen\);/);
   assert.match(message, /className="reaction add"[^\n]*aria-haspopup="menu" aria-expanded=\{open\}/);
   assert.match(message, /a\.id === 'react' \? \{ 'aria-haspopup': 'menu', 'aria-expanded': !!picker \}/);
   assert.match(message, /<EmojiPicker menu selected=/);
@@ -190,7 +190,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('9. 메시지 동작 단추 이름: "이도윤 오후 3:10 메시지 더 보기"처럼 메시지마다 구분됨', async () => {
   const out = path.join(dir, 'message.mjs');
-  await build({ entryPoints: [new URL('../src/components/Message.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text' } });
+  await build({ entryPoints: [new URL('../src/components/Message.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text', '.png': 'dataurl' } });
   const Message = (await import(pathToFileURL(out).href)).default;
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
@@ -200,20 +200,22 @@ test('9. 메시지 동작 단추 이름: "이도윤 오후 3:10 메시지 더 �
   const ctx = { user, members, names: ['나', '이도윤'], canPost: true, roomId: 3, dm: false, onPickStart() {}, onBookmark() {}, bookmarkRefs: [] };
   const m = { id: 10, roomId: 3, kind: 'chat', authorId: 2, authorName: '이도윤', body: '안녕', createdAt, reactions: [{ emoji: '👍', users: [{ id: 2, name: '이도윤' }] }] };
   const html = renderToStaticMarkup(React.createElement(Message, { m, ctx }));
-  for (const label of ['반응 추가', '채널에 인용 답장', '스레드에 답글', '선택', '복사', '더 보기']) {
+  for (const label of ['반응 추가', '인용 답장', '스레드에 답글', '더 보기']) {
     assert.ok(html.includes(`aria-label="이도윤 오후 3:10 메시지 ${label}"`), label);
   }
+  // 호버 줄은 목록의 지름길만(반응·스레드·인용 답장·봇): 선택·복사는 ⋯·우클릭 목록에(ACTION-MAP §1, U-004)
+  for (const label of ['선택', '복사']) assert.ok(!html.includes(`aria-label="이도윤 오후 3:10 메시지 ${label}"`), label);
   assert.match(html, /data-act="more"[^>]*aria-haspopup="menu"/);
   assert.match(html, /hidden="">더 보기<\/span>/); // 말풍선은 짧게
   assert.match(html, /class="reaction add" aria-label="이도윤 오후 3:10 메시지 반응 추가" aria-haspopup="menu" aria-expanded="false"/);
-  // 기존 코드가 단추를 찾는 data-act 는 그대로
-  assert.match(html, /data-act="pick"/);
+  // 기존 코드가 단추를 찾는 data-act 는 그대로(⋯ = more)
+  assert.match(html, /data-act="more"/);
   assert.match(message, /const moreBtn = \(\) => root\.current\?\.querySelector\('\.msg-actions \[data-act="more"\]'\)/);
 });
 
 test('작성 도구는 질문의 상대를 고르고, 3b 부터 [작업 맡기기]는 없음(옛 값을 넘겨도 단추가 생기지 않음)', async () => {
   const out = path.join(dir, 'composer.mjs');
-  await build({ entryPoints: [new URL('../src/components/Composer.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text' } });
+  await build({ entryPoints: [new URL('../src/components/Composer.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'automatic', logLevel: 'silent', loader: { '.md': 'text', '.png': 'dataurl' } });
   const Composer = (await import(pathToFileURL(out).href)).default;
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
@@ -223,10 +225,13 @@ test('작성 도구는 질문의 상대를 고르고, 3b 부터 [작업 맡기�
     roomId: 3, draftKey: 'test:composer-controls', user, members, connected: true, ...options,
   }));
   const ready = render({ onAiTask() {}, aiTaskBlock: '내 AI가 준비되지 않았어요.' });
-  assert.match(ready, /title="[^"]*\/질문[^"]*"[^>]*>.*?<span class="tool-label">사람에게 질문<\/span><\/button>/);
+  // 사람에게 질문·문장 다듬기는 글 단추가 아니라 아이콘 + 말풍선(r3): 이름은 aria-label, 쓰임은 말풍선(설명)
+  assert.match(ready, /<button type="button" class="tool-btn icon" aria-label="사람에게 질문" aria-describedby="[^"]+" aria-pressed="false">/);
+  assert.match(ready, /<span id="[^"]+" hidden="">[^<]*\/질문[^<]*<\/span>/);
+  assert.doesNotMatch(ready, /tool-label/);
   assert.doesNotMatch(ready, /작업 맡기기/);
   assert.doesNotMatch(ready, /작업 공간 설정<\/span><\/button>/);
-  assert.doesNotMatch(render({ threadMode: true }), /사람에게 질문<\/span><\/button>/);
+  assert.doesNotMatch(render({ threadMode: true }), /aria-label="사람에게 질문"/);
 });
 
 test('channel, direct message, thread and agent composers start the hint at the caret, like the service bot composer', () => {

@@ -1,4 +1,4 @@
-// 설정 › 사용자 관리의 "서버 상태"(ServerHealth): 앱 관리자에게만 그리고, 설정 검색의 "서버 상태"가 사용자 관리 탭으로 이어짐
+// 설정 › 서버(ServerPage): 서버 상태와 감사 기록을 앱 관리자에게만 그리고, 설정 검색의 "서버 상태"가 서버 탭으로 이어짐
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,15 +6,18 @@ import { readKoSource } from './koSource.mjs';
 
 const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
 
-test('서버 상태는 사용자 관리 탭에서 앱 관리자(user.isAdmin)일 때만 그림', () => {
-  assert.match(settings, /\{tab === 'users' && user\.isAdmin && <ServerHealth serverUrl=\{serverUrl\} \/>\}/);
-  // 다른 탭이나 관리자가 아닌 곳에서는 그리지 않음(호출은 이 한 곳뿐)
-  assert.equal(settings.match(/<ServerHealth\b/g).length, 1);
+test('서버 상태와 감사 기록은 서버 탭에서 앱 관리자(user.isAdmin)일 때만 그림', () => {
+  assert.match(settings, /\{tab === 'server' && user\.isAdmin && <ServerPage serverUrl=\{serverUrl\} conn=\{connOn \? conn : null\} onToast=\{onToast\} \/>\}/);
+  assert.equal(settings.match(/<ServerPage\b/g).length, 1);
+  const page = settings.match(/function ServerPage[\s\S]*?\n\}\n/)[0];
+  assert.match(page, /\/api\/admin\/audit/);
+  // 사용자 관리에는 감사 기록이 없어요
+  assert.doesNotMatch(settings.match(/function Users\([\s\S]*?\n\}\n/)[0], /\/api\/admin\/audit/);
 });
 
-test('설정 검색의 "서버 상태"는 관리자에게만 있는 사용자 관리 항목으로 이어짐', () => {
-  const m = settings.match(/user\.isAdmin \? \[\{ id: 'users',[^\]]*?keys: '([^']*)'/);
-  assert.ok(m, '사용자 관리 항목은 관리자 목록 안에 있음');
+test('설정 검색의 "서버 상태"는 관리자에게만 있는 서버 탭으로 이어짐', () => {
+  const m = settings.match(/user\.isAdmin \? \[\{ id: 'server', group: 'admin',[^\]]*?keys: '([^']*)'/);
+  assert.ok(m, '서버 항목은 관리자 목록 안에 있음');
   assert.ok(m[1].includes('서버 상태'));
   assert.doesNotMatch(settings.replace(m[0], ''), /keys: '[^']*서버 상태/);
 });
@@ -25,7 +28,7 @@ test('서버 상태 읽기는 관리자 전용 /api/admin/health(server:adminHea
   assert.match(main, /handle\('server:adminHealth', async \(\) => \{\s*try \{\s*return await conn\.api\('GET', '\/api\/admin\/health'/);
   assert.match(preload, /serverAdminHealth: \(\) => call\('server:adminHealth'\)/);
   assert.match(settings, /window\.room\.serverAdminHealth\(\)/);
-  assert.doesNotMatch(settings.match(/function ServerHealth[\s\S]*?\n\}\n/)[0], /serverInfo/);
+  assert.doesNotMatch(settings.match(/function ServerPage[\s\S]*?\n\}\n/)[0], /serverInfo/);
   assert.match(settings, /info\.lastBackup && <p className="hint">마지막 백업/);
 });
 
@@ -34,5 +37,5 @@ test('server:adminHealth: 관리자가 아니면(403) 칸을 숨기고, API 가 
   const body = main.match(/handle\('server:adminHealth'[\s\S]*?\n\}\);/)[0];
   assert.match(body, /e\?\.status === 403\) return \{ unavailable: 'not_admin' \}/);
   assert.match(body, /e\?\.status === 404\) return conn\.api\('GET', '\/api\/health'/);
-  assert.match(settings, /!info \|\| info\.unavailable\) return null/);
+  assert.match(settings, /\{info && !info\.unavailable && \(/);
 });

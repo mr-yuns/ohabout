@@ -243,7 +243,7 @@ export function aiOptionScope(ai, raw, soloStore, rooms) {
   }
   const roomId = roomNo(raw.roomId);
   if (!rooms.has(roomId)) throw bad(tr('main.ipcGuard.isntChannelDirectMessage'));
-  // use 'bot': 채널 봇 전용 모델 칸(botOptions). 없으면 에이전트(내 AI)의 칸.
+  // use 'bot': 채널 봇 전용 모델 칸(botOptions). 아니면 에이전트(내 AI)의 칸.
   return raw.use === 'bot' ? { roomId, use: 'bot' } : { roomId };
 }
 
@@ -361,8 +361,6 @@ export function cleanPrefs(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return out;
   for (const key of BOOL_PREFS) if (typeof patch[key] === 'boolean') out[key] = patch[key];
   if (DEFAULT_AI_VALUES.includes(patch.defaultAi)) out.defaultAi = patch.defaultAi;
-  // 작업 공간 기본 플랫폼: 대화용 플랫폼 id 또는 ''(봇 플랫폼을 따름)
-  if (patch.defaultWorkspaceAi === '' || isChatPlatform(patch.defaultWorkspaceAi)) out.defaultWorkspaceAi = patch.defaultWorkspaceAi;
   if (typeof patch.askAiNoticed === 'string' && patch.askAiNoticed.length <= 40) out.askAiNoticed = patch.askAiNoticed;
   // 즐겨찾기한 사람(사용자 번호 목록, 중복·잘못된 값은 버림)
   if (Array.isArray(patch.favoritePeople)) out.favoritePeople = [...new Set(patch.favoritePeople.filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
@@ -371,8 +369,6 @@ export function cleanPrefs(patch) {
   if (typeof patch.chatGroupSel === 'string' && patch.chatGroupSel.length <= 40) out.chatGroupSel = patch.chatGroupSel;
   // 다이렉트 메시지 목록에서 고른 그룹(채널 목록의 chatGroupSel 과 따로, 이 Mac 에만)
   if (typeof patch.dmGroupSel === 'string' && patch.dmGroupSel.length <= 40) out.dmGroupSel = patch.dmGroupSel;
-  // 홈 서비스 봇 카드에서 고른 종류(전체·승인·외부 요청·제안·실패, 이 Mac 에만)
-  if (['all', 'ask', 'ext', 'suggest', 'missed'].includes(patch.homeSvcKind)) out.homeSvcKind = patch.homeSvcKind;
   // 화면 테마(밝기·강조색): 계정에 저장해 Mac·폰이 함께 씁니다(core/settings.mjs).
   if (patch.theme && typeof patch.theme === 'object' && !Array.isArray(patch.theme)) out.theme = cleanTheme(patch.theme);
   // 앱 언어(auto 또는 등록된 언어 팩 코드): 계정에 저장해 Mac·폰이 각자 이 값으로 실제 언어를 정해요(core/settings.mjs). 모르는 값은 버립니다.

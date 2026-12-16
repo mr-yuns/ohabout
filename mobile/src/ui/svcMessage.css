@@ -1,0 +1,30 @@
+/* 채널 글의 서비스 봇 글(SvcMessage.jsx): 봇 얼굴, 이름 줄의 "서비스 봇" 꼬리표, 진행 카드. 색·둥글기는 토큰으로(밝게·어둡게 같은 규칙). */
+
+.svc-face { position: relative; flex: none; display: inline-grid; place-items: center; width: var(--sz); height: var(--sz); border-radius: var(--r-md); font-size: calc(var(--sz) * .44); font-weight: 600; line-height: 1; }
+.svc-face.t0 { background: var(--t0-bg); color: var(--t0-ink); }
+.svc-face.t1 { background: var(--t1-bg); color: var(--t1-ink); }
+.svc-face.t2 { background: var(--t2-bg); color: var(--t2-ink); }
+.svc-face.t3 { background: var(--t3-bg); color: var(--t3-ink); }
+.svc-face.t4 { background: var(--t4-bg); color: var(--t4-ink); }
+.svc-face.t5 { background: var(--t5-bg); color: var(--t5-ink); }
+.svc-face-bolt { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: calc(var(--sz) * .42); height: calc(var(--sz) * .42); min-width: 13px; min-height: 13px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 2px var(--bg); }
+.svc-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; text-decoration: none; } /* 상태 칩: Mac .chip 과 같은 모양 */
+.svc-chip.acc { background: var(--accent-soft); color: var(--accent-ink); }
+.svc-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.room-screen .svc-head .msg-author { flex: 0 0 auto; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-screen .svc-head .msg-time { flex: none; }
+.room-screen .msg-role.svc-tag { flex: none; padding: 0 4px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; }
+.room-screen .msg-role.svc-tag::after { content: none; }
+.svc-card { margin-top: 4px; padding: 12px; border: .5px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.svc-card.needs_owner { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: var(--warn-bg); }
+.svc-card.failed { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.svc-card-h { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--sub); font-size: var(--fs-md); }
+.svc-card-h b { color: var(--ink); font-weight: 600; }
+.svc-card-h span:last-child:not(:first-child) { margin-left: auto; color: var(--sub); font-size: var(--fs-sm); }
+.svc-card-h.acc svg, .svc-card-h.acc b { color: var(--accent-ink); }
+.svc-card-h.warn { color: var(--warn-ink); }
+.svc-card-h.warn b { color: var(--warn-ink); }
+.svc-card-h.bad { color: var(--danger-ink); }
+.svc-card-p { margin: 8px 0 0; color: var(--ink-2); font-size: var(--fs-md); }
+.svc-steps { list-style: none; margin: 6px 0 0; padding: 0; color: var(--sub); font-size: var(--fs-sm); }
+.svc-steps li { display: flex; align-items: center; gap: 8px; }

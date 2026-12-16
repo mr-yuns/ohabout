@@ -25,7 +25,8 @@ const ROOM_GROUP_MAX = 8; // ⌘K 방 묶음(채널·다이렉트 메시지)마�
 const ROOM_IDLE_MAX = { channel: 4, dm: 3 }; // 입력 전에는 묶음마다 이만큼만(찾을 말을 쓰면 위 값까지)
 // 맨 아래 "할 수 있는 일": 입력이 없으면 앞의 3개, 있으면 이름·낱말이 맞는 4개까지(onAction 의 키와 같음)
 // label·kw 는 읽을 때 풀어요(언어를 바꾸면 곧바로 따라가게).
-const action = (id, Ic, keys) => ({ id, Ic, keys, get label() { return tNow(`nav.search.act.${id}`); }, get kw() { return tNow(`nav.search.kw.${id}`); } });
+const LABEL_OF = { bookmarks: 'nav.list.bookmarks' }; // 다른 곳과 같은 이름을 쓰는 항목(북마크 창 입구, U-016)
+const action = (id, Ic, keys) => ({ id, Ic, keys, get label() { return tNow(LABEL_OF[id] || `nav.search.act.${id}`); }, get kw() { return tNow(`nav.search.kw.${id}`); } });
 const ACTIONS = [
   action('newRoom', Icon.Plus, '⌘N'),
   action('newTask', Icon.Bot, '⌘⇧N'),
@@ -33,8 +34,11 @@ const ACTIONS = [
   action('theme', Icon.Moon, '⌘⇧L'),
   action('settings', Icon.Gear, '⌘,'),
   action('browseChannels', Icon.Channels),
+  action('bookmarks', Icon.Bookmark), // 북마크 창 입구(U-016: 알림 목록의 북마크 줄 대신 ⌘K·채널 목록 머리)
+  action('connectAgent', Icon.Bot),
 ];
-const actionOf = (it, t) => (it.type === 'ask' ? t('nav.search.askAi') : it.type === 'act' ? t('nav.search.run') : it.type === 'room' ? (it.r.dm ? t('nav.search.openDm') : t('nav.search.openChannel')) : it.m.threadId ? t('nav.search.viewInThread') : t('nav.search.goToMessage'));
+// 채널이 하나도 없을 때(처음 쓰는 사람, U-024) 입력 전 '할 수 있는 일': 없는 채널 이름이 든 예시 대신 처음 할 일 셋
+const FIRST_ACTIONS = ['newRoom', 'connectAgent', 'settings'];
 
 function highlight(text, q) {
   const match = findQueryMatch(text, q);
@@ -72,10 +76,10 @@ export function hitSnippet(m, q, t) {
 // 결과 한 줄의 모양: { id, roomId, threadId, authorName, authorIsAi, roomTitle, body, createdAt } (body 는 찾은 말 앞뒤만 잘라 온 것)
 // 거르기 칩(Slack 의 from:·before:/after:·has: 에 해당, lib/searchFilters.js): 보낸 사람·기간·종류를 칩으로 고르고, 칩만 골라도(검색어 없이) 메시지를 찾습니다.
 // 거르기도 메인 프로세스가 이 Mac 의 색인에서 합니다. 스레드에서 찾기에는 칩이 없습니다.
-// 위 막대의 입력창 칸이 있는 창(sideW·winW 를 받음)에서는 그 칸의 왼쪽·위에서 이어 펼칩니다(lib/topBar.js paletteBox).
+// 위 막대의 입력창 칸이 있는 창(sideW·winW 를 받음)에서는 그 칸의 왼쪽·위에서 이어 펼칩니다(lib/topBar.js paletteBox). 종 왼쪽 사용 한도 알약이 보이면 그 너비만큼 칸 자리가 줄어요.
 // AI에게 묻기를 쓸 수 있는지(window.room.askStatus): 열 때마다 새로 읽고, 직전 값을 남겨 둬 줄이 늦게 나타나며 아래가 밀리지 않게 해요.
 let lastAsk = null;
-export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null }) {
+export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null, svcOn = true }) {
   const { t } = useT();
   const [askStatus, setAskStatus] = useState(lastAsk);
   useEffect(() => {
@@ -189,11 +193,18 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const roomHits = roomGroups.flatMap((g) => g.hits);
 
   // AI 줄(켜져 있을 때만, 맨 위·기본 선택) → 채널·다이렉트 메시지 → 메시지 → 할 수 있는 일. 줄을 고르는 순서도 이 차례예요.
-  const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
+  const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW, document.querySelector('.topbar .tb-usage')?.offsetWidth || 0); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
   const global = !threadScope && !inRoom;
   const askMode = global && onAsk ? askState(askStatus) : 'off';
-  const asks = askMode === 'on' ? (query ? [query] : askExamples()) : [];
-  const acts = global && onAction && !filtered ? ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.toLowerCase().includes(query.toLowerCase()) || a.kw.toLowerCase().includes(query.toLowerCase()))).slice(0, query ? 4 : 3) : [];
+  // 입력 전 예시(U-024): 채널이 없으면 예시를 숨기고 처음 할 일만, 있으면 둘째 예시를 실제 채널 이름으로
+  const firstChannel = rooms.find((r) => !r.dm && !r.archived);
+  const fresh = global && !query && !firstChannel;
+  // 셋째 예시(서비스 봇 만들기)는 서비스 봇을 쓰는 계정에만
+  const examples = () => { const ex = askExamples(); ex[1] = t('nav.search.exRoom', { name: firstChannel.title }); return svcOn ? ex : ex.slice(0, 2); };
+  const asks = askMode === 'on' ? (query ? [query] : fresh ? [] : examples()) : [];
+  const acts = !(global && onAction && !filtered) ? []
+    : fresh ? FIRST_ACTIONS.filter((id) => id !== 'connectAgent' || askMode !== 'noagent').map((id) => ACTIONS.find((a) => a.id === id))
+      : ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.toLowerCase().includes(query.toLowerCase()) || a.kw.toLowerCase().includes(query.toLowerCase()))).slice(0, query ? 4 : 3);
   const items = [
     ...asks.map((text) => ({ key: `a${text}`, type: 'ask', text })),
     ...roomHits.map((r) => ({ key: `r${r.id}`, type: 'room', r })),
@@ -233,10 +244,9 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           {inRoom && <span className="scope-chip"><span className="scope-chip-text">{roomScope.title}</span><button type="button" aria-label={t('nav.search.widen')} title={t('nav.search.widen')} onClick={widen}><Icon.Close size={12} /></button></span>}
           <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId} aria-activedescendant={items.length && !picking ? `${listId}-${pick}` : undefined} value={q} placeholder={threadScope ? t('nav.search.input.thread') : inRoom ? t('nav.search.input.room') : t('nav.topBar.placeholder')} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} aria-label={threadScope ? t('nav.search.input.label.thread') : inRoom ? t('nav.search.input.label.room') : t('nav.search.input.label.all')} />
           {!threadScope && !inRoom && space && !space.isDefault && <span className="space-tag">{space.name}</span>}
-          <kbd>esc</kbd>
         </div>
-        {!threadScope && (
-          // 거르기 칩: 같은 칩을 다시 누르면 풀립니다. 보낸 사람은 고른 사람 칩을 누르면 풀립니다.
+        {!threadScope && (q.trim() || filtered || picking) && (
+          // 거르기 칩: 무언가 입력했거나 이미 거르는 중일 때만 보입니다. 같은 칩을 다시 누르면 풀립니다. 보낸 사람은 고른 사람 칩을 누르면 풀립니다.
           <div className="palette-more chip-choice" role="group" aria-label={t('nav.search.filters')}>
             {person
               ? <button type="button" className="choice on" aria-pressed="true" title={t('nav.search.clearSender')} aria-label={t('nav.search.clearSenderNamed', { name: person.name })} onClick={() => setPerson(null)}>{`${person.name} ×`}</button>
@@ -249,7 +259,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           // 보낸 사람 고르기: 사람 찾기는 다른 창과 같이 서버의 사람 목록(지금 워크스페이스)에서 합니다. 메시지 거르기는 이 Mac 의 색인에서 합니다.
           <div className="palette-list">
             <UserSearch autoFocus spaceId={space?.id} placeholder={t('nav.search.senderPh')} emptyText={t('nav.search.senderEmpty')}
-              renderAction={(u) => <button type="button" className="choice" onClick={() => { setPerson({ id: u.id, name: u.name }); setPicking(false); input.current?.focus(); }}>{t('ui.select')}</button>} />
+              onPick={(u) => { setPerson({ id: u.id, name: u.name }); setPicking(false); input.current?.focus(); }} />
           </div>
         )}
         <div className="palette-list" ref={listRef} id={listId} role="listbox" aria-label={t('nav.search.results')} hidden={picking}>
@@ -316,12 +326,10 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
             );
           })}
         </div>
-        {/* 아래 동작 줄: 왼쪽은 ohabout 표시, 오른쪽은 지금 고른 줄에서 ↵ 를 누르면 일어나는 일 */}
+        {/* 아래 줄: ohabout 표시와 결과 수만(키보드 안내 글은 두지 않음, r7 소유자 결정) */}
         <div className="palette-foot">
           <span className="palette-brand"><i className="palette-mark" aria-hidden="true" />{BRAND_NAME}</span>
           {text && hits.length > 0 && <span className="palette-count">{t('nav.search.count', { n: hits.length })}</span>}
-          <span><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.search.move')}</span>
-          {items[pick] && !picking && <><i className="palette-sep" aria-hidden="true" /><span className="palette-act"><b>{actionOf(items[pick], t)}</b><Kbd keys="↵" /></span></>}
         </div>
       </div>
     </div>

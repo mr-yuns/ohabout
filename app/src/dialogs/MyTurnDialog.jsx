@@ -1,5 +1,7 @@
 import React from 'react';
 import { Chip, EmptyState, Icon, LoadingText, Modal } from '../ui.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from '../components/PullRefresh.jsx';
 import { DECISION_KIND, shortWhen } from '../lib/format.js';
 import { approvalSubject } from '../lib/aiParts.js';
 import { turnKey, turnLists, waitingText } from '../lib/myTurn.js';
@@ -119,15 +121,12 @@ function TurnRow({ item, onOpen }) {
 // "내 차례": 내가 속한 모든 공간·방에서 내가 할 일(내 판정, 나에게 온 답 없는 질문)과 내가 기다리는 일(내가 한 질문)을 모아 봅니다.
 // 기한이 있으면 임박한 것부터 보이고, 누르면 그 공간·방·글로 갑니다.
 // local: 이 Mac 에만 있는 할 일(내 AI 가 기다리는 것, 시각이 된 다시 알림). lib/myTurn.js 의 localTurn 참고.
-// only: 홈 '나에게 온 질문' 카드에서 열면 카드와 같은 것(판정·질문)만 먼저 보여요(MX-003: 카드 2 ↔ 창 7). 아래 [내 차례 모두 보기]로 전부.
-const ASK_TYPES = ['decision', 'question'];
-export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, loading, error = '', only = '', onRetry, onClose, onOpen }) {
+export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, loading, error = '', onRetry, onRefresh = null, onClose, onOpen }) {
   const { t } = useT();
+  // 목록 맨 위에서 더 당기면(트랙패드·휠·F5·⌘R) 다시 읽어요(U-013). 실패는 앱 맨 위 안내 띠가 알려요.
+  const pull = usePullRefresh(onRefresh, { disabled: !onRefresh });
   const lists = turnLists(turn, flowChecks, rooms, null, local);
-  const [all, setAll] = React.useState(only !== 'asks');
-  const asksOnly = !all;
-  const mine = asksOnly ? lists.mine.filter((x) => ASK_TYPES.includes(x.type)) : lists.mine;
-  const { waiting, waitingLabel } = lists;
+  const { mine, waiting, waitingLabel } = lists;
   // 한 번만 말해요: 처음 불러오는 동안은 표시 하나, 둘 다 비면 묶음 제목·0 배지 없이 빈 상태 하나만(원칙 1절).
   const first = loading && !turn;
   const failed = !!error && !turn;
@@ -135,6 +134,7 @@ export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, lo
   return (
     <Modal title={t('chat.turn.title')} size="lg" onClose={onClose}>
       <div className="turn-list">
+        {onRefresh && <PullRefresh pull={pull} />}
         {error && <p className="hint warn" role="alert">{error} <button type="button" className="link-btn" onClick={onRetry}>{t('common.retry')}</button></p>}
         {loading && turn && <p className="hint" role="status"><LoadingText text={t('chat.turn.refreshing')} /></p>}
         {empty ? (
@@ -142,15 +142,13 @@ export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, lo
             : !failed && <EmptyState icon={<Icon.CheckAll size={22} />} title={t('chat.turn.allDone')} />
         ) : (
           <>
-            <h3 className="turn-head">{asksOnly ? t('chat.turn.asksOnly') : t('chat.turn.mine')} <Chip tone={mine.length ? 'accent' : undefined}>{mine.length}</Chip></h3>
+            <h3 className="turn-head">{t('chat.turn.mine')} <Chip tone={mine.length ? 'accent' : undefined}>{mine.length}</Chip></h3>
             {mine.length === 0 && <p className="section-empty">{failed ? t('chat.turn.loadFail') : t('chat.turn.nothingMine')}</p>}
             <ul>{mine.map((x) => <TurnRow key={turnKey(x)} item={x} onOpen={onOpen} />)}</ul>
-            {asksOnly && lists.mine.length > mine.length && <button type="button" className="btn sm text turn-all" onClick={() => setAll(true)}>{t('chat.turn.showAll', { n: lists.mine.length })}</button>}
-            {!asksOnly && <><h3 className="turn-head">{t('chat.turn.waiting')} {!first && <Chip title={waitingLabel || undefined}>{turn?.waitingHasMore ? `${waiting.length}+` : waiting.length}</Chip>}</h3>
+            <h3 className="turn-head">{t('chat.turn.waiting')} {!first && <Chip title={waitingLabel || undefined}>{turn?.waitingHasMore ? `${waiting.length}+` : waiting.length}</Chip>}</h3>
             {turn?.waitingHasMore && <p className="section-empty">{t('chat.turn.upTo', { n: turn.waiting.length })}</p>}
             {!waitingLabel && <p className="section-empty">{first ? <LoadingText /> : failed ? t('chat.turn.loadFail') : t('chat.turn.nothingWaiting')}</p>}
             <ul>{waiting.map((x) => <TurnRow key={`w${x.messageId}`} item={x} onOpen={onOpen} />)}</ul>
-            </>}
           </>
         )}
       </div>

@@ -1,8 +1,6 @@
 import { ConsentRooms, useBotConsent } from './components/BotConsent.jsx';
 import { BRAND_NAME } from '../core/brand.mjs';
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
-import { EXT_ACT_DONE, extActLoop } from './lib/svcText.js';
-import { extActNotice } from './lib/serviceBots.js';
 import { HELD_DRAFTS, applyDraftMoves, heldBy, popoutDraftMoves, roomDraftKey, sessionKeys } from './lib/draftKey.js';
 import { roomScope, bannerKey } from './lib/banners.js';
 import { defaultAiTries, saveMine, shouldApplyDefaultAi } from './lib/roomAi.js';
@@ -19,7 +17,7 @@ import Sidebar from './components/Sidebar.jsx';
 import Rail from './components/Rail.jsx';
 import TopBar from './components/TopBar.jsx';
 import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
-import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, toggleRoomInGroup, validSelection } from './lib/chatGroups.js';
+import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
 import { SETTING_KEYS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
@@ -43,7 +41,6 @@ import { chatDeskStorageKey } from './lib/chatDeskStorage.js';
 import { guideSettingsTab } from '../core/appGuide.mjs';
 import { hasOrg } from './lib/org.js';
 import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
-import { svcDeskStorageKey } from './lib/svcDesk.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
 import { canPair, coversDesks, deskForList, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
@@ -54,7 +51,7 @@ import { closeKeyAction } from './lib/closeKey.js';
 import { readAllNote } from './lib/roomSort.js';
 import { adjacentPane, deskCompact } from './lib/sessionGeometry.js';
 import Room, { RoomSkeleton } from './components/Room.jsx';
-import ConnStrip from './components/ConnStrip.jsx';
+import AppNotice from './components/AppNotice.jsx';
 import { composerMemo } from './components/Composer.jsx';
 import { clearThumbs } from './lib/fileSource.js';
 import { forgetAllPromptDrafts, forgetPromptDraft } from './lib/promptDraft.js';
@@ -65,12 +62,17 @@ import AiPanel, { clearAiDrafts, useAiLog } from './components/WorkspacePanel.js
 import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';
 import BotChip from './components/BotChip.jsx';
+import { refreshVisible, refreshVisibleJobs } from './lib/usePullRefresh.js';
+import { connText, noticeOf, retryFails, useFailNotice, useScreenFail } from './lib/appNotice.js';
+import { emptyPane } from './lib/emptyPane.js';
+import { startAchieved, startListPatch, START_COUNT } from './lib/startList.js';
 import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
+import { waitCounts } from './lib/waitCounts.js';
 import { PlanDialog } from './components/AiParts.jsx';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from './lib/roomNav.js';
-import { useAgentUnread, useThreads } from './lib/useAlertSources.js';
+import { reloadAgentUnread, useAgentUnread, useThreads } from './lib/useAlertSources.js';
 import { readAllAlerts, readAllNotice } from './lib/readAlerts.js';
-import { alertsCount, groupsForList, kindIndex, mergeGroupRooms, pushRecent, railCounts, readRecent, recentStorageKey, roomKind, writeRecent } from './lib/navLists.js';
+import { alertsCount, kindIndex, mergeGroupRooms, pushRecent, railCounts, readRecent, recentStorageKey, roomKind, writeRecent } from './lib/navLists.js';
 import { waitTip } from './lib/soloList.js';
 import { useT } from './lib/i18n.jsx';
 import { t as tNow } from '../core/i18n/index.mjs';
@@ -86,7 +88,7 @@ import { QuitWaitStrip, UpdateStrip } from './components/AppStrips.jsx';
 import { updateLine } from './lib/updateProgress.js';
 import { editedDialogs, leftoverKey, leftoverSummary, watchDialogEdits } from './lib/leftovers.js';
 import { mergeManage } from './lib/manageJob.js';
-import { NewRoomDialog, InviteDialog, RoomSettingsDialog, ArtifactDialog, RedraftDialog, HelpDialog, DmDialog, BrowseChannelsDialog } from './dialogs/RoomDialogs.jsx';
+import { NewRoomDialog, InviteDialog, ArtifactDialog, RedraftDialog, HelpDialog, DmDialog, BrowseChannelsDialog } from './dialogs/RoomDialogs.jsx';
 import ApprovalDialog from './dialogs/ApprovalDialog.jsx';
 import ChoiceDialog from './dialogs/ChoiceDialog.jsx';
 import FormDialog from './dialogs/FormDialog.jsx';
@@ -116,7 +118,7 @@ import { PersonalReplyShare } from './components/AiChat.jsx';
 import Home, { clearHomeMemo, soloDraftKey } from './components/Home.jsx';
 import { turnLists } from './lib/myTurn.js';
 import { applyGameEvent, isMyGameTurn, peekGame, resetGames } from './lib/games.js';
-import { remindWhen } from './lib/reminders.js';
+import { remindChoices, remindWhen } from './lib/reminders.js';
 import { lateLine } from './lib/scheduled.js';
 import { advanceAsk, advanceFailure, advanceInfo, arrivalText, hasFlow, newArrivals, pendingIds, progressLine, turnEvent, turnNotifyText, assignNotifyText, returnedNotifyText } from './lib/flow.js';
 import { isGone } from './lib/locked.js';
@@ -151,7 +153,6 @@ import useServiceBots from './lib/useServiceBots.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
 import ServiceBots from './components/ServiceBots.jsx';
 import HomeBoard from './components/HomeBoard.jsx';
-import HomeSvc from './components/HomeSvc.jsx';
 import HomeMemo from './components/HomeMemo.jsx';
 import { ServiceBotsRoom } from './components/ServiceBotDialogs.jsx'; // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
 
@@ -159,6 +160,7 @@ const MISSED_MIN = 10; // 안 읽은 글이 이만큼 넘으면 "놓친 내용 �
 const api = (...args) => window.room.api(...args);
 const remember = (key, value) => { try { localStorage.setItem(key, value ?? ''); } catch {} };
 const recall = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
+const NOOP_ASYNC = async () => {}; // 누를 수 없는 미리보기 칩(previewChat)의 자리 채움
 // 이 방에서 다시 올릴 AI 지침: 방금 실패한 것이거나, 앱을 다시 켜기 전에 적어 둔 것. 지침이 이미 올라갔으면 없음.
 const guideRetryFor = (cur, snap, read) => {
   if (!snap) return null;
@@ -203,7 +205,7 @@ const SoloShareDialog = lazy(() => import('./dialogs/SoloShareDialog.jsx'));
 // 옛 "작업 맡기기"(AiTaskDialog)는 3b단계에 없앴어요. 업무는 @봇 호출 → 넘기기 카드로 작업 공간에 가요(docs/ACP.md "봇 → 작업 공간 넘기기").
 
 // 쓰던 내용이 있을 수 있는 창(알림을 눌러도 바로 닫지 않음): 설정·새 채널·채널 설정·개선 요청·다시 쓰기·공유·초대 등
-const HOLDS_INPUT = new Set(['artifact', 'feedback', 'invite', 'new', 'newSpace', 'redraft', 'roomSettings', 'settings', 'soloShare', 'spaceSettings']);
+const HOLDS_INPUT = new Set(['artifact', 'feedback', 'invite', 'new', 'newSpace', 'redraft', 'settings', 'soloShare', 'spaceSettings']);
 // 채널을 열지 못한 까닭: 정말 열 수 없음(없어진 채널·비공개·권한 없음·구성원 아님)이면 기억해 둔 모습을 버리고 닫습니다.
 // 연결이 끊김·서버가 잠시 답하지 않음·시간 초과면 기억해 둔 화면을 그대로 두고, 다시 연결되면 onConnStatus 의 loadRoom 이 맞춥니다.
 const ROOM_GONE = new Set(['no_room', 'private_room', 'forbidden', 'not_member']);
@@ -249,7 +251,7 @@ export default function App() {
   const [inviteError, setInviteError] = useState('');
   const acceptingInvite = useRef(false);
   const [rooms, setRooms] = useState([]);
-  const [roomsLoad, setRoomsLoad] = useState('loading'); // 방 목록: loading(받는 중) · ready(받음) · failed(처음 받기에 실패: 사이드바에 [다시 시도])
+  const [roomsLoad, setRoomsLoad] = useState('loading'); // 방 목록: loading(받는 중) · ready(받음) · failed(처음 받기에 실패: 앱 맨 위 안내 띠에 ↻)
   const [roomWait, setRoomWait] = useState(null); // 열지 못한 채널(기억해 둔 화면 없음): { roomId, waiting(연결을 기다림) }
   const roomsRef = useRef([]);
   roomsRef.current = rooms;
@@ -299,7 +301,7 @@ export default function App() {
   const newTaskRef = useRef(null);
   const runMenuRef = useRef(null);
   const toggleLookRef = useRef(null);
-  const svcRoomFns = useRef({ key: null, ok: null, rooms: null, archived: null, title: null }); // 서비스 봇 화면·홈 카드에 넘길 roomOk·roomTitle(내용이 바뀔 때만 새 함수, 아래)
+  const svcRoomFns = useRef({ rooms: null, archived: null, title: null }); // 서비스 봇 화면에 넘길 roomTitle(내용이 바뀔 때만 새 함수, 아래)
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
   const homeNewRef = useRef(null); // 새 작업 시작(Home 이 채움, 홈 대시보드 에이전트 카드의 [새 작업])
@@ -316,10 +318,11 @@ export default function App() {
   // null: 대화 보기에서 포커스 칸의 대화를 비웁니다(탭은 그대로. 워크스페이스를 바꿔 그 대화가 목록에 없을 때 등).
   // 작업을 보는 중이면 지금 대화가 원래 없으므로 아무것도 하지 않습니다(대화로 돌아오면 마지막 대화가 그대로 보이게).
   // 볼 수 없게 된 대화는 closeRoomView 로 탭을 닫습니다.
-  const setCurrentId = useCallback((id) => {
+  // tab: 'preview'(목록에서 그냥 누름 → 미리보기 탭) · 'pin'(⌘클릭·가운데 클릭 → 고정 탭) · 없음(다른 길: 지금처럼 고정 탭으로 열기), U-039
+  const setCurrentId = useCallback((id, tab = null) => {
     if (popoutRef.current) { setPopoutRoom(id); return; }
     if (id == null) { if (mainViewRef.current === 'chat') chatAct.current({ type: 'deselect' }); return; }
-    chatAct.current({ type: 'open', room: id });
+    chatAct.current({ type: 'open', room: id, preview: tab === 'preview', pin: tab === 'pin' });
     setMainView('chat');
   }, []);
   // 탭·분할 화면을 보이는지(주 창의 대화 보기. 열린 대화가 없어도 그 빈 화면에 왼쪽 목록의 대화를 끌어다 놓을 수 있게 늘 그림)와, 포커스가 없는 칸에 미리 보이는 대화들.
@@ -419,18 +422,19 @@ export default function App() {
     window.room.connState().then(st => { if (!updated && st && st.status !== 'idle') setConn(st); }).catch(() => {});
     return () => { updated = true; off(); };
   }, [user?.id]);
-  const connNote = conn.status === 'connecting' ? tNow('nav.app.conn.connecting')
-    : conn.reason === 'limited' ? tNow('nav.app.conn.limited')
-    : conn.reason === 'busy' ? tNow('nav.app.conn.busy')
-    : conn.reason === 'timeout' ? tNow('nav.app.conn.timeout')
-    : conn.reason === 'unavailable' ? tNow('nav.app.conn.unavailable')
-    : conn.reason === 'offline' ? tNow('nav.app.conn.offline')
-    : tNow('nav.app.conn.lost');
-  // 홈·방 위의 연결 띠(ConnStrip): 끊겨도 4.5초 안에 다시 붙으면 띠를 보이지 않고, 그 뒤 회색 "다시 연결하는 중"(soft),
-  // 15초가 더 지나도 못 붙으면 주황 띠(long: 까닭 + [지금 다시 연결])로 바꿔요(lib/connNotice.js, 폰과 같은 시간).
+  // 앱 맨 위 안내 띠(AppNotice, 2026-12-15 소유자 결정: 연결·새로고침 문제는 모두 이 띠 하나로): 끊겨도 4.5초 안에 다시 붙으면 띠를 보이지 않고,
+  // 그 뒤 차분한 띠 "다시 연결하는 중"(soft), 15초가 더 지나도 못 붙으면 주황 띠(long: 까닭 한 줄)로 바꿔요(lib/connNotice.js, 폰과 같은 시간). 띠의 ↻ 는 다시 연결 + 새로고침.
   // 다른 기기의 연결이 너무 많음(limited)은 사람이 할 일이 있어 띠가 뜨면 바로 주황으로 알려요. '' 이면 띠 없음.
   const connBand = useConnNotice(conn.status, true);
   const connStrip = connected || !connBand.shown ? '' : connBand.long || conn.reason === 'limited' ? 'long' : 'soft';
+  const refreshFail = useFailNotice();
+  const appNotice = noticeOf({ conn: connStrip, note: connText(conn), fail: refreshFail });
+  // 띠가 보일 만큼 끊겼다가 다시 붙으면 지금 보이는 칸(당기기로 등록된 목록·홈·알림)을 새로 읽어요(U-017, ⌘R 과 같은 refreshVisible).
+  const connWasDown = useRef(false);
+  useEffect(() => {
+    if (connStrip) connWasDown.current = true;
+    else if (connected && connWasDown.current) { connWasDown.current = false; refreshVisible(); }
+  }, [connStrip, connected]);
   // 오른쪽 보조 패널: 칸 하나에 [내 AI | 대화 정보] 탭 둘이에요(2026-11 사용자 결정: 머리 줄 단추도 하나, 처음 열면 내 AI 탭).
   // aiOpen·infoOpen 은 '칸이 열려 있고 그 탭을 고름'이라 늘 둘 중 하나만 참이에요. 열고 닫기·탭 고르기는 openSide 하나로만 해요.
   // (예전 저장값 panel·panelWidth 는 처음 값으로만 이어받고, 둘 다 열려 있던 값은 내 AI 탭으로 읽어요.)
@@ -482,6 +486,16 @@ export default function App() {
   // 스레드를 내 AI·방 정보와 나란히 놓을 수 있는 너비인지. 아니면 예전처럼 한 번에 하나만(스레드를 열면 내 AI·방 정보는 잠시 숨김).
   const wideRef = useRef(false);
   const [overlay, setOverlay] = useState(null);
+  // 채팅 책상 자리를 덮는 목록 화면('threads' | 'bookmarks', components/ListPage.jsx): 목록 위 스레드·북마크 줄, 북마크 알림의 [보기], ⌘K.
+  // 채널을 열거나(openRoom) 막대로 다른 목록에 가면 닫혀요. 별도 창은 채팅 책상이 없어 전처럼 창(overlay)으로 띄워요.
+  const [chatCover, setChatCover] = useState(null);
+  const openCover = (kind) => {
+    if (config.windowRoomId) { setOverlay({ type: kind }); return; }
+    setOverlay(null);
+    boardLeave.current?.('channel');
+    setMainView('chat');
+    setChatCover(kind);
+  };
   const [ask, setAsk] = useState(null); // AI에게 묻기 답 창({ question, box, status }). 찾기 창에서 Enter 로 열어요(dialogs/AskPanel.jsx).
   useEffect(() => { if (ask && overlay && overlay.type !== 'soloShare') setAsk(null); }, [overlay]);
   const overlayRef = useRef(null);
@@ -596,8 +610,8 @@ export default function App() {
     else setWhatsNewDot(notesUnseen(NOTES, previous));
   }, [userId, config.windowRoomId]);
   const closeWhatsNew = () => { if (NOTES) remember('whatsNew', NOTES.id); setWhatsNew(false); setWhatsNewDot(false); };
-  const [aiSetup, setAiSetup] = useState(0); // 채널 머리글의 내 봇 칩에서 선택 창을 펼칩니다.
-  const [aiSetupClose, setAiSetupClose] = useState(0); // 내 봇 칩의 선택 창을 닫습니다(고른 뒤 원래 하려던 동작으로 넘어갈 때).
+  const [aiSetup, setAiSetup] = useState(0); // 채널 입력칸의 내 봇 칩에서 플랫폼 칸을 펼칩니다.
+  const [aiSetupClose, setAiSetupClose] = useState(0); // 내 봇 칩의 플랫폼 칸을 닫습니다(고른 뒤 원래 하려던 동작으로 넘어갈 때).
   // "내 AI 부터" 문지기(lib/aiFirst.js 의 createAiGate): 고른 뒤 이어 할 동작을 선택 창이 열려 있는 동안 쥐고 있습니다.
   // notify·openOverlay 는 그릴 때마다 새로 만들어지므로 지금 것을 aiGateDeps 로 부릅니다.
   const aiGateDeps = useRef(null);
@@ -1013,6 +1027,13 @@ export default function App() {
       .then(() => setTurnLoad({ busy: false, error: '' }))
       .catch((e) => { if (gen === sessionGen.current) setTurnLoad({ busy: false, error: e?.code === 'cancelled' ? '' : (e?.message || ''), failed: e?.code !== 'cancelled' && !e?.message }); });
   }, [turnListRead]);
+  // 당겨서 새로고침(U-013, 홈·알림·내 차례 창): 내 차례를 바로 다시 읽어요. 실패하면 throw 해요(보이던 목록은 그대로, 실패는 앱 맨 위 안내 띠).
+  const pullTurn = useCallback(() => {
+    const gen = sessionGen.current;
+    clearTimeout(timers.current.turn);
+    return turnListRead(() => api('GET', '/api/my-turn'), (list) => setTurn(list), () => gen === sessionGen.current)
+      .then(() => { if (gen === sessionGen.current) setTurnLoad({ busy: false, error: '' }); }, (e) => { if (e?.code !== 'cancelled') throw e; });
+  }, [turnListRead]);
 
   const refreshTurn = useCallback(() => {
     const gen = sessionGen.current;
@@ -1295,9 +1316,10 @@ export default function App() {
     }
     openedVia.current = null;
   }, [currentId]);
-  const openRoom = useCallback((id, messageId, threadId, moveFocus = false) => {
+  const openRoom = useCallback((id, messageId, threadId, moveFocus = false, tab = null) => {
     openingRoomRef.current = id; // 바로 뒤 openSide 가 잠깐 여는 옆 칸을 이 방에 묶게(같은 사건 안, 다음 그리기에서 지움)
     setOverlay(null);
+    setChatCover(null);
     if (config.windowRoomId && id !== config.windowRoomId) {
       window.room.openInMain(id, messageId, threadId).catch(e => notify(e.message, null, 'error'));
       return;
@@ -1319,7 +1341,7 @@ export default function App() {
     const sp = spacesRef.current.find((x) => x.id === spaceIdRef.current);
     if (row && sp && !visibleInSpace(row, sp)) switchSpace(row.dm ? dmSpaceOf(row, spacesRef.current)?.id : row.spaceId, { keepRoom: true });
     boardLeave.current?.(row?.dm ? 'dm' : 'channel');
-    setCurrentId(id);
+    setCurrentId(id, tab);
   }, [openThread, switchSpace, config.windowRoomId, notify]);
 
   async function acceptInvitation() {
@@ -1416,13 +1438,6 @@ export default function App() {
             .catch(() => {});
         }
       }
-      // 옛 게임 심판 허용을 꺼 두어 "다른 사람이 내 봇 부르기"도 꺼진 채로 옮겨 왔으면 한 번만 알려요.
-      if (plan.notices?.includes('botOthersOff')) {
-        const seen = `botOthersMoved:${serverUrlRef.current}:${owner}`;
-        let shown = false;
-        try { shown = localStorage.getItem(seen) === '1'; localStorage.setItem(seen, '1'); } catch {}
-        if (!shown) notify(tNow('bots.core.othersMoved'), null, 'info');
-      }
     } catch { /* 연결이 돌아오면 다시 맞춥니다 */ }
   }, [config.windowRoomId, applyShared, putShared]); // eslint-disable-line react-hooks/exhaustive-deps
   // 다른 기기에서 지운 그룹을 고치던 창은 닫습니다(없는 그룹을 저장하려 하지 않게).
@@ -1480,6 +1495,16 @@ export default function App() {
   }, [setupDecision]); // eslint-disable-line react-hooks/exhaustive-deps
   const setupResume = setupDecision?.kind === 'resume' && !setupOpen && !setupLater ? setupDecision : null;
   const startListShown = !!setupMac?.done && !setupMac.list.closed && !setupOpen && !setupResume && !!userId && !config.windowRoomId;
+  const startListLeft = startListShown && (setupMac.list.done?.length || 0) < START_COUNT; // 홈 맨 위 카드는 다 끝내기 전까지만
+  // 시작 목록을 보일 때 이미 이룬 항목(채널 있음·구성원 2명 이상·봇을 부른 글)을 한 번 체크해 저장하고, 넷이 다 차면 접어요(U-019, lib/startList.js).
+  // 계정마다 한 번만(그 뒤 사람이 체크를 풀어도 다시 채우지 않음).
+  const startAutoFor = useRef(null);
+  useEffect(() => {
+    if (!startListShown || roomsLoad !== 'ready' || startAutoFor.current === userId) return;
+    startAutoFor.current = userId;
+    const patch = startListPatch(setupMac.list, startAchieved({ rooms, messages: snap?.messages || [], userId }));
+    if (patch) writeSetupMac({ list: patch });
+  }, [startListShown, roomsLoad, userId, rooms, snap, setupMac, writeSetupMac]);
   const setupProgress = useCallback(({ step, done }) => {
     if (setupOpen?.replay) return;
     const rec = {};
@@ -1728,8 +1753,8 @@ export default function App() {
   }, [user?.id, config.windowRoomId, loadRooms, loadSpaces, notify, refreshTurn, loadShared]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 채널을 열지 못했을 때(ROOM_GONE·ROOM_WAIT): 정말 열 수 없으면 기억해 둔 모습을 버리고 닫습니다(닫을 때 다시 캐시에 넣지 않게 화면도 비움).
-  // 그 밖에는 기억해 둔 화면을 남깁니다. 연결이 끊겨 기다리는 중이면 연결 안내(ConnStrip)가 알리므로 알림 줄을 띄우지 않고,
-  // 기억해 둔 화면도 없으면 뼈대 위에 "연결되면 불러와요"와 [다시 시도]를 둡니다.
+  // 그 밖에는 기억해 둔 화면을 남깁니다. 연결이 끊겨 기다리는 중이면 앱 맨 위 안내 띠가 알리므로 알림 줄을 띄우지 않고,
+  // 기억해 둔 화면도 없으면 뼈대를 멈춰 두고 '불러오지 못했어요'는 안내 띠(↻ = 다시 읽기)로 알려요.
   const roomLoadFailed = useCallback((id) => (e) => {
     if (ROOM_GONE.has(e?.code)) {
       notify(e.message, null, 'error');
@@ -1748,10 +1773,17 @@ export default function App() {
   }, [notify, closeRoomView]);
   const retryRoom = () => {
     const id = currentRef.current;
-    if (!id) return;
+    if (!id) return undefined;
     setRoomWait(null);
-    loadRoom(id).catch(roomLoadFailed(id));
+    return loadRoom(id).catch(roomLoadFailed(id));
   };
+  // 열지 못한 채널(연결은 됨): 안내 띠에 한 줄 + ↻(= 다시 읽기). 연결을 기다리는 중이면 끊김 띠가 알려요.
+  const roomFailText = roomWait && !roomWait.waiting && roomWait.roomId === currentId
+    ? tNow('nav.app.loadRoomFailed', { what: roomWord(rooms.find((r) => r.id === roomWait.roomId) || null, '을/를', tNow) }) // hangul-ok: josa arg of the core helper
+    : '';
+  useScreenFail(roomFailText, retryRoom);
+  // 채널·DM 목록을 처음부터 못 불러옴: 목록 자리(사이드바·홈 판)는 중립 빈 줄, 까닭과 ↻ 는 안내 띠 한 곳.
+  useScreenFail(roomsLoad === 'failed' && !rooms.length ? tNow('nav.list.failed') : '', () => retryRooms());
 
   // 방 바꾸기. 그리기 전에(useLayoutEffect) 바꿔서, 이전 방이 한 번 더 보이거나 빈 화면이 끼지 않게 합니다.
   // 떠나는 방의 모습은 캐시에 두고, 이미 본 방은 캐시로 바로 그린 뒤 뒤에서 최신 쪽을 받아 맞춥니다. 처음 여는 방은 뼈대를 보입니다.
@@ -2327,6 +2359,7 @@ export default function App() {
         setSnap((state) => state && { ...state, messages: state.messages.map(hide) });
         setThread((state) => state && { ...state, root: hide(state.root), replies: (state.replies || []).map(hide) });
         setOverlay((state) => ['search', 'bookmarks'].includes(state?.type) ? null : state);
+        setChatCover((cover) => (cover === 'bookmarks' ? null : cover));
         refreshRooms();
         refreshTurn();
         return;
@@ -2357,6 +2390,7 @@ export default function App() {
         }
         setRooms((list) => list.map((r) => authors.has(r.last?.authorId) ? { ...r, last: null } : r));
         setOverlay((state) => ['search', 'bookmarks', 'file', 'preview'].includes(state?.type) ? null : state);
+        setChatCover((cover) => (cover === 'bookmarks' ? null : cover));
         setPreviewTick((n) => n + 1);
         refreshRooms();
         refreshTurn();
@@ -2427,7 +2461,8 @@ export default function App() {
         }));
         if (msg.kind === 'svc_run_expired') notify(tNow('nav.app.svcExpired', { name: botName }));
         if (msg.kind === 'due') notify(msg.phase === 'over' ? tNow('nav.app.dueOver', { body: msg.body }) : tNow('nav.app.dueSoon', { body: msg.body }));
-        if (msg.kind === 'pending') notify(tNow('nav.app.pending', { name: msg.name }));
+        // 앱 관리자에게 온 가입 신청: 알리고, 대기 수(왼쪽 막대의 가입 신청 단추)를 바로 맞춰요.
+        if (msg.kind === 'pending') { notify(tNow('nav.app.pending', { name: msg.name })); refreshRooms(); }
         // 회사 관리자에게 온 같은 회사의 가입 신청: 대기 수를 맞추고, 늘었을 때만 알립니다.
         if (msg.kind === 'org_pending') {
           const count = Math.max(0, Number(msg.count) || 0);
@@ -2715,10 +2750,8 @@ export default function App() {
   // 방을 열어 둔 상태에서 하는 방 메뉴 동작(방 정보·초대·설정·보관·나가기 등).
   // 분할한 칸의 미리보기 옆 칸에서 고른 일(진행 단계·AI 지침 구역, 판정 내보내기, 결과물 창)도 그 칸을 포커스로 바꾼 뒤 여기서 이어 합니다(inPane).
   function runRoomAction(type, arg) {
-    if (type === 'files') showRight('files');
-    else if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
+    if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
     else if (type === 'stages' || type === 'guide' || type === 'members') showRight(type);
-    else if (type === 'botSetup') setAiSetup(Date.now()); // ⋯ 메뉴의 [내 봇 설정]: 머리글 내 봇 칩의 창을 펼쳐요
     else if (type === 'export') actions.exportDecisions(arg);
     else if (type === 'artifact' || type === 'deleteArtifact') setOverlay({ type, a: arg });
     else openOverlay(type);
@@ -2728,16 +2761,19 @@ export default function App() {
     pendingAction.current = { roomId: id, type, arg };
     openRoom(id);
   }
-  // 창 열기. 봇 플랫폼('join')은 창을 띄우지 않고 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼칩니다(내 역할은 채널 정보의 구성원 구역 'members').
+  // 창 열기. 봇 플랫폼('join')은 창을 띄우지 않고 채널 입력칸의 내 봇 칩(BotChip.jsx)이 플랫폼 칸을 펼칩니다(내 역할은 채널 정보의 구성원 구역 'members').
   function openOverlay(type) {
     // 채널 정보의 자료 읽기 상태에서 [연결 확인]: 설정의 AI 탭
     if (type === 'aiSettings') return setOverlay({ type: 'settings', tab: 'ai' });
     // 작업 폴더·작업 공간 플랫폼의 준비(채널의 폴더 안내): 작업 공간 패널에서 고쳐요(R1)
     if (type === 'workspace') return showAiPane();
+    // 채널 설정·봇 지침 고치기: 옆 칸 › 채널 정보 안에서 열어요(r3, 큰 창 대신)
+    if (type === 'roomSettings') return showRight('settings');
+    if (type === 'guideEdit') return showRight('guideEdit');
     if (type === 'flowStart' && snapRef.current?.me) return setOverlay({ type, roomId: snapRef.current.room.id });
     if (type === 'join') {
       if (!snapRef.current?.me) return;
-      setAiSetup(Date.now()); // 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼쳐요(작업 공간 패널을 열지 않음)
+      setAiSetup(Date.now()); // 채널 입력칸의 내 봇 칩(BotChip.jsx)이 플랫폼 칸을 펼쳐요(작업 공간 패널을 열지 않음)
       return;
     }
     setOverlay({ type });
@@ -2782,7 +2818,7 @@ export default function App() {
   }
   // 보조 패널을 열어 대화 정보 탭을 고릅니다(toggle 이면 대화 정보 탭을 보고 있을 때 칸 전체를 닫음). section 을 주면 그 구역(확인할 것·진행 단계·AI 지침)을 펼쳐 보입니다.
   // 좁은 창에서 스레드가 열려 있으면 스레드를 닫고 보입니다.
-  function showRight(section = null, toggle = false, taskId = null) {
+  function showRight(section = null, toggle = false, taskId = null, extra = null) {
     const r = rightRef.current;
     const had = !!threadRef.current && !wideRef.current;
     const closing = toggle && !had && r.open;
@@ -2791,7 +2827,7 @@ export default function App() {
     if (!closing && !config.windowRoomId && !sideHidden && listFoldNeeded({ width: sideW, info: true, infoWidth: aiWidth })) toggleSidebar();
     if (!wideRef.current) setThread(null); // 좁은 창에서는 스레드를 닫고 방 정보를 보입니다(넓으면 나란히).
     if (closing) return openSide(null);
-    if (section) setInfoFocus({ section, roomId: currentRef.current, nonce: Date.now(), taskId:Number.isSafeInteger(taskId) ? taskId : null });
+    if (section) setInfoFocus({ ...extra, section, roomId: currentRef.current, nonce: Date.now(), taskId:Number.isSafeInteger(taskId) ? taskId : null });
     openSide('info');
   }
   // 채널 작업 공간 칸의 [넓게 보기]: 그 작업 공간의 세션 줄을 에이전트 탭의 탭으로 열고(이미 열려 있으면 그 탭으로) 그리로 가요.
@@ -2842,12 +2878,11 @@ export default function App() {
   // 방 메뉴(⋯): 사이드바의 방 줄과 방 머리글이 함께 씁니다. 다른 방의 일이면 그 방을 연 다음에 이어서 합니다.
   async function roomAction(id, type) {
     const row = roomsRef.current.find((r) => r.id === id) || (archivedRef.current || []).find((r) => r.id === id);
-    // 즐겨찾는 그룹에 넣기·빼기 / 새 그룹 만들면서 넣기(사이드바 줄의 메뉴)
-    if (type.startsWith('group:')) return savePrefs({ chatGroups: toggleRoomInGroup(prefsRef.current.chatGroups || [], type.slice(6), id) });
-    if (type === 'groupNew') return setOverlay({ type: 'chatGroup', fields: 'both', roomId: id });
-    if (type === 'svcBots') return setOverlay({ type: 'svcBotsRoom', roomId: id }); // ⋯ › 서비스 봇(설계안 7.5)
+    if (type === 'svcBots') return setOverlay({ type: 'svcBotsRoom', roomId: id }); // 방 머리 서비스 봇 칩(r3 결정 D6, 머리 ⋯ 에는 없음)
     // 옆에 나란히 열기(한 작업 공간): 채팅 책상을 에이전트 책상 오른쪽에 나란히 놓고 그 채팅을 열어요.
     if (type === 'beside') { actWork({ type: 'place', kind: 'chat', side: placeSide }); return openRoom(id); }
+    // 새 창에서 열기(목록 줄 ⋯·우클릭, U-029): 채널 머리의 ↗ 와 같은 일
+    if (type === 'newWindow') return window.room.openRoomWindow(id).catch((e) => notify(e.message, null, 'error'));
     try {
       if (type === 'favorite' || type === 'mute') {
         const patch = type === 'favorite' ? { favorite: !row?.favorite } : { muted: !row?.muted };
@@ -2867,7 +2902,7 @@ export default function App() {
     if (id === currentRef.current && snapRef.current?.room.id === id) {
       // 지금 보고 있는 방이면 방 정보는 열려 있을 때 닫고, 닫혀 있을 때 엽니다.
       if (type === 'info' || type === 'flow') return showRight(type === 'flow' ? 'flow' : null, true);
-      return runRoomAction(type); // 'files' 는 닫지 않고 파일·링크 구역을 펼쳐 엽니다.
+      return runRoomAction(type);
     }
     pendingAction.current = { roomId: id, type };
     openRoom(id);
@@ -2981,7 +3016,8 @@ export default function App() {
   };
   const actions = {
     // 일반 글(view 가 있음)은 보낼 줄로: 보내자마자 보이고, 실패·끊김은 그 자리에서 다룹니다. 질문은 지금처럼 서버가 받은 뒤에 붙입니다.
-    post: (body, view, retry = false) => (view && body.kind === 'chat' ? enqueue(roomId, null, body, view) : act(async () => {
+    // 글을 보내면 그 대화의 미리보기 탭은 고정 탭이 돼요(U-039, lib/chatDesk.js 'pin').
+    post: (body, view, retry = false) => (chatAct.current({ type: 'pin', room: roomId }), view && body.kind === 'chat' ? enqueue(roomId, null, body, view) : act(async () => {
       const messages = body.kind === 'question' && body.clientId ? await postQuestion(api, roomId, body, retry)
         : (await api('POST', `/api/rooms/${roomId}/messages`, body)).messages;
       const outcome = postOutcome(snapRef.current, roomId);
@@ -3112,6 +3148,7 @@ export default function App() {
     // 스레드 답글을 채널에도 함께 올리기: 답글이 서버에 닿은 뒤에 같은 글을 채널 본문에 한 번 더 보내요(답글이 실패하면 사본도 보내지 않음).
     // 사본에는 멘션·봇 호출·첨부를 넣지 않아요(알림·봇 호출이 두 번 가지 않게, 이미 답글에 붙은 파일은 서버가 다시 붙이지 못함). 첨부는 "파일 N개" 표시만(meta.fromThreadFiles).
     postThread: (body, view) => {
+      chatAct.current({ type: 'pin', room: roomId });
       const { alsoChannel, ...rest } = body;
       const rootId = threadRef.current?.rootId;
       const also = alsoChannel && rootId != null && body.kind === 'chat' ? { rootId, body: body.body, files: (body.files || []).length } : null;
@@ -3189,7 +3226,7 @@ export default function App() {
 
   if (!user) {
     return (
-      <Auth serverUrl={config.serverUrl} lastEmail={config.lastEmail} notice={authNotice || (invitePending && !config.windowRoomId ? tNow('nav.app.inviteSignIn') : '')} oldData={!!config.oldData} onSwitchAccount={switchAccount} onDeletionCheck={deletionUnconfirmed ? checkDeletion : undefined}
+      <Auth serverUrl={config.serverUrl} lastEmail={config.lastEmail} notice={authNotice || (invitePending && !config.windowRoomId ? tNow('nav.app.inviteSignIn') : '')} onSwitchAccount={switchAccount} onDeletionCheck={deletionUnconfirmed ? checkDeletion : undefined}
         onLoggedIn={(u) => {
           settleHeldDrafts(config.serverUrl, u.id); // 다른 계정이 로그인하면 남겨 둔 글을 화면에 올리기 전에 지웁니다.
           setAuthNotice('');
@@ -3235,6 +3272,7 @@ export default function App() {
   toggleLookRef.current = toggleLook;
   // 앱 메뉴 명령. 메뉴 단축키와 묻기 창의 카드 [열기]가 같이 써요.
   function runMenu(cmd) {
+      if (cmd === 'refresh' && !refreshVisible() && snapRef.current) reloadHere(snapRef.current.room.id).catch((e) => notify(e.message, null, 'error')); // ⌘R·F5·보기 › 새로고침: 보이는 칸 모두(U-003), 등록된 칸이 없으면 지금 대화
       if (cmd === 'home') showAgentListRef.current?.(); // ⌘⇧H: 막대의 에이전트 단추와 같게 둘째 칸 목록만 바꿈
       if (cmd === 'svcBots') showSvcListRef.current?.(); // ⌘⇧B: 막대의 서비스 봇 단추와 같음(서비스 봇을 끈 계정이면 아무것도 안 함)
       if (cmd === 'newRoom') setOverlay({ type: 'new' });
@@ -3252,7 +3290,7 @@ export default function App() {
       if (cmd === 'sidebar') toggleListRef.current?.();
       // 세션 정보 칸은 홈에만 있습니다(채널의 내 AI 에는 두지 않음). 채널에서 누르면 숨은 상태만 바뀌어 나중에 홈에서 엉뚱하게 열리지 않게 무시합니다.
       if (cmd === 'sessionInfo' && !snapRef.current) toggleInfoPane(soloKeyRef.current);
-      // 채널·다이렉트 메시지를 보고 있으면 ⌘I 는 그 방의 정보 칸을 열고 닫아요(방 메뉴의 '채널 정보' 키캡과 같음, MX-P06). 홈·서비스 봇 화면이 가리고 있으면 그대로
+      // 채널·다이렉트 메시지를 보고 있으면 ⌘I 는 그 방의 정보 칸을 열고 닫아요(머리의 정보 단추와 같음, MX-P06). 홈·서비스 봇 화면이 가리고 있으면 그대로
       else if (cmd === 'sessionInfo' && snapRef.current && mainViewRef.current === 'chat' && !coversDesks(listRef.current)) openSide(rightRef.current.open && !rightRef.current.ai ? null : 'info');
   }
   runMenuRef.current = runMenu;
@@ -3271,9 +3309,17 @@ export default function App() {
   };
   const askCard = { apply: (card) => applyCard(card, askCtx), undo: (card, record) => undoCard(card, record, askCtx) };
   // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
+  // 북마크 넣기·해제: 결과를 알림 줄로(U-020, 폰과 같은 글). 넣었으면 [보기]로 북마크 창을 열어요.
+  async function bookmarkMsg(roomId, m, on) {
+    try {
+      setBookmarkRefs(await window.room.bookmarkSet(roomId, m.id, on));
+      if (on) notify(tNow('chat.bookmarks.added'), null, 'info', { run: () => openCover('bookmarks'), label: tNow('nav.app.view') });
+      else notify(tNow('chat.bookmarks.removed'), null, 'info');
+    } catch (e) { notify(e.message, null, 'error'); }
+  }
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
-    browseChannels: () => setOverlay({ type: 'browse' }),
+    browseChannels: () => setOverlay({ type: 'browse' }), bookmarks: () => openCover('bookmarks'), connectAgent: () => setOverlay({ type: 'settings', tab: 'ai' }),
     theme: () => { close(); toggleLook(); },
   };
   // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
@@ -3347,15 +3393,33 @@ export default function App() {
   const { modal: approval, banner: waitingApprovals } = approvalPlacement(windowRequests, placeOpts);
   const moreApprovals = approvalsAfter(windowRequests, placeOpts); // 승인 창의 "뒤에 N건이 더"(이어서 뜰 것만)
   modalOpenRef.current = !!approval;
+  // 시작 목록: 홈 맨 위 한 줄 카드(HomeBoard start, 다 끝내기 전까지). 접힘은 이 Mac 에 저장해요. approval 아래에 둬요(위에 두면 선언 전에 읽어 화면 전체가 멈춰요).
+  const startCard = startListLeft && !approval ? (
+    <StartList done={setupMac.list.done} folded={!!setupMac.list.folded}
+      onToggle={(i) => { const done = setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i]; writeSetupMac({ list: { ...setupMac.list, done } }); }}
+      onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
+      onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
+      onDo={(i) => {
+        const markDone = () => writeSetupMac({ list: startListPatch(setupMac.list, [i]) || setupMac.list });
+        if (i === 0) setOverlay({ type: 'new' });
+        else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
+        else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }
+        else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
+        setTimeout(markDone, 350);
+      }} />
+  ) : null;
   const roomApprovals = snap ? windowRequests.filter((a) => a.roomId === snap.room.id && (!a.choice || a.primaryOnly)) : [];
   const soloRequests = windowRequests.filter(a => typeof a.roomId === 'string');
-  // 메시지 ⋯ 메뉴의 "다시 알림": 걸려 있으면 지우고, 없으면 시각을 고르는 창을 엽니다.
-  const remindFor = (roomId) => async (m, existing) => {
-    if (!existing) return setOverlay({ type: 'remind', roomId, messageId: m.id, threadId: m.threadId || null });
+  // 메시지 ⋯ 메뉴의 "다시 알림": 걸려 있으면 지우고, 없으면 옆 작은 메뉴에서 고른 시각(choice: lib/reminders.js remindChoices 의 value)으로 걸어요.
+  // [직접 선택](choice 'custom')만 날짜와 시각을 고르는 창을 엽니다.
+  const remindFor = (roomId) => async (m, existing, choice) => {
+    if (!existing && (!choice || choice === 'custom')) return setOverlay({ type: 'remind', roomId, messageId: m.id, threadId: m.threadId || null });
     try {
-      setReminderRefs(await window.room.reminderSet(roomId, m.id, m.threadId || null, null));
-      notify(tNow('nav.app.reminderCleared'));
-    } catch (e) { notify(e.message, null, 'error'); }
+      const at = existing ? null : remindChoices(new Date()).find((c) => c.value === choice)?.at.toISOString();
+      if (!existing && !at) return undefined;
+      setReminderRefs(await window.room.reminderSet(roomId, m.id, m.threadId || null, at));
+      notify(at ? tNow('nav.app.remindAt', { when: remindWhen(at) }) : tNow('nav.app.reminderCleared'));
+    } catch (e) { notify(e.message || tNow('chat.remind.fail'), null, 'error'); }
     return undefined;
   };
   function viewRequest(a) {
@@ -3434,12 +3498,24 @@ export default function App() {
   const hiddenUpdateLine = !config.windowRoomId && sideHidden ? updateLine(updateProg) : null;
   const updateStrip = hiddenUpdateLine ? <UpdateStrip line={hiddenUpdateLine} onRetry={retryUpdate} /> : null;
   const topStrip = quitStrip || storeStrip || approvalStrip || manageStrip || updateStrip || lateStrip ? <>{quitStrip}{storeStrip}{approvalStrip}{manageStrip}{updateStrip}{lateStrip}</> : null;
-  // 창 전체 알림 띠(topStrip·연결 띠)는 한 곳에만: 실제 채팅(Room)이 보이면 그 카드 안, 아니면(에이전트만 보이거나, 두 책상에서 에이전트 쪽 포커스라 채팅 칸이 모두 미리보기,
+  // 창 전체 알림 띠(topStrip)는 한 곳에만(연결 끊김은 앱 맨 위 안내 띠 AppNotice 가 알려요): 실제 채팅(Room)이 보이면 그 카드 안, 아니면(에이전트만 보이거나, 두 책상에서 에이전트 쪽 포커스라 채팅 칸이 모두 미리보기,
   // 채팅 책상이 비어 있음) 에이전트 쪽 카드 안. 두 책상이 함께 보일 때 두 번 뜨지 않게.
-  const stripAt = stripPlace({ roomOpen: !!snap && !homeShown && (!!config.windowRoomId || snap.room.id === currentId), popout: !!config.windowRoomId, chatFocus: chatShown, chatShown: view.chat, deskShown: !!(agentShown ?? homeShown) }); // 에이전트 쪽(Home)이 실제로 보이는지(.home-workarea 의 hidden 과 같은 식)
+  // 홈 보드·서비스 봇 화면은 채팅·에이전트 책상을 숨기므로 띠를 그 화면 맨 위 한 곳에(U-017: 끊긴 채 옛 숫자만 보이지 않게).
+  const shellStripsOn = boardOn || (svc.enabled && list === 'svcbot');
+  const stripAt = shellStripsOn ? 'shell' : stripPlace({ roomOpen: !!snap && !homeShown && (!!config.windowRoomId || snap.room.id === currentId), popout: !!config.windowRoomId, chatFocus: chatShown, chatShown: view.chat, deskShown: !!(agentShown ?? homeShown) }); // 에이전트 쪽(Home)이 실제로 보이는지(.home-workarea 의 hidden 과 같은 식)
   const stripsInRoom = stripAt === 'room';
+  const shellStrips = stripAt === 'shell' && topStrip ? topStrip : null;
   // 채팅만 보이는데 실제 칸이 없음(열린 채팅 없음·불러오는 뼈대): 그 화면의 카드 안 같은 자리에(에이전트 책상이 숨어 있어 띠가 어디에도 안 보이지 않게)
-  const chatStrips = stripAt === 'chat' && (topStrip || connStrip) ? <div className="chat-strips">{topStrip}{connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={reconnect} />}</div> : null;
+  const chatStrips = stripAt === 'chat' && topStrip ? <div className="chat-strips">{topStrip}</div> : null;
+  // 안내 띠의 ↻: 지금 보이는 칸을 아래로 당긴 것처럼 새로 읽고(칸마다 도는 아이콘), 띠에 오른 실패도 다시 읽어요.
+  // 끊겨 있으면 다시 연결도 해 봐요(예전 [지금 다시 연결]). 등록된 칸이 없으면 ⌘R 처럼 지금 대화를 다시 읽어요.
+  const noticeRefresh = () => {
+    const jobs = refreshVisibleJobs({ reveal: true });
+    if (!jobs.length && snapRef.current) jobs.push(reloadHere(snapRef.current.room.id));
+    jobs.push(retryFails());
+    if (!connected) jobs.push(reconnect());
+    return Promise.allSettled(jobs);
+  };
   aiShownRef.current = showAi;
   // 방마다 내 AI 상태: 확인을 기다림(승인·선택·답 확인·제안·결과) / 일하는 중. 사이드바 방 줄과 홈의 "내 AI" 묶음이 함께 씁니다.
   const aiStates = aiRoomStates({ activity, approvals, reviews: aiReviews, flowChecks });
@@ -3488,10 +3564,10 @@ export default function App() {
   const flowLine = snap && hasFlow(snap.room) ? progressLine({ room: snap.room, tasks: snap.tasks || [], passes: snap.passes || [], members: snap.members, meId: user.id, flow: flowNow, online, now: Date.now() + clockSkew.current + flowTick * 0 }) : null;
   const badges = spaceBadges(rooms, spaces);
 
-  // 사이드바의 [다시 시도](처음 방 목록 받기에 실패): 방 목록과 공간을 다시 받고, 알림 이동을 받을 준비가 됐다고 알립니다.
+  // 처음 방 목록 받기에 실패했을 때 안내 띠의 ↻: 방 목록과 공간을 다시 받고, 알림 이동을 받을 준비가 됐다고 알립니다.
   function retryRooms() {
     setRoomsLoad('loading');
-    Promise.all([loadRooms(), loadSpaces()]).then(() => setNavigationReady(true)).catch((e) => notify(e.message, null, 'error'));
+    return Promise.all([loadRooms(), loadSpaces()]).then(() => setNavigationReady(true)).catch((e) => notify(e.message, null, 'error'));
   }
 
   async function reconnect() {
@@ -3516,7 +3592,7 @@ export default function App() {
     if (next === 'svcbot' && !svc.enabled) return; // 서비스 봇을 끈 계정(막대 단추도 없음)
     actWork({ type: 'list', list: next });
     if (sideHidden && expand && next !== 'home') toggleSidebar(); // 홈에는 둘째 칸 목록이 없어 접어 둔 것을 펼치지 않아요(펼치면 홈을 떠날 때 목록이 열려 있음)
-    if (next === 'alerts') loadTurnNow(); // 내 차례를 새로 읽어요(예전 내 차례 창을 열 때와 같게)
+    if (next !== list) setChatCover(null); // 다른 목록으로 가면 덮는 목록 화면(스레드·북마크)은 닫혀요(openCover 는 이 뒤에 다시 엶)
   }
   boardLeave.current = (next) => { if (coversDesks(list)) showList(next, false); };
   const showAgentList = () => showList('agent');
@@ -3530,29 +3606,14 @@ export default function App() {
   showSvcListRef.current = () => openSvc();
   // 서비스 봇의 결과 메시지로 이동(채널·다이렉트 메시지 공통).
   const openSvcRoom = (roomId, messageId) => openRoom(roomId, messageId || null);
-  // 서비스 봇 화면·홈 카드의 roomTitle·roomOk: 그릴 때마다 새 함수를 주면 카드의 묶음 계산(useMemo)이 매번 다시 돌아요. 방 목록·워크스페이스가 바뀔 때만 새로 만들어요.
+  // 서비스 봇 화면의 roomTitle: 그릴 때마다 새 함수를 주면 묶음 계산(useMemo)이 매번 다시 돌아요. 방 목록이 바뀔 때만 새로 만들어요.
   const fns = svcRoomFns.current;
   if (fns.rooms !== rooms || fns.archived !== archived) {
     const all = rooms;
     const arch = archived;
     Object.assign(fns, { rooms, archived, title: (id) => { const r = all.find((x) => x.id === id) || (arch || []).find((x) => x.id === id); return r?.dm?.name || r?.title || tNow('nav.app.unknownPlace'); } });
   }
-  const okKey = `${space?.id ?? ''}|${space?.isDefault ? 1 : 0}|${spaceRooms.map((r) => r.id).join(',')}`;
-  if (fns.key !== okKey) {
-    const sp = space;
-    const ids = new Set(spaceRooms.map((r) => r.id));
-    Object.assign(fns, { key: okKey, ok: (id) => !sp || sp.isDefault || ids.has(id) });
-  }
   const svcRoomTitle = fns.title;
-  const svcRoomOk = fns.ok;
-  // 외부 요청에 답하기(알림 목록·봇 홈): [이번만 실행]·[늘 허용]·[무시]
-  const svcExtAct = async (a, action) => {
-    try {
-      const result = await svc.actExtAsk(a, action);
-      const n = extActNotice({ ask: a, action, result, texts: { loop: extActLoop(), done: EXT_ACT_DONE }, undo: async (botId, entry) => { try { await svc.unallowExt(botId, entry); notify(tNow('nav.app.unallowed')); } catch (e) { notify(e.message, null, 'error'); } } });
-      notify(n.text, null, 'info', n.action);
-    } catch (e) { notify(e.message, null, 'error'); }
-  };
   // "ohabout에서 열기"(ohabout://svc-run/<실행>): 주인이면 그 봇 홈, 결과 방 구성원이면 그 결과 카드
   const openSvcRun = async (runId) => {
     if (!runId) return;
@@ -3659,7 +3720,7 @@ export default function App() {
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
   );
   const infoBody = showInfo && snap && (
-    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
+    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} onReload={() => reloadHere(snap.room.id)} space={spaces.find((x) => x.id === snap.room.spaceId)} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
             onClose={() => openSide(null)} onOpen={actions.open} onDm={openDm} onExport={actions.exportDecisions} onToast={notify}
             onFlowState={(st) => putFlow(snap.room.id, st)} onFlowReload={() => loadFlow(snap.room.id)} onTasks={updateRoomTasks}
             onJump={(id) => { setFocus({ messageId: id, nonce: Date.now() }); if (layout.aiMode === 'overlay') openSide(null); }}
@@ -3685,7 +3746,7 @@ export default function App() {
           {layout.threadAlone && split('right', layout.threadMode === 'dock', layout.threadWidth)}
           <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={user} connected={connected} agentAi={agentAiOf(local?.roomId === snap.room.id ? local : null, snap.me)} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
             bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
-            onBookmark={snap.me ? async (m, on) => { try { setBookmarkRefs(await window.room.bookmarkSet(snap.room.id, m.id, on)); } catch (e) { notify(e.message, null, 'error'); } } : undefined}
+            onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
             pending={pendingFor(outbox, snap.room.id, openThreadNow.rootId, openThreadNow.replies || [])} onRetry={actions.retrySend} onDiscard={actions.discardSend}
             linkPreview={prefs.linkPreview !== false} onClose={() => setThread(null)} onSend={actions.postThread} onReact={actions.react} onEdit={actions.edit} onDelete={actions.remove}
             onDecide={actions.decide} onTicket={actions.ticket} onRedraft={actions.redraft} onReadPosition={atEnd => { threadAtEnd.current = atEnd; if (atEnd) markThreadRead(); }}
@@ -3700,6 +3761,22 @@ export default function App() {
   // 포커스 칸과 같은 규칙(칸 하나, 탭 둘, 자리는 오른쪽): 너비는 같은 계산(computeLayout)을 그 칸의 너비로 하고, 같은 값(aiWidth)을 함께 씁니다.
   // 읽기·굴리기·구역 접기, 내 AI 에게 묻기(내 AI 기록과 진행은 메인 프로세스에 방마다 있음)는 칸을 포커스로 바꾸지 않고 하고,
   // 실제 대화가 필요한 일(글·스레드로 가기, 대화 설정·초대 같은 창, 진행 단계 구역, 판정 내보내기, 결과물)은 그 칸을 포커스로 바꾼 뒤 합니다(inPane).
+  // 분할 화면의 포커스 없는 칸(ChatPreview)이 실제 대화와 같은 모습으로 그릴 것: 입력칸 초안·봇 칩·공지 숨김 기록·진행 줄·새 메시지 줄.
+  // 칸을 눌러 실제 대화(Room)가 되어도 머리 줄·글 목록·입력칸이 한 칸도 움직이지 않게 실제 대화와 같은 값으로 만들어요(위 Room 의 값과 같은 함수).
+  function previewChat(id) {
+    const entry = roomCache.current.peek(id);
+    const s = entry?.snap;
+    if (!s) return null;
+    return {
+      draftKey: roomDraftKey(config.serverUrl, user.id, id, !!config.windowRoomId),
+      local: entry.local || null, progress: progress[id], pendingQuestions,
+      prefScope: roomScope(config.serverUrl, user.id, id),
+      marker: reopenMarker(s, { marker: entry.marker, readTo: readSent.current.get(id) || 0, unread: roomsRef.current.find((r) => r.id === id)?.unread || 0, meId: user.id }),
+      flowLine: hasFlow(s.room) ? progressLine({ room: s.room, tasks: s.tasks || [], passes: s.passes || [], members: s.members, meId: user.id, flow: previewFlows[id] || null, online, now: Date.now() + clockSkew.current }) : null,
+      // 누를 수 없는 칩이라(입력칸 전체가 inert) 바꾸기 함수는 모양만 맞춰요(없으면 칩이 '보관한 대화' 모양이 됨).
+      botChip: s.me ? <BotChip key={id} snap={s} prefs={prefs} features={user.features} busyReason={null} onMine={s.room.archived ? undefined : NOOP_ASYNC} onFollow={NOOP_ASYNC} onToast={notify} /> : null,
+    };
+  }
   function previewPanels(id, width) {
     const entry = roomCache.current.peek(id);
     const s = entry?.snap;
@@ -3722,7 +3799,7 @@ export default function App() {
               onLocal={(loc) => roomCache.current.update(id, (e) => ({ ...e, local: loc }))} /></ErrorBoundary>
     );
     const infoEl = open.info && (
-      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
+      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} space={spaces.find((x) => x.id === s.room.spaceId)} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
               onRoomPatch={(patch) => patchCached((x) => ({ ...x, ...patch }))}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onDm={openDm} onExport={(mode) => inPane(id, 'export', mode)} onToast={notify}
               onFlowState={(st) => putFlow(id, st)} onFlowReload={() => loadFlow(id)} onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}
@@ -3757,14 +3834,17 @@ export default function App() {
   })() : null;
   // 주 창은 채팅 책상을 늘 그려 두고 작업 공간에서 숨길 때는 hidden 으로만 숨겨요(한 작업 공간: 오갈 때 다시 만들지 않게, 같은 자리 같은 요소).
   // 포커스가 에이전트 책상에 있으면(active 아님) 모든 칸이 미리보기이고 지금 대화(live)는 없어요.
+  const closeCover = () => setChatCover(null);
+  const chatCoverEl = chatCover === 'bookmarks' ? <BookmarksDialog onClose={closeCover} onOpen={openRoom} onToast={notify} />
+    : chatCover === 'threads' ? <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={closeCover} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} /> : null;
   const withChatDesk = (live) => (config.windowRoomId ? live : (
     <ErrorBoundary where="chat-desk" resetKey={user.id}>
-      <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} scopeOf={(id) => roomScope(config.serverUrl, user.id, id)} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={dispatchChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
-        livePanels={sidePanes} liveOverlay={layout.overlay < sideW - 160 ? layout.overlay : 0 /* 칸보다 넓게 겹쳐 뜨면 본문을 줄이지 않고 덮음 */} previewPanels={previewPanels} sidesOf={previewSides} onSide={toggleRoomSide} onFocusWidth={onDeskWidths} mins={chatMins}
+      <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={dispatchChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
+        livePanels={sidePanes} liveOverlay={layout.overlay < sideW - 160 ? layout.overlay : 0 /* 칸보다 넓게 겹쳐 뜨면 본문을 줄이지 않고 덮음 */} previewPanels={previewPanels} previewChat={previewChat} sidesOf={previewSides} onSide={toggleRoomSide} onFocusWidth={onDeskWidths} mins={chatMins}
         entryOf={(id) => (snap && snap.room.id === id ? { snap } : roomCache.current.peek(id))} linkPreview={prefs.linkPreview !== false}
         zoomed={chatZoomed} onZoom={zoomChat} canReopen={chatCanReopen} onReopen={() => runChat('reopen')} previewFailed={previewFailed} onRetryPreview={retryPreview}
         onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })}
-        onListDrop={(room, target) => { dispatchChat({ type: 'drop', room, target }); setMainView('chat'); }} />
+        onListDrop={(room, target) => { dispatchChat({ type: 'drop', room, target }); setMainView('chat'); }} cover={chatCoverEl} />
     </ErrorBoundary>
   ));
   const favoritePeople = Array.isArray(prefs.favoritePeople) ? prefs.favoritePeople : [];
@@ -3802,18 +3882,17 @@ export default function App() {
     ...[...waitingKeys].map(([key, why]) => { const req = soloRequests.find((a) => a.roomId === key); return { key, req, title: approvalRoomName(req) || tNow('solo.agentTask'), ai: parseSolo(key)?.ai || req?.ai || '', wait: waitTip(why) }; }),
     ...desk.tabs.filter((t) => t?.kind === 'terminal' && termStatus[t.id]?.phase === 'waiting' && !(t.resumeKey && waitingKeys.has(t.resumeKey))).map((t) => ({ key: t.id, tab: t, title: t.title || tNow('nav.app.terminal'), ai: '', wait: tNow('solo.wait.form') })),
   ];
-  // 홈 숫자 카드: 질문은 내 차례 창, 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
-  const boardStat = (key) => {
-    // 숫자와 도착 화면이 같은 것을 가리키게(MX-002·003): 질문 → 내 차례 창의 판정·질문만, 기다림 → 기다리는 첫 작업, 끝남 → 에이전트 목록의 가장 최근 날(오늘) 묶음
-    if (key === 'ask') { loadTurnNow(); setOverlay({ type: 'myTurn', only: 'asks' }); }
-    else if (key === 'unread') document.querySelector('.home-board [data-board="unread"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else if (key === 'wait' && agentWaiting.length) {
-      const w = agentWaiting[0];
-      if (w.req || w.tab) openAgentWaiting(w);
-      else { goHome(); setSoloKey(w.key); }
-    }
-    else if (key === 'done') { showList('agent'); requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.solo-list .solo-day')?.scrollIntoView({ block: 'start' }))); }
-    else showList('agent');
+  // 기다리는 일 수(lib/waitCounts.js 한 곳, U-008·U-015): 막대 에이전트 배지 = 답을 기다리는 작업.
+  const agentTaskCount = waitCounts({ agentRequests: soloRequests, waitingTerminals: waitingTerminals(desk.tabs, termStatus, waitingKeys) }).agentTasks;
+  // 홈 숫자 카드: 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정 — 알림 판·에이전트 목록에서도 볼 수 있어 창이 따로 필요 없음).
+  // 답을 기다리는 작업 → 에이전트 목록에서 기다리는 첫 작업(승인·질문이 걸린 그 자리), 없으면 에이전트 목록 · 나에게 온 질문 → 가장 급한 판정·질문의 그 글(HomeBoard 가 고름), 없으면 채널 목록 ·
+  // 오늘 끝난 작업 → 에이전트 목록의 가장 최근 날(오늘) 묶음. 안 읽은 메시지는 홈 안의 안 읽은 것 카드라 HomeBoard 가 맡아요.
+  const boardStat = (key, ask = null) => {
+    if (key === 'wait') return agentWaiting.length ? openAgentWaiting(agentWaiting[0]) : showList('agent');
+    if (key === 'ask') return ask ? openTurnItem(ask) : showList('channel');
+    showList('agent');
+    if (key === 'done') requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.solo-list .solo-day')?.scrollIntoView({ block: 'start' })));
+    return undefined;
   };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
   async function openBoardAgent(r) {
@@ -3849,9 +3928,14 @@ export default function App() {
       if (notice) notify(notice.text, null, notice.tone);
     } finally { readingAllRef.current = false; setReadingAll(false); }
   };
+  // 당겨서 새로고침(U-013): 알림(종 판·알림 목록) = 내 차례 + 스레드 + 에이전트 새 답변 + 서비스 봇 확인, 홈 = 방 목록 + 내 차례 + 서비스 봇.
+  // 실패하면 throw(보이던 목록·숫자는 그대로). 홈의 에이전트 줄·메모는 HomeBoard 가 함께 다시 읽어요.
+  const refreshAlerts = () => Promise.all([pullTurn(), alertThreads.refresh(), reloadAgentUnread(), svc.enabled ? svc.reload() : null]);
+  const refreshHome = () => Promise.all([loadRooms(), pullTurn(), svc.enabled ? svc.reload() : null]);
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
+  const alertsTotal = alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents }); // 종 배지
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
-    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExtAct: svcExtAct, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll } : null;
+    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: (a) => openSvc({ botId: a.botId, tab: 'home' }), offline: !connected, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts } : null;
   return (
     <ConsentRooms.Provider value={{ rooms, spaces, active: snap?.room, spaceId: space?.id }}>
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
@@ -3860,25 +3944,26 @@ export default function App() {
       '--work-rows': `minmax(0, ${workRatio(workDrag ?? view.ratio, ...workSize(view))}fr) 0px minmax(0, ${1 - workRatio(workDrag ?? view.ratio, ...workSize(view))}fr)` }} ref={appRefCb}>
       {/* 위 막대: 워크스페이스 칸 + 입력창 칸(누르면 ⌘K 찾기 창). 칸 자리는 목록 칸 너비(sideColW)와 창 너비로(lib/topBar.js). 별도 창에는 없어요. */}
       {!config.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW={sideColW} winW={winW} onSearch={() => setOverlay({ type: 'search' })}
-        alerts={alertsProps} alertsCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
+        alerts={alertsProps} alertsCount={alertsTotal} onAlertsOpen={loadTurnNow}
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
-        onCreate={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })} /></ErrorBoundary>}
+        onCreate={() => setOverlay({ type: 'newSpace', parentId: space && !space.isDefault && space.canManage ? space.id : null })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })}
+        onLeave={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'leave' })} onDelete={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'delete' })} /></ErrorBoundary>}
+      {/* 앱 맨 위 안내 띠 하나: 위 막대 바로 아래 창 폭(별도 창은 맨 위). 연결 끊김·새로고침 실패를 한 줄 + ↻ 로(shell.css .app-notice) */}
+      <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
-        list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
-        onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
+        list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
+        onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users', focus: 'requests' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
-        update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
-      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
+        update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
+      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}
         onRoomAction={roomAction} canBeside={workCtl?.canBeside('chat')} onReadAll={readRoomsAll} onNewDm={() => setOverlay({ type: 'dm' })}
         chatGroups={chatGroups} chatGroupSel={chatGroupSel} onChatGroupSel={(id) => savePrefs({ chatGroupSel: id })} dmGroupSel={dmGroupSel} onDmGroupSel={(id) => savePrefs({ dmGroupSel: id })} onChatGroupAction={chatGroupAction}
-        onSelect={(id) => openRoom(id)} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
+        onSelect={(id, how) => openRoom(id, undefined, undefined, false, how?.pin ? 'pin' : 'preview')} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
-        alerts={list === 'alerts' ? alertsProps : null}
-        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }) }}
-        onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
+        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => openCover('threads'), onBookmarks: () => openCover('bookmarks') }}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
       {/* 늘 그려 두고 채팅 목록을 보는 동안은 숨겨요: Home 이 떠 있는 동안(에이전트 탭이 있거나 에이전트 책상·목록을 보는 중)은 목록을 오가도
@@ -3887,30 +3972,28 @@ export default function App() {
       {/* 서비스 봇 화면(설계안 7.1~7.4): 둘째 칸 봇 목록 + 오른쪽 봇 자세히. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.svc-view, serviceBots.css). */}
       {botConsent.dialog}
       {svc.enabled && list === 'svcbot' && <ErrorBoundary key={JSON.stringify([config.serverUrl, user.id, sessionGen.current])} where="svcbots" className="sidebar-error"><ServiceBots svc={svc} user={user} view={svcView} onView={setSvcView} rooms={rooms} roomTitle={svcRoomTitle}
-        roomOk={svcRoomOk} onExtAct={svcExtAct} deskKey={svcDeskStorageKey(config.serverUrl, user.id)} appRef={appRef}
-        listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} onOpenSettings={() => setOverlay({ type: 'settings', tab: 'connections' })} /></ErrorBoundary>}
+        strips={shellStrips}
+        listHidden={sideHidden} listResize={sideHandle} onOpenRoom={openSvcRoom} onToast={notify} /></ErrorBoundary>}
       {/* 홈 대시보드: 둘째 칸 목록 없이 오른쪽 전체. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). */}
-      {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? tNow('nav.allWorkspaces') : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} online={connected ? online : null}
-        approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat}
-        memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} onToast={notify} />}
-        svc={svc.enabled ? <HomeSvc svc={svc} kind={prefs.homeSvcKind || 'all'} onKind={(v) => savePrefs({ homeSvcKind: v })} roomTitle={svcRoomTitle} roomOk={svcRoomOk} onOpenSvc={openSvc} onExtAct={svcExtAct} onToast={notify} /> : null}
-        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} /></ErrorBoundary>}
+      {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBoard title={space ? (space.isDefault ? tNow('nav.allWorkspaces') : space.name) : ''} rooms={spaceRooms} roomsLoad={roomsLoad} online={connected ? online : null}
+        approvals={soloRequests} activity={soloActivity} failed={soloFailed} terms={agentWaiting.filter((x) => x.tab)} asks={[...(turn?.decisions || []), ...(turn?.questions || [])].filter((x) => x?.locked !== 'gone')} onStat={boardStat} onRefresh={refreshHome}
+        memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} onToast={notify} />}
+        onOpenRoom={(id) => openRoom(id)} onOpenAgent={openBoardAgent} onOpenTerm={openAgentWaiting} onNewAgent={newBoardAgent} onList={showList} user={user} onRoomAction={roomAction} strips={shellStrips} onConnectAgents={() => setOverlay({ type: 'settings', tab: 'ai' })}
+        start={startCard} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
-        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
+        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
-          onBookmark={snap.me ? async (m, on) => { try { setBookmarkRefs(await window.room.bookmarkSet(snap.room.id, m.id, on)); } catch (e) { notify(e.message, null, 'error'); } } : undefined}
-          onShowBookmarks={() => setOverlay({ type: 'bookmarks' })}
+          onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
-          onPopout={snap.me && !config.windowRoomId ? () => window.room.openRoomWindow(snap.room.id).catch(e => notify(e.message, null, 'error')) : undefined}
           missed={missed && missed.roomId === snap.room.id ? missed : null} onSummarize={actions.summarize} onDismissMissed={() => setMissed(null)} onTicket={actions.ticket} onAskAi={actions.askAi}
-          linkPreview={prefs.linkPreview !== false} onRoomAction={roomAction} onThread={(m, focusReply) => openThread(m.id, null, focusReply)} onReact={actions.react} onPin={actions.pin}
+          linkPreview={prefs.linkPreview !== false} onRoomAction={roomAction} onOpenSvc={svc.enabled && !config.windowRoomId ? (botId) => openSvc({ botId, tab: 'home' }) : null} onThread={(m, focusReply) => openThread(m.id, null, focusReply)} onReact={actions.react} onPin={actions.pin}
           onOpenSource={openQuoteSource} onFocusMessage={(id) => setFocus({ messageId: id, nonce: Date.now() })}
           progress={progress[roomId]} typingStore={typingStore} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}
-          // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
-          renderBotChip={snap.me ? (label, extra = {}) => (
-            <BotChip snap={snap} prefs={prefs} features={user.features} label={label} onAskBot={extra.onAskBot || null}
+          // 입력칸의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
+          renderBotChip={snap.me ? () => (
+            <BotChip key={snap.room.id} snap={snap} prefs={prefs} features={user.features}
               busyReason={aiSwitchBlockOf({ activity: activity[snap.room.id], live: log.live, approvals: roomApprovals })}
               openNonce={aiSetup} closeNonce={aiSetupClose} onSetupClose={() => settleAiWait(true)}
               onMine={snap.room.archived ? undefined : async (mine) => {
@@ -3923,7 +4006,7 @@ export default function App() {
               }}
               onToast={notify} />
           ) : null}
-          guideRetry={guideRetryFor(guideRetry, snap, recall)} onGuideRetry={() => { const retry = guideRetryFor(guideRetry, snap, recall); setOverlay({ type: 'roomSettings', guideDraft: retry?.text, linkDraft: retry?.link }); }} onGuideRetryDismiss={() => { if (snap) { remember(`draft:guide:${snap.room.id}`, ''); remember(`draft:link:${snap.room.id}`, ''); } setGuideRetry(null); }}
+          guideRetry={guideRetryFor(guideRetry, snap, recall)} onGuideRetry={() => { const retry = guideRetryFor(guideRetry, snap, recall); if (retry?.text) showRight('guideEdit', false, null, { guideDraft: retry.text }); else showRight('settings', false, null, { linkDraft: retry?.link }); }} onGuideRetryDismiss={() => { if (snap) { remember(`draft:guide:${snap.room.id}`, ''); remember(`draft:link:${snap.room.id}`, ''); } setGuideRetry(null); }}
           consultOpinions={flowNow?.consultOpinions} consults={flowNow?.consults} onReloadRoom={() => reloadHere(snap.room.id)} flowLine={flowLine} flowOpen={showInfo} onFlowToggle={() => showRight('flow', true)} onFlowOpen={taskId => showRight('stages', false, taskId)} onGuideOpen={() => showRight('guide')}
           onFlowCta={(kind, cta) => {
             // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 /
@@ -3941,56 +4024,41 @@ export default function App() {
             else if (kind === 'review') { showRight('flow', true); requestAnimationFrame(() => openFlowResult(cta.resultId, { onMissing: () => notify(flowStartText(tNow).checkInFlow) })); } // 확인할 것의 카드로
             else if (kind === 'auto') showRight('stages'); // 내 AI 참여: 진행 단계 맨 아래의 스위치로 정합니다
             else if (kind === 'setup') { if (!snap.me?.role) showRight('members'); else showAiPane(); }
-            else openOverlay(kind === 'guide' ? 'roomSettings' : 'join');
+            else openOverlay(kind === 'guide' ? 'guideEdit' : 'join');
           }}
           onPanel={actions.togglePanel} onOpen={actions.open} onStage={actions.stage} onPost={actions.post} onEdit={actions.edit} onDelete={actions.remove}
           onNeedAi={snap.me ? withAi : undefined}
           onDecide={actions.decide} onRedraft={actions.redraft} onLoadOlder={loadOlder} onLoadNewer={loadNewer} onLatest={goLatest}
           bottomRef={atBottom} onReachBottom={markRead} onToast={notify}
-          pending={pendingFor(outbox, snap.room.id, null, snap.messages)} onRetry={actions.retrySend} onDiscard={actions.discardSend}
-          onReconnect={reconnect} />
+          pending={pendingFor(outbox, snap.room.id, null, snap.messages)} onRetry={actions.retrySend} onDiscard={actions.discardSend} />
       ) : (!homeShown && !currentId && !config.windowRoomId ? (
         // 대화 보기인데 열린 대화가 없을 때(새 사용자·대화를 나감·빈 공간으로 옮김): 왼쪽 목록은 그대로 보이고 오른쪽에 안내
         <main className="empty-main">
           <div className="empty-main-top drag" />
           {chatStrips}
-          {list === 'alerts' ? (
-            <EmptyState icon={<Icon.Bell size={22} />} title={tNow('nav.app.alertsNothingOpen')}>{tNow('nav.app.alertsPick')}</EmptyState>
-          ) : <EmptyState icon={<Icon.Chat size={22} />} title={tNow('nav.app.nothingOpen')} action={(
-            <div className="empty-actions">
-              <button type="button" className="btn primary" onClick={() => setOverlay({ type: 'new' })}><Icon.Plus size={14} />{tNow('room.dlg.newTitle')}</button>
-              <button type="button" className="btn" onClick={() => setOverlay({ type: 'dm' })}><Icon.Chat size={14} />{tNow('room.dlg.dmTitle')}</button>
-            </div>
-          )}>
-            {tNow('nav.app.pickFromList')}
-          </EmptyState>}
+          {(() => {
+            // 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
+            const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad });
+            const dm = pane.action === 'dm';
+            const button = <button type="button" className="btn primary" onClick={() => setOverlay({ type: dm ? 'dm' : 'new' })}>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</button>;
+            const title = pane.kind === 'noChannels' ? tNow('nav.app.noChannels') : pane.kind === 'noDms' ? tNow('nav.app.noDms') : tNow('nav.app.nothingOpen');
+            return <EmptyState icon={<Icon.Chat size={22} />} title={title} action={<div className="empty-actions">{button}</div>}>{pane.kind === 'pick' ? tNow('nav.app.pickFromList') : null}</EmptyState>;
+          })()}
         </main>
       ) : !homeShown && (() => {
         const waitHere = roomWait?.roomId === currentId;
         const skelRow = rooms.find((r) => r.id === currentId) || (archived || []).find((r) => r.id === currentId) || null;
-        const skel = <RoomSkeleton key={currentId} roomId={currentId} still={waitHere} room={skelRow} title={skelRow?.title || ''} />;
-        if (!waitHere) return <div className="skel-host">{skel}{chatStrips}</div>; // 띠 유무와 상관없이 같은 틀(뼈대가 다시 마운트되지 않게)
-        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대 위에 까닭과 [다시 시도]. 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
-        return (
-          <div className="skel-host">
-            {skel}
-            {chatStrips}
-            <div className="skel-wait" role="status">
-              <span>{roomWait.waiting ? tNow('nav.app.loadWhenConnected') : tNow('nav.app.loadRoomFailed', {
-            what: roomWord(skelRow, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
-          })}</span>
-              <button type="button" className="btn sm" onClick={retryRoom}>{tNow('common.retry')}</button>
-            </div>
-          </div>
-        );
+        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대를 멈춰 두고, 까닭과 ↻ 는 앱 맨 위 안내 띠 하나로(roomFailText·끊김 띠). 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
+        const skel = <RoomSkeleton key={currentId} roomId={currentId} still={waitHere} offline={waitHere && !!roomWait.waiting} room={skelRow} title={skelRow?.title || ''} />;
+        return <div className="skel-host">{skel}{chatStrips}</div>; // 띠 유무와 상관없이 같은 틀(뼈대가 다시 마운트되지 않게)
       })()
       ))}
-      {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)} inert={(agentNarrow && homeListOpen) || undefined}>
+      {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)} inert={(agentNarrow && homeListOpen) || undefined} data-drop-note={tNow('misc.work.onlyAgent')}>
         {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room, tNow)}</button>}
-        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null} connNote={connNote} connStrip={stripAt === 'desk' ? connStrip : ''} onReconnect={reconnect}
+        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null}
             listWidth={sideColW} listResize={sideHandle} onListOpen={setHomeListOpen} listToggleRef={homeListToggle} listOpenPref={!sideHidden} onListOpenPref={setListShown} active={!!homeShown} sel={soloKey} onSel={setSoloKey} activity={soloActivity} approvals={soloRequests} failed={soloFailed} approvalFocus={approvalFocus} roomActivity={activity} roomApprovals={windowRequests.filter((a) => typeof a.roomId === 'number')}
             firstTaskRequested={firstTaskRequested} onFirstTaskOpened={() => setFirstTaskRequested(false)}
-            defaultAi={prefs.defaultAi} defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} lastAiScope={`${config.serverUrl}:${user.id}`} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>
+            defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>
       </div>}
 
       {/* 두 책상 사이 경계(한 작업 공간, 둘 다 보일 때만). 자리는 CSS order(workspace-layout.css). */}
@@ -4015,9 +4083,9 @@ export default function App() {
           }} />
       </Suspense>}
       {infoPaneAsk}
-      {overlay?.type === 'bookmarks' && <BookmarksDialog onClose={close} onOpen={openRoom} onToast={notify} />}
-      {overlay?.type === 'threads' && <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
-      {overlay?.type === 'search' && <SearchPalette key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
+      {overlay?.type === 'bookmarks' && <BookmarksDialog modal onClose={close} onOpen={openRoom} onToast={notify} />}
+      {overlay?.type === 'threads' && <ThreadsDialog modal threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
+      {overlay?.type === 'search' && <SearchPalette svcOn={svc.enabled} key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
         sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
         onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
@@ -4056,24 +4124,12 @@ export default function App() {
       {/* 회사 기본 워크스페이스(dialogs/OrgHomeDialog.jsx): 대표 회사 관리자가 아직 정하지 않았으면 꼭 정하게 해요(닫을 수 없음). 처음 설정 중에는 끝난 뒤에 떠요. */}
       {org?.me?.orgRole === 'main' && org.isPublic !== true && 'homeSpace' in org && !org.homeSpace && !setupOpen && !approval && !invitePending
         && <OrgHomeDialog required org={org} onToast={notify} onDone={async () => { await loadOrg(); await loadSpaces(); }} />}
-      {/* 처음 설정(components/Onboarding.jsx): 새 계정은 전체, 새 Mac 은 이 Mac 에서 할 것만. 그만두면 이어 하기 카드, 끝내면 시작 목록이 앱 왼쪽 아래에 떠요. */}
+      {/* 처음 설정(components/Onboarding.jsx): 새 계정은 전체, 새 Mac 은 이 Mac 에서 할 것만. 그만두면 이어 하기 카드, 끝내면 시작 목록이 홈 맨 위 카드로(startCard). */}
       {setupOpen && !approval && <Onboarding flow={setupOpen.flow} step={setupOpen.step} resumed={setupOpen.resumed} user={user} prefs={prefs} onPrefs={savePrefs} onUser={setUser} onProgress={setupProgress} onFinish={setupFinish} onQuit={setupQuit} onToast={notify} />}
       {setupResume && !approval && !overlay && <ResumeCard progress={resumeProgress(setupResume.flow, setupMac?.step)}
         onGo={() => { writeSetupMac({ quit: false }); setSetupOpen({ flow: setupResume.flow, step: setupMac?.step || MAC_FLOWS[setupResume.flow][0], resumed: true, replay: false }); }}
         onLater={() => { setSetupLater(true); notify(tNow('nav.app.askLater'), null, 'info'); }} onClose={() => setSetupLater(true)} />}
-      {startListShown && !approval && !overlay && <StartList done={setupMac.list.done} folded={setupMac.list.folded}
-        onToggle={(i) => writeSetupMac({ list: { ...setupMac.list, done: setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i] } })}
-        onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
-        onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
-        onDo={(i) => {
-          const markDone = () => writeSetupMac({ list: { ...setupMac.list, done: [...new Set([...setupMac.list.done, i])] } });
-          if (i === 0) setOverlay({ type: 'new' });
-          else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
-          else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }
-          else if (i === 3) { goHome(); setFirstTaskRequested(true); return; }
-          setTimeout(markDone, 350);
-        }} />}
-      {overlay?.type === 'myTurn' && <MyTurnDialog only={overlay.only || ''} turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
+      {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onRefresh={pullTurn} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {
         setReminderRefs(await window.room.reminderSet(overlay.roomId, overlay.messageId, overlay.threadId, at));
         close();
@@ -4105,7 +4161,7 @@ export default function App() {
           onOpenSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
           onOpenWorkspace={() => { close(); showAiPane(); }}
           onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }}
-          onOpenGuide={() => setOverlay({ type: 'roomSettings' })} onStarted={(st) => putFlow(overlay.roomId, st)} />
+          onOpenGuide={() => { close(); showRight('guideEdit'); }} onStarted={(st) => putFlow(overlay.roomId, st)} />
       )}
       {overlay?.type === 'svcBotsRoom' && (() => {
         const row = rooms.find((r) => r.id === overlay.roomId) || (archived || []).find((r) => r.id === overlay.roomId);
@@ -4113,7 +4169,7 @@ export default function App() {
       })()}
       {overlay?.type === 'invite' && snap && <InviteDialog snap={snap} space={spaces.find((x) => x.id === snap.room.spaceId)} onClose={close} />}
       {overlay?.type === 'newSpace' && (
-        <NewSpaceDialog user={user} spaces={spaces} parentId={overlay.parentId} onClose={close} onCreated={async (sp, memberIds = []) => {
+        <NewSpaceDialog user={user} spaces={spaces} parentId={overlay.parentId} pickParent onClose={close} onCreated={async (sp, memberIds = []) => {
           const failures = [];
           for (const memberId of memberIds) {
             try { await window.room.api('POST', `/api/spaces/${sp.id}/members`, { userId: memberId }); }
@@ -4129,11 +4185,10 @@ export default function App() {
         }} />
       )}
       {overlay?.type === 'spaceSettings' && spaces.some((x) => x.id === overlay.spaceId) && (
-        <SpaceSettingsDialog key={overlay.spaceId} space={spaces.find((x) => x.id === overlay.spaceId)} user={user} online={online} fresh={overlay.fresh} onClose={close} onToast={notify}
+        <SpaceSettingsDialog key={overlay.spaceId} space={spaces.find((x) => x.id === overlay.spaceId)} user={user} online={online} fresh={overlay.fresh} initialAsk={overlay.ask || null} onClose={close} onToast={notify}
           onChanged={() => loadSpaces().catch(() => {})} onLeaving={() => { leavingSpace.current = overlay.spaceId; }} onLeaveFailed={() => { leavingSpace.current = null; }}
           onLeft={async () => { close(); await loadSpaces().catch(() => {}); switchSpace(null); await loadRooms().catch(() => {}); }} />
       )}
-      {overlay?.type === 'roomSettings' && snap && <RoomSettingsDialog snap={snap} space={spaces.find((x) => x.id === snap.room.spaceId)} guideDraft={overlay.guideDraft} linkDraft={overlay.linkDraft} onClose={close} />}
       {overlay?.type === 'artifact' && <ArtifactDialog roomId={roomId} current={overlay.a} onClose={close} />}
       {overlay?.type === 'redraft' && (
         <RedraftDialog updatedQuestion={overlay.m.meta?.outdatedQuestion} onClose={close} onSend={async (note) => {
@@ -4223,12 +4278,12 @@ export default function App() {
         const group = chatGroups.find((g) => g.id === overlay.groupId) || null;
         if (overlay.fields !== 'both' && !group) return null;
         // 그 목록의 종류(채널·다이렉트 메시지)만 고르고, 섞인 예전 그룹의 다른 종류 방은 그대로 둬요(lib/navLists.js).
-        const kind = overlay.kind || (overlay.roomId ? roomKind(rooms.find((r) => r.id === overlay.roomId)) : 'channel');
+        const kind = overlay.kind || 'channel';
         const kindOf = kindIndex([...rooms, ...(archived || [])]);
         const joinedRooms = rooms.filter((r) => r.joined && !r.archived && roomKind(r) === kind);
         const selKey = kind === 'dm' ? 'dmGroupSel' : 'chatGroupSel';
         return (
-          <ChatGroupDialog kind={kind} kindOf={kindOf} fields={overlay.fields} groups={chatGroups} group={group} rooms={joinedRooms} initialIds={group ? group.roomIds.filter((id) => kindOf(id) === kind) : overlay.roomId ? [overlay.roomId] : []} onClose={close}
+          <ChatGroupDialog kind={kind} kindOf={kindOf} fields={overlay.fields} groups={chatGroups} group={group} rooms={joinedRooms} initialIds={group ? group.roomIds.filter((id) => kindOf(id) === kind) : []} onClose={close}
             onSubmit={({ name, roomIds }) => {
               close();
               if (overlay.fields === 'both') { const id = newGroupId(kind); saveGroups(addGroup(chatGroups, { id, name, roomIds }, { kindOf }), { [selKey]: id }); } else if (overlay.fields === 'name') saveGroups(renameGroup(chatGroups, group.id, name, { kindOf }));
@@ -4242,7 +4297,7 @@ export default function App() {
       )}
       {overlay?.type === 'feedback' && <FeedbackDialog onClose={close} onToast={notify} />}
       {overlay?.type === 'settings' && (
-        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }} onSwitchAccount={(id) => { close(); switchAccount(id); }}
+        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusSection={overlay.focus || ''} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }}
           onRoomMute={async (id, mute) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { mute, muted: mute !== 'on' }); applyPrefs(id, p); return true; } catch (e) { notify(e.message, null, 'error'); return false; } }}
           onUser={setUser} onUsersChanged={() => { loadRooms().catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {
@@ -4317,6 +4372,8 @@ export default function App() {
       {toast && (
         <Leave kind="toast" key={toast.slot ?? toast.id} className={`toast ${toast.tone}`} role={toast.tone === 'error' ? 'alert' : undefined}
           onMouseEnter={holdToast} onMouseLeave={releaseToast} onFocus={holdToast} onBlur={releaseToast}>
+          {/* 알림 줄: 가운데 위 진한 알약(ui/toast.css, 폰과 같은 모양). 아이콘: 오류·경고는 i, 대화 알림은 종, 해낸 일은 체크 */}
+          <span className="toast-icon" aria-hidden="true">{toast.tone !== 'info' ? <Icon.Info size={16} /> : toast.roomId != null ? <Icon.Bell size={16} /> : <Icon.Check size={16} />}</span>
           <button key={toast.id} className={`toast-body${toast.slot !== toast.id ? ' swap' : ''}`} title={toast.action?.messageId ? tNow('nav.app.viewSent') : undefined} onClick={() => {
             const t = toast;
             endToast();

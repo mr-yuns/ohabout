@@ -1,0 +1,59 @@
+/* 고르는 부품의 공용 움직임(2026-12, Mac·폰 공용). 부품은 ui/slide.jsx, 표시를 옮기는 판단은 lib/slideThumb.js.
+   Mac 은 interact.css 다음에, 폰은 ui/motion.css 다음에 불러요. 곡선·길이는 theme/tokens.css(폰은 ui/motion.css 에 같은 값)의 토큰만 씁니다.
+   한 묶음 안에서 고른 항목의 바탕·고리는 표시(.slide-thumb) 하나가 그리고, 고른 항목이 바뀌면 그 표시가 새 자리로 미끄러집니다(--spring 420ms).
+   표시가 켜진 묶음(:has(> .slide-thumb.on))에서는 고른 항목의 원래 바탕·고리를 지워 두 번 그리지 않아요(표시를 재기 전 첫 그림은 원래 모양 그대로).
+   움직임 줄이기(Mac 시스템 설정, 폰 html[data-reduced-motion])면 표시는 lib 가 바로 옮기고, 손잡이·채움도 바로 옮겨요(맨 아래). */
+
+/* ---------- 표시 하나 ---------- */
+.slide-thumb {
+  position: absolute; left: 0; top: 0; z-index: -1; box-sizing: border-box;
+  width: var(--w, 0); height: var(--h, 0); transform: translate(var(--x, 0), var(--y, 0));
+  pointer-events: none; opacity: 0;
+  /* 창 끌기 영역(탭 줄·막대·옆 칸 머리)은 app-region 을 물려줘요. 표시가 그걸 물려받으면 고른 항목 위에 끌기 영역이 덮여 실제 마우스로는
+     그 항목(고른 탭의 × 등)이 눌리지 않아요(macOS 가 창 끌기로 가져감. pointer-events 와 상관없음). 표시는 늘 고른 항목 위에만 있으니 끌기에서 빼요. */
+  -webkit-app-region: no-drag;
+  transition: transform var(--dur-spring) var(--spring), width var(--dur-spring) var(--spring), height var(--dur-spring) var(--spring), opacity var(--dur-fast) var(--ease-soft);
+}
+.slide-thumb.on { opacity: 1; }
+.slide-thumb.still { transition: none; }
+
+/* Seg(분할): 카드 색 받침(--seg-on + --shadow-thumb + 1px 선). Mac Seg·폰 .seg 가 같이 써요. */
+.slide-thumb.seat { background: var(--seg-on); border-radius: var(--r-chip); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
+
+/* ---------- 묶음(SlideGroup) ---------- */
+.slide-group { position: relative; isolation: isolate; }
+/* fill: 항목 아래 바탕. 묶음마다 원래 고른 칸 모양을 변수로 알려 줘요(없으면 작은 분할의 흰 받침). */
+.slide-thumb.fill { background: var(--slide-bg, var(--seg-on)); border-radius: var(--slide-radius, var(--r-chip)); box-shadow: var(--slide-shadow, var(--shadow-soft)); }
+/* ring: 카드 고르기의 강조색 고리. 카드 바탕 위에 그려요(카드가 제 바탕을 가져 아래 표시가 가려지므로). 고른 카드의 옅은 강조 바탕은 카드에 남아 바뀌어요. */
+.slide-thumb.ring { z-index: 1; background: transparent; border-radius: var(--slide-radius, var(--r-ctl)); box-shadow: var(--slide-ring, inset 0 0 0 2px var(--accent)); }
+/* line: 탭 밑줄(강조색 2px). 표시를 탭 위에 그려요. */
+.slide-thumb.line { z-index: 2; background: var(--slide-bg, var(--accent)); border-radius: 2px 2px 0 0; }
+
+.slide-group:is(.slide-fill, .slide-seat):has(> .slide-thumb.on) > :is(.on, [aria-checked="true"], [aria-selected="true"]):not(.slide-thumb) { background: transparent; box-shadow: none; }
+.slide-group.slide-ring:has(> .slide-thumb.on) > :is(.on, [aria-checked="true"], [aria-selected="true"]):not(.slide-thumb) { border-color: transparent; box-shadow: none; }
+
+/* ---------- 단계 막대(StepRange) ----------
+   보이는 길·채움·손잡이는 따로 그리고(transform·width 로 미끄러짐), 기본 range 는 그 위에 투명하게 겹쳐 누르기·끌기·키보드만 맡아요.
+   손잡이 16px, 길 4px. 손잡이 가운데는 양 끝에서 8px 안쪽(기본 range 의 손잡이 자리와 같아 누른 자리와 단계가 맞음). */
+.step-range { position: relative; }
+.step-range input[type=range] { position: relative; z-index: 1; display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; }
+.step-range input[type=range]::-webkit-slider-runnable-track { height: 4px; background: transparent; }
+.step-range input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; background: transparent; }
+.step-range input[type=range]:focus-visible { outline: none; }
+.step-track { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; pointer-events: none; transition: opacity var(--dur-fast); }
+.step-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(8px + var(--fill, 0) * (100% - 16px)); background: var(--accent); transition: width var(--dur-spring) var(--spring); }
+/* 손잡이 자리: 길 안쪽 너비(양 끝 8px 뺌)만큼의 막대를 --fill 비율로 옮기고(transform 의 % 는 자기 너비), 손잡이는 그 막대 왼쪽 끝에 붙어요. */
+.step-lane { position: absolute; left: 8px; right: 8px; top: 9px; height: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.step-knob { position: absolute; left: 0; top: 0; width: 100%; height: 0; transform: translateX(calc(var(--fill, 0) * 100%)); transition: transform var(--dur-spring) var(--spring); }
+.step-knob::after { content: ''; position: absolute; left: -8px; top: -8px; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
+.step-range:has(input:focus-visible) .step-knob::after { box-shadow: var(--ring); }
+.step-range:has(input:active) .step-knob::after { transform: scale(1.08); }
+.step-range.dim:not(.no-thumb) :is(.step-track, .step-lane) { opacity: .45; }
+/* 고른 단계를 모를 때: 손잡이와 채움을 그리지 않아요(맨 앞 단계를 고른 것처럼 보이지 않게). 누르거나 끌면 그 단계를 골라요. */
+.step-range.no-thumb :is(.step-fill, .step-knob) { opacity: 0; }
+
+/* ---------- 움직임 줄이기 ---------- 표시(.slide-thumb)는 lib/slideThumb.js 가 바로 옮겨요. 손잡이·채움·스위치 손잡이도 바로. */
+@media (prefers-reduced-motion: reduce) {
+  .step-fill, .step-knob, .toggle i, .switch::after { transition: none !important; }
+}
+:where(html[data-reduced-motion]) :is(.step-fill, .step-knob, .toggle i), :where(html[data-reduced-motion]) .switch::after { transition: none !important; }

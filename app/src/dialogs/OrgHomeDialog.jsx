@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { BusyButton, Field, Modal, Seg } from '../ui.jsx';
+import { BusyButton, Field, Icon, Modal } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { useT } from '../lib/i18n.jsx';
 
@@ -41,23 +41,26 @@ export default function OrgHomeDialog({ org, required = false, onClose, onDone, 
         </>
       )}>
       <p className="hint" data-org-home-desc>{required ? t('settings.org.homeRequired', { domain: `@${org?.domain || ''}` }) : t('settings.org.homeChangeDesc')}</p>
+      {/* 고르는 목록 하나 + 맨 아래 '+ 새로 만들기'(U-085): 고를 곳이 없으면 새로 만들기만 */}
       {choices.length > 0 && (
-        <Seg cols={2} aria-label={t('settings.org.homeTitle')} value={mode} onChange={setMode} options={[
-          { value: 'pick', label: t('settings.org.homePick') }, { value: 'new', label: t('settings.org.homeNew') },
-        ]} />
-      )}
-      {mode === 'pick' ? (
-        <ul className="user-list flat set-card" role="radiogroup" aria-label={t('settings.org.homePick')}>
+        <ul className="user-list flat set-card org-home-list" role="radiogroup" aria-label={t('settings.org.homeTitle')}>
           {choices.map((sp) => (
             <li key={sp.id}>
               <label className="check-line" data-home-choice={sp.id}>
-                <input type="radio" name="org-home" checked={pick === sp.id} onChange={() => setPick(sp.id)} />
+                <input type="radio" name="org-home" checked={mode === 'pick' && pick === sp.id} onChange={() => { setMode('pick'); setPick(sp.id); }} />
                 <span className="member-name">{sp.name}</span>
               </label>
             </li>
           ))}
+          <li>
+            <label className="check-line" data-home-choice="new">
+              <input type="radio" name="org-home" checked={mode === 'new'} onChange={() => setMode('new')} />
+              <span className="member-name"><Icon.Plus size={14} /> {t('settings.org.homeNew')}</span>
+            </label>
+          </li>
         </ul>
-      ) : (
+      )}
+      {mode === 'new' && (
         <Field label={t('settings.org.homeName')} htmlFor="org-home-name">
           <input id="org-home-name" className="input" autoFocus value={name} maxLength={30} placeholder={t('settings.org.homeNamePh')} onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && submit()} />

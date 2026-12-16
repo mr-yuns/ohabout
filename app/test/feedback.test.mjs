@@ -1,43 +1,36 @@
-// 개선 요청: 종류별 기본 틀 전환, 보낼 수 있는지, 첨부 확인(화면 쪽 규칙과 메인 프로세스 검증)
+// 개선 요청: 종류별 예시 글(빈 내용 칸), 보낼 수 있는지, 첨부 확인(화면 쪽 규칙과 메인 프로세스 검증)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  FEEDBACK_BODY_MAX, FEEDBACK_FILE_MAX, FEEDBACK_KINDS, FEEDBACK_TEMPLATES, FEEDBACK_TITLE_MAX,
-  bodyAfterKindChange, checkFeedbackFile, envNote, feedbackFileKind, feedbackProblem, kindLabel, statusLabel, templateOf,
+  FEEDBACK_BODY_MAX, FEEDBACK_FILE_MAX, FEEDBACK_KINDS, FEEDBACK_TITLE_MAX,
+  bodyPlaceholder, checkFeedbackFile, envNote, feedbackFileKind, feedbackProblem, kindLabel, statusLabel,
 } from '../src/lib/feedback.js';
 import { feedbackFile, feedbackFileName, FEEDBACK_FILE_MAX as GUARD_MAX } from '../electron/ipcGuard.mjs';
 
-test('기본 틀: 요청 사항과 이슈의 틀이 정해진 문구', () => {
-  assert.equal(templateOf('request'), '원하는 것:\n\n필요한 이유:\n\n참고(화면·예시):\n');
-  assert.equal(templateOf('issue'), '어떤 일이 있었나요:\n\n다시 해 보는 순서:\n1. \n2. \n\n기대한 결과:\n\n실제 결과:\n');
-  assert.equal(templateOf('nope'), '');
+test('내용 칸은 비우고 종류마다 흐린 예시 글만(점검 Mac 계정 001)', () => {
+  assert.equal(bodyPlaceholder('request'), '예: 원하는 것, 필요한 이유, 참고할 화면이나 예시');
+  assert.equal(bodyPlaceholder('issue'), '예: 어떤 일이 있었는지, 다시 해 보는 순서, 기대한 결과와 실제 결과');
   assert.deepEqual(FEEDBACK_KINDS.map((k) => k.label), ['요청 사항', '이슈']);
   assert.equal(kindLabel('issue'), '이슈');
   assert.equal(statusLabel('seen'), '확인함');
+  const dlg = readFileSync(new URL('../src/dialogs/FeedbackDialog.jsx', import.meta.url), 'utf8');
+  assert.match(dlg, /const \[body, setBody\] = useState\(''\);/);
+  assert.match(dlg, /placeholder=\{bodyPlaceholder\(kind\)\}/);
+  const phone = readFileSync(new URL('../../mobile/src/ui/SettingsApp.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /const \[body, setBody\] = useState\(''\);/);
+  assert.match(phone, /placeholder=\{bodyPlaceholder\(kind\)\}/);
 });
 
-test('종류 바꾸기: 손대지 않았으면 틀도 바뀌고, 한 글자라도 고쳤으면 그대로', () => {
-  assert.equal(bodyAfterKindChange(FEEDBACK_TEMPLATES.request, 'request', 'issue'), FEEDBACK_TEMPLATES.issue);
-  assert.equal(bodyAfterKindChange(FEEDBACK_TEMPLATES.issue, 'issue', 'request'), FEEDBACK_TEMPLATES.request);
-  const edited = `${FEEDBACK_TEMPLATES.request}가`;
-  assert.equal(bodyAfterKindChange(edited, 'request', 'issue'), edited);
-  assert.equal(bodyAfterKindChange('', 'request', 'issue'), '', '다 지운 내용은 고친 것');
-  // 한 번 바꿨다가 되돌려도 틀 그대로면 계속 따라 바뀜
-  const once = bodyAfterKindChange(FEEDBACK_TEMPLATES.request, 'request', 'issue');
-  assert.equal(bodyAfterKindChange(once, 'issue', 'request'), FEEDBACK_TEMPLATES.request);
-  assert.equal(bodyAfterKindChange(edited, 'request', 'request'), edited);
-});
-
-test('보낼 수 있는지: 제목·내용이 비었거나 틀만 있으면 막고, 한도를 넘으면 막음', () => {
-  const ok = { kind: 'request', title: '다크 모드', body: `${FEEDBACK_TEMPLATES.request}\n밤에 눈이 아파요.` };
+test('보낼 수 있는지: 제목·내용이 비었으면 막고, 한도를 넘으면 막음', () => {
+  const ok = { kind: 'request', title: '다크 모드', body: '밤에 눈이 아파요.' };
   assert.equal(feedbackProblem(ok), '');
   assert.match(feedbackProblem({ ...ok, kind: 'x' }), /종류/);
   assert.match(feedbackProblem({ ...ok, title: '  ' }), /제목/);
   assert.match(feedbackProblem({ ...ok, title: 'ㅇ'.repeat(FEEDBACK_TITLE_MAX + 1) }), /제목/);
   assert.equal(feedbackProblem({ ...ok, title: 'ㅇ'.repeat(FEEDBACK_TITLE_MAX) }), '');
   assert.match(feedbackProblem({ ...ok, body: '' }), /내용/);
-  assert.match(feedbackProblem({ ...ok, body: FEEDBACK_TEMPLATES.request }), /내용/, '틀만 있으면 적지 않은 것');
-  assert.match(feedbackProblem({ ...ok, kind: 'issue', body: FEEDBACK_TEMPLATES.issue }), /내용/);
+  assert.match(feedbackProblem({ ...ok, body: ' \n ' }), /내용/);
   assert.match(feedbackProblem({ ...ok, body: 'ㅇ'.repeat(FEEDBACK_BODY_MAX + 1) }), /5,000자/);
   assert.equal(feedbackProblem({ ...ok, body: 'ㅇ'.repeat(FEEDBACK_BODY_MAX) }), '');
 });

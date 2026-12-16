@@ -59,7 +59,7 @@ test('[중간] slideThumb: 렌더마다 재지 않음(새 묶음만), 움직임�
 test('[중간] 고른 강조색 견본의 키보드 포커스 고리, 펼침 칸 여유 8px', () => {
   const css = strip(read('src/interact.css'));
   assert.match(css, /\.accent-swatch\[aria-checked="true"\]:focus-visible \{ box-shadow: [^}]*var\(--focus-ring\)/);
-  assert.match(css, /\.agent-row-detail, \.set-advanced-body \{ overflow: clip; overflow-clip-margin: 8px; \}/);
+  assert.match(css, /\.set-advanced-body \{ overflow: clip; overflow-clip-margin: 8px; \}/);
 });
 
 test('[낮음] 작은 반응: 처음 그릴 때는 그대로, 끝난 뒤 값을 붙잡지 않음(backwards), 보내기는 48px 규칙', () => {

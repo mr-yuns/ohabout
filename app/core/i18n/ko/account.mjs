@@ -1,14 +1,5 @@
 // 계정 화면 문구(한국어): 프로필·비밀번호·기기·계정 삭제.
 export default {
-  saved: {
-    title: '저장된 계정',
-    desc: '이 Mac에 로그인해 둔 계정이에요. 눌러서 바로 바꿔요.',
-    unread: '안 읽은 메시지 {n}',
-    current: '지금 계정',
-    relogin: '다시 로그인',
-    switch: '바꾸기',
-    add: '계정 더하기',
-  },
   devices: {
     loadError: '기기 목록을 읽지 못했어요.',
     title: '로그인한 기기',
@@ -25,7 +16,7 @@ export default {
     signOut: '이 기기에서 로그아웃',
     thisDevice: '이 기기',
     askSignOut: '{name}에서 로그아웃할까요?\n그 기기에서 다시 로그인하려면\n새 기기 로그인 요청을 거쳐야 해요.',
-    signedOut: '그 기기의 로그인을 끝냈어요.',
+    signedOut: '그 기기에서 로그아웃했어요.',
   },
   signOut: '로그아웃',
   profile: {
@@ -48,7 +39,6 @@ export default {
     dirty: '저장하지 않은 변경이 있어요',
     revert: '되돌리기',
   },
-  sub: '다른 사람에게 보이는 내 이름·사진과 로그인 정보를 관리해요.',
   login: {
     title: '로그인',
     password: '비밀번호',
@@ -59,13 +49,11 @@ export default {
     current: '지금 비밀번호',
     next: '새 비밀번호',
     minLen: '{n}자 이상',
-    again: '새 비밀번호 확인',
-    mismatch: '두 칸이 달라요.',
   },
-  askSwitch: '저장하지 않은 변경이 있어요.\n계정을 바꾸면 고친 내용이 사라져요.',
-  askAdd: '저장하지 않은 변경이 있어요.\n계정을 더하면 고친 내용이 사라져요.',
+  askLeave: '저장하지 않은 변경이 있어요.\n다른 곳으로 가면 고친 내용이 사라져요.',
+  leave: '저장하지 않고 이동',
   deletion: {
-    handoffServer: '서버 관리자',
+    handoffServer: '앱 관리자',
     handoffOrg: '{domain} 회사 대표 관리자',
     handoffSpace: '{name} 워크스페이스 관리자',
     handoffAdmin: '관리자 권한',
@@ -77,6 +65,8 @@ export default {
     requesting: '삭제를 요청하는 중',
     handoffTitle: '먼저 넘겨야 할 권한',
     handoffHint: '다른 관리자를 지정한 뒤 다시 확인해 주세요.',
+    goFix: '넘기러 가기 ›',
+    rechecked: '다시 확인했어요. 아직 넘겨야 할 권한이 있어요.',
     password: '지금 비밀번호',
     confirm: '삭제한 계정을 되돌릴 수 없다는 점을 확인했어요.',
     danger: '위험 영역',
@@ -87,8 +77,8 @@ export default {
   },
   profileCard: {
     title: '프로필',
-    unfavorite: '즐겨찾기 해제',
-    favorite: '즐겨찾기',
+    unfavorite: '즐겨찾는 사람에서 빼기',
+    favorite: '즐겨찾는 사람에 추가',
     dm: '메시지 보내기',
     edit: '프로필 수정',
     unknownName: '이름을 알 수 없어요.',
@@ -96,6 +86,7 @@ export default {
     disabled: '사용 중지',
     copy: '{label} 복사',
     report: '사용자 신고',
+    loadFailed: '프로필을 불러오지 못했어요.',
   },
   photo: {
     title: '사진 위치 맞추기',

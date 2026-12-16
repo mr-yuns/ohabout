@@ -1,11 +1,10 @@
 // 설정 › 내 신고·차단한 사용자의 폰 화면. 데이터 규칙은 Mac 과 같지만(GET /api/reports·/api/me/blocks) 폰의 설정 묶음 모양으로 그립니다:
-// 내 신고는 상태로 보기 고르기 + 신고 카드(제목·상태 · 이유·날짜 · 정리 예정 · [신고 n 확인]) + [이전 신고 더 보기] + 안내 글,
-// 차단한 사용자는 한 카드 안의 줄 오른쪽에 작은 [차단 해제]. 목록 새로 고침은 위로 당겨서(PullRefresh).
+// 내 신고는 거르기 아이콘(누르면 상태 시트) + 신고 카드(제목·상태 · 이유·날짜 · 정리 예정, 카드 전체를 누르면 자세히) + 내리면 저절로 이전 신고 + 안내 글,
+// 차단한 사용자는 한 카드 안의 줄(줄을 누르거나 왼쪽으로 밀면 [차단 해제] 확인 시트). 목록 새로 고침은 화면(Page onPull)을 당겨서: pullRef 에 다시 읽기를 걸어 둬요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Avatar, ConfirmSheet, Icon, Sheet, haptic } from './parts.jsx';
-import PullRefresh from '@app/components/PullRefresh.jsx';
+import { Avatar, Choice, ConfirmSheet, ErrorState, Icon, IconButton, Sheet, SlideGroup, haptic } from './parts.jsx';
+import { SwipeRow } from './SwipeRow.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
-import { usePullRefresh } from '@app/lib/usePullRefresh.js';
 import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES } from '@app/lib/reports.js';
 import { shortWhen, clock } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
@@ -16,6 +15,7 @@ const noop = () => {};
 const reportWhen = (iso, t) => { const w = shortWhen(iso); return w === clock(iso) ? t('mobile.reports.todayAt', { time: w }) : w; };
 const dayText = (iso, t) => { const at = new Date(iso); return Number.isNaN(at.getTime()) ? '' : t('mobile.reports.day', { at }); };
 const TRACK = ['new', 'reviewing', 'resolved'];
+const UNBLOCK_ACT = { id: 'unblock', label: 'misc.block.unblock', tone: 'accent' };
 
 export function ReportDetail({ item, onClose }) {
   const { t } = useT();
@@ -32,7 +32,7 @@ export function ReportDetail({ item, onClose }) {
         <div><dt>{REPORT_STATES.new}</dt><dd>{reportWhen(item.createdAt, t)}</dd></div>
         {item.expiresAt ? <div><dt>{t('mobile.reports.cleanup')}</dt><dd>{t('mobile.reports.after', { date: dayText(item.expiresAt, t) })}</dd></div> : null}
       </dl>
-      <div className="sheet-actions one"><button type="button" className="btn lg" onClick={onClose}>{t('report.history.closeDetail')}</button></div>
+      <div className="sheet-actions one"><button type="button" className="btn lg" onClick={onClose}>{t('common.close')}</button></div>
     </>
   );
 }
@@ -74,9 +74,9 @@ export function ReportReview({ item, api, onSaved, onClose }) {
       </dl>
       <fieldset className="rep-review" disabled={busy || stale}>
         <legend>{t('report.history.status')}</legend>
-        <div className="seg rep-seg" role="radiogroup" aria-label={t('report.history.status')}>
+        <SlideGroup variant="seat" className="seg rep-seg" role="radiogroup" aria-label={t('report.history.status')}>
           {Object.entries(REPORT_STATES).map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={status === value} className={status === value ? 'on' : ''} onClick={() => { haptic('select'); setStatus(value); }}>{label}</button>)}
-        </div>
+        </SlideGroup>
         {!item.targetDeleted ? <label className="rep-note-field"><span>{t('report.history.opNote')}</span><textarea rows={3} maxLength={REPORT_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label> : null}
       </fieldset>
       {error ? <p className="rep-err" role="alert">{error}</p> : null}
@@ -88,7 +88,7 @@ export function ReportReview({ item, api, onSaved, onClose }) {
   );
 }
 
-export function ReportsList({ api, initial = null, admin = false }) {
+export function ReportsList({ api, initial = null, admin = false, pullRef = null }) {
   const { t } = useT();
   const [status, setStatus] = useState('');
   const [result, setResult] = useState(initial || { items: [], next: null });
@@ -115,7 +115,8 @@ export function ReportsList({ api, initial = null, admin = false }) {
       .finally(() => { if (mine === seq.current) setLoading(false); });
     return () => { seq.current += 1; };
   }, [fetchPage, attempt]);
-  const pull = usePullRefresh(async () => {
+  // 당겨서 새로 고침: 실패는 던져서 화면 맨 위 한 줄로(보이던 목록은 그대로)
+  const refresh = async () => {
     const mine = ++seq.current;
     try {
       const page = await fetchPage(null);
@@ -126,10 +127,11 @@ export function ReportsList({ api, initial = null, admin = false }) {
     } finally {
       if (mine === seq.current) setLoading(false);
     }
-  }, { failText: t('report.history.refreshFailed') });
+  };
+  if (pullRef) pullRef.current = refresh;
   const loadMore = async () => {
     if (more === 'busy') return;
-    if (!result.next) { setMore('none'); return; }
+    if (!result.next) return;
     const mine = seq.current;
     setMore('busy');
     try {
@@ -138,39 +140,57 @@ export function ReportsList({ api, initial = null, admin = false }) {
       setMore('');
     } catch (err) { setMore(''); setError(err?.message || t('report.history.openFailed')); }
   };
+  const [filtering, setFiltering] = useState(false);
+  // 목록 끝 표지가 보이면 이전 신고를 더 읽어요(IntersectionObserver 가 없는 곳에서는 읽지 않음)
+  const endRef = useRef(null);
+  const moreRef = useRef(loadMore);
+  moreRef.current = loadMore;
+  useEffect(() => {
+    const el = endRef.current;
+    if (!el || typeof IntersectionObserver !== 'function') return undefined;
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) void moreRef.current(); }, { rootMargin: '200px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [result.next, result.items.length]);
   const shown = admin ? result.items : result.items.filter((item) => !status || item.status === status);
   const [review, setReview] = useState(null);
   const empty = !loading && !error && !result.items.length;
   return (
     <section className="reports-wrap" aria-label={admin ? t('report.history.adminList') : t('report.history.myList')} aria-busy={loading}>
-      <PullRefresh pull={pull} />
       {loading && !result.items.length ? <p className="rep-note" role="status"><LoadingText /></p> : null}
-      {error ? <p className="rep-err" role="alert">{error}</p> : null}
-      {error && !loading && !result.items.length ? <div className="rep-pad"><button type="button" className="btn lg" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div> : null}
+      {/* 못 불러왔고 빈 화면이면 중립 빈 화면 + 앱 맨 위 안내 띠(까닭 + ↻). 목록이 있으면 그 아래 한 줄(더 읽기 실패 등) */}
+      {error && !loading && !result.items.length ? <ErrorState text={error} onRetry={() => setAttempt((n) => n + 1)} /> : error ? <p className="rep-err" role="alert">{error}</p> : null}
       {/* 빈 상태는 설정 하위 화면 공통: 카드 안 한 줄 + 카드 아래 설명(점검 PX-013) */}
       {admin && result.overdue > 0 ? <p className="rep-err rep-warn" role="status"><Icon.Clock size={15} /> {t('report.history.overdue', { n: result.overdue })}</p> : null}
       {empty && !(admin && status) ? <><div className="section-body"><p className="section-empty">{t('report.history.empty')}</p></div>{admin ? null : <p className="section-foot">{t('report.history.emptyHint')}</p>}</> : null}
       {result.items.length || (admin && status) ? (
         <>
-          <div className="rep-filter"><label><span>{t('report.history.filter')}</span>
-            <select aria-label={t('report.history.filter')} value={status} onChange={(e) => { setStatus(e.target.value); if (admin) setResult({ items: [], next: null }); }}>
-              <option value="">{t('report.history.allStates')}</option>
-              {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label></div>
+          {/* 상태 거르기는 아이콘 하나(누르면 상태 시트). 거르는 중이면 그 상태 이름을 옆에 */}
+          <div className="rep-filter">
+            {status ? <span className="rep-filter-now">{REPORT_STATES[status]}</span> : null}
+            <IconButton icon="Filter" label={t('report.history.filter')} className={status ? 'on' : ''} onClick={() => setFiltering(true)} />
+          </div>
           {shown.map((item) => (
-            <article className="rep-card" key={item.id}>
-              <div className="h"><b>{t(item.kind === 'message' ? 'report.history.messageReport' : 'report.history.userReport')} #{item.id}</b><span className={`rep-pill ${item.status}`}>{REPORT_STATES[item.status]}</span></div>
-              <p>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{reportWhen(item.createdAt, t)}</time></p>
-              {item.expiresAt ? <p className="s">{(() => { const [a, b] = t('mobile.reports.expiresLine', { date: '\u0001' }).split('\u0001'); return <>{a}<time dateTime={item.expiresAt}>{dayText(item.expiresAt, t)}</time>{b}</>; })()}</p> : null}
-              <button type="button" className="rep-open" aria-label={t('report.history.check', { id: item.id })} onClick={() => { haptic('tap'); if (admin) setReview(item); else setDetail(item); }}>{t('report.history.checkShort')}</button>
-            </article>
+            <button type="button" className="rep-card" key={item.id} aria-label={t('report.history.check', { id: item.id })} onClick={() => { haptic('tap'); if (admin) setReview(item); else setDetail(item); }}>
+              <span className="h"><b>{t(item.kind === 'message' ? 'report.history.messageReport' : 'report.history.userReport')} #{item.id}</b><span className={`rep-pill ${item.status}`}>{REPORT_STATES[item.status]}</span><Icon.Right size={16} className="rep-chev" /></span>
+              <span className="p">{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{reportWhen(item.createdAt, t)}</time></span>
+              {item.expiresAt ? <span className="p s">{(() => { const [a, b] = t('mobile.reports.expiresLine', { date: '\u0001' }).split('\u0001'); return <>{a}<time dateTime={item.expiresAt}>{dayText(item.expiresAt, t)}</time>{b}</>; })()}</span> : null}
+            </button>
           ))}
           {!shown.length && !loading ? <p className="rep-note">{t('mobile.reports.noneInStatus')}</p> : null}
-          {more === 'none' ? <p className="rep-note center">{t('mobile.reports.noOlder')}</p>
-            : <div className="rep-pad"><button type="button" className="btn lg" disabled={more === 'busy'} onClick={loadMore}>{more === 'busy' ? <><i className="spin sm" aria-hidden="true" />{t('report.history.loading')}</> : t('report.history.more')}</button></div>}
+          {/* 이전 신고: 목록 끝이 보이면 저절로 더 읽어요(단추 없음) */}
+          {result.next ? <p ref={endRef} className="rep-note center" role="status">{more === 'busy' ? <><i className="spin sm" aria-hidden="true" />{t('report.history.loading')}</> : null}</p> : null}
           {admin ? null : <p className="rep-foot">{t('mobile.reports.foot')}</p>}
         </>
       ) : null}
+      <Sheet open={filtering} onClose={() => setFiltering(false)} title={t('report.history.filter')}>
+        <div role="radiogroup" aria-label={t('report.history.filter')}>
+          {[['', t('report.history.allStates')], ...Object.entries(REPORT_STATES)].map(([value, label]) => (
+            <Choice key={value || 'all'} name="rep-status" checked={status === value} label={label}
+              onChange={() => { setFiltering(false); if (status === value) return; setStatus(value); if (admin) setResult({ items: [], next: null }); }} />
+          ))}
+        </div>
+      </Sheet>
       <Sheet open={!!review} onClose={() => setReview(null)} title={review ? t('report.history.reviewLabel', { id: review.id }) : ''}>
         {review ? <ReportReview key={review.version} item={review} api={api} onClose={() => setReview(null)} onSaved={(saved, overdue) => {
           setReview(null);
@@ -184,7 +204,7 @@ export function ReportsList({ api, initial = null, admin = false }) {
   );
 }
 
-export function BlockedList({ api, toast = noop, initial = null }) {
+export function BlockedList({ api, toast = noop, initial = null, pullRef = null }) {
   const { t } = useT();
   const [items, setItems] = useState(initial);
   const [error, setError] = useState('');
@@ -197,14 +217,14 @@ export function BlockedList({ api, toast = noop, initial = null }) {
       .catch((e) => { if (mine === seq.current) setError(e.message || t('misc.block.listFail')); });
     return () => { seq.current += 1; };
   }, [api, load]);
-  const pull = usePullRefresh(async () => {
+  if (pullRef) pullRef.current = async () => {
     const mine = ++seq.current;
     const out = await api('GET', '/api/me/blocks');
     if (mine !== seq.current) return;
     setError('');
     setItems(out.items);
-  }, { failText: t('misc.block.pullFail') });
-  // [차단 해제]는 Mac 처럼 한 번 묻고(misc.block.askUnblock) 풀어요. 실패하면 시트를 닫고 알림 줄.
+  };
+  // 줄을 누르거나 밀면 Mac 처럼 한 번 묻고(misc.block.askUnblock) 풀어요. 실패하면 시트를 닫고 알림 줄.
   const [asking, setAsking] = useState(null);
   const unblock = async (person) => {
     await api('DELETE', `/api/me/blocks/${person.userId}`);
@@ -215,21 +235,21 @@ export function BlockedList({ api, toast = noop, initial = null }) {
   };
   return (
     <section className="reports-wrap" aria-label={t('misc.block.aria')}>
-      <PullRefresh pull={pull} />
-      {error ? <p className="rep-err" role="alert">{error} <button type="button" className="rep-retry" onClick={() => setLoad((n) => n + 1)}>{t('misc.block.reload')}</button></p> : null}
+      {error && !items?.length ? <ErrorState text={error} onRetry={() => setLoad((n) => n + 1)} /> : error ? <p className="rep-err" role="alert">{error}</p> : null}
       {!items && !error ? <p className="rep-note" role="status"><LoadingText /></p> : null}
       {items && !items.length ? <><div className="section-body"><p className="section-empty">{t('misc.block.empty')}</p></div><p className="section-foot">{t('misc.block.emptyHint')}</p></> : null}
       {items?.length ? (
         <>
-          <div className="section-body">
+          <ul className="section-body block-list">
             {items.map((person) => (
-              <div className="block-row" key={person.userId}>
-                <Avatar id={person.userId} name={person.name} size="sm" />
-                <span className="tx"><b>{person.name}</b><small>{t('mobile.reports.blockedOn', { date: dayText(person.createdAt, t) })}</small></span>
-                <button type="button" className="btn sm" onClick={() => { haptic('tap'); setAsking(person); }}>{t('misc.block.unblock')}</button>
-              </div>
+              <SwipeRow key={person.userId} id={`block-${person.userId}`} className="block-li" trail={[UNBLOCK_ACT]} onAct={() => setAsking(person)}>
+                <button type="button" className="block-row" onClick={() => { haptic('tap'); setAsking(person); }} aria-label={t('misc.block.askUnblock', { name: person.name })}>
+                  <Avatar id={person.userId} name={person.name} size="sm" />
+                  <span className="tx"><b>{person.name}</b><small>{t('mobile.reports.blockedOn', { date: dayText(person.createdAt, t) })}</small></span>
+                </button>
+              </SwipeRow>
             ))}
-          </div>
+          </ul>
           <p className="section-foot">{t('mobile.reports.blockFoot')}</p>
         </>
       ) : null}

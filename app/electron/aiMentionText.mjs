@@ -13,17 +13,15 @@ export const aiMentionStatus = (member) => {
 };
 
 const mentionLabel = (status) => t(`main.aiMentionText.status.${status}`);
-/** 봇 호출 상태 글. meId 를 주면 "다른 사람이 내 봇 부르기"를 꺼 둔 남의 봇은 '호출 받지 않음'이에요. */
-export const aiMentionStatusLabel = (member, meId = null) => (othersOff(member, meId) ? t('main.aiMentionText.status.off') : mentionLabel(aiMentionStatus(member)));
-// 남이 부를 수 없는 봇: 주인이 이 대화에서 "다른 사람이 내 봇 부르기"를 꺼 둠(서버 구성원 줄 botOthersOff). 내 봇은 늘 부를 수 있어요.
-const othersOff = (member, meId) => !!member?.botOthersOff && meId !== null && member.userId !== meId;
+/** 봇 호출 상태 글 */
+export const aiMentionStatusLabel = (member) => mentionLabel(aiMentionStatus(member));
 const configured = member => !member.disabled && member.ai && member.ai !== 'none';
 const connected = member => configured(member) && aiMentionStatus(member) !== 'offline';
 
-/** @ 목록의 봇 후보: 부를 수 있는 봇(남이 부르기를 꺼 둔 남의 봇은 빼요). 이름·별칭으로 찾고, 넣을 표기는 mentionName 이에요. */
-export function aiMentionCandidates(members, query = '', meId = null) {
+/** @ 목록의 봇 후보: 부를 수 있는 봇(남이 부르기는 늘 켜짐). 이름·별칭으로 찾고, 넣을 표기는 mentionName 이에요. */
+export function aiMentionCandidates(members, query = '') {
   const needle = query.toLowerCase();
-  return members.filter(member => connected(member) && !othersOff(member, meId)
+  return members.filter(member => connected(member)
       && [botNameOf(member), defaultBotName(member.name), member.name].some((name) => name.toLowerCase().includes(needle)))
     .map(member => ({ ...member, aiMention: true, mentionName: botMentionToken(member) }));
 }
@@ -110,10 +108,10 @@ export function bodyWithoutAiMentions(text, members, ownerId = null, picks = nul
 
 /**
  * 보낼 글에서 부를 봇을 정합니다. 목록에서 고른 자리(picks)가 먼저이고, 직접 친 표기는 그 이름의 사람이 한 명일 때만이에요.
- * meId: 나(남이 부르기를 꺼 둔 남의 봇을 거절하는 데 씀). 문제가 있으면 error 에 사람에게 보여 줄 까닭을 담고 ids 는 비워요.
+ * 문제가 있으면 error 에 사람에게 보여 줄 까닭을 담고 ids 는 비워요.
  * dm: 보낼 방의 종류(room.dm, 까닭 글의 "이 채널"/"이 다이렉트 메시지", 모르면 "이곳", core/roomTerms.mjs)
  */
-export function resolveAiMentions(text, members, picks = [], { meId = null, dm = null } = {}) {
+export function resolveAiMentions(text, members, picks = [], { dm = null } = {}) {
   const ids = new Set();
   const tokens = mentionTokens(text, members, picks);
   let question = '', cursor = 0, error = '';
@@ -124,10 +122,6 @@ export function resolveAiMentions(text, members, picks = [], { meId = null, dm =
     if (token.ambiguous && !pick) continue;
     const available = token.members.filter(connected);
     const owner = pick ? available.find(m => m.userId === pick.userId) : token.members.length === 1 ? available[0] : null;
-    if (owner && othersOff(owner, meId)) {
-      error = t('main.aiMentionText.ownerOff', { name: owner.name, where: thisRoom(dm, '에서는'), kind: roomKind(dm) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
-      break;
-    }
     if (!owner) {
       const set = token.members.filter(member => (!pick || member.userId === pick.userId) && configured(member));
       error = !pick && available.length && token.members.length > 1
@@ -150,8 +144,8 @@ export const botMentionLabels = (members) => (members || []).filter((m) => !m.di
 
 /**
  * 봇이 쓴 답에서 다른 구성원의 봇을 부른 표기를 찾아 그 주인 번호를 돌려줘요(봇끼리 부르기).
- * 사람이 쓰는 resolveAiMentions 와 달리 오류를 내지 않고 부를 수 있는 봇만 골라요(자기 봇·쉬는 봇·남이 부르기를 끈 봇·이름이 여럿인 표기는 뺌).
- * 서버가 같은 규칙으로 한 번 더 걸러요(대화 설정 "봇끼리 서로 부르기"·이어 부르기 상한).
+ * 사람이 쓰는 resolveAiMentions 와 달리 오류를 내지 않고 부를 수 있는 봇만 골라요(자기 봇·쉬는 봇·이름이 여럿인 표기는 뺌).
+ * 서버가 같은 규칙으로 한 번 더 걸러요(이어 부르기 상한).
  */
 export function botCallsIn(text, members, selfId) {
   const ids = new Set();
@@ -160,7 +154,7 @@ export function botCallsIn(text, members, selfId) {
     const owners = token.members.filter(connected);
     if (owners.length !== 1) continue;
     const owner = owners[0];
-    if (owner.userId === selfId || othersOff(owner, selfId)) continue;
+    if (owner.userId === selfId) continue;
     ids.add(owner.userId);
   }
   return [...ids].slice(0, 10);
@@ -169,7 +163,7 @@ export function botCallsIn(text, members, selfId) {
 /**
  * 답장할 때 입력칸 앞에 넣을 @ 대상(2026-12-13 소유자 요청: 답변에 다시 답할 때 답한 사람·봇을 바로 부르기).
  * message: 답장하는 글(authorId·authorIsAi·kind), members: 방 구성원, meId: 나.
- * 사람 글이면 그 사람(나 자신·나간 사람은 빼요), 봇 글이면 그 사람의 봇(내 봇 포함, 남이 부르기를 꺼 둔 남의 봇과 봇을 끈 사람은 빼요).
+ * 사람 글이면 그 사람(나 자신·나간 사람은 빼요), 봇 글이면 그 사람의 봇(내 봇 포함, 봇을 끈 사람은 빼요).
  * 돌려주는 값: { bot, userId, name, token }(token 은 @ 뒤에 넣을 표기) 또는 null.
  */
 export function replyMentionOf(message, members, meId = null) {
@@ -177,7 +171,7 @@ export function replyMentionOf(message, members, meId = null) {
   const member = (members || []).find((m) => m.userId === message.authorId);
   if (!member || member.disabled || member.left) return null;
   if (message.authorIsAi) {
-    if (!configured(member) || othersOff(member, meId)) return null;
+    if (!configured(member)) return null;
     return { bot: true, userId: member.userId, name: member.name, token: botMentionToken(member) };
   }
   if (meId !== null && member.userId === meId) return null;

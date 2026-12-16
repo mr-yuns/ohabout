@@ -86,9 +86,10 @@ test('workReduce switch·focus·collapse·swap·orient·resize·list·reset', ()
   const listed = workReduce(both, { type: 'list', list: 'agent' });
   assert.equal(listed.list, 'agent');
   assert.equal(listed.show, 'both');
-  // 다섯 목록(홈·채널·다이렉트 메시지·에이전트·알림)만, 책상 종류(show·first)는 그대로
+  // 다섯 목록(홈·채널·다이렉트 메시지·에이전트·서비스 봇)만, 책상 종류(show·first)는 그대로. 알림 목록 화면은 없어요(r2, 알림은 종 판)
   for (const l of LISTS) assert.equal(workReduce(both, { type: 'list', list: l }).list, l);
-  assert.deepEqual(LISTS, ['home', 'channel', 'dm', 'agent', 'svcbot', 'alerts']);
+  assert.deepEqual(LISTS, ['home', 'channel', 'dm', 'agent', 'svcbot']);
+  assert.equal(workReduce(both, { type: 'list', list: 'alerts' }), both);
   assert.equal(workReduce(both, { type: 'list', list: 'chat' }), both);
   assert.equal(workReduce(both, { type: 'list', kind: 'agent' }), both); // 옛 모양(kind)은 받지 않음
   assert.equal(workReduce(both, { type: 'list', list: 'home' }), both); // 같으면 그대로
@@ -150,7 +151,8 @@ test('저장: 계정마다 키, 손상된 값은 처음 값으로, 처음 값이
   assert.equal(savedWorkspace({ dir: 'diagonal' }).dir, 'columns');
   // 옛 목록 값 'chat'(채팅 목록 하나이던 때)은 홈으로, 다섯 목록 값은 그대로(저장 키 버전은 v1 그대로)
   assert.equal(savedWorkspace({ list: 'chat' }).list, 'home');
-  for (const l of ['home', 'channel', 'dm', 'agent', 'alerts']) assert.equal(savedWorkspace({ list: l }).list, l);
+  for (const l of ['home', 'channel', 'dm', 'agent']) assert.equal(savedWorkspace({ list: l }).list, l);
+  assert.equal(savedWorkspace({ list: 'alerts' }).list, 'home', '예전에 저장한 알림 목록 화면은 홈으로');
   const store = memory();
   const saved = { ...initialWork(), list: 'agent', show: 'both', ratio: 0.4 };
   writeWorkspace(key, saved, store);
@@ -183,7 +185,7 @@ test('.app 바로 아래 자식 순서: 막대 → 채팅 목록 → 에이전�
   assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   // 에이전트 책상은 감싸지 않고 늘 같은 div, 숨길 때는 hidden 만
-  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\}>/);
+  assert.match(app, /\{\(homeWanted \|\| homeKept\.current\) && <div className="home-workarea" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\} data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요">/);
   // 채팅 책상은 주 창에서 늘 같은 요소(ErrorBoundary > ChatDesk)로 그리고 hidden 으로만 숨김
   assert.match(app, /const withChatDesk = \(live\) => \(config\.windowRoomId \? live : \(\n\s+<ErrorBoundary where="chat-desk"/);
   assert.match(app, /<ChatDesk strips=\{chatStrips\} spaceNameOf=\{[^}]*\}[^\n]*?online=\{connected \? online : null\} active=\{!!chatShown && !homeShown\} hidden=\{!view\.chat\}/);
@@ -237,8 +239,14 @@ test('작업 공간에 끌어 놓기: 숨은 종류의 목록 줄만 맡고, 가
   assert.match(app, /actWork\(zone === 'center' \? \{ type: 'switch', kind \} : \{ type: 'place', kind, side: zone \}\);/);
   // 둘 다 보일 때 다른 종류 책상 위: 놓을 수 없음을 알림
   const css = src('src/workspace-layout.css');
-  assert.match(css, /content: '여기에는 에이전트 작업만 놓을 수 있어요';/);
-  assert.match(css, /content: '여기에는 채널과 다이렉트 메시지만 놓을 수 있어요';/);
+  // 글은 사전에서(책상의 data-drop-note), 흰 바탕에서도 보이게 점선 막 + 떠 있는 이름표, 파란색(놓을 자리 표시)은 쓰지 않음
+  assert.match(css, /content: attr\(data-drop-note\);/);
+  assert.doesNotMatch(css, /content: '여기에는/);
+  const veil = css.slice(css.indexOf('> .chat-desk:not([hidden])::before {'), css.indexOf('> .chat-desk:not([hidden])::after {'));
+  assert.match(veil, /border: 1\.5px dashed/);
+  assert.doesNotMatch(veil, /--accent|--tray\)/);
+  assert.match(src('src/components/ChatDesk.jsx'), /<section className="chat-desk" [^>]*data-drop-note="여기에는 채널과 다이렉트 메시지만 놓을 수 있어요"/);
+  assert.match(app, /<div className="home-workarea" [^>]*data-drop-note="여기에는 에이전트 작업만 놓을 수 있어요"/);
 });
 
 test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬과 보기 단추, 바꿀 때 글자만 겹쳐 흐리고 아래 내용만 올라옴', () => {
@@ -250,7 +258,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   // 홈·채널·다이렉트 메시지·알림은 한 요소(Sidebar)가 목록 이름(list)을 kind 로 씀: 다섯 목록 모두 머리·찾기 칸이 제자리, 글자만 흐림
   assert.match(side, /useListSwap\(list, headTitle, '검색'\)/);
   assert.match(home, /useListSwap\('agent', '에이전트', '작업 검색', shown\)/);
-  for (const s of [side, home]) assert.match(s, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort2 size=\{15\} \/><\/IconButton>/);
+  assert.match(home, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort2 size=\{15\} \/><\/IconButton>/);
   const swap = src('src/lib/listSwap.js');
   assert.match(swap, /prev\.kind !== kind && performance\.now\(\) - prev\.at < SWAP_MS && !reduced\(\)/);
   // 같은 요소에서 kind 가 바뀌면 남길 글자는 그려졌던 값(shown)에서: 정리 함수 뒤에 도는 효과가 shown 을 새 글자로
@@ -261,7 +269,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   assert.match(css, /@keyframes list-rise \{ from \{ opacity: 0; transform: translateY\(5px\); \} \}/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.list-swap-old/);
   // 찾기 칸 아래 내용만 움직임(머리·찾기 칸·막대는 그대로)
-  assert.match(css, /list-swap-in > :not\(\.list-head, \.side-find, \.load-bar, \.split-handle, \.side-foot, \.solo-actions, \.side-jumps, \.solo-list-foot, \.solo-foot-row\)/);
+  assert.match(css, /list-swap-in > :not\(\.list-head, \.side-find, \.load-bar, \.split-handle, \.solo-actions, \.side-jumps, \.solo-list-foot\)/);
 });
 
 test('workRatio: 두 책상 모두 최소 너비(368)보다 좁아지지 않게(저장값은 그대로), 두 책상 최소 합보다 좁은 창은 한쪽만', () => {
@@ -278,6 +286,7 @@ test('workRatio: 두 책상 모두 최소 너비(368)보다 좁아지지 않게(
 // ---------- 코드 검토 반영
 import { sessionMenuItems } from '../src/lib/soloList.js';
 import { readKoSource } from './koSource.mjs';
+import { roomActions } from '../src/lib/roomActions.js';
 
 test('검토 1·M1: 숨은 에이전트 책상에서 시작하면 탭을 실제로 열 때만 책상을 보이게(취소·실패하면 화면 그대로)', () => {
   const home = src('src/components/Home.jsx');
@@ -333,7 +342,10 @@ test('검토 5: 목록 줄 메뉴의 옆에 나란히 열기(방에 묶인·보�
   assert.ok(!ids({}, false).includes('beside'));
   assert.ok(!ids({ archived: true }, true).includes('beside'));
   assert.ok(!ids({ channel: { roomId: 3 } }, true).includes('beside'));
-  assert.match(src('src/components/RoomMenu.jsx'), /\{beside && !header && <><MenuItem icon=\{<Icon\.Split size=\{16\} \/>\} onClick=\{go\('beside'\)\}>옆에 나란히 열기<\/MenuItem><hr \/><\/>\}/);
+  const room = { id: 4, joined: true, memberCount: 2 };
+  assert.ok(roomActions(room, { id: 1 }, { beside: true }).some((x) => x.id === 'beside' && x.label === 'chat.roomMenu.beside'));
+  assert.ok(!roomActions(room, { id: 1 }, { beside: true, platform: 'phone' }).some((x) => x.id === 'beside'), '폰에는 없음');
+  assert.ok(!roomActions({ ...room, archived: true }, { id: 1 }, { beside: true }).some((x) => x.id === 'beside'), '보관한 채널은 없음');
   assert.match(src('src/App.jsx'), /if \(type === 'beside'\) \{ actWork\(\{ type: 'place', kind: 'chat', side: placeSide \}\); return openRoom\(id\); \}/);
   assert.match(src('src/components/Home.jsx'), /if \(id === 'beside'\) \{ if \(await openRow\(key\)\) work\?\.place\('agent'\); return; \}/);
 });
@@ -370,7 +382,8 @@ test('나란히 놓인 좁은 책상: 본문 360·옆 칸 260 이 들어가면 �
   const app = src('src/App.jsx');
   assert.match(app, /\{sideShown && \(layout\.aiMode \|\| !paneRule\) && \(/);
   assert.match(src('src/components/Room.jsx'), /export function RoomHeader\(\{ preview = false,/);
-  assert.match(src('src/shell.css'), /\.chat-preview \.dock \.chat-preview-composer \{ box-sizing: border-box; height: calc\(60px \+ max\(var\(--cmp-minh\), var\(--fs-reading\) \* 1\.55\)\);/);
+  // 입력칸도 실제 대화와 같은 부품(ComposerShell, 높이를 따로 맞추던 점선 상자는 없음)
+  assert.match(src('src/components/ChatPreview.jsx'), /<ComposerShell draftKey=\{draftKey\}/);
 });
 
 test('M2·M3·L1: 칸이 좁아도 책상 기준으로 겹쳐 띄우고, 잠깐 연 옆 칸은 넓어지거나 스레드를 열면 닫힘', async () => {
@@ -550,11 +563,10 @@ test('네 번째 검토: 겹쳐 뜨는 칸은 하나(옆 칸을 잠깐 열면 �
   assert.match(src('src/components/Home.jsx'), /if \(key && root\.current\) \{ load\(\); onToast\('새 작업을 만들었어요/); // 다른 요청이 대신해도 알림
 });
 
-test('마무리: 미리보기 입력 상자는 실제 입력칸이 접히는 너비(274 이하)에서 같은 114px. 칸을 나누지 않은 한 책상·별도 창은 예전 규칙(함께 줄이기)', () => {
-  const css = src('src/shell.css');
-  assert.match(css, /\.chat-preview \.dock \{ container-type: inline-size; container-name: preview-dock; \}\n@container preview-dock \(max-width: 274\.9px\) \{ \.chat-preview \.dock \.chat-preview-composer \{ height: calc\(90px \+ max\(var\(--cmp-minh\), var\(--fs-reading\) \* 1\.55\)\); \} \}/);
-  // 실제 입력칸 접힘 경계: styles.css 의 468px 규칙(글 단추는 아이콘만) 아래에서 도구 줄 단추 합이 254 — 바뀌면 위 값도 같이
-  assert.match(src('src/styles.css'), /@container composer \(max-width: 468px\) \{\n  \.composer-row \.tool-btn:not\(\.icon\) \{ width: 28px;/);
+test('마무리: 미리보기 입력칸은 실제 입력칸과 같은 부품이라 접히는 너비도 같음. 칸을 나누지 않은 한 책상·별도 창은 예전 규칙(함께 줄이기)', () => {
+  assert.doesNotMatch(src('src/shell.css'), /preview-dock|chat-preview-composer/);
+  // r3: 입력칸 도구는 늘 아이콘이라(글 단추 없음) 너비에 따라 글을 접는 468px 규칙이 없어요
+  assert.doesNotMatch(src('src/styles.css'), /@container composer \(max-width: 468px\)/);
   const app = src('src/App.jsx');
   assert.doesNotMatch(app, /foldRoom/); // 다섯 번째 검토: 한 책상까지 넓힌 결정은 거둠(깜빡임·스레드 나란히 회귀)
   assert.match(app, /squeeze: !paneRule, overWidth: paneRule \? chatDeskW : 0/);
@@ -580,7 +592,7 @@ test('다섯 번째 검토: 칸 너비가 칸 수와 맞을 때만 목록 접기
   }
   const preview = src('src/components/ChatPreview.jsx');
   assert.match(preview, /const canPost = !!me && !room\.archived && !room\.dmUnavailable; \/\/ Room\.jsx 와 같은 조건/);
-  assert.match(preview, /\{canPost \? <div className="chat-preview-composer">/);
+  assert.match(preview, /\{canPost && <ComposerShell /);
   const app = src('src/App.jsx');
   assert.match(app, /const workWidth = winW - \(RAIL_W \+ \(sideHidden \? 0 : sideColW\)\);/);
   assert.match(src('src/workspace-layout.css'), /\.app\.work-rows > :is\(\.pane-scrim, \.pane, \.sr-only\) \{ grid-column: 1 \/ -1; grid-row: 1 \/ -1; \}/);
@@ -604,10 +616,10 @@ test('여섯 번째 검토: 알림 띠는 정확히 한 곳, 잠깐 연 칸은 �
   assert.deepEqual(panesToClose({ width: 690, sidebar: 0, open, openedAt: { thread: 100, ai: 200 } }), []); // 스레드 그대로
   assert.deepEqual(panesForClosing({ thread: true, side: true, peek: false }), { thread: true, ai: true });
   const sd = src('src/components/SessionDesk.jsx');
-  assert.match(sd, /\{strip\}\n\s*<div className="desk-content" ref=\{content\} data-session-drop-zone>/); // 탭 줄 아래·캔버스 위 한 번
-  assert.doesNotMatch(sd, /stripTab|stripHere/);
+  // 2026-12-15: 연결 띠는 책상 안에 두지 않고 앱 맨 위 안내 띠 하나(AppNotice)
+  assert.doesNotMatch(sd, /\{strip\}|stripTab|stripHere/);
   assert.doesNotMatch(src('src/home.css'), /\.home\.solo > \.conn-strip/);
-  assert.match(src('src/shell.css'), /\.session-desk > \.conn-strip \{ position: static; flex: none; \}/);
+  assert.doesNotMatch(src('src/shell.css'), /\.conn-strip/);
   assert.match(src('src/App.jsx'), /open: panesForClosing\(\{ thread: !!openThreadNow, side: sideShown, peek: !!peekTab \}\)/);
 });
 
@@ -648,7 +660,7 @@ test('여덟 번째 검토: 뼈대는 늘 같은 틀, 빈 칸에도 띠, 실제�
   // (b) 두 책상 저장값·에이전트 탭 0개·포커스 work: 에이전트 쪽이 실제로 안 보이면 desk 가 아님
   assert.equal(stripPlace({ roomOpen: false, chatFocus: false, chatShown: true, deskShown: false }), 'chat');
   const app = src('src/App.jsx');
-  assert.match(app, /if \(!waitHere\) return <div className="skel-host">\{skel\}\{chatStrips\}<\/div>;/);
+  assert.match(app, /return <div className="skel-host">\{skel\}\{chatStrips\}<\/div>; \/\/ 띠 유무와 상관없이 같은 틀/);
   assert.match(app, /deskShown: !!\(agentShown \?\? homeShown\) \}\);/);
   assert.match(app, /const resizeAi = \(w\) => \{ const next = clampAiWidth\(w, \{ width, sidebar: 0, squeeze: !paneRule \}\);/);
   // 띠는 책상에 포커스가 없어도(에이전트 쪽 포커스) 포커스 칸에 그려요: 어디에도 안 보이는 경우가 없게
@@ -685,7 +697,7 @@ test('비어 있던 책상에 첫 탭이 생기면 보이던 다른 책상(탭 �
 test('deskForList: 구역마다 빈 책상 종류(MX-001 채널 구역에 에이전트 빈 화면이 뜨지 않게)', () => {
   assert.equal(deskForList('channel'), 'chat');
   assert.equal(deskForList('dm'), 'chat');
-  assert.equal(deskForList('alerts'), 'chat');
+  assert.equal(deskForList('alerts'), null);
   assert.equal(deskForList('agent'), 'work');
   assert.equal(deskForList('home'), null);
   assert.equal(deskForList('svcbot'), null);

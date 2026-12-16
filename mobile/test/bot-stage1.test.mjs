@@ -1,5 +1,5 @@
 // 봇·작업 공간 개편 1단계의 폰 화면: Mac 과 같은 이름·같은 설정·같은 호출 규칙.
-//   · 설정 › 봇: 별칭(PUT /api/me/bot), 다른 사람이 내 봇 부르기(공유 설정 bot, Mac 과 같은 값), 사용 기록(GET /api/me/bot/usage)
+//   · 설정 › 봇: 별칭(PUT /api/me/bot), 사용 기록(GET /api/me/bot/usage). 부르기는 늘 켜져 있어 스위치가 없어요(2026-12-15)
 //   · 입력칸 @ 목록: 사람 다음에 부를 수 있는 봇("@별칭 · ○○님의 봇"), 서비스 봇은 "서비스 봇" 꼬리표
 //   · 보낼 때 부른 봇을 meta.aiMentions 로(Mac 과 같은 resolveAiMentions), 봇 호출 표기는 사람 멘션으로 세지 않음
 //   · 메시지 메뉴 [봇에게 묻기], 남이 부른 봇 답의 "○○님의 요청"
@@ -19,28 +19,32 @@ async function withServer(run) {
   try { await run(server); } finally { await server.close(); }
 }
 
-test('설정 › 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록(Mac 설정 › 봇과 같은 말), 옛 게임 심판 줄은 없음', async () => {
+test('설정 › 봇: 별칭·사용 기록(Mac 설정 › 봇과 같은 말), 부르기·서로 부르기 스위치와 옛 게임 심판 줄은 없음', async () => {
   await withServer(async (server) => {
     const { BotPage, default: Settings } = await server.ssrLoadModule('/src/ui/Me.jsx');
     const user = { id: 3, name: '박밥', email: 'a@b.c', features: { personalBot: true } };
-    const html = renderToStaticMarkup(React.createElement(BotPage, { room: { api: async () => ({}) }, user, shared: { bot: { others: 'off' }, gameReferee: { allow: true } }, onShared: noop, toast: noop, onBack: noop }));
+    const html = renderToStaticMarkup(React.createElement(BotPage, { room: { api: async () => ({}) }, user, shared: { bot: { others: 'off' }, gameReferee: { allow: true } }, toast: noop, onBack: noop }));
     assert.match(html, /별칭/);
-    assert.match(html, /기본 이름은 ‘박밥님의 봇’이에요/);
-    assert.match(html, /다른 사람이 내 봇 부르기<\/span>[\s\S]*?role="switch"(?:(?!checked)[^>])*>/, '공유 설정 bot.others 가 off 면 꺼짐');
+    // 별칭은 줄 하나(→ 고치는 화면). 기본 이름 안내는 그 화면에서
+    const { BotAliasPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
+    const alias = renderToStaticMarkup(React.createElement(BotAliasPage, { room: { api: async () => ({}) }, user, toast: noop, onBack: noop }));
+    assert.match(alias, /기본 이름은 ‘박밥님의 봇’이에요/);
+    assert.match(alias, /<button type="button" class="bar-save" disabled="" aria-busy="false">저장<\/button>/);
+    assert.doesNotMatch(html, /다른 사람이 내 봇 부르기|봇끼리 서로 부르기/);
     assert.match(html, /사용 기록/);
-    const legacy = renderToStaticMarkup(React.createElement(BotPage, { room: { api: async () => ({}) }, user: { ...user, features: {} }, shared: { gameReferee: { allow: false } }, onShared: noop, toast: noop, onBack: noop }));
+    const legacy = renderToStaticMarkup(React.createElement(BotPage, { room: { api: async () => ({}) }, user: { ...user, features: {} }, shared: { gameReferee: { allow: false } }, toast: noop, onBack: noop }));
     assert.match(legacy, /이 서버는 아직 봇 별칭을 지원하지 않아요/);
-    assert.match(legacy, /role="switch"(?:(?!checked)[^>])*>/, '봇 설정을 정한 적 없으면 옛 게임 심판 허용을 따름');
+    assert.doesNotMatch(legacy, /다른 사람이 내 봇 부르기/);
     assert.doesNotMatch(legacy, /사용 기록/);
     const settings = renderToStaticMarkup(React.createElement(Settings, { room: {}, push: null, user, org: null, onGo: noop, onBack: noop, toast: noop, tab: true }));
     assert.match(settings, /<span class="nav-title">봇<\/span>/);
     assert.doesNotMatch(settings, /게임 심판|내 AI/);
   });
-  assert.match(read('ui/routes.jsx'), /'settings\.bot': \(p, c\) => <BotPage room=\{c\.room\} user=\{c\.user\} shared=\{c\.shared\} onShared=\{c\.setShared\}/);
+  assert.match(read('ui/routes.jsx'), /'settings\.bot': \(p, c\) => <BotPage room=\{c\.room\} user=\{c\.user\} shared=\{c\.shared\} toast=\{c\.toast\}/);
   const me = read('ui/Me.jsx');
   assert.match(me, /room\.api\('PUT', '\/api\/me\/bot', \{ alias: next \}\)/);
   assert.match(me, /room\.api\('GET', '\/api\/me\/bot\/usage'\)/);
-  assert.match(me, /onShared\?\.\('bot', \{ others: v \? 'members' : 'off', chain: chainOn \}\)/);
+  assert.doesNotMatch(me, /onShared|botOthersOf/);
 });
 
 test('남이 부른 봇 답에는 "○○님의 요청", 옛 서비스 봇 글에는 "옛 서비스 봇", 별칭이 있으면 글쓴이도 별칭', async () => {
@@ -70,7 +74,7 @@ test('입력칸 @ 목록: 사람 다음에 부를 수 있는 봇, 고른 봇 자
   ];
   const choices = mentionChoices(members, 1, '도우');
   assert.deepEqual(choices.map((m) => [m.userId, !!m.aiMention, m.mentionName || m.name]), [[2, false, '도우미'], [3, true, '도우미']], '사람 먼저, 이어 봇');
-  assert.ok(!mentionChoices(members, 1, '').some((m) => m.aiMention && m.userId === 4), '남이 부르기를 끈 남의 봇은 빠짐');
+  assert.ok(mentionChoices(members, 1, '').some((m) => m.aiMention && m.userId === 4), '부르기는 늘 켜져 있어 옛 서버의 botOthersOff 는 보지 않음');
   // 봇을 고르면 그 자리를 기억해요
   const draft = roomDraft({ epoch: 1 }, 1, 501);
   const picked = pickMentionEdit('요약 @도우', 6, '도우', choices[1]);

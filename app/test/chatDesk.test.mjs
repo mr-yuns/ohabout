@@ -222,8 +222,10 @@ test('미리보기 칸은 대화 캐시를 읽기 전용으로 그리고, 글은
   const css = readFileSync(new URL('../src/chatDesk.css', import.meta.url), 'utf8');
   assert.match(css, /\.chat-preview \.thread-inner \{ pointer-events: none; \}/);
   const src = readFileSync(new URL('../src/components/ChatPreview.jsx', import.meta.url), 'utf8');
-  assert.match(src, /canPost: false/);
-  assert.match(src, /t\('chat\.preview\.tap', \{ kind: roomKind\(room\) \|\| '' \}\)/);
+  // 글 카드는 실제 대화와 같은 값으로 그리되(높이가 같게) 누르는 함수는 자리만 채움, 입력칸은 실제와 같은 모양(ComposerShell, inert)
+  assert.match(src, /onOpenTask: NONE, onToast: NONE,/);
+  assert.match(src, /\{canPost && <ComposerShell /);
+  assert.doesNotMatch(src, /chat\.preview\.tap/);
   assert.equal(chatPaneOf(open(initialChatDesk(), 4), 4), 'p1');
 });
 
@@ -243,9 +245,9 @@ test('배포 전 점검: 작업 화면의 워크스페이스 바꾸기·보관�
   // 캐시를 비우면(열쇠 바뀜·내 자료 삭제) 미리보기를 다시 받고, 내 자료 삭제는 배치도 지움
   assert.equal((app.match(/roomCache\.current\.clear\(\);[^\n]*\n\s+setPreviewTick\(\(n\) => n \+ 1\)/g) || []).length, 2);
   assert.match(app, /dispatchChat\(\{ type: 'reset' \}\);/);
-  // 미리보기를 받지 못하면 2초·5초·15초 뒤에 다시, 그 뒤에는 [다시 불러오기]
+  // 미리보기를 받지 못하면 2초·5초·15초 뒤에 다시, 그 뒤에는 [새로고침]
   assert.match(app, /const PREVIEW_RETRY = \[2000, 5000, 15000\];/);
-  assert.match(readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8'), /onClick=\{\(\) => onRetryPreview\(pane\.active\)\}>다시 불러오기<\/button>/);
+  assert.match(readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8'), /onClick=\{\(\) => onRetryPreview\(pane\.active\)\}>새로고침<\/button>/);
   // 탭 고르기로 바뀐 방은 openRoom 과 같게 앞 방의 글 표시·할 일을 버림
   assert.match(app, /if \(openedVia\.current !== currentId && currentId != null\) \{\n\s+setFocus\(null\);\n\s+pendingThread\.current = null;/);
 });
@@ -279,8 +281,9 @@ test('탭 줄: 두 화면 같은 40px·여백, 빈 곳은 창 끌기(두 번 누
   assert.match(home, /\.desk-tabs \{ -webkit-app-region: drag; \}\n\.session-desk-toolbar button, \.desk-tabs \.desk-tab-group \{ -webkit-app-region: no-drag; \}/);
   assert.match(home, /\.desk-tabs \{[^}]*scrollbar-width: none; \}/);
   // 고른 탭 위의 알약(.slide-thumb)은 탭 줄의 drag 를 물려받으면 고른 탭(과 ×)을 창 끌기로 덮어 실제 마우스로 눌리지 않아요.
-  const interact = readFileSync(new URL('../src/interact.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(interact, /\.slide-thumb \{[^}]*-webkit-app-region: no-drag;/);
+  // 표시의 바탕 규칙은 Mac·폰 공용 ui/slide.css 에 있어요.
+  const slide = readFileSync(new URL('../src/ui/slide.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(slide, /\.slide-thumb \{[^}]*-webkit-app-region: no-drag;/);
   // 머리 줄의 끌기 영역 위에 뜨는 층(알림 줄·메뉴·창·핀볼 창)도 끌기에서 빼야 실제 마우스로 눌려요.
   assert.match(styles, /\.toast, \.menu, \.overlay, \.marble-win \{ -webkit-app-region: no-drag; \}/);
 });

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isModEnter, modEnterHandler } from '../src/lib/submitKey.js';
 import { waitingBotIds } from '../src/lib/botWait.js';
-import { spaceMenuSub, subSpaceParent } from '../src/lib/spaceMenu.js';
+import { newSpaceParents, spaceActions, spaceMenuSub } from '../src/lib/spaceMenu.js';
 import { runLogout, logoutAskText } from '../electron/logoutAsk.mjs';
 import { extActNotice } from '../src/lib/serviceBots.js';
 import { groupsForList, kindIndex } from '../src/lib/navLists.js';
@@ -51,17 +51,24 @@ test('2 채널 목록 그룹 칩은 groupsForList 로 그 종류만 세어 DM �
   assert.match(read('src/components/Sidebar.jsx'), /const shownGroups = list === 'channel' \|\| list === 'dm' \? groupsForList\(chatGroups, groupKind, kindOf\) : \[\];/);
 });
 
-test('3 빠른 줄은 스레드 하나, 홈 질문 카드는 내 차례 창', () => {
+test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 카드는 창 없이 가장 급한 질문으로', () => {
   const side = read('src/components/Sidebar.jsx');
-  assert.match(side, /<span className="room-title grow">스레드<\/span>/);
-  assert.doesNotMatch(side, /'내 차례'|'북마크'/);
+  // 2026-12-15: 채널 줄과 다르게 패널 머리 아래 조용한 칩 두 개(아이콘 + 이름 + 새 답글 스레드 수)
+  assert.match(side, /<Icon\.Reply size=\{14\} \/><span className="c-qchip-label">스레드<\/span>/);
+  assert.match(side, /<Icon\.Bookmark size=\{14\} \/><span className="c-qchip-label">북마크<\/span>/);
+  assert.doesNotMatch(side.slice(side.indexOf('function QuickRows('), side.indexOf('function SecLabel(')), /room-row|room-title/);
+  assert.doesNotMatch(side, /'내 차례'/);
   const app = read('src/App.jsx');
-  assert.match(app, /if \(key === 'ask'\) \{ loadTurnNow\(\); setOverlay\(\{ type: 'myTurn', only: 'asks' \}\); \}/);
-  assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => setOverlay\(\{ type: 'threads' \}\) \}\}/);
+  assert.match(app, /if \(key === 'ask'\) return ask \? openTurnItem\(ask\) : showList\('channel'\);/);
+  assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => openCover\('threads'\), onBookmarks: \(\) => openCover\('bookmarks'\) \}\}/);
 });
 
 test('4 연결 끊김 offline 까닭 글이 되살아 있고 입력칸에는 끊김 안내가 없음', () => {
-  assert.match(read('src/App.jsx'), /conn\.reason === 'offline' \? '서버에 닿지 않아요\. 네트워크 연결을 확인해 주세요\./);
+  // 2026-12-15: 까닭 글은 앱 맨 위 안내 띠 한 줄(lib/appNotice.js connText, Mac·폰 같은 글)
+  assert.match(read('src/lib/appNotice.js'), /const known = \['limited', 'busy', 'timeout', 'unavailable', 'offline'\];/);
+  assert.match(read('core/i18n/ko/nav.mjs'), /offline: '서버에 닿지 않아요\. 네트워크를 확인해 주세요\.'/);
+  assert.match(read('src/App.jsx'), /note: connText\(conn\)/);
+  assert.doesNotMatch(read('src/components/Composer.jsx'), /연결되면 보낼 수 있어요/);
 });
 
 test('5·6 로그아웃: 늘 묻고, 취소하면 끝내지 않고, 키캡·닫기 X 는 keys 로, IPC 실패는 알림', async () => {
@@ -69,18 +76,18 @@ test('5·6 로그아웃: 늘 묻고, 취소하면 끝내지 않고, 키캡·닫�
   const deny = await runLogout({ working: false, confirm: async (o) => { calls.push(o); return { ok: false }; }, end: async () => calls.push('end') });
   assert.equal(deny, false);
   assert.ok(!calls.includes('end'));
-  assert.deepEqual({ approve: calls[0].approve, danger: calls[0].danger, keys: calls[0].keys }, { approve: '로그아웃', danger: true, keys: true });
+  assert.deepEqual({ approve: calls[0].approve, danger: calls[0].danger, keys: calls[0].keys }, { approve: '로그아웃', danger: false, keys: true });
   const ok = await runLogout({ working: true, confirm: async (o) => { calls.push(o.message); return { ok: true }; }, end: async () => calls.push('end') });
   assert.equal(ok, true);
   assert.ok(calls.includes('end'));
   assert.match(logoutAskText(true), /일하는 중/);
-  assert.match(logoutAskText(false), /쓰던 글은 지워져요/);
+  assert.match(logoutAskText(false), /쓰던 글은 삭제돼요/);
   const main = read('electron/main.mjs');
   assert.match(main, /return runLogout\(\{ working: orchestrator\.busyRooms\(\)\.length > 0, confirm: confirmBox, end: \(\) => endSession\(\) \}\);/);
   assert.deepEqual(addConfirm([], { id: 'a', message: 'm', keys: true })[0].keys, true);
   assert.equal(addConfirm([], { id: 'a', message: 'm' })[0].keys, undefined);
   const ui = read('src/ui.jsx');
-  assert.match(ui, /\{keys && <Kbd keys="⌘↵" \/>\}/);
+  assert.match(ui, /\{keyed && <Kbd keys="⌘↵" \/>\}/);
   assert.match(ui, /className="icon-btn modal-x confirm-x"/);
   const app = read('src/App.jsx');
   assert.match(app, /try \{ done = await window\.room\.logout\(\); \} catch \(e\) \{ notify\(e\?\.message \|\| '로그아웃하지 못했어요\./);
@@ -103,16 +110,20 @@ test('7 [늘 허용]: title 과 되돌리기(허용 목록에서 방금 더한 �
   assert.match(read('electron/preload.cjs'), /svcBotExtUnallow: \(botId, entry\) => call\('svcBots:extUnallow', botId, entry\)/);
 });
 
-test('10·11 워크스페이스 메뉴: 둘째 줄과 하위 만들기 대상', () => {
+test('10·11 워크스페이스 메뉴: 둘째 줄과 동작 목록(설정 · 새 워크스페이스 · 나가기 · 삭제, U-026)', () => {
   assert.equal(spaceMenuSub({ memberCount: 5 }, { unread: 3 }), '5명 · 안 읽은 메시지 3');
   assert.equal(spaceMenuSub({ memberCount: 3 }, { waiting: 1 }), '3명 · 판정 1');
   assert.equal(spaceMenuSub({ memberCount: 2 }), '2명');
   assert.equal(spaceMenuSub({ memberCount: 2 }, { waiting: 2, unread: 120 }), '2명 · 판정 2 · 안 읽은 메시지 99+');
-  const team = { id: 2, name: '가나다 팀', canManage: true };
-  assert.equal(subSpaceParent(team, true), team);
-  assert.equal(subSpaceParent({ ...team, canManage: false }, true), null); // 관리할 수 없으면 줄 없음
-  assert.equal(subSpaceParent({ id: 1, isDefault: true, canManage: true }, true), null); // 전체를 보는 중
-  assert.equal(subSpaceParent(team, false), null);
+  const team = { id: 2, name: '가나다 팀', canManage: true, canDelete: true };
+  const ids = (sp, user) => spaceActions(sp, user).map((a) => a.id);
+  assert.deepEqual(ids(team, { orgAdmin: true }), ['settings', 'create', 'leave', 'delete']);
+  assert.deepEqual(ids({ ...team, canManage: false, canDelete: false }, {}), ['settings', 'leave']); // 만들기는 회사 관리자만, 삭제는 지울 수 있을 때만
+  assert.deepEqual(ids({ id: 1, isDefault: true, canManage: true }, { orgAdmin: true, isAdmin: true }), ['settings', 'create']); // 전체는 나가기·삭제 없음
+  assert.deepEqual(ids({ id: 3, orgHome: true, org: 'acme.kr' }, { email: 'a@ACME.kr', isAdmin: true }), ['settings', 'delete']); // 내 회사 홈은 나갈 수 없음
+  assert.equal(spaceActions(team, {}).find((a) => a.id === 'settings').manage, true);
+  // 새 워크스페이스 창의 '어디 아래' 후보: 관리할 수 있는 것만(전체 제외)
+  assert.deepEqual(newSpaceParents([{ id: 1, isDefault: true, canManage: true }, team, { id: 4, canManage: false }]).map((s) => s.id), [2]);
 });
 
 test('11 봇 연결 대기: 주인 앱이 꺼진 호출만, 보내는 중·답한 것·켜진 봇은 아님', () => {

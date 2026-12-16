@@ -16,7 +16,9 @@ test('대화 입력칸(채널·1:1·질문에 답하기)의 안내 글은 "메�
     assert.equal(COMPOSER_PLACEHOLDER, undefined, '안내 글은 사전의 키 하나(composer.ph.message)');
     assert.equal(ko('composer.ph.message'), '메시지 입력');
     assert.equal(ko('composer.ph.reply'), '답글 입력');
+    // 연결이 끊겨도 입력칸에는 알리지 않아요(앱 맨 위 안내 띠가 알림, 2026-12-15 소유자 결정, Mac 과 같음)
     assert.match(source('Composer.jsx'), /placeholder=\{thread \? t\('composer\.ph\.reply'\) : t\('composer\.ph\.message'\)\}/);
+    assert.doesNotMatch(source('Composer.jsx'), /composer-offline|composer\.ph\.offline|misc\.send\.offline/);
   } finally {
     await server.close();
   }
@@ -26,24 +28,29 @@ test('대화 입력칸(채널·1:1·질문에 답하기)의 안내 글은 "메�
   assert.match(room, /threadId \? t\('composer\.ph\.reply'\) : t\('composer\.ph\.message'\)/, '불러오는 동안의 자리 입력칸도 같은 말');
 });
 
-test('입력칸 도구: 복사한 이미지 붙여넣기 항목은 없고, 투표·게임·질문은 방 입력칸에서만·사람 부르기는 채널에서만', async () => {
+test('입력칸 도구: 복사한 이미지 붙여넣기 항목은 없고, 투표·게임·질문은 방 입력칸에서만(@ 는 글자로 쳐요)', async () => {
   assert.doesNotMatch(source('Composer.jsx'), /복사한 이미지 붙여넣기/);
   const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { composerTools } = await server.ssrLoadModule('/src/ui/Composer.jsx');
     // 대화방 게임: [+] 시트에 "게임" 줄(채널 본문·1:1 입력칸에서, 스레드는 빼요). 사용자 확정 2026-11-29.
     // 투표 만들기: Mac + 메뉴와 같이 [파일 첨부 · 투표 만들기 · 게임](스레드는 빼요)
-    assert.deepEqual(composerTools({ others: 3 }), ['camera', 'files', 'poll', 'ask', 'game', 'mention']);
-    assert.deepEqual(composerTools({ dm: true, others: 1 }), ['camera', 'files', 'poll', 'ask', 'game']);
-    assert.deepEqual(composerTools({ thread: true, others: 3 }), ['camera', 'files', 'mention']);
+    assert.deepEqual(composerTools({ others: 3 }), ['camera', 'files', 'poll', 'ask', 'game']);
+    assert.deepEqual(composerTools({ others: 1 }), ['camera', 'files', 'poll', 'ask', 'game']);
+    assert.deepEqual(composerTools({ thread: true, others: 3 }), ['camera', 'files']);
     assert.deepEqual(composerTools({ others: 0 }), ['camera', 'files', 'poll', 'game']);
   } finally {
     await server.close();
   }
-  // 모양은 Mac 입력칸과 같은 카드: 글 칸 위, 도구 줄 아래 [+] 이모지 @ | 질문 · 다듬기 ……… 보내기(Mac 과 같은 사전 키)
+  // 모양(2026-12-15 입력칸 통일, Mac 과 같은 자리): 글 칸 위, 아래 줄 [+] · 도구 ……… 내 봇 칩 · 보내기. 이모지·질문·다듬기는 [+] 시트 안(설명 줄 없이)
   const src = source('Composer.jsx');
-  const order = ["t('composer.add')", "t('composer.emoji')", "t('composer.mention')", 'tool-sep', "t('composer.askPerson')", "t('composer.polish')", 'composer-send'].map((k) => src.indexOf(k, src.indexOf('className="composer-tools"')));
-  assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `도구 줄 차례: ${order}`);
+  const row = src.slice(src.indexOf('className="composer-tools"'), src.indexOf('<Sheet open={toolMenu}'));
+  const order = ["t('composer.add')", '{also}', 'className="grow"', '{bot}', 'composer-send'].map((k) => row.indexOf(k));
+  assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `아래 줄 차례: ${order}`);
+  for (const gone of ["t('composer.emoji')", "t('composer.mention')", 'tool-sep', "t('composer.polish')", "t('composer.askPerson')"]) assert.ok(!row.includes(gone), gone);
+  const plus = src.slice(src.indexOf('<Sheet open={toolMenu}'), src.indexOf('<Sheet open={!!polish}'));
+  for (const k of ["t('mobile.composer.camera')", "t('mobile.composer.files')", "t('composer.menuPoll')", "t('composer.menuGame')", "t('composer.askPerson')", "t('composer.polish')", "t('composer.emoji')"]) assert.ok(plus.includes(k), k);
+  assert.doesNotMatch(plus, / sub=/, '+ 시트 줄은 아이콘 + 이름만');
   assert.ok(src.indexOf('className="composer-input"') < src.indexOf('className="composer-tools"'), '글 칸이 도구 줄 위');
 });
 

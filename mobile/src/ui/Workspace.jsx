@@ -1,7 +1,7 @@
-// 대화 탭 큰 제목 아래의 워크스페이스 전환기: 지금 워크스페이스(타일 + 이름 + ▾) 단추, 누르면 목록 시트(체크 + 안 읽은 수).
+// 홈 큰 제목 아래의 워크스페이스 전환기: 지금 워크스페이스(이름 + ▾) 한 줄, 누르면 목록 시트(체크).
 // 회사 관리자는 첫 워크스페이스를 만들기 위해 전체 워크스페이스만 있는 상태에서도 이 단추를 엽니다.
 import React, { useEffect, useState } from 'react';
-import { Avatar, Busy, Field, Icon, Sheet, haptic } from './parts.jsx';
+import { Avatar, Busy, Field, Icon, NewDot, Sheet, haptic } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { orderSpaces, spaceLabel, spaceUnread } from './workspace.js';
 import './workspaceSheet.css';
@@ -11,6 +11,7 @@ export function SpaceTile({ space }) {
   return <span className={`ws-tile${space?.isDefault ? ' all' : ''}`} aria-hidden="true">{space?.isDefault ? <Icon.Layers size={14} /> : (space?.name || '?').trim().slice(0, 1)}</span>;
 }
 
+// 단추는 홈 큰 제목 아래 한 줄(이름 ▾, B2: 워크스페이스 고르개는 홈 한 곳)
 export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false, userId, api = null, onCreated = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -44,7 +45,8 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   const closeCreate = () => { setCreating(false); setError(''); };
   // [워크스페이스 만들기]: 목록 시트를 닫고 만들기 시트를 열어요(처음 상위는 지금 보는 팀 워크스페이스).
   const startCreate = () => { haptic('tap'); setOpen(false); if (!parentId && !space.isDefault && parentOptions.some((item) => item.id === space.id)) setParentId(String(space.id)); setCreating(true); };
-  const spaceSub = (s) => (s.isDefault ? t('mobile.workspace.allSub') : s.parentId ? t('space.dlg.parent', { name: (spaces || []).find((x) => x.id === s.parentId)?.name || '' }) : s.description || (s.memberCount ? t('mobile.workspace.memberCount', { n: s.memberCount }) : ''));
+  // 줄 아래 작은 글은 하위 워크스페이스의 상위 이름만(B9: 첫 줄 설명·설명·인원 수 줄은 뺐어요)
+  const spaceSub = (s) => (s.parentId ? t('space.dlg.parent', { name: (spaces || []).find((x) => x.id === s.parentId)?.name || '' }) : '');
   const create = async () => {
     if (!api) return;
     if (!name.trim()) { haptic('bad'); setError(t('mobile.workspace.nameRequired')); return; }
@@ -71,8 +73,7 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   };
   return (
     <>
-      <button type="button" className="ws-switch" aria-haspopup="dialog" aria-expanded={open} aria-label={t('nav.space.switchLabel', { name: spaceLabel(space) })} onClick={() => { haptic('tap'); setOpen(true); }}>
-        <SpaceTile space={space} />
+      <button type="button" className="big-sub-btn" aria-haspopup="dialog" aria-expanded={open} aria-label={t('nav.space.switchLabel', { name: spaceLabel(space) })} onClick={() => { haptic('tap'); setOpen(true); }}>
         <span className="ws-name">{spaceLabel(space)}</span>
         <Icon.Down size={14} />
       </button>
@@ -85,7 +86,8 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
               <button key={s.id} type="button" className="sheet-item ws-item" role="radio" aria-checked={on} aria-label={n ? t('mobile.workspace.itemUnread', { name: spaceLabel(s), n }) : spaceLabel(s)} onClick={() => pick(s)}>
                 <SpaceTile space={s} />
                 <span className="ws-item-tx"><span className="ws-item-name">{spaceLabel(s)}</span>{spaceSub(s) ? <small>{spaceSub(s)}</small> : null}</span>
-                {n > 0 ? <span className="ws-count" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}
+                {/* 안 읽은 것이 있으면 작은 점 하나(수는 없음, 소유자 결정). 수는 화면 읽기 이름에만 */}
+                {n > 0 ? <NewDot className="ws-dot" /> : null}
                 <span className="ws-mark" aria-hidden="true">{on ? <Icon.Check size={20} className="ws-check" /> : null}</span>
               </button>
             );

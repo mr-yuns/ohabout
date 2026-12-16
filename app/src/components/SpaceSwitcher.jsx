@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Icon, Menu, MenuItem } from '../ui.jsx';
 import { orderSpaces } from '../lib/spaceGroups.js';
-import { spaceMenuSub, subSpaceParent } from '../lib/spaceMenu.js';
+import { spaceActions, spaceMenuSub } from '../lib/spaceMenu.js';
 import { useT } from '../lib/i18n.jsx';
 
 // 공간 표시: 전체 공간은 겹친 판 아이콘, 팀 공간은 이름 첫 글자
@@ -14,7 +14,9 @@ export function SpaceTile({ space, size = 'md' }) {
 }
 
 // 위 막대 왼쪽 칸이자 앱의 유일한 워크스페이스 전환기: 칸 전체가 메뉴 단추(첫 글자 동그라미·이름·⌄), 메뉴는 아래로 펼쳐요.
-export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMark = null, user, onSwitch, onCreate, onSettings }) {
+// 메뉴(ACTION-MAP §7, U-026): 워크스페이스 목록 · ─ · 설정 · 새 워크스페이스(창 안에서 어디 아래 고르기) · 나가기 · 삭제. 칸을 우클릭해도 같은 메뉴.
+// onLeave·onDelete: 그 워크스페이스 설정 창을 열고 나가기·삭제 확인을 바로 띄워요(확인·마지막 관리자 규칙은 설정 창 그대로).
+export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMark = null, user, onSwitch, onCreate, onSettings, onLeave = null, onDelete = null }) {
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   if (!space) return <div className="space-switch tb-ws glass chrome placeholder" />;
@@ -27,12 +29,12 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
   const mark = elsewhere > 0 && <i className={`space-dot${waitingElsewhere ? ' accent' : ''}`} title={t('nav.space.elsewhere')} />;
   const ordered = orderSpaces(spaces).filter((s) => !s.isDefault).map((item) => ({ item, depth: item.treeDepth }));
   const allSpace = spaces.find((s) => s.isDefault);
-  // 하위 워크스페이스 만들기: 지금 보는 워크스페이스를 관리할 수 있을 때만 그 이름으로(lib/spaceMenu.js)
-  const parent = subSpaceParent(space, user.orgAdmin);
+  const acts = spaceActions(space, user);
+  const has = (id) => acts.find((a) => a.id === id);
   return (
     <>
       <button className={`space-switch tb-ws glass chrome${anchor ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={!!anchor} aria-label={t('nav.space.switchLabel', { name: shownName })} title={t('nav.space.title', { name: shownName })}
-        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
+        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)} onContextMenu={(e) => { e.preventDefault(); setAnchor(e.currentTarget); }}>
         <SpaceTile space={space} size="lg" />{mark}
         <span className="tb-ws-name">{shownName}</span><Icon.Down size={14} />
       </button>
@@ -46,12 +48,6 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
               <span className="mi-sub-line" style={{ paddingInlineStart: `${depth * 14}px` }}>{spaceMenuSub(s, badges[s.id])}</span>
             </MenuItem>
           ))}
-          {parent && (
-            <MenuItem className="menu-item two-line" icon={<Icon.Plus size={16} />} onClick={() => { close(); onCreate(parent.id); }}>
-              <span className="mi-name">{t('nav.space.createSub', { name: parent.name })}</span>
-              <span className="mi-sub-line">{t('nav.space.createSubHint')}</span>
-            </MenuItem>
-          )}
           {allSpace && (
             <MenuItem className="menu-item two-line space-menu-item" icon={<SpaceTile space={allSpace} size="sm" />} checked={allSpace.id === space.id} onClick={() => { close(); onSwitch(allSpace.id); }}>
               <span className="mi-name">{t('nav.allWorkspaces')}</span>
@@ -59,10 +55,12 @@ export default function SpaceSwitcher({ space, spaces, badges = {}, elsewhereMar
             </MenuItem>
           )}
           <hr />
-          {user.orgAdmin && <MenuItem icon={<Icon.Plus size={16} />} onClick={() => { close(); onCreate(null); }}>{t('nav.space.create')}</MenuItem>}
-          <MenuItem icon={space.canManage || space.canStages ? <Icon.Gear size={16} /> : <Icon.People size={16} />} onClick={() => { close(); onSettings(); }}>
-            {space.canManage || space.canStages ? t('nav.space.manage') : t('nav.space.viewMembers')}
+          <MenuItem icon={has('settings').manage ? <Icon.Gear size={16} /> : <Icon.People size={16} />} onClick={() => { close(); onSettings(); }}>
+            {has('settings').manage ? t('nav.space.manage') : t('nav.space.viewMembers')}
           </MenuItem>
+          {has('create') && <MenuItem icon={<Icon.Plus size={16} />} onClick={() => { close(); onCreate(); }}>{t('nav.space.create')}</MenuItem>}
+          {has('leave') && onLeave && <MenuItem icon={<Icon.Exit size={16} />} onClick={() => { close(); onLeave(); }}>{t('nav.space.leave')}</MenuItem>}
+          {has('delete') && onDelete && <MenuItem icon={<Icon.Trash size={16} />} danger onClick={() => { close(); onDelete(); }}>{t('nav.space.delete')}</MenuItem>}
         </Menu>
       )}
     </>

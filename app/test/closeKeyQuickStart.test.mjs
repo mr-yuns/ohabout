@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSoloSession, isLastAiStorageKey, newSessionModel, newSessionModels, newTaskTarget, quickStartFolder, quickStartPlan, readLastAi, writeLastAi } from '../src/lib/homeAi.js';
+import { createSoloSession, isLastAiStorageKey, newSessionModel, newSessionModels, newTaskTarget, quickStartFolder, quickStartPlan } from '../src/lib/homeAi.js';
 import { CHAT_TAB_SHORTCUTS, SESSION_SHORTCUTS } from '../src/lib/sessionKeys.js';
 import { sessionKeys } from '../src/lib/draftKey.js';
 import { closeKeyAction } from '../src/lib/closeKey.js';
@@ -75,13 +75,14 @@ const check = {
   aider: { connected: true, available: true, login: 'local' },
 };
 
-test('바로 시작 판단: 거르기가 전체면 늘 새 작업 창(마지막에 쓴 에이전트가 있어도), 플랫폼을 골라 두면 그 플랫폼으로 바로', () => {
-  assert.deepEqual(quickStartPlan(check, '', 'claude'), { dialog: true, note: '' }, "'전체'에서는 늘 고르는 창");
-  assert.deepEqual(quickStartPlan(check, '', 'aider'), { dialog: true, note: '' }, "'전체'에서는 터미널 에이전트를 바로 시작하지 않고 고르는 창");
-  assert.deepEqual(quickStartPlan(check, '', 'codex'), { dialog: true, note: '' }, '로그인이 필요한 에이전트는 바로 시작하지 않고 고르는 창');
-  assert.deepEqual(quickStartPlan(check, '', 'gemini'), { dialog: true, note: '' }, '연결이 없는 에이전트도 같게');
-  assert.deepEqual(quickStartPlan(null, '', 'claude'), { dialog: true, note: '' }, '연결을 확인하는 중이면 창');
-  assert.deepEqual(quickStartPlan(check, 'copilot', 'claude'), { start: 'chat', ai: 'copilot', native: false }, '거르기를 골랐으면 그 에이전트가 먼저');
+test('바로 시작 판단: 거르기가 전체면 목록 칩 줄의 첫 플랫폼으로 열고 고르기를 펼침, 플랫폼을 골라 두면 그 플랫폼으로 바로', () => {
+  const chat = (ai, native, pick, note = '') => ({ start: 'chat', ai, native, pick, note });
+  assert.deepEqual(quickStartPlan(check, '', ['copilot', 'claude']), chat('copilot', false, true), "'전체'면 칩 줄의 첫 플랫폼, 플랫폼 고르기를 펼침");
+  assert.deepEqual(quickStartPlan(check, '', ['codex', 'claude']), chat('claude', true, true), '로그인이 필요한 칩은 건너뜀');
+  assert.deepEqual(quickStartPlan(check, '', []), chat('claude', true, true), '칩 차례를 모르면 쓸 수 있는 첫 대화 에이전트');
+  assert.equal(quickStartPlan(null, '').start, '', '연결을 확인하는 중이면 열지 않음');
+  assert.match(quickStartPlan(null, '').note, /확인/);
+  assert.deepEqual(quickStartPlan(check, 'copilot', ['claude']), chat('copilot', false, false), '거르기를 골랐으면 그 에이전트가 먼저, 고르기는 펼치지 않음');
 });
 
 test('새 작업 시작 화면: 보내기 전 새 탭만, 최근 폴더·바로 하기 카드, 보낸 뒤에는 보통 작업 화면', async () => {
@@ -93,23 +94,29 @@ test('새 작업 시작 화면: 보내기 전 새 탭만, 최근 폴더·바로 
   assert.match(home, /<h2>무엇을 맡길까요\?<\/h2>/);
   assert.match(home, /최근 폴더에서 이어 하기/);
   assert.match(home, /<h3>최근 폴더<\/h3>/);
-  assert.match(chat, /\{blank && start && <div ref=\{startRef\} className="ai-start-slot">\{start\}<\/div>\}/, '입력칸 아래에 놓는 자리');
-  assert.match(chat, /createPortal\(React\.cloneElement\(meter, \{ middle: null \}\), optsEl\)/, '모델·승인 방식 칩은 입력칸 밖 칩 줄로');
+  assert.match(chat, /\{blank && start && <div className="ai-start-slot">\{start\}<\/div>\}/, '입력칸 아래에 놓는 자리');
+  // 입력칸 위 밖에는 작업 폴더 칩만, 플랫폼·모델·승인 방식은 입력칸 안의 칩(2026-12-15)
+  assert.match(chat, /\{blank && startTop && <div className="ai-start-top">\{startTop\}<\/div>\}/, '입력칸 위의 폴더 칩 줄');
+  assert.doesNotMatch(chat, /createPortal|optsEl/);
+  assert.match(home, /<p className="ai-start-note">플랫폼마다 마지막으로 선택한 모델·추론 강도·승인 방식·켜고 끈 설정으로 다음 새 작업을 시작해요\.<\/p>/);
 });
 
-test('바로 시작 판단: 전체 에이전트·확인 중이면 창, 쓸 수 없으면 까닭과 함께 창, 쓸 수 있으면 그 플랫폼으로 바로', () => {
-  assert.deepEqual(quickStartPlan(check, ''), { dialog: true, note: '' });
-  assert.deepEqual(quickStartPlan(null, 'claude'), { dialog: true, note: '' });
-  assert.deepEqual(quickStartPlan(check, 'claude'), { start: 'chat', ai: 'claude', native: true });
-  assert.deepEqual(quickStartPlan(check, 'copilot'), { start: 'chat', ai: 'copilot', native: false }); // ACP: 모델 없이
-  assert.deepEqual(quickStartPlan(check, 'aider'), { start: 'terminal', ai: 'aider', native: false }); // 터미널로 여는 에이전트
-  const login = quickStartPlan(check, 'codex');
-  assert.equal(login.dialog, true);
+test('바로 시작 판단: 쓸 수 있는 플랫폼은 그대로, 쓸 수 없으면 까닭을 알리고 첫 플랫폼으로 열어 고르기를 펼침, 하나도 없으면 열지 않음', () => {
+  assert.deepEqual(quickStartPlan(check, 'claude'), { start: 'chat', ai: 'claude', native: true, pick: false, note: '' });
+  assert.deepEqual(quickStartPlan(check, 'copilot'), { start: 'chat', ai: 'copilot', native: false, pick: false, note: '' }); // ACP: 모델 없이
+  assert.deepEqual(quickStartPlan(check, 'aider'), { start: 'terminal', ai: 'aider', native: false, pick: false, note: '' }); // 터미널로 여는 에이전트
+  const login = quickStartPlan(check, 'codex', ['claude']);
+  assert.equal(login.ai, 'claude');
+  assert.equal(login.pick, true);
   assert.match(login.note, /^Codex: 로그인 필요$/);
-  assert.deepEqual(quickStartPlan(check, 'cursor'), { dialog: true, note: 'Cursor: 설치 필요' });
+  assert.equal(quickStartPlan(check, 'cursor').note, 'Cursor: 설치 필요');
   const gone = quickStartPlan(check, 'gemini');
-  assert.equal(gone.dialog, true);
+  assert.equal(gone.pick, true);
   assert.match(gone.note, /연결되어 있지 않아요/);
+  const none = quickStartPlan({ codex: { connected: true, available: true, login: 'needed' } }, '');
+  assert.equal(none.start, '');
+  assert.match(none.note, /^Codex: 로그인 필요$/);
+  assert.deepEqual(quickStartPlan({ aider: { connected: true, available: true, login: 'local' } }, ''), { start: 'terminal', ai: 'aider', native: false, pick: false, note: '' }, '대화 에이전트가 없으면 터미널 에이전트');
 });
 
 test('바로 시작 폴더: 기본 작업 폴더 → 가장 최근 폴더 → 폴더 선택 창(창의 [대화 시작]과 같은 인자)', () => {
@@ -121,7 +128,7 @@ test('바로 시작 폴더: 기본 작업 폴더 → 가장 최근 폴더 → �
   assert.match(home, /if \(!folder\) \{\n        if \(!chooseFolder\) \{ show\(\); desk\.openNew\(ai\); \}\n        return;/);
 });
 
-test('시작 모델: 설정의 기본 모델이 이 Mac 목록에 있을 때만, 목록은 새 대화 창과 같음', () => {
+test('시작 모델: 설정의 기본 모델이 이 Mac 목록에 있을 때만, 기본값 모델 줄은 빼고 고름', () => {
   const models = newSessionModels(['default', 'opus', { id: 'sonnet', displayName: 'Sonnet' }]);
   assert.deepEqual(models.map((m) => m.id).sort(), ['opus', 'sonnet']);
   assert.equal(newSessionModel({ model: 'sonnet', models: ['opus', 'sonnet'] }), 'sonnet');
@@ -136,23 +143,25 @@ test('새 대화 만들기는 한 함수: ACP 는 모델을 넘기지 않음', (
   createSoloSession(room, 'copilot', '/w', 'x');
   assert.deepEqual(calls, [['claude', '', 'opus'], ['copilot', '/w']]);
   assert.match(home, /session = createSoloSession\(window\.room, ai, chooseFolder \|\| selectedFolder \? launchFolder : '', model\);/);
-  assert.match(home, /const fallback = catalog && catalog\.ai === ai \? newSessionModel\(catalog, models\) : '';/);
 });
 
 test('Home: 모든 새 대화 입구가 newChat 으로, 플랫폼을 쓸 수 없을 때만 까닭을 알리고 그 플랫폼을 고른 창', () => {
-  assert.match(home, /if \(plan\.dialog\) \{\n      if \(plan\.note\) onToast\(plan\.note\);\n      setNewAt\(\{ ai: filter \}\);/);
+  assert.match(home, /if \(plan\.note\) onToast\(plan\.note\);\n    if \(!plan\.start\) \{\n      if \(check\) onSettings\?\.\(\);\n      return undefined;\n    \}/);
+  // 새 작업 창(모달)은 없음: 오른쪽 칸의 시작 화면에서 플랫폼·모델·폴더·입력칸을 고름
+  assert.doesNotMatch(home, /<Modal|function NewSession|setNewAt/);
   // 폴더 때문에는 창을 띄우지 않음: 기본 → 최근(새 대화 창의 folders 와 같은 출처) → 폴더 선택 창
-  assert.match(home, /const where = quickStartFolder\(await window\.room\.defaultWorkFolder\(\)\.catch\(\(\) => ''\), memo\.list\?\.folders \|\| data\?\.folders\);/);
+  assert.match(home, /const where = chooseFolder \? \{ chooseFolder: true \} : quickStartFolder\(await window\.room\.defaultWorkFolder\(\)\.catch\(\(\) => ''\), memo\.list\?\.folders \|\| data\?\.folders\);/);
   assert.match(home, /if \(plan\.start === 'terminal'\) return await startTerminal\(plan\.ai, where\);/);
-  assert.match(home, /return await startPlatform\(plan\.ai, \{ \.\.\.where, model, quick: true \}\);/);
+  assert.match(home, /const key = await startPlatform\(plan\.ai, \{ \.\.\.where, model, quick: true \}\);\n      if \(key && \(plan\.pick \|\| pick\)\) setAiPick/);
   assert.doesNotMatch(home, /기본 작업 폴더가 없어요/);
-  assert.match(home, /preferredAi=\{newAt\.ai \|\| defaultAi\}/);
-  for (const entry of ['onNew={newChat}', 'onNewChat={newChat}']) assert.ok(home.includes(entry), entry);
-  // 쓸 수 없는 폴더의 [다른 폴더에서 새 대화]는 늘 창(기본 폴더로 바로 시작하지 않음)
-  assert.match(home, /onNewAt=\{\(\) => setNewAt\(\{ ai: '' \}\)\}/);
-  // '새 작업' 단추에는 갈 곳(고른 에이전트, 없으면 마지막에 쓴 것)
-  assert.match(home, /<b>새 작업<\/b><span className="solo-new2-to">/);
-  assert.match(home, /const newTarget = newTaskTarget\(check, agent, lastAi\);/);
+  // 새 작업 입구: 목록 위 주 단추(onNew)·⌘⇧N(homeNewRef)·빈 칸의 입력칸 모양(onNewChat) 모두 newChat
+  for (const entry of ['onNew={newChat}', 'homeNewRef.current = () => { void newChat(); }', 'onNewChat={(el) => newChat(el)}']) assert.ok(home.includes(entry), entry);
+  // 쓸 수 없는 폴더의 [다른 폴더에서 새 작업]은 폴더 선택 창부터(기본 폴더로 바로 시작하지 않음)
+  assert.match(home, /onNewAt=\{\(ai\) => newChat\(null, ai, \{ chooseFolder: true \}\)\}/);
+  // '새 작업' 단추는 글자만, 갈 곳(거르기로 고른 에이전트, '전체'면 '에이전트 선택')과 ⌘⇧N 은 말풍선
+  assert.match(home, /<Tip text=\{newTarget \? '[^']*' : '에이전트 선택'\} kbd="⌘⇧N" className="solo-new2-tip">/);
+  assert.match(home, /<Icon\.Edit size=\{15\} \/><b>새 작업<\/b>\n\s+<\/button>\}/);
+  assert.match(home, /const newTarget = newTaskTarget\(check, agent\);/);
 });
 
 test('빈 새 대화: 첫 요청 전에는 머리 줄의 폴더를 눌러 바꾸고, 보낸 뒤에는 바꿀 수 없다고 알림', () => {
@@ -166,19 +175,16 @@ test('빈 새 대화: 첫 요청 전에는 머리 줄의 폴더를 눌러 바꾸
   assert.match(read('src/home.css'), /^button\.solo-folder-in \{ height: var\(--h-chip\); padding: 0 var\(--sp-1\);/m);
 });
 
-// ---------- 두 목록의 같은 에이전트 연결 카드
+// ---------- 목록 맨 아래 에이전트 연결 카드는 없앰(연결 상태는 설정 › 에이전트 연결 한 곳, 2026-12 점검 Mac 홈 002)
 
-test('에이전트 연결 카드: 대화 목록과 에이전트 목록이 같은 부품(AgentFoot.jsx)을 씀', () => {
-  const foot = read('src/components/AgentFoot.jsx');
-  assert.match(foot, /^export default function AgentFoot\(\{ onOpen \}\)/m);
-  assert.match(foot, /LOCAL_AGENTS\.filter\(\(a\) => check\[a\.id\]\?\.connected\)/);
-  for (const src of [side, home]) assert.match(src, /^import AgentFoot from '\.\/AgentFoot\.jsx';$/m);
-  assert.doesNotMatch(side, /function AgentFoot/);
-  assert.match(side, /<AgentFoot onOpen=\{onAgentSettings\} \/>/);
-  assert.match(home, /<AgentFoot onOpen=\{onSettings\} \/>/);
-  // 예전 '에이전트 연결' 줄은 없앰(같은 일을 카드가 함). 대화 수 줄은 카드 위에 그대로
+test('대화 목록·에이전트 목록 맨 아래에 에이전트 연결 카드가 없어요', () => {
+  for (const src of [side, home]) assert.doesNotMatch(src, /AgentFoot|side-foot/);
   assert.doesNotMatch(home, /solo-agent-connect/);
-  assert.ok(home.indexOf('className="solo-list-foot"') < home.indexOf('<AgentFoot onOpen={onSettings} />'));
+  assert.doesNotMatch(read('src/App.jsx'), /onAgentSettings/);
+  assert.doesNotMatch(read('src/shell.css'), /\.side-foot/);
+  // '작업 N개 · 사용 한도' 바닥 줄도 없앰(작업 수는 고른 칩에, 사용 한도는 위 막대 알약에, 2026-12-15 소유자 결정)
+  assert.doesNotMatch(home, /solo-foot-row|<AgentLimits \/>|listSummary\(/);
+  assert.doesNotMatch(read('src/shell.css'), /\.solo-foot-row|\.agent-limits/);
 });
 
 test('빈 새 대화의 폴더 바꾸기: 쓰던 글·선택한 메시지·붙인 이름은 새 대화로, 붙인 파일·예약 작업이 있으면 막고 까닭, 두 번 누름·닫힌 화면은 무시', () => {
@@ -194,32 +200,24 @@ test('빈 새 대화의 폴더 바꾸기: 쓰던 글·선택한 메시지·붙�
 
 test('바로 시작: 도는 동안 다시 누르면 받지 않고, 누른 뒤 탭을 바꿔도 만든 대화를 엶', () => {
   assert.match(home, /if \(quickStarting\.current\) return undefined;\n    quickStarting\.current = true;\n    \+\+platformRequest\.current;/);
-  assert.match(home, /return await startPlatform\(plan\.ai, \{ \.\.\.where, model, quick: true \}\);\n    \} finally \{\n      quickStarting\.current = false;/);
+  assert.match(home, /return key;\n    \} finally \{\n      quickStarting\.current = false;/);
   assert.match(home, /const current = \(\) => startStillCurrent\(\{ sameRequest: request === platformRequest\.current, quick, wasHidden, visible: liveDesk\.current\.visible,/);
 });
 
-test('[새 작업] 단추의 도착은 바로 시작할 에이전트와 늘 같음(창을 띄울 거면 비움 → "에이전트 선택")', () => {
-  assert.equal(newTaskTarget(check, '', 'claude'), '', "'전체'면 마지막에 쓴 것이 있어도 창(에이전트 선택)");
-  assert.equal(newTaskTarget(check, 'copilot', 'claude'), 'copilot', '거르기를 골랐으면 그 에이전트');
-  assert.equal(newTaskTarget(check, '', ''), '', '마지막에 쓴 것이 없으면 창');
-  assert.equal(newTaskTarget(check, '', 'aider'), '', "'전체'에서 마지막이 터미널 에이전트면 창");
-  assert.equal(newTaskTarget(check, '', 'codex'), '', '로그인이 필요하면 창');
-  assert.equal(newTaskTarget(check, 'codex', 'claude'), '', '고른 에이전트를 쓸 수 없으면 창');
-  assert.equal(newTaskTarget(null, 'claude', 'claude'), '', '연결을 확인하는 중이면 창');
-  for (const [filter, last] of [['', 'claude'], ['copilot', ''], ['', 'aider'], ['codex', 'claude']]) {
-    const plan = quickStartPlan(check, filter, last);
-    assert.equal(newTaskTarget(check, filter, last), plan.start ? plan.ai : '');
+test('[새 작업] 단추의 도착은 바로 시작할 에이전트와 늘 같음(전체·쓸 수 없으면 비움 → "에이전트 선택")', () => {
+  assert.equal(newTaskTarget(check, ''), '', "'전체'면 에이전트 선택(첫 칩으로 열고 고르기를 펼침)");
+  assert.equal(newTaskTarget(check, 'copilot'), 'copilot', '거르기를 골랐으면 그 에이전트');
+  assert.equal(newTaskTarget(check, 'aider'), 'aider', '터미널 에이전트도 그대로');
+  assert.equal(newTaskTarget(check, 'codex'), '', '고른 에이전트를 쓸 수 없으면 에이전트 선택');
+  assert.equal(newTaskTarget(null, 'claude'), '', '연결을 확인하는 중이면 에이전트 선택');
+  for (const filter of ['', 'copilot', 'aider', 'codex']) {
+    const plan = quickStartPlan(check, filter);
+    assert.equal(newTaskTarget(check, filter), plan.start && !plan.pick ? plan.ai : '');
   }
 });
 
-test('마지막에 쓴 에이전트는 계정마다 따로, 로그아웃 때 지움', () => {
-  const store = new Map();
-  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  writeLastAi('claude', storage, 'https://a:1');
-  writeLastAi('codex', storage, 'https://a:2');
-  assert.equal(readLastAi(storage, 'https://a:1'), 'claude');
-  assert.equal(readLastAi(storage, 'https://a:2'), 'codex');
-  assert.equal(readLastAi(storage, 'https://a:3'), '');
-  assert.ok([...store.keys()].every(isLastAiStorageKey));
-  assert.deepEqual(sessionKeys([...store.keys(), 'theme']).sort(), [...store.keys()].sort(), '로그아웃 정리 대상');
+test('예전 마지막 에이전트 기억(계정마다)은 로그아웃 때 지움', () => {
+  const keys = ['home:lastAi', 'home:lastAi:https://a:1'];
+  assert.ok(keys.every(isLastAiStorageKey));
+  assert.deepEqual(sessionKeys([...keys, 'theme']).sort(), keys.sort(), '로그아웃 정리 대상');
 });

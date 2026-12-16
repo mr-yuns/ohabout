@@ -92,8 +92,8 @@ test('북마크 목록 줄과 새 답글 스레드 줄이 쓰는 글: en 은 영
 test('소스: 메시지 메뉴 머리·북마크 줄·스레드 줄·답장 머리가 보는 사람의 t 로 그려요, 복사는 보이는 글, AI 로 가는 글은 저장된 본문', () => {
   const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const room = read('ui/RoomScreen.jsx');
-  assert.match(room, /messageText\(menu, t\)\.slice\(0, 120\)/);
-  assert.match(room, /copyText\(activityPlainText\(messageText\(menu, t\), t\)\)/, '복사는 보이는 글');
+  assert.doesNotMatch(room, /messageText\(menu, t\)/, '길게 누르기 시트에는 메시지 미리보기 상자가 없어요(B5)');
+  assert.match(room, /copyText\(activityPlainText\(messageText\(m, t\), t\)\)/, '복사는 보이는 글');
   assert.match(room, /askBotQuote\(authorOf\(m, people\.get\(m\.authorId\)\), activityPlainText\(String\(m\.body/, 'AI 로 가는 인용은 저장된 본문');
   assert.match(read('ui/Notices.jsx'), /messageText\(item, t\)/);
   assert.match(read('ui/Activity.jsx'), /threadPreview\(th, t\)/);

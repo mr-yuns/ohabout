@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, Select, Toggle } from '../ui.jsx';
-import { SvcGlyph, SvcRoomChip, useBusy } from './ServiceBotParts.jsx';
+import React, { useEffect, useRef, useState } from 'react';
+import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, Toggle } from '../ui.jsx';
+import { SvcGlyph, useBusy } from './ServiceBotParts.jsx';
 import { copyText } from '../lib/copy.js';
-import { PRESET_LABEL, agoText, connBand, connSub, nextText, providerIcon, triggerTitle, whoLabel } from '../lib/serviceBots.js';
+import { PRESET_LABEL, agoText, connBand, connSub, providerIcon, whoLabel } from '../lib/serviceBots.js';
 import { connStatusOf } from '../lib/svcText.js';
 import { tTable } from '../lib/tTable.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
@@ -12,11 +12,12 @@ import { JiraBotBody, JiraConnect, jiraSub, useJira } from './ServiceBotJira.jsx
 import { SlackBotBody, SlackConnect, slackSub, useSlack } from './ServiceBotSlack.jsx';
 import { GoogleBotBody, GoogleConnect, googleSub, useGoogle } from './ServiceBotGoogle.jsx';
 import { UpkeepCard } from './ServiceBotAuto.jsx';
+import SvcAccounts, { useSvcConnect } from './SvcAccounts.jsx';
 import { useT } from '../lib/i18n.jsx';
 
 // 봇 자세히의 연결 탭(서비스 봇 설계안 7.3.2, PR 8 틀)과 기억 탭(5절, 7.3, 기억 정리 기록은 PR 13).
 // 연결 탭 = 카드 하나에 연결 하나: 아이콘 · 이름 · 상태 칩(연결됨·다시 로그인 필요·관리자 승인 대기·곧 끝남·꺼짐) · 요약 줄 · 부르는 법([복사]) · [관리 ▾].
-//   늘 있는 카드: ohabout(채널·다이렉트 메시지에 두기·멘션) · 예약 · 웹훅(받기 주소·서명 비밀값·받은 호출)
+//   늘 있는 카드: ohabout(멘션으로 부르기. 채널에 두기·빼기는 채널 머리의 서비스 봇 칩 한 곳, r3 결정 D6) · 웹훅(받기 주소·서명 비밀값·받은 호출)
 //   외부 연결 카드: 서버에 꽂힌 공급자(GitHub·GitLab·Jira·Slack·Gmail·Google Calendar, 공급자 PR)를 이 봇에서 켠 것(GET /api/svc-bots/:id/connectors). 상태는 서버가 정해요.
 //   Gmail·Calendar 는 기본 꺼짐이고 이 Mac 의 Google 로그인(키체인)으로 켜요(google 공급자 자체는 사람 단위 연결이라 카드가 없어요).
 //   아직 켜지 않은 공급자는 아래 흐린 줄로("○○ 연결하기 →"): 내 연결이 있으면 바로 켜고, 없으면 설정 › 연결로 가요.
@@ -107,7 +108,7 @@ function HookRow({ bot, trg, calls, svc, onToast, onTab }) {
 const githubSub = (k, d) => [k.connection?.extAccount ? tNow('bots.ct.ghApp', { name: k.connection.extAccount }) : '', tNow('bots.ct.ghRepos', { n: (k.scopes || []).length }), d?.account ? tNow('bots.ct.ghAccount', { name: d.account }) : ''].filter(Boolean).join(' · ');
 
 /** 이 봇에서 켠 외부 연결 하나(공급자 카드) */
-export function ProviderCard({ bot, k, onToast, onReload, onOpenSettings, gh = null, glBot = null, jrBot = null, slBot = null, gg = null }) {
+export function ProviderCard({ bot, k, onToast, onReload, onOpenAccounts, gh = null, glBot = null, jrBot = null, slBot = null, gg = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const [busy, run] = useBusy();
@@ -126,9 +127,9 @@ export function ProviderCard({ bot, k, onToast, onReload, onOpenSettings, gh = n
     : (k.how || []).length
     ? <>{k.how.map((h, i) => <React.Fragment key={h}>{i > 0 && <span className="svc-mut">{t('bots.ct.or')}</span>}<Copyable text={h} onToast={onToast} /></React.Fragment>)}</>
     : <span className="svc-mut">{t('bots.ct.cantCallEvents')}</span>;
-  const action = k.status === 'relogin' ? <button type="button" className="btn sm" onClick={onOpenSettings}>{t('bots.ct.openConn')}</button>
+  const action = k.status === 'relogin' ? <button type="button" className="btn sm" onClick={onOpenAccounts}>{t('bots.ct.accounts')}</button>
     : k.status === 'off' ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => toggle('on')}>{t('bots.homeTab.turnOn')}</button>
-      : k.status === 'expiring' && ['gitlab', 'jira'].includes(k.provider) ? <button type="button" className="btn sm" onClick={onOpenSettings}>{t('bots.ct.changeToken')}</button> : null;
+      : k.status === 'expiring' && ['gitlab', 'jira'].includes(k.provider) ? <button type="button" className="btn sm" onClick={onOpenAccounts}>{t('bots.ct.changeToken')}</button> : null;
   return (
     <ConnCard icon={<G size={17} />} title={k.providerLabel} status={k.status} sub={k.provider === 'github' ? githubSub(k, gh?.data) : k.provider === 'gitlab' && glBot ? gitlabSub(k, glBot.data) : k.provider === 'jira' && jrBot ? jiraSub(k, jrBot.data) : k.provider === 'slack' && slBot ? slackSub(k, slBot.data) : ['gmail', 'calendar'].includes(k.provider) ? googleSub(k, gg) : connSub(k)} how={how} band={band ? { ...band, action } : null}
       manage={(
@@ -139,7 +140,7 @@ export function ProviderCard({ bot, k, onToast, onReload, onOpenSettings, gh = n
               {k.state === 'on'
                 ? <MenuItem icon={<Icon.Pause size={14} />} onClick={() => { setMenu(null); toggle('off'); }}>{t('bots.ct.offBot')}</MenuItem>
                 : <MenuItem icon={<Icon.Play size={14} />} onClick={() => { setMenu(null); toggle('on'); }}>{t('bots.setup.action.turnOnHere')}</MenuItem>}
-              <MenuItem icon={<Icon.Gear size={14} />} onClick={() => { setMenu(null); onOpenSettings(); }}>{t('bots.ct.viewInSettings')}</MenuItem>
+              <MenuItem icon={<Icon.Person size={14} />} onClick={() => { setMenu(null); onOpenAccounts(); }}>{t('bots.ct.accounts')}</MenuItem>
               <MenuItem icon={<Icon.Trash size={14} />} danger onClick={() => { setMenu(null); drop(); }}>{t('bots.ct.removeBot')}</MenuItem>
             </Menu>
           )}
@@ -182,11 +183,15 @@ function useBotConnectors(bot, user) {
   return { ...state, on, load };
 }
 
-export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToast, user, onOpenSettings = () => {}, view = null }) {
+export function ServiceBotConnections({ bot, svc, onTab, onToast, user, view = null }) {
   const { t } = useT();
-  const [removingRoom, setRemovingRoom] = useState(null);
+  // 내 계정 연결(사람 단위 연결·외부 계정)은 이 묶음 안에서 펼쳐요(예전 설정 › 서버·외부 계정 연결, r3 D6)
+  const connOn = user?.features?.svcBotConnectors === true;
+  const conn = useSvcConnect(connOn);
+  const [accounts, setAccounts] = useState(false);
+  const accountsRef = useRef(null);
+  const openAccounts = () => { setAccounts(true); requestAnimationFrame(() => accountsRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })); };
   const [audit, setAudit] = useState([]);
-  const [pick, setPick] = useState('');
   const [menu, setMenu] = useState(null);
   const [ohMenu, setOhMenu] = useState(null);
   const [busy, run] = useBusy();
@@ -203,17 +208,9 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
   const gg = useGoogle(has('gmail') || has('calendar'));
   const triggers = svc.triggers[bot.id] || [];
   const hooks = triggers.filter((t) => t.kind === 'webhook');
-  const schedules = triggers.filter((t) => t.kind === 'schedule');
   const mention = triggers.find((t) => t.kind === 'mention');
   const places = bot.places || [];
   useEffect(() => { window.room.api('GET', `/api/svc-bots/${bot.id}/audit?limit=200`).then((r) => setAudit((r.entries || []).filter((e) => ['hook_call', 'hook_reject'].includes(e.action)).slice(0, 50)), () => {}); }, [bot.id, triggers.length]);
-  const placeable = rooms.filter((r) => !r.archived && !places.some((p) => p.roomId === r.id));
-  const place = () => run('place', async () => {
-    try { await window.room.api('PUT', `/api/rooms/${Number(pick)}/svc-bots/mine`, { botId: bot.id }); setPick(''); await svc.reloadBot(bot.id); onToast(t('bots.ct.placed', { room: roomTitle(Number(pick)) })); } catch (e) { onToast(e.message, null, 'error'); }
-  });
-  const unplace = (roomId) => run(`un:${roomId}`, async () => {
-    try { await window.room.api('DELETE', `/api/rooms/${roomId}/svc-bots/${bot.id}`); await svc.reloadBot(bot.id); onToast(t('bots.ct.unplaced', { room: roomTitle(roomId) })); } catch (e) { onToast(e.message, null, 'error'); } finally { setRemovingRoom(null); }
-  });
   const setMention = (on) => run('mention', async () => {
     try {
       if (mention) await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${mention.id}`, { state: on ? 'on' : 'paused' });
@@ -221,34 +218,31 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
       await svc.loadBot(bot.id);
     } catch (e) { onToast(e.message, null, 'error'); }
   });
-  // 아직 이 봇에서 켜지 않은 공급자: 내 연결(또는 서버 연결)이 있으면 바로 켜고, 없으면 설정 › 연결에서 먼저 이어요
+  // 아직 이 봇에서 켜지 않은 공급자: 내 연결(또는 서버 연결)이 있으면 바로 켜고, 없으면 [내 계정 연결]에서 먼저 이어요
   const enable = (p) => run(`en:${p.id}`, async () => {
     if (['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar'].includes(p.id)) { setFlow(p.id); return; } // 앱 설치·저장소/프로젝트 고르기·Google 로그인을 이 자리에서
-    const conn = ext.mine.find((c) => c.provider === p.id && ['ok', 'expiring'].includes(c.status));
-    if (!conn) { onOpenSettings(); return; }
-    try { await window.room.api('PUT', `/api/svc-bots/${bot.id}/connectors/${p.id}`, { connectionId: conn.id }); await ext.load(); onToast(t('bots.ct.enabled', { label: p.label })); } catch (e) { onToast(e.message, null, 'error'); }
+    const mine = ext.mine.find((c) => c.provider === p.id && ['ok', 'expiring'].includes(c.status));
+    if (!mine) { openAccounts(); return; }
+    try { await window.room.api('PUT', `/api/svc-bots/${bot.id}/connectors/${p.id}`, { connectionId: mine.id }); await ext.load(); onToast(t('bots.ct.enabled', { label: p.label })); } catch (e) { onToast(e.message, null, 'error'); }
   });
   const mentionOn = !mention || mention.state === 'on'; // 멘션 트리거가 없으면 서버는 기본으로 받아요(봇이 켜져 있으면)
   const rest = ext.providers.filter((p) => p.id !== 'google' && !ext.connectors.some((k) => k.provider === p.id)); // google 은 사람 단위 연결(봇에서는 Gmail·Calendar 를 켜요)
-  const count = 1 + (schedules.length ? 1 : 0) + (hooks.length ? 1 : 0) + ext.connectors.length;
-  const schedOn = schedules.filter((t) => t.state === 'on');
-  const next = schedOn.map((t) => t.nextAt).filter(Boolean).sort()[0];
+  const count = 1 + (hooks.length ? 1 : 0) + ext.connectors.length;
   return (
     <div className="svc-scroll">
       <div className="svc-conn-top">
         <span className="svc-mut">{t('bots.ct.count', { n: count })}</span>
         <span className="grow" />
-        <button type="button" className="btn sm" onClick={onOpenSettings}>{t('bots.ct.openConn')}</button>
+        {connOn && <button type="button" className="btn sm" aria-expanded={accounts} onClick={() => (accounts ? setAccounts(false) : openAccounts())}>{conn.needsMine > 0 && <Icon.Warn size={13} className="svc-warn-ico" />}{t('bots.ct.accounts')}</button>}
         <button type="button" className="btn sm primary" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.Plus size={13} />{t('bots.ct.add')}</button>
         {menu && (
           <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={240} label={t('bots.ct.add')}>
             {rest.map((p) => { const G = Icon[providerIcon(p.id)] || Icon.Plug; return <MenuItem key={p.id} icon={<G size={14} />} onClick={() => { setMenu(null); enable(p); }}>{t('bots.ct.connectP', { label: p.label })}</MenuItem>; })}
-            <MenuItem icon={<Icon.Hook size={14} />} onClick={() => { setMenu(null); onTab('triggers', { draft: { type: 'webhook', preset: 'generic', action: 'ai', room: null, instructions: '' } }); }}>{t('bots.ct.makeHook')}</MenuItem>
-            <MenuItem icon={<Icon.Clock size={14} />} onClick={() => { setMenu(null); onTab('triggers', { draft: { type: 'schedule', action: 'ai', room: null, instructions: '' } }); }}>{t('bots.ct.makeSched')}</MenuItem>
             <MenuItem icon={<Icon.Chat size={14} />} onClick={() => { setMenu(null); onTab('chat'); }}>{t('bots.ct.askChat')}</MenuItem>
           </Menu>
         )}
       </div>
+      {accounts && <div className="svc-accounts-box" ref={accountsRef}><SvcAccounts conn={conn} onToast={onToast} /></div>}
       <ConnCard icon={<SvcGlyph size={17} />} title={t('bots.ct.ohTitle')} status={mentionOn || places.length ? 'ok' : 'off'} sub={t('bots.ct.ohSub', { n: places.length, who: whoLabel(bot.whoCanAsk) })}
         how={mentionOn ? <Copyable text={t('bots.ct.mentionCopy', { name: bot.name })} onToast={onToast} /> : <span className="svc-mut">{t('bots.ct.mentionOff')}</span>}
         manage={(
@@ -263,26 +257,13 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
           </>
         )}>
         <div className="svc-conn-list">
-          {places.map((p) => (
-            <div key={p.roomId} className="svc-conn-row">
-              <SvcRoomChip id={p.roomId} title={roomTitle(p.roomId)} />
-              <span className="svc-mut">{t('bots.ct.placedAgo', { ago: agoText(p.placedAt) })}</span>
-              <span className="grow" />
-              <button type="button" className="btn sm text" disabled={!!busy} onClick={() => setRemovingRoom(p.roomId)}>{t('bots.dlg.remove')}</button>
-            </div>
-          ))}
-          {removingRoom !== null && <Confirm title={t('bots.ct.unplaceAsk', { room: roomTitle(removingRoom) })} confirmLabel={t('bots.dlg.remove')} onConfirm={() => unplace(removingRoom)} onClose={() => setRemovingRoom(null)} />}
           <div className="svc-conn-row">
-            <Select size="sm" value={pick} onChange={setPick} placeholder={t('bots.ct.placePh')} aria-label={t('bots.ct.placeAria')} scratch
-              options={placeable.map((r) => ({ value: String(r.id), label: r.title || t('bots.ct.noName'), group: r.dm ? t('nav.lists.dm') : t('nav.lists.channel') }))} />
-            <button type="button" className="btn sm" disabled={!pick || !!busy} onClick={place}><Icon.Plus size={12} />{t('bots.ct.placeBtn')}</button>
-            <small className="svc-mut">{t('bots.ct.oneEach')}</small>
             <span className="grow" />
             <label className="svc-inline"><span>{t('bots.ct.mentionCall')}</span><Toggle checked={mentionOn} label={t('bots.ct.mentionCall')} disabled={!!busy} onChange={setMention} /></label>
           </div>
         </div>
       </ConnCard>
-      {ext.connectors.map((k) => <ProviderCard key={k.provider} bot={bot} k={k} onToast={onToast} onReload={ext.load} onOpenSettings={onOpenSettings} gh={k.provider === 'github' ? gh : null} glBot={k.provider === 'gitlab' ? glBot : null} jrBot={k.provider === 'jira' ? jrBot : null} slBot={k.provider === 'slack' ? slBot : null} gg={['gmail', 'calendar'].includes(k.provider) ? gg : null} />)}
+      {ext.connectors.map((k) => <ProviderCard key={k.provider} bot={bot} k={k} onToast={onToast} onReload={ext.load} onOpenAccounts={openAccounts} gh={k.provider === 'github' ? gh : null} glBot={k.provider === 'gitlab' ? glBot : null} jrBot={k.provider === 'jira' ? jrBot : null} slBot={k.provider === 'slack' ? slBot : null} gg={['gmail', 'calendar'].includes(k.provider) ? gg : null} />)}
       {flow === 'github' && !ext.connectors.some((k) => k.provider === 'github') && (
         <ConnCard icon={<Icon.Branch size={17} />} title={t('bots.ct.ghTitle')} status="off" sub={gh.data?.app ? t('bots.ct.ghSub', { slug: gh.data.app.slug }) : t('bots.ct.ghServerApp')}
           manage={<button type="button" className="btn sm text" onClick={() => setFlow(null)}>{t('common.close')}</button>}>
@@ -314,28 +295,14 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
           <GoogleConnect bot={bot} provider={flow} g={gg} onToast={onToast} onDone={async () => { setFlow(null); await ext.load(); }} />
         </ConnCard>
       )}
-      <ConnCard icon={<Icon.Clock size={17} />} title={t('bots.ct.schedTitle')} status={schedOn.length ? 'ok' : 'off'}
-        sub={schedules.length ? t('bots.ct.schedSub', { n: schedules.length, next: next ? nextText(next) : '' }) : t('bots.ct.schedNone')} how={<span className="svc-mut">{t('bots.ct.cantCallTime')}</span>}>
-        <div className="svc-conn-list">
-          {schedules.map((trg) => (
-            <div key={trg.id} className="svc-conn-row">
-              <Icon.Clock size={13} />
-              <span>{triggerTitle(trg, bot.name)}</span>
-              <span className="svc-mut">{trg.state === 'on' ? (trg.nextAt ? t('bots.homeTab.next', { when: nextText(trg.nextAt) }) : '') : t('bots.paused')}</span>
-              <span className="grow" />
-              <button type="button" className="btn sm text" onClick={() => onTab('triggers', { trigger: trg.id })}>{t('bots.homeTab.editInTab')}</button>
-            </div>
-          ))}
-          {!schedules.length && <button type="button" className="btn sm" onClick={() => onTab('triggers', { draft: { type: 'schedule', action: 'ai', room: null, instructions: '' } })}><Icon.Plus size={12} />{t('bots.ct.makeSched')}</button>}
-        </div>
-      </ConnCard>
-      <ConnCard icon={<Icon.Hook size={17} />} title={t('bots.ct.hookTitle')} status={hooks.length ? 'ok' : 'off'}
-        sub={hooks.length ? t('bots.ct.hookSub', { n: hooks.length }) : t('bots.ct.hookNone')} how={<span>{t('bots.ct.hookHow')}</span>}>
-        <div className="svc-conn-list">
-          {hooks.map((trg) => <HookRow key={trg.id} bot={bot} trg={trg} calls={audit} svc={svc} onToast={onToast} onTab={onTab} />)}
-          {!hooks.length && <button type="button" className="btn sm" onClick={() => onTab('triggers', { draft: { type: 'webhook', preset: 'generic', action: 'ai', room: null, instructions: '' } })}><Icon.Plus size={12} />{t('bots.ct.hookMake')}</button>}
-        </div>
-      </ConnCard>
+      {/* 예약·웹훅은 트리거 묶음에서만 만들어요(U-056). 여기에는 이미 만든 웹훅의 받기 주소·비밀값·받은 호출만(바깥 서비스가 부르는 주소라 연결로 봐요). */}
+      {hooks.length > 0 && (
+        <ConnCard icon={<Icon.Hook size={17} />} title={t('bots.ct.hookTitle')} status="ok" sub={t('bots.ct.hookSub', { n: hooks.length })} how={<span>{t('bots.ct.hookHow')}</span>}>
+          <div className="svc-conn-list">
+            {hooks.map((trg) => <HookRow key={trg.id} bot={bot} trg={trg} calls={audit} svc={svc} onToast={onToast} onTab={onTab} />)}
+          </div>
+        </ConnCard>
+      )}
       {ext.on && ext.loaded && (
         <div className="svc-conn-more">
           {rest.filter((p) => p.id !== flow).map((p) => {
@@ -403,7 +370,8 @@ export function ServiceBotMemory({ bot, svc, onToast, now }) {
   if (!files.exists) {
     return (
       <div className="svc-scroll">
-        <div className="svc-note"><Icon.Info size={14} /><span>{t('bots.mem.noFolder')}</span>
+        {/* 상자 없이 한 줄 + 단추(r3 D6) */}
+        <div className="svc-line"><p className="svc-mut">{t('bots.mem.noFolder')}</p>
           <BusyButton className="btn sm" busy={busy === 'prep'} busyText={t('bots.dlg.creating')} disabled={!!busy} onClick={prepare}>{t('bots.mem.makeFolder')}</BusyButton></div>
       </div>
     );

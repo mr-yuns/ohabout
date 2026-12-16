@@ -1,14 +1,5 @@
 // Account screen copy (English): profile, password, devices, account deletion.
 export default {
-  saved: {
-    title: 'Saved accounts',
-    desc: 'Accounts signed in on this Mac. Select one to switch right away.',
-    unread: (p, h) => h.plural(p.n, { one: '# unread message', other: '# unread messages' }),
-    current: 'Current account',
-    relogin: 'Sign in again',
-    switch: 'Switch',
-    add: 'Add account',
-  },
   devices: {
     loadError: "Couldn't load your devices.",
     title: 'Signed-in devices',
@@ -48,7 +39,6 @@ export default {
     dirty: 'You have unsaved changes',
     revert: 'Revert',
   },
-  sub: 'Manage the name and photo others see, and your sign-in details.',
   login: {
     title: 'Sign-in',
     password: 'Password',
@@ -59,13 +49,11 @@ export default {
     current: 'Current password',
     next: 'New password',
     minLen: 'At least {n} characters',
-    again: 'Confirm new password',
-    mismatch: "The two fields don't match.",
   },
-  askSwitch: 'You have unsaved changes.\nSwitching accounts will discard your edits.',
-  askAdd: 'You have unsaved changes.\nAdding an account will discard your edits.',
+  askLeave: 'You have unsaved changes.\nLeaving will discard your edits.',
+  leave: 'Leave without saving',
   deletion: {
-    handoffServer: 'Server admin',
+    handoffServer: 'App admin',
     handoffOrg: 'Primary admin of {domain}',
     handoffSpace: 'Admin of the {name} workspace',
     handoffAdmin: 'Admin rights',
@@ -77,6 +65,8 @@ export default {
     requesting: 'Requesting deletion',
     handoffTitle: 'Rights to hand over first',
     handoffHint: 'Assign another admin, then check again.',
+    goFix: 'Go hand it over ›',
+    rechecked: 'Checked again. Some roles still need to be handed over.',
     password: 'Current password',
     confirm: "I understand a deleted account can't be restored.",
     danger: 'Danger zone',
@@ -87,8 +77,8 @@ export default {
   },
   profileCard: {
     title: 'Profile',
-    unfavorite: 'Remove from favorites',
-    favorite: 'Favorite',
+    unfavorite: 'Remove from favorite people',
+    favorite: 'Add to favorite people',
     dm: 'Send message',
     edit: 'Edit profile',
     unknownName: 'Name unavailable.',
@@ -96,6 +86,7 @@ export default {
     disabled: 'Deactivated',
     copy: 'Copy {label}',
     report: 'Report user',
+    loadFailed: "Couldn't load the profile.",
   },
   photo: {
     title: 'Adjust photo',

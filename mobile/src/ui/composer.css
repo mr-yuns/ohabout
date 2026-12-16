@@ -1,20 +1,28 @@
 /* 대화 입력칸(Composer.jsx): Mac 입력칸(styles.css .composer · .composer-row · .send)과 같은 카드.
-   위에 글 칸, 아래 도구 줄 [+] 이모지 @ | 질문 · 다듬기 ……… 보내기. 카드 둥글기는 Mac --cmp-radius(= --r-card 16), 테두리 --line-strong, 옅은 그림자.
+   위에 글 칸, 아래 줄 [+] · [내 봇 칩] · (스레드) 채널에도 보내기 ……… 보내기(B5: 다른 도구는 [+] 시트 안). 카드 둥글기는 Mac --cmp-radius(= --r-card 16), 테두리 --line-strong, 옅은 그림자.
    폰 값은 두 가지만: 누르는 칸 44(아이콘 단추·보내기), 글자 16(iOS 가 확대하지 않는 크기). 다른 입력칸(에이전트·봇 대화)은 mobile.css 의 한 줄 모양 그대로. */
 .composer-card { position: relative; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); transition: border-color var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
 .composer-card:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-soft); }
 .composer .composer-card textarea.composer-input { display: block; width: 100%; min-height: 40px; max-height: 10rem; padding: 8px 8px 4px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: none; font-size: var(--fs-input); line-height: var(--lh-long); overflow-wrap: anywhere; }
 .composer .composer-card textarea.composer-input:focus { box-shadow: none; }
-/* 도구 줄: 아이콘 단추는 폰 아이콘 단추(44, 둥글기 10). 가는 세로선으로 [넣기·이모지·멘션] | [질문·다듬기] 묶음을 나눠요(Mac .tool-sep). */
-.composer-tools { display: flex; align-items: center; gap: 0; min-height: var(--composer-control, 44px); }
+/* 아래 줄: 아이콘 단추는 폰 아이콘 단추(44, 둥글기 10). */
+.composer-tools { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--composer-control, 44px); }
 .composer-tools .icon-btn { color: var(--sub); }
 .composer-tools .icon-btn:active { background: var(--press); }
 .composer-tools .icon-btn.on { background: var(--accent-soft); color: var(--accent-ink); }
 .composer-tools .composer-plus > svg { transition: transform var(--dur, 200ms) var(--ease-out, ease-out); }
 .composer-tools .composer-plus.on { background: var(--active, var(--press)); color: var(--ink); }
 .composer-tools .composer-plus.on > svg { transform: rotate(45deg); }
-.composer-tools .tool-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
-.composer-tools .grow { flex: 1 1 auto; min-width: 0; }
+/* 사람에게 질문 중이면 [+] 에 강조색 점(질문 끝내기는 [+] 시트·질문 줄의 ✕) */
+.composer-tools .composer-plus.asking::after { content: ''; position: absolute; top: 10px; right: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--t0-ink); }
+/* 스레드의 '채널에도 보내기': 아래 줄의 작은 토글(켜면 강조색) */
+.also-toggle { position: relative; display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; height: var(--h-chip); padding: 0 var(--sp-3); border-radius: var(--r-pill); color: var(--sub); font-size: var(--fs-sub); white-space: nowrap; }
+.also-toggle::after { content: ''; position: absolute; inset: -6px 0; }
+.also-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.also-toggle span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.also-toggle svg { flex: none; }
+.also-toggle.on { background: var(--accent-soft); color: var(--accent-ink); }
+.also-toggle:has(input:focus-visible) { outline: 2px solid var(--focus-ring); }.composer-tools .grow { flex: 1 1 auto; min-width: 0; }
 /* 보내기: Mac .send 와 같은 원(보낼 수 있으면 진한 바탕). 누르는 칸 44 안에 보이는 원 36 */
 .composer-tools .composer-send { flex: none; width: var(--composer-control, 44px); height: var(--composer-control, 44px); margin: 0; padding: 4px; border-radius: 50%; background-color: transparent; background-clip: content-box; color: var(--muted); }
 .composer-tools .composer-send.ready { background-color: var(--ink); color: var(--on-ink); }
@@ -27,3 +35,10 @@
 .composer-card .composer-mirror { position: absolute; inset: 0; max-height: 10rem; overflow: hidden; padding: 8px 8px 4px; font-size: var(--fs-input); line-height: var(--lh-long); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); pointer-events: none; }
 .composer-card .composer-mirror .mention { color: var(--accent-ink); }
 .composer .composer-card textarea.composer-input.has-marks { position: relative; color: transparent; caret-color: var(--ink); -webkit-text-fill-color: transparent; }
+/* WP5 U-102: 연결이 끊긴 동안 입력칸은 흐리게(쓰던 글은 그대로 고칠 수 있어요) */
+.composer-card.offline { opacity: .6; box-shadow: none; }
+/* 내 글 고치기(B5, MobileMessageEdit.jsx): 입력칸 자리의 카드. 맨 위 "메시지 수정 중" 줄 + ✕, 오른쪽 아래 [저장] */
+.composer-edit .composer-editing { color: var(--accent-ink); }
+.composer-edit .composer-editing b { color: var(--accent-ink); }
+.composer-edit-note { margin: 0 4px 8px; color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
+.composer-edit-save { min-height: var(--composer-control, 44px); padding-inline: var(--sp-4); border-radius: var(--r-pill); }

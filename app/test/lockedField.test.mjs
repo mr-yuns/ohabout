@@ -54,14 +54,15 @@ test('지침을 다시 올릴 때(올리지 못한 지침): 칸은 쓴 글로 �
   assert.deepEqual(syncField(waiting, { text: '', locked: undefined }), { value: draft, base: '' });
 });
 
-test('방 설정 화면이 이 규칙을 씀: 지금 방 값과 견주지 않고, 기다리는 중이면 칸을 막음, failed 링크는 칸을 엶', () => {
-  const dialogs = readFileSync(new URL('../src/dialogs/RoomDialogs.jsx', import.meta.url), 'utf8');
-  assert.match(dialogs, /const guideChanged = canGuide && fieldChanged\(guideField\);/);
+test('채널 설정·봇 지침 고치기가 이 규칙을 씀: 지금 방 값과 견주지 않고, 기다리는 중이면 칸을 막음, failed 링크는 칸을 엶', () => {
+  const dialogs = readFileSync(new URL('../src/components/RoomSettingsPane.jsx', import.meta.url), 'utf8');
+  assert.match(dialogs, /const changed = fieldChanged\(field\);/);
   assert.match(dialogs, /const linkChanged = linkEditable && fieldChanged\(linkField, \(v\) => cleanLinks\(v\)\.value\);/);
-  assert.match(dialogs, /if \(guideChanged\) patch\.aiGuide = aiGuide\.trim\(\);\n\s*if \(linkChanged\) patch\.link = linkCheck\.value;/);
+  assert.match(dialogs, /if \(changed\) await window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, \{ aiGuide: field\.value\.trim\(\) \}\);/);
+  assert.match(dialogs, /if \(linkChanged\) patch\.link = linkCheck\.value;/);
   assert.doesNotMatch(dialogs, /!== \(room\.aiGuide \|\| ''\)|!== \(room\.link \|\| ''\)/);
   assert.match(dialogs, /const linkEditable = kind === 'feature' && linkKnown && canGuide && linkField\.base !== null;/);
-  assert.match(dialogs, /disabled=\{!canGuide \|\| guideField\.base === null\}/);
+  assert.match(dialogs, /disabled=\{field\.base === null\}/);
   // 방 정보의 링크 줄: failed 면 새로 넣기 단추, waiting 이면 없음
   const line = readFileSync(new URL('../src/components/RoomLink.jsx', import.meta.url), 'utf8');
   assert.match(line, /\{room\.linkLocked !== 'waiting' && canEdit && !room\.archived && <button [^>]*aria-label=\{t\('chat\.roomLink\.addNew'\)\}/);

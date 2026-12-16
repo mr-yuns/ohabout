@@ -54,7 +54,9 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
     dispatch({ type: 'open', tab: { id: 'pick:' + crypto.randomUUID(), kind: 'new',
       scope: from?.kind === 'chat' ? from.id : from?.scope, fromTab: from?.kind === 'terminal' ? from.id : from?.fromTab } });
   };
-  const openChat = key => dispatch({ type: 'open', tab: { id: key, kind: 'chat' } });
+  // how.preview: 목록에서 그냥 누름 → 미리보기 탭(U-060, lib/sessionDesk.js). pin(id): 미리보기 탭을 고정 탭으로.
+  const openChat = (key, how = null) => dispatch({ type: 'open', tab: { id: key, kind: 'chat' }, ...(how?.preview ? { preview: true } : {}) });
+  const pin = id => dispatch({ type: 'pin', id });
   const available = useRef(true);
   // 칸마다 최소 너비(SessionDesk 가 그릴 때 적음): ⌘⌥[·] 와 칸 옮기기가 화면에 그린 것과 같은 칸 크기로 계산하게 해요.
   const geometryOpts = useRef(null);
@@ -298,7 +300,7 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
   }
   return <TerminalContext.Provider value={{
     nextUnread: onNextUnread, canReopen: !!lastClosed, reopenClosed,
-    ...state, visible: shown, active: visible, activate: () => onActivate?.(), open, openChat, close, newTab, termStatus, geometryOpts,
+    ...state, visible: shown, active: visible, activate: () => onActivate?.(), open, openChat, pin, close, newTab, termStatus, geometryOpts,
     openNew: ai => dispatch({ type: 'platformStart', ai, id: 'pick:' + crypto.randomUUID() }),
     // 터미널로 여는 에이전트(Aider·Amp 등)를 새 터미널 탭으로: folder 는 ''(기본 작업 폴더)·최근 폴더 경로·undefined(메인이 고르기 창을 띄움)
     openAgent: (agent, folder) => open(null, 'agent', null, state.activePane, null, { agent, folder }),

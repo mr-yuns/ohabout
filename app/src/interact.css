@@ -3,21 +3,11 @@
    쓰는 선택자는 test/motionPolish.test.mjs 의 허용 목록으로 검사합니다. 움직임 줄이기를 켜면 styles.css 끝의 전역 규칙이 모두 멈춥니다. */
 
 /* ---------- 고른 표시(lib/slideThumb.js) ----------
-   묶음마다 표시 하나(.slide-thumb)가 고른 항목의 자리·크기로 미끄러집니다(--spring 420ms·넘침 4%).
+   묶음마다 표시 하나(.slide-thumb)가 고른 항목의 자리·크기로 미끄러집니다(--spring 420ms·넘침 4%). 표시의 바탕 규칙(자리·움직임·.still)과
+   Seg 받침(.seat)·밑줄(.line)은 Mac·폰 공용 ui/slide.css 에 있고, 여기는 Mac 묶음마다의 모양만 둡니다.
    처음 그릴 때·창 크기·글꼴이 바뀔 때는 .still 로 움직임 없이 자리만 맞추고, 고른 항목이 없으면 흐려져 숨습니다.
    묶음은 표시의 기준이 되도록 position: relative, 줄 아래에 그리는 표시(z-index -1)가 묶음 바탕 위·줄 아래에 오도록 isolation: isolate 를 줍니다.
    표시가 켜진 묶음(:has(> .slide-thumb.on))에서는 고른 항목의 원래 바탕·밑줄을 지워 두 번 그리지 않습니다. */
-.slide-thumb {
-  position: absolute; left: 0; top: 0; z-index: -1; box-sizing: border-box;
-  width: var(--w, 0); height: var(--h, 0); transform: translate(var(--x, 0), var(--y, 0));
-  pointer-events: none; opacity: 0;
-  /* 창 끌기 영역(탭 줄·막대·옆 칸 머리)은 app-region 을 물려줘요. 표시가 그걸 물려받으면 고른 항목 위에 끌기 영역이 덮여 실제 마우스로는
-     그 항목(고른 탭의 × 등)이 눌리지 않아요(macOS 가 창 끌기로 가져감. pointer-events 와 상관없음). 표시는 늘 고른 항목 위에만 있으니 끌기에서 빼요. */
-  -webkit-app-region: no-drag;
-  transition: transform var(--dur-spring) var(--spring), width var(--dur-spring) var(--spring), height var(--dur-spring) var(--spring), opacity var(--dur-fast) var(--ease-soft);
-}
-.slide-thumb.on { opacity: 1; }
-.slide-thumb.still { transition: none; }
 .seg, .compact-pane-switch, .rail-group, .room-list, .solo-rows, .set-nav { position: relative; isolation: isolate; }
 .chat-tabs, .desk-tabs { isolation: isolate; }
 
@@ -29,7 +19,6 @@
 .seg > .seg-item:enabled:hover { border: 0; color: var(--ink); }
 .seg > .seg-item.on, .seg > .seg-item.on:hover { border: 0; background: var(--seg-on); color: var(--ink); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
 .seg > .seg-item.on .seg-label { color: var(--ink); font-weight: 600; }
-.slide-thumb.seat { background: var(--seg-on); border-radius: var(--r-chip); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
 .seg:has(> .slide-thumb.on) > .seg-item.on, .seg:has(> .slide-thumb.on) > .seg-item.on:hover { background: transparent; box-shadow: none; } /* 받침이 켜진 묶음은 고른 칸의 바탕을 지워 두 번 그리지 않음 */
 .seg:has(> .seg-item.on:disabled) > .slide-thumb.seat { opacity: .55; } /* 쓸 수 없는 칸이 골라져 있으면 받침도 흐리게(칸의 흐림과 같이) */
 
@@ -38,7 +27,6 @@
 .compact-pane-switch:has(> .slide-thumb.on) > button[aria-selected="true"] { background: transparent; }
 
 /* 대화·에이전트 탭 줄: 포커스 칸의 고른 탭 밑줄(2px 강조색)이 탭 위로 미끄러집니다. 흰 바탕은 탭에 그대로 둡니다. */
-.slide-thumb.line { z-index: 2; background: var(--accent); border-radius: 2px 2px 0 0; }
 :is(.chat-tabs, .desk-tabs):has(> .slide-thumb.on) > .desk-tab-group.current { border-bottom-color: transparent; }
 
 /* 왼쪽 막대: 지금 화면 표시(강조색 채움 하나). 같은 줄의 단추 글자는 shell.css 가 채움 위 글자색으로 바꿔요. */
@@ -136,9 +124,9 @@ kbd, .kbd { display: inline-flex; align-items: center; justify-content: center; 
 
 /* ---------- 펼치는 칸 ---------- 실제 내용 높이만큼 부드럽게 열려요(interpolate-size, Chromium 129+). 닫을 때는 바로 닫혀요. */
 :root { interpolate-size: allow-keywords; }
-.ai-tools-body, .agent-row-detail, .set-advanced-body { animation: none; transition: height var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out); }
-.agent-row-detail, .set-advanced-body { overflow: clip; overflow-clip-margin: 8px; } /* 안쪽 카드 그림자·포커스 고리(5px)가 잘리지 않게 여유 8px */
-@starting-style { .ai-tools-body, .agent-row-detail, .set-advanced-body { height: 0; opacity: 0; } }
+.ai-tools-body, .set-advanced-body { animation: none; transition: height var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out); }
+.set-advanced-body { overflow: clip; overflow-clip-margin: 8px; } /* 안쪽 카드 그림자·포커스 고리(5px)가 잘리지 않게 여유 8px */
+@starting-style { .ai-tools-body, .set-advanced-body { height: 0; opacity: 0; } }
 
 /* 칩 띠의 칩: 올리면 오른쪽 위에 + 가 튀어나와요(눌러 그 에이전트로 새 작업) */
 .solo-chip .solo-cp { position: absolute; right: -3px; top: -4px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); opacity: 0; transform: scale(.4); transition: opacity var(--dur-fast), transform var(--dur-pop) var(--spring-pop); box-shadow: 0 0 0 2px var(--side-bg); }
@@ -147,6 +135,6 @@ kbd, .kbd { display: inline-flex; align-items: center; justify-content: center; 
 
 /* 누르는 자리 24(WCAG 2.5.8, SPEC 0장): 보이는 크기가 24 보다 작은 부품은 모양은 그대로 두고 투명한 가상 요소로 누르는 자리만 넓혀요.
    글 줄 안의 이름·멘션·파일 이름은 문장 안 단추라 그대로(예외). */
-:is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact) { position: relative; }
-:where(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact)::before { content: ''; position: absolute; inset: -4px; }
+:is(.toggle, .help-icon, button.ws-chip, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact) { position: relative; }
+:where(.toggle, .help-icon, button.ws-chip, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact)::before { content: ''; position: absolute; inset: -4px; }
 input[type="checkbox"]::before { inset: -6px; } /* 테두리(1.5) 안쪽 기준이라 조금 더: 13 + 12 = 25 */

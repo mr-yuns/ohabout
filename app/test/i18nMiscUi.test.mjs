@@ -15,7 +15,7 @@ const exp = (names, p) => `export { ${names} } from ${JSON.stringify(src(p))};`;
 fs.writeFileSync(entry, [
   exp('I18nProvider', 'lib/i18n.jsx'),
   exp('QuitWaitStrip, UpdateStrip', 'components/AppStrips.jsx'),
-  exp('default as ConnStrip', 'components/ConnStrip.jsx'),
+  exp('default as AppNotice', 'components/AppNotice.jsx'),
   exp('default as ListFind', 'components/ListFind.jsx'),
   exp('default as LoadingText', 'components/LoadingText.jsx'),
   exp('default as ManageStrip', 'components/ManageStrip.jsx'),
@@ -53,8 +53,6 @@ fs.writeFileSync(entry, [
   exp('default as StageEditor', 'components/StageEditor.jsx'),
   exp('default as AlertsList', 'components/AlertsList.jsx'),
   exp('default as AlertsBell', 'components/AlertsBell.jsx'),
-  exp('default as SvcDesk', 'components/SvcDesk.jsx'),
-  exp('svcDesk, initialSvcDesk', 'lib/svcDesk.js'),
   exp('BlockedUsers, BlockedList', 'components/UserBlocks.jsx'),
   exp('default as ActivityPreview', 'components/ActivityPreview.jsx'),
   exp('outItem, matchPending', 'lib/outbox.js'),
@@ -93,11 +91,12 @@ test('알림 줄·연결 띠·찾기 칸·불러오는 글', () => {
   const line = { title: 'Failed', detail: '', retry: true, failed: true };
   assert.match(draw('ko', m.UpdateStrip, { line, onRetry() {} }), /다시 시도/);
   noHangul(draw('en', m.UpdateStrip, { line, onRetry() {} }), 'update strip en');
-  assert.match(draw('ko', m.ConnStrip, { long: true, onReconnect() {} }), /서버와 연결이 끊겼어요[\s\S]*지금 다시 연결/);
-  const conn = draw('en', m.ConnStrip, { long: true, onReconnect() {} });
-  assert.match(conn, /Disconnected from the server[\s\S]*Reconnect now/);
-  noHangul(conn, 'conn strip en');
-  noHangul(draw('en', m.ConnStrip, {}), 'conn strip short en');
+  const conn = { kind: 'conn', tone: 'soft', text: '' };
+  assert.match(draw('ko', m.AppNotice, { notice: conn, onRefresh() {} }), /서버와 연결이 끊겼어요[\s\S]*aria-label="새로고침"/);
+  const connEn = draw('en', m.AppNotice, { notice: conn, onRefresh() {} });
+  assert.match(connEn, /Disconnected from the server[\s\S]*aria-label="Refresh"/);
+  noHangul(connEn, 'app notice conn en');
+  noHangul(draw('en', m.AppNotice, { notice: { kind: 'fail', tone: 'warn', text: '' }, onRefresh() {} }), 'app notice fail en');
   assert.match(draw('ko', m.ListFind, { value: 'a', onChange() {} }), /placeholder="검색"[^>]*aria-label="검색"/);
   assert.match(draw('ko', m.ListFind, { value: 'a', onChange() {} }), /aria-label="검색어 지우기"/);
   const find = draw('en', m.ListFind, { value: 'a', onChange() {} });
@@ -110,7 +109,7 @@ test('알림 줄·연결 띠·찾기 칸·불러오는 글', () => {
   assert.match(draw('ko', m.PaneBack, { title: '일반', onClick() {} }), /일반으로 돌아가기/);
   assert.match(draw('en', m.PaneBack, { title: 'general', onClick() {} }), /Back to general/);
   const pull = { anchorRef: { current: null }, state: 'busy', error: '' };
-  assert.match(draw('ko', m.PullRefresh, { pull }), /class="spin icon-spin"[\s\S]*목록을 새로 읽는 중/);
+  assert.match(draw('ko', m.PullRefresh, { pull }), /class="spin icon-spin"[\s\S]*새로고침하는 중/);
   noHangul(draw('en', m.PullRefresh, { pull }), 'pull refresh en');
   assert.match(draw('ko', m.ServiceLinks), /고객 지원[\s\S]*개인정보처리방침[\s\S]*이용약관/);
   const links = draw('en', m.ServiceLinks);
@@ -174,10 +173,10 @@ test('차단 단추와 담당자 고르기는 영어로 그려도 한글이 없�
 });
 
 test('글 동작·다시 알림·잠긴 글 문구', () => {
-  const labels = (locale, kind) => as(locale, () => m.messageActions({ dm: kind, canPost: true, pinned: true, bookmarks: true, reminders: true, canEdit: true, canReport: true, pickable: true, askBot: true }).all.map((a) => a.label).join('|'));
-  assert.match(labels('ko', false), /반응 추가\|.*선택\|채널에 인용 답장\|스레드에 답글\|복사\|공지 내리기\|북마크\|다시 알림\|수정\|메시지 신고\|삭제/);
+  const labels = (locale, kind) => as(locale, () => m.messageActions({ dm: kind, canPost: true, pinned: true, bookmarks: true, reminders: true, canEdit: true, canReport: true, pickable: true, askBot: true }).list.map((a) => a.label).join('|'));
+  assert.equal(labels('ko', false), '반응 추가|스레드에 답글|인용 답장|봇에게 묻기|복사|공지 내리기|북마크|다시 알림|선택|수정|메시지 신고|삭제');
   const en = labels('en', false);
-  assert.match(en, /Add reaction\|.*Quote reply in channel\|Reply in thread\|Copy\|Unpin notice\|Bookmark\|Remind me\|Edit\|Report message\|Delete/);
+  assert.equal(en, 'Add reaction|Reply in thread|Quote reply|Ask bot|Copy|Unpin notice|Bookmark|Remind me|Select|Edit|Report message|Delete');
   noHangul(en, 'message actions en');
   const at = new Date(2026, 10, 30, 15, 5).toISOString();
   const now = new Date(2026, 10, 30, 9, 0);
@@ -207,7 +206,7 @@ test('질문 안내·확인 단추·가입 안내·예약 문구', () => {
   assert.equal(as('en', () => m.aiOffHint('Ann', 'ai')), "Ann's agent isn't ready right now. Once it is, it will research and answer.");
   noHangul(as('en', () => [m.aiOffHint('A', ''), m.aiManualHint('A'), m.answerMode({ ai: 'none' }), m.answerMode({ aiStatus: 'off' }), m.groupAnswerHint([{ ai: 'none' }]), m.decisionHelp('tech'), m.decisionHelp('x')].join('|')), 'ask hints en');
   assert.deepEqual(as('ko', () => [m.confirmAction('채널을 삭제할까요?'), m.confirmAction('이름을 바꿀까요?'), m.confirmAction('그냥?')]), [{ label: '삭제', danger: true }, { label: '바꾸기', danger: false }, { label: '확인', danger: false }]);
-  assert.deepEqual(as('en', () => [m.confirmAction('Delete "general"? It cannot be undone.'), m.confirmAction('Leave "general"? An admin will need to add you again.'), m.confirmAction('Continue setting up?'), m.confirmAction('Something?')]), [{ label: 'Delete', danger: true }, { label: 'Leave', danger: true }, { label: 'Continue', danger: false }, { label: 'Confirm', danger: false }]);
+  assert.deepEqual(as('en', () => [m.confirmAction('Delete "general"? It cannot be undone.'), m.confirmAction('Leave "general"? An admin will need to add you again.'), m.confirmAction('Continue setting up?'), m.confirmAction('Something?')]), [{ label: 'Delete', danger: true }, { label: 'Leave', danger: false }, { label: 'Continue', danger: false }, { label: 'Confirm', danger: false }]);
   assert.equal(as('ko', () => m.updateAskText({ version: '1.0', canInstall: true })), '1.0 버전으로 업데이트할까요?');
   assert.equal(as('en', () => m.updateAskText({ version: '1.0', canInstall: true })), 'Update to version 1.0?');
   assert.equal(as('ko', () => m.waitingText({ approvalBy: 'org', orgAdminCandidate: true, email: 'a@x.com' })), '회사 관리자가 승인하면 바로 들어가요.\n승인되면 x.com의 회사 관리자가 돼요.');
@@ -248,7 +247,7 @@ test('명령 설명·업데이트 진행·터미널 상태·내보내기·기타
   assert.equal(as('ko', () => m.leaveRoomAsk('방', true)), '‘방’에서 나갈까요? 다시 초대받아야 들어올 수 있어요. 내 판정을 기다리는 요청은 닫혀요.');
   noHangul(as('en', () => [m.leaveDmAsk(''), m.leaveRoomAsk('room', true), m.inviteHistoryNote({ historyVisible: true })].join('|')), 'leave en');
   assert.deepEqual(as('ko', () => m.REWRITE_STYLES.map((s) => s.label)), ['짧게', '정중하게', '질문으로']);
-  noHangul(as('en', () => [...m.REWRITE_STYLES.map((s) => s.label), ...Object.values(m.SEND_BLOCK_NOTE), m.composerWarnings({ connected: true, over: true, length: 5000, limit: 4000 }).join('')].join('|')), 'rewrite and send en');
+  noHangul(as('en', () => [...m.REWRITE_STYLES.map((s) => s.label), ...Object.values(m.SEND_BLOCK_NOTE), m.composerWarnings({ over: true, length: 5000, limit: 4000 }).join('')].join('|')), 'rewrite and send en');
 });
 
 // 자료가 있는 화면: 영어로는 한글이 없고, 한국어로는 원래 글 그대로.
@@ -291,13 +290,8 @@ test('진행 단계 편집기·알림 목록·종·서비스 봇 책상(자료 �
   assert.ok(enAgents.includes('Agents'), 'en agents label');
   assert.ok(enAgents.includes('left a new answer'), 'en agent row');
   noHangul(enAgents, 'alerts agents en');
-  assert.match(draw('ko', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), /알림 · 처리할 알림 2/);
-  noHangul(draw('en', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {}, onAll() {} }), 'alerts bell en');
-  const desk = { desk: m.svcDesk(m.initialSvcDesk(), { type: 'open', room: 5 }), act() {}, appRef: { current: null }, botOf: (id) => ({ id, name: 'Deploy bot' }), renderBot: () => React.createElement('i'), emptyBody: React.createElement('i') };
-  const enDesk = draw('en', m.SvcDesk, desk);
-  assert.match(enDesk, /Service bots/);
-  noHangul(enDesk, 'svc desk en');
-  assert.match(draw('ko', m.SvcDesk, desk), /서비스 봇/);
+  assert.match(draw('ko', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {} }), /알림 · 처리할 알림 2/);
+  noHangul(draw('en', m.AlertsBell, { count: 2, alerts: { onReadAll() {} }, onOpen() {} }), 'alerts bell en');
 });
 
 test('차단 목록(자료 있음)·활동 제안 미리보기·담당자 고르기', async () => {
@@ -367,14 +361,14 @@ test('보내는 중 줄·티켓·알림 글: 서버 비교는 한국어, AI 로 
 
 test('확인 단추: 한국어 제목은 영어 이름으로 시작해도 한국어 단추, 영어 제목은 영어 단추', () => {
   const ko = (title) => as('ko', () => m.confirmAction(title));
-  assert.deepEqual(ko('Start 팀에서 나갈까요?'), { label: '나가기', danger: true });
+  assert.deepEqual(ko('Start 팀에서 나갈까요?'), { label: '나가기', danger: false });
   assert.deepEqual(ko('Delete 봇을 끌까요?'), { label: '끄기', danger: false });
   assert.deepEqual(ko('Update Bot 님을 관리자로 정할까요?'), { label: '관리자로 지정', danger: false });
   const en = (title) => as('en', () => m.confirmAction(title));
   assert.deepEqual(en('Unblock Ann?'), { label: 'Unblock', danger: false });
   // 영어 화면에서 한글 이름을 따옴표로 든 제목(폰 목록 줄의 삭제·나가기 확인)도 영어 동사·빨간 단추
   assert.deepEqual(en('Delete "배포 스크립트 점검"? This can\'t be undone.'), { label: 'Delete', danger: true });
-  assert.deepEqual(en('Leave "배포 준비"? You\'ll need to be invited again to join.'), { label: 'Leave', danger: true });
+  assert.deepEqual(en('Leave "배포 준비"? You\'ll need to be invited again to join.'), { label: 'Leave', danger: false });
   assert.deepEqual(en('Archive “디자인”?'), { label: 'Archive', danger: false });
   assert.deepEqual(en('Transfer the company lead role to Ann?'), { label: 'Transfer', danger: false });
   assert.deepEqual(en("2 to-dos aren't finished. Advance anyway?"), { label: 'Advance', danger: false });

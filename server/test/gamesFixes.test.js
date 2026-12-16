@@ -1,5 +1,5 @@
 // 대화방 게임 검토 결함 고침(서버). 항목마다 고치기 전에는 실패하던 재현 시나리오예요.
-// ① 심판 스위치를 끄면 이미 열린 판에서도 AI 를 쓰지 않고 멈춤('denied', 판을 연 사람이 자기 AI 를 고른 판은 예외)
+// ① 심판은 늘 허용(2026-12-15 결정): 옛 앱이 심판 허용을 꺼도 이미 열린 판·새 판 모두 그대로 일을 보내고 맡기·판정을 받아요
 // ② 바로 시작하는 게임도 서버가 salt 를 보기 전에 씨앗 약속을 줘요(모든 종류: 약속 → salt → 공개)
 // ③ 채널에서 빠진 사람은 모집·진행 판에서 나감, 심판이면 멈춤('gone')
 // ④ 멈춘 끝말잇기에서 판정 받던 사람이 나가면 진행 중으로 돌리고 마감을 다시 걸어요
@@ -125,55 +125,27 @@ const sayWord = async (g, word, room) => {
   return out.game;
 };
 
-test('① 심판 스위치: 진행 중에 끄면 일을 보내지 않고 맡기·판정도 막고 곧 멈춤(denied), 시작할 때도 같고, 판을 연 사람이 자기 AI 를 고른 판은 예외', async () => {
+test('① 심판은 늘 허용: 옛 앱이 심판 허용을 꺼도 진행 중인 판은 일을 보내고 맡기·판정을 받으며, 새 판의 남이 고른 심판도 받아요', async () => {
   const mac = await ws(T.u1);
   let g = await wordchain(ID.u1, ['u3', 'u4']);
   g = await sayWord(g, '차');
   assert.equal(g.phase, 'judging');
-  await wait(80);
-  assert.ok(mac.events.some((e) => e.event === 'game.judge' && e.data.gameId === g.id), '켜져 있을 때는 일을 받음');
-  // 심판 주인이 스위치를 꺼요: 이미 받은 일도 서버가 다시 봐서 막아요
   await setReferee(T.u1, { allow: false });
-  assert.equal((await call('GET', `${R()}/games/${g.id}/job`, null, T.u1)).job, null);
-  assert.equal((await act(T.u1, g.id, 'judge-claim', { job: g.state.job.id, device: 'mac-a' })).error.code, 'referee_off');
-  assert.equal((await act(T.u1, g.id, 'judge', { job: g.state.job.id, verdict: 'accept' })).error.code, 'referee_off');
-  assert.ok(!(await call('GET', '/api/me/games/jobs', null, T.u1)).jobs.some((j) => j.gameId === g.id));
-  await pullDeadline(g.id);
-  g = await look(T.plan, g.id);
-  assert.equal(g.status, 'paused');
-  assert.deepEqual(g.state.pause, { reason: 'denied', task: 'judge_word' });
-  // 멈춤 선택지는 그대로: 허용한 사람(u2)의 AI 로 바꾸면 이어 가요
-  g = (await act(T.u3, g.id, 'referee', { userId: ID.u2 })).game;
-  assert.equal(g.status, 'running');
+  assert.equal((await call('GET', `${R()}/games/${g.id}/job`, null, T.u1)).job?.id, g.state.job.id, '옛 앱이 꺼도 일을 줘요');
+  assert.equal((await act(T.u1, g.id, 'judge-claim', { job: g.state.job.id, device: 'mac-a' })).ok, true);
+  const judged = await act(T.u1, g.id, 'judge', { job: g.state.job.id, verdict: 'accept', device: 'mac-a' });
+  assert.ok(!judged.error, judged.error?.message);
   await finish(g.id);
-  // 시작할 때도: 모집 중에 심판이 스위치를 끈 판을 시작하면 출제 일을 보내지 않고 곧 멈춰요(만들 때는 켜져 있었음)
-  await setReferee(T.u1, {});
+  // 새 판: 남(plan)이 u1 의 AI 를 심판으로 골라도 받아요
   const q = (await post(T.plan, { type: 'quiz', title: '퀴즈', config: { count: 5 }, referee: ID.u1 })).messages[0];
+  assert.equal(q.game.referee.userId, ID.u1);
   await act(T.u3, q.id, 'join');
-  await setReferee(T.u1, { allow: false });
   mac.events.length = 0;
   g = (await act(T.plan, q.id, 'start', { salt: newSalt() })).game;
-  assert.ok(Date.parse(g.deadline) - Date.now() <= 3500, '45초를 기다리지 않고 곧 마감');
   await wait(80);
-  assert.ok(!mac.events.some((e) => e.event === 'game.judge'));
-  await pullDeadline(q.id);
-  assert.equal((await look(T.plan, q.id)).state.pause.reason, 'denied');
+  assert.ok(mac.events.some((e) => e.event === 'game.judge' && e.data.gameId === q.id), '출제 일을 보내요');
   await finish(q.id);
-  // 예외: 판을 연 사람이 자기 AI 를 심판으로 고른 판은 스위치를 꺼도 그대로(내 판에는 내 AI)
-  const planMac = await ws(T.plan);
-  await setReferee(T.plan, { allow: false });
-  const own = (await post(T.plan, { type: 'quiz', title: '내 퀴즈', config: { count: 5 }, referee: ID.plan })).messages[0];
-  await act(T.u3, own.id, 'join');
-  g = (await act(T.plan, own.id, 'start', { salt: newSalt() })).game;
-  await wait(80);
-  assert.ok(planMac.events.some((e) => e.event === 'game.judge' && e.data.gameId === own.id));
-  const job = await call('GET', `${R()}/games/${own.id}/job`, null, T.plan);
-  assert.equal(job.job.task, 'make_quiz');
-  assert.equal(job.selfAppointed, true, 'Mac 도 내 설정과 상관없이 돌려요');
-  await finish(own.id);
-  await setReferee(T.plan, {});
   await setReferee(T.u1, {});
-  await shut(planMac);
   await shut(mac);
 });
 

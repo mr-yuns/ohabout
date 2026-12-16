@@ -14,7 +14,7 @@ import { AiChat, useAiLog } from './AiChat.jsx';
 import ShareBox from './ShareBox.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
 import { useWorkspace, WorkspaceHead, WorkspaceNotes } from './WorkspaceParts.jsx';
-import { PlatformChip } from './WorkspacePlatform.jsx';
+import { workspacePlatform } from './WorkspacePlatform.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
@@ -138,10 +138,12 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
           <EmptyState title={wsDeskText(t).closed(place)} action={<button type="button" className="btn sm" onClick={() => onOpenAi(roomId)}>{wsDeskText(t).open(place)}</button>}>{wsDeskText(t).closedText(place)}</EmptyState>
         ) : (
           <>
-            <WorkspaceHead ws={ws} dm={dm} pick={!archived && ws?.has ? <PlatformChip ws={ws} roomId={roomId} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
+            <WorkspaceHead ws={ws} dm={dm} />
             <WorkspaceNotes ws={ws} roomId={roomId} onChanged={() => readWs()} />
-            <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
+            <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} platform={workspacePlatform({ ws, roomId, busy: switchBlock, archived, onChanged: () => readWs(), onToast })} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
               approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} reviewKey={skey} onToast={onToast}
+              // 대화 칸 새로고침(U-041): 최신 끝에서 더 내리기·⌘R. 이 Mac 의 방 상태·작업 공간 정보를 다시 읽고(못 읽으면 실패 줄), 모델·사용량은 AiChat 이 읽어요.
+              onRefresh={async () => { setLocal(await window.room.local(roomId)); await readWs(); }}
               idleText={wsDeskText(t).idle(name)} offText={archived ? t('workspace.archivedOff', { room: roomWord(place, '', t) }) : wsDeskText(t).off(place)}
               empty={<EmptyState title={wsDeskText(t).emptyTitle}>{`${wsDeskText(t).emptyText(place)} ${wsDeskText(t).readRule(place)}`}</EmptyState>}
               top={other ? (

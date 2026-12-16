@@ -10,6 +10,8 @@ import { DiffCount, DiffText } from './AiParts.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { num } from '../lib/format.js';
 import { REVIEW_CAN, REVIEW_SCOPES, REVIEW_SHORTCUT, REVIEW_W, addReviewComment, clampReviewWidth, fileActions, fileBadges, hunkText, inertFile, readReviewWidth, removeReviewComment, reviewRequestText, setReviewComments, splitPath, turnFiles, useReviewComments, writeReviewWidth } from '../lib/review.js';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import './review.css';
 
 const AUTO_OPEN = 6; // 파일이 이만큼 이하면 처음에 모두 펼쳐 diff 를 보여 줘요
@@ -37,6 +39,11 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
   const [folder, setFolder] = useState(seed?.folder || 0);
   const [base, setBase] = useState(seed?.base || '');
   const [data, setData] = useState(seed && (seed.scope || 'uncommitted') === (request?.scope || seed.scope || 'uncommitted') ? seed.data || null : null); // { folders, groups: [{ folder, name, path, res }] } | { error }
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const scrollRef = useRef(null);
+  // 창으로 돌아올 때 다시 읽기는 아래 onFocus 가 맡아 다시 보일 때 읽기(staleMs)는 끄고, 당기기·⌘R 만 이 훅이 받아요.
+  const pull = usePullRefresh(() => load({ pull: true }), { scrollRef, staleMs: 0 });
   const [open, setOpen] = useState(() => new Set(seed?.open || []));
   const [diffs, setDiffs] = useState(() => new Map(seed?.diffs || []));
   const [draft, setDraft] = useState(null); // 쓰는 중인 줄 의견 { folder, folderName, path, line, side }
@@ -64,7 +71,8 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
     setDiffs((cur) => new Map(cur).set(key, out));
   }, [api, reqOf, t]);
 
-  const load = useCallback(async () => {
+  // pull: 당기기·⌘R 이 부른 읽기(U-041). 실패하면 보이는 목록을 그대로 두고 throw 해 앱 맨 위 안내 띠(↻)로 알려요.
+  const load = useCallback(async ({ pull = false } = {}) => {
     const n = ++loadSeq.current;
     let next;
     try {
@@ -76,7 +84,10 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
       } else {
         next = { folders, groups: [{ folder, name: folders[folder]?.name || '', path: folders[folder]?.path || '', res: first }] };
       }
-    } catch (e) { next = { error: e?.message || t('review.failed') }; }
+    } catch (e) {
+      if (pull && dataRef.current && !dataRef.current.error) throw e;
+      next = { error: e?.message || t('review.failed') };
+    }
     if (n !== loadSeq.current) return;
     setData(next);
     if (next.error) return;
@@ -186,7 +197,6 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
         {total.n > 0 && <span className="review-total">{t('review.files', { n: total.n })}<DiffCount added={total.added} removed={total.removed} /></span>}
         <span className="grow" />
         <div className="review-head-tools no-drag">
-          <IconButton label={t('review.refresh')} onClick={load}><Icon.Refresh size={15} /></IconButton>
           <IconButton label={t('review.close')} shortcut={REVIEW_SHORTCUT} onClick={onClose}><Icon.Close size={16} /></IconButton>
         </div>
       </div>
@@ -203,7 +213,9 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
           </div>
         ) : null}
       </div>
-      <div className="review-scroll">
+      {/* 새로고침은 단추 대신 이 칸 맨 위에서 더 당기기·⌘R(U-041) */}
+      <div className="review-scroll" ref={scrollRef}>
+        <PullRefresh pull={pull} />
         {!data ? <p className="review-hint"><LoadingText text={t('review.loading')} /></p>
           : data.error ? <p className="review-hint">{data.error}</p>
           : noFolder ? <p className="review-hint">{t('review.noFolder')}</p>

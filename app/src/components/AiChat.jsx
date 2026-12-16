@@ -7,19 +7,19 @@ import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } 
 import './activity.css';
 import { switchLine } from '../../core/workspaceSwitch.mjs';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
-import { createPortal } from 'react-dom';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, Toggle, escOpen } from '../ui.jsx';
+import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
-import { MiniSeg } from './MiniSeg.jsx';
+import AiOptionsPanel, { effortOf, keepPanelOpen, reopenPending, takePanelOpen } from './AiOptionsPanel.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
 import { roomKind, roomWord, shareLabel } from '../../core/roomTerms.mjs';
 import { gameName } from '../lib/gameNames.js';
 import { sessionHistoryFiles, logFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
 import { AgentFiles } from './AgentFiles.jsx';
-import { PlatformIcon } from './AgentIcon.jsx';
+import AgentIcon, { PlatformIcon } from './AgentIcon.jsx';
+import { agentIconOf } from '../lib/agentCatalog.js';
 import McpList, { useMcpRows } from './McpList.jsx';
 import { AttachButton, AttachChips, DropHint, MessageFiles, useAttach } from './Attach.jsx';
 import { sentenceLines } from '../lib/lines.js';
@@ -27,7 +27,7 @@ import { copyLabel, useCopy } from '../lib/copy.js';
 import { leadingSlash, slashAt, stripSlash } from '../lib/slash.js';
 import { insertMention, mentionAt } from '../../electron/mentionText.mjs';
 import { rewindFileSelection, rewindable } from '../../electron/rewind.mjs';
-import { followLabel, isAcpPlatform, platformName } from '../../electron/agentPlatforms.mjs';
+import { isAcpPlatform, platformName } from '../../electron/agentPlatforms.mjs';
 import { GROUP_LABEL, appSlashItems, filterSlashItems, findAppCommand, findRunnable, mcpFillText, mergeSlashItems, parseSlashInput } from '../../electron/aiCommands.mjs';
 import { mergeAiLog, restoreUnsent } from '../lib/unsent.js';
 import { toWire } from '../lib/listInput.js';
@@ -38,8 +38,10 @@ import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { usageNotice, usageWarned } from '../../electron/usage.mjs';
 import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
-import { effortAt, effortIndex, effortNowText, effortUnknown } from '../lib/effort.js';
-import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
+import { LimitGroup, LimitList, UsageHead, UsageMeter } from './AgentLimits.jsx';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
@@ -297,9 +299,10 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       {channel && e.roomContext && <ChannelContext info={e.roomContext} dm={channel.dm} />}
       {box && ShareBox ? <ShareBox initial={box === 'decision' ? decisionRequestDraft(plainAnswer) : plainAnswer} mode={box} canDecideReply={channel.canDecideReply} replyQuestion={box === 'reply' ? e.decisionReview : undefined} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className={`ai-reply-actions${lastAi ? ' last' : ''}`}>
+          {/* 보낼 곳을 고르기 전이라 종류 없는 '공유'(창에서 고른 곳에 따라 [채널에 공유]·[다이렉트 메시지에 공유], U-051) */}
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
-            title={shareLabel(false, t)}
-            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false, t)}</button>}
+            title={t('chat.soloShare.openTip')}
+            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{t('chat.soloShare.open')}</button>}
           {/* 넘겨받은 요청의 답(3b)은 [방에 올리기](비밀값 검사·넘기기 카드의 답글)로만 나가요. 다른 공유·질문 길은 숨겨요. */}
           {e.handoff && channel?.HandoffPost && <channel.HandoffPost e={e} onToast={onToast} />}
           {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm, t)}</button>}
@@ -394,14 +397,13 @@ export function UndoButton({ e, api, working, onToast }) {
   );
 }
 
-// 세부 설정 항목 이름(고를 값이 기본값뿐인 항목은 보이지 않습니다)
-const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking', 'summary', 'verbosity']);
 
 // 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않으면 Claude·Codex 에 정해 둔 기본값을 씁니다.
-// 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 메뉴(대화 길이·사용 한도·다시 확인).
-// ctx: lib/aiUsage.js 의 contextRing 값. onRefresh 가 없으면 다시 확인 항목을 두지 않습니다.
+// 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 창(Claude·Codex 앱의 사용량 화면 모양).
+// 창: 머리 "사용량" + 오른쪽 끝 ↻ 아이콘(다시 받는 동안 돌아요) · 기록 길이 칸(이름 · 퍼센트 / 막대 / 토큰 수) · 이 플랫폼 머리(아이콘 · 이름) 아래 5시간·주간 한도 칸.
+// ctx: lib/aiUsage.js 의 contextRing 값. onRefresh(Promise)가 없으면 ↻ 를 두지 않습니다. ai·name: 지금 플랫폼(한도 묶음의 머리).
 // empty: 읽어 봤는데 한도 값이 없을 때 보일 글의 사전 키(읽을 곳 없음 "이 플랫폼은 남은 한도를 볼 수 없어요."·못 읽음 "한도를 읽지 못했어요", app/core/aiLimits.mjs). 폰의 에이전트 탭과 같은 규칙.
-export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
+export function ContextRing({ ctx, ai = '', name = '', limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const R = 6;
@@ -420,28 +422,25 @@ export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = fa
         </button>
       )}</Tip>
       {menu && (
-        <Menu anchor={menu} up align="right" width={260} onClose={() => setMenu(null)} label={t('ai.chat.usage')}>
-          <div className="menu-label">{t('session.info.section.context')}</div>
-          <p className="ctx-menu-line">{ctx.value || ctx.tip}</p>
-          {(limits.length > 0 || empty) && <div className="menu-label">{t('ai.chat.limits')}</div>}
-          {empty && <p className="ctx-menu-line hint">{t(empty)}</p>}
-          {limits.map((l, i) => (
-            <p key={`${l.label}:${i}`} className={`ctx-menu-line limit${usageWarned(l, warnAt) ? ' danger' : ''}`}>
-              <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{limitName(l)} {l.used}%
-            </p>
-          ))}
-          {onRefresh && <><div className="menu-sep" role="separator" /><MenuItem icon={<Icon.Refresh size={16} />} onClick={() => { setMenu(null); onRefresh(); }}>{t('ai.chat.usageRefresh')}</MenuItem></>}
+        <Menu anchor={menu} up align="right" width={280} className="usage-pop" onClose={() => setMenu(null)} label={t('ai.chat.usage')}>
+          <UsageHead title={t('ai.chat.usage')} busy={loading} onRefresh={onRefresh} />
+          <UsageMeter label={t('session.info.section.context')} pct={ctx.pct} level={ctx.tone} sub={ctx.value} />
+          {/* 한도 칸은 에이전트 목록의 사용 한도 창과 같은 부품(AgentLimits.jsx LimitGroup·LimitList, U-041) */}
+          {(limits.length > 0 || empty) && <LimitGroup id={ai} name={name}><LimitList limits={limits} warnAt={warnAt} empty={empty} /></LimitGroup>}
         </Menu>
       )}
     </>
   );
 }
 
-// inline: 입력칸 도구 줄 안에 모델·승인 방식 칩만 둡니다(첨부 · 모델 · 승인 방식 … middle … 컨텍스트 링). 사용 한도와 다시 확인은 링의 메뉴로,
-// 경고 구간 안내는 onNotice 로 넘겨 입력칸 위에 한 줄로 보입니다. inline 이 아니면(채널 만들기 창 등) 예전처럼 한 줄에 모두 둡니다.
-// modelOnly: 모델(추론 강도 등 모델 메뉴의 값) 칩만 그려요. 승인 방식·에이전트 모드 칩은 없어요(채널 봇 창: 봇은 늘 안전 실행이라 승인 방식을 고르지 않음).
-// rows: 칩 대신 메뉴 줄 모양(내 봇 선택 창, AiSetup.jsx): 모델 한 줄, 추론 강도 한 줄. 값은 말줄임 없이 다 보이고, 누르면 같은 모델 메뉴가 줄 옆에 열려요.
-export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, rows = false, modelOnly = false, context = null, middle = null, onNotice, onToast, onSaving }) {
+// 입력칸 도구 줄(채널·작업 공간·에이전트 탭이 같은 모양, 2026-12-15 소유자 결정): 왼쪽 [첨부 · (그 화면의 도구) · 승인 방식] … middle … 오른쪽 [플랫폼 칩 하나 · (컨텍스트 링) · 보내기].
+// 플랫폼 칩은 "아이콘 · 플랫폼 이름(굵게) · 모델 · 추론 강도 ▾"이고, 누르면 두 칸짜리 칸(AiOptionsPanel.jsx)이 열려요: 왼쪽 플랫폼 목록, 오른쪽 그 플랫폼의 모델·추론 강도·설정.
+// 사용 한도와 다시 확인은 링의 메뉴로, 경고 구간 안내는 onNotice 로 넘겨 입력칸 위에 한 줄로 보입니다.
+// modelOnly: 승인 방식 칩이 없어요(채널 봇: 봇은 늘 안전 실행이라 승인 방식을 고르지 않음).
+// limitsLine: 입력칸 밖(흐름 시작 창)에서 칩 옆에 사용 한도 막대와 경고 안내를 함께 보여요.
+// platform: 왼쪽 칸 { key, head, label, items(check) → 줄들, onPick, footer, off, offText, locked }. 없으면 지금 플랫폼 하나만(고정) 보여요.
+// reload: 이 값이 바뀌면(대화 칸 당기기·⌘R) 받아 둔 값을 건너뛰고 모델·사용량을 다시 읽어요(U-041).
+export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelOnly = false, platform = null, context = null, middle = null, limitsLine = false, reload = 0, onNotice, onToast, onSaving }) {
   const { t } = useT();
   // ACP 에이전트(Kiro·Gemini 등): 모델·에이전트 설정(모드·생각 수준 등)은 에이전트가 세션을 열 때 알려 준 목록에서 고르고(info.state: live 열린 세션 · saved 마지막에 받은 목록 · none 아직 없음),
   // 승인 방식은 ohabout 정책(ACP_MODES)입니다. 모드 종류(category 'mode') 설정은 칩을 따로 두고, 그 밖의 설정은 모델 메뉴 아래에 둡니다.
@@ -449,7 +448,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const [info, setInfo] = useState(null);
   const [menu, setMenu] = useState(null);
   const [modeMenu, setModeMenu] = useState(null); // 승인 방식 메뉴를 연 단추
-  const [cfgMenu, setCfgMenu] = useState(null); // ACP 모드 설정 메뉴 { id, anchor }
+  const [check, setCheck] = useState(null); // 왼쪽 칸 플랫폼 줄의 상태(window.room.checkAi)
   const [preparing, setPreparing] = useState(false); // ACP "목록 받기" 중
   const [acpLimits, setAcpLimits] = useState(null); // ACP 에이전트의 사용 한도 { ai, limits, source }: ai:info 와 따로 읽어요(느린 CLI 가 모델 고르기를 막지 않게)
   const [loading, setLoading] = useState(false);
@@ -483,6 +482,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const dirty = useRef(false); // 저장하지 않은/저장 중인 바뀐 값이 있으면 다시 읽은 값으로 덮지 않습니다.
   const limitsReq = useRef(0); // ACP 한도 요청 번호: 가장 마지막 요청의 응답만 반영합니다(느린 옛 응답이 새 값을 덮지 않게).
   const load = (force) => {
+    if (!ai) return Promise.resolve(); // 채널 봇을 쓰지 않음: 읽을 값이 없어요
     setLoading(true);
     let limitsDone = Promise.resolve();
     if (acp) {
@@ -511,19 +511,12 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     if (!was.first && busy) return; // 일을 시작할 때는 다시 읽지 않습니다.
     load(!was.first && (was.ai !== ai || was.busy));
   }, [ai, busy]);
+  useEffect(() => { if (reload) load(true); }, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
   const allModels = info?.models || [];
-  // ACP 는 에이전트가 준 차례 그대로(에이전트가 정한 우선순위), Claude·Codex 는 계열끼리 모으고 새 버전이 위
-  const models = useMemo(() => (acp ? allModels : sortModels(allModels.filter((m) => m.id !== 'default'))), [allModels, acp]);
   // 모델에 맞지 않는 값을 지울 때 쓰는 목록: ACP 는 열린 세션의 목록일 때만(마지막에 받은 목록은 지난 것이라 고른 값을 지우지 않음)
   const fitModels = acp && info?.state !== 'live' ? [] : allModels;
   const opts = info?.options || Object.fromEntries(((Object.hasOwn(AI_KEYS, ai) && AI_KEYS[ai]) || []).map((k) => [k, k === 'model' ? info?.model || '' : k === 'config' ? {} : '']));
-  const extra = acp ? info?.settings || [] : [];
-  const modeSettings = extra.filter((s) => s.category === 'mode');
-  const otherSettings = extra.filter((s) => s.category !== 'mode');
   const agentName = acp ? platformName(ai) : aiLabelOf(ai);
-  // ACP 설정 하나의 보이는 값: 고른 값, 없으면 열린 세션의 지금 값(모르면 '')
-  const cfgValue = (s) => opts.config?.[s.id] || (info?.state === 'live' ? s.current || '' : '');
-  const cfgName = (s, v) => s.options.find((o) => o.value === v)?.name || v;
   const setConfig = (id, value) => {
     const next = { ...(optsRef.current.config || {}) };
     if (value) next[id] = value; else delete next[id];
@@ -537,8 +530,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   };
   // 메인이 연결·앱을 켤 때 목록을 미리 받습니다. 받는 중·받음·못 받음 알림이 오면 다시 읽습니다.
   useEffect(() => (acp ? window.room.onAiAcpCatalog?.((m) => { if (m?.ai === ai) load(false); }) : undefined), [ai, acp]); // eslint-disable-line react-hooks/exhaustive-deps
-  const choices = optionChoices(ai, allModels, opts.model);
-  const current = modelDefaultEffort(allModels, opts.model);
+  const choices = ai ? optionChoices(ai, allModels, opts.model) : {};
   const optsRef = useRef(opts);
   optsRef.current = opts;
   // 화면은 바로 바꾸고, 저장은 뒤에서 합니다(막대를 끄는 동안은 150ms 마다 한 번만). 나중에 바꾼 값이 먼저 보낸 저장의 응답에 덮이지 않게 마지막 요청의 응답만 씁니다.
@@ -575,19 +567,25 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       }
     }, delay);
   }
-  const when = (iso) => (iso ? t('ai.chat.refills', { when: whenText(iso) }) : '');
-  const summary = info ? optionsSummary(ai, opts, allModels) : t('ai.chat.modelCheckingShort');
   // 승인 방식: Claude 는 고른 것, 없으면 내 Claude 설정(defaultMode), 없으면 매번 묻기. Codex 는 고른 것, 없으면 내 Codex 설정 따르기.
   const modeKey = ai === 'claude' ? 'permission' : 'approval';
-  // Codex 계획 모드(#9)는 이 Codex 가 알려 줄 때만(info.planMode, 실험 API) 메뉴·⇧Tab 에 넣습니다.
+  // Codex 계획 모드(#9)는 이 Codex 가 알려 줄 때만(info.planMode, 실험 API) ⇧Tab 에 넣고, 켜고 끄기는 플랫폼 칸의 스위치에서 해요(승인 방식 목록에는 없음).
   const modes = acp ? ACP_MODES : ai === 'claude' ? CLAUDE_MODES : CODEX_MODES.filter((m) => !m.collab || info?.planMode);
+  const menuModes = modes.filter((m) => !m.collab);
   const modeNow = acp ? opts.approval || '' : ai === 'claude' ? claudeMode(opts, info?.userMode) : codexModeNow(opts);
-  const modeName = modeLabel(ai, opts, info?.userMode);
+  const menuModeNow = ai === 'codex' ? opts.approval || '' : modeNow;
+  const modeName = modeLabel(ai, ai === 'codex' ? { ...opts, collab: '' } : opts, info?.userMode);
   // Codex 전체 접근은 저장할 때 메인 프로세스가 확인 창을 띄웁니다(ai:setOptions). 거절하면 저장하지 않고 원래 값으로 돌아갑니다.
+  // ⇧Tab 으로 돌리는 차례(계획 모드 포함)는 예전 그대로고, 목록에서 고르면 Codex 는 승인 방식만 바꿔요(계획 모드 스위치는 그대로).
   const pickMode = (value) => {
     setModeMenu(null);
     if (ai === 'codex') change(codexModePatch(value));
     else change(modeKey, value);
+  };
+  const pickMenuMode = (value) => {
+    if (ai !== 'codex') return pickMode(value);
+    setModeMenu(null);
+    change('approval', value);
   };
   // 사용 한도: Claude·Codex 는 ai:info 가 함께 주고, ACP 에이전트는 ai:limits 로 따로 받아요. null 이면 아직 읽는 중.
   // Claude·Codex 는 한도를 알려 주는 플랫폼이라 비어 있으면 "한도를 읽지 못했어요"(API 키 로그인·시간 초과), 읽을 곳이 없는 ACP 는 "볼 수 없어요".
@@ -595,124 +593,88 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const limits = limitsNow?.limits || [];
   const emptyKey = limitsNow ? limitStateKey(limitsNow, true) : '';
   const emptyShort = limitsNow ? limitStateKey(limitsNow) : '';
+  const when = (iso) => (iso ? t('ai.chat.refills', { when: whenText(iso) }) : '');
   const notice = usageNotice(limits, warnAt); // 경고 구간(설정 › AI › 사용량 경고, 기본 80%)에 들면 짧은 안내 한 줄
-  useEffect(() => { if (inline) onNotice?.(notice || ''); }, [inline, notice]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (inline) onNotice?.(''); }, [inline]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pickers = (
+  useEffect(() => { onNotice?.(notice || ''); }, [notice]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { onNotice?.(''); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // 플랫폼 칩: 아이콘 · 이름(굵게) · 모델 · 추론 강도(고른 때만) · (시작한 작업이면 자물쇠) ▾
+  const off = !!platform?.off;
+  const chipName = platform?.label || agentName;
+  const effortNow = ai && info ? effortOf(ai, info, opts) : null;
+  const effortName = effortNow?.value ? effortNow.steps.find((s) => s.value === effortNow.value)?.label || effortNow.value : '';
+  const chipModel = off ? '' : info ? [optionsParts(ai, opts, allModels).model, effortName].filter(Boolean).join(' · ') : t('ai.chat.modelCheckingShort');
+  const chipTip = off ? chipName : info ? `${chipName} · ${optionsSummary(ai, opts, allModels)}` : chipName;
+  // 왼쪽 칸의 플랫폼 줄 상태는 칸을 열 때 읽어요(설치·로그인 바뀐 것을 보이게).
+  const [checking, setChecking] = useState(false);
+  const runCheck = (refresh) => {
+    setChecking(true);
+    return Promise.resolve(window.room.checkAi?.(refresh)).then(setCheck, () => setCheck({})).finally(() => setChecking(false));
+  };
+  const openPanel = (el) => { setModeMenu(null); setMenu(el); if (platform?.items) runCheck(false); };
+  // 플랫폼을 바꿔 이 칩이 새로 그려졌으면(작업 공간·새 작업 탭) 칸을 이어서 열어요.
+  useLayoutEffect(() => { if (platform?.key && takePanelOpen(platform.key) && modelBtn.current) openPanel(modelBtn.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // 다른 곳이 칸을 펼치라고 보낸 번호표(openNow: [새 작업]이 '전체'에서 연 새 작업, 채널에서 봇부터 고르게 할 때). 한 번 쓰면 onOpened 로 알려요.
+  useEffect(() => { if (platform?.openNow && modelBtn.current) { openPanel(modelBtn.current); platform.onOpened?.(); } }, [platform?.openNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  // closeNow: 고른 뒤 원래 하려던 동작으로 넘어갈 때 다른 곳이 칸을 닫음(사람이 닫은 것이 아니라 onPanelClose 는 부르지 않아요).
+  useEffect(() => { if (platform?.closeNow) { setMenu(null); platform.onClosed?.(); } }, [platform?.closeNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 사람이 칸을 닫았거나(바깥 누르기·Esc) 칸이 열린 채 칩이 사라지면(대화를 옮김) 알려요. 플랫폼을 골라 칩이 새로 그려지는 동안은 아니에요.
+  const panelShown = useRef(false);
+  panelShown.current = !!menu;
+  const platformRef = useRef(platform);
+  platformRef.current = platform;
+  useEffect(() => () => { const p = platformRef.current; if (panelShown.current && !reopenPending(p?.key)) p?.onPanelClose?.(); }, []);
+  const closePanel = () => { setMenu(null); platform?.onPanelClose?.(); };
+  const platformsPane = {
+    head: platform?.head || t('ai.chat.platformHead'),
+    items: platform?.items ? platform.items(check) : [{ id: ai, label: agentName, on: true }],
+    // 고른 뒤 칩이 새로 그려지면 칸을 이어서 열어요(onPick 이 false 를 돌려주면 칸을 이어 열지 않음: 고르지 않았거나 다른 화면으로 감).
+    onPick: (id) => { if (platform?.onPick?.(id) !== false && platform?.key) keepPanelOpen(platform.key); },
+    footer: typeof platform?.footer === 'function' ? platform.footer({ close: () => setMenu(null), check, recheck: () => runCheck(true) }) : platform?.footer || (platform?.locked ? <p className="hint ai-opt-note">{t('ai.chat.platformLocked')}</p> : null),
+    // ↻: 설치·로그인을 바꾼 뒤 플랫폼 줄 상태를 다시 읽어요(연결한 플랫폼 목록이 있는 칸만).
+    recheck: platform?.items ? () => runCheck(true) : null,
+    checking,
+    off,
+    offText: platform?.offText || '',
+  };
+  return (
     <>
-      {/* 말풍선 끝에 단축키(Claude Code 와 같은 키): 모델 ⌥P, 승인 방식 ⇧Tab */}
-      <Tip text={summary} kbd={AI_SHORTCUT.model} className="picker-tip">{(id) => (
-        <button className="picker" ref={modelBtn} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)} disabled={!info} aria-describedby={id}>
-          <span className="picker-text">{summary}</span><Icon.Down size={12} />
-        </button>
-      )}</Tip>
-      {!modelOnly && <Tip text={info ? t('ai.chat.modeTip', { name: modeName }) : t('ai.chat.modeChecking')} kbd={AI_SHORTCUT.mode} className="picker-tip mode-tip">{(id) => (
-        <button ref={modeBtn} className={`picker mode-picker${(ai === 'codex' && opts.approval === 'full-access') || (ai === 'claude' && opts.permission === 'bypassPermissions') || (acp && opts.approval === 'bypassPermissions') ? ' danger' : ''}`} onClick={(e) => setModeMenu(e.currentTarget)} disabled={!info} aria-haspopup="menu" aria-expanded={!!modeMenu} aria-describedby={id}>
+      {!modelOnly && !off && <Tip text={info ? t('ai.chat.modeTip', { name: modeName }) : t('ai.chat.modeChecking')} kbd={AI_SHORTCUT.mode} className="picker-tip mode-tip">{(id) => (
+        <button ref={modeBtn} className={`picker mode-picker${(ai === 'codex' && opts.approval === 'full-access') || (ai === 'claude' && opts.permission === 'bypassPermissions') || (acp && opts.approval === 'bypassPermissions') ? ' danger' : ''}`} onClick={(e) => { setMenu(null); setModeMenu(e.currentTarget); }} disabled={!info} aria-haspopup="menu" aria-expanded={!!modeMenu} aria-describedby={id}>
           <Icon.Shield size={13} /><span className="picker-text">{info ? modeName : t('ai.chat.mode')}</span><Icon.Down size={12} />
         </button>
       )}</Tip>}
-      {/* ACP 의 모드 종류 설정(Kiro 의 vibe·spec, Gemini 의 default·autoEdit 등): 에이전트가 준 이름 그대로 칩 하나씩 */}
-      {!modelOnly && modeSettings.map((s) => {
-        const v = cfgValue(s);
-        const text = v ? cfgName(s, v) : t('ai.chat.default');
-        return (
-          <Tip key={s.id} text={t('ai.chat.cfgLabel', { name: s.name, value: v ? cfgName(s, v) : followLabel(agentName) })} className="picker-tip cfg-tip">{(id) => (
-            <button type="button" className="picker cfg-picker" aria-label={t('ai.chat.cfgLabel', { name: s.name, value: text })} aria-haspopup="menu" aria-expanded={cfgMenu?.id === s.id} aria-describedby={id} disabled={!info} onClick={(e) => setCfgMenu({ id: s.id, anchor: e.currentTarget })}>
-              <Icon.Layers size={13} /><span className="picker-text">{text}</span><Icon.Down size={12} />
-            </button>
-          )}</Tip>
-        );
-      })}
-    </>
-  );
-  // ACP 모델 메뉴의 아래쪽: 모델 밖의 설정(생각 수준 등)과 목록 상태 안내
-  const acpMore = acp && (
-    <>
-      {otherSettings.map((s) => (
-        <div key={s.id} className="ai-opt-row">
-          <div className="menu-label" title={s.description || undefined}>{s.name}</div>
-          {s.options.length <= 4
-            ? <MiniSeg label={s.name} value={opts.config?.[s.id] || ''} onChange={(v) => setConfig(s.id, v)} options={[{ value: '', label: followLabel(agentName) }, ...s.options.map((o) => ({ value: o.value, label: o.name }))]} />
-            : (
-              <div className="menu-scroll ai-opt-list">
-                <MenuItem checked={!opts.config?.[s.id]} onClick={() => setConfig(s.id, '')}>{followLabel(agentName)}</MenuItem>
-                {s.options.map((o) => <MenuItem key={o.value} checked={opts.config?.[s.id] === o.value} title={o.description || undefined} onClick={() => setConfig(s.id, o.value)}>{o.name}</MenuItem>)}
-              </div>
-            )}
+      {middle}
+      {/* 말풍선 끝에 단축키(Claude Code 와 같은 키): 플랫폼 칩 ⌥P, 승인 방식 ⇧Tab */}
+      <Tip text={chipTip} kbd={AI_SHORTCUT.model} className="picker-tip ai-chip-tip">{(id) => (
+        <button type="button" className="picker ai-chip" ref={modelBtn} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openPanel(e.currentTarget)} aria-describedby={id}>
+          <AgentIcon icon={agentIconOf(off ? 'none' : ai)} label={chipName} size={14} />
+          <b className="ai-chip-name">{chipName}</b>
+          {chipModel && <span className="picker-text ai-chip-model">{chipModel}</span>}
+          {platform?.locked && <Icon.Lock size={11} className="ai-chip-lock" />}
+          <Icon.Down size={12} />
+        </button>
+      )}</Tip>
+      {context && <ContextRing ctx={context} ai={ai} name={agentName} limits={limits} empty={emptyKey} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
+      {limitsLine && (
+        <div className="ai-limits">
+          {emptyShort && <span className="limit none">{t(emptyShort)}</span>}
+          {limits.map((l, i) => (
+            <span key={`${l.label}:${i}`} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={t('ai.chat.limitUsed', { label: limitName(l), used: l.used, refill: when(l.resetsAt) })}>
+              <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{limitName(l)} {l.used}%
+            </span>
+          ))}
         </div>
-      ))}
-      {info?.state === 'none' ? (
-        <div className="ai-acp-note">
-          {info.probe?.state === 'loading' || preparing
-            ? <p className="hint" role="status"><span className="ai-shimmer">{t('ai.chat.acpLoading', { name: agentName })}</span></p>
-            : <p className="hint">{info.probe?.state === 'failed' ? t('ai.chat.acpFailed', { name: agentName, error: info.probe.error || '' }) : t('ai.chat.acpNone', { name: agentName })} {t('ai.chat.acpMeanwhile', { name: agentName })}</p>}
-          {info.probe?.state !== 'loading' && <BusyButton className="btn sm" busy={preparing} busyText={t('ai.chat.receiving')} onClick={prepare}>{info.probe?.state === 'failed' ? t('ai.chat.receiveAgain') : t('ai.chat.receiveNow')}</BusyButton>}
-        </div>
-      ) : !allModels.length && !extra.length ? (
-        <p className="hint ai-acp-note">{t('ai.chat.acpNoChoices', { name: agentName })}</p>
-      ) : info?.state === 'saved' ? (
-        <p className="hint ai-acp-note">{t('ai.chat.acpSaved', { name: agentName })}</p>
-      ) : null}
-    </>
-  );
-  const cfgOpen = cfgMenu && modeSettings.find((s) => s.id === cfgMenu.id);
-  const menus = (
-    <>
-      {menu && (
-        // 줄 모양(rows)은 메뉴 안의 줄이라 위로 열면 그 메뉴를 덮어요: 줄 오른쪽 옆에(자리가 없으면 왼쪽 옆, 그래도 없으면 아래·위로) 열어요.
-        <Menu anchor={menu} {...(rows ? { side: 'right', beside: true } : { up: true })} onClose={() => setMenu(null)} width={280} reflow={`${opts.model}|${Object.keys(choices).join()}`}>
-          <div className="mode-head"><span className="menu-label">{t('ai.chat.model')}</span></div>
-          <div className="menu-scroll ai-opt-models">
-            <MenuItem checked={!opts.model} onClick={() => { change('model', ''); setMenu(null); }}>{followLabel(agentName)}<span className="mi-sub">{t('ai.chat.defaultModel')}</span></MenuItem>
-            {models.map((m) => <MenuItem key={m.id} checked={opts.model === m.id} title={acp && m.description ? m.description : undefined} onClick={() => { change('model', m.id); setMenu(null); }}>{m.name}</MenuItem>)}
-          </div>
-          {acpMore}
-          {Object.entries(choices).map(([key, list]) => {
-            const steps = list.filter((c) => c.value !== '');
-            if (key === 'effort') return <EffortBar key={key} steps={steps} value={opts.effort} modelDefault={current} onChange={(v, drag) => change('effort', v, drag ? 150 : 0)} />;
-            // 고를 것이 하나뿐(기본값 아니면 그것)인 항목은 토글 한 줄
-            if (steps.length === 1) {
-              const on = opts[key] === steps[0].value;
-              const label = steps[0].label;
-              return (
-                <div key={key} className="ai-opt-row ai-opt-line">
-                  <span className="menu-label">{label}</span>
-                  <Toggle checked={on} onChange={(v) => change(key, v ? steps[0].value : '')} label={label} />
-                </div>
-              );
-            }
-            return (
-              <div key={key} className="ai-opt-row">
-                <div className="menu-label">{OPTION_LABEL[key]}</div>
-                <MiniSeg label={OPTION_LABEL[key]} value={opts[key]} onChange={(v) => change(key, v)} options={list.map((c) => ({ value: c.value, label: c.label }))} />
-              </div>
-            );
-          })}
-        </Menu>
       )}
-      {cfgOpen && (
-        <Menu anchor={cfgMenu.anchor} up onClose={() => setCfgMenu(null)} width={300}>
-          <div className="mode-head"><span className="menu-label">{cfgOpen.name}</span></div>
-          <div className="ai-mode-menu menu-scroll">
-            <MenuItem checked={!opts.config?.[cfgOpen.id]} onClick={() => { setCfgMenu(null); setConfig(cfgOpen.id, ''); }}>
-              <span className="mode-name">{followLabel(agentName)}</span>{info?.state === 'live' && cfgOpen.current ? <span className="mode-desc">{t('ai.chat.cfgNow', { value: cfgName(cfgOpen, cfgOpen.current) })}</span> : null}
-            </MenuItem>
-            {cfgOpen.options.map((o) => (
-              <MenuItem key={o.value} checked={opts.config?.[cfgOpen.id] === o.value} danger={o.risky} hint={o.risky ? t('ai.chat.risky') : undefined} onClick={() => { setCfgMenu(null); setConfig(cfgOpen.id, o.value); }}>
-                <span className="mode-name">{o.name}</span>{o.description && <span className="mode-desc">{o.description}</span>}
-              </MenuItem>
-            ))}
-          </div>
-        </Menu>
-      )}
+      {limitsLine && notice && <p className="limit-notice" role="status">{notice}</p>}
+      {menu && <AiOptionsPanel anchor={menu} ai={ai} info={info} opts={opts} change={change} setConfig={setConfig} agentName={agentName} preparing={preparing} onPrepare={prepare} withModes={!modelOnly} platforms={platformsPane} onClose={closePanel} />}
       {modeMenu && (
         <Menu anchor={modeMenu} up onClose={() => setModeMenu(null)} width={300}>
           <div className="mode-head"><span className="menu-label">{t('ai.chat.mode')}</span></div>
           <div className="ai-mode-menu">
-            {modes.map((m) => (
-              <MenuItem key={m.value || 'own'} checked={modeNow === m.value} danger={m.danger}
+            {menuModes.map((m) => (
+              <MenuItem key={m.value || 'own'} checked={menuModeNow === m.value} danger={m.danger}
                 hint={m.danger ? t('ai.chat.risky') : ai === 'claude' && !opts.permission && info?.userMode === m.value ? t('ai.chat.mySetting') : undefined}
-                onClick={() => pickMode(m.value)}>
+                onClick={() => pickMenuMode(m.value)}>
                 <span className="mode-name">{m.label}</span><span className="mode-desc">{m.desc}</span>
               </MenuItem>
             ))}
@@ -722,51 +684,6 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
         </Menu>
       )}
     </>
-  );
-  // 내 봇 선택 창의 줄 모양: 메뉴의 다른 줄(MenuItem)과 같은 높이·아이콘 자리. 이름은 왼쪽, 지금 값은 오른쪽에 다 보여요.
-  if (rows) {
-    const parts = info ? optionsParts(ai, opts, allModels) : null;
-    const effortSteps = (choices.effort || []).filter((c) => c.value !== '');
-    const modelValue = parts ? [parts.model, ...parts.extras].join(' · ') : t('ai.chat.modelCheckingShort');
-    const effortValue = effortNowText(effortSteps, opts.effort, current, t('ai.chat.default'));
-    const row = (key, icon, label, value) => (
-      <button key={key} type="button" role="menuitem" className="menu-item ai-meter-row" ref={key === 'model' ? modelBtn : undefined} aria-haspopup="menu" disabled={!info}
-        aria-label={`${label}: ${value}`} onClick={(e) => setMenu(e.currentTarget)}>
-        <span className="mi-icon">{icon}</span><span className="mi-label">{label}</span><span className="mi-hint ai-meter-value">{value}</span><Icon.Right size={12} className="ai-meter-more" />
-      </button>
-    );
-    return (
-      <div className="ai-meter-rows">
-        {row('model', <Icon.Layers size={15} />, t('ai.chat.model'), modelValue)}
-        {info && effortSteps.length > 0 && row('effort', <Icon.Bulb size={15} />, OPTION_LABEL.effort, effortValue)}
-        {menus}
-      </div>
-    );
-  }
-  // 입력칸 도구 줄(Orca와 같은 차례): [첨부] · 모델 · 승인 방식 … (안내) … 컨텍스트 링 · [보내기]. 칩은 줄이 모자라면 줄바꿈 대신 말줄임합니다.
-  if (inline) return (
-    <>
-      <div className="ai-meter inline">{pickers}</div>
-      {middle}
-      {context && <ContextRing ctx={context} limits={limits} empty={emptyKey} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
-      {menus}
-    </>
-  );
-  return (
-    <div className="ai-meter">
-      {pickers}
-      <div className="ai-limits">
-        {emptyShort && <span className="limit none">{t(emptyShort)}</span>}
-        {limits.map((l, i) => (
-          <span key={`${l.label}:${i}`} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={t('ai.chat.limitUsed', { label: limitName(l), used: l.used, refill: when(l.resetsAt) })}>
-            <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{limitName(l)} {l.used}%
-          </span>
-        ))}
-      </div>
-      <IconButton label={t('ai.chat.usageRefresh')} busy={loading} busyLabel={t('ai.chat.rereading')} onClick={() => load(true)}><Icon.Refresh size={14} /></IconButton>
-      {notice && <p className="limit-notice" role="status">{notice}</p>}
-      {menus}
-    </div>
   );
 }
 
@@ -897,37 +814,6 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
   );
 }
 
-// 추론 강도: 단계 눈금이 있는 막대. 기본값이면 흐리게 보이고 손잡이는 모델 기본 단계에 둡니다.
-// 그 단계를 모르면(Claude) 손잡이를 그리지 않습니다. 맨 앞에 놓이면 "낮음"을 고른 것처럼 보이기 때문입니다.
-export function EffortBar({ steps, value, modelDefault, onChange }) {
-  const { t } = useT();
-  const isDefault = !value;
-  const idx = effortIndex(steps, value, modelDefault);
-  const unknown = effortUnknown(steps, value, modelDefault);
-  return (
-    <div className="ai-opt-row">
-      <div className="effort-head">
-        <span className="menu-label">{OPTION_LABEL.effort}</span>
-        <span className="effort-now">{effortNowText(steps, value, modelDefault, t('ai.chat.default'))}</span>
-        <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>{t('ai.chat.toDefault')}</button>
-      </div>
-      <div className={`effort-slider${isDefault ? ' is-default' : ''}${unknown ? ' no-thumb' : ''}`} style={{ '--fill': !unknown && steps.length > 1 ? idx / (steps.length - 1) : 0 }}>
-        <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label={OPTION_LABEL.effort} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(e) => onChange(effortAt(steps, e.target.value), true)}
-          // 기본값일 때 손잡이가 놓인 자리(보이지 않는 맨 앞 포함)를 누르면 값이 바뀌지 않아 change 가 오지 않습니다. 누른 단계를 그대로 고릅니다.
-          onPointerUp={(e) => isDefault && onChange(effortAt(steps, e.currentTarget.value))} />
-        <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>
-        <div className="effort-ends"><span>{steps[0]?.label}</span><span>{steps[steps.length - 1]?.label}</span></div>
-      </div>
-    </div>
-  );
-}
-
-// Codex 는 모델마다 기본 추론 강도를 알려 줍니다(Claude 는 알려 주지 않음).
-export function modelDefaultEffort(models, id) {
-  const m = id ? models.find((x) => x.id === id) : models.find((x) => x.isDefault);
-  return m?.defaultEffort || '';
-}
-
 // 지난 기록 목록: 답 글이 쓰이는 동안(진행 묶음이 올 때마다)에는 이 목록을 통째로 건너뜁니다.
 // view: 끝난 차례를 보이는 방식(lib/aiView.js). 기록 줄에만 줍니다(지금 쓰는 중인 답은 보기 방식과 상관없이 같은 모양).
 const NO_KEEP = new Set();
@@ -1010,7 +896,7 @@ function QueuedRequest({ q, why, onAction }) {
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
-  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onToast }) {
+  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
   const { t, locale } = useT();
   const view = useAiView(); // 끝난 차례를 보이는 방식(이 Mac 하나에 한 값, ⌃O)
   // 변경 사항 창: 바뀐 파일 카드의 [검토]가 그 차례의 파일로 엽니다. 채널 작업 공간은 이 대화 위를 넓게 덮는 시트로(옆에 둘 자리가 없음),
@@ -1162,10 +1048,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 보일 말이 하나도 없음: 기록을 다 받았으면 빈 화면 안내(empty), 아직이면 300ms 뒤부터 글 모양 뼈대(빨리 오면 아무것도 안 보여요).
   const blank = entries.length === 0 && !streaming && !queued.length;
   useEffect(() => { onBlank?.(blank); }, [blank]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 새 작업 시작 화면(start)에서는 모델·승인 방식 칩을 입력칸 밖 칩 줄(start 안의 [data-start-opts])로 옮겨 그립니다(시안 ag.new). 같은 부품을 그 자리에 포털로 그려요.
-  const startRef = useRef(null);
-  const [optsEl, setOptsEl] = useState(null);
-  useLayoutEffect(() => { const el = blank && start ? startRef.current?.querySelector('[data-start-opts]') || null : null; setOptsEl((cur) => (cur === el ? cur : el)); });
+  // 새 작업 시작 화면: 작업 폴더 칩(startTop)만 입력칸 위 밖에 두고, 플랫폼·모델·승인 방식은 입력칸 안의 칩으로 골라요(2026-12-15 소유자 결정).
   const skelShown = useShownWhile(blank && !loaded, { min: 0 });
   useEffect(() => {
     if (!working || nextRequest || enqueuePending.current?.scopeKey !== scopeKey) enqueuePending.current = null;
@@ -1196,6 +1079,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const stick = useRef(true);
   const restoring = useRef(null);
   const follow = useScrollFollow(list, [scopeKey]);
+  // 대화 칸 당기기·⌘R(onRefresh 를 준 곳만, 지금은 에이전트 작업): 부른 쪽이 상태·기록을 다시 읽고, 여기서는 모델·사용량을 다시 읽어요(AiMeter reload).
+  // 실패하면 앱 맨 위 안내 띠(↻)로 알리고, 보이는 기록은 그대로예요.
+  const [meterReload, setMeterReload] = useState(0);
+  const pull = usePullRefresh(async () => { await onRefresh?.(); setMeterReload((n) => n + 1); }, { scrollRef: list, edge: 'bottom', disabled: !onRefresh });
   useLayoutEffect(() => {
     const mem = scrollMemo.get(scopeKey);
     stick.current = !mem || mem.stick;
@@ -1834,6 +1721,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               );
             })()}
             {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
+            {/* 대화 칸 새로고침(U-041): 맨 위는 '이전 기록 더 읽기'라 최신 끝(아래)에서 더 내려 당겨요(⌘R 도 같음). 표시는 목록 맨 끝. */}
+            {onRefresh && <PullRefresh pull={pull} />}
           </div>
           </AgentFiles>
           </ReviewOpen.Provider>
@@ -1848,6 +1737,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             rejectLabel={t('common.cancel')} approveLabel={rewindAsk.conflict ? t('ai.chat.rewindOnly') : t('ai.chat.rewindHereConfirm')} onApprove={(checked) => doRewind(checked)} onReject={() => setRewindAsk(null)} />
         )}
       </div>
+      {blank && startTop && <div className="ai-start-top">{startTop}</div>}
       <div className="ai-composer-wrap" onKeyDown={(e) => { if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyF') { e.preventDefault(); e.stopPropagation(); openFind(); } }}>
         {dock.length > 0 && <ApprovalDock list={dock} index={dockAt} onPick={(id) => setDockId(id)} onToast={onToast} dockRef={dockRef} />}
         {todo && <TodoStrip strip={todo} />}
@@ -1885,14 +1775,13 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                   </React.Fragment>
                 ))}
                 {aiItems === null && <div className="menu-label">{t('ai.chat.commandsChecking', { name: aiLabelOf(ai) })}</div>}
-                <div className="mention-foot">{t('ai.chat.commandsFoot')}</div>
               </div>
             )}
             {histSearch && (
               <div className="mention-list slash-list ai-history" role="dialog" aria-label={t('ai.chat.histSearch')}>
                 <div className="hist-search">
                   <Icon.Search size={14} />
-                  <input autoFocus value={histSearch.query} placeholder={t('ai.chat.histSearch')} aria-label={t('ai.chat.histSearch')}
+                  <input autoFocus value={histSearch.query} placeholder={t('ai.chat.histSearch')} aria-label={t('ai.chat.histSearch')} title={t('ai.chat.histNextTip')}
                     onChange={(e) => setHistSearch({ query: e.target.value, pick: 0 })}
                     onBlur={() => setTimeout(() => setHistSearch(null), 120)}
                     onKeyDown={(e) => {
@@ -1915,7 +1804,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                   ))}
                 </div>
                 {!found.length && <div className="menu-label">{t(histSearch.query ? 'ai.chat.histNoMatch' : 'ai.chat.histNone')}</div>}
-                <div className="mention-foot">{t('ai.chat.histFoot')}</div>
               </div>
             )}
             {mentionOpen && (
@@ -1931,7 +1819,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 ))}
                 {mentionItems === null && <div className="menu-label">{t('ai.chat.filesSearching')}</div>}
                 {mentionItems !== null && !mentionShown.length && <div className="menu-label">{t(mention.query ? 'ai.chat.filesNoMatch' : 'ai.chat.filesNone')}</div>}
-                <div className="mention-foot">{t('ai.chat.filesFoot')}</div>
               </div>
             )}
             {quotes.length > 0 && (
@@ -1994,24 +1881,21 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               }} />
             <div className="composer-row">
               {shellMode ? <span className="composer-note shell-note">{t('ai.chat.shellMode')}</span> : <AttachButton attach={attach} disabled={!ready} onDone={() => input.current?.focus()} />}
-              {/* ACP 대화도 같은 줄: 첨부 · 모델 · 승인 방식 · (에이전트 모드) … 컨텍스트 링 · 보내기 */}
-              {(() => {
-                const meter = <AiMeter key={`${scopeKey}:${ai}`} inline ai={ai} busy={working} warnAt={usageWarnAt} openReq={meterReq} scope={api.scope || null} context={ring} onNotice={setLimitNote} onSaving={setOptionsSaving}
-                  middle={attach.error ? <span className="composer-note warn grow">{attach.error}</span> : optionsSaving ? <span className="composer-note grow" role="status">{t('ai.chat.optionsSaving')}</span> : <span className="grow" />}
-                onToast={onToast} />;
-                return optsEl ? <>{createPortal(React.cloneElement(meter, { middle: null }), optsEl)}<span className="composer-hint grow"><kbd>↵</kbd> {t('ai.chat.hintSend')} · <kbd>⇧</kbd><kbd>↵</kbd> {t('ai.chat.hintNewline')}</span></> : meter;
-              })()}
+              {/* ACP 대화도 같은 줄: 첨부 · 승인 방식 … 플랫폼 칩 · 컨텍스트 링 · 보내기 */}
+              <AiMeter key={`${scopeKey}:${ai}`} ai={ai} busy={working} warnAt={usageWarnAt} openReq={meterReq} reload={meterReload} scope={api.scope || null} platform={platform} context={ring} onNotice={setLimitNote} onSaving={setOptionsSaving}
+                middle={attach.error ? <span className="composer-note warn grow">{attach.error}</span> : optionsSaving ? <span className="composer-note grow" role="status">{t('ai.chat.optionsSaving')}</span> : <span className="grow" />}
+                onToast={onToast} />
               {/* 일하는 중이고 입력칸이 비어 있으면 보내기 단추가 ■ 중지로 바뀌어요(Codex·Claude 앱, 폰 입력칸과 같은 단추·글). Esc 도 그대로 멈춰요. 글이 있으면 지금처럼 ↑ */}
               {stopNow ? (
                 <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop} className="send-tip">{(id) => <button type="button" className="send stop" aria-label={t('ai.chat.stop')} aria-describedby={id} disabled={stopping} onClick={stopWork}><span className="stop-square" aria-hidden="true" /></button>}</Tip>
               ) : (
-                <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
+                <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : t('composer.sendTip')} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
               )}
             </div>
           </div>
         </div>
         </>}
-        {blank && start && <div ref={startRef} className="ai-start-slot">{start}</div>}
+        {blank && start && <div className="ai-start-slot">{start}</div>}
       </div>
       {channel && reviewReq && api?.reviewList && <ReviewPane api={api} scopeKey={scopeKey} request={reviewReq} entries={entries} live={live} working={working} ready={ready} mode="sheet" escActive={focused} onClose={closeReview} onToast={onToast} />}
     </>

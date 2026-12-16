@@ -89,9 +89,9 @@ test('[모두 지우기]: 하나가 실패해도 나머지를 지우고 실패 �
     assert.deepEqual(ws.leftovers().map((x) => x.roomId), [4], '실패한 것만 남음');
     const t = discardAllText(r);
     assert.equal(t.error, true);
-    assert.equal(t.text, '남은 작업 폴더 2개를 지웠어요. 1개는 지우지 못했어요. ‘방 4’: 작업 공간을 준비하거나 닫는 중이에요.');
-    assert.deepEqual(discardAllText({ closed: 3, failed: [] }), { text: '남은 작업 폴더 3개를 지웠어요.', error: false });
-    assert.match(discardAllText({ closed: 0, failed: [{ name: 'a', why: '' }] }).text, /^1개는 지우지 못했어요\. ‘a’: 까닭을 알 수 없어요\.$/);
+    assert.equal(t.text, '남은 작업 폴더 2개를 삭제했어요. 1개는 삭제하지 못했어요. ‘방 4’: 작업 공간을 준비하거나 닫는 중이에요.');
+    assert.deepEqual(discardAllText({ closed: 3, failed: [] }), { text: '남은 작업 폴더 3개를 삭제했어요.', error: false });
+    assert.match(discardAllText({ closed: 0, failed: [{ name: 'a', why: '' }] }).text, /^1개는 삭제하지 못했어요\. ‘a’: 까닭을 알 수 없어요\.$/);
     assert.doesNotMatch(t.text, /\(을\)|\(를\)/);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });

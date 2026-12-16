@@ -53,6 +53,7 @@ test('앱: 대표 회사 관리자가 아직 정하지 않았으면 필수 화�
   assert.match(app, /target\.dm \? dmSpaceOf\(target, list\)/);
   const me = fs.readFileSync(new URL('../src/ui/Me.jsx', import.meta.url), 'utf8');
   assert.match(me, /room\.api\('PATCH', '\/api\/org\/settings', \{ companyOnly: on \}\)/);
-  assert.match(me, /room\.api\('PATCH', `\/api\/org\/users\/\$\{member\.id\}\/scope`, \{ companyOnly: on \}\)/);
+  // 계정마다 회사 전용으로 바꾸기는 사람 일이라 사용자 관리(OrgPeople)로 옮겼어요(D9)
+  assert.match(fs.readFileSync(new URL('../src/ui/OrgAdmin.jsx', import.meta.url), 'utf8'), /room\.api\('PATCH', `\/api\/org\/users\/\$\{member\.id\}\/scope`, \{ companyOnly: on \}\)/);
   assert.match(me, /<Switch checked=\{onlyOn\} disabled=\{!home && !onlyOn\}/);
 });

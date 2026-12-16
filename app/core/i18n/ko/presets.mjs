@@ -35,7 +35,7 @@ export default {
     nameLabel: '내 방식 이름',
     busy: '저장하는 중',
     withGuide: '이 채널의 봇 지침도 서식으로 담기',
-    guideWarn: '서버 관리자가 이 지침을 볼 수 있어요. 민감한 내용은 담지 말아 주세요.',
+    guideWarn: '앱 관리자가 이 지침을 볼 수 있어요. 민감한 내용은 담지 말아 주세요.',
   },
   rename: {
     title: '내 방식 이름 바꾸기',
@@ -66,7 +66,8 @@ export default {
     more: '더 있어요',
     rolesLabel: '담당 역할 · 0개에서 {max}개까지',
     removeRole: '눌러서 빼기',
-    customPh: '직접 입력 후 Enter',
+    customPh: '직접 입력',
+    customTip: 'Enter로 더해요',
     customLabel: '직접 입력한 담당 역할',
     change: '바꾸기',
     gripLabel: '{n}번째 단계, 끌거나 위·아래 화살표로 순서 바꾸기',

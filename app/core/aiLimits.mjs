@@ -94,3 +94,14 @@ export function worstLimit(data) {
   for (const p of data?.platforms || []) for (const l of p.limits) if (!best || l.used > best.l.used) best = { p, l };
   return best;
 }
+
+/**
+ * 위 막대 사용 한도 알약(Mac)에 보일 값: 연결한 모든 플랫폼의 한도(5시간·주간 …) 가운데 가장 많이 쓴 것.
+ * → { p, l, used, level } (level: ok · warn · full, limitLevel 과 같은 기준). 한도 값이 하나도 없으면 null(알약을 숨김).
+ * 쓴 양이 같으면 플랫폼 차례에서 앞선 것이에요(worstLimit 과 같음).
+ */
+export function usagePeak(data) {
+  const worst = worstLimit(data);
+  if (!worst) return null;
+  return { ...worst, used: worst.l.used, level: limitLevel(worst.l.used, data?.warnAt ?? WARN_DEFAULT) };
+}

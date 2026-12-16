@@ -51,13 +51,14 @@ test('다리: remote.review.list·diff 는 범위(key | roomId)와 요청 값을
   assert.deepEqual(Object.keys(remote.review), ['list', 'diff'], '읽기 둘뿐');
 });
 
-test('파일 목록(ko·en): 범위 칩 4개(44px 칸), 파일 줄의 +/−·새 파일·삭제됨·스테이징됨, 하위 저장소는 눌리지 않는 보기 전용, 보기만 안내', async () => {
+test('파일 목록(ko·en): 범위 고르개 하나(⌄, 옵션 4개), 파일 줄의 +/−·새 파일·삭제됨·스테이징됨, 하위 저장소는 눌리지 않는 보기 전용', async () => {
   await withUi(async ({ ui, draw }) => {
     const node = (sc) => h('div', null, h(ui.ScopeBar, { sc, onScope() {}, folders: [{ name: 'real-shop' }], folder: 0, onFolder() {}, bases: [], base: '', onBase() {} }), h(ui.ListView, { list: { res: LIST }, sc, onOpen() {}, onRetry() {} }));
     const k = draw('ko', node('uncommitted'));
-    for (const s of ['uncommitted', 'staged', 'turn', 'branch']) assert.ok(k.includes(`>${ko(`review.scope.${s}`)}</button>`), s);
-    assert.match(k, /role="group" aria-label="견줄 범위"/);
-    assert.match(k, /aria-pressed="true" class="chat-chip rv-chip on">커밋하지 않은 변경/);
+    for (const s of ['uncommitted', 'staged', 'turn', 'branch']) assert.ok(k.includes(`>${ko(`review.scope.${s}`)}</option>`), s);
+    assert.match(k, /<select aria-label="견줄 범위">/);
+    assert.match(k, /<option value="uncommitted" selected="">커밋하지 않은 변경/);
+    assert.doesNotMatch(k, /chat-chip|aria-pressed/, '칸 나눔 없음(B7)');
     assert.match(k, /<b>cart\.js<\/b><span class="rv-dir">src\/<\/span>/);
     assert.match(k, /rv-badge staged">스테이징됨/);
     assert.match(k, /rv-badge added">새 파일/);
@@ -66,13 +67,12 @@ test('파일 목록(ko·en): 범위 칩 4개(44px 칸), 파일 줄의 +/−·새
     assert.match(k, /<button type="button" class="rv-file" disabled="" title="vendor\/lib\/">[\s\S]*하위 저장소예요/, '하위 저장소는 비활성');
     assert.match(k, /파일 4개/);
     assert.match(k, /ai\/deploy-check/);
-    assert.match(k, new RegExp(ko('mobile.review.readOnlyPhone')));
+    assert.doesNotMatch(k, /폰에서는/, '보기만 설명 줄 없음(B7)');
     assert.doesNotMatch(k, /스테이지<|되돌리기/, '쓰는 단추 없음');
     const e = draw('en', node('uncommitted'));
-    assert.ok(e.includes(`>${en('review.scope.uncommitted')}</button>`));
+    assert.ok(e.includes(`>${en('review.scope.uncommitted')}</option>`));
     assert.match(e, /rv-badge added">New file/);
     assert.match(e, /4 files/);
-    assert.match(e, new RegExp(en('mobile.review.readOnlyPhone')));
     assert.doesNotMatch(e.replace(/새 메모\.md/g, ''), /[가-힣]/, '영어 화면에 한글 없음(파일 이름 제외)');
   });
 });
@@ -97,21 +97,24 @@ test('파일 목록 상태(ko·en): 저장소 아님·폴더 없음·빈 범위�
   });
 });
 
-test('오류(ko·en): Mac 꺼짐·폰 다리의 코드 글·옛 Mac(bad_op)은 업데이트 안내, 다시 시도 단추', async () => {
-  await withUi(async ({ ui, draw }) => {
+test('오류(ko·en): Mac 꺼짐·폰 다리의 코드 글·옛 Mac(bad_op)은 업데이트 안내, 화면은 중립 빈 화면 + 앱 맨 위 안내 띠(↻)', async () => {
+  await withUi(async ({ ui, draw, core }) => {
     const err = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
     const view = (e) => h(ui.ListView, { list: { error: e }, sc: 'uncommitted', onOpen() {}, onRetry() {} });
     const off = draw('ko', view(err('offline', ko('mobile.bridge.macOffline'))));
-    assert.match(off, /role="alert"[\s\S]*켜져 있는 내 Mac이 없어요/);
-    assert.match(off, /다시 시도/);
-    assert.match(draw('ko', view(err('bad_op', '이 Mac 이 모르는 요청이에요.'))), new RegExp(ko('mobile.review.macOld')));
-    assert.match(draw('en', view(err('bad_op', 'x'))), new RegExp(en('mobile.review.macOld')));
+    assert.match(off, /class="empty error-state"/);
+    assert.doesNotMatch(off, /role="alert"|다시 시도/, '붉은 글 + [다시 시도] 대신 띠(2026-12-15)');
+    // 띠에 올리는 한 줄(problemText): 폰 언어로
+    const line = (lang, e) => { core.setLocale(lang); try { return ui.problemText(e, core.t); } finally { core.setLocale('ko'); } };
+    assert.match(line('ko', err('offline', ko('mobile.bridge.macOffline'))), /켜져 있는 내 Mac이 없어요/);
+    assert.equal(line('ko', err('bad_op', '이 Mac 이 모르는 요청이에요.')), ko('mobile.review.macOld'));
+    assert.equal(line('en', err('bad_op', 'x')), en('mobile.review.macOld'));
     // Mac 이 번역 열쇠를 실어 보낸 오류(저장소 아님 등)는 폰 언어로
-    assert.match(draw('en', view(err('review_not_git', '한글 원문', { key: 'review.error.notGit' }))), new RegExp(en('review.error.notGit')));
+    assert.match(line('en', err('review_not_git', '한글 원문', { key: 'review.error.notGit' })), new RegExp(en('review.error.notGit')));
     // 홈 폴더 전체 세션·나간 방: Mac 이 번역 열쇠를 실어 보내 폰 언어로
-    assert.match(draw('en', view(err('review_protected', '한글 원문', { key: 'review.error.protected' }))), /reviewed on the phone/);
-    assert.match(draw('ko', view(err('review_gone', 'x', { key: 'review.error.gone' }))), /더 이상 쓸 수 없어요/);
-    assert.match(draw('ko', view(err('remote_off', 'Mac 설정에서 폰의 내 AI 사용을 껐어요.'))), /Mac 설정에서/);
+    assert.match(line('en', err('review_protected', '한글 원문', { key: 'review.error.protected' })), /reviewed on the phone/);
+    assert.match(line('ko', err('review_gone', 'x', { key: 'review.error.gone' })), /더 이상 쓸 수 없어요/);
+    assert.match(line('ko', err('remote_off', 'Mac 설정에서 폰의 내 AI 사용을 껐어요.')), /Mac 설정에서/);
   });
 });
 
@@ -123,15 +126,15 @@ test('파일 diff(ko·en): 옛·새 줄 번호, +/− 줄, 줄마다 누르는 �
     assert.match(plain, /<span class="rv-gut" aria-hidden="true">10<\/span><span class="rv-gut" aria-hidden="true">10<\/span>/, '같은 줄은 옛·새 번호');
     assert.match(plain, /rv-row del[\s\S]*aria-label="src\/cart\.js 11번째 줄 의견"[\s\S]*<span class="rv-mark" aria-hidden="true">−<\/span>/);
     assert.match(plain, /rv-row add[\s\S]*<span class="rv-mark" aria-hidden="true">\+<\/span><span class="rv-text">\s*\/\/ 수량을 곱해요/);
-    assert.match(plain, new RegExp(ko('mobile.review.tapHint')));
+    assert.doesNotMatch(plain, /rv-quiet|줄을 누르면/, '누르기 안내 줄 없음(B7)');
     assert.match(plain, /function total\(items\)/, '묶음 머리 글');
     const withNote = draw('ko', h(ui.FileDiff, { ...base, state: { res: DIFF }, comments: [{ id: 'c1', folder: 0, path: 'src/cart.js', line: 12, side: 'new', text: '수량이 0일 때도 확인해 주세요' }], draft: { path: 'src/cart.js', line: 13, side: 'new' } }));
     assert.match(withNote, /rv-note-text selectable">수량이 0일 때도 확인해 주세요/);
-    assert.match(withNote, /aria-label="의견 지우기"/);
+    assert.match(withNote, /aria-label="의견 삭제"/);
     assert.match(withNote, /<textarea[^>]*aria-label="src\/cart\.js 13번째 줄 의견"[^>]*placeholder="고칠 점을 입력해 주세요"/);
     assert.match(withNote, /disabled=""[^>]*>의견 달기</, '글이 없으면 [의견 달기] 꺼짐');
     const e = draw('en', h(ui.FileDiff, { ...base, state: { res: DIFF }, draft: { path: 'src/cart.js', line: 12, side: 'new' } }));
-    assert.match(e, /Tap a line to leave a comment\./);
+    assert.doesNotMatch(e, /Tap a line/);
     assert.match(e, /placeholder="Describe what to change"/);
     assert.match(e, /Comment on line 12 of src\/cart\.js|src\/cart\.js/);
   });
@@ -146,7 +149,7 @@ test('파일 diff 상태(ko·en): 너무 커요(폰 120KB)·바이너리·바뀐
     assert.match(draw('ko', view({ res: { path: 'a', status: 'modified', binary: true, parts: [] } })), /바이너리 파일이라/);
     assert.match(draw('ko', view({ res: { path: 'a', status: 'modified', parts: [] } })), /보여 줄 바뀐 줄이 없어요/);
     assert.match(draw('ko', view({ loading: true })), /role="status" aria-busy="true"/);
-    assert.match(draw('ko', view({ error: Object.assign(new Error('x'), { code: 'offline' }) })), /role="alert"/);
+    assert.match(draw('ko', view({ error: Object.assign(new Error('x'), { code: 'offline' }) })), /class="empty error-state"/, '오류: 중립 빈 화면(까닭은 안내 띠)');
     const two = { res: { ...DIFF, parts: [{ part: 'staged', hunks: DIFF.parts[0].hunks }, { part: 'unstaged', hunks: DIFF.parts[0].hunks }] } };
     const k = draw('ko', view(two));
     assert.match(k, /rv-part-label">스테이징됨/);
@@ -211,9 +214,9 @@ test('[검토] 줄: 시트를 열 수 있는 자리에서만 [검토], 누르는
     const rule = css.split('\n').find((l) => l.startsWith(`${sel} {`));
     assert.ok(rule && /(min-height|height): ?(var\(--tap\)|3\.25rem)/.test(rule), `${sel} 은 44px 이상`);
   }
-  // 범위 고르기는 Mac 의 분할 단추처럼 폰 거르기 막대(.chat-chips · 칸 36) + 위아래로 넓힌 누름 자리 44
-  assert.match(read('src/ui/Review.jsx'), /className="rv-seg chat-chips" role="group"/);
-  assert.match(css, /\.rv-chip::after \{ content: ''; position: absolute; inset: -4px 0; \}/);
+  // 범위 고르기는 고르개 하나(B7: 칸 나눔이 화면 밖으로 잘렸음)
+  assert.match(read('src/ui/Review.jsx'), /<select value=\{sc\} aria-label=\{t\('review\.scope\.label'\)\}/);
+  assert.doesNotMatch(css, /rv-seg|rv-chip/);
 });
 
 test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, 쓰는 길(스테이지·되돌리기)은 폰 소스 어디에도 없어요', () => {

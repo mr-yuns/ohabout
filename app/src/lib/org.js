@@ -20,6 +20,50 @@ export const isPublicDomain = (domain) => PUBLIC_EMAIL_DOMAINS.includes(String(d
 /** 회사가 있는 사람인지(서버가 알려 준 회사 정보 기준). 모르면(옛 서버·읽기 전) false. */
 export const hasOrg = (org) => !!org && !!org.domain && org.isPublic !== true;
 
+/** 사용자 줄의 회사: 공개 메일(gmail·naver 등)이 아닌 메일 도메인(없으면 ''). 서버가 domain 을 안 주면 메일 주소에서 읽어요.
+ *  서버가 더한 공개 도메인은 모를 수 있어 보여 주는 데만 써요. */
+export const companyOf = (u) => {
+  const domain = String(u?.domain || domainOf(u?.email)).toLowerCase();
+  return domain && !isPublicDomain(domain) ? domain : '';
+};
+
+/** 왼쪽 막대의 가입 신청 단추 수: 내가 승인할 수 있는 대기만(앱 관리자는 앱 대기, 회사 관리자는 회사 대기). 0이면 단추를 숨겨요. */
+export function approvalCount(user, pendingUsers = 0, orgPending = 0) {
+  return Math.max(0, (user?.isAdmin ? Number(pendingUsers) || 0 : 0) + (user?.orgAdmin ? Number(orgPending) || 0 : 0));
+}
+
+/**
+ * 설정 › 사용자 관리의 가입 신청 목록 하나: 앱 관리자가 받은 신청(GET /api/admin/users 의 pending, 모든 회사 포함)과
+ * 회사 관리자가 받은 신청(GET /api/org/pending)을 한 목록으로 합쳐요. 같은 사람이 둘 다에 있으면 회사 쪽 줄로 처리해요(회사 관리자 승인이 그 신청의 길).
+ * via: 'app'(앱 관리자가 승인) · 'org'(내가 회사 관리자로 승인). byOrg: 다른 회사 관리자가 승인할 신청(앱 관리자는 보기만 해요).
+ * 누가 승인할 수 있는지는 서버가 정해요(이 목록은 단추를 보일 곳만 고름).
+ */
+export function signupRequests(appUsers = [], orgUsers = []) {
+  const app = new Map((appUsers || []).filter((u) => u.status === 'pending').map((u) => [u.id, u]));
+  const byId = new Map();
+  for (const u of orgUsers || []) byId.set(u.id, { domain: domainOf(u.email), ...app.get(u.id), ...u, status: 'pending', via: 'org', byOrg: false });
+  for (const u of app.values()) if (!byId.has(u.id)) byId.set(u.id, { ...u, via: 'app', byOrg: u.approvalBy === 'org' });
+  return [...byId.values()].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || a.id - b.id);
+}
+
+/**
+ * 설정 › 회사(앱 관리자): 서버에 있는 회사(공개 메일이 아닌 메일 도메인) 목록. 사용자 목록을 메일 도메인으로 묶어 세요(대략적인 수).
+ * members: 사용 중인 계정 수 · pending: 가입 신청 수 · admin: 대표 회사 관리자 이름(없으면 '').
+ */
+export function companiesOf(users = []) {
+  const map = new Map();
+  for (const u of users || []) {
+    const domain = companyOf(u);
+    if (!domain || u.status === 'deleted') continue;
+    const c = map.get(domain) || { domain, members: 0, pending: 0, admin: '' };
+    if (u.status === 'active') c.members += 1;
+    if (u.status === 'pending') c.pending += 1;
+    if (u.status === 'active' && u.orgAdmin && u.orgRole !== 'sub') c.admin = u.name || '';
+    map.set(domain, c);
+  }
+  return [...map.values()].sort((a, b) => b.members - a.members || a.domain.localeCompare(b.domain));
+}
+
 /** 가입 승인을 기다리는 동안의 안내: 누가 승인하는지, 회사 관리자 후보인지. */
 export function waitingText({ approvalBy, orgAdminCandidate, email } = {}) {
   const domain = domainOf(email);

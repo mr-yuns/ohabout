@@ -18,8 +18,7 @@ fs.writeFileSync(entry, [
   `export { default as WhatsNewDialog } from ${JSON.stringify(src('dialogs/WhatsNewDialog.jsx'))};`,
   `export { default as DeleteAccount } from ${JSON.stringify(src('dialogs/AccountDelete.jsx'))};`,
   `export { default as Settings } from ${JSON.stringify(src('dialogs/Settings.jsx'))};`,
-  `export { default as SettingsConnections } from ${JSON.stringify(src('dialogs/SettingsConnections.jsx'))};`,
-  `export { AiDefaultRows } from ${JSON.stringify(src('dialogs/AiDefaults.jsx'))};`,
+  `export { default as SvcAccounts, ServerConnSection } from ${JSON.stringify(src('components/SvcAccounts.jsx'))};`,
   `export { default as ProfileDialog } from ${JSON.stringify(src('dialogs/ProfileDialog.jsx'))};`,
   `export { default as SessionSwitcher } from ${JSON.stringify(src('dialogs/SessionSwitcher.jsx'))};`,
   `export { GuideText } from ${JSON.stringify(src('components/Guide.jsx'))};`,
@@ -62,10 +61,10 @@ test('첫 설정: 단계 화면·이어 하기 카드·시작 목록(줄 목록)
   const resume = draw('en', m.ResumeCard, { progress: { total: 5, done: 2, next: 'look' }, onGo() {}, onLater() {}, onClose() {} });
   noHangul(resume, 'resume en');
   const list = draw('en', m.StartList, { done: [0, 2], folded: false, onToggle() {}, onDo() {}, onFold() {}, onClose() {} });
-  assert.match(list, /2 \/ 4/);
-  assert.match(list, /aria-label="Mark &quot;Open your first personal task&quot; as done" aria-pressed="false"/);
+  assert.match(list, /2 left/);
+  assert.match(list, /aria-label="Mark &quot;Open your first agent task&quot; as done" aria-pressed="false"/);
   assert.match(list, /aria-label="Mark &quot;Create your first channel&quot; as done" aria-pressed="true"/);
-  assert.ok(list.indexOf('Open your first personal task') < list.indexOf('Create your first channel'));
+  assert.ok(list.indexOf('Open your first agent task') < list.indexOf('Create your first channel'));
   noHangul(list, 'start list en');
   assert.match(draw('ko', m.StartList, { done: [0], folded: false, onToggle() {}, onDo() {}, onFold() {}, onClose() {} }), /[가-힣]/);
 });
@@ -110,8 +109,9 @@ for (const tab of ['account', 'bot', 'appearance']) {
     const ko = draw('ko', m.Settings, sProps(tab));
     assert.match(ko, /[가-힣]/);
     if (tab === 'bot') {
-      assert.match(ko, /새 채널·다이렉트 메시지와 플랫폼을 고정하지 않은 곳에서 봇이 이 플랫폼으로 답해요\./);
-      assert.match(en, /your bot replies with this platform/);
+      // 기본 플랫폼 줄은 봇 탭에서 빠졌어요(에이전트 연결 탭에서 정해요)
+      assert.doesNotMatch(ko, /이 플랫폼으로 답해요/);
+      assert.doesNotMatch(en, /your bot replies with this platform/);
       assert.match(en, /Safe run status/);
     }
     if (tab === 'account') assert.match(en, /Sign out|Log out|Account/i);
@@ -119,19 +119,19 @@ for (const tab of ['account', 'bot', 'appearance']) {
 }
 
 const connData = { admin: true, server: { reachable: true, https: true }, providers: [], connections: [{ id: 'c1', provider: 'github', providerLabel: 'GitHub', label: 'octo', scope: 'user' }], identities: [] };
-test('설정 연결 창(관리자, 자료 있음): 관리자 안내는 옛 글(마침표 있음) 그대로, 영어는 한글 없음', () => {
+test('설정 › 서버 탭의 서버 연결·서비스 봇 내 계정 연결(자료 있음): 영어는 한글 없음', () => {
   const props = { conn: { data: connData, error: '', load() {} }, onToast() {} };
-  const ko = draw('ko', m.SettingsConnections, props);
-  assert.match(ko, /<p class="set-desc">관리자에게만 보여요\.<\/p>/);
-  const en = draw('en', m.SettingsConnections, props);
-  assert.match(en, /<p class="set-desc">Only admins can see this\.<\/p>/);
-  noHangul(strip(en), 'connections en');
+  assert.match(draw('ko', m.ServerConnSection, props), /<h3>서버 연결<\/h3>/);
+  const en = draw('en', m.ServerConnSection, props);
+  assert.match(en, /<h3>Server connections<\/h3>/);
+  noHangul(strip(en), 'server connections en');
+  assert.match(draw('ko', m.SvcAccounts, props), /내 연결/);
+  const acc = draw('en', m.SvcAccounts, props);
+  assert.match(acc, /My connections/);
+  noHangul(strip(acc), 'account connections en');
 });
 
-test('AI 기본값 줄·프로필 창: 자료가 있는 줄이 영어로 그려짐', () => {
-  const ai = { chat: 'claude', work: 'codex', rooms: [] };
-  const en = draw('en', m.AiDefaultRows, { ai, tick: 0 });
-  noHangul(strip(en), 'ai default rows en');
+test('프로필 창: 자료가 있는 줄이 영어로 그려짐', () => {
   const person = { id: 2, name: 'Joon', email: 'joon@example.test', role: 'member' };
   const prof = draw('en', m.ProfileDialog, { person, lines: [], presence: 'online', online: true, onClose() {}, onDm() {}, onEdit() {}, onReport() {}, canBlock: true });
   noHangul(strip(prof), 'profile en');
@@ -153,4 +153,42 @@ test('세션 전환 창: 영어로는 한글 없음', () => {
   const en = draw('en', m.SessionSwitcher, props);
   noHangul(strip(en), 'session switcher en');
   assert.match(draw('ko', m.SessionSwitcher, props), /[가-힣]/);
+});
+
+test('서버에 닿지 않을 때: 회사 VPN 없이 인터넷 연결·서버 점검 두 까닭, 그림은 이 Mac — 서버(소유자 결정)', () => {
+  for (const locale of ['ko', 'en']) {
+    const html = draw(locale, m.ConnectScreen, { serverUrl: 'https://example.test', tries: 4, onRetry() {}, onOtherAccount() {} });
+    assert.doesNotMatch(html, /VPN/i, locale);
+    assert.equal((html.match(/<li>/g) || []).length, 2, `${locale}: 까닭 둘`);
+    assert.equal((html.match(/class="au-nn"/g) || []).length, 2, `${locale}: 그림의 칸 둘(이 Mac · 서버)`);
+    assert.doesNotMatch(html, /au-nn mid|class="hl"/);
+  }
+  assert.match(draw('ko', m.ConnectScreen, { serverUrl: 'https://example.test', tries: 1, onRetry() {}, onOtherAccount() {} }), /네트워크 연결을 확인해 주세요\./);
+});
+
+test('사용이 중지된 계정 오류 아래에만 [문의하기 ↗]: 공식 웹 페이지의 /support 를 openExternal 로(Mac·폰)', () => {
+  const auth = fs.readFileSync(src('components/Auth.jsx'), 'utf8');
+  assert.match(auth, /<Lines text=\{error\.message\} \/>\{error\.code === 'disabled' && <ContactLink \/>\}<\/Err>/);
+  assert.match(auth, /function ContactLink\(\) \{[^]*?externalLinkProps\(PUBLIC_SITE_ORIGIN \+ SUPPORT_PATH, \(url\) => window\.room\.openExternal\(url\)\)[^]*?t\('auth\.login\.contact'\)/);
+  assert.equal((auth.match(/<ContactLink \/>/g) || []).length, 1, '다른 오류에는 없음');
+  const parts = fs.readFileSync(src('components/authParts.jsx'), 'utf8');
+  assert.match(parts, /export const SUPPORT_PATH = '\/support';/);
+  const site = fs.readFileSync(new URL('../../server/src/ohabout-site/routes.mjs', import.meta.url), 'utf8');
+  assert.match(site, /\['support', '\/support'\]/, '공식 사이트의 문의하기 주소와 같음');
+  const phone = fs.readFileSync(new URL('../../mobile/src/ui/Auth.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /setContactFor\(err\?\.code === 'disabled' \? errorText\(err\) : ''\)/);
+  assert.match(phone, /\{contactFor && contactFor === problem \? <button type="button" className="m-link m-contact" onClick=\{\(\) => \{ haptic\('tap'\); window\.room\.openExternal\(PUBLIC_SITE_ORIGIN \+ SUPPORT_PATH\); \}\}>\{t\('auth\.login\.contact'\)\}/);
+  m.setLocale('ko');
+});
+
+test('설정 › 계정 › 위험 영역: 카드 안 제목 없이 [계정 삭제] 단추가 먼저, 그 아래 작은 설명(폰은 삭제 줄 아래 설명)', () => {
+  const ui = fs.readFileSync(src('dialogs/AccountDelete.jsx'), 'utf8');
+  const card = ui.slice(ui.indexOf('<div className="set-group set-card account-delete">'), ui.indexOf('{open && <DeleteDialog'));
+  assert.doesNotMatch(card, /<b>\{t\('account\.deletion\.card'\)\}<\/b>/, '카드 안 제목 없음');
+  assert.ok(card.indexOf("t('account.deletion.card')") < card.indexOf("t('account.deletion.cardDesc1')"), '단추가 설명보다 먼저');
+  assert.match(ui, /<h3>\{t\('account\.deletion\.danger'\)\}<\/h3>/, '위험 영역 제목은 그대로');
+  const css = fs.readFileSync(src('accountDelete.css'), 'utf8');
+  assert.match(css, /\.account-delete-text \.set-row-desc \{ margin: 0; font-size: var\(--fs-meta\); color: var\(--sub\); \}/);
+  const me = fs.readFileSync(new URL('../../mobile/src/ui/Me.jsx', import.meta.url), 'utf8');
+  assert.match(me, /<Section footer=\{t\('account\.deletion\.cardDesc1'\)\}><NavRow title=\{t\('account\.deletion\.card'\)\} danger onClick=\{onDelete\} \/><\/Section>/);
 });

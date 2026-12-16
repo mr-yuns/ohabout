@@ -35,9 +35,6 @@ test('설정 봇 탭: 사전의 한국어 글이 core/botName.mjs 상수와 같�
   eq('settings.bot.cAlias', b.BOT_ALIAS);
   eq('settings.bot.aliasDesc', `${b.BOT_ALIAS_HELP} 기본 이름은 ‘Z’이에요.`, { name: 'Z' });
   eq('settings.bot.cPlatform', b.BOT_PLATFORM);
-  eq('settings.bot.platformDesc', `${b.BOT_PLATFORM_HELP} 채널과 다이렉트 메시지마다 머리글의 내 봇에서 고정할 수 있어요.`);
-  eq('settings.bot.cOthers', b.BOT_OTHERS);
-  eq('settings.bot.othersDesc', `${b.BOT_OTHERS_HELP} 채널과 다이렉트 메시지마다 머리글의 내 봇에서 따로 정할 수 있어요.`);
   eq('settings.bot.cUsage', b.BOT_USAGE);
   eq('settings.bot.cUsageHelp', b.BOT_USAGE_HELP);
   eq('settings.bot.cChainUsage', b.BOT_CHAIN_USAGE);
@@ -49,5 +46,4 @@ test('설정 봇 탭: 사전의 한국어 글이 core/botName.mjs 상수와 같�
   const L = b.ISOLATION_LABEL;
   eq('settings.isolation.stateOk', L.ok); eq('settings.isolation.stateStale', L.stale); eq('settings.isolation.stateFailed', L.failed);
   eq('settings.isolation.stateUnknown', L.unknown); eq('settings.isolation.stateChecking', L.checking);
-  eq('settings.adminOnlyNote', '관리자에게만 보여요.');
 });

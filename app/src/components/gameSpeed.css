@@ -3,6 +3,7 @@
 .speed-pick button { min-width: 34px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: none; font: inherit; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); cursor: pointer; }
 .speed-pick button:hover:not(:disabled):not(.on) { color: var(--ink); }
 .speed-pick button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.speed-pick { --slide-bg: var(--surface); --slide-shadow: 0 1px 2px rgba(0, 0, 0, .12); --slide-radius: var(--r-chip); } /* 고른 빠르기 받침 하나가 미끄러짐(@app/ui/slide.jsx) */
 .speed-pick button:disabled { opacity: .45; cursor: default; }
 .speed-pick button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .speed-tag { display: inline-flex; align-items: center; height: var(--h-xs); padding: 0 var(--sp-3); border-radius: var(--r-chrome); background: color-mix(in srgb, var(--ink) 82%, transparent); color: var(--surface); font-size: var(--fs-meta); font-weight: 600; pointer-events: none; }

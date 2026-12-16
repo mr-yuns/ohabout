@@ -65,10 +65,10 @@ test('홈 CSS: 섹션은 머리까지 담은 유리 카드 하나, 메모 목록
   const css = fs.readFileSync(src('homeBoard.css'), 'utf8');
   assert.match(css, /\.board-sec \{ gap: 0; border-radius: var\(--r-panel\); border: 1px solid var\(--rim\);/);
   assert.match(css, /\.memo-list \{ max-height: none; overflow: visible; \}/);
-  assert.match(css, /\.memo-input \{[^}]*var\(--field-line\)/);
+  assert.match(css, /\.memo-field \{[^}]*border: 1px solid var\(--field-line\)/);
   const shell = fs.readFileSync(src('shell.css'), 'utf8');
   assert.match(shell, /\.tb-cmd \{ flex: 0 1 640px; margin-inline: auto; \}/);
-  assert.match(shell, /\.rail \.slide-thumb\.tile \{ background: linear-gradient/);
+  assert.match(shell, /\.rail \.slide-thumb\.tile \{ background: var\(--glass-on\); box-shadow: var\(--glass-on-shadow\); \}/); // 밝게는 옅은 회색 채움, 어둡게는 진한 유리 타일
   // 새 알림이 오면(수가 늘면) 종이 한 번 흔들림
   const bell = fs.readFileSync(src('components/AlertsBell.jsx'), 'utf8');
   assert.match(bell, /useEffect\(\(\) => \{ if \(count > last\.current\) setSwing\(\(n\) => n \+ 1\); last\.current = count; \}, \[count\]\);/);

@@ -13,6 +13,7 @@ import { stageLabelOf } from '@app/lib/stages.js';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { dueInfo } from '@app/lib/myTurn.js';
 import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
 import { Avatar, Busy, Icon, errorText, haptic, useLongPress } from './parts.jsx';
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
@@ -33,7 +34,7 @@ import { PollCard } from './Poll.jsx';
 
 import ActivityPreview from './ActivityPreview.jsx';
 import HandoffCard from './HandoffCard.jsx';
-import { SvcFace, SvcHead, SvcRunCard } from './ServiceBots.jsx';
+import { SvcFace, SvcHead, SvcRunCard } from './SvcMessage.jsx';
 
 // label 은 사전 키예요(그릴 때 t 로 읽음).
 const KIND = {
@@ -44,8 +45,8 @@ const KIND = {
   decision_request: { label: 'chat.msg.dkRequest', icon: 'Flag', tone: 'warn' }, // 시안 m.room 판정 카드: 깃발 + 판정 요청 · 오른쪽 기한
   decision: { label: 'chat.msg.decision', icon: 'CheckAll', tone: 'ok' },
 };
-// 판정 단추: 확정·조건부·반려(서버 값 approve·conditional·reject). 아래 작은 글은 판정 종류에 맞는 말(가능·동의 등).
-export const OUTCOMES = [['approve', 'mobile.message.approve'], ['conditional', 'mobile.message.conditional'], ['reject', 'mobile.message.reject']]; // [서버 값, 사전 키]
+// 판정 단추(서버 값 approve·conditional·reject): 단추 글 = 결과 글(U-103). 기술 검토면 [가능][조건부 가능][불가], 의견 검토면 [동의][조건부 동의][반대]
+export const OUTCOMES = ['approve', 'conditional', 'reject'];
 
 export function Quotes({ quotes, people = null }) {
   const { t } = useT();
@@ -71,22 +72,24 @@ export function Quotes({ quotes, people = null }) {
   );
 }
 
+// 판정 카드(B5): 세 단추만 바로 보여요(누르면 바로 판정, 지금과 같음). 메모는 [메모 남기기]를 누른 뒤에 칸이 열려요.
 export function DecisionForm({ m, onDecide }) {
   const { t } = useT();
   const [note, setNote] = useState('');
+  const [noting, setNoting] = useState(false);
   const [error, setError] = useState('');
   const kind = m.meta?.decisionKind || 'tech';
   return (
     <div className="decide">
-      <p className="decide-lead"><Icon.Clock size={13} />{t('mobile.message.waitMine')}</p>
-      <textarea className="decide-note" rows={2} maxLength={500} placeholder={t('mobile.message.notePh')} aria-label={t('mobile.message.noteAria')} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="decide-btns">
-        {OUTCOMES.map(([outcome, labelKey]) => { const label = t(labelKey); return (
-          <Busy key={outcome} className={`btn decide-btn ${outcome === 'approve' ? 'primary' : outcome}`} aria-label={t('mobile.message.outcomeAria', { label, meaning: outcomeLabel(kind, outcome) })} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
+        {OUTCOMES.map((outcome) => { const label = outcomeLabel(kind, outcome); return (
+          <Busy key={outcome} className={`btn decide-btn ${outcome === 'approve' ? 'primary' : outcome}`} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
             <span>{label}</span>
           </Busy>
         ); })}
       </div>
+      {noting ? <textarea className="decide-note" rows={2} maxLength={500} autoFocus placeholder={t('mobile.message.notePh')} aria-label={t('mobile.message.noteAria')} value={note} onChange={(e) => setNote(e.target.value)} />
+        : <button type="button" className="link-btn decide-add-note" onClick={() => { haptic('tap'); setNoting(true); }}><Icon.Edit size={14} />{t('mobile.message.addNote')}</button>}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
     </div>
   );
@@ -275,7 +278,33 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
   );
 }
 
-function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard }) {
+/** 반응 칩 하나. 길게 누르기는 글 줄의 길게 누르기(메시지 시트)로 올라가지 않게 여기서 멈춰요. */
+function ReactionChip({ m, r, me, onReact, onReactors }) {
+  const { t } = useT();
+  const on = r.users.some((u) => u.id === me.id);
+  const tap = () => { haptic('select'); onReact(m, r.emoji); };
+  const press = useLongPress(() => onReactors?.(m, r), { onTap: tap });
+  const own = (fn) => (e) => { e.stopPropagation(); fn(e); };
+  const handlers = onReactors ? Object.fromEntries(Object.entries(press).map(([k, fn]) => [k, own(fn)])) : { onClick: tap };
+  return (
+    <button type="button" className={`reaction${on ? ' on' : ''}`} {...handlers} aria-pressed={on} aria-label={t('mobile.message.reactionAria', { emoji: r.emoji, n: r.users.length, names: r.users.map((u) => u.name).join(', ') })}>
+      <span className="reaction-emoji">{r.emoji}</span><span className="reaction-n">{r.users.length}</span>
+    </button>
+  );
+}
+
+// 채널 안내 한 줄(들어옴·나감·설정 바뀜·차단한 사람의 글·지운 글): 사람의 글이 아니라서 왼쪽(남의 글)·오른쪽(내 글) 어디에도 두지 않고
+// 대화 칸 가운데 흐린 한 줄(Mac Message.jsx EventLine 과 같은 모양). 답글이 달려 있으면 그 아래 스레드 줄도 가운데.
+function CenterLine({ id, children, after = null }) {
+  return (
+    <div className="msg-center" id={id != null ? `m-${id}` : undefined}>
+      <p className="msg-center-line">{children}</p>
+      {after}
+    </div>
+  );
+}
+
+function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard, onReactors = null }) {
   const { t } = useT();
   // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
   // 실패하면 그 자리에서 빨간 안내 + [다시 보내기]·[삭제]. 메뉴·반응·답장 밀기는 받은 뒤에 생겨요.
@@ -307,7 +336,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
         <div className="msg-main">
           <div className="msg-head">
             <span className="msg-author">{post.botName}</span>
-            {post.named ? <span className="msg-role">{t('room.bot.title')}</span> : null}
+            {post.named ? <span className="msg-role">{t('system.roomBot.name')}</span> : null}
             <time className="msg-time">{clock(m.createdAt)}</time>
           </div>
           {/* 폰은 이름 줄이 좁아 "○○님의 /이름" 을 이름 줄 아래 한 줄로 둬요(누르면 부른 메시지로) */}
@@ -321,15 +350,12 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
   }
   if (m.kind === 'system') {
     // 서버가 남기는 안내 줄: Mac 과 같은 글(core/systemText.mjs). 옛 방에 저장된 옛 문구도 지금 문구로, 들어옴·나감 등에는 Mac 처럼 이름을 붙여요.
-    return <div className="msg-system"><span>{systemLine(m, t, { name: m.authorName, stageLabel: (label) => stageLabelOf({ label }, t) })}</span></div>;
+    return <CenterLine id={m.id}>{systemLine(m, t, { name: m.authorName, stageLabel: (label) => stageLabelOf({ label }, t) })}</CenterLine>;
   }
   if (m.concealed) return (
-    <article className="msg-system" id={`m-${m.id}`}>
-      <span className="msg-target">{t('chat.msg.blocked')}</span>
-      {!inThread && m.thread?.count > 0 ? (
-        <button type="button" className="thread-link" onClick={() => onThread(m)}>{t('chat.msg.repliesN', { n: m.thread.count })}</button>
-      ) : null}
-    </article>
+    <CenterLine id={m.id} after={!inThread && m.thread?.count > 0 ? (
+      <button type="button" className="thread-link" onClick={() => onThread(m)}>{t('chat.msg.repliesN', { n: m.thread.count })}</button>
+    ) : null}>{t('chat.msg.blocked')}</CenterLine>
   );
   const kind = KIND[m.kind];
   const files = m.meta?.files || [];
@@ -341,7 +367,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
   // 이름·아바타를 누르면 그 사람의 프로필(AI 가 쓴 글도 그 사람의 프로필)
   const profilePerson = { id: m.authorId, name: m.authorName, email: person?.email || '', title: person?.title || '', statusText: person?.statusText || '', tone: person?.tone, photoV: person?.photoV, online: !!person?.online };
   // 서비스 봇 글(설계안 2.3 가·7.6, Mac Message.jsx 와 같은 규칙): 주인 계정으로 올린 글에 서버가 확인한 표지(meta.svcBot). 봇 얼굴·이름 + "서비스 봇" + 주인,
-  // 진행 카드(meta.svcBot.run)는 실행 상태(svc.run)로 그려요. 실행 Mac 이 카드를 고쳐 가므로 "수정됨"은 보이지 않아요.
+  // 진행 카드(meta.svcBot.run)는 실행 Mac 이 고쳐 가는 글의 상태로 그려요. 그래서 "수정됨"은 보이지 않아요.
   const svcMeta = m.authorIsAi && m.meta?.svcBot && Number.isSafeInteger(m.meta.svcBot.id) ? m.meta.svcBot : null;
   const svcCard = !!svcMeta && Number.isSafeInteger(svcMeta.run) && !m.deleted && !m.locked;
   const avatar = svcMeta ? <SvcFace bot={{ id: svcMeta.id, name: svcMeta.name }} size={36} /> : <Avatar id={m.authorId} name={m.authorName} tone={person?.tone} photoV={person?.photoV} ai={!!m.authorIsAi} size="md" letter={letters?.get(String(m.authorName || '').trim())} />;
@@ -366,7 +392,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
     ? <p className="reply-head compact"><Icon.Reply size={13} /><span className="reply-head-who">{replyHead(byId.get(m.meta.replyTo) || null, '', null, people?.get(byId.get(m.meta.replyTo)?.authorId)).who}</span></p>
     : <ReplyHead room={room} roomId={roomId} id={m.meta.replyTo} known={byId.get(m.meta.replyTo)} by={m} onJump={onJump} people={people} />;
 
-  const edited = m.editedAt && !svcMeta ? <span className="msg-edited">{t('chat.msg.edited')}</span> : null;
+  const edited = m.editedAt && !svcMeta && !m.deleted ? <span className="msg-edited">{t('chat.msg.edited')}</span> : null;
   const head = svcMeta ? <SvcHead m={m} people={people} /> : (
     <div className="msg-head">
       {m.authorId && onProfile ? (
@@ -374,8 +400,8 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
       ) : <span className="msg-author">{authorOf(m, person, t)}</span>}
       {/* 남이 부른 봇의 답: "○○님의 요청"(서버가 원문 글쓴이로 확인한 meta.botRequestBy, Mac 과 같은 자리: 이름 바로 뒤) */}
       {m.authorIsAi && Number.isSafeInteger(m.meta?.botRequestBy) && m.meta.botRequestBy !== m.authorId ? <span className="msg-role msg-request">{requestByLabel(people?.get(m.meta.botRequestBy)?.name || '', t)}</span> : null}
-      {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
-      {m.authorIsAi && m.meta?.botPlatform && m.meta.botPlatform !== 'none' ? <span className="msg-role">{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span> : null}
+      {/* 봇 글: Mac 처럼 봇 이름 뒤에 그 글을 쓴 플랫폼 아이콘 + 이름을 회색으로(서버가 남긴 meta.botPlatform, 플랫폼을 바꿔도 지난 글은 그대로). */}
+      {m.authorIsAi && m.meta?.botPlatform && m.meta.botPlatform !== 'none' ? <span className="msg-role msg-platform"><PlatformIcon id={m.meta.botPlatform} label={aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform} size={12} /><span>{aiLabelOf(m.meta.botPlatform) || m.meta.botPlatform}</span></span> : null}
       {/* 없앤 옛 서비스 봇(PR #9 토큰 봇)이 쓴 옛 글: 이름 뒤에 회색으로 "옛 서비스 봇"(서비스 봇 v2 설계안 8.1) */}
       {legacyBotAuthor(m) ? <span className="msg-role">{t('bots.core.legacyServiceBot')}</span> : null}
       {pending ? <PendingMark failed={pending === 'failed'} /> : <time className="msg-time">{clock(m.createdAt)}</time>}
@@ -390,17 +416,10 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
     </ul>
   ) : null;
 
+  // 반응 칩: 누르면 같은 반응을 달거나 빼고, 길게 누르면 반응한 사람 목록(U-104). 새 반응은 길게 눌러 여는 메시지 시트 맨 위 이모지 줄에서.
   const reactions = m.reactions?.length > 0 ? (
     <div className="reactions">
-      {m.reactions.map((r) => {
-        const on = r.users.some((u) => u.id === me.id);
-        return (
-          <button key={r.emoji} type="button" className={`reaction${on ? ' on' : ''}`} onClick={() => { haptic('select'); onReact(m, r.emoji); }} aria-pressed={on} aria-label={t('mobile.message.reactionAria', { emoji: r.emoji, n: r.users.length, names: r.users.map((u) => u.name).join(', ') })}>
-            <span className="reaction-emoji">{r.emoji}</span><span className="reaction-n">{r.users.length}</span>
-          </button>
-        );
-      })}
-      <button type="button" className="reaction add" onClick={() => onMenu(m)} aria-label={t('mobile.message.addReaction')}><Icon.Smile size={18} /></button>
+      {m.reactions.map((r) => <ReactionChip key={r.emoji} m={m} r={r} me={me} onReact={onReact} onReactors={onReactors} />)}
     </div>
   ) : null;
 
@@ -420,6 +439,11 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
   ) : null;
 
   const menuButton = pending ? null : <button type="button" className="sr-only" onClick={() => onMenu(m)}>{t('mobile.message.menuFor', { name: authorOf(m, person, t) })}</button>;
+
+  // 지운 글: 누가 지웠든 대화 칸 가운데 한 줄(날짜 줄처럼, Mac 과 같은 글). 답글이 달려 있으면 스레드 줄은 그대로 둬요. 길게 눌러도 메뉴가 없어요(지금처럼).
+  if (m.deleted) {
+    return <CenterLine id={m.id} after={threadLink}>{t('time.deleted')}{stamp && m.createdAt ? ` · ${clock(m.createdAt)}` : ''}</CenterLine>;
+  }
 
   if (!card) {
     // 일반 글: 이름 줄 아래에 답장 머리, 본문(또는 지운·잠긴 글 안내), 고른 메시지, 첨부를 본문 폭 그대로 차례로 둡니다.
@@ -450,8 +474,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
       const quotes = !m.deleted && !m.locked && m.meta?.quotes?.length ? <Quotes quotes={m.meta.quotes} people={people} /> : null;
       const basis = !m.deleted && !m.locked && m.meta?.questionBasis ? <details className="basis"><summary>{t('chat.msg.thenQuestion')}</summary><p>{m.meta.questionBasis}</p></details> : null;
       const text = bodyShown && (!activityPreview || activityPreview.text) ? <Markdown text={activityPreview?.text ?? shown} names={names} me={me.name} /> : null;
-      const gone = m.deleted ? <p className="msg-gone">{t('mobile.message.deleted')}</p>
-        : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p> : null;
+      const gone = m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p> : null;
       const inner = gone || replyBox || text || quotes || basis;
       const bubble = inner ? <div className={`mine-bubble${gone ? ' plain' : ''}`}>{gone ? null : replyBox}{gone || text}{gone ? null : basis}{gone ? null : quotes}</div> : null;
       const attached = pending ? pendingFiles : filesList;
@@ -497,8 +520,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
           {solo ? head : null}
           {menuButton}
           {replyBox}
-          {m.deleted ? <p className="msg-gone">{t('mobile.message.deleted')}</p>
-            : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
+          {m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
               : (
                 <>
                   {poll ? <PollCard m={m} poll={poll} room={room} roomId={roomId} me={me} canPost={canPost} toast={toast} />
@@ -542,8 +564,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
             {m.kind === 'decision_request' && m.meta?.dueAt && !m.decision ? <time className="kind-due">{dueInfo(m.meta.dueAt)?.label}</time> : null}
           </p>
           {replyBox}
-          {m.deleted ? <p className="msg-gone">{t('mobile.message.deleted')}</p>
-            : m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
+          {m.locked ? <p className="msg-locked"><Icon.Lock size={14} /> {LOCKED_LONG[m.locked] || LOCKED_LONG.failed}</p>
               : (
                 <>
                   {m.kind === 'decision_request' ? <p className="msg-title">{m.body}</p> : null}

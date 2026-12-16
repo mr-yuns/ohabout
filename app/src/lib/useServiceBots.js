@@ -64,7 +64,9 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
     if (r) setRuns((m) => ({ ...m, [id]: r }));
   }, [isCurrent]);
 
-  const reload = useCallback(async () => {
+  // opts.pull: 목록 당기기·⌘R 이 부름. 실패하면 이미 보이는 목록은 두고 throw 해 앱 맨 위 안내 띠(↻)로 알려요(U-041).
+  const reload = useCallback(async (opts) => {
+    const pull = opts?.pull === true;
     if (!enabled || !isCurrent()) return;
     const read = ++session.listRead;
     try {
@@ -80,12 +82,15 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
       await Promise.all(list.map((b) => loadBot(b.id)));
     } catch (e) {
       if (!isCurrent() || read !== session.listRead) return;
+      if (pull && botsRef.current) throw e;
       setError(failure(e, 'bots.loadFailed'));
       setBots((b) => b || []);
     }
   }, [enabled, isCurrent, session, loadBot]);
 
-  const reloadBot = useCallback(async (id) => {
+  // opts.pull: 봇 화면 당기기·⌘R. 읽지 못하면(지운 봇 말고) throw 해 앱 맨 위 안내 띠로 알려요.
+  const reloadBot = useCallback(async (id, opts) => {
+    const pull = opts?.pull === true;
     if (!isCurrent()) return;
     changed(id);
     const read = session.botReads.get(id);
@@ -99,6 +104,7 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
       if (!current()) return;
       // 지운 봇(404)은 목록에서 빼요
       if (e?.status === 404 || e?.code === 'no_svc_bot' || e?.code === 'not_found') { dropBot(id); return; }
+      if (pull) throw e;
     }
     await loadBot(id);
   }, [isCurrent, changed, session, dropBot, loadBot]);
@@ -186,35 +192,34 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
 }
 
 /**
- * 한 채널·다이렉트 메시지에 둔 서비스 봇과 진행 중인 실행(GET /api/rooms/:id/svc-bots), 이 Mac 의 확인 필요.
- * 진행 카드(Message.jsx)·멘션 후보(Composer)가 써요. 방 이벤트 svc.placed 면 다시 읽고 svc.run 이면 그 실행을 고쳐요.
- * → { bots: [{ id, name, handle, ownerId, ownerName, canAsk, state, mine, triggers }], runs: Map(실행 번호 → 실행), asks: [확인 필요] }
+ * 한 채널·다이렉트 메시지에 둔 서비스 봇과 진행 중인 실행(GET /api/rooms/:id/svc-bots).
+ * 진행 카드(Message.jsx)·멘션 후보(Composer)·머리 서비스 봇 칩이 써요. 방 이벤트 svc.placed 면 다시 읽고 svc.run 이면 그 실행을 고쳐요.
+ * → { bots: [{ id, name, handle, ownerId, ownerName, canAsk, state, mine, triggers }], runs: Map(실행 번호 → 실행) }
  */
+// 방마다 마지막으로 읽은 봇 목록: 같은 방을 다시 그릴 때(분할 화면의 미리보기 칸 → 실제 대화) 빈 목록에서 시작해 머리 칩이 한 번 깜빡이지 않게 해요.
+const lastBots = new Map();
 export function useRoomSvcBots(roomId, enabled) {
-  const [bots, setBots] = useState([]);
+  const [bots, setBots] = useState(() => (enabled && lastBots.get(roomId)) || []);
   const [runs, setRuns] = useState(() => new Map());
-  const [asks, setAsks] = useState([]);
   useEffect(() => {
-    setBots([]);
+    setBots((enabled && lastBots.get(roomId)) || []);
     setRuns(new Map());
     if (!enabled || !roomId) return undefined;
     let live = true;
     const load = () => room().api('GET', `/api/rooms/${roomId}/svc-bots`).then((r) => {
       if (!live) return;
-      setBots(Array.isArray(r?.bots) ? r.bots : []);
+      const list = Array.isArray(r?.bots) ? r.bots : [];
+      lastBots.set(roomId, list);
+      setBots(list);
       setRuns((m) => { const next = new Map(m); for (const x of r?.runs || []) next.set(x.id, x); return next; });
     }, () => {});
     void load();
-    room().svcBotsAsks?.().then((a) => live && setAsks(a || []), () => {});
-    const offs = [
-      room().onSvcBotsAsks?.((a) => setAsks(Array.isArray(a) ? a : [])),
-      room().onEvent?.((msg) => {
-        if (msg?.type !== 'event' || Number(msg.roomId) !== Number(roomId)) return;
-        if (msg.event === 'svc.placed') void load();
-        if (msg.event === 'svc.run' && msg.data?.id) setRuns((m) => new Map(m).set(msg.data.id, { ...(m.get(msg.data.id) || {}), ...msg.data }));
-      }),
-    ];
-    return () => { live = false; for (const off of offs) off?.(); };
+    const off = room().onEvent?.((msg) => {
+      if (msg?.type !== 'event' || Number(msg.roomId) !== Number(roomId)) return;
+      if (msg.event === 'svc.placed') void load();
+      if (msg.event === 'svc.run' && msg.data?.id) setRuns((m) => new Map(m).set(msg.data.id, { ...(m.get(msg.data.id) || {}), ...msg.data }));
+    });
+    return () => { live = false; off?.(); };
   }, [roomId, enabled]);
-  return useMemo(() => ({ bots, runs, asks }), [bots, runs, asks]);
+  return useMemo(() => ({ bots, runs }), [bots, runs]);
 }

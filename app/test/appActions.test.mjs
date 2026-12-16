@@ -13,8 +13,8 @@ const prefsCtx = (start = {}) => {
   return { writes, now: () => p, getPrefs: async () => structuredClone(p), setPrefs: async (patch) => { writes.push(patch); p = { ...p, ...patch }; return structuredClone(p); } };
 };
 
-test('기능 표 사본: 399줄, X 78줄', () => {
-  assert.equal(FEATURE_ROWS.length, 399);
+test('기능 표 사본: 398줄, X 78줄', () => {
+  assert.equal(FEATURE_ROWS.length, 398);
   assert.equal(FEATURE_ROWS.filter((r) => r.mode === 'X').length, 78);
 });
 
@@ -103,7 +103,7 @@ test('낱말 알림 카드: 있던 낱말과 새 낱말이 20개를 넘으면 �
   // 이미 있는 낱말(대소문자만 다른 것 포함)은 새 낱말로 세지 않아요
   const rec = await a.run({ words: ['K0', 'k1', 'a', 'b'] }, ctx);
   assert.deepEqual(rec.applied.notifyKeywords, [...k18, 'a', 'b']);
-  assert.equal(proposalProblem('notify.keywords.add', { words: ['a', 'b', 'c'] }, { notifyKeywords: k18 }), '낱말 알림은 20개까지예요(지금 18개라 2개만 더할 수 있어요). 설정 › 알림에서 지운 뒤 다시 해 주세요.');
+  assert.equal(proposalProblem('notify.keywords.add', { words: ['a', 'b', 'c'] }, { notifyKeywords: k18 }), '낱말 알림은 20개까지예요(지금 18개라 2개만 더할 수 있어요). 설정 › 알림에서 삭제한 뒤 다시 시도해 주세요.');
   assert.equal(proposalProblem('notify.keywords.add', { words: ['K0', 'a'] }, { notifyKeywords: k18 }), '');
   assert.equal(proposalProblem('notify.keywords.add', { words: ['a'] }, {}), '');
   assert.equal(proposalProblem('notify.dnd', { on: true }, { notifyKeywords: k18 }), '');
@@ -126,7 +126,8 @@ test('열 수 있는지: 관리자·신고·차단·연결 탭은 그 계정에�
   assert.deepEqual(cleanScreen('settings.users', {}, { isAdmin: true }), { kind: 'B', action: 'settings.users', args: {}, summary: '설정 › 사용자 관리 화면을 열어요' });
   assert.equal(cleanScreen('settings.moderation', {}, { isAdmin: true, moderationReports: false }), null);
   assert.ok(cleanScreen('settings.blocked', {}, { userBlocks: true }));
-  assert.equal(cleanScreen('settings.connections', {}, { features: {} }), null);
+  assert.equal(cleanScreen('settings.server', {}, { isAdmin: false, features: { svcBotConnectors: true } }), null);
+  assert.ok(cleanScreen('settings.server', {}, { isAdmin: true, features: {} }), '서버 탭(서버 상태·서버 연결·감사 기록)은 앱 관리자');
   assert.equal(cleanScreen('nope', {}, {}), null);
   assert.deepEqual(cleanScreen('home', { x: 1 }, {}), { kind: 'B', action: 'home', args: {}, summary: '홈을 열어요' });
 });

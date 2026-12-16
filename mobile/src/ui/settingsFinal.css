@@ -1,7 +1,6 @@
 /* 설정 › 앱 정보·회사: 카드 없는 앱 아이콘 머리, 눌러도 가지 않는 설명 줄, 사람 줄(이름 + 작은 단추) */
 .about-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 24px; }
 .about-hero .about-name { margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: -.02em; }
-.about-hero .about-ver { margin: 0; color: var(--sub); font-size: var(--fs-md2); }
 .info-row { cursor: default; }
 .info-row:active { background: none; }
 .info-row .nav-sub { display: block; margin-top: 1px; }
@@ -15,12 +14,12 @@
 .org-person small { font-size: var(--fs-sm2); color: var(--sub); overflow-wrap: anywhere; }
 .org-person + .nav-row::before, .section-body > .org-person + .nav-row::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: .5px solid var(--sep); }
 /* 제목 없는 첫 묶음(회사 맨 위 카드)은 제목이 있는 묶음보다 덜 내려와요 */
-.screen:not(.tab-screen) > .scroll.grouped > .section:first-child:not(:has(.section-title)) { margin-top: 12px; }
+.screen:not(.tab-screen) > .scroll.grouped > :is(.section:first-child, .pull:first-child + .section):not(:has(.section-title)) { margin-top: 12px; }
 /* 글씨 크기·밝기 고르기: 한 줄 세그먼트(+ 글씨 크기는 대화 목록 한 줄 미리보기, 미리보기도 고른 크기로 바로 바뀜) */
 .text-size-pick { padding: 12px 16px 12px; display: grid; gap: 12px; }
 .text-size-preview { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-ctl); background: var(--chip); }
 .text-size-preview-name { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
-.text-size-preview-line { font-size: var(--fs-base); color: var(--sub); }
+.text-size-preview-line { font-size: var(--fs-base); color: var(--sub); text-wrap: pretty; } /* 좁은 폭에서 "주세요." 한 낱말만 내려가지 않게(점검 R5) */
 
 /* 설정 › 화면: 분절 단추는 카드로 또 감싸지 않고 머리글 아래 바로(상자 안 상자 없애기, 점검 PX-034) */
 .seg-section > .section-body { background: transparent; border: 0; box-shadow: none; overflow: visible; }

@@ -8,14 +8,12 @@ import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { botNameOf } from '@core/botName.mjs';
-import { roomKind, roomKindName } from '@core/roomTerms.mjs';
-import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, PushedScreen, Sheet, SlideGroup, errorText, haptic, useScreenFail } from './parts.jsx';
 import { roomExitAction, deleteRoomAsk, deleteHasMembers } from '@app/lib/roomExit.js';
 import { splitConfirmTitle } from '@app/lib/confirmText.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
 import { leaveRoomAsk } from '@app/lib/historyText.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
-import { RoomSvcSection } from './ServiceBots.jsx';
 import RoomInvite from './RoomInvite.jsx';
 import './roomDetails.css';
 
@@ -24,6 +22,7 @@ function roomPrefs(value) {
     ? { favorite: value.favorite, muted: value.muted } : null;
 }
 
+/** 즐겨찾기·알림 끄기 저장(Mac 과 같은 요청). 방 머리 ⋯·목록 줄 동작(RowActions.jsx)이 써요 → 서버가 돌려준 { favorite, muted } 또는 null */
 export async function saveRoomPreference(room, roomId, field, value) {
   const out = await room.api('PATCH', `/api/rooms/${roomId}/prefs`, { [field]: value });
   return roomPrefs(out?.prefs);
@@ -64,10 +63,13 @@ function lettersOf(members) {
   return letterCache.get(members);
 }
 
-// info: 방(서버 방 줄, kind·dm 으로 종류를 앎). 없으면 줄 이름이 종류 없는 말(core/roomTerms.mjs).
-export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, onInvite = null, onSettings = null, userId = null, visibility = null }) {
+// 채널·다이렉트 메시지 정보 화면(B6): 머리(설명·보관 표시) 아래 2~3줄씩 묶은 줄 목록. 누르면 그 작은 화면(구성원·스레드·모아보기)이나 시트(내 역할)로 가요.
+// 정보 화면은 보기만 해요(U-096): 즐겨찾기·알림 끄기는 방 머리 ⋯ 와 목록 줄 동작에, 공개 범위는 채널 설정 한곳에 둬요(공개 범위는 상태 한 줄, 누르면 채널 설정).
+// 넘기지 않은 줄(on… 이 null)은 그리지 않아요.
+export function RoomInfoRows({ info, memberCount = 0, role = '', onMembers = null, onInvite = null, onRole = null, onThreads = null, onCollection = null, onBookmarks = null, stage = null, onSettings = null }) {
   const { t } = useT();
-  const place = roomKind(info);
+  const vis = info && !info.dm && info.visibility ? `${t(info.visibility === 'public' ? 'room.dlg.visPublicMark' : 'room.dlg.visPrivateMark')} · ${t(info.visibility === 'public' ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc').replace(/[.。]$/u, '')}` : '';
+  const group = (rows) => (rows.some(Boolean) ? <div className="room-details-prefs">{rows}</div> : null);
   return (
     <>
       {(info?.archived || info?.description) ? (
@@ -76,29 +78,38 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           {info.description ? <p>{info.description}</p> : null}
         </div>
       ) : null}
-      {onInvite || onSettings ? (
-        <div className="room-details-prefs">
-          {onInvite ? <NavRow icon="PersonAdd" tone="accent" title={t('room.dlg.inviteBtn')} sub={t('mobile.details.inviteSub')} onClick={onInvite} /> : null}
-          {/* 채널 설정(Mac 채널 메뉴의 [채널 설정]과 같은 권한: 참여 중인 채널, 보관하지 않은 채널): 이름·설명·종류·링크·진행 단계·봇 지침·공개 범위 */}
-          {onSettings ? <NavRow icon="Gear" tone="t3" title={t('room.dlg.settingsTitle')} sub={t('mobile.details.settingsSub')} onClick={onSettings} /> : null}
-        </div>
-      ) : null}
-      {/* 공개 범위(Mac 채널 설정과 같은 값): 켜면 공개 채널(워크스페이스 누구나 찾아 참여), 끄면 비공개(초대받은 사람만). 켤 때는 한 번 묻습니다 */}
-      {visibility ? (
-        <div className="room-details-prefs" aria-busy={visibility.busy}>
-          <Switch label={t('room.dlg.visPublicMark')} hint={visibility.locked ? `${t(visibility.isPublic ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')} ${t('room.dlg.contextLocked')}` : t(visibility.isPublic ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')} checked={visibility.isPublic} disabled={visibility.busy || visibility.disabled} onChange={visibility.onChange} />
-        </div>
-      ) : null}
-      {prefs && !noSettings ? (
-        <div className="room-details-prefs" aria-busy={busy}>
-          <Switch label={t('chat.room.favorite')} checked={prefs.favorite} disabled={busy} onChange={(value) => onChange('favorite', value)} />
-          <Switch label={t('chat.roomMenu.mute')} hint={prefs.mute === 'off' ? t('mobile.details.muteKeywords') : t('mobile.details.muteMentions')} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
-        </div>
-      ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place, t) })}</p> : null}
+      {group([
+        onMembers ? <NavRow key="members" icon="People" tone="accent" title={t('mobile.details.members')} value={memberCount ? String(memberCount) : ''} onClick={onMembers} /> : null,
+        onInvite ? <NavRow key="invite" icon="PersonAdd" tone="accent" title={t('room.dlg.inviteBtn')} onClick={onInvite} /> : null,
+        onRole ? <NavRow key="role" icon="Person" tone="accent" title={t('room.info.myRole')} value={role ? roleLabel(role, t) : t('room.info.notSet')} onClick={onRole} /> : null,
+      ])}
+      {group([
+        onThreads ? <NavRow key="threads" icon="Chat" tone="t3" title={t('chat.threadPanel.title')} onClick={onThreads} /> : null,
+        onCollection ? <NavRow key="collection" icon="Folder" tone="t3" title={t('mobile.details.collection')} onClick={onCollection} /> : null,
+        onBookmarks ? <NavRow key="bookmarks" icon="Bookmark" tone="t3" title={t('chat.bookmarks.title')} onClick={onBookmarks} /> : null,
+      ])}
+      {group([
+        stage ? <NavRow key="stage" icon="Layers" tone="t2" title={t('room.dlg.stages')} value={stage.name} onClick={stage.open} /> : null,
+        // 공개 범위 상태 줄: 바꾸는 곳은 채널 설정 하나예요(누르면 채널 설정, 설정을 열 수 없으면 글만)
+        vis ? (onSettings
+          // 줄은 채널 설정의 같은 줄처럼 '공개 범위 · 비공개 ›' 한 줄(긴 설명을 제목에 붙이면 375 폭에서 두 줄로 접혔어요). 설명은 채널 설정 › 공개 범위에
+          ? <NavRow key="vis" icon={info.visibility === 'public' ? 'Globe' : 'Lock'} tone="t3" title={t('room.dlg.visibility')} value={t(info.visibility === 'public' ? 'room.dlg.visPublic' : 'room.dlg.visPrivate')} onClick={onSettings} />
+          : <p key="vis" className="room-details-vis-line">{info.visibility === 'public' ? <Icon.Globe size={16} /> : <Icon.Lock size={16} />}<span>{vis}</span></p>) : null,
+        // 채널 설정(Mac 채널 메뉴의 [채널 설정]과 같은 권한: 참여 중인 채널, 보관하지 않은 채널)
+        onSettings ? <NavRow key="settings" icon="Gear" tone="t3" title={t('room.dlg.settingsTitle')} onClick={onSettings} /> : null,
+      ])}
       {/* 내 봇(플랫폼·모델·부르기·기억)은 채널 정보에 두지 않고 방 머리글의 내 봇 칩 한곳에서 정해요(BotSetup.jsx, Mac 과 같음, 2026-12-13 소유자) */}
+    </>
+  );
+}
+
+/** 구성원 화면(정보 화면의 [구성원 ›]): 얼굴·이름·역할·직함, 그 사람의 봇과 부를 수 있는지. 누르면 프로필 */
+export function RoomMembers({ members = [], onProfile, userId = null }) {
+  const { t } = useT();
+  return (
+    <>
       {members.length > 0 ? (
         <section className="room-details-members">
-          <h3>{t('room.members.head', { n: members.length })}</h3>
           <ul className="rows sheet-people">
             {members.map((member, _i, all) => {
               // 첫 글자가 겹치는 구성원은 Mac 얼굴 묶음처럼 구분되는 글자로('회사 관리자'·'회사 직원' → '관'·'직', 최종 검토 G15)
@@ -115,7 +126,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
                     {member.ai && member.ai !== 'none' && !member.disabled ? (
                       <small className="member-ai">
                         {aiMentionStatus(member) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
-                        <span>{botNameOf(member, t)} · <span className="member-ai-plat"><PlatformIcon id={member.ai} label={aiLabelOf(member.ai) || member.ai} size={12} />{aiLabelOf(member.ai) || member.ai}</span> · {aiMentionStatusLabel(member, userId)}</span>
+                        <span>{botNameOf(member, t)} · <span className="member-ai-plat"><PlatformIcon id={member.ai} label={aiLabelOf(member.ai) || member.ai} size={12} />{aiLabelOf(member.ai) || member.ai}</span> · {aiMentionStatusLabel(member)}</span>
                       </small>
                     ) : null}
                   </span>
@@ -171,13 +182,12 @@ export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, o
   const [visible, setVisible] = useState(60);
   const list = roomCollection(messages).filter(item => !filter || item.kind === filter);
   return <section className="room-details-collection">
-    <h3>{t('mobile.details.collection')}</h3>
-    <div className="chat-chips" role="group" aria-label={t('mobile.details.collectionKinds')}>
+    <SlideGroup className="chat-chips" role="group" aria-label={t('mobile.details.collectionKinds')}>
       {COLLECTION_KINDS.map(kind => (
         <button key={kind || 'all'} type="button" className={`chat-chip${filter === kind ? ' on' : ''}`} aria-pressed={filter === kind}
-          onClick={() => { if (filter !== kind) { haptic('select'); setFilter(kind); setVisible(60); } }}>{kind ? t(KIND_KEYS[kind]) : t('nav.allGroups')}</button>
+          onClick={() => { if (filter !== kind) { haptic('select'); setFilter(kind); setVisible(60); } }}><span className="chat-chip-name">{kind ? t(KIND_KEYS[kind]) : t('nav.allGroups')}</span></button>
       ))}
-    </div>
+    </SlideGroup>
     {!list.length && <p className="sheet-note">{filter ? t(EMPTY_KEYS[filter]) : t('mobile.details.emptyAll')}</p>}
     {list.slice(0, visible).map((item, index) =>
       <button key={`${item.kind}:${item.id}:${index}`} type="button" className="nav-row" onClick={() => onJump(item.id)}>
@@ -192,11 +202,10 @@ export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, o
 /** 이 채널·다이렉트 메시지의 스레드 줄(받아 둔 범위, 최근 답글 순). 원글 첫 줄 · 답글 수 · 새 답글 · 마지막 답글 시각 */
 function RoomThreadList({ messages, onOpen }) {
   const { t } = useT();
-  const [visible, setVisible] = useState(5);
+  const [visible, setVisible] = useState(20);
   const list = roomThreads(messages);
   return (
     <section className="room-details-threads">
-      <h3>{t('chat.threadPanel.title')}{list.length ? ` ${list.length}` : ''}</h3>
       {!list.length ? <p className="sheet-note">{t('mobile.details.emptyThreads')}</p> : null}
       {list.slice(0, visible).map((m) => {
         const when = m.thread.lastAt || m.createdAt;
@@ -216,11 +225,10 @@ function RoomThreadList({ messages, onOpen }) {
 }
 
 const cannotRead = (e) => [401, 403, 404].includes(e?.status) || ['no_room', 'not_member', 'session_changed'].includes(e?.code);
-const unsupportedPrefs = (e) => [405, 501].includes(e?.status) || (e?.status === 404 && !e.code)
-  || ['not_found', 'not_room_server'].includes(e?.code);
 
-// onBookmarks: 북마크 목록 화면으로(소유자 결정 PR-01). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
-export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, onSettings = null, onThread = null, startInvite = false }) {
+// onBookmarks: 이 채널의 북마크 목록으로(소유자 결정 PR-01, U-107). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
+// stage: 단계가 있는 채널의 { name, open }(B5: 방 머리의 단계 칩 대신 정보 안의 '진행 단계' 줄)
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, onSettings = null, onThread = null, startInvite = false, stage = null }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
   tRef.current = t;
@@ -232,22 +240,17 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState('');
-  const [writeError, setWriteError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [noSettings, setNoSettings] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [page, setPage] = useState(null); // 정보 화면 아래 작은 화면: 'members' | 'threads' | 'collection'
+  const [roleOpen, setRoleOpen] = useState(false); // 내 역할 고르기 시트
+  useEffect(() => { if (!open) { setPage(null); setRoleOpen(false); } }, [open]);
   // 빈 채널의 [사람 초대](MX-P05)로 열면 초대 시트부터
   useEffect(() => { if (open && startInvite) setInviteOpen(true); }, [open, startInvite]);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [delAsk, setDelAsk] = useState(null); // 채널 삭제 확인 { last }: 혼자 남은 채널(Mac 방 메뉴의 "채널 삭제"와 같음)
-  const [publicAsk, setPublicAsk] = useState(false); // 공개로 바꾸기 전 확인 시트
-  const [visBusy, setVisBusy] = useState(false);
   const [denied, setDenied] = useState(false);
-  const writing = useRef(false);
   const gone = useRef(false);
   const request = useRef(0);
-  const prefsRevision = useRef(0);
-
   useEffect(() => {
     if (gone.current) return;
     setCollectionMessages((current) => mergeRoomCollectionMessages(current, messages));
@@ -285,11 +288,10 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     } finally { if (seq === collectionRequest.current) setCollectionLoading(false); }
   }, [collectionLoading, collectionMore, collectionMessages, room, roomId, clearAccess]);
 
-  const load = useCallback(async () => {
+  // quiet: 당겨서 다시 읽기(실패는 앱 맨 위 안내 띠가 말하고, 보이던 정보는 그대로 둠 → 던져요)
+  const load = useCallback(async (quiet = false) => {
     const seq = ++request.current;
-    const prefsAt = prefsRevision.current;
-    setLoading(true);
-    setReadError('');
+    if (!quiet) { setLoading(true); setReadError(''); }
     try {
       const out = await room.api('GET', `/api/rooms/${roomId}?limit=1`);
       if (seq !== request.current) return;
@@ -301,15 +303,12 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       setDenied(false);
       setCollectionMore(true);
       setCollectionMessages((current) => mergeRoomCollectionMessages(current, messages));
-      setData((previous) => ({
-        info: out.room,
-        canEditContext: !!out.canEditContext, // 공개 범위를 바꿀 수 있는 사람(만든 사람·관리자)
-        members: out.members || [],
-        prefs: prefsAt === prefsRevision.current ? roomPrefs(out.prefs) : previous?.prefs ?? roomPrefs(out.prefs),
-      }));
+      setData({ info: out.room, members: out.members || [] });
+      setReadError('');
     } catch (e) {
       if (seq !== request.current) return;
       if (cannotRead(e)) clearAccess(errorText(e));
+      else if (quiet) throw e;
       else setReadError(errorText(e));
     } finally {
       if (seq === request.current) setLoading(false);
@@ -318,21 +317,13 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
 
   useEffect(() => {
     if (!open) return undefined;
-    setNoSettings(false);
-    setWriteError('');
     setCollectionLoading(false);
     setCollectionError('');
     load();
     const changed = (msg) => {
       if (msg?.type === 'hello') { load(); return; }
       if (Number(msg?.roomId) !== roomId) return;
-      if (msg.type === 'room.prefs' && !gone.current) {
-        const prefs = roomPrefs(msg);
-        if (prefs) {
-          prefsRevision.current += 1;
-          setData((previous) => ({ ...previous, prefs }));
-        }
-      } else if (msg.type === 'room.accessLost' || (msg.type === 'event' && (msg.event === 'room.deleted'
+      if (msg.type === 'room.accessLost' || (msg.type === 'event' && (msg.event === 'room.deleted'
         || (msg.event === 'member.changed' && msg.data?.left === userId)))) {
         clearAccess(tRef.current(snapshot?.room?.dm ? 'mobile.room.noAccessDm' : 'mobile.room.noAccessChannel'));
       } else if (msg.type === 'event' && ['room.changed', 'member.changed'].includes(msg.event)) {
@@ -347,48 +338,6 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     };
   }, [open, room, roomId, userId, load, clearAccess]);
 
-  async function change(field, value) {
-    if (writing.current || gone.current || noSettings || !data?.prefs) return;
-    writing.current = true;
-    const prefsAt = prefsRevision.current;
-    setBusy(true);
-    setWriteError('');
-    try {
-      const prefs = await saveRoomPreference(room, roomId, field, value);
-      if (gone.current) return;
-      if (!prefs) {
-        setNoSettings(true);
-        return;
-      }
-      // 서버는 변경한 기기에도 이벤트를 보내므로, 그 뒤에 들어온 값은 이전 응답으로 덮지 않습니다.
-      if (prefsAt === prefsRevision.current) {
-        prefsRevision.current += 1;
-        setData((previous) => ({ ...previous, prefs }));
-      }
-    } catch (e) {
-      if (unsupportedPrefs(e)) setNoSettings(true);
-      else if (cannotRead(e)) clearAccess(errorText(e));
-      else setWriteError(errorText(e));
-    } finally {
-      writing.current = false;
-      setBusy(false);
-    }
-  }
-
-  // 공개 범위 바꾸기: 이름·설명처럼 채널 구성원이면 바꿔요(서버가 다시 확인). 바뀌면 room.changed 이벤트로 다시 불러와요.
-  async function changeVisibility(isPublic) {
-    setVisBusy(true);
-    setWriteError('');
-    try {
-      await room.api('PATCH', `/api/rooms/${roomId}`, { visibility: isPublic ? 'public' : 'private' });
-      haptic('ok');
-      await load();
-    } catch (e) {
-      setWriteError(errorText(e));
-    } finally {
-      setVisBusy(false);
-    }
-  }
   const info = data?.info || snapshot?.room;
   // 방 하나를 받은 자료에는 joined 가 없을 수 있어 구성원 목록에 내가 있는지로 봐요
   const exit = onLeft && info ? roomExitAction({ ...info, joined: info.joined ?? !!data?.members?.some((m) => m.userId === userId) }) : null;
@@ -431,49 +380,58 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const mine = memberRows.find((m) => m.userId === userId);
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
-  const isPublic = info?.visibility === 'public';
-  // 공개 범위는 만든 사람과 관리자만 바꿔요(서버 canEditContext, 2026-12-13 소유자 결정). 다른 구성원은 지금 값과 까닭만 봐요.
-  const canVisibility = !!(data ? data.canEditContext : snapshot?.canEditContext);
-  const visibilityRow = mine && info && !info.dm ? {
-    isPublic, busy: visBusy || loading, disabled: !!info.archived || !canVisibility, locked: !canVisibility && !info.archived,
-    onChange: (on) => (on ? setPublicAsk(true) : changeVisibility(false)),
-  } : null;
+  const pullDetails = useCallback(async () => { if (!gone.current) await load(true); }, [load]);
+  useScreenFail(open && readError ? readError : '', () => load()); // 못 읽으면 시트 안 붉은 줄 대신 앱 맨 위 안내 띠에 까닭 + ↻
+  const title = denied || !info?.title ? t(info?.dm ? 'mobile.details.infoDm' : 'mobile.details.infoChannel') : t(info?.dm ? 'mobile.details.titleDm' : 'mobile.details.titleChannel', { title: info.title });
+  const sub = (key) => (open && page === key);
   return (
     <>
-    <Sheet open={open && !inviteOpen} onClose={onClose} title={denied || !info?.title ? t(info?.dm ? 'mobile.details.infoDm' : 'mobile.details.infoChannel') : t(info?.dm ? 'mobile.details.titleDm' : 'mobile.details.titleChannel', { title: info.title })}>
-      {readError ? <p className="room-details-error" role="alert">{readError} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
-      {writeError && !denied ? <p className="room-details-error" role="alert">{writeError}</p> : null}
+    <PushedScreen open={open} title={title} onBack={onClose} onPull={denied ? null : pullDetails} className="room-info">
       {!denied ? (
         <>
           {loading ? <p className="sheet-note" role="status">{t(info?.dm ? 'mobile.details.loadingDm' : 'mobile.details.loadingChannel')}</p> : null}
-          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} visibility={visibilityRow} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
-            onSettings={canInvite && onSettings ? () => { onClose(); onSettings(); } : null}
-            loading={loading || !!readError} busy={busy || loading} noSettings={noSettings} onChange={change}
-            onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
-          {/* 내 역할(Mac 채널 정보 구성원 구역과 같음): 채널만. 보관한 채널은 바꾸지 않아요 */}
-          {mine && info && !info.dm ? <MyRoleRow room={room} roomId={roomId} mine={mine} archived={!!info.archived} toast={toast} /> : null}
-          {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[다른 봇으로 바꾸기]·[둘 봇 고르기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}
-          {open && mine ? <RoomSvcSection room={room} roomId={roomId} info={info} toast={toast} /> : null}
-          {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
-          {open && onThread ? <RoomThreadList messages={collectionMessages} onOpen={(id) => { onClose(); onThread(id); }} /> : null}
-          {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}
-          {/* 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요 */}
-          {onBookmarks ? <div className="room-details-prefs"><NavRow icon="Bookmark" tone="t3" title={t('chat.bookmarks.title')} sub={t('chat.bookmarks.desc')} onClick={() => { onClose(); onBookmarks(); }} /></div> : null}
+          {/* 줄 목록(B6): 구성원·초대·내 역할 | 스레드·모아보기·북마크 | 진행 단계·공개 범위·채널 설정. 나가기는 맨 아래 */}
+          <RoomInfoRows info={info} memberCount={memberRows.length} role={mine?.role || ''}
+            onMembers={memberRows.length ? () => setPage('members') : null}
+            onInvite={canInvite ? () => setInviteOpen(true) : null}
+            // 내 역할(Mac 채널 정보 구성원 구역과 같음): 채널만. 보관한 채널은 바꾸지 않아요
+            onRole={mine && info && !info.dm && !info.archived ? () => setRoleOpen(true) : null}
+            onThreads={onThread ? () => setPage('threads') : null}
+            onCollection={onJump ? () => setPage('collection') : null}
+            // 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요
+            onBookmarks={onBookmarks ? () => onBookmarks(roomId) : null}
+            stage={stage} onSettings={canInvite && onSettings ? onSettings : null} />
           {/* 나가기(PR-10): Mac 방 메뉴와 같은 서버 동작·같은 확인 글. 혼자 남은 채널은 나가기 대신 채널 삭제(Mac 과 같음) */}
-          {exit === 'leave' || exit === 'leaveDm' ? <div className="room-details-prefs room-details-leave"><NavRow icon="Exit" tone="danger" danger chevron={false} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onClick={() => setLeaveOpen(true)} /></div> : null}
-          {exit === 'deleteRoom' ? <div className="room-details-prefs room-details-leave"><NavRow icon="Trash" tone="danger" danger chevron={false} title={t('chat.roomMenu.deleteRoom')} onClick={() => setDelAsk({ last: false })} /></div> : null}
+          {exit === 'leave' || exit === 'leaveDm' ? <div className="room-details-prefs room-details-leave"><NavRow danger chevron={false} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onClick={() => setLeaveOpen(true)} /></div> : null}
+          {exit === 'deleteRoom' ? <div className="room-details-prefs room-details-leave"><NavRow danger chevron={false} title={t('chat.roomMenu.deleteRoom')} onClick={() => setDelAsk({ last: false })} /></div> : null}
         </>
       ) : null}
-    </Sheet>
+    </PushedScreen>
+    {/* 정보 화면 아래 작은 화면들(같은 자리에 한 겹 더 밀려 들어와요) */}
+    <PushedScreen open={sub('members')} title={t('mobile.details.members')} onBack={() => setPage(null)}>
+      <RoomMembers members={memberRows} userId={userId} onProfile={onProfile} />
+    </PushedScreen>
+    {onThread ? (
+      <PushedScreen open={sub('threads')} title={t('chat.threadPanel.title')} onBack={() => setPage(null)}>
+        <RoomThreadList messages={collectionMessages} onOpen={(id) => onThread(id)} />
+      </PushedScreen>
+    ) : null}
+    {onJump ? (
+      <PushedScreen open={sub('collection')} title={t('mobile.details.collection')} onBack={() => setPage(null)}>
+        {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
+        <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={(id) => { setPage(null); onClose(); onJump(id); }} />
+      </PushedScreen>
+    ) : null}
+    {mine && info && !info.dm ? (
+      <Sheet open={open && roleOpen} onClose={() => setRoleOpen(false)} title={t('room.info.myRole')}>
+        <MyRoleRow room={room} roomId={roomId} mine={mine} archived={!!info.archived} toast={toast} bare />
+      </Sheet>
+    ) : null}
     <ConfirmSheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}
       note={exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}
       confirm={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onConfirm={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }} />
     <ConfirmSheet open={open && !!delAsk} onClose={() => setDelAsk(null)} title={delText?.q || t('chat.roomMenu.deleteRoom')} note={delText?.sub}
       confirm={t('chat.roomMenu.deleteRoom')} onConfirm={removeRoom} onError={(e) => { setDelAsk(null); toast?.(errorText(e), 'bad'); }} />
-    {/* 공개로 바꾸기 확인(Mac 확인 창과 같은 글): 들어온 사람이 무엇을 보는지는 '새 구성원에게 이전 메시지 보이기'를 따르고, 메시지는 구성원이 승인한 뒤 열려요 */}
-    <ConfirmSheet open={open && publicAsk} onClose={() => setPublicAsk(false)} title={t('room.dlg.visPublicAsk')} danger={false}
-      note={t('room.dlg.visPublicAskBody', { history: info?.historyVisible !== false })}
-      confirm={t('room.dlg.visPublicConfirm')} onConfirm={async () => { setPublicAsk(false); await changeVisibility(true); }} />
     {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
     </>
   );

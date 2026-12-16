@@ -22,15 +22,16 @@
 .page.settings .set-body .set-sub { margin: -22px 0 0 48px; font-size: var(--fs-ui); text-wrap: pretty; }
 .page.settings .set-body h3 { margin: 0; font-size: var(--fs-ui); font-weight: 600; }
 .page.settings .set-body .set-rows, .page.settings .set-body .set-card, .page.settings .set-body .set-rows.boxed { border-radius: var(--r-ctl); box-shadow: var(--shadow-soft); }
-.page.settings .set-body .set-card { padding: 4px 16px; }
+.page.settings .set-body .user-list.set-card { padding: 4px 16px; } /* 줄 목록 카드만 위아래를 좁게(줄마다 여백이 있음). 글·단추를 담은 카드는 styles.css 의 16px 그대로(MX: 글이 카드 윗선에 붙었음) */
 .page.settings .set-body .set-row { padding: 13px 0; min-height: 56px; }
 .set-tile svg { width: 18px; height: 18px; }
+/* 당겨서 새로고침 표시는 머리(아이콘 타일·제목·설명) 아래, 본문 맨 위에 보여요. 머리 위에 끼면 제목만 밀려 타일과 어긋나요. */
+.page.settings :is(.set-body, .set-pane) > .pull-refresh { order: 1; }
+.page.settings :is(.set-body, .set-pane) > :not(h2, .set-sub, .set-tile, .pull-refresh) { order: 2; }
 
-/* 왼쪽 메뉴: 관리자 전용 표시 */
+/* 왼쪽 메뉴: 배지·점은 오른쪽 끝에 */
 .page.settings .set-tab { text-align: left; }
-.page.settings .set-tab .set-adm, .page.settings .set-tab .badge, .page.settings .set-tab > .dot { margin-left: auto; }
-.page.settings .set-tab .set-adm + .badge { margin-left: 2px; }
-.set-adm { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-chip); color: var(--muted); }
+.page.settings .set-tab .badge, .page.settings .set-tab > .dot { margin-left: auto; }
 /* 알림: 키워드 칩, Dock 미리보기 */
 .set-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: var(--h-input); padding: 4px 8px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); cursor: text; }
 .set-chips:focus-within { border-color: var(--accent); box-shadow: var(--ring); }
@@ -45,7 +46,8 @@
 /* 계정: 프로필 카드 */
 .page.settings .set-rows.set-prof { padding: 0; overflow: hidden; }
 .set-prof-top { display: flex; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--line-soft); }
-.set-prof-pic { position: relative; flex: none; }
+.set-prof-pic { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.set-prof-pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .set-prof-pic .avatar { width: 72px; height: 72px; font-size: var(--fs-page); box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line); }
 .set-pic-edit { position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: var(--r-chrome); border: 2px solid var(--surface); background: var(--ink); color: var(--surface); display: grid; place-items: center; padding: 0; }
 .set-prof-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -61,7 +63,7 @@
 .set-dirty { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-meta); color: var(--warn-ink); }
 .set-dirty i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .page.settings .set-foot { border-top: 0; padding-top: 0; }
-.page.settings .set-body h3 { margin-bottom: -16px; }
+.page.settings :is(.set-body, .set-pane) > h3 { margin-bottom: -16px; } /* 본문 바로 아래 묶음 제목만 카드에 8px 로 당겨요(본문 간격 24px 기준). 접힌 구역·고급 같은 다른 간격 안의 제목은 당기지 않아 카드에 겹치지 않아요 */
 .page.settings .set-back { margin-bottom: 4px; padding: 0 10px; }
 .page.settings .set-back .kbd { margin-left: auto; color: var(--muted); }
 .page.settings .set-profile { gap: 12px; padding: 8px; }
@@ -70,7 +72,7 @@
 .page.settings .set-profile-text span { font-size: var(--fs-meta); }
 
 /* 알림: 시험 알림 단추 줄, 채널별 알림 예외 */
-.set-gdesc { margin: -12px 0 -4px; max-width: none; }
+.set-gdesc { margin: -6px 0 -16px; } /* 묶음 제목 바로 아래 한 줄(2px), 카드와는 8px: 제목과 겹치지 않게 */
 .set-mute { gap: 12px; justify-content: flex-start; }
 .set-mute .set-title-wrap { flex: 1; min-width: 0; }
 .set-mute-face { flex: none; display: grid; place-items: center; }
@@ -81,6 +83,8 @@
 .set-pick > svg { color: var(--muted); }
 .set-addline { width: 100%; border: 0; border-top: 1px solid var(--line-soft); background: transparent; height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 16px; color: var(--accent-ink); font-size: var(--fs-ui); font-weight: 500; text-align: left; }
 .set-addline:first-child { border-top: 0; }
+.set-rows > .set-addline { padding: 0; } /* + 와 글은 위 줄 내용과 같은 시작선에(카드 안쪽 여백 안, 소유자 12: 어긋난 들여쓰기) */
+.set-rows > .set-addline:hover:not(:disabled) { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 .set-addline:hover:not(:disabled) { background: var(--accent-soft); }
 .set-addline:disabled { opacity: .5; }
 
@@ -113,13 +117,16 @@
 .set-pv-link b { display: block; font-size: var(--fs-meta); }
 .set-pv-link small { color: var(--sub); font-size: var(--fs-caption); }
 .set-pv-url { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 900px) { .set-look { grid-template-columns: minmax(0, 1fr); } .set-look-pv { position: static; } }
+/* 창이 1100px 보다 좁으면 미리보기를 아래로: 왼쪽 칸이 밝기 타일 세 칸을 같은 너비로 두고 '시스템 설정 따르기'를 한 줄에 담을 만큼 넓어져요(r7 소유자 결정, 960px 창에서 두 칸이면 타일 줄이 258px 뿐) */
+@media (max-width: 1100px) { .set-look { grid-template-columns: minmax(0, 1fr); } .set-look-pv { position: static; } }
 .set-ttiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
 .set-ttile { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 8px 8px 8px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); font-size: var(--fs-ui); text-align: center; color: var(--sub); }
 .set-ttile.set-lang { padding: 12px 8px; min-width: 0; overflow-wrap: anywhere; align-items: center; gap: 4px; } /* 언어 이름은 그 언어 글자로 길이가 달라서 줄을 바꿔요 */
 .set-lang-beta { font-size: var(--fs-caption); line-height: 16px; padding: 0 6px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-weight: 500; } /* 번역 중인 언어 팩 표시 */
 .set-ttile:hover { border-color: var(--muted); }
 .set-ttile.on { border-color: var(--accent); box-shadow: var(--ring); color: var(--ink); font-weight: 500; }
+/* 고른 타일의 고리(강조색 선 + 바깥 고리)는 하나가 타일 사이를 미끄러져요(ui/slide.jsx 의 SlideGroup ring, 밝기·언어). 모양은 위 .on 그대로 */
+.set-ttiles { --slide-ring: inset 0 0 0 1px var(--accent), var(--ring); --slide-radius: var(--r-ctl); }
 .set-tthumb { height: 62px; border-radius: var(--r-chip); overflow: hidden; display: flex; border: 1px solid var(--line); }
 .set-tthumb i { flex: 1; display: block; background-image: linear-gradient(var(--sw-line), var(--sw-line)), linear-gradient(var(--sw-line), var(--sw-line)), linear-gradient(var(--sw-line), var(--sw-line)), linear-gradient(var(--accent), var(--accent)); background-repeat: no-repeat; background-size: 46% 5px, 30% 5px, 54% 5px, 38% 5px; background-position: 38% 12px, 38% 22px, 38% 32px, 96% 52px; background-color: var(--sw-bg); position: relative; }
 .set-tthumb i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 28%; background: var(--sw-side); }
@@ -152,18 +159,23 @@
 .set-body .rep-track li.now i { border-color: var(--accent); }
 .set-body .rep-track li.now:last-child i { background: var(--accent); }
 .set-body .rep-exp { margin: 0; padding: 0 14px 12px; font-size: var(--fs-meta); }
+.set-body .rep-track:last-child { padding-bottom: 12px; } /* 정리 예정 줄이 없는 신고: 단계 줄이 아래 구분선에 붙지 않게 */
+.set-body .rep-head + .rep-exp { padding-left: 58px; } /* 단계 줄이 없는 신고 관리: 정리 예정 줄을 제목 글과 같은 시작선에(아이콘 32 + 간격 12 + 14) */
+.set-body .reports-wrap > .rep-chips { margin-bottom: 12px; } /* 상태 칩과 목록 카드 사이(칩이 카드 윗선에 붙었음) */
+.set-body .reports-list > .rep-warn { border-radius: 0; } /* 목록 카드 맨 위 띠: 카드 모서리를 따라요 */
 .set-body .report-card .report-form { padding: 14px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 70%, transparent); }
 .set-body .report-card .btn:not(.sm) { margin: 0 14px 12px; }
 .set-body .block-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.set-body .block-card .btn { margin: 0 14px 0 0; }
+.set-body .block-card .btn, .set-body .block-card .btn:not(.sm) { margin: 0 14px 0 0; } /* 줄 가운데에(신고 카드 단추의 아래 여백 12px 이 끼어 위로 떠 보였음) */
 .set-body .block-card .block-confirm { grid-column: 1 / -1; padding: 0 14px 12px; margin: 0; }
-.set-body .rep-filter { display: inline-flex; align-items: center; gap: 7px; font-weight: 400; width: max-content; position: relative; }
-.set-body .rep-filter-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.set-body .rep-filter svg { display: block; position: absolute; left: 10px; color: var(--sub); pointer-events: none; }
-.set-body .rep-filter select { width: auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; height: var(--h-md); min-height: var(--h-md); padding: 0 var(--sp-6) 0 var(--sp-6); border-radius: var(--r-ctl); font-size: var(--fs-meta); box-shadow: var(--shadow-soft); }
 .set-body .rep-warn { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--r-ctl); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-ui); }
-/* 관리자 전용 탭 머리 오른쪽의 표시 */
-.set-adminpill { position: absolute; right: 32px; top: 36px; display: inline-flex; align-items: center; gap: 4px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; }
+/* 설명 줄을 주의 색으로(가입 승인을 끈 동안 등, SetTitle warn) */
+.set-row-desc.warn { color: var(--warn-ink); }
+/* 줄 설명은 한 줄까지(남은 설명은 제목 옆 ⓘ 말풍선, lib/descLine.js) */
+.set-title-wrap > .set-row-desc.one { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.set-row-desc.one .help-tip { margin-left: 4px; vertical-align: -2px; }
+/* 설정 › 회사의 회사 목록(앱 관리자): 줄 앞 회사 아이콘 칸 */
+.org-tile { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--chip); color: var(--sub); }
 
 .page.settings .set-nav-group:first-of-type .set-nav-title { padding-top: 22px; }
 .set-countchip { margin-left: 8px; min-width: var(--h-tag); height: var(--h-tag); padding: 0 var(--sp-1); border-radius: var(--r-chip); display: inline-flex; align-items: center; justify-content: center; background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 1px; }
@@ -173,7 +185,7 @@
 .set-pv-btn { display: inline-flex; margin-top: 6px; height: 24px; align-items: center; padding: 0 8px; border-radius: var(--r-chip); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); font-weight: 500; }
 
 /* 앱 정보: 버전 카드(아이콘 타일·버전·상태 + 단추), 오픈소스 고지 */
-.set-hero { display: flex; align-items: center; gap: 12px; padding: 4px 0 10px; }
+.set-hero { display: flex; align-items: center; gap: 12px; }
 .set-hero-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .set-hero .set-ctl { gap: 8px; flex: none; }
 .set-updpill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); }
@@ -188,14 +200,8 @@
 .set-osstag { margin-left: auto; padding: 0 var(--sp-1); height: var(--h-tag); font-weight: 500; display: inline-flex; align-items: center; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); }
 .set-ossrow p { margin: 8px 0 2px; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-body); }
 
-/* 계정: 저장된 계정, 로그인한 기기, 프로필 카드의 상태 메시지 */
+/* 계정: 로그인한 기기, 프로필 카드의 상태 메시지 */
 .set-prof-status { color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.set-accts { display: flex; flex-direction: column; width: 100%; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; }
-.set-acct { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-.set-acct + .set-acct { border-top: 1px solid var(--line-soft); }
-.set-acct .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.set-acct small { color: var(--sub); font-size: var(--fs-meta); }
-.set-accts .set-addline { height: 36px; }
 .set-dev { gap: 12px; justify-content: flex-start; }
 .set-dev .set-title-wrap { flex: 1; min-width: 0; }
 .set-devic { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--chip); color: var(--sub); display: grid; place-items: center; flex: none; }
@@ -236,7 +242,7 @@
 .set-osstext { margin: 8px 0 2px; padding: 10px; max-height: 220px; overflow: auto; border-radius: var(--r-ctl); background: var(--panel); color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 앱 정보: 서비스 링크는 강조색 + 바깥 열기 표시를 가운데에, 자료 삭제는 한 줄 + 테두리 빨강 단추 */
-.set-body .service-links { justify-content: flex-start; gap: 20px; padding: 12px 0 0 52px; border-top: 1px solid var(--line-soft); margin-top: 12px; } /* 링크는 버전 글과 같은 시작선에 왼쪽 정렬(MX-025: 가운데 정렬이 카드 안에서 떠 보였음) */
+.set-body .service-links { justify-content: flex-start; gap: 20px; padding: 12px 0 0; border-top: 1px solid var(--line-soft); margin-top: 0; } /* 링크는 카드 안쪽 시작선(위 설명 글과 같은 선)에 왼쪽 정렬(MX-025·소유자 32: 들여쓴 줄이 어긋나 보였음) */
 .set-body .service-links .link { color: var(--accent-ink); display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
 .set-body .service-links .link::after { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/></svg>") center / contain no-repeat; }
 .set-wipe { gap: 20px; }
@@ -247,7 +253,7 @@
    왼쪽 메뉴 판은 본 화면의 막대처럼 신호등 줄(--top-h) 아래에서 시작해 신호등과 겹치지 않아요(2026-12-13 소유자 요청).
    오로라 위 두 유리 판: 왼쪽 메뉴 판(중간 유리, 흐림은 이 고정 판에만)과 오른쪽 본문 판(진한 유리). 판 사이 12px.
    메뉴 판은 따로 스크롤하고 맨 위 [앱으로 돌아가기]는 늘 보여요(점검 M-15). 메뉴 배지는 빨간 숫자(CountBadge, 나를 부름)만. */
-.page.settings { padding: 12px; gap: 12px; background: var(--tray-img), var(--tray); }
+.page.settings { padding: calc(12px + var(--note-h, 0px)) 12px 12px; gap: 12px; background: var(--tray-img), var(--tray); } /* 앱 맨 위 안내 띠가 보이면 그만큼 아래로(shell.css .app-notice) */
 .page.settings .set-nav { width: 280px; margin-top: calc(var(--top-h) - 12px); padding: 0 12px 12px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--hi), var(--shadow-glass); }
 .page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -12px 4px; padding: 8px 24px 0; box-sizing: content-box; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); /* 끝까지 불투명 + 아래 선(MX-013: 스크롤된 프로필 줄이 비쳐 글자가 겹쳤음) */ color: var(--ink); font-weight: 600; }
 .page.settings .set-profile { margin: 6px 0 12px; }
@@ -256,10 +262,9 @@
 .page.settings .set-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
 .page.settings .set-nav-title { font-weight: 600; color: var(--sub); }
 .page.settings .set-tab { height: 34px; padding: 0 12px; }
-.page.settings .set-tab.on { background: var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); font-weight: 600; }
-.page.settings .slide-thumb.nav { background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); border-radius: var(--r-ctl); }
+.page.settings .set-tab.on { background: var(--glass-on); box-shadow: var(--glass-on-shadow); font-weight: 600; }
+.page.settings .slide-thumb.nav { background: var(--glass-on); box-shadow: var(--glass-on-shadow); border-radius: var(--r-ctl); } /* 밝게는 흰 메뉴 판 위 옅은 회색 채움(tokens.css --glass-on) */
 .page.settings .set-tab .count-badge { margin-left: auto; }
-.page.settings .set-tab .set-adm + .count-badge { margin-left: 6px; }
 .page.settings .set-main { border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); }
 .page.settings .set-body .set-rows, .page.settings .set-body .set-card, .page.settings .set-body .set-rows.boxed { border-radius: var(--r-card); border-color: var(--line); background: var(--glass-strong-solid); box-shadow: var(--hi), 0 1px 2px var(--line-soft); }
 .page.settings .set-tile { border-radius: var(--r-ctl); background: var(--accent-soft); }
@@ -292,7 +297,7 @@
 :is(.set-body, .modal-body) > .workspace-consent { display: contents; }
 .set-permissions { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .set-permissions > h3 { font-size: var(--fs-body); font-weight: 600; }
-.set-permissions > .set-row-desc { max-width: none; }
+.page.settings .set-body .set-permissions > h3 { margin: 0; } /* 묶음 안 제목은 음수 여백 없이 카드와 8px(gap): 위 설명 줄·카드와 겹치지 않게(소유자 31) */
 .set-permissions .set-purpose { padding-inline-start: var(--sp-4); }
 .set-permissions .set-title-wrap { min-width: 0; overflow-wrap: anywhere; }
 .set-permissions .set-ctl { flex: none; }
@@ -300,3 +305,102 @@
 .set-permissions .set-row-btn .pick-box { position: static; flex: none; }
 .set-permissions .wc-platforms { max-height: min(300px, 42vh); overflow-y: auto; overscroll-behavior: contain; }
 .set-permissions .set-row-btn:disabled { cursor: default; opacity: .55; }
+
+/* WP4: 신고 거르기 칩·줄 누르기 = 자세히(U-086) */
+.set-body .rep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-body .rep-chips .chip { height: var(--h-sm); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-chrome); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
+.set-body .rep-chips .chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.set-body .rep-toggle { cursor: pointer; border-radius: inherit; }
+.set-body .rep-toggle:hover { background: var(--hover); }
+.set-body .rep-toggle:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
+.set-body .rep-chev { flex: none; margin-left: auto; color: var(--muted); display: inline-flex; }
+
+/* WP4 U-084: 개선 요청 자세히의 머리 줄은 왼쪽 아이콘 타일·오른쪽 관리자 표시와 겹치지 않게 비켜 서고, 제목은 두 줄까지 + 말줄임 */
+.page.settings .set-body .fb-head { margin: 0 104px 0 40px; min-height: 36px; }
+.page.settings .set-body .fb-title-row h2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+/* WP4 U-087: 왼쪽 목록을 스크롤해도 프로필 카드가 [앱으로 돌아가기] 줄 아래에서 반쯤 잘리지 않게, 카드도 그 아래에 고정해요 */
+.page.settings .set-nav > .set-profile { position: sticky; top: 52px; z-index: 2; margin: 0 -12px 8px; padding: 10px 20px; border-radius: 0; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); }
+.page.settings .set-nav-hint { color: var(--sub); }
+/* WP4 U-088: 에이전트 줄은 이름 칸을 눌러 펼쳐요(› 단추 없음) · 봇 탭의 기본 플랫폼은 값 + 에이전트 연결로 가는 링크 */
+.set-linkval { display: inline-flex; align-items: center; gap: 8px; }
+.set-linkval .set-val { color: var(--sub); font-size: var(--fs-ui); }
+/* WP4 U-088: '시스템 설정 따르기'는 언어·화면 모드 고르기에서 한 줄로 */
+.set-ttile.set-lang[data-lang="auto"] { white-space: nowrap; overflow-wrap: normal; }
+/* 화면 › 밝기 타일: 세 칸은 늘 같은 너비(r7 소유자 결정), '시스템 설정 따르기'는 한 줄. 좁은 창에서는 미리보기가 아래로 내려가 타일 줄이 왼쪽 칸 전체를 써요(위 1100px 규칙) */
+.set-ttiles.set-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.set-ttiles.set-modes .set-ttile { white-space: nowrap; }
+
+/* WP4 U-079: 워크스페이스 설정 창 — [저장] 이 감싸는 칸(이름·설명·진행 단계)을 테두리로, 구성원은 '바로 적용돼요' */
+.space-save-box { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card); }
+.space-save-row { margin: 0; min-height: 1.4em; color: var(--sub); font-size: var(--fs-meta); text-align: right; } /* 바로 저장: '저장하는 중' → '수정했어요' 한 줄 */
+
+/* WP4 U-081: 서브 관리자 추가 — 찾기 · 한 사람 고르기 · [추가] 하나 */
+.org-sub-add { display: flex; flex-direction: column; gap: 8px; }
+.org-sub-add li[role="radio"] { cursor: pointer; }
+.org-sub-add li[role="radio"]:hover { background: var(--hover); }
+.org-sub-add li[role="radio"].on { background: var(--accent-soft); }
+.org-sub-add li[role="radio"] > svg { flex: none; margin-left: auto; color: var(--accent); }
+.org-sub-add .set-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* 플랫폼 이름 앞 아이콘(D12): 이름과 8px 띄워요. 동의 철회 줄·허용 확인 목록 */
+.set-title > .agent-icon { flex: none; margin-right: 4px; }
+.set-row.set-row-lead { justify-content: flex-start; gap: 8px; }
+/* 내 방식 카드(소유자 30): 설명·배우기 줄·안내·단추를 한 세로 줄에, 카드 안쪽 여백 안에서 8px 간격으로 */
+.page.settings .set-body .my-style-card { display: flex; flex-direction: column; gap: var(--sp-2); }
+.page.settings .set-body .my-style-card > .set-row { min-height: 0; padding: 4px 0 12px; }
+.page.settings .set-body .my-style-card > .hint, .page.settings .set-body .my-style-card > .set-row-desc { margin: 0; }
+.page.settings .set-body .my-style-card > .my-style-actions { margin: 4px 0 0; }
+.tip-glue { white-space: nowrap; } /* 설명 끝 낱말 + ? 말풍선 단추를 한 덩어리로 */
+.set-pv-plat { display: inline-flex; align-items: center; gap: 4px; vertical-align: -1px; } /* 미리보기 봇 글의 플랫폼도 실제 글처럼 아이콘 + 이름(D12) */
+/* 설정 › 에이전트 연결 › 에이전트 전송 동의(소유자 31): 묶음 제목 → 설명 → 플랫폼·워크스페이스·채널 묶음. 묶음끼리는 20px 띄워
+   앞 묶음의 설명 줄과 다음 묶음의 제목이 붙지 않게 해요. */
+.agent-group[data-section="consent"] { gap: 12px; }
+.agent-group[data-section="consent"] > .workspace-consent { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.agent-group[data-section="consent"] > .workspace-consent + .set-permissions, .agent-group[data-section="consent"] > .set-permissions + .set-permissions,
+.agent-group[data-section="consent"] > .set-rows, .agent-group[data-section="consent"] > .workspace-consent + .set-rows { margin-top: 8px; }
+.agent-group[data-section="consent"] > .set-row-desc { margin: -4px 0 4px; }
+.set-permissions > .set-rows.boxed { margin: 0; } /* 제목·카드·설명 사이를 묶음의 8px 간격 하나로 */
+/* 관리 목록 묶음(회사 목록·회사 워크스페이스 …): 카드 아래 안내 줄은 다른 묶음 설명처럼 카드와 8px 띄워요(카드에 붙어 보였음) */
+.set-body .user-group > .user-list.set-card + .hint { margin-top: 8px; }
+/* 관리 목록 묶음 제목(가입 신청·사용 중·회사 목록 …)도 h3 묶음 제목처럼 앞 카드와 본문 간격(24px)만 띄워요(앞 카드와 34~48px 로 들쭉날쭉했음) */
+.page.settings .set-body > .user-group > .mini-label:first-child { margin-top: 0; }
+
+/* ---------- round 5(흰 위에 흰 전체 점검) ---------- */
+/* 화면 탭: 왼쪽 세로 칸(.set-look-c) 안 묶음 제목도 다른 탭처럼 카드와 8px(24px 간격에서 당김: 채널·창 제목만 카드와 멀었음) */
+.page.settings .set-look-c > h3 { margin-bottom: -16px; }
+/* 봇 › 사용 기록: 제목 줄 오른쪽 기간 고르기(Seg)가 제목 줄을 키우지 않게 글줄 높이 안에 두고, 아래 설명은 12px(제목과 설명 사이가 36px 로 벌었음) */
+.page.settings .set-body h3 > .set-h3-right { display: inline-flex; align-items: center; height: 1lh; }
+.page.settings .set-body > h3:has(> .set-h3-right) { margin-bottom: -12px; }
+/* 접어 둔 구역은 모두 한 모양(SetFold): 제목 · 한 줄 요약 · 맨 오른쪽 › (펼치면 아래로). 작업 공간 › 고급과 에이전트 연결 › 터미널로 여는 에이전트도 같게(›가 왼쪽·윗선이 따로 있었음) */
+.page.settings .set-advanced { border-top: 0; padding-top: 0; margin-top: 0; }
+.page.settings .set-advanced > summary { display: flex; width: 100%; box-sizing: border-box; gap: 8px; min-height: var(--h-xs); padding: 0; margin-left: 0; font-size: var(--fs-ui); cursor: default; }
+.page.settings .set-advanced > summary:hover { background: none; }
+.page.settings .set-advanced > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page.settings .set-advanced-chev { order: 3; margin-left: auto; color: var(--muted); }
+.page.settings .set-advanced-sub { order: 2; margin-left: 0; }
+.page.settings .agent-group-toggle { flex: 1; min-width: 0; min-height: var(--h-xs); gap: var(--sp-2); font-size: var(--fs-body); color: var(--ink); text-align: left; cursor: default; }
+.page.settings .agent-group-toggle:hover { background: none; }
+.page.settings .agent-group-toggle > .set-countchip { margin-left: 0; }
+.page.settings .agent-group-toggle > .agent-group-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page.settings .agent-group-chev { flex: none; margin-left: auto; color: var(--muted); transition: transform var(--dur-fast); }
+.page.settings .agent-group-toggle[aria-expanded="true"] > .agent-group-chev { transform: rotate(90deg); }
+/* 줄 오른쪽 고르기(Seg) 칸 글은 한 줄로(사용자 관리 › 가입 방식 '승인 없이 바로 가입'이 두 줄로 꺾였음): 칸이 글만큼 넓어지고 왼쪽 제목·설명이 줄어요 */
+.page.settings .set-row > .seg > .seg-item, .page.settings .set-row > .seg > .seg-item > * { white-space: nowrap; }
+/* 목록 카드 안 빈 줄('숨긴 계정이 없어요.' 등): 가운데 큰 빈칸 대신 아래 [+ 더하기] 줄과 같은 왼쪽 시작선의 한 줄 */
+.page.settings .set-body .user-list.set-card > li.list-empty { align-items: flex-start; min-height: 44px; padding: 12px 0; text-align: left; justify-content: center; }
+/* 받은 의견 목록: 다른 설정 목록처럼 카드 하나에 담아요(흰 바탕 위에 줄 선만 떠 있었음) */
+.page.settings .set-body .fb-list { padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--glass-strong-solid); box-shadow: var(--hi), 0 1px 2px var(--line-soft); }
+/* 알림 › 시작·끝 시각: 두 시각 사이 '~'는 단위 칸이 아니라서 폭을 고정하지 않아요(한도 줄의 단위 칸 64px 를 물려받아 '~'와 끝 시각 사이가 크게 벌었음) */
+.page.settings .limit-input > .select + .hint { min-width: 0; }
+/* 받은 의견 › 자세히: 머리 줄 [‹ 목록] … [삭제]의 삭제가 본문 오른쪽 끝에 서게(예전 오른쪽 모서리 표시 자리 104px 를 비워 둬 가운데쯤 떠 있었음) */
+.page.settings .set-body .fb-head { margin-right: 0; }
+/* 설명 없는 고르기(Seg) 칸의 글은 칸 가운데에(넓은 칸에서 글이 왼쪽에 붙어 칸과 따로 놀았음: 받은 의견 상태·알림 받는 시간·가입 방식) */
+.page.settings .seg > .seg-item:not(.tall) > .seg-top:not(:has(> :nth-child(2))) { justify-content: center; }
+/* 신고 관리 › 처리 저장 · 차단한 사용자 › 해제 확인: 안쪽 칸(이미 14px 여백)의 단추가 카드 줄 단추 여백(14px)을 한 번 더 받아 입력칸보다 좁고 오른쪽 끝이 어긋났음.
+   설정의 다른 확인 단추처럼 오른쪽 끝에 글 폭으로 [취소] [확인] 순서(폰은 reports.css 의 꽉 찬 두 칸 그대로) */
+.page.settings .set-body .report-card .report-form .btn:not(.sm), .page.settings .set-body .block-card .block-confirm .btn { margin: 0; }
+.page.settings .set-body .report-card .report-form > .btn { justify-self: end; }
+.page.settings .set-body .block-card .block-confirm { grid-template-columns: minmax(0, 1fr) auto auto; }
+.page.settings .set-body .block-card .block-confirm > .btn:first-of-type { grid-column: 2; }
+/* 설정 메뉴를 내리면 고정된 [앱으로 돌아가기] 줄과 프로필 줄 사이 4px 틈으로 지나가는 메뉴 글자가 비쳤음: 프로필은 돌아가기 줄(40 + 위 8) 바로 아래에 붙어요 */
+.page.settings .set-nav > .set-profile { top: 48px; width: auto; } /* 공용 width: 100% 때문에 바탕 띠가 판 오른쪽 24px 앞에서 끊겼어요(어둡게에서 보임) */

@@ -102,7 +102,7 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
   assert.match(hook, /if \(shown\) \{ e\?\.preventDefault\?\.\(\); return; \}/, '보이는 동안(최소 시간 포함)에는 눌러도 부르지 않음');
   assert.match(hook, /busyLeft\(since\.current, Date\.now\(\)\)/, '밖에서 넘긴 busy 도 최소 시간 동안 보임');
   // 확인 창의 승인도 처리 중 표시
-  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel \?\? '승인'\}\{keys && <Kbd keys="⌘↵" \/>\}<\/BusyButton>/);
+  assert.match(ui, /<BusyButton className=\{danger \? 'btn danger-solid' : 'btn primary'\} busy=\{busy\} onClick=\{\(\) => onApprove\(checked\)\}>\{approveLabel \?\? '승인'\}\{keyed && <Kbd keys="⌘↵" \/>\}<\/BusyButton>/);
   // CSS(2026-11 불러오기 표시 통일): 옛 도는 모양(.icon-btn.busy.spin svg·.part-spin·.btn-spin)을 지우고 loading.css 의 .spin 하나만 써요.
   // 움직임 줄이기에서도 스피너는 돌고('일하는 중'이라는 정보), 처리 중 단추만 흐려져요. 아이콘·링크 단추도 막히면 흐림.
   const css = read('styles.css');
@@ -115,26 +115,26 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
 // 점검 표: 누르면 비동기 작업을 하는 단추와, 처리 중 표시를 어떻게 하는지(파일, 찾을 글)
 const AUDIT = [
   // 목록 새로 고침 단추는 없애고 위로 당겨서 새로 고침(usePullRefresh)으로 바꿨습니다: 진행 표시는 PullRefresh 가 목록 맨 위에 보입니다.
-  ['components/Home.jsx', /const pull = usePullRefresh\(onRefresh, \{ scrollRef: box, staleMs: 0, disabled: !onRefresh \|\| !!job \}\);/],
+  ['components/Home.jsx', /const pull = usePullRefresh\(onRefresh, \{ scrollRef: box, disabled: !onRefresh \|\| !!job \}\);/],
   // 당겨서 새로 고침은 제 표시(PullRefresh)가 있어 목록 머리의 다시 읽기 막대 없이(quiet) 읽습니다(움직임 점검).
-  ['components/Home.jsx', /onRefresh=\{\(\) => Promise\.all\(\[readCheck\(true\), load\(true, false, true\)\]\)\}/],
+  ['components/Home.jsx', /: Promise\.all\(\[readCheck\(true\), load\(true, false, true, true\), refreshAgentLimits\(\)\]\)\)\}/],
   ['components/Home.jsx', /<BusyButton className=\"btn text sm\" onClick=\{\(\) => readCheck\(true\)\.then\(\(\) => load\(true\)\)\}>다시 확인<\/BusyButton>/],
   ['components/Home.jsx', /<BusyButton className="btn sm primary" onClick=\{allowHome\}>이어 가기<\/BusyButton>/],
   ['components/SessionInfo.jsx', /const pull = usePullRefresh\(\(\{ silent \}\) => \(silent \? readGit\(\) : Promise\.all\(\[readGit\(\), mcp\.reload\(\)\]\)\)\);/],
   ['components/SessionInfo.jsx', /<IconButton label="이 작업 멈추기" busyLabel="멈추는 중" onClick=\{\(\) => stop\(task\)\}>/],
-  // 2026-11 불러오기 표시 통일: IconButton 의 spin(아이콘 돌리기)을 없앴어요. 처리 중이면 아이콘 자리에 스피너가 돌아요.
-  ['components/AiChat.jsx', /<IconButton label="사용량 다시 확인" busy=\{loading\} busyLabel="새로 읽는 중"/],
+  // 사용량 줄의 ↻ 단추는 없앴어요(U-041): 작업 대화는 아래 끝에서 당기기(PullRefresh 가 진행을 보여요).
+  ['components/AiChat.jsx', /usePullRefresh\(async \(\) => \{ await onRefresh\?\.\(\); setMeterReload\(\(n\) => n \+ 1\); \}/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" aria-describedby=\{id\} onClick=\{\(\) => api\.stop\(\)/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => api\.retry\(/],
   ['components/AiChat.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.saveText\(/],
   ['components/AiChat.jsx', /<BusyButton type="button" className="link-btn" onClick=\{\(\) => Promise\.resolve\(api\.memoryOpen/],
   ['components/McpList.jsx', /<IconButton label="\{name\} 다시 연결" busy=\{busy === \(m\.id \|\| m\.name\)\} busyLabel="다시 연결하는 중"/],
-  ['components/ConnStrip.jsx', /<BusyButton className="strip-btn" busyText="연결 확인하는 중" onClick=\{onReconnect\}>지금 다시 연결<\/BusyButton>/],
+  ['components/AppNotice.jsx', /aria-busy=\{busy \|\| undefined\} onClick=\{\(\) => \{ void press\(\); \}\}>\n\s*<i className=\{busy \? 'app-notice-icon spin icon-spin' : 'app-notice-icon'\}/],
   // 거절은 안전한 선택이라 보통 단추(최종 디자인 검토 B4: 두 앱 같은 [거절] [한 번 허용])
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn" onClick=\{\(\) => onAnswer\('deny'\)\}>\{req.kind === 'mentionReply' \? '공유 안 함' : '거절'\}<\/BusyButton>/],
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn primary" disabled=\{req\.truncated\}/],
   ['dialogs/ChoiceDialog.jsx', /<BusyButton className="btn primary" disabled=\{!ready \|\| busy\}/],
-  ['components/Room.jsx', /<BusyButton type="button" className="btn text sm" onClick=\{\(\) => onUnpin\(cur\)\}>공지 내리기<\/BusyButton>/],
+  // 공지 내리기는 펼친 공지 칸 ⋯ 메뉴의 항목이에요(U-031). 메뉴는 바로 닫히고, 내려간 공지가 사라지는 것이 결과예요.
   ['components/Room.jsx', /<BusyButton className="btn sm primary" onClick=\{\(\) => quiet\(onSummarize\(\)\)\}>요약<\/BusyButton>/],
   // 질문 카드의 예전 [내 AI로 조사]는 [내 AI에게 맡기기](대화 상자를 여는 단추)로 바뀌었고, 판정 초안의 버리기·그만두기가 처리 중 표시를 씁니다.
   ['components/Message.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.aiTaskClose\(m\.roomId, draft\.id, 'discarded'\)/],
@@ -143,23 +143,22 @@ const AUDIT = [
   // 진행 줄의 [시작]·[켜기]는 시작 창을 열고, 작업 흐름을 켜는 요청은 그 창의 [시작] 단추가 보냅니다(BusyButton 이 응답까지 돌림).
   ['App.jsx', /if \(type === 'flowStart' && snapRef\.current\?\.me\) return setOverlay\(\{ type, roomId: snapRef\.current\.room\.id \}\);/],
   ['dialogs/FlowStartDialog.jsx', /<BusyButton className="btn primary" busyText="시작하는 중" [^\n]*onClick=\{start\}>시작<\/BusyButton>/],
-  ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => invite\(u\)\}>초대<\/BusyButton>/],
+  ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn sm primary" onClick=\{\(\) => invite\(picked\)\}>사람 초대<\/BusyButton>/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => add\(u\)\}>추가<\/BusyButton>/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => reopen\(r\)\}>다시 열기<\/BusyButton>/],
   ['components/FilePreview.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => source\.save\(file\)/],
   ['components/InfoPanel.jsx', /<IconButton className="member-dm" label="\{name\} 님에게 메시지 보내기" busyLabel="다이렉트 메시지를 여는 중"/],
   ['dialogs/BookmarksDialog.jsx', /<IconButton data-bm-remove label="북마크 해제" busyLabel="해제하는 중" onClick=\{\(\) => remove\(item\)\}>/],
   ['components/Auth.jsx', /<BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
-  ['components/Auth.jsx', /return window\.room\.adoptOldData\(\)/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>저장<\/BusyButton>/],
   // 지운 자료는 되살릴 수 없어 위험 단추(btn danger)로 둡니다(docs/design/screens/settings.md).
-  ['dialogs/Settings.jsx', /<BusyButton className="btn sm set-danger-btn"[^\n]*window\.room\.wipeLocal\(\)/],
-  ['dialogs/Settings.jsx', /<BusyButton className="btn text danger-text" onClick=\{onLogout\}>/],
+  // 확인을 받은 뒤에만 처리 중(busy={wiping}): 확인 창이 떠 있는 동안 스피너가 돌지 않게(r6)
+  ['dialogs/Settings.jsx', /<BusyButton className="btn danger" busy=\{wiping\} onClick=\{\(\) => \{ void wipe\(\); \}\}>/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn sm" disabled=\{a\.busy[^}]*\}[^>]*onClick=\{\(\) => window\.room\.keyAskOpen/],
   // 글자만 바꾸던 저장·보내기 단추(busy ? '…하는 중' : '…')도 BusyButton busyText 로
   ['components/Presets.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중"/],
-  ['components/Message.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중" disabled=\{!text\.trim\(\)\} onClick=\{save\}>저장<\/BusyButton>/],
-  ['components/RoomLink.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText="저장하는 중"/],
+  ['components/Message.jsx', /<BusyButton className="btn primary sm" aria-describedby=\{id\} busy=\{busy\} busyText="저장하는 중" disabled=\{!text\.trim\(\)\} onClick=\{save\}>저장<\/BusyButton>/],
+  ['components/RoomLink.jsx', /<BusyButton className="btn primary sm" aria-describedby=\{id\} busy=\{busy\} busyText="저장하는 중"/],
   ['components/ShareBox.jsx', /<BusyButton className="btn primary sm" busy=\{busy\} busyText=\{asking \|\| personal \? '보내는 중' : '[^']+'\}/],
   ['components/FlowPanel.jsx', /<BusyButton className="btn primary sm" busy=\{bulkBusy\} busyText="[^"]+"/],
   ['components/Auth.jsx', /<BusyButton type="submit" className="btn primary lg au-go" busy=\{busy\} busyText=\{busyText\}/],

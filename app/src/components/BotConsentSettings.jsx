@@ -3,9 +3,12 @@ import { BusyButton, ErrorLine, LoadingText, Modal } from '../ui.jsx';
 import { ConsentRooms, spaceLabel } from './BotConsent.jsx';
 import { workspaceConsentUi } from './WorkspaceConsentMac.jsx';
 import WorkspaceConsent, { ProviderPicker } from './WorkspaceConsent.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { splitConfirmTitle } from '../lib/confirmText.js';
 import { separateGrants, botGrant, providerName, hasGrant, readGrants } from '../lib/botConsent.js';
+import { agentIconOf } from '../lib/agentCatalog.js';
+import AgentIcon from './AgentIcon.jsx';
 
 // The same account permissions are available during setup, in settings and from a channel.
 export function WorkspaceConsentButton({ room }) {
@@ -21,7 +24,8 @@ export function WorkspaceConsentButton({ room }) {
   </>;
 }
 
-export default function BotConsentSettings({ rooms, room, workspaceOnly = false }) {
+// heading=false: 부르는 쪽이 이미 묶음 제목을 그린 자리(설정 › 에이전트 연결). 제목을 두 번 그리지 않아요(소유자 31).
+export default function BotConsentSettings({ rooms, room, workspaceOnly = false, heading = true }) {
   const { t } = useT();
   const { spaces, spaceId } = useContext(ConsentRooms);
   const channels = room ? [...rooms.filter((r) => r.id !== room.id), { ...room, joined: true }] : rooms;
@@ -38,6 +42,9 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false 
     readGrants(window.room.api).then((rows) => { if (live) setGrants(rows); }, () => { if (live) setError(true); });
     return () => { live = false; };
   }, [attempt]);
+
+  // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
+  useScreenFail(error && !grants ? t('composer.consent.failed') : '', () => { setError(false); setAttempt((n) => n + 1); });
 
   const save = async (changes, batch = true) => {
     setBusy(true);
@@ -61,11 +68,11 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false 
     ? providers.map((id) => botGrant(id, scope, roomId)).filter((g) => !hasGrant(grants, g)) : [];
   const { Section, Select } = workspaceConsentUi;
   return <>
-    {!workspaceOnly && <>
+    {!workspaceOnly && (heading ? <>
       <h3>{t('composer.consent.heading')}</h3>
       <p className="set-row-desc set-gdesc">{t('composer.consent.note')}</p>
-    </>}
-    {error && <ErrorLine text={t('composer.consent.failed')} onRetry={() => { setError(false); setGrants(null); setAttempt(attempt + 1); }} />}
+    </> : <p className="set-row-desc">{t('composer.consent.note')}</p>)}
+    {error && (grants ? <ErrorLine text={t('composer.consent.failed')} onRetry={() => { setError(false); setGrants(null); setAttempt(attempt + 1); }} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
     {!grants && !error && <LoadingText />}
     {grants && <WorkspaceConsent ui={workspaceConsentUi} rooms={channels} spaces={spaces} roomId={room?.id} spaceId={room?.spaceId ?? spaceId}
       grants={grants} onChange={save} busy={busy} />}
@@ -73,7 +80,7 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false 
       {separate.map((g) => (
         <div key={JSON.stringify([g.provider, g.roomId, g.spaceId, g.scope])} className="set-row">
           <div className="set-title-wrap">
-            <div className="set-title"><b>{providerName(g.provider)} · {t('composer.consent.scope.' + g.scope)}</b></div>
+            <div className="set-title"><AgentIcon icon={agentIconOf(g.provider)} label={providerName(g.provider)} size={18} /><b>{providerName(g.provider)} · {t('composer.consent.scope.' + g.scope)}</b></div>
             {g.spaceId && <p className="set-row-desc">{spaceLabel(t, spaces, g.spaceId)}</p>}
             {g.roomId && <p className="set-row-desc">{roomLabel(g.roomId)}</p>}
           </div>
@@ -110,7 +117,7 @@ function ConfirmProviders({ choices, room, onClose, onAllow }) {
     <BusyButton className="btn primary" onClick={onAllow}>{t('composer.consent.allow')}</BusyButton>
   </>}>
     {choices.length > 1 && <ul className="set-rows boxed">
-      {choices.map((g) => <li className="set-row" key={g.provider}>{providerName(g.provider)}</li>)}
+      {choices.map((g) => <li className="set-row set-row-lead" key={g.provider}><AgentIcon icon={agentIconOf(g.provider)} label={providerName(g.provider)} size={18} />{providerName(g.provider)}</li>)}
     </ul>}
   </Modal>;
 }

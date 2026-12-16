@@ -1,7 +1,7 @@
 // 구성원 목록과 프로필 창: 표시·정렬·프로필에 보일 줄(순수 로직)과 여는 곳
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import { memberRows, memberSub, mentionTarget, onlineCount, presenceText, profileAction, profileLines, profilePerson, sortMembers } from '../src/lib/members.js';
 import { closeProfile, openProfile, profileTarget } from '../src/lib/profileCard.js';
 import { dupNameSet } from '../src/lib/format.js';
@@ -57,7 +57,7 @@ test('프로필의 줄: 빈 필드는 빼고, 방 맥락이 있을 때만 역할
     { key: 'email', label: '이메일', value: '나래@example.com', copy: true },
     { key: 'role', label: '이 채널에서의 역할', value: '기획' },
     // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-    { key: 'ai', label: '봇', value: '나래님의 봇 · Claude · 부를 수 있음 · 작업 중' },
+    { key: 'ai', label: '봇', value: '나래님의 봇 · Claude · 부를 수 있음 · 작업 중', parts: ['나래님의 봇', { platform: 'claude', text: 'Claude' }, '부를 수 있음 · 작업 중'] },
   ]);
   const plain = profileLines(profilePerson({ userId: 1, members }));
   // 말씨 기준(docs/glossary.md): '안 씀' → '사용 안 함'
@@ -101,17 +101,13 @@ test('프로필 창 저장소: 어디서든 열고 닫음(사람 번호가 없�
   assert.equal(profileTarget(), null);
 });
 
-test('화면: 아바타 묶음은 구성원 목록을 열고(좁으면 ⋯ 메뉴의 "구성원"), 같은 프로필 창을 메시지·안내 줄·방 정보·접속 목록·@이름에서 엶', () => {
+test('화면: 구성원은 옆 칸 정보의 구성원 한 곳(머리 얼굴 묶음 없음, r3), 같은 프로필 창을 메시지·안내 줄·방 정보·접속 목록·@이름에서 엶', () => {
   const room = read('components/Room.jsx');
-  assert.match(room, /className="avatar-stack" aria-haspopup="menu" aria-expanded=\{!!people\}[^\n]*onClick=\{\(e\) => setPeople\(people \? null : e\.currentTarget\)\}/);
-  assert.match(room, /!fit\.people && \{ label: '구성원', icon: <Icon\.People size=\{16\} \/>, run: \(\) => setPeople\(menu\) \}/);
-  assert.match(room, /<MembersMenu anchor=\{people\} members=\{members\} online=\{online\} meId=\{user\.id\} roomId=\{room\.id\}/);
-  const list = read('components/Members.jsx');
-  assert.match(list, /role="menuitem" className="menu-item member-item"/); // 메뉴 항목이라 ↑↓ 로 옮김
-  assert.match(list, /onClick=\{\(\) => \{ onClose\(\); openProfile\(\{ userId: r\.userId, roomId \}\); \}\}/);
-  // 방은 초대받은 사람만 들어오므로 목록 맨 아래에 [사람 초대](초대할 수 있는 방에서만: 구성원이고, 1:1 대화·보관된 방이 아님)
-  assert.match(list, /\{onInvite && <MenuItem icon=\{<Icon\.PersonAdd size=\{16\} \/>\} onClick=\{\(\) => \{ onClose\(\); onInvite\(\); \}\}>사람 초대<\/MenuItem>\}\n\s*<\/Menu>/);
-  assert.match(room, /onInvite=\{me && !room\.dm && !room\.archived \? \(\) => onRoomAction\(room\.id, 'invite'\) : undefined\}/);
+  assert.doesNotMatch(room, /avatar-stack|fit\.people/);
+  assert.doesNotMatch(room, /MembersMenu/, '머리에 구성원 팝업을 따로 두지 않음');
+  assert.equal(fs.existsSync(new URL('../src/components/Members.jsx', import.meta.url)), false);
+  // 사람 초대는 방 동작 목록과 정보 칸 구성원 끝 한 줄(같은 이름)
+  assert.match(read('components/InfoPanel.jsx'), /onClick=\{\(\) => onOpen\('invite'\)\}><Icon\.PersonAdd size=\{16\} \/>사람 초대<\/button>/);
   const msg = read('components/Message.jsx');
   assert.match(msg, /className="msg-name who-btn name"[^\n]*onClick=\{\(\) => showProfile\(m, ctx\)\}/);
   assert.match(msg, /className="who-btn avatar-btn" tabIndex=\{-1\}/);
@@ -124,6 +120,6 @@ test('화면: 아바타 묶음은 구성원 목록을 열고(좁으면 ⋯ 메�
   assert.match(dialog, /action === 'dm' && <button[^\n]*>.*메시지 보내기<\/button>/);
   assert.match(dialog, /action === 'edit' && <button[^\n]*>.*프로필 수정<\/button>/);
   assert.match(dialog, /useCopy\(\)/); // 메일 복사는 공통 복사 함수
-  assert.doesNotMatch(dialog + list, /참여자/); // 용어표: 구성원
+  assert.doesNotMatch(dialog, /참여자/); // 용어표: 구성원
   assert.match(read('App.jsx'), /<ProfileHost snap=\{snap\} user=\{user\} online=\{online\} connected=\{connected\}/);
 });

@@ -7,11 +7,13 @@ import { ko, en } from './support/dict.mjs';
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const auth = read('src/ui/Auth.jsx');
 
-test('2.1 연결 안 됨: Mac 연결 화면 문구, 시도 횟수, 세 번 넘으면 까닭 셋, 로그아웃은 확인 시트', () => {
+test('2.1 연결 안 됨: Mac 연결 화면 문구, 시도 횟수, 세 번 넘으면 까닭 둘(인터넷 연결·서버 점검, 회사 VPN 없음), 로그아웃은 확인 시트', () => {
   assert.match(auth, /export function Offline\(\{ room, tries = 1, onRetry, onLogout, onError \}\)/);
   assert.match(auth, /const n = Math\.max\(1, tries\);[^\n]*\n\s*const off = n > 3;/);
   assert.match(auth, /t\('auth\.connect\.offTitle'\) : t\('auth\.connect\.connecting'\)/);
-  for (const k of ['auth.connect.net', 'mobile.auth.netSub', 'auth.brand.vpn', 'auth.connect.vpnSub', 'auth.connect.maint', 'auth.connect.askAdmin']) assert.ok(auth.includes(`t('${k}'`), k);
+  for (const k of ['auth.connect.net', 'mobile.auth.netSub', 'auth.connect.maint', 'auth.connect.askAdmin']) assert.ok(auth.includes(`t('${k}'`), k);
+  assert.doesNotMatch(auth, /vpn/i, '회사 VPN 까닭은 없어요(특정 망에서만 열리는 서버가 없음)');
+  assert.equal((auth.slice(auth.indexOf('<ul className="m-why">'), auth.indexOf('</ul>', auth.indexOf('<ul className="m-why">'))).match(/<li>/g) || []).length, 2);
   assert.match(auth, /<ConfirmSheet open=\{askOut\}[^\n]*title=\{t\('mobile\.me\.logoutAsk'\)\}/);
   assert.match(read('src/ui/MobileApp.jsx'), /if \(r\.status === 'offline'\) \{ setOfflineTries\(\(n\) => n \+ 1\); setPhase\('offline'\); return; \}/);
   assert.equal(ko('mobile.auth.everyFew', { n: 2 }), '몇 초마다 다시 시도해요 · 2번째');

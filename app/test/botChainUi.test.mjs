@@ -13,7 +13,7 @@ import { BOT_HELD, BOT_HELD_BUDGET, BOT_SKIPPED } from '../core/botName.mjs';
 const dir = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '.tmp-chain-ui-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const out = path.join(dir, 'message.mjs');
-await build({ entryPoints: [fileURLToPath(new URL('../src/components/Message.jsx', import.meta.url))], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text' } });
+await build({ entryPoints: [fileURLToPath(new URL('../src/components/Message.jsx', import.meta.url))], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.png': 'dataurl' } });
 const { default: Message } = await import(pathToFileURL(out).href);
 const members = [{ userId: 3, name: '나', ai: 'claude' }, { userId: 8, name: '박밥', ai: 'kiro', aiMentionStatus: 'online' }, { userId: 9, name: '최국', ai: 'codex', aiMentionStatus: 'online' }];
 const render = (meta) => renderToStaticMarkup(React.createElement(Message, { m: { id: 51, roomId: 7, kind: 'chat', authorId: 3, authorName: '나', authorIsAi: true, body: '@박밥님의 봇 @최국님의 봇', createdAt: '2026-11-29T09:00:00Z', reactions: [], meta }, stamp: true, ctx: { user: { id: 3, name: '나' }, members, names: [], canPost: true, roomId: 7 } }));

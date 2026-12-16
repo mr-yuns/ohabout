@@ -24,7 +24,6 @@ test('채널 정보의 접기 단추: 강조가 위·아래 구분선 폭 안, �
   const tokens = read('src/theme/tokens.css');
   assert.match(tokens, /--panel-hover-soft: color-mix\(in srgb, var\(--panel\), var\(--ink\) 2\.8%\);/);
   assert.match(tokens, /--panel-hover-soft: color-mix\(in srgb, var\(--panel\), var\(--ink\) 3%\);/);
-  assert.match(styles, /\.avatar-stack:hover \{ background: var\(--hover\); --stack-ring: var\(--bg-hover\); \}/);
 });
 
 test('홈 대화 목록 제목: 강조가 글자에 붙지 않고(양옆 8px) 대화 칸 제목과 같은 자리에서 시작', () => {

@@ -110,7 +110,7 @@ test('@supports not (color-mix) 고정색이 color-mix 계산값과 같음(iOS 1
 test('창 뒤 비침: 반투명 바탕(--tray) 위 글자(--ink·--sub·--muted)가 흰·검은 바탕화면 모두에서 4.5:1 이상(밝게·어둡게)', () => {
   for (const [name, head, base] of [['밝게', ':root[data-vibrancy="on"]', lightAll], ['어둡게', ':root[data-theme="dark"][data-vibrancy="on"]', darkAll]]) {
     const own = allDecls(head);
-    assert.deepEqual(Object.keys(own).sort(), ['--tray', '--tray-img'], `${name}: 창 바탕 두 값만 바꿈(카드·목록·입력창은 불투명 그대로)`);
+    assert.deepEqual(Object.keys(own).sort(), ['--aurora-img', '--tray'], `${name}: 창 바탕(단색 + 로그인 화면 빛 덩어리) 두 값만 바꿈(카드·목록·입력창은 불투명 그대로)`);
     const m = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(own['--tray']);
     assert.ok(m, `${name} --tray 는 rgba`);
     const alpha = Number(m[4]);
@@ -125,8 +125,8 @@ test('창 뒤 비침: 반투명 바탕(--tray) 위 글자(--ink·--sub·--muted)
     // 불투명 바탕(--tray)과 같은 색에서 알파만 더한 것인지(색이 따로 놀지 않게)
     const opaque = get(base, '--tray');
     [1, 2, 3].forEach((i, k) => assert.equal(Number(m[i]), opaque[k], `${name} --tray 색`));
-    // 2026-12 글라스 개편: 바탕은 오로라 빛 덩어리 네 개(--aurora-img 와 같은 자리)
-    assert.ok(own['--tray-img'].match(/rgba\(/g).length === 4, `${name} 빛 덩어리 네 겹도 같은 투명도`);
-    assert.ok([...own['--tray-img'].matchAll(/rgba\([^)]*,\s*([\d.]+)\)/g)].every((x) => Number(x[1]) === alpha), `${name} 빛 덩어리 투명도가 바탕과 같음`);
+    // 로그인·처음 설정 화면의 오로라 빛 덩어리 네 개(--aurora-img 와 같은 자리)도 같은 투명도
+    assert.ok(own['--aurora-img'].match(/rgba\(/g).length === 4, `${name} 빛 덩어리 네 겹도 같은 투명도`);
+    assert.ok([...own['--aurora-img'].matchAll(/rgba\([^)]*,\s*([\d.]+)\)/g)].every((x) => Number(x[1]) === alpha), `${name} 빛 덩어리 투명도가 바탕과 같음`);
   }
 });

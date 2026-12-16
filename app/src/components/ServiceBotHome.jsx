@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, LoadingText } from '../ui.jsx';
 import { ExtAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
-import { ORIGIN_TAG, RUN_KIND, extActNotice, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, triggerTitle, weekUsage } from '../lib/serviceBots.js';
-import { EXT_ACT_DONE, extActLoop, extReplyText, failText, upkeepLine } from '../lib/svcText.js';
+import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, tookShown, triggerTitle, weekUsage } from '../lib/serviceBots.js';
+import { EXT_ACT_DONE, extActLoop, extReplyText, failText, svcWaitText, upkeepLine } from '../lib/svcText.js';
 import { GithubWaiting, useGithubBot } from './ServiceBotGithub.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { AutoRunDetail, useSuggestions } from './ServiceBotAuto.jsx';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
 import { extLabelText, runLogSteps } from '../../core/serviceBotText.mjs';
 import { useT } from '../lib/i18n.jsx';
+import PullRefresh from './PullRefresh.jsx';
 
 // 봇 자세히의 홈 탭(서비스 봇 설계안 7.3.1): 위에서 아래로 내 확인 필요 → 진행 중 → 기다리는 중 → 트리거 + 맨 아래 최근 끝난 실행.
 // 확인 필요는 이 Mac 실행기가 기다리는 승인(기한 없음)과, 실행하지 못하고 만료된 요청([다시 보내기]), 기억 확인 필요, 둘러보기 제안([넘기기]·[시키기], PR 13)이에요.
@@ -25,7 +26,7 @@ function Section({ title, count, tone = '', aside = null, children }) {
   );
 }
 
-export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom, onToast, now, user }) {
+export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom, onToast, now, user, pull = null, onRetryRun = null }) {
   const { t } = useT();
   // GitHub PR 이 기다리는 까닭(CI·리뷰·충돌, 서버 svc_gh_pr_state): 이 봇이 일한 PR 가운데 열린 것
   const gh = useGithubBot(bot, user?.features?.svcBotConnectors === true);
@@ -67,6 +68,8 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
   const waiting = runs.filter((r) => r.state === 'waiting_mac');
   const missed = (inbox || []).filter((i) => ['expired', 'failed'].includes(i.state));
   const ended = runs.filter((r) => ['done', 'failed', 'cancelled'].includes(r.state));
+  const lastFailedId = ended[0]?.state === 'failed' ? ended[0].id : null; // [다시 시도]는 가장 최근 실행이 실패했을 때 그 줄에만
+  const retryWhy = svcRunBlock(bot);
   const usage = weekUsage(runs, now);
   const trigName = (id) => {
     const trg = allTriggers.find((x) => x.id === id);
@@ -119,6 +122,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
   const nothing = !askCount && !live.length && !waiting.length && !ghWait.length && !triggers.length && !ended.length;
   return (
     <div className="svc-scroll">
+      {pull && <PullRefresh pull={pull} />}
       {nothing && (
         <div className="svc-home-empty">
           <Icon.Sparkle size={18} />
@@ -127,7 +131,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
         </div>
       )}
       {askCount > 0 && (
-        <Section title={t('home.svc.needMe')} count={askCount} tone="warn" aside={t('bots.homeTab.askAside')}>
+        <Section title={t('bots.group.asks')} tone="warn">
           <div className="svc-card warn">
             {asks.map((a) => (
               <div key={a.id} className="svc-ask">
@@ -196,7 +200,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                   <span className="svc-line-icon gray"><Icon.Clock size={14} /></span>
                   <div className="svc-line-text">
                     <b>{runTitle(r)}</b>
-                    <small>{queued ? t('bots.homeTab.queued') : t(bot.thisMac === false ? 'bots.homeTab.waitHost' : 'bots.homeTab.waitMac', { when: i?.expiresAt ? nextText(i.expiresAt, now) : '' })}</small>
+                    <small>{svcWaitText({ queued, until: i?.expiresAt ? nextText(i.expiresAt, now) : '' })}</small>
                   </div>
                   <span className="svc-chip">{queued ? t('bots.homeTab.chipQueued') : t('bots.homeTab.chipMac')}</span>
                 </div>
@@ -224,7 +228,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                     <small>{on && trg.nextAt ? t('bots.homeTab.next', { when: nextText(trg.nextAt, now) }) : last ? t('bots.homeTab.last', { ago: agoText(last.endedAt || last.createdAt, now), result: (last.state === 'done' ? t('bots.homeTab.result.done') : last.state === 'failed' ? t('bots.homeTab.result.failed') : last.state === 'cancelled' ? t('bots.homeTab.result.cancelled') : t('bots.homeTab.section.live')) }) : t('bots.homeTab.never')}</small>
                   </button>
                   {on
-                    ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => toggle(trg)}><Icon.Pause size={12} />{t('bots.action.pause')}</button>
+                    ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => toggle(trg)}><Icon.Power size={12} />{t('bots.homeTab.turnOff')}</button>
                     : <button type="button" className="btn sm primary" disabled={!!busy || bot.state === 'paused'} title={bot.state === 'paused' ? t('bots.homeTab.needBotOn') : undefined} onClick={() => toggle(trg)}><Icon.Play size={12} />{t('bots.homeTab.turnOn')}</button>}
                 </div>
               );
@@ -240,9 +244,16 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
               <button type="button" className="svc-run as-btn" aria-expanded={openRun === r.id} onClick={() => toggleRun(r)}>
                 <span className={`svc-run-st ${r.state}`}>{r.state === 'done' ? <><Icon.Check size={11} />{t('bots.homeTab.chip.done')}</> : r.state === 'failed' ? <><Icon.Close size={11} />{t('bots.homeTab.result.failed')}</> : <><Icon.Pause size={11} />{t('bots.homeTab.result.cancelled')}</>}</span>
                 <b className="svc-run-title">{runTitle(r)}</b>
-                <small className="svc-run-where">{[r.roomId ? roomTitle(r.roomId) : r.kind === 'chat' ? RUN_KIND.chat : t('bots.homeTab.botScreen'), (r.state === 'failed' || r.error === 'missed') && r.error ? failText(r.error) : '', agoText(r.endedAt || r.createdAt, now)].filter(Boolean).join(' · ')}</small>
-                <small className="svc-run-took">{r.usage?.ms ? took(r.usage.ms) : ''}</small>
+                <small className="svc-run-where">{[r.roomId ? roomTitle(r.roomId) : r.kind === 'chat' ? RUN_KIND.chat : t('bots.homeTab.botScreen'), r.state !== 'failed' && r.error === 'missed' ? failText(r.error) : '', agoText(r.endedAt || r.createdAt, now)].filter(Boolean).join(' · ')}</small>
+                <small className="svc-run-took">{r.usage?.ms ? tookShown(r.usage.ms) : ''}</small>
               </button>
+              {/* 실패한 실행: 까닭 한 줄 + [다시 시도](지금 실행과 같은 길, 권한·승인 그대로, U-054). 맨 위의 실패 줄에만. */}
+              {r.state === 'failed' && (
+                <div className="svc-run-fail" role="note">
+                  <Icon.Info size={12} /><span>{failText(r.error || 'run_error')}</span>
+                  {r.id === lastFailedId && onRetryRun && <button type="button" className="btn sm" aria-disabled={retryWhy ? true : undefined} title={retryWhy || undefined} onClick={() => onRetryRun()}><Icon.Refresh size={12} />{t('common.retry')}</button>}
+                </div>
+              )}
               {r.extReply && (
                 <div className={`svc-run-ext ${r.extReply}`}>
                   {r.ext?.url ? <a href={r.ext.url} target="_blank" rel="noreferrer">{extReplyText(r)} <Icon.Out size={11} /></a> : <span>{extReplyText(r)}</span>}

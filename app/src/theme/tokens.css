@@ -3,7 +3,8 @@
    color-mix() 로 만든 값은 iOS 16.0·16.1 이 못 읽어서(16.2 부터), 맨 아래 @supports 블록이 같은 값을 고정색으로 다시 정합니다(기본 파랑 기준).
    밝게 = :root, 어둡게 = :root[data-theme="dark"]. data-theme 은 화면(Mac main.jsx · 폰 ui/theme.js)이 붙입니다.
    글자 크기·간격·단추 높이는 Mac 은 px, 폰은 rem 이라 각 styles.css · mobile.css 에 둡니다.
-   2026-12 글라스 개편(design/glass-redesign): 바탕은 오로라(--tray 바탕색 + --tray-img 빛 덩어리 네 개), 판은 유리 3단계(--glass-soft · --glass · --glass-strong),
+   2026-12 글라스 개편(design/glass-redesign): 바탕은 차분한 단색(--tray, 로그인·처음 설정만 오로라 --aurora-img), 판은 유리 3단계(--glass-soft · --glass · --glass-strong),
+   2026-12 흰 바탕 개편: 밝게는 창 바탕도 판도 흰색이에요(흰 위에 흰). 판은 회색 바탕 대신 가는 선(--rim, 11%)과 옅은 그림자로, 고른 칸은 옅은 회색 채움(--tray-on · --glass-on)으로 나눠요.
    글자는 ink/sub/muted, 어둡게는 중립 흑연색. 옛 이름(--tray · --glass · --glass-line · --edge 등)은 그대로 두고 새 값으로 이었어요. 새 이름 표는 COMPONENTS.md. */
 :root {
   color-scheme: light;
@@ -41,19 +42,20 @@
   --scrim: rgba(20,28,48,.24);
   --badge: #d0343a;
   --glass: rgba(255,255,255,.60); /* 유리 중간(막대·머리 줄·탭 막대·카드 틀) */
-  --glass-line: rgba(255,255,255,.80); /* 옛 이름: 유리 판의 얇은 빛 테두리(--rim 과 같은 값) */
+  --glass-line: rgba(20,28,48,.11); /* 옛 이름: 유리 판의 얇은 테두리(--rim 과 같은 값) */
   --edge: rgba(255,255,255,.95); /* 옛 이름: 유리 판 위쪽 안쪽 빛줄(--hi 의 색) */
   --on-accent-line: rgba(255,255,255,.25); /* 주 단추·앱 마크 위쪽 안쪽 빛줄 */
   --on-accent-line2: rgba(255,255,255,.2);
   --btn-edge: rgba(0,0,0,.12);
   --btn-drop: rgba(0,0,0,.16);
-  --shadow-auth: 0 1px 2px rgba(22,30,54,.06), 0 18px 48px -18px rgba(38,52,96,.30); /* 로그인 전 카드(유리 그림자와 같음) */
-  --shadow-chrome: 0 8px 24px rgba(20,28,48,.08);
-  --shadow-card: 0 8px 24px rgba(20,28,48,.07), 0 1px 2px rgba(20,28,48,.05);
-  --shadow-thumb: 0 1px 2px rgba(20,28,48,.06), 0 2px 6px -1px rgba(20,28,48,.08);
-  --shadow-pop: 0 0 0 1px rgba(20,28,48,.06), 0 8px 16px -4px rgba(20,28,48,.08), 0 32px 64px -12px rgba(20,28,48,.18);
-  --shadow-menu: 0 8px 28px rgba(20,28,48,.12), 0 1px 3px rgba(20,28,48,.06);
-  --shadow-soft: 0 1px 2px rgba(20,28,48,.06);
+  --shadow-auth: 0 1px 2px rgba(22,30,54,.06), 0 18px 48px -18px rgba(38,52,96,.30); /* 로그인 전 카드(오로라 빛 덩어리 위에 떠 있어 앱 안 유리 그림자보다 진함) */
+  /* 밝게 그림자는 푸른 기 없는 중립 회색으로 아주 옅게(흰 위에 흰: 판은 가는 선이 나누고 그림자는 겨우 보이는 정도). 입력창(--shadow-composer)·로그인 카드(--shadow-auth)만 예전 그대로 */
+  --shadow-chrome: 0 1px 2px rgba(0,0,0,.03), 0 4px 14px rgba(0,0,0,.05);
+  --shadow-card: 0 1px 2px rgba(0,0,0,.04), 0 4px 14px rgba(0,0,0,.04);
+  --shadow-thumb: 0 1px 2px rgba(0,0,0,.06), 0 2px 6px -1px rgba(0,0,0,.08);
+  --shadow-pop: 0 0 0 1px rgba(0,0,0,.05), 0 8px 16px -4px rgba(0,0,0,.07), 0 28px 56px -12px rgba(0,0,0,.16);
+  --shadow-menu: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.14);
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.05);
   --t0-bg: #e4ecfc;
   --t0-ink: #1f4fb0;
   --t1-bg: #dff2e5;
@@ -66,15 +68,23 @@
   --t4-ink: #a02f28;
   --t5-bg: #eceef2;
   --t5-ink: #4a4f58;
-  /* 창 바탕 = 오로라: 바탕색(--tray, --aurora-base 와 같은 값) 위에 빛 덩어리 네 개(--tray-img = --aurora-img). 쓰는 곳은 background: var(--tray-img), var(--tray) */
-  --tray: #e7ebf2;
-  --tray-img: var(--aurora-img);
+  /* 창 바탕 = 흰색 단색(--tray, --aurora-base 와 같은 값. 판·카드와 같은 흰색이라 판은 가는 선과 옅은 그림자로만 나뉨). 빛 덩어리(오로라 --aurora-img)는 지금 바탕으로 쓰는 화면이 없음(r7: 로그인·가입 화면도 흰 단색).
+     --tray-img 하나가 앱 안 모든 화면(Mac·폰)의 바탕 그림 스위치: none 이면 단색. 쓰는 곳은 background: var(--tray-img), var(--tray) */
+  --tray: #ffffff;
+  --tray-img: none;
   /* 앱 안에서만 쓰는 이름: 위 값에서 같은 방향으로 이어 만듦 */
   --hover-soft: rgba(20,28,48,.028);
   --bg-hover: color-mix(in srgb, var(--bg), var(--ink) 5%);
   --panel-hover-soft: color-mix(in srgb, var(--panel), var(--ink) 2.8%);
-  --rail-on: var(--surface);
-  --rail-on-ring: rgba(20,28,48,.1);
+  --rail-on: var(--side-on); /* 흰 바탕 위 고른 막대 단추: 흰 받침은 보이지 않아 옅은 회색 채움 */
+  --rail-on-ring: transparent;
+  /* 흰 바탕 위에서 고른 칸·가리킨 칸(밝게는 옅은 회색 채움, 판 그림자 없음 · 어둡게는 예전 그대로 카드색 받침과 가는 고리).
+     --tray-on: 창 바탕에 바로 놓인 목록 줄·묶음 칩 · --glass-on: 유리 판(막대·설정 목차) 위 고른 칸 · --glass-hover: 위 막대 유리 칸을 가리킬 때 */
+  --tray-on: var(--side-on);
+  --tray-on-shadow: none;
+  --glass-on: var(--side-on);
+  --glass-on-shadow: none;
+  --glass-hover: var(--side-hover);
   --rail-on-closed: var(--side-bg);
   --ai-pane-bg: var(--panel);
   --sk-side-shine: rgba(255,255,255,.75);
@@ -88,7 +98,7 @@
   --code-ink: #23262c;
   --scroll: rgba(20,28,48,.16);
   --shadow-composer: 0 1px 2px rgba(20,28,48,.04), 0 6px 18px rgba(20,28,48,.06);
-  --shadow-float: 0 1px 2px rgba(20,28,48,.07), 0 6px 18px rgba(20,28,48,.07);
+  --shadow-float: 0 1px 2px rgba(0,0,0,.06), 0 6px 18px rgba(0,0,0,.06);
   --switch-off: #d0d4db;
   --violet: #7a4fc4;
   /* 코드 강조·즐겨찾기 별 */
@@ -121,7 +131,7 @@
 
   /* ---------- 유리(2026-12 글라스 개편) ----------
      오로라 바탕색과 빛 덩어리 네 개(빙하 파랑 · 민트 · 살구 · 라일락). 덩어리 자리는 --aurora-img 하나로 정하고 어둡게는 색만 바꿔요. */
-  --aurora-base: #e7ebf2;
+  --aurora-base: #ffffff;
   --aurora-1: #afc3f7;
   --aurora-2: #bde5d6;
   --aurora-3: #f5cfbf;
@@ -130,17 +140,24 @@
   /* 유리 3단계: 글이 많을수록 진하게. 옅게(칩·hover·보조 단추) · 중간(--glass, 위) · 진하게(메시지·폼·설정 줄·팝오버) */
   --glass-soft: rgba(255,255,255,.45);
   --glass-strong: rgba(255,255,255,.86);
-  /* 투명도 줄이기·backdrop-filter 를 못 쓰는 곳의 불투명 대체(오로라 바탕색 위에 같은 유리를 섞은 색) */
-  --glass-soft-solid: #f2f4f8;
-  --glass-solid: #f5f7fa;
-  --glass-strong-solid: #fcfcfd;
+  /* 투명도 줄이기·backdrop-filter 를 못 쓰는 곳의 불투명 대체(오로라 바탕색 위에 같은 유리를 섞은 색: 밝게는 흰 위 흰 유리라 모두 흰색) */
+  --glass-soft-solid: #ffffff;
+  --glass-solid: #ffffff;
+  --glass-strong-solid: #ffffff;
   --glass-filter: blur(24px) saturate(170%);
-  --rim: rgba(255,255,255,.80); /* 얇은 빛 테두리 1px */
-  --rim-solid: #f7f8fb; /* 배지·점 둘레를 판 색으로 끊는 고리 */
+  /* 떠 있는 메뉴·말풍선·팝오버(.menu · .tip · .msg-actions · .palette)와 알림 판(.alerts-pop): 밝게는 불투명 흰색에 가는 선(--rim)·부드러운 그림자라
+     흰 바탕 위에서 뒤 글자가 비치지 않아요. 어둡게는 예전 그대로 유리(메뉴는 진한 유리, 알림 판은 중간 유리) + 흐림 */
+  --menu-bg: #ffffff;
+  --menu-filter: none;
+  --pop-bg: #ffffff;
+  --pop-filter: none;
+  --pop-shadow: var(--shadow-glass-pop);
+  --rim: rgba(20,28,48,.11); /* 판의 얇은 테두리 1px(밝게는 흰 바탕 위에서 1배 화면에도 또렷한 가는 회색 선: --side-line 9% 와 --line-strong 14% 사이, Claude iOS 의 선 굵기. 어둡게는 빛 테두리) */
+  --rim-solid: #ffffff; /* 배지·점 둘레를 판 색으로 끊는 고리 */
   --hi: inset 0 1px 0 rgba(255,255,255,.95); /* 위쪽 안쪽 하이라이트 */
   --sheen: rgba(255,255,255,.55); /* 윗면 광택(160도 선형, 42%까지) */
-  --shadow-glass: 0 1px 2px rgba(22,30,54,.06), 0 18px 48px -18px rgba(38,52,96,.30);
-  --shadow-glass-pop: 0 1px 2px rgba(22,30,54,.08), 0 30px 70px -24px rgba(38,52,96,.40);
+  --shadow-glass: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px -10px rgba(0,0,0,.10); /* 흰 바탕 위 판: 가는 선과 함께 겨우 보이게(중립 회색) */
+  --shadow-glass-pop: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.14); /* 떠 있는 메뉴·팝오버·진한 유리 판: 가는 선 + 부드러운 그림자 */
   --field-line: #7a7f88; /* 입력칸·인증번호 칸 경계(유리 진하게 위 3:1 이상) */
   --dot: #767b84; /* 새 글만 있음을 알리는 회색 점 */
   --shine: rgba(255,255,255,.45); /* 주 단추 위를 훑는 빛 */
@@ -256,6 +273,11 @@
   --panel-hover-soft: color-mix(in srgb, var(--panel), var(--ink) 3%);
   --rail-on: rgba(238,240,243,.1);
   --rail-on-ring: rgba(238,240,243,.05);
+  --tray-on: var(--surface);
+  --tray-on-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line);
+  --glass-on: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid);
+  --glass-on-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim);
+  --glass-hover: var(--surface);
   --rail-on-closed: rgba(238,240,243,.07);
   --sk-side-shine: rgba(238,240,243,.16);
   --on-ink: #14171d;
@@ -293,6 +315,11 @@
   --glass-soft-solid: #1c1e23;
   --glass-solid: #13151c;
   --glass-strong-solid: #13161c;
+  --menu-bg: var(--glass-strong);
+  --menu-filter: var(--glass-filter);
+  --pop-bg: var(--glass);
+  --pop-filter: blur(24px) saturate(1.4);
+  --pop-shadow: var(--shadow-chrome);
   --rim: rgba(255,255,255,.12);
   --rim-solid: #1e2129;
   --hi: inset 0 1px 0 rgba(255,255,255,.08);
@@ -304,10 +331,10 @@
   --shine: rgba(255,255,255,.22);
 }
 
-/* 창 뒤 비침(설정 › 화면, <html data-vibrancy="on">): 창 바탕(--tray · --tray-img 오로라 빛 덩어리)만 반투명으로, 카드·목록·입력창은 불투명 그대로.
+/* 창 뒤 비침(설정 › 화면, <html data-vibrancy="on">): 창 바탕(--tray, 로그인 화면은 --aurora-img 빛 덩어리도)만 반투명으로, 카드·목록·입력창은 불투명 그대로.
    바탕 뒤에 흰·검은 바탕화면이 와도 글자(--ink · --sub · --muted)가 4.5:1 이상 남는 정도(밝게 95% · 어둡게 86%)로 test/contrast.test.mjs 가 봅니다. */
-:root[data-vibrancy="on"] { --tray: rgba(231,235,242,.95); --tray-img: radial-gradient(38% 48% at 10% 14%, rgba(175,195,247,.95), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(214,203,245,.95), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(189,229,214,.95), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(245,207,191,.95), transparent 70%); }
-:root[data-theme="dark"][data-vibrancy="on"] { --tray: rgba(11,13,18,.86); --tray-img: radial-gradient(38% 48% at 10% 14%, rgba(29,45,94,.86), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(46,37,86,.86), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(18,68,58,.86), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(74,36,54,.86), transparent 70%); }
+:root[data-vibrancy="on"] { --tray: rgba(255,255,255,.95); --aurora-img: radial-gradient(38% 48% at 10% 14%, rgba(175,195,247,.95), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(214,203,245,.95), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(189,229,214,.95), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(245,207,191,.95), transparent 70%); }
+:root[data-theme="dark"][data-vibrancy="on"] { --tray: rgba(11,13,18,.86); --aurora-img: radial-gradient(38% 48% at 10% 14%, rgba(29,45,94,.86), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(46,37,86,.86), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(18,68,58,.86), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(74,36,54,.86), transparent 70%); }
 
 /* 투명도 줄이기(macOS·iOS 손쉬운 사용, 또는 화면이 <html data-transparency="reduce"> 를 붙였을 때): 유리 세 단계를 같은 자리의 불투명 색으로 바꾸고 흐림을 끕니다.
    --glass 를 쓰는 옛 자리(막대·머리 줄·메뉴·탭 막대)도 함께 불투명해져요. */

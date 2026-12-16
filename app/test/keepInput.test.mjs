@@ -16,7 +16,7 @@ test('질문을 보내는 사이 다른 대화로 옮기면 그 사이 친 글�
 });
 
 test('알림을 눌러도 쓰던 내용이 있을 수 있는 창은 닫지 않고, 창을 닫은 뒤 그 대화로 옮김', () => {
-  assert.match(app, /const HOLDS_INPUT = new Set\(\['artifact', 'feedback', 'invite', 'new', 'newSpace', 'redraft', 'roomSettings', 'settings', 'soloShare', 'spaceSettings'\]\);/);
+  assert.match(app, /const HOLDS_INPUT = new Set\(\['artifact', 'feedback', 'invite', 'new', 'newSpace', 'redraft', 'settings', 'soloShare', 'spaceSettings'\]\);/);
   assert.match(app, /if \(o && HOLDS_INPUT\.has\(o\.type\)\) \{ afterOverlay\.current = go; notify\('열려 있는 창을 닫으면 그쪽으로 이동해요\.'\); return; \}/);
   assert.match(app, /window\.room\.onOpenRoom\(\(\{ roomId, messageId, threadId, ai, requestId, flow \}\) => viaNotice\(\(\) => \{/);
   assert.match(app, /if \(!t\.roomId\) return;\n            viaNotice\(\(\) => \{/);
@@ -61,8 +61,8 @@ test('내 AI 로그인 단추가 실패하면 알림, 일하는 중에는 이어
   assert.match(panel, /<AiLoginButton ai=\{ai\} onChecked=\{recheck\} onError=\{\(m\) => onToast\?\.\(m, null, 'error'\)\} \/>/);
   // ⋯ 메뉴는 꼭 필요한 것만: 외부 앱·터미널에서 이어 가기와 주간 정리 초안은 뺐습니다.
   assert.doesNotMatch(panel, /resumeIn\(|aiWeekly\(/);
-  assert.match(read('src/components/AiSetup.jsx'), /onLoginError=\{\(m\) => onToast\(m, null, 'error'\)\}/);
-  assert.match(read('src/dialogs/Settings.jsx'), /<AiLoginButton ai=\{ai\} label="이 Mac에서 연결" onChecked=\{onChecked\} onError=\{setLoginError\} \/>/);
+  assert.match(read('src/components/BotChip.jsx'), /onLoginError=\{\(m\) => onToast\(m, null, 'error'\)\}/);
+  assert.match(read('src/dialogs/Settings.jsx'), /<AiLoginButton ai=\{agent\.id\} label="로그인" onChecked=\{onReload\} onError=\{setProblem\} \/>/);
 });
 
 test('알림 줄: 오류 알림이 떠 있으면 일반 알림은 그 뒤에, 마우스를 올린 동안 새 알림도 사라지지 않음', () => {

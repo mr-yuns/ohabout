@@ -4,10 +4,11 @@ import { aiLabelOf, clock, shortWhen, whenText } from './format.js';
 import { draftMentionRanges, mentionSource } from './mentions.js';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
-import { AUTO_LABEL, autoScheduleText, failText, ghGroupLabel, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence, upkeepLine } from './svcText.js';
-import { isAutoKind, openSuggestions } from '../../core/serviceBotAuto.mjs';
+import { autoScheduleText, failText, ghGroupLabel, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence } from './svcText.js';
+import { isAutoKind } from '../../core/serviceBotAuto.mjs';
 import { SETTINGS_FIELDS, cleanSetup, setupsOf } from '../../core/serviceBotSetup.mjs';
 import { EFFORT_LABEL } from '../../electron/aiOptions.mjs';
+import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 
 // 폰(mobile)이 아직 한국어 고정으로 쓰는 core 의 이름 낱말: 이 파일 안의 글은 svcBotWord() 로 언어를 따라가요.
 export { SERVICE_BOT } from '../../core/botName.mjs';
@@ -101,6 +102,8 @@ export function agoText(iso, now = Date.now()) {
 }
 
 /** 걸린 시간 "40초"·"6분"·"1시간 5분" */
+/** 걸린 시간 글, 1초가 안 되면 ''(목록·사용량 줄에 '0초'가 보이지 않게) */
+export const tookShown = (ms) => (Math.round(Number(ms) / 1000) > 0 ? took(ms) : '');
 export function took(ms) {
   const s = Math.max(0, Math.round(Number(ms) / 1000) || 0);
   if (s < 60) return t('bots.took.sec', { n: s });
@@ -123,7 +126,8 @@ export function weekUsage(runs = [], now = Date.now()) {
     ms += Number(r.usage?.ms) || 0;
     tok += (Number(r.usage?.inputTokens) || 0) + (Number(r.usage?.outputTokens) || 0);
   }
-  return { count, ms, tokens: tok, text: count ? t('bots.weekUsage.some', { count, took: took(ms), tokens: tok ? tokens(tok) : '' }) : t('bots.weekUsage.none') };
+  // 1초도 안 걸렸으면 '0초'를 쓰지 않아요(U-055)
+  return { count, ms, tokens: tok, text: count ? t('bots.weekUsage.some', { count, took: tookShown(ms), tokens: tok ? tokens(tok) : '' }) : t('bots.weekUsage.none') };
 }
 
 // ---------- 트리거
@@ -238,6 +242,34 @@ const LIVE = ['running', 'needs_owner'];
  * info: { asks: 그 봇의 확인 필요 수, runs: 그 봇의 진행 중·기다리는 실행(서버 svc.run), active: 이 Mac에서 도는 실행, next: 다음 예약 시각, lastFailed: 최근 실패 }
  * → { key, tone: 'warn'|'acc'|'bad'|'', text }
  */
+/**
+ * [지금 실행]을 누를 수 없는 까닭(누를 수 있으면 ''). 메뉴·머리 단추가 같은 조건으로 흐려지고 말풍선에 이 글을 보여요(U-053).
+ * 조건은 실행 길이 원래 거절하는 것과 같아요: 대화 플랫폼을 정하지 않은 봇(lib/botConsent.js botGrant), 실행 Mac 이 없는 다른 Mac 의 봇.
+ */
+export function svcRunBlock(bot) {
+  if (!isChatPlatform(String(bot?.settings?.platform || ''))) return t('bots.action.needPlatform');
+  if (bot?.thisMac === false && !bot?.hostDevice) return t('bots.action.needMac');
+  return '';
+}
+
+/**
+ * 서비스 봇 동작 목록 하나(ACTION-MAP §4, U-052): 목록 줄 오른쪽 클릭·⋯·Shift+F10 과 봇 머리 ⋯ 가 같이 써요.
+ * → [{ id, icon, label, danger? } | { sep: true }]. id: pause·resume·runHere·rename·delete
+ * [지금 실행]은 봇 머리 ▶ 단추, 설정은 바로 옆 [설정] 탭에 있어 메뉴에 다시 넣지 않아요(r3 D6).
+ * icon 은 Icon 의 이름(화면이 그려요). 멈춘 봇의 '다시 켜기'는 Power(지금 실행의 Play 와 다르게).
+ */
+export function serviceBotActions(bot) {
+  const paused = bot?.state === 'paused';
+  return [
+    paused ? { id: 'resume', icon: 'Power', label: t('bots.action.resume') } : { id: 'pause', icon: 'Pause', label: t('bots.action.pause') },
+    ...(bot?.thisMac === false ? [{ id: 'runHere', icon: 'Laptop', label: t('bots.head.runHere') }] : []),
+    { sep: true },
+    { id: 'rename', icon: 'Edit', label: t('bots.action.rename') },
+    { sep: true },
+    { id: 'delete', icon: 'Trash', label: t('bots.action.delete'), danger: true },
+  ];
+}
+
 export function botStatus(bot, info = {}, now = Date.now()) {
   const asks = Number(info.asks) || 0;
   const runs = info.runs || [];
@@ -253,17 +285,16 @@ export function botStatus(bot, info = {}, now = Date.now()) {
   return { key: 'idle', tone: '', text: bot?.places?.length ? t('bots.status.places', { n: bot.places.length }) : t('bots.status.noPlaces') };
 }
 
-/** 목록 묶음(설계안 7.2): 확인 필요 · 내 봇 · 이 Mac에서 실행하지 않음 */
-export function groupBots(bots = [], askCount = () => 0, query = '') {
+/**
+ * 목록(r3 D6): 봇은 한 목록에 그대로 있고(확인할 게 생겨도 자리를 옮기지 않아요, 줄 배지만), "이 Mac에서 실행하지 않음" 봇만 아래 작은 묶음.
+ * → [{ key: 'main', label: '', bots }, { key: 'other', label, bots }] 중 봇이 있는 것만. 찾기는 이름·핸들.
+ */
+export function groupBots(bots = [], query = '') {
   const key = String(query || '').trim().toLowerCase();
   const shown = bots.filter((b) => !key || `${b.name} ${b.handle}`.toLowerCase().includes(key));
-  const asks = shown.filter((b) => askCount(b.id) > 0);
-  const mine = shown.filter((b) => !asks.includes(b) && b.thisMac !== false);
-  const other = shown.filter((b) => !asks.includes(b) && b.thisMac === false);
   return [
-    { key: 'asks', label: t('bots.group.asks'), tone: 'warn', bots: asks },
-    { key: 'mine', label: t('bots.group.mine'), tone: '', bots: mine },
-    { key: 'other', label: t('bots.group.other'), tone: '', bots: other },
+    { key: 'main', label: '', bots: shown.filter((b) => b.thisMac !== false) },
+    { key: 'other', label: t('bots.group.other'), bots: shown.filter((b) => b.thisMac === false) },
   ].filter((g) => g.bots.length);
 }
 
@@ -355,17 +386,16 @@ export function chipOf(c) {
 
 // ---------- 멘션(설계안 7.6 끝, 6.2)
 
-/** 방에 둔 서비스 봇 가운데 검색어에 맞는 멘션 후보(부를 수 없는 봇은 흐리게 + "○○님만") */
+/** 방에 둔 서비스 봇 가운데 검색어에 맞는 멘션 후보. 내가 부를 수 있는 봇만 보여요(고를 수 없는 줄로 목록을 늘리지 않게, r3 D6). */
 export function svcMentionCandidates(bots = [], query = '') {
   const key = String(query || '').toLowerCase();
-  return bots.filter((b) => `${b.name} ${b.handle || ''}`.toLowerCase().includes(key)).slice(0, 20).map((b) => ({
-    svcBot: true, id: b.id, name: b.name, ownerName: b.ownerName || '', canAsk: b.canAsk !== false, paused: b.state === 'paused',
+  return bots.filter((b) => b.canAsk !== false && `${b.name} ${b.handle || ''}`.toLowerCase().includes(key)).slice(0, 20).map((b) => ({
+    svcBot: true, id: b.id, name: b.name, ownerName: b.ownerName || '', paused: b.state === 'paused',
   }));
 }
-/** 후보의 작은 글: "서비스 봇 · 김OO님" (+ 부를 수 없으면 "김OO님만") */
+/** 후보의 작은 글: "서비스 봇 · 김OO님" (+ 멈췄으면 "멈춤") */
 export function svcMentionRole(c) {
   const owner = c.ownerName ? t('bots.mentionRole.owner', { owner: c.ownerName }) : '';
-  if (!c.canAsk) return [svcBotWord(), c.ownerName ? t('bots.mentionRole.ownerOnly', { owner: c.ownerName }) : t('bots.mentionRole.noCall')].join(' · ');
   return [svcBotWord(), owner, c.paused ? t('bots.status.paused') : ''].filter(Boolean).join(' · ');
 }
 /**
@@ -404,179 +434,9 @@ export function askRow(a, roomTitle = '') {
   return { key: `svc:${a.id}`, title: `${a.botName || svcBotWord()} · ${what}`, sub: [svcBotWord(), roomTitle, agoText(a.createdAt)].filter(Boolean).join(' · ') };
 }
 
-// ---------- 홈(막대의 홈)의 "서비스 봇" 묶음: 내 확인 필요(맨 위) · 진행 중·기다리는 중 · 다가오는 예정 · 최근 결과
-
-/** 홈 서비스 봇 묶음에 보이는 줄 수(넘으면 [모두 보기]) */
-export const HOME_SVC_MAX = 5;
-const HOME_SVC_ORDER = { ask: 0, ext: 1, missed: 2, suggest: 3 };
-/** 카드 머리의 종류 거르기(전체 · 승인 · 외부 요청 · 제안 · 실패). 승인에는 PC 작업 확인이 들어가요. 전체는 위 차례(종류 → 최근)대로. */
-export const HOME_SVC_KINDS = ['all', 'ask', 'ext', 'suggest', 'missed'].map((id) => labeled(id, () => t(`bots.homeKind.${id}`)));
-
-/**
- * 홈의 서비스 봇 묶음: 승인·PC 작업 확인(asks) → 목록 밖 외부 요청·고리 한도 멈춤(extAsks 의 pending) → 실행하지 못한 요청(inbox 의 expired·failed)
- * → 둘러보기 제안(끝난 둘러보기의 남은 제안). 같은 종류 안에서는 최근 것부터. 기능을 끈 계정·봇이 없는 계정은 늘 빈 목록이에요.
- * 진행 중·기다리는 중·다가오는 예정·최근 결과는 아래 homeSvcGroups 가 따로 모아요.
- * inbox: 봇 번호 → GET /api/svc-bots/:id/inbox 의 items · runs: 봇 번호 → 실행(요약을 푼 것)
- * roomOk: 결과 채널이 지금 워크스페이스에 보이는지(막대 맨 위에서 고른 워크스페이스). 채널 없는 항목(봇 대화·둘러보기·외부 요청)은 늘 보여요.
- * kind: 'all' | 'ask' | 'ext' | 'suggest' | 'missed'(HOME_SVC_KINDS). 전체 목록(keepKind)에서는 고른 종류가 비어도 그대로 둬요.
- * → { items: [{ key, kind, botId, botName, at, ask?|ext?|item?|sug? }](max 개까지), total: 모든 종류의 수, counts: { ask, ext, suggest, missed }, kind: 실제로 보인 종류 }
- */
-export function homeSvcItems({ enabled = false, bots = null, asks = [], extAsks = [], inbox = {}, runs = {}, roomOk = () => true, now = Date.now(), max = HOME_SVC_MAX, kind = 'all', keepKind = false } = {}) {
-  const counts = { ask: 0, ext: 0, suggest: 0, missed: 0 };
-  const pinned = keepKind && Object.hasOwn(counts, kind);
-  const none = { items: [], total: 0, counts, kind: pinned ? kind : 'all' };
-  if (!enabled || !Array.isArray(bots) || !bots.length) return none;
-  const shown = (roomId) => roomId === null || roomId === undefined || roomOk(roomId);
-  const byId = new Map(bots.map((b) => [b.id, b]));
-  const nameOf = (id, fallback = '') => byId.get(id)?.name || fallback || svcBotWord();
-  const out = [];
-  for (const a of asks || []) {
-    if (!byId.has(a.botId) || !shown(a.roomId)) continue;
-    out.push({ key: `ask:${a.id}`, kind: 'ask', botId: a.botId, botName: nameOf(a.botId, a.botName), at: a.createdAt || '', ask: a });
-  }
-  for (const a of extAsks || []) {
-    if (a.state !== 'pending' || !byId.has(a.botId)) continue;
-    out.push({ key: `ext:${a.id}`, kind: 'ext', botId: a.botId, botName: nameOf(a.botId, a.botName), at: a.createdAt || '', ext: a });
-  }
-  for (const bot of bots) {
-    for (const i of inbox?.[bot.id] || []) {
-      if (!['expired', 'failed'].includes(i.state) || !shown(i.roomId)) continue;
-      out.push({ key: `missed:${i.id}`, kind: 'missed', botId: bot.id, botName: nameOf(bot.id), at: i.createdAt || '', item: i });
-    }
-    for (const sug of openSuggestions(runs?.[bot.id] || [], { now })) {
-      out.push({ key: `sug:${sug.runId}:${sug.index}`, kind: 'suggest', botId: bot.id, botName: nameOf(bot.id), at: sug.at || '', sug });
-    }
-  }
-  out.sort((x, y) => HOME_SVC_ORDER[x.kind] - HOME_SVC_ORDER[y.kind] || String(y.at).localeCompare(String(x.at)));
-  for (const it of out) counts[it.kind] += 1;
-  const shownKind = pinned || counts[kind] > 0 ? kind : 'all';
-  const list = shownKind === 'all' ? out : out.filter((it) => it.kind === shownKind);
-  return { items: list.slice(0, Math.max(0, max)), total: out.length, counts, kind: shownKind };
-}
-
-/** 홈 서비스 봇 줄의 글: 굵은 줄(무엇) · 작은 줄(봇 이름 · 어디서 · 언제) */
-export function homeSvcLine(it, roomTitle = () => '', now = Date.now()) {
-  if (it.kind === 'ask') {
-    const a = it.ask;
-    return { title: askKindName(a), sub: [it.botName, askWhereText(a, roomTitle), agoText(a.createdAt, now)].filter(Boolean).join(' · ') };
-  }
-  if (it.kind === 'missed') {
-    const i = it.item;
-    return { title: t(i.state === 'expired' ? 'bots.homeLine.expired' : 'bots.homeLine.failed'), sub: [it.botName, i.roomId ? roomTitle(i.roomId) : '', agoText(i.createdAt, now)].filter(Boolean).join(' · ') };
-  }
-  if (it.kind === 'suggest') return { title: it.sug.title, sub: [it.botName, t('bots.homeLine.suggest'), agoText(it.sug.at, now)].filter(Boolean).join(' · ') };
-  return { title: '', sub: '' };
-}
-
-// ---------- 실행 줄(진행 중·기다리는 중·끝): Mac 홈 카드·폰 홈·폰 서비스 봇 칸·봇 화면이 같이 써요
+// ---------- 실행 종류 이름(봇 홈의 실행 줄)
 
 export const RUN_KIND = tTable('bots.runKind', ['mention', 'webhook', 'schedule', 'chat', 'manual', 'ext', 'lookaround', 'upkeep']);
-const LIVE_RUN = ['running', 'needs_owner'];
-const ENDED_RUN = ['done', 'failed', 'cancelled'];
-
-/** 실행 한 줄 제목: 트리거 이름(없으면 종류) · 요약 첫 줄 */
-export function runTitle(r, triggers = [], botName = '') {
-  const trg = (triggers || []).find((x) => x.id === r.triggerId);
-  const s = r.summary;
-  if (r.kind === 'chat' && s?.ask) return `${RUN_KIND.chat} · ${firstLine(s.ask, 30)}`;
-  if (r.kind === 'upkeep') return [RUN_KIND.upkeep, upkeepLine(r)].filter(Boolean).join(' · ');
-  if (r.kind === 'lookaround') return [RUN_KIND.lookaround, s?.look?.suggestions?.length ? t('bots.look.suggestions', { n: s.look.suggestions.length }) : s?.text ? firstLine(s.text, 34) : ''].filter(Boolean).join(' · ');
-  return [trg ? triggerTitle(trg, botName) : RUN_KIND[r.kind] || r.kind, s?.text ? firstLine(s.text, 34) : ''].filter(Boolean).join(' · ');
-}
-
-/** 실행 상태 한 줄(진행 중·기다리는 중은 까닭까지, 끝난 것은 걸린 시간·언제) */
-export function runStateText(r, now = Date.now()) {
-  if (r.state === 'needs_owner') return t('bots.runState.needsOwner');
-  if (r.state === 'running') return r.startedAt ? t('bots.runState.runningFor', { took: took(now - Date.parse(r.startedAt)) }) : t('bots.status.working');
-  if (r.state === 'waiting_mac') return r.expiresAt ? t('bots.runState.waitMacUntil', { when: nextText(r.expiresAt, now) }) : t('bots.runState.waitMac');
-  if (r.state === 'failed') return t('bots.runState.failed', { text: failText(r.error) });
-  if (r.state === 'cancelled') return t('bots.runState.cancelled');
-  return [t('bots.runState.done'), r.usage?.ms ? took(r.usage.ms) : '', agoText(r.endedAt || r.startedAt, now)].filter(Boolean).join(' · ');
-}
-
-/** 진행 중·기다리는 실행(모든 봇) → [{ bot, run }] 최근 것부터 */
-export function liveRuns(bots = [], runsBy = {}) {
-  return (bots || []).flatMap((bot) => (runsBy?.[bot.id] || []).filter((r) => LIVE_RUN.includes(r.state) || r.state === 'waiting_mac').map((run) => ({ bot, run })))
-    .sort((a, b) => String(b.run.startedAt || b.run.createdAt || '').localeCompare(String(a.run.startedAt || a.run.createdAt || '')));
-}
-export const endedRuns = (runs = []) => (runs || []).filter((r) => ENDED_RUN.includes(r.state));
-
-/**
- * "곧 실행"(폰 서비스 봇 칸): 켜 둔 봇의 켠 예약 트리거, 가까운 것부터(봇마다 가장 가까운 하나).
- * → [{ bot, trigger, at, title, target }]
- */
-export function upcoming(bots = [], triggersBy = {}, roomTitle = () => '') {
-  const out = [];
-  for (const bot of bots || []) {
-    if (bot.state === 'paused') continue;
-    const t = (triggersBy?.[bot.id] || []).filter((x) => x.kind === 'schedule' && x.state === 'on' && x.nextAt).sort((a, b) => a.nextAt.localeCompare(b.nextAt))[0];
-    if (t) out.push({ bot, trigger: t, at: t.nextAt, title: scheduleText(t.schedule), target: t.targetRoom ? roomTitle(t.targetRoom) : '' });
-  }
-  return out.sort((a, b) => a.at.localeCompare(b.at));
-}
-
-/** 앞으로 남은 때: "곧" · "25분 뒤" · "3시간 뒤" · 하루가 넘으면 "내일 오전 9:00"(nextText) */
-export function inText(iso, now = Date.now()) {
-  const ms = Date.parse(iso || '') - now;
-  if (!Number.isFinite(ms)) return '';
-  if (ms < 60e3) return t('bots.in.soon');
-  if (ms < 3600e3) return t('bots.in.min', { n: Math.round(ms / 60e3) });
-  if (ms < 12 * 3600e3) return t('bots.in.hour', { n: Math.round(ms / 3600e3) });
-  return nextText(iso, now);
-}
-
-/** 홈 묶음마다 보이는 줄 수 */
-export const HOME_SVC_GROUP_MAX = { live: 5, soon: 5, recent: 3 };
-const AUTO_KINDS = ['lookaround', 'upkeep'];
-
-/**
- * 홈의 서비스 봇 묶음 가운데 "내 확인 필요" 밖의 셋(Mac 홈 카드·폰 홈이 같은 규칙):
- * - live 진행 중·기다리는 중: 일하는 중 · 주인의 확인을 기다림 · 실행 Mac이 꺼져 있어 기다림(언제까지). 최근 것부터.
- * - soon 다가오는 예정: 켠 예약·둘러보기·기억 정리 트리거의 다음 회차(가까운 것부터, "3시간 뒤"), 그다음 손봐야 할 멈춘 것
- *   (템플릿·옛 봇·복사로 와서 멈춘 채인 트리거, 봇이 멈춰 돌지 않는 켠 트리거).
- * - recent 최근 결과: 끝난 실행(끝·실패·멈춤) 최근 것부터, 한 줄 요약.
- * roomOk: 결과 채널이 지금 워크스페이스에 보이는지(채널 없는 실행은 늘 보여요). 기능을 끈 계정·봇이 없으면 모두 빈 목록.
- * → { live: Line[], soon: Line[], recent: Line[], counts: { live, soon, recent } }   Line = { key, botId, botName, title, sub, tone?, run?, trigger? }
- */
-export function homeSvcGroups({ enabled = false, bots = null, runs = {}, triggers = {}, roomOk = () => true, roomTitle = () => '', now = Date.now(), max = HOME_SVC_GROUP_MAX } = {}) {
-  const empty = { live: [], soon: [], recent: [], counts: { live: 0, soon: 0, recent: 0 } };
-  if (!enabled || !Array.isArray(bots) || !bots.length) return empty;
-  const shown = (roomId) => roomId === null || roomId === undefined || roomOk(roomId);
-  const target = (roomId) => (roomId ? t('bots.line.target', { room: roomTitle(roomId) || t('bots.line.channelFallback') }) : '');
-  const live = liveRuns(bots, runs).filter(({ run }) => shown(run.roomId)).map(({ bot, run }) => ({
-    key: `live:${run.id}`, botId: bot.id, botName: bot.name, run, tone: run.state === 'needs_owner' ? 'warn' : run.state === 'waiting_mac' ? 'wait' : 'acc',
-    title: `${bot.name} · ${runTitle(run, triggers?.[bot.id], bot.name)}`, sub: [runStateText(run, now), target(run.roomId)].filter(Boolean).join(' · '),
-  }));
-  const timed = [];
-  const attention = [];
-  for (const bot of bots) {
-    for (const trg of triggers?.[bot.id] || []) {
-      if (!['schedule', ...AUTO_KINDS].includes(trg.kind) || !shown(trg.targetRoom)) continue;
-      const name = trg.kind === 'schedule' ? scheduleText(trg.schedule) : AUTO_LABEL[trg.kind];
-      const title = `${bot.name} · ${name}`;
-      if (trg.state === 'on' && bot.state === 'paused') {
-        attention.push({ key: `soon:${trg.id}`, botId: bot.id, botName: bot.name, trigger: trg, tone: 'wait', title, sub: t('bots.line.botPaused') });
-      } else if (trg.state === 'on' && trg.nextAt) {
-        timed.push({ key: `soon:${trg.id}`, botId: bot.id, botName: bot.name, trigger: trg, at: trg.nextAt, title, sub: [inText(trg.nextAt, now), trg.kind === 'schedule' ? target(trg.targetRoom) || t('bots.line.botScreen') : ''].filter(Boolean).join(' · ') });
-      } else if (trg.state !== 'on' && trg.origin && trg.origin !== 'self') {
-        attention.push({ key: `soon:${trg.id}`, botId: bot.id, botName: bot.name, trigger: trg, tone: 'wait', title, sub: t('bots.line.stalled', { origin: ORIGIN_TAG[trg.origin] || t('bots.origin.other') }) });
-      }
-    }
-  }
-  timed.sort((a, b) => a.at.localeCompare(b.at));
-  const soon = [...timed, ...attention];
-  const recent = bots.flatMap((bot) => endedRuns(runs?.[bot.id]).filter((run) => shown(run.roomId)).map((run) => ({ bot, run })))
-    .sort((a, b) => String(b.run.endedAt || b.run.startedAt || b.run.createdAt || '').localeCompare(String(a.run.endedAt || a.run.startedAt || a.run.createdAt || '')))
-    .map(({ bot, run }) => ({
-      key: `recent:${run.id}`, botId: bot.id, botName: bot.name, run, tone: run.state === 'failed' ? 'bad' : '',
-      title: `${bot.name} · ${runTitle(run, triggers?.[bot.id], bot.name)}`, sub: [runStateText(run, now), target(run.roomId)].filter(Boolean).join(' · '),
-    }));
-  const m = { ...HOME_SVC_GROUP_MAX, ...(max || {}) };
-  return {
-    live: live.slice(0, m.live), soon: soon.slice(0, m.soon), recent: recent.slice(0, m.recent),
-    counts: { live: live.length, soon: soon.length, recent: recent.length },
-  };
-}
 
 // ---------- 대화 안 설정 카드(설계안 7.3.5)
 

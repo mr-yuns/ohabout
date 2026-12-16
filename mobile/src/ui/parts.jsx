@@ -1,6 +1,6 @@
 // 폰 화면의 작은 부품: 머리줄, 아이콘 단추, 아바타, 묶음 목록 줄, 켜고 끄는 단추, 아래에서 올라오는 메뉴, 알림 줄,
 // 빈 화면·불러오는 중·오류 화면, 당겨서 새로고침, 길게 누르기.
-import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon as AppIcon } from '@app/lib/icons.jsx';
 import { initial } from '@app/lib/format.js';
@@ -12,10 +12,14 @@ import { KEYBOARD_EVENT, keyboardPx } from './keyboard.js';
 import { fieldWatch } from '@app/lib/modal.js';
 import { busyState } from '@app/lib/busy.js';
 import { useShownWhile } from '@app/lib/loadPhase.js';
+import { confirmAction } from '@app/lib/confirmText.js';
+import { clearFail, reportFail, useScreenFail } from '@app/lib/appNotice.js';
+import { registerPull, scrollParentOf } from '@app/lib/usePullRefresh.js';
 
 // 유리 공용 부품(Mac 과 같은 파일 @app/ui/glass.jsx · glass.css, 2026-12 글라스 개편). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
 // 폰의 Badge(무채색·강조 개수)와 이름이 겹치지 않게 빨간 숫자는 CountBadge, 회색 점은 NewDot 이에요.
 export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from '@app/ui/glass.jsx';
+export { SLIDE_ITEM, SlideGroup, StepRange } from '@app/ui/slide.jsx'; // 고르는 부품의 공용 움직임(Mac 과 같은 표시·스프링·움직임 줄이기)
 
 // 데스크톱 아이콘 묶음에 폰에서만 쓰는 것(사진 찍기·사진·신고 깃발)을 같은 선 굵기·모양으로 더합니다.
 const Line = ({ size = 16, sw = 1.6, children, ...rest }) => (
@@ -49,7 +53,8 @@ export function HeaderStatus() {
  * @param {{ title: React.ReactNode, sub?: React.ReactNode, onBack?: Function, right?: React.ReactNode, lead?: React.ReactNode }} p
  */
 // wide: 제목을 뒤로 단추 바로 옆까지 넓힘(대화방처럼 긴 이름). 실기기 WebKit 에서 '.room-screen .bar' 규칙이 새로 그린 머리줄에 걸리지 않아 요소에 직접 클래스를 둠
-export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0 }) {
+// backClose: 뒤로 단추가 덮인 화면(PushedScreen)을 닫는 단추라 Android 뒤로(backTargets.js closeModal)도 이 단추를 눌러요
+export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0, backClose = false }) {
   const { t } = useT();
   // 머리줄은 맨 위에서는 화면 바탕(번지는 빛)과 하나로 보이고, 목록이 밀려 올라와 겹치면 반투명 재질과 가는 선이 생겨요.
   // 같은 화면의 .scroll 을 찾지 못하면(스크롤 영역이 다른 모양) 늘 재질을 둬서 글자가 겹쳐 읽기 어렵지 않게 해요.
@@ -74,7 +79,7 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
     <>
       <header ref={ref} className={`bar${wide ? ' bar-wide' : ''}${solid ? ' solid' : ''}`}>
         <div className="bar-side">
-          {onBack ? <><IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} />{backBadge > 0 ? <span className="bar-back-n" aria-label={t('mobile.parts.backUnread', { n: backBadge })}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
+          {onBack ? <><IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} close={backClose} />{backBadge > 0 ? <span className="bar-back-n" aria-label={t('mobile.parts.backUnread', { n: backBadge })}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
         </div>
         <div className="bar-title">
           <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
@@ -84,6 +89,60 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
       </header>
       <HeaderStatus />
     </>
+  );
+}
+
+/**
+ * 지금 화면 위로 오른쪽에서 밀려 들어오는 화면(B6: 채널 정보와 그 아래 구성원·스레드·파일 같은 작은 화면).
+ * 화면 이동(routes)을 새로 쌓지 않고 부른 화면의 상태(단계 시트·메시지로 가기 등)를 그대로 쓰려고 그 화면 안에 덮어 그려요.
+ * 뒤로 단추·Android 뒤로(role=dialog + data-close)·Esc 로 닫혀요. onPull: 아래로 당겨 다시 읽기.
+ */
+export function PushedScreen({ open, title, onBack, onPull = null, right = null, className = '', children }) {
+  const [shown, setShown] = useState(open);
+  const instant = prefersInstantSheet();
+  const pull = usePull(onPull);
+  const box = useRef(null);
+  useEffect(() => {
+    if (open) { setShown(true); return undefined; }
+    if (!shown) return undefined;
+    if (instant) { setShown(false); return undefined; }
+    const timer = setTimeout(() => setShown(false), 260);
+    return () => clearTimeout(timer);
+  }, [open, instant, shown]);
+  useEffect(() => { if (open && shown) box.current?.focus({ preventScroll: true }); }, [open, shown]);
+  if (!shown) return null;
+  return (
+    <div ref={box} tabIndex={-1} className={`screen pushed${open ? '' : ' leaving'}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} inert={!open || undefined}
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); onBack(); } }}>
+      <Header title={title} onBack={onBack} right={right} backClose />
+      <div className="scroll list-scroll" {...pull.bind}>
+        {pull.indicator}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 고치는 작은 화면(채널 설정의 이름·설명 등): 저장 규칙 하나 — 머리 오른쪽 [저장], 고친 것이 있을 때 뒤로 가면 버릴지 한 번 물어요.
+ * readOnly: 볼 수만 있는 사람에게는 [저장]이 없어요. onSave 가 던지면 화면 아래에 까닭을 적어요.
+ */
+export function FormScreen({ open, title, edited, blocked = false, readOnly = false, onSave, onClose, className = '', children }) {
+  const { t } = useT();
+  const [error, setError] = useState('');
+  const [leaveAsk, setLeaveAsk] = useState(false);
+  const save = async () => {
+    setError('');
+    try { await onSave(); } catch (e) { setError(errorText(e)); throw e; }
+  };
+  return (
+    <PushedScreen open={open} title={title} className={className} onBack={() => (edited && !readOnly ? setLeaveAsk(true) : onClose())}
+      right={readOnly ? null : <Busy className="btn text bar-save" disabled={!edited || blocked} onClick={save}>{t('common.save')}</Busy>}>
+      {children}
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+      <ConfirmSheet open={leaveAsk} onClose={() => setLeaveAsk(false)} title={t('mobile.parts.discardQ')} note={t('mobile.parts.discardSub')} confirm={t('common.close')} danger
+        onConfirm={() => { setLeaveAsk(false); onClose(); }} />
+    </PushedScreen>
   );
 }
 
@@ -320,6 +379,10 @@ export function Field({ label, children, hint }) {
 
 // 빈 화면 한 가지 모양: 아이콘 32, 제목(끝 마침표 없음), 한 줄 설명, 주 단추 1 + 보조 단추 1(선택).
 // 설명은 children(또는 desc), 단추는 action(직접 그림) 또는 primary·secondary({ label, onClick }).
+/** 닫는 따옴표·괄호 바로 뒤 조사(‘북마크’를)에서 줄이 나뉘지 않게 그 사이에 줄 바꿈 없는 자리(U+2060)를 넣어요. 글자는 그대로예요.
+ *  가운데 맞춘 짧은 안내에서 '를' 하나만 다음 줄 맨 앞에 떨어지던 것(채널 북마크 빈 화면). 글이 아니면 그대로 돌려줘요. */
+export const glueParticles = (text) => (typeof text === 'string' ? text.replace(/([\u2019\u201D')\]\u300D\u300F])(?=[\uAC00-\uD7A3])/gu, '$1\u2060') : text);
+
 export function Empty({ icon = 'Chat', title, children, desc, action, primary, secondary }) {
   const Glyph = Icon[icon] || Icon.Chat;
   const ttl = title ? String(title).replace(/[.。]\s*$/, '') : '';
@@ -329,7 +392,7 @@ export function Empty({ icon = 'Chat', title, children, desc, action, primary, s
     return <button key={cls} type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
   };
   const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
-  const text = children || desc;
+  const text = glueParticles(children || desc);
   return (
     <div className="empty">
       <span className="empty-icon" aria-hidden="true"><Glyph size={32} /></span>
@@ -341,14 +404,42 @@ export function Empty({ icon = 'Chat', title, children, desc, action, primary, s
   );
 }
 
+// 불러오지 못한 화면(보일 것이 하나도 없을 때만): 중립 빈 화면(아이콘 + '불러오지 못했어요')만 둬요. 붉은 글·[다시 시도]는 두지 않고,
+// 까닭(text)과 ↻(= onRetry)는 앱 맨 위 안내 띠 하나로 알려요(@app/lib/appNotice.js, 2026-12-15 소유자 결정). 아래로 당겨도 다시 읽어요.
 export function ErrorState({ text, onRetry }) {
+  useScreenFail(text || true, onRetry);
+  return <LoadFailed />;
+}
+/** ErrorState 의 중립 빈 화면만(띠에 알리는 일은 화면이 useScreenFail 로 따로 할 때). */
+export function LoadFailed() {
   const { t } = useT();
   return (
-    <div className="empty error-state" role="alert">
-      <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={32} /></span>
+    <div className="empty error-state">
+      <span className="empty-icon" aria-hidden="true"><Icon.Info size={32} /></span>
       <h2 className="empty-title">{t('mobile.parts.loadFailed')}</h2>
-      <p className="empty-text">{text}</p>
-      {onRetry ? <button type="button" className="btn sm" onClick={onRetry}><Icon.Refresh size={16} /> {t('common.retry')}</button> : null}
+    </div>
+  );
+}
+/** 목록 묶음 안의 중립 한 줄 '아직 불러오지 못했어요.'(설정 줄 모양). 까닭(text)과 ↻(= onRetry)는 앱 맨 위 안내 띠로 알려요. */
+export function NotLoadedRow({ text, onRetry }) {
+  const { t } = useT();
+  useScreenFail(text || true, onRetry);
+  return <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('misc.notice.notLoaded')}</span></span></div>;
+}
+export { useScreenFail };
+
+/**
+ * [다시 시도] 의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 작은 글자 단추 [다시 시도](btn text sm).
+ * 시트·칸 안에서 사람이 한 일(저장·보내기 등)의 실패에 씁니다. 목록·화면을 읽지 못한 것은 여기 대신 앱 맨 위 안내 띠(useScreenFail·usePull)로 알려요.
+ * 링크 단추(.link-btn)·큰 단추로 다시 시도를 따로 만들지 않아요.
+ * onRetry 가 없으면 글만. retryLabel: 단추 이름을 바꿔야 할 때만(기본 '다시 시도').
+ */
+export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
+  const { t } = useT();
+  return (
+    <div className={`inline-error error-line${className ? ` ${className}` : ''}`} role="alert">
+      <span>{text}</span>
+      {onRetry ? <button type="button" className="btn text sm" onClick={onRetry}>{retryLabel || t('common.retry')}</button> : null}
     </div>
   );
 }
@@ -470,10 +561,37 @@ export function SheetFooter({ children }) {
  * 아래에서 올라오는 메뉴(길게 누른 글의 메뉴 등). 바깥을 누르거나 손잡이를 아래로 끌거나 Esc 를 누르면 닫힙니다(Mac 앱의 창과 같은 규칙).
  * 시트 안에서 쓰던 글(메시지 수정·신고 사유 등)이 있으면 바로 닫지 않고 "작성 중인 내용이 있어요. 닫을까요?"를 묻습니다(@app/lib/modal.js 의 fieldWatch).
  * 바깥 누르기는 누르기를 바깥(배경)에서 시작해 바깥에서 뗀 때만입니다. 시트 안에서 눌러 글을 고르다 배경에서 떼도 닫지 않습니다.
- * 머리의 × 는 묻지 않고 닫습니다.
+ * 머리의 × 는 묻지 않고 닫습니다. × 는 화면을 거의 채우는 시트(full)에만 보이고, 다른 시트에서는 화면 읽기 기능에만 있어요(B0: 시트 한 모양).
  */
-export function Sheet({ open, onClose, title, children, head, onPull = null }) {
+// ---------- 시트 층(U-007): 확인 시트(replace)가 다른 시트 위에 열리면 아래 시트는 그동안 숨기고 못 누르게(inert) 해요.
+// 확인을 닫으면 아래 시트가 그대로 다시 보여요(시트 위에 시트가 겹쳐 보이지 않게, 아래 시트의 상태는 그대로).
+const sheetLayers = [];
+const sheetSubs = new Set();
+let sheetSeq = 0;
+const sheetEmit = () => sheetSubs.forEach((f) => f());
+const sheetSubscribe = (f) => { sheetSubs.add(f); return () => sheetSubs.delete(f); };
+/** layers 에서 id 시트 위에 replace 시트가 열려 있는지(시험용으로 내보냄) */
+export const sheetCovered = (layers, id) => {
+  const i = layers.findIndex((x) => x.id === id);
+  return i >= 0 && layers.slice(i + 1).some((x) => x.replace);
+};
+function useSheetLayer(open, replace) {
+  const id = useRef(0);
+  if (!id.current) { sheetSeq += 1; id.current = sheetSeq; }
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const layer = { id: id.current, replace: !!replace };
+    sheetLayers.push(layer);
+    sheetEmit();
+    return () => { const i = sheetLayers.indexOf(layer); if (i >= 0) sheetLayers.splice(i, 1); sheetEmit(); };
+  }, [open, replace]);
+  return useSyncExternalStore(sheetSubscribe, () => sheetCovered(sheetLayers, id.current), () => false);
+}
+
+export function Sheet({ open, onClose, title, titleLead = null, children, head, onPull = null, replace = false, full = false }) {
   const { t } = useT();
+  // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트가 숨은 상태
+  const covered = useSheetLayer(open, replace);
   // onPull: 시트 내용을 아래로 당기면 다시 읽기(목록 화면과 같은 돌이 표시, 다 읽을 때까지 돌아요)
   const pull = usePull(onPull);
   const [shown, setShown] = useState(open);
@@ -516,6 +634,12 @@ export function Sheet({ open, onClose, title, children, head, onPull = null }) {
       if (before?.isConnected && !before.closest('[inert]')) before.focus?.({ preventScroll: true });
     };
   }, [open, shown]);
+  // 위 확인 시트가 닫혀 다시 보이면 포커스를 이 시트로 돌려요(숨은 동안 포커스가 갈 곳이 없었음).
+  const wasCovered = useRef(false);
+  useEffect(() => {
+    if (wasCovered.current && !covered && open && !panel.current?.contains(document.activeElement)) (heading.current || panel.current)?.focus({ preventScroll: true });
+    wasCovered.current = covered;
+  }, [covered, open]);
   if (!shown || (!open && instant)) return null;
   const onTouchStart = (e) => { drag.current = { y: e.touches[0].clientY, dy: 0 }; };
   const onTouchMove = (e) => {
@@ -552,18 +676,18 @@ export function Sheet({ open, onClose, title, children, head, onPull = null }) {
   // 화면 층(.layer)은 밀어 넣는 움직임(transform) 때문에 그 안의 position: fixed 가 층 안에 갇히고, 뒤에 그린 탭 막대·입력창이 시트 위로 올라옵니다.
   // 그래서 시트는 문서 맨 끝(body)에 그려 늘 맨 위층에 뜨게 합니다(서버 그리기·시험에서는 그 자리에).
   const node = (
-    <div className={`sheet-back${open ? '' : ' closing'}`} role="presentation"
+    <div className={`sheet-back${open ? '' : ' closing'}${covered ? ' covered' : ''}`} role="presentation" inert={covered || undefined} aria-hidden={covered || undefined}
       onPointerDown={(e) => { backPress.current = e.target === e.currentTarget; }}
       onClick={(e) => {
         const fromBack = backPress.current && e.target === e.currentTarget;
         backPress.current = false;
         if (fromBack) tryClose();
       }}>
-      <div ref={panel} tabIndex={-1} inert={!open} className="sheet" role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+      <div ref={panel} tabIndex={-1} inert={!open} className={`sheet${full ? ' full' : ''}`} role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
         onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
         <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
         <div className="sheet-heading">
-          {head || <h2 ref={heading} tabIndex={-1} className="sheet-title">{title || t('mobile.parts.menu')}</h2>}
+          {head || <h2 ref={heading} tabIndex={-1} className={`sheet-title${titleLead ? ' has-lead' : ''}`}>{titleLead}{title || t('mobile.parts.menu')}</h2>}
           <button type="button" className="sheet-cancel" data-close aria-label={t('common.close')} onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
         </div>
         {asking ? (
@@ -586,26 +710,30 @@ export function Sheet({ open, onClose, title, children, head, onPull = null }) {
   return typeof document === 'undefined' ? node : createPortal(node, document.body);
 }
 
-/** 시트의 한 줄 동작. sub 는 이름 아래 작은 설명(있을 때만). */
 /**
- * 묻기 시트: Mac 의 확인 창(ui.jsx Confirm)과 같은 틀 — 제목 + 설명 한 줄 + 아래 [취소](글자 단추) [하기].
- * 되돌릴 수 없는 일(지우기·나가기·로그아웃·끝내기)은 빨강 채움(danger-solid), 그 밖의 확인은 강조색(primary).
- * 단추 두 개는 반씩 나눠 누르는 칸을 크게(.sheet-actions). 하기 단추는 Busy 라 누르는 동안 돌이를 보여요.
+ * 묻기 시트(확인 창 규칙 하나, U-007): Mac 의 확인 창(ui.jsx Confirm)과 같은 틀 — 질문 한 줄(title) + 필요할 때 보조 한 줄(note) + 아래 [취소](글자 단추) [동작 이름].
+ * confirm(단추 이름)·danger(빨강)를 주지 않으면 질문의 동사로 정해요(@app/lib/confirmText.js confirmAction: 빨강은 지우기·내보내기·빼기·덮어쓰기만).
+ * 단추 두 개는 반씩 나눠 누르는 칸을 크게(.sheet-actions). 동작 단추는 Busy 라 누른 뒤에만 돌이를 보여요.
+ * replaceSheet(기본 켬): 다른 시트 위에서 열리면 그동안 아래 시트를 숨겨요(시트 위 시트 없음). 확인을 닫으면 아래 시트가 다시 보여요.
+ * 실패는 onError 로(시트는 열린 채, 부른 쪽이 닫거나 알림).
  */
-export function ConfirmSheet({ open, onClose, onCancel = onClose, title, note, children, confirm, onConfirm, onError, danger = true, disabled = false, cancel }) {
+export function ConfirmSheet({ open, onClose, onCancel = onClose, title, note, children, confirm, onConfirm, onError, danger, disabled = false, cancel, replaceSheet = true }) {
   const { t } = useT();
+  const act = confirm == null || danger == null ? confirmAction(title) : null;
+  const red = danger ?? act.danger;
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <Sheet open={open} onClose={onClose} title={title} replace={replaceSheet}>
       {note ? <p className="sheet-note confirm-note">{note}</p> : null}
       {children}
       <div className="sheet-actions">
         <button type="button" className="btn text lg" onClick={() => { haptic('tap'); onCancel(); }}>{cancel || t('common.cancel')}</button>
-        <Busy className={`btn lg ${danger ? 'danger-solid' : 'primary'}`} disabled={disabled} onClick={onConfirm} onError={onError}>{confirm}</Busy>
+        <Busy className={`btn lg ${red ? 'danger-solid' : 'primary'}`} disabled={disabled} onClick={onConfirm} onError={onError}>{confirm ?? act.label}</Busy>
       </div>
     </Sheet>
   );
 }
 
+/** 시트의 한 줄 동작. sub 는 이름 아래 작은 설명(있을 때만). */
 export function SheetAction({ icon, children, onClick, danger = false, sub }) {
   const Glyph = icon ? Icon[icon] : null;
   return (
@@ -618,10 +746,14 @@ export function SheetAction({ icon, children, onClick, danger = false, sub }) {
 
 // ---------- 알림 줄
 
-/** 화면 위쪽에 잠깐 뜨는 알림 줄 */
+/**
+ * 화면 가운데 위(머리줄 바로 아래, 안내 띠가 있으면 그 아래)에 잠깐 뜨는 알림 줄. [node, toast] 를 돌려줘요.
+ * 모양은 Mac 과 같은 진한 알약(@app/ui/toast.css, 2026-12-15 소유자 결정: 아래쪽은 눈에 잘 띄지 않음).
+ * toast(text, tone?, ms?, action?) — 옛 꼴 그대로. 또는 toast(text, tone?, { ms, action }).
+ */
 export function useToast() {
   const [toast, setToast] = useState(null);
-  // 사라질 때는 짧게 위로 빠지며 흐려진 뒤 지웁니다(ui/motion.css 의 .toast.leaving, --dur-leave 190ms).
+  // 사라질 때는 짧게 위로 빠지며 흐려진 뒤 지웁니다(@app/ui/toast.css 의 .toast.leaving, --dur-leave 190ms).
   const [leaving, setLeaving] = useState(false);
   const dismiss = useCallback(() => setLeaving(true), []);
   useEffect(() => {
@@ -644,7 +776,11 @@ export function useToast() {
   ) : null;
   // 띄우는 함수는 늘 같은 함수입니다(효과의 의존값으로 써도 그릴 때마다 다시 돌지 않게).
   // 실패 톤은 'bad' 하나예요('error' 로 불러도 'bad' 로 그려 체크 표시가 붙지 않게).
-  const show = useCallback((text, tone = '', ms, action = null) => setToast({ text, tone: tone === 'error' ? 'bad' : tone, ms: action && !ms ? 5000 : ms, action, at: Date.now() }), []);
+  const show = useCallback((text, tone = '', ms, action = null) => {
+    const o = ms && typeof ms === 'object' ? ms : { ms, action };
+    const act = o.action || null;
+    setToast({ text, tone: tone === 'error' ? 'bad' : tone, ms: act && !o.ms ? 5000 : o.ms, action: act, at: Date.now() });
+  }, []);
   return [node, show];
 }
 
@@ -662,8 +798,21 @@ function PullIcon({ progress }) {
   return <span className="pull-icon" style={{ transform: `rotate(${Math.round(p * 270)}deg)`, opacity: 0.35 + p * 0.65 }}><Icon.Refresh size={22} /></span>;
 }
 
+/** 스크롤 칸이 당기는 끝에 닿아 있는지(맨 위, edge 'bottom' 이면 맨 아래. 1px 은 소수점 여유). */
+export function atPullEdge(el, edge = 'top') {
+  if (!el) return false;
+  return edge === 'bottom' ? el.scrollTop + el.clientHeight >= el.scrollHeight - 1 : el.scrollTop <= 0;
+}
+
 /**
  * 목록을 맨 위에서 아래로 당기면 onRefresh 를 부릅니다. 돌려주는 bind 를 스크롤 칸에, indicator 를 그 칸 맨 위에 둡니다.
+ * usePull(onRefresh, { edge = 'top', failLine = true })
+ *  - edge 'bottom': 방·스레드·작업 대화처럼 맨 위가 이전 메시지인 칸. 맨 아래(최신 끝)에서 위로 밀어 올리면 새로 읽고, indicator 는 칸 맨 끝에 둡니다(Mac U-002 와 같은 규칙).
+ *  - 실패(U-001): onRefresh 가 던지면 칸 안에는 줄을 그리지 않고 앱 맨 위 안내 띠(@app/lib/appNotice.js)에 '새로고침하지 못했어요.' + ↻ 를 올려요.
+ *    다음에 성공하거나 칸이 사라지면 내려요(2026-12-15 소유자 결정: 붉은 글 + [다시 시도] 대신 띠 하나).
+ *  - 안내 띠의 ↻ 는 Mac 과 같은 등록부(@app/lib/usePullRefresh.js registerPull)로 지금 보이는 칸의 run 을 불러요(같은 도는 아이콘).
+ *  - 화면 쪽 약속: ① 실패하면 throw(삼키지 않기), ② 실패해도 지금 보이는 목록·숫자는 지우지 않기(띠만 뜸).
+ *  - 돌려주는 값: { bind, indicator, busy, retry(= run), edge }
  * iOS 의 튕김은 CSS(overscroll-behavior)로 끄고 같은 모양으로 직접 그립니다(Android 와 똑같이 보이게).
  * iOS 기본 당겨서 새로 고침처럼 화살표·글 없이 원 하나만: 당기는 동안 원이 차오르고, 놓으면 그 자리에서 돌다가(최소 500ms) 칸이 220ms 에 줄어들어요.
  * busy: 받는 중(스피너가 보이는 동안). 화면은 이 동안 같은 목록의 막대를 숨겨요(@app/lib/loadPhase.js 의 loadIndicator, 한 영역에 표시 하나).
@@ -675,54 +824,95 @@ export function pullDirection(dx, dy, slop = 6) {
   return Math.abs(dx) > Math.abs(dy) ? 'side' : 'vertical';
 }
 export const H_SCROLL = '.chat-chips, .marble-maps, pre, .md-table, [data-hscroll]';
-export function usePull(onRefresh) {
+export function usePull(onRefresh, { edge = 'top' } = {}) {
   const { t } = useT();
   const [pull, setPull] = useState(0);
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [anchor, setAnchor] = useState(null); // 도는 표시 요소(보이는지·스크롤 칸을 찾는 데 씀)
+  const failKey = useRef({}); // 안내 띠에 올린 실패의 열쇠(이 칸 하나)
   const start = useRef(null);
   const startX = useRef(0);
   const decided = useRef(false);
   const armed = useRef(false);
   const closeTimer = useRef(null);
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
-  const run = useCallback(async () => {
-    const since = Date.now();
-    clearTimeout(closeTimer.current);
-    setClosing(false);
-    setBusy(true);
-    try { await onRefresh?.(); } catch { /* 화면이 오류를 보여 줌 */ }
-    // 표시에만 최소 시간을 겁니다(목록은 이미 바뀌어 있어요).
-    const left = PULL_MIN_MS - (Date.now() - since);
-    if (left > 0) await new Promise((done) => setTimeout(done, left));
-    setBusy(false);
-    setPull(0);
-    setClosing(true);
-    closeTimer.current = setTimeout(() => setClosing(false), PULL_CLOSE_MS);
-  }, [onRefresh]);
+  const box = useRef(null); // 당기는 스크롤 칸(아래 끝 칸을 맨 아래에 붙여 두는 데 씀)
+  const alive = useRef(true);
+  const bottom = edge === 'bottom';
+  useEffect(() => { alive.current = true; const key = failKey.current; return () => { alive.current = false; clearTimeout(closeTimer.current); clearFail(key); }; }, []);
+  // 아래 끝 칸: 표시가 자라거나 도는 동안 칸을 맨 아래에 붙여 둬요(자란 표시가 보이게).
+  // 사람이 당기지 않고(안내 띠의 ↻) 읽을 때는 이미 맨 아래 근처일 때만 붙여요(읽던 옛 글에서 끌어내리지 않게, Mac 과 같음).
+  useLayoutEffect(() => {
+    if (!bottom || !(pull > 0 || busy)) return;
+    if (box.current) { box.current.scrollTop = box.current.scrollHeight; return; }
+    const el = anchor && scrollParentOf(anchor);
+    if (el && el.scrollHeight - el.clientHeight - el.scrollTop <= 48) el.scrollTop = el.scrollHeight;
+  }, [bottom, pull, busy, anchor]);
+  const busyRef = useRef(null); // 읽는 중인 run(겹쳐 불러도 하나)
+  const run = useCallback(() => {
+    if (busyRef.current) return busyRef.current;
+    const job = (async () => {
+      const since = Date.now();
+      clearTimeout(closeTimer.current);
+      setClosing(false);
+      setBusy(true);
+      // 실패는 안내 띠로(보이던 목록은 화면이 그대로 둠, 띠의 ↻ = 같은 run). 성공하면 띠에서 내려요.
+      let failed = false;
+      try { await onRefresh?.(); } catch { failed = true; }
+      if (!alive.current) return;
+      if (failed) reportFail(failKey.current, { retry: () => runRef.current?.() });
+      else clearFail(failKey.current);
+      // 표시에만 최소 시간을 겁니다(목록은 이미 바뀌어 있어요).
+      const left = PULL_MIN_MS - (Date.now() - since);
+      if (left > 0) await new Promise((done) => setTimeout(done, left));
+      if (!alive.current) return;
+      setBusy(false);
+      setPull(0);
+      setClosing(true);
+      closeTimer.current = setTimeout(() => setClosing(false), PULL_CLOSE_MS);
+    })().finally(() => { busyRef.current = null; });
+    busyRef.current = job;
+    return job;
+  }, [onRefresh, anchor]);
+  const runRef = useRef(run);
+  runRef.current = run;
+  // 안내 띠의 ↻·새로고침 등록부(Mac 과 같은 registerPull): 이 칸이 보이는 동안(숨은 탭·뒤에 깔린 화면은 아님) 같은 run 을 불러요.
+  // 맨 위 칸은 맨 위로 올려 도는 표시가 보이게 해요.
+  const canRefresh = !!onRefresh;
+  useEffect(() => {
+    if (!anchor || !canRefresh) return undefined;
+    const visible = () => !document.hidden && anchor.isConnected && !anchor.closest('[inert]') && (anchor.parentElement?.getClientRects().length ?? 0) > 0;
+    const reveal = () => {
+      const el = box.current || scrollParentOf(anchor);
+      if (el && !bottom) el.scrollTop = 0;
+    };
+    return registerPull({ visible, refresh: () => runRef.current(), el: anchor, reveal });
+  }, [anchor, bottom, canRefresh]);
   const bind = {
     onTouchStart: (e) => {
+      box.current = e.currentTarget;
       // 가로로 미는 줄(칩 줄·맵 고르기·코드·표)에서 시작한 손가락은 당겨서 새로 고침으로 보지 않아요(좌우로 밀다 새로 고침이 걸리지 않게).
       const sideways = e.target?.closest?.(H_SCROLL);
       // 시트는 body 에 그려도 React 이벤트는 그 시트를 연 화면으로 올라와요. 시트 안 손가락이 뒤에 깔린 목록까지 새로 고치지 않게 해요.
       const sheet = e.target?.closest?.('.sheet');
       const behind = !!sheet && !sheet.contains(e.currentTarget);
-      start.current = e.currentTarget.scrollTop <= 0 && !busy && !sideways && !behind ? e.touches[0].clientY : null;
+      start.current = atPullEdge(e.currentTarget, edge) && !busy && !sideways && !behind ? e.touches[0].clientY : null;
       startX.current = e.touches[0].clientX;
       decided.current = false;
       armed.current = false;
     },
     onTouchMove: (e) => {
       if (start.current === null) return;
-      const dy = e.touches[0].clientY - start.current;
+      const raw = e.touches[0].clientY - start.current;
       // 처음 움직임이 가로 쪽이면 이 손가락은 새로 고침이 아니에요(방향을 한 번 정하면 끝까지 그대로).
       if (!decided.current) {
-        const way = pullDirection(e.touches[0].clientX - startX.current, dy);
+        const way = pullDirection(e.touches[0].clientX - startX.current, raw);
         if (way === 'wait') return;
         decided.current = true;
         if (way === 'side') { start.current = null; if (pull) setPull(0); return; }
       }
-      if (dy <= 0 || e.currentTarget.scrollTop > 0) { if (pull) setPull(0); return; }
+      const dy = bottom ? -raw : raw; // 아래 끝 칸은 위로 밀어 올린 거리
+      if (dy <= 0 || (!bottom && e.currentTarget.scrollTop > 0)) { if (pull) setPull(0); return; }
       const d = Math.min(110, dy * 0.45);
       if (d >= PULL_AT && !armed.current) { armed.current = true; haptic('select'); }
       if (d < PULL_AT) armed.current = false;
@@ -735,13 +925,13 @@ export function usePull(onRefresh) {
     },
   };
   const h = busy ? 52 : closing ? 0 : pull;
-  const indicator = (
-    <div className={`pull${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
+  const spinner = (
+    <div ref={setAnchor} className={`pull${bottom ? ' bottom' : ''}${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
       {/* 다시 읽는 동안: 같은 새로고침 아이콘이 다 읽을 때까지 돌아요(글자 없이, 2026-12-14 소유자 결정). 도는 움직임은 공용 .spin 을 그대로 써요. */}
       {busy || closing ? <span className="spin icon-spin pull-icon" role={busy ? 'status' : undefined} aria-label={busy ? t('mobile.parts.refreshing') : undefined}><Icon.Refresh size={22} /></span> : h > 8 ? <PullIcon progress={pull / PULL_AT} /> : null}
     </div>
   );
-  return { bind, indicator, busy };
+  return { bind, indicator: spinner, busy, retry: run, edge };
 }
 
 /** 길게 누르기(0.45초). 누르는 동안 손가락이 움직이면(스크롤) 취소합니다. 짧게 누르면 onTap. */

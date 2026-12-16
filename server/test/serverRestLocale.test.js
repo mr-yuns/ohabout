@@ -49,10 +49,10 @@ test('감사 기록 줄: 헤더 없으면 예전 한국어, en 이면 영어(이
 test('서버 상태 경고 글: 헤더 없으면 예전 한국어, en 이면 영어, 이유 코드는 같음', async () => {
   const warn = async (header) => (await withLang(header, () => call('GET', '/api/admin/health', null, token))).warnings.find((w) => w.code === 'no_tls');
   const ko = await warn(undefined);
-  assert.equal(ko.message, '보안 연결이 아니에요(HTTP). 로그인 정보가 노출될 수 있어요.');
+  assert.equal(ko.message, '서버 주소가 https://가 아닌 http://로 시작해요. 로그인 정보가 노출될 수 있어요.');
   const en = await warn('en');
   assert.equal(en.code, 'no_tls');
-  assert.equal(en.message, "This connection isn't secure (HTTP). Sign-in details could be exposed.");
+  assert.equal(en.message, 'The server address starts with http://, not https://. Sign-in details could be exposed.');
   assert.ok(!/[가-힣]/.test(en.message));
   // 공개 응답은 코드만
   const pub = await call('GET', '/api/health');

@@ -39,8 +39,8 @@ test('ko: 기존 출력 그대로', () => {
   assert.equal(dateText('2026-11-21', { full: true, time: true }), '2026년 11월 21일 토요일 오전 12:00');
   assert.equal(dateText(sat, { full: true, time: true }), '2026년 11월 21일 토요일 오후 3:20');
   assert.equal(num(1234567), '1,234,567');
-  assert.equal(deletedLine('민수', true), '내가 삭제한 메시지예요.');
-  assert.equal(deletedLine('민수', false, '오후 3:20'), '민수 님이 삭제한 메시지예요. · 오후 3:20');
+  assert.equal(deletedLine(), '삭제된 메시지예요.');
+  assert.equal(deletedLine('오후 3:20'), '삭제된 메시지예요. · 오후 3:20');
 });
 
 test('en: 영어 출력', () => {
@@ -65,9 +65,8 @@ test('en: 영어 출력', () => {
   assert.equal(dateText(sat, { full: true, time: true }), 'Saturday, November 21, 2026 3:20 PM');
   assert.equal(dateText('nope'), '');
   assert.equal(num(1234567), '1,234,567');
-  assert.equal(deletedLine('Ann', false), 'Ann deleted this message.');
-  assert.equal(deletedLine('Ann', true), 'You deleted this message.');
-  assert.equal(deletedLine('Ann', false, '3:20 PM'), 'Ann deleted this message. · 3:20 PM');
+  assert.equal(deletedLine(), 'This message was deleted.');
+  assert.equal(deletedLine('3:20 PM'), 'This message was deleted. · 3:20 PM');
 });
 
 test('en: 잘못된 날짜는 던지지 않고 빈 글자', () => {

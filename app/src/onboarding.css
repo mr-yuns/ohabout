@@ -61,6 +61,7 @@
 .ob .ttiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ob .ttile { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 6px 6px 8px; display: flex; flex-direction: column; gap: 7px; background: var(--surface); font: 400 var(--fs-ui)/1.4 var(--font); text-align: center; color: var(--sub); cursor: default; transition: border-color .14s, box-shadow .2s var(--ease-soft), transform .14s var(--ease-soft), color .14s; }
 .ob .ttile:hover { border-color: var(--muted); } .ob .ttile:active { transform: scale(.97); } .ob .ttile.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); color: var(--ink); font-weight: 500; }
+.ob .ttiles { --slide-ring: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--focus-ring); --slide-radius: var(--r-ctl); } /* 고른 밝기 타일의 고리 하나가 미끄러짐(SlideGroup ring) */
 .ob .tthumb { height: 62px; border-radius: var(--r-chip); overflow: hidden; display: flex; border: 1px solid var(--line); }
 .ob .tthumb .hd { flex: 1; display: grid; grid-template-columns: 28% 1fr; background: var(--swatch-light-bg); } .ob .tthumb .hd[data-mode="dark"] { background: var(--swatch-dark-bg); }
 .ob .tthumb .s { background: var(--swatch-light-side); } .ob .tthumb [data-mode="dark"] .s { background: var(--swatch-dark-side); }
@@ -83,7 +84,8 @@
 .ob-sumln small { display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-meta); opacity: 0; transition: opacity .14s; } .ob-sumln:hover small { opacity: 1; }
 .ob-keyh { font-size: var(--fs-meta); color: var(--sub); font-weight: 500; margin: 2px 0 -6px; }
 .ob .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.ob .keys > div { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; } .ob .keys .kbds { margin: 0; } .ob .keys small { color: var(--sub); font-size: var(--fs-meta); }
+/* 타일은 설명 한 줄(단축키 글 없음, r7). @ 칩은 설명 앞 같은 줄에 두어 세 타일의 높이와 글 줄이 같아요 */
+.ob .keys > div { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px; display: flex; flex-direction: row; align-items: center; gap: 6px; } .ob .keys .kbds { margin: 0; } .ob .keys small { color: var(--sub); font-size: var(--fs-meta); }
 
 /* 에이전트 연결 */
 .ob-scan { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 4px; }
@@ -117,8 +119,8 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-howh { display: flex; align-items: center; gap: 8px; } .ob-howh b { font-weight: 600; } .ob-howh code { margin-left: auto; font: 11px var(--mono); color: var(--sub); background: var(--chip); padding: 1px 6px; border-radius: var(--r-key); }
 .ob-how p { color: var(--ink-2); line-height: var(--lh-body); word-break: keep-all; } .ob-howact { display: flex; justify-content: flex-end; gap: 6px; }
 
-/* 오른쪽 미리보기 */
-.ob-right { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 9%, var(--panel)), var(--panel) 60%); border-left: 1px solid var(--line); padding: 22px; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+/* 오른쪽 미리보기: 앱 안 바탕과 같은 단색(--tray). 강조색 번짐 없음(r7 소유자 결정: 처음 설정 바탕도 흰색), 미리보기 카드는 테두리·그림자로 나뉨 */
+.ob-right { background: var(--tray); border-left: 1px solid var(--line); padding: 22px; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .ob-right .cap { font-size: var(--fs-meta); color: var(--sub); min-height: 1lh; } /* 아래 설명이 비어도(환영) 줄 높이를 지켜 미리보기 위치가 단계마다 같게 */
 .pvwrap { flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; } .pvwrap > * { animation: ob-pv .4s var(--ease-out) both; } @keyframes ob-pv { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 .ob .pv { width: 100%; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--tray); overflow: hidden; display: grid; grid-template-columns: 92px minmax(0, 1fr); padding: 5px 5px 5px 0; min-height: 300px; box-shadow: var(--shadow-menu); }
@@ -156,7 +158,7 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-agmore { text-align: center; color: var(--sub); font-size: var(--fs-meta); padding: 4px; }
 .ob .chat { width: 100%; border-radius: var(--r-card); border: 1px solid var(--line); background: var(--bg); box-shadow: var(--shadow-menu); padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-ui); }
 .ob-chath { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--line-soft); } .ob-chath b { font-weight: 600; } .ob-chath small { margin-left: auto; color: var(--sub); font-size: var(--fs-meta); }
-.ob-m1 { animation: rise .35s var(--ease-out) .1s both; } .ob-m2 { animation: rise .35s var(--ease-out) .7s both; } .ob-off { color: var(--sub); } .ob-off .ob-av { filter: grayscale(1); opacity: .6; }
+.ob-m1 { animation: rise .35s var(--ease-out) .1s both; } .ob-m2 { animation: rise .35s var(--ease-out) .7s both; }
 .ob .desk { width: 100%; display: flex; flex-direction: column; gap: 22px; align-items: center; position: relative; }
 .ob .mnote { width: 270px; border-radius: var(--r-card); padding: 10px 12px; font-size: var(--fs-meta); display: flex; gap: 10px; align-items: flex-start; } .ob .mnote b { display: block; font-size: var(--fs-ui); font-weight: 600; } .ob .mnote span:not(.ob-app) { color: var(--sub); } .ob .mnote.off { opacity: .4; filter: grayscale(1); }
 .ob .ob-app { display: grid; place-items: center; flex: none; } .ob .mnote .ob-app { width: 30px; height: 30px; border-radius: var(--r-ctl); }
@@ -167,8 +169,8 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-banner .ob-app { width: 30px; height: 30px; border-radius: var(--r-ctl); } .ob-banner b { display: block; font-size: var(--fs-ui); font-weight: 600; } .ob-banner span:not(.ob-app) { color: var(--sub); } .ob-banner > div { flex: 1; min-width: 0; } .ob-banner small { margin-left: auto; color: var(--muted); font-size: var(--fs-caption); flex: none; }
 .ob-banner.show { transform: none; opacity: 1; animation: ob-bannerout .3s ease 3.2s forwards; } @keyframes ob-bannerout { to { transform: translateX(calc(100% + 30px)); opacity: 0; } }
 
-/* 앱 위에 남는 카드: 이어 하기, 시작 목록 */
-.ob-float { position: fixed; left: 60px; bottom: 16px; z-index: 44; width: 262px; border-radius: var(--r-card); padding: 12px; display: flex; flex-direction: column; gap: 9px; font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); animation: ob-floatin .5s var(--ease-out) .1s both; transform-origin: 15% 100%; }
+/* 앱 위에 남는 카드: 이어 하기(시작 목록은 홈 맨 위 카드, 아래 .board-start) */
+.ob-float { position: fixed; left: calc(var(--rail-col, 76px) + 8px); bottom: 16px; /* 막대 오른쪽, 목록 칸 위(막대 아이콘을 가리지 않게, U-019) */ z-index: 44; width: 262px; border-radius: var(--r-card); padding: 12px; display: flex; flex-direction: column; gap: 9px; font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); animation: ob-floatin .5s var(--ease-out) .1s both; transform-origin: 15% 100%; }
 @keyframes ob-floatin { from { opacity: 0; transform: translateY(16px) scale(.94); } }
 .ob-float * { box-sizing: border-box; } .ob-float b, .ob-float small { margin: 0; } .ob-float .grow { flex: 1; min-width: 0; }
 .ob-float .glass, .ob-float.glass { background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-chrome); }
@@ -176,21 +178,26 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-rsbar { display: flex; gap: 4px; } .ob-rsbar i { flex: 1; height: 4px; border-radius: var(--r-key); background: var(--line-strong); } .ob-rsbar i.done { background: var(--accent-line); } .ob-rsbar i.now { background: var(--accent); }
 .ob-rsact { display: flex; justify-content: flex-end; gap: 6px; }
 .ob-check { gap: 8px; }
-.ob-chh { display: flex; align-items: center; gap: 7px; } .ob-chh > svg:first-child { color: var(--accent-ink); } .ob-chh b { font-weight: 600; } .ob-chh small { margin-left: auto; color: var(--sub); font-variant-numeric: tabular-nums; font-size: var(--fs-meta); } .ob-chh .icon-btn:last-child { margin-right: -4px; }
-.ob-check.folded .ob-chh .icon-btn:nth-last-child(2) svg { transform: rotate(-90deg); }
-.ob-chbar { height: 4px; border-radius: var(--r-key); background: var(--chip); overflow: hidden; } .ob-chbar i { display: block; height: 100%; width: var(--p, 0%); background: var(--accent); border-radius: var(--r-key); transition: width .42s var(--ease-out); }
+/* 시작 목록: 홈 맨 위 한 줄 카드(진한 유리 판, homeBoard 의 섹션 카드와 같은 겉모양). 머리 줄 '시작 목록 · 남은 것 n개 ›' 를 누르면 카드 안에서 펼쳐요 */
+.board-start { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 6px 6px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); }
+.board-start * { box-sizing: border-box; } .board-start b, .board-start small { margin: 0; } .board-start .grow { flex: 1; min-width: 0; }
+.ob-chh { display: flex; align-items: center; gap: 4px; }
+.ob-chtoggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; }
+.ob-chtoggle:hover { background: var(--hover); } .ob-chtoggle > svg:first-child { color: var(--accent-ink); } .ob-chtoggle b { font-weight: 600; }
+.ob-chleft { color: var(--sub); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; } .ob-chtoggle > svg:last-child { color: var(--muted); transition: transform .2s var(--ease-out); }
+.ob-chtoggle[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
 .ob-chl { display: flex; flex-direction: column; gap: 1px; } .ob-check.folded .ob-chl { display: none; }
 .ob-chi { display: flex; align-items: center; gap: 2px; border-radius: var(--r-ctl); transition: background .14s; } .ob-chi:hover { background: var(--hover); }
-.ob-float .ck { display: inline-flex; border: 0; background: transparent; padding: 8px 4px 8px 8px; cursor: default; }
-.ob-float .ck-box { width: 17px; height: 17px; border-radius: var(--r-chip); border: 1.5px solid var(--muted); display: grid; place-items: center; flex: none; color: var(--on-accent); } .ob-float .ck.on .ck-box { background: var(--accent); border-color: var(--accent); }
+.ob-check .ck { display: inline-flex; border: 0; background: transparent; padding: 8px 4px 8px 8px; cursor: default; }
+.ob-check .ck-box { width: 17px; height: 17px; border-radius: var(--r-chip); border: 1.5px solid var(--muted); display: grid; place-items: center; flex: none; color: var(--on-accent); } .ob-check .ck.on .ck-box { background: var(--accent); border-color: var(--accent); }
 .ob-cht { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 4px; border: 0; background: transparent; text-align: left; border-radius: var(--r-ctl); font: inherit; color: inherit; cursor: default; }
 .ob-cht .grow { line-height: var(--lh-ui); font-size: var(--fs-ui); } .ob-cht small { display: block; color: var(--sub); font-size: var(--fs-meta); }
 .ob-chgo { display: inline-flex; align-items: center; color: var(--accent-ink); font-size: var(--fs-meta); font-weight: 500; opacity: 0; transform: translateX(-3px); transition: opacity .14s, transform .2s var(--ease-out); white-space: nowrap; } .ob-chi:hover .ob-chgo { opacity: 1; transform: none; }
 .ob-chi:first-child .ob-chgo, .ob-chi:focus-within .ob-chgo { opacity: 1; transform: none; }
 .ob-chi.done .ob-cht .grow { color: var(--sub); text-decoration: line-through; text-decoration-color: var(--muted); } .ob-chi.done .ob-chgo { display: none; }
-.ob-chdone { display: none; align-items: center; gap: 8px; padding: 8px 6px 2px 8px; color: var(--ok-ink); font-size: var(--fs-ui); border-top: 1px solid var(--line-soft); } .ob-check.all .ob-chdone { display: flex; }
-.ob-check.folded .ob-chdone, .ob-check.folded .ob-chbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .ob *, .ob-float { animation-duration: .01ms !important; animation-delay: 0s !important; } }
 .ob-foot .btn.primary { min-width: 170px; justify-content: center; }
 .ob .fld > .seg { align-self: flex-start; }
 .ob .fld > .seg { width: 220px; }
+.ob-sumic { display: inline-flex; flex: none; align-items: center; gap: 4px; } /* 완료 요약 줄의 에이전트·플랫폼 아이콘(D12) */
+.ob .pv-msg .ob-plat-meta { display: inline-flex; align-items: center; gap: 4px; vertical-align: -1px; } /* 미리보기 봇 글의 플랫폼: 아이콘 + 이름 */

@@ -34,19 +34,17 @@ try {
   ok('설정 › 작업 공간의 작업 흐름 자동 참여 스위치가 기본으로 켜져 있음');
   await admin.click('앱으로 돌아가기', '.settings button');
 
-  // 2) 알림 판: 위 막대 종 단추를 누르면 바로 읽어 "불러오는 중"에 머물지 않고, 모두 보기는 알림 목록 화면을 엶
+  // 2) 알림 판: 위 막대 종 단추를 누르면 바로 읽어 "불러오는 중"에 머물지 않아요. 알림은 이 판 하나에서만 봐요(따로 여는 알림 목록 화면 없음)
   await admin.clickCss('.tb-bell');
   await admin.shows('.alerts-pop .alert-empty', '처리할 일이 없어요');
   ok('알림 판이 바로 읽혀 "처리할 일이 없어요"를 보임');
-  await admin.click('모두 보기', '.alerts-pop button', true);
+  await admin.key('Escape', 'Escape', 27);
   await admin.gone('.alerts-pop');
-  await admin.shows('.sidebar[data-nav="alerts"] .alert-empty', '처리할 일이 없어요');
-  ok('모두 보기가 둘째 칸 알림 목록을 엶');
 
   // 3) 새 채널 창: AI 지침을 쓴 뒤 파일을 붙이면 뒤에 이어 붙음
-  // 알림 구역의 빈 책상은 알림 안내만 보여요(MX-001). 채널 구역으로 옮겨 채널 빈 책상의 [채널 만들기]를 눌러요.
+  // 채널 구역으로 옮겨 채널 빈 책상의 [새 채널]을 눌러요(U-018: 단추 하나).
   await admin.clickCss('.rail-btn[aria-label^="채널"]');
-  await admin.click('채널 만들기', '.empty-actions button');
+  await admin.click('새 채널', '.empty-actions button');
   await admin.fill('#room-title', '점검 채널');
   await admin.click('기능 개발', '[role=dialog] [role=radio]');
   await admin.click('설정 더 보기', '[role=dialog] summary');

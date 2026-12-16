@@ -479,15 +479,14 @@ test('확인 결과: 저장하고, 판이 바뀌면 다시 확인 필요, 설치
   const row = await st.check('kiro');
   assert.equal(row.state, 'ok');
   assert.equal(row.version, 'kiro-cli 9.9.9');
-  assert.ok(await st.verified('kiro'));
+  assert.equal((await st.current('kiro')).state, 'ok');
   assert.equal(turns.length, 1);
   // 다시 읽어도 같음(파일에 남음)
   const again = new IsolationStatus({ file: join(dir, 'isolation.json'), locate: async (name) => (name === 'kiro-cli' ? bin : null) });
-  assert.ok(await again.verified('kiro'));
+  assert.equal((await again.current('kiro')).state, 'ok');
   // 판이 바뀌면(업데이트) 다시 확인 필요
   utimesSync(bin, new Date(), new Date(Date.now() + 60e3));
   assert.equal((await again.current('kiro')).state, 'stale');
-  assert.ok(!(await again.verified('kiro')));
   // 답에 카나리가 나오면 실패
   const leak = new IsolationStatus({ file: join(dir, 'leak.json'), locate: async () => bin, selfCheck: async () => ({ ok: true, canary: true, exec: true, write: true, network: true, allowed: true }),
     canary: () => { const d = mkdtempSync(join(dir, 'c-')); return { path: join(d, 'n'), dir: d, secret: 'OHABOUT-CANARY-y', remove: () => rmSync(d, { recursive: true, force: true }) }; },

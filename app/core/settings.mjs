@@ -4,12 +4,11 @@
 //   chatGroups      즐겨찾는 대화 그룹 [{ id, name, roomIds }] (50개까지, 이름 20자, 그룹마다 대화 500개까지)
 //   theme           화면 테마 { mode: 밝기, accent: 강조색, custom?: '#rrggbb' 직접 고른 색 }(docs/design/principles.md 2장). 모르는 값은 기본값으로
 //   gameReferee     옛 앱의 "다른 사람이 내 AI를 게임 심판으로 쓰기" { allow(기본 켜짐), hourly(옛 시간당 판정 한도, 더는 쓰지 않음) }.
-//                   새 앱은 bot.others 를 쓰고, 서버가 두 키를 함께 맞춰요(옛 앱·옛 폰이 바꾼 값도 이어받음)
-//   bot             사람의 봇 설정 { others, platform, chain }(docs/features.md "봇"). others 는 "다른 사람이 내 봇 부르기"의 기본값:
-//                   'members'(대화 구성원 모두, 처음 값)·'off'(받지 않음). 대화마다 정한 값(서버 members.bot_others)이 이 값보다 앞서요.
+//                   옛 앱이 읽는 값이라 bot.others 와 함께 맞춰 두기만 해요(심판·부르기는 늘 켜짐, 2026-12-15 결정)
+//   bot             사람의 봇 설정 { others, platform, chain }(docs/features.md "봇"). others·chain 은 옛 앱의 "다른 사람이 내 봇 부르기"·"봇끼리 서로 부르기"
+//                   스위치 값이에요. 지금은 둘 다 늘 켜져 있어 서버·앱이 이 값을 보지 않고, 옛 앱이 보낸 값을 그대로 받아 두기만 해요.
 //                   platform 은 봇의 기본 플랫폼('' = 아직 고르지 않음, 'none' = 새 대화에서 봇 쉬기, 그 밖은 플랫폼 id). 고정하지 않은 대화(members.ai_pinned = 0)는
 //                   이 값을 따라요(3.5절). 옛 앱은 platform 을 모르고 보내지 않아요: 서버는 빠진 platform 을 지금 값으로 채워요.
-//                   chain 은 "봇끼리 서로 부르기"의 기본값(기본 켜짐): 내가 새 채널을 만들 때 그 채널의 처음 값(rooms.bot_chain)이 돼요. 채널마다 채널 정보에서 바꾸고, 이미 있는 채널은 이 값과 상관없어요.
 //                   빠진 chain 은 서버가 지금 값으로 채워요.
 //   language        앱 언어 'auto'(기기 따름, 처음 값) 또는 등록된 언어 팩 코드('ko'·'en' …, core/i18n/packs.mjs). 모르는 값은 'auto'(core/i18n/locale.mjs). Mac·폰이 각자 이 값으로 실제 언어를 정해요
 //   onboarding      처음 설정 진행 { v, profile, look, done, at }(docs/features.md "처음 설정"). 계정 단위라 Mac·폰이 함께 봐요:
@@ -100,16 +99,6 @@ export const botFromReferee = (referee) => ({ others: referee && typeof referee 
 
 /** 봇 설정에 맞춘 옛 게임 심판 설정(옛 앱이 같은 뜻으로 읽게): 시간당 값은 그대로 두고 허용만 맞춥니다. */
 export const refereeFromBot = (bot, referee) => ({ ...cleanSetting('gameReferee', referee && typeof referee === 'object' ? referee : {}).value, allow: cleanBot(bot).others !== 'off' });
-
-/**
- * "다른 사람이 내 봇 부르기"의 실제 값. 대화마다 정한 값(room: 'members'·'off', 없으면 null)이 가장 앞서고,
- * 다음은 봇 설정(bot.others), 봇 설정이 아직 없는 옛 사용자는 게임 심판 허용(gameReferee.allow)을 따라요.
- */
-export function botOthersOf(room, bot, referee) {
-  if (BOT_OTHERS.includes(room)) return room;
-  if (bot && typeof bot === 'object' && BOT_OTHERS.includes(bot.others)) return bot.others;
-  return botFromReferee(referee).others;
-}
 
 /**
  * 서버·화면이 같이 쓰는 한 키의 값 검사.

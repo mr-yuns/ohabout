@@ -16,8 +16,11 @@ import { useUnreadThreads } from './Activity.jsx';
 import { useTasks } from './Home.jsx';
 import { notificationToast } from '@core/notificationPreview.mjs';
 import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
-import { Aurora, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
+import { HeaderStatusContext, Icon, RoomContext, clearPhotos, errorText, useToast } from './parts.jsx';
 import { useShownWhile } from '@app/lib/loadPhase.js';
+import AppNotice from '@app/components/AppNotice.jsx';
+import { connText, noticeOf, retryFails, useFailNotice } from '@app/lib/appNotice.js';
+import { refreshVisibleJobs } from '@app/lib/usePullRefresh.js';
 import { ApprovalContext, ApprovalSheet, ApprovalStrip, useApprovals } from './Approvals.jsx';
 import { stripApprovals } from './aiState.js';
 import { useConnNotice } from './connNotice.js';
@@ -34,7 +37,7 @@ import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
-import { pushRoute, svcAskFor } from './pushRoute.js';
+import { pushRoute } from './pushRoute.js';
 import { askViewedRoom } from './ask.js';
 import { ImageOpener } from '@app/lib/markdown.jsx';
 import ImageViewer from './ImageViewer.jsx';
@@ -88,6 +91,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 앱이 앞에 나와 있는지(연결 띠는 앞에 있는 동안 오래 끊겼을 때만 보임, connNotice.js)
   const [awake, setAwake] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
   const connNote = useConnNotice(conn.status, awake);
+  const refreshFail = useFailNotice(); // 앱 맨 위 안내 띠에 오른 새로고침 실패(@app/lib/appNotice.js)
   const [toastNode, toast] = useToast();
   const stackRef = useRef(stack);
   stackRef.current = stack;
@@ -115,8 +119,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const spaceSelRef = useRef(spaceSelId);
   spaceSelRef.current = spaceSelId;
   const setSpace = useCallback((id) => { setSpaceSelId(id); writeSpaceSel(room.prefs, user?.id, id); }, [room, user?.id]);
-  const botMovedNotice = useCallback(() => toast(t('bots.core.othersMoved'), 'info'), [toast]);
-  const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id, onNotice: botMovedNotice });
+  const shared = useSharedSettings({ room, enabled: phase === 'main' && !!user, userId: user?.id });
   // ---------- 처음 설정(core/onboarding.mjs): 알림 안내 → 프로필 → 화면 → 알림 → 에이전트 동의. 계정 진행은 서버 설정(onboarding), 이 폰에서 한 것은 이 폰에만(setupPhone.<계정>) 적어요.
   const setupKey = user?.id ? `setupPhone.${user.id}` : '';
   const [setupRec, setSetupRec] = useState(null);
@@ -264,8 +267,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       setSpaces(s.spaces || []);
       setRooms(shownRooms(r.rooms || [], tNow));
       setListState({ loading: false, problem: '' });
+      return true;
     } catch (e) {
       setListState({ loading: false, problem: errorText(e), code: e?.code });
+      return false;
     }
   }, [room]);
   const loadTurn = useCallback(async () => {
@@ -275,12 +280,20 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (request !== turnRequest.current) return;
       const list = { decisions: t.decisions || [], questions: t.questions || [] };
       setTurn({ status: 'ready', list, decisions: new Set(list.decisions.map((d) => d.messageId)), questions: new Set(list.questions.map((q) => q.messageId)) });
+      return true;
     } catch {
       if (request === turnRequest.current) setTurn((previous) => ({ ...previous, status: 'error' }));
+      return false;
     }
   }, [room]);
   const loadOrg = useCallback(() => room.api('GET', '/api/org').then(setOrg, () => {}), [room]);
   const refreshAll = useCallback(() => Promise.all([loadList(), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
+  // 당겨서 새로고침(U-001·U-095): refreshAll 과 같은 일인데, 목록이나 내 차례를 받지 못하면 던져요(usePull 이 앱 맨 위 안내 띠 + ↻ 로 알림).
+  // 받지 못해도 보이던 목록·숫자는 그대로예요(loadList·loadTurn 이 실패 때 지우지 않음).
+  const pullAll = useCallback(async () => {
+    const [list, myTurn] = await refreshAll();
+    if (list === false || myTurn === false) throw new Error('refresh_failed');
+  }, [refreshAll]);
 
   useEffect(() => {
     if (phase !== 'main') return undefined;
@@ -364,30 +377,21 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     return () => room.view(0);
   }, [room, phase, topRoom]);
 
-  // 알림을 눌러 열린 경우: 로그인이 끝난 뒤 그 방으로 갑니다. 서비스 봇 알림은 그 봇 자세히나 에이전트 탭 › [서비스 봇] 칸(승인 시트)으로(ui/pushRoute.js).
-  // tabReq: 홈 탭 묶음(Tabs)에 "이 탭·칸을 보여 줘"를 보내는 값(n 이 바뀔 때마다 한 번)
+  // 알림을 눌러 열린 경우: 로그인이 끝난 뒤 그 방으로 갑니다. 방이 없는 서비스 봇 알림은 홈으로(ui/pushRoute.js).
+  // tabReq: 홈 탭 묶음(Tabs)에 "이 탭을 보여 줘"를 보내는 값(n 이 바뀔 때마다 한 번)
   const [tabReq, setTabReq] = useState(null);
-  const { refresh: refreshApprovals, open: openApproval } = approvals;
   useEffect(() => {
     if (phase !== 'main') return undefined;
-    let revision = 0;
     opener.listen((t) => {
       if (!room.matchesPushTarget(t)) return;
       const r = pushRoute(t);
       if (!r) return;
-      const opened = ++revision;
       if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true });
-      if (r.to === 'svcBot') return setStack([HOME, entry('svcBot', { botId: r.botId })]);
       setStack([HOME]);
-      setTabReq((q) => ({ tab: 'ai', seg: 'svc', n: (q?.n || 0) + 1 }));
-      if (r.to === 'svcAsk') void refreshApprovals().then((items) => {
-        if (opened !== revision) return;
-        const hit = svcAskFor(items, r);
-        if (hit) openApproval(hit.id, { fallback: false });
-      });
+      setTabReq((q) => ({ tab: 'home', n: (q?.n || 0) + 1 }));
     });
-    return () => { revision++; opener.listen(null); };
-  }, [phase, opener, openRoom, room, refreshApprovals, openApproval]);
+    return () => { opener.listen(null); };
+  }, [phase, opener, openRoom, room]);
 
   // 앱이 뒤로 가거나 앞에 올 때, Android 의 뒤로 단추
   useEffect(() => {
@@ -405,6 +409,9 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (searchCancel) { searchCancel.click(); return; }
       const authBack = document.querySelector('.auth [data-back]');
       if (authBack) { authBack.click(); return; }
+      // 단계가 있는 화면(새 채널 ② 단계 등, data-step-back)은 그 화면의 뒤로 단추로 앞 단계에 가요
+      const stepBack = [...document.querySelectorAll('.screen[data-step-back] .bar-back')].filter((el) => !el.closest('[inert]')).at(-1);
+      if (stepBack) { stepBack.click(); return; }
       if (stackRef.current.length > 1) back();
       else App.minimizeApp?.();
     }).then((s) => subs.push(s));
@@ -424,7 +431,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
-  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><Aurora drift={false} /><span className="disc glass-panel"><MBrand /></span><span className="wm">{BRAND_NAME}</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><span className="disc glass-panel"><MBrand /></span><span className="wm">{BRAND_NAME}</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
   if (phase === 'offline') {
     return <><Offline room={room} tries={offlineTries} onRetry={boot} onLogout={() => room.logout().then(() => setPhase('auth'))} onError={(e) => toast(errorText(e), 'bad')} />{toastNode}</>;
   }
@@ -439,23 +446,31 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const ctx = {
     room, push, user, org, spaces, rooms, listState, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports },
-    go, back, showTab, openRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, loadTurn, setUser,
+    go, back, showTab, openRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, pullAll, loadTurn, setUser,
     shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.
-  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함). 다른 작업의 승인은 그대로 알려요.
+  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함).
   const topKey = stack.at(-1)?.kind === 'homeAi.chat' ? stack.at(-1).params?.key || '' : '';
-  const stripList = stripApprovals(approvals.list, topKey);
   // 승인 띠는 승인과 이어지는 쌓인 화면(방·스레드·작업 공간·세션)에만(소유자 결정 PR-02). 만들기·설정 같은 화면에는 두지 않아요(홈·알림·종에 남음).
   const topKind = stack.at(-1)?.kind || '';
+  // 띠는 지금 보는 방·작업의 요청만(r3 D4, Mac 띠와 같은 approvalsHere·approvalBannerText). 다른 곳의 요청은 종·탭 배지·홈이 알려요.
+  const topParams = stack.at(-1)?.params || {};
+  const stripHere = topKind === 'homeAi.chat' ? `solo:${topParams.ai || ''}:${topParams.key || ''}` : topParams.roomId != null ? Number(topParams.roomId) : null;
+  const stripList = stripApprovals(approvals.list, stripHere, topKey);
+  // 앱 맨 위 안내 띠 하나(@app/components/AppNotice.jsx, Mac 과 같음): 끊김(잠깐은 차분하게, 오래면 까닭 한 줄)과 새로고침 실패를 한 줄 + ↻ 로.
+  // ↻ = 지금 보이는 칸을 아래로 당긴 것처럼 새로 읽기(같은 도는 아이콘) + 띠에 오른 실패 다시 읽기 + 끊겨 있으면 다시 연결.
+  const appNotice = noticeOf({ conn: connNote.shown ? (connNote.long || conn.reason === 'limited' ? 'long' : 'soft') : '', note: connText(conn), fail: refreshFail });
+  const noticeRefresh = () => {
+    const jobs = refreshVisibleJobs({ reveal: true });
+    if (!jobs.length) jobs.push(pullAll());
+    jobs.push(retryFails());
+    if (connNote.shown) room.reconnectNow?.();
+    return Promise.allSettled(jobs);
+  };
   const headerStatus = <>
-    {connNote.shown ? (
-      <div className={`conn-strip${connNote.long ? ' long' : ''}`} role="status">
-        <Spinner small /> {connNote.long ? t('mobile.app.connLost') : t('misc.conn.reconnecting')}
-      </div>
-    ) : null}
     {!approvals.current && STRIP_KINDS.has(topKind) && stripList.length ? (
-      <ApprovalStrip list={stripList} onOpen={() => approvals.open(stripList[0].id)} />
+      <ApprovalStrip list={stripList} here={stripHere} onOpen={() => approvals.open(stripList[0].id)} />
     ) : null}
   </>;
   return (
@@ -463,6 +478,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       <ApprovalContext.Provider value={approvals}>
         <ImageOpener.Provider value={openImage}>
         <div className="app">
+          <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={18} />} />
           <Nav stack={stack} onBack={back} render={(e, active) => (
             <HeaderStatusContext.Provider value={active ? headerStatus : null}>
               {ROUTES[e.kind]({ ...e.params, active }, ctx)}
@@ -470,7 +486,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           )} />
           {/* 뒤에 남은 수: 승인 요청 화면(서비스 봇 요청은 빼고 셈)과 같은 묶음에서 세요. 전에는 서비스 봇 요청까지 세어 '4건 기다리는 중' 화면에서 '뒤에 6건 더'로 보였어요. */}
           <AiConsentPrompt room={room} userId={user.id} rooms={rooms} spaces={spaces} toast={toast} />
-          <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.filter((x) => !x.svcBot === !approvals.current?.svcBot).length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
+          <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
           <InviteSheet
             user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}
             onAccept={() => invite.accept(user.id, ({ roomId, spaceId }) => {

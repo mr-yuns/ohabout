@@ -50,15 +50,15 @@ test('서버 연결: 시작에 GET /api/me/settings, 바꾸면 PUT, settings.cha
   assert.match(src, /from '@core\/settingsSync\.mjs'/);
   assert.match(src, /room\.on\('foreground', load\)/);
   const app = read('src/ui/MobileApp.jsx');
-  assert.match(app, /useSharedSettings\(\{ room, enabled: phase === 'main' && !!user, userId: user\?\.id, onNotice: botMovedNotice \}\)/);
-  assert.match(app, /toast\(t\('bots\.core\.othersMoved'\), 'info'\)/); // 옛 게임 심판 허용을 꺼 둔 사람에게 한 번 알림(Mac 과 같은 글)
+  assert.match(app, /useSharedSettings\(\{ room, enabled: phase === 'main' && !!user, userId: user\?\.id \}\)/);
+  assert.doesNotMatch(app, /othersMoved|botMovedNotice/); // 부르기는 늘 켜져 있어 옛 게임 심판 허용을 옮겼다는 알림이 없어요
   assert.match(src, /pairedSettings\(key, checked\.value, valuesRef\.current\)/); // 봇 설정과 옛 게임 심판 설정을 함께 맞춤
   assert.match(app, /shared: shared\.values, setShared: shared\.set, replaySetup, groupSel, setGroupSel/);
   // 어느 칩을 보는지는 이 폰에만, 채널 탭(예전 대화 탭 값을 이어 씀)·DM 탭 따로
   assert.match(app, /room\.prefs\?\.set\(kind === 'dm' \? 'dmGroupSel' : 'chatGroupSel'/);
 });
 
-test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/다이렉트 메시지 선택·그룹 지우기), 칩에 안 읽은 수, [+] 로 만들기, 방 줄 길게 눌러 그룹에 넣기', async () => {
+test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/다이렉트 메시지 선택·그룹 지우기), 칩에 안 읽은 수, [+] 로 만들기(방 줄 시트에는 그룹에 넣기 없음)', async () => {
   await withServer(async (server) => {
     const { GroupChips } = await server.ssrLoadModule('/src/ui/ChatGroups.jsx');
     const { SheetItems } = await server.ssrLoadModule('/src/ui/RowActions.jsx');
@@ -66,28 +66,29 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     const groups = [{ id: 'a', name: '우리 팀', roomIds: [10] }, { id: 'b', name: '프로젝트', roomIds: [] }];
     const rooms = [{ id: 10, joined: true, unread: 4 }];
     const html = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, groups, rooms, selected: 'a', onSelect: noop }));
-    assert.match(html, /aria-pressed="false">전체<\/button>/);
-    assert.match(html, /aria-label="우리 팀 그룹, 안 읽은 글 4개\. 길게 누르면 메뉴"/);
+    assert.match(html, /aria-pressed="false"><span class="chat-chip-name">전체<\/span><\/button>/);
+    assert.match(html, /aria-label="우리 팀 그룹, 안 읽은 메시지 4개\. 길게 누르면 메뉴"/);
     assert.match(html, /aria-label="프로젝트 그룹\. 길게 누르면 메뉴"/);
-    assert.match(html, /aria-label="즐겨찾는 그룹 만들기"/);
+    assert.match(html, /aria-label="새 그룹"/);
     assert.match(html, /chat-chip-n[^>]*>4</);
     const src = read('src/ui/ChatGroups.jsx');
     for (const key of ['mobile.groups.rename', 'nav.group.dm.pick', 'nav.group.channel.pick', 'nav.group.delete']) assert.ok(src.includes(key), key);
-    assert.ok(read('src/ui/rowActions.js').includes('chat.roomMenu.newGroup'), '새 그룹 만들기는 방 줄 시트에');
+    assert.ok(!roomSheetItems({ id: 10, joined: true }, { id: 1 }).some((x) => x.id === 'groupNew' || String(x.id).startsWith('group:') || x.title), '방 줄 시트에는 그룹 칸 없음(칩 메뉴의 고르기로 넣어요)');
     assert.equal(ko('mobile.groups.rename'), '이름 바꾸기');
-    assert.equal(ko('nav.group.delete'), '그룹 지우기');
-    assert.equal(ko('chat.roomMenu.newGroup'), '새 그룹 만들기…');
+    assert.equal(ko('nav.group.delete'), '그룹 삭제');
     assert.match(src, /mobile\.groups\.deleteTitle/);
-    assert.equal(ko('mobile.groups.deleteTitle', { name: '우리 팀' }), '‘우리 팀’ 그룹을 지울까요?');
+    assert.equal(ko('mobile.groups.deleteTitle', { name: '우리 팀' }), '‘우리 팀’ 그룹을 삭제할까요?');
     assert.match(html, /aria-label="채널 거르기"/, '탭 종류를 주지 않으면 채널 탭');
     const dmChips = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, kind: 'dm', groups, rooms, selected: 'a', onSelect: noop }));
     assert.match(dmChips, /aria-label="다이렉트 메시지 거르기"/);
     assert.match(read('src/ui/Chats.jsx'), /onLong=\{actions\.openMenu\}/);
-    // 방 줄 시트(목록 줄 동작, RowActions.jsx)의 그룹 칸: 넣은 그룹은 체크 + (넣음), 끝에 새 그룹 만들기
-    const sheet = renderToStaticMarkup(React.createElement(SheetItems, { items: roomSheetItems({ id: 10, title: '제품', joined: true }, { id: 1 }, { groups }), onPick: noop }));
-    assert.match(sheet, /우리 팀 \(넣음\)/);
-    assert.match(sheet, /프로젝트/);
-    assert.match(sheet, /새 그룹 만들기…/);
+    // 방 줄 시트(목록 줄 동작, RowActions.jsx): 그룹 칸 없이 즐겨찾기 · 알림 · 모두 읽음 · 나가기
+    const sheet = renderToStaticMarkup(React.createElement(SheetItems, { items: roomSheetItems({ id: 10, title: '제품', joined: true }, { id: 1 }), onPick: noop }));
+    assert.doesNotMatch(sheet, /menuitemcheckbox|우리 팀|새 그룹 만들기/);
+    assert.match(sheet, /즐겨찾기에 추가/);
+    // 고른 그룹 칩에 [×] 없음(B4: 전체로는 [전체] 칩), 이름 바꾸기는 시트(U-112)
+    assert.doesNotMatch(html, /chat-chip-x|그룹 거르기 풀기/);
+    assert.match(src, /function RenameGroupSheet/);
   });
 });
 
@@ -98,9 +99,17 @@ test('프로필: 메시지 보내기와 ☆ 즐겨찾기(공유 설정 favoriteP
     const html = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 2, name: '다은', email: 'a@b.c' }, fromPicker: false }));
     assert.match(html, /메시지 보내기/);
     assert.match(html, /aria-pressed="true"/);
-    assert.match(html, /즐겨찾기 해제/);
+    // B4: ★ 는 머리줄이 아니라 동그란 동작 줄의 [즐겨찾기] 하나
+    assert.match(html, /<button type="button" class="pf-act on" aria-pressed="true" aria-label="즐겨찾는 사람에서 빼기">/, '동작 줄 ★ 하나');
+    assert.doesNotMatch(html, /pf-fav/, '머리줄 ★ 없음');
     const mine = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 1, name: '나' } }));
     assert.doesNotMatch(mine, /메시지 보내기|즐겨찾기/, '내 프로필에는 보내기·즐겨찾기가 없음');
+    // B4: 동그란 아이콘 단추 줄, 그 사람과의 다이렉트 메시지에서 열면 [메시지] 없음
+    assert.match(html, /<div class="pf-actions"><button type="button" class="pf-act" [^>]*aria-label="메시지 보내기"/);
+    const fromDm = renderToStaticMarkup(React.createElement(Profile, { c: { ...c, rooms: [{ id: 30, dm: { userId: 2 } }] }, person: { id: 2, name: '다은' }, fromRoom: 30 }));
+    assert.doesNotMatch(fromDm, /메시지 보내기/);
+    assert.match(fromDm, /즐겨찾는 사람에서 빼기/);
+    assert.match(read('src/ui/routes.jsx'), /c\.go\('profile', \{ userId: person\.id, person, fromRoom: p\.roomId \}\)/);
     const msg = read('src/ui/Message.jsx');
     assert.match(msg, /aria-label=\{t\('nav\.people\.viewProfileOf', \{ name: m\.authorName \}\)\}/);
     assert.equal(ko('nav.people.viewProfileOf', { name: '다은' }), '다은 프로필 보기');

@@ -2,7 +2,7 @@ import { roomKeys } from '../lib/roomNav.js';
 import { CHAT_TAB_SHORTCUTS } from '../lib/sessionKeys.js';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { modEnterHandler } from '../lib/submitKey.js';
-import { Avatar, BusyButton, Confirm, ErrorLine, Field, Icon, IconButton, Kbd, Modal, RoomTile, Seg, Select, Toggle } from '../ui.jsx';
+import { Avatar, BusyButton, ErrorLine, Field, Icon, Kbd, Modal, RoomTile, Seg, Select } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { ROLE_PRESETS } from '../lib/format.js';
 import { GUIDE_MAX } from '../lib/guideFile.js';
@@ -10,14 +10,10 @@ import { GuideEditor } from '../components/Guide.jsx';
 import { roleLabel, roleText, roomStages, sameStages, spaceStages, stageRoles, STAGE_ROLE_MAX, stagesPayload, stagesProblem } from '../lib/stages.js';
 import { createBlockReason } from '../lib/createBlock.js';
 import StageEditor from '../components/StageEditor.jsx';
-import { FlowSwitch } from '../components/FlowPanel.jsx';
-import { WorkspaceConsentButton } from '../components/BotConsentSettings.jsx';
-import RoomBotSection from '../components/RoomBotSettings.jsx';
-import { PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
+import { PresetCards, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
 import { linkHint, LinkInput } from '../components/RoomLink.jsx';
 import { cleanLinks } from '../lib/roomLink.js';
 import { openProfile } from '../lib/profileCard.js';
-import { baseChanged, baseField, fieldChanged, followField, openField, syncField } from '../lib/lockedField.js';
 import { guideToUpload, guideUntouched, linkFieldShown, mineKey, nextGuide, presetFill } from '../lib/presets.js';
 import { startAi } from '../lib/roomAi.js';
 import { inviteHistoryNote } from '../lib/historyText.js';
@@ -26,6 +22,8 @@ import PeoplePicker from '../components/PeoplePicker.jsx';
 import InviteLinkForm from './InviteLinkForm.jsx';
 import { groupDefaultName } from '../lib/people.js';
 import { useT } from '../lib/i18n.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
+import PullRefresh from '../components/PullRefresh.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
@@ -35,7 +33,7 @@ const artifactKinds = (t) => ['plan', 'design', 'api', 'handoff', 'other'].map((
 // 고를 역할: 이 채널 단계에 적힌 역할을 먼저, 그다음 자주 쓰는 역할(내 AI 메뉴의 역할 칩과 같은 목록)
 const roleOptions = (stages) => [...new Set([...stages.flatMap(stageRoles), ...ROLE_PRESETS])];
 // 채널 공개 범위 고르기(만들기·설정 창이 같이 씀): 비공개(기본, 초대받은 사람만)·공개(워크스페이스 구성원이 찾아 참여)
-const visibilityOptions = (t) => [
+export const visibilityOptions = (t) => [
   { value: 'private', label: t('room.dlg.visPrivate'), desc: t('room.dlg.visPrivateDesc') },
   { value: 'public', label: t('room.dlg.visPublic'), desc: t('room.dlg.visPublicDesc') },
 ];
@@ -79,7 +77,7 @@ export function RoleField({ label, value, onChange, options, disabled = false })
 // 채널 설명 칸의 도움말(관리자 열람 고지): t('room.dlg.descHelp')
 
 // 진행 방식마다 AI 지침 칸의 예시
-const guideExample = (t, preset) => t(`room.dlg.guideEx.${['feature', 'issue', 'collaboration'].includes(preset) ? preset : 'feature'}`);
+export const guideExample = (t, preset) => t(`room.dlg.guideEx.${['feature', 'issue', 'collaboration'].includes(preset) ? preset : 'feature'}`);
 
 // 채널 설정 스위치를 바꿀 수 없을 때의 말풍선
 // (t('room.dlg.contextLocked'))
@@ -105,7 +103,8 @@ export function ChipChoice({ value, onChange, presets, placeholder = tNow('room.
 
 // 이름·메일·직무로 사람을 찾습니다. spaceId 를 주면 그 공간 구성원 안에서만 찾습니다.
 // source 를 주면 그 주소에서 찾습니다(공간에 넣을 사람 찾기처럼 대상이 다를 때).
-export function UserSearch({ exclude = [], renderAction, placeholder = tNow('room.dlg.searchPh'), autoFocus, spaceId, source, refreshKey, emptyText = tNow('room.dlg.noInvitable'), online }) {
+// onPick 을 주면 canPick(u) 인 줄 전체가 고르는 단추예요(picked: 고른 사람 번호). 고른 뒤 할 일은 목록 아래에서(채널 초대).
+export function UserSearch({ exclude = [], renderAction = () => null, onPick = null, canPick = () => true, picked = null, placeholder = tNow('room.dlg.searchPh'), autoFocus, spaceId, source, refreshKey, emptyText = tNow('room.dlg.noInvitable'), online }) {
   const { t } = useT();
   const [q, setQ] = useState('');
   const [result, setResult] = useState(null);
@@ -132,14 +131,20 @@ export function UserSearch({ exclude = [], renderAction, placeholder = tNow('roo
       <div className="search-field"><Icon.Search size={16} /><input ref={input} autoFocus={autoFocus} value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} aria-label={t('room.dlg.searchPeople')} /></div>
       {current?.error && <ErrorLine text={failureText(t, current.error)} onRetry={() => { setAttempt(n => n + 1); input.current?.focus(); }} />}
       <ul className="user-list" aria-busy={!current}>
-        {list.map((u) => (
-          <li key={u.id}>
-            {/* 접속 중이면 다른 사람 목록(접속 중인 사람)과 같게 아바타에 점을 찍습니다. */}
+        {list.map((u) => {
+          // 접속 중이면 다른 사람 목록(접속 중인 사람)과 같게 아바타에 점을 찍습니다.
+          const who = <>
             {online ? <span className="avatar-wrap"><Avatar id={u.id} name={u.name} />{online.has(u.id) && <i className="presence" />}</span> : <Avatar id={u.id} name={u.name} />}
             <span className="member-text"><span className="member-name">{u.name}</span><span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span></span>
-            {renderAction(u)}
-          </li>
-        ))}
+          </>;
+          const pickable = !!onPick && canPick(u);
+          return (
+            <li key={u.id} className={pickable && picked === u.id ? 'on' : undefined}>
+              {pickable ? <button type="button" className="user-pick" aria-pressed={picked === u.id} onClick={() => onPick(u)}>{who}{picked === u.id && <Icon.Check size={16} />}</button> : who}
+              {renderAction(u)}
+            </li>
+          );
+        })}
         {users && list.length === 0 && <li className="user-empty">{sentenceLines(q.trim() ? (spaceId ? t('room.dlg.noResultSpace') : t('room.dlg.noResultAll')) : emptyText)}</li>}
       </ul>
       {users && users.length >= 50 && <p className="hint">{sentenceLines(t('room.dlg.tooMany'))}</p>}
@@ -147,7 +152,7 @@ export function UserSearch({ exclude = [], renderAction, placeholder = tNow('roo
   );
 }
 
-function useSubmit(fn) {
+export function useSubmit(fn) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
@@ -281,8 +286,8 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   return (
     <Modal lockOutside lockEscape={edited} size="pick-dialog" title={t('room.dlg.newTitle')} onClose={onClose} foot={(
       <div className="modal-keys" onKeyDown={onModEnter}>
-        {/* 만들 수 없는 이유는 마우스를 올리지 않아도 단추 왼쪽에 늘 보여요(MX-004·006) */}
-        {blockReason && !busy && <span className="foot-reason" id="room-new-why" role="status">{blockReason}</span>}
+        {/* 만들 수 없는 이유는 마우스를 올리지 않아도 단추 바로 옆에 한 줄로 늘 보여요(MX-004·006, U-036) */}
+        {blockReason && !busy && <span className="foot-reason foot-why" id="room-new-why" role="status">{blockReason}</span>}
         <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
         <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.creating')} disabled={!!blockReason} title={blockReason || undefined} aria-describedby={blockReason ? 'room-new-why' : undefined} onClick={submit}>{t('room.dlg.create')}<Kbd keys="⌘↵" /></BusyButton>
       </div>
@@ -290,7 +295,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
       <div className="modal-keys" onKeyDown={onModEnter}>
       <Field label={t('room.dlg.withWho')} aside={<span className="hint" aria-live="polite">{t('room.dlg.pickedCount', { n: invite.length })}{invite.length === 0 ? t('room.dlg.inviteLater') : ''}</span>}>
         {/* 고른 사람 칩 줄은 목록 아래: 고를 때마다 찾기 칸·목록이 밀려 내려가지 않게(다이렉트 메시지 창과 찾기 칸 자리가 같음) */}
-        <PeoplePicker autoFocus mode="multi" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={invite.map((u) => u.id)} placeholder={t('room.dlg.peoplePh')}
+        <PeoplePicker autoFocus compact mode="multi" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={invite.map((u) => u.id)} placeholder={t('room.dlg.peoplePh')}
           onToggle={(u) => setInvite((rows) => (rows.some((row) => row.id === u.id) ? rows.filter((row) => row.id !== u.id) : [...rows, { id: u.id, name: u.name, role: '' }]))} />
         {invite.length > 0 && (
           <ul className="pick-chips" aria-label={t('room.dlg.pickedPeople')}>
@@ -301,7 +306,8 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
           </ul>
         )}
       </Field>
-      <Field label={t('room.dlg.channelName')} htmlFor="room-title" optional={invite.length > 0} hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
+      {/* 이름은 사람을 고르지 않았을 때만 꼭 적어야 해요(고르면 이름을 이어 써요). 꼭 적을 때는 '(필수)' 표시(U-036, 규칙은 그대로) */}
+      <Field label={invite.length > 0 ? t('room.dlg.channelName') : <>{t('room.dlg.channelName')}<span className="optional">{t('room.dlg.required')}</span></>} htmlFor="room-title" optional={invite.length > 0} hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
         <input id="room-title" className="input" value={title} maxLength={80} placeholder={autoTitle || t('room.dlg.nameEx')} onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !blockReason && !busy && submit()} />
         {same && finalTitle && <span className="hint warn">{t('room.dlg.sameName')}</span>}
       </Field>
@@ -370,19 +376,20 @@ export function InviteDialog({ snap, space, onClose }) {
   const [mode, setMode] = useState('people');
   const [done, setDone] = useState([]);
   const [error, setError] = useState('');
-  const [roles, setRoles] = useState({});
-  const [inviting, setInviting] = useState([]);
+  // 줄을 고르면 목록 아래에 역할 칸 하나 + [사람 초대] 하나(r3): 줄마다 칸·단추를 두지 않아요.
+  const [picked, setPicked] = useState(null);
+  const [role, setRole] = useState('');
   const memberIds = snap.members.map((m) => m.userId);
+  const pick = (u) => { setError(''); setPicked(u); setRole(''); };
   async function invite(u) {
     setError('');
-    setInviting(ids => [...ids, u.id]);
     try {
-      await window.room.api('POST', `/api/rooms/${snap.room.id}/members`, { userId: u.id, role: roleText(roles[u.id]) });
+      await window.room.api('POST', `/api/rooms/${snap.room.id}/members`, { userId: u.id, role: roleText(role) });
       setDone((d) => [...d, u.id]);
+      setPicked(null);
+      setRole('');
     } catch (e) {
       setError(e.message);
-    } finally {
-      setInviting(ids => ids.filter(id => id !== u.id));
     }
   }
   return (
@@ -393,14 +400,18 @@ export function InviteDialog({ snap, space, onClose }) {
         { value: 'link', label: t('room.dlg.modeLink') },
       ]} />
       <div hidden={mode !== 'people'}>
-        <UserSearch autoFocus spaceId={snap.room.spaceId} renderAction={(u) => (
+        <UserSearch autoFocus spaceId={snap.room.spaceId} picked={picked?.id ?? null} onPick={pick} canPick={(u) => !done.includes(u.id) && !memberIds.includes(u.id)} renderAction={(u) => (
           done.includes(u.id) ? <span className="row-note ok"><Icon.Check size={14} />{t('room.dlg.invited')}</span>
             : memberIds.includes(u.id) ? <span className="row-note">{t('room.dlg.inChannel')}</span>
-            : <div className="invite-person-action">
-                <RoleField disabled={inviting.includes(u.id)} options={roleOptions(roomStages(snap.room))} label={t('room.dlg.roleOf', { name: u.name })} value={roles[u.id] || ''} onChange={role => setRoles(cur => ({ ...cur, [u.id]: role }))} />
-                <BusyButton className="btn sm" onClick={() => invite(u)}>{t('room.dlg.inviteBtn')}</BusyButton>
-              </div>
+            : null
         )} />
+        {picked && (
+          <div className="invite-pick-foot">
+            <span className="invite-pick-name">{picked.name}</span>
+            <RoleField options={roleOptions(roomStages(snap.room))} label={t('room.dlg.roleOf', { name: picked.name })} value={role} onChange={setRole} />
+            <BusyButton className="btn sm primary" onClick={() => invite(picked)}>{t('room.dlg.inviteBtn')}</BusyButton>
+          </div>
+        )}
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
       </div>
       <div hidden={mode !== 'link'}>
@@ -410,146 +421,6 @@ export function InviteDialog({ snap, space, onClose }) {
   );
 }
 
-// 방 설정의 보통 칸 하나: 창을 연 때의 값이 기준(base)이고, 고치지 않은 칸은 창을 연 동안 다른 사람이 바꾼 지금 값(now)을 따라갑니다(lib/lockedField.js).
-// 돌려주는 값: [칸의 값, 바꾸기, 내가 기준에서 고쳤는지]
-function useBaseField(now, same = Object.is) {
-  const [field, setField] = useState(() => baseField(now));
-  useEffect(() => { setField((f) => followField(f, now, same)); }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
-  return [field.value, (value) => setField((f) => ({ ...f, value })), baseChanged(field, same)];
-}
-const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
-
-export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose }) {
-  const { t } = useT();
-  const room = snap.room;
-  // 이름·설명·종류·단계·작업 흐름·질문 조사·이전 대화 보이기: 내가 고친 칸만 보내고, 고치지 않은 칸은 다른 사람이 바꾼 값을 따라갑니다.
-  const [title, setTitle, titleChanged] = useBaseField(room.title, sameText);
-  const [description, setDescription, descriptionChanged] = useBaseField(room.description || '', sameText);
-  const [kind, setKind, kindChanged] = useBaseField(room.kind);
-  // 공개 범위: 이름·설명처럼 채널 구성원이면 바꿔요. 비공개 → 공개는 저장 전에 한 번 묻습니다(누가 찾아 들어오고 무엇을 보게 되는지).
-  const [visibility, setVisibility, visibilityChanged] = useBaseField(room.visibility === 'public' ? 'public' : 'private');
-  const [askPublic, setAskPublic] = useState(false);
-  // AI 지침·링크 칸: 바뀌었는지는 칸을 채운 때의 값(base)과 견줍니다(lib/lockedField.js). 창을 연 동안 열쇠가 도착하거나 다른 사람이 바꿔도
-  // 내가 고치지 않은 칸을 보내 지우거나 되돌리지 않게. guideDraft: 방을 만들 때 쓴 지침을 올리지 못해 다시 올리는 경우
-  const [guideField, setGuideField] = useState(() => openField({ text: room.aiGuide, locked: room.aiGuideLocked, draft: guideDraft }));
-  const [linkField, setLinkField] = useState(() => openField({ text: room.link, locked: room.linkLocked, draft: linkDraft }));
-  useEffect(() => { setGuideField((f) => syncField(f, { text: room.aiGuide, locked: room.aiGuideLocked })); }, [room.aiGuide, room.aiGuideLocked]);
-  useEffect(() => { setLinkField((f) => syncField(f, { text: room.link, locked: room.linkLocked })); }, [room.link, room.linkLocked]);
-  const aiGuide = guideField.value;
-  const setAiGuide = (value) => setGuideField((f) => ({ ...f, value }));
-  const [stages, setStages, stagesChanged] = useBaseField(roomStages(room), sameStages);
-  const [flow, setFlow, flowChanged] = useBaseField(!!room.flow);
-  const [mine, setMine, presetsLoad] = useMyPresets(); // "내 방식으로 저장"의 이름 겹침·개수 확인용
-  const [saving, setSaving] = useState(false); // "내 방식으로 저장" 칸을 열었는지
-  const stagesError = kind === 'feature' ? stagesProblem(stages) : '';
-  const canGuide = !!snap.canEditGuide;
-  // 질문 조사 때 방의 최근 대화 참고(방 단위, 기본 꺼짐). 이 값을 모르는 예전 서버면 항목을 숨깁니다.
-  const hasContext = 'questionContext' in room;
-  const canContext = !!snap.canEditContext; // AI 지침보다 좁게: 방을 만든 사람과 관리자만
-  const [questionContext, setQuestionContext, contextChanged] = useBaseField(!!room.questionContext);
-  // 새 구성원에게 이전 대화 보이기(방 단위, 기본 켬). 최근 대화 참고와 같은 사람이 바꿉니다. 이 값을 모르는 예전 서버면 항목을 숨깁니다.
-  const hasHistory = 'historyVisible' in room;
-  const [historyVisible, setHistoryVisible, historyChanged] = useBaseField(room.historyVisible !== false);
-  // 지침을 바꾸지 않았으면 길이로 저장을 막지 않습니다(한도가 더 작던 앱에서도 방 이름·단계는 고칠 수 있게).
-  const guideChanged = canGuide && fieldChanged(guideField);
-  const [guideLoading, setGuideLoading] = useState(false);
-  const guideOver = guideChanged && aiGuide.trim().length > GUIDE_MAX;
-  // 이 방의 참고 링크: 기능 개발 방(이슈 처리로 만든 방 포함)에서 넣고 고칩니다. 링크를 모르는 예전 서버(room.link 없음)면 칸을 숨깁니다.
-  const linkKnown = room.link !== undefined;
-  const link = linkField.value;
-  const setLink = (value) => setLinkField((f) => ({ ...f, value }));
-  const linkEditable = kind === 'feature' && linkKnown && canGuide && linkField.base !== null; // 열쇠를 기다리는 중이면 막음('failed' 는 빈 칸에서 새로 넣기·지우기)
-  const linkCheck = linkEditable ? cleanLinks(link, t) : { value: '', problem: '' };
-  const linkChanged = linkEditable && fieldChanged(linkField, (v) => cleanLinks(v).value);
-  // 내가 창을 연 때의 값에서 바꾼 항목만 보냅니다(창을 열어 둔 사이 다른 사람이 바꾼 값을 되돌리지 않게).
-  // Esc 로 닫히지 않게 하는 판정도 이 목록을 씁니다(보낼 것이 있으면 막음).
-  const patch = {};
-  if (titleChanged) patch.title = title.trim();
-  if (descriptionChanged) patch.description = description.trim();
-  if (kindChanged) patch.kind = kind;
-  if (canContext && visibilityChanged && !room.dm) patch.visibility = visibility;
-  if (kind === 'feature' && stagesChanged) patch.stages = stagesPayload(stages);
-  if (kind === 'feature' && flowChanged) patch.flow = flow;
-  if (guideChanged) patch.aiGuide = aiGuide.trim();
-  if (linkChanged) patch.link = linkCheck.value;
-  if (canContext && hasContext && contextChanged) patch.questionContext = questionContext;
-  if (canContext && hasHistory && historyChanged) patch.historyVisible = historyVisible;
-  const edited = Object.keys(patch).length > 0;
-  const { busy, error, submit } = useSubmit(async () => {
-    if (edited) await window.room.api('PATCH', `/api/rooms/${room.id}`, patch);
-    onClose();
-  });
-  const save = () => (patch.visibility === 'public' && room.visibility !== 'public' ? setAskPublic(true) : submit());
-  return (
-    <>
-    <Modal lockOutside lockEscape={edited} title={t('room.dlg.settingsTitle')} onClose={onClose} foot={(
-      <>
-        <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
-        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.saving')} disabled={!title.trim() || guideLoading || !!stagesError || guideOver || !!linkCheck.problem} onClick={save}>{t('common.save')}</BusyButton>
-      </>
-    )}>
-      <Field label={t('room.dlg.channelName')} htmlFor="rs-title"><input id="rs-title" className="input" autoFocus value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></Field>
-      <Field label={t('room.dlg.description')} htmlFor="rs-desc" optional help={t('room.dlg.descHelp')}><input id="rs-desc" className="input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} /></Field>
-      {!room.dm && (
-        <Field label={t('room.dlg.visibility')} hint={canContext ? undefined : t('room.dlg.contextLocked')}>
-          {/* 공개 범위는 만든 사람과 관리자만 바꿔요(서버 canEditContext): 다른 구성원에게는 지금 값만 보이고 칸이 잠겨요 */}
-          <Seg cols={2} aria-label={t('room.dlg.visibility')} value={visibility} onChange={setVisibility} options={visibilityOptions(t).map((o) => (canContext || o.value === visibility ? o : { ...o, disabled: true }))} />
-        </Field>
-      )}
-      <Field label={t('room.dlg.type')}>
-        <Seg cols={2} value={kind} onChange={setKind} options={[
-          { value: 'feature', label: t('room.dlg.typeFeature'), desc: t('room.dlg.typeFeatureDesc') },
-          { value: 'discussion', label: t('room.dlg.typeDiscussion'), desc: t('room.dlg.typeDiscussionDesc') },
-        ]} />
-      </Field>
-      {kind === 'feature' && linkKnown && (
-        <Field label={t('room.dlg.link')} htmlFor="rs-link" optional help={linkHint()} hint={!canGuide ? t('room.dlg.linkMembersOnly') : linkField.base === null ? t('room.dlg.linkWaiting') : room.linkLocked ? t('room.dlg.linkLocked') : undefined}>
-          <LinkInput id="rs-link" value={link} onChange={setLink} disabled={!linkEditable} />
-        </Field>
-      )}
-      {kind === 'feature' && (
-        <Field label={t('room.dlg.stages')} aside={<FlowSwitch checked={flow} onChange={setFlow} />}>
-          <StageEditor value={stages} onChange={setStages} defaults={spaceStages(space)} current={room.stage} />
-          <div className="preset-save-bar"><PresetSaveButton open={saving} onClick={() => setSaving((v) => !v)} /></div>
-          {saving && <PresetSaveForm mine={mine} stages={stages} flow={flow} guide={aiGuide} withGuideChoice onClose={() => setSaving(false)} onSaved={(p) => setMine([...(mine || []), p])} />}
-          {saving && presetsLoad.failed && <ErrorLine text={t('presets.card.loadFailed')} onRetry={presetsLoad.retry} />}
-        </Field>
-      )}
-      {/* 이 방의 AI 지침: 이 방에서 만들 기능의 기획입니다. 각자의 AI에게 작업 기준 데이터로 넘어갑니다. 앱의 시스템 규칙(비밀값·작업 폴더 밖 금지 등)보다 우선하지 않습니다. */}
-      <Field label={t('room.dlg.botGuide')} htmlFor="rs-guide" optional
-        hint={canGuide ? undefined : t('room.dlg.guideMembersOnly')}>
-        <GuideEditor id="rs-guide" onLoadingChange={setGuideLoading} value={aiGuide} onChange={setAiGuide} disabled={!canGuide || guideField.base === null} placeholder={guideExample(t, 'feature')} />
-      </Field>
-      {/* 채널 봇(채널마다 하나, components/RoomBotSettings.jsx): 봇 지침 바로 아래. 칸마다 바로 저장해요. 다이렉트 메시지에는 없어요. */}
-      {!room.dm && <RoomBotSection roomId={room.id} />}
-      {!room.dm && !room.archived && snap.me && <WorkspaceConsentButton key={room.id} room={room} />}
-      {hasContext && (
-        <div className="set-row">
-          <div>
-            <b>{t('room.dlg.ctxTitle')}</b>
-            <p>{sentenceLines(!room.questionContextAllowed
-              ? t('room.dlg.ctxBlocked')
-              : t('room.dlg.ctxOn'))}</p>
-          </div>
-          <span title={room.questionContextAllowed && !canContext ? t('room.dlg.contextLocked') : undefined}><Toggle checked={questionContext} disabled={!canContext || (!room.questionContextAllowed && !questionContext)} onChange={setQuestionContext} label={t('room.dlg.ctxTitle')} /></span>
-        </div>
-      )}
-      {hasHistory && (
-        <div className="set-row">
-          <div className="set-title"><b>{t('room.dlg.historyTitle')}</b></div>
-          <span title={!canContext ? t('room.dlg.contextLocked') : undefined}><Toggle checked={historyVisible} disabled={!canContext} onChange={setHistoryVisible} label={t('room.dlg.historyTitle')} /></span>
-        </div>
-      )}
-      {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
-    </Modal>
-    {askPublic && (
-      // 들어온 사람이 무엇을 보는지는 '새 구성원에게 이전 메시지 보이기'를 따라요(저장할 값 기준). 메시지는 구성원이 승인한 뒤 열려요.
-      <Confirm title={`${t('room.dlg.visPublicAsk')}\n${t('room.dlg.visPublicAskBody', { history: hasHistory ? historyVisible : room.historyVisible !== false })}`}
-        confirmLabel={t('room.dlg.visPublicConfirm')} danger={false} onClose={() => setAskPublic(false)} onConfirm={async () => { setAskPublic(false); await submit(); }} />
-    )}
-    </>
-  );
-}
 
 export function ArtifactDialog({ roomId, current, onClose }) {
   const { t } = useT();
@@ -645,8 +516,10 @@ export function DmDialog({ user, online, space, favorites = [], onClose, onPick 
     // 그룹 채팅 만들기와 같은 창 너비(pick-dialog 560)·같은 사람 고르기 칸(같은 Field 라벨 아래 PeoplePicker): 두 창의 머리·찾기 칸·사람 줄 자리가 같아요.
     <Modal size="pick-dialog" title={t('room.dlg.dmTitle')} onClose={onClose} foot={(
       <>
+        {/* [대화하기]가 꺼진 까닭도 단추 바로 옆 한 줄(U-036) */}
+        {!chosen && <span className="foot-reason foot-why" id="room-dm-why" role="status">{t('room.dlg.whyDisabled.pickPerson')}</span>}
         <button type="button" className="btn text" onClick={onClose}>{t('common.cancel')}</button>
-        <button type="button" className="btn primary" disabled={!chosen} onClick={() => open(chosen)}><Icon.Chat size={14} />{t('room.dlg.dmChat')}</button>
+        <button type="button" className="btn primary" disabled={!chosen} aria-describedby={chosen ? undefined : 'room-dm-why'} onClick={() => open(chosen)}><Icon.Chat size={14} />{t('room.dlg.dmChat')}</button>
       </>
     )}>
       <Field label={t('room.dlg.withWho')}>
@@ -676,6 +549,12 @@ export function BrowseChannelsDialog({ space: viewing, spaces = [], onClose, onJ
       .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult(e?.code === 'not_found' ? { old: true } : { error: failure(e, 'room.browse.loadFailed') })); // 이 경로가 없는 예전 서버
     return () => { alive = false; };
   }, [spaceId, attempt]);
+  // 목록 맨 위에서 위로 더 당기면 다시 읽어요(U-028). 보이던 목록은 그대로 두고, 실패하면 맨 위 한 줄.
+  const listRef = useRef(null);
+  const pull = usePullRefresh(async () => {
+    const r = await window.room.api('GET', `/api/spaces/${spaceId}/public-rooms`);
+    setResult({ rooms: r.rooms || [] });
+  }, { scrollRef: listRef, staleMs: 0, disabled: !spaceId || !result?.rooms });
   const needle = q.trim().toLowerCase();
   const list = (result?.rooms || []).filter((r) => !needle || `${r.title} ${r.description || ''}`.toLowerCase().includes(needle));
   async function join(r) {
@@ -698,7 +577,8 @@ export function BrowseChannelsDialog({ space: viewing, spaces = [], onClose, onJ
       <div className="user-search">
         <div className="search-field"><Icon.Search size={16} /><input autoFocus value={q} placeholder={t('room.browse.searchPh')} onChange={(e) => setQ(e.target.value)} aria-label={t('room.browse.search')} /></div>
         {result?.error && <ErrorLine text={failureText(t, result.error)} onRetry={() => setAttempt((n) => n + 1)} />}
-        <ul className="user-list browse-list" aria-busy={!result}>
+        <PullRefresh pull={pull} />
+        <ul ref={listRef} className="user-list browse-list" aria-busy={!result}>
           {list.map((r) => (
             <li key={r.id}>
               <RoomTile id={r.id} title={r.title} size={28} />

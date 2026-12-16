@@ -29,12 +29,13 @@ test('로그인 명령: Claude 는 auth login, Codex 는 login. 터미널 파일
 });
 
 test('주황 상태는 연결된 것처럼 보이지 않음: 설정 카드·내 AI 칸의 도구 줄을 감추고, 지금 고른 AI 의 문제와 [로그인]을 보임', () => {
-  // 설정 카드의 관리 칸(manage, 연결한 모델의 MCP)을 없애 도구 줄은 초록일 때만 보입니다.
-  assert.match(read('src/dialogs/Settings.jsx'), /\{s\.ok && s\.tone === 'ok' && !s\.pending &&/);
-  const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /hint=\{k === ai \? \(s\.tone === 'ok' \? '지금' : '지금 · \{text\}'\) : s\.text\}/);
-  // [로그인]은 터미널 로그인 흐름이 있는 Claude·Codex 만(ACP 에이전트는 쓸 때 그 CLI 가 로그인 명령을 알려 줌)
-  assert.match(setup, /rows\.filter\(\(\{ s \}\) => s\.login\)\.map\(\(\{ k \}\) => <AiLoginButton/);
+  // 설정 카드의 도구 수(연결한 모델의 플러그인·MCP)는 초록일 때만 보입니다.
+  assert.match(read('src/dialogs/Settings.jsx'), /const showTools = native && ready && status\.tone === 'ok' && !status\.pending && !!tools;/);
+  // 입력칸 칩 칸의 플랫폼 줄(채널 봇·작업 공간 같은 부품): 지금 것의 문제를 함께 보이고, 로그인만 하면 되는 것은 [로그인]
+  const rows = read('src/components/PlatformRows.jsx');
+  assert.match(rows, /note: now \? \(s\.tone === 'ok' \? '지금' : '지금 · \{text\}'\) : s\.text,/);
+  assert.match(rows, /rows\.filter\(\(r\) => r\.login\);/);
+  assert.match(rows, /<AiLoginButton key=\{r\.id\} ai=\{r\.id\}/);
   const panel = read('src/components/WorkspacePanel.jsx');
   // 작업 공간 패널은 작업 공간 플랫폼의 상태로 봐요(4단계, room:local 의 ws* 칸을 넣은 wsLocal)
   assert.match(panel, /\{!wsLocal\?\.aiDown && !\(!ready && local\?\.folderState === 'ok'\) && !isAcpPlatform\(wsAi\) && <Tools roomId=\{room\.id\} ai=\{wsAi\}/);

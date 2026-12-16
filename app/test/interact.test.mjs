@@ -95,7 +95,7 @@ test('알림 줄: 떠 있는 줄에 새 알림이 오면 줄은 그대로(같은
 
 test('펼치는 칸: 실제 높이만큼 열림(interpolate-size + @starting-style)', () => {
   assert.match(css, /:root \{ interpolate-size: allow-keywords; \}/);
-  assert.match(css, /@starting-style \{ \.ai-tools-body, \.agent-row-detail, \.set-advanced-body \{ height: 0; opacity: 0; \} \}/);
+  assert.match(css, /@starting-style \{ \.ai-tools-body, \.set-advanced-body \{ height: 0; opacity: 0; \} \}/);
   assert.doesNotMatch(css, /\binfinite\b/);
 });
 
@@ -113,7 +113,8 @@ test('배지: 개수는 무채색, 빨강은 막대·탭 배지만, --ease-out �
   assert.match(styles, /\n\.badge \{[^}]*background: var\(--chip\); color: var\(--sub\);/);
   assert.match(styles, /\.badge\.accent \{[^}]*background: var\(--accent-soft\); color: var\(--accent-ink\);/, '처리할 일 배지는 강조색 연한 바탕');
   assert.doesNotMatch(styles.match(/\n\.btn\.primary \{[^}]*\}/)[0], /box-shadow/, '주 단추에 색 그림자 없음');
-  assert.match(styles, /\.rail-badge\.accent \{ background: var\(--badge\); color: var\(--badge-ink\); \}/);
+  assert.match(styles, /\n\.rail-badge \{[^}]*background: var\(--badge\); color: var\(--badge-ink\);/, '막대 배지는 기본이 빨강(따로 accent 색조 없음)');
+  assert.doesNotMatch(styles, /\.rail-badge\.accent/);
   assert.match(read('src/chatDesk.css'), /\.chat-tab-badge \{[^}]*background: var\(--badge\); color: var\(--badge-ink\);/);
   assert.doesNotMatch(read('src/shell.css'), /\.room-badges \.badge[^{]*\{ background: var\(--accent\)/);
   assert.doesNotMatch(read('src/motion.css').replace(/\/\*[\s\S]*?\*\//g, ''), /--ease-out:/);

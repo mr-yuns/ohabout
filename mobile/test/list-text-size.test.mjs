@@ -43,15 +43,18 @@ test('입력칸과 검색 칸 글씨는 픽셀로 박거나 16px 아래를 막�
   assert.match(css('../mobile.css'), /--fs-input: 1rem;/);
   assert.match(css('../mobile.css'), /input, textarea, select \{[^}]*font-size: var\(--fs-input\)/);
   assert.match(css('home.css'), /\.memo-input \{[^}]*font-size: var\(--fs-input\)/);
-  // 홈 맨 위 찾기 칸(누르면 찾기 화면)은 찾기칸 모양의 단추라 본문 글자(입력칸 전용 --fs-input 은 쓰지 않음)
-  assert.match(css('home.css'), /\.m-find \{[^}]*font-size: var\(--fs-body\)/);
+  // 홈 맨 위 찾기 칸은 머리의 🔍 아이콘으로 바뀌었어요(B2)
+  assert.doesNotMatch(css('home.css'), /\.m-find\b/);
 });
 
-test('홈 새 메모의 [저장]은 글을 쓰면 칸 아래 오른쪽에 나와요', () => {
+test('내 메모 쓰기 칸은 채널 입력칸 모양: 알약 칸 안 오른쪽 둥근 [저장], 글이 있을 때만 눌려요', () => {
   const src = readFileSync(new URL('../src/ui/HomeMemo.jsx', import.meta.url), 'utf8');
-  assert.match(src, /\{text\.trim\(\) \? \(\s*<div className="memo-new-foot">\s*<Busy className="btn primary sm memo-save"/);
-  assert.match(css('home.css'), /\.memo-new \{[^}]*flex-direction: column/);
-  assert.match(css('home.css'), /\.memo-new-foot \{[^}]*justify-content: flex-end/);
+  assert.match(src, /<div className="composer-field memo-field">\s*<AutoTextarea className="memo-input" rows=\{1\}/);
+  assert.match(src, /<Busy className=\{`composer-send memo-save\$\{text\.trim\(\) \? ' ready' : ''\}`\} disabled=\{!text\.trim\(\)\} aria-label=\{t\('common\.save'\)\}/);
+  assert.doesNotMatch(src, /memo-new-foot/);
+  assert.match(css('home.css'), /\.memo-new \{ --composer-control: max\(44px, 2\.75rem\);/);
+  // 칸 안 글은 채널 입력칸 글과 같은 자리·줄 간격
+  assert.match(css('home.css'), /\.memo-input \{[^}]*padding: 8px 4px 8px 12px;[^}]*line-height: var\(--lh-long\)/);
 });
 
 

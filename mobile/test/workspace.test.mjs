@@ -109,12 +109,12 @@ const base = (over = {}) => ({
   conn: { status: 'connected' }, toast: noop, go: noop, back: noop, openRoom: noop, refreshAll: async () => {}, ...over,
 });
 
-test('채널 탭·DM 탭: 워크스페이스가 둘 이상이면 전환기, 하나면 없음 · 고른 워크스페이스의 그 종류 방만 · 칩 개수도 그 안에서', async () => {
+test('채널 탭·DM 탭: 전환기 없이 홈에서 고른 워크스페이스의 그 종류 방만 · 칩 개수도 그 안에서', async () => {
   await withServer(async (server) => {
     const { default: Chats } = await server.ssrLoadModule('/src/ui/Chats.jsx');
     const draw = (c, kind = 'channel') => renderToStaticMarkup(React.createElement(Chats, { c, kind, rooms: c.rooms, loading: false, problem: '', problemCode: '', conn: c.conn, onOpen: noop, onRefresh: noop }));
     const all = draw(base({ space: home }));
-    assert.doesNotMatch(all, /워크스페이스 바꾸기/, '워크스페이스 바꾸기는 홈 탭 한 곳(채널·DM 탭에는 없음)');
+    assert.doesNotMatch(all, /워크스페이스 바꾸기/, '전환기는 홈 큰 제목 아래 한 곳(B2)');
     assert.match(all, /전체-공지/);
     assert.match(all, /나래-기획/);
     const a = draw(base({ space: teamA }));
@@ -154,13 +154,13 @@ test('전환기 시트: 전체 워크스페이스가 먼저, 지금 것에 체�
 test('회사 관리자는 공간 하나여도 전환기에 들어가 새 공간을 만들고, 직원·앱 관리자는 만들기 권한이 없음', () => {
   const workspace = read('src/ui/Workspace.jsx');
   const home = read('src/ui/Home.jsx');
-  assert.match(home, /showSwitcher\(c\.spaces\) \|\| !!c\.org\?\.me\?\.orgAdmin/);
-  assert.match(home, /canCreate=\{!!c\.org\?\.me\?\.orgAdmin\}/);
+  assert.match(home, /const canCreate = !!c\.org\?\.me\?\.orgAdmin;\n\s+if \(!\(showSwitcher\(c\.spaces\) \|\| canCreate\) \|\| !c\.space\) return null;/);
+  assert.match(home, /canCreate=\{canCreate\}/);
   assert.match(workspace, /canCreate = false/);
   assert.match(workspace, /parentOptions = \(spaces \|\| \[\]\)\.filter\(\(item\) => !item\.isDefault && item\.canManage\)/);
   assert.match(workspace, /project: !!parent && project/);
   assert.match(workspace, /nav\.space\.create/);
-  assert.equal(ko('nav.space.create'), '워크스페이스 만들기');
+  assert.equal(ko('nav.space.create'), '새 워크스페이스');
   assert.match(ko('mobile.workspace.members'), /초기 구성원/);
   assert.match(workspace, /mobile\.workspace\.members/);
   assert.match(workspace, /\/api\/spaces\/\$\{created\.id\}\/members/);

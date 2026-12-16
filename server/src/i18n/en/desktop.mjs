@@ -55,6 +55,7 @@ export default {
     help: 'Help',
     shortcuts: 'Shortcuts and Tips',
     replaySetup: 'View First-Time Setup Again',
+    refresh: 'Refresh',
   },
 
   dialog: {
@@ -183,9 +184,8 @@ export default {
       button: 'Delete all',
     },
     confirm: {
-      importOld: 'Import your old data and reopen the app?',
       switchAsk: 'Your agent is busy. Switching accounts stops it. Switch anyway?',
-      addAsk: 'Add another account?\nYou\'ll switch to it, and {n} of your agents that are working now will stop.',
+      addAsk: 'Add an account?\nYou\'ll switch to it, and {n} of your agents that are working now will stop.',
       addGo: 'Add and switch',
       logoutPurge: "Delete the messages and work area history that stay on this Mac after you sign out? Work area history can't be restored.",
       extraFolders: 'Connect the extra folders?\n{names}\nTheir contents may be shared in answers.',
@@ -226,7 +226,7 @@ export default {
     dueSoon: 'The decision deadline is less than a day away.',
     pending: '{name} requested to sign up.',
     orgPending: '{name} requested to join the company.',
-    orgPendingAnon: 'Someone is waiting for company sign-up approval.',
+    orgPendingAnon: 'There are pending company sign-up requests.',
     spaceAdded: '{name} added you to a workspace.',
     turn: "The {room} channel reached the {stage} stage. It's your turn.",
     gameTurn: "{game} · It's your turn.",
@@ -249,10 +249,7 @@ export default {
     askWaitArea: 'Your agent has a question',
     formWaitArea: 'Your agent is waiting for your input',
     formTool: '{server} input request',
-    botReadTitle: 'Bot request from {caller} · Read files',
-    botRunTitle: '{caller} called your bot',
     svcAskTitle: '{bot} · Service bot is waiting for approval',
-    memberFallback: 'A member',
     svcFallback: 'Service bot',
     remindMany: 'Things to look at again',
     remindManyBody: (p, h) => `${h.plural(p.n, { one: '# reminder is due', other: '# reminders are due' })}. Check them in "Your turn".`,

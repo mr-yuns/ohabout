@@ -207,7 +207,7 @@ export class ApprovalQueue extends Store {
     this.on = {
       approval: (d) => {
         const a = d?.approval;
-        if (!a || !Number.isSafeInteger(a.id)) return;
+        if (!a || !Number.isSafeInteger(a.id) || a.svcBot) return; // 서비스 봇 확인은 폰에 보이지 않아요(결정 D2, Mac 에서 답함)
         this.refreshing?.set(a.id, a);
         this.set({ list: [...this.state.list.filter((x) => x.id !== a.id), a].sort(byId), openId: this.state.openId ?? a.id });
         this.onNew(a);
@@ -252,13 +252,17 @@ export class ApprovalQueue extends Store {
     this.set({ list: [], openId: null });
   }
 
-  async refresh() {
-    if (!this.remote.mac || !this.running) return;
+  /** strict(당겨서 새로고침): 읽지 못하면 던져요(보이던 목록은 그대로). 평소(앱이 앞에 옴·Mac 이 켜짐)에는 조용히 다음을 기다려요. */
+  async refresh(strict = false) {
+    if (!this.remote.mac || !this.running) {
+      if (strict === true) throw Object.assign(new Error('offline'), { code: 'offline' });
+      return;
+    }
     // 목록을 요청한 뒤 수신한 이벤트도 적용합니다. 더 새 목록 요청이나 Mac 전환은 이 결과를 무효화합니다.
     const changes = new Map();
     this.refreshing = changes;
     try {
-      const items = (await this.remote.approvals.list()) || [];
+      const items = ((await this.remote.approvals.list()) || []).filter((item) => !item?.svcBot);
       if (this.refreshing !== changes) return;
       const pending = new Map(items.map(item => [item.id, item]));
       for (const [id, item] of changes) {
@@ -268,7 +272,7 @@ export class ApprovalQueue extends Store {
       const list = [...pending.values()].sort(byId);
       this.set({ list, openId: list.some((x) => x.id === this.state.openId) ? this.state.openId : null });
       return list;
-    } catch { /* Mac이 답하지 않으면 다음에 */ }
+    } catch (e) { if (strict === true) throw e; /* Mac이 답하지 않으면 다음에 */ }
     finally { if (this.refreshing === changes) this.refreshing = null; }
   }
 

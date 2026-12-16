@@ -55,9 +55,9 @@ test('새 대화·갈래의 줄이 나중에 생겨도 그 줄로 스크롤, 일
   assert.match(home, /await load\(true\);\n          const left = new Set\(\(memo\.list\?\.rows \|\| \[\]\)\.map\(\(r\) => r\.key\)\);/);
 });
 
-test('새 대화: 목록 거르기가 전체면 창, 플랫폼이면 창의 [대화 시작]과 같은 길로 바로 시작(모델은 새 대화 창에서 고름)', () => {
-  assert.match(home, /async function newChat\(_anchor, only = ''\) \{\n    const filter = typeof only === 'string' && only \? only : memo\.historyFilter;\n    const plan = quickStartPlan\(check, filter, readLastAi\(undefined, lastAiScope\)\);/);
-  assert.match(home, /<Modal title="새 작업"/);
+test('새 작업: 목록 거르기가 전체면 칩 줄의 첫 플랫폼으로, 플랫폼이면 그 플랫폼으로 오른쪽 칸에 바로 시작 화면(모델은 시작 화면에서 고름)', () => {
+  assert.match(home, /async function newChat\(_anchor, only = '', \{ pick = false, chooseFolder = false \} = \{\}\) \{\n    const filter = typeof only === 'string' && only \? only : memo\.historyFilter;\n    const plan = quickStartPlan\(check, filter, stripOrder\(agentChoices\(check, data\?\.rows \|\| \[\], ''\), readStripHidden\(\)\)\);/);
+  assert.doesNotMatch(home, /<Modal title="새 작업"/);
   assert.match(read('src/lib/homeAi.js'), /room\.soloNew\(ai, folder, model\)/);
   assert.doesNotMatch(desk, /Claude Code 터미널|Codex 터미널|셸로 열기/);
 });
@@ -70,7 +70,7 @@ test('분할한 칸에서는 그 칸의 폭으로 대화 정보 칸을 붙일지
 test('터미널: 쓰는 중에 끝나면 탭에 종료됨·같은 자리에서 새로 열기, 바탕의 자투리도 터미널 색, 탭을 닫으면 입력으로 포커스', () => {
   assert.match(term, /setEnded\(true\);\n      exitedRef\.current\?\.\(id\);/);
   assert.match(term, /\{ended && onReopen && <button type="button" className="btn sm terminal-reopen" data-terminal-reopen onClick=\{onReopen\}>/);
-  assert.match(desk, /tab\.kind === 'terminal' && exited\.has\(tab\.id\) \? '\{label\} · 종료됨'/);
+  assert.match(desk, /\(tab\.kind === 'terminal' && exited\.has\(tab\.id\)\) \|\| \(tab\.kind === 'ended' && resumeRow\(tab\)\) \? '\{label\} · 종료됨'/);
   assert.match(desk, /onExited=\{markExited\} onReopen=\{\(\) => desk\.reopen\(tab\)\}/);
   // × 단추와 탭의 Delete 가 같은 닫기(닫은 뒤 입력으로 포커스)를 씀
   assert.match(desk, /const closeTab = id => Promise\.resolve\(desk\.close\(id\)\)\.then\(focusDeskInput\);/);

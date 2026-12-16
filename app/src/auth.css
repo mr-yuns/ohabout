@@ -78,14 +78,13 @@
 .au-devic { width: 34px; height: 34px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
 .au-devact { display: flex; gap: 6px; justify-content: flex-end; padding: 0 14px 14px; }
 /* 연결 경로 */
-.au-net { position: absolute; left: 0; right: 0; top: 46px; display: grid; grid-template-columns: auto 1fr auto 1fr auto; align-items: start; gap: 0; padding: 0 6px; }
+.au-net { position: absolute; left: 0; right: 0; top: 46px; display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 0; padding: 0 6px; }
 .au-nn { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92px; text-align: center; } .au-nn .i { width: 46px; height: 46px; padding: 12px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-soft); color: var(--ink-2); box-sizing: border-box; }
 .au-nn b { font-size: var(--fs-meta); font-weight: 600; } .au-nn small { color: var(--sub); font-size: var(--fs-caption); line-height: var(--lh-tight); white-space: nowrap; }
 .au-nl { position: relative; height: 2px; margin-top: 22px; background-image: linear-gradient(90deg, var(--accent) 50%, transparent 50%); background-size: 10px 2px;  opacity: .8; }
 .au-nl em { display: none; }
 .au-net.off .au-nl {  background-image: linear-gradient(90deg, var(--line-strong) 50%, transparent 50%); }
-.au-net.off .au-nl.two em { transform: translate(-50%, -50%); display: grid; place-items: center; position: absolute; left: 50%; top: 50%;  width: 20px; height: 20px; border-radius: 50%; background: var(--warn-bg); color: var(--warn-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, var(--panel)); font-style: normal;  }
-.au-net.off .au-nn.mid .i { border-color: color-mix(in srgb, var(--warn-ink) 40%, var(--line)); color: var(--warn-ink); background: var(--warn-bg); }
+.au-net.off .au-nl em { transform: translate(-50%, -50%); display: grid; place-items: center; position: absolute; left: 50%; top: 50%;  width: 20px; height: 20px; border-radius: 50%; background: var(--warn-bg); color: var(--warn-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, var(--panel)); font-style: normal;  }
 .au-netcard { left: 4px; right: 4px; top: 190px; flex-direction: row; align-items: flex-start; gap: 9px; color: var(--sub); line-height: var(--lh-body); word-break: keep-all; } .au-netcard .i { color: var(--ok); margin-top: 2px; }
 
 /* ---------- 오른쪽: 양식 카드 ---------- */
@@ -158,7 +157,6 @@
 .au-accpick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 40px 6px 6px; border: 0; background: transparent; border-radius: var(--r-ctl); text-align: left;  }
 .au-accpick:active { transform: scale(.985); }
 .au-accpick .grow { flex: 1; min-width: 0; line-height: var(--lh-ui); } .au-accpick b { display: block; font-weight: 500; font-size: var(--fs-ui); } .au-accpick small { display: block; color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.au-gohint { display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-meta); opacity: 0; transform: translateX(-4px);  white-space: nowrap; } .au-acc:hover .au-gohint, .au-gohint.on { opacity: 1; transform: none; } .au-gohint .spin { width: 11px; height: 11px; margin-right: 4px; }
 .au-accx { transform: translateY(-50%); position: absolute; right: 6px; top: 50%;  opacity: 0;  } .au-acc:hover .au-accx, .au-accx:focus-visible { opacity: 1; } .au-accx:hover { color: var(--danger); }
 .au-acc.big .au-accpick { padding: 9px 44px 9px 10px; } .au-acc.cur { background: var(--accent-bg); } .au-acc.cur .au-accpick { padding-right: 10px; }
 .au-acc .pill { flex: none; } .au-curp { background: var(--accent-soft); color: var(--accent-ink); } .au-acc.big .pill.warn { margin-right: 0; }
@@ -168,11 +166,7 @@
 .au-addacc:hover { background: var(--hover); border-color: var(--muted); } .au-addacc:active { transform: scale(.985); }
 .au-addacc .grow { flex: 1; min-width: 0; font-weight: 500; line-height: var(--lh-ui); } .au-addacc small { display: block; color: var(--sub); font-weight: 400; font-size: var(--fs-meta); } .au-addacc > .i { color: var(--muted); }
 .au-addic { width: 34px; height: 34px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; color: var(--sub); flex: none; }
-/* 승인 대기·진행 */
-.au-wait { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); }
-.au-wait b { font-weight: 500; font-family: var(--mono); font-size: var(--fs-ui); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .au-wait small { color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
-.au-live { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; position: relative; } .au-live::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0;  }
-.au-wait.ok { background: var(--ok-bg); border-color: transparent; } .au-wait.ok .au-live { background: var(--ok); } .au-wait.ok .au-live::after { border-color: var(--ok); }
+/* 진행 단계 */
 .au-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .au-st { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding-bottom: 12px; } .au-st:last-child { padding-bottom: 0; }
 .au-st::before { content: ""; position: absolute; left: 9px; top: 21px; bottom: 1px; width: 2px; border-radius: 2px; background: var(--line); } .au-st:last-child::before { display: none; } .au-st.done::before { background: color-mix(in srgb, var(--ok) 45%, var(--line)); }
@@ -188,14 +182,10 @@
 .au-why { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; }
 .au-why li { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line-soft);  } .au-why li:first-child { border-top: 0; } .au-why li:hover { background: var(--hover); }
 .au-why li > .i { color: var(--muted); margin-top: 2px; flex: none; } .au-why b { display: block; font-weight: 500; font-size: var(--fs-ui); } .au-why small { color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); display: block; word-break: keep-all; }
-.au-why li.hl { background: var(--warn-bg); } .au-why li.hl > .i { color: var(--warn-ink); }
 /* 계정만 복구 경고 */
 .au-warn { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 9px; } .au-warn li { display: flex; gap: 9px; align-items: flex-start; font-size: var(--fs-ui); color: var(--ink-2); line-height: var(--lh-body); } .au-warn .i { flex: none; margin-top: 2px; color: var(--warn-ink); }
 .au-ack { padding: 10px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); width: 100%; text-align: left; font-size: var(--fs-ui); }
-/* 아래: 예전 자료, 링크 */
-.au-under { width: 384px; max-width: 100%; flex: none; } .au-under:empty { display: none; }
-.au-old { margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 12px; border-radius: var(--r-ctl); border: 1px dashed var(--line-strong); background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: var(--fs-ui); color: var(--ink-2);  }
-.au-old > .i { color: var(--muted); flex: none; } .au-old .grow { flex: 1; min-width: 0; } .au-old.ok { border-style: solid; border-color: transparent; background: var(--ok-bg); color: var(--ok-ink); } .au-old.ok > .i { color: var(--ok-ink); }
+/* 아래: 링크 */
 .au-links { margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 2px; flex: none; }
 .au-links button { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-meta); padding: 4px 8px; border-radius: var(--r-chip);  } .au-links button:hover { background: var(--hover); color: var(--sub); }
 .au-links i { width: 2px; height: 2px; border-radius: 50%; background: var(--idle); }
@@ -208,7 +198,7 @@
 .au-bootc small { color: var(--sub); font-size: var(--fs-meta); opacity: 0;  }
 
 /* 틀과 바탕: 창 전체를 덮고(--tray 바탕), 맨 위 38px 은 뒤로 줄·신호등 자리 */
-.auth.au-shell { height: 100%; box-sizing: border-box; background: var(--tray-img), var(--tray); overflow: hidden; }
+.auth.au-shell { height: 100%; box-sizing: border-box; background: var(--tray); overflow: hidden; }
 .au-card { position: relative; padding-top: 38px; }
 .au-card .au-back { position: absolute; top: 9px; left: 20px; margin: 0; }
 .au-links a { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-caption); padding: 3px 7px; border-radius: var(--r-chip); white-space: nowrap; text-decoration: none; }
@@ -216,11 +206,8 @@
 .au-lacts { display: inline-flex; align-items: center; gap: 10px; } .au-lacts .au-resend { height: 24px; min-width: 0; padding: 0 8px; font-size: var(--fs-meta); }
 .au-bad .au-match.no { display: none; }
 .auth .grow { flex: 1; min-width: 0; }
-.au-stepw { position: relative; }
 .au-fld > .au-hint { margin-top: 6px; }
-.au-old { flex-wrap: wrap; } .au-old.bad { border-color: color-mix(in srgb, var(--warn-ink) 35%, var(--line)); }
-.au-olderr { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; color: var(--warn-ink); font-size: var(--fs-meta); padding: 2px 0 1px 26px; } .au-olderr .i { flex: none; }
-.au-head p, .au-old .grow, .au-note > span, .au-err > span, .au-hint, .au-netcard span { text-wrap: balance; }
+.au-head p, .au-note > span, .au-err > span, .au-hint, .au-netcard span { text-wrap: balance; }
 .au-link { cursor: default; }
 .au-trytxt { flex: 1; min-width: 0; }
 
@@ -241,7 +228,7 @@
 .au-bootc b { font-size: var(--fs-title); font-weight: 600; letter-spacing: -.015em; }
 .au-bootbar { width: 120px; height: 3px; border-radius: 3px; background: var(--chip); overflow: hidden; margin-top: 4px; } .au-bootbar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent); }
 .au-bootc small { color: var(--sub); font-size: var(--fs-meta); display: inline-flex; align-items: center; gap: 6px; min-height: 18px; }
-.auth.au-boot { height: 100%; background: var(--tray-img), var(--tray); box-sizing: border-box; }
+.auth.au-boot { height: 100%; background: var(--tray); box-sizing: border-box; }
 
 /* 로그인 유지 줄 */
 .au-row .grow { text-align: right; }
@@ -292,7 +279,7 @@
 @media (min-height: 860px) {
   .au-main > .au-card { margin-top: auto; }
   .au-main > .au-links { margin-top: auto; }
-  .au-main > .au-under:last-child, .au-main > .au-card:last-child { margin-bottom: auto; }
+  .au-main > .au-card:last-child { margin-bottom: auto; }
   .au-bstage { flex: 0 1 480px; margin-top: auto; }
   .au-btxt { margin-bottom: auto; }
 }
@@ -301,12 +288,12 @@
   .au-brand { padding-inline: clamp(30px, 2.6vw, 48px); }
 }
 @media (min-width: 1440px) and (min-height: 960px) {
-  .au-card, .au-under { width: 416px; }
+  .au-card { width: 416px; }
   .au-card { padding: 42px 32px 28px; }
 }
 
 /* ---------- 2단계 유리 개편(design/glass-redesign MacLogin·MacSignupCode) ----------
-   오로라 바탕(Shell 의 Aurora 한 번) 위에 왼쪽 소개 판(중간 유리)과 오른쪽 폼 판(진한 유리)을 16px 사이로 띄워요.
+   흰 단색 바탕(--tray, 2026-12 r7 소유자 결정: 오로라 없음) 위에 왼쪽 소개 판(중간 유리)과 오른쪽 폼 판(진한 유리)을 16px 사이로 띄워요.
    폼은 카드 안 카드 없이 판 위에 바로 놓이고, 판 아래 링크는 세 칸 위로 작은 유리 렌즈가 따라가요. 위 규칙을 덮어써요. */
 .auth.au-shell { position: relative; grid-template-columns: minmax(0, 604fr) minmax(0, 628fr); grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 16px; }
 /* macOS 창 단추는 화면 위 24~38px에 있어요. 인증 단계가 바뀌어도 단추와 카드를 서로 다른 줄에 둬요. */
@@ -371,8 +358,7 @@
 .au-main.glass-panel { border-color: var(--rim); padding: 0; overflow: hidden; align-items: stretch; }
 .au-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: 32px 20px 12px; scrollbar-width: thin; }
 .au-scroll > .au-card { margin-block: auto; }
-.au-scroll > .au-under { margin-top: 0; }
-.au-card, .au-under { width: min(444px, 100%); }
+.au-card { width: min(444px, 100%); }
 .au-card { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; }
 .au-card .au-back { position: static; align-self: flex-start; margin: 0 0 -6px -6px; color: var(--accent-ink); font-weight: 600; }
 .au-pane { gap: 16px; }
@@ -406,13 +392,7 @@
 .au-saved { border-top-color: var(--line); padding-top: 12px; }
 .au-mini { font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
 .au-accpick { min-height: 54px; }
-.au-pillbtn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: var(--r-chrome); background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); font-size: var(--fs-ui); font-weight: 600; color: var(--sub); white-space: nowrap; flex: none; }
-.au-acc:hover .au-pillbtn { color: var(--ink); }
-.au-accx { opacity: .75; } .au-acc:hover .au-accx { opacity: 1; }
 
-/* 예전 자료 안내: 카드 위 띠(작은 창에서도 첫 화면에 보여요) */
-.au-under .au-old { margin: 0 0 18px; border: 0; border-radius: var(--r-card); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--line); padding: 11px 12px; font-size: var(--fs-ui); color: var(--ink); }
-.au-under .au-old > .i { color: var(--accent-ink); }
 
 /* 아래 링크: 세 칸, 마우스를 올린 칸 뒤로 유리 렌즈가 미끄러져요 */
 .au-links { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); width: min(432px, calc(100% - 32px)); margin: 0 auto; padding: 8px 0 16px; gap: 0; flex: none; }
@@ -435,18 +415,41 @@
   .au-brand.glass-panel { padding: 22px 28px 24px; }
   .au-c3 { display: none !important; }
   .au-bline { font-size: var(--fs-page); }
-  .au-scroll { padding-top: 24px; }
   .au-open .au-mailtxt { display: none; }
+  /* 오른쪽 폼도 한 단계 촘촘히(round 5): 저장된 계정 두 줄 + 오류 한 줄이 있으면 [로그인]이 판 아래로 잘렸어요 */
+  .au-scroll { padding-top: 16px; }
+  .au-head h1 { font-size: var(--fs-page); }
+  .au-head p { margin-top: 3px; }
+  .au-pane { gap: 12px; }
+  .au-form { gap: 10px; }
+  .au-fld { gap: 5px; }
+  .auth .au-fld .input, .auth .input.au-in { height: var(--h-input); }
+  .au-saved { padding-top: 10px; }
+  .au-acc.big .au-accpick, .au-accpick { padding-block: 4px; }
+  .au-accpick { min-height: 46px; }
 }
+/* 소개 판의 예시 카드 그림자가 장면 칸 아래에서 곧은 선으로 잘리지 않게(받은편지함 카드) */
+.au-bstage { overflow: clip; overflow-clip-margin: 28px; }
 @media (max-width: 1100px) {
   .au-brand.glass-panel { padding-inline: 26px; }
   .au-bline { font-size: var(--fs-page); }
 }
 /* 큰 창은 위 옛 규칙 대신 판 비율을 그대로 써요 */
 @media (min-width: 1440px) { .auth.au-shell { grid-template-columns: minmax(0, 604fr) minmax(0, 628fr); } .au-brand.glass-panel { padding-inline: 44px; } }
-@media (min-width: 1440px) and (min-height: 960px) { .au-card { padding: 0; } .au-card, .au-under { width: min(460px, 100%); } }
+@media (min-width: 1440px) and (min-height: 960px) { .au-card { padding: 0; } .au-card { width: min(460px, 100%); } }
 @media (prefers-reduced-motion: reduce) {
   .au-inrow.new, .au-open, .au-cn1, .au-cn2 { animation: none !important; }
   .au-cn1 { opacity: 0; } .au-cn2 { opacity: 1; }
   .au-lens { transition: none; }
 }
+
+/* WP4: 로그인 화면 정리(U-063·U-069·U-071·U-072) */
+/* 사용이 중지된 계정 오류 아래 [문의하기 ↗](오류 글 바로 아래 한 줄, 링크 모양) */
+.au-err .au-contact { display: flex; align-items: center; gap: 4px; width: fit-content; margin: 4px 0 0; }
+.au-resendrow { display: flex; justify-content: flex-end; margin-top: 6px; }
+.au-scroll > .au-links { margin-top: 16px; }
+/* 연결 문제 안내 띠(AppNotice): 앱 안과 같은 모양, 창 맨 위 신호등 오른쪽(카드 위 52px 자리 안) */
+.auth.au-shell > .app-notice { position: absolute; z-index: 3; top: 8px; left: 96px; right: 16px; height: 36px; padding: 0 2px 0 14px; border-radius: var(--r-ctl); border: 1px solid color-mix(in srgb, var(--warn-ink) 24%, transparent); box-shadow: var(--shadow-chrome); font-size: var(--fs-ui); }
+/* 승인 대기: '승인되면 자동으로 로그인돼요' 한 줄 + 도는 ↻ */
+.au-autolog { margin-top: 0; }
+.au-autolog .icon-spin { color: var(--accent-ink); }

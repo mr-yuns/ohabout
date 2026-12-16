@@ -22,7 +22,8 @@ const ctx = (over = {}) => ({
 test('판정 목록: 카드마다 [열어서 판정하기], 질문 목록: [직접 답하기]·[답하지 않기]와 Mac 안내', async () => {
   const server = await vite();
   try {
-    const { TurnList, TurnEntry } = await server.ssrLoadModule('/src/ui/Notices.jsx');
+    const notices = await server.ssrLoadModule('/src/ui/Notices.jsx');
+    const { TurnList } = notices;
     const decs = renderToStaticMarkup(React.createElement(TurnList, { c: ctx(), kind: 'decision' }));
     assert.match(decs, /<h1>판정<\/h1><p>1건 기다림<\/p>/);
     assert.match(decs, /결제 재시도 3회로 충분한지/);
@@ -37,11 +38,8 @@ test('판정 목록: 카드마다 [열어서 판정하기], 질문 목록: [직�
     const none = ctx({ turn: { list: { decisions: [], questions: [] } } });
     assert.match(renderToStaticMarkup(React.createElement(TurnList, { c: none, kind: 'decision' })), /기다리는 판정이 없어요/);
     assert.match(renderToStaticMarkup(React.createElement(TurnList, { c: none, kind: 'question' })), /답할 질문이 없어요/);
-    const entry = renderToStaticMarkup(React.createElement(TurnEntry, { decisions: 1, questions: 0, onOpen: noop }));
-    assert.match(entry, /목록으로 보기/);
-    assert.match(entry, /판정<\/span><span class="note-sub">1건 기다림/);
-    assert.match(entry, /답할 질문이 없어요/);
-    assert.doesNotMatch(entry, /북마크/, '목록으로 보기에는 판정·질문 두 줄뿐');
+    // 알림 화면 맨 아래 "목록으로 보기"는 홈 숫자 카드와 같아 뺐어요(B9). 판정·질문 목록은 홈 숫자 카드로 열어요
+    assert.equal(notices.TurnEntry, undefined);
   } finally { await server.close(); }
 });
 
@@ -73,7 +71,7 @@ test('사다리 카드는 이름을 누르기 전에는 가로줄을 가리고 �
   } finally { await server.close(); }
 });
 
-test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 있고 저장 단추가 카드 안에 있어요', async () => {
+test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 있고 저장 단추는 머리 오른쪽에 있어요', async () => {
   const server = await vite();
   try {
     const { AccountPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
@@ -83,9 +81,11 @@ test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 �
     assert.match(html, /maxLength="60"|maxlength="60"/i);
     assert.match(html, /<dd>me@example.com<\/dd>/);
     assert.doesNotMatch(html, /<input[^>]*value="me@example.com"/);
-    assert.equal((html.match(/type="radio"/g) || []).length, 6);
-    assert.match(html, /아바타 색/);
-    assert.ok(html.indexOf('이메일') < html.indexOf('상태 메시지') && html.indexOf('상태 메시지') < html.indexOf('>저장<'), '이메일 아래 상태 메시지, 그 아래 저장');
+    // 색 여섯 개는 얼굴을 누르면 열리는 시트 안(처음에는 닫혀 있음), 저장은 머리 오른쪽
+    assert.equal((html.match(/type="radio"/g) || []).length, 0);
+    assert.match(html, /<button type="button" class="profile-pic" aria-label="프로필 사진과 색">/);
+    assert.ok(html.indexOf('>저장<') < html.indexOf('이메일') && html.indexOf('이메일') < html.indexOf('상태 메시지'), '머리 [저장], 이메일 아래 상태 메시지');
+    assert.match(html, /<button type="button" class="bar-save" disabled="" aria-busy="false">저장<\/button>/);
     assert.match(html, />4\/60</);
   } finally { await server.close(); }
 });

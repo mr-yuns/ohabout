@@ -6,9 +6,7 @@ export default {
     updateNow: 'Update now',
   },
   conn: {
-    reconnecting: 'Reconnecting',
-    checking: 'Checking connection',
-    reconnect: 'Reconnect now',
+    needed: "You can do this once you're connected.",
   },
   find: {
     clear: 'Clear search',
@@ -17,7 +15,8 @@ export default {
     back: 'Back to {title}',
   },
   pull: {
-    busy: 'Refreshing the list',
+    busy: 'Refreshing',
+    failShort: 'Couldn\'t refresh.',
   },
   links: {
     aria: 'Support and policies',
@@ -25,12 +24,6 @@ export default {
   sources: {
     fileTip: (p) => `Opens from ${p.kind === 'dm' ? "this direct message's" : p.kind === 'channel' ? "this channel's" : "this one's"} reference folder.`,
     search: 'Searched the web for: {text}',
-  },
-  svc: {
-    aria: 'Service bots',
-    bot: 'Service bot',
-    blank: 'Service bot to open in this pane',
-    blankHint: 'Select a service bot in the list on the left, or drag one into this pane.',
   },
   work: {
     narrow: 'The window is too narrow',
@@ -58,6 +51,8 @@ export default {
     switchWork: 'Switch to this task',
     switchRoom: (p) => (p.kind === 'dm' ? 'Switch to this direct message' : p.kind === 'channel' ? 'Switch to this channel' : 'Switch to this'),
     divider: 'Resize channels/DMs and agent tasks',
+    onlyAgent: 'Only agent tasks can go here',
+    onlyChat: 'Only channels and direct messages can go here',
   },
   act: {
     expired: 'This suggestion expired or needs another look. Change it with [Edit] and post it.',
@@ -103,14 +98,13 @@ export default {
     unblock: 'Unblock',
     block: 'Block user',
     askUnblock: 'Unblock {name}?',
-    askBlock: "If you block {name}, you can't exchange direct messages with each other. In channels, this person's messages and notifications are hidden.",
+    askBlock: "Block {name}?\nYou can't send each other direct messages.\nIn channels, their messages and alerts are hidden.",
     recheck: 'Check block status again',
-    pullFail: 'Couldn\'t refresh the block list.',
     aria: 'Blocked users',
-    reload: 'Reload',
+    reload: 'Try again',
     empty: 'No blocked users',
     emptyHint: 'You can block someone from that person\'s profile.',
-    hiding: 'Their messages and notifications are hidden',
+    hiding: 'Their messages and notifications are hidden.',
   },
   ask: {
     ex1: 'What\'s this week\'s deployment schedule?',
@@ -221,6 +215,8 @@ export default {
     upOld: 'You\'re viewing older messages. Go to the latest message, then press ↑ to edit.',
   },
   notice: {
+    refresh: 'Refresh',
+    notLoaded: 'Not loaded yet.',
     pinnedBy: '{author} · pinned by {name}',
   },
   outbox: {
@@ -284,8 +280,6 @@ export default {
     uploading: 'Uploading files.',
     failedUploads: 'Upload the failed attachments again or remove them, then send.',
     noTarget: 'Choose an owner.',
-    offline: "You're offline, so this can't be sent right now.",
-    offlineQueued: "You're offline. Messages you send go out as soon as you reconnect.",
     queuedSend: 'Send when connected',
     disabledTarget: 'Someone you chose can\'t use their account.',
     over: 'It is {length} characters now. You can send up to {limit}.',
@@ -336,7 +330,6 @@ export default {
   prompt: {
     sendFail: 'Couldn\'t send the answer. Try again.',
   },
-  pullFail: 'Couldn\'t refresh the list.',
   drag: {
     left: 'Drop on the left',
     right: 'Drop on the right',
@@ -357,7 +350,7 @@ export default {
     pickAgent: 'Attach a file to show the agent.',
     reattach: 'Attach the original again.',
     noVideo: 'Videos can\'t be previewed.',
-    dropFeedback: 'Drop here to attach to the improvement request.',
+    dropFeedback: 'Drop here to attach to your feedback.',
     pickFeedback: 'Attach images or videos. Up to 100 MB each, 5 files.',
   },
   export: {
@@ -428,5 +421,14 @@ export default {
     advance: 'Advance',
     updateAsk: 'Update to version {version}?',
     installCmd: 'Copy the install command for version {version}?\nPaste it into a terminal and run it.\n{command}',
+  },
+  // Waiting-work counts (U-008, lib/waitCounts.js): group name + number; the breakdown joins parts with ' · '
+  turn: {
+    agentTasks: 'Tasks waiting on you {n}',
+    svc: 'Service bot checks {n}',
+    subApprovals: 'Approvals {n}',
+    subQuestions: 'Questions {n}',
+    subDecisions: 'Decisions {n}',
+    breakdown: (p) => [].concat(p.parts ?? []).filter(Boolean).join(' · '),
   },
 };

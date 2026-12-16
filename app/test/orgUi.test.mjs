@@ -54,7 +54,7 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   const auth = read('src/components/Auth.jsx');
   assert.match(auth, /setNeedCode\(info\.signupCode === true\)/);
   assert.match(auth, /if \(signup && needCode && !codeSent\) \{ await sendCode\(\); return; \}/);
-  assert.match(auth, /wait > 0 \? '다시 받기 \{n\}초' : '다시 받기'/);
+  assert.match(auth, /wait > 0 \? '인증번호 다시 받기 \(\{n\}초\)' : '인증번호 다시 받기'/);
   assert.match(auth, /window\.room\.signup\(form\.email, form\.name, form\.password, form\.title, needCode \? code\.trim\(\) : undefined\)/);
   assert.match(auth, /setWaitInfo\(\{ approvalBy: r\.user\.approvalBy \?\? r\.approvalBy, orgAdminCandidate:/);
   // 로그인 전 화면의 머리(제목·설명)는 Head 하나로 그리고, 설명은 그 안에서 sentenceLines 로 줄을 나눕니다.
@@ -63,21 +63,31 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   assert.match(auth, /\['bad_code', 'too_many_codes'\]\.includes\(err\.code\)\) setError\(\{ message: signupCodeError\(err\)/);
 });
 
-test('회사 기능을 쓰는 Mac 가입 화면은 전역 승인 설정을 도메인 정책으로 표시하지 않아요', () => {
+test('Mac 가입 화면: 제목은 서버 가입 방식 그대로(신청/가입), 부제·단추 아래 안내 없이 단계 막대만. 승인 대기는 한 줄 + 도는 ↻', () => {
   const auth = readFileSync(new URL('../src/components/Auth.jsx', import.meta.url), 'utf8');
-  assert.match(auth, /info\.orgs === true \? 'domain' : info\.signupApproval === false \? 'open' : 'approval'/);
-  assert.match(auth, /signupPolicy === 'domain' \? 'auth\.login\.domainSignupSub'/);
+  assert.match(auth, /setSignupPolicy\(info\.signupApproval === false \? 'open' : 'approval'\)/);
+  assert.match(auth, /const signupTitle = t\(approval \? 'auth\.login\.applyTitle' : 'auth\.login\.signupBtn'\);/);
+  assert.match(auth, /<Head title=\{signup \? signupTitle : t\('auth\.login\.loginTitle'\)\} sub=\{signup \? '' :/);
+  assert.doesNotMatch(auth, /auth\.login\.(applySub|signupSub|orgSignupSub|nextStep|domainCodeHint|every5|stepApplied|stepWho)/);
   assert.match(auth, /waitInfo\?\.approvalBy === 'org' \? t\('auth\.whoOrgAdmin'\) : waitInfo\?\.approvalBy === 'app' \? t\('auth\.login\.whoAppAdmin'\) : ''/);
-  assert.match(auth, /waitInfo\?\.emailVerified \? \[\['done', t\('auth\.login\.stepEmail'\)\]\] : \[\]/);
+  assert.match(auth, /<p className="au-status au-autolog" role="status"><i className="spin icon-spin" aria-hidden="true"><Ico n="refresh" s=\{14\} \/><\/i>\{t\('auth\.login\.waitNext'\)\}<\/p>/);
 });
 
-test('설정 › 회사: 회사가 있을 때만 탭을 두고, 회사 관리자면 가입 대기자 승인·거절(PATCH /api/org/users/:id), 배지는 대기 수', () => {
+test('설정 › 회사: 회사가 있거나 앱 관리자일 때 탭을 두고, 가입 신청은 사용자 관리 한 곳에서 승인·거절(PATCH /api/org/users/:id), 배지는 사용자 관리에', () => {
   const s = read('src/dialogs/Settings.jsx');
+  assert.match(s, /const showOrg = hasOrg\(org\) \|\| user\.isAdmin === true;/);
   assert.match(s, /\.\.\.\(showOrg \? \[\{ id: 'org', group: 'admin', label: '회사', icon: <Icon\.Building size=\{16\} \/>, keys: '[^']*' \}\] : \[\]\)/);
-  assert.match(s, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
-  assert.match(s, /await window\.room\.orgReview\(u\.id, status\);/);
-  assert.match(s, /review\(ask\.u, 'rejected'\)/);
-  assert.match(s, /\{tb\.id === 'org' && <CountBadge n=\{orgPending\} \/>\}/);
+  assert.match(s, /\.\.\.\(showUsers \? \[\{ id: 'users', group: 'admin'/);
+  const users = s.match(/function Users\([\s\S]*?\n\}\n/)[0];
+  assert.match(users, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
+  assert.match(users, /window\.room\.orgReview\(u\.id, approve \? 'active' : 'rejected'\)/);
+  assert.match(users, /window\.room\.api\('POST', `\/api\/admin\/users\/\$\{u\.id\}`, \{ status: approve \? 'active' : 'disabled' \}\)/);
+  assert.match(users, /review: 'reject', title: '\{name\} 님의 가입 신청을 거절할까요\?'/);
+  // 회사 화면에는 가입 신청·가입 방식이 없어요(D9)
+  const orgFn = s.match(/function Org\(\{[\s\S]*?\n\}\n/)[0];
+  assert.doesNotMatch(orgFn, /\/api\/org\/pending|orgReview|autoApprove|<Seg/);
+  assert.match(s, /\{tb\.id === 'users' && <CountBadge n=\{\(user\.isAdmin \? pendingUsers : 0\) \+ \(orgAdmin \? orgPending : 0\)\} \/>\}/);
+  assert.doesNotMatch(s, /tb\.id === 'org' && <CountBadge/);
   const main = read('electron/main.mjs');
   assert.match(main, /return conn\.api\('PATCH', `\/api\/org\/users\/\$\{id\}`, \{ status \}\);/);
   assert.match(main, /if \(status !== 'active' && status !== 'rejected'\) throw/);
@@ -94,10 +104,10 @@ test('설정 › 회사 가입: 대표 회사 관리자만 가입 방식을 고�
   assert.match(s, /<span className="set-value">\{autoOn \? '이메일 인증 후 바로 가입' : '회사 관리자 승인 필요'\}<\/span>/);
 });
 
-test('사용자 관리: 회사 관리자가 승인하는 신청에는 승인·거절 단추 대신 "회사 관리자가 승인해요"', () => {
+test('사용자 관리: 다른 회사 관리자가 승인하는 신청에는 승인·거절 단추 대신 "회사 관리자가 승인해요"', () => {
   const s = read('src/dialogs/Settings.jsx');
-  assert.match(s, /g\.key === 'pending' && u\.approvalBy === 'org' && <span className="hint">회사 관리자가 승인해요<\/span>/);
-  assert.match(s, /g\.key === 'pending' && u\.approvalBy !== 'org' && \(/);
+  assert.match(s, /\{u\.byOrg \? <span className="hint">회사 관리자가 승인해요<\/span> : \(/);
+  assert.match(s, /const requests = signupRequests\(app \? all : \[\], company \? orgList \|\| \[\] : \[\]\);/);
 });
 
 test('앱 관리자 화면: 최초 회사 관리자 승인, 회사 관리자 회수(확인), 대표 없는 회사에만 지정. 서브 관리자 지정은 회사에서', () => {
@@ -131,32 +141,32 @@ test('설정 › 에이전트 연결: 대화로 쓰는 에이전트와 터미널
   assert.doesNotMatch(read('src'.concat('/lib/format.js')), /내 LLM/);
 });
 
-test('회사 가입 승인 대기: org_pending 이 오면 레일 아이콘·배지·알림, 누르면 설정 › 회사', () => {
+test('회사 가입 승인 대기: org_pending 이 오면 레일 아이콘·배지·알림, 누르면 설정 › 사용자 관리', () => {
   const app = read('src/App.jsx');
   assert.match(app, /if \(msg\.kind === 'org_pending'\) \{/);
   assert.match(app, /if \(count > orgPendingRef\.current\) notify\(/);
-  assert.match(app, /if \(cmd === 'org'\) setOverlay\(\{ type: 'settings', tab: 'org' \}\);/);
+  assert.match(app, /if \(cmd === 'users'\) setOverlay\(\{ type: 'settings', tab: 'users' \}\);/);
   // 회사 관리자가 바뀌면(org_changed) 회사 정보와 내 정보를 다시 읽음
   assert.match(app, /if \(msg\.type === 'org_changed'\) \{\n\s*loadOrg\(\);\n\s*api\('GET', '\/api\/me'\)/);
   const rail = read('src/components/Rail.jsx');
   assert.match(rail, /function ApprovalButton/);
   assert.match(rail, /orgPending/);
-  assert.match(rail, /onOrg/);
+  assert.doesNotMatch(rail, /onOrg\b/);
   const main = read('electron/main.mjs');
   assert.match(main, /if \(raw\.type === 'org_pending'\) raw = \{ type: 'notify', kind: 'org_pending'/);
-  assert.match(main, /if \(m\.kind === 'org_pending'\) primaryNavigation\.send\('menu:command', 'org'\);/);
+  assert.match(main, /if \(m\.kind === 'org_pending'\) primaryNavigation\.send\('menu:command', 'users'\);/);
 });
 
-// 계정 숨기기: 앱 관리자는 사용자 관리에서(내 계정은 따로 단추), 회사 관리자는 설정 › 회사에서. 숨길 때만 확인을 거쳐요.
+// 계정 숨기기: 앱 관리자는 사용자 관리에서(내 계정은 따로 단추), 회사 관리자도 사용자 관리의 회사 묶음에서. 숨길 때만 확인을 거쳐요.
 // 접속 표시는 숨긴 계정도 받고(presence=1), 접속 중인 사람 수는 hiddenIds 를 빼고 셉니다(memberIds 는 그대로).
-test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 설정 › 회사의 숨긴 계정, 접속자 수에서 빼기', () => {
+test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 사용자 관리의 회사 숨긴 계정, 접속자 수에서 빼기', () => {
   const s = read('src/dialogs/Settings.jsx');
   assert.match(s, /\{u\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
   assert.match(s, /rowMenu\.u\.hidden\s*\? <MenuItem [^\n]*showAgain\(u\)[^\n]*>구성원 목록에 다시 보이기<\/MenuItem>\s*: <MenuItem [^\n]*hideAsk\(u\)[^\n]*>구성원 목록에서 숨기기<\/MenuItem>/);
   assert.match(s, /u, body: \{ hidden: true \}, confirmLabel: '숨기기'/);
   assert.match(s, /g\.key === 'active' && u\.id === me\.id && \(u\.hidden/, '내 계정도 숨길 수 있음');
   assert.match(s, /function OrgHidden\(/);
-  assert.match(s, /\{admin && <OrgHidden org=\{org\}/);
+  assert.match(s, /\{company && <OrgHidden org=\{org\}/);
   assert.match(s, /window\.room\.api\('PATCH', `\/api\/org\/users\/\$\{u\.id\}\/hidden`, \{ hidden: on \}\)/);
   const appSrc = read('src/App.jsx');
   assert.match(appSrc, /api\('GET', '\/api\/online\?presence=1'\)/);
@@ -164,10 +174,15 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 설정 › 회�
   assert.match(readKoSource(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
 });
 
-test('회사 설정의 빈 가입 대기·워크스페이스는 채널과 같은 빈 화면을 쓰고 로딩은 구분해요', () => {
+test('빈 가입 신청은 한 줄, 회사의 빈 워크스페이스는 채널과 같은 빈 화면을 쓰고 로딩은 구분해요', () => {
   const fs = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
-  for (const key of ['noPending', 'noSpaces']) {
-    assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org." + key + "')}>" + "{t('settings.org." + key + "Hint')}</EmptyState>"));
-  }
+  assert.ok(fs.includes("{requests.length === 0 ? <p className=\"hint\">{t('settings.users.noPending')}</p> : ("));
+  // 워크스페이스가 없을 때: 설정 › 회사에는 [새 워크스페이스]가 없고(점검 Mac 작업 공간 001/008), 위 막대 워크스페이스 메뉴에서 만들라고 안내해요
+  assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org.noSpaces')}>{t('settings.org.noSpacesHint')}</EmptyState>"));
+  assert.doesNotMatch(fs, /onNewSpace|nav\.space\.create/);
+  assert.doesNotMatch(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /<Settings [^\n]*onNewSpace=/);
+  // 만드는 길은 위 막대 워크스페이스 메뉴에 그대로(회사 관리자)
+  assert.match(readFileSync(new URL('../src/lib/spaceMenu.js', import.meta.url), 'utf8'), /user\.orgAdmin && \{ id: 'create' \}/);
+  assert.match(readFileSync(new URL('../src/components/SpaceSwitcher.jsx', import.meta.url), 'utf8'), /\{has\('create'\) && <MenuItem icon=\{<Icon\.Plus size=\{16\} \/>\} onClick=\{\(\) => \{ close\(\); onCreate\(\); \}\}>\{t\('nav\.space\.create'\)\}<\/MenuItem>\}/);
   assert.match(fs, /!list && !error && <p className="list-empty"><LoadingText/);
 });

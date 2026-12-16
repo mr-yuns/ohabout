@@ -264,7 +264,7 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
   else if (!room.flow) {
     text = counts.open ? t('flow.line.openLeft', { n: counts.open }) : t('room.info.workAreaHint');
     tone = 'idle';
-    if (isMember && !room.archived) cta = { kind: 'workspace', label: t('room.info.viewWorkArea') };
+    // [내 작업 공간 보기] 단추는 두지 않아요: 옆 칸의 작업 공간 탭이 같은 일을 해요(같은 입구 두 개). 단추가 없으면 이 줄은 머리의 진행 칩으로 접혀요.
   } else if (flow?.stopped && !flow?.running) {
     // 사람이 이 방의 흐름 작업을 멈춤: 풀기 전에는 다음 할 일로 넘어가지 않습니다.
     text = t('flow.line.stopped'); tone = 'warn';

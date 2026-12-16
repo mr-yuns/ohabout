@@ -104,10 +104,14 @@ test('6 대화상자·메뉴를 닫는 Esc 는 아래의 방 정보 겹침까지
   assert.match(app, /const \[closeInfoPane, infoPaneAsk\] = usePaneClose\(infoPaneRef, \(\) => openSide\(null\)\);/);
 });
 
-test('7 워크스페이스 설정: 저장하는 동안 [취소]·× 로 닫지 않음', () => {
+test('7 워크스페이스 설정: 바로 저장(칸 묶음을 벗어나거나 닫을 때), 저장하는 동안 [닫기]·× 로 닫지 않음', () => {
   const s = src('dialogs/SpaceDialogs.jsx');
-  assert.match(s, /desc=\{desc\} onClose=\{saving \? undefined : onClose\} foot=/);
-  assert.match(s, /<button className="btn text" disabled=\{saving\} onClick=\{onClose\}>취소<\/button>/);
+  assert.match(s, /desc=\{desc\} onClose=\{saving \? undefined : closeSaved\} foot=/);
+  assert.match(s, /<button className="btn" data-autofocus=\{settings \? undefined : true\} disabled=\{saving\} onClick=\{closeSaved\}>닫기<\/button>/);
+  assert.match(s, /const closeSaved = async \(\) => \{ if \(await saveAll\(\)\) onClose\(\); \};/);
+  assert.match(s, /<div className="space-save-box" onBlur=\{saveOnLeave\}>/);
+  assert.match(s, /<p className="space-save-row" role="status">/);
+  assert.doesNotMatch(s, /onClick=\{saveAll\}|바로 적용돼요/);
 });
 
 test('8 검색: 같은 범위의 앞 결과는 새 결과를 기다리는 동안 표시하되 선택할 수 없음', () => {
@@ -129,7 +133,7 @@ test('9 개선 요청: 상세를 열면 제목에, 목록으로 돌아오면 보
   assert.match(f, /className="fb-row" data-id=\{x\.id\} onClick=\{\(\) => open\(x\.id\)\}/);
   assert.match(f, /\(rows\.find\(\(r\) => r\.dataset\.id === String\(id\)\) \|\| rows\[Math\.min\(index, rows\.length - 1\)\] \|\| headRef\.current\)\?\.focus\(\);/);
   const b = src('dialogs/BookmarksDialog.jsx');
-  assert.match(b, /focusAfter\.current = \{ index: Math\.max\(0, \(items \|\| \[\]\)\.findIndex\(same\)\), dialog: listRef\.current\?\.closest\('\[role="dialog"\]'\) \};/);
+  assert.match(b, /focusAfter\.current = \{ index: Math\.max\(0, \(items \|\| \[\]\)\.findIndex\(same\)\), dialog: listRef\.current\?\.closest\('\.list-page, \[role="dialog"\]'\) \};/);
   assert.match(b, /const row = rows\[Math\.min\(at\.index, rows\.length - 1\)\];/);
   assert.match(b, /\(row\?\.querySelector\('\[data-bm-remove\]'\) \|\| at\.dialog\)\?\.focus\(\);/);
 });

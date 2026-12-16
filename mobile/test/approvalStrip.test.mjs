@@ -5,11 +5,15 @@ import { approvalCardSummary, directAllow, stripApprovals } from '../src/ui/aiSt
 
 const ask = (id, key, extra = {}) => ({ id, scope: { kind: 'solo', key }, canRespond: true, kind: 'tool', tool: 'Bash', detail: 'npm test', lines: 1, ...extra });
 
-test('승인 띠: 지금 보는 작업의 요청만 빼고 다른 작업·서비스 봇 승인은 그대로 셈', () => {
-  const list = [ask('a', 's1'), ask('b', 's2'), ask('c', 's1', { svcBot: { botId: 1 } }), ask('d', 's3')];
-  assert.deepEqual(stripApprovals(list, 's1').map((a) => a.id), ['b', 'd']);
-  assert.deepEqual(stripApprovals(list, '').map((a) => a.id), ['a', 'b', 'd']);
-  assert.equal(stripApprovals([ask('a', 's1')], 's1').length, 0); // 다른 작업 승인이 없을 때만 비어 띠를 숨김
+test('승인 띠(r3 D4): 지금 보는 방·작업의 요청만, 다른 방·작업의 요청은 띠에 올리지 않음', () => {
+  const room = (id, roomId) => ({ id, scope: { kind: 'room', roomId }, ai: 'claude', canRespond: true, kind: 'tool', tool: 'Bash', detail: 'npm test', lines: 1 });
+  const list = [room('r5', 5), room('r6', 6), ask('a', 's1', { ai: 'claude' }), ask('b', 's2', { ai: 'claude' })];
+  assert.deepEqual(stripApprovals(list, 5).map((a) => a.id), ['r5'], '이 방의 요청만');
+  assert.deepEqual(stripApprovals(list, 7).map((a) => a.id), [], '요청이 없는 방은 띠 없음');
+  assert.deepEqual(stripApprovals(list, 'solo:claude:s2').map((a) => a.id), ['b'], '이 작업의 요청만');
+  assert.deepEqual(stripApprovals(list, 'solo:claude:s1', 's1'), [], '보고 있는 작업의 요청은 입력칸 위 카드에 있어 띠에서 빼요');
+  const app = readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
+  assert.match(app, /const stripList = stripApprovals\(approvals\.list, stripHere, topKey\);/);
 });
 
 test('폰 작업 화면 카드도 목록 카드처럼 바로 허용은 directAllow 일 때만', () => {

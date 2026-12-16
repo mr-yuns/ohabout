@@ -1,17 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, BusyButton, Confirm, Field, Icon, LoadingText, Modal } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, Field, Icon, LoadingText, Modal, Select } from '../ui.jsx';
 import { UserSearch } from './RoomDialogs.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { canSaveSpace, changeSpaceField, receiveSpaceEdits, resolveSpaceField, saveSpaceSettings, spaceEdit, spaceFieldLabels } from '../lib/spaceSave.js';
 import { defaultStageList, roleLabel, spaceStages, stageLabelOf, stagesProblem } from '../lib/stages.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { useT } from '../lib/i18n.jsx';
+import PullRefresh from '../components/PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { shownName } from '../../core/displayNames.mjs';
+import { newSpaceParents } from '../lib/spaceMenu.js';
 
 const api = (...args) => window.room.api(...args);
 
 // 공간 만들기(서버 관리자). 만든 사람이 첫 공간 관리자가 됩니다.
-export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = null, user = null }) {
+// pickParent: 창 안에서 '어디 아래'(맨 위 또는 관리할 수 있는 워크스페이스)를 고르기(위 막대 메뉴의 '새 워크스페이스' 하나, U-026). parentId 는 처음 고른 값.
+export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId: firstParent = null, pickParent = false, user = null }) {
   const { t } = useT();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -20,6 +24,8 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
+  const [parentId, setParentId] = useState(firstParent);
+  const parentChoices = pickParent ? newSpaceParents(spaces) : [];
   const parent = parentId ? spaces.find((s) => s.id === parentId) : null;
   const memberIds = selectedMembers.map(({ id }) => id);
   async function submit() {
@@ -44,7 +50,7 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
     }
   }
   return (
-    <Modal lockOutside lockEscape={!!(name.trim() || description.trim())} title={parent ? t('space.dlg.subOf', { name: parent.name }) : t('space.dlg.new')} size="sm" onClose={onClose} foot={(
+    <Modal lockOutside lockEscape={!!(name.trim() || description.trim())} title={parent && !pickParent ? t('space.dlg.subOf', { name: parent.name }) : t('space.dlg.new')} size="sm" onClose={onClose} foot={(
       <>
         <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
         <BusyButton className="btn primary" busy={busy} busyText={t('space.dlg.creating')} disabled={!name.trim()} onClick={submit}>{t('space.dlg.create')}</BusyButton>
@@ -57,7 +63,12 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
       <Field label={t('space.dlg.descLabel')} htmlFor="space-desc" optional>
         <input id="space-desc" className="input" value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} />
       </Field>
-      {parent && <p className="hint">{t('space.dlg.parent', { name: parent.name })}</p>}
+      {parentChoices.length > 0 && (
+        <Field label={t('nav.space.parentLabel')}>
+          <Select value={parentId ?? 0} onChange={(v) => setParentId(v || null)} options={[{ value: 0, label: t('nav.space.parentNone') }, ...parentChoices.map((s) => ({ value: s.id, label: s.name }))]} />
+        </Field>
+      )}
+      {parent && !pickParent && <p className="hint">{t('space.dlg.parent', { name: parent.name })}</p>}
       {parent && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />{t('space.dlg.projectCheck')}</label>}
       {/* 선택 칸 표기는 모든 창에서 Field optional(라벨 옆 "(선택)") 하나로 */}
       <Field label={t('space.dlg.initialMembers')} optional>
@@ -71,7 +82,7 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
 
 // 공간 설정·구성원 관리. 공간 관리자(와 서버 관리자)는 이름·설명을 고치고 구성원을 넣고 빼고 공간 관리자를 지정합니다.
 // 그 밖의 구성원에게는 구성원 목록과 "공간 나가기"만 보입니다. 전체 공간은 보기만 합니다.
-export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToast, onChanged, onLeaving, onLeaveFailed, onLeft }) {
+export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = null, onClose, onToast, onChanged, onLeaving, onLeaveFailed, onLeft }) {
   const { t } = useT();
   const [members, setMembers] = useState(null);
   const [memberError, setMemberError] = useState('');
@@ -87,7 +98,8 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
   const changeField = (field, value) => setEdits(prev => changeSpaceField(prev, latest, field, value));
   const [adding, setAdding] = useState(!!fresh);
   const [error, setError] = useState('');
-  const [ask, setAsk] = useState(null); // 확인 창: { type: 'leave' | 'remove' | 'delete' | 'deleteRooms', ... }
+  const [ask, setAsk] = useState(initialAsk ? { type: initialAsk } : null); // 확인 창: { type: 'leave' | 'remove' | 'delete' | 'deleteRooms', ... }. initialAsk: 위 막대 메뉴의 나가기·삭제로 열면 그 확인부터(U-026)
+  const [leaveBlocked, setLeaveBlocked] = useState(false); // 마지막 관리자가 [나가기]를 눌렀음 → 그때만 까닭 한 줄
   const manage = space.canManage;
   const settings = manage || space.canStages; // 이 공간의 설정(이름·설명, 새 방의 기본 진행 단계) 가운데 하나라도 고칠 수 있음
   const stagesDirty = Object.hasOwn(patch, 'defaultStages');
@@ -123,6 +135,13 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
   }
   // 다른 창에서 관리자만 바뀌어도 구성원 수는 같습니다. 새 워크스페이스 목록을 받으면 역할도 확인합니다.
   useEffect(() => { load(); return () => { memberRead.current++; }; }, [space]);
+  // 위로 당겨(또는 F5·⌘R) 구성원 목록을 새로 읽어요. 실패는 맨 위 한 줄(보이던 목록은 그대로).
+  const pull = usePullRefresh(async () => {
+    const read = ++memberRead.current;
+    const r = await api('GET', `/api/spaces/${space.id}/members`);
+    if (read === memberRead.current) { setMembers(r.members); setMemberError(''); }
+    await loadOrphans();
+  });
   const removeTarget = ask?.type === 'remove' && members?.find(m => m.id === ask.m.id);
   const canRemoveTarget = manage && removeTarget && (!removeTarget.spaceAdmin || removeTarget.disabled || admins > 1);
   useEffect(() => {
@@ -151,27 +170,35 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
   const saveLock = useRef(false);
   useEffect(() => () => { saveLock.current = false; }, []);
   const canSave = !conflicts.length && canSaveSpace({ manage: mayEditInfo, canStages: mayEditStages, infoDirty: dirty, nameEmpty: !name.trim(), stagesDirty, stagesError, saving });
+  // 이름·설명·기본 진행 단계는 바로 저장해요(구성원처럼, [저장] 단추 없음): 이 칸 묶음에서 포커스가 빠져나가면(다른 곳을 누름·Tab·Enter) 저장하고,
+  // 창을 닫을 때 남은 바뀐 값이 있으면 저장한 뒤 닫아요. 실패하면 창을 닫지 않고 아래 줄에 까닭을 보여요. → 저장했거나 저장할 것이 없으면 true
+  const [savedOnce, setSavedOnce] = useState(false);
   async function saveAll() {
-    if (!canSave || saveLock.current) return;
+    if (!canSave) return !saveLock.current;
+    if (saveLock.current) return false;
     saveLock.current = true;
     setSaving(true);
     setError('');
     try {
       await saveSpaceSettings(space, patch, api, () => saveLock.current);
-      if (!saveLock.current) return;
+      if (!saveLock.current) return false;
       onChanged?.();
-      onToast?.(t('space.dlg.updated'));
-      onClose();
+      setSavedOnce(true);
+      return true;
     } catch (e) {
-      if (!saveLock.current) return;
+      if (!saveLock.current) return false;
       if (e.detail?.space) {
         setServerCopy({ previous: space, current: e.detail.space });
         if (e.detail.saved?.length) setEdits(prev => Object.fromEntries(Object.entries(prev).filter(([field]) => !e.detail.saved.includes(field))));
       }
       if (e.detail || e.code === 'not_space_admin' || e.code === 'no_space') onChanged?.();
       if (e.code !== 'space_settings_changed' || e.detail?.saved?.length) setError(e.message);
+      return false;
     } finally { saveLock.current = false; setSaving(false); }
   }
+  const closeSaved = async () => { if (await saveAll()) onClose(); };
+  const saveOnLeave = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) void saveAll(); };
+  const blurOnEnter = (e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.currentTarget.blur(); } };
   const add = u => run(() => api('POST', `/api/spaces/${space.id}/members`, {userId: u.id}));
   const setAdmin = (m, on) => run(() => api('PATCH', `/api/spaces/${space.id}/members/${m.id}`, { isAdmin: on }));
 
@@ -213,24 +240,26 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
   return (
     <>
       {/* 저장하는 동안에는 ×·[취소]로 닫지 않습니다(저장이 끝났는지 모른 채 창이 사라지지 않게). */}
-      <Modal lockOutside lockEscape={dirty || stagesDirty || saving} title={settings ? t('space.dlg.settingsTitle') : t('space.dlg.membersTitle', { name: space.name })} desc={desc} onClose={saving ? undefined : onClose} foot={(
+      <Modal lockOutside lockEscape={dirty || stagesDirty || saving} title={settings ? t('space.dlg.settingsTitle') : t('space.dlg.membersTitle', { name: space.name })} desc={desc} onClose={saving ? undefined : closeSaved} foot={(
         <>
           {!space.isDefault && (space.canDelete ?? user.isAdmin) && <button className="btn text danger-text" onClick={() => setAsk({ type: 'delete' })}>{t('space.dlg.delete')}</button>}
-          {!space.isDefault && !homeLocked && members?.some((m) => m.id === user.id) && <button className="btn text" disabled={lastAdmin} aria-describedby={lastAdmin ? 'space-last-admin' : undefined} onClick={() => setAsk({ type: 'leave' })}>{t('space.dlg.leave')}</button>}
+          {/* 마지막 관리자는 나갈 수 없어요(규칙 그대로). 안내는 늘 보이지 않고 [나가기]를 눌렀을 때만 */}
+          {!space.isDefault && !homeLocked && members?.some((m) => m.id === user.id) && <button className="btn text" aria-describedby={leaveBlocked && lastAdmin ? 'space-last-admin' : undefined} onClick={() => (lastAdmin ? setLeaveBlocked(true) : setAsk({ type: 'leave' }))}>{t('space.dlg.leave')}</button>}
           <span className="foot-gap" />
-          {settings
-            ? (<><button className="btn text" disabled={saving} onClick={onClose}>{t('common.cancel')}</button><BusyButton className="btn primary" busyText={t('space.dlg.saving')} disabled={!canSave} onClick={saveAll}>{t('common.save')}</BusyButton></>)
-            : <button className="btn" data-autofocus onClick={onClose}>{t('common.close')}</button>}
+          {/* 이름·설명·진행 단계와 구성원 모두 바로 저장돼요: 바닥은 [닫기] 하나(닫을 때 남은 바뀐 값도 저장) */}
+          <button className="btn" data-autofocus={settings ? undefined : true} disabled={saving} onClick={closeSaved}>{t('common.close')}</button>
         </>
       )}>
+        <PullRefresh pull={pull} />
+        {settings && <div className="space-save-box" onBlur={saveOnLeave}>
         <fieldset disabled={saving} style={{ display: 'contents' }}>
         {mayEditInfo && (
           <>
             <Field label={t('space.dlg.nameLabel')} htmlFor="space-edit-name">
-              <input id="space-edit-name" className="input" value={name} maxLength={30} onChange={(e) => changeField('name', e.target.value)} />
+              <input id="space-edit-name" className="input" value={name} maxLength={30} onKeyDown={blurOnEnter} onChange={(e) => changeField('name', e.target.value)} />
             </Field>
             <Field label={t('space.dlg.descLabel')} htmlFor="space-edit-desc" optional>
-              <input id="space-edit-desc" className="input" value={description} maxLength={200} onChange={(e) => changeField('description', e.target.value)} />
+              <input id="space-edit-desc" className="input" value={description} maxLength={200} onKeyDown={blurOnEnter} onChange={(e) => changeField('description', e.target.value)} />
             </Field>
           </>
         )}
@@ -252,6 +281,8 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
             <button type="button" className="btn sm" onClick={() => setEdits(prev => resolveSpaceField(prev, latest, field, false))}>{t('space.dlg.useLatest')}</button>
           </div>;
         })}
+          <p className="space-save-row" role="status">{saving ? <LoadingText text={t('space.dlg.saving')} /> : savedOnce && !dirty && !stagesDirty ? t('space.dlg.updated') : ''}</p>
+        </div>}
         <div className="mini-label space-members-head">{t('space.dlg.members')} <span>{members ? t('space.menu.members', { n: members.filter((m) => !m.disabled).length }) : ''}</span></div>
         {/* 구성원을 넣는 일은 이 공간의 공간 관리자만 합니다. 서버 관리자여도 공간 관리자가 아니면 넣을 수 없습니다(공간의 대화는 구성원만 읽음). */}
         {manage && !space.isAdmin && <p className="hint">{sentenceLines(t('space.dlg.adminOnly'))}</p>}
@@ -264,7 +295,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
             </div>
           )
           : <button type="button" className="quiet-row boxed" onClick={() => setAdding(true)}><Icon.PersonAdd size={16} />{t('space.dlg.searchSignedUp')}</button>)}
-        {!space.isDefault && lastAdmin && <p className="hint" id="space-last-admin">{t('space.dlg.lastAdmin')}</p>}
+        {!space.isDefault && lastAdmin && leaveBlocked && <p className="hint" id="space-last-admin" role="alert">{t('space.dlg.lastAdmin')}</p>}
         {memberError && <div className="error-text" role="alert">{memberError} <BusyButton className="link-btn" onClick={load}>{t('common.retry')}</BusyButton></div>}
         {!members && !memberError && <p className="hint"><LoadingText /></p>}
         <ul className="user-list space-members">

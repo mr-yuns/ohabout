@@ -33,7 +33,7 @@ export function BigHead({ title, lead = null, right = null }) {
 }
 
 /**
- * 알림 단추(종, 배지): 설정을 뺀 모든 탭(홈·채널·DM·에이전트) 머리줄의 맨 오른쪽 같은 자리에 둡니다(탭을 바꿔도 자리가 그대로).
+ * 알림 단추(종, 배지): 홈 머리줄 맨 오른쪽 한 곳에만 둬요(2026-12 폰 개편 B2: 다른 탭은 탭 배지로 충분).
  * 누르면 알림 화면(승인 요청·내 차례·메시지 보기 요청·최근 알림)이 쌓여요. 숫자는 예전 활동 탭 숫자와 같아요.
  */
 export function NoticeBell({ c }) {
@@ -41,9 +41,10 @@ export function NoticeBell({ c }) {
   return <IconButton icon="Bell" label={t('nav.lists.alerts')} badge={c.counts?.activity || 0} className="notice-bell" onClick={() => c.go('notifications')} />;
 }
 
-/** 스크롤 안 첫 줄의 큰 제목(BigHead 와 함께 씀) */
-export function BigTitle({ title }) {
-  return <h1 className="big-title">{title}</h1>;
+/** 스크롤 안 첫 줄의 큰 제목(BigHead 와 함께 씀). sub: 큰 제목 아래 한 줄(홈의 워크스페이스·에이전트의 Mac 등, 하나만) */
+export function BigTitle({ title, sub = null }) {
+  if (!sub) return <h1 className="big-title">{title}</h1>;
+  return <div className="big-title-wrap"><h1 className="big-title">{title}</h1><div className="big-sub">{sub}</div></div>;
 }
 
 // onActivate: 주면 칸은 누르는 단추처럼 쓰여요(키보드를 띄우지 않고 누르면 onActivate, 채널·DM 탭의 찾기 화면을 엽니다).

@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import { applyDraftMoves, popoutDraftMoves, roomDraftKey } from '../src/lib/draftKey.js';
 import { maybeSentKey, readRecovered, recoveredQueueKey, replyDraftKey, unsentKey } from '../src/lib/outbox.js';
 import { draftRooms } from '../src/lib/aiRooms.js';
-import { activeCount } from '../src/lib/members.js';
 import { readKoSource } from './koSource.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -164,10 +163,8 @@ test('10 긴 워크스페이스 이름은 말줄임과 title, 구성원 수는 �
   assert.match(read('src/lib/spaceMenu.js'), /\['\{n\}명', badge\.waiting > 0 && '판정 \{n\}'/);
   const css = read('src/spaces.css');
   assert.match(css, /\.space-menu-name \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
-  assert.equal(activeCount([{ userId: 1 }, { userId: 2, disabled: true }, { userId: 3 }]), 2);
-  assert.equal(activeCount(null), 0);
-  assert.match(read('src/components/Members.jsx'), /구성원 \{n\}명/);
-  assert.match(read('src/components/Room.jsx'), /aria-label="구성원 \{n\}명 보기" title="구성원 \{n\}명"/);
+  // 머리 부제 "구성원 N명"은 사용 중지된 사람을 세지 않음(r3: 얼굴 묶음 단추는 없앰)
+  assert.match(read('src/components/Room.jsx'), /const active = \(members \|\| \[\]\)\.filter\(\(m\) => !m\.disabled\);\n\s*const bots = active\.filter/);
 });
 
 test('11 열린 모든 창의 방을 서버에 알림(roomIds), 앞에 있는 창의 방은 roomId', () => {

@@ -55,7 +55,7 @@ test('고칠 수 있는 글: 내가 쓴 사람 글(일반 글·질문)이고 5�
 });
 
 test('메뉴: [수정]은 고칠 수 있을 때만, [삭제]는 AI 글·5분 지난 글에도 남음', () => {
-  const ids = (o) => messageActions({ canPost: true, ...o }).more.map((a) => a.id);
+  const ids = (o) => messageActions({ canPost: true, ...o }).list.map((a) => a.id).filter((id) => ['pin', 'edit', 'delete'].includes(id));
   assert.deepEqual(ids({ canEdit: true, canDelete: true }), ['pin', 'edit', 'delete']);
   assert.deepEqual(ids({ canEdit: false, canDelete: true }), ['pin', 'delete']);
   assert.deepEqual(ids({ canEdit: true }), ['pin', 'edit', 'delete']); // canDelete 를 주지 않으면 예전처럼 canEdit 을 따름

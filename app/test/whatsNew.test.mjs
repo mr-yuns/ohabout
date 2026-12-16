@@ -100,7 +100,6 @@ test('노트가 없으면 진입점을 모두 숨김: 계정 메뉴·사이드�
   assert.match(rail, /설정…\{whatsNewDot && onWhatsNew \? <Dot tone="accent" \/> : null\}/);
   const settings = read('src/dialogs/Settings.jsx');
   assert.match(settings, /\{onWhatsNew && <button type="button" className="btn sm" onClick=\{onWhatsNew\}>/);
-  assert.match(settings, /\{onWhatsNew \? '앱 버전과 새 소식, [^']*' : '앱 버전과 이 Mac에 남은 자료를 확인해요\.'\}/);
   assert.match(readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8'), /keys: t\('settings\.keys\.about', \{ news: !!onWhatsNew \}\)/);
   const keys = createI18n('ko').t;
   assert.match(keys('settings.keys.about', { news: true }), /^버전 릴리스 노트 새 소식 /);

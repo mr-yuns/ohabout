@@ -70,7 +70,7 @@ test('남의 글 확인 카드: 제목·할 일·대화·플랫폼, [취소]·[�
     assert.match(src, /foreignNotes\([a-z]+\.flow\?\.askMode, [a-z]+\.flow\?\.foreign, t\)/, rel);
   }
   assert.doesNotMatch(html, /\bAI\b/);
-  assert.ok(!html.includes('같은 요청 계속 승인'), '계속 허용은 없음');
+  assert.ok(!html.includes('항상 승인 · 이 요청'), '항상 승인 · 이 요청은 없음');
 });
 
 test('문구: 괄호 조사·"AI" 없음, 해요체, 이름 뒤에 조사를 붙이지 않음', () => {

@@ -105,31 +105,27 @@ test('기본값: 대화·채널에서 고르지 않으면 설정의 기본 모�
   assert.deepEqual([scopedAiOptions(prefs, 'claude', own).model, scopedAiOptions(prefs, 'claude', own).permission], ['haiku', 'plan']);
 });
 
-test('메인·화면 연결: 모델 목록은 설치된 앱에서 읽어 보관하고, 설정 › AI 카드마다 기본 모델·기본 승인 방식 줄', () => {
+test('메인·화면 연결: 모델 목록은 설치된 앱에서 읽어 보관하고, 설정 › 에이전트 연결에는 플랫폼마다의 기본 모델·승인 방식 줄이 없음', () => {
   const main = read('electron/main.mjs');
   // API 키로 연결한 모델(llm)을 없애 모델 목록은 Claude·Codex 의 것만 읽습니다.
   assert.match(main, /aiModels: async \(ai\) => \(localAgentAllowed\(ai\) \? await modelCatalog\.models\(ai\) : \[\]\)/, '연결한 계정에만 적용하는 실행 전 모델 목록');
   assert.match(main, /const info = await modelCatalog\.take\(ai, live\);/);
-  assert.match(main, /handle\('ai:models', async \(rawAi, force\) => \{/);
   assert.match(main, /modelCatalog\.refresh\(ai\)/, '앱을 연 뒤 뒤에서 새로 읽음');
-  assert.match(read('electron/preload.cjs'), /aiModels: \(ai, force\) => call\('ai:models', ai, force\),/);
+  // 설정의 기본값 줄이 쓰던 목록 읽기(ai:models)는 없앰: 모델·추론 강도·승인 방식은 새 작업 시작 화면에서 골라요(2026-12-15 소유자 결정)
+  assert.doesNotMatch(main, /handle\('ai:models'/);
+  assert.doesNotMatch(read('electron/preload.cjs'), /aiModels:/);
   // Codex: 나눠 주는 목록을 끝까지, Claude: supportedModels() 전부와 판
   const codex = read('electron/ai/codex.mjs');
   assert.match(codex, /request\('model\/list', cursor \? \{ cursor, limit: 100 \} : \{ limit: 100 \}/);
   assert.match(read('electron/ai/claude.mjs'), /q\.initializationResult\(\)/);
   const settings = read('src/dialogs/Settings.jsx');
-  // 2026-11 설정 › 에이전트 연결 개편(docs/design/screens/agents.md): 기본값 · 이 Mac의 에이전트 · 곧 연결할 수 있어요 세 묶음(API로 연결한 에이전트는 없앰).
-  // Claude·Codex 는 같은 줄 부품(LocalAgentRow)을 쓰고, 설치·연결된 에이전트의 줄을 펼치면 기본 모델·기본 승인 방식 줄이 보입니다.
   assert.match(settings, /const ready = connected && info\?\.available === true;/);
-  // 모든 에이전트 플랫폼을 같은 줄로 보이게 된 뒤로, 펼침(기본 모델·승인 방식)은 Claude·Codex(native)에서만 보입니다.
   assert.match(settings, /const native = agent\.connect === 'native';/);
-  // ACP 에이전트도 펼쳐서 기본 모델·승인 방식·에이전트 설정을 정함(연결된 도구 카드는 Claude·Codex 만)
-  assert.match(settings, /const expandable = native \|\| agent\.connect === 'acp';/);
-  assert.match(settings, /\{expandable && ready && open && \(\n\s*<div className="agent-row-detail">\n\s*<AiDefaultRows ai=\{agent\.id\} tick=\{tick\} \/>\n\s*\{native \? <AiCard /);
-  assert.match(settings, /tick=\{modelsTick\}/);
-  assert.doesNotMatch(settings, /LlmDefaultRows|API로 연결한 에이전트/);
-  const rows = read('src/dialogs/AiDefaults.jsx');
-  assert.match(rows, /window\.room\.aiSetOptions\(ai, next, null\)/, '범위 없는 저장 = 전역 기본값(전체 접근 확인 창은 메인이 띄움)');
-  assert.match(rows, />\{followLabel\(nameOf\(ai\)\)\}<span className="mi-sub">기본 모델<\/span><\/MenuItem>/);
-  assert.doesNotMatch(rows, /claude-|gpt-|'opus'|'sonnet'/, '모델 이름을 화면에 적어 두지 않음');
+  // 에이전트 줄은 펼치지 않아요: Claude·Codex 는 이름 줄 아래에 연결된 도구 수만(ACP 는 알려 주지 않아 없음)
+  assert.match(settings, /const showTools = native && ready && status\.tone === 'ok' && !status\.pending && !!tools;/);
+  assert.doesNotMatch(settings, /agent-row-detail|agent-row-toggle|function AiCard|setOpen\(!open\)\}>\n/);
+  assert.doesNotMatch(settings, /AiDefaultRows|AiDefaults\.jsx|modelsTick|LlmDefaultRows|API로 연결한 에이전트/);
+  // 작업 공간 기본 플랫폼 줄도 없앴어요(작업 공간은 기본 플랫폼을 따라요)
+  assert.doesNotMatch(settings, /workspacePlatform|defaultWorkspaceAi/);
+  assert.doesNotMatch(read('src/styles.css'), /\.ai-default|\.agent-row-detail|\.ai-card/);
 });

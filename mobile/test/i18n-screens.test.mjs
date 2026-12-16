@@ -51,7 +51,7 @@ test('목록·홈(Tabs): en 은 영어 제목에 한글이 없고(글 표시줄 
     for (const s of ['Home', 'Channels', 'Direct messages', 'Unread messages', 'Ask or search anything', 'Settings']) assert.ok(textOf(en).includes(s) || attrs(en).includes(s), s);
     assert.doesNotMatch(textOf(en), hangul);
     const ko = draw('ko', React.createElement(Tabs, { c: ctx(people.ko), active: true }));
-    for (const s of ['홈', '채널', '다이렉트 메시지', '안 읽은 메시지', '무엇이든 묻거나 검색', '설정', '채널 1개, DM 1개']) assert.ok(textOf(ko).includes(s) || attrs(ko).includes(s), s);
+    for (const s of ['홈', '채널', '다이렉트 메시지', '안 읽은 메시지', '무엇이든 묻거나 검색', '설정', '채널 1개, 다이렉트 메시지 1개']) assert.ok(textOf(ko).includes(s) || attrs(ko).includes(s), s);
   });
 });
 
@@ -62,12 +62,18 @@ test('방 글과 입력칸(Message·Composer): en 은 영어, ko 는 원래 글'
     const members = new Map([[1, { name: 'A' }], [2, { name: 'B' }]]);
     const deleted = { id: 3, kind: 'chat', authorId: 2, authorName: 'Jiwon', body: '', deleted: true, createdAt: '2026-11-23T01:06:00Z' };
     const own = { id: 2, kind: 'chat', authorId: 1, authorName: 'Hana Kim', body: 'Looks good', createdAt: '2026-11-23T01:05:00Z' };
+    const joined = { id: 4, kind: 'system', authorId: 2, authorName: 'Jiwon', body: '', meta: { event: 'member_join' }, createdAt: '2026-11-23T01:07:00Z' };
     const row = (m) => React.createElement(Message, { m, me: { id: 1 }, members, rooms: [], onOpen: noop, onProfile: noop, roomId: 10 });
     const state = { text: '', replyTo: null, askTo: null, busy: false, error: '', files: [] };
     const draft = { subscribe: () => () => {}, snapshot: () => state, edit() {} };
     const box = React.createElement(Composer, { room: {}, roomId: 1, draft, members: [], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {} });
-    const en = draw('en', React.createElement(React.Fragment, null, row(deleted), row(own), box));
+    const en = draw('en', React.createElement(React.Fragment, null, row(deleted), row(own), row(joined), box));
     assert.match(en, /This message was deleted\./);
+    // 누가 지웠든 가운데 한 줄: 이름 줄·말풍선 없이
+    assert.match(en, /<div class="msg-center" id="m-3"><p class="msg-center-line">This message was deleted\. · /);
+    // 채널 안내 줄(들어옴 등)도 지운 글과 같은 가운데 한 줄(r3: 사람 글만 왼쪽·오른쪽)
+    assert.match(en, /<div class="msg-center" id="m-4"><p class="msg-center-line">[^<]*Jiwon[^<]*<\/p><\/div>/);
+    assert.doesNotMatch(en, /msg-system/);
     assert.match(en, /Looks good/);
     assert.match(en, /placeholder="Message"/);
     assert.match(en, /aria-label="Add"/); // Mac 입력칸과 같은 도구 줄 [+](composer.add)
@@ -118,10 +124,12 @@ test('알림 화면(Activity)과 질문 목록(TurnList): en 은 영어, ko 는 
       return draw(locale, React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(React.Fragment, null, React.createElement(Activity, { c, active: true }), React.createElement(TurnList, { c, kind: 'question' }))));
     };
     const en = screen('en');
-    for (const s of ['Notifications', 'Your turn', 'Answer myself', 'Threads 1', '2 new replies', 'Agents 1', 'New reply', 'Requests to view messages', 'Decline', 'Company admin', 'View lists']) assert.ok(textOf(en).includes(s), s);
+    // B9: 종류별 묶음 제목(내 차례·스레드 n·에이전트 n)과 "목록으로 보기" 없이 시간 순 한 목록
+    for (const s of ['Notifications', 'Answer myself', '2 new replies', 'New reply', 'Requests to view messages', 'Decline', 'User management']) assert.ok(textOf(en).includes(s), s);
+    for (const s of ['Your turn', 'Threads 1', 'Agents 1', 'View lists']) assert.ok(!textOf(en).includes(s), s);
     assert.doesNotMatch(textOf(en), hangul);
     const ko = screen('ko');
-    for (const s of ['알림', '내 차례', '직접 답하기', '스레드 1', '새 답글 2', '에이전트 1', '새 답변', '메시지 보기 요청', '거절', '회사 관리', '목록으로 보기', '답하지 않기']) assert.ok(textOf(ko).includes(s), s);
+    for (const s of ['알림', '직접 답하기', '새 답글 2', '새 답변', '메시지 보기 요청', '거절', '사용자 관리', '답하지 않기']) assert.ok(textOf(ko).includes(s), s);
   });
 });
 
@@ -167,10 +175,10 @@ test('입력칸 멘션 칠하기(Mac useMentionHighlights 와 같은 이름·범
     const box = (text) => {
       const state = { text, replyTo: null, askTo: null, busy: false, error: '', files: [] };
       const draft = { subscribe: () => () => {}, snapshot: () => state, edit() {} };
-      return React.createElement(Composer, { room: {}, roomId: 1, draft, members: [{ userId: 1, name: '김하늘' }, { userId: 2, name: '이동료', ai: 'claude' }], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {}, svcBots: [{ id: 5, name: 'CI 지킴이' }] });
+      return React.createElement(Composer, { room: {}, roomId: 1, draft, members: [{ userId: 1, name: '김하늘' }, { userId: 2, name: '이동료', ai: 'claude' }], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {} });
     };
     const html = draw('ko', box('@이동료 확인 부탁해요 @CI 지킴이 a@이동료.com'));
-    assert.match(html, /<div class="composer-mirror" aria-hidden="true"><span class="mention">@이동료<\/span> 확인 부탁해요 <span class="mention">@CI 지킴이<\/span> a@이동료\.com/);
+    assert.match(html, /<div class="composer-mirror" aria-hidden="true"><span class="mention">@이동료<\/span> 확인 부탁해요 @CI 지킴이 a@이동료\.com/, '서비스 봇 이름은 칠하지 않아요(폰에는 서비스 봇이 없음)');
     assert.match(html, /class="composer-input has-marks"/);
     const plain = draw('ko', box('그냥 글'));
     assert.doesNotMatch(plain, /composer-mirror|has-marks/);

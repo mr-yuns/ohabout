@@ -16,7 +16,7 @@ export function useMentionPicker({ input, text, setText, members, userId, dm = f
   const pickedAi = useRef(firstPickedAi); // 자동완성에서 고른 AI { userId, name, start, end }
   const others = useMemo(() => members.filter((m) => m.userId !== userId), [members, userId]);
   const everyoneOpen = !dm && others.some((m) => !m.disabled);
-  const candidates = mention ? mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai, meId: userId }) : [];
+  const candidates = mention ? mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai }) : [];
   const open = candidates.length > 0;
   const listId = useId();
   const optionId = (i) => `${listId}-${i}`;

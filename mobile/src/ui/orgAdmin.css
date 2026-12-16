@@ -16,7 +16,6 @@
 .ua-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .ua-tx small { font-size: var(--fs-sm2); color: var(--sub); overflow-wrap: anywhere; }
 .ua-tx .ua-org { color: var(--muted); }
-.ua-more { flex: none; color: var(--muted); }
 .ua-acts { display: flex; justify-content: flex-end; gap: 8px; padding: 0 16px 12px 64px; }
 .ua-note { margin: 0; padding: 0 16px 12px 64px; color: var(--sub); font-size: var(--fs-md); }
 .ua-note.sheet-note { padding: 8px 0; }
@@ -31,6 +30,7 @@
 .fa-row { gap: 8px; }
 .fa-row .nav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* 긴 제목은 두 줄까지(Mac 처럼 제목을 거의 다 보이게) */
 .fa-kind, .fa-status { height: 24px; font-size: var(--fs-sm); }
+.fa-kind { flex: none; min-width: 4.5rem; justify-content: center; } /* 종류 칩 폭을 같게: '이슈'와 '요청 사항' 줄의 제목이 서로 다른 자리에서 시작했어요(r5) */
 /* Mac 개선 요청 목록과 같은 색: 이슈는 빨강 계열, 요청 사항은 강조색 칩. 상태는 칩이 아니라 글자(새 요청만 강조색) */
 .fa-kind.issue { background: var(--danger-bg); color: var(--danger-ink); }
 .fa-kind:not(.issue) { background: var(--accent-soft); color: var(--accent-ink); }

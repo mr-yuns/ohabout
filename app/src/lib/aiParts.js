@@ -5,6 +5,7 @@ import { FOREIGN_CHOICES, foreignChoices, foreignTitleOf } from '../../core/flow
 import { roomPlace } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
+import { waitTaskKey } from './waitCounts.js';
 export { FOREIGN_CHOICES, foreignChoices };
 
 export const emptyLive = () => ({ streamId: null, seq: 0, kind: '', startedAt: 0, parts: [], queue: [], extra: {} });
@@ -536,7 +537,6 @@ const soloAi = (req) => (typeof req?.roomId === 'string' ? /^solo:([a-z0-9-]+):/
  */
 export function approvalSubject(req) {
   if (req?.svcBot) return t('ai.subject.serviceBot'); // 서비스 봇 실행의 확인(electron/serviceBots/runner.mjs, 설계안 7.7)
-  if (isBotCard(req)) return t('ai.subject.bot');
   if (isFlowCard(req)) return t('ai.subject.workArea');
   const ai = soloAi(req);
   if (!ai && typeof req?.roomId !== 'string') return t('ai.subject.workArea');
@@ -544,27 +544,11 @@ export function approvalSubject(req) {
   return name ? t('ai.subject.agent', { name }) : t('ai.subject.agentFallback');
 }
 
-/** 승인 카드·창·시트의 제목: 사람이 답할 질문(두 앱 같은 글). 계획·되묻기·입력 요청은 주어를 붙인 알림 글. */
-// 봇 승인 카드: 남이 부른 봇의 파일 읽기(botRead)·격리를 확인하지 않은 플랫폼의 실행 전 확인(botRun). Mac·폰이 같은 글을 써요.
-export const BOT_CARD_KINDS = ['botRead', 'botRun'];
-export function isBotCard(req) { return req?.kind === 'botRead' || req?.kind === 'botRun'; }
-/** 봇 카드의 제목·내용 이름·단추 글·안내(카드에 보일 것: 누가, 어느 방에서, 어떤 파일·명령을, 왜) */
-export function botCardText(req) {
-  const who = String(req?.bot?.caller || t('ai.botCard.caller'));
-  if (req?.kind === 'botRead') {
-    const files = req?.bot?.files || [];
-    // 파일 이름 뒤에는 조사를 붙이지 않아요(영문 이름의 받침을 알 수 없음). 파일 목록은 내용 칸에 그대로 보여요.
-    return { title: files.length > 1 ? t('ai.botCard.readMany', { who, n: files.length }) : t('ai.botCard.readOne', { who }), label: t('ai.botCard.filesLabel'), allow: files.length > 1 ? t('ai.botCard.allowFiles') : t('ai.botCard.allowFile'), deny: t('ai.botCard.deny'),
-      note: t('ai.botCard.readNote') };
-  }
-  return { title: t('ai.botCard.runTitle', { who }), label: t('ai.botCard.runLabel'), allow: t('ai.botCard.run'), deny: t('ai.botCard.deny'),
-    note: t('ai.botCard.runNote') };
-}
 /** 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2, core/flowStart.mjs): Mac 승인 창·폰 승인 시트가 같은 글·단추 차례. */
 export const isFlowCard = (req) => req?.kind === 'flowForeign';
+/** 승인 카드·창·시트의 제목: 사람이 답할 질문(두 앱 같은 글). 계획·되묻기·입력 요청은 주어를 붙인 알림 글. */
 export function approvalQuestion(req) {
   if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign, t); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
-  if (isBotCard(req)) return botCardText(req).title;
   if (req?.kind === 'svcRun') return t('ai.question.svcRun');
   if (req?.kind === 'svcPush') return t('ai.question.svcPush');
   if (req?.kind === 'plan') return t('ai.question.plan');
@@ -592,24 +576,30 @@ export function approvalRoomName(req) {
 
 const waitKey = (x) => (x.choice ? 'chat.turn.aiWaitChoice' : x.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval');
 /**
- * 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요.
- * 여러 건에 요청한 쪽(에이전트·작업 공간)이나 종류(승인·질문·입력)가 섞이면 첫 건의 주어로 묶지 않고 주어 없이 "승인·답을 기다리는 작업 4건"(최종 검토 M5).
+ * 위쪽 알림 줄의 글 한 줄(U-008, 두 앱 같은 글).
+ *  · 작업 하나: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목 없이). 같은 작업의 요청 여러 건은 작업 하나로 봐요.
+ *  · 작업 여럿: "다른 작업 {n}개가 승인·답을 기다려요 · ‘첫 작업 이름’"(currentId 가 있으면 지금 연 작업은 빼고 세요),
+ *    currentId 가 없으면(폰) "작업 {n}개가 …". 작업 열쇠는 lib/waitCounts.js waitTaskKey(수 세기와 같은 규칙).
+ * 긴 제목은 CSS 말줄임으로 줄여요.
  */
 /** 위쪽 승인 띠에 올릴 요청: 지금 보는 방(또는 에이전트 작업)과 관련된 것만(방이 없는 요청 포함). 다른 방의 요청은 종·막대 배지·홈 카드로 알려요(2026-12 점검 M-04). */
 export const approvalsHere = (list, currentId) => (list || []).filter((a) => !a.roomId || a.roomId === currentId);
 
 export function approvalBannerText(list, currentId) {
-  const first = list[0];
+  const first = list?.[0];
   if (!first) return '';
-  const waiting = waitKey(first);
-  const here = first.roomId === currentId || !first.roomId;
-  const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
-  const more = list.length > 1;
-  const subject = approvalSubject(first);
-  if (more && list.some((x) => waitKey(x) !== waiting || approvalSubject(x) !== subject)) return t(name ? 'ai.banner.mixedIn' : 'ai.banner.mixed', { n: list.length, name });
-  const base = t(waiting, { subject });
-  if (!more && !name) return base;
-  return t(`ai.banner.${more ? (name ? 'moreIn' : 'more') : 'in'}`, { base, n: list.length, name });
+  const cur = currentId == null ? null : String(currentId);
+  const keys = [...new Set(list.map(waitTaskKey))];
+  if (keys.length === 1) {
+    const here = waitTaskKey(first) === cur || !first.roomId;
+    const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
+    const base = t(waitKey(first), { subject: approvalSubject(first) });
+    return name ? t('ai.banner.in', { base, name }) : base;
+  }
+  const others = cur == null ? keys : keys.filter((k) => k !== cur);
+  const firstOther = list.find((x) => others.includes(waitTaskKey(x)));
+  const name = (firstOther && approvalRoomName(firstOther)) || '';
+  return t(cur == null ? 'ai.banner.tasks' : 'ai.banner.otherTasks', { n: others.length, name });
 }
 
 /**

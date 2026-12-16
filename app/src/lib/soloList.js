@@ -239,7 +239,20 @@ export function sessionNote(row) {
   return '';
 }
 
-/** 목록 아래 한 줄: 세션 수와, 아직 다 읽지 못했는지. */
+/**
+ * 플랫폼 거르기 칩의 작업 수(Mac 에이전트 목록·폰 에이전트 탭): 지금 목록에 보일 작업(검색어가 있으면 찾은 작업) 가운데 플랫폼마다 몇 개인지.
+ * 고른 칩만 수를 보이고(전체 170 · [아이콘] 42), 고르지 않은 칩은 말풍선·읽기 이름으로 알려요.
+ * @returns {{ all: number, by: Map<string, number> }}
+ */
+export function platformCounts(rows = []) {
+  const by = new Map();
+  for (const r of rows || []) {
+    const id = historyAgent(r);
+    if (id) by.set(id, (by.get(id) || 0) + 1);
+  }
+  return { all: (rows || []).length, by };
+}
+
 /**
  * 에이전트 목록 위 [전체 에이전트] 고르기의 항목(사용자 결정 '연결됨 + 대화 있음', 폰의 에이전트 칩과 같은 기준).
  * 연결된(지금 쓸 수 있는: 연결함·설치됨·로그인 필요 아님) 에이전트를 먼저, 그다음 연결은 끊겼어도 지난 대화가 남은 에이전트를 둡니다.
@@ -252,12 +265,6 @@ export function agentChoices(check, rows = [], selected = '') {
   const order = [...CHAT_PLATFORM_IDS, ...[...used].filter((id) => !CHAT_PLATFORM_IDS.includes(id))];
   const off = order.filter((id) => used.has(id) && !live.includes(id));
   return [...live.map((id) => ({ id, off: false })), ...off.map((id) => ({ id, off: true }))];
-}
-
-export function listSummary(total, shown, partial) {
-  if (!total) return partial ? t('solo.summary.loading') : '';
-  const text = shown === total ? t('solo.summary.all', { n: total }) : t('solo.summary.some', { total, shown });
-  return partial ? t('solo.summary.partial', { text }) : text;
 }
 
 // ---------- 보관·삭제와 선택 모드
@@ -354,29 +361,31 @@ export function pickRequest(state, scope, rows, max) {
  * → { items: [{ id, label, danger?, disabled, why } | { sep: true }], notes: [한 줄] }
  */
 // beside: 목록 줄 메뉴에서 '옆에 나란히 열기'(한 작업 공간)를 보일지. 방에 묶인 대화·보관한 대화는 빼요.
-export function sessionMenuItems(target, { resume = null, working = false, job = false, picking = false, beside = false } = {}) {
+// wait: 이 작업이 기다리는 것(waitingSessions 의 값). 있으면 '일하는 중' 대신 목록 줄·탭과 같은 상태 글('승인을 기다려요' 등)을 까닭으로 써요(U-046).
+export function sessionMenuItems(target, { resume = null, working = false, job = false, picking = false, beside = false, wait = '' } = {}) {
   const tg = target || {};
   const channel = tg.channel ? t('solo.block.channel', whereOf(tg.channel)) : '';
   const unsent = !tg.has ? t('solo.menu.unsent') : '';
-  const busy = working || tg.busy ? t('solo.menu.busy') : '';
+  const busy = working || tg.busy ? (wait ? waitTip(wait) : t('solo.menu.busy')) : '';
   const jobWhy = job ? t('solo.menu.job') : '';
   // 다른 곳에서 열기 판정의 까닭은 첫 문장만(짧게)
   const far = !resume ? '' : !resume.ok ? String(resume.reason || '').split(/(?<=[.?!])\s/)[0] : '';
   const resumeWhy = channel || unsent || far;
   // ACP 대화(Kiro·Cursor 등): 갈래·다른 곳에서 열기(터미널·이어 가는 명령)는 ACP 표준에 그 요청이 없어 할 수 없어요.
-  // 항목을 숨기지 않고 흐리게 두고 까닭("이 에이전트는 지원하지 않아요")을 보여요(모든 플랫폼이 같은 메뉴, docs/ACP.md 플랫폼 동등성).
+  // 줄 메뉴에서는 그 항목을 아예 빼요(흐린 항목과 '지원하지 않아요' 줄 없이, 2026-12 점검 3차). 나머지 항목은 모든 플랫폼이 같아요.
   const acp = isAcpPlatform(tg.ai);
-  const noAcp = acp ? unsupportedText() : '';
   const items = [
     ...(beside && !tg.channel && !tg.archived ? [{ id: 'beside', label: t('solo.menu.beside'), why: '' }, { sep: true }] : []),
     ...(!tg.channel && !tg.archived ? [{ id: 'pin', label: tg.pinned ? t('solo.menu.unpin') : t('solo.menu.pin'), why: '' }] : []),
     ...(tg.unreadReply && !tg.channel ? [{ id: 'read', label: t('solo.menu.markRead'), why: '' }] : []),
     { id: 'rename', label: t('solo.menu.rename'), why: channel },
-    { id: 'fork', label: t('solo.menu.fork'), why: noAcp || channel || unsent || busy },
+    ...(acp ? [] : [{ id: 'fork', label: t('solo.menu.fork'), why: channel || unsent || busy }]),
     { id: 'export', label: t('solo.menu.export'), why: channel || (tg.hasLocalTranscript ? '' : unsent) },
     ...(tg.ai === 'claude' ? [{ id: 'desktop', label: t('solo.menu.desktop'), why: resumeWhy || (resume?.busy ? busy || (typeof resume.busy === 'string' ? resume.busy : t('solo.menu.busy')) : ''), wait: !resume }] : []),
-    { id: 'open', label: t('solo.menu.terminal'), why: noAcp || resumeWhy, wait: !acp && !resume },
-    { id: 'copy', label: t('solo.menu.copyCommand'), why: noAcp || resumeWhy, wait: !acp && !resume },
+    ...(acp ? [] : [
+      { id: 'open', label: t('solo.menu.terminal'), why: resumeWhy, wait: !resume },
+      { id: 'copy', label: t('solo.menu.copyCommand'), why: resumeWhy, wait: !resume },
+    ]),
     { sep: true },
     ...(picking ? [] : [{ id: 'pick', label: t('ui.select'), why: '' }]),
     tg.archived

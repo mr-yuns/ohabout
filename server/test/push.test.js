@@ -734,9 +734,31 @@ test('네이티브 복호화 지원 기기만 새 푸시를 받고, 내용·열�
   } finally {await t.stop();}
 });
 
-test('서비스 봇 확인 대기: 실행 Mac 이 needs_owner 로 알리면 주인 폰에만 svc_needs_owner(봇·실행 번호 실음, 한 번만), Mac 소켓 알림은 없음', async () => {
+// 서비스 봇 알림을 폰으로 보내는 것은 지금 꺼져 있어요(svcPhonePush, 소유자 결정 D2). 다시 켜면 아래처럼 가요.
+const needsOwnerRun = async (t) => {
+  const bot = (await t.call('POST', '/api/svc-bots', { name: 'CI 지킴이', handle: 'ci-guard', hostDevice: 'dev-mac-1' }, t.P.me.token)).bot;
+  const inboxId = 'A'.repeat(22);
+  t.db.prepare("INSERT INTO svc_bot_inbox (id, bot_id, owner_id, kind, source, state, lease_device, lease_token, lease_until, created_at, expires_at) VALUES (?, ?, ?, 'chat', 'ohabout', 'claimed', 'dev-mac-1', 'lease-token-1', ?, ?, ?)").run(inboxId, bot.id, t.P.me.id, Date.now() + 600e3, Date.now(), Date.now() + 86400e3);
+  const run = Number(t.db.prepare("INSERT INTO svc_bot_runs (bot_id, owner_id, inbox_id, kind, state, created_at, started_at) VALUES (?, ?, ?, 'chat', 'running', ?, ?)").run(bot.id, t.P.me.id, inboxId, Date.now(), Date.now()).lastInsertRowid);
+  assert.equal((await t.raw('PATCH', `/api/svc-bots/runs/${run}`, { state: 'needs_owner', leaseToken: 'lease-token-1' }, t.P.me.token)).status, 200);
+  return { bot, run };
+};
+
+test('서비스 봇 알림은 기본으로 폰에 보내지 않아요(svcPhonePush 꺼짐): needs_owner 가 와도 폰 푸시 없음', async () => {
   const f = fakePush();
   const t = await setup([['me', '나주인']], { push: { ios: f.senders.ios, android: null }, serviceBots: true });
+  try {
+    const phone = await t.phone('me');
+    await needsOwnerRun(t);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.deepEqual(f.sent.filter((m) => String(m.data?.kind || '').startsWith('svc_')), []);
+    void phone;
+  } finally { await t.stop(); }
+});
+
+test('서비스 봇 확인 대기(svcPhonePush 켰을 때): 실행 Mac 이 needs_owner 로 알리면 주인 폰에만 svc_needs_owner(봇·실행 번호 실음, 한 번만), Mac 소켓 알림은 없음', async () => {
+  const f = fakePush();
+  const t = await setup([['me', '나주인']], { push: { ios: f.senders.ios, android: null }, serviceBots: true, svcPhonePush: true });
   try {
     const phone = await t.phone('me');
     const mac = await socket(t.base, t.P.me.token);

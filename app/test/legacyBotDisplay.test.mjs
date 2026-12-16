@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = fs.mkdtempSync(path.join(here, '.tmp-legacy-bot-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const out = path.join(dir, 'message.mjs');
-await build({ entryPoints: [path.join(here, '../src/components/Message.jsx')], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text' } });
+await build({ entryPoints: [path.join(here, '../src/components/Message.jsx')], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.png': 'dataurl' } });
 const { default: Message } = await import(pathToFileURL(out).href);
 // 옛 봇은 이제 구성원이 아니에요(서버가 채널에서 뺌). 글쓴이 번호 11 은 구성원 목록에 없어요.
 const members = [{ userId: 3, name: '나', ai: 'claude' }, { userId: 8, name: '박밥', ai: 'codex' }];

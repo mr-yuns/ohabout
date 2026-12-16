@@ -1,23 +1,20 @@
 /* 변경 사항 시트(ui/Review.jsx): 큰 시트 안에 범위 칩 · 파일 목록 · 파일 diff, 아래에 의견 칸. 누르는 칸은 모두 44px(--tap) 이상, 코드 줄은 줄 전체가 누르는 칸. */
 .sheet-items > .rv { flex: 1 1 auto; min-height: 0; height: min(calc(100dvh - var(--top, 0px) - 7rem), 48rem); display: flex; flex-direction: column; gap: 8px; }
-.rv-bar { flex: none; display: flex; flex-direction: column; gap: 8px; }
-.rv-seg.chat-chips { flex: none; margin: 0; } /* 범위 고르기: Mac 의 분할 단추(MiniSeg)와 같은 거르기 막대(.chat-chips), 시트 안이라 바깥 여백만 없앰 */
-.rv-chip { position: relative; white-space: nowrap; } /* 칸은 보이는 36, 길 높이까지 누르는 자리 44 */
-.rv-chip::after { content: ''; position: absolute; inset: -4px 0; }
-.rv-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.rv-bar { flex: none; }
+.rv-pick { display: flex; gap: 8px; flex-wrap: wrap; } /* 범위 · 폴더 · 기준 브랜치 고르개 한 줄(B7) */
 .rv-select { position: relative; flex: 1 1 9rem; min-width: 0; display: flex; align-items: center; }
 .rv-select > svg { position: absolute; left: 12px; pointer-events: none; color: var(--sub); }
 .rv-select select { min-height: var(--tap); padding-left: 32px; font-size: var(--fs-input); text-overflow: ellipsis; } /* 왼쪽 아이콘(12~28) 자리 */
 .rv-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
 .rv-hint { margin: 8px 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
-.rv-quiet { font-size: var(--fs-sm); }
 .rv-notgit { display: flex; gap: 8px; align-items: flex-start; }
 .rv-notgit svg { flex: none; margin-top: 4px; }
 .rv-total { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
 .rv-branch { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; font-size: var(--fs-sm); color: var(--sub); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-files { list-style: none; margin: 0; padding: 0; }
 .rv-files > li + li { border-top: .5px solid var(--line); }
-.rv-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 3.25rem; padding: 8px 4px; border: 0; background: none; text-align: left; color: var(--ink); }
+.rv-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 3.25rem; padding: 8px 0; border: 0; background: none; text-align: left; color: var(--ink); }
+/* r5: 파일 이름·꺾쇠는 위 "파일 N개"·고르기 칸과 같은 좌우 선(안 여백 4 없음) */
 .rv-file:active:not(:disabled) { background: var(--press); }
 .rv-file:disabled { color: var(--sub); }
 .rv-path { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -61,4 +58,4 @@
 .rv-tray-count .chev, .rv-tray-count svg:last-child { color: var(--muted); }
 .rv-tray-count svg:last-child:not(.open) { transform: rotate(180deg); }
 .ai-changed { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ai-changed-go { min-height: var(--tap); margin: -8px 0; padding-block: 0; font-size: var(--fs-sm); }
+.ai-changed-go { min-height: var(--tap); margin: -8px 0; padding-block: 0; font-size: var(--fs-sm); color: var(--accent-ink); font-weight: 500; } /* [검토]는 줄 안 동작 링크: 회색 설명 글과 갈리게 강조색 500(글자 단추 규칙, 점검 PX-016) */

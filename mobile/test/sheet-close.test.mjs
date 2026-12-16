@@ -19,6 +19,8 @@ test('바깥 누르기·손잡이 끌기·Esc 는 tryClose(쓰던 글이 있으�
   assert.match(parts, /if \(dy > 70\) tryClose\(\);/);
   assert.match(parts, /if \(asking\) keepWriting\(\);[^\n]*\n\s*else tryClose\(\);/);
   assert.match(parts, /className="sheet-cancel" data-close aria-label=\{t\('common\.close'\)\} onClick=\{onClose\}/);
+  // × 는 화면 읽기 기능에는 늘 있고, 눈에는 화면을 거의 채우는 시트(full)에서만 보여요(2026-12 폰 개편 B0)
+  assert.match(css, /\.sheet:not\(\.full\) \.sheet-cancel \{ position: absolute; width: 1px; height: 1px;/);
   assert.match(parts, /mobile\.parts\.discardQ/);
   assert.equal(ko('common.close'), '닫기');
   assert.equal(ko('mobile.parts.discardQ'), '작성 중인 내용이 있어요. 닫을까요?');

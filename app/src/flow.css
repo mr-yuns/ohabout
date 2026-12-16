@@ -18,10 +18,13 @@
 .flow-bar-count::before { content: '·'; margin-right: 8px; color: var(--muted); }
 .flow-bar-checks { flex: none; height: 18px; font-size: var(--fs-caption); font-weight: 600; }
 .flow-bar-actions { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
-.main.has-notice > .conn-strip { position: static; }
 
 /* ---------- 방 정보(한 화면): 접는 구역, 진행 단계 제목 줄의 작업 흐름 스위치 ---------- */
 .info-panel h3.fold-head { margin: 0; }
+/* 제목 줄 오른쪽 동작(지침의 연필): 링크 줄의 연필(.room-link-edit)과 같은 모양·자리 */
+.info-panel h3.fold-head.has-action { display: flex; align-items: center; gap: 4px; }
+.fold-head.has-action > .fold-btn { flex: 1; width: auto; }
+.fold-head > .fold-edit { margin: 0 4px 0 0; }
 .info-panel section.fold { padding: 4px 0; }
 .info-panel section.fold > [id$='-body'] { padding: 6px 0 14px; }
 .fold-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: 0 8px; border-radius: var(--r-chip); font: inherit; font-weight: 600; color: var(--sub); text-align: left; }
@@ -46,6 +49,8 @@
 .guide-empty { display: flex; align-items: center; gap: 8px; padding: 0 0 12px; }
 .guide-empty .hint { flex: 1; min-width: 0; margin: 0; }
 .guide-empty .btn { flex: none; }
+.guide-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
+.guide-edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .info-panel h3 .flow-switch { margin-left: auto; font-weight: 400; }
 .flow-stages-sec .flow-auto { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .flow-past { margin: 12px 0 8px; }
@@ -145,7 +150,16 @@
 /* 지금 단계의 단추 */
 .flow-stage-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .flow-stage-actions .hint { margin: 0; }
-.flow-action-row, .flow-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.flow-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+/* 단계 동작은 한 줄(꺾이지 않음): 왼쪽 보조 단추들, ⋯, 오른쪽 끝 [다음 단계로 넘기기]. 아주 좁으면 글이 아니라 줄 끝이 말줄임돼요. */
+.flow-action-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.flow-action-row > .btn { flex: none; white-space: nowrap; }
+/* 좁은 옆 칸: 글이 중간에서 잘리지 않게 [할 일 제안받기]부터, 더 좁으면(⋯ 가 있을 때) [할 일 추가]도 아이콘만. 이름은 title·aria-label 에 그대로 */
+.flow-stage-actions { container-type: inline-size; container-name: stage-actions; }
+@container stage-actions (max-width: 360px) { .flow-action-row > .flow-ask > .btn-label { display: none; } }
+@container stage-actions (max-width: 300px) { .flow-action-row:has(.flow-action-more) > .btn:not(.flow-advance) > .btn-label { display: none; } }
+.flow-action-row > .icon-tip { flex: none; }
+.flow-action-row > .flow-advance { flex: none; margin: 0 0 0 auto; }
 .flow-add-owner { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--sub); }
 .flow-task-complete { display: grid; gap: 6px; margin-bottom: 8px; }
 .flow-task-question { display: grid; gap: 6px; margin: 4px 0 8px 20px; }
@@ -254,8 +268,9 @@
 /* 지침 입력칸은 기획 글을 담도록 넉넉하게 */
 .input.area.guide-area { height: 168px; }
 
-/* ---------- 진행 방식(새 방 창): 같은 크기의 카드 격자(기본 네 장 → 내 방식 → [+ 저장]). 늘 3열 ---------- */
-.preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* ---------- 진행 방식(새 방 창): 같은 크기의 카드 격자(기본 네 장 → 내 방식 → [+ 저장]). 늘 2열: 기본 네 장이 빈칸 없이 2×2(폰 .preset-cards 와 같음) ---------- */
+.preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.preset-grid { --slide-ring: inset 0 0 0 1px var(--accent); --slide-radius: var(--r-ctl); } /* 고른 카드의 강조색 선 하나가 카드 사이를 미끄러지고, 옅은 강조 바탕은 카드에 남음(SlideGroup ring) */
 .preset-card { min-width: 0; text-align: left; }
 .preset-card .seg-label, .preset-card .seg-desc { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 내 방식 카드: 카드 전체가 고르는 단추이고 오른쪽 위 ⋯ 는 따로 눌림 */
@@ -306,10 +321,9 @@
 .flow-start { display: flex; flex-direction: column; gap: 16px; }
 .flow-start .field-head.mode-head { padding-right: 0; }
 .flow-start-ai { display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
-.flow-start-ai .ai-switch-note { padding: 4px 8px; color: var(--sub); font-size: var(--fs-meta); }
-.flow-start-meter .ai-meter { padding: 0; min-height: 0; flex-wrap: wrap; row-gap: 6px; }
-.flow-start-meter .ai-meter .picker { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
-.flow-start-meter .ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line-strong); }
+.flow-start-meter.ai-meter { padding: 0; min-height: 0; flex-wrap: wrap; row-gap: 6px; }
+.flow-start-meter.ai-meter .picker { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+.flow-start-meter.ai-meter .picker:enabled:hover { background: var(--hover); border-color: var(--line-strong); }
 .flow-start-meter .ai-limits { flex-wrap: wrap; row-gap: 2px; }
 
 /* 자료 읽기 상태(채널 정보의 링크 아래): "AI가 읽은 자료 N/M", 펼치면 자료마다 상태 칩·까닭·고칠 단추 */
@@ -433,6 +447,18 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .channel-work-items { list-style: none; padding: 0; }
 .channel-work-items li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; overflow-wrap: anywhere; }
 .channel-work-details { margin-block: 12px; }
+/* 단계별 작업 관리를 펼쳤을 때 그릴 것이 없는 구역(방향·다시 검토 등)은 빈 줄과 겹친 구분선만 남기므로 숨겨요 */
+.channel-work-details > section:empty { display: none; }
 .channel-work-details > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); } /* 다른 접기 줄(.fold-btn)과 같은 글자 크기·색·높이(2026-12-13: 혼자 크고 진하게 보였음) */
 .channel-work-details > summary:hover { background: var(--hover-soft); color: var(--ink); } /* 다른 접기 줄과 같은 › 아이콘(MX-019) */
 .channel-work-details > summary::-webkit-details-marker { display: none; }
+/* 채널 정보의 접기 줄은 한 왼쪽 선(r5): › 아이콘·설정 줄·안내 글이 모두 칸 글의 왼쪽 끝에 서고, 가리킬 때 바탕만 양옆 8px 밖으로 번져요(답변 대기 줄 .decision-list 와 같은 방식).
+   단계별 작업 관리(details)도 다른 접기 구역(section.fold)과 같은 위 구분선·간격·보통 굵기 이름이라 앞 구역(봇 지침)과 선 없이 붙어 보이지 않아요.
+   펼친 안의 '할 일이 왔어요' 카드는 아래 진행 단계 카드들과 같은 폭(양옆 들임 없음). '답변 대기' 제목은 아래 질문과 붙여 빈 줄처럼 보이지 않게. */
+.info-panel .fold-btn, .info-panel .channel-work-details > summary { margin-inline: -8px; width: calc(100% + 16px); }
+.info-panel .fold-head.has-action > .fold-btn { width: auto; margin-right: 0; }
+.info-panel .fold-head > .fold-edit { margin-right: -5px; }
+.info-panel .channel-work-details { margin: 0; padding: 4px 0; border-top: 1px solid var(--line-soft); }
+.info-panel .channel-work-details > summary { font-weight: 400; }
+.info-panel .channel-work-details > .flow-go { margin: 8px 0 14px; }
+.channel-work-pending h4 { margin: 14px 0 2px; }

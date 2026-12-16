@@ -4,8 +4,8 @@ export default {
   pm: '오후',
   year: '{y}년',
   monthDay: '{m}월 {d}일',
-  deletedMine: '내가 삭제한 메시지예요.',
-  deletedBy: '{name} 님이 삭제한 메시지예요.',
+  // 지운 메시지 자리(누가 지웠든 한 문구)
+  deleted: '삭제된 메시지예요.',
   weekday: {
     0: '일요일',
     1: '월요일',

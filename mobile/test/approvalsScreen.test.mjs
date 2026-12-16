@@ -44,7 +44,7 @@ test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조
   assert.equal(directAllow({ ...ok, detail: Array.from({ length: 40 }, (_, i) => `l${i}`).join('\n') }), false, '긴 내용');
   assert.equal(directAllow({ ...ok, kind: 'plan' }), false, '계획');
   assert.equal(directAllow({ ...ok, tool: 'ExitPlanMode' }), false);
-  assert.equal(directAllow({ ...ok, kind: 'botRun' }), false, '도구가 아닌 요청');
+  assert.equal(directAllow({ ...ok, kind: 'flowForeign' }), false, '도구가 아닌 요청');
   assert.equal(directAllow({ ...ok, canRespond: false }), false);
   assert.equal(approvalPreview(ok), '$ npm test');
   assert.equal(approvalPreview({ kind: 'plan', detail: '\n# 알림 화면 개편\n1. 나누기' }), '알림 화면 개편');
@@ -58,13 +58,27 @@ test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조
   assert.equal(ko('mobile.approvals.none'), '기다리는 승인이 없어요');
 });
 
-test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠 → 칩 줄', () => {
+test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠', () => {
   const home = read('HomeAi.jsx');
   assert.match(home, /<ApprovalStrip inline list=\{visibleApprovals\}/);
-  assert.ok(home.indexOf('className="task-approvals"') < home.indexOf('className="task-filters"'));
+  assert.doesNotMatch(home, /task-filters/, '칩 줄 없음(B7: 거르기는 머리 아이콘)');
   assert.ok(home.indexOf('<AgentSeg') < home.indexOf('className="task-approvals"'));
 });
 
 test('작업 줄 부제는 짧은 에이전트 이름', () => {
   assert.match(read('HomeAi.jsx'), /replace\(\/ \(Code\|CLI\)\$\/, ''\)/);
+});
+
+test('승인 요청 화면은 당겨서 새로고침(U-119): 카드 목록 맨 위에 당기기 표시, 다시 읽기는 Mac 의 대기 목록(strict)', async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createServer } = await import('vite');
+  const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { ApprovalsScreen, ApprovalContext } = await server.ssrLoadModule('/src/ui/Approvals.jsx');
+    const value = { list: [], open: () => {}, respond: async () => {}, reload: async () => {} };
+    const html = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value }, React.createElement(ApprovalsScreen, { rooms: [], onBack: () => {} })));
+    assert.match(html, /<div class="scroll"><div class="pull"/);
+  } finally { await server.close(); }
+  assert.match(read('Approvals.jsx'), /reload: \(\) => queue\.refresh\(true\)/);
 });

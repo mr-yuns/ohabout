@@ -63,7 +63,7 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
   assert.match(app, /\{boardOn && <ErrorBoundary where="home-board"[^]*<HomeBoard /);
   assert.match(app, /\$\{boardOn \? ' home-view' : ''\}/);
   // 방을 열면 채널·다이렉트 메시지 목록으로, 에이전트 작업을 열면 에이전트 목록으로(검색·알림·단축키로 연 때도)
-  assert.match(app, /boardLeave\.current\?\.\(row\?\.dm \? 'dm' : 'channel'\);\n\s+setCurrentId\(id\);/);
+  assert.match(app, /boardLeave\.current\?\.\(row\?\.dm \? 'dm' : 'channel'\);\n\s+setCurrentId\(id(, tab)?\);/);
   assert.match(app, /const goHome = useCallback\(\(\) => \{\n\s+if \(config\.windowRoomId\) return;\n\s+boardLeave\.current\?\.\('agent'\);/);
   const css = readKoSource(new URL('../src/homeBoard.css', import.meta.url), 'utf8');
   assert.match(css, /\.app\.home-view > :is\(\.chat-desk, \.home-workarea, \.work-divider, \.list-slot\) \{ display: none !important; \}/, '책상은 숨기기만(그려 둔 채), 접기 단추는 남김');
@@ -73,11 +73,11 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
   assert.match(app, /const listOpenNow = boardOn \? false :/);
   assert.match(app, /const toggleList = \(\) => \{ if \(boardOn\) showList\(lastListRef\.current\);/);
   assert.match(css, /repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(css, /\.board-two \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, '에이전트|안 읽은 것, 채널|다이렉트 메시지는 2열');
+  assert.match(css, /\.board-two \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, '안 읽은 것|에이전트는 2열');
   assert.match(css, /@container board \(max-width: 759\.9px\) \{\n\s+\.board-stats \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\n\s+\.board-two \{ grid-template-columns: minmax\(0, 1fr\); \}/, '좁으면 숫자 카드 2열·섹션 1열');
 });
 
-test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에서 안 읽은 방을 모두 펼치고(폰 홈의 안 읽은 것 화면과 같은 boardUnread), 보이는 것보다 많을 때만', () => {
+test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에서 안 읽은 방을 모두 펼치고(폰의 안 읽은 것 화면과 같은 boardUnread), 보이는 것보다 많을 때만', () => {
   const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
   const sec = board.slice(board.indexOf('<BoardSection id="unread"'), board.indexOf('{svc}'));
   assert.doesNotMatch(sec, /onList\('alerts'\)/);
@@ -85,7 +85,8 @@ test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에�
   assert.match(sec, /roomBody\(allUnread \? unread : unread\.slice\(0, BOARD_SHOWN\), '안 읽은 것이 없어요\.'\)/);
   const phone = readKoSource(new URL('../../mobile/src/ui/Home.jsx', import.meta.url), 'utf8');
   assert.match(phone, /const unread = boardUnread\(roomsInSpace\(c\.rooms, c\.space\)\);/);
-  assert.match(phone, /link=\{unread\.length > BOARD_MAX \? '모두 보기' : ''\}/, 'Mac 홈 묶음 링크와 같은 말');
+  // 폰 홈에는 안 읽은 것 묶음이 없고(폰 개편 B3·D3), 숫자 카드를 누르면 같은 boardUnread 목록 화면이 열려요
+  assert.match(phone, /c\.go\('homeUnread'\)/);
 });
 
 test('홈 숫자 카드: 실제 자료로 계산하고, 자료가 없으면 0 과 "없어요" 문구(비교 문구는 어제 자료가 있을 때만)', () => {
@@ -124,18 +125,37 @@ test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
   assert.equal(memoWhen('', now), '');
 });
 
-test('홈 섹션 차례: 메모 > 에이전트 > 안 읽은 것 > 채널 > 다이렉트 메시지 > 서비스 봇(Mac 은 2열로 묶어 같은 차례, 폰은 같은 배열)', () => {
-  assert.deepEqual(HOME_ORDER, ['memo', 'agent', 'unread', 'channel', 'dm', 'svcbot']);
+test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널 > 다이렉트 메시지) > 서비스 봇(폰만). Mac 은 메모 한 줄 전체, 그 아래 안 읽은 것 | 에이전트 2열, 서비스 봇 칸 없음(r3)', () => {
+  assert.deepEqual(HOME_ORDER, ['memo', 'unread', 'agent', 'channel', 'dm'], '서비스 봇 칸은 Mac·폰 모두 없어요(r3 D2·D5)');
   const mac = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
-  // 2026-12 글라스 개편: 넓으면 두 기둥(왼쪽 메모·채널·다이렉트 메시지 / 오른쪽 에이전트·안 읽은 것), 좁으면 기둥을 풀어 order 로 같은 차례
-  const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : id === 'svcbot' ? '{svc}' : `<BoardSection id="${id}"`);
-  assert.ok(HOME_ORDER.every((id) => at(id) >= 0), 'Mac 에 섹션이 모두 있음');
-  const left = mac.indexOf('<div className="board-col">'), right = mac.indexOf('<div className="board-col">', left + 1);
-  assert.ok(left < at('memo') && at('memo') < at('channel') && at('channel') < at('dm') && at('dm') < right, '왼쪽 기둥: 메모 · 채널 · 다이렉트 메시지');
-  assert.ok(right < at('agent') && at('agent') < at('unread') && at('unread') < at('svcbot'), '오른쪽 기둥: 에이전트 · 안 읽은 것, 그 아래 서비스 봇');
+  // Mac 은 채널·다이렉트 메시지 전체 카드를 두지 않아요(왼쪽 목록이 맡음, U-014). 메모는 한 줄 전체 카드, 그 아래 두 칸(왼쪽 안 읽은 것 / 오른쪽 에이전트). 서비스 봇 칸은 없어요(r3)
+  const shown = HOME_ORDER.filter((id) => id !== 'channel' && id !== 'dm');
+  const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : `<BoardSection id="${id}"`);
+  assert.doesNotMatch(mac, /\{svc\}|data-board="svcbot"|HomeSvc/);
+  assert.ok(shown.every((id) => at(id) >= 0), 'Mac 에 섹션이 모두 있음');
+  assert.equal(at('channel'), -1);
+  assert.equal(at('dm'), -1);
+  const cols = mac.indexOf('<div className="board-two board-cols"');
+  assert.ok(at('memo') < cols, '메모는 두 칸 묶음 밖(한 줄 전체)');
+  assert.ok(cols < at('unread') && at('unread') < at('agent'), '두 칸: 안 읽은 것 | 에이전트');
+  assert.deepEqual(shown.map(at), [...shown.map(at)].sort((a, b) => a - b), '그리는 차례 = 홈 차례(좁으면 한 칸으로 그대로)');
+  assert.doesNotMatch(mac, /className="board-col"/, '기둥 묶음 없음');
   const css = readKoSource(new URL('../src/homeBoard.css', import.meta.url), 'utf8');
-  const narrow = css.slice(css.lastIndexOf('@container board (max-width: 759.9px)'));
-  assert.match(narrow, /\.board-cols > \.board-col \{ display: contents; \}/);
-  const orders = HOME_ORDER.filter((id) => id !== 'svcbot').map((id) => Number(new RegExp(`\\[data-board="${id}"\\] \\{ order: (\\d); \\}`).exec(narrow)?.[1]));
-  assert.deepEqual(orders, [1, 2, 3, 4, 5], '좁으면 홈 차례대로');
+  assert.doesNotMatch(css, /\.board-col \{|display: contents|\{ order: \d; \}/, '좁을 때 차례를 바꾸는 규칙이 필요 없어요');
+  assert.match(css, /\.board-cols \{ gap: 16px; align-items: stretch; \}/, '두 카드 높이를 맞춰요');
+});
+
+test('홈 숫자 카드는 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정): 기다림 → 기다리는 첫 작업, 질문 → 가장 급한 판정·질문, 안 읽은 것 → 이 화면의 카드, 끝남 → 에이전트 목록', () => {
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const fn = app.slice(app.indexOf('const boardStat = (key, ask = null) => {'), app.indexOf('async function openBoardAgent'));
+  assert.ok(fn.length > 0);
+  assert.doesNotMatch(fn, /setOverlay|myTurn/);
+  assert.match(fn, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : showList\('agent'\);/);
+  assert.match(fn, /if \(key === 'ask'\) return ask \? openTurnItem\(ask\) : showList\('channel'\);/);
+  assert.match(fn, /showList\('agent'\);\n\s+if \(key === 'done'\)/);
+  assert.doesNotMatch(app, /only: 'asks'|only: 'agent'|overlay\.only/);
+  const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
+  assert.match(board, /if \(key !== 'unread'\) return onStat\?\.\(key, key === 'ask' \? sortTurn\(spaceAsks\)\[0\] \|\| null : null\);/, '질문은 이 워크스페이스의 가장 급한 것(내 차례와 같은 줄 세우기)');
+  assert.match(board, /setAllUnread\(true\);\n\s+return unreadRef\.current\?\.scrollIntoView/);
+  assert.match(board, /onClick=\{\(\) => stat\(key\)\}/);
 });

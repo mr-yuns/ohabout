@@ -173,8 +173,10 @@ test('12 연결이 끊긴 채 대화를 열면 캐시를 남기고, 정말 열 �
   assert.match(failed, /if \(!waiting \|\| connStatusRef\.current === 'connected'\) notify/); // 끊긴 동안은 ConnStrip 이 알림
   assert.match(failed, /if \(snapRef\.current\?\.room\.id !== id\) setRoomWait\(\{ roomId: id, waiting \}\);/);
   assert.match(app, /loadRoom\(id, hit \? \{ keepMarker: true, markNew: true, fresh: hit \} : \{\}\)\.catch\(roomLoadFailed\(id\)\);/);
-  assert.ok(app.includes("{roomWait.waiting ? '연결되면 불러와요.' : '{what} 불러오지 못했어요.'}"));
-  assert.match(app, /<button type="button" className="btn sm" onClick=\{retryRoom\}>다시 시도<\/button>/);
+  // 2026-12-15: 열지 못한 채널은 화면 안 글·[다시 시도] 없이 뼈대만, 까닭과 ↻ 는 앱 맨 위 안내 띠(끊긴 동안은 끊김 띠가 앞섬)
+  assert.match(app, /const roomFailText = roomWait && !roomWait\.waiting && roomWait\.roomId === currentId/);
+  assert.match(app, /useScreenFail\(roomFailText, retryRoom\);/);
+  assert.doesNotMatch(app, /onClick=\{retryRoom\}/);
   assert.match(css, /\.skel-host \{ order: 2; flex: 1; min-width: 0; display: flex; position: relative; \}/);
 });
 
@@ -186,9 +188,11 @@ test('14 방 목록을 받는 중·받지 못함을 "참여한 대화가 없어�
   assert.match(app, /const \[roomsLoad, setRoomsLoad\] = useState\('loading'\);/);
   assert.match(app, /setRooms\(shownRooms\(r\.rooms, tNow\)\);\n\s+setRoomsLoad\('ready'\);/);
   assert.match(app, /setRoomsLoad\(\(cur\) => \(cur === 'ready' \? cur : 'failed'\)\);/);
-  assert.match(app, /roomsLoad=\{roomsLoad\} onRetryRooms=\{retryRooms\}/);
-  assert.ok(sidebar.includes('목록을 불러오지 못했어요.'));
-  assert.match(sidebar, /<button type="button" className="btn sm" onClick=\{onRetryRooms\}>다시 시도<\/button>/);
+  assert.match(app, /roomsLoad=\{roomsLoad\} onRefreshRooms=/);
+  // 받지 못함: 목록 자리는 중립 한 줄, '목록을 불러오지 못했어요.'와 ↻ 는 앱 맨 위 안내 띠(2026-12-15)
+  assert.match(app, /useScreenFail\(roomsLoad === 'failed' && !rooms\.length \? '목록을 불러오지 못했어요\.' : '', \(\) => retryRooms\(\)\)/);
+  assert.match(sidebar, /const failed = <div className="side-empty side-first">아직 불러오지 못했어요\.<\/div>;/);
+  assert.doesNotMatch(sidebar, /onRetryRooms|다시 시도/);
   // 불러오는 중은 글 한 줄 대신 줄 모양의 뼈대(빛이 위에서 아래로 지나감). 화면 읽기에는 같은 글을 알림. 홈·채널·다이렉트 메시지 목록이 같은 뼈대
   assert.match(sidebar, /const loadingRows = roomsLoad === 'loading' && joined\.length === 0;/);
   assert.match(sidebar, /<div className="side-skeleton" role="status" aria-label="목록을 불러오고 있어요">/);
@@ -216,7 +220,8 @@ test('15 서버 앞단이 5xx 를 주면 네트워크 안내가 아니라 "서�
   await conn.connect();
   assert.equal(conn.state.reason, 'offline');
   conn.disconnect();
-  assert.ok(app.includes("conn.reason === 'unavailable' ? '서버가 잠시 응답하지 않아요. 자동으로 다시 시도해요.'"));
+  assert.ok(read('src/lib/appNotice.js').includes("'unavailable'"));
+  assert.ok(read('core/i18n/ko/nav.mjs').includes("unavailable: '서버를 잠시 쓸 수 없어요. 다시 연결하는 중이에요.'"), '띠 한 줄(네트워크 안내가 아님)');
 });
 
 test('16 다운로드 저장 실패는 영어 시스템 오류·전체 경로 대신 우리말', () => {

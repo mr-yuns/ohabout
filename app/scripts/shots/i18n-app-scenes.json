@@ -349,7 +349,7 @@
 "wait": 900
 },
 {
-"clickCss": ".notice-toggle"
+"clickCss": ".notice-head"
 },
 {
 "wait": 500
@@ -553,7 +553,13 @@
 "wait": 900
 },
 {
-"clickCss": ".avatar-stack"
+"clickCss": ".side-pane-btn"
+},
+{
+"wait": 500
+},
+{
+"eval": "document.querySelectorAll('.compact-pane-switch [role=tab]')[1]?.click()"
 },
 {
 "wait": 900
@@ -1038,17 +1044,20 @@
 "wait": 900
 },
 {
-"click": "더 보기",
-"scope": ".icon-btn"
+"clickCss": ".side-pane-btn"
 },
 {
-"wait": 500
+"wait": 600
 },
 {
-"click": {
-"key": "chat.roomMenu.files"
+"click": "채널 정보",
+"scope": "button"
 },
-"scope": ".menu-item"
+{
+"wait": 600
+},
+{
+"eval": "document.querySelector('#info-files .fold-btn[aria-expanded=\"false\"]')?.click(); document.querySelector('#info-files')?.scrollIntoView({ block: 'start' })"
 },
 {
 "wait": 900
@@ -1099,15 +1108,13 @@
 "wait": 900
 },
 {
-"click": "더 보기",
-"scope": ".icon-btn"
+"clickCss": ".side-pane-btn"
 },
 {
 "wait": 500
 },
 {
-"click": "내 역할과 봇 플랫폼",
-"scope": ".menu-item"
+"eval": "document.querySelectorAll('.compact-pane-switch [role=tab]')[1]?.click()"
 },
 {
 "wait": 900
@@ -1856,7 +1863,7 @@
 "wait": 2000
 },
 {
-"clickCss": ".agent-limits"
+"clickCss": ".tb-usage"
 },
 {
 "wait": 800
@@ -2230,58 +2237,6 @@
 },
 {
 "clickCss": ".tb-bell"
-},
-{
-"wait": 800
-}
-]
-},
-{
-"name": "pop.notifications.all",
-"size": [
-960,
-640
-],
-"theme": "light",
-"steps": [
-{
-"key": "Escape"
-},
-{
-"clickIf": {
-"key": "chat.threadPanel.close"
-},
-"scope": "button"
-},
-{
-"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
-},
-{
-"key": "Escape"
-},
-{
-"eval": "document.querySelector('.side-pane-btn.on')?.click()"
-},
-{
-"wait": 400
-},
-{
-"clickCss": ".rail-btn",
-"nth": 0
-},
-{
-"wait": 700
-},
-{
-"clickCss": ".tb-bell"
-},
-{
-"wait": 800
-},
-{
-"click": "모두 보기",
-"scope": ".alerts-all",
-"includes": true
 },
 {
 "wait": 800
@@ -4574,7 +4529,7 @@
 },
 {
 "auth": {
-"forgot": true
+"mode": "noRecovery"
 }
 },
 {
@@ -4634,7 +4589,7 @@
 {
 "auth": {
 "error": {
-"message": "서버에 연결할 수 없어요. 서버 주소와 네트워크를 확인해 주세요."
+"message": "지금 서버에 연결할 수 없어요. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요."
 }
 }
 },
@@ -4817,7 +4772,7 @@
 {
 "auth": {
 "error": {
-"message": "이 주소에서 서버를 찾지 못했어요. 서버 주소를 확인해 주세요."
+"message": "지금 서버에 연결할 수 없어요. 잠시 뒤 다시 시도하거나 관리자에게 문의해 주세요."
 }
 }
 },
@@ -6278,7 +6233,7 @@
 "newPw": "Thursday-deploy1",
 "newPw2": "Thursday-deploy2",
 "error": {
-"message": "두 비밀번호가 서로 달라요.",
+"message": "비밀번호가 서로 달라요.",
 "field": "new2"
 },
 "resetInfo": {
@@ -6852,7 +6807,7 @@
 "steps": [
 {
 "app": {
-"authNotice": "다른 기기에서 이 Mac의 로그인을 끝냈어요. 다시 로그인해 주세요."
+"authNotice": "다른 기기에서 이 Mac을 로그아웃했어요. 다시 로그인해 주세요."
 }
 },
 {
@@ -7065,49 +7020,6 @@
 "boot": "offline",
 "connectTries": 12
 }
-}
-]
-},
-{
-"name": "auth.olddata",
-"size": [
-960,
-640
-],
-"theme": "light",
-"runner": "auth",
-"steps": [
-{
-"app": {
-"config": {
-"__merge": {
-"oldData": true
-}
-}
-}
-},
-{
-"savedAccounts": [
-{
-"id": "a2",
-"name": {
-"ko": "나주인",
-"en": "Juin Na"
-},
-"email": "juin@sideproject.kr",
-"tone": 3
-},
-{
-"id": "a3",
-"name": {
-"ko": "QA 시험 계정",
-"en": "QA test account"
-},
-"email": "qa@example.com",
-"tone": 4,
-"expired": true
-}
-]
 }
 ]
 },

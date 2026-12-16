@@ -21,8 +21,6 @@
 .row-act > svg { flex: none; }
 .row-act > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; overflow-wrap: anywhere; }
 .row-act.accent { background: var(--accent); color: var(--on-accent); }
-.row-act.warn { background: var(--warn); color: var(--on-warn); }
-.row-act.danger { background: var(--danger); color: var(--on-danger); }
 .row-act.neutral { background: var(--chip); color: var(--ink); }
 .row-act:active { opacity: .8; }
 /* 가득 밀기: 가장자리 칸이 드러난 자리를 다 차지해 "놓으면 이 동작"을 알려요 */
@@ -37,7 +35,11 @@ html.row-swiping, html.row-swiping * { -webkit-user-select: none !important; use
 
 /* 줄 시트: Mac 메뉴(.menu hr · .menu-label)와 같은 구분선·작은 제목 */
 .sheet-sep { flex: none; height: 1px; margin: 4px 0; border: 0; background: var(--line-soft); }
-.sheet-label { padding: 8px 8px 4px; color: var(--sub); font-size: var(--fs-sub); }
+.sheet-label { margin: 0; padding: 8px 8px 4px; color: var(--sub); font-size: var(--fs-sub); }
 .sheet-item-gap { flex: none; width: 20px; }
 .row-sheet-notes { margin: 8px 8px 4px; text-align: left; line-height: var(--lh-body); }
 .row-rename { margin: 4px var(--sp-1) 12px; }
+/* WP5 U-096: 방 머리 ⋯ 의 '이 화면' 항목 아이콘(React 요소로 와요) */
+.sheet-item-glyph { flex: none; display: inline-flex; width: 20px; justify-content: center; }
+/* WP5(WP0 후속): 74px 칸에서 긴 이름('모두 읽음으로 표시' 등)이 낱말 가운데서 끊기지 않게 */
+.row-act > span { word-break: keep-all; }

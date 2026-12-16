@@ -22,5 +22,6 @@ test('보기 방식 구획은 ⋯ 메뉴 맨 위(긴 메뉴에서 잘리지 않�
   assert.match(read('components/Home.jsx'), /label=\{t\('solo\.ui\.menuOf', \{ name: target\.name \}\)\}>\n\s*\{view && <ViewMenuItems close=\{onClose\} onToast=\{onToast\} \/>\}\n[\s\S]*?\{items\.map/);
   assert.match(read('components/WorkspacePanel.jsx'), /label=\{t\('workspace\.panel\.menu'\)\}>\n(\s*\{\/\*.*\*\/\}\n)?\s*\{hasAi && <ViewMenuItems /);
   assert.match(read('components/AiChat.jsx'), /\{t\(`ai\.view\.\$\{m\}`\)\}<\/MenuItem>\)\}\n\s*<div className="menu-sep" role="separator" \/>/, '구분선은 구획 아래');
-  assert.match(read('styles.css'), /\.view-menu-label ~ \.menu-item\[role="menuitemradio"\] \{ padding-left: 33px; \}/);
+  // 글 자리는 메뉴 공통 규칙: 아이콘 항목이 섞인 메뉴의 아이콘 없는 항목은 아이콘 칸(16) + 사이(8)만큼 들여요(r6)
+  assert.match(read('styles.css'), /\.menu:has\(\.menu-item > \.mi-icon\) \.menu-item:not\(:has\(> \.mi-icon\)\) \{ padding-left: calc\(var\(--sp-2\) \+ 16px \+ 8px\); \}/);
 });

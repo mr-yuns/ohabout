@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createI18n } from '../core/i18n/index.mjs';
 import {
-  BOT_CHAIN_HELP, BOT_CONTINUE, BOT_HELD, BOT_HELD_BUDGET, BOT_MEMORY_ALL, BOT_MEMORY_EMPTY, BOT_MEMORY_HELP, BOT_OTHERS_HELP, BOT_OTHERS_MOVED, BOT_REMEMBERED,
-  BOT_CHAIN, BOT_CHAIN_LIVE, BOT_CHAIN_STOP, BOT_SKIPPED, FOLLOW_DEFAULT, LEGACY_SERVICE_BOT, SERVICE_BOT, WORKSPACE, ASK_BOT,
-  aliasProblem, authorLabelOf, botCallStateText, botFailureText, botHeldText, botMemoryName, botMemoryRestored, botNameOf, botOthersHere, botPlatformHere,
+  BOT_CONTINUE, BOT_HELD, BOT_HELD_BUDGET, BOT_MEMORY_ALL, BOT_MEMORY_EMPTY, BOT_MEMORY_HELP, BOT_REMEMBERED,
+  BOT_CHAIN_LIVE, BOT_CHAIN_STOP, BOT_SKIPPED, FOLLOW_DEFAULT, LEGACY_SERVICE_BOT, SERVICE_BOT, WORKSPACE, ASK_BOT,
+  aliasProblem, authorLabelOf, botCallStateText, botFailureText, botHeldText, botMemoryName, botMemoryRestored, botNameOf, botPlatformHere,
   botSkippedText, defaultBotName, mentionLabelOf, messageAlert, requestByLabel, senderName,
 } from '../core/botName.mjs';
 
@@ -26,7 +26,6 @@ test('영어: 기본 봇 이름은 push 와 같은 글, 이름이 없으면 Some
 });
 
 test('영어: 방 종류 글·상태·실패 까닭', () => {
-  assert.equal(botOthersHere(false, en), 'Let others call my bot in this channel');
   assert.equal(botPlatformHere(true, en), 'Bot platform for this direct message');
   assert.equal(botMemoryName(true, en), 'Direct message memory');
   assert.equal(botMemoryName(null, en), 'Bot memory');
@@ -46,16 +45,12 @@ test('영어 글에는 한글이 없다', () => {
   }
   for (const s of ['working', 'review', 'waiting', 'declined', 'failed', 'held', 'stopped']) noHangul(botCallStateText(s, {}, en), s);
   for (const k of Object.keys(BOT_SKIPPED)) noHangul(botSkippedText(k, en), k);
-  for (const x of [true, false, null]) { noHangul(botMemoryName(x, en), 'memory'); noHangul(botMemoryRestored(x, en), 'restored'); noHangul(botOthersHere(x, en), 'others'); noHangul(botPlatformHere(x, en), 'platform'); }
-  for (const key of ['bots.core.othersMoved', 'bots.core.followDefault', 'bots.core.chainHelp', 'bots.core.chainLive', 'bots.core.chainStop', 'bots.core.continue', 'bots.core.remembered', 'bots.core.legacyServiceBot', 'mobile.me.othersHelp', 'settings.bot.cMemoryHelp', 'misc.msg.askBot']) noHangul(en(key), key);
+  for (const x of [true, false, null]) { noHangul(botMemoryName(x, en), 'memory'); noHangul(botMemoryRestored(x, en), 'restored'); noHangul(botPlatformHere(x, en), 'platform'); }
+  for (const key of ['bots.core.followDefault', 'bots.core.chainLive', 'bots.core.chainStop', 'bots.core.continue', 'bots.core.remembered', 'bots.core.legacyServiceBot', 'settings.bot.cMemoryHelp', 'misc.msg.askBot']) noHangul(en(key), key);
 });
 
 test('한국어: 사전의 글이 옛 상수·함수의 글과 글자 하나까지 같다', () => {
-  assert.equal(ko('bots.core.othersMoved'), BOT_OTHERS_MOVED);
-  assert.equal(ko('mobile.me.othersHelp'), BOT_OTHERS_HELP);
   assert.equal(ko('bots.core.followDefault'), FOLLOW_DEFAULT);
-  assert.equal(ko('settings.bot.chain'), BOT_CHAIN);
-  assert.equal(ko('bots.core.chainHelp'), BOT_CHAIN_HELP);
   assert.equal(ko('bots.core.chainLive'), BOT_CHAIN_LIVE);
   assert.equal(ko('bots.core.chainStop'), BOT_CHAIN_STOP);
   assert.equal(ko('bots.core.continue'), BOT_CONTINUE);
@@ -78,7 +73,6 @@ test('한국어: t 를 주지 않은 호출과 한국어 t 를 준 호출이 같
   assert.equal(defaultBotName(''), '알 수 없음님의 봇');
   assert.equal(defaultBotName('박밥', ko), defaultBotName('박밥'));
   assert.equal(authorLabelOf({ authorIsAi: true }), '알 수 없음님의 봇');
-  assert.equal(botOthersHere(false), '이 채널에서 다른 사람이 내 봇 부르기');
   assert.equal(botPlatformHere(true), '이 다이렉트 메시지의 봇 플랫폼');
   assert.equal(botMemoryName(false), '채널 기억');
   assert.equal(botMemoryName(null), '봇 기억');

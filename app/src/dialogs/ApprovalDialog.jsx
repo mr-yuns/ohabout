@@ -4,7 +4,7 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import { BusyButton, Icon, Modal, Select } from '../ui.jsx';
 import { aiLabelOf, agentLabel } from '../lib/format.js';
-import { approvalQuestion, approvalRoomName, botCardText, isBotCard, isFlowCard, foreignChoices } from '../lib/aiParts.js';
+import { approvalQuestion, approvalRoomName, isFlowCard, foreignChoices } from '../lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel, foreignTitleOf } from '../../core/flowStart.mjs';
 import { roomKind, roomPlace, roomWord, thisRoom } from '../../core/roomTerms.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
@@ -13,6 +13,12 @@ import { sentenceLines } from '../lib/lines.js';
 import { approvalContext } from '../lib/flow.js';
 import { DEST_LABEL } from '../../electron/ai/permissionRules.mjs';
 import { Markdown } from '../lib/markdown.jsx';
+import { PlatformIcon } from '../components/AgentIcon.jsx';
+
+/** 승인 창의 '플랫폼' 칸: 아는 플랫폼이면 아이콘 + 이름(플랫폼은 어디서나 아이콘과 함께), 모르면 대신 보일 글만 */
+function PlatformValue({ id, label, fallback }) {
+  return label ? <span className="plat-inline"><PlatformIcon id={id} label={label} size={13} />{label}</span> : fallback;
+}
 
 /**
  * "다시 묻지 않기"(#7): 엔진(Claude Code·Codex)이 제안한 규칙을 고르면 엔진이 자기 설정에 저장합니다(ohabout 은 따로 저장하지 않음).
@@ -30,7 +36,7 @@ export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false 
   );
 }
 /**
- * 승인 카드·창 아래의 기억 선택: "다시 묻지 않기"(엔진이 준 규칙)와 "이번 세션 동안 계속 승인"을 Claude·Codex 앱처럼 함께 보입니다.
+ * 승인 카드·창 아래의 기억 선택: "항상 승인 · {규칙}"(엔진이 준 규칙)과 "항상 승인 · 이 요청"(이번 작업 동안)을 Claude·Codex 앱처럼 함께 보입니다(U-062: 같은 머리말 + 범위).
  * 계속 승인 글은 엔진마다 다릅니다(req.rememberLabel: MCP 도구는 입력이 달라도 그 도구를 이 세션 동안 허용). 규칙만 있고 계속 승인 글이 없으면 규칙만 보입니다(예전과 같음).
  */
 export function RememberChoice({ req, remember, onRemember, rule, dest, onRule, onDest, tip }) {
@@ -59,7 +65,6 @@ const FILE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 export function describeApproval(req) {
   if (isFlowCard(req)) return { title: foreignTitleOf(req.flow?.foreign, tNow), detail: req.flow?.title || req.detail || '', label: req.flow?.handoff ? handoffText(tNow).gateLabel : flowStartText(tNow).foreignTask };
   if (req.kind === 'mentionReply') return { title: tNow('chat.approval.shareReply', { where: roomWord(req.dm, '에', tNow), kind: roomKind(req.dm) }), detail: req.detail, label: tNow('chat.approval.replyToShare') }; // hangul-ok: josa arg of the core helper
-  if (isBotCard(req)) { const card = botCardText(req); return { title: card.title, detail: req.detail || '', label: card.label }; }
   const isCommand = req.kind === 'command' || req.tool === 'Bash';
   const isFile = req.kind === 'file' || FILE_TOOLS.includes(req.tool);
   // 제목은 사람이 답할 질문이에요("파일을 써도 될까요?"). 폰 승인 시트와 같은 글(lib/aiParts.js approvalQuestion).
@@ -87,46 +92,6 @@ export function ApprovalDetail({ text, diff }) {
   );
 }
 
-// 내 AI 가 읽기 말고 다른 일을 하려 할 때 이 Mac 의 주인에게만 묻습니다.
-// 같은 요청은 그 방 내 AI 말풍선의 승인 칸에도 있습니다. Esc·바깥 누르기는 거절이 아니라 창만 닫습니다(onDismiss, 승인 칸과 위쪽 알림 줄에 남음).
-// 포커스는 [거절]이 아니라 창 머리에 둡니다: 입력칸에 쓰다가 친 Enter 가 거절·승인으로 가지 않게.
-// 봇 승인 카드(남이 부른 봇의 파일 읽기·확인하지 않은 플랫폼의 실행 전 확인): 누가·어느 대화·어떤 파일(요청)·왜. 계속 허용은 없어요.
-function BotApproval({ req, more, onAnswer, onDismiss }) {
-  const { t } = useT();
-  const botPlace = roomPlace(req.dm, approvalRoomName(req), '에서', t); // hangul-ok: josa arg of the core helper
-  const card = botCardText(req);
-  const close = onDismiss || (() => onAnswer('deny'));
-  return (
-    <Modal bare title={card.title} size="md" onClose={close}>
-      <div className="modal-head" tabIndex={-1} data-autofocus>
-        <span className="head-icon warn"><Icon.Shield size={16} /></span>
-        <div className="modal-titles">
-          <h1>{card.title}</h1>
-          <p>{t('chat.approval.botFrom', { place: botPlace, name: approvalRoomName(req) || '', kind: roomKind(req.dm) })}{more > 0 ? t('chat.approval.moreWaiting', { n: more }) : ''}</p>
-        </div>
-        <button type="button" className="icon-btn modal-x" aria-label={t('common.close')} title={t('common.close')} tabIndex={-1} onClick={close}><Icon.Close size={16} /></button>
-      </div>
-      <div className="modal-body">
-        <dl className="approval-facts">
-          <div><dt>{t('chat.approval.caller')}</dt><dd>{req.bot?.caller || t('composer.member')}</dd></div>
-          <div><dt>{foreignRoomLabel(req.dm, t)}</dt><dd>{approvalRoomName(req)}</dd></div>
-          <div><dt>{t('chat.approval.platform')}</dt><dd>{aiLabelOf(req.bot?.platform || req.ai) || t('chat.msg.bot')}</dd></div>
-          {req.bot?.why && <div><dt>{t('chat.approval.why')}</dt><dd>{req.bot.why}</dd></div>}
-        </dl>
-        {req.detail && <div><div className="mini-label">{card.label}</div><ApprovalDetail text={req.detail} /></div>}
-        {/* 요청이 너무 길어 카드에 다 보이지 않으면 허용할 수 없어요(보이지 않는 부분이 실행되지 않게). 폰은 같은 요청을 Mac 전용으로 보여요. */}
-        {req.truncated && <p className="approval-reason warn">{sentenceLines(t('chat.approval.tooLong'))}</p>}
-        <p className="approval-note"><Icon.Info size={14} />{sentenceLines(card.note)}</p>
-      </div>
-      <div className="modal-foot">
-        <span className="grow" />
-        <BusyButton className="btn" onClick={() => onAnswer('deny')}>{card.deny}</BusyButton>
-        <BusyButton className="btn primary" disabled={req.truncated} onClick={() => onAnswer('once')}>{card.allow}</BusyButton>
-      </div>
-    </Modal>
-  );
-}
-
 // 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2): 모든 권한 건너뛰기로 둔 작업 공간에서 남의 글이 든 할 일을 [시작]했을 때 한 번.
 // [취소](deny)·[실행](once, 위험)·[매번 묻기로 실행](ask, 기본). 폰 승인 시트와 같은 글·차례(core/flowStart.mjs). 계속 허용은 없어요.
 function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
@@ -148,7 +113,7 @@ function FlowForeignApproval({ req, more, onAnswer, onDismiss }) {
         <dl className="approval-facts">
           <div><dt>{req.flow?.handoff ? handoffText(tNow).gateLabel : flowStartText(t).foreignTask}</dt><dd>{req.flow?.title || req.detail || ''}</dd></div>
           <div><dt>{foreignRoomLabel(req.dm, t)}</dt><dd>{approvalRoomName(req)}</dd></div>
-          <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(req.flow?.platform || req.ai) || t('chat.approval.workArea')}</dd></div>
+          <div><dt>{flowStartText(t).foreignPlatform}</dt><dd><PlatformValue id={req.flow?.platform || req.ai} label={aiLabelOf(req.flow?.platform || req.ai)} fallback={t('chat.approval.workArea')} /></dd></div>
         </dl>
         {foreignNotes(req.flow?.askMode, req.flow?.foreign, t).map((line) => <p key={line} className="approval-note"><Icon.Info size={14} />{sentenceLines(line)}</p>)}
       </div>
@@ -178,10 +143,12 @@ function SvcCodexConfigApproval({ req, more, onAnswer, onDismiss }) {
   );
 }
 
+// 내 AI 가 읽기 말고 다른 일을 하려 할 때 이 Mac 의 주인에게만 묻습니다.
+// 같은 요청은 그 방 내 AI 말풍선의 승인 칸에도 있습니다. Esc·바깥 누르기는 거절이 아니라 창만 닫습니다(onDismiss, 승인 칸과 위쪽 알림 줄에 남음).
+// 포커스는 [거절]이 아니라 창 머리에 둡니다: 입력칸에 쓰다가 친 Enter 가 거절·승인으로 가지 않게.
 export default function ApprovalDialog({ req, more, onAnswer, onDismiss }) {
   if (req.kind === 'svcCodexConfig') return <SvcCodexConfigApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   if (isFlowCard(req)) return <FlowForeignApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
-  if (isBotCard(req)) return <BotApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
   return <ToolApproval req={req} more={more} onAnswer={onAnswer} onDismiss={onDismiss} />;
 }
 function ToolApproval({ req, more, onAnswer, onDismiss }) {
@@ -208,7 +175,7 @@ function ToolApproval({ req, more, onAnswer, onDismiss }) {
       </div>
       <div className="modal-body">
         <dl className="approval-facts">
-          <div><dt>{t('chat.approval.platform')}</dt><dd>{(typeof req.roomId === 'string' ? agentLabel(req.ai) : aiLabelOf(req.ai)) || t('chat.approval.workArea')}</dd></div>
+          <div><dt>{t('chat.approval.platform')}</dt><dd><PlatformValue id={req.ai} label={typeof req.roomId === 'string' ? agentLabel(req.ai) : aiLabelOf(req.ai)} fallback={t('chat.approval.workArea')} /></dd></div>
           <div><dt>{t('chat.approval.action')}</dt><dd>{toolName(req.tool)}</dd></div>
           {req.server && <div><dt>{t('chat.approval.mcp')}</dt><dd className="mono">{req.server}</dd></div>}
           {req.cwd && <div><dt>{t('chat.approval.refFolder')}</dt><dd className="mono" title={req.cwd}>{req.cwd}</dd></div>}

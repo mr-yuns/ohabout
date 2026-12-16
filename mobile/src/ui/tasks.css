@@ -1,9 +1,7 @@
 /* 에이전트 탭과 새 대화 시트 (2026-11 시각 개편: 대화 탭과 같은 목록 문법) */
-/* 머리줄 왼쪽 Mac 상태: 초록 점 + 이름. 두 대 이상이면 눌러서 바꿔요 */
-.mac-chip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-base); font-weight: 600; }
-.mac-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mac-chip > svg { flex: none; color: var(--sub); }
-button.mac-chip:active { opacity: .55; }
+
+/* 거르기 시트: 고른 플랫폼 줄의 작업 수(D19) */
+.task-pick-n { margin-left: 8px; color: var(--sub); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .task-group { margin: 0; }
 .task-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 16px calc(var(--gut) + var(--right)) 4px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
@@ -19,7 +17,7 @@ button.mac-chip:active { opacity: .55; }
 .task-symbol .agent-icon img { display: block; border-radius: var(--r-xs); }
 .task-symbol .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-weight: 600; line-height: 1; }
 .task-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
-.task-text strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-size: var(--fs-base); font-weight: 500; line-height: var(--lh-body); overflow-wrap: anywhere; } /* 긴 제목은 두 줄까지. 새 답변이 있는 줄만 600(Mac 목록과 같음) */
+.task-text strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-size: var(--fs-base); font-weight: 500; line-height: var(--lh-body); overflow-wrap: anywhere; text-wrap: pretty; } /* 긴 제목은 두 줄까지(마지막 줄에 낱말 하나만 남지 않게, 점검 R5). 새 답변이 있는 줄만 600(Mac 목록과 같음) */
 .task-line.unread .task-text strong { font-weight: 600; }
 .task-text small { display: block; min-width: 0; color: var(--sub); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-text small svg { vertical-align: -2px; margin-right: 3px; }
@@ -42,33 +40,6 @@ button.mac-chip:active { opacity: .55; }
 .task-approval .task-text small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; color: var(--ink-2); overflow-wrap: anywhere; }
 .task-approval .ap-left { flex: none; align-self: flex-start; padding-top: 4px; color: var(--warn-ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; background: none; }
 
-.task-request textarea { min-height: 7rem; resize: none; }
-html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있으면 작은 폰에서 시트 안이 좁아요 */
-.task-options { margin-bottom: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.task-options .task-field { margin: 0; }
-.task-options .task-field:last-child:nth-child(odd) { grid-column: 1 / -1; }
-/* 에이전트 고르기(Mac 새 작업 창의 '대화형으로 쓰기' 목록): 두 칸 그리드에서 한 줄 전체, 줄마다 아이콘 칸 · 이름 · 만든 곳 · 체크 */
-.task-options .task-agents { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; min-width: 0; }
-.task-options .task-agents legend { float: left; width: 100%; padding: 8px 12px 2px; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
-.task-options .task-agents .switch-row { padding-left: 12px; padding-right: 12px; }
-.task-options .task-agents .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
-
-@media (max-width: 360px) {
-  .task-options { grid-template-columns: 1fr; }
-}
-
-.large-text .task-options { grid-template-columns: 1fr; }
-
-
-/* 거르기: 플랫폼 칩 한 줄 + 오른쪽 끝 정렬 글자 단추 */
-.task-filters { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin: 2px 0 0; padding: 0 calc(var(--gut) + var(--right)) 0 0; }
-.task-chips { flex: 1; min-width: 0; margin: 0 0 0 calc(var(--gut) + var(--left)); } /* 거르기 막대(Mac 분할 모양)는 화면 여백에서 시작해 [정렬] 앞에서 끝나요 */
-.task-chips .chat-chip .agent-icon { display: inline-flex; }
-.task-sort { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
-.task-sort:active { opacity: .55; }
-/* 칩이 넘치면 정렬 단추 앞에서 잘리지 않고 흐려지며 사라지게 */
-.task-chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); padding-right: 24px; }
-.task-chips .agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-xs); background: var(--surface); color: var(--ink-2); font-weight: 600; line-height: 1; }
 /* 홈 섹션 머리의 [목록 ›](그 탭으로): 제목 줄 오른쪽 끝 */
 .home-group h2 { align-items: center; }
 .home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; min-height: max(44px, var(--tap)); padding: 0 4px 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 500; }
@@ -86,9 +57,6 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .memo-edit { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 12px; }
 .memo-edit .memo-input { min-height: 140px; }
 
-/* 에이전트 탭: 큰 제목 아래 Mac 칩(시안 m.agents: ● MacBook Pro ▾) */
-.task-mac { display: flex; padding: 0 16px 8px; }
-
 /* 에이전트 작업 줄: 구분선 없이 면으로 이어진 줄, 제목 15px, 부제 "에이전트 · □ 폴더" 13px */
 .task-screen .task-group li + li .task-line::before { display: none; }
 .task-screen .task-line { padding-top: 12px; padding-bottom: 12px; gap: 12px; }
@@ -104,40 +72,39 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .ap-lcard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .ap-lcard-text b { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-body); }
 .ap-lcard-text small { color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); overflow-wrap: anywhere; }
-.task-mac .mac-chip { min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-md); }
 .ap-lcard-pre { margin: 0; padding: 4px 8px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink); font-size: var(--fs-md); line-height: var(--lh-body); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .ap-lcard-pre.mono { font-family: var(--mono, ui-monospace, monospace); -webkit-line-clamp: 1; }
 
 /* 에이전트 사용 한도(Mac 에서 연결한 플랫폼 모두, 한도를 모르면 "볼 수 없어요"): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
-.limit-strip { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 0 16px 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); text-align: left; }
-.limit-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.limit-line { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--fs-md); }
-.limit-line > b { flex: 0 0 7.5rem; width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } /* 이름 열 고정 폭: 플랫폼마다 %·막대 시작이 같은 자리(점검 PX-014) */
-.limit-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: var(--fs-sm); }
-.limit-item.warn { color: var(--warn-ink); }
-.limit-item.full { color: var(--danger-ink); }
+/* 사용 한도 자세히 시트(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 머리 제목 · ↻ / 플랫폼 머리(아이콘 · 이름) /
+   "5시간 한도 ···· 42%" · 가는 막대 · 흐린 다시 채워지는 때 */
+.limit-sheet-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.limit-sheet-head .sheet-title { flex: 1; min-width: 0; }
+.limit-refresh { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--sub); }
+.limit-group { margin: 0 0 12px; padding: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.limit-group-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
+.limit-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 설정 묶음 카드(.section-body, 내 Mac 시트의 사용 한도) 안에서는 플랫폼마다 카드를 또 두르지 않고 줄 사이 선 하나로: 카드 안 카드의 두 겹 테두리가 보였어요(r5) */
+.section-body > .limit-group { position: relative; margin: 0; border: 0; border-radius: 0; background: none; }
+.section-body > .limit-group + .limit-group::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--sep); pointer-events: none; }
 .limit-bar { display: block; height: 4px; border-radius: var(--r-pill); background: var(--chip); overflow: hidden; }
 .limit-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .limit-bar.warn i { background: var(--warn); }
 .limit-bar.full i { background: var(--danger); }
-.limit-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
-.limit-row-head { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-base); }
-.limit-row-head b { font-weight: 600; }
+.limit-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; }
+.limit-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--fs-md); color: var(--ink-2); }
+.limit-row-head b { flex: none; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .limit-row.warn .limit-row-head b { color: var(--warn-ink); }
 .limit-row.full .limit-row-head b { color: var(--danger-ink); }
-.limit-row small { color: var(--sub); font-size: var(--fs-md); }
-.limit-none { margin: 0; padding: 12px 16px; color: var(--sub); font-size: var(--fs-md); }
+.limit-row small { color: var(--sub); font-size: var(--fs-sm); }
+.limit-none { margin: 0; padding: 4px 16px 6px; color: var(--sub); font-size: var(--fs-md); }
 .limit-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); padding: 8px 4px; border: 0; background: none; color: var(--sub); font-size: var(--fs-md); text-align: left; }
 .limit-note.warn { color: var(--warn-ink); }
 .limit-note.full { color: var(--danger-ink); }
 .limit-note.ai-limit { padding: 8px 16px; border-bottom: 1px solid var(--line); }
 
-/* Mac 꺼짐: 마지막으로 받은 목록은 흐리게, 새 작업 단추는 옅게(점검 PX-052) */
-.task-offline-list { opacity: .5; pointer-events: none; }
-.icon-btn.dim { color: var(--muted); }
-
-/* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [모델 ⌄] · [승인 방식 ⌄] ……… 보내기.
-   칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
+/* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [승인 방식 ⌄] ……… [플랫폼 칩, aiChip.css] · 보내기.
+   승인 방식 칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
 .ai-composer .composer-tools { gap: 2px; min-width: 0; }
 .ai-composer .composer-attach-tool { flex: none; }
 .ai-meter { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 46%; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
@@ -153,13 +120,14 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .task-text small.task-need.failed { color: var(--danger-ink); }
 .ai-composer .composer-tools .composer-send.stop { background-color: var(--ink); color: var(--on-ink); } /* 멈추기: Mac 작업 입력칸처럼 진한 원 안 흰 네모 */
 
-/* 좁은 폰(320)의 입력칸 위 승인 카드: 제목 옆 ‹ 1/2 ›(누름 자리 44×2)가 자리를 먹어 제목이 세 줄로 접혔어요.
-   좁을 때만 제목이 한 줄 전체를 쓰고 넘기기는 다음 줄 오른쪽에 둬요(375 이상은 Mac 처럼 한 줄 그대로). */
-@media (max-width: 360px) {
-  .ai-dock .ap-card-head { flex-wrap: wrap; row-gap: 0; }
-  .ai-dock .ap-card-head > b { flex-basis: calc(100% - 36px); }
-  .ai-dock .ap-card-head > .ai-dock-pager { margin-left: auto; }
-}
+/* 입력칸 위 승인 카드: 제목 옆 ‹ 1/2 ›(누름 자리 44×2)가 자리를 먹어 375 에서도 "명령을 실행해도 / 될까요?"처럼 일찍 접혔어요.
+   제목이 넘기기와 한 줄에 들어가면 그대로 한 줄, 안 들어가면 제목이 아이콘 옆 한 줄 전체를 쓰고 넘기기는 다음 줄 오른쪽으로 가요. */
+.ai-dock .ap-card-head { flex-wrap: wrap; row-gap: 0; }
+.ai-dock .ap-card-head > b { flex: 1 1 max-content; max-width: calc(100% - 36px); }
+.ai-dock .ap-card-head > .ai-dock-pager { margin-left: auto; }
+/* ‹ › 누름 자리(44)는 그대로 두고 옆으로 8씩 겹쳐 자리를 덜 먹게: 375 에서 '명령을 실행해도 될까요?' 옆 한 줄에 ‹ 1/2 › 가 들어가요(점검 R5: 넘기기만 다음 줄 오른쪽에 홀로 떠 있었음) */
+.ai-dock .ap-card-head .ai-dock-step { margin-inline: -8px; }
+.ai-dock .ap-card-head .ai-dock-pager { margin-right: -4px; }
 
 /* 키가 작은 폰(320×568)에서 승인 카드 칸과 한도 기다림 카드가 함께 뜨면 입력칸이 화면 밖으로 밀렸어요.
    낮은 화면에서만 승인 칸 높이를 줄이고(카드 안에서 스크롤) 한도 카드를 촘촘하게 해 입력칸이 늘 보이게 해요(글은 자르지 않음). */
@@ -167,3 +135,19 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
   .ai-dock { max-height: 26vh; }
   .ai-limit-card { margin-block: var(--sp-1); padding: var(--sp-3); gap: var(--sp-2); }
 }
+
+/* 에이전트 탭(B7): 큰 제목 아래 Mac 한 줄(● 이름 · 연결됨 ⌄) */
+.mac-line { gap: var(--sp-2); }
+/* 새 작업 입력 화면(B7): 위에 작업 폴더 칩(칩 안 고르개가 누르는 칸), 테두리 없는 큰 칸, 아래 줄 오른쪽 플랫폼 칩, 그 아래 안내 한 줄 */
+.task-compose { width: 100%; min-height: 10rem; flex: 1 0 auto; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-body); line-height: var(--lh-body); resize: none; outline: none; }
+/* 테두리 없는 칸이라 고르면 테두리·고리(input:focus 공용)도 없이 — 글자가 고리에 붙어 보이던 것(점검 R5). 고른 자리는 깜빡이는 커서로 알아요 */
+.task-compose:focus { border: 0; box-shadow: none; }
+/* 한도 줄도 칸·안내 글과 같은 왼쪽 선(옆 안쪽 여백 없이), 오른쪽 › 는 닫기 단추 오른쪽 끝에 */
+.limit-note.task-limit { padding-inline: 0; }
+.task-picks { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-3); }
+.task-pick { position: relative; gap: var(--sp-1); max-width: 100%; }
+.task-pick > svg { flex: none; color: var(--sub); }
+.task-pick select { min-width: 0; max-width: 12rem; min-height: var(--tap); margin: -6px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
+.task-start-tools { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.task-start-tools .grow { flex: 1 1 auto; }
+.task-remember { margin: var(--sp-1) 0 var(--sp-3); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }

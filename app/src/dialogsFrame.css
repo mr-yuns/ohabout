@@ -1,21 +1,13 @@
-/* 창(대화상자)·알림 줄·띠의 겉모양. styles.css 의 옛 정의를 이기게 shell.css 뒤에 불러요. */
+/* 창(대화상자)·띠의 겉모양. styles.css 의 옛 정의를 이기게 shell.css 뒤에 불러요. */
 
 /* ---------- 창 ---------- */
 .modal { border: 1px solid var(--line-strong); border-radius: var(--r-card); box-shadow: var(--shadow-pop), inset 0 1px 0 var(--edge); }
 /* 창 머리·몸·바닥 여백은 styles.css 의 .modal-* 한 정의(MX-040). 여기는 겉면만: 바닥 줄은 옅은 바탕 띠 */
 .modal-foot { border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 60%, transparent); }
+/* 확인 창(.modal.confirm)은 잘라내기를 꺼 둬서(overflow: visible) 바닥 띠의 네모 모서리가 둥근 창 밖으로 비쳤어요: 띠도 창 모서리를 따라요 */
+.modal.confirm .modal-foot { border-radius: 0 0 var(--r-card) var(--r-card); }
 
-/* ---------- 알림 줄(토스트): 아래 가운데에서 올라와요 ---------- */
-.toast { top: auto; bottom: 18px; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 12px; border-radius: var(--r-ctl); font-size: var(--fs-ui); animation: toast-rise .3s var(--ease-out) both; }
-.toast:not(.error) { box-shadow: var(--shadow-pop); }
-/* 대화 입력창이 있는 화면에서는 알림 줄이 입력창을 가리지 않게 입력창 위에 떠요(설정 화면은 입력창이 없는 것으로 봐요). */
-body:has(.composer-wrap):not(:has(.page.settings)) .toast { bottom: 124px; }
-.toast-body { line-height: var(--lh-ui); padding: 8px 0; }
-.ghost-toast { animation: toast-sink .19s var(--ease-in) forwards !important; }
-@keyframes toast-rise { from { opacity: 0; transform: translate(-50%, 10px) scale(.96); } }
-@keyframes toast-sink { to { opacity: 0; transform: translate(-50%, 6px) scale(.97); } }
-
-/* ---------- 위쪽 알림 줄·연결 띠: 본문 폭을 채우는 한 모양, 상태는 색으로 ---------- */
+/* ---------- 위쪽 알림 줄: 본문 폭을 채우는 한 모양, 상태는 색으로 ---------- */
 .approval-strip { align-self: stretch; max-width: none; margin: 58px 12px 6px; height: auto; min-height: 38px; padding: 4px 6px 4px 12px; gap: 10px; border-radius: var(--r-ctl); background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); }
 .approval-strip svg { color: var(--accent-ink); }
 .approval-strip .btn:not(.primary) { color: var(--ink); }
@@ -24,8 +16,6 @@ body:has(.composer-wrap):not(:has(.page.settings)) .toast { bottom: 124px; }
 .approval-strip.manage-strip, .approval-strip.update-strip, .approval-strip.quit-wait-strip { background: var(--surface); border-color: var(--line); color: var(--ink); }
 .approval-strip.manage-strip svg { color: var(--sub); }
 .approval-strip.store-strip { border-radius: var(--r-ctl); }
-.conn-strip { top: 58px; left: 12px; right: 12px; justify-content: flex-start; gap: 12px; min-height: 38px; padding: 4px 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-ui); }
-.conn-strip.long { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn-ink) 22%, transparent); color: var(--warn-ink); }
 
 /* ---------- 스크롤 막대: 얇고 거의 안 보이게(찾기 창 목록과 같은 모양을 앱 전체에) ---------- */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -39,7 +29,7 @@ body:has(.composer-wrap):not(:has(.page.settings)) .toast { bottom: 124px; }
 .alert-empty, .solo-agent-empty, .preview-empty, .palette-empty.none { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 32px 20px; color: var(--sub); font-size: var(--fs-ui); line-height: var(--lh-body); }
 :is(.alert-empty, .solo-agent-empty, .preview-empty) > b { color: var(--ink); font-size: var(--fs-body); font-weight: 600; }
 :is(.alert-empty, .solo-agent-empty) > :is(small, span) { font-size: var(--fs-ui); color: var(--sub); }
-.side-empty, .section-empty, .menu-empty, .user-empty, .set-nav-empty, .memo-empty, .hsvc-empty { font-size: var(--fs-meta); color: var(--muted); }
+.side-empty, .section-empty, .menu-empty, .user-empty, .set-nav-empty, .memo-empty { font-size: var(--fs-meta); color: var(--muted); }
 .sidebar .side-empty { color: var(--sub); } /* 막대 바탕(오로라) 위라 한 단계 진하게(4.5:1) */
 
 /* 창 바닥의 '왜 누를 수 없는지' 한 줄(MX-006): 단추 왼쪽에 늘 보여요(title 만으로 두지 않음) */

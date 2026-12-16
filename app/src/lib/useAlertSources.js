@@ -20,7 +20,8 @@ export function useThreads({ active = true, key = null, canSee = () => true, onT
   const toastRef = useRef(onToast);
   toastRef.current = onToast;
 
-  const load = useCallback(async () => {
+  // pull: 당겨서 새로고침(U-013)이 부를 때. 실패하면 보이던 목록은 그대로 두고 throw 해요(실패는 앱 맨 위 안내 띠).
+  const load = useCallback(async ({ pull = false } = {}) => {
     const mine = ++seq.current;
     try {
       const hidden = await (window.room.threadHidden?.() || []);
@@ -30,6 +31,7 @@ export function useThreads({ active = true, key = null, canSee = () => true, onT
       setError('');
     } catch (e) {
       if (mine !== seq.current) return;
+      if (pull) throw e;
       setItems((cur) => cur || []);
       setError(failure(e, 'alerts.sources.loadFailed'));
     }
@@ -55,22 +57,26 @@ export function useThreads({ active = true, key = null, canSee = () => true, onT
       toastRef.current?.(e.message || t('alerts.sources.hideFailed'), null, 'error');
     }
   }
-  return { items, error, retry: () => { setItems(null); load(); }, hide };
+  return { items, error, retry: () => { setItems(null); load(); }, refresh: () => load({ pull: true }), hide };
 }
 
 // 새 답변이 있는 에이전트 작업(이 Mac 의 기록). 작업을 보면(탭으로 열어 화면에 보이면) 읽음이 되어 빠져요. 목록이 바뀌면(soloList 알림) 0.5초에 한 번까지 다시 읽어요.
 // key: 지금 계정(user id). 바뀌면 이전 계정의 줄을 비우고 다시 읽어요.
+// 당겨서 새로고침(U-013)은 reloadAgentUnread() 로 마운트된 목록을 다시 읽어요(실패하면 throw, 보이던 줄은 그대로).
+const agentLoaders = new Set();
+export const reloadAgentUnread = () => Promise.all([...agentLoaders].map((load) => load(true)));
 export function useAgentUnread({ active = true, key = null } = {}) {
   const [rows, setRows] = useState([]);
   useEffect(() => {
     setRows([]);
     if (!active) return undefined;
     let alive = true;
-    const load = () => window.room.soloUnreadReplies?.().then((list) => { if (alive) setRows(Array.isArray(list) ? list : []); }).catch(() => {});
+    const load = (pull = false) => (window.room.soloUnreadReplies?.() || Promise.resolve([])).then((list) => { if (alive) setRows(Array.isArray(list) ? list : []); }, (e) => { if (pull) throw e; });
     load();
+    agentLoaders.add(load);
     const again = throttle(load, 500);
     const off = window.room.onSoloList?.(() => again.run());
-    return () => { alive = false; again.cancel(); off?.(); };
+    return () => { alive = false; agentLoaders.delete(load); again.cancel(); off?.(); };
   }, [active, key]);
   return rows;
 }

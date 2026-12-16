@@ -18,7 +18,7 @@ import { matchesGlob } from 'node:path';
 import { insideFolder, touchesSensitive, judgeTool, claudeUserMode, claudeOptions, guardedWrite, chatPreToolUse, chatPostToolUse, splitHeredocs, gitChanges, GUARD_HOOK, GUARD_WAIT_MS, guardReason, INVESTIGATE_TOOLS, BLOCKED_TOOLS } from '../electron/ai/claude.mjs';
 import { permissionsWith, isolationConfig, codexThreadOptions, threadScopeProblem, ownAccess, chatAccess } from '../electron/ai/codex.mjs';
 import { verifyRelease, checkZip, signatureOk, swapArgs, SWAP_SCRIPT, SWAP_WAIT, newerVersion, macosVersionAtLeast, UpdateError, findBundle, checkBundle, readCapped, RELEASE_NAME, BUNDLE_ID } from '../electron/update.mjs';
-import { prepareDataDir, oldDataWaiting, requestAdoptOld, DataDirError, MOVED_MARK, MOVED_FROM_MARK, ADOPT_FLAG, DATA_DIR_NAME, OLD_DATA_DIR_NAME } from '../electron/dataDir.mjs';
+import { prepareDataDir, DataDirError, DATA_DIR_NAME } from '../electron/dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from '../electron/releaseKey.mjs';
 import { ensureKey, loadPrivateKey, publicKeyOf } from '../scripts/release-key.mjs';
 import { roomNo, idNo, fileNo, countNo, uuid, checkApi, sameOrigin, cleanPrefs, loweredSecurity, turnsOnQuestionContext, questionContextNotice, folderRisk, ownFrame, bindWindowNavigation, executableKind, stripBidi } from '../electron/ipcGuard.mjs';
@@ -795,159 +795,48 @@ test('업데이트: 받은 묶음 안의 앱을 이름으로 고정하지 않고
   assert.equal(code(() => checkBundle({ bundleId: 'com.ohabout', version: '0.3.9' }, rel)), 'bad_bundle');
 });
 
-test('데이터 폴더는 ohabout 하나: 예전 이름의 폴더에 자료가 있어도 읽지 않고 건드리지 않는다', (t) => {
+test('데이터 폴더는 ohabout 하나: 예전 이름의 폴더(협업방 포함)에 자료가 있어도 읽지도 옮기지도 않는다', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'ohabout-profile-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const previous = join(root, 'previous');
-  mkdirSync(join(previous, 'agent-chats'), { recursive: true });
-  writeFileSync(join(previous, 'config.json'), '{"token":"previous-token"}');
-  writeFileSync(join(previous, 'agent-chats', 'sample'), 'work');
+  const fill = (dir) => {
+    mkdirSync(join(dir, 'agent-chats'), { recursive: true });
+    writeFileSync(join(dir, 'config.json'), '{"token":"previous-token"}');
+    writeFileSync(join(dir, 'agent-chats', 'sample'), 'work');
+  };
+  const olds = [join(root, 'previous'), join(root, '협업방')]; // hangul-ok: on-disk folder name of the old app
+  olds.forEach(fill);
   const current = join(root, 'ohabout');
   assert.equal(DATA_DIR_NAME, 'ohabout');
+  // 아무것도 없으면 새 폴더 자리만 알려 줌(만들지 않음, 옛 폴더는 그대로)
   assert.deepEqual(prepareDataDir(root), { path: current, state: 'fresh' });
+  assert.equal(existsSync(current), false);
   mkdirSync(current);
   assert.deepEqual(prepareDataDir(root), { path: current, state: 'existing' });
-  assert.equal(readFileSync(join(previous, 'config.json'), 'utf8'), '{"token":"previous-token"}');
-  assert.equal(oldDataWaiting(root), false);
+  for (const old of olds) {
+    assert.equal(readFileSync(join(old, 'config.json'), 'utf8'), '{"token":"previous-token"}');
+    assert.equal(readFileSync(join(old, 'agent-chats', 'sample'), 'utf8'), 'work');
+  }
+  assert.deepEqual(readdirSync(root).sort(), ['ohabout', 'previous', '협업방'].sort()); // hangul-ok: on-disk folder name of the old app
+  assert.equal(existsSync(join(current, 'config.json')), false, '옛 자료를 가져오지 않음');
 });
 
-// ---------- 가장 오래된 데이터 폴더 옮기기(협업방 → 현재 프로필)
-test('데이터 폴더: 옛 폴더만 있으면 새 이름으로 옮기고, 로그인·방별 연결·내 AI 기록·붙인 파일이 그대로 따라옴', () => {
-  const appData = mkdtempSync(join(tmpdir(), 'room-data-'));
-  const fill = (dir) => {
-    mkdirSync(join(dir, 'private', 'abc', '1'), { recursive: true, mode: 0o700 });
-    mkdirSync(join(dir, 'ai-files', 'abc', '1', 'room-3', 'b1'), { recursive: true });
-    mkdirSync(join(dir, 'Local Storage', 'leveldb'), { recursive: true });
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ serverUrl: 'http://rooms.test', token: 't'.repeat(64), rooms: { 'abc:1': { 3: { folder: '/Users/me/work/repo', claudeSessionId: 's1' } } } }), { mode: 0o600 });
-    writeFileSync(join(dir, 'private', 'abc', '1', 'room-3.json'), '[{"type":"me","text":"hi"}]', { mode: 0o600 });
-    writeFileSync(join(dir, 'ai-files', 'abc', '1', 'room-3', 'b1', '01-a.png'), Buffer.alloc(2048, 7));
-    writeFileSync(join(dir, 'Local Storage', 'leveldb', '000003.log'), 'draft');
-  };
-  const snapshot = (dir) => ['config.json', 'private/abc/1/room-3.json', 'ai-files/abc/1/room-3/b1/01-a.png', 'Local Storage/leveldb/000003.log'].map((f) => createHash('sha256').update(readFileSync(join(dir, f))).digest('hex')).join(',');
-  try {
-    const old = join(appData, OLD_DATA_DIR_NAME);
-    const next = join(appData, DATA_DIR_NAME);
-    // 아무것도 없으면 새 폴더 자리만 알려 줌(만들지는 않음)
-    assert.deepEqual(prepareDataDir(appData), { path: next, state: 'fresh' });
-    assert.equal(existsSync(next), false);
-    // 옛 폴더만 있음 → 이름을 바꿔 옮김
-    mkdirSync(old);
-    fill(old);
-    const before = snapshot(old);
-    assert.deepEqual(prepareDataDir(appData), { path: next, state: 'renamed' });
-    assert.equal(existsSync(old), false);
-    assert.equal(snapshot(next), before);
-    assert.equal(statSync(join(next, 'config.json')).mode & 0o777, 0o600);
-    // 설정에 든 경로는 작업 폴더(데이터 폴더 밖)뿐이라 옮긴 뒤에도 그대로 맞음
-    assert.ok(!readFileSync(join(next, 'config.json'), 'utf8').includes(appData));
-    // 다시 켜면 새 폴더를 그대로 씀
-    assert.deepEqual(prepareDataDir(appData), { path: next, state: 'existing' });
-    assert.ok(existsSync(join(next, MOVED_FROM_MARK))); // 옮겨 왔다는 표시
-    // 옮긴 뒤 옛 앱을 다시 열어 써서 옛 폴더가 다시 생긴 경우: 새 폴더를 쓰고, 옛 폴더는 건드리지 않음(옛 앱의 로그인을 끊지 않음)
-    mkdirSync(old);
-    writeFileSync(join(old, 'config.json'), '{"serverUrl":"http://old.test","token":"abc"}');
-    assert.deepEqual(prepareDataDir(appData), { path: next, state: 'existing' });
-    assert.deepEqual(prepareDataDir(appData, { oldAppRunning: () => true }), { path: next, state: 'existing' });
-    assert.equal(readFileSync(join(old, 'config.json'), 'utf8'), '{"serverUrl":"http://old.test","token":"abc"}');
-    assert.equal(snapshot(next), before);
-  } finally {
-    rmSync(appData, { recursive: true, force: true });
-  }
+test('데이터 폴더: 그 자리에 폴더가 아닌 것이 있으면 덮어쓰지 않고 오류', (t) => {
+  const appData = mkdtempSync(join(tmpdir(), 'room-data4-'));
+  t.after(() => rmSync(appData, { recursive: true, force: true }));
+  writeFileSync(join(appData, DATA_DIR_NAME), 'a file');
+  assert.throws(() => prepareDataDir(appData), DataDirError);
+  assert.equal(readFileSync(join(appData, DATA_DIR_NAME), 'utf8'), 'a file');
 });
 
-test('데이터 폴더: 이름을 바꾸지 못하면 복사해 견준 뒤 옮기고 옛 폴더는 지우지 않음, 그것도 안 되면 빈 폴더로 시작하지 않음', () => {
-  const appData = mkdtempSync(join(tmpdir(), 'room-data2-'));
-  const old = join(appData, OLD_DATA_DIR_NAME);
-  const next = join(appData, DATA_DIR_NAME);
-  const failRename = () => { throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' }); };
-  try {
-    mkdirSync(join(old, 'private', 'k', '1'), { recursive: true });
-    writeFileSync(join(old, 'config.json'), '{"token":"abc"}', { mode: 0o600 });
-    writeFileSync(join(old, 'private', 'k', '1', 'room-1.json'), '[1,2,3]');
-    mkdirSync(join(appData, `${DATA_DIR_NAME}.moving-1`)); // 지난번에 복사하다 멈춘 흔적
-    const r = prepareDataDir(appData, { rename: failRename });
-    assert.deepEqual(r, { path: next, state: 'copied' });
-    assert.equal(readFileSync(join(next, 'config.json'), 'utf8'), '{"token":"abc"}');
-    assert.equal(readFileSync(join(next, 'private', 'k', '1', 'room-1.json'), 'utf8'), '[1,2,3]');
-    assert.equal(statSync(next).mode & 0o777, 0o700);
-    assert.equal(statSync(join(next, 'config.json')).mode & 0o777, 0o600);
-    // 옛 폴더는 그대로 두고 "옮겼음" 표시만 남김
-    assert.equal(readFileSync(join(old, 'config.json'), 'utf8'), '{"token":"abc"}');
-    assert.match(readFileSync(join(old, MOVED_MARK), 'utf8'), /옮겼어요/);
-    assert.deepEqual(readdirSync(appData).filter((n) => n.includes('.moving-')), []);
-    // 다음에 켜면 새 폴더를 씀(옛 폴더가 남아 있어도 다시 옮기지 않음)
-    assert.deepEqual(prepareDataDir(appData, { rename: failRename }), { path: next, state: 'existing' });
-  } finally {
-    rmSync(appData, { recursive: true, force: true });
-  }
-  // 복사도 못 하는 경우(읽을 수 없는 파일): 오류를 내고, 새 폴더를 만들지 않으며, 옛 폴더는 그대로
-  const appData2 = mkdtempSync(join(tmpdir(), 'room-data3-'));
-  const old2 = join(appData2, OLD_DATA_DIR_NAME);
-  try {
-    mkdirSync(old2);
-    writeFileSync(join(old2, 'config.json'), '{"token":"abc"}');
-    writeFileSync(join(old2, 'locked.bin'), 'x');
-    chmodSync(join(old2, 'locked.bin'), 0o000);
-    assert.throws(() => prepareDataDir(appData2, { rename: failRename }), DataDirError);
-    assert.equal(existsSync(join(appData2, DATA_DIR_NAME)), false);
-    assert.deepEqual(readdirSync(appData2), [OLD_DATA_DIR_NAME]);
-    assert.equal(readFileSync(join(old2, 'config.json'), 'utf8'), '{"token":"abc"}');
-    assert.equal(existsSync(join(old2, MOVED_MARK)), false);
-  } finally {
-    chmodSync(join(old2, 'locked.bin'), 0o600);
-    rmSync(appData2, { recursive: true, force: true });
-  }
-  // 옛 앱이 켜져 있으면 옮기지 않고 끄라고 알림(빈 새 폴더도 만들지 않음)
-  const appData5 = mkdtempSync(join(tmpdir(), 'room-data5-'));
-  try {
-    mkdirSync(join(appData5, OLD_DATA_DIR_NAME));
-    writeFileSync(join(appData5, OLD_DATA_DIR_NAME, 'config.json'), '{"token":"abc"}');
-    assert.throws(() => prepareDataDir(appData5, { oldAppRunning: () => true }), (e) => e instanceof DataDirError && /이전 앱을 끈 뒤/.test(e.message));
-    assert.deepEqual(readdirSync(appData5), [OLD_DATA_DIR_NAME]);
-    assert.equal(prepareDataDir(appData5, { oldAppRunning: () => false }).state, 'renamed');
-  } finally {
-    rmSync(appData5, { recursive: true, force: true });
-  }
-  // 두 폴더가 다 있는데 새 폴더에는 로그인 정보가 없고 옛 폴더에만 있는 경우: 로그인 화면이 알려 주고, 고르면 다음에 켤 때 가져옴
-  const appData6 = mkdtempSync(join(tmpdir(), 'room-data6-'));
-  try {
-    const [old6, next6] = [join(appData6, OLD_DATA_DIR_NAME), join(appData6, DATA_DIR_NAME)];
-    mkdirSync(old6);
-    mkdirSync(next6);
-    writeFileSync(join(old6, 'config.json'), '{"serverUrl":"http://rooms.test","token":"abc"}');
-    writeFileSync(join(next6, 'config.json'), '{"serverUrl":"http://localhost:4610"}');
-    assert.equal(oldDataWaiting(appData6), true);
-    assert.deepEqual(prepareDataDir(appData6), { path: next6, state: 'existing' }); // 고르기 전에는 설계대로 새 폴더(옛 폴더는 그대로)
-    assert.ok(existsSync(join(old6, 'config.json')));
-    requestAdoptOld(appData6);
-    assert.ok(existsSync(join(next6, ADOPT_FLAG)));
-    // 옛 앱이 켜져 있으면 가져오지 않음
-    assert.equal(prepareDataDir(appData6, { oldAppRunning: () => true }).state, 'existing');
-    assert.equal(JSON.parse(readFileSync(join(next6, 'config.json'), 'utf8')).token, undefined);
-    requestAdoptOld(appData6);
-    assert.deepEqual(prepareDataDir(appData6), { path: next6, state: 'adopted' });
-    assert.equal(JSON.parse(readFileSync(join(next6, 'config.json'), 'utf8')).token, 'abc');
-    assert.equal(existsSync(old6), false);
-    // 쓰던 새 폴더는 지우지 않고 옆에 치워 둠
-    const aside = readdirSync(appData6).filter((n) => n.startsWith(`${DATA_DIR_NAME}.replaced-`));
-    assert.equal(aside.length, 1);
-    assert.equal(JSON.parse(readFileSync(join(appData6, aside[0], 'config.json'), 'utf8')).serverUrl, 'http://localhost:4610');
-    assert.equal(oldDataWaiting(appData6), false);
-    // 새 폴더에 이미 로그인 정보가 있으면 알리지 않음
-    mkdirSync(old6);
-    writeFileSync(join(old6, 'config.json'), '{"token":"zzz"}');
-    assert.equal(oldDataWaiting(appData6), false);
-  } finally {
-    rmSync(appData6, { recursive: true, force: true });
-  }
-  // 새 폴더 자리에 파일이 있으면 덮어쓰지 않고 오류
-  const appData3 = mkdtempSync(join(tmpdir(), 'room-data4-'));
-  try {
-    writeFileSync(join(appData3, DATA_DIR_NAME), 'a file');
-    assert.throws(() => prepareDataDir(appData3), DataDirError);
-  } finally {
-    rmSync(appData3, { recursive: true, force: true });
-  }
+test('예전 자료 가져오기는 없어요: 로그인 화면 띠·config 의 oldData·local:adoptOld·preload 가 모두 없음', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /oldData|adoptOld|AdoptOld|oldAppRunning|Collab Room\.app/);
+  assert.match(main, /prepareDataDir\(app\.getPath\('appData'\)\)\.path/);
+  assert.doesNotMatch(readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8'), /adoptOld/);
+  assert.doesNotMatch(readFileSync(new URL('../src/components/Auth.jsx', import.meta.url), 'utf8'), /oldData|adoptOld|au-under/);
+  assert.doesNotMatch(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /oldData/);
+  const dir = readFileSync(new URL('../electron/dataDir.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(dir, /rename|cpSync|rmSync|writeFileSync/, '사용자 디스크의 폴더를 옮기거나 지우지 않음');
 });
 
 test('배포 키: 예전 자리에만 키가 있으면 새로 만들지 않고 옮기라고 알려 줌', () => {

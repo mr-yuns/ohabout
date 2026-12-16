@@ -70,9 +70,8 @@ contextBridge.exposeInMainWorld('roomBridge', {
   agentOn: (roomId, ai) => call('room:agentOn', roomId, ai),
   setRoomAutoAnswer: (roomId, value) => call('room:setAutoAnswer', roomId, value),
   applyDefaultFolder: (roomId) => call('room:applyDefaultFolder', roomId),
+  wipeLocalAsk: () => call('local:wipeAsk'),
   wipeLocal: () => call('local:wipe'),
-  adoptOldData: () => call('local:adoptOld'),
-  // 이전 서버(옛 주소 기준)의 이 Mac 자료: 목록과 가져오기(가져오면 앱을 다시 엶)
   pickFolder: () => call('dialog:pickFolder'),
   defaultWorkFolder: () => call('prefs:defaultWorkFolder'),
   setupRead: () => call('setup:read'),
@@ -206,7 +205,6 @@ contextBridge.exposeInMainWorld('roomBridge', {
   aiLimits: (ai, force) => call('ai:limits', ai, force),
   aiLimitsAll: (force) => call('ai:limitsAll', force === true),
   aiSetOptions: (ai, options, scope) => call('ai:setOptions', ai, options, scope),
-  aiModels: (ai, force) => call('ai:models', ai, force),
   aiAcpPrepare: (ai, scope) => call('ai:acpPrepare', ai, scope),
   aiAcpProbe: (ai) => call('ai:acpProbe', ai),
   onAiAcpCatalog: (fn) => on('ai:acpCatalog', fn),

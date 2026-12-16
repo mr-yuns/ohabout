@@ -92,7 +92,7 @@ test('coverage fails twice: falls back to the original for my review, nothing po
 });
 
 test('bot off: no rewrite, my review, posted as me', async (t) => {
-  const { server, app, runs } = setup(t, { bot: 'none', prefs: { defaultWorkspaceAi: 'codex' }, approve: false, work: BLOCKED() });
+  const { server, app, runs } = setup(t, { bot: 'none', prefs: { defaultAi: 'codex' }, approve: false, work: BLOCKED() });
   app.orch.flowForeignKind = () => ''; // no other people's text in this turn: only the missing rewrite holds the question
   const task = doing(server);
   await app.orch.flow.runWork(1, task.id, { from: 'doing' });
@@ -110,7 +110,7 @@ test('bot off: no rewrite, my review, posted as me', async (t) => {
 
 test('bot off: a question research answer waits for my review and is posted as me', async (t) => {
   const answer = '[제목] 환불 안내\n[공유]\n환불 안내는 주문 상세 화면에 보여요.\n[조사한 곳]\n- 지침\n[메모] -';
-  const { server, app, runs } = setup(t, { bot: 'none', prefs: { defaultWorkspaceAi: 'codex' }, answer });
+  const { server, app, runs } = setup(t, { bot: 'none', prefs: { defaultAi: 'codex' }, answer });
   await app.orch.sync();
   const q = server.post(PARK.id, { kind: 'question', targetUserId: ME.id, body: '환불 안내는 어디에 보여요?' }).messages[0];
   await until(() => app.orch.logs.readLog(1).some((e) => e.type === 'answer' && e.status === 'pending'), 'the answer waits for my review');
@@ -140,7 +140,7 @@ test('no deliver block: no rewrite, my review', async (t) => {
 });
 
 test('rewrite run is the bot kind: empty folder, tools refused', async (t) => {
-  const { server, app, runs, disk } = setup(t, { bot: 'claude', prefs: { defaultWorkspaceAi: 'codex' }, room: { botOptions: { claude: { model: 'bot-model' } }, aiOptions: { codex: { model: 'agent-model' } } } });
+  const { server, app, runs, disk } = setup(t, { bot: 'claude', prefs: { defaultAi: 'codex' }, room: { botOptions: { claude: { model: 'bot-model' } }, aiOptions: { codex: { model: 'agent-model' } } } });
   const task = doing(server);
   await app.orch.flow.runWork(1, task.id, { from: 'doing' });
   await settle(app);
@@ -167,7 +167,7 @@ test('share without a delivery list: bot on → the bot note as before; bot off 
   const [note, ask] = on.server.messages;
   assert.deepEqual([note.kind, note.authorIsAi, note.meta?.shared, note.body], ['ai_note', true, true, SHARE], 'the bot note, as before this change');
   assert.deepEqual([ask.kind, ask.authorIsAi, ask.targetUserId], ['question', true, PARK.id]);
-  const off = setup(t, { bot: 'none', prefs: { defaultWorkspaceAi: 'codex' } });
+  const off = setup(t, { bot: 'none', prefs: { defaultAi: 'codex' } });
   await off.app.orch.share(1, SHARE);
   await off.app.orch.share(1, SHARE, { questionTo: PARK.id });
   const [mine, asked] = off.server.messages;

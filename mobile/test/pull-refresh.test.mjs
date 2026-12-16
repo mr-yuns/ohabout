@@ -17,11 +17,12 @@ test('설정 › 내 신고·차단한 사용자: 단추 없이 당겨서 새로
     const { ReportsPage, BlocksPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
     const room = { api: async () => ({ items: [], next: null }) };
     const reports = renderToStaticMarkup(React.createElement(ReportsPage, { room, onBack: noop }));
-    assert.match(reports, /<div class="scroll grouped"><section class="reports-wrap" aria-label="내 신고 목록" aria-busy="true"><div class="pull-refresh" data-state="idle" aria-hidden="true">/);
-    assert.match(reports, /<span class="pull-refresh-icon"><svg/, '글자 없이 새로고침 아이콘');
+    // 폰 공통 당김 칸(usePull)이 화면 맨 위에, 목록은 그 아래(Mac 의 PullRefresh 는 쓰지 않음)
+    assert.match(reports, /<div class="scroll grouped"><div class="pull" style="height:0" aria-hidden="true"><\/div><section class="reports-wrap" aria-label="내 신고 목록" aria-busy="true">/);
+    assert.doesNotMatch(reports, /pull-refresh/);
     assert.doesNotMatch(reports, />목록 새로 고침</);
     const blocks = renderToStaticMarkup(React.createElement(BlocksPage, { room, onBack: noop }));
-    assert.match(blocks, /<section class="reports-wrap" aria-label="차단한 사용자"><div class="pull-refresh"/);
+    assert.match(blocks, /<div class="scroll grouped"><div class="pull" style="height:0" aria-hidden="true"><\/div><section class="reports-wrap" aria-label="차단한 사용자">/);
   } finally {
     await server.close();
   }

@@ -190,7 +190,7 @@ test('빠진 키: 그 언어 → meta.fallback(이어서) → en → ko', () => 
   assert.equal(br.t('common.ok'), 'Beleza');
   assert.equal(br.t('common.cancel'), 'Cancelar', 'pt-BR → pt');
   assert.equal(br.t('common.save'), 'Save', '→ en');
-  assert.equal(br.t('time.deletedBy', { name: 'Ana' }), 'Ana deleted this message.');
+  assert.equal(br.t('time.monthDay', { m: 3, d: 4 }), '3/4');
   const warns = [];
   const orig = console.warn; console.warn = (m) => warns.push(m);
   try {
@@ -239,32 +239,32 @@ test('packReport: 일부만 번역한 팩은 오류 없이 빠진 키만 세요'
 test('packReport: en 에 없는 키·자리표시자 불일치·한글·고장 난 함수를 잡아요', () => {
   const dict = {
     common: { cancel: '취소', nope: 'x' },
-    time: { deletedBy: '{who} apagou.' },
-    account: { saved: { unread: () => undefined } },
+    time: { year: '{who}' },
+    chat: { room: { unreadN: () => undefined } },
   };
   const r = packReport({ code: 'pt', dict, en, i18n: createI18n('pt', { ...memDicts, pt: dict }, memMetas) });
   const all = r.errors.join('\n');
   assert.match(all, /common\.nope: en has no such key/);
-  assert.match(all, /placeholder mismatch time\.deletedBy/);
+  assert.match(all, /placeholder mismatch time\.year/);
   assert.match(all, /common\.cancel: Hangul/);
-  assert.match(all, /account\.saved\.unread: returns undefined/);
+  assert.match(all, /chat\.room\.unreadN: returns undefined/);
 });
 
 test('packReport: en 이 함수인 키를 문자열로 옮기면 자리표시자는 en 함수가 읽는 값이어야 해요', () => {
   const check = (unread) => {
-    const dict = { account: { saved: { unread } } };
+    const dict = { chat: { room: { unreadN: unread } } };
     return packReport({ code: 'ja', dict, en, i18n: createI18n('ja', { ...memDicts, ja: dict }, { ...memMetas, ja: { fallback: 'en' } }) });
   };
   const typo = check('未読 {nn} 件');
-  assert.match(typo.errors.join('\n'), /placeholder mismatch account\.saved\.unread: \{nn\} is not a value the en function reads \(it reads \{n\}\)/);
+  assert.match(typo.errors.join('\n'), /placeholder mismatch chat\.room\.unreadN: \{nn\} is not a value the en function reads \(it reads \{n\}\)/);
   const good = check('未読 {n} 件');
   assert.deepEqual(good.errors, []);
   assert.deepEqual(good.warnings, []);
   const dropped = check('未読あり');
   assert.deepEqual(dropped.errors, []);
-  assert.deepEqual(dropped.warnings, ['account.saved.unread: leaves out {n}, which the en text always shows']);
+  assert.deepEqual(dropped.warnings, ['chat.room.unreadN: leaves out {n}, which the en text always shows']);
   // 화면에서도: 문자열 값은 en 함수가 받는 값으로 채워져요
-  assert.equal(createI18n('ja', { ...memDicts, ja: { account: { saved: { unread: '未読 {n} 件' } } } }, { ...memMetas, ja: { fallback: 'en' } }).t('account.saved.unread', { n: 3 }), '未読 3 件');
+  assert.equal(createI18n('ja', { ...memDicts, ja: { chat: { room: { unreadN: '未読 {n} 件' } } } }, { ...memMetas, ja: { fallback: 'en' } }).t('chat.room.unreadN', { n: 3 }), '未読 3 件');
 });
 
 test('paramsRead: 삼항의 양쪽에서 읽는 값을 모두 모아요', () => {
@@ -296,9 +296,9 @@ test('시험용 등록표: 언어 목록·설정값에 셋째·넷째 팩이 보
 
 test('Mac 설정 › 언어: 자동 + 모든 팩을 그 언어 이름으로, beta 팩에는 작은 표시', () => {
   const ko = pickerTiles(draw('ko', m.Settings, sProps));
-  assert.deepEqual(ko, [['auto', '시스템'], ['en', 'English'], ['ar', 'العربية|베타'], ['ko', '한국어'], ['pt', 'Português|베타']]);
+  assert.deepEqual(ko, [['auto', '시스템 설정 따르기'], ['en', 'English'], ['ar', 'العربية|베타'], ['ko', '한국어'], ['pt', 'Português|베타']]);
   const en = pickerTiles(draw('en', m.Settings, sProps));
-  assert.deepEqual(en, [['auto', 'System'], ['en', 'English'], ['ar', 'العربية|Beta'], ['ko', '한국어'], ['pt', 'Português|Beta']]);
+  assert.deepEqual(en, [['auto', 'Match system'], ['en', 'English'], ['ar', 'العربية|Beta'], ['ko', '한국어'], ['pt', 'Português|Beta']]);
   const html = draw('en', m.Settings, sProps);
   assert.match(html, /aria-checked="true"[^>]*data-lang="pt"/, '고른 값(pt)이 표시됨');
   assert.match(html, /<span lang="ar" dir="rtl">العربية<\/span>/);
@@ -309,16 +309,16 @@ test('셋째 팩으로 바꾸면 번역한 글은 그 언어로, 빠진 글은 �
   const text = html.replace(/<[^>]*>/g, ' ');
   assert.match(text, /Idioma/, '번역한 키');
   assert.match(text, /Sistema/);
-  assert.match(text, /System follows your Mac&#x27;s language and region\./, '빠진 키는 en');
+  assert.match(text, /Match system uses your Mac&#x27;s language and region\./, '빠진 키는 en');
   // 한국어로 떨어지지 않음. '한국어'는 언어 이름(그 언어 글자), 'Mina님의 봇'은 core/botName.mjs 가 아직 한국어로 줌(Phase 4.4, i18nSettingsUi 와 같은 예외)
   assert.doesNotMatch(['한국어', 'Mina님의 봇'].reduce((x, k) => x.split(k).join(' '), text), HANGUL);
   m.setLocale('pt');
   try {
     assert.equal(m.t('common.cancel'), 'Cancelar');
     assert.equal(m.t('common.ok'), 'OK');
-    assert.equal(m.t('account.saved.unread', { n: 1 }), '1 mensagem não lida');
-    assert.equal(m.t('account.saved.unread', { n: 3 }), '3 mensagens não lidas');
-    assert.equal(m.deletedLine('Ana', false), 'Ana apagou esta mensagem.');
+    assert.equal(m.t('chat.room.unreadN', { n: 1 }), '1 mensagem não lida');
+    assert.equal(m.t('chat.room.unreadN', { n: 3 }), '3 mensagens não lidas');
+    assert.equal(m.deletedLine(), 'Esta mensagem foi apagada.');
     assert.equal(m.num(1234567), '1.234.567', 'Intl 은 팩 코드(pt)');
     assert.equal(m.clock(new Date(2026, 10, 21, 15, 20).toISOString()), '15:20');
   } finally { m.setLocale('ko'); }

@@ -3,13 +3,13 @@
 // 릴리스 노트는 노트(app/src/whats-new.md)가 하나라도 있을 때만 들어가는 줄이 보여요(Mac 과 같이, 없으면 숨김).
 import React, { useEffect, useState } from 'react';
 import { Device } from '@capacitor/device';
-import { FEEDBACK_BODY_MAX, FEEDBACK_KINDS, FEEDBACK_TITLE_MAX, bodyAfterKindChange, envNote, feedbackProblem, templateOf } from '@app/lib/feedback.js';
+import { FEEDBACK_BODY_MAX, FEEDBACK_KINDS, FEEDBACK_TITLE_MAX, bodyPlaceholder, envNote, feedbackProblem } from '@app/lib/feedback.js';
 import { releaseHistory } from '@app/lib/whatsNew.js';
 import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import whatsNewText from '@app/whats-new.md?raw';
 import pkg from '../../package.json';
-import { Busy, Field, Header, Icon, Section, errorText, haptic } from './parts.jsx';
+import { Busy, Field, Header, Icon, Section, SlideGroup, errorText, haptic } from './parts.jsx';
 import './orgAdmin.css';
 
 export const RELEASES = releaseHistory(whatsNewText);
@@ -34,12 +34,12 @@ export function FeedbackPage({ room, toast, onBack }) {
   const { t } = useT();
   const [kind, setKind] = useState('request');
   const [title, setTitle] = useState('');
-  const [body, setBody] = useState(templateOf('request'));
+  const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [env, setEnv] = useState(null);
   useEffect(() => { phoneEnv().then(setEnv); }, []);
   const problem = feedbackProblem({ kind, title, body });
-  const changeKind = (next) => { haptic('select'); setBody((cur) => bodyAfterKindChange(cur, kind, next)); setKind(next); setError(''); };
+  const changeKind = (next) => { haptic('select'); setKind(next); setError(''); };
   const send = async () => {
     if (problem) { setError(problem); return; }
     setError('');
@@ -55,15 +55,15 @@ export function FeedbackPage({ room, toast, onBack }) {
       <Section className="seg-section" title={t('chat.feedback.kind')}>
         {/* 설정 › 화면의 고르기 막대와 같은 짜임(text-size-pick · seg-n · 글자 span) */}
         <div className="text-size-pick">
-          <div className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.kind')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_KINDS.length}, minmax(0, 1fr))` }}>
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.kind')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_KINDS.length}, minmax(0, 1fr))` }}>
             {FEEDBACK_KINDS.map((k) => <button key={k.value} type="button" role="radio" aria-checked={kind === k.value} className={kind === k.value ? 'on' : ''} onClick={() => changeKind(k.value)}><span>{k.label}</span></button>)}
-          </div>
+          </SlideGroup>
         </div>
       </Section>
       <Section>
         <div className="form-card fb-form">
           <Field label={t('chat.feedback.subject')} hint={`${title.length}/${FEEDBACK_TITLE_MAX}`}><input value={title} maxLength={FEEDBACK_TITLE_MAX} onChange={(e) => { setTitle(e.target.value); setError(''); }} /></Field>
-          <Field label={t('chat.feedback.body')}><textarea value={body} maxLength={FEEDBACK_BODY_MAX} onChange={(e) => { setBody(e.target.value); setError(''); }} /></Field>
+          <Field label={t('chat.feedback.body')}><textarea value={body} placeholder={bodyPlaceholder(kind)} maxLength={FEEDBACK_BODY_MAX} onChange={(e) => { setBody(e.target.value); setError(''); }} /></Field>
           {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
           <Busy className="btn primary lg" disabled={!!problem} onClick={send} onError={(e) => { haptic('bad'); setError(errorText(e)); }}>{t('composer.send')}</Busy>
         </div>

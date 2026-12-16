@@ -125,25 +125,29 @@ const pair = (Comp, props, check) => {
 };
 
 test('서비스 봇 목록·홈·트리거·설정·연결 카드: ko 원문, en 한글 없음', () => {
-  const list = pair(m.BotList, { svc, sel: 7, onSel() {}, onCreate() {}, onTemplate() {}, roomTitle: () => 'dev', hidden: false, resize: null, now: NOW, toast() {} });
+  const list = pair(m.BotList, { svc, sel: 7, onSel() {}, onCreate() {}, roomTitle: () => 'dev', hidden: false, resize: null, now: NOW, toast() {} });
   assert.match(list.ko, /CI Guard/);
-  for (const x of ['서비스 봇', '새 서비스 봇', '내 봇', '다음 실행 ', '템플릿에서 만들기']) assert.ok(list.ko.includes(x), x);
-  for (const x of ['New service bot', 'My bots', 'Next run ', 'Create from a template']) assert.ok(list.en.includes(x), x);
+  for (const x of ['서비스 봇', '새 서비스 봇', '다음 실행 ']) assert.ok(list.ko.includes(x), x);
+  assert.ok(!list.ko.includes('내 봇'), '목록은 묶음 이름 없이 하나(r3 D6)');
+  assert.ok(!list.ko.includes('템플릿에서 만들기'), '새 서비스 봇 입구는 목록 머리 + 하나(템플릿은 만들기 창 안, U-052)');
+  for (const x of ['New service bot', 'Next run ']) assert.ok(list.en.includes(x), x);
   pair(m.ServiceBotHome, common, ({ ko, en }) => {
     for (const x of ['설정 › 트리거에서 수정', '최근 끝난 실행', '이번 주 실행 없음', '한 번도 돌지 않았어요', '봇 화면']) assert.ok(ko.includes(x), x);
     for (const x of ['Edit in Settings › Triggers', 'Recently finished runs', 'No runs this week', 'Has never run']) assert.ok(en.includes(x), x);
   });
   // 불러오는 중(LoadingText)도 언어를 따라간다
   pair(m.ServiceBotHome, { ...common, svc: { ...svc, runs: {} } }, ({ ko, en }) => { assert.ok(ko.includes('불러오는 중')); assert.ok(en.includes('Loading')); });
-  pair(m.BotList, { svc: { ...svc, bots: null }, sel: null, onSel() {}, onCreate() {}, onTemplate() {}, roomTitle: () => 'dev', hidden: false, resize: null, now: NOW, toast() {} }, ({ ko, en }) => { assert.ok(ko.includes('불러오는 중')); assert.ok(en.includes('Loading')); });
+  pair(m.BotList, { svc: { ...svc, bots: null }, sel: null, onSel() {}, onCreate() {}, roomTitle: () => 'dev', hidden: false, resize: null, now: NOW, toast() {} }, ({ ko, en }) => { assert.ok(ko.includes('불러오는 중')); assert.ok(en.includes('Loading')); });
   pair(m.ServiceBotTriggers, { ...common, view: null }, ({ ko, en }) => {
     assert.match(ko, /svc-trig-t"/, 'trigger row class kept');
     assert.match(en, /svc-trig-t"/);
-    assert.match(ko, /전체 <span>3<\/span>/, 'ko filter label exact');
-    assert.match(en, /All <span>3<\/span>/);
+    // 트리거가 몇 개 안 되면 거르기·검색·정렬 없이 [트리거 더하기] 하나(r3 D6)
+    assert.doesNotMatch(ko, /svc-filters|트리거 검색/);
+    assert.match(ko, /트리거 더하기/);
+    assert.match(en, /Add trigger/);
   });
   pair(m.ServiceBotSettings, common, ({ ko, en }) => {
-    assert.match(ko, /권한 방식/);
+    assert.match(ko, /승인 방식/);
     for (const x of ['매번 묻기', '파일 쓰기·명령마다 승인', '편집 자동 수락', '파일은 바로, 명령은 승인', '나 대신 판단', '되는 플랫폼만', '모든 권한', '묻지 않아요']) assert.ok(ko.includes(x), x);
     assert.match(en, /Approval mode/);
     for (const x of ['Ask every time', 'Auto-accept edits', 'Full access']) assert.ok(en.includes(x), x);

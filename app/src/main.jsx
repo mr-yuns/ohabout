@@ -15,14 +15,16 @@ import './spaces.css';
 import './flow.css';
 import './motion.css';
 import './interact.css'; // 작은 부품의 반응(고른 표시 미끄러짐·반응·체크·보내기). 큰 면의 움직임(motion.css)보다 뒤에 둬 같은 부품의 옛 정의를 이겨요.
+import './ui/slide.css'; // 고르는 부품의 공용 움직임(고른 표시 하나·단계 막대, 폰과 공용)
 import './shell.css'; // 앱 틀(바탕과 카드 두 겹·대화 색 타일·유리 면). 위 파일들의 같은 부품 옛 정의를 이겨요.
 import './ask.css'; // AI에게 묻기 답 창
 import './loading.css'; // 불러오기·처리 중 표시(폰과 공용). 옛 같은 이름 정의(motion.css 의 load-bar 등)보다 뒤에 둬 이 파일이 이겨요.
 import './chatFidelity.css'; // 채널·다이렉트 메시지 화면 틀. shell.css 의 같은 부품 정의를 이겨요.
-import './dialogsFrame.css'; // 창·알림 줄·띠 겉모양
+import './dialogsFrame.css'; // 창·띠 겉모양
 import './settingsPage.css'; // 설정 화면 틀(바탕 위 왼쪽 메뉴 + 둥근 본문 카드)
 import './accountDelete.css'; // 설정 › 계정의 계정 삭제 카드(설정 화면 전용)
-import './ui/glass.css'; // 유리 공용 부품(폰과 공용, 2026-12 글라스 개편). 위 파일들의 같은 부품(메뉴·알림 줄·주 단추·빈 화면) 정의를 이겨요.
+import './ui/glass.css'; // 유리 공용 부품(폰과 공용, 2026-12 글라스 개편). 위 파일들의 같은 부품(메뉴·주 단추·빈 화면) 정의를 이겨요.
+import './ui/toast.css'; // 알림 줄(토스트) 하나의 모양(폰과 공용). 위 파일들의 옛 알림 줄 정의를 이겨요.
 import { installTitleDoubleClick } from './lib/titleDrag.js';
 import { I18nProvider, applyHtmlLang, pickLocale } from './lib/i18n.jsx';
 import { setLocale as setCoreLocale } from '../core/i18n/index.mjs';

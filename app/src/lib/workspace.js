@@ -1,7 +1,7 @@
 // 한 작업 공간: 사람들과의 채팅(ChatDesk)과 에이전트 대화(SessionDesk)를 오른쪽 작업 공간 하나에 함께 놓습니다.
 // 주 창의 화면을 세 축으로 나눠요.
 // - 포커스 축(App 의 mainView): 'chat' = 채팅 책상, 'work' = 에이전트 책상. 단축키·실제 대화는 포커스 책상이 받아요.
-// - 목록 축(list): 둘째 칸에 보이는 목록('home' | 'channel' | 'dm' | 'agent' | 'svcbot' | 'alerts'). 'svcbot'(서비스 봇)은 오른쪽도 서비스 봇 화면이 차지해요. 막대 단추로만 바뀌고 책상 종류(show·first)와는 따로예요.
+// - 목록 축(list): 둘째 칸에 보이는 목록('home' | 'channel' | 'dm' | 'agent' | 'svcbot'). 알림은 목록이 아니라 위 막대 종 단추의 판(AlertsBell)이에요. 'svcbot'(서비스 봇)은 오른쪽도 서비스 봇 화면이 차지해요. 막대 단추로만 바뀌고 책상 종류(show·first)와는 따로예요.
 // - 보임 축(show·first·dir·ratio): 작업 공간에 보이는 책상('chat' | 'agent' | 'both')과 나란히 놓을 때의 자리·방향·비율.
 // 파생값(무엇이 보이는지)은 workView 한 곳에서만 계산합니다. 별도 창은 이 기능을 쓰지 않아요(포커스 책상만).
 
@@ -10,8 +10,8 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 export const RATIO_MIN = 0.25;
 export const RATIO_MAX = 0.75;
 const KINDS = ['chat', 'agent'];
-/** 둘째 칸 목록(막대 단추와 같은 차례): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 · 알림 */
-export const LISTS = ['home', 'channel', 'dm', 'agent', 'svcbot', 'alerts'];
+/** 둘째 칸 목록(막대 단추와 같은 차례): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇. 예전에 저장한 'alerts'(알림 목록 화면)는 기본값으로 돌아가요(workspaceStorage). */
+export const LISTS = ['home', 'channel', 'dm', 'agent', 'svcbot'];
 export const coversDesks = (list) => list === 'home' || list === 'svcbot';
 /** 홈·서비스 봇 화면이 작업 책상을 가렸는지. 별도 창(popout)은 목록 축이 없어(list 는 늘 'home') 가리는 화면이 없어요. */
 export const desksCovered = ({ popout = false, list }) => !popout && coversDesks(list);
@@ -31,10 +31,10 @@ const clampRatio = (r) => (Number.isFinite(r) ? Math.min(RATIO_MAX, Math.max(RAT
 export const initialWork = () => ({ list: 'home', show: 'chat', first: 'chat', dir: 'columns', ratio: 0.5 });
 
 /**
- * 둘째 칸 목록(구역)에 맞는 포커스(mainView): 에이전트 → 'work', 채널·다이렉트 메시지·알림 → 'chat', 홈·서비스 봇(책상을 가림) → null.
+ * 둘째 칸 목록(구역)에 맞는 포커스(mainView): 에이전트 → 'work', 채널·다이렉트 메시지 → 'chat', 홈·서비스 봇(책상을 가림) → null.
  * 보이는 책상이 비어 있을 때 구역과 다른 종류의 빈 화면이 뜨지 않게 써요(App, MX-001).
  */
-export const deskForList = (list) => (list === 'agent' ? 'work' : list === 'channel' || list === 'dm' || list === 'alerts' ? 'chat' : null);
+export const deskForList = (list) => (list === 'agent' ? 'work' : list === 'channel' || list === 'dm' ? 'chat' : null);
 
 /** 포커스(mainView)를 책상 종류로: 'work' → 'agent', 그 밖 → 'chat' */
 export const focusKind = (focus) => (focus === 'work' ? 'agent' : 'chat');

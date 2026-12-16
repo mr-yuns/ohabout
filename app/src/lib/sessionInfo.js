@@ -100,6 +100,11 @@ export function changesOf(folders) {
 export function envOf(folders) {
   return (folders || []).map((f) => ({ name: f.name, path: f.path, branch: f.git?.branch || '', repo: !!f.git }));
 }
+/** 머리 줄에 보일 브랜치: 작업 정보 칸이 읽은 폴더들(gitInfo) 가운데 작업 폴더의 것, 없으면 첫 git 폴더의 것. git 이 아니면 ''. */
+export function gitBranchOf(folders, cwd = '') {
+  const list = envOf(folders).filter((f) => f.repo);
+  return (list.find((f) => cwd && f.path === cwd) || list[0])?.branch || '';
+}
 
 /** 경과 시간 글: "12초" · "3분 4초" · "1시간 2분" */
 export function elapsed(ms) {

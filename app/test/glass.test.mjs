@@ -40,24 +40,76 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 
 test('유리 토큰: 오로라 바탕색·빛 덩어리 네 개, 유리 3단계(옅게·중간·진하게), 흐림 24·채도 170%, 시안 값 그대로(밝게·어둡게)', () => {
   const want = {
-    light: { '--aurora-base': '#e7ebf2', '--aurora-1': '#afc3f7', '--aurora-2': '#bde5d6', '--aurora-3': '#f5cfbf', '--aurora-4': '#d6cbf5', '--glass-soft': 'rgba(255,255,255,.45)', '--glass': 'rgba(255,255,255,.60)', '--glass-strong': 'rgba(255,255,255,.86)', '--rim': 'rgba(255,255,255,.80)', '--ink': '#15181e', '--sub': '#464b55', '--muted': '#5d626b', '--field-line': '#7a7f88', '--dot': '#767b84', '--badge': '#d0343a', '--accent': '#2563d9', '--accent-ink': '#1d50b5' },
+    light: { '--aurora-base': '#ffffff', '--aurora-1': '#afc3f7', '--aurora-2': '#bde5d6', '--aurora-3': '#f5cfbf', '--aurora-4': '#d6cbf5', '--glass-soft': 'rgba(255,255,255,.45)', '--glass': 'rgba(255,255,255,.60)', '--glass-strong': 'rgba(255,255,255,.86)', '--rim': 'rgba(20,28,48,.11)', '--ink': '#15181e', '--sub': '#464b55', '--muted': '#5d626b', '--field-line': '#7a7f88', '--dot': '#767b84', '--badge': '#d0343a', '--accent': '#2563d9', '--accent-ink': '#1d50b5' },
     dark: { '--aurora-base': '#0b0d12', '--aurora-1': '#1d2d5e', '--aurora-2': '#12443a', '--aurora-3': '#4a2436', '--aurora-4': '#2e2556', '--glass-soft': 'rgba(255,255,255,.07)', '--glass': 'rgba(24,27,34,.60)', '--glass-strong': 'rgba(20,23,29,.88)', '--rim': 'rgba(255,255,255,.12)', '--ink': '#eef0f3', '--sub': '#c0c5cd', '--muted': '#a3a9b2', '--field-line': '#80868f', '--dot': '#9095a0', '--accent-ink': '#93b6f8' },
   };
   for (const [name, t] of [['light', light], ['dark', dark]]) for (const [k, v] of Object.entries(want[name])) assert.equal(t[k], v, `${name} ${k}`);
   assert.equal(light['--glass-filter'], 'blur(24px) saturate(170%)');
-  // 옛 이름은 새 값에 이어짐: 창 바탕(--tray)은 오로라 바탕색, 빛 번짐(--tray-img)은 오로라 빛 덩어리
+  // 창 바탕(--tray)은 오로라 바탕색 그대로 단색, 앱 안 바탕 그림(--tray-img)은 없음. 빛 덩어리(--aurora-img)는 로그인·처음 설정 화면만
   assert.equal(light['--tray'], light['--aurora-base']);
   assert.equal(dark['--tray'], dark['--aurora-base']);
-  assert.equal(light['--tray-img'], 'var(--aurora-img)');
+  assert.equal(light['--tray-img'], 'none');
   assert.equal(light['--aurora-img'].match(/radial-gradient\(/g).length, 4);
   for (const n of [1, 2, 3, 4]) assert.match(light['--aurora-img'], new RegExp(`var\\(--aurora-${n}\\)`));
-  assert.equal(light['--glass-line'], light['--rim'], '옛 --glass-line 은 빛 테두리');
+  assert.equal(light['--glass-line'], light['--rim'], '옛 --glass-line 은 판 테두리(--rim)와 같음');
   assert.equal(dark['--glass-line'], dark['--rim']);
   // 밝게·어둡게 모두 같은 유리 이름을 가짐
   for (const k of ['--glass-soft', '--glass-strong', '--glass-solid', '--glass-soft-solid', '--glass-strong-solid', '--rim', '--rim-solid', '--hi', '--sheen', '--shadow-glass', '--shadow-glass-pop', '--field-line', '--dot', '--shine']) {
     assert.ok(block(':root')[k], `밝게 ${k}`);
     assert.ok(block(':root[data-theme="dark"]')[k], `어둡게 ${k}`);
   }
+});
+
+test('밝게는 흰 위에 흰(2026-12 흰 바탕 개편): 창 바탕·불투명 유리·배지 고리는 흰색, 판 테두리와 고른 칸은 흰 바탕 위에서 보이는 옅은 회색', () => {
+  assert.equal(light['--tray'], '#ffffff', '밝은 창 바탕은 흰색');
+  for (const k of ['--aurora-base', '--glass-soft-solid', '--glass-solid', '--glass-strong-solid', '--rim-solid']) assert.equal(light[k], '#ffffff', k);
+  const resolve = (t, v) => { const m = /^var\((--[\w-]+)\)$/.exec(v); return m ? resolve(t, t[m[1]]) : v; };
+  // 판 테두리(--rim)는 흰 빛 테두리가 아니라 어두운 색을 옅게 깐 선(흰 바탕 위에서 보임)
+  const rim = rgbaOf(resolve(light, light['--rim']));
+  assert.ok(rim.c.every((v) => v < 128) && rim.a >= 0.06, `밝게 --rim ${light['--rim']}`);
+  // 1배 화면에서도 막대·위 막대 알약·홈 카드 둘레가 또렷하게(round 5): 목록 선(--side-line 9%)보다 진하고 굵은 선(--line-strong 14%)보다 옅게
+  const sideLine = rgbaOf(light['--side-line']).a, strong = rgbaOf(light['--line-strong']).a;
+  assert.ok(rim.a >= sideLine && rim.a < strong, `밝게 --rim ${rim.a} 는 ${sideLine}~${strong} 사이`);
+  // 고른 칸(목록 줄·막대·설정 목차)은 흰 받침 대신 옅은 회색 채움이고 판 그림자 없음. 어둡게는 예전 그대로 카드색 받침
+  for (const k of ['--tray-on', '--glass-on', '--rail-on']) {
+    const on = rgbaOf(resolve(light, light[k]));
+    assert.ok(on.c.every((v) => v < 128) && on.a > 0, `밝게 ${k}`);
+  }
+  assert.equal(light['--tray-on-shadow'], 'none');
+  assert.equal(light['--glass-on-shadow'], 'none');
+  assert.equal(dark['--tray-on'], 'var(--surface)');
+  assert.match(dark['--glass-on'], /var\(--glass-strong-solid\)$/);
+});
+
+test('밝게 그림자는 중립 회색으로 옅게(round 5): 카드·유리·막대·메뉴 그림자에 푸른 기가 없고 진하기 16% 이하, 입력창 그림자는 그대로', () => {
+  for (const k of ['--shadow-card', '--shadow-glass', '--shadow-glass-pop', '--shadow-chrome', '--shadow-menu', '--shadow-pop', '--shadow-soft', '--shadow-thumb', '--shadow-float']) {
+    const colors = [...light[k].matchAll(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/g)];
+    assert.ok(colors.length, `${k} 색 없음`);
+    for (const m of colors) {
+      assert.ok(m[1] === m[2] && m[2] === m[3], `${k} ${m[0]} 는 중립 회색(푸른 기 없음)`);
+      assert.ok(Number(m[4]) <= 0.16, `${k} ${m[0]} 는 옅게`);
+    }
+  }
+  // 카드·유리 판 그림자는 겨우 보이는 정도(가장 진한 층 10% 이하)
+  for (const k of ['--shadow-card', '--shadow-glass', '--shadow-chrome']) for (const m of light[k].matchAll(/rgba\([^)]*,\s*([\d.]+)\)/g)) assert.ok(Number(m[1]) <= 0.1, `${k} ${m[0]}`);
+  assert.equal(light['--shadow-composer'], '0 1px 2px rgba(20,28,48,.04), 0 6px 18px rgba(20,28,48,.06)', '입력창은 옅은 그림자 그대로');
+});
+
+test('떠 있는 메뉴·팝오버(round 5): 밝게는 불투명 흰색·흐림 없음(흰 바탕 위에서 뒤 글자가 비치지 않음), 어둡게는 예전 유리 그대로', () => {
+  assert.equal(light['--menu-bg'], '#ffffff');
+  assert.equal(light['--menu-filter'], 'none');
+  assert.equal(light['--pop-bg'], '#ffffff');
+  assert.equal(light['--pop-filter'], 'none');
+  assert.equal(dark['--menu-bg'], 'var(--glass-strong)');
+  assert.equal(dark['--menu-filter'], 'var(--glass-filter)');
+  assert.equal(dark['--pop-bg'], 'var(--glass)');
+  const rule = glass.slice(glass.indexOf('.menu, .tip, .msg-actions, .palette {'));
+  const body = rule.slice(0, rule.indexOf('}'));
+  assert.match(body, /linear-gradient\(var\(--menu-bg\), var\(--menu-bg\)\)/);
+  assert.match(body, /backdrop-filter: var\(--menu-filter\)/);
+  assert.match(body, /border: 1px solid var\(--rim\)/);
+  const shell = read('../src/shell.css');
+  assert.match(shell, /\.alerts-pop \{[^}]*background: var\(--pop-bg\); backdrop-filter: var\(--pop-filter\);[^}]*box-shadow: var\(--pop-shadow\);/);
 });
 
 test('어둡게는 중립 흑연색: 바탕·카드·글자에 따뜻한 갈색이 남지 않음(옛 #1c1916·#efe9de 없음)', () => {

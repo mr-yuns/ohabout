@@ -20,17 +20,19 @@ import { quoteWho, quotesText } from '../core/quotes.mjs';
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 const noHangul = (text, what) => assert.ok(!HANGUL.test(String(text)), `${what}: ${text}`);
 const withLocale = (locale, fn) => { const before = getLocale(); setLocale(locale); try { return fn(); } finally { setLocale(before); } };
-const labels = (items) => items.flatMap((i) => (i.type === 'separator' ? [] : [i.label, ...(i.submenu ? labels(i.submenu) : [])]));
+// 새로고침(U-003)은 아래 따로 봐요(보기 메뉴 맨 위 ⌘R + 숨은 F5). 옛 메뉴 글 비교에서는 빼요.
+const REFRESH_KEYS = ['CmdOrCtrl+R', 'F5'];
+const labels = (items) => items.flatMap((i) => (i.type === 'separator' || REFRESH_KEYS.includes(i.accelerator) ? [] : [i.label, ...(i.submenu ? labels(i.submenu) : [])]));
 const build = () => menuTemplate({ t, appName: 'ohabout', isPackaged: false, send() {}, changeChatFont() {}, appWindows: () => [] });
 const fakeApp = (languages = ['en-US'], region = 'US') => ({ getPreferredSystemLanguages: () => languages, getLocaleCountryCode: () => region });
 
 // ---- 메뉴
 const KO_MENU = [
   'ohabout', 'ohabout 정보', '서비스', 'ohabout 가리기', '기타 가리기', '모두 보기', 'ohabout 종료',
-  '파일', '에이전트', '서비스 봇', '새 채널', '새 다이렉트 메시지', '작업 맡기기', '검색', '작업 공간 열기·닫기', '설정…', '탭 또는 창 닫기', '창 닫기',
+  '파일', '에이전트', '서비스 봇', '새 채널', '새 다이렉트 메시지', '새 작업', '검색', '작업 공간 열기·닫기', '설정…', '탭 또는 창 닫기', '창 닫기',
   '편집', '실행 취소', '다시 실행', '오려두기', '복사하기', '붙여넣기', '모두 선택',
   '보기', '밝게·어둡게 바꾸기', '사이드바 숨기기·보이기', '정보 칸 열기·닫기', '메시지 글자 작게', '메시지 글자 크게', '메시지 글자 기본 크기',
-  '화면 전체 배율', '실제 크기', '확대', '축소', '전체 화면', '다시 불러오기', '개발자 도구',
+  '화면 전체 배율', '실제 크기', '확대', '축소', '전체 화면', '창 새로고침', '개발자 도구',
   '창', '최소화', '확대/축소', '모두 앞으로 가져오기',
   '도움말', '단축키와 사용법', '처음 설정 다시 보기',
 ];
@@ -61,6 +63,25 @@ test('메뉴: 단축키와 동작은 언어와 상관없이 그대로', () => {
   assert.deepEqual(sent, [['menu:command', 'search']]);
   // 포장한 앱에는 개발자 도구가 없어요
   assert.ok(!labels(tpl).includes('개발자 도구') && !labels(tpl).includes('Developer tools'));
+});
+
+test('보기 › 새로고침: 배포판에도 ⌘R 과 숨은 F5 가 같은 화면 명령(refresh)을 보내고, 개발판 창 다시 띄우기는 ⌥⌘R', () => {
+  for (const isPackaged of [true, false]) {
+    const sent = [];
+    const tpl = menuTemplate({ t, appName: 'a', isPackaged, send: (...a) => sent.push(a), changeChatFont() {}, appWindows: () => [] });
+    const view = tpl[3].submenu;
+    assert.equal(view[0].accelerator, 'CmdOrCtrl+R');
+    assert.equal(view[0].label, t('desktop.menu.refresh'));
+    assert.deepEqual([view[1].accelerator, view[1].visible, view[1].acceleratorWorksWhenHidden], ['F5', false, true]);
+    view[0].click(); view[1].click();
+    assert.deepEqual(sent, [['menu:command', 'refresh'], ['menu:command', 'refresh']]);
+    assert.ok(!view.some((i) => i.role === 'reload' && i.accelerator !== 'Alt+CmdOrCtrl+R'), '⌘R 은 창을 다시 띄우지 않음');
+    assert.equal(view.some((i) => i.role === 'reload'), !isPackaged);
+  }
+  withLocale('ko', () => assert.equal(t('desktop.menu.refresh'), '새로고침'));
+  withLocale('en', () => assert.equal(t('desktop.menu.refresh'), 'Refresh'));
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /if \(cmd === 'refresh' && !refreshVisible\(\) && snapRef\.current\) reloadHere\(snapRef\.current\.room\.id\)/);
 });
 
 test('언어 바꾸기: 같은 언어로 다시 정하면 메뉴를 다시 만들지 않고, 바뀌면 새 언어로 만들어요', () => {
@@ -106,17 +127,17 @@ test('대화상자: 한국어는 옛 글 그대로', () => {
     assert.deepEqual(dlg.quitAskText([], {}), { message: '봇·에이전트가 일하는 중이에요. 그래도 끝낼까요?', detail: '\n끝내면 하던 일은 멈추고 기록에 남겨요.', buttons: ['끝내기', '취소'] });
     assert.equal(dlg.saveErrorText({ code: 'ENOSPC' }), '디스크 공간이 부족해 파일을 저장하지 못했어요. 공간을 비운 뒤 다시 시도해 주세요.');
     const close = dlg.workspaceCloseText({ mode: 'worktree', dirty: 7, files: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ahead: 2, branch: 'feat/x' });
-    assert.equal(close.message, '작업 공간을 닫을까요?\n• 지워져요: 작업 폴더, 작업 기억(WORK.md), 작업 공간 일지와 이어 가던 작업 정보\n• 커밋하지 않은 변경 7개도 지워져요: a, b, c, d, e 외\n• 남아요: 원래 저장소, 커밋 2개가 있는 브랜치(feat/x), 패널의 지난 기록\n지운 것은 되돌릴 수 없어요.');
+    assert.equal(close.message, '작업 공간을 닫을까요?\n• 삭제돼요: 작업 폴더, 작업 기억(WORK.md), 작업 공간 일지와 이어 가던 작업 정보\n• 커밋하지 않은 변경 7개도 삭제돼요: a, b, c, d, e 외\n• 남아요: 원래 저장소, 커밋 2개가 있는 브랜치(feat/x), 패널의 지난 기록\n삭제한 것은 되돌릴 수 없어요.');
     assert.deepEqual(close.buttons, ['작업 공간 닫기', '취소']);
-    assert.equal(dlg.workspaceDiscardText(null).message, '남은 작업 공간 폴더를 지울까요?\n• 정보를 읽지 못한 작업 공간 폴더예요. 안의 파일이 모두 지워지고 되돌릴 수 없어요.');
-    assert.ok(dlg.workspaceDiscardText({ mode: 'direct' }).message.startsWith('남은 작업 폴더를 지울까요?\n'));
+    assert.equal(dlg.workspaceDiscardText(null).message, '남은 작업 공간 폴더를 삭제할까요?\n• 정보를 읽지 못한 작업 공간 폴더예요. 안의 파일이 모두 삭제되고 되돌릴 수 없어요.');
+    assert.ok(dlg.workspaceDiscardText({ mode: 'direct' }).message.startsWith('남은 작업 폴더를 삭제할까요?\n'));
     // 코어 문구(폰이 같이 쓰는 WS_TEXT)와 같은 글
     const take = dlg.workspaceTakeoverText({ name: '내 맥' });
     assert.equal(take.message, `${WS_TEXT.takeoverAsk}\n• ${WS_TEXT.takeoverWhere('내 맥')}\n• ${WS_TEXT.takeoverNote}`);
     assert.deepEqual(take.buttons, [WS_TEXT.takeoverButton, '취소']);
     assert.equal(dlg.workspaceDiscardText({ mode: 'direct' }).approve, WS_TEXT.leftDiscard);
     assert.equal(dlg.leftoversDiscardAllText(3).approve, WS_TEXT.leftDiscardAll);
-    assert.equal(dlg.leftoversDiscardAllText(3).message, '남은 작업 폴더 3개를 모두 지울까요?\n• 작업 폴더와 그 안의 커밋하지 않은 변경, git이 무시하는 파일이 모두 지워져요.\n• 커밋이 있는 브랜치와 원래 저장소는 남아요.\n지운 것은 되돌릴 수 없어요.');
+    assert.equal(dlg.leftoversDiscardAllText(3).message, '남은 작업 폴더 3개를 모두 삭제할까요?\n• 작업 폴더와 그 안의 커밋하지 않은 변경, git이 무시하는 파일이 모두 삭제돼요.\n• 커밋이 있는 브랜치와 원래 저장소는 남아요.\n삭제한 것은 되돌릴 수 없어요.');
   });
 });
 
@@ -174,7 +195,7 @@ test('알림 제목: 한국어는 옛 글 그대로, 영어에는 한글이 없�
     assert.equal(NOTIFY_TITLE.due({}), '판정 기한이 하루 안 남았어요.');
     assert.equal(NOTIFY_TITLE.pending({ name: '가온' }), '가온 님이 가입을 신청했어요.');
     assert.equal(NOTIFY_TITLE.org_pending({ name: '가온' }), '가온 님이 회사 가입을 신청했어요.');
-    assert.equal(NOTIFY_TITLE.org_pending({}), '회사 가입 승인을 기다리는 사람이 있어요.');
+    assert.equal(NOTIFY_TITLE.org_pending({}), '기다리는 회사 가입 신청이 있어요.');
     assert.equal(NOTIFY_TITLE.chat({ from: '가온' }), '가온 님이 새 메시지를 보냈어요.');
     assert.equal(NOTIFY_TITLE.chat({ from: '가온', keyword: '배포' }), '가온 님의 메시지에 ‘배포’ 키워드가 있어요.');
     assert.equal(NOTIFY_TITLE.space_added({ from: '가온' }), '가온 님이 워크스페이스에 추가했어요.');
@@ -263,11 +284,11 @@ test('그 밖의 알림 글: 한국어는 옛 글, 영어에는 한글이 없어
     ['desktop.notify.withWho', { who: 'Cursor', what: '답했어요' }, 'Cursor · 답했어요'], ['desktop.notify.agent', {}, '에이전트'],
     ['desktop.notify.approvalWait', {}, '확인을 기다려요'], ['desktop.notify.approvalWaitArea', {}, '내 에이전트가 확인을 기다리고 있어요'], ['desktop.notify.askWait', {}, '내 답을 기다려요'], ['desktop.notify.askWaitArea', {}, '내 에이전트가 물어보고 있어요'],
     ['desktop.notify.formWaitArea', {}, '내 에이전트가 입력을 기다리고 있어요'], ['desktop.notify.formTool', { server: 'Slack' }, 'Slack 입력 요청'],
-    ['desktop.notify.botReadTitle', { caller: '가온' }, '가온님의 봇 요청 · 파일 읽기'], ['desktop.notify.botRunTitle', { caller: '가온' }, '가온님이 봇을 불렀어요'], ['desktop.notify.svcAskTitle', { bot: 'CI' }, 'CI · 서비스 봇이 확인을 기다려요'],
-    ['desktop.notify.memberFallback', {}, '구성원'], ['desktop.notify.svcFallback', {}, '서비스 봇'],
+    ['desktop.notify.svcAskTitle', { bot: 'CI' }, 'CI · 서비스 봇이 확인을 기다려요'],
+    ['desktop.notify.svcFallback', {}, '서비스 봇'],
     ['desktop.notify.testTitle', {}, '시험 알림'], ['desktop.notify.testBody', {}, '알림이 이렇게 보여요.'], ['desktop.notify.setupBody', {}, '이렇게 알려 드릴게요.'],
     ['desktop.dialog.startFailTitle', {}, 'Oh! About을 시작하지 못했어요'], ['desktop.dialog.startFailHint', {}, '디스크 공간과 폴더 권한을 확인해 주세요.'],
-    ['desktop.dialog.confirm.importOld', {}, '예전 자료를 가져오고 앱을 다시 열까요?'], ['desktop.dialog.confirm.switchAsk', {}, '내 에이전트가 일하는 중이에요. 계정을 바꾸면 멈춰요. 바꿀까요?'],
+    ['desktop.dialog.confirm.switchAsk', {}, '내 에이전트가 일하는 중이에요. 계정을 바꾸면 멈춰요. 바꿀까요?'],
     ['desktop.dialog.confirm.logoutPurge', {}, '로그아웃해도 이 Mac에 남는 메시지와 작업 공간 기록을 삭제할까요? 작업 공간 기록은 되살릴 수 없어요.'],
     ['desktop.dialog.confirm.extraFolders', { names: '‘a’' }, '추가 폴더를 연결할까요?\n‘a’\n내용이 답으로 공유될 수 있어요.'],
     ['desktop.dialog.confirm.reviewOff', { where: '이 채널에서', kind: 'channel' }, '이 채널에서 작업 공간의 답을 확인 없이 바로 공유하게 바꿀까요?'],

@@ -50,9 +50,12 @@ test('에이전트 탭: 다시 받을 때는 막대 하나(300ms 뒤), 목록은
   // 표시를 보이려고 목록을 붙잡지 않아요.
   assert.doesNotMatch(home, /REFRESH_MIN_MS|\bhold\b/, '받은 목록은 오는 즉시 그림');
   // 당겨서 새로 고침·[다시 확인]·[다시 시도]에서는 막대(refreshing)를 켜지 않아요(누른 자리의 스피너만, 최종 검토 G1).
-  assert.match(home, /setRefreshing\(!opts\?\.pull && !opts\?\.manual\)/);
-  assert.match(home, /<Busy className="btn" onClick=\{\(\) => load\(\{ manual: true \}\)\}><Icon\.Refresh size=\{16\} \/> \{t\('settings\.agents\.recheck'\)\}<\/Busy>/);
-  assert.equal(ko('settings.agents.recheck'), '다시 확인');
+  // 당긴 바로 뒤(2초 안)에 저절로 다시 받을 때도 막대를 켜지 않아요(U-119: 막대는 자동 새로고침에만).
+  assert.match(home, /setRefreshing\(!opts\?\.pull && !opts\?\.manual && started - pulledAt\.current > PULL_QUIET_MS\)/);
+  // 빈 화면의 [다시 확인] 단추 대신 당기라는 글(U-119)
+  assert.doesNotMatch(home, /settings\.agents\.recheck/);
+  assert.match(home, /t\('mobile\.aiHome\.pullToCheck'\)/);
+  assert.equal(ko('mobile.aiHome.pullToCheck'), '아래로 당겨 다시 확인해요.');
   // 일하는 중 줄은 시각 아래 강조색 스피너 하나, 화면 읽기 이름은 '진행 중' 그대로.
   assert.match(home, /r\.busy \? <Spinner small accent \/>/);
   assert.match(home, /r\.busy && !tailText && t\('mobile\.aiHome\.busy'\)/); // 한도 기다림·백그라운드만 도는 줄은 그 꼬리 글(설계 agent-visibility)
@@ -66,4 +69,16 @@ test('계속 움직이는 표시는 공용 loading.css 의 넷과 결정형뿐: 
     assert.doesNotMatch(read(file), /\binfinite\b/, file);
   }
   assert.doesNotMatch(read('../src/mobile.css'), /\.spinner\b|@keyframes (spin|shimmer|breathe|pulse|ai-pulse)\b/, '옛 스피너·뼈대 물결·숨 쉬는 로고·점은 지움');
+});
+
+// 2026-12 고르는 부품 통일: 스위치 손잡이는 Mac(.toggle i, app/src/interact.css)과 같은 스프링으로 transform 이 미끄러지고, 바탕·테두리색은 옅게 바뀌어요.
+test('스위치: 손잡이는 transform 스프링(Mac 과 같음), 바탕·테두리는 옅게, 움직임 줄이기면 바로', () => {
+  assert.match(phone, /\.switch::after \{ transition: transform var\(--dur-spring\) var\(--spring\), width var\(--dur-fast\) var\(--ease-soft\); \}/);
+  assert.match(read('../../app/src/interact.css'), /\.toggle i \{ transition: transform var\(--dur-spring\) var\(--spring\)/, 'Mac 손잡이와 같은 곡선');
+  assert.match(phone, /\.switch, input\.switch \{ transition: background-color var\(--dur\) var\(--ease-soft\), border-color var\(--dur\) var\(--ease-soft\); \}/);
+  // 손잡이 자리는 justify-content 가 아니라 transform 으로 옮겨요
+  const base = read('../src/mobile.css');
+  assert.match(base, /\.switch:checked::after \{ transform: translateX\(16px\); \}/);
+  assert.doesNotMatch(base, /\.switch[^{]*\{[^}]*justify-content/);
+  assert.match(read('../../app/src/ui/slide.css'), /:where\(html\[data-reduced-motion\]\) \.switch::after \{ transition: none !important; \}/);
 });

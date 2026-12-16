@@ -81,6 +81,7 @@
 .word-seg { display: inline-flex; align-self: flex-start; padding: 4px; border-radius: var(--r-ctl); background: var(--chip); }
 .word-seg button { padding: 4px 12px; border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
 .word-seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.word-seg { --slide-bg: var(--surface); --slide-shadow: 0 0 0 1px var(--line); --slide-radius: var(--r-chip); } /* 고른 칸 받침 하나가 미끄러짐(@app/ui/slide.jsx) */
 .word-body.phone .word-seg button { padding: 8px 16px; }
 
 /* 사람끼리 판정 */
@@ -109,6 +110,7 @@
 .word-referee small.why { flex-basis: 100%; }
 .word-referee svg { flex: none; color: var(--accent-ink); }
 .word-referee.on { border-color: var(--accent); background: var(--accent-soft); }
+.word-referees { --slide-ring: inset 0 0 0 1px var(--accent); --slide-radius: var(--r-ctl); } /* 고른 심판 봇의 고리 하나가 미끄러져요(ui/slide.jsx SlideGroup ring) */
 .word-referee:disabled { cursor: default; opacity: .55; }
 .word-referee:disabled svg { color: var(--sub); }
 .word-body.phone .word-referee, .game-setup .word-referee { min-height: 44px; }

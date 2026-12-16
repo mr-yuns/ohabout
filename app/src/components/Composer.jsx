@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, Confirm, Icon, Kbd, Menu, MenuItem, Tip, Toggle, escTaken } from '../ui.jsx';
+import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, SlideGroup, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import { GamePicker, GameSetupDialog } from './Game.jsx';
@@ -36,7 +36,7 @@ import { useTimers } from '../lib/timers.js';
 import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, replyMentionInsert, replyMentionUntouched, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '../../core/botName.mjs';
 import { messageText, previewFields } from '../../core/l10n.mjs';
-import { mentionRole } from './MentionList.jsx';
+import { MentionRole } from './MentionList.jsx';
 import { svcMentionCandidates, svcMentionRole, svcMentionsOf } from '../lib/serviceBots.js';
 import { keepMacroPick, myBotForMacro, roomMacroCandidates, roomMacroInsert, roomMacroOf, roomMacroPick, roomMacroRole, withRoomMacro } from '../lib/roomMacros.js';
 
@@ -104,7 +104,7 @@ function flySend(btn) {
   btn.addEventListener('animationend', end);
 }
 
-export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null }) {
+export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null, botChip = null }) {
   const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
@@ -429,7 +429,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const mentionNames = useMemo(() => [...mentionNamesOf(members), ...svcBots.map((b) => b.name)], [members, svcBots]);
   useMentionHighlights(input, text, mentionNames, everyoneOpen);
   // 후보 계산은 글 고치기 입력칸(Message.jsx EditBox)과 같은 함수를 씁니다(lib/mentionPick.js).
-  const candidates = mention ? [...mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai: !asking && connected, meId: user.id }), ...(asking ? [] : svcMentionCandidates(svcBots, mention.query))] : [];
+  const candidates = mention ? [...mentionCandidates({ query: mention.query, members, others, all: everyoneOpen, ai: !asking && connected }), ...(asking ? [] : svcMentionCandidates(svcBots, mention.query))] : [];
   const mentionOpen = candidates.length > 0;
 
   // 질문은 방 입력칸에서만 합니다(스레드 댓글에는 질문·단축어가 없음).
@@ -579,7 +579,6 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   function applyMention(m) {
     const el = input.current;
-    if (m.svcBot && !m.canAsk) { setMentionError(m.ownerName ? t('composer.svcOwnerOnly', { name: m.name, owner: m.ownerName }) : t('composer.svcNoCall', { name: m.name })); return; }
     const mentionText = m.aiMention ? m.mentionName : m.name;
     const next = `${text.slice(0, mention.start)}@${mentionText} ${text.slice(el.selectionStart)}`;
     updateDraftText(next, { start: mention.start, end: el.selectionStart });
@@ -641,7 +640,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // 경고·오류는 입력칸 아래에 줄을 바꿔 끝까지 보여 줍니다(도구 단추와 한 줄에 두면 폭이 모자랄 때 잘림).
   // 담당자를 아직 안 고른 것(noTarget)은 고르는 목록이 함께 떠 있으니, 보내려고 했을 때만 알려요(MX-005: 열자마자 경고가 뜨지 않게).
   const blockNote = hasContent && !(blocked === 'noTarget' && !triedSend) ? SEND_BLOCK_NOTE[blocked] || '' : ''; // 보낼 수 없는 까닭을 조용히 넘기지 않고 알립니다.
-  const warnings = composerWarnings({ fileError, rewriteError, connected, over, length: body.length, limit: MSG_LIMIT, blockNote, queued: queueOffline && !asking });
+  const warnings = composerWarnings({ fileError, rewriteError, over, length: body.length, limit: MSG_LIMIT, blockNote });
 
   async function requestRewrite(style) {
     const selected = rewriteStyle(style);
@@ -698,7 +697,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       return;
     }
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
-    const aiResolved = resolveAiMentions(text, members, pickedAi.current, { meId: user.id, dm });
+    const aiResolved = resolveAiMentions(text, members, pickedAi.current, { dm });
     if (!connected && aiResolved.ids.length) { stop(t('chat.mention.offline')); return; }
     if (aiResolved.error) { stop(aiResolved.error); return; }
     if (asking && aiResolved.ids.length) { setMentionError(t('composer.botNormalOnly')); return; }
@@ -967,19 +966,17 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                 <span className="slash-alias">{c.names.slice(1).map((n) => `/${n}`).join(' ')}</span>
               </button>
             ))}
-            <div className="mention-foot">{t('composer.footSelect')}</div>
           </div>
         )}
         {mentionOpen && !slashOpen && (
           <div className="mention-list" id={listId} role="listbox" aria-label={t('composer.pickPeople')}>
             {candidates.map((m, i) => (
-              <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} aria-disabled={m.svcBot && !m.canAsk ? true : undefined} className={`mention-item${i === pick ? ' on' : ''}${m.svcBot && !m.canAsk ? ' off' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
+              <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item${i === pick ? ' on' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
                 {m.svcBot ? <span className="mention-svc-icon" aria-hidden="true"><Icon.ServiceBot size={14} /></span> : m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
                 <span className="mention-name">{m.aiMention ? `@${aiMentionLabel(m)}` : m.name}</span>
-                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : mentionRole(m, dupNames, { meId: user.id, dm })}</span>
+                <span className="mention-role">{m.svcBot ? svcMentionRole(m) : <MentionRole m={m} dupNames={dupNames} dm={dm} />}</span>
               </button>
             ))}
-            <div className="mention-foot">{threadMode ? t('composer.footMention') : t('composer.footMentionAsk')}</div>
           </div>
         )}
         {asking && (
@@ -1004,14 +1001,14 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
               {/* 판정 필요를 켜면 나오는 묶음(종류·기한): 자리가 모자라면 둘이 함께 다음 줄로 갑니다. */}
               {needsDecision && (
                 <div className="bar-group">
-                  <div className="mini-seg kind-pick" role="radiogroup" aria-label={t('composer.decisionKind')} onKeyDown={onKindKey}>
+                  <SlideGroup className="mini-seg kind-pick" role="radiogroup" aria-label={t('composer.decisionKind')} onKeyDown={onKindKey}>
                     <span className="due-label" aria-hidden="true">{t('composer.kindLabel')}</span>
                     {Object.entries(DECISION_KIND).map(([k, label]) => (
                       <button key={k} data-kind={k} role="radio" aria-checked={decisionKind === k} tabIndex={decisionKind === k ? 0 : -1} className={decisionKind === k ? 'on' : ''} title={t(k === 'tech' ? 'composer.kindTechTip' : 'composer.kindReviewTip')} onClick={() => setDecisionKind(k)}>{label}</button>
                     ))}
-                  </div>
+                  </SlideGroup>
                   {/* 판정 기한: 그날 끝까지입니다. 하루 전과 지난 직후에 판정할 사람에게 알림이 갑니다. */}
-                  <div className="mini-seg due-pick" role="group" aria-label={t('composer.decisionDue')}>
+                  <SlideGroup className="mini-seg due-pick" role="group" aria-label={t('composer.decisionDue')}>
                     <span className="due-label">{t('composer.due')}</span>
                     {[['', t('composer.dueNone')], ['today', t('common.today')], ['tomorrow', t('common.tomorrow')]].map(([k, label]) => (
                       <button key={k} aria-pressed={due === k} className={due === k ? 'on' : ''} onClick={() => setDue(k)}>{label}</button>
@@ -1019,7 +1016,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                     <input type="date" className={`due-date${/^\d{4}-/.test(due) ? ' on' : ''}`} aria-label={t('composer.dueDate')} min={minDay}
                       onFocus={() => setMinDay(dateInputValue(new Date()))}
                       value={/^\d{4}-/.test(due) ? due : ''} onChange={(e) => setDue(e.target.value)} />
-                  </div>
+                  </SlideGroup>
                 </div>
               )}
             </div>
@@ -1106,7 +1103,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {dueError && <div className="composer-warn" role="alert">{sentenceLines(dueError)}</div>}
         {warnings.map((w) => <div key={w} className="composer-warn" role="status">{sentenceLines(w)}</div>)}
         {/* 도구 줄: [+ 넣기 메뉴] 이모지 · 멘션 | 질문 · 문장 다듬기 ……… 예약 · 보내기
-            아이콘 단추는 앱 말풍선(Tip)으로 이름을 보이고, 첨부·투표·사다리처럼 가끔 쓰는 것은 + 메뉴에 이름·설명과 함께 모읍니다. */}
+            모두 아이콘 단추이고 이름은 앱 말풍선(Tip)으로 보여요(글 단추·글쇠 안내 없음, P7). 첨부·투표·게임처럼 가끔 쓰는 것은 + 메뉴에 이름 한 줄로 모읍니다. */}
         <div className="composer-row">
           <ToolIcon label={t('composer.add')} className={`composer-plus${plusAnchor ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={!!plusAnchor}
             disabled={!connected} onClick={(event) => setPlusAnchor(plusAnchor ? null : event.currentTarget)}><Icon.Plus size={16} /></ToolIcon>
@@ -1115,20 +1112,19 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           <ToolIcon label={t('composer.mention')} kbd="@" onClick={insertAt}><Icon.At size={16} /></ToolIcon>
           {!threadMode && <span className="tool-sep" aria-hidden="true" />}
           {!threadMode && (
-            <button type="button" className={`tool-btn${asking ? ' on' : ''}`} onClick={toggleAsking} aria-pressed={asking}
-              title={t('composer.askPersonTip')}><Icon.Question size={16} /><span className="tool-label">{t('composer.askPerson')}</span></button>
+            <ToolIcon label={t('composer.askPerson')} tip={t('composer.askPersonTip')} className={asking ? 'on' : ''} onClick={toggleAsking} aria-pressed={asking}><Icon.Question size={16} /></ToolIcon>
           )}
           {/* 문장 다듬기는 지팡이 모양(시안 c-wand). 스레드 답글 입력칸에는 두지 않아요(시안: + · 이모지 · @ · 채널에도 보내기). */}
           {/* 봇이 쉬고 있을 때도 보이고(onNeedAi), 누르면 봇 플랫폼 선택 창부터 연 뒤 고르면 다듬는 방식 메뉴가 이어서 열립니다. */}
           {!threadMode && (rewriteEnabled || onNeedAi) && <>
-            <button ref={rewriteAnchor} className="tool-btn" disabled={!canRewrite(body, true, rewriteBusy)} aria-haspopup="menu" aria-expanded={rewriteOpen}
-              onClick={() => { if (rewriteEnabled) setRewriteOpen(!rewriteOpen); else onNeedAi?.('ai', () => setRewriteOpen(true)); }}
-              title={!body.trim() ? t('composer.polishNoBody') : rewriteEnabled ? t('composer.polishOn') : t('composer.polishNeedBot', { where: polishWhere, dm: !!dm })}><Icon.Wand size={15} /><span className="tool-label">{rewriteBusy ? t('composer.polishing') : t('composer.polish')}</span></button>
+            <ToolIcon label={rewriteBusy ? t('composer.polishing') : t('composer.polish')} disabled={!canRewrite(body, true, rewriteBusy)} aria-haspopup="menu" aria-expanded={rewriteOpen}
+              onClick={(e) => { rewriteAnchor.current = e.currentTarget; if (rewriteEnabled) setRewriteOpen(!rewriteOpen); else onNeedAi?.('ai', () => setRewriteOpen(true)); }}
+              tip={!body.trim() ? t('composer.polishNoBody') : rewriteEnabled ? t('composer.polishOn') : t('composer.polishNeedBot', { where: polishWhere, dm: !!dm })}>{rewriteBusy ? <i className="spin sm" aria-hidden="true" /> : <Icon.Wand size={15} />}</ToolIcon>
           </>}
           <span className="grow" />
-          {/* 글쇠 안내: 입력칸이 넉넉할 때만 보여요(shell.css 의 @container composer) */}
           {threadMode && <label className="c-also"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label>}
-          <span className="composer-keys" aria-hidden="true"><Kbd keys="↵" />{t('composer.keySend')}<Kbd keys="⇧↵" />{t('composer.keyNewline')}</span>
+          {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·모델·추론 강도. 채널 입력칸에는 승인 방식 칩이 없어요(봇은 늘 안전 실행). */}
+          {!threadMode && botChip}
           {!threadMode && <ToolIcon label={t('composer.schedule')} disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}
@@ -1153,18 +1149,12 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         <ScheduledListDialog items={scheduledHere} onClose={() => setScheduledOpen(false)} onSendNow={sendScheduledNow} onBack={backScheduled} onDelete={deleteScheduled} />
       )}
       {plusAnchor && (
-        <Menu anchor={plusAnchor} up onClose={() => setPlusAnchor(null)} width={264} label={t('composer.add')}>
-          <MenuItem className="menu-item rich" icon={<Icon.Clip size={16} />} disabled={attach.uploading > 0} onClick={() => { setPlusAnchor(null); attach.pick().finally(() => input.current?.focus()); }}>
-            <span className="mi-name">{t('composer.menuAttach')}</span><span className="mi-sub-line">{t('composer.menuAttachSub')}</span>
-          </MenuItem>
+        <Menu anchor={plusAnchor} up onClose={() => setPlusAnchor(null)} width={180} label={t('composer.add')}>
+          <MenuItem icon={<Icon.Clip size={16} />} disabled={attach.uploading > 0} onClick={() => { setPlusAnchor(null); attach.pick().finally(() => input.current?.focus()); }}>{t('composer.menuAttach')}</MenuItem>
           {!threadMode && <>
-            <MenuItem className="menu-item rich" icon={<Icon.Poll size={16} />} onClick={() => { setPlusAnchor(null); setPollOpen(true); }} aria-label={t('composer.menuPoll')}>
-              <span className="mi-name">{t('composer.menuPoll')}</span><span className="mi-sub-line">{t('composer.menuPollSub')}</span>
-            </MenuItem>
-            {/* 사다리는 게임 고르기 창의 '바로 결정' 묶음으로 옮겼어요(사다리 자체 동작은 그대로). 메뉴는 첨부·투표·게임 세 줄(사용자 확정). */}
-            <MenuItem className="menu-item rich" icon={<Icon.Game size={16} />} onClick={() => { setPlusAnchor(null); setGameOpen('pick'); }} aria-label={t('composer.menuGame')}>
-              <span className="mi-name">{t('composer.menuGame')}<span className="mi-new">{t('composer.menuGameNew')}</span></span><span className="mi-sub-line">{t('composer.menuGameSub')}</span>
-            </MenuItem>
+            <MenuItem icon={<Icon.Poll size={16} />} onClick={() => { setPlusAnchor(null); setPollOpen(true); }}>{t('composer.menuPoll')}</MenuItem>
+            {/* 사다리는 게임 고르기 창의 '바로 결정' 묶음으로 옮겼어요(사다리 자체 동작은 그대로). 메뉴는 첨부·투표·게임 세 줄, 이름 한 줄씩(r3). */}
+            <MenuItem icon={<Icon.Game size={16} />} onClick={() => { setPlusAnchor(null); setGameOpen('pick'); }}>{t('composer.menuGame')}</MenuItem>
           </>}
         </Menu>
       )}
@@ -1179,10 +1169,40 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 }
 
 // 입력칸 도구 줄의 아이콘 단추: 앱 말풍선(Tip)으로 이름(과 단축키)을 보입니다. 이름은 읽기 프로그램용 aria-label 로도 겁니다.
-function ToolIcon({ label, kbd = '', className = '', children, ...rest }) {
+// tip: 말풍선에 이름 대신 보일 한 줄(예: 사람에게 질문의 쓰임, 문장 다듬기를 쓸 수 없는 까닭). 읽기 프로그램에는 설명(aria-describedby)으로 걸려요.
+function ToolIcon({ label, tip = '', kbd = '', className = '', children, ...rest }) {
   return (
-    <Tip text={label} kbd={kbd} className="icon-tip">
-      {() => <button type="button" className={`tool-btn icon${className ? ` ${className}` : ''}`} aria-label={label} {...rest}>{children}</button>}
+    <Tip text={tip || label} kbd={kbd} className="icon-tip">
+      {(id) => <button type="button" className={`tool-btn icon${className ? ` ${className}` : ''}`} aria-label={label} aria-describedby={tip && tip !== label ? id : undefined} {...rest}>{children}</button>}
     </Tip>
+  );
+}
+
+// 분할 화면에서 포커스가 없는 칸(ChatPreview)의 입력칸: 실제 입력칸(위 Composer)과 같은 틀·높이·안내 글·도구 줄·봇 칩·보내기 단추를 그려요.
+// 칸을 눌러 실제 대화가 되어도 아래쪽이 한 칸도 움직이지 않게 하려는 것이라 따로 꾸미지 않아요. 누를 수 없고(inert) 쓰던 글은 이 Mac 의 초안(draftKey)을 그대로 보여요.
+// 칸 어디를 눌러도 그 칸이 실제 대화가 되고, 입력칸 자리를 눌렀으면 실제 입력칸이 커서를 받아요(ChatDesk.jsx).
+export function ComposerShell({ draftKey = null, connected = true, botChip = null, polish = true }) {
+  const { t } = useT();
+  const body = draftKey ? loadDraft(draftKey) : '';
+  const ready = !!body.trim();
+  const queued = ready && !connected;
+  return (
+    <div className="composer-wrap" inert aria-hidden="true" data-composer-shell="">
+      <div className="composer">
+        <AutoTextarea className="composer-input" readOnly tabIndex={-1} list min={36} max={200} placeholder={t('composer.ph.message')} value={body} />
+        <div className="composer-row">
+          <ToolIcon label={t('composer.add')} className="composer-plus" tabIndex={-1} disabled={!connected}><Icon.Plus size={16} /></ToolIcon>
+          <ToolIcon label={t('composer.emoji')} tabIndex={-1}><Icon.Smile size={16} /></ToolIcon>
+          <ToolIcon label={t('composer.mention')} tabIndex={-1}><Icon.At size={16} /></ToolIcon>
+          <span className="tool-sep" aria-hidden="true" />
+          <ToolIcon label={t('composer.askPerson')} tabIndex={-1}><Icon.Question size={16} /></ToolIcon>
+          {polish && <ToolIcon label={t('composer.polish')} tabIndex={-1} disabled={!canRewrite(body, true, false)}><Icon.Wand size={15} /></ToolIcon>}
+          <span className="grow" />
+          {botChip}
+          <ToolIcon label={t('composer.schedule')} tabIndex={-1} disabled={!body}><Icon.Clock size={16} /></ToolIcon>
+          <button type="button" className={`send${ready ? ' ready' : ''}${queued ? ' queued' : ''}`} tabIndex={-1} aria-label={t('composer.send')} disabled={!ready}>{queued ? <Icon.Clock size={15} /> : <Icon.Up size={16} />}</button>
+        </div>
+      </div>
+    </div>
   );
 }

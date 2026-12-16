@@ -41,7 +41,7 @@ const keepsFocus = (e) => !e.currentTarget.contains(e.target) || !!e.target.clos
 // hidden 은 작업 공간에서 숨었는지(늘 그려 두고 숨겨, 오가도 다시 만들지 않음). onActivate: 이 책상을 누르면 포커스를 이쪽으로.
 // work: App 의 작업 공간 조작(숨은 에이전트 대화 표시·분할 메뉴의 옆에 놓기·자리 바꾸기·숨기기).
 // strips: 채팅만 보는데 실제 칸이 없을 때의 알림 띠(App chatStrips). 포커스 칸이 비어 있으면 그 칸의 머리 줄 자리 아래에 그려요.
-export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = null, online = null, active = true, hidden = false, onActivate = null, work = null, desk, act, visible, appRef, rows, currentId, live, livePanels = null, liveOverlay = 0, previewPanels, sidesOf, onSide, onFocusWidth, mins = null, user, views, entryOf, linkPreview, zoomed, onZoom, canReopen, onReopen, onNew, onNewDm, onListDrop, previewFailed, onRetryPreview  = null }) {
+export default function ChatDesk({ strips = null, spaceNameOf = null, online = null, active = true, hidden = false, onActivate = null, work = null, desk, act, visible, appRef, rows, currentId, live, livePanels = null, liveOverlay = 0, previewPanels, previewChat = null, sidesOf, onSide, onFocusWidth, mins = null, user, views, entryOf, linkPreview, zoomed, onZoom, canReopen, onReopen, onNew, onNewDm, onListDrop, previewFailed, onRetryPreview  = null, cover = null }) {
   const { t } = useT();
   const leaves = chatLeaves(desk);
   const split = leaves.length > 1;
@@ -104,6 +104,25 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
   const nameOf = (room) => byId.get(room)?.title || entryOf(room)?.snap?.room?.title || t('chat.desk.unnamed', { kind: roomKind(byId.get(room) || entryOf(room)?.snap?.room) || '' });
   const kindOf = (room) => byId.get(room) || entryOf(room)?.snap?.room || null; // 글의 "채널"/"다이렉트 메시지"(core/roomTerms.mjs)
   const focusPane = (pid) => { if (pid !== desk.focus) act({ type: 'focus', pane: pid }); if (!active) onActivate?.(); };
+  // 미리보기 칸의 입력칸 자리(ComposerShell)를 눌렀는지: 누른 자리로 봐요(입력칸 모양은 inert 라 눌린 대상이 되지 않아요).
+  const onShell = (e) => {
+    const r = e.currentTarget.querySelector('[data-composer-shell]')?.getBoundingClientRect();
+    return !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  };
+  // 그 칸이 실제 대화가 된 뒤 실제 입력칸에 커서를 둬요(쓰던 글 끝). 실제 대화가 그려질 때까지 몇 프레임 기다려요.
+  const caretInto = (index) => {
+    let tries = 0;
+    const step = () => {
+      const input = content.current?.querySelector(`.chat-pane[data-chat-pane="${index}"][data-current="true"] textarea.composer-input:not(:disabled)`);
+      if (input && !input.closest('[data-composer-shell]')) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange?.(input.value.length, input.value.length);
+        return;
+      }
+      if (++tries < 30) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
   const closeTab = (room) => { act({ type: 'close', room, remember: true }); focusChatInput(); };
 
   // 끌어 놓기: 탭(칸 사이 옮기기·가장자리에 놓아 나누기)과 왼쪽 대화 목록의 줄. 작업 화면과 같은 훅·미리보기를 씁니다.
@@ -180,8 +199,8 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
       return <div className="chat-preview-wait" role="status"><LoadingText text={t('chat.desk.loading', { kind: roomKind(kindOf(pane.active)) || '', name: nameOf(pane.active) })} /></div>;
     }
     const sides = sidesOf(pane.active, width); // 옆 칸을 그리지 않는 좁은 칸이면 단추도 안 눌린 모양(App)
-    return <ChatPreview key={pane.active} snap={entry.snap} user={user} views={views} linkPreview={linkPreview} title={nameOf(pane.active)} info={byId.get(pane.active) || null} online={online} spaceName={spaceNameOf?.(entry.snap.room) || ''} prefScope={scopeOf?.(pane.active) || ''}
-      aiOn={sides.ai} infoOn={sides.info} onPanel={() => onSide(pane.active, width)} />; /* 칸 너비: 옆 칸을 나란히 놓을 자리가 없으면 App 이 칸을 실제 채팅으로 바꿔 잠깐 겹쳐 띄움 */
+    return <ChatPreview key={pane.active} snap={entry.snap} user={user} views={views} linkPreview={linkPreview} title={nameOf(pane.active)} info={byId.get(pane.active) || null} online={online} spaceName={spaceNameOf?.(entry.snap.room) || ''}
+      aiOn={sides.ai} infoOn={sides.info} onPanel={() => onSide(pane.active, width)} {...(previewChat?.(pane.active) || {})} />; /* 칸 너비: 옆 칸을 나란히 놓을 자리가 없으면 App 이 칸을 실제 채팅으로 바꿔 잠깐 겹쳐 띄움 */
   }
   // 칸의 옆 칸: 포커스 칸은 App 의 것(지금 대화가 보일 때만), 다른 칸은 그 칸에 보이는 대화의 것(미리보기를 받은 뒤)
   function paneSides(pid, focused, width) {
@@ -202,8 +221,10 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
   });
 
   return (
-    <section className="chat-desk" aria-label={t('chat.desk.aria')} hidden={hidden || undefined}>
-      <div className="desk-content chat-desk-content" ref={content} data-chat-drop-zone onScroll={(e) => { if (e.target === e.currentTarget) setScrollX(e.currentTarget.scrollLeft); }}>
+    <section className="chat-desk" aria-label={t('chat.desk.aria')} data-drop-note={t('misc.work.onlyChat')} hidden={hidden || undefined}>
+      {/* cover: 책상 자리를 덮는 목록 화면(스레드·북마크, App chatCover). 아래 칸은 그대로 두고 그 위에 그려요. */}
+      {cover && <div className="chat-desk-cover">{cover}</div>}
+      <div className="desk-content chat-desk-content" ref={content} inert={cover ? true : undefined} data-chat-drop-zone onScroll={(e) => { if (e.target === e.currentTarget) setScrollX(e.currentTarget.scrollLeft); }}>
         <div className="desk-canvas" data-desk-canvas style={canvas}>
           {leaves.map((pid, index) => {
             const rect = zoomedPid ? (pid === zoomedPid ? { x: 0, y: 0, ...size } : null) : geometry.panes[index];
@@ -216,7 +237,12 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
               <div key={pid} className={`chat-pane${focused && (split || work?.both) ? ' focused' : ''}`} data-chat-pane={index} data-current={focused}
                 data-narrow={inner <= NARROW_CARD || undefined} data-top={rect.y === 0 || undefined} data-corner={(rect.x === 0 && rect.y === 0) || undefined}
                 style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, '--ovl-w': `${focused ? liveOverlay : 0}px`, '--pane-x': `${rect.x - scrollX}px`, '--pane-w': `${rect.width}px` }}
-                onPointerDownCapture={(e) => { if (!keepsFocus(e)) focusPane(pid); }} onFocusCapture={(e) => { if (!keepsFocus(e)) focusPane(pid); }}>
+                onPointerDownCapture={(e) => {
+                  if (keepsFocus(e)) return;
+                  const toInput = !focused && onShell(e);
+                  focusPane(pid);
+                  if (toInput) { e.preventDefault(); caretInto(index); }
+                }} onFocusCapture={(e) => { if (!keepsFocus(e)) focusPane(pid); }}>
                 <div className="chat-pane-main">
                   {/* 빈 책상(열린 채팅 없음)에도 숨은 에이전트 대화 표시를 둬요(탭 줄이 없으니 칸 오른쪽 위에) */}
                   {blank && pid === leaves[leaves.length - 1] && work?.hidden && <div className="hidden-desk-float"><HiddenDesk work={work} own="chat" /></div>}
@@ -226,14 +252,15 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
                         const row = byId.get(room);
                         const name = nameOf(room);
                         const shown = pane.active === room;
+                        const previewTab = pane.preview === room; // 미리보기 탭(U-039): 기울임 제목, 두 번 누르면 고정
                         const isLive = shown && focused && currentId === room;
                         const unread = !isLive && row?.joined ? row.unread || 0 : 0;
                         const unreadText = t('chat.desk.unread', { n: unread });
                         return (
-                          <div key={room} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${tabArrival(`${pid}:${room}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${room}`}>
+                          <div key={room} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${previewTab ? ' preview' : ''}${tabArrival(`${pid}:${room}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${room}`}>
                             <button type="button" role="tab" id={`chat-tab-${room}`} aria-selected={shown} data-drag-source="tab" data-drag-kind="chat" data-drag-id={room} data-drag-label={name}
                               title={[unread ? `${name} · ${unreadText}` : name, focused && i < 9 ? `⌘${i + 1}` : ''].filter(Boolean).join(' · ')} tabIndex={shown || (pane.active == null && i === 0) ? 0 : -1}
-                              onClick={() => { act({ type: 'select', pane: pid, room }); focusChatInput(); }} onKeyDown={(e) => tabKey(e, pid, i)}>
+                              onClick={() => { act({ type: 'select', pane: pid, room }); focusChatInput(); }} onDoubleClick={previewTab ? () => act({ type: 'pin', room }) : undefined} onKeyDown={(e) => tabKey(e, pid, i)}>
                               {row?.dm || entryOf(room)?.snap?.room?.dm
                                 ? <Avatar id={(row?.dm || entryOf(room).snap.room.dm).userId} name={name} size="xs" />
                                 : <RoomTile id={room} title={name} size={16} />}

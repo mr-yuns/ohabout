@@ -117,7 +117,7 @@ export default function ReportHistory({ api, admin = false }) {
     } finally {
       if (mine === seq.current) setLoading(false);
     }
-  }, { failText: t('report.history.refreshFailed') });
+  });
   const loadMore = () => {
     const mine = seq.current;
     setMore(true);
@@ -131,13 +131,14 @@ export default function ReportHistory({ api, admin = false }) {
     // 당겨서 새로 고침 표시는 간격(grid gap)이 있는 목록 칸 바깥 맨 위에 둡니다(나타날 때 목록이 간격만큼 튀지 않게).
     <section className="reports-wrap" aria-label={admin ? t('report.history.adminList') : t('report.history.myList')} aria-busy={loading}>
       <PullRefresh pull={pull} />
+      {/* 상태 거르기는 칩(폰과 같은 모양) */}
       {admin && (
-        <label className="report-field rep-filter"><span className="rep-filter-lbl">{t('report.history.filter')}</span><Icon.Filter size={13} />
-          <select aria-label={t('report.history.filter')} value={status} onChange={(event) => { setStatus(event.target.value); setActiveReport(null); setResult({ items: [], next: null }); }}>
-            <option value="">{t('report.history.allStates')}</option>
-            {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+        <div className="rep-chips" role="group" aria-label={t('report.history.filter')}>
+          {[['', t('report.history.allStates')], ...Object.entries(REPORT_STATES)].map(([value, label]) => (
+            <button key={value || 'all'} type="button" className={`chip${status === value ? ' on' : ''}`} aria-pressed={status === value}
+              onClick={() => { if (status === value) return; setStatus(value); setActiveReport(null); setResult({ items: [], next: null }); }}>{label}</button>
+          ))}
+        </div>
       )}
       <div className="reports-list">
         {loading && !result.items.length && <p className="report-intro" role="status"><LoadingText /></p>}
@@ -148,18 +149,19 @@ export default function ReportHistory({ api, admin = false }) {
         {!loading && !error && !result.items.length && <p className="report-intro list-empty">{t('report.history.empty')}{!admin && <span>{t('report.history.emptyHint')}</span>}</p>}
         {result.items.map((item) => (
           <article className={`report-card${admin && activeReport === item.id ? ' open' : ''}`} key={item.id}>
-            <div className="rep-head">
+            {/* 관리자는 줄을 누르면 자세히(검토) 펼치기 — 따로 [확인] 단추 없음 */}
+            <div className={`rep-head${admin ? ' rep-toggle' : ''}`} {...(admin ? { role: 'button', tabIndex: 0, 'aria-expanded': activeReport === item.id, 'aria-label': t('report.history.check', { id: item.id }),
+              onClick: () => setActiveReport(activeReport === item.id ? null : item.id),
+              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveReport(activeReport === item.id ? null : item.id); } } } : {})}>
               <span className={`rep-ic ${item.kind}`} aria-hidden="true">{item.kind === 'message' ? <Icon.Chat size={15} /> : <Icon.Person size={15} />}</span>
               <div className="rep-lt">
                 <strong>{item.kind === 'message' ? t('report.history.messageReport') : t('report.history.userReport')} #{item.id}<span className={`rep-st ${item.status}`}>{REPORT_STATES[item.status]}</span></strong>
                 <small>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{whenText(item.createdAt)}</time></small>
               </div>
-              {admin && <button type="button" className="btn sm" aria-expanded={activeReport === item.id} aria-label={activeReport === item.id ? undefined : t('report.history.check', { id: item.id })} onClick={() => setActiveReport(activeReport === item.id ? null : item.id)}>
-                {activeReport === item.id ? t('report.history.closeDetail') : t('report.history.checkShort')}
-              </button>}
+              {admin && <span className="rep-chev" aria-hidden="true">{activeReport === item.id ? <Icon.Down size={14} /> : <Icon.Right size={14} />}</span>}
             </div>
             {!admin && <ReportTrack status={item.status} />}
-            {!admin && item.expiresAt && <p className="rep-exp"><time dateTime={item.expiresAt}>{dateText(item.expiresAt)}</time> {t('report.history.expires')}</p>}
+            {item.expiresAt && <p className="rep-exp"><time dateTime={item.expiresAt}>{dateText(item.expiresAt)}</time> {t('report.history.expires')}</p>}
             {admin && activeReport === item.id && (
               <ReportReview key={item.version} item={item} api={api} onSaved={(saved, overdue) => {
                 setResult((prior) => ({

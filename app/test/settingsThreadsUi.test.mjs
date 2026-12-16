@@ -57,19 +57,19 @@ test('알림 탭에는 알림과 Dock 동작을 유지하고 화면 표시 조�
 
 test('알림 목록의 스레드: 숨기기는 이 Mac의 목록에만 적용되고 알림은 채널 설정을 따른다고 숨기기 단추에 안내한다(예전 스레드 창의 자료)', async () => {
   const AlertsList = await loadDialog('AlertsList', 'components');
-  const html = renderToStaticMarkup(createElement(AlertsList, { onTurn() {}, onAgent() {}, onThread() {}, onBookmarks() {}, bookmarkCount: 4 }));
-  // 처음 읽는 동안은 표시 하나만(묶음마다 되풀이하지 않음). 북마크 바로 가기는 늘 맨 위
+  const html = renderToStaticMarkup(createElement(AlertsList, { onTurn() {}, onAgent() {}, onThread() {} }));
+  // 처음 읽는 동안은 표시 하나만(묶음마다 되풀이하지 않음). 북마크 줄은 알림 목록에 없어요(U-016: 입구는 ⌘K·채널 목록 머리)
   assert.equal((html.match(/불러오는 중/g) || []).length, 1);
-  assert.match(html, /<span class="room-title">북마크<\/span>/);
+  assert.doesNotMatch(html, /<span class="room-title">북마크<\/span>/);
   assert.doesNotMatch(html, /처리할 일이 없어요/);
   const { readKoSource } = await import('./koSource.mjs');
   const readFileSync = (url, enc) => readKoSource(url, enc);
   const src = readFileSync(new URL('../src/components/AlertsList.jsx', import.meta.url), 'utf8');
-  assert.match(src, /label="이 목록에서 숨기기" title="이 Mac의 목록에서 숨겨요\. 알림은 채널 설정을 따라요\."/);
+  assert.match(src, /label="이 목록에서 숨기기" title=\{offline \? '연결되면 할 수 있어요\.' : '이 Mac의 목록에서 숨겨요\. 알림은 채널 설정을 따라요\.'\}/);
   assert.match(readFileSync(new URL('../src/lib/useAlertSources.js', import.meta.url), 'utf8'), /toastRef\.current\?\.\('이 Mac의 목록에서 숨겼어요\. 답글을 달거나 멘션되면 다시 보여요\.'\);/);
   // 셋 다 비면 묶음 제목 없이 빈 상태 하나만(시안 nav.noti.empty)
   assert.match(src, /<b>처리할 일이 없어요<\/b>/);
-  assert.match(src, /const empty = !loading && !turnRows\.length && !svcRows\.length && !extRows\.length && !threadRows\.length && !agents\.length && !turnError && !threads\.error;/);
+  assert.match(src, /const nothing = !loading && !turnRows\.length && !svcRows\.length && !extRows\.length && !threadRows\.length && !agents\.length;\n\s*const empty = nothing && !turnError && !threads\.error;/);
   // 처리하거나 읽을 것만: 최근 알림 묶음은 없고, 스레드는 새 답글이 있는 것만, 내 차례는 남을 기다리는 것(waiting) 없이
   assert.doesNotMatch(src, /최근 알림/);
   assert.match(src, /const threadRows = threads\.items \|\| \[\];/, '방 서버가 새 답글이 있는 것만 줌(lib/useAlertSources.js)');

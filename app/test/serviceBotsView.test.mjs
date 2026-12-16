@@ -28,12 +28,12 @@ test('상태 한 줄: 확인 필요 > 일하는 중 > 기다리는 중 > 실패 
   assert.equal(botStatus({ state: 'on', places: [] }).text, '아직 둔 곳이 없어요');
 });
 
-test('목록 묶음: 확인 필요 · 내 봇 · 이 Mac에서 실행하지 않음, 찾기는 이름·핸들', () => {
+test('목록 하나(r3 D6): 확인할 게 있어도 자리 그대로, 이 Mac에서 실행하지 않는 봇만 작은 묶음, 찾기는 이름·핸들', () => {
   const bots = [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', thisMac: true }, { id: 2, name: '주간 보고 봇', handle: 'weekly', thisMac: true }, { id: 3, name: '배포 알림 봇', handle: 'deploy', thisMac: false }];
-  const g = groupBots(bots, (id) => (id === 2 ? 1 : 0));
-  assert.deepEqual(g.map((x) => [x.key, x.bots.map((b) => b.id)]), [['asks', [2]], ['mine', [1]], ['other', [3]]]);
-  assert.deepEqual(groupBots(bots, () => 0, 'GUARD').map((x) => x.bots.map((b) => b.id)), [[1]]);
-  assert.deepEqual(groupBots(bots, () => 0, '없는').length, 0);
+  const g = groupBots(bots);
+  assert.deepEqual(g.map((x) => [x.key, x.label, x.bots.map((b) => b.id)]), [['main', '', [1, 2]], ['other', '이 Mac에서 실행하지 않음', [3]]]);
+  assert.deepEqual(groupBots(bots, 'GUARD').map((x) => x.bots.map((b) => b.id)), [[1]]);
+  assert.deepEqual(groupBots(bots, '없는').length, 0);
 });
 
 test('예약 글과 폼 왕복: 서버가 저장한 cron 을 폼으로 열어 다시 보내면 같은 예약', () => {
@@ -121,12 +121,12 @@ test('진행 카드: 번역 칸(notes.svc.card.*)으로 보는 사람 언어의 
   } finally { setLocale('ko'); }
 });
 
-test('멘션: 후보는 이름·핸들로, 부를 수 없는 봇은 "○○님만", 보낼 때 막고 긴 이름부터 맞춤', () => {
+test('멘션: 후보는 이름·핸들로, 부를 수 있는 봇만(r3 D6), 직접 적은 부를 수 없는 봇은 보낼 때 막고 긴 이름부터 맞춤', () => {
   const bots = [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', ownerName: '김하늘', canAsk: false }, { id: 2, name: 'CI', handle: 'ci', ownerName: '나주인', canAsk: true }];
   const c = svcMentionCandidates(bots, 'ci');
-  assert.deepEqual(c.map((x) => [x.id, x.canAsk]), [[1, false], [2, true]]);
-  assert.equal(svcMentionRole(c[0]), '서비스 봇 · 김하늘님만 부를 수 있어요');
-  assert.equal(svcMentionRole(c[1]), '서비스 봇 · 나주인님');
+  assert.deepEqual(c.map((x) => x.id), [2]);
+  assert.equal(svcMentionRole(c[0]), '서비스 봇 · 나주인님');
+  assert.equal(svcMentionRole({ ...c[0], paused: true }), '서비스 봇 · 나주인님 · 멈춤');
   assert.match(svcMentionsOf('@CI 지킴이 봐 줘', bots).error, /김하늘님만/);
   assert.deepEqual(svcMentionsOf('@CI 봐 줘', bots), { ids: [2], error: '' });
   assert.deepEqual(svcMentionsOf('그냥 글', bots), { ids: [], error: '' });
@@ -210,7 +210,7 @@ test('사용량·핸들·알림 줄', () => {
   assert.equal(handleProblem('ab'), '영문 소문자·숫자·-로 3~30자예요.');
   assert.equal(handleProblem('ci-guard'), '');
   assert.equal(askRow({ id: 1, botName: '릴리스 봇', kind: 'tool', tool: 'Bash', createdAt: new Date(Date.now() - 180e3).toISOString() }, '배포 준비').title, '릴리스 봇 · 명령 실행 승인');
-  assert.match(askRow({ id: 2, botName: 'x', kind: 'svcRun' }).title, /PC 작업 확인/);
+  assert.match(askRow({ id: 2, botName: 'x', kind: 'svcRun' }).title, /Mac 작업 확인/);
 });
 
 test('템플릿 8개: 웹훅 거르기 이벤트는 프리셋이 아는 이름, 예약은 서버가 받는 모양', () => {

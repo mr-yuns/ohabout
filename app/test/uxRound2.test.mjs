@@ -10,23 +10,24 @@ import { profileLines, profilePerson } from '../src/lib/members.js';
 import { readKoSource } from './koSource.mjs';
 import { readFileSync } from 'node:fs';
 import { createI18n } from '../core/i18n/index.mjs';
+import { roomActions } from '../src/lib/roomActions.js';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).map(String).filter((n) => /\.(jsx?|mjs|cjs)$/.test(n)).map((n) => `${dir}/${n}`);
 
 test('보관된 방의 내 봇 선택 창: 플랫폼 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음), 채널 정보의 역할 칩도 막음', () => {
-  const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼을 바꿀 수 없어요\.';/);
-  assert.match(setup, /const archived = !!room\.archived;/);
-  assert.match(setup, /if \(\(next === ai && !\(following && next !== 'none'\)\) \|\| saving \|\| archived\) return;/); // AI 저장을 보내지 않음
-  assert.match(setup, /if \(following \|\| saving \|\| archived \|\| !showFollow \|\| !follow\.canFollow\) return;/); // 기본 따르기도 보내지 않음
+  const setup = read('src/components/BotChip.jsx');
+  assert.match(setup, /export const archivedNote = \(t\) => '보관한 채널이라 봇 플랫폼을 바꿀 수 없어요\.';/);
+  assert.match(setup, /const archived = !!room\.archived \|\| !onMine;/);
+  assert.match(setup, /if \(\(next === ai && !\(following && next !== 'none'\)\) \|\| saving \|\| archived\) return false;/); // AI 저장을 보내지 않음
+  assert.match(setup, /if \(following \|\| saving \|\| archived \|\| !showFollow \|\| !follow\.canFollow\) return false;/); // 기본 따르기도 보내지 않음
   const info = read('src/components/InfoPanel.jsx');
   assert.match(info, /if \(next === saved\.current \|\| room\.archived\) return;/); // 역할 저장을 보내지 않음(채널 정보의 내 역할 줄)
-  assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 2); // '기본 따르기'·'안 씀' 줄
-  assert.match(setup, /disabled=\{saving \|\| !!blocked \|\|/); // Claude·Codex 줄(AiRows: 보관된 채널은 blocked 로)
-  assert.match(setup, /blocked=\{archived \? archivedNote\(\) : ''\}/);
+  assert.equal((setup.match(/disabled: saving \|\| archived \|\|/g) || []).length, 2); // '기본 따르기'·'사용 안 함' 줄
+  assert.match(read('src/components/PlatformRows.jsx'), /disabled: saving \|\| !!blocked \|\|/); // 플랫폼 줄(보관된 채널은 blocked 로)
+  assert.match(setup, /const blocked = archived \? archivedNote\(t\) : '';/);
   assert.match(info, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{busy \|\| !!room\.archived\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
-  assert.match(setup, /\{blocked && <div className="menu-label ai-switch-note">\{blocked\}<\/div>\}/);
+  assert.match(read('src/components/PlatformRows.jsx'), /if \(blocked\) return <div className="menu-label ai-switch-note">\{blocked\}<\/div>;/);
   const chips = read('src/dialogs/RoomDialogs.jsx');
   assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false, labelOf = \(p\) => p \}\)/);
   assert.equal((chips.slice(chips.indexOf('export function ChipChoice'), chips.indexOf('// 이름·메일·직무로 사람을 찾습니다')).match(/disabled=\{disabled\}/g) || []).length, 3);
@@ -48,12 +49,11 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 0);
   assert.equal(runner.split('설정에서 작업 공간 기본 플랫폼을 선택해 주세요.').length - 1, 1);
   assert.ok(read('electron/orchestrator.mjs').split('작업 공간에서 확인해 주세요').length - 1 >= 3);
-  // 방 메뉴: 채널 봇 설정은 [내 봇 설정](머리글 내 봇 창), 역할은 [내 역할](채널 정보) 두 줄로 나눠요(2026-12-13 봇 설정을 한곳으로 모음)
-  const ko = createI18n('ko');
-  assert.equal(ko.t('chat.roomMenu.botSetup'), '내 봇 설정');
-  assert.equal(ko.t('chat.roomMenu.myRole'), '내 역할');
-  assert.match(read('src/components/RoomMenu.jsx'), />내 봇 설정<\/MenuItem>/);
-  assert.match(read('src/components/RoomMenu.jsx'), />내 역할<\/MenuItem>/);
+  // 방 메뉴에는 내 봇 설정·내 역할이 없어요(r2 메뉴 다듬기): 내 봇은 머리글 내 봇 칩, 역할은 채널 정보의 구성원 구역에서
+  for (const surface of ['row', 'header']) {
+    const ids = roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }, { surface }).map((x) => x.id);
+    assert.ok(!ids.includes('botSetup') && !ids.includes('members'), surface);
+  }
 });
 
 test('진행 단계 줄: 이름을 아직 적지 않은 단계는 줄임표가 아니라 "이름 없음"', () => {
@@ -67,12 +67,14 @@ test('확인 창은 열려 있는 메뉴(내 AI 선택 창)보다 위에 떠서 
   const z = (sel) => Number(new RegExp(`${sel.replace(/\./g, '\\.')} \\{[^}]*z-index: (\\d+)`).exec(css)[1]);
   assert.ok(z('.overlay.confirm') > z('.menu'), '확인 창 > 메뉴');
   assert.ok(z('.menu') > z('.overlay'), '메뉴 > 보통 대화상자(대화상자 안에서 연 메뉴가 보여야 함)');
-  assert.ok(z('.tip') > z('.overlay.confirm') && z('.toast') > z('.overlay.confirm'));
+  assert.ok(z('.tip') > z('.overlay.confirm'));
+  // 알림 줄은 ui/toast.css 한 곳(Mac·폰 같은 모양): z-index 는 --toast-z(Mac 기본 80)
+  assert.ok(80 > z('.overlay.confirm') && /z-index: var\(--toast-z, 80\)/.test(read('src/ui/toast.css')));
   assert.match(read('src/ui.jsx'), /<div className=\{`overlay\$\{size === 'confirm' \? ' confirm' : ''\}\$\{centered \? ' center' : ''\}`\}/);
 });
 
 test('링크 칸 자리 글, 예전 방 둘러보기는 없고 방은 찾기(⌘K)에서 찾음(공개 채널만 채널 둘러보기에)', () => {
-  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소를 넣고 띄어쓰기',/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소',\n    keysTip: '띄어쓰기·Enter·쉼표를 누르면 링크 카드가 돼요\.',/); // 키 안내는 자리 글이 아니라 말풍선(title)에
   const rooms = read('src/dialogs/RoomDialogs.jsx');
   // 예전 방 둘러보기 창과 그 문구·모양은 없음. 같은 이름의 방 안내는 찾기(⌘K)만 가리킴
   // 채널 둘러보기(BrowseChannelsDialog)는 공개 채널 목록(public-rooms)만 보여 줌(비공개 채널은 초대로만)
@@ -94,7 +96,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('프로필 창: 상태 메시지가 있으면 "상태 메시지" 줄로 보이고, 없으면 그 줄이 없음', async () => {
   const out = path.join(dir, 'profile.mjs');
-  await build({ entryPoints: [new URL('../src/dialogs/ProfileDialog.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent' });
+  await build({ entryPoints: [new URL('../src/dialogs/ProfileDialog.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', loader: { '.png': 'dataurl' }, logLevel: 'silent' });
   const { default: ProfileDialog } = await import(pathToFileURL(out).href);
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');

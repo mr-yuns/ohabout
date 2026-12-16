@@ -55,7 +55,7 @@ test('구체적으로 알 수 있는 것은 까닭 이름이 나와요(판정 �
     'gh --repo=o/r pr merge 1': 'gh pr merge(병합)',
     'gh -Ro/r pr merge 1': 'gh pr merge(병합)',
     'git push origin HEAD:main': 'git push → main(기본·보호 브랜치에 바로 올리기)',
-    'git push --prune origin': 'git push --prune(원격 브랜치 지우기)',
+    'git push --prune origin': 'git push --prune(원격 브랜치 삭제)',
     'git -c alias.m=merge m feature': 'git -c 설정(별칭·명령 실행 설정)',
     'curl -X PUT https://api.github.com/repos/o/r/pulls/1/merge': 'GitHub REST·GraphQL 쓰기',
     'gh api graphql -f query=x': 'gh api graphql',
@@ -169,13 +169,13 @@ test('fix-review 탐침: 예약어·zsh 앞 명령·모르는 감싸기·git 줄
   assert.equal(forcedCommand('if true; then gh pr merge 1; fi'), 'gh pr merge(병합)');
   assert.equal(forcedCommand('noglob gh pr merge 1'), 'gh pr merge(병합)');
   assert.equal(forcedCommand('=gh pr merge 1'), 'gh pr merge(병합)');
-  assert.equal(forcedCommand('git push --delet origin x'), 'git push --delete(브랜치 지우기)');
+  assert.equal(forcedCommand('git push --delet origin x'), 'git push --delete(브랜치 삭제)');
   assert.equal(forcedCommand('git push --force-w origin x'), 'git push --force(강제 push)');
   assert.equal(forcedCommand('git push --push-opt=merge_request.merge origin x'), 'git push -o(원격 서버 옵션·자동 병합)');
   assert.equal(forcedCommand('git push origin x:heads/main'), 'git push → main(기본·보호 브랜치에 바로 올리기)');
   assert.equal(forcedCommand('glab mr accept 1'), 'glab mr merge(병합)');
   assert.equal(forcedCommand('glab mr del 1'), 'glab mr delete');
-  assert.equal(forcedCommand('glab issue del 1'), 'glab issue delete(이슈 지우기)');
+  assert.equal(forcedCommand('glab issue del 1'), 'glab issue delete(이슈 삭제)');
   assert.equal(forcedCommand('curl -sXPUT https://api.github.com/repos/o/r/pulls/1/merge'), 'GitHub REST·GraphQL 쓰기');
   assert.equal(forcedCommand('curl -X PUT https://x:tok@api.github.com/repos/o/r/pulls/1/merge'), 'GitHub REST·GraphQL 쓰기');
   assert.equal(forcedCommand('curl -sXPOST https://x:y@slack.com/api/chat.postMessage'), 'Slack API 글 쓰기');
@@ -185,7 +185,7 @@ test('fix-review 탐침: 예약어·zsh 앞 명령·모르는 감싸기·git 줄
   // Codex·ACP argv 안의 예약어·앞 명령
   assert.equal(forcedCommand(['/bin/zsh', '-lc', 'if true; then gh pr merge 1; fi']), 'gh pr merge(병합)');
   assert.equal(forcedCommand(['/bin/zsh', '-lc', 'noglob gh pr merge 1']), 'gh pr merge(병합)');
-  assert.equal(forcedCommand(['/bin/zsh', '-lc', 'for i in 1; do git push --delet origin x; done']), 'git push --delete(브랜치 지우기)');
+  assert.equal(forcedCommand(['/bin/zsh', '-lc', 'for i in 1; do git push --delet origin x; done']), 'git push --delete(브랜치 삭제)');
 });
 
 test('fix-review: 흔한 읽기 명령은 그대로 통과', () => {

@@ -7,9 +7,11 @@
 import React, { useEffect, useState } from 'react';
 import { Icon } from '../lib/icons.jsx';
 import { cancelLine, peekGame, putGame, putPrivate, runGameAction } from '../lib/games.js';
+import { PlatformIcon } from './AgentIcon.jsx';
 import { TWENTY_ANSWER_NAMES, aiName, wordResultText, humanReason, judgingText, letterText, pausedRefereeChoices, pauseText, refereeChoices, scoreRows, verdictLine, voteView, wordProblem } from '../lib/wordGames.js';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { SlideGroup } from '../ui/slide.jsx';
 import './wordGames.css';
 
 const BTN = {
@@ -110,7 +112,7 @@ function PausedPanel({ game, nameOf, meId, live, busy, b, played, members, dm = 
             <button key={c.id} type="button" role="radio" aria-checked={false} className="word-referee" disabled={!c.ok || !!busy}
               onClick={async () => { if (await call('referee', { userId: c.id }, `ref${c.id}`)) setPicking(false); }}>
               {busy === `ref${c.id}` ? <Spin /> : <Icon.Sparkle size={14} />}
-              <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small> · {aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
+              <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small className="plat-inline"> · <PlatformIcon id={c.ai} label={aiName(c.ai)} size={12} />{aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
             </button>
           )) : <p className="word-note">{t('games.wordUi.noSwitch')}</p>}
         </div>
@@ -327,10 +329,10 @@ function Twenty({ game, nameOf, meId, live, busy, send, b }) {
       ) : null}
       {game.phase === 'vote' && st.answer ? <p className="word-note">{t('games.wordUi.voteNote', { answer: st.answer })}</p> : null}
       {myTurn && live ? <>
-        <div className="word-seg" role="radiogroup" aria-label={t('games.wordUi.actionGroup')}>
+        <SlideGroup className="word-seg" role="radiogroup" aria-label={t('games.wordUi.actionGroup')}>
           <button type="button" role="radio" aria-checked={kind === 'ask'} className={kind === 'ask' ? 'on' : ''} onClick={() => setKind('ask')}>{t('games.wordUi.ask')}</button>
           <button type="button" role="radio" aria-checked={kind === 'guess'} className={kind === 'guess' ? 'on' : ''} onClick={() => setKind('guess')}>{t('games.wordUi.guess')}</button>
-        </div>
+        </SlideGroup>
         <Entry key={`${game.turnSeq}-${kind}`} autoFocus placeholder={kind === 'ask' ? t('games.wordUi.askPlaceholder') : t('games.wordUi.answer')} label={kind === 'ask' ? t('games.wordUi.ask') : t('games.wordUi.answer')} b={b} busy={busy} maxLength={80}
           onSend={(text) => send({ path: 'move', body: { kind, data: { text } } }, 'entry')} />
       </> : null}
@@ -362,14 +364,14 @@ export function RefereePicker({ members, meId, dm = null, value, onChange, disab
   const choices = refereeChoices(members, meId, dm);
   if (!choices.length) return <p className="word-note">{t('games.wordUi.noBots', { kind: roomKind(dm) })}</p>;
   return (
-    <div className="word-referees" role="radiogroup" aria-label={t('games.wordUi.refereeBot')}>
+    <SlideGroup variant="ring" className="word-referees" role="radiogroup" aria-label={t('games.wordUi.refereeBot')}>
       {choices.map((c) => (
         <button key={c.id} type="button" role="radio" aria-checked={value === c.id} className={`word-referee${value === c.id ? ' on' : ''}`} disabled={disabled || !c.ok}
           title={c.reason || undefined} onClick={() => onChange(c.id)}>
           {value === c.id ? <Icon.Check size={14} /> : <Icon.Sparkle size={14} />}
-          <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small> · {aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
+          <span><b>{c.mine ? t('games.wordUi.myBot') : t('games.wordUi.botOf', { name: c.name })}</b>{c.ai ? <small className="plat-inline"> · <PlatformIcon id={c.ai} label={aiName(c.ai)} size={12} />{aiName(c.ai)}</small> : null}{c.reason ? <small className="why">{c.reason}</small> : null}</span>
         </button>
       ))}
-    </div>
+    </SlideGroup>
   );
 }

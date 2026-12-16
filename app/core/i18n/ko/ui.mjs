@@ -16,7 +16,7 @@ export default {
   splitLabel: '옆 칸 크기 조절',
   splitTip: '끌어서 크기를 바꿔요 · 두 번 누르면 처음 크기로',
   crashTitle: '문제가 생겼어요',
-  crashHint: '화면을 다시 불러오면 대부분 돌아와요.',
+  crashHint: '화면을 새로고침하면 대부분 돌아와요.',
   partError: '이 부분을 보여 줄 수 없어요.',
   partRetry: '다시 그리기',
 };

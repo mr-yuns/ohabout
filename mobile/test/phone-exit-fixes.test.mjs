@@ -19,7 +19,7 @@ test('나간 다이렉트 메시지(글 없음)는 DM 탭과 홈 묶음에서 �
 
 test('혼자 남은 채널은 방 정보 맨 아래에 채널 삭제가 있고, 나가기가 last_member 로 거절되면 삭제 확인으로 다시 물어요', () => {
   const src = read('src/ui/RoomDetails.jsx');
-  assert.match(src, /exit === 'deleteRoom' \? <div className="room-details-prefs room-details-leave"><NavRow icon="Trash"/);
+  assert.match(src, /exit === 'deleteRoom' \? <div className="room-details-prefs room-details-leave"><NavRow danger chevron=\{false\} title=\{t\('chat\.roomMenu\.deleteRoom'\)\}/);
   assert.match(src, /room\.api\('DELETE', `\/api\/rooms\/\$\{roomId\}`\)/);
   assert.match(src, /e\?\.code !== 'last_member'[\s\S]{0,80}setDelAsk\(\{ last: true \}\)/);
   assert.match(src, /e\?\.code !== 'has_members'[\s\S]{0,80}deleteHasMembers\(\)/);

@@ -7,13 +7,17 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiLabelOf } from '@app/lib/format.js';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
+
 import { remainLabel, remainSoon, foreignChoices } from '@app/lib/aiParts.js';
 import { flowStartText, foreignNotes, foreignRoomLabel } from '@core/flowStart.mjs';
 import { handoffText } from '@core/botHandoff.mjs';
-import { Busy, Header, Icon, Sheet, haptic } from './parts.jsx';
-import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalPlaceLabel, approvalTitle, approvalWhere, approvalPreview, directAllow, botCardText, choiceAnswer, folderShown, isBotCard, isLong, macOnlyText, toolName } from './aiState.js';
+import { Busy, Header, Icon, Sheet, SlideGroup, haptic, usePull } from './parts.jsx';
+import { aiName, approvalQuestion, approvalLines, approvalStripText, approvalSummary, approvalCardSummary, approvalPlace, approvalTitle, approvalWhere, approvalPreview, directAllow, choiceAnswer, folderShown, isLong, macOnlyText, toolName } from './aiState.js';
 import { ApprovalQueue } from './aiFeed.js';
-import { askSheetTitle } from './serviceBots.js';
+
+/** 승인 시트의 '플랫폼' 칸: 아이콘 + 이름(플랫폼은 어디서나 아이콘과 함께, Mac 승인 창과 같음) */
+const PlatValue = ({ id, label }) => (id ? <span className="plat-inline"><PlatformIcon id={id} label={label} size={14} />{label}</span> : label);
 
 
 export const ApprovalContext = createContext({ list: [], open: () => {} });
@@ -33,7 +37,7 @@ export function useApprovals({ room, toast, enabled }) {
     return () => { off(); queue.stop(); setState(queue.state); };
   }, [enabled, queue]);
   const current = state.list.find((x) => x.id === state.openId) || null;
-  return { list: state.list, current, refresh: queue.refresh, open: queue.open, close: queue.close, respond: queue.respond };
+  return { list: state.list, current, refresh: queue.refresh, reload: () => queue.refresh(true), open: queue.open, close: queue.close, respond: queue.respond };
 }
 
 // 남은 시간 글자(1분 아래면 .soon). 에이전트 탭의 승인 대기 띠도 같이 씁니다.
@@ -92,8 +96,8 @@ function Facts({ a }) {
   const { t } = useT();
   return (
     <dl className="ap-facts">
-      <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.ai)}</dd></div>
-      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{a.svcBot?.pcWork ? t('notes.svc.wait', { wait: '@pcWork' }) : a.kind === 'form' && a.server ? t('desktop.notify.formTool', { server: a.server }) : toolName(a.tool)}</dd></div> : null}
+      <div><dt>{t('chat.approval.platform')}</dt><dd><PlatValue id={a.ai} label={aiName(a.ai)} /></dd></div>
+      {a.tool && a.kind !== 'plan' && a.kind !== 'choice' ? <div><dt>{t('chat.approval.action')}</dt><dd>{a.kind === 'form' && a.server ? t('desktop.notify.formTool', { server: a.server }) : toolName(a.tool)}</dd></div> : null}
       {a.server ? <div><dt>{t('chat.approval.mcp')}</dt><dd className="mono-text">{a.server}</dd></div> : null}
       {a.cwd ? <div><dt>{t('mobile.approvals.folder')}</dt><FolderPath cwd={a.cwd} /></div> : null}
     </dl>
@@ -136,24 +140,29 @@ function Choices({ a, onAnswer, setError }) {
   });
   return (
     <>
-      {(a.questions || []).map((q) => (
-        <div key={q.id} className="ap-q">
-          {q.header ? <p className="ap-label">{q.header}</p> : null}
-          <p className="ap-q-text selectable">{q.question}</p>
-          <div className="ap-options" role={q.multi ? 'group' : 'radiogroup'} aria-label={q.question}>
-            {(q.options || []).map((o) => {
-              const on = !String(typed[q.id] || '').trim() && (picked[q.id] || []).includes(o.label);
-              return (
-                <button key={o.label} type="button" className={`ap-option${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { haptic('select'); setTyped((cur) => ({ ...cur, [q.id]: '' })); toggle(q, o.label); }}>
-                  <b>{o.label}</b>{o.description ? <span>{o.description}</span> : null}
-                  {o.preview ? <pre className="ap-pre ai-q-preview">{o.preview}</pre> : null}
-                </button>
-              );
-            })}
+      {(a.questions || []).map((q) => {
+        // 하나만 고르는 질문은 고른 고리 하나가 미끄러지고(SlideGroup), 여럿 고르는 질문은 칸마다 따로 켜져요.
+        const Options = q.multi ? 'div' : SlideGroup;
+        const ring = q.multi ? {} : { variant: 'ring' };
+        return (
+          <div key={q.id} className="ap-q">
+            {q.header ? <p className="ap-label">{q.header}</p> : null}
+            <p className="ap-q-text selectable">{q.question}</p>
+            <Options {...ring} className="ap-options" role={q.multi ? 'group' : 'radiogroup'} aria-label={q.question}>
+              {(q.options || []).map((o) => {
+                const on = !String(typed[q.id] || '').trim() && (picked[q.id] || []).includes(o.label);
+                return (
+                  <button key={o.label} type="button" className={`ap-option${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { haptic('select'); setTyped((cur) => ({ ...cur, [q.id]: '' })); toggle(q, o.label); }}>
+                    <b>{o.label}</b>{o.description ? <span>{o.description}</span> : null}
+                    {o.preview ? <pre className="ap-pre ai-q-preview">{o.preview}</pre> : null}
+                  </button>
+                );
+              })}
+            </Options>
+            <input className="ap-input" maxLength={2000} value={typed[q.id] || ''} placeholder={q.options?.length ? t('mobile.approvals.typeOther') : t('mobile.approvals.typeAnswer')} aria-label={t('chat.choice.typeAria', { q: q.question })} onChange={(e) => setTyped((cur) => ({ ...cur, [q.id]: e.target.value }))} />
           </div>
-          <input className="ap-input" maxLength={2000} value={typed[q.id] || ''} placeholder={q.options?.length ? t('mobile.approvals.typeOther') : t('mobile.approvals.typeAnswer')} aria-label={t('chat.choice.typeAria', { q: q.question })} onChange={(e) => setTyped((cur) => ({ ...cur, [q.id]: e.target.value }))} />
-        </div>
-      ))}
+        );
+      })}
       <div className="ap-btns">
         <Busy className="btn lg" onClick={() => onAnswer({})} onError={(e) => setError(e.message)}>{t('chat.choice.skip')}</Busy>
         <Busy className="btn primary lg" disabled={!answer} onClick={() => onAnswer(answer)} onError={(e) => setError(e.message)}>{t('chat.choice.send')}</Busy>
@@ -178,39 +187,16 @@ function Plan({ a, onAnswer, setError, foldAt = 0 }) {
       <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={a.detail || ''} names={[]} /></div>
       {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('chat.msg.collapse') : t('ai.parts.viewAll')}</button> : null}
       <p className="ap-label">{t('ai.parts.after')}</p>
-      <div className="ap-options" role="radiogroup" aria-label={t('ai.parts.afterLabel')}>
+      <SlideGroup variant="ring" className="ap-options" role="radiogroup" aria-label={t('ai.parts.afterLabel')}>
         {choices.map((c) => (
           <button key={c.value} type="button" role="radio" aria-checked={next === c.value} className={`ap-option${next === c.value ? ' on' : ''}`} onClick={() => { haptic('select'); setNext(c.value); }}>
             <b>{c.label}</b>{c.description ? <span>{c.description}</span> : null}
           </button>
         ))}
-      </div>
+      </SlideGroup>
       <div className="ap-btns">
         <Busy className="btn lg" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{t('ai.parts.keepPlanning')}</Busy>
         <Busy className="btn primary lg" onClick={() => onAnswer(next)} onError={(e) => setError(e.message)}>{t('ai.parts.approveGo')}</Busy>
-      </div>
-    </>
-  );
-}
-
-// 봇 승인 카드(남이 부른 봇의 파일 읽기·확인하지 않은 플랫폼의 실행 전 확인): Mac 승인 창과 같은 글(@app/lib/aiParts.js botCardText).
-// 누가·어느 대화·어떤 파일(요청)·왜, [거절]·[이 파일만 허용]/[실행]. 계속 허용은 없어요.
-function BotCard({ a, rooms, onAnswer, setError }) {
-  const { t } = useT();
-  const card = botCardText(a);
-  return (
-    <>
-      <dl className="ap-facts">
-        <div><dt>{t('chat.approval.caller')}</dt><dd>{a.bot?.caller || t('mobile.approvals.unknownCaller')}</dd></div>
-        <div><dt>{approvalPlaceLabel(a, rooms)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
-        <div><dt>{t('chat.approval.platform')}</dt><dd>{aiName(a.bot?.platform || a.ai)}</dd></div>
-        {a.bot?.why ? <div><dt>{t('chat.approval.why')}</dt><dd>{a.bot.why}</dd></div> : null}
-      </dl>
-      {a.detail ? <Detail text={a.detail} label={card.label} lines={approvalLines(a)} /> : null}
-      <p className="ap-note"><Icon.Info size={14} /> {card.note}</p>
-      <div className="ap-btns">
-        <Busy className="btn lg" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{card.deny}</Busy>
-        <Busy className="btn primary lg" onClick={() => onAnswer('once')} onError={(e) => setError(e.message)}>{card.allow}</Busy>
       </div>
     </>
   );
@@ -224,26 +210,12 @@ function FlowCard({ a, rooms, onAnswer, setError }) {
       <dl className="ap-facts">
         <div><dt>{a.flow?.handoff ? handoffText(t).gateLabel : flowStartText(t).foreignTask}</dt><dd>{a.flow?.title || a.detail || ''}</dd></div>
         <div><dt>{foreignRoomLabel(({ channel: false, dm: true })[approvalPlace(a, rooms)] ?? null, t)}</dt><dd>{approvalWhere(a, rooms)}</dd></div>
-        <div><dt>{flowStartText(t).foreignPlatform}</dt><dd>{aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)}</dd></div>
+        <div><dt>{flowStartText(t).foreignPlatform}</dt><dd><PlatValue id={a.flow?.platform || a.ai} label={aiLabelOf(a.flow?.platform || a.ai) || aiName(a.flow?.platform || a.ai)} /></dd></div>
       </dl>
       {foreignNotes(a.flow?.askMode, a.flow?.foreign, t).map((line) => <p key={line} className="ap-note"><Icon.Info size={14} /> {line}</p>)}
       <div className="ap-btns ap-btns-3">
         {foreignChoices(t).map((c) => <Busy key={c.answer} className={`btn lg${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(c.answer === 'run' ? 'once' : c.answer)} onError={(e) => setError(e.message)}>{c.label}</Busy>)}
       </div>
-    </>
-  );
-}
-
-// 서비스 봇 PC 작업 확인의 "봇이 하려는 일": 봇이 쓴 마크다운을 글로 그리고, 길면 접어 두고 [전체 보기](계획 승인과 같은 모양)
-function SvcWork({ text }) {
-  const { t } = useT();
-  const long = isLong(text);
-  const [all, setAll] = useState(!long);
-  return (
-    <>
-      <p className="ap-label">{t('chat.approval.botWants')}</p>
-      <div className={`ap-plan selectable${all ? '' : ' folded'}`}><Markdown text={text} names={[]} /></div>
-      {long ? <button type="button" className="link-btn ap-more" aria-expanded={all} onClick={() => { haptic('select'); setAll(!all); }}>{all ? t('chat.msg.collapse') : t('ai.parts.viewAll')}</button> : null}
     </>
   );
 }
@@ -261,9 +233,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
   // 시트가 뜨면 입력칸의 화면 키보드를 내려 내용과 단추가 가려지지 않게 합니다.
   useEffect(() => { if (a?.id !== undefined) document.activeElement?.blur?.(); }, [a?.id]);
   const { label } = approvalTitle(a || {});
-  // 서비스 봇 실행의 확인(설계안 7.8, 목업 34): 제목은 "CI 지킴이가 명령을 실행하려고 해요", 부제는 "서비스 봇 · ‘채널’". 기한 없이 기다려요.
-  const svc = !!a?.svcBot;
-  const question = svc ? askSheetTitle(a) : approvalQuestion(a || {});
+  const question = approvalQuestion(a || {});
   const answer = (v) => onRespond(a, v);
   return (
     <Sheet
@@ -274,7 +244,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
           <span className="ap-titles">
             <span className="ap-title">{question}</span>
             {/* 부제는 한 줄: "Claude Code · ‘대화 제목’"(길면 끝을 줄임). 경로 조각까지 세 줄로 접히던 것을 고쳤어요(G16). */}
-            <span className="ap-sub">{[svc ? t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
+            <span className="ap-sub">{a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[aiName(a.ai), approvalWhere(a, rooms)].filter(Boolean).join(' · ')}</span>
             {more > 0 ? <span className="ap-more-n">{t('mobile.approvals.moreN', { n: more })}</span> : null}
           </span>
         </div>
@@ -282,7 +252,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
     >
       {a ? (
         <div className="ap-body">
-          <RemainBar expiresAt={a.expiresAt} long={isBotCard(a) || a.kind === 'flowForeign'} />
+          <RemainBar expiresAt={a.expiresAt} long={a.kind === 'flowForeign'} />
           {!a.canRespond ? (
             <div className="ap-maconly" role="note">
               <Icon.Panel size={20} />
@@ -290,14 +260,11 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
             </div>
           ) : null}
           {/* 순서: 하려는 일 → 실행할 명령(코드 덩이) → 사실 목록 → 단추 */}
-          {approvalSummary(a) && a.kind !== 'plan' && a.kind !== 'flowForeign' && !isBotCard(a) ? <p className="ap-summary">{approvalSummary(a)}</p> : null}
-          {/* PC 작업 확인은 봇이 쓴 할 일·답(마크다운)이라 코드 덩이가 아니라 글로 그려요(Mac 승인 창과 같게) */}
-          {a.canRespond && a.kind === 'tool' && a.detail && a.svcBot?.pcWork ? <SvcWork key={a.id} text={a.detail} /> : null}
-          {a.canRespond && a.kind === 'tool' && a.detail && !a.svcBot?.pcWork ? <Detail text={a.detail} diff={!!a.diff} label={label} lines={approvalLines(a)} /> : null}
-          {a.kind !== 'choice' && a.kind !== 'flowForeign' && !isBotCard(a) ? <Facts a={a} /> : null}
-          {a.canRespond && a.kind !== 'flowForeign' && !isBotCard(a) ? <Warnings a={a} /> : null}
+          {approvalSummary(a) && a.kind !== 'plan' && a.kind !== 'flowForeign' ? <p className="ap-summary">{approvalSummary(a)}</p> : null}
+          {a.canRespond && a.kind === 'tool' && a.detail ? <Detail text={a.detail} diff={!!a.diff} label={label} lines={approvalLines(a)} /> : null}
+          {a.kind !== 'choice' && a.kind !== 'flowForeign' ? <Facts a={a} /> : null}
+          {a.canRespond && a.kind !== 'flowForeign' ? <Warnings a={a} /> : null}
           {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
-          {a.canRespond && isBotCard(a) ? <BotCard a={a} rooms={rooms} onAnswer={answer} setError={setError} /> : null}
           {a.canRespond && a.kind === 'flowForeign' ? <FlowCard a={a} rooms={rooms} onAnswer={answer} setError={setError} /> : null}
           {a.canRespond && a.kind === 'tool' ? (
             <>
@@ -306,7 +273,7 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
                 <Busy className="btn lg" onClick={() => answer('deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
                 <Busy className="btn primary lg" onClick={() => answer('once')} onError={(e) => setError(e.message)}>{t('chat.approval.allowOnce')}</Busy>
               </div>
-              <p className="ap-note"><Icon.Info size={14} /> {svc ? t('mobile.approvals.noteSvc') : t('mobile.approvals.noteMac')}</p>
+              <p className="ap-note"><Icon.Info size={14} /> {t('mobile.approvals.noteMac')}</p>
             </>
           ) : null}
           {a.canRespond && a.kind === 'plan' ? <Plan a={a} onAnswer={answer} setError={setError} /> : null}
@@ -341,7 +308,7 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
         {pager}
       </div>
       {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
-      {summary && !plan && !(a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{summary}</p> : null}
+      {summary && !plan && a.kind !== 'flowForeign' ? <p className="ap-card-sum">{summary}</p> : null}
       {a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {plan ? <Plan a={a} foldAt={PLAN_FOLD_LINES} onAnswer={(v) => onRespond(a, v)} setError={setError} /> : quick ? (
@@ -366,10 +333,10 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
  * 쌓인 화면(방·스레드·작업 공간·세션)에서는 머리줄 아래 띠, 에이전트 탭에서는 목록 위 카드(inline)로 같은 모양을 써요. 누르면 열어요.
  * right: 꺾쇠 앞에 붙일 것(에이전트 탭의 남은 시간 등). Mac 에도 같은 부품을 둘 수 있게 모양은 .ap-strip 하나예요.
  */
-export function ApprovalStrip({ list, onOpen, inline = false, right = null }) {
+export function ApprovalStrip({ list, onOpen, inline = false, right = null, here = null }) {
   const { t } = useT();
   if (!list?.length) return null;
-  const text = approvalStripText(list);
+  const text = approvalStripText(list, here);
   return (
     <button type="button" className={`ap-strip${inline ? ' inline' : ''}`} onClick={() => { haptic('tap'); onOpen(); }} aria-label={t('mobile.approvals.pillAria', { text })}>
       <span className="ap-strip-icon" aria-hidden="true"><Icon.Shield size={16} /></span>
@@ -387,11 +354,14 @@ export function ApprovalStrip({ list, onOpen, inline = false, right = null }) {
 export function ApprovalsScreen({ rooms = [], onBack }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
-  const list = (approvals.list || []).filter((a) => !a.svcBot);
+  const list = approvals.list || [];
+  // 아래로 당겨 새로고침(U-119): Mac 의 대기 목록을 다시 받아요. 받지 못하면 보이던 카드는 그대로 두고 앱 맨 위 안내 띠 + ↻.
+  const pull = usePull(() => (approvals.reload ? approvals.reload() : approvals.refresh?.()));
   return (
     <div className="screen approvals-screen">
       <Header title={t('mobile.approvals.title')} sub={list.length ? t('mobile.approvals.waiting', { n: list.length }) : t('mobile.approvals.none')} onBack={onBack} />
-      <div className="scroll">
+      <div className="scroll" {...pull.bind}>
+        {pull.indicator}
         {list.length ? <p className="ap-list-note">{t('mobile.approvals.listNote')}</p> : <p className="ap-list-note">{t('mobile.approvals.listNone')}</p>}
         <ul className="ap-list">
           {list.map((a) => <li key={a.id}><ApprovalListCard a={a} rooms={rooms} onRespond={approvals.respond} onOpen={approvals.open} /></li>)}
@@ -415,7 +385,7 @@ function ApprovalListCard({ a, rooms, onRespond, onOpen }) {
         <span className="ap-card-icon" aria-hidden="true">{a.canRespond ? <Icon.Shield size={16} /> : <Icon.Lock size={16} />}</span>
         <button type="button" className="ap-lcard-text" onClick={open}>
           <b>{approvalQuestion(a)}</b>
-          <small>{[aiName(a.ai), a.roomTitle ? approvalWhere(a, rooms) : ''].filter(Boolean).join(' · ')}</small>
+          <small>{a.ai ? <PlatformIcon id={a.ai} label={aiName(a.ai)} size={12} /> : null}{[aiName(a.ai), a.roomTitle ? approvalWhere(a, rooms) : ''].filter(Boolean).join(' · ')}</small>
         </button>
         <Remain expiresAt={a.expiresAt} />
       </div>

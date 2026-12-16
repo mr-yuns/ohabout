@@ -5,7 +5,7 @@ import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_MIN_HOME, INFO_PANE_W } from '../lib/sessionInfo.js';
-import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, SlideGroup, Tip, Toggle } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
@@ -36,10 +36,11 @@ import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
 import { adoptPlatforms, agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
-import { PlatformChip } from './WorkspacePlatform.jsx';
+import { workspacePlatform } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
-import { flowStartText } from '../../core/flowStart.mjs';
+import { flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { wsRoomText, wsText } from '../../core/workspaceText.mjs';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
@@ -464,7 +465,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm, roomStages(room)), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
   }), [room.id, room.dm, room.kind, room.archived, room.stageSeq, stage?.id, stage?.label, taskAllowed, canPostActivity, others, members, user, draftKey, reviewEdits, currentDeferredId, brief]);
   // 이 패널은 작업 공간 에이전트의 자리예요: 봇 플랫폼(me.ai)이 아니라 에이전트 플랫폼(room:local 의 agentAi, orchestrator.agentAi R2)이 있으면 일해요.
-  // 봇을 쉬게 둔 사람도 작업 공간 플랫폼(또는 설정의 작업 공간 기본 플랫폼)이 있으면 여기서 일하고 흐름에 참여해요.
+  // 봇을 쉬게 둔 사람도 작업 공간 플랫폼(또는 설정의 기본 플랫폼)이 있으면 여기서 일하고 흐름에 참여해요.
   const hasAi = !!me && !!agentAiOf(local?.roomId === room.id ? local : null, me);
   // 작업 공간 차례(입력칸·준비 줄·세션 메뉴)와 흐름의 할 일 제안은 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).
   const wsLocal = local && typeof local.wsReady === 'boolean' ? { ...local, ready: local.wsReady, notReady: local.wsNotReady || '', aiDown: !!local.wsAiDown } : local;
@@ -477,7 +478,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     } else if (currentDeferredId) {
       firstAction = <button type="button" className="btn sm" onClick={() => onFlowOpen('stages')}>{t('workspace.panel.answerWaiting')}</button>;
     } else if (!flowBasis(room)) {
-      firstAction = <button className="btn sm" onClick={() => onOpen('roomSettings')}>{t('workspace.panel.enterGoal')}</button>;
+      firstAction = <button className="btn sm" onClick={() => onOpen('guideEdit')}>{t('workspace.panel.enterGoal')}</button>;
     } else {
       firstAction = <BusyButton className="btn sm" disabled={!!activity} onClick={() => window.room.flowPlan(room.id).catch((e) => onToast(e.message, null, 'error'))}>{t('workspace.panel.suggestTasks')}</BusyButton>;
     }
@@ -488,6 +489,17 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   // 작업 공간 플랫폼(4단계): 작업 공간이 있으면 그 플랫폼(봇 플랫폼과 따로), 없으면 봇 플랫폼(처음 열 때 그 값을 따름).
   const wsAi = ws?.has && ws.platform ? ws.platform : local?.wsAi && local.wsAi !== 'none' ? local.wsAi : me?.ai || 'none';
   const wsGate = !!ws && ws.available && !ws.has;
+  // 흐름의 시작 줄과 같은 흐름 상태(FlowStartRow 에 넘겨 한 번만 읽어요). 할 일이 와 있으면 [시작]이 작업 공간을 여니,
+  // 그 아래에 '작업 공간이 없어요'·[작업 공간 열기]를 또 두지 않고 한 줄로 이어요(U-059).
+  const [flowNow, setFlowNow] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    setFlowNow(null);
+    window.room.flowState?.(room.id).then((s) => alive && setFlowNow(s || null)).catch(() => {});
+    const off = window.room.onFlow?.((p) => { if (alive && p?.roomId === room.id) setFlowNow(p.state || null); });
+    return () => { alive = false; off?.(); };
+  }, [room.id]);
+  const todoWaiting = !room.archived && ['incoming', 'confirming'].includes(flowStartRow(flowNow, t)?.kind);
   const directedOpen = prefill?.roomId === room.id && !!(prefill.decisionMessageId || prefill.quotes?.length);
   const collaboration = room.kind === 'feature' && !room.dm && !!(room.description?.trim() || flowBasis(room));
   const folderPick = useFolderPick(room.id, onLocal);
@@ -564,7 +576,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 탭 줄이 제목을 대신하는 칸에서도 머리가 비지 않게(MX-007): 열린 작업 공간이면 폴더 이름, 아니면 '나만 볼 수 있어요' */}
           <span className="panel-sub ws-head-sub">{ws?.has && ws.folder ? pathParts(ws.folder).base || ws.folder : t('workspace.panel.private')}</span>
         </div>
-        {/* 채팅방 봇의 플랫폼·모델은 채널 머리글의 내 봇 칩(BotChip.jsx)에서, 내 역할은 채널 정보에서 바꿔요. 이 패널에는 작업 공간 플랫폼·작업 폴더(머리줄 칩)·모델(입력칸 아래)·작업 공간 설정(⋯ 메뉴)을 둬요. */}
+        {/* 채팅방 봇의 플랫폼·모델은 채널 입력칸의 내 봇 칩(BotChip.jsx)에서, 내 역할은 채널 정보에서 바꿔요. 이 패널에는 작업 폴더(머리줄 칩)·작업 공간 플랫폼과 모델(입력칸의 칩)·작업 공간 설정(⋯ 메뉴)을 둬요. */}
         {/* 넓게 보기: 이 작업 공간을 에이전트 탭의 탭으로 크게 열어요(이미 열려 있으면 그 탭으로) */}
         {onOpenWide && ws?.has && session?.has && <IconButton label={t('ai.wide.open')} title={t('ai.wide.tip')} data-ws-wide onClick={() => onOpenWide(room.id, wsAi)}><Icon.Expand size={16} /></IconButton>}
         {onSwap && <IconButton label={t('workspace.panel.swap', {
@@ -667,14 +679,14 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         </section>
       )}
       {!hasAi ? (
-        // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 작업 공간 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
+        // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
         wsGate && !room.archived && !!me
           ? <WorkspaceEntryPlatform key={room.id} ws={ws} roomId={room.id} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick}
               collaboration={collaboration} skipFirst={directedOpen} onChooseSession={setAdopting} onSettings={() => onOpen('aiSettings')} onToast={onToast} />
           : <EmptyState title={t('workspace.panel.agentNone')} action={!room.archived && <button className="btn" onClick={() => onOpen('aiSettings')}>{t('workspace.panel.agentSettings')}</button>} />
       ) : (
         <>
-          <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null}
+          <WorkspaceHead ws={ws} dm={!!room.dm}
             onFolder={!room.archived ? folderPick.pick : null} folderBusy={folderPick.busy} folderError={folderPick.error} nextFolder={nextFolderName(ws, local)} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
           {ws?.collaborationStart === 'failed' && !room.archived && (
@@ -682,16 +694,16 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           )}
           {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
           <div className="ws-flow-slot" tabIndex={-1}>
-            <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
+            <FlowStartRow roomId={room.id} flow={flowNow} onFlowState={setFlowNow} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
           </div>
           {renaming && session?.has && <SessionBar roomId={room.id} ai={wsAi} session={session} onSaved={setSession} onToast={onToast} onDone={() => setRenaming(false)} />}
           {/* AI 자체를 실행할 수 없으면(로그인 필요 등) "연결된 도구"를 보이지 않습니다(연결된 것처럼 보이지 않게). 폴더만 없을 때는 그대로. */}
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
-          <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
+          <AiChat api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, onChanged: () => readWs(), onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
-            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
+            empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
             composer={wsGate ? <span hidden /> : null} // 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠)
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
@@ -721,8 +733,9 @@ function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, fo
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState('');
   const [ask, setAsk] = useState(null);
-  const [failed, setFailed] = useState(''); // 불러오지 못한 까닭: "대화가 없어요"로 보이지 않게 따로 보이고 다시 시도를 둠
+  const [failed, setFailed] = useState(''); // 불러오지 못한 까닭: "대화가 없어요"로 보이지 않게 중립 한 줄, 까닭과 ↻ 는 앱 맨 위 안내 띠
   const [attempt, setAttempt] = useState(0);
+  useScreenFail(failed ? failureText(t, failed) : '', () => setAttempt((n) => n + 1));
   useEffect(() => {
     let alive = true;
     setRows(null);
@@ -764,7 +777,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, fo
         </div>
         {/* 에이전트 목록과 같은 전체·플랫폼 칩(이어 갈 수 있는 플랫폼이 둘 이상일 때) */}
         {many && (
-          <div className="adopt-plats solo-strip-sc" role="group" aria-label={t('solo.ui.filterAria')}>
+          <SlideGroup className="adopt-plats solo-strip-sc" role="group" aria-label={t('solo.ui.filterAria')}>
             <button type="button" className={`solo-chip all${only ? '' : ' on'}`} aria-pressed={!only} onClick={() => setOnly('')}>
               <span className="solo-chip-nm">{t('nav.allGroups')}{rows !== null && <small>{rows.length}</small>}</span>
             </button>
@@ -774,11 +787,11 @@ function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, fo
                 <span className="solo-chip-nm">{aiLabelOf(x)}{rows !== null && <small>{countOf(x)}</small>}</span>
               </button>
             ))}
-          </div>
+          </SlideGroup>
         )}
         <ul className="adopt-list" aria-busy={rows === null || !!busy}>
           {rows === null && <li className="hint"><LoadingText text={t('workspace.panel.pickerLoading')} /></li>}
-          {failed && <li className="hint warn" role="alert">{failureText(t, failed)} <button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></li>}
+          {failed && <li className="hint">{t('misc.notice.notLoaded')}</li>}
           {rows !== null && !shown.length && (!failed || rows.length > 0) && <li className="hint">{mine.length ? t('workspace.panel.noResult') : only && blocked[only] ? blocked[only] : only ? t('workspace.panel.noneToContinue', { ai: aiLabelOf(only) || '' }) : t('workspace.panel.noneToContinueAny')}</li>}
           {shown.map((r) => (
             <li key={r.key}>

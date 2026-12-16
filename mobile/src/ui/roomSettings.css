@@ -1,5 +1,5 @@
-/* 채널 설정 화면(RoomSettings.jsx): 칸 사이 16, 칸 이름은 채널 만들기 화면과 같은 .field-label, 고르기는 같은 .preset-card */
-.rs-body { display: flex; flex-direction: column; gap: 16px; padding: 12px calc(var(--gut) + var(--right)) 24px calc(var(--gut) + var(--left)); }
+/* 채널 설정의 작은 화면(RoomSettings.jsx FormScreen 안): 칸 사이 16, 칸 이름은 채널 만들기 화면과 같은 .field-label, 고르기는 같은 .preset-card. 옆 여백은 밀려 들어온 화면의 .scroll 이 줘요 */
+.rs-body { display: flex; flex-direction: column; gap: 16px; padding: var(--sp-1) 0 var(--sp-6); }
 .rs-body > * { flex-shrink: 0; }
 .rs-body .field-label { margin: 0; }
 .rs-body .field-label small { font-weight: 500; color: var(--sub); }
@@ -15,7 +15,10 @@
 .rs-stage-n.now { background: var(--accent); color: var(--accent-on, #fff); }
 .rs-stage-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .rs-stage-main input { min-height: 40px; }
-.rs-stage-roles { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); max-width: 100%; padding: 0 4px; border: 0; background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
+/* 담당 역할 줄의 글은 위 단계 이름 칸의 글(안쪽 12 + 테두리 1)과 같은 왼쪽 끝 */
+.rs-stage-roles { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); max-width: 100%; padding: 0 4px 0 calc(var(--sp-3) + 1px); border: 0; background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
+/* 지금 단계: [지금] 배지의 글(배지 안쪽 6)이 같은 왼쪽 끝에 오게 배지 몫만큼 덜 들여 375 폭에서도 한 줄로 */
+.rs-stage-roles:has(> .rs-stage-now) { padding-left: calc(var(--sp-3) + 1px - 6px); }
 .rs-stage-roles > span { min-width: 0; overflow-wrap: anywhere; } /* 좁은 폭에서도 담당 역할을 다 보이게(줄바꿈) */
 .rs-stage-roles > svg { flex: none; }
 .rs-stage-now { flex: none; padding: 0 6px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-style: normal; font-weight: 600; font-size: var(--fs-xs); }
@@ -32,18 +35,17 @@
 .rs-guide-count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .rs-guide-count.over { color: var(--danger-ink); }
 
-/* 스위치 두 줄: 설정 화면과 같은 묶음 카드 */
+/* 작은 화면 안의 스위치: 설정 화면과 같은 묶음 카드 */
+.field > .rs-switches { margin-top: var(--sp-3); } /* 단계 목록 아래 [단계 추가] 줄과 작업 흐름 카드가 붙지 않게 */
 .rs-switches { border: .5px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .rs-switches .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
 .dock-action > .inline-error { margin: 0; justify-content: center; }
 
-/* 채널 봇(RoomBotSettings.jsx, Mac 채널 설정의 채널 봇과 같은 칸): 켜기 · 이름 · 입장 인사 · 나감 문구 · 매크로 목록(누르면 시트) */
+/* 입장 인사·매크로(RoomBotSettings.jsx, Mac 채널 설정의 채널 봇과 같은 칸): 켜기 · 이름 · 입장 인사 · 나감 문구 · 매크로 목록(누르면 시트) */
 .rs-bot { gap: 12px; }
 .rs-bot-block { display: flex; flex-direction: column; gap: 6px; }
 .rs-bot-label { font-size: var(--fs-body); font-weight: 600; }
-.rs-bot-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.rs-bot-foot .field-hint { flex: 1; min-width: 0; }
-.rs-bot-retry, .rs-bot-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.rs-bot-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
 .rs-bot-empty { color: var(--sub); font-size: var(--fs-sm); }
 .rs-bot-macros { list-style: none; margin: 0; padding: 0; border: .5px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .rs-bot-macros > li + li { border-top: .5px solid var(--line-soft); }

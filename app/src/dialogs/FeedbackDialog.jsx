@@ -5,7 +5,7 @@ import { feedbackFiles } from '../lib/fileSource.js';
 import { sentenceLines } from '../lib/lines.js';
 import {
   FEEDBACK_BODY_MAX, FEEDBACK_FILES_MAX, FEEDBACK_KINDS, FEEDBACK_TITLE_MAX,
-  bodyAfterKindChange, bodyWithDiagnostics, diagnosticsBlock, envNote, feedbackProblem, templateOf,
+  bodyPlaceholder, bodyWithDiagnostics, diagnosticsBlock, envNote, feedbackProblem,
 } from '../lib/feedback.js';
 import { useT } from '../lib/i18n.jsx';
 
@@ -14,7 +14,7 @@ export default function FeedbackDialog({ onClose, onToast }) {
   const { t } = useT();
   const [kind, setKind] = useState('request');
   const [title, setTitle] = useState('');
-  const [body, setBody] = useState(templateOf('request'));
+  const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(''); // 보내는 동안의 진행 안내(비어 있으면 보내는 중이 아님)
   const [env, setEnv] = useState(null);
@@ -39,7 +39,6 @@ export default function FeedbackDialog({ onClose, onToast }) {
   const busy = !!sending || attach.uploading > 0;
 
   function changeKind(next) {
-    setBody((cur) => bodyAfterKindChange(cur, kind, next));
     setKind(next);
     setError('');
   }
@@ -74,7 +73,7 @@ export default function FeedbackDialog({ onClose, onToast }) {
   }
 
   return (
-    <Modal lockOutside lockEscape={!!(title.trim() || body.trim() !== templateOf(kind).trim() || logText.trim() || attach.files.length || attach.uploading)} size="lg" title={t('chat.feedback.dlgTitle')} onClose={busy ? undefined : onClose}
+    <Modal lockOutside lockEscape={!!(title.trim() || body.trim() || logText.trim() || attach.files.length || attach.uploading)} size="lg" title={t('chat.feedback.dlgTitle')} onClose={busy ? undefined : onClose}
       foot={(
         <>
           {sending && <span className="fb-progress" role="status">{sending}</span>}
@@ -91,7 +90,7 @@ export default function FeedbackDialog({ onClose, onToast }) {
           <input id="fb-title" className="input" autoFocus data-autofocus value={title} maxLength={FEEDBACK_TITLE_MAX} disabled={locked} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <Field label={t('chat.feedback.body')} htmlFor="fb-body">
-          <textarea id="fb-body" className="input area fb-area" value={body} maxLength={FEEDBACK_BODY_MAX} disabled={locked} onChange={(e) => setBody(e.target.value)} onPaste={attach.onPaste} />
+          <textarea id="fb-body" className="input area fb-area" value={body} placeholder={bodyPlaceholder(kind)} maxLength={FEEDBACK_BODY_MAX} disabled={locked} onChange={(e) => setBody(e.target.value)} onPaste={attach.onPaste} />
         </Field>
         <Field label={t('chat.feedback.attach')} optional>
           <div className="fb-attach">
@@ -106,8 +105,8 @@ export default function FeedbackDialog({ onClose, onToast }) {
         </div>
         {(error || attach.error) && <div className="error-text" role="alert">{sentenceLines(error || attach.error)}</div>}
         <div className="fb-notes">
-          <p><Icon.Info size={14} />{t('chat.feedback.adminSees')}</p>
-          {envNote(env) && <p className="fb-indent">{envNote(env)}</p>}
+          {/* 한 줄: 누가 보는지 + 함께 보내는 앱·OS 정보 */}
+          <p><Icon.Info size={14} />{[t('chat.feedback.adminSees'), envNote(env)].filter(Boolean).join(' ')}</p>
         </div>
       </div>
     </Modal>

@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createI18n } from '../core/i18n/index.mjs';
+import { roomActions } from '../src/lib/roomActions.js';
 
 const src = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const dir = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '.tmp-agent-settings-'));
@@ -22,32 +23,25 @@ globalThis.window = globalThis.window || { room: {}, addEventListener() {}, remo
 
 const packs = async () => [(await import('../core/i18n/ko/index.mjs')).default, (await import('../core/i18n/en/index.mjs')).default];
 
-test('bot menu shows platform, follow default and the model meter only', async () => {
-  const setup = src('src/components/AiSetup.jsx');
-  const menu = setup.slice(setup.indexOf('export default function AiSetupMenu'));
-  // 역할·폴더·스위치는 봇 창에 없어요
+test('bot chip: platform list, follow default and the bot model panel only', async () => {
+  const menu = src('src/components/BotChip.jsx');
+  // 역할·폴더·스위치는 봇 칸에 없어요
   for (const gone of [/ChipChoice/, /saveRole/, /setExtraFolders/, /setRoomAutoAnswer/, /setRoomReview/, /<Toggle/, /folders\.pick/, /ai\.setup\.myRole/, /ai\.setup\.auto/, /ai\.setup\.review/]) assert.doesNotMatch(menu, gone, String(gone));
-  // 모델·추론 강도는 봇 전용 칸(Task 1 의 botOptions)에 저장하고, 승인 방식 칩은 두지 않아요(봇은 늘 안전 실행)
-  // 칩이 아니라 메뉴 줄 모양(rows): 메뉴 안에서 칩의 % 최대 폭이 줄어든 부모 폭에 걸려 "기…"로 잘리던 것을 고쳤어요
-  assert.match(menu, /<AiMeter ai=\{ai\} scope=\{\{ roomId: room\.id, use: 'bot' \}\} rows modelOnly /);
-  assert.doesNotMatch(menu, /ai-setup-meter|inline modelOnly/);
-  assert.match(menu, /<AiRows /);
+  // 모델·추론 강도는 봇 전용 칸(botOptions)에 저장하고, 승인 방식 칩은 두지 않아요(봇은 늘 안전 실행). 입력칸의 칩 하나가 두 칸짜리 칸을 열어요.
+  assert.match(menu, /<AiMeter key=\{`\$\{room\.id\}:\$\{ai\}`\} ai=\{usesAi \? ai : ''\} scope=\{\{ roomId: room\.id, use: 'bot' \}\} modelOnly platform=\{platform\}/);
   assert.match(menu, /t\('bots\.core\.followDefault'\)/);
-  // 모델 고르기 메뉴·확인 창이 위에 떠 있는 동안에는 바깥 누르기로 이 창을 닫지 않아요(그 메뉴가 이 창 바깥에 그려져서)
-  assert.match(menu, /const close = useCallback\(\(\) => \{ if \(!layered\(\)\) onClose\(\); \}, \[onClose\]\);/);
-  // AiMeter 의 modelOnly: 모델 칩만 그리고 승인 방식 칩(mode-picker)은 그리지 않아요
+  // AiMeter 의 modelOnly: 플랫폼 칩만 그리고 승인 방식 칩(mode-picker)은 그리지 않아요
   const { AiMeter } = await load('../src/components/AiChat.jsx', 'aichat');
-  const only = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', inline: true, modelOnly: true, scope: { roomId: 3, use: 'bot' }, onToast() {} }));
-  assert.ok(only.includes('class="picker"') && !only.includes('mode-picker'), only);
-  const full = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', inline: true, scope: { roomId: 3 }, onToast() {} }));
-  assert.ok(full.includes('mode-picker'), '작업 공간 모델 칩은 그대로');
-  // 줄 모양: 칩(.picker) 없이 메뉴 줄(모델 이름은 왼쪽, 지금 값은 오른쪽에 말줄임 없이)
-  const rows = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', rows: true, modelOnly: true, scope: { roomId: 3, use: 'bot' }, onToast() {} }));
-  assert.ok(rows.includes('class="menu-item ai-meter-row"') && !rows.includes('class="picker') && !rows.includes('mode-picker'), rows);
-  assert.ok(rows.includes('aria-haspopup="menu"') && rows.includes('ai-meter-value'), rows);
+  const only = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', modelOnly: true, scope: { roomId: 3, use: 'bot' }, onToast() {} }));
+  assert.ok(only.includes('class="picker ai-chip"') && !only.includes('mode-picker'), only);
+  const full = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', scope: { roomId: 3 }, onToast() {} }));
+  assert.ok(full.includes('mode-picker'), '작업 공간은 승인 방식 칩도 그대로');
+  // 봇을 쓰지 않으면 칩은 "봇 사용 안 함" 한 마디(모델·추론 강도 없음)
+  const [koPack] = await packs();
+  const off = renderToStaticMarkup(React.createElement(AiMeter, { ai: '', modelOnly: true, platform: { label: koPack.ai.setup.offChip, off: true, offText: 'x' }, onToast() {} }));
+  assert.ok(off.includes(koPack.ai.setup.offChip) && !off.includes('ai-chip-model') && !off.includes('mode-picker'), off);
   const css = src('src/styles.css');
-  assert.match(css, /\.ai-meter-row \.mi-hint\.ai-meter-value \{[^}]*white-space: normal;/);
-  assert.doesNotMatch(css, /\.ai-setup-meter/);
+  assert.doesNotMatch(css, /\.ai-setup-meter|\.ai-meter-row/);
   // 봇 칸 scope 는 ACP 작업 공간 세션(room:번호)과 견주거나 그 세션에 적용하지 않아요
   const main = src('electron/main.mjs');
   assert.match(main, /function acpScopeOk\(ai, scope\) \{\n\s*if \(!isAcpPlatform\(ai\) \|\| !scope\?\.roomId \|\| scope\.use === 'bot'\) return;/);
@@ -58,7 +52,7 @@ test('bot menu shows platform, follow default and the model meter only', async (
     for (const k of ['botResting', 'botOn']) assert.equal(pack.workspace.panel[k], undefined, `workspace.panel.${k}`);
   }
   // 칩 머리 주석도 새 자리를 말해요
-  assert.match(src('src/components/BotChip.jsx').split('\n')[0], /플랫폼·모델/);
+  assert.match(menu.split('\n')[0], /입력칸의 내 봇 칩/);
 });
 
 test('changing the bot platform keeps my role', async () => {
@@ -71,9 +65,9 @@ test('changing the bot platform keeps my role', async () => {
   await saveMine(room, 7, botPickPatch(me, 'claude', { pinned: true }));
   await saveMine(room, 7, botPickPatch({ ...me, role: '' }, 'none'));
   assert.deepEqual(calls.map((c) => c[2]), [{ role: '기획', ai: 'codex' }, { role: '기획', ai: 'claude', pinned: true }, { role: '', ai: 'none' }]);
-  const setup = src('src/components/AiSetup.jsx');
-  assert.match(setup, /await sendMine\(botPickPatch\(me, next, next === ai \? \{ pinned: true \} : \{\}\)\);/);
-  assert.match(setup, /else await sendMine\(botPickPatch\(me, def, \{ pinned: false \}\)\);/);
+  const setup = src('src/components/BotChip.jsx');
+  assert.match(setup, /sendMine\(botPickPatch\(me, next, next === ai \? \{ pinned: true \} : \{\}\)\)/);
+  assert.match(setup, /: sendMine\(botPickPatch\(me, def, \{ pinned: false \}\)\)/);
 });
 
 test('my role is picked in channel info', async () => {
@@ -91,17 +85,15 @@ test('my role is picked in channel info', async () => {
   assert.ok(info.indexOf('<MyRoleRow ') > 0);
   // 채널 봇 설정(플랫폼·다른 사람이 내 봇 부르기·봇끼리 서로 부르기)은 채널 정보가 아니라 머리글의 내 봇 창 한곳에 있어요(2026-12-13)
   assert.doesNotMatch(info, /BotOthersRow|BotPlatformRow|BotChainRow/);
-  const setup = src('src/components/AiSetup.jsx');
-  assert.match(setup, /<BotCallRows room=\{room\}/);
-  assert.match(setup, /window\.room\.api\('PUT', `\/api\/rooms\/\$\{room\.id\}\/me\/bot-others`, \{ value: next \|\| null \}\)/);
-  assert.match(setup, /window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, \{ botChain: v \}\)/);
-  assert.match(setup, /\{usesAi && onAskBot && !archived && \(/);
+  // 부르기(다른 사람이 내 봇 부르기·봇끼리 서로 부르기)는 늘 켜져 있어 고르는 곳이 없어요(2026-12-15). [내 봇 부르기]는 입력칸 @ 목록과 같아 뺐어요(U-058).
+  const setup = src('src/components/BotChip.jsx');
+  assert.doesNotMatch(setup, /BotCallRows|bot-others|botChain|onAskBot/);
   const { MyRoleRow } = await load('../src/components/InfoPanel.jsx', 'info');
   const html = renderToStaticMarkup(React.createElement(MyRoleRow, { room: { id: 7, archived: false }, me: { userId: 5, role: '기획', ai: 'claude' }, onToast() {} }));
   const [koPack] = await packs();
   assert.ok(html.includes(koPack.room.info.myRole) && html.includes('aria-pressed="true"'), html);
-  // 방 메뉴의 "내 역할과 봇 플랫폼"과 진행 줄의 바로 가기는 채널 정보의 구성원 구역을 열어요
-  assert.match(src('src/components/RoomMenu.jsx'), /onClick=\{go\('members'\)\}>\{t\('chat\.roomMenu\.myRole'\)\}/);
+  // 내 역할은 방 메뉴에 없고(r2 메뉴 다듬기) 채널 정보의 구성원 구역에서 바꿔요(머리 얼굴 묶음·진행 줄의 바로 가기가 그 구역을 열어요)
+  assert.ok(!roomActions({ id: 7, joined: true, memberCount: 3 }, { id: 5 }, { surface: 'header' }).some((x) => x.id === 'members'));
   const app = src('src/App.jsx');
   assert.match(app, /else if \(type === 'stages' \|\| type === 'guide' \|\| type === 'members'\) showRight\(type\);/);
   assert.match(app, /else if \(kind === 'setup'\) \{ if \(!snap\.me\?\.role\) showRight\('members'\); else showAiPane\(\); \}/);

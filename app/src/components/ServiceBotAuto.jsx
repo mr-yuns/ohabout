@@ -159,7 +159,7 @@ export function UpkeepCard({ bot, svc, onToast, onReload, now = Date.now() }) {
 }
 
 /**
- * 둘러보기 제안 하나에 답하기: 'dismissed'([넘기기]) · 'asked'([시키기] = 그 제안을 봇 대화로 보냄, 주인이 시킨 일).
+ * 봇 홈 탭(useSuggestions)이 이 함수로 보내요. 보내는 글은 core/serviceBotAuto.mjs suggestionAsk.
  * 봇 홈 탭(useSuggestions)과 막대의 홈(HomeSvc.jsx)이 이 함수 하나로 보내요. 보내는 글은 core/serviceBotAuto.mjs suggestionAsk.
  */
 export async function actSuggestion(botId, s, action, svc) {

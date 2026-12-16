@@ -7,10 +7,7 @@ test('desktop and phone agree on search, external requests and account connectio
   const en = createI18n('en').t;
   assert.equal(ko('chat.room.find'), '메시지 검색');
   assert.equal(en('chat.room.find'), 'Search messages');
-  for (const key of ['home.svc.outsideList', 'mobile.svc.extOut']) {
-    assert.equal(ko(key), '외부 요청');
-    assert.equal(en(key), 'External request');
-  }
+  assert.equal(ko('home.svc.outsideList'), '외부 요청');
+  assert.equal(en('home.svc.outsideList'), 'External request');
   assert.equal(ko('chat.room.favorite'), '즐겨찾기');
-  assert.match(ko('mobile.svc.connMacNote'), /외부 계정 연결/);
 });

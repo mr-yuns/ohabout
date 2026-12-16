@@ -6,11 +6,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
+import { copyText } from '@app/lib/copy.js';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { AutoTextarea, Avatar, Busy, Header, HelpFold, Icon, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
+import { AutoTextarea, Avatar, Busy, Header, HelpFold, Icon, IconButton, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
 import { ASK_WAIT_MS, answerBlocks, askProgressKey, askErrorText, askNoticeText, handoffText, shareText } from './ask.js';
+import { shareLabel } from '@core/roomTerms.mjs';
 import './ask.css';
 
 // 폰의 카드는 보기만 해요(단추 없음): 이 일은 Mac 의 상단 막대에서 물어야 해요.
@@ -31,7 +33,7 @@ function Cards({ cards }) {
   );
 }
 
-function Answer({ turn, agent, onOpen, onShare, onTask }) {
+function Answer({ turn, agent, onOpen, onCopy, onShare, onTask }) {
   const { t } = useT();
   return (
     <div className="ak-a">
@@ -59,9 +61,11 @@ function Answer({ turn, agent, onOpen, onShare, onTask }) {
           </div>
         </>
       )}
-      <div className="ak-acts">
-        <button type="button" className="btn sm" onClick={() => { haptic('tap'); onShare(turn); }}><Icon.Share size={15} />{t('ai.ask.share')}</button>
-        <button type="button" className="btn sm" onClick={() => { haptic('tap'); onTask(turn); }}><Icon.Bot size={15} />{t('ai.ask.toTask')}</button>
+      {/* 답 아래 동작은 아이콘(B9): 복사(답마다, 소유자 결정) · 채널에 공유 · 새 작업으로 시작(이름은 화면 읽기·길게 보기) */}
+      <div className="ak-acts ak-icons">
+        <IconButton icon="Copy" size={20} label={t('ai.task.copy')} onClick={() => onCopy(turn)} />
+        <IconButton icon="Share" size={20} label={shareLabel('channel', t)} onClick={() => onShare(turn)} />
+        <IconButton icon="Bot" size={20} label={t('ai.ask.toTask')} onClick={() => onTask(turn)} />
       </div>
     </div>
   );
@@ -192,6 +196,7 @@ export default function Ask({ c, question, spaceId, status }) {
       c.go('homeAi.chat', { key, ai: agent.id, name: tasking.q.slice(0, 40), cwd: '' });
     } catch (e) { haptic('bad'); c.toast(e?.message || t('mobile.ask.taskFailed'), 'bad'); }
   }
+  const copyAnswer = async (turn) => { const ok = await copyText(turn.text); c.toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); };
   const rooms = roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived && !r.dm).slice(0, 8);
 
   return (
@@ -215,7 +220,7 @@ export default function Ask({ c, question, spaceId, status }) {
                 <div className="ak-acts"><button type="button" className="btn sm primary" onClick={() => { haptic('tap'); void run(tn.key, tn.q); }}>{t('ai.ask.retry')}</button><button type="button" className="btn sm" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('ai.ask.checkAgents')}</button></div>
               </div>
             )}
-            {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpen={openSource} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}
+            {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpen={openSource} onCopy={copyAnswer} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}
           </React.Fragment>
         ))}
         <HelpFold className="ak-more" title={t('mobile.ask.noticeMore')}><p>{askNoticeText(agent, spaceId)}</p></HelpFold>

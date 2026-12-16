@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, PickBox, Select, Toggle, radioFocusKeys, radioTabs } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Confirm, Icon, LoadingText, Menu, MenuItem, PickBox, Select, SlideGroup, Toggle, radioFocusKeys, radioTabs } from '../ui.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcRoomChip, putSvcPhoto, useBusy, useChatPlatforms } from './ServiceBotParts.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
@@ -39,7 +39,7 @@ function Choice({ on, label, sub, tag, onClick, disabled, tabIndex }) {
   );
 }
 
-export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast }) {
+export default function ServiceBotSettings({ bot, svc, roomTitle, onToast, onOpenRoom = null, view = null }) {
   const { t } = useT();
   const s = bot.settings || {};
   const [name, setName] = useState(bot.name);
@@ -58,6 +58,15 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
   const file = useRef(null);
   const platforms = useChatPlatforms();
   useEffect(() => { setName(bot.name); setHandle(bot.handle); }, [bot.name, bot.handle]);
+  // 봇 메뉴의 [이름 바꾸기]·실패 알림의 [플랫폼 정하기]는 이 칸으로 와서 그 입력에 초점을 둬요(view.field, U-052·U-053).
+  const nameInput = useRef(null);
+  const runLine = useRef(null);
+  useEffect(() => {
+    const el = view?.field === 'name' ? nameInput.current : view?.field === 'platform' ? runLine.current?.querySelector('button') : null;
+    if (!el) return undefined;
+    const timer = setTimeout(() => { el.focus({ preventScroll: false }); if (view.field === 'name') el.select?.(); }, 60);
+    return () => clearTimeout(timer);
+  }, [view?.field, view?.jump]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true;
     Promise.all((bot.places || []).slice(0, 10).map((p) => window.room.api('GET', `/api/rooms/${p.roomId}?limit=1`).then((r) => ({ roomId: p.roomId, members: (r?.members || []).filter((m) => m.userId !== bot.ownerId && !m.bot) }), () => ({ roomId: p.roomId, members: [] }))))
@@ -136,12 +145,12 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
           confirmLabel={t('bots.setup.action.change')} danger={widen.value === 'bypass'} onClose={() => setWiden(null)}
           onConfirm={async () => { const w = widen; setWiden(null); if (w.kind === 'perm') await setPermission(w.value); else await setWho(w.value); }} />
       )}
+      {/* 첫 카드는 제목 없이(묶음 줄 "봇 설정" 바로 아래라 "봇" 제목이 겹쳐요, r3 D6) */}
       <section className="svc-set">
-        <div className="svc-set-h">{t('bots.st.botHead')}</div>
         <Row title={t('bots.st.nameRow')} sub={t('bots.st.nameSub')}>
           <div className="svc-set-line">
             <SvcAvatar bot={bot} size={36} />
-            <input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={t('bots.dlg.name')} />
+            <input ref={nameInput} className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={t('bots.dlg.name')} />
             <button type="button" className="btn sm" onClick={() => file.current?.click()}>{t('bots.st.photo')}</button>
             {bot.photoV > 0 && <BusyButton className="btn sm text" busy={busy === 'photo'} busyText={t('bots.st.removing')} onClick={dropPhoto}>{t('bots.st.photoRemove')}</BusyButton>}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
@@ -157,7 +166,7 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
           <AutoTextarea className="input svc-textarea" min={48} max={160} value={purpose} onChange={(e) => setField('purpose', e.target.value)} aria-label={t('bots.st.purpose')} />
         </Row>
         <Row title={t('bots.dlg.run')} sub={t('bots.st.runSub')} wide>
-          <div className="svc-set-run">
+          <div className="svc-set-run" ref={runLine}>
             <Select size="sm" value={platform} onChange={(v) => setField('platform', v)} aria-label={t('bots.dlg.platform')} placeholder={t('bots.dlg.pickPlatform')}
               options={[...new Set([...(platforms || []), ...(platform ? [platform] : [])])].map((id) => ({ value: id, label: aiLabelOf(id) || id, icon: <AgentIcon icon={agentIconOf(id)} label={aiLabelOf(id)} size={14} />, ...(platforms && !platforms.includes(id) ? { muted: true, hint: t('bots.st.notConnected') } : {}) }))} />
             <span className="svc-room"><Icon.Laptop size={13} />{bot.thisMac === false ? t('bots.st.otherMac') : t('bots.st.macHead')}</span>
@@ -181,9 +190,9 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
       <section className="svc-set">
         <div className="svc-set-h">{t('bots.st.permHead')}</div>
         <Row title={t('bots.st.permMode')} wide>
-          <div className="svc-choices four" role="radiogroup" aria-label={t('bots.st.permMode')} onKeyDown={radioFocusKeys}>
+          <SlideGroup className="svc-choices four" variant="ring" role="radiogroup" aria-label={t('bots.st.permMode')} onKeyDown={radioFocusKeys}>
             {PERMISSIONS.map((p, i) => <Choice key={p.id} on={permSelected === p.id} label={p.label} sub={p.sub} tag={p.id === 'ask' ? t('bots.tf.recommended') : ''} tabIndex={tabPerm(i)} disabled={!!busy} onClick={() => pickPermission(p.id)} />)}
-          </div>
+          </SlideGroup>
           <div className="svc-note sm"><Icon.Info size={13} /><span>{foreignNote()} {t('bots.st.ownerOnly')}</span></div>
         </Row>
         <Row title={t('bots.st.replyCheck')}>
@@ -192,10 +201,10 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
         </Row>
         <Row title={t('bots.st.who')} wide>
           <div className="svc-who-line">
-            <div className="svc-choices three" role="radiogroup" aria-label={t('bots.st.who')} onKeyDown={radioFocusKeys}>
+            <SlideGroup className="svc-choices three" variant="ring" role="radiogroup" aria-label={t('bots.st.who')} onKeyDown={radioFocusKeys}>
               {WHO.map((w, i) => <Choice key={w.id} on={whoSelected === w.id} label={w.label} sub={w.id === 'room' ? (bot.places || []).map((p) => roomTitle(p.roomId)).join('·') || t('bots.st.noPlaces') : w.sub} tag={w.id === 'me' ? t('bots.st.default') : ''}
                 tabIndex={tabWho(i)} disabled={whoDisabled(w)} onClick={() => pickWho(w.id)} />)}
-            </div>
+            </SlideGroup>
             <button type="button" className="icon-btn" aria-label={t('bots.st.whoMenu')} onClick={(e) => setWhoMenu(e.currentTarget)}><Icon.More size={15} /></button>
             {whoMenu && <Menu anchor={whoMenu} align="right" onClose={() => setWhoMenu(null)} width={170}><MenuItem onClick={() => { setWhoMenu(null); setWho('me'); }}>{t('bots.setup.action.keepMe')}</MenuItem></Menu>}
           </div>
@@ -219,11 +228,11 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onTab, onToast
           )}
           <small className="svc-mut">{t('bots.st.reachNote')}</small>
         </Row>
+        {/* 둔 곳은 보기만(r3 결정 D6): 두기·빼기는 채널 머리의 서비스 봇 칩에서. 칩을 누르면 그 채널로 가요 */}
         <Row title={t('bots.st.placeRow')} sub={t('bots.st.placeSub')}>
           <div className="svc-set-line wrap">
-            {(bot.places || []).map((p) => <SvcRoomChip key={p.roomId} id={p.roomId} title={roomTitle(p.roomId)} />)}
+            {(bot.places || []).map((p) => <SvcRoomChip key={p.roomId} id={p.roomId} title={roomTitle(p.roomId)} onClick={onOpenRoom ? () => onOpenRoom(p.roomId) : null} />)}
             {!(bot.places || []).length && <span className="svc-mut">{t('bots.st.noPlaces')}</span>}
-            <button type="button" className="link-btn" onClick={() => onTab('connections')}>{t('bots.st.placeLink')} <Icon.Right size={11} /></button>
           </div>
         </Row>
       </section>

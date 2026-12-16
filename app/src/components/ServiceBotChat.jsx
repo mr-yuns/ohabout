@@ -7,7 +7,7 @@ import { clock, dayLabel, sameDay } from '../lib/format.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { setupCard, setupCardsOf, settingsPatch, starterAsks } from '../lib/serviceBots.js';
 import { ruleEvents, setupDone } from '../../core/serviceBotSetup.mjs';
-import { failText } from '../lib/svcText.js';
+import { failText, svcWaitText } from '../lib/svcText.js';
 import { GithubConnect, useGithubBot } from './ServiceBotGithub.jsx';
 import { GitlabConnect, ManualHook, useGitlab } from './ServiceBotGitlab.jsx';
 import { JiraConnect, useJira } from './ServiceBotJira.jsx';
@@ -15,6 +15,7 @@ import { SlackConnect, useSlack } from './ServiceBotSlack.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { GoogleSteps, useGoogle } from './ServiceBotGoogle.jsx';
 import { useT } from '../lib/i18n.jsx';
+import PullRefresh from './PullRefresh.jsx';
 
 // 봇 자세히의 대화 탭(서비스 봇 설계안 7.3, 7.3.5): 주인이 봇에게 직접 일을 시키고, 설정은 봇이 답 끝에 낸 제안을 카드로 보여 주인이 눌러야 바뀌어요.
 // 2026-12-13 개편: 글은 고르고·끌고·복사할 수 있고(.selectable, 마우스를 올리면 [복사]), 입력칸의 칩(플랫폼·모델·추론 강도·권한·결과 올릴 곳)은
@@ -220,7 +221,7 @@ function useConnectors(bot, on) {
   return { list, load };
 }
 
-export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onToast, view, user }) {
+export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onToast, view, user, pull = null }) {
   const { t } = useT();
   const extOn = user?.features?.svcBotConnectors === true;
   const conns = useConnectors(bot, extOn);
@@ -294,7 +295,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
               {r.kind === 'manual'
                 ? <div className="svc-sys"><Icon.Play size={11} />{t('bots.svcChat.runNow', { time: clock(at) })}</div>
                 : <div className="svc-me"><div className="svc-me-row"><span className="svc-msg-acts"><CopyAct text={asked} /></span><div className="svc-bub selectable">{asked || t('bots.svcChat.sentElsewhere')}</div></div><time>{clock(at)}</time></div>}
-              {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? t('bots.svcChat.waitHost') : t('bots.svcChat.soon')}</div></BotSays>}
+              {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? svcWaitText() : t('bots.svcChat.soon')}</div></BotSays>}
               {live && (
                 <BotSays bot={bot}>
                   <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><i className="spin" aria-hidden="true" />{a?.step || t('bots.head.working')}</>}</div>
@@ -312,6 +313,8 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
             </React.Fragment>
           );
         })}
+        {/* 대화 칸은 최신 끝(아래)에서 더 내려 새로고침해요(U-041) */}
+        {pull && <PullRefresh pull={pull} />}
       </div>
       {!plat && <p className="svc-chat-warn" role="note"><Icon.Info size={12} />{t('bots.svcChat.noPlat')}</p>}
       <div className="svc-comp">
@@ -323,8 +326,8 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
           <PermissionChip bot={bot} save={save} />
           <TargetChip places={places} value={target} onChange={setTarget} />
           <span className="grow" />
-          <span className="svc-hint"><kbd>↵</kbd> {t('bots.svcChat.send')}</span>
-          <button type="button" className="svc-send" aria-label={t('bots.svcChat.send')} disabled={!text.trim() || !!busy} onClick={send}><Icon.Up size={14} /></button>
+          {/* 키 안내(Enter 보내기 · Shift+Enter 줄바꿈)는 글로 두지 않고 보내기 단추 말풍선으로(채널 입력칸과 같은 composer.sendTip) */}
+          <button type="button" className="svc-send" aria-label={t('bots.svcChat.send')} title={t('composer.sendTip')} disabled={!text.trim() || !!busy} onClick={send}><Icon.Up size={14} /></button>
         </div>
       </div>
     </div>

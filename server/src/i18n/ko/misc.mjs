@@ -7,9 +7,7 @@ export default {
     updateNow: '지금 업데이트',
   },
   conn: {
-    reconnecting: '다시 연결하는 중',
-    checking: '연결 확인하는 중',
-    reconnect: '지금 다시 연결',
+    needed: '연결되면 할 수 있어요.',
   },
   find: {
     clear: '검색어 지우기',
@@ -18,7 +16,8 @@ export default {
     back: (p) => `${p.title}${josa(p.title, '으로/로')} 돌아가기`,
   },
   pull: {
-    busy: '목록을 새로 읽는 중',
+    busy: '새로고침하는 중',
+    failShort: '새로고침하지 못했어요.',
   },
   links: {
     aria: '고객 지원 및 정책',
@@ -26,12 +25,6 @@ export default {
   sources: {
     fileTip: (p) => `${thisRoom(p.kind, '의')} 참고 폴더에서 열어 봐요.`,
     search: '웹에서 찾아본 말: {text}',
-  },
-  svc: {
-    aria: '서비스 봇',
-    bot: '서비스 봇',
-    blank: '이 칸에서 열 서비스 봇',
-    blankHint: '왼쪽 목록에서 서비스 봇을 누르거나 이 칸으로 끌어다 놓아 주세요.',
   },
   work: {
     narrow: '창이 좁아요',
@@ -59,6 +52,8 @@ export default {
     switchWork: '이 작업으로 바꿔 보기',
     switchRoom: (p) => switchTo(p.kind),
     divider: '채널·다이렉트 메시지와 에이전트 작업 크기 조절',
+    onlyAgent: '여기에는 에이전트 작업만 놓을 수 있어요',
+    onlyChat: '여기에는 채널과 다이렉트 메시지만 놓을 수 있어요',
   },
   act: {
     expired: '제안이 만료됐거나 내용을 다시 확인해야 해요. [수정]에서 내용을 바꿔 올려 주세요.',
@@ -104,14 +99,13 @@ export default {
     unblock: '차단 해제',
     block: '사용자 차단',
     askUnblock: '{name} 님의 차단을 해제할까요?',
-    askBlock: '{name} 님을 차단하면 서로 다이렉트 메시지를 주고받을 수 없어요. 채널에서는 이 사람의 글과 알림을 숨겨요.',
+    askBlock: '{name} 님을 차단할까요?\n서로 다이렉트 메시지를 주고받을 수 없어요.\n채널에서는 이 사람의 글과 알림을 숨겨요.',
     recheck: '차단 상태 다시 확인',
-    pullFail: '차단 목록을 새로 읽지 못했어요.',
     aria: '차단한 사용자',
-    reload: '다시 불러오기',
+    reload: '다시 시도',
     empty: '차단한 사용자가 없어요',
     emptyHint: '사람의 프로필에서 차단할 수 있어요.',
-    hiding: '메시지와 알림을 숨기고 있어요',
+    hiding: '메시지와 알림을 숨기고 있어요.',
   },
   ask: {
     ex1: '이번 주 배포 일정 알려줘',
@@ -222,6 +216,8 @@ export default {
     upOld: '예전 메시지를 보고 있어요. 최신 메시지로 이동한 뒤 ↑로 고칠 수 있어요.',
   },
   notice: {
+    refresh: '새로고침',
+    notLoaded: '아직 불러오지 못했어요.',
     pinnedBy: '{author} · {name} 님이 올림',
   },
   outbox: {
@@ -285,8 +281,6 @@ export default {
     uploading: '파일을 올리고 있어요.',
     failedUploads: '실패한 첨부를 다시 올리거나 뺀 뒤 보낼 수 있어요.',
     noTarget: '담당자를 선택해 주세요.',
-    offline: '연결이 끊겨 있어 지금은 보낼 수 없어요.',
-    offlineQueued: '연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.',
     queuedSend: '연결되면 보내요',
     disabledTarget: '계정을 사용할 수 없는 사람이 담당자에 있어요.',
     over: '지금 {length}자예요. {limit}자까지 보낼 수 있어요.',
@@ -337,7 +331,6 @@ export default {
   prompt: {
     sendFail: '답을 보내지 못했어요. 다시 시도해 주세요.',
   },
-  pullFail: '목록을 새로 읽지 못했어요.',
   drag: {
     left: '왼쪽에 놓기',
     right: '오른쪽에 놓기',
@@ -358,7 +351,7 @@ export default {
     pickAgent: '에이전트에게 보여 줄 파일을 첨부해요.',
     reattach: '원본을 다시 첨부해 주세요.',
     noVideo: '동영상은 미리 볼 수 없어요.',
-    dropFeedback: '여기에 놓으면 개선 요청에 첨부돼요.',
+    dropFeedback: '여기에 놓으면 의견에 첨부돼요.',
     pickFeedback: '이미지나 동영상을 첨부해요. 하나에 100MB, 5개까지예요.',
   },
   export: {
@@ -429,5 +422,14 @@ export default {
     advance: '넘기기',
     updateAsk: '{version} 버전으로 업데이트할까요?',
     installCmd: '{version} 버전 설치 명령을 복사할까요?\n터미널에 붙여 넣어 실행해 주세요.\n{command}',
+  },
+  // 기다리는 일 수 이름(U-008, lib/waitCounts.js): 묶음 이름 + 수, 내역은 ' · ' 로 이어요
+  turn: {
+    agentTasks: '답을 기다리는 작업 {n}',
+    svc: '서비스 봇 확인 {n}',
+    subApprovals: '승인 {n}',
+    subQuestions: '질문 {n}',
+    subDecisions: '판정 {n}',
+    breakdown: (p) => [].concat(p.parts ?? []).filter(Boolean).join(' · '),
   },
 };

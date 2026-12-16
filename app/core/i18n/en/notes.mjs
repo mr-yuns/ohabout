@@ -71,7 +71,7 @@ const WAIT = {
   prText: 'PR title and description',
   gmailDraft: 'Gmail reply draft',
   calNote: 'Calendar event note',
-  permission: 'Confirm permission mode',
+  permission: 'Confirm approval mode',
 };
 const named = (table, v) => {
   if (typeof v !== 'string' || !v.startsWith('@')) return v == null ? '' : String(v);
@@ -190,11 +190,8 @@ export default {
     redraft: 'Asked to research the answer again.',
   },
   bot: {
-    refereeOff: (p) => `Bot calls from others are off in ${here(p.dm)}, so I can't referee. Please ask someone else's bot.`,
-    readBusy: 'Too many requests are waiting for {owner}\'s approval, so the files weren\'t read',
-    readDenied: '{owner} didn\'t allow reading the files',
     // Why the sender's bot didn't take a channel bot agent macro (orchestrator answerMention). Shown in each viewer's language.
-    macroGone: "This macro was deleted or turned off, so I didn't take it. Check Channel settings › Channel bot.",
+    macroGone: "This macro was deleted or turned off, so I didn't take it. Check Channel settings › Welcome message and macros.",
     macroChanged: "The macro changed after it was sent, so I didn't take it. Select it again from the / list and send it.",
     macroLocked: "I couldn't open this macro, so I didn't take it. Try again in a moment.",
   },
@@ -437,13 +434,11 @@ export default {
       tool: {
         handoff: 'Send to work area',
         flowTask: 'Flow task',
-        botRun: 'Run bot',
-        botRead: 'Read files',
         shareAnswer: (p) => `Share answer in the ${kindOf(p.room)}`,
       },
       joinToOpen: (p) => `Join the ${kindOf(p.room)} to open the work area.`,
       handoffMembership: (p) => `Your ${kindOf(p.room)} membership changed, so it wasn't sent.`,
-      botOff: (p) => `The bot is off in ${here(p.room)}. Pick a platform from My bot in the header.`,
+      botOff: (p) => `The bot is off in ${here(p.room)}. Pick a platform from My bot in the message box.`,
       agentOff: 'There\'s no work area platform. Select one in Settings under Default work area platform.',
       adoptNoWs: 'Open the work area first, then you can bring in an agent task.',
       adoptBranch: 'A branch work area can\'t continue a task from another folder. Close the work area, then bring it in.',
@@ -453,10 +448,7 @@ export default {
       folderNewTask: 'The reference folder changed, so the next request starts a new task.',
       flowPlatform: (p) => `Flow is on in this channel, so its bot platform was set to the default platform (${p.name}). To change it, select the bot name at the top of the channel.`,
       refereeBotOff: (p) => `The bot is off in ${here(p.room)}, so it can't referee.`,
-      botRunReason: (p) => `${p.caller} called the bot. ${p.platform} hasn't confirmed safe run on this Mac. If it runs, it runs in safe run.`,
       botCallStopped: 'Stopped the bot call.',
-      botReadReason: (p) => `Request from ${p.caller}${p.why ? ` · ${p.why}` : ''}`,
-      botReadAs: (p) => `${p.path} (requested as: ${p.name})`,
       // Who asked, for question research (the research prompt and the approval window). bot means their bot asked
       asker: (p) => `${p.name}${p.bot ? "'s bot" : ''}${p.role ? ` (${p.role})` : ''}`,
       mentionReason: (p) => `Question from ${p.name || 'a member'} · ${p.question}`,
@@ -688,7 +680,7 @@ export default {
       memoryChanged: '"{bot}" memory changed after a run someone else started. Check it in Settings › Memory.',
       resaveSettings: '"{bot}" ran in read-only safe mode because this Mac couldn\'t confirm its settings. Save the bot settings once more on your Mac.',
       unsignedAsk: '"{bot}" ran in safe mode because this Mac couldn\'t confirm the request came from your devices. Update Oh! About on your phone and Mac.',
-      permissionWider: (p) => `The permission mode of "${p.bot}" was widened to "${p.to}" on another device. Until now this Mac used "${p.from}". Run with this permission? If you don't allow it, this run uses "${p.from}".`,
+      permissionWider: (p) => `The approval mode of "${p.bot}" was widened to "${p.to}" on another device. Until now this Mac used "${p.from}". Run with this permission? If you don't allow it, this run uses "${p.from}".`,
       suggested: (p, h) => `"${p.bot}" looked around and left ${h.plural(p.n, { one: '# suggestion', other: '# suggestions' })}. Check them on the bot home.`,
       upkeepRestored: 'Tidying up "{bot}" memory changed {files}, so it was put back.',
       moreFiles: (p, h) => h.plural(p.n, { one: '...and # more', other: '...and # more' }),
