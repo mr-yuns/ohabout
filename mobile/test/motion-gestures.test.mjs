@@ -82,3 +82,30 @@ test('긴 목록 줄은 화면에서 멀면 그리기를 건너뛰고(content-vi
   assert.match(css, /\.room-row \{ contain-intrinsic-size: auto 4\.2rem; \}/);
   for (const line of css.split('\n').filter((l) => /content-visibility: auto/.test(l) && !l.startsWith('/*') && !l.startsWith('   '))) assert.doesNotMatch(line.split('{')[0], /\.msg\b/, line);
 });
+
+test('큰 제목 접힘: 스크롤한 만큼 0~1 로 이어서(24~48px), 끝 모양은 예전 두 모양과 같음', async () => {
+  await withServer(async (server) => {
+    const { collapseOf, COLLAPSE_FROM, COLLAPSE_TO } = await server.ssrLoadModule('/src/ui/tabParts.jsx');
+    assert.equal(COLLAPSE_FROM, 24);
+    assert.equal(COLLAPSE_TO, 48);
+    assert.equal(collapseOf(-30), 0, '튕겨 올라간 음수 위치도 펼침');
+    assert.equal(collapseOf(0), 0);
+    assert.equal(collapseOf(24), 0);
+    assert.equal(collapseOf(36), 0.5, '예전 기준선(36px)이 가운데');
+    assert.equal(collapseOf(30), 0.25);
+    assert.equal(collapseOf(48), 1);
+    assert.equal(collapseOf(500), 1);
+  });
+  const tab = read('ui/tabParts.jsx');
+  const css = read('mobile.css');
+  const motion = read('ui/motion.css');
+  assert.match(tab, /head\.style\.setProperty\('--collapse', String\(c\)\)/, '머리줄 요소 하나에만');
+  assert.match(tab, /setCollapsed\(c >= 0\.5\)/, '상태는 반을 넘을 때만');
+  assert.match(tab, /requestAnimationFrame\(apply\)/);
+  assert.doesNotMatch(tab, /scrollTop > 36/);
+  // 다 펼친 모양: 판 0·왼쪽 1·작은 제목 0(아래로 6px), 다 접힌 모양: 판 1·왼쪽 0·작은 제목 1(제자리)
+  assert.match(css, /\.tab-top \.toolbar-lead \{ opacity: calc\(1 - var\(--collapse\)\); \}/);
+  assert.match(css, /\.tab-top \.toolbar-title \{ opacity: var\(--collapse\); \}/);
+  assert.match(motion, /\.toolbar-title \{ transform: translate\(-50%, calc\(\(1 - var\(--collapse, 1\)\) \* 6px\)\); \}/);
+  assert.doesNotMatch(motion, /\.tab-top\.collapsed \.toolbar-title/);
+});

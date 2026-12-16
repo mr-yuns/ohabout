@@ -1214,18 +1214,22 @@ html.kb-fit .ai-dock { max-height: calc((100dvh - var(--kb-fit, 0px)) * .35); }
 .tab-top {
   position: relative; z-index: 3; flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
   min-height: calc(var(--bar-row) + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left));
-  background: transparent; border-bottom: .5px solid transparent; transition: background-color .2s, border-color .2s;
+  background: transparent; border-bottom: .5px solid transparent;
+  --collapse: 0; /* 0 펼침 ~ 1 접힘: tabParts.jsx BigHead 가 스크롤한 만큼 이 요소에만 써요 */
 }
-/* 접힌 머리줄: 탭 막대와 같은 불투명 판 + 가는 선. 반투명(94%)이면 흰 바탕에서 뒤 카드 글이 '홈'·'설정' 제목과 겹쳐 비쳤어요(점검 PX-008). */
-.tab-top.collapsed { background: var(--glass-strong-solid); border-bottom-color: var(--sep); }
+/* 접힌 머리줄: 탭 막대와 같은 불투명 판 + 가는 선. 반투명(94%)이면 흰 바탕에서 뒤 카드 글이 '홈'·'설정' 제목과 겹쳐 비쳤어요(점검 PX-008).
+   판과 선은 머리줄 뒤의 한 겹(::before)에 그리고 --collapse 만큼 짙어져요(다 접히면 예전 .collapsed 의 배경·선과 같은 자리·같은 색). */
+.tab-top::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -.5px; box-sizing: border-box; background: var(--glass-strong-solid); border-bottom: .5px solid var(--sep); opacity: var(--collapse); pointer-events: none; }
 /* 아래 탭의 첫 화면(홈·채널·DM·에이전트·설정)은 머리줄이 큰 제목과 같은 줄(상태 줄 바로 아래)에 겹쳐 서고, 안쪽 화면(뒤로 가기 단추가 있는 알림 등)은 머리줄 한 줄 아래에 큰 제목이 와요. */
 .tab-screen:not(:has(.tab-top .bar-back)) > .tab-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; }
 .tab-screen:not(:has(.tab-top .bar-back)) > .scroll { padding-top: var(--top); }
 .tab-screen:not(:has(.tab-top .bar-back)) .big-title { margin: 0 0 8px; height: 48px; line-height: 48px; padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-hero); letter-spacing: -.02em; }
 .toolbar-lead { display: flex; align-items: center; min-width: 0; flex: 1; }
-.toolbar-title { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); line-height: var(--bar-row); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.012em; opacity: 0; transition: opacity .15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw; pointer-events: none; } /* 접힌 제목은 자리를 차지하지 않고 가운데 겹침 */
-.tab-top.collapsed .toolbar-lead { opacity: 0; pointer-events: none; transition: opacity .15s; } /* 접히면 왼쪽(워크스페이스·Mac 칩)은 감추고 제목만 */
-.tab-top.collapsed .toolbar-title { opacity: 1; }
+.toolbar-title { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); line-height: var(--bar-row); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.012em; opacity: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw; pointer-events: none; } /* 접힌 제목은 자리를 차지하지 않고 가운데 겹침 */
+.tab-top .toolbar-lead { opacity: calc(1 - var(--collapse)); } /* 접힐수록 왼쪽(워크스페이스·Mac 칩)은 옅어지고 제목만 */
+.tab-top.collapsed .toolbar-lead { pointer-events: none; }
+.tab-top .toolbar-lead:has(> .bar-back) { opacity: 1; } /* 뒤로 단추가 있는 안쪽 화면은 그대로(activity.css) */
+.tab-top .toolbar-title { opacity: var(--collapse); }
 .toolbar-side { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: var(--tap); }
 /* 알림 종: 옆 찾기 단추·다른 탭 머리줄 아이콘(채널 ✎·에이전트 거르기)과 같은 맨 아이콘(유리 원 없음, 누르는 칸 44) */
 .toolbar-side > .icon-btn, .bar-side > .icon-btn { color: var(--ink); } /* 머리줄 아이콘은 모든 탭·방 화면에서 같은 색(점검 P-07). 빨간 배지 옆이라 --sub 보다 진하게(대비 3:1 이상) */

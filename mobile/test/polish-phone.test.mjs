@@ -81,7 +81,8 @@ test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로
 
 test('PX-008 접힌 머리줄은 불투명 판(뒤 글이 제목과 겹치지 않게, 흰 바탕에서 비치지 않게)', () => {
   const m = read('src/mobile.css');
-  assert.match(m, /\.tab-top\.collapsed \{ background: var\(--glass-strong-solid\);/);
+  // 2026-12 움직임 2차: 판은 머리줄 뒤 한 겹(::before)에 두고 스크롤한 만큼(--collapse) 짙어져요. 다 접히면 같은 불투명 판.
+  assert.match(m, /\.tab-top::before \{ [^}]*background: var\(--glass-strong-solid\); border-bottom: \.5px solid var\(--sep\); opacity: var\(--collapse\);/);
   assert.doesNotMatch(m, /\.tab-top\.collapsed \{ background: var\(--bar-bg-grouped\); \}/);
 });
 

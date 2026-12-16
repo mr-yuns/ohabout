@@ -12,7 +12,8 @@ test('아래 탭 막대와 접힌 머리줄은 불투명 판: 뒤 줄 글이 비
   const bar = /\n\.tabbar \{([^}]*)\}/.exec(css)?.[1] || '';
   assert.match(bar, /background: linear-gradient\(160deg, var\(--sheen\), transparent 42%\), var\(--glass-strong-solid\);/);
   assert.doesNotMatch(bar, /backdrop-filter/, '흐림 유리 아님');
-  assert.match(css, /\.tab-top\.collapsed \{ background: var\(--glass-strong-solid\);/);
+  // 2026-12 움직임 2차: 판은 머리줄 뒤 한 겹(::before)에 두고 스크롤한 만큼(--collapse) 짙어져요. 다 접히면 같은 불투명 판.
+  assert.match(css, /\.tab-top::before \{ [^}]*background: var\(--glass-strong-solid\); border-bottom: \.5px solid var\(--sep\); opacity: var\(--collapse\);/);
 });
 
 test('당겨서 새로 고침 칸(.pull)이 맨 앞에 있어도 첫 묶음이 머리줄에 붙지 않음', () => {

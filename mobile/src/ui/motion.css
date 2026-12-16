@@ -62,10 +62,8 @@
 :is(.badge, .tab-badge, .chat-chip-count).tick { animation: m-pop var(--dur-slow) var(--ease-out) both; }
 
 /* ---------- 머리 줄 ---------- */
-/* 큰 제목이 접히면 가운데 작은 제목이 아래에서 올라오며 나타납니다. */
-.toolbar-title { transition: opacity var(--dur) var(--ease-soft), transform var(--dur) var(--ease-out); transform: translate(-50%, 6px); }
-.tab-top.collapsed .toolbar-title { transform: translate(-50%, 0); }
-.toolbar-lead { transition: opacity var(--dur-fast) var(--ease-soft); }
+/* 큰 제목이 접히면 가운데 작은 제목이 아래에서 올라오며 나타납니다. 스크롤한 만큼 이어서 움직이므로(--collapse, tabParts.jsx) 시간 전환은 두지 않아요. */
+.toolbar-title { transform: translate(-50%, calc((1 - var(--collapse, 1)) * 6px)); }
 
 /* ---------- 목록 ---------- */
 /* 거르기(칩·정렬)를 바꾸면 목록이 통째로 살짝 떠오르며 바뀝니다(목록에 key). */
