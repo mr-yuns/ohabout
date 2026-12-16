@@ -215,3 +215,7 @@ svg.au-mark { display: block; flex: none; }
   :is(input, textarea, select, button, [tabindex]):focus-visible { outline: 2px solid Highlight !important; outline-offset: 1px; }
   .liquid-seg-item[aria-checked="true"] { border: 2px solid Highlight; }
 }
+
+/* 밝기·강조색·창 뒤 비침이 바뀐 직후 두 프레임: 흐림을 빼서 흐림 층을 새로 만들게 해요(src/lib/glassRebuild.js). 투명 창에서 어둡게로 바꾸면
+   흐림을 쓰는 판이 비거나 옛 색으로 남던 것을 막아요(2026-12-16). */
+:root[data-glass-reset] *, :root[data-glass-reset] *::before, :root[data-glass-reset] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
