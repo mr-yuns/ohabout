@@ -64,3 +64,10 @@ test('남이 부른 봇 답의 머리(이름 · 요청한 사람 · 플랫폼 ·
   assert.match(rule(room, '.room-screen .msg-head:has(> .msg-request)'), /flex-wrap: wrap;/);
   assert.match(read('../src/ui/Message.jsx'), /<span className="msg-role msg-request">/);
 });
+
+test('게임 고르기 칸: 인원·시간 줄은 좁으면 두 줄로(시간이 "약 …"으로 잘리지 않음)', () => {
+  const games = read('../src/ui/games.css');
+  const small = rule(games, '.game-tile-text small');
+  assert.match(small, /-webkit-line-clamp: 2;/);
+  assert.doesNotMatch(small, /white-space: nowrap/);
+});

@@ -84,7 +84,8 @@
 .game-tile-icon.t5 { background: var(--t5-bg); color: var(--t5-ink); }
 .game-tile-text { display: flex; flex-direction: column; min-width: 0; }
 .game-tile-text b { font-size: var(--fs-base); font-weight: 600; color: var(--ink); }
-.game-tile-text small { font-size: var(--fs-sm); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 인원·시간 줄은 좁은 칸에서 두 줄로 내려요("약 …"처럼 시간이 잘리지 않게) */
+.game-tile-text small { font-size: var(--fs-sm); color: var(--sub); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
 .game-setup { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
 .game-setup-label { margin: 6px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
 @media (prefers-reduced-motion: reduce) { .game-timer-bar i { transition: none; } .game-tile:active:not(:disabled) { transform: none; } }
