@@ -33,18 +33,20 @@
 .slide-group.slide-ring:has(> .slide-thumb.on) > :is(.on, [aria-checked="true"], [aria-selected="true"]):not(.slide-thumb) { border-color: transparent; box-shadow: none; }
 
 /* ---------- 단계 막대(StepRange) ----------
-   보이는 길·채움·손잡이는 따로 그리고(transform·width 로 미끄러짐), 기본 range 는 그 위에 투명하게 겹쳐 누르기·끌기·키보드만 맡아요.
+   보이는 길·채움·손잡이는 따로 그리고(left·width 로 미끄러짐), 기본 range 는 그 위에 보이지 않게(opacity 0) 겹쳐 누르기·끌기·키보드만 맡아요.
+   iOS 는 모양을 지운 손잡이에도 흰 그림자 상자를 그려 손잡이 아래로 비쳤어요(r10, 실제 iPhone). 그래서 바탕만 투명이 아니라 range 전체를 숨겨요.
    손잡이 16px, 길 4px. 손잡이 가운데는 양 끝에서 8px 안쪽(기본 range 의 손잡이 자리와 같아 누른 자리와 단계가 맞음). */
 .step-range { position: relative; }
-.step-range input[type=range] { position: relative; z-index: 1; display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; }
+.step-range input[type=range] { position: relative; z-index: 1; display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; opacity: 0; }
 .step-range input[type=range]::-webkit-slider-runnable-track { height: 4px; background: transparent; }
-.step-range input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; background: transparent; }
+.step-range input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; background: transparent; box-shadow: none; }
 .step-range input[type=range]:focus-visible { outline: none; }
 .step-track { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; pointer-events: none; transition: opacity var(--dur-fast); }
 .step-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(8px + var(--fill, 0) * (100% - 16px)); background: var(--accent); transition: width var(--dur-spring) var(--spring); }
-/* 손잡이 자리: 길 안쪽 너비(양 끝 8px 뺌)만큼의 막대를 --fill 비율로 옮기고(transform 의 % 는 자기 너비), 손잡이는 그 막대 왼쪽 끝에 붙어요. */
+/* 손잡이 자리: 길 안쪽(양 끝 8px 뺌)의 --fill 비율 자리에 너비 0 인 점을 두고 손잡이는 그 점에 붙어요.
+   예전처럼 길 너비만 한 막대를 transform 으로 밀면 민 만큼이 바깥으로 넘쳐, 폰 시트가 옆으로 밀리는 칸이 됐어요(r10, 실제 iPhone). */
 .step-lane { position: absolute; left: 8px; right: 8px; top: 9px; height: 0; pointer-events: none; transition: opacity var(--dur-fast); }
-.step-knob { position: absolute; left: 0; top: 0; width: 100%; height: 0; transform: translateX(calc(var(--fill, 0) * 100%)); transition: transform var(--dur-spring) var(--spring); }
+.step-knob { position: absolute; left: calc(var(--fill, 0) * 100%); top: 0; width: 0; height: 0; transition: left var(--dur-spring) var(--spring); }
 .step-knob::after { content: ''; position: absolute; left: -8px; top: -8px; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
 .step-range:has(input:focus-visible) .step-knob::after { box-shadow: var(--ring); }
 .step-range:has(input:active) .step-knob::after { transform: scale(1.08); }
