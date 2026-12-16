@@ -704,7 +704,11 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           <AiChat api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, onChanged: () => readWs(), onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
             empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
-            composer={wsGate ? <span hidden /> : null} // 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠)
+            // 기록이 없으면 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠). 닫은 작업 공간의 기록이 남아 있으면 빈 화면이 그려지지 않아
+            // 단추가 사라졌어요(2026-12-16 소유자): 그때는 입력칸 자리에 파란 [새 작업 공간 열기]를 둬요. 할 일이 와 있으면 위 [시작]이 열어요.
+            composer={wsGate ? (entries.length > 0 && !todoWaiting && !room.archived && !!me
+              ? <WorkspaceOpenBar dock ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />
+              : <span hidden />) : null}
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
             top={!room.archived && !wsGate && <>

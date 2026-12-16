@@ -49,9 +49,10 @@ export const WS_TEXT = koLazy(() => wsText(koT));
 export const sessionRoomOf = (ch, t = koT) => { const title = String(ch?.title || '').trim(); return title || roomKind(ch?.dm) ? roomPlace(ch?.dm, title, '의', t) : t('workspace.core.elsewhere'); }; // hangul-ok: 조사 짝(한국어 말투 고르기 전용, 영어는 무시)
 
 /** 열기 단추들(Mac·폰 같은 차례): 옮기지 않은 옛 세션이 있으면 [작업 공간 열기로 이어 가기](주)와 [새 작업 공간 열기](보조), 없으면 [작업 공간 열기]. */
-export const openButtons = (ws, t = koT) => {
+// again: 닫은 작업 공간의 기록이 남아 있을 때(닫힘 줄 아래 입력칸 자리). 닫으면 작업 폴더가 지워져 다음은 새 작업 공간이라 [새 작업 공간 열기]로 불러요.
+export const openButtons = (ws, t = koT, { again = false } = {}) => {
   const w = wsText(t);
-  return ws?.carry ? [{ carry: true, label: w.carryButton, primary: true }, { carry: false, label: w.freshButton, primary: false }] : [{ carry: false, label: w.openButton, primary: true }];
+  return ws?.carry ? [{ carry: true, label: w.carryButton, primary: true }, { carry: false, label: w.freshButton, primary: false }] : [{ carry: false, label: again ? w.freshButton : w.openButton, primary: true }];
 };
 
 /** 작업 공간이 있는 곳(채널·다이렉트 메시지)의 종류로 갈리는 글. room: 방 객체 또는 room.dm(boolean). 종류를 모르면 종류 없는 말(core/roomTerms.mjs). */

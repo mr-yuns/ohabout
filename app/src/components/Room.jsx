@@ -901,7 +901,9 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   }
 
   return (
-    <main className={`main${showBar || flowLine ? ' has-notice' : ''}`} onKeyDown={(e) => {
+    // has-notice: 머리 아래에 띠(공지·진행 줄)를 실제로 그릴 때만. 진행 줄을 머리 칩으로 접었을 때(flowFolded)도 붙어 있어 목록 위 여백이 사라지고
+    // 첫 메시지가 머리 밑에 반쯤 가려졌어요(2026-12-16 소유자: 글이 잘려 보임).
+    <main className={`main${showBar || (flowLine && !flowFolded) ? ' has-notice' : ''}`} onKeyDown={(e) => {
       // 채널에서 찾기(⌘F): 포커스가 이 채널(글 목록·입력칸) 안에 있을 때만. 스레드·내 AI·터미널은 각자의 ⌘F 를 씁니다.
       if (onSearch && e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey && e.code === 'KeyF' && !e.nativeEvent.isComposing) {
         e.preventDefault(); e.stopPropagation(); onSearch();
