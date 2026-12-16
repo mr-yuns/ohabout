@@ -58,3 +58,9 @@ test('스레드 답글 줄의 겹친 얼굴은 앞 얼굴 글자를 가리지 �
 test('시트 제목 바로 아래 설명 줄은 제목·칸과 같은 왼쪽 맞춤(가운데 아님)', () => {
   assert.match(rule(css, '.sheet-items > .sheet-note:first-child'), /text-align: left;/);
 });
+
+test('남이 부른 봇 답의 머리(이름 · 요청한 사람 · 플랫폼 · 시각)는 좁으면 줄을 바꿔 셋 다 잘리지 않음', () => {
+  const room = read('../src/ui/room.css');
+  assert.match(rule(room, '.room-screen .msg-head:has(> .msg-request)'), /flex-wrap: wrap;/);
+  assert.match(read('../src/ui/Message.jsx'), /<span className="msg-role msg-request">/);
+});
