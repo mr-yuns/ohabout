@@ -39,7 +39,7 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   const allPlatforms = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
     React.createElement(ProviderPicker, { ui, selected: CHAT_PLATFORM_IDS, onChange: assert.fail })));
   assert.ok(allPlatforms.includes('Sharing available on ' + CHAT_PLATFORM_IDS.length + ' platforms'));
-  assert.ok(allPlatforms.includes('All ' + CHAT_PLATFORM_IDS.length + ' eligible platforms selected'));
+  assert.ok(allPlatforms.includes('>All selected<'), 'the count lives in the section title only');
   const full = render();
   assert.deepEqual(states(full), [true, true, true]);
   assert.match(full, /OpenAI/);
@@ -48,13 +48,16 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   assert.doesNotMatch(full, /Other workspace|Unjoined|>Direct<|Archive/);
   const retained = grants.map(({ spaceId, roomIds, ...grant }) => ({ ...grant, roomId: 4 }));
   const partial = render({ grants: retained });
-  assert.deepEqual(states(partial), [false, false, true]);
-  assert.match(partial, /1 \/ 2/);
-  assert.deepEqual(states(render({ roomId: 4, grants: retained, spaceId: 57 })), [false, true, false]);
+  // A partly allowed row shows its switch on with a 'Partially allowed' note (owner photo, 2026-12-16).
+  assert.deepEqual(states(partial), [true, false, true]);
+  assert.match(partial, /Partially allowed/);
+  assert.match(partial, /Channels: 2 · Allowed: 1/);
+  assert.doesNotMatch(partial, /Turn all off|· Workspace/);
+  assert.deepEqual(states(render({ roomId: 4, grants: retained, spaceId: 57 })), [true, true, false]);
   assert.deepEqual(states(render({ grants: [], spaceId: 57 })), [false, false]);
   const partialScope = render({ grants: [grants[0]] });
-  assert.deepEqual(states(partialScope), [false, false, false]);
-  assert.match(partialScope, /Partial: 2/);
+  assert.deepEqual(states(partialScope), [true, true, true]);
+  assert.match(partialScope, /Allowed: 2/);
   assert.deepEqual(states(render({ roomId: 7 })), []);
   assert.deepEqual(states(render({ roomId: 8 })), []);
   assert.deepEqual(states(render({ grants: [], rooms: [] }, 'ko')), [false]);

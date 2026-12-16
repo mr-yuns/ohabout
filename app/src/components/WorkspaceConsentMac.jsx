@@ -30,7 +30,7 @@ function Switch({ label, hint, checked, disabled, onChange, actions, nested }) {
 function Button({ children, disabled, onClick, expanded, label, compact, icon }) {
   const chevron = expanded !== undefined && <Icon.Chevron size={14} open={expanded} />;
   if (compact) return <BusyButton className="btn sm" disabled={disabled} aria-expanded={expanded} aria-label={label}
-    onClick={onClick}>{chevron}{children}</BusyButton>;
+    onClick={onClick}>{children}{chevron}</BusyButton>; // 펼침 꺾쇠는 플랫폼 줄(set-row-btn)처럼 글 뒤에
   return <div className="set-row">
     <button type="button" className="set-row-btn" aria-expanded={expanded} aria-label={label} onClick={onClick} disabled={disabled}>
       {icon}<span className="grow">{children}</span>{chevron}

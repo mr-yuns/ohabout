@@ -23,6 +23,11 @@
   --gut: 16px; /* 화면 좌우 여백(4px 격자, 414pt 이상은 20px) */
   --bar-row: 44px; /* 머리줄 한 줄 */
   --tab-row: 49px; /* 탭바(안전 영역 제외) */
+  /* 떠 있는 탭 막대(.tabbar): 높이와 화면 아래에서 띄운 거리. 목록 끝 여백(--tabbar-clear)은 이 두 값에서 나와요.
+     막대 높이가 바뀌어도 마지막 줄('모두 철회' 등)이 막대 뒤에 숨지 않게 여백을 따로 적지 않아요. */
+  --tabbar-h: 62px;
+  --tabbar-lift: max(calc(var(--bottom) - 6px), 12px);
+  --tabbar-clear: calc(var(--tabbar-h) + var(--tabbar-lift) + var(--sp-6));
   --tap: 2.75rem;
   --h-big: 50px; /* 화면 폭 주 단추·로그인 단추 높이(SPEC 2.1 big) */
   /* Mac 부품 크기 이름(app/src/styles.css :root)의 폰 값: 입력칸은 누르는 칸 44(Mac 36), 칩 32(누르는 자리는 위아래로 넓혀 44, Mac 20), 숫자 배지 20(Mac 18) */
@@ -1143,16 +1148,16 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* ---------- 아래 탭(대화 · 사람 · 작업 · 활동)과 탭 화면. 모든 줄은 폭에 맞추고 가로로 밀리지 않습니다. */
 .tabs { background: transparent; }
 .tab-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tabs .tab-screen .scroll { padding-bottom: calc(96px + var(--bottom)); scroll-padding-bottom: calc(96px + var(--bottom)); } /* 떠 있는 탭 막대 아래까지 스크롤 */
-.layer:has(> .tabbar) > .screen > .scroll { padding-bottom: calc(96px + var(--bottom)); } /* 설정 안쪽 화면도 마지막 줄이 막대에 가리지 않게 */
+.tabs .tab-screen .scroll { padding-bottom: var(--tabbar-clear); scroll-padding-bottom: var(--tabbar-clear); } /* 떠 있는 탭 막대 아래까지 스크롤 */
+.layer:has(> .tabbar) > .screen > .scroll { padding-bottom: var(--tabbar-clear); } /* 설정 안쪽 화면도 마지막 줄이 막대에 가리지 않게 */
 .tab-pane { min-height: 0; flex: 1; display: flex; flex-direction: column; }
 .tab-pane-hidden { display: none; }
 .tabs { position: relative; }
 .tabbar {
-  position: absolute; z-index: 20; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: max(calc(var(--bottom) - 6px), 12px);
+  position: absolute; z-index: 20; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: var(--tabbar-lift);
   display: grid; isolation: isolate; overflow: hidden;
   grid-template-columns: repeat(4, minmax(0, 1fr)); /* 탭 수에 맞춰 Tabs.jsx 가 덮어씀 */
-  height: 62px; padding: 4px;
+  height: var(--tabbar-h); padding: 4px;
   border-radius: var(--r-pill); /* 떠 있는 유리 알약(탭 52 + 안쪽 4 + 테두리 1) */
   /* 불투명 판(2026-12 흰 바탕): 반투명 유리는 흰 바탕에서 뒤 줄 글('비밀번호 바꾸기' 등)이 탭 글자 사이로 비쳐 읽혔어요(점검 P-13 과 같은 결함).
      판 색(--glass-strong-solid) 위에 윗면 광택만 얹고, 흰 바탕과는 가는 선(--rim)과 그림자로 나뉘어요. */
@@ -1578,7 +1583,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ai-image.wait { background: var(--line); opacity: .5; }
 .ai-image.missing { width: auto; height: auto; padding: 4px 8px; font-size: var(--fs-xs); color: var(--sub); }
 /* 설정 안쪽 화면(routes.jsx)에도 떠 있는 탭 막대가 있어, 목록이 그 아래까지 스크롤돼요 */
-.layer:has(> .tabbar) .scroll { padding-bottom: calc(96px + var(--bottom)); scroll-padding-bottom: calc(96px + var(--bottom)); }
+.layer:has(> .tabbar) .scroll { padding-bottom: var(--tabbar-clear); scroll-padding-bottom: var(--tabbar-clear); }
 /* 알림 줄의 단추(북마크한 뒤 [보기]) */
 .toast-action { margin-left: 4px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; min-height: 32px; }
 

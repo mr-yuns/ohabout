@@ -45,29 +45,34 @@ export function ProviderPicker({ ui, selected, onChange, disabled, multiple = tr
   </Section>;
 }
 
+// 줄마다 컨트롤은 스위치 하나와 '용도별 설정' 하나예요. 하나라도 허용했으면 스위치를 켠 모양으로 두고 설명에 '일부 허용'을 달아요
+// (꺼진 스위치 옆 '일부 허용'은 서로 어긋나 보였어요, 2026-12-16 소유자 사진). 스위치를 끄면 그 줄의 용도를 모두 끄고,
+// 일부만 허용한 줄을 모두 허용하는 단추는 펼친 용도 목록 아래에 있어요.
 function PermissionsRow({ ui, title, state, expanded, expand, save, disabled }) {
   const { t } = useT();
   const { Switch, Button } = ui;
   const { items, on, room, covered } = state;
-  function control(name, scope) {
+  const name = room ? '# ' + title : title;
+  const status = (scope) => {
     const list = scope ? items.filter((g) => g.scope === scope) : items;
     const count = list.filter((g) => on.has(g)).length;
-    const checked = !!list.length && count === list.length;
-    const partial = !checked && (count > 0 || (scope ? covered.has(scope) : covered.size > 0));
-    const change = (allowed) => save(list.map((g) => ({ ...g, allowed })));
-    const actions = <>
-      {!scope && <Button compact expanded={expanded} label={t('composer.permissions.details', { name })}
-        onClick={expand}>{t(expanded ? 'composer.permissions.close' : 'composer.permissions.uses')}</Button>}
-      {partial && <Button compact label={t('composer.permissions.stop', { name })} disabled={disabled}
-        onClick={() => change(false)}>{t('composer.permissions.off')}</Button>}
-    </>;
-    return <Switch key={scope || 'all'} label={name} nested={!!scope} checked={checked} disabled={disabled}
-      hint={partial ? t('composer.permissions.partial') : undefined}
-      onChange={change} actions={!scope || partial ? <span className="wc-actions">{actions}</span> : null} />;
+    const all = !!list.length && count === list.length;
+    const partial = !all && (count > 0 || (scope ? covered.has(scope) : covered.size > 0));
+    return { list, all, partial, change: (allowed) => save(list.map((g) => ({ ...g, allowed }))) };
+  };
+  const whole = status();
+  function control(label, scope) {
+    const { all, partial, change } = scope ? status(scope) : whole;
+    return <Switch key={scope || 'all'} label={label} nested={!!scope} checked={all || partial} disabled={disabled}
+      hint={partial ? t('composer.permissions.partial') : undefined} onChange={change}
+      actions={scope ? null : <Button compact expanded={expanded} label={t('composer.permissions.details', { name: label })}
+        onClick={expand}>{t(expanded ? 'composer.permissions.close' : 'composer.permissions.uses')}</Button>} />;
   }
   return <>
-    {control(room ? '# ' + title : title)}
+    {control(name)}
     {expanded && scopes.map((scope) => control(t('composer.consent.scope.' + scope), scope))}
+    {expanded && whole.partial && <Button disabled={disabled} label={t('composer.permissions.allowAll', { name })}
+      onClick={() => whole.change(true)}>{t('composer.permissions.on')}</Button>}
   </>;
 }
 
@@ -110,8 +115,7 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
   const children = channels.map((room) => permissions(room, providers, id, perChannel.get(room.id).concat(whole)));
   const covered = new Set(children.flatMap(({ on }) => Array.from(on, (g) => g.scope)));
   const parent = permissions(null, providers, id, whole, covered);
-  const count = children.filter(({ items, on }) => items.length && on.size === items.length).length;
-  const partial = children.filter(({ on }) => on.size).length - count;
+  const allowed = children.filter(({ on }) => on.size).length;
 
   async function save(changes) {
     if (saving.current || disabled || !changes.length) return;
@@ -133,10 +137,11 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
     </Section>}
     <ProviderPicker ui={ui} selected={providers} onChange={setChosen} disabled={disabled} />
     {!!providers.length && <>
-      <Section title={t('composer.permissions.selectedSpace', { name: workspace?.name || '#' + id })} footer={t('composer.permissions.coverage')}>
+      {/* 위에서 워크스페이스를 고르면 그 이름이 이미 보이니 묶음 제목으로 되풀이하지 않아요. */}
+      <Section title={!active && options.length > 1 ? undefined : workspace?.name || '#' + id} footer={t('composer.permissions.coverage')}>
         {row('space', t('composer.permissions.allChannels'), parent)}
       </Section>
-      {!!channels.length && <Section title={t('composer.permissions.count', { count, partial, total: channels.length })}
+      {!!channels.length && <Section title={t('composer.permissions.count', { allowed, total: channels.length })}
         footer={t('composer.permissions.exclude')}>
         {children.map((entry) => row(entry.room.id, entry.room.title || '#' + entry.room.id, entry))}
       </Section>}

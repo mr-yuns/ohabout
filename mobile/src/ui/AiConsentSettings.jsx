@@ -22,7 +22,7 @@ function Select({ label, value, options, disabled, onChange }) {
 }
 
 // 채널 줄의 컨트롤은 스위치 하나예요(그 채널의 모든 용도를 켜고 끔). 줄은 다른 화면으로 가지 않으니 꺾쇠를 달지 않고,
-// '용도별 설정'·'접기'·'모두 끄기'는 Mac 설정과 같이 스위치 옆 글자 단추로 둬요(용도별 스위치는 줄 아래에 펼쳐져요).
+// '용도별 설정'·'접기'는 Mac 설정과 같이 스위치 옆 글자 단추로 둬요(용도별 스위치와 '모두 허용'은 줄 아래에 펼쳐져요).
 function PermissionButton({ children, disabled, onClick, expanded, label, compact, icon }) {
   if (compact) {
     return <button type="button" className="link-btn" aria-label={label} aria-expanded={expanded} disabled={disabled}
@@ -142,7 +142,8 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
           options={options.map((r) => ({ value: r.id, label: label(r.id) }))} onChange={setRoomId} />
       </>}
     </Section>
-    {!!options.length && <>
+    {/* 플랫폼 고르기와 [허용]은 채널을 고른 뒤에 보여요(Mac 과 같음). 위 동의 묶음과 같은 플랫폼 묶음이 한 화면에 두 번 보이지 않게요. */}
+    {!!options.length && !!roomId && <>
       <ProviderPicker hideDisclosure ui={workspaceConsentUi} selected={providers} onChange={setProviders} disabled={busy} />
       <div className="page-actions">
         <Busy className="btn primary wide" disabled={busy || !missing.length} onClick={allow}>
