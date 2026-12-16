@@ -32,6 +32,12 @@ final class OhaboutBridgeViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        // 시작 화면(LaunchScreen)과 웹 화면이 첫 그림 전까지 같은 바탕색이게 해요(밝게 흰색, 어둡게 앱 바탕 #0b0d12).
+        // 시스템 기본(systemBackground)은 어둡게에서 순수 검정이라 첫 그림 때 바탕이 한 번 바뀌어 보였어요.
+        if let launch = UIColor(named: "LaunchBackground") {
+            webView?.backgroundColor = launch
+            webView?.scrollView.backgroundColor = launch
+        }
         let clipboard = OhaboutImageClipboardPlugin()
         bridge?.registerPluginInstance(clipboard)
         (webView as? OhaboutWebView)?.clipboard = clipboard
