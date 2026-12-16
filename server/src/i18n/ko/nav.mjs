@@ -274,6 +274,8 @@ export default {
     loadRoomFailed: (p) => `${p.what} 불러오지 못했어요.`,
     msgGone: '그 메시지를 찾을 수 없어요. 삭제됐거나 볼 수 없는 메시지예요.',
     left: (p) => `${p.where} 나갔어요.`,
+    // 채널 관리자가 나를 내보냈을 때(member.changed 의 removed). 채널 이름을 모르면 이름 없이
+    removedFrom: (p) => (p.title ? `‘${p.title}’ 채널에서 내보내졌어요.` : '채널에서 내보내졌어요.'),
     invited: '{from} 님이 ‘{title}’ 채널에 초대했어요.',
     svcRemoved: (p) => `${p.from} 님이 서비스 봇 ‘${p.name}’${p.josa} 뺐어요.`,
     svcExpired: '‘{name}’ 요청이 Mac이 꺼져 있어 만료됐어요.\n서비스 봇 화면에서 다시 보내 주세요.',

@@ -276,6 +276,7 @@ export default {
     loadRoomFailed: (p) => `Couldn't load the ${p.what}.`,
     msgGone: "That message can't be found. It was deleted or you can't see it.",
     left: (p) => `You left the ${p.where}.`,
+    removedFrom: (p) => (p.title ? `You were removed from "${p.title}".` : 'You were removed from a channel.'),
     invited: '{from} invited you to "{title}".',
     svcRemoved: (p) => `${p.from} removed the service bot "${p.name}".`,
     svcExpired: 'The request for "{name}" expired because the Mac was off.\nSend it again from the service bot screen.',

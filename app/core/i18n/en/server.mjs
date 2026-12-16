@@ -168,6 +168,7 @@ export default {
     room_delete: '{actor} deleted the channel "{detail}" in the workspace "{space}".',
     room_purge_empty: 'On server start, cleaned up a channel with no members (channel {detail}) in the workspace "{space}".',
     room_reopen: '{actor} reopened the empty channel "{detail}" in the workspace "{space}".',
+    room_member_remove: '{actor} removed {target} from the channel "{detail}" in the workspace "{space}".',
     user_self_hide: '{actor} hid themselves from workspace member lists and people search.',
     user_self_show: '{actor} made themselves visible again in workspace member lists and people search.',
     settings_public_auto_on: '{actor} let public email accounts (like Gmail) join without approval.',

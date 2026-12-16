@@ -1762,6 +1762,10 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .mi-icon .dot { margin: 0; }
 .member-dm { width: 26px; height: 26px; flex: none; opacity: 0; }
 .member-list li:hover .member-dm, .member-dm:focus-visible { opacity: 1; }
+/* 채널 관리자의 [내보내기]: 1:1 메시지 단추 옆, 같은 크기. 줄에 마우스를 올리거나 키보드로 갔을 때 보이고, 올리면 위험색 */
+.member-kick { width: 26px; height: 26px; flex: none; opacity: 0; }
+.member-list li:hover .member-kick, .member-kick:focus-visible { opacity: 1; }
+.member-kick:hover { color: var(--danger-ink); }
 .btn .dot.ok { margin-right: 6px; }
 
 /* 비밀번호 재설정·가입 승인 */

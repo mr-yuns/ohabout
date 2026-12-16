@@ -103,8 +103,9 @@ export function RoomInfoRows({ info, memberCount = 0, role = '', onMembers = nul
   );
 }
 
-/** 구성원 화면(정보 화면의 [구성원 ›]): 얼굴·이름·역할·직함, 그 사람의 봇과 부를 수 있는지. 누르면 프로필 */
-export function RoomMembers({ members = [], onProfile, userId = null }) {
+/** 구성원 화면(정보 화면의 [구성원 ›]): 얼굴·이름·역할·직함, 그 사람의 봇과 부를 수 있는지. 누르면 프로필
+ *  onKick(member): 채널 관리자의 [내보내기](Mac 정보 패널 구성원 줄과 같음). 나와 채널을 만든 사람(createdBy) 줄에는 두지 않아요. */
+export function RoomMembers({ members = [], onProfile, userId = null, onKick = null, createdBy = null }) {
   const { t } = useT();
   return (
     <>
@@ -132,13 +133,19 @@ export function RoomMembers({ members = [], onProfile, userId = null }) {
                   </span>
                 </>
               );
+              const kickable = !!onKick && member.userId !== userId && member.userId !== createdBy;
               return (
-                <li key={member.userId}>
+                <li key={member.userId} className={kickable ? 'has-kick' : undefined}>
                   {onProfile ? (
                     <button type="button" className="sheet-person" aria-label={t('nav.people.viewProfileOf', { name: member.name })} onClick={profile}>
                       {person}<Icon.Right size={16} />
                     </button>
                   ) : <div className="sheet-person">{person}</div>}
+                  {kickable ? (
+                    <button type="button" className="icon-btn room-member-kick" aria-label={t('room.members.kickOf', { name: member.name })} onClick={() => { haptic('tap'); onKick(member); }}>
+                      <Icon.PersonRemove size={20} />
+                    </button>
+                  ) : null}
                 </li>
               );
             })}
@@ -247,6 +254,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   // 빈 채널의 [사람 초대](MX-P05)로 열면 초대 시트부터
   useEffect(() => { if (open && startInvite) setInviteOpen(true); }, [open, startInvite]);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [kickAsk, setKickAsk] = useState(null); // 구성원 내보내기 확인 { userId, name }(채널 관리자, Mac 정보 패널과 같은 요청·같은 글)
   const [delAsk, setDelAsk] = useState(null); // 채널 삭제 확인 { last }: 혼자 남은 채널(Mac 방 메뉴의 "채널 삭제"와 같음)
   const [denied, setDenied] = useState(false);
   const gone = useRef(false);
@@ -303,7 +311,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       setDenied(false);
       setCollectionMore(true);
       setCollectionMessages((current) => mergeRoomCollectionMessages(current, messages));
-      setData({ info: out.room, members: out.members || [] });
+      setData({ info: out.room, members: out.members || [], canManageMembers: !!out.canManageMembers });
       setReadError('');
     } catch (e) {
       if (seq !== request.current) return;
@@ -375,11 +383,23 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     toast?.(t('nav.app.deleted'));
     onLeft();
   };
+  // 내보내기: 끝나면 서버의 구성원 변경 알림(member.changed)으로 목록을 다시 읽어요. 실패는 서버가 준 까닭을 알림으로.
+  const kick = async () => {
+    const target = kickAsk;
+    await room.api('DELETE', `/api/rooms/${roomId}/members/${target.userId}`);
+    setKickAsk(null);
+    haptic('ok');
+    toast?.(t('room.members.kicked', { name: target.name }));
+    void load();
+  };
+  const kickText = kickAsk ? splitConfirmTitle(t('room.members.askKick', { name: kickAsk.name })) : null;
   const delText = delAsk ? splitConfirmTitle(deleteRoomAsk(info?.title || '', { last: delAsk.last })) : null;
   const memberRows = data?.members || snapshot?.members || [];
   const mine = memberRows.find((m) => m.userId === userId);
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
+  // 구성원 내보내기: 채널 관리자(서버가 준 canManageMembers, 방 스냅숏 또는 이 화면이 읽은 값)만, 보관하지 않은 채널
+  const canKick = canInvite && !!(data ? data.canManageMembers : snapshot?.canManageMembers);
   const pullDetails = useCallback(async () => { if (!gone.current) await load(true); }, [load]);
   useScreenFail(open && readError ? readError : '', () => load()); // 못 읽으면 시트 안 붉은 줄 대신 앱 맨 위 안내 띠에 까닭 + ↻
   const title = denied || !info?.title ? t(info?.dm ? 'mobile.details.infoDm' : 'mobile.details.infoChannel') : t(info?.dm ? 'mobile.details.titleDm' : 'mobile.details.titleChannel', { title: info.title });
@@ -409,7 +429,8 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     </PushedScreen>
     {/* 정보 화면 아래 작은 화면들(같은 자리에 한 겹 더 밀려 들어와요) */}
     <PushedScreen open={sub('members')} title={t('mobile.details.members')} onBack={() => setPage(null)}>
-      <RoomMembers members={memberRows} userId={userId} onProfile={onProfile} />
+      <RoomMembers members={memberRows} userId={userId} onProfile={onProfile} createdBy={info?.createdBy ?? null}
+        onKick={canKick ? (member) => setKickAsk({ userId: member.userId, name: member.name }) : null} />
     </PushedScreen>
     {onThread ? (
       <PushedScreen open={sub('threads')} title={t('chat.threadPanel.title')} onBack={() => setPage(null)}>
@@ -430,6 +451,8 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     <ConfirmSheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}
       note={exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}
       confirm={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onConfirm={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }} />
+    <ConfirmSheet open={open && !!kickAsk} onClose={() => setKickAsk(null)} title={kickText?.q || t('room.members.kick')} note={kickText?.sub}
+      confirm={t('room.members.kick')} danger onConfirm={kick} onError={(e) => { setKickAsk(null); toast?.(errorText(e), 'bad'); }} />
     <ConfirmSheet open={open && !!delAsk} onClose={() => setDelAsk(null)} title={delText?.q || t('chat.roomMenu.deleteRoom')} note={delText?.sub}
       confirm={t('chat.roomMenu.deleteRoom')} onConfirm={removeRoom} onError={(e) => { setDelAsk(null); toast?.(errorText(e), 'bad'); }} />
     {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}

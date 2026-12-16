@@ -29,6 +29,10 @@
 .room-details-prefs { border-block: 1px solid var(--line); }
 .room-details-prefs .switch-row { padding-inline: 4px; }
 .room-details-members .sheet-person > svg { flex: none; color: var(--sub); }
+/* 채널 관리자의 [내보내기]: 줄 오른쪽 44 칸(누르는 칸), 프로필 줄과 나란히. 아이콘은 위험색 */
+.room-details-members li.has-kick { display: flex; align-items: center; }
+.room-details-members li.has-kick .sheet-person { flex: 1; min-width: 0; }
+.room-member-kick { color: var(--danger-ink); }
 .room-details-error { margin: 0 0 12px; color: var(--danger-ink); font-size: var(--fs-md); }
 
 /* 모아보기: 구성원 목록과 같은 왼쪽 선(.35rem)과 줄 구분선 */

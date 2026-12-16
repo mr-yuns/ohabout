@@ -24,6 +24,11 @@ const roomBotText = (p) => p.text || (p.event === 'join' ? `${roomBotWho(p)}님,
 export default {
   memberJoin: { named: '{name} 님이 채널에 들어왔어요.', plain: '채널에 들어왔어요.' },
   memberLeave: { named: '{name} 님이 채널에서 나갔어요.', plain: '채널에서 나갔어요.' },
+  // 채널 관리자가 내보냄: {name} 빠진 사람(줄의 글쓴이), {by} 내보낸 사람(meta.by, 모르면 빈 글)
+  memberRemoved: {
+    named: (p) => (p.by ? `${p.by} 님이 ${p.name} 님을 채널에서 내보냈어요.` : `${p.name} 님이 채널에서 내보내졌어요.`),
+    plain: (p) => (p.by ? `${p.by} 님이 채널에서 내보냈어요.` : '채널에서 내보내졌어요.'),
+  },
   aiGuide: {
     first: { named: '{name} 님이 이 채널의 봇 지침을 올렸어요.', plain: '이 채널의 봇 지침을 올렸어요.' },
     changed: { named: '{name} 님이 이 채널의 봇 지침을 바꿨어요.', plain: '이 채널의 봇 지침을 바꿨어요.' },

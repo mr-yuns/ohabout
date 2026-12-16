@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PaneBack from './PaneBack.jsx';
-import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
+import { Avatar, BusyButton, Chip, Confirm, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
 import { GuideEditButton, GuideSection } from './Guide.jsx';
@@ -113,6 +113,8 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
   const [view, setView] = useState({ name: 'info' });
   // 봇 지침 고치기(한 곳): 지침 구역 안에서 바로 고쳐요. draft: 채널을 만들 때 올리지 못한 지침을 다시 올리는 경우
   const [guideEdit, setGuideEdit] = useState(null);
+  // 구성원 내보내기 확인 창의 대상({ userId, name }). 채널 관리자에게만 줄마다 [내보내기]가 보여요(snap.canManageMembers).
+  const [kickAsk, setKickAsk] = useState(null);
   const scroll = useRef(null);
   const scrollFrame = useRef(0);
   // 칸 맨 위에서 위로 더 당기면 구성원·파일·기록(이 대화)과 투표·게임, 작업 흐름을 한 번에 다시 읽어요(U-028). 보이던 내용은 그대로 두고, 실패하면 맨 위 한 줄.
@@ -146,6 +148,20 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
   const showGuide = !dm && (room.aiGuide || room.aiGuideLocked || snap.canEditGuide || room.questionContext);
   const recordCount = decisions.length + waiting.length;
   const membersOpen = dm || open.members;
+  // [내보내기]를 보일 구성원: 채널 관리자(서버가 준 canManageMembers)에게만, 나와 채널을 만든 사람은 빼고(서버 규칙과 같음).
+  const kickable = (m) => !!snap.canManageMembers && !dm && !room.archived && m.userId !== user.id && m.userId !== room.createdBy;
+  // 내보내기: 끝나면 서버가 보내는 구성원 변경 알림(member.changed)이 목록에서 그 사람을 빼요. 실패는 알림으로(서버가 준 까닭 그대로).
+  const kick = async () => {
+    const target = kickAsk;
+    try {
+      await window.room.api('DELETE', `/api/rooms/${room.id}/members/${target.userId}`);
+      setKickAsk(null);
+      onToast?.(t('room.members.kicked', { name: target.name }));
+    } catch (e) {
+      setKickAsk(null);
+      onToast?.(e.message, null, 'error');
+    }
+  };
   // 파일·링크를 다시 모을 때: 불러온 메시지의 번호·수정 시각·삭제·스레드 답글 수 가운데 하나라도 바뀌거나, 스레드 답글을 고치거나 지웠으면(shelfNonce)
   const shelfVersion = `${snap.shelfNonce || 0}:${messages.map((m) => `${m.id}.${m.editedAt || ''}.${m.deleted ? 1 : 0}.${m.thread?.count || 0}`).join(',')}`;
 
@@ -295,6 +311,10 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
                     {!dm && m.userId !== user.id && !m.disabled && onDm && (
                       <IconButton className="member-dm" label={t('room.info.messageTo', { name: m.name })} busyLabel={t('room.info.openingDm')} onClick={() => quiet(onDm(m.userId))}><Icon.Chat size={14} /></IconButton>
                     )}
+                    {/* 채널 관리자의 [내보내기]: 나와 채널을 만든 사람은 빼고(서버도 거절). 확인 창을 거쳐요 */}
+                    {kickable(m) && (
+                      <IconButton className="member-kick" label={t('room.members.kickOf', { name: m.name })} onClick={() => setKickAsk({ userId: m.userId, name: m.name })}><Icon.PersonRemove size={14} /></IconButton>
+                    )}
                     {m.ai !== 'none' && !m.disabled && (
                       <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
                         {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
@@ -383,6 +403,8 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
         {!dm && me && !room.archived && <button type="button" className="quiet-row info-settings-row" onClick={() => setView({ name: 'settings' })}><Icon.Gear size={16} />{t('room.dlg.settingsTitle')}</button>}
       </div>
       </>}
+      {/* 단추 이름·위험색은 정해서 줘요: 질문의 동사로 고르면 영어 화면에서 한글 이름("Remove 이동료 …")일 때 [Confirm]으로 바뀌어요 */}
+      {kickAsk && <Confirm title={t('room.members.askKick', { name: kickAsk.name })} confirmLabel={t('room.members.kick')} danger onClose={() => setKickAsk(null)} onConfirm={kick} />}
     </aside>
   );
 }
