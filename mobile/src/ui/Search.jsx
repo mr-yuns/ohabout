@@ -212,6 +212,8 @@ export default function Search({ c, onClose }) {
           </section>
         ) : null}
         <MessageHits hits={hits} query={query} c={c} onOpen={remember} />
+        {/* Mac 없이 채널 이름만 찾을 때(묻기 줄도 안내도 없음) 맞는 채널이 없으면 빈 화면 대신 한 줄(점검 r8) */}
+        {query && !filtered && !rows.length && !hits.length && !asks.length && !note ? <p className="sec-empty ms-none" role="status">{t('nav.search.noResult', { q: query })}</p> : null}
         {filtered && !hits.length ? <p className="sec-empty" role="status">{t('nav.search.noResult', { q: [query, filterLabel({ person: authorId ? { name: senderNames.get(authorId) } : null, period, kind })].filter(Boolean).join(' · ') })}</p> : null}
       </div>
     </div>

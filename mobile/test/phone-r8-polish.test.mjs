@@ -14,3 +14,8 @@ test('목록 줄: 별·알림 끔 표시는 이름 글자의 세로 가운데, �
   assert.match(unread, /color: var\(--sub\);/);
   assert.doesNotMatch(unread, /accent/);
 });
+
+test('홈 찾기: Mac 없이 맞는 채널이 없으면 빈 화면 대신 결과 없음 한 줄', () => {
+  const src = read('../src/ui/Search.jsx');
+  assert.match(src, /query && !filtered && !rows\.length && !hits\.length && !asks\.length && !note \? <p className="sec-empty ms-none" role="status">\{t\('nav\.search\.noResult', \{ q: query \}\)\}/);
+});
