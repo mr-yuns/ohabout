@@ -549,6 +549,10 @@ export function openDb(path) {
   }
   // secure_delete: 지운 값(내용을 지운 글의 잠긴 본문 등)이 DB 파일의 빈 자리에 남지 않게 0 으로 덮습니다.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
+  // synchronous=NORMAL(WAL): 커밋마다 fsync 하지 않고 체크포인트 때만 해요. 전원이 나가면 마지막 커밋 몇 개를 잃을 수 있지만
+  // DB 가 깨지지는 않아요(소유자 결정, 2026-12-17). 꼭 남아야 하는 쓰기는 따로 FULL 로 해요(svcSeal 열쇠 교체, 계정 삭제 기록 파일).
+  // 체크포인트는 SQLite 기본값(WAL 1000쪽 ≈ 4MB 마다 자동)을 그대로 쓰고, 한꺼번에 많이 쓴 뒤 커진 WAL 파일은 64MB 로 줄여 둬요.
+  db.exec('PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 1000; PRAGMA journal_size_limit = 67108864;');
   const hasUsers = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
   const hasMeta = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get();
   if (hasUsers && !hasMeta) {
