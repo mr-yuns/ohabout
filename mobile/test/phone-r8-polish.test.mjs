@@ -71,3 +71,11 @@ test('게임 고르기 칸: 인원·시간 줄은 좁으면 두 줄로(시간이
   assert.match(small, /-webkit-line-clamp: 2;/);
   assert.doesNotMatch(small, /white-space: nowrap/);
 });
+
+test('내 신고·신고 관리: 거르기 아이콘은 목록 위 외딴 줄이 아니라 화면 머리 오른쪽(알림 화면과 같은 자리)', () => {
+  const me = read('../src/ui/Me.jsx');
+  assert.equal((me.match(/right=\{<span className="bar-slot" ref=\{setSlot\} \/>\}/g) || []).length, 2);
+  assert.equal((me.match(/filterSlot=\{slot\}/g) || []).length, 2);
+  const list = read('../src/ui/ReportsBlocks.jsx');
+  assert.match(list, /filterSlot \? createPortal\(<IconButton icon="Filter"/);
+});

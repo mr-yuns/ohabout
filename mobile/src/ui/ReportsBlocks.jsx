@@ -2,6 +2,7 @@
 // 내 신고는 거르기 아이콘(누르면 상태 시트) + 신고 카드(제목·상태 · 이유·날짜 · 정리 예정, 카드 전체를 누르면 자세히) + 내리면 저절로 이전 신고 + 안내 글,
 // 차단한 사용자는 한 카드 안의 줄(줄을 누르거나 왼쪽으로 밀면 [차단 해제] 확인 시트). 목록 새로 고침은 화면(Page onPull)을 당겨서: pullRef 에 다시 읽기를 걸어 둬요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Avatar, Choice, ConfirmSheet, ErrorState, Icon, IconButton, Sheet, SlideGroup, haptic } from './parts.jsx';
 import { SwipeRow } from './SwipeRow.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
@@ -88,7 +89,7 @@ export function ReportReview({ item, api, onSaved, onClose }) {
   );
 }
 
-export function ReportsList({ api, initial = null, admin = false, pullRef = null }) {
+export function ReportsList({ api, initial = null, admin = false, pullRef = null, filterSlot = null }) {
   const { t } = useT();
   const [status, setStatus] = useState('');
   const [result, setResult] = useState(initial || { items: [], next: null });
@@ -165,11 +166,15 @@ export function ReportsList({ api, initial = null, admin = false, pullRef = null
       {empty && !(admin && status) ? <><div className="section-body"><p className="section-empty">{t('report.history.empty')}</p></div>{admin ? null : <p className="section-foot">{t('report.history.emptyHint')}</p>}</> : null}
       {result.items.length || (admin && status) ? (
         <>
-          {/* 상태 거르기는 아이콘 하나(누르면 상태 시트). 거르는 중이면 그 상태 이름을 옆에 */}
-          <div className="rep-filter">
-            {status ? <span className="rep-filter-now">{REPORT_STATES[status]}</span> : null}
-            <IconButton icon="Filter" label={t('report.history.filter')} className={status ? 'on' : ''} onClick={() => setFiltering(true)} />
-          </div>
+          {/* 상태 거르기는 아이콘 하나(누르면 상태 시트). 화면 머리 오른쪽 자리(filterSlot)가 있으면 거기에(알림 화면의 거르기와 같은 자리),
+              없으면 목록 위 한 줄에. 거르는 중이면 그 상태 이름을 목록 위 왼쪽에 */}
+          {filterSlot ? createPortal(<IconButton icon="Filter" label={t('report.history.filter')} className={`rep-filter-btn${status ? ' on' : ''}`} onClick={() => setFiltering(true)} />, filterSlot) : null}
+          {filterSlot ? (status ? <p className="rep-filter-note"><Icon.Filter size={15} /><span>{REPORT_STATES[status]}</span></p> : null) : (
+            <div className="rep-filter">
+              {status ? <span className="rep-filter-now">{REPORT_STATES[status]}</span> : null}
+              <IconButton icon="Filter" label={t('report.history.filter')} className={status ? 'on' : ''} onClick={() => setFiltering(true)} />
+            </div>
+          )}
           {shown.map((item) => (
             <button type="button" className="rep-card" key={item.id} aria-label={t('report.history.check', { id: item.id })} onClick={() => { haptic('tap'); if (admin) setReview(item); else setDetail(item); }}>
               <span className="h"><b>{t(item.kind === 'message' ? 'report.history.messageReport' : 'report.history.userReport')} #{item.id}</b><span className={`rep-pill ${item.status}`}>{REPORT_STATES[item.status]}</span><Icon.Right size={16} className="rep-chev" /></span>
