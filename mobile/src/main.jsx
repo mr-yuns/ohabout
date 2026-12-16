@@ -22,6 +22,7 @@ import { applyLocale, lastLocale } from './ui/locale.js';
 import { loadLocale } from '@core/i18n/index.mjs';
 import { DEFAULT_LOCALE } from '@core/i18n/locale.mjs';
 import { fontReady } from '@app/lib/fontReady.js';
+import { installMotionPause } from '@app/lib/motionPause.js';
 
 // ohabout은 운영 서버 하나(DEFAULT_SERVER)만 씁니다. 통신은 그 서버로만 묶습니다.
 applyServerCsp(document, DEFAULT_SERVER);
@@ -33,8 +34,9 @@ applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음�
 const firstLocale = lastLocale(deviceLocaleInput);
 const packsReady = loadLocale(firstLocale).then(() => firstLocale, () => loadLocale(DEFAULT_LOCALE).then(() => DEFAULT_LOCALE, () => firstLocale));
 const fontWait = fontReady(); // 화면 글꼴도 같이(최대 0.5초, @app/lib/fontReady.js)
-// 움직임 설정을 읽는 동안 사전도 같이 받아요.
-await followMotionPreference();
+// 움직임 설정은 기다리지 않아요: 웹뷰의 matchMedia 값을 바로 적고, 네이티브 값(VoiceOver 등)은 오는 대로 고쳐 적어요.
+// 예전에는 네이티브 왕복을 기다리느라 그만큼 첫 화면이 늦었어요.
+followMotionPreference().catch(() => {});
 applyLocale(await packsReady);
 await fontWait;
 // 화면 확대(두 손가락)는 막지 않아요: PDF·표·코드를 키워 볼 수 있게. 이미지 보기(ui/ImageViewer.jsx)가 열린 동안만
@@ -45,3 +47,5 @@ if (Capacitor.getPlatform() === 'ios') guardFocusZoom(document);
 // 앱(폰 다리·화면)은 사전을 받은 뒤 불러요. 빌드는 이 덩어리를 미리 받아 두게 index.html 에 적어요(app/scripts/i18nPacks.mjs preloadDynamic).
 const { start } = await import('./boot.jsx');
 start();
+// 숨거나 화면 밖인 도는 표시(스피너·뼈대·반짝 글씨)는 멈춰요(@app/lib/motionPause.js, Mac 과 공용).
+installMotionPause();

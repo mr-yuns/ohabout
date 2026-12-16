@@ -21,7 +21,10 @@
   width: var(--spin-s); height: var(--spin-s); border-radius: 50%;
   border: var(--spin-w) solid color-mix(in srgb, currentColor 18%, transparent);
   border-top-color: currentColor;
-  animation: spin .8s linear infinite;
+  /* 0.8초에 48칸(초당 60번) 바뀌어요. 칸 사이에는 값이 같아 창을 다시 내보내지 않아요: 120Hz 화면에서 linear 로 돌면 매 장면(초당 120번)
+     유리 흐림 판까지 창 전체를 다시 내보내 스피너 하나에 GPU 43% 를 썼어요(steps 48 로 8%, 2026-12-17 측정). 60Hz 화면에서 보이던 것과 같은 매끄러움이에요. */
+  animation: spin .8s steps(48) infinite;
+  will-change: transform; /* 도는 동안 자기 층에서 합성만 해요(다시 칠하지 않음) */
 }
 .spin.sm { --spin-s: 12px; --spin-w: 1.5px; }
 .spin.md { --spin-s: 16px; --spin-w: 2px; }
@@ -50,14 +53,23 @@
    쓰는 쪽이 --sk-base·--sk-shine 을 주면 그 색을 써요(Mac 사이드바 위 뼈대 등). 빛 띠는 덩어리 너비의 약 반(38~62%)이라 지나가는 것이 또렷해요. */
 /* 빛 띠(그라데이션 가운데)가 막대 왼쪽 바로 밖(100%)에서 오른쪽 바로 밖(0%)까지만 지나가요. 예전(160%→-60%, ease-in-out)은
    한 바퀴의 60% 넘게 빛이 막대 밖에 있어 '가만히 있다'고 보였어요. 일정한 빠르기(linear)로 쉬는 틈 없이 계속 흘러요. */
-@keyframes sk-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* 빛 띠는 .sk 의 ::after(덩어리 폭의 220%) 가 transform 으로 지나가요: 배경 위치를 바꾸면 매 장면 다시 칠하지만 transform 은 합성만 해요.
+   -54.545% = 예전 배경 위치 100%(띠 가운데가 왼쪽 밖 -10%) → 0 = 예전 0%(오른쪽 밖 110%). 쉬는 모양(지연 300ms·.sk-still·움직임 줄이기)도 예전처럼 띠가 왼쪽 끝이에요. */
+@keyframes sk-sheen { from { transform: translateX(-54.545%); } to { transform: translateX(0); } }
 .sk {
   --sk-glow: color-mix(in srgb, var(--chip), #fff 85%);
-  background: linear-gradient(100deg, var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%)) 38%, var(--sk-shine, var(--sk-glow)) 50%, var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%)) 62%) 100% 0 / 220% 100% var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%));
+  background: var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%));
+}
+:where(.sk) { position: relative; overflow: hidden; } /* 화면이 정한 position 이 이겨요(:where 는 우선순위 0) */
+.sk::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 220%; pointer-events: none;
+  background: linear-gradient(100deg, transparent 38%, var(--sk-shine, var(--sk-glow)) 50%, transparent 62%);
+  transform: translateX(-54.545%);
+  will-change: transform;
   animation: sk-sheen 1.3s linear infinite;
   animation-delay: calc(300ms + var(--sk-i, 0) * 110ms);
 }
-.sk.sk-still { animation: none; }
+.sk.sk-still::after { animation: none; }
 /* 어두운 화면의 빛: 흰색을 조금만(14%) 섞어요. Mac 은 시스템 설정(@media), 폰은 html[data-theme] 를 봐요. */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sk { --sk-glow: color-mix(in srgb, var(--chip), #fff 14%); } }
 :root[data-theme="dark"] .sk { --sk-glow: color-mix(in srgb, var(--chip), #fff 14%); }
@@ -79,12 +91,12 @@
    Mac 의 전역 멈춤 규칙(styles.css 의 *:not(.spin))은 .spin 을 빼 두었고, 폰의 전역 규칙에도 지지 않게 아래 규칙은 !important 로 둬요. */
 @media (prefers-reduced-motion: reduce) {
   .spin { animation-duration: .8s !important; animation-iteration-count: infinite !important; }
-  .sk { animation: none; }
+  .sk::after { animation: none; }
   .load-bar::after { animation: none; width: 100%; opacity: .3; }
   .ai-shimmer { animation: none; background: none; color: var(--sub); }
 }
 html[data-reduced-motion] .spin { animation-duration: .8s !important; animation-delay: 0s !important; animation-iteration-count: infinite !important; }
-:where(html[data-reduced-motion]) .sk { animation: none; }
+:where(html[data-reduced-motion]) .sk::after { animation: none; }
 :where(html[data-reduced-motion]) .load-bar::after { animation: none; width: 100%; opacity: .3; }
 :where(html[data-reduced-motion]) .ai-shimmer { animation: none; background: none; color: var(--sub); }
 
@@ -92,3 +104,10 @@ html[data-reduced-motion] .spin { animation-duration: .8s !important; animation-
    gap 이 없는 글 단추(로그인 글 링크 .au-link, 폰 저장 계정 줄 .saved-account-pick)는 스피너 뒤에 6px 을 둬요.
    gap 이 있는 단추(.btn·.link-btn·.sheet-item 등)는 그 gap 을 그대로 써요. 측정 규칙 R9(아이콘·글자 붙음)가 지켜요. */
 :is(.au-link, .saved-account-pick)[aria-busy="true"] > .spin:not(:last-child) { margin-inline-end: 6px; vertical-align: -2px; }
+
+/* ---------- 보이지 않으면 멈추기(lib/motionPause.js) ----------
+   창·앱이 숨었거나(html[data-page-hidden]) 그 표시가 화면 밖이면([data-offscreen]) 그 자리에서 멈췄다가 다시 보이면 이어 돌아요.
+   보이는 동안의 모양·속도는 그대로예요. 움직임 줄이기 규칙(!important)보다도 이겨야 해서 !important 예요. */
+html[data-page-hidden] :is(.spin, .ai-shimmer, .sk::after, .load-bar::after),
+:is(.spin, .ai-shimmer)[data-offscreen],
+:is(.sk, .load-bar)[data-offscreen]::after { animation-play-state: paused !important; }

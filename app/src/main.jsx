@@ -2,6 +2,7 @@
 // 앱 코드는 사전을 받은 뒤에 읽혀서, 불러올 때 t 를 부르는 코드도 키가 아닌 글을 받아요(core/i18n/index.mjs loadLocale).
 // CSS 순서는 예전과 같아요: 앱(boot.jsx) 쪽 CSS 가 먼저, 아래 파일들이 뒤(빌드가 앱 CSS 를 index.html 맨 앞에 둠, vite.config.js preloadDynamic).
 import { trackInputModality } from './lib/inputModality.js';
+import { installMotionPause } from './lib/motionPause.js';
 import { reportError } from './ErrorBoundary.jsx';
 import { t as tNow } from '../core/i18n/index.mjs';
 import './theme/fonts.css'; // 글꼴 Pretendard(폰과 공용)
@@ -53,6 +54,9 @@ watchGlassRebuild();
 
 // 마지막 입력이 키보드인지 마우스인지 적어 둡니다. 강조 고리를 키보드로 옮겨 다닐 때만 보이게 하는 데 씁니다(styles.css).
 trackInputModality(window, document.documentElement);
+
+// 창이 숨었거나 화면 밖인 도는 표시(스피너·뼈대·반짝 글씨)는 멈춰요(lib/motionPause.js, 폰과 공용). 하나만 돌아도 창 전체를 매 장면 다시 내보내요.
+installMotionPause();
 
 // 메인 프로세스와 잇는 다리(window.roomBridge)를 화면에서 쓰기 좋게 감쌉니다.
 // 실패하면 오류 코드(e.code)가 붙은 오류를 던져서, 화면이 상황(승인 대기, 연결 끊김 등)에 맞게 안내할 수 있게 합니다.

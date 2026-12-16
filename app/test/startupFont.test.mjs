@@ -32,7 +32,8 @@ test('시작부: Mac·폰 모두 사전과 글꼴을 기다린 뒤 앱 덩어리
   assert.ok(mac.indexOf('fontReady()') < mac.indexOf("import('./boot.jsx')"));
   const phone = read('../../mobile/src/main.jsx');
   assert.ok(phone.indexOf('await fontWait;') > 0 && phone.indexOf('await fontWait;') < phone.indexOf("import('./boot.jsx')"));
-  assert.match(phone, /^await followMotionPreference\(\);$/m, '움직임 설정 기다림은 그대로');
+  assert.match(phone, /^followMotionPreference\(\)\.catch\(/m, "움직임 설정은 첫 화면을 막지 않아요(네이티브 왕복을 기다리지 않음)");
+  assert.doesNotMatch(phone, /await followMotionPreference/);
 });
 
 test('preloadDynamic: 앱 덩어리와 그 정적 의존은 modulepreload, CSS 는 stylesheet, 글꼴은 head 맨 앞 preload', () => {

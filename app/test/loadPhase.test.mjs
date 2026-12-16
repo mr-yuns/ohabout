@@ -103,7 +103,7 @@ test('폰도 그대로 가져다 씀: 브라우저·Electron 전용 API 에 기�
 test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄이기에서 스피너만 돎, 두 앱이 불러옴', () => {
   const css = read('../src/loading.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]), ['spin', 'load-bar', 'sk-sheen', 'ai-shimmer']);
-  assert.match(css, /animation: spin \.8s linear infinite;/);
+  assert.match(css, /animation: spin \.8s steps\(48\) infinite;/); // 초당 60번만 바뀌게(120Hz 화면에서 창 전체 다시 내보내기를 반으로)
   assert.match(css, /\.spin\.sm \{ --spin-s: 12px; --spin-w: 1\.5px; \}/);
   assert.match(css, /\.spin\.md \{ --spin-s: 16px; --spin-w: 2px; \}/);
   assert.match(css, /\.spin\.lg \{ --spin-s: 22px; --spin-w: 2\.5px; \}/);
@@ -121,7 +121,7 @@ test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄�
   const media = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(media, /\.spin \{ animation-duration: \.8s !important; animation-iteration-count: infinite !important; \}/);
   assert.match(media, /html\[data-reduced-motion\] \.spin \{ animation-duration: \.8s !important;/);
-  for (const sel of ['\\.sk', '\\.load-bar::after', '\\.ai-shimmer']) {
+  for (const sel of ['\\.sk::after', '\\.load-bar::after', '\\.ai-shimmer']) { // 뼈대 빛 띠는 ::after(transform) 라 거기서 멈춰요
     assert.match(media, new RegExp(`\\n  ${sel} \\{ animation: none;`), `@media ${sel}`);
     assert.match(media, new RegExp(`:where\\(html\\[data-reduced-motion\\]\\) ${sel} \\{ animation: none;`), `폰 ${sel}`);
   }
