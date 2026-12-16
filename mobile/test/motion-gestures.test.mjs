@@ -177,3 +177,4 @@ test('키보드와 시트: 높이가 그대로인 시트는 transform 으로 함
   assert.match(kb, /sheetTimer = setTimeout\(\(\) => \{ finishSheets\?\.\(\); finishSheets = null; \}, KEYBOARD_MS\)/);
   assert.match(css, /\.sheet-back \{ position: fixed; inset: 0 0 var\(--kb, 0px\);/, '다 움직인 뒤의 자리는 그대로 --kb');
 });
+
