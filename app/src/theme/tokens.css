@@ -421,3 +421,41 @@
     --muted: CanvasText;
   }
 }
+
+/* 색 테마 입히기(설정 › 화면 › 색 입히기, 계정 theme.tint, <html data-tint="full">): 기본(포인트만)은 흰·검은 바탕에 단추·내 말풍선 같은 몇 곳만 강조색이고,
+   "앱 전체"를 고르면 고른 칸(목록 줄·막대·설정 목차)·창 바탕·유리 판·배경 빛까지 강조색이 은은하게 스며요. 글 읽는 바탕(--bg·카드·남의 말풍선)과
+   상태 색(경고·오류·성공)은 대비를 지키려고 그대로 둡니다. color-mix 가 없는 옛 iOS(16.0·16.1)는 포인트만 그대로 그려요. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  :root[data-tint="full"] {
+    --side-on: color-mix(in srgb, var(--accent) 12%, transparent);
+    --rail-on: var(--side-on); --tray-on: var(--side-on); --glass-on: var(--side-on);
+    --tray: color-mix(in srgb, var(--accent) 4%, #ffffff);
+    --glass: color-mix(in srgb, var(--accent) 6%, rgba(255,255,255,.60));
+    --glass-strong-solid: color-mix(in srgb, var(--accent) 3%, #ffffff);
+    --aurora-1: color-mix(in srgb, var(--accent) 38%, #ffffff);
+    --aurora-4: color-mix(in srgb, var(--accent) 22%, #ffffff);
+  }
+  :root[data-theme="dark"][data-tint="full"] {
+    --side-on: color-mix(in srgb, var(--accent) 24%, transparent);
+    --rail-on: var(--side-on); --tray-on: var(--side-on);
+    --glass-on: linear-gradient(160deg, var(--sheen), transparent 42%), color-mix(in srgb, var(--accent) 24%, var(--glass-strong-solid));
+    --tray: color-mix(in srgb, var(--accent) 8%, #0b0d12);
+    --glass: color-mix(in srgb, var(--accent) 10%, rgba(24,27,34,.60));
+    --glass-strong-solid: color-mix(in srgb, var(--accent) 6%, #13161c);
+    --aurora-1: color-mix(in srgb, var(--accent) 45%, #0b0d12);
+    --aurora-4: color-mix(in srgb, var(--accent) 28%, #0b0d12);
+  }
+  /* 창 뒤 비침과 함께: 반투명 정도(밝게 95% · 어둡게 86%)는 그대로 두고 색만 섞어요 */
+  :root[data-tint="full"][data-vibrancy="on"] { --tray: color-mix(in srgb, var(--accent) 4%, rgba(255,255,255,.95)); }
+  :root[data-theme="dark"][data-tint="full"][data-vibrancy="on"] { --tray: color-mix(in srgb, var(--accent) 8%, rgba(11,13,18,.86)); }
+  /* 투명도 줄이기는 앱 전체 색보다 앞서요: 유리는 불투명 색으로 */
+  :root[data-tint="full"][data-transparency="reduce"], :root[data-theme="dark"][data-tint="full"][data-transparency="reduce"] { --glass: var(--glass-solid); }
+  @media (prefers-reduced-transparency: reduce) {
+    :root[data-tint="full"], :root[data-theme="dark"][data-tint="full"] { --glass: var(--glass-solid); }
+  }
+  /* 작은 표시: 고른 줄·막대 현재 화면은 강조색 글자, 읽지 않은 글 수는 강조색 연한 바탕, 글 고르기 바탕·입력 커서도 강조색 */
+  :root[data-tint="full"] :is(.room-row.active, .rail-btn[aria-current="page"]) { color: var(--accent-ink); }
+  :root[data-tint="full"] .room-row.unread .badge:not(.accent) { color: var(--accent-ink); background: var(--accent-soft); }
+  :root[data-tint="full"] ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+  :root[data-tint="full"] :is(textarea, input, [contenteditable="true"]) { caret-color: var(--accent); }
+}

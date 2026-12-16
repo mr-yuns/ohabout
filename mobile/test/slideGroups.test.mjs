@@ -11,7 +11,7 @@ const ui = (f) => read(`../src/ui/${f}`);
 const motion = ui('motion.css');
 
 test('분할(.seg): 설정·나·초대·신고·채널 봇 모두 Seg 와 같은 받침(seat)이 미끄러짐', () => {
-  const seats = { 'Me.jsx': 3, 'SettingsApp.jsx': 1, 'OrgAdmin.jsx': 1, 'RoomInvite.jsx': 1, 'ReportsBlocks.jsx': 1, 'RoomBotSettings.jsx': 1 };
+  const seats = { 'Me.jsx': 4, 'SettingsApp.jsx': 1, 'OrgAdmin.jsx': 1, 'RoomInvite.jsx': 1, 'ReportsBlocks.jsx': 1, 'RoomBotSettings.jsx': 1 };
   for (const [f, n] of Object.entries(seats)) {
     const src = ui(f);
     assert.equal(src.match(/<SlideGroup variant="seat" className="seg[ "]/g)?.length, n, f);

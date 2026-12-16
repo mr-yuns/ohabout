@@ -1426,7 +1426,7 @@
 "wait": 800
 },
 {
-"click": "테마",
+"click": "화면",
 "scope": ".nav-row",
 "includes": true
 },
@@ -1472,7 +1472,7 @@
 "wait": 800
 },
 {
-"click": "테마",
+"click": "화면",
 "scope": ".nav-row",
 "includes": true
 },

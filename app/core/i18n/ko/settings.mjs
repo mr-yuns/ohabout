@@ -275,6 +275,12 @@ export default {
     hex: '16진 색 값',
     label: '강조색',
   },
+  tint: {
+    label: '색 입히기',
+    point: '포인트만',
+    full: '앱 전체',
+    desc: '앱 전체를 선택하면 목록·막대·창 바탕까지 강조색이 은은하게 들어가요.',
+  },
   mode: {
     system: '시스템 설정 따르기',
     light: '밝게',

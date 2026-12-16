@@ -153,7 +153,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.doesNotMatch(read('src/ui/svcMessage.css'), /rgba\(/, 'PX-031 서비스 봇 글 고정 색 없음');
   assert.doesNotMatch(read('src/ui/setupm.css'), /#e9e8e3|#1f1f1d|#3a3935|conic-gradient/, 'PX-031·PX-048 처음 설정 미리보기·무지개는 한 벌 변수');
   assert.match(read('src/ui/setupm.css'), /\.m-modes \.m-pv \{[^}]*inset 0 0 0 1px var\(--line-strong\)/);
-  assert.equal((read('src/ui/Me.jsx').match(/<Section className="seg-section"/g) || []).length, 3, 'PX-034');
+  assert.equal((read('src/ui/Me.jsx').match(/<Section className="seg-section"/g) || []).length, 4, 'PX-034: 밝기·글자 크기·AI 보기·색 입히기');
   const me = read('src/ui/Me.jsx');
   assert.match(me, /const ISO_TONE = \{ ok: 'ok', stale: 'warn', failed: 'bad' \};/, 'PX-035');
   assert.match(me, /t\('mobile\.me\.isoNotInstalled'\)/);

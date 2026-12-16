@@ -2,7 +2,7 @@
 // 이 파일을 고치면 server/src/userSettings.mjs 도 같이 바꿉니다(app/test/settingsShare.test.mjs 가 두 파일이 같은지 봄).
 //   favoritePeople  즐겨찾기한 사람(사용자 번호 목록, 500명까지)
 //   chatGroups      즐겨찾는 대화 그룹 [{ id, name, roomIds }] (50개까지, 이름 20자, 그룹마다 대화 500개까지)
-//   theme           화면 테마 { mode: 밝기, accent: 강조색, custom?: '#rrggbb' 직접 고른 색 }(docs/design/principles.md 2장). 모르는 값은 기본값으로
+//   theme           화면 테마 { mode: 밝기, accent: 강조색, custom?: '#rrggbb' 직접 고른 색, tint?: 'full' 앱 전체 색 입히기 }(docs/design/principles.md 2장). 모르는 값은 기본값으로
 //   gameReferee     옛 앱의 "다른 사람이 내 AI를 게임 심판으로 쓰기" { allow(기본 켜짐), hourly(옛 시간당 판정 한도, 더는 쓰지 않음) }.
 //                   옛 앱이 읽는 값이라 bot.others 와 함께 맞춰 두기만 해요(심판·부르기는 늘 켜짐, 2026-12-15 결정)
 //   bot             사람의 봇 설정 { others, platform, chain }(docs/features.md "봇"). others·chain 은 옛 앱의 "다른 사람이 내 봇 부르기"·"봇끼리 서로 부르기"
@@ -42,6 +42,8 @@ export const botPlatformOk = (v) => v === '' || (typeof v === 'string' && PLATFO
 export const THEME_MODES = ['system', 'light', 'dark'];
 export const THEME_ACCENTS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono', 'custom'];
 export const DEFAULT_THEME = Object.freeze({ mode: 'system', accent: 'blue' });
+// 색 입히기: point = 흰·검은 바탕에 몇 곳만 강조색(기본, 값을 두지 않음) · full = 앱 전체에 강조색이 은은하게(theme/tokens.css [data-tint="full"])
+export const THEME_TINTS = ['point', 'full'];
 export const DEFAULT_LANGUAGE = 'auto';
 export const SETTING_BYTES_MAX = 64 * 1024;
 export const ONBOARDING_VERSION = 1;
@@ -85,7 +87,7 @@ export function cleanTheme(value) {
   const custom = typeof v.custom === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.custom) ? v.custom.toLowerCase() : '';
   let accent = THEME_ACCENTS.includes(v.accent) ? v.accent : DEFAULT_THEME.accent;
   if (accent === 'custom' && !custom) accent = DEFAULT_THEME.accent;
-  return { mode: THEME_MODES.includes(v.mode) ? v.mode : DEFAULT_THEME.mode, accent, ...(custom ? { custom } : {}) };
+  return { mode: THEME_MODES.includes(v.mode) ? v.mode : DEFAULT_THEME.mode, accent, ...(custom ? { custom } : {}), ...(v.tint === 'full' ? { tint: 'full' } : {}) };
 }
 
 /** 봇 설정 정리: 모르는 값은 처음 값으로 바꿉니다. */

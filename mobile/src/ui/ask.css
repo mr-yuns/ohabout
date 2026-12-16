@@ -2,7 +2,7 @@
 .ak-screen { background: var(--tray-img), var(--tray); }
 .ak-body { padding: 16px calc(var(--right) + var(--gut)) 8px calc(var(--left) + var(--gut)); display: flex; flex-direction: column; gap: 16px; }
 .ak-q { display: flex; gap: 8px; align-items: flex-start; } /* 얼굴 24 + 8 = 답 글 시작(32)과 같은 줄 */
-.ak-q p { margin: 0; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-xs); background: var(--chip); font-size: var(--fs-base); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.ak-q p { margin: 0; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-xs); background: var(--accent-soft); font-size: var(--fs-base); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .ak-qav { flex: none; margin-top: 1px; }
 .ak-a { display: flex; flex-direction: column; gap: 12px; padding: 0 0 8px 32px; font-size: var(--fs-base); line-height: var(--lh-long); }
 .ak-ah { display: flex; align-items: center; gap: 8px; margin-left: -32px; }

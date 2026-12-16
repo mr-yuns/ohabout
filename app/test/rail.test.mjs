@@ -188,7 +188,7 @@ test('막대의 화면 모양 단추: 현재 접속자와 내 계정 사이, 누
   assert.match(rail, /onClick=\{go\(\(\) => openProfile\(\{ userId: user\.id, person: user \}\)\)\}/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);
   assert.match(app, /theme=\{prefs\.theme\} onTheme=\{\(theme\) => savePrefs\(\{ theme \}\)\}/);
-  assert.match(settings, /import \{ ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme \} from '\.\.\/components\/ThemePicker\.jsx';/);
+  assert.match(settings, /import \{ ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, TINT_OPTIONS, useTheme \} from '\.\.\/components\/ThemePicker\.jsx';/);
   // ⌘⇧L 은 막대 단추와 따로 그대로(App 의 메뉴 명령)
   assert.match(app, /밝게·어둡게 바꾸기\(⌘⇧L·찾기 창\)/);
 });

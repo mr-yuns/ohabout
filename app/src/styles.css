@@ -822,7 +822,8 @@ a.artifact-title:hover { color: var(--accent-ink); }
    높이 계산(lib/virtualHistory.js)도 이 칸의 row-gap 을 재서 써요. */
 .ai-history-virtual { display: flex; flex-direction: column; gap: var(--turn-gap); min-width: 0; }
 .app.compact-chat .ai-log-inner { --turn-gap: 14px; --paragraph-gap: .5em; --section-gap: 1em; --item-gap: .16em; }
-.ai-me { align-self: flex-end; max-width: 86%; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--chip); font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 에이전트 대화의 내 말풍선도 채널·서비스 봇·폰과 같은 강조색 바탕(2026-12-16 소유자: 색 테마를 바꿔도 에이전트 화면만 회색 그대로) */
+.ai-me { align-self: flex-end; max-width: 86%; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--accent-soft); font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-text { font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .ai-text.memo { color: var(--sub); padding: 8px 0 0; }
 .ai-reply-actions { display: flex; gap: 2px; margin: 6px 0 0 -6px; }
@@ -2538,7 +2539,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .composer.shell, .composer.shell:focus-within { border-color: var(--warn); }
 .shell-note { color: var(--warn-ink); font-weight: 500; }
 .ai-shell { align-self: stretch; display: flex; flex-direction: column; gap: 4px; }
-.ai-shell-cmd { align-self: flex-end; max-width: 86%; display: flex; gap: 6px; align-items: baseline; padding: 6px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--chip); border: 1px solid var(--warn); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-shell-cmd { align-self: flex-end; max-width: 86%; display: flex; gap: 6px; align-items: baseline; padding: 6px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--accent-soft); border: 1px solid var(--warn); white-space: pre-wrap; overflow-wrap: anywhere; }
 .shell-mark { font-family: var(--mono); color: var(--warn-ink); font-weight: 600; }
 .ai-shell-out { margin: 0; }
 .ai-shell-foot { display: flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--sub); }
@@ -2551,7 +2552,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .ai-side .side-toggle { display: inline-flex; align-items: center; gap: 8px; width: auto; padding: 0; background: none; border: 0; }
 .ai-side-body { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow: auto; }
 .ai-side-item { display: flex; flex-direction: column; gap: 6px; }
-.ai-side-q { align-self: flex-end; max-width: 86%; padding: 6px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--chip); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-side-q { align-self: flex-end; max-width: 86%; padding: 6px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-side-input { height: var(--h-md); padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; }
 .ai-side-input:focus { outline: none; border-color: var(--line-focus); }
 

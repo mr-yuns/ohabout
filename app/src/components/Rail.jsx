@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
-import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, useTheme } from './ThemePicker.jsx';
+import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, TINT_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -183,6 +183,10 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
           <div className="theme-pop-row">
             <span className="theme-pop-title">{t('nav.rail.accent')}</span>
             <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
+          </div>
+          <div className="theme-pop-row">
+            <span className="theme-pop-title">{t('settings.tint.label')}</span>
+            <LiquidSeg block value={theme.tint === 'full' ? 'full' : 'point'} onChange={(v) => setTheme({ tint: v })} options={TINT_OPTIONS} aria-label={t('settings.tint.label')} />
           </div>
           <hr />
           <MenuItem icon={<Icon.Gear size={16} />} onClick={() => { setAnchor(null); onOpenLook?.(); }}>{t('nav.rail.openLook')}</MenuItem>

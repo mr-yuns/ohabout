@@ -350,6 +350,19 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           </div>
         ) : null}
       </Section>
+      <Section className="seg-section" title={t('settings.tint.label')}>
+        <div className="text-size-pick">
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('settings.tint.label')} style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+            {['point', 'full'].map((v) => {
+              const on = (now.tint === 'full' ? 'full' : 'point') === v;
+              return (
+                <button key={v} type="button" role="radio" aria-checked={on} className={on ? 'on' : ''}
+                  onClick={() => { if (!on) { haptic('select'); set({ tint: v }); } }}><span>{t(`settings.tint.${v}`)}</span></button>
+              );
+            })}
+          </SlideGroup>
+        </div>
+      </Section>
     </Page>
   );
 }

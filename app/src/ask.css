@@ -7,7 +7,7 @@
 .ak-hd .grow { flex: 1; }
 .ak-body { flex: 1; min-height: 120px; overflow-y: auto; padding: 16px 20px 6px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 12%, transparent) transparent; }
 .ak-q { display: flex; gap: 10px; align-items: flex-start; }
-.ak-q p { margin: 0; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-key); background: var(--chip); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; }
+.ak-q p { margin: 0; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-key); background: var(--accent-soft); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; }
 .ak-qav { flex: none; margin-top: 1px; display: inline-flex; }
 .ak-qav .avatar.sm { width: 24px; height: 24px; }
 .ak-a { display: flex; flex-direction: column; gap: 10px; padding: 0 0 6px 34px; font-size: var(--fs-body); line-height: var(--lh-body); }

@@ -31,6 +31,7 @@ import { setLocale as setCoreLocale } from '../core/i18n/index.mjs';
 import { DEFAULT_LOCALE } from '../core/i18n/locale.mjs';
 import { THEME_ACCENTS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
+import { watchGlassRebuild } from './lib/glassRebuild.js';
 
 // 밝기: 메인 프로세스(nativeTheme)가 정한 밝기를 <html data-theme> 로 적어 theme/tokens.css 가 밝게·어둡게 값을 고르게 합니다(바뀌면 따라감).
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -43,8 +44,13 @@ try {
   const lastAccent = localStorage.getItem('ohabout.accent.last');
   if (THEME_ACCENTS.includes(lastAccent)) applyAccent(document.documentElement, lastAccent, localStorage.getItem('ohabout.accent.custom'));
 } catch { /* 읽지 못하면 기본(파랑) */ }
+// 색 입히기(앱 전체): 마지막 값으로 처음부터 그립니다. 설정을 받으면 App.jsx 가 다시 맞춤.
+try { if (localStorage.getItem('ohabout.tint.last') === 'full') document.documentElement.dataset.tint = 'full'; } catch { /* 읽지 못하면 포인트만 */ }
 // 창 뒤 비침: 마지막으로 켜 둔 상태로 처음부터 그립니다(창 vibrancy 는 메인 프로세스가 같은 설정으로 겁니다). 설정을 받으면 App.jsx 가 다시 맞춤.
 try { if (localStorage.getItem('ohabout.vibrancy.last') === 'on') document.documentElement.dataset.vibrancy = 'on'; } catch { /* 읽지 못하면 끔 */ }
+
+// 밝기·강조색·색 입히기·창 뒤 비침이 바뀌면 유리 흐림 층을 새로 만들게 해요(처음 값을 다 적은 뒤부터 지켜봄, lib/glassRebuild.js)
+watchGlassRebuild();
 
 // 마지막 입력이 키보드인지 마우스인지 적어 둡니다. 강조 고리를 키보드로 옮겨 다닐 때만 보이게 하는 데 씁니다(styles.css).
 trackInputModality(window, document.documentElement);
