@@ -30,7 +30,7 @@ test('2. 대화 줄에 포커스만 있으면 배지를 그대로 두고, ⋯ �
 });
 
 test('3. 연결이 끊긴 동안 사이드바 다이렉트 메시지 점을 숨기고, 구성원 title 을 "오프라인"이라 하지 않음', () => {
-  assert.match(sidebar, /online=\{connected \? online : null\}/);
+  assert.match(sidebar, /online=\{connected && r\.dm \? online : null\}/); // 접속 점은 다이렉트 메시지 줄만(채널 줄은 접속 변화로 다시 그리지 않음)
   assert.match(info, /title=\{connected \? \(online\?\.has\(m\.userId\) \? '접속 중' : '오프라인'\) : undefined\}/);
 });
 

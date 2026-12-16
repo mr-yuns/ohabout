@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { sameProps } from './lib/sameProps.js';
 import { sentenceLines } from './lib/lines.js';
 import { createPortal } from 'react-dom';
 import { forgetMenuAnchor, opensMenu, rememberMenuAnchor, rememberOutside, returnsMenuFocus, takeOpener } from './lib/focusReturn.js';
@@ -850,7 +851,8 @@ export function useBusyClick(busy, onClick) {
 // 처리 중에는 말풍선이 busyLabel(예: '새로 읽는 중')로 바뀌고 aria-busy·aria-disabled 가 붙으며, 다시 눌러도 처리 함수를 부르지 않습니다.
 // ref 는 React 19 에서 보통 속성으로 넘어와 rest 와 함께 단추에 붙습니다(메뉴의 기준 단추로 쓸 때: <IconButton ref={plus}>).
 // spinIcon: 처리 중에 원 스피너 대신 아이콘(children) 자체를 돌려요(새로고침 단추 전용, loading.css .icon-spin)
-export function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel, onClick, className = '', spinIcon = false, ...rest }) {
+// memo(lib/sameProps.js): 부모가 다시 그려도 이름·아이콘 모양·처리 함수(정체)가 같으면 다시 그리지 않아요.
+export const IconButton = memo(function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel, onClick, className = '', spinIcon = false, ...rest }) {
   const { t } = useT();
   const [shown, click] = useBusyClick(busy, onClick);
   const tip = shown ? busyLabel ?? t('ui.busy') : title || label;
@@ -864,7 +866,7 @@ export function IconButton({ label, children, active, title, shortcut = '', busy
       )}
     </Tip>
   );
-}
+}, sameProps);
 
 // 글 단추(className 기본 'btn'). busy 이거나 onClick 이 Promise 를 돌려주면 처리 중: 글 앞 아이콘 자리에 작은 스피너(.spin.sm), busyText 가 있으면 글도 바꿈.
 // 처리 중에는 aria-busy·aria-disabled 가 붙고 다시 눌러도 처리 함수를 부르지 않습니다(최소 표시 시간은 IconButton 과 같음).

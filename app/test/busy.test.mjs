@@ -84,7 +84,7 @@ test('파일 되돌리기 충돌은 별도 저장 동작을 제공하고 원본 
 
 test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·최소 표시 시간을 쓰고, 처리 중에는 처리 함수를 부르지 않음', () => {
   const ui = read('ui.jsx');
-  const icon = ui.slice(ui.indexOf('export function IconButton('), ui.indexOf('export function BusyButton('));
+  const icon = ui.slice(ui.indexOf('export const IconButton = memo(function IconButton('), ui.indexOf('export function BusyButton('));
   // 2026-11 불러오기 표시 통일: 아이콘을 돌리는 spin 속성을 없앴어요. 처리 중이면 늘 아이콘 자리에 하나뿐인 스피너(.spin.md)가 돌아요.
   assert.match(icon, /busy = false, busyLabel, onClick/);
   assert.doesNotMatch(icon, /spin = false/);
@@ -98,7 +98,7 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
   // 글 단추는 앞 아이콘 자리에 작은 스피너(.spin.sm)
   assert.match(btn, /\{shown && <i className="spin sm" aria-hidden="true" \/>\}/);
   assert.match(btn, /aria-busy=\{shown \|\| undefined\}/);
-  const hook = ui.slice(ui.indexOf('export function useBusyClick('), ui.indexOf('export function IconButton('));
+  const hook = ui.slice(ui.indexOf('export function useBusyClick('), ui.indexOf('export const IconButton = memo(function IconButton('));
   assert.match(hook, /if \(shown\) \{ e\?\.preventDefault\?\.\(\); return; \}/, '보이는 동안(최소 시간 포함)에는 눌러도 부르지 않음');
   assert.match(hook, /busyLeft\(since\.current, Date\.now\(\)\)/, '밖에서 넘긴 busy 도 최소 시간 동안 보임');
   // 확인 창의 승인도 처리 중 표시

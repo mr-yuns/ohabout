@@ -35,7 +35,10 @@ test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 
   assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} side="right" className="rail-tip dock-item">/);
   // 서비스 봇 단추는 서버가 서비스 봇을 켠 계정(svcBots)에서만 보여요
   assert.match(rail, /RAIL_LISTS\.filter\(\(\{ list: k \}\) => k !== 'svcbot' \|\| svcBots\)/);
-  assert.match(rail, /onClick=\{\(\) => onList\?\.\(k\)\}/);
+  // 목록 단추마다 늘 같은 처리 함수(막대 단추 memo): 누르면 마지막 onList 를 그 목록으로 불러요.
+  assert.match(rail, /const pickList = useStableCallback\(\(k\) => onList\?\.\(k\)\);/);
+  assert.match(rail, /\[k, \(\) => pickList\(k\)\]/);
+  assert.match(rail, /onClick=\{listClicks\[k\]\}/);
   assert.match(rail, /<ApprovalButton user=\{user\} pendingUsers=\{pendingUsers\} orgPending=\{orgPending\}/);
 });
 
