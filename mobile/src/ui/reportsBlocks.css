@@ -7,9 +7,9 @@
 .rep-filter .icon-btn > svg { display: block; }
 /* 머리 오른쪽 자리에 둔 거르기(알림 화면과 같은 자리) + 거르는 중이면 목록 위 왼쪽에 상태 이름 한 줄 */
 .bar-slot { display: inline-flex; align-items: center; }
-.bar-slot .rep-filter-btn.on { color: var(--accent-ink); }
 .bar-slot .rep-filter-btn > svg { display: block; }
-.rep-filter-note { display: flex; align-items: center; gap: 6px; margin: 0 calc(var(--gut) + 4px) 10px; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
+/* 거르는 중 한 줄은 알림 화면의 '안 읽은 알림만' 줄(.activity-filter-note)과 같은 모양 */
+.rep-filter-note { display: flex; align-items: center; gap: 8px; margin: 0 var(--gut) 12px; color: var(--sub); font-size: var(--fs-md); }
 .rep-filter-note svg { flex: none; }
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 16px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
