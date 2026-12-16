@@ -2754,6 +2754,8 @@ export class FlowRunner {
         this.setLocal(roomId, { stopped: false });
       }
       const fresh = await o.conn.api('GET', `/api/rooms/${roomId}`);
+      // 처음 읽은 뒤 멈추기 전에 내 AI가 끝낸 할 일이 있을 수 있어 멈춘 뒤의 상태로 다시 봅니다(아무것도 거두기 전에).
+      if ((fresh.tasks || []).some((t) => t.stageId === cur.stage.id && t.ownerId === meId && t.status === 'done' && (Number(t.stageSeq) || 0) === seq)) throw friendly(t('notes.local.flowRun.doneCantHand'), 'has_done');
       const left = (fresh.tasks || []).filter((t) => t.stageId === cur.stage.id && t.ownerId === meId && ['todo', 'doing', 'waiting'].includes(t.status) && (Number(t.stageSeq) || 0) === seq);
       for (const t of left) await patch(t, { status: 'dropped' });
       // 내가 분담을 요청했지만 아직 승인되지 않은 할 일도 거둡니다(받은 사람의 카드도 사라짐).

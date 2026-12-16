@@ -442,6 +442,40 @@ test('담당 넘기기: 내가 요청한 승인 전 분담 요청도 함께 거�
   assert.throws(() => server.handle(JUNG, 'PATCH', '/api/rooms/1/tasks/50', { ownerId: 5 }), { code: 'creator_passed', message: '윤백엔드 님이 담당을 넘겨서 돌려보낼 수 없어요.' });
 });
 
+test('담당 넘기기: 방 상태를 읽은 직후 내 AI가 할 일을 끝내면 넘기지 않고, 남은 할 일과 분담 요청도 그대로 둠', async () => {
+  const server = new FakeServer({ stages: STAGES(), guide: GUIDE, members: MEMBERS() });
+  let finish = null;
+  const yun = startApp(server, YUN, { approve: true, confirm: () => ({ ok: false, dismissed: false }), disk: fakeDisk({ room: { flowAuto: false } }), ai: script({ plan: () => PLAN('주문 목록 API | 1절', '주문 취소 API | 2절 @정백엔드'), work: () => new Promise((resolve) => { finish = () => resolve(DONE()); }) }) });
+  const jung = startApp(server, JUNG, { approve: true, planTurnMs: 60e3, planBusyMs: 60e3, ai: script({ plan: NO_PLAN, work: () => DONE() }) });
+  await Promise.all([yun.orch.sync(), jung.orch.sync()]);
+  await yun.orch.flowPlan(1);
+  await until(() => yun.state().plans.length === 1, '제안');
+  await yun.orch.resolvePlan(1, yun.state().plans[0].id, 'approve');
+  await until(() => jung.state().assigned.length === 1, '분담 요청 카드');
+  await until(() => yun.state().running?.kind === 'work' && finish, '내 AI가 내 할 일을 하는 중');
+  // 넘기기가 처음 읽은 방 상태에는 끝낸 할 일이 없고, 그 답이 돌아오기 전에 내 AI의 결과가 올라옴
+  const api = yun.conn.api;
+  let armed = true;
+  let read = null;
+  yun.conn.api = async (method, path, body) => {
+    const first = armed;
+    armed = false;
+    if (first) read = `${method} ${path}`;
+    const out = await api(method, path, body);
+    if (first) {
+      finish();
+      await until(() => taskOf(server, '주문 목록 API').status === 'done', '내 AI가 끝냄');
+    }
+    return out;
+  };
+  const released = yun.orch.flowClaim(1, 'release');
+  assert.equal(read, 'GET /api/rooms/1', '넘기기가 처음 읽는 방 상태');
+  await assert.rejects(released, { code: 'has_done' });
+  assert.deepEqual(server.tasks.map((t) => [t.title, t.status]), [['주문 목록 API', 'done'], ['주문 취소 API', 'todo']], '남은 할 일과 분담 요청을 거두지 않음');
+  assert.deepEqual(server.passes, [], '"할 일 없음"을 남기지 않음');
+  assert.equal(jung.state().assigned.length, 1, '받은 사람의 카드가 그대로');
+});
+
 test('거두기: 답하지 않은 분담 요청을 거두면 다시 승인 없이 내 할 일로 돌아와 내 AI가 함', async () => {
   const server = new FakeServer({ stages: STAGES(), guide: GUIDE, members: MEMBERS() });
   const yun = startApp(server, YUN, { approve: true, ai: script({ plan: () => PLAN('주문 목록 API | 1절', '주문 취소 API | 2절 @정백엔드'), work: () => DONE() }) });
