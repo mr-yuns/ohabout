@@ -2,7 +2,7 @@
 // 맨 위 내 Mac AI·서비스 봇의 승인 요청(누르면 승인 시트), 내 차례(판정·질문), 새 답글이 있는 스레드, 새 답변이 있는 에이전트 작업, 열쇠 확인 요청.
 // 처리하거나 읽을 것만 모여요(Mac 알림 목록과 같은 규칙): 대상을 읽거나 처리하면 빠지고, 다른 기기에서 읽어도 서버의 읽음 기록이라 함께 빠져요.
 import React, { useContext, useEffect, useState } from 'react';
-import { Empty, Icon, IconButton, NavRow, Section, Sheet, Skeleton, haptic, useLongPress, usePull, useScreenFail } from './parts.jsx';
+import { Empty, Header, Icon, IconButton, NavRow, Section, Sheet, Skeleton, haptic, useLongPress, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { KindIcon, NoticeSections, noticePlace } from './Notices.jsx';
 import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
@@ -109,16 +109,18 @@ export default function Activity({ c, active = true, onBack = null }) {
       c.refreshAll?.();
     } finally { setReadingAll(false); }
   };
+  const right = <>
+    <ReadAllButton disabled={!readable || readingAll} onRead={readAll} toast={c.toast} />
+    <IconButton icon="Sort" label={t('alerts.bell.filter')} className={unreadOnly ? 'on' : ''} onClick={() => setFiltering(true)} />
+  </>;
   return (
-    <div className="screen tab-screen">
-      <BigHead title={t('nav.lists.alerts')} lead={onBack ? <IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} /> : null}
-        right={<>
-          <ReadAllButton disabled={!readable || readingAll} onRead={readAll} toast={c.toast} />
-          <IconButton icon="Sort" label={t('alerts.bell.filter')} className={unreadOnly ? 'on' : ''} onClick={() => setFiltering(true)} />
-        </>} />
+    <div className={onBack ? 'screen' : 'screen tab-screen'}>
+      {/* 밀어 넣은 화면(머리줄 알림 단추로 열림)은 다른 하위 화면처럼 가운데 제목 머리줄이에요. 탭으로 열 때만 큰 제목. */}
+      {onBack ? <Header title={t('nav.lists.alerts')} onBack={onBack} right={right} />
+        : <BigHead title={t('nav.lists.alerts')} right={right} />}
       <div className="scroll grouped activity-feed" {...bind}>
         {indicator}
-        <BigTitle title={t('nav.lists.alerts')} />
+        {onBack ? null : <BigTitle title={t('nav.lists.alerts')} />}
         {unreadOnly ? <p className="activity-filter-note"><Icon.Sort size={15} /><span>{t('alerts.bell.unreadOnly')}</span><button type="button" className="link-btn" onClick={() => { haptic('select'); setUnreadOnly(false); }}>{t('alerts.bell.all')}</button></p> : null}
         {/* 승인 요청은 한 줄 요약(B9): 누르면 승인 요청 목록(하나뿐이면 그 승인 시트). 카드 여러 장을 여기 또 늘어놓지 않아요 */}
         {approvalRows.length ? <Section>

@@ -543,6 +543,7 @@ export default {
     statusOptional: 'Status message (optional)',
     delItems: 'What gets deleted',
     delVerify: 'Confirm it\'s you',
+    delOnMac: 'You can choose another admin in the Mac app.',
     delPullHint: 'Assign another admin, then pull down to check again.',
     pwChanged: 'Password changed. Other devices need to sign in again.',
     pwFooter: 'After you change your password, other devices need to sign in again.',

@@ -737,7 +737,8 @@ export function AccountDeletionPage({ room, onBack, onGo }) {
               const place = onGo ? PHONE_HANDOFF_PLACE[handoffPlace(item)] : null;
               return place
                 ? <NavRow key={item.spaceId || `${item.kind}:${index}`} title={handoffText(t, item)} onClick={() => onGo(place)} />
-                : <div key={item.spaceId || `${item.kind}:${index}`} className="nav-row info-row"><span className="nav-text"><span className="nav-title">{handoffText(t, item)}</span></span></div>;
+                // 폰에서 넘길 화면이 없는 권한(워크스페이스 관리자 등): 막다른 줄이 되지 않게 어디서 넘기는지 한 줄 알려요.
+                : <div key={item.spaceId || `${item.kind}:${index}`} className="nav-row info-row"><span className="nav-text"><span className="nav-title">{handoffText(t, item)}</span><span className="nav-sub">{t('mobile.me.delOnMac')}</span></span></div>;
             })}
           </Section>
         </>
