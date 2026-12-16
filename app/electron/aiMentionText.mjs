@@ -167,7 +167,8 @@ export function botCallsIn(text, members, selfId) {
  * 돌려주는 값: { bot, userId, name, token }(token 은 @ 뒤에 넣을 표기) 또는 null.
  */
 export function replyMentionOf(message, members, meId = null) {
-  if (!message || message.kind === 'system' || message.svcBot || message.svcName || message.authorSvc) return null;
+  // 서비스 봇 글(본문 meta.svcBot, 색인·미리보기의 svcName)은 부를 사람·봇이 없어요: 만든 사람의 봇을 대신 부르지 않게
+  if (!message || message.kind === 'system' || message.svcBot || message.meta?.svcBot || message.svcName || message.authorSvc) return null;
   const member = (members || []).find((m) => m.userId === message.authorId);
   if (!member || member.disabled || member.left) return null;
   if (message.authorIsAi) {

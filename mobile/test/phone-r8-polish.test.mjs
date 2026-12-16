@@ -125,3 +125,11 @@ test('설정 줄: 320 폭에서 긴 값 옆의 짧은 제목("화면")이 한 �
   assert.match(css, /\n\.nav-title \{ word-break: keep-all; overflow-wrap: anywhere; \}/);
   assert.match(rule(css, '.nav-row > .nav-value'), /flex: 0 1 auto;/);
 });
+
+test('서비스 봇 글에 답장하면 그 봇을 만든 사람의 봇을 대신 @로 넣지 않음', async () => {
+  const { replyMentionOf } = await import('../../app/electron/aiMentionText.mjs');
+  const members = [{ userId: 2, name: '이동료', ai: 'claude' }];
+  const svc = { id: 9, authorId: 2, authorIsAi: true, kind: 'text', meta: { svcBot: { id: 3, name: '배포 알리미' } } };
+  assert.equal(replyMentionOf({ ...svc, meta: {} }, members, 1)?.bot, true); // 같은 사람의 봇 글이면 그 봇을 불러요
+  assert.equal(replyMentionOf(svc, members, 1), null);
+});
