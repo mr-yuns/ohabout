@@ -169,7 +169,8 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 사용자 관리
   assert.match(s, /\{company && <OrgHidden org=\{org\}/);
   assert.match(s, /window\.room\.api\('PATCH', `\/api\/org\/users\/\$\{u\.id\}\/hidden`, \{ hidden: on \}\)/);
   const appSrc = read('src/App.jsx');
-  assert.match(appSrc, /api\('GET', '\/api\/online\?presence=1'\)/);
+  assert.match(appSrc, /api\('GET', '\/api\/online\?presence=1&all=1'\)/, '내 모든 워크스페이스의 접속 점(전체 워크스페이스 보기와 같은 범위)');
+  assert.match(appSrc, /\(s\.memberIds \|\| \[\]\)\.includes\(id\) && !\(s\.hiddenIds \|\| \[\]\)\.includes\(id\)/, '전체 보기도 숨긴 계정은 세지 않음');
   assert.match(appSrc, /space\.memberIds\.filter\(\(id\) => online\.has\(id\) && !\(space\.hiddenIds \|\| \[\]\)\.includes\(id\)\)/);
   assert.match(readKoSource(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
 });

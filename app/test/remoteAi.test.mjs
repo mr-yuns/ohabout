@@ -68,6 +68,8 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     // 채팅방 봇의 모델·추론 강도(폰 내 봇 시트): Mac 은 main.mjs roomBotOptions(그 방의 botOptions 칸)
     roomBotOptions: async (roomId, ai, options) => { calls.push(['roomBotOptions', roomId, ai, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', secret: 'x' }; },
     // 에이전트 작업의 모델·추론 강도(폰 작업 화면 모델 칩): Mac 은 main.mjs soloOptions(그 작업의 칸)
+    // 작업 공간의 모델·추론 강도(폰 작업 공간 칩 시트): Mac 은 main.mjs wsOptions(그 방 작업 공간 칸 { roomId })
+    wsOptions: async (roomId, ai, options) => { calls.push(['wsOptions', roomId, ai, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', mode: 'default' }; },
     soloOptions: async (key, options) => { calls.push(['soloOptions', key, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', mode: 'default', permission: 'bypassPermissions' }; },
     // AI에게 묻기·메시지 찾기(폰): 실제 실행은 main.mjs startAsk. 여기서는 받은 값과 보낸 이벤트를 기록해요.
     askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native', secret: 'x' }, ready: 'ok', leak: 'y' }),
@@ -748,8 +750,9 @@ test('작업 화면 모델 칩(폰): solo.options 는 모델·추론 강도 글�
   assert.deepEqual(t.calls.filter((c) => c[0] === 'soloOptions'), [['soloOptions', key, null], ['soloOptions', key, { model: 'claude-sonnet', effort: 'low' }]], '승인 방식 같은 다른 칸·틀린 모양은 Mac 실행부에 닿지 않음');
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /soloOptions: remoteTaskOptions,/);
-  const body = main.split('async function remoteTaskOptions(')[1].split('\n}\n')[0];
-  assert.match(body, /aiOptionScope\(ai, \{ key \}/, 'Mac 작업 화면 모델 메뉴와 같은 작업 칸');
+  assert.match(main.split('async function remoteTaskOptions(')[1].split('\n}\n')[0], /remoteScopeOptions\(optionAi\(parseSolo\(key\)\.ai\), \{ key \}, patch\)/, 'Mac 작업 화면 모델 메뉴와 같은 작업 칸');
+  const body = main.split('async function remoteScopeOptions(')[1].split('\n}\n')[0];
+  assert.match(body, /aiOptionScope\(ai, where,/);
   assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
   assert.match(body, /own\[k\] = merged\[k\]/, '그 작업에 따로 둔 승인 방식은 그대로');
 });
@@ -1282,4 +1285,19 @@ test('폰 새 작업의 추론 강도: Mac 은 작업 화면의 칩과 같은 �
   assert.match(main, /startEffort: true,/);
   assert.match(main, /scopedAiOptions\(store\.get\('prefs'\) \|\| \{\}, id, null\)/);
   assert.match(main, /choices: lists\[i\], \.\.\.\(lasts\[i\] \? \{ last: lasts\[i\] \} : \{\}\)/);
+});
+
+test('작업 공간 모델(ws.options): 폰 작업 공간 칩 시트가 Mac 작업 공간 칩과 같은 칸 { roomId } 을 읽고 모델·추론 강도만 고쳐요', async () => {
+  assert.ok(REMOTE_OPS.includes('ws.options'));
+  const t = setup();
+  const read = t.resultOf(await t.ask('ws.options', { roomId: 3, ai: 'claude' }));
+  assert.deepEqual(read.value, { model: 'claude-opus', effort: 'high' }, '승인 방식 같은 다른 값은 폰에 보내지 않음');
+  const saved = t.resultOf(await t.ask('ws.options', { roomId: 3, ai: 'codex', options: { model: 'gpt-5', effort: 'low' } }));
+  assert.deepEqual(saved.value, { model: 'gpt-5', effort: 'low' });
+  for (const args of [{ roomId: 3, ai: 'llm' }, { roomId: 3 }, { roomId: 3, ai: 'claude', options: { mode: 'bypassPermissions' } }, { roomId: 3, ai: 'claude', options: ['x'] }, { roomId: 3, ai: 'claude', options: { effort: 'x'.repeat(161) } }]) {
+    assert.equal(t.resultOf(await t.ask('ws.options', args)).ok, false, JSON.stringify(args));
+  }
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'wsOptions'), [['wsOptions', 3, 'claude', null], ['wsOptions', 3, 'codex', { model: 'gpt-5', effort: 'low' }]]);
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /wsOptions: \(roomId, rawAi, patch\) => \{ needUser\(\); const ai = optionAi\(rawAi\); return remoteScopeOptions\(ai, \{ roomId: roomNo\(roomId\) \}, patch\); \}/, 'Mac 작업 공간 칩과 같은 칸');
 });

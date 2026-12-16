@@ -111,9 +111,9 @@ function Fold({ k, head, children, initial = false, className = '', extra = null
 const ThinkingPart = memo(function ThinkingPart({ p, k }) {
   useT(); // 언어를 바꾸면 다시 그림
   const title = thinkingTitle(p.text);
-  const verbose = useContext(PartsView) === 'verbose';
+  // 생각 줄은 보기 방식과 상관없이 닫힌 채(> 표시) 시작해요(2026-12-16 소유자: 열린 채 쌓이면 보기 어려움). 누르면 펼쳐요.
   return (
-    <Fold k={k} match={useFound(p)} initial={verbose && !!p.done} className="part-think" head={<>
+    <Fold k={k} match={useFound(p)} className="part-think" head={<>
       <Icon.Bulb size={14} className="part-dim" />
       <span className={`part-label${p.done ? '' : ' ai-shimmer'}`}>{!p.done && title ? title : thinkingLabel(p)}</span>
       {p.done && title && <span className="part-target" title={title}>{title}</span>}
@@ -300,9 +300,9 @@ const DiffPart = memo(function DiffPart({ p, k }) {
   const extra = can ? <button type="button" className="link-btn part-open" title={t('ai.parts.openEdited', { path: p.path })} onClick={() => opener.open(p.path)}>{t('ai.parts.open')}</button> : null;
   // 실패·거절한 고침: 왜 안 됐는지(도구가 돌려준 글, 예: "String to replace not found")를 diff 아래에 보입니다.
   const why = ['error', 'denied'].includes(p.status) && p.output ? p.output : '';
-  const verbose = useContext(PartsView) === 'verbose';
+  // 고친 내용도 닫힌 채 시작해요(자세히 보기는 묶지 않고 한 줄씩 보일 뿐, 줄마다 펼치지는 않음, 2026-12-16 소유자)
   return (
-    <Fold k={k} match={useFound(p)} initial={verbose && p.status === 'done' && !!p.diff} className="part-diff" extra={extra} head={<>
+    <Fold k={k} match={useFound(p)} className="part-diff" extra={extra} head={<>
       {p.status === 'running' || ['error', 'denied', 'stopped'].includes(p.status) ? <StatusMark status={p.status} /> : <Icon.Edit size={14} className="part-dim" />}
       <span className="part-label">{p.sub ? t('ai.parts.editedSub') : t('ai.parts.edited')}</span>
       <span className="part-target mono" title={p.file}>{p.file}</span>

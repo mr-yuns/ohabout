@@ -780,7 +780,7 @@ test('끝난 답(간단히): 일을 "작업함 · 3분 12초" 한 줄로 접고(
   });
 });
 
-test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히는 도구마다 한 줄씩 묶지 않고 펼쳐 보임', async () => {
+test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히는 도구마다 한 줄씩 묶지 않고 보임(줄은 닫힌 채)', async () => {
   await screens(async (load) => {
     const { TurnParts, PartList } = await load('/src/ui/AiSteps.jsx');
     const draw = (mode) => renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 192_000, mode }));
@@ -793,7 +793,8 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
     const verbose = draw('verbose');
     assert.doesNotMatch(verbose, /ai-work/);
     assert.equal([...verbose.matchAll(/class="ai-step[ "]/g)].length, 6, '생각·읽기 2·명령·고친 파일·승인이 모두 자기 줄');
-    assert.match(verbose, /ai-step open/, '자세히는 줄이 열려 있음(대상이 모두 보임)');
+    assert.doesNotMatch(verbose, /ai-step open/, '자세히도 줄은 닫힌 채 시작(> 표시, 2026-12-16 소유자): 누르면 펼침');
+    assert.match(verbose, /aria-expanded="false"/);
     // 접은 줄 안(단계 줄 목록): 종류 아이콘·이름·대상·상태·+/−
     const steps = renderToStaticMarkup(React.createElement(PartList, { parts: TURN, grouped: false }));
     assert.match(steps, /파일 읽기<\/span><span class="ai-step-target">r1\.js/);

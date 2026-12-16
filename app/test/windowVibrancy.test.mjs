@@ -20,11 +20,16 @@ test('windowVibrancy 는 참·거짓만 받고, 계정 설정(서버로 맞추�
 
 test('메인: 실행 중 setVibrancy 로 켜고(sidebar)·끄고(null), 투명도 줄이기(nativeTheme.prefersReducedTransparency)가 켜져 있으면 쓰지 않으며, 바뀌면 화면에 알림', () => {
   assert.match(main, /const vibrancyOn = \(\) => process\.platform === 'darwin' && \(store\.get\('prefs'\) \|\| \{\}\)\.windowVibrancy === true && !nativeTheme\.prefersReducedTransparency;/);
-  assert.match(main, /w\.setVibrancy\(vibrancyOn\(\) \? 'sidebar' : null\)/);
+  assert.match(main, /if \(process\.platform === 'darwin' && had\?\.vibrancy !== want\.vibrancy\) w\.setVibrancy\(want\.vibrancy \? 'sidebar' : null\);/, '비침은 켜고 끌 때만 다시 검(밝기 바꿀 때마다 다시 걸면 화면 일부가 비거나 옛 색으로 남음)');
+  assert.match(main, /if \(had\?\.background !== want\.background\) w\.setBackgroundColor\(want\.background\);/);
+  assert.match(main, /function vibrancyChanged\(\) \{ applyVibrancy\(\{ repaint: true \}\);/, '밝기가 바뀌면 창 전체를 다시 그림');
+  assert.match(main, /if \('theme' in personal\) \{ applyThemeMode\(\); repaintWindows\(\); \}/, '밝기·강조색을 저장하면 모든 창을 다시 그림');
+  assert.match(main, /function repaintWindows\(after = 150\) \{\s*\n\s*setTimeout\(\(\) => \{ for \(const w of BrowserWindow\.getAllWindows\(\)\) if \(!w\.isDestroyed\(\) && !w\.webContents\.isDestroyed\(\)\) w\.webContents\.invalidate\(\); \}, after\);/);
+  assert.match(main, /windowLook\.set\(window, \{ vibrancy: vibrancyOn\(\), background: windowBackground\(\) \}\);/);
   assert.match(main, /const windowBackground = \(\) => \(vibrancyOn\(\) \? '#00000000' : nativeTheme\.shouldUseDarkColors \? WINDOW_BG_DARK : WINDOW_BG_LIGHT\)/, '끄면 바탕색, 켜면 투명');
   assert.match(main, /\.\.\.\(vibrancyOn\(\) \? \{ vibrancy: 'sidebar' \} : \{\}\),\s*\n\s*backgroundColor: windowBackground\(\)/, '새 창도 같은 상태로 엶');
   assert.match(main, /if \('windowVibrancy' in clean\) applyVibrancy\(\);/);
-  assert.match(main, /function vibrancyChanged\(\) \{ applyVibrancy\(\); send\('ui:vibrancy', vibrancyState\(\)\); \}/, '비침 관련 두 값만 알림(prefs:changed 로 전체를 보내지 않음)');
+  assert.match(main, /function vibrancyChanged\(\) \{ applyVibrancy\(\{ repaint: true \}\); send\('ui:vibrancy', vibrancyState\(\)\); \}/, '비침 관련 두 값만 알림(prefs:changed 로 전체를 보내지 않음)');
   assert.match(main, /nativeTheme\.on\('updated', vibrancyChanged\)/);
   assert.match(main, /systemPreferences\.subscribeWorkspaceNotification\('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', vibrancyChanged\)/, '투명도 줄이기가 실행 중 바뀌어도 반영');
   assert.match(main, /windowVibrancy: \(store\.get\('prefs'\) \|\| \{\}\)\.windowVibrancy === true, windowVibrancyBlocked: nativeTheme\.prefersReducedTransparency === true/, '기본은 끔');

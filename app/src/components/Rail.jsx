@@ -195,7 +195,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 // 현재 접속자: 사람 아이콘과 지금 워크스페이스에서 접속 중인 사람 수(App 의 spaceOnline). 누르면 그 워크스페이스의 접속자 목록이 뜨고(서버가 워크스페이스로 거름),
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
 
-function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
+function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', meId, onDm }) {
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const [users, setUsers] = useState(null);
@@ -210,9 +210,9 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
   useEffect(() => {
     if (!anchor) return undefined;
     let alive = true;
-    window.room.api('GET', `/api/online${spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => { if (alive) setUsers(Array.isArray(r?.users) ? r.users : []); }).catch(() => { if (alive) setUsers((u) => u || []); });
+    window.room.api('GET', `/api/online${allSpaces ? '?all=1' : spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => { if (alive) setUsers(Array.isArray(r?.users) ? r.users : []); }).catch(() => { if (alive) setUsers((u) => u || []); });
     return () => { alive = false; };
-  }, [anchor, spaceId, count]);
+  }, [anchor, spaceId, allSpaces, count]);
   const list = (users || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
   usersRef.current = users;
   return (
@@ -279,7 +279,7 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
       <div className="rail-group">
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} />
-        <OnlineButton count={onlineCount} spaceId={space?.id} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} meId={user.id} onDm={onDm} />
+        <OnlineButton count={onlineCount} spaceId={space?.id} allSpaces={!!space?.isDefault} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} meId={user.id} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
         <AccountButton user={user} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>

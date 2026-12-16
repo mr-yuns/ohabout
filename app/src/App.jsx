@@ -1086,7 +1086,7 @@ export default function App() {
   }, [loadSpaces]);
 
   // 접속 표시용(presence=1): 워크스페이스 구성원 목록에서 숨긴 계정도 받아 방 구성원의 접속 점은 그대로 그립니다(사람 수·목록에서는 아래 spaceOnline 이 거름).
-  const loadOnline = useCallback(() => api('GET', '/api/online?presence=1').then((r) => setOnline(new Set(r.users.map((u) => u.id)))).catch(() => {}), []);
+  const loadOnline = useCallback(() => api('GET', '/api/online?presence=1&all=1').then((r) => setOnline(new Set(r.users.map((u) => u.id)))).catch(() => {}), []);
 
   // 여러 이벤트가 몰려도 방 목록은 한 번만 다시 읽습니다.
   const refreshRooms = useCallback(() => {
@@ -3561,7 +3561,10 @@ export default function App() {
   const spaceRooms = withShownDms(space ? rooms.filter((r) => visibleInSpace(r, space)) : rooms, currentId);
   const spaceArchived = space && archived ? archived.filter((r) => visibleInSpace(r, space)) : archived;
   // 접속 중인 사람 수: 구성원 목록에서 숨긴 계정(space.hiddenIds, 옛 서버는 없음)은 세지 않습니다. memberIds 는 열쇠·권한 계산에 쓰는 값이라 그대로 둡니다.
-  const spaceOnline = space ? new Set(space.memberIds.filter((id) => online.has(id) && !(space.hiddenIds || []).includes(id))) : online;
+  // 전체 워크스페이스 보기는 내 모든 워크스페이스의 채널을 함께 보여 주므로, 접속자도 내 모든 워크스페이스에서 셉니다(어느 한 곳에서라도 숨기지 않은 사람).
+  const spaceOnline = !space ? online
+    : space.isDefault ? new Set([...online].filter((id) => (spaces.length ? spaces : [space]).some((s) => (s.memberIds || []).includes(id) && !(s.hiddenIds || []).includes(id))))
+      : new Set(space.memberIds.filter((id) => online.has(id) && !(space.hiddenIds || []).includes(id)));
   const flowNow = snap && flow && flow.roomId === snap.room.id ? flow.state : null;
   const flowLine = snap && hasFlow(snap.room) ? progressLine({ room: snap.room, tasks: snap.tasks || [], passes: snap.passes || [], members: snap.members, meId: user.id, flow: flowNow, online, now: Date.now() + clockSkew.current + flowTick * 0 }) : null;
   const badges = spaceBadges(rooms, spaces);

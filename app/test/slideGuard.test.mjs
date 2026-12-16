@@ -29,6 +29,7 @@ const EXEMPT = {
   'mobile/src/ui/AiConsentSettings.jsx|': '체크 표시 목록(Choice)',
   'mobile/src/ui/BotSetup.jsx|': '체크 표시 목록(PickRow, 채널 봇 플랫폼 줄)',
   'mobile/src/ui/HomeAi.jsx|': '체크 표시 목록(PickRow, 새 작업 시트의 플랫폼 줄)',
+  'mobile/src/ui/WorkspaceScreen.jsx|': '체크 표시 목록(PickRow, 작업 공간 플랫폼 줄 — 채널 봇 시트와 같은 공용 칸)',
   'mobile/src/ui/OrgHome.jsx|m-grp': '체크 표시 목록(Choice)',
   'mobile/src/ui/ReportsBlocks.jsx|': '체크 표시 목록(Choice, 거르기 시트)',
   // 게임 진행 중 고르기: 한 판에 한 번 고르고 바로 내거나(잠김), 줄 안에서 표 막대·동료 표가 따로 움직여요.

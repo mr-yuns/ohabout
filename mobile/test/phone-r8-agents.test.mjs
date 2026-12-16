@@ -31,7 +31,7 @@ test.after(() => vite?.close());
 const OUT = ['> real-shop@1.4.0 test', '> node --test test/cart.test.js', '', '▶ cart', '  ✖ total multiplies price by qty (1.92ms)', '    12000 !== 36000', '        at TestContext.<anonymous> (file:///Users/me/real-shop/test/cart.test.js:18:10)', 'ℹ fail 1'].join('\n');
 // 출력 칸이 없는 명령 단계(옛 Mac, 또는 기록 쪽의 자리가 모자라 출력을 뺀 단계: 이름·대상·상태·종료 코드·걸린 시간만, phone-r9-data 참고)
 const cmd = (extra = {}) => ({ id: 'c1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm test -- cart', status: 'error', exit: 1, ms: 3200, ...extra });
-const turn = (parts, mode = 'verbose') => renderToStaticMarkup(React.createElement(steps.TurnParts, { id: `r8-${Math.random()}`, parts, took: 0, answer: true, mode }));
+const turn = (parts, mode = 'verbose') => renderToStaticMarkup(React.createElement(steps.StepsOpen.Provider, { value: true }, React.createElement(steps.TurnParts, { id: `r8-${Math.random()}`, parts, took: 0, answer: true, mode })));
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // 펼친 줄(.ai-step.open)마다 안쪽(.ai-step-body · .ai-step-kids)이 있는지
 const openSteps = (html) => html.split(/<div class="ai-step(?=[ "])/).slice(1).filter((s) => /^[^"]*\bopen\b/.test(s));

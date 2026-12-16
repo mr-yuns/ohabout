@@ -125,9 +125,21 @@ test('플랫폼 고르기: 다리 ws.platform 요청 모양, 입력칸의 칩 �
     assert.match(chip({ ws: plain, remote, roomId: 7 }), /<button[^>]*disabled/, '옛 Mac(목록 없음): 칩만');
     assert.match(chip({ ws }), /<button[^>]*disabled/, '원격이 없으면 칩만');
     assert.equal(chip({ ws: { has: false } }), '', '작업 공간이 없으면 칩 없음');
+    // 작업 공간 모델·추론 강도(2026-12-16 소유자): 다리 ws.options 요청 모양, 시트는 채널 봇·에이전트 작업과 같은 공용 칸(PickRow 플랫폼 줄 + ModelPane)
+    const getOpts = remote.wsOptions(7, 'kiro');
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(opened(sent.at(-1)), { op: 'ws.options', args: { roomId: 7, ai: 'kiro' } });
+    fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { model: 'm1', effort: 'high' } });
+    assert.deepEqual(await getOpts, { model: 'm1', effort: 'high' });
+    void remote.wsOptions(7, 'kiro', { model: 'm2' }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(opened(sent.at(-1)), { op: 'ws.options', args: { roomId: 7, ai: 'kiro', options: { model: 'm2' } } });
   } finally { await server.close(); }
   const src = read('src/ui/WorkspaceScreen.jsx');
   assert.match(src, /SW\.oldMac/, '옛 Mac 이 요청을 모르면(bad_op) 업데이트 안내');
+  assert.match(src, /<PickRow key=\{p\.id\} role="radio"/, '플랫폼 줄은 채널 봇 시트와 같은 PickRow');
+  assert.match(src, /<ModelPane ai=\{ai\} ais=\{ais\} opts=\{opts\} save=\{wsOpts\.save\} name="ws-model" \/>/, '모델·추론 강도는 공용 ModelPane');
+  assert.match(src, /detail=\{opts && !opts\.error \? modelText\(ais, ai, opts\) : ''\}/, '칩에 모델 · 추론 강도');
   assert.match(src, /composerChip=\{ws\?\.has \? <WorkspacePlatformChip /, '칩은 입력칸 오른쪽(보내기 앞) 자리');
   assert.match(src, /aiCheckLabel\(p, label\)/, 'Mac 봇 플랫폼 고르기와 같은 상태 글');
   assert.match(src, /const label = aiLabelOf\(p\.id\) \|\| p\.name;/, 'Mac 고르기 줄과 같은 이름');
