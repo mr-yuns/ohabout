@@ -119,3 +119,9 @@ test('알림의 질문 줄: [직접 답하기]는 질문 글 아래로(글이 �
   assert.match(rule(act, '.activity-work:has(> .activity-answer)'), /flex-wrap: wrap;/);
   assert.match(rule(act, '.activity-work > .activity-answer'), /margin-left: 48px;/);
 });
+
+test('설정 줄: 320 폭에서 긴 값 옆의 짧은 제목("화면")이 한 글자씩 꺾이지 않음', () => {
+  assert.match(css, /\n\.nav-text \{ min-width: 2\.5em; \}/);
+  assert.match(css, /\n\.nav-title \{ word-break: keep-all; overflow-wrap: anywhere; \}/);
+  assert.match(rule(css, '.nav-row > .nav-value'), /flex: 0 1 auto;/);
+});

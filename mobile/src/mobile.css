@@ -1486,6 +1486,11 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .nav-icon.danger { --tb: var(--danger-bg, #fae7e3); --tc: var(--danger-ink); }
 .nav-title { font-size: var(--fs-lg); letter-spacing: -.01em; text-wrap: balance; } /* 두 줄이 되면 고르게: '…메시지 / 선택' 처럼 한 낱말만 내려가지 않게(점검 R5) */
 .nav-sub { text-wrap: pretty; }
+/* 320 폭: 긴 값("시스템 설정 따르기 · 파랑")이 자리를 다 가져가 제목 "화면"이 "화/면"으로 한 글자씩 꺾였어요.
+   제목은 낱말 가운데서 꺾지 않고(넘칠 때만) 두 글자 폭은 남기며, 값이 줄어 두 줄로 내려가요 */
+.nav-text { min-width: 2.5em; }
+.nav-title { word-break: keep-all; overflow-wrap: anywhere; }
+.nav-row > .nav-value { flex: 0 1 auto; min-width: 0; }
 .nav-warn { color: var(--warn-ink); font-weight: 500; }
 .nav-row.danger { justify-content: center; }
 .nav-row.danger .nav-text { flex: none; align-items: center; }
