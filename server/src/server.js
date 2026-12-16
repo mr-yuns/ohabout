@@ -79,8 +79,17 @@ const CLIENTS = ['mac', 'mobile']; // 로그인·소켓 인증의 client
 const SOCKET_MSG_MAX = 64 * 1024; // 원격 내 AI 메시지가 아닌 소켓 메시지 하나의 상한
 // 폰 앱(Capacitor)의 웹 화면 출처: iOS 는 capacitor://localhost, Android 는 https://localhost. 이 출처만 받고 CORS 머리를 줍니다(APP_ORIGINS).
 export const DEFAULT_APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
-const CORS_ALLOW_HEADERS = 'Authorization, Content-Type, X-Room-Proto, X-Upload-Id, X-File-Name';
-const CORS_EXPOSE_HEADERS = 'X-Message-Id';
+const CORS_ALLOW_HEADERS = 'Authorization, Content-Type, X-Room-Proto, X-Upload-Id, X-File-Name, If-None-Match';
+const CORS_EXPOSE_HEADERS = 'X-Message-Id, ETag';
+// ETag 를 붙이는 읽기 응답의 최소 크기(작은 응답은 304 로 아낄 것이 없음)
+const ETAG_MIN_BYTES = 1024;
+// If-None-Match 의 값들 가운데 이 ETag 와 같은 것이 있는지. 약한 표시(W/)와 앞단 압축이 붙인 꼬리(-gzip·-zstd·-br)는 떼고 견줘요.
+const etagCore = (v) => String(v).trim().replace(/^W\//, '').replace(/^"|"$/g, '').replace(/-(gzip|zstd|br|deflate)$/, '');
+export function etagMatches(header, tag) {
+  if (typeof header !== 'string' || !header) return false;
+  const want = etagCore(tag);
+  return header.split(',').some((v) => v.trim() === '*' || etagCore(v) === want);
+}
 // 폰 알림(docs/mobile-design.md 6절)
 const PUSH_SCOPES = ['important', 'all'];
 const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true };
@@ -9289,8 +9298,19 @@ export function createRoomServer({
       const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readJson(req) : {};
       const out = await route[2](req, body, params, url, res);
       if (res.writableEnded) return;
+      const text = JSON.stringify(out);
+      // 자주 그대로 다시 받는 읽기(방 목록 등): 본문의 해시를 ETag 로 주고, 앱이 받아 둔 값(If-None-Match)과 같으면 본문 없이 304 로 답해요.
+      // 처리는 그대로 하므로(본문만 생략) 결과는 같아요. 앞단 압축(Caddy encode)이 붙인 W/ 와 -gzip 같은 꼬리는 떼고 견줘요.
+      if (req.method === 'GET' && text.length >= ETAG_MIN_BYTES) {
+        const tag = `"${crypto.createHash('sha1').update(text).digest('base64url')}"`;
+        res.setHeader('ETag', tag);
+        if (etagMatches(req.headers['if-none-match'], tag)) {
+          res.writeHead(304);
+          return void res.end();
+        }
+      }
       res.writeHead(200);
-      res.end(JSON.stringify(out));
+      res.end(text);
     } catch (err) {
       const e = diskFullError(err);
       const status = e.status || 500;
