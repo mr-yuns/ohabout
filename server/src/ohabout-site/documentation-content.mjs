@@ -389,7 +389,7 @@ export const documentation = {
         ]],
         ['agents', '에이전트나 봇에 보내는 정보', [
           '개인 봇은 연결된 Mac에서 요청을 처리해요. 작업 파일과 질문 등은 선택한 플랫폼의 정책에 따라 처리될 수 있어요.',
-          'Mac에서는 설정 › 에이전트 › 에이전트 전송 동의, iPhone에서는 설정 › 에이전트 전송 동의를 열어요. 채널 설정에서도 변경할 수 있어요.',
+          'Mac과 iPhone에서 설정 › 에이전트 › 에이전트 전송 동의를 열어요. 채널 설정에서도 변경할 수 있어요.',
           '플랫폼을 여러 개 골라도 선택만으로는 전송을 허용하지 않아요. 모든 채널을 켜면 앞으로 참여할 채널에도 적용돼요. 한 채널을 끄면 지금 참여 중인 나머지 채널만 허용돼요.',
           '용도별 설정에서 봇 요청과 요약, 서비스 봇 요청, 작업 공간, 게임 출제와 판정을 따로 조절해요. 다이렉트 메시지와 다른 사람이 내 글을 참고하는 권한은 각각 관리해요.',
           '서비스 봇을 두기 전에 누가 부를 수 있는지, 실행 Mac의 권한 방식과 작업 폴더를 확인하세요. 외부 서비스를 연결했다면 해당 연결에 허용한 범위도 확인하세요.',
@@ -833,7 +833,7 @@ export const documentation = {
         ]],
         ['agents', 'Information shared with agents and bots', [
           'A personal bot runs on the connected Mac. The selected provider may process questions and work files under its own policies.',
-          'On Mac, open Settings › Agents › AI sharing permissions. On iPhone, open Settings › AI sharing permissions. You can also manage access in Channel settings.',
+          'On Mac and iPhone, open Settings › Agents › AI sharing permissions. You can also manage access in Channel settings.',
           'You can select several platforms. Selection alone does not grant access. All channels includes channels you join later. Switching off one channel keeps access only for the remaining channels you currently belong to.',
           'Use Manage uses to choose personal bot requests and summaries, service bot requests, work areas and game judging separately. Direct messages and permission for others to use your messages as context are separate.',
           'Before placing a service bot, review who can call it, its working folder and the permission mode on its execution Mac. For any connected service, review the access you granted.',

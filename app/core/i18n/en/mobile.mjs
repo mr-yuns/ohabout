@@ -202,7 +202,7 @@ export default {
     emptyThreads: 'No threads in the loaded messages.',
   },
   roomSettings: {
-    consentWhere: 'Change it in Settings › AI sharing permissions',
+    consentWhere: 'Change it in Settings › Agents › AI sharing permissions',
     nameTitle: 'Name and description',
     stagesCount: (p) => `${p.n} ${p.n === 1 ? 'stage' : 'stages'}`,
     moveUp: 'Move stage {n} up',
