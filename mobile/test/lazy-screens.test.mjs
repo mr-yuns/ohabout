@@ -16,7 +16,11 @@ const withServer = async (fn) => {
 
 test('연결: 로그인·연결 끊김·처음 설정·관리자 화면은 lazyScreen 으로 따로 받고, 시작 화면 부품은 brand.jsx 에', () => {
   const app = read('src/ui/MobileApp.jsx');
-  assert.match(app, /const Auth = lazyScreen\(\(\) => import\('\.\/Auth\.jsx'\), \{ where: 'auth', fallback: splash, crash: 'app' \}\);/);
+  assert.match(app, /const Auth = lazyScreen\(\(\) => import\('\.\/Auth\.jsx'\), \{ where: 'auth', fallback: splash, crash: 'app', first: true \}\);/);
+  // 로그인 화면은 첫 그리기 전에 받아 둬요(받는 중에 그리면 React 가 드러내기를 300ms 붙잡아 로그인 화면이 늦게 떠요)
+  assert.match(read('src/main.jsx'), /const \{ start, firstScreens \} = await import\('\.\/boot\.jsx'\);\nawait firstScreens\(\);[^\n]*\nstart\(\);/);
+  assert.match(read('src/boot.jsx'), /export const firstScreens = \(\) => preloadFirstScreens\(\);/);
+  assert.match(read('../app/src/main.jsx'), /await firstScreens\(\);[^\n]*\n  start\(locale\);/);
   assert.match(app, /const Offline = lazyScreen\(\(\) => import\('\.\/Auth\.jsx'\), \{ pick: \(m\) => m\.Offline,/);
   assert.match(app, /const Setup = lazyScreen\(\(\) => import\('\.\/Setup\.jsx'\)/);
   assert.match(app, /import \{ MBrand, MSpin \} from '\.\/brand\.jsx';/);

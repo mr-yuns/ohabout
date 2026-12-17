@@ -45,7 +45,8 @@ await fontWait;
 if (Capacitor.getPlatform() === 'ios') guardFocusZoom(document);
 
 // 앱(폰 다리·화면)은 사전을 받은 뒤 불러요. 빌드는 이 덩어리를 미리 받아 두게 index.html 에 적어요(app/scripts/i18nPacks.mjs preloadDynamic).
-const { start } = await import('./boot.jsx');
+const { start, firstScreens } = await import('./boot.jsx');
+await firstScreens(); // 로그인 화면 묶음을 받은 뒤 그려요(받는 중에 그리면 React 가 300ms 붙잡음)
 start();
 // 숨거나 화면 밖인 도는 표시(스피너·뼈대·반짝 글씨)는 멈춰요(@app/lib/motionPause.js, Mac 과 공용).
 installMotionPause();

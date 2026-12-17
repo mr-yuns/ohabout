@@ -7,12 +7,14 @@ import React, { Suspense, createElement } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 
 const all = new Set();
+const firsts = new Set(); // 처음 그리는 화면이 될 수 있는 것(로그인·연결): 첫 그리기 전에 받아 둬요(preloadFirstScreens)
 
 /**
  * load: () => import('...'), pick: 모듈에서 부품 고르기(기본 default).
  * where: 오류 기록 이름, fallback: 받는 동안 그릴 것(요소나 props => 요소), crash: 'app' 이면 실패 때 앱 전체 안내(로그인처럼 화면 전체인 곳).
+ * first: 앱을 켜자마자 보일 수 있는 화면(로그인 등). 시작 코드가 첫 그리기 전에 preloadFirstScreens() 로 받아 둬요.
  */
-export function lazyScreen(load, { pick = (m) => m.default, where = 'lazy', fallback = null, crash = '' } = {}) {
+export function lazyScreen(load, { pick = (m) => m.default, where = 'lazy', fallback = null, crash = '', first = false } = {}) {
   let comp = null;
   let job = null;
   let failed = null;
@@ -34,8 +36,16 @@ export function lazyScreen(load, { pick = (m) => m.default, where = 'lazy', fall
   Screen.preload = () => preload().catch(() => {});
   Screen.displayName = `Lazy(${where})`;
   all.add(Screen);
+  if (first) firsts.add(Screen);
   return Screen;
 }
+
+/**
+ * 처음 그리는 화면이 될 수 있는 것(first)을 받아 둬요. 시작 코드가 첫 그리기 전에 기다려요(사전·글꼴과 같이).
+ * 받기 전에 그리면 Suspense 가 시작 화면을 보였다가, React 가 내용을 드러낼 때 최소 300ms(FALLBACK_THROTTLE_MS)를 붙잡아
+ * 로그인 화면이 그만큼 늦게 떴어요(2026-12-17 측정: 폰 126 → 417 ms, Mac 653 → 923 ms). 실패는 조용히(그릴 때 다시 받고 안내).
+ */
+export const preloadFirstScreens = () => Promise.all([...firsts].map((s) => s.preload()));
 
 /** 등록된 화면을 모두 미리 받아요(실패는 조용히: 열 때 다시 받음). */
 export const preloadScreens = () => Promise.all([...all].map((s) => s.preload()));

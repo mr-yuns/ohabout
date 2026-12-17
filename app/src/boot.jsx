@@ -7,7 +7,7 @@ import ChatFontIndicator from './components/ChatFontIndicator.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import { I18nProvider, pickLocale } from './lib/i18n.jsx';
 import { loadAllLocales, loadLocale, setLocale as setCoreLocale } from '../core/i18n/index.mjs';
-import { preloadScreens, whenIdle } from './lib/lazyScreen.jsx';
+import { preloadFirstScreens, preloadScreens, whenIdle } from './lib/lazyScreen.jsx';
 
 // 오류 경계: 앱 전체가 그려지지 않으면 "문제가 생겼어요"와 [다시 불러오기]. 확인 창(승인·거절)은 따로 감싸 앱 화면이 죽어도 남게 합니다.
 function Root({ initial }) {
@@ -28,6 +28,9 @@ function Root({ initial }) {
   }, []);
   return <I18nProvider locale={locale}><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></I18nProvider>;
 }
+
+// 처음 보일 수 있는 화면(로그인·연결)을 첫 그리기 전에 받아 둬요(lib/lazyScreen.jsx preloadFirstScreens). main.jsx 가 기다린 뒤 start 를 불러요.
+export const firstScreens = () => preloadFirstScreens();
 
 export function start(locale) {
   createRoot(document.getElementById('root')).render(<Root initial={locale} />);

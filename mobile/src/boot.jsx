@@ -3,10 +3,13 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '@app/ErrorBoundary.jsx';
 import { loadAllLocales } from '@core/i18n/index.mjs';
-import { preloadScreens, whenIdle } from '@app/lib/lazyScreen.jsx';
+import { preloadFirstScreens, preloadScreens, whenIdle } from '@app/lib/lazyScreen.jsx';
 import { BROWSER_SHOT } from './bridge/csp.js';
 import { createRoom, deviceLocaleInput } from './bridge/platform.js';
 import MobileApp from './ui/MobileApp.jsx';
+
+// 처음 보일 수 있는 화면(로그인·연결 없음)을 첫 그리기 전에 받아 둬요(@app/lib/lazyScreen.jsx preloadFirstScreens). main.jsx 가 기다린 뒤 start 를 불러요.
+export const firstScreens = () => preloadFirstScreens();
 
 export function start() {
   // 알림을 눌러 열린 것: 로그인이 끝나 화면이 받을 준비가 될 때까지 붙잡아 둡니다.

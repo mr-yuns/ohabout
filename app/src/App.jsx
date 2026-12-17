@@ -16,8 +16,8 @@ import { BootScreen } from './components/BootScreen.jsx';
 import { lazyScreen } from './lib/lazyScreen.jsx';
 // 처음 화면에 필요 없는 큰 화면은 따로 받아요(lib/lazyScreen.jsx: 첫 그리기 뒤 한가할 때 미리 받고, 실패하면 다시 시도 안내).
 // 로그인·연결 화면은 받는 동안 같은 바탕의 시작 화면(BootScreen)을 그대로 보여 줘요.
-const Auth = lazyScreen(() => import('./components/Auth.jsx'), { where: 'auth', fallback: <BootScreen />, crash: 'app' });
-const ConnectScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.ConnectScreen, where: 'connect', fallback: <BootScreen />, crash: 'app' });
+const Auth = lazyScreen(() => import('./components/Auth.jsx'), { where: 'auth', fallback: <BootScreen />, crash: 'app', first: true });
+const ConnectScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.ConnectScreen, where: 'connect', fallback: <BootScreen />, crash: 'app', first: true });
 const AccountsScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.AccountsScreen, where: 'accounts' });
 import SidebarView from './components/Sidebar.jsx';
 import RailView from './components/Rail.jsx';

@@ -11,8 +11,8 @@ import { lazyScreen } from '@app/lib/lazyScreen.jsx';
 // 로그인·연결 화면과 처음 설정은 따로 받아요(@app/lib/lazyScreen.jsx: 첫 그리기 뒤 한가할 때 미리 받고, 실패하면 다시 시도 안내).
 // 받는 동안은 시작 화면(m-splash)을 그대로 보여 줘요.
 const splash = <main className="m-splash" aria-busy="true"><span className="disc glass-panel"><MBrand /></span><span className="wm">{BRAND_NAME}</span></main>;
-const Auth = lazyScreen(() => import('./Auth.jsx'), { where: 'auth', fallback: splash, crash: 'app' });
-const Offline = lazyScreen(() => import('./Auth.jsx'), { pick: (m) => m.Offline, where: 'offline', fallback: splash, crash: 'app' });
+const Auth = lazyScreen(() => import('./Auth.jsx'), { where: 'auth', fallback: splash, crash: 'app', first: true });
+const Offline = lazyScreen(() => import('./Auth.jsx'), { pick: (m) => m.Offline, where: 'offline', fallback: splash, crash: 'app', first: true });
 import { closeModal, visibleSearchCancel } from './backTargets.js';
 import AiConsentPrompt from './AiConsentPrompt.jsx';
 import InviteSheet from './InviteSheet.jsx';

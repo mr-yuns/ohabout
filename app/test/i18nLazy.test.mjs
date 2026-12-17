@@ -182,12 +182,12 @@ test('따로 받는 화면: 받기에 실패하면 흰 화면 대신 오류 경�
   try {
     const entry = path.join(dir, 'entry.jsx');
     fs.writeFileSync(entry, [
-      `export { lazyScreen, preloadScreens } from ${JSON.stringify(path.join(APP, 'src/lib/lazyScreen.jsx'))};`,
+      `export { lazyScreen, preloadFirstScreens, preloadScreens } from ${JSON.stringify(path.join(APP, 'src/lib/lazyScreen.jsx'))};`,
       `export { ErrorBoundary } from ${JSON.stringify(path.join(APP, 'src/ErrorBoundary.jsx'))};`,
     ].join('\n'));
     const out = path.join(dir, 'bundle.mjs');
     await build({ entryPoints: [entry], outfile: out, bundle: true, format: 'esm', platform: 'node', packages: 'external', jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty' } });
-    const { lazyScreen, preloadScreens, ErrorBoundary } = await import(pathToFileURL(out).href);
+    const { lazyScreen, preloadFirstScreens, preloadScreens, ErrorBoundary } = await import(pathToFileURL(out).href);
     const React = (await import('react')).default;
     const { renderToString } = await import('react-dom/server');
 
@@ -226,6 +226,15 @@ test('따로 받는 화면: 받기에 실패하면 흰 화면 대신 오류 경�
     // 화면 전체인 곳(crash: 'app')은 앱 전체 안내로
     const Full = lazyScreen(() => Promise.resolve({ default: Real }), { where: 'auth', crash: 'app' });
     assert.equal(Full({}).props.fallback, 'app');
+    // 처음 보일 수 있는 화면(first)은 첫 그리기 전에 받아 두면 Suspense 없이 바로 그려요(React 의 300ms 붙잡기를 피함)
+    let firstLoads = 0, otherLoads = 0;
+    const First = lazyScreen(() => { firstLoads++; return Promise.resolve({ default: Real }); }, { where: 'login', first: true });
+    lazyScreen(() => { otherLoads++; return Promise.resolve({ default: Real }); }, { where: 'later' });
+    await preloadFirstScreens();
+    assert.equal(firstLoads, 1);
+    assert.equal(otherLoads, 0, '처음 화면이 아닌 것은 한가할 때(preloadScreens)');
+    const firstInner = First({ name: 'b' }).props.children.props.children;
+    assert.match(renderToString(firstInner.type(firstInner.props)), /hello b/, '받아 둔 뒤에는 던지지 않고 바로 그려요');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -91,6 +91,7 @@ window.room.getLocale().catch(() => DEFAULT_LOCALE).then(async (initial) => {
   await Promise.all([loadLocale(locale).catch(() => { locale = DEFAULT_LOCALE; return loadLocale(locale); }).catch(() => {}), fontReady()]);
   setCoreLocale(locale);
   applyHtmlLang(locale); // 첫 그리기 전에 <html lang> 도 맞춤(index.html 은 인라인 스크립트를 두지 않아요: CSP)
-  const { start } = await import('./boot.jsx');
+  const { start, firstScreens } = await import('./boot.jsx');
+  await firstScreens(); // 로그인 화면 묶음을 받은 뒤 그려요(받는 중에 그리면 React 가 300ms 붙잡음)
   start(locale);
 }).catch((e) => reportError('boot', e));
