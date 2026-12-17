@@ -81,9 +81,14 @@ export class SearchFill {
       return this.running;
     }
     const jitter = why === 'connected' && this.startJitterMs > 0 ? Math.round(this.random() * this.startJitterMs) : 0;
+    const startTurn = this.turn;
     this.running = (async () => {
       try {
-        if (jitter) await new Promise((r) => { const t = setTimeout(r, jitter); t.unref?.(); });
+        if (jitter) {
+          await new Promise((r) => { const t = setTimeout(r, jitter); t.unref?.(); });
+          // 기다리는 동안 로그아웃·만료로 멈췄으면(stop) 시작하지 않아요: 멈춘 뒤 방 목록을 받거나 다시 시도를 걸지 않게.
+          if (startTurn !== this.turn) return;
+        }
         do {
           this.again = false;
           try {

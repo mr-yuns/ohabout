@@ -117,3 +117,24 @@ test('메인 프로세스: 전달 확인 모듈이 없고, 나간 방의 사본�
   assert.match(main, /handle\('search:status', \(\) => \(\{ filling: searchFill\.busy,/);
   assert.match(readFileSync(join(here, '../src/dialogs/SearchPalette.jsx'), 'utf8'), /status\?\.filling && <div className="palette-more" role="status">\{sentenceLines\(historyFilling\(\)\)\}/);
 });
+
+test('연결 직후 쉬는 동안 멈추면(로그아웃): 쉬고 난 뒤 방 목록을 받지 않고 다시 시도도 걸지 않음', async () => {
+  const asked = [];
+  const index = {
+    ready: Promise.resolve(), setRooms() {}, cursor: () => ({ head: 0, tail: 0, done: true, at: Date.now() }), setCursor() {}, clearRoom() {}, flush() {},
+    threadSeen: () => 0, setThreadSeen() {}, count: 0,
+  };
+  const fill = new SearchFill({
+    index, gapMs: 0, retryMs: 10, startJitterMs: 40, random: () => 1,
+    request: async (method, path) => { asked.push(path); throw new Error('offline'); },
+  });
+  const keep = setInterval(() => {}, 1000); // 쉬는 타이머가 unref 라 시험 프로세스가 먼저 끝나지 않게
+  const run = fill.start('connected');
+  fill.stop();
+  await run;
+  await new Promise((r) => setTimeout(r, 60));
+  clearInterval(keep);
+  assert.deepEqual(asked, []);
+  assert.equal(fill.retryTimer, null);
+  assert.equal(fill.busy, false);
+});
