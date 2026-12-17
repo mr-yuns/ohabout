@@ -218,7 +218,7 @@ test('U-036: 새 채널·새 다이렉트 메시지 창: 꺼진 까닭은 단추
   const order = ['room.dlg.withWho', 'room.dlg.channelName', 'room.dlg.visibility', 'room.dlg.how', 'room.dlg.moreSettings'].map((k) => d.indexOf(`t('${k}')`, d.indexOf('export function NewRoomDialog')));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.match(src('chatFidelity.css'), /\.foot-reason\.foot-why \{ margin-left: auto;/);
-  assert.match(src('chatFidelity.css'), /\.pick-list\.compact \{ max-height: 188px; \}/);
+  assert.match(src('chatFidelity.css'), /\.pick-list\.compact \{ max-height: clamp\(128px, calc\(100vh - 500px\), 188px\); overscroll-behavior: contain; \}/); // 낮은 창에서는 창 높이에 맞춰 낮게, 본문 스크롤과 엮이지 않게
 });
 
 test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾는 동안 뼈대, 실패면 중립 한 줄 + 안내 띠', async () => {

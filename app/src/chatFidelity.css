@@ -162,7 +162,9 @@
 
 /* U-036: 새 채널·새 다이렉트 메시지 창. 꺼진 까닭은 단추 바로 옆(오른쪽 묶음) 한 줄, 사람 목록은 낮게 해 이름 칸이 묻히지 않게 */
 .foot-reason.foot-why { margin-left: auto; margin-right: 4px; text-align: right; }
-.pick-list.compact { max-height: 188px; }
+/* 낮은 창(최소 640)에서는 창 높이에 맞춰 더 낮게(창 높이 − 500px, 최소 128 · 최대 188): 본문 스크롤 안에서 목록이 반을 차지하지 않게.
+   목록 끝에서 휠을 더 굴려도 본문이 따라 움직이지 않아요(overscroll-behavior). Mac 보고 #9, 2026-12-17 소유자 결정. */
+.pick-list.compact { max-height: clamp(128px, calc(100vh - 500px), 188px); overscroll-behavior: contain; }
 
 /* U-037: 프로필 창 발판 왼쪽 ⋯(사람 동작), 이름을 찾는 동안의 뼈대 */
 .profile-dialog .modal-foot > .profile-more, .profile-dialog .modal-foot > :has(> .profile-more) { margin-right: auto; } /* IconButton 은 말풍선(Tip) 감싸개 안에 있어요 */
