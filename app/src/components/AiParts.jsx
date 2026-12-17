@@ -2,7 +2,7 @@
 // Claude Code·Codex 앱처럼 생각·도구·diff 는 한 줄 요약으로 접어 두고(누르면 펼침), 답 글은 펼친 채 보여 줍니다.
 // 같은 종류의 도구가 연달아 나오면 한 줄("파일 3개 읽음")로 묶고, 글 사이에 이어진 일은 다시 한 줄("명령 2개 실행함 · 파일 3개 읽음")로 접습니다(Orca 처럼).
 // 답 끝에는 바뀐 파일을 카드 하나("파일 N개 바뀜")로 모읍니다. 조각 객체가 같으면 다시 그리지 않습니다(memo).
-import React, { createContext, memo, useContext, useEffect, useState } from 'react';
+import React, { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
 import { BusyButton, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { DockPager, DockPagerCtx } from './DockPager.jsx';
@@ -18,7 +18,7 @@ import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { LIVE_STATES, agentRunCounts, partTaskState, span, stateWord } from '../lib/aiTasks.js';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
@@ -318,12 +318,13 @@ const DiffPart = memo(function DiffPart({ p, k }) {
 });
 
 // 일한 조각 하나(묶음·도구·고친 파일·답한 승인): 맨 위 목록과 접은 줄 안이 함께 씁니다.
-function WorkPart({ p, k }) {
+// 조각 객체가 같으면 다시 그리지 않아요(쓰는 중인 답에 조각이 붙을 때 앞선 줄까지 다시 그리지 않게, PERF-w7).
+const WorkPart = memo(function WorkPart({ p, k }) {
   if (p.kind === 'approval') return <ApprovalPart p={p} />; // 이미 답한 승인 줄(기다리는 카드는 접지 않음)
   if (p.kind === 'group') return <GroupPart g={p} k={k} />;
   if (p.kind === 'diff') return <DiffPart p={p} k={k} />;
   return <ToolPart p={p} k={k} />;
-}
+});
 
 // 이어진 일이 모두 같은 종류면 그 종류 아이콘, 섞였으면 겹친 칸 아이콘(고친 파일은 edit)
 function runKind(items) {
@@ -692,7 +693,10 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   // 자세히: 같은 종류도 묶지 않고 이어진 일도 접지 않아, 도구마다 한 줄씩 보입니다.
   const verbose = useContext(PartsView) === 'verbose';
   const grouped = verbose ? nested.top : groupParts(nested.top);
-  const items = runs && !verbose ? runParts(grouped) : grouped;
+  // 묶음·이어진 일 줄은 안의 조각이 그대로면 지난번 객체를 써서, 새 조각이 붙어도 앞선 줄은 다시 그리지 않아요.
+  const keep = useRef(null);
+  if (!keep.current) keep.current = new Map();
+  const items = keepLines(runs && !verbose ? runParts(grouped) : grouped, keep.current);
   const awaitingOuter = useContext(Awaiting);
   const awaiting = awaitingOuter || (parts || []).some((p) => p.kind === 'approval' && p.state === 'pending');
   const dock = useContext(Docked);
