@@ -7,7 +7,10 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, SlideGroup, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
-import { GamePicker, GameSetupDialog } from './Game.jsx';
+import { lazyScreen } from '../lib/lazyScreen.jsx';
+// 게임 고르기·설정 창은 따로 받아요(열 때까지 게임 화면 덩어리를 읽지 않음).
+const GamePicker = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GamePicker, where: 'gamePicker' });
+const GameSetupDialog = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameSetupDialog, where: 'gameSetup' });
 import { aiLabelOf, DECISION_KIND, MAX_QUESTION_TARGETS, MSG_LIMIT, num } from '../lib/format.js';
 import { dateInputValue, dueFromChoice } from '../lib/myTurn.js';
 import { directReplyBasis } from '../lib/questionStates.js';

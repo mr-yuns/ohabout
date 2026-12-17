@@ -272,3 +272,25 @@ test('따로 받는 화면: 받기에 실패하면 흰 화면 대신 오류 경�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('게임 화면·흐름 판은 따로 받아요: 정적 import 없이 lazyScreen 으로만(아이콘·스위치·초안 지우기는 작은 파일)', () => {
+  const APP_SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]));
+  const files = walk(APP_SRC).filter((f) => /\.(jsx?|mjs)$/.test(f));
+  for (const f of files) {
+    const src = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(APP_SRC, f);
+    // 게임 화면 안끼리(같은 덩어리)는 괜찮아요
+    if (!/^components\/(Game|GameBodies|GameRecord|Omok|WordGames|SecretGames|MarbleRace|MarbleWindow|GameSpeed)\.jsx$/.test(rel)) {
+      assert.doesNotMatch(src, /^import [^;]* from '\.{1,2}\/(components\/)?Game\.jsx';/m, `${rel}: Game.jsx 는 lazyScreen 으로`);
+    }
+    if (rel !== 'components/FlowPanel.jsx') assert.doesNotMatch(src, /^import [^;]* from '\.{1,2}\/(components\/)?FlowPanel\.jsx';/m, `${rel}: FlowPanel.jsx 는 lazyScreen 으로`);
+  }
+  const read = (p) => fs.readFileSync(path.join(APP_SRC, p), 'utf8');
+  assert.match(read('components/Message.jsx'), /const GameCard = lazyScreen\(\(\) => import\('\.\/Game\.jsx'\), \{ pick: \(m\) => m\.GameCard, where: 'gameCard' \}\);/);
+  assert.match(read('components/InfoPanel.jsx'), /const FlowStages = lazyScreen\(\(\) => import\('\.\/FlowPanel\.jsx'\), \{ pick: \(m\) => m\.FlowStages, where: 'flowStages' \}\);/);
+  assert.match(read('components/InfoPanel.jsx'), /import \{ GameIcon \} from '\.\/GameIcon\.jsx';/);
+  assert.match(read('components/RoomSettingsPane.jsx'), /import \{ FlowSwitch \} from '\.\/FlowSwitch\.jsx';/);
+  assert.match(read('App.jsx'), /import \{ clearPlanDrafts \} from '\.\/lib\/flowDrafts\.js';/);
+  assert.match(read('components/FlowPanel.jsx'), /import \{ planDrafts, resultDrafts \} from '\.\.\/lib\/flowDrafts\.js';/);
+});

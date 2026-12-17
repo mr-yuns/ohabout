@@ -19,6 +19,8 @@ import { askableMembers } from '../../core/botName.mjs';
 import { blocksStart, flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { messageText } from '../../core/l10n.mjs';
 import { CarryChoice, openFlowResult, startFlowTask } from './FlowStartRow.jsx';
+import { FlowSwitch } from './FlowSwitch.jsx';
+import { planDrafts, resultDrafts } from '../lib/flowDrafts.js';
 import {
   STAGE_STATE, TASK_STATUS, advanceAsk, advanceInfo, advanceView, canApprovePlan, canStartWithAi, cleanTaskTitle, judgeInfos, judgeLine, judgeWaiting,
   questionLine, stageKind,
@@ -121,14 +123,7 @@ const sourceLabel = (it, t) => it.sourceAnswer ? t('flow.panel.src.answer') : it
 // 내 AI가 제안한 할 일: 항목마다 제목을 고치거나 뺄 수 있고, [승인]하면 방에 올라갑니다.
 // mates: 나눠 맡길 수 있는 같은 역할 구성원(내가 맡았거나 아직 아무도 맡지 않았을 때). 있으면 항목마다 맡을 사람을 고릅니다(기본은 AI의 제안).
 // onDone: 처리에 성공한 뒤 흐름 상태를 다시 읽습니다. 바뀐 상태 알림이 오지 않아도 카드가 "올리는 중"에 머물지 않게, 읽은 뒤에는 단추를 풉니다(다른 카드도 같음).
-const planDrafts = new Map();
-const resultDrafts = new Map();
-// 작성 중인 검토본은 이 창에서만 유지합니다. 방·계정 자료를 비우면 함께 지웁니다.
-export function clearPlanDrafts(roomId) {
-  for (const drafts of [planDrafts, resultDrafts]) {
-    for (const [id, draft] of drafts) if (roomId == null || draft.roomId === roomId) drafts.delete(id);
-  }
-}
+// 작성 중인 검토본(planDrafts·resultDrafts)은 이 창에서만 유지합니다. 방·계정 자료를 비우면 함께 지웁니다(lib/flowDrafts.js 의 clearPlanDrafts).
 
 function PlanPerson({ people, value, missingName, self, label, disabled, onChange }) {
   const { t } = useT();
@@ -1215,22 +1210,8 @@ export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState
   );
 }
 
-// 작업 흐름 스위치: "작업 흐름" 글자 + 도움말 아이콘 + 스위치. 셋 중 어디에 마우스를 올리거나 포커스해도 도움말 말풍선이 뜨고(ui.jsx 의 Tip),
-// 스위치는 같은 글을 설명(aria-describedby)으로 읽힙니다. 진행 단계 제목 줄 오른쪽 끝에 둡니다(방 정보·새 방·방 설정).
-export function FlowSwitch({ checked, onChange, disabled }) {
-  const { t } = useT();
-  return (
-    <Tip text={flowHelp()} className="flow-switch">
-      {(tipId) => (
-        <>
-          <span className="flow-switch-label" aria-hidden="true">{t('flow.panel.flow')}</span>
-          <HelpIcon label={t('flow.panel.flow')} describedBy={tipId} />
-          <Toggle checked={checked} onChange={onChange} disabled={disabled} label={t('flow.panel.flowOn')} describedBy={tipId} />
-        </>
-      )}
-    </Tip>
-  );
-}
+// 작업 흐름 스위치는 FlowSwitch.jsx(방 설정처럼 스위치만 쓰는 곳이 이 판을 받지 않게 따로 둠)
+export { FlowSwitch };
 
 // 진행 단계(늘 펼침): 제목 줄의 작업 흐름 스위치, 단계 목록(지금 단계만 펼침), 맨 아래 "내 AI 자동 진행" 스위치.
 export function FlowStages({ snap, onStartFlow, onSettings = null, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {

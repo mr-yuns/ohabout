@@ -8,7 +8,9 @@ import { gameName } from '@app/lib/gameNames.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { dateText } from '@app/lib/format.js';
 import { gamePreviewLine, setupFromDraft } from '@app/lib/games.js';
-import { GameSetupSheet } from './Game.jsx';
+import { lazyScreen } from '@app/lib/lazyScreen.jsx';
+// 게임 설정 시트는 따로 받아요(Composer.jsx 와 같은 덩어리).
+const GameSetupSheet = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameSetupSheet, where: 'gameSetup' });
 import { errorText } from './parts.jsx';
 
 // people·meId: 오목 상대 이름을 방 구성원 번호로 바꿀 때 써요(activityMessage 의 members·me).

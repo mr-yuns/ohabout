@@ -16,9 +16,9 @@ test('공용: Field 의 help 는 HelpTip(= Tip + HelpIcon)으로 제목 옆에 �
   assert.match(ui, /export function HelpTip\(\{ text, label, className = '' \}\) \{\n\s*return <Tip text=\{text\} className=\{`help-tip \$\{className\}`\.trim\(\)\}>\{\(id\) => <HelpIcon label=\{label\} describedBy=\{id\} \/>\}<\/Tip>;/);
   assert.match(ui, /export function Field\(\{ label, hint, help, htmlFor, children, optional, aside \}\)/);
   assert.match(ui, /const head = help && label \? <span className="field-title">\{title\}<HelpTip text=\{help\} label=\{label\} \/><\/span> : title;/);
-  const panel = read('components/FlowPanel.jsx');
+  const panel = read('components/FlowSwitch.jsx'); // 작업 흐름 스위치(흐름 판 FlowPanel.jsx 에서 뗀 작은 파일)
   assert.match(panel, /<HelpIcon label="작업 흐름" describedBy=\{tipId\} \/>/);
-  assert.doesNotMatch(panel + read('styles.css'), /flow-switch-help/);
+  assert.doesNotMatch(panel + read('components/FlowPanel.jsx') + read('styles.css'), /flow-switch-help/);
   // 아이콘 색은 토큰(다크 모드에서도 맞음)
   assert.match(read('styles.css'), /\.help-icon \{ [^}]*color: var\(--muted\); \}/);
 });

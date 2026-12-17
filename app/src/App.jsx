@@ -72,7 +72,7 @@ import { clearThumbs } from './lib/fileSource.js';
 import { forgetAllPromptDrafts, forgetPromptDraft } from './lib/promptDraft.js';
 import { WINDOW, setRoomClockSkew, applyRoomEvent, applyThreadEvent, createRoomCache, freezeOrder, freshQuery, mergeFresh, reopenMarker } from './lib/roomCache.js';
 import { perfFresh, perfStart } from './lib/roomPerf.js';
-import { clearPlanDrafts } from './components/FlowPanel.jsx';
+import { clearPlanDrafts } from './lib/flowDrafts.js';
 import AiPanel, { clearAiDrafts, useAiLog } from './components/WorkspacePanel.jsx';
 import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';

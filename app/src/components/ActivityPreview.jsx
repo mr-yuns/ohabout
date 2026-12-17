@@ -11,7 +11,11 @@ import { secureRandom } from '../lib/ladder.js';
 import { PollCard, PollDialog } from './Poll.jsx';
 import { LadderCard, LadderDialog } from './Ladder.jsx';
 import { useBotConsent } from './BotConsent.jsx';
-import { GameCard, GameIcon, GameSetupDialog } from './Game.jsx';
+import { GameIcon } from './GameIcon.jsx';
+import { lazyScreen } from '../lib/lazyScreen.jsx';
+// 게임 화면은 따로 받아요(Message.jsx 와 같은 덩어리).
+const GameCard = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameCard, where: 'gameCard' });
+const GameSetupDialog = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameSetupDialog, where: 'gameSetup' });
 import { gameName } from '../lib/gameNames.js';
 import { setupFromDraft } from '../lib/games.js';
 import { useT } from '../lib/i18n.jsx';

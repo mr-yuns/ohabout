@@ -6,7 +6,10 @@ import { Avatar, BusyButton, Chip, Confirm, Dot, HelpTip, Icon, IconButton, Load
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
 import { GuideEditButton, GuideSection } from './Guide.jsx';
-import { FlowChecks, FlowStages } from './FlowPanel.jsx';
+import { lazyScreen } from '../lib/lazyScreen.jsx';
+// 흐름 판(FlowPanel.jsx)은 크고 작업 흐름 채널에서만 써서 따로 받아요(한가할 때 미리 받고, 실패하면 다시 시도 안내).
+const FlowChecks = lazyScreen(() => import('./FlowPanel.jsx'), { pick: (m) => m.FlowChecks, where: 'flowChecks' });
+const FlowStages = lazyScreen(() => import('./FlowPanel.jsx'), { pick: (m) => m.FlowStages, where: 'flowStages' });
 import { SourceStatus } from './FlowBrief.jsx';
 import { ReviewSection } from './FlowReview.jsx';
 import FlowDirection from './FlowDirection.jsx';
@@ -22,7 +25,7 @@ import { openProfile } from '../lib/profileCard.js';
 import { avatarRow, focusTarget, guideSummary, jumpTargets, readFolds, recordSummary, writeFolds } from '../lib/infoPanel.js';
 import { activityShelfItems, activityShelfPage } from '../lib/roomActivity.js';
 import { gameName, gameSummary, isMyGameTurn, useGame } from '../lib/games.js';
-import { GameIcon } from './Game.jsx';
+import { GameIcon } from './GameIcon.jsx';
 import { shelfLists, shelfSummary } from '../lib/roomShelf.js';
 import { roomFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';

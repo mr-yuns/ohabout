@@ -17,7 +17,10 @@ import { useListInput } from '@app/lib/useListInput.js';
 import { viewKind } from './FileViewer.jsx';
 import { replyHead } from './replyHead.js'; // 입력창 답장 머리도 글 줄과 같은 말: 봇 글은 '○○님의 봇에게 답장', 원문은 투표 원문(JSON) 없이 한 줄
 import './conversations.css';
-import { GamePickerSheet, GameSetupSheet } from './Game.jsx';
+import { lazyScreen } from '@app/lib/lazyScreen.jsx';
+// 게임 화면(Game.jsx 와 판 부품)은 커서 시작 덩어리에서 빼고 따로 받아요(한가할 때 미리 받고, 실패하면 다시 시도 안내).
+const GamePickerSheet = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GamePickerSheet, where: 'gamePicker' });
+const GameSetupSheet = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameSetupSheet, where: 'gameSetup' });
 import { PollSheet } from './Poll.jsx';
 import './composer.css';
 import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
