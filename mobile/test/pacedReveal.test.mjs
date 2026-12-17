@@ -17,10 +17,12 @@ test('일하는 중인 진행의 글만 PacedText 로, 지난 기록 글은 그�
   assert.doesNotMatch(steps.match(/const base = useMemo\(\(\) => \(\{[^}]*\}\)/)[0], /live/);
 });
 
-test('막 드러난 단어의 나타남 모양은 Mac 과 같아요(같은 길이·곡선 토큰)', () => {
+test('막 드러난 단어의 나타남 모양은 Mac 과 같아요(두 단계 불투명도)', () => {
   const css = read('../src/mobile.css');
-  assert.match(css, /\.ai-word-in \{ animation: ai-word-in var\(--dur-slow\) var\(--ease-out\) both; \}/);
-  assert.match(css, /@keyframes ai-word-in \{ from \{ opacity: 0; \} \}/);
   const mac = read('../../app/src/styles.css');
-  assert.match(mac, /\.ai-word-in \{ animation: ai-word-in var\(--dur-slow\) var\(--ease-out\) both; \}/);
+  for (const rule of ['.ai-word-in[data-l="1"] { opacity: .35; }', '.ai-word-in[data-l="2"] { opacity: .7; }']) {
+    assert.ok(css.includes(rule), rule);
+    assert.ok(mac.includes(rule), rule);
+  }
+  assert.doesNotMatch(css + mac, /@keyframes ai-word-in|::highlight\(ai-fade/, '애니메이션·칠하기는 쓰지 않음(세션 여럿일 때 화면 스레드 비용)');
 });
