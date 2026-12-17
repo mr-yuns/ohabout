@@ -827,6 +827,9 @@ export function createRoomServer({
     accountFailures: 30, // 한 계정이 10분 동안 틀릴 수 있는 횟수(접속 주소와 상관없이). 넘으면 처음 보는 주소 묶음마다 2번씩만
     accountFailuresHard: 300, // 한 계정이 10분 동안 틀린 횟수가 이만큼이면 처음 보는 주소는 모두 막음(주소를 아주 많이 바꿔 가며 맞혀 보는 것 막기)
     pendingSocketsPerIp: 50, // 한 접속 주소에서 아직 인증하지 않은 소켓 수
+    queuedSocketsPerIp: 250, // 위 자리가 꽉 찼을 때 한 접속 주소에서 자리를 기다릴 수 있는 연결 수(회사 NAT 뒤 앱이 한꺼번에 다시 붙을 때)
+    queuedSocketsTotal: 1000, // 서버 전체에서 자리를 기다릴 수 있는 연결 수(maxConnections 2000 의 절반)
+    preAuthStrikeMs: 60e3, // 인증하지 않고 시간을 넘긴 소켓이 나온 주소에 줄을 세우지 않는 시간
     socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
     drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
     signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 인증번호 수(1분에 한 번은 따로 막음)
@@ -9351,8 +9354,117 @@ export function createRoomServer({
   // 소켓 메시지 하나의 상한: 원격 내 AI 메시지만 remoteBodyMax 까지 받고, 그 밖의 메시지는 SOCKET_MSG_MAX(64KB)를 넘으면 버립니다.
   const wss = new WebSocketServer({ noServer: true, path: '/ws', maxPayload: Math.max(SOCKET_MSG_MAX, LIM.remoteBodyMax + 1024), verifyClient: ({ req }) => hostAllowed(req) && !browserOrigin(req) });
   // 업그레이드 요청은 모두 /ws 의 처리기가 받습니다. /ws 가 아닌 다른 경로는 그 처리기가 400 으로 거절합니다.
+  // 인증 전 소켓 자리(접속 주소마다 pendingSocketsPerIp 개): 붙기만 하고 인증하지 않는 연결로 자리를 채우지 못하게 합니다.
+  // - 자리는 인증 메시지를 받거나 소켓이 닫히면 바로 비고, 인증하지 않고 authWaitMs 를 넘긴 소켓은 4400(auth_timeout)으로 닫습니다.
+  // - 자리가 꽉 찼을 때 새 연결은 바로 1013 으로 닫지 않고, WebSocket 으로 바꾸기 전에 잠깐(도착부터 authWaitMs 까지) 줄을 세웁니다.
+  //   회사 NAT 뒤의 앱 수백 개가 서버를 다시 켠 직후 한꺼번에 붙어도, 앞의 연결이 인증하는 대로(왕복 한 번) 자리가 비어 차례로 붙습니다.
+  //   기다리는 연결은 HTTP 요청만 받아 둔 상태(소켓 객체·타이머 없음)이고, 주소마다 queuedSocketsPerIp, 서버 전체 queuedSocketsTotal 까지만 둡니다.
+  // - 인증하지 않고 시간을 넘긴 소켓이 나온 주소는 preAuthStrikeMs 동안 줄을 세우지 않습니다(예전처럼 자리가 없으면 바로 1013).
+  //   그래서 인증하지 않는 연결을 쏟아붓는 주소가 붙잡는 소켓은 첫 authWaitMs 뒤로 예전과 같은 pendingSocketsPerIp 개예요.
+  const preAuth = new Map(); // 접속 주소 -> { n: 차지한 자리 수, queue: 자리를 기다리는 연결 }
+  const preAuthStrikes = new Map(); // 접속 주소 -> 줄을 세우지 않는 때(시각)
+  let preAuthQueued = 0; // 서버 전체에서 자리를 기다리는 연결 수
+  const preAuthGate = (ip) => {
+    let g = preAuth.get(ip);
+    if (!g) preAuth.set(ip, (g = { n: 0, queue: [] }));
+    return g;
+  };
+  const preAuthTidy = (ip, g) => { if (!g.n && !g.queue.length) preAuth.delete(ip); };
+  const preAuthStruck = (ip) => {
+    const until = preAuthStrikes.get(ip);
+    if (until === undefined) return false;
+    if (until > Date.now()) return true;
+    preAuthStrikes.delete(ip);
+    return false;
+  };
+  function preAuthStrike(ip) {
+    const now = Date.now();
+    if (preAuthStrikes.size >= 10000) for (const [k, until] of preAuthStrikes) if (until <= now) preAuthStrikes.delete(k);
+    preAuthStrikes.set(ip, now + LIM.preAuthStrikeMs);
+  }
+  // 자리를 주지 않는 연결: 예전과 같이 WebSocket 으로 바꾼 뒤 1013 으로 닫습니다(앱은 1013 을 받으면 간격을 두고 다시 붙음).
+  function refuseUpgrade(req, socket, head) {
+    if (socket.destroyed) return;
+    wss.handleUpgrade(req, socket, head, (ws) => { ws.on('error', () => {}); shut(ws, 1013, 'try_again_later'); });
+  }
+  // 자리 하나를 차지하고 WebSocket 으로 바꿉니다. 자리는 인증 메시지를 받거나(연결 처리기) 소켓이 닫히면 비웁니다.
+  function admitUpgrade(req, socket, head, ip, arrived) {
+    const g = preAuthGate(ip);
+    g.n += 1;
+    const slot = {
+      arrived,
+      done: false,
+      release() {
+        if (slot.done) return;
+        slot.done = true;
+        g.n -= 1;
+        preAuthPump(ip, g);
+        preAuthTidy(ip, g);
+      },
+    };
+    socket.once('close', slot.release); // 바꾸지 못한 업그레이드(잘못된 경로·헤더)도 닫히면 자리를 돌려줌
+    wss.handleUpgrade(req, socket, head, (ws) => { req.preAuthSlot = slot; wss.emit('connection', ws, req); });
+  }
+  // 자리가 비면 줄의 맨 앞부터 들입니다. 그 주소가 시간을 넘긴 소켓을 냈으면 줄을 모두 1013 으로 돌려보냅니다.
+  function preAuthPump(ip, g) {
+    const struck = preAuthStruck(ip);
+    while (g.queue.length && (struck || g.n < LIM.pendingSocketsPerIp)) {
+      const e = g.queue.shift();
+      preAuthQueued -= 1;
+      const head = unqueue(e);
+      if (e.socket.destroyed) continue;
+      if (struck) refuseUpgrade(e.req, e.socket, head);
+      else admitUpgrade(e.req, e.socket, head, ip, e.arrived);
+    }
+  }
+  // 줄에서 뺄 때: 기다리는 동안 붙인 처리기를 떼고, 그동안 받은 바이트를 head 뒤에 붙여 ws 에 넘깁니다(같은 틱에 ws 가 받기 시작).
+  function unqueue(e) {
+    clearTimeout(e.timer);
+    e.socket.removeListener('close', e.gone);
+    e.socket.removeListener('end', e.ended);
+    e.socket.removeListener('data', e.onData);
+    return e.extra.length ? Buffer.concat([e.head, ...e.extra]) : e.head;
+  }
   server.on('upgrade', (req, socket, head) => {
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    socket.on('error', () => {}); // 기다리는 동안 상대가 끊어도 서버가 죽지 않게(바꾼 뒤에는 ws 가 따로 받음)
+    const ip = ipKey(req);
+    const arrived = Date.now();
+    const g = preAuthGate(ip);
+    if (g.n < LIM.pendingSocketsPerIp) return void admitUpgrade(req, socket, head, ip, arrived);
+    if (preAuthStruck(ip) || g.queue.length >= LIM.queuedSocketsPerIp || preAuthQueued >= LIM.queuedSocketsTotal) {
+      preAuthTidy(ip, g);
+      return void refuseUpgrade(req, socket, head);
+    }
+    const e = { req, socket, head, arrived, extra: [], bytes: 0, timer: null };
+    e.gone = () => { // 기다리다 상대가 끊음
+      const i = g.queue.indexOf(e);
+      if (i < 0) return;
+      g.queue.splice(i, 1);
+      preAuthQueued -= 1;
+      unqueue(e);
+      preAuthTidy(ip, g);
+    };
+    // 기다리는 동안에도 소켓을 읽어야 상대가 끊은 것(FIN)을 알아챕니다. 앱은 101 을 받기 전에 아무것도 보내지 않으므로, 받은 것은 넘겨주기만 하고 4KB 를 넘으면 끊습니다.
+    e.ended = () => socket.destroy();
+    e.onData = (chunk) => {
+      e.extra.push(chunk);
+      e.bytes += chunk.length;
+      if (e.bytes > 4096) socket.destroy();
+    };
+    e.timer = setTimeout(() => { // authWaitMs 안에 자리가 나지 않음
+      const i = g.queue.indexOf(e);
+      if (i < 0) return;
+      g.queue.splice(i, 1);
+      preAuthQueued -= 1;
+      const rest = unqueue(e);
+      preAuthTidy(ip, g);
+      refuseUpgrade(req, socket, rest);
+    }, authWaitMs);
+    socket.once('close', e.gone);
+    socket.once('end', e.ended);
+    socket.on('data', e.onData);
+    g.queue.push(e);
+    preAuthQueued += 1;
   });
   server.on('clientError', (err, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); });
   wss.on('error', () => {});
@@ -9371,20 +9483,20 @@ export function createRoomServer({
     // 새 방식: 주소에 토큰 없이 붙은 뒤 첫 메시지로 { type: 'auth', token, proto } 를 보냅니다(토큰이 프록시 접근 로그에 남지 않게).
     // authWaitMs(5초) 안에 오지 않으면 4400(auth_timeout), 첫 메시지가 auth 가 아니면 4400(bad_handshake)으로 닫습니다.
     // 4401 은 토큰이 틀리거나 끝난 경우에만 씁니다(앱이 4401 을 "다시 로그인"으로 처리하므로, 순서·시간 문제로 로그아웃되지 않게).
-    // 인증 전 소켓은 접속 주소마다 정해진 수까지만 받습니다(붙기만 하고 인증하지 않는 연결로 자리를 채우지 못하게).
-    const ip = ipKey(req);
-    const waiting = pendingByIp.get(ip) || 0;
-    if (waiting >= LIM.pendingSocketsPerIp) return void shut(ws, 1013, 'try_again_later');
-    pendingByIp.set(ip, waiting + 1);
-    let pending = true;
+    // 인증 전 소켓 자리(위의 upgrade 처리기)는 인증 메시지를 받으면 바로 비웁니다. 기다릴 수 있는 시간은 도착부터 authWaitMs 이고,
+    // 줄을 서느라 늦게 들어온 소켓에도 인증 메시지가 올 만큼(최대 1초)은 줍니다.
+    const slot = req.preAuthSlot;
     const release = () => {
-      if (!pending) return;
-      pending = false;
       clearTimeout(timer);
-      const n = (pendingByIp.get(ip) || 1) - 1;
-      if (n > 0) pendingByIp.set(ip, n); else pendingByIp.delete(ip);
+      slot?.release();
     };
-    const timer = setTimeout(() => { release(); shut(ws, 4400, 'auth_timeout'); }, authWaitMs);
+    const left = slot ? Math.max(Math.min(authWaitMs, 1000), slot.arrived + authWaitMs - Date.now()) : authWaitMs;
+    const timer = setTimeout(() => {
+      // 시간을 넘기도록 인증하지 않은 주소는 한동안 줄을 세우지 않습니다(자리를 비우기 전에 표시해 기다리던 연결도 돌려보냄).
+      if (slot) preAuthStrike(ipKey(req));
+      release();
+      shut(ws, 4400, 'auth_timeout');
+    }, left);
     ws.once('close', release);
     ws.once('message', (raw) => {
       release();
@@ -9397,7 +9509,6 @@ export function createRoomServer({
       startSocket(ws, msg.token, Number(msg.proto) || proto, msg);
     });
   });
-  const pendingByIp = new Map(); // 접속 주소 -> 아직 인증하지 않은 소켓 수
 
   function startSocket(ws, token, proto, hello = {}) {
     // 종단간 암호화 전의 앱은 받지 않습니다. 4401 로 닫아 로그인 화면으로 보내고, 거기서 로그인하면 업데이트 안내를 받습니다.
@@ -9835,6 +9946,9 @@ export function createRoomServer({
       // 백업 작업 스레드가 DB 를 쥔 채 남지 않게, 끝난 뒤에 닫았다고 알립니다(바로 같은 DB 를 다시 열 때 database is locked 가 나지 않게).
       const worker = backupWorker ? backupWorker.terminate().catch(() => {}) : Promise.resolve();
       for (const g of gates.values()) if (g.timer) clearTimeout(g.timer);
+      // 인증 전 자리를 기다리던 연결(아직 WebSocket 으로 바꾸지 않음)은 그냥 끊습니다.
+      for (const g of preAuth.values()) for (const e of g.queue.splice(0)) { clearTimeout(e.timer); e.socket.destroy(); }
+      preAuthQueued = 0;
       for (const t of pushTimers) clearTimeout(t);
       pushTimers.clear();
       for (const t of presenceWait.values()) clearTimeout(t);
