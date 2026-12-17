@@ -28,7 +28,7 @@ export function alignSpins(anims) {
 }
 
 /**
- * 새로 도는 스피너(animationstart)와 다시 도는 스피너(realign)를 맞춰요. 시작 시각은 첫 장면에 정해지므로 두 장면 뒤에 맞춰요.
+ * 새로 도는 스피너(animationstart)·한 바퀴 돈 스피너(animationiteration)·다시 도는 스피너(realign)를 맞춰요. 시작 시각은 첫 장면에 정해지므로 두 장면 뒤에 맞춰요.
  * 돌려주는 realign(el): el 의 스피너(없으면 문서 전체)를 맞춤. stop(): 듣기를 멈춤.
  */
 export function installSpinSync({ doc = globalThis.document, raf = (f) => globalThis.requestAnimationFrame(f) } = {}) {
@@ -38,11 +38,21 @@ export function installSpinSync({ doc = globalThis.document, raf = (f) => global
     try { alignSpins(el ? el.getAnimations?.() : doc.getAnimations?.()); } catch { /* 움직임을 못 읽으면 그대로 둬요(모양은 같음) */ }
   });
   const onStart = (e) => { if (e.animationName === SPIN_NAME) realign(e.target); };
+  // 한 바퀴(0.8초)마다도 확인해요: 멈춘 채 시작했다가 다른 길로 다시 도는 스피너(실측: 채널 머리 흐름 칩)도 한 바퀴 안에 맞춰져요. 맞으면 아무것도 안 해요.
+  const onIteration = (e) => {
+    if (e.animationName !== SPIN_NAME) return;
+    try { alignSpins(e.target.getAnimations?.()); } catch { /* 그대로 둬요 */ }
+  };
   const onVisible = () => { if (!doc.hidden) realign(); };
   doc.addEventListener('animationstart', onStart, true);
+  doc.addEventListener('animationiteration', onIteration, true);
   doc.addEventListener('visibilitychange', onVisible);
   return {
     realign,
-    stop: () => { doc.removeEventListener('animationstart', onStart, true); doc.removeEventListener('visibilitychange', onVisible); },
+    stop: () => {
+      doc.removeEventListener('animationstart', onStart, true);
+      doc.removeEventListener('animationiteration', onIteration, true);
+      doc.removeEventListener('visibilitychange', onVisible);
+    },
   };
 }

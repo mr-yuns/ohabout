@@ -39,6 +39,10 @@ test('spinSync: 새로 돌기 시작한 스피너와 창이 다시 보일 때 �
   listeners.animationstart({ animationName: 'spin', target });
   frames.shift()(); assert.equal(one.startTime, 1003, '첫 장면에는 아직');
   frames.shift()(); assert.ok(Math.abs(one.startTime - 1000) < 1e-9);
+  // 한 바퀴마다: 어긋난 것만 바로 맞춤
+  one.startTime = 1009;
+  listeners.animationiteration({ animationName: 'spin', target });
+  assert.ok(Math.abs(one.startTime - 1016.6667) < 1e-3);
   listeners.visibilitychange();
   frames.shift()(); frames.shift()();
   assert.ok(Math.abs(all[1].startTime - 1016.6667) < 1e-3, '다시 보이면 문서 전체');
