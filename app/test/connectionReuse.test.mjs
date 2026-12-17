@@ -229,3 +229,35 @@ test('지난 박자 안에 무엇이든 받았으면 확인 신호를 보내지 
     conn.disconnect();
   }
 });
+
+test('겹친 GET: 먼저 보낸 요청의 늦은 200 이 새 칸을 덮지 않고, 304 에는 그 요청이 물은 판의 본문을 돌려줌', async () => {
+  // GET 마다 차례대로 정한 답: 늦게 오는 옛 200(A), 빠른 새 200(P), 새 ETag 로 물어 304 를 받는 요청(B)
+  const script = [
+    { delay: 100, status: 200, etag: '"old"', title: 'old' },
+    { delay: 5, status: 200, etag: '"new"', title: 'new' },
+    { delay: 150, status: 304, etag: '"new"' },
+    { delay: 5, status: 304, etag: '"new"' },
+  ];
+  const asked = [];
+  const fetch = async (url, init) => {
+    if (init.method !== 'GET') return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const step = script[asked.length];
+    asked.push(init.headers['If-None-Match'] || '');
+    await new Promise((r) => setTimeout(r, step.delay));
+    if (step.status === 304) return new Response(null, { status: 304, headers: { ETag: step.etag } });
+    return new Response(JSON.stringify({ rooms: [{ id: 1, title: step.title }] }), { status: 200, headers: { 'Content-Type': 'application/json', ETag: step.etag } });
+  };
+  const conn = new Connection({ fetch });
+  conn.configure({ serverUrl: 'http://server.test', token: 'tok' });
+  const a = conn.api('GET', '/api/rooms');
+  await conn.api('POST', '/api/rooms/1/read', {}); // 세대를 올려 A 와 합치지 않게
+  const p = await conn.api('GET', '/api/rooms');
+  assert.equal(p.rooms[0].title, 'new');
+  const b = conn.api('GET', '/api/rooms');
+  assert.equal((await a).rooms[0].title, 'old'); // A 는 자기 답을 받되
+  assert.equal((await b).rooms[0].title, 'new'); // B 의 304 는 B 가 물은 "new" 판의 본문
+  assert.deepEqual(asked, ['', '', '"new"']);
+  const c = await conn.api('GET', '/api/rooms'); // 칸에는 여전히 새 판이 남아 있음(A 의 늦은 200 이 덮지 않음)
+  assert.equal(asked.at(-1), '"new"');
+  assert.ok(c);
+});

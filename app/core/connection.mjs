@@ -139,10 +139,14 @@ export class Connection extends Emitter {
     if (typeof path !== 'string' || !path.startsWith('/') || !sameOrigin(base, base + path)) throw keyed(0, 'bad_input', 'core.api.badPath');
     let res;
     const startedAt = Date.now();
+    // 이 요청이 물은 ETag·본문을 따로 잡아 둬요: 겹친 다른 요청(다른 세대)이 같은 칸을 바꿔도 304 에는 내가 물은 판의 본문을 돌려줘요.
+    // seq 는 보낸 차례: 먼저 보낸 요청의 200 이 나중에 와도, 더 늦게 보낸 요청이 이미 적은 칸을 옛 본문으로 덮지 않아요.
+    const asked = cache ? { etag: cache.etag, text: cache.text } : null;
+    const seq = cache ? (cache.sent = (cache.sent || 0) + 1) : 0;
     try {
       res = await this.#fetch(base + path, {
         method,
-        headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'Accept-Language': getLocale(), 'Content-Language': getLocale(), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(cache?.etag ? { 'If-None-Match': cache.etag } : {}) },
+        headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'Accept-Language': getLocale(), 'Content-Language': getLocale(), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(asked?.etag ? { 'If-None-Match': asked.etag } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
       });
@@ -153,12 +157,12 @@ export class Connection extends Emitter {
       // 다시 보내는 요청은 처음 정한 시간 안에서 남은 만큼만 기다려요(늦게 실패해도 모두 합쳐 timeout 을 넘지 않게). 남은 시간이 너무 짧으면 다시 보내지 않아요.
       const left = timeout - (Date.now() - startedAt);
       // 다시 보낼 때는 받아 둔 ETag 를 묻지 않아요(서버를 옛 판으로 되돌려 미리 묻기가 If-None-Match 를 받지 않는 경우에도 받게).
-      if (cache) Object.assign(cache, { etag: '', text: '' });
+      if (cache && seq >= (cache.wrote || 0)) Object.assign(cache, { etag: '', text: '', wrote: seq });
       if (!retried && left >= 500 && e?.name !== 'TimeoutError' && !signal?.aborted && (method === 'GET' || method === 'HEAD')) return this.request(base, method, path, body, left, signal, token, true, cache);
       throw keyed(0, 'offline', this.everConnected ? 'core.conn.disconnected' : 'core.conn.unreachable');
     }
-    if (res.status === 304 && cache?.text) {
-      try { return JSON.parse(cache.text); } catch {}
+    if (res.status === 304 && asked?.text) {
+      try { return JSON.parse(asked.text); } catch {}
     }
     let json = null;
     let cut = false;
@@ -167,7 +171,7 @@ export class Connection extends Emitter {
         const text = await res.text();
         json = JSON.parse(text);
         const etag = res.ok ? res.headers?.get?.('etag') : null;
-        Object.assign(cache, etag && json && typeof json === 'object' ? { etag, text } : { etag: '', text: '' });
+        if (seq >= (cache.wrote || 0)) Object.assign(cache, etag && json && typeof json === 'object' ? { etag, text, wrote: seq } : { etag: '', text: '', wrote: seq });
       } else {
         json = await res.json();
       }
