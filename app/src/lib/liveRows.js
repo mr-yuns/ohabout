@@ -73,3 +73,27 @@ export function spannedRows(items, start, end) {
   if (a > b) [a, b] = [b, a];
   return new Set(items.slice(a, b + 1).map((p) => p.id));
 }
+
+/** 폭이 바뀌면 지금 그려져 있지 않은 줄의 잰 높이는 버려요(글 줄바꿈이 달라져 틀린 값). 그려진 줄은 ResizeObserver 가 다시 재요. */
+export function forgetUnrendered(units, mounted) {
+  for (const id of [...units.keys()]) if (!mounted.has(id)) units.delete(id);
+}
+
+/**
+ * 쓰는 중인 답이 기록으로 넘어갈 때 읽던 자리를 지킬 기준: 글 마디들([{ text, top, bottom }], 스크롤 칸 위 끝 기준 px, 위에서부터)
+ * 중 화면 위 끝(0)에 걸치거나 그 아래인 첫 마디. 짧은 마디(8자 미만)는 건너뛰어요. → { text(앞 60자), top } 또는 null
+ */
+export function pickAnchor(nodes) {
+  for (const n of nodes) {
+    const text = String(n.text || '').trim();
+    if (n.bottom > 0 && text.length >= 8) return { text: text.slice(0, 60), top: n.top };
+  }
+  return null;
+}
+
+/** 기록에서 같은 글을 찾은 자리들(tops, 스크롤 칸 위 끝 기준) 중 예전 자리(oldTop)에 가장 가까운 것까지의 거리. 없으면 null. */
+export function anchorDelta(tops, oldTop) {
+  let best = null;
+  for (const t of tops) if (best === null || Math.abs(t - oldTop) < Math.abs(best)) best = t - oldTop;
+  return best;
+}

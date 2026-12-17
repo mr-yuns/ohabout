@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { AFTER, BEFORE, LIVE_OVERSCAN, LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, spannedRows, viewTopIn } from '../src/lib/liveRows.js';
+import { AFTER, BEFORE, LIVE_OVERSCAN, LIVE_STEP, anchorDelta, anchorShift, estimatePart, forgetUnrendered, liveWindow, pickAnchor, quantTop, rowUnit, spannedRows, viewTopIn } from '../src/lib/liveRows.js';
 import { keepFollowing } from '../src/lib/scrollFollow.js';
 
 // ---------- 그린 모양(서버 그리기): 줄마다 상자 하나, 빈 줄은 상자 안이 비어 숨겨짐
@@ -132,4 +132,22 @@ test('고르는 동안 붙잡는 줄: 고른 범위가 걸친 줄만(한 단어�
   assert.deepEqual([...spannedRows(items, 'x', 'b')], []);
   const src = fs.readFileSync(new URL('../src/components/LiveRows.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /for \(const id of s\.rendered\b[^\n]*\) s\.held\.add/); // 그려진 줄 전부를 붙잡지 않음
+});
+
+test('폭이 바뀌면 그려지지 않은 줄의 잰 높이는 버려요', () => {
+  const units = new Map([['a', 40], ['b', 300], ['c', 60]]);
+  forgetUnrendered(units, new Set(['c']));
+  assert.deepEqual([...units.keys()], ['c']);
+  const src = fs.readFileSync(new URL('../src/components/LiveRows.jsx', import.meta.url), 'utf8');
+  assert.match(src, /forgetUnrendered\(s\.units, /);
+});
+
+test('기록으로 넘어갈 때 읽던 글을 같은 자리에 둬요', () => {
+  const nodes = [{ text: '위에 지나간 글입니다', top: -400, bottom: -380 }, { text: '짧음', top: -5, bottom: 10 }, { text: '지금 읽는 문단의 첫 줄입니다', top: 12, bottom: 30 }];
+  assert.deepEqual(pickAnchor(nodes), { text: '지금 읽는 문단의 첫 줄입니다', top: 12 });
+  assert.equal(pickAnchor([{ text: '다 지나감 다 지나감', top: -50, bottom: -1 }]), null);
+  assert.equal(anchorDelta([-900, 312, 2000], 12), 300); // 가장 가까운 같은 글로
+  assert.equal(anchorDelta([], 12), null);
+  const chat = fs.readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  assert.match(chat, /anchorDelta\(/);
 });

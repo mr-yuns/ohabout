@@ -48,6 +48,7 @@ import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, 
 import { BackgroundTray } from './BackgroundTray.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
 import { onRevealSettled } from '../lib/pacedReveal.js';
+import { anchorDelta } from '../lib/liveRows.js';
 import { LIVE_STATES, ago, bgEditText, cleanBoard, clock as limitClock, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
@@ -1273,7 +1274,32 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 찾는 말·기록·진행이 바뀌면 다시 찾습니다(찾는 말이 든 접힌 칸은 FindQuery 로 펼쳐진 뒤의 글자에서).
   const findQuery = find?.query || '';
   // 긴 기록은 보이는 줄만 그립니다(components/VirtualRows.jsx): 찾는 말이 든 줄과 찾기로 가려는 줄은 화면 밖이어도 그려서, 찾기가 접힌 칸·먼 줄까지 그대로 맞습니다.
-  const virtualScroll = useMemo(() => ({ list, stick, sync: follow.sync }), [follow.sync]);
+  // 쓰는 중인 답이 기록으로 넘어갈 때 읽던 자리(components/LiveRows.jsx 가 떨어질 때 넣음): 기록에서 같은 글을 찾아 그 글이 같은 높이에 오게 스크롤을 맞춰요.
+  const handoff = useRef(null);
+  const handoffScope = useRef(scopeKey);
+  const virtualScroll = useMemo(() => ({ list, stick, sync: follow.sync, handoff }), [follow.sync]);
+  useLayoutEffect(() => {
+    if (handoffScope.current !== scopeKey) { handoffScope.current = scopeKey; handoff.current = null; return; } // 다른 대화로 옮김: 넘길 자리 없음
+    const h = handoff.current;
+    const el = list.current;
+    if (!h || streaming || !el || !inner.current) return;
+    if (stick.current || performance.now() - h.at > 2000) { handoff.current = null; return; }
+    const lt = el.getBoundingClientRect().top;
+    const tops = [];
+    for (const reply of [...inner.current.querySelectorAll('.ai-reply:not(.live)')].slice(-2)) {
+      const w = document.createTreeWalker(reply, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) {
+        if (!t.data.includes(h.text)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        tops.push(range.getBoundingClientRect().top - lt);
+      }
+    }
+    const d = anchorDelta(tops, h.top);
+    if (d === null) return; // 기록이 아직 안 그려졌으면 다음 그릴 때(2초까지)
+    handoff.current = null;
+    if (Math.abs(d) >= 1) { el.scrollTop += d; follow.sync(el); }
+  }, [streaming, entries, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const findTarget = find?.target || '';
   const keepRows = useMemo(() => {
     if (entries.length <= VIRTUAL_MIN) return null;

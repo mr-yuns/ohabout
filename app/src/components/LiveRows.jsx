@@ -5,21 +5,21 @@
 //   (위로 올렸는지·코드가 다른 줄로 옮겼는지 알려고).
 // - 찾는 말이 든 줄, 승인·질문 카드, 포커스가 있는 줄, 글을 고르는(선택) 동안 그려져 있던 줄은 화면 밖이어도 그려 둬요(찾기·복사·승인 이동이 그대로).
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { AFTER, BEFORE, LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, spannedRows, viewTopIn } from '../lib/liveRows.js';
+import { AFTER, BEFORE, LIVE_STEP, anchorShift, estimatePart, forgetUnrendered, liveWindow, pickAnchor, quantTop, rowUnit, spannedRows, viewTopIn } from '../lib/liveRows.js';
 import { partMatches } from '../lib/chatFind.js';
 
 const ALWAYS = new Set(['approval', 'question']);
 const matches = (p, q) => (p.kind === 'run' ? (p.items || []).some((x) => partMatches(x, q)) : partMatches(p, q));
 
 /**
- * items: 진행 목록 항목 · render(p, i): 한 줄을 그림 · scroll: { list, stick, sync }(AiChat 의 스크롤 칸) · query: 대화 안 찾기의 찾는 말
+ * items: 진행 목록 항목 · render(p, i): 한 줄을 그림 · scroll: { list, stick, sync, handoff }(AiChat 의 스크롤 칸, handoff: 기록으로 넘어갈 때 읽던 자리를 넘길 ref) · query: 대화 안 찾기의 찾는 말
  */
 export default function LiveRows({ items, render, scroll, query = '' }) {
-  const { list, stick, sync } = scroll;
+  const { list, stick, sync, handoff } = scroll;
   const box = useRef(null); // .parts (display: contents)
   const [, bump] = useReducer((n) => n + 1, 0);
   const st = useRef(null);
-  if (!st.current) st.current = { units: new Map(), fresh: new Set(), gap: null, clientH: 0, width: 0, hidden: false, rows: new Map(), byEl: new Map(), held: new Set(), focus: null, laid: null, view: null, wasFollow: true, atEnd: null, raf: 0, read: null };
+  if (!st.current) st.current = { units: new Map(), fresh: new Set(), gap: null, clientH: 0, width: 0, hidden: false, rows: new Map(), byEl: new Map(), held: new Set(), focus: null, laid: null, view: null, wasFollow: true, atEnd: null, raf: 0, read: null, rendered: [] };
   const s = st.current;
   const [view, setView] = useState(null); // 위로 올려 읽는 중 읽은 자리(답 맨 위 기준)
   s.view = view;
@@ -48,7 +48,8 @@ export default function LiveRows({ items, render, scroll, query = '' }) {
       const w = b ? b.inlineSize : e.contentRect.width;
       s.hidden = !(h > 0);
       if (s.hidden) continue;
-      if (Math.abs(w - s.width) >= 1) { if (s.width) s.fresh.clear(); s.width = w; } // 폭이 바뀌면 그려지지 않은 줄의 기억은 어림값으로 봐요
+      // 폭이 바뀌면 그려지지 않은 줄의 잰 높이는 버려 어림값으로 봐요(줄바꿈이 달라짐). 그려진 줄은 이 눈이 다시 재요.
+      if (Math.abs(w - s.width) >= 1) { if (s.width) { s.fresh.clear(); forgetUnrendered(s.units, new Set(s.byEl.values())); } s.width = w; }
       if (h !== s.clientH) { s.clientH = h; relayout = true; } // 테두리·가로 스크롤 막대가 없어 보이는 높이와 같아요
     }
     if (s.hidden) return; // 숨은 칸(탭): 0 으로 재지 않아요
@@ -155,6 +156,33 @@ export default function LiveRows({ items, render, scroll, query = '' }) {
     node.addEventListener('focusout', fout);
     document.addEventListener('selectionchange', sel);
     return () => { node.removeEventListener('focusin', fin); node.removeEventListener('focusout', fout); document.removeEventListener('selectionchange', sel); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 답이 끝나 기록으로 넘어갈 때(이 칸이 떨어짐): 위로 올려 읽던 중이면 읽던 글 마디와 그 자리를 넘겨요.
+  // 그리지 않던 줄은 어림 높이였어서 기록이 실제 높이로 그려지면 자리가 바뀌어요(.ai-log 는 overflow-anchor: none). AiChat 이 같은 글을 찾아 스크롤을 맞춰요.
+  // 떨어질 때 한 번만 화면을 읽어요(아직 붙어 있음).
+  useLayoutEffect(() => () => {
+    const el = list.current;
+    if (!handoff || !el || s.wasFollow || s.hidden || !box.current) return;
+    const lt = el.getBoundingClientRect().top;
+    const nodes = [];
+    for (const row of box.current.querySelectorAll('.live-row')) {
+      const rr = row.getBoundingClientRect();
+      if (rr.bottom <= lt) continue;
+      if (rr.top - lt > (s.clientH || el.clientHeight)) break;
+      const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) {
+        if (t.data.trim().length < 8) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        const b = range.getBoundingClientRect();
+        nodes.push({ text: t.data, top: b.top - lt, bottom: b.bottom - lt });
+        if (b.bottom > lt) break;
+      }
+      if (nodes.length && nodes[nodes.length - 1].bottom > 0) break;
+    }
+    const a = pickAnchor(nodes);
+    if (a) handoff.current = { ...a, at: performance.now() };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 위로 올린 채 처음 그릴 때(읽은 자리가 아직 없음): 다음 프레임에 자리를 읽어요.
