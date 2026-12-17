@@ -40,7 +40,7 @@ test('가입: 인증번호 단계는 ‹ 가입 정보 하나로만 앞 단계�
 });
 
 test('비밀번호 재설정: 기기 없음은 단추 아래 작은 링크, 새 기기 승인 기다림은 안내 상자 없이 [취소하고 로그인 화면으로] 하나', () => {
-  const send = auth.slice(auth.indexOf('<form className="au-form" noValidate onSubmit={request}>'), auth.indexOf('</form>', auth.indexOf('onSubmit={request}')));
+  const send = auth.slice(auth.indexOf('<form className="au-form" noValidate onSubmit={request}'), auth.indexOf('</form>', auth.indexOf('onSubmit={request}')));
   assert.ok(send.indexOf('au-nodevice') > send.indexOf('<Go '), '링크는 단추 아래');
   assert.doesNotMatch(send, /className=\{`ck/);
   assert.match(auth, /device\.notice && device\.state !== 'waiting'/);
