@@ -61,3 +61,11 @@ test('열쇠 확인 요청·알림이 온 곳: 서버가 다이렉트 메시지�
     await server.close();
   }
 });
+
+test('맨 위에서 위로 미는 손가락(목록 스크롤)은 당김을 시작하지 않아 화면을 다시 그리지 않음(2026-12 2차 측정: 홈 스크롤마다 227개 다시 그림)', () => {
+  const src = readFileSync(new URL('../src/ui/parts.jsx', import.meta.url), 'utf8');
+  const move = src.slice(src.indexOf('onTouchMove: (e) => {'), src.indexOf('onTouchEnd: () => {'));
+  const guard = move.indexOf('if (!gesture.current && dy <= 0) { start.current = null; return; }');
+  assert.ok(guard > 0, '멀어지는 쪽 첫 움직임에서 당김을 끝내는 줄');
+  assert.ok(guard < move.indexOf('setDragging(true)'), '상태를 바꾸기 전에 걸러요');
+});

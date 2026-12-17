@@ -1122,6 +1122,8 @@ export function usePull(onRefresh, { edge = 'top' } = {}) {
       }
       const el = e.currentTarget;
       const dy = bottom ? -raw : raw; // 아래 끝 칸은 위로 밀어 올린 거리
+      // 끝에서 멀어지는 쪽으로 시작한 손가락은 목록 스크롤이에요: 당김을 시작하지 않아요(맨 위에서 스크롤할 때마다 화면 전체를 두 번 다시 그리던 것, 2026-12 2차 측정).
+      if (!gesture.current && dy <= 0) { start.current = null; return; }
       // 끌기마다 한 번만 다시 그려요. 내용이 칸보다 짧으면 iOS 도 튕기지 않아 처음부터 칸 높이를 늘려요.
       if (!gesture.current) { gesture.current = { native: nativeBounce() && el.scrollHeight > el.clientHeight + 1, d: 0, g: 0 }; setDragging(true); }
       const gs = gesture.current;
