@@ -493,7 +493,9 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 /* ---------- 옆 칸 닫기 ---------- 작업 공간·대화 정보 칸의 닫기는 탭 묶음 줄 오른쪽 끝(스레드 칸 닫기와 같은 첫 줄·같은 y), 둘째 줄의 닫기는 숨겨요 */
 .pane > :is(.side-tabs-close, .tip-wrap:has(> .side-tabs-close)) { position: absolute; top: 6px; right: 8px; z-index: 2; }
 .pane:has(.side-tabs-close) > .compact-pane-switch { padding-right: calc(var(--h-sm) + var(--sp-4)); } /* 닫기 단추(28) 자리 */
-.pane:has(.side-tabs-close) :is(.pane-head-close, .tip-wrap:has(> .pane-head-close)) { display: none; }
+/* 감싸개는 .pane-head-close-tip(IconButton tipClass)으로 골라요. ':has(…) .tip-wrap' 처럼 :has 뒤에 흔한 .tip-wrap 을 두면 Chrome 의 :has 무효화 묶음에
+   .tip-wrap 이 들어가, 글 목록에 줄 하나만 붙거나 빠져도 화면의 모든 말풍선 감싸개(긴 채널에서 1,400여 개)를 다시 계산해요(PERF-w6-mac). */
+.pane:has(.side-tabs-close) :is(.pane-head-close, .pane-head-close-tip) { display: none; }
 .pane:has(.side-tabs-close) > .compact-pane-switch::before { right: 44px; } /* 탭 묶음 바탕은 닫기 단추 앞까지 */
 
 /* ---------- 미리보기 칸(ChatPreview) ---------- 머리 줄·입력칸은 실제 대화와 같은 부품(RoomHeader·ComposerShell)이라 따로 꾸미지 않아요(칸을 눌러도 자리가 그대로). */

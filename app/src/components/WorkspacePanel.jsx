@@ -584,7 +584,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       })} onClick={onSwap}><Icon.Swap size={16} /></IconButton>}
         <IconButton label={t('workspace.panel.more')} data-ws-more aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openMenu(e.currentTarget)}><Icon.More size={16} /></IconButton>
         {/* 칸마다 닫기 단추가 있어 이름에 칸을 넣습니다(화면 읽기 프로그램의 단추 목록에서 구분). */}
-        <IconButton className="pane-head-close" label={t('workspace.panel.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
+        <IconButton className="pane-head-close" tipClass="pane-head-close-tip" label={t('workspace.panel.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>
       {/* ⋯ 메뉴는 이 대화의 내 AI에 꼭 필요한 것만 둡니다(쓸 수 없는 항목은 흐리게 두지 않고 숨김).
           터미널·외부 앱에서 이어 가기·주간 정리 초안처럼 드물게 쓰는 바로 가기는 뺐습니다. */}

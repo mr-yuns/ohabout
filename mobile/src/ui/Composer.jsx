@@ -4,7 +4,7 @@
 // 사람에게 질문을 고르면 글 칸 위에 "○○ 님에게 질문" 줄이 붙고,
 // 보내면 일반 글 대신 그 사람에게 질문으로 올라갑니다(Mac 의 질문 모드와 같은 질문 카드).
 // 화면 키보드가 올라오면 입력칸이 키보드와 같은 움직임으로 따라 올라가 키보드 바로 위에 붙습니다(keyboard.js).
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { TEXT_MAX, FILE_MAX } from '@core/content.mjs';
 import EmojiPicker from '@app/components/EmojiPicker.jsx';
@@ -106,6 +106,13 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     return () => clearTimeout(timer);
   }, [autoFocus]);
   useEffect(() => { if (replyTo) input.current?.focus(); }, [replyTo]);
+  // 글 칸은 value 를 React 에 넘기지 않아요(Mac Composer 와 같음). 넘기면 React 가 글자마다 defaultValue 도 고쳐 칸 안 글 마디를 갈아 끼우고,
+  // Chrome 은 그 바뀜 때문에 위쪽 :has() 를 모두 다시 봐 긴 대화 목록 전체(600여 요소)를 글자마다 다시 계산했어요(PERF-w6).
+  // 고르기·이모지·보낸 뒤 비우기처럼 코드가 바꾼 글만 여기서 칸에 넣어요. 자동 높이(useAutoGrow)보다 먼저 돌아요.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (el && el.value !== text) el.value = text;
+  }, [text]);
   // 줄 수에 맞춰 칸 높이를 늘립니다(여섯 줄 남짓까지, 키보드가 떠 있으면 키보드 뺀 화면의 30%까지). 화면을 돌리거나 키보드가 오르내려도 다시 맞춥니다.
   useAutoGrow(input, text, composerMax);
 
@@ -400,7 +407,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         })()}
         <textarea
           ref={setInput} className={`composer-input${draftMentionRanges(text, mentionRe).length ? ' has-marks' : ''}`} rows={1}
-          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
+          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} placeholder={thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
           onPaste={onPaste}
           onFocus={() => setPasteTarget(true)}
           onBlur={() => setPasteTarget(false)}

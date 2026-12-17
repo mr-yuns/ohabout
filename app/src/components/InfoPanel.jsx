@@ -223,7 +223,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
       <header className="panel-head">
         <PaneBack title={room.title} onClick={onClose} />
         <div className="panel-title"><h2>{infoTitle(room, t)}</h2></div>
-        <IconButton className="pane-head-close" label={t('room.info.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
+        <IconButton className="pane-head-close" tipClass="pane-head-close-tip" label={t('room.info.closeSide')} shortcut="⌘J" onClick={onClose}><Icon.Close size={16} /></IconButton>
       </header>
       {view.name === 'settings' ? <RoomSettingsPane key={room.id} snap={snap} space={space} linkDraft={view.linkDraft} onBack={() => setView({ name: 'info' })} /> : <>
       {/* 둘째 머리 줄(52px): 옆 대화 칸 머리 줄과 같은 높이라 아래 선이 이어집니다. 무엇의 정보인지(대화 이름·구성원 수)를 보여 줍니다. */}

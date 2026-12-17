@@ -850,7 +850,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .panel-head .panel-title { flex: none; }
 .pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .ws-head { min-height: 34px; padding-right: 108px; }
 /* 합친 한 줄에서는 뜻을 알기 어려운 크기 칩(2KB)을 빼서 칩이 둘째 줄로 넘치지 않게(S7) */
-.pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .ws-head .tip-wrap:has(> .ws-chip-size) { display: none; }
+.pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .ws-head .ws-chip-tip-size { display: none; } /* 감싸개 class 로(.tip-wrap 을 :has 뒤에 두지 않음, shell.css 옆 칸 닫기 참고) */
 .ws-flow-slot:empty { display: none; }
 .ws-flow-slot:focus { outline: none; }
 /* 승인 칸이 떠 있는 동안 좁은 칸의 "할 일이 왔어요" 카드는 한 줄(제목 · [시작])로 접고, 누르면 펼쳐요(자리에 초점이 들어온 동안). */

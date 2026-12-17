@@ -26,7 +26,7 @@ import { chainStopBody, liveBotCalls } from '../lib/statusLine.js';
 import { aiMentionLabel, aiMentionStatus, replyMentionOf } from '../../electron/aiMentionText.mjs';
 import { botCallStateText } from '../../core/botName.mjs';
 import { lockedText } from '../lib/locked.js';
-import { buildItems, emptyRoomText, firstWindow, hiddenHistory, olderFrom, olderNext, OLDER_STEP, quotable, replyTargetId } from '../lib/roomItems.js';
+import { buildItems, emptyRoomText, firstWindow, hiddenHistory, olderFrom, olderNext, quotable, replyTargetId } from '../lib/roomItems.js';
 import { keyWaitText } from '../lib/keyWait.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { sentenceLines } from '../lib/lines.js';
@@ -465,11 +465,13 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const from = whole ? 0 : firstWindow(items, opened.current);
   // 위로 불러온 옛 글(240건)은 한 번에 그리면 한 프레임이 60ms 넘게 멈춰요. 보던 글 바로 위부터 OLDER_STEP 건씩 프레임마다 위에 붙이고,
   // 붙일 때마다 화면 위쪽 글이 같은 높이에 오게 스크롤을 맞춰요(아래 olderAnchor). 다 붙일 때까지 위쪽 이어 불러오기는 쉬어요.
+  // 받은 그림에는 위에 아무것도 붙이지 않고(n: 0) 다음 프레임부터 붙여요. 글이 480개 상한이면 받은 그림에서 App 이 최신 쪽 글을
+  // 덜어 내는데(240줄 지우기), 거기에 40항목 그리기까지 겹치면 그 프레임이 길어져요(lib/roomItems.js olderFrom, PERF-w6-mac).
   const [older, setOlder] = useState(null); // { top: 불러오기 전 맨 앞 글 번호, n: 그 위로 그린 항목 수 }
   const [seenFirst, setSeenFirst] = useState(messages[0]?.id);
   if (messages[0]?.id !== seenFirst) {
     setSeenFirst(messages[0]?.id);
-    setOlder(prepend.current && whole && seenFirst != null && !older ? { top: seenFirst, n: OLDER_STEP } : null);
+    setOlder(prepend.current && whole && seenFirst != null && !older ? { top: seenFirst, n: 0 } : null);
   }
   const olderStart = olderFrom(items, older);
   const drawn = from > 0 ? items.slice(from) : olderStart > 0 ? items.slice(olderStart) : items;

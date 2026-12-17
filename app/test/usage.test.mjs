@@ -45,7 +45,7 @@ test('#89 화면: 새로고침 아이콘에 이름이 있고(IconButton 이 aria
   assert.match(panel, /<UsageHead title=[^\n]*busy=\{loading\} onRefresh=\{onRefresh\} \/>/);
   const limits = readFileSync(new URL('../src/components/AgentLimits.jsx', import.meta.url), 'utf8');
   assert.match(limits, /<IconButton className="usage-refresh" label="사용량 새로고침" [^\n]*spinIcon busy=\{busy\} onClick=\{onRefresh\}><Icon\.Refresh size=\{14\} \/><\/IconButton>/);
-  assert.match(ui, /<Tip text=\{tip\} kbd=\{shown \? '' : shortcut\} className="icon-tip">/); // 처리 중에는 단축키 없이 짧은 처리 중 글 // 이름은 브라우저 title 대신 앱 말풍선으로
+  assert.match(ui, /<Tip text=\{tip\} kbd=\{shown \? '' : shortcut\} className=\{`icon-tip\$\{tipClass \? ` \$\{tipClass\}` : ''\}`\}>/); // 처리 중에는 단축키 없이 짧은 처리 중 글 // 이름은 브라우저 title 대신 앱 말풍선으로
   assert.match(ui, /aria-label=\{label\} aria-describedby=/);
   assert.match(settings, /usageWarnAt/);
 });
