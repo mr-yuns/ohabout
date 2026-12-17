@@ -925,6 +925,9 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ai-reply { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .parts { display: contents; }
 .part { min-width: 0; border-radius: var(--r-ctl); }
+/* 쓰는 중인 답에서 막 드러난 단어(lib/pacedReveal.js): 짧게 나타나요. 움직임 줄이기면 요소 자체를 만들지 않아요. */
+.ai-word-in { animation: ai-word-in var(--dur-slow) var(--ease-out) both; }
+@keyframes ai-word-in { from { opacity: 0; } }
 /* 머리 줄은 글 길이만큼만(넓은 창에서도 펼침 표시 ⌄ 가 글 바로 뒤에 붙음). 좁으면 칸 너비에서 대상 → 이름 순으로 말줄임합니다. */
 .part-head { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; min-height: 26px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); text-align: left; }
 .part-head:not(.static):hover { background: var(--hover); color: var(--ink-2); }

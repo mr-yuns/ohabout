@@ -12,6 +12,7 @@ import { LocalFiles, Markdown, PathLink, localFileRef, looksLikeFile } from '../
 import { externalLinkProps, splitUrlTail } from '../lib/externalLink.js';
 import { aiImageSource, thumbOf } from '../lib/fileSource.js';
 import { sentenceLines } from '../lib/lines.js';
+import { usePacedText } from '../lib/pacedReveal.js';
 import { approvalContext } from '../lib/flow.js';
 import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
@@ -26,6 +27,12 @@ import { Shimmer } from '../ui/Shimmer.jsx';
 // 답 글: 바뀐 글만 다시 해석합니다. 답·생각 글은 빈 줄 덩어리(chunked)로 나눠, 쓰는 중에도 끝난 덩어리는 다시 해석하지 않아요(PERF-w7).
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
 export const MemoMarkdown = memo((props) => <Markdown html {...props} />);
+// 쓰는 중인 답 글: 고른 속도로 단어씩 드러내고 막 드러난 단어만 짧게 나타나요(lib/pacedReveal.js, 소유자 결정 2026-12-17).
+// live: 아직 이 조각에 글이 오는 중(마지막 조각). 아니면 남은 글을 짧게 마저 드러내요. 드러내는 동안은 미완성 꼬리(** 등)를 그리지 않아요(streaming).
+export const PacedMarkdown = memo(function PacedMarkdown({ text, live, className }) {
+  const paced = usePacedText(text, live);
+  return <MemoMarkdown conversation chunked text={paced.text} className={className} streaming={live || paced.text.length < text.length} fade={paced.fade} />;
+});
 // 보조 AI 칸 id → 그 보조 AI 가 한 일(PartList 가 넣어 줌). 보조 AI 칸을 펼치면 아래에 묶어 보입니다.
 const SubParts = createContext(null);
 
@@ -710,7 +717,10 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
         if (p.kind === 'group' || p.kind === 'tool' || p.kind === 'diff') return <WorkPart key={p.id} p={p} k={k} />;
         if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
         if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
-        if (p.kind === 'text') return p.text.trim() ? <MemoMarkdown conversation chunked key={p.id} text={p.text} className="ai-text chat-prose" streaming={streaming && i === items.length - 1} /> : null;
+        // 쓰는 중인 답(streaming)의 글은 고르게 드러내요(PacedMarkdown). 지난 기록은 바로 다 보여요.
+        if (p.kind === 'text') return p.text.trim() ? (streaming
+          ? <PacedMarkdown key={p.id} text={p.text} live={i === items.length - 1} className="ai-text chat-prose" />
+          : <MemoMarkdown conversation chunked key={p.id} text={p.text} className="ai-text chat-prose" />) : null;
         if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
         if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
         if (p.kind === 'question') return <QuestionPart key={p.id} p={p} />;

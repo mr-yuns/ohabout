@@ -53,3 +53,23 @@ test('코드 블록·접는 칸·이어지는 목록 안에서는 나누지 않�
   assert.equal(markdownChunks('- a\n\n- b\n\nc\n').length, 2);
   assert.deepEqual(markdownChunks('가\n\n나\n').map((c) => c.text), ['가', '나\n']);
 });
+
+test('막 드러난 단어(fade)는 마지막 줄만 감싸고, 글자는 그대로이며 꾸밈 가운데는 자르지 않아요', () => {
+  const strip = (h) => h.replace(/<[^>]+>/g, '');
+  const text = '첫 문단\n\n둘째 **굵은 글** 과 `코드` 그리고 끝 단어';
+  const last = text.split('\n').at(-1);
+  const plain = render(text, { streaming: true, chunked: true });
+  for (let col = 0; col < last.length; col++) {
+    const faded = render(text, { streaming: true, chunked: true, fade: [{ col, key: 1000 + col }] });
+    assert.equal(strip(faded), strip(plain), `col ${col}`);
+    const spans = (faded.match(/class="ai-word-in"/g) || []).length;
+    const b0 = last.indexOf('**');
+    const c0 = last.indexOf('`');
+    const inside = (col > b0 && col < last.indexOf('**', b0 + 2) + 2) || (col > c0 && col < last.indexOf('`', c0 + 1) + 1);
+    if (inside) assert.equal(spans, 0, `굵게·코드 가운데(col ${col})는 자르지 않음`);
+    else assert.equal(spans, 1, `col ${col}`);
+  }
+  // 목록 항목 내용도
+  const list = render('- 하나\n- 둘 셋', { streaming: true, chunked: true, fade: [{ col: 4, key: 7 }] });
+  assert.match(list, /<li>둘 <span class="ai-word-in">셋<\/span><\/li>/);
+});
