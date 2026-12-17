@@ -21,24 +21,84 @@
 
 **Oh! About은 팀원 각자가 Mac에 연결한 AI와 함께 일하는 오픈소스 메신저입니다.** 에이전트가 정리한 내용을 메신저에 붙여 넣고, 동료의 답을 찾아 원래 작업에 다시 옮기던 과정을 한 채널에서 이어갑니다. 질문과 결정은 함께 보고, 조사 과정과 초안은 각자의 작업 공간에 둡니다.
 
-## 결제를 다시 시도해도 주문이 한 건만 만들어질까요?
-
-[![개발자 Sophia와 QA 담당자 Daniel이 주문 번호 정책을 검토하는 채널과 개인 작업 공간](server/src/ohabout-site/media/team-review.webp)](https://www.ohabout.com/ko#tour)
-
-**[두 사람의 화면을 오가는 50초 시연 보기](https://www.ohabout.com/ko#tour)** · 가입 없이 볼 수 있습니다. Orbit은 가상의 팀이며 AI 답변과 테스트 결과는 예시입니다.
-
-| 시각 | 누가 무엇을 하나요? | 다음 사람이 받는 내용 |
-| --- | --- | --- |
-| 0:00 | 개발자 Sophia가 Codex로 중복 주문 원인을 조사합니다. | QA 담당자에게 “처음 주문 번호를 그대로 써도 되나요?”라는 질문을 보냅니다. |
-| 0:23 | Daniel이 자신의 작업 공간에서 Claude와 검토합니다. | 처음 주문 번호를 유지한다는 결정이 원래 질문에 남습니다. |
-| 0:40 | Sophia가 **결정을 반영해 이어가기**를 선택합니다. | 처음 작업하던 Codex 세션에서 결정에 따라 작업하고 검증 결과를 확인합니다. |
-
 ## 같은 채널에서 함께 일하는 방법
 
-- **채팅에서 바로 묻기** — 대화가 길어지면 허용된 개인 봇을 `@`로 불러 결정 사항과 남은 질문을 정리합니다. [채팅 시연](https://www.ohabout.com/ko/docs/chat-with-bots)
-- **담당자에게 넘기기** — 작업 흐름을 켠 채널에서는 다음 담당자의 에이전트가 목표와 앞 단계 결과를 바탕으로 할 일을 제안합니다. 사람이 확인하고 시작하며, 결과를 올리고 다음 단계로 넘길 때도 승인합니다. [인계 시연](https://www.ohabout.com/ko#handoff) · [작업 흐름 설계](docs/flow-design.md)
-- **선택해서 공유하기** — 내 Mac에서 검토한 답과 파일을 골라 채널이나 다이렉트 메시지로 돌려보냅니다. [결과 공유 시연](https://www.ohabout.com/ko/docs/sharing)
-- **평소처럼 대화하기** — 스레드, 파일과 링크 검색, 투표와 게임을 지원합니다. 서버에서 서비스 봇을 켜면 GitHub·GitLab·Jira 등의 이벤트도 채널에서 받을 수 있습니다. [기능별 시연](https://www.ohabout.com/ko#demos)
+가상 팀 Orbit의 예시입니다. AI 답변과 테스트 결과는 시연용입니다.
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>동료의 결정을 원래 작업에 반영하기</strong></p>
+  <p>결제를 재시도하면 주문이 두 번 생깁니다. Sophia가 채널에 질문을 남기자 Daniel은 자신의 에이전트와 검토한 뒤 처음 주문 번호를 유지하자고 답합니다. Sophia는 그 결정을 원래 작업에 바로 반영합니다.</p>
+  <a href="https://www.ohabout.com/ko#tour">두 사람의 화면으로 보기 · 50초 →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/ko#tour"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/share-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/share-dark.webp">
+    <img src="docs/images/walkthroughs/share.webp" width="380" alt="동료의 결정을 원래 작업에 반영하기">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>검증 결과만 골라 공유하기</strong></p>
+  <p>결제를 40번 다시 시도해도 중복 주문은 0건입니다. Sophia는 미리보기에서 개인 메모를 빼고 검증 결과만 채널에 올립니다.</p>
+  <a href="https://www.ohabout.com/ko/docs/sharing">공유 전후 비교하기 →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/ko/docs/sharing"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/agents-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/agents-dark.webp">
+    <img src="docs/images/walkthroughs/agents.webp" width="380" alt="검증 결과만 골라 공유하기">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>개발에서 QA로 넘기기</strong></p>
+  <p>개발자가 확인할 항목을 남기면 QA 담당자는 앞선 결과를 보고 테스트를 진행합니다. 확인을 마치면 같은 채널에 결과를 남깁니다.</p>
+  <a href="https://www.ohabout.com/ko#handoff">인계 과정 보기 →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/ko#handoff"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/team-flow-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/team-flow-dark.webp">
+    <img src="docs/images/walkthroughs/team-flow.webp" width="380" alt="개발에서 QA로 넘기기">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>긴 대화에서 남은 일 찾기</strong></p>
+  <p>출시 채널에서 @Nova에게 요약을 부탁합니다. 오후 4시 배포 전에 무엇을 더 확인해야 하는지 대화 안에서 바로 읽습니다.</p>
+  <a href="https://www.ohabout.com/ko/docs/chat-with-bots">채널 봇 사용하기 →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/ko/docs/chat-with-bots"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/channel-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/channel-dark.webp">
+    <img src="docs/images/walkthroughs/channel.webp" width="380" alt="긴 대화에서 남은 일 찾기">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>외출 중에 iPhone으로 승인하기</strong></p>
+  <p>Mac이 온라인이면 iPhone에서 변경 내용을 살펴보고 이번 한 번만 허용할 수 있습니다. 작업이 끝나면 결과도 폰에서 확인합니다.</p>
+  <a href="https://www.ohabout.com/ko#iphone">iPhone에서 보기 →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/ohabout-assets/media/orbit-phone-task.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/orbit-phone-task-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/orbit-phone-task-dark.webp">
+    <img src="docs/images/walkthroughs/orbit-phone-task.webp" width="132" alt="외출 중에 iPhone으로 승인하기">
+  </picture></a>
+</td>
+</tr>
+</table>
+
+[기능별 시연 전체 보기](https://www.ohabout.com/ko#demos) · [작업 흐름 설계](docs/flow-design.md)
 
 ## 지원하는 AI 에이전트
 
@@ -47,7 +107,7 @@
 | 기본 연결 | Claude Code, Codex |
 | ACP(Agent Client Protocol) | Cursor CLI, GitHub Copilot CLI, Gemini CLI 등. [ACP 연결 안내](docs/ACP.md) |
 
-Mac에 에이전트를 설치하고 해당 서비스의 내 계정으로 로그인해요. Oh! About의 **설정 → 에이전트 연결**에서 쓸 수 있는 에이전트를 확인하고 기본 플랫폼을 골라요. [에이전트 연결 안내](https://www.ohabout.com/ko/docs/agents)
+Mac에 에이전트를 설치하고 해당 서비스의 내 계정으로 로그인해요. Oh! About의 **설정 → 에이전트**에서 쓸 수 있는 에이전트를 확인하고 기본 플랫폼을 골라요. [에이전트 연결 안내](https://www.ohabout.com/ko/docs/agents)
 
 ## 빠르게 시작하기
 
