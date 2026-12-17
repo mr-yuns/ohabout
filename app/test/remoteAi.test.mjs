@@ -272,7 +272,7 @@ test('승인: 기한이 없어 폰 공개 모양에 남은 시간(expiresAt·wai
 
 test('승인: 계획은 승인 뒤 방식, 되묻는 선택지는 물어본 칸의 글자만, 입력 폼·너무 긴 내용은 Mac 에서만', async () => {
   const plan = { id: 1, roomId: 5, kind: 'plan', tool: 'ExitPlanMode', detail: '계획', planChoices: [['plan-default', '매번 묻기', ''], ['plan-acceptEdits', '수정은 자동', '']] };
-  const choice = { id: 2, roomId: 5, choice: true, questions: [{ id: 'q1', header: 'DB', question: '어느 DB?', multi: false, options: [{ label: 'Postgres', description: '' }] }] };
+  const choice = { id: 2, roomId: 12, ai: 'claude', choice: true, questions: [{ id: 'q1', header: 'DB', question: '어느 DB?', multi: false, options: [{ label: 'Postgres', description: '' }] }] };
   const form = { id: 3, roomId: 5, form: true, tool: 'MCP', fields: [] };
   const long = { ...BASH, id: 4, detail: 'x'.repeat(100001) };
   const t = setup({ approvals: [plan, choice, form, long] });
@@ -1300,4 +1300,14 @@ test('작업 공간 모델(ws.options): 폰 작업 공간 칩 시트가 Mac 작�
   assert.deepEqual(t.calls.filter((c) => c[0] === 'wsOptions'), [['wsOptions', 3, 'claude', null], ['wsOptions', 3, 'codex', { model: 'gpt-5', effort: 'low' }]]);
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /wsOptions: \(roomId, rawAi, patch\) => \{ needUser\(\); const ai = optionAi\(rawAi\); return remoteScopeOptions\(ai, \{ roomId: roomNo\(roomId\) \}, patch\); \}/, 'Mac 작업 공간 칩과 같은 칸');
+});
+
+test('revoked follow-up consent blocks answers but still allows skipping the question', async () => {
+  const choice = { id: 77, roomId: 12, ai: 'claude', choice: true, questions: [{ id: 'q' }] };
+  const { r, deps, calls } = setup({ approvals: [choice] });
+  deps.aiConsents = async () => ({ grants: [] });
+  const reply = { id: choice.id, answer: { q: 'private answer' }, consentProvider: 'claude' };
+  await assert.rejects(r.run('approval.respond', reply, PHONE), { code: 'consent_required' });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await r.run('approval.respond', { id: choice.id, answer: {} }, PHONE), { answered: true });
 });

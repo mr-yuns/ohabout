@@ -693,12 +693,16 @@ export class RemoteAi {
 
   async run(op, a, from) {
     const preflight = op === 'consent.preflight';
-    const scope = remoteAiScope(preflight ? a.op : op, a);
+    // Bind a follow-up to the pending question, never to a scope supplied by the phone.
+    const pending = op === 'approval.respond' && a.answer && typeof a.answer === 'object' && Object.keys(a.answer).length
+      ? this.deps.approvalItem(a.id) : null;
+    const choice = pending?.choice ? pending : null;
+    const scope = choice ? (typeof choice.roomId === 'string' ? 'private' : 'workspace') : remoteAiScope(preflight ? a.op : op, a);
     if (!scope) {
       if (preflight) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
       return this.#execute(op, a, from);
     }
-    const target = scope === 'ask' ? null : scope === 'private' ? soloKeyArg(a.key) : roomArg(a.roomId);
+    const target = scope === 'ask' ? null : scope === 'private' ? soloKeyArg(choice ? choice.roomId : a.key) : roomArg(choice ? choice.roomId : a.roomId);
     const required = () => refuse('consent_required', t('mobile.aiConsent.required'));
     const changed = () => refuse('consent_changed', t('mobile.aiConsent.changed'));
     const { userId, publicKey } = this.meFn() || {};
@@ -717,7 +721,8 @@ export class RemoteAi {
       if (typeof provider !== 'string' || !isChatPlatform(provider)) throw required();
       return { provider };
     }
-    const provider = a.consentProvider;
+    const provider = choice ? choice.ai : a.consentProvider;
+    if (choice && a.consentProvider !== undefined && a.consentProvider !== provider) throw changed();
     if (typeof provider !== 'string' || !isChatPlatform(provider)) throw required();
     const roomId = scope === 'workspace' ? target : null;
     const hasImage = !!a.image;
@@ -729,7 +734,7 @@ export class RemoteAi {
       if (!granted(scope, roomId) || (hasImage && !granted('images', null))) throw required();
     };
     await verify();
-    if (await lookup() !== provider) throw changed();
+    if (await lookup() !== provider || (choice && this.deps.approvalItem(a.id) !== choice)) throw changed();
     return withRemoteConsent({ provider, roomId: scope === 'rewrite' ? target : roomId, verify }, () => this.#execute(op, a, from));
   }
 

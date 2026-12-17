@@ -66,10 +66,10 @@ test('AI sharing scope, exceptions and revocation are public in both languages',
   const en = await (await fetch(base + '/privacy')).text();
   assert.match(ko, /앞으로 참여할 채널/);
   assert.match(ko, /다이렉트 메시지와 다른 사람이 내 글/);
-  assert.match(ko, /설정 › 에이전트 전송 동의/);
+  assert.match(ko, /iPhone에서 설정 › 에이전트 › 에이전트 전송 동의/);
   assert.match(en, /current and future channels/);
   assert.match(en, /Direct messages and permission/);
-  assert.match(en, /Settings › AI sharing permissions/);
+  assert.match(en, /Settings › Agents › AI sharing permissions on Mac and iPhone/);
 });
 
 test('public notices distinguish APNs metadata, login history, game state and mobile feedback', async (t) => {
@@ -82,4 +82,12 @@ test('public notices distinguish APNs metadata, login history, game state and mo
   for (const value of ['APNs', 'sender name', 'notification session', 'prepares the preview on your device', 'IP address', '90-day period', 'game state', 'iOS version']) {
     assert.ok(en.includes(value), value);
   }
+});
+
+test('iPhone support shows how to reach account deletion from the profile card', async (t) => {
+  const base = await web(t, { accountDeletionEnabled: true, supportEmail: 'help@example.com' });
+  const ko = await (await fetch(base + '/ko/support')).text();
+  const en = await (await fetch(base + '/support')).text();
+  assert.match(ko, /설정 상단의 프로필 카드를 누른 뒤 계정 삭제/);
+  assert.match(en, /profile card at the top of Settings, then tap Delete account/);
 });

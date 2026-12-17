@@ -161,7 +161,7 @@ export class RemoteAi extends Emitter {
     };
     this.approvals = {
       list: () => this.request('approval.list').then((v) => v.items),
-      respond: (id, answer, expectedMacSid) => this.request('approval.respond', { id, answer }, expectedMacSid),
+      respond: (id, answer, expectedMacSid, item) => this.request('approval.respond', { id, answer, item }, expectedMacSid),
       on: (ev, fn) => this.on(ev === 'closed' ? 'approval_closed' : 'approval', ev === 'closed' ? fn : (data) => fn(data.approval)),
     };
   }
@@ -265,6 +265,21 @@ export class RemoteAi extends Emitter {
   // 받는 기기를 비워 보낸 요청만 이렇게 해요. 이미 기기 번호를 실어 보낸 요청이 거절되면(서버가 다른 Mac 으로 돌렸을 수 있음) 다시 묶지 않고 오류로 알려요.
   // 동시에 여러 요청이 거절돼도 'info' 는 Mac 마다 한 번만 묻고(learning), 그 사이 기기 번호를 알게 됐으면 묻지 않고 바로 다시 보내요.
   #send(mac, op, args) {
+    if (op === 'approval.respond') {
+      const { id, answer, item } = args;
+      args = { id, answer };
+      // A follow-up can include arbitrary text. Check the displayed task without sending the answer.
+      if (mac && answer && typeof answer === 'object' && Object.keys(answer).length) {
+        const target = item?.scope;
+        const solo = target?.kind === 'solo';
+        if (!item?.ai || !(solo ? target.key : target?.kind === 'room' && target.roomId)) {
+          return Promise.reject(err('consent_required', tNow('mobile.aiConsent.required')));
+        }
+        return this.#authorize(mac, solo ? 'solo.send' : 'room.ask',
+          { ...(solo ? { key: target.key } : { roomId: target.roomId }), expectedProvider: item.ai },
+          solo ? 'private' : 'workspace', args);
+      }
+    }
     const scope = remoteAiScope(op, args);
     if (mac && scope) return this.#authorize(mac, op, { ...args }, scope);
     const unbound = !!mac && !this.deviceOf.get(mac.sid);
@@ -278,7 +293,7 @@ export class RemoteAi extends Emitter {
     });
   }
 
-  async #authorize(mac, op, args, scope) {
+  async #authorize(mac, op, args, scope, reply) {
     const required = () => err('consent_required', tNow('mobile.aiConsent.required'));
     const account = this.meFn();
     const generation = this.macGen;
@@ -309,6 +324,7 @@ export class RemoteAi extends Emitter {
       if (await this.authorizeAi({ provider, scope: kind, roomId }) !== true) throw required();
       check();
     }
+    if (reply) return this.#sendOnce(mac, 'approval.respond', { ...reply, consentProvider: provider });
     return this.#sendOnce(mac, op, { ...args, consentProvider: provider });
   }
 

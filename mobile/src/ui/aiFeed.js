@@ -294,7 +294,7 @@ export class ApprovalQueue extends Store {
     this.mine.add(a.id);
     let accepted = true;
     try {
-      await this.remote.approvals.respond(a.id, answer, sid);
+      await this.remote.approvals.respond(a.id, answer, sid, a);
     } catch (e) {
       if (generation !== this.macGeneration) return false;
       if (e?.code !== 'answered') { this.mine.delete(a.id); throw e; }
