@@ -100,7 +100,7 @@ test('폰도 그대로 가져다 씀: 브라우저·Electron 전용 API 에 기�
   assert.match(src, /^import \{ useLayoutEffect, useRef, useState \} from 'react';$/m);
 });
 
-test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄이기에서 스피너만 돎, 두 앱이 불러옴', () => {
+test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄이기에서 스피너는 멈춘 점 셋, 두 앱이 불러옴', () => {
   const css = read('../src/loading.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]), ['spin', 'load-bar', 'sk-sheen', 'ai-shimmer']);
   assert.match(css, /animation: spin \.8s steps\(48\) infinite;/); // 초당 60번만 바뀌게(120Hz 화면에서 창 전체 다시 내보내기를 반으로)
@@ -114,13 +114,22 @@ test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄�
   assert.doesNotMatch(css, /--line-soft/);
   assert.match(css, /--sk-glow: color-mix\(in srgb, var\(--chip\), #fff 85%\);/);
   assert.match(css, /:root\[data-theme="dark"\] \.sk \{ --sk-glow: color-mix\(in srgb, var\(--chip\), #fff 14%\); \}/);
-  // 움직임 줄이기: 두 방식 모두에서 스피너는 계속 돌고(전역 멈춤 규칙보다 우선), 나머지는 멈춤
+  // 움직임 줄이기: 두 방식 모두에서 모두 멈춤
   // 2026-11 Mac 작업(M-7·M-9·M-10)으로 아이콘·단추를 돌리던 옛 .spin 을 없애, 막아 두던 :where(:not(button, svg))를 지웠어요.
   assert.doesNotMatch(css, /:where\(:not\(button, svg\)\)/);
   assert.match(css, /\n\.spin \{\n  --spin-s: 16px;/);
   const media = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.match(media, /\.spin \{ animation-duration: \.8s !important; animation-iteration-count: infinite !important; \}/);
-  assert.match(media, /html\[data-reduced-motion\] \.spin \{ animation-duration: \.8s !important;/);
+  // 2026-12-17 소유자 결정: 움직임 줄이기에서는 스피너도 멈추고, 같은 자리에 멈춘 점 셋(…)을 그려 '일하는 중'은 읽히게 해요.
+  assert.match(media, /\n  \.spin \{ animation: none !important; \}/);
+  assert.match(media, /html\[data-reduced-motion\] \.spin \{ animation: none !important; \}/);
+  for (const sel of [/\n {2}\.spin:not\(\.icon-spin\) \{/, /html\[data-reduced-motion\] \.spin:not\(\.icon-spin\) \{/]) {
+    const at = media.search(sel);
+    assert.ok(at > 0, sel);
+    const rule = media.slice(at, media.indexOf('}', at + 5));
+    assert.match(rule, /border: 0;/, '도는 호(테두리) 대신');
+    assert.match(rule, /radial-gradient\(circle closest-side, currentColor [^)]*\) 0 50% \/ 33\.334% 100% repeat-x;/, '같은 칸에 점 셋, 글자색');
+  }
+  assert.doesNotMatch(media, /animation-iteration-count: infinite/);
   for (const sel of ['\\.sk::after', '\\.load-bar::after', '\\.ai-shimmer']) { // 뼈대 빛 띠는 ::after(transform) 라 거기서 멈춰요
     assert.match(media, new RegExp(`\\n  ${sel} \\{ animation: none;`), `@media ${sel}`);
     assert.match(media, new RegExp(`:where\\(html\\[data-reduced-motion\\]\\) ${sel} \\{ animation: none;`), `폰 ${sel}`);

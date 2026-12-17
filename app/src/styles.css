@@ -143,7 +143,7 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
 .icon-btn:disabled { opacity: .45; cursor: not-allowed; } /* 아이콘 단추도 눌러도 동작하지 않으면 흐리게(글 단추와 같음) */
 /* 처리 중(ui.jsx 의 IconButton·BusyButton, lib/busy.js): 아이콘 자리에 앱의 하나뿐인 스피너(loading.css 의 .spin)가 돌아요.
    글 단추는 앞 아이콘을 숨기고 그 자리에 .spin.sm, 아이콘 단추는 아이콘 대신 .spin.md. 색은 단추 글자색을 따라요.
-   움직임 줄이기에서도 스피너는 돌고(loading.css), 단추만 조금 흐려져요. */
+   움직임 줄이기에서는 스피너가 멈춘 점 셋이 되고(loading.css), 단추만 조금 흐려져요. */
 .icon-btn.busy, .btn.busy, .link-btn.busy { cursor: progress; }
 .btn.busy > svg, .link-btn.busy > svg { display: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -1362,7 +1362,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .toast-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 
-/* 움직임 줄이기: 모든 움직임을 멈추되 스피너(.spin)는 계속 돌아요('일하는 중'이라는 정보라서요, loading.css). */
+/* 움직임 줄이기: 모든 움직임을 멈춰요. 스피너(.spin)는 loading.css 가 멈춘 점 셋으로 바꿔요(여기서 빼 둠). */
 @media (prefers-reduced-motion: reduce) {
   *:not(.spin), *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
