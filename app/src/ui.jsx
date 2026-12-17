@@ -852,12 +852,13 @@ export function useBusyClick(busy, onClick) {
 // ref 는 React 19 에서 보통 속성으로 넘어와 rest 와 함께 단추에 붙습니다(메뉴의 기준 단추로 쓸 때: <IconButton ref={plus}>).
 // spinIcon: 처리 중에 원 스피너 대신 아이콘(children) 자체를 돌려요(새로고침 단추 전용, loading.css .icon-spin)
 // memo(lib/sameProps.js): 부모가 다시 그려도 이름·아이콘 모양·처리 함수(정체)가 같으면 다시 그리지 않아요.
-export const IconButton = memo(function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel, onClick, className = '', spinIcon = false, ...rest }) {
+// tipClass: 말풍선 감싸개(.tip-wrap)에 붙일 class. CSS 가 감싸개를 고를 때 '.tip-wrap:has(> 단추)' 대신 써요(:has 뒤의 .tip-wrap 은 글 목록이 바뀔 때마다 모든 말풍선 감싸개를 다시 계산시킴, shell.css 옆 칸 닫기).
+export const IconButton = memo(function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel, onClick, className = '', tipClass = '', spinIcon = false, ...rest }) {
   const { t } = useT();
   const [shown, click] = useBusyClick(busy, onClick);
   const tip = shown ? busyLabel ?? t('ui.busy') : title || label;
   return (
-    <Tip text={tip} kbd={shown ? '' : shortcut} className="icon-tip">
+    <Tip text={tip} kbd={shown ? '' : shortcut} className={`icon-tip${tipClass ? ` ${tipClass}` : ''}`}>
       {(id) => (
         <button type="button" className={`icon-btn${className ? ` ${className}` : ''}${active ? ' on' : ''}${shown ? ' busy' : ''}`} aria-label={label} aria-describedby={tip !== label ? id : undefined}
           {...rest} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={onClick ? click : undefined}>

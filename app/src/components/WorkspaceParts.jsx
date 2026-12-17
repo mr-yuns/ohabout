@@ -57,7 +57,7 @@ export function WorkspaceHead({ ws, dm = null, onFolder = null, folderBusy = fal
             <button type="button" className="ws-chip ws-chip-folder" aria-label={`${c.label} ${c.text}`} aria-describedby={id} disabled={folderBusy} onClick={onFolder}>{c.icon}<span className="ws-chip-text">{c.text}</span></button>
           )}</Tip>
         ) : (
-          <Tip key={c.key} text={c.full}>{(id) => (
+          <Tip key={c.key} text={c.full} className={`ws-chip-tip-${c.key}`}>{(id) => (
             <span className={`ws-chip ws-chip-${c.key}`} tabIndex={0} aria-label={`${c.label} ${c.text}`} aria-describedby={id}>{c.icon}<span className="ws-chip-text">{c.text}</span></span>
           )}</Tip>
         )))}

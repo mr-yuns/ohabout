@@ -82,8 +82,8 @@ test('같은 이름 단추: 대화 메뉴·폴더 정리·칸 닫기에 대상�
   assert.match(home, /const tidy = f\.path \? '‘\{name\}’ 폴더의 작업 정리' : '‘\{name\}’ 묶음의 작업 정리';/);
   assert.ok(!/이 폴더의 작업 정리/.test(home));
   // 2026-11: 내 AI·대화 정보가 한 칸의 두 탭이 되어 × 는 칸 전체를 닫아요(머리 줄의 합친 단추 이름 '내 AI·대화 정보'와 같은 말)
-  assert.match(src('src/components/WorkspacePanel.jsx'), /<IconButton className="pane-head-close" label="옆 칸 닫기" shortcut="⌘J" onClick=\{onClose\}>/);
-  assert.match(src('src/components/InfoPanel.jsx'), /<IconButton className="pane-head-close" label="옆 칸 닫기" shortcut="⌘J" onClick=\{onClose\}>/);
+  assert.match(src('src/components/WorkspacePanel.jsx'), /<IconButton className="pane-head-close" tipClass="pane-head-close-tip" label="옆 칸 닫기" shortcut="⌘J" onClick=\{onClose\}>/);
+  assert.match(src('src/components/InfoPanel.jsx'), /<IconButton className="pane-head-close" tipClass="pane-head-close-tip" label="옆 칸 닫기" shortcut="⌘J" onClick=\{onClose\}>/);
   assert.match(src('src/components/ThreadPanel.jsx'), /<IconButton label="스레드 닫기" onClick=\{onClose\}>/);
   for (const f of ['WorkspacePanel', 'InfoPanel', 'ThreadPanel']) assert.ok(!/label="닫기"/.test(src(`src/components/${f}.jsx`)), f);
 });
