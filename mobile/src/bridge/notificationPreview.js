@@ -4,13 +4,9 @@ import { validNotificationSession } from './push.js';
 
 // 알림 확장에 개인·서명 열쇠는 건네지 않습니다. 현재 로그인과 참여 중인 방의 열쇠만
 // OS 보호 저장소에 복사합니다. 순서를 직렬화해 로그아웃 뒤 늦은 쓰기가 남지 않게 합니다.
-// 이 설치에서 보호 저장소에 써 본 적이 있는지 STORED_KEY 로 남겨요(쓰기 전에 적고, 지우기에 성공하면 뺌).
-// 지울 것이 없는데(처음 설치) 지우기가 실패한 것은 알리지 않아요: 정리할 정보가 없어서 사람이 할 일도 없어요(점검 S7).
-export const STORED_KEY = 'ohabout.preview.stored';
 export class NativeNotificationPreview {
-  constructor(plugin = null, storage = globalThis.localStorage) {
+  constructor(plugin = null) {
     this.plugin = plugin;
-    this.storage = storage;
     this.pending = Promise.resolve();
     this.version = 0;
     this.generation = 0;
@@ -32,7 +28,6 @@ export class NativeNotificationPreview {
     const session = { serverUrl, token, userId, notificationSession, keys, locale: getLocale() };
     return this.pending = this.pending.catch(() => {}).then(async () => {
       if (generation !== this.generation) return false;
-      this.#mark(true); // 쓰다 실패해도 일부가 남았을 수 있어 쓰기 전에 적어요
       try {
         const result = await this.plugin.setSession({ session });
         if (generation !== this.generation) return false;
@@ -46,28 +41,11 @@ export class NativeNotificationPreview {
     });
   }
 
-  /** 이 설치에서 보호 저장소에 미리보기 정보를 쓴 적이 있는지(지우기에 성공하면 false) */
-  get stored() {
-    if (!this.storage) return true; // 모르면 남아 있다고 봐요(실패를 숨기지 않게)
-    try { return this.storage.getItem(STORED_KEY) === '1'; } catch { return true; }
-  }
-
-  #mark(on) {
-    try { if (on) this.storage?.setItem(STORED_KEY, '1'); else this.storage?.removeItem(STORED_KEY); } catch { /* 남기지 못해도 지우기는 그대로 */ }
-  }
-
-  // 지우다 실패하면 던져요. 다만 이 설치에서 쓴 적이 없으면(처음 설치) 지울 것이 없으니 실패로 보지 않아요.
   clear() {
     this.last = null;
     this.generation++;
     this.version = 0;
     if (!this.plugin) return Promise.resolve();
-    return this.pending = this.pending.catch(() => {}).then(async () => {
-      try { await this.plugin.clearSession(); } catch (error) {
-        if (this.stored) throw error;
-        return;
-      }
-      this.#mark(false);
-    });
+    return this.pending = this.pending.catch(() => {}).then(() => this.plugin.clearSession());
   }
 }
