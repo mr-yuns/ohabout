@@ -119,7 +119,7 @@ test('같은 화면 요소를 그대로 두고 제공자 언어만 바꾸면 새
     assert.match(src, /const \[locale, setLocale\] = useState\(\(\) => lastLocale\(deviceLocale\)\)/);
     // 새 언어 사전을 받은 뒤에 바꿔요(받는 동안은 지금 언어 그대로, 마지막 요청만)
     assert.match(src, /const next = resolvePhoneLocale\(setting, deviceLocale\), mine = \+\+langSeq\.current;/);
-    assert.match(src, /loadLocale\(next\)\.then\(\(\) => \{ if \(mine === langSeq\.current\) setLocale\(applyLocale\(next\)\); \}, \(\) => \{\}\)/);
+    assert.match(src, /loadLocale\(next\)\.then\(\(\) => \{ if \(mine === langSeq\.current\) setLocale\(applyLocale\(next\)\); \}, \(err\) => \{ if \(mine === langSeq\.current\) localeLoadFailed\(next, err\); \}\);/); // 받기 실패: 지금 언어로 두고 알림(i18nLazy.test)
     assert.match(src, /<I18nProvider locale=\{locale\}>/);
   });
 });
