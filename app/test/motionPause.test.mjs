@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { collectTargets, installMotionPause, MOTION_SELECTOR } from '../src/lib/motionPause.js';
+import { diffTargets, installMotionPause, MOTION_SELECTOR, SCAN_MS } from '../src/lib/motionPause.js';
 
 // 아주 작은 가짜 요소: matches 는 class 이름 하나로만 봐요.
 function el(cls, kids = []) {
@@ -18,26 +18,28 @@ function el(cls, kids = []) {
   return node;
 }
 
-test('collectTargets: 노드 자신과 안쪽의 도는 표시만 모아요(글자 노드는 건너뜀)', () => {
-  const spin = el('spin'), sk = el('sk'), plain = el('row', [spin, el('x', [sk])]);
-  assert.deepEqual(collectTargets([plain, { nodeType: 3 }, null]), [spin, sk]);
-  assert.deepEqual(collectTargets([spin]), [spin]);
+test('diffTargets: 새로 지켜볼 것과 놓을 것을 골라요', () => {
+  const a = {}, b = {}, c = {};
+  assert.deepEqual(diffTargets(new Set([a, b]), new Set([b, c])), { add: [c], drop: [a] });
+  assert.deepEqual(diffTargets(new Set(), new Set()), { add: [], drop: [] });
   assert.match(MOTION_SELECTOR, /\.spin/);
   assert.match(MOTION_SELECTOR, /\.ai-shimmer/);
 });
 
-test('installMotionPause: 숨음은 html 표시, 화면 밖은 요소 표시, 새로 붙은 표시도 지켜보고 떨어진 것은 놓아요', () => {
+test('installMotionPause: 숨음은 html 표시, 화면 밖은 요소 표시, DOM 이 바뀌면 모아서 한 번 훑어요', () => {
   const spin = el('spin'), later = el('sk');
   const body = el('body', [el('row', [spin])]);
   const root = el('html');
   const listeners = {};
   const doc = { documentElement: root, body, hidden: false, addEventListener: (n, f) => { listeners[n] = f; }, removeEventListener: (n) => { delete listeners[n]; } };
   const observed = new Set();
-  let ioCb, moCb;
+  let ioCb, moCb, moOpts;
+  const timers = [];
   class IO { constructor(cb) { ioCb = cb; } observe(x) { observed.add(x); } unobserve(x) { observed.delete(x); } disconnect() { observed.clear(); } }
-  class MO { constructor(cb) { moCb = cb; } observe() {} disconnect() {} }
-  const stop = installMotionPause({ doc, IO, MO });
+  class MO { constructor(cb) { moCb = cb; } observe(_t, o) { moOpts = o; } disconnect() {} }
+  const stop = installMotionPause({ doc, IO, MO, later: (f, ms) => { timers.push({ f, ms }); return timers.length; }, cancel: () => {} });
   assert.ok(observed.has(spin), '처음 있던 스피너를 지켜봐요');
+  assert.deepEqual(moOpts, { childList: true, subtree: true }, 'class 바뀜은 지켜보지 않아요(바뀔 때마다 부르면 비쌈)');
   assert.equal(root.hasAttribute('data-page-hidden'), false);
   doc.hidden = true; listeners.visibilitychange();
   assert.equal(root.hasAttribute('data-page-hidden'), true, '창이 숨으면 html 에 표시');
@@ -47,16 +49,17 @@ test('installMotionPause: 숨음은 html 표시, 화면 밖은 요소 표시, �
   assert.equal(spin.hasAttribute('data-offscreen'), true, '화면 밖이면 멈춤 표시');
   ioCb([{ target: spin, isIntersecting: true }]);
   assert.equal(spin.hasAttribute('data-offscreen'), false, '다시 보이면 표시를 뗌');
-  moCb([{ type: 'childList', addedNodes: [el('wrap', [later])], removedNodes: [] }]);
+  // 새 뼈대가 붙고 스피너가 떨어짐: 바뀔 때마다가 아니라 한 번만 훑기를 예약해요.
+  body.kids.splice(0, 1, el('wrap', [later]));
+  moCb([]); moCb([]); moCb([]);
+  assert.equal(timers.length, 1, '여러 번 바뀌어도 훑기는 한 번');
+  assert.equal(timers[0].ms, SCAN_MS);
+  assert.ok(observed.has(spin) && !observed.has(later), '훑기 전에는 그대로');
+  timers[0].f();
   assert.ok(observed.has(later), '새로 붙은 뼈대도 지켜봐요');
-  moCb([{ type: 'childList', addedNodes: [], removedNodes: [body.kids[0]] }]);
   assert.equal(observed.has(spin), false, '떨어진 요소는 놓아요');
-  const label = el('part-label');
-  moCb([{ type: 'attributes', target: label }]);
-  assert.equal(observed.has(label), false, '표시가 아닌 class 바뀜은 무시');
-  label.cls = 'ai-shimmer';
-  moCb([{ type: 'attributes', target: label }]);
-  assert.ok(observed.has(label), 'class 가 바뀌어 반짝 글씨가 되면 지켜봐요');
+  moCb([]);
+  assert.equal(timers.length, 2, '훑은 뒤에 또 바뀌면 다시 예약');
   stop();
   assert.equal(listeners.visibilitychange, undefined);
 });

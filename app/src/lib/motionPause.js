@@ -7,47 +7,45 @@
 
 export const MOTION_SELECTOR = '.spin, .sk, .load-bar, .ai-shimmer';
 
-// 추가·삭제된 노드 목록에서 지켜볼 표시만 골라요(노드 자신 + 안쪽). 순수 함수라 시험에서 바로 써요.
-export function collectTargets(nodes, selector = MOTION_SELECTOR) {
-  const out = [];
-  for (const n of nodes || []) {
-    if (!n || n.nodeType !== 1) continue;
-    if (n.matches?.(selector)) out.push(n);
-    const inner = n.querySelectorAll?.(selector);
-    if (inner) for (const el of inner) out.push(el);
-  }
-  return out;
+// 몇 ms 뒤에 한 번 훑을지: DOM 이 바뀔 때마다 바로 훑지 않고 모아서 한 번에(긴 방 하나 열 때 노드 수천 개가 붙어요).
+export const SCAN_MS = 300;
+
+// 지켜보던 것(watched)과 지금 있는 것(now)의 차이: 새로 지켜볼 것·놓을 것. 순수 함수라 시험에서 바로 써요.
+export function diffTargets(watched, now) {
+  const add = [], drop = [];
+  for (const el of now) if (!watched.has(el)) add.push(el);
+  for (const el of watched) if (!now.has(el)) drop.push(el);
+  return { add, drop };
 }
 
-export function installMotionPause({ doc = globalThis.document, IO = globalThis.IntersectionObserver, MO = globalThis.MutationObserver } = {}) {
+export function installMotionPause({ doc = globalThis.document, IO = globalThis.IntersectionObserver, MO = globalThis.MutationObserver, later = (f, ms) => setTimeout(f, ms), cancel = (t) => clearTimeout(t) } = {}) {
   if (!doc?.documentElement) return () => {};
   const root = doc.documentElement;
   const syncHidden = () => root.toggleAttribute('data-page-hidden', !!doc.hidden);
   syncHidden();
   doc.addEventListener('visibilitychange', syncHidden);
-  let io = null, mo = null;
+  let io = null, mo = null, timer = null;
+  const watched = new Set();
+  // 2026-12-17 2차 측정: 예전에는 문서 전체의 모든 추가 노드·class 바뀜마다 바로 querySelectorAll 을 돌리고 class 도 지켜봐서
+  // 폰에서 긴 방 열기 스크립트가 54 → 111 ms 로 늘었어요. 이제 바뀜이 있으면 표시만 해 두고 SCAN_MS 뒤 한 번 문서를 훑어요.
+  // class 만 바뀌어 표시가 된 요소(예: 반짝 글씨)는 다음 훑기 때 잡혀요(그 사이에는 그냥 돌아요, 모양은 같음).
+  const scan = () => {
+    timer = null;
+    const { add, drop } = diffTargets(watched, new Set(doc.body.querySelectorAll(MOTION_SELECTOR)));
+    for (const el of drop) { io.unobserve(el); watched.delete(el); el.removeAttribute?.('data-offscreen'); }
+    for (const el of add) { io.observe(el); watched.add(el); }
+  };
   if (IO && MO && doc.body) {
     io = new IO((entries) => {
-      for (const e of entries) e.target.toggleAttribute('data-offscreen', !e.isIntersecting);
+      for (const e of entries) if (watched.has(e.target)) e.target.toggleAttribute('data-offscreen', !e.isIntersecting);
     });
-    for (const el of collectTargets([doc.body])) io.observe(el);
-    mo = new MO((records) => {
-      for (const r of records) {
-        if (r.type === 'attributes') {
-          // className 이 바뀌어 표시가 되거나(예: 'part-label' → 'part-label ai-shimmer') 표시가 아니게 된 요소
-          const el = r.target;
-          if (el.matches?.(MOTION_SELECTOR)) io.observe(el);
-          else if (el.hasAttribute?.('data-offscreen')) { io.unobserve(el); el.removeAttribute('data-offscreen'); }
-          continue;
-        }
-        for (const el of collectTargets(r.removedNodes)) io.unobserve(el);
-        for (const el of collectTargets(r.addedNodes)) io.observe(el);
-      }
-    });
-    mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    scan();
+    mo = new MO(() => { if (timer === null) timer = later(scan, SCAN_MS); });
+    mo.observe(doc.body, { childList: true, subtree: true });
   }
   return () => {
     doc.removeEventListener('visibilitychange', syncHidden);
+    if (timer !== null) cancel(timer);
     mo?.disconnect(); io?.disconnect();
     root.removeAttribute('data-page-hidden');
   };
