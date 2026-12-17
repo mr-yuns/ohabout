@@ -108,6 +108,39 @@ test('언어 바꾸기: 받지 않은 팩이면 받은 뒤에 바꾸고 알려�
   assert.deepEqual(heard, ['en', 'ko']);
 });
 
+test('언어 바꾸기: 팩을 받지 못하면 지금 언어로 남고 화면에 알려요(onLocaleLoadError)', async () => {
+  const { i18n } = await fresh({ drop: ['en'] });
+  await i18n.loadLocale('ko');
+  i18n.setLocale('ko');
+  const failed = [];
+  const off = i18n.onLocaleLoadError((l) => failed.push(l));
+  const changed = [];
+  i18n.onLocaleChange((l) => changed.push(l));
+  i18n.setLocale('en');
+  await i18n.loadLocale('en').catch(() => {});
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(i18n.getLocale(), 'ko', '지금 언어 그대로');
+  assert.deepEqual(failed, ['en']);
+  assert.deepEqual(changed, []);
+  // 화면이 먼저 받는 길(boot.jsx·MobileApp.jsx)도 같은 알림을 씀
+  i18n.localeLoadFailed('en');
+  assert.deepEqual(failed, ['en', 'en']);
+  off();
+  i18n.localeLoadFailed('en');
+  assert.equal(failed.length, 2, '해제하면 더 듣지 않음');
+  // 알림 문구는 ko·en 사전에 모두 있음
+  assert.ok(ko.settings.language.loadFailed && en.settings.language.loadFailed);
+});
+
+test('Mac·폰 언어 바꾸기가 받지 못한 팩을 알림 줄로 알림', () => {
+  const read = (p) => fs.readFileSync(path.join(APP, p), 'utf8');
+  assert.match(read('src/boot.jsx'), /\(err\) => \{ if \(mine === seq\) localeLoadFailed\(l, err\); \}/);
+  assert.match(read('src/App.jsx'), /onLocaleLoadError\(\(\) => notify\(tNow\('settings\.language\.loadFailed'\), null, 'error'\)\)/);
+  const phone = read('../mobile/src/ui/MobileApp.jsx');
+  assert.match(phone, /localeLoadFailed\(next, err\)/);
+  assert.match(phone, /onLocaleLoadError\(\(\) => toast\(tNow\('settings\.language\.loadFailed'\), 'bad'\)\)/);
+});
+
 test('덜 번역된 팩: 빠진 키는 영어로(그 팩과 en 을 함께 받음)', async () => {
   const { i18n } = await fresh();
   await i18n.loadLocale('pt');

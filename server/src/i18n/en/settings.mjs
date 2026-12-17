@@ -4,6 +4,7 @@ export default {
     title: 'Language',
     hint: "Match system uses your Mac's language and region.",
     hintPhone: "Match system uses this device's language and region.",
+    loadFailed: "Couldn't switch the language, so it stays as it is. Try picking it again in a moment.",
   },
   nav: {
     connNeeds: '{n} connections to check',

@@ -90,7 +90,7 @@ import { readAllAlerts, readAllNotice } from './lib/readAlerts.js';
 import { alertsCount, kindIndex, mergeGroupRooms, pushRecent, railCounts, readRecent, recentStorageKey, roomKind, writeRecent } from './lib/navLists.js';
 import { waitTip } from './lib/soloList.js';
 import { useT } from './lib/i18n.jsx';
-import { t as tNow } from '../core/i18n/index.mjs';
+import { onLocaleLoadError, t as tNow } from '../core/i18n/index.mjs';
 import { shownRooms } from '../core/displayNames.mjs';
 import InfoPanel from './components/InfoPanel.jsx';
 import { dmShown, withShownDms, leaveDmAsk, roomDraftKeys } from './lib/dmList.js';
@@ -906,6 +906,8 @@ export default function App() {
     if (toastNow.current?.tone === 'error' && t.tone !== 'error') { toastNext.current = t; return; }
     showToast(t);
   }, [showToast]);
+  // 언어 팩을 받지 못해 언어를 바꾸지 못했으면 지금 언어 그대로 알려요(boot.jsx·core setLocale 이 알림).
+  useEffect(() => onLocaleLoadError(() => notify(tNow('settings.language.loadFailed'), null, 'error')), [notify]);
   // 알림 목록과 막대 알림 단추의 수가 함께 쓰는 자료(lib/useAlertSources.js): 로그인한 주 창에서만 받아요(같은 것을 세게).
   const alertsOn = !!user && !config.windowRoomId;
   const alertThreadsLive = useThreads({ active: alertsOn, key: user?.id, canSee: (id) => roomsRef.current.some((r) => r.id === id), onToast: notify });

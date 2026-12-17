@@ -39,7 +39,7 @@ import { alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
 import { useTheme } from './theme.js';
 import { I18nProvider, useT } from '@app/lib/i18n.jsx';
-import { loadLocale, t as tNow } from '@core/i18n/index.mjs';
+import { loadLocale, localeLoadFailed, onLocaleLoadError, t as tNow } from '@core/i18n/index.mjs';
 import { shownRooms } from '@core/displayNames.mjs';
 import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
@@ -103,6 +103,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const connNote = useConnNotice(conn.status, awake);
   const refreshFail = useFailNotice(); // 앱 맨 위 안내 띠에 오른 새로고침 실패(@app/lib/appNotice.js)
   const [toastNode, toast] = useToast();
+  // 언어 팩을 받지 못해 언어를 바꾸지 못했으면 지금 언어 그대로 알려요(Mac 과 같은 문구)
+  useEffect(() => onLocaleLoadError(() => toast(tNow('settings.language.loadFailed'), 'bad')), [toast]);
   const stackRef = useRef(stack);
   stackRef.current = stack;
   // 내 Mac의 AI가 보낸 승인 요청: 앱 어디서든 아래 시트로 보이고, 닫아 두면 위쪽 알림 줄과 활동 탭 숫자로 남습니다.
@@ -528,9 +530,9 @@ export default function MobileApp(props) {
   const langSeq = useRef(0);
   const onLanguage = useCallback((setting) => {
     if (setting == null) return; // 계정 설정을 받기 전
-    // 새 언어 사전을 받은 뒤에 바꿔요(받는 동안은 지금 언어 그대로, 못 받으면 지금 언어로 남음, 빨리 두 번 바뀌면 마지막 것만).
+    // 새 언어 사전을 받은 뒤에 바꿔요(받는 동안은 지금 언어 그대로, 못 받으면 지금 언어로 남고 알림 줄로 알림, 빨리 두 번 바뀌면 마지막 것만).
     const next = resolvePhoneLocale(setting, deviceLocale), mine = ++langSeq.current;
-    loadLocale(next).then(() => { if (mine === langSeq.current) setLocale(applyLocale(next)); }, () => {});
+    loadLocale(next).then(() => { if (mine === langSeq.current) setLocale(applyLocale(next)); }, (err) => { if (mine === langSeq.current) localeLoadFailed(next, err); });
   }, [deviceLocale]);
   return <I18nProvider locale={locale}><MobileAppBody {...props} onLanguage={onLanguage} /></I18nProvider>;
 }

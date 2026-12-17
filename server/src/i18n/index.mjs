@@ -172,7 +172,8 @@ export function setLocale(locale) {
   wanted = next;
   if (next === current.locale) return;
   if (!localeReady(next)) {
-    loadLocale(next).then(() => { if (wanted === next) setLocale(next); }, () => {});
+    // 받지 못하면 지금 언어로 남기고 화면에 알려요(onLocaleLoadError).
+    loadLocale(next).then(() => { if (wanted === next) setLocale(next); }, (err) => { if (wanted === next) { wanted = current.locale; localeLoadFailed(next, err); } });
     return;
   }
   current = createI18n(next);
@@ -185,6 +186,19 @@ export const getLocale = () => current.locale;
 export function onLocaleChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+const failListeners = new Set();
+/** 언어 팩을 받지 못해 언어를 바꾸지 못했을 때 부를 함수를 등록해요(화면이 알림 줄로 알림). 돌려주는 함수로 해제합니다. */
+export function onLocaleLoadError(fn) {
+  failListeners.add(fn);
+  return () => failListeners.delete(fn);
+}
+/** 언어 팩을 받지 못했다고 알려요(setLocale 과, 팩을 먼저 받는 화면의 언어 바꾸기가 부름). 지금 언어는 그대로예요. */
+export function localeLoadFailed(locale, err) {
+  for (const fn of [...failListeners]) {
+    try { fn(locale, err); } catch { /* 알리는 쪽의 오류로 다른 쪽이 멈추지 않게 */ }
+  }
 }
 
 export const t = (key, params) => current.t(key, params);
