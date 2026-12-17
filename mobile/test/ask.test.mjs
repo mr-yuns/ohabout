@@ -124,3 +124,14 @@ test('폰 카드: 누를 수 없게 보이고 Mac 에서 물어 달라고 안내
   assert.match(askNoticeText(ON.agent, null), /채널·사람 목록, 내 설정, 서비스 봇 정보도 필요할 때 함께 보내져요/);
   assert.match(src('ui/ask.css'), /\.ak-card\.static/);
 });
+
+test('이어 묻기 입력칸은 방 입력칸과 같은 카드(composer-card): 글 칸 위, 보내기는 아래 줄 오른쪽, 글이 있으면 진한 원', () => {
+  const s = src('ui/Ask.jsx');
+  assert.match(s, /<form className="ak-form" onSubmit=\{submit\}>\s*\{\/\*[^]*?\*\/\}\s*<div className="composer-card">\s*<div className="composer-text">\s*<AutoTextarea className="composer-input" rows=\{1\} max=\{fieldMax\(0\.3, 120\)\}/);
+  assert.match(s, /<div className="composer-tools">\s*<span className="grow" \/>\s*<button type="submit" className=\{`composer-send\$\{value\.trim\(\) \? ' ready' : ''\}`\} aria-label=\{t\('ai\.ask\.send'\)\}><Icon\.Up size=\{17\} sw=\{2\.4\} \/><\/button>/);
+  // Enter 로 보내기·500자·보내는 길(submit)은 그대로
+  assert.match(s, /onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter' && !e\.shiftKey && !e\.nativeEvent\.isComposing\) submit\(e\); \}\}/);
+  assert.match(s, /enterKeyHint="send" maxLength=\{500\}/);
+  assert.match(src('ui/composer.css'), /:is\(\.composer, \.ak-form\) \.composer-card textarea\.composer-input \{/);
+  assert.doesNotMatch(src('ui/ask.css'), /\.ak-form \.(send|input)\b/);
+});

@@ -228,11 +228,18 @@ export default function Ask({ c, question, spaceId, status }) {
       <div className="ak-foot">
         <p className="ak-cap"><Icon.Info size={13} /><span>{t('ai.ask.cap')}</span></p>
         <form className="ak-form" onSubmit={submit}>
-          {/* 긴 질문은 줄이 늘어나요(키보드 위 남는 높이의 30%까지). 줄바꿈 키는 보내기입니다. */}
-          <AutoTextarea className="input" rows={1} max={fieldMax(0.3, 120)} placeholder={t('ai.ask.followUp')} aria-label={t('ai.ask.followUp')} autoComplete="off" enterKeyHint="send" maxLength={500} value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
-          <button type="submit" className="send icon-btn" aria-label={t('ai.ask.send')}><Icon.Up size={15} /></button>
+          {/* 방 입력칸과 같은 카드(ui/composer.css): 위에 글 칸, 아래 줄 오른쪽에 보내기. 긴 질문은 줄이 늘어나요(키보드 위 남는 높이의 30%까지). 줄바꿈 키는 보내기입니다. */}
+          <div className="composer-card">
+            <div className="composer-text">
+              <AutoTextarea className="composer-input" rows={1} max={fieldMax(0.3, 120)} placeholder={t('ai.ask.followUp')} aria-label={t('ai.ask.followUp')} autoComplete="off" enterKeyHint="send" maxLength={500} value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
+            </div>
+            <div className="composer-tools">
+              <span className="grow" />
+              <button type="submit" className={`composer-send${value.trim() ? ' ready' : ''}`} aria-label={t('ai.ask.send')}><Icon.Up size={17} sw={2.4} /></button>
+            </div>
+          </div>
         </form>
       </div>
       <Sheet open={!!tasking} onClose={() => setTasking(null)} title={t('ai.ask.toTask')}>

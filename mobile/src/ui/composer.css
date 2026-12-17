@@ -3,8 +3,8 @@
    폰 값은 두 가지만: 누르는 칸 44(아이콘 단추·보내기), 글자 16(iOS 가 확대하지 않는 크기). 다른 입력칸(에이전트·봇 대화)은 mobile.css 의 한 줄 모양 그대로. */
 .composer-card { position: relative; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); transition: border-color var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
 .composer-card:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-soft); }
-.composer .composer-card textarea.composer-input { display: block; width: 100%; min-height: 40px; max-height: 10rem; padding: 8px 8px 4px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: none; font-size: var(--fs-input); line-height: var(--lh-long); overflow-wrap: anywhere; }
-.composer .composer-card textarea.composer-input:focus { box-shadow: none; }
+:is(.composer, .ak-form) .composer-card textarea.composer-input { resize: none; display: block; width: 100%; min-height: 40px; max-height: 10rem; padding: 8px 8px 4px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: none; font-size: var(--fs-input); line-height: var(--lh-long); overflow-wrap: anywhere; }
+:is(.composer, .ak-form) .composer-card textarea.composer-input:focus { box-shadow: none; } /* 묻기 화면 이어 묻기(ask.css .ak-form)도 같은 카드 */
 /* 아래 줄: 아이콘 단추는 폰 아이콘 단추(44, 둥글기 10). */
 .composer-tools { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--composer-control, 44px); }
 .composer-tools .icon-btn { color: var(--sub); }
