@@ -71,7 +71,13 @@ export class AiLive {
   flushAll() {
     if (this.timer) this.timers.clear(this.timer);
     this.timer = null;
-    for (const roomId of [...this.rooms.keys()]) this.flush(roomId);
+    // 한 방을 보내다 오류가 나도 나머지 방은 이번 차례에 보내요. 묶어 둔 것이 남으면 시계를 다시 걸고, 첫 오류는 그대로 알려요.
+    let error = null;
+    for (const roomId of [...this.rooms.keys()]) {
+      try { this.flush(roomId); } catch (e) { error ??= e; }
+    }
+    if (!this.timer && [...this.rooms.values()].some((st) => st.dirty.size)) this.timer = this.timers.set(() => this.flushAll(), this.delay);
+    if (error) throw error;
   }
 
   // 묶어 둔 것이 남은 범위가 없으면 시계를 멈춥니다.

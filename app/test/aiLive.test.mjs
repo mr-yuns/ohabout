@@ -386,3 +386,21 @@ test('조정부: 승인 카드를 기다리는 동안 onHold 를 10분마다 부
   t.mock.timers.tick(BOT_WAIT_REFRESH_MS * 3);
   assert.equal(held.length, 3, '답한 뒤에는 부르지 않음');
 });
+
+test('진행 보관: 한 방을 보내다 오류가 나도 다른 방은 같은 차례에 보내고 시계가 멈추지 않음', () => {
+  const sent = [];
+  const timers = fakeTimers();
+  let fail = true;
+  const live = new AiLive({ emit: (roomId, p) => { if (roomId === 1 && p.changes && fail) { fail = false; throw new Error('보내기 실패'); } sent.push([roomId, p]); }, timers, now: () => 5 });
+  live.begin(1, 's1'); live.begin(2, 's2'); live.begin(3, 's3');
+  sent.length = 0;
+  live.change(1, 's1', { id: 'a', kind: 'text', text: '하나' });
+  live.change(2, 's2', { id: 'b', kind: 'text', text: '둘' });
+  live.change(3, 's3', { id: 'c', kind: 'text', text: '셋' });
+  assert.throws(() => timers.run(), /보내기 실패/); // 오류는 그대로 알려요
+  assert.deepEqual(sent.map(([r]) => r), [2, 3]); // 뒤의 방은 같은 차례에 나감
+  live.change(1, 's1', { id: 'a', kind: 'text', text: '하나 더' });
+  assert.equal(timers.size(), 1);
+  timers.run();
+  assert.deepEqual(sent.map(([r]) => r), [2, 3, 1]);
+});
