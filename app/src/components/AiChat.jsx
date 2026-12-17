@@ -65,17 +65,24 @@ import { Shimmer } from '../ui/Shimmer.jsx';
 
 // 내 AI 와 나눈 기록을 읽고, 새로 생기는 줄을 이어 붙입니다. api: 그 범위의 통로(없으면 빈 기록).
 // live: 그 범위에서 지금 쓰는 중인 진행(조각)과 줄 서 있는 내 요청. 메인 프로세스가 범위마다 들고 있어서, 열 때 받아 오고 묶음으로 이어 받습니다.
-export function useAiLog(api) {
+// paused: 이 대화가 숨은 칸(display: none)에 있음. 진행은 계속 받아 두되 다시 그리지 않고, 다시 보이는 그림에서 받아 둔 진행을 한 번에 그려요
+// (세션 여럿을 탭으로 열어 두면 숨은 탭도 50ms 묶음마다 다시 그렸어요, PERF-w7).
+export function useAiLog(api, { paused = false } = {}) {
   const [entries, setEntries] = useState([]);
   const [logLoaded, setLogLoaded] = useState(false);
   const [live, setLiveState] = useState(emptyLive);
   const liveRef = useRef(live);
-  const setLive = (next) => { liveRef.current = next; setLiveState(next); };
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const setLive = (next) => { liveRef.current = next; if (!pausedRef.current) setLiveState(next); };
+  // 다시 보이면 받아 둔 진행으로 상태를 맞춰요(이 그림은 아래에서 이미 받아 둔 진행을 돌려줌).
+  useLayoutEffect(() => { if (!paused && liveRef.current !== live) setLiveState(liveRef.current); }, [paused, live]);
   const key = api?.key ?? null;
   useEffect(() => {
     setEntries([]);
     setLogLoaded(false);
-    setLive(emptyLive());
+    liveRef.current = emptyLive();
+    setLiveState(liveRef.current);
     if (!api) return undefined;
     let alive = true;
     let fetching = false;
@@ -112,7 +119,7 @@ export function useAiLog(api) {
       offs.forEach((off) => off());
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { entries, live, setEntries, logLoaded };
+  return { entries, live: paused ? live : liveRef.current, setEntries, logLoaded };
 }
 
 // 내 AI 입력칸에 쓰던 글은 방마다 이 Mac 에 남기고(방 입력칸 초안처럼 draft: 로 두어 로그아웃하면 지워짐),
