@@ -9,7 +9,7 @@
 //   · 난수: 전역 crypto.getRandomValues(웹 화면·Electron·Node 모두 있음). 큰 첨부는 crypto.subtle 이 있으면 그것으로 계산
 export * as e2ee from './e2ee.mjs';
 export * as account from './account.mjs';
-export { Connection, ApiError, ROOM_PROTO, isRoomServer, jitter } from './connection.mjs';
+export { Connection, ApiError, ROOM_PROTO, PHONE_BEAT_MS, isRoomServer, jitter } from './connection.mjs';
 export { KeyVault, trustAnswerApplies } from './keys.mjs';
 export { Content, KIND, TEXT_MAX, GUIDE_MAX, FILE_MAX, findMentions } from './content.mjs';
 export { MemoryStore } from './store.mjs';

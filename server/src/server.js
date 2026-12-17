@@ -9549,7 +9549,7 @@ export function createRoomServer({
     ws.aiWhy = new Map(); // 방마다, 꺼짐이면 그 까닭('folder'·'ai')
     ws.progress = new Map(); // 방마다 이 앱의 AI 진행 문구
     ws.isAlive = true;
-    ws.budget = { at: Date.now(), n: 0, ai: 0 };
+    ws.budget = { at: Date.now(), n: 0, ai: 0, ping: 0 };
     ws.on('pong', () => { ws.isAlive = true; ws.seenAt = Date.now(); });
     if (!sockets.has(user.id)) sockets.set(user.id, new Set());
     sockets.get(user.id).add(ws);
@@ -9585,12 +9585,16 @@ export function createRoomServer({
       }
       // 소켓 하나가 1초에 10번 넘게 보내면 버립니다.
       const t = Date.now();
-      if (t - ws.budget.at > 1000) ws.budget = { at: t, n: 0, ai: 0 };
+      if (t - ws.budget.at > 1000) ws.budget = { at: t, n: 0, ai: 0, ping: 0 };
+      // 앱이 연결이 살아 있는지 묻는 것(조용히 끊긴 연결을 앱이 알아채는 데 씁니다). 위 10번 상한과 따로 셉니다:
+      // 다른 메시지를 많이 보낸 순간의 확인 신호가 버려지면 앱이 살아 있는 연결을 끊고 다시 붙기 때문이에요(앱은 몇 초에 한 번 보냄).
+      if (msg.type === 'ping') {
+        if (++ws.budget.ping > 5) return;
+        return void ws.send('{"type":"pong"}');
+      }
       // AI 상태·진행 알림은 방 수만큼 한꺼번에 올 수 있어 따로 넉넉히 셉니다(다 버리면 상대에게 "꺼져 있음"으로 보임).
       if (['ai_status', 'ai_progress', 'flow_status'].includes(msg.type)) { if (++ws.budget.ai > 400) return; }
       else if (++ws.budget.n > 10) return;
-      // 앱이 연결이 살아 있는지 묻는 것(조용히 끊긴 연결을 앱이 알아채는 데 씁니다).
-      if (msg.type === 'ping') return void ws.send('{"type":"pong"}');
       // Mac 앱이 최근 1분 안에 입력이 있었다는 알림: 그동안 폰 알림을 2분 미룹니다(docs/mobile-design.md 6.4).
       if (msg.type === 'active') { if (!ws.mobile) ws.activeAt = Date.now(); return; }
       const roomId = Number(msg.roomId);
