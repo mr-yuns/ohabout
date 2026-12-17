@@ -29,3 +29,12 @@ test('rememberLaunchTheme: iOS 에서만, 바뀔 때만 보냄', async () => {
   assert.equal(rememberLaunchTheme('dark', 'web'), undefined);
   assert.equal(rememberLaunchTheme('dark', 'android'), undefined);
 });
+
+test('iPhone 앱의 시작 테마 저장 사유를 앱 리소스에 포함한다', () => {
+  const manifest = read('../ios/App/App/PrivacyInfo.xcprivacy');
+  const project = read('../ios/App/App.xcodeproj/project.pbxproj');
+  assert.match(manifest, /<string>NSPrivacyAccessedAPICategoryUserDefaults<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>\s*<string>CA92\.1<\/string>/);
+  const resources = project.split('isa = PBXResourcesBuildPhase;').slice(1)
+    .map((block) => block.split(');')[0]).find((block) => block.includes('Assets.xcassets in Resources'));
+  assert.ok(resources?.includes('PrivacyInfo.xcprivacy in Resources'));
+});
