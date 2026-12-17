@@ -17,10 +17,13 @@ test('일하는 중인 진행의 글만 PacedText 로, 지난 기록 글은 그�
   assert.doesNotMatch(steps.match(/const base = useMemo\(\(\) => \(\{[^}]*\}\)/)[0], /live/);
 });
 
-test('막 드러난 단어의 나타남 모양은 Mac 과 같아요(두 단계 불투명도)', () => {
+test('막 드러난 단어의 나타남 모양은 Mac 과 같아요(두 단계 불투명도, 공용 토큰)', () => {
   const css = read('../src/mobile.css');
   const mac = read('../../app/src/styles.css');
-  for (const rule of ['.ai-word-in[data-l="1"] { opacity: .35; }', '.ai-word-in[data-l="2"] { opacity: .7; }']) {
+  const tokens = read('../../app/src/theme/tokens.css');
+  assert.match(tokens, /--reveal-dim-1: \.35;/);
+  assert.match(tokens, /--reveal-dim-2: \.7;/);
+  for (const rule of ['.ai-word-in[data-l="1"] { opacity: var(--reveal-dim-1); }', '.ai-word-in[data-l="2"] { opacity: var(--reveal-dim-2); }']) {
     assert.ok(css.includes(rule), rule);
     assert.ok(mac.includes(rule), rule);
   }

@@ -141,3 +141,12 @@ test('오래 그리지 않던 사이 많이 늘면(숨은 탭을 다시 열 때)
   const code = fs.readFileSync(src, 'utf8');
   assert.match(code, /const stale = s\.renderAt && nowMs - s\.renderAt > 1000 && text\.length - s\.text\.length > 200;/);
 });
+
+test('막 드러난 단어의 두 단계 불투명도는 디자인 토큰(--reveal-dim-1·2)이에요', () => {
+  const tokens = fs.readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(tokens, /--reveal-dim-1: \.35;/);
+  assert.match(tokens, /--reveal-dim-2: \.7;/);
+  assert.match(css, /\.ai-word-in\[data-l="1"\] \{ opacity: var\(--reveal-dim-1\); \}/);
+  assert.match(css, /\.ai-word-in\[data-l="2"\] \{ opacity: var\(--reveal-dim-2\); \}/);
+});

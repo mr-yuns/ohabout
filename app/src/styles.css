@@ -933,8 +933,8 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 쓰는 중인 답에서 막 드러난 단어(lib/pacedReveal.js): 드러내는 걸음(60ms)마다 옅게 → 반쯤 → 맨 글로 짧게 나타나요.
    CSS 애니메이션·칠하기(Highlight)를 쓰지 않고 걸음마다 단계(data-l)만 바꿔요: 세션 여럿이 흐를 때 그쪽이 장면마다 그리기를 크게 늘렸어요(PERF-w7).
    움직임 줄이기면 요소 자체를 만들지 않아요. */
-.ai-word-in[data-l="1"] { opacity: .35; }
-.ai-word-in[data-l="2"] { opacity: .7; }
+.ai-word-in[data-l="1"] { opacity: var(--reveal-dim-1); }
+.ai-word-in[data-l="2"] { opacity: var(--reveal-dim-2); }
 /* 머리 줄은 글 길이만큼만(넓은 창에서도 펼침 표시 ⌄ 가 글 바로 뒤에 붙음). 좁으면 칸 너비에서 대상 → 이름 순으로 말줄임합니다. */
 .part-head { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; min-height: 26px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); text-align: left; }
 .part-head:not(.static):hover { background: var(--hover); color: var(--ink-2); }
