@@ -72,21 +72,29 @@ export function fadeCuts(text, shown, steps, now, opt = REVEAL) {
  * 매 장면 rAF 를 걸어 두지 않아요: 그러면 걸음이 없는 장면에도 화면 스레드가 장면을 만들어요(실측 초당 118장면, 스타일·레이아웃 100 ms/s).
  * 입력이 기다리면(inputPending) 그 장면은 건너뛰고 다음 장면에 다시 봐요(연달아 4번까지). 올린 것이 없으면 아무것도 걸어 두지 않아요.
  */
-export function createRevealClock({ raf = (f) => globalThis.requestAnimationFrame(f), now = () => globalThis.performance.now(), inputPending = () => !!globalThis.navigator?.scheduling?.isInputPending?.(), later = (f, ms) => globalThis.setTimeout(f, ms), perFrame = 4, frameBudgetMs = 4 } = {}) {
+export function createRevealClock({ raf = (f) => globalThis.requestAnimationFrame(f), now = () => globalThis.performance.now(), inputPending = () => !!globalThis.navigator?.scheduling?.isInputPending?.(), later = (f, ms) => globalThis.setTimeout(f, ms), cancel = (id) => globalThis.clearTimeout(id), perFrame = 4, frameBudgetMs = 4 } = {}) {
   const items = new Set();
   let waiting = false; // 타이머나 rAF 를 걸어 둠
+  let timer = null; // 걸어 둔 타이머 { id, due }(rAF 를 기다리는 중이면 null)
   let skips = 0;
   const schedule = () => {
-    if (waiting || !items.size) return;
-    waiting = true;
+    if (!items.size) return;
     let due = Infinity;
     for (const x of items) due = Math.min(due, x.due);
+    if (waiting) {
+      // 타이머를 기다리는데 더 이른 답이 올라왔으면 그 때에 맞춰 다시 걸어요(rAF 를 기다리는 중이면 곧 깨요).
+      if (!timer || due >= timer.due) return;
+      cancel(timer.id);
+      timer = null;
+    }
+    waiting = true;
     const ms = Math.max(0, due - now());
     if (ms < 1) raf(frame);
-    else later(() => raf(frame), ms);
+    else timer = { due, id: later(() => { timer = null; raf(frame); }, ms) };
   };
   const frame = () => {
     waiting = false;
+    timer = null;
     if (!items.size) return;
     if (skips < 4 && inputPending()) { skips++; waiting = true; raf(frame); return; }
     skips = 0;

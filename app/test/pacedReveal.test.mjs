@@ -150,3 +150,22 @@ test('막 드러난 단어의 두 단계 불투명도는 디자인 토큰(--reve
   assert.match(css, /\.ai-word-in\[data-l="1"\] \{ opacity: var\(--reveal-dim-1\); \}/);
   assert.match(css, /\.ai-word-in\[data-l="2"\] \{ opacity: var\(--reveal-dim-2\); \}/);
 });
+
+test('시계: 기다리는 타이머보다 이른 답이 올라오면 그 답 때에 맞춰 다시 걸어요', () => {
+  let t = 0;
+  let frames = [];
+  const timers = new Map();
+  let id = 0;
+  const clock = createRevealClock({ raf: (f) => frames.push(f), later: (f, ms) => { timers.set(++id, { f, ms }); return id; }, cancel: (x) => timers.delete(x), now: () => t, inputPending: () => false });
+  const hits = [];
+  clock.add({ interval: 400, due: 400, tick: () => hits.push('slow') });
+  assert.equal(timers.size, 1);
+  assert.equal([...timers.values()][0].ms, 400);
+  t = 10;
+  clock.add({ interval: 60, tick: () => hits.push('new') }); // 지금 때
+  assert.equal(timers.size, 0, '늦은 타이머는 거둬요');
+  assert.equal(frames.length, 1, '새 답은 다음 장면에서');
+  frames.splice(0).forEach((f) => f());
+  assert.deepEqual(hits, ['new']);
+  assert.equal(timers.size, 1, '다시 가장 이른 걸음 때까지 타이머 하나');
+});
