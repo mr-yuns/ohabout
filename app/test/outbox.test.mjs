@@ -172,6 +172,28 @@ test('긴 방 첫 그림: 끝쪽 150줄만 먼저, 보던 글·새 메시지 줄
   assert.equal(firstWindow(buildItems(msgs.slice(0, 160))), 0); // 줄이 적으면 모두
 });
 
+test('위로 불러온 옛 글은 나눠 그림: 보던 맨 앞 글 바로 위부터 40항목씩 늘리고, 다 그리면 끝', async () => {
+  const { buildItems, olderFrom, olderNext, OLDER_STEP } = await import('../src/lib/roomItems.js');
+  const msgs = Array.from({ length: 480 }, (_, i) => ({ id: i + 1, kind: 'chat', authorId: (i % 3) + 1, body: String(i), createdAt: new Date(Date.UTC(2026, 10, 15, 0, 0, i * 30)).toISOString() }));
+  const items = buildItems(msgs);
+  const top = items.findIndex((it) => it.m?.id === 241); // 불러오기 전 맨 앞 글
+  let older = { top: 241, n: OLDER_STEP };
+  assert.equal(olderFrom(items, older), top - OLDER_STEP);
+  assert.equal(olderFrom(items, null), 0);
+  assert.equal(olderFrom(items, { top: 9999, n: OLDER_STEP }), 0); // 맨 앞 글이 사라졌으면 모두 그림
+  let frames = 1; // 첫 그림(바로 위 40항목)
+  while ((older = olderNext(older, olderFrom(items, older)))) frames++;
+  frames++; // 마지막(null): 남은 앞쪽을 모두 그림
+  assert.equal(frames, Math.ceil(top / OLDER_STEP)); // 그림마다 40항목 이하 → 240건이면 7 프레임
+  // 방 화면: 나눠 그리는 동안 위쪽 이어 불러오기는 쉬고, 붙일 때마다 화면 위쪽 글을 같은 높이에 맞춤. content-visibility 는 쓰지 않음
+  const { readFileSync } = await import('node:fs');
+  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+  assert.match(room, /olderAnchor\.current = el \? viewportAnchor\(el\) : null;\n\s*setOlder\(\(cur\) => \(cur !== older \? cur : olderNext\(cur, olderStart\)\)\);/);
+  assert.match(room, /if \(node\) el\.scrollTop \+= node\.getBoundingClientRect\(\)\.top - el\.getBoundingClientRect\(\)\.top - a\.anchorOff;\n\s*\}, \[older\]\);/);
+  assert.match(room, /snap\.hasMore && !loadingOlder && !older && !prepend\.current\) \{/);
+  assert.doesNotMatch(room, /content-visibility|contentVisibility/);
+});
+
 // ---------- 코드 검토·실제 앱 확인 뒤 고침
 import { applyFail, dropRoom, markSent, maybeSentKey, retryDelay, unsentRecords } from '../src/lib/outbox.js';
 import { sessionKeys } from '../src/lib/draftKey.js';

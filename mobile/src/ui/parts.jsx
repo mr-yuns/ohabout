@@ -1,7 +1,8 @@
 // 폰 화면의 작은 부품: 머리줄, 아이콘 단추, 아바타, 묶음 목록 줄, 켜고 끄는 단추, 아래에서 올라오는 메뉴, 알림 줄,
 // 빈 화면·불러오는 중·오류 화면, 당겨서 새로고침, 길게 누르기.
-import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, forwardRef, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { Capacitor } from '@capacitor/core';
 import { Icon as AppIcon } from '@app/lib/icons.jsx';
 import { initial } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
@@ -25,12 +26,13 @@ export { SLIDE_ITEM, SlideGroup, StepRange } from '@app/ui/slide.jsx'; // 고르
 const Line = ({ size = 16, sw = 1.6, children, ...rest }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>{children}</svg>
 );
-export const Icon = {
-  ...AppIcon,
+const PHONE_ICONS = {
   Camera: (p) => <Line {...p}><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.4" /></Line>,
   Photo: (p) => <Line {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.7" /><path d="m20.5 16-4.6-4.6a1.4 1.4 0 0 0-2 0L5 20.2" /></Line>,
   Flag: (p) => <Line {...p}><path d="M5 21V4" /><path d="M5 4.5c2.2-1.2 4.4-1.2 6.6 0s4.4 1.2 6.6 0v9c-2.2 1.2-4.4 1.2-6.6 0s-4.4-1.2-6.6 0" /></Line>,
 };
+// 폰에서만 쓰는 아이콘도 Mac 묶음처럼 memo(같은 값이면 다시 그리지 않음)
+export const Icon = { ...AppIcon, ...Object.fromEntries(Object.entries(PHONE_ICONS).map(([name, Draw]) => [name, memo(Draw)])) };
 
 export { haptic };
 // 코어가 열쇠(key·params)를 실어 던진 오류는 보는 사람의 언어로 풀어요(message 는 한국어 원문).
@@ -590,6 +592,43 @@ function useSheetLayer(open, replace) {
   return useSyncExternalStore(sheetSubscribe, () => sheetCovered(sheetLayers, id.current), () => false);
 }
 
+// ---------- 시트 끌어 닫기(손가락을 따라가요)
+/** 시트 닫힘 움직임 길이(ms). motion.css 의 --dur-leave 와 같아요. 끝 신호(animationend)가 오지 않을 때만 이 시각 + 여유에 지워요. */
+const SHEET_LEAVE_MS = 190;
+/** 끌어 놓았을 때 닫을지: 아래로 빠르게(0.5px/ms 넘게) 쓸었거나, 70px 넘게 끌고 위로 되돌리던 중이 아니면 닫아요. */
+export function sheetShouldClose(dy, speed) {
+  return (speed > 0.5 && dy > 12) || (dy > 70 && speed > -0.3);
+}
+/** 처음 움직임으로 시트 끌기를 정해요: 'wait'(아직 모름) | 'drag' | 'cancel'. 본문(body)은 맨 위에서 아래로 당길 때만, 머리(head)는 세로면 끌어요. */
+export function sheetDragStart(dx, dy, zone, slop = 5) {
+  if (Math.abs(dx) < slop && Math.abs(dy) < slop) return 'wait';
+  if (Math.abs(dx) > Math.abs(dy)) return 'cancel';
+  if (zone === 'body' && dy <= 0) return 'cancel';
+  return 'drag';
+}
+/** 끄는 동안 적어 둔 [{ t, v }] 에서 놓기 직전(마지막 100ms) 속도(px/ms). */
+function recentSpeed(samples, windowMs = 100) {
+  const last = samples.at(-1);
+  if (!last) return 0;
+  const first = samples.find((p) => last.t - p.t <= windowMs) || last;
+  return last.t > first.t ? (last.v - first.v) / (last.t - first.t) : 0;
+}
+// 손가락이 시작된 자리로 끌 수 있는지: 손잡이·제목 줄은 'head', 목록은 맨 위이고 안쪽에 따로 스크롤되는 칸·가로 줄·글 칸이 아닐 때 'body'.
+// 당겨서 새로 고침이 있는 시트(onPull)의 목록은 그 당김이 먼저라 끌지 않아요(머리로는 끌 수 있음).
+function sheetDragZone(target, panel, pullable) {
+  if (!target?.closest || !panel.contains(target)) return null;
+  if (target.closest('input, textarea, select, [contenteditable="true"], .step-range')) return null;
+  if (target.closest('.sheet-grip, .sheet-heading')) return 'head';
+  const items = target.closest('.sheet-items');
+  if (!items || pullable || target.closest(H_SCROLL)) return null;
+  for (let el = target; el && el !== panel; el = el.parentElement) {
+    const scrolls = el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY);
+    if (el === items) return el.scrollTop <= 0 ? 'body' : null;
+    if (scrolls) return null; // 시트 안의 작은 스크롤 칸(사람 고르기 등)은 그 칸이 먼저
+  }
+  return null;
+}
+
 export function Sheet({ open, onClose, title, titleLead = null, children, head, onPull = null, replace = false, full = false }) {
   const { t } = useT();
   // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트가 숨은 상태
@@ -599,9 +638,10 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
   const [shown, setShown] = useState(open);
   const [foot, setFoot] = useState(null);
   const panel = useRef(null);
+  const scrim = useRef(null);
   const heading = useRef(null);
-  const drag = useRef(null);
   const backPress = useRef(false);
+  const [settled, setSettled] = useState(false); // 올라오는 움직임이 끝났는지(끝나면 움직임을 떼어 끌기·키보드 transform 이 바로 먹게)
   const [asking, setAsking] = useState(false);
   const askFrom = useRef(null);
   // 시트 안 글 칸 지켜보기: 열 때마다 새로 둡니다. 시트에는 바로 저장되는 스위치가 섞일 수 있어 글 쓰는 칸만 봅니다.
@@ -625,9 +665,11 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
     if (open) { setShown(true); return undefined; }
     if (!shown) return undefined;
     if (instant) { setShown(false); return undefined; }
-    const timer = setTimeout(() => setShown(false), 180);
+    // 닫힘 움직임(sheet-down)이 끝나면(onAnimationEnd) 지워요. 이 시각은 신호가 오지 않을 때만(예전 180ms 는 190ms 움직임의 끝 10ms 를 잘랐어요).
+    const timer = setTimeout(() => setShown(false), SHEET_LEAVE_MS + 80);
     return () => clearTimeout(timer);
   }, [open, instant, shown]);
+  useEffect(() => { if (!shown) setSettled(false); }, [shown]);
   useEffect(() => {
     if (!open || !shown) return undefined;
     const before = document.activeElement;
@@ -642,21 +684,79 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
     if (wasCovered.current && !covered && open && !panel.current?.contains(document.activeElement)) (heading.current || panel.current)?.focus({ preventScroll: true });
     wasCovered.current = covered;
   }, [covered, open]);
+  // 끌어 닫기: 손잡이·제목 줄 어디서든, 목록은 맨 위에서 아래로 당길 때만. 끄는 동안은 상태를 바꾸지 않고 시트(transform)와 배경 판(opacity)만 직접 옮겨요(Nav 뒤로 끌기와 같은 방식).
+  // touchmove 는 막을 수 있어야 해서(목록이 함께 스크롤되지 않게) React 대신 요소에 직접 달아요.
+  const ctl = useRef(null);
+  ctl.current = { open, asking, tryClose, pullable: !!onPull };
+  useEffect(() => {
+    const el = panel.current;
+    if (!shown || !el) return undefined;
+    let d = null;
+    let tidyTimer = 0;
+    const snapBack = () => {
+      // 제자리로: 시트가 올라올 때와 같은 곡선(--ease-out)
+      el.style.transition = 'transform var(--dur) var(--ease-out)';
+      el.style.transform = '';
+      el.style.animationTimingFunction = '';
+      if (scrim.current) { scrim.current.style.transition = 'opacity var(--dur) var(--ease-out)'; scrim.current.style.opacity = ''; }
+      clearTimeout(tidyTimer);
+      tidyTimer = setTimeout(() => { el.style.transition = ''; if (scrim.current) scrim.current.style.transition = ''; }, 300);
+    };
+    const start = (e) => {
+      d = null;
+      const c = ctl.current;
+      if (!c.open || c.asking || e.touches.length !== 1) return;
+      const zone = sheetDragZone(e.target, el, c.pullable);
+      if (zone) d = { zone, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, off: 0, h: el.offsetHeight || 1, samples: [] };
+    };
+    const move = (e) => {
+      if (!d) return;
+      const p = e.touches[0];
+      if (!d.on) {
+        const way = sheetDragStart(p.clientX - d.x, p.clientY - d.y, d.zone);
+        if (way === 'wait') return;
+        if (way === 'cancel') { d = null; return; }
+        d.on = true;
+        clearTimeout(tidyTimer);
+        el.style.transition = 'none';
+        if (scrim.current) scrim.current.style.transition = 'none';
+      }
+      if (e.cancelable) e.preventDefault();
+      d.off = Math.max(0, p.clientY - d.y);
+      d.samples.push({ t: e.timeStamp || performance.now(), v: d.off });
+      if (d.samples.length > 8) d.samples.shift();
+      el.style.transform = `translateY(${d.off}px)`;
+      if (scrim.current) scrim.current.style.opacity = String(Math.max(0, 1 - d.off / d.h));
+    };
+    const end = (e) => {
+      const s = d;
+      d = null;
+      if (!s?.on) return;
+      const speed = recentSpeed(s.samples);
+      if (e.type === 'touchend' && sheetShouldClose(s.off, speed)) {
+        // 놓은 자리에서 그대로 이어 내려가요(transform 을 비우지 않음: 닫힘 움직임 sheet-down 은 지금 자리에서 시작). 빠르게 쓸었으면 처음부터 같은 빠르기로.
+        if (speed > 0.3) el.style.animationTimingFunction = 'linear';
+        haptic('tap');
+        ctl.current.tryClose();
+        // 닫히지 않았으면(쓰던 글이 있어 묻는 중이거나 부른 쪽이 닫지 않음) 제자리로 돌아가요.
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (ctl.current.open) snapBack(); }));
+        return;
+      }
+      snapBack();
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end, { passive: true });
+    el.addEventListener('touchcancel', end, { passive: true });
+    return () => {
+      clearTimeout(tidyTimer);
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  }, [shown]);
   if (!shown || (!open && instant)) return null;
-  const onTouchStart = (e) => { drag.current = { y: e.touches[0].clientY, dy: 0 }; };
-  const onTouchMove = (e) => {
-    if (!drag.current || !panel.current) return;
-    const dy = Math.max(0, e.touches[0].clientY - drag.current.y);
-    drag.current.dy = dy;
-    panel.current.style.transform = `translateY(${dy}px)`;
-  };
-  const onTouchEnd = () => {
-    if (!drag.current || !panel.current) return;
-    const { dy } = drag.current;
-    drag.current = null;
-    panel.current.style.transform = '';
-    if (dy > 70) tryClose();
-  };
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -685,9 +785,16 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
         backPress.current = false;
         if (fromBack) tryClose();
       }}>
-      <div ref={panel} tabIndex={-1} inert={!open} className={`sheet${full ? ' full' : ''}`} role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+      {/* 어두운 배경 판: 시트를 끄는 만큼 옅어져요(누르기는 뒤 .sheet-back 이 받음). */}
+      <i ref={scrim} className="sheet-scrim" aria-hidden="true" />
+      <div ref={panel} tabIndex={-1} inert={!open} className={`sheet${full ? ' full' : ''}${settled ? ' settled' : ''}`} role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+        onAnimationEnd={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.animationName === 'sheet-up' && open) setSettled(true);
+          if (e.animationName === 'sheet-down' && !open) setShown(false);
+        }}
         onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
-        <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
+        <div className="sheet-grip" aria-hidden="true"><span /></div>
         <div className="sheet-heading">
           {head || <h2 ref={heading} tabIndex={-1} className={`sheet-title${titleLead ? ' has-lead' : ''}`}>{titleLead}{title || t('mobile.parts.menu')}</h2>}
           <button type="button" className="sheet-cancel" data-close aria-label={t('common.close')} onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
@@ -793,18 +900,43 @@ const PULL_AT = 64;
 export const PULL_MIN_MS = 500;
 /** 끝난 뒤 칸이 줄어드는 시간(ms). mobile.css 의 .pull height 전환과 같아요. */
 const PULL_CLOSE_MS = 220;
-// 당기는 동안 차오르는 원: .spin.lg 와 같은 크기(22px)·굵기(2.5px)의 SVG. 넘으면(PULL_AT) 75% 까지 차요(놓으면 같은 자리에서 .spin.lg 로 돌아요).
+/** 다시 읽는 동안 도는 표시를 위해 비워 두는 칸 높이(px). */
+const PULL_HOLD = 52;
+/** iOS 에서 놓은 뒤 튕김이 돌아오며 칸 높이에 닿기를 기다리는 가장 긴 시간(ms). 그 안에 닿지 않으면 칸을 220ms 에 열어요. */
+const PULL_CATCH_MS = 700;
 // 당기는 동안: 새로고침 아이콘이 당긴 만큼 돌며 짙어지고, 놓을 자리(PULL_AT)에 닿으면 다 짙어져요(상용 앱과 같은 모양).
-function PullIcon({ progress }) {
+// 손가락을 따라 장면마다 바뀌는 값이라 React 상태가 아니라 요소의 모양(transform·opacity)에 바로 써요(usePull 의 paint).
+export function pullIconStyle(progress) {
   const p = Math.max(0, Math.min(1, progress));
-  return <span className="pull-icon" style={{ transform: `rotate(${Math.round(p * 270)}deg)`, opacity: 0.35 + p * 0.65 }}><Icon.Refresh size={22} /></span>;
+  return { transform: `rotate(${Math.round(p * 270)}deg)`, opacity: 0.35 + p * 0.65 };
 }
+const PullIcon = forwardRef(function PullIcon(_, ref) {
+  const st = pullIconStyle(0);
+  return <span ref={ref} className="pull-icon" style={st}><Icon.Refresh size={22} /></span>;
+});
 
 /** 스크롤 칸이 당기는 끝에 닿아 있는지(맨 위, edge 'bottom' 이면 맨 아래. 1px 은 소수점 여유). */
 export function atPullEdge(el, edge = 'top') {
   if (!el) return false;
   return edge === 'bottom' ? el.scrollTop + el.clientHeight >= el.scrollHeight - 1 : el.scrollTop <= 0;
 }
+/** 스크롤 칸이 끝을 넘어 튕겨 나간 거리(px): 맨 위는 음수 scrollTop, 맨 아래는 끝을 넘은 만큼(iOS 고무줄 튕김 중에만 0 보다 커요). */
+export function bounceOf(el, edge = 'top') {
+  if (!el) return 0;
+  return Math.max(0, edge === 'bottom' ? el.scrollTop + el.clientHeight - el.scrollHeight : -el.scrollTop);
+}
+/** iOS 고무줄 튕김이 손가락 거리 x(px)에서 내용을 미는 거리(UIScrollView 와 같은 꼴, dim: 칸 높이). scrollTop 이 튕김을 알려 주지 않을 때의 어림값. */
+export function rubberBand(x, dim, c = 0.55) {
+  if (!(x > 0) || !(dim > 0)) return 0;
+  return (1 - 1 / ((x * c) / dim + 1)) * dim;
+}
+/** 당김 표시의 모양: 칸 높이(box) + 튕겨 난 틈(gap) 을 합친 보이는 높이로 { show(8px 넘으면 보임), progress(0~1), armed(놓으면 새로 고침) }. */
+export function pullLook(box, gap) {
+  const v = box + gap;
+  return { show: v > 8, progress: Math.max(0, Math.min(1, v / PULL_AT)), armed: v >= PULL_AT };
+}
+// iOS 는 목록 칸이 스스로 튕겨요(mobile.css .scroll 의 overscroll-behavior-y: contain). 당김 표시는 그 튕김 위에 얹고, 다른 기기는 칸 높이를 직접 늘려 같은 모양을 그려요.
+const nativeBounce = () => Capacitor.getPlatform() === 'ios';
 
 /**
  * 목록을 맨 위에서 아래로 당기면 onRefresh 를 부릅니다. 돌려주는 bind 를 스크롤 칸에, indicator 를 그 칸 맨 위에 둡니다.
@@ -815,8 +947,12 @@ export function atPullEdge(el, edge = 'top') {
  *  - 안내 띠의 ↻ 는 Mac 과 같은 등록부(@app/lib/usePullRefresh.js registerPull)로 지금 보이는 칸의 run 을 불러요(같은 도는 아이콘).
  *  - 화면 쪽 약속: ① 실패하면 throw(삼키지 않기), ② 실패해도 지금 보이는 목록·숫자는 지우지 않기(띠만 뜸).
  *  - 돌려주는 값: { bind, indicator, busy, retry(= run), edge }
- * iOS 의 튕김은 CSS(overscroll-behavior)로 끄고 같은 모양으로 직접 그립니다(Android 와 똑같이 보이게).
- * iOS 기본 당겨서 새로 고침처럼 화살표·글 없이 원 하나만: 당기는 동안 원이 차오르고, 놓으면 그 자리에서 돌다가(최소 500ms) 칸이 220ms 에 줄어들어요.
+ * iOS 기본 당겨서 새로 고침처럼 화살표·글 없이 아이콘 하나: 당기는 동안 아이콘이 돌며 짙어지고, 놓으면 그 자리에서 돌다가(최소 500ms) 칸이 220ms 에 줄어들어요.
+ * 손가락을 따라가는 동안에는 React 상태를 바꾸지 않아요(2026-12 움직임 2차). 표시 요소(.pull)의 --g(튕겨 난 틈)와 아이콘의 transform·opacity 만 바로 쓰고,
+ * 상태는 끌기 시작·놓기·기준선(PULL_AT)을 넘을 때만 바뀌어요.
+ *  - iOS: 목록 칸이 스스로 튕기고(소유자 결정: 튕김 켜기) 표시는 그 틈 가운데에 떠요. 놓은 뒤 튕김이 돌아오며 틈이 도는 칸 높이(52)에 닿는 순간
+ *    칸을 52 로 열고 스크롤을 끝으로 되돌려, 내용이 그 자리에 멈춘 채 아이콘이 돌아요(높이를 조금씩 키우지 않음).
+ *  - 다른 기기(Android·개발 화면): 튕김이 없어 예전처럼 칸 높이를 손가락만큼(0.45배) 늘려요. 이때도 요소에 바로 쓰고 다시 그리지 않아요.
  * busy: 받는 중(스피너가 보이는 동안). 화면은 이 동안 같은 목록의 막대를 숨겨요(@app/lib/loadPhase.js 의 loadIndicator, 한 영역에 표시 하나).
  */
 // 가로로 미는 영역: 여기서 시작한 손가락은 당겨서 새로 고침을 일으키지 않아요.
@@ -828,35 +964,97 @@ export function pullDirection(dx, dy, slop = 6) {
 export const H_SCROLL = '.chat-chips, .marble-maps, pre, .md-table, [data-hscroll]';
 export function usePull(onRefresh, { edge = 'top' } = {}) {
   const { t } = useT();
-  const [pull, setPull] = useState(0);
+  const [dragging, setDragging] = useState(false); // 손가락이 당기는 중(끌기 시작·놓을 때만 바뀜)
   const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(false); // iOS: 놓은 뒤 튕김이 돌아와 도는 칸 높이에 닿기를 기다리는 중
   const [closing, setClosing] = useState(false);
   const [anchor, setAnchor] = useState(null); // 도는 표시 요소(보이는지·스크롤 칸을 찾는 데 씀)
+  const pullEl = useRef(null);
+  const mark = useRef(null);
+  const icon = useRef(null);
   const failKey = useRef({}); // 안내 띠에 올린 실패의 열쇠(이 칸 하나)
   const start = useRef(null);
   const startX = useRef(0);
   const decided = useRef(false);
   const armed = useRef(false);
+  const gesture = useRef(null); // 끄는 중: { native, d(다른 기기의 칸 높이), g(iOS 의 튕겨 난 틈) }
   const closeTimer = useRef(null);
   const box = useRef(null); // 당기는 스크롤 칸(아래 끝 칸을 맨 아래에 붙여 두는 데 씀)
   const alive = useRef(true);
   const bottom = edge === 'bottom';
+  const h = busy && !wait ? PULL_HOLD : 0;
+  const setPullEl = useCallback((el) => { pullEl.current = el; setAnchor(el); }, []);
   useEffect(() => { alive.current = true; const key = failKey.current; return () => { alive.current = false; clearTimeout(closeTimer.current); clearFail(key); }; }, []);
-  // 아래 끝 칸: 표시가 자라거나 도는 동안 칸을 맨 아래에 붙여 둬요(자란 표시가 보이게).
+  // 손가락을 따라 장면마다: 튕겨 난 틈(--g)과 아이콘의 돌기·짙기만 바로 써요(배치는 바꾸지 않음).
+  const paint = useCallback((boxH, gap) => {
+    const look = pullLook(boxH, gap);
+    pullEl.current?.style.setProperty('--g', `${Math.round(gap)}px`);
+    if (mark.current) mark.current.style.opacity = look.show ? '' : '0';
+    if (icon.current) {
+      const st = pullIconStyle(look.progress);
+      icon.current.style.transform = st.transform;
+      icon.current.style.opacity = String(st.opacity);
+    }
+    return look;
+  }, []);
+  // 아래 끝 칸: 표시가 자라거나 도는 동안 칸을 맨 아래에 붙여 둬요(자란 표시가 보이게). iOS 에서 튕김이 돌아오기를 기다리는 동안은 건드리지 않아요(튕김이 끊겨요).
   // 사람이 당기지 않고(안내 띠의 ↻) 읽을 때는 이미 맨 아래 근처일 때만 붙여요(읽던 옛 글에서 끌어내리지 않게, Mac 과 같음).
   useLayoutEffect(() => {
-    if (!bottom || !(pull > 0 || busy)) return;
+    if (!bottom || wait || !(h > 0 || busy)) return;
     if (box.current) { box.current.scrollTop = box.current.scrollHeight; return; }
     const el = anchor && scrollParentOf(anchor);
     if (el && el.scrollHeight - el.clientHeight - el.scrollTop <= 48) el.scrollTop = el.scrollHeight;
-  }, [bottom, pull, busy, anchor]);
+  }, [bottom, h, busy, wait, anchor]);
+  // 끌기를 놓은 뒤: 다른 기기는 손가락만큼 늘였던 칸을 React 가 정한 높이로 되돌려요(이때는 .dragging 이 빠져 220ms 에 줄거나 52 로 열려요).
+  useLayoutEffect(() => {
+    if (dragging || !pullEl.current) return;
+    pullEl.current.style.height = `${h}px`;
+  }, [dragging]); // eslint-disable-line react-hooks/exhaustive-deps
+  // iOS: 놓은 뒤 튕김이 돌아오다 틈이 도는 칸 높이(52) 아래로 내려온 순간 칸을 52 로 열고 스크롤을 끝으로 되돌려요(보이는 자리는 그대로, 거기서 멈춤).
+  // 튕김을 알 수 없거나 이미 끝났으면 칸을 220ms 에 열어요.
+  useEffect(() => {
+    if (!wait) return undefined;
+    const el = box.current;
+    const p = pullEl.current;
+    let done = false;
+    let frame = 0;
+    const settle = (caught) => {
+      if (done) return;
+      done = true;
+      if (caught && el && p) {
+        p.style.transition = 'none';
+        p.style.height = `${PULL_HOLD}px`;
+        el.scrollTop = bottom ? el.scrollHeight : 0;
+        void p.offsetHeight;
+        p.style.transition = '';
+      }
+      p?.style.setProperty('--g', '0px');
+      setWait(false);
+    };
+    const check = () => {
+      frame = 0;
+      const g = bounceOf(el, edge);
+      if (g <= 0) settle(false);
+      else if (g <= PULL_HOLD) settle(true);
+      else p?.style.setProperty('--g', `${Math.round(g)}px`);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(check); };
+    if (!el || !p) settle(false);
+    else {
+      check();
+      el.addEventListener('scroll', onScroll, { passive: true });
+    }
+    const timer = setTimeout(() => settle(false), PULL_CATCH_MS);
+    return () => { done = true; clearTimeout(timer); cancelAnimationFrame(frame); el?.removeEventListener('scroll', onScroll); };
+  }, [wait]); // eslint-disable-line react-hooks/exhaustive-deps
   const busyRef = useRef(null); // 읽는 중인 run(겹쳐 불러도 하나)
-  const run = useCallback(() => {
+  const run = useCallback((waitBounce = false) => {
     if (busyRef.current) return busyRef.current;
     const job = (async () => {
       const since = Date.now();
       clearTimeout(closeTimer.current);
       setClosing(false);
+      setWait(waitBounce === true);
       setBusy(true);
       // 실패는 안내 띠로(보이던 목록은 화면이 그대로 둠, 띠의 ↻ = 같은 run). 성공하면 띠에서 내려요.
       let failed = false;
@@ -868,8 +1066,8 @@ export function usePull(onRefresh, { edge = 'top' } = {}) {
       const left = PULL_MIN_MS - (Date.now() - since);
       if (left > 0) await new Promise((done) => setTimeout(done, left));
       if (!alive.current) return;
+      setWait(false);
       setBusy(false);
-      setPull(0);
       setClosing(true);
       closeTimer.current = setTimeout(() => setClosing(false), PULL_CLOSE_MS);
     })().finally(() => { busyRef.current = null; });
@@ -890,6 +1088,15 @@ export function usePull(onRefresh, { edge = 'top' } = {}) {
     };
     return registerPull({ visible, refresh: () => runRef.current(), el: anchor, reveal });
   }, [anchor, bottom, canRefresh]);
+  // 끌기를 끝내요. keep: iOS 에서 새로 고침으로 이어질 때는 튕겨 난 틈(--g)을 그대로 둬요(도는 아이콘이 그 틈에서 이어서 돌아요).
+  const endDrag = (keep = false) => {
+    const gs = gesture.current;
+    gesture.current = null;
+    if (!gs) return null;
+    setDragging(false);
+    if (!(keep && gs.native)) pullEl.current?.style.setProperty('--g', '0px');
+    return gs;
+  };
   const bind = {
     onTouchStart: (e) => {
       box.current = e.currentTarget;
@@ -911,26 +1118,51 @@ export function usePull(onRefresh, { edge = 'top' } = {}) {
         const way = pullDirection(e.touches[0].clientX - startX.current, raw);
         if (way === 'wait') return;
         decided.current = true;
-        if (way === 'side') { start.current = null; if (pull) setPull(0); return; }
+        if (way === 'side') { start.current = null; endDrag(); return; }
       }
+      const el = e.currentTarget;
       const dy = bottom ? -raw : raw; // 아래 끝 칸은 위로 밀어 올린 거리
-      if (dy <= 0 || (!bottom && e.currentTarget.scrollTop > 0)) { if (pull) setPull(0); return; }
-      const d = Math.min(110, dy * 0.45);
-      if (d >= PULL_AT && !armed.current) { armed.current = true; haptic('select'); }
-      if (d < PULL_AT) armed.current = false;
-      setPull(d);
+      // 끝에서 멀어지는 쪽으로 시작한 손가락은 목록 스크롤이에요: 당김을 시작하지 않아요(맨 위에서 스크롤할 때마다 화면 전체를 두 번 다시 그리던 것, 2026-12 2차 측정).
+      if (!gesture.current && dy <= 0) { start.current = null; return; }
+      // 끌기마다 한 번만 다시 그려요. 내용이 칸보다 짧으면 iOS 도 튕기지 않아 처음부터 칸 높이를 늘려요.
+      if (!gesture.current) { gesture.current = { native: nativeBounce() && el.scrollHeight > el.clientHeight + 1, d: 0, g: 0 }; setDragging(true); }
+      const gs = gesture.current;
+      const away = dy <= 0 || (!bottom && el.scrollTop > 0); // 끝에서 멀어짐(목록을 스크롤하는 중)
+      const real = bounceOf(el, edge);
+      // 24px 넘게 당겼는데도 칸이 튕기지 않으면(튕김을 알려 주지 않거나 막힌 칸) 이 끌기는 칸 높이를 늘리는 쪽으로 바꿔요.
+      if (gs.native && !away && dy > 24 && real <= 0) { gs.native = false; paint(0, 0); }
+      let look;
+      if (gs.native) {
+        // iOS: 칸이 스스로 튕겨요. 튕겨 난 틈은 scrollTop 으로 읽고, 아직 알려 주지 않으면 손가락 거리로 어림해요.
+        gs.g = away ? 0 : real > 0 ? real : rubberBand(dy, el.clientHeight);
+        look = paint(0, gs.g);
+      } else {
+        gs.d = away ? 0 : Math.min(110, dy * 0.45);
+        if (pullEl.current) pullEl.current.style.height = `${gs.d}px`;
+        if (bottom) el.scrollTop = el.scrollHeight;
+        look = paint(gs.d, 0);
+      }
+      if (look.armed && !armed.current) { armed.current = true; haptic('select'); }
+      if (!look.armed) armed.current = false;
     },
     onTouchEnd: () => {
       if (start.current === null) return;
       start.current = null;
-      if (pull >= PULL_AT) run(); else setPull(0);
+      const go = armed.current;
+      armed.current = false;
+      const gs = endDrag(go);
+      if (gs && go) run(gs.native);
     },
   };
-  const h = busy ? 52 : closing ? 0 : pull;
+  const spinning = busy || closing;
   const spinner = (
-    <div ref={setAnchor} className={`pull${bottom ? ' bottom' : ''}${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
+    <div ref={setPullEl} className={`pull${bottom ? ' bottom' : ''}${busy ? ' busy' : ''}${dragging ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
       {/* 다시 읽는 동안: 같은 새로고침 아이콘이 다 읽을 때까지 돌아요(글자 없이, 2026-12-14 소유자 결정). 도는 움직임은 공용 .spin 을 그대로 써요. */}
-      {busy || closing ? <span className="spin icon-spin pull-icon" role={busy ? 'status' : undefined} aria-label={busy ? t('mobile.parts.refreshing') : undefined}><Icon.Refresh size={22} /></span> : h > 8 ? <PullIcon progress={pull / PULL_AT} /> : null}
+      {spinning || dragging ? (
+        <span ref={mark} className="pull-mark" style={spinning ? undefined : { opacity: 0 }}>
+          {spinning ? <span className="spin icon-spin pull-icon" role={busy ? 'status' : undefined} aria-label={busy ? t('mobile.parts.refreshing') : undefined}><Icon.Refresh size={22} /></span> : <PullIcon ref={icon} />}
+        </span>
+      ) : null}
     </div>
   );
   return { bind, indicator: spinner, busy, retry: run, edge };

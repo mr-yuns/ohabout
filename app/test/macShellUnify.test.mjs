@@ -139,7 +139,7 @@ test('U-020: 북마크를 넣거나 빼면 결과 알림 줄(넣으면 [보기]�
 test('U-021: 접속 중 목록에서 사람을 누르면 그 사람의 이름·직함을 프로필 창에 함께 넘겨요', () => {
   const rail = src('components/Rail.jsx');
   assert.match(rail, /openProfile\(\{ userId: id, person: u \? \{ name: u\.name, title: u\.title, email: u\.email, statusText: u\.statusText \} : null \}\)/);
-  assert.match(rail, /usersRef\.current = users;/);
+  assert.match(rail, /usersRef\.current = withMe;/);
 });
 
 test('U-022: 막대 말풍선은 오른쪽, 가입 신청 이름에 수, 읽어 주는 이름에 수는 한 번만', async () => {
@@ -197,7 +197,7 @@ test('시작 목록은 홈 맨 위 한 줄 카드(다 끝내기 전까지): 떠 
   assert.equal((app.match(/<StartList /g) || []).length, 1);
   const board = src('components/HomeBoard.jsx');
   assert.ok(board.indexOf('{start}') < board.indexOf('<div className="board-stats">'), '숫자 카드 위');
-  const ob = src('components/Onboarding.jsx');
+  const ob = src('components/Onboarding.jsx') + src('components/OnboardingCards.jsx'); // 시작 목록 카드는 OnboardingCards.jsx(홈에서 바로 그려요)
   assert.match(ob, /<button type="button" className="ob-chtoggle" aria-expanded=\{!folded\} onClick=\{onFold\}>/);
   assert.doesNotMatch(ob, /ob-float ob-check|ob-chdone|ob-chbar/);
 });

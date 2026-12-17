@@ -2,14 +2,19 @@
 // 이 폴더를 고치면 server/src/i18n 도 같이 바꿉니다(app/test/i18nShare.test.mjs 가 두 폴더가 같은지 봄).
 // 번역 모듈: 키로 문구를 찾고, 자리표시자·복수형·날짜·숫자를 로케일에 맞춰 채워요.
 // 언어 팩은 packs.mjs 의 등록표에서 읽어요. 빠진 키는 그 언어 → meta.fallback(이어서) → en → ko 순서로 찾아요.
-import { PACKS, DEFAULT_LOCALE, isLocale } from './packs.mjs';
+// Node(서버·Electron 메인·시험)는 packs.mjs 가 사전을 모두 바로 실어 와요. 화면 빌드(Vite)는 app/scripts/i18nPacks.mjs 가 packs.mjs 를
+// 사전 없이 meta 만 든 판으로 바꾸고, 사전은 loadLocale 로 필요한 팩만 따로 받아요(받기 전 t 는 받은 팩에서만 찾음).
+import { PACKS, DEFAULT_LOCALE, LOCALES, isLocale, loadPackDict } from './packs.mjs';
 
 export { LOCALES } from './packs.mjs';
 import { subjectJosa } from './josa.mjs';
 
-const BUILTIN = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [code, p.dict]));
+const BUILTIN = Object.fromEntries(Object.entries(PACKS).filter(([, p]) => p.dict).map(([code, p]) => [code, p.dict]));
 const BUILTIN_META = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [code, p.meta]));
 const warned = new Set();
+// 받은 팩이 늘 때마다 1씩 커져요. 미리 만든 번역기는 이 값이 바뀌면 찾는 순서를 다시 짜요.
+let version = 0;
+const pending = new Map();
 
 // 사전에 직접 적힌 칸만 따라가요(constructor·toString 같은 물려받은 이름은 없는 키). 다른 기기가 보낸 키(l10n.mjs)도 이 길로 찾아요.
 function lookup(dict, key) {
@@ -32,7 +37,12 @@ function warnMissing(locale, key) {
 /** 찾는 순서: 그 언어 → meta.fallback 을 따라가며(예: pt-BR → pt) → en → ko. 사전이 없는 코드는 건너뛰어요. */
 function chainOf(locale, dicts, metas) {
   const chain = [];
-  for (let c = locale; c && Object.hasOwn(dicts, c) && !chain.includes(c); c = metas[c]?.fallback) chain.push(c);
+  const seen = new Set();
+  // 아직 받지 않은 팩(meta 만 있음)은 건너뛰고 그 팩의 fallback 을 이어서 봐요.
+  for (let c = locale; c && !seen.has(c) && (Object.hasOwn(dicts, c) || Object.hasOwn(metas, c)); c = metas[c]?.fallback) {
+    seen.add(c);
+    if (Object.hasOwn(dicts, c)) chain.push(c);
+  }
   for (const c of [DEFAULT_LOCALE, 'ko']) if (Object.hasOwn(dicts, c) && !chain.includes(c)) chain.push(c);
   return chain;
 }
@@ -44,8 +54,10 @@ const toDate = (v) => (v instanceof Date ? v : new Date(v));
  * dicts(코드 → 사전)·metas(코드 → meta)를 주면 등록표 대신 그것을 써요(시험용).
  */
 export function createI18n(locale, dicts = BUILTIN, metas = dicts === BUILTIN ? BUILTIN_META : {}) {
-  const loc = typeof locale === 'string' && Object.hasOwn(dicts, locale) ? locale : DEFAULT_LOCALE;
-  const chain = chainOf(loc, dicts, metas);
+  const live = dicts === BUILTIN; // 등록표의 번역기: 팩을 나중에 받아도 따라가요
+  const loc = typeof locale === 'string' && (live ? isLocale(locale) : Object.hasOwn(dicts, locale)) ? locale : DEFAULT_LOCALE;
+  let chain = chainOf(loc, dicts, metas);
+  let chainAt = version;
   // 기본 옵션 포매터는 한 번만 만들고, 옵션을 직접 준 호출만 새로 만들어요.
   const defNumber = new Intl.NumberFormat(loc);
   const defDate = new Intl.DateTimeFormat(loc, { dateStyle: 'medium' });
@@ -72,6 +84,7 @@ export function createI18n(locale, dicts = BUILTIN, metas = dicts === BUILTIN ? 
 
   // 찾는 순서(chain)에서 처음 적힌 값. t 와 has 가 같은 규칙을 써요(앞 팩에 묶음·null 이 있으면 그 키는 글이 없는 것).
   const resolve = (key) => {
+    if (live && chainAt !== version) { chain = chainOf(loc, dicts, metas); chainAt = version; }
     for (const c of chain) {
       const v = lookup(dicts[c], key);
       if (v !== undefined) return v;
@@ -99,14 +112,70 @@ export function createI18n(locale, dicts = BUILTIN, metas = dicts === BUILTIN ? 
   return { locale: loc, t, has, plural, date, time, number, list, compare };
 }
 
+// ---------- 팩 받기(화면 빌드). Node 는 모든 팩을 이미 실어 와서 바로 끝나요.
+
+/** 팩 하나를 받아 등록표에 넣어요. 이미 있으면 바로, 받는 중이면 같은 약속을 돌려줘요. 실패하면 다음에 다시 받아요. */
+function loadPack(code) {
+  if (Object.hasOwn(BUILTIN, code)) return Promise.resolve();
+  if (!isLocale(code)) return Promise.resolve();
+  if (!pending.has(code)) {
+    const job = Promise.resolve().then(() => loadPackDict(code)).then((dict) => {
+      pending.delete(code);
+      if (dict && !Object.hasOwn(BUILTIN, code)) { BUILTIN[code] = dict; version += 1; }
+    }, (err) => { pending.delete(code); throw err; });
+    pending.set(code, job);
+  }
+  return pending.get(code);
+}
+
+/**
+ * 이 언어로 그리기 전에 있어야 하는 팩: 그 언어와 meta.fallback 줄(pt-BR → pt, 다 번역된 팩에서 멈춤), 끝까지 다 번역되지 않았으면 기준 언어 en,
+ * 그리고 언제나 ko(koT: AI 로 가는 글·한국어로 남기는 표시가 화면 언어와 상관없이 바로 써요). ko 화면이면 ko 하나예요.
+ */
+export function packsFor(locale) {
+  const loc = isLocale(locale) ? locale : DEFAULT_LOCALE;
+  const need = [];
+  let complete = false;
+  // 다 번역된 팩(status 'complete')에서 멈춰요: 빠진 키가 없으니 그 뒤 팩은 그리기 전에 필요 없어요(한가할 때 받음).
+  for (let c = loc; c && isLocale(c) && !need.includes(c) && !complete; c = BUILTIN_META[c]?.fallback) {
+    need.push(c);
+    complete = BUILTIN_META[c]?.status === 'complete';
+  }
+  if (!complete && isLocale(DEFAULT_LOCALE) && !need.includes(DEFAULT_LOCALE)) need.push(DEFAULT_LOCALE);
+  if (isLocale('ko') && !need.includes('ko')) need.push('ko');
+  return need;
+}
+
+/** 이 언어로 그릴 팩을 모두 받았는지 */
+export const localeReady = (locale) => packsFor(locale).every((c) => Object.hasOwn(BUILTIN, c));
+
+/** 이 언어로 그릴 팩을 받아요(첫 그리기와 언어 바꾸기 전에 기다림). */
+export const loadLocale = (locale) => Promise.all(packsFor(locale).map(loadPack)).then(() => undefined);
+
+/** 나머지 팩까지 모두 받아요(첫 그리기 뒤 한가할 때: 다른 언어로 쓴 글을 알아보는 곳들이 씀). */
+export const loadAllLocales = () => Promise.all(LOCALES.map(loadPack)).then(() => undefined);
+
+/** 받은 팩이 바뀐 횟수(모든 언어로 미리 만들어 두는 값을 다시 만들 때 견줌). */
+export const packsVersion = () => version;
+
 // 현재 로케일: 시작할 때는 'ko' 이고, 시작 코드가 진짜 언어로 바꿔요.
 let current = createI18n('ko');
+let wanted = null;
 const listeners = new Set();
 
-/** 현재 언어를 바꿔요. 등록되지 않은 코드는 기준 언어(en)예요. */
+/**
+ * 현재 언어를 바꿔요. 등록되지 않은 코드는 기준 언어(en)예요.
+ * 그 언어의 팩을 아직 받지 않았으면 받은 뒤에 바꾸고 알려요(그 사이 다른 언어를 고르면 마지막 것만). 화면은 loadLocale 을 먼저 기다리세요.
+ */
 export function setLocale(locale) {
-  const next = Object.hasOwn(BUILTIN, locale) ? locale : DEFAULT_LOCALE;
+  const next = isLocale(locale) ? locale : DEFAULT_LOCALE;
+  wanted = next;
   if (next === current.locale) return;
+  if (!localeReady(next)) {
+    // 받지 못하면 지금 언어로 남기고 화면에 알려요(onLocaleLoadError).
+    loadLocale(next).then(() => { if (wanted === next) setLocale(next); }, (err) => { if (wanted === next) { wanted = current.locale; localeLoadFailed(next, err); } });
+    return;
+  }
   current = createI18n(next);
   for (const fn of [...listeners]) fn(next);
 }
@@ -117,6 +186,19 @@ export const getLocale = () => current.locale;
 export function onLocaleChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+const failListeners = new Set();
+/** 언어 팩을 받지 못해 언어를 바꾸지 못했을 때 부를 함수를 등록해요(화면이 알림 줄로 알림). 돌려주는 함수로 해제합니다. */
+export function onLocaleLoadError(fn) {
+  failListeners.add(fn);
+  return () => failListeners.delete(fn);
+}
+/** 언어 팩을 받지 못했다고 알려요(setLocale 과, 팩을 먼저 받는 화면의 언어 바꾸기가 부름). 지금 언어는 그대로예요. */
+export function localeLoadFailed(locale, err) {
+  for (const fn of [...failListeners]) {
+    try { fn(locale, err); } catch { /* 알리는 쪽의 오류로 다른 쪽이 멈추지 않게 */ }
+  }
 }
 
 export const t = (key, params) => current.t(key, params);

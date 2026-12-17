@@ -188,3 +188,13 @@ export function firstWindow(items, { anchorId = null, focusId = null, limit = 15
   });
   return Math.max(0, start);
 }
+
+// 위로 불러온 옛 글을 나눠 그리기(components/Room.jsx): 한 번에 240건을 그리면 한 프레임이 60ms 넘게 멈춰서,
+// 불러오기 전 맨 앞 글(older.top) 바로 위부터 older.n 항목만 그리고 프레임마다 OLDER_STEP 씩 늘려요. 다 그리면 null.
+export const OLDER_STEP = 40;
+export function olderFrom(items, older) {
+  if (!older) return 0;
+  const at = items.findIndex((it) => it.type === 'msg' && it.m.id === older.top);
+  return at > 0 ? Math.max(0, at - older.n) : 0;
+}
+export const olderNext = (older, from) => (older && from - OLDER_STEP > 0 ? { ...older, n: older.n + OLDER_STEP } : null);

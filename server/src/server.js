@@ -79,8 +79,17 @@ const CLIENTS = ['mac', 'mobile']; // 로그인·소켓 인증의 client
 const SOCKET_MSG_MAX = 64 * 1024; // 원격 내 AI 메시지가 아닌 소켓 메시지 하나의 상한
 // 폰 앱(Capacitor)의 웹 화면 출처: iOS 는 capacitor://localhost, Android 는 https://localhost. 이 출처만 받고 CORS 머리를 줍니다(APP_ORIGINS).
 export const DEFAULT_APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
-const CORS_ALLOW_HEADERS = 'Authorization, Content-Type, X-Room-Proto, X-Upload-Id, X-File-Name';
-const CORS_EXPOSE_HEADERS = 'X-Message-Id';
+const CORS_ALLOW_HEADERS = 'Authorization, Content-Type, X-Room-Proto, X-Upload-Id, X-File-Name, If-None-Match';
+const CORS_EXPOSE_HEADERS = 'X-Message-Id, ETag';
+// ETag 를 붙이는 읽기 응답의 최소 크기(작은 응답은 304 로 아낄 것이 없음)
+const ETAG_MIN_BYTES = 1024;
+// If-None-Match 의 값들 가운데 이 ETag 와 같은 것이 있는지. 약한 표시(W/)와 앞단 압축이 붙인 꼬리(-gzip·-zstd·-br)는 떼고 견줘요.
+const etagCore = (v) => String(v).trim().replace(/^W\//, '').replace(/^"|"$/g, '').replace(/-(gzip|zstd|br|deflate)$/, '');
+export function etagMatches(header, tag) {
+  if (typeof header !== 'string' || !header) return false;
+  const want = etagCore(tag);
+  return header.split(',').some((v) => v.trim() === '*' || etagCore(v) === want);
+}
 // 폰 알림(docs/mobile-design.md 6절)
 const PUSH_SCOPES = ['important', 'all'];
 const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true };
@@ -90,6 +99,7 @@ const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 
 // 방 알림 방식(room_prefs): 'on' 모든 글 · 'mention' 멘션만(muted=1, 옛 "알림 끄기") · 'off' 알림 끔(muted=1 + mute_off=1, 키워드만). 앱의 notifyRules.mjs OFF_SILENT 와 같음.
 const MUTE_MODES = ['on', 'mention', 'off'];
 const OFF_SILENT = ['mention', 'question', 'reply', 'decision_request'];
+const REPLIES_BATCH_ROOTS = 200; // GET /api/rooms/:id/replies 의 roots 상한(메시지 한 쪽 120개보다 넉넉히)
 const muteModeOf = (p) => (!p?.muted ? 'on' : p.mute_off ? 'off' : 'mention');
 const MAC_ACTIVE_MS = 60e3; // Mac 이 이 시간 안에 입력이 있었다고 알렸으면(active) 폰 알림을 미룹니다.
 const FRONT_MS = 30e3; // 폰 소켓이 이 시간 안에 무엇이든 보냈어야(pong 포함) "앞에 있음"으로 봅니다.
@@ -230,6 +240,35 @@ export const PUBLIC_PASSWORD_MIN = 10;
 //   · TRUST_PROXY·TRUSTED_PROXY_IPS: TLS 를 끝내는 프록시(Caddy 등) 뒤에서만 띄웁니다. 없으면 모든 사람이 프록시 주소 하나로 보여
 //     접속 주소별 횟수 제한(로그인·가입)이 한 사람의 실수로 모두를 막거나, 거꾸로 제대로 막지 못합니다.
 //   · PUBLIC_URL 은 https: 설치 안내와 설치 스크립트가 이 주소를 내려 주므로 암호화되지 않은 주소를 퍼뜨리지 않게 합니다.
+// 인증 전 소켓 벌점 장부: windowMs 안에 strikes 번 시간을 넘긴 주소를 penaltyMs 동안 '줄 세우지 않음'으로 표시해요.
+// 주소는 cap 개까지만 기억하고, 넘으면 가장 오래 바뀌지 않은 주소부터 잊어요(Map 의 넣은 순서를 바뀐 순서로 씀).
+export function strikeBook({ strikes = 3, windowMs = 60e3, penaltyMs = 60e3, cap = 10000, now = Date.now } = {}) {
+  const book = new Map(); // 주소 -> { n: 이번 시간 안의 횟수, since: 세기 시작한 때, until: 줄 세우지 않는 때(0: 없음) }
+  return {
+    get size() { return book.size; },
+    has: (ip) => book.has(ip),
+    struck(ip) {
+      const e = book.get(ip);
+      if (!e) return false;
+      const t = now();
+      if (e.until > t) return true;
+      if (e.until || t - e.since > windowMs) book.delete(ip); // 벌이 끝났거나 세는 시간이 지남
+      return false;
+    },
+    strike(ip) {
+      const t = now();
+      let e = book.get(ip);
+      if (e) book.delete(ip); // 맨 뒤(가장 최근)로 옮김
+      if (!e || t - e.since > windowMs || (e.until && e.until <= t)) e = { n: 0, since: t, until: 0 };
+      e.n += 1;
+      if (e.n >= strikes) e.until = t + penaltyMs;
+      book.set(ip, e);
+      while (book.size > cap) book.delete(book.keys().next().value);
+      return e.until > t;
+    },
+  };
+}
+
 export function publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailTransport, mailFrom, signupCode = true }) {
   if (!(trustProxy === true || Number(trustProxy) >= 1)) return '공개 모드(PUBLIC_MODE=1)에서는 앞에 둔 프록시 수(TRUST_PROXY, 1 이상)를 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (!trustedProxies?.length) return '공개 모드(PUBLIC_MODE=1)에서는 프록시의 접속 주소(TRUSTED_PROXY_IPS)를 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
@@ -635,6 +674,18 @@ export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_cho
         AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
         AND r.archived = ?
       ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`;
+// 스레드마다 이 사람이 안 읽은 댓글 수(decorate 의 thread.unread)를 한 번에 셉니다. ?1: [[원글 번호, 이 번호 뒤부터 셈, 따라가는지(1·0)], ...], ?2: 보는 사람.
+// 원글을 썼거나 댓글을 단 사람(따라가는 사람)은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다. 스레드마다 SQL 3개를 부르던 것을 묶었어요(결과는 같음).
+export const THREAD_UNREAD_SQL = `SELECT json_extract(w.value, '$[0]') AS thread_id,
+        (SELECT COUNT(*) FROM messages x WHERE x.thread_id = json_extract(w.value, '$[0]') AND x.deleted = 0 AND x.author_id != ?2 AND x.id > json_extract(w.value, '$[1]')
+          AND ${authorVisible('x', '?2')} AND (json_extract(w.value, '$[2]') = 1 OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = ?2) OR json_extract(x.meta, '$.mentionAll') = 1)) AS n
+      FROM json_each(?1) w`;
+// 방 목록 줄마다의 마지막 글(미리보기, 잠긴 채로)을 한 번에 골라요. ?1: [[방 번호, 그 사람의 시작점(from_id)], ...], ?2: 보는 사람.
+// 방마다: 시작점 뒤의, 지우지 않은 방 본문 글(스레드 댓글 제외) 가운데 보이는 종류의 가장 마지막 글. 들어오기 전 질문에 걸린 판정 글과 내가 차단한 사람의 글은 뺍니다.
+export const LAST_MESSAGES_SQL = `SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, (SELECT pb.alias FROM personal_bots pb WHERE pb.user_id = m.author_id) AS author_bot_alias
+      FROM json_each(?1) w JOIN messages m ON m.id = (SELECT x.id FROM messages x WHERE x.room_id = json_extract(w.value, '$[0]') AND x.id > json_extract(w.value, '$[1]') AND x.deleted = 0 AND x.thread_id IS NULL
+          AND x.kind IN ('chat','question','ai_draft','ai_note','decision') AND ${linkedOk('x', "json_extract(w.value, '$[1]')")} AND ${authorVisible('x', '?2')} ORDER BY x.id DESC LIMIT 1)
+        JOIN users u ON u.id = m.author_id`;
 // 새 답글이 있는 내 스레드(알림 목록, GET /api/my-threads/unread): 방 목록의 thread_unread 와 같은 조건(원글·답글을 내가 썼거나 답글이 나를 부름, 아직 읽지 않은 남의 답글).
 // 일의 양을 묶어요: 최근 답글(?2: 이 번호보다 뒤의 글, 서버 전체 마지막 글 번호 - UNREAD_THREADS_WINDOW)만 읽어요. 그보다 오래된 안 읽은 답글은 방 목록의 숫자로만 남아요.
 // 댓글만 담은 인덱스(messages_replies: room_id, id)를 방마다 범위로 읽게 "x.id > ?2" 와 thread_floor 조건을 따로 적었어요. 측정: scripts/bench-rooms.mjs
@@ -805,6 +856,12 @@ export function createRoomServer({
     accountFailures: 30, // 한 계정이 10분 동안 틀릴 수 있는 횟수(접속 주소와 상관없이). 넘으면 처음 보는 주소 묶음마다 2번씩만
     accountFailuresHard: 300, // 한 계정이 10분 동안 틀린 횟수가 이만큼이면 처음 보는 주소는 모두 막음(주소를 아주 많이 바꿔 가며 맞혀 보는 것 막기)
     pendingSocketsPerIp: 50, // 한 접속 주소에서 아직 인증하지 않은 소켓 수
+    queuedSocketsPerIp: 250, // 위 자리가 꽉 찼을 때 한 접속 주소에서 자리를 기다릴 수 있는 연결 수(회사 NAT 뒤 앱이 한꺼번에 다시 붙을 때)
+    queuedSocketsTotal: 1000, // 서버 전체에서 자리를 기다릴 수 있는 연결 수(maxConnections 2000 의 절반)
+    preAuthStrikeMs: 60e3, // 인증하지 않고 시간을 넘긴 소켓이 자주 나온 주소에 줄을 세우지 않는 시간
+    preAuthStrikes: 3, // 아래 시간 안에 인증하지 않고 시간을 넘긴 소켓이 이만큼 나오면 그 주소에 줄을 세우지 않음(한 소켓으로 회사 NAT 전체를 막지 않게)
+    preAuthStrikeWindowMs: 60e3, // 위 횟수를 세는 시간
+    preAuthStrikeAddrs: 10000, // 시간을 넘긴 소켓을 세어 두는 주소 수 상한(넘으면 가장 오래 바뀌지 않은 주소부터 잊음)
     socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
     drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
     signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 인증번호 수(1분에 한 번은 따로 막음)
@@ -877,11 +934,19 @@ export function createRoomServer({
     issueUrl: f.issue_url || '', issueIid: f.issue_iid ?? null, issueState: f.issue_state || 'pending', issueError: issueErrorText(f.issue_error, locale),
   });
   // 내려받기 폴더의 version.json: { version, file, arch, sha256 } (app/scripts/release.mjs 가 만듭니다)
+  // version.json 은 파일 시각·크기가 바뀔 때만 다시 읽어요(앱이 다시 붙을 때마다 부르는 /api/health 가 매번 파일을 읽고 풀지 않게).
+  let releaseRead = null; // { key, bytes, info }
   function release() {
     if (!downloadDir) return null;
     try {
-      const bytes = readFileSync(join(downloadDir, 'version.json'));
-      const info = JSON.parse(bytes);
+      const path = join(downloadDir, 'version.json');
+      const st = statSync(path);
+      const key = `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+      if (releaseRead?.key !== key) {
+        const bytes = readFileSync(path);
+        releaseRead = { key, bytes, info: JSON.parse(bytes) };
+      }
+      const { bytes, info } = releaseRead;
       // 파일 이름은 내려받기 폴더 바로 아래의 것만 받습니다(경로 글자가 있으면 없는 것으로 봄).
       return info.file && /^[\w.-]+$/.test(info.file) && !info.file.startsWith('.') && existsSync(join(downloadDir, info.file)) ? { info, bytes } : null;
     } catch {
@@ -1055,8 +1120,7 @@ export function createRoomServer({
 
     // 방에 들어오기 전의 글(m.from_id 까지)은 안 읽은 수·열린 요청 수에 넣지 않습니다(그 글은 이 사람에게 주지 않음).
     rooms: db.prepare(ROOMS_SQL),
-    lastMessage: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, (SELECT pb.alias FROM personal_bots pb WHERE pb.user_id = m.author_id) AS author_bot_alias FROM messages m JOIN users u ON u.id = m.author_id
-      WHERE m.room_id = ?1 AND m.id > ?2 AND m.deleted = 0 AND m.thread_id IS NULL AND m.kind IN ('chat','question','ai_draft','ai_note','decision') AND ${linkedOk('m', '?2')} AND ${authorVisible('m', '?3')} ORDER BY m.id DESC LIMIT 1`),
+    lastMessages: db.prepare(LAST_MESSAGES_SQL),
     room: db.prepare('SELECT * FROM rooms WHERE id = ?'),
     updateRoom: db.prepare('UPDATE rooms SET title = ?, description = ?, kind = ?, visibility = ?, stage = ?, stages = ?, archived = ?, updated_at = ? WHERE id = ?'),
     touchRoom: db.prepare('UPDATE rooms SET updated_at = ? WHERE id = ?'),
@@ -1177,6 +1241,8 @@ export function createRoomServer({
     removeBlock: db.prepare('DELETE FROM user_blocks WHERE user_id = ? AND target_id = ?'),
     hasBlock: db.prepare('SELECT created_at AS createdAt FROM user_blocks WHERE user_id = ? AND target_id = ?'),
     hasBlocks: db.prepare('SELECT 1 FROM user_blocks WHERE user_id = ? LIMIT 1'),
+    blockersOf: db.prepare('SELECT user_id FROM user_blocks WHERE target_id = ?'),
+    blockersAmong: db.prepare('SELECT DISTINCT user_id FROM user_blocks WHERE user_id IN (SELECT value FROM json_each(?))'),
     pairBlocked: db.prepare('SELECT 1 FROM user_blocks WHERE (user_id = ?1 AND target_id = ?2) OR (user_id = ?2 AND target_id = ?1) LIMIT 1'),
     insertFeedback: db.prepare('INSERT INTO feedback (user_id, kind, title, body, app_version, os, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     feedback: db.prepare('SELECT f.*, u.name AS user_name, u.email AS user_email FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.id = ?'),
@@ -1205,6 +1271,9 @@ export function createRoomServer({
     staleFiles: db.prepare('SELECT * FROM files WHERE message_id IS NULL AND created_at < ?'),
     message: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
       JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id WHERE m.id = ?`),
+    // q.message 를 여러 글에 한 번에(번호 JSON 배열)
+    messagesByIds: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, t.name AS target_name FROM messages m
+      JOIN users u ON u.id = m.author_id LEFT JOIN users t ON t.id = m.target_user_id WHERE m.id IN (SELECT value FROM json_each(?))`),
     pendingAiMentions: db.prepare(`SELECT m.room_id AS roomId, m.id AS messageId
       FROM members me JOIN rooms r ON r.id = me.room_id AND r.archived = 0
       JOIN spaces s ON s.id = r.space_id AND s.deleted_at IS NULL
@@ -1326,15 +1395,21 @@ export function createRoomServer({
       WHERE m.thread_id = ? ORDER BY m.id DESC LIMIT ?`),
     threadReply: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
       WHERE m.thread_id = ? AND m.id = ?`),
+    repliesOfRoots: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.thread_id IN (SELECT value FROM json_each(?1)) AND m.id > ?2 ORDER BY m.id ASC LIMIT ?3`),
     threadReplyExistsBefore: db.prepare('SELECT 1 AS x FROM messages WHERE thread_id = ? AND id < ? LIMIT 1'),
     threadReplyExistsAfter: db.prepare('SELECT 1 AS x FROM messages WHERE thread_id = ? AND id > ? LIMIT 1'),
     threadStats: db.prepare(`SELECT thread_id, COUNT(*) AS n, MAX(id) AS last_id, MAX(created_at) AS last_at FROM messages x
       WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted = 0 AND ${authorVisible('x', '?2')} GROUP BY thread_id`),
     threadAuthors: db.prepare(`SELECT DISTINCT thread_id, author_id FROM messages x
       WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted = 0 AND ${authorVisible('x', '?2')}`),
-    threadUnread: db.prepare(`SELECT COUNT(*) AS n FROM messages x WHERE x.thread_id = ?1 AND x.deleted = 0 AND x.author_id != ?2 AND x.id > ?3
-      AND ${authorVisible('x', '?2')} AND (?4 = 1 OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = ?2) OR json_extract(x.meta, '$.mentionAll') = 1)`),
+    threadUnreadMany: db.prepare(THREAD_UNREAD_SQL),
+    // othersEver: 이 방에 나 말고 다른 사람이 있었던 적(구성원·글·할 일)
+    otherMember: db.prepare('SELECT 1 FROM members WHERE room_id = ? AND user_id != ? LIMIT 1'),
+    otherAuthor: db.prepare('SELECT 1 FROM messages WHERE room_id = ? AND author_id != ? LIMIT 1'),
+    otherTask: db.prepare('SELECT 1 FROM tasks WHERE room_id = ? AND (owner_id != ? OR COALESCE(created_by, owner_id) != ?) LIMIT 1'),
     threadRead: db.prepare('SELECT last_read_id FROM thread_reads WHERE user_id = ? AND thread_id = ?'),
+    threadReadsOf: db.prepare('SELECT thread_id, last_read_id FROM thread_reads WHERE user_id = ? AND thread_id IN (SELECT value FROM json_each(?))'),
     unreadThreads: db.prepare(UNREAD_THREADS_SQL),
     lastMessageId: db.prepare('SELECT MAX(id) AS id FROM messages'),
     setThreadRead: db.prepare(`INSERT INTO thread_reads (user_id, thread_id, last_read_id) VALUES (?, ?, ?)
@@ -1837,13 +1912,19 @@ export function createRoomServer({
     const ownerToken = m.authorIsAi && m.authorId && m.meta?.botHandoff ? handoffTokenOf(m.id) : '';
     const ownerText = ownerToken ? JSON.stringify({ type: 'event', roomId, event, data: { ...m, meta: { ...m.meta, botHandoff: { ...m.meta.botHandoff, token: ownerToken } } } }) : '';
     const group = !isDm(q.room.get(roomId));
-    for (const id of readersOf(roomId, linked || m.threadId || m.id)) {
+    // 차단 관계는 받는 사람마다 묻지 않고 한 번에 읽어요: 글쓴이·판정한 사람을 차단한 사람, (스레드 댓글이면) 누구든 차단한 사람.
+    const readers = readersOf(roomId, linked || m.threadId || m.id).filter((id) => sockets.get(id)?.size);
+    if (!readers.length) return;
+    const blockersOf = (target) => new Set(target ? q.blockersOf.all(target).map((r) => r.user_id) : []);
+    const authorBlockers = m.authorId && m.kind !== 'system' ? blockersOf(m.authorId) : new Set();
+    const decisionBlockers = blockersOf(m.decision?.decidedBy);
+    const anyBlockers = m.threadRoot ? new Set(q.blockersAmong.all(JSON.stringify(readers)).map((r) => r.user_id)) : new Set();
+    for (const id of readers) {
       const sessions = sockets.get(id);
-      if (!sessions?.size) continue;
-      const blocked = m.authorId && m.kind !== 'system' && q.hasBlock.get(id, m.authorId);
-      const hiddenDecision = m.decision?.decidedBy && q.hasBlock.get(id, m.decision.decidedBy);
+      const blocked = authorBlockers.has(id);
+      const hiddenDecision = decisionBlockers.has(id);
       let payload = id === replyRecipient ? personal : ownerText && id === m.authorId ? ownerText : text;
-      if (blocked || hiddenDecision || (m.threadRoot && q.hasBlocks.get(id))) {
+      if (blocked || hiddenDecision || anyBlockers.has(id)) {
         let data = id === replyRecipient ? { ...m, replyToMe: true } : m;
         if (hiddenDecision) data = { ...data, decision: { ...m.decision, body: '', keyVersion: 0 } };
         if (blocked) data = group ? concealMessage(m) : { ...m, blockedByViewer: true };
@@ -3502,6 +3583,7 @@ export function createRoomServer({
     const stats = new Map(q.threadStats.all(ids, userId ?? 0).map((t) => [t.thread_id, t]));
     const authors = new Map();
     if (stats.size) for (const a of q.threadAuthors.all(ids, userId ?? 0)) (authors.get(a.thread_id) || authors.set(a.thread_id, []).get(a.thread_id)).push(a.author_id);
+    const unread = userId && stats.size ? threadUnreadOf(list.filter((m) => stats.has(m.id)), authors, userId) : new Map();
     const blocks = userId && !isDm(q.room.get(list[0].roomId)) ? new Set(q.blockIds.all(userId).map((row) => row.userId)) : null;
     const questionDecisions = new Map();
     if (userId) {
@@ -3541,7 +3623,7 @@ export function createRoomServer({
       const t = stats.get(m.id);
       if (t) {
         out.thread = { count: t.n, lastId: t.last_id, lastAt: t.last_at, participants: authors.get(m.id) || [] };
-        if (userId) out.thread.unread = threadUnread(m.roomId, m.id, m.authorId, out.thread.participants, userId);
+        if (userId) out.thread.unread = unread.get(m.id) || 0;
       }
       // 시도 표(G2)는 보는 사람이 글쓴이(봇 주인)일 때만
       if (userId && m.authorIsAi && m.authorId === userId && m.meta?.botHandoff) {
@@ -3558,13 +3640,20 @@ export function createRoomServer({
     const t = JSON.parse(row.meta || '{}').botHandoff?.token;
     return typeof t === 'string' ? t : '';
   }
-  // 스레드에서 이 사람이 안 읽은 댓글 수. 원글을 썼거나 댓글을 단 사람은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다.
-  function threadUnread(roomId, rootId, rootAuthorId, participants, userId) {
-    const me = q.member.get(roomId, userId);
-    if (!me) return 0;
-    const from = Math.max(q.threadRead.get(userId, rootId)?.last_read_id || 0, me.thread_floor || 0);
-    const follows = rootAuthorId === userId || participants.includes(userId);
-    return q.threadUnread.get(rootId, userId, from, follows ? 1 : 0).n;
+  // 스레드에서 이 사람이 안 읽은 댓글 수(원글 번호 → 수). 원글을 썼거나 댓글을 단 사람은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다.
+  // 방의 구성원이 아니면 0 입니다. 원글마다 SQL 을 부르지 않고 방마다 구성원 줄 하나, 스레드 읽음 한 번, 셈 한 번으로 묶어요(THREAD_UNREAD_SQL).
+  function threadUnreadOf(roots, authors, userId) {
+    const out = new Map();
+    const byRoom = new Map();
+    for (const m of roots) (byRoom.get(m.roomId) || byRoom.set(m.roomId, []).get(m.roomId)).push(m);
+    for (const [roomId, list] of byRoom) {
+      const me = q.member.get(roomId, userId);
+      if (!me) continue;
+      const reads = new Map(q.threadReadsOf.all(userId, JSON.stringify(list.map((m) => m.id))).map((r) => [r.thread_id, r.last_read_id]));
+      const want = list.map((m) => [m.id, Math.max(reads.get(m.id) || 0, me.thread_floor || 0), m.authorId === userId || (authors.get(m.id) || []).includes(userId) ? 1 : 0]);
+      for (const r of q.threadUnreadMany.all(JSON.stringify(want), userId)) out.set(r.thread_id, r.n);
+    }
+    return out;
   }
   function messageOut(id, userId) {
     return decorate([withDecision(rowMessage(q.message.get(id)))], userId)[0];
@@ -3859,9 +3948,7 @@ export function createRoomServer({
   // 다른 사람이 있었던 적: 만든 사람이 아니거나, 다른 구성원(지금), 다른 사람이 쓴 글(들어옴·나감 기록 포함, 지운 글도 셈), 다른 사람이 맡거나 올린 할 일
   function othersEver(room, userId) {
     if (room.created_by !== userId) return true;
-    return !!(db.prepare('SELECT 1 FROM members WHERE room_id = ? AND user_id != ? LIMIT 1').get(room.id, userId)
-      || db.prepare('SELECT 1 FROM messages WHERE room_id = ? AND author_id != ? LIMIT 1').get(room.id, userId)
-      || db.prepare('SELECT 1 FROM tasks WHERE room_id = ? AND (owner_id != ? OR COALESCE(created_by, owner_id) != ?) LIMIT 1').get(room.id, userId, userId));
+    return !!(q.otherMember.get(room.id, userId) || q.otherAuthor.get(room.id, userId) || q.otherTask.get(room.id, userId, userId));
   }
 
   function roomSnapshot(roomId, userId, { around = null, latest = false, limit = null } = {}) {
@@ -3875,13 +3962,15 @@ export function createRoomServer({
     let win = messageWindow(roomId, around ? { around, limit } : { limit }, userId);
     if (!around && !latest && firstUnreadId && win.hasMore && win.messages.length && firstUnreadId < win.messages[0].id) win = messageWindow(roomId, { around: firstUnreadId, limit }, userId);
     const { messages, hasMore, hasNewer } = win;
+    const pref = q.pref.get(userId, roomId);
+    const viewer = me && !isDm(room) ? q.userById.get(userId) : null;
     return {
       // 서버의 지금 시각: 기다리는 시간(단계에 들어온 뒤 5분 등)을 이 Mac 의 시계가 아니라 서버 기준으로 셉니다.
       now: now(),
       // othersEver(3a-2): 이 방에 나 말고 다른 사람이 있었던 적이 있는지(지금·예전 구성원, 다른 사람이 쓴 글·할 일, 만든 사람).
       // 흐름 작업은 이 값이 참이면 늘 남의 글 차례로 봐요. 앱은 값이 없으면(옛 서버) 있었던 것으로 봐요.
       room: { ...roomOut(room, userId), othersEver: othersEver(room, userId) },
-      prefs: { favorite: !!q.pref.get(userId, roomId)?.favorite, muted: !!q.pref.get(userId, roomId)?.muted, mute: muteModeOf(q.pref.get(userId, roomId)) },
+      prefs: { favorite: !!pref?.favorite, muted: !!pref?.muted, mute: muteModeOf(pref) },
       pins: pinsOut(roomId, floor, userId),
       // botOthers: 이 대화에서 정한 "다른 사람이 내 봇 부르기"('members'·'off', 없으면 null = 기본값 따르기). 구성원 줄의 같은 값과 같아요.
       me: me ? { userId: me.user_id, role: me.role, ai: me.ai, lastReadId: me.last_read_id, aiChosen: !!me.ai_chosen, botOthers: BOT_OTHERS.includes(me.bot_others) ? me.bot_others : null } : null,
@@ -3892,11 +3981,11 @@ export function createRoomServer({
       firstUnreadId,
       // 안 읽은 글 수("놓친 내용 요약" 단추를 보일지 정하는 데 씁니다)
       unreadCount: me ? q.unreadCount.get(roomId, readTo, userId, floor).n : 0,
-      canEditGuide: !!me && !isDm(room) && canEditGuide(room, q.userById.get(userId)),
-      canEditContext: !!me && !isDm(room) && canEditContext(room, q.userById.get(userId)),
-      canArchive: !!me && !isDm(room) && canArchive(room, q.userById.get(userId)),
+      canEditGuide: !!viewer && canEditGuide(room, viewer),
+      canEditContext: !!viewer && canEditContext(room, viewer),
+      canArchive: !!viewer && canArchive(room, viewer),
       // 구성원 줄의 [내보내기]를 보일지(채널 관리자, 보관하지 않은 채널). 누구를 내보낼 수 있는지(본인·만든 사람 제외)는 화면이 구성원 줄로 정해요.
-      canManageMembers: !!me && !isDm(room) && !room.archived && canManageMembers(room, q.userById.get(userId)),
+      canManageMembers: !!viewer && !room.archived && canManageMembers(room, viewer),
       artifacts: artifactsOut(roomId),
       tasks: tasksOut(roomId),
       passes: passesOut(roomId),
@@ -4889,9 +4978,11 @@ export function createRoomServer({
   }
 
   function roomsFor(user, archived) {
-    return q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0).map((r) => {
-      // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다.
-      const last = r.my_ai ? q.lastMessage.get(r.id, r.my_from_id || 0, user.id) : null;
+    const rows = q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0);
+    // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다(방마다 묻지 않고 한 번에).
+    const lasts = new Map(q.lastMessages.all(JSON.stringify(rows.filter((r) => r.my_ai).map((r) => [r.id, r.my_from_id || 0])), user.id).map((m) => [m.room_id, m]));
+    return rows.map((r) => {
+      const last = r.my_ai ? lasts.get(r.id) || null : null;
       const dm = dmOf(r, user.id);
       return {
         ...(dm ? { dm } : {}), favorite: !!r.favorite, muted: !!r.muted, mute: muteModeOf(r),
@@ -6029,6 +6120,8 @@ export function createRoomServer({
         signupCode, orgs: true,
         // draftFiles: AI 답(ai_draft)에 첨부를 붙일 수 있음. decisionFiles: 판정(POST /decisions)에 첨부를 붙일 수 있음. 옛 서버는 두 값이 없어 앱이 첨부 칸을 숨깁니다.
         draftFiles: true, decisionFiles: true,
+        // repliesBatch: 여러 스레드의 댓글을 한 번에 주는 GET /api/rooms/:id/replies 가 있음(Mac 의 지난 글 채우기가 스레드마다 묻지 않게). 옛 서버는 없어 앱이 스레드마다 받아요.
+        repliesBatch: true,
         // games: 대화방 게임 틀(games.js)의 판. 옛 서버는 값이 없고 GET /games 가 404 라, 새 앱의 게임 고르기 창이 "서버를 업데이트하면 게임을 열 수 있어요"를 보이고 사다리만 열어요.
         games: 1,
         // push: 폰 알림을 보낼 수 있는지(발송부 키가 있는지). 둘 다 false 면 등록은 받지만 알림은 가지 않습니다.
@@ -7929,6 +8022,29 @@ export function createRoomServer({
         lastReadId: Math.max(q.threadRead.get(user.id, root.id)?.last_read_id || 0, q.member.get(roomId, user.id)?.thread_floor || 0),
       };
     }),
+    // 여러 스레드의 댓글(Mac 의 지난 글 채우기): roots 로 준 원글들의 댓글을 after 뒤부터 번호순으로 limit 개까지 한 번에 줍니다.
+    // 스레드 하나를 읽는 경로(위)와 같은 규칙이에요: 이 방의 원글이고 내가 받을 수 있는 글(시작점 뒤)일 때만, 댓글은 지운 것을 포함해 같은 모양으로.
+    // 받을 수 없는 원글은 빼고 그 번호를 roots 에 넣지 않아요(앱은 roots 에 든 원글만 다 받은 것으로 봐요). hasNewer: 뒤에 댓글이 더 있음.
+    R('GET', '/api/rooms/(\\d+)/replies', (req, b, [id], url) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      visibleRoom(roomId, user.id);
+      const raw = String(url.searchParams.get('roots') || '');
+      if (!/^\d+(,\d+)*$/.test(raw)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
+      const ids = [...new Set(raw.split(',').map(Number))];
+      if (ids.length > REPLIES_BATCH_ROOTS || ids.some((n) => !Number.isSafeInteger(n) || n < 1)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
+      const afterRaw = url.searchParams.get('after') ?? '0';
+      const limitRaw = url.searchParams.get('limit') ?? '500';
+      if (!/^\d+$/.test(afterRaw) || !/^\d+$/.test(limitRaw)) throw new HttpError(400, 'bad_page', 'errors.bad_page_3');
+      const after = Number(afterRaw);
+      const limit = Number(limitRaw);
+      if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new HttpError(400, 'bad_limit', 'errors.bad_limit_2');
+      const floor = floorOf(roomId, user.id);
+      const roots = q.messagesByIds.all(JSON.stringify(ids)).filter((m) => m.room_id === roomId && !m.thread_id && m.id > floor).map((m) => m.id).sort((x, y) => x - y);
+      const rows = roots.length ? q.repliesOfRoots.all(JSON.stringify(roots), after, limit + 1) : [];
+      const page = rows.slice(0, limit);
+      return { roots, replies: decorate(page.map(rowMessage).map(withDecision), user.id), hasNewer: rows.length > limit };
+    }),
     R('POST', '/api/rooms/(\\d+)/threads/(\\d+)/read', (req, b, [id, mid]) => {
       const user = auth(req);
       const roomId = Number(id);
@@ -8307,12 +8423,15 @@ export function createRoomServer({
     R('GET', '/api/my-threads/unread', (req) => {
       const user = auth(req);
       const floor = Math.max(0, (q.lastMessageId.get()?.id || 0) - UNREAD_THREADS_WINDOW);
-      const rows = q.unreadThreads.all(user.id, floor).filter((t) => canSeeRoom(t.roomId, user.id));
+      const seeRoom = new Map(); // 방마다 한 번만 확인해요(스레드 50개가 몇 방에 모여 있음)
+      const rows = q.unreadThreads.all(user.id, floor).filter((t) => seeRoom.get(t.roomId) ?? seeRoom.set(t.roomId, canSeeRoom(t.roomId, user.id)).get(t.roomId));
       // decorate 는 한 방의 글들을 한 번에 붙이는 함수라(차단·방 종류가 방마다 다름) 방별로 모아 한 번씩만 불러요(스레드마다 부르지 않게).
+      // 원글도 한 번에 읽어요(스레드마다 q.message 를 부르지 않게).
+      const rootRows = new Map(q.messagesByIds.all(JSON.stringify(rows.map((t) => t.threadId))).map((m) => [m.id, m]));
       const roots = new Map();
       const byRoom = new Map();
       for (const t of rows) {
-        const m = withDecision(rowMessage(q.message.get(t.threadId)));
+        const m = withDecision(rowMessage(rootRows.get(t.threadId)));
         (byRoom.get(m.roomId) || byRoom.set(m.roomId, []).get(m.roomId)).push(m);
       }
       for (const list of byRoom.values()) for (const m of decorate(list, user.id)) roots.set(m.id, m);
@@ -9230,8 +9349,19 @@ export function createRoomServer({
       const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readJson(req) : {};
       const out = await route[2](req, body, params, url, res);
       if (res.writableEnded) return;
+      const text = JSON.stringify(out);
+      // 자주 그대로 다시 받는 읽기(방 목록 등): 본문의 해시를 ETag 로 주고, 앱이 받아 둔 값(If-None-Match)과 같으면 본문 없이 304 로 답해요.
+      // 처리는 그대로 하므로(본문만 생략) 결과는 같아요. 앞단 압축(Caddy encode)이 붙인 W/ 와 -gzip 같은 꼬리는 떼고 견줘요.
+      if (req.method === 'GET' && text.length >= ETAG_MIN_BYTES) {
+        const tag = `"${crypto.createHash('sha1').update(text).digest('base64url')}"`;
+        res.setHeader('ETag', tag);
+        if (etagMatches(req.headers['if-none-match'], tag)) {
+          res.writeHead(304);
+          return void res.end();
+        }
+      }
       res.writeHead(200);
-      res.end(JSON.stringify(out));
+      res.end(text);
     } catch (err) {
       const e = diskFullError(err);
       const status = e.status || 500;
@@ -9256,8 +9386,109 @@ export function createRoomServer({
   // 소켓 메시지 하나의 상한: 원격 내 AI 메시지만 remoteBodyMax 까지 받고, 그 밖의 메시지는 SOCKET_MSG_MAX(64KB)를 넘으면 버립니다.
   const wss = new WebSocketServer({ noServer: true, path: '/ws', maxPayload: Math.max(SOCKET_MSG_MAX, LIM.remoteBodyMax + 1024), verifyClient: ({ req }) => hostAllowed(req) && !browserOrigin(req) });
   // 업그레이드 요청은 모두 /ws 의 처리기가 받습니다. /ws 가 아닌 다른 경로는 그 처리기가 400 으로 거절합니다.
+  // 인증 전 소켓 자리(접속 주소마다 pendingSocketsPerIp 개): 붙기만 하고 인증하지 않는 연결로 자리를 채우지 못하게 합니다.
+  // - 자리는 인증 메시지를 받거나 소켓이 닫히면 바로 비고, 인증하지 않고 authWaitMs 를 넘긴 소켓은 4400(auth_timeout)으로 닫습니다.
+  // - 자리가 꽉 찼을 때 새 연결은 바로 1013 으로 닫지 않고, WebSocket 으로 바꾸기 전에 잠깐(도착부터 authWaitMs 까지) 줄을 세웁니다.
+  //   회사 NAT 뒤의 앱 수백 개가 서버를 다시 켠 직후 한꺼번에 붙어도, 앞의 연결이 인증하는 대로(왕복 한 번) 자리가 비어 차례로 붙습니다.
+  //   기다리는 연결은 HTTP 요청만 받아 둔 상태(소켓 객체·타이머 없음)이고, 주소마다 queuedSocketsPerIp, 서버 전체 queuedSocketsTotal 까지만 둡니다.
+  // - 인증하지 않고 시간을 넘긴 소켓이 preAuthStrikeWindowMs 안에 preAuthStrikes 번 나온 주소는 preAuthStrikeMs 동안 줄을 세우지 않습니다
+  //   (예전처럼 자리가 없으면 바로 1013). 오래 머문 소켓 하나로 같은 NAT 뒤 모두가 1분 동안 줄을 못 서지 않게 몇 번을 봐요.
+  //   그래서 인증하지 않는 연결을 쏟아붓는 주소가 붙잡는 소켓은 처음 몇 번의 authWaitMs 뒤로 예전과 같은 pendingSocketsPerIp 개예요.
+  //   세어 두는 주소 수는 preAuthStrikeAddrs 까지예요(넘으면 가장 오래 바뀌지 않은 주소부터 잊어 메모리가 끝없이 늘지 않음).
+  const preAuth = new Map(); // 접속 주소 -> { n: 차지한 자리 수, queue: 자리를 기다리는 연결 }
+  const preAuthStrikes = strikeBook({ strikes: LIM.preAuthStrikes, windowMs: LIM.preAuthStrikeWindowMs, penaltyMs: LIM.preAuthStrikeMs, cap: LIM.preAuthStrikeAddrs });
+  let preAuthQueued = 0; // 서버 전체에서 자리를 기다리는 연결 수
+  const preAuthGate = (ip) => {
+    let g = preAuth.get(ip);
+    if (!g) preAuth.set(ip, (g = { n: 0, queue: [] }));
+    return g;
+  };
+  const preAuthTidy = (ip, g) => { if (!g.n && !g.queue.length) preAuth.delete(ip); };
+  const preAuthStruck = (ip) => preAuthStrikes.struck(ip);
+  const preAuthStrike = (ip) => preAuthStrikes.strike(ip);
+  // 자리를 주지 않는 연결: 예전과 같이 WebSocket 으로 바꾼 뒤 1013 으로 닫습니다(앱은 1013 을 받으면 간격을 두고 다시 붙음).
+  function refuseUpgrade(req, socket, head) {
+    if (socket.destroyed) return;
+    wss.handleUpgrade(req, socket, head, (ws) => { ws.on('error', () => {}); shut(ws, 1013, 'try_again_later'); });
+  }
+  // 자리 하나를 차지하고 WebSocket 으로 바꿉니다. 자리는 인증 메시지를 받거나(연결 처리기) 소켓이 닫히면 비웁니다.
+  function admitUpgrade(req, socket, head, ip, arrived) {
+    const g = preAuthGate(ip);
+    g.n += 1;
+    const slot = {
+      arrived,
+      done: false,
+      release() {
+        if (slot.done) return;
+        slot.done = true;
+        g.n -= 1;
+        preAuthPump(ip, g);
+        preAuthTidy(ip, g);
+      },
+    };
+    socket.once('close', slot.release); // 바꾸지 못한 업그레이드(잘못된 경로·헤더)도 닫히면 자리를 돌려줌
+    wss.handleUpgrade(req, socket, head, (ws) => { req.preAuthSlot = slot; wss.emit('connection', ws, req); });
+  }
+  // 자리가 비면 줄의 맨 앞부터 들입니다. 그 주소가 시간을 넘긴 소켓을 냈으면 줄을 모두 1013 으로 돌려보냅니다.
+  function preAuthPump(ip, g) {
+    const struck = preAuthStruck(ip);
+    while (g.queue.length && (struck || g.n < LIM.pendingSocketsPerIp)) {
+      const e = g.queue.shift();
+      preAuthQueued -= 1;
+      const head = unqueue(e);
+      if (e.socket.destroyed) continue;
+      if (struck) refuseUpgrade(e.req, e.socket, head);
+      else admitUpgrade(e.req, e.socket, head, ip, e.arrived);
+    }
+  }
+  // 줄에서 뺄 때: 기다리는 동안 붙인 처리기를 떼고, 그동안 받은 바이트를 head 뒤에 붙여 ws 에 넘깁니다(같은 틱에 ws 가 받기 시작).
+  function unqueue(e) {
+    clearTimeout(e.timer);
+    e.socket.removeListener('close', e.gone);
+    e.socket.removeListener('end', e.ended);
+    e.socket.removeListener('data', e.onData);
+    return e.extra.length ? Buffer.concat([e.head, ...e.extra]) : e.head;
+  }
   server.on('upgrade', (req, socket, head) => {
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    socket.on('error', () => {}); // 기다리는 동안 상대가 끊어도 서버가 죽지 않게(바꾼 뒤에는 ws 가 따로 받음)
+    const ip = ipKey(req);
+    const arrived = Date.now();
+    const g = preAuthGate(ip);
+    if (g.n < LIM.pendingSocketsPerIp) return void admitUpgrade(req, socket, head, ip, arrived);
+    if (preAuthStruck(ip) || g.queue.length >= LIM.queuedSocketsPerIp || preAuthQueued >= LIM.queuedSocketsTotal) {
+      preAuthTidy(ip, g);
+      return void refuseUpgrade(req, socket, head);
+    }
+    const e = { req, socket, head, arrived, extra: [], bytes: 0, timer: null };
+    e.gone = () => { // 기다리다 상대가 끊음
+      const i = g.queue.indexOf(e);
+      if (i < 0) return;
+      g.queue.splice(i, 1);
+      preAuthQueued -= 1;
+      unqueue(e);
+      preAuthTidy(ip, g);
+    };
+    // 기다리는 동안에도 소켓을 읽어야 상대가 끊은 것(FIN)을 알아챕니다. 앱은 101 을 받기 전에 아무것도 보내지 않으므로, 받은 것은 넘겨주기만 하고 4KB 를 넘으면 끊습니다.
+    e.ended = () => socket.destroy();
+    e.onData = (chunk) => {
+      e.extra.push(chunk);
+      e.bytes += chunk.length;
+      if (e.bytes > 4096) socket.destroy();
+    };
+    e.timer = setTimeout(() => { // authWaitMs 안에 자리가 나지 않음
+      const i = g.queue.indexOf(e);
+      if (i < 0) return;
+      g.queue.splice(i, 1);
+      preAuthQueued -= 1;
+      const rest = unqueue(e);
+      preAuthTidy(ip, g);
+      refuseUpgrade(req, socket, rest);
+    }, authWaitMs);
+    socket.once('close', e.gone);
+    socket.once('end', e.ended);
+    socket.on('data', e.onData);
+    g.queue.push(e);
+    preAuthQueued += 1;
   });
   server.on('clientError', (err, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); });
   wss.on('error', () => {});
@@ -9276,20 +9507,20 @@ export function createRoomServer({
     // 새 방식: 주소에 토큰 없이 붙은 뒤 첫 메시지로 { type: 'auth', token, proto } 를 보냅니다(토큰이 프록시 접근 로그에 남지 않게).
     // authWaitMs(5초) 안에 오지 않으면 4400(auth_timeout), 첫 메시지가 auth 가 아니면 4400(bad_handshake)으로 닫습니다.
     // 4401 은 토큰이 틀리거나 끝난 경우에만 씁니다(앱이 4401 을 "다시 로그인"으로 처리하므로, 순서·시간 문제로 로그아웃되지 않게).
-    // 인증 전 소켓은 접속 주소마다 정해진 수까지만 받습니다(붙기만 하고 인증하지 않는 연결로 자리를 채우지 못하게).
-    const ip = ipKey(req);
-    const waiting = pendingByIp.get(ip) || 0;
-    if (waiting >= LIM.pendingSocketsPerIp) return void shut(ws, 1013, 'try_again_later');
-    pendingByIp.set(ip, waiting + 1);
-    let pending = true;
+    // 인증 전 소켓 자리(위의 upgrade 처리기)는 인증 메시지를 받으면 바로 비웁니다. 기다릴 수 있는 시간은 도착부터 authWaitMs 이고,
+    // 줄을 서느라 늦게 들어온 소켓에도 인증 메시지가 올 만큼(최대 1초)은 줍니다.
+    const slot = req.preAuthSlot;
     const release = () => {
-      if (!pending) return;
-      pending = false;
       clearTimeout(timer);
-      const n = (pendingByIp.get(ip) || 1) - 1;
-      if (n > 0) pendingByIp.set(ip, n); else pendingByIp.delete(ip);
+      slot?.release();
     };
-    const timer = setTimeout(() => { release(); shut(ws, 4400, 'auth_timeout'); }, authWaitMs);
+    const left = slot ? Math.max(Math.min(authWaitMs, 1000), slot.arrived + authWaitMs - Date.now()) : authWaitMs;
+    const timer = setTimeout(() => {
+      // 시간을 넘기도록 인증하지 않은 소켓을 셉니다. 자주 나온 주소는 한동안 줄을 세우지 않습니다(자리를 비우기 전에 표시해 기다리던 연결도 돌려보냄).
+      if (slot) preAuthStrike(ipKey(req));
+      release();
+      shut(ws, 4400, 'auth_timeout');
+    }, left);
     ws.once('close', release);
     ws.once('message', (raw) => {
       release();
@@ -9302,7 +9533,6 @@ export function createRoomServer({
       startSocket(ws, msg.token, Number(msg.proto) || proto, msg);
     });
   });
-  const pendingByIp = new Map(); // 접속 주소 -> 아직 인증하지 않은 소켓 수
 
   function startSocket(ws, token, proto, hello = {}) {
     // 종단간 암호화 전의 앱은 받지 않습니다. 4401 로 닫아 로그인 화면으로 보내고, 거기서 로그인하면 업데이트 안내를 받습니다.
@@ -9343,7 +9573,7 @@ export function createRoomServer({
     ws.aiWhy = new Map(); // 방마다, 꺼짐이면 그 까닭('folder'·'ai')
     ws.progress = new Map(); // 방마다 이 앱의 AI 진행 문구
     ws.isAlive = true;
-    ws.budget = { at: Date.now(), n: 0, ai: 0 };
+    ws.budget = { at: Date.now(), n: 0, ai: 0, ping: 0 };
     ws.on('pong', () => { ws.isAlive = true; ws.seenAt = Date.now(); });
     if (!sockets.has(user.id)) sockets.set(user.id, new Set());
     sockets.get(user.id).add(ws);
@@ -9379,12 +9609,16 @@ export function createRoomServer({
       }
       // 소켓 하나가 1초에 10번 넘게 보내면 버립니다.
       const t = Date.now();
-      if (t - ws.budget.at > 1000) ws.budget = { at: t, n: 0, ai: 0 };
+      if (t - ws.budget.at > 1000) ws.budget = { at: t, n: 0, ai: 0, ping: 0 };
+      // 앱이 연결이 살아 있는지 묻는 것(조용히 끊긴 연결을 앱이 알아채는 데 씁니다). 위 10번 상한과 따로 셉니다:
+      // 다른 메시지를 많이 보낸 순간의 확인 신호가 버려지면 앱이 살아 있는 연결을 끊고 다시 붙기 때문이에요(앱은 몇 초에 한 번 보냄).
+      if (msg.type === 'ping') {
+        if (++ws.budget.ping > 5) return;
+        return void ws.send('{"type":"pong"}');
+      }
       // AI 상태·진행 알림은 방 수만큼 한꺼번에 올 수 있어 따로 넉넉히 셉니다(다 버리면 상대에게 "꺼져 있음"으로 보임).
       if (['ai_status', 'ai_progress', 'flow_status'].includes(msg.type)) { if (++ws.budget.ai > 400) return; }
       else if (++ws.budget.n > 10) return;
-      // 앱이 연결이 살아 있는지 묻는 것(조용히 끊긴 연결을 앱이 알아채는 데 씁니다).
-      if (msg.type === 'ping') return void ws.send('{"type":"pong"}');
       // Mac 앱이 최근 1분 안에 입력이 있었다는 알림: 그동안 폰 알림을 2분 미룹니다(docs/mobile-design.md 6.4).
       if (msg.type === 'active') { if (!ws.mobile) ws.activeAt = Date.now(); return; }
       const roomId = Number(msg.roomId);
@@ -9740,6 +9974,9 @@ export function createRoomServer({
       // 백업 작업 스레드가 DB 를 쥔 채 남지 않게, 끝난 뒤에 닫았다고 알립니다(바로 같은 DB 를 다시 열 때 database is locked 가 나지 않게).
       const worker = backupWorker ? backupWorker.terminate().catch(() => {}) : Promise.resolve();
       for (const g of gates.values()) if (g.timer) clearTimeout(g.timer);
+      // 인증 전 자리를 기다리던 연결(아직 WebSocket 으로 바꾸지 않음)은 그냥 끊습니다.
+      for (const g of preAuth.values()) for (const e of g.queue.splice(0)) { clearTimeout(e.timer); e.socket.destroy(); }
+      preAuthQueued = 0;
       for (const t of pushTimers) clearTimeout(t);
       pushTimers.clear();
       for (const t of presenceWait.values()) clearTimeout(t);

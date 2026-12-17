@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DESK_MIN, DESK_MIN_H, RATIO_MAX, RATIO_MIN, workRatio } from '../lib/workspace.js';
 import { useT } from '../lib/i18n.jsx';
 import '../workspace-layout.css';
@@ -26,6 +26,13 @@ export default function WorkDivider({ ratio, dir = 'columns', mins = [DESK_MIN, 
     return rows ? workRatio((pos - start) / (end - start), end - start, DESK_MIN_H) : workRatio((pos - start) / (end - start), end - start, ...mins);
   };
   const end = () => { setDragging(false); box.current = null; onPreview(null); };
+  // 끄는 동안 화면 전체 끌기 손가락(workspace-layout.css 의 body.work-resizing). :has 로 찾던 것을 body class 로 바꿔 평소 입력이 가벼워요.
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const names = rows ? ['work-resizing', 'work-resizing-rows'] : ['work-resizing'];
+    document.body.classList.add(...names);
+    return () => document.body.classList.remove(...names);
+  }, [dragging, rows]);
   return (
     <div className={`work-divider${rows ? ' rows' : ''}${dragging ? ' dragging' : ''}`} role="separator" tabIndex={0} aria-label={t('misc.work.divider')} aria-orientation={rows ? 'horizontal' : 'vertical'}
       aria-valuemin={Math.round(RATIO_MIN * 100)} aria-valuemax={Math.round(RATIO_MAX * 100)} aria-valuenow={Math.round(ratio * 100)}

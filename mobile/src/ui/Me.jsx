@@ -368,14 +368,22 @@ export function LanguagePage({ language, onLanguage, onBack }) {
 }
 
 // connLost: 폰이 서버와 끊겨 다시 잇는 중(맨 위 띠가 보일 때). 그동안 Mac 상태는 알 수 없어요(U-093).
-export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, theme = null, language = 'auto', onReplaySetup = null, connLost = false }) {
-  const { t } = useT();
-  const [out, setOut] = useState(false);
+// 폰 알림 상태(off·denied·waiting·registered·failed): 1초마다 묻지 않고 바뀔 때 알림을 받아요(bridge/push.js 의 watch).
+export function usePushState(push) {
   const [state, setState] = useState(push?.state || 'off');
   useEffect(() => {
-    const timer = setInterval(() => setState(push?.state || 'off'), 1000);
+    setState(push?.state || 'off');
+    if (typeof push?.watch === 'function') return push.watch((s) => setState(s || 'off'));
+    const timer = setInterval(() => { if (!document.hidden) setState(push?.state || 'off'); }, 1000); // watch 가 없는 옛 다리
     return () => clearInterval(timer);
   }, [push]);
+  return state;
+}
+
+export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, active = true, theme = null, language = 'auto', onReplaySetup = null, connLost = false }) {
+  const { t } = useT();
+  const [out, setOut] = useState(false);
+  const state = usePushState(push);
   // 앱 관리자: Mac 설정 › 사용자 관리 줄처럼 승인 기다리는 사람 수를 줄에 표시(설정 탭을 열 때 한 번 읽음)
   const [waiting, setWaiting] = useState(0);
   // 회사 관리자: 회사 가입 신청 수도 사용자 관리 줄의 배지로(가입 신청은 사용자 관리 한 곳, D9)
@@ -392,8 +400,8 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
     if (org?.me?.orgAdmin) jobs.push(room.api('GET', '/api/org/pending').then((r) => setOrgWaiting((r.users || []).length)));
     await Promise.all(jobs);
   }, [room, user.isAdmin, user.moderationReports, org?.me?.orgAdmin]);
-  useEffect(() => { loadCounts().catch(() => {}); }, [loadCounts]);
-  const refresh = async () => { setAccountsKey((n) => n + 1); setState(push?.state || 'off'); await loadCounts(); };
+  useEffect(() => { if (active) loadCounts().catch(() => {}); }, [loadCounts, active]); // 설정 탭을 열 때마다(탭은 숨겨 둔 채 유지돼요)
+  const refresh = async () => { setAccountsKey((n) => n + 1); await loadCounts(); };
   const company = org && !org.isPublic ? org.domain : '';
   const orgAdmin = !!company && org?.me?.orgAdmin === true;
   return (
@@ -427,7 +435,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       <Section title={t('mobile.me.security')}>
         <NavRow icon="Lock" tone="mono" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
         <NavRow icon="Phone" tone="mono" title={t('mobile.me.devices')} onClick={() => onGo('settings.devices')} />
-        <ReplacementRequests room={room} toast={toast} />
+        <ReplacementRequests room={room} toast={toast} active={active} />
         {user.userBlocks === true && <NavRow icon="Lock" tone="mono" title={t('settings.nav.blocked')} onClick={() => onGo('settings.blocked')} />}
         {user.moderationReports === true && <NavRow icon="Flag" tone="mono" title={t('settings.nav.reports')} onClick={() => onGo('settings.reports')} />}
       </Section>
@@ -455,17 +463,18 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
   );
 }
 
-function ReplacementRequests({ room, toast }) {
+function ReplacementRequests({ room, toast, active = true }) {
   const { t } = useT();
   const [requests, setRequests] = useState([]);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => room.keyReplacementRequests?.().then((out) => setRequests(out?.requests || [])).catch(() => setRequests([])), [room]);
   useEffect(() => {
+    if (!active) return undefined; // 설정 탭이 숨은 동안은 묻지 않아요
     load();
-    const interval = setInterval(load, 6000);
+    const interval = setInterval(() => { if (!document.hidden) load(); }, 6000); // 앱이 뒤로 가 있으면 건너뜀(AiLimits 와 같음)
     return () => clearInterval(interval);
-  }, [load]);
+  }, [load, active]);
   if (!requests.length) return null;
   const approve = async () => {
     setBusy(true);
@@ -737,7 +746,8 @@ export function AccountDeletionPage({ room, onBack, onGo }) {
               const place = onGo ? PHONE_HANDOFF_PLACE[handoffPlace(item)] : null;
               return place
                 ? <NavRow key={item.spaceId || `${item.kind}:${index}`} title={handoffText(t, item)} onClick={() => onGo(place)} />
-                : <div key={item.spaceId || `${item.kind}:${index}`} className="nav-row info-row"><span className="nav-text"><span className="nav-title">{handoffText(t, item)}</span></span></div>;
+                // 폰에서 넘길 화면이 없는 권한(워크스페이스 관리자 등): 막다른 줄이 되지 않게 어디서 넘기는지 한 줄 알려요.
+                : <div key={item.spaceId || `${item.kind}:${index}`} className="nav-row info-row"><span className="nav-text"><span className="nav-title">{handoffText(t, item)}</span><span className="nav-sub">{t('mobile.me.delOnMac')}</span></span></div>;
             })}
           </Section>
         </>
@@ -799,13 +809,9 @@ export function PushPage({ room, push, toast, onBack }) {
   const { t } = useT();
   const [prefs, setPrefs] = useState(null);
   const [problem, setProblem] = useState('');
-  const [state, setState] = useState(push?.state || 'off');
+  const state = usePushState(push);
   const fetchPrefs = useCallback(() => room.api('GET', '/api/me/push-prefs').then((r) => { setPrefs(r.prefs); setProblem(''); }), [room]);
-  useEffect(() => {
-    fetchPrefs().catch((e) => setProblem(errorText(e)));
-    const timer = setInterval(() => setState(push?.state || 'off'), 1000);
-    return () => clearInterval(timer);
-  }, [fetchPrefs, push]);
+  useEffect(() => { fetchPrefs().catch((e) => setProblem(errorText(e))); }, [fetchPrefs]);
   const save = async (patch) => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const before = prefs;
@@ -822,7 +828,7 @@ export function PushPage({ room, push, toast, onBack }) {
   };
   const unavailable = state === 'off'; // 이 빌드에서 알림을 쓸 수 없으면 위 안내 한 줄만 둬요
   return (
-    <Page title={t('mobile.me.pushTitle')} onBack={onBack} onPull={async () => { setState(push?.state || 'off'); await fetchPrefs(); }}>
+    <Page title={t('mobile.me.pushTitle')} onBack={onBack} onPull={async () => { await fetchPrefs(); }}>
       <div className={`state-card ${state}`}>
         <Icon.Bell size={20} />
         <span>{pushStateText(t, state)}</span>

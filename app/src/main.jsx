@@ -1,10 +1,9 @@
+// Mac 화면의 시작: 글꼴·색·CSS 와 창 준비를 먼저 하고, 보는 사람 언어의 사전을 받은 뒤 앱(boot.jsx)을 불러 그려요.
+// 앱 코드는 사전을 받은 뒤에 읽혀서, 불러올 때 t 를 부르는 코드도 키가 아닌 글을 받아요(core/i18n/index.mjs loadLocale).
+// CSS 순서는 예전과 같아요: 앱(boot.jsx) 쪽 CSS 가 먼저, 아래 파일들이 뒤(빌드가 앱 CSS 를 index.html 맨 앞에 둠, vite.config.js preloadDynamic).
 import { trackInputModality } from './lib/inputModality.js';
-import React, { useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import App from './App.jsx';
-import ConfirmHost from './ConfirmHost.jsx';
-import ChatFontIndicator from './components/ChatFontIndicator.jsx';
-import { ErrorBoundary, reportError } from './ErrorBoundary.jsx';
+import { installMotionPause } from './lib/motionPause.js';
+import { reportError } from './ErrorBoundary.jsx';
 import { t as tNow } from '../core/i18n/index.mjs';
 import './theme/fonts.css'; // 글꼴 Pretendard(폰과 공용)
 import './theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(폰과 공용). 아래 파일보다 먼저 읽어요.
@@ -26,9 +25,10 @@ import './accountDelete.css'; // 설정 › 계정의 계정 삭제 카드(설�
 import './ui/glass.css'; // 유리 공용 부품(폰과 공용, 2026-12 글라스 개편). 위 파일들의 같은 부품(메뉴·주 단추·빈 화면) 정의를 이겨요.
 import './ui/toast.css'; // 알림 줄(토스트) 하나의 모양(폰과 공용). 위 파일들의 옛 알림 줄 정의를 이겨요.
 import { installTitleDoubleClick } from './lib/titleDrag.js';
-import { I18nProvider, applyHtmlLang, pickLocale } from './lib/i18n.jsx';
-import { setLocale as setCoreLocale } from '../core/i18n/index.mjs';
+import { applyHtmlLang, pickLocale } from './lib/i18n.jsx';
+import { loadLocale, setLocale as setCoreLocale } from '../core/i18n/index.mjs';
 import { DEFAULT_LOCALE } from '../core/i18n/locale.mjs';
+import { fontReady } from './lib/fontReady.js';
 import { THEME_ACCENTS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
 import { watchGlassRebuild } from './lib/glassRebuild.js';
@@ -55,6 +55,9 @@ watchGlassRebuild();
 // 마지막 입력이 키보드인지 마우스인지 적어 둡니다. 강조 고리를 키보드로 옮겨 다닐 때만 보이게 하는 데 씁니다(styles.css).
 trackInputModality(window, document.documentElement);
 
+// 창이 숨었거나 화면 밖인 도는 표시(스피너·뼈대·반짝 글씨)는 멈춰요(lib/motionPause.js, 폰과 공용). 하나만 돌아도 창 전체를 매 장면 다시 내보내요.
+installMotionPause();
+
 // 메인 프로세스와 잇는 다리(window.roomBridge)를 화면에서 쓰기 좋게 감쌉니다.
 // 실패하면 오류 코드(e.code)가 붙은 오류를 던져서, 화면이 상황(승인 대기, 연결 끊김 등)에 맞게 안내할 수 있게 합니다.
 window.room = Object.fromEntries(Object.entries(window.roomBridge).map(([name, fn]) => [name, name.startsWith('on') ? fn : async (...args) => {
@@ -77,26 +80,18 @@ window.room.onChatFontSize(size => document.documentElement.style.setProperty('-
 window.addEventListener('error', (e) => reportError('window', e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => reportError('promise', e.reason));
 
-// 오류 경계: 앱 전체가 그려지지 않으면 "문제가 생겼어요"와 [다시 불러오기]. 확인 창(승인·거절)은 따로 감싸 앱 화면이 죽어도 남게 합니다.
 // 창 머리(끌기 영역) 더블클릭 → macOS 설정대로 확대/축소·최소화(lib/titleDrag.js)
 installTitleDoubleClick();
-// 언어: 메인 프로세스가 정한 실제 언어(auto 는 메인이 풀어 줌)를 첫 그리기 전에 받아 다른 언어가 번쩍이지 않게 하고, 바뀌면 열린 화면이 바로 따라가요.
-function Root({ initial }) {
-  const [locale, setLocale] = useState(initial);
-  useEffect(() => {
-    // 번역기를 직접 쓰는 곳(core 의 t)이 아래 화면보다 먼저 같은 언어가 되도록 받는 자리에서 맞춥니다.
-    const apply = (next) => { const l = pickLocale(next); setCoreLocale(l); setLocale(l); };
-    const off = window.room.onLocale(apply);
-    // 처음 받은 뒤 구독하기 전에 바뀐 값을 놓치지 않게 한 번 더 맞춥니다.
-    window.room.getLocale().then(apply, () => {});
-    return off;
-  }, []);
-  return <I18nProvider locale={locale}><ErrorBoundary where="app" fallback="app"><App /></ErrorBoundary><ErrorBoundary where="confirm"><ConfirmHost /></ErrorBoundary><ChatFontIndicator /></I18nProvider>;
-}
-// 메인에게 묻지 못하면(드묾) 기준 언어 en 으로 그리고, 메인이 알려 주면 바로 바뀌어요.
-window.room.getLocale().catch(() => DEFAULT_LOCALE).then((initial) => {
-  const locale = pickLocale(initial);
+// 언어: 메인 프로세스가 정한 실제 언어(auto 는 메인이 풀어 줌)를 첫 그리기 전에 받아 그 언어 사전을 받은 뒤 그려요(다른 언어나 키가 번쩍이지 않게).
+// 메인에게 묻지 못하면(드묾) 기준 언어 en 으로 그리고, 메인이 알려 주면 바로 바뀌어요(boot.jsx).
+window.room.getLocale().catch(() => DEFAULT_LOCALE).then(async (initial) => {
+  let locale = pickLocale(initial);
+  // 사전을 못 받으면(드묾) 기준 언어로 한 번 더 받아 봐요.
+  // 사전과 화면 글꼴을 같이 기다려요(글꼴은 최대 0.5초, lib/fontReady.js).
+  await Promise.all([loadLocale(locale).catch(() => { locale = DEFAULT_LOCALE; return loadLocale(locale); }).catch(() => {}), fontReady()]);
   setCoreLocale(locale);
   applyHtmlLang(locale); // 첫 그리기 전에 <html lang> 도 맞춤(index.html 은 인라인 스크립트를 두지 않아요: CSP)
-  createRoot(document.getElementById('root')).render(<Root initial={locale} />);
-});
+  const { start, firstScreens } = await import('./boot.jsx');
+  await firstScreens(); // 로그인 화면 묶음을 받은 뒤 그려요(받는 중에 그리면 React 가 300ms 붙잡음)
+  start(locale);
+}).catch((e) => reportError('boot', e));

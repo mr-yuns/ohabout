@@ -138,6 +138,8 @@
   border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass-pop);
   -webkit-backdrop-filter: var(--menu-filter); backdrop-filter: var(--menu-filter);
 }
+/* 오래 읽는 판(검색 팔레트·AI에게 묻기)은 어둡게에서도 불투명 판: 반투명이면 뒤 홈 숫자가 글 사이로 비쳐 읽기를 방해했어요. 짧은 메뉴는 그대로 유리. */
+:root[data-theme="dark"] .palette { background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* ---------- 인증번호 칸(CodeInput) ----------
    보이는 칸 여섯 개 위에 실제 입력칸 하나(투명)를 덮어, 붙여넣기·문자 자동 채우기·화면 읽기가 한 칸으로 동작해요.

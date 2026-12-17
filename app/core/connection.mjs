@@ -27,14 +27,32 @@ const keyed = (status, code, key, detail) => Object.assign(new ApiError(status, 
 export function isRoomServer(health) {
   return !!health && typeof health === 'object' && health.ok === true && health.product === 'ohabout';
 }
+// 자주 그대로 다시 받는 목록(GET): 서버가 준 ETag 와 본문을 기억했다가 If-None-Match 로 묻고, 바뀌지 않았으면(304) 기억한 본문을 씁니다(받는 양만 줄고 내용은 같음).
+// ETag 를 주지 않는 옛 서버에는 묻지 않습니다(그래서 폰의 CORS 미리 묻기도 예전과 같음).
+const ETAG_PATHS = new Set(['/api/rooms', '/api/rooms?archived=1', '/api/spaces', '/api/keys', '/api/my-threads/unread', '/api/my-turn']);
 const RETRY_MAX_MS = 5000;
 // 다시 붙기 간격에 0.5~1.5배를 곱해 흩뜨립니다(서버를 다시 켤 때 십여 개 앱이 같은 순간에 몰려 붙지 않게). 흩뜨린 뒤에도 이 값을 넘지 않습니다.
 const RETRY_CAP_MS = 7500;
 export const jitter = (ms, random = Math.random) => Math.round(ms * (0.5 + random()));
-// 조용히 끊긴 연결(닫힘 신호 없이 죽은 소켓) 알아채기: 방 서버가 /api/health 에 wsBeat 를 주면 BEAT_MS 마다 { type: 'ping' } 을 보내고,
-// 서버는 { type: 'pong' } 으로 답합니다. QUIET_MS 동안 아무것도 받지 못하면 그 소켓을 버리고 다시 붙습니다.
+// 조용히 끊긴 연결(닫힘 신호 없이 죽은 소켓) 알아채기: 방 서버가 /api/health 에 wsBeat 를 주면 박자(beatMs)마다 살펴요.
+// - 지난 박자 안에 무엇이든 받았으면 살아 있으니 확인 신호를 보내지 않아요(받는 것이 많을 때 보내는 양을 줄임).
+//   다만 PING_EVERY_MS 동안 한 번도 보내지 않았으면 보내요(확인 신호에 실린 자리 비움 값으로 서버가 놓친 presence 를 바로잡게).
+// - 조용하면 { type: 'ping' } 을 보내고 서버는 { type: 'pong' } 으로 답해요. 확인 신호 두 번에 연달아 답이 없으면 그 소켓을 버리고 다시 붙어요
+//   (한 번 늦은 답으로 끊지 않음). 마지막으로 받은 뒤 조용해진 것을 보는 데 박자 1~2번, 답 없는 확인 신호 두 번에 박자 2번이라
+//   죽은 소켓을 알아채는 데 박자의 3~4배가 걸려요: Mac 5초 → 15~20초, 폰 7초 → 21~28초.
+//   폰은 배터리를 아끼려고 박자를 길게 둬요(PHONE_BEAT_MS, 앱이 앞에 있을 때만 소켓이 열려 있음).
+// - QUIET_MS 동안 아무것도 받지 못한 경우도 같아요(확인 신호를 보내지 못한 때의 안전장치).
 const QUIET_MS = 60e3;
-const BEAT_MS = 20e3;
+const BEAT_MS = 5e3;
+export const PHONE_BEAT_MS = 7e3;
+const PING_EVERY_MS = 30e3;
+const MISSED_PONGS = 2;
+// 오래 못 붙으면(서버가 오래 내려가 있음) 간격을 늘려 서버가 돌아온 순간 몰리지 않게 해요: 12번째 시도부터 약 15초, 24번째부터 약 30초.
+// 창이 앞에 오거나(Mac) 앱이 앞에 오거나(폰) 사람이 다시 연결을 누르면 기다리지 않고 바로 붙어요(reconnectNow).
+const LONG_FAILS = 12;
+const LONG_WAIT_MS = 15e3;
+const LONGER_FAILS = 24;
+const LONGER_WAIT_MS = 30e3;
 const HANDSHAKE_MS = 10000;
 // 서버가 "지금은 받지 않아요"라고 닫은 경우에는 바로 다시 붙지 않고 간격을 늘려 가며 천천히 다시 붙습니다.
 // - 4408: 같은 계정으로 열린 연결이 이미 너무 많음 → 1분, 2분, 4분, 길게는 5분 간격
@@ -83,6 +101,11 @@ export class Connection extends Emitter {
     //   reason: offline(서버에 닿지 않음) · closed(붙었다 끊김) · limited(같은 계정으로 너무 많이 열림) · busy(서버가 연결을 더 받지 못함)
     //           · unavailable(서버 앞단이 5xx 를 줌: 서버가 잠시 응답하지 않음)
     this.state = { status: 'idle', reason: '', retryAt: 0 };
+    this.inflight = new Map(); // 지금 받는 중인 같은 GET(주소·토큰·언어·시간 제한·세대·경로)을 하나로 합침
+    // 세대 번호: 쓰기 요청(보낼 때와 끝날 때)과 소켓으로 받은 알림마다 올려요. 같은 세대의 GET 끼리만 합쳐서,
+    // 바뀐 뒤에 보낸 GET 이 바뀌기 전에 떠난 GET 의 답(옛 내용)을 받지 않게 해요(latestListRead 는 마지막 요청이 새 내용이라고 봐요).
+    this.gen = 0;
+    this.etags = new Map(); // ETAG_PATHS 의 마지막 응답: 키 → { etag, text }
   }
 
   // 주입받은 것이 없으면 부를 때의 전역 값을 씁니다(시험이 전역 fetch 를 바꿔 끼우는 경우도 따름).
@@ -104,18 +127,26 @@ export class Connection extends Emitter {
       if (next !== this.serverUrl) this.everConnected = false;
       this.serverUrl = next;
     }
-    if (token !== undefined) this.token = token;
+    if (token !== undefined) {
+      if (token !== this.token) this.etags.clear();
+      this.token = token;
+    }
   }
 
-  async request(base, method, path, body, timeout, signal, token = this.token, retried = false) {
+  // cache: ETAG_PATHS 의 GET 이면 { etag, text } 칸(this.etags 의 값). 받아 둔 ETag 로 묻고, 304 면 받아 둔 본문을, 200 이면 새 ETag 와 본문을 적어요.
+  async request(base, method, path, body, timeout, signal, token = this.token, retried = false, cache = null) {
     // 경로를 이어 붙인 주소가 방 서버가 아닌 다른 호스트를 가리키면(로그인 토큰이 엉뚱한 곳으로 가면) 보내지 않습니다.
     if (typeof path !== 'string' || !path.startsWith('/') || !sameOrigin(base, base + path)) throw keyed(0, 'bad_input', 'core.api.badPath');
     let res;
     const startedAt = Date.now();
+    // 이 요청이 물은 ETag·본문을 따로 잡아 둬요: 겹친 다른 요청(다른 세대)이 같은 칸을 바꿔도 304 에는 내가 물은 판의 본문을 돌려줘요.
+    // seq 는 보낸 차례: 먼저 보낸 요청의 200 이 나중에 와도, 더 늦게 보낸 요청이 이미 적은 칸을 옛 본문으로 덮지 않아요.
+    const asked = cache ? { etag: cache.etag, text: cache.text } : null;
+    const seq = cache ? (cache.sent = (cache.sent || 0) + 1) : 0;
     try {
       res = await this.#fetch(base + path, {
         method,
-        headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'Accept-Language': getLocale(), 'Content-Language': getLocale(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, 'Accept-Language': getLocale(), 'Content-Language': getLocale(), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(asked?.etag ? { 'If-None-Match': asked.etag } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
       });
@@ -125,13 +156,25 @@ export class Connection extends Emitter {
       // (폰에서 로그인 뒤 잠시 쉬었다 연 첫 채널이 "연결이 끊겨 있어요", 배포 전 확인 F). 읽기 요청(GET·HEAD)은 한 번만 바로 다시 보내요.
       // 다시 보내는 요청은 처음 정한 시간 안에서 남은 만큼만 기다려요(늦게 실패해도 모두 합쳐 timeout 을 넘지 않게). 남은 시간이 너무 짧으면 다시 보내지 않아요.
       const left = timeout - (Date.now() - startedAt);
-      if (!retried && left >= 500 && e?.name !== 'TimeoutError' && !signal?.aborted && (method === 'GET' || method === 'HEAD')) return this.request(base, method, path, body, left, signal, token, true);
+      // 다시 보낼 때는 받아 둔 ETag 를 묻지 않아요(서버를 옛 판으로 되돌려 미리 묻기가 If-None-Match 를 받지 않는 경우에도 받게).
+      if (cache && seq >= (cache.wrote || 0)) Object.assign(cache, { etag: '', text: '', wrote: seq });
+      if (!retried && left >= 500 && e?.name !== 'TimeoutError' && !signal?.aborted && (method === 'GET' || method === 'HEAD')) return this.request(base, method, path, body, left, signal, token, true, cache);
       throw keyed(0, 'offline', this.everConnected ? 'core.conn.disconnected' : 'core.conn.unreachable');
+    }
+    if (res.status === 304 && asked?.text) {
+      try { return JSON.parse(asked.text); } catch {}
     }
     let json = null;
     let cut = false;
     try {
-      json = await res.json();
+      if (cache) {
+        const text = await res.text();
+        json = JSON.parse(text);
+        const etag = res.ok ? res.headers?.get?.('etag') : null;
+        if (seq >= (cache.wrote || 0)) Object.assign(cache, etag && json && typeof json === 'object' ? { etag, text, wrote: seq } : { etag: '', text: '', wrote: seq });
+      } else {
+        json = await res.json();
+      }
     } catch (e) {
       cut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
     }
@@ -144,8 +187,38 @@ export class Connection extends Emitter {
   }
 
   // token: 이 요청에만 쓰는 로그인 토큰
+  // 같은 GET(주소·토큰·경로가 같고 signal 이 없음)이 이미 오가는 중이면 새로 보내지 않고 그 답을 함께 받아요(받는 쪽마다 따로 사본).
+  // 합치는 것은 같은 세대(사이에 쓰기 요청·소켓 알림이 없음), 같은 언어(서버가 요청 언어로 글을 씀), 같은 시간 제한(부른 쪽마다 정한 만큼 기다림)일 때만이에요.
   api(method, path, body, { timeout = 20000, signal, token } = {}) {
-    return this.request(this.serverUrl, method, path, body, timeout, signal, token);
+    if (method !== 'GET' || body !== undefined || signal) {
+      if (method === 'GET' || method === 'HEAD') return this.request(this.serverUrl, method, path, body, timeout, signal, token);
+      // 쓰기 요청: 보낼 때와 끝날 때 세대를 올려요(보내는 동안 떠난 GET 은 바뀌기 전 내용일 수 있어서 끝난 뒤의 GET 과 합치지 않음).
+      this.gen++;
+      const done = () => { this.gen++; };
+      const sent = this.request(this.serverUrl, method, path, body, timeout, signal, token);
+      sent.then(done, done);
+      return sent;
+    }
+    const locale = getLocale();
+    const base = `${this.serverUrl}\n${token ?? this.token}\n${locale}\n${path}`;
+    const key = `${base}\n${timeout}\n${this.gen}`;
+    const live = this.inflight.get(key);
+    if (live) {
+      live.followers++;
+      return live.promise.then((json) => structuredClone(json));
+    }
+    let cache = null;
+    if (ETAG_PATHS.has(path)) {
+      cache = this.etags.get(base);
+      if (!cache) this.etags.set(base, (cache = { etag: '', text: '' }));
+    }
+    const entry = { followers: 0, promise: null };
+    entry.promise = this.request(this.serverUrl, method, path, body, timeout, signal, token, false, cache).finally(() => {
+      if (this.inflight.get(key) === entry) this.inflight.delete(key);
+    });
+    this.inflight.set(key, entry);
+    // 함께 받는 쪽이 있으면 처음 부른 쪽도 사본을 받아요(한쪽이 고쳐도 다른 쪽의 답이 바뀌지 않게).
+    return entry.promise.then((json) => (entry.followers ? structuredClone(json) : json));
   }
 
   // 첨부 파일 올리기: 본문은 앱이 파일마다 새 열쇠로 잠근 내용입니다. 이름과 종류는 보내지 않습니다(글 안에 잠가 넣습니다).
@@ -280,6 +353,7 @@ export class Connection extends Emitter {
         ready();
       }
       if (msg?.type === 'pong') return; // 살아 있는지 확인하는 답: 화면에 넘기지 않습니다.
+      this.gen++; // 알림 뒤에 다시 읽는 GET 이 알림 전에 떠난 GET 과 합쳐지지 않게
       // 받는 쪽이 처리하다 던져도 소켓의 다음 메시지 처리가 멈추거나 메인 프로세스의 처리하지 못한 예외가 되지 않게 합니다.
       try { this.emit('message', msg); } catch (err) { this.emit('handlerError', err, msg?.type || msg?.event || ''); }
     });
@@ -319,19 +393,34 @@ export class Connection extends Emitter {
 
   scheduleRetry() {
     clearTimeout(this.retryTimer);
-    const delay = Math.min(RETRY_CAP_MS, jitter(Math.min(RETRY_MAX_MS, 500 * 2 ** this.retry++), this.random));
+    const step = this.retry++;
+    const delay = step >= LONGER_FAILS ? jitter(LONGER_WAIT_MS, this.random) : step >= LONG_FAILS ? jitter(LONG_WAIT_MS, this.random)
+      : Math.min(RETRY_CAP_MS, jitter(Math.min(RETRY_MAX_MS, 500 * 2 ** step), this.random));
     this.retryTimer = setTimeout(() => this.connect(), delay);
     return delay;
   }
 
-  // 붙어 있는 동안 주기적으로 살아 있는지 확인합니다. 조용한 시간이 quietMs 를 넘으면 끊긴 것으로 보고 다시 붙습니다.
+  // 붙어 있는 동안 주기적으로 살아 있는지 확인합니다(위 QUIET_MS·BEAT_MS 설명).
   watch(ws) {
     clearInterval(this.beatTimer);
     this.lastSeen = Date.now();
     if (!this.health?.wsBeat) return; // 답(pong)을 주지 않는 옛 서버에서는 조용하다고 끊지 않습니다.
+    let pingAt = 0; // 답을 기다리는 확인 신호를 보낸 시각(0: 기다리는 것 없음)
+    let missed = 0; // 연달아 답이 없던 확인 신호 수
+    let lastPing = Date.now();
     this.beatTimer = setInterval(() => {
       if (this.ws !== ws) return clearInterval(this.beatTimer);
-      if (Date.now() - this.lastSeen >= this.quietMs) return this.restart();
+      const now = Date.now();
+      if (now - this.lastSeen >= this.quietMs) return this.restart();
+      if (pingAt) {
+        if (this.lastSeen >= pingAt) missed = 0;
+        else if (++missed >= MISSED_PONGS) return this.restart();
+        pingAt = missed ? pingAt : 0;
+      }
+      // 지난 박자 안에 받은 것이 있으면 살아 있음: 확인 신호를 건너뜀(오래 보내지 않았으면 자리 비움 값을 위해 보냄)
+      if (!missed && now - this.lastSeen < this.beatMs && now - lastPing < PING_EVERY_MS) return;
+      pingAt = now;
+      lastPing = now;
       this.send({ type: 'ping', away: this.away }); // 지금의 자리 비움 값도 함께(놓친 presence 를 서버가 바로잡게)
     }, this.beatMs);
     this.beatTimer.unref?.();
@@ -400,6 +489,7 @@ export class Connection extends Emitter {
 
   disconnect() {
     this.closedByUs = true;
+    this.etags.clear();
     this.connectAttempt++;
     this.connecting = false;
     clearTimeout(this.handshakeTimer);

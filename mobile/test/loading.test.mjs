@@ -102,7 +102,9 @@ test('당겨서 새로 고침: 글 없이 새로고침 아이콘 하나(당기�
   const parts = read('ui/parts.jsx');
   assert.doesNotMatch(parts, /Icon\.Down size=\{20\}|'flip'/, '아래 화살표·뒤집힘 없음');
   assert.match(parts, /export const PULL_MIN_MS = 500;/);
-  assert.match(parts, /<PullIcon progress=\{pull \/ PULL_AT\} \/>/);
+  // 2026-12 움직임 2차: 당기는 동안의 돌기·짙기는 다시 그리지 않고 요소에 바로 써요(pullIconStyle, 같은 270도·0.35→1)
+  assert.match(parts, /<PullIcon ref=\{icon\} \/>/);
+  assert.match(parts, /transform: `rotate\(\$\{Math\.round\(p \* 270\)\}deg\)`, opacity: 0\.35 \+ p \* 0\.65/);
   assert.match(parts, /rotate\(\$\{Math\.round\(p \* 270\)\}deg\)/, '당긴 만큼 돎');
   // 다시 읽는 동안: 같은 아이콘을 공용 .spin 움직임으로 돌리고, 글자는 화면에 쓰지 않아요(읽어 주기 이름만)
   assert.match(parts, /className="spin icon-spin pull-icon" role=\{busy \? 'status' : undefined\} aria-label=\{busy \? t\('mobile\.parts\.refreshing'\) : undefined\}><Icon\.Refresh size=\{22\} \/><\/span>/);

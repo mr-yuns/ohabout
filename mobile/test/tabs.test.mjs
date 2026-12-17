@@ -198,7 +198,8 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
       questions: [{ messageId: 101, roomId: 11, title: '확인해 주세요', roomTitle: '마에스트로', from: '김하늘' }],
     } } });
     const act = renderToStaticMarkup(React.createElement(Activity, { c: activityCtx, onBack: noop }));
-    assert.match(act, /<h1 class="big-title">알림<\/h1>/);
+    assert.match(act, /<div class="bar-title"><h1>알림<\/h1><\/div>/, '밀어 넣은 알림 화면은 다른 하위 화면처럼 가운데 제목');
+    assert.doesNotMatch(act, /big-title/);
     assert.match(act, /aria-label="뒤로"/, '알림은 쌓이는 화면이라 뒤로 단추');
     assert.match(act, /배포 승인/);
     assert.match(act, /# 제품-개발 · 김지원/);

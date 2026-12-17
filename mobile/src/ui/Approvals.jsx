@@ -45,7 +45,7 @@ export function Remain({ expiresAt }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!expiresAt) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000); // 앱이 뒤에 있으면 건너뜀
     return () => clearInterval(t);
   }, [expiresAt]);
   const left = remainLabel(expiresAt, now);
@@ -60,7 +60,7 @@ export function RemainBar({ expiresAt, long = false }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!expiresAt) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000); // 앱이 뒤에 있으면 건너뜀
     return () => clearInterval(t);
   }, [expiresAt]);
   const left = remainLabel(expiresAt, now);

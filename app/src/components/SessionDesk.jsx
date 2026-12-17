@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BusyButton, Icon, IconButton, Menu, MenuItem, Tip } from '../ui.jsx';
+import { BusyButton, Empty, Icon, IconButton, Menu, MenuItem, Tip } from '../ui.jsx';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
 import { deskTabName } from '../lib/sessionSwitcher.js';
@@ -216,18 +216,11 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   // 연결한 에이전트가 없으면 '아직 연결한 에이전트가 없어요' + [에이전트 연결] 하나만(목록 바닥 카드·띠·[새 작업]은 숨김).
   const marks = agents.slice(0, 3);
   function chooser(heading) {
-    if (noAgents) return <>
-      <span className="desk-empty-marks" aria-hidden="true"><span className="agent-icon-tile" style={{ '--tile': '30px' }}><Icon.Plug size={16} /></span></span>
-      <h2>{t('session.desk.noAgents')}</h2>
-      <p className="desk-empty-sub">{t('session.desk.noAgentsSub')}</p>
-      {onConnect && <div className="desk-choices"><button type="button" className="btn primary" onClick={onConnect}><Icon.Plug size={14} />{t('agent.foot.connect')}</button></div>}
-    </>;
+    // 가운데 빈 화면은 채널·다이렉트 메시지와 같은 Empty 하나(아이콘 · 제목 · 한 줄 · 단추), Mac 보고 #18.
+    if (noAgents) return <Empty icon={<Icon.Plug size={22} />} title={t('session.desk.noAgents')} desc={t('session.desk.noAgentsSub')}
+      primary={onConnect && { label: <><Icon.Plug size={14} />{t('agent.foot.connect')}</>, onClick: onConnect }} />;
     // 목록이 선택 모드면(줄을 눌러도 작업이 열리지 않음) 빈 칸이 고른 수와 끝내는 법을 알려요(U-045).
-    if (picked !== null) return <>
-      <span className="desk-empty-marks" aria-hidden="true"><span className="agent-icon-tile" style={{ '--tile': '30px' }}><Icon.Select size={16} /></span></span>
-      <h2 aria-live="polite">{t('solo.ui.pickedPane', { n: picked })}</h2>
-      <p className="desk-empty-sub">{t('solo.ui.pickedPaneSub')}</p>
-    </>;
+    if (picked !== null) return <Empty icon={<Icon.Select size={22} />} titleLive title={t('solo.ui.pickedPane', { n: picked })} desc={t('solo.ui.pickedPaneSub')} />;
     const start = !split && onNewChat;
     return <>
       <span className="desk-empty-marks" aria-hidden="true">{marks.map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={localAgentOf(id)?.label || id} tile size={18} />)}</span>

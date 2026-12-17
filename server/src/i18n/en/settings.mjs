@@ -4,6 +4,7 @@ export default {
     title: 'Language',
     hint: "Match system uses your Mac's language and region.",
     hintPhone: "Match system uses this device's language and region.",
+    loadFailed: "Couldn't switch the language, so it stays as it is. Try picking it again in a moment.",
   },
   nav: {
     connNeeds: '{n} connections to check',
@@ -552,7 +553,6 @@ export default {
     reachable: 'Reachable from outside',
     notChecked: 'Not checked yet',
     publicUrl: 'Server public address',
-    empty: 'Empty',
     publicUrlSub: 'GitHub, Slack, GitLab and Jira send events to this address',
     noServerConn: 'No server connections',
     serverCan: 'Connections this server can create: {list}',

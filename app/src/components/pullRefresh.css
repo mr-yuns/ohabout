@@ -31,7 +31,7 @@
 /* 아래 끝 당기기(대화 칸): 목록 맨 끝에 붙고, 간격은 위쪽에서 빼요. */
 .pull-refresh.bottom { margin-bottom: 0; margin-top: calc(var(--pull-gap, 0px) * -1); }
 
-/* 움직임 줄이기: 자라고 줄어드는 움직임은 없애되, 새로 읽는 동안의 스피너는 계속 돌아요('일하는 중'이라는 정보라서요, loading.css). */
+/* 움직임 줄이기: 자라고 줄어드는 움직임은 없애요. 새로 읽는 동안의 스피너는 멈춘 점 셋으로 보여요(loading.css). */
 @media (prefers-reduced-motion: reduce) {
   .pull-refresh, .pull-refresh-slot { transition: none; }
   .pull-refresh-slot, .pull-refresh-icon { transform: none; }

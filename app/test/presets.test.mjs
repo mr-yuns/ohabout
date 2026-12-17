@@ -56,6 +56,7 @@ test('화면: 채널 생성의 단계 설정은 접혀 있고 기존 채널에�
   const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const dialogs = read('dialogs/RoomDialogs.jsx') + read('components/RoomSettingsPane.jsx'); // 새 채널 창 + 채널 설정(옆 칸)
   const panel = read('components/FlowPanel.jsx');
+  const flowSwitch = read('components/FlowSwitch.jsx'); // 스위치는 흐름 판을 따로 받기 전에도 쓰여 작은 파일로 뗐어요
   const ui = read('ui.jsx');
   const css = read('styles.css');
   // Stage editing is optional during creation. The stage-management switch remains in settings.
@@ -68,9 +69,9 @@ test('화면: 채널 생성의 단계 설정은 접혀 있고 기존 채널에�
   assert.doesNotMatch(panel.slice(panel.indexOf('export function FlowStages(')), /<FlowSwitch /);
   assert.match(panel, /onClick=\{onSettings\}>채널 설정에서 바꾸기<Icon\.Right size=\{12\} \/><\/button>/);
   // 스위치: "작업 흐름" 글자 + 도움말 아이콘 + 스위치를 말풍선(Tip)으로 감싸고, 아이콘과 스위치가 같은 설명 글을 읽음. 브라우저 title 은 쓰지 않음
-  assert.match(panel, /<Tip text=\{flowHelp\(\)\} className="flow-switch">/);
-  assert.match(panel, /<HelpIcon label="작업 흐름" describedBy=\{tipId\} \/>/); // 도움말 아이콘은 ui.jsx 의 HelpIcon(Field 의 help 와 같은 단추)
-  assert.match(panel, /label="작업 흐름 켜기" describedBy=\{tipId\} \/>/);
+  assert.match(flowSwitch, /<Tip text=\{flowHelp\(\)\} className="flow-switch">/);
+  assert.match(flowSwitch, /<HelpIcon label="작업 흐름" describedBy=\{tipId\} \/>/); // 도움말 아이콘은 ui.jsx 의 HelpIcon(Field 의 help 와 같은 단추)
+  assert.match(flowSwitch, /label="작업 흐름 켜기" describedBy=\{tipId\} \/>/);
   assert.doesNotMatch(ui, /export function Toggle\([^)]*title/);
   // 말풍선: 마우스 올림·키보드로 옮긴 포커스로 짧은 지연 뒤 열고(창이 준 포커스로는 열지 않음, test/tip.test.mjs), 나감·포커스 이탈·Esc(아래 창보다 먼저)로 닫음, 설명 글은 늘 있음(aria-describedby 대상)
   assert.match(ui, /onMouseEnter=\{show\} onMouseLeave=\{\(\) => \{ quiet\.current = false; hide\(\); \}\} onFocus=\{\(e\) => \{ if \(keyboardFocus\(e\.target\)\) show\(\); \}\}/);

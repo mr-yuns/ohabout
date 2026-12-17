@@ -29,7 +29,7 @@ test('2.2 로그인 잠김: 서버가 알려 준 남은 시간 동안 단추가 
 
 test('2.3 가입: 직함(선택, 30자)·비밀번호 세기·두 칸 같음 표시, 최소 길이 확인', () => {
   assert.match(auth, /room\.signup\(\{ email, name, title: title\.trim\(\), password/);
-  assert.match(auth, /t\('auth\.login\.jobTitle'\)\}<small className="m-opt">\{t\('mobile\.auth\.optional'\)\}<\/small>/);
+  assert.match(auth, /t\('auth\.login\.jobTitle'\)\} <small className="m-opt">\{t\('ui\.optional'\)\}<\/small>/);
   assert.equal((auth.match(/<Meter pw=/g) || []).length, 3, '가입·임시 비밀번호·비밀번호 찾기');
   assert.equal((auth.match(/<Match a=/g) || []).length, 3);
   assert.ok((auth.match(/auth\.login\.pwMin/g) || []).length >= 3);

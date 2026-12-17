@@ -2,9 +2,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { dependencyNotices } from './scripts/dependencyNotices.mjs';
+import { i18nPacks, MAC_MOBILE_KEEP, preloadDynamic } from './scripts/i18nPacks.mjs';
 
 export default defineConfig({
-  plugins: [react(), dependencyNotices({
+  // 언어 사전은 보는 사람 언어 팩만 먼저 받고(main.jsx), 폰 전용 사전(mobile)은 Mac 이 쓰는 칸만 남겨요.
+  plugins: [i18nPacks({ keepMobile: MAC_MOBILE_KEEP }), preloadDynamic(['/src/boot.jsx'], { cssFirst: true, fonts: /PretendardVariable[^/]*\.woff2$/ }), react(), dependencyNotices({
     runtimeRoot: fileURLToPath(new URL('.', import.meta.url)),
     native: [
       { name: 'Unicode Emoji 및 CLDR 데이터', version: '18.0', file: fileURLToPath(new URL('./licenses/unicode-data-license.txt', import.meta.url)) },

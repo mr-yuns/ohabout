@@ -549,6 +549,10 @@ export function openDb(path) {
   }
   // secure_delete: 지운 값(내용을 지운 글의 잠긴 본문 등)이 DB 파일의 빈 자리에 남지 않게 0 으로 덮습니다.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
+  // synchronous=NORMAL(WAL): 커밋마다 fsync 하지 않고 체크포인트 때만 해요. 전원이 나가면 마지막 커밋 몇 개를 잃을 수 있지만
+  // DB 가 깨지지는 않아요(소유자 결정, 2026-12-17). 꼭 남아야 하는 쓰기는 따로 FULL 로 해요(svcSeal 열쇠 교체, 계정 삭제 기록 파일).
+  // 체크포인트는 SQLite 기본값(WAL 1000쪽 ≈ 4MB 마다 자동)을 그대로 쓰고, 한꺼번에 많이 쓴 뒤 커진 WAL 파일은 64MB 로 줄여 둬요.
+  db.exec('PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 1000; PRAGMA journal_size_limit = 67108864;');
   const hasUsers = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
   const hasMeta = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get();
   if (hasUsers && !hasMeta) {
@@ -730,6 +734,11 @@ export function openDb(path) {
   db.exec("CREATE INDEX IF NOT EXISTS messages_drafts_by_author ON messages(parent_id, author_id) WHERE kind = 'ai_draft' AND deleted = 0");
   db.exec(`CREATE INDEX IF NOT EXISTS messages_replies_to_by_author ON messages(json_extract(meta, '$.replyTo'), author_id)
     WHERE kind = 'chat' AND deleted = 0 AND json_extract(meta, '$.replyTo') IS NOT NULL`);
+  // 방의 첨부·판정 기록, 사람의 열쇠 요청, 회사(메일 도메인)의 사람 찾기가 표 전체를 훑지 않게 합니다(이미 있으면 그대로).
+  db.exec('CREATE INDEX IF NOT EXISTS artifacts_room ON artifacts(room_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS decisions_room ON decisions(room_id, id)');
+  db.exec('CREATE INDEX IF NOT EXISTS key_requests_user ON key_requests(user_id)');
+  db.exec("CREATE INDEX IF NOT EXISTS users_domain ON users(substr(email, instr(email, '@') + 1))");
   // done_at: 요청을 끝냄(done)으로 바꾼 때(끝낸 지 오래된 요청의 첨부를 지우는 데 씀). 끝내기 전이면 빈 값입니다.
   // GitLab 이슈 등록 상태: issue_state 는 'pending'(아직 안 올림)·'created'·'failed'·'closed'(GitLab 에서 닫힘), issue_tries 는 시도한 횟수,
   // issue_at 은 마지막으로 시도한 때, submitted_at 은 앱이 "다 보냈다"고 알린 때입니다.

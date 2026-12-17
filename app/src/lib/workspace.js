@@ -36,6 +36,17 @@ export const initialWork = () => ({ list: 'home', show: 'chat', first: 'chat', d
  */
 export const deskForList = (list) => (list === 'agent' ? 'work' : list === 'channel' || list === 'dm' ? 'chat' : null);
 
+/**
+ * 막대에서 구역을 바꿨을 때 옮길 포커스(MX-001, 2026-12-17 소유자 결정 '한 구역 한 책상'): 그 구역의 책상 종류, 옮길 것이 없으면 null.
+ * 탭이 있는 책상도 다른 구역으로 따라오지 않아요. 탭은 책상마다 그대로 남아 그 구역으로 돌아오면 다시 보여요.
+ * 채널·다이렉트 메시지 구역은 같은 채팅 책상이에요. 두 책상을 나란히 둔 배치(both)와 별도 창은 사람이 고른 그대로 둬요.
+ */
+export const sectionFocus = ({ list, mainView, both = false, popout = false }) => {
+  if (popout || both) return null;
+  const want = deskForList(list);
+  return want && want !== mainView ? want : null;
+};
+
 /** 포커스(mainView)를 책상 종류로: 'work' → 'agent', 그 밖 → 'chat' */
 export const focusKind = (focus) => (focus === 'work' ? 'agent' : 'chat');
 

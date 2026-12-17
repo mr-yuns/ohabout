@@ -26,7 +26,6 @@
 /* 열린 대화가 없는 빈 화면(탭 줄 없음): 맨 위 줄은 예전처럼 창을 끄는 자리입니다. */
 .chat-pane[data-top] .chat-pane-body > .empty-main > .empty-main-top { -webkit-app-region: drag; }
 .chat-blank { container-type: inline-size; text-align: center; }
-.chat-blank .hint { margin: 0; max-width: 320px; }
 /* 포커스가 없는 칸의 미리보기: 스크롤만 되고 글은 누를 수 없습니다(누르면 그 칸이 포커스가 되어 실제 대화가 열림). */
 .chat-preview .thread-inner { pointer-events: none; }
 /* 미리보기의 진행 줄·공지 줄: 실제 대화와 같은 자리(묶음 상자는 그리지 않음, 형제 규칙 .flow-bar ~ .notice-bar 도 그대로) */

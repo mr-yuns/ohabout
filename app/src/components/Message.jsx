@@ -11,7 +11,9 @@ import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup, Tip } from '../ui.jsx';
 import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
-import { GameCard } from './Game.jsx';
+import { lazyScreen } from '../lib/lazyScreen.jsx';
+// 게임 화면(Game.jsx 와 판 부품)은 크고 게임 글에서만 써서 따로 받아요(한가할 때 미리 받고, 실패하면 다시 시도 안내).
+const GameCard = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameCard, where: 'gameCard' });
 import { Markdown } from '../lib/markdown.jsx';
 import { SvcAvatar } from './ServiceBotParts.jsx';
 import { PlatformIcon } from './AgentIcon.jsx';

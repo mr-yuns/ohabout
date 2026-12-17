@@ -16,6 +16,9 @@ export function Brand({ size = 'lg', label = '' }) {
   );
 }
 
+/** 도는 표시(시작 화면·로그인·처음 설정). */
+export const MSpin = () => <i className="spin md" aria-hidden="true" />;
+
 /** 표지 칸. sm: 작은 칸(앱 정보·알림 견본), word: 오른쪽에 이름 Oh! About(로그인 머리). */
 export const MBrand = ({ sm, word }) => (word
   ? <span className="m-brandrow"><span className="m-brand xs"><AppMark size="100%" /></span><b className="m-wordmark">{BRAND_NAME}</b></span>

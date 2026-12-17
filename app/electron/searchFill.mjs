@@ -31,9 +31,18 @@ export class SearchFill {
    * @param {number} [o.rewalkMs] 다 받은 방을 다시 훑는 간격
    * @param {(roomIds: number[]) => void} [o.onRooms] 방 목록 두 개(보관 안 된 방·보관된 방)를 온전히 받았을 때 내가 참여한 방의 번호를 알려 줄 곳
    *   (빠진 방의 이 Mac 사본을 표시해 두었다가 지우는 데 씀. 목록을 제대로 받지 못했으면 부르지 않음)
+   * @param {() => boolean} [o.batchReplies] 방 서버가 여러 스레드의 댓글을 한 번에 주는지(/api/health 의 repliesBatch).
+   *   참이면 한 쪽의 스레드들을 GET /api/rooms/:id/replies 로 한 번에(500개씩) 받고, 거짓이면 스레드마다 받습니다.
+   * @param {number} [o.batchGapMs] batchReplies 가 참일 때 요청 사이에 쉬는 시간(요청 하나가 스레드 여러 개를 받으므로 더 쉬어서, 1분에 서버가 하는 일을 스레드마다 받던 때와 비슷하게 둠). 없으면 gapMs
+   * @param {number} [o.startJitterMs] (다시) 연결된 뒤 첫 요청 전에 0~이만큼 쉽니다(서버를 다시 켠 뒤 모든 Mac 이 같은 순간에 몰리지 않게).
+   * @param {() => number} [o.random]
    */
-  constructor({ index, request, roomReady = () => true, gapMs = 1000, retryMs = 60e3, rewalkMs = 7 * 24 * 3600e3, now = Date.now, onRooms = null }) {
+  constructor({ index, request, roomReady = () => true, gapMs = 1000, retryMs = 60e3, rewalkMs = 7 * 24 * 3600e3, now = Date.now, onRooms = null, batchReplies = () => false, batchGapMs = gapMs, startJitterMs = 0, random = Math.random }) {
     this.onRooms = onRooms;
+    this.batchGapMs = batchGapMs;
+    this.batchReplies = batchReplies;
+    this.startJitterMs = startJitterMs;
+    this.random = random;
     this.index = index;
     this.request = request;
     this.roomReady = roomReady;
@@ -71,8 +80,15 @@ export class SearchFill {
       this.again = true;
       return this.running;
     }
+    const jitter = why === 'connected' && this.startJitterMs > 0 ? Math.round(this.random() * this.startJitterMs) : 0;
+    const startTurn = this.turn;
     this.running = (async () => {
       try {
+        if (jitter) {
+          await new Promise((r) => { const t = setTimeout(r, jitter); t.unref?.(); });
+          // 기다리는 동안 로그아웃·만료로 멈췄으면(stop) 시작하지 않아요: 멈춘 뒤 방 목록을 받거나 다시 시도를 걸지 않게.
+          if (startTurn !== this.turn) return;
+        }
         do {
           this.again = false;
           try {
@@ -160,7 +176,8 @@ export class SearchFill {
   }
 
   async #get(turn, path) {
-    await new Promise((r) => { const t = setTimeout(r, this.gapMs); t.unref?.(); });
+    const gap = this.batchReplies() ? this.batchGapMs : this.gapMs;
+    await new Promise((r) => { const t = setTimeout(r, gap); t.unref?.(); });
     if (turn !== this.turn) throw STOP;
     const out = await this.request('GET', path);
     if (turn !== this.turn) throw STOP;
@@ -260,14 +277,53 @@ export class SearchFill {
     const through = before === TOP ? Math.max(max, beforeRead) : before - 1;
     this.index.reconcile(roomId, 0, out.hasMore ? min : 0, through, new Set(list.map(m => m.id)));
     const indexedReplies = this.index.lastIndexedReplies(roomId);
-    for (const message of list) {
+    // 전에 받아 둔 뒤로 새 댓글이 생긴 스레드(한 스레드를 받아도 다른 스레드의 판단은 바뀌지 않아 먼저 다 고릅니다)
+    const stale = list.filter((message) => {
       const lastReplyId = message.thread?.lastId ?? 0;
       const indexedLast = indexedReplies.get(message.id) ?? 0;
-      if (lastReplyId !== this.index.threadSeen(roomId, message.id) || indexedLast > lastReplyId) {
-        await this.#fillReplies(turn, roomId, message.id);
-      }
-    }
+      return lastReplyId !== this.index.threadSeen(roomId, message.id) || indexedLast > lastReplyId;
+    });
+    // 검색창에서 지금 따로 받고 있는 스레드는 그 요청에 맡깁니다.
+    const batch = this.batchReplies() ? stale.filter((m) => !this.threadReads.has(`${roomId}:${m.id}`)) : [];
+    if (batch.length) await this.#fillRepliesBatch(turn, roomId, batch);
+    for (const message of stale) if (!batch.includes(message)) await this.#fillReplies(turn, roomId, message.id);
     return { min, max, hasMore: !!out.hasMore };
+  }
+
+  // 한 쪽의 여러 스레드 댓글을 한 번에 받습니다(GET /api/rooms/:id/replies, 번호순 500개씩). 스레드마다 받을 때(#fillReplies)와 같은 일을 합니다:
+  // 받은 댓글로 그 스레드의 색인 구간을 서버와 맞추고, 못 푼 글이 없으면 어디까지 받았는지(threadSeen)를 적습니다.
+  // 서버가 받지 않은 원글(roots 에 없음: 그사이 받을 수 없게 됨)은 건드리지 않습니다.
+  async #fillRepliesBatch(turn, roomId, roots) {
+    const ids = roots.map((m) => m.id);
+    const beforeRead = new Map(ids.map((id) => [id, this.index.lastIndexedId(roomId, id)]));
+    const got = new Map(ids.map((id) => [id, []]));
+    const partial = new Set(roots.filter((m) => m.locked).map((m) => m.id));
+    let accepted = null;
+    let after = 0;
+    for (;;) {
+      const page = await this.#get(turn, `/api/rooms/${roomId}/replies?roots=${ids.join(',')}&after=${after}&limit=500`);
+      if (!Array.isArray(page?.replies) || !Array.isArray(page?.roots)) throw localError(t('main.threadReplies.couldntLoadThreadReplies'));
+      accepted ??= new Set(page.roots);
+      let previous = after;
+      for (const reply of page.replies) {
+        if (!Number.isSafeInteger(reply.id) || reply.id <= previous || !got.has(reply.threadId)) throw localError(t('main.threadReplies.couldntContinueLoadingReplies'));
+        previous = reply.id;
+        got.get(reply.threadId).push(reply.id);
+        if (reply.locked) partial.add(reply.threadId);
+      }
+      if (!page.hasNewer) break;
+      if (!page.replies.length) throw localError(t('main.threadReplies.couldntLoadNextReplies'));
+      after = previous;
+    }
+    for (const id of ids) {
+      if (!accepted.has(id)) continue;
+      const replies = got.get(id);
+      const last = replies.at(-1) ?? 0;
+      this.index.reconcile(roomId, id, 1, last, new Set(replies));
+      if (partial.has(id)) continue;
+      if (last < beforeRead.get(id)) this.index.reconcile(roomId, id, last + 1, beforeRead.get(id), new Set());
+      this.index.setThreadSeen(roomId, id, last);
+    }
   }
 
 }

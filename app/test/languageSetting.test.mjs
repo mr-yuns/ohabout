@@ -84,7 +84,7 @@ test('연결: main.mjs·preload·화면이 같은 길로 이어짐', () => {
   const preload = read('electron/preload.cjs');
   assert.match(preload, /getLocale: \(\) => call\('locale:get'\)/);
   assert.match(preload, /onLocale: \(fn\) => on\('locale:changed', fn\)/);
-  const entry = read('src/main.jsx');
+  const entry = read('src/main.jsx') + read('src/boot.jsx'); // 시작부(main.jsx)가 언어를 받고, 그리기(boot.jsx)가 제공자를 둠
   assert.match(entry, /window\.room\.getLocale\(\)/, '첫 화면을 그리기 전에 언어를 받음');
   assert.match(entry, /I18nProvider/);
   assert.match(read('src/dialogs/Settings.jsx'), /t\('settings\.language\.title'\)/);

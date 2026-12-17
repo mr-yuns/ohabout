@@ -5,6 +5,7 @@ import { debugRoomUrl } from './scripts/debugRoomUrl.mjs';
 import react from '@vitejs/plugin-react';
 import { BASE_CSP } from './src/bridge/csp.js';
 import { dependencyNotices } from '../app/scripts/dependencyNotices.mjs';
+import { i18nPacks, preloadDynamic } from '../app/scripts/i18nPacks.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const swiftPins = JSON.parse(readFileSync(here('./ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'), 'utf8')).pins;
@@ -24,7 +25,8 @@ const csp = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), csp, dependencyNotices({ native: nativeNotices, nativePackages })],
+  // 언어 사전은 보는 사람 언어 팩만 먼저 받아요(main.jsx 가 그리기 전에 기다림, app/scripts/i18nPacks.mjs).
+  plugins: [i18nPacks(), preloadDynamic(['/src/boot.jsx'], { fonts: /PretendardVariable[^/]*\.woff2$/ }), react(), csp, dependencyNotices({ native: nativeNotices, nativePackages })],
   base: './',
   resolve: {
     // 방 핵심은 복사하지 않고 app/core 를 그대로 씁니다. 데스크톱 화면 부품(app/src)도 골라서 씁니다.

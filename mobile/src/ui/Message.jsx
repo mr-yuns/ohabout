@@ -28,7 +28,9 @@ import { messageText } from '@core/l10n.mjs';
 import { parseActivityDraft } from '@app/lib/activityDraft.js';
 import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
 import { postActivity } from './aiConsent.js';
-import { GameCard } from './Game.jsx';
+import { lazyScreen } from '@app/lib/lazyScreen.jsx';
+// 게임 카드는 따로 받아요(게임 화면 덩어리, 한가할 때 미리 받음).
+const GameCard = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameCard, where: 'gameCard' });
 import { LadderCard } from './Ladder.jsx';
 import { PollCard } from './Poll.jsx';
 

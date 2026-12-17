@@ -109,7 +109,8 @@ export function ServerConnSection({ conn, onToast, refreshRef = null }) {
           <span className="conn-icon gray" aria-hidden="true"><Icon.Link size={16} /></span>
           <div className="conn-text">
             <b>{t('settings.connections.publicUrl')}</b>
-            <small>{srv.publicUrl ? <code>{srv.publicUrl}</code> : <span className="conn-none">{t('settings.connections.empty')}</span>} · {t('settings.connections.publicUrlSub')}</small>
+            {/* 주소가 비었으면 오른쪽 상태 한 줄('서버 주소가 비어 있어요')이 같은 말을 하므로 설명 줄에는 되풀이하지 않아요 */}
+            <small>{srv.publicUrl && <><code>{srv.publicUrl}</code> · </>}{t('settings.connections.publicUrlSub')}</small>
           </div>
           <span className={`conn-reach ${reach.tone}`} role={reach.tone === 'bad' ? 'status' : undefined}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : reach.tone === 'bad' ? <Icon.Info size={13} /> : null}{reach.text}</span>
         </div>

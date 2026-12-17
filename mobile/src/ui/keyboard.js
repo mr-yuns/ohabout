@@ -25,6 +25,61 @@ export function listShift({ scrollTop, scrollHeight, clientHeight }, lift) {
   return down ? -down : 0;
 }
 
+/**
+ * 키보드가 오르내릴 때 열린 시트를 어떻게 옮길지.
+ *  - 'move': 키보드가 바뀌어도 시트 높이가 그대로(높이 한도 92% 아래)면 시트 판을 transform 으로 키보드와 같은 시간·곡선에 옮기고, 끝난 뒤 배치를 바꿔요.
+ *  - 'resize': 거의 다 차는 시트(full)나 높이 한도에 걸리는 시트는 높이가 바뀌어야 해서, 판의 아래 끝(bottom)을 같은 시간·곡선으로 옮겨요(그 시트 안만 다시 배치).
+ * @param {{ sheetHeight: number, area: number, full?: boolean, from: number, to: number, cap?: number }} p area: 지금 시트 판(.sheet-back) 높이
+ */
+export function sheetKeyboardPlan({ sheetHeight, area, full = false, from, to, cap = 0.92 }) {
+  if (full) return 'resize';
+  const after = area - (to - from);
+  return sheetHeight >= cap * area - 1 || sheetHeight > cap * after ? 'resize' : 'move';
+}
+
+// 열린 시트(.sheet-back, 문서 끝에 그려짐)를 키보드와 함께 옮길 준비: --kb 가 바뀌기 전에 지금 높이를 재고 아래 끝을 지금 자리에 묶어 둬요.
+function sheetsOf(from, to) {
+  return [...document.querySelectorAll('body > .sheet-back:not(.covered)')].map((back) => {
+    const panel = back.querySelector(':scope > .sheet');
+    if (!panel) return null;
+    const plan = sheetKeyboardPlan({ sheetHeight: panel.offsetHeight, area: back.clientHeight, full: panel.classList.contains('full'), from, to });
+    back.style.transition = 'none';
+    back.style.bottom = `${from}px`;
+    return { back, plan };
+  }).filter(Boolean);
+}
+
+// 묶어 둔 시트를 키보드 곡선으로 to 까지 옮겨요. 돌려준 함수는 움직임을 바로 끝내고 인라인 모양을 지워요(그때부터는 mobile.css 의 --kb 가 같은 자리를 잡음).
+function slideSheets(list, from, to) {
+  if (!list.length) return null;
+  const ease = `${KEYBOARD_MS}ms ${KEYBOARD_EASE}`;
+  for (const { back, plan } of list) {
+    if (plan === 'resize') {
+      void back.offsetHeight; // 지금 자리를 먼저 그리게 합니다.
+      back.style.transition = `bottom ${ease}`;
+      back.style.bottom = `${to}px`;
+    } else if (to > from) {
+      // 올라갈 때: 배치는 그대로 두고 판만 위로, 다 올라가면 배치를 바꾸고 transform 을 풀어요.
+      back.style.transition = `transform ${ease}`;
+      back.style.transform = `translate3d(0, ${from - to}px, 0)`;
+    } else {
+      // 내려갈 때: 배치를 먼저 바꾸고 transform 으로 원래 자리에 둔 뒤 키보드와 함께 내려요.
+      back.style.bottom = `${to}px`;
+      back.style.transform = `translate3d(0, ${to - from}px, 0)`;
+      void back.offsetHeight;
+      back.style.transition = `transform ${ease}`;
+      back.style.transform = '';
+    }
+  }
+  return () => {
+    for (const { back } of list) {
+      back.style.transition = '';
+      back.style.transform = '';
+      back.style.bottom = '';
+    }
+  };
+}
+
 // 아래에 입력칸이 붙은 화면(대화·내 AI·새 대화)의 움직일 부분
 function partsOf(screen) {
   const dock = screen?.isConnected ? screen.querySelector(':scope > .composer, :scope > .dock-action, :scope > .ak-foot') : null;
@@ -65,6 +120,9 @@ export function followKeyboard() {
   let height = 0; // 배치에 반영한 키보드 높이
   let screen = null; // 키보드를 올린 화면
   let finish = null; // 진행 중인 움직임을 바로 끝냅니다
+  let finishSheets = null; // 진행 중인 시트 움직임을 바로 끝냅니다
+  let sheetTimer = 0;
+  let kept = null; // 키보드를 올리기 전 스크롤 자리 { el, top }: data-kb-restore 를 단 스크롤 요소(로그인 전 화면·처음 설정)만
 
   const fit = (h) => {
     root.style.setProperty('--kb-fit', `${h}px`);
@@ -84,19 +142,39 @@ export function followKeyboard() {
 
   // 키보드가 내려갈 때 웹뷰가 밀려 있었다면(수정 시트 칸으로 옮긴 scrollIntoView 등) 어느 화면이든 되돌립니다
   const restoreScroll = () => { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); };
+  // 키보드 위에서 끝나던 화면(authm.css 의 html.kb .m-auth)은 키보드가 내려가면 다시 길어지는데, 칸을 보이려고 내린 스크롤은 그대로 남아
+  // 뒤로 단추·제목이 상태 막대 뒤로 밀린 채였어요(점검 S2). 키보드를 올리기 전 자리로 키보드와 함께 돌아가요.
+  const keep = () => {
+    const el = document.activeElement?.closest?.('[data-kb-restore]');
+    kept = el ? { el, top: el.scrollTop } : null;
+  };
+  const giveBack = () => {
+    const k = kept;
+    kept = null;
+    if (!k?.el.isConnected || k.el.scrollTop === k.top) return;
+    k.el.scrollTo({ top: k.top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
 
   const move = (to) => {
     finish?.();
+    clearTimeout(sheetTimer);
+    finishSheets?.();
+    finishSheets = null;
     clearTimeout(revealTimer);
     const from = height;
     if (to === from) return;
     height = to;
+    // 열린 시트는 예전에는 --kb 가 바뀌는 순간 한 번에 올라갔어요(키보드는 260ms 동안 올라오는데). 이제 키보드와 같은 시간·곡선으로 따라가요.
+    const sheets = prefersReducedMotion() ? [] : sheetsOf(from, to);
     root.style.setProperty('--kb', `${to}px`);
     root.classList.toggle('kb', to > 0);
     window.dispatchEvent(new Event(KEYBOARD_EVENT));
-    if (from === 0) screen = document.activeElement?.closest?.('.screen') || null;
+    if (from === 0) { screen = document.activeElement?.closest?.('.screen') || null; keep(); }
     const p = partsOf(screen);
-    if (to === 0) { screen = null; restoreScroll(); }
+    if (to === 0) { screen = null; restoreScroll(); giveBack(); }
+
+    finishSheets = slideSheets(sheets, from, to);
+    if (finishSheets) sheetTimer = setTimeout(() => { finishSheets?.(); finishSheets = null; }, KEYBOARD_MS);
 
     const safe = probe.offsetHeight;
     const lift = (h) => (h > 0 ? Math.max(0, h - safe) : 0); // 키보드 높이 h 일 때 입력칸이 올라가는 거리
@@ -156,6 +234,8 @@ export function followKeyboard() {
   return () => {
     stopped = true;
     clearTimeout(revealTimer);
+    clearTimeout(sheetTimer);
+    finishSheets?.();
     document.removeEventListener('focusin', onFocusIn);
     finish?.();
     subs.forEach((s) => s.remove());

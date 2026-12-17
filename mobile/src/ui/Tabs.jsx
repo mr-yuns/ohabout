@@ -72,6 +72,8 @@ export default function Tabs({ c, active }) {
     setReselect((r) => ({ id, n: r.n + 1 }));
   };
   const again = (id) => (reselect.id === id ? reselect.n : 0);
+  const opened = useRef(new Set());
+  opened.current.add(tab); // 한 번 연 탭은 계속 그려 둬요(아래 list)
   const paneRef = (id) => (el) => { panes.current[id] = el; };
   const list = (id, node) => <div key={id} ref={paneRef(id)} className={`tab-pane${tab === id ? '' : ' tab-pane-hidden'}`} aria-hidden={tab !== id}>{node}</div>;
   const listProps = { c, rooms: c.rooms, loading: c.listState.loading, problem: c.listState.problem, conn: c.conn, problemCode: c.listState.code, onOpen: (id) => c.openRoom(id), onRefresh: c.pullAll };
@@ -82,9 +84,11 @@ export default function Tabs({ c, active }) {
         {list('home', <Home c={c} active={active && tab === 'home'} reselect={again('home')} onOpenTask={openTask} onTab={setTab} />)}
         {list('channels', <Chats kind="channel" active={active && tab === 'channels'} reselect={again('channels')} {...listProps} />)}
         {list('dms', <Chats kind="dm" active={active && tab === 'dms'} reselect={again('dms')} {...listProps} />)}
-        {tab === 'ai' ? <div className="tab-pane" ref={paneRef('ai')}><HomeAi room={c.room} toast={c.toast} active={active} onOpen={openTask}
-          onApprovals={() => c.go('approvals')} onMacGuide={() => c.go('settings.mac')} /></div> : null}
-        {tab === 'settings' ? <div className="tab-pane" ref={paneRef('settings')}><Settings tab room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} language={c.shared?.language} onReplaySetup={c.replaySetup} connLost={!!c.conn?.notice} /></div> : null}
+        {/* 에이전트·설정 탭은 처음 열 때 그리고, 그 뒤로는 홈·채널처럼 숨겨 둔 채 유지해요(돌아오면 스크롤·상태 그대로, 다시 그리기 없음).
+            숨은 동안은 active 가 거짓이라 목록 받기·시계가 멈춰요. */}
+        {opened.current.has('ai') ? list('ai', <HomeAi room={c.room} toast={c.toast} active={active && tab === 'ai'} onOpen={openTask}
+          onApprovals={() => c.go('approvals')} onMacGuide={() => c.go('settings.mac')} />) : null}
+        {opened.current.has('settings') ? list('settings', <Settings tab active={active && tab === 'settings'} room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} toast={c.toast} theme={c.shared?.theme} language={c.shared?.language} onReplaySetup={c.replaySetup} connLost={!!c.conn?.notice} />) : null}
       </div>
       <TabBar tab={tab} counts={c.counts} onTab={pickTab} />
     </div>

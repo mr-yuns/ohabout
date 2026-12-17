@@ -50,10 +50,7 @@ function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, to
         <PullRefresh pull={pull} />
         {svc.bots === null && (svc.error ? <div className="side-empty side-first">{t('misc.notice.notLoaded')}</div> : <div className="side-empty side-first" role="status"><LoadingText text={t('common.loading')} /></div>)}
         {svc.bots && !bots.length && (
-          <div className="svc-side-empty">
-            <SvcGlyph size={20} />
-            <b>{t('bots.list.emptyTitle')}</b>
-          </div>
+          <div className="side-empty side-first">{t('bots.list.emptyTitle')}</div>
         )}
         {svc.bots && bots.length > 0 && !groups.length && <div className="side-empty">{t('bots.list.noMatch')}</div>}
         {groups.map((g) => (

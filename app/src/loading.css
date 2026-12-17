@@ -1,6 +1,6 @@
 /* 불러오기·처리 중 표시(Mac·폰 공용). 규칙은 docs/design/principles.md 8절 '불러오기·처리 중 표시'에 있어요.
    표시는 다섯 가지만 써요: A 뼈대(.sk) · B 가는 막대(.load-bar) · C 스피너(.spin) · D 반짝 글씨(.ai-shimmer) · E 결정형(고리·막대, 화면마다).
-   계속 움직이는 키프레임은 이 파일의 넷(spin·load-bar·sk-sheen·ai-shimmer)만 둬요.
+   계속 움직이는 키프레임은 이 파일의 다섯(spin·load-bar·sk-sheen·ai-shimmer 와 그 짝 ai-shimmer-text)만 둬요.
    나타나기 지연(300ms)·최소 표시(500ms)는 CSS 가 아니라 lib/loadPhase.js 의 useShownWhile 이 맡아요.
    색은 두 앱에 모두 있는 토큰(--chip·--line-soft·--accent·--sub·--ink)만 써요.
    Mac 은 main.jsx 에서 맨 마지막에, 폰은 mobile.css 뒤·ui/motion.css 앞에 불러와요. */
@@ -21,7 +21,10 @@
   width: var(--spin-s); height: var(--spin-s); border-radius: 50%;
   border: var(--spin-w) solid color-mix(in srgb, currentColor 18%, transparent);
   border-top-color: currentColor;
-  animation: spin .8s linear infinite;
+  /* 0.8초에 48칸(초당 60번) 바뀌어요. 칸 사이에는 값이 같아 창을 다시 내보내지 않아요: 120Hz 화면에서 linear 로 돌면 매 장면(초당 120번)
+     유리 흐림 판까지 창 전체를 다시 내보내 스피너 하나에 GPU 43% 를 썼어요(steps 48 로 8%, 2026-12-17 측정). 60Hz 화면에서 보이던 것과 같은 매끄러움이에요. */
+  animation: spin .8s steps(48) infinite;
+  will-change: transform; /* 도는 동안 자기 층에서 합성만 해요(다시 칠하지 않음) */
 }
 .spin.sm { --spin-s: 12px; --spin-w: 1.5px; }
 .spin.md { --spin-s: 16px; --spin-w: 2px; }
@@ -50,45 +53,89 @@
    쓰는 쪽이 --sk-base·--sk-shine 을 주면 그 색을 써요(Mac 사이드바 위 뼈대 등). 빛 띠는 덩어리 너비의 약 반(38~62%)이라 지나가는 것이 또렷해요. */
 /* 빛 띠(그라데이션 가운데)가 막대 왼쪽 바로 밖(100%)에서 오른쪽 바로 밖(0%)까지만 지나가요. 예전(160%→-60%, ease-in-out)은
    한 바퀴의 60% 넘게 빛이 막대 밖에 있어 '가만히 있다'고 보였어요. 일정한 빠르기(linear)로 쉬는 틈 없이 계속 흘러요. */
-@keyframes sk-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* 빛 띠는 .sk 의 ::after(덩어리 폭의 220%) 가 transform 으로 지나가요: 배경 위치를 바꾸면 매 장면 다시 칠하지만 transform 은 합성만 해요.
+   -54.545% = 예전 배경 위치 100%(띠 가운데가 왼쪽 밖 -10%) → 0 = 예전 0%(오른쪽 밖 110%). 쉬는 모양(지연 300ms·.sk-still·움직임 줄이기)도 예전처럼 띠가 왼쪽 끝이에요. */
+@keyframes sk-sheen { from { transform: translateX(-54.545%); } to { transform: translateX(0); } }
 .sk {
   --sk-glow: color-mix(in srgb, var(--chip), #fff 85%);
-  background: linear-gradient(100deg, var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%)) 38%, var(--sk-shine, var(--sk-glow)) 50%, var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%)) 62%) 100% 0 / 220% 100% var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%));
+  background: var(--sk-base, color-mix(in srgb, var(--chip), var(--ink) 4%));
+}
+:where(.sk) { position: relative; overflow: hidden; } /* 화면이 정한 position 이 이겨요(:where 는 우선순위 0) */
+.sk::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 220%; pointer-events: none;
+  background: linear-gradient(100deg, transparent 38%, var(--sk-shine, var(--sk-glow)) 50%, transparent 62%);
+  transform: translateX(-54.545%);
+  will-change: transform;
   animation: sk-sheen 1.3s linear infinite;
   animation-delay: calc(300ms + var(--sk-i, 0) * 110ms);
 }
-.sk.sk-still { animation: none; }
+.sk.sk-still::after { animation: none; }
 /* 어두운 화면의 빛: 흰색을 조금만(14%) 섞어요. Mac 은 시스템 설정(@media), 폰은 html[data-theme] 를 봐요. */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sk { --sk-glow: color-mix(in srgb, var(--chip), #fff 14%); } }
 :root[data-theme="dark"] .sk { --sk-glow: color-mix(in srgb, var(--chip), #fff 14%); }
 
 /* ---------- D. 반짝 글씨: AI 대화 안의 '지금 하는 일' 한 줄만 ----------
-   글자 위로 밝기가 지나가요("생각하는 중", "명령 실행하는 중 · npm test"). */
-@keyframes ai-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+   글자 위로 밝기가 지나가요("생각하는 중", "명령 실행하는 중 · npm test"). 그리는 부품은 ui/Shimmer.jsx 하나예요.
+   글은 --sub 로 한 번 그리고, 띠(.ai-shimmer-band, 글 폭의 4배)가 같은 글(--ink, ::before)을 가림막(mask) 모양으로 비춰요.
+   띠는 오른쪽으로, 그 안의 글은 같은 만큼 왼쪽으로 움직여(transform 만) 글은 제자리이고 밝은 띠만 지나가요. 다시 칠하지 않고 합성만 해요.
+   예전 모양(글 폭 2배 그라데이션 --sub 30% · --ink 50% · --sub 70%, 1.6초에 글 폭 2배만큼)과 띠 폭·빠르기·간격이 같아요. */
+@keyframes ai-shimmer { from { transform: translateX(0); } to { transform: translateX(50%); } }
+@keyframes ai-shimmer-text { from { transform: translateX(0); } to { transform: translateX(-200%); } }
 .ai-shimmer {
-  background: linear-gradient(90deg, var(--sub) 30%, var(--ink) 50%, var(--sub) 70%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  position: relative; display: inline-block; max-width: 100%; vertical-align: top; overflow: hidden;
+  color: var(--sub);
+}
+.ai-shimmer-band {
+  position: absolute; top: 0; bottom: 0; left: -300%; width: 400%; pointer-events: none; user-select: none; text-overflow: inherit;
+  -webkit-mask: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%) 0 0 / 50% 100% repeat-x;
+  mask: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%) 0 0 / 50% 100% repeat-x;
+  will-change: transform;
   animation: ai-shimmer 1.6s linear infinite;
+}
+.ai-shimmer-band::before {
+  content: attr(data-text);
+  position: absolute; top: 0; bottom: 0; left: 75%; width: 25%;
+  overflow: hidden; white-space: inherit; text-overflow: inherit;
+  color: var(--ink);
+  will-change: transform;
+  animation: ai-shimmer-text 1.6s linear infinite;
 }
 
 /* ---------- 움직임 줄이기 ----------
-   스피너는 '일하는 중'이라는 정보라서 계속 돌아요(iOS·macOS 시스템 스피너와 같아요). 나머지는 멈춰요:
-   뼈대는 정지 회색 덩어리, 막대는 전체 너비 30% 정지 막대, 반짝 글씨는 정지 --sub 글.
+   도는 것은 모두 멈춰요(2026-12-17 소유자 결정: 스피너도 멈춤). 그래도 '일하는 중'이 읽히도록 스피너 자리에는
+   같은 크기·같은 색(currentColor)의 멈춘 점 셋(…)을 그려요(칸 폭의 1/3 마다 점 하나, 화면이 크기를 직접 정해도 따라가요). 새로고침 아이콘(.icon-spin)은 도는 것만 멈추고 아이콘 그대로예요.
+   뼈대는 정지 회색 덩어리, 막대는 전체 너비 30% 정지 막대, 반짝 글씨는 띠를 숨긴 정지 --sub 글.
    Mac 은 시스템 설정(@media), 폰은 ui/motion.js 가 옮긴 html[data-reduced-motion] 을 봐요.
-   Mac 의 전역 멈춤 규칙(styles.css 의 *:not(.spin))은 .spin 을 빼 두었고, 폰의 전역 규칙에도 지지 않게 아래 규칙은 !important 로 둬요. */
+   전역 멈춤 규칙(Mac styles.css·폰 ui/motion.css 의 *:not(.spin))은 .spin 을 빼 두었으니 스피너 모양은 아래 규칙이 정해요. */
 @media (prefers-reduced-motion: reduce) {
-  .spin { animation-duration: .8s !important; animation-iteration-count: infinite !important; }
-  .sk { animation: none; }
+  .spin { animation: none !important; }
+  .spin:not(.icon-spin) {
+    border: 0; border-radius: 0;
+    background: radial-gradient(circle closest-side, currentColor 62%, transparent 74%) 0 50% / 33.334% 100% repeat-x;
+  }
+  .sk::after { animation: none; }
   .load-bar::after { animation: none; width: 100%; opacity: .3; }
-  .ai-shimmer { animation: none; background: none; color: var(--sub); }
+  .ai-shimmer-band { display: none; }
 }
-html[data-reduced-motion] .spin { animation-duration: .8s !important; animation-delay: 0s !important; animation-iteration-count: infinite !important; }
-:where(html[data-reduced-motion]) .sk { animation: none; }
+html[data-reduced-motion] .spin { animation: none !important; }
+html[data-reduced-motion] .spin:not(.icon-spin) {
+  border: 0; border-radius: 0;
+  background: radial-gradient(circle closest-side, currentColor 62%, transparent 74%) 0 50% / 33.334% 100% repeat-x;
+}
+:where(html[data-reduced-motion]) .sk::after { animation: none; }
 :where(html[data-reduced-motion]) .load-bar::after { animation: none; width: 100%; opacity: .3; }
-:where(html[data-reduced-motion]) .ai-shimmer { animation: none; background: none; color: var(--sub); }
+:where(html[data-reduced-motion]) .ai-shimmer-band { display: none; }
 
 /* 처리 중 스피너 뒤 글자 간격(2026-12-13 "연결 확인하는 중" 스피너가 글자에 붙어 보임):
    gap 이 없는 글 단추(로그인 글 링크 .au-link, 폰 저장 계정 줄 .saved-account-pick)는 스피너 뒤에 6px 을 둬요.
    gap 이 있는 단추(.btn·.link-btn·.sheet-item 등)는 그 gap 을 그대로 써요. 측정 규칙 R9(아이콘·글자 붙음)가 지켜요. */
 :is(.au-link, .saved-account-pick)[aria-busy="true"] > .spin:not(:last-child) { margin-inline-end: 6px; vertical-align: -2px; }
+
+/* ---------- 보이지 않으면 멈추기(lib/motionPause.js) ----------
+   창·앱이 숨었거나(html[data-page-hidden]) 그 표시가 화면 밖이면([data-offscreen]) 그 자리에서 멈췄다가 다시 보이면 이어 돌아요.
+   보이는 동안의 모양·속도는 그대로예요. 움직임 줄이기 규칙(!important)보다도 이겨야 해서 !important 예요. */
+/* 가상 요소(::before·::after)는 :is() 안에 둘 수 없어 따로 적어요. */
+html[data-page-hidden] :is(.spin, .ai-shimmer-band), html[data-page-hidden] .ai-shimmer-band::before,
+html[data-page-hidden] .sk::after, html[data-page-hidden] .load-bar::after,
+.spin[data-offscreen], .ai-shimmer[data-offscreen] > .ai-shimmer-band, .ai-shimmer[data-offscreen] > .ai-shimmer-band::before,
+.sk[data-offscreen]::after, .load-bar[data-offscreen]::after { animation-play-state: paused !important; }

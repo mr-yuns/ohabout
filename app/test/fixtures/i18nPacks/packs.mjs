@@ -13,3 +13,4 @@ export const PACKS = Object.freeze(Object.fromEntries(ALL.map((p) => [p.meta.cod
 export const LOCALES = Object.freeze([DEFAULT_LOCALE, ...Object.keys(PACKS).filter((c) => c !== DEFAULT_LOCALE).sort()]);
 export const isLocale = (code) => typeof code === 'string' && Object.hasOwn(PACKS, code);
 export const packMeta = (code) => (isLocale(code) ? PACKS[code].meta : null);
+export const loadPackDict = async (code) => (isLocale(code) ? PACKS[code].dict : undefined);

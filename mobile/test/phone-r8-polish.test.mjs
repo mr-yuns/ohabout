@@ -84,7 +84,7 @@ test('내 신고·신고 관리: 거르기 아이콘은 목록 위 외딴 줄이
 
 test('받은 의견: 상태 칩은 채널 목록·모아보기와 같은 칩이고 고른 칩이 미끄러져 옮겨 감', () => {
   const org = read('../src/ui/OrgAdmin.jsx');
-  assert.match(org, /<SlideGroup className="chat-chips fa-chips"/);
+  assert.match(org, /<SlideGroup ref=\{chipRow\} className=\{`chat-chips fa-chips\$\{chipEdges\}`\}/); // 넘치면 끝 흐림(chipFade.test.mjs)
   assert.doesNotMatch(org, /rep-chip/);
 });
 

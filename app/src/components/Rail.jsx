@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { sameProps } from '../lib/sameProps.js';
+import { useStableCallback } from '../lib/useStableCallback.js';
 import { Avatar, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
 import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, TINT_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
@@ -15,7 +17,8 @@ import { t } from '../../core/i18n/index.mjs';
 // quiet: 새 글만 있는 목록(채널·다이렉트 메시지)은 숫자 대신 회색 점(NewDot). 수는 화면 읽기 이름에만 남겨요(배지 두 종류 규칙: 빨강 숫자 = 나를 부름).
 // counted: 이름(label)에 이미 수가 들어 있음(접속자·가입 신청). 읽어 주는 이름에 수를 다시 붙이지 않아요(U-022: '현재 접속자 3명 3' 반복 없음).
 // 말풍선은 막대 오른쪽에(아래 칸·배지를 가리지 않게, U-022).
-function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, quiet = false, countName = '', counted = false, children, className = '', ...rest }) {
+// memo(lib/sameProps.js): 글 하나가 와서 막대가 다시 그려져도 배지·이름·아이콘이 같은 단추는 다시 그리지 않아요.
+const RailButton = memo(function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, quiet = false, countName = '', counted = false, children, className = '', ...rest }) {
   const count = badge > 99 ? '99+' : badge;
   // 배지: 그린 뒤에 생기면 톡 나타나고(.pop), 수가 바뀌면 숫자가 아래에서 올라와요(.num.tick, interact.css). 처음 그릴 때는 그대로.
   const firstBadge = useRef(badge);
@@ -35,14 +38,15 @@ function RailButton({ label, shortcut = '', active = false, badge = 0, tone = ''
       )}
     </Tip>
   );
-}
+}, sameProps);
 
 // 내 프로필 단추: 누르면 계정 메뉴(내 프로필·설정…·의견 보내기·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
 // 맨 위 이름 줄을 누르면 내 프로필 창(다른 사람 이름을 눌렀을 때와 같은 창, U-023). 화면 모양은 이 메뉴가 아니라 막대의 화면 모양 단추(ThemeButton)에서 골라요.
 // 계정 전환: 이 Mac 에 로그인해 둔 다른 계정을 누르면 비밀번호 없이 바뀌고, '다른 계정 추가'는 지금 계정을 세워 두고 로그인 화면으로 갑니다.
-function AccountButton({ user, onSettings, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts }) {
+function AccountButton({ user, offline = false, onSettings, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts }) {
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
+  const toggle = useCallback((event) => { const el = event.currentTarget; setAnchor((a) => (a ? null : el)); }, []); // 늘 같은 함수(막대 단추 memo)
   const [accounts, setAccounts] = useState([]);
   useEffect(() => {
     if (!anchor || !window.room.accounts) return;
@@ -52,14 +56,14 @@ function AccountButton({ user, onSettings, onFeedback, onWhatsNew, whatsNewDot, 
   const go = (fn) => () => { close(); fn(); };
   return (
     <>
-      <RailButton label={t('nav.rail.account', { name: user.name })} className="rail-me" active={!!anchor} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
-        <span className="avatar-wrap"><Avatar id={user.id} name={user.name} size="sm" /><i className="presence" /></span>{/* 내 계정은 늘 접속 중(시안 rb-me) */}
+      <RailButton label={t('nav.rail.account', { name: user.name })} className="rail-me" active={!!anchor} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} onClick={toggle}>
+        <span className="avatar-wrap"><Avatar id={user.id} name={user.name} size="sm" /><i className={`presence${offline ? ' off' : ''}`} /></span>{/* 내 계정은 접속 중(시안 rb-me), 서버와 끊긴 동안만 꺼진 점(채널 목록 접속 점과 같은 규칙) */}
       </RailButton>
       {/* 사용법(한 번·두 번 누르기)은 목록 위 글 대신 줄 말풍선으로 둬요(Slack 처럼 목록만, 최종 디자인 검토 취향 2) */}
       {anchor && (
         <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label={t('nav.rail.accountMenu')} className="rpop">
           <button type="button" role="menuitem" className="prow prow-btn" title={t('nav.rail.myProfile')} aria-label={`${user.name} · ${t('nav.rail.myProfile')}`} onClick={go(() => openProfile({ userId: user.id, person: user }))}>
-            <span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 늘 접속 중 */}<i className="presence" /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
+            <span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 접속 중(끊긴 동안만 꺼짐) */}<i className={`presence${offline ? ' off' : ''}`} /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
           </button>
           <hr />
           <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>{t('nav.rail.settings')}{whatsNewDot && onWhatsNew ? <Dot tone="accent" /> : null}</MenuItem>
@@ -162,6 +166,7 @@ function useSystemDark() {
 function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
+  const toggle = useCallback((event) => { const el = event.currentTarget; setAnchor((a) => (a ? null : el)); }, []); // 늘 같은 함수(막대 단추 memo)
   const [theme, setTheme] = useTheme(saved, onTheme);
   const mode = THEME_MODE_OPTIONS.find((o) => o.value === theme.mode)?.label || '';
   // 밝기는 설정 › 화면과 같은 세 칸(시스템·밝게·어둡게)이에요. '시스템'(Mac 설정을 따름)이면 단추 그림은 지금 Mac 이 보여 주는 밝기를 따라가요.
@@ -171,7 +176,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
   const accent = ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label || '';
   return (
     <>
-      <RailButton label={t('nav.rail.theme', { mode, accent })} shortcut="⌘⇧L" className="rail-theme" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
+      <RailButton label={t('nav.rail.theme', { mode, accent })} shortcut="⌘⇧L" className="rail-theme" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={toggle}>
         {shown === 'dark' ? <Icon.Moon size={18} /> : <Icon.Sun size={18} />}
       </RailButton>
       {anchor && (
@@ -199,9 +204,11 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 // 현재 접속자: 사람 아이콘과 지금 워크스페이스에서 접속 중인 사람 수(App 의 spaceOnline). 누르면 그 워크스페이스의 접속자 목록이 뜨고(서버가 워크스페이스로 거름),
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
 
-function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', meId, onDm }) {
+function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', me = null, offline = false, onDm }) {
+  const meId = me?.id;
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
+  const toggle = useCallback((event) => { const el = event.currentTarget; setAnchor((a) => (a ? null : el)); }, []); // 늘 같은 함수(막대 단추 memo)
   const [users, setUsers] = useState(null);
   const close = () => setAnchor(null);
   const gate = useRef(null);
@@ -217,18 +224,20 @@ function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', m
     window.room.api('GET', `/api/online${allSpaces ? '?all=1' : spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => { if (alive) setUsers(Array.isArray(r?.users) ? r.users : []); }).catch(() => { if (alive) setUsers((u) => u || []); });
     return () => { alive = false; };
   }, [anchor, spaceId, allSpaces, count]);
-  const list = (users || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
-  usersRef.current = users;
+  // 전체 워크스페이스(?all=1)에서는 서버 목록에 내가 빠질 때가 있어요. 연결돼 있으면 나는 늘 접속 중이라 맨 위에 넣어요(내 점은 초록인데 '접속 중 0명'이던 것).
+  const withMe = users && me && !offline && !users.some((u) => u.id === meId) ? [{ id: me.id, name: me.name, title: me.title, email: me.email, statusText: me.statusText }, ...users] : users;
+  const list = (withMe || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
+  usersRef.current = withMe;
   return (
     <>
-      <RailButton label={t('nav.rail.online', { n: count })} counted badge={count} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
+      <RailButton label={t('nav.rail.online', { n: count })} counted badge={count} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={toggle}>
         <Icon.People size={18} />
       </RailButton>
       {anchor && (
         <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${users === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop">
-          <div className="menu-label rpop-head">{t('nav.rail.onlineHead', { n: users ? users.length : count })}{spaceName && <span>{spaceName}</span>}</div>
+          <div className="menu-label rpop-head">{t('nav.rail.onlineHead', { n: withMe ? withMe.length : count })}{spaceName && <span>{spaceName}</span>}</div>
           {!users && <div className="menu-empty" role="status"><LoadingText /></div>}
-          {users && users.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
+          {withMe && withMe.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
           <div className="online-list">
             {list.map((u) => (
               <div key={u.id} className="menu-row online-row">
@@ -262,19 +271,22 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = 0, onDm, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = 0, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
   const { t } = useT();
   const badgeOf = (k) => (k === 'agent' ? agentTurns : k === 'svcbot' ? svcBots?.asks || 0 : counts[k] || 0);
+  // 목록 단추마다 늘 같은 처리 함수(막대 단추 memo 가 글이 올 때마다 깨지지 않게). 부르면 마지막 onList 를 불러요.
+  const pickList = useStableCallback((k) => onList?.(k));
+  const listClicks = useMemo(() => Object.fromEntries(RAIL_LISTS.map(({ list: k }) => [k, () => pickList(k)])), [pickList]);
   return (
     <nav className="rail drag" aria-label={t('nav.rail.main')}>
       <div ref={views} className="rail-group" data-rail={RAIL_ITEMS.join(' ')}>
         {/* 배지: 홈·에이전트(내 차례인 작업 수)·서비스 봇(내 확인 필요 수)은 빨간 숫자, 채널·다이렉트 메시지는 새 글 회색 점 */}
         {RAIL_LISTS.filter(({ list: k }) => k !== 'svcbot' || svcBots).map(({ list: k, label, Glyph, shortcut = '' }) => (
           <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? t('nav.rail.working', { label }) : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} quiet={k === 'channel' || k === 'dm'}
-            countName={k === 'svcbot' ? t('nav.rail.needsReview') : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
+            countName={k === 'svcbot' ? t('nav.rail.needsReview') : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={listClicks[k]}>
             <Glyph size={18} />
           </RailButton>
         ))}
@@ -283,9 +295,9 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
       <div className="rail-group">
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} />
-        <OnlineButton count={onlineCount} spaceId={space?.id} allSpaces={!!space?.isDefault} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} meId={user.id} onDm={onDm} />
+        <OnlineButton count={onlineCount} spaceId={space?.id} allSpaces={!!space?.isDefault} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} me={user} offline={offline} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
-        <AccountButton user={user} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
+        <AccountButton user={user} offline={offline} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>
     </nav>
   );

@@ -51,6 +51,15 @@ test('#6 연결 확인: 앱이 ping 을 보내면 pong 으로 답하고, /api/he
     const { s, got } = await socket(t.base, t.P.a.token);
     s.send(JSON.stringify({ type: 'ping' }));
     await until(() => got.some((m) => m.type === 'pong'));
+    // 다른 메시지로 1초 상한(10번)을 다 쓴 순간에도 확인 신호에는 답함(버리면 앱이 살아 있는 연결을 끊음)
+    for (let i = 0; i < 12; i += 1) s.send(JSON.stringify({ type: 'active' }));
+    const before = got.filter((m) => m.type === 'pong').length;
+    s.send(JSON.stringify({ type: 'ping' }));
+    await until(() => got.filter((m) => m.type === 'pong').length === before + 1);
+    // 확인 신호만 쏟아부으면 1초에 5번까지만 답함
+    for (let i = 0; i < 20; i += 1) s.send(JSON.stringify({ type: 'ping' }));
+    await settle(200);
+    assert.ok(got.filter((m) => m.type === 'pong').length - before - 1 <= 5);
     s.close();
   } finally { await t.stop(); }
 });

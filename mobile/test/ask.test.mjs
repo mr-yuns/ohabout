@@ -98,10 +98,10 @@ test('원격 ask 이벤트와 요청은 폰 다리가 정해진 모양으로만 
 });
 
 test('촬영용 가짜 원격 통로: room.remote 는 디버그 묶음 전용 한 줄(BROWSER_SHOT)에서만 열리고, 가짜 Mac 은 촬영 스크립트에만 있어 배포 묶음에는 없음', () => {
-  const main = src('main.jsx');
+  const main = src('main.jsx') + src('boot.jsx'); // 폰 다리를 만드는 곳은 boot.jsx(시작부 main.jsx 가 사전을 받은 뒤 불러요)
   const lines = main.split('\n').filter((l) => l.includes('ohaboutShotSeed'));
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /^if \(BROWSER_SHOT\) window\.ohaboutShotSeed = \{.*remote: room\.remote \}/);
+  assert.match(lines[0], /^\s*if \(BROWSER_SHOT\) window\.ohaboutShotSeed = \{.*remote: room\.remote \}/);
   for (const f of ['bridge/remote.js', 'ui/Ask.jsx', 'ui/Search.jsx', 'ui/ask.js']) assert.doesNotMatch(src(f), /ohaboutShotSeed|__fake/, f);
   const shot = readFileSync(new URL('../scripts/ui-shot.mjs', import.meta.url), 'utf8');
   assert.match(shot, /opt\.env === 'FAKE_MAC=1'/);
@@ -123,4 +123,15 @@ test('폰 카드: 누를 수 없게 보이고 Mac 에서 물어 달라고 안내
   assert.doesNotMatch(s.slice(s.indexOf('ak-card static'), s.indexOf('ak-card static') + 400), /onClick|<button/);
   assert.match(askNoticeText(ON.agent, null), /채널·사람 목록, 내 설정, 서비스 봇 정보도 필요할 때 함께 보내져요/);
   assert.match(src('ui/ask.css'), /\.ak-card\.static/);
+});
+
+test('이어 묻기 입력칸은 방 입력칸과 같은 카드(composer-card): 글 칸 위, 보내기는 아래 줄 오른쪽, 글이 있으면 진한 원', () => {
+  const s = src('ui/Ask.jsx');
+  assert.match(s, /<form className="ak-form" onSubmit=\{submit\}>\s*\{\/\*[^]*?\*\/\}\s*<div className="composer-card">\s*<div className="composer-text">\s*<AutoTextarea className="composer-input" rows=\{1\} max=\{fieldMax\(0\.3, 120\)\}/);
+  assert.match(s, /<div className="composer-tools">\s*<span className="grow" \/>\s*<button type="submit" className=\{`composer-send\$\{value\.trim\(\) \? ' ready' : ''\}`\} aria-label=\{t\('ai\.ask\.send'\)\}><Icon\.Up size=\{17\} sw=\{2\.4\} \/><\/button>/);
+  // Enter 로 보내기·500자·보내는 길(submit)은 그대로
+  assert.match(s, /onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter' && !e\.shiftKey && !e\.nativeEvent\.isComposing\) submit\(e\); \}\}/);
+  assert.match(s, /enterKeyHint="send" maxLength=\{500\}/);
+  assert.match(src('ui/composer.css'), /:is\(\.composer, \.ak-form\) \.composer-card textarea\.composer-input \{/);
+  assert.doesNotMatch(src('ui/ask.css'), /\.ak-form \.(send|input)\b/);
 });

@@ -52,9 +52,6 @@
 .svc-dot.bad { background: var(--danger); }
 .svc-dot.ok { background: var(--ok); }
 .svc-dot.idle { background: var(--line-strong); }
-.svc-side-empty { margin: 12px 8px; padding: 12px; border: 0; border-radius: var(--r-card); display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: var(--fs-meta); }
-.svc-side-empty b { color: var(--ink); font-size: var(--fs-ui); }
-.svc-side-empty svg { color: var(--muted); margin-bottom: 4px; }
 .svc-foot { flex: none; margin: 0 8px 8px; }
 .svc-foot-icon { flex: none; width: 28px; height: 28px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; }
 

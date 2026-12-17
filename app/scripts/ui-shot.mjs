@@ -21,6 +21,7 @@
 //   { "gitRepo": "real-shop" }                     촬영 홈의 work/<이름> 을 실제 git 저장소로(main·fix/cart-total 커밋 + 커밋하지 않은 변경, shotParts.mjs shotRepo)
 //   { "gitChanges": "식" }                         화면에서 식으로 읽은 폴더(촬영 홈 아래, 예: 작업 공간 worktree)에 같은 커밋하지 않은 변경
 //   { "wait": 500 }                                ms 만큼 기다림
+// 장면 칸 "reducedMotion": true 면 움직임 줄이기(prefers-reduced-motion: reduce)를 켠 채 찍음.
 // 장면 칸 "scale": 2(기기 배율) · "clip": "선택자"(그 요소 둘레만 잘라 찍음): 부품을 확대해 끝선·테두리·초점 고리를 볼 때.
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -53,6 +54,8 @@ if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit
 await mkdir(resolve(opt.out), { recursive: true });
 
 const SETTLE = 450;
+// 장면의 밝기(theme)와 움직임 줄이기("reducedMotion": true → prefers-reduced-motion: reduce)를 창에 흉내 내요.
+const media = (scene) => [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: scene.reducedMotion ? 'reduce' : 'no-preference' }];
 const password = randomUUID();
 const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜(shotWorld 의 NOW)에서 이어서 흐름
 // 임시 서버 설정(예: 계정 삭제를 켠 서버 화면). 서비스 봇은 켜 둠(ROOM_SERVICE_BOTS 와 같은 표지).
@@ -204,7 +207,7 @@ try {
     try {
       const [width, height] = scene.size || [720, 640];
       await pop.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      await pop.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
+      await pop.send('Emulation.setEmulatedMedia', { features: media(scene) });
       const evalIn = async (expression) => (await pop.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
       for (let i = 0; i < 100 && !(await evalIn("!!document.querySelector('.msg-body, .msg-text, .composer-input, textarea')")); i++) await delay(200);
       await delay(1500 + SETTLE);
@@ -220,7 +223,7 @@ try {
     if (scene.popout) { try { await shootPopout(scene); } catch (err) { console.error('장면 실패:', scene.name, String(err.message || err).slice(0, 120)); failed++; } continue; }
     const [width, height] = scene.size || [1176, 744];
     await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scene.scale || 1, mobile: false });
-    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
+    await session.send('Emulation.setEmulatedMedia', { features: media(scene) });
     await delay(SETTLE);
     try { await steps(ui, scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     if (!held && !hovering) await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 끌기를 쥔 채 찍는 장면(hold)은 마우스를 그 자리에 둬요 // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움

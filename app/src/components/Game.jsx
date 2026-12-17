@@ -28,17 +28,10 @@ import { newCid } from '../lib/outbox.js';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { catalogPeople, catalogReason, catalogTime, groupLabel } from '../lib/gameNames.js';
+import { GameIcon } from './GameIcon.jsx';
 
-// 고르기 창·카드 머리의 종류 아이콘(core/games/index.mjs 의 icon 이름 → 선 아이콘)
-const GAME_ICON = {
-  wheel: Icon.Wheel, dice: Icon.Dice, ticket: Icon.Ticket, hand: Icon.Hand, ladder: Icon.Ladder, chain: Icon.Chain, choseong: Icon.Choseong,
-  quiz: Icon.Quiz, twenty: Icon.Twenty, pinball: Icon.Pinball, omok: Icon.Omok, liar: Icon.Liar, mafia: Icon.Mafia,
-};
-export const GameIcon = ({ type, size = 14 }) => {
-  const entry = GAME_CATALOG.find((e) => e.type === type);
-  const Glyph = GAME_ICON[entry?.icon] || Icon.Game;
-  return <Glyph size={size} />;
-};
+// 고르기 창·카드 머리의 종류 아이콘은 GameIcon.jsx(이 화면을 받기 전에도 쓰는 곳이 있어 따로 둠)
+export { GameIcon };
 
 /** 상태 알약 일곱 가지: 모집 중 n/m · 진행 중 · 내 차례 · 판정 중(알약 없이 스피너+글자) · 멈춤 · 끝 · 취소됨 */
 export function GamePill({ pill }) {

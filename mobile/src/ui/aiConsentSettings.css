@@ -2,9 +2,10 @@
 .permission-inline { flex: none; min-width: 0; }
 .permission-inline .section { margin-inline: 0; }
 .workspace-consent .switch-row.nested { padding-inline-start: calc(2 * var(--sp-4)); }
-.workspace-consent .wc-actions { justify-content: end; max-width: 46%; }
-.workspace-consent .wc-actions .link-btn { padding-inline: var(--sp-1); }
-.workspace-consent .switch-row:has(.wc-actions) { padding-block: var(--sp-1); }
+.workspace-consent .switch-row > .link-btn { flex: none; padding-inline: var(--sp-1); }
+.workspace-consent .switch-row:has(> .link-btn) { padding-block: var(--sp-1); }
+/* 고른 플랫폼 아이콘(셋까지)은 30px 아이콘 칸보다 넓어요. 칸을 아이콘 폭만큼 풀어 글과 겹치거나 카드 밖으로 넘치지 않게 해요. */
+.nav-row > .nav-lead:has(> .wc-picked-icons) { width: auto; }
 .workspace-consent .switch-row .nav-text { overflow-wrap: anywhere; }
 .scroll.grouped > .workspace-consent { margin-block-start: 22px; }
 .sheet-items .permission-range { margin: var(--sp-3) 0; }

@@ -10,7 +10,7 @@
 import { t as tNow } from '@core/i18n/index.mjs';
 import { botGrants } from '@app/lib/botConsent.js';
 import { createBookmarks } from './bookmarks.js';
-import { Connection, Content, Emitter, KeyVault, MemoryStore, ROOM_PROTO, account, checkApi, e2ee } from '@core/index.mjs';
+import { Connection, Content, Emitter, KeyVault, MemoryStore, PHONE_BEAT_MS, ROOM_PROTO, account, checkApi, e2ee } from '@core/index.mjs';
 import { getLocale } from '@core/i18n/index.mjs';
 import { DEFAULT_SERVER } from './csp.js';
 import { RemoteAi } from './remote.js';
@@ -61,7 +61,8 @@ export class MobileRoom extends Emitter {
     this.preview = preview;
     this.deviceName = deviceName;
     this.kdf = kdf;
-    this.conn = new Connection({ fetch, WebSocket });
+    // 폰은 배터리를 아끼려고 확인 신호 박자를 Mac 보다 길게 둬요(죽은 소켓은 앱이 앞에 있을 때 늦어도 약 28초 안에 알아챔).
+    this.conn = new Connection({ fetch, WebSocket, beatMs: PHONE_BEAT_MS });
     this.fetchImpl = fetch || ((...a) => globalThis.fetch(...a)); // 세워 둔 계정의 로그아웃(지금 연결과 다른 토큰)
     this.conn.configure({ serverUrl: this.serverUrl });
     this.vault = new KeyVault({ api: (m, p, b) => this.conn.api(m, p, b) });

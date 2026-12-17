@@ -28,7 +28,8 @@ test('B0 칩: 거르기 칩 32(누르는 자리 44), 상태 칩은 24(--h-tag), 
 test('B0 시트 한 모양: 줄 높이 48, ✕ 는 full 시트에서만 보임, 묶음 사이 가는 선', () => {
   const parts = read('../src/ui/parts.jsx');
   assert.match(parts, /export function Sheet\(\{ open, onClose, title, titleLead = null, children, head, onPull = null, replace = false, full = false \}\)/);
-  assert.match(parts, /className=\{`sheet\$\{full \? ' full' : ''\}`\}/);
+  // 2026-12 움직임 2차: 다 올라온 시트는 settled(움직임을 뗌, motion.css)
+  assert.match(parts, /className=\{`sheet\$\{full \? ' full' : ''\}\$\{settled \? ' settled' : ''\}`\}/);
   assert.match(css, /\.sheet-item \{[^}]*min-height: max\(var\(--row-1\), var\(--tap\)\);/);
   assert.match(root, /--row-1: 48px; --row-2: 64px; --row-face: 68px;/);
   assert.match(css, /\.sheet-group \+ \.sheet-group \{/);

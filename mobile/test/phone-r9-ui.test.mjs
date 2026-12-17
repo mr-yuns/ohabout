@@ -137,7 +137,7 @@ test('onboarding steps start at the top: the step indicator does not stretch', (
 test('each onboarding step opens scrolled to the top', () => {
   const setup = read('../src/ui/Setup.jsx');
   assert.match(setup, /useLayoutEffect\(\(\) => \{ if \(stepsRef\.current\) stepsRef\.current\.scrollTop = 0; \}, \[key\]\);/);
-  assert.match(setup, /<main ref=\{stepsRef\} className="m-auth m-setup" aria-label=\{t\('mobile\.setup\.stepN'/);
+  assert.match(setup, /<main ref=\{stepsRef\} className="m-auth m-setup" data-kb-restore aria-label=\{t\('mobile\.setup\.stepN'/);
   // 훅은 첫 화면(알림 안내)으로 먼저 돌아가는 return 보다 위에 있어야 해요.
   assert.ok(setup.indexOf('useLayoutEffect(() =>') < setup.indexOf("if (key === 'push') return"));
 });

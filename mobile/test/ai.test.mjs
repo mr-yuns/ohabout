@@ -685,12 +685,12 @@ test('진행 칸: 실시간 글·생각 중·도구 한 줄·할 일·승인 대
     // 최종 검토 G4: 진행 줄은 Mac 공용 activityLine 으로 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만). 예전에는
     // "내 요청을 처리하고 있어요 · 훅을 실행하고 있어요"처럼 두 문장을 이어 붙였어요.
     const working = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [] }, activity: { label: '처리하는 중', progress: '훅을 실행하고 있어요' } }));
-    assert.match(working, /<p class="ai-activity"><span class="ai-shimmer">훅을 실행하는 중<\/span><\/p>/);
+    assert.match(working, /<p class="ai-activity"><span class="ai-shimmer">훅을 실행하는 중<span class="ai-shimmer-band" aria-hidden="true" data-text="훅을 실행하는 중"><\/span><\/span><\/p>/);
     const plain = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [] }, activity: { label: '처리하는 중' } }));
-    assert.match(plain, /<span class="ai-shimmer">처리하는 중<\/span>/);
+    assert.match(plain, /<span class="ai-shimmer">처리하는 중<span class="ai-shimmer-band"/);
     assert.doesNotMatch(working, /class="spin /);
     const think = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'codex', live: { on: true, parts: [{ id: 'th', kind: 'thinking', done: false }] }, activity: { label: '생각하는 중' } }));
-    assert.match(think, /<span class="ai-shimmer">생각하는 중<\/span>/, '생각 중은 반짝 글씨 "생각하는 중"(말줄임표·기울임 없음)');
+    assert.match(think, /<span class="ai-shimmer">생각하는 중<span class="ai-shimmer-band" aria-hidden="true" data-text="생각하는 중">/, '생각 중은 반짝 글씨 "생각하는 중"(말줄임표·기울임 없음)');
     assert.doesNotMatch(think, /ai-activity/, '생각하는 중 한 줄이 있으면 진행 줄은 숨김(반짝 글씨는 하나만)');
     assert.match(think, /Codex/);
     assert.equal(renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: false, parts: [] }, activity: null })), '');
@@ -956,7 +956,7 @@ test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추�
   const css = readFileSync(fileURLToPath(new URL('../src/mobile.css', import.meta.url)), 'utf8');
   assert.match(css, /\.ai-step-head \{[^}]*min-height: var\(--tap\);/);
   assert.match(css, /\.ai-wait-row \{[^}]*min-height: var\(--tap\);/);
-  assert.match(css, /\.ai-dock-step \{[^}]*width: var\(--tap\); height: var\(--tap\); margin: -8px 0;/); // 아이콘 단추 44·12(SPEC 2.2), 머리 줄 높이는 음수 바깥 여백으로 그대로
+  assert.match(css, /\.ai-dock-step \{[^}]*width: var\(--tap\); height: var\(--tap\); margin: -8px -10px;/); // 아이콘 단추 44·12(SPEC 2.2), 머리 줄 높이·넘김 칸 폭은 음수 바깥 여백으로 그대로
 });
 
 test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {

@@ -292,6 +292,8 @@ export default {
     game: '함께 할 게임을 선택해요.',
     wheel: '돌림판을 올려요. 뒤에 항목을 쉼표로 쓰면 바로 돌려요(예: /돌림판 김밥, 라멘).',
     dice: '혼자 주사위를 굴려 바로 결과를 올려요.',
+    // 명령 목록에 먼저 보이는 이름(친 글자는 어느 이름이든 받아요, lib/slash.js names)
+    name: { ask: '질문', decide: '판정', game: '게임', wheel: '돌림판', dice: '주사위' },
   },
   term: {
     permission: '승인을 기다려요',

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useStableCallback } from '../lib/useStableCallback.js';
 import '../chatDesk.css';
-import { Avatar, Icon, IconButton, LoadingText, Menu, MenuItem, RoomTile } from '../ui.jsx';
+import { Avatar, Empty, Icon, IconButton, LoadingText, Menu, MenuItem, RoomTile } from '../ui.jsx';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import ChatPreview from './ChatPreview.jsx';
 import HiddenDesk, { WorkMenuItems } from './HiddenDesk.jsx';
@@ -124,6 +125,12 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
     requestAnimationFrame(step);
   };
   const closeTab = (room) => { act({ type: 'close', room, remember: true }); focusChatInput(); };
+  // 탭 닫기·칸 나누기 단추(IconButton memo)에 탭·칸마다 늘 같은 처리 함수를 넘겨요(부르면 마지막 closeTab 을 불러요).
+  const closeLatest = useStableCallback(closeTab);
+  const handlers = useRef(new Map());
+  const handlerOf = (key, make) => { let f = handlers.current.get(key); if (!f) { f = make(); handlers.current.set(key, f); } return f; };
+  const closeOf = (room) => handlerOf(`close:${room}`, () => () => closeLatest(room));
+  const splitMenuOf = (pid) => handlerOf(`split:${pid}`, () => (e) => setMenu({ anchor: e.currentTarget, pid }));
 
   // 끌어 놓기: 탭(칸 사이 옮기기·가장자리에 놓아 나누기)과 왼쪽 대화 목록의 줄. 작업 화면과 같은 훅·미리보기를 씁니다.
   const dragDesk = useMemo(() => ({ ...desk, visible, zoomedId: zoomedPid, exitZoom: () => onZoom(false) }), [desk, visible, zoomedPid, onZoom]);
@@ -175,12 +182,10 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
       return (
         <div className="desk-empty chat-blank">
           {pid === desk.focus && strips}
-          <h2>{split ? t('chat.desk.blankSplit') : t('chat.desk.blank')}</h2>
-          <p className="hint">{t('chat.desk.blankHint')}</p>
-          <div className="desk-choices">
-            <button type="button" className="btn primary" onClick={onNew}><Icon.Plus size={14} />{t('chat.desk.newChannel')}</button>
-            <button type="button" className="btn" onClick={onNewDm}><Icon.Chat size={14} />{t('chat.desk.newDm')}</button>
-          </div>
+          {/* 가운데 빈 화면은 에이전트 책상과 같은 Empty 하나(Mac 보고 #18) */}
+          <Empty icon={<Icon.Chat size={22} />} title={split ? t('chat.desk.blankSplit') : t('chat.desk.blank')} desc={t('chat.desk.blankHint')}
+            primary={{ label: <><Icon.Plus size={14} />{t('chat.desk.newChannel')}</>, onClick: onNew }}
+            secondary={{ label: <><Icon.Chat size={14} />{t('chat.desk.newDm')}</>, onClick: onNewDm }} />
         </div>
       );
     }
@@ -267,13 +272,13 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
                               <span className="desk-tab-name">{name}</span>
                               {unread > 0 && <small className="chat-tab-badge" aria-label={unreadText}>{unread > 99 ? '99+' : unread}</small>}
                             </button>
-                            <IconButton label={t('chat.desk.closeTab', { name })} tabIndex={-1} onClick={() => closeTab(room)}><Icon.Close size={12} /></IconButton>
+                            <IconButton label={t('chat.desk.closeTab', { name })} tabIndex={-1} onClick={closeOf(room)}><Icon.Close size={12} /></IconButton>
                           </div>
                         );
                       })}
                     </div>
                     {pid === leaves[leaves.length - 1] && <HiddenDesk work={work} own="chat" />}
-                    <IconButton label={split ? t('chat.desk.changeSplit') : t('chat.desk.split')} aria-haspopup="menu" aria-expanded={menu?.pid === pid} onClick={(e) => setMenu({ anchor: e.currentTarget, pid })}><Icon.Split size={16} /></IconButton>
+                    <IconButton label={split ? t('chat.desk.changeSplit') : t('chat.desk.split')} aria-haspopup="menu" aria-expanded={menu?.pid === pid} onClick={splitMenuOf(pid)}><Icon.Split size={16} /></IconButton>
                   </div>}
                   <div className="chat-pane-body">
                     <ErrorBoundary where="chat-pane" resetKey={`${pid}:${pane.active}:${focused}`}>{paneBody(pid, focused, blank, inner)}</ErrorBoundary>

@@ -11,6 +11,7 @@ import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { domainOf, SIGNUP_CODE_RESEND_SEC, signupCodeError } from '../lib/org.js';
 import { checkWaiting } from '../lib/authWait.js';
+import { enterToNext } from '../lib/enterNext.js';
 import AppNotice from './AppNotice.jsx';
 import { Ico, Mark, Meter, Match, StepBar, Steps, SUPPORT_PATH } from './authParts.jsx';
 import '../auth.css';
@@ -303,7 +304,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     <>
       <Head title={t('auth.recovery.title')} sub={!sentTo ? t('auth.recovery.subSend') : device.state === 'waiting' ? t('auth.recovery.subWaiting') : ''} />
       {!sentTo ? (
-        <form className="au-form" noValidate onSubmit={request}>
+        <form className="au-form" noValidate onSubmit={request} onKeyDown={enterToNext}>
           <Fld label={t('auth.recovery.email')} htmlFor="recovery-email" bad={!!problem}>
             <input id="recovery-email" className="input au-in" type="email" autoComplete="username" autoFocus spellCheck="false"
               value={email} onChange={(event) => { setEmail(event.target.value); setProblem(''); }} disabled={!!pending} required />
@@ -315,7 +316,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
           {trustedDeviceRecovery && <button type="button" className="au-link sm c au-nodevice" aria-pressed={accountOnly} disabled={!!pending} onClick={() => setAccountOnly(!accountOnly)}>{accountOnly ? t('auth.recovery.useDevice') : t('auth.recovery.noDevice')}</button>}
         </form>
       ) : (
-        <form className="au-form" noValidate onSubmit={finish}>
+        <form className="au-form" noValidate onSubmit={finish} onKeyDown={enterToNext}>
           {locked ? (
             <>
               <div className="au-ro2"><div><small>{t('auth.recovery.account')}</small><b className="mono">{sentTo}</b></div><div><small>{t('auth.newPassword')}</small><b>{'•'.repeat(10)}</b></div></div>
@@ -611,7 +612,7 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
       <Shell {...base} scene="intro">
         <Head title={t('auth.login.resetTitle')} sub={t('auth.login.resetSub')} />
         <Note tone="warn" icon="shield"><Lines text={`${t('auth.login.resetWarn')}${resetInfo?.expiresAt ? ` ${t('auth.login.resetExpires', { when: whenText(resetInfo.expiresAt) })}` : ''}`} /></Note>
-        <form className="au-form" noValidate onSubmit={finishReset}>
+        <form className="au-form" noValidate onSubmit={finishReset} onKeyDown={enterToNext}>
           <Fld label={t('auth.login.companyEmail')}><div className="au-ro mono">{form.email}</div></Fld>
           <Fld label={t('auth.newPassword')} htmlFor="new-pw" bad={bad('new')}>
             <PwInput id="new-pw" autoComplete="new-password" autoFocus value={newPw} minLength={pwMin} placeholder={t('auth.pwMinPh', { n: pwMin })} show={showPw} onToggle={() => setShowPw(!showPw)} disabled={busy}
@@ -655,7 +656,7 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
           {needCode && <StepBar n={2} total={2} />}
           <button type="button" className="au-back" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}><Ico n="back" s={14} />{t('auth.login.signupInfo')}</button>
           <Head title={t('auth.login.checkTitle')} sub={t('auth.login.sentTo', { email: codeSent.email, minutes: codeSent.minutes })} />
-          <form className="au-form" noValidate onSubmit={submit}>
+          <form className="au-form" noValidate onSubmit={submit} onKeyDown={enterToNext}>
             <div className="au-fld"><div className="au-lbl"><label htmlFor="signup-code">{t('auth.login.emailCode')}</label><small className="au-muted">{t('auth.login.pasteOk')}</small></div>
               <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} describedBy={bad('code') ? 'signup-code-error' : undefined} />
               <div className="au-resendrow"><button type="button" className="au-link sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button></div></div>
@@ -670,7 +671,7 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
           <Head title={signup ? signupTitle : t('auth.login.loginTitle')} sub={signup ? '' : notice || t('auth.login.loginSub')} flat={!signup && !!notice} />
           {!signup && <SavedAccounts onSwitch={onSwitchAccount} />}
           {!signup && onDeletionCheck && <BusyButton className="btn wide" onClick={onDeletionCheck}>{t('account.deletion.checkResult')}</BusyButton>}
-          <form className="au-form" noValidate onSubmit={submit}>
+          <form className="au-form" noValidate onSubmit={submit} onKeyDown={enterToNext}>
             {signup && (
               <div className="au-two">
                 <Fld label={t('auth.login.name')} htmlFor="name" bad={bad('name')}><input id="name" className="input au-in" autoComplete="name" autoFocus value={form.name} onChange={set('name')} maxLength={30} spellCheck="false" required /></Fld>
@@ -722,21 +723,8 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
   );
 }
 
-// 앱을 켜고 저장된 로그인을 확인하는 동안: 로고와 이름, 1초가 넘으면 안내 글. 창 끌기 영역과 바탕은 로그인 화면과 같아요.
-export function BootScreen() {
-  const { t } = useT();
-  const [slow, setSlow] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setSlow(true), 1200); return () => clearTimeout(timer); }, []);
-  return (
-    <div className="auth au-boot drag" aria-busy="true">
-      <GlassPanel tier="strong" className="au-bootc rise" role="status">
-        <span className="au-ring"><Mark size={64} /></span><b>{BRAND_NAME}</b>
-        <div className="au-bootbar"><i /></div>
-        {slow ? <small><i className="spin sm" aria-hidden="true" />{t('auth.boot.checking')}</small> : <small aria-hidden="true">&nbsp;</small>}
-      </GlassPanel>
-    </div>
-  );
-}
+// 시작 화면(BootScreen)은 처음 그리는 묶음에 두려고 BootScreen.jsx 로 옮겼어요. 이 파일(로그인·가입)은 따로 받아요(App.jsx).
+export { BootScreen } from './BootScreen.jsx';
 
 // 저장된 로그인이 있는데 방 서버에 닿지 못할 때: 로그인 화면으로 보내지 않고, 연결될 때까지 기다립니다.
 // 세 번 넘게 실패하면 까닭을 알려 주는 안내로 바뀝니다.

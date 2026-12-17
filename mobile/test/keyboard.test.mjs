@@ -25,6 +25,6 @@ test('키보드가 내려갈 때 웹뷰가 밀려 있으면 화면 종류와 관
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/ui/keyboard.js', import.meta.url), 'utf8');
   assert.match(src, /const restoreScroll = \(\) => \{ if \(window\.scrollX \|\| window\.scrollY\) window\.scrollTo\(0, 0\); \};/);
-  assert.match(src, /if \(to === 0\) \{ screen = null; restoreScroll\(\); \}/);
+  assert.match(src, /if \(to === 0\) \{ screen = null; restoreScroll\(\); giveBack\(\); \}/);
   assert.doesNotMatch(src, /!p && to === 0/);
 });

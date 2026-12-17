@@ -21,3 +21,6 @@ export const isLocale = (code) => typeof code === 'string' && Object.hasOwn(PACK
 
 /** 팩 정보(code, name, englishName, dir, fallback, status). 모르는 코드는 null. */
 export const packMeta = (code) => (isLocale(code) ? PACKS[code].meta : null);
+
+/** 팩의 사전(index.mjs 의 loadLocale 이 부름). 여기서는 이미 실어 왔어요. 화면 빌드는 이 파일 대신 따로 받는 판을 써요(app/scripts/i18nPacks.mjs). */
+export const loadPackDict = async (code) => (isLocale(code) ? PACKS[code].dict : undefined);

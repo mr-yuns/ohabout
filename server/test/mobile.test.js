@@ -76,15 +76,15 @@ test('출처와 CORS: APP_ORIGINS 의 출처만 받고 그 출처에만 OPTIONS 
       assert.equal(pre.headers.get('access-control-allow-origin'), Origin);
       assert.match(pre.headers.get('access-control-allow-methods'), /POST.*PATCH.*DELETE/);
       const allowed = pre.headers.get('access-control-allow-headers').split(',').map((h) => h.trim().toLowerCase());
-      for (const h of ['authorization', 'content-type', 'x-room-proto', 'x-upload-id', 'x-file-name']) assert.ok(allowed.includes(h), h);
+      for (const h of ['authorization', 'content-type', 'x-room-proto', 'x-upload-id', 'x-file-name', 'if-none-match']) assert.ok(allowed.includes(h), h);
       // Content-Language(앱 언어)는 CORS 안전 목록 머리라 허용 목록에 없어도 미리 묻기를 통과해요(브라우저가 막지 않음)
       assert.ok(!allowed.includes('x-room-lang'), '안전 목록 밖의 언어 머리를 쓰지 않음');
       assert.equal(pre.headers.get('access-control-allow-credentials'), null, '쿠키를 쓰지 않음');
-      // 실제 요청: 받고, CORS 머리와 노출 머리(X-Message-Id)
+      // 실제 요청: 받고, CORS 머리와 노출 머리(X-Message-Id, 다시 받기를 아끼는 ETag)
       const out = await t.call('POST', '/api/login', login, null, { Origin });
       assert.equal(out.status, 200, Origin);
       assert.equal(out.headers.get('access-control-allow-origin'), Origin);
-      assert.equal(out.headers.get('access-control-expose-headers'), 'X-Message-Id');
+      assert.equal(out.headers.get('access-control-expose-headers'), 'X-Message-Id, ETag');
       const health = await fetch(`${t.base}/api/health`, { headers: { Origin } });
       assert.equal(health.headers.get('access-control-allow-origin'), Origin);
       // 소켓

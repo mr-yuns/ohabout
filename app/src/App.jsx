@@ -12,10 +12,22 @@ import ThreadsDialog from './dialogs/ThreadsDialog.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearProfiles, rememberProfiles } from './lib/profiles.js';
-import Auth, { AccountsScreen, BootScreen, ConnectScreen } from './components/Auth.jsx';
-import Sidebar from './components/Sidebar.jsx';
-import Rail from './components/Rail.jsx';
-import TopBar from './components/TopBar.jsx';
+import { BootScreen } from './components/BootScreen.jsx';
+import { lazyScreen } from './lib/lazyScreen.jsx';
+// 처음 화면에 필요 없는 큰 화면은 따로 받아요(lib/lazyScreen.jsx: 첫 그리기 뒤 한가할 때 미리 받고, 실패하면 다시 시도 안내).
+// 로그인·연결 화면은 받는 동안 같은 바탕의 시작 화면(BootScreen)을 그대로 보여 줘요.
+const Auth = lazyScreen(() => import('./components/Auth.jsx'), { where: 'auth', fallback: <BootScreen />, crash: 'app', first: true });
+const ConnectScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.ConnectScreen, where: 'connect', fallback: <BootScreen />, crash: 'app', first: true });
+const AccountsScreen = lazyScreen(() => import('./components/Auth.jsx'), { pick: (m) => m.AccountsScreen, where: 'accounts' });
+import SidebarView from './components/Sidebar.jsx';
+import RailView from './components/Rail.jsx';
+import TopBarView from './components/TopBar.jsx';
+import { memoHandlers } from './lib/memoHandlers.js';
+import { keepShape } from './lib/sameProps.js';
+// 왼쪽 막대·목록·위 막대는 App 이 다시 그려도 보이는 값이 같으면 다시 그리지 않아요(lib/memoHandlers.js: on* 처리 함수는 늘 같은 대리 함수로 넘김).
+const Sidebar = memoHandlers(SidebarView);
+const Rail = memoHandlers(RailView);
+const TopBar = memoHandlers(TopBarView);
 import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
 import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, validSelection } from './lib/chatGroups.js';
 import { toggleFavorite } from './lib/people.js';
@@ -25,7 +37,10 @@ import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/
 import { svcNameField, withJosa } from '../core/botName.mjs';
 import { acceptChange, planSync, sameSetting } from '../core/settingsSync.mjs';
 import { MAC_FLOWS, accountAfter, accountChanged, decideSetup, resumeProgress } from '../core/onboarding.mjs';
-import Onboarding, { ResumeCard, StartList } from './components/Onboarding.jsx';
+// 따로 받는 화면의 CSS 는 처음 CSS 의 원래 자리에 그대로 둬요(CSS 순서가 같아야 모양이 같음). 아래 두 곳(설정·서비스 봇)도 같아요.
+import './components/WorkspaceConsent.css';
+import { ResumeCard, StartList } from './components/OnboardingCards.jsx';
+const Onboarding = lazyScreen(() => import('./components/Onboarding.jsx'), { where: 'onboarding' });
 import { createKeyedWriter } from '../core/settingsWriter.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
 import { openProfile } from './lib/profileCard.js';
@@ -43,7 +58,7 @@ import { hasOrg } from './lib/org.js';
 import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
-import { canPair, coversDesks, deskForList, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
+import { canPair, coversDesks, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sectionFocus, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
 import WorkDivider from './components/WorkDivider.jsx';
 import WorkDrop from './components/WorkDrop.jsx';
 import { chatActiveRoom, chatGeometry, chatLeaves, chatRooms, chatTabCount } from './lib/chatDesk.js';
@@ -57,7 +72,7 @@ import { clearThumbs } from './lib/fileSource.js';
 import { forgetAllPromptDrafts, forgetPromptDraft } from './lib/promptDraft.js';
 import { WINDOW, setRoomClockSkew, applyRoomEvent, applyThreadEvent, createRoomCache, freezeOrder, freshQuery, mergeFresh, reopenMarker } from './lib/roomCache.js';
 import { perfFresh, perfStart } from './lib/roomPerf.js';
-import { clearPlanDrafts } from './components/FlowPanel.jsx';
+import { clearPlanDrafts } from './lib/flowDrafts.js';
 import AiPanel, { clearAiDrafts, useAiLog } from './components/WorkspacePanel.jsx';
 import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';
@@ -75,7 +90,7 @@ import { readAllAlerts, readAllNotice } from './lib/readAlerts.js';
 import { alertsCount, kindIndex, mergeGroupRooms, pushRecent, railCounts, readRecent, recentStorageKey, roomKind, writeRecent } from './lib/navLists.js';
 import { waitTip } from './lib/soloList.js';
 import { useT } from './lib/i18n.jsx';
-import { t as tNow } from '../core/i18n/index.mjs';
+import { onLocaleLoadError, t as tNow } from '../core/i18n/index.mjs';
 import { shownRooms } from '../core/displayNames.mjs';
 import InfoPanel from './components/InfoPanel.jsx';
 import { dmShown, withShownDms, leaveDmAsk, roomDraftKeys } from './lib/dmList.js';
@@ -93,19 +108,21 @@ import ApprovalDialog from './dialogs/ApprovalDialog.jsx';
 import ChoiceDialog from './dialogs/ChoiceDialog.jsx';
 import FormDialog from './dialogs/FormDialog.jsx';
 import WhatsNewDialog from './dialogs/WhatsNewDialog.jsx';
-import OrgHomeDialog from './dialogs/OrgHomeDialog.jsx';
-import FlowStartDialog from './dialogs/FlowStartDialog.jsx';
+const OrgHomeDialog = lazyScreen(() => import('./dialogs/OrgHomeDialog.jsx'), { where: 'orgHome' });
+const FlowStartDialog = lazyScreen(() => import('./dialogs/FlowStartDialog.jsx'), { where: 'flowStart' });
 import { releaseHistory, notesUnseen, NO_NOTES } from './lib/whatsNew.js';
 import whatsNewText from './whats-new.md?raw';
-import SearchPalette from './dialogs/SearchPalette.jsx';
-import AskPanel from './dialogs/AskPanel.jsx';
+const SearchPalette = lazyScreen(() => import('./dialogs/SearchPalette.jsx'), { where: 'search' });
+const AskPanel = lazyScreen(() => import('./dialogs/AskPanel.jsx'), { where: 'ask' });
 import { holdAskHandoff, takeAskHandoff } from './lib/askHandoff.js';
-import Settings from './dialogs/Settings.jsx';
-import FeedbackDialog from './dialogs/FeedbackDialog.jsx';
-import { NewSpaceDialog, SpaceSettingsDialog } from './dialogs/SpaceDialogs.jsx';
+const Settings = lazyScreen(() => import('./dialogs/Settings.jsx'), { where: 'settings' });
+import './components/serviceLinks.css';
+const FeedbackDialog = lazyScreen(() => import('./dialogs/FeedbackDialog.jsx'), { where: 'feedback' });
+const NewSpaceDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { pick: (m) => m.NewSpaceDialog, where: 'newSpace' });
+const SpaceSettingsDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { pick: (m) => m.SpaceSettingsDialog, where: 'spaceSettings' });
 import { elsewhereBadge, spaceBadges } from './lib/spaces.js';
 import { dmSpaceOf, foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
+import { BusyButton, Confirm, Empty, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
 import { SIDEBAR_SHORTCUT, readSidebarHidden, sidebarAttention, writeSidebarHidden } from './lib/sidebarPref.js';
 import { toggleInfoPane } from './components/SessionInfo.jsx';
 import { chatPaneMin, computeLayout, listFoldNeeded, AGENT_NARROW, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, TOP_H, AI_DEFAULT } from './lib/layout.js';
@@ -151,10 +168,11 @@ import { openFlowResult } from './components/FlowStartRow.jsx'; // 진행 줄 [�
 import { flowStartText } from '../core/flowStart.mjs';
 import useServiceBots from './lib/useServiceBots.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
-import ServiceBots from './components/ServiceBots.jsx';
+const ServiceBots = lazyScreen(() => import('./components/ServiceBots.jsx'), { where: 'svcbots' });
+import './components/serviceBots.css';
 import HomeBoard from './components/HomeBoard.jsx';
 import HomeMemo from './components/HomeMemo.jsx';
-import { ServiceBotsRoom } from './components/ServiceBotDialogs.jsx'; // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
+const ServiceBotsRoom = lazyScreen(() => import('./components/ServiceBotDialogs.jsx'), { pick: (m) => m.ServiceBotsRoom, where: 'svcbotRoom' }); // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
 
 const MISSED_MIN = 10; // 안 읽은 글이 이만큼 넘으면 "놓친 내용 요약"을 권합니다.
 const api = (...args) => window.room.api(...args);
@@ -301,6 +319,7 @@ export default function App() {
   const newTaskRef = useRef(null);
   const runMenuRef = useRef(null);
   const toggleLookRef = useRef(null);
+  const turnsKeep = useRef(undefined); // 내 차례 묶음: 내용이 같으면 지난 객체(아래 keepShape, 위 막대 memo)
   const svcRoomFns = useRef({ rooms: null, archived: null, title: null }); // 서비스 봇 화면에 넘길 roomTitle(내용이 바뀔 때만 새 함수, 아래)
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
@@ -693,6 +712,7 @@ export default function App() {
   // 보이던 다른 책상(탭이 있음)을 숨기지 않고 나란히 놓아요(채널 탭 하나를 열어 둔 채 새 작업을 만들면 채널 탭이 사라진 것처럼 보였음).
   const emptyWhileHidden = useRef({ chat: false, agent: false });
   const pairSoon = useRef(null); // { kind, until }: 비어 있던 그 책상으로 막 바꿔 봤고, 첫 탭이 생기면 나란히 놓을 것
+  const sectionSwitch = useRef(false); // 막대에서 구역을 바꿔 포커스가 옮겨 왔음: 나란히 놓지 않고 그 구역 책상만 보여요(한 구역 한 책상)
   // 불변식 지키기: 포커스 종류가 숨어 있으면 그 종류로 바꿔 보기(알림·⌘P 등으로 포커스가 옮겨 감),
   // 둘 다 보이는 중에 한쪽 탭이 0개가 되면 그 책상을 접고 포커스도 남은 쪽으로(좁은 창 때문에 하나만 보일 때는 저장값을 그대로 둠).
   useLayoutEffect(() => {
@@ -706,7 +726,9 @@ export default function App() {
       if (view[k]) emptyWhileHidden.current[k] = false;
       else if (!counts[k]) emptyWhileHidden.current[k] = true;
     }
-    const canBeside = counts[other] > 0 && (pairCols || pairRows);
+    const bySection = sectionSwitch.current;
+    sectionSwitch.current = false;
+    const canBeside = !bySection && counts[other] > 0 && (pairCols || pairRows);
     if (work.show !== 'both' && work.show !== kind) {
       if (wasEmpty && counts[kind] && work.show === other && canBeside) actWork({ type: 'place', kind, side: placeSide });
       else {
@@ -724,15 +746,14 @@ export default function App() {
       if (view.show !== kind) setMainView(view.show === 'chat' ? 'chat' : 'work');
     }
   });
-  // 구역과 빈 책상 맞추기(MX-001): 막대에서 구역을 바꿨는데 보이는 책상이 다른 종류이고 탭이 하나도 없으면
-  // 그 구역의 책상으로 바꿔 보여요(채널 구역에서 에이전트 빈 화면, 에이전트 구역에서 '채널 만들기' 빈 화면이 뜨지 않게).
-  // 탭이 있는 책상은 구역을 넘어 그대로 이어져요(작업 공간 하나).
+  // 구역과 책상 맞추기(MX-001, 2026-12-17 소유자 결정 '한 구역 한 책상'): 막대에서 구역을 바꾸면 그 구역의 책상을 보여요.
+  // 탭이 있는 책상도 구역을 넘어 따라오지 않고(예전에는 채널 탭이 에이전트 구역에 남았음), 탭은 책상마다 남아 돌아오면 다시 보여요.
+  // 이렇게 옮긴 포커스로는 숨어 있던 책상과 나란히 놓지 않아요(위 불변식의 sectionSwitch).
   useEffect(() => {
-    if (config.windowRoomId || view.show === 'both') return;
-    const want = deskForList(list);
-    if (!want || want === mainView) return;
-    const shownTabs = mainView === 'work' ? desk.tabs.length : chatTabCount(chatDesk);
-    if (!shownTabs) setMainView(want);
+    const want = sectionFocus({ list, mainView, both: view.show === 'both', popout: !!config.windowRoomId });
+    if (!want) return;
+    sectionSwitch.current = true;
+    setMainView(want);
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   workBothRef.current = view.show === 'both';
   // 옆 칸을 칸 기준으로 놓을지(두 책상이 함께 보이거나 채팅 책상이 칸으로 나뉨, lib/workspace.js paneSideRule)
@@ -887,9 +908,13 @@ export default function App() {
     if (toastNow.current?.tone === 'error' && t.tone !== 'error') { toastNext.current = t; return; }
     showToast(t);
   }, [showToast]);
+  // 언어 팩을 받지 못해 언어를 바꾸지 못했으면 지금 언어 그대로 알려요(boot.jsx·core setLocale 이 알림).
+  useEffect(() => onLocaleLoadError(() => notify(tNow('settings.language.loadFailed'), null, 'error')), [notify]);
   // 알림 목록과 막대 알림 단추의 수가 함께 쓰는 자료(lib/useAlertSources.js): 로그인한 주 창에서만 받아요(같은 것을 세게).
   const alertsOn = !!user && !config.windowRoomId;
-  const alertThreads = useThreads({ active: alertsOn, key: user?.id, canSee: (id) => roomsRef.current.some((r) => r.id === id), onToast: notify });
+  const alertThreadsLive = useThreads({ active: alertsOn, key: user?.id, canSee: (id) => roomsRef.current.some((r) => r.id === id), onToast: notify });
+  // 목록·오류가 같으면 같은 묶음(위 막대·알림 판 memo 가 그릴 때마다 깨지지 않게). retry·refresh·hide 는 바뀌지 않는 것(setItems·load·ref)만 써서 어느 그림의 것이든 같아요.
+  const alertThreads = useMemo(() => alertThreadsLive, [alertThreadsLive.items, alertThreadsLive.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const alertAgents = useAgentUnread({ active: alertsOn, key: user?.id });
   const [readingAll, setReadingAll] = useState(false);
   const readingAllRef = useRef(false);
@@ -3277,7 +3302,7 @@ export default function App() {
   }
   const searchThread = openThreadNow && snap.me ? () => setOverlay({ type: 'search', threadScope: {roomId, rootId: openThreadNow.rootId} }) : undefined;
   // 밝게·어둡게 바꾸기(⌘⇧L·찾기 창): 지금 보이는 밝기의 반대로 고정
-  const toggleLook = () => savePrefs({ theme: { mode: 'system', accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } });
+  const toggleLook = () => savePrefs({ theme: { accent: 'blue', ...prefs.theme, mode: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' } });
   toggleLookRef.current = toggleLook;
   // 앱 메뉴 명령. 메뉴 단축키와 묻기 창의 카드 [열기]가 같이 써요.
   function runMenu(cmd) {
@@ -3596,7 +3621,7 @@ export default function App() {
   }
   // 서비스 봇 실행의 승인(req.svcBot)은 알림 목록의 "서비스 봇" 줄(svc.asks)로 한 번만 세요(설계안 7.1·7.7, 같은 일은 한 번만).
   const turnLocal = { approvals: svc.enabled ? approvals.filter((a) => !a.svcBot) : approvals, reviews: aiReviews, reminders: reminderRefs }; // 이 Mac 에만 있는 내 할 일(내 AI 대기·다시 알림)
-  const turns = turnLists(turn, flowChecks, rooms, spaces, turnLocal);
+  const turns = keepShape(turnsKeep, turnLists(turn, flowChecks, rooms, spaces, turnLocal));
   // 막대의 홈·채널·다이렉트 메시지·에이전트·알림 단추(한 작업 공간): 둘째 칸 목록만 그 목록으로 바꿉니다(접혀 있으면 펼침). 오른쪽 작업 공간·포커스는 그대로예요.
   // expand: 접힌 목록을 펼칠지. 목록이 있는 막대 단추를 누른 때만 펼치고(홈은 목록이 없어 펼치지 않음), 홈·서비스 봇 화면에서 방·작업이 열려 저절로 떠날 때(boardLeave)는 접힌 채로 둬요.
   function showList(next, expand = true) {
@@ -3640,6 +3665,20 @@ export default function App() {
     } catch (e) { notify(e?.code === 'no_svc_run' ? tNow('nav.app.runNotFound') : e.message, null, 'error'); }
   };
   openSvcRunRef.current = openSvcRun;
+  // 좌우로 나누기: 두 칸의 최소 너비 합(lib/layout.js chatPaneMin)이 책상보다 넓으면, 목록을 접으면 들어갈 때는 목록을 접고(목록 머리 접기 단추와 같은 동작)
+  // 그래도 모자라면 위아래로 나눠요. 예전에는 960 창에서 가로 스크롤이 생기고 보던 칸이 목록 뒤로 가려졌어요.
+  function splitChat(action) {
+    if (action?.type === 'split' && action.direction === 'columns' && !config.windowRoomId) {
+      const box = document.querySelector('[data-chat-drop-zone]');
+      const need = chatPaneMin() * 2;
+      const w = box ? box.clientWidth : 0;
+      if (w && w < need) {
+        if (!sideHidden && !homeShown && w + sideColW >= need) setListShown(false);
+        else action = { ...action, direction: 'rows' };
+      }
+    }
+    dispatchChat(action);
+  }
   // 대화 화면의 탭·분할 단축키: 작업 화면과 같은 키(lib/sessionKeys.js)를 TerminalWorkspace 가 받아, 작업 화면이 보이지 않을 때 여기로 넘깁니다.
   // ⌘1~9 는 포커스 칸의 n번째 탭을 골라요(작업 화면의 탭과 같음). 처리했으면 true(다른 단축키가 받지 않음).
   function runChat(command) {
@@ -3680,8 +3719,8 @@ export default function App() {
       return true;
     }
     if (command === 'columns' || command === 'rows') {
-      // 좁은 칸에서는 메뉴처럼 좌우 분할을 쓰지 않습니다. ⌘D 도 위아래로 나눕니다.
-      dispatchChat({ type: 'split', direction: command === 'columns' && viewport && deskCompact(viewport.clientWidth) ? 'rows' : command });
+      // 좁은 칸에서는 메뉴처럼 좌우 분할을 쓰지 않습니다. ⌘D 도 위아래로 나눕니다. 두 칸이 들어갈 너비가 모자라면 목록을 접어 자리를 내요(splitChat).
+      splitChat({ type: 'split', direction: command === 'columns' && viewport && deskCompact(viewport.clientWidth) ? 'rows' : command });
       focusChatInput();
       return true;
     }
@@ -3854,7 +3893,7 @@ export default function App() {
     : chatCover === 'threads' ? <ThreadsDialog threads={alertThreads} roomTitle={svcRoomTitle} onClose={closeCover} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} /> : null;
   const withChatDesk = (live) => (config.windowRoomId ? live : (
     <ErrorBoundary where="chat-desk" resetKey={user.id}>
-      <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={dispatchChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
+      <ChatDesk strips={chatStrips} spaceNameOf={(room) => (space?.isDefault ? spaceTag(room, spaces) : '')} online={connected ? online : null} active={!!chatShown && !homeShown} hidden={!view.chat} onActivate={() => setMainView('chat')} work={workCtl} desk={chatDesk} act={splitChat} visible={view.chat} appRef={appRef} rows={chatRows} currentId={currentId} live={live} user={user} views={roomCache.current}
         livePanels={sidePanes} liveOverlay={layout.overlay < sideW - 160 ? layout.overlay : 0 /* 칸보다 넓게 겹쳐 뜨면 본문을 줄이지 않고 덮음 */} previewPanels={previewPanels} previewChat={previewChat} sidesOf={previewSides} onSide={toggleRoomSide} onFocusWidth={onDeskWidths} mins={chatMins}
         entryOf={(id) => (snap && snap.room.id === id ? { snap } : roomCache.current.peek(id))} linkPreview={prefs.linkPreview !== false}
         zoomed={chatZoomed} onZoom={zoomChat} canReopen={chatCanReopen} onReopen={() => runChat('reopen')} previewFailed={previewFailed} onRetryPreview={retryPreview}
@@ -3969,7 +4008,7 @@ export default function App() {
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
         onList={railList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users', focus: 'requests' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
-        update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
+        update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={connected ? spaceOnline.size : 0} offline={!connected} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
       {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}
@@ -4055,9 +4094,9 @@ export default function App() {
             // 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
             const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad });
             const dm = pane.action === 'dm';
-            const button = <button type="button" className="btn primary" onClick={() => setOverlay({ type: dm ? 'dm' : 'new' })}>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</button>;
+            const primary = { label: <>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</>, onClick: () => setOverlay({ type: dm ? 'dm' : 'new' }) };
             const title = pane.kind === 'noChannels' ? tNow('nav.app.noChannels') : pane.kind === 'noDms' ? tNow('nav.app.noDms') : tNow('nav.app.nothingOpen');
-            return <EmptyState icon={<Icon.Chat size={22} />} title={title} action={<div className="empty-actions">{button}</div>}>{pane.kind === 'pick' ? tNow('nav.app.pickFromList') : null}</EmptyState>;
+            return <Empty icon={<Icon.Chat size={22} />} title={title} desc={pane.kind === 'pick' ? tNow('nav.app.pickFromList') : undefined} primary={primary} />;
           })()}
         </main>
       ) : !homeShown && (() => {

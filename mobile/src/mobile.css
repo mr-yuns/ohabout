@@ -23,6 +23,11 @@
   --gut: 16px; /* 화면 좌우 여백(4px 격자, 414pt 이상은 20px) */
   --bar-row: 44px; /* 머리줄 한 줄 */
   --tab-row: 49px; /* 탭바(안전 영역 제외) */
+  /* 떠 있는 탭 막대(.tabbar): 높이와 화면 아래에서 띄운 거리. 목록 끝 여백(--tabbar-clear)은 이 두 값에서 나와요.
+     막대 높이가 바뀌어도 마지막 줄('모두 철회' 등)이 막대 뒤에 숨지 않게 여백을 따로 적지 않아요. */
+  --tabbar-h: 62px;
+  --tabbar-lift: max(calc(var(--bottom) - 6px), 12px);
+  --tabbar-clear: calc(var(--tabbar-h) + var(--tabbar-lift) + var(--sp-6));
   --tap: 2.75rem;
   --h-big: 50px; /* 화면 폭 주 단추·로그인 단추 높이(SPEC 2.1 big) */
   /* Mac 부품 크기 이름(app/src/styles.css :root)의 폰 값: 입력칸은 누르는 칸 44(Mac 36), 칩 32(누르는 자리는 위아래로 넓혀 44, Mac 20), 숫자 배지 20(Mac 18) */
@@ -101,6 +106,8 @@
 /* ---------- 바탕 */
 /* iOS: 기기의 글자 크기 설정을 따르는 기본 글꼴 */
 html { font: -apple-system-body; font-family: var(--font); -webkit-text-size-adjust: var(--text-adjust, 100%); }
+/* 두 번 빠르게 눌러도 화면이 확대되지 않게(반응·탭 막대·작은 단추를 연달아 누를 때). 두 손가락 확대와 스크롤은 그대로예요. */
+html { touch-action: manipulation; }
 @supports not (font: -apple-system-body) { html { font-size: 100%; } }
 * { box-sizing: border-box; }
 b, strong, th, h1, h2, h3, h4, h5, h6 { font-weight: 600; }
@@ -143,7 +150,11 @@ textarea { resize: none; }
 /* 화면 키보드가 떠 있으면 그 높이만큼 앱 아래를 비웁니다(--kb-fit). 움직임은 keyboard.js 가 transform 으로 맞추고, 이 값은 움직임 앞이나 뒤에 한 번만 바뀝니다. */
 .app { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; position: relative; overflow: hidden; padding-bottom: var(--kb-fit, 0px); }
 .screen { height: 100%; display: flex; flex-direction: column; min-height: 0; position: relative; }
-.scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: none; min-height: 0; padding: 0 var(--right) calc(1.5rem + var(--bottom)) var(--left); }
+/* iOS 고무줄 튕김은 목록 칸 안에서만(2026-12-16 소유자 결정): 칸 끝에서 말랑하게 튕기되 바깥(본문·웹뷰)으로 이어지지 않아요(contain).
+   body 와 웹뷰(capacitor.config.json scrollEnabled false)는 그대로 움직이지 않고, 당겨서 새로 고침은 이 튕김 위에서 돌아요(parts.jsx usePull). */
+.scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; min-height: 0; padding: 0 var(--right) calc(1.5rem + var(--bottom)) var(--left); }
+/* 칸 안의 작은 스크롤 칸도 끝에 닿으면 바깥 칸으로 이어 밀지 않아요(튕김은 그 칸 안에서만). 시트 안에서는 시트 끌기가 이런 칸에서 시작하지 않아요(parts.jsx). */
+:is(.ai-dock, .ai-dock .ap-plan, .ai-todo-strip .ai-todo, .pick-box, .macro-picks, .workspace-candidates, .viewer-body, .rv-tray-list, .polish-preview, .handoff-summary, .ak-preview, .mfull-sheet-scroll, .omok-full-body, .m-auth, .m-pullwrap) { overscroll-behavior: contain; }
 .scroll.grouped { background: transparent; } /* 바탕은 화면 층(.layer)의 번지는 빛 */
 
 /* ---------- 화면 쌓기(Nav.jsx) */
@@ -151,7 +162,9 @@ textarea { resize: none; }
 .layer { position: absolute; inset: 0; isolation: isolate; background: var(--tray-img), var(--tray); display: flex; flex-direction: column; transition: transform .34s var(--ease-nav); }
 .layer.top { z-index: 1; }
 .layer.under { transform: translateX(-28%); }
-.layer.under::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, .1); opacity: var(--dim, 1); pointer-events: none; }
+/* 아래 화면 덮개(Nav.jsx 의 .layer-dim, 층의 맨 끝 요소라 예전 ::after 와 같은 자리·같은 순서로 그려져요). 뒤로 끌 때는 이 판의 투명도만 바꿔요. */
+.layer > .layer-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; }
+.layer.under > .layer-dim { opacity: 1; }
 .layer.buried { visibility: hidden; transform: translateX(-28%); }
 .layer.enter { animation: push-in .34s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
 .layer.leave { z-index: 2; animation: pop-out .26s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
@@ -159,6 +172,10 @@ textarea { resize: none; }
 .layer.settling { transition: transform .22s ease-out; }
 @keyframes push-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes pop-out { from { transform: none; } to { transform: translateX(100%); } }
+/* 화면이 밀려 들어오거나 빠지거나 끌리는 동안에는 그 안의 흐림(backdrop-filter)을 잠시 꺼요: 움직이는 층 안의 흐림은 매 장면 뒤를 다시 흐리게 해서 끊겨 보여요.
+   바탕색은 그대로 두어요(이 칸들 뒤는 화면 바탕 한 가지라 흐림을 꺼도 거의 같아 보이고, 멈추면 다시 켜져요). */
+.nav:has(> .layer:is(.enter, .leave, .dragging, .settling)) :is(.bar.solid, .composer, .composer-attach, .to-bottom, .day span, .glass-panel),
+.nav:has(> .layer:is(.enter, .leave, .dragging, .settling)) .room-screen > .bar::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* 화면 안에서 밀려 들어오는 화면(PushedScreen, B6): 부른 화면을 덮고 화면 층과 같은 바탕·같은 움직임 */
 .screen.pushed { position: absolute; inset: 0; z-index: 30; background: var(--tray-img), var(--tray); animation: push-in .34s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
 .screen.pushed:focus { outline: none; }
@@ -316,9 +333,14 @@ textarea { resize: none; }
 /* ---------- 목록 */
 /* 당겨서 새로 고침(parts.jsx usePull): 글 없이 새로고침 아이콘 하나. 당기는 동안 아이콘이 당긴 만큼 돌며 짙어지고(.pull-icon),
    놓으면 같은 아이콘이 다 읽을 때까지 돌아요(공용 .spin.icon-spin: 도는 움직임만 빌리고 원 테두리는 지움). 끝나면 칸이 220ms 에 줄어요.
-   공용 loading.css 는 아이콘을 돌리지 않지만, 당겨서 새로 고침만은 상용 앱처럼 새로고침 모양이 돌게 해요(2026-12-14 소유자 결정). */
-.pull { display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--sub); transition: height 220ms var(--ease); }
+   공용 loading.css 는 아이콘을 돌리지 않지만, 당겨서 새로 고침만은 상용 앱처럼 새로고침 모양이 돌게 해요(2026-12-14 소유자 결정).
+   2026-12 움직임 2차: iOS 는 목록 칸이 스스로 튕기고(.scroll 의 contain) 아이콘(.pull-mark)은 그 튕겨 난 틈(--g, parts.jsx 가 이 요소에만 씀)의 가운데에 떠요.
+   보이는 곳은 칸(높이 0, 도는 동안 52) + 틈만이라(clip-path 를 틈만큼 넓힘) 예전 '칸 안에서 가운데·칸 밖은 잘림'과 같은 모양이에요. 다른 기기는 칸 높이를 늘려요. */
+.pull { position: relative; display: flex; align-items: center; justify-content: center; color: var(--sub); transition: height 220ms var(--ease); --g: 0px; clip-path: inset(calc(-1 * var(--g)) 0 0 0); }
+.pull.bottom { clip-path: inset(0 0 calc(-1 * var(--g)) 0); }
 .pull.dragging { transition: none; }
+.pull-mark { position: absolute; left: 50%; top: 50%; display: inline-flex; line-height: 0; transform: translate(-50%, calc(-50% - var(--g) / 2)); }
+.pull.bottom .pull-mark { transform: translate(-50%, calc(-50% + var(--g) / 2)); }
 .pull-icon { display: inline-flex; flex: none; line-height: 0; }
 /* 찾기 칸은 모든 화면(대화·사람·새 대화·모델 고르기)에서 같은 모양: 흰 바탕 + 옅은 테두리 */
 .search { display: flex; align-items: center; gap: 8px; margin: .65rem var(--gut) .25rem; padding: 0 8px 0 12px; min-height: 2.75rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--field); color: var(--muted); }
@@ -584,9 +606,11 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .files { list-style: none; padding: 0; margin: 4px 0 2px; display: flex; flex-direction: column; gap: 8px; }
 .file-card { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 20rem; min-height: 3.4rem; padding: 8px 12px 8px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: left; box-shadow: var(--shadow-soft); transition: transform .12s; }
 .file-card:active { transform: scale(.98); }
-.image-preview { display: block; width: min(100%, 20rem); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: left; }
-.image-preview img { display: block; width: auto; max-width: 100%; height: auto; max-height: 16rem; margin-inline: auto; object-fit: contain; }
-.image-preview-state { display: grid; place-items: center; min-height: 7rem; padding: 16px; color: var(--sub); font-size: var(--fs-sm); }
+/* 그림 칸은 받기 전·받은 뒤·못 받았을 때 모두 같은 4:3 칸이에요(그림 크기를 미리 몰라, 그림이 오면 아래 글이 밀리던 것을 막아요). 그림은 칸 안에 맞춰 보여요. */
+.image-preview { display: flex; flex-direction: column; width: min(100%, 20rem); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: left; }
+.image-preview > img, .image-preview > .image-preview-state { width: 100%; aspect-ratio: 4 / 3; }
+.image-preview img { display: block; height: auto; object-fit: contain; }
+.image-preview-state { display: grid; place-items: center; padding: 16px; color: var(--sub); font-size: var(--fs-sm); }
 .image-preview-caption { display: block; padding: 8px 12px; color: var(--sub); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.4rem; height: 2.4rem; border-radius: var(--r-sm); background: var(--t5-bg); color: var(--t5-ink); }
 .file-icon.image { background: var(--t1-bg); color: var(--t1-ink); }
@@ -613,8 +637,8 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .decide { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .decide-note { min-height: 2.9rem; margin-top: 8px; resize: none; }
 .decide-add-note { margin-top: 4px; padding: 0; }
-.decide-btns { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 8px; margin-top: 8px; } /* 가장 긴 이름(영어 Conditional)이 끊기지 않게 칸이 글 폭만큼은 넓어짐 */
-.decide-btn { flex-direction: column; gap: 0; min-width: 0; min-height: 3.25rem; padding: 4px 8px; font-size: var(--fs-md); white-space: nowrap; text-align: center; } /* 세 칸이 좁아도(영어 Conditional·320 폭) 글이 테두리에 닿지 않게 */
+.decide-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; } /* 세 칸은 같은 폭으로 카드 안에만(영어 'Feasible with conditions' 가 칸을 넓혀 'Not feasible' 이 카드 밖으로 잘렸어요) */
+.decide-btn { flex-direction: column; gap: 0; min-width: 0; min-height: 3.25rem; padding: 4px 8px; font-size: var(--fs-md); line-height: 1.25; white-space: normal; text-wrap: balance; text-align: center; } /* 긴 이름은 칸 안에서 두 줄로(높이 3.25rem 에 들어가요) */
 .decide-btn.conditional { border-color: var(--field-edge); background: var(--glass-strong); }
 .decide-btn.reject { border-color: var(--field-edge); background: var(--glass-strong); } /* 불가도 조건부와 같은 모양(B5) */
 .decide-btn small { font-size: var(--fs-xs); font-weight: 500; opacity: .85; }
@@ -686,7 +710,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .mention-picks:not(.macro-picks) button > small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- 아래 메뉴·알림 줄·첨부 보기 */
-.sheet-back { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); animation: fade .2s ease both; }
+.sheet-back { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease both; }
+/* 어두운 배경은 따로 한 겹(parts.jsx .sheet-scrim): 시트를 끄는 만큼 이 판의 투명도만 바꿔요. 시트 뒤(z-index -1)에 깔려 누르기는 .sheet-back 이 받아요. */
+.sheet-scrim { position: absolute; inset: 0; z-index: -1; background: var(--scrim); pointer-events: none; }
 .sheet-back.closing { animation: fade-out .18s ease both; }
 /* 위에 확인 시트(ConfirmSheet replaceSheet)가 열린 동안 아래 시트는 숨김(parts.jsx Sheet covered) */
 .sheet-back.covered { visibility: hidden; animation: none; }
@@ -702,8 +728,10 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .sheet-title.has-lead > .agent-icon { flex: none; }
 /* 시트를 열 때 화면 읽기용으로 제목에 포커스를 주지만, 제목은 누르는 칸이 아니라 테두리를 그리지 않습니다(점검: 제목에 검은·흰 네모). 페이지 제목도 같습니다. */
 .sheet-title:focus, [tabindex="-1"]:is(h1, h2, h3):focus { outline: none; }
-.sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0; } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
+.sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: none; padding: 0; } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
 .sheet-items :focus-visible { outline-offset: -2px; }
+/* 시트 목록은 튕기지 않아요(맨 위에서 아래로 당기면 시트가 따라 내려옴, parts.jsx). 당겨서 새로 고침이 있는 시트만 그 당김이 튕김 위에서 돌아요. */
+.sheet-items:has(> .pull) { overscroll-behavior-y: contain; }
 .sheet-items > * { flex-shrink: 0; }
 /* 시트 아래 단추 자리(parts.jsx SheetFooter): 스크롤 밖이라 키보드가 떠도 [저장]·[작업 시작]이 보여요. */
 .sheet-footer { flex: none; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; background: var(--surface); }
@@ -955,8 +983,10 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* 입력칸 위 칸: 기다리는 승인·질문·계획 카드(한 번에 하나, ‹ 1/3 ›)와 일하는 중 할 일 줄 */
 .ai-dock { flex: none; max-height: 46vh; overflow-y: auto; padding: 0 var(--sp-3) var(--sp-2); border-top: 1px solid var(--line); background: var(--bg); outline: none; }
 .ai-dock .ap-card { margin-top: var(--sp-2); }
+/* 키보드가 떠 있으면 남은 높이의 35%까지만(46vh 는 키보드 높이를 빼지 않아 입력칸 아래 줄과 보내기 단추가 키보드에 가렸어요). 카드는 안에서 스크롤해요. */
+html.kb-fit .ai-dock { max-height: calc((100dvh - var(--kb-fit, 0px)) * .35); }
 .ai-dock-pager { display: inline-flex; align-items: center; flex: none; gap: 4px; color: var(--sub); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
-.ai-dock-step { display: grid; place-items: center; width: var(--tap); height: var(--tap); margin: -8px 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--sub); } /* 아이콘 단추(44·12), 머리 줄 높이는 그대로 */
+.ai-dock-step { display: grid; place-items: center; width: var(--tap); height: var(--tap); margin: -8px -10px; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--sub); } /* 아이콘 단추(44·12), 머리 줄 높이와 넘김 칸 폭은 그대로(누르는 칸 44 는 둘레로 넓혀 ‹ 1/2 › 단추끼리 겹치지 않게) */
 .ai-dock-step:active { background: var(--press); }
 /* 넘기기 단추는 겉모습(2rem)을 그대로 두고 누르는 자리만 44px 로(최종 검토 S14) */
 .ai-dock-step { position: relative; }
@@ -1143,16 +1173,16 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* ---------- 아래 탭(대화 · 사람 · 작업 · 활동)과 탭 화면. 모든 줄은 폭에 맞추고 가로로 밀리지 않습니다. */
 .tabs { background: transparent; }
 .tab-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tabs .tab-screen .scroll { padding-bottom: calc(96px + var(--bottom)); scroll-padding-bottom: calc(96px + var(--bottom)); } /* 떠 있는 탭 막대 아래까지 스크롤 */
-.layer:has(> .tabbar) > .screen > .scroll { padding-bottom: calc(96px + var(--bottom)); } /* 설정 안쪽 화면도 마지막 줄이 막대에 가리지 않게 */
+.tabs .tab-screen .scroll { padding-bottom: var(--tabbar-clear); scroll-padding-bottom: var(--tabbar-clear); } /* 떠 있는 탭 막대 아래까지 스크롤 */
+.layer:has(> .tabbar) > .screen > .scroll { padding-bottom: var(--tabbar-clear); } /* 설정 안쪽 화면도 마지막 줄이 막대에 가리지 않게 */
 .tab-pane { min-height: 0; flex: 1; display: flex; flex-direction: column; }
 .tab-pane-hidden { display: none; }
 .tabs { position: relative; }
 .tabbar {
-  position: absolute; z-index: 20; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: max(calc(var(--bottom) - 6px), 12px);
+  position: absolute; z-index: 20; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: var(--tabbar-lift);
   display: grid; isolation: isolate; overflow: hidden;
   grid-template-columns: repeat(4, minmax(0, 1fr)); /* 탭 수에 맞춰 Tabs.jsx 가 덮어씀 */
-  height: 62px; padding: 4px;
+  height: var(--tabbar-h); padding: 4px;
   border-radius: var(--r-pill); /* 떠 있는 유리 알약(탭 52 + 안쪽 4 + 테두리 1) */
   /* 불투명 판(2026-12 흰 바탕): 반투명 유리는 흰 바탕에서 뒤 줄 글('비밀번호 바꾸기' 등)이 탭 글자 사이로 비쳐 읽혔어요(점검 P-13 과 같은 결함).
      판 색(--glass-strong-solid) 위에 윗면 광택만 얹고, 흰 바탕과는 가는 선(--rim)과 그림자로 나뉘어요. */
@@ -1193,18 +1223,22 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .tab-top {
   position: relative; z-index: 3; flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
   min-height: calc(var(--bar-row) + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left));
-  background: transparent; border-bottom: .5px solid transparent; transition: background-color .2s, border-color .2s;
+  background: transparent; border-bottom: .5px solid transparent;
+  --collapse: 0; /* 0 펼침 ~ 1 접힘: tabParts.jsx BigHead 가 스크롤한 만큼 이 요소에만 써요 */
 }
-/* 접힌 머리줄: 탭 막대와 같은 불투명 판 + 가는 선. 반투명(94%)이면 흰 바탕에서 뒤 카드 글이 '홈'·'설정' 제목과 겹쳐 비쳤어요(점검 PX-008). */
-.tab-top.collapsed { background: var(--glass-strong-solid); border-bottom-color: var(--sep); }
+/* 접힌 머리줄: 탭 막대와 같은 불투명 판 + 가는 선. 반투명(94%)이면 흰 바탕에서 뒤 카드 글이 '홈'·'설정' 제목과 겹쳐 비쳤어요(점검 PX-008).
+   판과 선은 머리줄 뒤의 한 겹(::before)에 그리고 --collapse 만큼 짙어져요(다 접히면 예전 .collapsed 의 배경·선과 같은 자리·같은 색). */
+.tab-top::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -.5px; box-sizing: border-box; background: var(--glass-strong-solid); border-bottom: .5px solid var(--sep); opacity: var(--collapse); pointer-events: none; }
 /* 아래 탭의 첫 화면(홈·채널·DM·에이전트·설정)은 머리줄이 큰 제목과 같은 줄(상태 줄 바로 아래)에 겹쳐 서고, 안쪽 화면(뒤로 가기 단추가 있는 알림 등)은 머리줄 한 줄 아래에 큰 제목이 와요. */
 .tab-screen:not(:has(.tab-top .bar-back)) > .tab-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; }
 .tab-screen:not(:has(.tab-top .bar-back)) > .scroll { padding-top: var(--top); }
 .tab-screen:not(:has(.tab-top .bar-back)) .big-title { margin: 0 0 8px; height: 48px; line-height: 48px; padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-hero); letter-spacing: -.02em; }
 .toolbar-lead { display: flex; align-items: center; min-width: 0; flex: 1; }
-.toolbar-title { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); line-height: var(--bar-row); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.012em; opacity: 0; transition: opacity .15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw; pointer-events: none; } /* 접힌 제목은 자리를 차지하지 않고 가운데 겹침 */
-.tab-top.collapsed .toolbar-lead { opacity: 0; pointer-events: none; transition: opacity .15s; } /* 접히면 왼쪽(워크스페이스·Mac 칩)은 감추고 제목만 */
-.tab-top.collapsed .toolbar-title { opacity: 1; }
+.toolbar-title { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); line-height: var(--bar-row); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.012em; opacity: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw; pointer-events: none; } /* 접힌 제목은 자리를 차지하지 않고 가운데 겹침 */
+.tab-top .toolbar-lead { opacity: calc(1 - var(--collapse)); } /* 접힐수록 왼쪽(워크스페이스·Mac 칩)은 옅어지고 제목만 */
+.tab-top.collapsed .toolbar-lead { pointer-events: none; }
+.tab-top .toolbar-lead:has(> .bar-back) { opacity: 1; } /* 뒤로 단추가 있는 안쪽 화면은 그대로(activity.css) */
+.tab-top .toolbar-title { opacity: var(--collapse); }
 .toolbar-side { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: var(--tap); }
 /* 알림 종: 옆 찾기 단추·다른 탭 머리줄 아이콘(채널 ✎·에이전트 거르기)과 같은 맨 아이콘(유리 원 없음, 누르는 칸 44) */
 .toolbar-side > .icon-btn, .bar-side > .icon-btn { color: var(--ink); } /* 머리줄 아이콘은 모든 탭·방 화면에서 같은 색(점검 P-07). 빨간 배지 옆이라 --sub 보다 진하게(대비 3:1 이상) */
@@ -1219,7 +1253,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .big-sub-btn > svg { flex: none; }
 /* 아이콘만 있는 단추는 누르는 칸(44pt)이 아이콘보다 넓어, 아이콘의 오른쪽 끝을 화면 여백에 맞춥니다(옆 화면의 단추·'나' 표시와 같은 선). */
 /* 오른쪽 단추가 없는 탭(활동 등)도 같은 높이로: 탭을 바꿔도 큰 제목과 목록이 위아래로 흔들리지 않게 */
-.seg.seg-n button { min-width: 0; padding: 0 var(--sp-1); font-size: var(--fs-sub); }
+.seg.seg-n button { min-width: 0; padding: 0 var(--sp-3); font-size: var(--fs-sub); } /* 칸 안쪽 여백은 단추·칩과 같은 12: '시스템 설정 따르기'처럼 글 너비만큼인 칸(max-content)도 글이 받침 끝에 닿지 않게. 넘치면 말줄임 */
 .seg.seg-n button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-head { margin: 0; padding: 16px var(--gut) 4px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
 
@@ -1578,7 +1612,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ai-image.wait { background: var(--line); opacity: .5; }
 .ai-image.missing { width: auto; height: auto; padding: 4px 8px; font-size: var(--fs-xs); color: var(--sub); }
 /* 설정 안쪽 화면(routes.jsx)에도 떠 있는 탭 막대가 있어, 목록이 그 아래까지 스크롤돼요 */
-.layer:has(> .tabbar) .scroll { padding-bottom: calc(96px + var(--bottom)); scroll-padding-bottom: calc(96px + var(--bottom)); }
+.layer:has(> .tabbar) .scroll { padding-bottom: var(--tabbar-clear); scroll-padding-bottom: var(--tabbar-clear); }
 /* 알림 줄의 단추(북마크한 뒤 [보기]) */
 .toast-action { margin-left: 4px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; min-height: 32px; }
 

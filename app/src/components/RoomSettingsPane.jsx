@@ -5,7 +5,7 @@ import { GUIDE_MAX } from '../lib/guideFile.js';
 import { GuideEditor } from './Guide.jsx';
 import { roomStages, sameStages, spaceStages, stagesPayload, stagesProblem } from '../lib/stages.js';
 import StageEditor from './StageEditor.jsx';
-import { FlowSwitch } from './FlowPanel.jsx';
+import { FlowSwitch } from './FlowSwitch.jsx';
 import RoomBotSection from './RoomBotSettings.jsx';
 import { PresetSaveButton, PresetSaveForm, useMyPresets } from './Presets.jsx';
 import { linkHint, LinkInput } from './RoomLink.jsx';

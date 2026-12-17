@@ -4,6 +4,7 @@ export default {
     title: '언어',
     hint: '시스템 설정 따르기를 선택하면 Mac의 언어와 지역을 따라요.',
     hintPhone: '시스템 설정 따르기를 선택하면 이 기기의 언어와 지역을 따라요.',
+    loadFailed: '언어를 바꾸지 못해 지금 언어로 둘게요. 잠시 뒤 다시 선택해 주세요.',
   },
   nav: {
     connNeeds: '확인할 연결 {n}개',
@@ -551,7 +552,6 @@ export default {
     reachable: '바깥에서 닿아요',
     notChecked: '아직 확인하지 않았어요',
     publicUrl: '서버 공개 주소',
-    empty: '비어 있음',
     publicUrlSub: 'GitHub·Slack·GitLab·Jira가 이 주소로 보내요',
     noServerConn: '서버 연결이 없어요',
     serverCan: '이 서버에 추가할 수 있는 연결: {list}',

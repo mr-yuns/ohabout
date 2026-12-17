@@ -14,6 +14,7 @@ import { followLabel, isAcpPlatform } from '../../electron/agentPlatforms.mjs';
 import { optionChoices, sortModels } from '../../electron/aiOptions.mjs';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
+import { Shimmer } from '../ui/Shimmer.jsx';
 
 // 플랫폼을 고르면 칩이 새로 그려질 수 있어요(작업 공간·새 작업 탭이 그 플랫폼으로 바뀜). 새로 그려진 같은 자리의 칩이 칸을 이어서 열게 잠깐 적어 둬요.
 let reopen = { key: '', at: 0 };
@@ -156,7 +157,7 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConf
       {acp && (info?.state === 'none' ? (
         <div className="ai-acp-note">
           {info.probe?.state === 'loading' || preparing
-            ? <p className="hint" role="status"><span className="ai-shimmer">{t('ai.chat.acpLoading', { name: agentName })}</span></p>
+            ? <p className="hint" role="status"><Shimmer text={t('ai.chat.acpLoading', { name: agentName })} /></p>
             : <p className="hint">{info.probe?.state === 'failed' ? t('ai.chat.acpFailed', { name: agentName, error: info.probe.error || '' }) : t('ai.chat.acpNone', { name: agentName })} {t('ai.chat.acpMeanwhile', { name: agentName })}</p>}
           {info.probe?.state !== 'loading' && <BusyButton className="btn sm" busy={preparing} busyText={t('ai.chat.receiving')} onClick={onPrepare}>{info.probe?.state === 'failed' ? t('ai.chat.receiveAgain') : t('ai.chat.receiveNow')}</BusyButton>}
         </div>

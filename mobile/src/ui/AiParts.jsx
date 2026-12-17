@@ -19,7 +19,7 @@ import { Choice, SheetAction, Header, Icon, IconButton, LoadingLine, NavRow, Sec
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { createI18n, t as tNow } from '@core/i18n/index.mjs';
+import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
 import { aiName, imageProblem } from './aiState.js';
 import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
@@ -31,11 +31,13 @@ import { GRACE_MS } from './connNotice.js';
 import { LimitGroups, LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { platformOf, summaryLine, warnLine } from './aiLimits.js';
 import './composer.css';
+import { Shimmer } from '@app/ui/Shimmer.jsx';
 
 const TEXT_MAX = 20000;
 // 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
-let badWords = null; // 모듈이 뜰 때가 아니라 처음 쓸 때 한 번 만들어요(언어와 상관없이 ko·en 둘)
-const NOTE_BAD_WORDS = () => (badWords ||= ['ko', 'en'].flatMap((l) => ['error', 'denied', 'stopped'].map((k) => createI18n(l).t(`ai.tail.${k}`, { n: '\u0001' }).replace('\u0001', '').trim())));
+let badWords = null; // 모듈이 뜰 때가 아니라 처음 쓸 때 만들어요(언어와 상관없이 ko·en 둘). 언어 팩을 나중에 받으면 다시 만들어요.
+let badWordsAt = -1;
+const NOTE_BAD_WORDS = () => (badWordsAt === packsVersion() && badWords) || (badWordsAt = packsVersion(), badWords = ['ko', 'en'].flatMap((l) => ['error', 'denied', 'stopped'].map((k) => createI18n(l).t(`ai.tail.${k}`, { n: '\u0001' }).replace('\u0001', '').trim())));
 const NOTE_BAD_OLD = /실패|거절|멈춤/; // hangul-ok: Mac 이 보낸 한국어 요약의 꼬리를 알아보는 옛 패턴
 const noteBad = (e) => e.noteBad === true || NOTE_BAD_WORDS().some((w) => e.note.includes(w)) || NOTE_BAD_OLD.test(e.note);
 
@@ -396,7 +398,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
         {parts.filter((p) => p.kind === 'question').map((q) => <QuestionCard key={q.id} p={q} />)}
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
-        {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><span className="ai-shimmer">{activityLine(activity)}</span></p> : null}
+        {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><Shimmer text={activityLine(activity)} /></p> : null}
         {live.on ? <LiveStatus since={live.since} waiting={waiting} parts={parts} /> : null}
       </div>
     </div>

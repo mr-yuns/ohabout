@@ -35,7 +35,10 @@ test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 
   assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} side="right" className="rail-tip dock-item">/);
   // 서비스 봇 단추는 서버가 서비스 봇을 켠 계정(svcBots)에서만 보여요
   assert.match(rail, /RAIL_LISTS\.filter\(\(\{ list: k \}\) => k !== 'svcbot' \|\| svcBots\)/);
-  assert.match(rail, /onClick=\{\(\) => onList\?\.\(k\)\}/);
+  // 목록 단추마다 늘 같은 처리 함수(막대 단추 memo): 누르면 마지막 onList 를 그 목록으로 불러요.
+  assert.match(rail, /const pickList = useStableCallback\(\(k\) => onList\?\.\(k\)\);/);
+  assert.match(rail, /\[k, \(\) => pickList\(k\)\]/);
+  assert.match(rail, /onClick=\{listClicks\[k\]\}/);
   assert.match(rail, /<ApprovalButton user=\{user\} pendingUsers=\{pendingUsers\} orgPending=\{orgPending\}/);
 });
 
@@ -67,8 +70,9 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.match(app, /: '열어 둔 것이 없어요';/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(app, /'왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요\.'/);
-  assert.match(app, /onClick=\{\(\) => setOverlay\(\{ type: dm \? 'dm' : 'new' \}\)\}>/);
-  assert.match(app, /\{tNow\(dm \? 'nav\.newDm' : 'nav\.newChannel'\)\}<\/button>;/);
+  assert.match(app, /onClick: \(\) => setOverlay\(\{ type: dm \? 'dm' : 'new' \}\) \};/); // 가운데 빈 화면은 Empty 하나(primary 단추)
+  assert.match(app, /return <Empty icon=\{<Icon\.Chat size=\{22\} \/>\} title=\{title\}/);
+  assert.match(app, /\{tNow\(dm \? 'nav\.newDm' : 'nav\.newChannel'\)\}<\/>, onClick: /);
   assert.match(app, /const listToggle = !config\.windowRoomId \? \(\(\) => \{/); // 둘째 칸 접기·펼치기 단추 하나(대화·에이전트 보기 공통, 별도 창 제외)
   assert.ok(!/labsKnown|labsWorkOn|labsWork/.test(app));
   assert.match(app, /const chromeW = config\.windowRoomId \? 0 : RAIL_W \+ \(sideHidden \|\| homeShown \? 0 : sideColW\)/); // 작업을 보는 동안 둘째 칸은 숨김
@@ -183,7 +187,7 @@ test('막대의 화면 모양 단추: 현재 접속자와 내 계정 사이, 누
   // 내 메뉴(내 프로필 단추)에는 화면 모양이 없어요. 이름 줄 = 내 프로필 창
   const account = rail.slice(rail.indexOf('function AccountButton'), rail.indexOf('function UpdateButton'));
   assert.doesNotMatch(account, /theme|THEME_MODE_OPTIONS|lookOpen|⌘⇧L/);
-  assert.match(rail, /<AccountButton user=\{user\} onSettings=/);
+  assert.match(rail, /<AccountButton user=\{user\} offline=\{offline\} onSettings=/);
   assert.match(rail, /className="prow prow-btn" title="내 프로필"/);
   assert.match(rail, /onClick=\{go\(\(\) => openProfile\(\{ userId: user\.id, person: user \}\)\)\}/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);
