@@ -9,6 +9,7 @@ import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '@app/lib/feedback.js'
 import { useT } from '@app/lib/i18n.jsx';
 import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, Icon, NavRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
 import { Page } from './Me.jsx';
+import { useFadeEdges } from './ChatGroups.jsx';
 import './orgAdmin.css';
 import './reportsBlocks.css';
 
@@ -408,6 +409,7 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
   const [openId, setOpenId] = useState(null);
   const [askDelete, setAskDelete] = useState(false);
   const [newOnly, setNewOnly] = useState(false); // '새 것만' 칩(Mac 과 같음)
+  const [chipRow, chipEdges] = useFadeEdges([!!items?.length, openId]); // 칩 줄은 목록이 있을 때만 그려져 그때 다시 걸어요
   const fetchItems = useCallback(() => room.api('GET', '/api/feedback').then((r) => { setItems(r.items); setNext(r.next); setProblem(''); }), [room]);
   const load = useCallback(() => fetchItems().catch((e) => setProblem(errorText(e))), [fetchItems]);
   useEffect(() => { load(); }, [load]);
@@ -456,7 +458,7 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
       {items && !items.length ? <Section><p className="section-empty">{t('chat.feedback.none')}</p></Section> : null}
       {items?.length ? (
         // 상태 칩은 채널 목록·모아보기와 같은 칩(고른 칩이 미끄러져 옮겨 감)
-        <SlideGroup className="chat-chips fa-chips" role="group" aria-label={t('chat.feedback.status')}>
+        <SlideGroup ref={chipRow} className={`chat-chips fa-chips${chipEdges}`} role="group" aria-label={t('chat.feedback.status')}>
           <button type="button" className={`chat-chip${newOnly ? '' : ' on'}`} aria-pressed={!newOnly} onClick={() => setNewOnly(false)}><span className="chat-chip-name">{t('report.history.allStates')}</span></button>
           <button type="button" className={`chat-chip${newOnly ? ' on' : ''}`} aria-pressed={newOnly} onClick={() => { haptic('select'); setNewOnly(true); }}><span className="chat-chip-name">{t('settings.feedback.newOnly')}</span></button>
         </SlideGroup>

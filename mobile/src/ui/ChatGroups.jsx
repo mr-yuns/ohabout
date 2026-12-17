@@ -7,10 +7,12 @@ import { Busy, ConfirmSheet, Header, Icon, Sheet, SheetAction, SlideGroup, error
 import { SearchField } from './tabParts.jsx';
 import { ALL_GROUP, GROUP_NAME_MAX, addGroup, groupLists, groupNameProblem, groupUnread, kindIndex, newGroupId, renameGroup } from '@app/lib/chatGroups.js';
 import { hasOtherKind, removeKindFromGroup, roomsOfKind, setKindRooms } from './navLists.js';
+import { edgeFade } from '@app/lib/edgeFade.js';
 
 /**
- * 가로로 넘치는 칩 줄의 끝을 흐리게(U-105·U-108): 오른쪽에 더 있으면 fade-end, 왼쪽으로 밀어 둔 게 있으면 fade-start.
- * ref 를 칩 줄에 걸어요. 크기·내용이 바뀌거나 밀면 다시 봐요.
+ * 가로로 넘치는 칩 줄의 끝을 흐리게(U-105·U-108): 뒤에 더 있으면 fade-end, 앞으로 밀어 둔 게 있으면 fade-start.
+ * 넘칠 때만, 끝에 닿은 쪽은 흐리지 않아요. 앞·뒤는 글 방향 기준이라 오른쪽에서 왼쪽으로 쓰는 언어에서는 좌우가 바뀌어요(판단은 Mac 과 같은 edgeFade).
+ * ref 를 칩 줄에 걸어요. 밀 때, 줄 크기가 바뀔 때, 칩이 늘고 줄거나 글자가 바뀔 때(보낸 사람 이름 등) 다시 봐요.
  */
 export function useFadeEdges(deps = []) {
   const ref = useRef(null);
@@ -19,15 +21,16 @@ export function useFadeEdges(deps = []) {
     const el = ref.current;
     if (!el) return undefined;
     const check = () => {
-      const more = el.scrollWidth - el.clientWidth - el.scrollLeft > 1;
-      const before = el.scrollLeft > 1;
-      setEdges(`${more ? ' fade-end' : ''}${before ? ' fade-start' : ''}`);
+      const side = edgeFade(el);
+      setEdges(`${side.includes('end') ? ' fade-end' : ''}${side.includes('start') ? ' fade-start' : ''}`);
     };
     check();
     el.addEventListener('scroll', check, { passive: true });
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
     ro?.observe(el);
-    return () => { el.removeEventListener('scroll', check); ro?.disconnect(); };
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(check) : null;
+    mo?.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { el.removeEventListener('scroll', check); ro?.disconnect(); mo?.disconnect(); };
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
   return [ref, edges];
 }

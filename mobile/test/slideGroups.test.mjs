@@ -21,11 +21,13 @@ test('분할(.seg): 설정·나·초대·신고·채널 봇 모두 Seg 와 같�
   assert.match(ui('parts.jsx'), /export \{ SLIDE_ITEM, SlideGroup, StepRange \} from '@app\/ui\/slide\.jsx';/);
   assert.match(read('../src/main.jsx'), /import '@app\/ui\/slide\.css';/);
   assert.match(read('../src/mobile.css'), /\.seg button\.on \{[^}]*background: var\(--seg-on\)/, '받침 모양은 원래 고른 칸 그대로(seat)');
+  // 칸 안쪽 여백 12(단추·칩과 같음): 글 너비만큼인 칸('시스템 설정 따르기', max-content)도 글이 받침 끝에 닿지 않게(2026-12 375·390, 글씨 14·17·21, ko·en 확인)
+  assert.match(read('../src/mobile.css'), /\.seg\.seg-n button \{ min-width: 0; padding: 0 var\(--sp-3\);/);
 });
 
 test('거르기 칩 줄(.chat-chips): 검은 받침 하나가 칩 바탕 위·글자 아래로 미끄러지고, 글자색은 받침과 같은 길이로 바뀜', () => {
   assert.match(ui('ChatGroups.jsx'), /<SlideGroup ref=\{chipsRef\} className=\{`chat-chips\$\{fade\}`\}/);
-  assert.match(ui('RoomDetails.jsx'), /<SlideGroup className="chat-chips"/);
+  assert.match(ui('RoomDetails.jsx'), /<SlideGroup ref=\{chipRow\} className=\{`chat-chips\$\{chipEdges\}`\}/);
   // 글자만 있는 칩도 글자를 span 에 담아 받침 위로 올려요
   assert.match(ui('ChatGroups.jsx'), /<span className="chat-chip-name">\{t\('nav\.allGroups'\)\}<\/span>/);
   assert.match(ui('RoomDetails.jsx'), /<span className="chat-chip-name">\{kind \? t\(KIND_KEYS\[kind\]\) : t\('nav\.allGroups'\)\}<\/span>/);

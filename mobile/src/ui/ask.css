@@ -32,11 +32,9 @@
 .ak-foot { flex: none; background: color-mix(in srgb, var(--surface) 70%, var(--tray)); border-top: .5px solid var(--sep); }
 .ak-cap { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px var(--gut) 0; font-size: var(--fs-sm); color: var(--sub); }
 .ak-cap > svg { color: var(--muted); flex: none; }
-.ak-form { display: flex; align-items: flex-end; gap: 8px; margin: 0; padding: 8px 12px calc(10px + var(--bottom)); }
-html.kb-fit .ak-form { padding-bottom: 12px; } /* 키보드가 홈 막대 자리를 덮으면 그 여백은 뺍니다(대화방 입력칸과 같음) */
-.ak-form .input { flex: 1; min-height: 44px; line-height: var(--lh-long); border-radius: var(--r-ctl); padding: 8px 12px; overflow-wrap: anywhere; background: var(--surface); } /* 글 상자 하나(12·테두리 --field-line·16), 한 줄 높이 44 = 보내기 단추 */
-.ak-form .send { width: max(44px, var(--tap)); height: max(44px, var(--tap)); margin-bottom: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }
-.ak-form .send:disabled { opacity: .45; }
+/* 이어 묻기: 방 입력칸과 같은 카드(ui/composer.css .composer-card). 바깥 여백도 방 입력칸(mobile.css .composer)과 같아요 */
+.ak-form { margin: 0; padding: 8px calc(.5rem + var(--right)) calc(.4rem + var(--bottom)) calc(.5rem + var(--left)); }
+html.kb-fit .ak-form { padding-bottom: 8px; } /* 키보드가 홈 막대 자리를 덮으면 그 여백은 뺍니다(대화방 입력칸과 같음) */
 .ak-share { list-style: none; margin: 0; padding: 0; }
 .ak-share-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 4px; border: 0; background: none; color: var(--ink); font-size: var(--fs-lg); text-align: left; }
 .ak-confirm { display: flex; flex-direction: column; gap: 12px; }
