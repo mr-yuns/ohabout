@@ -18,7 +18,8 @@ export function diffTargets(watched, now) {
   return { add, drop };
 }
 
-export function installMotionPause({ doc = globalThis.document, IO = globalThis.IntersectionObserver, MO = globalThis.MutationObserver, later = (f, ms) => setTimeout(f, ms), cancel = (t) => clearTimeout(t) } = {}) {
+// onShown(el): 화면 밖에서 멈췄던 표시가 다시 보여 돌기 시작할 때(선택, Mac 은 스피너 박자 맞춤 lib/spinSync.js 에 씀).
+export function installMotionPause({ doc = globalThis.document, IO = globalThis.IntersectionObserver, MO = globalThis.MutationObserver, later = (f, ms) => setTimeout(f, ms), cancel = (t) => clearTimeout(t), onShown = null } = {}) {
   if (!doc?.documentElement) return () => {};
   const root = doc.documentElement;
   const syncHidden = () => root.toggleAttribute('data-page-hidden', !!doc.hidden);
@@ -37,7 +38,12 @@ export function installMotionPause({ doc = globalThis.document, IO = globalThis.
   };
   if (IO && MO && doc.body) {
     io = new IO((entries) => {
-      for (const e of entries) if (watched.has(e.target)) e.target.toggleAttribute('data-offscreen', !e.isIntersecting);
+      for (const e of entries) {
+        if (!watched.has(e.target)) continue;
+        const was = e.target.hasAttribute('data-offscreen');
+        e.target.toggleAttribute('data-offscreen', !e.isIntersecting);
+        if (was && e.isIntersecting) onShown?.(e.target);
+      }
     });
     scan();
     mo = new MO(() => { if (timer === null) timer = later(scan, SCAN_MS); });
