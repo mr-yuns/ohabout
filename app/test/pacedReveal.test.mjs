@@ -111,14 +111,18 @@ const shownOf = (text, live) => {
 test('걸음 간격이 다른 답(비싼 답)도 다음 걸음은 같은 박자 격자 위라 함께 나아가요(장면이 늘지 않음)', () => {
   let frames = [];
   let t = 5;
-  const clock = createRevealClock({ raf: (f) => frames.push(f), later: () => {}, now: () => t, inputPending: () => false, perFrame: 4 });
+  const timers = [];
+  const clock = createRevealClock({ raf: (f) => frames.push(f), later: (f, ms) => timers.push({ f, ms }), now: () => t, inputPending: () => false, perFrame: 4 });
   const a = { interval: 60, tick: () => {} };
   const b = { interval: 130, tick: () => {} };
   clock.add(a); clock.add(b);
+  assert.equal(frames.length, 0, '새 답도 다음 격자 때(60ms)에 시작');
+  assert.deepEqual(timers.map((x) => x.ms), [55]);
+  t = 60; timers.shift().f();
   frames.splice(0).forEach((f) => f());
   assert.equal(a.due % REVEAL.stepMs, 0);
   assert.equal(b.due % REVEAL.stepMs, 0);
-  assert.ok(a.due >= 65 && b.due >= 135);
+  assert.ok(a.due >= 120 && b.due >= 190);
 });
 
 test('처음 그릴 때 있던 글(지난 기록·다시 연 답)은 바로 다 보이고 나타남도 없어요', () => {
@@ -162,9 +166,11 @@ test('시계: 기다리는 타이머보다 이른 답이 올라오면 그 답 �
   assert.equal(timers.size, 1);
   assert.equal([...timers.values()][0].ms, 400);
   t = 10;
-  clock.add({ interval: 60, tick: () => hits.push('new') }); // 지금 때
-  assert.equal(timers.size, 0, '늦은 타이머는 거둬요');
-  assert.equal(frames.length, 1, '새 답은 다음 장면에서');
+  clock.add({ interval: 60, tick: () => hits.push('new') }); // 다음 격자 때(60)
+  assert.equal(timers.size, 1, '늦은 타이머는 거두고 새로 하나');
+  assert.equal([...timers.values()][0].ms, 50);
+  t = 60; [...timers.values()][0].f(); timers.clear();
+  assert.equal(frames.length, 1, '새 답은 그 때의 장면에서');
   frames.splice(0).forEach((f) => f());
   assert.deepEqual(hits, ['new']);
   assert.equal(timers.size, 1, '다시 가장 이른 걸음 때까지 타이머 하나');

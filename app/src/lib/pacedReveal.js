@@ -112,7 +112,8 @@ export function createRevealClock({ raf = (f) => globalThis.requestAnimationFram
   };
   return {
     add(item) {
-      if (item.due == null) item.due = now();
+      // 새 답도 다음 박자 격자 때에(지금이 격자 위면 지금): 이미 흐르는 답들과 같은 장면에서 나아가 장면이 늘지 않아요.
+      if (item.due == null) item.due = Math.ceil(now() / REVEAL.stepMs) * REVEAL.stepMs;
       items.add(item);
       schedule();
       return () => items.delete(item);
