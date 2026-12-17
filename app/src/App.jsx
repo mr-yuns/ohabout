@@ -122,7 +122,7 @@ const NewSpaceDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { 
 const SpaceSettingsDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { pick: (m) => m.SpaceSettingsDialog, where: 'spaceSettings' });
 import { elsewhereBadge, spaceBadges } from './lib/spaces.js';
 import { dmSpaceOf, foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
+import { BusyButton, Confirm, Empty, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
 import { SIDEBAR_SHORTCUT, readSidebarHidden, sidebarAttention, writeSidebarHidden } from './lib/sidebarPref.js';
 import { toggleInfoPane } from './components/SessionInfo.jsx';
 import { chatPaneMin, computeLayout, listFoldNeeded, AGENT_NARROW, PANE_GAPS, POPOUT_GAPS, panesToClose, clampAiWidth, paneArea, readAiWidth, readOpen, sideBySide, clampSideWidth, readSideWidth, SIDEBAR_W, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, RAIL_W, TOP_H, AI_DEFAULT } from './lib/layout.js';
@@ -4092,9 +4092,9 @@ export default function App() {
             // 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
             const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad });
             const dm = pane.action === 'dm';
-            const button = <button type="button" className="btn primary" onClick={() => setOverlay({ type: dm ? 'dm' : 'new' })}>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</button>;
+            const primary = { label: <>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</>, onClick: () => setOverlay({ type: dm ? 'dm' : 'new' }) };
             const title = pane.kind === 'noChannels' ? tNow('nav.app.noChannels') : pane.kind === 'noDms' ? tNow('nav.app.noDms') : tNow('nav.app.nothingOpen');
-            return <EmptyState icon={<Icon.Chat size={22} />} title={title} action={<div className="empty-actions">{button}</div>}>{pane.kind === 'pick' ? tNow('nav.app.pickFromList') : null}</EmptyState>;
+            return <Empty icon={<Icon.Chat size={22} />} title={title} desc={pane.kind === 'pick' ? tNow('nav.app.pickFromList') : undefined} primary={primary} />;
           })()}
         </main>
       ) : !homeShown && (() => {

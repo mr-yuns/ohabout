@@ -15,9 +15,10 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 �
   assert.match(home, /\{!noAgents && <div className="solo-new2"/);
   assert.doesNotMatch(home, /AgentFoot/);
   assert.match(home, /check && !noAgents && CHAT_PLATFORM_IDS\.every/);
-  assert.match(desk, /if \(noAgents\) return <>/);
-  assert.match(desk, /<h2>아직 연결한 에이전트가 없어요<\/h2>/);
-  assert.match(desk, /onClick=\{onConnect\}><Icon\.Plug size=\{14\} \/>에이전트 연결<\/button>/);
+  // 가운데 빈 화면은 채널과 같은 Empty 하나(Mac 보고 #18): 아이콘 · 제목 · 한 줄 · [에이전트 연결]
+  assert.match(desk, /if \(noAgents\) return <Empty icon=\{<Icon\.Plug size=\{22\} \/>\} title="아직 연결한 에이전트가 없어요" desc="에이전트를 연결하면 이 Mac에서 작업을 맡길 수 있어요\."/);
+  assert.match(desk, /primary=\{onConnect && \{ label: <><Icon\.Plug size=\{14\} \/>에이전트 연결<\/>, onClick: onConnect \}\} \/>;/);
+  assert.doesNotMatch(desk, /desk-empty-sub/);
   // 빈 칸(한 칸)은 설명 대신 새 작업 입력칸 모양 단추(⌘⇧N 과 같은 newChat), 탭 줄 단추는 칸 나누기와 ⋯(닫은 탭 다시 열기 ⌘⇧T 등)
   assert.match(desk, /<button type="button" className="desk-start" aria-keyshortcuts="Meta\+Shift\+N" onClick=\{\(e\) => onNewChat\(e\.currentTarget\)\}>/);
   // 입력칸 모양 단추에는 단축키 글자(⌘⇧N)를 그리지 않아요: 입력칸에 글자처럼 보여 어색했음(소유자 2026-12-16). 단축키는 aria-keyshortcuts 로만.
@@ -28,8 +29,11 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 �
   // 빈 목록(2026-12 소유자 결정): 새 작업은 목록 위 입구 하나로. 빈 칸에는 같은 단추([새 작업]·[{이름}로 새 작업])를 또 두지 않아요.
   assert.match(home, /: <div className="side-empty">작업이 없어요\.<\/div>\)/);
   assert.doesNotMatch(home, /solo-empty-next/);
-  const empty = home.slice(home.indexOf('<div className="side-empty solo-agent-empty">'), home.indexOf('</div>); })())}'));
-  assert.match(empty, /<AgentIcon icon=\{agentIconOf\(agent\)\} label=\{nm\} size=\{32\} \/>/, '아이콘·제목·안내 한 줄은 그대로');
+  // 왼쪽 목록 빈 안내는 어디서나 side-empty 글 + btn sm 하나(Mac 보고 #18): 아이콘·굵은 제목 없이 글 두 줄
+  const empty = home.slice(home.indexOf('<div className="side-empty side-first">'), home.indexOf('</div>); })())}'));
+  assert.ok(empty.length > 0);
+  assert.doesNotMatch(empty, /AgentIcon|<b>/);
+  assert.match(empty, /<span>\{name\}\{josa\} 나눈 작업이 없어요<\/span>/);
   assert.match(empty, /\{off \? '연결하면 새 작업을 열 수 있어요\.' : '새 작업을 열어 일을 맡겨 보세요\.'\}|\{off \? t\('solo\.ui\.connectToStart'\) : t\('solo\.ui\.startOne'\)\}/);
   assert.match(empty, /\{off && <button type="button" className="btn sm" onClick=\{\(\) => onSettings\?\.\(\)\}>/, '꺼진 플랫폼의 [연결]은 남김');
   assert.doesNotMatch(empty, /onNew|btn sm primary/);
@@ -48,8 +52,7 @@ test('작업 선택 모드(U-045): Esc(어디서든)와 다른 화면으로 가�
   assert.match(home, /useEscape\(\(\) => setPicking\(null\), !!picking\);/);
   assert.match(home, /useEffect\(\(\) => \{ if \(!onScreen \|\| !shown\) setPicking\(null\); \}, \[onScreen, shown\]\);/);
   assert.match(home, /<SessionList noAgents=\{noAgents\} onScreen=\{active\} onPickCount=\{setPickCount\}/);
-  assert.match(desk, /if \(picked !== null\) return <>/);
-  assert.match(desk, /<h2 aria-live="polite">선택한 작업/);
+  assert.match(desk, /if \(picked !== null\) return <Empty icon=\{<Icon\.Select size=\{22\} \/>\} titleLive title=/);
 });
 
 test('작업 메뉴의 안내 줄은 줄 상태와 같은 글(U-046)', async () => {

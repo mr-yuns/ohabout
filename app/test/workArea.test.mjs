@@ -665,6 +665,7 @@ test('여덟 번째 검토: 뼈대는 늘 같은 틀, 빈 칸에도 띠, 실제�
   assert.match(app, /const resizeAi = \(w\) => \{ const next = clampAiWidth\(w, \{ width, sidebar: 0, squeeze: !paneRule \}\);/);
   // 띠는 책상에 포커스가 없어도(에이전트 쪽 포커스) 포커스 칸에 그려요: 어디에도 안 보이는 경우가 없게
   assert.match(src('src/components/ChatDesk.jsx'), /<div className="desk-empty chat-blank">\n\s*\{pid === desk\.focus && strips\}/);
+  assert.match(src('src/components/ChatDesk.jsx'), /\{pid === desk\.focus && strips\}\n(\s*\{\/\*[^\n]*\*\/\}\n)?\s*<Empty icon=\{<Icon\.Chat size=\{22\} \/>\}/); // 가운데 빈 화면은 Empty 하나
   // 별도 창: 불러오는 뼈대(.skel-host)도 불러온 뒤(.main)와 같은 카드 테두리
   assert.match(src('src/shell.css'), /\.app\.popout > :is\(\.main, \.skel-host\) \{ border-radius: var\(--r-in\); overflow: hidden; \}/); // 테두리는 창 안쪽 카드 틀(.app.popout::after)이 그려 뼈대와 불러온 뒤가 같음
   assert.match(src('src/styles.css'), /\.ai-log \{ container: ai-transcript \/ size;/);

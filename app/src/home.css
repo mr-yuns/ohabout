@@ -215,11 +215,10 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 .desk-view .solo-head { min-width: 0; flex-wrap: nowrap; }
 .solo-head > :not(.solo-title):not(.solo-folder):not(.ai-session-input):not(.grow) { flex: none; }
 .desk-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 12px; text-align: center; }
-.desk-empty h2 { margin: 0; font-size: var(--fs-title); font-weight: 600; }
+.desk-empty > h2 { margin: 0; font-size: var(--fs-title); font-weight: 600; } /* 나눈 칸의 '이 칸에서 열 작업' 한 줄. 빈 화면 안내는 Empty(.empty h2) 모양 */
 /* 빈 칸 머리의 에이전트 아이콘(살짝 겹친 두 칸)과 한 줄 설명 */
 .desk-empty-marks { display: inline-flex; margin-bottom: var(--sp-1); }
 .desk-empty-marks > * + * { margin-left: -8px; box-shadow: 0 0 0 2px var(--bg); }
-.desk-empty-sub { margin: 0; max-width: 340px; color: var(--sub); font-size: var(--fs-ui); line-height: var(--lh-body); }
 .desk-empty .desk-choices { margin-top: var(--sp-2); }
 /* 빈 칸의 새 작업 입력칸 모양 단추: 누르면 새 작업 시작 화면(입력칸에 포커스) */
 .desk-start { display: flex; align-items: center; gap: 10px; width: min(520px, 100%); height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); color: var(--muted); font: inherit; font-size: var(--fs-ui); text-align: left; cursor: text; transition: border-color var(--dur-fast); }
@@ -510,6 +509,3 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-snav.l { left: 0; } .solo-snav.r { right: 0; }
 .solo-strip-vp:hover > .solo-snav.can, .solo-snav.can:focus-visible { opacity: 1; pointer-events: auto; }
 .solo-snav.can:hover { color: var(--ink); background: var(--side-hover); }
-.solo-agent-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; text-align: center; color: var(--sub); }
-.solo-agent-empty b { color: var(--ink); font-weight: 600; font-size: var(--fs-ui); }
-.solo-agent-empty span { font-size: var(--fs-meta); }

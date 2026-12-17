@@ -938,7 +938,8 @@ export function MessageSkeleton({ widths = [72, 46, 88, 58, 36], still = false, 
 
 // 빈 화면 한 가지 모양: 아이콘 32, 제목(끝 마침표 없음), 한 줄 설명, 주 단추 1 + 보조 단추 1(선택).
 // primary·secondary: { label, onClick, ...단추 속성 }. 제목 끝의 마침표는 그리지 않습니다.
-export function Empty({ icon, title, desc, primary, secondary, className = '' }) {
+// titleLive: 제목이 바뀌면 읽어 주기(예: 고른 작업 수).
+export function Empty({ icon, title, desc, primary, secondary, className = '', titleLive = false }) {
   const ttl = String(title || '').replace(/[.。]\s*$/, '');
   const btn = (b, cls) => {
     if (!b) return null;
@@ -949,7 +950,7 @@ export function Empty({ icon, title, desc, primary, secondary, className = '' })
   return (
     <div className={`empty${className ? ` ${className}` : ''}`}>
       {icon && <span className="empty-icon">{icon}</span>}
-      {ttl && <h2>{ttl}</h2>}
+      {ttl && <h2 aria-live={titleLive ? 'polite' : undefined}>{ttl}</h2>}
       {desc && <p>{typeof desc === 'string' ? sentenceLines(desc) : desc}</p>}
       {acts.length > 0 && <div className="empty-actions">{acts.map((a, i) => React.cloneElement(a, { key: i }))}</div>}
     </div>

@@ -707,12 +707,12 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
             // 빈 목록: 새 작업은 목록 위 '새 작업' 입구 하나로 열어요(빈 칸에 같은 단추를 또 두지 않음, 2026-12 소유자 결정). 에이전트가 없으면 가운데 빈 칸의 [에이전트 연결] 하나만(U-043).
             : <div className="side-empty">{t('solo.ui.noTasks')}</div>)
           : (() => { const off = !!chips.find((c) => c.id === agent)?.off; const nm = agentName(agent); return (
-            <div className="side-empty solo-agent-empty">
-              <AgentIcon icon={agentIconOf(agent)} label={nm} size={32} />
-              <b>{t('solo.ui.noneWith', {
+            // 왼쪽 목록의 빈 안내는 어디서나 side-empty 글 + 필요하면 btn sm 하나(Mac 보고 #18)
+            <div className="side-empty side-first">
+              <span>{t('solo.ui.noneWith', {
                 name: nm,
                 josa: josa(nm, '와', '과'), // hangul-ok: phase 4.4 (josa arg of the core helper)
-              })}</b>
+              })}</span>
               <span>{off ? t('solo.ui.connectToStart') : t('solo.ui.startOne')}</span>
               {/* 새 작업은 목록 위 '새 작업' 입구(고른 플랫폼으로 열림) 하나로. 꺼진 플랫폼의 [연결]만 둬요(겹치지 않는 다음 행동). */}
               {off && <button type="button" className="btn sm" onClick={() => onSettings?.()}>{t('solo.ui.openConnect')}</button>}

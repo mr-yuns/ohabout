@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStableCallback } from '../lib/useStableCallback.js';
 import '../chatDesk.css';
-import { Avatar, Icon, IconButton, LoadingText, Menu, MenuItem, RoomTile } from '../ui.jsx';
+import { Avatar, Empty, Icon, IconButton, LoadingText, Menu, MenuItem, RoomTile } from '../ui.jsx';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import ChatPreview from './ChatPreview.jsx';
 import HiddenDesk, { WorkMenuItems } from './HiddenDesk.jsx';
@@ -182,12 +182,10 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
       return (
         <div className="desk-empty chat-blank">
           {pid === desk.focus && strips}
-          <h2>{split ? t('chat.desk.blankSplit') : t('chat.desk.blank')}</h2>
-          <p className="hint">{t('chat.desk.blankHint')}</p>
-          <div className="desk-choices">
-            <button type="button" className="btn primary" onClick={onNew}><Icon.Plus size={14} />{t('chat.desk.newChannel')}</button>
-            <button type="button" className="btn" onClick={onNewDm}><Icon.Chat size={14} />{t('chat.desk.newDm')}</button>
-          </div>
+          {/* 가운데 빈 화면은 에이전트 책상과 같은 Empty 하나(Mac 보고 #18) */}
+          <Empty icon={<Icon.Chat size={22} />} title={split ? t('chat.desk.blankSplit') : t('chat.desk.blank')} desc={t('chat.desk.blankHint')}
+            primary={{ label: <><Icon.Plus size={14} />{t('chat.desk.newChannel')}</>, onClick: onNew }}
+            secondary={{ label: <><Icon.Chat size={14} />{t('chat.desk.newDm')}</>, onClick: onNewDm }} />
         </div>
       );
     }
