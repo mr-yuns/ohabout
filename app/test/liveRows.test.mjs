@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { LIVE_OVERSCAN, LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit } from '../src/lib/liveRows.js';
+import { LIVE_OVERSCAN, LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, viewTopIn } from '../src/lib/liveRows.js';
 import { keepFollowing } from '../src/lib/scrollFollow.js';
 
 // ---------- 그린 모양(서버 그리기): 줄마다 상자 하나, 빈 줄은 상자 안이 비어 숨겨짐
@@ -111,4 +111,13 @@ test('CSS: 줄 상자는 예전 쌓기(flex 열)와 같고 빈 상자는 숨어�
   assert.match(css, /\.live-row \{ display: flex; flex-direction: column; min-width: 0; \}/);
   assert.match(css, /\.live-row:empty \{ display: none; \}/);
   assert.match(css, /\.ai-reply \{ display: flex; flex-direction: column;/);
+});
+
+test('보던 자리 읽기: 첫 줄이 빈 글이라 숨어 있어도 답 상자 위 끝에서 재요(따라가기가 꺼지지 않게)', () => {
+  const rect = (top) => ({ getBoundingClientRect: () => ({ top }) });
+  const reply = { ...rect(-2000), firstElementChild: rect(0) }; // 숨은 첫 줄은 자리 0
+  assert.equal(viewTopIn(rect(100), reply), 2100);
+  const src = fs.readFileSync(new URL('../src/components/LiveRows.jsx', import.meta.url), 'utf8');
+  assert.match(src, /viewTopIn\(el, box\.current\.parentElement\)/);
+  assert.doesNotMatch(src, /firstElementChild/);
 });

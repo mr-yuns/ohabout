@@ -5,7 +5,7 @@
 //   (위로 올렸는지·코드가 다른 줄로 옮겼는지 알려고).
 // - 찾는 말이 든 줄, 승인·질문 카드, 포커스가 있는 줄, 글을 고르는(선택) 동안 그려져 있던 줄은 화면 밖이어도 그려 둬요(찾기·복사·승인 이동이 그대로).
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit } from '../lib/liveRows.js';
+import { LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, viewTopIn } from '../lib/liveRows.js';
 import { partMatches } from '../lib/chatFind.js';
 
 const ALWAYS = new Set(['approval', 'question']);
@@ -112,10 +112,9 @@ export default function LiveRows({ items, render, scroll, query = '' }) {
   s.read = () => {
     s.raf = 0;
     const el = list.current;
-    const first = box.current?.firstElementChild;
-    if (!el || !first || s.hidden) return;
-    // 답의 첫 상자(빈 칸 또는 첫 줄)의 위쪽 끝 = 답의 맨 위(0). 스크롤 칸 위쪽 끝이 답 안에서 어디인지(스크롤 뒤 한 프레임에 한 번).
-    const top = el.getBoundingClientRect().top - first.getBoundingClientRect().top;
+    if (!el || !box.current?.parentElement || s.hidden) return;
+    // 답 상자(.ai-reply.live)의 위쪽 끝 = 답의 맨 위(0). 첫 줄이 빈 글이라 숨어도 같아요. 스크롤 칸 위쪽 끝이 답 안에서 어디인지(스크롤 뒤 한 프레임에 한 번).
+    const top = viewTopIn(el, box.current.parentElement);
     const height = s.clientH || el.clientHeight;
     const total = s.laid?.offsets?.[s.laid.offsets.length - 1] ?? 0;
     s.atEnd = top + height >= total - LIVE_STEP * 3; // 화면 아래 끝이 답의 끝 근처(아래 조종 줄 몫 포함)

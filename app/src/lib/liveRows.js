@@ -54,3 +54,9 @@ export function anchorShift(changes, offsets, viewTop, follow) {
   for (const c of changes) if (c.fresh && offsets[c.i + 1] <= viewTop) shift += c.d;
   return shift;
 }
+
+/**
+ * 스크롤 칸 위 끝이 답 안에서 어디인지(px, 답 맨 위 = 0). reply: 답 상자(.ai-reply.live, 여백 없음).
+ * 첫 줄이 그려지지 않아도(빈 글 줄은 display: none 이라 자리가 0) 답 상자의 위 끝이 답의 맨 위예요.
+ */
+export const viewTopIn = (listEl, replyEl) => listEl.getBoundingClientRect().top - replyEl.getBoundingClientRect().top;
