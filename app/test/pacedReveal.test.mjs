@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { REVEAL, createRevealClock, fadeCuts, revealStep, wordEnd } from '../src/lib/pacedReveal.js';
+import { REVEAL, createRevealClock, fadeCuts, onRevealSettled, revealItem, revealStep, wordEnd } from '../src/lib/pacedReveal.js';
 
 const words = (n) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
 
@@ -168,4 +168,23 @@ test('시계: 기다리는 타이머보다 이른 답이 올라오면 그 답 �
   frames.splice(0).forEach((f) => f());
   assert.deepEqual(hits, ['new']);
   assert.equal(timers.size, 1, '다시 가장 이른 걸음 때까지 타이머 하나');
+});
+
+test('드러내기가 끝나면(다 드러나고 나타남도 끝) 알려서, 열린 찾기가 마지막 단어까지 다시 훑어요', () => {
+  const text = words(40);
+  const s = { shown: 0, at: 0, endAt: 0, now: 0, steps: [], interval: 60, text, live: false, item: null, off: null };
+  let bumps = 0;
+  let settled = 0;
+  const stop = onRevealSettled(() => settled++);
+  const item = revealItem(s, () => bumps++);
+  s.item = item;
+  for (let t = 60; t <= 2000 && s.item; t += 60) { item.tick(t); if (s.shown < text.length) assert.equal(settled, 0); }
+  stop();
+  assert.equal(s.shown, text.length);
+  assert.equal(s.item, null);
+  assert.equal(settled, 1, '끝날 때 한 번');
+  assert.ok(bumps > 0);
+  const chat = fs.readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  assert.match(chat, /onRevealSettled\(bumpRevealDone\)/);
+  assert.match(chat, /highlightNames, revealDone\]\)/);
 });

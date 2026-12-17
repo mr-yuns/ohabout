@@ -121,6 +121,45 @@ export function createRevealClock({ raf = (f) => globalThis.requestAnimationFram
   };
 }
 
+// 드러내기가 끝남(보일 글을 다 드러내고 나타남도 끝남)을 듣는 곳: 대화 안 찾기가 마지막에 드러난 단어까지 다시 훑게(AiChat).
+const settledListeners = new Set();
+/** fn() 을 드러내기 하나가 끝날 때마다 불러요. 돌려준 함수로 그만 들어요. */
+export function onRevealSettled(fn) {
+  settledListeners.add(fn);
+  return () => settledListeners.delete(fn);
+}
+
+/**
+ * 답 하나의 드러내는 걸음(시계에 올리는 것). s: usePacedText 의 상태, bump(): 다시 그리기.
+ * 보일 글을 다 드러내고 나타남도 끝나면 시계에서 내리고 onRevealSettled 에 알려요.
+ */
+export function revealItem(s, bump, opt = REVEAL) {
+  const item = {
+    interval: s.interval,
+    tick(now) {
+      const dt = s.at ? now - s.at : opt.stepMs;
+      s.at = now;
+      if (s.live) s.endAt = 0;
+      else if (!s.endAt) s.endAt = now + opt.endMs;
+      const next = revealStep(s.text, s.shown, dt, s.live ? null : Math.max(0, s.endAt - now), opt);
+      const grew = next !== s.shown;
+      const fading = s.steps.length > 0;
+      s.steps = s.steps.filter((x) => now - x.at < opt.fadeMs);
+      if (grew) {
+        s.steps.push({ from: s.shown, at: now });
+        s.shown = next;
+      }
+      if (grew || fading) { s.now = now; bump(); }
+      item.interval = s.interval;
+      if (s.shown >= s.text.length && !s.steps.length) {
+        s.off?.(); s.item = null; s.off = null; s.at = 0;
+        for (const fn of settledListeners) fn();
+      }
+    },
+  };
+  return item;
+}
+
 let shared = null;
 const sharedClock = () => (shared ||= createRevealClock());
 
@@ -151,28 +190,8 @@ export function usePacedText(text, live, { clock = null, opt = REVEAL } = {}) {
     const cost = (globalThis.performance?.now?.() ?? 0) - s.renderAt;
     s.interval = Math.min(opt.maxStepMs, Math.max(opt.stepMs, cost / opt.busyShare));
     if ((!behind && !s.steps.length) || reduce || s.item) return;
-    const item = {
-      interval: s.interval,
-      tick(now) {
-        const dt = s.at ? now - s.at : opt.stepMs;
-        s.at = now;
-        if (s.live) s.endAt = 0;
-        else if (!s.endAt) s.endAt = now + opt.endMs;
-        const next = revealStep(s.text, s.shown, dt, s.live ? null : Math.max(0, s.endAt - now), opt);
-        const grew = next !== s.shown;
-        const fading = s.steps.length > 0;
-        s.steps = s.steps.filter((x) => now - x.at < opt.fadeMs);
-        if (grew) {
-          s.steps.push({ from: s.shown, at: now });
-          s.shown = next;
-        }
-        if (grew || fading) { s.now = now; bump(); }
-        item.interval = s.interval;
-        if (s.shown >= s.text.length && !s.steps.length) { s.off?.(); s.item = null; s.off = null; s.at = 0; }
-      },
-    };
-    s.item = item;
-    s.off = (clock || sharedClock()).add(item);
+    s.item = revealItem(s, bump, opt);
+    s.off = (clock || sharedClock()).add(s.item);
   });
   useEffect(() => () => { s.off?.(); s.item = null; s.off = null; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const shownText = text.slice(0, s.shown);

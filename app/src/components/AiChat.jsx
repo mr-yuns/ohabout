@@ -47,6 +47,7 @@ import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockPa
 import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { BackgroundTray } from './BackgroundTray.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
+import { onRevealSettled } from '../lib/pacedReveal.js';
 import { LIVE_STATES, ago, bgEditText, cleanBoard, clock as limitClock, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
@@ -1280,6 +1281,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (findTarget) ids.add(findTarget);
     return ids;
   }, [entries, findQuery, findTarget]);
+  // 쓰는 중인 답의 드러내기는 진행이 멈춘 뒤에도 잠깐(최대 약 300ms) 글을 더 드러내요. 찾기가 열려 있으면 드러내기가 끝날 때 다시 훑어 마지막 단어까지 찾아요.
+  const [revealDone, bumpRevealDone] = useReducer((n) => n + 1, 0);
+  useEffect(() => (focused && find ? onRevealSettled(bumpRevealDone) : undefined), [focused, !!find]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!focused || !find) return undefined;
     const raf = requestAnimationFrame(() => {
@@ -1304,7 +1308,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [findQuery, entries, live.parts, !!find, focused, highlightNames]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [findQuery, entries, live.parts, !!find, focused, highlightNames, revealDone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "/" 목록: (채널이면 맨 위 ohabout 단축어) 이어서 지금 AI 의 명령·스킬·MCP. 목록은 "/" 를 처음 칠 때 읽고, 못 읽으면 ohabout 것만 보여 줍니다.
   const firstAi = useRef(ai);
