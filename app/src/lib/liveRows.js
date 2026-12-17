@@ -66,7 +66,7 @@ export const BEFORE = Symbol('before');
 export const AFTER = Symbol('after');
 /** 고른 범위가 걸친 줄 id: 시작 줄 ~ 끝 줄(사이 줄 포함). start·end: 줄 id 또는 BEFORE·AFTER. 모르는 id 면 빈 집합. */
 export function spannedRows(items, start, end) {
-  const at = (x) => (x === BEFORE ? 0 : x === AFTER ? items.length - 1 : items.findIndex((p) => p.id === x));
+  const at = (x) => (x === BEFORE ? 0 : x === AFTER ? items.length - 1 : items.findIndex((p) => String(p.id) === String(x))); // 줄 id 는 data-row 에서 글자로 와요
   let a = at(start);
   let b = at(end);
   if (a < 0 || b < 0 || !items.length) return new Set();

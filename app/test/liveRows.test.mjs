@@ -130,6 +130,7 @@ test('고르는 동안 붙잡는 줄: 고른 범위가 걸친 줄만(한 단어�
   assert.deepEqual([...spannedRows(items, BEFORE, 'b')], ['a', 'b']); // 기록에서부터 고름
   assert.deepEqual([...spannedRows(items, 'e', AFTER)], ['e', 'f']);
   assert.deepEqual([...spannedRows(items, 'x', 'b')], []);
+  assert.deepEqual([...spannedRows([{ id: 1 }, { id: 2 }, { id: 3 }], '1', '2')], [1, 2]); // data-row 는 글자
   const src = fs.readFileSync(new URL('../src/components/LiveRows.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /for \(const id of s\.rendered\b[^\n]*\) s\.held\.add/); // 그려진 줄 전부를 붙잡지 않음
 });

@@ -27,7 +27,7 @@ export default function LiveRows({ items, render, scroll, query = '' }) {
   const gap = s.gap ?? 8;
   const unit = (p) => (s.units.has(p.id) ? s.units.get(p.id) : estimatePart(p, gap));
   const keep = new Set(s.held);
-  if (s.focus) keep.add(s.focus);
+  if (s.focus) { const f = items.find((p) => String(p.id) === s.focus); if (f) keep.add(f.id); } // data-row 는 글자
   for (const p of items) if (ALWAYS.has(p.kind) || (query && matches(p, query))) keep.add(p.id);
   // 맨 아래를 따라가는 중이고 마지막으로 본 자리도 답의 끝이면 화면을 읽지 않고 끝에서부터 셉니다.
   // 코드가 다른 곳(기록 줄·승인 칸)으로 옮겨 따라가기가 켜진 채 위를 보고 있으면 읽은 자리를 써요.
