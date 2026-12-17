@@ -23,7 +23,7 @@ import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
 
-// 답 글: 바뀐 글만 다시 해석합니다.
+// 답 글: 바뀐 글만 다시 해석합니다. 답·생각 글은 빈 줄 덩어리(chunked)로 나눠, 쓰는 중에도 끝난 덩어리는 다시 해석하지 않아요(PERF-w7).
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
 export const MemoMarkdown = memo((props) => <Markdown html {...props} />);
 // 보조 AI 칸 id → 그 보조 AI 가 한 일(PartList 가 넣어 줌). 보조 AI 칸을 펼치면 아래에 묶어 보입니다.
@@ -119,7 +119,7 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
       {p.done ? <span className="part-label">{thinkingLabel(p)}</span> : <Shimmer className="part-label" text={title || thinkingLabel(p)} />}
       {p.done && title && <span className="part-target" title={title}>{title}</span>}
     </>}>
-      {p.text ? <MemoMarkdown conversation text={p.text} className="part-think-text ai-text chat-prose" /> : null}
+      {p.text ? <MemoMarkdown conversation chunked text={p.text} className="part-think-text ai-text chat-prose" /> : null}
     </Fold>
   );
 });
@@ -710,7 +710,7 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
         if (p.kind === 'group' || p.kind === 'tool' || p.kind === 'diff') return <WorkPart key={p.id} p={p} k={k} />;
         if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
         if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
-        if (p.kind === 'text') return p.text.trim() ? <MemoMarkdown conversation key={p.id} text={p.text} className="ai-text chat-prose" streaming={streaming && i === items.length - 1} /> : null;
+        if (p.kind === 'text') return p.text.trim() ? <MemoMarkdown conversation chunked key={p.id} text={p.text} className="ai-text chat-prose" streaming={streaming && i === items.length - 1} /> : null;
         if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
         if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
         if (p.kind === 'question') return <QuestionPart key={p.id} p={p} />;

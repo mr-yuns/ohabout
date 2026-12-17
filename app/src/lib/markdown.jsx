@@ -434,15 +434,73 @@ function markActivities(src) {
   return { src: out + src.slice(last), blocks };
 }
 
+/**
+ * 글을 따로 그려도 똑같이 그려지는 덩어리로 나눕니다(쓰는 중인 긴 답에서 끝난 덩어리는 다시 해석하지 않게, PERF-w7).
+ * 나누는 곳은 빈 줄뿐이고, 그 빈 줄이 전체를 한 번에 그릴 때도 모든 것을 닫는 곳일 때만 나눠요:
+ * 코드 블록·접는 칸 안이 아니고, 다음 글 줄이 목록 항목이나 들여쓴 줄(목록이 이어질 수 있음)이 아니며, 다음 글 줄이 끝난 줄(뒤에 줄바꿈)일 때.
+ * 돌려주는 것: [{ start(줄 번호, 글이 자라도 그대로), text }]. 붙이면 원래 글과 같아요(나눈 빈 줄만 빠짐).
+ */
+export function markdownChunks(src) {
+  const lines = String(src || '').split('\n');
+  const chunks = [];
+  let start = 0;
+  let code = false;
+  let details = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (details > 0) {
+      details += (line.match(/<details(\s[^>]*)?>/gi) || []).length - (line.match(/<\/details>/gi) || []).length;
+      continue;
+    }
+    if (line.trim().startsWith('```')) { code = !code; continue; }
+    if (code) continue;
+    if (/^\s*<details(\s[^>]*)?>/i.test(line)) {
+      details = (line.match(/<details(\s[^>]*)?>/gi) || []).length - (line.match(/<\/details>/gi) || []).length;
+      continue;
+    }
+    if (line.trim() !== '' || i === start) continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() === '') j++;
+    if (j >= lines.length - 1) continue; // 다음 글 줄이 없거나 아직 쓰는 중인 마지막 줄
+    if (LIST_ITEM.test(lines[j]) || indentOf(lines[j]) >= 2) continue;
+    chunks.push({ start, text: lines.slice(start, i).join('\n') });
+    start = i + 1;
+  }
+  chunks.push({ start, text: lines.slice(start).join('\n') });
+  return chunks;
+}
+
+// 덩어리 하나: 글·표시 방식이 같으면 다시 해석하지 않아요(memo). 언어가 바뀌면 다시 그려요(useT).
+const MarkdownChunk = memo(function MarkdownChunk({ text, streaming, names, me, onMention, source, conversation, includeAll, html }) {
+  useT();
+  const files = useContext(LocalFiles);
+  const openImage = useContext(ImageOpener);
+  const ctx = { names, me, onMention, mentionSource: source, files: files?.folder && files.open ? files : null, openImage, html };
+  const lines = String(streaming ? trimOpenTail(text) : text).replace(/\r/g, '').split('\n');
+  return markdownBlocks(lines, { blocks: [] }, ctx, { names, me, onMention, conversation, includeAll, html });
+});
+
 // html: 짧은 꾸밈 태그(<kbd>·<sub> 등)를 요소로 그릴지. 내 에이전트의 답(AiParts 의 MemoMarkdown)에서만 켜요. 받은 채널 글의 태그는 글자 그대로.
-function MarkdownBody({ text, names, me, className = 'msg-body', streaming = false, onMention, conversation = false, includeAll = true, html = false }) {
+// chunked: 글을 빈 줄 덩어리(markdownChunks)로 나눠 덩어리마다 따로 기억해 그려요. 결과 HTML 은 나누지 않을 때와 같아요(내 에이전트의 답에서만 켬).
+function MarkdownBody({ text, names, me, className = 'msg-body', streaming = false, onMention, conversation = false, includeAll = true, html = false, chunked = false }) {
   useT(); // 언어가 바뀌면 다시 그려요(안쪽 함수는 core 의 t 를 써요)
   const files = useContext(LocalFiles);
   const openImage = useContext(ImageOpener);
   const source = useMemo(() => mentionSource(names, includeAll), [names, includeAll]);
   const ctx = { names, me, onMention, mentionSource:source, files: files?.folder && files.open ? files : null, openImage, html };
   const marked = markActivities(String(text || ''));
+  if (chunked && !marked.blocks.length) {
+    const chunks = markdownChunks(marked.src);
+    return <div className={`${className} selectable`}>{chunks.map((c, i) => (
+      <MarkdownChunk key={c.start} text={c.text} streaming={streaming && i === chunks.length - 1} names={names} me={me} onMention={onMention} source={source} conversation={conversation} includeAll={includeAll} html={html} />
+    ))}</div>;
+  }
   const lines = String(streaming ? trimOpenTail(marked.src) : marked.src).replace(/\r/g, '').split('\n');
+  return <div className={`${className} selectable`}>{markdownBlocks(lines, marked, ctx, { names, me, onMention, conversation, includeAll, html })}</div>;
+}
+
+// 줄들을 블록 요소 목록으로 그려요(MarkdownBody·MarkdownChunk 가 같이 씀).
+function markdownBlocks(lines, marked, ctx, { names, me, onMention, conversation, includeAll, html }) {
   const out = [];
   let list = null; // { ordered, roots: [묶음], stack: [지금 열린 묶음들] } — 묶음은 { depth, ordered, items: [{ key, depth, indent, number, kids }] }
   let code = null;
@@ -598,7 +656,7 @@ function MarkdownBody({ text, names, me, className = 'msg-body', streaming = fal
   if (code?.item) closeCode(); // 닫히지 않은 코드 블록(쓰는 중)도 항목 안에
   flush();
   if (code) closeCode();
-  return <div className={`${className} selectable`}>{out}</div>;
+  return out;
 }
 
 // 글·이름표·표시 방식이 같으면 다시 그리지 않아요(memo). 목록의 다른 글이 바뀌거나 입력칸에 글자를 칠 때 글마다 본문 전체를
