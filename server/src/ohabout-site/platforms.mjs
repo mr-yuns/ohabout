@@ -33,3 +33,14 @@ export const platformMarks = [
 ].map(([name, path, fill]) =>
   `<li><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="${fill}" fill-rule="nonzero" d="${path}"/></svg>${name}</li>`,
 ).join('');
+// The standalone server does not ship the Electron registry. Tests verify both lists against it.
+export const inAppPlatforms = [
+  'Claude Code', 'Codex', 'Cursor', 'GitHub Copilot', 'Gemini CLI', 'Antigravity',
+  'Grok', 'OpenCode', 'OpenCode 2', 'Qwen Code', 'Kimi Code', 'Droid', 'Kiro', 'Goose',
+  'Auggie', 'Cline', 'Kilocode', 'Hermes', 'Devin', 'CodeBuddy', 'MiMo Code', 'OMP',
+];
+export const terminalPlatforms = [
+  'Amp', 'Aider', 'Charm', 'Continue', 'Mistral Vibe', 'Rovo Dev', 'Pi', 'OpenClaude',
+  'Qoder CLI', 'Qoder CLI China', 'Trae', 'Codebuff', 'Freebuff', 'Command Code', 'Autohand Code',
+  'Ante', 'Muse', 'ZCode', 'DeepSeek Harness', 'Prime Agent', 'OpenClaw', 'Jcode',
+];

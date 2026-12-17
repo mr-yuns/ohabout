@@ -1,4 +1,4 @@
-import { copy, features } from './content.mjs';
+import { copy } from './content.mjs';
 import { homeScenes } from './home-content.mjs';
 
 const EXAMPLES = { en: 'Examples', ko: '사용 장면' };
@@ -6,19 +6,15 @@ const mediaRoot = '/ohabout-assets/media';
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => escapes[char]);
 
-// 앱 그림: Mac 창은 1176×744, 폰은 390×780(밝게 한 장, 어둡게 한 장). 어두운 쪽은 시스템 설정을 따르고,
-// 사이트의 밝기 단추로 정했을 때는 site.js 가 source 의 media 를 바꿔요.
-const phoneScenes = new Set(['orbit-phone-home', 'orbit-phone-task', 'home', 'service-setup', 'phone-home', 'phone-chats']);
-
-// 짧은 영상이 있는 그림: 첫 화면 큰 그림, 기능 화면, 둘러보기 장면 전부(폰 첫 화면 한 쌍만 정지 그림이에요).
-export const clipIds = new Set(['orbit-hero', 'orbit-connect', 'orbit-decision', 'orbit-share', 'orbit-personal-bot', 'orbit-service-bot', 'orbit-phone-task',
-  'mac-hero', 'overview', ...Object.keys(features)]);
-for (const { scenes } of homeScenes) for (const { id } of scenes) clipIds.add(id);
+const phoneScenes = new Set(['home', 'orbit-phone-task', 'phone-thread']);
+export const clipIds = new Set(homeScenes.flatMap(group => group.scenes.map(scene => scene.id)));
 
 export const mediaName = (id, lang) => lang === 'en' ? `${id}-en` : id;
 
 const still = (id, alt, eager, phone, width, height) => `<picture><source data-dark media="(prefers-color-scheme: dark)" srcset="${mediaRoot}/${id}-dark.webp" type="image/webp">`
     + `<img${phone ? ' class="ph"' : ''} src="${mediaRoot}/${id}.webp" width="${width}" height="${height}" alt="${escape(alt)}"${eager ? '' : ' loading="lazy"'}></picture>`;
+
+export const poster = (id, lang) => still(mediaName(id, lang), '', false, false, 1176, 744);
 
 // 영상이 있으면 정지 그림을 바탕으로 두고, 스크립트가 있고 움직임을 줄이지 않았을 때만 site.js 가 영상으로 바꿔요(밝게·어둡게 영상은 data 속성에 있어요).
 export function picture(id, alt, eager = false, lang = 'ko') {
@@ -27,10 +23,10 @@ export function picture(id, alt, eager = false, lang = 'ko') {
   const [width, height] = phone ? [390, 780] : [1176, 744];
   const stem = mediaName(id, lang);
   const base = still(stem, alt, eager, phone, width, height);
-  if (!clipIds.has(id)) return base;
-  return `<div class="clip" data-clip>${base}<video class="${phone ? 'ph' : ''}" muted loop playsinline preload="none" hidden width="${width}" height="${height}"`
+  if (!clipIds.has(id)) throw new TypeError('Unknown demo: ' + id);
+  return `<div class="clip" data-clip data-scene="${id}">${base}<video class="${phone ? 'ph' : ''}" muted loop playsinline preload="none" hidden width="${width}" height="${height}"`
     + ` data-light="${mediaRoot}/${stem}.mp4" data-dark="${mediaRoot}/${stem}-dark.mp4" data-poster-light="${mediaRoot}/${stem}.webp" data-poster-dark="${mediaRoot}/${stem}-dark.webp" aria-label="${escape(alt)}"></video>`
-    + `<button class="clip-pause" type="button" hidden aria-pressed="false" data-pause="${escape(labels.pause)}" data-play="${escape(labels.play)}" aria-label="${escape(labels.pause)}"></button></div>`;
+    + `<button class="clip-pause" type="button" hidden aria-pressed="false" data-pause="${escape(labels.pause)}" data-play="${escape(labels.play)}" aria-label="${escape(labels.pause)}"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg></button></div>`;
 }
 
 export function sceneChips(lang, scenes, label, margin = '') {

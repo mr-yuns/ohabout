@@ -71,15 +71,15 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
 test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동작의 사용 문서에 연결된다', async (t) => {
   const { base } = await site(t);
   const chapters = {
-    home: { home: 'home-and-notifications', 'first-steps': 'getting-started', 'team-workspace': 'workspaces', 'home-next': 'channels-and-dms' },
-    channel: { channel: 'chat-with-bots', 'channel-create': 'channels-and-dms', poll: 'polls', game: 'games', 'orbit-personal-bot': 'chat-with-bots', 'personal-bot': 'personal-bots' },
-    dm: { dm: 'direct-messages', 'find-files': 'threads-files-and-search', 'dm-thread': 'threads-files-and-search' },
-    agents: { 'team-review': 'agent-workspace', 'team-flow': 'agent-workspace', agents: 'sharing', workspace: 'agent-workspace', 'connect-agent': 'agents' },
-    'service-bots': { 'orbit-service-bot': 'service-bots', 'service-bots': 'service-bots', 'service-setup': 'service-bots' },
+    agents: { 'team-review': 'agent-workspace', 'team-flow': 'agent-workspace', agents: 'sharing', workspace: 'agent-workspace', share: 'agent-workspace' },
+    bots: { channel: 'chat-with-bots', 'personal-bot': 'personal-bots', 'service-bots': 'service-bots' },
+    channel: { poll: 'polls', game: 'games', dm: 'direct-messages', 'find-files': 'threads-files-and-search', 'dm-thread': 'threads-files-and-search' },
+    home: { 'first-steps': 'getting-started', 'team-workspace': 'workspaces', 'home-next': 'channels-and-dms', 'channel-create': 'channels-and-dms', 'connect-agent': 'agents' },
+    iphone: { home: 'home-and-notifications', 'phone-thread': 'threads-files-and-search', 'orbit-phone-task': 'agent-workspace' },
   };
   for (const prefix of ['', '/ko']) {
     const html = await (await fetch(base + prefix)).text();
-    assert.ok(html.includes(prefix ? '각자 쓰던 AI로,' : 'Your AI agents.'));
+    assert.ok(html.includes(prefix ? '각자의 AI로,' : 'Your AI agents.'));
     const hero = html.match(/<figure class="show"[\s\S]+?<\/figure>/)[0];
     assert.ok(hero.includes(`data-light="/ohabout-assets/media/team-review${prefix ? '' : '-en'}.mp4"`));
     assert.deepEqual([...hero.matchAll(/data-chapter="(\d+)"/g)].map(m => Number(m[1])), [0, 23, 40]);
@@ -89,30 +89,19 @@ test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동�
     assert.ok(html.includes('href="#tour"') && html.includes('id="tour"'));
     assert.ok(html.includes(`href="${prefix}/docs/agent-workspace"`));
     assert.ok(html.includes(prefix ? 'CONTRIBUTING.ko.md' : 'CONTRIBUTING.md'));
-    assert.ok(html.includes(`data-light="/ohabout-assets/media/orbit-hero${prefix ? '' : '-en'}.mp4"`));
+    assert.ok(html.includes('data-watch') && html.includes('id="faq"'));
+    assert.doesNotMatch(html, /media\/(?:orbit-hero|service-setup|orbit-phone-home)/);
     assert.match(html.match(/<footer[\s\S]+?<\/footer>/)[0], /<span lang="en">Oh! About us\.<\/span>/);
     assert.ok(html.includes('property="og:image" content="https://www.ohabout.com/ohabout-assets/media/social.jpg"'));
-    for (const id of ['hero', 'connect', 'personal-bot', 'decision', 'share', 'service-bot', 'phone-task']) {
-      const stem = 'orbit-' + id + (prefix ? '' : '-en');
-      for (const theme of ['', '-dark']) {
-        for (const ext of ['webp', 'mp4']) {
-          const path = '/ohabout-assets/media/' + stem + theme + '.' + ext;
-          assert.ok(html.includes(path), path);
-          const res = await fetch(base + path, { method: 'HEAD' });
-          assert.equal(res.status, 200, path);
-          assert.ok(Number(res.headers.get('content-length')) > 1024, path);
-        }
-      }
-    }
-    for (const still of ['orbit-phone-home', 'orbit-phone-task']) {
-      const stem = prefix ? still : `${still}-en`;
-      assert.ok(html.includes(`src="/ohabout-assets/media/${stem}.webp"`));
-      assert.ok(html.includes(`srcset="/ohabout-assets/media/${stem}-dark.webp"`));
-    }
+    assert.ok(html.includes('id="iphone"'));
+    const catalog = new Set(Object.values(chapters).flatMap(group => Object.keys(group)));
+    assert.deepEqual(new Set([...html.matchAll(/data-scene="([^"]+)"/g)].map(m => m[1])), catalog);
     for (const [id, clips] of Object.entries(chapters)) {
-      assert.match(html, new RegExp(`<button class="feat" type="button" data-tab="${id}" aria-pressed="${id === 'agents'}">`));
-      const stage = html.split(`<div class="stage" data-panel="${id}"`)[1].split('</figure>\n  </div>')[0];
-      assert.ok(stage.startsWith(id === 'agents' ? ' data-tabs>' : ' hidden data-tabs>'));
+      if (id !== 'iphone') {
+        assert.match(html, new RegExp(`<button class="feat" type="button" data-tab="${id}" aria-pressed="${id === 'agents'}">`));
+      }
+      const stage = id === 'iphone' ? html.split('<section id="iphone"')[1].split('</section>')[0]
+        : html.split(`<div class="stage" data-panel="${id}"`)[1].split('<div class="stage"')[0].split('</section>')[0];
       for (const [clip, path] of Object.entries(clips)) {
         assert.ok(stage.includes(`data-tab="${clip}"`) || Object.keys(clips).length === 1, clip);
         const figure = stage.split(`<figure class="shot" data-panel="${clip}"`)[1].split('</figure>')[0];
@@ -124,6 +113,11 @@ test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동�
         assert.ok(figure.includes(`srcset="/ohabout-assets/media/${stem}-dark.webp"`));
         assert.equal((await fetch(`${base}${prefix}/docs/${path}`)).status, 200);
         for (const name of [stem, stem + '-dark']) {
+          const film = await fetch(`${base}/ohabout-assets/media/${name}.mp4`, { method: 'HEAD' });
+          assert.equal(film.status, 200, name);
+          assert.equal(film.headers.get('content-type'), 'video/mp4');
+          assert.equal(film.headers.get('accept-ranges'), 'bytes');
+          assert.ok(Number(film.headers.get('content-length')) > 1024);
           const result = await fetch(`${base}/ohabout-assets/media/${name}.webp`, { method: 'HEAD' });
           assert.equal(result.status, 200, name);
           assert.ok(Number(result.headers.get('content-length')) > 0);
@@ -222,8 +216,8 @@ test('허용된 공개 에셋에 올바른 MIME·HEAD를 제공하며 미등록 
     ['site.js', 'text/javascript'], ['site.css', 'text/css'], ['tokens.css', 'text/css'], ['docs.css', 'text/css'],
     ['docs-search.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'], ['mail-logo.png', 'image/png'],
     ['mark.svg', 'image/svg+xml'], ['lockup.svg', 'image/svg+xml'], ['site-lockup.svg', 'image/svg+xml'],
-    ['media/overview.webp', 'image/webp'], ['media/overview-dark.webp', 'image/webp'],
-    ['media/social.jpg', 'image/jpeg'], ['media/alpine.webp', 'image/webp'], ['media/mac-hero.webp', 'image/webp'], ['media/phone-home-dark.webp', 'image/webp'],
+    ['media/team-review.webp', 'image/webp'], ['media/team-review-dark.webp', 'image/webp'],
+    ['media/social.jpg', 'image/jpeg'], ['media/valley.webp', 'image/webp'], ['media/agents.webp', 'image/webp'], ['media/home-dark.webp', 'image/webp'],
   ];
   for (const name of ['channel', 'workspace', 'share']) assets.push([`media/${name}.webp`, 'image/webp'], [`media/${name}-dark.webp`, 'image/webp']);
   for (const [path, type] of assets) {
@@ -235,21 +229,21 @@ test('허용된 공개 에셋에 올바른 MIME·HEAD를 제공하며 미등록 
     assert.equal(await head.text(), '');
   }
   // 바뀌지 않은 파일은 다시 받지 않게: ETag·Last-Modified 로 다시 물으면 304(본문 없음)
-  const first = await fetch(`${base}/ohabout-assets/media/mac-hero.webp`);
+  const first = await fetch(`${base}/ohabout-assets/media/agents.webp`);
   const etag = first.headers.get('etag');
   const lastModified = first.headers.get('last-modified');
   assert.match(etag, /^W\/"[0-9a-f]+-[0-9a-f]+"$/);
   assert.ok(lastModified);
   await first.arrayBuffer();
-  const again = await fetch(`${base}/ohabout-assets/media/mac-hero.webp`, { headers: { 'If-None-Match': etag } });
+  const again = await fetch(`${base}/ohabout-assets/media/agents.webp`, { headers: { 'If-None-Match': etag } });
   assert.equal(again.status, 304);
   assert.equal(await again.text(), '');
-  assert.equal((await fetch(`${base}/ohabout-assets/media/mac-hero.webp`, { headers: { 'If-Modified-Since': lastModified } })).status, 304);
-  const changed = await fetch(`${base}/ohabout-assets/media/mac-hero.webp`, { headers: { 'If-None-Match': 'W/"0-0"' } });
+  assert.equal((await fetch(`${base}/ohabout-assets/media/agents.webp`, { headers: { 'If-Modified-Since': lastModified } })).status, 304);
+  const changed = await fetch(`${base}/ohabout-assets/media/agents.webp`, { headers: { 'If-None-Match': 'W/"0-0"' } });
   assert.equal(changed.status, 200, '다른 ETag 면 새로 받아요');
   await changed.arrayBuffer();
   // 앱 미리보기 영상: 등록돼 있고(404 아님), HEAD 와 Range(206·416)·Accept-Ranges 를 지원해요(Safari 는 Range 가 없으면 재생하지 못해요).
-  for (const name of ['mac-hero', 'channel', 'poll', 'service-setup']) {
+  for (const name of ['team-review', 'channel', 'poll', 'phone-thread']) {
     for (const file of [`${name}.mp4`, `${name}-dark.mp4`, `${name}-en.mp4`, `${name}-en-dark.mp4`]) {
       const url = `${base}/ohabout-assets/media/${file}`;
       const head = await fetch(url, { method: 'HEAD' });
@@ -315,4 +309,22 @@ test('쪽 머리에서 새 파비콘과 스타일·스크립트를 불러오고 
   }
   const favicon = await (await fetch(base + '/ohabout-assets/favicon.svg')).text();
   assert.match(favicon, /prefers-color-scheme: dark/);
+});
+
+test('the site separates the complete in-app and terminal catalogs, and never advertises a retired phone bot screen', async () => {
+  const { AGENT_PLATFORMS } = await import('../../app/electron/agentPlatforms.mjs');
+  const { inAppPlatforms, terminalPlatforms } = await import('../src/ohabout-site/platforms.mjs');
+  const { renderOhaboutPage } = await import('../src/ohabout-site/page.mjs');
+  const { clipIds } = await import('../src/ohabout-site/scenes.mjs');
+  for (const [group, terminal] of [[inAppPlatforms, false], [terminalPlatforms, true]]) {
+    assert.deepEqual(group, AGENT_PLATFORMS.filter(p => (p.connect === 'terminal') === terminal).map(p => p.label));
+  }
+  for (const lang of ['ko', 'en']) {
+    const html = renderOhaboutPage({ lang });
+    for (const name of [...inAppPlatforms, ...terminalPlatforms]) assert.ok(html.includes(`<li>${name}</li>`));
+    assert.ok(html.includes('data-scene="phone-thread"'));
+    assert.equal((html.match(/<video /g) || []).length, (html.match(/preload="none"/g) || []).length);
+    assert.doesNotMatch(html, /<video[^>]*\ssrc=|service-setup|orbit-service-bot/);
+    for (const id of clipIds) assert.ok(html.includes(`data-scene="${id}"`));
+  }
 });
