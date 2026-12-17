@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { createRoomServer } from '../src/server.js';
+import { createRoomServer, strikeBook } from '../src/server.js';
 import { appClient, PROTO, PROTO_HEADER } from './support/client.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,7 +61,8 @@ test('한 주소에서 자리보다 많은 앱이 한꺼번에 붙어도 줄을 
 });
 
 test('줄에서 authWaitMs 안에 자리가 나지 않으면 1013, 인증하지 않은 소켓은 4400', async (t) => {
-  const f = await fixture(t, { authWaitMs: 300, limits: { pendingSocketsPerIp: 1 } });
+  // 벌점 한 번에 줄을 돌려보내는 설정(기본 3번)으로, 자리를 붙잡은 소켓이 시간을 넘겨도 줄의 연결이 들어오지 못하게 함
+  const f = await fixture(t, { authWaitMs: 300, limits: { pendingSocketsPerIp: 1, preAuthStrikes: 1 } });
   const idle = f.socket({ auth: false });
   assert.ok(await f.until(() => idle.openedAt));
   const queued = f.socket();
@@ -105,12 +106,13 @@ test('줄에서 기다리다 끊은 연결은 줄에서 빠짐', async (t) => {
   next.ws.close();
 });
 
-test('인증하지 않고 시간을 넘긴 주소는 줄을 세우지 않음(자리 수만큼만 붙잡힘)', async (t) => {
-  const f = await fixture(t, { authWaitMs: 200, limits: { pendingSocketsPerIp: 2 } });
-  // 인증하지 않는 연결을 쏟아부음: 처음 둘은 자리, 나머지는 줄
+test('인증하지 않고 시간을 넘긴 소켓이 자주 나온 주소는 줄을 세우지 않음(자리 수만큼만 붙잡힘)', async (t) => {
+  const f = await fixture(t, { authWaitMs: 200, limits: { pendingSocketsPerIp: 2, preAuthStrikes: 2 } });
+  // 인증하지 않는 연결을 쏟아부음: 처음 둘은 자리, 나머지는 줄. 첫 벌점 뒤 빈자리에 줄의 하나가 더 들어오고(벌점 2번이 되기 전),
+  // 벌점 2번이 되면 줄의 나머지는 모두 1013(자리 수 + 벌점 횟수 - 1 개만 붙잡힘)
   const flood = Array.from({ length: 8 }, () => f.socket({ auth: false }));
   const codes = await Promise.all(flood.map((s) => s.closed));
-  assert.deepEqual(codes.filter((c) => c === 4400).length, 2, JSON.stringify(codes));
+  assert.deepEqual(codes.filter((c) => c === 4400).length, 3, JSON.stringify(codes));
   assert.ok(codes.every((c) => c === 4400 || c === 1013), JSON.stringify(codes));
   // 이제 이 주소는 자리가 차면 줄을 세우지 않고 바로 1013(예전과 같음)
   const holders = [f.socket({ auth: false }), f.socket({ auth: false })];
@@ -131,4 +133,48 @@ test('줄에 연결이 남아 있어도 서버를 바로 닫을 수 있음', asy
   await f.close();
   assert.ok(Date.now() - t0 < 2000, `닫기 ${Date.now() - t0}ms`);
   await Promise.all([first, ...queued].map((s) => s.closed));
+});
+
+test('오래 머문 소켓 하나로는 그 주소의 줄을 막지 않음(같은 NAT 뒤 다른 앱은 계속 줄을 섬)', async (t) => {
+  const f = await fixture(t, { authWaitMs: 200, limits: { pendingSocketsPerIp: 1, socketsPerUser: 100 } });
+  const lingering = f.socket({ auth: false });
+  assert.equal(await lingering.closed, 4400); // 한 번 시간을 넘김
+  const holder = f.socket({ auth: false });
+  assert.ok(await f.until(() => holder.openedAt));
+  const queued = f.socket(); // 자리가 꽉 찼지만 줄을 섬(벌을 받지 않음)
+  await wait(50);
+  assert.equal(queued.closedAt, undefined, '바로 1013 으로 닫지 않음');
+  holder.auth();
+  assert.ok(await f.until(() => holder.hello && queued.hello));
+  holder.ws.close();
+  queued.ws.close();
+});
+
+test('벌점 장부: 시간 안에 정한 횟수가 되면 벌, 시간이 지나면 다시 셈, 주소 수는 상한까지만', () => {
+  let clock = 1000;
+  const book = strikeBook({ strikes: 3, windowMs: 100, penaltyMs: 500, cap: 3, now: () => clock });
+  assert.equal(book.strike('a'), false);
+  assert.equal(book.strike('a'), false);
+  assert.equal(book.struck('a'), false);
+  assert.equal(book.strike('a'), true);
+  assert.equal(book.struck('a'), true);
+  clock += 499;
+  assert.equal(book.struck('a'), true);
+  clock += 1;
+  assert.equal(book.struck('a'), false, '벌이 끝남');
+  assert.equal(book.has('a'), false, '끝난 벌은 잊음');
+  // 세는 시간이 지나면 처음부터
+  book.strike('b'); book.strike('b');
+  clock += 101;
+  assert.equal(book.strike('b'), false);
+  assert.equal(book.strike('b'), false);
+  assert.equal(book.strike('b'), true);
+  // 상한: 가장 오래 바뀌지 않은 주소부터 잊음(최근에 센 주소는 남음)
+  book.strike('c'); book.strike('d'); book.strike('b');
+  book.strike('e');
+  assert.equal(book.size, 3);
+  assert.equal(book.has('c'), false);
+  assert.ok(book.has('b') && book.has('d') && book.has('e'));
+  for (let i = 0; i < 100; i += 1) book.strike(`x${i}`);
+  assert.equal(book.size, 3);
 });

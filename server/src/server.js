@@ -240,6 +240,35 @@ export const PUBLIC_PASSWORD_MIN = 10;
 //   · TRUST_PROXY·TRUSTED_PROXY_IPS: TLS 를 끝내는 프록시(Caddy 등) 뒤에서만 띄웁니다. 없으면 모든 사람이 프록시 주소 하나로 보여
 //     접속 주소별 횟수 제한(로그인·가입)이 한 사람의 실수로 모두를 막거나, 거꾸로 제대로 막지 못합니다.
 //   · PUBLIC_URL 은 https: 설치 안내와 설치 스크립트가 이 주소를 내려 주므로 암호화되지 않은 주소를 퍼뜨리지 않게 합니다.
+// 인증 전 소켓 벌점 장부: windowMs 안에 strikes 번 시간을 넘긴 주소를 penaltyMs 동안 '줄 세우지 않음'으로 표시해요.
+// 주소는 cap 개까지만 기억하고, 넘으면 가장 오래 바뀌지 않은 주소부터 잊어요(Map 의 넣은 순서를 바뀐 순서로 씀).
+export function strikeBook({ strikes = 3, windowMs = 60e3, penaltyMs = 60e3, cap = 10000, now = Date.now } = {}) {
+  const book = new Map(); // 주소 -> { n: 이번 시간 안의 횟수, since: 세기 시작한 때, until: 줄 세우지 않는 때(0: 없음) }
+  return {
+    get size() { return book.size; },
+    has: (ip) => book.has(ip),
+    struck(ip) {
+      const e = book.get(ip);
+      if (!e) return false;
+      const t = now();
+      if (e.until > t) return true;
+      if (e.until || t - e.since > windowMs) book.delete(ip); // 벌이 끝났거나 세는 시간이 지남
+      return false;
+    },
+    strike(ip) {
+      const t = now();
+      let e = book.get(ip);
+      if (e) book.delete(ip); // 맨 뒤(가장 최근)로 옮김
+      if (!e || t - e.since > windowMs || (e.until && e.until <= t)) e = { n: 0, since: t, until: 0 };
+      e.n += 1;
+      if (e.n >= strikes) e.until = t + penaltyMs;
+      book.set(ip, e);
+      while (book.size > cap) book.delete(book.keys().next().value);
+      return e.until > t;
+    },
+  };
+}
+
 export function publicModeProblem({ trustProxy, trustedProxies, publicUrl, mailTransport, mailFrom, signupCode = true }) {
   if (!(trustProxy === true || Number(trustProxy) >= 1)) return '공개 모드(PUBLIC_MODE=1)에서는 앞에 둔 프록시 수(TRUST_PROXY, 1 이상)를 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (!trustedProxies?.length) return '공개 모드(PUBLIC_MODE=1)에서는 프록시의 접속 주소(TRUSTED_PROXY_IPS)를 꼭 적어야 해요.'; // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
@@ -829,7 +858,10 @@ export function createRoomServer({
     pendingSocketsPerIp: 50, // 한 접속 주소에서 아직 인증하지 않은 소켓 수
     queuedSocketsPerIp: 250, // 위 자리가 꽉 찼을 때 한 접속 주소에서 자리를 기다릴 수 있는 연결 수(회사 NAT 뒤 앱이 한꺼번에 다시 붙을 때)
     queuedSocketsTotal: 1000, // 서버 전체에서 자리를 기다릴 수 있는 연결 수(maxConnections 2000 의 절반)
-    preAuthStrikeMs: 60e3, // 인증하지 않고 시간을 넘긴 소켓이 나온 주소에 줄을 세우지 않는 시간
+    preAuthStrikeMs: 60e3, // 인증하지 않고 시간을 넘긴 소켓이 자주 나온 주소에 줄을 세우지 않는 시간
+    preAuthStrikes: 3, // 아래 시간 안에 인증하지 않고 시간을 넘긴 소켓이 이만큼 나오면 그 주소에 줄을 세우지 않음(한 소켓으로 회사 NAT 전체를 막지 않게)
+    preAuthStrikeWindowMs: 60e3, // 위 횟수를 세는 시간
+    preAuthStrikeAddrs: 10000, // 시간을 넘긴 소켓을 세어 두는 주소 수 상한(넘으면 가장 오래 바뀌지 않은 주소부터 잊음)
     socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
     drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
     signupCodesPerEmailDay: 10, // 같은 메일로 하루에 보내는 인증번호 수(1분에 한 번은 따로 막음)
@@ -9359,10 +9391,12 @@ export function createRoomServer({
   // - 자리가 꽉 찼을 때 새 연결은 바로 1013 으로 닫지 않고, WebSocket 으로 바꾸기 전에 잠깐(도착부터 authWaitMs 까지) 줄을 세웁니다.
   //   회사 NAT 뒤의 앱 수백 개가 서버를 다시 켠 직후 한꺼번에 붙어도, 앞의 연결이 인증하는 대로(왕복 한 번) 자리가 비어 차례로 붙습니다.
   //   기다리는 연결은 HTTP 요청만 받아 둔 상태(소켓 객체·타이머 없음)이고, 주소마다 queuedSocketsPerIp, 서버 전체 queuedSocketsTotal 까지만 둡니다.
-  // - 인증하지 않고 시간을 넘긴 소켓이 나온 주소는 preAuthStrikeMs 동안 줄을 세우지 않습니다(예전처럼 자리가 없으면 바로 1013).
-  //   그래서 인증하지 않는 연결을 쏟아붓는 주소가 붙잡는 소켓은 첫 authWaitMs 뒤로 예전과 같은 pendingSocketsPerIp 개예요.
+  // - 인증하지 않고 시간을 넘긴 소켓이 preAuthStrikeWindowMs 안에 preAuthStrikes 번 나온 주소는 preAuthStrikeMs 동안 줄을 세우지 않습니다
+  //   (예전처럼 자리가 없으면 바로 1013). 오래 머문 소켓 하나로 같은 NAT 뒤 모두가 1분 동안 줄을 못 서지 않게 몇 번을 봐요.
+  //   그래서 인증하지 않는 연결을 쏟아붓는 주소가 붙잡는 소켓은 처음 몇 번의 authWaitMs 뒤로 예전과 같은 pendingSocketsPerIp 개예요.
+  //   세어 두는 주소 수는 preAuthStrikeAddrs 까지예요(넘으면 가장 오래 바뀌지 않은 주소부터 잊어 메모리가 끝없이 늘지 않음).
   const preAuth = new Map(); // 접속 주소 -> { n: 차지한 자리 수, queue: 자리를 기다리는 연결 }
-  const preAuthStrikes = new Map(); // 접속 주소 -> 줄을 세우지 않는 때(시각)
+  const preAuthStrikes = strikeBook({ strikes: LIM.preAuthStrikes, windowMs: LIM.preAuthStrikeWindowMs, penaltyMs: LIM.preAuthStrikeMs, cap: LIM.preAuthStrikeAddrs });
   let preAuthQueued = 0; // 서버 전체에서 자리를 기다리는 연결 수
   const preAuthGate = (ip) => {
     let g = preAuth.get(ip);
@@ -9370,18 +9404,8 @@ export function createRoomServer({
     return g;
   };
   const preAuthTidy = (ip, g) => { if (!g.n && !g.queue.length) preAuth.delete(ip); };
-  const preAuthStruck = (ip) => {
-    const until = preAuthStrikes.get(ip);
-    if (until === undefined) return false;
-    if (until > Date.now()) return true;
-    preAuthStrikes.delete(ip);
-    return false;
-  };
-  function preAuthStrike(ip) {
-    const now = Date.now();
-    if (preAuthStrikes.size >= 10000) for (const [k, until] of preAuthStrikes) if (until <= now) preAuthStrikes.delete(k);
-    preAuthStrikes.set(ip, now + LIM.preAuthStrikeMs);
-  }
+  const preAuthStruck = (ip) => preAuthStrikes.struck(ip);
+  const preAuthStrike = (ip) => preAuthStrikes.strike(ip);
   // 자리를 주지 않는 연결: 예전과 같이 WebSocket 으로 바꾼 뒤 1013 으로 닫습니다(앱은 1013 을 받으면 간격을 두고 다시 붙음).
   function refuseUpgrade(req, socket, head) {
     if (socket.destroyed) return;
@@ -9492,7 +9516,7 @@ export function createRoomServer({
     };
     const left = slot ? Math.max(Math.min(authWaitMs, 1000), slot.arrived + authWaitMs - Date.now()) : authWaitMs;
     const timer = setTimeout(() => {
-      // 시간을 넘기도록 인증하지 않은 주소는 한동안 줄을 세우지 않습니다(자리를 비우기 전에 표시해 기다리던 연결도 돌려보냄).
+      // 시간을 넘기도록 인증하지 않은 소켓을 셉니다. 자주 나온 주소는 한동안 줄을 세우지 않습니다(자리를 비우기 전에 표시해 기다리던 연결도 돌려보냄).
       if (slot) preAuthStrike(ipKey(req));
       release();
       shut(ws, 4400, 'auth_timeout');
