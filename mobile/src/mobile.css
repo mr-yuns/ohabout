@@ -1253,7 +1253,7 @@ html.kb-fit .ai-dock { max-height: calc((100dvh - var(--kb-fit, 0px)) * .35); }
 .big-sub-btn > svg { flex: none; }
 /* 아이콘만 있는 단추는 누르는 칸(44pt)이 아이콘보다 넓어, 아이콘의 오른쪽 끝을 화면 여백에 맞춥니다(옆 화면의 단추·'나' 표시와 같은 선). */
 /* 오른쪽 단추가 없는 탭(활동 등)도 같은 높이로: 탭을 바꿔도 큰 제목과 목록이 위아래로 흔들리지 않게 */
-.seg.seg-n button { min-width: 0; padding: 0 var(--sp-1); font-size: var(--fs-sub); }
+.seg.seg-n button { min-width: 0; padding: 0 var(--sp-3); font-size: var(--fs-sub); } /* 칸 안쪽 여백은 단추·칩과 같은 12: '시스템 설정 따르기'처럼 글 너비만큼인 칸(max-content)도 글이 받침 끝에 닿지 않게. 넘치면 말줄임 */
 .seg.seg-n button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-head { margin: 0; padding: 16px var(--gut) 4px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
 
