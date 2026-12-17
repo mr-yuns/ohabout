@@ -26,7 +26,7 @@ import { chainStopBody, liveBotCalls } from '../lib/statusLine.js';
 import { aiMentionLabel, aiMentionStatus, replyMentionOf } from '../../electron/aiMentionText.mjs';
 import { botCallStateText } from '../../core/botName.mjs';
 import { lockedText } from '../lib/locked.js';
-import { buildItems, emptyRoomText, firstWindow, hiddenHistory, quotable, replyTargetId } from '../lib/roomItems.js';
+import { buildItems, emptyRoomText, firstWindow, hiddenHistory, olderFrom, olderNext, OLDER_STEP, quotable, replyTargetId } from '../lib/roomItems.js';
 import { keyWaitText } from '../lib/keyWait.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { sentenceLines } from '../lib/lines.js';
@@ -463,8 +463,34 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const opened = useRef(null);
   if (!opened.current) opened.current = { anchorId: views?.view(room.id)?.anchorId ?? null, focusId: focus?.messageId ?? null };
   const from = whole ? 0 : firstWindow(items, opened.current);
-  const drawn = from > 0 ? items.slice(from) : items;
+  // 위로 불러온 옛 글(240건)은 한 번에 그리면 한 프레임이 60ms 넘게 멈춰요. 보던 글 바로 위부터 OLDER_STEP 건씩 프레임마다 위에 붙이고,
+  // 붙일 때마다 화면 위쪽 글이 같은 높이에 오게 스크롤을 맞춰요(아래 olderAnchor). 다 붙일 때까지 위쪽 이어 불러오기는 쉬어요.
+  const [older, setOlder] = useState(null); // { top: 불러오기 전 맨 앞 글 번호, n: 그 위로 그린 항목 수 }
+  const [seenFirst, setSeenFirst] = useState(messages[0]?.id);
+  if (messages[0]?.id !== seenFirst) {
+    setSeenFirst(messages[0]?.id);
+    setOlder(prepend.current && whole && seenFirst != null && !older ? { top: seenFirst, n: OLDER_STEP } : null);
+  }
+  const olderStart = olderFrom(items, older);
+  const drawn = from > 0 ? items.slice(from) : olderStart > 0 ? items.slice(olderStart) : items;
   const partialIds = from > 0 ? new Set(drawn.filter(it => it.type === 'msg').map(it => it.m.id)) : null;
+  const olderAnchor = useRef(null);
+  useEffect(() => {
+    if (!older) return undefined;
+    const raf = requestAnimationFrame(() => {
+      const el = thread.current;
+      olderAnchor.current = el ? viewportAnchor(el) : null;
+      setOlder((cur) => (cur !== older ? cur : olderNext(cur, olderStart)));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [older]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const a = olderAnchor.current;
+    olderAnchor.current = null;
+    const el = thread.current;
+    const node = a?.anchorId != null && el?.querySelector(`[data-mid="${a.anchorId}"]`);
+    if (node) el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - a.anchorOff;
+  }, [older]);
   useEffect(() => {
     if (whole) return undefined;
     let t = 0;
@@ -538,8 +564,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 맨 위 가까이에 있고 더 불러올 것이 있으면 이어서 불러옵니다(보이는 글이 화면을 채우거나 처음 글에 닿을 때까지).
   useEffect(() => {
     const el = thread.current;
-    if (el && connected !== false && snap.hasMore && !loadingOlder && !prepend.current && !seekHold.current && el.scrollTop < 120 && messages.length > 0) loadOlder();
-  }, [firstId, loadingOlder, snap.hasMore, room.id, connected]);
+    if (el && connected !== false && snap.hasMore && !loadingOlder && !older && !prepend.current && !seekHold.current && el.scrollTop < 120 && messages.length > 0) loadOlder();
+  }, [firstId, loadingOlder, snap.hasMore, room.id, connected, !older]);
 
   // 이전 메시지를 불러오면 보던 자리를 지킵니다.
   useLayoutEffect(() => {
@@ -699,7 +725,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     if (stick.current) setNewBelow(false);
     // 연결이 끊긴 동안에는 위·아래를 이어 불러오지 않습니다(실패 알림만 뜸). 다시 연결된 뒤 스크롤하면 이어 불러옵니다.
     if (connected === false) return;
-    if (el.scrollTop < 120 && snap.hasMore && !loadingOlder && !prepend.current) {
+    if (el.scrollTop < 120 && snap.hasMore && !loadingOlder && !older && !prepend.current) {
       loadOlder();
     }
     // 옛 글을 보다가 아래 끝에 닿으면 그 뒤쪽 글을 이어서 불러옵니다.
@@ -940,7 +966,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       )}
       <div className={`thread${pick ? ' picking' : ''}`} ref={thread} onScroll={onScroll}>
         <div className="thread-inner">
-          {snap.hasMore && !from && <div className="older">{loadingOlder ? <LoadingText text={t('chat.room.loadingOlder')} /> : <button className="btn text sm" onClick={loadOlder}>{t('chat.room.showOlder')}</button>}</div>}
+          {snap.hasMore && !from && <div className="older">{loadingOlder || older ? <LoadingText text={t('chat.room.loadingOlder')} /> : <button className="btn text sm" onClick={loadOlder}>{t('chat.room.showOlder')}</button>}</div>}
           {/* 이 Mac에 없는 글은 그리지 않으므로, 보이는 글이 하나도 없고 더 불러올 것도 없을 때 빈 방으로 보여 줍니다. */}
           {/* 방에 글이 있었지만 볼 수 없는 경우(이전 대화를 보이지 않는 방에 들어오기 전의 글, 서버가 보관하기 전에 내용이 지워진 옛 글)에는 그렇게 알려 줍니다(없는 글을 줄줄이 보여 주지는 않고 여기 한 곳에서만). */}
           {items.length === 0 && !snap.hasMore && (me && hiddenHistory(snap, info) ? (
