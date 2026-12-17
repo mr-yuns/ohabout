@@ -21,24 +21,84 @@
 
 **Oh! About is an open-source team messenger for Mac.** Instead of copying an agent’s findings into chat and pasting a teammate’s reply back into your prompt, review the question together in a channel. Each person works privately with their own agent. The team sees the questions, decisions and results you choose to share.
 
-## Will a payment retry create a second order?
+## How the team works together
 
-[![Sophia and Daniel review the order ID policy in a shared channel and separate work areas](server/src/ohabout-site/media/team-review-en.webp)](https://www.ohabout.com/#tour)
+Meet Orbit, a fictional team. Agent replies and test results are simulated.
 
-**[Watch both sides of the review in 50 seconds](https://www.ohabout.com/#tour)** · No signup to watch. Orbit is a fictional team. Agent replies and test results are simulated.
+<table>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>Resume with a decision</strong></p>
+  <p>How do we prevent duplicate orders? A teammate checks with their agent. Bring their decision back to your original task in one click.</p>
+  <a href="https://www.ohabout.com/#tour">Watch 50 seconds →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/#tour"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/share-en-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/share-en-dark.webp">
+    <img src="docs/images/walkthroughs/share-en.webp" width="380" alt="Resume with a decision">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>Share just the result</strong></p>
+  <p>40 retries, no duplicate orders. Remove private notes from the preview before posting the result.</p>
+  <a href="https://www.ohabout.com/docs/sharing">See the preview →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/docs/sharing"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/agents-en-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/agents-en-dark.webp">
+    <img src="docs/images/walkthroughs/agents-en.webp" width="380" alt="Share just the result">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>Hand off to QA</strong></p>
+  <p>QA runs the developer’s checklist and posts the results in the same channel.</p>
+  <a href="https://www.ohabout.com/#handoff">Follow the handoff →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/#handoff"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/team-flow-en-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/team-flow-en-dark.webp">
+    <img src="docs/images/walkthroughs/team-flow-en.webp" width="380" alt="Hand off to QA">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>Catch up in chat</strong></p>
+  <p>Ask @Nova what still needs checking before the 4 pm release.</p>
+  <a href="https://www.ohabout.com/docs/chat-with-bots">See the bot →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/docs/chat-with-bots"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/channel-en-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/channel-en-dark.webp">
+    <img src="docs/images/walkthroughs/channel-en.webp" width="380" alt="Catch up in chat">
+  </picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+  <p><strong>Approve on iPhone</strong></p>
+  <p>With your Mac online, review the change, allow it once and check the result from your phone.</p>
+  <a href="https://www.ohabout.com/#iphone">See iPhone demos →</a>
+</td>
+<td width="50%" align="center" valign="middle">
+  <a href="https://www.ohabout.com/ohabout-assets/media/orbit-phone-task-en.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/orbit-phone-task-en-still.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/orbit-phone-task-en-dark.webp">
+    <img src="docs/images/walkthroughs/orbit-phone-task-en.webp" width="132" alt="Approve on iPhone">
+  </picture></a>
+</td>
+</tr>
+</table>
 
-| Time | Who is working? | What gets handed over? |
-| --- | --- | --- |
-| 0:00 | Sophia investigates duplicate orders with Codex. | She asks QA if a retry should reuse the original order ID. |
-| 0:23 | Daniel checks the request with Claude in his own work area. | He records the decision to keep the original ID against Sophia’s question. |
-| 0:40 | Sophia resumes the task with the decision. | The original Codex session receives the decision and Sophia checks the results. |
-
-## Working in a shared channel
-
-- **Ask in chat.** Mention an available personal bot with `@` to summarize decisions and open questions. [Watch a channel conversation](https://www.ohabout.com/docs/chat-with-bots)
-- **Hand off a task.** With channel workflows enabled, the next person’s agent uses the brief and previous results to suggest work. People confirm and start tasks, approve results and decide when to advance. [Watch the handoff](https://www.ohabout.com/#handoff) · [How it works](https://www.ohabout.com/docs/agent-workspace)
-- **Share selectively.** Send the reviewed replies and files back to a channel or direct message. [Watch the sharing demo](https://www.ohabout.com/docs/sharing)
-- **Keep talking.** Use threads, search shared files and links, run polls or play a game. Servers with service bots enabled can bring GitHub, GitLab and Jira events into channels. [Browse feature demos](https://www.ohabout.com/#demos)
+[Explore all demos](https://www.ohabout.com/#demos) · [Workflow design](docs/flow-design.md)
 
 ## Supported AI agents
 
@@ -47,7 +107,7 @@
 | Built in | Claude Code and Codex |
 | Agent Client Protocol (ACP) | Cursor CLI, GitHub Copilot CLI, Gemini CLI and more. [ACP connections (Korean)](docs/ACP.md) |
 
-Install and sign in to the agent on your Mac with your own provider account. Open **Settings → Agent connections** in Oh! About to check what's available and choose a default platform. [Connect an agent](https://www.ohabout.com/docs/agents)
+Install and sign in to the agent on your Mac with your own provider account. Open **Settings → Agents** in Oh! About to check what's available and choose a default platform. [Connect an agent](https://www.ohabout.com/docs/agents)
 
 ## Quick start
 
