@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Connection } from '../core/connection.mjs';
+import { setLocale, getLocale } from '../core/i18n/index.mjs';
 
 function fakeServer() {
   const calls = [];
@@ -37,6 +38,74 @@ test('같은 GET 이 오가는 중이면 한 번만 보내고, 받는 쪽마다 
   const ac = new AbortController();
   await Promise.all([conn.api('GET', '/api/me', undefined, { signal: ac.signal }), conn.api('GET', '/api/me', undefined, { signal: ac.signal })]);
   assert.equal(calls.filter((x) => x.path === '/api/me').length, 2);
+});
+
+// 느린 서버: 요청이 도착한 순간의 상태를 답해요(보낸 뒤 바뀐 것은 그 답에 없음).
+function slowServer() {
+  const calls = [];
+  const state = { title: 'old' };
+  const fetch = async (url, init) => {
+    const path = url.replace('http://server.test', '');
+    const snapshot = init.method === 'GET' ? state.title : null;
+    calls.push({ path, method: init.method, lang: init.headers['Accept-Language'], signal: init.signal });
+    await new Promise((r) => setTimeout(r, 30));
+    if (init.method !== 'GET') state.title = JSON.parse(init.body).title;
+    return new Response(JSON.stringify({ title: snapshot ?? 'ok' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const conn = new Connection({ fetch });
+  conn.configure({ serverUrl: 'http://server.test', token: 'tok' });
+  return { conn, calls, state };
+}
+
+test('쓰기 요청 뒤에 다시 읽으면 그 앞에 떠난 GET 과 합치지 않고 새 내용을 받음', async () => {
+  const { conn, calls } = slowServer();
+  const before = conn.api('GET', '/api/rooms/5'); // 바꾸기 전에 떠남
+  await conn.api('PATCH', '/api/rooms/5', { title: 'new' });
+  // 앞의 GET 은 아직 오가는 중일 수 있지만(같은 주소) 새로 보내야 함
+  const after = await conn.api('GET', '/api/rooms/5');
+  assert.equal(after.title, 'new');
+  assert.equal((await before).title, 'old');
+  assert.equal(calls.filter((c) => c.method === 'GET').length, 2);
+  // 쓰기 요청이 오가는 동안 떠난 GET 도 쓰기가 끝난 뒤의 GET 과 합치지 않음
+  const writing = conn.api('PATCH', '/api/rooms/5', { title: 'newer' });
+  const during = conn.api('GET', '/api/rooms/5');
+  await writing;
+  const later = await conn.api('GET', '/api/rooms/5');
+  assert.equal(later.title, 'newer');
+  await during;
+});
+
+test('소켓 알림을 받은 뒤 다시 읽으면 알림 전에 떠난 GET 과 합치지 않음', async () => {
+  const { conn, calls, state } = slowServer();
+  const before = conn.api('GET', '/api/rooms');
+  await new Promise((r) => setTimeout(r, 5));
+  state.title = 'changed'; // 다른 사람이 바꿈 → 서버가 소켓으로 알림
+  conn.gen++; // 소켓 message 처리기가 하는 일(아래 시험에서 실제 소켓으로 확인)
+  const after = await conn.api('GET', '/api/rooms');
+  assert.equal(after.title, 'changed');
+  assert.equal((await before).title, 'old');
+  assert.equal(calls.length, 2);
+  // 같은 세대 안에서는 여전히 합침
+  await Promise.all([conn.api('GET', '/api/rooms'), conn.api('GET', '/api/rooms')]);
+  assert.equal(calls.length, 3);
+});
+
+test('언어가 바뀌었거나 기다리는 시간이 다르면 합치지 않음', async () => {
+  const { conn, calls } = slowServer();
+  const was = getLocale();
+  try {
+    setLocale('ko');
+    const ko = conn.api('GET', '/api/rooms');
+    setLocale('en');
+    const en = conn.api('GET', '/api/rooms');
+    await Promise.all([ko, en]);
+    assert.deepEqual(calls.map((c) => c.lang), ['ko', 'en']);
+    // 짧게 기다리는 쪽은 긴 요청에 얹히지 않음(부른 쪽마다 정한 시간)
+    await Promise.all([conn.api('GET', '/api/me', undefined, { timeout: 20000 }), conn.api('GET', '/api/me', undefined, { timeout: 3000 })]);
+    assert.equal(calls.filter((c) => c.path === '/api/me').length, 2);
+  } finally {
+    setLocale(was);
+  }
 });
 
 test('목록 GET: 받아 둔 ETag 로 묻고 304 면 받아 둔 본문을, 바뀌면 새 본문을 씀', async () => {
@@ -92,19 +161,28 @@ test('다시 붙기 간격: 오래 못 붙으면 약 15초, 더 오래면 약 30
   clearTimeout(c.retryTimer);
 });
 
-test('확인 신호에 다음 박자까지 답이 없으면 소켓을 버리고 다시 붙음(답이 오면 그대로)', async () => {
+function fakeSockets() {
   const sockets = [];
   class FakeSocket extends EventTarget {
-    constructor(url) { super(); this.url = url; this.readyState = 0; this.sent = []; sockets.push(this); setTimeout(() => { this.readyState = 1; this.dispatchEvent(new Event('open')); }, 1); }
+    constructor(url) { super(); this.url = url; this.readyState = 0; this.sent = []; this.answer = true; this.skip = 0; sockets.push(this); setTimeout(() => { this.readyState = 1; this.dispatchEvent(new Event('open')); }, 1); }
+    push(m) { const e = new Event('message'); e.data = JSON.stringify(m); this.dispatchEvent(e); }
     send(data) {
       const msg = JSON.parse(data);
       this.sent.push(msg.type);
-      const reply = (m) => setTimeout(() => { const e = new Event('message'); e.data = JSON.stringify(m); this.dispatchEvent(e); }, 1);
-      if (msg.type === 'auth') reply({ type: 'hello' });
-      if (msg.type === 'ping' && this.answer) reply({ type: 'pong' });
+      if (msg.type === 'auth') setTimeout(() => this.push({ type: 'hello' }), 1);
+      if (msg.type === 'ping' && this.answer) {
+        if (this.skip > 0) this.skip -= 1; // 이 확인 신호의 답만 늦음(버려짐)
+        else setTimeout(() => this.push({ type: 'pong' }), 1);
+      }
     }
     close() { this.readyState = 3; }
   }
+  return { sockets, FakeSocket };
+}
+const until = async (fn) => { for (let i = 0; i < 300 && !fn(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(fn()); };
+
+test('확인 신호 두 번에 연달아 답이 없으면 소켓을 버리고 다시 붙음(한 번 늦은 답으로는 끊지 않음)', async () => {
+  const { sockets, FakeSocket } = fakeSockets();
   const conn = new Connection({ beatMs: 40, quietMs: 10_000, WebSocket: FakeSocket });
   conn.request = async () => ({ ok: true, wsAuth: 'message', wsBeat: true });
   conn.configure({ serverUrl: 'http://server.test', token: 'tok' });
@@ -112,15 +190,41 @@ test('확인 신호에 다음 박자까지 답이 없으면 소켓을 버리고 
   conn.on('status', (s) => status.push(s));
   try {
     conn.connect();
-    const until = async (fn) => { for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(fn()); };
     await until(() => conn.connected);
-    sockets[0].answer = true;
     await new Promise((r) => setTimeout(r, 250));
     assert.equal(sockets.length, 1, '답하는 동안은 그대로');
     assert.ok(sockets[0].sent.filter((t) => t === 'ping').length >= 3);
+    sockets[0].skip = 1; // 한 번만 답이 없음
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(sockets.length, 1, '한 번 늦은 답으로는 끊지 않음');
     sockets[0].answer = false; // 닫힘 신호 없이 조용히 끊김
+    const pings = sockets[0].sent.filter((t) => t === 'ping').length;
     await until(() => sockets.length === 2 && conn.connected);
+    assert.equal(sockets[0].sent.filter((t) => t === 'ping').length - pings, 2, '답 없는 확인 신호 두 번 뒤에 버림');
     assert.deepEqual(status, ['connected', 'disconnected', 'connected']);
+  } finally {
+    conn.disconnect();
+  }
+});
+
+test('지난 박자 안에 무엇이든 받았으면 확인 신호를 보내지 않음, 받은 알림은 GET 합치기 세대를 올림', async () => {
+  const { sockets, FakeSocket } = fakeSockets();
+  const conn = new Connection({ beatMs: 40, quietMs: 10_000, WebSocket: FakeSocket });
+  conn.request = async () => ({ ok: true, wsAuth: 'message', wsBeat: true });
+  conn.configure({ serverUrl: 'http://server.test', token: 'tok' });
+  try {
+    conn.connect();
+    await until(() => conn.connected);
+    const busy = setInterval(() => sockets[0].push({ type: 'event', event: 'x' }), 10);
+    const gen = conn.gen;
+    await new Promise((r) => setTimeout(r, 300));
+    clearInterval(busy);
+    assert.equal(sockets[0].sent.filter((t) => t === 'ping').length, 0, '받는 것이 많으면 보내지 않음');
+    assert.ok(conn.gen > gen);
+    const pongGen = conn.gen;
+    await until(() => sockets[0].sent.filter((t) => t === 'ping').length >= 2); // 조용해지면 다시 보냄
+    assert.equal(conn.gen, pongGen, 'pong 은 세대를 올리지 않음');
+    assert.equal(sockets.length, 1);
   } finally {
     conn.disconnect();
   }

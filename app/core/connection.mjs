@@ -34,11 +34,19 @@ const RETRY_MAX_MS = 5000;
 // 다시 붙기 간격에 0.5~1.5배를 곱해 흩뜨립니다(서버를 다시 켤 때 십여 개 앱이 같은 순간에 몰려 붙지 않게). 흩뜨린 뒤에도 이 값을 넘지 않습니다.
 const RETRY_CAP_MS = 7500;
 export const jitter = (ms, random = Math.random) => Math.round(ms * (0.5 + random()));
-// 조용히 끊긴 연결(닫힘 신호 없이 죽은 소켓) 알아채기: 방 서버가 /api/health 에 wsBeat 를 주면 BEAT_MS 마다 { type: 'ping' } 을 보내고,
-// 서버는 { type: 'pong' } 으로 답합니다. 보낸 확인 신호 뒤로 다음 박자까지 아무것도 받지 못하면(늦어도 BEAT_MS 의 두 배, 약 14초)
-// 그 소켓을 버리고 다시 붙습니다. QUIET_MS 동안 아무것도 받지 못한 경우도 같습니다(확인 신호를 보내지 못한 때의 안전장치).
+// 조용히 끊긴 연결(닫힘 신호 없이 죽은 소켓) 알아채기: 방 서버가 /api/health 에 wsBeat 를 주면 박자(beatMs)마다 살펴요.
+// - 지난 박자 안에 무엇이든 받았으면 살아 있으니 확인 신호를 보내지 않아요(받는 것이 많을 때 보내는 양을 줄임).
+//   다만 PING_EVERY_MS 동안 한 번도 보내지 않았으면 보내요(확인 신호에 실린 자리 비움 값으로 서버가 놓친 presence 를 바로잡게).
+// - 조용하면 { type: 'ping' } 을 보내고 서버는 { type: 'pong' } 으로 답해요. 확인 신호 두 번에 연달아 답이 없으면 그 소켓을 버리고 다시 붙어요
+//   (한 번 늦은 답으로 끊지 않음). 마지막으로 받은 뒤 조용해진 것을 보는 데 박자 1~2번, 답 없는 확인 신호 두 번에 박자 2번이라
+//   죽은 소켓을 알아채는 데 박자의 3~4배가 걸려요: Mac 5초 → 15~20초, 폰 7초 → 21~28초.
+//   폰은 배터리를 아끼려고 박자를 길게 둬요(PHONE_BEAT_MS, 앱이 앞에 있을 때만 소켓이 열려 있음).
+// - QUIET_MS 동안 아무것도 받지 못한 경우도 같아요(확인 신호를 보내지 못한 때의 안전장치).
 const QUIET_MS = 60e3;
-const BEAT_MS = 7e3;
+const BEAT_MS = 5e3;
+export const PHONE_BEAT_MS = 7e3;
+const PING_EVERY_MS = 30e3;
+const MISSED_PONGS = 2;
 // 오래 못 붙으면(서버가 오래 내려가 있음) 간격을 늘려 서버가 돌아온 순간 몰리지 않게 해요: 12번째 시도부터 약 15초, 24번째부터 약 30초.
 // 창이 앞에 오거나(Mac) 앱이 앞에 오거나(폰) 사람이 다시 연결을 누르면 기다리지 않고 바로 붙어요(reconnectNow).
 const LONG_FAILS = 12;
@@ -93,7 +101,10 @@ export class Connection extends Emitter {
     //   reason: offline(서버에 닿지 않음) · closed(붙었다 끊김) · limited(같은 계정으로 너무 많이 열림) · busy(서버가 연결을 더 받지 못함)
     //           · unavailable(서버 앞단이 5xx 를 줌: 서버가 잠시 응답하지 않음)
     this.state = { status: 'idle', reason: '', retryAt: 0 };
-    this.inflight = new Map(); // 지금 받는 중인 같은 GET(주소·토큰·경로)을 하나로 합침
+    this.inflight = new Map(); // 지금 받는 중인 같은 GET(주소·토큰·언어·시간 제한·세대·경로)을 하나로 합침
+    // 세대 번호: 쓰기 요청(보낼 때와 끝날 때)과 소켓으로 받은 알림마다 올려요. 같은 세대의 GET 끼리만 합쳐서,
+    // 바뀐 뒤에 보낸 GET 이 바뀌기 전에 떠난 GET 의 답(옛 내용)을 받지 않게 해요(latestListRead 는 마지막 요청이 새 내용이라고 봐요).
+    this.gen = 0;
     this.etags = new Map(); // ETAG_PATHS 의 마지막 응답: 키 → { etag, text }
   }
 
@@ -173,9 +184,20 @@ export class Connection extends Emitter {
 
   // token: 이 요청에만 쓰는 로그인 토큰
   // 같은 GET(주소·토큰·경로가 같고 signal 이 없음)이 이미 오가는 중이면 새로 보내지 않고 그 답을 함께 받아요(받는 쪽마다 따로 사본).
+  // 합치는 것은 같은 세대(사이에 쓰기 요청·소켓 알림이 없음), 같은 언어(서버가 요청 언어로 글을 씀), 같은 시간 제한(부른 쪽마다 정한 만큼 기다림)일 때만이에요.
   api(method, path, body, { timeout = 20000, signal, token } = {}) {
-    if (method !== 'GET' || body !== undefined || signal) return this.request(this.serverUrl, method, path, body, timeout, signal, token);
-    const key = `${this.serverUrl}\n${token ?? this.token}\n${path}`;
+    if (method !== 'GET' || body !== undefined || signal) {
+      if (method === 'GET' || method === 'HEAD') return this.request(this.serverUrl, method, path, body, timeout, signal, token);
+      // 쓰기 요청: 보낼 때와 끝날 때 세대를 올려요(보내는 동안 떠난 GET 은 바뀌기 전 내용일 수 있어서 끝난 뒤의 GET 과 합치지 않음).
+      this.gen++;
+      const done = () => { this.gen++; };
+      const sent = this.request(this.serverUrl, method, path, body, timeout, signal, token);
+      sent.then(done, done);
+      return sent;
+    }
+    const locale = getLocale();
+    const base = `${this.serverUrl}\n${token ?? this.token}\n${locale}\n${path}`;
+    const key = `${base}\n${timeout}\n${this.gen}`;
     const live = this.inflight.get(key);
     if (live) {
       live.followers++;
@@ -183,8 +205,8 @@ export class Connection extends Emitter {
     }
     let cache = null;
     if (ETAG_PATHS.has(path)) {
-      cache = this.etags.get(key);
-      if (!cache) this.etags.set(key, (cache = { etag: '', text: '' }));
+      cache = this.etags.get(base);
+      if (!cache) this.etags.set(base, (cache = { etag: '', text: '' }));
     }
     const entry = { followers: 0, promise: null };
     entry.promise = this.request(this.serverUrl, method, path, body, timeout, signal, token, false, cache).finally(() => {
@@ -327,6 +349,7 @@ export class Connection extends Emitter {
         ready();
       }
       if (msg?.type === 'pong') return; // 살아 있는지 확인하는 답: 화면에 넘기지 않습니다.
+      this.gen++; // 알림 뒤에 다시 읽는 GET 이 알림 전에 떠난 GET 과 합쳐지지 않게
       // 받는 쪽이 처리하다 던져도 소켓의 다음 메시지 처리가 멈추거나 메인 프로세스의 처리하지 못한 예외가 되지 않게 합니다.
       try { this.emit('message', msg); } catch (err) { this.emit('handlerError', err, msg?.type || msg?.event || ''); }
     });
@@ -373,17 +396,27 @@ export class Connection extends Emitter {
     return delay;
   }
 
-  // 붙어 있는 동안 주기적으로 살아 있는지 확인합니다. 조용한 시간이 quietMs 를 넘으면 끊긴 것으로 보고 다시 붙습니다.
+  // 붙어 있는 동안 주기적으로 살아 있는지 확인합니다(위 QUIET_MS·BEAT_MS 설명).
   watch(ws) {
     clearInterval(this.beatTimer);
     this.lastSeen = Date.now();
     if (!this.health?.wsBeat) return; // 답(pong)을 주지 않는 옛 서버에서는 조용하다고 끊지 않습니다.
-    let pingAt = 0;
+    let pingAt = 0; // 답을 기다리는 확인 신호를 보낸 시각(0: 기다리는 것 없음)
+    let missed = 0; // 연달아 답이 없던 확인 신호 수
+    let lastPing = Date.now();
     this.beatTimer = setInterval(() => {
       if (this.ws !== ws) return clearInterval(this.beatTimer);
-      // 지난 박자에 보낸 확인 신호 뒤로 아무것도 받지 못했으면 죽은 소켓으로 봅니다.
-      if ((pingAt && this.lastSeen < pingAt) || Date.now() - this.lastSeen >= this.quietMs) return this.restart();
-      pingAt = Date.now();
+      const now = Date.now();
+      if (now - this.lastSeen >= this.quietMs) return this.restart();
+      if (pingAt) {
+        if (this.lastSeen >= pingAt) missed = 0;
+        else if (++missed >= MISSED_PONGS) return this.restart();
+        pingAt = missed ? pingAt : 0;
+      }
+      // 지난 박자 안에 받은 것이 있으면 살아 있음: 확인 신호를 건너뜀(오래 보내지 않았으면 자리 비움 값을 위해 보냄)
+      if (!missed && now - this.lastSeen < this.beatMs && now - lastPing < PING_EVERY_MS) return;
+      pingAt = now;
+      lastPing = now;
       this.send({ type: 'ping', away: this.away }); // 지금의 자리 비움 값도 함께(놓친 presence 를 서버가 바로잡게)
     }, this.beatMs);
     this.beatTimer.unref?.();
