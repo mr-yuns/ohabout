@@ -12,6 +12,7 @@ function element(extra = {}) {
     attributes: new Map(),
     classList: { add() {}, remove() {} },
     setAttribute(key, value) { this.attributes.set(key, String(value)); },
+    hasAttribute(key) { return this.attributes.has(key); },
     getAttribute(key) { return this.attributes.get(key); },
     removeAttribute(key) { this.attributes.delete(key); },
     toggleAttribute(key, value) { if (value) this.setAttribute(key, ''); else this.removeAttribute(key); },
@@ -40,12 +41,19 @@ function page({ system = 'light', saved = null, reduce = false, clips = 0 } = {}
     const video = element({
       hidden: true, poster: '', playing: false,
       dataset: { light: `/m/${index}.mp4`, dark: `/m/${index}-dark.mp4`, posterLight: `/m/${index}.webp`, posterDark: `/m/${index}-dark.webp` },
-      play() { this.playing = true; return Promise.resolve(); },
+      currentTime: 0, readyState: 0,
+      get paused() { return !this.playing; },
+      play() { this.playing = true; this.readyState = 3; this.dispatchEvent(new Event('playing')); return Promise.resolve(); },
+      load() { this.readyState = 0; this.currentTime = 0; },
       pause() { this.playing = false; },
     });
     const button = element({ hidden: true, dataset: { pause: '일시정지', play: '재생' } });
     const picture = element({ hidden: false });
-    const box = element({ querySelector: selector => ({ video, '.clip-pause': button, picture })[selector] ?? null, closest: selector => selector === '[hidden]' && panel.hidden ? panel : null });
+    const figure = element({
+      querySelector: s => index === 0 ? (s === '[data-chapters]' ? chapters : caption) : null,
+      querySelectorAll: s => s === '[data-chapter]' && index === 0 ? chapterButtonsForVideo : [],
+    });
+    const box = element({ querySelector: selector => ({ video, '.clip-pause': button, picture })[selector] ?? null, closest: selector => selector === 'figure' ? figure : selector === '[hidden]' && panel.hidden ? panel : null });
     return { box, video, button, picture, panel };
   });
   const chapterButtonsForVideo = [0, 23, 40].map(time =>
@@ -60,7 +68,7 @@ function page({ system = 'light', saved = null, reduce = false, clips = 0 } = {}
   const mutations = [];
   class FakeIntersectionObserver { constructor(run) { this.run = run; observers.push(this); } observe() {} }
   class FakeMutationObserver { constructor(run) { this.run = run; mutations.push(this); } observe() {} }
-  const visible = (index, ratio) => observers[0].run([{ target: clipBoxes[index].box, intersectionRatio: ratio }]);
+  const visible = (index, ratio) => observers[0].run([{ target: clipBoxes[index].box, intersectionRatio: ratio, isIntersecting: ratio > 0 }]);
   const documentElement = element();
   const document = element({
     documentElement, readyState: 'complete', body: element(), hidden: false,
@@ -216,14 +224,17 @@ test('움직임 줄이기에서는 영상을 재생하지 않고 정지 그림�
   assert.equal(first.video.playing, false);
   assert.equal(first.video.hidden, true);
   assert.equal(first.picture.hidden, false);
-  assert.equal(first.button.hidden, true);
   assert.equal(first.video.getAttribute('src'), undefined);
+  assert.equal(first.button.hidden, false);
+  assert.equal(first.button.getAttribute('aria-label'), '재생');
+  first.button.dispatchEvent(new Event('click'));
+  assert.equal(first.video.playing, true);
 });
 
 test('스크립트가 없으면 영상 대신 정지 그림만 보인다', () => {
   const html = renderOhaboutPage({ lang: 'ko', route: 'product' });
   const css = readFileSync(new URL('../src/ohabout-site/site.css', import.meta.url), 'utf8');
-  assert.match(html, /<div class="clip" data-clip><picture>/);
+  assert.match(html, /<div class="clip" data-clip data-scene="team-review"><picture>/);
   assert.match(html, /<video\b[^>]*\bhidden\b/);
   assert.match(css, /\.clip video\[hidden\], \.clip picture\[hidden\] \{ display: none; \}/);
 });

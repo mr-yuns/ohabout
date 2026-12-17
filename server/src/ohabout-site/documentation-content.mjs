@@ -55,7 +55,7 @@ export const documentation = {
       description: '새 메시지와 응답을 기다리는 작업, 처리하거나 읽을 알림을 확인해요.',
       sections: [
         ['home', '홈에서 이어서 보기', [
-          '홈에는 내 메모, 안 읽은 것, 채널, 다이렉트 메시지, 에이전트가 있어요. 서비스 봇을 사용할 때는 확인이 필요한 항목이 있을 때 홈에 표시돼요.',
+          'Mac 홈에서 답을 기다리는 작업, 나에게 온 질문, 안 읽은 메시지와 오늘 끝난 작업을 확인해요. 아래에는 내 메모와 최근 작업이 있어요.',
         ], [
           '왼쪽 아이콘 막대에서 홈을 열어요.',
           '안 읽은 것에서 채널이나 다이렉트 메시지를 열어 메시지를 읽어요. 작업을 계속하려면 에이전트에서 해당 작업을 열어요. 새 작업은 왼쪽의 에이전트에서 시작할 수 있어요.',
@@ -63,8 +63,8 @@ export const documentation = {
         ['notifications', '알림에서 메시지나 작업 열기', [
           '앱 아이콘의 배지와 macOS 알림은 읽지 않은 항목과 기기의 알림 설정에 따라 달라질 수 있어요.',
         ], [
-          '왼쪽의 종 모양 알림을 열어요.',
-          '알림 목록에서 처리하거나 읽을 것만 확인해요. 내 차례, 새 답글이 달린 스레드, 새 답변이 온 작업, 확인이 필요한 서비스 봇을 선택하면 해당 화면으로 이동해요.',
+          'Mac 화면 오른쪽 위의 종 모양 알림을 열어요.',
+          '알림에서 내 차례, 새 답글이 달린 스레드나 새 답변이 온 작업을 열어요.',
           '내 차례에서 승인이나 응답을 기다리는 항목을 열고, 내용을 확인한 뒤 답해요.',
         ]],
       ],
@@ -164,7 +164,7 @@ export const documentation = {
         ['files', '공유한 자료 찾기', [
           '메시지 내용은 Mac에서 ⌘K로 검색을 열어 찾을 수 있어요. 특정 파일이나 주소가 필요하면 파일을 공유한 채널이나 다이렉트 메시지의 파일·링크를 여는 편이 빨라요.',
         ], [
-          '다이렉트 메시지 상단의 더 보기에서 파일·링크를 열어요.',
+          'Mac에서 다이렉트 메시지 오른쪽 위의 옆 칸을 열고 다이렉트 메시지 정보에서 파일·링크를 펼쳐요.',
           '파일과 링크가 모두 여덟 개 이하면 목록에서 바로 골라요. 아홉 개부터는 검색란에 파일 이름, 링크 주소, 보낸 사람 이름 중 하나를 입력할 수 있어요.',
           '파일 이름을 눌러 내용을 확인하거나, 항목 옆의 메시지로 이동을 눌러 파일을 공유한 원본 메시지를 읽어요.',
         ]],
@@ -176,42 +176,42 @@ export const documentation = {
       description: '지금까지 나온 이야기의 요점을 정리하거나, 다음에 무엇을 할지 함께 찾아요.',
       sections: [
         ['mention', '@로 봇 부르기', [
-          '개인 봇이 나타나려면 해당 채널이나 다이렉트 메시지에서 호출이 허용되어야 해요. 서비스 봇은 그곳에 배치되어 있고 멘션 호출이 켜져 있어야 해요. 봇 주인이 허용한 사람만 부를 수 있어요.',
+          '동료가 채널에 연결한 개인 봇을 @로 부를 수 있어요. 답을 보내려면 동료의 Mac에서 앱과 에이전트가 연결돼 있어야 해요. 서비스 봇은 Mac에서 채널에 배치하고 멘션을 켠 경우에만 목록에 나타나요.',
         ], [
           '채널 또는 다이렉트 메시지의 입력란에 @를 입력하고 목록에서 봇을 선택해요.',
-          '“지금까지 나온 장소 후보와 각 장점을 정리해 줘”처럼 원하는 결과와 범위를 적어 보내요.',
+          '“오늘 결정과 남은 이슈를 정리해 줘”처럼 결과와 범위를 적어요. 처음 요청할 때는 자료를 받을 플랫폼과 전송 범위를 확인한 뒤 허용해요.',
           '멘션을 보낸 곳에서 답변을 확인해요. 빠진 조건이 있다면 봇을 다시 선택해 무엇을 더 살펴볼지 알려 줘요.',
         ]],
         ['catch-up', '안 읽은 메시지 요약하기', [
-          '채널 AI가 켜져 있고 읽지 않은 메시지가 10개 이상이면 놓친 내용 요약이 표시될 수 있어요. 요약 결과는 내 작업 공간에서 먼저 확인해요.',
+          'Mac에서 내 봇을 사용하는 채널에 안 읽은 메시지가 10개 이상이면 놓친 내용 요약이 표시될 수 있어요. 요약에는 해당 플랫폼에 참고 자료로 보내도록 허용한 작성자의 글만 포함돼요.',
         ], [
-          '읽지 않은 메시지가 있는 채널을 열고 놓친 내용 요약을 골라요.',
+          '안 읽은 메시지가 있는 채널을 열고 상단 안내의 요약을 눌러요.',
           '작업 공간에서 요약과 원래 메시지를 확인해요. 함께 알아야 할 내용이 있으면 보낼 답만 골라 공유해요.',
         ]],
       ],
-      links: [['doc-personal-bots', '개인 봇 호출 범위'], ['doc-service-bots', '채널에 서비스 봇 연결하기'], ['doc-sharing', '정리한 답 공유하기']],
+      links: [['doc-personal-bots', '개인 봇 설정'], ['doc-service-bots', '채널에 서비스 봇 연결하기'], ['doc-sharing', '정리한 답 공유하기']],
     },
     'doc-agents': {
       title: '에이전트 연결',
-      description: 'Mac에 설치한 Claude Code, Codex, Kiro, Gemini CLI 등을 연결해 홈에서 작업을 시작하고, 필요한 에이전트를 내 봇으로 사용해요.',
+      description: 'Mac에 설치한 에이전트로 개인 작업을 시작하고, 채널에서 동료의 질문에 답할 내 봇을 선택해요.',
       sections: [
         ['connect', 'Mac에 설치하고 앱에 연결하기', [
           'Oh! About은 이 Mac의 명령줄 도구(CLI)와 그 도구에 로그인한 계정을 사용해요. 앱에서 연결을 등록하는 단계와 제공자에 로그인하는 단계를 차례로 확인해 주세요.',
         ], [
-          'Mac 앱에서 ⌘와 쉼표를 함께 눌러 설정을 열고 에이전트 연결로 이동해요. 찾는 항목이 접혀 있으면 다른 에이전트 N개 보기를 펼쳐요.',
+          'Mac에서 ⌘와 쉼표를 함께 눌러 설정을 열고 에이전트를 선택해요. 이름, 실행 명령이나 만든 곳을 검색하면 필요한 플랫폼을 찾을 수 있어요.',
           '에이전트 오른쪽의 ⋯에서 설치·사용 안내 열기를 선택해요. 제공자 안내에 따라 CLI를 설치하고 Mac의 터미널에서 로그인해요. Codex는 codex login, Kiro는 kiro-cli login을 사용해요.',
-          '앱으로 돌아와 화면 위의 다시 확인을 누른 뒤 에이전트 옆의 연결을 눌러요. 설치된 에이전트를 한꺼번에 연결하려면 ‘대화형으로 사용하는 에이전트’ 목록의 모두 연결을 사용해요.',
+          '앱으로 돌아와 다시 확인을 누르고 원하는 에이전트 옆의 연결을 눌러요. 설치된 대화형 에이전트를 함께 연결하려면 모두 연결을 사용해요.',
           '로그인 필요가 표시되면 로그인 버튼을 눌러요. 이미 연결한 ACP 에이전트는 ⋯에도 로그인이 있어요. 터미널에서 로그인을 마치고 앱으로 돌아와 상태를 다시 확인해요.',
         ]],
         ['acp', 'ACP 에이전트 고르기', [
           'ACP는 앱과 에이전트가 메시지를 주고받는 규약이에요. Kiro와 Gemini CLI처럼 대화형으로 연결된 ACP 에이전트는 Oh! About 작업 화면에서 메시지와 답변을 주고받아요. 앱이 목록의 실행 명령과 ACP 인자를 사용해요. 터미널로 여는 에이전트는 작업 폴더의 터미널 탭에서 CLI로 사용해요.',
-          'Mac 1.0.45에서 ACP 연결은 ‘대화형으로 사용하는 에이전트’ 목록에 있는 제공자를 지원해요. 목록에 없는 제공자의 실행 파일이나 별도 인자를 사용해야 한다면 Mac의 터미널에서 제공자의 도구를 사용하세요.',
+          '현재 플랫폼 44개 중 22개는 앱 안에서 요청을 보내고 답을 받을 수 있어요. 나머지 22개는 Mac 터미널에서 직접 사용하며 앱이 채널 자료를 전송하지 않아요.',
           'ACP는 먼저 실행 파일을 감지해요. 사용 가능이 표시되어도 모델 목록을 받거나 첫 작업을 열 때 제공자가 로그인을 요구할 수 있어요.',
         ]],
         ['defaults', '기본 플랫폼과 먼저 열 작업 정하기', [
-          '기본 플랫폼은 새 작업의 후보가 되며 새 채널과 다이렉트 메시지에서 내 봇의 기본값으로도 쓰여요. 채널이나 다이렉트 메시지에 고정한 봇은 그곳의 설정에서 관리해요.',
+          '기본 플랫폼은 새 작업과 새 채널, 다이렉트 메시지의 내 봇에 쓰여요. 메시지 입력란의 플랫폼 이름을 누르면 그곳에서 사용할 봇의 플랫폼과 모델을 따로 선택할 수 있어요.',
         ], [
-          '에이전트 연결 화면 위의 기본 플랫폼에서 연결된 대화형 에이전트를 골라요. 에이전트의 ⋯에서 기본 플랫폼으로 정하기를 눌러도 돼요.',
+          '설정 › 에이전트의 기본 플랫폼에서 연결된 대화형 에이전트를 골라요. 에이전트의 ⋯ 메뉴에서도 기본 플랫폼을 정할 수 있어요.',
           '자주 쓰는 폴더가 있다면 기본 작업 폴더의 폴더 선택에서 지정해요. 개별 작업을 열 때 다른 폴더를 고를 수 있어요.',
           '왼쪽의 에이전트에서 새 작업을 열어 에이전트와 작업 폴더를 고르고 작업 시작을 눌러요. 처음이라면 빈 폴더에서 “이 폴더를 바꾸지 말고, 어떤 작업을 도와줄 수 있는지 알려 줘”라고 보내 응답을 확인해요.',
         ]],
@@ -221,7 +221,7 @@ export const documentation = {
           '에이전트 자체의 자동 실행 모드에서는 승인 요청이 오지 않은 작업도 실행될 수 있어요. 처음에는 매번 묻기를 고르고, 에이전트가 ‘대화만’ 또는 ‘계획 모드’를 제공하는지 확인해요. 개별 에이전트 작업에서 선택한 설정은 그 작업에만 적용돼요.',
         ]],
         ['share-bot', '개인 작업과 봇 호출', [
-          '홈의 작업에서 자료를 정리하거나 살펴본 뒤, 보여 줄 내용만 채널이나 다이렉트 메시지로 보낼 수 있어요. 다른 사람이 내 봇을 부를 수 있게 하려면 개인 봇 설정을 확인하세요.',
+          '개인 작업에서 조사한 내용은 답변과 파일을 골라 채널이나 다이렉트 메시지에 공유해요. 채널에서 동료가 부를 봇은 메시지 입력란의 플랫폼 이름을 눌러 선택해요.',
           '봇 호출을 받으려면 연결한 Mac에서 앱이 온라인이어야 해요. 다른 사람의 호출 전에 확인을 요청받으면 앱의 설정에서 봇의 안전 실행 상태를 확인하세요. 해당 에이전트 옆에서 안전 실행 확인을 다시 실행할 수 있어요.',
         ]],
       ],
@@ -229,18 +229,18 @@ export const documentation = {
     },
     'doc-personal-bots': {
       title: '개인 봇',
-      description: '내 Mac에 연결한 에이전트를 다른 사람이 채널이나 다이렉트 메시지에서 @로 부를 수 있게 해요.',
+      description: '동료가 @로 내 봇을 부르면 내 Mac의 에이전트가 같은 채널이나 다이렉트 메시지에서 답해요.',
       sections: [
-        ['settings', '이름과 호출 범위 정하기', [
+        ['settings', '별칭과 플랫폼 정하기', [
           '요청을 받으려면 연결한 Mac에서 앱이 실행 중이고 앱이 온라인이어야 해요.',
         ], [
-          '에이전트를 연결한 Mac에서 설정의 봇 메뉴를 열어요.',
-          '다른 사람이 부를 이름을 정하고 다른 사람이 내 봇 부르기에서 기본 허용 범위를 골라요.',
-          '특정 채널이나 다이렉트 메시지에서만 다르게 허용하려면 그곳의 설정에서 호출 범위를 조정해요.',
-          '봇을 허용한 곳에서 상대가 @를 입력했을 때 설정한 이름이 목록에 보이는지 확인해요.',
+          'Mac의 설정 › 봇에서 별칭을 정해요. 비워 두면 기본 이름으로 표시돼요.',
+          '봇을 사용할 채널이나 다이렉트 메시지를 열고 입력란 아래 내 봇 또는 봇 사용 안 함을 눌러요.',
+          '연결된 플랫폼을 선택해요. 기본 따르기를 선택하면 기본 플랫폼을 사용하고, 사용 안 함을 선택하면 이곳에서 내 봇이 답하지 않아요.',
+          '동료가 @를 입력해 내 봇을 선택하고 질문을 보내면 그 메시지 아래에 봇의 답이 표시돼요.',
         ]],
         ['requests', '다른 사람이 요청하면', [
-          '시간 후보를 모으거나, 앞서 나온 내용의 요점을 부탁하는 것부터 시작하세요. 내 작업 공간으로 요청을 넘기라는 카드가 보이면 내용을 확인하고 필요한 경우에만 넘겨요.',
+          '예를 들어 QA 담당자가 “결제 화면 변경 사항을 고객에게 두 문장으로 알려 줘”라고 보내면 봇이 같은 채널에 안내 문구를 써요. 내용을 검토한 뒤 필요한 부분만 사용해요.',
         ]],
       ],
       links: [['doc-agents', 'Mac의 에이전트 연결'], ['doc-service-bots', '서비스 봇 알아보기'], ['doc-privacy', '에이전트가 받는 내용']],
@@ -259,12 +259,12 @@ export const documentation = {
           '봇 이름과 핸들을 입력하고 실행할 플랫폼과 Mac을 확인한 뒤 만들기를 눌러요. 템플릿의 예약이나 웹훅 트리거는 내용을 확인한 후 켜요.',
         ]],
         ['placement', '봇을 두고 호출 범위 정하기', [
-          '참여 중인 채널이나 다이렉트 메시지의 메뉴에서 서비스 봇을 열고 내 봇을 선택해 둬요. 한 곳에 둘 수 있는 내 봇은 하나이며, 여기에서 바꾸거나 뺄 수 있어요. 부를 수 있는 사람은 봇 설정에서 정해요.',
-          '봇 설정의 누가 부를 수 있나에서 나만, 이 봇을 둔 곳의 구성원, 선택한 사람 중 하나를 선택해요. 멘션으로 부르기를 켜면 허용된 사람이 그곳의 메시지 입력란에서 @와 봇 이름을 선택해 요청할 수 있어요.',
+          'Mac에서 참여한 채널이나 다이렉트 메시지를 열어요. 상단의 서비스 봇 아이콘을 누르고 내 봇을 선택해 배치하세요. 한 곳에 둘 수 있는 내 봇은 하나예요. 같은 화면에서 바꾸거나 뺄 수도 있어요.',
+          '봇 설정에서 나만, 이 봇을 둔 곳의 구성원, 선택한 사람 중 하나를 선택해요. 멘션으로 부르기도 켜야 @로 요청할 수 있어요. 앱이 실행할 플랫폼을 확인할 수 없으면 전송되지 않아요.',
         ]],
-        ['review', '홈과 폰에서 실행 확인하기', [
-          'Mac 홈의 서비스 봇 영역에서 내 확인이 필요한 요청을 확인해요. 각 봇의 홈에서는 진행 중이거나 기다리는 실행과 최근 결과를 볼 수 있어요. 실행 Mac이 오프라인이면 요청이 대기하거나 만료될 수 있어요.',
-          '폰의 에이전트 탭에서 서비스 봇을 열면 봇 목록과 실행 상태를 볼 수 있어요. 주인에게 도착한 승인 요청은 내용을 확인한 뒤 한 번 허용하거나 거절할 수 있어요. 봇 만들기, 연결 설정, 트리거 편집과 권한 방식 변경은 Mac에서 해요.',
+        ['review', '실행 결과와 승인 요청 확인하기', [
+          'Mac 왼쪽의 서비스 봇에서 봇을 열어 진행 중인 작업과 최근 결과를 확인해요. 예를 들어 빌드 알림을 채널에 연결하면 외부에서 받은 테스트 결과가 그 채널에 올라와요. 실행 Mac이 오프라인이면 대기하거나 만료될 수 있어요.',
+          '폰의 에이전트 탭에는 서비스 봇 관리 화면이 없어요. iPhone에서는 채널이나 다이렉트 메시지에 올라온 진행 상태와 결과를 읽을 수 있어요. 봇 생성, 연결 설정, 트리거 편집과 실행 승인은 Mac에서 해요.',
         ]],
         ['earlier-bots', '이전 버전에서 보낸 메시지', [
           '이전 방식의 봇이 보낸 메시지는 기존 채널에 남고 글쓴이 옆에 ‘옛 서비스 봇’이 표시돼요. 이전 봇의 토큰과 중계 방식은 종료되었어요. 계속 사용할 자동화는 새 서비스 봇에서 설정하세요.',
@@ -290,7 +290,7 @@ export const documentation = {
       description: '채널에서 돌림판을 돌리거나, 함께할 사람을 모아 게임을 해요.',
       sections: [
         ['create', '게임 고르고 올리기', [
-          '게임 종류에 따라 바로 결과가 나오거나, 상대가 도전을 수락하거나 참가한 뒤 시작돼요. 채널과 다이렉트 메시지에서 제공하는 게임은 앱 버전에 따라 다를 수 있어요.',
+          '종류에 따라 결과가 바로 나오거나 상대가 수락하거나 참가한 뒤 시작해요. 에이전트 심판이 필요한 게임은 판정 자료를 보낼 동의가 없으면 해당 판정을 보류해요.',
         ], [
           '채널 입력란 옆에 있는 +에서 게임을 열어요. 채널 입력란에서 /게임을 써도 고르기 창을 열 수 있어요.',
           '돌림판을 고른 경우 후보를 직접 적거나 사람을 고르고 돌리기를 눌러요. 참가자가 필요한 게임은 모집 올리기 또는 도전 올리기를 눌러요.',
@@ -388,11 +388,14 @@ export const documentation = {
           '채널과 다이렉트 메시지의 메시지 본문과 첨부는 참여 기기 간에 종단간 암호화돼요. 계정 정보와 서비스 운영 기록, 게임 진행에 필요한 상태는 개인정보처리방침에서 확인할 수 있어요.',
         ]],
         ['agents', '에이전트나 봇에 보내는 정보', [
-          '개인 봇은 연결된 Mac에서 요청을 처리해요. 선택한 작업 폴더와 에이전트에 전달한 자료는 에이전트 제공자의 설정과 정책에 따라 처리될 수 있어요.',
+          '개인 봇은 연결된 Mac에서 요청을 처리해요. 작업 파일과 질문 등은 선택한 플랫폼의 정책에 따라 처리될 수 있어요.',
+          'Mac에서는 설정 › 에이전트 › 에이전트 전송 동의, iPhone에서는 설정 › 에이전트 전송 동의를 열어요. 채널 설정에서도 변경할 수 있어요.',
+          '플랫폼을 여러 개 골라도 선택만으로는 전송을 허용하지 않아요. 모든 채널을 켜면 앞으로 참여할 채널에도 적용돼요. 한 채널을 끄면 지금 참여 중인 나머지 채널만 허용돼요.',
+          '용도별 설정에서 봇 요청과 요약, 서비스 봇 요청, 작업 공간, 게임 출제와 판정을 따로 조절해요. 다이렉트 메시지와 다른 사람이 내 글을 참고하는 권한은 각각 관리해요.',
           '서비스 봇을 두기 전에 누가 부를 수 있는지, 실행 Mac의 권한 방식과 작업 폴더를 확인하세요. 외부 서비스를 연결했다면 해당 연결에 허용한 범위도 확인하세요.',
         ]],
         ['control', '계정과 자료 관리', [
-          '계정이나 고객지원 메뉴에 표시된 절차를 따르세요. 접근 범위, 계정 삭제, 개인정보와 관련한 문의는 개인정보처리방침과 지원 페이지에서 안내해요.',
+          '계정 삭제를 지원하는 서버에서는 iPhone의 설정에서 내 프로필을 누른 뒤 계정 삭제를 선택해요. 관리하는 워크스페이스에 다른 구성원이 있으면 먼저 관리자 권한을 넘겨야 할 수 있어요. 자세한 보관 기준과 문의 방법은 개인정보처리방침과 지원 페이지에서 확인하세요.',
         ]],
       ],
       links: [['privacy', '개인정보처리방침'], ['terms', '이용약관'], ['doc-contact', '개인정보·보안 문의']],
@@ -408,7 +411,7 @@ export const documentation = {
           '확인 메일과 가입 승인 상태를 확인하세요. 로그인은 됐지만 채널이 보이지 않으면 워크스페이스 선택과 받은 초대를 확인하고, 필요하면 관리자를 찾아요.',
         ]],
         ['agent-connection', '에이전트를 연결할 수 없어요', [
-          '설정의 에이전트 연결 화면에는 이 Mac에서 확인한 상태가 표시돼요.',
+          '설정 › 에이전트에서 이 Mac의 연결 상태를 확인해요.',
         ], [
           '연결 안 됨이면 에이전트 옆의 연결을 눌러요. 설치 필요 또는 에이전트를 찾지 못했다는 메시지가 뜨면 ⋯의 설치·사용 안내를 따라 CLI를 설치해요. 터미널에서도 실행 파일을 찾을 수 없다면 제공자의 PATH 설정을 먼저 확인해요.',
           '로그인 필요 또는 로그인 확인 불가가 보이면 로그인 버튼이나 ACP 에이전트의 ⋯에서 로그인을 열어요. 인증은 열린 터미널에서 마치고 앱에서 다시 확인을 눌러요.',
@@ -420,7 +423,7 @@ export const documentation = {
         ]],
         ['bot', '봇이 답하지 않아요', [
           '먼저 메시지 입력란에 @를 입력해 봇이 목록에 보이는지 확인해요. 개인 봇은 연결한 Mac과 앱이 켜져 있어야 하고 서비스 봇은 둔 곳, 멘션 호출 설정, 호출 권한과 실행 Mac의 온라인 상태를 확인하세요.',
-          '내 개인 봇이 다른 사람의 요청만 처리하지 못하면 해당 채널이나 다이렉트 메시지에서 다른 사람의 호출을 허용했는지 확인하고, 내 Mac에 온 승인 요청도 확인해요. CLI 업데이트 이후라면 설정의 봇에서 안전 실행 상태를 다시 확인할 수 있어요.',
+          '내 봇이 동료에게 답하지 않으면 메시지 입력란의 봇 플랫폼과 내 Mac에 온 승인 요청을 확인해요. CLI를 업데이트했다면 설정 › 봇에서 안전 실행 상태를 확인하세요.',
         ]],
         ['files', '보낸 파일이 보이지 않아요', [
           '받는 곳과 첨부 목록을 확인하세요. 문제가 반복되면 앱 버전과 문제가 난 시각, 화면에 나온 오류를 기록해 문의해 주세요.',
@@ -496,7 +499,7 @@ export const documentation = {
       description: 'Find new messages and tasks waiting for a reply, and the notifications you need to act on or read.',
       sections: [
         ['home', 'Pick up where you left off', [
-          'Home brings together your memos, unread items, channels, direct messages and agent tasks. When service bots are enabled, items that need your attention appear on Home.',
+          'Mac Home shows tasks waiting for a reply, questions for you, unread messages and tasks completed today. Your notes and recent tasks are below.',
         ], [
           'Open Home from the icon bar on the left.',
           'Open a channel or direct message under Unread to read its messages. Resume a task in Agents, or open Agents from the sidebar to start a new one.',
@@ -504,8 +507,8 @@ export const documentation = {
         ['notifications', 'Open a conversation or task from a notification', [
           'App badges and macOS notifications depend on your unread activity and device settings.',
         ], [
-          'Open the bell on the left to see your notifications.',
-          'The notification list shows only what needs action or reading. Select your turn, a thread with new replies, a task with a new answer, or a service bot that needs review to open it.',
+          'On Mac, select the bell at the top right.',
+          'Choose an item that needs your input, a thread with new replies or a task with a new answer.',
           'Open an item waiting for your input and read the request before responding or approving it.',
         ]],
       ],
@@ -605,7 +608,7 @@ export const documentation = {
         ['files', 'Find something people shared', [
           'Press ⌘K on Mac to look up a message. If you already know the conversation and want an attachment, open its files and links.',
         ], [
-          'In a direct message, open More at the top, then Files and links.',
+          'On Mac, open the side panel at the top right of a direct message. Under Direct message info, expand Files and links.',
           'For eight or fewer items, choose from the list. With nine or more files and links, type part of a filename, URL or sender’s name in the search field.',
           'Select the filename to open it. To read the message it came with, choose Go to message beside the file.',
         ]],
@@ -617,42 +620,42 @@ export const documentation = {
       description: 'Ask for a summary of what people said or get help deciding what to do next.',
       sections: [
         ['mention', 'Mention a bot with @', [
-          'A personal bot appears where you have permission to call it. A service bot must be placed there with mentions enabled. Only people the owner allows can call it.',
+          'When a teammate has a personal bot set up in this channel, you can mention it with @. Their Mac must be online with the app and agent connected to reply. Service bot mentions require placement and mention access on Mac.',
         ], [
           'Type @ in a channel or direct message and select a bot from the list.',
-          'Ask for a clear result. Try “List the places people suggested and what they like about each.”',
+          'Try “Summarize today’s decisions and open issues.” Before the first request, check the platform and scope, then allow sharing.',
           'Read the bot’s reply in the conversation. If something is missing, mention the bot again and tell it what else to check.',
         ]],
         ['catch-up', 'Catch up on unread messages', [
-          'A catch-up summary can appear when channel AI is enabled and you have at least 10 unread messages. The result opens in your workspace.',
+          'On Mac, a channel with your bot enabled can offer a catch-up summary when you have at least 10 unread messages. Only posts whose authors have allowed that platform to use them as context can be included.',
         ], [
-          'Open a channel with unread messages and select the catch-up summary option.',
-          'Read the summary in your workspace and check the original messages. If others need the result, select the parts you want to share.',
+          'Open the channel and select Summarize in the unread message banner.',
+          'Review the summary in your work area and compare it with the original messages. If others need the result, select the parts you want to share.',
         ]],
       ],
-      links: [['doc-personal-bots', 'Manage personal bot access'], ['doc-service-bots', 'Connect a service bot'], ['doc-sharing', 'Share a result in chat']],
+      links: [['doc-personal-bots', 'Set up your personal bot'], ['doc-service-bots', 'Connect a service bot'], ['doc-sharing', 'Share a result in chat']],
     },
     'doc-agents': {
       title: 'Connect an agent',
-      description: 'Connect a local agent such as Claude Code, Codex, Kiro, or Gemini CLI. Use it in a task from Home or make it available as your personal bot.',
+      description: 'Connect an agent on your Mac, start a private task and choose a personal bot to answer questions in a channel.',
       sections: [
         ['connect', 'Install and connect from your Mac', [
           'Oh! About uses the agent’s command-line tool (CLI) and the account you sign in to on this Mac. Set up your provider account first, then connect the agent in the app.',
         ], [
-          'In the Mac app, press ⌘ and comma to open Settings, then go to Agent Connections. Expand the rest of the list if your agent is hidden.',
-          'Open the ⋯ menu next to the agent and choose its installation and usage guide. Follow the provider’s instructions to install and sign in from Terminal. For example, use codex login for Codex or kiro-cli login for Kiro.',
-          'Return to the app, select Check again at the top, and choose Connect next to your agent. Use Connect all to connect several installed agents at once.',
+          'On Mac, press ⌘ and comma to open Settings, then select Agents. Search by name, command or provider.',
+          'Open the ⋯ menu beside the agent and select Open setup guide. Follow the provider’s instructions to install and sign in from Terminal. For example, use codex login for Codex or kiro-cli login for Kiro.',
+          'Back in the app, select Check again, then Connect beside the agent. Choose Connect all to connect installed chat agents together.',
           'If the row asks you to sign in, choose Sign in. A connected ACP agent also has this action in its ⋯ menu. Complete sign-in in Terminal, then return to the app to check the status again.',
         ]],
         ['acp', 'Choose an ACP agent', [
           'ACP is the protocol the app uses to chat with supported agents such as Kiro and Gemini CLI. Their replies appear in the Oh! About task window, and the app uses the launch command and ACP arguments for the selected agent. Agents in the terminal group open their CLI in a terminal tab for the working folder.',
-          'Version 1.0.45 supports ACP connections for agents in the interactive list. If you need a different executable or custom launch arguments, run the provider’s tool from macOS Terminal.',
+          'Of the 44 platforms listed, 22 can receive requests and return answers in the app. The other 22 open in a Mac terminal. The app does not send channel data to those tools.',
           'Oh! About first checks whether it can find the ACP executable. A provider can still ask you to sign in when the app requests the model list or starts the first task.',
         ]],
         ['defaults', 'Set a default platform and start a task', [
-          'The default platform is available for new tasks and sets the personal bot’s default in new channels and direct messages. Use the settings in an individual conversation to manage an agent choice pinned there.',
+          'The default platform applies to new tasks and your bot in new channels and direct messages. Select the platform name beside the message field to choose a different platform and model for that conversation.',
         ], [
-          'At the top of Agent Connections, choose a connected interactive agent from Default platform. You can also make an agent the default from its ⋯ menu.',
+          'In Settings › Agents, choose a connected chat agent under Default platform. You can also set the default from the agent’s ⋯ menu.',
           'If you regularly work in one folder, select it under Default working folder. You can choose a different folder for each new task.',
           'Open New task from Agents in the sidebar, select the agent and a working folder, and start the task. To check the connection, try “Tell me what you can help with in this folder without changing any files.”',
         ]],
@@ -662,7 +665,7 @@ export const documentation = {
           'An agent’s own autonomous mode can act without sending an approval request to the app. When getting started, use Ask every time and check whether the agent offers a chat or planning mode. Options you choose in a conversation apply to that conversation only.',
         ]],
         ['share-bot', 'Use agents in tasks and chat', [
-          'Start an agent task to look through material, then share the parts you choose in a channel or DM. Check your personal bot settings if you want others to be able to mention your agent.',
+          'Choose replies and files from a private task to share in a channel or direct message. To choose the bot that teammates can mention, select the platform name beside the message field.',
           'Your Mac and the app must be online to answer bot mentions. If you are asked to approve other people’s requests before they run, open Bot settings and check the agent under Safe run status. You can run the check again from that list.',
         ]],
       ],
@@ -670,18 +673,18 @@ export const documentation = {
     },
     'doc-personal-bots': {
       title: 'Personal bots',
-      description: 'Choose when other people can mention the agent connected to your Mac.',
+      description: 'When a teammate mentions your bot, an agent on your Mac replies in the same channel or direct message.',
       sections: [
-        ['settings', 'Set a name and decide who can call it', [
+        ['settings', 'Choose a nickname and platform', [
           'The connected Mac needs to be awake with the app online to answer.',
         ], [
-          'Open Bot settings on the Mac where your agent is connected.',
-          'Choose the name other people will see and set who can call your bot.',
-          'For a different rule in a specific conversation, use its bot settings when available.',
-          'Ask someone to type @ in that conversation and check that your bot appears in their list.',
+          'Open Settings › Bot on Mac and choose a nickname. Leave it blank to use the default name.',
+          'Open the channel or direct message and select the bot platform control below the message field.',
+          'Choose a connected platform. Follow the default to use your default platform, or turn the bot off to stop it answering here.',
+          'Ask a teammate to type @, select your bot and send a question. The reply appears below the request.',
         ]],
         ['requests', 'Handle a request', [
-          'Try a short request that can be answered from the conversation, such as collecting date options. If a handoff card appears, read what was requested before bringing it into your workspace.',
+          'For example, a teammate can ask “Draft a two-sentence checkout update for customers.” Your bot posts the draft in that channel so the team can review it before use.',
         ]],
       ],
       links: [['doc-agents', 'Connect an agent on your Mac'], ['doc-service-bots', 'Learn about service bots'], ['doc-privacy', 'What an agent receives']],
@@ -700,12 +703,12 @@ export const documentation = {
           'Enter a name and handle, check the platform and execution Mac, and create the bot. Review any schedule or webhook trigger supplied by a template before turning it on.',
         ]],
         ['placement', 'Place the bot and set who can call it', [
-          'Open Service Bots from the menu of a channel or direct message you belong to and choose a bot to place there. You can place one of your own bots in each location and replace or remove it here. Set caller permissions in the bot settings.',
-          'In the bot settings, choose just yourself, members where the bot is placed, or selected people. Turn on calls by mention so an allowed person can type @ and select the bot in that channel or direct message.',
+          'On Mac, open a channel or direct message and select the service bot icon in the header. Choose your bot and place it there. You can place one of your bots in each conversation and switch or remove it there.',
+          'In the bot settings, choose just yourself, members of the conversation or selected people. Enable mentions for @ requests. The app will not send a request if it cannot verify the platform.',
         ]],
-        ['review', 'Review runs on Home and on your phone', [
-          'The Service Bots area on Mac Home shows requests that need your attention. Open an individual bot’s Home to see active and waiting runs and recent results. Requests can wait or expire while the execution Mac is offline.',
-          'On your phone, open Agents and select Service Bots to see your bots and their runs. As the owner, you can review an approval delivered to your phone and allow it once or deny it. Create bots, configure connections, edit triggers and change the permission mode on the Mac.',
+        ['review', 'Review runs and approvals', [
+          'Open Service Bots on Mac and choose a bot to see active runs and recent results. For example, a build alert can post test results from an external service in its channel. Runs may wait or expire if the Mac is offline.',
+          'On your phone, read status updates and results in the channel or direct message. The Agents tab has no service bot management screen. Use Mac to create a bot, manage connections, edit triggers and approve runs.',
         ]],
         ['earlier-bots', 'Messages from earlier bots', [
           'Messages already posted by an earlier bot remain in the original channel with a legacy service bot badge. The old bot token and relay are retired. Set up any automation you still need with a new service bot.',
@@ -731,7 +734,7 @@ export const documentation = {
       description: 'Spin a wheel or bring people together for a game without leaving your channel.',
       sections: [
         ['create', 'Choose and post a game', [
-          'Some games start immediately. Others begin after people join or an opponent accepts a challenge. Available games depend on the conversation and app version.',
+          'Some games show results immediately. Others start when players join or accept a challenge. If an agent needs to judge a move, that decision waits for permission to share the required game inputs.',
         ], [
           'Open Games from the + menu next to the channel composer. You can also use the game command listed in the composer.',
           'If you choose a spinner, enter the options or pick people, then spin. For a multiplayer game, post an invitation or challenge.',
@@ -829,11 +832,14 @@ export const documentation = {
           'Message text and attachments in channels and DMs are end-to-end encrypted between participating devices. The privacy policy covers account information, service records, and the data needed to run games.',
         ]],
         ['agents', 'Information shared with agents and bots', [
-          'A personal bot runs on its connected Mac. The agent provider may process requests and references under the settings and policies you choose.',
+          'A personal bot runs on the connected Mac. The selected provider may process questions and work files under its own policies.',
+          'On Mac, open Settings › Agents › AI sharing permissions. On iPhone, open Settings › AI sharing permissions. You can also manage access in Channel settings.',
+          'You can select several platforms. Selection alone does not grant access. All channels includes channels you join later. Switching off one channel keeps access only for the remaining channels you currently belong to.',
+          'Use Manage uses to choose personal bot requests and summaries, service bot requests, work areas and game judging separately. Direct messages and permission for others to use your messages as context are separate.',
           'Before placing a service bot, review who can call it, its working folder and the permission mode on its execution Mac. For any connected service, review the access you granted.',
         ]],
         ['control', 'Account and data controls', [
-          'Follow the account controls in the app or the support guide. The privacy policy and support page explain where to ask about access, account deletion, and privacy.',
+          'If your server supports account deletion, open Settings on iPhone, tap your profile and select Delete account. If you manage a workspace with other members, you may need to transfer your role first. See the privacy policy and support page for retention details and contact options.',
         ]],
       ],
       links: [['privacy', 'Privacy policy'], ['terms', 'Terms of use'], ['doc-contact', 'Privacy and security inquiries']],
@@ -849,7 +855,7 @@ export const documentation = {
           'Check your verification email and approval status. If you can sign in and still cannot see a channel, confirm the workspace and invitation with the person who invited you.',
         ]],
         ['agent-connection', 'I cannot connect my agent', [
-          'Open Agent Connections in Settings to see the status of the agent on your Mac.',
+          'Open Settings › Agents to check the connection on this Mac.',
         ], [
           'If the agent shows as disconnected, choose Connect. If it needs to be installed or the app cannot find it, use the installation guide from the ⋯ menu. If Terminal cannot find the executable either, check the provider’s PATH instructions.',
           'If sign-in is required or the app could not confirm it, choose Sign in on the row or in the ACP agent’s ⋯ menu. Finish signing in from Terminal, then return to the app and select Check again.',
@@ -857,11 +863,11 @@ export const documentation = {
         ]],
         ['agent-options', 'The ACP model or settings list is empty', [
           'If the model list failed to load, select Retry in the expanded agent row. If you have never loaded it, you may see Fetch now instead. If the agent supplies no choices, the app uses the agent’s defaults.',
-          'If a task also fails, tell support the agent name, Mac app and CLI versions, status shown in Agent Connections, and error message.',
+          'If a task also fails, tell support the agent name, Mac app and CLI versions, status shown in Settings › Agents, and error message.',
         ]],
         ['bot', 'A bot is not replying', [
           'Type @ in the conversation and check that the bot appears in the list. A personal bot needs its connected Mac and app online. For a service bot, check its placements, mention setting, caller permissions and whether the execution Mac is online.',
-          'If your personal bot only fails to answer other people, check who can call it in that conversation and look for an approval request on your Mac. After a CLI update, you can recheck Safe run status under Bot settings.',
+          'If your bot does not answer a teammate, check the bot platform beside the message field and pending approvals on your Mac. After updating the CLI, check Safe run status in Settings › Bot.',
         ]],
         ['files', 'I cannot see a shared file', [
           'Check the destination conversation and the list of attachments you sent. If the problem repeats, note the app version, the time, and the error shown before reaching out.',

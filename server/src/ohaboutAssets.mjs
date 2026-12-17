@@ -1,7 +1,5 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { features } from './ohabout-site/content.mjs';
-import { homeScenes } from './ohabout-site/home-content.mjs';
 import { clipIds, mediaName } from './ohabout-site/scenes.mjs';
 
 export const ohaboutPageHeaders = {
@@ -12,26 +10,20 @@ export const ohaboutPageHeaders = {
 };
 
 const files = new Map([
-  ['media/alpine.webp', 'image/webp'], ['media/social.jpg', 'image/jpeg'],
+  ['media/valley.webp', 'image/webp'], ['media/social.jpg', 'image/jpeg'],
   ['tokens.css', 'text/css; charset=utf-8'], ['site.css', 'text/css; charset=utf-8'], ['docs.css', 'text/css; charset=utf-8'],
   ['site.js', 'text/javascript; charset=utf-8'], ['docs-search.js', 'text/javascript; charset=utf-8'],
   ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'], ['mail-logo.png', 'image/png'],
   ['mark.svg', 'image/svg+xml'], ['lockup.svg', 'image/svg+xml'], ['site-lockup.svg', 'image/svg+xml'],
 ]);
 
-// 앱 그림은 밝게 한 장, 어둡게 한 장(<id>.webp, <id>-dark.webp)이에요.
-const pictures = new Set([...clipIds, 'orbit-phone-home', 'overview', 'mac-hero', 'phone-home', 'phone-chats', ...Object.keys(features).filter(id => id !== 'overview')]);
-for (const { scenes } of homeScenes) for (const { id } of scenes) pictures.add(id);
-for (const picture of pictures) for (const lang of ['ko', 'en']) {
-  const id = mediaName(picture, lang);
-  files.set(`media/${id}.webp`, 'image/webp');
-  files.set(`media/${id}-dark.webp`, 'image/webp');
-}
-// 앱 미리보기 짧은 영상(소리 없음): <id>.mp4, <id>-dark.mp4
+// Only serve the recordings in the public catalog and their matched posters.
 for (const clip of clipIds) for (const lang of ['ko', 'en']) {
-  const id = mediaName(clip, lang);
-  files.set(`media/${id}.mp4`, 'video/mp4');
-  files.set(`media/${id}-dark.mp4`, 'video/mp4');
+  for (const suffix of ['', '-dark']) {
+    const stem = mediaName(clip, lang) + suffix;
+    files.set(`media/${stem}.webp`, 'image/webp');
+    files.set(`media/${stem}.mp4`, 'video/mp4');
+  }
 }
 
 // 영상 탐색(특히 Safari)은 Range 요청이 있어야 해요. 한 구간(bytes=a-b, a-, -n)만 받고, 그 밖의 형식은 전체 파일로 답해요.
