@@ -172,25 +172,32 @@ test('긴 방 첫 그림: 끝쪽 150줄만 먼저, 보던 글·새 메시지 줄
   assert.equal(firstWindow(buildItems(msgs.slice(0, 160))), 0); // 줄이 적으면 모두
 });
 
-test('위로 불러온 옛 글은 나눠 그림: 보던 맨 앞 글 바로 위부터 40항목씩 늘리고, 다 그리면 끝', async () => {
+test('위로 불러온 옛 글은 나눠 그림: 받은 그림에는 붙이지 않고, 다음 프레임부터 보던 맨 앞 글 바로 위에 40항목씩 늘리고, 다 그리면 끝', async () => {
   const { buildItems, olderFrom, olderNext, OLDER_STEP } = await import('../src/lib/roomItems.js');
   const msgs = Array.from({ length: 480 }, (_, i) => ({ id: i + 1, kind: 'chat', authorId: (i % 3) + 1, body: String(i), createdAt: new Date(Date.UTC(2026, 10, 15, 0, 0, i * 30)).toISOString() }));
   const items = buildItems(msgs);
   const top = items.findIndex((it) => it.m?.id === 241); // 불러오기 전 맨 앞 글
-  let older = { top: 241, n: OLDER_STEP };
-  assert.equal(olderFrom(items, older), top - OLDER_STEP);
+  // 받은 그림(n: 0): 보던 맨 앞 글부터만 그림 → 위에 새로 그리는 줄이 없음(상한이면 이 그림에서 최신 쪽 덜어 내기만)
+  let older = { top: 241, n: 0 };
+  assert.equal(olderFrom(items, older), top);
+  assert.equal(olderFrom(items, { top: 241, n: OLDER_STEP }), top - OLDER_STEP);
   assert.equal(olderFrom(items, null), 0);
   assert.equal(olderFrom(items, { top: 9999, n: OLDER_STEP }), 0); // 맨 앞 글이 사라졌으면 모두 그림
-  let frames = 1; // 첫 그림(바로 위 40항목)
-  while ((older = olderNext(older, olderFrom(items, older)))) frames++;
-  frames++; // 마지막(null): 남은 앞쪽을 모두 그림
-  assert.equal(frames, Math.ceil(top / OLDER_STEP)); // 그림마다 40항목 이하 → 240건이면 7 프레임
+  const added = [];
+  let frames = 1; // 받은 그림
+  let shown = olderFrom(items, older);
+  while ((older = olderNext(older, olderFrom(items, older)))) { frames++; added.push(shown - olderFrom(items, older)); shown = olderFrom(items, older); }
+  frames++; added.push(shown); // 마지막(null): 남은 앞쪽을 모두 그림
+  assert.ok(added.every((n) => n > 0 && n <= OLDER_STEP), added.join(',')); // 그림마다 40항목 이하
+  assert.equal(added.reduce((a, b) => a + b, 0), top); // 빠짐없이
+  assert.equal(frames, 1 + Math.ceil(top / OLDER_STEP)); // 받은 그림 + 240건이면 7 프레임
   // 방 화면: 나눠 그리는 동안 위쪽 이어 불러오기는 쉬고, 붙일 때마다 화면 위쪽 글을 같은 높이에 맞춤. content-visibility 는 쓰지 않음
   const { readFileSync } = await import('node:fs');
   const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
   assert.match(room, /olderAnchor\.current = el \? viewportAnchor\(el\) : null;\n\s*setOlder\(\(cur\) => \(cur !== older \? cur : olderNext\(cur, olderStart\)\)\);/);
   assert.match(room, /if \(node\) el\.scrollTop \+= node\.getBoundingClientRect\(\)\.top - el\.getBoundingClientRect\(\)\.top - a\.anchorOff;\n\s*\}, \[older\]\);/);
   assert.match(room, /snap\.hasMore && !loadingOlder && !older && !prepend\.current\) \{/);
+  assert.match(room, /setOlder\(prepend\.current && whole && seenFirst != null && !older \? \{ top: seenFirst, n: 0 \} : null\);/);
   assert.doesNotMatch(room, /content-visibility|contentVisibility/);
 });
 
