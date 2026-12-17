@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LISTS, DESK_MIN, DESK_MIN_H, WORK_PAIR_MIN, WORK_PAIR_MIN_H, canPair, coversDesks, deskForList, paneSideRule, sidePeekKept, startStillCurrent, workRatio, dragOwner, focusKind, hiddenDesk, hiddenSummary, initialWork, workDropZone, workReduce, workView } from '../src/lib/workspace.js';
+import { LISTS, DESK_MIN, DESK_MIN_H, WORK_PAIR_MIN, WORK_PAIR_MIN_H, canPair, coversDesks, deskForList, sectionFocus, paneSideRule, sidePeekKept, startStillCurrent, workRatio, dragOwner, focusKind, hiddenDesk, hiddenSummary, initialWork, workDropZone, workReduce, workView } from '../src/lib/workspace.js';
 import { isWorkspaceStorageKey, readWorkspace, savedWorkspace, workspaceStorageKey, writeWorkspace } from '../src/lib/workspaceStorage.js';
 import { reduceWorkspace } from '../src/lib/useWorkspace.js';
 import { sessionKeys } from '../src/lib/draftKey.js';
@@ -702,4 +702,25 @@ test('deskForList: 구역마다 빈 책상 종류(MX-001 채널 구역에 에이
   assert.equal(deskForList('agent'), 'work');
   assert.equal(deskForList('home'), null);
   assert.equal(deskForList('svcbot'), null);
+});
+
+test('sectionFocus: 한 구역 한 책상(MX-001, 2026-12-17) — 탭이 있어도 다른 구역의 책상은 따라오지 않음', () => {
+  // 채팅 책상(탭 있음)을 보던 채 에이전트 구역으로 가면 에이전트 책상, 돌아오면 채팅 책상(탭은 책상마다 그대로)
+  assert.equal(sectionFocus({ list: 'agent', mainView: 'chat' }), 'work');
+  assert.equal(sectionFocus({ list: 'channel', mainView: 'work' }), 'chat');
+  assert.equal(sectionFocus({ list: 'dm', mainView: 'work' }), 'chat');
+  // 이미 그 구역 책상이거나, 책상을 가리는 구역(홈·서비스 봇·알림)이면 그대로
+  assert.equal(sectionFocus({ list: 'channel', mainView: 'chat' }), null);
+  assert.equal(sectionFocus({ list: 'dm', mainView: 'chat' }), null, '채널·다이렉트 메시지는 같은 채팅 책상');
+  for (const list of ['home', 'svcbot', 'alerts']) assert.equal(sectionFocus({ list, mainView: 'work' }), null, list);
+  // 사람이 나란히 둔 두 책상(both)·별도 창은 그대로
+  assert.equal(sectionFocus({ list: 'agent', mainView: 'chat', both: true }), null);
+  assert.equal(sectionFocus({ list: 'agent', mainView: 'chat', popout: true }), null);
+});
+
+test('구역 전환으로 옮긴 포커스는 숨은 책상과 나란히 놓지 않음(App)', () => {
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /const want = sectionFocus\(\{ list, mainView, both: view\.show === 'both', popout: !!config\.windowRoomId \}\);\n\s*if \(!want\) return;\n\s*sectionSwitch\.current = true;\n\s*setMainView\(want\);/);
+  assert.match(app, /const bySection = sectionSwitch\.current;\n\s*sectionSwitch\.current = false;\n\s*const canBeside = !bySection && counts\[other\] > 0/);
+  assert.doesNotMatch(app, /shownTabs/, '예전: 보이는 책상에 탭이 있으면 구역을 넘어 이어짐');
 });
