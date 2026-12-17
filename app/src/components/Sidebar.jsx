@@ -18,6 +18,7 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { edgeFade } from '../lib/edgeFade.js';
 import PullRefresh from './PullRefresh.jsx';
 
 // 즐겨찾는 그룹: 목록 맨 위 칩 줄(전체 · ☆ 이름 · 안 읽은 수 · +). 누르면 그 그룹의 방만 보이고, 고른 칩을 다시 누르거나 '전체'를 누르면 전체로 돌아갑니다.
@@ -33,11 +34,7 @@ const GroupRows = memo(function GroupRows({ groups, rooms, selected, onSelect, o
   useEffect(() => {
     const el = strip.current;
     if (!el) return undefined;
-    const measure = () => {
-      const start = el.scrollLeft > 1;
-      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      setFade(start && end ? 'both' : start ? 'start' : end ? 'end' : '');
-    };
+    const measure = () => setFade(edgeFade(el)); // 탭 줄과 같은 판단(글 방향 기준 start·end, 오른쪽에서 왼쪽으로 쓰는 언어도)
     measure();
     el.addEventListener('scroll', measure, { passive: true });
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;

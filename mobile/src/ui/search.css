@@ -77,4 +77,8 @@
 .room-find-filters.fade-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .room-find-filters.fade-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
 .room-find-filters.fade-start.fade-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+/* 오른쪽에서 왼쪽으로 쓰는 언어(html dir=rtl)는 시작이 오른쪽이라 흐림도 거울처럼 */
+:root[dir="rtl"] .room-find-filters.fade-end { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+:root[dir="rtl"] .room-find-filters.fade-start { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+:root[dir="rtl"] .room-find-filters.fade-start.fade-end { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .search-screen .ms-none { padding-top: 16px; } /* 결과 없음 한 줄: 결과 묶음 제목(.ms-group h2)과 같은 위 여백 */

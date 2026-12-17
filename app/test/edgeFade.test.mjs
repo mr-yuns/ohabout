@@ -16,6 +16,13 @@ test('넘치지 않으면 흐림 없음, 맨 왼쪽이면 오른쪽만, 가운�
   assert.equal(edgeFade(), '');
 });
 
+test('오른쪽에서 왼쪽으로 쓰는 언어(dir=rtl): scrollLeft 가 0 에서 음수로 가도 시작·끝을 글 방향대로', () => {
+  assert.equal(edgeFade({ scrollLeft: 0, scrollWidth: 1200, clientWidth: 600 }), 'end');
+  assert.equal(edgeFade({ scrollLeft: -300, scrollWidth: 1200, clientWidth: 600 }), 'start end');
+  assert.equal(edgeFade({ scrollLeft: -600, scrollWidth: 1200, clientWidth: 600 }), 'start');
+  assert.equal(edgeFade({ scrollLeft: -599.5, scrollWidth: 1200, clientWidth: 600 }), 'start');
+});
+
 test('지켜보기: 넘길 때 data-fade 를 바꾸고, 떼면 더 듣지 않음', () => {
   const listeners = {};
   const el = { scrollLeft: 0, scrollWidth: 1200, clientWidth: 600, dataset: {},

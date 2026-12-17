@@ -181,6 +181,8 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 :is(.desk-tabs, .chat-tabs)[data-fade="start"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 16px); mask-image: linear-gradient(to right, transparent, #000 16px); }
 :is(.desk-tabs, .chat-tabs)[data-fade="end"] { -webkit-mask-image: linear-gradient(to left, transparent, #000 16px); mask-image: linear-gradient(to left, transparent, #000 16px); }
 :is(.desk-tabs, .chat-tabs)[data-fade="start end"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+:root[dir="rtl"] :is(.desk-tabs, .chat-tabs)[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, transparent, #000 16px); mask-image: linear-gradient(to left, transparent, #000 16px); } /* 오른쪽에서 왼쪽으로 쓰는 언어는 거울처럼 */
+:root[dir="rtl"] :is(.desk-tabs, .chat-tabs)[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 16px); mask-image: linear-gradient(to right, transparent, #000 16px); }
 .desk-tab-group { flex: none; max-width: 224px; height: 40px; display: flex; align-items: center; gap: 0; border-bottom: 2px solid transparent; color: var(--sub); }
 .desk-tab-group.current { border-bottom-color: var(--accent); background: var(--surface); color: var(--ink); }
 .desk-tab-group.displayed { background: var(--hover); }

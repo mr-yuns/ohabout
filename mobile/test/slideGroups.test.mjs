@@ -25,7 +25,7 @@ test('분할(.seg): 설정·나·초대·신고·채널 봇 모두 Seg 와 같�
 
 test('거르기 칩 줄(.chat-chips): 검은 받침 하나가 칩 바탕 위·글자 아래로 미끄러지고, 글자색은 받침과 같은 길이로 바뀜', () => {
   assert.match(ui('ChatGroups.jsx'), /<SlideGroup ref=\{chipsRef\} className=\{`chat-chips\$\{fade\}`\}/);
-  assert.match(ui('RoomDetails.jsx'), /<SlideGroup className="chat-chips"/);
+  assert.match(ui('RoomDetails.jsx'), /<SlideGroup ref=\{chipRow\} className=\{`chat-chips\$\{chipEdges\}`\}/);
   // 글자만 있는 칩도 글자를 span 에 담아 받침 위로 올려요
   assert.match(ui('ChatGroups.jsx'), /<span className="chat-chip-name">\{t\('nav\.allGroups'\)\}<\/span>/);
   assert.match(ui('RoomDetails.jsx'), /<span className="chat-chip-name">\{kind \? t\(KIND_KEYS\[kind\]\) : t\('nav\.allGroups'\)\}<\/span>/);

@@ -16,6 +16,7 @@ import { leaveDmAsk } from '@app/lib/dmList.js';
 import { leaveRoomAsk } from '@app/lib/historyText.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import RoomInvite from './RoomInvite.jsx';
+import { useFadeEdges } from './ChatGroups.jsx';
 import './roomDetails.css';
 
 function roomPrefs(value) {
@@ -189,8 +190,9 @@ export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, o
   const [filter, setFilter] = useState('');
   const [visible, setVisible] = useState(60);
   const list = roomCollection(messages).filter(item => !filter || item.kind === filter);
+  const [chipRow, chipEdges] = useFadeEdges(); // 칩 줄이 넘치면(영어·큰 글씨) 끝을 흐리게(U-108)
   return <section className="room-details-collection">
-    <SlideGroup className="chat-chips" role="group" aria-label={t('mobile.details.collectionKinds')}>
+    <SlideGroup ref={chipRow} className={`chat-chips${chipEdges}`} role="group" aria-label={t('mobile.details.collectionKinds')}>
       {COLLECTION_KINDS.map(kind => (
         <button key={kind || 'all'} type="button" className={`chat-chip${filter === kind ? ' on' : ''}`} aria-pressed={filter === kind}
           onClick={() => { if (filter !== kind) { haptic('select'); setFilter(kind); setVisible(60); } }}><span className="chat-chip-name">{kind ? t(KIND_KEYS[kind]) : t('nav.allGroups')}</span></button>
