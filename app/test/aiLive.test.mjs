@@ -40,6 +40,32 @@ test('진행 보관: 바뀐 조각을 묶어 한 번에 보내고, 글은 늘어
   assert.deepEqual(live.parts(1), []);
 });
 
+test('진행 보관: 여러 범위가 함께 흘러도 묶는 시계는 하나라 같은 순간에 보냄(화면이 한 장면에 그리게)', () => {
+  const sent = [];
+  const timers = fakeTimers();
+  const live = new AiLive({ emit: (roomId, p) => sent.push([roomId, p]), timers, now: () => 5 });
+  live.begin('a', 'sa');
+  live.begin('b', 'sb');
+  sent.length = 0;
+  live.change('a', 'sa', { id: 't', kind: 'text', text: '가' });
+  live.change('b', 'sb', { id: 't', kind: 'text', text: '나' });
+  assert.equal(timers.size(), 1);
+  timers.run();
+  assert.deepEqual(sent.map(([r]) => r), ['a', 'b']);
+  // 한 범위만 먼저 보내도(승인 요청 앞) 다른 범위는 같이 쓰는 시계에 남고, 다 보내면 시계가 멈춤
+  live.change('a', 'sa', { id: 't', kind: 'text', text: '가다' });
+  live.change('b', 'sb', { id: 't', kind: 'text', text: '나다' });
+  live.flush('a');
+  assert.equal(timers.size(), 1);
+  live.flush('b');
+  assert.equal(timers.size(), 0);
+  // 묶어 둔 범위가 끝나면 시계도 멈춤
+  live.change('a', 'sa', { id: 't', kind: 'text', text: '가다라' });
+  live.end('a');
+  assert.equal(timers.size(), 0);
+  live.end('b');
+});
+
 test('화면 쪽: 묶음을 받아 조각을 이어 붙이고, 놓친 앞부분이 있으면 다시 받아야 한다고 알림', () => {
   let st = emptyLive();
   st = applyLive(st, { streamId: 's1', seq: 1, begin: true, kind: 'chat', startedAt: 1 }).state;
