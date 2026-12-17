@@ -6,12 +6,12 @@ import { renderOhaboutFooter } from './footer.mjs';
 import { renderSiteHeader } from './header.mjs';
 import { PUBLIC_REPOSITORY, SITE_NAME } from './brand.mjs';
 import { homeIntro, homeScenes, landing } from './home-content.mjs';
-import { platformMarks } from './platforms.mjs';
+import { platformMarks, inAppPlatforms, terminalPlatforms } from './platforms.mjs';
 import { icon } from './icons.mjs';
-import { mediaName, picture, sceneChips } from './scenes.mjs';
+import { picture, sceneChips, poster } from './scenes.mjs';
 
 const assetRoot = '/ohabout-assets';
-const mediaRoot = assetRoot + '/media';
+
 const guideIds = Object.keys(features).filter(id => id !== 'overview');
 const featureTabIds = ['overview', ...guideIds];
 const caseIds = Object.keys(useCases);
@@ -54,14 +54,48 @@ const crumbs = (c, ...items) => `<nav class="crumb" aria-label="${esc(c.t.crumb)
   href ? `<a href="${esc(href)}">${esc(name)}</a>` : `<span>${esc(name)}</span>`).join('<span aria-hidden="true">/</span>')}</nav>`;
 const enlargeButton = c => `<button class="textlink enlarge" type="button" data-enlarge hidden>${icon('expand')}${esc(c.t.enlarge)}</button>`;
 
+const scenes = homeScenes.flatMap(group => group.scenes);
+const desktopGroups = homeScenes.filter(group => group.id !== 'iphone');
+const phones = homeScenes.find(group => group.id === 'iphone').scenes;
+const clipFor = id => id === 'overview' ? 'team-review' : id;
+
+function demo(c, scene, index) {
+  const { lang, t } = c;
+  const [title, detail] = scene[lang];
+  return `<figure class="shot" data-panel="${scene.id}"${index ? ' hidden' : ''}>
+    ${picture(scene.id, title + ' · ' + detail, false, lang)}
+    <figcaption><span>${esc(detail)}</span><span class="shot-links">${textLink(url(lang, scene.doc), t.seeGuide)}${enlargeButton(c)}</span></figcaption>
+  </figure>`;
+}
+
+function homeTour(c) {
+  const { lang, t } = c, l = landing[lang];
+  return `<section class="tour" id="demos" data-tabs aria-labelledby="tour-heading">
+    <div class="section-intro"><h2 id="tour-heading">${esc(l.tour)}</h2><p>${esc(l.tourBody)}</p></div>
+    <div class="demo-nav" role="group" aria-label="${esc(t.demoNav)}">${desktopGroups.map((g, i) =>
+      `<button class="feat" type="button" data-tab="${g.id}" aria-pressed="${i === 0}">${icon(g.icon)}${esc(g[lang])}</button>`).join('')}</div>
+    ${desktopGroups.map((g, i) => `<div class="stage" data-panel="${g.id}"${i ? ' hidden' : ''} data-tabs>
+      ${sceneChips(lang, g.scenes, g[lang])}
+      ${g.scenes.map((scene, j) => demo(c, scene, j)).join('')}
+    </div>`).join('')}
+    <p class="demo-note">${esc(l.sample)}</p>
+  </section>`;
+}
+
+function faq(c) {
+  const { lang } = c, l = landing[lang];
+  const links = ['doc-agents', 'doc-sharing', 'doc-privacy', 'install', 'self'];
+  return `<section class="answers" aria-labelledby="questions" id="faq">
+    <div><h2 id="questions">${esc(l.faq)}</h2>${textLink(url(lang, 'support'), l.support)}</div>
+    <div>${l.answers.map(([q, a], i) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p>
+      ${links[i] === 'self' ? textLink(PUBLIC_REPOSITORY + '/blob/main/docs/self-hosting' + (lang === 'ko' ? '.ko' : '') + '.md', 'GitHub') : textLink(url(lang, links[i]), c.t.seeGuide)}</details>`).join('')}</div>
+  </section>`;
+}
+
 function media(c, id) {
-  const { t, lang } = c, f = features[id][lang];
-  if (id === 'overview') {
-    const poster = `${mediaRoot}/${mediaName('overview', lang)}.webp`;
-    return `<figure class="shot">${picture(id, f.alt, false, lang)}<figcaption><span>${t.captured}</span>
-      <a class="textlink" data-overview href="${poster}" target="_blank" rel="noopener">${icon('expand')}${t.enlarge}</a></figcaption></figure>`;
-  }
-  return `<figure class="shot">${picture(id, f.alt, false, lang)}<figcaption><span>${t.captured}</span>${enlargeButton(c)}</figcaption></figure>`;
+  const scene = scenes.find(item => item.id === clipFor(id));
+  return `<figure class="shot">${picture(scene.id, scene[c.lang].join(' · '), false, c.lang)}
+    <figcaption><span>${esc(scene[c.lang][1])}</span>${enlargeButton(c)}</figcaption></figure>`;
 }
 
 function featureTabs(c, selected) {
@@ -77,94 +111,63 @@ function caseTabs(c, selected) {
   return `<nav class="tabs" aria-label="${c.t.scenarios}">${tabs}</nav>`;
 }
 
-function homeTour(c) {
-  const { t, lang } = c;
-  const chapters = homeScenes.map((group, i) =>
-    `<button class="feat" type="button" data-tab="${group.id}" aria-pressed="${i === 0}"><b>${esc(group[lang][0])}</b><span>${esc(group[lang][1])}</span></button>`).join('');
-  const stages = homeScenes.map((group, gi) => `<div class="stage" data-panel="${group.id}"${gi ? ' hidden' : ''} data-tabs>
-    ${sceneChips(lang, group.scenes, t.demoNav)}
-    ${group.scenes.map((scene, i) => `<figure class="shot" data-panel="${scene.id}"${i ? ' hidden' : ''}>${picture(scene.id, scene[lang][0] + ': ' + scene[lang][1], false, lang)}
-      <figcaption><span>${esc(scene[lang][1])}</span><span class="shot-links">${textLink(url(lang, scene.doc), t.seeGuide)}${enlargeButton(c)}</span></figcaption></figure>`).join('')}
+function platformList(lang, l) {
+  const groups = [inAppPlatforms, terminalPlatforms].map((names, i) => `<div>
+    <h3>${esc(l.platformTypes[i])} · ${names.length}</h3>
+    <p>${esc(l.platformNotes[i])}</p>
+    <ul>${names.map(name => `<li>${esc(name)}</li>`).join('')}</ul>
   </div>`).join('');
-  return `<section class="tour" aria-label="${esc(t.watchDemo)}" data-tabs>
-    <div><h2>${esc(t.tourTitle)}</h2><div class="feats">${chapters}</div></div>
-    <div>${stages}</div>
+  return `<section class="platforms" aria-label="${esc(l.platforms)}">
+    <h2>${esc(l.platforms)}</h2><ul class="marks">${platformMarks}<li>${icon('link')}ACP</li></ul>
+    <details><summary>${esc(l.allPlatforms)} (${inAppPlatforms.length + terminalPlatforms.length})</summary>
+      <div class="platform-list">${groups}</div>
+      ${textLink(url(lang, 'doc-agents'), l.platformLink)}
+    </details>
   </section>`;
 }
 
-function orbitPreview(c, id, title) {
-  return `<figure class="shot orbit-shot">${picture(id, title, false, c.lang)}
-    <figcaption>${enlargeButton(c)}</figcaption></figure>`;
-}
-
-function orbitTour(c) {
-  const { lang, t } = c;
-  const l = landing[lang];
-  const scenes = ['channel', 'orbit-hero', 'orbit-decision', 'orbit-share'].map(id => ({ id, [lang]: l.previews[id] }));
-  return `<section class="handoff" id="handoff">
-    <h2>${esc(l.handoff)}</h2>
-    <p>${esc(l.handoffClip)}</p>
-    ${orbitPreview(c, 'team-flow', l.handoffClip)}
-    <ol>${l.stages.map(([role, body]) => `<li><h3>${esc(role)}</h3><p>${esc(body)}</p></li>`).join('')}</ol>
-    <p>${esc(l.optional)} ${textLink(url(lang, 'doc-agent-workspace'), t.seeGuide)}</p>
-  </section>
-  <section class="workflow" data-tabs>
-    <h2>${esc(l.example)}</h2><p>${esc(l.story)}</p>
-    ${sceneChips(lang, scenes, t.demoNav)}
-    ${scenes.map(({ id, [lang]: [name, body, doc] }, index) =>
-      `<div class="orbit-panel" data-panel="${id}"${index ? ' hidden' : ''}>
-        ${orbitPreview(c, id, name)}
-        <p>${esc(body)} ${textLink(url(lang, doc), t.seeGuide)}</p>
-      </div>`).join('')}
-    ${textLink(url(lang, 'use-cases'), t.useCases)}
-  </section>
-  <section class="platforms">
-    <h2>${esc(l.platforms)}</h2>
-    <ul>${platformMarks}<li>${icon('link')}ACP</li></ul>
-  </section>
-  <section class="solo">
-    <div><h2>${esc(l.personal)}</h2><p>${esc(l.personalBody)}</p>${textLink(url(lang, 'doc-agents'), l.guide)}</div>
-    ${orbitPreview(c, 'orbit-connect', l.personal)}
-  </section>
-  <details class="more-scenes" id="demos"><summary>${esc(l.more)}</summary>${homeTour(c)}</details>`;
-}
-
-// The three handoff points match the 50-second Orbit recording in both languages and themes.
-const reviewChapters = [0, 23, 40];
-
 function product(c) {
-  const { t, lang } = c;
-  const zip = releaseZip(c.info);
-  const l = landing[lang];
+  const { t, lang } = c, l = landing[lang], zip = releaseZip(c.info);
+  const download = zip ? buttonLink(zip, t.downloadMac, 'download') : buttonLink(url(lang, 'install'), t.install, 'download');
+  const review = scenes.find(scene => scene.id === 'team-review');
+  const chapters = [0, 23, 40];
   const contributing = lang === 'ko' ? 'CONTRIBUTING.ko.md' : 'CONTRIBUTING.md';
   return `<main id="content" tabindex="-1" class="wrap product-page">
     <section class="hero" aria-labelledby="product-heading">
+      <div class="landscape" aria-hidden="true"></div>
       <h1 id="product-heading">${l.headline.map(part => `<span>${esc(part)}</span>`).join(' ')}</h1>
-      <p>${esc(homeIntro[lang])}</p>
-      <div class="acts">
-        ${zip ? buttonLink(zip, t.downloadMac, 'download') : buttonLink(url(lang, 'install'), t.install, 'download')}
-        ${buttonLink('#tour', l.demo, 'play', 'btn demo')}
+      <p class="pitch">${l.intro.map(part => `<span>${esc(part)}</span>`).join(' ')}</p>
+      <div class="acts">${download}
+        <a class="btn demo" href="#tour" data-watch>${icon('play')}${esc(l.demo)}<span>0:50</span></a>
       </div>
-      <div class="req">${t.requirements} · <a href="${url(lang, 'install')}">${esc(l.setup)}</a></div>
-      <figure class="show" id="tour" tabindex="-1" aria-label="${esc(l.demo)}">${picture('team-review', l.previews['team-review'][1], true, lang)}
+      <figure class="show" id="tour" tabindex="-1" aria-label="${esc(l.demoLabel)}">
+        ${picture(review.id, review[lang][1], true, lang)}
         <figcaption>
-          <div class="chapters" data-chapters hidden>${l.chapters.map((label,index) => `<button type="button" data-chapter="${reviewChapters[index]}" data-narration="${esc(l.narration[index])}"><time>0:${String(reviewChapters[index]).padStart(2, '0')}</time>${esc(label)}</button>`).join('')}</div>
+          <div class="chapters" data-chapters hidden>${l.chapters.map((label,index) => `<button type="button" data-chapter="${chapters[index]}" data-narration="${esc(l.narration[index])}"><time>0:${String(chapters[index]).padStart(2,'0')}</time>${esc(label)}</button>`).join('')}</div>
           ${enlargeButton(c)}
-        </figcaption><p class="scene-caption" data-narration-line>${esc(t.heroAlt)}</p></figure>
+        </figcaption>
+        <p class="scene-caption" data-narration-line>${esc(t.heroAlt)}</p>
+      </figure>
       <small class="demo-note">${esc(l.sample)}</small>
     </section>
-    ${orbitTour(c)}
-    <section id="iphone" class="phones" aria-labelledby="phones-heading">
-      <div><h2 id="phones-heading">${esc(t.phonesTitle)}</h2><p>${esc(t.phonesDesc)}</p><strong>${esc(t.appStore)}</strong></div>
-      <div class="pair">${picture('orbit-phone-home', t.phoneHomeAlt, false, lang)}${picture('orbit-phone-task', t.phoneChatsAlt, false, lang)}</div>
+    ${platformList(lang, l)}
+    ${homeTour(c)}
+    <section class="handoff" id="handoff">
+      <div><h2>${esc(l.handoff)}</h2><p>${esc(l.handoffClip)}</p>${textLink(url(lang, 'doc-agent-workspace'), l.handoffLink)}</div>
+      <figure class="shot" aria-label="${esc(l.handoff)}">${picture('team-flow', l.handoffClip, false, lang)}<figcaption>${enlargeButton(c)}</figcaption></figure>
     </section>
-    <section class="control">
-      ${icon('shield')}<h2>${esc(l.control)}</h2><p>${esc(l.controlBody)}</p>
-      ${textLink(url(lang, 'doc-privacy'), l.privacy)}
+    <section id="iphone" class="phones" data-tabs aria-labelledby="phones-heading">
+      <div class="phone-copy"><span class="availability">${esc(t.appStore)}</span>
+        <h2 id="phones-heading">${esc(l.phoneTitle)}</h2><p>${esc(l.phoneBody)}</p>
+        ${sceneChips(lang, phones, 'iPhone')}
+      </div>
+      <div class="phone-screen">${phones.map((s,i) => demo(c,s,i)).join('')}</div>
     </section>
-    <section class="start"><div><h2>${esc(l.source)}</h2><p>${esc(l.sourceBody)}</p>
-      <div class="source-links">${textLink(PUBLIC_REPOSITORY, 'GitHub')}${textLink(PUBLIC_REPOSITORY + '/blob/main/' + contributing, l.contribute)}</div></div>
-      ${buttonLink(url(lang, 'doc-start'), t.seeGuides, 'arrow')}</section>
+    ${faq(c)}
+    <section class="start"><div><h2>${esc(l.source)}</h2><p>${esc(l.sourceBody)}</p></div>
+      <div class="acts">${download}${buttonLink(PUBLIC_REPOSITORY, l.sourceLink,'github','btn ghost')}</div>
+      <div class="requirements">${esc(t.requirements)} · ${textLink(url(lang, 'install'), l.setup)} · ${textLink(PUBLIC_REPOSITORY + '/blob/main/' + contributing, l.contribute)}</div>
+    </section>
   </main>`;
 }
 
@@ -179,20 +182,25 @@ function casesPage(c) {
       ${head(t.casesTitle, t.casesDesc)}
       <section id="cases" aria-label="${t.scenarios}"><div class="cards">${caseIds.map(id => {
         const summary = useCases[id][lang];
-        return listCard(url(lang, caseRoute(id)), summary.label, summary.description);
+        const clip = useCases[id].scene ?? useCases[id].feature;
+        return `<a class="case-card" href="${url(lang, caseRoute(id))}">
+          <div class="case-image">${poster(clip, lang)}<span>${icon('play')}</span></div>
+          <div class="case-summary"><h2>${esc(summary.title)}</h2><p>${esc(summary.description)}</p>
+            <span class="textlink">${esc(t.watchDemo)}${icon('arrow')}</span></div>
+        </a>`;
       }).join('')}</div></section>
     </main>`;
   }
   const data = useCases[example], fId = data.feature, f = features[fId][lang];
   const exampleClip = data.scene ?? fId;
-  const alt = data.scene ? landing[lang].previews[data.scene][1] : f.alt;
+  const alt = scenes.find(scene => scene.id === exampleClip)?.[lang][1] ?? f.alt;
   return `<main id="content" tabindex="-1" class="wrap page">
     ${head(intro.title, intro.description, { crumb: crumbs(c, [t.useCases, url(lang, 'use-cases')], [intro.label]) })}
     <section id="cases" aria-label="${t.scenarios}">${caseTabs(c, example)}
       <div class="two"><div class="panel"><h2>${t.guideSteps}</h2>${listSteps(intro.steps)}
-        <p class="after-steps">${textLink(url(lang, featureRoute(fId)), t.relatedFeature)}</p></div>
-        <figure class="shot">${picture(exampleClip, alt, false, lang)}<figcaption><span>${t.caseCapture}</span>${enlargeButton(c)}</figcaption></figure></div>
-      <div class="note"><b>${t.caseResult}</b> ${esc(intro.outcome)} ${textLink(url(lang, guideKey(fId)), t.relatedGuide)}</div>
+        <p class="after-steps">${textLink(url(lang, featureRoute(example === 'planning' ? 'overview' : fId)), t.relatedFeature)}</p></div>
+        <figure class="shot" aria-label="${esc(intro.label)}">${picture(exampleClip, alt, false, lang)}<figcaption><span>${t.caseCapture}</span>${enlargeButton(c)}</figcaption></figure></div>
+      <div class="note"><b>${t.caseResult}</b> ${esc(intro.outcome)} ${textLink(url(lang, (example === 'planning' ? 'doc-agent-workspace' : guideKey(fId))), t.relatedGuide)}</div>
     </section>
   </main>`;
 }
@@ -209,6 +217,7 @@ function featuresPage(c) {
         const feature = features[gid][lang];
         return listCard(url(lang, featureRoute(gid)), feature.title, feature.description, features[gid].icon);
       }).join('')}</div></section>
+      ${homeTour(c)}
     </main>`;
   }
   const next = guideIds[guideIds.indexOf(id) + 1];
@@ -292,7 +301,7 @@ function installPage(c) {
     ${head(t.installTitle, t.installDesc)}
     <div class="two install-grid"><div class="panel"><ol class="steps install-steps">
       ${steps.map(([title, desc, body]) => `<li><b>${esc(title)}</b>${desc ? esc(desc) : ''}${body}</li>`).join('')}
-    </ol></div><div class="stack"><aside class="panel aside"><h2>${t.prep}</h2><p>${t.requirements}</p></aside>
+    </ol></div><div class="stack"><figure class="shot">${picture('first-steps',t.request,false,lang)}<figcaption><span>${esc(t.request)}</span>${enlargeButton(c)}</figcaption></figure><aside class="panel aside"><h2>${t.prep}</h2><p>${t.requirements}</p></aside>
       <div class="panel"><h3>${t.phone}</h3><p>${t.phoneDesc}</p>
       <h3>${t.help}</h3><p>${t.helpDesc}</p><div class="acts">${buttonLink(url(lang, 'support'), t.supportLink, 'arrow', 'btn')}</div></div>
     </div></div>

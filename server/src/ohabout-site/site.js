@@ -38,13 +38,6 @@ ready(() => {
     });
   }
 
-  const tour = document.querySelector('#demos');
-  if (tour) {
-    const revealTour = () => { if (window.location.hash === '#demos') tour.open = true; };
-    revealTour();
-    window.addEventListener('hashchange', revealTour);
-  }
-
   // 탭: [data-tabs] 안의 [data-tab] 단추가 같은 이름의 [data-panel]을 보여 줘요(안쪽 [data-tabs]는 따로 움직여요).
   for (const scope of document.querySelectorAll('[data-tabs]')) {
     // closest 는 자기 자신부터 찾아요. 무대(stage)는 data-panel 과 data-tabs 를 함께 가지므로 부모부터 찾아야 바깥 단원 단추가 무대를 바꿔요.
@@ -59,115 +52,223 @@ ready(() => {
     }
   }
 
-  // 앱 미리보기 영상: 스크립트가 있고 움직임 줄이기가 아닐 때만 정지 그림 대신 영상을 써요(없으면 정지 그림 그대로).
-  // 화면에 20% 이상 보이고 숨겨진 패널이 아니고 페이지가 보일 때만 재생하며, 일시정지 단추의 선택은 기억해요.
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const clipKey = 'ohabout.pauseClips';
-  const clips = [...document.querySelectorAll('[data-clip]')].map(box => ({
-    box, video: box.querySelector('video'), button: box.querySelector('.clip-pause'), picture: box.querySelector('picture'), ratio: 0,
-  })).filter(clip => clip.video && 'IntersectionObserver' in window);
-  let userPaused = false;
-  let zoomOpen = false;
-  try { userPaused = localStorage.getItem(clipKey) === 'true'; } catch { /* 저장소를 못 쓰면 이 화면에서만 적용돼요 */ }
-  const clipSrc = clip => clip.video.dataset[root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'];
-  const clipPoster = clip => clip.video.dataset[root.getAttribute('data-theme') === 'dark' ? 'posterDark' : 'posterLight'];
-  const setHidden = (node, value) => { if (node.hidden !== value) node.hidden = value; };
-  function stopClip(clip) {
-    clip.video.pause();
-  }
-  function syncClips() {
-    const allow = !reduceMotion.matches && !document.hidden && !zoomOpen;
-    for (const clip of clips) {
-      const { video, button, picture } = clip;
-      if (button) {
-        button.hidden = reduceMotion.matches;
-        button.setAttribute('aria-pressed', String(userPaused));
-        const label = userPaused ? button.dataset.play : button.dataset.pause;
-        button.setAttribute('aria-label', label);
-        button.setAttribute('title', label);
-      }
-      if (reduceMotion.matches) {
-        stopClip(clip);
-        setHidden(video, true);
-        delete video.dataset.shown;
-        if (picture) setHidden(picture, false);
-        continue;
-      }
-      const want = allow && !userPaused && clip.ratio >= 0.2 && !clip.box.closest('[hidden]');
-      if (!want) { stopClip(clip); continue; }
-      const src = clipSrc(clip);
-      if (video.getAttribute('src') !== src) {
-        video.poster = clipPoster(clip);
-        video.setAttribute('src', src);
-      }
-      setHidden(video, false);
-      video.dataset.shown = 'true';
-      if (picture) setHidden(picture, true);
-      video.play()?.catch(() => { /* 자동 재생이 막히면 정지 그림처럼 멈춰 있어요 */ });
-    }
-  }
-  if (clips.length) {
-    const seen = new IntersectionObserver(entries => {
-      for (const { target, intersectionRatio } of entries) {
-        const clip = clips.find(item => item.box === target);
-        if (clip) clip.ratio = intersectionRatio;
-      }
-      syncClips();
-    }, { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] });
-    for (const clip of clips) {
-      seen.observe(clip.box);
-      clip.video.addEventListener('error', () => {
-        // 영상을 못 받으면 정지 그림으로 돌아가요.
-        stopClip(clip);
-        clip.video.removeAttribute('src');
-        setHidden(clip.video, true);
-        delete clip.video.dataset.shown;
-        if (clip.picture) setHidden(clip.picture, false);
-        clip.ratio = 0;
-      });
-      clip.button?.addEventListener('click', () => {
-        userPaused = !userPaused;
-        try { localStorage.setItem(clipKey, String(userPaused)); } catch { /* 이 화면에는 적용돼요 */ }
-        syncClips();
-      });
-    }
-    // 장면 탭이 패널의 hidden 을 바꾸면 숨겨진 패널의 영상은 멈추고 보이는 패널의 영상이 이어서 재생돼요.
-    const panelWatch = new MutationObserver(syncClips);
-    for (const panel of document.querySelectorAll('[data-panel]')) panelWatch.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
-    document.addEventListener('visibilitychange', syncClips);
-    document.addEventListener('ohabout-theme', syncClips);
-    reduceMotion.addEventListener?.('change', syncClips);
-    window.addEventListener('storage', event => {
-      if (event.key !== clipKey) return;
-      userPaused = event.newValue === 'true';
-      syncClips();
+  const menu = document.querySelector('.compact-nav');
+  if (menu) {
+    document.addEventListener('click', event => {
+      if (menu.open && (!menu.contains(event.target) || event.target.closest('a'))) menu.open = false;
     });
-    document.addEventListener('ohabout-zoom', event => { zoomOpen = event.detail === true; syncClips(); });
-    syncClips();
+    document.addEventListener('keydown', event => {
+      if (menu.open && event.key === 'Escape') {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+    });
   }
 
-  const chapters = document.querySelector('[data-chapters]');
-  if (chapters) {
-    const video = chapters.closest('figure').querySelector('video');
-    const buttons = [...chapters.querySelectorAll('[data-chapter]')];
-    const caption = chapters.closest('figure').querySelector('[data-narration-line]');
-    const original = caption.textContent;
-    const syncTime = () => {
-      chapters.hidden = reduceMotion.matches || !video.dataset.shown;
-      const current = buttons.filter(button => video.currentTime >= Number(button.dataset.chapter)).pop();
-      const line = chapters.hidden ? original : current?.dataset.narration ?? original;
-      if (caption.textContent !== line) caption.textContent = line;
-      for (const button of buttons) {
-        const pressed = String(button === current);
-        if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
-      }
+  // The posters reserve space. Only request a movie when it can actually be watched.
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const clips = new Map();
+  const zoom = document.querySelector('.zoom-dialog');
+  const source = video => video.dataset[root.getAttribute('data-theme')];
+  const poster = video => root.getAttribute('data-theme') === 'dark' ? video.dataset.posterDark : video.dataset.posterLight;
+  const observer = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const item = clips.get(entry.target);
+      item.visible = entry.isIntersecting && entry.intersectionRatio >= 0.2;
+      item.sync();
+    }
+  }, { threshold: [0, 0.2] }) : null;
+
+  const pauseKey = 'ohabout.pauseClips';
+  let pausedByUser = false;
+  try { pausedByUser = localStorage.getItem(pauseKey) === 'true'; } catch { /* Per-page preference. */ }
+  const manualOnly = () => reduceMotion.matches || !!window.navigator?.connection?.saveData || !observer;
+  const setPaused = value => {
+    pausedByUser = value;
+    for (const item of clips.values()) {
+      item.paused = value || manualOnly();
+      item.sync();
+    }
+  };
+  window.addEventListener('storage', event => {
+    if (event.key === pauseKey) setPaused(event.newValue === 'true');
+  });
+
+  for (const box of document.querySelectorAll('[data-clip]')) {
+    const video = box.querySelector('video');
+    const picture = box.querySelector('picture');
+    const progress = box.querySelector('.clip-pause circle');
+    const button = box.querySelector('.clip-pause');
+    const figure = box.closest('figure');
+    const chapters = figure.querySelector('[data-chapters]');
+    const caption = figure.querySelector('[data-narration-line]');
+    const steps = [...figure.querySelectorAll('[data-chapter]')];
+    const item = {
+      visible: !observer, paused: manualOnly() || pausedByUser,
+      sync,
     };
-    for (const button of buttons) button.addEventListener('click', () => {
-      video.currentTime = Number(button.dataset.chapter);
-      syncTime();
+    clips.set(box, item);
+    video.muted = true;
+    button.hidden = false;
+    if (chapters) chapters.hidden = false;
+    function updateTime() {
+      if (video.duration) progress.setAttribute('stroke-dashoffset', String(1 - video.currentTime / video.duration));
+      if (!chapters) return;
+      const current = steps.filter(step => Number(step.dataset.chapter) <= video.currentTime).pop();
+      for (const step of steps) step.setAttribute('aria-pressed', String(step === current));
+      if (current && caption.textContent !== current.dataset.narration) caption.textContent = current.dataset.narration;
+    }
+    function updateButton() {
+      button.setAttribute('aria-pressed', String(item.paused));
+      button.title = item.paused ? button.dataset.play : button.dataset.pause;
+      button.setAttribute('aria-label', button.title);
+    }
+    function play(at) {
+      const src = source(video);
+      if (video.getAttribute('src') !== src) {
+        video.poster = poster(video);
+        video.setAttribute('src', src);
+      }
+      if (at != null) video.currentTime = at;
+      const attempt = video.play();
+      attempt?.catch(error => {
+        if (error.name !== 'AbortError' && video.paused) {
+          item.paused = true;
+          updateButton();
+        }
+      });
+    }
+    function sync() {
+      if (video.hasAttribute('src') && video.getAttribute('src') !== source(video)) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        video.hidden = true;
+        picture.hidden = false;
+      }
+      const active = item.visible && !box.closest('[hidden]') && !document.hidden && !zoom?.open;
+      if (!active || item.paused) video.pause();
+      else if (video.paused) play();
+      updateButton();
+    }
+    video.addEventListener('playing', () => {
+      video.hidden = false;
+      picture.hidden = true;
+      updateTime();
     });
-    for (const type of ['loadedmetadata', 'timeupdate', 'error']) video.addEventListener(type, syncTime);
-    reduceMotion.addEventListener?.('change', syncTime);
+    video.addEventListener('error', () => {
+      item.paused = true;
+      video.hidden = true;
+      picture.hidden = false;
+      video.removeAttribute('src');
+      updateButton();
+    });
+    video.addEventListener('loadedmetadata', updateTime);
+    video.addEventListener('timeupdate', updateTime);
+    button.addEventListener('click', () => {
+      if (manualOnly()) {
+        item.paused = !item.paused;
+        sync();
+      } else {
+        setPaused(!item.paused);
+        try { localStorage.setItem(pauseKey, String(pausedByUser)); } catch { /* Per-page preference. */ }
+      }
+    });
+    for (const step of steps) step.addEventListener('click', () => {
+      const at = Number(step.dataset.chapter);
+      if (item.paused && video.readyState) video.currentTime = at;
+      else {
+        item.paused = false;
+        play(at);
+      }
+      updateTime();
+      updateButton();
+    });
+    observer?.observe(box);
+    updateButton();
+    updateTime();
+  }
+
+  const syncAll = () => clips.forEach(clip => clip.sync());
+  document.addEventListener('visibilitychange', syncAll);
+  document.addEventListener('ohabout-theme', syncAll);
+  reduceMotion.addEventListener?.('change', () => setPaused(pausedByUser));
+  const panels = new MutationObserver(syncAll);
+  for (const panel of document.querySelectorAll('[data-panel]')) {
+    panels.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  if (typeof zoom?.showModal === 'function') {
+    let opened;
+    const body = zoom.querySelector('[data-zoom-body]');
+    const close = zoom.querySelector('[data-close-zoom]');
+    function open(trigger, figure, fromStart) {
+      const box = figure.querySelector('[data-clip]');
+      const video = box.querySelector('video');
+      const big = document.createElement('video');
+      const description = video.getAttribute('aria-label');
+      const steps = [...figure.querySelectorAll('[data-chapter]')];
+      const line = document.createElement('p');
+      line.className = 'player-caption';
+      line.textContent = description;
+      const [label, ...details] = description.split(' · ');
+      zoom.querySelector('h2').textContent = figure.getAttribute('aria-label') || label;
+      if (details.length) line.textContent = details.join(' · ');
+      else if (!steps.length) line.hidden = true;
+      big.muted = true;
+      big.playsInline = true;
+      big.controls = true;
+      big.className = video.className;
+      big.setAttribute('aria-label', description);
+      big.poster = poster(video);
+      big.src = source(video);
+      if (!fromStart && video.currentTime) big.currentTime = video.currentTime;
+      if (steps.length) big.addEventListener('timeupdate', () => {
+        const step = steps.filter(s => Number(s.dataset.chapter) <= big.currentTime).pop();
+        if (step && line.textContent !== step.dataset.narration) line.textContent = step.dataset.narration;
+      });
+      big.addEventListener('error', () => {
+        const still = box.querySelector('picture').cloneNode(true);
+        still.hidden = false;
+        big.replaceWith(still);
+      });
+      opened = { trigger, video, big };
+      body.replaceChildren(big, line);
+      zoom.showModal();
+      syncAll();
+      close.focus();
+      big.play().catch(() => {});
+    }
+    for (const trigger of document.querySelectorAll('[data-enlarge]')) {
+      const figure = trigger.closest('figure');
+      const box = figure.querySelector('[data-clip]');
+      if (!box) continue;
+      trigger.hidden = false;
+      trigger.addEventListener('click', () => open(trigger, figure, false));
+      box.addEventListener('click', event => {
+        if (!event.target.closest('button')) open(trigger, figure, false);
+      });
+    }
+    const watch = document.querySelector('[data-watch]');
+    watch?.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      open(watch, document.getElementById('tour'), true);
+    });
+    close.addEventListener('click', () => zoom.close());
+    zoom.addEventListener('click', event => { if (event.target === zoom) zoom.close(); });
+    zoom.addEventListener('close', () => {
+      if (!opened) return;
+      const { trigger, video, big } = opened;
+      if (big.currentSrc && big.currentSrc === video.currentSrc && !big.ended && video.readyState) video.currentTime = big.currentTime;
+      big.pause();
+      big.removeAttribute('src');
+      big.load();
+      body.replaceChildren();
+      opened = null;
+      syncAll();
+      trigger.focus({ preventScroll: true });
+    });
   }
 
   for (const button of document.querySelectorAll('[data-copy]')) {
@@ -195,62 +296,6 @@ ready(() => {
       word.textContent = copied ? button.dataset.success : normal;
       status.textContent = copied ? button.dataset.success : button.dataset.failure;
       reset = setTimeout(() => { word.textContent = normal; }, 2000);
-    });
-  }
-
-  // The dialog provides native playback, seeking and full screen even when autoplay is off.
-  const zoom = document.querySelector('.zoom-dialog');
-  if (zoom && typeof zoom.showModal === 'function') {
-    const close = zoom.querySelector('[data-close-zoom]');
-    let opener;
-    let inlineVideo;
-    const open = (trigger, figure) => {
-      const picture = figure.querySelector('picture');
-      if (!picture) return;
-      opener = trigger;
-      const body = [picture.cloneNode(true)];
-      const clip = figure.querySelector('[data-clip] video');
-      inlineVideo = clip;
-      if (clip) {
-        const big = document.createElement('video');
-        big.muted = true;
-        big.controls = true;
-        big.playsInline = true;
-        big.className = clip.className;
-        big.setAttribute('aria-label', clip.getAttribute('aria-label') || '');
-        big.poster = clipPoster({ video: clip });
-        big.src = clipSrc({ video: clip });
-        if (clip.dataset.shown && clip.currentTime && !clip.ended) big.currentTime = clip.currentTime;
-        body[0] = big;
-        // A deliberate play action is still available with reduced motion or paused previews.
-        if (!reduceMotion.matches && !userPaused) big.play()?.catch(() => {});
-      }
-      zoom.querySelector('[data-zoom-body]').replaceChildren(...body);
-      document.dispatchEvent(new CustomEvent('ohabout-zoom', { detail: true }));
-      zoom.showModal();
-      close.focus();
-    };
-    document.addEventListener('click', event => {
-      const link = event.target.closest('[data-overview]');
-      if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      open(link, link.closest('figure'));
-    });
-    for (const button of document.querySelectorAll('[data-enlarge]')) {
-      button.hidden = false;
-      button.addEventListener('click', () => open(button, button.closest('figure')));
-    }
-    close.addEventListener('click', () => zoom.close());
-    zoom.addEventListener('click', event => { if (event.target === zoom) zoom.close(); });
-    zoom.addEventListener('close', () => {
-      const played = zoom.querySelector('video');
-      if (played && inlineVideo?.dataset.shown && played.currentSrc === inlineVideo.currentSrc) {
-        inlineVideo.currentTime = played.currentTime;
-      }
-      inlineVideo = null;
-      zoom.querySelector('[data-zoom-body]').replaceChildren();
-      document.dispatchEvent(new CustomEvent('ohabout-zoom', { detail: false }));
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
     });
   }
 
