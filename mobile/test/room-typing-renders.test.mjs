@@ -64,3 +64,20 @@ test('topRow: 스크롤 칸 맨 위에 걸친 글을 반씩 나눠 찾아요(덮
   assert.match(save, /topRow\(el, rect\.top \+ 12\)/);
   assert.doesNotMatch(save, /elementFromPoint/, '덮은 화면을 집지 않게');
 });
+
+// React 는 value 를 받은 textarea 의 defaultValue 도 글자마다 고쳐 칸 안 글 마디를 갈아 끼워요. Chrome 은 그 바뀜 때문에 위쪽 :has() 를
+// 모두 다시 봐서 긴 방에서는 글자마다 600여 요소를 다시 계산했어요(PERF-w6). 폰·Mac 입력칸 모두 value 를 넘기지 않고 코드가 바꾼 글만 넣어요.
+test('입력칸 글 칸은 value 를 React 에 넘기지 않고, 코드가 바꾼 글만 높이 맞추기 전에 칸에 넣어요(폰·Mac)', () => {
+  const phone = read('../src/ui/Composer.jsx');
+  const box = phone.slice(phone.indexOf('<textarea'), phone.indexOf('/>', phone.indexOf('<textarea')));
+  assert.match(box, /className=\{`composer-input/);
+  assert.doesNotMatch(box, /\b(value|defaultValue)=\{/, '폰 글 칸에 value·defaultValue 를 넘기지 않아요');
+  const sync = 'useLayoutEffect(() => {\n    const el = input.current;\n    if (el && el.value !== text) el.value = text;\n  }, [text]);';
+  assert.ok(phone.includes(sync), '코드가 바꾼 글(고르기·이모지·보낸 뒤 비우기)은 칸에 넣어요');
+  assert.ok(phone.indexOf(sync) < phone.indexOf('useAutoGrow(input, text, composerMax);'), '높이 맞추기보다 먼저');
+  const mac = read('../../app/src/components/Composer.jsx');
+  const macBox = mac.slice(mac.indexOf('<AutoTextarea ref={input} className="composer-input"'), mac.indexOf('/>', mac.indexOf('<AutoTextarea ref={input} className="composer-input"')));
+  assert.ok(macBox.length > 0);
+  assert.doesNotMatch(macBox, /\b(value|defaultValue)=\{/, 'Mac 글 칸도 value 를 넘기지 않아요');
+  assert.match(mac, /if \(el && el\.value !== text\) el\.value = text;/);
+});
