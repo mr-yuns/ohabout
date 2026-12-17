@@ -34,10 +34,33 @@ test('RoomScreen: 돌아올 자리는 스크롤이 멈춘 뒤에만 재요(스�
   const src = read('../src/ui/RoomScreen.jsx');
   const onScroll = src.slice(src.indexOf('const onScroll = (e) => {'), src.indexOf('const toBottom'));
   assert.doesNotMatch(onScroll, /document\.elementFromPoint/);
-  assert.match(onScroll, /setTimeout\(\(\) => savePosition\(el\), SAVE_POS_MS\)/);
+  assert.match(onScroll, /pendingSave\.current = el; savePosTimer\.current = setTimeout\(\(\) => flushRef\.current\(\), SAVE_POS_MS\);/);
+});
+
+test('RoomScreen: 스크롤하고 곧바로 나가거나 다른 화면이 덮어도 기다리던 자리를 바로 적어요', () => {
+  const src = read('../src/ui/RoomScreen.jsx');
+  assert.match(src, /useLayoutEffect\(\(\) => \{ if \(!active\) flushRef\.current\(true\); \}, \[active\]\);/);
+  assert.match(src, /useLayoutEffect\(\(\) => \(\) => flushRef\.current\(true\), \[\]\);/);
+  assert.match(src, /if \(\(!visible\.current && !leaving\) \|\| !el\.isConnected \|\| !el\.dataset\.placed\) return;/);
 });
 
 test('Markdown 은 memo 라 같은 글은 다시 나누지 않아요(Mac·폰 공용)', () => {
   const src = read('../../app/src/lib/markdown.jsx');
   assert.match(src, /export const Markdown = memo\(MarkdownBody\);/);
+});
+
+test('topRow: 스크롤 칸 맨 위에 걸친 글을 반씩 나눠 찾아요(덮은 화면과 상관없이)', async () => {
+  const { topRow } = await import('../src/ui/topRow.js');
+  const row = (top, h, id) => ({ id, getBoundingClientRect: () => ({ top, bottom: top + h }) });
+  const rows = [row(-300, 100, 'm-1'), row(-200, 150, 'm-2'), row(-50, 80, 'm-3'), row(30, 60, 'm-4'), row(90, 40, 'm-5')];
+  const el = { querySelectorAll: () => rows };
+  assert.equal(topRow(el, 12).id, 'm-3', '맨 위(12px)에 걸친 글');
+  assert.equal(topRow(el, 29).id, 'm-3');
+  assert.equal(topRow(el, 30).id, 'm-4', '글 끝(30)부터는 다음 글');
+  assert.equal(topRow(el, 500), null, '모두 위로 지나감');
+  assert.equal(topRow({ querySelectorAll: () => [] }, 0), null);
+  const src = read('../src/ui/RoomScreen.jsx');
+  const save = src.slice(src.indexOf('const savePosition = '), src.indexOf('const flushPosition = '));
+  assert.match(save, /topRow\(el, rect\.top \+ 12\)/);
+  assert.doesNotMatch(save, /elementFromPoint/, '덮은 화면을 집지 않게');
 });

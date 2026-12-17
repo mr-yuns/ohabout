@@ -3,6 +3,7 @@ import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 // 방과 스레드 화면: 글 목록(위로 올리면 지난 글, 날짜 구분선, 같은 사람의 이어 쓴 글 묶기, 처음 안 읽은 글 표시),
 // 쓰기(멘션·사진·파일), 길게 눌러 메뉴(반응·답글·답장·복사), 왼쪽으로 밀어 답장, 스레드, 판정, 나에게 온 질문에 직접 답하기.
 // 채널이면 머리줄 오른쪽에 "내 AI에게 묻기"(채널 AI 화면, 실행은 내 Mac).
+import { topRow } from './topRow.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
@@ -488,25 +489,37 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   };
 
   const savePosTimer = useRef(0);
-  useEffect(() => () => clearTimeout(savePosTimer.current), []);
-  const savePosition = (el) => {
-    if (!visible.current || !el.isConnected || !el.dataset.placed) return;
+  const pendingSave = useRef(null); // 멈추기를 기다리는 스크롤 칸(아직 돌아올 자리를 안 잰 것)
+  const savePosition = (el, leaving = false) => {
+    if ((!visible.current && !leaving) || !el.isConnected || !el.dataset.placed) return;
     const rect = el.getBoundingClientRect();
-    const anchor = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 12)?.closest('article.msg');
-    if (anchor && el.contains(anchor) && anchor.id) { // 보내는 중인 글(번호 없음)은 자리 기준으로 쓰지 않음
+    const anchor = topRow(el, rect.top + 12);
+    if (anchor && anchor.id) { // 보내는 중인 글(번호 없음)은 자리 기준으로 쓰지 않음
       const id = Number(anchor.id.slice(2));
       if (id !== threadId) draft.position = { id, offset: anchor.getBoundingClientRect().top - rect.top, top: el.scrollTop };
     }
   };
+  // 기다리던 재기를 바로 해요. 스크롤하고 곧바로 나가거나(멈춤 120ms 전) 다른 화면이 덮어도 돌아올 자리를 잃지 않게.
+  const flushPosition = (leaving = false) => {
+    clearTimeout(savePosTimer.current);
+    const el = pendingSave.current;
+    pendingSave.current = null;
+    if (el) savePosition(el, leaving);
+  };
+  const flushRef = useRef(flushPosition);
+  flushRef.current = flushPosition;
+  useLayoutEffect(() => { if (!active) flushRef.current(true); }, [active]);
+  useLayoutEffect(() => () => flushRef.current(true), []); // 화면이 빠질 때(아직 DOM 이 붙어 있는 동안)
   const onScroll = (e) => {
     const el = e.currentTarget;
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     nearBottom.current = near;
     if (visible.current && el.dataset.placed) {
       clearTimeout(savePosTimer.current);
+      pendingSave.current = null;
       if (near && !hasNewer) draft.position = null;
       // 돌아올 자리(맨 위 글)는 스크롤이 멈춘 뒤 한 번만 재요: 스크롤마다 elementFromPoint·레이아웃 읽기를 하면 긴 방 스크롤이 거칠어져요.
-      else savePosTimer.current = setTimeout(() => savePosition(el), SAVE_POS_MS);
+      else { pendingSave.current = el; savePosTimer.current = setTimeout(() => flushRef.current(), SAVE_POS_MS); }
     }
     if (el.scrollTop < 160) loadOlder();
     if (near) { markRead(messages); if (below) setBelow(0); } else if (!below && el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight) setBelow(-1);
