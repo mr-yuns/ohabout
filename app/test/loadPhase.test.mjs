@@ -100,9 +100,9 @@ test('폰도 그대로 가져다 씀: 브라우저·Electron 전용 API 에 기�
   assert.match(src, /^import \{ useLayoutEffect, useRef, useState \} from 'react';$/m);
 });
 
-test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄이기에서 스피너는 멈춘 점 셋, 두 앱이 불러옴', () => {
+test('공용 모양(loading.css): 표시 넷과 키프레임 다섯, 움직임 줄이기에서 스피너는 멈춘 점 셋, 두 앱이 불러옴', () => {
   const css = read('../src/loading.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]), ['spin', 'load-bar', 'sk-sheen', 'ai-shimmer']);
+  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]), ['spin', 'load-bar', 'sk-sheen', 'ai-shimmer', 'ai-shimmer-text']); // 반짝 글씨는 띠와 그 안의 글이 짝으로 움직여요
   assert.match(css, /animation: spin \.8s steps\(48\) infinite;/); // 초당 60번만 바뀌게(120Hz 화면에서 창 전체 다시 내보내기를 반으로)
   assert.match(css, /\.spin\.sm \{ --spin-s: 12px; --spin-w: 1\.5px; \}/);
   assert.match(css, /\.spin\.md \{ --spin-s: 16px; --spin-w: 2px; \}/);
@@ -130,7 +130,9 @@ test('공용 모양(loading.css): 표시 넷과 키프레임 넷, 움직임 줄�
     assert.match(rule, /radial-gradient\(circle closest-side, currentColor [^)]*\) 0 50% \/ 33\.334% 100% repeat-x;/, '같은 칸에 점 셋, 글자색');
   }
   assert.doesNotMatch(media, /animation-iteration-count: infinite/);
-  for (const sel of ['\\.sk::after', '\\.load-bar::after', '\\.ai-shimmer']) { // 뼈대 빛 띠는 ::after(transform) 라 거기서 멈춰요
+  assert.match(media, /\n  \.ai-shimmer-band \{ display: none; \}/);
+  assert.match(media, /:where\(html\[data-reduced-motion\]\) \.ai-shimmer-band \{ display: none; \}/);
+  for (const sel of ['\\.sk::after', '\\.load-bar::after']) { // 뼈대 빛 띠는 ::after(transform) 라 거기서 멈춰요
     assert.match(media, new RegExp(`\\n  ${sel} \\{ animation: none;`), `@media ${sel}`);
     assert.match(media, new RegExp(`:where\\(html\\[data-reduced-motion\\]\\) ${sel} \\{ animation: none;`), `폰 ${sel}`);
   }

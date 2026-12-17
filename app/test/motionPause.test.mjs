@@ -64,11 +64,20 @@ test('installMotionPause: 숨음은 html 표시, 화면 밖은 요소 표시, DO
   assert.equal(listeners.visibilitychange, undefined);
 });
 
-test('loading.css: 멈춤은 play-state 만 바꿔요(모양·속도 그대로), 뼈대 빛 띠는 transform 으로', () => {
+test('loading.css: 멈춤은 play-state 만 바꿔요(모양·속도 그대로), 뼈대 빛 띠·반짝 글씨는 transform 으로', () => {
   const css = readFileSync(new URL('../src/loading.css', import.meta.url), 'utf8');
-  assert.match(css, /html\[data-page-hidden\] :is\(\.spin, \.ai-shimmer, \.sk::after, \.load-bar::after\)/);
+  // 가상 요소는 :is() 안에서 무시되므로 따로 적어요(반짝 글씨는 띠와 그 안의 글 둘 다 멈춰야 제자리).
+  assert.match(css, /html\[data-page-hidden\] :is\(\.spin, \.ai-shimmer-band\), html\[data-page-hidden\] \.ai-shimmer-band::before,\nhtml\[data-page-hidden\] \.sk::after, html\[data-page-hidden\] \.load-bar::after,/);
+  assert.match(css, /\.ai-shimmer\[data-offscreen\] > \.ai-shimmer-band, \.ai-shimmer\[data-offscreen\] > \.ai-shimmer-band::before,/);
+  assert.doesNotMatch(css, /:is\([^)]*::(before|after)/, ':is() 안에 가상 요소 없음');
   assert.match(css, /\[data-offscreen\][^{]*\{ animation-play-state: paused !important; \}/);
   assert.match(css, /@keyframes sk-sheen \{ from \{ transform: translateX\(-54\.545%\); \} to \{ transform: translateX\(0\); \} \}/);
   assert.doesNotMatch(css.match(/@keyframes sk-sheen[^}]*}[^}]*}/)[0], /background-position/);
   assert.match(css, /\.spin \{[^}]*will-change: transform;/);
+  // 반짝 글씨: 띠(오른쪽으로 글 폭 2배)와 그 안의 글(왼쪽으로 같은 만큼)이 서로 반대로 움직여 글은 제자리, 다시 칠하는 background-position 없음
+  assert.match(css, /@keyframes ai-shimmer \{ from \{ transform: translateX\(0\); \} to \{ transform: translateX\(50%\); \} \}/);
+  assert.match(css, /@keyframes ai-shimmer-text \{ from \{ transform: translateX\(0\); \} to \{ transform: translateX\(-200%\); \} \}/);
+  assert.match(css, /\.ai-shimmer-band \{[^}]*left: -300%; width: 400%;[^}]*animation: ai-shimmer 1\.6s linear infinite;/);
+  assert.match(css, /\.ai-shimmer-band::before \{[^}]*content: attr\(data-text\);[^}]*left: 75%; width: 25%;[^}]*animation: ai-shimmer-text 1\.6s linear infinite;/);
+  assert.doesNotMatch(css, /background-position|background-clip: text/);
 });

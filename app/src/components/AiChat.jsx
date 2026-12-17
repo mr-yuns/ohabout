@@ -61,6 +61,7 @@ import { TasksPanel, focusInfoSection } from './SessionInfo.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
 import { t as coreT } from '../../core/i18n/index.mjs';
+import { Shimmer } from '../ui/Shimmer.jsx';
 
 // 내 AI 와 나눈 기록을 읽고, 새로 생기는 줄을 이어 붙입니다. api: 그 범위의 통로(없으면 빈 기록).
 // live: 그 범위에서 지금 쓰는 중인 진행(조각)과 줄 서 있는 내 요청. 메인 프로세스가 범위마다 들고 있어서, 열 때 받아 오고 묶음으로 이어 받습니다.
@@ -803,7 +804,7 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
           {items.map((x) => (
             <div key={x.id} className="ai-side-item">
               <div className="ai-side-q selectable">{x.q}</div>
-              {x.state === 'busy' ? <div className="part-head static"><span className="part-label ai-shimmer">{t('ai.chat.writing')}</span></div>
+              {x.state === 'busy' ? <div className="part-head static"><Shimmer className="part-label" text={t('ai.chat.writing')} /></div>
                 : x.state === 'error' ? <div className="ai-event error"><Icon.Info size={14} /><span>{sentenceLines(x.a)}</span></div>
                   : <MemoMarkdown conversation text={x.a} className="ai-text chat-prose" />}
             </div>
@@ -1695,7 +1696,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               <div className="ai-reply live">
                 <PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
-                {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><span className="part-label ai-shimmer">{t('ai.chat.preparing')}</span></div></div>}
+                {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><Shimmer className="part-label" text={t('ai.chat.preparing')} /></div></div>}
               </div>
             )}
             {/* 진행 말풍선에 칸이 없는 승인 요청(진행 없이 묻는 일)도 여기서 승인할 수 있게 따로 보입니다(가운데 창을 띄우지 않으므로). */}
@@ -1716,7 +1717,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 // 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 여기에는 기다림 글을 두지 않아요(같은 기다림을 세 번 보이지 않게, 최종 검토 M1).
                 if (waiting) return dock.length ? null : <><Icon.Clock size={13} className="live-wait" />{WAITING.test(l.text) ? l.text : t('ai.parts.awaiting')}</>;
                 const since = streaming && live.startedAt ? live.startedAt : 0;
-                if (l.shimmer) return <><span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span>{since > 0 && live.parts.length > 0 && <LiveClock key={live.streamId} since={since} bare tail={clockTail} />}</>; // 첫 칸이 오기 전에는 시계를 붙이지 않음(움직이는 표시는 하나)
+                if (l.shimmer) return <><Shimmer title={activity.progress || undefined} text={l.text} />{since > 0 && live.parts.length > 0 && <LiveClock key={live.streamId} since={since} bare tail={clockTail} />}</>; // 첫 칸이 오기 전에는 시계를 붙이지 않음(움직이는 표시는 하나)
                 // 내 요청의 차례는 "작업 중", 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
                 return since > 0 && live.parts.length ? <LiveClock key={live.streamId} since={since} label={activity.why ? l.text : ''} tail={clockTail} /> : l.text;
               })();

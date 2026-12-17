@@ -15,6 +15,7 @@ import { Icon, Spinner, haptic } from './parts.jsx';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import { sameScope, toolName } from './aiState.js';
 import { LIVE_STATES, agentRunCounts, ago, hasRunningCommand, partTaskState, quietFor, span, stateWord } from '@app/lib/aiTasks.js';
+import { Shimmer } from '@app/ui/Shimmer.jsx';
 
 // 작업판(Mac 이 보낸 extra.tasks, 설계 agent-visibility): 기록·진행 속 보조 AI 줄이 차례가 끝난 뒤에도 지금 상태를 보이고,
 // 일하는 중 줄이 "보조 에이전트 2개"·"소식 없음"을 셉니다. byId 가 null 이면(옛 Mac) 조각의 상태만 봅니다.
@@ -195,7 +196,7 @@ function ThinkingRow({ p }) {
     <div className="ai-step static">
       <div className="ai-step-head">
         <Icon.Bulb size={14} className="ai-kind" />
-        {p.done ? <span className="ai-step-label">{thinkingLabel(p)}</span> : <span className="ai-shimmer">{thinkingLabel(p)}</span>}
+        {p.done ? <span className="ai-step-label">{thinkingLabel(p)}</span> : <Shimmer text={thinkingLabel(p)} />}
         {/* '생각함 · 3초 · 실패 원인 찾기': 제목도 ' · '로 이어 붙여요(줄 머리 간격만큼 벌어지지 않게, 점검 PX-039) */}
         {p.title ? <span className="ai-step-target plain think-title">{`· ${p.title}`}</span> : null}
       </div>

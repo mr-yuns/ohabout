@@ -31,6 +31,7 @@ import { GRACE_MS } from './connNotice.js';
 import { LimitGroups, LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { platformOf, summaryLine, warnLine } from './aiLimits.js';
 import './composer.css';
+import { Shimmer } from '@app/ui/Shimmer.jsx';
 
 const TEXT_MAX = 20000;
 // 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
@@ -397,7 +398,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
         {parts.filter((p) => p.kind === 'question').map((q) => <QuestionCard key={q.id} p={q} />)}
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
-        {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><span className="ai-shimmer">{activityLine(activity)}</span></p> : null}
+        {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><Shimmer text={activityLine(activity)} /></p> : null}
         {live.on ? <LiveStatus since={live.since} waiting={waiting} parts={parts} /> : null}
       </div>
     </div>

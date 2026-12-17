@@ -21,6 +21,7 @@ import { LIVE_STATES, agentRunCounts, partTaskState, span, stateWord } from '../
 import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
+import { Shimmer } from '../ui/Shimmer.jsx';
 
 // 답 글: 바뀐 글만 다시 해석합니다.
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
@@ -115,7 +116,7 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
   return (
     <Fold k={k} match={useFound(p)} className="part-think" head={<>
       <Icon.Bulb size={14} className="part-dim" />
-      <span className={`part-label${p.done ? '' : ' ai-shimmer'}`}>{!p.done && title ? title : thinkingLabel(p)}</span>
+      {p.done ? <span className="part-label">{thinkingLabel(p)}</span> : <Shimmer className="part-label" text={title || thinkingLabel(p)} />}
       {p.done && title && <span className="part-target" title={title}>{title}</span>}
     </>}>
       {p.text ? <MemoMarkdown conversation text={p.text} className="part-think-text ai-text chat-prose" /> : null}

@@ -685,12 +685,12 @@ test('진행 칸: 실시간 글·생각 중·도구 한 줄·할 일·승인 대
     // 최종 검토 G4: 진행 줄은 Mac 공용 activityLine 으로 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만). 예전에는
     // "내 요청을 처리하고 있어요 · 훅을 실행하고 있어요"처럼 두 문장을 이어 붙였어요.
     const working = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [] }, activity: { label: '처리하는 중', progress: '훅을 실행하고 있어요' } }));
-    assert.match(working, /<p class="ai-activity"><span class="ai-shimmer">훅을 실행하는 중<\/span><\/p>/);
+    assert.match(working, /<p class="ai-activity"><span class="ai-shimmer">훅을 실행하는 중<span class="ai-shimmer-band" aria-hidden="true" data-text="훅을 실행하는 중"><\/span><\/span><\/p>/);
     const plain = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [] }, activity: { label: '처리하는 중' } }));
-    assert.match(plain, /<span class="ai-shimmer">처리하는 중<\/span>/);
+    assert.match(plain, /<span class="ai-shimmer">처리하는 중<span class="ai-shimmer-band"/);
     assert.doesNotMatch(working, /class="spin /);
     const think = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'codex', live: { on: true, parts: [{ id: 'th', kind: 'thinking', done: false }] }, activity: { label: '생각하는 중' } }));
-    assert.match(think, /<span class="ai-shimmer">생각하는 중<\/span>/, '생각 중은 반짝 글씨 "생각하는 중"(말줄임표·기울임 없음)');
+    assert.match(think, /<span class="ai-shimmer">생각하는 중<span class="ai-shimmer-band" aria-hidden="true" data-text="생각하는 중">/, '생각 중은 반짝 글씨 "생각하는 중"(말줄임표·기울임 없음)');
     assert.doesNotMatch(think, /ai-activity/, '생각하는 중 한 줄이 있으면 진행 줄은 숨김(반짝 글씨는 하나만)');
     assert.match(think, /Codex/);
     assert.equal(renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: false, parts: [] }, activity: null })), '');
