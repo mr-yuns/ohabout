@@ -28,36 +28,36 @@ Meet Orbit, a fictional team. Agent replies and test results are simulated.
 <table>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>Resume work with a teammate’s decision</strong></p>
-  <p>A payment retry creates a second order. Sophia asks the team which ID to use. Daniel checks with his own agent and replies in the channel. Sophia resumes her original session with his decision to reuse the order ID.</p>
-  <a href="https://www.ohabout.com/#tour">Watch both sides · 50 seconds →</a>
+  <p><strong>Resume with a decision</strong></p>
+  <p>How do we prevent duplicate orders? A teammate checks with their agent. Bring their decision back to your original task in one click.</p>
+  <a href="https://www.ohabout.com/#tour">Watch 50 seconds →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/#tour"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/share-en-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/share-en-dark.webp">
-    <img src="docs/images/walkthroughs/share-en.webp" width="380" alt="Resume work with a teammate’s decision">
+    <img src="docs/images/walkthroughs/share-en.webp" width="380" alt="Resume with a decision">
   </picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>Share the result, keep the notes private</strong></p>
-  <p>After 40 retries, there are no duplicate orders. Sophia removes her personal notes from the preview and shares just the test result with the channel.</p>
-  <a href="https://www.ohabout.com/docs/sharing">See what teammates receive →</a>
+  <p><strong>Share just the result</strong></p>
+  <p>40 retries, no duplicate orders. Remove private notes from the preview before posting the result.</p>
+  <a href="https://www.ohabout.com/docs/sharing">See the preview →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/docs/sharing"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/agents-en-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/agents-en-dark.webp">
-    <img src="docs/images/walkthroughs/agents-en.webp" width="380" alt="Share the result, keep the notes private">
+    <img src="docs/images/walkthroughs/agents-en.webp" width="380" alt="Share just the result">
   </picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
   <p><strong>Hand off to QA</strong></p>
-  <p>The developer passes along a checklist. QA reviews the previous result, runs the checks and posts the outcome in the same channel.</p>
+  <p>QA runs the developer’s checklist and posts the results in the same channel.</p>
   <a href="https://www.ohabout.com/#handoff">Follow the handoff →</a>
 </td>
 <td width="50%" align="center" valign="middle">
@@ -70,29 +70,29 @@ Meet Orbit, a fictional team. Agent replies and test results are simulated.
 </tr>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>Catch up on a busy channel</strong></p>
-  <p>Ask @Nova to summarize the release discussion. The reply shows what still needs checking before the 4 pm rollout.</p>
-  <a href="https://www.ohabout.com/docs/chat-with-bots">See the channel bot →</a>
+  <p><strong>Catch up in chat</strong></p>
+  <p>Ask @Nova what still needs checking before the 4 pm release.</p>
+  <a href="https://www.ohabout.com/docs/chat-with-bots">See the bot →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/docs/chat-with-bots"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/channel-en-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/channel-en-dark.webp">
-    <img src="docs/images/walkthroughs/channel-en.webp" width="380" alt="Catch up on a busy channel">
+    <img src="docs/images/walkthroughs/channel-en.webp" width="380" alt="Catch up in chat">
   </picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>Approve a step from your iPhone</strong></p>
-  <p>With your Mac online, review the proposed change, allow it once and check the completed task on your phone.</p>
-  <a href="https://www.ohabout.com/#iphone">Explore the iPhone app →</a>
+  <p><strong>Approve on iPhone</strong></p>
+  <p>With your Mac online, review the change, allow it once and check the result from your phone.</p>
+  <a href="https://www.ohabout.com/#iphone">See iPhone demos →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/ohabout-assets/media/orbit-phone-task-en.mp4"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/orbit-phone-task-en-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/orbit-phone-task-en-dark.webp">
-    <img src="docs/images/walkthroughs/orbit-phone-task-en.webp" width="132" alt="Approve a step from your iPhone">
+    <img src="docs/images/walkthroughs/orbit-phone-task-en.webp" width="132" alt="Approve on iPhone">
   </picture></a>
 </td>
 </tr>

@@ -28,71 +28,71 @@
 <table>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>동료의 결정을 원래 작업에 반영하기</strong></p>
-  <p>결제를 재시도하면 주문이 두 번 생깁니다. Sophia가 채널에 질문을 남기자 Daniel은 자신의 에이전트와 검토한 뒤 처음 주문 번호를 유지하자고 답합니다. Sophia는 그 결정을 원래 작업에 바로 반영합니다.</p>
-  <a href="https://www.ohabout.com/ko#tour">두 사람의 화면으로 보기 · 50초 →</a>
+  <p><strong>결정 이어받기</strong></p>
+  <p>중복 주문을 막으려면? 동료가 자신의 AI와 검토한 답을 채널에 남기면 그 결정을 내 작업에 반영해 이어갑니다.</p>
+  <a href="https://www.ohabout.com/ko#tour">50초 시연 →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/ko#tour"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/share-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/share-dark.webp">
-    <img src="docs/images/walkthroughs/share.webp" width="380" alt="동료의 결정을 원래 작업에 반영하기">
+    <img src="docs/images/walkthroughs/share.webp" width="380" alt="결정 이어받기">
   </picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>검증 결과만 골라 공유하기</strong></p>
-  <p>결제를 40번 다시 시도해도 중복 주문은 0건입니다. Sophia는 미리보기에서 개인 메모를 빼고 검증 결과만 채널에 올립니다.</p>
-  <a href="https://www.ohabout.com/ko/docs/sharing">공유 전후 비교하기 →</a>
+  <p><strong>결과만 공유하기</strong></p>
+  <p>재시도 40번, 중복 주문 0건. 개인 메모는 미리보기에서 빼고 검증 결과만 올립니다.</p>
+  <a href="https://www.ohabout.com/ko/docs/sharing">공유 과정 →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/ko/docs/sharing"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/agents-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/agents-dark.webp">
-    <img src="docs/images/walkthroughs/agents.webp" width="380" alt="검증 결과만 골라 공유하기">
+    <img src="docs/images/walkthroughs/agents.webp" width="380" alt="결과만 공유하기">
   </picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>개발에서 QA로 넘기기</strong></p>
-  <p>개발자가 확인할 항목을 남기면 QA 담당자는 앞선 결과를 보고 테스트를 진행합니다. 확인을 마치면 같은 채널에 결과를 남깁니다.</p>
-  <a href="https://www.ohabout.com/ko#handoff">인계 과정 보기 →</a>
+  <p><strong>QA에 넘기기</strong></p>
+  <p>개발자가 남긴 체크리스트로 QA가 테스트하고 같은 채널에 결과를 올립니다.</p>
+  <a href="https://www.ohabout.com/ko#handoff">인계 과정 →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/ko#handoff"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/team-flow-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/team-flow-dark.webp">
-    <img src="docs/images/walkthroughs/team-flow.webp" width="380" alt="개발에서 QA로 넘기기">
+    <img src="docs/images/walkthroughs/team-flow.webp" width="380" alt="QA에 넘기기">
   </picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>긴 대화에서 남은 일 찾기</strong></p>
-  <p>출시 채널에서 @Nova에게 요약을 부탁합니다. 오후 4시 배포 전에 무엇을 더 확인해야 하는지 대화 안에서 바로 읽습니다.</p>
-  <a href="https://www.ohabout.com/ko/docs/chat-with-bots">채널 봇 사용하기 →</a>
+  <p><strong>채널 요약하기</strong></p>
+  <p>@Nova에게 오후 4시 배포 전까지 남은 일을 물어봅니다.</p>
+  <a href="https://www.ohabout.com/ko/docs/chat-with-bots">봇과 대화 →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/ko/docs/chat-with-bots"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/channel-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/channel-dark.webp">
-    <img src="docs/images/walkthroughs/channel.webp" width="380" alt="긴 대화에서 남은 일 찾기">
+    <img src="docs/images/walkthroughs/channel.webp" width="380" alt="채널 요약하기">
   </picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
-  <p><strong>외출 중에 iPhone으로 승인하기</strong></p>
-  <p>Mac이 온라인이면 iPhone에서 변경 내용을 살펴보고 이번 한 번만 허용할 수 있습니다. 작업이 끝나면 결과도 폰에서 확인합니다.</p>
-  <a href="https://www.ohabout.com/ko#iphone">iPhone에서 보기 →</a>
+  <p><strong>iPhone에서 승인하기</strong></p>
+  <p>Mac이 온라인이면 폰에서 변경 내용을 보고 한 번만 허용한 뒤 결과를 확인합니다.</p>
+  <a href="https://www.ohabout.com/ko#iphone">iPhone 시연 →</a>
 </td>
 <td width="50%" align="center" valign="middle">
   <a href="https://www.ohabout.com/ohabout-assets/media/orbit-phone-task.mp4"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/walkthroughs/orbit-phone-task-still.jpg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/walkthroughs/orbit-phone-task-dark.webp">
-    <img src="docs/images/walkthroughs/orbit-phone-task.webp" width="132" alt="외출 중에 iPhone으로 승인하기">
+    <img src="docs/images/walkthroughs/orbit-phone-task.webp" width="132" alt="iPhone에서 승인하기">
   </picture></a>
 </td>
 </tr>
