@@ -14,7 +14,7 @@ import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa, num } fr
 import { sentenceLines } from '../lib/lines.js';
 import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
-import { AiChat, ViewMenuItems, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
+import { AiChat, ViewMenuItems, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog, useLiveStore } from './AiChat.jsx';
 import { takeAskHandoff } from '../lib/askHandoff.js';
 import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInfo.jsx';
 import ReviewPane from './ReviewPane.jsx';
@@ -772,7 +772,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
     return { ...base, chat: pinned(base.chat), steer: pinned(base.steer), shell: pinned(base.shell) };
   }, [skey]);
   // 숨은 탭(display: none)에서는 진행을 받아만 두고 다시 그리지 않아요(다시 보이면 한 번에, PERF-w7).
-  const log = useAiLog(api, { paused: !paneShown });
+  const log = useAiLog(api, { paused: !paneShown, store: true });
   const [info, setInfo] = useState(null);
   // 작업 정보 칸이 이 Mac 의 폴더에서 읽은 git 상태(SessionInfo readGit). 읽은 뒤에는 머리 줄 브랜치도 같은 값을 써서
   // 정보 칸이 'git 저장소가 아니에요'인데 머리에 기록 속 브랜치가 남는 일이 없게 해요(U-048). 읽기 전에는 기록의 브랜치.
@@ -1038,6 +1038,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
       {onSettings && <MenuItem icon={<Icon.Plug size={15} />} onClick={() => { close(); onSettings(); }}>{t('home.board.connect')}</MenuItem>}
     </>,
   } : { key: `solo:${skey}`, head: t('ai.chat.platformHead'), locked: true };
+  // 검토·정보 칸이 열려 있을 때만 진행을 구독해요(닫혀 있으면 묶음마다 이 세션을 다시 그리지 않음).
+  const panelLive = useLiveStore(reviewReq || infoOpen ? log.liveStore : null, null);
   return (
     <div ref={viewRef} className={`solo-main${infoOpen ? ` info-${infoMode}` : ''}`}>
     {/* 겹쳐 연 대화 정보는 대화 쪽을 누르면 닫아 대화를 다시 보이게 합니다. */}
@@ -1089,7 +1091,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
       </Menu>}
       {/* 새 답변은 이 작업이 화면에 보이면(나뉜 칸·채팅 옆에 놓인 칸 포함, 홈·서비스 봇 화면이 덮으면 아님) 바로 읽음이 돼요(ReadReply.jsx) */}
       {row?.unreadReply && visible && !obscured && <ReadReply view={viewRef} scope={skey} unread={row.unreadReply} entries={entries} jump={unreadJump} loaded={log.logLoaded && !!hist} />}
-      <AiChat focused={focused} api={api} scopeKey={skey} ai={ai} ready={ready} working={working} activity={activity} entries={entries} live={log.live} approvals={approvals} approvalFocus={approvalFocus}
+      <AiChat focused={focused} api={api} scopeKey={skey} ai={ai} ready={ready} working={working} activity={activity} entries={entries} liveStore={log.liveStore} approvals={approvals} approvalFocus={approvalFocus}
         draftKey={draftKey} usageWarnAt={usageWarnAt} folder={sessionFolder} onToast={onToast} actions={chatActions} onRefresh={refreshTask}
         older={{ more: !!hist?.cursor, loading: olderBusy, load: loadOlder }} jump={jump}
         idleText={startPage ? t('solo.ui.idleStart', { name: agentName(ai) }) : t('solo.ui.idleAsk', { name: agentName(ai) })} offText={!info ? t('solo.ui.checkingTask') : t('solo.ui.cantContinue')}
@@ -1121,8 +1123,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
           </div>
         ) : null} />
     </section>
-    {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={log.live} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
-    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
+    {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={panelLive} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
+    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={panelLive} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>
   );

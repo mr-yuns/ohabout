@@ -7,7 +7,7 @@ import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } 
 import './activity.css';
 import { switchLine } from '../../core/workspaceSwitch.mjs';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
-import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
@@ -62,27 +62,26 @@ import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
 import { t as coreT } from '../../core/i18n/index.mjs';
 import { Shimmer } from '../ui/Shimmer.jsx';
+import { createLiveStore } from '../lib/liveStore.js';
 
 // 내 AI 와 나눈 기록을 읽고, 새로 생기는 줄을 이어 붙입니다. api: 그 범위의 통로(없으면 빈 기록).
 // live: 그 범위에서 지금 쓰는 중인 진행(조각)과 줄 서 있는 내 요청. 메인 프로세스가 범위마다 들고 있어서, 열 때 받아 오고 묶음으로 이어 받습니다.
-// paused: 이 대화가 숨은 칸(display: none)에 있음. 진행은 계속 받아 두되 다시 그리지 않고, 다시 보이는 그림에서 받아 둔 진행을 한 번에 그려요
+// paused: 이 대화가 숨은 칸(display: none)에 있음. 진행은 계속 받아 두되 다시 그리지 않고, 다시 보이면 받아 둔 진행을 한 번에 그려요
 // (세션 여럿을 탭으로 열어 두면 숨은 탭도 50ms 묶음마다 다시 그렸어요, PERF-w7).
-export function useAiLog(api, { paused = false } = {}) {
+// store: 진행을 이 훅의 상태로 두지 않고 liveStore 로만 내줘요. 진행을 그리는 곳(AiChat 의 liveStore)만 구독해서, 이 훅을 쓰는 부품
+// (홈의 세션: 머리 줄·메뉴)은 묶음마다 다시 그리지 않아요(PERF-w7 순위 5).
+export function useAiLog(api, { paused = false, store = false } = {}) {
   const [entries, setEntries] = useState([]);
   const [logLoaded, setLogLoaded] = useState(false);
-  const [live, setLiveState] = useState(emptyLive);
-  const liveRef = useRef(live);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
-  const setLive = (next) => { liveRef.current = next; if (!pausedRef.current) setLiveState(next); };
-  // 다시 보이면 받아 둔 진행으로 상태를 맞춰요(이 그림은 아래에서 이미 받아 둔 진행을 돌려줌).
-  useLayoutEffect(() => { if (!paused && liveRef.current !== live) setLiveState(liveRef.current); }, [paused, live]);
+  const liveStore = useMemo(createLiveStore, []);
+  const live = useLiveStore(store ? null : liveStore, null);
+  const setLive = liveStore.set;
+  useLayoutEffect(() => { liveStore.pause(paused); }, [liveStore, paused]);
   const key = api?.key ?? null;
   useEffect(() => {
     setEntries([]);
     setLogLoaded(false);
-    liveRef.current = emptyLive();
-    setLiveState(liveRef.current);
+    liveStore.set(emptyLive(), true);
     if (!api) return undefined;
     let alive = true;
     let fetching = false;
@@ -92,7 +91,7 @@ export function useAiLog(api, { paused = false } = {}) {
       fetching = true;
       api.live().then((snap) => {
         if (!alive) return;
-        const cur = liveRef.current;
+        const cur = liveStore.latest();
         if (snap?.live && cur.streamId === snap.live.streamId && cur.seq > snap.live.seq) return setLive({ ...cur, queue: snap.queue || cur.queue, extra: snap.extra || cur.extra || {} });
         setLive(fromSnapshot(snap, cur));
       }).catch(() => {}).finally(() => { fetching = false; });
@@ -104,13 +103,14 @@ export function useAiLog(api, { paused = false } = {}) {
       api.onLog((entry) => {
         setEntries((list) => (list.some((x) => x.id === entry.id) ? list.map((x) => (x.id === entry.id ? entry : x)) : [...list, entry]));
         // 진행이 기록으로 넘어옴: 같은 그리기에서 진행을 비워 말풍선이 두 번 보이거나 비지 않게 합니다.
-        const cur = liveRef.current;
+        const cur = liveStore.latest();
         if (entry.streamId && entry.streamId === cur.streamId && ['ai', 'answer', 'error'].includes(entry.type)) setLive({ ...emptyLive(), queue: cur.queue, extra: cur.extra || {} });
       }),
       api.onStream((msg) => {
-        const r = applyLive(liveRef.current, msg);
+        const cur = liveStore.latest();
+        const r = applyLive(cur, msg);
         // heardAt: 진행 소식(조각·범위 상태)을 마지막으로 받은 때(이 Mac 시계). "소식 없음" 판단에 씁니다(lib/aiTasks.js quietFor).
-        if (r.state !== liveRef.current) setLive({ ...r.state, heardAt: Date.now() });
+        if (r.state !== cur) setLive({ ...r.state, heardAt: Date.now() });
         if (r.refetch) refetch();
       }),
     ];
@@ -119,7 +119,25 @@ export function useAiLog(api, { paused = false } = {}) {
       offs.forEach((off) => off());
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { entries, live: paused ? live : liveRef.current, setEntries, logLoaded };
+  return { entries, live: store ? null : live, liveStore, setEntries, logLoaded };
+}
+
+const EMPTY_LIVE = emptyLive();
+// store 가 있으면 그 진행을 구독하고, 없으면 fallback 을 그대로 돌려줘요(진행을 props 로 받는 곳과 같이 쓰려고).
+// useSyncExternalStore 를 쓰지 않아요: 그건 알림마다 바로(동기) 그려서, 세션 여럿의 묶음이 한 번에 그려지던 것이 따로따로 그려졌어요(실측 커밋 34 → 73/s).
+// 보통 상태 갱신으로 알려서 React 가 가까이 온 갱신을 한 번에 그려요.
+export function useLiveStore(store, fallback) {
+  const [, bump] = useReducer((n) => n + 1, 0);
+  const value = store ? store.get() : fallback;
+  const seen = useRef(value);
+  seen.current = value;
+  useLayoutEffect(() => {
+    if (!store) return undefined;
+    const off = store.subscribe(bump);
+    if (store.get() !== seen.current) bump(); // 그린 뒤 구독 전에 바뀐 것
+    return off;
+  }, [store]);
+  return value;
 }
 
 // 내 AI 입력칸에 쓰던 글은 방마다 이 Mac 에 남기고(방 입력칸 초안처럼 draft: 로 두어 로그아웃하면 지워짐),
@@ -910,9 +928,11 @@ function QueuedRequest({ q, why, onAction }) {
  * top: 모델 줄 위에 둘 안내 · empty: 빈 화면 · idleText: 입력칸의 안내 글 · offText: 보낼 수 없을 때의 안내 글
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
-export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
+export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live: liveProp = null, liveStore = null, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
   prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
   const { t, locale } = useT();
+  // 진행: liveStore 가 오면 여기서 구독해요(넘겨준 부품은 묶음마다 다시 그리지 않음), 아니면 props 의 live.
+  const live = useLiveStore(liveStore, liveProp) || EMPTY_LIVE;
   const view = useAiView(); // 끝난 차례를 보이는 방식(이 Mac 하나에 한 값, ⌃O)
   // 변경 사항 창: 바뀐 파일 카드의 [검토]가 그 차례의 파일로 엽니다. 채널 작업 공간은 이 대화 위를 넓게 덮는 시트로(옆에 둘 자리가 없음),
   // 홈의 작업은 부른 쪽(Home 의 SoloView)이 작업 정보 칸 자리에 엽니다. reviewKey: 에이전트 탭의 작업 공간 탭 키(⌘⌥B 가 그 탭 키로 엶).
