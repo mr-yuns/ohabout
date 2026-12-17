@@ -924,6 +924,11 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 내 AI 말풍선: 조각(생각·도구·diff·할 일·답)을 위에서 아래로. .parts 는 상자를 만들지 않아 진행 중과 끝난 뒤의 간격이 같습니다. */
 .ai-reply { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .parts { display: contents; }
+/* 쓰는 중인 답의 줄 상자(components/LiveRows.jsx): 보이는 줄만 그리려고 줄마다 상자 하나를 둬요. 쌓는 방식이 같아(flex 열, 늘임) 모양은 그대로이고,
+   빈 줄은 숨겨 자리·간격을 차지하지 않아요. 그리지 않는 줄 묶음은 같은 높이의 빈 칸(.live-spacer). */
+.live-row { display: flex; flex-direction: column; min-width: 0; }
+.live-row:empty { display: none; }
+.live-spacer { flex: none; }
 .part { min-width: 0; border-radius: var(--r-ctl); }
 /* 쓰는 중인 답에서 막 드러난 단어(lib/pacedReveal.js): 드러내는 걸음(60ms)마다 옅게 → 반쯤 → 맨 글로 짧게 나타나요.
    CSS 애니메이션·칠하기(Highlight)를 쓰지 않고 걸음마다 단계(data-l)만 바꿔요: 세션 여럿이 흐를 때 그쪽이 장면마다 그리기를 크게 늘렸어요(PERF-w7).

@@ -1,0 +1,56 @@
+// 쓰는 중인 답(진행 말풍선)의 줄을 보이는 것만 그리는 순수 계산(PERF-w7 순위 2). 화면은 components/LiveRows.jsx, 시험은 test/liveRows.test.mjs.
+// - 줄 하나 = 진행 목록(PartList)의 항목 하나(글 조각·이어진 일·도구 묶음·생각 …). 줄 높이(unit)는 "그 줄 상자 높이 + 뒤의 gap".
+//   아무것도 그리지 않는 줄(빈 글)은 상자가 숨어(display: none) 0 이고 gap 도 없어요.
+// - 그리지 않는 줄 묶음은 높이만 가진 빈 칸(virtualHistory.virtualParts 와 같은 규칙: 묶음 unit 합 − gap)이라, 전부 그렸을 때와 전체 길이·자리가 같아요.
+// - 맨 아래를 따라가는 중이면 보이는 자리를 화면에서 읽지 않고 잰 높이로 셉니다(맨 아래 = 답의 끝). 위로 올려 읽는 중일 때만 스크롤에서 자리를 읽어요.
+// Orca(MIT)의 "진행 중 답도 창 안의 행"·"자라는 행은 ResizeObserver borderBoxSize 로 재기" 생각을 참고했지만 코드는 우리 것이에요.
+import { layout } from './virtualList.js';
+import { virtualParts } from './virtualHistory.js';
+
+/** 보이는 높이 위아래로 더 그릴 높이(px). 따라가는 중에 새 줄이 붙는 자리(맨 아래)는 늘 이 안이에요. */
+export const LIVE_OVERSCAN = 900;
+/** 위로 올려 읽는 중 보이는 자리를 이만큼 단위로만 바꿔 다시 그리는 횟수를 줄여요. */
+export const LIVE_STEP = 40;
+
+/** 아직 재지 않은 줄의 높이 어림값(unit, gap 포함). 재고 나면 잰 값을 써요. */
+export function estimatePart(p, gap = 8) {
+  if (!p) return 0;
+  if (p.kind === 'text') return String(p.text || '').trim() ? 26 * Math.max(1, Math.ceil(String(p.text).length / 80)) + gap : 0;
+  if (p.kind === 'approval') return 120 + gap;
+  if (p.kind === 'question') return 90 + gap;
+  if (p.kind === 'todo') return 30 + 24 * Math.min(12, (p.items || []).length) + gap;
+  return 30 + gap;
+}
+
+/** 잰 상자 높이로 줄 높이(unit). 상자가 숨었거나(빈 줄) 내용이 없으면 0. */
+export const rowUnit = (blockSize, hasContent, gap) => (hasContent && blockSize > 0 ? blockSize + gap : 0);
+
+/**
+ * 그릴 줄과 빈 칸. items: 진행 목록 항목(id 있음) · unit(p, i): 잰 높이 또는 어림값 · follow: 맨 아래를 따라가는 중인지
+ * clientH: 스크롤 칸의 보이는 높이 · view: 위로 올렸을 때 읽은 자리({ top, height }, 답의 맨 위 기준, 없으면 null) · keep: 늘 그릴 줄 id 집합
+ * → { parts: ({ gap } | { i })[], offsets, total, range: { start, end } } (range 는 그려지는 흐름 범위, 모두 그리면 0..n-1)
+ */
+export function liveWindow({ items, unit, follow, clientH, view = null, keep = new Set(), gap = 8, overscan = LIVE_OVERSCAN }) {
+  const { offsets, total } = layout(items, unit);
+  const n = items.length;
+  // 따라가는 중: 답의 끝이 화면 아래 끝(아래에 붙은 조종 줄 몇십 px 는 overscan 이 덮음). 읽은 자리가 없으면(처음) 모두 그려요.
+  const v = follow ? { top: Math.max(0, total - Math.max(0, clientH)), height: Math.max(0, clientH) } : view;
+  if (!v || !(v.height > 0) || n === 0) return { parts: items.map((_, i) => ({ i })), offsets, total, range: { start: 0, end: n - 1 } };
+  const { start, end, parts } = virtualParts(items, offsets, v, keep, gap, overscan);
+  return { parts, offsets, total, range: { start, end } };
+}
+
+/** 위로 올려 읽는 중 스크롤 자리(scrollTop 에서 답 맨 위까지 뺀 값)를 STEP 단위로. */
+export const quantTop = (top) => Math.max(0, Math.floor(top / LIVE_STEP) * LIVE_STEP);
+
+/**
+ * 잰 높이가 바뀐 줄들로, 보던 자리를 지키려면 스크롤을 얼마나 옮길지. 따라가는 중이면 0(맨 아래는 따로 지킴).
+ * changes: [{ i, d, fresh }] — d: 높이 차이, fresh: 처음 잰 값(어림값이었거나, 화면 밖에 있다가 다시 그려져 잰 값)
+ * 보이는 자리보다 통째로 위에 있는 줄의 fresh 변화만 옮겨요. 보이는 줄 위에서 내용이 실제로 자란 것(펼침 등)은 예전처럼 그대로 둬요.
+ */
+export function anchorShift(changes, offsets, viewTop, follow) {
+  if (follow || viewTop == null) return 0;
+  let shift = 0;
+  for (const c of changes) if (c.fresh && offsets[c.i + 1] <= viewTop) shift += c.d;
+  return shift;
+}

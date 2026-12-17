@@ -44,7 +44,7 @@ import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
-import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
+import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { BackgroundTray } from './BackgroundTray.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
 import { LIVE_STATES, ago, bgEditText, cleanBoard, clock as limitClock, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
@@ -1721,7 +1721,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {/* 지금 쓰는 중인 답: 끝나면 같은 자리에서 기록 줄로 바뀌고, 모양은 그대로입니다. */}
             {streaming && (
               <div className="ai-reply live">
-                <PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
+                <LiveScroll.Provider value={virtualScroll}><PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider>
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
                 {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><Shimmer className="part-label" text={t('ai.chat.preparing')} /></div></div>}
               </div>

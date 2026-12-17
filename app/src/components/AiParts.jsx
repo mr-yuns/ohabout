@@ -23,6 +23,7 @@ import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalS
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
+import LiveRows from './LiveRows.jsx';
 
 // 답 글: 바뀐 글만 다시 해석합니다. 답·생각 글은 빈 줄 덩어리(chunked)로 나눠, 쓰는 중에도 끝난 덩어리는 다시 해석하지 않아요(PERF-w7).
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
@@ -38,6 +39,8 @@ const SubParts = createContext(null);
 
 // 대화 안 찾기(⌘F)의 찾는 말: 찾는 동안 그 말이 든 접힌 칸(생각·도구·고친 파일)을 펼쳐 보입니다(lib/chatFind.js).
 export const FindQuery = createContext('');
+// 쓰는 중인 답의 스크롤 칸({ list, stick, sync }, 내 AI 창이 줍니다). 있으면 쓰는 중인 답도 보이는 줄만 그려요(components/LiveRows.jsx, PERF-w7 순위 2).
+export const LiveScroll = createContext(null);
 const useFoundAny = (list) => { const q = useContext(FindQuery); return list.some((p) => partMatches(p, q)); };
 // 이어진 일을 접은 줄(run)은 안의 조각 가운데 하나라도 찾는 말을 품으면 펼칩니다.
 const useFound = (p) => useFoundAny(p.kind === 'run' ? p.items : [p]);
@@ -708,27 +711,29 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   const awaiting = awaitingOuter || (parts || []).some((p) => p.kind === 'approval' && p.state === 'pending');
   const dock = useContext(Docked);
   const docked = dockedGroup(items, dock?.ids, (id) => !!approvals?.get(id));
+  const liveScroll = useContext(LiveScroll);
+  const query = useContext(FindQuery);
   if (!items.length) return null;
-  const list = (
-    <div className="parts">
-      {items.map((p, i) => {
-        const k = `${sid}:${p.id}`;
-        if (p.kind === 'run') return <RunPart key={p.id} r={p} k={k} sid={sid} />;
-        if (p.kind === 'group' || p.kind === 'tool' || p.kind === 'diff') return <WorkPart key={p.id} p={p} k={k} />;
-        if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
-        if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
-        // 쓰는 중인 답(streaming)의 글은 고르게 드러내요(PacedMarkdown). 지난 기록은 바로 다 보여요.
-        if (p.kind === 'text') return p.text.trim() ? (streaming
-          ? <PacedMarkdown key={p.id} text={p.text} live={i === items.length - 1} className="ai-text chat-prose" />
-          : <MemoMarkdown conversation chunked key={p.id} text={p.text} className="ai-text chat-prose" />) : null;
-        if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
-        if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
-        if (p.kind === 'question') return <QuestionPart key={p.id} p={p} />;
-        if (p.kind === 'activity') return <ActivityPart key={p.id} p={p} k={k} />;
-        return null;
-      })}
-    </div>
-  );
+  const item = (p, i) => {
+    const k = `${sid}:${p.id}`;
+    if (p.kind === 'run') return <RunPart key={p.id} r={p} k={k} sid={sid} />;
+    if (p.kind === 'group' || p.kind === 'tool' || p.kind === 'diff') return <WorkPart key={p.id} p={p} k={k} />;
+    if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
+    if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
+    // 쓰는 중인 답(streaming)의 글은 고르게 드러내요(PacedMarkdown). 지난 기록은 바로 다 보여요.
+    if (p.kind === 'text') return p.text.trim() ? (streaming
+      ? <PacedMarkdown key={p.id} text={p.text} live={i === items.length - 1} className="ai-text chat-prose" />
+      : <MemoMarkdown conversation chunked key={p.id} text={p.text} className="ai-text chat-prose" />) : null;
+    if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
+    if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
+    if (p.kind === 'question') return <QuestionPart key={p.id} p={p} />;
+    if (p.kind === 'activity') return <ActivityPart key={p.id} p={p} k={k} />;
+    return null;
+  };
+  // 쓰는 중인 답(내 AI 창): 보이는 줄만 그려요. 끝난 기록·보조 AI 칸 안은 예전처럼 전부.
+  const list = streaming && liveScroll
+    ? <LiveRows items={items} render={item} scroll={liveScroll} query={query} />
+    : <div className="parts">{items.map(item)}</div>;
   const wrapped = awaiting !== awaitingOuter ? <Awaiting.Provider value={awaiting}>{list}</Awaiting.Provider> : list;
   return ctx !== outer ? <SubParts.Provider value={ctx}>{wrapped}</SubParts.Provider> : wrapped;
 });
