@@ -133,7 +133,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
         {photoNode}
         <div className="flds">
           <label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={state.name} maxLength={30} autoComplete="name" onChange={(e) => patch({ name: e.target.value })} /></label>
-          <label className="m-fld"><span>{t('mobile.me.titleOptional')}</span><input className="m-in" value={state.title} maxLength={30} placeholder={t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
+          <label className="m-fld"><span>{t('auth.login.jobTitle')} <small className="m-opt">{t('ui.optional')}</small></span><input className="m-in" value={state.title} maxLength={30} placeholder={t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
         </div>
         {state.error && <p className="m-err" role="alert"><Ico n="info" s={16} />{state.error}</p>}
       </>}

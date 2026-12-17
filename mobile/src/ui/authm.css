@@ -124,7 +124,7 @@ html.kb .m-auth::after { content: ''; position: fixed; left: 0; right: 0; bottom
 :is(.m-fld, .field) .au-meter[data-s="4"] i { background: var(--ok); } :is(.m-fld, .field) .au-meter[data-s="3"] small, :is(.m-fld, .field) .au-meter[data-s="4"] small { color: var(--ok-ink); }
 :is(.m-fld, .field) .au-match { display: flex; align-items: center; gap: 4px; font-size: var(--fs-md); font-weight: 500; margin-top: -2px; } :is(.m-fld, .field) .au-match.ok { color: var(--ok-ink); } :is(.m-fld, .field) .au-match.no { color: var(--m-danger-t, var(--danger-ink)); }
 :is(.m-fld, .field) .au-match svg.i, :is(.m-fld, .field) .au-meter svg.i { stroke-width: 2; }
-.m-fld .m-opt { margin-left: 6px; font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
+.m-fld .m-opt { font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
 /* 잠김: 경고 판 + 남은 시간 막대(Mac .au-lockbox) */
 .m-lockbox { display: flex; gap: 12px; padding: 12px; border-radius: var(--r-ctl); background: var(--warn-bg); border: 1px solid var(--line); }
 .m-lockbox .ic { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--panel); color: var(--warn-ink); display: grid; place-items: center; flex: none; }
