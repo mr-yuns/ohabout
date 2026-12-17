@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { LIVE_OVERSCAN, LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, viewTopIn } from '../src/lib/liveRows.js';
+import { AFTER, BEFORE, LIVE_OVERSCAN, LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, spannedRows, viewTopIn } from '../src/lib/liveRows.js';
 import { keepFollowing } from '../src/lib/scrollFollow.js';
 
 // ---------- 그린 모양(서버 그리기): 줄마다 상자 하나, 빈 줄은 상자 안이 비어 숨겨짐
@@ -120,4 +120,16 @@ test('보던 자리 읽기: 첫 줄이 빈 글이라 숨어 있어도 답 상자
   const src = fs.readFileSync(new URL('../src/components/LiveRows.jsx', import.meta.url), 'utf8');
   assert.match(src, /viewTopIn\(el, box\.current\.parentElement\)/);
   assert.doesNotMatch(src, /firstElementChild/);
+});
+
+test('고르는 동안 붙잡는 줄: 고른 범위가 걸친 줄만(한 단어면 그 줄 하나)', () => {
+  const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id }));
+  assert.deepEqual([...spannedRows(items, 'c', 'c')], ['c']);
+  assert.deepEqual([...spannedRows(items, 'b', 'd')], ['b', 'c', 'd']);
+  assert.deepEqual([...spannedRows(items, 'e', 'b')], ['b', 'c', 'd', 'e']); // 거꾸로 골라도
+  assert.deepEqual([...spannedRows(items, BEFORE, 'b')], ['a', 'b']); // 기록에서부터 고름
+  assert.deepEqual([...spannedRows(items, 'e', AFTER)], ['e', 'f']);
+  assert.deepEqual([...spannedRows(items, 'x', 'b')], []);
+  const src = fs.readFileSync(new URL('../src/components/LiveRows.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /for \(const id of s\.rendered\b[^\n]*\) s\.held\.add/); // 그려진 줄 전부를 붙잡지 않음
 });

@@ -5,7 +5,7 @@
 //   (위로 올렸는지·코드가 다른 줄로 옮겼는지 알려고).
 // - 찾는 말이 든 줄, 승인·질문 카드, 포커스가 있는 줄, 글을 고르는(선택) 동안 그려져 있던 줄은 화면 밖이어도 그려 둬요(찾기·복사·승인 이동이 그대로).
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, viewTopIn } from '../lib/liveRows.js';
+import { AFTER, BEFORE, LIVE_STEP, anchorShift, estimatePart, liveWindow, quantTop, rowUnit, spannedRows, viewTopIn } from '../lib/liveRows.js';
 import { partMatches } from '../lib/chatFind.js';
 
 const ALWAYS = new Set(['approval', 'question']);
@@ -19,7 +19,7 @@ export default function LiveRows({ items, render, scroll, query = '' }) {
   const box = useRef(null); // .parts (display: contents)
   const [, bump] = useReducer((n) => n + 1, 0);
   const st = useRef(null);
-  if (!st.current) st.current = { units: new Map(), fresh: new Set(), gap: null, clientH: 0, width: 0, hidden: false, rows: new Map(), byEl: new Map(), held: new Set(), focus: null, selecting: false, laid: null, view: null, wasFollow: true, atEnd: null, raf: 0, read: null, rendered: [] };
+  if (!st.current) st.current = { units: new Map(), fresh: new Set(), gap: null, clientH: 0, width: 0, hidden: false, rows: new Map(), byEl: new Map(), held: new Set(), focus: null, laid: null, view: null, wasFollow: true, atEnd: null, raf: 0, read: null };
   const s = st.current;
   const [view, setView] = useState(null); // 위로 올려 읽는 중 읽은 자리(답 맨 위 기준)
   s.view = view;
@@ -35,8 +35,6 @@ export default function LiveRows({ items, render, scroll, query = '' }) {
   const win = liveWindow({ items, unit, follow, clientH: s.clientH, view: follow ? null : view, keep, gap });
   s.laid = { offsets: win.offsets, items, follow };
   s.wasFollow = follow;
-  s.rendered = win.parts.filter((p) => p.i !== undefined).map((p) => items[p.i].id);
-  if (s.selecting) for (const id of s.rendered) s.held.add(id);
 
   // 줄 상자를 재는 눈 하나(스크롤 칸 크기도 같이). 첫 붙음의 높이도 여기서 옵니다(그린 프레임의 레이아웃 뒤, 칠하기 전).
   const ro = useRef(null);
@@ -130,19 +128,28 @@ export default function LiveRows({ items, render, scroll, query = '' }) {
     return () => { el.removeEventListener('scroll', later); cancelAnimationFrame(s.raf); s.raf = 0; };
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 포커스가 있는 줄·글을 고르는 동안 그려져 있던 줄은 화면 밖으로 나가도 그려 둬요(입력 중인 칸·선택이 사라지지 않게).
+  // 포커스가 있는 줄과 고른 범위가 걸친 줄은 화면 밖으로 나가도 그려 둬요(입력 중인 칸·선택이 사라지지 않게).
   useEffect(() => {
     const node = box.current?.parentElement;
     if (!node) return undefined;
     const fin = (e) => { const id = e.target.closest?.('.live-row')?.dataset.row; if (id && id !== s.focus) { s.focus = id; bump(); } };
     const fout = (e) => { if (!node.contains(e.relatedTarget)) { s.focus = null; } };
+    // 범위의 한 끝이 든 줄 id. 답 밖이면 답보다 앞(BEFORE)인지 뒤(AFTER)인지, 답 안 줄 밖(준비 줄 등)이면 dflt.
+    const rowOf = (n, dflt) => {
+      const el = n?.nodeType === 1 ? n : n?.parentElement;
+      const row = el?.closest?.('.live-row');
+      if (row && box.current?.contains(row)) return row.dataset.row;
+      if (node.contains(n)) return dflt;
+      return node.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING ? BEFORE : AFTER;
+    };
     const sel = () => {
       const g = document.getSelection?.();
-      const on = !!g && !g.isCollapsed && (node.contains(g.anchorNode) || node.contains(g.focusNode));
-      if (on === s.selecting) return;
-      s.selecting = on;
-      if (on) for (const id of s.rendered || []) s.held.add(id); // 고르기 시작할 때 그려져 있던 줄은 고르는 동안 그대로 둬요
-      else { s.held.clear(); bump(); }
+      const r = g && !g.isCollapsed && g.rangeCount ? g.getRangeAt(0) : null;
+      const next = r && r.intersectsNode(node) ? spannedRows(s.laid?.items || [], rowOf(r.startContainer, BEFORE), rowOf(r.endContainer, AFTER)) : new Set();
+      if (next.size === s.held.size && [...next].every((id) => s.held.has(id))) return;
+      const grew = [...next].some((id) => !s.held.has(id));
+      s.held = next;
+      if (grew || !next.size) bump(); // 새로 붙잡은 줄은 바로 그리고, 놓은 줄은 다음 그릴 때 빠져요
     };
     node.addEventListener('focusin', fin);
     node.addEventListener('focusout', fout);

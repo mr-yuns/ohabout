@@ -60,3 +60,16 @@ export function anchorShift(changes, offsets, viewTop, follow) {
  * 첫 줄이 그려지지 않아도(빈 글 줄은 display: none 이라 자리가 0) 답 상자의 위 끝이 답의 맨 위예요.
  */
 export const viewTopIn = (listEl, replyEl) => listEl.getBoundingClientRect().top - replyEl.getBoundingClientRect().top;
+
+/** 고른 범위의 끝이 답보다 앞(BEFORE)·뒤(AFTER)에 있음 */
+export const BEFORE = Symbol('before');
+export const AFTER = Symbol('after');
+/** 고른 범위가 걸친 줄 id: 시작 줄 ~ 끝 줄(사이 줄 포함). start·end: 줄 id 또는 BEFORE·AFTER. 모르는 id 면 빈 집합. */
+export function spannedRows(items, start, end) {
+  const at = (x) => (x === BEFORE ? 0 : x === AFTER ? items.length - 1 : items.findIndex((p) => p.id === x));
+  let a = at(start);
+  let b = at(end);
+  if (a < 0 || b < 0 || !items.length) return new Set();
+  if (a > b) [a, b] = [b, a];
+  return new Set(items.slice(a, b + 1).map((p) => p.id));
+}
