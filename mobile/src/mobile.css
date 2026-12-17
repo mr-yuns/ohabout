@@ -589,6 +589,9 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .msg-body .file-ref { color: var(--accent-ink); }
 .msg-body .li-more { margin: 2px 0; }
 .code-wrap { position: relative; margin: 4px 0; }
+/* 쓰는 중인 AI 답에서 막 드러난 단어(@app/lib/pacedReveal.js): Mac 과 같이 짧게 나타나요. 움직임 줄이기면 요소 자체를 만들지 않아요. */
+.ai-word-in { animation: ai-word-in var(--dur-slow) var(--ease-out) both; }
+@keyframes ai-word-in { from { opacity: 0; } }
 /* AI 투표·사다리 블록이 본문에 남았을 때 JSON 대신 보이는 짧은 표시(@app/lib/markdown.jsx 의 md-activity) */
 .md-activity { display: inline-block; max-width: 100%; margin: 4px 0; padding: 4px 8px; border: 1px dashed var(--line); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--sub); font-size: var(--fs-xs); font-weight: 600; overflow-wrap: anywhere; }
 /* 도구 줄(언어·복사)은 코드 위 오른쪽에 겹쳐 둬요(따로 한 줄을 차지하지 않게). 오른쪽 끝은 흐려져 더 밀 수 있음을 알려요. */

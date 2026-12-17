@@ -4,8 +4,9 @@
 //   PartList    단계 줄 목록(도구 한 줄마다 종류 아이콘·이름·대상·상태·+/−, 같은 종류 묶음·이어진 일 접기). 일하는 중에도 같은 줄을 차례대로 그림
 //   LiveStatus  일하는 중 줄 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림, 멈추기는 입력칸의 것 하나)
 //   TodoStrip   일하는 중 입력칸 위의 할 일 줄 · AiDock 입력칸 위에 모은 기다리는 승인·질문·계획 카드
-import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
+import { usePacedText } from '@app/lib/pacedReveal.js';
 import { useT } from '@app/lib/i18n.jsx';
 import {
   APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
@@ -204,10 +205,19 @@ function ThinkingRow({ p }) {
   );
 }
 
+const NO_NAMES = [];
+// 쓰는 중인 글: 고른 속도로 단어씩 드러내고 막 드러난 단어만 짧게 나타나요(Mac 의 PacedMarkdown 과 같은 규칙).
+const PacedText = memo(function PacedText({ text, live, me }) {
+  const paced = usePacedText(text, live);
+  return <Markdown html chunked text={paced.text} names={NO_NAMES} me={me?.name} streaming={live || paced.text.length < text.length} fade={paced.fade} />;
+});
+
 function TextRow({ p }) {
-  const { textAs, me, streamingId } = useContext(Steps);
+  const { textAs, me, streamingId, live } = useContext(Steps);
   const { t } = useT();
   const note = p.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null; // Mac 이 길어서 줄여 보낸 글
+  // 일하는 중인 진행의 글은 Mac 과 같이 고르게 드러내요(PacedText, @app/lib/pacedReveal.js). 지난 기록은 바로 다 보여요.
+  if (textAs === 'md' && live) return <><PacedText text={p.text} live={streamingId === p.id} me={me} />{note}</>;
   if (textAs === 'md') return <><Markdown html text={p.text} names={[]} me={me?.name} streaming={streamingId === p.id} />{note}</>;
   const text = String(p.text || '').trim();
   return text ? <><p className="ai-step-text">{text}</p>{note}</> : null; // Mac 이 중간 글은 첫머리만 보내므로 세 줄까지만(CSS)
@@ -369,7 +379,7 @@ export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact'
 const LIVE_SKIP = ['todo'];
 export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false }) {
   const last = [...parts].reverse().find((p) => p.kind === 'text' && !p.sub && p.text)?.id;
-  const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, me, streamingId: on ? last || '' : '' }), [ai, scope, awaiting, me, on, last]);
+  const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, me, streamingId: on ? last || '' : '', live: true }), [ai, scope, awaiting, me, on, last]);
   return <Steps.Provider value={ctx}><PartList parts={parts} skip={LIVE_SKIP} /></Steps.Provider>;
 }
 
