@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { messageIssue } from '../core/moderation.mjs';
+import { attachmentIssue, messageIssue } from '../core/moderation.mjs';
 import { Content } from '../core/content.mjs';
 import { getLocale, setLocale, t } from '../core/i18n/index.mjs';
 
@@ -56,4 +56,30 @@ test('uploads are refused before transport or retry storage, with localized erro
   await post('app.log', 'text/plain', 'kill -9 $PID');
   await post('photo.heic', 'image/heif', '0000ftypheic');
   assert.equal(sent, 3);
+});
+
+test('text attachments use the next chunk to distinguish a threat from a longer word', () => {
+  for (const [prefix, continuation, code] of [
+    ['I will kill you', 'r process', 'blocked_threat'],
+    ['너 뒤져', '봐도 자료는 없을 거야', 'blocked_harassment'],
+  ]) {
+    const atBoundary = ' '.repeat(65536 - Buffer.byteLength(prefix)) + prefix;
+    const inspect = (rest) => attachmentIssue('log.txt', 'text/plain', Buffer.from(atBoundary + rest));
+    assert.equal(inspect(continuation), undefined);
+    assert.equal(inspect(''), code);
+    assert.equal(inspect('!'), code);
+    assert.equal(inspect(' '.repeat(70000) + '!'), code);
+  }
+});
+
+test('the retained overlap cannot turn a substring into a new word', () => {
+  const bytes = Buffer.from('a'.repeat(65536 - 256) + 'kill yourself ' + 'x'.repeat(242) + '!');
+  assert.equal(attachmentIssue('log.txt', 'text/plain', bytes), undefined);
+});
+
+test('extensionless UTF-16 text is checked even when the phone supplies a generic MIME type', () => {
+  const le = Buffer.from('\ufeffI will kill you', 'utf16le');
+  for (const bytes of [le, Buffer.from(le).swap16()]) {
+    assert.equal(attachmentIssue('note', 'application/octet-stream', bytes), 'blocked_threat');
+  }
 });

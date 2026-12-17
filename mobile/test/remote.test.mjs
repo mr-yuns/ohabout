@@ -547,3 +547,29 @@ test('동의 응답이 누락되면 요청 본문을 보내지 않는다', async
   await assert.rejects(request, { code: 'consent_required' });
   assert.equal(t.sent.length, 1);
 });
+
+test('follow-up answers use the original task grant before sending any text', async () => {
+  for (const [scope, op, target, kind] of [
+    [{ kind: 'solo', key: 'solo:codex:work' }, 'solo.send', { key: 'solo:codex:work' }, 'private'],
+    [{ kind: 'room', roomId: 5 }, 'room.ask', { roomId: 5 }, 'workspace'],
+  ]) {
+    for (const approved of [false, true]) {
+      const grants = [];
+      const t = setup({ authorizeAi: (g) => { grants.push(g); return approved; } });
+      const answer = { q: 'confidential reply' };
+      const request = t.remote.approvals.respond(7, answer, MAC1, { scope, ai: 'codex' });
+      assert.deepEqual(t.opened(t.sent[0]), { op: 'consent.preflight', args: { op, ...target } });
+      t.answer(t.sent[0], { provider: 'codex' });
+      if (approved) {
+        await tick();
+        assert.deepEqual(t.opened(t.sent[1]), { op: 'approval.respond', args: { id: 7, answer, consentProvider: 'codex' } });
+        t.answer(t.sent[1], { answered: true });
+        await request;
+      } else {
+        await assert.rejects(request, { code: 'consent_required' });
+        assert.equal(t.sent.length, 1);
+      }
+      assert.deepEqual(grants, [{ provider: 'codex', scope: kind, roomId: target.roomId ?? null }]);
+    }
+  }
+});

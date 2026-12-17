@@ -203,7 +203,7 @@ export default {
     emptyThreads: '불러온 메시지에는 스레드가 없어요.',
   },
   roomSettings: {
-    consentWhere: '설정 › 에이전트 전송 동의에서 바꿔요',
+    consentWhere: '설정 › 에이전트 › 에이전트 전송 동의에서 바꿔요',
     nameTitle: '이름·설명',
     stagesCount: '{n}단계',
     moveUp: '{n}번째 단계를 위로',

@@ -172,3 +172,26 @@ test('work area inspection is read-only and decision review requires an explicit
     assert.equal(events.length, 2);
   });
 });
+
+test('follow-up answers through the phone queue need current consent for the exact provider and room', async () => {
+  const question = { id: 93, roomId: 7, ai: 'gemini', choice: true, questions: [{ id: 'q', question: 'Language?' }] };
+  const pending = new Map([[question.id, question]]);
+  const calls = [];
+  const grant = { provider: 'gemini', scope: 'workspace', roomId: 7, version: 1 };
+  let grants = [{ ...grant, roomId: 9 }];
+  const extraDeps = { aiProvider: () => 'gemini', aiConsents: () => ({ grants }) };
+  await withRemotePair({ pending, calls, extraDeps }, async ({ mobile, mac }) => {
+    const queue = new ApprovalQueue({ remote: mobile, onNew: () => {} });
+    queue.start();
+    try {
+      mac.approval(question, true);
+      await until(() => queue.state.list.some((item) => item.id === question.id));
+      const answer = { q: 'Korean' };
+      await assert.rejects(queue.respond(queue.state.list[0], answer), { code: 'consent_required' });
+      assert.deepEqual(calls, []);
+      grants = [grant];
+      assert.equal(await queue.respond(queue.state.list[0], answer), true);
+      assert.deepEqual(calls, [[question.id, answer]]);
+    } finally { queue.stop(); }
+  });
+});
