@@ -43,6 +43,18 @@ test('평범한 작은 객체는 값으로, Set·Map·클래스 객체는 정체
   assert.ok(sameProps({ n: NaN }, { n: NaN }));
 });
 
+test('ref 객체(키가 current 하나)는 정체로만: 다른 ref 를 받으면 다시 그림', () => {
+  const a = React.createRef();
+  const b = React.createRef();
+  assert.ok(!sameProps({ inputRef: a }, { inputRef: b }), '안의 값이 같아도(null) 다른 ref');
+  assert.ok(sameProps({ inputRef: a }, { inputRef: a }));
+  assert.ok(!sameProps({ inputRef: { current: 1 } }, { inputRef: { current: 1 } }));
+  // 요소의 ref 속성(React 19 props.ref)도 정체로
+  assert.ok(!sameProps({ children: h('input', { ref: a }) }, { children: h('input', { ref: b }) }));
+  // current 말고 다른 키도 있는 평범한 객체는 여전히 값으로
+  assert.ok(sameProps({ v: { current: 1, other: 2 } }, { v: { current: 1, other: 2 } }));
+});
+
 test('너무 깊은 값은 정체로만(깊이 제한)', () => {
   let a = { v: 1 }; let b = { v: 1 };
   for (let i = 0; i < MAX_DEPTH + 1; i++) { a = { a }; b = { a: b }; }

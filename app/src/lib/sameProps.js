@@ -6,7 +6,7 @@ import { isValidElement } from 'react';
 // 여기서는 모양이 같은 값도 같다고 봐요:
 //   - React 요소: type·key 가 같고 속성이 (아래 규칙으로) 같으면 같음
 //   - 배열: 길이가 같고 칸마다 같으면 같음
-//   - 평범한 객체({} 로 만든 것): 키가 같고 값마다 같으면 같음
+//   - 평범한 객체({} 로 만든 것): 키가 같고 값마다 같으면 같음. 다만 ref 객체(키가 current 하나)는 정체로만
 // 함수는 정체(Object.is)로만 봐요. 함수를 무시하면 지난 그림의 처리 함수가 남아(stale closure) 엉뚱한 일을 해요.
 // Set·Map·Date·클래스 객체도 정체로만 봐요(안을 들여다보지 않아요). 너무 깊이 내려가지 않게 MAX_DEPTH 까지만 들어가요.
 export const MAX_DEPTH = 3;
@@ -15,6 +15,12 @@ const plain = (v) => {
   if (v === null || typeof v !== 'object') return false;
   const proto = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
+};
+// ref 객체(useRef·createRef 처럼 키가 current 하나뿐): 안의 값은 그리지 않고 바뀌므로 정체로만 봐요.
+// 모양으로 보면 다른 ref 를 받은 부품이 '같음'으로 남아 옛 ref 를 붙잡아요.
+const refLike = (v) => {
+  const keys = Object.keys(v);
+  return keys.length === 1 && keys[0] === 'current';
 };
 
 export function sameValue(a, b, depth = 0, max = MAX_DEPTH) {
@@ -32,7 +38,7 @@ export function sameValue(a, b, depth = 0, max = MAX_DEPTH) {
     for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i], depth + 1, max)) return false;
     return true;
   }
-  if (plain(a) && plain(b)) return sameFields(a, b, depth + 1, max);
+  if (plain(a) && plain(b)) return !refLike(a) && !refLike(b) && sameFields(a, b, depth + 1, max);
   return false;
 }
 
