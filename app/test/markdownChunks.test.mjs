@@ -59,8 +59,9 @@ test('막 드러난 단어(fade)는 마지막 줄만 감싸고, 글자는 그대
   const text = '첫 문단\n\n둘째 **굵은 글** 과 `코드` 그리고 끝 단어';
   const last = text.split('\n').at(-1);
   const plain = render(text, { streaming: true, chunked: true });
+  assert.doesNotMatch(plain, /ai-word-in/, '나타남이 없으면 HTML 그대로');
   for (let col = 0; col < last.length; col++) {
-    const faded = render(text, { streaming: true, chunked: true, fade: [{ col, key: 1000 + col }] });
+    const faded = render(text, { streaming: true, chunked: true, fade: [{ col, key: 1000 + col, level: 1 }] });
     assert.equal(strip(faded), strip(plain), `col ${col}`);
     const spans = (faded.match(/class="ai-word-in"/g) || []).length;
     const b0 = last.indexOf('**');
@@ -70,6 +71,6 @@ test('막 드러난 단어(fade)는 마지막 줄만 감싸고, 글자는 그대
     else assert.equal(spans, 1, `col ${col}`);
   }
   // 목록 항목 내용도
-  const list = render('- 하나\n- 둘 셋', { streaming: true, chunked: true, fade: [{ col: 4, key: 7 }] });
-  assert.match(list, /<li>둘 <span class="ai-word-in">셋<\/span><\/li>/);
+  const list = render('- 하나\n- 둘 셋', { streaming: true, chunked: true, fade: [{ col: 4, key: 7, level: 2 }] });
+  assert.match(list, /<li>둘 <span class="ai-word-in" data-l="2">셋<\/span><\/li>/);
 });

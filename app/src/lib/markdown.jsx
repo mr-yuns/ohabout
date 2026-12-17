@@ -379,14 +379,14 @@ function fadedInline(text, base, key, ctx) {
     const col = Math.max(0, c.col - base);
     if (col >= text.length || ranges.some(([a, b]) => col > a && col < b)) continue;
     if (cuts.length && cuts[cuts.length - 1].col >= col) continue;
-    cuts.push({ col, key: c.key });
+    cuts.push({ col, key: c.key, level: c.level || 1 });
   }
   if (!cuts.length) return inline(text, key, ctx);
   const out = [];
   if (cuts[0].col > 0) out.push(<React.Fragment key="p">{inline(text.slice(0, cuts[0].col), key, ctx)}</React.Fragment>);
   cuts.forEach((c, i) => {
     const end = i + 1 < cuts.length ? cuts[i + 1].col : text.length;
-    out.push(<span key={`f${c.key}`} className="ai-word-in">{inline(text.slice(c.col, end), `${key}-f${c.key}`, ctx)}</span>);
+    out.push(<span key={`f${c.key}`} className="ai-word-in" data-l={c.level}>{inline(text.slice(c.col, end), `${key}-f${c.key}`, ctx)}</span>);
   });
   return out;
 }
