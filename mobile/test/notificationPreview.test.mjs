@@ -81,3 +81,27 @@ test('앱 언어가 바뀌면 같은 정보를 새 언어로 다시 저장하고
     assert.deepEqual(saved, ['ko', 'en', 'ko']);
   } finally { setLocale('ko'); }
 });
+
+test('지우기 실패: 이 설치에서 쓴 적이 없으면(처음 설치) 알리지 않고, 쓴 적이 있으면 그대로 실패', async () => {
+  const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+  const fails = { setSession: async () => ({ version: 1 }), clearSession: async () => { throw Error('keychain unavailable'); } };
+  // 처음 설치: 지울 것이 없음
+  const fresh = new NativeNotificationPreview(fails, memory());
+  assert.equal(fresh.stored, false);
+  await fresh.clear();
+  // 한 번 썼으면 지우기 실패를 알림(진짜 오류는 숨기지 않음)
+  const storage = memory();
+  const used = new NativeNotificationPreview(fails, storage);
+  await used.update(session());
+  assert.equal(used.stored, true);
+  await assert.rejects(used.clear(), /keychain unavailable/);
+  // 지우기에 성공하면 표시를 빼서 다음 실패는 알리지 않음
+  let ok = true;
+  const later = new NativeNotificationPreview({ setSession: async () => ({ version: 1 }), clearSession: async () => { if (!ok) throw Error('x'); } }, storage);
+  await later.clear();
+  assert.equal(later.stored, false);
+  ok = false;
+  await later.clear();
+  // 저장소를 모르면(없음) 남아 있다고 봄
+  await assert.rejects(new NativeNotificationPreview(fails, null).clear(), /keychain unavailable/);
+});
