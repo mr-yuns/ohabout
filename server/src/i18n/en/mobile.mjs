@@ -677,7 +677,6 @@ export default {
     relogin: 'Sign in again',
     cancelAdd: 'Cancel',
     nextStep: 'In the next step, enter the 6-digit code from your email.',
-    optional: 'Optional',
     invited: 'You were invited to a channel. Sign in or sign up to join it right away.',
     netSub: 'Check that Wi-Fi or mobile data is on.',
     everyFew: (p, h) => `Trying again every few seconds · attempt ${h.number(p.n)}`,

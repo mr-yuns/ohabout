@@ -9,6 +9,7 @@ import { Avatar, AvatarColors, Busy, SlideGroup, errorText, putPhoto } from './p
 import AiConsentSettings from './AiConsentSettings.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { haptic } from './haptics.js';
+import { useTopBackdrop } from './topBackdrop.js';
 import './setupm.css';
 
 // 폰의 처음 설정: 알림 안내(왜 필요한지 먼저 보이고, [알림 켜기]를 누르면 그때 iOS 권한 창) → 프로필 → 화면 → 알림 → 에이전트 동의(선택).
@@ -35,6 +36,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
   // 단계가 바뀌면 맨 위부터: 같은 화면 틀(main)을 다시 써서, 짧은 폰에서 [다음]까지 내려 누르면 다음 단계도 내려간 채로 열려 제목이 가려졌어요(r9).
   const stepsRef = useRef(null);
   useLayoutEffect(() => { if (stepsRef.current) stepsRef.current.scrollTop = 0; }, [key]);
+  useTopBackdrop(stepsRef, key === 'push'); // 상태 막대 자리 판(로그인 전 화면과 같음, authm.css)
   const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3, 동의 4
   const theme = cleanTheme(shared?.theme);
   const toneNow = state.tone ?? accountTone(user?.id);
@@ -113,7 +115,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
     <div className="step"><span className="bars">{list.slice(1).map((step, i) => <i key={step} className={i < k ? 'on' : ''} />)}</span><span>{t('mobile.setup.stepN', { k, total: list.length - 1 })}</span></div>
   );
   return (
-    <main ref={stepsRef} className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k, total: list.length - 1 })}>
+    <main ref={stepsRef} className="m-auth m-setup" data-kb-restore aria-label={t('mobile.setup.stepN', { k, total: list.length - 1 })}>
       <div className="top" style={{ justifyContent: 'space-between' }}>
         {state.i > 1 ? <button type="button" className="icon-btn m-backb" disabled={savingConsent} aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
         <button type="button" className="m-link" disabled={savingConsent} style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('onboarding.skip')}</button>

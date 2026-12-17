@@ -15,15 +15,21 @@ export { MBrand, MSpin }; // 시작 화면·처음 설정도 쓰는 작은 부�
 import ServiceLinks from '@app/components/ServiceLinks.jsx';
 import './authm.css';
 import { addingFrom, clearAdding } from './addAccount.js';
+import { useTopBackdrop } from './topBackdrop.js';
+import { enterToNext } from '@app/lib/enterNext.js';
 
 const SWITCH_FAIL = { expired: 'nav.app.acctExpired', locked: 'mobile.auth.switchLocked', offline: 'mobile.auth.switchOffline' };
 const toneOf = (key) => [...String(key)].reduce((n, c) => (n + c.charCodeAt(0)) % 6, 0);
 
 // 로그인 전 한 화면의 틀: 흰 단색 바탕(--tray) + 맨 위 안내 띠(notice, 선택) + 위 줄(뒤로 단추·단계, 선택) + 내용
+// 스크롤하면 상태 막대 자리에 탭 머리줄과 같은 판이 깔려요(useTopBackdrop). 키보드가 떠 있는 동안 화면은 키보드 위에서 끝나 끝까지 스크롤되고,
+// 키보드가 내려가면 키보드를 올리기 전 스크롤 자리로 돌아가요(keyboard.js 의 data-kb-restore).
 function Scr({ back, onBack, backDisabled, step, notice = null, children }) {
   const { t } = useT();
+  const ref = useRef(null);
+  useTopBackdrop(ref);
   return (
-    <main className="m-auth">
+    <main ref={ref} className="m-auth" data-kb-restore>
       {notice}
       {back ? <div className="top"><button type="button" className="icon-btn m-backb" data-back aria-label={t('mobile.parts.back')} disabled={backDisabled} onClick={onBack}><Ico n="back" s={22} /></button>{step || null}</div> : null}
       {children}
@@ -341,12 +347,14 @@ function Login({ room, email, setEmail, problem, setProblem, onFar, onForgot, on
   };
   const again = useRef(submit); // 띠의 ↻ 는 지금 칸 값으로 다시 보내요
   again.current = submit;
+  // 칸을 고치면 그 칸에 대한 오류(빨간 테두리·안내)를 지워요. 다시 로그인하면 다시 봐요(점검 S5).
+  const edited = () => { if (problem) setProblem(''); if (bad) setBad(false); };
   return (
-    <form className={`flds${bad ? ' shake' : ''}`} data-form="login" noValidate onSubmit={submit} aria-label={t('auth.login.loginTitle')}>
-      <Fld label={t('account.profile.email')}><input className={`m-in${bad ? ' bad' : ''}`} type="email" autoComplete="username" inputMode="email" autoCapitalize="none" enterKeyHint="next" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></Fld>
+    <form className={`flds${bad ? ' shake' : ''}`} data-form="login" noValidate onSubmit={submit} onKeyDown={enterToNext} aria-label={t('auth.login.loginTitle')}>
+      <Fld label={t('account.profile.email')}><input className={`m-in${bad ? ' bad' : ''}`} type="email" autoComplete="username" inputMode="email" autoCapitalize="none" enterKeyHint="next" placeholder="name@example.com" value={email} onChange={(e) => { setEmail(e.target.value); edited(); }} required /></Fld>
       <div className="m-fld">
         <div className="m-lblrow"><label htmlFor="m-login-pw">{t('auth.login.password')}</label><button type="button" className="m-link" onClick={onForgot}>{t('auth.login.forgot')}</button></div>
-        <Pw className={`m-in${bad ? ' bad' : ''}`} id="m-login-pw" autoComplete="current-password" enterKeyHint="go" value={password} onChange={(e) => setPassword(e.target.value)} disabled={!!locked} required />
+        <Pw className={`m-in${bad ? ' bad' : ''}`} id="m-login-pw" autoComplete="current-password" enterKeyHint="go" value={password} onChange={(e) => { setPassword(e.target.value); edited(); }} disabled={!!locked} required />
       </div>
       {locked ? (
         <div className="m-lockbox" role="alert"><span className="ic"><Ico n="lock" s={16} /></span>
@@ -433,13 +441,13 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
     <Scr back onBack={onBack} step={needCode ? <Step k={1} n={total} t={t('auth.login.stepOf', { n: 1, total })} /> : null}>
       <h1>{t(open ? 'auth.login.signupBtn' : 'auth.login.applyTitle')}</h1><p className="lead">{sub}</p>
       {invited ? <GlassPanel tier="strong" as="p" className="m-authinfo row m-invited" role="status"><Ico n="userplus" s={16} /><span>{t('mobile.auth.invited')}</span></GlassPanel> : null}
-      <form className={`flds${problem ? ' shake' : ''}`} noValidate onSubmit={info}>
-        <Fld label={t('account.profile.email')}><input className="m-in" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" placeholder="name@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setProblem(''); }}
+      <form className={`flds${problem ? ' shake' : ''}`} noValidate onSubmit={info} onKeyDown={enterToNext}>
+        <Fld label={t('account.profile.email')}><input className="m-in" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" enterKeyHint="next" placeholder="name@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setProblem(''); }}
           onBlur={() => { if (email.trim() && !EMAIL.test(email.trim())) setProblem(t('errors.bad_email')); }} required /></Fld>
-        <Fld label={t('auth.login.name')}><input className="m-in" autoComplete="name" placeholder={t('auth.login.name')} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} required /></Fld>
-        <Fld label={<>{t('auth.login.jobTitle')}<small className="m-opt">{t('mobile.auth.optional')}</small></>}><input className="m-in" autoComplete="organization-title" placeholder={t('auth.login.jobPh')} maxLength={30} value={title} onChange={(e) => setTitle(e.target.value)} /></Fld>
-        <Fld label={t('auth.login.password')}><Pw autoComplete="new-password" minLength={min} placeholder={t('auth.pwMinPh', { n: min })} value={password} onChange={(e) => setPassword(e.target.value)} required /><Meter pw={password} min={min} /></Fld>
-        <Fld label={t('auth.pwConfirm')}><Pw autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required /><Match a={password} b={again} /></Fld>
+        <Fld label={t('auth.login.name')}><input className="m-in" autoComplete="name" enterKeyHint="next" placeholder={t('auth.login.name')} maxLength={30} value={name} onChange={(e) => { setName(e.target.value); setProblem(''); }} required /></Fld>
+        <Fld label={<>{t('auth.login.jobTitle')} <small className="m-opt">{t('ui.optional')}</small></>}><input className="m-in" autoComplete="organization-title" enterKeyHint="next" placeholder={t('auth.login.jobPh')} maxLength={30} value={title} onChange={(e) => { setTitle(e.target.value); setProblem(''); }} /></Fld>
+        <Fld label={t('auth.login.password')}><Pw autoComplete="new-password" enterKeyHint="next" minLength={min} placeholder={t('auth.pwMinPh', { n: min })} value={password} onChange={(e) => { setPassword(e.target.value); setProblem(''); }} required /><Meter pw={password} min={min} /></Fld>
+        <Fld label={t('auth.pwConfirm')}><Pw autoComplete="new-password" enterKeyHint="go" value={again} onChange={(e) => { setAgain(e.target.value); setProblem(''); }} required /><Match a={password} b={again} /></Fld>
         {problem ? <Err>{problem}</Err> : needCode ? <p className="m-note" style={{ margin: '-4px 2px 0' }}>{t('mobile.auth.nextStep')}</p> : null}
         <Go busy={sending || busy} busyText={needCode ? t('auth.recovery.sending') : t('auth.login.signingUp')} disabled={!email || sending || busy}>{needCode ? t('auth.getCode') : action}</Go>
       </form>
@@ -449,7 +457,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   return (
     <Scr back onBack={() => { setStep(1); setProblem(''); }} step={<Step k={2} n={total} t={t('auth.login.stepOf', { n: 2, total })} />}>
       <h1>{t('auth.login.checkTitle')}</h1><p className="lead">{t('mobile.auth.codeLead')} <b>{email}</b></p>
-      <form className={`flds${problem ? ' shake' : ''}`} noValidate onSubmit={codeSubmit}>
+      <form className={`flds${problem ? ' shake' : ''}`} noValidate onSubmit={codeSubmit} onKeyDown={enterToNext}>
         <Code n={6} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label={t('mobile.auth.code6Label')} bad={!!problem}
           resend={<Busy className="m-link" disabled={wait > 0} onClick={send} onError={(e) => setProblem(errorText(e))}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</Busy>} />
         {problem ? <Err>{problem}</Err> : null}
@@ -485,11 +493,11 @@ export function Reset({ room, email: initial, temp: given = '', health, problem,
   return (
     <Scr back onBack={onBack}>
       <h1>{t('auth.login.resetTitle')}</h1><p className="lead">{t(knownTemp ? 'auth.login.resetSub' : 'mobile.auth.resetLead')}</p>
-      <form className="flds" noValidate onSubmit={submit}>
-        {knownEmail ? null : <Fld label={t('account.profile.email')}><input className="m-in" type="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} /></Fld>}
-        {knownTemp ? null : <Fld label={t('mobile.auth.tempPw')}><Pw autoComplete="current-password" value={temp} onChange={(e) => setTemp(e.target.value)} /></Fld>}
-        <Fld label={t('auth.newPassword')}><Pw autoComplete="new-password" placeholder={t('auth.pwMinPh', { n: min })} value={next} onChange={(e) => setNext(e.target.value)} /><Meter pw={next} min={min} /></Fld>
-        <Fld label={t('auth.pwConfirm')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /><Match a={next} b={again} /></Fld>
+      <form className="flds" noValidate onSubmit={submit} onKeyDown={enterToNext}>
+        {knownEmail ? null : <Fld label={t('account.profile.email')}><input className="m-in" type="email" autoCapitalize="none" enterKeyHint="next" value={email} onChange={(e) => { setEmail(e.target.value); setProblem(''); }} /></Fld>}
+        {knownTemp ? null : <Fld label={t('mobile.auth.tempPw')}><Pw autoComplete="current-password" enterKeyHint="next" value={temp} onChange={(e) => { setTemp(e.target.value); setProblem(''); }} /></Fld>}
+        <Fld label={t('auth.newPassword')}><Pw autoComplete="new-password" enterKeyHint="next" placeholder={t('auth.pwMinPh', { n: min })} value={next} onChange={(e) => { setNext(e.target.value); setProblem(''); }} /><Meter pw={next} min={min} /></Fld>
+        <Fld label={t('auth.pwConfirm')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" enterKeyHint="go" value={again} onChange={(e) => { setAgain(e.target.value); setProblem(''); }} /><Match a={next} b={again} /></Fld>
         {problem ? <Err>{problem}</Err> : null}
         <Go busy={busy} busyText={t('auth.recovery.processing')} disabled={busy}>{t('auth.recovery.loginNewPw')}</Go>
       </form>
@@ -565,8 +573,8 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         <label className="m-ack m-nodevice"><input type="checkbox" checked={accountOnly} disabled={busy} onChange={(e) => { haptic('select'); setAccountOnly(e.target.checked); }} /><span>{t('auth.recovery.noDevice')}</span></label>
       ) : null}
       {accountOnly ? <p className="m-note">{t('auth.recovery.accountOnlyWarn')}</p> : null}
-      <form className="flds" noValidate onSubmit={request} aria-busy={busy}>
-        <Fld label={t('auth.recovery.email')}><input className="m-in" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} required /></Fld>
+      <form className="flds" noValidate onSubmit={request} onKeyDown={enterToNext} aria-busy={busy}>
+        <Fld label={t('auth.recovery.email')}><input className="m-in" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" enterKeyHint="go" placeholder="name@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setProblem(''); }} disabled={busy} required /></Fld>
         {problem ? <Err>{problem}</Err> : <p className="m-note" style={{ margin: '-4px 2px 0' }}>{t(trustedDeviceRecovery ? 'mobile.auth.reachDevice' : 'mobile.auth.reach')}</p>}
         <Go busy={busy} busyText={t('room.dlg.requesting')} disabled={busy || !email.trim()}>{t('mobile.auth.getNumber')}</Go>
       </form>
@@ -576,11 +584,11 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
   return (
     <Scr back onBack={restart} backDisabled={busy || device.pending}>
       <h1>{t('auth.login.resetTitle')}</h1><p className="lead">{t('auth.recovery.codeHelp')} <b>{sentTo}</b></p>
-      <form className="flds" noValidate onSubmit={submit} aria-busy={busy}>
+      <form className="flds" noValidate onSubmit={submit} onKeyDown={enterToNext} aria-busy={busy}>
         {fieldsLocked ? null : <Code n={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label={t('mobile.auth.code8Label')} bad={!!problem && code.length < 8}
           resend={<button type="button" className="m-link" disabled={busy || wait > 0} onClick={() => request()}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button>} />}
-        <Fld label={t('auth.newPassword')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" minLength={min} placeholder={t('auth.pwMinPh', { n: min })} value={next} onChange={(e) => setNext(e.target.value)} disabled={fieldsLocked} required />{fieldsLocked ? null : <Meter pw={next} min={min} />}</Fld>
-        <Fld label={t('auth.pwConfirm')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} disabled={fieldsLocked} required />{fieldsLocked ? null : <Match a={next} b={again} />}</Fld>
+        <Fld label={t('auth.newPassword')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" enterKeyHint="next" minLength={min} placeholder={t('auth.pwMinPh', { n: min })} value={next} onChange={(e) => { setNext(e.target.value); setProblem(''); }} disabled={fieldsLocked} required />{fieldsLocked ? null : <Meter pw={next} min={min} />}</Fld>
+        <Fld label={t('auth.pwConfirm')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" enterKeyHint="go" value={again} onChange={(e) => { setAgain(e.target.value); setProblem(''); }} disabled={fieldsLocked} required />{fieldsLocked ? null : <Match a={next} b={again} />}</Fld>
         {device.notice && <p className="m-note" role="status">{device.notice}</p>}
         {accountOnly && <p className="m-note">{t('auth.recovery.accountOnlyWarn')}</p>}
         {problem ? <Err>{problem}</Err> : null}

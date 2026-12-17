@@ -678,7 +678,6 @@ export default {
     relogin: '다시 로그인',
     cancelAdd: '취소',
     nextStep: '다음 단계에서 이메일로 받은 6자리 번호를 넣어요.',
-    optional: '선택',
     invited: '채널 초대를 받았어요. 로그인하거나 가입하면 그 채널에 바로 참여할 수 있어요.',
     netSub: 'Wi-Fi나 모바일 데이터가 켜져 있는지 확인해 주세요.',
     everyFew: (p, h) => `몇 초마다 다시 시도해요 · ${h.number(p.n)}번째`,

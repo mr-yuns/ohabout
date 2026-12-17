@@ -4,6 +4,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { MSpin } from './brand.jsx';
 import { Busy, Choice, Field, Section, errorText, haptic } from './parts.jsx';
 import './setupm.css';
+import { useTopBackdrop } from './topBackdrop.js';
 
 // 회사 기본 워크스페이스 정하기(폰, Mac 의 dialogs/OrgHomeDialog.jsx 와 같은 규칙·문구). PUT /api/org/home 은 대표 회사 관리자만 돼요(서버가 확인).
 // homeChoices 가 있으면 그 가운데 고르거나 새로 만들고, 없으면 이름을 넣어 새로 만들어요.
@@ -50,6 +51,8 @@ export function OrgHomeGate({ room, org, onDone, toast }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
+  const mainRef = useRef(null);
+  useTopBackdrop(mainRef); // 상태 막대 자리 판(로그인 전 화면과 같음, authm.css)
   const ready = pick !== null || !!name.trim();
   const submit = async (e) => {
     e?.preventDefault?.();
@@ -70,7 +73,7 @@ export function OrgHomeGate({ room, org, onDone, toast }) {
     }
   };
   return (
-    <main className="m-auth m-setup" aria-label={t('settings.org.homeTitle')} data-org-home-gate>
+    <main ref={mainRef} className="m-auth m-setup" aria-label={t('settings.org.homeTitle')} data-org-home-gate data-kb-restore>
       <form onSubmit={submit} style={{ display: 'contents' }}>
         <h1>{t('settings.org.homeTitle')}</h1>
         <p className="lead">{t('settings.org.homeRequired', { domain: `@${org?.domain || ''}` })}</p>

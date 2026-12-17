@@ -99,8 +99,15 @@
 .m-authinfo.row { flex-direction: row; gap: 8px; } .m-authinfo.row svg { margin-top: 3px; color: var(--sub); }
 .m-auth .service-links { justify-content: center; gap: 0 16px; padding-top: 12px; flex: none; } .m-auth .service-links a { color: var(--sub); font-size: var(--fs-md); font-weight: 500; padding: 0; min-height: 44px; display: inline-flex; align-items: center; }
 
-/* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 그만큼 아래를 비워, 입력칸과 단추가 키보드 위로 함께 올라옵니다. */
-html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
+/* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 화면이 키보드 위에서 끝나요(열린 시트 .sheet-back 과 같은 방식). 키보드에 덮인 칸·단추까지
+   손가락으로 끝까지 스크롤되고, 다음 칸으로 가면 keyboard.js 가 그 칸을 보이는 자리로 끌어와요(점검 S1). 홈 막대 자리는 키보드가 덮어 아래 여백만 둬요.
+   키보드 뒤(둥근 모서리 사이)로는 같은 바탕이 이어지게 키보드 높이만큼 판을 깔아요. */
+html.kb .m-auth { bottom: var(--kb, 0px); padding-bottom: 16px; }
+html.kb .m-auth::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: var(--kb, 0px); background: var(--tray); pointer-events: none; }
+/* 상태 막대 자리(맨 위 안전 영역): 스크롤한 만큼 탭 머리줄(.tab-top::before)과 같은 판·가는 선이 짙어져 스크롤된 내용이 시계·Dynamic Island 뒤로 비치지 않아요
+   (점검 S3, --collapse 는 topBackdrop.js 가 씀). 첫 칸으로 위 여백(8px) 자리까지 덮고 내용은 예전 자리 그대로예요. */
+.m-auth::before { content: ''; position: sticky; top: calc(-8px - var(--top)); z-index: 2; flex: none; box-sizing: border-box; height: var(--top); margin: calc(-8px - var(--top)) -16px 8px; background: var(--glass-strong-solid); border-bottom: .5px solid var(--sep); opacity: var(--collapse, 0); pointer-events: none; }
+.m-auth > .app-notice { z-index: 3; }
 
 
 /* 승인 대기: [다시 확인] 아래 안내 한 줄도 단추들과 같은 가운데(점검 PX-040) */

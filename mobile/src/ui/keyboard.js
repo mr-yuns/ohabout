@@ -122,6 +122,7 @@ export function followKeyboard() {
   let finish = null; // 진행 중인 움직임을 바로 끝냅니다
   let finishSheets = null; // 진행 중인 시트 움직임을 바로 끝냅니다
   let sheetTimer = 0;
+  let kept = null; // 키보드를 올리기 전 스크롤 자리 { el, top }: data-kb-restore 를 단 스크롤 요소(로그인 전 화면·처음 설정)만
 
   const fit = (h) => {
     root.style.setProperty('--kb-fit', `${h}px`);
@@ -141,6 +142,18 @@ export function followKeyboard() {
 
   // 키보드가 내려갈 때 웹뷰가 밀려 있었다면(수정 시트 칸으로 옮긴 scrollIntoView 등) 어느 화면이든 되돌립니다
   const restoreScroll = () => { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); };
+  // 키보드 위에서 끝나던 화면(authm.css 의 html.kb .m-auth)은 키보드가 내려가면 다시 길어지는데, 칸을 보이려고 내린 스크롤은 그대로 남아
+  // 뒤로 단추·제목이 상태 막대 뒤로 밀린 채였어요(점검 S2). 키보드를 올리기 전 자리로 키보드와 함께 돌아가요.
+  const keep = () => {
+    const el = document.activeElement?.closest?.('[data-kb-restore]');
+    kept = el ? { el, top: el.scrollTop } : null;
+  };
+  const giveBack = () => {
+    const k = kept;
+    kept = null;
+    if (!k?.el.isConnected || k.el.scrollTop === k.top) return;
+    k.el.scrollTo({ top: k.top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
 
   const move = (to) => {
     finish?.();
@@ -156,9 +169,9 @@ export function followKeyboard() {
     root.style.setProperty('--kb', `${to}px`);
     root.classList.toggle('kb', to > 0);
     window.dispatchEvent(new Event(KEYBOARD_EVENT));
-    if (from === 0) screen = document.activeElement?.closest?.('.screen') || null;
+    if (from === 0) { screen = document.activeElement?.closest?.('.screen') || null; keep(); }
     const p = partsOf(screen);
-    if (to === 0) { screen = null; restoreScroll(); }
+    if (to === 0) { screen = null; restoreScroll(); giveBack(); }
 
     finishSheets = slideSheets(sheets, from, to);
     if (finishSheets) sheetTimer = setTimeout(() => { finishSheets?.(); finishSheets = null; }, KEYBOARD_MS);
