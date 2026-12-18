@@ -272,6 +272,10 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   const pickCustom = (hex) => { setLive(''); if (hex === saved && now.accent === 'custom') return; set({ accent: 'custom', custom: hex }); };
   const preview = (hex) => { setLive(hex); applyAccent(document.documentElement, 'custom', hex); };
   const commitText = () => { const h = hexOf(text); if (h) pickCustom(h); else { setText(saved.slice(1)); setLive(''); applyAccent(document.documentElement, now.accent, saved); } };
+  // 확정 전에 화면을 나가면 보이던 미리보기를 그때 저장합니다(그대로 두면 화면에만 남고 다시 켜면 이전 색, Mac 과 같음).
+  const unsaved = useRef(null);
+  unsaved.current = live ? () => pickCustom(live) : null;
+  useEffect(() => () => unsaved.current?.(), []);
   // 색 고르개의 확정은 네이티브 change 이벤트입니다(React 의 onChange 는 끄는 내내 불림).
   const pickerRef = useRef(null);
   useEffect(() => {

@@ -31,6 +31,11 @@ export function AccentPicker({ value, custom, onChange }) {
   const pick = (hex) => { setLive(''); if (hex === saved && on) return; onChange({ accent: 'custom', custom: hex }); };
   const preview = (hex) => { setLive(hex); applyAccent(document.documentElement, 'custom', hex); };
   const commitText = () => { const h = hexOf(text); if (h) pick(h); else { setText(saved.slice(1)); setLive(''); applyAccent(document.documentElement, on ? 'custom' : value, saved); } };
+  // 확정(change·Enter·칸 벗어나기) 전에 메뉴·설정을 닫으면 화면에 보이던 미리보기를 그때 저장합니다.
+  // 색 패널을 연 채 닫으면 change 가 오지 않아, 화면에만 새 색이 남고 다시 켜면 이전 색으로 돌아갔어요(2026-12-18).
+  const unsaved = useRef(null);
+  unsaved.current = live ? () => pick(live) : null;
+  useEffect(() => () => unsaved.current?.(), []);
   // 색 고르개의 확정은 네이티브 change 이벤트(고르개를 닫을 때)입니다. React 의 onChange 는 input 이벤트라 끄는 내내 불립니다.
   const pickerRef = useRef(null);
   useEffect(() => {
