@@ -25,7 +25,8 @@ test('탭마다 칸 상태: 망가진 저장값은 비우고, 상한을 넘으�
 
 test('App: 대화가 바뀌면 그 대화의 칸 상태를 되살리고, 열고 닫으면 지금 대화에 적음', () => {
   const app = fs.readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /const p = panesFor\(panesList\.current\.list, currentId\);\n    setAiOpen\(p\.ai\);\n    setInfoOpen\(p\.info\);/);
+  // 2026-12-18: 기억한 값을 enterPanes 로 거쳐 되살려요(새로 연 대화는 작업 공간 탭 닫힘, 아래 시험)
+  assert.match(app, /const p = enterPanes\(panesFor\(panesList\.current\.list, currentId\), [^\n]+\);\n    setAiOpen\(p\.ai\);\n    setInfoOpen\(p\.info\);/);
   assert.match(app, /setPanes\(panesList\.current\.list, currentId, \{ ai: aiOpen, info: infoOpen \}\)/);
   assert.doesNotMatch(app, /if \(hit\.panes\) \{ setAiOpen/); // 캐시에 있을 때만 되살리던 옛 방식은 없앰
 });
@@ -87,4 +88,22 @@ test('App: 칸마다 옆 칸(포커스 칸은 그 칸 안, 미리보기 칸은 �
   const css = fs.readFileSync(new URL('../src/chatDesk.css', import.meta.url), 'utf8');
   assert.match(css, /\.desk-canvas > \.chat-pane \{ position: absolute;[^}]*display: flex; background: var\(--bg\); \}/);
   assert.match(css, /\.chat-pane-main \{ order: 2; flex: 1;/);
+});
+
+test('enterPanes: 채널을 열면 채팅방이 먼저(2026-12-18) — 새로 연 대화는 작업 공간 탭을 닫고, 함께 고른 탭·분할 칸에 보이던 대화는 그대로', async () => {
+  const { enterPanes } = await import('../src/lib/roomPanes.js');
+  const ai = { ai: true, info: false }; const info = { ai: false, info: true }; const closed = { ai: false, info: false };
+  assert.deepEqual(enterPanes(ai), closed, '목록·탭으로 새로 열면 작업 공간 탭은 닫힘');
+  assert.deepEqual(enterPanes(info), info, '대화 정보 탭은 기억한 그대로');
+  assert.deepEqual(enterPanes(closed), closed);
+  assert.deepEqual(enterPanes(ai, { wasShown: true }), ai, '분할한 다른 칸에 보이던 대화로 포커스만 옮기면 그대로');
+  assert.deepEqual(enterPanes(closed, { asked: 'ai' }), ai, '알림·승인·내 AI 열기로 함께 고른 탭');
+  assert.deepEqual(enterPanes(ai, { asked: null }), closed);
+});
+
+test('App: 방별 칸 되살리기가 enterPanes 를 쓰고, 지난 그림의 분할 칸 대화와 함께 고른 탭을 넘김', () => {
+  const app = fs.readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /const p = enterPanes\(panesFor\(panesList\.current\.list, currentId\), \{ asked, wasShown: shownBefore\.current\.has\(currentId\) \}\);/);
+  assert.match(app, /if \(openingRoomRef\.current\) askedSide\.current = \{ roomId: openingRoomRef\.current, tab \};/);
+  assert.match(app, /useLayoutEffect\(\(\) => \{ shownBefore\.current = new Set\(previewRooms\); \}\);/);
 });
