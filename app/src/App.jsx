@@ -58,7 +58,7 @@ import { hasOrg } from './lib/org.js';
 import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
-import { canPair, coversDesks, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sectionFocus, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
+import { canPair, coversDesks, deskForList, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
 import WorkDivider from './components/WorkDivider.jsx';
 import WorkDrop from './components/WorkDrop.jsx';
 import { chatActiveRoom, chatGeometry, chatLeaves, chatRooms, chatTabCount } from './lib/chatDesk.js';
@@ -712,7 +712,6 @@ export default function App() {
   // 보이던 다른 책상(탭이 있음)을 숨기지 않고 나란히 놓아요(채널 탭 하나를 열어 둔 채 새 작업을 만들면 채널 탭이 사라진 것처럼 보였음).
   const emptyWhileHidden = useRef({ chat: false, agent: false });
   const pairSoon = useRef(null); // { kind, until }: 비어 있던 그 책상으로 막 바꿔 봤고, 첫 탭이 생기면 나란히 놓을 것
-  const sectionSwitch = useRef(false); // 막대에서 구역을 바꿔 포커스가 옮겨 왔음: 나란히 놓지 않고 그 구역 책상만 보여요(한 구역 한 책상)
   // 불변식 지키기: 포커스 종류가 숨어 있으면 그 종류로 바꿔 보기(알림·⌘P 등으로 포커스가 옮겨 감),
   // 둘 다 보이는 중에 한쪽 탭이 0개가 되면 그 책상을 접고 포커스도 남은 쪽으로(좁은 창 때문에 하나만 보일 때는 저장값을 그대로 둠).
   useLayoutEffect(() => {
@@ -726,9 +725,7 @@ export default function App() {
       if (view[k]) emptyWhileHidden.current[k] = false;
       else if (!counts[k]) emptyWhileHidden.current[k] = true;
     }
-    const bySection = sectionSwitch.current;
-    sectionSwitch.current = false;
-    const canBeside = !bySection && counts[other] > 0 && (pairCols || pairRows);
+    const canBeside = counts[other] > 0 && (pairCols || pairRows);
     if (work.show !== 'both' && work.show !== kind) {
       if (wasEmpty && counts[kind] && work.show === other && canBeside) actWork({ type: 'place', kind, side: placeSide });
       else {
@@ -746,14 +743,15 @@ export default function App() {
       if (view.show !== kind) setMainView(view.show === 'chat' ? 'chat' : 'work');
     }
   });
-  // 구역과 책상 맞추기(MX-001, 2026-12-17 소유자 결정 '한 구역 한 책상'): 막대에서 구역을 바꾸면 그 구역의 책상을 보여요.
-  // 탭이 있는 책상도 구역을 넘어 따라오지 않고(예전에는 채널 탭이 에이전트 구역에 남았음), 탭은 책상마다 남아 돌아오면 다시 보여요.
-  // 이렇게 옮긴 포커스로는 숨어 있던 책상과 나란히 놓지 않아요(위 불변식의 sectionSwitch).
+  // 구역과 빈 책상 맞추기(MX-001): 막대에서 구역을 바꿨는데 보이는 책상이 다른 종류이고 탭이 하나도 없으면
+  // 그 구역의 책상으로 바꿔 보여요(채널 구역에서 에이전트 빈 화면, 에이전트 구역에서 '채널 만들기' 빈 화면이 뜨지 않게).
+  // 탭이 있는 책상은 구역을 넘어 그대로 이어져요(작업 공간 하나).
   useEffect(() => {
-    const want = sectionFocus({ list, mainView, both: view.show === 'both', popout: !!config.windowRoomId });
-    if (!want) return;
-    sectionSwitch.current = true;
-    setMainView(want);
+    if (config.windowRoomId || view.show === 'both') return;
+    const want = deskForList(list);
+    if (!want || want === mainView) return;
+    const shownTabs = mainView === 'work' ? desk.tabs.length : chatTabCount(chatDesk);
+    if (!shownTabs) setMainView(want);
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   workBothRef.current = view.show === 'both';
   // 옆 칸을 칸 기준으로 놓을지(두 책상이 함께 보이거나 채팅 책상이 칸으로 나뉨, lib/workspace.js paneSideRule)
