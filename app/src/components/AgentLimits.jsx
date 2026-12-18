@@ -10,14 +10,14 @@ import { Icon, IconButton, Menu, Tip } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { whenText } from '../lib/format.js';
 import { PlatformIcon } from './AgentIcon.jsx';
-import { barPercent, cleanLimits, limitLevel, limitName, limitState, limitStateKey, usagePeak } from '../../core/aiLimits.mjs';
+import { barPercent, cleanLimits, limitLevel, limitName, limitState, limitStateKey, usageFor } from '../../core/aiLimits.mjs';
 
 const REFRESH_MS = 60e3; // 보이는 동안 받아 둔 값을 새로 받는 간격(메인의 받아 둔 값 TTL 과 같음)
 const CHECKING_MS = 15e3; // 아직 "확인 중"인 플랫폼이 있으면 이 시간 뒤에 한 번 더 받아요
 
 let last = null; // 다시 그릴 때 빈 모양이 잠깐 비치지 않게 모듈에 남겨 둠
 const subs = new Set(); // 값을 쓰는 화면들(목록 당기기가 새로 받은 값을 함께 받음)
-const LEVEL_CLASS = { ok: '', warn: ' warn', full: ' danger' };
+const LEVEL_CLASS = { ok: '', warn: ' warn', full: ' danger', none: '' };
 const load = (keep, force = false) => Promise.resolve(window.room.aiLimitsAll?.(force)).then((v) => { last = cleanLimits(v); keep(last); return last; }).catch(() => last);
 
 /** 에이전트 목록 당기기·⌘R·창 머리 ↻: 받아 둔 값을 건너뛰고 연결한 플랫폼 모두를 다시 읽어 그려진 알약·창에 알려요(메인이 5초 안에 거듭 부르면 방금 값을 줌). */
@@ -120,19 +120,21 @@ const RING_R = 8;
 const RING_C = 2 * Math.PI * RING_R;
 
 /**
- * 위 막대 사용 한도 알약(종 단추 바로 왼쪽, 2026-12-15 소유자 결정 A): 작은 고리(20px) + 가장 많이 쓴 한도의 %(usagePeak).
+ * 위 막대 사용 한도 알약(종 단추 바로 왼쪽, 2026-12-15 소유자 결정 A): 작은 고리(20px) + 기본 플랫폼(platform)에서 가장 많이 쓴 한도의 %(usageFor, 2026-12-18 소유자 결정).
+ * 기본 플랫폼을 바꾸면 바로 그 플랫폼 값으로 바뀌어요. 기본 플랫폼이 없으면(none) 모든 플랫폼 가운데 가장 많이 쓴 한도.
  * 보통은 강조색 고리, 경고 기준 이상은 주의 색, 100% 는 위험 색 + "다 씀". 연결한 에이전트가 없거나 한도를 읽은 플랫폼이 없으면 숨어요.
  * 누르면 알약 아래로 사용 한도 창(머리 제목 · ↻, 플랫폼별 한도 칸, 맨 아래 흐린 안내 한 줄). 바깥 누르기·Esc 로 닫혀요(Menu).
  */
-export function UsagePill() {
+export function UsagePill({ platform = '' }) {
   const { t } = useT();
   const { data, busy, reload } = useAgentLimits();
   const [anchor, setAnchor] = useState(null);
-  const peak = usagePeak(data);
+  const peak = usageFor(data, platform);
   if (!peak) return null;
   const level = LEVEL_CLASS[peak.level];
-  const value = peak.level === 'full' ? t('ai.chat.limitUsedUp') : `${peak.used}%`;
-  const label = t('ai.chat.limitPill', { value, name: peak.p.name, limit: t('ai.chat.limitOf', { label: limitName(peak.l) }) });
+  const value = peak.level === 'none' ? '–' : peak.level === 'full' ? t('ai.chat.limitUsedUp') : `${peak.used}%`;
+  const label = peak.level === 'none' ? t('ai.chat.limitPillNone', { name: peak.p.name })
+    : t('ai.chat.limitPill', { value, name: peak.p.name, limit: t('ai.chat.limitOf', { label: limitName(peak.l) }) });
   const open = (e) => { const next = anchor ? null : e.currentTarget; setAnchor(next); if (next) reload(); };
   return (
     <>
@@ -152,7 +154,7 @@ export function UsagePill() {
           {/* 머리의 ↻: 연결한 플랫폼 모두를 받아 둔 값 없이 다시 읽어요(에이전트 목록 당기기·⌘R 과 같은 refreshAgentLimits) */}
           <UsageHead title={t('ai.chat.limits')} busy={busy} onRefresh={refreshAgentLimits} />
           <div className="menu-scroll usage-pop-list"><UsagePlatforms data={data} /></div>
-          <p className="usage-foot">{t('ai.chat.limitPeakNote')}</p>
+          <p className="usage-foot">{peak.mine ? t('ai.chat.limitDefaultNote', { name: peak.p.name }) : t('ai.chat.limitPeakNote')}</p>
         </Menu>
       )}
     </>

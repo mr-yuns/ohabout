@@ -476,6 +476,8 @@ export default {
     limitPill: 'Usage limit {value} · {name} {limit}',
     limitUsedUp: 'Used up',
     limitPeakNote: 'The number in the top bar is your most-used limit.',
+    limitPillNone: "Usage limit · {name}'s limits aren't available yet",
+    limitDefaultNote: 'The number in the top bar is the most-used limit of your default platform ({name}).',
     limitUnread: "Couldn't read the limit",
     usedPct: '{used}% used',
     searching: 'Searching.',

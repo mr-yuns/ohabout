@@ -476,6 +476,8 @@ export default {
     limitPill: '사용 한도 {value} · {name} {limit}',
     limitUsedUp: '다 씀',
     limitPeakNote: '위 막대 숫자는 가장 많이 쓴 한도예요.',
+    limitPillNone: '사용 한도 · {name} 한도를 아직 읽지 못했어요',
+    limitDefaultNote: '위 막대 숫자는 기본 플랫폼({name})에서 가장 많이 쓴 한도예요.',
     limitUnread: '한도를 읽지 못했어요',
     usedPct: '{used}% 사용',
     searching: '찾고 있어요.',

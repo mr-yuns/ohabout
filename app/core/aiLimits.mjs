@@ -105,3 +105,17 @@ export function usagePeak(data) {
   if (!worst) return null;
   return { ...worst, used: worst.l.used, level: limitLevel(worst.l.used, data?.warnAt ?? WARN_DEFAULT) };
 }
+
+/**
+ * 위 막대 알약에 보일 값(2026-12-18 소유자 결정): 고른 기본 플랫폼(platform)의 한도 가운데 가장 많이 쓴 것 → usagePeak 와 같은 모양 + mine: true.
+ * 기본 플랫폼이 연결 목록에 있지만 한도를 아직(또는 아예) 읽을 수 없으면 { p, l: null, used: null, level: 'none', mine: true }(알약은 '–', 창은 그대로 열림).
+ * 기본 플랫폼을 고르지 않았거나('none'·빈 값) 연결 목록에 없으면 예전처럼 모든 플랫폼 가운데 가장 많이 쓴 것(mine: false). 읽은 한도가 하나도 없으면 null(알약을 숨김).
+ */
+export function usageFor(data, platform) {
+  const peak = usagePeak(data);
+  if (!peak) return null;
+  const p = platform ? (data?.platforms || []).find((x) => x.id === platform) : null;
+  if (!p) return { ...peak, mine: false };
+  const own = usagePeak({ warnAt: data.warnAt, platforms: [p] });
+  return own ? { ...own, mine: true } : { p, l: null, used: null, level: 'none', mine: true };
+}
