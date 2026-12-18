@@ -26,3 +26,12 @@ test('폰 에이전트 대화: 같은 기준으로 둥근 맨 아래로 단추(�
   assert.match(src, /import \{ awayFromBottom \} from '@app\/lib\/toBottom\.js';/);
   assert.match(src, /<\/div>\n\s*\{away \? <button type="button" className="to-bottom" onClick=\{toBottom\} aria-label=\{t\('mobile\.room\.toBottom'\)\}><Icon\.Down size=\{18\} \/><\/button> : null\}\n\s*<\/div>\n\s*<AiDock/);
 });
+
+test('채널도 같은 기준(2026-12-18): Mac 채널은 새 글 단추가 없을 때 둥근 맨 아래로, 폰 채널은 화면 한 장이 아니라 200px', () => {
+  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+  assert.match(room, /setAway\(awayFromBottom\(el\)\);/);
+  assert.match(room, /: away && <button type="button" className="to-bottom" aria-label=\{t\('ai\.chat\.toBottom'\)\}/);
+  const phone = readFileSync(new URL('../../mobile/src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /else if \(!below && awayFromBottom\(el\)\) setBelow\(-1\);/);
+  assert.doesNotMatch(phone, /el\.clientHeight > el\.clientHeight/);
+});
