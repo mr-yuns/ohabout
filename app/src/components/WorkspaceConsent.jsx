@@ -11,26 +11,28 @@ const scopes = ['bot', 'service', 'workspace', 'game'];
 const eligible = (r) => r.joined !== false && spaceEligible({ roomId: r.id, scope: 'bot' }, r);
 
 // Selection chooses which providers to edit. Only the switches below grant access.
-export function ProviderPicker({ ui, selected, onChange, disabled, multiple = true, hideDisclosure = false }) {
+// ids: 고를 수 있는 플랫폼 = 이 Mac 에 연결한 플랫폼(2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 모든 곳에서 연결한 것만). 모르면 전체.
+export function ProviderPicker({ ui, selected: picked, onChange, disabled, multiple = true, hideDisclosure = false, ids = CHAT_PLATFORM_IDS }) {
   const { t } = useT();
   const { Section, Button, Check } = ui;
   const [open, setOpen] = useState(false);
   const [showTerminal, setShowTerminal] = useState(false);
+  const selected = picked.filter((id) => ids.includes(id));
   const names = selected.map(providerName);
-  const all = selected.length === CHAT_PLATFORM_IDS.length;
+  const all = ids.length > 0 && selected.length === ids.length;
   const title = all ? t('composer.permissions.allSelected', { count: names.length }) : names.length === 0 ? t('composer.permissions.choose')
     : names.length <= 2 ? names.join(', ') : t('composer.permissions.more', { name: names[0], count: names.length - 1 });
-  // 접은 단추에도 고른 플랫폼의 아이콘을 보여요(D12: 플랫폼 이름 옆에는 늘 아이콘). 셋이 넘으면 앞의 셋만.
+  // 접은 단추에도 고른 플랫폼의 아이콘을 모두 보여요(D12: 플랫폼 이름 옆에는 늘 아이콘. 2026-12-18 소유자: 몇 개만 말고 다).
   const icons = selected.length ? <span className="wc-picked-icons" aria-hidden="true">
-    {selected.slice(0, 3).map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={providerName(id)} size={18} />)}
+    {selected.map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={providerName(id)} size={18} />)}
   </span> : null;
   // 제목은 이 목록에서 고를 수 있는 플랫폼 수만 셉니다(터미널 전용은 아래 따로 줄로 보여요).
-  return <Section title={t('composer.permissions.catalog', { count: CHAT_PLATFORM_IDS.length })} footer={multiple && !hideDisclosure ? t('composer.permissions.disclosure') : null}>
+  return <Section title={t('composer.permissions.catalog', { count: ids.length })} footer={multiple && !hideDisclosure ? t('composer.permissions.disclosure') : null}>
     <Button expanded={open} disabled={disabled} icon={icons} onClick={() => setOpen(!open)}>{title}</Button>
-    {open && multiple && <Button disabled={disabled} onClick={() => onChange(all ? [] : [...CHAT_PLATFORM_IDS])}>
+    {open && multiple && <Button disabled={disabled} onClick={() => onChange(all ? [] : [...ids])}>
       {t(all ? 'composer.permissions.deselect' : 'composer.permissions.select')}
     </Button>}
-    {open && <div className="wc-platforms">{CHAT_PLATFORM_IDS.map((id) => <Check key={id} label={providerName(id)} disabled={disabled}
+    {open && <div className="wc-platforms">{ids.map((id) => <Check key={id} label={providerName(id)} disabled={disabled}
       icon={<AgentIcon icon={agentIconOf(id)} label={providerName(id)} size={18} />} checked={selected.includes(id)}
       onChange={(checked) => {
         if (multiple) onChange(checked ? [...selected, id] : selected.filter((p) => p !== id));
@@ -100,18 +102,18 @@ export function writePicked(spaceId, list, store = globalThis.localStorage) {
   } catch { /* 남기지 못해도 이번에는 그대로 */ }
 }
 
-/** 이 워크스페이스(전체 또는 그 채널)에 허용이 하나라도 저장된 플랫폼(목록 순서). 없으면 첫 플랫폼 하나. 고른 기록(readPicked)이 없을 때만 씀. */
-export function savedProviders(grants, spaceId, perChannel) {
+/** 이 워크스페이스(전체 또는 그 채널)에 허용이 하나라도 저장된 플랫폼(목록 순서). 없으면 첫 플랫폼 하나. 고른 기록(readPicked)이 없을 때만 씀. ids: 연결한 플랫폼 */
+export function savedProviders(grants, spaceId, perChannel, ids = CHAT_PLATFORM_IDS) {
   const saved = new Set();
   for (const g of grants || []) {
     if (scopes.includes(g.scope) && g.allowed !== false && (g.spaceId === spaceId || perChannel.has(g.roomId))) saved.add(g.provider);
   }
-  const list = CHAT_PLATFORM_IDS.filter((p) => saved.has(p));
-  return list.length ? list : [CHAT_PLATFORM_IDS[0]];
+  const list = ids.filter((p) => saved.has(p));
+  return list.length ? list : ids.slice(0, 1);
 }
 
 // The server returns the effective list after every change, including channels retained on a partial opt-out.
-export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, onChange, roomId, spaceId, busy }) {
+export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, onChange, roomId, spaceId, busy, ids = CHAT_PLATFORM_IDS }) {
   const { t } = useT();
   const { Section, Select } = ui;
   const [picked, setPicked] = useState(null);
@@ -136,7 +138,8 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
     else perChannel.get(g.roomId)?.push(g);
   }
   // 다시 들어오면 이 워크스페이스에서 마지막으로 고른 플랫폼 그대로, 고른 기록이 없으면 허용을 저장한 플랫폼을 모두 고른 채로 보여요(2026-12-18 소유자 사진).
-  const providers = (chosen?.id === id ? chosen.list : null) ?? readPicked(id) ?? savedProviders(grants, id, perChannel);
+  // 연결한 플랫폼(ids)만: 고른 기록에 지금 연결하지 않은 플랫폼이 있으면 빼고 보여요(기록은 그대로라 다시 연결하면 돌아와요).
+  const providers = ((chosen?.id === id ? chosen.list : null) ?? readPicked(id) ?? savedProviders(grants, id, perChannel, ids)).filter((p) => ids.includes(p));
   const choose = (list) => { setChosen({ id, list }); writePicked(id, list); };
   const disabled = !!busy || !Array.isArray(grants);
   const children = channels.map((room) => permissions(room, providers, id, perChannel.get(room.id).concat(whole)));
@@ -162,7 +165,7 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
         options={options.map((s) => ({ value: s.id, label: s.name || '#' + s.id }))}
         onChange={(value) => { setPicked(Number(value)); setOpen(null); }} />
     </Section>}
-    <ProviderPicker ui={ui} selected={providers} onChange={choose} disabled={disabled} />
+    <ProviderPicker ui={ui} ids={ids} selected={providers} onChange={choose} disabled={disabled} />
     {!!providers.length && <>
       {/* 위에서 워크스페이스를 고르면 그 이름이 이미 보이니 묶음 제목으로 되풀이하지 않아요. */}
       <Section title={!active && options.length > 1 ? undefined : workspace?.name || '#' + id} footer={t('composer.permissions.coverage')}>

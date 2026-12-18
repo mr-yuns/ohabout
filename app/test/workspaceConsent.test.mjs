@@ -88,4 +88,19 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   assert.deepEqual(JSON.parse(kept.get(PICKED_KEY)), { 42: CHAT_PLATFORM_IDS, 57: ['codex'] });
   kept.set(PICKED_KEY, '{broken');
   assert.equal(readPicked(42), null, '깨진 값은 무시');
+  // 에이전트 연결 화면 말고는 연결한 플랫폼만(2026-12-18 소유자 결정): 목록·개수·전체 선택이 연결한 것 기준이고, 고른 기록의 끊긴 플랫폼은 빼고 보여요.
+  const connected = ['claude', 'codex', 'grok'];
+  writePicked(42, CHAT_PLATFORM_IDS);
+  const only = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
+    React.createElement(ProviderPicker, { ui, ids: connected, selected: CHAT_PLATFORM_IDS, onChange: assert.fail })));
+  assert.ok(only.includes('Sharing available on 3 platforms'), only);
+  assert.ok(only.includes('>All selected<'), '연결한 셋을 다 고르면 전체');
+  assert.equal(render({ ids: connected }).match(/Sharing available on (\d+) platforms/)[1], '3');
+  writePicked(42, []);
+  assert.doesNotMatch(render({ ids: connected, grants: [] }), /All selected/);
+  // 접은 단추의 아이콘은 고른 것 모두(예전: 셋까지)
+  const icons = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
+    React.createElement(ProviderPicker, { ui, selected: CHAT_PLATFORM_IDS.slice(0, 6), onChange: assert.fail })));
+  const strip = icons.slice(icons.indexOf('wc-picked-icons'), icons.indexOf('</button>', icons.indexOf('wc-picked-icons')));
+  assert.equal(strip.split('class="agent-icon"').length - 1, 6, '여섯을 고르면 아이콘 여섯');
 });

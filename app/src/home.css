@@ -219,7 +219,7 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 .desk-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 12px; text-align: center; }
 .desk-empty > h2 { margin: 0; font-size: var(--fs-title); font-weight: 600; } /* 나눈 칸의 '이 칸에서 열 작업' 한 줄. 빈 화면 안내는 Empty(.empty h2) 모양 */
 /* 빈 칸 머리의 에이전트 아이콘(살짝 겹친 두 칸)과 한 줄 설명 */
-.desk-empty-marks { display: inline-flex; margin-bottom: var(--sp-1); }
+.desk-empty-marks { display: inline-flex; flex-wrap: wrap; justify-content: center; row-gap: 4px; max-width: min(560px, 90%); margin-bottom: var(--sp-1); }
 .desk-empty-marks > * + * { margin-left: -8px; box-shadow: 0 0 0 2px var(--bg); }
 .desk-empty .desk-choices { margin-top: var(--sp-2); }
 /* 빈 칸의 새 작업 입력칸 모양 단추: 누르면 새 작업 시작 화면(입력칸에 포커스) */
