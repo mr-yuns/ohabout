@@ -14,7 +14,7 @@ import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa, num } fr
 import { sentenceLines } from '../lib/lines.js';
 import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
-import { AiChat, ViewMenuItems, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
+import { AiChat, ViewMenuItems, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog, useLiveStore } from './AiChat.jsx';
 import { takeAskHandoff } from '../lib/askHandoff.js';
 import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInfo.jsx';
 import ReviewPane from './ReviewPane.jsx';
@@ -759,7 +759,7 @@ function renamedToast(r, row, onToast) {
 const resumeDone = (id) => tNow(`solo.ui.resume.${id}`);
 
 // renderWorkspace(channel): 목록 줄이 없어(목록을 읽기 전 되살린 탭) 세션 정보로 채널 작업 공간 세션임을 알았을 때 그 탭(WorkspaceTab)을 그려요.
-function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onOpenKey = null, onOpenTerminal = null, onSwitched, onSessionAct, onPickHere, onNewAt, onSwitchAi = null, pickAi = 0, onPickAiUsed = null, onImport = null, onSettings = null, onForgetFolder = null, onToast, focused, onRenamed, renderWorkspace = null }) {
+function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown = true, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onOpenKey = null, onOpenTerminal = null, onSwitched, onSessionAct, onPickHere, onNewAt, onSwitchAi = null, pickAi = 0, onPickAiUsed = null, onImport = null, onSettings = null, onForgetFolder = null, onToast, focused, onRenamed, renderWorkspace = null }) {
   const { t } = useT();
   const viewRef = useRef(null);
   const desk = useContext(TerminalContext);
@@ -771,7 +771,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
     const pinned = (fn) => (...args) => { pinRef.current?.(skey); return fn(...args); };
     return { ...base, chat: pinned(base.chat), steer: pinned(base.steer), shell: pinned(base.shell) };
   }, [skey]);
-  const log = useAiLog(api);
+  // 숨은 탭(display: none)에서는 진행을 받아만 두고 다시 그리지 않아요(다시 보이면 한 번에, PERF-w7).
+  const log = useAiLog(api, { paused: !paneShown, store: true });
   const [info, setInfo] = useState(null);
   // 작업 정보 칸이 이 Mac 의 폴더에서 읽은 git 상태(SessionInfo readGit). 읽은 뒤에는 머리 줄 브랜치도 같은 값을 써서
   // 정보 칸이 'git 저장소가 아니에요'인데 머리에 기록 속 브랜치가 남는 일이 없게 해요(U-048). 읽기 전에는 기록의 브랜치.
@@ -1037,6 +1038,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
       {onSettings && <MenuItem icon={<Icon.Plug size={15} />} onClick={() => { close(); onSettings(); }}>{t('home.board.connect')}</MenuItem>}
     </>,
   } : { key: `solo:${skey}`, head: t('ai.chat.platformHead'), locked: true };
+  // 검토·정보 칸이 열려 있을 때만 진행을 구독해요(닫혀 있으면 묶음마다 이 세션을 다시 그리지 않음).
+  const panelLive = useLiveStore(reviewReq || infoOpen ? log.liveStore : null, null);
   return (
     <div ref={viewRef} className={`solo-main${infoOpen ? ` info-${infoMode}` : ''}`}>
     {/* 겹쳐 연 대화 정보는 대화 쪽을 누르면 닫아 대화를 다시 보이게 합니다. */}
@@ -1088,7 +1091,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
       </Menu>}
       {/* 새 답변은 이 작업이 화면에 보이면(나뉜 칸·채팅 옆에 놓인 칸 포함, 홈·서비스 봇 화면이 덮으면 아님) 바로 읽음이 돼요(ReadReply.jsx) */}
       {row?.unreadReply && visible && !obscured && <ReadReply view={viewRef} scope={skey} unread={row.unreadReply} entries={entries} jump={unreadJump} loaded={log.logLoaded && !!hist} />}
-      <AiChat focused={focused} api={api} scopeKey={skey} ai={ai} ready={ready} working={working} activity={activity} entries={entries} live={log.live} approvals={approvals} approvalFocus={approvalFocus}
+      <AiChat focused={focused} api={api} scopeKey={skey} ai={ai} ready={ready} working={working} activity={activity} entries={entries} liveStore={log.liveStore} approvals={approvals} approvalFocus={approvalFocus}
         draftKey={draftKey} usageWarnAt={usageWarnAt} folder={sessionFolder} onToast={onToast} actions={chatActions} onRefresh={refreshTask}
         older={{ more: !!hist?.cursor, loading: olderBusy, load: loadOlder }} jump={jump}
         idleText={startPage ? t('solo.ui.idleStart', { name: agentName(ai) }) : t('solo.ui.idleAsk', { name: agentName(ai) })} offText={!info ? t('solo.ui.checkingTask') : t('solo.ui.cantContinue')}
@@ -1120,8 +1123,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
           </div>
         ) : null} />
     </section>
-    {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={log.live} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
-    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
+    {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={panelLive} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
+    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={panelLive} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>
   );
@@ -1604,7 +1607,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
           {listOpen && narrow && !inSlot && <div className="solo-scrim" onMouseDown={(e) => { if (!menuDismissedBy(e.nativeEvent)) setListOpen(false); }} />}
           {!inSlot && listEl}
           <SessionDesk paneMin={(tab) => (tab.kind === 'chat' ? soloPaneMin(!!infoOpenOf[tab.id]) : 0)} work={work} rows={rows} activity={deskActivity} waiting={waiting} failed={failed} agents={connectedChat} noAgents={noAgents} onConnect={onSettings} onNewChat={(el) => newChat(el)} picked={pickCount} listOpen={listOpen} onShowList={() => { showList(); focusListFind(); }}
-          renderChat={(tab, focused, paneW, shown = focused) => rows.find(r => r.key === tab.id)?.channel?.workspace ? workspaceTab(tab, rows.find(r => r.key === tab.id).channel, focused) : <SoloView defaultFolder={defaultFolder} renderWorkspace={(channel) => workspaceTab(tab, channel, focused)} unreadJump={unreadJump?.key === tab.id ? unreadJump : null} obscured={narrow && listOpen} visible={shown && !deskCovered} skey={tab.id} row={rows.find(r => r.key === tab.id)} check={check} activity={activity[tab.id]}
+          renderChat={(tab, focused, paneW, shown = focused) => rows.find(r => r.key === tab.id)?.channel?.workspace ? workspaceTab(tab, rows.find(r => r.key === tab.id).channel, focused) : <SoloView defaultFolder={defaultFolder} renderWorkspace={(channel) => workspaceTab(tab, channel, focused)} unreadJump={unreadJump?.key === tab.id ? unreadJump : null} obscured={narrow && listOpen} visible={shown && !deskCovered} paneShown={shown} skey={tab.id} row={rows.find(r => r.key === tab.id)} check={check} activity={activity[tab.id]}
               listOpen={true} focused={focused} infoMode={paneW ? infoPaneMode(paneW, 0) : infoPaneMode(bodyW, listOpen && !narrow ? listWidth : 0)} /* 칸이 나뉘면 그 칸의 폭으로(작업 폭이 최소 폭보다 좁아지지 않게) */
               onInfoOpen={(open) => setInfoOpenOf((cur) => (!!cur[tab.id] === open ? cur : { ...cur, [tab.id]: open }))}
               approvals={approvals.filter(a => a.roomId === tab.id)} approvalFocus={focused ? approvalFocus : 0} usageWarnAt={usageWarnAt} draftKey={draftKeyOf(tab.id)} draftKeyOf={draftKeyOf}

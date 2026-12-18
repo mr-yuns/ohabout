@@ -83,6 +83,16 @@ function permissions(room, providers, spaceId, grants, covered = new Set()) {
   return { room, items, on, covered };
 }
 
+/** 이 워크스페이스(전체 또는 그 채널)에 허용이 하나라도 저장된 플랫폼(목록 순서). 없으면 첫 플랫폼 하나. */
+export function savedProviders(grants, spaceId, perChannel) {
+  const saved = new Set();
+  for (const g of grants || []) {
+    if (scopes.includes(g.scope) && g.allowed !== false && (g.spaceId === spaceId || perChannel.has(g.roomId))) saved.add(g.provider);
+  }
+  const list = CHAT_PLATFORM_IDS.filter((p) => saved.has(p));
+  return list.length ? list : [CHAT_PLATFORM_IDS[0]];
+}
+
 // The server returns the effective list after every change, including channels retained on a partial opt-out.
 export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, onChange, roomId, spaceId, busy }) {
   const { t } = useT();
@@ -108,9 +118,8 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
     if (g.spaceId === id) whole.push(g);
     else perChannel.get(g.roomId)?.push(g);
   }
-  const first = grants?.find((g) => scopes.includes(g.scope) && CHAT_PLATFORM_IDS.includes(g.provider)
-    && (g.spaceId === id || perChannel.has(g.roomId)))?.provider || CHAT_PLATFORM_IDS[0];
-  const providers = chosen ?? [first];
+  // 다시 들어오면 이 워크스페이스에 허용을 저장한 플랫폼을 모두 고른 채로 보여요(예전: 첫 플랫폼 하나만 → 전체를 골라 저장해도 Claude Code 만 보였음, 2026-12-18 소유자 사진).
+  const providers = chosen ?? savedProviders(grants, id, perChannel);
   const disabled = !!busy || !Array.isArray(grants);
   const children = channels.map((room) => permissions(room, providers, id, perChannel.get(room.id).concat(whole)));
   const covered = new Set(children.flatMap(({ on }) => Array.from(on, (g) => g.scope)));

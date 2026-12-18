@@ -1,6 +1,7 @@
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
+import { awayFromBottom } from '../lib/toBottom.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
 import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
@@ -403,6 +404,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const [scrolled, setScrolled] = useState(false);
   const [flashId, setFlashId] = useState(null);
   const [newBelow, setNewBelow] = useState(false);
+  const [away, setAway] = useState(false); // 맨 아래에서 조금이라도 올라와 있음: 둥근 '맨 아래로' 단추(에이전트 화면과 같은 기준, lib/toBottom.js)
   const canPost = !!me && !room.archived && !room.dmUnavailable;
   // ↑ 로 고칠 내 마지막 글(번호표가 바뀔 때마다 그 글이 고치기로 열림)
   const [editReq, setEditReq] = useState(null);
@@ -720,6 +722,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     const movedUp = el.scrollTop < lastTop.current - 2;
     lastTop.current = el.scrollTop;
     setScrolled(el.scrollTop > 6);
+    setAway(awayFromBottom(el));
     // 고른 글로 옮기는 중에는 밀려난 스크롤로 맨 아래 지키기를 켜거나 위·아래를 이어 불러오지 않습니다(seekHold).
     if (seekHold.current) return;
     setStick(near || (stick.current && !movedUp));
@@ -1007,7 +1010,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         )} />
         {/* 찾기·알림에서 고른 예전 글을 불러오는 동안: 눌렀는데 아무 일도 없는 것처럼 보이지 않게 */}
         {seeking ? <div className="new-pill seek-pill" role="status"><i className="spin sm" aria-hidden="true" />{t('chat.room.loadingMessages')}</div>
-          : (newBelow || snap.hasNewer) && <button className="new-pill" aria-label={t('chat.room.toLatestAria')} onClick={toBottom}>{t('chat.room.toLatest')}<Icon.Down size={12} /></button>}
+          : (newBelow || snap.hasNewer) ? <button className="new-pill" aria-label={t('chat.room.toLatestAria')} onClick={toBottom}>{t('chat.room.toLatest')}<Icon.Down size={12} /></button>
+          : away && <button type="button" className="to-bottom" aria-label={t('ai.chat.toBottom')} title={t('ai.chat.toBottom')} onClick={toBottom}><Icon.Down size={18} /></button>}
         {guideRetry && canPost && (
           <Banner tone="warn" text={t('chat.room.guideSaveFailed')} action={t('common.retry')} onAction={onGuideRetry} dismissible onDismiss={onGuideRetryDismiss} />
         )}

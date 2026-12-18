@@ -40,6 +40,32 @@ test('진행 보관: 바뀐 조각을 묶어 한 번에 보내고, 글은 늘어
   assert.deepEqual(live.parts(1), []);
 });
 
+test('진행 보관: 여러 범위가 함께 흘러도 묶는 시계는 하나라 같은 순간에 보냄(화면이 한 장면에 그리게)', () => {
+  const sent = [];
+  const timers = fakeTimers();
+  const live = new AiLive({ emit: (roomId, p) => sent.push([roomId, p]), timers, now: () => 5 });
+  live.begin('a', 'sa');
+  live.begin('b', 'sb');
+  sent.length = 0;
+  live.change('a', 'sa', { id: 't', kind: 'text', text: '가' });
+  live.change('b', 'sb', { id: 't', kind: 'text', text: '나' });
+  assert.equal(timers.size(), 1);
+  timers.run();
+  assert.deepEqual(sent.map(([r]) => r), ['a', 'b']);
+  // 한 범위만 먼저 보내도(승인 요청 앞) 다른 범위는 같이 쓰는 시계에 남고, 다 보내면 시계가 멈춤
+  live.change('a', 'sa', { id: 't', kind: 'text', text: '가다' });
+  live.change('b', 'sb', { id: 't', kind: 'text', text: '나다' });
+  live.flush('a');
+  assert.equal(timers.size(), 1);
+  live.flush('b');
+  assert.equal(timers.size(), 0);
+  // 묶어 둔 범위가 끝나면 시계도 멈춤
+  live.change('a', 'sa', { id: 't', kind: 'text', text: '가다라' });
+  live.end('a');
+  assert.equal(timers.size(), 0);
+  live.end('b');
+});
+
 test('화면 쪽: 묶음을 받아 조각을 이어 붙이고, 놓친 앞부분이 있으면 다시 받아야 한다고 알림', () => {
   let st = emptyLive();
   st = applyLive(st, { streamId: 's1', seq: 1, begin: true, kind: 'chat', startedAt: 1 }).state;
@@ -359,4 +385,22 @@ test('조정부: 승인 카드를 기다리는 동안 onHold 를 10분마다 부
   assert.equal(await done, 'deny');
   t.mock.timers.tick(BOT_WAIT_REFRESH_MS * 3);
   assert.equal(held.length, 3, '답한 뒤에는 부르지 않음');
+});
+
+test('진행 보관: 한 방을 보내다 오류가 나도 다른 방은 같은 차례에 보내고 시계가 멈추지 않음', () => {
+  const sent = [];
+  const timers = fakeTimers();
+  let fail = true;
+  const live = new AiLive({ emit: (roomId, p) => { if (roomId === 1 && p.changes && fail) { fail = false; throw new Error('보내기 실패'); } sent.push([roomId, p]); }, timers, now: () => 5 });
+  live.begin(1, 's1'); live.begin(2, 's2'); live.begin(3, 's3');
+  sent.length = 0;
+  live.change(1, 's1', { id: 'a', kind: 'text', text: '하나' });
+  live.change(2, 's2', { id: 'b', kind: 'text', text: '둘' });
+  live.change(3, 's3', { id: 'c', kind: 'text', text: '셋' });
+  assert.throws(() => timers.run(), /보내기 실패/); // 오류는 그대로 알려요
+  assert.deepEqual(sent.map(([r]) => r), [2, 3]); // 뒤의 방은 같은 차례에 나감
+  live.change(1, 's1', { id: 'a', kind: 'text', text: '하나 더' });
+  assert.equal(timers.size(), 1);
+  timers.run();
+  assert.deepEqual(sent.map(([r]) => r), [2, 3, 1]);
 });

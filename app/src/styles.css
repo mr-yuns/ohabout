@@ -924,7 +924,17 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 내 AI 말풍선: 조각(생각·도구·diff·할 일·답)을 위에서 아래로. .parts 는 상자를 만들지 않아 진행 중과 끝난 뒤의 간격이 같습니다. */
 .ai-reply { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .parts { display: contents; }
+/* 쓰는 중인 답의 줄 상자(components/LiveRows.jsx): 보이는 줄만 그리려고 줄마다 상자 하나를 둬요. 쌓는 방식이 같아(flex 열, 늘임) 모양은 그대로이고,
+   빈 줄은 숨겨 자리·간격을 차지하지 않아요. 그리지 않는 줄 묶음은 같은 높이의 빈 칸(.live-spacer). */
+.live-row { display: flex; flex-direction: column; min-width: 0; }
+.live-row:empty { display: none; }
+.live-spacer { flex: none; }
 .part { min-width: 0; border-radius: var(--r-ctl); }
+/* 쓰는 중인 답에서 막 드러난 단어(lib/pacedReveal.js): 드러내는 걸음(60ms)마다 옅게 → 반쯤 → 맨 글로 짧게 나타나요.
+   CSS 애니메이션·칠하기(Highlight)를 쓰지 않고 걸음마다 단계(data-l)만 바꿔요: 세션 여럿이 흐를 때 그쪽이 장면마다 그리기를 크게 늘렸어요(PERF-w7).
+   움직임 줄이기면 요소 자체를 만들지 않아요. */
+.ai-word-in[data-l="1"] { opacity: var(--reveal-dim-1); }
+.ai-word-in[data-l="2"] { opacity: var(--reveal-dim-2); }
 /* 머리 줄은 글 길이만큼만(넓은 창에서도 펼침 표시 ⌄ 가 글 바로 뒤에 붙음). 좁으면 칸 너비에서 대상 → 이름 순으로 말줄임합니다. */
 .part-head { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; min-height: 26px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); text-align: left; }
 .part-head:not(.static):hover { background: var(--hover); color: var(--ink-2); }
@@ -1026,6 +1036,10 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 위로 올려 읽는 사이 아래에 새 내용이 생기면 */
 .new-below { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 5px; height: var(--h-sm); padding: 0 12px; border-radius: var(--r-chrome); background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); box-shadow: var(--shadow-menu); font-size: var(--fs-meta); z-index: 2; animation: toast-in .15s ease-out; }
 .new-below:hover { background: var(--hover-soft); color: var(--ink); }
+/* 둥근 '맨 아래로'(조금만 올려도 보여요, lib/toBottom.js): 새 내용 단추와 같은 자리·바탕, 아이콘만 */
+.to-bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: grid; place-items: center; width: var(--h-lg); height: var(--h-lg); padding: 0; border-radius: 50%; background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); box-shadow: var(--shadow-menu); z-index: 2; }
+.to-bottom:hover { background: var(--hover-soft); color: var(--ink); }
+.dock > .to-bottom { top: -52px; bottom: auto; z-index: 3; } /* 채널: 입력칸 위, 새 글 단추(.new-pill)와 같은 자리 */
 /* 다른 방의 내 AI 가 승인을 기다릴 때 위쪽 한 줄 */
 .approval-strip { position: relative; flex: none; align-self: center; margin: 58px 16px 6px; /* 머리글(.room-header)은 위에 겹쳐 떠 있어 그 아래로 내립니다. */ z-index: 4; display: flex; align-items: center; gap: 8px; max-width: min(520px, calc(100% - 32px)); height: var(--h-md); padding: 0 6px 0 12px; border-radius: var(--r-chrome); background: var(--surface); color: var(--ink); border: 1px solid var(--accent-line); box-shadow: var(--shadow-menu); font-size: var(--fs-ui); animation: toast-in .18s ease-out; -webkit-app-region: no-drag; }
 /* 알림 줄 뒤의 진행 줄·공지 줄은 이미 머리글 아래에 있으므로 더 내리지 않고, 대화·홈은 머리글 몫의 위 여백을 두지 않습니다. */

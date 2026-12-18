@@ -131,6 +131,27 @@ export function runParts(items) {
   return out;
 }
 
+/**
+ * 묶음(group)·이어진 일(run) 줄을 지난번에 만든 줄과 같은 객체로 돌려줍니다: 안의 조각이 모두 같은 객체면 지난번 줄을 그대로 씁니다.
+ * 쓰는 중인 답은 50ms 마다 조각이 붙는데, groupParts·runParts 가 그때마다 새 줄을 만들면 memo 로 감싼 줄이 답 길이만큼 다시 그려져요(PERF-w7).
+ * keep: 지난번 결과(id → 줄, 이 함수가 바꿔 넣음). 처음이면 빈 Map.
+ */
+export function keepLines(items, keep) {
+  const next = new Map();
+  const same = (list) => list.map((x) => {
+    if (x.kind !== 'group' && x.kind !== 'run') return x;
+    const inner = x.kind === 'run' ? same(x.items) : x.items;
+    const old = keep.get(x.id);
+    const line = old && old.kind === x.kind && old.key === x.key && old.items.length === inner.length && old.items.every((y, i) => y === inner[i]) ? old : inner === x.items ? x : { ...x, items: inner };
+    next.set(x.id, line);
+    return line;
+  });
+  const out = same(items || []);
+  keep.clear();
+  for (const [id, line] of next) keep.set(id, line);
+  return out;
+}
+
 // 요약에서 셀 종류: 고친 파일과 파일 수정 도구는 edit, 이름 없는 도구(other 등)는 "도구 N번 씀"(mcp)에 함께 셉니다.
 const bucketOf = (p) => (p.kind === 'approval' ? 'approval' : p.kind === 'diff' || p.group === 'edit' ? 'edit' : hasDone(p.group) ? p.group : 'mcp');
 const TAIL = ['error', 'denied', 'stopped'];

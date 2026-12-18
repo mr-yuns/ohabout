@@ -1,6 +1,8 @@
 // 방마다 "지금 쓰는 중"인 내 AI 의 진행(조각 목록)과 줄 서 있는 요청을 메모리에 들고 있습니다.
 // - 화면이 그 방을 보고 있지 않아도 버리지 않고, 방을 열거나 내 AI 창을 열면 snapshot() 으로 지금까지의 진행을 그대로 받아 갑니다.
 // - 바뀐 조각은 약 50ms 묶어 바뀐 것만 보냅니다. 글·생각 조각은 늘어난 뒷부분만 보냅니다(from·add).
+//   묶는 시계는 모든 범위가 하나를 같이 써요: 여러 세션이 함께 흘러도 같은 순간에 보내 화면이 한 장면에 그려요
+//   (범위마다 따로 재면 세션 4개가 초당 80번 따로 그려져 칠하기·합성이 4배였어요, PERF-w7). 어느 범위도 50ms 넘게 기다리지 않아요.
 // - 작업이 끝나면 진행은 기록(privateLog)으로 넘어가고 여기서는 지웁니다. 디스크에는 쓰지 않고, 로그아웃하면 비웁니다.
 // Electron 을 쓰지 않습니다(시험: test/aiLive.test.mjs).
 const TEXTY = new Set(['text', 'thinking']);
@@ -20,7 +22,8 @@ export class AiLive {
     this.delay = delay;
     this.timers = timers;
     this.now = now;
-    this.rooms = new Map(); // roomId → { streamId, kind, startedAt, parts, at, seq, dirty, sent, timer }
+    this.rooms = new Map(); // roomId → { streamId, kind, startedAt, parts, at, seq, dirty, sent }
+    this.timer = null; // 모든 범위가 같이 쓰는 묶음 시계
     this.queues = new Map(); // roomId → [{ id, kind, label, text, files, held }]
     this.extras = new Map(); // roomId → { tasks, suggestion, goal } 진행이 끝나도 남는 범위의 상태(메모리만)
   }
@@ -46,7 +49,7 @@ export class AiLive {
 
   begin(roomId, streamId, { kind = 'chat' } = {}) {
     this.end(roomId);
-    const st = { streamId, kind, startedAt: this.now(), parts: [], at: new Map(), seq: 1, dirty: new Set(), sent: new Map(), timer: null };
+    const st = { streamId, kind, startedAt: this.now(), parts: [], at: new Map(), seq: 1, dirty: new Set(), sent: new Map() };
     this.rooms.set(roomId, st);
     this.emitFn(roomId, { streamId, seq: st.seq, begin: true, kind, startedAt: st.startedAt });
   }
@@ -61,7 +64,27 @@ export class AiLive {
       st.parts.push(part);
     } else st.parts[i] = part;
     st.dirty.add(part.id);
-    if (!st.timer) st.timer = this.timers.set(() => this.flush(roomId), this.delay);
+    if (!this.timer) this.timer = this.timers.set(() => this.flushAll(), this.delay);
+  }
+
+  /** 묶어 둔 것이 있는 범위를 모두 보냅니다(같이 쓰는 시계가 다 됨). */
+  flushAll() {
+    if (this.timer) this.timers.clear(this.timer);
+    this.timer = null;
+    // 한 방을 보내다 오류가 나도 나머지 방은 이번 차례에 보내요. 묶어 둔 것이 남으면 시계를 다시 걸고, 첫 오류는 그대로 알려요.
+    let error = null;
+    for (const roomId of [...this.rooms.keys()]) {
+      try { this.flush(roomId); } catch (e) { error ??= e; }
+    }
+    if (!this.timer && [...this.rooms.values()].some((st) => st.dirty.size)) this.timer = this.timers.set(() => this.flushAll(), this.delay);
+    if (error) throw error;
+  }
+
+  // 묶어 둔 것이 남은 범위가 없으면 시계를 멈춥니다.
+  idle() {
+    if (!this.timer || [...this.rooms.values()].some((st) => st.dirty.size)) return;
+    this.timers.clear(this.timer);
+    this.timer = null;
   }
 
   /** 지금 진행에서 id 가 같은 조각을 찾아 고칩니다(승인 대기 칸의 결과 등). */
@@ -74,12 +97,11 @@ export class AiLive {
 
   flush(roomId) {
     const st = this.rooms.get(roomId);
-    if (!st) return;
-    if (st.timer) this.timers.clear(st.timer);
-    st.timer = null;
-    if (!st.dirty.size) return;
+    if (!st || !st.dirty.size) return;
     const changes = [];
-    for (const id of st.dirty) {
+    const dirty = st.dirty;
+    st.dirty = new Set();
+    for (const id of dirty) {
       const part = st.parts[st.at.get(id)];
       const sent = st.sent.get(id);
       if (TEXTY.has(part.kind) && sent !== undefined && part.text.length >= sent) {
@@ -88,8 +110,8 @@ export class AiLive {
       } else changes.push({ id, part });
       if (TEXTY.has(part.kind)) st.sent.set(id, part.text.length);
     }
-    st.dirty.clear();
     st.seq += 1;
+    this.idle();
     this.emitFn(roomId, { streamId: st.streamId, seq: st.seq, changes });
   }
 
@@ -97,8 +119,8 @@ export class AiLive {
   end(roomId) {
     const st = this.rooms.get(roomId);
     if (!st) return;
-    if (st.timer) this.timers.clear(st.timer);
     this.rooms.delete(roomId);
+    this.idle();
     this.emitFn(roomId, { streamId: st.streamId, seq: st.seq + 1, end: true });
   }
 

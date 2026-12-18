@@ -187,6 +187,10 @@
   --dur-merge: 400ms; /* 인증번호 칸이 하나로 합쳐짐 */
   --dur-aurora: 34s; /* 바탕 빛 덩어리가 한 번 오가는 시간 */
   --dur-ring: 5s; /* 업데이트 단추 테두리 빛 한 바퀴 */
+  /* 쓰는 중인 AI 답에서 막 드러난 단어의 두 단계 불투명도(lib/pacedReveal.js, Mac·폰 같은 값): 드러내는 걸음(60ms)마다 1 → 2 → 맨 글.
+     움직임 줄이기면 쓰지 않아요(요소를 만들지 않음). 걸음 길이는 시계 박자라 JS(REVEAL.stepMs)에 있어요. */
+  --reveal-dim-1: .35;
+  --reveal-dim-2: .7;
   --r-chrome: 999px;
   --r-panel: 20px;
   --r-card: 16px;

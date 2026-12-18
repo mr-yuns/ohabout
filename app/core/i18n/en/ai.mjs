@@ -532,6 +532,7 @@ export default {
     stopTip: 'Stop what is running now.',
     stop: 'Stop',
     newBelow: 'New content',
+    toBottom: 'Jump to bottom',
     rewindKeep: 'Keep the files and rewind only the history?\n{conflict}',
     rewindAsk: 'Redo from this message?\nThe history after it will be forgotten.',
     rewindFiles: (p, h) => `Also revert ${h.plural(p.n, { one: '# file', other: '# files' })} edited after this (except files changed by commands)`,
