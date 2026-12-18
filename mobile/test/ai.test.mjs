@@ -450,11 +450,11 @@ test('에이전트 목록·이름·묶음은 Mac 정보(info.ais)에서 만들�
     assert.deepEqual(agentKinds(undefined), []);
     // 최종 검토 G6: 칩은 쓸 수 있는 에이전트(연결 + 설치·로그인 됨)나 대화가 있는 에이전트만. '설치 필요'(ok: false)는 빼요.
     const chipAis = [...ais, { id: 'grok', name: 'Grok', connected: true, ok: false }, { id: 'kiro', name: 'Kiro', connected: true, ok: false }];
-    assert.deepEqual(chipKinds(agentKinds(chipAis), chipAis, [{ key: 'k', ai: 'kiro' }]).map((k) => k.id), ['claude', 'codex', 'cursor', 'kiro']);
-    assert.deepEqual(chipKinds(agentKinds(chipAis), chipAis, null).map((k) => k.id), ['claude', 'codex', 'cursor']);
-    // Mac [전체 에이전트] 고르기와 같은 기준·모양: 쓸 수 있는 것 먼저, 그다음 끊겼어도 대화가 남은 것(off: 흐리게 + "연결 안 됨")
+    // 2026-12-18 소유자 결정: 연결한(쓸 수 있는) 에이전트만. 대화가 남은 끊긴 에이전트도 칩에 두지 않아요(Mac [전체 에이전트] 고르기와 같음).
+    assert.deepEqual(chipKinds(agentKinds(chipAis), chipAis, [{ key: 'k', ai: 'kiro' }]).map((k) => k.id), ['claude', 'codex', 'cursor']);
+    assert.deepEqual(chipKinds(agentKinds(chipAis), chipAis).map((k) => k.id), ['claude', 'codex', 'cursor']);
     const offFirst = [{ id: 'grok', name: 'Grok', connected: true, ok: false }, { id: 'claude', ok: true }];
-    assert.deepEqual(chipKinds(agentKinds(offFirst), offFirst, [{ key: 'g', ai: 'grok' }]).map((k) => `${k.id}:${k.off}`), ['claude:false', 'grok:true']);
+    assert.deepEqual(chipKinds(agentKinds(offFirst), offFirst, [{ key: 'g', ai: 'grok' }]).map((k) => `${k.id}:${k.off}`), ['claude:false']);
     // 모르는 id 는 id 를 다듬어 쓰지 않습니다. Mac 이 준 이름 → 앱의 플랫폼 목록(Mac 과 같은 이름) → '작업 공간' 순.
     // (폰 확인: Mac 을 다시 켠 직후 정보에 ACP 에이전트가 빠져 열어 둔 대화 이름이 '내 AI'로 보였음)
     assert.equal(aiName('qwen-code'), 'Qwen Code');

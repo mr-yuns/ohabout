@@ -12,7 +12,6 @@ import { aiLabelOf, aiCheckLabel } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { withJosa, botMemoryName } from '@core/botName.mjs';
 import { roomKind, thisRoom } from '@core/roomTerms.mjs';
-import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { Icon, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { AiChip, ModelPane, PaneHead, PickRow, modelText, useMacAis } from './AiChip.jsx';
 import './botSetup.css';
@@ -137,9 +136,10 @@ export function BotSetupBody({ room, roomId, info, mine, botPlatform = '', optio
     void run('ai', () => (usesAi ? room.api('POST', '/api/me/bot/unpin', { roomIds: [roomId] }) : join(def, false)), t('ai.setup.followed', { where: whereOf, kind, name: defLabel }));
   };
 
-  // 플랫폼 줄: 켜진 Mac 이 알려 준 것(지금 쓰는 것은 끊겼어도 보임). Mac 이 꺼져 있으면 고를 수 있는 플랫폼을 모두 두고 상태 글은 비워요(서버가 받음).
+  // 플랫폼 줄: 켜진 Mac 이 알려 준 연결한 플랫폼(지금 쓰는 것은 끊겼어도 보임). Mac 이 꺼져 있으면 연결을 알 수 없어 지금 쓰는 것만 둬요
+  // (예전: 모든 플랫폼. 2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만, 폰 기본 플랫폼 시트 sheetPlatformIds 와 같음).
   const list = Array.isArray(ais) ? ais : [];
-  const ids = Array.isArray(ais) ? list.map((a) => a.id) : ais === 'off' ? [...CHAT_PLATFORM_IDS] : [];
+  const ids = Array.isArray(ais) ? list.map((a) => a.id) : [];
   if (usesAi && !ids.includes(ai)) ids.push(ai);
   const rows = ids.map((k) => {
     const s = Array.isArray(ais) ? aiCheckLabel(list.find((a) => a.id === k) || { connected: false }, aiLabelOf(k)) : { text: '', ok: true, tone: 'ok' };

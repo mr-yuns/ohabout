@@ -41,14 +41,11 @@ export function savedTaskPlatform(prefs) {
 
 export const tasksOnPlatform = (items, platform) => items.filter((item) => item.ai === platform);
 
-// 에이전트 칩: 지금 쓸 수 있는 에이전트(연결했고 설치·로그인이 된 것)이거나 그 에이전트의 대화가 목록에 있을 때만 보여요.
-// Mac [모두 연결] 뒤 '설치 필요'인 에이전트까지 23개가 나오던 것을 고쳤어요(최종 검토 G6).
-// 순서와 모양은 Mac 의 [전체 에이전트] 고르기와 같아요(사용자 결정 '연결됨 + 대화 있음'): 쓸 수 있는 에이전트 먼저, 그다음 연결이 끊겼어도
-// 대화가 남은 에이전트(off: 흐리게 + "연결 안 됨").
-export const chipKinds = (kinds, ais, rows) => {
+// 에이전트 칩: 지금 쓸 수 있는 에이전트(연결했고 설치·로그인이 된 것)만 보여요(Mac 의 [전체 에이전트] 고르기와 같음).
+// 2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만 고를 수 있어요. 연결이 끊긴 에이전트는 대화가 남아 있어도 칩에 두지 않아요(그 대화는 '전체'에 그대로).
+export const chipKinds = (kinds, ais) => {
   const live = (id) => (ais || []).some((entry) => entry.id === id && (entry.connected ?? entry.ok) && entry.ok);
-  const used = (id) => (rows || []).some((r) => r.ai === id);
-  return [...kinds.filter((row) => live(row.id)).map((row) => ({ ...row, off: false })), ...kinds.filter((row) => !live(row.id) && used(row.id)).map((row) => ({ ...row, off: true }))];
+  return kinds.filter((row) => live(row.id)).map((row) => ({ ...row, off: false }));
 };
 
 // 탭에 다시 들어오면 보던 목록을 바로 보이고(빈 뼈대로 돌아가지 않음), 받기가 300ms 를 넘으면 머리 줄 아래 막대만 흐릅니다. Mac 마다 따로 둡니다.
@@ -138,7 +135,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
     const t = setTimeout(() => { newTaskAsk.pending = false; }, Math.max(0, 15e3 - (Date.now() - newTaskAsk.at)));
     return () => clearTimeout(t);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [platform, setPlatform] = useState(() => savedTaskPlatform(room.prefs));
+  const [platformPicked, setPlatform] = useState(() => savedTaskPlatform(room.prefs));
   const [groupByAgent, setGroupByAgent] = useState(() => room.prefs?.get(GROUP_PREF) === '1');
   const choosePlatform = (id) => {
     setPlatform(id);
@@ -259,7 +256,9 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
   // 줄 동작(P2): Mac 작업 메뉴와 같은 고정·읽음·이름 바꾸기·분기·보관·삭제를 Mac 에 맡겨요(remoteAi solo.*). 하고 나면 목록을 다시 받아요.
   const taskActions = useTaskActions({ remote, toast, onOpen, reload: () => load() });
   const kinds = agentKinds(info?.ais);
-  const connectedKinds = chipKinds(kinds, info?.ais, rows);
+  const connectedKinds = chipKinds(kinds, info?.ais);
+  // 고른 에이전트가 연결이 끊겼으면 '전체'로 봐요(Mac 정보를 받기 전에는 고른 값 그대로).
+  const platform = platformPicked === 'all' || !info?.ais || connectedKinds.some((k) => k.id === platformPicked) ? platformPicked : 'all';
   const visibleRows = rows && (platform === 'all' ? rows : tasksOnPlatform(rows, platform));
   const counts = platformCounts(rows || []); // 거르기 시트의 고른 플랫폼 줄에만 보이는 작업 수(Mac 에이전트 목록의 칩과 같은 규칙, D19)
   shown.current = !offline && !!visibleRows?.length;

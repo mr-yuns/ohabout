@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { botGrant, exactGrant, gameGrant, hasGrant, providerName, readGrants, separateGrants } from '@app/lib/botConsent.js';
-import WorkspaceConsent, { ProviderPicker } from '@app/components/WorkspaceConsent.jsx';
+import WorkspaceConsent, { ProviderPicker, grantedIds } from '@app/components/WorkspaceConsent.jsx';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { connectedInInfo } from '@core/platformPick.mjs';
 import './aiConsentSettings.css';
@@ -80,7 +80,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
     updatePermissions(session, userId, epoch).then((result) => { if (live) setRows(result); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [session, userId, epoch]);
-  // 고를 수 있는 플랫폼은 Mac 에 연결한 것만(2026-12-18 소유자 결정, Mac 설정과 같음). Mac 이 꺼졌거나 닿지 않으면 전체(undefined → 부품의 기본값).
+  // 고를 수 있는 플랫폼은 Mac 에 연결한 것만(2026-12-18 소유자 결정, Mac 설정과 같음). Mac 이 꺼졌거나 닿지 않으면 허용이 저장된 것만(undefined → grantedIds).
   const [ids, setIds] = useState(null);
   useEffect(() => {
     let live = true;
@@ -125,7 +125,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
     : !rows || ids === null ? <p className="section-empty"><Spinner small /> {t('common.loading')}</p> : null;
   if (status) return workspaceOnly ? status : <Section title={user.email || user.name}>{status}</Section>;
   const workspace = <WorkspaceConsent ui={workspaceConsentUi} rooms={rooms} spaces={spaces} grants={rows} onChange={(changes) => run('batch', changes)}
-    roomId={channelId} spaceId={spaceId} busy={busy} ids={ids} />;
+    roomId={channelId} spaceId={spaceId} busy={busy} ids={ids ?? grantedIds(rows)} />;
   if (workspaceOnly) return <div className="permission-inline">{workspace}</div>;
   return <>
     {workspace}
@@ -156,7 +156,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
     </Section>
     {/* 플랫폼 고르기와 [허용]은 채널을 고른 뒤에 보여요(Mac 과 같음). 위 동의 묶음과 같은 플랫폼 묶음이 한 화면에 두 번 보이지 않게요. */}
     {!!options.length && !!roomId && <>
-      <ProviderPicker hideDisclosure ui={workspaceConsentUi} ids={ids} selected={providers} onChange={setProviders} disabled={busy} />
+      <ProviderPicker hideDisclosure ui={workspaceConsentUi} ids={ids ?? grantedIds(rows)} selected={providers} onChange={setProviders} disabled={busy} />
       <div className="page-actions">
         <Busy className="btn primary wide" disabled={busy || !missing.length} onClick={allow}>
           {granted ? t('mobile.aiPermissions.granted') : t('composer.consent.allow')}

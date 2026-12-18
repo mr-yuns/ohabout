@@ -1,22 +1,21 @@
 import React, { useRef, useState } from 'react';
-import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../../electron/agentPlatforms.mjs';
+import { CHAT_PLATFORM_IDS } from '../../electron/agentPlatforms.mjs';
 import { exactGrant, hasGrant, providerName, spaceEligible } from '../lib/botConsent.js';
 import { useT } from '../lib/i18n.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
 import './WorkspaceConsent.css';
 
-const terminal = AGENT_PLATFORMS.filter((p) => p.connect === 'terminal');
 const scopes = ['bot', 'service', 'workspace', 'game'];
 const eligible = (r) => r.joined !== false && spaceEligible({ roomId: r.id, scope: 'bot' }, r);
 
 // Selection chooses which providers to edit. Only the switches below grant access.
-// ids: 고를 수 있는 플랫폼 = 이 Mac 에 연결한 플랫폼(2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 모든 곳에서 연결한 것만). 모르면 전체.
+// ids: 고를 수 있는 플랫폼 = 이 Mac 에 연결한 플랫폼(2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 모든 곳에서 연결한 것만).
+// 연결을 알 수 없으면(Mac 이 꺼짐·확인 실패) 부르는 쪽이 허용이 저장된 플랫폼만 넘겨요(grantedIds: 끄기만 할 수 있게). 터미널 전용 플랫폼 줄은 두지 않아요.
 export function ProviderPicker({ ui, selected: picked, onChange, disabled, multiple = true, hideDisclosure = false, ids = CHAT_PLATFORM_IDS }) {
   const { t } = useT();
   const { Section, Button, Check } = ui;
   const [open, setOpen] = useState(false);
-  const [showTerminal, setShowTerminal] = useState(false);
   const selected = picked.filter((id) => ids.includes(id));
   const names = selected.map(providerName);
   const all = ids.length > 0 && selected.length === ids.length;
@@ -38,12 +37,6 @@ export function ProviderPicker({ ui, selected: picked, onChange, disabled, multi
         if (multiple) onChange(checked ? [...selected, id] : selected.filter((p) => p !== id));
         else { onChange([id]); setOpen(false); }
       }} />)}</div>}
-    {open && !!terminal.length && <Button expanded={showTerminal} disabled={disabled} onClick={() => setShowTerminal(!showTerminal)}>
-      {t('composer.permissions.terminal', { count: terminal.length })}
-    </Button>}
-    {open && showTerminal && <div className="wc-platforms wc-terminal">
-      {terminal.map(({ id }) => <Button key={id} disabled icon={<AgentIcon icon={agentIconOf(id)} label={providerName(id)} size={18} />}>{providerName(id)}</Button>)}
-    </div>}
   </Section>;
 }
 
@@ -101,6 +94,9 @@ export function writePicked(spaceId, list, store = globalThis.localStorage) {
     store.setItem(PICKED_KEY, JSON.stringify({ ...all, [spaceId]: CHAT_PLATFORM_IDS.filter((p) => list.includes(p)) }));
   } catch { /* 남기지 못해도 이번에는 그대로 */ }
 }
+
+/** 허용이 하나라도 저장된 플랫폼(목록 순서): 연결을 알 수 없을 때 고를 수 있는 플랫폼(이미 허용한 것을 끌 수 있게). */
+export const grantedIds = (grants) => CHAT_PLATFORM_IDS.filter((p) => (grants || []).some((g) => g.provider === p && g.allowed !== false));
 
 /** 이 워크스페이스(전체 또는 그 채널)에 허용이 하나라도 저장된 플랫폼(목록 순서). 없으면 첫 플랫폼 하나. 고른 기록(readPicked)이 없을 때만 씀. ids: 연결한 플랫폼 */
 export function savedProviders(grants, spaceId, perChannel, ids = CHAT_PLATFORM_IDS) {

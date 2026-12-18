@@ -98,6 +98,14 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   assert.equal(render({ ids: connected }).match(/Sharing available on (\d+) platforms/)[1], '3');
   writePicked(42, []);
   assert.doesNotMatch(render({ ids: connected, grants: [] }), /All selected/);
+  // 연결을 알 수 없으면(Mac 꺼짐·확인 실패) 허용이 저장된 플랫폼만 고를 수 있어요(끄기만 할 수 있게, 전체 목록을 보이지 않음)
+  const { grantedIds } = await server.ssrLoadModule('/src/components/WorkspaceConsent.jsx');
+  assert.deepEqual(grantedIds([{ provider: 'codex', allowed: true }, { provider: 'claude' }, { provider: 'grok', allowed: false }]), ['claude', 'codex']);
+  assert.deepEqual(grantedIds(null), []);
+  for (const f of ['src/components/BotConsentSettings.jsx', '../mobile/src/ui/AiConsentSettings.jsx']) {
+    const code = (await import('node:fs')).readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    assert.equal((code.match(/ids=\{ids \?\? grantedIds\((grants|rows)\)\}/g) || []).length, 2, f);
+  }
   // 접은 단추의 아이콘은 고른 것 모두(예전: 셋까지)
   const icons = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
     React.createElement(ProviderPicker, { ui, selected: CHAT_PLATFORM_IDS.slice(0, 6), onChange: assert.fail })));
