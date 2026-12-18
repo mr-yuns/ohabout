@@ -1412,8 +1412,9 @@ export default function App() {
   const markDirty = (owner, key, base) => { try { const k = sharedDirtyKey(owner, key); if (localStorage.getItem(k) == null) localStorage.setItem(k, JSON.stringify({ base: base || '' })); } catch {} };
   const applyShared = useCallback((patch) => {
     // 봇 기본 플랫폼(bot.platform, docs/features.md "봇")은 이 Mac 의 기본 플랫폼(defaultAi)과 같은 값이에요: 다른 기기에서 바꾸면 여기도 맞춰요.
+    // 사용 안 함('none')도 따라요(예전: 폰에서 사용 안 함으로 바꿔도 Mac 설정에는 옛 플랫폼이 남았음, 2026-12-18).
     const platform = patch?.bot?.platform;
-    const local = isChatPlatform(platform) ? { ...patch, defaultAi: platform } : patch;
+    const local = isChatPlatform(platform) || platform === 'none' ? { ...patch, defaultAi: platform } : patch;
     setPrefs((cur) => ({ ...cur, ...local }));
     window.room.setPrefs(local).catch(() => {}); // 사본(오프라인 때 씀). 서버로 되올리지는 않습니다.
   }, []);
