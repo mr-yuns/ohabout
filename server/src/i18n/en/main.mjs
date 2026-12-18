@@ -536,6 +536,12 @@ const main = {
         desc: 'Runs across this whole Mac without asking.',
       },
     },
+    codexOwn: {
+      byTrust: 'Read only or Auto (by folder trust)',
+      writeAsk: 'Workspace write · asks often',
+      profile: 'Codex permission profile',
+      unknown: "Couldn't read Codex config",
+    },
     codexMode: {
       readOnly: {
         label: 'Read only',

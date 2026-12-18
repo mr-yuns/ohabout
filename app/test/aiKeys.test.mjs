@@ -45,8 +45,10 @@ test('⇧Tab 순서(Claude Code 문서): 매번 묻기 → 편집 자동 수락 
   assert.equal(nextMode('claude', 'bypassPermissions', { userMode: 'auto' }), 'auto');
 });
 
-test('⇧Tab(Codex): 읽기 전용 → 자동 → 처음, 고르지 않음은 맨 위(읽기 전용), 전체 접근은 돌리지 않음(메뉴에서 확인 창으로만)', () => {
-  assert.equal(nextMode('codex', ''), 'auto', '"내 Codex 설정 따르기"는 없고 고르지 않음은 읽기 전용으로 봄(2026-12-18)');
+test('⇧Tab(Codex): 읽기 전용 → 자동 → 처음, 지금 방식이 목록 밖이면 읽기 전용부터, 전체 접근은 돌리지 않음(메뉴에서 확인 창으로만)', () => {
+  // current 는 지금 쓰는 방식(고르지 않았으면 내 Codex 설정이 여는 방식, codexModeNow). 내 설정이 자동이면 다음은 읽기 전용.
+  assert.equal(nextMode('codex', ''), 'read-only');
+  assert.equal(nextMode('codex', 'by-trust'), 'read-only', '폴더 신뢰에 따르는 방식이면 읽기 전용부터');
   assert.equal(nextMode('codex', 'read-only'), 'auto');
   assert.equal(nextMode('codex', 'auto'), 'read-only');
   assert.equal(nextMode('codex', 'full-access'), 'read-only');

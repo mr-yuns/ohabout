@@ -27,7 +27,7 @@ test('값 <-> 막대 위치', () => {
 test('막대 위 이름', () => {
   const steps = effortSteps(list);
   assert.equal(effortName(steps, 'low'), '낮음');
-  assert.equal(effortName(steps, ''), '낮음', '"기본값"이 아니라 첫 단계 이름');
+  assert.equal(effortName(steps, ''), '', '고르지 않았고 플랫폼이 쓰는 단계도 모르면 이름 없음("기본값"도, 첫 단계도 아님)');
   assert.equal(effortName(steps, 'gone'), 'gone', '목록에 없는 값도 빈칸으로 두지 않음');
   assert.equal(effortName([], ''), '');
 });

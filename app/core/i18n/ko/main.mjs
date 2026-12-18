@@ -536,6 +536,12 @@ const main = {
         desc: '묻지 않고 이 Mac 전체에서 실행해요.',
       },
     },
+    codexOwn: {
+      byTrust: '읽기 전용 또는 자동(폴더 신뢰에 따라)',
+      writeAsk: '작업 폴더 쓰기 · 자주 묻기',
+      profile: 'Codex 권한 프로필',
+      unknown: 'Codex 설정을 읽지 못함',
+    },
     codexMode: {
       readOnly: {
         label: '읽기 전용',

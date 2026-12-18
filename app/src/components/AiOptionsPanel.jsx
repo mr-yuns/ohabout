@@ -1,6 +1,6 @@
 // 모델·추론 강도 칸(하나뿐): 모든 플랫폼(Claude·Codex·ACP 에이전트)이 같은 칸·같은 차례로 고를 것을 다 보여요(2026-12-15 소유자 결정).
 // 위에서 아래로: 모델 목록(✓) → 추론 강도 막대(낮음…최고. ACP 는 에이전트가 부르는 이름, 예: 생각 수준) →
-// "기본 설정" 줄·[기본값으로]는 없어요(2026-12-18 소유자 결정): 늘 실제 값 하나가 골라져 보여요(부른 쪽이 topAiOptions 로 채운 opts 를 줌).
+// "기본 설정" 줄·[기본값으로]는 없어요(2026-12-18 소유자 결정): 실제로 쓰는 값이 골라져 보여요(부른 쪽이 shownAiOptions 로 채운 opts 를 줌, 모르는 값은 체크 없이).
 //
 // 켜고 끄는 것(스위치: Claude 빠르게·생각 없이 답하기, Codex 빠르게 등) → 여러 값 가운데 고르는 것(나눔 단추: 추론 요약·답 길이·ACP 에이전트 설정).
 // 고르는 부품은 Mac·폰 공용 부품이에요: 나눔 단추는 MiniSeg(SlideGroup), 추론 강도는 StepRange(ui/slide.jsx), 스위치는 Toggle. 고른 표시·손잡이가 같은 스프링으로 미끄러져요.
@@ -36,7 +36,7 @@ export const thoughtSetting = (settings = []) => settings.find((s) => s.category
 
 /**
  * 추론 강도 막대의 단계·값: Claude·Codex 는 모델이 알려 준 추론 강도, ACP 는 생각 수준 설정.
- * opts 는 topAiOptions 로 채운 값이라 value 는 늘 실제 단계예요(목록을 모를 때만 '').
+ * opts 는 shownAiOptions 로 채운 값이라 value 는 플랫폼이 실제 쓰는 단계예요(그 단계를 모르면 '', 막대는 손잡이 없이).
  * → { steps: [{ value, label }], value, label, thought }
  */
 export function effortOf(ai, info, opts) {
@@ -63,7 +63,8 @@ export function EffortBar({ steps, value, stored = value, onChange, label = OPTI
       </div>
       {/* 손잡이와 채움이 새 단계로 미끄러져요(ui/slide.jsx 의 StepRange, Seg 와 같은 스프링) */}
       <div className="effort-slider">
-        <StepRange value={idx} max={steps.length - 1} aria-label={label} aria-valuetext={name} onChange={(i) => onChange(effortAt(steps, i), true)}
+        {/* 단계를 모르면(고르지 않았고 플랫폼이 쓰는 단계도 모름) 손잡이·채움 없이: 'low' 같은 단계를 지어내지 않아요 */}
+        <StepRange value={idx} max={steps.length - 1} aria-label={label} aria-valuetext={name} noThumb={!value} onChange={(i) => onChange(effortAt(steps, i), true)}
           onPointerUp={(e) => !stored && onChange(effortAt(steps, e.currentTarget.value))} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>
         <div className="effort-ends"><span>{steps[0]?.label}</span><span>{steps[steps.length - 1]?.label}</span></div>
@@ -76,7 +77,7 @@ export function EffortBar({ steps, value, stored = value, onChange, label = OPTI
  * @param {object} p
  * @param {Element} p.anchor 연 단추
  * @param {string} p.ai 플랫폼(채널 봇을 쓰지 않으면 '') @param {object} p.info ai:info 결과(models·settings·state·probe·planMode)
- * @param {object} p.opts 보일 값(topAiOptions 로 고르지 않은 칸을 맨 위 값으로 채운 것) @param {object} [p.stored] 저장된 값(비었는지 볼 때, 없으면 opts)
+ * @param {object} p.opts 보일 값(shownAiOptions: 고르지 않은 모델은 맨 위, 강도 등은 플랫폼이 쓰는 값·모르면 '') @param {object} [p.stored] 저장된 값(비었는지 볼 때, 없으면 opts)
  * @param {(key: string|object, value?: any, delay?: number) => void} p.change 값 바꾸기(AiMeter 의 change) @param {(id: string, value: string) => void} p.setConfig ACP 설정 바꾸기
  * @param {string} p.agentName 플랫폼 이름 @param {boolean} p.preparing ACP 목록 받는 중 @param {() => void} p.onPrepare ACP 목록 받기
  * @param {boolean} p.withModes 승인 방식 쪽 값(Codex 계획 모드 스위치, ACP 의 모드 종류 설정)도 이 칸에서 고름(채널 봇은 승인 방식이 없어 false)
@@ -131,6 +132,7 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, stored = opts, 
             </div>
           );
         }
+        // Codex 추론 요약·답 길이: 고르지 않으면 앱은 보내지 않고 Codex 가 정해요. 내 Codex 설정에 값이 있으면 그 값에 체크(shownAiOptions), 없으면 아무 칸에도 체크 없음.
         return (
           <div key={key} className="ai-opt-row">
             <div className="menu-label">{OPTION_LABEL[key]}</div>

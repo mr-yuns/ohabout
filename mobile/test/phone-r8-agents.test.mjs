@@ -130,6 +130,15 @@ test('모델 시트: "기본 설정·기본 모델" 줄 없이 고르지 않았�
   assert.equal(chip.modelText(ais, 'codex', { model: '', effort: '' }), `Model A · ${ko('main.aiOptions.effort.medium')}`);
 });
 
+test('모델 시트: 플랫폼이 쓰는 단계를 Mac 이 모르면(defaultEffort 없음) 강도를 지어내지 않음(첫 단계 "낮음" 아님, 손잡이 없이)', () => {
+  const ais = [{ id: 'claude', choices: [{ id: 'opus', name: 'Opus', efforts: ['low', 'medium', 'high'] }] }];
+  const html = renderToStaticMarkup(React.createElement(chip.ModelPane, { ai: 'claude', ais, opts: { model: '', effort: '' }, save: async () => true }));
+  assert.match(html, /class="effort-now"><\/span>/, '이름 없음');
+  assert.match(html, /class="step-range no-thumb"/, '손잡이 없음');
+  assert.equal(chip.topChoice(ais[0].choices, { model: '', effort: '' }).effort, '');
+  assert.equal(chip.modelText(ais, 'claude', { model: '', effort: '' }), 'Opus', '칩에는 모델만');
+});
+
 test('추론 강도 막대: 단계마다 눈금 하나, 양 끝 이름, 지금 값(기본값으로 단추 없음)', () => {
   const stepsList = ['low', 'medium', 'high'];
   const html = renderToStaticMarkup(React.createElement(chip.ModelPane, {

@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
-import { CLAUDE_MODES, CODEX_MODES, ACP_MODES } from '../../../app/electron/aiOptions.mjs';
+import { CLAUDE_MODES, CODEX_MODES, ACP_MODES, codexOwnLabel } from '../../../app/electron/aiOptions.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { Choice, Icon, Sheet, Spinner, errorText, haptic } from './parts.jsx';
@@ -47,20 +47,22 @@ export function useTaskOptions(room, key, toast) {
   return { opts, save, failed };
 }
 
-/** 칩·시트가 체크할 승인 방식 값: Codex·ACP 는 목록에 없는 값(''·Cursor 의 'default' 등)이면 맨 위, Claude 는 받은 값 그대로. */
+/** 칩·시트가 체크할 승인 방식 값: ACP 는 목록에 없는 값(Cursor 의 'default' 등)이면 맨 위(매번 묻기), Claude·Codex 는 받은 값 그대로(목록에 없으면 체크 없음). */
 function modeValue(ai, mode) {
   const modes = modesOf(ai);
-  return ai === 'claude' || modes.some((m) => m.value === mode) ? mode : modes[0]?.value;
+  return ai === 'claude' || ai === 'codex' || modes.some((m) => m.value === mode) ? mode : modes[0]?.value;
 }
 
 /**
  * 지금 승인 방식의 이름(모르면 ''). "기본 설정"은 없어요(2026-12-18): Mac 승인 방식 단추(aiOptions.mjs modeLabel)와 같게
- * Codex·ACP 는 목록에 없는 값이면 맨 위 이름, Claude 의 dontAsk(내 Claude 설정)는 그 이름, 그 밖의 Claude 값은 받은 이름 그대로예요.
+ * ACP 는 목록에 없는 값이면 맨 위 이름, Codex 는 고르지 않았을 때 Mac 이 알려 준 실제 방식(codexOwnMode 값, 폴더 신뢰에 따름 등)의 이름,
+ * Claude 의 dontAsk(내 Claude 설정)는 그 이름, 그 밖의 Claude 값은 받은 이름 그대로예요.
  */
 export function modeLabel(ai, mode) {
   if (mode === null || mode === undefined) return '';
   const now = modesOf(ai).find((m) => m.value === modeValue(ai, mode));
   if (now) return now.label;
+  if (ai === 'codex') return codexOwnLabel(mode);
   return mode === 'dontAsk' ? tNow('main.aiOptions.declineWithoutAsking') : String(mode);
 }
 

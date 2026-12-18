@@ -28,8 +28,9 @@ export function useMacAis(room) {
 }
 
 /**
- * 고르지 않은 모델·추론 강도('')가 실제로 쓰는 값(Mac aiOptions.mjs topAiOptions 와 같은 규칙, 2026-12-18 "기본 설정" 없음):
- * 모델은 Mac 이 알려 준 목록(맨 위가 첫째)의 첫 모델, 추론 강도는 그 모델의 기본 단계(defaultEffort), 모르면 첫 단계. 목록을 모르면 ''.
+ * 고르지 않은 모델·추론 강도('')가 실제로 쓰는 값(Mac aiOptions.mjs shownAiOptions 와 같은 규칙, 2026-12-18 "기본 설정" 없음):
+ * 모델은 Mac 이 알려 준 목록(맨 위가 첫째)의 첫 모델(그 모델로 실행), 추론 강도는 플랫폼이 실제 쓰는 단계(Mac 이 그 모델의 defaultEffort 로 알려 줌,
+ * 보내지는 않음). 모르면 ''(단계를 지어내지 않음). 목록을 모르면 ''.
  * → { model, effort, entry: 그 모델 줄 }
  */
 export function topChoice(models, opts) {
@@ -37,11 +38,11 @@ export function topChoice(models, opts) {
   const id = opts?.model || list[0]?.id || '';
   const entry = list.find((m) => m.id === id) || null;
   const efforts = Array.isArray(entry?.efforts) ? entry.efforts : [];
-  const effort = opts?.effort || (efforts.includes(entry?.defaultEffort) ? entry.defaultEffort : efforts[0] || '');
+  const effort = opts?.effort || (efforts.includes(entry?.defaultEffort) ? entry.defaultEffort : '');
   return { model: id, effort, entry };
 }
 
-/** 칩에 붙는 "모델 · 추론 강도"(고르지 않았으면 맨 위 모델·그 모델의 기본 단계, 모델은 Mac 이 알려 준 이름) */
+/** 칩에 붙는 "모델 · 추론 강도"(고르지 않았으면 맨 위 모델·플랫폼이 쓰는 단계, 그 단계를 모르면 모델만. 모델은 Mac 이 알려 준 이름) */
 export function modelText(ais, ai, opts) {
   if (!opts) return '';
   const models = (Array.isArray(ais) ? ais.find((a) => a.id === ai)?.choices : null) || [];
@@ -85,7 +86,7 @@ export const PaneHead = ({ label, children }) => <div className="bs-head"><h3>{l
 
 /**
  * 추론 강도 막대(Mac AiOptionsPanel.jsx EffortBar 와 같은 규칙): 늘 실제 단계 하나에 손잡이가 있어요("기본값"·[기본값으로] 없음, 2026-12-18).
- * value 는 보일 단계(topChoice 로 채운 값), stored 는 저장된 값(비었으면 지금 자리를 눌러도 그 단계를 저장).
+ * value 는 보일 단계(topChoice 로 채운 값, 모르면 ''이라 손잡이 없이), stored 는 저장된 값(비었으면 지금 자리를 눌러도 그 단계를 저장).
  * 끄는 동안은 화면만 바꾸고, 손을 뗀 뒤(마지막 값) 한 번 저장해요.
  */
 export function EffortSlider({ steps, value, stored = value, onChange }) {
@@ -109,7 +110,7 @@ export function EffortSlider({ steps, value, stored = value, onChange }) {
         <span className="effort-now">{nowText}</span>
       </div>
       <div className="effort-slider">
-        <StepRange value={idx} max={steps.length - 1} aria-label={label} aria-valuetext={nowText}
+        <StepRange value={idx} max={steps.length - 1} aria-label={label} aria-valuetext={nowText} noThumb={!now}
           onChange={(i) => { haptic('select'); commit(effortAt(steps, i)); }}
           // 저장된 값이 비었을 때 손잡이 자리를 누르면 값이 바뀌지 않아 change 가 오지 않아요. 누른 단계를 그대로 골라요.
           onPointerUp={(e) => { if (!stored) commit(effortAt(steps, e.currentTarget.value)); }} />

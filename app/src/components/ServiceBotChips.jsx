@@ -8,7 +8,7 @@ import { aiLabelOf } from '../lib/format.js';
 import { effortName } from '../lib/effort.js';
 import { PERMISSIONS, permissionLabel } from '../lib/serviceBots.js';
 import { isAcpPlatform } from '../../electron/agentPlatforms.mjs';
-import { optionChoices, pickerModels, topAiOptions } from '../../electron/aiOptions.mjs';
+import { optionChoices, pickerModels, shownAiOptions } from '../../electron/aiOptions.mjs';
 import { useT } from '../lib/i18n.jsx';
 
 // 봇 대화 입력칸의 칩(플랫폼 · 모델과 추론 강도 · 권한 방식 · 결과 올릴 곳): 누르면 그 자리에서 메뉴가 열리고, 고르면 봇 설정에 바로 저장해요.
@@ -71,7 +71,8 @@ function Chip({ label, title, open, onOpen, children, className = '', btnRef = n
  * 왼쪽은 이 Mac 에서 연결한 플랫폼(PlatformRows, 채널과 같은 줄·상태), 오른쪽은 고른 플랫폼의 모델·추론 강도. 고르면 봇 설정에 바로 저장하고 창은 그대로 둬요.
  * 봇 설정에 저장하는 것은 플랫폼·모델·추론 강도뿐이라 다른 세부 설정(빠르게·ACP 에이전트 설정 등)은 보이지 않아요.
  * 플랫폼을 바꾸면 모델·추론 강도는 고르지 않음('')으로, 모델을 바꾸면 그 모델이 모르는 추론 강도는 고르지 않음으로(에이전트 대화와 같은 규칙).
- * 고르지 않은 칸은 "기본 모델"이 아니라 맨 위 모델·그 모델의 기본 단계(모르면 첫 단계)가 골라져 보이고, 봇도 그 값으로 실행해요(serviceBots/execute.mjs, 2026-12-18).
+ * 고르지 않은 모델은 "기본 모델"이 아니라 맨 위 모델이 골라져 보이고 봇도 그 모델로 실행해요(serviceBots/execute.mjs, 2026-12-18).
+ * 고르지 않은 추론 강도는 보내지 않아 플랫폼이 정하고, 그 단계를 알 때만 보여요(모르면 막대에 체크 없음).
  */
 export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0 }) {
   const { t } = useT();
@@ -92,11 +93,14 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0 }
   useEffect(() => () => clearTimeout(timer.current), []);
   const choices = acp || !plat ? {} : optionChoices(plat, raw || [], s.model || '');
   const steps = choices.effort || [];
-  // 보일 값: 고르지 않은 모델·추론 강도는 맨 위 모델·그 모델의 기본 단계(topAiOptions, 실행과 같은 규칙)
-  const shown = plat && raw ? topAiOptions(plat, { model: s.model || '', effort }, raw) : { model: s.model || '', effort };
+  // 보일 값: 고르지 않은 모델은 맨 위 모델(봇도 그 모델로 실행), 고르지 않은 추론 강도는 봇 실행이 실제 쓰는 단계(shownAiOptions, 보내지 않음).
+  // Claude 봇은 내 사용자 설정을 읽지 않아(ai/claude.mjs botRun 의 settingSources) 내 설정의 강도를 보여 주지 않고 모르는 채로 둬요.
+  // Codex 봇 홈은 내 설정의 model_reasoning_effort 를 옮겨 와서(botCodexHome.mjs) ai:info 가 알려 준 단계 그대로예요.
+  const botModels = plat === 'claude' && raw ? raw.map((m) => ({ ...m, defaultEffort: '' })) : raw;
+  const shown = plat && raw ? shownAiOptions(plat, { model: s.model || '', effort }, botModels) : { model: s.model || '', effort };
   const nameOf = (id) => models.find((m) => m.id === id)?.name || id;
   const modelName = shown.model ? nameOf(shown.model) : '';
-  const effortText = steps.length ? effortName(steps, shown.effort) : '';
+  const effortText = steps.length && shown.effort ? effortName(steps, shown.effort) : '';
   const runCheck = (refresh) => {
     setChecking(true);
     return Promise.resolve(window.room.checkAi?.(refresh)).then(setCheck, () => setCheck({})).finally(() => setChecking(false));

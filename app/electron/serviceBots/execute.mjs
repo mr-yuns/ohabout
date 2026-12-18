@@ -91,7 +91,7 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {string} [o.codexHomeDir] 봇 전용 CODEX_HOME 을 둘 곳(앱 폴더 안). 없으면 평소 홈
  * @param {(dir:string) => string|null} [o.codexHome] 봇 홈 준비(시험에서 바꿈)
  * @param {(text:string) => void} [o.warn]
- * @param {(platform:string) => Promise<Array>} [o.models] Claude·Codex 모델 목록(고르지 않은 모델·추론 강도를 화면처럼 맨 위 모델·그 모델의 기본 단계로 채움)
+ * @param {(platform:string) => Promise<Array>} [o.models] Claude·Codex 모델 목록(고르지 않은 모델을 화면처럼 맨 위 모델로 채움)
  */
 export function createExecute({ runners, models: modelsOf = async () => [], available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
   const botCodexHome = () => {
@@ -112,11 +112,10 @@ export function createExecute({ runners, models: modelsOf = async () => [], avai
     const started = now();
     const deny = async () => 'deny';
     // 추론 강도: Claude·Codex 만(ACP 는 모델 칸으로만 고름). 값은 claudeRunOptions·codexRunOptions 가 그 플랫폼의 단계인지 다시 봐요.
-    // 고르지 않은 모델·추론 강도('')는 봇 칩이 보여 주는 값(맨 위 모델·그 모델의 기본 단계)으로 실행해요. 목록을 못 읽으면 '' 그대로(2026-12-18).
-    if ((platform === 'claude' || platform === 'codex') && (!model || !effort)) {
-      const top = topAiOptions(platform, { model, effort }, await Promise.resolve().then(() => modelsOf(platform)).catch(() => []));
-      model = top.model || '';
-      effort = top.effort || '';
+    // 고르지 않은 모델('')은 봇 칩이 보여 주는 맨 위 모델로 실행해요. 목록을 못 읽으면 '' 그대로(2026-12-18).
+    // 고르지 않은 추론 강도는 보내지 않아요(예전처럼 플랫폼이 정함, topAiOptions 는 강도를 채우지 않음).
+    if ((platform === 'claude' || platform === 'codex') && !model) {
+      model = topAiOptions(platform, { model }, await Promise.resolve().then(() => modelsOf(platform)).catch(() => [])).model || '';
     }
     const tuned = effort ? { effort } : {};
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];

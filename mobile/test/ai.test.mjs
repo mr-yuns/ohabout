@@ -1026,7 +1026,10 @@ test('승인 방식 이름: 목록에 없는 값(Cursor 의 default)은 "기본 
   await screens(async (load) => {
     const { modeLabel } = await load('/src/ui/AiTaskMeter.jsx');
     assert.equal(modeLabel('cursor', 'default'), '매번 묻기');
-    assert.equal(modeLabel('codex', ''), '읽기 전용'); // "내 Codex 설정 따르기" 없음(2026-12-18)
+    // Codex: 고르지 않았을 때 Mac 이 알려 준 실제 방식의 이름("내 Codex 설정 따르기" 없음, 2026-12-18), 모르면 그렇다고
+    assert.equal(modeLabel('codex', 'by-trust'), '읽기 전용 또는 자동(폴더 신뢰에 따라)');
+    assert.equal(modeLabel('codex', 'auto'), '자동');
+    assert.equal(modeLabel('codex', ''), 'Codex 설정을 읽지 못함');
     assert.equal(modeLabel('claude', 'dontAsk'), '묻지 않고 거절');
     assert.equal(modeLabel('cursor', ''), '매번 묻기');
     assert.equal(modeLabel('cursor', null), '');
