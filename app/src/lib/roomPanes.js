@@ -49,4 +49,16 @@ export function setPanes(list, roomId, panes) {
   return next.slice(-ROOM_PANES_MAX);
 }
 
+/**
+ * 대화를 포커스할 때 되살릴 칸 상태(2026-12-18 소유자 결정: 채널을 열면 채팅방이 먼저 보여요).
+ * asked: 방을 열면서 함께 고른 탭(알림·승인·내 AI 열기, null 이면 닫음) → 그대로.
+ * wasShown: 분할한 다른 칸에 이미 보이던 대화(칸을 눌러 포커스만 옮김) → 기억한 그대로.
+ * 그 밖(목록·탭·찾기로 새로 연 대화) → 작업 공간(내 AI) 탭은 닫고, 대화 정보 탭은 기억한 그대로.
+ */
+export function enterPanes(p, { asked, wasShown = false } = {}) {
+  if (asked !== undefined) return sideOpen(asked);
+  if (wasShown) return p;
+  return p?.ai ? CLOSED : p;
+}
+
 export const roomPanesKey = (serverUrl, userId) => `roomPanes:${serverUrl || ''}|${userId ?? ''}`;

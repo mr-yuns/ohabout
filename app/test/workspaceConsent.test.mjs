@@ -63,4 +63,11 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   assert.deepEqual(states(render({ grants: [], rooms: [] }, 'ko')), [false]);
   assert.deepEqual(states(render({ grants: [], rooms: [], spaces: [] })), []);
   assert.equal((render({ busy: true }).match(/role="switch"[^>]*disabled/g) || []).length, 3);
+  // 다시 들어와도 고른 플랫폼이 그대로(2026-12-18 소유자 사진): 저장된 허용이 있는 플랫폼을 모두 고른 채로 보여요(예전에는 첫 플랫폼 하나만).
+  const everyone = CHAT_PLATFORM_IDS.flatMap((provider) => grants.map((g) => ({ ...g, provider })));
+  const back = render({ grants: everyone });
+  assert.ok(back.includes('>All selected<'), 'all saved providers come back selected');
+  assert.deepEqual(states(back), [true, true, true]);
+  const two = render({ grants: ['claude', 'codex'].flatMap((provider) => grants.map((g) => ({ ...g, provider }))) });
+  assert.match(two, /Claude Code · Anthropic, Codex · OpenAI/);
 });
