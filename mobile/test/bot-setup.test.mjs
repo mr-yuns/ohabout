@@ -94,9 +94,11 @@ test('봇을 쓰지 않으면: 사용 안 함이 체크, 오른쪽 칸 대신 "�
   assert.match(html, /이 채널에서는 봇이 답하지 않아요\. 내가 직접 답해요\./);
 });
 
-test('켜진 Mac 이 없으면 고를 수 있는 플랫폼을 모두 두고 상태 글 없이, Mac 이 켜져 있을 때 목록을 받는다고 알림', () => {
+// 2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만. Mac 이 꺼져 있으면 연결을 알 수 없어 지금 쓰는 것만 둬요(예전: 모든 플랫폼).
+test('켜진 Mac 이 없으면 지금 쓰는 플랫폼만 상태 글 없이 두고, Mac 이 켜져 있을 때 목록을 받는다고 알림', () => {
   const html = body({ ais: 'off' });
-  for (const name of ['Claude', 'Codex']) assert.match(html, new RegExp(`>${name}<`));
+  assert.match(html, />Claude</);
+  assert.doesNotMatch(html, />Codex</);
   assert.match(html, new RegExp(ko('mobile.svc.chipsMacOff')));
   assert.doesNotMatch(html, /로그인 필요/);
   assert.doesNotMatch(html, /effort-slider/);
