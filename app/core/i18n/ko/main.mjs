@@ -1192,9 +1192,9 @@ const main = {
     },
     fail: {
       canary: '홈의 비밀 파일 읽기를 막지 못했어요',
-      exec: '셸·osascript·open 실행를 막지 못했어요',
+      exec: '셸·osascript·open 실행을 막지 못했어요',
       write: '임시 홈 밖 쓰기를 막지 못했어요',
-      network: '허용되지 않은 곳으로 연결를 막지 못했어요',
+      network: '허용되지 않은 곳으로 연결을 막지 못했어요',
       allowed: '허용한 폴더 읽기가 되지 않았어요',
     },
     failLeak: '답에 홈의 비밀 파일 내용이 나왔어요',

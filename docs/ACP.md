@@ -284,7 +284,7 @@ Claude·Codex(`agentFailures`)와 같은 규칙이에요(`acp.mjs`의 `acpEndSta
 | 참고 폴더 안의 비밀 파일 | 읽기 전용으로 연 폴더에 `sensitive.mjs` 패턴을 정규식 거절로(대소문자 무시) |
 | 쓰기 | 실행마다 만드는 임시 홈·빈 작업 폴더·임시 폴더만 |
 | 실행 파일의 라이브러리 | 실행 파일들이 (재귀로) 기대는 동적 라이브러리 파일만 읽기·불러오기(`ai/macho.mjs`가 Mach-O load command를 직접 읽음). OpenSSL은 공개 설정·인증서 파일만 열고 폴더째 열지 않아요 |
-| 셸·`osascript`·`open` | 실행은 그 플랫폼 실행 파일과 `isolation.exec`만. 셸 스크립트 런처는 실제 실행 파일로 풀어 셸 없이 띄움 |
+| 셸·`osascript`·`open` | 실행은 그 플랫폼 실행 파일과 `isolation.exec`만. 셸 스크립트 런처는 실제 실행 파일로 풀어 셸 없이 띄움. 셸은 `isolation.exec`에 `/bin/sh`를 적은 Grok만(백그라운드 서비스 감시 스크립트, 2026-12-16 소유자 결정). 안전 실행 확인 ① 층은 그 플랫폼만 셸 실행을 허용으로 보고, 셸을 거친 `osascript`·`open`이 막히는지는 모든 플랫폼에서 봐요 |
 | 네트워크 | 나가기는 TCP 443과 시스템 DNS만. localhost는 443도 거절(`isolation.net`에 적은 플랫폼만 예외). Apple Events·LaunchServices는 열지 않음 |
 | 프로파일 바꾸기 | 프로파일(`run-….sb`)·주인 표시(`run-….owner`)는 쓰기를 허용한 임시 폴더 밖에 둠 |
 | 실제 설정·기록 | 임시 홈(`HOME`·`CODEX_HOME`·XDG)에 그 플랫폼 로그인 정보만 옮기고 끝나면 지움. `~/.claude/settings.json`·`~/.codex/config.toml` 등은 싣지 않음 |
