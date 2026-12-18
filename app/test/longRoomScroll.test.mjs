@@ -77,7 +77,9 @@ test('연결이 끊긴 동안에는 위·아래 이어 불러오기를 하지 �
 
 test('대화에 최신 메시지 이동은 입력바 위에 한 번만 표시한다', () => {
   const file = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
-  assert.equal((file.match(/onClick=\{toBottom\}/g) || []).length, 1);
+  // 새 글이 있으면 '최신 메시지로' 단추, 없으면 조금만 올려도 둥근 '맨 아래로'(2026-12-18): 한 식 안에서 둘 중 하나만 보여요
+  assert.equal((file.match(/onClick=\{toBottom\}/g) || []).length, 2);
+  assert.match(file, /\(newBelow \|\| snap\.hasNewer\) \? <button className="new-pill"[^\n]+\n\s*: away && <button type="button" className="to-bottom"[^\n]+onClick=\{toBottom\}/);
   assert.match(file, /className="new-pill" aria-label="최신 메시지로 이동"/);
   assert.match(file, /newBelow \|\| snap\.hasNewer/);
   assert.doesNotMatch(file, /TerminalLauncher/); // 대화 머리의 터미널 바로가기는 없앰
