@@ -9,7 +9,7 @@ import { AcpPool } from '../electron/ai/acp.mjs';
 import { koSetting } from '../electron/ai/acpKo.mjs';
 import { riskyChoice } from '../electron/ai/acpOptions.mjs';
 import { finalParts, timedOutNote } from '../electron/ai/feed.mjs';
-import { followLabel, shortAiName } from '../electron/agentPlatforms.mjs';
+import { shortAiName } from '../electron/agentPlatforms.mjs';
 import { aiLabelOf, AI_LABEL, providerDisplayName, agentLabel } from '../src/lib/format.js';
 import { friendlyAiError } from '../electron/aiError.mjs';
 import { optionChoices, cleanAiOptions } from '../electron/aiOptions.mjs';
@@ -94,15 +94,14 @@ test('시간 초과는 멈춤이 아니라 실패("시간이 지나 끝났어요
   assert.match(src('electron/ai/claude.mjs'), /if \(signal\.reason === 'user' && q && input && !input\.closed\) stopping = gentleStop/);
 });
 
-test('"고르지 않음"의 이름: 잘리지 않게 모든 플랫폼·메뉴·칩에서 "기본 설정"', () => {
-  assert.equal(followLabel('Kiro'), '기본 설정');
-  // Claude·Codex 의 세부 설정 칸도 같은 말
+test('"고르지 않음"은 "기본 설정" 줄이 아니라 맨 위 값(2026-12-18 소유자 결정)', () => {
+  // Claude·Codex 의 추론 강도 칸에 '' 줄이 없고 첫 줄이 실제 단계
   const models = [{ id: 'm', efforts: ['low', 'high'] }];
-  assert.equal(optionChoices('claude', models, 'm').effort[0].label, '기본 설정');
+  assert.equal(optionChoices('claude', models, 'm').effort[0].value, 'low');
   const chat = src('src/components/AiChat.jsx');
   assert.doesNotMatch(chat, />기본값<|label: '기본값'|: '기본값'\}/);
-  assert.match(src('src/components/AiOptionsPanel.jsx'), /\{followLabel\(agentName\)\}<span className="mi-sub">기본 모델<\/span>/);
-  assert.match(src('../mobile/src/ui/AiChip.jsx'), /label=\{followLabel\(\)\} hint="기본 모델"/, '폰 모델 칸의 첫 줄도 같은 말(Mac 과 같은 "기본 설정 · 기본 모델")');
+  assert.doesNotMatch(src('src/components/AiOptionsPanel.jsx'), /followLabel|pickModel\(''\)|ai\.chat\.defaultModel|ai\.chat\.toDefault/);
+  assert.doesNotMatch(src('../mobile/src/ui/AiChip.jsx'), /followLabel|pickModel\(''\)|ai\.chat\.defaultModel|ai\.chat\.toDefault/, '폰 모델 칸도 "기본 설정" 줄 없음');
 });
 
 test('처음 기본 AI 를 고르는 곳(설정 › 에이전트 연결 › 기본 AI)은 연결한 모든 대화용 에이전트를 보여 줌', () => {

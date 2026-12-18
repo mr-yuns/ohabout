@@ -31,6 +31,12 @@ export function AccentPicker({ value, custom, onChange }) {
   const pick = (hex) => { setLive(''); if (hex === saved && on) return; onChange({ accent: 'custom', custom: hex }); };
   const preview = (hex) => { setLive(hex); applyAccent(document.documentElement, 'custom', hex); };
   const commitText = () => { const h = hexOf(text); if (h) pick(h); else { setText(saved.slice(1)); setLive(''); applyAccent(document.documentElement, on ? 'custom' : value, saved); } };
+  // 확정(change·Enter·칸 벗어나기) 전에 메뉴·설정을 닫으면 화면에 보이던 미리보기를 그때 저장합니다.
+  // 색 패널을 연 채 닫으면 change 가 오지 않아, 화면에만 새 색이 남고 다시 켜면 이전 색으로 돌아갔어요(2026-12-18).
+  const unsaved = useRef(null);
+  // 기본 색을 고른 뒤에는 저장하지 않아요(미리보기가 방금 고른 색을 덮지 않게, Codex 리뷰 PR #74).
+  unsaved.current = live && on ? () => pick(live) : null;
+  useEffect(() => () => unsaved.current?.(), []);
   // 색 고르개의 확정은 네이티브 change 이벤트(고르개를 닫을 때)입니다. React 의 onChange 는 input 이벤트라 끄는 내내 불립니다.
   const pickerRef = useRef(null);
   useEffect(() => {
@@ -45,7 +51,7 @@ export function AccentPicker({ value, custom, onChange }) {
       <div className="accent-picker" role="radiogroup" aria-label={t('settings.accent.label')} onKeyDown={radioKeys}>
         {ACCENT_OPTIONS.map((o, i) => (
           <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={tabAt(i)} className={`accent-swatch accent-${o.value}`} style={o.value === 'custom' ? { '--c': color } : undefined} title={o.label} aria-label={o.label}
-            onClick={() => (o.value === 'custom' ? pick(color) : onChange({ accent: o.value }))} />
+            onClick={() => { if (o.value === 'custom') pick(color); else { setLive(''); onChange({ accent: o.value }); } }} />
         ))}
       </div>
       {on ? (

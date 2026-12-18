@@ -1,7 +1,7 @@
 // Mac·폰이 함께 쓰는 사용 한도 함수(app/core/aiLimits.mjs): 한도 값이 없는 플랫폼의 상태(볼 수 없어요·확인 중·읽지 못했어요)와 요약, 가장 많이 쓴 한도.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLimits, cleanWin, limitName, limitState, limitStateKey, limitStateText, summaryLine, usagePeak, worstLimit } from '../core/aiLimits.mjs';
+import { cleanLimits, cleanWin, limitName, limitState, limitStateKey, limitStateText, summaryLine, usageFor, usagePeak, worstLimit } from '../core/aiLimits.mjs';
 import { setLocale } from '../core/i18n/index.mjs';
 
 const rows = cleanLimits({ warnAt: 80, platforms: [
@@ -54,6 +54,19 @@ test('위 막대 사용 한도 알약(usagePeak): 모든 플랫폼의 5시간·�
   assert.equal(usagePeak({ platforms: rows.slice(2) }), null, '한도를 읽은 플랫폼이 없으면 숨김');
   assert.equal(usagePeak(cleanLimits({ platforms: [] })), null, '연결한 에이전트가 없으면 숨김');
   assert.equal(usagePeak(null), null);
+});
+
+test('위 막대 알약(usageFor): 기본 플랫폼의 가장 많이 쓴 한도, 바꾸면 따라감, 고르지 않았으면 전체 최댓값, 못 읽으면 –', () => {
+  const data = cleanLimits({ warnAt: 80, platforms: [
+    { id: 'claude', name: 'Claude Code', source: true, limits: [{ label: '5h', used: 12 }, { label: 'week', used: 58 }] },
+    { id: 'codex', name: 'Codex', source: true, limits: [{ label: 'week', used: 50 }] },
+    { id: 'kiro', name: 'Kiro', limits: [] },
+  ] });
+  assert.deepEqual([usageFor(data, 'codex').p.id, usageFor(data, 'codex').used, usageFor(data, 'codex').mine], ['codex', 50, true], '기본이 Codex 면 전체 최댓값(58)이 아니라 Codex 50');
+  assert.deepEqual([usageFor(data, 'claude').used, usageFor(data, 'claude').l.label], [58, 'week'], '기본 플랫폼 안에서는 가장 많이 쓴 한도');
+  assert.deepEqual([usageFor(data, 'kiro').level, usageFor(data, 'kiro').used, usageFor(data, 'kiro').mine], ['none', null, true], '기본 플랫폼 한도를 못 읽으면 – (다른 플랫폼 값을 보이지 않음)');
+  for (const none of ['none', '', undefined, 'grok']) assert.deepEqual([usageFor(data, none).p.id, usageFor(data, none).mine], ['claude', false], `기본 없음(${none})이면 전체 최댓값`);
+  assert.equal(usageFor(cleanLimits({ platforms: [{ id: 'kiro', name: 'Kiro', limits: [] }] }), 'kiro'), null, '읽은 한도가 하나도 없으면 숨김');
 });
 
 test('구간 코드: 폰·Mac 이 자기 언어로 이름표를 만들고, 코드가 없으면(옛 Mac) 받은 글, 모르는 구간도 낱말이 겹치지 않음', () => {

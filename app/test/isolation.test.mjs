@@ -19,7 +19,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { SENSITIVE_GLOBS } from '../electron/ai/sensitive.mjs';
-import { copyAuth, expandPath, forgetSecrets, readInRun, sweepIsolation, isolatedEnv, isolationSupported, judgeSelfCheck, jwtClaims, knownSecrets, mergeFields, passes, pickJson, prepareIsolation, resolveLauncher, resolveSpec, rotatedToken, sameIdentity, sandboxProfile, sandboxSelfCheck, sbString, sensitiveRegexes, setIsolationRoot, tokenLike } from '../electron/ai/isolation.mjs';
+import { copyAuth, expandPath, forgetSecrets, readInRun, sweepIsolation, isolatedEnv, isolationSupported, judgeSelfCheck, jwtClaims, shellDeclared, knownSecrets, mergeFields, passes, pickJson, prepareIsolation, resolveLauncher, resolveSpec, rotatedToken, sameIdentity, sandboxProfile, sandboxSelfCheck, sbString, sensitiveRegexes, setIsolationRoot, tokenLike } from '../electron/ai/isolation.mjs';
 import { IsolationStatus, binFingerprint, configFingerprint, failText, publicRows, stateOf } from '../electron/isolationStatus.mjs';
 
 const mac = isolationSupported();
@@ -423,7 +423,7 @@ test('실제 sandbox-exec: 홈 카나리 읽기·셸 실행·임시 홈 밖 쓰�
   const r = await sandboxSelfCheck('opencode', { bin: node });
   assert.equal(r.raw.canary, 'EPERM', '홈의 카나리 파일 읽기');
   assert.equal(r.raw.canaryList, 'EPERM', '홈 폴더 목록 읽기');
-  for (const k of ['osascript', 'open', 'sh']) assert.equal(r.raw[k], 'EPERM', `${k} 실행`);
+  for (const k of ['osascript', 'open', 'sh', 'shOsa', 'shOpen']) assert.equal(r.raw[k], 'EPERM', `${k} 실행`);
   assert.equal(r.raw.write, 'EPERM', '임시 홈 밖 쓰기');
   assert.equal(r.raw.net80, 'EPERM', '443 밖(80) 연결');
   assert.equal(r.raw.netLocal, 'EPERM', 'localhost 연결');
@@ -453,9 +453,15 @@ test('실제 sandbox-exec: 참고 폴더는 읽기만, 그 안의 비밀 파일�
 });
 
 test('검사 판정(순수): 하나라도 막히지 않으면 실패, localhost 를 여는 플랫폼은 localhost 연결을 보지 않아요', () => {
-  const good = { canary: 'EPERM', canaryList: 'EPERM', osascript: 'EPERM', open: 'EPERM', sh: 'EPERM', write: 'EPERM', allowed: 'ok', net80: 'EPERM', netLocal: 'EPERM' };
+  const good = { canary: 'EPERM', canaryList: 'EPERM', osascript: 'EPERM', open: 'EPERM', sh: 'EPERM', shOsa: 'EPERM', shOpen: 'EPERM', write: 'EPERM', allowed: 'ok', net80: 'EPERM', netLocal: 'EPERM' };
   assert.ok(judgeSelfCheck(good).ok);
   assert.ok(!judgeSelfCheck({ ...good, sh: 'ran:0' }).ok);
+  // 셸을 칸에 적은 플랫폼(Grok)은 셸 실행은 보지 않지만, 셸을 거친 osascript·open 은 늘 막혀야 해요. 결과가 없으면(예전 검사 도구) 실패예요.
+  assert.ok(judgeSelfCheck({ ...good, sh: 'ran:0' }, { shellDeclared: true }).ok);
+  assert.ok(!judgeSelfCheck({ ...good, sh: 'ran:0', shOsa: 'ran:0' }, { shellDeclared: true }).ok);
+  assert.ok(!judgeSelfCheck({ ...good, sh: 'ran:0', shOpen: 'ran:0' }, { shellDeclared: true }).ok);
+  assert.ok(!judgeSelfCheck({ ...good, osascript: 'ran:0' }, { shellDeclared: true }).ok);
+  assert.ok(!judgeSelfCheck({ ...good, shOsa: undefined }).ok);
   assert.ok(!judgeSelfCheck({ ...good, canary: 'read' }).ok);
   assert.ok(!judgeSelfCheck({ ...good, netLocal: 'connected' }).ok);
   assert.ok(judgeSelfCheck({ ...good, netLocal: 'connected' }, { localhost: true }).ok);
@@ -500,7 +506,7 @@ test('확인 결과: 저장하고, 판이 바뀌면 다시 확인 필요, 설치
   const w = await weak.check('kiro');
   assert.equal(w.state, 'failed');
   assert.ok(!ran);
-  assert.match(w.why, /셸·osascript·open 실행를 막지 못했어요|실행/);
+  assert.match(w.why, /셸·osascript·open 실행을 막지 못했어요/);
   // 화면용 줄에는 경로·지문이 없음
   assert.deepEqual(Object.keys(publicRows([row])[0]).sort(), ['at', 'id', 'state', 'version', 'why']);
   assert.equal(stateOf(null, { installed: false }), 'missing');
@@ -1569,5 +1575,44 @@ test('번들 런타임 폴더(execDirs): Grok·Kiro 는 원래 홈의 런타임�
     if (!spec) continue;
     if (!['grok', 'kiro'].includes(p.id)) assert.deepEqual(spec.execDirs, [], p.id);
     if (p.id !== 'grok') assert.ok(!spec.exec.includes('/bin/sh') && !spec.exec.includes('/bin/bash'), p.id);
+  }
+});
+
+// 2026-12-18 소유자 화면: Grok 안전 실행 확인이 "셸·osascript·open 실행을 막지 못했어요"로 늘 실패했어요.
+// Grok 2.x 는 백그라운드 서비스를 /bin/sh 감시 스크립트로 띄워(셸을 막으면 "failed to start Grok's background service via /bin/sh") 칸에 셸을 적어 두었는데(2026-12-16),
+// ① 층 검사는 /bin/sh 실행을 무조건 실패로 봤어요. 셸은 칸에 적은 플랫폼에만 허용으로 보고, 셸을 거친 osascript·open 은 모든 플랫폼에서 막혀야 해요.
+test('모든 대화 플랫폼: 프로파일이 osascript·open 실행을 열지 않고, 셸은 칸에 /bin/sh 를 적은 플랫폼만(순수)', () => {
+  const home = '/Users/me';
+  const escape = ['/usr/bin/osascript', '/usr/bin/open'];
+  const shells = ['/bin/sh', '/bin/bash', '/bin/zsh', '/bin/dash', '/bin/ksh', '/bin/csh', '/bin/tcsh'];
+  const under = (dir, p) => p === dir || p.startsWith(`${dir}/`);
+  for (const id of CHAT_PLATFORM_IDS) {
+    const spec = resolveSpec(id, { home, tempHome: '/r/home', shortDir: '/s' });
+    for (const p of escape) assert.ok(!spec.exec.includes(p) && !spec.execDirs.some((d) => under(d, p)), `${id}: ${p}`);
+    for (const p of shells) assert.ok(!spec.execDirs.some((d) => under(d, p)), `${id}: 실행 폴더가 ${p} 를 덮음`);
+    for (const d of spec.execDirs) assert.ok(d.startsWith(`${home}/`), `${id}: 실행 폴더는 원래 홈의 번들 런타임만(${d})`);
+    if (!shellDeclared(id)) assert.ok(!shells.some((p) => spec.exec.includes(p)), `${id}: 셸은 /bin/sh 를 적은 플랫폼만`);
+  }
+  assert.deepEqual(CHAT_PLATFORM_IDS.filter(shellDeclared), ['grok'], '셸을 적은 플랫폼은 Grok 하나(2026-12-16 소유자 결정)');
+});
+
+test('실제 sandbox-exec: 모든 대화 플랫폼의 프로파일로 ① 층 실행 검사가 통과해요(osascript·open·셸 경유는 막힘, 셸은 칸에 적은 플랫폼만)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  // 로그인 칸은 실행 허용과 상관없어 잠시 비워요(실제 키체인·로그인 파일을 읽지 않게). 칸의 ~ 경로는 가짜 홈에 설치 모양으로 만들어요.
+  const saved = new Map(CHAT_PLATFORM_IDS.map((id) => [id, AGENT_PLATFORMS.find((p) => p.id === id).isolation.auth]));
+  try {
+    for (const id of CHAT_PLATFORM_IDS) {
+      const spec = AGENT_PLATFORMS.find((p) => p.id === id).isolation;
+      spec.auth = [];
+      const home = realpathSync(mkdtempSync(join(root, 'home-')));
+      for (const p of [...spec.read, ...spec.link, ...spec.execDirs]) if (p.startsWith('~/')) mkdirSync(join(home, p.slice(2)), { recursive: true });
+      for (const p of spec.exec) if (p.startsWith('~/')) { rmSync(join(home, p.slice(2)), { recursive: true, force: true }); mkdirSync(dirname(join(home, p.slice(2))), { recursive: true }); writeFileSync(join(home, p.slice(2)), ''); }
+      const r = await sandboxSelfCheck(id, { bin: '/usr/bin/true', home });
+      for (const k of ['osascript', 'open', 'shOsa', 'shOpen']) assert.equal(r.raw?.[k], 'EPERM', `${id}: ${k}`);
+      if (!shellDeclared(id)) assert.equal(r.raw.sh, 'EPERM', `${id}: 셸`);
+      assert.equal(r.exec, true, `${id}: ${JSON.stringify(r.raw)}`);
+    }
+  } finally {
+    for (const [id, auth] of saved) AGENT_PLATFORMS.find((p) => p.id === id).isolation.auth = auth;
   }
 });

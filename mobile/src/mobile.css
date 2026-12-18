@@ -174,7 +174,7 @@ textarea { resize: none; }
 @keyframes pop-out { from { transform: none; } to { transform: translateX(100%); } }
 /* 화면이 밀려 들어오거나 빠지거나 끌리는 동안에는 그 안의 흐림(backdrop-filter)을 잠시 꺼요: 움직이는 층 안의 흐림은 매 장면 뒤를 다시 흐리게 해서 끊겨 보여요.
    바탕색은 그대로 두어요(이 칸들 뒤는 화면 바탕 한 가지라 흐림을 꺼도 거의 같아 보이고, 멈추면 다시 켜져요). */
-.nav:has(> .layer:is(.enter, .leave, .dragging, .settling)) :is(.bar.solid, .composer, .composer-attach, .to-bottom, .day span, .glass-panel),
+.nav:has(> .layer:is(.enter, .leave, .dragging, .settling)) :is(.bar.solid, .composer, .composer-attach, .day span, .glass-panel),
 .nav:has(> .layer:is(.enter, .leave, .dragging, .settling)) .room-screen > .bar::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* 화면 안에서 밀려 들어오는 화면(PushedScreen, B6): 부른 화면을 덮고 화면 층과 같은 바탕·같은 움직임 */
 .screen.pushed { position: absolute; inset: 0; z-index: 30; background: var(--tray-img), var(--tray); animation: push-in .34s var(--ease-nav) both; box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
@@ -650,7 +650,7 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .ask-mine .btn-row .btn { flex: 1 1 auto; white-space: nowrap; }
 .ask-mine .btn-row .btn.primary { flex-basis: 100%; }
 .ask-lead { margin: 0; font-size: var(--fs-md); color: var(--sub); }
-.to-bottom { position: absolute; z-index: 4; right: calc(var(--gut) + var(--right)); bottom: .75rem; display: inline-flex; align-items: center; gap: 4px; min-width: var(--tap); height: var(--tap); padding: 0 12px; justify-content: center; border: .5px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-md); font-weight: 600; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: pop .25s var(--ease) both; }
+.to-bottom { position: absolute; z-index: 4; right: calc(var(--gut) + var(--right)); bottom: .75rem; display: inline-flex; align-items: center; gap: 4px; min-width: var(--tap); height: var(--tap); padding: 0 12px; justify-content: center; border: .5px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-menu); font-size: var(--fs-md); font-weight: 600; animation: pop .25s var(--ease) both; } /* 유리(반투명·흐림) 없이 불투명: 뒤 글이 비쳐 단추를 가렸음(2026-12-18 소유자 사진, 이 단추만) */
 .to-bottom.has-new { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 /* @·/ 고르기 목록이 열려 있으면 입력칸 묶음을 맨 아래로 가기 단추(z 4) 위로: 단추가 목록의 마지막 줄을 가렸어요 */
 .composer:has(.mention-picks) { z-index: 5; }

@@ -5,7 +5,6 @@ export default {
     provider: 'Selected platforms',
     allChannels: 'All channels',
     catalog: (p, h) => 'Sharing available on ' + h.number(p.count) + ' platforms',
-    terminal: (p, h) => 'Terminal only (' + h.number(p.count) + ') · The app does not send channel data to these platforms',
     allSelected: 'All selected',
     empty: 'Join a workspace to manage sharing.',
     details: 'Manage uses for {name}',

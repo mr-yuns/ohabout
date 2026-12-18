@@ -490,7 +490,6 @@ const main = {
     skipAllClaudesPermission: "Skip all of Claude's permission checks?\nIt will run across this whole Mac without asking.",
     didntSwitchSkippingAll: "Didn't switch to skipping all permissions.",
     skipAllPermissionChecks: "Skip all of {platformName}'s permission checks?\n{platformName2} will be allowed to run commands and edit files without asking.",
-    defaultModel: 'Default model',
     effortPart: 'Effort {effort}',
     summaryPart: 'Summary {summary}',
     lengthPart: 'Length {length}',
@@ -537,11 +536,13 @@ const main = {
         desc: 'Runs across this whole Mac without asking.',
       },
     },
+    codexOwn: {
+      byTrust: 'Read only or Auto (by folder trust)',
+      writeAsk: 'Workspace write · asks often',
+      profile: 'Codex permission profile',
+      unknown: "Couldn't read Codex config",
+    },
     codexMode: {
-      default: {
-        label: 'Follow my Codex settings',
-        desc: 'Uses safe run, approval mode and auto review from my Codex settings as they are.',
-      },
       readOnly: {
         label: 'Read only',
         desc: 'Only reads, and asks before editing.',
@@ -574,6 +575,8 @@ const main = {
       },
     },
     fast: 'Fast',
+    speedNormal: 'Normal',
+    thinkingOn: 'Answer with thinking',
     answerWithoutThinking: 'Answer without thinking',
     noThinking: 'Without thinking',
   },
@@ -1116,9 +1119,6 @@ const main = {
   store: {
     googleConnectionsCantOpened: "Google connections can't be opened because the keychain on this Mac isn't available.",
     googleSignDetailsWerent: "Google sign-in details weren't saved because the keychain on this Mac isn't available.",
-  },
-  agentPlatforms: {
-    defaultSettings: 'Default settings',
   },
   flowGate: {
     platformCantRunAsk: "This platform can't run with ask-every-time.",

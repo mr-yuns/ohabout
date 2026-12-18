@@ -263,8 +263,8 @@ test('에이전트 대화 알림: 에이전트 이름·대화 이름, 받침에 
   assert.deepEqual(['Codex', 'Devin', 'Grok', 'OpenCode 2', '기획', '프론트', 'v3'].map(subjectJosa), ['가', '이', '이', '가', '이', '가', '이']);
 });
 
-// 사용자 결정 '연결됨 + 대화 있음'(폰의 에이전트 칩과 같은 기준): [모두 연결] 뒤 '설치 필요'까지 23개가 다 보이던 것을 고쳤어요.
-test('에이전트 고르기 항목: 연결된(쓸 수 있는) 에이전트 먼저, 그다음 끊겼어도 지난 대화가 남은 에이전트(off)', async () => {
+// 2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만 고를 수 있어요(예전: 끊겼어도 지난 대화가 남은 에이전트를 흐리게 남김).
+test('에이전트 고르기 항목: 연결된(쓸 수 있는) 에이전트만, 끊긴 것은 지난 대화가 있어도·고른 값이어도 빠짐', async () => {
   const { agentChoices } = await import('../src/lib/soloList.js');
   const check = {
     claude: { connected: true, available: true },
@@ -274,10 +274,13 @@ test('에이전트 고르기 항목: 연결된(쓸 수 있는) 에이전트 먼�
     kiro: { connected: true, available: true, login: 'unknown' }, // 로그인 확인 불가는 쓸 수 있음
   };
   const rows = [{ key: 'a', ai: 'gemini' }, { key: 'b', ai: 'codex' }, { key: 'c', ai: 'claude' }];
-  assert.deepEqual(agentChoices(check, rows).map((x) => `${x.id}:${x.off}`), ['claude:false', 'kiro:false', 'codex:true', 'gemini:true']);
-  // 대화도 연결도 없는 cursor 는 빠짐. 고른 값은 둘 다 아니어도 남김(단추가 비지 않게)
-  assert.deepEqual(agentChoices(check, [], 'cursor').map((x) => `${x.id}:${x.off}`), ['claude:false', 'kiro:false', 'cursor:true']);
+  assert.deepEqual(agentChoices(check, rows).map((x) => `${x.id}:${x.off}`), ['claude:false', 'kiro:false']);
+  assert.deepEqual(agentChoices(check, [], 'cursor').map((x) => x.id), ['claude', 'kiro']);
   assert.deepEqual(agentChoices(null, []), []);
+  // 고른 필터가 끊긴 에이전트면 '전체'로 봐요(연결 상태를 받기 전에는 그대로)
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  assert.match(home, /const agent = !agentPicked \|\| !check \|\| agentChoices\(check\)\.some\(\(c\) => c\.id === agentPicked\) \? agentPicked : '';/);
 });
 
 test('에이전트 고르기 메뉴: 항목마다 플랫폼 아이콘, 끊긴 것은 흐리게 + "연결 안 됨"(공용 Select 의 선택 기능)', async () => {
@@ -285,7 +288,7 @@ test('에이전트 고르기 메뉴: 항목마다 플랫폼 아이콘, 끊긴 �
   const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   const ui = readKoSource(new URL('../src/ui.jsx', import.meta.url), 'utf8');
   assert.match(home, /chips\.map\(\(\{ id, off \}\) => \(\{ value: id, label: agentName\(id\), icon: <AgentIcon icon=\{agentIconOf\(id\)\} label=\{agentName\(id\)\} size=\{14\} \/>, muted: off, hint: off \? '연결 안 됨' : undefined \}\)\)/);
-  assert.match(home, /const chips = useMemo\(\(\) => agentChoices\(check, rows, agent\), \[check, rows, agent\]\);/);
+  assert.match(home, /const chips = useMemo\(\(\) => agentChoices\(check\), \[check\]\);/);
   // icon·muted 는 선택: 주지 않은 다른 Select 는 예전 그대로
   assert.match(ui, /<MenuItem checked=\{o\.value === value\} disabled=\{o\.disabled\} hint=\{o\.hint\} icon=\{o\.icon\} muted=\{o\.muted\} onClick=\{\(\) => pick\(o\)\}>/);
   assert.match(ui, /\{\(icon \|\| current\?\.icon\) && <span className="select-icon" aria-hidden="true">\{icon \|\| current\.icon\}<\/span>\}/);

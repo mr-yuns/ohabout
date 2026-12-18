@@ -440,7 +440,7 @@ export const RUN_KIND = tTable('bots.runKind', ['mention', 'webhook', 'schedule'
 
 // ---------- 대화 안 설정 카드(설계안 7.3.5)
 
-/** settings 제안을 봇 설정에 덮을 값으로: 플랫폼을 바꾸는데 모델·추론 강도를 말하지 않았으면 그 플랫폼의 기본값으로 */
+/** settings 제안을 봇 설정에 덮을 값으로: 플랫폼을 바꾸는데 모델·추론 강도를 말하지 않았으면 고르지 않음('', 그 플랫폼의 맨 위 모델로 실행)으로 */
 export function settingsPatch(s, settings = {}) {
   const out = Object.fromEntries(SETTINGS_FIELDS.filter((k) => k in s).map((k) => [k, s[k]]));
   if ('platform' in out && out.platform !== (settings?.platform || '')) {
@@ -499,13 +499,13 @@ export function setupCard(s, { roomTitle = (id) => `#${id}`, botName = '', setti
     case 'who':
       return { kind: t('bots.setup.kind.who'), title: t('bots.setup.who.title', { who: whoLabel(s.whoCanAsk), n: s.whoCanAsk === 'list' ? s.people.length : null }), action: s.whoCanAsk === 'me' ? t('bots.setup.action.keepMe') : t('bots.setup.action.widen'), doneText: t('bots.setup.done.changed'), tab: 'settings', tabLabel: t('bots.setup.tab.settings'), rows: [] };
     case 'settings': {
-      const effort = (v) => (v ? EFFORT_LABEL[v] || v : t('bots.setup.settings.default'));
       return {
         kind: t('bots.setup.kind.settings'), title: t('bots.setup.settings.title'), action: t('bots.setup.action.change'), doneText: t('bots.setup.done.changed'), tab: 'settings', tabLabel: t('bots.setup.tab.settings'),
         rows: [
           ...('platform' in s ? [[t('bots.setup.row.platform'), `${aiLabelOf(settings?.platform) || settings?.platform || t('bots.setup.settings.none')} → ${aiLabelOf(s.platform) || s.platform}`]] : []),
-          ...('model' in s ? [[t('bots.setup.row.model'), s.model || t('bots.setup.settings.defaultModel')]] : []),
-          ...('effort' in s ? [[t('bots.setup.row.effort'), effort(s.effort)]] : []),
+          // 고르지 않은 모델('')은 "기본 모델"이 아니라 그 플랫폼 목록의 맨 위 모델로 실행해요(2026-12-18). 고르지 않은 추론 강도는 그 모델에 맞춰 정해져 줄을 빼요.
+          ...('model' in s ? [[t('bots.setup.row.model'), s.model || t('bots.setup.settings.topModel')]] : []),
+          ...('effort' in s && s.effort ? [[t('bots.setup.row.effort'), EFFORT_LABEL[s.effort] || s.effort]] : []),
           ...('purpose' in s ? [[t('bots.setup.row.purpose'), s.purpose]] : []),
         ],
       };

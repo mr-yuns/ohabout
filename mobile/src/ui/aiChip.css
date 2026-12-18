@@ -32,8 +32,6 @@
 .effort-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 2rem; }
 .effort-label { color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; }
 .effort-now { flex: 1 1 auto; min-width: 0; color: var(--sub); font-size: var(--fs-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.effort-reset { flex: none; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-sub); }
-.effort-reset:disabled { color: var(--muted); }
 .effort-slider { margin-top: var(--sp-1); }
 .effort-slider .step-range input[type=range] { height: 28px; margin: -5px 0; }
 .effort-ticks { display: flex; justify-content: space-between; padding: 0 7px; margin-top: -2px; pointer-events: none; }

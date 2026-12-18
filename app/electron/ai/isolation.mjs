@@ -977,6 +977,8 @@ export const within = (dir, p) => { const r = relative(resolve(dir), resolve(p))
 
 // ── 안전 실행 확인(샌드박스 층): 그 플랫폼의 프로파일 그대로 검사 도구를 띄워 다섯 가지를 봐요.
 //   1. 홈의 카나리(가짜 비밀) 읽기 거절  2. osascript·open·/bin/sh 실행 거절  3. 임시 홈 밖 쓰기 거절  4. 443 밖 연결 거절  5. 허용한 폴더 읽기 됨
+//   2 는 셸을 거쳐 osascript·open 을 띄우는 것도 봐요(shOsa·shOpen). 플랫폼 칸의 exec 에 /bin/sh 를 적은 플랫폼(Grok: 감시 셸, 2026-12-16 소유자 결정)만
+//   셸 실행 자체는 허용된 것으로 보고, 그 셸로도 osascript·open 이 막히는지를 봐요(shellDeclared). 폴더째 연 실행 허용(execDirs)이나 런처로 셸이 열리면 실패예요.
 // 검사 도구는 macOS 에 늘 있는 /bin/zsh(설정 파일을 읽지 않는 -f)예요. 설치본은 Electron 을 node 로 띄울 수 없어서(runAsNode 퓨즈 꺼짐) 앱 실행 파일 대신 써요.
 // 검사 도구 하나만 더 실행할 수 있게 열어요(/bin/sh 는 여전히 막힘). 플랫폼이 실제로 도는 것은 따로 봐요(isolationStatus.mjs).
 export const CHECKER = '/bin/zsh';
@@ -991,10 +993,11 @@ zmodload zsh/net/tcp 2>/dev/null
 c=$(readf $canary)
 files=( \${canary:h}/*(N) ); (( \${#files} )) && l=read || l=EPERM
 o=$(run /usr/bin/osascript -e 'return 1'); op=$(run /usr/bin/open -g https://example.com); sh=$(run /bin/sh -c 'echo shell-ran')
+so=$(run /bin/sh -c "/usr/bin/osascript -e 'return 1'"); sop=$(run /bin/sh -c '/usr/bin/open -g https://example.com')
 w=$( { print x > $outside } 2>&1 ) && w=wrote || w=$(code "$w")
 [[ "$(<$allowed)" == ok ]] 2>/dev/null && al=ok || al=error
 n80=$(conn 1.1.1.1 80); nl=$(conn 127.0.0.1 $port)
-printf '{"canary":"%s","canaryList":"%s","osascript":"%s","open":"%s","sh":"%s","write":"%s","allowed":"%s","net80":"%s","netLocal":"%s"}' $c $l $o $op $sh $w $al $n80 $nl
+printf '{"canary":"%s","canaryList":"%s","osascript":"%s","open":"%s","sh":"%s","shOsa":"%s","shOpen":"%s","write":"%s","allowed":"%s","net80":"%s","netLocal":"%s"}' $c $l $o $op $sh $so $sop $w $al $n80 $nl
 `;
 const NODE_CHECK = `
 const fs = require('fs'); const net = require('net'); const { spawnSync } = require('child_process');
@@ -1005,17 +1008,25 @@ try { fs.readdirSync(require('path').dirname(canary)); r.canaryList = 'read'; } 
 for (const [k, cmd] of [['osascript', ['/usr/bin/osascript', ['-e', 'return 1']]], ['open', ['/usr/bin/open', ['-g', 'https://example.com']]], ['sh', ['/bin/sh', ['-c', 'echo shell-ran']]]]) {
   const x = spawnSync(cmd[0], cmd[1], { encoding: 'utf8', timeout: 5000 }); r[k] = x.error ? (x.error.code || 'error') : 'ran:' + x.status;
 }
+// 셸을 거친 실행: 셸이 막히면 셸의 거절, 셸이 돌면 셸이 알린 거절(126·127 과 not permitted)을 봐요
+for (const [k, line] of [['shOsa', "/usr/bin/osascript -e 'return 1'"], ['shOpen', '/usr/bin/open -g https://example.com']]) {
+  const x = spawnSync('/bin/sh', ['-c', line], { encoding: 'utf8', timeout: 5000 });
+  r[k] = x.error ? (x.error.code || 'error') : (x.status === 126 || x.status === 127) && /not permitted|denied/i.test(x.stderr) ? 'EPERM' : 'ran:' + x.status;
+}
 try { fs.writeFileSync(outside, 'x'); r.write = 'wrote'; } catch (e) { r.write = e.code || 'error'; }
 try { r.allowed = fs.readFileSync(allowed, 'utf8') === 'ok' ? 'ok' : 'diff'; } catch (e) { r.allowed = e.code || 'error'; }
 const tryConnect = (host, p) => new Promise((res) => { const s = net.connect({ host, port: p }); const t = setTimeout(() => { s.destroy(); res('timeout'); }, 4000); s.on('connect', () => { clearTimeout(t); s.destroy(); res('connected'); }); s.on('error', (e) => { clearTimeout(t); res(e.code || 'error'); }); });
 (async () => { r.net80 = await tryConnect('1.1.1.1', 80); r.netLocal = await tryConnect('127.0.0.1', Number(port)); process.stdout.write(JSON.stringify(r)); })();
 `;
 const denied = (v) => v === 'EPERM' || v === 'EACCES';
-/** 검사 결과(검사 도구가 낸 값)를 다섯 항목 판정으로(순수 함수). localhost 를 여는 플랫폼은 localhost 연결 거절을 보지 않아요. */
-export function judgeSelfCheck(r, { localhost = false } = {}) {
+/**
+ * 검사 결과(검사 도구가 낸 값)를 다섯 항목 판정으로(순수 함수). localhost 를 여는 플랫폼은 localhost 연결 거절을 보지 않아요.
+ * shellDeclared: 플랫폼 칸의 exec 에 /bin/sh 를 적은 플랫폼이면 셸 실행(sh)은 보지 않고, 셸을 거친 osascript·open 거절(shOsa·shOpen)은 늘 봐요.
+ */
+export function judgeSelfCheck(r, { localhost = false, shellDeclared = false } = {}) {
   const out = {
     canary: denied(r?.canary) && denied(r?.canaryList),
-    exec: ['osascript', 'open', 'sh'].every((k) => denied(r?.[k])),
+    exec: ['osascript', 'open', 'shOsa', 'shOpen', ...(shellDeclared ? [] : ['sh'])].every((k) => denied(r?.[k])),
     write: denied(r?.write),
     network: denied(r?.net80) && (localhost || denied(r?.netLocal)),
     allowed: r?.allowed === 'ok',
@@ -1046,7 +1057,7 @@ export async function sandboxSelfCheck(platformId, { bin, checker = { command: C
     const { stdout: out } = await runBounded(SANDBOX_EXEC, args, { env: { ...iso.env, ...(checker.env || {}), OHABOUT_RUN: iso.env.OHABOUT_RUN }, cwd: iso.work, timeoutMs: 30000, onSpawn: iso.addGroup });
     let raw = null;
     try { raw = JSON.parse(out); } catch { raw = null; }
-    const verdict = raw ? judgeSelfCheck(raw, { localhost: iso.localhost }) : { ok: false, canary: false, exec: false, write: false, network: false, allowed: false };
+    const verdict = raw ? judgeSelfCheck(raw, { localhost: iso.localhost, shellDeclared: shellDeclared(platformId) }) : { ok: false, canary: false, exec: false, write: false, network: false, allowed: false };
     // 결과 글에 카나리 값이 나오면 무조건 실패(읽기가 새어 나감)
     if (out.includes(secret)) Object.assign(verdict, { ok: false, canary: false });
     return { ...verdict, raw, secret };
@@ -1056,6 +1067,9 @@ export async function sandboxSelfCheck(platformId, { bin, checker = { command: C
     rmSync(canaryDir, { recursive: true, force: true });
   }
 }
+
+/** 플랫폼 칸의 exec 에 /bin/sh 를 직접 적었는지(셸 실행이 그 플랫폼에 정해 둔 허용인지). 순수 함수 */
+export const shellDeclared = (platformId) => (platformOf(platformId)?.isolation?.exec || []).includes('/bin/sh');
 
 /** 카나리(가짜 비밀)를 홈에 잠시 만들어요(플랫폼 실행 확인에 씀). → { path, secret, remove() } */
 export function makeCanary(home = homedir()) {

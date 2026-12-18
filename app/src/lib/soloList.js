@@ -254,17 +254,13 @@ export function platformCounts(rows = []) {
 }
 
 /**
- * 에이전트 목록 위 [전체 에이전트] 고르기의 항목(사용자 결정 '연결됨 + 대화 있음', 폰의 에이전트 칩과 같은 기준).
- * 연결된(지금 쓸 수 있는: 연결함·설치됨·로그인 필요 아님) 에이전트를 먼저, 그다음 연결은 끊겼어도 지난 대화가 남은 에이전트를 둡니다.
- * 각 묶음 안은 플랫폼 순서예요. 고른 값이 둘 다 아니어도(예: 대화를 모두 지움) 단추가 비지 않게 끊긴 쪽에 남깁니다.
- * @returns {Array<{ id: string, off: boolean }>} off: 연결이 끊김(흐리게, "연결 안 됨")
+ * 에이전트 목록 위 [전체 에이전트] 고르기의 항목(폰의 에이전트 칩과 같은 기준): 지금 쓸 수 있는(연결함·설치됨·로그인 필요 아님) 에이전트만, 플랫폼 순서.
+ * 2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만 고를 수 있어요. 연결이 끊긴 플랫폼은 지난 작업이 있어도 칩에 두지 않아요(그 작업은 '전체'에 그대로).
+ * 예전 인자(rows·selected)는 받아도 쓰지 않아요.
+ * @returns {Array<{ id: string, off: false }>}
  */
-export function agentChoices(check, rows = [], selected = '') {
-  const live = CHAT_PLATFORM_IDS.filter((id) => !!check?.[id] && aiCheckLabel(check[id]).ok);
-  const used = new Set([...(rows || []).map(historyAgent), ...(selected ? [selected] : [])].filter(Boolean));
-  const order = [...CHAT_PLATFORM_IDS, ...[...used].filter((id) => !CHAT_PLATFORM_IDS.includes(id))];
-  const off = order.filter((id) => used.has(id) && !live.includes(id));
-  return [...live.map((id) => ({ id, off: false })), ...off.map((id) => ({ id, off: true }))];
+export function agentChoices(check) {
+  return CHAT_PLATFORM_IDS.filter((id) => !!check?.[id] && aiCheckLabel(check[id]).ok).map((id) => ({ id, off: false }));
 }
 
 // ---------- 보관·삭제와 선택 모드

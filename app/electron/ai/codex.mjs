@@ -13,7 +13,7 @@ import { codexDenyGlobs } from './sensitive.mjs';
 import { codexGuardPaths } from './workGuard.mjs';
 import { sayProgress, sayText } from './progressInfo.mjs';
 import { track } from '../procs.mjs';
-import { codexRunOptions, codexPreset } from '../aiOptions.mjs';
+import { codexRunOptions, codexPreset, codexOwnMode } from '../aiOptions.mjs';
 import { codexLimitKind, stoppedBy } from '../aiError.mjs';
 import { codexSlashItems } from '../aiCommands.mjs';
 import { codexStatus } from './statusLine.mjs';
@@ -1025,6 +1025,23 @@ export const CODEX_SIM_ACCESS = Object.freeze({ ...codexPreset('auto'), approval
 export async function followedCodexAccess(s, signal, iso = testIsolation()) {
   if (iso) return { ...CODEX_SIM_ACCESS };
   return readOwnAccess(s, signal);
+}
+
+/**
+ * 고르지 않은 칸을 Codex 가 실제로 어떻게 쓰는지(화면 표시용, 실행에는 넘기지 않음): config/read 의 내 설정에서
+ * mode(승인 방식, codexOwnMode) · effort(model_reasoning_effort) · summary(model_reasoning_summary) · verbosity(model_verbosity).
+ * 설정에 없는 값은 ''(effort 는 그러면 모델의 기본 단계). 읽지 못하면 { mode: '' }(모름). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
+ */
+export async function codexOwnDefaults() {
+  if (testIsolation()) return { mode: 'auto', effort: '', summary: '', verbosity: '' };
+  try {
+    const c = (await (await getServer()).request('config/read', {}, info()))?.config;
+    if (!c || typeof c !== 'object') return { mode: '', effort: '', summary: '', verbosity: '' };
+    const str = (v) => (typeof v === 'string' ? v : '');
+    return { mode: codexOwnMode(c), effort: str(c.model_reasoning_effort), summary: str(c.model_reasoning_summary), verbosity: str(c.model_verbosity) };
+  } catch {
+    return { mode: '', effort: '', summary: '', verbosity: '' };
+  }
 }
 
 /** 내 Codex 설정의 샌드박스·승인 방식(흐름 작업 확인 카드가 "기본 설정"이 묻지 않는 방식인지 볼 때, flowGate). 읽지 못하면 null. */

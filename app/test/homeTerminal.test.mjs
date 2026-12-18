@@ -56,7 +56,7 @@ test('새 대화·갈래의 줄이 나중에 생겨도 그 줄로 스크롤, 일
 });
 
 test('새 작업: 목록 거르기가 전체면 칩 줄의 첫 플랫폼으로, 플랫폼이면 그 플랫폼으로 오른쪽 칸에 바로 시작 화면(모델은 시작 화면에서 고름)', () => {
-  assert.match(home, /async function newChat\(_anchor, only = '', \{ pick = false, chooseFolder = false \} = \{\}\) \{\n    const filter = typeof only === 'string' && only \? only : memo\.historyFilter;\n    const plan = quickStartPlan\(check, filter, stripOrder\(agentChoices\(check, data\?\.rows \|\| \[\], ''\), readStripHidden\(\)\)\);/);
+  assert.match(home, /async function newChat\(_anchor, only = '', \{ pick = false, chooseFolder = false \} = \{\}\) \{\n    const filter = typeof only === 'string' && only \? only : memo\.historyFilter;\n    const plan = quickStartPlan\(check, filter, stripOrder\(agentChoices\(check\), readStripHidden\(\)\)\);/);
   assert.doesNotMatch(home, /<Modal title="새 작업"/);
   assert.match(read('src/lib/homeAi.js'), /room\.soloNew\(ai, folder, model\)/);
   assert.doesNotMatch(desk, /Claude Code 터미널|Codex 터미널|셸로 열기/);

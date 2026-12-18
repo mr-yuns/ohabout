@@ -61,8 +61,9 @@ test('시트 차례는 Mac 칸과 같다: 봇 플랫폼(기본 따르기 · 플�
   assert.match(html, /Codex<\/span><span class="bs-hint">로그인 필요<\/span>/, '플랫폼 상태 글(Mac 과 같은 aiCheckLabel)');
   assert.match(html, /Codex 로그인은 Mac에서 해 주세요/, '폰은 로그인 단추 대신 Mac 에서 하라고 알림');
   assert.match(html, /사용 안 함<\/span><span class="bs-hint">내가 직접 답해요/);
-  // 모델 목록 첫 줄은 "기본 설정 · 기본 모델", 추론 강도 막대는 고른 단계(높음)로
-  assert.match(html, /<span class="nav-title">기본 설정<\/span><span class="nav-sub">기본 모델<\/span>/);
+  // 모델 목록에 "기본 설정 · 기본 모델" 줄은 없고(2026-12-18) 첫 줄이 실제 모델, 추론 강도 막대는 고른 단계(높음)로
+  assert.doesNotMatch(html, /기본 설정|기본 모델/);
+  assert.match(html, /<span class="nav-title">Opus<\/span><\/span><input type="radio" class="choice" name="bot-model" checked=""/);
   assert.match(html, /aria-valuetext="높음"/);
   assert.match(html, /내 봇이 이 채널에서 기억하는 것/);
   // 부르기는 늘 켜져 있어 고르는 줄이 없고, [내 봇 부르기]도 없어요(입력칸 @ 목록과 같음)
@@ -93,9 +94,11 @@ test('봇을 쓰지 않으면: 사용 안 함이 체크, 오른쪽 칸 대신 "�
   assert.match(html, /이 채널에서는 봇이 답하지 않아요\. 내가 직접 답해요\./);
 });
 
-test('켜진 Mac 이 없으면 고를 수 있는 플랫폼을 모두 두고 상태 글 없이, Mac 이 켜져 있을 때 목록을 받는다고 알림', () => {
+// 2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만. Mac 이 꺼져 있으면 연결을 알 수 없어 지금 쓰는 것만 둬요(예전: 모든 플랫폼).
+test('켜진 Mac 이 없으면 지금 쓰는 플랫폼만 상태 글 없이 두고, Mac 이 켜져 있을 때 목록을 받는다고 알림', () => {
   const html = body({ ais: 'off' });
-  for (const name of ['Claude', 'Codex']) assert.match(html, new RegExp(`>${name}<`));
+  assert.match(html, />Claude</);
+  assert.doesNotMatch(html, />Codex</);
   assert.match(html, new RegExp(ko('mobile.svc.chipsMacOff')));
   assert.doesNotMatch(html, /로그인 필요/);
   assert.doesNotMatch(html, /effort-slider/);
@@ -110,7 +113,7 @@ test('영어 화면: 같은 키(ai.setup.*·ai.chat.*)로 그려 한글이 없�
       room, roomId: 7, info: CHANNEL, mine: MINE, botPlatform: 'claude', options: OPTS, onMemory: noop, onChanged: noop, onClose: noop, toast: noop, ais: AIS,
     })));
     assert.match(html, new RegExp(en('ai.setup.byMe')));
-    assert.match(html, new RegExp(en('ai.chat.toDefault')));
+    assert.match(html, /class="effort-now">/);
     assert.match(html, /Sign in to Codex on your Mac\./);
     assert.doesNotMatch(html.replace(/배포 준비/g, ''), /[가-힣]/);
   } finally { setLocale('ko'); }
@@ -134,7 +137,7 @@ test('요청: 플랫폼·기본 따르기는 Mac 과 같은 서버 요청, 모�
 });
 
 test('추론 강도 막대: Mac 과 같은 공용 StepRange 라 손잡이·채움이 새 단계로 미끄러져 가요(설정 › 화면 › 밝기처럼)', () => {
-  assert.match(read('src/ui/AiChip.jsx'), /<StepRange value=\{idx\} max=\{steps\.length - 1\} dim=\{isDefault\} noThumb=\{unknown\}/);
+  assert.match(read('src/ui/AiChip.jsx'), /<StepRange value=\{idx\} max=\{steps\.length - 1\} aria-label=\{label\}/);
   const css = read('src/ui/aiChip.css');
   assert.doesNotMatch(css, /\.effort-(fill|thumb|track)\b/, '자체 막대는 없음(공용 slide.css)');
   assert.match(css, /\.effort-slider \.step-range input\[type=range\] \{ height: 28px; margin: -5px 0; \}/, '폰은 누르는 자리만 넓힘');

@@ -212,9 +212,9 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   };
   // 빈 칸(나누지 않은 한 칸): 설명 대신 바로 새 작업 입력칸 모양(누르면 새 작업 시작 화면이 이 칸에 열리고 입력칸에 포커스, ⌘⇧N 과 같음).
   // 나눈 칸의 빈 칸은 '이 칸에서 열 작업' 한 줄. 목록을 접어 두었으면 목록에서 고를 수 없어 [기존 작업 열기] 하나를 둬요.
-  // 에이전트 아이콘은 연결한 것에서 셋까지(겹쳐 그림).
+  // 에이전트 아이콘은 연결한 것 모두(2026-12-18 소유자: 몇 개만 말고 다, 넘치면 다음 줄).
   // 연결한 에이전트가 없으면 '아직 연결한 에이전트가 없어요' + [에이전트 연결] 하나만(목록 바닥 카드·띠·[새 작업]은 숨김).
-  const marks = agents.slice(0, 3);
+  const marks = agents;
   function chooser(heading) {
     // 가운데 빈 화면은 채널·다이렉트 메시지와 같은 Empty 하나(아이콘 · 제목 · 한 줄 · 단추), Mac 보고 #18.
     if (noAgents) return <Empty icon={<Icon.Plug size={22} />} title={t('session.desk.noAgents')} desc={t('session.desk.noAgentsSub')}

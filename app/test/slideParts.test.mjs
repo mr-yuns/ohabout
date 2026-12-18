@@ -76,9 +76,11 @@ test('AI 설정의 추론 강도 막대는 StepRange(손잡이·채움이 미끄
   const panel = read('components/AiOptionsPanel.jsx');
   const bar = panel.slice(panel.indexOf('export function EffortBar'), panel.indexOf('export default function AiOptionsPanel'));
   assert.ok(bar.length > 0);
-  assert.match(bar, /<StepRange value=\{idx\} max=\{steps\.length - 1\} dim=\{isDefault\} noThumb=\{unknown\}/);
+  assert.match(bar, /<StepRange value=\{idx\} max=\{steps\.length - 1\} aria-label=\{label\}/);
+  assert.doesNotMatch(bar, /dim=|effort-reset/, '"기본값" 흐림·[기본값으로] 없음(2026-12-18)');
+  assert.match(bar, /noThumb=\{!value\}/, '플랫폼이 쓰는 단계를 모르면 손잡이 없이(단계를 지어내지 않음)');
   assert.match(bar, /onChange=\{\(i\) => onChange\(effortAt\(steps, i\), true\)\}/);
-  assert.match(bar, /onPointerUp=\{\(e\) => isDefault && onChange\(effortAt\(steps, e\.currentTarget\.value\)\)\}/, '기본값 자리를 눌러도 고름');
+  assert.match(bar, /onPointerUp=\{\(e\) => !stored && onChange\(effortAt\(steps, e\.currentTarget\.value\)\)\}/, '고르지 않은 채 맨 위 단계 자리를 눌러도 그 단계를 저장');
   assert.doesNotMatch(bar, /<input type="range"/);
   assert.doesNotMatch(read('styles.css'), /\.effort-slider[^{]*::-webkit-slider-thumb|--fill-w/);
 });

@@ -2,11 +2,12 @@ import React, { useContext, useEffect, useState } from 'react';
 import { BusyButton, ErrorLine, LoadingText, Modal } from '../ui.jsx';
 import { ConsentRooms, spaceLabel } from './BotConsent.jsx';
 import { workspaceConsentUi } from './WorkspaceConsentMac.jsx';
-import WorkspaceConsent, { ProviderPicker } from './WorkspaceConsent.jsx';
+import WorkspaceConsent, { ProviderPicker, grantedIds } from './WorkspaceConsent.jsx';
 import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { splitConfirmTitle } from '../lib/confirmText.js';
 import { separateGrants, botGrant, providerName, hasGrant, readGrants } from '../lib/botConsent.js';
+import { aiChoices } from '../lib/format.js';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
 
@@ -42,6 +43,13 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false,
     readGrants(window.room.api).then((rows) => { if (live) setGrants(rows); }, () => { if (live) setError(true); });
     return () => { live = false; };
   }, [attempt]);
+  // 고를 수 있는 플랫폼은 이 Mac 에 연결한 것만(2026-12-18 소유자 결정). 확인을 못 하면 허용이 저장된 것만(undefined → grantedIds).
+  const [ids, setIds] = useState(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(window.room.checkAi?.(false)).then((c) => { if (live) setIds(c ? aiChoices(c) : undefined); }, () => { if (live) setIds(undefined); });
+    return () => { live = false; };
+  }, []);
 
   // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
   useScreenFail(error && !grants ? t('composer.consent.failed') : '', () => { setError(false); setAttempt((n) => n + 1); });
@@ -73,9 +81,9 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false,
       <p className="set-row-desc set-gdesc">{t('composer.consent.note')}</p>
     </> : <p className="set-row-desc">{t('composer.consent.note')}</p>)}
     {error && (grants ? <ErrorLine text={t('composer.consent.failed')} onRetry={() => { setError(false); setGrants(null); setAttempt(attempt + 1); }} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
-    {!grants && !error && <LoadingText />}
-    {grants && <WorkspaceConsent ui={workspaceConsentUi} rooms={channels} spaces={spaces} roomId={room?.id} spaceId={room?.spaceId ?? spaceId}
-      grants={grants} onChange={save} busy={busy} />}
+    {(!grants || ids === null) && !error && <LoadingText />}
+    {grants && ids !== null && <WorkspaceConsent ui={workspaceConsentUi} rooms={channels} spaces={spaces} roomId={room?.id} spaceId={room?.spaceId ?? spaceId}
+      grants={grants} onChange={save} busy={busy} ids={ids ?? grantedIds(grants)} />}
     {grants && !workspaceOnly && !!separate.length && <div className="set-rows">
       {separate.map((g) => (
         <div key={JSON.stringify([g.provider, g.roomId, g.spaceId, g.scope])} className="set-row">
@@ -97,7 +105,7 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false,
         <Select label={t('composer.consent.channel')} options={options} value={roomId} disabled={busy}
           onChange={(id) => { setRoomId(id); setProviders([]); }} />
       </Section>
-      {roomId && <ProviderPicker hideDisclosure key={roomId} ui={workspaceConsentUi} selected={providers} onChange={setProviders} disabled={busy} />}
+      {roomId && <ProviderPicker hideDisclosure key={roomId} ui={workspaceConsentUi} ids={ids ?? grantedIds(grants)} selected={providers} onChange={setProviders} disabled={busy} />}
       {roomId && <div className="set-ctl">
         <BusyButton className="btn sm" disabled={busy || !choices.length} onClick={() => setAsk(choices)}>{t('composer.consent.allow')}</BusyButton>
       </div>}
