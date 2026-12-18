@@ -14,6 +14,7 @@ const nativeNotices = swiftPins.map(({ identity, state }) => ({
 }));
 nativeNotices.push({ name: 'Unicode Emoji 및 CLDR 데이터', version: '18.0', file: here('../app/licenses/unicode-data-license.txt') });
 nativeNotices.push({ name: 'Pretendard 글꼴(SIL OFL 1.1)', version: '1.3.9', file: here('../app/licenses/Pretendard-1.3.9-OFL.txt') });
+nativeNotices.push({ name: 'Orca agent icons', version: '1c94a3576a93', file: here('../app/licenses/orca-agent-icons-MIT.txt') });
 const nativePackages = [...readFileSync(here('./ios/App/CapApp-SPM/Package.swift'), 'utf8').matchAll(/node_modules\/([^"]+)/g)]
   .map((match) => here('./node_modules/' + match[1]));
 
