@@ -488,12 +488,13 @@ export function queueNote(item, why) {
   return QUEUE_WHY.has(why) ? t('ai.queue.afterWhy', { why: t(`ai.queue.why.${why}`) }) : t('ai.queue.after');
 }
 
-// 후속 입력은 Enter로 대기시킵니다. 빈 입력칸에서만 Shift+Enter를 대기 요청에 사용합니다.
+// 후속 입력은 Enter로 대기시킵니다. 줄 선 요청을 지금 보내는 키는 ⌘Enter 하나예요(Shift+Enter 는 줄 바꿈, 2026-12-18 소유자 결정).
 export function aiSendKey({ key, shiftKey, metaKey, ctrlKey, altKey, isComposing } = {}, { working, hasQueued, emptyDraft } = {}) {
   if (key !== 'Enter' || isComposing) return null;
-  if (shiftKey) return working && hasQueued && emptyDraft && !metaKey && !ctrlKey && !altKey ? 'steerQueued' : null;
+  if (shiftKey) return null;
   // 일하는 중 ⌘Enter(⌃Enter): 대기열이 아니라 지금 하는 일에 이어서 보내요(Codex·Claude 앱처럼, 2026-12-18 소유자 결정). 보내기 단추와 같아요.
-  if (working && (metaKey || ctrlKey) && !altKey) return 'now';
+  // 입력칸이 비어 있고 Enter 로 줄 세운 요청이 있으면 그 요청(맨 앞)을 지금 바로 보내요.
+  if (working && (metaKey || ctrlKey) && !altKey) return hasQueued && emptyDraft ? 'steerQueued' : 'now';
   return working ? 'later' : 'now';
 }
 export const steerFallback = () => t('ai.steerFallback');

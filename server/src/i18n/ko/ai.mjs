@@ -518,7 +518,7 @@ export default {
     sendAfter: '이 요청은 앞의 작업이 끝나면 보낼 수 있어요.',
     queuedBusy: '아직 추가 입력을 받을 수 없어 요청을 대기열에 두었어요.',
     cancelFiles: '취소한 요청의 첨부 {n}개는 다시 첨부해 주세요.',
-    sendFirstQueued: 'Shift+Enter로 첫 대기 요청 지금 보내기',
+    sendFirstQueued: '⌘Enter로 첫 대기 요청 지금 보내기',
     goalCleared: '목표를 삭제했어요.',
     goal: '목표',
     clear: '지우기',

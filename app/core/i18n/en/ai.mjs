@@ -518,7 +518,7 @@ export default {
     sendAfter: 'This request can be sent once the earlier work finishes.',
     queuedBusy: "More input can't be taken yet, so the request is waiting in the queue.",
     cancelFiles: (p, h) => `Attach the ${h.plural(p.n, { one: '# attachment', other: '# attachments' })} from the canceled request again.`,
-    sendFirstQueued: 'Shift+Enter to send the first queued request now',
+    sendFirstQueued: '⌘Enter to send the first queued request now',
     goalCleared: 'Deleted the goal.',
     goal: 'Goal',
     clear: 'Clear',
