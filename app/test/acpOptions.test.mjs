@@ -131,8 +131,9 @@ test('저장 모양: ACP 는 { model, approval, config }, 마지막으로 고른
   assert.equal(modeLabel('kiro', {}), '매번 묻기');
   assert.equal(modeLabel('kiro', { approval: 'bypassPermissions' }), '모든 권한 건너뛰기');
   assert.equal(optionsSummary('kiro', { model: 'auto' }, [{ id: 'auto', name: 'Auto' }]), 'Auto');
-  assert.equal(optionsSummary('kiro', { model: '' }, []), '기본 모델');
-  // 열린 세션 목록에 없는 모델만 기본으로(설정은 그대로)
+  assert.equal(optionsSummary('kiro', { model: '' }, []), '', '목록을 모르면 이름 없음("기본 모델" 아님)');
+  assert.equal(optionsSummary('kiro', { model: '' }, [{ id: 'auto', name: 'Auto' }, { id: 'b', name: 'B' }]), 'Auto', '고르지 않았으면 맨 위 모델');
+  // 열린 세션 목록에 없는 모델만 고르지 않음으로(설정은 그대로)
   assert.deepEqual(normalizeAiOptions('kiro', { model: 'gone', config: { mode: 'spec' } }, [{ id: 'auto', name: 'Auto' }]), { model: '', approval: '', config: { mode: 'spec' } });
   assert.equal(nextMode('kiro', '', { acp: true }), 'acceptEdits');
   assert.equal(nextMode('kiro', 'acceptEdits', { acp: true }), '');

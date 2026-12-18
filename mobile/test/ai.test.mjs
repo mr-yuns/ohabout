@@ -1022,10 +1022,12 @@ test('에이전트 탭: 당기기는 작업과 한도를 읽고, 에이전트 �
   });
 });
 
-test('승인 방식 이름: 목록에 없는 값(Cursor 의 default)은 원문 대신 "기본 설정"', async () => {
+test('승인 방식 이름: 목록에 없는 값(Cursor 의 default)은 "기본 설정"이 아니라 Mac 단추처럼 맨 위 이름', async () => {
   await screens(async (load) => {
     const { modeLabel } = await load('/src/ui/AiTaskMeter.jsx');
-    assert.equal(modeLabel('cursor', 'default'), '기본 설정');
+    assert.equal(modeLabel('cursor', 'default'), '매번 묻기');
+    assert.equal(modeLabel('codex', ''), '읽기 전용'); // "내 Codex 설정 따르기" 없음(2026-12-18)
+    assert.equal(modeLabel('claude', 'dontAsk'), '묻지 않고 거절');
     assert.equal(modeLabel('cursor', ''), '매번 묻기');
     assert.equal(modeLabel('cursor', null), '');
   });

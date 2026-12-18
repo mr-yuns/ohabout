@@ -200,7 +200,8 @@ test('할 일 제안은 이 채널에서 고른 모델을 쓰고 승인 방식�
   assert.deepEqual([opts.model, opts.permission], ['claude-room', 'default']);
   // 생각하는 일(question 모드: 할 일 제안·기준 문서·다시 검토·받은 질문 조사)은 모두 이 값으로 돌아요(작업 공간 에이전트, R5).
   assert.match(read('electron/orchestrator.mjs'), /mode === 'question' \? this\.flow\.planOptions\(roomId, me\.ai\)/);
-  assert.match(read('electron/flowRunner.mjs'), /runAiOptions\(ai, this\.planOptions\(room\.id, ai\), models\)/);
+  // 기준 해시는 저장된 값 그대로 맞춘 묶음으로(고르지 않은 칸을 맨 위 값으로 채우면 목록이 바뀔 때마다 기준이 다시 돌아요, 2026-12-18)
+  assert.match(read('electron/flowRunner.mjs'), /normalizeAiOptions\(ai, this\.planOptions\(room\.id, ai\), models\)/);
 });
 
 // 기준 문서 조사가 늘 같은 까닭으로 실패하는 경우(안전 실행을 못 하는 플랫폼·에이전트가 스스로 끝낸 차례): 까닭과 다음 할 일을 보이고 ‘다시’를 권하지 않아요.

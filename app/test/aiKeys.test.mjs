@@ -45,11 +45,13 @@ test('⇧Tab 순서(Claude Code 문서): 매번 묻기 → 편집 자동 수락 
   assert.equal(nextMode('claude', 'bypassPermissions', { userMode: 'auto' }), 'auto');
 });
 
-test('⇧Tab(Codex): 내 설정 따르기 → 읽기 전용 → 자동 → 처음, 전체 접근은 돌리지 않음(메뉴에서 확인 창으로만)', () => {
-  assert.equal(nextMode('codex', ''), 'read-only');
+test('⇧Tab(Codex): 읽기 전용 → 자동 → 처음, 고르지 않음은 맨 위(읽기 전용), 전체 접근은 돌리지 않음(메뉴에서 확인 창으로만)', () => {
+  assert.equal(nextMode('codex', ''), 'auto', '"내 Codex 설정 따르기"는 없고 고르지 않음은 읽기 전용으로 봄(2026-12-18)');
   assert.equal(nextMode('codex', 'read-only'), 'auto');
-  assert.equal(nextMode('codex', 'auto'), '');
-  assert.equal(nextMode('codex', 'full-access'), '');
+  assert.equal(nextMode('codex', 'auto'), 'read-only');
+  assert.equal(nextMode('codex', 'full-access'), 'read-only');
+  assert.equal(nextMode('codex', 'auto', { codexPlan: true }), 'plan');
+  assert.equal(nextMode('codex', 'plan', { codexPlan: true }), 'read-only');
 });
 
 test('⌥T·⌥O: 그 모델이 지원할 때만 켜고 끔', () => {

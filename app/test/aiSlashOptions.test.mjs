@@ -216,10 +216,10 @@ test('세부 설정 저장: 옛 prefs.models 와 호환되고 AI 별로 따로 �
   assert.deepEqual(storedAiOptions(next, 'claude'), { model: 'opus', effort: 'high', speed: '', thinking: '', permission: '' });
 });
 
-test('모델별 허용 값: 고른 모델이 지원하는 것만 보이고, 바꿔서 지원하지 않게 된 값은 기본값으로 돌아감', () => {
+test('모델별 허용 값: 고른 모델이 지원하는 것만 보이고, 바꿔서 지원하지 않게 된 값은 고르지 않음(맨 위 값)으로 돌아감', () => {
   const opus = optionChoices('claude', CLAUDE_MODELS, 'opus');
-  assert.deepEqual(opus.effort.map((c) => c.value), ['', 'low', 'medium', 'high', 'xhigh', 'max']);
-  assert.deepEqual(opus.speed.map((c) => c.label), ['기본 설정', '빠르게']); // "고르지 않음"은 모든 플랫폼이 '기본 설정'(잘리지 않게 통일)
+  assert.deepEqual(opus.effort.map((c) => c.value), ['low', 'medium', 'high', 'xhigh', 'max']); // "기본 설정" 줄 없음(2026-12-18)
+  assert.deepEqual(opus.speed.map((c) => c.label), ['보통', '빠르게']); // 켜고 끄는 칸의 빈 값은 실제 상태 이름
   assert.equal(opus.thinking, undefined); // 생각 끄기를 지원하지 않는 모델
   assert.equal(opus.permission, undefined); // 승인 방식은 세부 설정 팝오버가 아니라 따로 된 단추에서 고름
   assert.equal(optionChoices('codex', CODEX_MODELS, '').approval, undefined);
@@ -227,19 +227,19 @@ test('모델별 허용 값: 고른 모델이 지원하는 것만 보이고, 바�
   assert.equal(haiku.effort, undefined);
   assert.equal(haiku.speed, undefined);
   assert.deepEqual(haiku.thinking.map((c) => c.value), ['', 'off']);
-  // Opus 에서 빠르게·강도 xhigh 를 고른 뒤 Sonnet 4.6 으로 바꾸면 두 값 모두 기본값으로
+  // Opus 에서 빠르게·강도 xhigh 를 고른 뒤 Sonnet 4.6 으로 바꾸면 두 값 모두 고르지 않음으로(보통·그 모델의 맨 위 단계)
   assert.deepEqual(normalizeAiOptions('claude', { model: 'claude-sonnet-4-6', effort: 'xhigh', speed: 'fast', thinking: '', permission: 'plan' }, CLAUDE_MODELS),
     { model: 'claude-sonnet-4-6', effort: '', speed: '', thinking: '', permission: 'plan' });
-  // 목록에 없는 모델은 기본 모델로, 기본 모델은 기본 모델 줄(default)의 지원 단계를 따름
+  // 목록에 없는 모델은 고르지 않음으로, 그때는 맨 위 모델(Opus)의 지원 단계를 따름
   assert.equal(normalizeAiOptions('claude', { model: 'gone', effort: 'max' }, CLAUDE_MODELS).effort, 'max');
   assert.equal(normalizeAiOptions('claude', { model: 'gone' }, CLAUDE_MODELS).model, '');
   // 모델 목록을 못 읽었으면 값을 지우지 않음
   assert.equal(normalizeAiOptions('claude', { model: 'opus', speed: 'fast' }, []).speed, 'fast');
   const sol = optionChoices('codex', CODEX_MODELS, '');
   assert.ok(sol.effort.some((c) => c.value === 'ultra'));
-  assert.deepEqual(sol.speed.map((c) => [c.value, c.label]), [['', '기본 설정'], ['priority', '빠르게']]);
-  assert.deepEqual(sol.summary.map((c) => c.value), ['', 'auto', 'concise', 'detailed', 'none']);
-  assert.deepEqual(sol.verbosity.map((c) => c.value), ['', 'low', 'medium', 'high']);
+  assert.deepEqual(sol.speed.map((c) => [c.value, c.label]), [['', '보통'], ['priority', '빠르게']]);
+  assert.deepEqual(sol.summary.map((c) => c.value), ['auto', 'concise', 'detailed', 'none']);
+  assert.deepEqual(sol.verbosity.map((c) => c.value), ['low', 'medium', 'high']);
   assert.deepEqual(normalizeAiOptions('codex', { model: 'gpt-6-luna', effort: 'ultra', speed: 'priority', summary: 'concise', approval: 'auto' }, CODEX_MODELS),
     { model: 'gpt-6-luna', effort: '', speed: '', summary: 'concise', verbosity: '', approval: 'auto', collab: '' }); // 승인 방식은 모델을 바꿔도 그대로
   assert.equal(normalizeAiOptions('claude', { model: 'claude-haiku-4-5', permission: 'acceptEdits' }, CLAUDE_MODELS).permission, 'acceptEdits');
@@ -247,24 +247,25 @@ test('모델별 허용 값: 고른 모델이 지원하는 것만 보이고, 바�
 
 test('모델 줄 요약은 짧게 한 줄', () => {
   assert.equal(optionsSummary('claude', { model: 'opus', effort: 'high', speed: 'fast', thinking: '', permission: '' }, CLAUDE_MODELS), 'Opus 5.5 · 강도 높음 · 빠르게');
-  assert.equal(optionsSummary('claude', { model: '', effort: '', speed: '', thinking: '', permission: '' }, CLAUDE_MODELS), '기본 모델');
+  // 고르지 않았으면 "기본 모델"이 아니라 맨 위 모델·그 단계(Claude 는 기본 단계를 알려 주지 않아 첫 단계)
+  assert.equal(optionsSummary('claude', { model: '', effort: '', speed: '', thinking: '', permission: '' }, CLAUDE_MODELS), 'Opus 5.5 · 강도 낮음');
   assert.equal(optionsSummary('codex', { model: 'gpt-6.1-sol', effort: 'ultra', speed: 'priority', summary: '', verbosity: 'low' }, CODEX_MODELS), 'GPT-6.1-Sol · 강도 최고 · 빠르게 · 답 짧게');
-  assert.equal(optionsSummary('claude', { model: '', permission: 'plan' }, CLAUDE_MODELS), '기본 모델'); // 승인 방식은 옆 단추에 보임
+  assert.equal(optionsSummary('claude', { model: '', permission: 'plan' }, CLAUDE_MODELS), 'Opus 5.5 · 강도 낮음'); // 승인 방식은 옆 단추에 보임
 });
 
 test('모델 칸 조각: 내 봇 선택 창은 모델(+그 밖의 값)과 추론 강도를 줄마다 보여요', async () => {
   const { optionsParts } = await import('../electron/aiOptions.mjs');
   assert.deepEqual(optionsParts('claude', { model: 'opus', effort: 'high', speed: 'fast', thinking: 'off' }, CLAUDE_MODELS), { model: 'Opus 5.5', effort: '높음', extras: ['빠르게', '생각 없이'] });
-  assert.deepEqual(optionsParts('codex', { model: '', effort: '', summary: '', verbosity: 'low' }, CODEX_MODELS), { model: '기본 모델', effort: '', extras: ['답 짧게'] });
+  assert.deepEqual(optionsParts('codex', { model: '', effort: '', summary: '', verbosity: 'low' }, CODEX_MODELS), { model: 'GPT-6.1-Sol', effort: '낮음', extras: ['답 짧게'] }); // 맨 위 모델과 그 모델의 기본 단계
   assert.deepEqual(optionsParts('kiro', { model: 'auto', effort: 'high' }, [{ id: 'auto', name: 'Auto' }]), { model: 'Auto', effort: '', extras: [] }); // ACP 는 모델 이름만
 });
 
-test('승인 방식: 실행부마다 그 도구의 모드와 이름, 기본값은 내 설정', () => {
+test('승인 방식: 실행부마다 그 도구의 모드와 이름, Claude 는 고르지 않으면 내 설정, Codex 는 맨 위(읽기 전용)', () => {
   // Claude: Claude Code permissionMode 와 1:1, 모든 권한 건너뛰기도 있음(위험 표시, 고를 때 메인 확인 창)
   assert.deepEqual(CLAUDE_MODES.map((m) => [m.value, m.label, !!m.danger]), [['default', '매번 묻기', false], ['acceptEdits', '편집 자동 수락', false], ['auto', '자동', false], ['plan', '계획 모드', false], ['bypassPermissions', '모든 권한 건너뛰기', true]]);
   assert.ok(CLAUDE_MODES.every((m) => m.desc && !m.desc.includes('\n')));
-  // Codex: 내 설정 따르기(기본) · 읽기 전용 · 자동 · 전체 접근(위험 표시) · 계획 모드(#9, 실험 API 를 알려 줄 때만 메뉴에, 승인 방식과 따로 둠)
-  assert.deepEqual(CODEX_MODES.map((m) => [m.value, m.label, !!m.danger, !!m.collab]), [['', '내 Codex 설정 따르기', false, false], ['read-only', '읽기 전용', false, false], ['auto', '자동', false, false], ['full-access', '전체 접근', true, false], ['plan', '계획 모드', false, true]]);
+  // Codex: 읽기 전용 · 자동 · 전체 접근(위험 표시) · 계획 모드(#9, 실험 API 를 알려 줄 때만 메뉴에, 승인 방식과 따로 둠). "내 Codex 설정 따르기"는 없음(2026-12-18)
+  assert.deepEqual(CODEX_MODES.map((m) => [m.value, m.label, !!m.danger, !!m.collab]), [['read-only', '읽기 전용', false, false], ['auto', '자동', false, false], ['full-access', '전체 접근', true, false], ['plan', '계획 모드', false, true]]);
   assert.deepEqual([codexPreset('read-only'), codexPreset('auto'), codexPreset('full-access'), codexPreset(''), codexPreset('toString')],
     [{ sandbox: 'read-only', approvalPolicy: 'on-request' }, { sandbox: 'workspace-write', approvalPolicy: 'on-request' }, { sandbox: 'danger-full-access', approvalPolicy: 'never' }, null, null]);
   // Claude 기본값: 고른 것 > 내 Claude 설정의 defaultMode(따르는 것만) > 매번 묻기
@@ -278,7 +279,7 @@ test('승인 방식: 실행부마다 그 도구의 모드와 이름, 기본값�
   assert.deepEqual(['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'].map(workMode), ['default', 'acceptEdits', 'auto', 'default', 'default', 'bypassPermissions'], '흐름 작업: 계획·묻지 않고 거절만 매번 묻기로(모든 권한 건너뛰기는 [실행]을 거친 차례)');
   // 모델 줄 단추에 보일 이름(지금 모드가 늘 보임)
   assert.deepEqual([modeLabel('claude', {}, ''), modeLabel('claude', {}, 'auto'), modeLabel('claude', { permission: 'plan' }, 'auto'), modeLabel('claude', {}, 'dontAsk')], ['매번 묻기', '자동', '계획 모드', '묻지 않고 거절']);
-  assert.deepEqual([modeLabel('codex', {}), modeLabel('codex', { approval: 'full-access' }), modeLabel('codex', { approval: 'auto', collab: 'plan' })], ['내 Codex 설정 따르기', '전체 접근', '계획 모드']);
+  assert.deepEqual([modeLabel('codex', {}), modeLabel('codex', { approval: 'full-access' }), modeLabel('codex', { approval: 'auto', collab: 'plan' })], ['읽기 전용', '전체 접근', '계획 모드']);
 });
 
 test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승인 대기·줄 선 요청이면 AI를 못 바꾸고, 저장은 한 함수(saveMine)로만', async () => {
@@ -408,8 +409,9 @@ test('Codex 실행 옵션: config 와 serviceTier 로 넘기고, 격리 설정�
 test('실행할 때의 AI 설정: 모델 목록이 있으면 맞추고, 목록을 일시적으로 못 읽으면 저장한 값을 유지', () => {
   const saved = { model: 'claude-sonnet-4-6', effort: 'xhigh', speed: 'fast', thinking: 'off', permission: 'plan' };
   assert.equal(runAiOptions('codex', { approval: 'auto' }, null).approval, 'auto'); // 승인 방식은 모델 목록과 상관없이 그대로
-  assert.deepEqual(runAiOptions('claude', saved, CLAUDE_MODELS), normalizeAiOptions('claude', saved, CLAUDE_MODELS));
+  // 맞춘 뒤 고르지 않은 칸은 맨 위 값으로(이 모델은 xhigh 를 몰라 첫 단계 low)
+  assert.deepEqual(runAiOptions('claude', saved, CLAUDE_MODELS), { ...normalizeAiOptions('claude', saved, CLAUDE_MODELS), effort: 'low' });
   assert.equal(runAiOptions('claude', saved, CLAUDE_MODELS).speed, ''); // 이 모델은 빠른 모드를 지원하지 않음
   assert.deepEqual(runAiOptions('claude', saved, null), saved);
-  assert.deepEqual(runAiOptions('codex', { model: 'gpt-6-luna', effort: 'ultra', speed: 'priority', summary: 'concise' }, []), { model: 'gpt-6-luna', effort: 'ultra', speed: 'priority', summary: 'concise', verbosity: '', approval: '', collab: '' });
+  assert.deepEqual(runAiOptions('codex', { model: 'gpt-6-luna', effort: 'ultra', speed: 'priority', summary: 'concise' }, []), { model: 'gpt-6-luna', effort: 'ultra', speed: 'priority', summary: 'concise', verbosity: '', approval: 'read-only', collab: '' }); // 목록을 모르면 Codex 승인 방식만 고정 목록의 맨 위
 });

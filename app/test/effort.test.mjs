@@ -1,12 +1,13 @@
 // 추론 강도 막대 <-> 단계 값 변환
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { effortSteps, effortIndex, effortAt, effortName, effortUnknown } from '../src/lib/effort.js';
+import { effortSteps, effortIndex, effortAt, effortName } from '../src/lib/effort.js';
 import { sortModels } from '../electron/aiOptions.mjs';
 
-const list = [{ value: '', label: '기본값' }, { value: 'low', label: '낮음' }, { value: 'medium', label: '보통' }, { value: 'high', label: '높음' }];
+const list = [{ value: 'low', label: '낮음' }, { value: 'medium', label: '보통' }, { value: 'high', label: '높음' }];
 
-test('단계 목록에서 기본값은 빠진다', () => {
+test('단계 목록(옛 목록의 빈 줄이 섞여 와도 뺌)', () => {
+  assert.deepEqual(effortSteps([{ value: '', label: 'x' }, ...list]).map((s) => s.value), ['low', 'medium', 'high']);
   assert.deepEqual(effortSteps(list).map((s) => s.value), ['low', 'medium', 'high']);
   assert.deepEqual(effortSteps(), []);
 });
@@ -14,8 +15,7 @@ test('단계 목록에서 기본값은 빠진다', () => {
 test('값 <-> 막대 위치', () => {
   const steps = effortSteps(list);
   assert.equal(effortIndex(steps, 'high'), 2);
-  assert.equal(effortIndex(steps, ''), 0);
-  assert.equal(effortIndex(steps, '', 'medium'), 1); // 기본값이면 모델 기본 단계 자리
+  assert.equal(effortIndex(steps, ''), 0); // 고르지 않았으면 첫 단계(부른 쪽이 보통 topAiOptions 로 실제 단계를 넘김)
   assert.equal(effortIndex(steps, 'gone'), 0);
   assert.equal(effortAt(steps, 1), 'medium');
   assert.equal(effortAt(steps, '2'), 'high');
@@ -27,16 +27,9 @@ test('값 <-> 막대 위치', () => {
 test('막대 위 이름', () => {
   const steps = effortSteps(list);
   assert.equal(effortName(steps, 'low'), '낮음');
-  assert.equal(effortName(steps, '', 'high'), '높음');
-  assert.equal(effortName(steps, ''), '');
-});
-
-test('#88 기본값의 단계를 모르면 손잡이를 그리지 않음(낮음으로 보이지 않게)', () => {
-  const steps = effortSteps(list);
-  assert.equal(effortUnknown(steps, ''), true); // Claude: 모델 기본 강도를 모름
-  assert.equal(effortUnknown(steps, '', 'gone'), true);
-  assert.equal(effortUnknown(steps, '', 'medium'), false); // Codex: 모델 기본 단계 자리에 흐리게
-  assert.equal(effortUnknown(steps, 'low'), false);
+  assert.equal(effortName(steps, ''), '낮음', '"기본값"이 아니라 첫 단계 이름');
+  assert.equal(effortName(steps, 'gone'), 'gone', '목록에 없는 값도 빈칸으로 두지 않음');
+  assert.equal(effortName([], ''), '');
 });
 
 test('#88 모델 목록: 같은 계열끼리 모으고 계열 안에서는 새 버전이 위', () => {
@@ -46,13 +39,4 @@ test('#88 모델 목록: 같은 계열끼리 모으고 계열 안에서는 새 �
   assert.deepEqual(names(['gpt-5.4', 'gpt-5.5', 'gpt-5.10', 'o4-mini', 'custom']), ['gpt-5.10', 'gpt-5.5', 'gpt-5.4', 'o4-mini', 'custom']);
   assert.deepEqual(names(['Sonnet 5', 'Sonnet 5 (1M)']), ['Sonnet 5', 'Sonnet 5 (1M)']); // 버전이 같으면 받은 순서
   assert.deepEqual(sortModels(), []);
-});
-
-test('지금 추론 강도 글: 고른 이름, 기본값이면 "기본값 · 모델 기본"', async () => {
-  const { effortNowText } = await import('../src/lib/effort.js');
-  const steps = effortSteps(list);
-  assert.equal(effortNowText(steps, 'high', '', '기본값'), '높음');
-  assert.equal(effortNowText(steps, '', 'medium', '기본값'), '기본값 · 보통');
-  assert.equal(effortNowText(steps, '', '', 'Default'), 'Default'); // Claude 는 모델 기본 강도를 알려 주지 않음
-  assert.equal(effortNowText(steps, 'gone', '', '기본값'), 'gone'); // 목록에 없는 값도 빈칸으로 두지 않음
 });

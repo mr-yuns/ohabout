@@ -116,7 +116,21 @@ test('추론 강도 막대: 폰 입력칸 모양을 range 에서 모두 걷어�
   assert.match(slideCss, /\.step-track \{[^}]*top: 7px; height: 4px;/);
 });
 
-test('추론 강도 막대: 단계마다 눈금 하나, 양 끝 이름, 지금 값과 기본값으로 단추', () => {
+test('모델 시트: "기본 설정·기본 모델" 줄 없이 고르지 않았으면 맨 위 모델과 그 모델의 기본 단계가 골라져 보임(2026-12-18)', () => {
+  const ais = [{ id: 'codex', choices: [{ id: 'a', name: 'Model A', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' }, { id: 'b', name: 'Model B', efforts: ['low', 'high'] }] }];
+  const html = renderToStaticMarkup(React.createElement(chip.ModelPane, { ai: 'codex', ais, opts: { model: '', effort: '' }, save: async () => true }));
+  assert.doesNotMatch(html, /기본 설정|기본 모델|기본값/);
+  const rows = html.split('<label').slice(1);
+  assert.equal(rows.length, 2, '모델 두 줄뿐');
+  assert.match(rows[0], /Model A/);
+  assert.match(rows[0], /checked=""/, '맨 위 모델에 체크');
+  assert.doesNotMatch(rows[1], /checked=""/);
+  assert.match(html, new RegExp(`class="effort-now">${ko('main.aiOptions.effort.medium')}<`), '그 모델의 기본 단계 이름(보통)');
+  assert.match(html, /<input type="range"[^>]*value="1"/);
+  assert.equal(chip.modelText(ais, 'codex', { model: '', effort: '' }), `Model A · ${ko('main.aiOptions.effort.medium')}`);
+});
+
+test('추론 강도 막대: 단계마다 눈금 하나, 양 끝 이름, 지금 값(기본값으로 단추 없음)', () => {
   const stepsList = ['low', 'medium', 'high'];
   const html = renderToStaticMarkup(React.createElement(chip.ModelPane, {
     ai: 'claude', ais: [{ id: 'claude', choices: [{ id: 'opus', name: 'Opus', efforts: stepsList, defaultEffort: 'high' }] }], opts: { model: 'opus', effort: 'medium' }, save: async () => true,
@@ -125,5 +139,6 @@ test('추론 강도 막대: 단계마다 눈금 하나, 양 끝 이름, 지금 �
   assert.match(html, /<input type="range"[^>]*min="0"[^>]*max="2"[^>]*value="1"/);
   assert.equal(html.split('<div class="effort-ticks" aria-hidden="true">')[1].split('</div>')[0].split('<i>').length - 1, 3, '눈금 3개');
   assert.match(html, /<div class="effort-ends"><span>[^<]+<\/span><span>[^<]+<\/span><\/div>/);
-  assert.match(html, new RegExp(`class="effort-reset">${ko('ai.chat.toDefault')}<`));
+  assert.match(html, /<span class="effort-now">[^<]+<\/span>/);
+  assert.doesNotMatch(html, /effort-reset/, '"기본값으로" 단추 없음(2026-12-18)');
 });
