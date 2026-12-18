@@ -562,7 +562,7 @@ export default {
     runCommand: 'Run command',
     sendNow: 'Send now to continue',
     runAfter: 'Runs after the current work finishes.',
-    sendNowTip: 'Sends to continue the current work. Pressing Enter puts it in the queue.',
+    sendNowTip: 'Sends to continue the current work (⌘Enter). Pressing Enter puts it in the queue.',
   },
   card: {
     accent: {

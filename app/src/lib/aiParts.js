@@ -492,7 +492,9 @@ export function queueNote(item, why) {
 export function aiSendKey({ key, shiftKey, metaKey, ctrlKey, altKey, isComposing } = {}, { working, hasQueued, emptyDraft } = {}) {
   if (key !== 'Enter' || isComposing) return null;
   if (shiftKey) return working && hasQueued && emptyDraft && !metaKey && !ctrlKey && !altKey ? 'steerQueued' : null;
-  return working || metaKey || ctrlKey ? 'later' : 'now';
+  // 일하는 중 ⌘Enter(⌃Enter): 대기열이 아니라 지금 하는 일에 이어서 보내요(Codex·Claude 앱처럼, 2026-12-18 소유자 결정). 보내기 단추와 같아요.
+  if (working && (metaKey || ctrlKey) && !altKey) return 'now';
+  return working ? 'later' : 'now';
 }
 export const steerFallback = () => t('ai.steerFallback');
 export const busyPlaceholder = () => t('ai.busyPlaceholder');

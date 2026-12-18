@@ -562,7 +562,7 @@ export default {
     runCommand: '명령 실행',
     sendNow: '지금 이어서 보내기',
     runAfter: '지금 하는 일이 끝난 뒤 실행해요.',
-    sendNowTip: '지금 하는 일에 이어서 보내요. Enter로 보내면 대기열에 들어가요.',
+    sendNowTip: '지금 하는 일에 이어서 보내요(⌘Enter). Enter로 보내면 대기열에 들어가요.',
   },
   card: {
     accent: {

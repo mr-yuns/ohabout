@@ -173,8 +173,11 @@ test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 S
   const queued = { working: true, hasQueued: true, emptyDraft: true };
   assert.equal(aiSendKey({ key: 'Enter' }), 'now');
   assert.equal(aiSendKey({ key: 'Enter' }, { working: true }), 'later');
-  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, queued), 'later');
-  assert.equal(aiSendKey({ key: 'Enter', ctrlKey: true }, queued), 'later');
+  // 일하는 중 ⌘Enter·⌃Enter 는 지금 이어서 보내기(2026-12-18), 쉬는 중에는 그냥 보내기
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, queued), 'now');
+  assert.equal(aiSendKey({ key: 'Enter', ctrlKey: true }, queued), 'now');
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, { working: false }), 'now');
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true, altKey: true }, queued), 'later');
   const shortcut = {key: 'Enter', shiftKey: true};
   assert.equal(aiSendKey(shortcut, queued), 'steerQueued');
   for (const state of [{working:false}, {hasQueued:false}, {emptyDraft:false}]) {
