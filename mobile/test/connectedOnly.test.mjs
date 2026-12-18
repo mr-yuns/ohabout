@@ -16,3 +16,8 @@ test('에이전트 탭 거르기: 고른 플랫폼이 끊겼으면 전체로', (
   const home = src('ui/HomeAi.jsx');
   assert.match(home, /const platform = platformPicked === 'all' \|\| !info\?\.ais \|\| connectedKinds\.some\(\(k\) => k\.id === platformPicked\) \? platformPicked : 'all';/);
 });
+
+// Codex 리뷰(PR #74): 연결한 에이전트가 하나만 남아도 다른 것을 골라 둔 상태면 '전체'로 돌아갈 수 있어야 해요.
+test('에이전트 탭 거르기: 연결한 에이전트가 하나여도 고른 것이 있으면 플랫폼 칸(전체 포함)을 보임', () => {
+  assert.match(src('ui/HomeAi.jsx'), /\{connectedKinds\.length > 1 \|\| platform !== 'all' \? \(/);
+});

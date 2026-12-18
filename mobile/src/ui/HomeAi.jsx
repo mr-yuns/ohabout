@@ -300,7 +300,8 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
           </section>
         ) : null}
         <Sheet open={viewOpen} onClose={() => setViewOpen(false)} title={t('mobile.aiHome.viewTitle')}>
-          {connectedKinds.length > 1 ? (
+          {/* 연결한 에이전트가 하나여도 다른 것을 골라 둔 상태면 '전체'로 돌아갈 수 있게 보여요(Codex 리뷰 PR #74) */}
+          {connectedKinds.length > 1 || platform !== 'all' ? (
             <Section title={t('mobile.aiHome.agentsTitle')}>
               {/* 플랫폼 줄은 아이콘 + 이름, 고른 줄만 작업 수도(D19, Mac 에이전트 목록의 칩과 같은 수 platformCounts) */}
               {[{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => {

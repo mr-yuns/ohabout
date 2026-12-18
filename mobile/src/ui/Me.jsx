@@ -274,7 +274,8 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   const commitText = () => { const h = hexOf(text); if (h) pickCustom(h); else { setText(saved.slice(1)); setLive(''); applyAccent(document.documentElement, now.accent, saved); } };
   // 확정 전에 화면을 나가면 보이던 미리보기를 그때 저장합니다(그대로 두면 화면에만 남고 다시 켜면 이전 색, Mac 과 같음).
   const unsaved = useRef(null);
-  unsaved.current = live ? () => pickCustom(live) : null;
+  // 기본 색을 고른 뒤에는 저장하지 않아요(미리보기가 방금 고른 색을 덮지 않게, Codex 리뷰 PR #74).
+  unsaved.current = live && now.accent === 'custom' ? () => pickCustom(live) : null;
   useEffect(() => () => unsaved.current?.(), []);
   // 색 고르개의 확정은 네이티브 change 이벤트입니다(React 의 onChange 는 끄는 내내 불림).
   const pickerRef = useRef(null);
@@ -319,13 +320,13 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           if (!step) return;
           e.preventDefault();
           const i = (ACCENTS.findIndex((a) => a === now.accent) + step + ACCENTS.length) % ACCENTS.length;
-          if (ACCENTS[i] === 'custom') pickCustom(color); else set({ accent: ACCENTS[i] });
+          if (ACCENTS[i] === 'custom') pickCustom(color); else { setLive(''); set({ accent: ACCENTS[i] }); }
           e.currentTarget.querySelectorAll('[role="radio"]')[i]?.focus();
         }}>
           {/* 견본 aria-label 도 settings.accent.* 라 '직접 고르기' 그대로(Phase 8 후보: 말씨 '선택') */}
           {ACCENTS.map((a) => (
             <button key={a} type="button" role="radio" aria-checked={now.accent === a} tabIndex={now.accent === a ? 0 : -1} className={`accent-swatch accent-${a}`} aria-label={t(`settings.accent.${a}`)}
-              onClick={() => { haptic('select'); if (a === 'custom') pickCustom(color); else set({ accent: a }); }}>
+              onClick={() => { haptic('select'); if (a === 'custom') pickCustom(color); else { setLive(''); set({ accent: a }); } }}>
               <span className="accent-dot" style={a === 'custom' ? { '--c': color } : undefined} aria-hidden="true" /><span className="accent-name">{a === 'custom' ? t('mobile.me.accentCustom') : t(`settings.accent.${a}`)}</span>
             </button>
           ))}

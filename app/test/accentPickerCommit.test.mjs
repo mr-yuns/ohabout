@@ -91,8 +91,25 @@ test('16진 값을 쓰다가 Enter·칸 벗어나기 없이 닫아도 저장되�
   assert.deepEqual(saved, [{ accent: 'custom', custom: '#22aa55' }], '확정한 값은 닫을 때 다시 저장하지 않음');
 });
 
+// Codex 리뷰(PR #74): 미리 본 뒤 기본 색을 고르고 닫으면 미리보기가 방금 고른 기본 색을 덮었어요.
+test('미리 본 뒤 기본 색을 고르면 닫을 때 미리보기를 저장하지 않음', async (t) => {
+  const { React, act, root, container, AccentPicker } = await setup(t);
+  const saved = [];
+  let value = 'custom';
+  const draw = () => React.createElement(AccentPicker, { value, custom: '#8a5a2b', onChange: (p) => { saved.push(p); value = p.accent; } });
+  await act(async () => root.render(draw()));
+  const picker = find(container, (n) => n.tagName === 'INPUT' && n.type === 'color');
+  await act(async () => propsOf(picker).onChange({ target: { value: '#3366ff' } }));
+  const preset = find(container, (n) => n.tagName === 'BUTTON' && n.attrs.role === 'radio' && !(n.attrs.class || '').includes('accent-custom'));
+  await act(async () => propsOf(preset).onClick());
+  await act(async () => root.render(draw()));
+  await act(async () => root.render(null));
+  assert.equal(saved.length, 1, JSON.stringify(saved));
+  assert.notEqual(saved[0].accent, 'custom');
+});
+
 test('폰 화면 설정도 같은 규칙: 고르개가 닫힐 때 미리보기를 저장함', () => {
   const me = readFileSync(new URL('../../mobile/src/ui/Me.jsx', import.meta.url), 'utf8');
   const page = me.slice(me.indexOf('export function DisplayPage'));
-  assert.match(page, /const unsaved = useRef\(null\);\n\s*unsaved\.current = live \? \(\) => pickCustom\(live\) : null;\n\s*useEffect\(\(\) => \(\) => unsaved\.current\?\.\(\), \[\]\);/);
+  assert.match(page, /const unsaved = useRef\(null\);\n\s*\/\/[^\n]*\n\s*unsaved\.current = live && now\.accent === 'custom' \? \(\) => pickCustom\(live\) : null;\n\s*useEffect\(\(\) => \(\) => unsaved\.current\?\.\(\), \[\]\);/);
 });
