@@ -34,12 +34,12 @@ export function homeStartFolder(room, { chooseFolder = false, selectedFolder = '
   return chooseFolder ? room.pickFolder() : room.defaultWorkFolder();
 }
 
-/** 새 대화에서 고를 모델 목록(대화 화면의 모델 단추와 같은 목록): 'default'는 '기본 모델'과 같아 빼고, 계열끼리 모아 새 버전을 위로. */
+/** 새 대화에서 고를 모델 목록(대화 화면의 모델 단추와 같은 목록): 'default' 줄은 빼고, 계열끼리 모아 새 버전을 위로. */
 export function newSessionModels(list = []) {
   return sortModels(list.map(row => typeof row === 'string'
     ? { id: row, name: row } : { id: row.id || row.value, name: row.name || row.displayName || row.id || row.value }).filter(row => row.id && row.id !== 'default'));
 }
-/** 따로 고르지 않았을 때의 시작 모델: 이 플랫폼에서 마지막으로 고른 모델(ai:info 의 model)이 이 Mac 의 목록에 있으면 그것, 아니면 ''(기본 모델). */
+/** 따로 고르지 않았을 때의 시작 모델: 이 플랫폼에서 마지막으로 고른 모델(ai:info 의 model)이 이 Mac 의 목록에 있으면 그것, 아니면 ''(맨 위 모델로 보이고 그 모델로 실행, topAiOptions). */
 export function newSessionModel(info, models = newSessionModels(info?.models || [])) {
   return info?.model && models.some(row => row.id === info.model) ? info.model : '';
 }

@@ -2,8 +2,9 @@
 // - 고를 수 있는 값은 각 플랫폼이 돌려준 모델 목록에서만 나옵니다.
 //   Claude: supportedModels() 의 supportedEffortLevels·supportsFastMode·supportsThinkingOff
 //   Codex: model/list 의 supportedReasoningEfforts·defaultReasoningEffort·serviceTiers
-// - 빈 값('')은 "기본값": 플랫폼 설정을 따르고 아무 옵션도 넘기지 않습니다.
-import { ACP_PLATFORM_IDS, followLabel, isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
+// - 빈 값('')은 "고르지 않음"이에요. Claude·Codex 앱처럼 "기본 설정"이라는 것은 없고(2026-12-18 소유자 결정), 늘 실제 값 하나가 골라져 보이고
+//   그 값으로 실행해요(topAiOptions: 맨 위 값, 추론 강도는 모델이 알려 준 기본 단계). 켜고 끄는 칸의 ''는 실제 상태(보통·생각하며 답하기)예요.
+import { ACP_PLATFORM_IDS, isAcpPlatform, platformName } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
 
@@ -34,7 +35,7 @@ const CODEX_VERBOSITY = labelsOf('main.aiOptions.verbosity', ['low', 'medium', '
 /**
  * 내 AI 의 승인 방식. 실행부마다 그 도구가 쓰는 모드와 이름을 그대로 따릅니다(ohabout 이 따로 좁히거나 막지 않음).
  * - Claude: Claude Code 의 permissionMode 와 1:1(모든 권한 건너뛰기 bypassPermissions 포함. 고를 때는 메인 프로세스의 확인 창을 거침).
- * - Codex: Codex 의 승인 프리셋(샌드박스 + 승인 방식, Codex 의 Read Only·Auto·Full Access). 빈 값('')은 "내 Codex 설정 따르기"입니다.
+ * - Codex: Codex 의 승인 프리셋(샌드박스 + 승인 방식, Codex 의 Read Only·Auto·Full Access). 고르지 않았으면('') 맨 위(읽기 전용)예요(2026-12-18, "내 Codex 설정 따르기" 없음).
  * desc 는 메뉴의 한 줄 설명(무엇을 묻고 무엇을 묻지 않는지)입니다.
  */
 export const CLAUDE_MODES = [
@@ -45,7 +46,6 @@ export const CLAUDE_MODES = [
   modeOf('bypassPermissions', 'main.aiOptions.claudeMode.bypass', { danger: true }),
 ];
 export const CODEX_MODES = [
-  modeOf('', 'main.aiOptions.codexMode.default'),
   modeOf('read-only', 'main.aiOptions.codexMode.readOnly'),
   modeOf('auto', 'main.aiOptions.codexMode.auto'),
   modeOf('full-access', 'main.aiOptions.codexMode.fullAccess', { danger: true }),
@@ -64,8 +64,8 @@ export const ACP_MODES = [
 const ACP_APPROVAL = () => Object.fromEntries(ACP_MODES.map((m) => [m.value, m.label]));
 const CLAUDE_PERMISSION = () => Object.fromEntries(CLAUDE_MODES.map((m) => [m.value, m.label]));
 const CODEX_APPROVAL = () => Object.fromEntries(CODEX_MODES.filter((m) => m.value && !m.collab).map((m) => [m.value, m.label]));
-/** Codex 의 승인 방식 단추에서 지금 고른 것: 계획 모드면 'plan', 아니면 승인 방식(''=내 설정 따르기) */
-export const codexModeNow = (opts = {}) => (opts.collab === 'plan' ? 'plan' : opts.approval || '');
+/** Codex 의 승인 방식 단추에서 지금 고른 것: 계획 모드면 'plan', 아니면 승인 방식(고르지 않았으면 맨 위 CODEX_MODES[0]) */
+export const codexModeNow = (opts = {}) => (opts.collab === 'plan' ? 'plan' : opts.approval || CODEX_MODES[0].value);
 /** Codex 승인 방식 단추에서 고른 값 → 저장할 칸(계획 모드는 승인 방식을 그대로 두고 collab 만, 그 밖은 승인 방식을 바꾸고 계획 모드를 끔) */
 export const codexModePatch = (value) => (value === 'plan' ? { collab: 'plan' } : { approval: value || '', collab: '' });
 // Codex 승인 프리셋이 실제로 넘기는 값(thread/start 의 sandbox·approvalPolicy). 실제 app-server 응답으로 확인한 이름입니다.
@@ -74,7 +74,7 @@ const CODEX_PRESET = {
   auto: { sandbox: 'workspace-write', approvalPolicy: 'on-request' },
   'full-access': { sandbox: 'danger-full-access', approvalPolicy: 'never' },
 };
-/** Codex 승인 프리셋의 샌드박스·승인 방식. 내 Codex 설정 따르기('')나 모르는 값이면 null. */
+/** Codex 승인 프리셋의 샌드박스·승인 방식. 모르는 값('' 포함, 실행 전에 topAiOptions 가 맨 위로 채움)이면 null. */
 export function codexPreset(value) {
   return Object.hasOwn(CODEX_PRESET, value) ? { ...CODEX_PRESET[value] } : null;
 }
@@ -320,38 +320,86 @@ export function prefsWithAiOptions(prefs, ai, opts) {
   return { ...p, models: { ...(p.models || {}), [ai]: model || '' }, aiOptions: { ...(p.aiOptions || {}), [ai]: rest } };
 }
 
-/** 모델 목록에서 그 모델(빈 값이면 플랫폼 기본 모델)의 정보를 찾습니다. */
+/**
+ * 모델 고르기에 보이는 목록(그 차례가 곧 "맨 위"): ACP 는 에이전트가 준 차례 그대로, Claude·Codex 는 'default' 줄을 빼고 계열끼리 모아 새 버전이 위(sortModels).
+ */
+export function pickerModels(ai, models) {
+  const list = (Array.isArray(models) ? models : []).map((m) => (typeof m === 'string' ? { id: m, name: m } : m)).filter((m) => m && m.id);
+  return isAcpPlatform(ai) ? list : sortModels(list.filter((m) => m.id !== 'default'));
+}
+
+/** 모델 목록에서 그 모델의 정보를 찾습니다. 빈 값이면 맨 위 모델(pickerModels 의 첫째)이에요. */
 export function modelInfo(models, id) {
   const list = (Array.isArray(models) ? models : []).map((m) => typeof m === 'string' ? { id: m, name: m } : m);
   if (id) return list.find((m) => m.id === id) || null;
-  return list.find((m) => m.isDefault) || list.find((m) => m.id === 'default') || null;
+  return sortModels(list.filter((m) => m?.id && m.id !== 'default'))[0] || null;
 }
 
 /**
- * 고른 모델에서 고를 수 있는 값들. 각 항목의 첫 값은 '' (기본값)입니다.
- * @returns {Record<string, Array<{ value: string, label: string }>>} 고를 것이 기본값뿐인 항목은 빠집니다.
+ * 고른 모델에서 고를 수 있는 값들. "기본 설정" 줄은 없어요(2026-12-18 소유자 결정). 고르지 않았으면('') topAiOptions 가 정한 실제 값이 골라진 것이에요.
+ * 다만 ''가 실제 상태인 켜고 끄는 칸은 그 이름으로 첫 줄에 둬요(고를 수 있는 상태를 잃지 않게):
+ * - speed '' = 보통(빠르게 아님) · thinking '' = 생각하며 답하기(Claude 가 생각을 켬)
+ * - Codex 추론 요약·답 길이는 ''를 빼고 실제 값만 둬요. 비워 두면 맨 위 값(요약 자동·답 짧게)이에요. app-server 의 model/list 가
+ *   모델별 기본 요약·답 길이를 알려 주지 않아서 맨 위 값을 써요(Codex 내부 모델 표에는 default_reasoning_summary·default_verbosity 가 있지만 model/list 로 나오지 않음, 0.177 확인).
+ * @returns {Record<string, Array<{ value: string, label: string }>>} 고를 것이 없는 항목은 빠집니다.
  */
 const isFast = (tier) => tier.id === 'priority' || /^fast$/i.test(tier.name);
 export function optionChoices(ai, models, model) {
   if (isAcpPlatform(ai)) return {}; // ACP 의 생각 수준 등은 에이전트가 준 설정(config)으로 고릅니다
   const m = modelInfo(models, model);
   const out = {};
-  const add = (key, values) => { if (values.length) out[key] = [{ value: '', label: followLabel(shortAiName(ai) || platformName(ai)) }, ...values]; };
+  const add = (key, values, none = '') => { if (values.length) out[key] = none ? [{ value: '', label: none }, ...values] : values; };
   const efforts = (m?.efforts || []).filter((e) => WORD.test(e));
   add('effort', efforts.map((e) => ({ value: e, label: EFFORT_LABEL[e] || e })));
   if (ai === 'claude') {
-    add('speed', m?.fast ? [{ value: 'fast', label: t('main.aiOptions.fast'), fast: true }] : []);
-    add('thinking', m?.thinkingOff ? [{ value: 'off', label: t('main.aiOptions.answerWithoutThinking') }] : []);
+    add('speed', m?.fast ? [{ value: 'fast', label: t('main.aiOptions.fast'), fast: true }] : [], t('main.aiOptions.speedNormal'));
+    add('thinking', m?.thinkingOff ? [{ value: 'off', label: t('main.aiOptions.answerWithoutThinking') }] : [], t('main.aiOptions.thinkingOn'));
   } else {
-    add('speed', (m?.tiers || []).filter((tier) => WORD.test(tier.id)).map((tier) => ({ value: tier.id, label: isFast(tier) ? t('main.aiOptions.fast') : tier.name || tier.id, ...(isFast(tier) ? { fast: true } : {}) })));
+    add('speed', (m?.tiers || []).filter((tier) => WORD.test(tier.id)).map((tier) => ({ value: tier.id, label: isFast(tier) ? t('main.aiOptions.fast') : tier.name || tier.id, ...(isFast(tier) ? { fast: true } : {}) })), t('main.aiOptions.speedNormal'));
     add('summary', Object.entries(CODEX_SUMMARY).map(([value, label]) => ({ value, label })));
     add('verbosity', Object.entries(CODEX_VERBOSITY).map(([value, label]) => ({ value, label })));
   }
   return out;
 }
 
+// ACP 설정이 모델 설정인지(ai/acpOptions.mjs isModelSetting 과 같은 규칙. 그 모듈이 이 모듈을 불러 서로 부르지 않게 따로 둠)
+const acpModelSetting = (s) => s?.category === 'model' || (!s?.category && s?.id === 'model');
+
 /**
- * 모델에 맞지 않는 값은 기본값('')으로 돌립니다(모델을 바꿔 지원하지 않게 된 값 포함).
+ * 고르지 않은 칸('')을 그 목록의 맨 위 값으로 채웁니다(2026-12-18 소유자 결정: "기본 설정·기본 모델" 없이 맨 위가 골라진 것).
+ * 화면(칩·고르기 칸)과 실행(runAiOptions, ACP 는 ai/acp.mjs 의 acpTopWanted)이 같은 규칙이라 보이는 값으로 실행해요.
+ * - 모델: pickerModels 의 첫째 · 추론 강도: 그 모델이 알려 준 기본 단계(Codex defaultReasoningEffort, 플랫폼이 실제로 쓰는 단계), 모르면 첫 단계
+ * - 추론 요약·답 길이(Codex): 첫 값 · Codex 승인 방식: CODEX_MODES 첫째(읽기 전용)
+ * - ACP: 모델과 에이전트 설정(settings 를 줄 때) 각각 첫 값
+ * - 목록을 모르면(아직 못 읽음) '' 그대로(값을 지어내지 않음). 저장된 값은 바꾸지 않아요(부른 쪽이 표시·실행에만 씀).
+ * - ''가 실제 상태인 칸(speed 보통·thinking 생각하기)은 그대로예요. Claude 승인 방식은 claudeMode 가 실제 모드(내 Claude 설정, 없으면 맨 위)로 보여 줘요.
+ */
+export function topAiOptions(ai, opts = {}, models = [], settings = []) {
+  const out = { ...(opts || {}) };
+  const first = pickerModels(ai, models)[0];
+  if (!out.model && first) out.model = first.id;
+  if (isAcpPlatform(ai)) {
+    const config = { ...(out.config && typeof out.config === 'object' ? out.config : {}) };
+    for (const s of Array.isArray(settings) ? settings : []) {
+      const top = s?.options?.[0]?.value;
+      if (!top || acpModelSetting(s) || config[s.id]) continue;
+      config[s.id] = top;
+    }
+    out.config = config;
+    return out;
+  }
+  if (ai === 'codex' && !out.approval) out.approval = CODEX_MODES[0].value;
+  if (!first) return out;
+  const choices = optionChoices(ai, models, out.model);
+  const efforts = choices.effort || [];
+  const own = modelInfo(models, out.model)?.defaultEffort;
+  if (!out.effort && efforts.length) out.effort = efforts.some((c) => c.value === own) ? own : efforts[0].value;
+  for (const k of ['summary', 'verbosity']) if (!out[k] && choices[k]?.[0]?.value) out[k] = choices[k][0].value;
+  return out;
+}
+
+/**
+ * 모델에 맞지 않는 값은 고르지 않음('')으로 돌립니다(모델을 바꿔 지원하지 않게 된 값 포함. 그러면 맨 위 값이 쓰여요).
  * 모델 목록을 모르면(아직 못 읽었거나 실패) 값을 그대로 둡니다.
  */
 export function normalizeAiOptions(ai, opts, models) {
@@ -368,35 +416,36 @@ export function normalizeAiOptions(ai, opts, models) {
 }
 
 /**
- * 실행할 때 넘길 값: 저장된 값을 지금 모델 목록에 맞춥니다. 모델 목록을 일시적으로 읽지 못해도
- * 사용자가 저장한 값은 유지합니다. 실행부가 모델의 실제 지원 여부를 최종 판단하므로 목록 조회 실패가
- * 대화의 추론 강도·속도·생각하기 설정을 조용히 기본값으로 바꾸지 않습니다.
+ * 실행할 때 넘길 값: 저장된 값을 지금 모델 목록에 맞추고, 고르지 않은 칸은 화면처럼 맨 위 값으로 채웁니다(topAiOptions).
+ * 모델 목록을 일시적으로 읽지 못해도 사용자가 저장한 값은 유지합니다. 실행부가 모델의 실제 지원 여부를 최종 판단하므로 목록 조회 실패가
+ * 대화의 추론 강도·속도·생각하기 설정을 조용히 바꾸지 않습니다(목록을 모르면 고르지 않은 칸은 '' 그대로).
  */
 export function runAiOptions(ai, opts, models) {
-  if (Array.isArray(models) && models.length) return normalizeAiOptions(ai, opts, models);
-  return cleanAiOptions(ai, opts);
+  const known = Array.isArray(models) && models.length;
+  return topAiOptions(ai, known ? normalizeAiOptions(ai, opts, models) : cleanAiOptions(ai, opts), known ? models : []);
 }
 
 /**
- * 모델 칸의 값을 조각으로: model 모델 이름(고르지 않았으면 "기본 모델") · effort 고른 추론 강도 이름(기본값이면 '') ·
- * extras 그 밖의 값(빠르게·생각 없이·요약·답 길이). 입력칸의 칩은 한 줄 요약(optionsSummary)으로, 내 봇 선택 창은 줄마다(모델·추론 강도) 나눠 보여요.
+ * 모델 칸의 값을 조각으로: model 모델 이름(고르지 않았으면 맨 위 모델, 목록을 모르면 '') · effort 추론 강도 이름(고르지 않았으면 맨 위 단계) ·
+ * extras 고른 그 밖의 값(빠르게·생각 없이·요약·답 길이). 입력칸의 칩은 한 줄 요약(optionsSummary)으로, 내 봇 선택 창은 줄마다(모델·추론 강도) 나눠 보여요.
  */
 export function optionsParts(ai, opts, models) {
-  const m = opts.model ? modelInfo(models, opts.model) : null;
-  const model = opts.model ? m?.name || opts.model : t('main.aiOptions.defaultModel');
+  const top = topAiOptions(ai, opts, models);
+  const m = top.model ? modelInfo(models, top.model) : null;
+  const model = top.model ? m?.name || top.model : '';
   if (isAcpPlatform(ai)) return { model, effort: '', extras: [] };
   const extras = [];
   if (opts.speed) extras.push(ai === 'claude' || opts.speed === 'priority' ? t('main.aiOptions.fast') : opts.speed);
   if (ai === 'claude' && opts.thinking === 'off') extras.push(t('main.aiOptions.noThinking'));
   if (ai === 'codex' && opts.summary) extras.push(t('main.aiOptions.summaryPart', { summary: CODEX_SUMMARY[opts.summary] }));
   if (ai === 'codex' && opts.verbosity) extras.push(t('main.aiOptions.lengthPart', { length: CODEX_VERBOSITY[opts.verbosity] }));
-  return { model, effort: opts.effort ? EFFORT_LABEL[opts.effort] || opts.effort : '', extras };
+  return { model, effort: top.effort ? EFFORT_LABEL[top.effort] || top.effort : '', extras };
 }
 
 /** 모델 줄에 보일 짧은 요약. 예: "Opus 5.5 · 강도 높음 · 빠르게". 승인 방식은 옆의 따로 된 단추에 보입니다. */
 export function optionsSummary(ai, opts, models) {
   const p = optionsParts(ai, opts, models);
-  return [p.model, ...(p.effort ? [t('main.aiOptions.effortPart', { effort: p.effort })] : []), ...p.extras].join(' · ');
+  return [...(p.model ? [p.model] : []), ...(p.effort ? [t('main.aiOptions.effortPart', { effort: p.effort })] : []), ...p.extras].join(' · ');
 }
 
 /**

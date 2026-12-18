@@ -405,9 +405,8 @@ export default {
     },
     settings: {
       title: '봇이 쓰는 에이전트 설정을 바꿔요',
-      default: '기본값',
       none: '없음',
-      defaultModel: '기본 모델',
+      topModel: '목록 맨 위 모델',
     },
     row: {
       platform: '플랫폼',

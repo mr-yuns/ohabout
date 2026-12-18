@@ -29,6 +29,7 @@
 // 시험: test/serviceBotPolicy.test.mjs(가짜 실행부)
 import { readFile } from 'node:fs/promises';
 import { isAcpPlatform } from '../agentPlatforms.mjs';
+import { topAiOptions } from '../aiOptions.mjs';
 import { platformAccess } from './policy.mjs';
 import { forcedApproval } from './extGuard.mjs';
 import { ensureCodexGuard, projectCodexFiles } from './codexGuard.mjs';
@@ -90,8 +91,9 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {string} [o.codexHomeDir] 봇 전용 CODEX_HOME 을 둘 곳(앱 폴더 안). 없으면 평소 홈
  * @param {(dir:string) => string|null} [o.codexHome] 봇 홈 준비(시험에서 바꿈)
  * @param {(text:string) => void} [o.warn]
+ * @param {(platform:string) => Promise<Array>} [o.models] Claude·Codex 모델 목록(고르지 않은 모델·추론 강도를 화면처럼 맨 위 모델·그 모델의 기본 단계로 채움)
  */
-export function createExecute({ runners, available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
+export function createExecute({ runners, models: modelsOf = async () => [], available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
   const botCodexHome = () => {
     if (!codexHomeDir) return null; // 홈 자리가 없으면(시험) 실행하지 않음
     try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
@@ -110,6 +112,12 @@ export function createExecute({ runners, available = () => true, acpReady = asyn
     const started = now();
     const deny = async () => 'deny';
     // 추론 강도: Claude·Codex 만(ACP 는 모델 칸으로만 고름). 값은 claudeRunOptions·codexRunOptions 가 그 플랫폼의 단계인지 다시 봐요.
+    // 고르지 않은 모델·추론 강도('')는 봇 칩이 보여 주는 값(맨 위 모델·그 모델의 기본 단계)으로 실행해요. 목록을 못 읽으면 '' 그대로(2026-12-18).
+    if ((platform === 'claude' || platform === 'codex') && (!model || !effort)) {
+      const top = topAiOptions(platform, { model, effort }, await Promise.resolve().then(() => modelsOf(platform)).catch(() => []));
+      model = top.model || '';
+      effort = top.effort || '';
+    }
     const tuned = effort ? { effort } : {};
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];
     let r;

@@ -5,9 +5,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
-import { effortAt, effortIndex, effortNowText, effortUnknown } from '@app/lib/effort.js';
+import { effortAt, effortIndex, effortName } from '@app/lib/effort.js';
 import { EFFORT_LABEL } from '../../../app/electron/aiOptions.mjs';
-import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
 import { Choice, Icon, Spinner, StepRange, haptic } from './parts.jsx';
 import { readMacOnce } from './macRead.js';
 import { useMacs } from './AiParts.jsx';
@@ -28,12 +27,27 @@ export function useMacAis(room) {
   return ais;
 }
 
-/** 칩에 붙는 "모델 · 추론 강도"(고른 것만, 모델은 Mac 이 알려 준 이름) */
+/**
+ * 고르지 않은 모델·추론 강도('')가 실제로 쓰는 값(Mac aiOptions.mjs topAiOptions 와 같은 규칙, 2026-12-18 "기본 설정" 없음):
+ * 모델은 Mac 이 알려 준 목록(맨 위가 첫째)의 첫 모델, 추론 강도는 그 모델의 기본 단계(defaultEffort), 모르면 첫 단계. 목록을 모르면 ''.
+ * → { model, effort, entry: 그 모델 줄 }
+ */
+export function topChoice(models, opts) {
+  const list = Array.isArray(models) ? models : [];
+  const id = opts?.model || list[0]?.id || '';
+  const entry = list.find((m) => m.id === id) || null;
+  const efforts = Array.isArray(entry?.efforts) ? entry.efforts : [];
+  const effort = opts?.effort || (efforts.includes(entry?.defaultEffort) ? entry.defaultEffort : efforts[0] || '');
+  return { model: id, effort, entry };
+}
+
+/** 칩에 붙는 "모델 · 추론 강도"(고르지 않았으면 맨 위 모델·그 모델의 기본 단계, 모델은 Mac 이 알려 준 이름) */
 export function modelText(ais, ai, opts) {
   if (!opts) return '';
   const models = (Array.isArray(ais) ? ais.find((a) => a.id === ai)?.choices : null) || [];
-  const model = opts.model ? models.find((m) => m.id === opts.model)?.name || opts.model : '';
-  return [model, opts.effort ? EFFORT_LABEL[opts.effort] || opts.effort : ''].filter(Boolean).join(' · ');
+  const top = topChoice(models, opts);
+  const model = top.model ? top.entry?.name || top.model : '';
+  return [model, model && top.effort ? EFFORT_LABEL[top.effort] || top.effort : ''].filter(Boolean).join(' · ');
 }
 
 /**
@@ -70,37 +84,35 @@ export function PickRow({ icon, label, hint, checked, disabled, onClick, more = 
 export const PaneHead = ({ label, children }) => <div className="bs-head"><h3>{label}</h3>{children}</div>;
 
 /**
- * 추론 강도 막대(Mac AiOptionsPanel.jsx EffortBar 와 같은 규칙): 기본값이면 흐리게, 그 단계를 모르면 손잡이를 그리지 않아요.
+ * 추론 강도 막대(Mac AiOptionsPanel.jsx EffortBar 와 같은 규칙): 늘 실제 단계 하나에 손잡이가 있어요("기본값"·[기본값으로] 없음, 2026-12-18).
+ * value 는 보일 단계(topChoice 로 채운 값), stored 는 저장된 값(비었으면 지금 자리를 눌러도 그 단계를 저장).
  * 끄는 동안은 화면만 바꾸고, 손을 뗀 뒤(마지막 값) 한 번 저장해요.
  */
-export function EffortSlider({ steps, value, modelDefault = '', onChange }) {
+export function EffortSlider({ steps, value, stored = value, onChange }) {
   const { t } = useT();
   const [draft, setDraft] = useState(null);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const now = draft ?? value;
-  const isDefault = !now;
-  const idx = effortIndex(steps, now, modelDefault);
-  const unknown = effortUnknown(steps, now, modelDefault);
+  const idx = effortIndex(steps, now);
   const label = t('bots.setup.row.effort');
-  const nowText = effortNowText(steps, now, modelDefault, t('ai.chat.default'));
+  const nowText = effortName(steps, now);
   const commit = (v) => {
     setDraft(v);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => { setDraft(null); if (v !== value) onChange(v); }, 300);
+    timer.current = setTimeout(() => { setDraft(null); if (v !== stored) onChange(v); }, 300);
   };
   return (
     <div className="effort-row">
       <div className="effort-head">
         <span className="effort-label">{label}</span>
         <span className="effort-now">{nowText}</span>
-        <button type="button" className="effort-reset" disabled={isDefault} onClick={() => { haptic('select'); commit(''); }}>{t('ai.chat.toDefault')}</button>
       </div>
       <div className="effort-slider">
-        <StepRange value={idx} max={steps.length - 1} dim={isDefault} noThumb={unknown} aria-label={label} aria-valuetext={nowText}
+        <StepRange value={idx} max={steps.length - 1} aria-label={label} aria-valuetext={nowText}
           onChange={(i) => { haptic('select'); commit(effortAt(steps, i)); }}
-          // 기본값일 때 손잡이 자리를 누르면 값이 바뀌지 않아 change 가 오지 않아요. 누른 단계를 그대로 골라요.
-          onPointerUp={(e) => { if (isDefault) commit(effortAt(steps, e.currentTarget.value)); }} />
+          // 저장된 값이 비었을 때 손잡이 자리를 누르면 값이 바뀌지 않아 change 가 오지 않아요. 누른 단계를 그대로 골라요.
+          onPointerUp={(e) => { if (!stored) commit(effortAt(steps, e.currentTarget.value)); }} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>
         <div className="effort-ends"><span>{steps[0]?.label}</span><span>{steps[steps.length - 1]?.label}</span></div>
       </div>
@@ -109,7 +121,7 @@ export function EffortSlider({ steps, value, modelDefault = '', onChange }) {
 }
 
 /**
- * 그 플랫폼의 모델 목록(첫 줄 "기본 설정 · 기본 모델") + 추론 강도 막대(그 모델이 단계를 알 때만, withEffort 가 false 면 빼요).
+ * 그 플랫폼의 모델 목록(고르지 않았으면 맨 위 모델에 체크, "기본 설정" 줄 없음) + 추론 강도 막대(그 모델이 단계를 알 때만, withEffort 가 false 면 빼요).
  * @param {{ ai: string, ais: Array|'off'|null, opts: { model: string, effort: string }, save: (patch: object, note: string) => Promise<boolean>, withEffort?: boolean, name?: string }} p
  */
 export function ModelPane({ ai, ais, opts, save, withEffort = true, name = 'mac-model' }) {
@@ -117,15 +129,16 @@ export function ModelPane({ ai, ais, opts, save, withEffort = true, name = 'mac-
   const entry = Array.isArray(ais) ? ais.find((a) => a.id === ai) : null;
   const models = entry?.choices || [];
   const cur = opts?.model || '';
-  const shown = cur ? models.find((m) => m.id === cur) : models[0];
+  const top = topChoice(models, opts);
+  const shown = top.entry;
   const steps = (Array.isArray(shown?.efforts) ? shown.efforts : []).map((v) => ({ value: v, label: EFFORT_LABEL[v] || v }));
   const pickModel = async (id) => {
     if (id === cur) return;
-    const next = id ? models.find((m) => m.id === id) : models[0];
+    const next = models.find((m) => m.id === id);
     const keep = (next?.efforts || []).includes(opts?.effort || '');
-    await save({ model: id, ...(keep ? {} : { effort: '' }) }, t('bots.chips.modelSaved', { name: id ? next?.name || id : t('ai.chat.defaultModel') }));
+    await save({ model: id, ...(keep ? {} : { effort: '' }) }, t('bots.chips.modelSaved', { name: next?.name || id }));
   };
-  const pickEffort = (v) => save({ effort: v }, t('bots.chips.effortSaved', { name: v ? EFFORT_LABEL[v] || v : t('ai.chat.default') }));
+  const pickEffort = (v) => save({ effort: v }, t('bots.chips.effortSaved', { name: EFFORT_LABEL[v] || v }));
   return (
     <div className="model-pane">
       <PaneHead label={t('ai.chat.model')} />
@@ -133,12 +146,11 @@ export function ModelPane({ ai, ais, opts, save, withEffort = true, name = 'mac-
       {ais === 'off' ? <p className="bs-note">{t('mobile.svc.chipsMacOff')}</p> : null}
       {Array.isArray(ais) ? (
         <div className="pick-sheet-list">
-          <Choice name={name} checked={!cur} label={followLabel()} hint={t('ai.chat.defaultModel')} onChange={() => pickModel('')} />
-          {models.map((m) => <Choice key={m.id} name={name} checked={cur === m.id} label={m.name || m.id} onChange={() => pickModel(m.id)} />)}
+          {models.map((m) => <Choice key={m.id} name={name} checked={top.model === m.id} label={m.name || m.id} onChange={() => pickModel(m.id)} />)}
           {cur && !models.some((m) => m.id === cur) ? <Choice name={name} checked label={cur} onChange={() => {}} /> : null}
         </div>
       ) : null}
-      {withEffort && steps.length ? <EffortSlider key={`${ai}:${shown?.id || ''}`} steps={steps} value={opts?.effort || ''} modelDefault={shown?.defaultEffort || ''} onChange={pickEffort} /> : null}
+      {withEffort && steps.length ? <EffortSlider key={`${ai}:${shown?.id || ''}`} steps={steps} value={top.effort} stored={opts?.effort || ''} onChange={pickEffort} /> : null}
     </div>
   );
 }

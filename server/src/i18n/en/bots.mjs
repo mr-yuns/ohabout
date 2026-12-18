@@ -406,9 +406,8 @@ export default {
     },
     settings: {
       title: 'Change the agent settings this bot uses',
-      default: 'Default',
       none: 'None',
-      defaultModel: 'Default model',
+      topModel: 'Top model in the list',
     },
     row: {
       platform: 'Platform',

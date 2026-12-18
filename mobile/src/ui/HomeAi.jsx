@@ -355,7 +355,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
 
 /**
  * 새 작업 시트의 플랫폼 칩을 누르면 열리는 칸(제목 "플랫폼 · 모델 · 추론 강도"): 플랫폼 줄(아이콘과 이름, D12) → 그 플랫폼의 모델 목록 → 추론 강도 막대.
- * 모델·추론 강도는 작업 화면 입력칸의 칩(AiTaskMeter TaskPlatformChip)과 같은 ModelPane 이라 고르는 움직임·기본값 규칙이 같아요.
+ * 모델·추론 강도는 작업 화면 입력칸의 칩(AiTaskMeter TaskPlatformChip)과 같은 ModelPane 이라 고르는 움직임·맨 위 값 규칙(고르지 않으면 맨 위 모델)이 같아요.
  * withEffort 가 false 면(옛 Mac: 새 작업에 추론 강도를 받지 않음) 막대를 숨겨요.
  */
 export function StartPlatformPane({ available, ais, connection, sel, withEffort, busy = false, onAgent, onPick }) {
@@ -383,7 +383,7 @@ export function StartPlatformPane({ available, ais, connection, sel, withEffort,
 
 /**
  * 새 작업 시트가 처음 고른 값(순수): 새 작업에 추론 강도를 받는 Mac(info.startEffort)이면 그 플랫폼에서 마지막으로 고른 모델·추론 강도(ais[].last, D20),
- * 시트에서 고른 것이 있으면 그것. 옛 Mac 이면 모델만(기본 ''). → { withEffort, sel: { model, effort } }
+ * 시트에서 고른 것이 있으면 그것. 옛 Mac 이면 모델만(처음 '', 맨 위 모델로 보임). → { withEffort, sel: { model, effort } }
  */
 export function startPick(info, kind, picks = {}) {
   const withEffort = !!info?.startEffort;

@@ -490,7 +490,6 @@ const main = {
     skipAllClaudesPermission: 'Claude의 모든 권한 확인을 건너뛸까요?\n이 Mac 전체에서 묻지 않고 실행해요.',
     didntSwitchSkippingAll: '모든 권한 건너뛰기로 바꾸지 않았어요.',
     skipAllPermissionChecks: '{platformName}의 모든 권한 확인을 건너뛸까요?\n{platformName2}가 묻는 명령 실행·파일 수정을 모두 허용해요.',
-    defaultModel: '기본 모델',
     effortPart: '강도 {effort}',
     summaryPart: '요약 {summary}',
     lengthPart: '답 {length}',
@@ -538,10 +537,6 @@ const main = {
       },
     },
     codexMode: {
-      default: {
-        label: '내 Codex 설정 따르기',
-        desc: '내 Codex 설정의 샌드박스·승인 방식·자동 검토를 그대로 사용해요.',
-      },
       readOnly: {
         label: '읽기 전용',
         desc: '읽기만 하고, 고칠 때 물어요.',
@@ -574,6 +569,8 @@ const main = {
       },
     },
     fast: '빠르게',
+    speedNormal: '보통',
+    thinkingOn: '생각하며 답하기',
     answerWithoutThinking: '생각 없이 답하기',
     noThinking: '생각 없이',
   },
@@ -1116,9 +1113,6 @@ const main = {
   store: {
     googleConnectionsCantOpened: '이 Mac 키체인을 쓸 수 없어 Google 연결을 열 수 없어요.',
     googleSignDetailsWerent: '이 Mac 키체인을 쓸 수 없어 Google 로그인 정보를 저장하지 않았어요.',
-  },
-  agentPlatforms: {
-    defaultSettings: '기본 설정',
   },
   flowGate: {
     platformCantRunAsk: '이 플랫폼은 매번 묻기로 실행할 수 없어요.',

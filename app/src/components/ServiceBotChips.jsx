@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Confirm, Icon, Menu, MenuItem } from '../ui.jsx';
 import AgentIcon from './AgentIcon.jsx';
-import AiOptionsPanel, { modelDefaultEffort } from './AiOptionsPanel.jsx';
+import AiOptionsPanel from './AiOptionsPanel.jsx';
 import { platformRows, PlatformNotes } from './PlatformRows.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { aiLabelOf } from '../lib/format.js';
-import { effortNowText, effortSteps } from '../lib/effort.js';
+import { effortName } from '../lib/effort.js';
 import { PERMISSIONS, permissionLabel } from '../lib/serviceBots.js';
 import { isAcpPlatform } from '../../electron/agentPlatforms.mjs';
-import { optionChoices, sortModels } from '../../electron/aiOptions.mjs';
+import { optionChoices, pickerModels, topAiOptions } from '../../electron/aiOptions.mjs';
 import { useT } from '../lib/i18n.jsx';
 
 // 봇 대화 입력칸의 칩(플랫폼 · 모델과 추론 강도 · 권한 방식 · 결과 올릴 곳): 누르면 그 자리에서 메뉴가 열리고, 고르면 봇 설정에 바로 저장해요.
@@ -70,7 +70,8 @@ function Chip({ label, title, open, onOpen, children, className = '', btnRef = n
  * 플랫폼·모델 칩 하나(2026-12-16 소유자: 채널·작업 공간 입력칸처럼 플랫폼과 모델을 한 번에): 채널 입력칸의 칩과 같은 두 칸 창(AiOptionsPanel)을 열어요.
  * 왼쪽은 이 Mac 에서 연결한 플랫폼(PlatformRows, 채널과 같은 줄·상태), 오른쪽은 고른 플랫폼의 모델·추론 강도. 고르면 봇 설정에 바로 저장하고 창은 그대로 둬요.
  * 봇 설정에 저장하는 것은 플랫폼·모델·추론 강도뿐이라 다른 세부 설정(빠르게·ACP 에이전트 설정 등)은 보이지 않아요.
- * 플랫폼을 바꾸면 모델·추론 강도는 그 플랫폼의 기본값으로, 모델을 바꾸면 그 모델이 모르는 추론 강도는 기본값으로(에이전트 대화와 같은 규칙).
+ * 플랫폼을 바꾸면 모델·추론 강도는 고르지 않음('')으로, 모델을 바꾸면 그 모델이 모르는 추론 강도는 고르지 않음으로(에이전트 대화와 같은 규칙).
+ * 고르지 않은 칸은 "기본 모델"이 아니라 맨 위 모델·그 모델의 기본 단계(모르면 첫 단계)가 골라져 보이고, 봇도 그 값으로 실행해요(serviceBots/execute.mjs, 2026-12-18).
  */
 export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0 }) {
   const { t } = useT();
@@ -84,16 +85,18 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0 }
   const acp = isAcpPlatform(plat);
   const [info, setInfo] = useAiInfo(plat, !!plat);
   const raw = info ? info.models || [] : null;
-  const models = useMemo(() => (raw ? (acp ? raw : sortModels(raw.filter((m) => m.id !== 'default'))) : []), [raw, acp]);
+  const models = useMemo(() => (raw ? pickerModels(plat, raw) : []), [raw, plat]);
   const [effort, setEffort] = useState(s.effort || '');
   useEffect(() => { setEffort(s.effort || ''); }, [s.effort]);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const choices = acp || !plat ? {} : optionChoices(plat, raw || [], s.model || '');
-  const steps = effortSteps(choices.effort || []);
-  const modelDefault = modelDefaultEffort(raw || [], s.model || '');
-  const modelName = s.model ? models.find((m) => m.id === s.model)?.name || s.model : t('ai.chat.defaultModel');
-  const effortText = steps.length && effort ? effortNowText(steps, effort, modelDefault, t('ai.chat.default')) : '';
+  const steps = choices.effort || [];
+  // 보일 값: 고르지 않은 모델·추론 강도는 맨 위 모델·그 모델의 기본 단계(topAiOptions, 실행과 같은 규칙)
+  const shown = plat && raw ? topAiOptions(plat, { model: s.model || '', effort }, raw) : { model: s.model || '', effort };
+  const nameOf = (id) => models.find((m) => m.id === id)?.name || id;
+  const modelName = shown.model ? nameOf(shown.model) : '';
+  const effortText = steps.length ? effortName(steps, shown.effort) : '';
   const runCheck = (refresh) => {
     setChecking(true);
     return Promise.resolve(window.room.checkAi?.(refresh)).then(setCheck, () => setCheck({})).finally(() => setChecking(false));
@@ -109,13 +112,13 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0 }
     if (id === (s.model || '')) return;
     const next = acp ? {} : optionChoices(plat, raw || [], id);
     const keep = (next.effort || []).some((c) => c.value === (s.effort || '') && c.value !== '');
-    void save({ model: id, ...(keep ? {} : { effort: '' }) }, t('bots.chips.modelSaved', { name: id ? models.find((m) => m.id === id)?.name || id : t('ai.chat.defaultModel') }));
+    void save({ model: id, ...(keep ? {} : { effort: '' }) }, t('bots.chips.modelSaved', { name: nameOf(id) }));
   };
   // 막대를 끄는 동안은 화면만 바꾸고, 멈추면 한 번 저장해요
   const pickEffort = (v, drag) => {
     setEffort(v);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => { void save({ effort: v }, t('bots.chips.effortSaved', { name: effortNowText(steps, v, modelDefault, t('ai.chat.default')) })); }, drag ? 450 : 0);
+    timer.current = setTimeout(() => { void save({ effort: v }, t('bots.chips.effortSaved', { name: effortName(steps, v) })); }, drag ? 450 : 0);
   };
   const change = (key, value, delay = 0) => {
     if (key === 'model') pickModel(value);
@@ -135,12 +138,12 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0 }
         {plat ? (
           <>
             <AgentIcon icon={agentIconOf(plat)} label={label} size={13} /><b className="svc-cchip-name">{label}</b>
-            <span className="svc-cchip-text">{info ? modelName : t('ai.chat.modelCheckingShort')}{info && effortText && <><i aria-hidden="true">·</i>{effortText}</>}</span>
+            <span className="svc-cchip-text">{info ? modelName : t('ai.chat.modelCheckingShort')}{info && modelName && effortText && <><i aria-hidden="true">·</i>{effortText}</>}</span>
           </>
         ) : <span className="warn">{t('bots.svcChat.pickPlat')}</span>}
       </Chip>
       {menu && (
-        <AiOptionsPanel anchor={menu} ai={plat} info={info ? { ...info, settings: [], planMode: false } : null} opts={{ model: s.model || '', effort }} change={change} setConfig={() => {}}
+        <AiOptionsPanel anchor={menu} ai={plat} info={info ? { ...info, settings: [], planMode: false } : null} opts={shown} stored={{ model: s.model || '', effort }} change={change} setConfig={() => {}}
           agentName={label} preparing={preparing} onPrepare={prepare} optionKeys={['effort']} align="left" onClose={() => setMenu(null)}
           platforms={{
             head: t('bots.chips.platform'),

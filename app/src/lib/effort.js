@@ -1,11 +1,13 @@
-// 추론 강도 막대: 고를 수 있는 단계 목록 <-> 막대(range) 위치 변환. 저장되는 값은 그대로 단계 값('' 은 기본값)입니다.
+// 추론 강도 막대: 고를 수 있는 단계 목록 <-> 막대(range) 위치 변환. 저장되는 값은 그대로 단계 값이에요.
+// "기본값" 단계는 없어요(2026-12-18 소유자 결정): 고르지 않은 값('')은 부른 쪽이 topAiOptions 로 실제 단계(모델 기본 단계, 모르면 첫 단계)로 바꿔 넘겨요.
+// 여기서도 ''를 받으면 첫 단계로 봐요(목록 맨 위).
 
-// optionChoices 의 effort 목록에서 기본값('')을 뺀 단계들
+// 단계 목록(옛 목록의 '' 줄이 섞여 와도 뺌)
 export const effortSteps = (list = []) => list.filter((c) => c.value !== '');
 
-// 막대 위치(0부터). 기본값('')이면 모델 기본 단계 자리, 모르면 가운데가 아니라 첫 단계.
-export function effortIndex(steps, value, modelDefault = '') {
-  const at = steps.findIndex((s) => s.value === (value || modelDefault));
+// 막대 위치(0부터). 목록에 없는 값·''는 첫 단계.
+export function effortIndex(steps, value) {
+  const at = steps.findIndex((s) => s.value === value);
   return at < 0 ? 0 : at;
 }
 
@@ -16,22 +18,8 @@ export function effortAt(steps, index) {
   return steps[i].value;
 }
 
-// 막대 위에 보일 이름
-export function effortName(steps, value, modelDefault = '') {
-  const s = steps.find((x) => x.value === (value || modelDefault));
-  return s ? s.label : '';
-}
-
-// 기본값('')인데 그 기본이 어느 단계인지 모르는 경우(Claude 는 모델 기본 강도를 알려 주지 않음).
-// 이때는 막대에 손잡이를 그리지 않습니다(맨 앞 "낮음"에 놓이면 낮음을 고른 것처럼 보이므로).
-export function effortUnknown(steps, value, modelDefault = '') {
-  return !value && !steps.some((s) => s.value === modelDefault);
-}
-
-// 지금 추론 강도 글(막대 머리·내 봇 선택 창의 추론 강도 줄): 고른 단계 이름, 기본값이면 "기본값 · 모델 기본 단계"(모르면 "기본값"만).
-// defaultWord: 보는 사람 언어의 "기본값"(t('ai.chat.default'))
-export function effortNowText(steps, value, modelDefault = '', defaultWord = '') {
-  const name = effortName(steps, value, modelDefault);
-  if (value) return name || value;
-  return name ? `${defaultWord} · ${name}` : defaultWord;
+// 막대 위·칩에 보일 이름: 고른 단계 이름(''면 첫 단계), 목록에 없는 값은 그 값 그대로
+export function effortName(steps, value) {
+  const s = value ? steps.find((x) => x.value === value) : steps[0];
+  return s ? s.label : value || '';
 }
