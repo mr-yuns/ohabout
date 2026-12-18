@@ -532,6 +532,7 @@ export default {
     stopTip: '지금 하는 일을 멈춰요.',
     stop: '중지',
     newBelow: '새 내용',
+    toBottom: '맨 아래로',
     rewindKeep: '파일을 유지하고 기록만 되감을까요?\n{conflict}',
     rewindAsk: '이 말부터 다시 할까요?\n그 아래 기록은 잊어요.',
     rewindFiles: '그 뒤에 고친 파일 {n}개도 되돌리기(명령으로 바꾼 파일은 빼고)',

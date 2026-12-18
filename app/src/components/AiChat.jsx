@@ -3,6 +3,7 @@
 // 채널 기능은 channel로 받고, 개인 답변 전달은 홈의 PersonalReplyShare에서 처리합니다.
 import { decisionRequestDraft } from '../../core/decisionRequest.mjs';
 import { parseActivityDraft } from '../lib/activityDraft.js';
+import { awayFromBottom } from '../lib/toBottom.js';
 import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activityRequest.mjs';
 import './activity.css';
 import { switchLine } from '../../core/workspaceSwitch.mjs';
@@ -991,6 +992,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const [rewindAsk, setRewindAsk] = useState(null); // 되감기 확인 { e, files }
   const [rewinding, setRewinding] = useState(false);
   const [newBelow, setNewBelow] = useState(false); // 위로 올려 읽는 사이 아래에 새 내용이 생김
+  const [away, setAway] = useState(false); // 맨 아래에서 조금이라도 올라와 있음: 둥근 '맨 아래로' 단추(lib/toBottom.js)
   const [histSearch, setHistSearch] = useState(null); // ⌃R 로 연 지난 요청 검색 { query, pick }
   const histNav = useRef({ at: -1, draft: '' }); // ↑·↓ 로 부른 지난 요청의 자리와 부르기 전에 쓰던 글
   const slashOff = useRef(false); // Esc로 닫았으면 그 "/…" 는 글자로 둡니다.
@@ -1171,6 +1173,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     if (restoring.current === null) stick.current = next;
     if (bottom) setNewBelow(false);
+    const isAway = awayFromBottom(el);
+    if (isAway !== away) setAway(isAway); // 값이 바뀔 때만 다시 그려요(스크롤마다 그리지 않게)
     scrollMemo.set(scopeKey, { top: el.scrollTop, stick: stick.current });
     if (el.scrollTop < 120 && !stick.current) loadOlder(); // 맨 위 가까이 올리면 지난 대화를 더 읽습니다(홈)
   }
@@ -1795,7 +1799,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
           </Docked.Provider>
           </FindQuery.Provider>
         </div>
-        {newBelow && <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />{t('ai.chat.newBelow')}</button>}
+        {newBelow ? <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />{t('ai.chat.newBelow')}</button>
+          : away && <button type="button" className="to-bottom" onClick={toBottom} aria-label={t('ai.chat.toBottom')} title={t('ai.chat.toBottom')}><Icon.Down size={18} /></button>}
         {rewindAsk && (
           <ConfirmModal qkey={rewindAsk.e.id + (rewindAsk.conflict ? '-chat' : '')} busy={rewinding} title={rewindAsk.conflict ? t('ai.chat.rewindKeep', { conflict: rewindAsk.conflict }) : t('ai.chat.rewindAsk')}
             checkbox={rewindAsk.files ? t(rewindAsk.legacy ? 'ai.chat.rewindFilesLegacy' : 'ai.chat.rewindFiles', { n: rewindAsk.files }) : undefined}
