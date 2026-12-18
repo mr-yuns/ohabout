@@ -40,8 +40,8 @@ test('the collapsed platform picker shows the chosen platform icons, and its tit
   const title = t('composer.permissions.catalog', { count: 22 });
   assert.ok(html.includes(title), html);
   assert.doesNotMatch(title, /중/); // "플랫폼 44개 중 …" 처럼 목록에 없는 터미널 전용까지 세지 않아요
-  // 터미널 전용 줄도 플랫폼마다 아이콘
-  assert.match(src('src/components/WorkspaceConsent.jsx'), /terminal\.map\(\(\{ id \}\) => <Button key=\{id\} disabled icon=\{<AgentIcon /);
+  // 터미널 전용 줄은 두지 않아요(2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만)
+  assert.doesNotMatch(src('src/components/WorkspaceConsent.jsx'), /terminal\.map|permissions\.terminal/);
 });
 
 test('consent rows and the confirm list put the platform icon next to the platform name', () => {

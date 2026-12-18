@@ -20,8 +20,8 @@ test('진행 표시: 할 일은 막대가 있는 카드, 바뀐 파일은 펼침
   assert.match(parts, /<Icon\.Bulb size=\{14\}/);
   const chat = read('src/components/AiChat.jsx');
   assert.match(chat, /<Icon\.Undo size=\{13\} \/>\{e\.undo\.skipped\?\.length \? '고친 파일 \{n\}개 \(보관하지 못해[^']*' : '고친 파일 \{n\}개'\}/);
-  // ACP 에이전트 설정은 입력칸 칩이 여는 칸에서(기본값은 "기본 설정", 고를 것이 적으면 나눔 단추)
-  assert.match(read('src/components/AiOptionsPanel.jsx'), /<MiniSeg label=\{s\.name\} value=\{opts\.config\?\.\[s\.id\] \|\| ''\} onChange=\{\(v\) => setConfig\(s\.id, v\)\} options=\{\[\{ value: '', label: followLabel\(agentName\) \}/);
+  // ACP 에이전트 설정은 입력칸 칩이 여는 칸에서(고를 것이 적으면 나눔 단추). "기본 설정" 줄 없이 고르지 않았으면 맨 위 값(2026-12-18)
+  assert.match(read('src/components/AiOptionsPanel.jsx'), /<MiniSeg label=\{s\.name\} value=\{opts\.config\?\.\[s\.id\] \|\| s\.options\[0\]\?\.value \|\| ''\} onChange=\{\(v\) => setConfig\(s\.id, v\)\} options=\{s\.options\.map\(/);
 });
 
 test('에이전트 작업 화면 칸: 기록 열과 입력칸이 같은 700, 둘째 칸 슬롯의 목록은 슬롯 여백만큼 줄임', () => {

@@ -24,7 +24,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as appLog from './appLog.mjs';
-import { scopedAiOptions, storedAiOptions, runAiOptions } from './aiOptions.mjs';
+import { scopedAiOptions, storedAiOptions, normalizeAiOptions } from './aiOptions.mjs';
 import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, consultDraft, directionDiff, directionDraft, planCards, reviewAnswer, sourceStatus, takeJson, withCards } from './flowBrief.mjs';
 import { alreadyIn, chatSources, checkReviewQuotes, diffSections, mergeChanges, newLinks, pickKeys, reviewFingerprint } from './review.mjs';
 import { cleanConsult, consultTarget } from './consult.mjs';
@@ -2031,7 +2031,8 @@ export class FlowRunner {
     const o = this.o;
     const models = await o.aiModels?.(ai);
     if (!models?.length) return '';
-    const opts = runAiOptions(ai, this.planOptions(room.id, ai), models);
+    // 저장된 값 그대로의 묶음으로 셉니다(고르지 않은 칸을 맨 위 값으로 채우면 목록이 바뀔 때마다 모든 방의 기준이 다시 돌아요).
+    const opts = normalizeAiOptions(ai, this.planOptions(room.id, ai), models);
     const members = (snap.members || []).map(m => [m.userId,m.name,m.role,m.ai,m.disabled]);
     const passes = (snap.passes || []).filter(p => !(p.userId === o.me.id && p.byAi));
     return guideHash(JSON.stringify([o.me.id, room.id, room.title, room.stage, room.stageSeq, room.stages,

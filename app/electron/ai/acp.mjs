@@ -22,7 +22,7 @@ import { koSettingName } from './acpKo.mjs';
 import { koT, t } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
 import { stoppedBy } from '../aiError.mjs';
-import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
+import { acpAutoAnswer, acpSettings, acpTopWanted, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
 import { allowOption, ohaboutCalls } from './acpMcp.mjs';
 import { acpMcpProblems, isolatedAiOptions } from '../simHooks.mjs';
@@ -878,7 +878,10 @@ export class AcpPool {
           const known = [...a.known];
           await a.waitForSettings((list) => known.every((id) => (id === 'model' ? list.some(isModelSetting) : list.some((x) => x.id === id))), SETTLE_MS);
         }
-        const done = await a.applyOptions(wanted, { signal });
+        // 고르지 않은 모델·설정은 목록 맨 위 값으로(화면이 골라 보여 주는 값, acpTopWanted). 첫 쓰기 뒤에 보면 방금 연 세션의 목록도 받은 뒤예요.
+        // 안전 실행은 모델만 채우고 에이전트 설정은 아래 safeRunPlan 이 정해요.
+        const first = await a.applyOptions(wanted, { signal });
+        const done = [...first, ...await a.applyOptions(acpTopWanted(a.settings(), wanted, { withConfig: !safe }), { signal })];
         if (calm && !safe) {
           const plan = calmRunPlan(a.settings());
           if (plan.unsafe.length) throw friendly(calmText(agent, plan.unsafe.map(koName)));

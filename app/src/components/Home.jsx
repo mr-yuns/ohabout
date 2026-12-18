@@ -286,7 +286,9 @@ function ChipMenu({ chip, at, pinned, onClose, onPin, onSettings }) {
 export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onPinRow = null, onJump, onNew, onNewMore, onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const { t } = useT();
   const [query, setQueryState] = useState(memo.query);
-  const [agent, setAgent] = useState(memo.historyFilter);
+  const [agentPicked, setAgent] = useState(memo.historyFilter);
+  // 고른 에이전트가 연결이 끊겼으면 '전체'로 봐요(칩은 연결한 것만, 2026-12-18). 연결 상태를 받기 전에는 고른 값을 그대로 둬요.
+  const agent = !agentPicked || !check || agentChoices(check).some((c) => c.id === agentPicked) ? agentPicked : '';
   const [historyView, setHistoryView] = useState(memo.historyView);
   // 막대로 채팅 목록에서 바꿔 왔으면 머리·찾기 칸 글자만 겹쳐 흐리고 아래 내용이 올라와요(lib/listSwap.js).
   const swapFrom = useListSwap('agent', t('nav.lists.agent'), t('solo.ui.findTask'), shown);
@@ -339,7 +341,7 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   const setQuery = (v) => { memo.query = v; setQueryState(v); };
   const rows = data?.rows || [];
   // 필터 칩: 연결한 에이전트 먼저, 연결은 끊겼어도 지난 작업이 남은 에이전트(흐리게). 새 작업 단추의 도착은 고른 에이전트, 없으면 마지막에 쓴 것(없으면 첫 칩).
-  const chips = useMemo(() => agentChoices(check, rows, agent), [check, rows, agent]);
+  const chips = useMemo(() => agentChoices(check), [check]);
   // 칩 띠: 띠에서 뺀 에이전트(이 Mac 에만 기억, 고른 칩은 늘 보임), 좌우 넘기기 ‹ ›(양 끝 흐림), 칩 오른쪽 클릭 메뉴
   // '전체'에서 [새 작업]은 이 띠의 첫 플랫폼으로 열어요(Home 의 newChat 이 같은 값을 lib/homeAi.js readStripHidden·stripOrder 로 읽음).
   const [hidden, setHidden] = useState(() => readStripHidden());
@@ -1319,7 +1321,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const quickStarting = useRef(false);
   async function newChat(_anchor, only = '', { pick = false, chooseFolder = false } = {}) {
     const filter = typeof only === 'string' && only ? only : memo.historyFilter;
-    const plan = quickStartPlan(check, filter, stripOrder(agentChoices(check, data?.rows || [], ''), readStripHidden()));
+    const plan = quickStartPlan(check, filter, stripOrder(agentChoices(check), readStripHidden()));
     if (plan.note) onToast(plan.note);
     if (!plan.start) {
       if (check) onSettings?.();

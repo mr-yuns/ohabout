@@ -564,6 +564,7 @@ export default {
     typeAria: 'Enter your own answer to {q}',
     skip: 'Skip',
     send: 'Send answer',
+    sendTip: 'You can also send with ⌘Enter.',
     desc: (p) => `In "${p.room}", ${p.ai || 'your agent'} is handling your request.`,
     more: (p, h) => ` ${h.plural(p.n, { one: '# more is', other: '# more are' })} waiting.`,
     aria: 'Question',

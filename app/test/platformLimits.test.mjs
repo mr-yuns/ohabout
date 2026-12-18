@@ -122,7 +122,7 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   assert.doesNotMatch(chat, /key=\{l\.label\}/, '이름표가 같아도 key 가 겹치지 않게');
   const home = src('src/components/Home.jsx');
   assert.doesNotMatch(home, /<AgentLimits \/>/, '에이전트 목록 바닥 줄 대신 위 막대 알약(어느 화면에서든 보임)');
-  assert.match(src('src/components/TopBar.jsx'), /<UsagePill \/>/);
+  assert.match(src('src/components/TopBar.jsx'), /<UsagePill platform=\{defaultAi\} \/>/);
   const strip = src('src/components/AgentLimits.jsx');
   assert.match(strip, /window\.room\.aiLimitsAll\?\.\(force\)/);
   assert.match(strip, /cleanLimits\(v\)/);

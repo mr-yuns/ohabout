@@ -1,5 +1,7 @@
 // 모델·추론 강도 칸(하나뿐): 모든 플랫폼(Claude·Codex·ACP 에이전트)이 같은 칸·같은 차례로 고를 것을 다 보여요(2026-12-15 소유자 결정).
-// 위에서 아래로: 모델 목록(✓·기본 설정) → 추론 강도 막대(낮음…최고, [기본값으로]. ACP 는 에이전트가 부르는 이름, 예: 생각 수준) →
+// 위에서 아래로: 모델 목록(✓) → 추론 강도 막대(낮음…최고. ACP 는 에이전트가 부르는 이름, 예: 생각 수준) →
+// "기본 설정" 줄·[기본값으로]는 없어요(2026-12-18 소유자 결정): 실제로 쓰는 값이 골라져 보여요(부른 쪽이 shownAiOptions 로 채운 opts 를 줌, 모르는 값은 체크 없이).
+//
 // 켜고 끄는 것(스위치: Claude 빠르게·생각 없이 답하기, Codex 빠르게 등) → 여러 값 가운데 고르는 것(나눔 단추: 추론 요약·답 길이·ACP 에이전트 설정).
 // 고르는 부품은 Mac·폰 공용 부품이에요: 나눔 단추는 MiniSeg(SlideGroup), 추론 강도는 StepRange(ui/slide.jsx), 스위치는 Toggle. 고른 표시·손잡이가 같은 스프링으로 미끄러져요.
 // 플랫폼이 지원하지 않는 것만 빠져요. 입력칸 오른쪽 아래의 칩 하나(AiChat.jsx AiMeter: 채널·작업 공간·에이전트 탭)가 이 칸을 열어요.
@@ -9,9 +11,9 @@ import { BusyButton, Icon, Menu, MenuItem, StepRange, Toggle } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
-import { effortAt, effortIndex, effortNowText, effortUnknown } from '../lib/effort.js';
-import { followLabel, isAcpPlatform } from '../../electron/agentPlatforms.mjs';
-import { optionChoices, sortModels } from '../../electron/aiOptions.mjs';
+import { effortAt, effortIndex, effortName } from '../lib/effort.js';
+import { isAcpPlatform } from '../../electron/agentPlatforms.mjs';
+import { optionChoices, pickerModels } from '../../electron/aiOptions.mjs';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { Shimmer } from '../ui/Shimmer.jsx';
@@ -26,52 +28,44 @@ export function takePanelOpen(key) {
   return hit;
 }
 
-// 세부 설정 항목 이름(고를 값이 기본값뿐인 항목은 보이지 않습니다)
+// 세부 설정 항목 이름(고를 값이 없는 항목은 보이지 않습니다)
 export const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking', 'summary', 'verbosity']);
-
-// Codex 는 모델마다 기본 추론 강도를 알려 줍니다(Claude 는 알려 주지 않음).
-export function modelDefaultEffort(models, id) {
-  const m = id ? models.find((x) => x.id === id) : models.find((x) => x.isDefault);
-  return m?.defaultEffort || '';
-}
 
 // ACP 의 생각 수준(category 'thought_level')은 추론 강도 막대로 보여요(고를 것이 둘 이상일 때).
 export const thoughtSetting = (settings = []) => settings.find((s) => s.category === 'thought_level' && s.options.length > 1) || null;
 
 /**
  * 추론 강도 막대의 단계·값: Claude·Codex 는 모델이 알려 준 추론 강도, ACP 는 생각 수준 설정.
- * → { steps: [{ value, label }], value, modelDefault, label, thought }
+ * opts 는 shownAiOptions 로 채운 값이라 value 는 플랫폼이 실제 쓰는 단계예요(그 단계를 모르면 '', 막대는 손잡이 없이).
+ * → { steps: [{ value, label }], value, label, thought }
  */
 export function effortOf(ai, info, opts) {
   const all = info?.models || [];
   if (isAcpPlatform(ai)) {
     const thought = thoughtSetting(info?.settings || []);
-    if (!thought) return { steps: [], value: '', modelDefault: '', label: OPTION_LABEL.effort, thought: null };
-    return { steps: thought.options.map((o) => ({ value: o.value, label: o.name })), value: opts.config?.[thought.id] || '', modelDefault: info?.state === 'live' ? thought.current || '' : '', label: thought.name, thought };
+    if (!thought) return { steps: [], value: '', label: OPTION_LABEL.effort, thought: null };
+    return { steps: thought.options.map((o) => ({ value: o.value, label: o.name })), value: opts.config?.[thought.id] || '', label: thought.name, thought };
   }
-  const steps = (optionChoices(ai, all, opts.model).effort || []).filter((c) => c.value !== '');
-  return { steps, value: opts.effort || '', modelDefault: modelDefaultEffort(all, opts.model), label: OPTION_LABEL.effort, thought: null };
+  const steps = optionChoices(ai, all, opts.model).effort || [];
+  return { steps, value: opts.effort || '', label: OPTION_LABEL.effort, thought: null };
 }
 
-// 추론 강도: 단계 눈금이 있는 막대. 기본값이면 흐리게 보이고 손잡이는 모델 기본 단계에 둡니다.
-// 그 단계를 모르면(Claude) 손잡이를 그리지 않습니다. 맨 앞에 놓이면 "낮음"을 고른 것처럼 보이기 때문입니다.
-export function EffortBar({ steps, value, modelDefault, onChange, label = OPTION_LABEL.effort }) {
-  const { t } = useT();
-  const isDefault = !value;
-  const idx = effortIndex(steps, value, modelDefault);
-  const unknown = effortUnknown(steps, value, modelDefault);
+// 추론 강도: 단계 눈금이 있는 막대. 손잡이는 늘 지금 단계에 있어요(''면 첫 단계).
+// stored: 저장된 값이 비었는지(맨 위 단계가 골라져 보이는 중). 그 자리를 눌러도 change 가 오지 않아 누른 단계를 그대로 저장해요.
+export function EffortBar({ steps, value, stored = value, onChange, label = OPTION_LABEL.effort }) {
+  const idx = effortIndex(steps, value);
+  const name = effortName(steps, value);
   return (
     <div className="ai-opt-row">
       <div className="effort-head">
         <span className="menu-label">{label}</span>
-        <span className="effort-now">{effortNowText(steps, value, modelDefault, t('ai.chat.default'))}</span>
-        <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>{t('ai.chat.toDefault')}</button>
+        <span className="effort-now">{name}</span>
       </div>
       {/* 손잡이와 채움이 새 단계로 미끄러져요(ui/slide.jsx 의 StepRange, Seg 와 같은 스프링) */}
       <div className="effort-slider">
-        <StepRange value={idx} max={steps.length - 1} dim={isDefault} noThumb={unknown} aria-label={label} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(i) => onChange(effortAt(steps, i), true)}
-          // 기본값일 때 손잡이가 놓인 자리(보이지 않는 맨 앞 포함)를 누르면 값이 바뀌지 않아 change 가 오지 않습니다. 누른 단계를 그대로 고릅니다.
-          onPointerUp={(e) => isDefault && onChange(effortAt(steps, e.currentTarget.value))} />
+        {/* 단계를 모르면(고르지 않았고 플랫폼이 쓰는 단계도 모름) 손잡이·채움 없이: 'low' 같은 단계를 지어내지 않아요 */}
+        <StepRange value={idx} max={steps.length - 1} aria-label={label} aria-valuetext={name} noThumb={!value} onChange={(i) => onChange(effortAt(steps, i), true)}
+          onPointerUp={(e) => !stored && onChange(effortAt(steps, e.currentTarget.value))} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>
         <div className="effort-ends"><span>{steps[0]?.label}</span><span>{steps[steps.length - 1]?.label}</span></div>
       </div>
@@ -82,20 +76,21 @@ export function EffortBar({ steps, value, modelDefault, onChange, label = OPTION
 /**
  * @param {object} p
  * @param {Element} p.anchor 연 단추
- * @param {string} p.ai 플랫폼(채널 봇을 쓰지 않으면 '') @param {object} p.info ai:info 결과(models·settings·state·probe·planMode) @param {object} p.opts 지금 값
+ * @param {string} p.ai 플랫폼(채널 봇을 쓰지 않으면 '') @param {object} p.info ai:info 결과(models·settings·state·probe·planMode)
+ * @param {object} p.opts 보일 값(shownAiOptions: 고르지 않은 모델은 맨 위, 강도 등은 플랫폼이 쓰는 값·모르면 '') @param {object} [p.stored] 저장된 값(비었는지 볼 때, 없으면 opts)
  * @param {(key: string|object, value?: any, delay?: number) => void} p.change 값 바꾸기(AiMeter 의 change) @param {(id: string, value: string) => void} p.setConfig ACP 설정 바꾸기
- * @param {string} p.agentName 플랫폼 이름("기본 설정") @param {boolean} p.preparing ACP 목록 받는 중 @param {() => void} p.onPrepare ACP 목록 받기
+ * @param {string} p.agentName 플랫폼 이름 @param {boolean} p.preparing ACP 목록 받는 중 @param {() => void} p.onPrepare ACP 목록 받기
  * @param {boolean} p.withModes 승인 방식 쪽 값(Codex 계획 모드 스위치, ACP 의 모드 종류 설정)도 이 칸에서 고름(채널 봇은 승인 방식이 없어 false)
  * @param {object} [p.platforms] 왼쪽 칸 { head, headExtra, items: [{ id, icon, label, note, on, disabled, title, divider, group }], onPick, footer, recheck, checking, off, offText }
  * @param {string[]} [p.optionKeys] 보일 세부 설정 종류(없으면 플랫폼이 아는 것 전부). 서비스 봇은 저장하는 모델·추론 강도만 보여요.
  * @param {'left'|'right'} [p.align] 칸을 단추의 어느 끝에 맞출지(입력칸 오른쪽 칩은 right, 서비스 봇 입력칸의 왼쪽 칩은 left)
  */
-export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConfig, agentName, preparing = false, onPrepare, withModes = false, platforms = null, optionKeys = null, align = 'right', onClose }) {
+export default function AiOptionsPanel({ anchor, ai, info, opts, stored = opts, change, setConfig, agentName, preparing = false, onPrepare, withModes = false, platforms = null, optionKeys = null, align = 'right', onClose }) {
   const { t } = useT();
   const acp = isAcpPlatform(ai);
   const allModels = info?.models || [];
   // ACP 는 에이전트가 준 차례 그대로(에이전트가 정한 우선순위), Claude·Codex 는 계열끼리 모으고 새 버전이 위
-  const models = useMemo(() => (acp ? allModels : sortModels(allModels.filter((m) => m.id !== 'default'))), [allModels, acp]);
+  const models = useMemo(() => pickerModels(ai, allModels), [allModels, ai]);
   const allChoices = acp || !ai ? {} : optionChoices(ai, allModels, opts.model);
   const choices = optionKeys ? Object.fromEntries(Object.entries(allChoices).filter(([k]) => optionKeys.includes(k))) : allChoices;
   const effort = ai ? effortOf(ai, info, opts) : { steps: [] };
@@ -108,10 +103,9 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConf
     <div key={s.id} className="ai-opt-row">
       <div className="menu-label" title={s.description || undefined}>{s.name}</div>
       {s.options.length <= 4
-        ? <MiniSeg label={s.name} value={opts.config?.[s.id] || ''} onChange={(v) => setConfig(s.id, v)} options={[{ value: '', label: followLabel(agentName) }, ...s.options.map((o) => ({ value: o.value, label: o.name }))]} />
+        ? <MiniSeg label={s.name} value={opts.config?.[s.id] || s.options[0]?.value || ''} onChange={(v) => setConfig(s.id, v)} options={s.options.map((o) => ({ value: o.value, label: o.name }))} />
         : (
           <div className="menu-scroll ai-opt-list">
-            <MenuItem checked={!opts.config?.[s.id]} onClick={() => setConfig(s.id, '')}>{followLabel(agentName)}</MenuItem>
             {s.options.map((o) => <MenuItem key={o.value} checked={opts.config?.[s.id] === o.value} danger={o.risky} hint={o.risky ? t('ai.chat.risky') : undefined} title={o.description || undefined} onClick={() => setConfig(s.id, o.value)}>{o.name}</MenuItem>)}
           </div>
         )}
@@ -121,14 +115,13 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConf
     <>
       <div className="mode-head"><span className="menu-label">{t('ai.chat.model')}</span></div>
       <div className="menu-scroll ai-opt-models">
-        <MenuItem checked={!opts.model} onClick={() => pickModel('')}>{followLabel(agentName)}<span className="mi-sub">{t('ai.chat.defaultModel')}</span></MenuItem>
         {models.map((m) => <MenuItem key={m.id} checked={opts.model === m.id} title={acp && m.description ? m.description : undefined} onClick={() => pickModel(m.id)}>{m.name}</MenuItem>)}
       </div>
-      {effort.steps.length > 0 && <EffortBar steps={effort.steps} value={effort.value} modelDefault={effort.modelDefault} label={effort.label} onChange={setEffort} />}
+      {effort.steps.length > 0 && <EffortBar steps={effort.steps} value={effort.value} stored={effort.thought ? stored.config?.[effort.thought.id] || '' : stored.effort || ''} label={effort.label} onChange={setEffort} />}
       {Object.entries(choices).map(([key, list]) => {
         if (key === 'effort') return null;
         const steps = list.filter((c) => c.value !== '');
-        // 고를 것이 하나뿐(기본값 아니면 그것)인 항목은 켜고 끄는 스위치 한 줄
+        // 켜고 끄는 항목(''=보통·생각하기와 값 하나)은 스위치 한 줄
         if (steps.length === 1) {
           const on = opts[key] === steps[0].value;
           const label = steps[0].label;
@@ -139,6 +132,7 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, change, setConf
             </div>
           );
         }
+        // Codex 추론 요약·답 길이: 고르지 않으면 앱은 보내지 않고 Codex 가 정해요. 내 Codex 설정에 값이 있으면 그 값에 체크(shownAiOptions), 없으면 아무 칸에도 체크 없음.
         return (
           <div key={key} className="ai-opt-row">
             <div className="menu-label">{OPTION_LABEL[key]}</div>

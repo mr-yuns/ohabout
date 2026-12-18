@@ -24,11 +24,11 @@ import { svcRunFromUrl } from '../core/serviceBotText.mjs';
 import { QUOTE_MAX } from '../core/quotes.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
 import { Orchestrator } from './orchestrator.mjs';
-import { setLiveSummaries, claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
+import { setLiveSummaries, claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, claudeEffortOf, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
 import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
-import { codexUsageAllowed, codexAvailable, codexTools, codexInfo, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
+import { codexUsageAllowed, codexAvailable, codexTools, codexInfo, codexOwnDefaults, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
 import { SoloStore } from './soloStore.mjs';
 import { isSolo, normSessionId, parseSolo, soloKey, soloNo as readSoloKey } from './soloScope.mjs';
 import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.mjs';
@@ -1152,7 +1152,7 @@ const google = new GoogleService({
 google.on('changed', () => send('svcGoogle:changed'));
 const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), home: svcHome,
-  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai),
+  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), models: (ai) => modelCatalog.models(ai),
     // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
     acpReady: (ai) => orchestrator.askReady(ai), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
     codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
@@ -1559,10 +1559,11 @@ async function remoteInfo() {
   const choicesOf = async (id) => {
     if (!ai[id]?.available) return [];
     if (isAcpPlatform(id)) return koModels(id, acpModels(acpCatalog.get(id).settings)).slice(0, 50).map((m) => ({ id: m.id, name: m.name }));
-    const models = await modelCatalog.models(id).catch(() => []);
+    // 기본 단계는 그 플랫폼이 고르지 않은 강도로 실제 쓰는 단계(ownEffortModels, 모르면 없음 → 폰은 단계에 체크하지 않음)
+    const models = ownEffortModels(id, await modelCatalog.models(id).catch(() => []), id === 'codex' ? (await codexOwnDefaults()).effort : '');
     // Mac 의 모델 단추와 같은 목록: 계열끼리 모아 새 버전을 위로
     // 추론 강도 단계(폰의 서비스 봇 모델 고르기가 씀): 그 모델이 아는 단계만, 기본 단계는 defaultEffort
-    const efforts = (m) => (Array.isArray(m.efforts) ? { efforts: m.efforts.filter((e) => typeof e === 'string' && /^[a-z]{1,20}$/.test(e)).slice(0, 10), ...(typeof m.defaultEffort === 'string' ? { defaultEffort: m.defaultEffort } : {}) } : {});
+    const efforts = (m) => (Array.isArray(m.efforts) ? { efforts: m.efforts.filter((e) => typeof e === 'string' && /^[a-z]{1,20}$/.test(e)).slice(0, 10), ...(typeof m.defaultEffort === 'string' && m.defaultEffort ? { defaultEffort: m.defaultEffort } : {}) } : {});
     return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m, ...efforts(m) })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
   };
   // 새 작업이 시작할 값(플랫폼마다 마지막으로 고른 모델·추론 강도, solo.create 와 같은 scopedAiOptions): 폰 새 작업 시트가 처음에 이 값을 골라 둬요(D20).
@@ -1616,7 +1617,8 @@ async function remoteScopeOptions(ai, where, patch) {
     if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope, models), models)).catch(() => null);
   }
   const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
-  const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now);
+  // 고르지 않은 승인 방식: Claude 는 내 설정의 defaultMode, Codex 는 내 설정이 실제로 여는 방식(codexOwnMode 값, 폰이 이름을 붙임)
+  const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now, now.approval || now.collab === 'plan' ? '' : (await codexOwnDefaults()).mode);
   return { model: now.model || '', effort: now.effort || '', mode };
 }
 // 폰에서 새 홈 대화: 폴더는 이 Mac 에서 이미 확인한 것만(최근 폴더·기본 작업 폴더, remoteFolder).
@@ -3919,8 +3921,9 @@ const cliProvider = (ai, action) => {
   if (!CLI_PROVIDERS.has(ai)) throw localError(t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${action}`) }));
   return ai;
 };
-// options: 모델과 세부 설정(추론 강도·속도 등). 모델 목록에 맞지 않게 된 값은 기본값으로 돌려 보여 줍니다.
-// userMode(Claude): 승인 방식을 고르지 않았을 때 따르는 내 Claude 설정의 권한 모드(따르는 것만, 없으면 ''). 화면이 지금 모드를 보여 주는 데 씁니다.
+// options: 모델과 세부 설정(추론 강도·속도 등). 모델 목록에 맞지 않게 된 값은 고르지 않음('')으로 돌려 보여 줍니다.
+// userMode: 승인 방식을 고르지 않았을 때 실제로 쓰는 것. Claude 는 내 Claude 설정의 권한 모드(따르는 것만, 없으면 ''), Codex 는 내 Codex 설정이 여는 방식(codexOwnMode 값).
+// models 의 defaultEffort: 고르지 않은 추론 강도로 그 플랫폼이 실제 쓰는 단계(ownEffortModels). ownOptions(Codex): 내 설정의 추론 요약·답 길이. 모두 화면 표시용이에요.
 // scope: 그 값을 쓰는 세션({ roomId } 채널의 세션, { key } 홈의 세션). 주면 그 세션에 기억한 값(없으면 AI 별 전역값)을 보고 그 세션에 저장합니다.
 const scopeOwn = (scope, ai) => {
   if (!scope) return undefined;
@@ -3933,6 +3936,21 @@ const saveScopeOptions = async (scope, ai, options) => {
   if (scope.key) { if (parseSolo(scope.key)?.ai === ai) await orchestrator.solo.keepOptions(scope.key, options); return; }
   store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, options, scope.use));
 };
+/**
+ * 고르지 않은 추론 강도로 그 플랫폼이 실제 쓰는 단계를 모델마다 defaultEffort 에 적어요(화면 표시용, 실행에는 보내지 않음).
+ * Claude: 실행 때 받은 값·내 Claude 설정(claudeEffortOf), 모르면 ''(SDK 목록에는 기본 단계가 없음). Codex: 내 설정의 model_reasoning_effort, 없으면 모델이 알려 준 기본값.
+ * 그 모델이 모르는 단계면 적지 않아요.
+ */
+function ownEffortModels(ai, models, codexEffort = '') {
+  if (ai !== 'claude' && ai !== 'codex') return models;
+  return (Array.isArray(models) ? models : []).map((m) => {
+    if (!m || typeof m !== 'object') return m;
+    const level = ai === 'claude' ? claudeEffortOf(m.id) : codexEffort;
+    const ok = !!level && Array.isArray(m.efforts) && m.efforts.includes(level);
+    if (ai === 'claude') return { ...m, defaultEffort: ok ? level : '' };
+    return ok ? { ...m, defaultEffort: level } : m;
+  });
+}
 // 채널 봇 칸(use 'bot')에서 고르지 않은 칸은 가장 가벼운 모델·가장 낮은 추론 강도(botBaseOptions). models: 그 플랫폼의 모델 목록
 const currentOptions = (ai, scope, models) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai), ...(scope?.use === 'bot' ? [botBaseOptions(ai, models, isAcpPlatform(ai) ? acpChoices(ai, scope).settings : [])] : []));
 /**
@@ -3963,8 +3981,12 @@ handle('ai:info', async (rawAi, force, rawScope) => {
   const options = normalizeAiOptions(ai, currentOptions(ai, scope, info.models), info.models);
   // Codex 계획 모드를 이 Codex 가 알려 주지 않으면(실험 API 를 받지 않는 판) 고른 계획 모드는 보이지 않게 끔
   if (ai === 'codex' && !info.planMode) options.collab = '';
+  if (ai === 'codex') {
+    const own = await codexOwnDefaults();
+    return { ...info, models: ownEffortModels(ai, info.models, own.effort), model: options.model, options, userMode: own.mode, ownOptions: { summary: own.summary, verbosity: own.verbosity } };
+  }
   const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
-  return { ...info, model: options.model, options, userMode };
+  return { ...info, models: ownEffortModels(ai, info.models), model: options.model, options, userMode };
 });
 // 한 플랫폼의 사용 한도(대화 화면의 사용량 메뉴·/status). ACP 에이전트는 ai:info 와 따로 읽어 느린 CLI 가 모델 고르기를 막지 않게 해요.
 handle('ai:limits', async (rawAi, force) => {

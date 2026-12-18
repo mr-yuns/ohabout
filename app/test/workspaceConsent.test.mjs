@@ -70,4 +70,45 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   assert.deepEqual(states(back), [true, true, true]);
   const two = render({ grants: ['claude', 'codex'].flatMap((provider) => grants.map((g) => ({ ...g, provider }))) });
   assert.match(two, /Claude Code · Anthropic, Codex · OpenAI/);
+  // 고르기만 하고 나가도(허용을 켜지 않아도) 다시 들어오면 고른 그대로(2026-12-18 소유자 재지적): 이 기기에 워크스페이스마다 남겨요.
+  const { readPicked, writePicked, PICKED_KEY } = await server.ssrLoadModule('/src/components/WorkspaceConsent.jsx');
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) };
+  const before = globalThis.localStorage;
+  globalThis.localStorage = store;
+  t.after(() => { globalThis.localStorage = before; });
+  assert.equal(readPicked(42), null, '고른 기록이 없으면 허용을 저장한 플랫폼으로');
+  writePicked(42, [...CHAT_PLATFORM_IDS].reverse());
+  assert.deepEqual(readPicked(42), CHAT_PLATFORM_IDS, '목록 차례로');
+  assert.ok(render().includes('>All selected<'), 'Claude 허용만 있어도 고른 전체가 그대로');
+  assert.equal(readPicked(57), null, '다른 워크스페이스는 따로');
+  assert.match(render({ spaceId: 57, grants: [] }), /Claude Code · Anthropic/);
+  writePicked(57, ['codex']);
+  assert.ok(render().includes('>All selected<'), '다른 워크스페이스에 남겨도 이 워크스페이스는 그대로');
+  assert.deepEqual(JSON.parse(kept.get(PICKED_KEY)), { 42: CHAT_PLATFORM_IDS, 57: ['codex'] });
+  kept.set(PICKED_KEY, '{broken');
+  assert.equal(readPicked(42), null, '깨진 값은 무시');
+  // 에이전트 연결 화면 말고는 연결한 플랫폼만(2026-12-18 소유자 결정): 목록·개수·전체 선택이 연결한 것 기준이고, 고른 기록의 끊긴 플랫폼은 빼고 보여요.
+  const connected = ['claude', 'codex', 'grok'];
+  writePicked(42, CHAT_PLATFORM_IDS);
+  const only = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
+    React.createElement(ProviderPicker, { ui, ids: connected, selected: CHAT_PLATFORM_IDS, onChange: assert.fail })));
+  assert.ok(only.includes('Sharing available on 3 platforms'), only);
+  assert.ok(only.includes('>All selected<'), '연결한 셋을 다 고르면 전체');
+  assert.equal(render({ ids: connected }).match(/Sharing available on (\d+) platforms/)[1], '3');
+  writePicked(42, []);
+  assert.doesNotMatch(render({ ids: connected, grants: [] }), /All selected/);
+  // 연결을 알 수 없으면(Mac 꺼짐·확인 실패) 허용이 저장된 플랫폼만 고를 수 있어요(끄기만 할 수 있게, 전체 목록을 보이지 않음)
+  const { grantedIds } = await server.ssrLoadModule('/src/components/WorkspaceConsent.jsx');
+  assert.deepEqual(grantedIds([{ provider: 'codex', allowed: true }, { provider: 'claude' }, { provider: 'grok', allowed: false }]), ['claude', 'codex']);
+  assert.deepEqual(grantedIds(null), []);
+  for (const f of ['src/components/BotConsentSettings.jsx', '../mobile/src/ui/AiConsentSettings.jsx']) {
+    const code = (await import('node:fs')).readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    assert.equal((code.match(/ids=\{ids \?\? grantedIds\((grants|rows)\)\}/g) || []).length, 2, f);
+  }
+  // 접은 단추의 아이콘은 고른 것 모두(예전: 셋까지)
+  const icons = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' },
+    React.createElement(ProviderPicker, { ui, selected: CHAT_PLATFORM_IDS.slice(0, 6), onChange: assert.fail })));
+  const strip = icons.slice(icons.indexOf('wc-picked-icons'), icons.indexOf('</button>', icons.indexOf('wc-picked-icons')));
+  assert.equal(strip.split('class="agent-icon"').length - 1, 6, '여섯을 고르면 아이콘 여섯');
 });

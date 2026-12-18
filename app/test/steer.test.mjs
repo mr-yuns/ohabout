@@ -169,20 +169,21 @@ test('IPC: preload 의 aiSteer 는 ai:steer 로, 메인은 방 번호·글 상�
   assert.match(main, /handle\('ai:steer', \(rawRoom, text\) => orchestrator\.steer\(roomNo\(rawRoom\), cleanText\(text, 100000, 'sendBody'\)\)\)/);
 });
 
-test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 Shift+Enter로 대기 요청을 이어 보낸다', () => {
+test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 ⌘Enter로 대기 요청을 이어 보낸다', () => {
   const queued = { working: true, hasQueued: true, emptyDraft: true };
   assert.equal(aiSendKey({ key: 'Enter' }), 'now');
   assert.equal(aiSendKey({ key: 'Enter' }, { working: true }), 'later');
-  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, queued), 'later');
-  assert.equal(aiSendKey({ key: 'Enter', ctrlKey: true }, queued), 'later');
-  const shortcut = {key: 'Enter', shiftKey: true};
-  assert.equal(aiSendKey(shortcut, queued), 'steerQueued');
-  for (const state of [{working:false}, {hasQueued:false}, {emptyDraft:false}]) {
-    assert.equal(aiSendKey(shortcut, {...queued, ...state}), null);
-  }
-  for (const modifier of [{isComposing:true}, {metaKey:true}, {ctrlKey:true}, {altKey:true}]) {
-    assert.equal(aiSendKey({...shortcut, ...modifier}, queued), null);
-  }
+  // 일하는 중 ⌘Enter·⌃Enter 는 지금 이어서 보내기(2026-12-18), 쉬는 중에는 그냥 보내기
+  // 입력칸이 비어 있고 줄 선 요청이 있으면 ⌘Enter·⌃Enter 가 그 요청을 지금 보내요(2026-12-18 소유자 요청). 글이 있으면 그 글을 지금 보내요.
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, queued), 'steerQueued');
+  assert.equal(aiSendKey({ key: 'Enter', ctrlKey: true }, queued), 'steerQueued');
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, { ...queued, emptyDraft: false }), 'now');
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, { ...queued, hasQueued: false }), 'now');
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true }, { working: false }), 'now');
+  assert.equal(aiSendKey({ key: 'Enter', metaKey: true, altKey: true }, queued), 'later');
+  // Shift+Enter 는 늘 줄 바꿈(보내지 않음). 줄 선 요청을 지금 보내는 키는 ⌘Enter 하나(2026-12-18 소유자 결정)
+  assert.equal(aiSendKey({ key: 'Enter', shiftKey: true }, queued), null);
+  assert.equal(aiSendKey({ key: 'Enter', shiftKey: true, metaKey: true }, queued), null);
   assert.equal(aiSendKey({ key: 'Enter', isComposing: true }, queued), null);
   assert.equal(aiSendKey({ key: 'a' }, queued), null);
   assert.equal(busyPlaceholder(), '다음 요청'); // 일하는 중 입력칸 안내는 짧게(2026-12 점검 3차)

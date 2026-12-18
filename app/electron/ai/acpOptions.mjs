@@ -101,6 +101,21 @@ export function acpWrites(settings, { model = '', config = {} } = {}) {
     .map((s) => ({ id: s.id, via: s.via, value: want.get(s.id) }));
 }
 
+/**
+ * 고르지 않은 설정('')에 쓸 목록 맨 위 값만 모은 wanted(순수 함수, 2026-12-18 소유자 결정: "기본 설정" 없이 화면이 맨 위를 골라 보여 주는 것과 같게 실행).
+ * 고른 값은 넣지 않아요(이미 앞에서 썼거나 거절된 값을 다시 쓰지 않게). withConfig 가 false 면 모델만(남의 글을 다루는 안전 실행은 safeRunPlan 이 정함).
+ */
+export function acpTopWanted(settings, { model = '', config = {} } = {}, { withConfig = true } = {}) {
+  const chosen = config && typeof config === 'object' ? config : {};
+  const out = { model: '', config: {} };
+  for (const s of settings || []) {
+    const top = s?.options?.[0]?.value;
+    if (!top) continue;
+    if (isModelSetting(s)) { if (!model) out.model = top; } else if (withConfig && !chosen[s.id]) out.config[s.id] = top;
+  }
+  return out;
+}
+
 /** 설정 하나의 지금 값을 바꾼 목록(set_mode·set_model 처럼 새 목록을 돌려주지 않는 요청 뒤, current_mode_update 를 받았을 때) */
 export function withCurrent(settings, match, value) {
   return (settings || []).map((s) => (match(s) ? { ...s, current: value } : s));

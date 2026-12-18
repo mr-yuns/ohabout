@@ -440,7 +440,8 @@ test('조정부: 기준 문서 조사만 내 채널의 일(mine)로 돌고 채�
     const chosen = ai === 'claude' ? ['auto', undefined] : [undefined, 'auto'];
     assert.deepEqual(seen.map((x) => [x.mode, x.mine]), [['question-own', true], ['question', false], ['question-own', false], ['question-own', true]], ai);
     assert.deepEqual([seen[0].permission, seen[0].approval], chosen, ai); // 채널에서 고른 승인 방식
-    assert.deepEqual([seen[2].permission, seen[2].approval], [undefined, undefined], ai); // 남의 질문은 채널 설정을 쓰지 않음
+    // 남의 질문은 채널 설정을 쓰지 않음. 고르지 않은 Codex 승인 방식은 채우지 않고 보내지 않아요(내 Codex 설정대로, 2026-12-18 되돌림)
+    assert.deepEqual([seen[2].permission, seen[2].approval], [undefined, undefined], ai);
     assert.deepEqual(contexts, ['brief', 'question', 'question', 'brief'], ai);
   }
 });

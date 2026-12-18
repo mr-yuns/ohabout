@@ -570,6 +570,7 @@ export default {
     typeAria: '{q} 직접 입력',
     skip: '선택 안 함',
     send: '답 보내기',
+    sendTip: '⌘Enter로도 보낼 수 있어요.',
     desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + wj(p.ai, '이가') : '내 에이전트가'} 내 요청을 처리하는 중이에요.`,
     more: ' 뒤에 {n}건이 더 있어요.',
     aria: '선택 질문',

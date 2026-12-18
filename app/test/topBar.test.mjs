@@ -92,7 +92,7 @@ test('사용 한도 알약(종 바로 왼쪽)이 보이면 그 너비 + 8 만큼
   assert.ok(narrow.cmdWidth >= TB_CMD_MIN, '좁은 창에서도 입력창은 240 아래로 줄지 않음');
   assert.equal(narrow.cmdLeft + narrow.cmdWidth, narrow.bellLeft - 8 - 84 - 8);
   const bar = read('src/components/TopBar.jsx');
-  assert.ok(bar.indexOf('<UsagePill />') > bar.indexOf('tb-cmd') && bar.indexOf('<UsagePill />') < bar.indexOf('<AlertsBell'), '입력창 칸과 종 사이');
+  assert.ok(bar.indexOf('<UsagePill platform={defaultAi} />') > bar.indexOf('tb-cmd') && bar.indexOf('<UsagePill platform={defaultAi} />') < bar.indexOf('<AlertsBell'), '입력창 칸과 종 사이');
   assert.match(read('src/dialogs/SearchPalette.jsx'), /topBarCols\(sideW, winW, document\.querySelector\('\.topbar \.tb-usage'\)\?\.offsetWidth \|\| 0\)/);
 });
 

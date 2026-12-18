@@ -42,7 +42,7 @@ import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
 import { LimitGroup, LimitList, UsageHead, UsageMeter } from './AgentLimits.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
-import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary } from '../../electron/aiOptions.mjs';
+import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, shownAiOptions } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
@@ -66,6 +66,8 @@ import { tTable } from '../lib/tTable.js';
 import { t as coreT } from '../../core/i18n/index.mjs';
 import { Shimmer } from '../ui/Shimmer.jsx';
 import { createLiveStore } from '../lib/liveStore.js';
+import ComposerToken from './ComposerToken.jsx';
+import { composerToken } from '../lib/composerToken.js';
 
 // 내 AI 와 나눈 기록을 읽고, 새로 생기는 줄을 이어 붙입니다. api: 그 범위의 통로(없으면 빈 기록).
 // live: 그 범위에서 지금 쓰는 중인 진행(조각)과 줄 서 있는 내 요청. 메인 프로세스가 범위마다 들고 있어서, 열 때 받아 오고 묶음으로 이어 받습니다.
@@ -427,7 +429,7 @@ export function UndoButton({ e, api, working, onToast }) {
 }
 
 
-// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않으면 Claude·Codex 에 정해 둔 기본값을 씁니다.
+// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않은 모델은 목록 맨 위 모델이 골라져 보이고 그 모델로 실행해요(topAiOptions). 고르지 않은 추론 강도 등은 보내지 않고, 플랫폼이 실제 쓰는 값을 알면 보여 줘요(shownAiOptions).
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 창(Claude·Codex 앱의 사용량 화면 모양).
 // 창: 머리 "사용량" + 오른쪽 끝 ↻ 아이콘(다시 받는 동안 돌아요) · 기록 길이 칸(이름 · 퍼센트 / 막대 / 토큰 수) · 이 플랫폼 머리(아이콘 · 이름) 아래 5시간·주간 한도 칸.
 // ctx: lib/aiUsage.js 의 contextRing 값. onRefresh(Promise)가 없으면 ↻ 를 두지 않습니다. ai·name: 지금 플랫폼(한도 묶음의 머리).
@@ -552,6 +554,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   // 모델에 맞지 않는 값을 지울 때 쓰는 목록: ACP 는 열린 세션의 목록일 때만(마지막에 받은 목록은 지난 것이라 고른 값을 지우지 않음)
   const fitModels = acp && info?.state !== 'live' ? [] : allModels;
   const opts = info?.options || Object.fromEntries(((Object.hasOwn(AI_KEYS, ai) && AI_KEYS[ai]) || []).map((k) => [k, k === 'model' ? info?.model || '' : k === 'config' ? {} : '']));
+  // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도·요약·답 길이는
+  // 플랫폼이 실제 쓰는 값(ai:info 가 알려 줌, 보내지는 않음)이고 모르면 아무 단계에도 체크하지 않아요(shownAiOptions).
+  const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || [], info.ownOptions || {}) : opts;
   const agentName = acp ? platformName(ai) : aiLabelOf(ai);
   const setConfig = (id, value) => {
     const next = { ...(optsRef.current.config || {}) };
@@ -572,7 +577,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   // 화면은 바로 바꾸고, 저장은 뒤에서 합니다(막대를 끄는 동안은 150ms 마다 한 번만). 나중에 바꾼 값이 먼저 보낸 저장의 응답에 덮이지 않게 마지막 요청의 응답만 씁니다.
   // key 자리에 { 칸: 값 } 묶음을 주면 여러 칸을 함께 바꿉니다(Codex 계획 모드 켜고 끄기: approval·collab).
   function change(key, value, delay = 0) {
-    // 모델을 바꾸면 그 모델이 지원하지 않는 값은 기본값으로 돌립니다(메인 프로세스도 같은 규칙으로 다시 맞춤).
+    // 모델을 바꾸면 그 모델이 지원하지 않는 값은 고르지 않음('')으로 돌립니다(메인 프로세스도 같은 규칙으로 다시 맞춤). 그러면 맨 위 값이 보여요.
     const next = normalizeAiOptions(ai, { ...optsRef.current, ...(key && typeof key === 'object' ? key : { [key]: value }) }, fitModels);
     optsRef.current = next;
     dirty.current = true;
@@ -603,13 +608,14 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
       }
     }, delay);
   }
-  // 승인 방식: Claude 는 고른 것, 없으면 내 Claude 설정(defaultMode), 없으면 매번 묻기. Codex 는 고른 것, 없으면 내 Codex 설정 따르기.
+  // 승인 방식: Claude 는 고른 것, 없으면 내 Claude 설정(defaultMode), 없으면 매번 묻기. Codex 는 고른 것, 없으면 내 Codex 설정이 실제로 여는 방식
+  // (info.userMode = codexOwnMode 값. 프리셋과 같으면 그 줄에 체크, 아니면 단추에 그 이름만, 고르지 않은 채로는 그 설정대로 실행).
   const modeKey = ai === 'claude' ? 'permission' : 'approval';
   // Codex 계획 모드(#9)는 이 Codex 가 알려 줄 때만(info.planMode, 실험 API) ⇧Tab 에 넣고, 켜고 끄기는 플랫폼 칸의 스위치에서 해요(승인 방식 목록에는 없음).
   const modes = acp ? ACP_MODES : ai === 'claude' ? CLAUDE_MODES : CODEX_MODES.filter((m) => !m.collab || info?.planMode);
   const menuModes = modes.filter((m) => !m.collab);
-  const modeNow = acp ? opts.approval || '' : ai === 'claude' ? claudeMode(opts, info?.userMode) : codexModeNow(opts);
-  const menuModeNow = ai === 'codex' ? opts.approval || '' : modeNow;
+  const modeNow = acp ? opts.approval || '' : ai === 'claude' ? claudeMode(opts, info?.userMode) : codexModeNow(opts, info?.userMode);
+  const menuModeNow = ai === 'codex' ? opts.approval || info?.userMode || '' : modeNow;
   const modeName = modeLabel(ai, ai === 'codex' ? { ...opts, collab: '' } : opts, info?.userMode);
   // Codex 전체 접근은 저장할 때 메인 프로세스가 확인 창을 띄웁니다(ai:setOptions). 거절하면 저장하지 않고 원래 값으로 돌아갑니다.
   // ⇧Tab 으로 돌리는 차례(계획 모드 포함)는 예전 그대로고, 목록에서 고르면 Codex 는 승인 방식만 바꿔요(계획 모드 스위치는 그대로).
@@ -636,7 +642,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   // 플랫폼 칩: 아이콘 · 이름(굵게) · 모델 · 추론 강도(고른 때만) · (시작한 작업이면 자물쇠) ▾
   const off = !!platform?.off;
   const chipName = platform?.label || agentName;
-  const effortNow = ai && info ? effortOf(ai, info, opts) : null;
+  const effortNow = ai && info ? effortOf(ai, info, shown) : null;
   const effortName = effortNow?.value ? effortNow.steps.find((s) => s.value === effortNow.value)?.label || effortNow.value : '';
   const chipModel = off ? '' : info ? [optionsParts(ai, opts, allModels).model, effortName].filter(Boolean).join(' · ') : t('ai.chat.modelCheckingShort');
   const chipTip = off ? chipName : info ? `${chipName} · ${optionsSummary(ai, opts, allModels)}` : chipName;
@@ -702,14 +708,14 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
         </div>
       )}
       {limitsLine && notice && <p className="limit-notice" role="status">{notice}</p>}
-      {menu && <AiOptionsPanel anchor={menu} ai={ai} info={info} opts={opts} change={change} setConfig={setConfig} agentName={agentName} preparing={preparing} onPrepare={prepare} withModes={!modelOnly} platforms={platformsPane} onClose={closePanel} />}
+      {menu && <AiOptionsPanel anchor={menu} ai={ai} info={info} opts={shown} stored={opts} change={change} setConfig={setConfig} agentName={agentName} preparing={preparing} onPrepare={prepare} withModes={!modelOnly} platforms={platformsPane} onClose={closePanel} />}
       {modeMenu && (
         <Menu anchor={modeMenu} up onClose={() => setModeMenu(null)} width={300}>
           <div className="mode-head"><span className="menu-label">{t('ai.chat.mode')}</span></div>
           <div className="ai-mode-menu">
             {menuModes.map((m) => (
-              <MenuItem key={m.value || 'own'} checked={menuModeNow === m.value} danger={m.danger}
-                hint={m.danger ? t('ai.chat.risky') : ai === 'claude' && !opts.permission && info?.userMode === m.value ? t('ai.chat.mySetting') : undefined}
+              <MenuItem key={m.value || 'ask'} checked={menuModeNow === m.value} danger={m.danger}
+                hint={m.danger ? t('ai.chat.risky') : !acp && !opts[modeKey] && !!info?.userMode && info.userMode === m.value ? t('ai.chat.mySetting') : undefined}
                 onClick={() => pickMenuMode(m.value)}>
                 <span className="mode-name">{m.label}</span><span className="mode-desc">{m.desc}</span>
               </MenuItem>
@@ -1360,6 +1366,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     .filter((i) => (i.act === 'new' ? !!actions?.newSession : i.act === 'resume' ? !!actions?.resume : i.act === 'fork' ? !!actions?.fork : true)), [ai, acp, api.home, actions]);
   const allItems = useMemo(() => mergeSlashItems(ohabout || [], [...appItems, ...(aiItems || [])]), [aiItems, ohabout, appItems]);
   const shown = slash && ready ? filterSlashItems(allItems, slash.query) : [];
+  const composerTok = shellMode ? null : composerToken(text, allItems);
   const slashOpen = !!slash && ready && (shown.length > 0 || aiItems === null);
   const mentionShown = mention && ready && !slashOpen ? mentionItems || [] : [];
   const mentionOpen = !!mention && ready && !slashOpen;
@@ -1898,6 +1905,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             )}
             <AttachChips attach={attach} onToast={onToast} />
             {/* 다음 요청 제안(#18, Claude prompt_suggestion): 빈 입력칸의 안내 글로 보이고, Tab 이나 → 를 누르면 그 글이 입력칸에 채워져요(보내지는 않음, Claude 처럼) */}
+            {/* 맨 앞의 스킬·명령·MCP 는 칩처럼 보여요(ComposerToken, 2026-12-18). 글은 그대로예요 */}
+            <div className={`composer-field${composerTok ? ' has-token' : ''}`}>
+            <ComposerToken token={composerTok} text={text} input={input} />
             <AutoTextarea ref={input} list={!shellMode} className="composer-input" aria-label={shellMode ? t('ai.chat.shellInput') : t('ai.chat.requestInput')}
               role="combobox" aria-autocomplete="list" aria-expanded={slashOpen || mentionOpen}
               aria-controls={slashOpen ? slashListId : mentionOpen ? mentionListId : undefined}
@@ -1949,6 +1959,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 if (how === 'steerQueued') void steerNextRequest();
                 else void send(how);
               }} />
+            </div>
             <div className="composer-row">
               {shellMode ? <span className="composer-note shell-note">{t('ai.chat.shellMode')}</span> : <AttachButton attach={attach} disabled={!ready} onDone={() => input.current?.focus()} />}
               {/* ACP 대화도 같은 줄: 첨부 · 승인 방식 … 플랫폼 칩 · 컨텍스트 링 · 보내기 */}

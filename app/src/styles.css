@@ -2350,9 +2350,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .effort-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .effort-head .menu-label { padding: 0; }
 .effort-now { font-size: var(--fs-meta); font-weight: 500; color: var(--ink); }
-.effort-reset { font-size: var(--fs-meta); color: var(--accent-ink); min-height: var(--h-xs); padding: 0 4px; }
-.effort-reset:disabled { color: var(--sub); cursor: not-allowed; }
-.effort-slider { margin: 6px 0 0; } /* 길·채움·손잡이와 기본값 흐림·모르는 단계는 공용 StepRange(ui/slide.css) */
+.effort-slider { margin: 6px 0 0; } /* 길·채움·손잡이는 공용 StepRange(ui/slide.css) */
 .effort-ticks { display: flex; justify-content: space-between; padding: 0 7px; margin-top: -2px; pointer-events: none; }
 .effort-ticks i { width: 2px; height: 5px; border-radius: 1px; background: var(--line-strong); }
 .effort-ends { display: flex; justify-content: space-between; font-size: var(--fs-caption); color: var(--sub); margin-top: 2px; }
