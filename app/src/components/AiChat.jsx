@@ -66,6 +66,8 @@ import { tTable } from '../lib/tTable.js';
 import { t as coreT } from '../../core/i18n/index.mjs';
 import { Shimmer } from '../ui/Shimmer.jsx';
 import { createLiveStore } from '../lib/liveStore.js';
+import ComposerToken from './ComposerToken.jsx';
+import { composerToken } from '../lib/composerToken.js';
 
 // 내 AI 와 나눈 기록을 읽고, 새로 생기는 줄을 이어 붙입니다. api: 그 범위의 통로(없으면 빈 기록).
 // live: 그 범위에서 지금 쓰는 중인 진행(조각)과 줄 서 있는 내 요청. 메인 프로세스가 범위마다 들고 있어서, 열 때 받아 오고 묶음으로 이어 받습니다.
@@ -1364,6 +1366,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     .filter((i) => (i.act === 'new' ? !!actions?.newSession : i.act === 'resume' ? !!actions?.resume : i.act === 'fork' ? !!actions?.fork : true)), [ai, acp, api.home, actions]);
   const allItems = useMemo(() => mergeSlashItems(ohabout || [], [...appItems, ...(aiItems || [])]), [aiItems, ohabout, appItems]);
   const shown = slash && ready ? filterSlashItems(allItems, slash.query) : [];
+  const composerTok = shellMode ? null : composerToken(text, allItems);
   const slashOpen = !!slash && ready && (shown.length > 0 || aiItems === null);
   const mentionShown = mention && ready && !slashOpen ? mentionItems || [] : [];
   const mentionOpen = !!mention && ready && !slashOpen;
@@ -1902,6 +1905,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             )}
             <AttachChips attach={attach} onToast={onToast} />
             {/* 다음 요청 제안(#18, Claude prompt_suggestion): 빈 입력칸의 안내 글로 보이고, Tab 이나 → 를 누르면 그 글이 입력칸에 채워져요(보내지는 않음, Claude 처럼) */}
+            {/* 맨 앞의 스킬·명령·MCP 는 칩처럼 보여요(ComposerToken, 2026-12-18). 글은 그대로예요 */}
+            <div className={`composer-field${composerTok ? ' has-token' : ''}`}>
+            <ComposerToken token={composerTok} text={text} input={input} />
             <AutoTextarea ref={input} list={!shellMode} className="composer-input" aria-label={shellMode ? t('ai.chat.shellInput') : t('ai.chat.requestInput')}
               role="combobox" aria-autocomplete="list" aria-expanded={slashOpen || mentionOpen}
               aria-controls={slashOpen ? slashListId : mentionOpen ? mentionListId : undefined}
@@ -1953,6 +1959,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 if (how === 'steerQueued') void steerNextRequest();
                 else void send(how);
               }} />
+            </div>
             <div className="composer-row">
               {shellMode ? <span className="composer-note shell-note">{t('ai.chat.shellMode')}</span> : <AttachButton attach={attach} disabled={!ready} onDone={() => input.current?.focus()} />}
               {/* ACP 대화도 같은 줄: 첨부 · 승인 방식 … 플랫폼 칩 · 컨텍스트 링 · 보내기 */}

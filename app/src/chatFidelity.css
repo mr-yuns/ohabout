@@ -175,3 +175,11 @@
 .profile-card-name .profile-sk-name { display: block; width: 120px; height: 18px; border-radius: var(--r-chip); }
 .profile-lines .profile-sk-line { display: block; width: 70%; height: 14px; border-radius: var(--r-chip); }
 .profile-lines .profile-sk-line + .profile-sk-line { width: 52%; }
+
+/* 입력칸 맨 앞의 스킬·명령·MCP 칩(ComposerToken, 2026-12-18 소유자 요청): 입력칸 뒤 층에 같은 글을 그리고 그 자리만 강조 칩처럼 칠해요.
+   칩이 있는 동안 입력칸 글자는 투명(커서·선택은 보임), 뒤 층의 글이 보여요. 글꼴·줄바꿈은 ComposerToken 이 입력칸의 계산된 값을 옮겨요. */
+.composer-field { position: relative; }
+.composer-token-layer { position: absolute; top: 0; left: 0; bottom: 0; overflow: hidden; color: var(--ink); pointer-events: none; }
+.composer-field.has-token .composer-input { position: relative; color: transparent; caret-color: var(--ink); }
+.composer-field.has-token .composer-input::selection { color: transparent; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.composer-token { border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent-soft); font-weight: inherit; }
