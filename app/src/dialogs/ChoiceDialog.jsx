@@ -23,7 +23,15 @@ export function ChoiceCard({ req, modal = false, more = 0, onDismiss }) {
     return { ...cur, [q.id]: q.multi ? (had.includes(label) ? had.filter((x) => x !== label) : [...had, label]) : [label] };
   });
   const title = t('chat.choice.title', { subject: approvalSubject(req) });
-  const questions = <div>
+  const send = () => respond(Object.fromEntries(req.questions.map(q => [q.id, answerOf(q)])));
+  // ⌘Enter(⌃Enter): 카드 안 어디서든(보기 단추·직접 입력) 키보드로 답을 보내요(2026-12-18 소유자 결정, 입력칸의 ⌘Enter 와 같은 키). 한글 조합 중에는 보내지 않아요.
+  const onKeyDown = (e) => {
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.nativeEvent?.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (ready && !busy) send();
+  };
+  const questions = <div onKeyDown={onKeyDown}>
     {req.questions.map((q) => (
       <div key={q.id} className="choice-q">
         {q.header && <div className="mini-label">{q.header}</div>}
@@ -47,7 +55,7 @@ export function ChoiceCard({ req, modal = false, more = 0, onDismiss }) {
   const buttons = <>
     <span className="grow" />
     <BusyButton className="btn text" disabled={busy} onClick={() => respond(null)}>{t('chat.choice.skip')}</BusyButton>
-    <BusyButton className="btn primary" disabled={!ready || busy} onClick={() => respond(Object.fromEntries(req.questions.map(q => [q.id, answerOf(q)])))}>{t('chat.choice.send')}</BusyButton>
+    <BusyButton className="btn primary" disabled={!ready || busy} title={t('chat.choice.sendTip')} onClick={send}>{t('chat.choice.send')}</BusyButton>
   </>;
   if (modal) return (
     <Modal title={title} desc={t('chat.choice.desc', { room: req.roomTitle, ai: aiLabelOf(req.ai) || '' }) + (more > 0 ? t('chat.choice.more', { n: more }) : '')} size="md" lockOutside={onDismiss ? true : 'strict'} lockEscape={answered} onClose={onDismiss || (() => respond(null))} foot={buttons}>
