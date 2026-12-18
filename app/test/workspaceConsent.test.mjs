@@ -70,4 +70,22 @@ test('workspace hierarchy follows saved choices across settings and channel scre
   assert.deepEqual(states(back), [true, true, true]);
   const two = render({ grants: ['claude', 'codex'].flatMap((provider) => grants.map((g) => ({ ...g, provider }))) });
   assert.match(two, /Claude Code · Anthropic, Codex · OpenAI/);
+  // 고르기만 하고 나가도(허용을 켜지 않아도) 다시 들어오면 고른 그대로(2026-12-18 소유자 재지적): 이 기기에 워크스페이스마다 남겨요.
+  const { readPicked, writePicked, PICKED_KEY } = await server.ssrLoadModule('/src/components/WorkspaceConsent.jsx');
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) };
+  const before = globalThis.localStorage;
+  globalThis.localStorage = store;
+  t.after(() => { globalThis.localStorage = before; });
+  assert.equal(readPicked(42), null, '고른 기록이 없으면 허용을 저장한 플랫폼으로');
+  writePicked(42, [...CHAT_PLATFORM_IDS].reverse());
+  assert.deepEqual(readPicked(42), CHAT_PLATFORM_IDS, '목록 차례로');
+  assert.ok(render().includes('>All selected<'), 'Claude 허용만 있어도 고른 전체가 그대로');
+  assert.equal(readPicked(57), null, '다른 워크스페이스는 따로');
+  assert.match(render({ spaceId: 57, grants: [] }), /Claude Code · Anthropic/);
+  writePicked(57, ['codex']);
+  assert.ok(render().includes('>All selected<'), '다른 워크스페이스에 남겨도 이 워크스페이스는 그대로');
+  assert.deepEqual(JSON.parse(kept.get(PICKED_KEY)), { 42: CHAT_PLATFORM_IDS, 57: ['codex'] });
+  kept.set(PICKED_KEY, '{broken');
+  assert.equal(readPicked(42), null, '깨진 값은 무시');
 });

@@ -83,7 +83,24 @@ function permissions(room, providers, spaceId, grants, covered = new Set()) {
   return { room, items, on, covered };
 }
 
-/** 이 워크스페이스(전체 또는 그 채널)에 허용이 하나라도 저장된 플랫폼(목록 순서). 없으면 첫 플랫폼 하나. */
+// 위 목록에서 고른 플랫폼은 허용과 따로 이 기기에 워크스페이스마다 남겨요(Mac·폰 같은 부품). 고르기만 하고 나가도 다시 들어오면 그대로예요
+// (예전: 고른 것은 저장하지 않아 전체를 골라도 다시 들어오면 Claude Code 하나만 보였음, 2026-12-18 소유자 재지적).
+export const PICKED_KEY = 'ohabout.consent.providers';
+export function readPicked(spaceId, store = globalThis.localStorage) {
+  try {
+    const list = JSON.parse(store?.getItem(PICKED_KEY) || '{}')?.[spaceId];
+    return Array.isArray(list) ? CHAT_PLATFORM_IDS.filter((p) => list.includes(p)) : null;
+  } catch { return null; }
+}
+export function writePicked(spaceId, list, store = globalThis.localStorage) {
+  try {
+    let all = {};
+    try { all = JSON.parse(store.getItem(PICKED_KEY) || '{}') || {}; } catch { /* 깨진 값은 새로 씀 */ }
+    store.setItem(PICKED_KEY, JSON.stringify({ ...all, [spaceId]: CHAT_PLATFORM_IDS.filter((p) => list.includes(p)) }));
+  } catch { /* 남기지 못해도 이번에는 그대로 */ }
+}
+
+/** 이 워크스페이스(전체 또는 그 채널)에 허용이 하나라도 저장된 플랫폼(목록 순서). 없으면 첫 플랫폼 하나. 고른 기록(readPicked)이 없을 때만 씀. */
 export function savedProviders(grants, spaceId, perChannel) {
   const saved = new Set();
   for (const g of grants || []) {
@@ -118,8 +135,9 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
     if (g.spaceId === id) whole.push(g);
     else perChannel.get(g.roomId)?.push(g);
   }
-  // 다시 들어오면 이 워크스페이스에 허용을 저장한 플랫폼을 모두 고른 채로 보여요(예전: 첫 플랫폼 하나만 → 전체를 골라 저장해도 Claude Code 만 보였음, 2026-12-18 소유자 사진).
-  const providers = chosen ?? savedProviders(grants, id, perChannel);
+  // 다시 들어오면 이 워크스페이스에서 마지막으로 고른 플랫폼 그대로, 고른 기록이 없으면 허용을 저장한 플랫폼을 모두 고른 채로 보여요(2026-12-18 소유자 사진).
+  const providers = (chosen?.id === id ? chosen.list : null) ?? readPicked(id) ?? savedProviders(grants, id, perChannel);
+  const choose = (list) => { setChosen({ id, list }); writePicked(id, list); };
   const disabled = !!busy || !Array.isArray(grants);
   const children = channels.map((room) => permissions(room, providers, id, perChannel.get(room.id).concat(whole)));
   const covered = new Set(children.flatMap(({ on }) => Array.from(on, (g) => g.scope)));
@@ -129,7 +147,7 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
   async function save(changes) {
     if (saving.current || disabled || !changes.length) return;
     saving.current = true;
-    setChosen(providers);
+    choose(providers);
     try { await onChange(changes); } catch { /* The owning settings screen shows the failure. */ }
     finally { saving.current = false; }
   }
@@ -144,7 +162,7 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
         options={options.map((s) => ({ value: s.id, label: s.name || '#' + s.id }))}
         onChange={(value) => { setPicked(Number(value)); setOpen(null); }} />
     </Section>}
-    <ProviderPicker ui={ui} selected={providers} onChange={setChosen} disabled={disabled} />
+    <ProviderPicker ui={ui} selected={providers} onChange={choose} disabled={disabled} />
     {!!providers.length && <>
       {/* 위에서 워크스페이스를 고르면 그 이름이 이미 보이니 묶음 제목으로 되풀이하지 않아요. */}
       <Section title={!active && options.length > 1 ? undefined : workspace?.name || '#' + id} footer={t('composer.permissions.coverage')}>
