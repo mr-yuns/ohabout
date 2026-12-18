@@ -2,7 +2,7 @@
 // Claude Code·Codex 앱처럼 생각·도구·diff 는 한 줄 요약으로 접어 두고(누르면 펼침), 답 글은 펼친 채 보여 줍니다.
 // 같은 종류의 도구가 연달아 나오면 한 줄("파일 3개 읽음")로 묶고, 글 사이에 이어진 일은 다시 한 줄("명령 2개 실행함 · 파일 3개 읽음")로 접습니다(Orca 처럼).
 // 답 끝에는 바뀐 파일을 카드 하나("파일 N개 바뀜")로 모읍니다. 조각 객체가 같으면 다시 그리지 않습니다(memo).
-import React, { createContext, memo, useContext, useEffect, useState } from 'react';
+import React, { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
 import { BusyButton, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { DockPager, DockPagerCtx } from './DockPager.jsx';
@@ -12,25 +12,35 @@ import { LocalFiles, Markdown, PathLink, localFileRef, looksLikeFile } from '../
 import { externalLinkProps, splitUrlTail } from '../lib/externalLink.js';
 import { aiImageSource, thumbOf } from '../lib/fileSource.js';
 import { sentenceLines } from '../lib/lines.js';
+import { usePacedText } from '../lib/pacedReveal.js';
 import { approvalContext } from '../lib/flow.js';
 import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { LIVE_STATES, agentRunCounts, partTaskState, span, stateWord } from '../lib/aiTasks.js';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
+import LiveRows from './LiveRows.jsx';
 
-// 답 글: 바뀐 글만 다시 해석합니다.
+// 답 글: 바뀐 글만 다시 해석합니다. 답·생각 글은 빈 줄 덩어리(chunked)로 나눠, 쓰는 중에도 끝난 덩어리는 다시 해석하지 않아요(PERF-w7).
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
 export const MemoMarkdown = memo((props) => <Markdown html {...props} />);
+// 쓰는 중인 답 글: 고른 속도로 단어씩 드러내고 막 드러난 단어만 짧게 나타나요(lib/pacedReveal.js, 소유자 결정 2026-12-17).
+// live: 아직 이 조각에 글이 오는 중(마지막 조각). 아니면 남은 글을 짧게 마저 드러내요. 드러내는 동안은 미완성 꼬리(** 등)를 그리지 않아요(streaming).
+export const PacedMarkdown = memo(function PacedMarkdown({ text, live, className }) {
+  const paced = usePacedText(text, live);
+  return <MemoMarkdown conversation chunked text={paced.text} className={className} streaming={live || paced.text.length < text.length} fade={paced.fade} />;
+});
 // 보조 AI 칸 id → 그 보조 AI 가 한 일(PartList 가 넣어 줌). 보조 AI 칸을 펼치면 아래에 묶어 보입니다.
 const SubParts = createContext(null);
 
 // 대화 안 찾기(⌘F)의 찾는 말: 찾는 동안 그 말이 든 접힌 칸(생각·도구·고친 파일)을 펼쳐 보입니다(lib/chatFind.js).
 export const FindQuery = createContext('');
+// 쓰는 중인 답의 스크롤 칸({ list, stick, sync }, 내 AI 창이 줍니다). 있으면 쓰는 중인 답도 보이는 줄만 그려요(components/LiveRows.jsx, PERF-w7 순위 2).
+export const LiveScroll = createContext(null);
 const useFoundAny = (list) => { const q = useContext(FindQuery); return list.some((p) => partMatches(p, q)); };
 // 이어진 일을 접은 줄(run)은 안의 조각 가운데 하나라도 찾는 말을 품으면 펼칩니다.
 const useFound = (p) => useFoundAny(p.kind === 'run' ? p.items : [p]);
@@ -119,7 +129,7 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
       {p.done ? <span className="part-label">{thinkingLabel(p)}</span> : <Shimmer className="part-label" text={title || thinkingLabel(p)} />}
       {p.done && title && <span className="part-target" title={title}>{title}</span>}
     </>}>
-      {p.text ? <MemoMarkdown conversation text={p.text} className="part-think-text ai-text chat-prose" /> : null}
+      {p.text ? <MemoMarkdown conversation chunked text={p.text} className="part-think-text ai-text chat-prose" /> : null}
     </Fold>
   );
 });
@@ -318,12 +328,13 @@ const DiffPart = memo(function DiffPart({ p, k }) {
 });
 
 // 일한 조각 하나(묶음·도구·고친 파일·답한 승인): 맨 위 목록과 접은 줄 안이 함께 씁니다.
-function WorkPart({ p, k }) {
+// 조각 객체가 같으면 다시 그리지 않아요(쓰는 중인 답에 조각이 붙을 때 앞선 줄까지 다시 그리지 않게, PERF-w7).
+const WorkPart = memo(function WorkPart({ p, k }) {
   if (p.kind === 'approval') return <ApprovalPart p={p} />; // 이미 답한 승인 줄(기다리는 카드는 접지 않음)
   if (p.kind === 'group') return <GroupPart g={p} k={k} />;
   if (p.kind === 'diff') return <DiffPart p={p} k={k} />;
   return <ToolPart p={p} k={k} />;
-}
+});
 
 // 이어진 일이 모두 같은 종류면 그 종류 아이콘, 섞였으면 겹친 칸 아이콘(고친 파일은 edit)
 function runKind(items) {
@@ -692,29 +703,37 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   // 자세히: 같은 종류도 묶지 않고 이어진 일도 접지 않아, 도구마다 한 줄씩 보입니다.
   const verbose = useContext(PartsView) === 'verbose';
   const grouped = verbose ? nested.top : groupParts(nested.top);
-  const items = runs && !verbose ? runParts(grouped) : grouped;
+  // 묶음·이어진 일 줄은 안의 조각이 그대로면 지난번 객체를 써서, 새 조각이 붙어도 앞선 줄은 다시 그리지 않아요.
+  const keep = useRef(null);
+  if (!keep.current) keep.current = new Map();
+  const items = keepLines(runs && !verbose ? runParts(grouped) : grouped, keep.current);
   const awaitingOuter = useContext(Awaiting);
   const awaiting = awaitingOuter || (parts || []).some((p) => p.kind === 'approval' && p.state === 'pending');
   const dock = useContext(Docked);
   const docked = dockedGroup(items, dock?.ids, (id) => !!approvals?.get(id));
+  const liveScroll = useContext(LiveScroll);
+  const query = useContext(FindQuery);
   if (!items.length) return null;
-  const list = (
-    <div className="parts">
-      {items.map((p, i) => {
-        const k = `${sid}:${p.id}`;
-        if (p.kind === 'run') return <RunPart key={p.id} r={p} k={k} sid={sid} />;
-        if (p.kind === 'group' || p.kind === 'tool' || p.kind === 'diff') return <WorkPart key={p.id} p={p} k={k} />;
-        if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
-        if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
-        if (p.kind === 'text') return p.text.trim() ? <MemoMarkdown conversation key={p.id} text={p.text} className="ai-text chat-prose" streaming={streaming && i === items.length - 1} /> : null;
-        if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
-        if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
-        if (p.kind === 'question') return <QuestionPart key={p.id} p={p} />;
-        if (p.kind === 'activity') return <ActivityPart key={p.id} p={p} k={k} />;
-        return null;
-      })}
-    </div>
-  );
+  const item = (p, i) => {
+    const k = `${sid}:${p.id}`;
+    if (p.kind === 'run') return <RunPart key={p.id} r={p} k={k} sid={sid} />;
+    if (p.kind === 'group' || p.kind === 'tool' || p.kind === 'diff') return <WorkPart key={p.id} p={p} k={k} />;
+    if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
+    if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
+    // 쓰는 중인 답(streaming)의 글은 고르게 드러내요(PacedMarkdown). 지난 기록은 바로 다 보여요.
+    if (p.kind === 'text') return p.text.trim() ? (streaming
+      ? <PacedMarkdown key={p.id} text={p.text} live={i === items.length - 1} className="ai-text chat-prose" />
+      : <MemoMarkdown conversation chunked key={p.id} text={p.text} className="ai-text chat-prose" />) : null;
+    if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
+    if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
+    if (p.kind === 'question') return <QuestionPart key={p.id} p={p} />;
+    if (p.kind === 'activity') return <ActivityPart key={p.id} p={p} k={k} />;
+    return null;
+  };
+  // 쓰는 중인 답(내 AI 창): 보이는 줄만 그려요. 끝난 기록·보조 AI 칸 안은 예전처럼 전부.
+  const list = streaming && liveScroll
+    ? <LiveRows items={items} render={item} scroll={liveScroll} query={query} />
+    : <div className="parts">{items.map(item)}</div>;
   const wrapped = awaiting !== awaitingOuter ? <Awaiting.Provider value={awaiting}>{list}</Awaiting.Provider> : list;
   return ctx !== outer ? <SubParts.Provider value={ctx}>{wrapped}</SubParts.Provider> : wrapped;
 });

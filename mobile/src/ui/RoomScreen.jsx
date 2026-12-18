@@ -1,4 +1,5 @@
 import { useT } from '@app/lib/i18n.jsx';
+import { awayFromBottom } from '@app/lib/toBottom.js';
 import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 // 방과 스레드 화면: 글 목록(위로 올리면 지난 글, 날짜 구분선, 같은 사람의 이어 쓴 글 묶기, 처음 안 읽은 글 표시),
 // 쓰기(멘션·사진·파일), 길게 눌러 메뉴(반응·답글·답장·복사), 왼쪽으로 밀어 답장, 스레드, 판정, 나에게 온 질문에 직접 답하기.
@@ -522,7 +523,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       else { pendingSave.current = el; savePosTimer.current = setTimeout(() => flushRef.current(), SAVE_POS_MS); }
     }
     if (el.scrollTop < 160) loadOlder();
-    if (near) { markRead(messages); if (below) setBelow(0); } else if (!below && el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight) setBelow(-1);
+    if (near) { markRead(messages); if (below) setBelow(0); } else if (!below && awayFromBottom(el)) setBelow(-1); // 조금만 올려도 '맨 아래로'(에이전트 화면과 같은 기준, 2026-12-18 소유자 결정)
   };
   const toBottom = () => {
     const el = scroller.current;

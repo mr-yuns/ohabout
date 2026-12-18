@@ -12,6 +12,7 @@ import { toWire } from '@app/lib/listInput.js';
 import { questionAnswer, QUESTION_STATE_LABEL } from '@app/lib/aiParts.js';
 import { useAiView } from '@app/lib/aiView.js';
 import { copyText } from '@app/lib/copy.js';
+import { awayFromBottom } from '@app/lib/toBottom.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
@@ -560,10 +561,21 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       setOlder(false);
     }
   };
+  // 맨 아래에서 조금만 올라와도 둥근 '맨 아래로' 단추(Mac 에이전트 화면과 같은 기준, lib/toBottom.js)
+  const [away, setAway] = useState(false);
   const onScroll = (e) => {
     const el = e.currentTarget;
     nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const isAway = awayFromBottom(el);
+    if (isAway !== away) setAway(isAway);
     if (el.scrollTop < 160) loadOlder();
+  };
+  const toBottom = () => {
+    const el = scroller.current;
+    if (!el) return;
+    haptic('tap');
+    nearBottom.current = true;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   };
   const send = async (text, image) => {
     nearBottom.current = true;
@@ -618,6 +630,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
           {pull.indicator}
         </div>
+        {away ? <button type="button" className="to-bottom" onClick={toBottom} aria-label={t('mobile.room.toBottom')}><Icon.Down size={18} /></button> : null}
       </div>
       <AiDock dock={dock} approvals={approvals} />
       {s.live.on ? <TodoStrip parts={s.live.parts} /> : null}

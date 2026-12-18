@@ -128,3 +128,9 @@ test('화면: 기본 AI는 에이전트 화면을 열었을 때만 묻고, 대�
   assert.match(read('src/lib/agentSettings.js'), /if \(local\.folderState === 'none' && !down\) return null;/);
 });
 
+
+test('설정: 다른 기기가 봇 기본 플랫폼을 사용 안 함(none)으로 바꾸면 이 Mac 의 기본 플랫폼도 사용 안 함으로 보여요', () => {
+  // 예전에는 대화 플랫폼만 따라 바꿔서, 폰에서 사용 안 함으로 바꾸고 Mac 설정 › 에이전트를 다시 열면 옛 플랫폼이 그대로 보였어요(2026-12-18).
+  const app = read('src/App.jsx');
+  assert.match(app, /const local = isChatPlatform\(platform\) \|\| platform === 'none' \? \{ \.\.\.patch, defaultAi: platform \} : patch;/);
+});

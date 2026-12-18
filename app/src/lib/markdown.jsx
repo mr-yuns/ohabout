@@ -363,13 +363,40 @@ function appendNestedItem(list, item) {
 // 목록 줄 하나를 항목으로 만듭니다(본문과 인용 안이 같이 씁니다).
 // 할 일 목록 항목("- [ ] 할 일", "- [x] 한 일")은 칸 표시와 함께 보입니다(GitHub·Claude 앱처럼, 누를 수는 없음).
 const TASK = /^\[([ xX])\]\s+(.*)$/;
+// 쓰는 중인 답의 마지막 줄에서 막 드러난 단어들을 나타남 요소(.ai-word-in)로 감싸요(lib/pacedReveal.js). base: 이 글이 줄에서 시작하는 자리.
+// 꾸밈(굵게·코드·링크 등)을 가르는 자리에서는 자르지 않아요(그 걸음은 그냥 보임). 걸음마다 key 가 그대로라 이미 나타난 단어는 다시 움직이지 않아요.
+function inlineRanges(text) {
+  const re = new RegExp(INLINE.source, 'gu');
+  const out = [];
+  let m;
+  while ((m = re.exec(text))) { out.push([m.index, m.index + m[0].length]); if (!m[0].length) re.lastIndex++; }
+  return out;
+}
+function fadedInline(text, base, key, ctx) {
+  const ranges = inlineRanges(text);
+  const cuts = [];
+  for (const c of ctx.fade.cuts) {
+    const col = Math.max(0, c.col - base);
+    if (col >= text.length || ranges.some(([a, b]) => col > a && col < b)) continue;
+    if (cuts.length && cuts[cuts.length - 1].col >= col) continue;
+    cuts.push({ col, key: c.key, level: c.level || 1 });
+  }
+  if (!cuts.length) return inline(text, key, ctx);
+  const out = [];
+  if (cuts[0].col > 0) out.push(<React.Fragment key="p">{inline(text.slice(0, cuts[0].col), key, ctx)}</React.Fragment>);
+  cuts.forEach((c, i) => {
+    const end = i + 1 < cuts.length ? cuts[i + 1].col : text.length;
+    out.push(<span key={`f${c.key}`} className="ai-word-in" data-l={c.level}>{inline(text.slice(c.col, end), `${key}-f${c.key}`, ctx)}</span>);
+  });
+  return out;
+}
 function listItemOf(hit, line, key, ctx) {
   const ordered = !!hit[3];
   const depth = Math.min(3, Math.floor(hit[1].replace(/\t/g, '  ').length / 2));
   const task = TASK.exec(hit[4]);
   const kids = task
     ? [<span key="box" className={`md-task${task[1] === ' ' ? '' : ' done'}`} role="img" aria-label={task[1] === ' ' ? tNow('chat.markdown.todo') : tNow('chat.markdown.done')} />, <React.Fragment key="t">{inline(task[2], key, ctx)}</React.Fragment>]
-    : [<React.Fragment key="t">{inline(hit[4], key, ctx)}</React.Fragment>];
+    : [<React.Fragment key="t">{ctx.fade?.line === key ? fadedInline(hit[4], line.length - hit[4].length, key, ctx) : inline(hit[4], key, ctx)}</React.Fragment>];
   return { key, depth, ordered, indent: indentOf(line), number: ordered ? Number(hit[3]) : 0, task: !!task, kids };
 }
 
@@ -434,15 +461,75 @@ function markActivities(src) {
   return { src: out + src.slice(last), blocks };
 }
 
+/**
+ * 글을 따로 그려도 똑같이 그려지는 덩어리로 나눕니다(쓰는 중인 긴 답에서 끝난 덩어리는 다시 해석하지 않게, PERF-w7).
+ * 나누는 곳은 빈 줄뿐이고, 그 빈 줄이 전체를 한 번에 그릴 때도 모든 것을 닫는 곳일 때만 나눠요:
+ * 코드 블록·접는 칸 안이 아니고, 다음 글 줄이 목록 항목이나 들여쓴 줄(목록이 이어질 수 있음)이 아니며, 다음 글 줄이 끝난 줄(뒤에 줄바꿈)일 때.
+ * 돌려주는 것: [{ start(줄 번호, 글이 자라도 그대로), text }]. 붙이면 원래 글과 같아요(나눈 빈 줄만 빠짐).
+ */
+export function markdownChunks(src) {
+  const lines = String(src || '').split('\n');
+  const chunks = [];
+  let start = 0;
+  let code = false;
+  let details = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (details > 0) {
+      details += (line.match(/<details(\s[^>]*)?>/gi) || []).length - (line.match(/<\/details>/gi) || []).length;
+      continue;
+    }
+    if (line.trim().startsWith('```')) { code = !code; continue; }
+    if (code) continue;
+    if (/^\s*<details(\s[^>]*)?>/i.test(line)) {
+      details = (line.match(/<details(\s[^>]*)?>/gi) || []).length - (line.match(/<\/details>/gi) || []).length;
+      continue;
+    }
+    if (line.trim() !== '' || i === start) continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() === '') j++;
+    if (j >= lines.length - 1) continue; // 다음 글 줄이 없거나 아직 쓰는 중인 마지막 줄
+    if (LIST_ITEM.test(lines[j]) || indentOf(lines[j]) >= 2) continue;
+    chunks.push({ start, text: lines.slice(start, i).join('\n') });
+    start = i + 1;
+  }
+  chunks.push({ start, text: lines.slice(start).join('\n') });
+  return chunks;
+}
+
+// 덩어리 하나: 글·표시 방식이 같으면 다시 해석하지 않아요(memo). 언어가 바뀌면 다시 그려요(useT).
+const MarkdownChunk = memo(function MarkdownChunk({ text, streaming, fade = null, names, me, onMention, source, conversation, includeAll, html }) {
+  useT();
+  const files = useContext(LocalFiles);
+  const openImage = useContext(ImageOpener);
+  const ctx = { names, me, onMention, mentionSource: source, files: files?.folder && files.open ? files : null, openImage, html };
+  const lines = String(streaming ? trimOpenTail(text) : text).replace(/\r/g, '').split('\n');
+  if (fade?.length) ctx.fade = { line: lines.length - 1, cuts: fade };
+  return markdownBlocks(lines, { blocks: [] }, ctx, { names, me, onMention, conversation, includeAll, html });
+});
+
 // html: 짧은 꾸밈 태그(<kbd>·<sub> 등)를 요소로 그릴지. 내 에이전트의 답(AiParts 의 MemoMarkdown)에서만 켜요. 받은 채널 글의 태그는 글자 그대로.
-function MarkdownBody({ text, names, me, className = 'msg-body', streaming = false, onMention, conversation = false, includeAll = true, html = false }) {
+// chunked: 글을 빈 줄 덩어리(markdownChunks)로 나눠 덩어리마다 따로 기억해 그려요. 결과 HTML 은 나누지 않을 때와 같아요(내 에이전트의 답에서만 켬).
+// fade: 마지막 줄의 막 드러난 단어 자리([{ col, key }], lib/pacedReveal.js). 덩어리로 그릴 때 마지막 덩어리에만 넘겨요.
+function MarkdownBody({ text, names, me, className = 'msg-body', streaming = false, onMention, conversation = false, includeAll = true, html = false, chunked = false, fade = null }) {
   useT(); // 언어가 바뀌면 다시 그려요(안쪽 함수는 core 의 t 를 써요)
   const files = useContext(LocalFiles);
   const openImage = useContext(ImageOpener);
   const source = useMemo(() => mentionSource(names, includeAll), [names, includeAll]);
   const ctx = { names, me, onMention, mentionSource:source, files: files?.folder && files.open ? files : null, openImage, html };
   const marked = markActivities(String(text || ''));
+  if (chunked && !marked.blocks.length) {
+    const chunks = markdownChunks(marked.src);
+    return <div className={`${className} selectable`}>{chunks.map((c, i) => (
+      <MarkdownChunk key={c.start} text={c.text} streaming={streaming && i === chunks.length - 1} fade={i === chunks.length - 1 ? fade : null} names={names} me={me} onMention={onMention} source={source} conversation={conversation} includeAll={includeAll} html={html} />
+    ))}</div>;
+  }
   const lines = String(streaming ? trimOpenTail(marked.src) : marked.src).replace(/\r/g, '').split('\n');
+  return <div className={`${className} selectable`}>{markdownBlocks(lines, marked, ctx, { names, me, onMention, conversation, includeAll, html })}</div>;
+}
+
+// 줄들을 블록 요소 목록으로 그려요(MarkdownBody·MarkdownChunk 가 같이 씀).
+function markdownBlocks(lines, marked, ctx, { names, me, onMention, conversation, includeAll, html }) {
   const out = [];
   let list = null; // { ordered, roots: [묶음], stack: [지금 열린 묶음들] } — 묶음은 { depth, ordered, items: [{ key, depth, indent, number, kids }] }
   let code = null;
@@ -593,12 +680,12 @@ function MarkdownBody({ text, names, me, className = 'msg-body', streaming = fal
     }
     // 목록·인용·표가 끝난 뒤의 첫 줄이면 그것들을 먼저 닫고 새 문단을 엽니다.
     if (list || quote) flush();
-    (para ||= []).push(<React.Fragment key={idx}>{inline(line, idx, ctx)}</React.Fragment>);
+    (para ||= []).push(<React.Fragment key={idx}>{ctx.fade?.line === idx ? fadedInline(line, 0, idx, ctx) : inline(line, idx, ctx)}</React.Fragment>);
   }
   if (code?.item) closeCode(); // 닫히지 않은 코드 블록(쓰는 중)도 항목 안에
   flush();
   if (code) closeCode();
-  return <div className={`${className} selectable`}>{out}</div>;
+  return out;
 }
 
 // 글·이름표·표시 방식이 같으면 다시 그리지 않아요(memo). 목록의 다른 글이 바뀌거나 입력칸에 글자를 칠 때 글마다 본문 전체를

@@ -44,7 +44,7 @@ const Onboarding = lazyScreen(() => import('./components/Onboarding.jsx'), { whe
 import { createKeyedWriter } from '../core/settingsWriter.mjs';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
 import { openProfile } from './lib/profileCard.js';
-import { defaultSideTab, panesFor, parseRoomPanes, previewPanes, roomPanesKey, setPanes, sideOpen } from './lib/roomPanes.js';
+import { defaultSideTab, enterPanes, panesFor, parseRoomPanes, previewPanes, roomPanesKey, setPanes, sideOpen } from './lib/roomPanes.js';
 import TerminalWorkspace, { useTerminalStatus } from './components/TerminalWorkspace.jsx';
 import { waitingTerminals } from './lib/terminalStatus.js';
 import { sessionKey } from './lib/sessionKeys.js';
@@ -58,7 +58,7 @@ import { hasOrg } from './lib/org.js';
 import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
-import { canPair, coversDesks, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sectionFocus, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
+import { canPair, coversDesks, deskForList, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
 import WorkDivider from './components/WorkDivider.jsx';
 import WorkDrop from './components/WorkDrop.jsx';
 import { chatActiveRoom, chatGeometry, chatLeaves, chatRooms, chatTabCount } from './lib/chatDesk.js';
@@ -466,6 +466,7 @@ export default function App() {
   const sideNarrowRef = useRef(false);
   const peekPrev = useRef(null); // 지난 그리기의 방·포커스·좁음·나란히·스레드(잠깐 연 옆 칸은 이 값이 바뀌는 순간에만 닫아요)
   const openingRoomRef = useRef(null); // 같은 사건에서 방금 연 방(openRoom 뒤 openSide('ai'): 알림·승인·내 AI 열기)
+  const askedSide = useRef(null); // { roomId, tab }: 방을 열면서 함께 고른 옆 칸 탭(아래 방별 칸 되살리기가 그대로 씀)
   // 겹쳐 뜨는 칸은 한 번에 하나(나중에 연 것): 잠깐 여는 옆 칸이 그 방의 스레드와 함께 겹쳐 뜨게 되면(칸 680 미만) 스레드를 닫아요.
   // 스레드가 나란히 놓이면(680 이상) 스레드는 그대로 두고 옆 칸만 그 위에 겹쳐 떠요(잠깐 연 칸은 닫을 칸 계산에서 뺌, panesForClosing).
   const sideWRef = useRef(0);
@@ -474,6 +475,7 @@ export default function App() {
   };
   const openSide = (tab) => {
     if (tab && !openingRoomRef.current && snapRef.current?.room) boardLeave.current?.(snapRef.current.room.dm ? 'dm' : 'channel');
+    if (openingRoomRef.current) askedSide.current = { roomId: openingRoomRef.current, tab };
     if (sideNarrowRef.current) {
       const roomId = openingRoomRef.current ?? currentRef.current;
       if (tab) dropOverlayThread(roomId, sideWRef.current);
@@ -712,7 +714,6 @@ export default function App() {
   // 보이던 다른 책상(탭이 있음)을 숨기지 않고 나란히 놓아요(채널 탭 하나를 열어 둔 채 새 작업을 만들면 채널 탭이 사라진 것처럼 보였음).
   const emptyWhileHidden = useRef({ chat: false, agent: false });
   const pairSoon = useRef(null); // { kind, until }: 비어 있던 그 책상으로 막 바꿔 봤고, 첫 탭이 생기면 나란히 놓을 것
-  const sectionSwitch = useRef(false); // 막대에서 구역을 바꿔 포커스가 옮겨 왔음: 나란히 놓지 않고 그 구역 책상만 보여요(한 구역 한 책상)
   // 불변식 지키기: 포커스 종류가 숨어 있으면 그 종류로 바꿔 보기(알림·⌘P 등으로 포커스가 옮겨 감),
   // 둘 다 보이는 중에 한쪽 탭이 0개가 되면 그 책상을 접고 포커스도 남은 쪽으로(좁은 창 때문에 하나만 보일 때는 저장값을 그대로 둠).
   useLayoutEffect(() => {
@@ -726,9 +727,7 @@ export default function App() {
       if (view[k]) emptyWhileHidden.current[k] = false;
       else if (!counts[k]) emptyWhileHidden.current[k] = true;
     }
-    const bySection = sectionSwitch.current;
-    sectionSwitch.current = false;
-    const canBeside = !bySection && counts[other] > 0 && (pairCols || pairRows);
+    const canBeside = counts[other] > 0 && (pairCols || pairRows);
     if (work.show !== 'both' && work.show !== kind) {
       if (wasEmpty && counts[kind] && work.show === other && canBeside) actWork({ type: 'place', kind, side: placeSide });
       else {
@@ -746,14 +745,15 @@ export default function App() {
       if (view.show !== kind) setMainView(view.show === 'chat' ? 'chat' : 'work');
     }
   });
-  // 구역과 책상 맞추기(MX-001, 2026-12-17 소유자 결정 '한 구역 한 책상'): 막대에서 구역을 바꾸면 그 구역의 책상을 보여요.
-  // 탭이 있는 책상도 구역을 넘어 따라오지 않고(예전에는 채널 탭이 에이전트 구역에 남았음), 탭은 책상마다 남아 돌아오면 다시 보여요.
-  // 이렇게 옮긴 포커스로는 숨어 있던 책상과 나란히 놓지 않아요(위 불변식의 sectionSwitch).
+  // 구역과 빈 책상 맞추기(MX-001): 막대에서 구역을 바꿨는데 보이는 책상이 다른 종류이고 탭이 하나도 없으면
+  // 그 구역의 책상으로 바꿔 보여요(채널 구역에서 에이전트 빈 화면, 에이전트 구역에서 '채널 만들기' 빈 화면이 뜨지 않게).
+  // 탭이 있는 책상은 구역을 넘어 그대로 이어져요(작업 공간 하나).
   useEffect(() => {
-    const want = sectionFocus({ list, mainView, both: view.show === 'both', popout: !!config.windowRoomId });
-    if (!want) return;
-    sectionSwitch.current = true;
-    setMainView(want);
+    if (config.windowRoomId || view.show === 'both') return;
+    const want = deskForList(list);
+    if (!want || want === mainView) return;
+    const shownTabs = mainView === 'work' ? desk.tabs.length : chatTabCount(chatDesk);
+    if (!shownTabs) setMainView(want);
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   workBothRef.current = view.show === 'both';
   // 옆 칸을 칸 기준으로 놓을지(두 책상이 함께 보이거나 채팅 책상이 칸으로 나뉨, lib/workspace.js paneSideRule)
@@ -1412,8 +1412,9 @@ export default function App() {
   const markDirty = (owner, key, base) => { try { const k = sharedDirtyKey(owner, key); if (localStorage.getItem(k) == null) localStorage.setItem(k, JSON.stringify({ base: base || '' })); } catch {} };
   const applyShared = useCallback((patch) => {
     // 봇 기본 플랫폼(bot.platform, docs/features.md "봇")은 이 Mac 의 기본 플랫폼(defaultAi)과 같은 값이에요: 다른 기기에서 바꾸면 여기도 맞춰요.
+    // 사용 안 함('none')도 따라요(예전: 폰에서 사용 안 함으로 바꿔도 Mac 설정에는 옛 플랫폼이 남았음, 2026-12-18).
     const platform = patch?.bot?.platform;
-    const local = isChatPlatform(platform) ? { ...patch, defaultAi: platform } : patch;
+    const local = isChatPlatform(platform) || platform === 'none' ? { ...patch, defaultAi: platform } : patch;
     setPrefs((cur) => ({ ...cur, ...local }));
     window.room.setPrefs(local).catch(() => {}); // 사본(오프라인 때 씀). 서버로 되올리지는 않습니다.
   }, []);
@@ -2000,10 +2001,16 @@ export default function App() {
     if (config.windowRoomId || currentId == null || currentId === panesRoom.current) return;
     panesRoom.current = currentId;
     panesSwitching.current = true;
-    const p = panesFor(panesList.current.list, currentId);
+    // 채널을 열면 채팅방이 먼저(2026-12-18 소유자 결정): 화면에 없던 대화를 열면 작업 공간 탭은 닫힌 채로(lib/roomPanes.js enterPanes)
+    const asked = askedSide.current?.roomId === currentId ? askedSide.current.tab : undefined;
+    askedSide.current = null;
+    const p = enterPanes(panesFor(panesList.current.list, currentId), { asked, wasShown: shownBefore.current.has(currentId) });
     setAiOpen(p.ai);
     setInfoOpen(p.info);
   }, [currentId, config.windowRoomId]);
+  // 지난 그림에서 화면(분할한 다른 칸)에 보이던 대화: 그 칸을 눌러 포커스만 옮기면 보이던 옆 칸을 그대로 둬요(위 되살리기)
+  const shownBefore = useRef(new Set());
+  useLayoutEffect(() => { shownBefore.current = new Set(previewRooms); });
   useEffect(() => {
     if (panesSwitching.current) { panesSwitching.current = false; return; }
     if (config.windowRoomId || currentId == null || currentId !== panesRoom.current) return;

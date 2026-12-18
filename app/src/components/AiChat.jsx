@@ -3,11 +3,12 @@
 // 채널 기능은 channel로 받고, 개인 답변 전달은 홈의 PersonalReplyShare에서 처리합니다.
 import { decisionRequestDraft } from '../../core/decisionRequest.mjs';
 import { parseActivityDraft } from '../lib/activityDraft.js';
+import { awayFromBottom } from '../lib/toBottom.js';
 import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activityRequest.mjs';
 import './activity.css';
 import { switchLine } from '../../core/workspaceSwitch.mjs';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
-import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
@@ -44,9 +45,11 @@ import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
-import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
+import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { BackgroundTray } from './BackgroundTray.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
+import { onRevealSettled } from '../lib/pacedReveal.js';
+import { anchorDelta } from '../lib/liveRows.js';
 import { LIVE_STATES, ago, bgEditText, cleanBoard, clock as limitClock, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
@@ -62,20 +65,26 @@ import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
 import { t as coreT } from '../../core/i18n/index.mjs';
 import { Shimmer } from '../ui/Shimmer.jsx';
+import { createLiveStore } from '../lib/liveStore.js';
 
 // 내 AI 와 나눈 기록을 읽고, 새로 생기는 줄을 이어 붙입니다. api: 그 범위의 통로(없으면 빈 기록).
 // live: 그 범위에서 지금 쓰는 중인 진행(조각)과 줄 서 있는 내 요청. 메인 프로세스가 범위마다 들고 있어서, 열 때 받아 오고 묶음으로 이어 받습니다.
-export function useAiLog(api) {
+// paused: 이 대화가 숨은 칸(display: none)에 있음. 진행은 계속 받아 두되 다시 그리지 않고, 다시 보이면 받아 둔 진행을 한 번에 그려요
+// (세션 여럿을 탭으로 열어 두면 숨은 탭도 50ms 묶음마다 다시 그렸어요, PERF-w7).
+// store: 진행을 이 훅의 상태로 두지 않고 liveStore 로만 내줘요. 진행을 그리는 곳(AiChat 의 liveStore)만 구독해서, 이 훅을 쓰는 부품
+// (홈의 세션: 머리 줄·메뉴)은 묶음마다 다시 그리지 않아요(PERF-w7 순위 5).
+export function useAiLog(api, { paused = false, store = false } = {}) {
   const [entries, setEntries] = useState([]);
   const [logLoaded, setLogLoaded] = useState(false);
-  const [live, setLiveState] = useState(emptyLive);
-  const liveRef = useRef(live);
-  const setLive = (next) => { liveRef.current = next; setLiveState(next); };
+  const liveStore = useMemo(createLiveStore, []);
+  const live = useLiveStore(store ? null : liveStore, null);
+  const setLive = liveStore.set;
+  useLayoutEffect(() => { liveStore.pause(paused); }, [liveStore, paused]);
   const key = api?.key ?? null;
   useEffect(() => {
     setEntries([]);
     setLogLoaded(false);
-    setLive(emptyLive());
+    liveStore.set(emptyLive(), true);
     if (!api) return undefined;
     let alive = true;
     let fetching = false;
@@ -85,7 +94,7 @@ export function useAiLog(api) {
       fetching = true;
       api.live().then((snap) => {
         if (!alive) return;
-        const cur = liveRef.current;
+        const cur = liveStore.latest();
         if (snap?.live && cur.streamId === snap.live.streamId && cur.seq > snap.live.seq) return setLive({ ...cur, queue: snap.queue || cur.queue, extra: snap.extra || cur.extra || {} });
         setLive(fromSnapshot(snap, cur));
       }).catch(() => {}).finally(() => { fetching = false; });
@@ -97,13 +106,14 @@ export function useAiLog(api) {
       api.onLog((entry) => {
         setEntries((list) => (list.some((x) => x.id === entry.id) ? list.map((x) => (x.id === entry.id ? entry : x)) : [...list, entry]));
         // 진행이 기록으로 넘어옴: 같은 그리기에서 진행을 비워 말풍선이 두 번 보이거나 비지 않게 합니다.
-        const cur = liveRef.current;
+        const cur = liveStore.latest();
         if (entry.streamId && entry.streamId === cur.streamId && ['ai', 'answer', 'error'].includes(entry.type)) setLive({ ...emptyLive(), queue: cur.queue, extra: cur.extra || {} });
       }),
       api.onStream((msg) => {
-        const r = applyLive(liveRef.current, msg);
+        const cur = liveStore.latest();
+        const r = applyLive(cur, msg);
         // heardAt: 진행 소식(조각·범위 상태)을 마지막으로 받은 때(이 Mac 시계). "소식 없음" 판단에 씁니다(lib/aiTasks.js quietFor).
-        if (r.state !== liveRef.current) setLive({ ...r.state, heardAt: Date.now() });
+        if (r.state !== cur) setLive({ ...r.state, heardAt: Date.now() });
         if (r.refetch) refetch();
       }),
     ];
@@ -112,7 +122,25 @@ export function useAiLog(api) {
       offs.forEach((off) => off());
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { entries, live, setEntries, logLoaded };
+  return { entries, live: store ? null : live, liveStore, setEntries, logLoaded };
+}
+
+const EMPTY_LIVE = emptyLive();
+// store 가 있으면 그 진행을 구독하고, 없으면 fallback 을 그대로 돌려줘요(진행을 props 로 받는 곳과 같이 쓰려고).
+// useSyncExternalStore 를 쓰지 않아요: 그건 알림마다 바로(동기) 그려서, 세션 여럿의 묶음이 한 번에 그려지던 것이 따로따로 그려졌어요(실측 커밋 34 → 73/s).
+// 보통 상태 갱신으로 알려서 React 가 가까이 온 갱신을 한 번에 그려요.
+export function useLiveStore(store, fallback) {
+  const [, bump] = useReducer((n) => n + 1, 0);
+  const value = store ? store.get() : fallback;
+  const seen = useRef(value);
+  seen.current = value;
+  useLayoutEffect(() => {
+    if (!store) return undefined;
+    const off = store.subscribe(bump);
+    if (store.get() !== seen.current) bump(); // 그린 뒤 구독 전에 바뀐 것
+    return off;
+  }, [store]);
+  return value;
 }
 
 // 내 AI 입력칸에 쓰던 글은 방마다 이 Mac 에 남기고(방 입력칸 초안처럼 draft: 로 두어 로그아웃하면 지워짐),
@@ -903,9 +931,11 @@ function QueuedRequest({ q, why, onAction }) {
  * top: 모델 줄 위에 둘 안내 · empty: 빈 화면 · idleText: 입력칸의 안내 글 · offText: 보낼 수 없을 때의 안내 글
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
-export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
+export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live: liveProp = null, liveStore = null, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
   prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
   const { t, locale } = useT();
+  // 진행: liveStore 가 오면 여기서 구독해요(넘겨준 부품은 묶음마다 다시 그리지 않음), 아니면 props 의 live.
+  const live = useLiveStore(liveStore, liveProp) || EMPTY_LIVE;
   const view = useAiView(); // 끝난 차례를 보이는 방식(이 Mac 하나에 한 값, ⌃O)
   // 변경 사항 창: 바뀐 파일 카드의 [검토]가 그 차례의 파일로 엽니다. 채널 작업 공간은 이 대화 위를 넓게 덮는 시트로(옆에 둘 자리가 없음),
   // 홈의 작업은 부른 쪽(Home 의 SoloView)이 작업 정보 칸 자리에 엽니다. reviewKey: 에이전트 탭의 작업 공간 탭 키(⌘⌥B 가 그 탭 키로 엶).
@@ -962,6 +992,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const [rewindAsk, setRewindAsk] = useState(null); // 되감기 확인 { e, files }
   const [rewinding, setRewinding] = useState(false);
   const [newBelow, setNewBelow] = useState(false); // 위로 올려 읽는 사이 아래에 새 내용이 생김
+  const [away, setAway] = useState(false); // 맨 아래에서 조금이라도 올라와 있음: 둥근 '맨 아래로' 단추(lib/toBottom.js)
   const [histSearch, setHistSearch] = useState(null); // ⌃R 로 연 지난 요청 검색 { query, pick }
   const histNav = useRef({ at: -1, draft: '' }); // ↑·↓ 로 부른 지난 요청의 자리와 부르기 전에 쓰던 글
   const slashOff = useRef(false); // Esc로 닫았으면 그 "/…" 는 글자로 둡니다.
@@ -1142,6 +1173,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     if (restoring.current === null) stick.current = next;
     if (bottom) setNewBelow(false);
+    const isAway = awayFromBottom(el);
+    if (isAway !== away) setAway(isAway); // 값이 바뀔 때만 다시 그려요(스크롤마다 그리지 않게)
     scrollMemo.set(scopeKey, { top: el.scrollTop, stick: stick.current });
     if (el.scrollTop < 120 && !stick.current) loadOlder(); // 맨 위 가까이 올리면 지난 대화를 더 읽습니다(홈)
   }
@@ -1245,7 +1278,32 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 찾는 말·기록·진행이 바뀌면 다시 찾습니다(찾는 말이 든 접힌 칸은 FindQuery 로 펼쳐진 뒤의 글자에서).
   const findQuery = find?.query || '';
   // 긴 기록은 보이는 줄만 그립니다(components/VirtualRows.jsx): 찾는 말이 든 줄과 찾기로 가려는 줄은 화면 밖이어도 그려서, 찾기가 접힌 칸·먼 줄까지 그대로 맞습니다.
-  const virtualScroll = useMemo(() => ({ list, stick, sync: follow.sync }), [follow.sync]);
+  // 쓰는 중인 답이 기록으로 넘어갈 때 읽던 자리(components/LiveRows.jsx 가 떨어질 때 넣음): 기록에서 같은 글을 찾아 그 글이 같은 높이에 오게 스크롤을 맞춰요.
+  const handoff = useRef(null);
+  const handoffScope = useRef(scopeKey);
+  const virtualScroll = useMemo(() => ({ list, stick, sync: follow.sync, handoff }), [follow.sync]);
+  useLayoutEffect(() => {
+    if (handoffScope.current !== scopeKey) { handoffScope.current = scopeKey; handoff.current = null; return; } // 다른 대화로 옮김: 넘길 자리 없음
+    const h = handoff.current;
+    const el = list.current;
+    if (!h || streaming || !el || !inner.current) return;
+    if (stick.current || performance.now() - h.at > 2000) { handoff.current = null; return; }
+    const lt = el.getBoundingClientRect().top;
+    const tops = [];
+    for (const reply of [...inner.current.querySelectorAll('.ai-reply:not(.live)')].slice(-2)) {
+      const w = document.createTreeWalker(reply, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) {
+        if (!t.data.includes(h.text)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        tops.push(range.getBoundingClientRect().top - lt);
+      }
+    }
+    const d = anchorDelta(tops, h.top);
+    if (d === null) return; // 기록이 아직 안 그려졌으면 다음 그릴 때(2초까지)
+    handoff.current = null;
+    if (Math.abs(d) >= 1) { el.scrollTop += d; follow.sync(el); }
+  }, [streaming, entries, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const findTarget = find?.target || '';
   const keepRows = useMemo(() => {
     if (entries.length <= VIRTUAL_MIN) return null;
@@ -1253,6 +1311,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (findTarget) ids.add(findTarget);
     return ids;
   }, [entries, findQuery, findTarget]);
+  // 쓰는 중인 답의 드러내기는 진행이 멈춘 뒤에도 잠깐(최대 약 300ms) 글을 더 드러내요. 찾기가 열려 있으면 드러내기가 끝날 때 다시 훑어 마지막 단어까지 찾아요.
+  const [revealDone, bumpRevealDone] = useReducer((n) => n + 1, 0);
+  useEffect(() => (focused && find ? onRevealSettled(bumpRevealDone) : undefined), [focused, !!find]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!focused || !find) return undefined;
     const raf = requestAnimationFrame(() => {
@@ -1277,7 +1338,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [findQuery, entries, live.parts, !!find, focused, highlightNames]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [findQuery, entries, live.parts, !!find, focused, highlightNames, revealDone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "/" 목록: (채널이면 맨 위 ohabout 단축어) 이어서 지금 AI 의 명령·스킬·MCP. 목록은 "/" 를 처음 칠 때 읽고, 못 읽으면 ohabout 것만 보여 줍니다.
   const firstAi = useRef(ai);
@@ -1694,7 +1755,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {/* 지금 쓰는 중인 답: 끝나면 같은 자리에서 기록 줄로 바뀌고, 모양은 그대로입니다. */}
             {streaming && (
               <div className="ai-reply live">
-                <PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
+                <LiveScroll.Provider value={virtualScroll}><PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider>
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
                 {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><Shimmer className="part-label" text={t('ai.chat.preparing')} /></div></div>}
               </div>
@@ -1738,7 +1799,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
           </Docked.Provider>
           </FindQuery.Provider>
         </div>
-        {newBelow && <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />{t('ai.chat.newBelow')}</button>}
+        {newBelow ? <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />{t('ai.chat.newBelow')}</button>
+          : away && <button type="button" className="to-bottom" onClick={toBottom} aria-label={t('ai.chat.toBottom')} title={t('ai.chat.toBottom')}><Icon.Down size={18} /></button>}
         {rewindAsk && (
           <ConfirmModal qkey={rewindAsk.e.id + (rewindAsk.conflict ? '-chat' : '')} busy={rewinding} title={rewindAsk.conflict ? t('ai.chat.rewindKeep', { conflict: rewindAsk.conflict }) : t('ai.chat.rewindAsk')}
             checkbox={rewindAsk.files ? t(rewindAsk.legacy ? 'ai.chat.rewindFilesLegacy' : 'ai.chat.rewindFiles', { n: rewindAsk.files }) : undefined}

@@ -106,8 +106,8 @@
 .ghost-tip { animation: m-out 110ms var(--ease-in) forwards !important; }
 
 /* 알림(토스트)의 움직임은 ui/toast.css(폰과 공용) */
-.new-below, .new-pill, .approval-strip, .chat-font-badge { animation: m-rise var(--dur) var(--ease-out) both; }
-.new-below, .new-pill { animation-name: m-rise-center; }
+.new-below, .new-pill, .to-bottom, .approval-strip, .chat-font-badge { animation: m-rise var(--dur) var(--ease-out) both; }
+.new-below, .new-pill, .to-bottom { animation-name: m-rise-center; }
 @keyframes m-rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes m-rise-center { from { opacity: 0; transform: translate(-50%, 6px); } }
 
