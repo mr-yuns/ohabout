@@ -61,7 +61,9 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
   // 칸마다 최소 너비(SessionDesk 가 그릴 때 적음): ⌘⌥[·] 와 칸 옮기기가 화면에 그린 것과 같은 칸 크기로 계산하게 해요.
   const geometryOpts = useRef(null);
   const switchOpener = useRef(null);
-  const showSwitcher = () => { switchOpener.current = document.activeElement; setSwitching(true); };
+  // replaceKey: 새 작업 시작 화면의 [기존 작업 열기] 카드로 열면 고른 작업이 그 시작 탭을 바꿔 끼워요([최근 작업 이어서] 카드와 같음). ⌘P·[작업으로 이동] 메뉴는 그대로 새 탭.
+  const switchReplace = useRef(null);
+  const showSwitcher = (how) => { switchOpener.current = document.activeElement; switchReplace.current = how?.replaceKey || null; setSwitching(true); };
   useEffect(() => { available.current = true; return () => { available.current = false; }; }, []);
   const current = useRef(state);
   current.current = state;
@@ -275,6 +277,8 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
   async function chooseSession(choice, destination = 'current') {
     const original = current.current;
     const target = original.panes[original.activePane];
+    const replace = switchReplace.current;
+    switchReplace.current = null;
     setSwitching(false);
     let moved = false;
     try {
@@ -284,11 +288,14 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
       const open = state.tabs.some(tab => tab.id === choice.id);
       if (!open && choice.tab) { onToast(t('session.term.tabClosed')); return; }
       const pane = target ? state.panes.indexOf(target) : -1;
-      if (destination !== 'current' && pane >= 0 && target !== choice.id) {
+      const dropped = destination !== 'current' && pane >= 0 && target !== choice.id;
+      if (dropped) {
         dispatch({ type: 'drop', id: choice.id, source: open ? 'tab' : 'list', target: { pane, zone: destination } });
       } else if (open) {
         dispatch({ type: 'select', id: choice.id });
       } else openChat(choice.id);
+      // 카드로 연 창: 열거나 이미 열린 탭으로 옮긴 뒤 시작 탭을 닫아요(Home.jsx 시작 화면 onOpenKey 와 같은 순서). 칸 나누기(⌘↵)로 고르면 시작 탭은 그 칸에 남아요.
+      if (!dropped && replace && replace !== choice.id && state.tabs.some(tab => tab.id === replace)) dispatch({ type: 'close', id: replace, forget: true });
       moved = true;
       onHome();
       focusDeskInput();

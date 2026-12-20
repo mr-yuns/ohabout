@@ -992,7 +992,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
       <div className="ai-start-cards">
         <button type="button" className="ai-start-card" disabled={!lastRow || !onOpenKey} onClick={() => lastRow && onOpenKey?.(lastRow.key)}><span className="ai-start-card-ic"><Icon.Refresh size={14} /></span><b>{t('solo.ui.resumeRecent')}</b><small>{lastRow ? sessionName(lastRow) : t('solo.ui.nothingToResume')}</small></button>
         <button type="button" className="ai-start-card" disabled={!onOpenTerminal} onClick={() => onOpenTerminal?.(ai, sessionFolder)}><span className="ai-start-card-ic"><Icon.Terminal size={14} /></span><b>{t('solo.ui.termMode')}</b><small>{ai}{folder.name ? t('solo.ui.inFolder', { name: folder.name }) : ''}</small></button>
-        <button type="button" className="ai-start-card" onClick={() => onShowList?.()}><span className="ai-start-card-ic"><Icon.Search size={14} /></span><b>{t('solo.ui.openExisting')}</b><small>{t('solo.ui.openExistingSub')}</small></button>
+        {/* 부제가 알려 주는 ⌘P 와 같은 작업 찾기 창(이름·폴더로 찾음, SessionSwitcher). 목록만 여는 것은 목록이 이미 열려 있으면 바뀌는 게 없었어요(점검 MF-14). 여기서 고르면 [최근 작업 이어서]처럼 이 시작 탭을 바꿔 끼워요(replaceKey) */}
+        <button type="button" className="ai-start-card" onClick={() => (desk?.showSwitcher ? desk.showSwitcher({ replaceKey: skey }) : chatActions.resume())}><span className="ai-start-card-ic"><Icon.Search size={14} /></span><b>{t('solo.ui.openExisting')}</b><small>{t('solo.ui.openExistingSub')}</small></button>
       </div>
       {recentFolders.length > 0 && (
         <div className="ai-start-folders">

@@ -489,16 +489,19 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
           <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
           {foot}
           <span className="grow" />
-          {chip}
-          {showStop ? (
-            <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('ai.chat.stop')}>
-              {stopping ? <Spinner small /> : <span className="stop-square" aria-hidden="true" />}
-            </button>
-          ) : (
-            <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={t('composer.send')}>
-              {sending ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
-            </button>
-          )}
+          {/* 플랫폼 칩과 보내기(멈추기)는 한 묶음: 한 줄에 다 안 들어가면 둘이 함께 다음 줄 오른쪽으로 내려가요(tasks.css .ai-composer-end) */}
+          <span className="ai-composer-end">
+            {chip}
+            {showStop ? (
+              <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('ai.chat.stop')}>
+                {stopping ? <Spinner small /> : <span className="stop-square" aria-hidden="true" />}
+              </button>
+            ) : (
+              <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={t('composer.send')}>
+                {sending ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
+              </button>
+            )}
+          </span>
         </div>
       </div>
       {over ? <p className="inline-error">{t('mobile.aiParts.tooLong', { n: TEXT_MAX })}</p> : null}
