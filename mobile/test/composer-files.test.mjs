@@ -56,7 +56,9 @@ test('타일 모양: 정사각형·토큰 테두리, 그림은 잘리지 않게,
   assert.match(css, /\.up-tile\.is-file \.up-open \{ flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 8px 6px; \}/);
   assert.match(css, /\.up-tile \.up-name \{ flex: none;/);
   // 보내는 중 표시 뒤 타일 바탕색 작은 원(PX-E04)
-  assert.match(css, /\.up-busy::before \{ content: ''; width: 2rem; height: 2rem; border-radius: 50%; background: var\(--surface\); \}/);
+  // 보내는 중: 타일 전체를 바탕색으로 고르게 덮고(글자 일부만 지우지 않게) 진행 표시는 그 위에(점검 PX-E04)
+  assert.match(css, /\.up-busy::before \{ content: ''; position: absolute; inset: 0; border-radius: inherit; background: var\(--surface\); opacity: \.6; \}/);
+  assert.match(css, /\.up-busy > \* \{ position: relative; \}/);
   // 새 작업 시트 아래 진행 줄과 실패 줄은 같은 왼쪽(PX-E05)
   assert.match(css, /\.sheet-footer > \.sheet-note \{ text-align: left; \}/);
   // 누르면 방 화면의 보기 화면(FileViewer)으로 엽니다

@@ -688,10 +688,10 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .up-meta { margin-top: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-xs); line-height: var(--lh-tight); }
 /* 올리는 중: 흐리게 하고 가운데 진행 표시 */
 .up-tile.pending .up-open { opacity: .5; }
-.up-busy { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sub); pointer-events: none; }
-/* 진행 표시가 흐린 이름 글자와 겹쳐도 읽히게 뒤에 타일 바탕색 작은 원(점검 PX-E04) */
-.up-busy::before { content: ''; width: 2rem; height: 2rem; border-radius: 50%; background: var(--surface); }
-.up-busy::before, .up-busy > * { grid-area: 1 / 1; }
+.up-busy { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; color: var(--sub); pointer-events: none; }
+/* 진행 표시가 흐린 이름 글자와 겹쳐도 읽히게 타일 전체를 바탕색으로 고르게 덮어요(글자 일부만 지우지 않게, 점검 PX-E04) */
+.up-busy::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--surface); opacity: .6; }
+.up-busy > * { position: relative; }
 /* 빼기 × : 그림 위에서도 보이게 어두운 반투명 바탕의 작은 원, 누르는 자리는 둘레까지 넓힘 */
 .up-tile .up-x { position: absolute; top: .25rem; right: .25rem; z-index: 1; width: 1.5rem; height: 1.5rem; background: rgba(20, 20, 19, .62); color: #fff; }
 .up-tile .up-x::after { content: ''; position: absolute; inset: -.35rem; }
