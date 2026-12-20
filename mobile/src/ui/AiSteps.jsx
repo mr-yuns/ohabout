@@ -13,6 +13,8 @@ import {
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
 import { Icon, Spinner, haptic } from './parts.jsx';
+import { AgentOpen } from './agentOpen.js';
+import { agentRefOf } from '@app/lib/agentPane.js';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import { sameScope, toolName } from './aiState.js';
 import { LIVE_STATES, ago, hasRunningCommand, partTaskState, quietFor, span, stateWord } from '@app/lib/aiTasks.js';
@@ -89,7 +91,8 @@ function useClipped(ref, open) {
 
 // 한 줄: 머리(표시·이름·대상·꼬리)를 누르면 길게 잘린 대상이 모두 보이고, 안에 든 것(body: 명령과 출력, kids: 보조 AI 안의 일·묶음)이 있으면 펼칩니다.
 // 펼쳐도 보일 것이 없는 줄(안에 든 것이 없고 머리 글도 다 보임)은 누르는 줄이 아니라 펼침 표시(⌄)를 그리지 않아요(Mac 의 Fold 와 같게).
-function Step({ mark, label, target = '', tail = null, kids = null, body = null, className = '', open: initial = false }) {
+// onPress: 펼치는 대신 다른 화면으로 가는 줄(보조 에이전트 줄 → 상세 화면, 설계 agent-activity P4). 끝에 › 를 그려요.
+function Step({ mark, label, target = '', tail = null, kids = null, body = null, className = '', open: initial = false, onPress = null }) {
   // 생각·명령 같은 줄은 보기 방식과 상관없이 닫힌 채(> 표시) 시작해요(2026-12-16 소유자, Mac Fold 와 같음). 자세히 보기는 묶지 않고 한 줄씩 보일 뿐이에요.
   const openAll = useContext(StepsOpen);
   const [open, setOpen] = useState((initial || openAll) && !!(kids || body));
@@ -102,9 +105,10 @@ function Step({ mark, label, target = '', tail = null, kids = null, body = null,
       <span className="ai-step-label">{label}</span>
       {target ? <span className="ai-step-target">{target}</span> : null}
       {tail}
-      {can ? <Icon.Chevron open={open} size={12} /> : <span className="ai-step-caret" aria-hidden="true" />}
+      {onPress ? <Icon.Right size={12} /> : can ? <Icon.Chevron open={open} size={12} /> : <span className="ai-step-caret" aria-hidden="true" />}
     </>
   );
+  if (onPress) return <div ref={ref} className={['ai-step', className].filter(Boolean).join(' ')}><button type="button" className="ai-step-head" onClick={onPress}>{head}</button></div>;
   return (
     <div ref={ref} className={['ai-step', className, open ? 'open' : ''].filter(Boolean).join(' ')}>
       {can ? <button type="button" className="ai-step-head" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>{head}</button> : <div className="ai-step-head">{head}</div>}
@@ -156,7 +160,9 @@ function ToolRow({ p, kids }) {
   const taskLive = LIVE_STATES.has(partTaskState(p, board.byId));
   const mark = <span className="ai-step-mark"><Mark status={p.status} kind={p.group} />{taskLive && p.status !== 'running' ? <i className="ai-task-dot sm run" aria-hidden="true" /> : null}</span>;
   const body = toolInput(p) || toolOutput(p) ? <ToolBody p={p} /> : null;
-  return <Step className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
+  const openAgent = useContext(AgentOpen);
+  const press = openAgent && p.group === 'agent' ? () => openAgent(agentRefOf(p)) : null;
+  return <Step onPress={press} className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
 }
 
 function DiffRow({ p }) {
@@ -376,6 +382,12 @@ export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact'
 
 /** 일하는 중인 진행의 단계 줄(같은 표시, 글은 차례대로 Markdown). 할 일은 입력칸 위 줄이 맡아요. */
 const LIVE_SKIP = ['todo'];
+/** 보조 에이전트 상세 화면(AgentDetail.jsx)의 한 일: 그 에이전트의 글은 답처럼(마크다운), 단계는 묶지 않고 한 줄씩 */
+export function AgentSteps({ parts, ai = '', me = null }) {
+  const ctx = useMemo(() => ({ ai, scope: null, textAs: 'md', verbose: true, awaiting: false, me, streamingId: '' }), [ai, me]);
+  return <Steps.Provider value={ctx}><PartList parts={parts} grouped={false} /></Steps.Provider>;
+}
+
 export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false }) {
   const last = [...parts].reverse().find((p) => p.kind === 'text' && !p.sub && p.text)?.id;
   const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, me, streamingId: on ? last || '' : '', live: true }), [ai, scope, awaiting, me, on, last]);

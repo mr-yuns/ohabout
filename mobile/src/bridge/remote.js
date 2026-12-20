@@ -120,7 +120,11 @@ export class RemoteAi extends Emitter {
     };
     // 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): 홈 대화(key)나 채널(roomId) 하나. 옛 Mac 은 bad_op → 화면이 단추를 숨김
     const scopeArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
-    this.tasks = { stop: (scope, taskId) => this.request('task.stop', { ...scopeArgs(scope), taskId }) };
+    // log: 보조 에이전트 상세(설계 agent-activity P4). ref: { taskId?, toolUseId?, thread?, rev? } → { log }(같은 판이면 { log: { same, rev } })
+    this.tasks = {
+      stop: (scope, taskId) => this.request('task.stop', { ...scopeArgs(scope), taskId }),
+      log: (scope, ref = {}) => this.request('task.log', { ...scopeArgs(scope), ...Object.fromEntries(['taskId', 'toolUseId', 'thread', 'rev'].filter((k) => typeof ref[k] === 'string' && ref[k]).map((k) => [k, ref[k]])) }),
+    };
     this.wait = { action: (scope, action) => this.request(`wait.${action}`, scopeArgs(scope)) };
     // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
     const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });

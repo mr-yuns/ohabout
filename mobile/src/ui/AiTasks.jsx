@@ -4,10 +4,12 @@
 //   TaskSheet  줄 목록(이름 · 상태 · 경과, 둘째 줄 요약) → 줄을 누르면 그 작업의 상세(도구 수·마지막 활동·단계, 출력은 Mac 에서)
 //   LimitCard  떠 있는 카드(둥글기 20·안쪽 16, 단추 44): 언제 이어 가는지, [지금 취소]·[지금 다시 시도] 등
 // 글·계산은 @app/lib/aiTasks.js(Mac 과 같음). 시각은 Mac 시계라 skew(폰 − Mac)를 뺀 "Mac 의 지금"으로 셉니다.
-import React, { createContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { LIVE_STATES, limitWaitText, stateWord, statusPieces, statusView, taskNote, taskTail } from '@app/lib/aiTasks.js';
 import { Icon, Sheet, errorText, haptic } from './parts.jsx';
+import { AgentOpen } from './agentOpen.js';
+import { agentRefOfTask } from '@app/lib/agentPane.js';
 
 const KIND_ICON = { agent: 'Bot', shell: 'Terminal', terminal: 'Terminal', monitor: 'Search', workflow: 'Layers', other: 'Layers' };
 
@@ -75,6 +77,9 @@ export function TaskSheet({ open, onClose, view, now, onStop = null, toast = nul
   const [picked, setPicked] = useState(null);
   const [endedOpen, setEndedOpen] = useState(false);
   useEffect(() => { if (!open) setPicked(null); }, [open]);
+  // 보조 에이전트 줄은 상세 화면으로(받은 지시·한 일·결과, 설계 agent-activity P4), 다른 작업은 이 시트 안의 최근 단계로
+  const openAgent = useContext(AgentOpen);
+  const pick = (x) => (openAgent && x.kind === 'agent' ? openAgent(agentRefOfTask(x)) : setPicked(x.id));
   const rows = [...view.live, ...view.trouble, ...view.recent];
   const task = picked ? [...rows, ...view.ended].find((x) => x.id === picked) : null;
   const stop = async (x) => {
@@ -106,12 +111,12 @@ export function TaskSheet({ open, onClose, view, now, onStop = null, toast = nul
       ) : (
         <>
           <ul className="ai-task-list" role="list">
-            {rows.map((x) => <TaskRow key={x.id} x={x} now={now} onPick={() => setPicked(x.id)} />)}
+            {rows.map((x) => <TaskRow key={x.id} x={x} now={now} onPick={() => pick(x)} />)}
           </ul>
           {view.ended.length ? (
             <>
               <button type="button" className="link-btn ai-task-more" aria-expanded={endedOpen} onClick={() => setEndedOpen((v) => !v)}>{t('ai.tasks.ended', { n: view.ended.length })}</button>
-              {endedOpen ? <ul className="ai-task-list" role="list">{view.ended.map((x) => <TaskRow key={x.id} x={x} now={now} onPick={() => setPicked(x.id)} />)}</ul> : null}
+              {endedOpen ? <ul className="ai-task-list" role="list">{view.ended.map((x) => <TaskRow key={x.id} x={x} now={now} onPick={() => pick(x)} />)}</ul> : null}
             </>
           ) : null}
         </>

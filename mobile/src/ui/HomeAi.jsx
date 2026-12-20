@@ -531,7 +531,7 @@ function useReadWhileShown(room, key, active) {
   }, [room, key, active]);
 }
 
-export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, onBack, onOpen = null }) {
+export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, onBack, onOpen = null, onAgent = null }) {
   const { t } = useT();
   useReadWhileShown(room, sKey, active);
   // 목록에서 받아 둔 이 작업 줄(고정·이름). 이름을 바꾸면 다시 받아 머리 제목도 바꿔요.
@@ -549,7 +549,7 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, 
   return (
     <>
       <AiChat
-        room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
+        room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack} onAgent={onAgent}
         title={row.name || name || t('home.board.newTask')} sub={<span className="plat-inline"><AgentIcon icon={agentIconOf(ai)} label={aiName(ai)} size={12} />{[aiName(ai), folder].filter(Boolean).join(' · ')}</span>}
         placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
         // 정보는 두세 줄(에이전트는 머리 부제에 있어요), 동작은 이름 바꾸기·분기·삭제만(B7)
