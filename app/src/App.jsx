@@ -2521,7 +2521,7 @@ export default function App() {
         if (msg.kind === 'turn') notify(turnNotifyText(msg), msg.roomId, 'info', 'flow'); // 내 차례가 된 단계: 누르면 그 방의 진행 현황
         if (msg.kind === 'assign') notify(assignNotifyText(msg), msg.roomId, 'info', 'flow'); // 같은 역할 구성원이 분담을 요청함
         if (msg.kind === 'returned') notify(returnedNotifyText(msg), msg.roomId, 'info', 'flow'); // 분담 요청한 할 일을 돌려보냄(내 할 일로 돌아옴)
-        if (msg.kind === 'stage_nominated') notify(stageNominatedNotifyText(msg), msg.roomId, 'info', 'flow'); // 단계 담당자로 지목받음: 누르면 진행 현황의 단계 카드(수락·거절)
+        if (msg.kind === 'stage_nominated') notify(stageNominatedNotifyText(msg), msg.roomId, 'info', 'stages'); // 단계 담당자로 지목받음: 누르면 진행 단계의 단계 카드(수락·거절)
         if (msg.kind === 'space_added') notify(tNow('nav.app.spaceAdded', { from: msg.from, name: msg.spaceName }));
         return refreshRooms();
       }
@@ -2666,8 +2666,9 @@ export default function App() {
       window.room.onMenu((cmd) => runMenuRef.current?.(cmd)),
       // ai: 승인을 기다리는 알림에서 옴 → 그 방의 내 AI 창(승인 칸)을 엽니다.
       // flow: 내 차례·분담 요청·돌려보냄 macOS 알림 → 앱 안 알림 줄처럼 그 방의 진행 현황을 엽니다.
-      window.room.onOpenRoom(({ roomId, messageId, threadId, ai, requestId, flow }) => viaNotice(() => {
-        if (flow) return openFlow(roomId);
+      // stages: 단계 담당자 지목 macOS 알림 → 그 방의 진행 단계(단계 카드의 수락·거절)를 엽니다.
+      window.room.onOpenRoom(({ roomId, messageId, threadId, ai, requestId, flow, stages }) => viaNotice(() => {
+        if (flow || stages) return openFlow(roomId, stages ? 'stages' : 'flow');
         openRoom(roomId, messageId, threadId);
         if (requestId) setApprovalFocus({ scope: roomId, id: requestId });
         if (ai) { if (!wideRef.current) setThread(null); openSide('ai'); }
@@ -2902,11 +2903,11 @@ export default function App() {
     if (!wideRef.current) setThread(null);
     openSide('ai');
   }
-  // 알림·내 차례에서 그 방의 진행 현황으로 갑니다(다른 방이면 그 방을 연 다음에).
-  function openFlow(id) {
+  // 알림·내 차례에서 그 방의 진행 현황으로 갑니다(다른 방이면 그 방을 연 다음에). section 'stages': 단계 담당자 지목처럼 진행 단계 구역으로.
+  function openFlow(id, section = 'flow') {
     if (config.windowRoomId === id) setPopoutDesk(false); // 별도 창이 홈을 보던 중이면 채널로 돌아갑니다. 지금 보고 있는 채널이어도 열려 있던 창(내 차례 등)은 닫습니다(다른 채널은 openRoom 이 닫음).
-    if (id === currentRef.current && snapRef.current?.room.id === id) { setOverlay(null); return showRight('flow'); }
-    pendingAction.current = { roomId: id, type: 'flow' };
+    if (id === currentRef.current && snapRef.current?.room.id === id) { setOverlay(null); return showRight(section); }
+    pendingAction.current = { roomId: id, type: section };
     openRoom(id);
   }
 
@@ -4457,7 +4458,7 @@ export default function App() {
             viaNotice(() => {
               if (typeof t.roomId === 'string') { goHome(); setSoloKey(t.roomId); }
               else if (t.action?.messageId) openSharedMessage(t.roomId, t.action.messageId);
-              else if (t.action === 'flow') openFlow(t.roomId);
+              else if (t.action === 'flow' || t.action === 'stages') openFlow(t.roomId, t.action);
               else if (t.action === 'ai') openAi(t.roomId);
               else openRoom(t.roomId);
             });

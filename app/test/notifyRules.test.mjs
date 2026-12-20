@@ -252,13 +252,14 @@ test('알림 끔 방의 멘션·나에게 온 답글도 키워드가 맞으면 c
   assert.equal(shouldTellMain({ ...mention, meta: {} }, { ...off, muted: false }, me, ['배포']).muteOff, undefined);
 });
 
-test('단계 담당자 지목 알림: macOS 알림과 앱 안 알림 줄 모두 누르면 그 채널의 진행 현황(단계 카드의 수락·거절)을 엶', async () => {
+test('단계 담당자 지목 알림: macOS 알림과 앱 안 알림 줄 모두 누르면 그 채널의 진행 단계(단계 카드의 수락·거절)를 엶', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const main = read('../electron/main.mjs');
-  assert.match(main, /const FLOW_NOTIFY = \[[^\]]*'stage_nominated'/);
-  assert.equal((main.match(/FLOW_NOTIFY\.includes\(m\.kind\) \? \{ flow: true \}/g) || []).length, 2, '별도 창·주 창 둘 다');
-  assert.match(read('../src/App.jsx'), /msg\.kind === 'stage_nominated'\) notify\(stageNominatedNotifyText\(msg\), msg\.roomId, 'info', 'flow'\)/);
+  assert.doesNotMatch(main, /const FLOW_NOTIFY = \[[^\]]*'stage_nominated'/, '지목은 진행 현황(확인할 것)이 아니라 진행 단계로');
+  assert.match(main, /const flowOpen = \(kind\) => \(FLOW_NOTIFY\.includes\(kind\) \? \{ flow: true \} : kind === 'stage_nominated' \? \{ stages: true \} : \{\}\);/);
+  assert.equal((main.match(/\.\.\.flowOpen\(m\.kind\)/g) || []).length, 2, '별도 창·주 창 둘 다');
+  assert.match(read('../src/App.jsx'), /msg\.kind === 'stage_nominated'\) notify\(stageNominatedNotifyText\(msg\), msg\.roomId, 'info', 'stages'\)/);
   const { NOTIFY_TITLE } = await import('../electron/notifyTitle.mjs');
   assert.equal(typeof NOTIFY_TITLE.stage_nominated, 'function', 'main.mjs notify() 는 제목이 없는 종류를 띄우지 않아요');
 });

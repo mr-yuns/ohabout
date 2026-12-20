@@ -204,7 +204,7 @@ test('nominating notifies only the nominee, once; self-picks, cancels, declines,
     const { room: pending } = await assign(initial, 'plan', 'nominate', ID.dev);
     await settle();
     assert.equal(got('dev').length, 1);
-    assert.deepEqual(got('dev')[0], { type: 'notify', kind: 'stage_nominated', roomId: initial.id, roomTitle: 'Assignment', stageId: check.id, stageLabel: 'Check', from: 'User plan' });
+    assert.deepEqual(got('dev')[0], { type: 'notify', kind: 'stage_nominated', roomId: initial.id, roomTitle: 'Assignment', stageId: check.id, stageSeq: initial.stageSeq, stageLabel: 'Check', from: 'User plan' });
     assert.deepEqual([got('plan').length, got('qa').length], [0, 0]);
     // Declining, then being picked again right away (only the revision moved) does not ring twice.
     const { room: declined } = await assign(pending, 'dev', 'cancel');

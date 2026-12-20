@@ -2021,8 +2021,10 @@ function bounceDock(m, ctx) {
   app.dock?.bounce('informational');
 }
 const lastNotified = new Map();
-// 누르면 그 방의 진행 현황(flow)을 여는 알림: 내 차례·분담 요청·돌려보냄·단계 담당자 지목(담당자 확인은 진행 현황의 단계 카드에서)
-const FLOW_NOTIFY = ['turn', 'assign', 'returned', 'stage_nominated'];
+// 누르면 그 방의 진행 현황(flow)을 여는 알림: 내 차례·분담 요청·돌려보냄.
+// 단계 담당자 지목은 수락·거절 자리가 있는 진행 단계(stages)로 바로 가요(확인할 것이 있어도 그 구역으로 내리지 않게).
+const FLOW_NOTIFY = ['turn', 'assign', 'returned'];
+const flowOpen = (kind) => (FLOW_NOTIFY.includes(kind) ? { flow: true } : kind === 'stage_nominated' ? { stages: true } : {});
 const lastHeld = new Map(); // 알림 받는 시간 밖이라 묶어 알릴 것의 20초 간격(띄운 알림의 간격과 따로)
 function notify(m) {
   if (!NOTIFY_TITLE[m.kind]) return;
@@ -2049,13 +2051,13 @@ function notify(m) {
       if (popout.isMinimized()) popout.restore();
       popout.show();
       popout.focus();
-      popout.webContents.send('ui:openRoom', { roomId: Number(m.roomId), messageId: m.messageId, threadId: m.threadId || null, ...(FLOW_NOTIFY.includes(m.kind) ? { flow: true } : {}) });
+      popout.webContents.send('ui:openRoom', { roomId: Number(m.roomId), messageId: m.messageId, threadId: m.threadId || null, ...flowOpen(m.kind) });
       return;
     }
     showPrimaryWindow();
     // 다른 공간의 방이어도 화면이 그 공간으로 바꾼 다음 방을 엽니다.
-    // 내 차례·분담 요청·돌려보냄·단계 담당자 지목은 앱 안 알림 줄처럼 그 방의 진행 현황(flow)을 엽니다.
-    if (m.roomId) send('ui:openRoom', { roomId: m.roomId, messageId: m.messageId, threadId: m.threadId || null, ...(FLOW_NOTIFY.includes(m.kind) ? { flow: true } : {}) });
+    // 내 차례·분담 요청·돌려보냄은 앱 안 알림 줄처럼 그 방의 진행 현황(flow)을, 단계 담당자 지목은 진행 단계(stages)를 엽니다.
+    if (m.roomId) send('ui:openRoom', { roomId: m.roomId, messageId: m.messageId, threadId: m.threadId || null, ...flowOpen(m.kind) });
     if (m.kind === 'space_added' && m.spaceId) send('ui:openSpace', { spaceId: m.spaceId });
     if (m.kind === 'pending') primaryNavigation.send('menu:command', 'users');
     if (m.kind === 'org_pending') primaryNavigation.send('menu:command', 'users');

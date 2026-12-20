@@ -17,6 +17,8 @@ test('MF-14 [기존 작업 열기] 카드는 부제의 ⌘P 와 같은 작업 �
   assert.match(read('src/lib/sessionKeys.js'), /KeyP:'switch'/);
   assert.match(read('src/components/TerminalWorkspace.jsx'), /if \(command === 'switch'\) \{ showSwitcher\(\); return true; \}/);
   assert.match(read('src/components/TerminalWorkspace.jsx'), /showKeys: \(\) => setHelp\(true\), showSwitcher,/);
+  // 작업 찾기 창(받는 중 자리 포함)을 닫으면 closeSwitcher 로 바꿔 끼울 시작 탭을 잊어요
+  assert.equal((read('src/components/TerminalWorkspace.jsx').match(/onClose=\{closeSwitcher\}/g) || []).length, 2);
   // 작업 공간 밖(desk 없음)에서는 /resume 과 같이 목록을 열고 검색칸에 초점
   assert.match(home, /resume: \(\) => \{ onShowList\(\); requestAnimationFrame\(\(\) => document\.querySelector\('\.solo-find input'\)\?\.focus\(\)\); \},/);
   assert.match(createI18n('ko').t('solo.ui.openExistingSub'), /⌘P/);
@@ -26,16 +28,18 @@ test('MF-14 [기존 작업 열기] 카드는 부제의 ⌘P 와 같은 작업 �
 // 작업 찾기 창의 showSwitcher·chooseSession(JSX 없음)을 그대로 떼어 실제 sessionDesk 로 돌려 봐요.
 const switcherOf = (start) => {
   const src = read('src/components/TerminalWorkspace.jsx');
-  const line = src.slice(src.indexOf('const showSwitcher = '), src.indexOf('\n', src.indexOf('const showSwitcher = ')));
+  const lineOf = (head) => src.slice(src.indexOf(head), src.indexOf('\n', src.indexOf(head)));
+  const line = `${lineOf('const showSwitcher = ')}\n${lineOf('const closeSwitcher = ')}`;
   const choose = src.slice(src.indexOf('async function chooseSession('), src.indexOf('\n  return <TerminalContext.Provider'));
   const current = { current: start };
   const dispatch = (action) => { current.current = sessionDesk(current.current, action); };
   const openChat = (key) => dispatch({ type: 'open', tab: { id: key, kind: 'chat' } });
-  const deps = { current, dispatch, openChat, switchOpener: { current: null }, switchReplace: { current: null }, available: { current: true },
+  const switchReplace = { current: null };
+  const deps = { current, dispatch, openChat, switchOpener: { current: null }, switchReplace, available: { current: true },
     setSwitching: () => {}, onToast: (m) => { throw new Error(m); }, t: (k) => k, onHome: () => {}, focusDeskInput: () => {},
     document: { activeElement: null }, window: { room: { soloAllowHome: async () => {} } } };
-  const [showSwitcher, chooseSession] = new Function(...Object.keys(deps), `${line}\n${choose}\nreturn [showSwitcher, chooseSession];`)(...Object.values(deps));
-  return { showSwitcher, chooseSession, desk: () => current.current, dispatch };
+  const [showSwitcher, closeSwitcher, chooseSession] = new Function(...Object.keys(deps), `${line}\n${choose}\nreturn [showSwitcher, closeSwitcher, chooseSession];`)(...Object.values(deps));
+  return { showSwitcher, closeSwitcher, chooseSession, desk: () => current.current, dispatch, switchReplace };
 };
 // 앞에 열린 작업 a, 지금 칸에 새 작업 시작 화면(아직 보내지 않은 chat 탭 start)
 const startDesk = () => [{ id: A, kind: 'chat' }, { id: START, kind: 'chat' }].reduce((d, tab) => sessionDesk(d, { type: 'open', tab }), initialDesk());
@@ -70,7 +74,13 @@ test('MF-14 후속: ⌘P·메뉴로 연 창, 고르지 않고 닫은 창, 칸 �
   // 카드로 열었다가 고르지 않고 닫음 → 아무것도 바뀌지 않고, 다음 ⌘P 는 바꿔 끼우지 않아요
   s = switcherOf(startDesk());
   s.showSwitcher({ replaceKey: START });
+  s.closeSwitcher();
   assert.deepEqual(s.desk(), startDesk());
+  // 닫으면 바꿔 끼울 시작 탭을 잊어요: 닫은 뒤 늦게 고른 것이 와도 시작 탭을 닫지 않아요
+  assert.equal(s.switchReplace.current, null);
+  await s.chooseSession({ id: B, row: {} });
+  assert.deepEqual(shape(s.desk()), { tabs: ['a', 'start', 'b'], panes: ['b'] });
+  s = switcherOf(startDesk());
   s.showSwitcher();
   await s.chooseSession({ id: B, row: {} });
   assert.deepEqual(shape(s.desk()), { tabs: ['a', 'start', 'b'], panes: ['b'] });

@@ -2155,6 +2155,14 @@ export function createRoomServer({
     if (data.threadId && data.threadId !== data.messageId) return Math.max(q.threadRead.get(userId, data.threadId)?.last_read_id || 0, m.thread_floor || 0) >= data.messageId;
     return (m.last_read_id || 0) >= data.messageId;
   }
+  // 단계 담당자 지목(stage_nominated)은 메시지가 없어 읽음으로 따지지 못해요. 미룬 사이 수락·거절·취소했거나 다른 사람을 지목했거나
+  // 단계가 넘어갔으면(같은 사람을 다음 단계에 또 지목해도 stage_seq 가 바뀜) 끝난 지목이라 보내지 않아요.
+  function nominationOver(userId, kind, data) {
+    if (kind !== 'stage_nominated') return false;
+    const room = q.room.get(data.roomId);
+    if (!room || room.stage !== data.stageId || (room.stage_seq || 0) !== data.stageSeq) return true;
+    return q.stageAssignment.get(data.roomId)?.nextId !== userId;
+  }
   // 알림의 보낸이: 봇이 보낸 것이면 봇 이름(별칭, 없으면 "○○님의 봇", app/core/botName.mjs 와 같은 규칙)과 fromBot.
   // 앱은 fromBot 이면 봇 이름에 조사를 붙여 보여요("도우미가 답했어요"). 옛 앱은 from 만 읽어요.
   // 서비스 봇 글이면(svcName: 서버가 확인한 meta.svcBot.name) 봇 이름 그대로와 fromSvc(앱이 "서비스 봇" 꼬리표를 붙임). 주인 이름·별칭은 쓰지 않아요.
@@ -2207,7 +2215,7 @@ export function createRoomServer({
     else if (muted && !PUSH_ALWAYS.includes(kind) && !(kind === 'thread' && data.own)) return;
     if (inQuiet(prefs)) return;
     if (deferred) {
-      if (alreadyRead(userId, data)) return;
+      if (alreadyRead(userId, data) || nominationOver(userId, kind, data)) return;
     } else if (prefs.deferToMac && macActive(userId)) {
       // Mac 을 쓰는 중: 2분 미뤘다가 그사이 읽지 않았으면 보냅니다.
       later(() => pushNow(userId, kind, data, true), pushDeferMs);
@@ -3956,6 +3964,7 @@ export function createRoomServer({
   }
   // 지목받은 사람에게 알림 한 건(Mac 알림·앱 안 알림 줄·폰 알림): 스스로 고른 것과 알림을 끈 채널은 알리지 않아요(내 차례·분담 요청과 같은 규칙).
   // 지목 취소 뒤 같은 사람을 금방 다시 지목해도(번호만 바뀜) 같은 단계 차례에서는 2분에 한 번만 알려요. 단계를 넘기면 차례가 바뀌어 다시 알려요.
+  // stageSeq: Mac 을 쓰는 중이라 미룬 폰 알림을 보내기 전에 지목이 아직 남아 있는지 보는 데 써요(nominationOver).
   const nominateSent = new Map(); // "방:단계 차례:단계:사람" → 마지막으로 알린 때
   function notifyNominee(roomId, user, stage, targetId) {
     if (targetId === user.id || q.pref.get(targetId, roomId)?.muted) return;
@@ -3964,7 +3973,7 @@ export function createRoomServer({
     if (Date.now() - (nominateSent.get(key) || 0) < TURN_GAP_MS) return;
     if (nominateSent.size > 5000) nominateSent.clear();
     nominateSent.set(key, Date.now());
-    notifyUser(targetId, 'stage_nominated', { roomId, roomTitle: notifyTitle(room), stageId: stage.id, stageLabel: stage.label, from: user.name });
+    notifyUser(targetId, 'stage_nominated', { roomId, roomTitle: notifyTitle(room), stageId: stage.id, stageSeq: room.stage_seq || 0, stageLabel: stage.label, from: user.name });
   }
   // from.ownerId: 떠나는 단계의 담당자(있었으면). 줄에 적어 두어 그 사람이 자기 담당이 끝난 것을 알고, 끝난 단계에 누가 담당자였는지도 남습니다.
   // nomineeId: 넘기면서 다음 단계 담당자로 지목한 사람. 그 사람에게는 "내 차례" 대신 지목 알림 한 건만 가요(notifyNominee).

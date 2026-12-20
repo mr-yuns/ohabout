@@ -64,6 +64,8 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
   // replaceKey: 새 작업 시작 화면의 [기존 작업 열기] 카드로 열면 고른 작업이 그 시작 탭을 바꿔 끼워요([최근 작업 이어서] 카드와 같음). ⌘P·[작업으로 이동] 메뉴는 그대로 새 탭.
   const switchReplace = useRef(null);
   const showSwitcher = (how) => { switchOpener.current = document.activeElement; switchReplace.current = how?.replaceKey || null; setSwitching(true); };
+  // 고르지 않고 닫으면 바꿔 끼울 시작 탭을 잊어요(다음에 고른 작업이 엉뚱하게 시작 탭을 닫지 않게).
+  const closeSwitcher = () => { switchReplace.current = null; setSwitching(false); };
   useEffect(() => { available.current = true; return () => { available.current = false; }; }, []);
   const current = useRef(state);
   current.current = state;
@@ -331,7 +333,7 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
     reorder: (id, to) => dispatch({ type: 'reorder', id, to }),
     replaceChat: (id, key) => dispatch({ type: 'replace', id, tab: { id: key, kind: 'chat' } }),
   }}>{children}
-    {switching && <Suspense fallback={<Modal bare containFocus title={t('session.goTo')} onClose={() => setSwitching(false)}><div className="palette-empty" role="status"><LoadingText text={t('session.loadingTasks')} /></div></Modal>}><SessionSwitcher tabs={state.tabs} active={visible ? active : null} anchor={active} lastRefresh={lastSwitchRefresh} onChoose={chooseSession} onClose={() => setSwitching(false)} /></Suspense>}
+    {switching && <Suspense fallback={<Modal bare containFocus title={t('session.goTo')} onClose={closeSwitcher}><div className="palette-empty" role="status"><LoadingText text={t('session.loadingTasks')} /></div></Modal>}><SessionSwitcher tabs={state.tabs} active={visible ? active : null} anchor={active} lastRefresh={lastSwitchRefresh} onChoose={chooseSession} onClose={closeSwitcher} /></Suspense>}
     {help && visible && <Modal title={t('session.shortcutsTitle')} onClose={() => setHelp(false)}>
       <dl className="desk-key-list">{SESSION_SHORTCUTS.map(([keys,label]) => <div key={keys}><dt>{label}</dt><dd><kbd>{keys}</kbd></dd></div>)}</dl>
     </Modal>}
