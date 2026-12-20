@@ -692,7 +692,7 @@ test('진행 칸: 실시간 글·생각 중·도구 한 줄·할 일·승인 대
     const think = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'codex', live: { on: true, parts: [{ id: 'th', kind: 'thinking', done: false }] }, activity: { label: '생각하는 중' } }));
     assert.match(think, /<span class="ai-shimmer">생각하는 중<span class="ai-shimmer-band" aria-hidden="true" data-text="생각하는 중">/, '생각 중은 반짝 글씨 "생각하는 중"(말줄임표·기울임 없음)');
     assert.doesNotMatch(think, /ai-activity/, '생각하는 중 한 줄이 있으면 진행 줄은 숨김(반짝 글씨는 하나만)');
-    assert.match(think, /Codex/);
+    assert.doesNotMatch(think, /Codex/, '진행 칸에도 이름 줄이 없음(누구의 대화인지는 머리글이, 설계 agent-activity P5)');
     assert.equal(renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: false, parts: [] }, activity: null })), '');
     const row = (e) => renderToStaticMarkup(React.createElement(AiEntry, { e, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {} }));
     assert.match(row({ id: 'm', type: 'me', text: '1+1은?', local: true }), /보내는 중/);
@@ -807,19 +807,21 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
   });
 });
 
-test('일하는 중: 단계가 온 차례대로, 글은 중간에 끼어 보이고, 시계 줄은 "작업 중 · 1분 03초"와 [중지]', async () => {
+test('일하는 중: 단계가 온 차례대로, 글은 중간에 끼어 보이고, 시계 글 "작업 중 · 1분 03초"는 입력칸 위 상태 줄에', async () => {
   await screens(async (load) => {
     const { LiveCard } = await load('/src/ui/AiParts.jsx');
-    const { LiveStatus, TodoStrip } = await load('/src/ui/AiSteps.jsx');
+    const { LiveText, TodoStrip } = await load('/src/ui/AiSteps.jsx');
     const parts = [{ id: 'x1', kind: 'text', text: '먼저 파일을 볼게요.' }, tl('r1', 'read'), tl('c1', 'command', 'running', { target: 'npm test' }), { id: 'td', kind: 'todo', items: [{ text: '고치기', status: 'running' }] }];
     const html = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts, since: Date.now() - 63_000, dropped: 2 }, activity: null }));
     assert.ok(html.indexOf('먼저 파일을 볼게요') < html.indexOf('class="ai-step"'), '글 → 단계 줄 순서');
-    assert.match(html, /작업 중 · 1분 03초/);
+    assert.doesNotMatch(html, /작업 중 · 1분 03초/, '시계는 답 칸이 아니라 입력칸 위 상태 줄 하나에(설계 agent-activity P2)');
+    assert.doesNotMatch(html, /ai-head|class="ai-mark"/, '답에는 이름·로고 줄이 없음(P5)');
+    assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 63_000, parts })), /작업 중 · 1분 03초/);
     assert.doesNotMatch(html, /멈추기/, '멈추기는 입력칸의 것 하나뿐');
     assert.match(html, /앞의 단계 2개는 숨겼어요/);
     assert.equal([...html.matchAll(/class="spin /g)].length, 1, '움직이는 표시는 실행 중인 줄 하나');
-    assert.match(renderToStaticMarkup(React.createElement(LiveStatus, { since: 0, waiting: true })), /승인 기다리는 중/);
-    assert.equal(renderToStaticMarkup(React.createElement(LiveStatus, { since: 0 })), '', '시작을 모르면 시계 없음');
+    assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: 0, waiting: true })), /승인 기다리는 중/);
+    assert.equal(renderToStaticMarkup(React.createElement(LiveText, { since: 0 })), '', '시작을 모르면 시계 없음');
     // 할 일 줄: "할 일 1/3 · 지금 하는 일"
     const strip = renderToStaticMarkup(React.createElement(TodoStrip, { parts: [{ id: 'td', kind: 'todo', items: [{ text: '찾기', status: 'done' }, { text: '고치기', status: 'running' }, { text: '시험', status: 'pending' }] }] }));
     assert.match(strip, /할 일 1\/3 · 고치기/);
@@ -847,7 +849,11 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     assert.match(html, /class="ap-card"/, '승인 카드(ApprovalCard)가 칸 안에 있음');
     assert.match(html, /승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요/, '말풍선 안에는 그 한 줄만');
     assert.equal([...html.matchAll(/class="ap-card"/g)].length, 1, '카드는 한 번에 하나');
-    assert.ok(html.indexOf('ai-dock-pager') > html.indexOf('ap-card-head') && html.indexOf('ai-dock-pager') < html.indexOf('ap-card-pre'), '‹ 1/2 › 는 카드 머리 줄 안에');
+    assert.ok(html.indexOf('ai-dock-pager') > html.indexOf('ap-card-head') && html.indexOf('ai-dock-pager') < html.indexOf('ap-card-line'), '‹ 1/2 › 는 카드 머리 줄 안에');
+    // 승인 칸의 카드는 접힘(설계 agent-activity P6): 머리 줄 + 명령 한 줄 + 단추, 미리보기·폴더·[자세히 보기]는 그 줄을 눌러 펼침
+    assert.match(html, /class="ap-card-line" aria-expanded="false"><span class="mono">\$ npm test<\/span>/);
+    assert.doesNotMatch(html, /ap-card-pre|ap-card-foot/);
+    assert.match(html, /class="ap-btns"/);
     // 승인 칸에 올라간 기다리는 요청이 둘이면 말풍선에는 "승인 기다리는 중 · 2건" 한 줄만
     const two = [...parts, { id: 'ap2', kind: 'approval', approvalId: 2, tool: 'ExitPlanMode', summary: '', state: 'pending' }];
     function Probe2() {
@@ -865,8 +871,8 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     assert.match(row(planParts), /계획 승인 기다리는 중<\/span>/);
     assert.doesNotMatch(row(askParts) + row(planParts), /Claude Code가/);
     // 승인 칸에 카드가 있으면 일하는 중 줄의 "승인 기다리는 중"은 그리지 않음(표시 하나)
-    const { LiveStatus } = await load('/src/ui/AiSteps.jsx');
-    const status = renderToStaticMarkup(React.createElement(DockProvider, { value: { ids: new Set([1]), focus() {} } }, React.createElement(LiveStatus, { since: 0, waiting: true })));
+    const { LiveText } = await load('/src/ui/AiSteps.jsx');
+    const status = renderToStaticMarkup(React.createElement(LiveText, { since: 0, waiting: true, dockIds: new Set([1]) }));
     assert.equal(status, '');
     assert.ok(!/명령 실행 \(Bash\)/.test(many), '둘째 줄은 따로 그리지 않음');
     const none = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: () => {}, respond: async () => {} } }, React.createElement(() => { const d = useDock({ list: [] }, scope, []); return React.createElement(AiDock, { dock: d, approvals }); })));

@@ -163,13 +163,26 @@ const FAKE_MAC = `(async () => {
     if (mode === 'fail') return [{ ...base[1], state: 'failed', endedAt: now - 40e3, error: 'ui-shot.mjs 가 종료 코드 1로 끝났어요' }, { ...base[2], state: 'limit', endedAt: now - 55e3, error: 'rate_limit' }, { ...base[3], state: 'stopped', endedAt: now - 70e3 }, { ...base[0], state: 'done', endedAt: now - 12e3, result: '기준보다 3% 빨라졌어요' }];
     if (mode === 'limit') return base.slice(0, 3).map((x) => ({ ...x, state: 'limit', endedAt: now - 2 * MIN, error: 'rate_limit' }));
     if (mode === 'resumed') return base.slice(0, 3).map((x, i) => ({ ...x, startedAt: now - (40 + i * 7) * 1e3, lastAt: now - 4e3, tools: 3 + i, summary: ['측정을 다시 시작하는 중', '멈춘 화면부터 다시 찍는 중', '남은 링크를 확인하는 중'][i] }));
+    // 설계 agent-activity 단계 A: 'auto' 다 끝나 스스로 이어 답함(끝난 지 얼마 안 됨) · 'between' 끝난 뒤 내가 다음 말을 함
+    if (mode === 'auto' || mode === 'between') return base.slice(0, 3).map((x, i) => ({ ...x, state: 'done', startedAt: now - (6.2 - i) * MIN, endedAt: now - (90 - i * 20) * 1e3, lastAt: now - (90 - i * 20) * 1e3, result: ['기준보다 3% 빨라졌어요', '간격 4곳을 고쳤어요', '깨진 링크 2개를 고쳤어요'][i] }));
     return base;
   };
   const visResetAt = Date.now() + (2 * 60 + 13) * MIN;
   const visExtra = (mode) => ({ tasks: visBoard(mode), ...(mode === 'limit' ? { wait: { state: 'scheduled', resetAt: visResetAt, n: 0, kind: 'five_hour', platform: 'claude', sub: 3 } } : {}), at: Date.now() });
   const agentParts = (state) => [['a1', '기준 측정 비교'], ['a2', '폰 화면 점검'], ['a3', '문서 링크 확인']].map(([id, title], i) => ({ id: 'g' + i, kind: 'tool', tool: 'Agent', group: 'agent', label: '보조 에이전트', target: title, status: 'done', task: { id, state: typeof state === 'function' ? state(id) : state }, startedAt: Date.now() - 4 * MIN }));
+  const ago = (ms) => new Date(Date.now() - ms).toISOString();
+  // 차례 사이 편집 줄(Mac orchestrator.bgEdit → remoteAi.slimEntry 모양: auto 'edit' + bg, 되돌리기 꼬리표는 폰에 오지 않음)
+  const bgEdit = (id, task, files, msAgo) => ({ id, type: 'ai', auto: 'edit', text: '‘' + task + '’이 파일 ' + files.length + '개를 고쳤어요', at: ago(msAgo), bg: { task, n: files.length, files: files.slice(0, 5) } });
   const visHistory = (mode) => {
     const me = { id: 'v1', type: 'me', text: '세 가지를 나눠서 동시에 확인해 줘.', at: at(17, 30), history: true };
+    const started = { id: 'v2', type: 'ai', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.', took: 41000, parts: [{ id: 'p0', kind: 'thinking', done: true, title: '작업 나누기', ms: 1200 }, ...agentParts('completed'), { id: 'px', kind: 'text', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.' }] };
+    if (mode === 'auto') return [{ ...me, at: ago(7 * MIN) }, { ...started, at: ago(6.9 * MIN) },
+      bgEdit('e1', '폰 화면 점검', ['Composer.jsx', 'mobile.css'], 4 * MIN), bgEdit('e2', '문서 링크 확인', ['remote-ai.md'], 3.5 * MIN), bgEdit('e3', '폰 화면 점검', ['AiTasks.jsx', 'review.css'], 3 * MIN),
+      bgEdit('e4', '문서 링크 확인', ['agent-flow.md'], 2.5 * MIN), bgEdit('e5', '기준 측정 비교', ['compare.mjs'], 2 * MIN),
+      { id: 'v6', type: 'ai', auto: true, autoTask: '기준 측정 비교', text: '세 작업이 모두 끝났어요.\n- 기준 측정: 기준보다 3% 빨라졌어요.\n- 폰 화면: 간격이 어긋난 4곳을 고쳤어요.\n- 문서: 깨진 링크 2개를 고쳤어요.', at: ago(60e3), took: 14000, changed: 1, parts: [{ id: 'q1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'bench/result.json', status: 'done' }, { id: 'q2', kind: 'diff', file: 'bench/README.md', added: 6, removed: 1, status: 'done' }, { id: 'qx', kind: 'text', text: '세 작업이 모두 끝났어요.' }] }];
+    if (mode === 'between') return [{ ...me, at: ago(7 * MIN) }, { ...started, at: ago(6.9 * MIN) },
+      bgEdit('e1', '폰 화면 점검', ['Composer.jsx', 'mobile.css', 'AiTasks.jsx'], 4 * MIN), bgEdit('e2', '문서 링크 확인', ['remote-ai.md', 'agent-flow.md'], 3 * MIN), bgEdit('e3', '기준 측정 비교', ['compare.mjs'], 2 * MIN),
+      { id: 'v7', type: 'me', text: '고마워요. 바뀐 것 커밋하기 전에 한 번만 더 볼게요.', at: ago(30e3), history: true }];
     if (mode === 'run') return [me];
     if (mode === 'done') return [me, { id: 'v2', type: 'ai', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.', at: at(17, 31), took: 41000, parts: [{ id: 'p0', kind: 'thinking', done: true, title: '작업 나누기', ms: 1200 }, ...agentParts('running'), { id: 'px', kind: 'text', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.' }] }];
     if (mode === 'fail') return [me, { id: 'v2', type: 'ai', text: '세 작업 중 기준 측정만 끝났어요. 폰 화면 점검은 촬영 스크립트가 실패했고, 문서 링크 확인은 사용 한도로 멈췄어요.', at: at(17, 31), took: 64000, parts: [...agentParts((id) => ({ a1: 'completed', a2: 'failed', a3: 'failed' })[id]), { id: 'px', kind: 'text', text: '세 작업 중 기준 측정만 끝났어요.' }] }];

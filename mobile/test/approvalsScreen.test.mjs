@@ -12,7 +12,8 @@ test('승인 목록 화면이 띠·경로·알림 줄에 이어져 있어요', (
   assert.match(read('HomeAi.jsx'), /if \(visibleApprovals\.length > 1 && onApprovals\) onApprovals\(\); else approvals\.open\(visibleApprovals\[0\]\.id\)/);
   // 승인 목록·알림 화면에는 띠가 없고(같은 목록이 이미 있음), 설정 안쪽 화면은 머리줄 오른쪽 작은 표시만
   // 띠는 승인과 이어지는 쌓인 화면에만(PR-02): 만들기·설정·알림·승인 목록 화면에는 없음
-  assert.match(read('MobileApp.jsx'), /const STRIP_KINDS = new Set\(\['room', 'thread', 'channelAi\.room', 'homeAi\.chat'\]\);/);
+  // 에이전트 세션 안에는 띠가 없음(설계 agent-activity D3, 그 세션의 요청은 입력칸 위 승인 칸)
+  assert.match(read('MobileApp.jsx'), /const STRIP_KINDS = new Set\(\['room', 'thread', 'channelAi\.room'\]\);/);
   assert.match(read('MobileApp.jsx'), /STRIP_KINDS\.has\(topKind\)/);
 });
 

@@ -54,8 +54,9 @@ import ImageViewer from './ImageViewer.jsx';
 const Setup = lazyScreen(() => import('./Setup.jsx'), { where: 'setup' });
 import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
 
-// 승인 띠를 머리줄 아래에 두는 쌓인 화면(PR-02)
-const STRIP_KINDS = new Set(['room', 'thread', 'channelAi.room', 'homeAi.chat']);
+// 승인 띠를 머리줄 아래에 두는 쌓인 화면(PR-02). 에이전트 세션(homeAi.chat) 안에는 두지 않아요(설계 agent-activity D3):
+// 그 세션의 요청은 입력칸 위 승인 칸이 보이고, 다른 곳의 요청은 세션 목록·알림·종이 알려요.
+const STRIP_KINDS = new Set(['room', 'thread', 'channelAi.room']);
 
 // 값은 사전 키예요(화면에 그릴 때 t 로 읽음, 상태에 글이 아니라 키를 담아 언어를 바꿔도 따라감).
 const EXPIRED = {

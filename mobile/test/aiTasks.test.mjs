@@ -66,19 +66,32 @@ async function withVite(fn) {
 
 test('작업 줄·기다림 카드·기록 속 보조 AI 줄을 Mac 과 같은 말로 그림(ko·en)', async () => {
   await withVite(async (load) => {
-    const { TaskStrip, LimitCard } = await load('/src/ui/AiTasks.jsx');
+    const { StatusStrip, LimitCard } = await load('/src/ui/AiTasks.jsx');
     const { TaskBoard, TurnParts } = await load('/src/ui/AiSteps.jsx');
     const { I18nProvider } = await load('@app/lib/i18n.jsx');
     const { setLocale } = await load('@core/i18n/index.mjs');
     const draw = (locale, el) => { setLocale(locale); try { return renderToStaticMarkup(React.createElement(I18nProvider, { locale }, el)); } finally { setLocale('ko'); } };
     const now = Date.now();
     const live = BOARD.map((x) => ({ ...x, startedAt: now - 60e3, lastAt: now - 8e3 }));
-    const strip = draw('ko', React.createElement(TaskStrip, { tasks: live, skew: 0 }));
-    assert.match(strip, /class="ai-task-strip"/);
-    assert.match(strip, /백그라운드 작업 3개 · 보조 에이전트 2 · 명령 1 · 마지막 활동 8초 전/);
+    // 입력칸 위 상태 줄 하나(설계 agent-activity P2): 지금 차례가 없으면 작업판 글, 사람 기다림이면 경고색
+    const strip = draw('ko', React.createElement(StatusStrip, { tasks: live, skew: 0, scope: 's', onOpen() {} }));
+    assert.match(strip, /class="ai-task-strip wait"/);
+    assert.match(strip, /백그라운드 작업 3개 도는 중<\/span><span class="ai-task-piece"> · 승인 기다리는 중<\/span><span class="ai-task-piece"> · 마지막 활동 8초 전/);
     assert.match(strip, /ai-task-dot wait/, '사람 기다림이 있으면 경고색 점');
-    assert.match(draw('en', React.createElement(TaskStrip, { tasks: live })), /3 background tasks · 2 agents · 1 command · Last activity 8s ago/);
-    assert.equal(draw('ko', React.createElement(TaskStrip, { tasks: [] })), '');
+    assert.match(strip, /aria-haspopup="dialog"/);
+    assert.match(draw('en', React.createElement(StatusStrip, { tasks: live, scope: 's' })), /3 background tasks running/);
+    assert.equal(draw('ko', React.createElement(StatusStrip, { tasks: [] })), '');
+    // 지금 차례가 돌면 그 글이 앞에(보조 에이전트 수는 그 꼬리), 점 없음
+    const turnStrip = draw('ko', React.createElement(StatusStrip, { live: React.createElement('span', { className: 'live-time' }, '작업 중 · 5초'), tasks: live, scope: 's', onOpen() {} }));
+    assert.match(turnStrip, /<span class="ai-task-strip-text"><span class="live-time">작업 중 · 5초<\/span><\/span>/);
+    assert.doesNotMatch(turnStrip, /ai-task-dot/);
+    // 다 끝나면 흐린 "끝남" 줄과 닫기, 내 다음 말 뒤에는 사라짐
+    const done = [{ ...live[0], state: 'done', endedAt: now - 30e3 }];
+    const dim = draw('ko', React.createElement(StatusStrip, { tasks: done, since: now - 600e3, scope: 's2', onOpen() {} }));
+    assert.match(dim, /class="ai-task-strip done"/);
+    assert.match(dim, /보조 에이전트 1개 끝남/);
+    assert.match(dim, /class="ai-task-close"/);
+    assert.equal(draw('ko', React.createElement(StatusStrip, { tasks: done, since: now, scope: 's3' })), '');
     const wait = { state: 'scheduled', resetAt: now + 2 * 3600e3 + 13 * 60e3, n: 0, kind: 'five_hour', platform: 'claude', sub: 3 };
     const card = draw('ko', React.createElement(LimitCard, { wait, onAction: () => {} }));
     assert.match(card, /Claude 사용 한도에 닿았어요/);
@@ -91,9 +104,40 @@ test('작업 줄·기다림 카드·기록 속 보조 AI 줄을 Mac 과 같은 �
     assert.match(draw('en', React.createElement(LimitCard, { wait: { ...wait, state: 'confirm' }, onAction: () => {} })), /The limit has reset. We didn&#x27;t continue while you were away/);
     assert.match(draw('ko', React.createElement(LimitCard, { wait: { ...wait, state: 'cancelled' } })), /자동으로 이어 가지 않아요/);
     assert.equal(draw('ko', React.createElement(LimitCard, { wait: { ...wait, state: 'running' } })), '');
-    // 끝난 차례의 보조 AI 줄: 작업판이 돌고 있다고 하면 "돌고 있음 · 경과"와 접은 줄 꼬리
+    // 끝난 차례의 접은 줄에는 꼬리를 두지 않음(도는지는 상태 줄 하나가 알림)
     const parts = [{ id: 'p1', kind: 'tool', tool: 'Agent', label: '보조 에이전트', target: '기준 측정 비교', group: 'agent', status: 'done', startedAt: now - 130e3, task: { id: 'a1', state: 'running' } }, { id: 'p2', kind: 'text', text: '답' }];
     const turn = draw('ko', React.createElement(TaskBoard, { tasks: [{ ...live[0], startedAt: now - 130e3 }], skew: 0 }, React.createElement(TurnParts, { id: 'e1', parts, took: 40e3, answer: true, mode: 'compact' })));
-    assert.match(turn, /보조 에이전트 1개 도는 중/);
+    assert.match(turn, /작업함/);
+    assert.doesNotMatch(turn, /보조 에이전트 1개 도는 중/);
+  });
+});
+
+test('기록 줄(설계 agent-activity P3·P5·D2): 답에 이름 줄 없음, 차례 사이 편집은 다음 답의 바뀐 파일 줄에 합치거나 회색 한 줄, 스스로 이어 답한 차례는 "끝남" 줄', async () => {
+  await withVite(async (load) => {
+    const { AiEntry } = await load('/src/ui/AiParts.jsx');
+    const { TasksOpen } = await load('/src/ui/AiTasks.jsx');
+    const { foldBgEdits } = await load('@app/lib/aiTasks.js');
+    const { I18nProvider } = await load('@app/lib/i18n.jsx');
+    const { setLocale } = await load('@core/i18n/index.mjs');
+    const draw = (locale, el) => { setLocale(locale); try { return renderToStaticMarkup(React.createElement(I18nProvider, { locale }, el)); } finally { setLocale('ko'); } };
+    const row = (e, locale = 'ko') => draw(locale, React.createElement(TasksOpen.Provider, { value: () => {} }, React.createElement(AiEntry, { e, ai: 'claude', me: { name: '나' } })));
+    const edit = (id, files, task) => ({ id, type: 'ai', auto: 'edit', at: '2026-12-20T00:00:00Z', text: 'x', bg: { task, n: files.length, files } });
+    const answer = { id: 'a1', type: 'ai', text: '다 고쳤어요', at: '2026-12-20T00:01:00Z', changed: 2, parts: [] };
+    // 다음 답에 합침: 바뀐 파일 수에 더하고, 펼치면 "차례 사이에 바뀜"과 묶음 글
+    const merged = foldBgEdits([edit('b1', ['a.mjs', 'b.mjs', 'c.mjs'], '폰 점검'), edit('b2', ['d.mjs', 'e.mjs'], '기준 측정'), answer]);
+    assert.equal(merged.length, 1);
+    const html = row(merged[0]);
+    assert.doesNotMatch(html, /ai-head|class="ai-mark"/, '답에는 이름·로고·시각 줄 없음');
+    assert.match(html, /파일 7개를 바꿨어요/);
+    assert.match(html, /class="ai-changed-more" aria-expanded="false"/);
+    assert.doesNotMatch(html, /폰 점검’이 파일/, '편집 줄은 따로 그리지 않음');
+    // 답 없이 남으면(내 말이 먼저) 회색 한 줄
+    const grey = foldBgEdits([edit('b1', ['a.mjs', 'b.mjs'], '폰 점검'), { id: 'm', type: 'me', text: '다음' }]);
+    assert.equal(grey[0].type, 'bgEdits');
+    assert.match(row(grey[0]), /class="ai-bg-edits"[\s\S]*파일 2개가 바뀌었어요 · 폰 점검/);
+    assert.match(row(grey[0], 'en'), /2 files changed/);
+    // 스스로 이어 답한 차례: 조용한 "끝남" 줄(누르면 작업 시트)
+    const auto = row({ id: 'r', type: 'ai', auto: true, autoTask: '폰 점검', text: '이어서 답해요', parts: [] });
+    assert.match(auto, /<button type="button" class="ai-auto-note link">[\s\S]*‘폰 점검’ 끝남/);
   });
 });

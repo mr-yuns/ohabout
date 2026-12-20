@@ -289,9 +289,11 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
  * 되묻기·계획·입력 요청이나 Mac에서만 답할 수 있는 요청은 단추 대신 [열기] 하나.
  */
 // pager: 승인 칸이 여러 건일 때 머리 줄 오른쪽에 들어가는 "‹ 1/3 ›"
-export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
+// compact: 입력칸 위 승인 칸(설계 agent-activity P6)에서는 머리 줄 + 명령·파일 한 줄 + 단추(44)만, 미리보기·요약·폴더·[자세히 보기]는 그 줄을 눌러 펼쳐요.
+export function ApprovalCard({ a, onRespond, onOpen, pager = null, compact = false }) {
   const { t } = useT();
   const [error, setError] = useState('');
+  const [more, setMore] = useState(false);
   const quick = a.canRespond && a.kind === 'tool';
   // 계획 승인: Mac 계획 카드처럼 카드 안에서 계획 본문(길면 40줄 넘게 접고 안에서 스크롤)·승인한 뒤 방식·[계속 계획] [승인하고 진행]을 바로(최종 검토 S13)
   const plan = a.canRespond && a.kind === 'plan';
@@ -299,6 +301,8 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
   const preview = String(a.detail || '').split('\n').slice(0, 4).join('\n');
   const summary = approvalCardSummary(a);
   const { full, short } = folderShown(a.cwd || '');
+  const folded = compact && quick && !more;
+  const line = String(a.detail || '').split('\n').find((x) => x.trim()) || summary;
   return (
     <div className="ap-card" role="group" aria-label={approvalQuestion(a)}>
       <div className="ap-card-head">
@@ -307,9 +311,14 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
         <Remain expiresAt={a.expiresAt} />
         {pager}
       </div>
-      {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
-      {summary && !plan && a.kind !== 'flowForeign' ? <p className="ap-card-sum">{summary}</p> : null}
-      {a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
+      {compact && quick && line ? (
+        <button type="button" className="ap-card-line" aria-expanded={more} onClick={() => { haptic('select'); setMore(!more); }}>
+          <span className={a.tool === 'Bash' || a.act === 'command' ? 'mono' : ''}>{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{line}</span><Icon.Chevron open={more} size={12} />
+        </button>
+      ) : null}
+      {!folded && quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
+      {!folded && summary && !plan && a.kind !== 'flowForeign' && !(compact && summary === line) ? <p className="ap-card-sum">{summary}</p> : null}
+      {!folded && a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       {plan ? <Plan a={a} foldAt={PLAN_FOLD_LINES} onAnswer={(v) => onRespond(a, v)} setError={setError} /> : quick ? (
         <div className="ap-btns">
@@ -321,7 +330,7 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
       ) : (
         <button type="button" className="btn primary wide ap-card-open" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? t('mobile.approvals.openAnswer') : t('mobile.approvals.details')}</button>
       )}
-      {quick || plan ? (
+      {(quick && !folded) || plan ? (
         <p className="ap-card-foot"><button type="button" className="link-btn" onClick={() => { haptic('tap'); onOpen(a.id); }}>{t('mobile.approvals.details')}</button></p>
       ) : null}
     </div>
