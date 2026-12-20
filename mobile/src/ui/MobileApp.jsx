@@ -45,6 +45,7 @@ import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
+import { knowsMember } from '@app/lib/spaces.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
 import { pushRoute } from './pushRoute.js';
@@ -333,6 +334,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (m?.type === 'event' && applyGameEvent(m.event, m.data)) return;
       if (['rooms.changed', 'spaces.changed', 'read', 'room.prefs', 'hello', 'blocks.changed'].includes(m?.type)) soon();
       if (m?.type === 'event' && ['message.created', 'message.updated', 'member.changed', 'room.changed'].includes(m.event)) soon();
+      // 내가 아는 구성원 목록에 없는 사람이 접속했으면(방금 승인·합류한 사람) 워크스페이스 목록을 다시 읽어요(Mac App.jsx 와 같은 knowsMember).
+      if (m?.type === 'presence' && m.online && m.userId && !knowsMember(spacesRef.current, m.userId)) soon();
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
       if (m?.type === 'event' && m.event === 'member.changed' && m.data?.removed === true && m.data.left === room.user?.id) {
         toast(tNow('nav.app.removedFrom', { title: roomsRef.current.find((r) => r.id === Number(m.roomId))?.title || '' }), 'info');
