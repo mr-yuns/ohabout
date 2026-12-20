@@ -233,3 +233,32 @@ test('올리는 동안 언어가 바뀌면(첫 등록 중이거나 en→ko→en)
     await flow.stop();
   } finally { setLocale('ko'); }
 });
+
+test('단계 담당자 지목 알림을 누르면 그 채널을 열고 진행 단계 시트(수락·거절 자리)를 띄웁니다', async () => {
+  const { pushRoute } = await import('../src/ui/pushRoute.js');
+  const t = pushTarget({ ...scope, kind: 'stage_nominated', roomId: '12' });
+  assert.deepEqual(t, { ...scope, roomId: 12, messageId: null, threadId: null, kind: 'stage_nominated' });
+  assert.deepEqual(pushRoute(t), { to: 'room', roomId: 12, threadId: null, focusId: null, stage: true });
+  // 다른 종류는 예전처럼 방만(종류를 싣지 않음), 방이 없는 지목 알림은 버림
+  assert.deepEqual(pushRoute(pushTarget({ ...scope, kind: 'turn', roomId: 12 })), { to: 'room', roomId: 12, threadId: null, focusId: null });
+  assert.equal(pushTarget({ ...scope, kind: 'stage_nominated' }), null);
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  assert.match(read('../src/ui/MobileApp.jsx'), /openRoom\(r\.roomId, \{ threadId: r\.threadId, focusId: r\.focusId, fresh: true, stage: !!r\.stage \}\)/);
+  assert.match(read('../src/ui/MobileApp.jsx'), /entry\('room', \{ roomId: id, focusId: threadId \|\| focusId, \.\.\.\(stage \? \{ stage: true \} : \{\}\) \}\)/);
+  assert.match(read('../src/ui/routes.jsx'), /openStage=\{!!p\.stage\}/);
+  assert.match(read('../src/ui/RoomScreen.jsx'), /if \(openStage && stageRoom && !stageAsked\.current\) \{ stageAsked\.current = true; setStageOpen\(true\); \}/);
+  // 앱이 앞에 있을 때의 알림 줄 문구(기본 단계 이름은 지금 언어로)
+  const { createServer } = await import('vite');
+  const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { notifyText } = await server.ssrLoadModule('/src/ui/Notices.jsx');
+    const i18n = await server.ssrLoadModule('@core/i18n/index.mjs');
+    const m = { kind: 'stage_nominated', from: 'Ann', stageLabel: '구현', roomId: 12 };
+    assert.equal(notifyText(m), 'Ann 님이 ‘구현’ 단계를 맡아 달라고 요청했어요.');
+    try {
+      i18n.setLocale('en');
+      assert.equal(notifyText(m), 'Ann asked you to take the "Build" stage.');
+    } finally { i18n.setLocale('ko'); }
+  } finally { await server.close(); }
+});

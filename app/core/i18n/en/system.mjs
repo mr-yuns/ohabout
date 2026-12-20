@@ -7,6 +7,8 @@ const left = (p) => (p.owner ? `${p.owner} left, so the service bot "${bot(p)}" 
 
 // Channel bot posts (core/systemText.mjs roomBotParts): {bot} the bot name set by a manager (empty means 'Channel helper'), {name} the people who joined, left or called it, {text} the manager's message with the name and channel filled in.
 // When the message can't be opened (text is empty), the default line for the event is shown.
+const stageOwner = (p) => (p.owner ? ` ${p.owner} was the assignee of the "${p.from}" stage.` : '');
+const acceptedTail = (p) => `${p.mode === 'handoff' ? ' (continuing)' : p.mode === 'fresh' ? ' (starting from scratch)' : ''}.${p.previous ? ` The previous assignee was ${p.previous}.` : ''}`;
 const roomBotName = (p) => String(p.bot || '').trim() || 'Channel helper';
 const roomBotWho = (p) => String(p.name || '').trim() || 'Someone';
 const roomBotText = (p) => p.text || (p.event === 'join' ? `Welcome, ${roomBotWho(p)}!` : p.event === 'leave' ? `${roomBotWho(p)} left.` : "Couldn't open this macro's content.");
@@ -45,7 +47,13 @@ export default {
   questionContextOff: { named: '{name} turned off using recent messages when researching a question.', plain: 'Turned off using recent messages when researching a question.' },
   questionContextAdmin: 'An app admin turned off using recent messages for question research.',
   // {label}: progress stage name (user data, shown as is). Stage names get translated at the stageLabel hook in core/systemText.mjs.
-  stage: { named: '{name} advanced the stage to "{label}".', plain: 'Advanced the stage to "{label}".' },
+  // The second sentence is added only when the assignee of the stage that was left is not the person who advanced it.
+  stage: { named: (p) => `${p.name} advanced the stage to "${p.label}".${stageOwner(p)}`, plain: (p) => `Advanced the stage to "${p.label}".${stageOwner(p)}` },
+  // The nominee declined the stage assignment, or took it (with the chosen way to start and the previous assignee, if any).
+  stageAssign: {
+    declined: { named: '{name} declined the "{label}" stage assignment.', plain: 'Declined the "{label}" stage assignment.' },
+    accepted: { named: (p) => `${p.name} took the "${p.label}" stage${acceptedTail(p)}`, plain: (p) => `Took the "${p.label}" stage${acceptedTail(p)}` },
+  },
   // {name}: the author of the line, the person who stopped the bots (same wording as the server's stored text in Korean).
   botChainStop: { stop: '{name} stopped the bot-to-bot conversation.', repeat: "{name}'s bot stopped the bot-to-bot conversation because the same thing kept repeating." },
   // Service bot lines. {bot}, {prev}, {owner} are user data (names); an empty bot name reads "Service bot".

@@ -254,7 +254,7 @@ title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewA
             <button type="button" className="home-stat-c" aria-label={t('mobile.home.askAria', { n: askN, decisions: decisions.length, questions: questions.length })} onClick={() => { haptic('tap'); openAsks(); }}>
               <small>{t('home.board.cardAsk')}</small><b className={askN ? 'acc' : ''}><Odometer value={askN} /></b>
             </button>
-            <button type="button" className="home-stat-c" aria-label={t('mobile.home.unreadAria', { msgs: stats.msgs, channels: stats.channels, dms: stats.dms })} onClick={() => { haptic('tap'); c.go('homeUnread'); }}>
+            <button type="button" className="home-stat-c" aria-label={[t('mobile.home.unreadAria', { msgs: stats.msgs, channels: stats.channels, dms: stats.dms }), stats.mentions ? t('home.board.mentions', { n: stats.mentions }) : ''].filter(Boolean).join(', ')} onClick={() => { haptic('tap'); c.go('homeUnread'); }}>
               <small>{t('home.board.cardUnread')}</small><b><Odometer value={stats.msgs} /></b>
             </button>
             {/* 오늘 끝난 작업(Mac 홈 카드와 같은 값): 누르면 오늘 끝난 작업만 모은 목록 */}

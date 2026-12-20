@@ -265,3 +265,27 @@ test('askWsBlock: the pick bar [Ask work area] is gated by the agent, not by the
   assert.match(app, /if \(!aiNeedBlock\('ai', snapRef\.current, localRef\.current\)\) return go\(\);\n\s*withAi\('ai', go\);/);
   assert.match(app, /openAgent: \(\) => aiGateDeps\.current\?\.showAiPane\(\)/);
 });
+
+test('before folder selection a pending workspace request suppresses generic first work only for this room', () => {
+  let local = noFolder;
+  const calls = [];
+  let pending;
+  const gate = createAiGate({
+    snap: () => snap(), local: () => local,
+    onWorkspaceWait: id => { pending = id; },
+    openAgent: () => calls.push(['open', pending]), closeSetup() {}, openSetup() {},
+  });
+  gate.withAi('task', () => calls.push(['fill', pending]));
+  assert.deepEqual(calls, [['open', 7]]);
+  local = ready;
+  gate.settle();
+  assert.deepEqual(calls, [['open', 7], ['fill', null]]);
+  local = noFolder;
+  gate.withAi('task', () => assert.fail('cancelled'));
+  gate.paneClosed();
+  assert.equal(pending, null);
+  gate.withAi('task', () => assert.fail('replaced'));
+  local = { ...noFolder, aiDown: true };
+  gate.withAi('ai', () => {});
+  assert.equal(pending, null);
+});

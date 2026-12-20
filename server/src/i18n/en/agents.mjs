@@ -326,7 +326,7 @@ export default {
     hours: (p, h) => h.plural(p.n, { one: '# hour', other: '# hours' }),
   },
   remember: {
-    label: 'Always approve · this tool for this task',
+    label: 'This tool for this task',
     tip: "This MCP tool won't ask again during this task (even if what it sends changes).",
   },
   claude: {

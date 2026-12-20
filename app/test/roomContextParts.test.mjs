@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activitySection, channelPrompt, roomInfoChanges, roomInfoParts, roomInfo, visibleActivities } from '../electron/prompts.mjs';
+import { CHAT_SYSTEM_RULES, SYSTEM_RULES, activitySection, channelPrompt, roomInfoChanges, roomInfoParts, roomInfo, visibleActivities } from '../electron/prompts.mjs';
 
 const roomInfoDelta = (a, b) => roomInfoChanges(a, b).map(change => change.text).join('\n\n');
 
@@ -170,4 +170,57 @@ test('방향 구역: 단계별 한 줄과 지금 단계 표시, 구성원 데이
   assert.equal(roomInfoParts(base, { userId: 1 }, '나').sections.direction, undefined);
   // 방향이 사라지면 후속 호출의 변경 알림이 빈 상태를 알린다
   assert.match(roomInfoDelta(parts, roomInfoParts(base, { userId: 1 }, '나')), /방향이 없습니다/);
+});
+
+test('판정 변경분은 새 확정과 같은 요청의 수정, 목록 제외를 구분하고 알림 병합 뒤에도 구분을 유지한다', () => {
+  const parts = decisions => roomInfoParts({ ...base, decisions }, {}, '나');
+  const first = { requestId: 1, title: '배포', outcome: 'approve', note: '월요일' };
+  const second = { requestId: 2, title: '운영', outcome: 'conditional' };
+  const third = { requestId: 3, title: '환불', outcome: 'reject' };
+  const before = parts([first, second]);
+  const after = parts([{ ...first, note: '화요일' }, { ...second, locked: true }, third]);
+  const changes = roomInfoChanges(before, after);
+  for (const text of [changes[0].text, channelPrompt(after, changes, [{ requestId: 3, text: '환불 불가' }], '질문', true)]) {
+    assert.match(text, /#3 .*새로 확정.*환불/);
+    assert.match(text, /#1 .*수정.*화요일/);
+    assert.match(text, /목록에서 빠진 판정.*#2.*철회 여부 미확인/);
+    assert.doesNotMatch(text, /최근 확정 판정에서 바뀐 항목|월요일|운영/);
+  }
+  const retry = { ...before, retryFields: new Map([['decisions', changes[0]]]) };
+  assert.doesNotMatch(roomInfoDelta(retry, before), /새로 확정|수정/);
+});
+
+test('최근 확정 판정보다 오래된 판정이 다시 보이면 새 결정으로 취급하지 않는다', () => {
+  const parts = decisions => roomInfoParts({ ...base, decisions }, {}, '나');
+  const earlier = { id: 100, requestId: 9, title: '초기 일정', outcome: 'approve' };
+  const later = { id: 101, requestId: 4, title: '최종 일정', outcome: 'approve' };
+  const text = roomInfoDelta(parts([{ ...earlier, locked: true }, later]), parts([earlier, later]));
+  assert.match(text, /#9 .*기존 판정.*초기 일정/);
+  assert.doesNotMatch(text, /새로 확정|최종 일정/);
+});
+
+test('판정 뒤 답글이 고쳐지면(answerEdited) 그 판정 줄에만 사실을 붙이고 변경분으로 다시 알린다', () => {
+  const parts = decisions => roomInfoParts({ ...base, decisions }, {}, '나');
+  const kept = { id: 10, requestId: 5, title: '점검 시간', outcome: 'approve' };
+  const other = { id: 11, requestId: 6, title: '배포 창', outcome: 'conditional' };
+  const before = parts([kept, other]);
+  // 옛 기록·수정되지 않은 답글(필드 없음)에는 붙지 않음
+  assert.doesNotMatch(before.sections.decisions, /판정 뒤 답글 수정됨/);
+  const after = parts([{ ...kept, answerEdited: true }, other]);
+  assert.match(after.sections.decisions, /#5 .*점검 시간.*판정 뒤 답글 수정됨/);
+  assert.doesNotMatch(after.sections.decisions, /#6 .*판정 뒤 답글 수정됨/);
+  const changes = roomInfoChanges(before, after);
+  assert.deepEqual(changes.map(c => c.key), ['decisions']);
+  assert.match(changes[0].text, /#5 .*판정 표시 내용 수정.*판정 뒤 답글 수정됨/);
+  assert.doesNotMatch(changes[0].text, /배포 창/);
+  // 같은 상태가 다시 오면 보내지 않음
+  assert.deepEqual(roomInfoChanges(after, parts([{ ...kept, answerEdited: true }, other])), []);
+});
+
+test('대화와 조사에서 초안과 충돌하는 최신 판정을 우선 적용하되 추가 권한으로 해석하지 않는다', () => {
+  for (const rules of [CHAT_SYSTEM_RULES, SYSTEM_RULES]) {
+    assert.match(rules, /초안.*확인된 범위에서 최신 확정 판정을 우선/);
+    assert.match(rules, /이미 결정된 내용은 다시 묻지/);
+    assert.match(rules, /도구 실행이나 게시 권한을 주지 않습니다/);
+  }
 });

@@ -65,7 +65,7 @@ import { NOTIFY_TITLE, notifyRoomTitle } from './notifyTitle.mjs';
 import { cleanSetupMac } from '../core/onboarding.mjs';
 import { alertPlace, botMemoryRestored, messageAlert } from '../core/botName.mjs';
 import { roomKind, roomPlace, roomWord, thatRoom, thisRoom, unnamed } from '../core/roomTerms.mjs';
-import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, questionContextNotice, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend, withoutEditL10n } from './ipcGuard.mjs';
+import { roomNo, idNo, fileNo, countNo, text as cleanText, uuid, askRequest, checkApi, aiNo, homeAiNo, aiOptionScope, stageNo, advanceNext, taskItems, taskPatch, planEdit, assignedEdit, resultEdit, aiOptionsPatch, slashRequest, quotesInput, mentionQuery, opRequest, reviewTargetInput, cleanPrefs, withoutRetiredPrefs, RETIRED_PREFS, defaultAiOf, compactChatOf, loweredSecurity, favoritePeopleOf, turnsOnQuestionContext, questionContextNotice, isServiceBotControlApi, folderRisk, folderRiskReal, extraFolderRisk, ownFrame, bindWindowNavigation, executableKind, blockedAttachNotice, stripBidi, pickProblem, feedbackFile, feedbackFileName, FEEDBACK_EXTS, isAccountDeletionSend, withoutEditL10n } from './ipcGuard.mjs';
 import { DeletionRecord, createAccountDeletion, accountKey, shouldCheckOnStart, deferUnauthorized } from './accountDeletion.mjs';
 import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
@@ -96,6 +96,7 @@ import { createModelCatalog, binStamp } from './ai/modelCatalog.mjs';
 import { createAcpCatalog } from './ai/acpCatalog.mjs';
 import { acpModels, isModelSetting, riskyChoice, riskyConfig } from './ai/acpOptions.mjs';
 import { koModels, koOptionName, koSettingName, koSettings } from './ai/acpKo.mjs';
+import { stagePostedFile, commitPostedFiles, postedGuard } from './postedFile.mjs';
 import { AiFiles, AI_FILES_PER_MESSAGE } from './aiFiles.mjs';
 import { MentionIndex } from './mentionIndex.mjs';
 import { memoryList, memoryPath } from './memoryFiles.mjs';
@@ -1485,6 +1486,8 @@ const remoteAi = new RemoteAi({
     // carry 는 폰의 바람일 뿐이에요: 옮길 옛 세션이 실제로 있을 때만 옮겨요(orchestrator.openWorkspace 가 다시 판단).
     // folder: 폰이 고른 폴더(3b 검토 F9). 다른 검사를 다 지나 폴더가 없는 자리에서만 연결해요(G5, pickFolder).
     wsOpen: async (roomId, carry, folder, skipFirst) => { needUser(); const id = roomNo(roomId); await orchestrator.openChannelWorkspace(id, { carry: carry === true, pickFolder: phonePick(id, folder), skipFirst: skipFirst === true }); return publicWorkspace(orchestrator.workspaceInfo(id)); },
+    // [채널 내용 먼저 살펴보기](묻고 시작): Mac IPC ws:continueChannelWork 와 같은 길
+    wsContinueChannelWork: async (roomId) => { needUser(); const id = roomNo(roomId); await orchestrator.continueChannelWork(id); return publicWorkspace(orchestrator.workspaceInfo(id)); },
     // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac IPC 와 같은 검사(orchestrator 가 할 일·차례·작업 공간을 다시 봄). 폰에는 넘겨받기 확인 창을 주지 않아요.
     flowStart: async (roomId, taskId, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowStart(id, idNo(taskId, 'taskNo'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { cancelled: !!r?.cancelled }; },
     // 넘기기(3b): 폰의 [넘기기]는 Mac 이 처리해요(같은 길, 값은 Mac 이 다시 판단). 폰에는 넘겨받기 확인 창이 없어 다른 Mac 에 열린 작업 공간은 안내만.
@@ -2018,6 +2021,8 @@ function bounceDock(m, ctx) {
   app.dock?.bounce('informational');
 }
 const lastNotified = new Map();
+// 누르면 그 방의 진행 현황(flow)을 여는 알림: 내 차례·분담 요청·돌려보냄·단계 담당자 지목(담당자 확인은 진행 현황의 단계 카드에서)
+const FLOW_NOTIFY = ['turn', 'assign', 'returned', 'stage_nominated'];
 const lastHeld = new Map(); // 알림 받는 시간 밖이라 묶어 알릴 것의 20초 간격(띄운 알림의 간격과 따로)
 function notify(m) {
   if (!NOTIFY_TITLE[m.kind]) return;
@@ -2044,13 +2049,13 @@ function notify(m) {
       if (popout.isMinimized()) popout.restore();
       popout.show();
       popout.focus();
-      popout.webContents.send('ui:openRoom', { roomId: Number(m.roomId), messageId: m.messageId, threadId: m.threadId || null, ...(['turn', 'assign', 'returned'].includes(m.kind) ? { flow: true } : {}) });
+      popout.webContents.send('ui:openRoom', { roomId: Number(m.roomId), messageId: m.messageId, threadId: m.threadId || null, ...(FLOW_NOTIFY.includes(m.kind) ? { flow: true } : {}) });
       return;
     }
     showPrimaryWindow();
     // 다른 공간의 방이어도 화면이 그 공간으로 바꾼 다음 방을 엽니다.
-    // 내 차례·분담 요청·돌려보냄은 앱 안 알림 줄처럼 그 방의 진행 현황(flow)을 엽니다.
-    if (m.roomId) send('ui:openRoom', { roomId: m.roomId, messageId: m.messageId, threadId: m.threadId || null, ...(['turn', 'assign', 'returned'].includes(m.kind) ? { flow: true } : {}) });
+    // 내 차례·분담 요청·돌려보냄·단계 담당자 지목은 앱 안 알림 줄처럼 그 방의 진행 현황(flow)을 엽니다.
+    if (m.roomId) send('ui:openRoom', { roomId: m.roomId, messageId: m.messageId, threadId: m.threadId || null, ...(FLOW_NOTIFY.includes(m.kind) ? { flow: true } : {}) });
     if (m.kind === 'space_added' && m.spaceId) send('ui:openSpace', { spaceId: m.spaceId });
     if (m.kind === 'pending') primaryNavigation.send('menu:command', 'users');
     if (m.kind === 'org_pending') primaryNavigation.send('menu:command', 'users');
@@ -3285,6 +3290,8 @@ handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
   const body = cleanText(text, 100000, 'sendBody');
   const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId)); // 작업 공간 플랫폼(4단계 잔여 L1)
   if (why) throw localError(t('main.app.workAreaCantUsed', why));
+  const ids = aiFileIds(fileIds);
+  const posted = ids.some(id => aiFiles.staged.get(id)?.posted) ? postedContext(roomId) : null;
   const want = slashRequest(body, opts);
   let command = null;
   if (want) {
@@ -3298,8 +3305,9 @@ handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
   if (op && command) throw localError(t('main.app.selectOnlyOneCommand'));
   const target = reviewTargetInput(opts); // /review 의 검토 대상(Codex review/start 의 target)
   if (target && op !== 'review') throw localError(t('main.app.commandFormatIsntValid'));
-  const ids = aiFileIds(fileIds);
-  const attach = ids.length ? aiFiles.commit(roomId, ids) : null;
+  const attach = posted
+    ? commitPostedFiles(posted, ids)
+    : ids.length ? aiFiles.commit(roomId, ids) : null;
   // via: 에이전트 탭에서 이어 간 작업 공간(서비스 봇 v2 PR 7)이 보낸 요청이면 'desk'. 두 화면이 같은 기록에 "에이전트 탭에서 보냄"을 보여요.
   orchestrator.chat(roomId, body, attach, command, quotes, op, target, opts?.via === 'desk' ? 'desk' : '');
   return true;
@@ -3697,6 +3705,8 @@ handle('ai:share', (roomId, text, opts) => orchestrator.share(roomNo(roomId), cl
   ...(opts?.replyQuestion ? { confirmDecision: opts.confirmDecision === true, replyQuestion: { questionId: idNo(opts.replyQuestion.questionId, 'message'), questionRev: opts.replyQuestion.questionRev } } : {}),
   questionTo: opts?.questionTo ? idNo(opts.questionTo, 'owner') : undefined, needsDecision: opts?.needsDecision === true, decisionKind: opts?.decisionKind === 'review' ? 'review' : undefined,
   files: shareFiles(opts?.files), clientId: opts?.clientId === undefined ? undefined : uuid(opts.clientId, 'shareNo'),
+  // 그 답을 만든 플랫폼(표시용, 작업 공간 기록의 답 줄): 짧은 문자열만 넘기고 실행부가 아는 플랫폼인지 봐요.
+  ...(typeof opts?.platform === 'string' && opts.platform.length <= 40 ? { platform: opts.platform } : {}),
 }));
 handle('ai:review', (roomId, entryId, action, edited) => {
   if (!['share', 'discard', 'retry'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
@@ -3707,7 +3717,7 @@ handle('ai:review', (roomId, entryId, action, edited) => {
 handle('tasks:list', async (roomId) => (await content.listTasks(roomNo(roomId))));
 handle('tasks:add', (roomId, items) => content.addTasks(roomNo(roomId), taskItems(items)));
 handle('tasks:update', (roomId, taskId, patch) => content.updateTask(roomNo(roomId), idNo(taskId, 'taskNo'), taskPatch(patch)));
-handle('flow:advance', (roomId, from, force) => orchestrator.flowAdvance(roomNo(roomId), stageNo(from), force === true).then((r) => r.room));
+handle('flow:advance', (roomId, from, force, next) => orchestrator.flowAdvance(roomNo(roomId), stageNo(from), force === true, advanceNext(next)).then((r) => r.room));
 // "이 단계에서 할 일 없음" 표시를 손으로 남기거나 지웁니다(AI가 판단하는 단계). 이유 한 줄은 내용 계층이 잠가 올립니다.
 handle('flow:pass', (roomId, stageId, on, note) => (on === true ? content.passStage(roomNo(roomId), stageNo(stageId), { note: cleanText(note, 200, 'reason') }) : content.cancelPass(roomNo(roomId), stageNo(stageId))));
 handle('flow:state', (roomId) => orchestrator.flowState(roomNo(roomId)));
@@ -4610,8 +4620,21 @@ handle('aiFile:add', (rawRoom, file) => {
   if (!file || typeof file !== 'object' || !(file.bytes instanceof ArrayBuffer || ArrayBuffer.isView(file.bytes))) throw localError(t('main.app.fileAttachIsntValid'));
   return aiFiles.stage(roomId, { name: fileLabel(file.name), bytes: file.bytes });
 });
-// 채널 입력칸에 붙여 둔(아직 보내지 않은) 첨부를 내 AI 첨부로 옮겨 붙입니다("✦ 맡기기"). 방 서버에서 받아 풀어 이 Mac 의 내 AI 첨부 폴더에 둡니다.
-// 원래 첨부는 그대로 두고(맡기기를 취소하면 입력칸에 남음), 맡긴 뒤 화면이 입력칸에서 뺍니다.
+function postedContext(roomId) {
+  needUser();
+  return {
+    roomId, files: aiFiles, label: fileLabel, current: postedGuard(orchestrator, roomId),
+    async checkMember() {
+      const { me, room } = await conn.api('GET', `/api/rooms/${roomId}?limit=1`);
+      return me?.userId === orchestrator.me?.id && room?.id === roomId && !room.archived && !room.dm;
+    },
+    read: path => secureConn.api('GET', path),
+    download: (id, file) => content.downloadFile(id, file),
+  };
+}
+handle('aiFile:posted', (room, messageId, fileId) => stagePostedFile(postedContext(roomNo(room)), {
+  messageId: idNo(messageId, 'messageNo'), fileId: fileNo(fileId),
+}));
 handle('aiFile:pick', async (rawRoom) => {
   const roomId = roomNo(rawRoom);
   const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.workAreaFiles') });
@@ -4755,6 +4778,7 @@ handle('ws:info', (rawRoom) => { needUser(); return orchestrator.workspaceInfo(r
 handle('ws:noticeClose', (rawRoom) => { needUser(); return orchestrator.closeSharedNotice(roomNo(rawRoom)); }); // 남의 글이 든 세션 알림 닫기(3a-2)
 handle('ws:memoryOk', (rawRoom) => { needUser(); return orchestrator.confirmMemory(roomNo(rawRoom)); }); // 남의 글 차례에서 바뀐 작업 기억을 확인함(3a-2 2차)
 handle('ws:memoryReveal', (rawRoom) => { needUser(); const file = orchestrator.memoryFile(roomNo(rawRoom)); if (file) shell.showItemInFolder(file); return !!file; }); // 작업 기억 위치를 Finder 에서
+// [채널 내용 먼저 살펴보기](묻고 시작, 열기만으로는 요청이 나가지 않음)·⋯ 메뉴의 "현재 작업에서 채널 자료로 이어가기"가 함께 써요(orchestrator.continueChannelWork)
 handle('ws:continueChannelWork', async rawRoom => {
   needUser();
   const id = roomNo(rawRoom);

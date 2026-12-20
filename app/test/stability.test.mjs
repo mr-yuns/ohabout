@@ -82,8 +82,8 @@ test('넘기기 실패: 끝나지 않은 할 일이면 그 수로 다시 묻고,
   assert.deepEqual(advanceFailure({ code: 'stage_changed', message: 'x' }), { text: '이미 다음 단계로 넘어갔어요.', tone: 'info' });
   assert.deepEqual(advanceFailure({ message: '권한이 없어요.' }), { text: '권한이 없어요.', tone: 'error' });
   const app = read('App.jsx');
-  assert.match(app, /const fail = advanceFailure\(e, \{ force: a\.open > 0, open: a\.open \}\);\n\s*if \(fail\.reask && currentRef\.current === a\.roomId\) return setAdvanceCta\(\{ \.\.\.a, open: fail\.reask \}\);/);
-  assert.match(read('components/FlowPanel.jsx'), /const fail = advanceFailure\(e, \{ force, open: info\.open \}\);\n\s*if \(fail\.reask\) return setAsk\(\{ \.\.\.info, open: fail\.reask \}\);/);
+  assert.match(app, /const fail = advanceFailure\(e, \{ force: a\.open > 0, open: a\.open \}\);\n\s*if \(fail\.reask && currentRef\.current === a\.roomId\) return setAdvanceCta\(\{ \.\.\.a, open: fail\.reask, nominee \}\);/);
+  assert.match(read('components/FlowPanel.jsx'), /const fail = advanceFailure\(e, \{ force, open: info\.open \}\);\n\s*if \(fail\.reask\) return setAsk\(\{ \.\.\.info, open: fail\.reask, nominee \}\);/);
 });
 
 test('단계 편집기 줄 열쇠: 줄 수가 다르거나 밖에서 다른 내용이 들어오면 새로, 편집기가 고친 것을 그대로 돌려받으면 유지', () => {

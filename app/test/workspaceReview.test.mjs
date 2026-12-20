@@ -14,6 +14,7 @@ import { sessionSlot } from '../electron/aiSession.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
 import { WorkspaceSync, workspaceShown } from '../electron/workspaceSync.mjs';
 import { workspaceCloseText, workspaceTakeoverText, leftoversDiscardAllText } from '../electron/dialogText.mjs';
+import { directedPrefill, takePrefill } from '../src/lib/quoteFlow.js';
 import { addConfirm } from '../src/lib/confirmQueue.js';
 import { confirmAction } from '../src/lib/confirmText.js';
 import { WS_ROOM_TEXT, WS_TEXT, openButtons, openedText, headNotes } from '../core/workspaceText.mjs';
@@ -523,7 +524,7 @@ test('남은 작업 폴더: 크기를 세고(링크는 따라가지 않음), 2�
 });
 
 
-test('opening a channel with materials starts one private platform turn and resumes it on reopen', async () => {
+test('opening a channel with materials only offers the first turn; the explicit button sends it once', async () => {
   const h = harness({ ai: 'codex', guide: 'Review a published policy against the supported engine.' });
   try {
     assert.equal(h.orch.workspaceInfo(1).has, false);
@@ -531,19 +532,97 @@ test('opening a channel with materials starts one private platform turn and resu
     h.orch.on('error', () => {});
     h.orch.askApproval = async card => { assert.equal(card.kind, 'flowForeign'); return 'ask'; };
     const originalChat = h.orch.chat.bind(h.orch);
+    const chats = [];
     let firstTurn;
-    h.orch.chat = (...args) => (firstTurn = originalChat(...args));
+    h.orch.chat = (...args) => { chats.push(args); return (firstTurn = originalChat(...args)); };
     const [opened, joined] = await Promise.all([h.orch.openChannelWorkspace(1), h.orch.openChannelWorkspace(1)]);
     assert.equal(joined.id, opened.id);
+    await new Promise(resolve => setImmediate(resolve));
+    // Opening alone sends nothing: the work area waits for the button.
+    assert.equal(chats.length, 0);
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'offered');
+    assert.equal(publicWorkspace(h.orch.workspaceInfo(1)).collaborationStart, 'offered');
+    assert.equal(h.orch.workspaceInfo(1).canContinueChannelWork, undefined);
+    assert.equal((await h.orch.openChannelWorkspace(1)).id, opened.id);
+    assert.equal(chats.length, 0, 'reopening does not send it either');
+    await Promise.all([h.orch.continueChannelWork(1), h.orch.continueChannelWork(1)]);
     await firstTurn;
     await new Promise(resolve => setImmediate(resolve));
+    assert.equal(chats.length, 1);
+    assert.equal(chats[0][1], t('workspace.collaboration.firstRequest'));
+    assert.equal(chats[0][7], 'workspace-open');
     assert.equal(h.calls.length, 1, JSON.stringify(h.disk.logs.readLog(1)));
     assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'done');
     assert.equal(publicWorkspace(h.orch.workspaceInfo(1)).collaborationStart, 'done');
     assert.equal(h.disk.logs.readLog(1).filter(e => e.type === 'me' && e.via === 'workspace-open').length, 1);
     assert.ok(h.workspaces.session(1, 'codex').id);
     assert.equal((await h.orch.openChannelWorkspace(1)).id, opened.id);
+    await h.orch.continueChannelWork(1);
     assert.equal(h.calls.length, 1);
+  } finally { h.orch.stop(); h.done(); }
+});
+
+test('my own request may go first: it withdraws the offered first turn and sends only my words', async () => {
+  const h = harness({ ai: 'codex', guide: 'Review a published policy against the supported engine.' });
+  try {
+    h.orch.on('error', () => {});
+    h.orch.askApproval = async () => 'ask';
+    const seen = [];
+    h.orch.on('workspace', roomId => seen.push(roomId));
+    await h.orch.openChannelWorkspace(1);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'offered');
+    await h.orch.chat(1, 'Check the build first');
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, undefined, 'the button is gone');
+    assert.equal(h.workspaces.get(1).collaborationStart, 'directed');
+    assert.ok(seen.includes(1), 'the screen is told to read the work area again');
+    await h.orch.continueChannelWork(1);
+    assert.equal(h.calls.length, 1, 'a late button press after my request does nothing');
+    const requests = h.disk.logs.readLog(1).filter(e => e.type === 'me');
+    assert.deepEqual(requests.map(e => [e.text, e.via]), [['Check the build first', undefined]]);
+  } finally { h.orch.stop(); h.done(); }
+});
+
+test('a request that cannot start (the work folder is gone) keeps the offered first turn', async () => {
+  const h = harness({ ai: 'codex', guide: 'policy', git: true });
+  try {
+    h.orch.on('error', () => {});
+    h.orch.askApproval = async () => 'ask';
+    const opened = await h.orch.openChannelWorkspace(1);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'offered');
+    rmSync(opened.cwd, { recursive: true, force: true });
+    await assert.rejects(h.orch.runAi(1, 'Check the build first', { mode: 'chat' }), (e) => e.code === 'ws_missing');
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.workspaces.get(1).collaborationStart, 'offered', 'the failed turn did not take the button away');
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'offered');
+    // 바쁠 때(열거나 닫는 중)도 같아요
+    mkdirSync(opened.cwd, { recursive: true });
+    const busy = h.workspaces.isBusy;
+    h.workspaces.isBusy = () => true;
+    await assert.rejects(h.orch.runAi(1, 'Check the build first', { mode: 'chat' }), (e) => e.code === 'ws_busy');
+    h.workspaces.isBusy = busy;
+    assert.equal(h.workspaces.get(1).collaborationStart, 'offered');
+  } finally { h.orch.stop(); h.done(); }
+});
+
+test('selected messages wait for explicit open and send only the composed request', async () => {
+  const h = harness({ ai: 'codex', guide: 'policy' });
+  try {
+    const selection = { roomId: 1, nonce: 'picked', quotes: [
+      { id: 5, authorId: 1, author: 'River', kind: 'chat', at: '2026-01-01T00:00:00Z', text: 'Policy update' },
+    ] };
+    assert.equal(takePrefill(selection, { roomId: 1, ready: false }), null);
+    assert.equal(h.orch.workspaceInfo(1).has, false);
+    const opened = await h.orch.openChannelWorkspace(1, { skipFirst: directedPrefill(selection, 1) });
+    assert.equal(opened.collaborationStart, 'directed');
+    const draft = takePrefill(selection, { roomId: 1, ready: true });
+    assert.equal(h.calls.length, 0);
+    await h.orch.chat(1, 'Summarize this', null, null, draft.quotes);
+    assert.equal((await h.orch.openChannelWorkspace(1)).id, opened.id);
+    assert.equal(h.calls.length, 1);
+    const requests = h.disk.logs.readLog(1).filter(e => e.type === 'me');
+    assert.deepEqual(requests.map(e => [e.text, e.quotes]), [['Summarize this', selection.quotes]]);
   } finally { h.orch.stop(); h.done(); }
 });
 
@@ -567,6 +646,9 @@ test('first-turn failure remains actionable across restart and retries only once
   h.orch.chat = () => { calls++; return calls === 1 ? Promise.reject(new Error('offline')) : new Promise(resolve => { finish = resolve; }); };
   try {
     await h.orch.openChannelWorkspace(1);
+    assert.equal(calls, 0);
+    await h.orch.continueChannelWork(1);
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'failed');
     h.workspaces.save(1, { collaborationStart: 'running' }); // interrupted process
     assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'failed');
@@ -594,9 +676,15 @@ test('choosing an existing session opens its real folder even for Git and carrie
     assert.equal(h.workspaces.session(1,'codex').id, sid);
     h.orch.continueFirstWork(1, ws);
     await h.orch.queues.get(1);
+    assert.equal(h.calls.length, 0, 'opening with an existing task waits for the button too');
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'offered');
+    await h.orch.continueChannelWork(1);
+    await h.orch.queues.get(1);
     assert.equal(h.calls.length, 1);
     assert.equal(h.calls[0].threadId, sid);
+    assert.ok(h.disk.logs.readLog(1).some(row => row.via === 'workspace-open' && row.text === t('workspace.collaboration.continueRequest')));
     h.orch.continueFirstWork(1, ws);
+    await h.orch.continueChannelWork(1);
     await h.orch.queues.get(1);
     assert.equal(h.calls.length, 1);
     assert.ok(h.disk.logs.readLog(1).some(row => row.adopted && row.text === 'Existing review result'));
@@ -609,6 +697,7 @@ test('completion of an old workspace request cannot update a replacement record'
   h.orch.chat = () => new Promise(resolve => { finish = resolve; });
   try {
     const ws = await h.orch.openChannelWorkspace(1);
+    await h.orch.continueChannelWork(1);
     h.workspaces.save(1, { id: ws.id + '-new', collaborationStart: 'directed' });
     finish(true);
     await new Promise(resolve => setImmediate(resolve));

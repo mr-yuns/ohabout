@@ -137,7 +137,7 @@ import { turnLists } from './lib/myTurn.js';
 import { applyGameEvent, isMyGameTurn, peekGame, resetGames } from './lib/games.js';
 import { remindChoices, remindWhen } from './lib/reminders.js';
 import { lateLine } from './lib/scheduled.js';
-import { advanceAsk, advanceFailure, advanceInfo, arrivalText, hasFlow, newArrivals, pendingIds, progressLine, turnEvent, turnNotifyText, assignNotifyText, returnedNotifyText } from './lib/flow.js';
+import { advanceFailure, advanceInfo, arrivalText, hasFlow, newArrivals, pendingIds, progressLine, turnEvent, turnNotifyText, assignNotifyText, returnedNotifyText, stageNominatedNotifyText } from './lib/flow.js';
 import { isGone } from './lib/locked.js';
 import { mentionsMe } from './lib/mentions.js';
 import { editRequest } from './lib/mentionPick.js';
@@ -165,6 +165,7 @@ import { useListMotion } from './lib/listMotion.js';
 import { useSlideThumb } from './lib/slideThumb.js';
 import { useConnNotice } from './lib/connNotice.js';
 import { openFlowResult } from './components/FlowStartRow.jsx'; // 진행 줄 [확인하기]: 확인할 것의 카드로
+import AdvanceConfirm from './components/AdvanceConfirm.jsx'; // 진행 줄 [넘기기]의 확인 창(다음 단계 담당자 같이 지목)
 import { flowStartText } from '../core/flowStart.mjs';
 import useServiceBots from './lib/useServiceBots.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
@@ -637,8 +638,10 @@ export default function App() {
   // notify·openOverlay 는 그릴 때마다 새로 만들어지므로 지금 것을 aiGateDeps 로 부릅니다.
   const aiGateDeps = useRef(null);
   const aiGate = useRef(null);
+  const [workspaceWait, setWorkspaceWait] = useState(null);
   if (!aiGate.current) {
     aiGate.current = createAiGate({
+      onWorkspaceWait: setWorkspaceWait,
       snap: () => snapRef.current, local: () => localRef.current,
       notify: (text) => aiGateDeps.current?.notify(text), openSetup: () => aiGateDeps.current?.openOverlay('join'),
       openAgent: () => aiGateDeps.current?.showAiPane(), // 작업 공간 쪽 막힘은 작업 공간 패널(준비 줄·폴더·설정 열기)에서 고쳐요
@@ -1628,6 +1631,8 @@ export default function App() {
     // 로그아웃·서버 바꾸기: 쓰던 글(방에서 푼 내용이 섞였을 수 있음)과 이전 사용자의 마지막 방 같은 키를 이 Mac에 남기지 않습니다.
     // 로그인 만료면 쓰던 글만 주인과 함께 남기고, 다른 계정이 로그인하면 그때 지웁니다(settleHeldDrafts).
     clearSessionKeys(owner);
+    setAiPrefill(null);
+    setWorkspaceWait(null);
     clearAiDrafts(); // 내 AI 입력칸에 붙여 둔 파일 목록·스크롤 자리(메모리)
     clearHomeMemo(); // 홈의 세션 목록·읽어 둔 지난 대화(메모리)
     roomCache.current.clear(); // 기억해 둔 방의 모습(풀린 글)
@@ -2516,6 +2521,7 @@ export default function App() {
         if (msg.kind === 'turn') notify(turnNotifyText(msg), msg.roomId, 'info', 'flow'); // 내 차례가 된 단계: 누르면 그 방의 진행 현황
         if (msg.kind === 'assign') notify(assignNotifyText(msg), msg.roomId, 'info', 'flow'); // 같은 역할 구성원이 분담을 요청함
         if (msg.kind === 'returned') notify(returnedNotifyText(msg), msg.roomId, 'info', 'flow'); // 분담 요청한 할 일을 돌려보냄(내 할 일로 돌아옴)
+        if (msg.kind === 'stage_nominated') notify(stageNominatedNotifyText(msg), msg.roomId, 'info', 'flow'); // 단계 담당자로 지목받음: 누르면 진행 현황의 단계 카드(수락·거절)
         if (msg.kind === 'space_added') notify(tNow('nav.app.spaceAdded', { from: msg.from, name: msg.spaceName }));
         return refreshRooms();
       }
@@ -3154,11 +3160,12 @@ export default function App() {
       }
     },
     // 방에서 고른 글로 작업 공간에 묻기: 작업 공간 패널 입력칸에 고른 글을 붙여요(옛 "작업 맡기기" 대화 상자는 3b단계에 없앰).
-    askAi: (quotes, decisionMessageId = null) => {
-      if (!quotes?.length && !decisionMessageId) return;
+    // postedFiles: 고른 글에 달려 있던 채널 파일({ messageId, fileId }). 고른 글과 함께 입력칸에 붙여요.
+    askAi: (quotes, decisionMessageId = null, postedFile = null, postedFiles = null) => {
+      if (!quotes?.length && !decisionMessageId && !postedFile) return;
       withAi('agent', () => {
         showAiPane();
-        setAiPrefill({ roomId, ...(decisionMessageId ? { decisionMessageId } : { quotes }), nonce: crypto.randomUUID() });
+        setAiPrefill({ roomId, ...(postedFile ? { postedFile } : decisionMessageId ? { decisionMessageId } : { quotes, ...(postedFiles?.length && { postedFiles }) }), nonce: crypto.randomUUID() });
       });
     },
     // 결정 내보내기: 방 전체 판정을 서버에서 받아 Markdown 으로 만들어 파일로 저장하거나 복사합니다.
@@ -3280,7 +3287,9 @@ export default function App() {
   const close = () => setOverlay(null);
   const updateRoomTasks = (list) => setSnap((s) => (s && s.room.id === snap?.room.id && Array.isArray(list) ? { ...s, tasks: list } : s));
   // 진행 단계 동작(넘기기·할 일 없음)의 응답을 이벤트를 기다리지 않고 바로 반영합니다(그 사이 단추가 다시 눌리지 않게).
-  const patchRoom = (id, patch) => setSnap((s) => (s && s.room.id === id ? { ...s, ...patch } : s));
+  // patch 가 함수면 지금 상태를 보고 정해요(null 이면 그대로 둠): 늦게 온 응답이 더 새 상태를 덮지 않게 할 때 써요.
+  const patchWith = (s, patch) => { const next = typeof patch === 'function' ? patch(s) : patch; return next ? { ...s, ...next } : s; };
+  const patchRoom = (id, patch) => setSnap((s) => (s && s.room.id === id ? patchWith(s, patch) : s));
   const homeShown = (!snap && !currentId && !config.windowRoomId && mainView === 'work') || (config.windowRoomId && popoutDesk);
   // 에이전트 쪽(Home: 목록 SessionList·책상)은 한 번 그린 뒤로는 숨겨 둔 채 남겨요: 탭이 0개인데 채팅 목록으로 바꿨다 돌아와도 목록의 스크롤·고른 줄이 그대로(.app 자식 순서·터미널 트리는 그대로).
   const homeWanted = homeShown || desk.tabs.length > 0 || list === 'agent' || agentShown;
@@ -3775,7 +3784,7 @@ export default function App() {
   // 칸마다 이름(key)을 미리보기 칸의 옆 칸(previewPanels)과 같게 두어, 칸의 포커스를 바꿔도 열린 칸이 다시 미끄러져 들어오지 않습니다.
   // 보조 패널의 두 탭 본문(내 AI·대화 정보). × 는 어느 탭에서든 칸 전체를 닫아요.
   const aiBody = showAi && snap && (
-    <ErrorBoundary where="ai-panel" resetKey={roomId}><AiPanel currentDeferredId={flowNow?.deferredPlan?.id} brief={flowNow?.brief || null} reviewEdits={answerReviewEdits.current} snap={snap} user={user} local={local} activity={activity[roomId]} log={log} usageWarnAt={prefs.usageWarnAt} prefill={aiPrefill && aiPrefill.roomId === roomId ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
+    <ErrorBoundary where="ai-panel" resetKey={roomId}><AiPanel currentDeferredId={flowNow?.deferredPlan?.id} brief={flowNow?.brief || null} reviewEdits={answerReviewEdits.current} snap={snap} user={user} local={local} activity={activity[roomId]} log={log} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === roomId} prefill={aiPrefill && aiPrefill.roomId === roomId ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
             approvals={roomApprovals} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}:ai`}
             onClose={() => openSide(null)} onOpen={actions.open} onToast={notify} onJump={openQuoteSource} onOpenWide={config.windowRoomId ? undefined : openWide} onFlowOpen={(section = 'flow') => { if (roomId === currentRef.current) showRight(section); }} onTasks={updateRoomTasks}
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
@@ -3787,7 +3796,7 @@ export default function App() {
             onJump={(id) => { setFocus({ messageId: id, nonce: Date.now() }); if (layout.aiMode === 'overlay') openSide(null); }}
             onOpenThread={(id) => { openThread(id); if (layout.aiMode === 'overlay') openSide(null); }}
             onOpenMessage={(id, threadId, moveFocus) => { openRoom(snap.room.id, id, threadId, moveFocus); if (layout.aiMode === 'overlay') openSide(null); }}
-            onArtifact={(a) => setOverlay({ type: 'artifact', a })} onRemoveArtifact={(a) => setOverlay({ type: 'deleteArtifact', a })} /></ErrorBoundary>
+            onWorkspaceFile={ref => actions.askAi(null, null, ref)} onArtifact={(a) => setOverlay({ type: 'artifact', a })} onRemoveArtifact={(a) => setOverlay({ type: 'deleteArtifact', a })} /></ErrorBoundary>
   );
   // 주 창에서 포커스가 에이전트 책상으로 막 옮겨 간 렌더(지금 대화 snap 이 아직 남음)에는 옆 칸을 그리지 않아요(창 왼쪽에 잠깐 비치지 않게).
   const sidePanes = !config.windowRoomId && mainView !== 'chat' ? null : (
@@ -3853,7 +3862,7 @@ export default function App() {
     const patchCached = (fn) => { roomCache.current.update(id, (e) => ({ ...e, snap: fn(e.snap) })); setPreviewTick((n) => n + 1); };
     const aiEl = open.ai && (
       <ErrorBoundary where="ai-panel" resetKey={id}><PreviewAiPanel roomId={id} initialLocal={entry.local} currentDeferredId={fl?.deferredPlan?.id} brief={fl?.brief || null} reviewEdits={answerReviewEdits.current}
-              snap={s} user={user} activity={activity[id]} usageWarnAt={prefs.usageWarnAt} prefill={aiPrefill && aiPrefill.roomId === id ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
+              snap={s} user={user} activity={activity[id]} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === id} prefill={aiPrefill && aiPrefill.roomId === id ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
               approvals={windowRequests.filter((a) => a.roomId === id && (!a.choice || a.primaryOnly))} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, id, false)}:ai`}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onToast={notify} onJump={(mid, threadId) => openRoom(id, mid, threadId || undefined)} onFlowOpen={(section = 'flow') => inPane(id, section === 'stages' ? 'stages' : 'flow')}
               onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}
@@ -3861,7 +3870,7 @@ export default function App() {
     );
     const infoEl = open.info && (
       <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} space={spaces.find((x) => x.id === s.room.spaceId)} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
-              onRoomPatch={(patch) => patchCached((x) => ({ ...x, ...patch }))}
+              onRoomPatch={(patch) => patchCached((x) => patchWith(x, patch))}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onDm={openDm} onExport={(mode) => inPane(id, 'export', mode)} onToast={notify}
               onFlowState={(st) => putFlow(id, st)} onFlowReload={() => loadFlow(id)} onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}
               onJump={(mid) => openRoom(id, mid)}
@@ -4073,7 +4082,8 @@ export default function App() {
             // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 /
             // 정하기(역할이 없으면 채널 정보의 구성원 구역에서 내 역할, 있으면 일할 준비가 안 된 까닭을 보이는 작업 공간 패널)
             if (kind === 'workspace') showAiPane();
-            else if (kind === 'advance') { const info = advanceInfo({ room: snap.room, tasks: snap.tasks || [] }); if (info?.next) setAdvanceCta({ ...info, roomId: snap.room.id }); }
+            else if (kind === 'assignment') showRight('stages');
+            else if (kind === 'advance') { const info = advanceInfo({ room: snap.room, tasks: snap.tasks || [] }); if (info?.next) setAdvanceCta({ ...info, roomId: snap.room.id, room: snap.room, members: snap.members }); }
             // 멈춘 흐름 작업을 이어 함 / 멈춘 내 할 일을 내 AI로 다시: 내 AI 가 없거나 일할 수 없으면 선택 창부터 열고 고른 뒤 이어 합니다.
             else if (kind === 'resume' || kind === 'start') {
               const id = snap.room.id;
@@ -4158,14 +4168,15 @@ export default function App() {
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}
       {advanceCta && (
-        <Confirm title={advanceAsk({ open: advanceCta.open, fromLabel: advanceCta.stage.label, toLabel: advanceCta.next.label })} onClose={() => setAdvanceCta(null)}
-          onConfirm={() => {
+        <AdvanceConfirm info={advanceCta} room={advanceCta.room} members={advanceCta.members} user={user} onClose={() => setAdvanceCta(null)}
+          onConfirm={(nominee) => {
             const a = advanceCta;
             setAdvanceCta(null);
             // 끝나지 않은 할 일 때문에 막혔으면 그 수로 다시 묻습니다(방 정보의 [다음 단계로 넘기기]와 같음, lib/flow.js advanceFailure).
-            window.room.flowAdvance(a.roomId, a.stage.id, a.open > 0).then((next) => { if (next?.id === a.roomId) patchRoom(a.roomId, { room: next }); }, (e) => {
+            // 다시 묻는 창은 새로 열리니 고른 다음 단계 담당자·권한 시작 방식을 실어 그대로 보여 줘요(nominee).
+            window.room.flowAdvance(a.roomId, a.stage.id, a.open > 0, nominee).then((next) => { if (next?.id === a.roomId) patchRoom(a.roomId, { room: next }); }, (e) => {
               const fail = advanceFailure(e, { force: a.open > 0, open: a.open });
-              if (fail.reask && currentRef.current === a.roomId) return setAdvanceCta({ ...a, open: fail.reask });
+              if (fail.reask && currentRef.current === a.roomId) return setAdvanceCta({ ...a, open: fail.reask, nominee });
               notify(fail.reask ? e.message : fail.text, null, fail.reask ? 'error' : fail.tone);
             });
           }} />
@@ -4373,6 +4384,7 @@ export default function App() {
           onLogout={logout}
           onWiped={() => {
             dispatchDesk({ type: 'reset' });
+            setAiPrefill(null);
             clearAiDrafts();
             clearHomeMemo();
             // 이 Mac 에 남은 내 자료를 지운 뒤: 화면에 쓰던 글(입력칸 초안)도 지우고, 보고 있던 방의 상태를 다시 읽습니다.

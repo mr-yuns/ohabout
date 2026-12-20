@@ -1,0 +1,10 @@
+.stage-assignment { display: grid; gap: 8px; min-width: 0; font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.stage-assignment p { margin: 0; }
+.stage-assignment-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.stage-assignment-row:empty { display: none; }
+.stage-handoff summary { cursor: pointer; font-weight: 600; }
+.stage-handoff .hint { margin: 4px 0 8px; }
+.stage-handoff ul { padding-left: 16px; margin: 4px 0 8px; }
+.stage-handoff .link-btn { white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.advance-next { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fs-meta); color: var(--sub); }
+.advance-next .hint { flex: 1 0 100%; margin: 0; }

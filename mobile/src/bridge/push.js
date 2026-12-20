@@ -22,10 +22,11 @@ export function pushTarget(data) {
   const recipientId = id(data?.recipientId);
   const notificationSession = data?.notificationSession;
   const svc = SVC_KINDS.includes(data?.kind) ? data.kind : '';
+  const stage = !!roomId && data?.kind === 'stage_nominated'; // 단계 담당자 지목: 그 채널의 진행 단계 시트로(ui/pushRoute.js)
   if ((!roomId && !svc) || !recipientId || !validNotificationSession(notificationSession)) return null;
   return {
     roomId, recipientId, notificationSession, messageId: id(data?.messageId), threadId: id(data?.threadId),
-    ...(svc ? { kind: svc } : {}),
+    ...(svc ? { kind: svc } : stage ? { kind: data.kind } : {}),
   };
 }
 export const validNotificationSession = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/.test(value);

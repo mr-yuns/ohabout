@@ -211,7 +211,7 @@ test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 �
 
 test('할 일이 와 있으면 빈 작업 공간 안내는 한 줄(U-059)', async () => {
   const panel = src('src/components/WorkspacePanel.jsx');
-  assert.match(panel, /const todoWaiting = !room\.archived && \['incoming', 'confirming'\]\.includes\(flowStartRow\(flowNow, t\)\?\.kind\);/);
+  assert.match(panel, /const todoWaiting = !directedOpen && !room\.archived && \['incoming', 'confirming'\]\.includes\(flowStartRow\(flowNow, t\)\?\.kind\);/);
   assert.match(panel, /<FlowStartRow roomId=\{room\.id\} flow=\{flowNow\} onFlowState=\{setFlowNow\}/);
   assert.match(panel, /empty=\{wsGate && todoWaiting \? <p className="hint ws-todo-next">할 일을 시작하면 작업 공간이 열려요\.<\/p> : wsGate \? <EmptyState/);
   const { readFileSync } = await import('node:fs');
@@ -244,11 +244,12 @@ test('작업 미리보기 탭(U-060): 그냥 누르면 한 자리를 바꿔 쓰�
   assert.match(src('src/components/SessionDesk.jsx'), /onDoubleClick=\{desk\.preview === tab\.id \? \(\) => desk\.pin\?\.\(tab\.id\) : undefined\}/);
 });
 
-test('항상 승인 체크 상자(U-062): 같은 머리말 + 범위', async () => {
+test('항상 승인 체크 상자(U-062): 같은 머리말 + 범위, 머리말은 묶음 제목으로 한 번(실측 13: 체크 글이 단추처럼 읽히지 않게)', async () => {
   const { t } = await import('../core/i18n/index.mjs');
-  assert.equal(t('chat.approval.keepApproving'), '항상 승인 · 이 요청');
-  assert.equal(t('chat.approval.neverAsk', { rule: t('agents.rule.commandStartsWith', { cmd: 'npm test' }) }), '항상 승인 · ‘npm test’로 시작하는 명령');
-  assert.equal(t('agents.remember.label'), '항상 승인 · 이 작업 동안 이 도구');
+  assert.equal(t('chat.approval.rememberTitle'), '항상 승인할 범위(선택)');
+  assert.equal(t('chat.approval.keepApproving'), '이 요청');
+  assert.equal(t('agents.remember.label'), '이 작업 동안 이 도구');
+  assert.equal(t('chat.approval.neverAsk'), 'chat.approval.neverAsk', '규칙 체크는 머리말 없이 범위(규칙)만');
   // 폰 알림 화면의 "항상 승인은 Mac에서 정해요." 설명 줄은 승인 한 줄 요약으로 바뀌며 뺐어요(폰 개편 B9)
   assert.equal(t('mobile.activity.approvalsFooter'), 'mobile.activity.approvalsFooter');
 });

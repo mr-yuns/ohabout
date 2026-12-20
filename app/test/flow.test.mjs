@@ -132,8 +132,8 @@ test('단계 넘기기: 흐름을 켠 방에서, 끝나지 않은 할 일이 없
   assert.equal(at(snapOf({}, [...done, task(4, { ownerId: 5, status: 'doing' })])).ask, true); // 중지된 계정의 할 일은 막지 않음
   // 담당자의 AI가 할 일을 못 찾아 "할 일 없음"만 있어도(empty) 담당자에게 물음
   assert.deepEqual([at(snapOf({}, [], [pass(2)])).ask, at(snapOf({}, [], [pass(2)])).empty], [true, true]);
-  // 아직 응답이 없으면 묻지 않음. 접속해 있는 담당자가 30분 동안 응답하지 않으면 구성원 모두에게 열리고(until 에 다시 봄), 담당자에게 먼저 물음
-  assert.deepEqual([at(snapOf()).ask, at(snapOf()).until, at(snapOf(), 2, 6).ask, at(snapOf(), 2, 31).ask, at(snapOf(), 2, 31).unanswered], [false, T0 + 30 * 60e3, false, true, true]);
+  // 아직 응답이 없으면 묻지 않음. 접속해 있는 담당자가 30분 동안 응답하지 않으면 구성원 모두에게 수동 넘기기만 열림
+  assert.deepEqual([at(snapOf()).ask, at(snapOf()).until, at(snapOf(), 2, 6).ask, at(snapOf(), 2, 31).ask, at(snapOf(), 2, 31).unanswered], [false, T0 + 30 * 60e3, false, false, true]);
   // 담당자가 제안을 확인하지 않은 채(plan_review)로는 시간이 지나도 열리지 않음
   const reviewing = { ...snapOf(), members: snapOf().members.map((m) => (m.userId === 2 ? { ...m, flow: 'plan_review' } : m)) };
   assert.deepEqual([6, 31, 600].map((min) => [at(reviewing, 1, min).ask, at(reviewing, 2, min).ask, at(reviewing, 1, min).until]), [[false, false, 0], [false, false, 0], [false, false, 0]]);
@@ -388,7 +388,7 @@ test('방에 올리는 글과 기록 문구', () => {
   assert.match(sensitiveReason('접속 정보', 'password=hunter2hunter2'), /비밀값처럼 보이는 부분이 있어요/);
 });
 
-test('넘기기 물음은 한 사람에게만: 차례(asker)가 나일 때만 묻고, 응답 없는 단계는 기다린 뒤 구성원에게 "담당자가 응답이 없어요"로 물음', async () => {
+test('넘기기 물음은 한 사람에게만: 차례(asker)가 나일 때만 묻고, 응답 없는 단계는 기다린 뒤 구성원에게 "담당자의 할 일이 없어요"로 물음', async () => {
   const { joinQuestion } = await import('../electron/flow.mjs');
   const on = MEMBERS.filter((m) => m.userId !== 4).map((m) => ({ ...m, online: !m.disabled && m.userId !== 3, flowApp: true }));
   const s3 = (tasks, passes, over = {}) => ({ ...snapOf({ stage: 's3', ...over }, tasks, passes), members: on });
@@ -405,13 +405,15 @@ test('넘기기 물음은 한 사람에게만: 차례(asker)가 나일 때만 �
   const idle = { ...snapOf(), members: on.map((m) => (m.userId === 2 ? { ...m, online: false } : m)) };
   assert.deepEqual([advanceCheck({ snap: idle, meId: 1, now: T0 + 60e3 }).ask, advanceCheck({ snap: idle, meId: 1, now: T0 + 60e3 }).until], [false, T0 + 5 * 60e3]);
   const open = advanceCheck({ snap: idle, meId: 1, now: T0 + 6 * 60e3 });
-  assert.deepEqual([open.ask, open.unanswered, open.judged, open.asker], [true, true, false, 1]);
+  assert.deepEqual([open.ask, open.unanswered, open.mine, open.until], [false, true, false, 0]);
   assert.equal(advanceCheck({ snap: { ...idle, room: { ...idle.room, aiGuide: '' } }, meId: 1, now: T0 + 6 * 60e3 }).ask, false); // 기획이 없는 채널은 스스로 묻지 않음
-  // 담당자가 접속해 있으면 30분 뒤에 열리고, 담당자에게 먼저 물음
-  const here = { ...snapOf(), members: on };
-  assert.deepEqual([advanceCheck({ snap: here, meId: 1, now: T0 + 6 * 60e3 }).until, advanceCheck({ snap: here, meId: 1, now: T0 + 31 * 60e3 }).asker, advanceCheck({ snap: here, meId: 2, now: T0 + 31 * 60e3 }).ask], [T0 + 30 * 60e3, 2, true]);
-  assert.equal(advanceQuestion('주문 취소 개선', 'BE 작업', { unanswered: true, fromLabel: '퍼블리싱' }), '‘주문 취소 개선’ 채널의 ‘퍼블리싱’ 담당자가 응답이 없는데 ‘BE 작업’ 단계로 넘길까요?');
-  assert.equal(advanceQuestion('주문 취소 개선', '검증', { unanswered: true, judged: true, fromLabel: '기획 확정' }), '‘주문 취소 개선’ 채널의 ‘기획 확정’ 단계에 응답한 사람이 없는데 ‘검증’ 단계로 넘길까요?');
+  // A timeout never offers an automatic turn, even on a later visit or after a full rotation.
+  for (const members of [on, idle.members]) {
+    for (const meId of [1, 2]) for (const min of [31, 600]) {
+      const result = advanceCheck({ snap: { ...snapOf(), members }, meId, now: T0 + min * 60e3 });
+      assert.deepEqual([result.ask, result.mine, result.until], [false, false, 0]);
+    }
+  }
   // 먼저 응답한 사람이 있어도, 제안을 확인하는 중(plan_review)인 응답할 사람은 여는 시간(30분)까지 기다림. 그 뒤에 묻게 되면 문구에 그 사실을 넣음
   const review = (flow) => ({ ...s3([], [p3(1, 10)]), members: on.map((m) => (m.userId === 2 ? { ...m, flow } : m)) });
   const r = (min, flow = 'plan_review') => advanceCheck({ snap: review(flow), meId: 1, now: T0 + min * 60e3 });
@@ -585,7 +587,7 @@ test('제안 차례·겹치는 질문·이미 한 답·첫 단계의 물음·다
   // 제안 프롬프트: 다른 담당자가 이미 올린 할 일과 겹치지 않게
   assert.match(planPrompt({ snap: snapOf({}, [task(3, { ownerId: 3, ownerName: '이퍼블', title: '시안 정리' })]), meId: 2 }), /이미 다른 담당자가 맡은 일과 겹치는 일은 내지 않습니다\(같은 역할이면 특히\)\. 남은 일이 없으면 "없음"이 맞는 답입니다:\n<room_message_[0-9a-f]{12}>\n- 이퍼블 \(할 일\) 시안 정리/);
 
-  // 응답이 없는 첫 단계: 구성원에게 열리기는 하지만 스스로 묻지는 않음(막 만든 방은 아직 설정 중일 수 있음). 둘째 단계부터는 물음
+  // 응답이 없는 첫 단계: 구성원에게 열리기는 하지만 스스로 묻지는 않음(막 만든 방은 아직 설정 중일 수 있음). 둘째 단계부터는 수동 진행 안내도 가능
   const away = [{ userId: 1, name: '김기획', role: '기획', ai: 'codex', aiStatus: 'offline', online: false }, be(3)];
   const first = advanceState({ room: { ...room, stage: 'a' }, members: away, tasks: [], passes: [], now: t0 + 6 * 60e3 });
   assert.deepEqual([first.open, first.ready, first.unanswered], [true, false, true]);

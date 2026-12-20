@@ -11,7 +11,8 @@ import { svcNameOf } from '../core/botName.mjs';
 import { t } from '../core/i18n/index.mjs';
 
 // game_turn: 대화방 게임의 내 차례(design.md 1.4, 방 알림을 꺼도 받음). 방 서버의 PUSH_ALWAYS 와 같아요.
-export const ALWAYS_NOTIFY = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'game_turn'];
+// stage_nominated: 단계 담당자로 지목받음(내 차례·분담 요청처럼 알림을 끈 채널이면 서버가 보내지 않아요).
+export const ALWAYS_NOTIFY = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'stage_nominated', 'game_turn'];
 // 알림 끔(방 알림 방식 'off', 키워드만): 멘션·질문·답장·판정 요청과 스레드 답글도 막습니다. 방 서버 server.js 의 OFF_SILENT 와 같음.
 export const OFF_SILENT = ['mention', 'question', 'reply', 'decision_request'];
 const always = (m) => ALWAYS_NOTIFY.includes(m.kind) || (m.kind === 'thread' && m.own === true);

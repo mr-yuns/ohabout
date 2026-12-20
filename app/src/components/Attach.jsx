@@ -114,7 +114,7 @@ export function useAttach(source, keep = null) {
     }
   }
   return {
-    source, files, uploading: uploading + (keep?.pending || 0), error, dragging, addLocal, pick, add,
+    source, files, upload, uploading: uploading + (keep?.pending || 0), error, dragging, addLocal, pick, add,
     failures: keep?.failures || [],
     uploads: keep?.uploads || [],
     // 올리는 중인 첨부 하나 그만두기: 끝나도 붙이지 않고, 이미 올라간 조각은 메인이 버립니다.
@@ -198,7 +198,7 @@ export function AttachChips({ attach, onToast }) {
   const [viewing, setViewing] = useState(null);
   if (!attach.files.length && !attach.uploading && !attach.failures.length) return null;
   // 많이 붙이면(내 AI 는 100개까지) 타일이 입력칸 위를 다 덮지 않게, 높이를 두 줄 남짓으로 묶어 그 안에서 스크롤하고 위에 개수와 "모두 빼기"를 둡니다.
-  const many = attach.files.length > ATTACH_MANY;
+  const many = attach.files.length > ATTACH_MANY || attach.files.filter(f => f.posted).length > 3;
   return (
     <div className={`attach-row${many ? ' many' : ''}`}>
       {many && (
@@ -210,6 +210,18 @@ export function AttachChips({ attach, onToast }) {
       )}
       {attach.files.map((f) => {
         const label = f.size != null ? `${f.name} · ${fileSize(f.size)}` : f.name;
+        if (f.posted) {
+          const origin = [f.posted.author, new Date(f.posted.at).toLocaleString(intlLocale()), '#' + f.posted.messageId].join(' · ');
+          return (
+            <div key={f.id} className="attach-tile is-file is-posted">
+              <button type="button" className="attach-open" title={label + ' · ' + origin} onClick={() => setViewing(f)}>
+                <span className="file-name">{f.name}</span>
+                <span className="attach-size">{origin}</span>
+              </button>
+              <button type="button" className="attach-x" aria-label={t('chat.attachUi.removeOf', { name: f.name })} onClick={() => attach.remove(f)}><Icon.Close size={12} /></button>
+            </div>
+          );
+        }
         const ext = extOf(f.name);
         return (
           <div key={f.id} className={`attach-tile${f.image ? ' is-image' : ' is-file'}`}>
@@ -287,7 +299,7 @@ function FileImage({ f, source, onOpen }) {
 }
 
 /** 글에 붙은 이미지와 파일(방 글·스레드·내 AI 기록). 이미지는 작게 보여 주고, 누르면 미리보기 창이 열립니다. */
-export function MessageFiles({ files, source, onToast }) {
+export function MessageFiles({ files, messageId, onWorkspaceFile, source, onToast }) {
   const { t } = useT();
   const [viewing, setViewing] = useState(null);
   return (
@@ -299,7 +311,7 @@ export function MessageFiles({ files, source, onToast }) {
           <Icon.Doc size={16} /><span className="file-name">{f.name}</span>{f.size != null && <span className="file-size">{fileSize(f.size)}</span>}
         </button>
       )))}
-      {viewing && <FilePreview file={viewing} source={source} onClose={() => setViewing(null)} onToast={onToast} />}
+      {viewing && <FilePreview messageId={messageId} onWorkspaceFile={onWorkspaceFile} file={viewing} source={source} onClose={() => setViewing(null)} onToast={onToast} />}
     </div>
   );
 }

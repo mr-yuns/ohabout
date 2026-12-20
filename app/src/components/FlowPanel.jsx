@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
+import StageAssignment from './StageAssignment.jsx';
+import { pastOwnerName } from '../lib/stageAssignment.js';
 import RelayOriginalFold from './RelayOriginalFold.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
 import { BriefCheck, EvidenceChips } from './FlowBrief.jsx';
@@ -20,9 +22,10 @@ import { blocksStart, flowStartRow, flowStartText } from '../../core/flowStart.m
 import { messageText } from '../../core/l10n.mjs';
 import { CarryChoice, openFlowResult, startFlowTask } from './FlowStartRow.jsx';
 import { FlowSwitch } from './FlowSwitch.jsx';
+import AdvanceConfirm from './AdvanceConfirm.jsx';
 import { planDrafts, resultDrafts } from '../lib/flowDrafts.js';
 import {
-  STAGE_STATE, TASK_STATUS, advanceAsk, advanceInfo, advanceView, canApprovePlan, canStartWithAi, cleanTaskTitle, judgeInfos, judgeLine, judgeWaiting,
+  STAGE_STATE, TASK_STATUS, advanceInfo, advanceView, canApprovePlan, canStartWithAi, cleanTaskTitle, judgeInfos, judgeLine, judgeWaiting,
   questionLine, stageKind,
   stageState, stageTasks, statusMoves, taskCounts, TASK_TITLE_LIMIT,
   approvableResults, bulkApproveText, planReceiptLabel, advanceFailure, checkLists, assignedLine, canDeclineTask, canRecallTask, objectJosa, claimLines, claimView, flowHelp,
@@ -945,7 +948,7 @@ function AddTask({ roomId, stageId, stageLabel = '', mates = [], onTasks, onToas
 
 // ---------- 단계 하나
 
-function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, online, flow, roomId, agentAi = null, clock, onTasks, onRoomPatch, onJump, onOpenThread, onToast, onFlowState, onAsk }) {
+function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, online, flow, roomId, agentAi = null, clock, onTasks, onRoomPatch, onJump, onOpenThread, onToast, onFlowState, onAsk, onWorkspace = null }) {
   const { t } = useT();
   const { room, members, tasks, me } = snap;
   const list = useMemo(() => stageTasks(tasks, stage.id), [tasks, stage.id]);
@@ -955,7 +958,6 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   const kind = stageKind(room, stage, members);
   const judged = kind === 'judged';
   const people = judgeInfos(stage, { room, members, tasks, passes: snap.passes, meId: user.id, online });
-  const waitingOn = state === 'now' && room.flow ? judgeWaiting(people) : [];
   const mine = state === 'now' ? people.find((p) => p.me) : null;
   const roles = stageRoles(stage);
   const [whyOpen, setWhyOpen] = useState(null); // 이유를 펼쳐 본 사람
@@ -963,6 +965,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   const archived = !!room.archived;
   // 넘길 수 있는 사람: 담당자(담당자가 없으면 구성원 누구나). 응답 없이 기다리는 시간이 지났으면 구성원 누구나.
   const view = state === 'now' ? advanceView({ room, members, tasks, passes: snap.passes, meId: user.id, online, now: clock }) : null;
+  const waitingOn = now && room.flow && !view.open ? judgeWaiting(people) : [];
   const canAct = !!me && !archived && (canActOnStage(stage, members, user.id) || !!view?.open);
   // [AI로 시작]·[다시]·다시 보기·제안받기는 작업 공간 에이전트의 일이라 봇이 아니라 에이전트 플랫폼(FlowStages 의 agentAi)으로 봐요.
   const canAi = !!me && supportsAgentWork(agentAi);
@@ -982,13 +985,14 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   // 같은 역할이 여럿인 단계: 맡은 사람 표시와 [내가 맡기]·[맡기 그만두기]
   const claims = claimLines(stage, { room, members, tasks });
   const cv = now ? claimView(stage, { room, members, tasks, meId: user.id }) : null;
-  const [claimAsk, setClaimAsk] = useState(null); // 'take' | 'release' | 'plan'
+  const [claimAsk, setClaimAsk] = useState(null); // 'take' | 'release'
   const [moreAt, setMoreAt] = useState(null); // 단계 동작 줄의 ⋯ 메뉴 자리
   async function claim(action) {
     try { onFlowState(await window.room.flowClaim(roomId, action)); } catch (e) { onToast(e.message, null, 'error'); } finally { setClaimAsk(null); }
   }
-  // 같은 역할의 다른 사람이 맡았는데 아직 내 할 일이 없으면: 나눠 맡을 일을 제안받을지 먼저 묻습니다.
-  const askPlan = () => (cv?.claimer && mine?.state === 'claimed' ? setClaimAsk('plan') : plan());
+  // 할 일은 작업 공간에서 에이전트에게 말해 정해요(에이전트가 있고 작업 공간을 열 수 있을 때). 담당자 지정을 쓰는 서버에서는 예전 [담당 넘기기]를 두지 않아요.
+  const talk = canAi && !!onWorkspace;
+  const canAssign = user?.features?.stageAssignment === true;
   const [passBusy, setPassBusy] = useState(false);
   // "이 단계에서 할 일 없음"을 손으로 표시하거나 지웁니다(표시는 방 구성원 모두가 봄).
   async function pass(on) {
@@ -996,7 +1000,9 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
     // 서버가 돌려준 표시 목록을 바로 반영합니다(이벤트를 기다리는 사이 단추가 다시 눌려 같은 요청이 두 번 가지 않게).
     try { const passes = await window.room.flowPass(roomId, stage.id, on, ''); if (Array.isArray(passes)) onRoomPatch?.({ passes }); } catch (e) { onToast(e.message, null, 'error'); } finally { setPassBusy(false); }
   }
-  const subNames = judged ? t('flow.panel.judgedStage') : people.length ? people.map((p) => p.name).join(', ') : '';
+  // 끝난 단계: 그 단계를 떠날 때의 담당자(있었으면)를 남겨요.
+  const pastOwner = state === 'done' ? pastOwnerName(stage, members, t) : '';
+  const subNames = [judged ? t('flow.panel.judgedStage') : people.length ? people.map((p) => p.name).join(', ') : '', pastOwner && t('flow.assignment.pastOwner', { name: pastOwner })].filter(Boolean).join(' · ');
   const ready = !!view?.ready && (view.mine || view.open);
   const planFailed = now && flow?.planFailed === stage.id; // 내 AI가 할 일이 있는지 판단하지 못함
   const planFixWhy = planFailed && flow?.planFailedWhy; // 다시 해도 같은 까닭으로 실패함: [다시] 대신 까닭과 다음 할 일을 보여요
@@ -1014,6 +1020,9 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
       </button>
       {open && (
         <div className="flow-stage-body">
+          {now && <StageAssignment key={`${room.id}:${room.stageSeq}:${stage.assignment?.revision ?? 0}`}
+            snap={snap} stage={stage} user={user} onRoomPatch={onRoomPatch} onJump={onJump} onToast={onToast} />}
+          {pastOwner && <div className="stage-assignment"><strong>{t('flow.assignment.owner', { name: pastOwner })}</strong></div>}
           {/* 담당자: 이름·역할, 그 사람의 AI가 지금 하는 일, 앱이 꺼져 있으면 그 표시 */}
           {people.length > 0 ? (
             <ul className="flow-people">
@@ -1076,8 +1085,8 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
           {/* 지금 단계에서 내가 행동할 수 있을 때 */}
           {now && canAct && (
             <div className="flow-stage-actions">
-              {/* 동작은 한 줄: 왼쪽에 자주 쓰는 [할 일 추가]·[할 일 제안받기], 드문 동작(할 일 없음·넘겨받기·담당 넘기기)은 ⋯ 메뉴,
-                  오른쪽 끝에 [다음 단계로 넘기기](넘길 때가 되면 주 단추). 줄이 좁으면 왼쪽 두 단추는 아이콘만 남아요(이름은 말풍선·읽기 프로그램, flow.css). */}
+              {/* 동작은 한 줄: 왼쪽에 [에이전트에게 말하기](에이전트가 없으면 [할 일 추가]), 드문 동작(할 일 직접 추가·할 일 없음·넘겨받기)은 ⋯ 메뉴,
+                  오른쪽 끝에 [다음 단계로 넘기기](넘길 때가 되면 주 단추). 줄이 좁으면 왼쪽 단추는 아이콘만 남아요(이름은 말풍선·읽기 프로그램, flow.css). */}
               {adding
                 ? <>
                   <AddTask roomId={roomId} stageId={stage.id} stageLabel={stage.label} mates={cv?.mates || []} onTasks={onTasks} onToast={onToast} onClose={() => setAdding(false)} />
@@ -1087,13 +1096,17 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                   const more = [
                     mine && mine.state === 'pass' && <MenuItem key="clear" disabled={passBusy} onClick={() => { setMoreAt(null); pass(false); }}>{t('flow.panel.stage.clearNone')}</MenuItem>,
                     mine && !['pass', 'tasks', 'claimed'].includes(mine.state) && <MenuItem key="none" disabled={passBusy} onClick={() => { setMoreAt(null); pass(true); }}>{t('flow.panel.markNone')}</MenuItem>,
+                    talk && <MenuItem key="add" onClick={() => { setMoreAt(null); setAdding(true); }}>{t('flow.panel.stage.addByHand')}</MenuItem>,
                     cv?.take && <MenuItem key="take" onClick={() => { setMoreAt(null); setClaimAsk('take'); }}>{t('flow.panel.stage.takeOver')}</MenuItem>,
-                    cv?.release && <MenuItem key="release" title={t('flow.panel.stage.releaseTitle')} onClick={() => { setMoreAt(null); setClaimAsk('release'); }}>{t('flow.panel.stage.handOver')}</MenuItem>,
+                    // 담당자를 바꾸는 일은 위의 [담당자 지정·변경]이 해요. 그 기능이 없는 서버에서만 예전 [담당 넘기기]를 둬요.
+                    cv?.release && !canAssign && <MenuItem key="release" title={t('flow.panel.stage.releaseTitle')} onClick={() => { setMoreAt(null); setClaimAsk('release'); }}>{t('flow.panel.stage.handOver')}</MenuItem>,
                   ].filter(Boolean);
                   return (
                     <div className="flow-action-row">
-                      <button type="button" className="btn sm" aria-label={t('flow.panel.addTask')} title={t('flow.panel.addTask')} onClick={() => setAdding(true)}><Icon.Plus size={14} /><span className="btn-label">{t('flow.panel.addTask')}</span></button>
-                      {canAi && flow?.deferredPlan?.stageId !== stage.id && <BusyButton className="btn sm flow-ask" busy={planning} busyText={t('flow.panel.stage.sorting')} disabled={planBusy || !!planBlock} title={planBlock || (mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBot'))} aria-label={mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBotShort')} onClick={mine?.state === 'pass' ? () => plan(true) : askPlan}><Icon.Sparkle size={14} /><span className="btn-label">{mine?.state === 'pass' ? t('flow.panel.stage.lookAgain') : t('flow.panel.stage.askBotShort')}</span></BusyButton>}
+                      {/* 에이전트가 있으면 할 일은 작업 공간에서 에이전트에게 말해 정해요([에이전트에게 말하기]). 손으로 올리기는 ⋯ 메뉴에, 에이전트가 없으면 [할 일 추가]가 그대로 보여요. */}
+                      {talk
+                        ? <button type="button" className="btn sm flow-ask" aria-label={t('flow.panel.stage.talk')} title={t('flow.panel.stage.talkTitle')} onClick={onWorkspace}><Icon.Sparkle size={14} /><span className="btn-label">{t('flow.panel.stage.talk')}</span></button>
+                        : <button type="button" className="btn sm" aria-label={t('flow.panel.addTask')} title={t('flow.panel.addTask')} onClick={() => setAdding(true)}><Icon.Plus size={14} /><span className="btn-label">{t('flow.panel.addTask')}</span></button>}
                       {more.length > 0 && <IconButton className="flow-action-more" label={t('flow.panel.stage.more')} aria-haspopup="menu" aria-expanded={!!moreAt} active={!!moreAt} onClick={(e) => setMoreAt(moreAt ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>}
                       {moreAt && more.length > 0 && <Menu anchor={moreAt} width={200} onClose={() => setMoreAt(null)} label={t('flow.panel.stage.more')}>{more}</Menu>}
                       {info && !info.last && (
@@ -1106,9 +1119,9 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
             </div>
           )}
           {claimAsk && (
-            <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stageLabelOf(stage, t) }) : claimAsk === 'release' ? t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stageLabelOf(stage, t) }) : t('flow.panel.stage.planConfirm', { name: cv?.claimer || t('flow.panel.stage.sameRole') })}
+            <Confirm title={claimAsk === 'take' ? t('flow.panel.stage.takeConfirm', { stage: stageLabelOf(stage, t) }) : t(runningId || planning ? 'flow.panel.stage.releaseStopConfirm' : 'flow.panel.stage.releaseConfirm', { stage: stageLabelOf(stage, t) })}
               {...(claimAsk === 'release' && (runningId || planning) ? { confirmLabel: t('misc.confirm.handOff'), danger: false } : {})} // 한국어 단추(넘기기)와 같이: 제목이 "멈추고 넘길까요"라 영어 제목 추측은 Stop(빨강)이 됨
-              onClose={() => setClaimAsk(null)} onConfirm={() => (claimAsk === 'plan' ? (setClaimAsk(null), plan()) : claim(claimAsk))} />
+              onClose={() => setClaimAsk(null)} onConfirm={() => claim(claimAsk)} />
           )}
         </div>
       )}
@@ -1214,7 +1227,7 @@ export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState
 export { FlowSwitch };
 
 // 진행 단계(늘 펼침): 제목 줄의 작업 흐름 스위치, 단계 목록(지금 단계만 펼침), 맨 아래 "내 AI 자동 진행" 스위치.
-export function FlowStages({ snap, onStartFlow, onSettings = null, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
+export function FlowStages({ snap, onStartFlow, onSettings = null, onWorkspace = null, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
   const { t } = useT();
   const { room, me } = snap;
   const roomId = room.id;
@@ -1229,15 +1242,15 @@ export function FlowStages({ snap, onStartFlow, onSettings = null, taskFocus, us
   const agentAi = agentAiOf(local?.roomId === roomId ? local : null, me);
   const canAi = !!me && supportsAgentWork(agentAi) && !room.archived;
 
-  async function advance(info, force) {
+  async function advance(info, force, nominee = null) {
     try {
-      const next = await window.room.flowAdvance(roomId, info.stage.id, force);
+      const next = await window.room.flowAdvance(roomId, info.stage.id, force, nominee);
       if (next?.id === roomId) onRoomPatch?.({ room: next }); // 넘긴 결과(다음 단계)를 이벤트 전에 바로 보입니다.
       setAsk(null);
     } catch (e) {
       setAsk(null);
       const fail = advanceFailure(e, { force, open: info.open });
-      if (fail.reask) return setAsk({ ...info, open: fail.reask });
+      if (fail.reask) return setAsk({ ...info, open: fail.reask, nominee }); // 고른 다음 단계 담당자는 다시 묻는 창에도 그대로(진행 줄 [넘기기]와 같음)
       onToast(fail.text, null, fail.tone);
     }
   }
@@ -1258,13 +1271,13 @@ export function FlowStages({ snap, onStartFlow, onSettings = null, taskFocus, us
           const open = openMap[s.id] ?? state === 'now';
           return (
             <StageItem key={s.id} stage={s} reveal={s.id === focusedStage ? taskFocus : null} index={i} state={state} open={open} onToggle={() => setOpenMap((m) => ({ ...m, [s.id]: !open }))}
-              snap={snap} user={user} online={online} flow={flow} roomId={roomId} agentAi={agentAi} clock={clock} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} onFlowState={onFlowState} onAsk={setAsk} />
+              snap={snap} user={user} online={online} flow={flow} roomId={roomId} agentAi={agentAi} clock={clock} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} onFlowState={onFlowState} onAsk={setAsk} onWorkspace={onWorkspace} />
           );
         })}
       </ol>
       {canAi && <FlowAuto roomId={roomId} flow={flow} onFlowState={onFlowState} onToast={onToast} />}
       {ask && (
-        <Confirm title={advanceAsk({ open: ask.open, fromLabel: ask.stage.label, toLabel: ask.next?.label })} onClose={() => setAsk(null)} onConfirm={() => advance(ask, ask.open > 0)} />
+        <AdvanceConfirm info={ask} room={room} members={snap.members} user={user} onClose={() => setAsk(null)} onConfirm={nominee => advance(ask, ask.open > 0, nominee)} />
       )}
     </section>
   );

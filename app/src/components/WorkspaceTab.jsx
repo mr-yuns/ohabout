@@ -14,7 +14,7 @@ import { AiChat, useAiLog, ViewMenuItems } from './AiChat.jsx';
 import ShareBox from './ShareBox.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
 import { useWorkspace, WorkspaceHead, WorkspaceNotes } from './WorkspaceParts.jsx';
-import { workspacePlatform } from './WorkspacePlatform.jsx';
+import { useWorkspaceSwitch, workspacePlatform } from './WorkspacePlatform.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
@@ -84,25 +84,20 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
   const meId = snap?.me?.userId ?? null;
   const others = useMemo(() => askableMembers(snap?.members || [], { meId, activeOnly: true }), [snap?.members, meId]);
   const chan = useMemo(() => ({
-    roomId, dm: !!dm, draftKey, members: others, ShareBox: archived || !snap ? null : ShareBox,
+    roomId, meId, dm: !!dm, draftKey, allowContext: room?.kind === 'feature', members: others, ShareBox: archived || !snap ? null : ShareBox,
     onShare: (text, opts) => window.room.aiShare(roomId, text, opts),
     HandoffMe: (p) => <HandoffMeNote {...p} roomId={roomId} />,
     HandoffPost: (p) => <HandoffPost {...p} roomId={roomId} dm={!!dm} archived={archived} onJump={() => onOpenAi(roomId)} />,
     commands: [],
-  }), [roomId, dm, draftKey, others, archived, snap]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [roomId, meId, dm, draftKey, others, archived, snap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const queued = log.live.queue.filter((q) => ['chat', 'summary'].includes(q.kind) && (q.held || working));
   const pendingApproval = approvals.length > 0 || log.live.parts.some((p) => p.kind === 'approval' && p.state === 'pending');
   const switchBlock = aiSwitchBlock({ working, pendingApproval, queued: queued.length });
+  const preview = useWorkspaceSwitch({ ws, roomId, busy: switchBlock, archived, onChanged: () => readWs(), onToast });
   const ready = !!ws?.has && !!local?.wsReady && !archived;
   const other = !!ws?.has && !!sessionAi && isChatPlatform(sessionAi) && sessionAi !== ws.platform;
-  async function switchBack() {
-    try {
-      await window.room.wsSetPlatform(roomId, sessionAi);
-      readWs();
-      onToast(wsDeskText(t).switched(aiLabelOf(sessionAi) || sessionAi));
-    } catch (e) { onToast(e.message, null, 'error'); }
-  }
+  const switchBack = () => preview.request(sessionAi, () => onToast(wsDeskText(t).switched(aiLabelOf(sessionAi) || sessionAi)));
 
   const termBlock = deskTermBlock({ ai: wsAi, has: !!session?.has, working }, t);
   const openTerminal = () => {
@@ -114,6 +109,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
 
   return (
     <div className="solo-main ws-desk">
+      {preview.dialog}
       <section className="solo-chat ai-panel" aria-label={t('workspace.name')}>
         {/* 머리 줄: 에이전트 탭(SoloView)과 같은 틀 — 얼굴 타일 · 이름 / 어느 채널의 작업 공간 · 폴더, 오른쪽 도구 묶음 */}
         <header className="solo-head drag">
@@ -149,7 +145,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
           <>
             <WorkspaceHead ws={ws} dm={dm} />
             <WorkspaceNotes ws={ws} roomId={roomId} onChanged={() => readWs()} />
-            <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} platform={workspacePlatform({ ws, roomId, busy: switchBlock, archived, onChanged: () => readWs(), onToast })} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
+            <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} platform={workspacePlatform({ ws, roomId, busy: switchBlock, archived, preview, onToast })} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
               approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} reviewKey={skey} onToast={onToast}
               // 대화 칸 새로고침(U-041): 최신 끝에서 더 내리기·⌘R. 이 Mac 의 방 상태·작업 공간 정보를 다시 읽고(못 읽으면 실패 줄), 모델·사용량은 AiChat 이 읽어요.
               onRefresh={async () => { setLocal(await window.room.local(roomId)); await readWs(); }}
@@ -158,7 +154,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
               top={other ? (
                 <div className="ai-need" role="status">
                   <Icon.Info size={14} /><span className="grow">{wsDeskText(t).otherPlatform(name, aiLabelOf(sessionAi) || sessionAi)}</span>
-                  <BusyButton className="btn sm" disabled={!!switchBlock} title={switchBlock || undefined} onClick={switchBack}>{wsDeskText(t).switchTo(aiLabelOf(sessionAi) || sessionAi)}</BusyButton>
+                  <BusyButton className="btn sm" disabled={archived || !!switchBlock || !!ws.switchBusy} title={switchBlock || undefined} onClick={switchBack}>{wsDeskText(t).switchTo(aiLabelOf(sessionAi) || sessionAi)}</BusyButton>
                 </div>
               ) : !ready && local && ws?.has && !archived && local.wsNotReady ? (
                 <div className="ai-need" role="status"><Icon.Info size={14} /><span className="grow">{local.wsNotReady}</span>

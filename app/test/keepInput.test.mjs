@@ -70,3 +70,16 @@ test('알림 줄: 오류 알림이 떠 있으면 일반 알림은 그 뒤에, �
   assert.match(app, /if \(!toastHeld\.current\) timers\.current\.toast = setTimeout\(\(\) => endToast\(\), toastMs\(t\.text, t\.tone\)\);/);
   assert.match(app, /const holdToast = useCallback\(\(\) => \{ toastHeld\.current = true; clearTimeout\(timers\.current\.toast\); \}, \[\]\);/);
 });
+
+test('failed workspace requests preserve newer files and edited quotes in the current or inactive draft', async () => {
+  const { mergeAiLog } = await import('../src/lib/unsent.js');
+  const { mergeDraftFiles } = await import('../src/lib/roomCache.js');
+  const old = [{ id: 5, text: 'sent' }];
+  const current = [{ id: 5, text: 'edited' }, { id: 9, text: 'next' }];
+  assert.deepEqual(mergeAiLog(old, current), current);
+  assert.deepEqual(mergeDraftFiles(current, old), current);
+  const chat = read('src/components/AiChat.jsx');
+  assert.match(chat, /attach\.add\(files\)/);
+  assert.match(chat, /setQuotes\(mergeAiLog\(picked, draftQuotes\.get\(sentKey\)\)\)/);
+  assert.match(chat, /draftFiles\.set\(sentKey, mergeAiLog\(files, draftFiles\.get\(sentKey\)\)\)/);
+});

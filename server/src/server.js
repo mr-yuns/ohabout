@@ -45,6 +45,7 @@ import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { renderMailHtml } from './mailTemplates.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
 import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, agentOn, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
+import { stageAcceptedText, stageDeclinedText, stageLabel } from './stageRoles.mjs';
 import { isEmoji } from './reactionEmoji.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
@@ -95,7 +96,8 @@ const PUSH_SCOPES = ['important', 'all'];
 const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true };
 // 알림을 끈 채널에서도 보내는 알림(앱의 notifyRules.mjs ALWAYS_NOTIFY 와 같음). 스레드 답글은 내 글에 달린 것(own)만.
 // game_turn: 대화방 게임의 내 차례(design.md 1.4: 방 알림을 꺼도 받음). 알림 글에는 게임 이름만 싣고 비밀은 싣지 않아요.
-const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'game_turn', 'svc_needs_owner', 'svc_ext_ask'];
+// stage_nominated: 단계 담당자로 지목받음(내 차례·분담 요청처럼 알림을 끈 채널이면 서버가 처음부터 보내지 않아요, notifyNominee).
+const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'stage_nominated', 'game_turn', 'svc_needs_owner', 'svc_ext_ask'];
 // 방 알림 방식(room_prefs): 'on' 모든 글 · 'mention' 멘션만(muted=1, 옛 "알림 끄기") · 'off' 알림 끔(muted=1 + mute_off=1, 키워드만). 앱의 notifyRules.mjs OFF_SILENT 와 같음.
 const MUTE_MODES = ['on', 'mention', 'off'];
 const OFF_SILENT = ['mention', 'question', 'reply', 'decision_request'];
@@ -446,9 +448,12 @@ const MEMO_COUNT_MAX = 1000;
 const PUSH_NON_KINDS = new Set(['fallback', 'hidden', 'botOf', 'botNameless']);
 const PUSH_KINDS = Object.keys(koPush).filter((k) => !PUSH_NON_KINDS.has(k));
 // d 는 알림 자료(보낸 사람 from·봇이면 fromBot·서비스 봇이면 fromSvc). 게임 이름(gameName)은 종류로 찾은 한국어 이름이고, 다른 언어는 사전이 종류(gameType)로 찾아요.
+// 단계 담당자 지목(stage_nominated)의 단계 이름은 기본 단계면 받는 사람의 언어로 그려요(앱의 stageLabel 과 같은 규칙).
 function pushText(locale, kind, d) {
   const key = `push.${PUSH_KINDS.includes(kind) ? kind : 'fallback'}`;
-  return i18nFor(locale).t(key, kind === 'game_turn' ? { ...d, gameName: gameName(d.gameType) } : d);
+  const tr = i18nFor(locale);
+  if (kind === 'stage_nominated' && d.stageLabel) return tr.t(key, { ...d, stageLabel: stageLabel({ label: d.stageLabel }, (k, p) => tr.t(k, p)) });
+  return tr.t(key, kind === 'game_turn' ? { ...d, gameName: gameName(d.gameType) } : d);
 }
 export const PUSH_TEXT = Object.fromEntries(PUSH_KINDS.map((kind) => [kind, (d) => pushText('ko', kind, d)]));
 
@@ -590,7 +595,7 @@ function selfUserBase(u) {
     // workspaces: 작업 공간 있음·상태(GET/PUT/DELETE /api/rooms/:id/workspace, workspace.changed 알림)
     // selfHide: 나를 구성원 목록에서 숨기기(PUT /api/me/directory-hidden)
     // agentFlag: 작업 공간 에이전트 규칙(구성원 줄의 agent 칸, 봇이 꺼진 사람의 흐름 참여, 봇 없는 결과·질문을 내 이름으로 asAi:false, 봇 글의 접은 원문 relay)
-    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, selfHide: true, agentFlag: true, decisionReply: true },
+    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, selfHide: true, agentFlag: true, decisionReply: true, stageAssignment: true },
   };
 }
 
@@ -1680,6 +1685,16 @@ export function createRoomServer({
     // 이번 방문(stage_seq)에서 그 단계에 올린 내 할 일('안 함' 제외)
     myStageTasks: db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE room_id = ? AND stage_id = ? AND owner_id = ? AND status != 'dropped' AND stage_seq = ?"),
     setFlow: db.prepare('UPDATE rooms SET flow = ?, updated_at = ? WHERE id = ?'),
+    assignmentRooms: db.prepare('SELECT room_id FROM stage_assignments WHERE ? IN (owner_id, previous_id, next_id, by_id)'),
+    stageAssignment: db.prepare(`SELECT revision, owner_id AS ownerId, previous_id AS previousId,
+      next_id AS nextId, by_id AS byId, mode, suggest FROM stage_assignments WHERE room_id = ?`),
+    setStageAssignment: db.prepare(`INSERT INTO stage_assignments (room_id,revision,owner_id,previous_id,next_id,by_id,mode,suggest)
+      VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(room_id) DO UPDATE SET revision=excluded.revision,
+      owner_id=excluded.owner_id, previous_id=excluded.previous_id, next_id=excluded.next_id,
+      by_id=excluded.by_id, mode=excluded.mode, suggest=excluded.suggest WHERE stage_assignments.revision = excluded.revision - 1`),
+    // 끝난 단계마다 그 단계를 떠날 때의 담당자(db.js 의 reset_stage_assignment 가 적음). 지금도 이 방의 구성원인 사람만.
+    pastOwners: db.prepare(`SELECT p.stage_id AS stageId, p.owner_id AS ownerId FROM stage_past_owners p
+      JOIN members m ON m.room_id = p.room_id AND m.user_id = p.owner_id WHERE p.room_id = ?`),
     // 단계에 (다시) 들어옴: 들어온 때를 적고 번호를 올립니다.
     enterStage: db.prepare('UPDATE rooms SET stage_at = ?, stage_seq = stage_seq + 1 WHERE id = ?'),
     touchStage: db.prepare('UPDATE rooms SET stage_at = ? WHERE id = ?'),
@@ -1691,12 +1706,18 @@ export function createRoomServer({
       WHERE r.kind = 'feature' AND r.flow = 1 AND r.archived = 0 AND r.stage IS NOT NULL AND s.deleted_at IS NULL ORDER BY r.updated_at DESC LIMIT 200`),
 
     decisions: db.prepare(`SELECT d.*, u.name AS decided_by_name,
-      CASE WHEN rq.deleted = 0 AND json_extract(rq.meta, '$.decisionKind') IN ('tech', 'review') THEN json_extract(rq.meta, '$.decisionKind') END AS request_decision_kind
+      CASE WHEN rq.deleted = 0 AND json_extract(rq.meta, '$.decisionKind') IN ('tech', 'review') THEN json_extract(rq.meta, '$.decisionKind') END AS request_decision_kind,
+      EXISTS (SELECT 1 FROM decision_answer_snapshots s JOIN messages a ON a.id = s.message_id
+        WHERE s.request_id = d.request_id AND a.deleted = 0 AND COALESCE(a.body_rev, 0) != s.body_rev) AS answer_edited
       FROM decisions d JOIN users u ON u.id = d.decided_by LEFT JOIN messages rq ON rq.id = d.request_id
       WHERE d.room_id = ? AND d.outcome NOT IN ('superseded', 'closed') ORDER BY d.id`),
+    // answer_edited: 직접 쓴 답을 판정한 뒤 그 답글이 고쳐졌는지(판정 때 남긴 판 번호와 지금 판이 다름). 판 번호를 남기기 전의 옛 판정·지운 답은 0.
     decisionByRequest: db.prepare(`SELECT d.*, u.name AS decided_by_name,
-      CASE WHEN rq.deleted = 0 AND json_extract(rq.meta, '$.decisionKind') IN ('tech', 'review') THEN json_extract(rq.meta, '$.decisionKind') END AS request_decision_kind
+      CASE WHEN rq.deleted = 0 AND json_extract(rq.meta, '$.decisionKind') IN ('tech', 'review') THEN json_extract(rq.meta, '$.decisionKind') END AS request_decision_kind,
+      EXISTS (SELECT 1 FROM decision_answer_snapshots s JOIN messages a ON a.id = s.message_id
+        WHERE s.request_id = d.request_id AND a.deleted = 0 AND COALESCE(a.body_rev, 0) != s.body_rev) AS answer_edited
       FROM decisions d JOIN users u ON u.id = d.decided_by LEFT JOIN messages rq ON rq.id = d.request_id WHERE d.request_id = ?`),
+    snapshotRequestsOf: db.prepare('SELECT request_id AS requestId FROM decision_answer_snapshots WHERE message_id = ?'),
     insertDecisionAnswerSnapshot: db.prepare(`INSERT INTO decision_answer_snapshots
       (request_id, room_id, message_id, author_id, body, key_version, body_rev, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
     decisionAnswerSnapshot: db.prepare('SELECT * FROM decision_answer_snapshots WHERE request_id = ?'),
@@ -2881,6 +2902,7 @@ export function createRoomServer({
   function eraseAccount(userId, at = now()) {
     const email = q.userById.get(userId)?.email;
     const joined = q.memberRooms.all(userId);
+    const assigned = q.assignmentRooms.all(userId);
     const associated = new Set(joined.map(({ room_id }) => room_id));
     for (const { room_id } of db.prepare('SELECT DISTINCT room_id FROM messages WHERE author_id = ?').iterate(userId)) associated.add(room_id);
     const spaces = q.mySpaces.all(userId);
@@ -2904,6 +2926,7 @@ export function createRoomServer({
     memberFloorCache.clear();
     spaceIdCache.clear();
     disconnectAccount(userId, 'account_deleted');
+    for (const { room_id } of assigned) assignmentChanged(room_id);
     for (const { room_id: roomId } of joined) {
       broadcastRoom(roomId, 'member.changed', { left: userId, memberCount: q.memberCount.get(roomId).n });
       keysChanged(audience(roomId), 'room', roomId);
@@ -3306,6 +3329,7 @@ export function createRoomServer({
   }
   // 계정 상태 바꾸기(앱 관리자의 승인·거절·중지, 회사 관리자의 승인·거절). 승인할 때 승인하는 사람의 앱이 전체 공간 열쇠를 이 사람용으로 잠가 올립니다(spaceKeys).
   function changeStatus(actor, target, status, spaceKeys, action) {
+    const assigned = status === 'active' ? [] : q.assignmentRooms.all(target.id);
     q.setUserStatus.run(status, target.id);
     if (status !== target.status) passwordRecovery?.consume(target.email);
     if (status === 'active' && target.status === 'pending') {
@@ -3324,6 +3348,7 @@ export function createRoomServer({
       for (const ws of sockets.get(target.id) || []) ws.close(4401, 'disabled');
     }
     for (const { room_id } of q.memberRooms.all(target.id)) memberChanged(room_id, target.id);
+    for (const { room_id } of assigned) assignmentChanged(room_id);
     for (const a of db.prepare("SELECT id FROM users WHERE is_admin = 1 AND status = 'active'").all()) sendTo(a.id, { type: 'rooms.changed' });
   }
 
@@ -3337,7 +3362,28 @@ export function createRoomServer({
   }
   // 방의 진행 단계 목록. 1:1 대화는 단계가 없습니다. 목록이 비어 있는 방(옮기기 전)은 예전 5단계로 봅니다.
   // 단계마다 담당 역할(roles)을 붙여 줍니다. 저장된 값이 없는 단계(담당 역할을 넣기 전의 방)는 이름으로 기본값을 채웁니다(DB 는 고치지 않음).
-  const stagesOf = (room) => (isDm(room) ? [] : withStageRoles(parseStages(room.stages) || LEGACY_STAGES));
+  // 지목한 사람이 권한 시작 방식(suggest)은 수락을 기다리는 동안에만 싣습니다.
+  function assignmentOf(roomId) {
+    const row = q.stageAssignment.get(roomId);
+    if (!row) return row;
+    const { suggest, ...rest } = row;
+    return suggest && rest.nextId != null ? { ...rest, suggest } : rest;
+  }
+  const configuredStages = (room) => withStageRoles(parseStages(room.stages) || LEGACY_STAGES)
+    .map(({ id, label, roles }) => ({ id, label, roles }));
+  function stagesOf(room) {
+    if (isDm(room)) return [];
+    const stages = configuredStages(room);
+    const current = stages.find((stage) => stage.id === room.stage);
+    const assignment = current && assignmentOf(room.id);
+    if (assignment) current.assignment = assignment;
+    // 끝난 단계에는 그 단계를 떠날 때의 담당자를 붙여요(지금 단계는 assignment 가 말해 줌).
+    for (const past of q.pastOwners.all(room.id)) {
+      const stage = stages.find((s) => s.id === past.stageId);
+      if (stage && stage !== current) stage.pastOwnerId = past.ownerId;
+    }
+    return stages;
+  }
   // 이 공간에서 새 방에 처음 채우는 목록: 공간에 정한 값이 있으면 그것, 없으면 내장 기본값(id 는 새 방에 만들 때 붙음)
   const spaceDefaultStages = (space) => withStageRoles(parseStages(space.default_stages) || defaultStages());
   function roomOut(room, userId) {
@@ -3541,7 +3587,8 @@ export function createRoomServer({
     const decisionKind = d.request_decision_kind;
     const concealed = viewerId && q.hasBlock.get(viewerId, d.decided_by);
     return { id: d.id, roomId: d.room_id, requestId: d.request_id, body: concealed ? '' : d.body, keyVersion: concealed ? 0 : d.key_version,
-      outcome: d.outcome, decidedBy: d.decided_by, decidedByName: d.decided_by_name, createdAt: d.created_at, ...(decisionKind ? { decisionKind } : {}) };
+      outcome: d.outcome, decidedBy: d.decided_by, decidedByName: d.decided_by_name, createdAt: d.created_at, ...(decisionKind ? { decisionKind } : {}),
+      ...(d.answer_edited ? { answerEdited: true } : {}) };
   }
   function outdatedBasis(meta, postedAt, question) {
     if (!question?.needsDecision) return false;
@@ -3865,6 +3912,11 @@ export function createRoomServer({
     }
     return named > 0;
   }
+  function assignmentChanged(roomId) {
+    const room = roomOut(q.room.get(roomId));
+    broadcastRoom(roomId, 'room.changed', room);
+    return { room };
+  }
   function directionChanged(roomId) {
     const room = q.room.get(roomId);
     const answers = directionAnswersOut(roomId);
@@ -3886,9 +3938,40 @@ export function createRoomServer({
   // 진행 단계가 바뀐 것을 방에 한 줄 남기고(서버가 만드는 안내 글: 평문, 단계 이름은 서버가 아는 값), 새 단계의 담당자에게 "내 차례"를 알립니다.
   const TURN_GAP_MS = 2 * 60e3;
   const turnSent = new Map(); // "방:사람" → 마지막으로 "내 차례"를 알린 때
-  function stageMoved(roomId, user, from, to) {
+  // 지목받은 사람이 담당자 지정을 거절하면 채널에 한 줄을 남겨요(지목한 사람과 구성원이 알고 다시 정할 수 있게).
+  // 알림은 따로 보내지 않아요. 옛 앱은 모르는 줄이라 저장된 본문을 그대로 보여 줘요.
+  function stageDeclined(roomId, user, stage, byId) {
+    const meta = { event: 'stage_assign', action: 'declined', stage: { id: stage.id, label: stage.label }, by: user.id, ...(byId ? { from: byId } : {}) };
+    const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, stageDeclinedText(stage.label), 0, JSON.stringify(meta), now(), null);
+    broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+  }
+  // 지목받은 사람이 담당자를 맡으면 채널에 한 줄을 남겨요(지목한 사람이 패널을 열지 않아도 알게). 앞 담당자가 따로 있었으면 그 사람도 적어요
+  // (담당이 넘어간 것을 앞 담당자가 알게). mode 는 고른 시작 방식(fresh·handoff)이에요.
+  function stageAccepted(roomId, user, stage, mode, byId, previousId) {
+    const previous = previousId && previousId !== user.id ? q.userById.get(previousId) : null;
+    const meta = { event: 'stage_assign', action: 'accepted', mode, stage: { id: stage.id, label: stage.label }, by: user.id,
+      ...(byId && byId !== user.id ? { from: byId } : {}), ...(previous ? { previous: { id: previous.id, name: previous.name } } : {}) };
+    const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, stageAcceptedText(stage.label), 0, JSON.stringify(meta), now(), null);
+    broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+  }
+  // 지목받은 사람에게 알림 한 건(Mac 알림·앱 안 알림 줄·폰 알림): 스스로 고른 것과 알림을 끈 채널은 알리지 않아요(내 차례·분담 요청과 같은 규칙).
+  // 지목 취소 뒤 같은 사람을 금방 다시 지목해도(번호만 바뀜) 같은 단계 차례에서는 2분에 한 번만 알려요. 단계를 넘기면 차례가 바뀌어 다시 알려요.
+  const nominateSent = new Map(); // "방:단계 차례:단계:사람" → 마지막으로 알린 때
+  function notifyNominee(roomId, user, stage, targetId) {
+    if (targetId === user.id || q.pref.get(targetId, roomId)?.muted) return;
     const room = q.room.get(roomId);
-    const meta = { event: 'stage', from: from ? { id: from.id, label: from.label } : null, to: { id: to.id, label: to.label }, by: user.id };
+    const key = `${roomId}:${room.stage_seq || 0}:${stage.id}:${targetId}`;
+    if (Date.now() - (nominateSent.get(key) || 0) < TURN_GAP_MS) return;
+    if (nominateSent.size > 5000) nominateSent.clear();
+    nominateSent.set(key, Date.now());
+    notifyUser(targetId, 'stage_nominated', { roomId, roomTitle: notifyTitle(room), stageId: stage.id, stageLabel: stage.label, from: user.name });
+  }
+  // from.ownerId: 떠나는 단계의 담당자(있었으면). 줄에 적어 두어 그 사람이 자기 담당이 끝난 것을 알고, 끝난 단계에 누가 담당자였는지도 남습니다.
+  // nomineeId: 넘기면서 다음 단계 담당자로 지목한 사람. 그 사람에게는 "내 차례" 대신 지목 알림 한 건만 가요(notifyNominee).
+  function stageMoved(roomId, user, from, to, nomineeId = null) {
+    const room = q.room.get(roomId);
+    const owner = from?.ownerId ? q.userById.get(from.ownerId) : null;
+    const meta = { event: 'stage', from: from ? { id: from.id, label: from.label, ...(owner ? { owner: { id: owner.id, name: owner.name } } : {}) } : null, to: { id: to.id, label: to.label }, by: user.id };
     const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, stageMovedText(to.label), 0, JSON.stringify(meta), now(), null);
     const messageId = Number(r.lastInsertRowid);
     broadcastMessage(roomId, messageOut(messageId));
@@ -3901,7 +3984,7 @@ export function createRoomServer({
     const judged = stageMode(to, members, last) === 'judged';
     const turn = stageResponders(to, members, last).filter((id) => !judged || agentOn(members.find((m) => m.userId === id)));
     for (const id of turn) {
-      if (id === user.id || q.pref.get(id, roomId)?.muted) continue;
+      if (id === user.id || id === nomineeId || q.pref.get(id, roomId)?.muted) continue;
       const key = `${roomId}:${to.id}:${id}`; // 단계마다 따로 셉니다(금방 넘어간 다음 단계의 알림이 빠지지 않게)
       if (Date.now() - (turnSent.get(key) || 0) < TURN_GAP_MS) continue;
       if (turnSent.size > 5000) turnSent.clear();
@@ -4587,7 +4670,11 @@ export function createRoomServer({
       if (botHeld) { meta.botHeld = true; meta.botHeldWhy = botHeldWhy; }
     }
     // 봇 글이 쓴 플랫폼(그 대화의 봇 플랫폼). 나중에 플랫폼을 바꿔도 지난 글은 쓴 플랫폼 그대로 보여요.
-    if (asAi && me.ai && me.ai !== 'none') meta.botPlatform = me.ai;
+    // 봇이 다시 쓰지 않고 그대로 옮긴 작업 공간 답(공유한 AI 메모·질문)은 답을 만든 작업 공간 플랫폼을 앱이 meta.botPlatform 으로 알려 줘요.
+    // 표시만 하는 값이라(권한에 쓰지 않음) 서버는 id 형식만 보고, 맞지 않거나 보내지 않으면(옛 앱) 지금처럼 봇 플랫폼으로 남겨요.
+    const madeBy = asAi && !meta.relay && ((kind === 'ai_note' && meta.shared) || kind === 'question') ? input.meta?.botPlatform : undefined;
+    if (aiOk(madeBy) && aiValue(madeBy) !== 'none') meta.botPlatform = madeBy;
+    else if (asAi && me.ai && me.ai !== 'none') meta.botPlatform = me.ai;
     // 채팅방 봇 매크로(roomBot.js checkMacro): 채널 본문의 사람 글만. 문구 매크로는 글을 넣은 뒤 서버가 봇 글로 답하고, 에이전트 매크로는 표지만 남겨요.
     const roomMacro = input.meta?.roomMacro !== undefined ? roomBot.checkMacro(destination, user, input.meta.roomMacro, { kind, asAi, threadId, aiMentions }) : null;
     if (roomMacro) meta.roomMacro = roomMacro.meta;
@@ -4804,6 +4891,8 @@ export function createRoomServer({
     broadcastMessage(roomId, out, 'message.updated');
     // 댓글을 지우면 방 본문 원글의 "댓글 N개"도 맞춥니다.
     if (remove && m.thread_id) broadcastMessage(roomId, messageOut(m.thread_id), 'message.updated');
+    // 판정한 뒤 그 답글을 고치면 판정 기록(answerEdited)을 다시 보내 카드·판정 기록이 "판정 뒤 수정됨"을 바로 보이게 합니다.
+    if (!remove && m.kind === 'chat') for (const { requestId } of q.snapshotRequestsOf.all(messageId)) broadcastDecision(roomId, requestId);
     return { message: out };
   }
 
@@ -5035,7 +5124,8 @@ export function createRoomServer({
     const decisions = q.turnRequests.all({ $me: user.id }).map((m) => {
       const meta = JSON.parse(m.meta || '{}');
       const asker = meta.askerId ? q.userById.get(meta.askerId) : null;
-      return { type: 'decision', ...base(m, meta), decisionKind: meta.decisionKind || 'tech', ...(asker ? senderOf(asker.id, asker.name, !!meta.askerIsAi) : { from: '' }), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
+      // direct: 내가 직접 쓴 답글에서 생긴 요청(방 내용의 openRequests 와 같은 값). 폰 스레드가 "답글만으로는 판정이 끝나지 않아요" 줄을 이 요청에만 띄워요.
+      return { type: 'decision', ...base(m, meta), decisionKind: meta.decisionKind || 'tech', ...(asker ? senderOf(asker.id, asker.name, !!meta.askerIsAi) : { from: '' }), ...(meta.direct ? { direct: true } : {}), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
     });
     // (나) 나에게 온 질문 가운데 답이 없는 것
     const questions = q.turnQuestions.all({ $me: user.id, $since: since }).map((m) => {
@@ -5312,7 +5402,9 @@ export function createRoomServer({
     for (const c of q.openConsultsOf.all(roomId, user.id)) closeConsult(roomId, c, JSON.parse(c.meta || '{}'), { actor: user, role: q.member.get(roomId, user.id)?.role || '', requestBody: '', keyVersion: 0 });
     const role = q.member.get(roomId, user.id)?.role;
     if (room.kind === 'feature') q.bumpPlanRevision.run(roomId);
+    const assignment = assignmentOf(roomId);
     removeMember(roomId, user.id);
+    if (assignment && [assignment.ownerId, assignment.previousId, assignment.nextId, assignment.byId].includes(user.id)) assignmentChanged(roomId);
     memberNote(room, user, role, false, by);
     roomBot.onLeave(room, user); // 채팅방 봇의 나감 문구(남은 사람만 받음)
     dropTasksOf(roomId, user.id);
@@ -7577,7 +7669,8 @@ export function createRoomServer({
       if (!title) throw new HttpError(400, 'bad_title', 'errors.bad_title');
       const kind = ['feature', 'discussion'].includes(b.kind) ? b.kind : room.kind;
       // 진행 단계 목록과 현재 단계: 목록은 검사해서 통째로 바꾸고, 현재 단계는 (바뀐) 목록 안의 id 여야 합니다.
-      const oldStages = stagesOf(room);
+      const oldStages = configuredStages(room);
+      const oldOwnerId = assignmentOf(roomId)?.ownerId ?? null; // 단계를 바꾸면 지워지므로 미리 읽어 둬요(단계 이동 안내 줄에 적음)
       let stages = oldStages;
       if (b.stages !== undefined) {
         try { stages = normalizeStages(b.stages, oldStages); } catch (e) { if (e instanceof StagesError) throw new HttpError(400, e.code, e.key || e.message, undefined, e.params); throw e; }
@@ -7669,7 +7762,8 @@ export function createRoomServer({
       }
       // 진행 단계가 바뀌었으면(손으로 고르거나, 지금 단계를 목록에서 지워서) 방에 한 줄 남기고 새 단계의 담당자에게 알립니다.
       if (kind === 'feature' && room.kind === 'feature' && room.stage && stage && stage !== room.stage) {
-        stageMoved(roomId, user, oldStages.find((s) => s.id === room.stage) || null, stages.find((s) => s.id === stage));
+        const left = oldStages.find((s) => s.id === room.stage) || null;
+        stageMoved(roomId, user, left && { ...left, ownerId: oldOwnerId }, stages.find((s) => s.id === stage));
       }
       if (questionContext !== null) {
         q.setQuestionContext.run(questionContext ? 1 : 0, now(), roomId);
@@ -8897,6 +8991,46 @@ export function createRoomServer({
       if (typeof b.stageId !== 'string') throw new HttpError(400, 'bad_stage', 'errors.bad_stage');
       return q.deletePass.run(roomId, b.stageId, user.id).changes ? passesChanged(roomId) : { passes: passesOut(roomId) };
     }),
+    R('POST', '/api/rooms/(\\d+)/stage/assignment', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireFlowRoom(room, 'errors.dm_room');
+      requireWritable(roomId);
+      hit(`task:${user.id}`, 240, 'errors.too_fast_17');
+      const current = stagesOf(room).find((s) => s.id === room.stage);
+      if (!current || b.stageId !== room.stage || b.stageSeq !== room.stage_seq) {
+        throw new HttpError(409, 'stage_changed', 'errors.stage_changed', { stage: room.stage });
+      }
+      const { revision = 0, ownerId = null, previousId = null, nextId = null, byId = null, mode = null } = current.assignment || {};
+      if (revision !== b.revision) throw new HttpError(409, 'assignment_changed', 'errors.assignment_changed');
+      let result;
+      if (b.action === 'nominate') {
+        if (!Number.isSafeInteger(b.targetId) || !q.member.get(roomId, b.targetId)
+          || !inSpace(room.space_id, b.targetId) || q.userById.get(b.targetId)?.status !== 'active') {
+          throw new HttpError(400, 'not_room_member', 'errors.not_room_member');
+        }
+        if (b.targetId === ownerId || b.targetId === nextId) throw new HttpError(409, 'already_nominated', 'errors.already_nominated');
+        // suggest: 지목하는 사람이 권하는 시작 방식. 받는 사람이 그대로 고르지 않아도 됩니다. 스스로를 지목할 때는 받지 않아요.
+        if (b.suggest !== undefined && !['fresh', 'handoff'].includes(b.suggest)) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+        result = q.setStageAssignment.run(roomId, revision + 1, ownerId, previousId, b.targetId, user.id, mode, b.targetId !== user.id && b.suggest ? b.suggest : null);
+      } else if (['cancel', 'fresh', 'handoff'].includes(b.action)) {
+        const cancel = b.action === 'cancel';
+        if (!nextId || (nextId !== user.id && !(cancel && byId === user.id))) {
+          throw new HttpError(403, 'not_nominated', 'errors.not_nominated');
+        }
+        result = cancel
+          ? q.setStageAssignment.run(roomId, revision + 1, ownerId, previousId, null, null, mode, null)
+          : q.setStageAssignment.run(roomId, revision + 1, user.id, ownerId, null, null, b.action, null);
+      } else throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      if (!result.changes) throw new HttpError(409, 'assignment_changed', 'errors.assignment_changed');
+      // 남이 지목한 것을 지목받은 사람이 거절했을 때만 안내 줄을 남겨요(스스로 고른 것을 접거나 지목한 사람이 취소한 것은 남기지 않음).
+      if (b.action === 'cancel' && nextId === user.id && byId !== user.id) stageDeclined(roomId, user, current, byId);
+      if (b.action === 'fresh' || b.action === 'handoff') stageAccepted(roomId, user, current, b.action, byId, ownerId);
+      if (b.action === 'nominate') notifyNominee(roomId, user, current, b.targetId);
+      return assignmentChanged(roomId);
+    })),
     // 단계 넘기기: 지금 단계가 from 일 때만 다음 단계로. 그 단계의 담당자(담당 없음이면 구성원 누구나)만 넘깁니다.
     R('POST', '/api/rooms/(\\d+)/stage/advance', T((req, b, [id]) => {
       const user = auth(req);
@@ -8916,9 +9050,21 @@ export function createRoomServer({
       }
       const open = q.openTasks.get(roomId, room.stage).n;
       if (open && b.force !== true) throw new HttpError(409, 'open_tasks', 'errors.open_tasks', { open }, { open });
+      // 넘기면서 다음 단계의 담당자를 함께 지목할 수 있어요(b.next, 선택). 새 단계의 첫 지정으로 남고, 받는 사람이 시작 방식을 골라 수락하거나 거절해요.
+      const nominee = b.next ?? null;
+      if (nominee !== null) {
+        if (typeof nominee !== 'object' || !Number.isSafeInteger(nominee.targetId) || !q.member.get(roomId, nominee.targetId)
+          || !inSpace(room.space_id, nominee.targetId) || q.userById.get(nominee.targetId)?.status !== 'active') {
+          throw new HttpError(400, 'not_room_member', 'errors.not_room_member');
+        }
+        if (nominee.suggest !== undefined && !['fresh', 'handoff'].includes(nominee.suggest)) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      }
       const next = stages[at + 1];
-      q.setStage.run(next.id, now(), now(), roomId);
-      stageMoved(roomId, user, stages[at], next);
+      const leftOwnerId = stages[at].assignment?.ownerId ?? null;
+      q.setStage.run(next.id, now(), now(), roomId); // 단계가 바뀌면 앞 단계의 지정은 지워져요(db.js reset_stage_assignment)
+      if (nominee) q.setStageAssignment.run(roomId, 1, null, null, nominee.targetId, user.id, null, nominee.targetId !== user.id && nominee.suggest ? nominee.suggest : null);
+      stageMoved(roomId, user, { ...stages[at], ownerId: leftOwnerId }, next, nominee?.targetId ?? null);
+      if (nominee) notifyNominee(roomId, user, next, nominee.targetId);
       const out = roomOut(q.room.get(roomId));
       broadcastRoom(roomId, 'room.changed', out);
       // 방 목록에는 구성원에게 바뀐 한 줄만 보냅니다.

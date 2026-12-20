@@ -10,6 +10,7 @@ export default {
     waitNone: '기다리는 작업이 없어요',
     items: '{n}개',
     askNone: '받은 질문이 없어요',
+    mentions: '나를 멘션한 메시지 {n}개',
     channels: '채널 {n}개',
     dms: '다이렉트 메시지 {n}개',
     unreadNone: '모두 읽었어요',

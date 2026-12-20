@@ -12,6 +12,7 @@ import { whenText, handFormatted, intlLocale } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
 import { stageLabelOf } from './stages.js';
 import { messageText, LAST_PREVIEW_MAX } from '../../core/l10n.mjs';
+import { mentionCount } from './aiRooms.js';
 
 /** 첫 로그인 안내: 연결 확인(window.room.checkAi 결과)이 끝났고 연결한 에이전트가 하나도 없을 때만(확인 전에는 깜빡이지 않게 false) */
 export const needsAgentConnect = (check) => !!check && !Object.values(check).some((s) => s?.connected);
@@ -23,15 +24,20 @@ export const BOARD_SHOWN = 20;
 /** 방의 마지막 시각(최근순 정렬과 같은 값) */
 export const roomWhen = (r) => r?.last?.createdAt || r?.activeAt || r?.updatedAt || '';
 
-/** 홈의 '안 읽은' 방: 알림을 켠 채 안 읽은 글이 있거나 내 판정을 기다리는 방(막대 배지·예전 홈의 안 읽은 것과 같은 규칙) */
-export const roomNeedsLook = (r) => (countsUnread(r) && (r.unread || 0) > 0) || (r.openRequests || 0) > 0;
+/** 방 목록 줄의 "나를 멘션한 메시지" 수(안 읽은 것만, 서버가 셈. 예전 서버면 0). 막대 줄의 @ 표시(aiRooms.js mentionCount)와 같은 값에서 음수만 0으로 */
+export const roomMentions = (r) => Math.max(0, mentionCount(r));
+
+/** 홈의 '안 읽은' 방: 알림을 켠 채 안 읽은 글이 있거나 내 판정을 기다리는 방(막대 배지·예전 홈의 안 읽은 것과 같은 규칙).
+ *  나를 멘션한 안 읽은 메시지가 있는 방은 알림을 꺼 두었어도 넣어요(나를 부른 것은 놓치지 않게). */
+export const roomNeedsLook = (r) => (countsUnread(r) && (r.unread || 0) > 0) || (r.openRequests || 0) > 0 || roomMentions(r) > 0;
 
 const joinedRooms = (rooms) => (rooms || []).filter((r) => r && r.joined && !r.archived);
 const newestFirst = (a, b) => String(roomWhen(b)).localeCompare(String(roomWhen(a)));
 
 /** '안 읽은 것' 카드: 채널·다이렉트 메시지를 가리지 않고 안 읽은 방(예전 둘째 칸 홈의 안 읽은 것과 같은 방), 최근 것부터. 수는 자르지 않아요(카드 안에서 스크롤). */
 export function boardUnread(rooms = []) {
-  return joinedRooms(rooms).filter(roomNeedsLook).sort(newestFirst);
+  // 나를 멘션한 방을 먼저(내가 답할 것), 그 안에서는 최근 것부터.
+  return joinedRooms(rooms).filter(roomNeedsLook).sort((a, b) => (roomMentions(b) > 0) - (roomMentions(a) > 0) || newestFirst(a, b));
 }
 
 /** '채널'·'다이렉트 메시지' 카드: 그 종류에서 가장 최근의 max 개(안 읽은 수는 줄의 배지로). kind: 'channel' | 'dm' */
@@ -87,14 +93,16 @@ export function boardStats({ rows = [], waiting = new Map(), failed = {}, activi
   const msgs = quiet.reduce((n, r) => n + (r.unread || 0), 0);
   const channels = quiet.filter((r) => !r.dm).length;
   const dms = quiet.length - channels;
+  const mentions = unread.reduce((n, r) => n + roomMentions(r), 0);
   const finished = (r) => r && r.key && !r.archived && !r.fresh && !waiting.has(r.key) && !failed?.[r.key] && !r.busy && !activity?.[r.key];
   const doneN = (rows || []).filter((r) => finished(r) && r.at && sameDay(new Date(r.at), now)).length;
   const titles = [...new Set(asks.map((a) => a.roomTitle).filter(Boolean))];
   return {
-    waitN, askN: asks.length, msgs, doneN, channels, dms,
+    waitN, askN: asks.length, msgs, doneN, channels, dms, mentions,
     waitSub: Object.entries(kinds).map(([k, n]) => t(`home.board.wait.${k}`, { n })).join(', ') || t('home.board.waitNone'),
     askSub: asks.length ? titles.slice(0, 2).join(', ') || t('home.board.items', { n: asks.length }) : t('home.board.askNone'),
-    unreadSub: [channels ? t('home.board.channels', { n: channels }) : '', dms ? t('home.board.dms', { n: dms }) : ''].filter(Boolean).join(', ') || t('home.board.unreadNone'),
+    // 나를 멘션한 메시지가 있으면 그 수를 맨 앞에(안 읽은 메시지 속에 묻히지 않게).
+    unreadSub: [mentions ? t('home.board.mentions', { n: mentions }) : '', channels ? t('home.board.channels', { n: channels }) : '', dms ? t('home.board.dms', { n: dms }) : ''].filter(Boolean).join(', ') || t('home.board.unreadNone'),
     doneSub: doneN ? t('home.board.done', { n: doneN }) : t('home.board.doneNone'),
   };
 }

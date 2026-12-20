@@ -359,7 +359,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     loadList();
   }, [loadList]);
   /** 방을 엽니다. 알림에서 열면 탭 → 방(→ 스레드)으로 새로 쌓고, 목록에서 열면 지금 화면 위에 쌓습니다. */
-  const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null } = {}) => {
+  // stage: 열면서 진행 단계 시트를 띄움(단계 담당자 지목 알림을 눌렀을 때)
+  const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null, stage = false } = {}) => {
     const id = Number(roomId);
     if (!id) return;
     // 다른 워크스페이스의 방이어도 막지 않고 엽니다. Mac 처럼 목록은 그 방이 속한 워크스페이스로 맞춥니다(DM 은 전체 워크스페이스, 회사 전용 계정은 상대가 있는 워크스페이스).
@@ -370,7 +371,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const cur = resolveSpace(list, spaceSelRef.current);
       if (cur && !visibleInSpace(target, cur)) setSpace((target.dm ? dmSpaceOf(target, list) : list.find((s) => s.id === target.spaceId))?.id ?? null);
     }
-    const add = [entry('room', { roomId: id, focusId: threadId || focusId })];
+    const add = [entry('room', { roomId: id, focusId: threadId || focusId, ...(stage ? { stage: true } : {}) })];
     if (threadId) add.push(entry('thread', { roomId: id, threadId: Number(threadId), focusId, answering }));
     setStack((s) => (fresh ? [HOME, ...add] : [...s, ...add]));
   }, [setSpace]);
@@ -402,7 +403,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (!room.matchesPushTarget(t)) return;
       const r = pushRoute(t);
       if (!r) return;
-      if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true });
+      if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true, stage: !!r.stage });
       setStack([HOME]);
       setTabReq((q) => ({ tab: 'home', n: (q?.n || 0) + 1 }));
     });

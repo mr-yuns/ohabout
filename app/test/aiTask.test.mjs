@@ -70,10 +70,10 @@ test('3b: 맡기기 창과 그 "참고할 메시지" 고르기는 없고, 고르
   assert.doesNotMatch(room, /taskPick|finishTaskPick|참고할 메시지 선택/);
   assert.doesNotMatch(app, /taskPick=|<AiTaskDialog|components\/AiTaskDialog\.jsx'\)|type: 'aiTask'/);
   // 고른 글로 묻기는 작업 공간 패널 입력칸에 고른 글을 붙임(맡기기 창으로 가지 않음)
-  assert.match(room, /onAskAi\?\.\(quotes\); endPick\('composer'\)/);
+  assert.match(room, /onAskAi\?\.\(quotes, null, null, files\); endPick\('composer'\)/); // 고른 메시지에 달린 채널 파일도 함께 넘겨요
   const ask = app.slice(app.indexOf('    askAi:'), app.indexOf('    exportDecisions:'));
-  assert.match(ask, /if \(!quotes\?\.length && !decisionMessageId\) return/);
-  assert.match(ask, /setAiPrefill\(\{ roomId, \.\.\.\(decisionMessageId \? \{ decisionMessageId \} : \{ quotes \}\)/);
+  assert.match(ask, /if \(!quotes\?\.length && !decisionMessageId && !postedFile\) return/);
+  assert.match(ask, /setAiPrefill\(\{ roomId, \.\.\.\(postedFile \? \{ postedFile \} : decisionMessageId \? \{ decisionMessageId \} : \{ quotes, \.\.\.\(postedFiles\?\.length && \{ postedFiles \}\) \}\)/);
 });
 
 test('3b 입력칸·옛 기록 카드: 입력칸에는 [작업 맡기기]가 없고(질문 · 문장 다듬기), 옛 맡긴 일 카드는 읽기 전용 + [작업 공간에서 이어 하기]', () => {

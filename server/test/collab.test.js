@@ -798,7 +798,16 @@ test('직접 답변을 판정한 뒤 정정하면 판정 시점의 답을 내보
   const edit = body => call('PATCH', `${path}/messages/${answer.id}`, { body }, T.back);
   const decide = () => call('POST', path + '/decisions', { requestId: request.id, outcome: 'approve', note: '입회 조건' }, T.back);
   const exported = async () => (await call('GET', path + '/decisions/export', null, T.plan)).decisions;
+  // 판정 뒤 답글 수정 표시(answerEdited): 방 내용의 판정 기록과 카드(요청 글의 decision)
+  const shown = async () => {
+    const snap = await call('GET', path, null, T.plan);
+    const card = (await call('GET', `${path}/messages/${request.id}`, null, T.plan)).message.decision;
+    return [snap.decisions.find(d => d.requestId === request.id)?.answerEdited, card?.answerEdited];
+  };
 
+  // 내 차례의 판정 항목: 직접 쓴 답글에서 생긴 요청이라 direct(폰 스레드가 "답글만으로는 판정이 끝나지 않아요" 줄을 이 요청에만 띄움)
+  const turnItem = async (id) => (await call('GET', '/api/my-turn', null, T.back)).decisions.find(d => d.messageId === id);
+  assert.equal((await turnItem(request.id))?.direct, true);
   assert.equal((await edit('45분')).message.body, '45분');
   const sealed = (await rawCall('GET', `${path}/messages/${answer.id}`, null, T.back)).message;
   const raced = await rawCall('POST', path + '/decisions', {
@@ -813,8 +822,17 @@ test('직접 답변을 판정한 뒤 정정하면 판정 시점의 답을 내보
   assert.equal(beforeEdit.title, '45분');
   assert.equal(beforeEdit.answer.body, '45분');
   assert.ok(!beforeEdit.answerChanged);
+  assert.deepEqual(await shown(), [undefined, undefined], '판정 전에 고친 답글은 표시하지 않음');
 
+  // 판정 뒤에 답글을 고치면 판정 기록을 다시 방송해요(보고 있는 화면의 판정 카드·기록이 바로 표시를 붙임)
+  const watcher = await ws(T.plan, room);
+  await wait();
   assert.equal((await edit('90분')).message.body, '90분');
+  await wait();
+  const rebroadcast = watcher.events.filter(e => e.event === 'decision.created' && e.data?.requestId === request.id);
+  watcher.close();
+  assert.equal(rebroadcast.length, 1);
+  assert.equal(rebroadcast[0].data.answerEdited, true);
   assert.equal((await decide()).error.code, 'decided');
   const records = await exported();
   assert.equal(records.length, 1);
@@ -827,6 +845,11 @@ test('직접 답변을 판정한 뒤 정정하면 판정 시점의 답을 내보
   assert.ok(!JSON.stringify(raw).includes('45분'));
   assert.ok(!JSON.stringify(raw).includes('90분'));
   assert.equal((await call('GET', path + '/decisions/export', null, T.out)).error.code, 'no_room');
+  // 판정 뒤에 고친 답글(90분)은 판정 기록과 카드 모두에 표시
+  assert.deepEqual(await shown(), [true, true]);
+  // 판 번호를 남기기 전의 옛 판정(스냅숏 없음)은 표시하지 않음
+  srv.db.prepare('DELETE FROM decision_answer_snapshots WHERE request_id = ?').run(request.id);
+  assert.deepEqual(await shown(), [undefined, undefined]);
 
   await call('DELETE', `${path}/messages/${answer.id}`, null, T.back);
   const afterDelete = (await rawCall('GET', path + '/decisions/export', null, T.plan)).decisions[0];
