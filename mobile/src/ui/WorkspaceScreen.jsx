@@ -330,7 +330,7 @@ export function WorkspaceNotes({ remote, roomId, ws, onWs, toast = null }) {
 }
 
 // place: 이 작업 공간의 방(방 목록 줄). 종류(채널·다이렉트 메시지)로 갈리는 글에 써요. 목록에 없으면 종류 없는 말(core/roomTerms.mjs).
-export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisionId = null, active = true, me, toast, onBack, onViewMessage }) {
+export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisionId = null, active = true, me, toast, onBack, onViewMessage, onAgent = null }) {
   const { t } = useT();
   const remote = room.remote;
   const kind = roomKind(place);
@@ -394,7 +394,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
   return (
     <AiChat
       // ai: 작업 공간 플랫폼(Claude 등). 답 줄의 얼굴이 "작" 글자 하나가 아니라 Mac 처럼 그 에이전트 아이콘으로 보여요(최종 검토 S18)
-      room={room} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack}
+      room={room} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack} onAgent={onAgent}
       // 아래 끝에서 밀어 올려 새로고침하면 기록과 함께 작업 공간 정보(폴더·브랜치·흐름)도 다시 물어요(U-119). Mac 이 꺼져 있으면 위 띠가 알려요.
       onRefresh={() => (remote.mac ? read(true) : null)}
       title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindLabel(kind, t)}

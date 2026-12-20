@@ -42,25 +42,34 @@ export function topChoice(models, opts) {
   return { model: id, effort, entry };
 }
 
-/** 칩에 붙는 "모델 · 추론 강도"(고르지 않았으면 맨 위 모델·플랫폼이 쓰는 단계, 그 단계를 모르면 모델만. 모델은 Mac 이 알려 준 이름) */
-export function modelText(ais, ai, opts) {
-  if (!opts) return '';
+/** 칩에 붙는 모델 이름과 추론 강도 이름을 따로 → { model, effort }(모르면 ''). 좁은 칩이 조각을 통째로 뺄 때 써요(app/src/lib/chipFit.js). */
+export function modelParts(ais, ai, opts) {
+  if (!opts) return { model: '', effort: '' };
   const models = (Array.isArray(ais) ? ais.find((a) => a.id === ai)?.choices : null) || [];
   const top = topChoice(models, opts);
   const model = top.model ? top.entry?.name || top.model : '';
-  return [model, model && top.effort ? EFFORT_LABEL[top.effort] || top.effort : ''].filter(Boolean).join(' · ');
+  return { model, effort: model && top.effort ? EFFORT_LABEL[top.effort] || top.effort : '' };
+}
+
+/** 칩에 붙는 "모델 · 추론 강도"(고르지 않았으면 맨 위 모델·플랫폼이 쓰는 단계, 그 단계를 모르면 모델만. 모델은 Mac 이 알려 준 이름) */
+export function modelText(ais, ai, opts) {
+  const { model, effort } = modelParts(ais, ai, opts);
+  return [model, effort].filter(Boolean).join(' · ');
 }
 
 /**
  * 입력칸의 플랫폼 칩. 화면 읽기 프로그램에는 이름과 모델을 함께 읽어요.
- * @param {{ icon: string, name: string, detail?: string, locked?: boolean, open?: boolean, disabled?: boolean, onOpen: () => void }} p
+ * hideName: 이름은 아이콘·머리글이 말하므로 칩 글에서 빼요(작업 화면, 단계 C G3). 화면 읽기에는 그대로 읽어요.
+ * label: 화면 읽기에 읽을 모델 글(칩에서 조각을 뺐어도 전체를 읽게). 없으면 detail.
+ * fit: 좁은 폭 맞추기를 하는 칩(말줄임 대신 조각을 통째로 뺌, tasks.css .ai-chip.fit). measure: 도구 줄 폭을 재는 ref.
+ * @param {{ icon: string, name: string, detail?: string, label?: string, hideName?: boolean, fit?: boolean, measure?: any, locked?: boolean, open?: boolean, disabled?: boolean, onOpen: () => void }} p
  */
-export function AiChip({ icon, name, detail = '', locked = false, open = false, disabled = false, onOpen }) {
+export function AiChip({ icon, name, detail = '', label = '', hideName = false, fit = false, measure = null, locked = false, open = false, disabled = false, onOpen }) {
   return (
-    <button type="button" className="ai-chip" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} aria-label={[name, detail].filter(Boolean).join(' · ')}
+    <button ref={measure} type="button" className={`ai-chip${fit ? ' fit' : ''}`} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} aria-label={[name, label || detail].filter(Boolean).join(' · ')}
       onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); onOpen(); }}>
       <PlatformIcon id={icon} label={name} size={14} />
-      <b className="ai-chip-name">{name}</b>
+      {hideName ? null : <b className="ai-chip-name">{name}</b>}
       {detail ? <span className="ai-chip-model">{detail}</span> : null}
       {locked ? <Icon.Lock size={11} className="ai-chip-lock" /> : null}
       <Icon.Down size={10} />

@@ -18,12 +18,13 @@ import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { LIVE_STATES, agentRunCounts, partTaskState, span, stateWord } from '../lib/aiTasks.js';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { LIVE_STATES, bgEntryText, bgSummary, partTaskState, span, stateWord } from '../lib/aiTasks.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitKind, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
 import LiveRows from './LiveRows.jsx';
+import { agentRefOf } from '../lib/agentPane.js';
 
 // 답 글: 바뀐 글만 다시 해석합니다. 답·생각 글은 빈 줄 덩어리(chunked)로 나눠, 쓰는 중에도 끝난 덩어리는 다시 해석하지 않아요(PERF-w7).
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
@@ -80,6 +81,8 @@ export const Docked = createContext(null);
 
 // 작업판(범위 상태 extra.tasks)의 작업 번호 → 칸. 보조 AI·백그라운드 명령 줄이 차례가 끝난 뒤에도 지금 상태(돌고 있음·실패·한도)를 보입니다. 모르면 null.
 export const TaskBoardCtx = createContext(null);
+// 보조 에이전트 줄의 [자세히]가 상세 창을 여는 길(설계 agent-activity P4, lib/agentPane.js). 없으면 단추를 그리지 않아요.
+export const AgentOpen = createContext(null);
 
 // 끝난 줄의 표시: 초록 체크 대신 흐린 종류 아이콘(Claude·Codex 앱처럼 끝난 일은 조용히). 종류를 모르면 도구 아이콘.
 const KIND_ICON = { read: Icon.Doc, search: Icon.Search, command: Icon.Terminal, web: Icon.Globe, mcp: Icon.Plug, agent: Icon.Bot, hook: Icon.Bolt, imageView: Icon.Image, imageGen: Icon.Image, edit: Icon.Edit, run: Icon.Layers };
@@ -244,8 +247,10 @@ const ToolPart = memo(function ToolPart({ p, k }) {
   const meta = toolMeta(p);
   // 대상 열기: 다룬 파일(읽은 파일·본 이미지·만든 이미지)은 미리보기로, 읽은 웹 페이지는 브라우저로(머리 단추 안에 단추를 넣지 않게 옆에 둠)
   const file = opener && p.path && p.status !== 'running' ? localFileRef(p.path, opener.folder, opener.allowed) : null;
+  const openAgent = useContext(AgentOpen);
   const extra = file ? <button type="button" className="link-btn part-open" title={t('ai.parts.openFile', { path: `${p.path}${p.line ? `:${p.line}` : ''}` })} onClick={() => opener.open(file.abs, p.line || 0, p.line || 0)}>{t('ai.parts.open')}</button>
-    : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>{t('ai.parts.open')}</a> : null;
+    : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>{t('ai.parts.open')}</a>
+    : p.group === 'agent' && openAgent ? <button type="button" className="link-btn part-open" title={t('ai.agentLog.openLabel', { name: p.target || p.label })} onClick={() => openAgent(agentRefOf(p))}>{t('ai.agentLog.open')}</button> : null;
   return (
     <Fold k={k} match={useFound(p)} extra={extra} className={`part-tool${p.sub ? ' sub' : ''}${kids?.length ? ' has-sub' : ''}`} head={<>
       <span className="part-mark">{<StatusMark status={p.status} kind={p.group} />}{taskLive && p.status !== 'running' && <i className="part-live-dot" aria-hidden="true" />}</span>
@@ -533,15 +538,18 @@ export function PlanDialog({ req, more = 0, onDismiss }) {
   );
 }
 
-// 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 한 줄("승인 기다리는 중 · 명령 실행 · npm test"): 누르면 승인 칸의 카드로 갑니다.
+// 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 조용한 한 줄("승인을 기다려요"): 무엇을 기다리는지는 바로 아래 승인 칸이 보여요(설계 agent-activity P6).
+// 누르면 승인 칸의 카드로 갑니다. 화면 읽기 프로그램과 말풍선에는 자세한 글("승인 기다리는 중 · 명령 실행 (Bash) · npm test")을 줘요.
 function DockedRow({ req, p, onGo, count = 1 }) {
   const { t } = useT();
-  const text = dockedWaitText(req, { part: p, tool: toolLabel(req), count });
+  const full = dockedWaitText(req, { part: p, tool: toolLabel(req), count });
+  const text = dockedWaitText(req, { part: p, count, brief: true });
+  const kind = dockedWaitKind(req, p);
   return (
     <div className="part part-line ai-dock-row">
-      <button type="button" className="part-head" title={t('ai.dock.go')} onClick={onGo}>
-        <Icon.Clock size={14} className="part-dim" />
-        <span className="part-label" title={text}>{text}</span>
+      <button type="button" className="part-head" title={`${full}\n${t('ai.dock.go')}`} aria-label={full} onClick={onGo}>
+        {kind === 'ask' ? <Icon.Question size={14} className="part-dim" /> : <Icon.Shield size={14} className="part-dim" />}
+        <span className="part-label">{text}</span>
       </button>
     </div>
   );
@@ -745,15 +753,13 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
 function WorkFold({ work, sid, took, failed = false, onToast }) {
   const { t } = useT(); // 언어를 바꾸면 다시 그림
   const s = runSummary(nestParts(work).top);
-  // 이 차례가 시작한 보조 에이전트: 도는 중이면 "보조 에이전트 2개 도는 중", 다 끝나면 "보조 에이전트 3개 끝남(1개 문제)"(작업판 상태 기준)
-  const agents = agentRunCounts(work, useContext(TaskBoardCtx));
-  const agentTail = !agents.total ? '' : agents.running ? t('ai.tasks.foldRunning', { n: agents.running }) : agents.failed ? t('ai.tasks.foldEndedBad', { n: agents.total, bad: agents.failed }) : '';
+  // 보조 에이전트가 아직 도는지·끝났는지는 입력칸 위 상태 줄 하나가 알려요(설계 agent-activity P2). 접은 줄에는 꼬리를 두지 않아요.
   return (
     <Fold k={`${sid}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
       <span className="part-label">{workLabel(took)}</span>
-      {s.label && <span className="part-target" title={s.text}>{s.label}</span>}
+      {/* 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8) */}
+      {s.label && <span className="part-target pieces" title={s.text}>{s.label.split(' · ').map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</span>}
       {s.tail.map((x) => <span key={x.status} className={`part-state ${x.status}`}>{x.text}</span>)}
-      {agentTail && <span className={`part-state${agents.running ? ' task-running' : ' task-failed'}`}>{agentTail}</span>}
     </>}>
       <PartList parts={work} sid={sid} onToast={onToast} />
     </Fold>
@@ -796,23 +802,37 @@ function ChangedFile({ f, k, opener }) {
  * (changed: 도구가 알리지 않은 변경, electron/folderChanges.mjs)을 파일마다 한 줄로 모읍니다. 새로 만든 파일은 "새 파일"로 표시합니다.
  * 명령으로 바뀐 파일은 되돌리기 보관에 들어가지 않으므로, 그런 파일이 있을 때만 그 사실을 한 줄로 알립니다.
  */
-export function ChangedFiles({ parts, changed, sid }) {
+export function ChangedFiles({ parts, changed, sid, bg = null, bgUndo = null }) {
   const { t } = useT();
   const opener = useContext(FileOpener);
   const review = useContext(ReviewOpen);
   const c = changedFiles(parts, changed);
+  // 차례 사이 편집(설계 agent-activity D2): 이 카드의 파일 수에 더하고(이미 센 이름은 빼요), 펼친 안에 묶음마다 누가·어떤 파일·되돌리기
+  const between = bg?.length ? bgSummary(bg, c.files.map((f) => String(f.file || '').split('/').pop())) : null;
+  const total = c.files.length + (between?.n || 0);
   const match = useFoundAny(c.files.map((f) => ({ kind: 'diff', file: f.file, diff: f.diff })));
-  if (!c.files.length) return null;
-  const extra = review ? <button type="button" className="btn sm part-open part-review" title={t('review.open')} onClick={() => review(c.files)}>{t('review.review')}</button> : null;
+  if (!total) return null;
+  // 차례 사이에 바뀐 파일은 이 차례의 범위에 없어서, 섞이면 커밋하지 않은 변경 전체로 열어요.
+  const extra = review ? <button type="button" className="btn sm part-open part-review" title={t('review.open')} onClick={() => review(c.files, between ? 'uncommitted' : 'turn')}>{t('review.review')}</button> : null;
   return (
     <Fold k={`${sid}:changed`} match={match} className="part-files" caretFirst extra={extra} head={<>
       <Icon.Edit size={14} className="part-dim" />
-      <span className="part-label">{t('ai.parts.filesChanged', { n: c.files.length })}</span>
+      <span className="part-label">{t('ai.parts.filesChanged', { n: total })}</span>
       <DiffCount added={c.added} removed={c.removed} />
     </>}>
-      <div className="part-list">{c.files.map((f) => <ChangedFile key={f.key} f={f} k={`${sid}:changed:${f.key}`} opener={opener} />)}</div>
+      {c.files.length > 0 && <div className="part-list">{c.files.map((f) => <ChangedFile key={f.key} f={f} k={`${sid}:changed:${f.key}`} opener={opener} />)}</div>}
       {c.command && <p className="hint">{sentenceLines(t('ai.parts.commandChanged'))}</p>}
+      {between && <div className="part-between"><p className="part-between-head">{t('ai.tasks.between')}</p><BgEditList items={bg} undo={bgUndo} /></div>}
     </Fold>
+  );
+}
+
+/** 차례 사이 편집 묶음의 줄들: "‘폰 화면 점검’이 파일 2개를 고쳤어요 · a.mjs, b.mjs" + 되돌리기(답 카드 안·답 없이 남은 회색 줄 안) */
+export function BgEditList({ items, undo = null }) {
+  return (
+    <ul className="ai-bg-edit-list" role="list">
+      {items.map((x) => <li key={x.id} className="ai-bg-edit"><span className="ai-bg-edit-text">{bgEntryText(x)}</span>{undo && x.undo ? undo(x) : null}</li>)}
+    </ul>
   );
 }
 

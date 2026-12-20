@@ -19,12 +19,15 @@ import { takeAskHandoff } from '../lib/askHandoff.js';
 import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInfo.jsx';
 import ReviewPane from './ReviewPane.jsx';
 import { useReviewPane } from '../lib/review.js';
+import AgentPane from './AgentPane.jsx';
+import { goAgentTurn, useAgentPane } from '../lib/agentPane.js';
+import { cleanBoard } from '../lib/aiTasks.js';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
 import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
 import { STRIP_HIDDEN_KEY, createSoloSession, forgetListWidth, homeStartFolder, newSessionChoices, newSessionModel, newTaskTarget, quickStartFolder, quickStartPlan, readStripHidden, stripOrder } from '../lib/homeAi.js';
 import { Heights, estimateRow, layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
-import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, platformCounts, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, waitingSessions, unsupportedText } from '../lib/soloList.js';
+import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, platformCounts, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, listTail, waitingSessions, unsupportedText } from '../lib/soloList.js';
 import { parseSolo } from '../../electron/soloScope.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
@@ -150,6 +153,14 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
   const tags = rowTags(row, { compact, folder: compact ? folderName(row.cwd, home) : undefined });
   // 선택 모드: pick 은 'on'(선택함)·'off'(선택하지 않음)·'no'(선택할 수 없음, 까닭은 말풍선)
   const block = pick === 'no' ? pickBlock(row) : '';
+  // 진행 중 경과 시간 꼬리(단계 C G2): 일하는 줄만 30초마다 다시 그려요(수천 줄이어도 도는 줄만)
+  const since = row.busy && !wait ? Number(row.busyAt) || 0 : 0;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!since) return undefined;
+    const id = setInterval(() => setTick((n) => n + 1), 30e3);
+    return () => clearInterval(id);
+  }, [since]);
   const menuKey = (e) => {
     if (pick || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
     e.preventDefault();
@@ -179,6 +190,9 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
             {(() => {
               // 한도 기다림·백그라운드 꼬리는 시각 자리에 둬요(좁은 목록에서 이름을 밀어내지 않게, 설계 agent-visibility 3.1)
               const st = pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply, limit: row.limitWait || null, bg: row.bgTasks || 0, working: busy }), terminalTabStatus(term));
+              // 내 차례면 '승인 기다림'·'답 기다림'(주의 색), 일하는 중이면 시작부터 지난 시간('3분')을 시각 자리에(폰 목록과 같은 말, listTail)
+              const tail = st.state === 'turn' || st.state === 'busy' ? listTail({ wait: st.state === 'turn' ? wait || 'approval' : '', busy: st.state === 'busy', since }) : null;
+              if (tail) return <><SessionStatus status={st} /><span className={`solo-status-text ${tail.kind}`} title={st.tip || tail.label}>{tail.text}</span></>;
               return <><SessionStatus status={st} />{st.state === 'limit' || st.state === 'bg' ? null : <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>}</>;
             })()}
           </span>
@@ -788,8 +802,11 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
   // 작업 정보 칸을 다시 열면(⌘I·단추) 이 창을 닫아요.
   const [reviewReq, closeReview] = useReviewPane(skey);
   useEffect(() => { if (reviewReq) hideInfoPane(skey); }, [reviewReq?.n, skey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 보조 에이전트 상세 창(설계 agent-activity P4·D1): 같은 오른쪽 자리. 열면 작업 정보 칸을 내리고, 변경 사항 창이 열려 있는 동안은 그 아래에 있다가 닫히면 다시 보여요.
+  const [agentReq, closeAgent] = useAgentPane(skey);
+  useEffect(() => { if (agentReq) hideInfoPane(skey); }, [agentReq?.n, skey]); // eslint-disable-line react-hooks/exhaustive-deps
   const infoWas = useRef(infoOpen);
-  useEffect(() => { if (infoOpen && !infoWas.current && reviewReq) closeReview(); infoWas.current = infoOpen; }, [infoOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (infoOpen && !infoWas.current && reviewReq) closeReview(); if (infoOpen && !infoWas.current && agentReq) closeAgent(); infoWas.current = infoOpen; }, [infoOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // 칸 안에서 닫으면(Esc·칸 머리의 토글) 포커스를 대화 머리의 '대화 정보 열기' 단추로 돌려줍니다.
   const closeInfo = () => { toggleInfo(); requestAnimationFrame(() => viewRef.current?.querySelector('.solo-head button[data-info-toggle]')?.focus()); };
   const working = !!activity;
@@ -1042,7 +1059,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
     </>,
   } : { key: `solo:${skey}`, head: t('ai.chat.platformHead'), locked: true };
   // 검토·정보 칸이 열려 있을 때만 진행을 구독해요(닫혀 있으면 묶음마다 이 세션을 다시 그리지 않음).
-  const panelLive = useLiveStore(reviewReq || infoOpen ? log.liveStore : null, null);
+  const panelLive = useLiveStore(reviewReq || infoOpen || agentReq ? log.liveStore : null, null);
+  const agentBoard = useMemo(() => (agentReq ? new Map(cleanBoard(panelLive?.extra?.tasks).map((x) => [x.id, x])) : null), [agentReq, panelLive?.extra?.tasks]);
   return (
     <div ref={viewRef} className={`solo-main${infoOpen ? ` info-${infoMode}` : ''}`}>
     {/* 겹쳐 연 대화 정보는 대화 쪽을 누르면 닫아 대화를 다시 보이게 합니다. */}
@@ -1127,7 +1145,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
         ) : null} />
     </section>
     {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={panelLive} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
-    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={panelLive} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
+    {agentReq && !reviewReq && <AgentPane api={api} scopeKey={skey} request={agentReq} key={agentReq.n} entries={entries} liveParts={panelLive?.parts} board={agentBoard} mode={infoMode === 'dock' ? 'dock' : 'overlay'} visible={visible} escActive={focused && !obscured} onClose={closeAgent} onGoTurn={infoMode === 'dock' ? null : (x) => { closeAgent(); goAgentTurn(skey, x); }} onToast={onToast} />}
+    {infoOpen && !reviewReq && !agentReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={panelLive} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>
   );

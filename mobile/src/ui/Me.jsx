@@ -851,6 +851,11 @@ export function PushPage({ room, push, toast, onBack }) {
             <Choice name="scope" checked={prefs.scope === 'important'} disabled={!prefs.enabled} onChange={() => save({ scope: 'important' })} label={t('mobile.me.pushImportant')} hint={t('mobile.me.pushImportantHint')} />
             <Choice name="scope" checked={prefs.scope === 'all'} disabled={!prefs.enabled} onChange={() => save({ scope: 'all' })} label={t('mobile.me.pushAll')} />
           </Section>
+          {/* 내 에이전트(Mac 이 알림): 끝남 · 나를 기다림. Mac 설정 › 알림의 폰 알림 두 칸과 같은 값 */}
+          <Section title={t('mobile.me.pushAgents')}>
+            <Switch checked={prefs.agentDone !== false} disabled={!prefs.enabled} onChange={(v) => save({ agentDone: v })} label={t('mobile.me.pushAgentDone')} hint={t('mobile.me.pushAgentDoneHint')} />
+            <Switch checked={prefs.agentNeedsYou !== false} disabled={!prefs.enabled} onChange={(v) => save({ agentNeedsYou: v })} label={t('mobile.me.pushAgentNeedsYou')} hint={t('mobile.me.pushAgentNeedsYouHint')} />
+          </Section>
           <Section title={t('mobile.me.pushQuiet')}>
             <Switch checked={!!prefs.quiet} disabled={!prefs.enabled} onChange={(v) => save({ quiet: v ? { from: '22:00', to: '08:00' } : null })} label={t('mobile.me.pushQuietTime')} hint={prefs.quiet ? t('mobile.me.pushQuietOn', { from: prefs.quiet.from, to: prefs.quiet.to }) : t('mobile.me.pushQuietOff')} />
             {prefs.quiet ? (

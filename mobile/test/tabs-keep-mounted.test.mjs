@@ -36,7 +36,7 @@ test('시계·묻기: 앱이 뒤에 있으면(document.hidden) 다시 그리지 
     assert.doesNotMatch(src, /setInterval\(\(\) => setNow\(Date\.now\(\)\)/, `${f}: 가드 없는 시계`);
   }
   const steps = read('../src/ui/AiSteps.jsx');
-  const clock = steps.slice(steps.indexOf('function LiveClock'), steps.indexOf('export function LiveStatus'));
+  const clock = steps.slice(steps.indexOf('function LiveClock'), steps.indexOf('export function LiveText'));
   assert.match(clock, /new IntersectionObserver/);
   assert.match(clock, /if \(shown && !document\.hidden\) setNow\(Date\.now\(\)\)/);
 });

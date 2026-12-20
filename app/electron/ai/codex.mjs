@@ -1224,6 +1224,9 @@ export function commandLook(actions, cwd = '') {
 /**
  * stopping: 사람이 이 차례를 멈췄는지(실시간은 signal, 지난 기록은 차례의 interrupted). 멈춘 뒤 신호로 끊긴 명령은 실패가 아니라 "멈춤"으로 셉니다.
  */
+// 협업 에이전트 호출이 연 첫 자식 대화(상세 창이 그 대화를 읽음, 설계 agent-activity P4). 기다리기(wait)는 여러 대화를 가리켜 두지 않아요.
+const firstChild = (item) => (Array.isArray(item?.receiverThreadIds) ? item.receiverThreadIds.find((x) => typeof x === 'string' && x) || '' : '');
+
 export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onEdit, onEditDone, fileChanges, stopping = null } = {}) {
   const item = params.item || {};
   const base = (p) => String(p || '').split('/').pop();
@@ -1274,7 +1277,7 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
     if (item.type === 'imageGeneration') { sayProgress(onProgress, 'agents.progress.makingImage', {}, 'tool'); return void feed.tool(item.id, { tool: 'image', label: tr('agents.look.makeImage'), target: item.revisedPrompt || '', group: 'imageGen', input: String(item.revisedPrompt || '') }); }
     if (item.type === 'collabAgentToolCall') {
       const waiting = item.tool === 'wait';
-      return void feed.tool(item.id, { tool: 'agent', label: waiting ? tr('agents.look.waitSubAgent') : tr('agents.look.subAgent'), target: item.prompt || (waiting ? '' : item.tool), group: waiting ? 'other' : 'agent', input: item.prompt || '' });
+      return void feed.tool(item.id, { tool: 'agent', label: waiting ? tr('agents.look.waitSubAgent') : tr('agents.look.subAgent'), target: item.prompt || (waiting ? '' : item.tool), group: waiting ? 'other' : 'agent', input: item.prompt || '', ...(waiting ? {} : { thread: firstChild(item) }) });
     }
     if (item.type === 'fileChange') {
       fileChanges?.set(item.id, item.changes || []);
@@ -1309,7 +1312,10 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
       if (url) feed.toolInfo?.(item.id, { url });
       return feed.toolDone(item.id, { status: item.status || 'done', ...(results.length ? { output: results.map((r) => `- ${r.title ? `${r.title} ` : ''}${r.url}`).join('\n') } : {}) });
     }
-    if (item.type === 'collabAgentToolCall') return feed.toolDone(item.id, { status: item.status || 'done' });
+    if (item.type === 'collabAgentToolCall') {
+      if (item.tool !== 'wait' && firstChild(item)) feed.toolInfo(item.id, { thread: firstChild(item) }); // 시작 때 몰랐던 자식 대화 번호
+      return feed.toolDone(item.id, { status: item.status || 'done' });
+    }
     if (item.type === 'imageView') {
       feed.tool(item.id, { tool: 'image', label: tr('agents.look.viewImage'), target: base(item.path), group: 'imageView', input: String(item.path || '') });
       feed.toolInfo?.(item.id, { path: item.path });
@@ -1667,7 +1673,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
           const id = `agent:${child}`;
           children.set(child, id);
           ownedThreads.add(child);
-          feed.tool(id, { tool: 'agent', label: tr('agents.look.subAgent'), target: it.agentPath, group: 'agent' });
+          feed.tool(id, { tool: 'agent', label: tr('agents.look.subAgent'), target: it.agentPath, group: 'agent', thread: child });
         } else if (method === 'item/completed' && (it.kind === 'completed' || it.kind === 'interrupted')) {
           feed.toolDone(children.get(child), { status: it.kind === 'completed' ? 'done' : 'stopped' });
         }

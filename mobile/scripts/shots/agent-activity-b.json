@@ -1,0 +1,604 @@
+[
+ {
+  "name": "B1.running-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-task-strip-btn"
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "기준 측정 비교",
+    "scope": ".ai-task-row-btn",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "B2.done-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-auto-note.link"
+   },
+   {
+    "wait": 1500
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "B3.failed-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'fail', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "eval": "document.querySelector('.ai-work-head, .ai-work-toggle')?.click()"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "[...document.querySelectorAll('.ai-step-head[aria-expanded=\"false\"]')].filter(b=>b.textContent.includes('맡김')).forEach(b=>b.click())"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "[...document.querySelectorAll('.ai-step-head')].filter(b=>b.textContent.includes('폰 화면 점검')).pop()?.click()"
+   },
+   {
+    "wait": 1500
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "B4.prompt-open-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-auto-note.link"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickCss": ".agent-detail-sec > .link-btn"
+   },
+   {
+    "wait": 400
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "B0.entry-sheet-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-task-strip-btn"
+   },
+   {
+    "wait": 700
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "B1.running-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-task-strip-btn"
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "기준 측정 비교",
+    "scope": ".ai-task-row-btn",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "B2.done-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-auto-note.link"
+   },
+   {
+    "wait": 1500
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "B3.failed-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'fail', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "eval": "document.querySelector('.ai-work-head, .ai-work-toggle')?.click()"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "[...document.querySelectorAll('.ai-step-head[aria-expanded=\"false\"]')].filter(b=>b.textContent.includes('맡김')).forEach(b=>b.click())"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "[...document.querySelectorAll('.ai-step-head')].filter(b=>b.textContent.includes('폰 화면 점검')).pop()?.click()"
+   },
+   {
+    "wait": 1500
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "B4.prompt-open-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-auto-note.link"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickCss": ".agent-detail-sec > .link-btn"
+   },
+   {
+    "wait": 400
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "B0.entry-sheet-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-task-strip-btn"
+   },
+   {
+    "wait": 700
+   }
+  ],
+  "theme": "dark"
+ }
+]

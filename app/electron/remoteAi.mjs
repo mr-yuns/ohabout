@@ -28,7 +28,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -132,7 +132,7 @@ export function slimPart(part, { textMax = 40000 } = {}) {
     // 결과 이미지는 참조만(폰이 ai.image 로 작은 그림을 받음), 명령은 종료 코드·걸린 시간까지(Mac 의 "종료 1 · 3.2초"와 같게)
     case 'tool': return { id, kind: 'tool', tool: str(part.tool, 80), label: str(part.label, 80), target: str(part.target, 200), status: str(part.status, 20), ...(part.group ? { group: str(part.group, 20) } : {}), ...(part.sub ? { sub: true } : {}), ...(part.parent ? { parent: str(part.parent, 80) } : {}),
       ...(Array.isArray(part.images) && part.images.length ? { images: part.images.slice(0, 8).map((x) => String(x?.ref || '')).filter((r) => IMAGE_REF.test(r)) } : {}),
-      ...(Number.isInteger(part.exit) ? { exit: part.exit } : {}), ...(Number(part.ms) > 0 ? { ms: Math.round(Number(part.ms)) } : {}), ...taskBits(part), ...commandIO(part) };
+      ...(Number.isInteger(part.exit) ? { exit: part.exit } : {}), ...(Number(part.ms) > 0 ? { ms: Math.round(Number(part.ms)) } : {}), ...taskBits(part), ...agentBits(part), ...commandIO(part) };
     case 'diff': return { id, kind: 'diff', file: str(part.file, 200), added: Number(part.added) || 0, removed: Number(part.removed) || 0, status: str(part.status, 20), ...(part.created ? { created: true } : {}), ...(part.parent ? { parent: str(part.parent, 80) } : {}) };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(part.items) ? part.items : []).slice(0, 50).map((x) => ({ text: str(x?.text, 300), status: str(x?.status, 20) })) };
     case 'notice': return { id, kind: 'notice', tone: str(part.tone, 20), text: str(part.text, 1000) };
@@ -154,6 +154,17 @@ function taskBits(p) {
   if (typeof p.note === 'string' && p.note.trim()) out.note = str(p.note, 160);
   if (p.stats && typeof p.stats === 'object') out.stats = { tools: Number(p.stats.tools) || 0, tokens: Number(p.stats.tokens) || 0, ms: Number(p.stats.ms) || 0 };
   return out;
+}
+
+/**
+ * 보조 에이전트 줄이 가리키는 상세(설계 agent-activity P4): 원래 도구 호출 번호(ref, 기록 줄은 번호를 p1… 로 바꾸므로)와 Codex 자식 대화 번호(thread).
+ * 폰이 task.log 로 그 에이전트의 대화를 물을 때 써요. 옛 폰은 모르는 칸이라 무시해요.
+ */
+function agentBits(p) {
+  if (p.group !== 'agent') return {};
+  const ref = typeof p.id === 'string' && /^[\w.:-]{1,120}$/.test(p.id) ? p.id : '';
+  const thread = typeof p.thread === 'string' && /^[\w.:-]{1,120}$/.test(p.thread) ? p.thread : '';
+  return { ...(ref ? { ref } : {}), ...(thread ? { thread } : {}) };
 }
 
 // ---------- 명령 단계의 입력·출력(2026-12 소유자 결정: 폰에서도 명령 출력을 봐요)
@@ -280,7 +291,7 @@ function turnPart(p, { answerText }) {
     case 'thinking': return thinkingPart(p, id);
     case 'tool': return { id, kind: 'tool', tool: str(p.tool, 40), label: str(p.label || p.tool, 60), target: str(p.target, 120), status: str(p.status, 20), ...(p.group ? { group: str(p.group, 20) } : {}), ...kin,
       ...(Array.isArray(p.images) && p.images.length ? { images: Math.min(p.images.length, 99) } : {}),
-      ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p), ...commandIO(p) };
+      ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p), ...agentBits(p), ...commandIO(p) };
     case 'diff': return { id, kind: 'diff', file: str(p.file, 120), added: Number(p.added) || 0, removed: Number(p.removed) || 0, status: str(p.status, 20), ...(p.created ? { created: true } : {}), ...kin };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(p.items) ? p.items : []).slice(0, 30).map((x) => ({ text: str(x?.text, 120), status: str(x?.status, 20) })) };
     case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, 300) };
@@ -328,6 +339,56 @@ export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
   return { parts, ...(dropped.length ? { partsDropped: dropped.length, counts } : {}) };
 }
 
+// ---------- 보조 에이전트 상세(task.log, 설계 agent-activity P4)
+// 기록 줄과 같은 규칙으로 줄여요: 생각 글·diff 본문은 빼고(제목·+/− 만), 입력·출력은 명령 단계만 앞뒤를 남겨요. 그 에이전트의 글은 답처럼 2000자까지.
+// 조각은 AGENT_PARTS_MAX 개(돌고 있는 것·새것부터), 지시 4000자·결과 8000자, 고친 파일 30개. 다 합쳐 PAGE_BYTES 를 넘으면 오래된 조각부터 뺍니다.
+export const AGENT_PARTS_MAX = 120;
+const AGENT_PROMPT = 4000;
+const AGENT_RESULT = 8000;
+const AGENT_FILES = 30;
+const AGENT_IO = 40 * 1024;
+export function slimAgentLog(log, { budget = PAGE_BYTES - 8000 } = {}) {
+  if (!log || typeof log !== 'object') return null;
+  if (log.same) return { same: true, rev: str(log.rev, 200) };
+  const items = Array.isArray(log.items) ? log.items : [];
+  const texts = new Set(items.filter((p) => p?.kind === 'text'));
+  const all = items.map((p) => turnPart(p, { answerText: texts })).filter(Boolean);
+  const { parts, dropped } = capParts(all, AGENT_PARTS_MAX);
+  fitIO(parts, AGENT_IO);
+  // 고친 파일: 같은 파일은 한 줄로 +/− 를 더해요(경로는 이름만 보이고 [검토]는 Mac 의 변경 사항으로)
+  const byFile = new Map();
+  for (const p of items) {
+    if (p?.kind !== 'diff' || ['denied', 'error'].includes(p.status)) continue;
+    const key = String(p.path || p.file || '');
+    if (!key) continue;
+    const f = byFile.get(key) || { file: str(String(p.file || key.split('/').pop()), 200), added: 0, removed: 0 };
+    f.added += Number(p.added) || 0;
+    f.removed += Number(p.removed) || 0;
+    if (p.created) f.created = true;
+    byFile.set(key, f);
+  }
+  const prompt = String(log.prompt ?? '');
+  const result = String(log.result ?? '');
+  const num = (v) => (Number(v) > 0 ? Math.round(Number(v)) : undefined);
+  const out = {
+    id: str(log.id, 120), kind: str(log.kind, 20) || 'agent', ...(log.title ? { title: str(log.title, 200) } : {}), ...(log.agentType ? { agentType: str(log.agentType, 80) } : {}),
+    ...(log.model ? { model: str(log.model, 80) } : {}), ...(log.state ? { state: str(log.state, 20) } : {}), ...(num(log.startedAt) ? { startedAt: num(log.startedAt) } : {}), ...(num(log.endedAt) ? { endedAt: num(log.endedAt) } : {}),
+    ...(prompt ? { prompt: prompt.slice(0, AGENT_PROMPT), ...(prompt.length > AGENT_PROMPT ? { promptCut: true } : {}) } : {}),
+    ...(result ? { result: result.slice(0, AGENT_RESULT), ...(result.length > AGENT_RESULT ? { resultCut: true } : {}) } : {}),
+    ...(log.error ? { error: str(log.error, 600) } : {}), ...(log.note ? { note: str(log.note, 300) } : {}), parts,
+    ...(byFile.size ? { files: [...byFile.values()].slice(0, AGENT_FILES), ...(byFile.size > AGENT_FILES ? { filesMore: byFile.size - AGENT_FILES } : {}) } : {}),
+    ...(dropped.length || log.more || log.cut ? { partsDropped: dropped.length || 1 } : {}),
+    source: str(log.source, 20), rev: str(log.rev, 200),
+  };
+  // 자리가 모자라면 오래된 조각부터(돌고 있는 것은 남김)
+  while (out.parts.length && jsonBytes(out) > budget) {
+    const i = out.parts.findIndex((p) => p.status !== 'running');
+    out.parts.splice(i < 0 ? 0 : i, 1);
+    out.partsDropped = (out.partsDropped || 0) + 1;
+  }
+  return out;
+}
+
 // 조정부의 바뀐 조각(change) 하나 → 폰용. 글 조각의 늘어난 뒷부분은 { from, add } 그대로, 생각 조각의 글은 버립니다.
 function slimChange(change, thought = '') {
   const part = change?.part;
@@ -363,7 +424,14 @@ function withoutIO(value) {
   return hit ? out : null;
 }
 
-const changedCount = (e) => { const n = changedFiles(entryParts(e), Array.isArray(e.changed) ? e.changed : []).files.length; return n ? { changed: n } : {}; };
+// 바뀐 파일 수와 그 파일 이름(마지막 조각만, 40개·120자까지): 폰이 차례 사이 편집 수를 더할 때 Mac 처럼 이미 센 이름을 빼요(bgSummary except).
+const CHANGED_NAMES_MAX = 40;
+const changedCount = (e) => {
+  const files = changedFiles(entryParts(e), Array.isArray(e.changed) ? e.changed : []).files;
+  if (!files.length) return {};
+  const names = files.slice(0, CHANGED_NAMES_MAX).map((f) => String(f.file || '').split('/').pop().slice(0, 120)).filter(Boolean);
+  return { changed: files.length, ...(names.length ? { changedNames: names } : {}) };
+};
 
 /** 기록 한 줄을 폰용으로(내 말·답·오류·알림 줄). cap: 글의 상한. io: 명령 단계의 입력·출력에 쓸 바이트(slimTurnParts) */
 export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {}) {
@@ -857,12 +925,20 @@ export class RemoteAi {
       case 'room.stop': return { stopped: !!(await d.roomStop(roomArg(a.roomId))) };
       // 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): 홈 대화(key)나 채널(roomId) 하나. 폰 원격이 켜져 있어야(위의 문턱) 받아요.
       case 'task.stop':
+      case 'task.log':
       case 'wait.cancel':
       case 'wait.now':
       case 'wait.accept':
       case 'wait.drop': {
         if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
         const scope = a.key !== undefined ? soloKeyArg(a.key) : roomArg(a.roomId);
+        if (op === 'task.log') {
+          if (!d.agentLog) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+          const id = (v) => (v === undefined ? '' : typeof v === 'string' && /^[\w.:-]{1,120}$/.test(v) ? v : null);
+          const ref = { taskId: id(a.taskId), toolUseId: id(a.toolUseId), thread: id(a.thread), rev: typeof a.rev === 'string' ? a.rev.slice(0, 200) : '' };
+          if (ref.taskId === null || ref.toolUseId === null || ref.thread === null || (!ref.taskId && !ref.toolUseId && !ref.thread)) throw refuse('bad_request', t('main.app.taskNumberIsntValid'));
+          return { log: slimAgentLog(await d.agentLog(scope, ref)) };
+        }
         if (op === 'task.stop') {
           if (typeof a.taskId !== 'string' || !/^[\w.-]{1,120}$/.test(a.taskId)) throw refuse('bad_request', t('main.app.taskNumberIsntValid'));
           if (!d.stopTask) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
@@ -1299,6 +1375,8 @@ export function slimRow(r) {
     // 목록 꼬리(설계 agent-visibility 3.1): 한도 기다림과 차례 없이 도는 백그라운드 작업 수
     ...(r.limitWait && typeof r.limitWait.state === 'string' ? { limitWait: { state: str(r.limitWait.state, 20), resetAt: Number(r.limitWait.resetAt) > 0 ? Math.round(Number(r.limitWait.resetAt)) : null } } : {}),
     ...(Number(r.bgTasks) > 0 ? { bgTasks: Math.min(99, Number(r.bgTasks)) } : {}),
+    // 진행 중 경과 시간 꼬리(단계 C G2): 지금 도는 차례가 시작된 시각(ms)
+    ...(r.busy && Number(r.busyAt) > 0 ? { busyAt: Math.round(Number(r.busyAt)) } : {}),
   };
 }
 

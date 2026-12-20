@@ -8,7 +8,8 @@
 .ai-chip:active, .ai-chip[aria-expanded="true"] { background: var(--press); }
 .ai-chip:disabled { color: var(--sub); }
 .ai-chip:focus-visible { outline-offset: -2px; }
-@media (max-width: 359px) { .ai-chip-model { display: none; } }
+/* 맞추기(fit, chipFit.js)를 쓰는 작업 화면 칩은 JS 가 모델 글을 보일지 정해요(좁아도 들어가면 보임) */
+@media (max-width: 359px) { .ai-chip:not(.fit) .ai-chip-model { display: none; } }
 
 /* 시트의 줄(Mac 칸 왼쪽 줄 모양): 앞 아이콘 · 이름 · 오른쪽 작은 상태 글 · 고른 줄 체크, 묶음 사이 가는 선 */
 .bs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 2rem; padding: var(--sp-1) var(--sp-2); }

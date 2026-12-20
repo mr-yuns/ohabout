@@ -117,12 +117,23 @@
 .ai-meter > svg { flex: none; color: var(--muted); }
 .ai-meter:active { background: var(--hover); color: var(--ink); }
 .ai-meter.danger, .ai-meter.danger > svg { color: var(--danger-ink); }
+/* 작업 화면의 두 칩(단계 C G3): 폭 맞추기(useChipFit)가 조각을 통째로 빼므로 퍼센트 상한 없이 글 폭대로. 말줄임은 어림이 빗나갔을 때의 마지막 안전망. */
+.ai-meter.fit { max-width: none; flex: 0 1 auto; }
+.ai-chip.fit { max-width: none; }
 .ai-composer.off .composer-card { background: var(--chip); }
 /* 홈 에이전트 줄의 손이 가야 할 까닭(Mac 홈 .board-need): 기다림은 주의색 칩, 새 답·실패는 글자색만 */
 .task-text small.task-need { width: fit-content; max-width: 100%; }
 .task-text small.task-need.wait { padding: 0 6px; border-radius: var(--r-chip); background: var(--warn-bg); color: var(--warn-ink); font-weight: 500; }
 .task-text small.task-need.unread { color: var(--accent-ink); }
 .task-text small.task-need.failed { color: var(--danger-ink); }
+/* 목록 꼬리(단계 C G2, Mac 목록과 같은 말): 내 차례 '승인 기다림'·'답 기다림'(주의 색 칩), 진행 중 스피너 + 지난 시간 */
+.task-trailing .task-tail.wait { padding: 0 6px; border-radius: var(--r-chip); background: var(--warn-bg); color: var(--warn-ink); font-weight: 500; white-space: nowrap; }
+.task-trailing .task-tail.busy { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* 기다림 띠: 누르면 기다리는 작업만 모아 봄(아래 화살표가 위로 돌아감) */
+.wait-band .wait-band-chev { flex: none; display: inline-flex; transition: transform var(--dur-fast, .15s) ease; }
+.wait-band.open .wait-band-chev { transform: rotate(180deg); }
+.task-wait-group h2 { display: flex; align-items: center; gap: 6px; }
+.task-wait-all { margin-left: auto; padding: 4px 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-size: var(--fs-sm); font-weight: 500; }
 .ai-composer .composer-tools .composer-send.stop { background-color: var(--ink); color: var(--on-ink); } /* 멈추기: Mac 작업 입력칸처럼 진한 원 안 흰 네모 */
 
 /* 입력칸 위 승인 카드: 제목 옆 ‹ 1/2 ›(누름 자리 44×2)가 자리를 먹어 375 에서도 "명령을 실행해도 / 될까요?"처럼 일찍 접혔어요.
