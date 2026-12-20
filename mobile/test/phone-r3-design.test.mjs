@@ -79,7 +79,8 @@ test('B5 길게 누르기 시트: 미리보기 상자 없이 반응 줄 → 아�
 test('B2 탭 머리: 종은 홈에만, 워크스페이스 고르개는 홈 큰 제목 아래 한 줄, 홈 찾기는 머리 🔍', () => {
   const home = read('../src/ui/Home.jsx');
   assert.match(home, /<BigHead title=\{t\('nav\.lists\.home'\)\} right=\{<><IconButton icon="Search" label=\{t\('mobile\.search\.placeholder'\)\} onClick=\{\(\) => setSearching\(true\)\} \/><NoticeBell c=\{c\} \/><\/>\} \/>/);
-  assert.match(home, /<BigTitle title=\{t\('nav\.lists\.home'\)\} sub=\{<SpaceSwitcher c=\{c\} \/>\} \/>/);
+  // 같은 줄 오른쪽에 현재 접속자(OnlineLine, 지금 워크스페이스 기준)
+  assert.match(home, /<BigTitle title=\{t\('nav\.lists\.home'\)\} sub=\{<><SpaceSwitcher c=\{c\} \/><OnlineLine c=\{c\} active=\{active\} pullRef=\{onlinePull\} \/><\/>\} \/>/);
   assert.doesNotMatch(home, /className="m-find"/);
   for (const f of ['Chats.jsx', 'HomeAi.jsx', 'Tabs.jsx', 'BrowseChannels.jsx']) {
     const src = read(`../src/ui/${f}`);

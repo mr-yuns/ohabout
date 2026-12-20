@@ -6,13 +6,13 @@ import { readFileSync } from 'node:fs';
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('Mac: 접속 점·수는 내 모든 워크스페이스에서 받고, 전체 보기는 어느 워크스페이스에서라도 숨기지 않은 사람을 셈', () => {
+test('Mac: 접속 점은 내 모든 워크스페이스에서 받고, 전체 보기의 접속자 목록·수는 내 모든 워크스페이스 구성원(all=1)', () => {
   const app = src('src/App.jsx');
   assert.match(app, /api\('GET', '\/api\/online\?presence=1&all=1'\)/);
-  assert.match(app, /space\.isDefault \? new Set\(\[\.\.\.online\]\.filter\(\(id\) => \(spaces\.length \? spaces : \[space\]\)\.some\(\(s\) => \(s\.memberIds \|\| \[\]\)\.includes\(id\) && !\(s\.hiddenIds \|\| \[\]\)\.includes\(id\)\)\)\)/);
-  const rail = src('src/components/Rail.jsx');
-  assert.match(rail, /\/api\/online\$\{allSpaces \? '\?all=1' : spaceId \? `\?spaceId=\$\{spaceId\}` : ''\}/, '목록도 전체 보기에서는 모든 워크스페이스');
-  assert.match(rail, /allSpaces=\{!!space\?\.isDefault\}/);
+  // 수·목록은 공용 lib/onlineCount.js(폰 홈과 같음): 전체 보기는 all=1, 팀 워크스페이스는 spaceId(숨긴 계정은 서버가 뺌, test/onlineCount.test.mjs)
+  assert.match(app, /useSpaceOnline\(\{ api, space: spaces\.find\(\(x\) => x\.id === spaceId\) \|\| spaces\.find\(\(x\) => x\.isDefault\) \|\| null/);
+  const lib = src('src/lib/onlineCount.js');
+  assert.match(lib, /space\?\.isDefault \? '\/api\/online\?all=1&members=1' : space\?\.id \? `\/api\/online\?spaceId=\$\{space\.id\}&members=1`/, '목록도 전체 보기에서는 모든 워크스페이스');
 });
 
 test('서버: all=1 이면 내가 속한 모든 워크스페이스 구성원 가운데 접속한 사람', () => {

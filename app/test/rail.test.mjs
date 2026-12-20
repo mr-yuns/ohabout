@@ -93,7 +93,7 @@ test('막대: 항목마다 이름표(aria-label)와 말풍선, 사이드바를 �
   const rail = read('src/components/Rail.jsx');
   assert.doesNotMatch(rail, /label="검색"/); // 검색은 위 막대 입력창 칸
   for (const label of ['홈', '채널', '다이렉트 메시지', '에이전트']) assert.match(rail, new RegExp(`get label\\(\\) \\{ return '${label}'; \\}`));
-  assert.match(rail, /label="현재 접속자 \{n\}명"/);
+  assert.match(rail, /label=\{count == null \? '현재 접속자' : '현재 접속자 \{n\}명'\}/); // 받기 전에는 숫자 없이
   assert.doesNotMatch(rail, /<RailButton label="설정"/); // 설정은 프로필 메뉴 안으로
   assert.match(rail, /get label\(\) \{ return '에이전트'; \}, Glyph: Icon\.Bot/); // 공간 타일(전체 공간 = 겹친 판)과 헷갈리지 않게 다른 아이콘
   assert.match(rail, /aria-label=\{named\}/);

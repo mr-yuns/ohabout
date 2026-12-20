@@ -7,8 +7,9 @@
 //   remote.pickMac(sid|null)          보낼 Mac 고르기(null 이면 자동)
 //   remote.macGen                     보낼 Mac 이 (다시) 켜질 때마다 1씩 오름. Mac 앱이 다시 시작돼 같은 Mac 이 꺼졌다 켜진 것도 셈(화면이 목록을 다시 받는 신호)
 //   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
-//   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder, model?, effort?)/send(key, text, { image, files, onProgress, onUploaded, batch })/stop(key)/watch(key)/unwatch(key)
-//   remote.room.ask(roomId, text, { image, files, onProgress, onUploaded, batch })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
+//   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder, model?, effort?)/send(key, text, { image, files, onProgress, onUploaded, batch, now })/stop(key)/watch(key)/unwatch(key)
+//   remote.room.ask(roomId, text, { image, files, onProgress, onUploaded, batch, now })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
+//   remote.queue.steer(scope): 첫 대기 요청을 지금 하는 일에 끼워 넣기 → { steered }. now·queue.steer 는 Mac 의 info.steer 일 때만 화면이 써요(옛 Mac 은 늘 대기열)
 //   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
 //   remote.taskOptions(key, options?): 에이전트 작업의 모델·추론 강도(작업 화면 모델 칩), 승인 방식은 읽기만(mode). options 없이 부르면 읽기만
@@ -63,7 +64,7 @@ export function imageData(src) {
 }
 const reconnecting = () => tNow('mobile.bridge.reconnecting');
 // extra: 범위 상태(작업판·한도 기다림, 설계 agent-visibility 4.7). 옛 Mac 은 보내지 않아 폰은 작업판·카드를 숨겨요.
-const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask', 'extra']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
+const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask', 'extra', 'queue']); // queue: 대기 요청 수가 바뀜 // solo: Mac 의 작업 목록이 바뀜(다시 받기)
 const soloScope = (key) => ({ kind: 'solo', key });
 const roomScope = (roomId) => ({ kind: 'room', roomId });
 
@@ -116,7 +117,8 @@ export class RemoteAi extends Emitter {
       // 받은 첨부 번호를 이 요청에 실어요. 옛 Mac 에는 화면이 files 를 주지 않아요(그림 한 장 image 만).
       // files 의 id: 앞서 다시 시도하기 전에 Mac 이 이미 받아 준 첨부 번호(다시 올리지 않음). onUploaded(i, id): i 번째 파일을 Mac 이 다 받음.
       // batch: 보내기 한 묶음의 번호(다시 시도해도 같은 값, Mac 이 같은 작업의 보내지 않은 옛 묶음을 정리)
-      send: (key, text, o = {}) => this.request('solo.send', { key, text, ...attachArgs(o) }),
+      // now(Mac 의 info.steer 일 때만 화면이 줌): 일하는 중이면 지금 하는 일에 끼워 넣어요 → { steered: true }, 못 넣으면 대기열 → { queued: true }
+      send: (key, text, o = {}) => this.request('solo.send', { key, text, ...attachArgs(o), ...(o.now === true ? { now: true } : {}) }),
       stop: (key) => this.request('solo.stop', { key }),
       watch: (key) => this.request('solo.watch', { key }),
       unwatch: (key) => this.request('unwatch', { scope: soloScope(key) }),
@@ -124,7 +126,7 @@ export class RemoteAi extends Emitter {
     this.room = {
       ...scoped('room'),
       // files(채널의 내 AI, Mac 의 info.attach.room 일 때만): solo.send 와 같은 모양·같은 흐름(조각은 room.file). 옛 Mac 에는 화면이 그림 한 장 image 만 줘요.
-      ask: (roomId, text, o = {}) => this.request('room.ask', { roomId, text, ...attachArgs(o) }),
+      ask: (roomId, text, o = {}) => this.request('room.ask', { roomId, text, ...attachArgs(o), ...(o.now === true ? { now: true } : {}) }), // now: solo.send 와 같음
       // 문장 다듬기(Mac 입력창과 같은 길): style 'short'|'polite'|'question' → { text }. 옛 Mac 은 bad_op
       rewrite: (roomId, text, style) => this.request('room.rewrite', { roomId, text, style }),
       log: (roomId, cursor = null) => this.request('room.log', { roomId, cursor }),
@@ -140,6 +142,9 @@ export class RemoteAi extends Emitter {
       log: (scope, ref = {}) => this.request('task.log', { ...scopeArgs(scope), ...Object.fromEntries(['taskId', 'toolUseId', 'thread', 'rev'].filter((k) => typeof ref[k] === 'string' && ref[k]).map((k) => [k, ref[k]])) }),
     };
     this.wait = { action: (scope, action) => this.request(`wait.${action}`, scopeArgs(scope)) };
+    // 첫 대기 요청을 지금 하는 일에 끼워 넣기(Mac 입력칸의 ⌘Enter, info.steer 인 Mac 만) → { steered, changed? }
+    // id: 폰이 본 첫 요청 번호(queue 의 queueNext). Mac 은 그 요청이 지금도 첫 요청일 때만 넣어요(빨리 두 번 눌러 다음 요청까지 넣지 않게)
+    this.queue = { steer: (scope, id = '') => this.request('queue.steer', { ...scopeArgs(scope), ...(id ? { id } : {}) }) };
     // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
     const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
     this.review = {

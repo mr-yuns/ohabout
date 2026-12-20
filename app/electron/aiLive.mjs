@@ -1,6 +1,6 @@
 // 방마다 "지금 쓰는 중"인 내 AI 의 진행(조각 목록)과 줄 서 있는 요청을 메모리에 들고 있습니다.
 // - 화면이 그 방을 보고 있지 않아도 버리지 않고, 방을 열거나 내 AI 창을 열면 snapshot() 으로 지금까지의 진행을 그대로 받아 갑니다.
-// - 바뀐 조각은 약 50ms 묶어 바뀐 것만 보냅니다. 글·생각 조각은 늘어난 뒷부분만 보냅니다(from·add).
+// - 바뀐 조각은 약 50ms 묶어 바뀐 것만 보냅니다. 글·생각 조각은 늘어난 뒷부분만 보냅니다(from·add). 앞부분이 바뀌었으면 조각을 통째로.
 //   묶는 시계는 모든 범위가 하나를 같이 써요: 여러 세션이 함께 흘러도 같은 순간에 보내 화면이 한 장면에 그려요
 //   (범위마다 따로 재면 세션 4개가 초당 80번 따로 그려져 칠하기·합성이 4배였어요, PERF-w7). 어느 범위도 50ms 넘게 기다리지 않아요.
 // - 작업이 끝나면 진행은 기록(privateLog)으로 넘어가고 여기서는 지웁니다. 디스크에는 쓰지 않고, 로그아웃하면 비웁니다.
@@ -103,12 +103,14 @@ export class AiLive {
     st.dirty = new Set();
     for (const id of dirty) {
       const part = st.parts[st.at.get(id)];
-      const sent = st.sent.get(id);
-      if (TEXTY.has(part.kind) && sent !== undefined && part.text.length >= sent) {
+      const sent = st.sent.get(id); // 그 조각으로 보낸 글 전체
+      // 뒤에 이어 쓴 것이면 늘어난 뒷부분만(from·add). 앞부분이 바뀌었으면(Codex 앱 표시를 걷어 내 글을 고쳐 씀 등) 조각을 통째로 보냅니다.
+      // 통째 조각은 Mac(aiParts.js applyLive)·폰(remote.js)이 예전부터 그 조각을 바꿔 끼우는 모양이라 옛 기기에서도 깨지지 않아요.
+      if (TEXTY.has(part.kind) && sent !== undefined && part.text.length >= sent.length && part.text.startsWith(sent)) {
         const { text, ...rest } = part;
-        changes.push({ id, part: rest, from: sent, add: text.slice(sent) });
+        changes.push({ id, part: rest, from: sent.length, add: text.slice(sent.length) });
       } else changes.push({ id, part });
-      if (TEXTY.has(part.kind)) st.sent.set(id, part.text.length);
+      if (TEXTY.has(part.kind)) st.sent.set(id, part.text);
     }
     st.seq += 1;
     this.idle();
@@ -165,7 +167,7 @@ export class AiLive {
       id, kind, label, text: text || '', files: files || [], held: !!held,
       // 실행부가 실제로 받을 수 있는지는 queueAction('steer')가 마지막으로 확인합니다.
       // 화면은 첨부·인용 요청을 즉시 이어 넣을 수 있는 요청으로 표시하지 않습니다.
-      ...(steerAi ? { canSteer:true } : {}),
+      ...(steerAi ? { canSteer:true, steerAi } : {}), // steerAi: 이 요청을 받을 플랫폼(지금 통로의 플랫폼과 같아야 끼워 넣음)
       ...(quotes ? { quotes } : {}),
       ...(via === 'desk' ? { via } : {}), // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(PR 7)
     }));

@@ -3,7 +3,7 @@
 // 내 메모는 홈 맨 아래 "내 메모 ›" 한 줄에서 여는 화면(HomeMemo.jsx MemoScreen), 그 아래 북마크. 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
 // 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [모두 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽은 찾기·알림 단추(종은 홈에만).
 import { withShownDms } from '@app/lib/dmList.js';
-import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Empty, Header, Icon, IconButton, NavRow, Odometer, Section, Skeleton, haptic, usePull } from './parts.jsx';
 import { RoomRow } from './Rooms.jsx';
@@ -18,6 +18,7 @@ import { useRoomActions, useTaskActions } from './RowActions.jsx';
 import Search from './Search.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { SpaceSwitch } from './Workspace.jsx';
+import { OnlineLine } from './OnlinePeople.jsx';
 import './conversations.css';
 import './tasks.css';
 import './home.css';
@@ -158,7 +159,10 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   useEffect(() => { if (!active) setSearching(false); }, [active]); // 다른 탭으로 가거나 다른 화면이 덮이면 찾기 덮개를 닫아요
   useEffect(() => { if (reselect) setSearching(false); }, [reselect]); // 맨 위에서 홈 탭을 다시 누르면 첫 화면으로(U-114)
   const approvals = useContext(ApprovalContext);
-  const { bind, indicator } = usePull(c.pullAll);
+  // 당겨서 새로 고치면 현재 접속자 목록도 다시 받아요(OnlineLine 이 onlinePull 에 다시 받기를 넣어 둠)
+  const onlinePull = useRef(null);
+  const pullHome = useCallback(async () => { onlinePull.current?.(); await c.pullAll(); }, [c.pullAll]);
+  const { bind, indicator } = usePull(pullHome);
   const loading = c.listState.loading && !c.rooms.length;
   // 나간 다이렉트 메시지(글이 없는 1:1)는 홈 묶음에도 빼요(Mac 홈과 같은 withShownDms)
   const spaceRooms = useMemo(() => withShownDms(roomsInSpace(c.rooms, c.space)), [c.rooms, c.space]);
@@ -232,7 +236,8 @@ title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewA
       <BigHead title={t('nav.lists.home')} right={<><IconButton icon="Search" label={t('mobile.search.placeholder')} onClick={() => setSearching(true)} /><NoticeBell c={c} /></>} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
-        <BigTitle title={t('nav.lists.home')} sub={<SpaceSwitcher c={c} />} />
+        {/* 큰 제목 아래 한 줄: 워크스페이스 이름 ▾(고를 게 하나뿐이면 숨음) 오른쪽에 ● 접속 중 N명(그 워크스페이스 기준, 누르면 구성원 시트) */}
+        <BigTitle title={t('nav.lists.home')} sub={<><SpaceSwitcher c={c} /><OnlineLine c={c} active={active} pullRef={onlinePull} /></>} />
         {/* 숫자 카드는 이름과 숫자만(D3, 풀이는 화면 읽기 기능 이름에), 누르면 그 대상으로 가요(결정 단추는 홈에 두지 않아요, D-2): 승인 요청 화면 · 판정/질문 목록 · 안 읽은 것 · 오늘 끝난 작업.
             Mac 이 꺼져 있으면 에이전트 숫자는 '—' 만(U-101) */}
         {allZero ? <StartCard c={c} onNewTask={newTask} /> : (
