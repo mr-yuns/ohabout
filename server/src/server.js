@@ -7063,6 +7063,16 @@ export function createRoomServer({
       const inside = all
         ? new Set(q.mySpaces.all(user.id).flatMap((s) => [...spaceIds(s.id)]))
         : spaceIds(requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id).id);
+      // members=1: 현재 접속자 목록(Mac 막대·폰 홈)이 그 워크스페이스의 구성원 모두를 접속 여부(online)와 함께 받아요(나 → 접속 중 → 접속 안 함은 앱이 정렬).
+      // 숨긴 계정은 사람 목록과 같이 빼요(listedFor: 본인은 보임). 그래서 앱은 숨긴 사람을 목록·접속 수·전체 수 어디에도 세지 않고, 누가 숨겼는지도 알지 못해요.
+      // 관리하는 사람에게도 숨김 표시를 싣지 않아요(숨긴 계정은 설정의 사용자 관리에서 봐요). total·online 은 이 목록의 수예요. 예전 앱은 이 인자를 보내지 않아 응답이 그대로예요.
+      if (url.searchParams.get('members') === '1') {
+        const people = [...inside].map((id) => q.userById.get(id))
+          .filter((u) => u && u.status === 'active' && !u.bot_room && listedFor(user, u))
+          .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+          .map((u) => ({ ...peopleOut(user, u), online: isShownOnline(u.id) }));
+        return { users: people, members: true, online: people.filter((u) => u.online).length, total: people.length };
+      }
       // presence=1: 앱이 접속 표시(방 구성원의 초록 점)를 채울 때 씁니다. 숨긴 계정도 넣되, 그 계정을 관리하지 않는 사람에게는 번호만 줘요
       // (이름·직함 같은 사람 정보와 숨김 표시는 빼요). 관리하는 사람에게는 hidden 표시와 함께. presence 가 없으면 사람 목록용이라 숨긴 계정을 빼요.
       const presence = url.searchParams.get('presence') === '1';
