@@ -22,7 +22,7 @@ import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
-import { afterSent, replacesLink, aiName, attachArg, attachFor, attachInfoFor, attachReset, fileProblems, fileRoom, imageProblem, uploadMemo } from './aiState.js';
+import { afterSent, replacesLink, resendStatus, retryAction, aiName, attachArg, attachFor, attachInfoFor, attachReset, fileProblems, fileRoom, imageProblem, uploadMemo } from './aiState.js';
 import { readMacOnce } from './macRead.js';
 import { sniffImage } from '../../../app/electron/previewKind.mjs';
 import { fileSize } from '@app/lib/format.js';
@@ -192,7 +192,7 @@ export function useAiScope({ room, remote, scope }) {
     await feed.load();
     if (feed.state.problem) throw new Error(feed.state.problem);
   }, [feed, remote]);
-  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, reload, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop, dropTag: feed.dropTag, stopTask: feed.stopTask, limitAction: feed.limitAction };
+  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, reload, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop, dropTag: feed.dropTag, attachStore: feed.attach, stopTask: feed.stopTask, limitAction: feed.limitAction };
 }
 
 // ---------- 기록 줄과 진행 칸
@@ -576,26 +576,28 @@ function useAttachLimits(remote, mac, kind) {
  * 내 AI 입력칸: 글과 첨부. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다.
  * limits(이 Mac 이 이 범위에 여러 파일을 받으면, useAttachLimits): 새 작업 시트와 같은 [파일 첨부]·파일 타일·진행 줄·실패한 파일 이름·다시 시도 때 받은 번호 다시 쓰기.
  * 없으면(옛 Mac) 예전처럼 128KB 이하 그림 하나. macSid: 이 첨부가 가리키는 Mac(실제로 다른 Mac 을 고르면 파일을 비우고 알려요).
- * 실패하면 글·그림을 칸에 되채우고(파일은 칸에 남음) 그 실패 줄과 이어 둬요(links): 줄의 [다시 보내기](retryRef)는 그 내용을 받은 번호·같은 묶음으로 다시 보내고,
- * 같은 내용을 칸으로 다시 보내면 그 실패 줄을 지워요(replacesLink → onDropTag). 어느 쪽으로 보내든 성공하면 칸에 그대로 남은 같은 글·그림·파일은 비워 같은 말이 두 번 가지 않아요.
+ * 실패하면 글·그림을 칸에 되채우고(파일은 칸에 남음) 그 실패 줄과 이어 둬요(store.links): 줄의 [다시 보내기](retryRef)는 그 내용을 받은 번호·같은 묶음으로 다시 보내고,
+ * 같은 내용을 칸으로 다시 보내면 그 실패 줄을 지워요(replacesLink → onDropTag).
+ * store: 이어 둔 내용·받은 번호의 보관(대화 화면이 실패 줄과 같은 수명의 ScopeFeed.attach 를 넘겨, 입력칸만 다시 그려져도 남게). 없으면 입력칸 안에. 어느 쪽으로 보내든 성공하면 칸에 그대로 남은 같은 글·그림·파일은 비워 같은 말이 두 번 가지 않아요.
  */
-export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null, limits = null, macSid = '', retryRef = null, onDropTag = null }) {
+export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null, limits = null, macSid = '', retryRef = null, onDropTag = null, store: given = null }) {
   const { t } = useT();
   const [text, setText] = useState('');
   const { image, setImage, pick } = useAiImage((why) => toast(why, 'bad'));
   const attach = useAiFiles(fileRoom(limits, !!image) || NO_FILES, (why) => { haptic('bad'); toast(why, 'bad'); });
   const [filing, setFiling] = useState(null); // 파일을 Mac 에 보내는 중: { n, total, pct }
   // 다시 시도: Mac 이 이미 받아 준 첨부 번호를 파일마다 기억해 다시 올리지 않아요(uploadMemo: 그 Mac 의 것만, 보내면 새로)
-  const uploaded = useRef(null); // { sid, batch, ids: Map(첨부 타일 key → 첨부 번호) }
-  const links = useRef(new Map()); // 실패 줄의 표(tag) → 이어 둔 내용 { tag, body, typed, list, img }
+  // memo: { sid, batch, ids: Map(첨부 타일 key → 첨부 번호) } · links: 실패 줄의 표(tag) → 이어 둔 내용 { tag, body, typed, list, img }
+  const own = useRef(null);
+  const store = given || (own.current ||= { links: new Map(), memo: null });
   // 실제로 다른 Mac 을 골랐을 때만 파일을 비우고 알려요. Mac 이 잠깐 끊긴 것(macSid 그대로)은 그대로 둬요
   const owner = useRef('');
   useEffect(() => {
     if (attachReset(owner.current, macSid, limits)) {
       if (attach.files.length && owner.current && owner.current !== macSid) toast(t('mobile.aiParts.filesClearedMac'), 'bad');
       attach.clear();
-      uploaded.current = null;
-      for (const [tag, c] of links.current) links.current.set(tag, { ...c, list: [] }); // 실패 줄로 다시 보낼 때도 뺀 파일은 보내지 않아요
+      store.memo = null;
+      for (const [tag, c] of store.links) store.links.set(tag, { ...c, list: [] }); // 실패 줄로 다시 보낼 때도 뺀 파일은 보내지 않아요
     }
     if (macSid) owner.current = macSid;
   }, [macSid, !!limits]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -613,17 +615,17 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
     setSending(true);
     const tag = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     try {
-      const memo = c.list.length ? (uploaded.current = uploadMemo(uploaded.current, macSid)) : null;
+      const memo = c.list.length ? (store.memo = uploadMemo(store.memo, macSid)) : null;
       const onProgress = ({ file, files, sent, total }) => setFiling({ n: file + 1, total: files, pct: total ? Math.floor((sent * 100) / total) : 100 });
       await onSend(c.body, attachArg({ list: c.list, img: c.img, memo, onProgress }), tag);
-      if (c.list.length) uploaded.current = null;
+      store.memo = null; // 이 범위로 보낸 것이 성공하면 Mac 이 받아 둔 파일을 지우므로(첨부 없는 보내기도) 번호를 잊어요
       // 칸에 그대로 남은 같은 글·그림·파일은 비워요(실패 줄로 다시 보냈을 때 칸의 되채운 것이 또 가지 않게). 그사이 새로 쓴 것은 둬요
       setText((now) => afterSent({ text: now, image: null }, c).text);
       setImage((now) => afterSent({ text: '', image: now }, c).image);
       for (const key of afterSent({ text: '', image: null }, c).remove) attach.remove(key);
     } catch (e) {
       haptic('bad');
-      if (e?.code === 'bad_request' && !e?.file) uploaded.current = null; // Mac 이 받아 둔 번호를 찾지 못함(30분 지남·Mac 다시 켬): 다음엔 다시 올려요
+      if (e?.code === 'bad_request' && !e?.file) store.memo = null; // Mac 이 받아 둔 번호를 찾지 못함(30분 지남·Mac 다시 켬): 다음엔 다시 올려요
       toast(e?.file ? t('mobile.aiParts.fileSendFailed', { name: e.file, reason: errorText(e) }) : errorText(e), 'bad');
       // 보내지 못했으면(내 AI 를 고르지 않은 대화·Mac 꺼짐 등) 쓴 글과 그림을 칸에 되돌립니다. 그사이 새로 쓴 글이 있으면 덮지 않습니다.
       setText((now) => (now ? now : c.typed));
@@ -634,7 +636,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
         try { url = URL.createObjectURL(new Blob([c.img.bytes])); } catch { /* 미리보기 없이 */ }
         return { ...c.img, url };
       });
-      links.current.set(tag, { ...c, tag }); // 이 실패 줄과 이어 둠(파일 타일은 칸에 남아 있어요)
+      store.links.set(tag, { ...c, tag }); // 이 실패 줄과 이어 둠(파일 타일은 칸에 남아 있어요)
     } finally {
       setSending(false);
       setFiling(null);
@@ -644,20 +646,21 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
     if (!canSend) return;
     const c = { body: toWire(text).trim(), typed: text, list: limits ? attach.files : [], img: image }; // 글머리표 "• " 는 마크다운 "- " 로
     // 되채운 내용(같은 글·같은 그림·같은 파일)을 칸으로 다시 보내면 이어 둔 실패 줄은 지워요(같은 말이 줄의 [다시 보내기]로 또 가지 않게). 새로 쓴 다른 말이면 줄은 둬요
-    for (const l of [...links.current.values()]) if (replacesLink(l, c)) { onDropTag?.(l.tag); links.current.delete(l.tag); }
+    for (const l of [...store.links.values()]) if (replacesLink(l, c)) { store.links.delete(l.tag); onDropTag?.(l.tag); }
     // 여러 파일은 다 보낼 때까지 타일에 진행을 겹쳐 두고(뺄 수 없음), 보내면 빼요. 실패하면 그대로 남아 다시 보낼 수 있어요
     setText('');
     setImage(null);
     await run(c);
   };
-  // 실패 줄의 [다시 보내기]: 그 줄과 이어 둔 내용(글·그림·파일)을 그대로 다시 보내요. 이어 둔 줄이 아니면 false(대화 화면이 글만 다시 보냄)
+  // 실패 줄의 [다시 보내기]: 그 줄과 이어 둔 내용(글·그림·파일)을 그대로 다시 보내요. 'send' 보냄 · 'busy' 보내는 중(줄은 그대로) · 'none' 이어 둔 내용 없음(resendStatus)
   const resend = (tag) => {
-    const c = links.current.get(tag);
-    if (!c || sending || disabled) return false;
-    links.current.delete(tag);
+    const c = store.links.get(tag);
+    const status = resendStatus(c, sending);
+    if (status !== 'send') return status;
+    store.links.delete(tag);
     onDropTag?.(tag);
     run(c);
-    return true;
+    return status;
   };
   useEffect(() => {
     if (!retryRef) return undefined;
@@ -797,9 +800,13 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
     nearBottom.current = true;
     await s.send(text, att, tag);
   };
-  // 실패 줄의 [다시 보내기]: 입력칸이 이어 둔 줄이면 그 글·첨부를 함께(받은 번호·같은 묶음), 아니면 예전처럼 글만
+  // 실패 줄의 [다시 보내기]: 입력칸이 보낸 줄(tag)이면 그 글·첨부를 함께(받은 번호·같은 묶음), 표 없는 옛 줄만 예전처럼 글만(retryAction)
   const retry = (e) => {
-    if (e.tag && composerRetry.current?.(e.tag)) return;
+    const action = retryAction(e.tag, e.tag ? composerRetry.current?.(e.tag) : undefined);
+    if (action === 'done') return;
+    if (action === 'busy') { toast(t('chat.sendingBody')); return; } // 보내는 중: 줄은 그대로 두고 끝나면 다시 누르게
+    if (action === 'later') { toast(t('mobile.aiParts.resendLater'), 'bad'); return; } // 입력칸이 없음(작업 공간 열기 등): 이어 둔 내용은 남아 있어요
+    if (action === 'missing') { toast(t('mobile.aiParts.resendFromComposer'), 'bad'); return; } // 글만 보내 파일이 말없이 빠지지 않게
     s.drop(e.id);
     send(e.text).catch((err) => toast(errorText(err), 'bad'));
   };
@@ -869,7 +876,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       <StatusStrip live={liveShown ? <LiveText since={s.live.since} waiting={liveWaiting} parts={s.live.parts} dockIds={dock.ctx.ids} /> : null}
         tasks={!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg) ? s.extra.tasks : NO_TASKS}
         skew={s.skew} since={lastMeAt} scope={typeof scope === 'object' ? JSON.stringify(scope) : String(scope)} open={tasksOpen} onOpen={setTasksOpen} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} />
-      {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} limits={attach.limits} macSid={attach.sid} retryRef={composerRetry} onDropTag={s.dropTag} />}
+      {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} limits={attach.limits} macSid={attach.sid} retryRef={composerRetry} onDropTag={s.dropTag} store={s.attachStore} />}
     </div>
     </BoardList.Provider>
     </AgentOpen.Provider>

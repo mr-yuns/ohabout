@@ -265,6 +265,21 @@ export function afterSent(now, sent) {
   };
 }
 
+/** 실패 줄의 [다시 보내기]를 입력칸이 받을 수 있는지: 이어 둔 내용이 없으면 'none', 보내는 중이면 'busy'(줄을 지우지도 보내지도 않음), 아니면 'send' */
+export const resendStatus = (link, sending) => (!link ? 'none' : sending ? 'busy' : 'send');
+
+/**
+ * 실패 줄의 [다시 보내기]를 누른 뒤 할 일. tag: 그 줄의 표(입력칸이 보낸 줄), status: 입력칸 resend 의 답(입력칸이 없으면 undefined).
+ * 'plain' 글만 다시(표 없는 옛 줄) · 'done' 입력칸이 글·그림·파일을 함께 보냄 · 'busy' 보내는 중이라 기다림 · 'later' 입력칸이 없음(작업 공간 열기 등) · 'missing' 이어 둔 내용 없음.
+ * 표 있는 줄은 글만 보내지 않아요(파일이 말없이 빠지지 않게).
+ */
+export function retryAction(tag, status) {
+  if (!tag) return 'plain';
+  if (status === 'send') return 'done';
+  if (status === 'busy') return 'busy';
+  return status === 'none' ? 'missing' : 'later';
+}
+
 /** 칸으로 보내는 내용(c)이 실패 줄에 이어 둔 내용(link)을 대신하는지: 같은 글이거나 같은 파일·같은 그림을 함께 보내면(그 줄을 지워 두 번 가지 않게) */
 export function replacesLink(link, c) {
   return c.typed === link.typed || c.list.some((f) => link.list.some((x) => x.key === f.key)) || (!!c.img && !!link.img && c.img.bytes === link.img.bytes);

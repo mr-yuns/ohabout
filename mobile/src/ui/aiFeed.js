@@ -33,6 +33,8 @@ export class ScopeFeed extends Store {
     this.running = false;
     this.lastMac = null;
     this.answered = null; // 진행이 끝나기 전에 온 답 줄의 id
+    // 입력칸 첨부의 보관(실패 줄과 같은 수명, 입력칸만 다시 그려져도 남게): links 는 실패 줄의 표(tag) → 이어 둔 내용, memo 는 Mac 이 받아 둔 첨부 번호(aiState uploadMemo)
+    this.attach = { links: new Map(), memo: null };
     // extra: 범위 상태(Mac 의 작업판 tasks·한도 기다림 wait, 설계 agent-visibility) · skew: 폰 시계 − Mac 시계(경과를 셀 때 뺌) · heardAt: 마지막 진행 소식
     this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0 };
     for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop', 'dropTag', 'stopTask', 'limitAction']) this[k] = this[k].bind(this);
@@ -163,6 +165,9 @@ export class ScopeFeed extends Store {
     const mark = (patch) => this.set({ entries: this.state.entries.map((x) => (x.id === local.id ? { ...x, ...patch } : x)) });
     try {
       await this.api.send(text, o);
+      // Mac 은 이 범위로 보낸 것이 성공하면(첨부 없는 보내기도) 이 폰이 받아 두고 보내지 않은 파일을 모두 지워요(remoteAi room.ask·solo.send):
+      // 폰도 받은 번호를 잊어, 실패 줄을 다시 보낼 때 지워진 번호로 거절되지 않고 파일을 다시 올리게 해요
+      this.attach.memo = null;
       mark({ sent: true });
     } catch (e) {
       mark({ failed: message(e) });
@@ -179,9 +184,17 @@ export class ScopeFeed extends Store {
   async limitAction(action) {
     try { return await this.api.limitAction(action); } catch (e) { if (e?.code === 'bad_op') this.set({ noLimitAction: true }); throw e; }
   }
-  drop(id) { this.set({ entries: this.state.entries.filter((x) => x.id !== id) }); }
+  drop(id) {
+    const tag = this.state.entries.find((x) => x.id === id)?.tag;
+    if (tag) this.attach.links.delete(tag);
+    this.set({ entries: this.state.entries.filter((x) => x.id !== id) });
+  }
   /** 입력칸이 붙인 표(tag)의 실패 줄 지우기: 같은 내용을 입력칸으로 다시 보낼 때(실패 줄로 또 가지 않게) */
-  dropTag(tag) { if (tag) this.set({ entries: this.state.entries.filter((x) => x.tag !== tag || !x.failed) }); }
+  dropTag(tag) {
+    if (!tag) return;
+    this.attach.links.delete(tag);
+    this.set({ entries: this.state.entries.filter((x) => x.tag !== tag || !x.failed) });
+  }
 }
 
 /**
