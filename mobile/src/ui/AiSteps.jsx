@@ -484,7 +484,7 @@ export function useDock(approvals, scope, parts) {
 
 export const DockProvider = Docked.Provider;
 
-export function AiDock({ dock, approvals }) {
+export function AiDock({ dock, approvals, note = '' }) {
   const { t } = useT();
   const { list, index, current } = dock;
   if (!current) return null;
@@ -498,6 +498,8 @@ export function AiDock({ dock, approvals }) {
           <button type="button" className="ai-dock-step" aria-label={t('ai.dock.next')} onClick={() => move(1)}><Icon.Right size={14} /></button>
         </span>
       ) : null} />
+      {/* 이 카드에 답을 기다리는 동안 끼워 넣은 말이 있으면: 에이전트는 답한 뒤 그 말을 봐요(덧붙이기, 카드는 그대로) */}
+      {note ? <p className="ai-queued" role="status">{note}</p> : null}
     </div>
   );
 }

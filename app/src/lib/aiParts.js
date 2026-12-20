@@ -509,6 +509,11 @@ export function aiSendKey({ key, shiftKey, metaKey, ctrlKey, altKey, isComposing
   return working ? 'later' : 'now';
 }
 export const steerFallback = () => t('ai.steerFallback');
+/**
+ * 대기 요청(aiLive queue 의 한 줄)을 지금 통로에 끼워 넣을 수 있는지: 끼워 넣을 수 있는 요청(canSteer)이고, 통로의 플랫폼(extra.steerAi)과 같아야 해요.
+ * 대기 중에 플랫폼을 바꾼 요청은 끝난 뒤 보내요(실행부 queueAction 도 같은 것을 마지막으로 확인).
+ */
+export const steerFits = (item, extra) => !!item?.canSteer && (!extra?.steerAi || !item.steerAi || item.steerAi === extra.steerAi);
 export const busyPlaceholder = () => t('ai.busyPlaceholder');
 
 /**

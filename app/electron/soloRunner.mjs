@@ -994,8 +994,8 @@ export class SoloRunner {
     const aiOptions = runAiOptions(ai, scopedAiOptions(o.prefs(), ai, meta.options), models);
     const steerKey = {};
     const onSteer = (handle) => {
-      if (handle?.send) o.steers.set(key, { key: steerKey, send: handle.send, ai, userEntryId: transcript?.me, work: false, raw: true, ...(handle.stopTask ? { stopTask: handle.stopTask } : {}), ...(handle.background ? { background: handle.background } : {}), ...(handle.control ? { control: handle.control } : {}) });
-      else if (o.steers.get(key)?.key === steerKey) o.steers.delete(key);
+      if (handle?.send) o.steerOpen(key, { key: steerKey, send: handle.send, ai, userEntryId: transcript?.me, work: false, raw: true, ...(handle.plan ? { plan: true } : {}), ...(handle.stopTask ? { stopTask: handle.stopTask } : {}), ...(handle.background ? { background: handle.background } : {}), ...(handle.control ? { control: handle.control } : {}) });
+      else o.steerClose(key, steerKey);
     };
     const session = (text) => this.emitLog(key, this.logs.appendLog(key, { type: 'session', text }));
     // 세션 번호를 아는 즉시(이어 가는 세션은 지금, 새 세션은 실행부가 처음 알려 줄 때) "사용 중"으로 두고 이 Mac 정보에 적습니다.
@@ -1079,7 +1079,7 @@ export class SoloRunner {
       if (scanBefore && err && typeof err === 'object') err.changed = await scanned(live() || []);
       throw err;
     } finally {
-      if (o.steers.get(key)?.key === steerKey) o.steers.delete(key);
+      o.steerClose(key, steerKey);
       for (const sid of used) o.releaseSession(key, ai, sid);
     }
   }

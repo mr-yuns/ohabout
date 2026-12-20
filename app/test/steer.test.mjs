@@ -2,10 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readKoSource as readFileSync } from './koSource.mjs';
+import { readFileSync as readRaw } from 'node:fs';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
 import { steerInput } from '../electron/ai/claude.mjs';
 import { codexSteerParams } from '../electron/ai/codex.mjs';
-import { aiSendKey, entryFlags, busyPlaceholder, steerFallback } from '../src/lib/aiParts.js';
+import { aiSendKey, entryFlags, busyPlaceholder, steerFallback, steerFits } from '../src/lib/aiParts.js';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const me = { id: 1, name: '윤시험', email: 'me@test.local' };
@@ -326,3 +327,70 @@ test('원격 작업을 Mac에서 이어 넣어도 동의가 철회된 내용은 
     await first;
   }
 });
+
+test('조정부: 통로를 열고 닫을 때 범위 상태(extra.steer)에 지금 끼워 넣을 수 있는지 적음(now·plan, 닫히면 지움)', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let open;
+  const runner = async (args) => {
+    open = args.onSteer;
+    args.onSteer?.({ send: async () => true });
+    await gate;
+    args.onSteer?.(null);
+    return { text: '답', sessionId: 'S1', blocked: [] };
+  };
+  const { orch } = startOrch(runner);
+  assert.equal(orch.live.extra(1).steer, undefined);
+  orch.chat(1, '오래 걸리는 일');
+  await until(() => orch.steers.has(1), '통로가 생김');
+  assert.equal(orch.live.extra(1).steer, 'now');
+  open({ send: async () => true, plan: true }); // 계획 승인 카드가 뜸(Codex): 보낸 말은 계획에 고칠 점
+  assert.equal(orch.live.extra(1).steer, 'plan');
+  assert.equal(orch.steers.get(1).plan, true);
+  open({ send: async () => true });
+  assert.equal(orch.live.extra(1).steer, 'now');
+  release();
+  await until(() => !orch.running.has(1), '끝남');
+  assert.equal(orch.live.extra(1).steer, undefined);
+  // 다른 실행이 연 통로는 앞 실행이 닫지 못함
+  orch.steerOpen(1, { key: {}, send: async () => true, ai: 'claude' });
+  orch.steerClose(1, {});
+  assert.equal(orch.live.extra(1).steer, 'now');
+});
+
+test('입력칸 안내·보내기 단추는 지금 끼워 넣을 수 있는지(extra.steer)를 보고 사실대로 말함, 승인 중 끼워 넣으면 승인 칸 밑에 한 줄', () => {
+  const panel = readRaw(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8'); // 번역 키 그대로 봐요
+  const parts = readRaw(new URL('../src/components/AiParts.jsx', import.meta.url), 'utf8');
+  assert.match(panel, /const steerMode = working \? String\(live\.extra\?\.steer \|\| ''\) : '';/);
+  // 끼워 넣을 수 없으면 "끝난 뒤 보내요", 대기 요청을 ⌘Enter 로 보내는 안내는 끼워 넣을 수 있을 때만
+  assert.match(panel, /const queueHint = !steerMode \? t\('ai\.chat\.busyAfter'\)/);
+  assert.match(panel, /steerMode === 'plan' \? 'ai\.chat\.sendFirstQueuedPlan' : 'ai\.chat\.sendFirstQueued'/);
+  assert.match(panel, /steerMode === 'now' \? 'ai\.chat\.sendNow' : steerMode === 'plan' \? 'ai\.chat\.sendPlan' : 'ai\.chat\.sendLater'/);
+  assert.match(panel, /if \(!steerFits\(item, live\.extra\) \|\| !steerMode\)/);
+  // 지금 하는 일이 받지 못하면 ⌘Enter 도 실행부에 묻지 않고(알림 없이) 대기열로
+  assert.match(panel, /if \(how === 'now' && working && steerMode\) \{/);
+  assert.match(panel, /<ApprovalDock list=\{dock\}.*note=\{shownNote\} \/>/);
+  assert.match(parts, /note \? <p className="hint" role="status">\{note\}<\/p> : null/);
+});
+
+test('대기 요청을 지금 통로에 넣을 수 있는지(steerFits): 끼워 넣을 수 있는 요청이고 통로의 플랫폼과 같을 때만(대기 중 플랫폼을 바꾼 요청은 끝난 뒤)', () => {
+  assert.equal(steerFits({ canSteer: true, steerAi: 'codex' }, { steer: 'now', steerAi: 'codex' }), true);
+  assert.equal(steerFits({ canSteer: true, steerAi: 'claude' }, { steer: 'now', steerAi: 'codex' }), false);
+  assert.equal(steerFits({ steerAi: 'codex' }, { steer: 'now', steerAi: 'codex' }), false); // 첨부·인용 요청(canSteer 없음)
+  assert.equal(steerFits({ canSteer: true, steerAi: 'codex' }, { steer: 'now' }), true); // 통로 플랫폼을 모르면(옛 상태) 실행부가 마지막으로 확인
+  assert.equal(steerFits(null, { steer: 'now' }), false);
+});
+
+test('조정부: 통로를 열면 범위 상태에 통로의 플랫폼(steerAi)도 적고, 대기 요청 줄에도 그 요청의 플랫폼을 실음', async () => {
+  const runner = async (args) => { args.onSteer?.({ send: async () => true }); await new Promise((r) => setTimeout(r, 30)); return { text: '답', sessionId: 'S1', blocked: [] }; };
+  const { orch } = startOrch(runner);
+  orch.chat(1, '일');
+  await until(() => orch.steers.has(1), '통로');
+  assert.equal(orch.live.extra(1).steerAi, orch.steers.get(1).ai);
+  orch.live.setQueue(1, [{ id: 'q', kind: 'chat', steerAi: 'codex' }]);
+  assert.deepEqual([orch.live.queue(1)[0].canSteer, orch.live.queue(1)[0].steerAi], [true, 'codex']);
+  orch.live.setQueue(1, []);
+  await until(() => !orch.running.has(1), '끝남');
+  assert.equal(orch.live.extra(1).steerAi, undefined);
+});
+
