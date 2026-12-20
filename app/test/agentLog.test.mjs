@@ -209,12 +209,16 @@ test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기
     const disk = fakeDisk({});
     const store = new SoloStore(join(f.home, 'solo-meta'));
     store.setScope('http://test.local', me.id);
+    const asked = [];
+    const CODEX_PARENT = '019b0000-0000-7000-8000-00000000c0de';
+    const parentTurns = [{ id: 'p1', status: 'completed', items: [{ type: 'collabAgentToolCall', id: 'c1', receiverThreadIds: ['T-child'] }] }];
+    let allowed = true;
     const turns = [{ id: 't1', status: 'completed', startedAt: 1, completedAt: 2, items: [{ type: 'userMessage', id: 'u', content: [{ type: 'text', text: '코덱스 지시' }] }, { type: 'agentMessage', id: 'm', text: '코덱스 답' }] }];
     const orch = new Orchestrator({
       connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, undoDir: join(f.home, 'undo'),
       deps: {
-        store: disk.store, logs: disk.logs, runners: { claude: async () => ({ text: '' }) },
-        sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {}, claudeAgent: (o) => readClaudeAgent({ configDir: f.configDir, ...o }), codexTurns: async (id) => (id === 'T-child' ? { turns } : Promise.reject(new Error('없음'))) },
+        store: disk.store, logs: disk.logs, runners: { claude: async () => ({ text: '' }) }, localAgentAllowed: (ai) => ai !== 'codex' || allowed,
+        sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {}, claudeAgent: (o) => readClaudeAgent({ configDir: f.configDir, ...o }), codexTurns: async (id) => { asked.push(id); return id === 'T-child' || id === 'T-other' ? { turns } : id === CODEX_PARENT ? { turns: parentTurns } : Promise.reject(new Error('없음')); } },
         solo: { store, api: { listClaude: async () => [], listCodex: async () => [], claudeElsewhere: async () => [] }, home: f.home, confirm: async () => ({ ok: true }) },
       },
     });
@@ -232,8 +236,23 @@ test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기
     assert.deepEqual([done.state, done.endedAt, done.result], ['done', 20, '다 봤어요'], '상태가 바뀌면 다시 보냄');
     const none = await orch.agentLog(key, { taskId: 'zz9' });
     assert.deepEqual([none.id, none.source], ['zz9', 'none']);
-    const cx = await orch.agentLog(key, { thread: 'T-child' });
+    // Codex 자식 대화: 그 범위가 Codex 이고 그 대화가 연 자식일 때만 읽어요(보안).
+    assert.equal((await orch.agentLog(key, { thread: 'T-child' })).source, 'none', 'Claude 범위로는 Codex 대화를 읽지 않음');
+    assert.equal((await orch.agentLog(12, { thread: 'T-child' })).source, 'none', 'Codex 작업 공간이 아닌 채널로도 읽지 않음');
+    assert.deepEqual(asked, [], '다른 플랫폼 키면 Codex 를 부르지도 않음');
+    const ckey = soloKey('codex', CODEX_PARENT);
+    const cx = await orch.agentLog(ckey, { thread: 'T-child' });
     assert.deepEqual([cx.source, cx.prompt, cx.result, cx.state], ['codex', '코덱스 지시', '코덱스 답', 'done']);
-    assert.equal((await orch.agentLog(key, { thread: 'T-gone' })).source, 'none');
+    assert.equal((await orch.agentLog(ckey, { thread: 'T-other' })).source, 'none', '그 범위 대화가 열지 않은 자식은 읽지 않음');
+    assert.equal((await orch.agentLog(ckey, { thread: CODEX_PARENT })).source, 'none', '부모 대화 자체는 상세로 읽지 않음');
+    assert.equal(asked.filter((x) => x === 'T-other').length, 0);
+    asked.length = 0;
+    await orch.agentLog(ckey, { thread: 'T-other' });
+    assert.deepEqual(asked, [], '못 찾은 번호는 잠시 다시 묻지 않음');
+    assert.equal((await orch.agentLog(ckey, { thread: 'T-child' })).source, 'codex', '찾은 자식은 기억');
+    allowed = false;
+    assert.equal((await orch.agentLog(ckey, { thread: 'T-child' })).source, 'none', 'Codex 연결을 끄면 읽지 않음');
+    allowed = true;
+    assert.equal((await orch.agentLog(ckey, { taskId: 'a1b2c3' })).source, 'none', 'Codex 범위로는 Claude 기록을 읽지 않음');
   } finally { f.done(); }
 });
