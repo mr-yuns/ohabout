@@ -174,7 +174,7 @@ export default {
     autoResume: 'Continue automatically when the limit resets',
     autoResumeDesc: 'Restarts work stopped by a usage limit at the reset time. Actions that need approval still ask.',
     taskSummaries: 'Agent progress summaries',
-    taskSummariesDesc: 'Shows a one-line summary of what each Claude agent is doing, about every 30 seconds. Making them uses a little more of your plan.',
+    taskSummariesDesc: 'Shows a one-line summary of what each Claude Code agent is doing, about every 30 seconds. Making them uses a little more of your plan.',
     tasks: 'What they do',
     agentWork: 'Agent tasks',
     search: 'Search',
@@ -321,7 +321,7 @@ export default {
     conn: 'Server connections',
     failed: "Couldn't load the server status. Check your connection.",
     title: 'Server status',
-    noTls: 'The server address starts with http://, not https://.',
+    noTls: 'The address used to reach the server starts with http://, not https://.',
     backup: 'Last backup {date}',
   },
   users: {
@@ -536,6 +536,7 @@ export default {
     title: 'New device sign-in requests',
     desc: 'Only approve if you started this yourself. Approving lets the new device finish signing in.',
     unknown: 'Unknown device',
+    reported: 'Name the new device gave: {device}',
   },
   keyAsks: {
     plain: 'Another member is asking you to let them see the conversation.',
@@ -549,8 +550,8 @@ export default {
     review: 'Review',
   },
   connections: {
-    plainEmpty: 'The server address is empty.',
-    plainNotHttps: "The server address isn't an https address.",
+    plainEmpty: 'The public address is empty.',
+    plainNotHttps: "The public address isn't an https address.",
     loadFailed: "Couldn't load connections.",
     keep: 'Keep',
     drop: 'Disconnect',

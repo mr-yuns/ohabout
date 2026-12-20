@@ -362,7 +362,7 @@ test('H1 HTTPS: 인증서와 키를 주면 HTTPS 로 뜨고(소켓 포함), 없�
   const health = await plain.call('GET', '/api/health');
   assert.equal(health.encrypted, false);
   const detail = await plain.call('GET', '/api/admin/health', null, plain.people.admin.token);
-  assert.ok(detail.warnings.some((w) => w.code === 'no_tls' && w.message === '서버 주소가 https://가 아닌 http://로 시작해요. 로그인 정보가 노출될 수 있어요.'));
+  assert.ok(detail.warnings.some((w) => w.code === 'no_tls' && w.message === '지금 서버에 접속하는 주소가 https://가 아닌 http://로 시작해요. 로그인 정보가 노출될 수 있어요.'));
   await plain.srv.close();
   // 앞단 프록시가 HTTPS 로 내주는 경우(PUBLIC_URL 이 https)는 암호화된 것으로 봄
   const proxied = await start({ publicUrl: 'https://room.example.com' });

@@ -460,7 +460,7 @@ export function gamePreviewLine(draft) {
   if (draft?.type === 'marble') return t('games.preview.marble', { items: (draft.labels || []).join(' · ') });
   if (WORD_TYPES.includes(draft?.type)) return wordPreviewLine(draft);
   if (isSecretGame(draft?.type)) return secretPreviewLine(draft);
-  if (draft?.type === 'omok') return t('games.preview.omok', { name: draft.opponent ? String(draft.opponent).replace(/님$/u, '') : '' }); // hangul-ok: strips the 님 suffix typed with the opponent name (data, not display text)
+  if (draft?.type === 'omok') return t('games.preview.omok', { name: draft.opponent ? String(draft.opponent).replace(/\s*님$/u, '') : '' }); // hangul-ok: strips the 님 suffix typed with the opponent name (data, not display text)
   return t('games.preview.other');
 }
 

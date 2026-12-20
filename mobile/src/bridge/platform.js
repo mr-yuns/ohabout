@@ -13,6 +13,7 @@ import { PushFlow } from './push.js';
 import { NativeNotificationPreview } from './notificationPreview.js';
 import { BadgeSync } from './badge.js';
 import { roomShim } from './shim.js';
+import { cleanShared } from './shareFile.js';
 
 // Android 는 google-services.json 을 넣고 빌드했을 때만 알림을 씁니다(없이 register 를 부르면 앱이 멈춤). vite.config.js 가 빌드 때 정합니다.
 /* global __ANDROID_PUSH__ */
@@ -50,6 +51,9 @@ export function createRoom({ onPushOpen }) {
       return name || (platform === 'ios' ? 'iPhone' : info.model || 'Android');
     },
   });
+  // [다른 앱으로 열기]의 임시 파일(shareFile.js, 감사 P2-6): 앱을 켤 때 오래된 것을, 로그아웃·계정 전환·세션 끝 때는 모두 지워요
+  cleanShared();
+  room.on('user', (user) => { if (!user) cleanShared({ all: true }); });
   window.room = roomShim({
     openUrl: (url) => (native ? Browser.open({ url }) : window.open(url, '_blank', 'noopener,noreferrer')),
     // 앱 밖 주소로 옮기면 Capacitor 가 기기의 메일 앱으로 넘깁니다(웹에서는 브라우저가 메일 프로그램을 엶).

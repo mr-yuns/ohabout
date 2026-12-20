@@ -134,6 +134,7 @@ export default {
     waitCandidate: '이 신청이 {domain}의 첫 가입으로 승인되면 회사 관리자가 돼요. 설정에서 이 도메인의 가입 방식을 정할 수 있어요.',
     whoAppAdmin: '앱 관리자',
     stepPending: '가입 승인 대기',
+    pendingChip: '승인 대기',
     every5: '5초마다 확인해요',
     stepApplied: '가입 신청을 보냈어요',
     today: '오늘 {time}',

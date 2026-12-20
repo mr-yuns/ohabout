@@ -42,8 +42,8 @@ const order = (html, words) => {
 test('칩: 입력칸 아래 줄 오른쪽의 "내 봇 · 플랫폼"(굵게)과 모델 · 추론 강도(흐리게), 봇을 쓰지 않으면 "봇 사용 안 함"', () => {
   const on = renderToStaticMarkup(React.createElement(mod.BotChip, { ai: 'claude', ais: AIS, opts: { model: 'opus', effort: 'high' }, onOpen: noop }));
   assert.match(on, /class="ai-chip"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"/);
-  assert.match(on, /<b class="ai-chip-name">내 봇 · Claude<\/b><span class="ai-chip-model">Opus · 높음<\/span>/);
-  assert.match(on, /aria-label="내 봇 · Claude · Opus · 높음"/, '화면 읽기에는 이름과 모델을 함께');
+  assert.match(on, /<b class="ai-chip-name">내 봇 · Claude Code<\/b><span class="ai-chip-model">Opus · 높음<\/span>/);
+  assert.match(on, /aria-label="내 봇 · Claude Code · Opus · 높음"/, '화면 읽기에는 이름과 모델을 함께');
   // 모델 값을 아직 모르면(켜진 Mac 이 없음·읽는 중) 이름만
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(mod.BotChip, { ai: 'claude', ais: 'off', opts: null, onOpen: noop })), /ai-chip-model/);
   const off = renderToStaticMarkup(React.createElement(mod.BotChip, { ai: 'none', onOpen: noop }));
@@ -55,9 +55,9 @@ test('칩: 입력칸 아래 줄 오른쪽의 "내 봇 · 플랫폼"(굵게)과 �
 
 test('시트 차례는 Mac 칸과 같다: 봇 플랫폼(기본 따르기 · 플랫폼 · 구분선 · 사용 안 함) → 모델 목록 → 추론 강도 막대, 끝에 봇 기억', () => {
   const html = body();
-  order(html, [ko('ai.setup.platformOf', { where: '이 채널의', kind: 'channel' }), ko('bots.core.followDefault'), '>Claude<', '>Codex<', '<hr class="bs-sep"/>', ko('ai.setup.none'),
+  order(html, [ko('ai.setup.platformOf', { where: '이 채널의', kind: 'channel' }), ko('bots.core.followDefault'), '>Claude Code<', '>Codex<', '<hr class="bs-sep"/>', ko('ai.setup.none'),
     `<h3>${ko('ai.chat.model')}</h3>`, '>Opus<', 'class="effort-slider', '채널 기억']);
-  assert.match(html, /role="radio" aria-checked="true"[^>]*>[\s\S]*?Claude<\/span><span class="bs-hint">지금<\/span>/, '지금 쓰는 플랫폼은 체크·지금');
+  assert.match(html, /role="radio" aria-checked="true"[^>]*>[\s\S]*?Claude Code<\/span><span class="bs-hint">지금<\/span>/, '지금 쓰는 플랫폼은 체크·지금');
   assert.match(html, /Codex<\/span><span class="bs-hint">로그인 필요<\/span>/, '플랫폼 상태 글(Mac 과 같은 aiCheckLabel)');
   assert.match(html, /Codex 로그인은 Mac에서 해 주세요/, '폰은 로그인 단추 대신 Mac 에서 하라고 알림');
   assert.match(html, /사용 안 함<\/span><span class="bs-hint">내가 직접 답해요/);
@@ -97,7 +97,7 @@ test('봇을 쓰지 않으면: 사용 안 함이 체크, 오른쪽 칸 대신 "�
 // 2026-12-18 소유자 결정: 에이전트 연결 화면 말고는 연결한 플랫폼만. Mac 이 꺼져 있으면 연결을 알 수 없어 지금 쓰는 것만 둬요(예전: 모든 플랫폼).
 test('켜진 Mac 이 없으면 지금 쓰는 플랫폼만 상태 글 없이 두고, Mac 이 켜져 있을 때 목록을 받는다고 알림', () => {
   const html = body({ ais: 'off' });
-  assert.match(html, />Claude</);
+  assert.match(html, />Claude Code</);
   assert.doesNotMatch(html, />Codex</);
   assert.match(html, new RegExp(ko('mobile.svc.chipsMacOff')));
   assert.doesNotMatch(html, /로그인 필요/);

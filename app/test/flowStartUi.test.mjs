@@ -79,7 +79,7 @@ test('문구: 괄호 조사·"AI" 없음, 해요체, 이름 뒤에 조사를 붙
     assert.doesNotMatch(t, /\((을|를|이|가|은|는|와|과)\)/, t);
     assert.doesNotMatch(t, /\bAI\b/, t);
   }
-  assert.equal(FLOW_START_TEXT.waitingOther('박동료'), '박동료님이 시작하기를 기다리는 중');
+  assert.equal(FLOW_START_TEXT.waitingOther('박동료'), '박동료 님이 시작하기를 기다리는 중');
 });
 
 test('3차 C: 지난 단계의 결과·질문은 이번 단계 새 할 일의 [시작]을 숨기지 않고 보조 단추 [확인하기]로, 그 할 일의 것·같은 단계의 것은 [확인하기]로 바꿔요(시작 줄·진행 줄·할 일 줄 같은 기준)', async () => {

@@ -104,7 +104,7 @@ test('알림 주어: 봇이면 봇 이름(별칭)에 조사, 사람이면 "○�
   const clean = `박 밥 ${'가'.repeat(36)}`;
   assert.equal(Array.from(clean).length, 40);
   assert.equal(senderSubject(evil, false), `${clean} 님이`);
-  assert.equal(senderOwner(evil, false), `${clean} 님의`);
+  assert.equal(senderOwner(evil, false), `${clean}님의`);
   assert.equal(senderSubject(evil, true), `${clean}가`);
   assert.equal(senderSubject(evil, false, true), `서비스 봇 ‘${clean}’가`);
   const { shouldTellMain } = await import('../electron/notifyRules.mjs');

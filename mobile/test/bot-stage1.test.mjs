@@ -40,7 +40,8 @@ test('설정 › 봇: 별칭·사용 기록(Mac 설정 › 봇과 같은 말), �
     assert.match(settings, /<span class="nav-title">봇<\/span>/);
     assert.doesNotMatch(settings, /게임 심판|내 AI/);
   });
-  assert.match(read('ui/routes.jsx'), /'settings\.bot': \(p, c\) => <BotPage room=\{c\.room\} user=\{c\.user\} shared=\{c\.shared\} toast=\{c\.toast\}/);
+  // 기본 플랫폼이 설정 › 에이전트로 옮겨 가(PH-028) 봇 화면에는 공유 설정(shared)을 넘기지 않아요
+  assert.match(read('ui/routes.jsx'), /'settings\.bot': \(p, c\) => <BotPage room=\{c\.room\} user=\{c\.user\} toast=\{c\.toast\}/);
   const me = read('ui/Me.jsx');
   assert.match(me, /room\.api\('PUT', '\/api\/me\/bot', \{ alias: next \}\)/);
   assert.match(me, /room\.api\('GET', '\/api\/me\/bot\/usage'\)/);

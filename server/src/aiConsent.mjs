@@ -8,7 +8,7 @@ export const CONSENT_PROVIDERS = Object.freeze([
   'claude', 'codex', 'cursor', 'copilot', 'gemini', 'antigravity', 'grok', 'opencode', 'opencode2', 'qwen-code', 'kimi',
   'droid', 'kiro', 'goose', 'aug', 'cline', 'kilo', 'hermes', 'devin', 'codebuddy', 'mimo-code', 'omp',
 ]);
-const PERSONAL = new Set(['ask', 'private', 'images', 'rewrite', 'service']);
+const PERSONAL = new Set(['ask', 'private', 'images', 'files', 'rewrite', 'service']); // files: 폰 새 작업에 첨부한 파일(그림 밖, PH-018 후속)
 const SPACE = new Set(['bot', 'service', 'workspace', 'game']);
 const MAX_CHANGES = CONSENT_PROVIDERS.length * SPACE.size;
 const ROOM = new Map([

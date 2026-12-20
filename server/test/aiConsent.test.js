@@ -59,14 +59,15 @@ test('requires authentication, current membership and explicit choices, even wit
 
 test('personal grants stay private, idempotent and separate from settings sync', async () => {
   const before = await get(peer, '/api/me/settings');
-  for (const scope of ['ask', 'private', 'images', 'rewrite']) {
+  // files: 폰 새 작업에 첨부한 파일(그림 밖, PH-018 후속)
+  for (const scope of ['ask', 'private', 'images', 'files', 'rewrite']) {
     assert.equal((await allow(peer, grant(scope))).status, 200);
   }
-  assert.equal((await allow(peer, grant('rewrite'))).grants.length, 4);
+  assert.equal((await allow(peer, grant('rewrite'))).grants.length, 5);
   assert.deepEqual(await get(peer, '/api/me/settings'), before);
   assert.deepEqual(await get(owner), { status: 200, grants: [] });
   assert.deepEqual(await view(owner), empty);
-  assert.equal((await put(peer, { ...grant('ask'), allowed: false })).grants.length, 3);
+  assert.equal((await put(peer, { ...grant('ask'), allowed: false })).grants.length, 4);
   assert.deepEqual(await put(peer, { clear: true }), { status: 200, grants: [] });
   assert.deepEqual(await get(peer), { status: 200, grants: [] });
 });

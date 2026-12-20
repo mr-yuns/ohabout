@@ -276,6 +276,7 @@ export default {
   bad_bot_others: "Something went wrong with this request. Update the app and try again.",
   bad_tz: "The time zone isn't valid.",
   bad_quiet: "The quiet hours aren't valid.",
+  bad_hours: "The notification hours aren't valid.",
   bad_status_2: "Please enter the status message as text.",
   bad_tone: "That color can't be selected.",
   bad_photo: "That photo can't be used. Please upload a small PNG, JPEG or WebP.",

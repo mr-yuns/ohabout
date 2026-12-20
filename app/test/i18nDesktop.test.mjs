@@ -197,15 +197,15 @@ test('알림 제목: 한국어는 옛 글 그대로, 영어에는 한글이 없�
     assert.equal(NOTIFY_TITLE.org_pending({ name: '가온' }), '가온 님이 회사 가입을 신청했어요.');
     assert.equal(NOTIFY_TITLE.org_pending({}), '기다리는 회사 가입 신청이 있어요.');
     assert.equal(NOTIFY_TITLE.chat({ from: '가온' }), '가온 님이 새 메시지를 보냈어요.');
-    assert.equal(NOTIFY_TITLE.chat({ from: '가온', keyword: '배포' }), '가온 님의 메시지에 ‘배포’ 키워드가 있어요.');
+    assert.equal(NOTIFY_TITLE.chat({ from: '가온', keyword: '배포' }), '가온님의 메시지에 ‘배포’ 키워드가 있어요.');
     assert.equal(NOTIFY_TITLE.space_added({ from: '가온' }), '가온 님이 워크스페이스에 추가했어요.');
     assert.equal(NOTIFY_TITLE.turn({ roomTitle: '배포', stageLabel: '검토' }), '배포 채널이 검토 단계가 됐어요. 내 차례예요.');
     assert.equal(NOTIFY_TITLE.game_turn({ gameType: 'omok' }), `${coreGameName('omok')} · 내 차례예요.`);
     assert.equal(NOTIFY_TITLE.assign({ from: '가온' }), '가온 님이 분담을 요청했어요.');
-    assert.equal(NOTIFY_TITLE.assign({ from: '가온', taskTitle: '로그인' }), '가온 님이 ‘로그인’ 분담을 요청했어요.');
+    assert.equal(NOTIFY_TITLE.assign({ from: '가온', taskTitle: '로그인' }), '가온 님이 「로그인」 분담을 요청했어요.');
     assert.equal(NOTIFY_TITLE.returned({ from: '가온' }), '가온 님이 분담 요청을 돌려보냈어요.');
-    assert.equal(NOTIFY_TITLE.returned({ from: '가온', taskTitle: '로그인' }), '가온 님이 ‘로그인’을 돌려보냈어요.');
-    assert.equal(NOTIFY_TITLE.returned({ from: '가온', taskTitle: '배포' }), '가온 님이 ‘배포’를 돌려보냈어요.');
+    assert.equal(NOTIFY_TITLE.returned({ from: '가온', taskTitle: '로그인' }), '가온 님이 「로그인」을 돌려보냈어요.');
+    assert.equal(NOTIFY_TITLE.returned({ from: '가온', taskTitle: '배포' }), '가온 님이 「배포」를 돌려보냈어요.');
   });
   withLocale('en', () => {
     for (const [kind, fn] of Object.entries(NOTIFY_TITLE)) {

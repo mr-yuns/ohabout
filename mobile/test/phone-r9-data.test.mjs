@@ -170,15 +170,16 @@ test('새 작업 시트: 고른 추론 강도를 시작 요청(solo.start)에 �
   }
   // 시트는 새 Mac 이면 모델과 추론 강도를 함께, 옛 Mac 이면 모델만 보내요(HomeAi StartBox send)
   const src = read('../src/ui/HomeAi.jsx');
-  assert.match(src, /withEffort \? await remote\.solo\.start\(kind, f, selectedModel, sel\.effort\) : await remote\.solo\.start\(kind, f, info\?\.agentSessionModels \? selectedModel : undefined\)/);
+  assert.match(src, /withEffort \? await remote\.solo\.start\(kind, f, selectedModel, sel\.effort, mode\.send\) : await remote\.solo\.start\(kind, f, info\?\.agentSessionModels \? selectedModel : undefined, undefined, mode\.send\)/);
   assert.match(src, /<StartPlatformPane available=\{available\} ais=\{info\?\.ais \|\| \[\]\} connection=\{connection\} sel=\{sel\} withEffort=\{withEffort\}/);
   assert.match(src, /<Sheet open=\{pickOpen\} onClose=\{\(\) => setPickOpen\(false\)\} title=\{t\('ai\.chat\.platformPanel'\)\}>/);
   assert.match(src, /detail=\{modelText\(info\?\.ais, connection, withEffort \? sel : \{ model: selectedModel \}\)\}/, '칩에도 모델 · 추론 강도(작업 화면 칩과 같은 글)');
 });
 
-test('새 작업 시트: 칩 하나뿐인 줄에서는 "모델 · 추론 강도"를 줄 끝까지 써요(입력칸 줄의 62% 상한은 그대로)', () => {
+test('새 작업 시트: 플랫폼 칩은 그 줄 끝까지 "모델 · 추론 강도"를 쓰고, 넘치면 다음 줄 오른쪽으로(입력칸 줄의 62% 상한은 그대로)', () => {
   const tasksCss = read('../src/ui/tasks.css');
   const chipCss = read('../src/ui/aiChip.css');
   assert.match(chipCss, /\.ai-chip \{[^}]*max-width: 62%;/, '입력칸 줄(승인 칩·보내기와 나눔)');
-  assert.match(tasksCss, /\n\.task-start-tools \.ai-chip \{ max-width: 100%; \}/, '새 작업 줄');
+  assert.match(tasksCss, /\n\.task-start-tools \.ai-chip \{ max-width: 100%; margin-left: auto; \}/, '새 작업 줄');
+  assert.match(tasksCss, /\n\.task-start-tools \{ display: flex; flex-wrap: wrap;/, '승인 방식 칩·그림 단추와 함께 넘치면 줄바꿈(PH-018)');
 });

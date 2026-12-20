@@ -24,6 +24,7 @@ import PullRefresh from './PullRefresh.jsx';
 // 즐겨찾는 그룹: 목록 맨 위 칩 줄(전체 · ☆ 이름 · 안 읽은 수 · +). 누르면 그 그룹의 방만 보이고, 고른 칩을 다시 누르거나 '전체'를 누르면 전체로 돌아갑니다.
 // 채널 목록과 다이렉트 메시지 목록에 따로 보이고(lib/navLists.js groupsForList), 각 목록에서는 그 종류의 방만 세고 보여요(kind: 'channel' | 'dm').
 // 칩을 오른쪽 클릭하면 이름 바꾸기·방 고르기·그룹 지우기 메뉴가 열려요. 맨 끝 [+] 칩으로 새 그룹을 만듭니다.
+// [+]는 옆으로 미는 칩 줄 밖 오른쪽에 둬요: 칩이 많아 줄이 넘쳐도 늘 보여요(그룹 만들기는 이 단추 하나뿐, MF-05).
 const GroupRows = memo(function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind = 'channel' }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null); // { id, anchor }
@@ -46,35 +47,37 @@ const GroupRows = memo(function GroupRows({ groups, rooms, selected, onSelect, o
     strip.current?.querySelector('.c-gchip.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [selected]);
   return (
-    <SlideGroup ref={strip} className="side-groups c-groups" item=".c-gchip.on" data-fade={fade || undefined} role="group" aria-label={t('nav.group.label')}>
-      <button type="button" className={`c-gchip${all ? ' on' : ''}`} aria-pressed={all} onClick={() => onSelect(ALL_GROUP)}>{t('nav.allGroups')}</button>
-      {groups.map((g) => {
-        const n = groupUnread(rooms, g);
-        const on = selected === g.id;
-        const open = menu?.id === g.id;
-        // 칩에 마우스를 올리면 끝에 ⋯ 가 나와요. 오른쪽 클릭과 같은 메뉴예요.
-        return (
-          <span key={g.id} className={`c-gchip-wrap${open ? ' menu-open' : ''}`}>
-            <button type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? t('nav.group.again', { name: g.name }) : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
-              onContextMenu={(e) => { e.preventDefault(); setMenu({ id: g.id, anchor: e.currentTarget }); }}>
-              <Icon.Folder size={12} /><span className="c-gname">{g.name}</span>
-              {n > 0 && <b aria-label={t('nav.group.unread', { n })}>{n > 99 ? '99+' : n}</b>}
-            </button>
-            <button type="button" className="c-gmore" aria-label={t('chat.desk.groupMore', { name: g.name })} title={t('chat.desk.groupMore', { name: g.name })} aria-haspopup="menu" aria-expanded={open}
-              onClick={(e) => setMenu(open ? null : { id: g.id, anchor: e.currentTarget })}><Icon.More size={12} /></button>
-          </span>
-        );
-      })}
+    <div className="c-groups-row">
+      <SlideGroup ref={strip} className="side-groups c-groups" item=".c-gchip.on" data-fade={fade || undefined} role="group" aria-label={t('nav.group.label')}>
+        <button type="button" className={`c-gchip${all ? ' on' : ''}`} aria-pressed={all} onClick={() => onSelect(ALL_GROUP)}>{t('nav.allGroups')}</button>
+        {groups.map((g) => {
+          const n = groupUnread(rooms, g);
+          const on = selected === g.id;
+          const open = menu?.id === g.id;
+          // 칩에 마우스를 올리면 끝에 ⋯ 가 나와요. 오른쪽 클릭과 같은 메뉴예요.
+          return (
+            <span key={g.id} className={`c-gchip-wrap${open ? ' menu-open' : ''}`}>
+              <button type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? t('nav.group.again', { name: g.name }) : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
+                onContextMenu={(e) => { e.preventDefault(); setMenu({ id: g.id, anchor: e.currentTarget }); }}>
+                <Icon.Folder size={12} /><span className="c-gname">{g.name}</span>
+                {n > 0 && <b aria-label={t('nav.group.unread', { n })}>{n > 99 ? '99+' : n}</b>}
+              </button>
+              <button type="button" className="c-gmore" aria-label={t('chat.desk.groupMore', { name: g.name })} title={t('chat.desk.groupMore', { name: g.name })} aria-haspopup="menu" aria-expanded={open}
+                onClick={(e) => setMenu(open ? null : { id: g.id, anchor: e.currentTarget })}><Icon.More size={12} /></button>
+            </span>
+          );
+        })}
+        {menu && (
+          <Menu anchor={menu.anchor} onClose={() => setMenu(null)} width={210}>
+            <MenuItem icon={<Icon.Edit size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'rename'); }}>{t('solo.menu.rename')}</MenuItem>
+            <MenuItem icon={<Icon.CheckAll size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'pick'); }}>{t(`nav.group.${kind}.pick`)}</MenuItem>
+            <hr />
+            <MenuItem icon={<Icon.Trash size={16} />} danger onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'delete'); }}>{t('nav.group.delete')}</MenuItem>
+          </Menu>
+        )}
+      </SlideGroup>
       <button type="button" className="c-gchip add side-group-add" aria-label={t('nav.group.create')} title={t('nav.group.create')} onClick={onCreate}><Icon.Plus size={12} /></button>
-      {menu && (
-        <Menu anchor={menu.anchor} onClose={() => setMenu(null)} width={210}>
-          <MenuItem icon={<Icon.Edit size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'rename'); }}>{t('solo.menu.rename')}</MenuItem>
-          <MenuItem icon={<Icon.CheckAll size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'pick'); }}>{t(`nav.group.${kind}.pick`)}</MenuItem>
-          <hr />
-          <MenuItem icon={<Icon.Trash size={16} />} danger onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'delete'); }}>{t('nav.group.delete')}</MenuItem>
-        </Menu>
-      )}
-    </SlideGroup>
+    </div>
   );
 }, sameProps);
 

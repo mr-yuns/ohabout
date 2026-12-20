@@ -15,7 +15,7 @@ import { getLocale } from '@core/i18n/index.mjs';
 import { DEFAULT_SERVER } from './csp.js';
 import { RemoteAi } from './remote.js';
 import { BotMemoryStore } from '@core/botMemoryStore.mjs';
-import { liveLines } from '@core/botMemoryMerge.mjs';
+import { liveLines, restoreInput } from '@core/botMemoryMerge.mjs';
 import { botMemoryRestored } from '@core/botName.mjs';
 import { memoAddBody, memoEditBody, memoRevGuard, sortMemos } from '@core/memos.mjs';
 import { validNotificationSession } from './push.js';
@@ -158,9 +158,16 @@ export class MobileRoom extends Emitter {
     try { return String((await this.deviceName()) || '').slice(0, 60); } catch { return ''; }
   }
 
-  // 로그인·재설정 마침 요청에 기기 종류와 이름을 싣습니다(서버의 기기 목록·폰 세션 수명).
+  // 이 앱 설치의 무작위 번호(감사 P2-2): 서버가 바꾼 기기 이름을 다시 로그인한 같은 설치에만 이어 줘요(같은 모델 이름의 남의 로그인에는 잇지 않게).
+  // 계정과 무관한 기기 설정 보관소에 두어 로그아웃해도 남고, 기기 이름과 달리 남이 알 수 없어요. 옛 서버는 모르는 칸이라 무시해요.
+  // 서버 주소(origin)마다 따로 만들어요(감사 참고 B, Mac 과 같은 account.installTag): 서버끼리 같은 설치를 이어 보지 못하게.
+  #install() {
+    return account.installTag((origin) => this.prefs.get(`installTag:${origin}`), (origin, tag) => this.prefs.set(`installTag:${origin}`, tag), this.serverUrl);
+  }
+
+  // 로그인·재설정 마침 요청에 기기 종류와 이름, 설치 번호를 싣습니다(서버의 기기 목록·폰 세션 수명·바꾼 이름 이어받기).
   #authApi(device) {
-    return (method, path, body) => this.conn.api(method, path, ['/api/login', '/api/password/reset-finish', '/api/password/recovery/finish'].includes(path) ? { ...body, client: 'mobile', device } : body);
+    return (method, path, body) => this.conn.api(method, path, ['/api/login', '/api/password/reset-finish', '/api/password/recovery/finish'].includes(path) ? { ...body, client: 'mobile', device, install: this.#install() } : body);
   }
 
   // ---------- 로그인과 끝
@@ -718,10 +725,11 @@ export class MobileRoom extends Emitter {
     return { lines: liveLines(r.doc), rev: r.rev, offline: !!r.offline, pending: !!r.pending };
   }
 
-  /** 방 기억 고치기: op 'add'(text)·'edit'(id, text)·'remove'(id). 다른 기기가 먼저 바꿨으면 줄 단위로 합쳐 저장해요. */
-  async botMemoryEdit({ roomId, op, id = '', text = '' } = {}) {
-    if (!Number.isSafeInteger(roomId) || roomId <= 0 || !['add', 'edit', 'remove'].includes(op)) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
-    const r = await this.botMem.edit(roomId, { op, id: String(id).slice(0, 60), text: String(text).slice(0, 400) });
+  /** 방 기억 고치기: op 'add'(text)·'edit'(id, text)·'remove'(id)·'restore'(line: 방금 지운 줄, 알림의 [되돌리기]). 다른 기기가 먼저 바꿨으면 줄 단위로 합쳐 저장해요. */
+  async botMemoryEdit({ roomId, op, id = '', text = '', line = null } = {}) {
+    const back = op === 'restore' ? restoreInput(line) : null;
+    if (!Number.isSafeInteger(roomId) || roomId <= 0 || !['add', 'edit', 'remove', 'restore'].includes(op) || (op === 'restore' && !back)) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
+    const r = await this.botMem.edit(roomId, { op, id: String(id).slice(0, 60), text: String(text).slice(0, 400), line: back });
     return { lines: liveLines(r.doc), rev: r.rev, offline: !!r.offline, pending: !!r.pending };
   }
 

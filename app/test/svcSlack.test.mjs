@@ -61,7 +61,7 @@ test('대화 설정 카드: Slack [연결]·[규칙 켜기], 채널 번호만 �
 test('트리거 이름·PC 작업 확인 앞말: Slack 채널 새 글', () => {
   assert.equal(triggerTitle({ kind: 'slack', events: { channels: ['C0ENG'], words: ['배포'] }, replySource: true }, '봇', () => 'eng'), '#eng 새 메시지 · ‘배포’ · 스레드에도 답');
   assert.deepEqual(sourceWhere({ kind: 'ext', source: 'slack', ext: { label: '#eng' } }, { kind: 'event', event: 'message' }), { where: 'Slack 이벤트(채널 새 메시지) · #eng', who: 'Slack 이벤트(채널 새 메시지)로 시작한' });
-  assert.equal(sourceWhere({ kind: 'ext', source: 'slack', ext: { label: '#eng 스레드' } }, { kind: 'call' }, { asker: '이동료' }).who, '이동료님이 부른');
+  assert.equal(sourceWhere({ kind: 'ext', source: 'slack', ext: { label: '#eng 스레드' } }, { kind: 'call' }, { asker: '이동료' }).who, '이동료 님이 부른');
 });
 
 // ---------- 화면 틀(처음 그리기, IPC 없이)

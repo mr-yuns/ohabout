@@ -19,20 +19,27 @@ async function setup({ prefs = memoryPrefs(), secure = memorySecure(), server = 
   return { room, server, sockets, backends, secure, prefs, pushCalls };
 }
 
-test('로그인은 client mobile 과 기기 이름을 싣고, 토큰·열쇠·보관소 열쇠를 기기 보관소에 둡니다', async () => {
-  const { room, server, secure, pushCalls } = await setup();
+test('로그인은 client mobile 과 기기 이름·설치 번호를 싣고, 토큰·열쇠·보관소 열쇠를 기기 보관소에 둡니다', async () => {
+  const { room, server, secure, pushCalls, prefs } = await setup();
   const user = await room.login('a@example.com', 'correct-horse-1');
   assert.equal(user.email, 'a@example.com');
   const login = server.calls.find((c) => c.path === '/api/login');
   assert.equal(login.body.client, 'mobile');
   assert.equal(login.body.device, '시험 iPhone');
   assert.equal(login.body.password, undefined, '비밀번호는 서버로 보내지 않습니다');
+  // 설치 번호(감사 P2-2): 추측할 수 없는 무작위 값을 기기 설정에 두고, 로그아웃 뒤 다시 로그인해도 같은 값
+  assert.match(login.body.install, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal(prefs.get(`installTag:${new URL(DEFAULT_SERVER).origin}`), login.body.install, '서버 주소(origin)마다 따로 둠(감사 참고 B)');
+  assert.equal(prefs.get('installTag'), null, '옛 단일 번호는 쓰지 않음');
   const saved = JSON.parse(secure.map.get('session'));
   assert.equal(saved.serverUrl, DEFAULT_SERVER);
   assert.equal(saved.userId, user.id);
   assert.ok(saved.token && saved.privateKey && saved.signKey && saved.storeKey);
   assert.ok(room.vault.unlocked);
   assert.deepEqual(pushCalls, ['start']);
+  await room.logout();
+  await room.login('a@example.com', 'correct-horse-1');
+  assert.equal(server.calls.filter((c) => c.path === '/api/login').at(-1).body.install, login.body.install);
 });
 
 test('다시 열면 비밀번호 없이 이어 갑니다', async () => {

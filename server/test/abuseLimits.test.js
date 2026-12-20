@@ -125,6 +125,31 @@ test('사람마다 제한(hit)에 걸린 429 도 Retry-After 를 보냄', async 
   }
 });
 
+test('기기 이름 바꾸기는 사람마다 1분 30번까지(바꿀 때마다 내 모든 기기에 알림)', async () => {
+  const { createRoomServer } = await import('../src/server.js');
+  const { appClient } = await import('./support/client.js');
+  const srv = createRoomServer({ allowedDomain: 'example.com' });
+  await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.server.address().port}`;
+  const raw = async (method, path, body, token) => {
+    const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, retryAfter: res.headers.get('retry-after'), ...(await res.json()) };
+  };
+  const call = appClient(raw);
+  try {
+    await call('POST', '/api/signup', { email: 'me@example.com', name: '나', password: 'password-me-1' });
+    const token = (await call('POST', '/api/login', { email: 'me@example.com', password: 'password-me-1' })).token;
+    const id = (await raw('GET', '/api/me/devices', null, token)).devices.find((d) => d.current).id;
+    for (let i = 0; i < 30; i++) assert.equal((await raw('PATCH', `/api/me/devices/${id}`, { name: `Mac ${i}` }, token)).status, 200);
+    const over = await raw('PATCH', `/api/me/devices/${id}`, { name: 'Mac x' }, token);
+    assert.deepEqual([over.status, over.error?.code], [429, 'too_fast']);
+    assert.ok(Number(over.retryAfter) >= 1 && Number(over.retryAfter) <= 60, `Retry-After ${over.retryAfter}`);
+    assert.equal((await raw('GET', '/api/me/devices', null, token)).devices.find((d) => d.current).device, 'Mac 29', '넘친 요청은 이름을 바꾸지 않음');
+  } finally {
+    await srv.close();
+  }
+});
+
 test('서비스 봇 트리거 저장은 사람마다 1분 상한(예약 계산이 무거워서)', async () => {
   const { createRoomServer } = await import('../src/server.js');
   const { appClient } = await import('./support/client.js');

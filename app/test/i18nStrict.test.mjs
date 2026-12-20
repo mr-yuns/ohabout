@@ -76,15 +76,15 @@ test('aiError: AI 실행부 오류 안내는 이 Mac 의 언어로 쓰고, 한�
   const { friendlyAiError } = await import('../electron/aiError.mjs');
   const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
   const cases = [
-    [new Error('model_not_found'), 'Claude에서 이 모델을 사용할 수 없어요. 모델 메뉴에서 다시 선택해 주세요.'],
-    [Object.assign(new Error('spawn claude ENOENT'), { code: 'missing' }), 'Claude를 실행하지 못했어요. 설치를 확인해 주세요.'],
-    [new Error('usage limit reached · resets 3:05pm'), 'Claude 사용 한도에 걸렸어요. 오후 3:05 이후에 다시 할 수 있어요.'],
-    [new Error('rate limit, try again at 14:05'), 'Claude 사용 한도에 걸렸어요. 14:05 이후에 다시 할 수 있어요.'],
-    [new Error('429 Too Many Requests'), 'Claude 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.'],
-    [new Error('401 Unauthorized'), 'Claude 로그인이 필요해요. Claude 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.'],
-    [new Error('ECONNRESET'), 'Claude에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.'],
-    [new Error(''), 'Claude 작업을 끝내지 못했어요.'],
-    [new Error('weird thing'), 'Claude가 알려 준 오류를 그대로 옮겨요: weird thing'],
+    [new Error('model_not_found'), 'Claude Code에서 이 모델을 사용할 수 없어요. 모델 메뉴에서 다시 선택해 주세요.'],
+    [Object.assign(new Error('spawn claude ENOENT'), { code: 'missing' }), 'Claude Code를 실행하지 못했어요. 설치를 확인해 주세요.'],
+    [new Error('usage limit reached · resets 3:05pm'), 'Claude Code 사용 한도에 걸렸어요. 오후 3:05 이후에 다시 할 수 있어요.'],
+    [new Error('rate limit, try again at 14:05'), 'Claude Code 사용 한도에 걸렸어요. 14:05 이후에 다시 할 수 있어요.'],
+    [new Error('429 Too Many Requests'), 'Claude Code 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.'],
+    [new Error('401 Unauthorized'), 'Claude Code 로그인이 필요해요. Claude 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.'],
+    [new Error('ECONNRESET'), 'Claude Code에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.'],
+    [new Error(''), 'Claude Code 작업을 끝내지 못했어요.'],
+    [new Error('weird thing'), 'Claude Code가 알려 준 오류를 그대로 옮겨요: weird thing'],
   ];
   const before = getLocale();
   try {
@@ -92,7 +92,7 @@ test('aiError: AI 실행부 오류 안내는 이 Mac 의 언어로 쓰고, 한�
     for (const [e, ko] of cases) assert.equal(friendlyAiError(e, 'claude'), ko);
     setLocale('en');
     for (const [e] of cases) assert.doesNotMatch(friendlyAiError(e, 'claude'), HANGUL);
-    assert.equal(friendlyAiError(new Error('usage limit reached · resets 3:05pm'), 'claude'), 'Claude hit its usage limit. You can try again after 3:05 PM.');
+    assert.equal(friendlyAiError(new Error('usage limit reached · resets 3:05pm'), 'claude'), 'Claude Code hit its usage limit. You can try again after 3:05 PM.');
     const limited = new Error('usage limit reached · resets 3:05pm');
     friendlyAiError(limited, 'claude');
     assert.equal(limited.code, 'ai_limit');
@@ -296,7 +296,7 @@ test('AI 실행부 오류는 폰이 다시 그릴 열쇠(key·params)를 함께 
     const r = aiErrorL10n(new Error('usage limit reached · resets 3:05pm'), 'claude');
     assert.equal(r.text, friendlyAiError(new Error('usage limit reached · resets 3:05pm'), 'claude'));
     assert.equal(r.key, 'agents.aiError.limitAt');
-    assert.equal(en.t(r.key, ipcErrorKey(r).params), 'Claude hit its usage limit. You can try again after 3:05 PM.');
+    assert.equal(en.t(r.key, ipcErrorKey(r).params), 'Claude Code hit its usage limit. You can try again after 3:05 PM.');
     assert.equal(aiErrorL10n(new Error('401 Unauthorized'), 'codex').key, 'agents.aiError.login');
     const own = aiErrorL10n(Object.assign(new Error('앱이 쓴 안내'), { own: true }), 'claude');
     assert.deepEqual(own, { text: '앱이 쓴 안내' });

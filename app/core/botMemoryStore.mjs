@@ -11,7 +11,7 @@
 //   쓰는 쪽  봇(주인 모드 호출의 <ohabout-remember>, Mac 만)과 주인(Mac 설정·작업 공간 패널, 폰 설정·대화 정보). 안전 모드 호출은 쓰지 않아요.
 //   계정 전환 reset() 이 세대(gen)를 올려요. 그 전에 시작한 읽기·저장은 결과를 버리고(사본·화면·메모리에 쓰지 않음) 409 다시 보내기도 멈춰요(myStyleStore.mjs 와 같은 방식).
 // Electron·Node 전용 API 를 쓰지 않아요(방 핵심의 규칙). 시험: app/test/botMemory.test.mjs, mobile/test/bot-memory.test.mjs
-import { addLines, cleanMemory, deleteLine, editLine, emptyMemory, liveLines, memoryKey, mergeMemory } from './botMemoryMerge.mjs';
+import { addLines, cleanMemory, deleteLine, editLine, emptyMemory, liveLines, memoryKey, mergeMemory, restoreLine } from './botMemoryMerge.mjs';
 import { openAtRest, revAcceptable, saveSealed, sealAtRest } from './sealed.mjs';
 import { koT } from './i18n/index.mjs';
 
@@ -186,11 +186,12 @@ export class BotMemoryStore {
     return added;
   }
 
-  /** 주인이 줄을 더하거나(add)·고치거나(edit)·지워요(remove). */
-  edit(roomId, { op, id = '', text = '' }) {
+  /** 주인이 줄을 더하거나(add)·고치거나(edit)·지우거나(remove)·방금 지운 줄을 되살려요(restore, line: 지우기 전 줄). */
+  edit(roomId, { op, id = '', text = '', line = null }) {
     return this.update(roomId, (doc) => (op === 'add' ? addLines(doc, [{ text }], { by: 'owner', now: this.now() }).doc
       : op === 'edit' ? editLine(doc, id, text, { now: this.now() })
-        : op === 'remove' ? deleteLine(doc, id, { now: this.now() }) : doc));
+        : op === 'remove' ? deleteLine(doc, id, { now: this.now() })
+          : op === 'restore' && line ? restoreLine(doc, line, { now: this.now() }) : doc));
   }
 
   /** 방 기억이 있는 대화 목록(서버, 내용 없이 키·판·시각만) */

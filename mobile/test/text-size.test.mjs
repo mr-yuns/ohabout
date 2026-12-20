@@ -39,7 +39,7 @@ test('글씨 크기: CSS 는 변수로 text-size-adjust 를 받고, 앱은 첫 �
   assert.ok(main.indexOf('applyTextSize(readTextSize())') > 0 && main.indexOf('applyTextSize(readTextSize())') < main.indexOf("import('./boot.jsx')"), '렌더 전에 적용'); // 그리기는 boot.jsx(시작부가 뒤에 불러요)
   const me = read('src/ui/Me.jsx');
   assert.match(me, /aria-label=\{t\('mobile\.me\.textSize'\)\}/);
-  assert.equal(ko('mobile.me.textSize'), '글씨 크기');
+  assert.equal(ko('mobile.me.textSize'), '글자 크기'); // Mac settings.font·용어집과 같은 낱말(PH-024)
   assert.deepEqual(TEXT_SIZES.map((s) => ko(`mobile.me.size.${s.value}`)), ['작게', '보통', '크게']);
   assert.match(me, /saveTextSize\(s\.value\)/);
   assert.doesNotMatch(me, /name="theme-mode"|name="text-size"/, '밝기·글씨 크기는 라디오 목록이 아님');

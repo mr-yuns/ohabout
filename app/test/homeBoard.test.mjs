@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, boardUnread, HOME_ORDER, memoWhen, roomMentions, roomNeedsLook, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
+import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, latestDone, boardUnread, HOME_ORDER, memoWhen, roomMentions, roomNeedsLook, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
 import { readKoSource } from './koSource.mjs';
 
 const at = (d) => `2026-12-0${d}T01:00:00Z`;
@@ -135,6 +135,11 @@ test('홈 숫자 카드: 실제 자료로 계산하고, 자료가 없으면 0 �
   assert.equal(stats.doneN, 3, '기다리는 작업은 끝난 작업이 아니에요');
   assert.equal(stats.doneSub, '3개를 마쳤어요', '어제와의 비교 문구는 쓰지 않아요');
   assert.equal(boardStats({ rows: [{ key: 'n', at: at(5), fresh: true }, { key: 'r', at: at(5) }], activity: { r: true }, now }).doneN, 0, '새 작업·일하는 중은 끝난 작업이 아니에요');
+  // 카드를 누르면 여는 작업(MF-01): 카드가 세는 것 가운데 가장 최근 것, 없으면 null
+  assert.equal(latestDone({ rows: [rows[2], rows[1], rows[0], rows[3]], waiting, now }).key, 'a');
+  assert.equal(latestDone({ rows: [rows[1], rows[0]], failed: { a: true }, now }).key, 'b', '실패한 작업은 끝난 작업이 아니에요');
+  assert.equal(latestDone({ rows: [rows[3], rows[4]], waiting, now }), null, '오늘 끝난 것이 없으면 null');
+  assert.equal(latestDone({ now }), null);
 });
 
 test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
@@ -168,16 +173,19 @@ test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널
   assert.match(css, /\.board-cols \{ gap: 16px; align-items: stretch; \}/, '두 카드 높이를 맞춰요');
 });
 
-test('홈 숫자 카드는 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정): 기다림 → 기다리는 첫 작업, 질문 → 가장 급한 판정·질문, 안 읽은 것 → 이 화면의 카드, 끝남 → 에이전트 목록', () => {
+test('홈 숫자 카드는 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정): 기다림 → 기다리는 첫 작업, 질문 → 가장 급한 판정·질문, 안 읽은 것 → 이 화면의 카드, 끝남 → 오늘 끝난 가장 최근 작업(MF-01)', () => {
   const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const fn = app.slice(app.indexOf('const boardStat = (key, ask = null) => {'), app.indexOf('async function openBoardAgent'));
+  const fn = app.slice(app.indexOf('const boardStat = (key, item = null) => {'), app.indexOf('async function openBoardAgent'));
   assert.ok(fn.length > 0);
   assert.doesNotMatch(fn, /setOverlay|myTurn/);
   assert.match(fn, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : showList\('agent'\);/);
-  assert.match(fn, /if \(key === 'ask'\) return ask \? openTurnItem\(ask\) : showList\('channel'\);/);
-  assert.match(fn, /showList\('agent'\);\n\s+if \(key === 'done'\)/);
+  assert.match(fn, /if \(key === 'ask'\) return item \? openTurnItem\(item\) : showList\('channel'\);/);
+  // 끝남: 홈 에이전트 줄을 누를 때와 같은 길로 그 작업을 열고, 없으면 '답을 기다리는 작업' 카드처럼 에이전트 목록. 목록을 굴리기만 하지 않아요.
+  assert.match(fn, /if \(key === 'done'\) return item \? openBoardAgent\(item\) : showList\('agent'\);/);
+  assert.doesNotMatch(fn, /solo-day|scrollIntoView/);
   assert.doesNotMatch(app, /only: 'asks'|only: 'agent'|overlay\.only/);
   const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
+  assert.match(board, /if \(key === 'done'\) return onStat\?\.\(key, latestDone\(\{ rows: agents\?\.rows \|\| \[\], waiting, failed, activity \}\)\);/, '카드가 세는 것과 같은 자료로 고름');
   assert.match(board, /if \(key !== 'unread'\) return onStat\?\.\(key, key === 'ask' \? sortTurn\(spaceAsks\)\[0\] \|\| null : null\);/, '질문은 이 워크스페이스의 가장 급한 것(내 차례와 같은 줄 세우기)');
   assert.match(board, /setAllUnread\(true\);\n\s+return unreadRef\.current\?\.scrollIntoView/);
   assert.match(board, /onClick=\{\(\) => stat\(key\)\}/);

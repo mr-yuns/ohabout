@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
-import { addLines, capMemory, cleanMemory, deleteLine, editLine, emptyMemory, liveLines, mergeMemory, memoryKey, MEMORY_LINES_MAX, TOMBSTONE_DAYS } from '../core/botMemoryMerge.mjs';
+import { addLines, capMemory, cleanMemory, deleteLine, editLine, emptyMemory, liveLines, mergeMemory, memoryKey, MEMORY_LINES_MAX, restoreInput, restoreLine, TOMBSTONE_DAYS } from '../core/botMemoryMerge.mjs';
 import { openAtRest, saveSealed, sealAtRest } from '../core/sealed.mjs';
 
 const T0 = Date.parse('2026-11-30T00:00:00Z');
@@ -32,6 +32,26 @@ test('지운 줄은 다른 기기의 옛 사본과 합쳐도 되살아나지 않
   const later = mergeMemory(merged, base, { now: T0 + (TOMBSTONE_DAYS + 1) * 864e5 });
   assert.deepEqual(texts(later), ['남길 줄']);
   assert.ok(!later.lines.some((l) => l.id === id), '30일 지난 표시는 정리');
+});
+
+test('지운 줄 되돌리기(C-009): 같은 글·근거·쓴 쪽·시각·보이는 자리로 새 번호의 줄이 생기고, 다른 기기의 옛 사본과 합쳐도 한 줄만 남아요', () => {
+  const first = addLines(emptyMemory(5), [{ text: '배포는 금요일', src: [10, 12], vis: 9, msg: 40 }], { by: 'bot', now: T0 }).doc;
+  const base = addLines(first, [{ text: '회의는 월요일' }], { now: T0 + 500 }).doc;
+  const gone = liveLines(base)[0];
+  const phoneOld = base; // 지우기 전 사본을 가진 다른 기기
+  const deleted = deleteLine(base, gone.id, { now: T0 + 1000 });
+  const back = restoreLine(deleted, restoreInput(gone), { now: T0 + 2000 });
+  const line = liveLines(back).find((l) => l.text === '배포는 금요일');
+  assert.notEqual(line.id, gone.id, '지운 표시는 늘 이겨 같은 번호로는 되살리지 않아요');
+  assert.deepEqual({ ...line, id: '' }, { ...gone, id: '' }, '글·근거·쓴 쪽·시각·vis·msg 는 그대로(차례도 그대로)');
+  assert.deepEqual(texts(back), ['배포는 금요일', '회의는 월요일']);
+  for (const merged of [mergeMemory(back, phoneOld, { now: T0 + 3000 }), mergeMemory(phoneOld, back, { now: T0 + 3000 })]) {
+    assert.deepEqual(texts(merged), ['배포는 금요일', '회의는 월요일'], '옛 번호의 줄은 지운 표시가 이기고 되살린 줄 하나만');
+  }
+  // 같은 글의 살아 있는 줄이 이미 있으면(그사이 다시 적음) 그대로, 모양이 틀린 입력은 받지 않아요
+  assert.deepEqual(restoreLine(back, restoreInput(gone), { now: T0 + 4000 }), cleanMemory(back));
+  for (const bad of [null, 'x', {}, { text: '   ' }, { text: 3 }]) assert.equal(restoreInput(bad), null);
+  assert.equal(liveLines(restoreLine(deleted, restoreInput({ text: '새로', by: 'nobody', at: 'nope', src: 'x' }), { now: T0 + 5000 })).find((l) => l.text === '새로').by, 'owner');
 });
 
 test('같은 줄을 둘 다 고치면 at 이 늦은 쪽이 이겨요', () => {

@@ -174,7 +174,7 @@ const RESULT = {
   tidied: () => 'Tidied up the memory.',
 };
 const TAIL = {
-  acpSafe: '(Runs started by someone else\'s message don\'t continue on this Mac with an ACP agent. To allow this, switch the bot\'s platform to Claude or Codex.)',
+  acpSafe: '(Runs started by someone else\'s message don\'t continue on this Mac with an ACP agent. To allow this, switch the bot\'s platform to Claude Code or Codex.)',
   pcDenied: '(The bot\'s owner didn\'t allow the work on this Mac.)',
 };
 const resultText = (p, h) => (typeof p.result === 'string' && p.result.startsWith('@') && Object.hasOwn(RESULT, p.result.slice(1)) ? RESULT[p.result.slice(1)](p, h) : p.result == null ? '' : String(p.result));

@@ -50,17 +50,52 @@ import { useScreenFail } from '../lib/appNotice.js';
 
 const TONES = [0, 1, 2, 3, 4, 5]; // 아바타 색(styles.css 의 tone-0 … tone-5)
 
-// 설정 › 계정 › 로그인한 기기: 서버가 아는 이 계정의 로그인 기기(폰·Mac). 다른 기기는 로그아웃시킬 수 있어요.
+// 기기 이름 바꾸기(PATCH /api/me/devices/:id): 작은 창(내 방식 이름 바꾸기와 같은 모양). 옛 서버는 이 경로가 없어(not_found) 까닭을 알려요.
+function DeviceRename({ d, onClose, onDone }) {
+  const { t } = useT();
+  const [name, setName] = useState(d.device || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const changed = name.trim() !== (d.device || ''); // 비우고 저장하면 자동 이름(이 기기가 알려 주는 이름)으로 돌아가요(PH-023)
+  async function save() {
+    if (busy || !changed) return;
+    setBusy(true);
+    setError('');
+    try {
+      await window.room.api('PATCH', `/api/me/devices/${d.id}`, { name: name.trim() });
+      onDone();
+    } catch (e) { setError(e?.code === 'not_found' ? t('account.devices.renameOldServer') : e.message); setBusy(false); }
+  }
+  return (
+    <Modal lockOutside size="sm" title={t('account.devices.renameTitle')} onClose={onClose} foot={(
+      <>
+        <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} disabled={!changed} onClick={save}>{t('common.save')}</BusyButton>
+      </>
+    )}>
+      <input className="input" autoFocus data-autofocus value={name} maxLength={60} aria-label={t('account.devices.newName')}
+        placeholder={d.client === 'mobile' ? t('account.devices.phone') : t('account.devices.mac')}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === 'Enter') { e.preventDefault(); save(); } }} />
+      {error ? <span className="hint warn" role="alert">{sentenceLines(error)}</span> : <span className="hint">{t('account.devices.renameAutoHint')}</span>}
+    </Modal>
+  );
+}
+
+// 설정 › 계정 › 로그인한 기기: 서버가 아는 이 계정의 로그인 기기(폰·Mac). 기기 이름을 바꾸고(이 기기 포함), 다른 기기는 로그아웃시킬 수 있어요.
+// 내 다른 기기에서 이름을 바꾸면 서버가 devices.changed 를 보내 다시 읽어요.
 function DevicesGroup({ onToast, refreshRef = null }) {
   const { t } = useT();
   const [list, setList] = useState(null);
   const [menu, setMenu] = useState(null);
   const [ask, setAsk] = useState(null);
+  const [renaming, setRenaming] = useState(null);
   const [loadError, setLoadError] = useState('');
   const fetchList = () => window.room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setLoadError(''); });
   const load = () => fetchList().catch((e) => setLoadError(e.message || t('account.devices.loadError')));
   if (refreshRef) refreshRef.current = fetchList;
   useEffect(() => { load(); }, [t]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => window.room.onEvent?.((m) => { if (m?.type === 'devices.changed') fetchList().catch(() => {}); }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // 못 불러왔으면 붉은 줄 + [다시 시도] 대신 앱 맨 위 안내 띠(↻ = 다시 읽기), 여기는 중립 한 줄.
   useScreenFail(loadError && !list ? loadError : '', () => { setLoadError(''); return load(); });
   if (!list && !loadError) return null;
@@ -76,18 +111,20 @@ function DevicesGroup({ onToast, refreshRef = null }) {
           <div key={d.id} className="set-row set-dev">
             <span className="set-devic" aria-hidden="true">{d.client === 'mobile' ? <Icon.Phone size={18} /> : <Icon.Laptop size={18} />}</span>
             <div className="set-title-wrap"><div className="set-title"><b>{d.device || (d.client === 'mobile' ? t('account.devices.phone') : t('account.devices.mac'))}</b>{d.current && <span className="me-tag">{t('account.devices.thisMac')}</span>}</div><p className="set-row-desc">{sub(d)}</p></div>
-            {!d.current && <button type="button" className="icon-btn" aria-label={t('account.devices.menuFor', { name: d.device || t('account.devices.device') })} aria-haspopup="menu" title={t('account.devices.menu')} onClick={(e) => setMenu({ d, el: e.currentTarget })}><Icon.More size={16} /></button>}
+            <button type="button" className="icon-btn" aria-label={t('account.devices.menuFor', { name: d.device || t('account.devices.device') })} aria-haspopup="menu" title={t('account.devices.menu')} onClick={(e) => setMenu({ d, el: e.currentTarget })}><Icon.More size={16} /></button>
           </div>
         ))}
       </div>
       {menu && (
         <Menu anchor={menu.el} align="right" width={220} onClose={() => setMenu(null)}>
-          <MenuItem icon={<Icon.Edit size={15} />} onClick={() => { setMenu(null); onToast(t('account.devices.renameHint')); }}>{t('account.devices.rename')}</MenuItem>
-          <MenuItem danger icon={<Icon.Exit size={15} />} onClick={() => { const d = menu.d; setMenu(null); setAsk(d); }}>{t('account.devices.signOut')}</MenuItem>
+          <MenuItem icon={<Icon.Edit size={15} />} onClick={() => { const d = menu.d; setMenu(null); setRenaming(d); }}>{t('account.devices.rename')}</MenuItem>
+          {/* 이 기기의 로그아웃은 계정의 [로그아웃]에서 해요(여기는 이름 바꾸기만) */}
+          {!menu.d.current && <MenuItem danger icon={<Icon.Exit size={15} />} onClick={() => { const d = menu.d; setMenu(null); setAsk(d); }}>{t('account.devices.signOut')}</MenuItem>}
         </Menu>
       )}
       {ask && <Confirm title={t('account.devices.askSignOut', { name: ask.device || t('account.devices.thisDevice') })} confirmLabel={t('account.signOut')} danger onClose={() => setAsk(null)}
         onConfirm={async () => { try { await window.room.api('DELETE', `/api/me/devices/${ask.id}`); onToast(t('account.devices.signedOut')); await load(); } catch (e) { onToast(e.message, null, 'error'); } setAsk(null); }} />}
+      {renaming && <DeviceRename d={renaming} onClose={() => setRenaming(null)} onDone={() => { setRenaming(null); onToast(t('account.devices.renamed')); load(); }} />}
     </>
   );
 }
@@ -2169,7 +2206,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     ...(user.isAdmin ? [{ id: 'feedback', group: 'admin', label: t('settings.nav.feedback'), icon: <Icon.Chat size={16} />, keys: t('settings.keys.feedback') }] : []),
     ...(user.isAdmin && user.moderationReports === true ? [{ id: 'moderation', group: 'admin', label: t('settings.nav.moderation'), icon: <Icon.Flag size={16} />, keys: t('settings.keys.moderation') }] : []),
     ...(user.isAdmin ? [{ id: 'server', group: 'admin', label: t('settings.nav.server'), icon: <Icon.Server size={16} />, keys: t('settings.keys.server') }] : []),
-    ...(user.userBlocks === true ? [{ id: 'blocked', group: 'privacy', label: t('settings.nav.blocked'), icon: <Icon.Lock size={16} />, keys: t('settings.keys.blocked') }] : []),
+    ...(user.userBlocks === true ? [{ id: 'blocked', group: 'privacy', label: t('settings.nav.blocked'), icon: <Icon.PersonRemove size={16} />, keys: t('settings.keys.blocked') }] : []),
     ...(user.moderationReports === true ? [{ id: 'reports', group: 'privacy', label: t('settings.nav.reports'), icon: <Icon.Flag size={16} />, keys: t('settings.keys.reports') }] : []),
     { id: 'about', group: 'app', label: t('settings.nav.about'), icon: <Icon.Info size={16} />, keys: t('settings.keys.about', { news: !!onWhatsNew }) },
   ];
@@ -2276,7 +2313,7 @@ function ReplacementRequests() {
       {problem && <p className="error-text" role="alert">{problem}</p>}
       {requests.map(request => (
         <div className="user-row" key={request.requestId}>
-          <div>{request.device || t('settings.newDevice.unknown')}</div>
+          <div>{request.device ? t('settings.newDevice.reported', { device: request.device }) : t('settings.newDevice.unknown')}</div>
           <BusyButton className="btn sm" disabled={!!busyId} busy={busyId === request.requestId} onClick={() => decide(request.requestId, true)}>{t('ui.approve')}</BusyButton>
           <BusyButton className="btn sm text" disabled={!!busyId} onClick={() => decide(request.requestId, false)}>{t('ui.reject')}</BusyButton>
         </div>

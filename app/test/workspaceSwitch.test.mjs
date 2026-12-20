@@ -561,7 +561,7 @@ test('K9: 칩·구분 줄·고르기 줄·확인 카드에 보이는 이름은 �
     for (const p of h.orch.workspacePlatforms(1)) assert.equal(p.name, aiLabelOf(p.id), `${p.id}: 목록 이름`);
     const r = await h.orch.wsSetPlatform(1, 'claude');
     assert.equal(h.log().at(-1).text, switchLine({ name: aiLabelOf('claude'), count: r.count }));
-    assert.match(h.log().at(-1).text, /^Claude로 바꿨어요/);
+    assert.match(h.log().at(-1).text, /^Claude Code로 바꿨어요/);
     for (const id of CHAT_PLATFORM_IDS) assert.equal(shortAiName(id), aiLabelOf(id), `${id}: 메인의 이름과 화면 고르기 줄의 이름이 같음`);
   } finally { h.done(); }
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');

@@ -274,7 +274,7 @@ export function botStatus(bot, info = {}, now = Date.now()) {
   const asks = Number(info.asks) || 0;
   const runs = info.runs || [];
   const active = info.active || [];
-  if (asks > 0) return { key: 'asks', tone: 'warn', text: t('bots.status.asks', { asks }) };
+  if (asks > 0) return { key: 'asks', tone: 'warn', text: t('bots.status.asks') }; // 수는 줄 끝 빨간 숫자 하나로(MF-08)
   const live = active[0] || runs.find((r) => LIVE.includes(r.state));
   if (live) return { key: 'running', tone: 'acc', text: live.step ? t('bots.status.workingStep', { step: live.step }) : t('bots.status.working') };
   const waiting = runs.filter((r) => r.state === 'waiting_mac').length;

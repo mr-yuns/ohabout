@@ -26,7 +26,7 @@ test('초대받은 작업 흐름 채널: 고른 적 없으면 기본 AI 로 맞�
   assert.deepEqual(o.calls, [['POST', '/api/rooms/5/join', { role: 'QA', ai: 'claude', onlyIfUnchosen: true, chosen: false }]]);
   assert.equal(rooms[0].myAi, 'claude');
   assert.equal(o.stored[5], undefined);
-  assert.match(o.lines[0][1], /기본 플랫폼\(Claude\)으로 맞췄어요/);
+  assert.match(o.lines[0][1], /기본 플랫폼\(Claude Code\)으로 맞췄어요/);
 });
 
 test('그 사이 다른 Mac 에서 먼저 정해 서버가 바꾸지 않았으면 반영하지도 알리지도 않음', async () => {

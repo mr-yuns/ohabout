@@ -361,10 +361,10 @@ test('무엇이 깨웠나: 외부 이벤트는 "GitHub 이벤트(CI 실패) · �
   assert.equal(ev('jira', 'issue.transitioned', 'SHOP-12').where, 'Jira 이벤트(상태 바뀜) · SHOP-12');
   assert.equal(ev('github', 'odd.thing', '').where, 'GitHub 이벤트(odd.thing)', '모르는 이벤트는 이름 그대로, 곳 없으면 뺌');
   const call = sourceWhere({ kind: 'ext', source: 'github', ext: { label: 'owner/api#42' } }, { kind: 'call' }, { asker: '@octocat' });
-  assert.deepEqual(call, { where: 'GitHub owner/api#42', who: '@octocat님이 부른' });
+  assert.deepEqual(call, { where: 'GitHub owner/api#42', who: '@octocat 님이 부른' });
   assert.equal(sourceWhere({ kind: 'ext', source: 'github', ext: { label: 'owner/api#42' } }, { kind: 'call' }).who, 'GitHub owner/api#42에서 부른');
   assert.deepEqual(sourceWhere({ kind: 'webhook' }, {}), { where: '웹훅', who: '웹훅으로 시작한' });
-  assert.deepEqual(sourceWhere({ kind: 'mention' }, {}, { asker: '이동료' }), { where: '멘션', who: '이동료님이 부른' });
+  assert.deepEqual(sourceWhere({ kind: 'mention' }, {}, { asker: '이동료' }), { where: '멘션', who: '이동료 님이 부른' });
   assert.equal(sourceWhere({ kind: 'schedule' }).where, '예약');
   assert.equal(sourceWhere({ kind: 'chat' }).where, '봇 대화');
 });

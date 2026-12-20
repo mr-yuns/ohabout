@@ -11,7 +11,7 @@
 .approval-strip { align-self: stretch; max-width: none; margin: 58px 12px 6px; height: auto; min-height: 38px; padding: 4px 6px 4px 12px; gap: 10px; border-radius: var(--r-ctl); background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); }
 .approval-strip svg { color: var(--accent-ink); }
 .approval-strip .btn:not(.primary) { color: var(--ink); }
-.approval-strip-go { height: auto; padding: 0 6px; background: none; color: inherit; font-size: var(--fs-ui); font-weight: 400; }
+.approval-strip-go { height: auto; padding: 0 var(--sp-1); background: none; color: inherit; font-size: var(--fs-ui); font-weight: 400; }
 .approval-strip:hover .approval-strip-go { background: none; text-decoration: underline; }
 .approval-strip.manage-strip, .approval-strip.update-strip, .approval-strip.quit-wait-strip { background: var(--surface); border-color: var(--line); color: var(--ink); }
 .approval-strip.manage-strip svg { color: var(--sub); }

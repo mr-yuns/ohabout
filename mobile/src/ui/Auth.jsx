@@ -299,7 +299,7 @@ export function Pending({ room, who, onBack }) {
   );
   return (
     <main className="m-center m-pending m-pullwrap" role="status" {...pull.bind}>{pull.indicator}<span className="ring acc glass-panel"><Ico n="clock" s={36} /></span><b>{t('auth.login.waitTitle')}</b>{domain && <p>{t('auth.login.waitCandidate', { domain })}</p>}
-      {who?.email ? <GlassPanel tier="strong" className="m-person" style={{ marginTop: 14 }}><span className={`avatar tone${toneOf(who.email)}`}>{String(name[0] || '').toUpperCase()}</span><span className="tx"><b>{name}</b><small>{who.title ? `${who.title} · ${who.email}` : who.email}</small></span><span className="chip warn">{t('settings.users.pending')}</span></GlassPanel> : null}
+      {who?.email ? <GlassPanel tier="strong" className="m-person" style={{ marginTop: 14 }}><span className={`avatar tone${toneOf(who.email)}`}>{String(name[0] || '').toUpperCase()}</span><span className="tx"><b>{name}</b><small>{who.title ? `${who.title} · ${who.email}` : who.email}</small></span><span className="chip warn">{t('auth.login.pendingChip')}</span></GlassPanel> : null}
       <GlassPanel tier="strong" className="m-card m-steps"><Steps items={steps} /></GlassPanel>
       {canCheck ? <p className="m-note center m-checking" aria-live="polite">{checking ? <><MSpin />{t('auth.login.checking')}</> : t('auth.login.every5')}</p> : <p className="m-note center">{t('mobile.auth.reLogin')}</p>}
       {problem ? <Err>{problem}</Err> : null}

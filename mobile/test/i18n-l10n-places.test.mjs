@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 const here = fileURLToPath(new URL('..', import.meta.url));
 const hangul = /[가-힣]/;
 const textOf = (html) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
-const KO_TEXT = 'Dana님이 방금 둔 수를 무르자고 해요';
+const KO_TEXT = 'Dana 님이 방금 둔 수를 무르자고 해요';
 const EN_TEXT = 'Dana asked to undo the last move';
 const l10n = { key: 'games.omok.note.undoOther', params: { name: 'Dana' } };
 const note = { id: 4, roomId: 10, kind: 'chat', authorId: 2, authorName: 'Dana', body: KO_TEXT, l10n, meta: {}, createdAt: '2026-12-08T01:06:00Z' };

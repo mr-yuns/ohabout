@@ -43,13 +43,13 @@ test('내 봇 시트: 기본 따르기 중이면 "지금"은 기본 따르기 �
   assert.match(follow, /aria-checked="true"/);
   assert.doesNotMatch(follow, /disabled/, '고른 줄은 막힌 줄 모양이 아님');
   assert.match(follow, new RegExp(`<span class="bs-hint">${now} · `));
-  const claude = rowOf(html, 'Claude');
+  const claude = rowOf(html, 'Claude Code');
   assert.match(claude, /aria-checked="false"/);
   assert.doesNotMatch(claude, new RegExp(`class="bs-hint">${now}`), '플랫폼 줄에는 상태 글만');
   assert.equal(html.split(`class="bs-hint">${now}`).length - 1, 1, '"지금"은 한 번');
   // 고정한 곳은 전처럼 그 플랫폼 줄이 고른 줄 · 지금, 따를 기본값이 없으면 기본 따르기 줄은 막혀요
   const pinned = sheet({ userId: 1, role: '', ai: 'claude', aiPinned: true }, 'none');
-  assert.match(rowOf(pinned, 'Claude'), new RegExp(`aria-checked="true"[\\s\\S]*class="bs-hint">${now}</span>`));
+  assert.match(rowOf(pinned, 'Claude Code'), new RegExp(`aria-checked="true"[\\s\\S]*class="bs-hint">${now}</span>`));
   assert.match(rowOf(pinned, ko('bots.core.followDefault')), /disabled/);
 });
 

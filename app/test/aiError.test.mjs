@@ -4,16 +4,16 @@ import assert from 'node:assert/strict';
 import { friendlyAiError, limitTime } from '../electron/aiError.mjs';
 
 test('흔한 오류는 영어 원문 없이 할 일을 알림: 실행 못 함·사용 한도(풀리는 시각)·로그인·네트워크', () => {
-  assert.equal(friendlyAiError(new Error('spawn /opt/homebrew/bin/claude ENOENT'), 'claude'), 'Claude를 실행하지 못했어요. 설치를 확인해 주세요.');
+  assert.equal(friendlyAiError(new Error('spawn /opt/homebrew/bin/claude ENOENT'), 'claude'), 'Claude Code를 실행하지 못했어요. 설치를 확인해 주세요.');
   assert.equal(friendlyAiError(new Error("You've hit your usage limit. resets 2:40pm"), 'codex'), 'Codex 사용 한도에 걸렸어요. 오후 2:40 이후에 다시 할 수 있어요.');
-  assert.equal(friendlyAiError(new Error('rate limit exceeded'), 'claude'), 'Claude 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.');
-  assert.equal(friendlyAiError(new Error('401 Unauthorized'), 'claude'), 'Claude 로그인이 필요해요. Claude 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.');
-  assert.equal(friendlyAiError(new Error('getaddrinfo ENOTFOUND api.anthropic.com'), 'claude'), 'Claude에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.');
+  assert.equal(friendlyAiError(new Error('rate limit exceeded'), 'claude'), 'Claude Code 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.');
+  assert.equal(friendlyAiError(new Error('401 Unauthorized'), 'claude'), 'Claude Code 로그인이 필요해요. Claude 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.');
+  assert.equal(friendlyAiError(new Error('getaddrinfo ENOTFOUND api.anthropic.com'), 'claude'), 'Claude Code에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.');
 });
 
 test('모르는 오류: 우리말이면 그대로, 영어 원문이면 한 줄로 붙이고, 이미 다듬은 안내(friendly)는 건드리지 않음', () => {
   assert.equal(friendlyAiError(new Error('Codex가 답하지 않아요(thread/start). 잠시 뒤 다시 해 주세요.'), 'codex'), 'Codex가 답하지 않아요(thread/start). 잠시 뒤 다시 해 주세요.');
-  assert.equal(friendlyAiError(new Error('Claude Code process exited with code 1'), 'claude'), 'Claude가 알려 준 오류를 그대로 옮겨요: Claude Code process exited with code 1');
+  assert.equal(friendlyAiError(new Error('Claude Code process exited with code 1'), 'claude'), 'Claude Code가 알려 준 오류를 그대로 옮겨요: Claude Code process exited with code 1');
   assert.equal(friendlyAiError(Object.assign(new Error('rate limit 이지만 다듬은 글'), { friendly: true }), 'claude'), 'rate limit 이지만 다듬은 글');
   assert.equal(friendlyAiError(new Error(''), 'codex'), 'Codex 작업을 끝내지 못했어요.');
 });

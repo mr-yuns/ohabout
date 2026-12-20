@@ -164,7 +164,10 @@
 .task-pick { position: relative; gap: var(--sp-1); max-width: 100%; }
 .task-pick > svg { flex: none; color: var(--sub); }
 .task-pick select { min-width: 0; max-width: 12rem; min-height: var(--tap); margin: -6px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
-.task-start-tools { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+/* 새 작업 줄(PH-018): [그림 붙이기] · [승인 방식 ⌄] ……… [플랫폼 칩]. 한 줄에 다 안 들어가면 플랫폼 칩이 다음 줄 오른쪽으로 내려가
+   두 칩 글이 다 보여요(작업 입력칸 줄 .ai-composer-end 와 같은 방식). 플랫폼 칩은 그 줄 끝까지 "모델 · 추론 강도"를 써요. */
+.task-start-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
 .task-start-tools .grow { flex: 1 1 auto; }
-.task-start-tools .ai-chip { max-width: 100%; } /* 새 작업 줄에는 칩 하나뿐이라 "모델 · 추론 강도"를 줄 끝까지 써요(작업 입력칸 줄은 보내기와 한 묶음, .ai-composer-end) */
+.task-start-tools .composer-attach-tool { flex: none; }
+.task-start-tools .ai-chip { max-width: 100%; margin-left: auto; }
 .task-remember { margin: var(--sp-1) 0 var(--sp-3); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }

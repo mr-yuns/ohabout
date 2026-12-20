@@ -1,4 +1,6 @@
 // 에이전트 어댑터(app/electron/ai)가 화면에 내는 글(agents 영역; 에이전트 화면의 글은 agent 영역). 모델에게 가는 글과 로그는 여기 없어요.
+import { josa } from '../../roomTerms.mjs';
+
 export default {
   acp: {
     mode: '모드',
@@ -269,7 +271,7 @@ export default {
       userSettings: '내 설정',
     },
     allCommands: '모든 명령',
-    commandStartsWith: '‘{cmd}’로 시작하는 명령',
+    commandStartsWith: (p) => `‘${p.cmd}’${josa(p.cmd, '으로/로')} 시작하는 명령`,
     command: '명령 ‘{cmd}’',
     read: '‘{path}’ 읽기',
     readFiles: '파일 읽기',
@@ -304,10 +306,10 @@ export default {
     badSocket: '안전 실행에 쓸 수 없는 연결이에요.',
   },
   live: {
-    closed: 'Claude 작업이 닫혔어요.',
-    busy: 'Claude 작업이 다른 일을 하고 있어요.',
-    closing: 'Claude 작업을 닫았어요.',
-    ended: 'Claude가 끝났어요.',
+    closed: 'Claude Code 작업이 닫혔어요.',
+    busy: 'Claude Code 작업이 다른 일을 하고 있어요.',
+    closing: 'Claude Code 작업을 닫았어요.',
+    ended: 'Claude Code가 끝났어요.',
   },
   scope: {
     user: '사용자',
@@ -332,10 +334,10 @@ export default {
   claude: {
     notInstalled: 'Claude Code가 설치되어 있지 않아요.',
     noFolder: '작업 폴더를 찾을 수 없어요. 작업 폴더를 다시 연결하거나 선택해 주세요.',
-    forkFailed: 'Claude가 작업을 분기하지 못했어요.',
+    forkFailed: 'Claude Code가 작업을 분기하지 못했어요.',
     noPlanText: '(계획 글을 받지 못했어요.)',
-    unfinished: 'Claude가 일을 끝내지 못했어요 ({subtype}).{detail}',
-    restarted: (p) => `실행 설정이 바뀌어 Claude를 다시 시작했어요. 돌던 백그라운드 실행 ${p.n}개는 멈췄어요.`,
+    unfinished: 'Claude Code가 일을 끝내지 못했어요 ({subtype}).{detail}',
+    restarted: (p) => `실행 설정이 바뀌어 Claude Code를 다시 시작했어요. 돌던 백그라운드 실행 ${p.n}개는 멈췄어요.`,
     deferred: '백그라운드 실행이 도는 중이라 바뀐 실행 설정은 그 실행이 끝난 뒤 적용해요.',
     guardReason: '보호 파일(.git·.claude·CLAUDE.md 등)이라 늘 물어요.',
   },
@@ -387,7 +389,7 @@ export default {
     unfinished: 'Codex가 일을 끝내지 못했어요 ({status}).',
     resumeFailed: 'Codex 작업을 이어 가지 못했어요. {problem} ‘새 작업으로 시작’을 눌러 주세요.',
     startFailed: 'Codex를 시작하지 못했어요. {problem} Codex를 최신 버전으로 올려 주세요.',
-    hookWaiting: 'Codex 훅 ‘{name}’은 허용을 기다려서 돌지 않았어요. Codex 앱이나 터미널의 /hooks 에서 검토해 허용하면 Oh! About에서도 돌아요.',
+    hookWaiting: (p) => `Codex 훅 ‘${p.name}’${josa(p.name, '은/는')} 허용을 기다려서 돌지 않았어요. Codex 앱이나 터미널의 /hooks 에서 검토해 허용하면 Oh! About에서도 돌아요.`,
     savedAt: '저장한 곳: {path}',
     mcpConfirm: '{server} 확인 요청',
     ruleTool: '{server}의 ‘{name}’ 도구',
@@ -419,7 +421,7 @@ export default {
     launch: '{name}를 실행하지 못했어요. 설치를 확인해 주세요.',
     limitAt: (p) => `${p.name} 사용 한도에 걸렸어요. ${p.ap ? `${p.ap === 'am' ? '오전' : '오후'} ${p.hour % 12 || 12}:${p.minute}` : `${p.hour}:${p.minute}`} 이후에 다시 할 수 있어요.`,
     limit: '{name} 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.',
-    login: '{name} 로그인이 필요해요. {name} 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.',
+    login: (p) => `${p.name} 로그인이 필요해요. ${p.app || p.name} 앱이나 터미널에서 로그인한 뒤 다시 시도해 주세요.`,
     network: '{name}에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 시도해 주세요.',
     unfinished: '{name} 작업을 끝내지 못했어요.',
     relay: '{name}가 알려 준 오류를 그대로 옮겨요: {detail}',

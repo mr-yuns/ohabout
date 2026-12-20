@@ -118,6 +118,17 @@ test('에이전트 세션 시작은 선택한 모델을 전달하고 기본 선�
   assert.deepEqual(t.opened(sent), { op: 'solo.start', args: { ai: 'claude', folder: '/work/shop' } });
   t.answer(sent, { key: 'claude:new' });
   assert.equal(await legacy, 'claude:new');
+  // 새 작업 시트에서 승인 방식을 바꿨으면(PH-018) mode 도 함께, 바꾸지 않았으면(undefined) 보내지 않아요
+  const withMode = t.remote.solo.start('claude', '', 'opus', 'high', 'acceptEdits');
+  sent = t.sent.at(-1);
+  assert.deepEqual(t.opened(sent), { op: 'solo.start', args: { ai: 'claude', folder: '', model: 'opus', effort: 'high', mode: 'acceptEdits' } });
+  t.answer(sent, { key: 'claude:m' });
+  assert.equal(await withMode, 'claude:m');
+  const noMode = t.remote.solo.start('claude', '', 'opus', 'high', undefined);
+  sent = t.sent.at(-1);
+  assert.deepEqual(t.opened(sent), { op: 'solo.start', args: { ai: 'claude', folder: '', model: 'opus', effort: 'high' } });
+  t.answer(sent, { key: 'claude:n' });
+  await noMode;
 });
 
 test('서버가 넘기지 못함(remote_error)·답 없음·연결 끊김·로그아웃은 기다리던 요청을 끝냄', async () => {
@@ -572,4 +583,115 @@ test('follow-up answers use the original task grant before sending any text', as
       assert.deepEqual(grants, [{ provider: 'codex', scope: kind, roomId: target.roomId ?? null }]);
     }
   }
+});
+
+// PH-018 후속: 새 작업의 여러 파일. 동의를 받은 뒤에만 조각(solo.file)으로 올리고, 받은 첨부 번호를 solo.send 에 실어요.
+test('여러 파일: 동의(개인 요청·이미지·파일) 뒤 조각을 차례로 올리고 진행을 알리며, 마지막 조각의 SHA-256 이 내용과 같아요', async () => {
+  const { REMOTE_FILE_PART, REMOTE_BODY_MAX } = await import('@core/remote.mjs');
+  const { createHash } = await import('node:crypto');
+  const seen = [];
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 0, authorizeAi: async (g) => { seen.push(g.scope); return true; } });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const answer = (m, value) => { const s = sealToSelf({ t: 'result', re: m.id, ok: true, value }, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC1, body: s.body }); };
+  const doc = new Uint8Array(REMOTE_FILE_PART + 3).fill(9);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]);
+  const progress = [];
+  const p = remote.solo.send('claude:k1', '정리해 줘', { files: [{ name: '보고서.pdf', blob: new Blob([doc]), image: false }, { name: 'a.png', blob: new Blob([png]), image: true }], onProgress: (x) => progress.push(`${x.file}:${x.sent}/${x.total}`) });
+  const files = [];
+  const uploads = new Map();
+  for (let i = 0; i < 30 && files.length < 3; i += 1) {
+    await tick();
+    const m = sent[sent.length - 1];
+    if (!m || m.answered) continue;
+    m.answered = true;
+    const { op, args } = opened(m);
+    assert.ok(m.body.length <= REMOTE_BODY_MAX, '조각 하나가 잠근 body 상한 안');
+    if (op === 'consent.preflight') { answer(m, { provider: 'claude' }); continue; }
+    if (op === 'solo.file') {
+      const u = uploads.get(args.upload) || { chunks: [], name: args.name };
+      u.chunks.push(Buffer.from(args.data, 'base64url'));
+      uploads.set(args.upload, u);
+      if (args.part < args.parts - 1) { assert.equal(args.hash, undefined); answer(m, { received: args.part + 1 }); continue; }
+      const all = Buffer.concat(u.chunks);
+      assert.equal(args.hash, createHash('sha256').update(all).digest('hex'));
+      files.push([u.name, all.length]);
+      answer(m, { id: `id-${files.length}`, name: u.name, size: all.length, image: false });
+      continue;
+    }
+    assert.equal(op, 'solo.send');
+    assert.deepEqual(args, { key: 'claude:k1', text: '정리해 줘', files: ['id-1', 'id-2'], consentProvider: 'claude' }, '파일 내용·진행 함수는 보내기 요청에 싣지 않음');
+    answer(m, { queued: true });
+    break;
+  }
+  assert.deepEqual(await p, { queued: true });
+  assert.deepEqual(seen, ['private', 'images', 'files'], '그림은 이미지 동의, 그 밖은 파일 동의');
+  assert.deepEqual(files, [['보고서.pdf', doc.length], ['a.png', png.length]]);
+  assert.equal(progress.at(-1), `1:${doc.length + png.length}/${doc.length + png.length}`);
+  assert.equal(sent.filter((m) => opened(m).op === 'solo.file').length, 3, '128KB 조각: 문서 2조각 + 그림 1조각');
+});
+
+test('여러 파일: 파일 동의를 거절하면 내용을 하나도 보내지 않고, Mac 이 조각을 거절하면 어느 파일인지 알려요', async () => {
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 0, authorizeAi: async (g) => g.scope !== 'files' });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const reply = (m, body, to = remote) => { const s = sealToSelf({ t: 'result', re: m.id, ...body }, ME, { dir: 'm2p', from: 'mac-dev' }); to.onMessage({ type: 'remote', id: s.id, fromSid: MAC1, body: s.body }); };
+  const doc = { name: 'a.zip', blob: new Blob([new Uint8Array([1, 2, 3])]), image: false };
+  const denied = remote.solo.send('claude:k1', '비밀', { files: [doc] });
+  reply(sent[0], { ok: true, value: { provider: 'claude' } });
+  await assert.rejects(denied, { code: 'consent_required' });
+  assert.equal(sent.length, 1, '동의 확인만 오가고 파일 조각은 없음');
+  const allowed = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 0, authorizeAi: async () => true });
+  allowed.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const broken = allowed.solo.send('claude:k1', '비밀', { files: [doc] });
+  reply(sent[1], { ok: true, value: { provider: 'claude' } }, allowed);
+  for (let i = 0; i < 20 && sent.length < 3; i += 1) await tick();
+  assert.equal(opened(sent[2]).op, 'solo.file');
+  reply(sent[2], { ok: false, error: { code: 'bad_request', message: '파일이 중간에 손상되어 Mac에서 받지 못했어요.' } }, allowed);
+  await assert.rejects(broken, (e) => e.code === 'bad_request' && e.file === 'a.zip');
+  assert.equal(sent.length, 3, '실패하면 보내기 요청을 하지 않음');
+});
+
+// 감사 P2-4: 다시 시도는 Mac 이 이미 받은 파일을 다시 올리지 않고(id), 보내기 한 묶음 번호(batch)를 첫 조각에 실으며, Mac 이 바쁘면(busy) 쉬었다가 같은 조각을 다시 보내요
+test('여러 파일 다시 시도: 받은 번호는 다시 올리지 않고 묶음 번호를 첫 조각에 실으며, busy 면 같은 조각을 다시 보내요', async () => {
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 0, retryMs: 1, authorizeAi: async () => true });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const reply = (m, body) => { const s = sealToSelf({ t: 'result', re: m.id, ...body }, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC1, body: s.body }); };
+  const batch = 'batch-0123456789abcdef';
+  const uploaded = [];
+  const files = [
+    { name: 'old.txt', blob: new Blob([new Uint8Array([1])]), image: false, id: '00000000-0000-4000-8000-000000000001' },
+    { name: 'new.txt', blob: new Blob([new Uint8Array([2, 3])]), image: false },
+  ];
+  const p = remote.solo.send('claude:k1', '다시', { files, batch, onUploaded: (i, id) => uploaded.push([i, id]) });
+  const ops = [];
+  let busyOnce = true;
+  for (let i = 0; i < 60; i += 1) {
+    await tick();
+    const m = sent[sent.length - 1];
+    if (!m || m.answered) continue;
+    m.answered = true;
+    const { op, args } = opened(m);
+    ops.push(op);
+    if (op === 'consent.preflight') { reply(m, { ok: true, value: { provider: 'claude' } }); continue; }
+    if (op === 'solo.file') {
+      assert.equal(args.name, 'new.txt', '이미 받은 파일은 다시 올리지 않음');
+      assert.equal(args.batch, batch, '첫 조각에 묶음 번호');
+      if (busyOnce) { busyOnce = false; reply(m, { ok: false, error: { code: 'busy', message: 'Mac이 다른 파일을 받는 중이에요.' } }); continue; }
+      reply(m, { ok: true, value: { id: '00000000-0000-4000-8000-000000000002', name: 'new.txt', size: 2, image: false } });
+      continue;
+    }
+    assert.equal(op, 'solo.send');
+    assert.deepEqual(args.files, ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']);
+    assert.equal(args.batch, undefined, '묶음 번호는 보내기 요청에 싣지 않음');
+    reply(m, { ok: true, value: { queued: true } });
+    break;
+  }
+  assert.deepEqual(await p, { queued: true });
+  assert.deepEqual(ops.filter((o) => o === 'solo.file').length, 2, 'busy 뒤 같은 조각을 한 번 더');
+  assert.deepEqual(uploaded, [[1, '00000000-0000-4000-8000-000000000002']], '새로 받은 번호를 화면에 알림');
 });

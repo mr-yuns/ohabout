@@ -12,8 +12,8 @@ const noFolder = { roomId: 7, ready: false, notReady: '참고 폴더가 없어�
 
 test('aiNeedBlock: 고른 AI 를 이 Mac 에서 실행할 수 없으면 다듬기·요약도 막는다(폴더는 보지 않음)', () => {
   const down = { roomId: 7, ready: false, aiDown: true, ai: 'claude' };
-  assert.match(aiNeedBlock('ai', snap(), down), /이 Mac에서 Claude를 사용할 수 없어/);
-  assert.match(aiNeedBlock('task', snap(), down), /이 Mac에서 Claude를 사용할 수 없어/);
+  assert.match(aiNeedBlock('ai', snap(), down), /이 Mac에서 Claude Code를 사용할 수 없어/);
+  assert.match(aiNeedBlock('task', snap(), down), /이 Mac에서 Claude Code를 사용할 수 없어/);
   // 옛 AI 로 계산한 값(local.ai 가 다름)의 aiDown 은 믿지 않음
   assert.equal(aiNeedBlock('ai', snap(), { ...down, ai: 'codex' }), '');
   assert.equal(aiNeedBlock('ai', snap(), { ...noFolder, ai: 'claude' }), '');
@@ -170,7 +170,7 @@ test('4단계 검토 K4: 작업 공간에서 일하는 동작(task)은 작업 �
   const base = { roomId: 7, ai: 'kiro', ready: true, aiDown: false, wsAi: 'claude' };
   // 작업 공간 플랫폼(Claude)만 실행할 수 없음: task 는 막히고 Claude 이름으로, ai 는 지나감
   const wsDown = { ...base, wsReady: false, wsAiDown: true, wsNotReady: '이 Mac에서 Claude를 실행할 수 없어서' };
-  assert.match(aiNeedBlock('task', snap, wsDown), /Claude를 사용할 수 없어/);
+  assert.match(aiNeedBlock('task', snap, wsDown), /Claude Code를 사용할 수 없어/);
   assert.equal(aiNeedBlock('ai', snap, wsDown), '');
   // 봇 플랫폼(Kiro)만 실행할 수 없음: task 는 지나가고, ai 는 Kiro 이름으로 막힘
   const botDown = { ...base, ready: false, aiDown: true, wsReady: true, wsAiDown: false, wsNotReady: '' };

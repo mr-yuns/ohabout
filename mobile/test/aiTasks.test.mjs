@@ -94,7 +94,7 @@ test('작업 줄·기다림 카드·기록 속 보조 AI 줄을 Mac 과 같은 �
     assert.equal(draw('ko', React.createElement(StatusStrip, { tasks: done, since: now, scope: 's3' })), '');
     const wait = { state: 'scheduled', resetAt: now + 2 * 3600e3 + 13 * 60e3, n: 0, kind: 'five_hour', platform: 'claude', sub: 3 };
     const card = draw('ko', React.createElement(LimitCard, { wait, onAction: () => {} }));
-    assert.match(card, /Claude 사용 한도에 닿았어요/);
+    assert.match(card, /Claude Code 사용 한도에 닿았어요/);
     assert.match(card, /에 이어서 진행해요 · 2시간 13분 남음/);
     assert.match(card, /보조 에이전트 3개도 한도로 멈췄어요/);
     assert.match(card, /지금 취소/);

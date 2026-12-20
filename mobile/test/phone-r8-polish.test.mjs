@@ -17,7 +17,8 @@ test('목록 줄: 별·알림 끔 표시는 이름 글자의 세로 가운데, �
 
 test('홈 찾기: Mac 없이 맞는 채널이 없으면 빈 화면 대신 결과 없음 한 줄', () => {
   const src = read('../src/ui/Search.jsx');
-  assert.match(src, /query && !filtered && !rows\.length && !hits\.length && !asks\.length && !note \? <p className="sec-empty ms-none" role="status">\{t\('nav\.search\.noResult', \{ q: query \}\)\}/);
+  assert.match(src, /noResultShown\(\{ query, filtered, rows: rows\.length, hits: hits\.length, asks: asks\.length, note, searched \}\) \? <p className="sec-empty ms-none" role="status">\{t\('nav\.search\.noResult', \{ q: query \}\)\}/);
+  assert.match(src, /export const noResultShown = \(\{ query, filtered, rows, hits, asks, note, searched \}\) => !!query && !filtered && !rows && !hits && \(asks \? !!searched : !note\);/, 'Mac 없이(묻기 줄·안내 없음) 맞는 채널이 없으면 바로');
 });
 
 test('판정 요청은 어디서나 깃발 + "판정 요청"(방 카드와 같게, ✓✓ 는 모두 읽음 단추에만)', () => {

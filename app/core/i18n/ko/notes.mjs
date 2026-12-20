@@ -171,7 +171,7 @@ const RESULT = {
   tidied: () => '기억을 정리했어요.',
 };
 const TAIL = {
-  acpSafe: '(남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 이어 일하지 않아요. 이 일을 PC에서 하려면 봇 플랫폼을 Claude·Codex 로 바꿔 주세요.)',
+  acpSafe: '(남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 이어 일하지 않아요. 이 일을 PC에서 하려면 봇 플랫폼을 Claude Code·Codex 로 바꿔 주세요.)',
   pcDenied: '(봇 주인이 이 Mac에서 하는 작업을 허용하지 않았어요.)',
 };
 const resultText = (p) => (typeof p.result === 'string' && p.result.startsWith('@') && Object.hasOwn(RESULT, p.result.slice(1)) ? RESULT[p.result.slice(1)](p) : p.result == null ? '' : String(p.result));
@@ -181,7 +181,7 @@ export default {
   // 받은 질문 조사(orchestrator.mjs)
   question: {
     // 화면(questionStates.js)이 이 키로 알아보고 연달아 온 질문을 "질문이 많아 조사하지 않음"으로 묶어요(옛 글은 머리말로).
-    limit: '질문이 많아 {name}님의 에이전트가 {asker} 님의 질문을 잠시 조사하지 않아요.',
+    limit: '질문이 많아 {name}님의 에이전트가 {asker}님의 질문을 잠시 조사하지 않아요.',
     stopped: '조사를 멈췄어요. {name} 님이 직접 답하거나 다시 조사할 거예요.',
     failed: '질문을 조사하지 못했어요. {name} 님이 직접 답하거나 다시 조사할 거예요.',
     changed: '질문이 수정되어 {name}님의 에이전트가 이번 조사 결과를 올리지 않았어요. 수정된 질문으로 다시 조사할 수 있어요.',
@@ -336,9 +336,9 @@ export default {
       todoGone: '할 일이 없어졌거나 내 것이 아니에요.',
       pendingResult: '확인할 결과가 있어요. 먼저 승인하거나 버려 주세요.',
       // 할 일 제안 검토 기록의 안내(flowRunner.mjs). 제목은 짧게 자른 것, titles 는 남긴 것 밖의 제목들
-      recipientUnknown: (p) => `「${p.question}」을 다른 단계의 누구에게 물을지 자료에서 확인할 수 없어요. 수신자를 선택해 주세요.`,
-      ownerUnknown: (p) => `「${p.title}」의 담당자 ‘${p.owner}’를 확인할 수 없어 제안에서 뺐어요.`,
-      alreadyListed: (p) => `「${p.title}」은 같은 담당자에게 같은 완료 기준으로 이미 등록되어 있어요.`,
+      recipientUnknown: (p) => `‘${p.question}’${roomJosa(String(p.question).replace(/[\s?!.。…]+$/, ''), '을/를')} 다른 단계의 누구에게 물을지 자료에서 확인할 수 없어요. 수신자를 선택해 주세요.`,
+      ownerUnknown: (p) => `「${p.title}」의 담당자 ‘${p.owner}’${roomJosa(p.owner, '을/를')} 확인할 수 없어 제안에서 뺐어요.`,
+      alreadyListed: (p) => `「${p.title}」${roomJosa(p.title, '은/는')} 같은 담당자에게 같은 완료 기준으로 이미 등록되어 있어요.`,
       trimmed: (p) => `지금 할 일이 많아 앞의 ${p.max}개만 남겼어요: ${[].concat(p.titles ?? []).map((x) => `「${x}」`).join(', ')}.`,
       // 보류 줄("무엇 | 누구·무엇을 기다림")의 뒤 칸
       heldDecision: '담당자의 결정이 필요해요.',
@@ -456,7 +456,7 @@ export default {
       folderNewTask: '참고 폴더를 바꿔서 다음 요청부터 새 작업으로 시작해요.',
       flowPlatform: (p) => `작업 흐름이 켜진 채널이라 이 채널의 봇 플랫폼을 기본 플랫폼(${p.name})으로 맞췄어요. 바꾸려면 채널 머리글의 봇 이름을 눌러 주세요.`,
       refereeBotOff: (p) => `${thisRoom(p.room, '에서')} 봇이 쉬고 있어 심판을 볼 수 없어요.`,
-      botCallStopped: '봇 호출을 멈췄어요.',
+      botCallStopped: '봇 부르기를 멈췄어요.',
       // 질문 조사의 질문한 사람(조사 프롬프트와 승인 창). bot 이면 그 사람의 봇이 물은 것
       asker: (p) => `${p.name}${p.bot ? '님의 봇' : ' 님'}${p.role ? ` (${p.role})` : ''}`,
       mentionReason: (p) => `${p.name || '구성원'}님의 질문 · ${p.question}`,
@@ -464,7 +464,7 @@ export default {
       secretHidden: (p) => `${WHAT[p.what] || p.what}에 비밀값처럼 보이는 것(${p.kinds})이 있어 가렸어요.`,
       askNoIsolation: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.',
       askNeedsCheck: (p) => `${p.name}의 안전 실행 확인이 필요해요.`,
-      decided: (p) => `${p.name} 님이 「${p.title}」에 ${p.outcome === 'chosen' ? (p.label ? `${p.label}안으로 정했어요.` : '하나를 골라 정했어요.') : `${OUTCOME[p.kind]?.[p.outcome] || ''} 판정을 했어요.`}${p.note ? ` 메모: ${p.note}` : ''}`,
+      decided: (p) => `${p.name} 님이 ‘${p.title}’에 ${p.outcome === 'chosen' ? (p.label ? `${p.label}안으로 정했어요.` : '하나를 골라 정했어요.') : `${OUTCOME[p.kind]?.[p.outcome] || ''} 판정을 했어요.`}${p.note ? ` 메모: ${p.note}` : ''}`,
       stuck: '멈춤 신호를 받고도 끝나지 않아 정리했어요.',
       stopped: '멈췄어요.',
       timedOut: (p) => `${p.ms >= 3600000 && p.ms % 3600000 === 0 ? `${p.ms / 3600000}시간` : `${Math.round(p.ms / 60000)}분`}이 넘게 걸려 멈췄어요.`,
@@ -478,7 +478,7 @@ export default {
       attachFailed: '첨부를 준비하지 못했어요.',
       attachment: '첨부 파일',
       unreadAttach: (p) => `확인하지 못한 첨부 ${p.n}개가 있어요(${p.names}${p.more ? ' 외' : ''}). 답을 확인해 주세요.`,
-      questionTask: (p) => `${p.name}${p.bot ? '님의 봇' : ' 님'}${p.role ? ` (${p.role})` : ''}의 질문 · ${p.title}`,
+      questionTask: (p) => `${p.name}${p.bot ? '님의 봇' : p.role ? ' 님' : '님'}${p.role ? ` (${p.role})` : ''}의 질문 · ${p.title}`,
       partial: '프로젝트 조사가 일부만 끝났어요. 확인한 범위를 검토해 주세요.',
       secretReview: (p) => `답에서 비밀값처럼 보이는 것(${p.kinds})을 가렸어요. 확인한 뒤 올려 주세요.`,
       blockedSecret: '조사 중 비밀값이 든 파일 읽기를 막았어요. 답을 확인해 주세요.',
@@ -506,7 +506,7 @@ export default {
       requestDropped: '요청한 일을 그만뒀어요.',
       noWorkspace: (p) => `${thisRoom(p.room, '에는')} 작업 공간이 없어요. 작업 공간 패널에서 [작업 공간 열기]를 눌러 주세요.`,
       agentBusy: '에이전트 화면에서 이 작업으로 일하는 중이에요. 끝난 뒤 다시 시도해 주세요.',
-      isolationFailed: (p) => `${p.owner ? '내 봇이' : `${p.caller || '구성원'}님이 부른 봇이`} 안전 실행을 하지 못했어요. 설정 › 봇 › 안전 실행 상태를 확인해 주세요.`,
+      isolationFailed: (p) => `${p.owner ? '내 봇이' : `${p.caller || '구성원'} 님이 부른 봇이`} 안전 실행을 하지 못했어요. 설정 › 봇 › 안전 실행 상태를 확인해 주세요.`,
       limitSkipped: (p) => `${p.asker ? `${p.asker} 님이 보낸 질문이` : '내 에이전트가 받은 질문이'} 1시간에 ${p.n}개를 넘어 이 질문은 조사하지 않았어요. 필요하면 ‘다시 조사’를 눌러 주세요.`,
       limitPaused: (p) => `${p.asker ? `${p.asker} 님이 보낸 질문이` : '내 에이전트가 받은 질문이'} 1시간에 ${p.n}개를 넘어 조사를 잠시 멈췄어요. 설정 › 작업 공간에서 한도를 바꿀 수 있어요.`,
       bgEdited: '백그라운드 실행이 파일 {n}개를 고쳤어요.',
@@ -638,7 +638,7 @@ export default {
       notReadyPlan: (p) => `${whyText(p)} 내 에이전트가 일할 수 없어요. 작업 공간에서 확인해 주세요.`,
       // 할 일 제안을 원문 근거와 맞춰 본 안내, 질문을 올리지 않은 까닭(flow.mjs). 질문·줄은 한 줄로 줄인 것
       ungrounded: (p) => `「${p.title}」의 문서 근거를 확인할 수 없어 제외했어요.`,
-      docSwap: (p) => `「${p.title}」은 원문이 요구한 결과를 문서 작성으로 바꿔 제안에서 제외했어요.`,
+      docSwap: (p) => `「${p.title}」${roomJosa(p.title, '은/는')} 원문이 요구한 결과를 문서 작성으로 바꿔 제안에서 제외했어요.`,
       ownerConflict: (p) => `「${p.title}」에 서로 다른 담당자가 제안되어 제외했어요.`,
       credential: '인증 정보의 원문을 요청하는 질문을 제외했어요. 접근이 필요한 업무는 담당자가 권한을 확인한 뒤 진행해 주세요.',
       askNone: (p) => `‘${p.name}’ 님을 이 채널에서 찾지 못해 질문을 올리지 않았어요. 질문: ${p.text}`,
@@ -678,7 +678,7 @@ export default {
       },
       who: {
         event: '{what}로 시작한',
-        asker: '{asker}님이 부른',
+        asker: '{asker} 님이 부른',
         place: '{place}에서 부른',
         webhook: '웹훅으로 시작한',
       },

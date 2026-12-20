@@ -191,7 +191,7 @@ test('멘션: 나만(기본) 봇은 남이 부르면 403 이고 글도 올라가
   const refused = await say(T.peer, room, { svcMentions: [ID.guard] });
   assert.equal(refused.status, 403);
   assert.equal(refused.error.code, 'svc_bot_not_allowed');
-  assert.match(refused.error.message, /나주인님만 부를 수 있어요/);
+  assert.match(refused.error.message, /나주인 님만 부를 수 있어요/);
   assert.equal((await call('GET', `/api/rooms/${room}`, null, T.me)).messages.length, before, '글도 올라가지 않음');
   assert.equal((await say(T.me, room, { svcMentions: [ID.weekly] })).error?.code, 'svc_bot_not_placed');
   assert.equal((await say(T.me, room, { svcMentions: [] })).error?.code, 'bad_svc_mentions');

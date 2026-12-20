@@ -67,9 +67,9 @@ test('Mac chooser requests a preview before switching and renders both choices, 
     const render = (diff, blocked = false) => renderToStaticMarkup(React.createElement(SwitchDialog, { from: 'claude', to: 'codex', diff, blocked }));
     const diff = await workspaceToolDiff(api, 1, connected, 'claude', 'codex');
     const html = render(diff);
-    assert.match(html, /Claude 유지/);
+    assert.match(html, /Claude Code 유지/);
     assert.match(html, /Codex로 전환/);
-    assert.match(html, /Claude 목록에만 있음/);
+    assert.match(html, /Claude Code 목록에만 있음/);
     assert.match(html, /codex-tool/);
     assert.doesNotMatch(html, /secret|workspace\.switchTools|main\.aiCommands|disabled=/);
     assert.match(render(null), /disabled=/);

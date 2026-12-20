@@ -47,8 +47,8 @@ test('시작 화면 플랫폼 고르기의 에이전트: 연결한 것만, 대�
   assert.equal(quickStartPlan({}, '').start, '');
 });
 
-test('이름표: ACP·터미널 플랫폼은 플랫폼 목록의 이름, Claude·Codex 는 예전 이름 그대로', () => {
-  assert.equal(AI_LABEL.claude, 'Claude');
+test('이름표: ACP·터미널 플랫폼은 플랫폼 목록의 이름, Claude 는 Claude Code(PH-012), Codex 는 예전 이름 그대로', () => {
+  assert.equal(AI_LABEL.claude, 'Claude Code'); // PH-012: Claude 플랫폼은 모든 화면에서 'Claude Code'
   assert.equal(AI_LABEL.codex, 'Codex');
   // 말씨 기준(docs/glossary.md): '안 씀' → '사용 안 함'
   assert.equal(AI_LABEL.none, '봇 쉬기');

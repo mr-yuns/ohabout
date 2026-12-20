@@ -45,7 +45,7 @@ export default {
     cancel: 'Cancel',
     remove: 'Delete comment',
   },
-  tray: { count: (p, h) => h.plural(p.n, { one: '# comment', other: '# comments' }), send: 'Send', clear: 'Clear all', label: 'Comments to send' },
+  tray: { count: (p, h) => h.plural(p.n, { one: '# comment', other: '# comments' }), send: 'Send', clear: 'Clear all', label: 'Comments to send', askClear: (p, h) => `Delete ${h.plural(p.n, { one: 'your comment', other: 'all # comments' })}?\nThis can't be undone.` },
   send: {
     intro: 'Please make these changes:',
     item: '- {path}:{line} — {text}',

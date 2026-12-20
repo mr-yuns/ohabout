@@ -193,7 +193,7 @@ export class FakeServer {
     // 봇 호출 답·넘기기 카드(3b): 서버처럼 봇 글에만, 처음 상태는 ask. 풀린 값(제목·요약)을 그대로 둬요(잠그기 없음).
     if (kind === 'chat' && b.asAi && b.meta?.aiMentionReplyTo) Object.assign(m.meta, { aiMentionReplyTo: b.meta.aiMentionReplyTo, ...(b.meta.botRequestBy ? { botRequestBy: b.meta.botRequestBy } : {}) });
     if (kind === 'chat' && b.meta?.botHandoff) {
-      if (!b.asAi || !b.meta.aiMentionReplyTo) throw refuse(400, 'bad_bot_handoff', '넘기기 카드는 봇 호출에 답하는 봇 글에만 붙일 수 있어요.');
+      if (!b.asAi || !b.meta.aiMentionReplyTo) throw refuse(400, 'bad_bot_handoff', '넘기기 카드는 봇을 부른 메시지에 봇이 답할 때만 붙일 수 있어요.');
       m.meta.botHandoff = { state: 'ask', ...(b.meta.botHandoff.open ? { open: true } : {}), title: b.meta.botHandoff.title, summary: b.meta.botHandoff.summary || '', ...(Array.isArray(b.meta.botHandoff.prints) ? { prints: b.meta.botHandoff.prints } : {}) };
     }
     if (kind === 'chat' && b.meta?.botHandoffOf !== undefined) {

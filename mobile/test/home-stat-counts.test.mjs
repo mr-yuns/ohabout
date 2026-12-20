@@ -36,6 +36,6 @@ test('PH-001 오늘 끝난 작업: 승인을 기다리는 작업은 끝남으로
   assert.equal(boardStats({ rows, now }).doneN, 3, 'waiting 을 안 넘기면 기다리는 작업까지 셈(고치기 전)');
   assert.equal(boardStats({ rows, waiting, now }).doneN, 2);
   assert.match(src, /const stats = boardStats\(\{ rows: c\.alertTasks \|\| \[\], waiting, unread \}\);/);
-  // 목록(HomeDone)도 같은 waiting 으로 빼요
-  assert.match(src, /const waiting = waitingTasks\(approvals\?\.list\);\n\s+const rows = doneToday\(c\.alertTasks \|\| \[\], waiting\);/);
+  // 카드를 누르면 여는 작업(MF-01)도 같은 waiting 으로 빼고 고른 가장 최근 것
+  assert.match(src, /const openDone = \(\) => \{ const row = doneToday\(c\.alertTasks \|\| \[\], waiting\)\[0\]; return row \? onOpenTask\(row\) : onTab\('ai'\); \};/);
 });

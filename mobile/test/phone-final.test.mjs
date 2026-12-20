@@ -214,7 +214,7 @@ test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘
   assert.match(src, /boardStats\(\{ rows: c\.alertTasks \|\| \[\], waiting, unread \}\)/, 'Mac 홈과 같은 계산(승인을 기다리는 작업은 끝남이 아님, PH-001)');
   assert.match(src, /<div className="home-card">\{children\}<\/div>/);
   assert.doesNotMatch(src, /approvals\.respond\(/, '홈에서 바로 승인하지 않아요(카드를 누르면 승인 요청 화면, D-2·U-100)');
-  assert.match(src, /c\.go\('homeDone'\)/, "'오늘 끝난 작업' 은 끝난 작업만 모은 목록(U-100)");
+  assert.match(src, /haptic\('tap'\); openDone\(\);/, "'오늘 끝난 작업' 은 오늘 끝난 가장 최근 작업을 바로 엶(MF-01, Mac 홈과 같음)");
   const css = read('src/ui/home.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(/\.home-card \{[^}]*\}/.exec(css)[0], /backdrop-filter/, '목록 카드는 흐림 없음(안쪽 시트가 갇히지 않게)');
   assert.match(read('src/mobile.css'), /\.toolbar-side > \.icon-btn, \.bar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘 색 하나(P-07)');

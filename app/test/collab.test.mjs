@@ -385,7 +385,7 @@ test('내 차례와 기한: 기한이 임박한 것부터, 내가 할 일만 세
   assert.deepEqual(mine.map((x) => x.messageId), [7, 9, 3, 5]); // 지난 기한 → 가까운 기한 → 기한 없는 것은 오래된 것부터
   assert.equal(count, 4); // 내가 기다리는 질문은 세지 않음
   assert.equal(waiting.length, 1);
-  assert.equal(waitingText(waiting[0]), '윤백엔드 님의 답, 한퍼블 님의 판정을 기다려요');
+  assert.equal(waitingText(waiting[0]), '윤백엔드님의 답, 한퍼블님의 판정을 기다려요');
   assert.deepEqual(turnLists(null), { mine: [], waiting: [], waitingLabel: '', count: 0 });
   assert.deepEqual(sortTurn([{ messageId: 2, dueAt: iso(12), createdAt: '' }, { messageId: 1, dueAt: iso(12), createdAt: '' }]).map((x) => x.messageId), [1, 2]);
   // 판정 기한 알림은 알림을 끈 방에서도 띄움(방해 금지·알림 끄기는 그대로 따름)

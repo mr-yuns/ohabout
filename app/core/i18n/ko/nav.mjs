@@ -1,4 +1,5 @@
 // 화면 틀·막대·찾기 문구(한국어).
+import { josa } from '../../roomTerms.mjs';
 // 모두 읽음 알림의 대상 이름.
 const WHAT = { both: '채널·다이렉트 메시지', dm: '다이렉트 메시지', channel: '채널' };
 
@@ -57,6 +58,7 @@ export default {
     onlineMenu: '현재 접속자',
     onlineHead: '접속 중 {n}명',
     onlineNone: '지금 접속 중인 사람이 없어요.',
+    onlineOffline: '연결이 끊겨 접속 상태를 볼 수 없어요.',
     clickProfile: '한 번 누르면 프로필',
     clickProfileDm: '한 번 누르면 프로필, 두 번 누르면 다이렉트 메시지',
     me: '나',
@@ -261,7 +263,7 @@ export default {
     noRows: '창 높이가 모자라 위아래로 놓을 수 없어요.',
     noCols: '창 너비가 모자라 좌우로 놓을 수 없어요.',
     notMember: (p) => `${p.where} 구성원이 아니어서 ${p.what} 닫았어요.`,
-    spaceGone: '‘{from}’ 워크스페이스를 더 볼 수 없어요. ‘{to}’로 옮겼어요.',
+    spaceGone: (p) => `‘${p.from}’ 워크스페이스를 더 볼 수 없어요. ‘${p.to}’${josa(p.to, '으로/로')} 옮겼어요.`,
     placeGone: (p) => `${p.place} 있던 워크스페이스를 더 볼 수 없어서 ${p.what} 닫았어요.`,
     turnFailed: '내 차례를 불러오지 못했어요.',
     closeFirst: '열려 있는 창을 닫으면 그쪽으로 이동해요.',
@@ -330,7 +332,10 @@ export default {
     listUnfold: '목록 펼치기',
     terminal: '터미널',
     nothingOpen: '열어 둔 것이 없어요',
-    pickFromList: '왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요.',
+    pickChannel: '왼쪽 목록에서 채널을 선택해 보세요.',
+    pickDm: '왼쪽 목록에서 다이렉트 메시지를 선택해 보세요.',
+    unfoldChannel: '목록을 펼쳐 채널을 선택해 보세요.',
+    unfoldDm: '목록을 펼쳐 다이렉트 메시지를 선택해 보세요.',
     noChannels: '아직 참여한 채널이 없어요',
     noDms: '아직 다이렉트 메시지가 없어요',
     shareAnswer: '에이전트 답변 공유',

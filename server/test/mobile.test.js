@@ -42,7 +42,7 @@ async function setup(names, serverOptions = {}) {
     first ||= key;
   }
   await call.syncAll();
-  const phone = async (key, device = 'iPhone 16') => (await call('POST', '/api/login', { email: `${key}@example.com`, password: 'password-test-1', client: 'mobile', device })).token;
+  const phone = async (key, device = 'iPhone 16', install) => (await call('POST', '/api/login', { email: `${key}@example.com`, password: 'password-test-1', client: 'mobile', device, ...(install !== undefined ? { install } : {}) })).token;
   return { srv, db: srv.db, base, call, raw, P, phone, stop: () => srv.close() };
 }
 // 소켓을 열고(첫 메시지로 인증) 받은 것을 모읍니다. hello: 인증 메시지에 더할 값(client·device), origin: 붙일 Origin.
@@ -178,6 +178,96 @@ test('기기 끝내기: 그 세션을 지우고 그 세션의 소켓만 닫음. 
     assert.equal((await t.call('DELETE', `/api/me/devices/${mine}`, null, t.P.a.token)).current, true);
     assert.equal(await ms.s.closed, 4401);
     assert.equal((await t.call('GET', '/api/me', null, t.P.a.token)).status, 401);
+  } finally { await t.stop(); }
+});
+
+test('기기 이름 바꾸기: 내 세션만, 이름 규칙은 앱이 알려 주는 이름과 같음, 앱이 다시 알려도 바꾼 이름이 남고 내 기기들에 바로 알림', async () => {
+  const t = await setup([['a', '가온'], ['b', '나래']]);
+  try {
+    const phone = await t.phone('a', 'iPhone 16');
+    const ps = await socket(t.base, phone, { hello: { client: 'mobile' } });
+    const ms = await socket(t.base, t.P.a.token, { hello: { client: 'mac', device: 'MacBook Pro' } });
+    const other = await socket(t.base, t.P.b.token);
+    const macId = (await t.call('GET', '/api/me/devices', null, phone)).devices.find((d) => d.client === 'mac').id;
+    // 남의 세션·없는 번호는 404, 이름이 문자열이 아니면 400
+    assert.equal((await t.call('PATCH', `/api/me/devices/${macId}`, { name: '남의 Mac' }, t.P.b.token)).error.code, 'no_device');
+    assert.equal((await t.call('PATCH', '/api/me/devices/000000000000000000000000', { name: '새 이름' }, phone)).error.code, 'no_device');
+    for (const name of [undefined, 3]) {
+      const bad = await t.call('PATCH', `/api/me/devices/${macId}`, name === undefined ? {} : { name }, phone);
+      assert.deepEqual([bad.status, bad.error.code], [400, 'bad_name'], JSON.stringify(name));
+    }
+    // 비우면(공백·숨은 글자만이어도) 자동 이름(앱이 알려 준 이름)으로
+    for (const name of ['', '   ', ' ​ ']) {
+      const auto = await t.call('PATCH', `/api/me/devices/${macId}`, { name }, phone);
+      assert.deepEqual([auto.status, auto.device.device, auto.device.auto], [200, 'MacBook Pro', true], JSON.stringify(name));
+    }
+    // 앞뒤 공백·겹친 공백·숨은 글자를 정리하고 60자까지
+    const out = await t.call('PATCH', `/api/me/devices/${macId}`, { name: `  회사​  Mac ${'x'.repeat(80)}  ` }, phone);
+    assert.equal(out.status, 200);
+    assert.ok(out.device.device.startsWith('회사 Mac x') && [...out.device.device].length === 60, out.device.device);
+    const short = await t.call('PATCH', `/api/me/devices/${macId}`, { name: '  회사 Mac  ' }, phone);
+    assert.deepEqual([short.device.id, short.device.device], [macId, '회사 Mac']);
+    assert.equal((await t.call('GET', '/api/me/devices', null, t.P.a.token)).devices.find((d) => d.id === macId).device, '회사 Mac');
+    // 내 기기들(폰·Mac)에 목록이 바뀌었다고 알리고, 폰의 내 Mac 이름도 바로 바뀜. 남에게는 가지 않음
+    await until(() => ps.got.some((m) => m.type === 'devices.changed') && ms.got.some((m) => m.type === 'devices.changed'));
+    await until(() => ps.got.filter((m) => m.type === 'mac_status').at(-1)?.macs.find((m) => m.sid === macId)?.device === '회사 Mac');
+    await settle();
+    assert.ok(!other.got.some((m) => m.type === 'devices.changed' || m.type === 'mac_status'));
+    // 그 Mac 이 다시 붙으며 기기 이름을 알려도 바꾼 이름이 그대로
+    ms.s.close();
+    const again = await socket(t.base, t.P.a.token, { hello: { client: 'mac', device: 'MacBook Pro' } });
+    assert.equal((await t.call('GET', '/api/me/devices', null, phone)).devices.find((d) => d.id === macId).device, '회사 Mac');
+    assert.equal(sessionRow(t.db, t.P.a.token).device, 'MacBook Pro', '앱이 알려 준 이름은 따로 남음');
+    // 이 기기(지금 세션)도 바꿀 수 있음
+    const mine = (await t.call('GET', '/api/me/devices', null, phone)).devices.find((d) => d.current).id;
+    assert.equal((await t.call('PATCH', `/api/me/devices/${mine}`, { name: '내 폰' }, phone)).device.device, '내 폰');
+    assert.equal((await t.call('GET', '/api/me/devices', null, phone)).devices.find((d) => d.current).device, '내 폰');
+    for (const w of [ps, again, other]) w.s.close();
+  } finally { await t.stop(); }
+});
+
+test('기기 이름은 설치에 붙음(PH-023, 감사 P2-2): 로그아웃 뒤 같은 설치로 다시 로그인하면 바꾼 이름을 이어받고, 같은 기기 이름이어도 설치 번호가 다르거나 없으면 잇지 않음', async () => {
+  const t = await setup([['a', '가온'], ['b', '나래']]);
+  const MINE = 'install-mine-0123456789abcdef';
+  const OTHER = 'install-other-0123456789abcdef';
+  const current = async (token) => (await t.call('GET', '/api/me/devices', null, token)).devices.find((d) => d.current).device;
+  try {
+    const first = await t.phone('a', 'iPhone 16', MINE);
+    const firstId = (await t.call('GET', '/api/me/devices', null, first)).devices.find((d) => d.current).id;
+    assert.equal((await t.call('PATCH', `/api/me/devices/${firstId}`, { name: '출근 폰' }, first)).device.device, '출근 폰');
+    // DB 에는 설치 번호를 그대로 두지 않음(SHA-256)
+    assert.ok(!JSON.stringify(t.db.prepare('SELECT * FROM sessions').all()).includes(MINE));
+    assert.ok(!JSON.stringify(t.db.prepare('SELECT * FROM user_settings').all()).includes(MINE));
+    // 로그아웃하면 세션은 지워져요. 같은 설치로 다시 로그인하면 바꾼 이름이 그대로(기기 이름이 바뀌어도 같은 설치면 이어받음)
+    await t.call('POST', '/api/logout', null, first);
+    const second = await t.phone('a', 'iPhone 16 Pro', MINE);
+    assert.equal(await current(second), '출근 폰');
+    // 비밀번호를 아는 다른 사람이 같은 기기 이름으로 로그인해도 설치 번호가 다르거나 없으면(옛 앱·틀린 모양) 잇지 않음
+    assert.equal(await current(await t.phone('a', 'iPhone 16', OTHER)), 'iPhone 16');
+    assert.equal(await current(await t.phone('a', 'iPhone 16')), 'iPhone 16', '설치 번호가 없는 옛 앱');
+    assert.equal(await current(await t.phone('a', 'iPhone 16', 'short')), 'iPhone 16', '모양이 틀린 번호');
+    // 다른 사람·Mac(같은 번호를 보내도 종류가 다르면 다른 기기)은 이어받지 않음
+    assert.equal(await current(await t.phone('b', 'iPhone 16', MINE)), 'iPhone 16');
+    const mac = (await t.call('POST', '/api/login', { email: 'a@example.com', password: 'password-test-1', client: 'mac', device: 'iPhone 16', install: MINE })).token;
+    assert.equal(await current(mac), 'iPhone 16', '종류가 다르면 다른 기기');
+    // 서버만 쓰는 칸이라 공유 설정 목록에는 나가지 않음
+    assert.ok(!JSON.stringify(await t.call('GET', '/api/me/settings', null, second)).includes('출근 폰'));
+    // 사용자 설정 칸이 없으면 같은 설치의 남아 있는 가장 최근 세션에서 이어받음(같은 기기 이름의 남의 세션에서는 잇지 않음)
+    t.db.prepare("DELETE FROM user_settings WHERE key LIKE 'device-label:%'").run();
+    const third = await t.phone('a', 'iPhone 16', MINE);
+    assert.equal(await current(third), '출근 폰');
+    // 비워서 자동 이름으로 돌리면 그 설치의 이름을 잊어요(같은 설치의 다른 세션 second 에 옛 이름이 남아 있어도 잇지 않음)
+    const thirdId = (await t.call('GET', '/api/me/devices', null, third)).devices.find((d) => d.current).id;
+    assert.equal((await t.call('PATCH', `/api/me/devices/${thirdId}`, { name: '' }, third)).device.device, 'iPhone 16');
+    assert.equal(await current(second), '출근 폰', '바꾸지 않은 세션은 그대로');
+    await t.call('POST', '/api/logout', null, third);
+    assert.equal(await current(await t.phone('a', 'iPhone 16', MINE)), 'iPhone 16');
+    // 설치 번호가 없는 옛 앱 세션의 이름 바꾸기는 그 세션에만 남고 다음 로그인으로 이어지지 않음
+    const old = await t.phone('a', 'iPad');
+    const oldId = (await t.call('GET', '/api/me/devices', null, old)).devices.find((d) => d.current).id;
+    assert.equal((await t.call('PATCH', `/api/me/devices/${oldId}`, { name: '거실 패드' }, old)).device.device, '거실 패드');
+    assert.equal(await current(old), '거실 패드');
+    assert.equal(await current(await t.phone('a', 'iPad')), 'iPad');
   } finally { await t.stop(); }
 });
 

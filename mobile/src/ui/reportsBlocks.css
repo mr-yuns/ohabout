@@ -22,12 +22,16 @@
 .rep-foot, .rep-note, .rep-err { margin: 0; padding: 12px calc(var(--gut) + 16px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
-.rpt-track { display: flex; gap: 12px; list-style: none; margin: 0 0 14px; padding: 0; }
-.rpt-track li { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: var(--fs-sub); }
+/* 처리 단계: Mac(settingsPage .rep-track)처럼 단계 사이를 선으로 이어 진행 표시로 읽히게(고르는 단추처럼 보이지 않게, PH-017) */
+.rpt-track { display: flex; align-items: center; list-style: none; margin: 0 0 14px; padding: 0; }
+.rpt-track li { display: flex; align-items: center; gap: 8px; flex: none; color: var(--sub); font-size: var(--fs-sub); }
+.rpt-track li + li { flex: 1; }
+.rpt-track li + li::before { content: ""; flex: 1; min-width: 16px; height: 1px; margin: 0 8px; background: var(--sep); }
 .rpt-track li i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--sep); color: var(--on-accent); }
 .rpt-track li.done i { background: var(--accent); border-color: var(--accent); }
 .rpt-track li.now { color: var(--ink); font-weight: 600; }
 .rpt-track li.now i { border-color: var(--accent); }
+.rpt-track li.now:last-child i { background: var(--accent); } /* 마지막 단계(처리됨·기각)에 닿으면 채운 동그라미 + 체크(Mac 과 같음) */
 .rep-facts { margin: 0 0 12px; }
 .rep-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; font-size: var(--fs-base); }
 .rep-facts dt { color: var(--sub); }

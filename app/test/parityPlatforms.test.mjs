@@ -171,7 +171,7 @@ test('지난 봇 글의 플랫폼 표시(Mac 화면): 그 글을 쓴 플랫폼(m
     // 지금은 Kiro 로 바꾼 사람의 지난 Claude 답: Claude 그대로
     const html = render(bot(), [{ userId: 8, name: '박밥', ai: 'kiro' }, { userId: 3, name: '나', ai: 'claude' }]);
     // 플랫폼은 글자 타일이 아니라 플랫폼 아이콘 + 이름(2026-12-15 소유자 결정: 플랫폼은 어디서나 아이콘으로)
-    assert.match(html, /<span class="msg-role msg-platform"><span class="agent-icon"><svg [^>]*>.*?<\/svg><\/span>Claude<\/span>/);
+    assert.match(html, /<span class="msg-role msg-platform"><span class="agent-icon"><svg [^>]*>.*?<\/svg><\/span>Claude Code<\/span>/);
     assert.doesNotMatch(html, /msg-platform">[^]*?Kiro<\/span>/);
     assert.doesNotMatch(html, /plat-tile/);
     // 쓴 플랫폼 기록이 없는 옛 글은 지금 플랫폼으로 꾸며 보이지 않아요

@@ -90,17 +90,20 @@ export function GroupChips({ c, kind = 'channel', label, groups, rooms, selected
   const [chipsRef, fade] = useFadeEdges([groups.length, kinds?.length, selected]);
   const close = () => setMenu(null);
   const edit = (fields) => { const g = menu; if (!g) return; close(); c.go('chatGroup', { fields, groupId: g.id, kind }); }; // 닫히는 동안(menu 가 null)에는 무시
+  // [+]는 미는 칩 줄 밖 오른쪽에 둬요: 그룹이 많아 줄이 넘쳐도 늘 보여요(그룹 만들기는 이 단추 하나뿐, Mac 과 같음 MF-05).
   return (
     <>
-      <SlideGroup ref={chipsRef} className={`chat-chips${fade}`} role="group" aria-label={label || t(kind === 'dm' ? 'mobile.chats.dm.filter' : 'mobile.chats.channel.filter')}>
-        {kinds ? kinds.map((k) => (
-          <button key={k.id} type="button" className={`chat-chip${kindValue === k.id ? ' on' : ''}`} aria-pressed={kindValue === k.id} onClick={() => { haptic('select'); onKind?.(k.id); }}>
-            <span className="chat-chip-name">{k.label}</span>{k.n ? <ChipCount n={k.n} /> : null}
-          </button>
-        )) : <button type="button" className={`chat-chip${selected === ALL_GROUP ? ' on' : ''}`} aria-pressed={selected === ALL_GROUP} onClick={() => { haptic('select'); onSelect(ALL_GROUP); }}><span className="chat-chip-name">{t('nav.allGroups')}</span></button>}
-        {groups.map((g) => <Chip key={g.id} g={g} on={selected === g.id} n={groupUnread(rooms, g)} onSelect={onSelect} onMenu={setMenu} />)}
+      <div className="chat-chips-row">
+        <SlideGroup ref={chipsRef} className={`chat-chips${fade}`} role="group" aria-label={label || t(kind === 'dm' ? 'mobile.chats.dm.filter' : 'mobile.chats.channel.filter')}>
+          {kinds ? kinds.map((k) => (
+            <button key={k.id} type="button" className={`chat-chip${kindValue === k.id ? ' on' : ''}`} aria-pressed={kindValue === k.id} onClick={() => { haptic('select'); onKind?.(k.id); }}>
+              <span className="chat-chip-name">{k.label}</span>{k.n ? <ChipCount n={k.n} /> : null}
+            </button>
+          )) : <button type="button" className={`chat-chip${selected === ALL_GROUP ? ' on' : ''}`} aria-pressed={selected === ALL_GROUP} onClick={() => { haptic('select'); onSelect(ALL_GROUP); }}><span className="chat-chip-name">{t('nav.allGroups')}</span></button>}
+          {groups.map((g) => <Chip key={g.id} g={g} on={selected === g.id} n={groupUnread(rooms, g)} onSelect={onSelect} onMenu={setMenu} />)}
+        </SlideGroup>
         <button type="button" className="chat-chip add" aria-label={t('nav.group.create')} onClick={() => { haptic('tap'); c.go('chatGroup', { fields: 'both', kind }); }}><Icon.Plus size={16} /></button>
-      </SlideGroup>
+      </div>
       <Sheet open={!!menu} onClose={close} title={menu?.name || t('mobile.groups.title')}>
         <SheetAction icon="Edit" onClick={() => { const g = menu; if (!g) return; close(); setRenaming(g); }}>{t('mobile.groups.rename')}</SheetAction>
         <SheetAction icon="CheckAll" onClick={() => edit('rooms')}>{t(kind === 'dm' ? 'nav.group.dm.pick' : 'nav.group.channel.pick')}</SheetAction>
@@ -183,7 +186,8 @@ export function GroupEdit({ c, fields = 'both', groupId = null, kind = 'channel'
         ) : null}
       </div>
       <div className="dock-action">
-        <Busy className="btn primary lg wide" disabled={(withName && !name.trim()) || (fields === 'name' && name.trim() === (group?.name || ''))} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
+        {/* 이름이 비어도 누를 수 있어요: 누르면 이름 칸 아래에 까닭(이름을 적어 주세요)을 보여요(Mac ChatGroupDialog 와 같음, PH-011) */}
+        <Busy className="btn primary lg wide" disabled={fields === 'name' && name.trim() === (group?.name || '')} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
       </div>
     </div>
   );

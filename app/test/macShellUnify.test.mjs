@@ -100,14 +100,24 @@ test('U-018: 빈 오른쪽 칸은 왼쪽 목록에 맞는 안내와 단추 하�
   const { emptyPane } = await import('../src/lib/emptyPane.js');
   const ch = { id: 1, title: 'a' };
   const dm = { id: 2, title: 'b', dm: { userId: 3 } };
-  assert.deepEqual(emptyPane({ list: 'channel', rooms: [] }), { kind: 'noChannels', action: 'new' });
-  assert.deepEqual(emptyPane({ list: 'channel', rooms: [dm, { ...ch, archived: true }] }), { kind: 'noChannels', action: 'new' });
-  assert.deepEqual(emptyPane({ list: 'channel', rooms: [ch] }), { kind: 'pick', action: 'new' });
-  assert.deepEqual(emptyPane({ list: 'dm', rooms: [ch] }), { kind: 'noDms', action: 'dm' });
-  assert.deepEqual(emptyPane({ list: 'dm', rooms: [dm] }), { kind: 'pick', action: 'dm' });
-  assert.deepEqual(emptyPane({ list: 'channel', rooms: [], roomsLoad: 'loading' }), { kind: 'pick', action: 'new' }, '받기 전에는 비었다고 하지 않음');
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [] }), { kind: 'noChannels', action: 'new', hint: '', unfold: false });
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [dm, { ...ch, archived: true }] }), { kind: 'noChannels', action: 'new', hint: '', unfold: false });
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [ch] }), { kind: 'pick', action: 'new', hint: 'pickChannel', unfold: false });
+  assert.deepEqual(emptyPane({ list: 'dm', rooms: [ch] }), { kind: 'noDms', action: 'dm', hint: '', unfold: false });
+  assert.deepEqual(emptyPane({ list: 'dm', rooms: [dm] }), { kind: 'pick', action: 'dm', hint: 'pickDm', unfold: false });
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [], roomsLoad: 'loading' }), { kind: 'pick', action: 'new', hint: 'pickChannel', unfold: false }, '받기 전에는 비었다고 하지 않음');
+  // MF-02: 다이렉트 메시지 목록이면 다이렉트 메시지만 말하고, 목록을 접어 두었으면 '목록을 펼쳐' + [목록 펼치기]
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [ch], listHidden: true }), { kind: 'pick', action: 'new', hint: 'unfoldChannel', unfold: true });
+  assert.deepEqual(emptyPane({ list: 'dm', rooms: [dm], listHidden: true }), { kind: 'pick', action: 'dm', hint: 'unfoldDm', unfold: true });
+  assert.deepEqual(emptyPane({ list: 'dm', rooms: [], listHidden: true }), { kind: 'noDms', action: 'dm', hint: '', unfold: false }, '빈 목록은 펼치라고 하지 않음');
   const app = src('App.jsx');
-  assert.match(app, /const pane = emptyPane\(\{ list, rooms: spaceRooms, roomsLoad \}\);/);
+  assert.match(app, /const pane = emptyPane\(\{ list, rooms: spaceRooms, roomsLoad, listHidden: sideHidden \}\);/);
+  assert.match(app, /const secondary = pane\.unfold \? \{ label: <><Icon\.SidebarLeft size=\{14\} \/>\{tNow\('nav\.app\.listUnfold'\)\}<\/>, onClick: toggleSidebar \} : undefined;/);
+  assert.match(app, /onNewDm=\{\(\) => setOverlay\(\{ type: 'dm' \}\)\} listHidden=\{sideHidden\} onListUnfold=\{toggleSidebar\}\n/);
+  assert.match(src('components/ChatDesk.jsx'), /desc=\{listHidden \? t\('chat\.desk\.blankHintHidden'\) : t\('chat\.desk\.blankHint'\)\}/);
+  // 채팅 책상의 빈 칸도 '목록을 펼쳐' 안내면 같은 [목록 펼치기] 단추(같은 아이콘·글·동작), 새 채널·새 다이렉트 메시지 단추는 그대로
+  assert.match(src('components/ChatDesk.jsx'), /listHidden && onListUnfold \? \{ label: <><Icon\.SidebarLeft size=\{14\} \/>\{t\('nav\.app\.listUnfold'\)\}<\/>, onClick: onListUnfold \} : null\]\} \/>/);
+  assert.match(src('ui.jsx'), /const acts = \[btn\(primary, ' primary'\), \.\.\.\[\]\.concat\(secondary \|\| \[\]\)\.map\(\(b\) => btn\(b, ''\)\)\]\.filter\(Boolean\);/);
   assert.doesNotMatch(src('lib/emptyPane.js'), /alerts/, '알림 목록 화면이 없어 알림용 빈 칸 안내도 없음(r2)');
   assert.doesNotMatch(app, /tNow\('room\.dlg\.newTitle'\)\}<\/button>\s*<button type="button" className="btn" onClick=\{\(\) => setOverlay\(\{ type: 'dm' \}\)\}/, '단추 두 벌 없음');
 });

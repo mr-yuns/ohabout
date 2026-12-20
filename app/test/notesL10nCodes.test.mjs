@@ -48,7 +48,7 @@ test('결과 코드·덧붙임 코드: ko 글은 예전 문장과 같고 en 글�
   assert.equal(denied.text, '봇 답\n\n(봇 주인이 이 Mac에서 하는 작업을 허용하지 않았어요.)');
   assert.equal(view('en', denied), "봇 답\n\n(The bot's owner didn't allow the work on this Mac.)");
   const acp = koT('notes.svc.runText', { result: '답', tail: 'acpSafe' });
-  assert.equal(acp, '답\n\n(남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 이어 일하지 않아요. 이 일을 PC에서 하려면 봇 플랫폼을 Claude·Codex 로 바꿔 주세요.)');
+  assert.equal(acp, '답\n\n(남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 이어 일하지 않아요. 이 일을 PC에서 하려면 봇 플랫폼을 Claude Code·Codex 로 바꿔 주세요.)');
 });
 
 test('실행 요약: 잠근 코드로 열 때 보는 사람 언어로 그리고, 재료가 없는 옛 요약은 그대로(I2)', () => {

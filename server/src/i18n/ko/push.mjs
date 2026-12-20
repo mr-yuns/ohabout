@@ -2,10 +2,10 @@
 // 값 p 는 알림 자료(보낸 사람 from·봇이면 fromBot·서비스 봇이면 fromSvc …)예요. 조사는 원래 서버가 쓰던 방식 그대로예요.
 import { josa } from '../../roomTerms.mjs';
 
-// 알림 문구의 주어: 봇이면 이름 끝 받침에 맞춰 "이·가"(도우미가·○○님의 봇이), 사람이면 "○○님이"
+// 알림 문구의 주어: 봇이면 이름 끝 받침에 맞춰 "이·가"(도우미가·○○님의 봇이), 사람이면 "○○ 님이"
 // 서비스 봇 글이면(fromSvc) "서비스 봇 ‘CI 지킴이’가"
 const subject = (p) => {
-  if (!p.fromBot) return `${p.from}님이`;
+  if (!p.fromBot) return `${p.from} 님이`;
   const w = String(p.from || ''); const c = w.charCodeAt(w.length - 1) - 0xac00;
   const josaOf = c >= 0 && c <= 11171 && c % 28 ? '이' : '가';
   return p.fromSvc ? `서비스 봇 ‘${w}’${josaOf}` : w + josaOf;
@@ -26,25 +26,25 @@ export default {
   question: (p) => `${subject(p)} 질문했어요`,
   decision_request: '판정 요청이 왔어요',
   answer: (p) => (p.fromBot ? `${subject(p)} 내 질문에 답했어요` : '내 질문에 답이 왔어요'),
-  decision: (p) => (p.outcome === 'chosen' ? `${p.from}님이 골랐어요` : p.outcome === 'reject' ? `${p.from}님이 반려했어요` : p.outcome === 'conditional' ? `${p.from}님이 조건부로 확정했어요` : `${p.from}님이 확정했어요`),
+  decision: (p) => (p.outcome === 'chosen' ? `${p.from} 님이 골랐어요` : p.outcome === 'reject' ? `${p.from} 님이 반려했어요` : p.outcome === 'conditional' ? `${p.from} 님이 조건부로 확정했어요` : `${p.from} 님이 확정했어요`),
   due: (p) => (p.phase === 'over' ? '판정 기한이 지났어요' : '판정 기한이 하루 남았어요'),
   turn: '내 차례가 됐어요',
   // gameName: 서버가 종류(gameType)로 찾은 게임 이름
   game_turn: (p) => `${p.gameName}에서 내 차례예요`,
   flow_start: '할 일이 왔어요. [시작]을 눌러야 시작해요',
   bot_handoff: '봇이 작업 공간으로 넘길지 물어요',
-  assign: (p) => `${p.from}님이 할 일을 맡겼어요`,
-  returned: (p) => `${p.from}님이 할 일을 돌려보냈어요`,
+  assign: (p) => `${p.from} 님이 할 일을 맡겼어요`,
+  returned: (p) => `${p.from} 님이 할 일을 돌려보냈어요`,
   // 단계 담당자로 지목받음: 단계 이름은 서버가 받는 사람의 언어로 그려 넣어요(기본 단계)
-  stage_nominated: (p) => `${p.from}님이 ${p.stageLabel ? `‘${p.stageLabel}’ 단계를` : '단계를'} 맡아 달라고 요청했어요`,
-  invited: (p) => `${p.from}님이 채널에 초대했어요`,
-  space_added: (p) => `${p.from}님이 워크스페이스에 추가했어요`,
-  joined: (p) => `${p.name}님이 가입했어요`,
-  pending: (p) => `${p.name}님이 가입을 신청했어요`,
+  stage_nominated: (p) => `${p.from} 님이 ${p.stageLabel ? `‘${p.stageLabel}’ 단계를` : '단계를'} 맡아 달라고 요청했어요`,
+  invited: (p) => `${p.from} 님이 채널에 초대했어요`,
+  space_added: (p) => `${p.from} 님이 워크스페이스에 추가했어요`,
+  joined: (p) => `${p.name} 님이 가입했어요`,
+  pending: (p) => `${p.name} 님이 가입을 신청했어요`,
   org_pending: '회사 가입 신청이 왔어요',
-  feedback: (p) => `${p.from}님이 의견을 보냈어요`,
+  feedback: (p) => `${p.from} 님이 의견을 보냈어요`,
   // 서비스 봇: 남이 내 봇을 뺌, 주인 Mac 이 꺼져 있어 기다리던 요청이 만료됨
-  svc_bot_removed: (p) => { const n = botOf(p); return `${p.from}님이 서비스 봇 ‘${n}’${josa(n, '을/를')} 뺐어요`; },
+  svc_bot_removed: (p) => { const n = botOf(p); return `${p.from} 님이 서비스 봇 ‘${n}’${josa(n, '을/를')} 뺐어요`; },
   // 서비스 봇 실행이 주인의 확인을 기다림
   svc_needs_owner: (p) => { const n = botOf(p); return `서비스 봇 ‘${n}’${josa(n, '이/가')} 확인을 기다려요`; },
   // 목록 밖 외부 요청·고리 한도 멈춤: 누가 어디서 불렀는지만(요청 내용은 봉해 둠)

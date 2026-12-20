@@ -82,7 +82,7 @@ test('설정 › 회사: 회사가 있거나 앱 관리자일 때 탭을 두고,
   assert.match(users, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
   assert.match(users, /window\.room\.orgReview\(u\.id, approve \? 'active' : 'rejected'\)/);
   assert.match(users, /window\.room\.api\('POST', `\/api\/admin\/users\/\$\{u\.id\}`, \{ status: approve \? 'active' : 'disabled' \}\)/);
-  assert.match(users, /review: 'reject', title: '\{name\} 님의 가입 신청을 거절할까요\?'/);
+  assert.match(users, /review: 'reject', title: '\{name\}님의 가입 신청을 거절할까요\?'/);
   // 회사 화면에는 가입 신청·가입 방식이 없어요(D9)
   const orgFn = s.match(/function Org\(\{[\s\S]*?\n\}\n/)[0];
   assert.doesNotMatch(orgFn, /\/api\/org\/pending|orgReview|autoApprove|<Seg/);
@@ -123,7 +123,7 @@ test('앱 관리자 화면: 최초 회사 관리자 승인, 회사 관리자 회
   assert.match(s, /\{rowMenu\.u\.orgAdmin && \(\s*<MenuItem danger [^\n]*setAsk\(u\.orgRole === 'sub'/);
   assert.match(s, /!rowMenu\.u\.orgAdmin && orgOf\(rowMenu\.u\) && rowMenu\.u\.orgHasMain === false/);
   assert.match(s, /u, body: \{ orgAdmin: true \}, confirmLabel: '지정'/);
-  assert.match(s, /title: '\{name\} 님의 가입을 승인할까요\?\\n이 사람이 \{domain\}의 회사 관리자가 돼요\.'/);
+  assert.match(s, /title: '\{name\}님의 가입을 승인할까요\?\\n이 사람이 \{domain\}의 회사 관리자가 돼요\.'/);
   // 앱 관리자의 사용자 수정은 지금 경로(POST /api/admin/users/:id)를 그대로 씀
   assert.match(s, /await window\.room\.api\('POST', `\/api\/admin\/users\/\$\{u\.id\}`, body\);/);
 });

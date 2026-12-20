@@ -49,7 +49,7 @@
 .set-prof-pic { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
 .set-prof-pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .set-prof-pic .avatar { width: 72px; height: 72px; font-size: var(--fs-page); box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line); }
-.set-pic-edit { position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: var(--r-chrome); border: 2px solid var(--surface); background: var(--ink); color: var(--surface); display: grid; place-items: center; padding: 0; }
+.set-pic-edit { position: absolute; right: -4px; bottom: -4px; width: var(--h-sm); height: var(--h-sm); border-radius: var(--r-chrome); border: 2px solid var(--surface); background: var(--ink); color: var(--surface); display: grid; place-items: center; padding: 0; }
 .set-prof-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .set-prof-id b { font-size: var(--fs-title); letter-spacing: -.01em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-prof-id span { color: var(--sub); font-size: var(--fs-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -263,7 +263,7 @@
 .page.settings .set-search { height: var(--h-md); border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: none; padding: 0 var(--sp-3); font-size: var(--fs-meta); } /* 입력 sm(SPEC 1.3): 목록 위 검색칸과 같음 */
 .page.settings .set-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
 .page.settings .set-nav-title { font-weight: 600; color: var(--sub); }
-.page.settings .set-tab { height: 34px; padding: 0 12px; }
+.page.settings .set-tab { height: var(--h-md); padding: 0 var(--sp-3); } /* 메뉴 항목 32(SPEC 1.6) */
 .page.settings .set-tab.on { background: var(--glass-on); box-shadow: var(--glass-on-shadow); font-weight: 600; }
 .page.settings .slide-thumb.nav { background: var(--glass-on); box-shadow: var(--glass-on-shadow); border-radius: var(--r-ctl); } /* 밝게는 흰 메뉴 판 위 옅은 회색 채움(tokens.css --glass-on) */
 .page.settings .set-tab .count-badge { margin-left: auto; }

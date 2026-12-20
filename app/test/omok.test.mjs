@@ -247,11 +247,11 @@ test('화면 규칙: 두 사람 줄, 수 번호·칸 이름, 결과 글, 주 행
   const nameOf = (id) => ({ 11: '지영', 12: '현우' })[id];
   const st = { ...game.state, black: 11, white: 12 };
   const five = { ...game, state: st, status: 'ended', result: { winner: 11, color: 'b', reason: 'five', length: 5, count: 23 } };
-  assert.equal(omokResultText(five, nameOf), '지영님이 이겼어요 · 흑 다섯 줄 · 23수');
+  assert.equal(omokResultText(five, nameOf), '지영 님이 이겼어요 · 흑 다섯 줄 · 23수');
   assert.equal(omokResultText(five, nameOf, 11), '내가 이겼어요 · 흑 다섯 줄 · 23수');
-  assert.equal(omokResultText({ ...five, result: { winner: 11, color: 'b', reason: 'five', length: 6, count: 23 } }, nameOf), '지영님이 이겼어요 · 흑 6목 · 23수');
-  assert.equal(omokResultText({ ...five, result: { winner: 12, color: 'w', reason: 'timeout', count: 4 } }, nameOf, 11), '현우님이 이겼어요 · 나 시간 초과 3번');
-  assert.equal(omokResultText({ ...five, result: { winner: 12, color: 'w', reason: 'resign', count: 4 } }, nameOf), '현우님이 이겼어요 · 지영님 기권');
+  assert.equal(omokResultText({ ...five, result: { winner: 11, color: 'b', reason: 'five', length: 6, count: 23 } }, nameOf), '지영 님이 이겼어요 · 흑 6목 · 23수');
+  assert.equal(omokResultText({ ...five, result: { winner: 12, color: 'w', reason: 'timeout', count: 4 } }, nameOf, 11), '현우 님이 이겼어요 · 나 시간 초과 3번');
+  assert.equal(omokResultText({ ...five, result: { winner: 12, color: 'w', reason: 'resign', count: 4 } }, nameOf), '현우 님이 이겼어요 · 지영 님 기권');
   assert.equal(omokResultText({ ...five, result: { winner: null, reason: 'draw', count: 225 } }, nameOf), '판이 다 차서 비겼어요');
   // 주 행동: 모집 중 다른 사람 [도전], 지정한 상대만 [수락], 연 사람은 [취소]
   const open = { id: 6, type: 'omok', status: 'open', players: [{ userId: 11 }], min: 2, max: 2, createdBy: 11, config: { opponent: null } };
