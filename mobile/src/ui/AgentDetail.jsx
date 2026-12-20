@@ -62,7 +62,7 @@ export default function AgentDetail({ room, scope, agentRef = {}, active = true,
 
   const now = useNow(active && view.live) - skew;
   const elapsed = view.startedAt ? span((view.endedAt || (view.live ? now : 0) || view.startedAt) - view.startedAt) : '';
-  const meta = [view.agentType, view.model, view.state && stateWord(view.state), elapsed].filter(Boolean);
+  const meta = [view.agentType, view.model, view.state && stateWord(view.state), elapsed];
   const canStop = view.live && !!snap?.stopTask && (!!row || log?.source === 'claude');
   const files = agentFiles(log, view.items);
   const loading = !log && !failed && !view.items.length && !!remote?.mac;
@@ -73,9 +73,9 @@ export default function AgentDetail({ room, scope, agentRef = {}, active = true,
 
   return (
     <div className="screen agent-detail">
-      <Header title={view.title || t('ai.agentLog.title')} onBack={onBack}
-        sub={meta.length ? <span className={`agent-detail-meta${view.state === 'failed' ? ' bad' : ''}`}>{meta.map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</span> : null} />
+      <Header title={view.title || t('ai.agentLog.title')} onBack={onBack} />
       <div className="scroll agent-detail-scroll selectable">
+        {meta.some(Boolean) ? <p className="agent-detail-meta">{meta.map((x, i) => (x ? <span key={i} className={i === 2 && view.state === 'failed' ? 'bad' : undefined}>{x}</span> : null))}</p> : null}
         {canStop || view.note ? (
           <div className="agent-detail-live">
             {view.note ? <p className="agent-detail-note">{view.note}</p> : null}

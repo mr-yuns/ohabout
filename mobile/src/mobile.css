@@ -1045,9 +1045,10 @@ button.ai-task-strip-btn:active { background: var(--press); }
 .ai-task-empty { color: var(--sub); font-size: var(--fs-sub); }
 .ai-task-detail-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; margin-top: var(--sp-4); }
 /* 보조 에이전트 상세 화면(AgentDetail.jsx, 설계 agent-activity P4): 대화 위로 밀어 들어가는 화면. 단락 머리 · 지시 칸 · 단계 줄(대화와 같음) · 결과 · 바뀐 파일 */
-.agent-detail-meta { display: flex; flex-wrap: wrap; height: calc(var(--fs-sub) * var(--lh-body)); overflow: hidden; line-height: var(--lh-body); } /* 좁으면 뒤 조각부터 통째로 빠져요(P8) */
+.agent-detail-meta { display: flex; flex-wrap: wrap; margin: 0 0 calc(var(--sp-3) - var(--sp-5)); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); } /* 조각은 통째로 다음 줄로(중간에서 끊지 않음) */
 .agent-detail-meta > span { white-space: nowrap; }
-.agent-detail-meta.bad { color: var(--danger-ink); }
+.agent-detail-meta > span:not(:last-child)::after { content: '·'; margin: 0 6px; color: var(--sub); } /* 줄이 바뀌면 점은 앞 줄 끝에 남아요 */
+.agent-detail-meta > .bad { color: var(--danger-ink); }
 .agent-detail-scroll { padding: var(--sp-3) var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--sp-5); }
 .agent-detail-live { display: flex; align-items: center; gap: var(--sp-3); }
 .agent-detail-live .btn { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
@@ -1056,7 +1057,7 @@ button.ai-task-strip-btn:active { background: var(--press); }
 .agent-detail-hint { margin: 0 0 var(--sp-2); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
 .agent-detail-prompt { padding: var(--sp-3); border-radius: var(--r-md); background: var(--fill); color: var(--ink-2); font-size: var(--fs-sub); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-detail-prompt.folded { max-height: calc(var(--fs-sub) * var(--lh-body) * 6 + var(--sp-3) * 2); overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
-.agent-detail-sec > .link-btn { margin-top: var(--sp-2); min-height: 36px; }
+.agent-detail-sec > .link-btn { margin-top: var(--sp-1); min-height: 36px; padding-left: 0; }
 .agent-detail-error { margin: 0 0 var(--sp-2); color: var(--danger-ink); font-size: var(--fs-sub); }
 .agent-detail-result { font-size: var(--fs-body); line-height: var(--lh-long); overflow-wrap: anywhere; }
 .agent-detail-files-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
