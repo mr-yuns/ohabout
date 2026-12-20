@@ -77,7 +77,7 @@ export default {
   home: {
     macOffSub: 'Mac이 켜지면 보여요',
     spaceCreatedPartial: '워크스페이스를 만들었어요. {n}명은 추가하지 못했어요.',
-    waitAria: '답을 기다리는 작업, 승인 {n}개',
+    waitAria: '답을 기다리는 작업 {n}개, 승인 요청 {asks}건',
     askAria: '나에게 온 질문 {n}개, 판정 {decisions}개, 질문 {questions}개',
     waiting: '답을 기다리는 작업',
     none: '없어요',

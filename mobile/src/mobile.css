@@ -209,11 +209,12 @@ textarea { resize: none; }
 /* 앱 맨 위 안내 띠(@app/components/AppNotice.jsx, 겉모양 @app/ui/appNotice.css): 상태 표시줄 바로 아래 화면 폭 한 줄 + 오른쪽 ↻.
    띠가 상태 표시줄 자리(--top)를 맡고, 아래 화면들은 그 자리를 비우지 않아도 되게 --top 을 0 으로 받아요. 시트(30) 위, 알림 줄(45) 아래. */
 :root { --note-h: 0px; }
-:root:has(.app > .app-notice) { --note-h: 40px; }
+:root:has(.app > .app-notice) { --note-h: 40px; } /* 한 줄 띠의 높이. 여러 줄로 늘어나면 MobileApp.jsx 가 실제 높이를 html 의 --note-h 로 덮어써요(PH-003) */
 .app > .app-notice { position: relative; z-index: 40; flex: none; min-height: calc(40px + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-md); }
 .app > .app-notice .app-notice-refresh { width: var(--tap); height: 40px; }
-/* 폰 폭에서는 안내 문장이 '…'로 잘리지 않게 두 줄까지 이어 보여요(점검 R5: '네트워크를 확인하고 …'). Mac 은 한 줄(appNotice.css) 그대로. */
-:is(.app, .m-auth) > .app-notice .app-notice-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; padding-block: 10px; text-wrap: pretty; word-break: keep-all; }
+/* 폰 폭에서는 안내 문장을 줄 수 제한 없이 끝까지 보여요(점검 R5: '네트워크를 확인하고 …', 전수 검사 PH-003: 두 줄 자르기라 로그인 화면 세 줄 문장이
+   '문의해…'에서 잘리고 셋째 줄이 아래 여백에 반쯤 비쳤어요). 띠는 글 높이만큼 늘어나요. Mac 은 한 줄(appNotice.css) 그대로. */
+:is(.app, .m-auth) > .app-notice .app-notice-text { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; padding-block: 10px; text-wrap: pretty; word-break: keep-all; }
 .app:has(> .app-notice) > .nav { --top: 0px; }
 
 /* ---------- 단추: Mac(app/src/styles.css .btn)과 같은 부품 하나.

@@ -13,6 +13,7 @@ import { useMacs } from './AiParts.jsx';
 import { TaskRow, keepTasks, newTaskAsk, seenTasks } from './HomeAi.jsx';
 import { waitKind, waitTip } from '@app/lib/soloList.js';
 import { BOARD_MAX, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
+import { waitCounts } from '@app/lib/waitCounts.js';
 import { useRoomActions, useTaskActions } from './RowActions.jsx';
 import Search from './Search.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
@@ -187,14 +188,16 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   // 에이전트 묶음: 같은 작업을 카드와 두 번 보이지 않게 승인을 기다리는 작업은 빼요(카드를 누르면 승인 요청 화면).
   const tasks = boardAgents(c.alertTasks || [], { waiting, max: BOARD_MAX + waiting.size }).filter((x) => x.need !== 'wait').slice(0, BOARD_MAX);
   const agentN = tasks.filter((x) => x.need).length;
-  const stats = boardStats({ rows: c.alertTasks || [], unread }); // 오늘 끝난 작업(Mac 홈과 같은 계산)도 함께
+  // 오늘 끝난 작업(Mac 홈과 같은 계산)도 함께: 승인·답을 기다리는 작업은 끝남으로 세지 않아요(눌러 연 목록 doneToday 와 같은 수, 점검 PH-001)
+  const stats = boardStats({ rows: c.alertTasks || [], waiting, unread });
   const questions = c.turn?.list?.questions || [];
   const decisions = c.turn?.list?.decisions || [];
   // Mac 이 꺼졌거나 연결이 끊기면(U-101) 에이전트 숫자(승인·끝난 작업)는 알 수 없어요: 0 대신 '—' + 'Mac이 켜지면 보여요'.
   const { mac, off: macOff } = useMacs(c.room.remote);
   const macKnown = !!mac && !macOff && !c.conn?.notice;
-  // 숫자 카드는 Mac 홈과 같은 4장(소유자 결정 PR-05): 답을 기다리는 작업 = 에이전트 승인 요청, 나에게 온 질문 = 내 차례의 판정·질문.
-  const waitN = asks.length;
+  // 숫자 카드는 Mac 홈과 같은 4장(소유자 결정 PR-05): 답을 기다리는 작업 = 승인·질문이 걸린 작업 수(같은 작업의 요청 여러 건은 하나, Mac 홈·에이전트 탭 띠와 같은
+  // lib/waitCounts.js, 점검 PH-002), 나에게 온 질문 = 내 차례의 판정·질문.
+  const waitN = waitCounts({ agentRequests: asks }).agentTasks;
   const askN = decisions.length + questions.length;
   const openWaiting = () => (asks.length ? c.go('approvals') : onTab('ai'));
   // 나에게 온 질문 카드: 판정만 있으면 판정 목록, 질문만 있으면 질문 목록, 둘 다면 알림 화면(판정·질문을 함께 보여요)
@@ -247,7 +250,7 @@ title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewA
             Mac 이 꺼져 있으면 에이전트 숫자는 '—' 만(U-101) */}
         {allZero ? <StartCard c={c} onNewTask={newTask} /> : (
           <div className="home-stat">
-            <button type="button" className="home-stat-c" aria-label={macKnown ? t('mobile.home.waitAria', { n: waitN }) : `${t('mobile.home.waiting')}, ${macSub}`} onClick={() => { haptic('tap'); openWaiting(); }}>
+            <button type="button" className="home-stat-c" aria-label={macKnown ? t('mobile.home.waitAria', { n: waitN, asks: asks.length }) : `${t('mobile.home.waiting')}, ${macSub}`} onClick={() => { haptic('tap'); openWaiting(); }}>
               <small>{t('mobile.home.waiting')}</small>
               {macKnown ? <b className={waitN ? 'acc' : ''}><Odometer value={waitN} /></b> : <b className="home-stat-unknown">—</b>}
             </button>

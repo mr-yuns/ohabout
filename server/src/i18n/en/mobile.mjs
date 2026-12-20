@@ -77,7 +77,7 @@ export default {
   home: {
     macOffSub: 'Shows when your Mac is on',
     spaceCreatedPartial: (p, h) => `Workspace created. ${h.plural(p.n, { one: '# person', other: '# people' })} couldn't be added.`,
-    waitAria: (p, h) => `Waiting on you, ${h.plural(p.n, { one: '# approval', other: '# approvals' })}`,
+    waitAria: (p, h) => `Waiting on you, ${h.plural(p.n, { one: '# task', other: '# tasks' })}, ${h.plural(p.asks, { one: '# approval request', other: '# approval requests' })}`,
     askAria: (p, h) => `${h.plural(p.n, { one: '# item for you', other: '# items for you' })}, ${h.plural(p.decisions, { one: '# decision', other: '# decisions' })}, ${h.plural(p.questions, { one: '# question', other: '# questions' })}`,
     waiting: 'Waiting on you',
     none: 'None',
