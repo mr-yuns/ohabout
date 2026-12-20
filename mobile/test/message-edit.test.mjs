@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from '../src/ui/messageEdit.js';
+import { editPicks, mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from '../src/ui/messageEdit.js';
 import { readFileSync } from 'node:fs';
 import { ko } from './support/dict.mjs';
 
@@ -39,8 +39,52 @@ test('메시지 수정은 현재 판을 읽고 멘션을 다시 계산한 본문
   const updated = { ...BASE, body: '@철수 알림', bodyRev: 1, editedAt: '2026-11-27T00:00:00Z', meta: { mentions: [8] } };
   const f = fixture((method) => ({ message: method === 'GET' ? BASE : updated }));
   const result = await submitOwnMessageChange(f.room, { ...scope, message: BASE, mode: 'edit', text: ' @철수 알림 ', members: [{ userId: 8, name: '철수' }] });
-  assert.deepEqual(f.calls, [['GET', path], ['PATCH', path, { body: '@철수 알림', mentions: [8], mentionAll: false, expectedBodyRev: BASE.bodyRev }]]);
+  assert.deepEqual(f.calls, [['GET', path], ['PATCH', path, { body: '@철수 알림', mentions: [8], mentionAll: false, aiMentions: [], expectedBodyRev: BASE.bodyRev }]]);
   assert.deepEqual(result, updated);
+});
+
+// Mac 의 고치기(app/src/lib/mentionPick.js editMentions·editRequest)와 같은 요청: 봇 호출 표기는 사람 멘션이 아니고, 부른 봇은 aiMentions 로 다시 불러요.
+const BOT_MEMBERS = [{ userId: 7, name: '나주인' }, { userId: 8, name: '이동료', ai: 'claude', aiMentionStatus: 'online' }, { userId: 9, name: '박서준' }];
+const withBot = (respond, consent = async () => {}) => {
+  const f = fixture(respond);
+  f.consents = [];
+  f.room.authorizeBotCalls = async (req) => { f.consents.push(req); f.calls.push(['CONSENT']); return consent(req); };
+  return f;
+};
+
+test('고친 글의 봇 호출은 사용 동의를 받은 뒤 aiMentions 로 보내고, 그 표기는 사람 멘션으로 세지 않는다(Mac 과 같은 요청)', async () => {
+  const called = { ...BASE, body: '@이동료님의 봇 배포 정리해 줘', meta: { aiMentions: [8] } };
+  const body = '@이동료님의 봇 배포 정리해 줘 @박서준';
+  const updated = { ...called, body, bodyRev: 1, editedAt: '2026-12-20T00:00:00Z' };
+  const f = withBot((method) => ({ message: method === 'GET' ? called : updated }));
+  await submitOwnMessageChange(f.room, { ...scope, message: called, mode: 'edit', text: body, members: BOT_MEMBERS });
+  assert.deepEqual(f.calls.map(([x]) => x), ['GET', 'CONSENT', 'PATCH']);
+  assert.deepEqual(f.consents, [{ roomId: 6, meta: { aiMentions: [8] }, members: BOT_MEMBERS, userId: 7 }]);
+  assert.deepEqual(f.calls[2][2], { body, expectedBodyRev: 0, mentionAll: false, mentions: [9], aiMentions: [8] });
+  assert.deepEqual(editPicks(called, body, BOT_MEMBERS, 7), { mentions: [9], mentionAll: false, aiMentions: [8] });
+});
+
+test('봇 사용 동의를 받지 못하면 고치지 않는다', async () => {
+  const called = { ...BASE, body: '@이동료님의 봇 배포 정리해 줘', meta: { aiMentions: [8] } };
+  const f = withBot(() => ({ message: called }), async () => { throw error('consent_required'); });
+  await assert.rejects(submitOwnMessageChange(f.room, { ...scope, message: called, mode: 'edit', text: '@이동료님의 봇 다시 정리해 줘', members: BOT_MEMBERS }), { code: 'consent_required' });
+  assert.deepEqual(f.calls.map(([x]) => x), ['GET', 'CONSENT']);
+});
+
+test('부를 수 없는 봇이 든 고친 글은 까닭을 보이고 보내지 않는다', async () => {
+  const resting = BOT_MEMBERS.map((m) => (m.userId === 8 ? { ...m, aiMentionStatus: 'offline' } : m));
+  const called = { ...BASE, body: '@이동료님의 봇 배포 정리해 줘', meta: { aiMentions: [8] } };
+  const f = withBot(() => ({ message: called }));
+  await assert.rejects(submitOwnMessageChange(f.room, { ...scope, message: called, mode: 'edit', text: '@이동료님의 봇 다시 정리해 줘', members: resting }), (e) => e.code === 'ai_mention' && !!e.message);
+  assert.deepEqual(f.calls.map(([x]) => x), ['GET']);
+});
+
+test('봇을 부르지 않는 다이렉트 메시지 수정은 동의 없이 보내고 @ALL 은 켜지 않는다', async () => {
+  const updated = { ...BASE, body: '@ALL 내일 봬요', bodyRev: 1 };
+  const f = withBot((method) => ({ message: method === 'GET' ? BASE : updated }));
+  await submitOwnMessageChange(f.room, { ...scope, message: BASE, mode: 'edit', text: '@ALL 내일 봬요', members: BOT_MEMBERS, dm: true });
+  assert.deepEqual(f.calls.map(([x]) => x), ['GET', 'PATCH']);
+  assert.deepEqual(f.calls[1][2], { body: '@ALL 내일 봬요', expectedBodyRev: 0, mentionAll: false, mentions: [], aiMentions: [] });
 });
 
 test('삭제 확인 이후에도 최신 판이 다르면 수정이나 삭제를 전송하지 않는다', async () => {
@@ -171,4 +215,10 @@ test('답이 달린 메시지 수정: 첫 [저장]은 확인 문구를 보이고
   assert.ok([...ask].length <= 50 && (ask.match(/[.?!]/g) || []).length <= 2, ask);
   const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
   assert.match(screen, /answered=\{messageChange\.mode === 'edit' && editAnswers\(/);
+});
+
+test('고치기를 시작하면 고치는 글을 고치기 카드에 가리지 않는 곳으로 옮긴다', () => {
+  const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
+  assert.match(screen, /const editingId = messageChange\?\.message\.id;/);
+  assert.match(screen, /querySelector\(`\[id="m-\$\{Number\(editingId\)\}"\]`\)\?\.scrollIntoView\(\{ block: 'nearest' \}\)/);
 });

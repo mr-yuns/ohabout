@@ -3,7 +3,8 @@ import { t } from '@core/i18n/index.mjs'; // 시트에 그대로 보이는 오�
 import { toWire } from '@app/lib/listInput.js';
 import { mergeMessage, roomNow } from '@app/lib/roomCache.js';
 import { canEditMessage } from '@app/lib/msgEdit.js';
-import { mentionsOf } from './roomDraft.js';
+import { editMentionPicks, editMentions, editRequest } from '@app/lib/mentionPick.js';
+import { moveAiPicks } from '../../../app/electron/aiMentionText.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const unavailable = () => fail('message_unavailable', t('mobile.edit.unavailable'));
@@ -44,6 +45,17 @@ export function receiveMessageWindow(current, incoming) {
   });
 }
 
+/**
+ * 고친 글에서 부를 사람·봇·전체 언급(Mac 의 고치기 입력칸과 같은 @app/lib/mentionPick.js editMentions).
+ * 이미 부른 사람·봇은 그대로 다시 부르고(동명이인 가운데 그 사람), 봇 호출 표기("@○○님의 봇")는 사람 멘션으로 세지 않아요.
+ * 일반 글이면 aiMentions 를 늘 실어(빈 목록이면 호출을 지움) 서버가 새 판에 맞게 봇을 다시 불러요. 폰에는 @ 목록 고르기가 없어 글 속 표기로만 정해요.
+ */
+export function editPicks(message, body, members = [], userId = 0, dm = false) {
+  const first = editMentionPicks(message, members || []);
+  const pickedAi = moveAiPicks(String(message?.body || ''), body, first.pickedAi);
+  return editMentions({ text: body, message, members: members || [], userId, dm: !!dm, picked: first.picked, pickedAi });
+}
+
 /** 최신 판을 먼저 확인합니다. 응답을 잃어 다시 누르면 이미 적용된 결과만 읽고 다시 쓰지 않습니다. */
 export async function submitOwnMessageChange(room, { roomId, userId, canWrite, message, mode, text, members, dm }) {
   const scope = { roomId, userId, canWrite };
@@ -73,8 +85,14 @@ export async function submitOwnMessageChange(room, { roomId, userId, canWrite, m
     // DELETE의 글쓴이 서명은 공동 내용 계층에서 붙입니다.
     result = await room.api('DELETE', path, { expectedBodyRev: current.bodyRev });
   } else {
-    const { mentions = [], mentionAll = false } = mentionsOf(body, members, userId, { dm });
-    result = await room.api('PATCH', path, { body, mentions, mentionAll, expectedBodyRev: current.bodyRev });
+    const picks = editPicks(current, body, members, userId, dm);
+    if (picks.error) throw fail('ai_mention', picks.error);
+    // 고친 글이 봇을 부르면 새 글 보내기와 같은 사용 동의를 먼저 받아요(거절하면 아무것도 바꾸지 않음).
+    if (picks.aiMentions?.length) {
+      await room.authorizeBotCalls({ roomId, meta: { aiMentions: picks.aiMentions }, members, userId });
+      checkAccount();
+    }
+    result = await room.api('PATCH', path, editRequest(current, body, picks, dm));
   }
   checkAccount();
 

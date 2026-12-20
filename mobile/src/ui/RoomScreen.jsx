@@ -420,6 +420,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     for (const node of el.querySelectorAll('article.msg.pending')) watch.observe(node);
     return () => watch.disconnect();
   }, [pendingKey]);
+  // 고치기 카드(MobileMessageEdit)는 입력칸보다 높아 맨 아래 글을 덮을 수 있어요. 카드가 자리 잡은 뒤 고치는 글을 보이는 곳으로 옮겨요.
+  const editingId = messageChange?.message.id;
+  useEffect(() => {
+    if (!editingId) return undefined;
+    const frame = requestAnimationFrame(() => scroller.current?.querySelector(`[id="m-${Number(editingId)}"]`)?.scrollIntoView({ block: 'nearest' }));
+    return () => cancelAnimationFrame(frame);
+  }, [editingId]);
 
   // 새 글이 오면 맨 아래에 있을 때만 따라 내려갑니다. 지난 글을 앞에 붙이면 보던 자리를 지킵니다.
   // 처음 열 때는 처음 안 읽은 글(또는 알림으로 연 글)부터 보여 줍니다.
