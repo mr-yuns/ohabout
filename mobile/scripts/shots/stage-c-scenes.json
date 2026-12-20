@@ -29,6 +29,9 @@
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
    },
    {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
     "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
    },
    {
@@ -81,6 +84,9 @@
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
    },
    {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
     "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
    },
    {
@@ -131,6 +137,9 @@
    },
    {
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
    },
    {
     "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
@@ -188,6 +197,9 @@
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
    },
    {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
     "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
    },
    {
@@ -243,6 +255,9 @@
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
    },
    {
+    "eval": "window.__fake({ busyRows: { 2: 12, 3: 75 } })"
+   },
+   {
     "clickCss": ".tabbar .tab",
     "nth": 3
    },
@@ -284,6 +299,9 @@
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
    },
    {
+    "eval": "window.__fake({ busyRows: { 2: 12, 3: 75 } })"
+   },
+   {
     "clickCss": ".tabbar .tab",
     "nth": 3
    },
@@ -323,6 +341,9 @@
    },
    {
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: { 2: 12, 3: 75 } })"
    },
    {
     "clickCss": ".tabbar .tab",
@@ -370,6 +391,9 @@
    },
    {
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
    },
    {
     "clickCss": ".tabbar .tab",
@@ -431,6 +455,9 @@
    },
    {
     "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
    },
    {
     "clickCss": ".tabbar .tab",

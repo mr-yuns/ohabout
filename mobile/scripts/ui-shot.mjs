@@ -213,6 +213,8 @@ const FAKE_MAC = `(async () => {
     if (op === 'solo.fork') return { key: (args?.key || 'claude:x') + '-fork' };
     if (op === 'solo.manage') return { action: args?.action, total: 1, done: 1, ok: 1, failed: 0, reason: '', stopped: 0, skipped: { channel: 0, busy: 0, elsewhere: 0, fresh: 0, unavailable: 0 } };
     if (op === 'solo.read') return {};
+    // F.busyRows: { 줄 번호: 지난 분 } — 그 줄을 일하는 중(시작 시각 busyAt)으로(목록 꼬리의 지난 시간 장면)
+    if (op === 'solo.list' && F.busyRows) return { rows: SOLO_ROWS.map((r, i) => (F.busyRows[i] != null ? { ...r, unread: false, busy: true, busyAt: Date.now() - F.busyRows[i] * 60e3 } : r)) };
     if (op === 'solo.list') return { rows: F.vis ? SOLO_ROWS.map((r) => (r.key === VIS_KEY ? { ...r, busy: F.vis === 'run' || F.vis === 'done' || F.vis === 'resumed', ...(F.vis === 'limit' ? { busy: false, limitWait: { state: 'scheduled', resetAt: visResetAt } } : {}), ...(F.vis === 'done' || F.vis === 'resumed' ? { bgTasks: 3 } : {}) } : r)) : SOLO_ROWS };
     if (op === 'solo.history') {
       if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };

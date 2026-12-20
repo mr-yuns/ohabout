@@ -6,21 +6,28 @@ import { CHIP_FIXED, fitChips, textWidth } from '../src/lib/chipFit.js';
 test('textWidth: 한글은 넓게, 라틴·빈칸은 좁게 어림(조금 넉넉하게)', () => {
   assert.equal(textWidth('', 14), 0);
   assert.ok(textWidth('매번 묻기', 14) > textWidth('Ask', 14));
-  assert.ok(textWidth('가', 14) >= 14, '한글 한 자는 글자 크기 이상');
+  assert.ok(textWidth('가', 14) >= 12, '한글 한 자는 글자 크기의 .88 이상');
   assert.ok(textWidth('Opus 4.5', 14) < textWidth('편집 자동 수락', 14));
-  assert.equal(textWidth('가나', 10), Math.ceil(2 * 10 * 1.08));
+  assert.equal(textWidth('가나', 10), Math.ceil(2 * 0.88 * 10 * 1.04));
 });
 
 test('fitChips: 넓으면 모두, 좁아질수록 추론 강도 → 모델 → 승인 방식 글 차례로 뺌', () => {
   const parts = { mode: '편집 수락', model: 'Opus 4.5', effort: '높음', px: 14 };
   assert.deepEqual(fitChips({ ...parts, room: 600 }), { mode: true, model: true, effort: true });
   assert.deepEqual(fitChips({ ...parts }), { mode: true, model: true, effort: true }, '폭을 모르면 모두');
-  const all = CHIP_FIXED.mode + CHIP_FIXED.platform + CHIP_FIXED.gap + textWidth(parts.mode) + textWidth(parts.model) + CHIP_FIXED.gap + textWidth(` · ${parts.effort}`);
+  const all = CHIP_FIXED.mode + CHIP_FIXED.platform + textWidth(parts.mode) + textWidth(parts.model) + CHIP_FIXED.gap + textWidth(` · ${parts.effort}`);
   assert.deepEqual(fitChips({ ...parts, room: all }), { mode: true, model: true, effort: true }, '딱 맞으면 그대로');
   assert.deepEqual(fitChips({ ...parts, room: all - 1 }), { mode: true, model: true, effort: false }, '추론 강도부터');
   const noEffort = all - textWidth(` · ${parts.effort}`);
   assert.deepEqual(fitChips({ ...parts, room: noEffort - 1 }), { mode: true, model: false, effort: false }, '다음은 모델');
   assert.deepEqual(fitChips({ ...parts, room: 60 }), { mode: false, model: false, effort: false }, '아주 좁으면 아이콘만');
+});
+
+test('fitChips: 375pt 폰의 실제 폭(도구 줄 341, 첨부·보내기 44, 틈 2×4 → 245)에서 Claude 칩은 추론 강도만 빠지고 모델은 남음, 긴 Codex 모델 이름은 빠짐', () => {
+  assert.deepEqual(fitChips({ room: 245, mode: '매번 묻기', model: 'Opus 4.5', effort: '높음', px: 14 }), { mode: true, model: true, effort: false });
+  // 긴 모델 이름(GPT-5.1-Codex)은 같은 폭에 들어가지 않아 통째로 빠지고(시트에 있음), 넓으면 보임
+  assert.deepEqual(fitChips({ room: 245, mode: '폴더 신뢰', model: 'GPT-5.1-Codex', effort: '보통', px: 14 }), { mode: true, model: false, effort: false });
+  assert.deepEqual(fitChips({ room: 300, mode: '폴더 신뢰', model: 'GPT-5.1-Codex', effort: '보통', px: 14 }), { mode: true, model: true, effort: false });
 });
 
 test('fitChips: 없는 조각은 보이지 않고, 모델이 빠지면 추론 강도도 빠짐', () => {
