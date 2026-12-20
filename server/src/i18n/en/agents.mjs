@@ -388,6 +388,7 @@ export default {
     resumeFailed: "Couldn't continue the Codex task. {problem} Press 'Start a new task'.",
     startFailed: "Couldn't start Codex. {problem} Update Codex to the latest version.",
     hookWaiting: "The Codex hook '{name}' didn't run because it's waiting to be allowed. Review and allow it in the Codex app or Terminal with /hooks, and it will run in Oh! About too.",
+    quietRun: 'The scheduled run finished with nothing to report.',
     savedAt: 'Saved to: {path}',
     mcpConfirm: '{server} confirmation request',
     ruleTool: "The '{name}' tool from {server}",

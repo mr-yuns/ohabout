@@ -25,6 +25,7 @@ import { switchLine } from '@core/workspaceSwitch.mjs';
 import { afterSent, replacesLink, resendStatus, retryAction, aiName, attachArg, attachFor, attachInfoFor, attachReset, fileProblems, fileRoom, forgetMacFiles, imageProblem, uploadMemo } from './aiState.js';
 import { readMacOnce } from './macRead.js';
 import { sniffImage } from '../../../app/electron/previewKind.mjs';
+import { shellStatus } from '../../../app/electron/ai/shellText.mjs';
 import { fileSize } from '@app/lib/format.js';
 import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
 import { AiDock, DockProvider, LiveParts, LiveText, TaskBoard, TodoStrip, TurnParts, useDock } from './AiSteps.jsx';
@@ -287,8 +288,10 @@ function Work({ e, ai, me, mode, answer }) {
 }
 
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄 */
-export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null, toast = null }) {
+export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, onDrop, extra = null, toast = null }) {
   const { t } = useT();
+  // 알릴 내용 없이 끝난 Codex 자동화(quiet): Mac 이 보낸 글은 Mac 언어라, 이 폰 언어의 한 줄로 그려요(표시를 모르는 옛 폰은 그 글을 그대로 보임).
+  const e = entry.type === 'ai' && entry.quiet ? { ...entry, text: t('agents.codex.quietRun') } : entry;
   // 답 글 복사: 답 카드마다 아래에 작은 복사 아이콘(Claude 앱처럼, 소유자 결정). 글은 골라 복사할 수도 있어요.
   const copy = async (text) => { const ok = await copyText(text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); };
   const copyRow = (text) => (text ? <div className="ai-actions"><IconButton icon="Copy" size={18} label={t('ai.task.copy')} onClick={() => { void copy(text); }} /></div> : null);
@@ -303,7 +306,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           {e.cut ? <span className="ai-cut">{t('mobile.aiParts.cut')}</span> : null}
         </div>
         <span className="ai-meta">
-          {e.failed ? <><Icon.Info size={13} /> {t('mobile.aiParts.failedSend', { reason: e.failed })}</> : e.local && !e.sent ? <><Spinner small /> {t('chat.msg.pending.sending')}</> : e.steered ? [t('ai.chat.steered'), when].filter(Boolean).join(' · ') : when}
+          {e.failed ? <><Icon.Info size={13} /> {t('mobile.aiParts.failedSend', { reason: e.failed })}</> : e.local && !e.sent ? <><Spinner small /> {t('chat.msg.pending.sending')}</> : [e.steered && t('ai.chat.steered'), e.scheduled && t('ai.chat.scheduledRun'), when].filter(Boolean).join(' · ')}
         </span>
         {extra ? extra(e) : null}
         {e.failed ? (
@@ -336,6 +339,22 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
     );
   }
   if (e.type === 'bgEdits') return <div className="ai-row ai"><BgEditsLine e={e} /></div>;
+  // ! 셸 줄(Mac 의 ShellEntry 와 같은 모양): 명령은 "!" 표시를 단 내 말 자리(명령 없이 출력만 온 기록은 빼고), 출력은 코드 상자, 아래 왼쪽에 끝난 모양 한 줄
+  if (e.type === 'shell') {
+    const running = e.state === 'running';
+    const status = running ? t('ai.chat.shellRunning') : shellStatus(e) || t('ai.chat.shellDone');
+    const bad = !running && (e.stopped || e.timedOut || (typeof e.exitCode === 'number' && e.exitCode !== 0));
+    return (
+      <div className="ai-row me ai-shell">
+        {e.command ? <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div> : null}
+        {e.output ? <pre className="ai-step-pre ai-shell-out selectable">{e.output}</pre> : null}
+        <span className="ai-meta">
+          {running ? <Spinner small /> : bad ? <Icon.Info size={13} /> : <Icon.Check size={13} />}
+          {[status, when].filter(Boolean).join(' · ')}
+        </span>
+      </div>
+    );
+  }
   if (e.type === 'error' && e.stopped) {
     // 내가 멈춘 것은 오류가 아니라 Mac 처럼 회색 안내로, 멈추기 전까지 쓴 답(said)과 한 일 요약(note)은 그대로 둡니다.
     return (

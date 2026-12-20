@@ -536,7 +536,8 @@ export function entryFlags(entries, { working = false } = {}) {
     const unanswered = e.type === 'me' && !e.handoff && !e.flowTaskId && !working && !answered;
     // 차례 사이 편집 묶음(foldBgEdits 의 bgEdits 줄)은 묶기 전처럼(낱줄은 type 'ai') 뒤에 오면 그 앞의 말에 "답을 받지 못했어요"를 붙이지 않아요.
     if (['ai', 'error', 'bgEdits'].includes(e.type)) answered = true;
-    if (e.type === 'me' && lastMe < 0 && !e.flowTaskId && !e.steered) lastMe = i; // 일하는 중에 이어 넣은 말은 고쳐 보내기·다시 하기의 대상이 아님
+    // 일하는 중에 이어 넣은 말(steered)·예약 실행이 보낸 요청(scheduled)은 고쳐 보내기·다시 하기의 대상이 아님(셸 줄 'shell' 은 내 말이 아니라 처음부터 빠짐)
+    if (e.type === 'me' && lastMe < 0 && !e.flowTaskId && !e.steered && !e.scheduled) lastMe = i;
     // 마지막 답(또는 마지막 내 말이 실패한 줄): [다시 하기]를 붙입니다. 실패 줄은 내 대화 요청의 실패(userEntryId)만입니다.
     // 할 일 제안·주간 정리·질문 조사·흐름 작업의 실패에 붙이면 엉뚱하게 마지막 내 말을 다시 보내게 됩니다.
     const reply = e.type === 'ai' ? !e.flowWork && !e.summary : e.type === 'error' && !!e.userEntryId && !e.questionId && !e.flowTaskId && !e.flowWork;

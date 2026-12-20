@@ -90,7 +90,7 @@ test('화면: Mac 의 info.steer 이고 일하는 중일 때만 지금 끼워 �
   // 실패 줄 다시 보내기·변경 사항 시트의 보내기는 예전처럼(입력칸의 보내기만 지금 보내기)
   assert.match(ui, /onSend=\{composerSend\}/);
   assert.match(ui, /send\(e\.text\)\.catch/);
-  assert.match(ui, /e\.steered \? \[t\('ai\.chat\.steered'\), when\]\.filter\(Boolean\)\.join\(' · '\) : when/);
+  assert.match(ui, /\[e\.steered && t\('ai\.chat\.steered'\), e\.scheduled && t\('ai\.chat\.scheduledRun'\), when\]\.filter\(Boolean\)\.join\(' · '\)/);
   assert.match(read('src/ui/AiSteps.jsx'), /\{note \? <p className="ai-queued" role="status">\{note\}<\/p> : null\}/);
 });
 

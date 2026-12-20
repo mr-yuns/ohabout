@@ -209,8 +209,10 @@ export const PersonalReplyShare = createContext(null);
 // 대화 안 "‘X’ 끝남" 줄이 입력칸 위 작업 목록 팝오버를 여는 길(작업판이 없으면 null, 설계 agent-activity P3)
 const TasksOpen = createContext(null);
 // took: 그 차례에 걸린 시간(ms, 모르면 0, lib/aiParts.js 의 entryTook). 보기 방식이 간단히면 일을 접은 줄에 보입니다(TurnParts).
-const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswered, lastMe, lastAi, source, took = 0, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
+const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, unanswered, lastMe, lastAi, source, took = 0, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
   const { t } = useT();
+  // 알릴 내용 없이 끝난 Codex 자동화(quiet): 글은 기록을 만든 때의 언어라, 지금 화면 언어의 한 줄로 그려요.
+  const e = entry.type === 'ai' && entry.quiet ? { ...entry, text: t('agents.codex.quietRun') } : entry;
   const folder = useContext(FileOpener)?.folder;
   const imported = useMemo(() => sessionHistoryFiles(api.home ? api.folder : null), [api.home, api.folder]);
   const historyFiles = e.files?.[0]?.imported || e.files?.[0]?.codex;
@@ -229,6 +231,8 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
             <div className="ai-me selectable" title={e.at ? clock(e.at) : undefined}>{e.text}</div>
             {/* 일하는 중에 도는 작업에 이어 넣은 말 */}
             {e.steered && <div className="ai-me-note">{t('ai.chat.steered')}</div>}
+            {/* Codex 앱의 예약 실행(heartbeat 자동화)이 보낸 요청: Codex 앱처럼 지시만 보이고 보낸 곳을 작게 알려요 */}
+            {e.scheduled && <div className="ai-me-note">{t('ai.chat.scheduledRun')}</div>}
             {/* 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7): 채널 패널·에이전트 탭이 같은 기록을 봐요 */}
             {e.via === 'desk' && <div className="ai-me-note">{deskSent()}</div>}
             {/* 봇 카드에서 넘겨받은 요청(3b): 요청한 사람·[다시 하기](채널 쪽 부품) */}
@@ -406,7 +410,8 @@ function ShellEntry({ e, api, working, onToast }) {
   const bad = !running && (e.stopped || e.timedOut || (typeof e.exitCode === 'number' && e.exitCode !== 0));
   return (
     <div className="ai-shell">
-      <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div>
+      {/* 명령 없이 출력만 남은 기록(Claude Code 의 ! 명령 출력만 온 메시지)은 빈 "!" 말풍선 없이 출력만 */}
+      {e.command ? <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div> : null}
       {e.output ? <pre className="code-block part-pre ai-shell-out selectable">{e.output}</pre> : null}
       <div className="ai-shell-foot">
         {running ? <i className="spin sm accent" aria-hidden="true" /> : bad ? <Icon.Info size={13} className="part-bad" /> : <Icon.Check size={13} className="part-ok" />}
