@@ -1292,6 +1292,8 @@ export function slimRow(r) {
     // 목록 꼬리(설계 agent-visibility 3.1): 한도 기다림과 차례 없이 도는 백그라운드 작업 수
     ...(r.limitWait && typeof r.limitWait.state === 'string' ? { limitWait: { state: str(r.limitWait.state, 20), resetAt: Number(r.limitWait.resetAt) > 0 ? Math.round(Number(r.limitWait.resetAt)) : null } } : {}),
     ...(Number(r.bgTasks) > 0 ? { bgTasks: Math.min(99, Number(r.bgTasks)) } : {}),
+    // 진행 중 경과 시간 꼬리(단계 C G2): 지금 도는 차례가 시작된 시각(ms)
+    ...(r.busy && Number(r.busyAt) > 0 ? { busyAt: Math.round(Number(r.busyAt)) } : {}),
   };
 }
 

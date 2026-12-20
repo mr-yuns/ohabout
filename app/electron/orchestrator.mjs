@@ -3139,7 +3139,7 @@ export class Orchestrator extends EventEmitter {
         },
       };
       arm();
-      this.running.set(roomId, { label, why, progress: '', private: isPrivate, ...(mentionReply ? { mentionReply } : {}), ...(automatic ? { automatic: true } : {}), id: item.id, questionId: questionId || null, clock });
+      this.running.set(roomId, { label, why, progress: '', private: isPrivate, ...(mentionReply ? { mentionReply } : {}), ...(automatic ? { automatic: true } : {}), id: item.id, questionId: questionId || null, clock, startedAt: Date.now() });
       this.reportStatus(roomId);
       // questionId: 지금 조사하는 질문(질문 조사일 때만). 화면이 어느 질문을 조사 중인지 가리는 데 씁니다.
       if (!isPrivate) this.conn.send({ type: 'ai_progress', roomId, label, active: true, ...(questionId ? { questionId } : {}) });

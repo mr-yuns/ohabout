@@ -118,6 +118,14 @@
 .task-text small.task-need.wait { padding: 0 6px; border-radius: var(--r-chip); background: var(--warn-bg); color: var(--warn-ink); font-weight: 500; }
 .task-text small.task-need.unread { color: var(--accent-ink); }
 .task-text small.task-need.failed { color: var(--danger-ink); }
+/* 목록 꼬리(단계 C G2, Mac 목록과 같은 말): 내 차례 '승인 기다림'·'답 기다림'(주의 색 칩), 진행 중 스피너 + 지난 시간 */
+.task-trailing .task-tail.wait { padding: 0 6px; border-radius: var(--r-chip); background: var(--warn-bg); color: var(--warn-ink); font-weight: 500; white-space: nowrap; }
+.task-trailing .task-tail.busy { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* 기다림 띠: 누르면 기다리는 작업만 모아 봄(아래 화살표가 위로 돌아감) */
+.wait-band .wait-band-chev { flex: none; display: inline-flex; transition: transform var(--dur-fast, .15s) ease; }
+.wait-band.open .wait-band-chev { transform: rotate(180deg); }
+.task-wait-group h2 { display: flex; align-items: center; gap: 6px; }
+.task-wait-all { margin-left: auto; padding: 4px 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-size: var(--fs-sm); font-weight: 500; }
 .ai-composer .composer-tools .composer-send.stop { background-color: var(--ink); color: var(--on-ink); } /* 멈추기: Mac 작업 입력칸처럼 진한 원 안 흰 네모 */
 
 /* 입력칸 위 승인 카드: 제목 옆 ‹ 1/2 ›(누름 자리 44×2)가 자리를 먹어 375 에서도 "명령을 실행해도 / 될까요?"처럼 일찍 접혔어요.
