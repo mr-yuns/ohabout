@@ -103,6 +103,17 @@ rl.on('line', (l) => {
     save(st);
     return void out({ id: m.id, result: kind === 'unarchive' ? { thread: { id: tid } } : {} });
   }
+  // 보조 에이전트 상세(설계 agent-activity P4): subagent-activity 모드의 자식 대화(<부모>-child)를 차례로 읽어요(최신 차례부터, desc).
+  if (m.method === 'thread/turns/list' && /-child$/.test(m.params.threadId || '')) {
+    const turn = { id: 'sub-turn', status: 'completed', startedAt: 100, completedAt: 112, items: [
+      { type: 'userMessage', id: 'sub-u', content: [{ type: 'text', text: '화면 문구를 찾아 줘' }] },
+      { type: 'reasoning', id: 'sub-r', summary: ['문구 파일부터 봐요'] },
+      { type: 'commandExecution', id: 'sub-c', command: 'rg 문구', status: 'completed', exitCode: 0, aggregatedOutput: 'a.txt:1:문구' },
+      { type: 'fileChange', id: 'sub-f', status: 'completed', changes: [{ path: 'a.txt', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old\n+new' }] },
+      { type: 'agentMessage', id: 'sub-a', text: '보조 답변' },
+    ] };
+    return void out({ id: m.id, result: { data: [turn], nextCursor: null } });
+  }
   if (m.method === 'thread/unsubscribe') { loaded.delete(m.params.threadId); out({ id: m.id, result: {} }); }
   if (m.method === 'thread/name/set') out({ id: m.id, result: {} });
   // 3차 묶음의 실험 API(실제 app-server 0.165 를 빈 CODEX_HOME 에서 잰 응답 모양): 계획 모드 목록·백그라운드 터미널·목표

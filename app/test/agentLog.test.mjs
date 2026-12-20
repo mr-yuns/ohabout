@@ -1,0 +1,239 @@
+// 보조 에이전트 상세(설계 agent-activity P4): Claude 보조 에이전트 기록 읽기(가짜 설정 폴더), 경로 거절, 큰 파일 끝만 읽기,
+// 돌고 있는 에이전트, Codex 자식 대화(가짜 app-server), 오케스트레이터의 agentLog 와 폰으로 보내는 줄이기(task.log).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { projectDirName } from '../electron/sessionFiles.mjs';
+import { agentFromEntries, claudeAgentDir, claudeAgentSpot, codexAgentFromTurns, pendingTools, readAgentLines, readClaudeAgent, resetAgentLogCache } from '../electron/ai/agentLog.mjs';
+import { slimAgentLog } from '../electron/remoteAi.mjs';
+
+const SID = '11111111-2222-4333-8444-555555555555';
+const line = (o) => JSON.stringify(o);
+const user = (uuid, content, extra = {}) => line({ type: 'user', uuid, timestamp: '2026-12-20T01:00:00.000Z', isSidechain: true, agentId: 'a1b2c3', message: { role: 'user', content }, ...extra });
+const assistant = (uuid, content) => line({ type: 'assistant', uuid, timestamp: '2026-12-20T01:00:01.000Z', isSidechain: true, agentId: 'a1b2c3', message: { role: 'assistant', content } });
+
+function fakeConfig({ agentLines, meta = { agentType: 'Explore', description: '폰 화면 점검', toolUseId: 'toolu_parent1', model: 'claude-x', finished: true } } = {}) {
+  resetAgentLogCache();
+  const home = mkdtempSync(join(tmpdir(), 'agent-log-'));
+  const cwd = join(home, 'work', 'shop');
+  mkdirSync(cwd, { recursive: true });
+  const configDir = join(home, 'claude');
+  const dir = join(configDir, 'projects', projectDirName(cwd));
+  const sub = join(dir, SID, 'subagents');
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(join(dir, `${SID}.jsonl`), '');
+  const lines = agentLines || [
+    line({ type: 'attachment', uuid: 'x0', attachment: { type: 'skill_listing' } }),
+    user('u1', '화면 문구를 모두 찾아 정리해 줘'),
+    line({ type: 'api-request-blob', uuid: 'x1', message: { content: [{ type: 'text', text: '보내지 않을 요청 원문' }] } }),
+    assistant('a1', [{ type: 'thinking', thinking: '어디부터 볼까' }, { type: 'tool_use', id: 'toolu_r1', name: 'Read', input: { file_path: join(cwd, 'a.txt') } }]),
+    user('u2', [{ type: 'tool_result', tool_use_id: 'toolu_r1', content: 'old' }]),
+    assistant('a2', [{ type: 'tool_use', id: 'toolu_e1', name: 'Edit', input: { file_path: join(cwd, 'a.txt'), old_string: 'old', new_string: 'new' } }]),
+    user('u3', [{ type: 'tool_result', tool_use_id: 'toolu_e1', content: 'ok' }], { toolUseResult: { filePath: join(cwd, 'a.txt'), structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-old', '+new'] }] } }),
+    line({ type: 'data-flow-records', uuid: 'x2' }),
+    assistant('a3', [{ type: 'text', text: '문구 3곳을 고쳤어요.' }]),
+  ];
+  writeFileSync(join(sub, 'agent-a1b2c3.jsonl'), `${lines.join('\n')}\n`);
+  if (meta) writeFileSync(join(sub, 'agent-a1b2c3.meta.json'), JSON.stringify(meta));
+  return { home, cwd, configDir, sub, done: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+test('Claude 보조 에이전트 기록: 받은 지시·생각·도구·고친 파일·결과를 메인 대화와 같은 조각 모양으로, 요청 원문 같은 줄은 버림', () => {
+  const f = fakeConfig();
+  try {
+    const r = readClaudeAgent({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, agentId: 'a1b2c3' });
+    assert.equal(r.prompt, '화면 문구를 모두 찾아 정리해 줘');
+    assert.equal(r.result, '문구 3곳을 고쳤어요.');
+    assert.deepEqual([r.agentType, r.title, r.model, r.finished], ['Explore', '폰 화면 점검', 'claude-x', true]);
+    assert.deepEqual(r.items.map((p) => p.kind), ['thinking', 'tool', 'diff']);
+    assert.equal(r.items[1].id, 'toolu_r1');
+    assert.equal(r.items[1].status, 'done');
+    assert.deepEqual([r.items[2].file, r.items[2].added, r.items[2].removed], ['a.txt', 1, 1]);
+    assert.doesNotMatch(JSON.stringify(r), /보내지 않을 요청 원문/);
+    assert.match(r.rev, /^\d+:\d+$/);
+    // 도구 호출 번호로도 같은 에이전트를 찾고, 같은 판이면 다시 읽지 않아요
+    assert.equal(claudeAgentSpot({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, toolUseId: 'toolu_parent1' }).agentId, 'a1b2c3');
+    assert.deepEqual(readClaudeAgent({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, agentId: 'a1b2c3', rev: r.rev }), { same: true, rev: r.rev });
+    // 폴더가 달라도(작업 사본에서 돈 차례) 같은 세션 번호를 찾아요
+    assert.ok(claudeAgentDir({ configDir: f.configDir, cwd: '/somewhere/else', sessionId: SID }));
+  } finally { f.done(); }
+});
+
+test('경로 거절: 세션 번호·에이전트 번호 모양, 링크로 된 기록 폴더·파일, 없는 파일은 읽지 않음', () => {
+  const f = fakeConfig();
+  try {
+    assert.equal(claudeAgentDir({ configDir: f.configDir, cwd: f.cwd, sessionId: '../x' }), '');
+    assert.equal(claudeAgentDir({ configDir: 'relative', cwd: f.cwd, sessionId: SID }), '');
+    assert.equal(claudeAgentSpot({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, agentId: '../../etc/passwd' }), null);
+    assert.equal(claudeAgentSpot({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, agentId: 'nope' }), null);
+    // 에이전트 파일이 링크면 읽지 않아요
+    const outside = join(f.home, 'outside.jsonl');
+    writeFileSync(outside, user('u1', '밖의 글'));
+    symlinkSync(outside, join(f.sub, 'agent-linked.jsonl'));
+    assert.equal(claudeAgentSpot({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, agentId: 'linked' }), null);
+    // 기록 폴더(subagents)가 링크면 그 세션은 읽지 않아요
+    const g = fakeConfig();
+    try {
+      const real = join(g.home, 'elsewhere');
+      mkdirSync(real);
+      rmSync(g.sub, { recursive: true });
+      symlinkSync(real, g.sub);
+      assert.equal(claudeAgentDir({ configDir: g.configDir, cwd: g.cwd, sessionId: SID }), '');
+      assert.equal(readClaudeAgent({ configDir: g.configDir, cwd: g.cwd, sessionId: SID, agentId: 'a1b2c3' }), null);
+    } finally { g.done(); }
+  } finally { f.done(); }
+});
+
+test('큰 기록은 끝쪽만 읽고(cut) 받은 지시는 앞쪽에서 따로 찾음', () => {
+  const filler = Array.from({ length: 400 }, (_, i) => assistant(`f${i}`, [{ type: 'tool_use', id: `toolu_f${i}`, name: 'Grep', input: { pattern: `찾기${i}`.padEnd(200, 'x') } }]));
+  const f = fakeConfig({ agentLines: [user('u1', '처음 받은 지시'), ...filler, assistant('end', [{ type: 'text', text: '끝' }])] });
+  try {
+    const read = readAgentLines(join(f.sub, 'agent-a1b2c3.jsonl'), { tail: 8000, head: 4000 });
+    assert.equal(read.cut, true);
+    assert.equal(read.messages[0].message.content, '처음 받은 지시');
+    assert.ok(read.messages.length < 60, '끝쪽만');
+    const r = agentFromEntries([{ type: 'me', text: '처음' }, { type: 'ai', parts: Array.from({ length: 300 }, (_, i) => ({ id: `t${i}`, kind: 'tool', tool: 'Grep', status: 'done' })) }], { max: 240 });
+    assert.equal(r.items.length, 240);
+    assert.equal(r.more, true);
+    assert.equal(r.items.at(-1).id, 't299', '새것부터 남김');
+  } finally { f.done(); }
+});
+
+test('돌고 있는 에이전트: 결과가 오지 않은 도구는 도는 중, 마지막 글은 결과가 아니라 대화에 남음, 뒤에 받은 말은 알림 줄', () => {
+  const lines = [user('u1', '지시'), assistant('a1', [{ type: 'text', text: '보는 중이에요' }, { type: 'tool_use', id: 'toolu_run', name: 'Bash', input: { command: 'npm test' } }])];
+  const f = fakeConfig({ agentLines: lines, meta: { toolUseId: 'toolu_p', finished: false } });
+  try {
+    const msgs = readAgentLines(join(f.sub, 'agent-a1b2c3.jsonl')).messages;
+    assert.deepEqual([...pendingTools(msgs)], ['toolu_run']);
+    const r = readClaudeAgent({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, agentId: 'a1b2c3', live: true });
+    assert.equal(r.result, '');
+    assert.equal(r.items.find((p) => p.id === 'toolu_run').status, 'running');
+    assert.ok(r.items.some((p) => p.kind === 'text' && p.text.includes('보는 중')));
+  } finally { f.done(); }
+  const later = agentFromEntries([{ type: 'me', text: '지시' }, { type: 'ai', text: '중간 답', parts: [] }, { type: 'me', text: '이것도 봐 줘' }, { type: 'ai', text: '마지막 답', parts: [] }]);
+  assert.equal(later.prompt, '지시');
+  assert.equal(later.result, '마지막 답');
+  assert.deepEqual(later.items.map((p) => p.kind), ['text', 'notice']);
+  assert.match(later.items[1].text, /이것도 봐 줘/);
+});
+
+test('Codex: 보조 에이전트 줄에 자식 대화 번호가 실리고, 그 대화의 차례를 같은 모양으로 읽음(가짜 app-server)', () => {
+  const home = mkdtempSync(join(tmpdir(), 'agent-log-codex-'));
+  try {
+    const bin = join(home, 'bin');
+    const work = join(home, 'work');
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(work);
+    const fake = join(bin, 'codex');
+    writeFileSync(fake, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(fileURLToPath(new URL('./support/fake-codex.cjs', import.meta.url)))} "$@"\n`);
+    chmodSync(fake, 0o755);
+    writeFileSync(join(work, 'a.txt'), 'old');
+    const app = fileURLToPath(new URL('../electron/', import.meta.url));
+    const script = `
+      const { setLocation } = await import(${JSON.stringify(`${app}ai/locate.mjs`)});
+      setLocation('codex', ${JSON.stringify(fake)});
+      const codex = await import(${JSON.stringify(`${app}ai/codex.mjs`)});
+      const { codexAgentFromTurns } = await import(${JSON.stringify(`${app}ai/agentLog.mjs`)});
+      codex.setCodexTimeouts({ infoMs: 400 });
+      const r = await codex.runCodex({ mode: 'chat', cwd: ${JSON.stringify(work)}, prompt: '보조 에이전트를 시작해 줘', aiOptions: {} });
+      const agent = r.parts.find((p) => p.kind === 'tool' && p.group === 'agent');
+      const page = await codex.codexThreadTurns(agent.thread, { limit: 15 });
+      console.log(JSON.stringify({ thread: agent.thread, log: codexAgentFromTurns(page.turns, { cwd: ${JSON.stringify(work)} }) }));
+      codex.stopCodex();
+      process.exit(0);`;
+    const run = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', script], { env: { ...process.env, HOME: home, FAKE_CWD: work, FAKE_CODEX_MODE: 'subagent-activity' }, encoding: 'utf8', timeout: 20000 });
+    assert.equal(run.status, 0, run.stderr);
+    const out = JSON.parse(run.stdout.trim().split('\n').at(-1));
+    assert.match(out.thread, /-child$/);
+    assert.equal(out.log.prompt, '화면 문구를 찾아 줘');
+    assert.equal(out.log.result, '보조 답변');
+    assert.equal(out.log.state, 'done');
+    assert.deepEqual([out.log.startedAt, out.log.endedAt], [100000, 112000]);
+    assert.deepEqual(out.log.items.map((p) => p.kind), ['thinking', 'tool', 'diff']);
+    assert.equal(out.log.items[1].group, 'command');
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('Codex 자식 대화가 아직 도는 중이면 결과 없이 도는 중', () => {
+  const r = codexAgentFromTurns([{ id: 't1', status: 'inProgress', startedAt: 5, items: [{ type: 'userMessage', id: 'u', content: [{ type: 'text', text: '지시' }] }, { type: 'agentMessage', id: 'm', text: '하는 중' }] }]);
+  assert.equal(r.state, 'running');
+  assert.equal(r.result, '');
+  assert.equal(r.items.at(-1).text, '하는 중');
+});
+
+test('task.log 줄이기: 생각 글·diff 본문은 빼고, 명령만 입력·출력, 지시·결과 상한, 같은 판이면 { same }', () => {
+  const long = 'x'.repeat(20000);
+  const log = {
+    id: 'a1', kind: 'agent', title: '점검', agentType: 'Explore', model: 'm', state: 'done', startedAt: 1, endedAt: 2, prompt: long, result: long, source: 'claude', rev: 'r1',
+    items: [
+      { id: 'e0:k1', kind: 'thinking', text: '비밀스러운 생각 원문', done: true, past: true },
+      { id: 'toolu_1', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test', group: 'command', input: 'npm test', output: 'ok', status: 'done' },
+      { id: 'toolu_2', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.txt', group: 'read', input: '/w/a.txt', output: '파일 원문', status: 'done' },
+      { id: 'toolu_3', kind: 'diff', file: 'a.txt', path: '/w/a.txt', diff: '-old\n+new', added: 1, removed: 1, status: 'done' },
+      { id: 'toolu_4', kind: 'diff', file: 'a.txt', path: '/w/a.txt', diff: '-a\n+b\n+c', added: 2, removed: 1, status: 'done' },
+      { id: 'e0:t2', kind: 'text', text: '중간 글'.repeat(10) },
+    ],
+  };
+  const s = slimAgentLog(log);
+  assert.equal(s.prompt.length, 4000);
+  assert.equal(s.promptCut, true);
+  assert.equal(s.result.length, 8000);
+  assert.doesNotMatch(JSON.stringify(s), /비밀스러운 생각 원문|파일 원문|\+new/);
+  assert.equal(s.parts.find((p) => p.id === 'toolu_1').output, 'ok');
+  assert.equal(s.parts.find((p) => p.id === 'toolu_2').output, undefined);
+  assert.deepEqual(s.files, [{ file: 'a.txt', added: 3, removed: 2 }]);
+  assert.equal(s.parts.find((p) => p.kind === 'text').text, '중간 글'.repeat(10));
+  assert.deepEqual([s.source, s.rev, s.agentType, s.model], ['claude', 'r1', 'Explore', 'm']);
+  assert.deepEqual(slimAgentLog({ same: true, rev: 'r1' }), { same: true, rev: 'r1' });
+  // 크기 상한: 오래된 조각부터 빼고 도는 조각은 남겨요
+  const many = { ...log, prompt: '', result: '', items: Array.from({ length: 100 }, (_, i) => ({ id: `t${i}`, kind: 'tool', tool: 'Bash', label: 'x', target: 'y'.repeat(100), group: 'command', input: 'z'.repeat(400), output: 'w'.repeat(400), status: i === 0 ? 'running' : 'done' })) };
+  const small = slimAgentLog(many, { budget: 20000 });
+  assert.ok(Buffer.byteLength(JSON.stringify(small)) <= 20000);
+  assert.ok(small.partsDropped > 0);
+  assert.equal(small.parts[0].id, 't0', '도는 조각은 남김');
+});
+
+test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기록을 합치고, 같은 판이면 { same }, 기록이 없으면 source none, Codex 는 자식 대화', async () => {
+  const { FakeServer, fakeDisk } = await import('./support/flowHarness.mjs');
+  const { SoloStore } = await import('../electron/soloStore.mjs');
+  const { Orchestrator } = await import('../electron/orchestrator.mjs');
+  const { soloKey } = await import('../electron/soloScope.mjs');
+  const f = fakeConfig({ agentLines: [user('u1', '지시'), assistant('a1', [{ type: 'tool_use', id: 'toolu_r1', name: 'Read', input: { file_path: '/w/a.txt' } }]), user('u2', [{ type: 'tool_result', tool_use_id: 'toolu_r1', content: 'x' }])] });
+  try {
+    const me = { id: 1, name: '윤시험', email: 'me@test.local' };
+    const server = new FakeServer({ stages: [{ id: 's', label: '개발' }], members: [{ userId: me.id, name: me.name, ai: 'claude' }], flow: false, title: '주문' });
+    const disk = fakeDisk({});
+    const store = new SoloStore(join(f.home, 'solo-meta'));
+    store.setScope('http://test.local', me.id);
+    const turns = [{ id: 't1', status: 'completed', startedAt: 1, completedAt: 2, items: [{ type: 'userMessage', id: 'u', content: [{ type: 'text', text: '코덱스 지시' }] }, { type: 'agentMessage', id: 'm', text: '코덱스 답' }] }];
+    const orch = new Orchestrator({
+      connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, undoDir: join(f.home, 'undo'),
+      deps: {
+        store: disk.store, logs: disk.logs, runners: { claude: async () => ({ text: '' }) },
+        sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {}, claudeAgent: (o) => readClaudeAgent({ configDir: f.configDir, ...o }), codexTurns: async (id) => (id === 'T-child' ? { turns } : Promise.reject(new Error('없음'))) },
+        solo: { store, api: { listClaude: async () => [], listCodex: async () => [], claudeElsewhere: async () => [] }, home: f.home, confirm: async () => ({ ok: true }) },
+      },
+    });
+    orch.on('error', () => {});
+    orch.setUser(me);
+    const key = soloKey('claude', SID);
+    let board = [{ id: 'a1b2c3', kind: 'agent', title: '폰 점검', state: 'running', startedAt: 10, toolUseId: 'toolu_parent1', summary: '파일을 읽는 중' }];
+    orch.claudeLive.board = () => board;
+    const r = await orch.agentLog(key, { toolUseId: 'toolu_parent1' });
+    assert.deepEqual([r.id, r.title, r.state, r.prompt, r.source, r.agentType], ['a1b2c3', '폰 점검', 'running', '지시', 'claude', 'Explore']);
+    assert.deepEqual([r.result, r.note], ['', '파일을 읽는 중'], '도는 중에는 결과 없이 진행 요약');
+    assert.deepEqual(await orch.agentLog(key, { taskId: 'a1b2c3', rev: r.rev }), { same: true, rev: r.rev });
+    board = [{ ...board[0], state: 'done', endedAt: 20, result: '다 봤어요' }];
+    const done = await orch.agentLog(key, { taskId: 'a1b2c3', rev: r.rev });
+    assert.deepEqual([done.state, done.endedAt, done.result], ['done', 20, '다 봤어요'], '상태가 바뀌면 다시 보냄');
+    const none = await orch.agentLog(key, { taskId: 'zz9' });
+    assert.deepEqual([none.id, none.source], ['zz9', 'none']);
+    const cx = await orch.agentLog(key, { thread: 'T-child' });
+    assert.deepEqual([cx.source, cx.prompt, cx.result, cx.state], ['codex', '코덱스 지시', '코덱스 답', 'done']);
+    assert.equal((await orch.agentLog(key, { thread: 'T-gone' })).source, 'none');
+  } finally { f.done(); }
+});
