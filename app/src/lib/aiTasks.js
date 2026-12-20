@@ -1,4 +1,4 @@
-// 백그라운드 작업판과 세션 상태 낱말(설계 agent-visibility 3.1·3.3)의 순수 함수. Mac(BackgroundTray·AiChat)과 폰(TaskStrip·TaskSheet)이 함께 씁니다.
+// 백그라운드 작업판과 세션 상태 낱말(설계 agent-visibility 3.1·3.3)의 순수 함수. Mac(AgentStatus·AiChat)과 폰(StatusStrip·TaskSheet)이 함께 씁니다.
 // 칸 모양은 electron/ai/taskBoard.mjs 의 주석과 같습니다: { id, kind, title, agent?, parent?, state, fg?, startedAt, endedAt?, lastAt, tools?, tokens?,
 //   lastTool?, summary?, result?, error?, retry?, output?, toolUseId?, steps[] }. 시각은 Mac 의 시계라 폰은 at(받은 때의 Mac 시계)과 자기 시계의 차를 빼서 셉니다.
 // 시험: test/aiTasks.test.mjs

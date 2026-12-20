@@ -749,7 +749,8 @@ function WorkFold({ work, sid, took, failed = false, onToast }) {
   return (
     <Fold k={`${sid}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
       <span className="part-label">{workLabel(took)}</span>
-      {s.label && <span className="part-target" title={s.text}>{s.label}</span>}
+      {/* 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8) */}
+      {s.label && <span className="part-target pieces" title={s.text}>{s.label.split(' · ').map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</span>}
       {s.tail.map((x) => <span key={x.status} className={`part-state ${x.status}`}>{x.text}</span>)}
     </>}>
       <PartList parts={work} sid={sid} onToast={onToast} />

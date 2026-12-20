@@ -874,7 +874,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ai-status-line { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; min-height: var(--h-md); padding: 0 var(--sp-2); border-radius: var(--r-ctl); font-size: var(--fs-meta); color: var(--sub); text-align: left; }
 button.ai-status-line:hover { background: var(--hover); }
 .ai-status-text { display: flex; flex-wrap: wrap; align-items: center; flex: 0 1 auto; min-width: 0; height: 18px; overflow: hidden; line-height: 18px; color: var(--ink-2); }
-.ai-status-text > * { flex: none; white-space: nowrap; }
+.ai-status-text > * { flex: none; white-space: pre; } /* 조각 앞의 " · " 띄어쓰기가 줄 맨 앞처럼 접히지 않게 */
 .ai-status-text > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-status-piece.quiet { color: var(--warn-ink); }
 .ai-status.done .ai-status-text { color: var(--muted); }
@@ -987,6 +987,9 @@ button.ai-status-line:hover { background: var(--hover); }
 .part-work > .part-head-row { width: 100%; }
 .part-work > .part-head-row > .part-head .part-label { color: var(--sub); }
 .part-work > .part-head-row > .part-head .part-target { color: var(--muted); }
+.part-target.pieces { display: flex; flex-wrap: wrap; height: 1.5em; overflow: hidden; line-height: 1.5em; text-overflow: clip; white-space: normal; }
+.part-target.pieces > span { flex: none; white-space: pre; }
+.part-target.pieces > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* 첫 조각 하나도 못 들어가면 그때만 말줄임 */
 .part-work-rule { flex: 1 1 24px; min-width: 24px; height: 1px; background: var(--line-soft); }
 .part-work > .part-body { padding-left: 0; gap: 6px; }
 .live-time { font-variant-numeric: tabular-nums; }
@@ -1055,7 +1058,9 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 .ai-bg-edits { margin: 2px 0; }
 .ai-bg-edits-head { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--h-xs); padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border-radius: var(--r-ctl); font-size: var(--fs-meta); color: var(--sub); text-align: left; }
 .ai-bg-edits-head:hover { background: var(--hover); color: var(--ink-2); }
-.ai-bg-edits-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.ai-bg-edits-who { display: flex; flex-wrap: wrap; min-width: 0; height: 1.5em; overflow: hidden; line-height: 1.5em; color: var(--muted); }
+.ai-bg-edits-who > span { flex: none; white-space: pre; }
+.ai-bg-edits-who > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-bg-edits .ai-bg-edit-list { padding: 2px 0 4px 19px; }
 .ai-me-actions { position: absolute; right: 0; top: calc(100% + 1px); z-index: 1; display: flex; gap: 2px; padding: 0 2px; border-radius: var(--r-chip); background: var(--bg); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
 .ai-me-wrap:hover .ai-me-actions, .ai-me-actions:focus-within { pointer-events: auto; }

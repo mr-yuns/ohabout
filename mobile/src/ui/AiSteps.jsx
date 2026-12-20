@@ -338,7 +338,8 @@ function WorkFold({ id, work, took, dropped, counts, failed = false }) {
     <div className={`ai-work${open ? ' open' : ''}${failed ? ' failed' : ''}`}>
       <button type="button" className="ai-work-head" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>
         <span className="ai-work-label">{workLabel(took)}</span>
-        {label ? <span className="ai-work-sum" title={s.text}>{label}</span> : null}
+        {/* 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8): 조각마다 따로, 한 줄 높이로 넘친 줄은 숨김 */}
+        {label ? <span className="ai-work-sum" title={s.text}>{label.split(' · ').map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</span> : null}
         {tail.map((x) => <span key={x.status} className={`ai-step-state ${x.status}`}>{x.text}</span>)}
         <Icon.Chevron open={open} size={12} />
       </button>

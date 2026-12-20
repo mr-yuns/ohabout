@@ -378,7 +378,7 @@ function BgEditsLine({ e, api, working, onToast }) {
   return (
     <div className={`ai-bg-edits${open ? ' open' : ''}`}>
       <button type="button" className="ai-bg-edits-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Icon.Edit size={13} /><span>{t('ai.tasks.filesChanged', { n: sum.n })}</span>{sum.tasks.length > 0 && <span className="ai-bg-edits-who">· {sum.tasks.join(', ')}</span>}<Icon.Chevron open={open} size={12} />
+        <Icon.Edit size={13} /><span>{t('ai.tasks.filesChanged', { n: sum.n })}</span>{/* 이름이 길면 뒤 이름부터 통째로 빠져요(P8) */}{sum.tasks.length > 0 && <span className="ai-bg-edits-who">{sum.tasks.map((x, i) => <span key={i}>{i ? `, ${x}` : `· ${x}`}</span>)}</span>}<Icon.Chevron open={open} size={12} />
       </button>
       {open && <BgEditList items={e.items} undo={(x) => <UndoButton e={x} api={api} working={working} onToast={onToast} />} />}
     </div>

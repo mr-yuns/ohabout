@@ -302,7 +302,9 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null, compact = fal
   const summary = approvalCardSummary(a);
   const { full, short } = folderShown(a.cwd || '');
   const folded = compact && quick && !more;
-  const line = String(a.detail || '').split('\n').find((x) => x.trim()) || summary;
+  // 명령이면 그 명령 첫 줄, 파일 수정(diff)·그 밖이면 대상 요약(파일 경로 등)
+  const cmd = a.tool === 'Bash' || a.act === 'command';
+  const line = (cmd || !summary ? String(a.detail || '').split('\n').find((x) => x.trim()) : '') || summary;
   return (
     <div className="ap-card" role="group" aria-label={approvalQuestion(a)}>
       <div className="ap-card-head">

@@ -165,6 +165,9 @@ export function shotRepo(dir) {
 //   [작업판 실패]  끝난 뒤 하나는 실패·하나는 한도로 멈춤·하나는 잘 끝남(30초 안)
 //   [한도]         한도로 멈춘 차례(오전 몇 시에 이어서): 보조 에이전트 3개도 한도로 멈춤 → 입력칸 위 기다림 카드
 //   이어 가기 말(사용 한도가 풀렸습니다…)  한도 뒤 이어 간 차례: 작업을 다시 돌리고 답을 씀
+//   [작업판 이어]  (설계 agent-activity 단계 A) 차례가 끝난 뒤 보조 에이전트가 파일을 두 묶음(3개·2개) 고치고 모두 끝나, Claude Code 가 스스로 이어 답함
+//                  (그 답 카드에 차례 사이 편집이 합쳐짐 + "끝남" 줄). 실제 orchestrator 의 bgEdit(되돌리기 보관)·liveTurn 길을 그대로 탐
+//   [작업판 사이]  같은 편집 두 묶음 뒤 끝남(스스로 답하지 않음): 다음 내 말 앞에 회색 한 줄로 남음
 const MIN = 60e3;
 function visBoard(mode, now = Date.now()) {
   const step = (id, label, target, group, status) => ({ id, label, target, group, status });
@@ -187,9 +190,41 @@ function visBoard(mode, now = Date.now()) {
   return [];
 }
 const AGENT_PARTS = [['tu-a1', 'a1', '기준 측정 비교'], ['tu-a2', 'a2', '폰 화면 점검'], ['tu-a3', 'a3', '문서 링크 확인']];
+const BG_BATCHES = [['src/ui/Composer.jsx', 'src/ui/mobile.css', 'docs/remote-ai.md'], ['bench/compare.mjs', 'docs/agent-flow.md']];
+// 차례가 끝난 뒤의 백그라운드 편집(받을 곳이 없을 때의 길: claudeLive.idle(scope).onEdit → orchestrator.bgEdit, 5초 잠잠하면 한 묶음)
+async function visAfter(o, reply) {
+  const idle = o.live?.idle?.(o.scope);
+  const cwd = o.cwd || '';
+  if (!idle?.onEdit || !cwd) return;
+  for (const batch of BG_BATCHES) {
+    for (const rel of batch) {
+      const path = join(cwd, rel);
+      mkdirSync(dirname(path), { recursive: true });
+      try { writeFileSync(path, '// before\n', { flag: 'wx' }); } catch {}
+      idle.onEdit(path);
+      writeFileSync(path, `// after ${Date.now()}\n`);
+    }
+    await new Promise((r) => setTimeout(r, 5600));
+  }
+  const now = Date.now();
+  try { o.live.onTasks?.(o.scope, visBoard('done', now).slice(0, 3).map((x, i) => ({ ...x, state: 'done', endedAt: now - (3 - i) * 1e3, lastAt: now - (3 - i) * 1e3 }))); } catch {}
+  if (reply) try { o.live.onUnprompted?.(o.scope); } catch {}
+}
+// 스스로 이어 답한 차례(soloRunner.liveTurn → 빈 말 + attach): 파일 하나를 더 고치고 결과를 정리
+export async function visAuto(o) {
+  const feed = liveFeed(o.onPart, { persist: false });
+  feed.tool('q1', { tool: 'Read', label: '파일 읽기', target: 'bench/result.json', group: 'read' });
+  feed.toolDone('q1', { status: 'done' });
+  const path = join(o.cwd || '', 'bench/README.md');
+  if (o.cwd) { mkdirSync(dirname(path), { recursive: true }); try { writeFileSync(path, '# bench\n', { flag: 'wx' }); } catch {} o.onEdit?.(path); writeFileSync(path, '# bench\n\n기준보다 3% 빨라졌어요.\n'); o.onEditDone?.(path); }
+  const text = '세 작업이 모두 끝났어요.\n- 기준 측정: 기준보다 3% 빨라졌어요.\n- 폰 화면: 간격이 어긋난 곳을 고쳤어요.\n- 문서: 깨진 링크 2개를 고쳤어요.';
+  feed.text(text);
+  return { text, sessionId: o.sessionId || 'shot-vis', parts: [] };
+}
 export async function visRun(o, p) {
   const resume = p.startsWith('사용 한도가 풀렸습니다');
-  const mode = resume ? 'resume' : p.includes('[작업판 실패]') ? 'fail' : p.includes('[작업판 끝]') ? 'done' : p.includes('[한도]') ? 'limit' : 'run';
+  const mode = resume ? 'resume' : p.includes('[작업판 실패]') ? 'fail' : p.includes('[작업판 끝]') || p.includes('[작업판 이어]') || p.includes('[작업판 사이]') ? 'done' : p.includes('[한도]') ? 'limit' : 'run';
+  if (p.includes('[작업판 이어]') || p.includes('[작업판 사이]')) setTimeout(() => visAfter(o, p.includes('[작업판 이어]')).catch(() => {}), 400);
   const feed = liveFeed(o.onPart, { persist: false });
   const tasks = (list) => { try { o.live?.onTasks?.(o.scope, list); } catch {} };
   if (mode !== 'resume') {

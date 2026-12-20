@@ -1,4 +1,4 @@
-// 폰의 백그라운드 작업판과 한도 기다림 카드(설계 agent-visibility 3.5·4.6): Mac 의 BackgroundTray·LimitWaitCard 와 같은 정보·같은 말.
+// 폰의 백그라운드 작업판과 한도 기다림 카드(설계 agent-visibility 3.5·4.6): Mac 의 AgentStatus·LimitWaitCard 와 같은 정보·같은 말.
 //   StatusStrip 입력칸 위 상태 줄 하나(높이 44, 설계 agent-activity P2): 지금 차례("작업 중 · 55초 · 보조 에이전트 3개")와 작업판
 //               ("● 보조 에이전트 3개 도는 중 · 마지막 활동 12초 전 ›", 다 끝나면 흐리게 "보조 에이전트 3개 끝남" + 닫기), 누르면 TaskSheet
 //   TaskSheet  줄 목록(이름 · 상태 · 경과, 둘째 줄 요약) → 줄을 누르면 그 작업의 상세(도구 수·마지막 활동·단계, 출력은 Mac 에서)

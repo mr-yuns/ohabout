@@ -216,7 +216,7 @@ function BgEditsLine({ e }) {
   return (
     <div className={`ai-bg-edits${open ? ' open' : ''}`}>
       <button type="button" className="ai-bg-edits-head" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>
-        <Icon.Edit size={13} className="ai-kind" /><span className="ai-bg-edits-text">{t('ai.tasks.filesChanged', { n: sum.n })}{sum.tasks.length ? ` · ${sum.tasks.join(', ')}` : ''}</span><Icon.Chevron open={open} size={12} />
+        <Icon.Edit size={13} className="ai-kind" /><span className="ai-bg-edits-text"><span>{t('ai.tasks.filesChanged', { n: sum.n })}</span>{sum.tasks.map((x, i) => <span key={i}>{i ? `, ${x}` : ` · ${x}`}</span>)}</span><Icon.Chevron open={open} size={12} />
       </button>
       {open ? <BgEditList items={e.items} /> : null}
     </div>

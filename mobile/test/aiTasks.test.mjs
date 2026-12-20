@@ -134,7 +134,7 @@ test('기록 줄(설계 agent-activity P3·P5·D2): 답에 이름 줄 없음, �
     // 답 없이 남으면(내 말이 먼저) 회색 한 줄
     const grey = foldBgEdits([edit('b1', ['a.mjs', 'b.mjs'], '폰 점검'), { id: 'm', type: 'me', text: '다음' }]);
     assert.equal(grey[0].type, 'bgEdits');
-    assert.match(row(grey[0]), /class="ai-bg-edits"[\s\S]*파일 2개가 바뀌었어요 · 폰 점검/);
+    assert.match(row(grey[0]), /class="ai-bg-edits"[\s\S]*파일 2개가 바뀌었어요<\/span><span> · 폰 점검/);
     assert.match(row(grey[0], 'en'), /2 files changed/);
     // 스스로 이어 답한 차례: 조용한 "끝남" 줄(누르면 작업 시트)
     const auto = row({ id: 'r', type: 'ai', auto: true, autoTask: '폰 점검', text: '이어서 답해요', parts: [] });

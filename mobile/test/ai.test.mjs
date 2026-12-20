@@ -760,14 +760,14 @@ test('끝난 답(간단히): 일을 "작업함 · 3분 12초" 한 줄로 접고(
     const { AiEntry } = await load('/src/ui/AiParts.jsx');
     const row = (e) => renderToStaticMarkup(React.createElement(AiEntry, { e, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {} }));
     const html = row(turnRow());
-    assert.match(html, /class="ai-work-label">작업함 · 3분 12초<\/span><span class="ai-work-sum"[^>]*>파일 2개 읽음 · 명령 1개 실행함 · 파일 1개 고침 · 승인 1번<\/span><span class="ai-step-state error">1개 실패/);
+    assert.match(html, /class="ai-work-label">작업함 · 3분 12초<\/span><span class="ai-work-sum"[^>]*><span>파일 2개 읽음<\/span><span> · 명령 1개 실행함<\/span><span> · 파일 1개 고침<\/span><span> · 승인 1번<\/span><\/span><span class="ai-step-state error">1개 실패/);
     assert.match(html, /aria-expanded="false"/);
     assert.doesNotMatch(html, /ai-step-head|ai-note/, '접힌 동안 단계 줄·옛 요약 줄은 없음');
     assert.match(html, /ai-work[\s\S]*다 고쳤어요\.[\s\S]*파일 1개를 바꿨어요/, '접은 줄 → 답 글 → 바뀐 파일 줄');
     // 걸린 시간을 모르면 "작업 과정"
     assert.match(row(turnRow({ took: 0 })), /class="ai-work-label">작업 과정</);
     // 앞 단계를 뺐으면(60개 넘음) Mac 이 전체로 센 요약을 씀
-    assert.match(row(turnRow({ partsDropped: 30, counts: { kinds: [['command', 90]], error: 0, denied: 0, stopped: 0 } })), /ai-work-sum[^>]*>명령 90개 실행함</);
+    assert.match(row(turnRow({ partsDropped: 30, counts: { kinds: [['command', 90]], error: 0, denied: 0, stopped: 0 } })), /ai-work-sum[^>]*><span>명령 90개 실행함</);
     // 옛 Mac·옛 기록: parts 없음 → note 한 줄 그대로
     const old = row({ id: 'a2', type: 'ai', text: '답', note: '도구 1번 씀' });
     assert.match(old, /class="ai-note">[\s\S]*도구 1번 씀/);
@@ -789,7 +789,7 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
     // 실패·중지한 차례만 접은 줄의 실패 수를 빨갛게(.failed), 성공한 차례는 흐리게(최종 검토 S2)
     assert.match(renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 1000, mode: 'compact', failed: true })), /class="ai-work failed"/);
     assert.match(renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 1000, mode: 'compact' })), /class="ai-work"/);
-    assert.match(normal, /파일 2개 읽음 · 명령 1개 실행함 · 파일 1개 고침 · 승인 1번/, '이어진 일은 한 줄로 접힘');
+    assert.match(normal.replaceAll('</span><span> · ', ' · '), /파일 2개 읽음 · 명령 1개 실행함 · 파일 1개 고침 · 승인 1번/, '이어진 일은 한 줄로 접힘');
     const verbose = draw('verbose');
     assert.doesNotMatch(verbose, /ai-work/);
     assert.equal([...verbose.matchAll(/class="ai-step[ "]/g)].length, 6, '생각·읽기 2·명령·고친 파일·승인이 모두 자기 줄');
@@ -940,7 +940,7 @@ test('답마다 아래에 작은 복사 아이콘(소유자 결정, 마지막 �
     assert.match(row(turnRow()), /<div class="ai-actions"><button type="button" class="icon-btn" aria-label="복사">/);
     assert.doesNotMatch(row(turnRow({ text: '' })), /class="ai-actions"/, '글이 없는 답에는 없음');
     const dropped = row(turnRow({ partsDropped: 30, counts: { kinds: [['command', 90], ['read', 12]], error: 2, denied: 0, stopped: 0 } }));
-    assert.match(dropped, /명령 90개 실행함 · 파일 12개 읽음<\/span><span class="ai-step-state error">2개 실패/);
+    assert.match(dropped, /명령 90개 실행함<\/span><span> · 파일 12개 읽음<\/span><\/span><span class="ai-step-state error">2개 실패/);
     const { TurnParts } = await load('/src/ui/AiSteps.jsx');
     const cut = renderToStaticMarkup(React.createElement(TurnParts, { id: 'c', parts: [{ id: 'x', kind: 'text', text: '앞부분', cut: true }], answer: false, mode: 'normal' }));
     assert.match(cut, /일부만 보여요/);

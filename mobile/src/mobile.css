@@ -940,7 +940,9 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-work { margin: 0 0 4px; }
 .ai-work-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
 .ai-work-label { flex: none; font-weight: 500; color: var(--ink-2); }
-.ai-work-sum { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-work-sum { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: 1.25rem; overflow: hidden; line-height: 1.25rem; }
+.ai-work-sum > span { flex: none; white-space: pre; }
+.ai-work-sum > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* 첫 조각 하나도 못 들어가면 그때만 말줄임 */
 .ai-work-head > svg { margin-left: auto; }
 .ai-work-body { padding: 0 0 4px 4px; border-bottom: 1px solid var(--line); }
 .ai-work:not(.open) .ai-work-head { border-bottom: 1px solid var(--line); border-radius: 0; } /* 접은 줄 뒤의 가는 선이 일과 답을 나눔 */
@@ -1008,7 +1010,7 @@ html.kb-fit .ai-dock { max-height: calc((100dvh - var(--kb-fit, 0px)) * .35); }
 .ai-task-strip-btn { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; min-height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 button.ai-task-strip-btn:active { background: var(--press); }
 .ai-task-strip-text { display: flex; flex-wrap: wrap; align-items: center; flex: 0 1 auto; min-width: 0; height: 1.25rem; overflow: hidden; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
-.ai-task-strip-text > * { flex: none; white-space: nowrap; }
+.ai-task-strip-text > * { flex: none; white-space: pre; } /* 조각 앞의 " · " 띄어쓰기가 줄 맨 앞처럼 접히지 않게 */
 .ai-task-strip-text > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-task-strip .live-wait-text { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ai-task-piece.quiet { color: var(--warn-ink); }
@@ -1059,7 +1061,9 @@ button.ai-auto-note:active { background: var(--press); }
 /* 차례 사이 편집(결정 D2): 답의 바뀐 파일 줄에 합친 묶음, 답 없이 남은 회색 한 줄(누르면 묶음별 글) */
 .ai-bg-edits-head { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--sub); font-size: var(--fs-sub); text-align: left; }
 .ai-bg-edits-head:active { background: var(--press); }
-.ai-bg-edits-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-bg-edits-text { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: 1.25rem; overflow: hidden; line-height: 1.25rem; } /* 이름이 길면 뒤 이름부터 통째로 빠져요(P8) */
+.ai-bg-edits-text > span { flex: none; white-space: pre; }
+.ai-bg-edits-text > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-bg-edits-head > svg:last-child { flex: none; color: var(--muted); }
 .ai-bg-edit-list { list-style: none; margin: 0 0 var(--sp-2); padding: 0 0 0 22px; display: flex; flex-direction: column; gap: var(--sp-1); color: var(--sub); font-size: var(--fs-sub); overflow-wrap: anywhere; }
 .ai-changed-more { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); margin: -8px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }

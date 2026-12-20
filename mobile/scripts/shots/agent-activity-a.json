@@ -1,0 +1,932 @@
+[
+ {
+  "name": "A1.run-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'run', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A2.done-running-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A3.sheet-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-task-strip-btn"
+   },
+   {
+    "wait": 700
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A4.auto-reply-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A5.auto-merged-open-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-changed-more"
+   },
+   {
+    "wait": 500
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A6.between-grey-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'between', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A7.between-grey-open-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'between', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-bg-edits-head"
+   },
+   {
+    "wait": 500
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A8.approval-folded-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: '', approvals: true })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A9.approval-open-light",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: '', approvals: true })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ap-card-line"
+   },
+   {
+    "wait": 500
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "A1.run-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'run', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A2.done-running-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A3.sheet-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'done', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-task-strip-btn"
+   },
+   {
+    "wait": 700
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A4.auto-reply-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A5.auto-merged-open-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'auto', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-changed-more"
+   },
+   {
+    "wait": 500
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A6.between-grey-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'between', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A7.between-grey-open-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'between', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ai-bg-edits-head"
+   },
+   {
+    "wait": 500
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A8.approval-folded-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: '', approvals: true })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "A9.approval-open-dark",
+  "size": [
+   390,
+   844
+  ],
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: '', approvals: true })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "clickCss": ".ap-card-line"
+   },
+   {
+    "wait": 500
+   }
+  ],
+  "theme": "dark"
+ }
+]
