@@ -192,7 +192,7 @@ export function useAiScope({ room, remote, scope }) {
     await feed.load();
     if (feed.state.problem) throw new Error(feed.state.problem);
   }, [feed, remote]);
-  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, reload, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop, dropTag: feed.dropTag, attachStore: feed.attach, stopTask: feed.stopTask, limitAction: feed.limitAction };
+  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, reload, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop, dropTag: feed.dropTag, attachStore: feed.attach, stopTask: feed.stopTask, limitAction: feed.limitAction, steerQueued: feed.steerQueued };
 }
 
 // ---------- 기록 줄과 진행 칸
@@ -303,7 +303,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           {e.cut ? <span className="ai-cut">{t('mobile.aiParts.cut')}</span> : null}
         </div>
         <span className="ai-meta">
-          {e.failed ? <><Icon.Info size={13} /> {t('mobile.aiParts.failedSend', { reason: e.failed })}</> : e.local && !e.sent ? <><Spinner small /> {t('chat.msg.pending.sending')}</> : when}
+          {e.failed ? <><Icon.Info size={13} /> {t('mobile.aiParts.failedSend', { reason: e.failed })}</> : e.local && !e.sent ? <><Spinner small /> {t('chat.msg.pending.sending')}</> : e.steered ? [t('ai.chat.steered'), when].filter(Boolean).join(' · ') : when}
         </span>
         {extra ? extra(e) : null}
         {e.failed ? (
@@ -569,7 +569,8 @@ function useAttachLimits(remote, mac, kind) {
   }, [remote, sid, gen]);
   const shown = attachInfoFor(got, sid);
   const limits = useMemo(() => attachFor(shown.info, kind), [shown.info, kind]);
-  return { limits, sid: shown.sid };
+  // steer: 일하는 중 지금 보내기를 받는 Mac(info.steer). 옛 Mac 이면 일하는 중 보낸 말은 늘 대기열로
+  return { limits, sid: shown.sid, steer: shown.info?.steer === true };
 }
 
 /**
@@ -580,7 +581,7 @@ function useAttachLimits(remote, mac, kind) {
  * 같은 내용을 칸으로 다시 보내면 그 실패 줄을 지워요(replacesLink → onDropTag).
  * store: 이어 둔 내용·받은 번호의 보관(대화 화면이 실패 줄과 같은 수명의 ScopeFeed.attach 를 넘겨, 입력칸만 다시 그려져도 남게). 없으면 입력칸 안에. 어느 쪽으로 보내든 성공하면 칸에 그대로 남은 같은 글·그림·파일은 비워 같은 말이 두 번 가지 않아요.
  */
-export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null, limits = null, macSid = '', retryRef = null, onDropTag = null, store: given = null }) {
+export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null, limits = null, macSid = '', retryRef = null, onDropTag = null, store: given = null, queueAction = null }) {
   const { t } = useT();
   const [text, setText] = useState('');
   const { image, setImage, pick } = useAiImage((why) => toast(why, 'bad'));
@@ -675,7 +676,8 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   const showStop = busy && !text.trim();
   return (
     <div className={`composer ai-composer${disabled ? ' off' : ''}`}>
-      {queued > 0 ? <p className="ai-queued">{t('mobile.aiParts.queued', { n: queued })}</p> : null}
+      {/* queueAction(새 Mac 이 지금 끼워 넣을 수 있을 때): 첫 대기 요청을 지금 보내는 글자 단추 { label, run } (Mac 입력칸의 ⌘Enter) */}
+      {queued > 0 ? <p className="ai-queued">{t('mobile.aiParts.queued', { n: queued })}{queueAction ? <> · <button type="button" className="link-btn" disabled={disabled} onClick={queueAction.run}>{queueAction.label}</button></> : null}</p> : null}
       {filing ? <p className="ai-queued" role="status">{t('mobile.aiParts.fileSending', filing)}</p> : null}
       {/* 그림 칩은 옛 Mac 의 그림 한 장(새 Mac 이면 [파일 첨부]로 붙여 타일로 보여요. Mac 정보를 받기 전에 붙인 그림은 그대로 함께 보내요) */}
       <AiImageChip image={image} onRemove={() => setImage(null)} />
@@ -798,8 +800,33 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   // att: 옛 그림 한 장 또는 여러 파일(AiComposer), aiFeed.send 가 둘 다 받아요
   const send = async (text, att, tag) => {
     nearBottom.current = true;
-    await s.send(text, att, tag);
+    return s.send(text, att, tag);
   };
+  // 지금 끼워 넣을 수 있는지(Mac 의 info.steer 이고 일하는 중일 때 범위 상태 extra.steer): 'now' 지금 하는 일에 · 'plan' Codex 계획 카드에 고칠 점으로 · '' 끝난 뒤 보내요(옛 Mac·ACP·검토 등)
+  const steerMode = attach.steer && s.busy ? s.extra.steer || '' : '';
+  // 승인·질문 카드에 답을 기다리는 동안 끼워 넣었으면 그때 떠 있던 카드 번호들: 그 카드 밑에 "답한 뒤 에이전트가 봐요" 한 줄(Mac 과 같음)
+  const [steerNote, setSteerNote] = useState(null);
+  const noteSteered = () => { if (steerMode === 'now' && dock.list.length) setSteerNote(new Set(dock.list.map((d) => d.id))); };
+  // 입력칸의 보내기: 일하는 중이고 끼워 넣을 수 있으면 첨부 없는 글은 지금 하는 일에 넣어요(Mac 입력칸의 보내기 단추·⌘Enter 와 같음). 못 넣으면 대기열로 가고 알려요.
+  const composerSend = async (text, att, tag) => {
+    const now = !!steerMode && !att;
+    const r = await send(text, now ? { now: true } : att, tag);
+    if (!now) return;
+    if (r?.steered) noteSteered();
+    else toast(t('ai.steerFallback'));
+  };
+  const queueAction = steerMode && s.queueSteer ? {
+    label: t(steerMode === 'plan' ? 'mobile.aiParts.sendQueuedPlan' : 'mobile.aiParts.sendQueuedNow'),
+    run: async () => {
+      haptic('tap');
+      nearBottom.current = true;
+      try {
+        if (await s.steerQueued()) noteSteered();
+        else toast(t('ai.chat.queuedBusy'));
+      } catch (e) { toast(errorText(e), 'bad'); }
+    },
+  } : null;
+  const shownPlaceholder = !s.busy ? placeholder : steerMode === 'plan' ? t('mobile.aiParts.planFeedback') : steerMode ? placeholder : t('ai.chat.busyAfter');
   // 실패 줄의 [다시 보내기]: 입력칸이 보낸 줄(tag)이면 그 글·첨부를 함께(받은 번호·같은 묶음), 표 없는 옛 줄만 예전처럼 글만(retryAction)
   const retry = (e) => {
     const action = retryAction(e.tag, e.tag ? composerRetry.current?.(e.tag) : undefined);
@@ -868,7 +895,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
         </div>
         {away ? <button type="button" className="to-bottom" onClick={toBottom} aria-label={t('mobile.room.toBottom')}><Icon.Down size={18} /></button> : null}
       </div>
-      <AiDock dock={dock} approvals={approvals} />
+      <AiDock dock={dock} approvals={approvals} note={steerNote && dock.current && steerNote.has(dock.current.id) ? t('ai.chat.steerAfterAnswer') : ''} />
       {s.live.on ? <TodoStrip parts={s.live.parts} /> : null}
       {/* 백그라운드 작업판과 한도 기다림(설계 agent-visibility 3.5·4.6): 한도 기다림이 있으면 그 카드가 작업판 자리(도는 작업이 있으면 함께) */}
       {s.extra.wait ? <LimitCard wait={s.extra.wait} skew={s.skew} onAction={s.noLimitAction ? null : (a) => s.limitAction(a)} toast={toast} /> : null}
@@ -876,7 +903,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       <StatusStrip live={liveShown ? <LiveText since={s.live.since} waiting={liveWaiting} parts={s.live.parts} dockIds={dock.ctx.ids} /> : null}
         tasks={!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg) ? s.extra.tasks : NO_TASKS}
         skew={s.skew} since={lastMeAt} scope={typeof scope === 'object' ? JSON.stringify(scope) : String(scope)} open={tasksOpen} onOpen={setTasksOpen} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} />
-      {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} limits={attach.limits} macSid={attach.sid} retryRef={composerRetry} onDropTag={s.dropTag} store={s.attachStore} />}
+      {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} queueAction={queueAction} placeholder={shownPlaceholder} onSend={composerSend} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} limits={attach.limits} macSid={attach.sid} retryRef={composerRetry} onDropTag={s.dropTag} store={s.attachStore} />}
     </div>
     </BoardList.Provider>
     </AgentOpen.Provider>

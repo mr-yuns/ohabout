@@ -30,7 +30,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -249,6 +249,16 @@ function slimTask(x) {
   return o;
 }
 /**
+ * 대기 요청(aiLive queue) → 폰용: 수(queued, 옛 폰도 씀)와 보류하지 않은 첫 요청을 지금 끼워 넣을 수 있는지(queueSteer, 새 폰의 [지금 보내기]).
+ * 글·첨부는 보내지 않아요(폰은 수만 보여요).
+ */
+export function queueView(queue) {
+  const list = Array.isArray(queue) ? queue : [];
+  const next = list.find((q) => q && !q.held && ['chat', 'summary', 'shell'].includes(q.kind));
+  return { queued: list.length, ...(next?.canSteer ? { queueSteer: true } : {}) };
+}
+
+/**
  * 범위 상태(aiLive extra) → 폰용: 작업판(tasks, 도는 것 먼저 30줄까지)과 한도 기다림(wait). 다음 요청 제안·Codex 목표는 폰이 쓰지 않아 뺍니다.
  * at: 보낸 때의 Mac 시계(폰이 경과·"8초 전"을 자기 시계로 셀 때 두 기기 시계 차를 빼요). 실을 것이 없으면 {}.
  */
@@ -264,6 +274,8 @@ export function slimExtra(extra, now = Date.now()) {
   if (w && typeof w === 'object' && typeof w.state === 'string') {
     out.wait = { state: str(w.state, 20), resetAt: Number(w.resetAt) > 0 ? Math.round(Number(w.resetAt)) : null, n: Number(w.n) || 0, kind: str(w.kind, 40), platform: str(w.platform, 40), ...(Number(w.sub) > 0 ? { sub: Math.min(99, Number(w.sub)) } : {}), ...(w.waitingOn ? { waitingOn: true } : {}) };
   }
+  // 지금 끼워 넣을 수 있는지(새 폰, Mac 의 info.steer): 'now' 지금 하는 일에 · 'plan' Codex 계획 카드에 고칠 점으로. 없으면 끝난 뒤 보내요.
+  if (extra.steer === 'now' || extra.steer === 'plan') out.steer = extra.steer;
   if (!Object.keys(out).length) return {};
   return { ...out, at: now };
 }
@@ -457,6 +469,7 @@ export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {
   return {
     id: String(e.id ?? ''), type: str(e.type, 20), text: text.slice(0, cap), ...(text.length > cap ? { cut: true } : {}),
     ...(e.at ? { at: e.at } : {}), ...(e.stopped ? { stopped: true } : {}), ...(e.partial ? { partial: true } : {}),
+    ...(e.type === 'me' && e.steered === true ? { steered: true } : {}), // 일하는 중에 끼워 넣은 내 말(Mac 의 "진행 중에 보냄"), 옛 폰은 모르는 칸
     ...(Number.isSafeInteger(e.questionId) ? { questionId: e.questionId } : {}),
     ...(e.type === 'ai' && Number.isSafeInteger(e.decisionReview?.questionId) && e.decisionReview.questionId > 0 && Number.isSafeInteger(e.decisionReview.questionRev) && e.decisionReview.questionRev >= 0
       ? { decisionReview: { questionId: e.decisionReview.questionId, questionRev: e.decisionReview.questionRev } } : {}),
@@ -971,7 +984,8 @@ export class RemoteAi {
     switch (op) {
       // attach: 작업(새 작업·작업 입력칸)에 여러 파일을 받는 Mac(solo.file). 옛 Mac 은 없어 폰이 그림 한 장(128KB)만 붙여요.
       // attach.room: 채널의 내 AI(room.ask)에도 여러 파일을 받는 Mac(room.file). 없으면(1.0.93) 폰은 채널 내 AI 에 예전 그림 한 장만 붙여요.
-      case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals, ...(d.soloFile ? { attach: { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL, ...(d.roomFile ? { room: true } : {}) } } : {}) };
+      // steer: 일하는 중 지금 보내기(solo.send·room.ask 의 now, queue.steer)를 받는 Mac. 없으면(옛 Mac) 폰은 일하는 중 보낸 말을 늘 대기열에 둬요.
+      case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals, ...(d.steer && d.queueSteer ? { steer: true } : {}), ...(d.soloFile ? { attach: { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL, ...(d.roomFile ? { room: true } : {}) } } : {}) };
       // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요. force: 폰 에이전트 탭의 [새로고침](모두 다시 읽음, 5초 안에 거듭 누르면 방금 값)
       case 'limits': return d.limits ? await d.limits(a?.force === true) : { platforms: [] };
       // 작업 공간 규칙(설정 › 작업 공간)을 폰 설정에서 보기만(폰 점검 PR-07). 바꾸는 요청은 받지 않아요.
@@ -1047,6 +1061,8 @@ export class RemoteAi {
         const files = this.#phoneFileIds(key, a.files, from);
         if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, key);
+        // now(새 폰, info.steer): 일하는 중이면 지금 하는 일에 끼워 넣어요(Mac 의 ⌘Enter 와 같은 실행부). 첨부가 있거나 받지 못하면 아래처럼 대기열로.
+        if (a.now === true && !image && !files.length && d.steer && (await d.steer(key, text))?.ok) return { steered: true };
         // 실패하면(확인받지 않은 폴더 등) 받아 둔 번호를 그대로 둬서 폰이 다시 올리지 않고 다시 보낼 수 있어요(30분 안).
         // 다만 Mac 이 이미 그 요청의 폴더로 옮긴 번호(보내기 도중 실패, 감사 참고 C)는 더 쓸 수 없어 잊어요: 같은 번호로 다시 보내면
         // bad_request 라 폰이 파일을 다시 올려요(첨부 없이 메시지만 가지 않게). 옮긴 파일은 크기 합에도 더 세지 않아요
@@ -1062,6 +1078,15 @@ export class RemoteAi {
         return { queued: true };
       }
       case 'solo.stop': return { stopped: !!(await d.soloStop(soloKeyArg(a.key))) };
+      // 첫 대기 요청을 지금 하는 일에 끼워 넣기(Mac 입력칸의 ⌘Enter, 새 폰은 info.steer 일 때만): 홈 대화(key)나 채널(roomId) 하나.
+      // 끼워 넣지 못하면(대기 요청 없음·첨부 있는 요청·지금 하는 일이 받지 못함) 대기열 그대로 두고 { steered: false }.
+      case 'queue.steer': {
+        if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
+        const scope = a.key !== undefined ? soloKeyArg(a.key) : roomArg(a.roomId);
+        if (!d.queueSteer) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        this.watch(from, scope);
+        return { steered: (await d.queueSteer(scope))?.ok === true };
+      }
       case 'solo.watch': return this.watchView(from, soloKeyArg(a.key));
       case 'room.file': return this.#filePart(roomArg(a.roomId), a, from);
       // 채널의 내 AI 에게 묻기: 글과 옛 그림 한 장(image), 새 폰은 먼저 이 방에 올려 둔 파일 files(solo.send 와 같은 규칙)
@@ -1072,6 +1097,7 @@ export class RemoteAi {
         const files = this.#phoneFileIds(roomId, a.files, from);
         if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, roomId);
+        if (a.now === true && !image && !files.length && d.steer && (await d.steer(roomId, text))?.ok) return { steered: true }; // solo.send 의 now 와 같음
         try {
           await d.roomAsk(roomId, text, image, ...(files.length ? [files] : []));
         } catch (e) {
@@ -1356,7 +1382,7 @@ export class RemoteAi {
     const recent = typeof scope === 'string' && this.deps.soloRecent ? slimPage(((await this.deps.soloRecent(scope)) || []).slice(-LOG_PAGE), { room: PAGE_BYTES - (live ? jsonBytes(live) : 0) - 2048 }) : undefined;
     // 범위 상태(작업판·한도 기다림): 진행이 없어도(차례가 끝나도) 도는 백그라운드 작업과 기다림을 처음부터 보이게. 옛 폰은 모르는 칸이라 무시해요.
     const extra = slimExtra(snap.extra);
-    return { scope: scopeOf(scope), live, queued: Array.isArray(snap.queue) ? snap.queue.length : 0, activity: this.deps.activity(scope) || null, ...(recent ? { recent } : {}), ...(Object.keys(extra).length ? { extra } : {}) };
+    return { scope: scopeOf(scope), live, ...queueView(snap.queue), activity: this.deps.activity(scope) || null, ...(recent ? { recent } : {}), ...(Object.keys(extra).length ? { extra } : {}) };
   }
 
   // ---------- 승인
@@ -1461,6 +1487,8 @@ export class RemoteAi {
     if (!payload || !this.prefs().remoteAi || !this.watching(scope).length) return;
     // 범위 상태가 바뀜(작업판·한도 기다림): 새 이벤트 extra(바꿔 끼움). 옛 폰은 EVENTS 로 걸러 받지 않아요.
     if (payload.extra && typeof payload.extra === 'object' && !payload.streamId) { this.toWatchers(scope, 'extra', { extra: slimExtra(payload.extra) }); return; }
+    // 대기 요청이 바뀜: 수와 첫 요청을 지금 끼워 넣을 수 있는지(새 이벤트 queue, 옛 폰은 EVENTS 로 걸러 받지 않고 watch 때의 수만 써요)
+    if (Array.isArray(payload.queue) && !payload.streamId) { this.toWatchers(scope, 'queue', queueView(payload.queue)); return; }
     let item = null;
     if (payload.begin || payload.end) this.forgetThoughts(scope);
     if (payload.begin) item = { streamId: payload.streamId, begin: true, kind: str(payload.kind, 20) };

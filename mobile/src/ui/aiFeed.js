@@ -36,8 +36,8 @@ export class ScopeFeed extends Store {
     // 입력칸 첨부의 보관(실패 줄과 같은 수명, 입력칸만 다시 그려져도 남게): links 는 실패 줄의 표(tag) → 이어 둔 내용, memo 는 Mac 이 받아 둔 첨부 번호(aiState uploadMemo)
     this.attach = { links: new Map(), memo: null };
     // extra: 범위 상태(Mac 의 작업판 tasks·한도 기다림 wait, 설계 agent-visibility) · skew: 폰 시계 − Mac 시계(경과를 셀 때 뺌) · heardAt: 마지막 진행 소식
-    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0 };
-    for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop', 'dropTag', 'stopTask', 'limitAction']) this[k] = this[k].bind(this);
+    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, queueSteer: false, notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0 };
+    for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop', 'dropTag', 'stopTask', 'limitAction', 'steerQueued']) this[k] = this[k].bind(this);
     this.on = {
       stream: (e) => {
         if (!this.#mine(e)) return;
@@ -63,6 +63,8 @@ export class ScopeFeed extends Store {
       },
       activity: (e) => { if (this.#mine(e)) this.set({ activity: e.activity || null, heardAt: Date.now() }); },
       extra: (e) => { if (this.#mine(e)) this.set(extraOf(e.extra)); },
+      // 대기 요청 수(새 Mac): 옛 Mac 은 이 이벤트가 없어 watch 때의 수만 써요
+      queue: (e) => { if (this.#mine(e)) this.set(queueOf(e)); },
       error: (e) => { if (this.#mine(e)) this.set({ notice: String(e.message || tNow('mobile.aiState.runFailed')) }); },
       macs: () => {
         const now = this.remote.mac?.sid || null;
@@ -92,7 +94,7 @@ export class ScopeFeed extends Store {
   // watch 결과로 진행 칸을 새로 채웁니다. withRecent: 이번 실행에서 주고받은 줄도 바로 합침(처음 불러올 때는 지난 쪽 다음에 합침).
   #snap(snap, withRecent = true) {
     this.view.reset(snap);
-    const patch = { live: this.#live(), activity: snap?.activity || null, queued: Number(snap?.queued) || 0, heardAt: Date.now(), ...extraOf(snap?.extra) };
+    const patch = { live: this.#live(), activity: snap?.activity || null, ...queueOf(snap), heardAt: Date.now(), ...extraOf(snap?.extra) };
     if (withRecent && snap?.recent?.length) patch.entries = mergeEntries(this.state.entries, snap.recent);
     this.set(patch);
   }
@@ -101,7 +103,7 @@ export class ScopeFeed extends Store {
   start() {
     if (this.running) return;
     this.running = true;
-    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs', 'extra']) this.remote.on(ev, this.on[ev]);
+    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs', 'extra', 'queue']) this.remote.on(ev, this.on[ev]);
     this.room?.on?.('foreground', this.on.foreground);
     this.timer = this.timers.set(this.rewatch, this.rewatchMs);
     this.lastMac = this.remote.mac?.sid || null;
@@ -112,7 +114,7 @@ export class ScopeFeed extends Store {
   stop() {
     if (!this.running) return;
     this.running = false;
-    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs', 'extra']) this.remote.off(ev, this.on[ev]);
+    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs', 'extra', 'queue']) this.remote.off(ev, this.on[ev]);
     this.room?.off?.('foreground', this.on.foreground);
     this.timers.clear(this.timer);
     if (this.remote.mac) this.api.unwatch().catch(() => {});
@@ -164,15 +166,22 @@ export class ScopeFeed extends Store {
     this.set({ entries: [...this.state.entries, local], notice: '' });
     const mark = (patch) => this.set({ entries: this.state.entries.map((x) => (x.id === local.id ? { ...x, ...patch } : x)) });
     try {
-      await this.api.send(text, o);
+      const r = await this.api.send(text, o);
       // Mac 은 이 범위로 보낸 것이 성공하면(첨부 없는 보내기도) 이 폰이 받아 두고 보내지 않은 파일을 모두 지워요(remoteAi room.ask·solo.send):
       // 폰도 받은 번호를 잊어, 실패 줄을 다시 보낼 때 지워진 번호로 거절되지 않고 파일을 다시 올리게 해요
       this.attach.memo = null;
       mark({ sent: true });
+      return r; // { steered: true }(지금 하는 일에 끼워 넣음) · { queued: true }
     } catch (e) {
       mark({ failed: message(e) });
       throw e;
     }
+  }
+
+  /** 첫 대기 요청을 지금 하는 일에 끼워 넣기(info.steer 인 Mac): 넣었으면 true. 못 넣으면 대기열 그대로 false */
+  async steerQueued() {
+    const r = await this.api.steerQueued();
+    return r?.steered === true;
   }
 
   stopRun() { return this.api.stop(); }
@@ -203,8 +212,11 @@ export class ScopeFeed extends Store {
  */
 export function extraOf(extra) {
   const x = extra && typeof extra === 'object' ? extra : {};
-  return { extra: { tasks: Array.isArray(x.tasks) ? x.tasks : [], wait: x.wait && typeof x.wait === 'object' && typeof x.wait.state === 'string' ? x.wait : null }, skew: Number(x.at) > 0 ? Date.now() - Number(x.at) : 0 };
+  // steer: 지금 끼워 넣을 수 있는지('now'·'plan', 새 Mac). 없으면 일하는 중 보낸 말은 끝난 뒤 보내요
+  return { extra: { tasks: Array.isArray(x.tasks) ? x.tasks : [], wait: x.wait && typeof x.wait === 'object' && typeof x.wait.state === 'string' ? x.wait : null, ...(x.steer === 'now' || x.steer === 'plan' ? { steer: x.steer } : {}) }, skew: Number(x.at) > 0 ? Date.now() - Number(x.at) : 0 };
 }
+/** 대기 요청 수와 첫 요청을 지금 끼워 넣을 수 있는지(watch 결과·queue 이벤트, Mac remoteAi queueView) */
+export const queueOf = (v) => ({ queued: Number(v?.queued) || 0, queueSteer: v?.queueSteer === true });
 
 const byId = (a, b) => a.id - b.id;
 // timeout 은 옛 Mac(승인 카드가 10분 뒤 끝나던 판)이 보낸 까닭에만 와요. 지금 Mac 은 기한이 없어 abort·answered 만 보내요.

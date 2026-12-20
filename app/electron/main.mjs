@@ -1514,6 +1514,20 @@ const remoteAi = new RemoteAi({
       return runManage((opts) => orchestrator.solo.manage(action, [k], { ...opts, confirmed: action === 'delete' }));
     },
     roomAsk: remoteRoomAsk,
+    // 일하는 중 지금 보내기(폰, info.steer): Mac 의 solo:steer·ai:steer 와 같은 실행부. 끼워 넣지 못하면 { ok: false } 라 폰 요청은 대기열로 가요.
+    steer: (scope, text) => {
+      needUser();
+      const body = cleanText(text, 100000, 'sendBody');
+      return typeof scope === 'number' ? orchestrator.steer(roomNo(scope), body) : orchestrator.solo.steer(soloNo(scope), body);
+    },
+    // 첫 대기 요청 지금 보내기(폰): Mac 입력칸의 ⌘Enter 처럼 보류하지 않은 첫 요청을 ai:queue·solo:queue 의 steer 로
+    queueSteer: async (scope) => {
+      needUser();
+      const k = typeof scope === 'number' ? roomNo(scope) : soloNo(scope);
+      const item = (orchestrator.live.queue(k) || []).find((q) => !q.held && ['chat', 'summary', 'shell'].includes(q.kind));
+      if (!item?.canSteer) return { ok: false, reason: 'busy' };
+      return orchestrator.queueAction(k, item.id, 'steer');
+    },
     // 폰 채널의 내 AI 의 여러 파일(room.file): Mac 채널 입력창의 내 AI 첨부(aiFile:add)와 같은 보관소(aiFiles, 방마다)에 두고 room.ask 의 files 로 commit 해요.
     // 첫 조각에서 room.ask 와 같은 준비 확인(작업 공간 없음·플랫폼 준비 안 됨)으로 막아 헛되이 다 올리지 않게
     roomFileReady: (roomId) => { needUser(); roomFiles.roomFileReady(roomNo(roomId)); },
