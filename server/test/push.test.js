@@ -985,7 +985,7 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     await settle(40);
     f.sent.length = 0;
     await send({ kind: 'agent_done', key: 'kiro:k4', ai: 'kiro', name: 'Kiro', state: 'done' });
-    assert.equal(t.srv.agentWaitCount(), 1);
+    await until(() => t.srv.agentWaitCount() === 1); // 알림은 요청 처리가 끝난 다음 차례에 정해요(queuePush)
     await t.prefs(phone, { agentDone: false });
     await settle(500);
     assert.deepEqual([f.sent.length, t.srv.agentWaitCount()], [0, 0], '끈 알림은 보내지 않고 기다림 표도 비움');
