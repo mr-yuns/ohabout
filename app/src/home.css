@@ -311,7 +311,8 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 /* 좁으면 뒤 조각부터 통째로 빠져요(P8): 조각마다 한 줄, 넘친 줄은 숨김 */
 .agent-pane-meta { display: flex; flex-wrap: wrap; height: calc(var(--fs-caption) * var(--lh-ui)); overflow: hidden; color: var(--sub); font-size: var(--fs-caption); line-height: var(--lh-ui); }
 .agent-pane-meta > span { white-space: nowrap; }
-.agent-pane-meta.bad { color: var(--danger-ink); }
+.agent-pane-meta > span + span::before { content: '·'; margin: 0 5px; color: var(--sub); } /* 좁으면 뒤 조각이 제 앞 점과 함께 통째로 빠져요 */
+.agent-pane-meta > .bad { color: var(--danger-ink); }
 .sinfo-scroll.agent-pane-scroll { display: flex; flex-direction: column; gap: 16px; padding: 10px 12px 24px; }
 .agent-pane-sec > h3 { margin: 0 0 6px; color: var(--sub); font-size: var(--fs-meta); font-weight: 600; }
 .agent-pane-sec > .hint { color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); margin-bottom: 6px; }

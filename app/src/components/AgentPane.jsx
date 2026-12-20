@@ -61,7 +61,8 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
 
   const now = useNow(view.live);
   const elapsed = view.startedAt ? span((view.endedAt || (view.live ? now : 0) || view.startedAt) - view.startedAt) : '';
-  const meta = [view.agentType, view.model, view.state && stateWord(view.state), elapsed].filter(Boolean);
+  const stateText = view.state ? stateWord(view.state) : '';
+  const meta = [view.agentType, view.model, stateText, elapsed].filter(Boolean);
   const canStop = view.live && !!api?.stopTask && (!!row || log?.source === 'claude');
   const sid = `agent:${scopeKey}:${view.id || request?.partId || ''}`;
   const reviewOpen = useCallback((files, scope = 'turn') => openReviewPane(scopeKey, { scope, files }), [scopeKey]);
@@ -74,7 +75,7 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
         <Icon.Bot size={15} className="part-dim" />
         <div className="agent-pane-title">
           <h2 title={view.title}>{view.title || t('ai.agentLog.title')}</h2>
-          {meta.length > 0 && <p className={`agent-pane-meta${view.state === 'failed' ? ' bad' : ''}`}>{meta.map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</p>}
+          {meta.length > 0 && <p className="agent-pane-meta">{meta.map((x, i) => <span key={i} className={x === stateText && view.state === 'failed' ? 'bad' : undefined}>{x}</span>)}</p>}
         </div>
         {canStop && <IconButton className="sm" label={t('ai.tasks.stop')} busyLabel={t('ai.tasks.stopping')} onClick={() => Promise.resolve(api.stopTask(view.id)).then(load).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Stop size={13} /></IconButton>}
         <IconButton label={t('ai.agentLog.close')} onClick={onClose}><Icon.Close size={16} /></IconButton>

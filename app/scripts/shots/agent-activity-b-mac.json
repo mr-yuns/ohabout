@@ -1,0 +1,330 @@
+[
+ {
+  "name": "MB1.running-light",
+  "size": [
+   1176,
+   744
+  ],
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(()=>{document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 1})()"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"\\uc6c0\\uc9c1\\uc784 \\ud1a0\\ud070 \\uc774\\ub984 \\uc815\\ub9ac\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{window.__sent=window.__sent||{}; if(window.__sent[\"\\ud1a0\\ud070 \\uc774\\ub984\\uc744 \\uc138 \\uac08\\ub798\\ub85c \\ub098\\ub220 \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\ub05d]\"]) return 'again'; window.__sent[\"\\ud1a0\\ud070 \\uc774\\ub984\\uc744 \\uc138 \\uac08\\ub798\\ub85c \\ub098\\ub220 \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\ub05d]\"]=1; const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"\\uc6c0\\uc9c1\\uc784 \\ud1a0\\ud070 \\uc774\\ub984 \\uc815\\ub9ac\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"\\ud1a0\\ud070 \\uc774\\ub984\\uc744 \\uc138 \\uac08\\ub798\\ub85c \\ub098\\ub220 \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\ub05d]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(()=>{const b=[...document.querySelectorAll('.ai-status-line')].find(e=>e.getBoundingClientRect().width>0); b?.click(); return b?'ok':'none'})()",
+    "print": true
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "(()=>{const b=[...document.querySelectorAll('.ai-tray-row-btn')].find(e=>e.textContent.includes(\"\\uae30\\uc900 \\uce21\\uc815 \\ube44\\uad50\")); b?.click(); return b?'ok':'none'})()",
+    "print": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "MB2.done-light",
+  "size": [
+   1176,
+   744
+  ],
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(()=>{document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 1})()"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"\\uc54c\\ub9bc \\uc124\\uc815 \\ud654\\uba74 \\uac1c\\ud3b8 \\uacc4\\ud68d\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{window.__sent=window.__sent||{}; if(window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ubc31\\uadf8\\ub77c\\uc6b4\\ub4dc\\ub85c \\ub3cc\\ub9ac\\uace0 \\ub05d\\ub098\\uba74 \\uc815\\ub9ac\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc774\\uc5b4]\"]) return 'again'; window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ubc31\\uadf8\\ub77c\\uc6b4\\ub4dc\\ub85c \\ub3cc\\ub9ac\\uace0 \\ub05d\\ub098\\uba74 \\uc815\\ub9ac\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc774\\uc5b4]\"]=1; const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"\\uc54c\\ub9bc \\uc124\\uc815 \\ud654\\uba74 \\uac1c\\ud3b8 \\uacc4\\ud68d\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"\\uc138 \\uac00\\uc9c0\\ub97c \\ubc31\\uadf8\\ub77c\\uc6b4\\ub4dc\\ub85c \\ub3cc\\ub9ac\\uace0 \\ub05d\\ub098\\uba74 \\uc815\\ub9ac\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc774\\uc5b4]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 17000
+   },
+   {
+    "eval": "(()=>{document.querySelectorAll('.ai-log, .ai-scroll, .chat-scroll').forEach(e=>e.scrollTop=e.scrollHeight); return 1})()"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(async()=>{for(let i=0;i<40;i++){const b=[...document.querySelectorAll('.ai-auto-note.link')].pop(); if(b){b.click(); return 'ok'} await new Promise(r=>setTimeout(r,250));} return 'none'})()",
+    "print": true
+   },
+   {
+    "wait": 800
+   },
+   {
+    "eval": "(()=>{const m=[...document.querySelectorAll('.ai-tray-more')].find(b=>b.getAttribute('aria-expanded')==='false'); m?.click(); return m?'open':'-'})()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(()=>{const b=[...document.querySelectorAll('.ai-tray-row-btn')].find(e=>e.textContent.includes(\"\\uae30\\uc900 \\uce21\\uc815 \\ube44\\uad50\")); b?.click(); return b?'ok':'none'})()",
+    "print": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "MB3.failed-light",
+  "size": [
+   1176,
+   744
+  ],
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(()=>{document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 1})()"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"\\uacb0\\uc81c \\ubaa8\\ub4c8 \\uce90\\uc2dc \\ube44\\uc6b0\\ub294 \\uc21c\\uc11c \\uc815\\ub9ac\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{window.__sent=window.__sent||{}; if(window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ub098\\ub220\\uc11c \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc2e4\\ud328]\"]) return 'again'; window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ub098\\ub220\\uc11c \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc2e4\\ud328]\"]=1; const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"\\uacb0\\uc81c \\ubaa8\\ub4c8 \\uce90\\uc2dc \\ube44\\uc6b0\\ub294 \\uc21c\\uc11c \\uc815\\ub9ac\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"\\uc138 \\uac00\\uc9c0\\ub97c \\ub098\\ub220\\uc11c \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc2e4\\ud328]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(async()=>{document.querySelectorAll('.ai-log, .ai-scroll, .chat-scroll').forEach(e=>e.scrollTop=e.scrollHeight); for(let i=0;i<40;i++){const w=[...document.querySelectorAll('button[aria-expanded=\"false\"]')].filter(b=>/작업|맡김/.test(b.textContent)); w.forEach(b=>b.click()); const b=[...document.querySelectorAll('.part-open')].find(e=>(e.title||'').includes(\"\\ud3f0 \\ud654\\uba74 \\uc810\\uac80\")); if(b){b.click(); return 'ok'} await new Promise(r=>setTimeout(r,250));} return 'none'})()",
+    "print": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "light"
+ },
+ {
+  "name": "MB1.running-dark",
+  "size": [
+   1176,
+   744
+  ],
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(()=>{document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 1})()"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"\\uc6c0\\uc9c1\\uc784 \\ud1a0\\ud070 \\uc774\\ub984 \\uc815\\ub9ac\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{window.__sent=window.__sent||{}; if(window.__sent[\"\\ud1a0\\ud070 \\uc774\\ub984\\uc744 \\uc138 \\uac08\\ub798\\ub85c \\ub098\\ub220 \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\ub05d]\"]) return 'again'; window.__sent[\"\\ud1a0\\ud070 \\uc774\\ub984\\uc744 \\uc138 \\uac08\\ub798\\ub85c \\ub098\\ub220 \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\ub05d]\"]=1; const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"\\uc6c0\\uc9c1\\uc784 \\ud1a0\\ud070 \\uc774\\ub984 \\uc815\\ub9ac\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"\\ud1a0\\ud070 \\uc774\\ub984\\uc744 \\uc138 \\uac08\\ub798\\ub85c \\ub098\\ub220 \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\ub05d]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(()=>{const b=[...document.querySelectorAll('.ai-status-line')].find(e=>e.getBoundingClientRect().width>0); b?.click(); return b?'ok':'none'})()",
+    "print": true
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "(()=>{const b=[...document.querySelectorAll('.ai-tray-row-btn')].find(e=>e.textContent.includes(\"\\uae30\\uc900 \\uce21\\uc815 \\ube44\\uad50\")); b?.click(); return b?'ok':'none'})()",
+    "print": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "MB2.done-dark",
+  "size": [
+   1176,
+   744
+  ],
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(()=>{document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 1})()"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"\\uc54c\\ub9bc \\uc124\\uc815 \\ud654\\uba74 \\uac1c\\ud3b8 \\uacc4\\ud68d\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{window.__sent=window.__sent||{}; if(window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ubc31\\uadf8\\ub77c\\uc6b4\\ub4dc\\ub85c \\ub3cc\\ub9ac\\uace0 \\ub05d\\ub098\\uba74 \\uc815\\ub9ac\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc774\\uc5b4]\"]) return 'again'; window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ubc31\\uadf8\\ub77c\\uc6b4\\ub4dc\\ub85c \\ub3cc\\ub9ac\\uace0 \\ub05d\\ub098\\uba74 \\uc815\\ub9ac\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc774\\uc5b4]\"]=1; const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"\\uc54c\\ub9bc \\uc124\\uc815 \\ud654\\uba74 \\uac1c\\ud3b8 \\uacc4\\ud68d\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"\\uc138 \\uac00\\uc9c0\\ub97c \\ubc31\\uadf8\\ub77c\\uc6b4\\ub4dc\\ub85c \\ub3cc\\ub9ac\\uace0 \\ub05d\\ub098\\uba74 \\uc815\\ub9ac\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc774\\uc5b4]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 17000
+   },
+   {
+    "eval": "(()=>{document.querySelectorAll('.ai-log, .ai-scroll, .chat-scroll').forEach(e=>e.scrollTop=e.scrollHeight); return 1})()"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(async()=>{for(let i=0;i<40;i++){const b=[...document.querySelectorAll('.ai-auto-note.link')].pop(); if(b){b.click(); return 'ok'} await new Promise(r=>setTimeout(r,250));} return 'none'})()",
+    "print": true
+   },
+   {
+    "wait": 800
+   },
+   {
+    "eval": "(()=>{const m=[...document.querySelectorAll('.ai-tray-more')].find(b=>b.getAttribute('aria-expanded')==='false'); m?.click(); return m?'open':'-'})()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(()=>{const b=[...document.querySelectorAll('.ai-tray-row-btn')].find(e=>e.textContent.includes(\"\\uae30\\uc900 \\uce21\\uc815 \\ube44\\uad50\")); b?.click(); return b?'ok':'none'})()",
+    "print": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ },
+ {
+  "name": "MB3.failed-dark",
+  "size": [
+   1176,
+   744
+  ],
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(()=>{document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); return 1})()"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"\\uacb0\\uc81c \\ubaa8\\ub4c8 \\uce90\\uc2dc \\ube44\\uc6b0\\ub294 \\uc21c\\uc11c \\uc815\\ub9ac\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{window.__sent=window.__sent||{}; if(window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ub098\\ub220\\uc11c \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc2e4\\ud328]\"]) return 'again'; window.__sent[\"\\uc138 \\uac00\\uc9c0\\ub97c \\ub098\\ub220\\uc11c \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc2e4\\ud328]\"]=1; const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"\\uacb0\\uc81c \\ubaa8\\ub4c8 \\uce90\\uc2dc \\ube44\\uc6b0\\ub294 \\uc21c\\uc11c \\uc815\\ub9ac\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"\\uc138 \\uac00\\uc9c0\\ub97c \\ub098\\ub220\\uc11c \\ud655\\uc778\\ud574 \\uc918. [\\uc791\\uc5c5\\ud310 \\uc2e4\\ud328]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(async()=>{document.querySelectorAll('.ai-log, .ai-scroll, .chat-scroll').forEach(e=>e.scrollTop=e.scrollHeight); for(let i=0;i<40;i++){const w=[...document.querySelectorAll('button[aria-expanded=\"false\"]')].filter(b=>/작업|맡김/.test(b.textContent)); w.forEach(b=>b.click()); const b=[...document.querySelectorAll('.part-open')].find(e=>(e.title||'').includes(\"\\ud3f0 \\ud654\\uba74 \\uc810\\uac80\")); if(b){b.click(); return 'ok'} await new Promise(r=>setTimeout(r,250));} return 'none'})()",
+    "print": true
+   },
+   {
+    "wait": 1800
+   }
+  ],
+  "theme": "dark"
+ }
+]
