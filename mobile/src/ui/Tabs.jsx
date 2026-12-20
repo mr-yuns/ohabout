@@ -25,10 +25,18 @@ export const TABS = [
 // 홈은 숫자 없이 '내 차례'(승인·판정·질문·보기 요청)가 있을 때만 빨간 점이에요(안 읽은 수는 채널·DM 탭과 홈 카드에 이미 있어 겹치지 않게).
 export function tabMark(id, counts = {}) {
   if (id === 'home') return counts.turn ? { kind: 'red-dot' } : null;
-  if (id === 'channels') return counts.mentions ? { kind: 'count', n: counts.mentions } : counts.channels ? { kind: 'dot' } : null;
+  if (id === 'channels') return counts.mentions ? { kind: 'count', what: 'mentions', n: counts.mentions } : counts.channels ? { kind: 'dot' } : null;
   if (id === 'dms') return counts.dms ? { kind: 'dot' } : null;
-  if (id === 'ai') return counts.approvals ? { kind: 'count', n: counts.approvals } : null;
+  if (id === 'ai') return counts.approvals ? { kind: 'count', what: 'approvals', n: counts.approvals } : null;
   return null;
+}
+
+// 화면 읽기 이름은 보이는 배지(tabMark)와 같은 것을 말해요: 숫자면 무엇의 수인지(채널 = 나를 멘션한 메시지, 에이전트 = 승인 요청), 회색 점이면 새 메시지, 홈의 빨간 점이면 내 차례.
+export function tabAria(t, name, mark) {
+  if (mark?.kind === 'count') return t(mark.what === 'approvals' ? 'mobile.tabs.approvalCount' : 'mobile.tabs.mentionCount', { name, n: mark.n });
+  if (mark?.kind === 'dot') return t('mobile.tabs.newDot', { name });
+  if (mark?.kind === 'red-dot') return t('mobile.tabs.turnDot', { name });
+  return name;
 }
 
 export function TabBar({ tab, counts, onTab }) {
@@ -39,12 +47,11 @@ export function TabBar({ tab, counts, onTab }) {
       {/* 고른 탭 뒤 유리 알약 하나가 스프링으로 미끄러지고, 위에서 옅은 빛이 비춰요(움직임 줄이기면 바로 옮김) */}
       <span className="tab-pill" aria-hidden="true"><i /></span>
       {TABS.map((tb) => {
-        const n = tb.count ? counts[tb.count] || 0 : 0;
         const on = tab === tb.id;
         const mark = tabMark(tb.id, counts);
         const Glyph = (on && Icon[`${tb.icon}Fill`]) || Icon[tb.icon]; // 고른 탭은 채운 아이콘
         return (
-          <button key={tb.id} type="button" className={`tab${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} aria-label={n ? t('mobile.tabs.newCount', { name: t(tb.name), n }) : t(tb.name)} onClick={() => { haptic('select'); onTab(tb.id); }}>
+          <button key={tb.id} type="button" className={`tab${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} aria-label={tabAria(t, t(tb.name), mark)} onClick={() => { haptic('select'); onTab(tb.id); }}>
             <span className="tab-icon" aria-hidden="true">
               <Glyph size={25} sw={1.7} />
               {mark?.kind === 'count' ? <TabBadge n={mark.n} /> : mark ? <span className={`tab-dot${mark.kind === 'red-dot' ? ' red' : ''}`} /> : null}

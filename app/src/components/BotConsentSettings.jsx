@@ -83,7 +83,7 @@ export default function BotConsentSettings({ rooms, room, workspaceOnly = false,
     {error && (grants ? <ErrorLine text={t('composer.consent.failed')} onRetry={() => { setError(false); setGrants(null); setAttempt(attempt + 1); }} /> : <p className="hint">{t('misc.notice.notLoaded')}</p>)}
     {(!grants || ids === null) && !error && <LoadingText />}
     {grants && ids !== null && <WorkspaceConsent ui={workspaceConsentUi} rooms={channels} spaces={spaces} roomId={room?.id} spaceId={room?.spaceId ?? spaceId}
-      grants={grants} onChange={save} busy={busy} ids={ids ?? grantedIds(grants)} />}
+      grants={grants} onChange={save} busy={busy} ids={ids ?? grantedIds(grants)} unknownNote={ids === undefined ? t('composer.permissions.agentsUnknown') : ''} />}
     {grants && !workspaceOnly && !!separate.length && <div className="set-rows">
       {separate.map((g) => (
         <div key={JSON.stringify([g.provider, g.roomId, g.spaceId, g.scope])} className="set-row">

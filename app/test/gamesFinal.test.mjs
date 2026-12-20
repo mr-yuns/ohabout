@@ -280,7 +280,7 @@ test('기록 보기: 오목 수 순서·끝말잇기 단어·마피아 밤낮 �
   const events = [{ n: 1, kind: 'night', died: 2 }, { n: 1, kind: 'vote', out: 3, counts: { 3: 2 }, abstain: 1 }, { n: 2, kind: 'night', died: null }, { n: 2, kind: 'vote', out: null, counts: {}, abstain: 0 }];
   const running = { type: 'mafia', status: 'running', state: { events }, result: null };
   assert.equal(gameRecordKind(running), 'mafia');
-  assert.deepEqual(mafiaRecordRows(running, nameOf), { days: ['밤 1 · 현우님이 쓰러졌어요', '낮 1 투표 · 도윤님 처형(2표) · 기권 1', '밤 2 · 아무도 쓰러지지 않았어요', '낮 2 투표 · 처형 없음'], nights: [] });
+  assert.deepEqual(mafiaRecordRows(running, nameOf), { days: ['밤 1 · 현우 님이 쓰러졌어요', '낮 1 투표 · 도윤 님 처형(2표) · 기권 1', '밤 2 · 아무도 쓰러지지 않았어요', '낮 2 투표 · 처형 없음'], nights: [] });
   const ended = { ...running, status: 'ended', result: { winner: 'citizens', roles: { 3: 'mafia' }, nights: [{ n: 1, kill: 2, protect: 1, check: 3 }] } };
   assert.deepEqual(mafiaRecordRows(ended, nameOf).nights, ['밤 1 · 마피아 → 현우 · 의사 → 지영 · 경찰 → 도윤(마피아)']);
   // 두 앱 카드 ⋯ 메뉴에 [기록 보기]

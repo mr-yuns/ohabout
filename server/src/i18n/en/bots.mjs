@@ -91,7 +91,7 @@ export default {
     mention: 'Let people call you with an @mention in channels',
     place: 'Put yourself in my channel and post results there',
     what: 'What can you do? Also tell me your current settings',
-    platform: 'Set yourself up to work with Claude',
+    platform: 'Set yourself up to work with Claude Code',
   },
   tab: {
     home: 'Home',
@@ -227,7 +227,7 @@ export default {
     mention: 'When someone calls it with @name in a channel where the bot is placed → it reads only that message and its thread and replies there.',
   },
   status: {
-    asks: (p, h) => `${h.plural(p.asks, { one: '# item to review', other: '# items to review' })} · waiting for approval`,
+    asks: 'Waiting for approval', // the count is the red number at the end of the row (MX-015, MF-08)
     working: 'Working',
     workingStep: 'Working · {step}',
     waiting: 'Waiting · {n}',
@@ -592,7 +592,7 @@ export default {
     codex_guard: "Not run: couldn't put Codex's forced-approval rule in the run folder.",
     codex_project: "Not run: the repository has Codex settings (.codex) that the owner hasn't allowed.",
     codex_home: "Not run: couldn't set up the bot's own Codex home (it can't be used if the Codex sign-in is in the keychain instead of a file).",
-    acp_foreign: "Runs started by someone else's message don't work on this Mac with an ACP agent. Switch to Claude or Codex.",
+    acp_foreign: "Runs started by someone else's message don't work on this Mac with an ACP agent. Switch to Claude Code or Codex.",
     acp_unchecked: 'This agent needs a safe run check. See Settings › Bot › Safe run status.',
     acp_tools: 'The agent tried to use a tool this run can\'t use, so it was stopped.',
     upkeep_bad: "The cleaned-up memory had the wrong format, so the memory wasn't changed.",
@@ -992,7 +992,7 @@ export default {
     connectP: 'Connect {label}',
     askChat: 'Ask in chat',
     ohTitle: 'Oh! About channels and direct messages',
-    ohSub: (p) => `Placed in ${p.n} · who can call it: ${p.who}`,
+    ohSub: (p, h) => `${p.n ? `Placed in ${h.plural(p.n, { one: '# place', other: '# places' })}` : 'Not placed anywhere yet'} · who can call it: ${p.who}`,
     mentionCopy: '@{name} your message',
     mentionOff: 'Calling by mention is turned off',
     ohManage: 'Manage Oh! About channels and direct messages',

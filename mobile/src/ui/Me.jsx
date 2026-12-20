@@ -41,6 +41,8 @@ const PUSH_SHORT_KEY = { off: 'off', ask: 'off', denied: 'off', waiting: 'waitin
 const pushStateText = (t, state) => (PUSH_STATE_IDS.includes(state) ? t(`mobile.me.pushState.${state}`) : '');
 const pushShortText = (t, state) => (PUSH_SHORT_KEY[state] ? t(`mobile.me.pushShort.${PUSH_SHORT_KEY[state]}`) : '');
 const ISO_TONE = { ok: 'ok', stale: 'warn', failed: 'bad' };
+// 폰 알림의 알림 받는 시간(Mac 설정 › 알림과 같은 값·이름, 서버 pushHours.mjs): '항상'은 시간 제한 없음(값 off)
+const PUSH_HOURS_MODES = [['off', 'settings.notify.always'], ['weekdays', 'settings.notify.weekdays'], ['daily', 'settings.notify.daily']];
 const ISOLATION_STATE_KEY = { ok: 'stateOk', stale: 'stateStale', failed: 'stateFailed', unknown: 'stateUnknown', missing: 'stateUnknown', checking: 'stateChecking' };
 
 // onPull: 서버에서 읽어 보여 주는 화면은 당겨서 새로 고침(실패하면 앱 맨 위 안내 띠 + ↻, 보이던 값은 그대로). 입력 화면은 주지 않아요.
@@ -67,8 +69,8 @@ export function Page({ title, onBack, children, right, tab = false, onPull }) {
 
 // 봇 설정(Mac 설정 › 봇과 같은 내용·같은 값): 별칭(서버 personal_bots), 다른 사람이 내 봇 부르기의 기본값(계정 설정 bot, Mac 과 공유),
 // 사용 기록(다른 사람이 부른 횟수, 서버 bot_calls). 대화마다 따로 정하는 것은 대화 정보에서 해요.
-// shared: 공유 설정 값(sharedSettings.js, 봇 기본 플랫폼을 처음 보일 때 씀).
-export function BotPage({ room, user, shared, toast, onBack, onMemory, onAlias, active = true }) {
+// 기본 플랫폼은 Mac 처럼 설정 › 에이전트 › 기본값으로 옮겼어요(DefaultPlatformSection, PH-028).
+export function BotPage({ room, user, toast, onBack, onMemory, onAlias, active = true }) {
   const { t } = useT();
   const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(별칭 자리에 안내만 보임)
   const [bot, setBot] = useState(null); // { alias, defaultName, name }
@@ -96,7 +98,68 @@ export function BotPage({ room, user, shared, toast, onBack, onMemory, onAlias, 
   }, [room, supported]);
   // 별칭 화면에서 돌아올 때(이 화면이 다시 앞에 올 때)도 새로 읽어요
   useEffect(() => { if (active) void load(); }, [load, active]);
-  // 봇 기본 플랫폼(Mac 설정 › 봇 › 기본 플랫폼과 같은 값, 3.5): 고정하지 않은 대화도 함께 바뀌어요. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
+  const defaultName = defaultBotName(user?.name, t);
+  const people = usage?.people || [];
+  const rooms = usage?.rooms || [];
+  return (
+    <Page title={t('settings.nav.bot')} onBack={onBack} onPull={supported ? () => load(true) : undefined}>
+      {/* 별칭은 줄 하나 → 고치는 화면(머리 [저장]) */}
+      <Section>
+        {supported ? <NavRow icon="Edit" tone="accent" title={t('settings.bot.cAlias')} value={bot ? (bot.alias || defaultName) : ''} disabled={!bot} onClick={() => onAlias?.()} />
+          : <NavRow static chevron={false} title={t('settings.bot.cAlias')} sub={t('settings.bot.noAlias')} />}
+      </Section>
+      {supported ? (
+        <Section title={t('settings.bot.cUsage')} footer={t('mobile.me.usageHint')}>
+          {!usage ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.usageLoading')}</span></span></div>
+            : usage.error ? <NotLoadedRow text={usage.error} onRetry={() => { setUsage(null); return load(); }} />
+              : (
+                <>
+                  <NavRow static chevron={false} title={t('settings.bot.statCalls')} value={t('mobile.me.usageRange', { n7: usage.days7 || 0, n30: usage.days30 || 0 })} />
+                  {usage.referee?.n30 > 0 ? <NavRow static chevron={false} title={t('settings.bot.statReferee')} value={t('mobile.me.usageRange', { n7: usage.referee.n7 || 0, n30: usage.referee.n30 || 0 })} /> : null}
+                  {usage.chain?.n30 > 0 ? <NavRow static chevron={false} title={t('settings.bot.cChainUsage')} value={t('mobile.me.usageRange', { n7: usage.chain.n7 || 0, n30: usage.chain.n30 || 0 })} /> : null}
+                  {people.map((p) => <NavRow key={`p${p.userId}`} static chevron={false} icon="Person" tone="t2" title={p.name || t('settings.bot.unknown')} value={t('settings.bot.times', { n: p.n30 || 0 })} />)}
+                  {rooms.map((r) => <NavRow key={`r${r.roomId}`} static chevron={false} icon="Chat" tone="t4" title={r.dm ? t('settings.bot.dm') : r.title == null ? t('settings.bot.leftRoom', { room: t('settings.bot.channels'), dm: false }) : r.title} value={t('settings.bot.times', { n: r.n30 || 0 })} />)}
+                  {!usage.days30 && !usage.referee?.n30 && !usage.chain?.n30 ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('settings.bot.usageNone')}</span></span></div> : null}
+                </>
+              )}
+        </Section>
+      ) : null}
+      <Section title={t('settings.isolation.title')}>
+        {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
+          : isolationRows(isolation.platforms).map((r) => {
+            // 상태 글은 색으로도 구분(확인함 초록·다시 확인 주황·실패 빨강), 설치 안 된 것은 '설치 안 됨'. 알 수 없는 오류 원문은 줄 아래 '자세히' 안에(점검 PX-035)
+            const raw = r.state === 'failed' && !r.reason && r.why ? r.why : '';
+            const sub = r.state === 'missing' ? t('mobile.me.isoMissing') : r.state === 'failed' ? (r.reason ? reasonText(r.reason) : t('mobile.me.isoFailedSub')) : r.why || r.version || undefined;
+            const value = r.state === 'missing' ? t('mobile.me.isoNotInstalled') : t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`);
+            return (
+              <React.Fragment key={r.id}>
+                <NavRow chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={sub}
+                  value={<span className={`iso-state ${ISO_TONE[r.state] || ''}`.trim()}>{value}</span>} />
+                {raw ? <HelpFold className="bot-setting-help iso-raw" title={t('chat.markdown.details')}><p>{raw}</p></HelpFold> : null}
+              </React.Fragment>
+            );
+          })}
+        {/* 비어 있다는 안내가 카드의 내용이라 먼저, 설명 접기는 맨 아래(사용 기록·플랫폼 카드와 같은 순서, 점검 R5) */}
+        {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
+        <HelpFold className="bot-setting-help" title={t('mobile.me.safeHelp')}><p>{t('settings.isolation.help')}</p></HelpFold>
+      </Section>
+      {user?.features?.sealed === true && onMemory ? (
+        <Section title={t('settings.bot.cMemory')} footer={t('mobile.me.memFooter')}>
+          <NavRow icon="Bookmark" tone="t3" title={t('settings.bot.cMemory')} sub={t('mobile.me.memSub')} onClick={onMemory} />
+        </Section>
+      ) : null}
+    </Page>
+  );
+}
+
+// 설정 › 에이전트 › 기본값의 기본 플랫폼(Mac 설정 › 에이전트 맨 위 '기본값'과 같은 자리·이름, 용어집, PH-028. 예전에는 설정 › 봇에 있었어요).
+// 봇 기본 플랫폼과 같은 값(서버 bot.platform, 3.5)이라 고정하지 않은 채널·다이렉트 메시지의 봇 플랫폼도 함께 바뀌어요. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
+// shared: 공유 설정 값(sharedSettings.js, 서버 값을 받기 전에 처음 보일 때 씀). 옛 서버(features.botPlatform 없음)면 그리지 않아요.
+export function DefaultPlatformSection({ room, user, shared, toast }) {
+  const { t } = useT();
+  const [bot, setBot] = useState(null); // { platform, … } (/api/me/bot)
+  const [failed, setFailed] = useState(''); // 읽지 못한 까닭(줄 대신 [다시 시도])
+  const loadBot = useCallback(() => room.api('GET', '/api/me/bot').then((b) => { setBot(b.bot); setFailed(''); }, (e) => setFailed(errorText(e))), [room]);
   const [platformOpen, setPlatformOpen] = useState(false);
   // Mac 설정과 같은 규칙: 이 Mac 에 연결한 플랫폼만 고르게 해요. macAis: null = 받는 중, 'off' = Mac 이 꺼졌거나 닿지 않음, 배열 = 받음.
   // Mac 정보는 처음·시트를 열 때·Mac 이 (다시) 켜질 때·앱이 앞으로 돌아올 때 다시 받아요(늦게 켜진 Mac 의 목록이 채워지게).
@@ -135,74 +198,28 @@ export function BotPage({ room, user, shared, toast, onBack, onMemory, onAlias, 
       toast(errorText(e), 'bad');
     }
   };
-  const defaultName = defaultBotName(user?.name, t);
-  const people = usage?.people || [];
-  const rooms = usage?.rooms || [];
+  useEffect(() => { if (platformsOn) void loadBot(); }, [platformsOn, loadBot]);
+  if (!platformsOn) return null;
   return (
-    <Page title={t('settings.nav.bot')} onBack={onBack} onPull={supported ? () => load(true) : undefined}>
-      {/* 별칭은 줄 하나 → 고치는 화면(머리 [저장]) */}
-      <Section>
-        {supported ? <NavRow icon="Edit" tone="accent" title={t('settings.bot.cAlias')} value={bot ? (bot.alias || defaultName) : ''} disabled={!bot} onClick={() => onAlias?.()} />
-          : <NavRow static chevron={false} title={t('settings.bot.cAlias')} sub={t('settings.bot.noAlias')} />}
-      </Section>
-      {user?.features?.botPlatform === true ? (
-        <Section title={t('settings.bot.platform')} footer={gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : undefined}>
-          <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={<>{platform && platform !== 'none' ? <AgentIcon icon={agentIconOf(platform)} label={platformName(platform)} size={14} /> : null}{gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)}</>} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
+    <>
+      {failed ? (
+        <Section title={t('settings.agents.defaults')}><NotLoadedRow text={failed} onRetry={loadBot} /></Section>
+      ) : (
+        <Section title={t('settings.agents.defaults')} footer={gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : undefined}>
+          <NavRow icon="Bot" tone="t1" title={t('settings.agents.platform')} value={<>{platform && platform !== 'none' ? <AgentIcon icon={agentIconOf(platform)} label={platformName(platform)} size={14} /> : null}{gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)}</>} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
           <HelpFold className="bot-setting-help" title={t('mobile.me.platformHelp')}><p>{t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}</p></HelpFold>
         </Section>
-      ) : null}
-      {user?.features?.botPlatform === true ? (
-        <Sheet open={platformOpen} onClose={() => setPlatformOpen(false)} title={t('settings.bot.cPlatform')}>
-          <Section footer={macAis === 'off' ? t('mobile.me.platformNoMac') : undefined}>
-            {macAis === null ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub"><Spinner small /> {t('mobile.me.platformLoading')}</span></span></div> : null}
-            {[...sheetPlatformIds(CHAT_PLATFORM_IDS, macAis, platform), 'none'].map((id) => (
-              <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} hint={id === platform && gone ? t('settings.bot.platformDisconnected', { name: platformName(id) }) : undefined} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
-            ))}
-            {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={t('common.retry')} chevron={false} onClick={() => loadAis(true)} /> : null}
-          </Section>
-        </Sheet>
-      ) : null}
-      {supported ? (
-        <Section title={t('settings.bot.cUsage')} footer={t('mobile.me.usageHint')}>
-          {!usage ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.usageLoading')}</span></span></div>
-            : usage.error ? <NotLoadedRow text={usage.error} onRetry={() => { setUsage(null); return load(); }} />
-              : (
-                <>
-                  <NavRow chevron={false} title={t('settings.bot.statCalls')} value={t('mobile.me.usageRange', { n7: usage.days7 || 0, n30: usage.days30 || 0 })} />
-                  {usage.referee?.n30 > 0 ? <NavRow chevron={false} title={t('settings.bot.statReferee')} value={t('mobile.me.usageRange', { n7: usage.referee.n7 || 0, n30: usage.referee.n30 || 0 })} /> : null}
-                  {usage.chain?.n30 > 0 ? <NavRow chevron={false} title={t('settings.bot.cChainUsage')} value={t('mobile.me.usageRange', { n7: usage.chain.n7 || 0, n30: usage.chain.n30 || 0 })} /> : null}
-                  {people.map((p) => <NavRow key={`p${p.userId}`} chevron={false} icon="Person" tone="t2" title={p.name || t('settings.bot.unknown')} value={t('settings.bot.times', { n: p.n30 || 0 })} />)}
-                  {rooms.map((r) => <NavRow key={`r${r.roomId}`} chevron={false} icon="Chat" tone="t4" title={r.dm ? t('settings.bot.dm') : r.title == null ? t('settings.bot.leftRoom', { room: t('settings.bot.channels'), dm: false }) : r.title} value={t('settings.bot.times', { n: r.n30 || 0 })} />)}
-                  {!usage.days30 && !usage.referee?.n30 && !usage.chain?.n30 ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('settings.bot.usageNone')}</span></span></div> : null}
-                </>
-              )}
+      )}
+      <Sheet open={platformOpen} onClose={() => setPlatformOpen(false)} title={t('settings.agents.platform')}>
+        <Section footer={macAis === 'off' ? t('mobile.me.platformNoMac') : undefined}>
+          {macAis === null ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub"><Spinner small /> {t('mobile.me.platformLoading')}</span></span></div> : null}
+          {[...sheetPlatformIds(CHAT_PLATFORM_IDS, macAis, platform), 'none'].map((id) => (
+            <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} hint={id === platform && gone ? t('settings.bot.platformDisconnected', { name: platformName(id) }) : undefined} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
+          ))}
+          {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={t('common.retry')} chevron={false} onClick={() => loadAis(true)} /> : null}
         </Section>
-      ) : null}
-      <Section title={t('settings.isolation.title')}>
-        {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
-          : isolationRows(isolation.platforms).map((r) => {
-            // 상태 글은 색으로도 구분(확인함 초록·다시 확인 주황·실패 빨강), 설치 안 된 것은 '설치 안 됨'. 알 수 없는 오류 원문은 줄 아래 '자세히' 안에(점검 PX-035)
-            const raw = r.state === 'failed' && !r.reason && r.why ? r.why : '';
-            const sub = r.state === 'missing' ? t('mobile.me.isoMissing') : r.state === 'failed' ? (r.reason ? reasonText(r.reason) : t('mobile.me.isoFailedSub')) : r.why || r.version || undefined;
-            const value = r.state === 'missing' ? t('mobile.me.isoNotInstalled') : t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`);
-            return (
-              <React.Fragment key={r.id}>
-                <NavRow chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={sub}
-                  value={<span className={`iso-state ${ISO_TONE[r.state] || ''}`.trim()}>{value}</span>} />
-                {raw ? <HelpFold className="bot-setting-help iso-raw" title={t('chat.markdown.details')}><p>{raw}</p></HelpFold> : null}
-              </React.Fragment>
-            );
-          })}
-        {/* 비어 있다는 안내가 카드의 내용이라 먼저, 설명 접기는 맨 아래(사용 기록·플랫폼 카드와 같은 순서, 점검 R5) */}
-        {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
-        <HelpFold className="bot-setting-help" title={t('mobile.me.safeHelp')}><p>{t('settings.isolation.help')}</p></HelpFold>
-      </Section>
-      {user?.features?.sealed === true && onMemory ? (
-        <Section title={t('settings.bot.cMemory')} footer={t('mobile.me.memFooter')}>
-          <NavRow icon="Bookmark" tone="t3" title={t('settings.bot.cMemory')} sub={t('mobile.me.memSub')} onClick={onMemory} />
-        </Section>
-      ) : null}
-    </Page>
+      </Sheet>
+    </>
   );
 }
 
@@ -441,7 +458,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Lock" tone="mono" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
         <NavRow icon="Phone" tone="mono" title={t('mobile.me.devices')} onClick={() => onGo('settings.devices')} />
         <ReplacementRequests room={room} toast={toast} active={active} />
-        {user.userBlocks === true && <NavRow icon="Lock" tone="mono" title={t('settings.nav.blocked')} onClick={() => onGo('settings.blocked')} />}
+        {user.userBlocks === true && <NavRow icon="PersonRemove" tone="mono" title={t('settings.nav.blocked')} onClick={() => onGo('settings.blocked')} />}
         {user.moderationReports === true && <NavRow icon="Flag" tone="mono" title={t('settings.nav.reports')} onClick={() => onGo('settings.reports')} />}
       </Section>
       {company || user.isAdmin ? <Section title={t('settings.group.admin')}>
@@ -498,7 +515,7 @@ function ReplacementRequests({ room, toast, active = true }) {
     <Sheet open={!!selected} onClose={() => { if (!busy) setSelected(null); }} title={t('settings.newDevice.title')}>
       {selected && <>
         <p className="sheet-note">{t('settings.newDevice.desc')}</p>
-        <p className="sheet-note">{t('mobile.me.requestDevice', { device: selected.device || t('settings.newDevice.unknown') })}</p>
+        <p className="sheet-note">{selected.device ? t('settings.newDevice.reported', { device: selected.device }) : t('settings.newDevice.unknown')}</p>
         <div className="sheet-actions">
           <Busy className="btn lg danger" disabled={busy} onClick={reject}>{t('ui.reject')}</Busy>
           <Busy className="btn lg primary" disabled={busy} onClick={approve}>{t('ui.approve')}</Busy>
@@ -773,6 +790,9 @@ export function AccountDeletionPage({ room, onBack, onGo }) {
   );
 }
 
+// [바꾸기]를 켤 때: Mac 설정과 같은 조건(지금 비밀번호 · 최소 글자 수 · 두 칸 같음, PH-010). 까닭은 칸 아래 Meter·Match 가 이미 보여 줘요.
+export const passwordReady = ({ current, next, again, min }) => !!current && next.length >= (min || 6) && next === again;
+
 export function PasswordPage({ room, toast, onBack }) {
   const { t } = useT();
   const [current, setCurrent] = useState('');
@@ -804,7 +824,7 @@ export function PasswordPage({ room, toast, onBack }) {
       </Section>
       {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
       <div className="page-actions">
-        <Busy className="btn primary wide" disabled={!current || !next || !again} onClick={change} onError={(e) => setProblem(errorText(e))}>{t('account.login.apply')}</Busy>
+        <Busy className="btn primary wide lg" disabled={!passwordReady({ current, next, again, min })} onClick={change} onError={(e) => setProblem(errorText(e))}>{t('account.login.apply')}</Busy>
       </div>
     </Page>
   );
@@ -838,7 +858,7 @@ export function PushPage({ room, push, toast, onBack }) {
         <Icon.Bell size={20} />
         <span>{pushStateText(t, state)}</span>
       </div>
-      {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.pushAllow')}</Busy></div> : null}
+      {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide lg" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.pushAllow')}</Busy></div> : null}
       {/* 이 빌드에서 폰 알림을 쓸 수 없으면 위 한 줄만 보여요(아래 칸은 숨김) */}
       {problem && !prefs && !unavailable ? <ErrorState text={problem} onRetry={() => { setProblem(''); return fetchPrefs().catch((e) => setProblem(errorText(e))); }} /> : null}
       {!prefs && !problem && !unavailable ? <Skeleton rows={4} kind="rows" /> : null}
@@ -856,16 +876,40 @@ export function PushPage({ room, push, toast, onBack }) {
             <Switch checked={prefs.agentDone !== false} disabled={!prefs.enabled} onChange={(v) => save({ agentDone: v })} label={t('mobile.me.pushAgentDone')} hint={t('mobile.me.pushAgentDoneHint')} />
             <Switch checked={prefs.agentNeedsYou !== false} disabled={!prefs.enabled} onChange={(v) => save({ agentNeedsYou: v })} label={t('mobile.me.pushAgentNeedsYou')} hint={t('mobile.me.pushAgentNeedsYouHint')} />
           </Section>
-          <Section title={t('mobile.me.pushQuiet')}>
-            <Switch checked={!!prefs.quiet} disabled={!prefs.enabled} onChange={(v) => save({ quiet: v ? { from: '22:00', to: '08:00' } : null })} label={t('mobile.me.pushQuietTime')} hint={prefs.quiet ? t('mobile.me.pushQuietOn', { from: prefs.quiet.from, to: prefs.quiet.to }) : t('mobile.me.pushQuietOff')} />
-            {prefs.quiet ? (
-              <div className="time-row">
-                <label><span>{t('mobile.me.pushFrom')}</span><input type="time" value={prefs.quiet.from} disabled={!prefs.enabled} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.to && save({ quiet: { ...prefs.quiet, from: e.target.value } })} /></label>
-                <label><span>{t('mobile.me.pushTo')}</span><input type="time" value={prefs.quiet.to} disabled={!prefs.enabled} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.from && save({ quiet: { ...prefs.quiet, to: e.target.value } })} /></label>
-              </div>
-            ) : null}
-            <Switch checked={prefs.deferToMac} disabled={!prefs.enabled} onChange={(v) => save({ deferToMac: v })} label={t('mobile.me.pushDefer')} hint={t('mobile.me.pushDeferHint')} />
-          </Section>
+          {/* Mac 설정 › 알림과 같은 두 칸(PH-027): 방해 금지 = 바로 켜고 끄기, 알림 받는 시간 = 항상·평일만·매일 + 시작·끝 시각(계정에 한 값, 내 폰 모두 같음).
+              옛 서버(hours 없음)는 예전 방해 금지 시간 칸 그대로 */}
+          {prefs.hours ? (
+            <>
+              <Section>
+                <Switch checked={!!prefs.dnd} disabled={!prefs.enabled} onChange={(v) => save({ dnd: v })} label={t('settings.notify.dnd')} hint={t('mobile.me.pushDndHint')} />
+              </Section>
+              <Section title={t('settings.notify.hours')} footer={t('mobile.me.pushHoursHint')}>
+                {PUSH_HOURS_MODES.map(([mode, key]) => (
+                  <Choice key={mode} name="push-hours" checked={prefs.hours.mode === mode} disabled={!prefs.enabled} onChange={() => save({ hours: { ...prefs.hours, mode } })} label={t(key)} />
+                ))}
+                {prefs.hours.mode !== 'off' ? (
+                  <div className="time-row">
+                    <label><span>{t('settings.notify.start')}</span><input type="time" value={prefs.hours.start} disabled={!prefs.enabled} onChange={(e) => e.target.value && save({ hours: { ...prefs.hours, start: e.target.value } })} /></label>
+                    <label><span>{t('settings.notify.end')}</span><input type="time" value={prefs.hours.end} disabled={!prefs.enabled} onChange={(e) => e.target.value && save({ hours: { ...prefs.hours, end: e.target.value } })} /></label>
+                  </div>
+                ) : null}
+              </Section>
+              <Section>
+                <Switch checked={prefs.deferToMac} disabled={!prefs.enabled} onChange={(v) => save({ deferToMac: v })} label={t('mobile.me.pushDefer')} hint={t('mobile.me.pushDeferHint')} />
+              </Section>
+            </>
+          ) : (
+            <Section title={t('mobile.me.pushQuiet')}>
+              <Switch checked={!!prefs.quiet} disabled={!prefs.enabled} onChange={(v) => save({ quiet: v ? { from: '22:00', to: '08:00' } : null })} label={t('mobile.me.pushQuietTime')} hint={prefs.quiet ? t('mobile.me.pushQuietOn', { from: prefs.quiet.from, to: prefs.quiet.to }) : t('mobile.me.pushQuietOff')} />
+              {prefs.quiet ? (
+                <div className="time-row">
+                  <label><span>{t('mobile.me.pushFrom')}</span><input type="time" value={prefs.quiet.from} disabled={!prefs.enabled} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.to && save({ quiet: { ...prefs.quiet, from: e.target.value } })} /></label>
+                  <label><span>{t('mobile.me.pushTo')}</span><input type="time" value={prefs.quiet.to} disabled={!prefs.enabled} onChange={(e) => e.target.value && e.target.value !== prefs.quiet.from && save({ quiet: { ...prefs.quiet, to: e.target.value } })} /></label>
+                </div>
+              ) : null}
+              <Switch checked={prefs.deferToMac} disabled={!prefs.enabled} onChange={(v) => save({ deferToMac: v })} label={t('mobile.me.pushDefer')} hint={t('mobile.me.pushDeferHint')} />
+            </Section>
+          )}
           {/* [시험 알림](Mac 설정 › 알림과 같은 이름): 이 폰에 실제로 한 번 보내 닿는지 봐요(30초에 한 번) */}
           {state === 'registered' ? (
             <Section footer={t('mobile.me.pushTestHint')}>
@@ -891,15 +935,56 @@ function DeviceText({ d }) {
   </>;
 }
 
+// 기기 이름 바꾸기 시트(PATCH /api/me/devices/:id, Mac 설정의 이름 바꾸기 창과 같은 값): 대화 그룹 이름 바꾸기 시트와 같은 모양.
+// 옛 서버는 이 경로가 없어(not_found) 까닭을 알려요.
+function DeviceRenameSheet({ room, d, toast, onClose, onDone }) {
+  const { t } = useT();
+  const [name, setName] = useState('');
+  useEffect(() => { if (d) setName(d.device || ''); }, [d]);
+  const changed = !!d && name.trim() !== (d.device || ''); // 비우고 저장하면 자동 이름으로(Mac 과 같음, PH-023)
+  const save = async () => {
+    await room.api('PATCH', `/api/me/devices/${d.id}`, { name: name.trim() });
+    onDone();
+  };
+  const fail = (e) => toast(e?.code === 'not_found' ? t('account.devices.renameOldServer') : errorText(e), 'bad');
+  return (
+    <Sheet open={!!d} onClose={onClose} title={t('account.devices.renameTitle')}>
+      <label className="field row-rename">
+        <span className="sr-only">{t('account.devices.newName')}</span>
+        <input value={name} maxLength={60} autoFocus enterKeyHint="done" placeholder={d?.client === 'mobile' ? t('account.devices.phone') : 'Mac'}
+          onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && changed) { e.preventDefault(); save().catch((err) => { haptic('bad'); fail(err); }); } }} />
+      </label>
+      <p className="sheet-note">{t('account.devices.renameAutoHint')}</p>
+      <div className="sheet-actions">
+        <button type="button" className="btn text lg" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>
+        <Busy className="btn primary lg" disabled={!changed} onClick={save} onError={fail}>{t('common.save')}</Busy>
+      </div>
+    </Sheet>
+  );
+}
+
 export function DevicesPage({ room, toast, onBack }) {
   const { t } = useT();
   const [list, setList] = useState(null);
   const [ask, setAsk] = useState(null); // 로그아웃시킬 기기(확인 시트)
   const [acts, setActs] = useState(null); // 동작 시트를 연 기기(Mac 의 ⋯ 메뉴와 같은 목록)
+  const [renaming, setRenaming] = useState(null); // 이름을 바꿀 기기
   const [problem, setProblem] = useState('');
   const fetchList = useCallback(() => room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setProblem(''); }), [room]);
   const load = useCallback(() => fetchList().catch((e) => setProblem(errorText(e))), [fetchList]);
   useEffect(() => { load(); }, [load]);
+  // 내 다른 기기에서 이름을 바꾸면 서버가 devices.changed 를 보내요: 다시 읽어요.
+  useEffect(() => {
+    const onEvent = (m) => { if (m?.type === 'devices.changed') fetchList().catch(() => {}); };
+    room.on?.('event', onEvent);
+    return () => room.off?.('event', onEvent);
+  }, [room, fetchList]);
+  const renamed = () => {
+    setRenaming(null);
+    haptic('ok');
+    toast(t('account.devices.renamed'));
+    return load();
+  };
   const end = async (d) => {
     await room.api('DELETE', `/api/me/devices/${d.id}`);
     if (d.current) return room.expire('device_removed');
@@ -916,18 +1001,18 @@ export function DevicesPage({ room, toast, onBack }) {
       {list ? (
         <Section footer={t('mobile.me.devEndedFooter')}>
           {list.map((d) => (
-            // 다른 기기 줄은 줄 전체를 누르면 동작 시트(⋯ 없음). 이 기기 줄은 할 일이 없어 누르지 않아요.
-            d.current ? <div key={d.id} className="note-row device-row"><DeviceText d={d} /></div>
-              : <button key={d.id} type="button" className="note-row device-row tap" aria-haspopup="dialog" aria-label={t('account.devices.menuFor', { name: d.device || t('account.devices.device') })}
+            // 줄 전체를 누르면 동작 시트(⋯ 없음). 이 기기 줄은 이름 바꾸기만(로그아웃은 계정의 [로그아웃]).
+            <button key={d.id} type="button" className="note-row device-row tap" aria-haspopup="dialog" aria-label={t('account.devices.menuFor', { name: d.device || t('account.devices.device') })}
                 onClick={() => { haptic('tap'); setActs(d); }}><DeviceText d={d} /><Icon.Right size={16} className="nav-chev" /></button>
           ))}
         </Section>
       ) : null}
       {/* 기기 동작(Mac 과 같은 목록·이름): 이름 바꾸기 · 이 기기에서 로그아웃 */}
       <Sheet open={!!acts} onClose={() => setActs(null)} title={acts?.device || (acts?.client === 'mobile' ? t('account.devices.phone') : 'Mac')}>
-        <SheetAction icon="Edit" onClick={() => { setActs(null); toast(t('account.devices.renameHint')); }}>{t('account.devices.rename')}</SheetAction>
-        <SheetAction icon="Exit" danger onClick={() => { const d = acts; setActs(null); setAsk(d); }}>{t('account.devices.signOut')}</SheetAction>
+        <SheetAction icon="Edit" onClick={() => { const d = acts; setActs(null); setRenaming(d); }}>{t('account.devices.rename')}</SheetAction>
+        {!acts?.current ? <SheetAction icon="Exit" danger onClick={() => { const d = acts; setActs(null); setAsk(d); }}>{t('account.devices.signOut')}</SheetAction> : null}
       </Sheet>
+      <DeviceRenameSheet room={room} d={renaming} toast={toast} onClose={() => setRenaming(null)} onDone={renamed} />
       <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={t('account.devices.askSignOut', { name: ask?.device || t('account.devices.thisDevice') })}
         note={t('mobile.me.devEndNote')} confirm={t('account.signOut')}
         onConfirm={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')} />

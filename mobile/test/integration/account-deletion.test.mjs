@@ -139,7 +139,7 @@ test('iPhone 복구는 이메일 번호와 새 계정 공개 정보로 로그인
   assert.notEqual(mobile.vault.me.signPublicKey, old.keys.signPublicKey);
   assert.equal((await raw('GET', '/api/me', undefined, old.token)).status, 401);
   assert.ok(await secure.get('session'));
-  assert.deepEqual(recoveryRequests[0], ['client', 'code', 'device', 'email', 'encPrivateKey', 'encSignKey', 'kdfN', 'kdfSalt', 'loginKey', 'publicKey', 'signPublicKey']);
+  assert.deepEqual(recoveryRequests[0], ['client', 'code', 'device', 'email', 'encPrivateKey', 'encSignKey', 'install', 'kdfN', 'kdfSalt', 'loginKey', 'publicKey', 'signPublicKey']);
   assert.deepEqual(recoveryRequests[1], recoveryRequests[0]);
 });
 

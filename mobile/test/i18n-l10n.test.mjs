@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const here = fileURLToPath(new URL('..', import.meta.url));
 const hangul = /[가-힣]/;
 const textOf = (html) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
-const KO_TEXT = 'Dana님이 방금 둔 수를 무르자고 해요';
+const KO_TEXT = 'Dana 님이 방금 둔 수를 무르자고 해요';
 const EN_TEXT = 'Dana asked to undo the last move';
 const l10n = { key: 'games.omok.note.undoOther', params: { name: 'Dana' } };
 

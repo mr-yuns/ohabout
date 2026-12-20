@@ -186,7 +186,7 @@ test('주사위 화면: 안 굴린 사람은 "기다리는 중"(굴리는 중이
   assert.deepEqual(rows.map((r) => [r.userId, r.value, r.waiting]), [[1, 7, false], [2, null, true]]);
   assert.deepEqual(rows[0].faces, [3, 4]);
   const ended = { ...game, status: 'ended', state: { round: 2, tied: [1, 2], rolls: { 1: { value: 9 }, 2: { value: 5 } }, past: [{ 1: { value: 6 }, 2: { value: 6 } }] }, result: { winners: [1], value: 9, round: 2 } };
-  assert.equal(diceResultText(ended, (id) => `사람${id}`), '가장 높은 사람 사람1님 · 9 (2라운드)');
+  assert.equal(diceResultText(ended, (id) => `사람${id}`), '가장 높은 사람 사람1 님 · 9 (2라운드)');
   assert.equal(diceRows(ended)[0].userId, 1, '끝나면 정해진 사람이 맨 위');
 });
 
@@ -289,11 +289,11 @@ test('가위바위보: 낸 값은 공개 전까지 서버만(공개 상태에 �
 test('가위바위보 화면: 냈는지 칩(무엇은 가림), 발 "n명 남음"·기다리는 사람', () => {
   const game = { type: 'rps', status: 'running', config: { target: 'lose' }, players: [1, 2, 3].map((userId) => ({ userId })), waiting: [2, 3], state: { round: 2, alive: [1, 2, 3], thrown: [1], rounds: [] } };
   assert.deepEqual(rpsView(game).chips, [{ userId: 1, thrown: true }, { userId: 2, thrown: false }, { userId: 3, thrown: false }]);
-  assert.deepEqual(gameFoot(game, 1, (id) => ['', '나', '지영', '현우'][id]), { ids: [1, 2, 3], count: '3명 남음', note: '지영·현우님이 내는 중' });
+  assert.deepEqual(gameFoot(game, 1, (id) => ['', '나', '지영', '현우'][id]), { ids: [1, 2, 3], count: '3명 남음', note: '지영·현우 님이 내는 중' });
   assert.equal(gameFoot(game, 2, String).note, '', '내 차례면 안내 대신 [내기]');
   assert.equal(gamePill(game, 1).label, '2라운드');
   assert.equal(gameActions(game, 2).primary.label, '내기');
-  assert.equal(gameResultText({ ...game, status: 'ended', result: { userId: 3, target: 'lose' } }, (id) => `사람${id}`), '진 한 사람 사람3님');
+  assert.equal(gameResultText({ ...game, status: 'ended', result: { userId: 3, target: 'lose' } }, (id) => `사람${id}`), '진 한 사람 사람3 님');
 });
 
 test('AI 블록: 돌림판 항목·제비 당첨 이름을 받고 결과(멈출 칸·당첨자)는 버림, 돌림판은 바로 돌림(salt)', () => {

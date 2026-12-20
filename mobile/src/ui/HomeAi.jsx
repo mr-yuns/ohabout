@@ -15,9 +15,9 @@ import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Sectio
 import { SwipeRow } from './SwipeRow.jsx';
 import { SheetItems, useTaskActions } from './RowActions.jsx';
 import { taskScreenItems, taskSheetItems } from './rowActions.js';
-import { TaskModeChip, TaskPlatformChip, modeLabel, useChipFit, useTaskOptions } from './AiTaskMeter.jsx';
+import { StartModeChip, TaskModeChip, TaskPlatformChip, modeLabel, useChipFit, useTaskOptions } from './AiTaskMeter.jsx';
 import { AiChip, ModelPane, PaneHead, PickRow, modelText } from './AiChip.jsx';
-import { AiChat, MacLine, useMacs } from './AiParts.jsx';
+import { AiAttachButton, AiChat, AiFileTiles, AiImageChip, MacLine, useAiFiles, useAiImage, useMacs } from './AiParts.jsx';
 import { LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
 import { agentKinds, aiName, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
@@ -107,8 +107,9 @@ export function TaskRow({ row: r, onOpen, enter = null, actions = null, need = '
   const folder = folderName(r.cwd);
   const name = r.name || t('solo.unnamedTask');
   const when = shortWhen(r.at);
-  // 줄에는 플랫폼의 짧은 이름(Claude · Codex · Kiro …). 고른 모델(opus·fable 같은)은 여기 쓰지 않아요: 목록이 플랫폼마다 같은 말로 보이게(2026-12-16 소유자, Mac 목록과 같음)
-  const platformLabel = String(aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, '');
+  // 줄에는 플랫폼의 짧은 이름(Claude Code · Codex · Kiro …). 고른 모델(opus·fable 같은)은 여기 쓰지 않아요: 목록이 플랫폼마다 같은 말로 보이게(2026-12-16 소유자, Mac 목록과 같음)
+  // 'Code' 는 제품 이름의 일부라 남기고(Claude Code 는 모든 화면에서 같은 이름, 2026-12-20 PH-012) 붙는 말 'CLI'·'GitHub' 만 덜어요.
+  const platformLabel = String(aiName(r.ai)).replace(/^GitHub /, '').replace(/ CLI$/, '');
   // 목록 꼬리(Mac 과 같은 말): 한도 기다림("오전 3:40 이어서")·차례 없이 도는 백그라운드 작업("백그라운드 2")
   const tail = sessionStatus({ busy: !!r.busy, limit: r.limitWait || null, bg: r.bgTasks || 0 });
   const tailText = tail.state === 'limit' || tail.state === 'bg' ? tail.text : '';
@@ -431,11 +432,36 @@ export function startPick(info, kind, picks = {}) {
 }
 
 /**
+ * 새 작업 시트의 승인 방식(순수, PH-018): 새 작업에 승인 방식을 받는 Mac(info.startMode)이고 그 플랫폼이 시작할 값(ais[].last.mode)을 알려 줬을 때만 칩을 그려요.
+ * shown: 칩에 보일 값(시트에서 고른 것, 없으면 Mac 이 알려 준 값), send: 시작할 때 보낼 값(Mac 이 알려 준 값과 다르게 고른 때만, 아니면 undefined).
+ */
+export function startMode(info, kind, modes = {}) {
+  const last = info?.startMode ? info?.ais?.find((x) => x.id === kind)?.last?.mode : undefined;
+  if (typeof last !== 'string') return { on: false, shown: '', send: undefined };
+  const shown = typeof modes[kind] === 'string' ? modes[kind] : last;
+  return { on: true, shown, send: shown !== last ? shown : undefined };
+}
+
+/**
  * 새 대화 시트: 플랫폼·모델·추론 강도·폴더를 고르고 첫 부탁을 보낸 뒤 그 대화로 넘어갑니다.
  * 플랫폼 칩의 시트는 작업 화면 입력칸의 칩(AiTaskMeter TaskPlatformChip)과 같은 부품·같은 움직임: 플랫폼 줄(아이콘과 이름, D12) → 모델 목록 → 추론 강도 막대(ModelPane).
  * 처음 고른 값은 그 플랫폼에서 마지막으로 고른 모델·추론 강도(Mac 이 info 의 ais[].last 로 알려 줌, D20)이고, 시작할 때 고른 값을 함께 보내요(solo.start 의 model·effort).
  * Mac 은 그 작업에 적고 플랫폼마다 마지막 값으로 기억해요(Mac 새 작업 화면의 칩과 같은 길). 옛 Mac(startEffort 없음)은 모델만 받아 추론 강도 막대를 숨겨요.
+ * 승인 방식 칩·그림 붙이기(PH-018, Mac 새 작업 화면과 같은 줄): 승인 방식은 바꿨을 때만 solo.start 의 mode 로 보내고(옛 Mac 은 칩을 그리지 않음),
+ * 그림은 첫 요청(solo.send)에 붙여요(작업 입력칸과 같은 128KB 한도).
+ * 여러 파일(PH-018 후속): 새 Mac(info.attach)이면 [파일 첨부]로 Mac 새 작업 화면과 같은 종류·한도(파일 하나 attach.size, 한 번에 attach.count 개)를 첨부하고,
+ * 시작할 때 Mac 에 조각으로 올린 뒤 첫 요청에 함께 넣어요(진행은 아래 줄, 실패하면 어느 파일인지 알림). 옛 Mac 은 그림 한 장 그대로.
  */
+export function attachLimits(info) {
+  const a = info?.attach;
+  if (!(a && Number.isSafeInteger(a.size) && a.size > 0 && Number.isSafeInteger(a.count) && a.count > 0)) return null;
+  // total: 한 번에 보낼 파일 전체 크기(Mac 의 받아 두는 상한, 감사 P2-5). 알려 주지 않은 Mac 은 확인하지 않아요
+  return { size: a.size, count: a.count, ...(Number.isSafeInteger(a.total) && a.total > 0 ? { total: a.total } : {}) };
+}
+
+// 보내기 한 묶음의 번호(무작위 16바이트 base64url, Mac 의 solo.file batch)
+const newBatch = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
 function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarted }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -444,6 +470,7 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
   const [folder, setFolder] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [picks, setPicks] = useState({}); // 시트를 연 동안 플랫폼마다 고른 { model, effort }(고르지 않은 플랫폼은 Mac 이 알려 준 마지막 값)
+  const [modes, setModes] = useState({}); // 시트를 연 동안 플랫폼마다 고른 승인 방식(고르지 않은 플랫폼은 Mac 이 알려 준 값, PH-018)
   const [pickOpen, setPickOpen] = useState(false); // 플랫폼 칩의 시트
   const [error, setError] = useState('');
   const task = useRef(null);
@@ -462,6 +489,25 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
     if (remote.mac?.sid !== sid) throw new Error(t('mobile.aiHome.macChanged'));
   };
   const listRef = useListInput(); // 맡길 일 칸의 목록 자동 서식(@app/lib/useListInput.js)
+  const mode = startMode(info, kind, modes);
+  // 첫 요청에 붙일 그림 하나(작업 입력칸과 같은 부품·같은 128KB 한도, Mac 새 작업 화면의 첨부, PH-018). 보낼 수 없는 파일은 아래 오류 줄에 까닭
+  const { image, setImage, pick: pickImage } = useAiImage((why) => { haptic('bad'); setError(why); });
+  const fileLimits = attachLimits(info);
+  const attach = useAiFiles(fileLimits || { size: 0, count: 0 }, (why) => { haptic('bad'); setError(why); });
+  const [sending, setSending] = useState(null); // 파일을 Mac 에 보내는 중: { n, total, pct }
+  // 다시 시도(감사 P2-4): 그 작업에 Mac 이 이미 받아 준 첨부 번호를 파일마다 기억해 다시 올리지 않아요. batch 는 이 보내기 묶음의 번호
+  // (다시 시도해도 같음, 시트를 새로 열거나 작업이 바뀌면 새 번호 → Mac 이 보내지 않은 옛 묶음을 지움)
+  const uploaded = useRef(null); // { key, batch, ids: Map(첨부 타일 key → 첨부 번호) }
+  const attached = (key) => {
+    if (!fileLimits) return image ? { image: { name: image.name, bytes: image.bytes } } : undefined;
+    if (!attach.files.length) return undefined;
+    if (uploaded.current?.key !== key) uploaded.current = { key, batch: newBatch(), ids: new Map() };
+    const memo = uploaded.current;
+    const list = attach.files;
+    const onProgress = ({ file, files, sent, total }) => setSending({ n: file + 1, total: files, pct: total ? Math.floor((sent * 100) / total) : 100 });
+    const onUploaded = (i, id) => { if (list[i]) memo.ids.set(list[i].key, id); };
+    return { files: list.map((x) => ({ name: x.name, blob: x.blob, image: x.image, ...(memo.ids.has(x.key) ? { id: memo.ids.get(x.key) } : {}) })), onProgress, onUploaded, batch: memo.batch };
+  };
   const send = async () => {
     if (!ready) return;
     setBusy(true);
@@ -470,32 +516,40 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
     try {
       const f = value;
       assertTarget();
-      const settings = JSON.stringify([kind, f, selectedModel, withEffort ? sel.effort : null]);
+      const settings = JSON.stringify([kind, f, selectedModel, withEffort ? sel.effort : null, mode.send ?? null]);
       if (task.current?.settings !== settings) {
         if (selectedModel && !info?.agentSessionModels) {
           throw new Error(t('mobile.aiHome.macOld'));
         }
-        const key = withEffort ? await remote.solo.start(kind, f, selectedModel, sel.effort) : await remote.solo.start(kind, f, info?.agentSessionModels ? selectedModel : undefined);
+        const key = withEffort ? await remote.solo.start(kind, f, selectedModel, sel.effort, mode.send) : await remote.solo.start(kind, f, info?.agentSessionModels ? selectedModel : undefined, undefined, mode.send);
         task.current = { key, settings };
       }
       assertTarget();
       const { key } = task.current;
-      await remote.solo.send(key, body);
+      await remote.solo.send(key, body, attached(key));
       assertTarget();
       task.current = null;
+      uploaded.current = null;
       setText('');
+      setImage(null);
+      attach.clear();
       onStarted({ key, ai: kind, ...(selectedModel ? { model: selectedModel } : {}), name: body.slice(0, 40), cwd: f === '' ? info.defaultFolder : f || '' });
       return true;
     } catch (e) {
       haptic('bad');
-      setError(errorText(e));
+      if (e?.code === 'bad_request' && !e?.file) uploaded.current = null; // Mac 이 받아 둔 번호를 찾지 못함(30분 지남·Mac 다시 켬): 다음엔 다시 올려요
+      setError(e?.file ? t('mobile.aiParts.fileSendFailed', { name: e.file, reason: errorText(e) }) : errorText(e));
       return false;
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setSending(null); }
   };
   const begin = () => {
     // 처음부터 에이전트를 고른 채로 엽니다(보던 에이전트 → 맨 앞). 비워 두면 연결 문제가 없는데도 "연결을 확인해 주세요"가 보였습니다.
     const initial = available.find(entry => entry.id === platform)?.id || available[0]?.id || '';
     setPicks({});
+    setModes({});
+    setImage(null);
+    attach.clear();
+    uploaded.current = null;
     changeAgent(initial);
     setOpen(true);
   };
@@ -507,7 +561,8 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
     <>
       <IconButton icon="Compose" label={t('home.board.newTask')} onClick={begin} />
       {/* 새 작업은 화면을 채우는 입력 화면(B7, Claude·Codex 앱의 새 대화처럼). Mac 새 작업 화면과 같은 자리(2026-12-15 소유자 결정):
-          맡길 일 칸 위에는 작업 폴더 칩만, 칸 아래 줄 오른쪽에 플랫폼 칩 하나(누르면 플랫폼·모델 시트), 그 아래 "마지막으로 선택한 설정으로 시작" 안내 */}
+          맡길 일 칸 위에는 작업 폴더 칩(첨부한 그림·파일이 있으면 그 아래 타일), 칸 아래 줄 왼쪽에 [첨부]·승인 방식 칩(PH-018), 오른쪽에 플랫폼 칩
+          (누르면 플랫폼·모델 시트), 그 아래 "마지막으로 선택한 설정으로 시작" 안내 */}
       <Sheet full open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')}>
         {opts.length ? (
           <div className="task-picks" role="group" aria-label={t('solo.ui.workFolder')}>
@@ -518,9 +573,13 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
             </label>
           </div>
         ) : null}
+        {fileLimits ? <AiFileTiles files={attach.files} busy={busy} onRemove={attach.remove} /> : <AiImageChip image={image} onRemove={() => setImage(null)} />}
         <AutoTextarea ref={listRef} className="task-compose" rows={6} readOnly={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('mobile.aiHome.requestPh', { label })} aria-label={t('mobile.aiHome.request')} />
         {available.length ? (
           <div className="task-start-tools" role="group" aria-label={t('mobile.aiHome.runAgentAria')}>
+            {/* Mac 새 작업 화면·작업 입력칸과 같은 차례: [그림 붙이기] · [승인 방식 ⌄] ……… [플랫폼 칩] */}
+            <AiAttachButton disabled={busy} {...(fileLimits ? { onFiles: (list) => { setError(''); attach.add(list); } } : { onFile: (f) => { setError(''); pickImage(f); } })} />
+            {mode.on ? <StartModeChip ai={kind} mode={mode.shown} disabled={busy} onPick={(v) => setModes((cur) => ({ ...cur, [kind]: v }))} /> : null}
             <span className="grow" />
             <AiChip icon={connection || 'none'} name={label} detail={modelText(info?.ais, connection, withEffort ? sel : { model: selectedModel })} open={pickOpen} disabled={busy} onOpen={() => setPickOpen(true)} />
           </div>
@@ -532,6 +591,7 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
         {connection ? <LimitNote data={limits} ai={connection} className="task-limit" onRefresh={refreshLimits} /> : null}
         {info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
         <SheetFooter>
+          {sending ? <p className="sheet-note" role="status">{t('mobile.aiParts.fileSending', sending)}</p> : null}
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
           <Busy className="btn primary wide lg" disabled={!ready} onClick={async () => { if (await send()) setOpen(false); }}>
             {!busy && <Icon.Up size={18} />} {t('solo.ui.start')}

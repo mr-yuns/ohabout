@@ -2,7 +2,7 @@ import { t } from '@core/i18n/index.mjs';
 import { gameConsentFor, requireGrants, spaceEligible } from '../../../app/src/lib/botConsent.js';
 import { isChatPlatform } from '../../../app/electron/agentPlatforms.mjs';
 
-const personal = ['ask', 'private', 'rewrite', 'images', 'service'];
+const personal = ['ask', 'private', 'rewrite', 'images', 'files', 'service'];
 const channel = ['workspace', 'context', 'bot', 'service', 'game'];
 
 export function installConsent(room, userId, show, onFailure, getRoom = () => null) {

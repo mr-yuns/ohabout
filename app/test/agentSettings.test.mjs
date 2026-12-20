@@ -34,7 +34,11 @@ test('폰: 보기 방식·전송 동의는 설정 › 에이전트 안에, 작�
   // 에이전트 전송 동의도 설정 › 에이전트 안으로(Mac 은 이미 같은 화면의 묶음): 설정 목록에는 줄이 없고, 에이전트 화면에서 자세한 화면으로
   assert.doesNotMatch(me, /title=\{t\('composer\.consent\.heading'\)\} onClick=\{\(\) => onGo\('settings\.aiPermissions'\)\}/);
   assert.match(conn, /<NavRow icon="Shield" tone="mono" title=\{t\('composer\.consent\.heading'\)\} onClick=\{onConsent\} \/>/);
-  assert.match(read('../../mobile/src/ui/routes.jsx'), /'settings\.agents': \(p, c\) => <AgentConnectionsPage room=\{c\.room\} onBack=\{c\.back\} onConsent=\{\(\) => c\.go\('settings\.aiPermissions'\)\} \/>/);
+  assert.match(read('../../mobile/src/ui/routes.jsx'), /'settings\.agents': \(p, c\) => <AgentConnectionsPage room=\{c\.room\} user=\{c\.user\} shared=\{c\.shared\} toast=\{c\.toast\} onBack=\{c\.back\} onConsent=\{\(\) => c\.go\('settings\.aiPermissions'\)\} \/>/);
+  // 기본 플랫폼도 설정 › 에이전트 맨 위(PH-028, Mac 과 같은 차례): 예전 설정 › 봇 자리에는 없음
+  assert.match(conn, /\{room \? <DefaultPlatformSection room=\{room\} user=\{user\} shared=\{shared\} toast=\{toast\} \/> : null\}\s*<AiViewSection \/>/);
+  const bot = me.slice(me.indexOf('export function BotPage('));
+  assert.doesNotMatch(bot.slice(0, bot.indexOf('\nexport function ', 1)), /<DefaultPlatformSection/);
   assert.match(read('../src/dialogs/Settings.jsx'), /data-section="consent"/, 'Mac 설정 › 에이전트 안의 전송 동의 묶음');
   const home = read('../../mobile/src/ui/HomeAi.jsx');
   assert.match(home, /const platformLabel = String\(aiName\(r\.ai\)\)/);

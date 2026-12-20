@@ -41,7 +41,7 @@ export function FeedbackPage({ room, toast, onBack }) {
   const problem = feedbackProblem({ kind, title, body });
   const changeKind = (next) => { haptic('select'); setKind(next); setError(''); };
   const send = async () => {
-    if (problem) { setError(problem); return; }
+    if (problem) { haptic('bad'); setError(problem); return; }
     setError('');
     const r = await room.api('POST', '/api/feedback', { kind, title: title.trim(), body, appVersion: env?.appVersion || '', os: env?.os || '' });
     // 다 보냈다고 알려요(서버가 이때 이슈를 올림). 실패해도 서버가 알아서 올리므로 보낸 결과는 그대로예요.
@@ -65,7 +65,8 @@ export function FeedbackPage({ room, toast, onBack }) {
           <Field label={t('chat.feedback.subject')} hint={`${title.length}/${FEEDBACK_TITLE_MAX}`}><input value={title} maxLength={FEEDBACK_TITLE_MAX} onChange={(e) => { setTitle(e.target.value); setError(''); }} /></Field>
           <Field label={t('chat.feedback.body')}><textarea value={body} placeholder={bodyPlaceholder(kind)} maxLength={FEEDBACK_BODY_MAX} onChange={(e) => { setBody(e.target.value); setError(''); }} /></Field>
           {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
-          <Busy className="btn primary lg" disabled={!!problem} onClick={send} onError={(e) => { haptic('bad'); setError(errorText(e)); }}>{t('composer.send')}</Busy>
+          {/* 제목·내용이 모자라도 누를 수 있어요: 누르면 무엇이 모자란지 위 오류 줄로 알려요(꺼 두면 까닭이 끝내 보이지 않았어요, MF-09) */}
+          <Busy className="btn primary lg" onClick={send} onError={(e) => { haptic('bad'); setError(errorText(e)); }}>{t('composer.send')}</Busy>
         </div>
       </Section>
       <div className="fb-notes">

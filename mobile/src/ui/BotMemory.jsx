@@ -1,8 +1,9 @@
 // 폰의 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): Mac 설정 › 봇 › 방 기억·작업 공간 패널과 같은 값을 보고 고쳐요.
 //   BotMemoryRoomsPage  기억이 있는 채널·다이렉트 메시지 목록(설정 › 봇 › 봇 기억)
-//   BotMemoryPage       한 곳의 기억(채널 기억·다이렉트 메시지 기억): 줄마다 [수정]·[지우기], [직접 적기]. 정보 화면에서도 들어와요.
+//   BotMemoryPage       한 곳의 기억(채널 기억·다이렉트 메시지 기억): 줄마다 [수정]·[삭제], [직접 적기]. 정보 화면에서도 들어와요.
+//                       삭제는 묻지 않고 바로 하고, 알림 줄의 [되돌리기]로 지운 줄을 같은 내용으로 다시 넣어요(C-009, Mac 과 같음).
 // 저장은 다리(bridge/session.js)가 app/core/botMemoryStore.mjs 규칙으로 서버의 잠긴 값과 이 폰의 사본에 해요. 다른 기기가 바꾸면 알림으로 다시 그려요.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { botMemoryName } from '@core/botName.mjs';
@@ -53,15 +54,29 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
     room.on('botMemory', changed);
     return () => { live = false; room.off('botMemory', changed); };
   }, [room, roomId, attempt]);
+  const shownRoom = useRef(roomId); // 되돌리기가 끝났을 때 이 화면이 아직 그 방을 보이는지
+  shownRoom.current = roomId;
+  const fail = (e) => toast?.(errorText(e), 'bad');
+  // 지운 줄 되살리기(알림 줄의 [되돌리기]): 지우기 전에 받아 둔 줄을 그대로 보내요(Mac 과 같은 규칙, core/botMemoryMerge.mjs restoreLine).
+  const restore = async (line) => {
+    try {
+      const r = await room.botMemoryEdit({ roomId, op: 'restore', line });
+      if (shownRoom.current === roomId) setState(r);
+      haptic('ok');
+      if (r.pending) toast?.(t('mobile.botMemory.savedOnPhone'));
+    } catch (e) { toast?.(errorText(e, t('ai.memory.undoFailed')), 'bad'); }
+  };
   const save = async (op, id = '', value = '') => {
+    const gone = op === 'remove' ? (state?.lines || []).find((l) => l.id === id) : null;
     const r = await room.botMemoryEdit({ roomId, op, id, text: value });
     setState(r);
     setEditing('');
     setText('');
     haptic('ok');
-    if (r.pending) toast?.(t('mobile.botMemory.savedOnPhone'));
+    // 삭제: 알림 줄에 [되돌리기](서버에 닿지 못했으면 그 안내 글에 붙여요)
+    if (gone) toast?.(t(r.pending ? 'mobile.botMemory.savedOnPhone' : 'ai.memory.erased'), 'info', 0, { label: t('ai.memory.undo'), onClick: () => { void restore(gone); } });
+    else if (r.pending) toast?.(t('mobile.botMemory.savedOnPhone'));
   };
-  const fail = (e) => toast?.(errorText(e), 'bad');
   const lines = state?.lines || [];
   // 당기면 기억을 다시 받아요. 받지 못하면 던져서 보이던 줄은 그대로 두고 앱 맨 위 안내 띠로 알려요(오류 화면이었으면 받은 것으로 바꿔요).
   const reload = () => room.botMemory(roomId).then(setState);

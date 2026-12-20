@@ -246,9 +246,9 @@ test('봇 글의 별칭을 대화 목록 마지막 글(authorBotAlias)과 새 �
   assert.equal(last.authorBotAlias, '도우미', '목록 마지막 글(앱 내용 계층의 미리보기까지)');
 });
 
-test('폰 알림 문구: 봇이 보낸 것이면 봇 이름에 조사("도우미가 …"), 사람은 "○○님이 …"(검토: "철수님의 봇님이"·사람의 답처럼 보이던 것)', async () => {
+test('폰 알림 문구: 봇이 보낸 것이면 봇 이름에 조사("도우미가 …"), 사람은 "○○ 님이 …"(검토: "철수님의 봇님이"·사람의 답처럼 보이던 것)', async () => {
   const { PUSH_TEXT } = await import('../src/server.js');
-  assert.equal(PUSH_TEXT.chat({ from: '가온' }), '가온님이 메시지를 보냈어요');
+  assert.equal(PUSH_TEXT.chat({ from: '가온' }), '가온 님이 메시지를 보냈어요');
   assert.equal(PUSH_TEXT.chat({ from: '도우미', fromBot: true }), '도우미가 메시지를 보냈어요');
   assert.equal(PUSH_TEXT.reply({ from: '철수님의 봇', fromBot: true }), '철수님의 봇이 내 메시지에 답장했어요');
   assert.equal(PUSH_TEXT.answer({ from: '도우미', fromBot: true }), '도우미가 내 질문에 답했어요');

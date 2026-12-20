@@ -42,7 +42,7 @@ test('화면·경로: 서비스 봇 화면·대기 목록·연결 페이지가 �
   }
   const routes = read('../src/ui/routes.jsx');
   assert.doesNotMatch(routes, /svcBots:|svcQueue:|svcBot:|'settings\.connections'|svcOn=/);
-  assert.match(routes, /'settings\.agents': \(p, c\) => <AgentConnectionsPage room=\{c\.room\} onBack=\{c\.back\} onConsent=\{\(\) => c\.go\('settings\.aiPermissions'\)\} \/>/);
+  assert.match(routes, /'settings\.agents': \(p, c\) => <AgentConnectionsPage room=\{c\.room\} user=\{c\.user\} shared=\{c\.shared\} toast=\{c\.toast\} onBack=\{c\.back\} onConsent=\{\(\) => c\.go\('settings\.aiPermissions'\)\} \/>/);
   const me = read('../src/ui/Me.jsx');
   assert.match(me, /<NavRow icon="Link" tone="mono" title=\{t\('settings\.nav\.ai'\)\} onClick=\{\(\) => onGo\('settings\.agents'\)\} \/>/);
   assert.doesNotMatch(me, /svcBotConnectors/);
@@ -98,7 +98,7 @@ test('채널 진행 카드: 이름 줄은 봇 이름 + "서비스 봇" + 주인 
     const draw = (m) => renderToStaticMarkup(React.createElement(Message, { m, room: {}, roomId: 50, me: { id: 1, name: '나주인' }, names: [], byId: new Map(), people, onMenu: noop, onReply: noop, onThread: noop, onReact: noop, onFile: noop }));
     const wait = draw({ ...base, body: '🟠 주인의 확인을 기다려요 · 서비스 봇 PC 작업' });
     assert.match(wait, /class="msg-author">CI 지킴이</);
-    assert.ok(wait.includes('svc-tag">서비스 봇') && wait.includes('나주인님') && wait.includes('이동료님의 요청'));
+    assert.ok(wait.includes('svc-tag">서비스 봇') && wait.includes('나주인 님') && wait.includes('이동료님의 요청'));
     assert.ok(!wait.includes('수정됨'), '실행 Mac 이 고쳐 가는 카드라 수정됨을 보이지 않아요');
     assert.ok(wait.includes('주인의 확인을 기다려요') && wait.includes('기한 없음'));
     assert.doesNotMatch(wait, /svc-card-btns|>(승인|거절|허용)<\/button>/, '허용·거절은 Mac 에서');

@@ -66,7 +66,7 @@ test('원글 작성자는 답장 전용 알림 한 번만 받고 다른 구성�
 });
 
 test('키워드 알림: 앱 안 알림 줄도 어느 키워드가 든 메시지인지 보임', () => {
-  assert.equal(newMessageToast({ from: '다라', roomTitle: '운영', keyword: '배포' }), '다라 님의 메시지에 ‘배포’ 키워드가 있어요.\n운영');
+  assert.equal(newMessageToast({ from: '다라', roomTitle: '운영', keyword: '배포' }), '다라님의 메시지에 ‘배포’ 키워드가 있어요.\n운영');
   assert.equal(newMessageToast({ from: '', keyword: '배포' }), '새 메시지에 ‘배포’ 키워드가 있어요.');
 });
 

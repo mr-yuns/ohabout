@@ -243,6 +243,9 @@ export default {
     erase: 'Delete',
     erasing: 'Deleting',
     add: 'Add your own',
+    erased: 'Deleted a line from memory.',
+    undo: 'Undo',
+    undoFailed: "Couldn't undo. Try again.",
   },
   ask: {
     justNow: 'Just now',

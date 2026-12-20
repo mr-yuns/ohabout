@@ -45,8 +45,8 @@ test('① 멈춤 까닭: 허용 꺼짐(denied)·심판이 나감(gone)은 수 �
   assert.deepEqual(HELD_PAUSES, ['limit', 'denied', 'gone']);
   const game = { referee: { userId: 2, ai: 'claude' }, state: { pause: { reason: 'denied' } } };
   assert.equal(pauseText(game, nameOf), '심판이 허용을 껐어요(민수님의 봇)');
-  assert.equal(pauseText({ ...game, state: { pause: { reason: 'gone' } } }, nameOf, false), '민수님이 채널에서 나가 심판을 볼 수 없어요');
-  assert.equal(pauseText({ ...game, state: { pause: { reason: 'gone' } } }, nameOf, true), '민수님이 다이렉트 메시지에서 나가 심판을 볼 수 없어요');
+  assert.equal(pauseText({ ...game, state: { pause: { reason: 'gone' } } }, nameOf, false), '민수 님이 채널에서 나가 심판을 볼 수 없어요');
+  assert.equal(pauseText({ ...game, state: { pause: { reason: 'gone' } } }, nameOf, true), '민수 님이 다이렉트 메시지에서 나가 심판을 볼 수 없어요');
 });
 
 test('⑤ [심판 바꾸기] 칸: 정답을 심판만 아는 게임은 참가자 AI 를 흐리게(까닭), 끝말잇기는 그대로', () => {

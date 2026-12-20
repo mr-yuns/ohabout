@@ -92,7 +92,7 @@ export function createPasswordRecovery(clock, { maxTracked = MAX_TRACKED } = {})
       const requestId = randomBytes(32).toString('base64url');
       const request = {
         requestId, email, userId: user.id, publicKey: keys.publicKey, signPublicKey: keys.signPublicKey,
-        device: String(device || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 120),
+        device: String(device || '').slice(0, 60), // 부르는 쪽(server.js cleanDevice)이 로그인 기기 이름과 같게 정리해 넘겨요
         expiresAt: new Date(entry.challenge.expires).toISOString(), challenge: entry.challenge, status: 'waiting', proof: null,
       };
       entry.challenge.deviceId = requestId;

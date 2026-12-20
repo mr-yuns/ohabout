@@ -639,6 +639,7 @@ export default {
     blankSplit: 'Channel or direct message to open in this pane',
     blank: 'No channel or direct message selected',
     blankHint: 'Select a channel or direct message in the list on the left, or drag one into this pane.',
+    blankHintHidden: 'Expand the list to select a channel or direct message, or drag one into this pane.',
     newChannel: 'New channel',
     newDm: 'New direct message',
     loadFail: (p) => `Couldn't load ${placeOf(p)}.`,

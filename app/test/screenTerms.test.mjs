@@ -416,3 +416,107 @@ test('동작 이름: 한국어·영어 사전 값에 쓰지 않는 말(새로 �
   assert.ok(probe(DICT_KO_BANNED[13][0], '번호 다시 받기 {n}초') && !probe(DICT_KO_BANNED[13][0], '인증번호 다시 받기 ({n}초)'));
   assert.ok(CLEAR_ONLY.test('지우기') && !CLEAR_ONLY.test('그룹 지우기'));
 });
+
+// 봇을 부르는 일은 "부르기"(docs/glossary.md "다른 사람이 내 봇 부르기": 부르기·불린 기록·부를 수 있음). 화면 글에 '호출'을 쓰지 않아요(MF-11).
+// 빼는 것(까닭과 함께): '도구 호출'(에이전트가 도구를 쓰는 일, 봇 부르기가 아님), 설정 검색어 settings.search.bot(옛말로도 찾게 일부러 넣은 낱말)
+const CALL_WORD = /호출/;
+const CALL_ALLOWED = /도구 호출|bot: '봇 이름 별칭 다른 사람이 내 봇 부르기 호출 /;
+test('화면 글: 한국어 사전에 "호출"이 없음(도구 호출·설정 검색어 빼고)', () => {
+  const files = walk('core/i18n/ko');
+  assert.ok(files.length > 20);
+  const found = files.flatMap((f) => noComments(readFileSync(at(f), 'utf8')).split('\n').filter((l) => CALL_WORD.test(l) && !CALL_ALLOWED.test(l)).map((l) => `${f}: ${l.trim()}`));
+  assert.deepEqual(found, []);
+  // 검사가 실제로 잡는지, 예외가 실제로 쓰이는지
+  assert.ok(CALL_WORD.test("botCallStopped: '봇 호출을 멈췄어요.'") && !CALL_ALLOWED.test("botCallStopped: '봇 호출을 멈췄어요.'"));
+  assert.ok(files.some((f) => /도구 호출/.test(readFileSync(at(f), 'utf8'))));
+  assert.match(readFileSync(at('core/i18n/ko/settings.mjs'), 'utf8'), CALL_ALLOWED);
+});
+// 앱 안 사용 안내(core/appGuideText.mjs)의 한국어 표도 같은 말: AI에게 묻기가 이 글을 근거로 사람에게 답해요.
+// 빼는 것: 항목 머리 줄 g('id', '제목', '검색어 …')의 검색어(옛말 '호출'로 물어도 찾게 일부러 넣은 낱말)
+test('사용 안내: 한국어 본문·예시에 "호출"이 없음(검색어 줄 빼고)', () => {
+  const src = readFileSync(at('core/appGuideText.mjs'), 'utf8');
+  const ko = src.slice(src.indexOf('  ko: ['), src.indexOf('  en: ['));
+  assert.ok(ko.length > 1000);
+  const found = ko.split('\n').filter((l) => CALL_WORD.test(l) && !/^\s*g\('/.test(l)).map((l) => l.trim().slice(0, 80));
+  assert.deepEqual(found, []);
+  assert.ok(ko.split('\n').some((l) => /^\s*g\('/.test(l) && CALL_WORD.test(l)), '검색어 줄의 예외가 실제로 쓰임');
+});
+
+// '님' 띄어쓰기(MF-10-1, docs/glossary.md "문장 모양"): 문장 속 호칭은 띄우고("○○ 님이"), 소유 "님의"는 붙여요("○○님의 봇").
+// 사전의 이름 자리({name}·${p.x}) 바로 뒤를 봐요. 서버·코드가 데이터로 만들고 알아보는 "○○님의 봇"(core/botName.mjs·서버)과 AI 프롬프트는 사전 밖이라 이 검사와 상관없어요.
+const NIM_GLUED = /\}님(?!의)/; // {name}님이 → {name} 님이
+const NIM_SPACED_OF = /(\}|') 님의/; // {name} 님의 → {name}님의 (' 님의' 처럼 글로 붙이는 것도)
+// 예외(까닭과 함께): owner_busy 는 `${p.who}님` 뒤에 중첩 템플릿이 닫히고 '의'가 와서 소유인데도 바로 뒤가 '의'가 아님
+const NIM_ALLOWED = /owner_busy: /;
+test('화면 글: 한국어 사전의 "님" 띄어쓰기(문장 속은 띄우고 "님의"는 붙임)', async () => {
+  const files = walk('core/i18n/ko');
+  assert.ok(files.length > 20);
+  const found = files.flatMap((f) => noComments(readFileSync(at(f), 'utf8')).split('\n').filter((l) => (NIM_GLUED.test(l) || NIM_SPACED_OF.test(l)) && !NIM_ALLOWED.test(l)).map((l) => `${f}: ${l.trim()}`));
+  assert.deepEqual(found, []);
+  // 검사가 실제로 잡는지, 예외가 실제로 쓰이는지
+  assert.ok(NIM_GLUED.test("'{name}님이 나갔어요.'") && !NIM_GLUED.test("'{name}님의 봇'") && !NIM_GLUED.test("'{name} 님이'"));
+  assert.ok(NIM_SPACED_OF.test("'{name} 님의 프로필'") && NIM_SPACED_OF.test("p.ai ? '의' : ' 님의'") && !NIM_SPACED_OF.test("'{name}님의 프로필'"));
+  assert.match(readFileSync(at('core/i18n/ko/bots.mjs'), 'utf8'), NIM_ALLOWED);
+  // 고친 문장이 그렇게 나오는지(Mac·폰·서버가 같은 사전을 씀)
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const t = createI18n('ko').t;
+  assert.equal(t('push.mention', { from: '이동료' }), '이동료 님이 나를 멘션했어요');
+  assert.equal(t('games.wordUi.turnOf', { name: '지영' }), '지영 님 차례');
+  assert.equal(t('room.info.profileOf', { name: '이동료' }), '이동료님의 프로필');
+  assert.equal(t('chat.msg.lockedLine', { name: '이동료', reason: 'x' }), '이동료님의 메시지 · x');
+  assert.equal(t('bots.mentionError.ownerOnly', { name: '도우미', owner: '이동료' }), '‘도우미’는 이동료 님만 부를 수 있어요.');
+  assert.equal(t('errors.svc_bot_not_allowed', { name: '도우미' }), '‘도우미’는 주인만 부를 수 있어요.');
+});
+
+// 따옴표(MF-10-2, docs/glossary.md "문장 모양"): 할 일 제목만 「」, 채널·단계·봇·질문 같은 그 밖의 이름은 ‘’.
+// 사전에서 「」 안에는 할 일 제목 자리만 와요. 옛 글을 알아보는 코드(src/lib/flow.js 등)는 두 모양을 모두 읽어요(사전 밖).
+const TITLE_QUOTE = /「(?:\{title\}|\$\{p\.title\}|\$\{x\})」/g;
+test('화면 글: 한국어 사전의 「」는 할 일 제목에만', async () => {
+  const files = walk('core/i18n/ko');
+  const found = files.flatMap((f) => noComments(readFileSync(at(f), 'utf8')).split('\n').filter((l) => /[「」]/.test(l.replace(TITLE_QUOTE, ''))).map((l) => `${f}: ${l.trim()}`));
+  assert.deepEqual(found, []);
+  assert.ok(/[「」]/.test("`「${p.question}」을`".replace(TITLE_QUOTE, '')), '할 일 제목이 아닌 것은 잡아요');
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const t = createI18n('ko').t;
+  // 할 일 제목: 「」
+  assert.equal(t('flow.assignedLine', { from: '이동료', title: '로그인 화면' }), '이동료 님이 「로그인 화면」 분담을 요청했어요.');
+  assert.equal(t('flow.notify.assignTitle', { from: '이동료', title: '로그인 화면' }), '이동료 님이 「로그인 화면」 분담을 요청했어요.');
+  assert.equal(t('desktop.notify.assignTitled', { name: '이동료', title: '로그인 화면' }), '이동료 님이 「로그인 화면」 분담을 요청했어요.');
+  assert.equal(t('flow.panel.task.recallConfirm', { title: '로그인 화면' }), '「로그인 화면」 분담 요청을 거둘까요?');
+  assert.equal(t('flow.line.stuck', { title: '로그인 화면' }), '내 에이전트가 「로그인 화면」에서 멈췄어요');
+  // 그 밖(채널·단계·질문·판정): ‘’
+  assert.equal(t('flow.notify.turn', { title: '배포 준비', stage: '기획' }), '‘배포 준비’ 채널이 기획 단계가 됐어요. 내 차례예요.');
+  // 따옴표 뒤 조사는 안의 낱말 끝 받침을 따라요(물음표 같은 끝 문장부호는 빼고 봄)
+  assert.match(t('notes.local.flowRun.recipientUnknown', { question: '언제 열까요' }), /^‘언제 열까요’를 /);
+  assert.match(t('notes.local.flowRun.recipientUnknown', { question: '배포 날짜를 정할까요?' }), /^‘배포 날짜를 정할까요\?’를 /);
+  assert.match(t('notes.local.flowRun.recipientUnknown', { question: '출시 일정' }), /^‘출시 일정’을 /);
+  assert.match(t('notes.local.flowRun.ownerUnknown', { title: '로그인', owner: '디자이너' }), /담당자 ‘디자이너’를 확인할/);
+  assert.match(t('notes.local.flowRun.alreadyListed', { title: '로그인 화면' }), /^「로그인 화면」은 /);
+  assert.match(t('notes.local.flow.docSwap', { title: '배포 준비하기' }), /^「배포 준비하기」는 /);
+  assert.equal(t('agents.rule.commandStartsWith', { cmd: 'npm' }), '‘npm’으로 시작하는 명령');
+  assert.equal(t('agents.rule.commandStartsWith', { cmd: 'yarn' }), '‘yarn’으로 시작하는 명령');
+  assert.equal(t('agents.rule.commandStartsWith', { cmd: 'make' }), '‘make’로 시작하는 명령');
+  assert.match(t('agents.codex.hookWaiting', { name: 'lint' }), /^Codex 훅 ‘lint’는 /);
+  assert.equal(t('games.secret.liar.why.guessed', { word: '사과' }), '제시어 ‘사과’를 맞혔어요');
+  assert.match(t('nav.app.spaceGone', { from: '디자인', to: '전체' }), /‘전체’로 옮겼어요\.$/);
+  assert.match(t('server.audit.room_delete', { actor: '가온', space: '팀', detail: '공지' }), /채널 ‘공지’를 삭제했어요\.$/);
+});
+
+// 플랫폼 이름(PH-012, docs/glossary.md "Claude Code"): Claude 플랫폼은 봇·채널·에이전트·설정, Mac·폰 모든 화면에서 'Claude Code'.
+// 플랫폼 id('claude')·저장값·AI 프롬프트는 그대로예요. 모델 이름(Claude Opus …)과 데스크톱 앱 "Claude 앱"은 플랫폼이 아니라 그대로 둬요.
+const CLAUDE_ALONE = /(?<![A-Za-z])Claude(?! Code| 앱| app)(?![A-Za-z])/;
+// 예외(까닭과 함께): 자동 승인 방식 설명의 'Claude'는 위험을 판단하는 모델을 가리킴(플랫폼 이름이 아님)
+const CLAUDE_ALLOWED = /desc: 'Claude가 위험하다고|desc: 'Asks only about what Claude judges risky/;
+test('플랫폼 이름: Claude 플랫폼은 모든 화면에서 "Claude Code"', async () => {
+  const { aiLabelOf, agentLabel, providerDisplayName } = await import('../src/lib/format.js');
+  const { shortAiName, platformName } = await import('../electron/agentPlatforms.mjs');
+  for (const name of [aiLabelOf, agentLabel, providerDisplayName, shortAiName, platformName]) assert.equal(name('claude'), 'Claude Code');
+  assert.equal(aiLabelOf('codex'), 'Codex');
+  assert.equal(shortAiName('codex'), 'Codex');
+  assert.equal(shortAiName('constructor'), '');
+  const files = [...walk('core/i18n/ko'), ...walk('core/i18n/en'), 'core/appGuideText.mjs'];
+  const found = files.flatMap((f) => noComments(readFileSync(at(f), 'utf8')).split('\n').filter((l) => CLAUDE_ALONE.test(l) && !CLAUDE_ALLOWED.test(l)).map((l) => `${f}: ${l.trim()}`));
+  assert.deepEqual(found, []);
+  assert.ok(CLAUDE_ALONE.test("closed: 'Claude 작업이 닫혔어요.'") && !CLAUDE_ALONE.test("x: 'Claude Code 작업'") && !CLAUDE_ALONE.test('onlyClaudeTasksOpened: 1') && !CLAUDE_ALONE.test("'Claude 앱에서 열기'"));
+  assert.match(readFileSync(at('core/i18n/ko/main.mjs'), 'utf8'), CLAUDE_ALLOWED);
+});

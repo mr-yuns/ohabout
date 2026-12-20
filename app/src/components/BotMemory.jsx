@@ -1,5 +1,6 @@
 // 방 기억 보기·고치기(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 설정 › 봇 › 방 기억과 작업 공간 패널이 같이 써요.
-// 줄마다 [수정]·[지우기], 아래에 [더하기]. 저장은 메인 프로세스(botMemory.mjs)가 서버의 잠긴 값과 이 Mac 의 사본에 해요.
+// 줄마다 [수정]·[삭제], 아래에 [직접 적기]. 저장은 메인 프로세스(botMemory.mjs)가 서버의 잠긴 값과 이 Mac 의 사본에 해요.
+// 삭제는 묻지 않고 바로 하고, 알림 줄의 [되돌리기]로 지운 줄을 같은 내용으로 다시 넣어요(C-009, core/botMemoryMerge.mjs restoreLine).
 // 다른 기기(Mac·iPhone)에서 바뀌면 알림(onBotMemory)으로 다시 그려요. 서버에 닿지 못하면 사본을 보이고 고친 것은 다음에 올려요.
 import React, { useEffect, useRef, useState } from 'react';
 import { BusyButton, Icon, IconButton, LoadingText } from '../ui.jsx';
@@ -20,6 +21,8 @@ export default function BotMemoryEditor({ roomId, room = null, compact = false, 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState('');
   const box = useRef(null);
+  const shownRoom = useRef(roomId); // 되돌리기가 끝났을 때 이 칸이 아직 그 방을 보이는지
+  shownRoom.current = roomId;
   const load = () => window.room.botMemory(roomId).then((r) => setState(r)).catch((e) => setState({ error: e.message || '', failed: true }));
   useEffect(() => {
     let live = true;
@@ -30,14 +33,27 @@ export default function BotMemoryEditor({ roomId, room = null, compact = false, 
     return () => { live = false; off?.(); };
   }, [roomId]);
   useEffect(() => { if (editing) box.current?.focus(); }, [editing]);
+  // 지운 줄 되살리기(알림 줄의 [되돌리기]): 지우기 전에 받아 둔 줄을 그대로 보내요. 이 칸이 닫혔어도 저장은 메인 프로세스가 해요.
+  const restore = async (line) => {
+    try {
+      const r = await window.room.botMemoryEdit({ roomId, op: 'restore', line });
+      if (shownRoom.current === roomId) setState(r);
+      if (r.pending) onToast?.(t('ai.memory.savedLocally'));
+    } catch (e) {
+      onToast?.(e.message || t('ai.memory.undoFailed'), null, 'error');
+    }
+  };
   const save = async (op, id = '', value = '') => {
     setBusy(op === 'remove' ? id : op === 'add' ? 'new' : id);
+    const gone = op === 'remove' ? (state?.lines || []).find((l) => l.id === id) : null;
     try {
       const r = await window.room.botMemoryEdit({ roomId, op, id, text: value });
       setState(r);
       setEditing('');
       setText('');
-      if (r.pending) onToast?.(t('ai.memory.savedLocally'));
+      // 삭제: 알림 줄에 [되돌리기](서버에 닿지 못했으면 그 안내 글에 붙여요)
+      if (gone) onToast?.(t(r.pending ? 'ai.memory.savedLocally' : 'ai.memory.erased'), null, 'info', { label: t('ai.memory.undo'), run: () => restore(gone) });
+      else if (r.pending) onToast?.(t('ai.memory.savedLocally'));
     } catch (e) {
       onToast?.(e.message || t('ai.memory.saveFailed', { name }), null, 'error');
     } finally {

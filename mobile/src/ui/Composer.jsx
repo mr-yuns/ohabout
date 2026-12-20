@@ -347,9 +347,12 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         {askTo ? (
           <div className="composer-reply composer-ask">
             <Icon.Question size={16} />
-            <button type="button" className="composer-reply-text composer-ask-who" onClick={() => (askable.length > 1 ? setAskMenu(true) : null)} aria-label={askable.length > 1 ? t('mobile.composer.askToAriaChange', { name: askTo.name }) : t('mobile.composer.askTo', { name: askTo.name })}>
-              {tSlots(t, 'mobile.composer.askTo', { name: <b>{askTo.name}</b> })}
-            </button>
+            {/* 바꿀 사람이 있을 때만 단추(누르면 사람 고르기), 한 명뿐이면 눌러도 아무 일이 없어 글로만(C-004) */}
+            {askable.length > 1 ? (
+              <button type="button" className="composer-reply-text composer-ask-who" onClick={() => setAskMenu(true)} aria-label={t('mobile.composer.askToAriaChange', { name: askTo.name })}>
+                {tSlots(t, 'mobile.composer.askTo', { name: <b>{askTo.name}</b> })}
+              </button>
+            ) : <span className="composer-reply-text composer-ask-who">{tSlots(t, 'mobile.composer.askTo', { name: <b>{askTo.name}</b> })}</span>}
             <button type="button" className="icon-btn small" onClick={() => draft.edit({ askTo: null })} aria-label={t('composer.cancelAsk')}><Icon.Close size={16} /></button>
           </div>
         ) : null}

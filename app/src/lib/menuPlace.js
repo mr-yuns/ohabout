@@ -2,8 +2,9 @@
 // ui.jsx Menu 가 씀. 순수 함수라 창 없이 시험해요(test/menuPlace.test.mjs).
 //
 // 규칙
-//   · 세로: 단추 아래로 열 자리가 모자라면 위로 뒤집고(up 이면 위가 먼저), 양쪽 다 모자라면 넓은 쪽에 열고
-//     최대 높이(maxHeight)를 줘 메뉴 안에서 굴려요(끝 그림자는 Menu 가 그림).
+//   · 세로: 단추 아래로 열 자리가 모자라면 위로 뒤집고(up 이면 위가 먼저), 양쪽 다 모자라면 더 넓은 쪽에 단추에 붙여 열고
+//     넘치는 만큼 최대 높이(maxHeight)를 줘 메뉴 안에서 굴려요(끝 그림자는 Menu 가 그림, 960×640 같은 낮은 창, MF-04).
+//     메뉴는 누른 단추를 덮지 않아요: 덮으면 같은 자리를 한 번 더 누를 때(닫으려고) 그 아래 메뉴 항목(지우기 같은 위험 항목일 수도)이 눌려요.
 //   · 가로: align 'right' 는 단추 오른쪽 끝에, 'left' 는 왼쪽 끝에 맞춘 뒤 창 안으로 당겨요.
 //   · 피하는 곳(avoid): 위 막대(.topbar) 아래 끝 · 왼쪽 막대(.rail) 오른쪽 끝. 단추가 그 막대 안에 있으면(막대의 메뉴) 피하지 않아요.
 
@@ -16,7 +17,7 @@ export const MENU_MIN_H = 120; // 굴려도 이보다 작게는 줄이지 않음
  * box: 메뉴의 원래 크기 { width, height }(최대 높이로 줄이기 전, CSS 최대 높이 안)
  * view: 창 크기 { width, height }
  * opts: { align: 'left'|'right', up: 위로 먼저, avoid: { top: 위 막대 아래 끝 y, left: 왼쪽 막대 오른쪽 끝 x } }
- * → { left, top, up(위로 열었는지), maxHeight(줄였으면 px, 아니면 null), originX(단추 가운데, 메뉴 안 x) }
+ * → { left, top, up(위로 열었는지), maxHeight(줄였으면 px, 아니면 null), originX(단추 가운데, 메뉴 안 x), originY(단추 쪽 끝, 메뉴 안 y) }
  */
 export function menuPlace(anchor, box, view, { align = 'left', up = false, avoid = {} } = {}) {
   const r = anchor;
@@ -28,6 +29,7 @@ export function menuPlace(anchor, box, view, { align = 'left', up = false, avoid
   let goUp;
   if (up) goUp = h <= above || (h > below && above >= below);
   else goUp = h > below && (h <= above || above > below);
+  // 위·아래 어느 쪽에도 들어가지 않으면 goUp 이 이미 더 넓은 쪽을 골랐어요: 그쪽에 붙이고 남는 높이만큼 굴려요(단추를 덮지 않게).
   const room = Math.max(goUp ? above : below, Math.min(MENU_MIN_H, h));
   const maxHeight = h > room ? Math.floor(room) : null;
   const height = maxHeight ?? h;
@@ -37,7 +39,9 @@ export function menuPlace(anchor, box, view, { align = 'left', up = false, avoid
   left = Math.max(minLeft, Math.min(left, view.width - box.width - MENU_EDGE));
   left = Math.max(MENU_EDGE, left); // 창이 아주 좁으면 창 왼쪽 끝이 먼저
   const originX = Math.round(Math.max(0, Math.min(box.width, r.left + (r.right - r.left) / 2 - left)));
-  return { left, top, up: goUp, maxHeight, originX };
+  // 자라나는 움직임의 세로 기준: 단추에 붙은 끝
+  const originY = goUp ? height : 0;
+  return { left, top, up: goUp, maxHeight, originX, originY };
 }
 
 /** 지금 창에서 피할 막대 자리(없으면 빈 값). doc: 시험용 */

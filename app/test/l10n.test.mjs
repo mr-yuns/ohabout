@@ -6,7 +6,7 @@ import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
 import { createI18n, getLocale, has, koT, setLocale, t } from '../core/i18n/index.mjs';
-import { cleanL10n, l10nMatches, messageText, previewFields, renderL10n, L10N_KEY_PREFIXES, L10N_PARAMS_MAX } from '../core/l10n.mjs';
+import { cleanL10n, l10nMatches, messageText, previewFields, renderL10n, L10N_KEY_PREFIXES, L10N_LEGACY, L10N_PARAMS_MAX } from '../core/l10n.mjs';
 import { PACKS } from '../core/i18n/packs.mjs';
 import { messagePreview } from '../core/notificationPreview.mjs';
 import { withoutEditL10n } from '../electron/ipcGuard.mjs';
@@ -17,9 +17,9 @@ const HANGUL = /[가-힣]/;
 const original = getLocale();
 after(() => setLocale(original));
 // 번역 칸으로 받는 영역(L10N_KEY_PREFIXES)의 글 틀 하나(games.*)로 시험해요.
-const KEY = 'games.omok.note.undoOther'; // ko '{name}님이 방금 둔 수를 무르자고 해요' / en '{name} asked to undo the last move'
+const KEY = 'games.omok.note.undoOther'; // ko '{name} 님이 방금 둔 수를 무르자고 해요' / en '{name} asked to undo the last move'
 const PARAMS = { name: 'Dana' };
-const KO_TEXT = 'Dana님이 방금 둔 수를 무르자고 해요';
+const KO_TEXT = 'Dana 님이 방금 둔 수를 무르자고 해요';
 const EN_TEXT = 'Dana asked to undo the last move';
 
 function vaultWith(roomId) {
@@ -179,6 +179,79 @@ test('풀기: 번역 칸은 잠긴 text 와 맞을 때만(ko 사전으로 그린
   // 게임 글은 게임 줄이 이겨요(번역 칸을 붙이지 않음)
   assert.deepEqual(previewFields({ kind: 'chat', l10n: { key: KEY, params: PARAMS }, meta: { game: { type: 'dice', title: 'x' } } }), { l10n: { key: KEY, params: PARAMS }, meta: { game: { type: 'dice', title: 'x' } } });
   assert.deepEqual(previewFields({ kind: 'question', meta: { game: { type: 'dice' } } }), {});
+});
+
+// 2026-12 문구 정리(전수 검사 P2) 전의 앱이 보낸 글: origin/main 사전으로 그린 그대로(옛 앱이 잠근 text)
+const OLD_APP = [
+  ['ko', 'notes.question.limit', { name: 'Mina', asker: 'Dana' }, '질문이 많아 Mina님의 에이전트가 Dana 님의 질문을 잠시 조사하지 않아요.'],
+  ['ko', 'notes.svc.runText', { result: '정리했어요.', tail: 'acpSafe' }, '정리했어요.\n\n(남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 이어 일하지 않아요. 이 일을 PC에서 하려면 봇 플랫폼을 Claude·Codex 로 바꿔 주세요.)'],
+  ['ko', 'notes.svc.card.done', { result: '정리했어요.', tail: 'acpSafe' }, '정리했어요.\n\n(남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 이어 일하지 않아요. 이 일을 PC에서 하려면 봇 플랫폼을 Claude·Codex 로 바꿔 주세요.)'],
+  ['ko', 'notes.svc.card.failed', { code: 'acp_foreign' }, '❌ 실행하지 못했어요: 남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 일하지 않아요. Claude·Codex 로 바꿔 주세요.'],
+  ['en', 'notes.svc.runText', { result: 'Tidied.', tail: 'acpSafe' }, "Tidied.\n\n(Runs started by someone else's message don't continue on this Mac with an ACP agent. To allow this, switch the bot's platform to Claude or Codex.)"],
+  ['en', 'notes.svc.card.done', { result: 'Tidied.', tail: 'acpSafe' }, "Tidied.\n\n(Runs started by someone else's message don't continue on this Mac with an ACP agent. To allow this, switch the bot's platform to Claude or Codex.)"],
+  ['en', 'notes.svc.card.failed', { code: 'acp_foreign' }, "❌ Couldn't run: Runs started by someone else's message don't work on this Mac with an ACP agent. Switch to Claude or Codex."],
+];
+
+test('풀기: 사전 글이 바뀌기 전의 앱이 보낸 글(L10N_LEGACY)도 번역 칸을 남겨 보는 사람 언어로 그려요', () => {
+  const vault = vaultWith(7);
+  const content = new Content({ vault, api: async () => ({ members: [] }) });
+  const open = (text, l10n) => content.openMessage(row(sealRaw(vault, { by: 1, mid: `o${nextId}`, rev: 0, text, l10n }, 'ai_note'), { kind: 'ai_note', authorIsAi: true }));
+  const other = { ko: 'en', en: 'ko' };
+  for (const [lang, key, params, oldText] of OLD_APP) {
+    const l10n = { key, params, lang };
+    const nowText = createI18n(lang).t(key, params);
+    assert.notEqual(nowText, oldText, `${lang} ${key}: 지금 글이 바뀌었어요`);
+    assert.equal(l10nMatches(l10n, oldText), true, `${lang} ${key}: 옛 글`);
+    assert.equal(l10nMatches(l10n, nowText), true, `${lang} ${key}: 지금 글`);
+    const opened = open(oldText, l10n);
+    assert.deepEqual(opened.l10n, l10n, `${lang} ${key}`);
+    // 다른 언어로 보는 사람에게는 그 언어로, 같은 언어는 지금 사전의 글로
+    const seen = createI18n(other[lang]).t;
+    assert.equal(messageText(opened, seen), seen(key, params));
+    assert.ok(!messageText(opened, seen).includes(lang === 'ko' ? 'Claude·Codex' : 'Claude or Codex'));
+    assert.equal(messageText(opened, createI18n(lang).t), nowText);
+  }
+  // 옛 ko 글 그대로(lang 없는 옛 자료도 ko)
+  assert.equal(l10nMatches({ key: 'notes.question.limit', params: { name: 'Mina', asker: 'Dana' } }, OLD_APP[0][3]), true);
+});
+
+test('풀기: 옛 글 대응표는 정해 둔 조각만 옛 모양으로 받아요(다른 말·다른 키·다른 언어·다른 자리는 여전히 버림)', () => {
+  const limit = { key: 'notes.question.limit', params: { name: 'Mina', asker: 'Dana' }, lang: 'ko' };
+  // 이름을 바꿔치기한 글
+  assert.equal(l10nMatches(limit, '질문이 많아 Mina님의 에이전트가 Eve 님의 질문을 잠시 조사하지 않아요.'), false);
+  assert.equal(l10nMatches(limit, '질문이 많아 Mina 님의 에이전트가 Dana 님의 질문을 잠시 조사하지 않아요.'), false, '조각 밖의 띄어쓰기는 옛 글에도 없었어요');
+  assert.equal(l10nMatches(limit, '질문이 많아 Mina님의 에이전트가 Dana 님의 질문을 잠시 조사하지 않아요. https://bad.example'), false);
+  // 대응표에 없는 키는 지금 글만(같은 '님' 띄어쓰기 차이라도)
+  assert.equal(l10nMatches({ key: 'notes.question.stopped', params: { name: 'Mina' }, lang: 'ko' }, '조사를 멈췄어요. Mina님이 직접 답하거나 다시 조사할 거예요.'), false);
+  // 다른 언어의 칸에 ko 의 옛 조각을 쓴 글
+  const failed = { key: 'notes.svc.card.failed', params: { code: 'acp_foreign' } };
+  assert.equal(l10nMatches({ ...failed, lang: 'en' }, OLD_APP[3][3]), false);
+  assert.equal(l10nMatches({ ...failed, lang: 'ko' }, OLD_APP[6][3]), false);
+  // 결과(params)에 든 같은 조각은 바꾸지 않아요: 사전이 쓴 마지막 자리만
+  const run = { key: 'notes.svc.runText', params: { result: '봇 플랫폼을 Claude Code·Codex 로 바꿔 주세요.', tail: 'acpSafe' }, lang: 'ko' };
+  const nowRun = createI18n('ko').t(run.key, run.params);
+  assert.equal(l10nMatches(run, nowRun), true);
+  assert.equal(l10nMatches(run, nowRun.replace('Claude Code·Codex', 'Claude·Codex')), false, '결과 글 속 조각을 바꾼 글');
+  assert.equal(l10nMatches(run, nowRun.replace(/Claude Code·Codex(?!.*Claude Code·Codex)/s, 'Claude·Codex')), true, '사전이 쓴 꼬리만 옛 글');
+  // 꼬리가 없는 결과(tail 없음)에는 옛 조각을 받지 않아요
+  const plain = { key: 'notes.svc.runText', params: { result: '정리했어요.' }, lang: 'ko' };
+  assert.equal(l10nMatches(plain, '정리했어요.'), true);
+  assert.equal(l10nMatches(plain, '정리했어요.\n\n(남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 이어 일하지 않아요. 이 일을 PC에서 하려면 봇 플랫폼을 Claude·Codex 로 바꿔 주세요.)'), false);
+});
+
+test('옛 글 대응표: 키는 번역 칸으로 받는 영역·지금 사전에 있는 키이고, 지금 조각은 그 키의 글에 실제로 들어 있어요(사전을 또 고치면 시험이 알려 줌)', () => {
+  const sample = { 'notes.question.limit': { name: 'Mina', asker: 'Dana' }, 'notes.svc.runText': { result: 'x', tail: 'acpSafe' }, 'notes.svc.card.done': { result: 'x', tail: 'acpSafe' }, 'notes.svc.card.failed': { code: 'acp_foreign' } };
+  for (const [lang, keys] of Object.entries(L10N_LEGACY)) {
+    const tr = createI18n(lang);
+    for (const [key, pairs] of Object.entries(keys)) {
+      assert.ok(L10N_KEY_PREFIXES.some((p) => key.startsWith(p)) && tr.has(key), `${lang} ${key}`);
+      assert.ok(Object.hasOwn(sample, key), `${key}: 시험할 params 를 sample 에 더해 주세요`);
+      for (const [cur, old] of pairs) {
+        assert.ok(tr.t(key, sample[key]).includes(cur), `${lang} ${key}: '${cur}'`);
+        assert.notEqual(cur, old);
+      }
+    }
+  }
 });
 
 test('고치기: 사람이 고친 글은 l10n 을 떼요', async () => {

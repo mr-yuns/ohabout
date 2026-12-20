@@ -572,7 +572,7 @@ test('홈 세션 이어 쓰기(#6): 고를 수 있는 세션과 막힌 까닭, �
   await assert.rejects(t.solo.adoptCheck(soloKey('claude', C(3)), 'claude'), /그 앱에서 닫은 뒤/);
   await assert.rejects(t.solo.adoptCheck(soloKey('claude', C(4)), 'claude'), /일하는 중/);
   // 말씨 기준(docs/glossary.md): 대화를 계속하는 것은 '이어 가기'('이어 쓰기' → '이어 갈 수 있어요')
-  await assert.rejects(t.solo.adoptCheck(soloKey('codex', 'cx1'), 'claude'), /Claude 작업만 이어 갈 수 있어요/);
+  await assert.rejects(t.solo.adoptCheck(soloKey('codex', 'cx1'), 'claude'), /Claude Code 작업만 이어 갈 수 있어요/);
   // 옮기기: 지난 대화(플랫폼 기록 + 이번 실행의 줄)를 채널 기록으로, 첨부는 빼고
   const k = soloKey('claude', C(1));
   t.solo.history = async () => ({ entries: [{ id: 'h-1', type: 'me', text: '예전 질문', at: '2026-11-01T00:00:00.000Z', history: true }, { id: 'h-2', type: 'ai', text: '예전 답', history: true }], cursor: null });

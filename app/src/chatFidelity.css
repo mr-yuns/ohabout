@@ -31,11 +31,15 @@
 .c-groups:has(> .slide-thumb.on) .c-gchip.on { background: transparent; box-shadow: none; }
 /* 그룹 칩의 폴더 아이콘은 즐겨찾기 별(노란 채움)과 헷갈리지 않게 글자색 그대로(U-038) */
 .c-gchip.on svg { color: var(--sub); fill: none; }
-.c-gchip b { font-size: var(--fs-caption); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: var(--r-chrome); min-width: 16px; height: 16px; padding: 0 var(--sp-1); display: inline-grid; place-items: center; }
+.c-gchip b { font-size: var(--fs-caption); font-weight: 600; color: var(--sub); background: var(--chip); border-radius: var(--r-chrome); min-width: 16px; height: 16px; padding: 0 var(--sp-1); display: inline-grid; place-items: center; } /* 단순 개수 배지는 무채색(docs/design/principles.md, 줄 끝 안 읽은 수·폰 칩과 같음, MF-19) */
+.c-gchip.on b { color: var(--ink); }
 /* 긴 그룹 이름은 칩 안에서 줄임표(전체 이름은 title). 칩이 줄을 다 차지해 다음 칩이 반쯤 잘려 보이지 않게 */
 .c-gname { max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
 .c-gchip.add { width: var(--h-sm); padding: 0; justify-content: center; color: var(--muted); }
-.c-groups .side-group-add { width: var(--h-sm); height: var(--h-sm); padding: 0; margin: 0; } /* 옆 묶음 칩(28)과 같은 높이 */
+.c-groups-row .side-group-add { flex: none; width: var(--h-sm); height: var(--h-sm); padding: 0; margin: 0; } /* 옆 묶음 칩(28)과 같은 높이, 칩이 넘쳐도 찌그러지지 않게(flex: none) */
+/* MF-05: [+]는 미는 칩 줄 밖 오른쪽에 붙여 둬요. 칩이 적으면 마지막 칩 바로 뒤, 넘치면 칩 줄만 줄어 옆으로 밀고(끝 흐림도 칩 줄 안에서만) [+]는 늘 보여요 */
+.c-groups-row { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; margin: 2px 0 4px; }
+.c-groups-row > .c-groups { flex: 0 1 auto; min-width: 0; margin: 0; }
 
 /* 묶음 머리 */
 .sidebar .c-lab { margin-top: 8px; padding: 4px 0; gap: 4px; min-height: 20px; font-size: var(--fs-meta); }
@@ -150,7 +154,7 @@
 
 /* U-038: 그룹 칩 끝의 ⋯(마우스를 올리거나 포커스가 있을 때, 메뉴가 열려 있을 때). 칩 줄이 넘치면 가려진 쪽 끝을 흐려요. */
 .c-gchip-wrap { position: relative; display: inline-flex; flex: none; }
-.c-gmore { position: absolute; top: 2px; right: 2px; bottom: 2px; width: 22px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-chrome); background: var(--side-hover); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.c-gmore { position: absolute; top: 2px; right: 2px; bottom: 2px; width: 24px; /* 누르는 자리 24×24(WCAG 2.5.8, MF-17) */ display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-chrome); background: var(--side-hover); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
 .c-gchip-wrap:hover .c-gmore, .c-gchip-wrap:focus-within .c-gmore, .c-gchip-wrap.menu-open .c-gmore { opacity: 1; pointer-events: auto; }
 .c-gchip-wrap .c-gchip.on + .c-gmore { background: var(--tray-on); }
 .c-gmore:hover { color: var(--ink); }

@@ -343,6 +343,18 @@ export function fullAccessNeedsConfirm(ai, patch, { scoped = false, own = undefi
   return scoped ? own?.[key] !== value : global?.[key] !== value;
 }
 
+/**
+ * 폰 새 작업 시트에서 고른 승인 방식(PH-018) → 그 작업 칸에 적을 조각(순수). 받지 않는 값이면 null.
+ * Mac 새 작업 화면의 승인 방식 목록과 같은 값만 받아요. 보호를 크게 낮추는 방식(WIDE_MODE: 모든 권한 건너뛰기·전체 접근)은
+ * Mac 메인 프로세스의 확인 창을 거쳐야 해서, Codex 계획 모드는 Mac 플랫폼 칸의 스위치에서 켜서 받지 않아요(폰에서 보호를 크게 낮추지 않게).
+ */
+export function phoneStartMode(ai, value) {
+  if (typeof value !== 'string') return null;
+  const modes = isAcpPlatform(ai) ? ACP_MODES : ai === 'claude' ? CLAUDE_MODES : ai === 'codex' ? CODEX_MODES : [];
+  if (WIDE_MODE[ai]?.[1] === value || !modes.some((m) => m.value === value && !m.collab && !m.danger)) return null;
+  return ai === 'codex' ? codexModePatch(value) : { [MODE_KEY[ai]]: value };
+}
+
 /** 저장할 prefs 조각: 모델은 옛 자리(prefs.models)에도 그대로 둡니다(옛 버전과 호환). */
 export function prefsWithAiOptions(prefs, ai, opts) {
   const p = prefs || {};

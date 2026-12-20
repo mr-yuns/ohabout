@@ -443,8 +443,8 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     const natural = Math.min(cssMax, el.scrollHeight + (el.offsetHeight - el.clientHeight));
     el.style.maxHeight = prevMax;
     const p = menuPlace(r, { width: box.width, height: natural }, { width: window.innerWidth, height: window.innerHeight }, { align, up, avoid: menuAvoid() });
-    // 연 단추 쪽에서 자라나게 합니다(motion.css 의 --menu-origin): 가로는 단추 가운데, 세로는 단추에 붙은 쪽.
-    setStyle({ left: p.left, top: p.top, ...(p.maxHeight ? { maxHeight: p.maxHeight } : {}), '--menu-origin': `${p.originX}px ${p.up ? '100%' : '0'}` });
+    // 연 단추 쪽에서 자라나게 합니다(motion.css 의 --menu-origin): 가로는 단추 가운데, 세로는 단추에 붙은 쪽(창 안으로 끌어올렸으면 단추 가운데).
+    setStyle({ left: p.left, top: p.top, ...(p.maxHeight ? { maxHeight: p.maxHeight } : {}), '--menu-origin': `${p.originX}px ${p.originY}px` });
   }, [anchor, align, up, reflow, beside, side, size]);
   // 굴리는 메뉴: 아래(위)에 더 있으면 끝 그림자(styles.css .menu[data-more])
   const markMore = () => { const el = ref.current; if (el) el.dataset.more = scrollMore(el); };
@@ -949,7 +949,7 @@ export function Empty({ icon, title, desc, primary, secondary, className = '', t
     const { label, className: extra, ...rest } = b;
     return <button type="button" {...rest} className={`btn${cls}${extra ? ` ${extra}` : ''}`}>{label}</button>;
   };
-  const acts = [btn(primary, ' primary'), btn(secondary, '')].filter(Boolean);
+  const acts = [btn(primary, ' primary'), ...[].concat(secondary || []).map((b) => btn(b, ''))].filter(Boolean); // secondary 는 하나 또는 여러 개(배열)
   return (
     <div className={`empty${className ? ` ${className}` : ''}`}>
       {icon && <span className="empty-icon">{icon}</span>}

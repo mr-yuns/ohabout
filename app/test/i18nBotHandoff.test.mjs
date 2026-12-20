@@ -31,7 +31,7 @@ test('영어: 오류·내 줄 상태·글 전체에 한글이 없음', () => {
 });
 
 test('한국어: 기본 판은 옛 글 그대로', () => {
-  assert.equal(HANDOFF_TEXT.waitOwner(''), '봇 주인님이 넘길지 정하기를 기다려요.');
+  assert.equal(HANDOFF_TEXT.waitOwner(''), '봇 주인이 넘길지 정하기를 기다려요.');
   assert.equal(HANDOFF_TEXT.entryFrom('나주인'), '나주인님의 요청');
   assert.equal(HANDOFF_TEXT.secretFound('토큰'), '비밀값처럼 보이는 글이 있어 공유하지 않았어요(토큰). 수정한 뒤 다시 공유해 주세요.');
   assert.equal(HANDOFF_ROOM_TEXT.openTitle(false), '이 채널에서 작업 공간을 열까요?');

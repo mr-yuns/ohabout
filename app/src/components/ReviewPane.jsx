@@ -3,7 +3,7 @@
 // git 은 메인 프로세스가 그 범위의 폴더에서만 돌리고(electron/gitReview.mjs, api.reviewList·reviewDiff·reviewAct), 이 창은 폴더 번호·경로·묶음 번호·지문만 보냅니다.
 // 되돌리기는 메인의 확인 창을 거칩니다. 줄 의견은 범위마다 기억했다가(lib/review.js) 한 번에 평범한 글로 보냅니다(일하는 중이면 줄을 섬).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BusyButton, Icon, IconButton, LoadingText, Menu, MenuItem, Select, SplitHandle, useEscape } from '../ui.jsx';
+import { BusyButton, Confirm, Icon, IconButton, LoadingText, Menu, MenuItem, Select, SplitHandle, useEscape } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import FilePreview from './FilePreview.jsx';
 import { DiffCount, DiffText } from './AiParts.jsx';
@@ -32,7 +32,7 @@ const shownLines = (h) => ({ ...h, lines: (h.lines || []).filter((l) => !l.start
  * mode: 'dock'(나란히) | 'overlay'(좁은 창에서 겹침) | 'sheet'(채널 작업 공간 위를 넓게 덮음)
  * initial: 처음 보일 모습({ scope, folder, base, data, open: [키], diffs: [[키, diff]] }). 없으면 이 범위에서 마지막으로 본 모습.
  */
-export default function ReviewPane({ api, scopeKey, request = null, entries, live, working = false, ready = true, mode = 'dock', escActive = true, initial = null, onClose, onToast }) {
+export default function ReviewPane({ api, scopeKey, request = null, entries, live, working = false, ready = true, offText = '', mode = 'dock', escActive = true, initial = null, onClose, onToast }) {
   const { t } = useT();
   const seed = useMemo(() => initial || lastView.get(scopeKey) || null, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [scope, setScope] = useState(request?.scope || seed?.scope || 'uncommitted');
@@ -48,6 +48,7 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
   const [diffs, setDiffs] = useState(() => new Map(seed?.diffs || []));
   const [draft, setDraft] = useState(null); // 쓰는 중인 줄 의견 { folder, folderName, path, line, side }
   const [viewing, setViewing] = useState(null);
+  const [askClear, setAskClear] = useState(false); // [모두 지우기] 확인(C-007): 여러 줄 의견이 한 번에 사라져 되돌릴 수 없어요
   const [width, setWidth] = useState(() => readReviewWidth(globalThis.localStorage));
   const comments = useReviewComments(scopeKey);
   const loadSeq = useRef(0);
@@ -251,10 +252,14 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
           <Icon.Chat size={14} />
           <span className="review-tray-count">{t('review.tray.count', { n: comments.length })}</span>
           <span className="grow" />
-          <button type="button" className="btn sm text" onClick={() => { setReviewComments(scopeKey, []); setDraft(null); }}>{t('review.tray.clear')}</button>
+          <button type="button" className="btn sm text" onClick={() => setAskClear(true)}>{t('review.tray.clear')}</button>
           <BusyButton className="btn sm primary" disabled={!ready} onClick={sendComments}>{t('review.tray.send')}</BusyButton>
         </div>
       )}
+      {/* [보내기]가 꺼진 까닭 한 줄(입력칸이 꺼질 때 보이는 것과 같은 글, 폰 리뷰의 '맥이 켜지면'과 같은 자리). 쓴 의견은 그대로 남아요 */}
+      {comments.length > 0 && !ready && <p className="review-tray-off" role="status">{offText || t('ai.chat.off')}</p>}
+      {askClear && comments.length > 0 && <Confirm title={t('review.tray.askClear', { n: comments.length })} danger onClose={() => setAskClear(false)}
+        onConfirm={() => { setReviewComments(scopeKey, []); setDraft(null); setAskClear(false); }} />}
       {viewing && <FilePreview file={viewing} source={api.folder} onClose={() => setViewing(null)} onToast={onToast} />}
     </aside>
   );

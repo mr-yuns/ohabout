@@ -228,7 +228,7 @@ test('설정 › 서버 탭의 서버 연결 묶음(관리자만): 공개 주소
   assert.match(admin, /GitHub 앱이 없어요.*GitHub Enterprise에 만들기….*github\.com에 만들기/, 'GitHub 앱은 전용 줄(PR 9)');
   assert.doesNotMatch(admin, /내 연결|내 외부 계정/, '사람 단위 연결은 서비스 봇 쪽에');
   const broken = server({ ...base, admin: true, serverConnections: [], server: { publicUrl: '', https: false, reachable: null, problemCode: 'empty', problem: 'x' } });
-  assert.match(broken, /<span class="conn-reach bad" role="status"><svg[^>]*>.*<\/svg>서버 주소가 비어 있어요\.<\/span>/);
+  assert.match(broken, /<span class="conn-reach bad" role="status"><svg[^>]*>.*<\/svg>공개 주소가 비어 있어요\.<\/span>/);
   assert.doesNotMatch(broken, /conn-band/);
   const none = accounts({ ...base, admin: true, serverConnections: [] });
   assert.match(none, /아직 연결이 없어요.*이 서버에서 연결할 수 있는 서비스: GitLab · Jira/);

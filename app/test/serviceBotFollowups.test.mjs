@@ -51,7 +51,7 @@ test('조사: 봇 이름 받침에 맞춰 이/가·을/를·은/는(“이(가)�
   assert.match(readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8'), /if \(msg\.kind === 'svc_bot_removed'\) notify\('\{from\} 님이 서비스 봇 ‘\{name\}’\{josa\} 뺐어요\.'\);/);
   assert.equal(setupCard({ type: 'place', room: 1 }, { roomTitle: () => '배포 준비', botName: '릴리스 봇' }).title, '배포 준비에 릴리스 봇을 둘까요?');
   const blocked = svcMentionsOf('@릴리스 봇 봐 줘', [{ svcBot: true, id: 3, name: '릴리스 봇', canAsk: false, ownerName: '김주인' }]);
-  assert.equal(blocked.error, '‘릴리스 봇’은 김주인님만 부를 수 있어요.');
+  assert.equal(blocked.error, '‘릴리스 봇’은 김주인 님만 부를 수 있어요.');
   assert.equal(josa('코드 도우미', '은/는'), '는');
   // 서비스 봇 화면·실행기·서버의 문구에 겹친 조사가 남지 않게(새로 생기면 여기서 걸림)
   const files = ['src/components/ServiceBots.jsx', 'src/components/ServiceBotDialogs.jsx', 'src/components/ServiceBotHome.jsx', 'src/components/ServiceBotChat.jsx', 'src/components/ServiceBotSettings.jsx', 'src/components/ServiceBotTriggers.jsx', 'src/components/ServiceBotTabs.jsx', 'src/components/ServiceBotParts.jsx',

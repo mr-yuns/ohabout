@@ -42,7 +42,7 @@
 .review-file-head:hover .review-file-tools, .review-file-head:focus-within .review-file-tools, .review-file.open .review-file-tools { opacity: 1; }
 .review-file-tools .link-btn { font-size: var(--fs-caption); }
 .review-file-tools > .icon-tip { display: none; }
-.review-file-tools .review-file-more { width: 22px; height: 22px; }
+.review-file-tools .review-file-more { width: var(--h-xs); height: var(--h-xs); } /* 아이콘 단추 sm(SPEC 1.2), 옆 글 단추(.link-btn 24)와 같은 높이 */
 /* 좁은 칸: 첫 동작(보통 [스테이지])만 보이고 나머지는 ⋯ 메뉴로 */
 @container review (max-width: 560px) {
   .review-file-tools > .link-btn:nth-child(n+2) { display: none; }
@@ -78,6 +78,7 @@
 .review-tray { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); }
 .review-tray > svg { color: var(--accent-ink); }
 .review-tray-count { font-weight: 500; color: var(--ink); }
+.review-tray-off { flex: none; margin: 0; padding: 0 12px 8px; background: var(--panel); color: var(--sub); font-size: var(--fs-caption); text-align: right; } /* 꺼진 [보내기] 아래 까닭 한 줄(폰 .rv-tray-off 와 같음) */
 
 /* 바뀐 파일 카드의 [검토] */
 .part-files > .part-head-row { width: 100%; }

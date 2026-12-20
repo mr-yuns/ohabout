@@ -109,8 +109,8 @@ test('구성원 줄의 봇 이름·플랫폼·부를 수 있는지는 채널 정
     const html = renderToStaticMarkup(React.createElement(RoomMembers, { info: { id: 1, title: '점검', kind: 'chat' }, members, onProfile: noop, userId: 5 }));
     // 부르기는 늘 켜져 있어 옛 서버의 botOthersOff 는 보지 않아요. 별칭이 있으면 별칭(Mac 구성원 줄과 같은 말)
     const plat = '<span class="member-ai-plat"><span class="agent-icon"><svg[^]*?</svg></span>'; // 플랫폼 이름 앞 아이콘(Mac 과 같음)
-    assert.match(html, new RegExp(`<span>도우미 · ${plat}Claude</span> · 부를 수 있음</span>`));
-    assert.match(html, new RegExp(`<span>지민님의 봇 · ${plat}Claude</span> · 부를 수 있음</span>`));
+    assert.match(html, new RegExp(`<span>도우미 · ${plat}Claude Code</span> · 부를 수 있음</span>`));
+    assert.match(html, new RegExp(`<span>지민님의 봇 · ${plat}Claude Code</span> · 부를 수 있음</span>`));
   });
 });
 

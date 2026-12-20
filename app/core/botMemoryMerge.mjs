@@ -143,3 +143,23 @@ export function deleteLine(doc, id, { now = Date.now() } = {}) {
   d.lines = d.lines.map((l) => (l.id === id ? { id, at: new Date(now).toISOString(), deleted: true } : l));
   return d;
 }
+
+/**
+ * 방금 지운 줄 되살리기(지운 뒤 알림의 [되돌리기]). 지운 표시는 합칠 때 늘 이겨서(pick) 같은 번호로는 되살릴 수 없어,
+ * 지우기 전 줄의 글·근거·쓴 쪽·시각·보이는 자리(vis)·기억한 답(msg)을 그대로 새 번호의 줄로 넣어요. 같은 글의 살아 있는 줄이 이미 있으면 그대로 둬요.
+ */
+/** 화면이 보낸 되살릴 줄(IPC·다리 입력)에서 알려진 칸만 골라요. 모양이 틀리면 null(값 확인은 restoreLine 의 cleanLine). */
+export function restoreInput(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string' || !raw.text.trim()) return null;
+  const { text, src, by, at, vis, msg } = raw;
+  return { text: text.slice(0, MEMORY_TEXT_MAX * 2), src: Array.isArray(src) ? src.slice(0, MEMORY_SRC_MAX) : [], by, at, vis, msg };
+}
+
+export function restoreLine(doc, line, { now = Date.now() } = {}) {
+  const d = cleanMemory(doc);
+  const text = cleanMemoryText(line?.text);
+  if (!text || d.lines.some((l) => !l.deleted && l.text === text)) return d;
+  const back = cleanLine({ ...line, id: newLineId(), text, at: isoOrNull(line?.at) || new Date(now).toISOString(), deleted: false });
+  if (back) d.lines.push(back);
+  return capMemory(d, { now });
+}

@@ -121,7 +121,7 @@ test('발송은 기기의 언어로: en 기기는 영어, lang 이 없는 옛 �
     const en = f.sent.find((s) => s.token === IOS('b'));
     const ko = f.sent.find((s) => s.token === ANDROID('c'));
     assert.deepEqual([en.title, en.body, en.data.roomId, en.data.kind], ['결제 개선', '가온 invited you to a channel', r, 'invited']);
-    assert.deepEqual([ko.title, ko.body, ko.data.roomId, ko.data.kind], ['결제 개선', '가온님이 채널에 초대했어요', r, 'invited']);
+    assert.deepEqual([ko.title, ko.body, ko.data.roomId, ko.data.kind], ['결제 개선', '가온 님이 채널에 초대했어요', r, 'invited']);
     // 같은 사람(b)이 폰 하나를 더 등록: 같은 알림이 기기마다 자기 언어로 간다(보내는 쪽 하나가 문구 둘을 보냄)
     await phoneWith(t, 'b', 'ios', IOS('d'), 'ko');
     f.sent.length = 0;
@@ -129,7 +129,7 @@ test('발송은 기기의 언어로: en 기기는 영어, lang 이 없는 옛 �
     await until(() => f.sent.filter((s) => s.data.kind === 'mention').length === 2);
     const texts = new Map(f.sent.filter((s) => s.data.kind === 'mention').map((s) => [s.token, s.body]));
     assert.equal(texts.get(IOS('b')), '가온 mentioned you');
-    assert.equal(texts.get(IOS('d')), '가온님이 나를 멘션했어요');
+    assert.equal(texts.get(IOS('d')), '가온 님이 나를 멘션했어요');
   } finally { await t.stop(); }
 });
 
@@ -143,7 +143,7 @@ test('PUSH_KINDS 는 ko·en 사전의 종류 키와 같다(종류가 아닌 문�
 });
 
 test('push 사전: ko 는 예전 PUSH_TEXT 문구 그대로, en 은 모든 종류가 한글 없이 문장으로', () => {
-  assert.equal(PUSH_TEXT.chat({ from: '가온' }), '가온님이 메시지를 보냈어요');
+  assert.equal(PUSH_TEXT.chat({ from: '가온' }), '가온 님이 메시지를 보냈어요');
   assert.equal(PUSH_TEXT.chat({ from: '봇방', fromBot: true, fromSvc: true }), '서비스 봇 ‘봇방’이 메시지를 보냈어요');
   assert.equal(PUSH_TEXT.svc_needs_owner({ botName: 'CI' }), '서비스 봇 ‘CI’가 확인을 기다려요');
   assert.equal(PUSH_TEXT.svc_ext_ask({ botName: 'CI', reason: 'batch', count: 3 }), '서비스 봇 ‘CI’에 확인할 요청이 3개 더 왔어요');
@@ -165,6 +165,6 @@ test('push 사전: ko 는 예전 PUSH_TEXT 문구 그대로, en 은 모든 종�
 });
 
 test('push decision chosen has no option text (ko/en)', () => {
-  assert.equal(PUSH_TEXT.decision({ from: '가온', outcome: 'chosen' }), '가온님이 골랐어요');
+  assert.equal(PUSH_TEXT.decision({ from: '가온', outcome: 'chosen' }), '가온 님이 골랐어요');
   assert.equal(createI18n('en').t('push.decision', { from: 'Dana', outcome: 'chosen' }), 'Dana chose an option');
 });

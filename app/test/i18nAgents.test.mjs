@@ -159,11 +159,11 @@ test('I1: friendlyAiError 는 어댑터가 쓴 오류를 언어와 상관없이 
   assert.equal(friendlyAiError(new Error('Claude Code가 설치되어 있지 않아요.'), 'claude'), koMissing, '옛 한국어 글도 같은 안내');
   setLocale('en');
   const enOwn = [ownError(t('agents.codex.exited')), ownError(t('agents.live.busy')), ownError(t('agents.claude.forkFailed'))].map((e) => friendlyAiError(e, 'codex'));
-  assert.deepEqual(enOwn, ['Codex quit unexpectedly. Try again.', 'The Claude task is busy with something else.', "Claude couldn't branch the task."]);
-  assert.equal(friendlyAiError(ownError(t('agents.claude.notInstalled'), { code: 'missing' }), 'claude'), "Couldn't start Claude. Check that it's installed.");
+  assert.deepEqual(enOwn, ['Codex quit unexpectedly. Try again.', 'The Claude Code task is busy with something else.', "Claude Code couldn't branch the task."]);
+  assert.equal(friendlyAiError(ownError(t('agents.claude.notInstalled'), { code: 'missing' }), 'claude'), "Couldn't start Claude Code. Check that it's installed.");
   assert.ok(!koOwn.some((x) => x.includes('알려 준 오류를 그대로')));
   // 공급자의 영어 원문은 그대로 "옮겨요" 문구가 붙어요
-  assert.equal(friendlyAiError(new Error('weird provider failure'), 'claude'), 'Claude reported this error: weird provider failure');
+  assert.equal(friendlyAiError(new Error('weird provider failure'), 'claude'), 'Claude Code reported this error: weird provider failure');
   setLocale('ko');
   assert.match(friendlyAiError(new Error('weird provider failure'), 'claude'), /알려 준 오류를 그대로 옮겨요/);
 });
@@ -269,7 +269,7 @@ test('I3: Claude 가 끝내지 못함(공급자 원문 포함)도 한도·로그
     assert.ok(e.resetAt > 0);
   }
   setLocale('ko');
-  assert.equal(friendlyAiError(mk('API Error: 429 rate_limit_error'), 'claude'), 'Claude 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.');
+  assert.equal(friendlyAiError(mk('API Error: 429 rate_limit_error'), 'claude'), 'Claude Code 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.');
   // 원문이 분류에 걸리지 않으면 앱 문장이 그대로
   const plain = mk('something odd');
   assert.equal(friendlyAiError(plain, 'claude'), plain.message.trim());
@@ -283,7 +283,7 @@ test('m3: claudeTurn().handle 의 끝내지 못함 결과가 공급자 원문을
   })();
   assert.ok(err, '오류가 던져져야 해요');
   assert.equal(err.providerMessage, detail);
-  assert.equal(friendlyAiError(err, 'claude'), 'Claude 사용 한도에 걸렸어요. 오후 3:00 이후에 다시 할 수 있어요.');
+  assert.equal(friendlyAiError(err, 'claude'), 'Claude Code 사용 한도에 걸렸어요. 오후 3:00 이후에 다시 할 수 있어요.');
   assert.equal(err.code, 'ai_limit');
   assert.ok(err.resetAt > 0);
 });

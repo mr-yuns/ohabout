@@ -106,7 +106,7 @@ export default {
     guideStart: '목표·문서·링크를 올리면 작업 공간이 참고해요.',
     members: '구성원',
     online: '접속 중 {n}명',
-    profileOf: '{name} 님의 프로필',
+    profileOf: '{name}님의 프로필',
     me: '나',
     noRole: '역할을 아직 정하지 않았어요.',
     myRole: '내 역할',
@@ -323,9 +323,9 @@ export default {
     name: '봇 이름',
     nameHint: (p) => `비우면 ‘채널 도우미’로 보여요. ${p.max}자까지 입력할 수 있어요.`,
     join: '입장 인사',
-    joinPh: '{name}님, {channel}에 오신 걸 환영해요!', // 화면은 SLOT_TOKENS({name}·{channel} 글자 그대로)를 넣어 불러요
+    joinPh: '{name} 님, {channel}에 오신 걸 환영해요!', // 화면은 SLOT_TOKENS({name}·{channel} 글자 그대로)를 넣어 불러요
     leave: '나감 문구',
-    leavePh: '{name}님이 나갔어요.', // 화면은 SLOT_TOKENS({name}·{channel} 글자 그대로)를 넣어 불러요
+    leavePh: '{name} 님이 나갔어요.', // 화면은 SLOT_TOKENS({name}·{channel} 글자 그대로)를 넣어 불러요
     slotsHint: '{name}은 사람 이름, {channel}은 채널 이름으로 바뀌어요.', // 화면은 SLOT_TOKENS({name}·{channel} 글자 그대로)를 넣어 불러요
     macros: '매크로',
     macrosHint: (p) => `채널에서 /를 입력하면 목록에 보여요. 구성원 누구나 사용할 수 있고, ${p.max}개까지 만들 수 있어요.`,

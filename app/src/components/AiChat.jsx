@@ -2166,7 +2166,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         {blank && start && <div className="ai-start-slot">{start}</div>}
       </div>
       {channel && agentReq && !reviewReq && <AgentPane api={api} scopeKey={scopeKey} request={agentReq} key={agentReq.n} entries={entries} liveParts={live.parts} board={boardById} mode="overlay" escActive={focused} onClose={closeAgent} onGoTurn={(x) => { closeAgent(); goTurn(x); }} onToast={onToast} />}
-      {channel && reviewReq && api?.reviewList && <ReviewPane api={api} scopeKey={scopeKey} request={reviewReq} entries={entries} live={live} working={working} ready={ready} mode="sheet" escActive={focused} onClose={closeReview} onToast={onToast} />}
+      {channel && reviewReq && api?.reviewList && <ReviewPane api={api} scopeKey={scopeKey} request={reviewReq} entries={entries} live={live} working={working} ready={ready} offText={offText ?? t('ai.chat.off')} mode="sheet" escActive={focused} onClose={closeReview} onToast={onToast} />}
     </>
   );
 }

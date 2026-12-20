@@ -159,8 +159,13 @@ test('주인이 고치고 지우기, 200줄 상한(오래된 봇 줄부터 뺌),
   doc = (await m.edit(7, { op: 'edit', id, text: '고친 줄' })).doc;
   assert.equal(liveLines(doc).find((l) => l.id === id).text, '고친 줄');
   assert.equal(liveLines(doc).find((l) => l.id === id).by, 'owner');
+  const gone = liveLines(doc).find((l) => l.id === id);
   doc = (await m.edit(7, { op: 'remove', id })).doc;
   assert.ok(!liveLines(doc).some((l) => l.id === id));
+  // 지운 뒤 알림의 [되돌리기](C-009): 같은 글이 다시 살아나고 서버 값에도 남아요
+  doc = (await m.edit(7, { op: 'restore', line: gone })).doc;
+  assert.equal(liveLines(doc).filter((l) => l.text === '고친 줄').length, 1);
+  assert.equal(liveLines((await mac(srv, '').load(7)).doc).filter((l) => l.text === '고친 줄').length, 1, '다른 Mac 도 되살린 줄을 봄');
   assert.deepEqual((await m.rooms()).map((x) => x.roomId), [7]);
 });
 

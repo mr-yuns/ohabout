@@ -22,7 +22,7 @@ const accepted = (p) => `‘${p.label}’ 단계의 담당자를 맡았어요${p
 // 문구를 열 수 없으면(text 가 빔) event 로 기본 문구를 그려요.
 const roomBotName = (p) => String(p.bot || '').trim() || '채널 도우미';
 const roomBotWho = (p) => String(p.name || '').trim() || '누군가';
-const roomBotText = (p) => p.text || (p.event === 'join' ? `${roomBotWho(p)}님, 환영해요!` : p.event === 'leave' ? `${roomBotWho(p)}님이 나갔어요.` : '매크로 내용을 열 수 없어요.');
+const roomBotText = (p) => p.text || (p.event === 'join' ? `${roomBotWho(p)} 님, 환영해요!` : p.event === 'leave' ? `${roomBotWho(p)} 님이 나갔어요.` : '매크로 내용을 열 수 없어요.');
 
 export default {
   memberJoin: { named: '{name} 님이 채널에 들어왔어요.', plain: '채널에 들어왔어요.' },

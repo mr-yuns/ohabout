@@ -30,8 +30,8 @@ test('채널 봇 글: {name}·{channel}(그리고 {이름}·{채널})을 채우�
 
 test('채널 봇 글: 열 수 없거나 빈 문구는 사건마다 기본 문구(ko·en), 매크로 답은 부른 사람·부른 글 번호', () => {
   setLocale('ko');
-  assert.equal(roomBotPost(post({ event: 'join', locked: true, people: [{ id: 2, name: '김하나' }] }), t).text, '김하나님, 환영해요!');
-  assert.equal(roomBotPost(post({ event: 'leave', text: '  ', people: [{ id: 2, name: '김하나' }] }), t).text, '김하나님이 나갔어요.');
+  assert.equal(roomBotPost(post({ event: 'join', locked: true, people: [{ id: 2, name: '김하나' }] }), t).text, '김하나 님, 환영해요!');
+  assert.equal(roomBotPost(post({ event: 'leave', text: '  ', people: [{ id: 2, name: '김하나' }] }), t).text, '김하나 님이 나갔어요.');
   const macro = roomBotPost(post({ event: 'macro', name: '배포', replyTo: 39, locked: true, people: [{ id: 2, name: '김하나' }] }), t);
   assert.equal(macro.text, '매크로 내용을 열 수 없어요.');
   assert.equal(macro.caller, '김하나');
@@ -51,7 +51,7 @@ test('미리보기·알림·찾기용 한 줄(systemRef·systemLine): 봇 이름
   assert.equal(ref.key, 'system.roomBot.said');
   assert.equal(ref.needsName, false);
   assert.equal(systemLine(m, t, { name: '김하나', channel: '배포 준비' }), '배포봇: 김하나님 어서 와요 · 배포 준비');
-  assert.equal(systemLine(post({ event: 'leave', locked: true, people: [{ id: 2, name: '김하나' }] }), t, { channel: '배포 준비' }), '채널 도우미: 김하나님이 나갔어요.');
+  assert.equal(systemLine(post({ event: 'leave', locked: true, people: [{ id: 2, name: '김하나' }] }), t, { channel: '배포 준비' }), '채널 도우미: 김하나 님이 나갔어요.');
   // 목록 미리보기에 가는 값(previewFields)이 채널 봇 글의 meta 를 남겨요(이름·문구 길이는 잘라요)
   const fields = previewFields({ ...m, meta: { ...m.meta, roomBot: { ...m.meta.roomBot, text: 'x'.repeat(5000) } } });
   assert.equal(fields.meta.event, 'room_bot');

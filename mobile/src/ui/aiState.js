@@ -171,6 +171,29 @@ export function imageProblem(file) {
   return '';
 }
 
+/**
+ * 새 작업에 첨부할 파일 고르기(순수, PH-018 후속): Mac 이 알려 준 한도(info.attach: 파일 하나 size 바이트, 한 번에 count 개, Mac 새 작업 화면과 같음)로
+ * 지금 첨부한 수(have)·크기 합(haveBytes)에 더할 파일과 화면에 보일 까닭을 정해요. 큰 파일·모두 합친 크기(limits.total)를 넘기는 파일은 빼고 까닭을 알리고, 개수를 넘는 뒤쪽 파일은 빼요.
+ * → { add: File[], problem: '' | 까닭 }
+ */
+export function fileProblems(picked, have, limits, haveBytes = 0) {
+  const add = [];
+  let problem = '';
+  const mb = Math.floor(limits.size / 1024 / 1024);
+  let bytes = haveBytes;
+  for (const f of picked) {
+    if (!f) continue;
+    if (f.size > limits.size) { problem ||= tNow('mobile.aiParts.fileTooBig', { mb, name: f.name || '' }); continue; }
+    if (!f.size) continue; // 빈 파일은 Mac 이 받지 않아요
+    if (have + add.length >= limits.count) { problem ||= tNow('main.app.filesAtOnce', { max: limits.count }); break; }
+    // 모두 합친 크기(Mac 이 받아 두는 상한 info.attach.total, 감사 P2-5): 넘는 파일은 빼고 Mac 과 같은 글로 알려요
+    if (limits.total && bytes + f.size > limits.total) { problem ||= tNow('main.remoteAi.filesTotalTooBig', { mb: Math.floor(limits.total / 1024 / 1024) }); continue; }
+    bytes += f.size;
+    add.push(f);
+  }
+  return { add, problem };
+}
+
 // ---------- 승인
 
 const MAC_ONLY = { off: 'mobile.aiState.macOnlyOff', form: 'mobile.aiState.macOnlyForm', long: 'mobile.aiState.macOnlyLong' };

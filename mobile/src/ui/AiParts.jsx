@@ -22,7 +22,9 @@ import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
-import { aiName, imageProblem } from './aiState.js';
+import { aiName, fileProblems, imageProblem } from './aiState.js';
+import { sniffImage } from '../../../app/electron/previewKind.mjs';
+import { fileSize } from '@app/lib/format.js';
 import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
 import { AiDock, DockProvider, LiveParts, LiveText, TaskBoard, TodoStrip, TurnParts, useDock } from './AiSteps.jsx';
 import { LimitCard, StatusStrip, TasksOpen } from './AiTasks.jsx';
@@ -35,6 +37,7 @@ import { GRACE_MS } from './connNotice.js';
 import { LimitGroups, LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { platformOf, summaryLine, warnLine } from './aiLimits.js';
 import './composer.css';
+import './conversations.css'; // 첨부 타일의 미리보기(.up-preview), 새 작업 시트가 채널 화면보다 먼저 열려도
 import { Shimmer } from '@app/ui/Shimmer.jsx';
 
 const TEXT_MAX = 20000;
@@ -441,28 +444,121 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
 
 // ---------- 입력칸
 
-/** 내 AI 입력칸: 글과 128KB 이하의 그림 하나. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다. */
-export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null }) {
+/**
+ * 내 AI 에 보낼 그림 하나(128KB 이하, Mac 이 받는 크기): 작업 입력칸(AiComposer)과 새 작업 시트(HomeAi StartBox, PH-018)가 같이 써요.
+ * onProblem: 보낼 수 없는 파일의 까닭(그림이 아님·너무 큼). → { image: { name, bytes, url } | null, setImage, pick(file) }
+ */
+export function useAiImage(onProblem) {
   const { t } = useT();
-  const [text, setText] = useState('');
   const [image, setImage] = useState(null); // { name, bytes, url }
-  const [sending, setSending] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const input = useRef(null);
-  const picker = useRef(null);
-  const listRef = useListInput(); // 목록 자동 서식(@app/lib/useListInput.js)
-  const setInput = useCallback((el) => { input.current = el; listRef(el); }, [listRef]);
-  useAutoGrow(input, text, composerMax); // 대화방 입력칸과 같은 높이 한도
   useEffect(() => () => { if (image?.url) URL.revokeObjectURL(image.url); }, [image]);
-
   const pick = async (file) => {
     const why = imageProblem(file);
-    if (why) { toast(why, 'bad'); return; }
+    if (why) { onProblem(why); return; }
     const bytes = new Uint8Array(await file.arrayBuffer());
     let url = '';
     try { url = URL.createObjectURL(file); } catch { /* 미리보기 없이 */ }
     setImage({ name: file.name || t('mobile.aiParts.imgDefault'), bytes, url });
   };
+  return { image, setImage, pick };
+}
+
+/**
+ * [그림 첨부] 단추와 숨은 파일 고르개(그림 한 장). onFiles 를 주면 [파일 첨부]: 종류를 가리지 않고 여러 개를 한 번에(새 Mac 의 새 작업 시트, PH-018 후속)
+ */
+export function AiAttachButton({ disabled = false, onFile, onFiles = null }) {
+  const { t } = useT();
+  const picker = useRef(null);
+  const pickFiles = (e) => { const list = [...(e.target.files || [])]; e.target.value = ''; if (list.length) onFiles(list); };
+  return (
+    <>
+      <button type="button" className="icon-btn composer-attach-tool" disabled={disabled} onClick={() => { haptic('tap'); picker.current?.click(); }} aria-label={t(onFiles ? 'mobile.aiParts.attachFiles' : 'mobile.aiParts.attach')}><Icon.Clip size={20} /></button>
+      {onFiles
+        ? <input ref={picker} type="file" multiple hidden onChange={pickFiles} />
+        : <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />}
+    </>
+  );
+}
+
+/**
+ * 새 작업에 첨부할 여러 파일(PH-018 후속): Mac 이 알려 준 한도(limits = info.attach)로 고르고, 그림인지는 내용 앞머리로 봐요(Mac 과 같은 sniffImage).
+ * 내용은 보낼 때 조각씩 읽어요(여기서는 앞머리 12바이트만). onProblem: 첨부하지 못한 까닭.
+ * → { files: [{ key, name, blob, size, image, url }], add(list), remove(key), clear() }
+ */
+export function useAiFiles(limits, onProblem) {
+  const [files, setFiles] = useState([]);
+  const seq = useRef(0);
+  const urls = useRef(new Set());
+  useEffect(() => () => { for (const u of urls.current) URL.revokeObjectURL(u); }, []);
+  const drop = (f) => { if (f.url) { URL.revokeObjectURL(f.url); urls.current.delete(f.url); } };
+  const add = async (list) => {
+    const { add: ok, problem } = fileProblems(list, files.length, limits, files.reduce((n, f) => n + f.size, 0));
+    if (problem) onProblem(problem);
+    const next = [];
+    for (const blob of ok) {
+      let image = false;
+      try { image = !!sniffImage(new Uint8Array(await blob.slice(0, 12).arrayBuffer())); } catch { /* 읽지 못하면 파일로 */ }
+      let url = '';
+      if (image) { try { url = URL.createObjectURL(blob); urls.current.add(url); } catch { /* 미리보기 없이 */ } }
+      next.push({ key: `f${(seq.current += 1)}`, name: blob.name || 'file', blob, size: blob.size, image, url });
+    }
+    if (next.length) setFiles((cur) => [...cur, ...next].slice(0, limits.count));
+  };
+  const remove = (key) => setFiles((cur) => cur.filter((f) => (f.key === key ? (drop(f), false) : true)));
+  const clear = () => setFiles((cur) => { cur.forEach(drop); return []; });
+  return { files, add, remove, clear };
+}
+
+/** 첨부한 파일 타일(채널 입력칸과 같은 정사각형 타일·같은 CSS): 그림은 미리보기, 그 밖은 아이콘·이름·크기, 오른쪽 위 [×]. 보내는 중에는 진행 표시를 겹치고 뺄 수 없어요 */
+export function AiFileTiles({ files, busy = false, onRemove }) {
+  const { t } = useT();
+  if (!files.length) return null;
+  return (
+    <ul className="composer-files">
+      {files.map((f) => (
+        <li key={f.key} className={`up-tile${f.url ? ' is-image' : ' is-file'}${busy ? ' pending' : ''}`}>
+          <span className="up-open" role="img" aria-label={`${f.name} · ${fileSize(f.size)}`}>
+            {f.url ? <img className="up-preview" src={f.url} alt="" draggable={false} /> : (
+              <>
+                <Icon.Doc size={18} />
+                <span className="up-name">{f.name}</span>
+                <span className="up-meta">{fileSize(f.size)}</span>
+              </>
+            )}
+          </span>
+          {busy ? <span className="up-busy" aria-hidden="true"><Spinner small /></span> : (
+            <button type="button" className="up-x" onClick={() => onRemove(f.key)} aria-label={t('mobile.aiParts.removeImage', { name: f.name })}><Icon.Close size={12} sw={2} /></button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 붙인 그림 칩: 작은 미리보기 · 이름 · [×] */
+export function AiImageChip({ image, onRemove }) {
+  const { t } = useT();
+  if (!image) return null;
+  return (
+    <div className="ai-pick">
+      {image.url ? <img src={image.url} alt="" /> : <Icon.Clip size={16} />}
+      <span className="up-name">{image.name}</span>
+      <button type="button" className="up-x" onClick={onRemove} aria-label={t('mobile.aiParts.removeImage', { name: image.name })}><Icon.Close size={12} sw={2} /></button>
+    </div>
+  );
+}
+
+/** 내 AI 입력칸: 글과 128KB 이하의 그림 하나. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다. */
+export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null }) {
+  const { t } = useT();
+  const [text, setText] = useState('');
+  const { image, setImage, pick } = useAiImage((why) => toast(why, 'bad'));
+  const [sending, setSending] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const input = useRef(null);
+  const listRef = useListInput(); // 목록 자동 서식(@app/lib/useListInput.js)
+  const setInput = useCallback((el) => { input.current = el; listRef(el); }, [listRef]);
+  useAutoGrow(input, text, composerMax); // 대화방 입력칸과 같은 높이 한도
   const over = text.length > TEXT_MAX;
   const canSend = !disabled && !sending && !!text.trim() && !over;
   const submit = async () => {
@@ -501,13 +597,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   return (
     <div className={`composer ai-composer${disabled ? ' off' : ''}`}>
       {queued > 0 ? <p className="ai-queued">{t('mobile.aiParts.queued', { n: queued })}</p> : null}
-      {image ? (
-        <div className="ai-pick">
-          {image.url ? <img src={image.url} alt="" /> : <Icon.Clip size={16} />}
-          <span className="up-name">{image.name}</span>
-          <button type="button" className="up-x" onClick={() => setImage(null)} aria-label={t('mobile.aiParts.removeImage', { name: image.name })}><Icon.Close size={12} sw={2} /></button>
-        </div>
-      ) : null}
+      <AiImageChip image={image} onRemove={() => setImage(null)} />
       {/* Mac 작업 화면 입력칸과 같은 카드: 위에 글 칸, 아래 도구 줄 [그림 붙이기] · (승인 방식 칩, foot) ……… (플랫폼 칩, chip) · 보내기/멈추기(ui/composer.css) */}
       <div className="composer-card">
         <div className="composer-text">
@@ -518,8 +608,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
         />
         </div>
         <div className="composer-tools">
-          <button type="button" className="icon-btn composer-attach-tool" disabled={disabled} onClick={() => { haptic('tap'); picker.current?.click(); }} aria-label={t('mobile.aiParts.attach')}><Icon.Clip size={20} /></button>
-          <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
+          <AiAttachButton disabled={disabled} onFile={pick} />
           {foot}
           <span className="grow" />
           {/* 플랫폼 칩과 보내기(멈추기)는 한 묶음: 한 줄에 다 안 들어가면 둘이 함께 다음 줄 오른쪽으로 내려가요(tasks.css .ai-composer-end) */}

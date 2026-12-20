@@ -63,6 +63,16 @@ export async function updatePermissions(session, userId, epoch, action = 'load',
   return rows;
 }
 
+/** Mac 에 연결한 대화형 플랫폼 id 목록. Mac 이 없거나 닿지 않으면 undefined(부르는 쪽이 허용이 저장된 것만 보여요).
+ *  remote.info 는 this 를 쓰는 메서드라 remote 에 붙여 불러요(떼어 부르면 늘 실패해 Mac 이 켜져 있어도 0개로 보였어요, PH-013). */
+export async function connectedPlatformIds(remote) {
+  if (typeof remote?.info !== 'function') return undefined;
+  try {
+    const v = await remote.info();
+    return Array.isArray(v?.ais) ? CHAT_PLATFORM_IDS.filter(connectedInInfo(v.ais)) : undefined;
+  } catch { return undefined; }
+}
+
 export default function AiConsentSettings({ session, user, rooms = [], spaces = [], spaceId, roomId: channelId, workspaceOnly = false, onSaving }) {
   const { t } = useT();
   const [rows, setRows] = useState(null);
@@ -84,9 +94,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
   const [ids, setIds] = useState(null);
   useEffect(() => {
     let live = true;
-    const info = session.remote?.info;
-    if (!info) { setIds(undefined); return undefined; }
-    Promise.resolve(info()).then((v) => { if (live) setIds(Array.isArray(v?.ais) ? CHAT_PLATFORM_IDS.filter(connectedInInfo(v.ais)) : undefined); }, () => { if (live) setIds(undefined); });
+    connectedPlatformIds(session.remote).then((v) => { if (live) setIds(v); });
     return () => { live = false; };
   }, [session, epoch]);
 
@@ -125,7 +133,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
     : !rows || ids === null ? <p className="section-empty"><Spinner small /> {t('common.loading')}</p> : null;
   if (status) return workspaceOnly ? status : <Section title={user.email || user.name}>{status}</Section>;
   const workspace = <WorkspaceConsent ui={workspaceConsentUi} rooms={rooms} spaces={spaces} grants={rows} onChange={(changes) => run('batch', changes)}
-    roomId={channelId} spaceId={spaceId} busy={busy} ids={ids ?? grantedIds(rows)} />;
+    roomId={channelId} spaceId={spaceId} busy={busy} ids={ids ?? grantedIds(rows)} unknownNote={ids === undefined ? t('mobile.aiPermissions.macUnknown') : ''} />;
   if (workspaceOnly) return <div className="permission-inline">{workspace}</div>;
   return <>
     {workspace}
@@ -158,7 +166,7 @@ export default function AiConsentSettings({ session, user, rooms = [], spaces = 
     {!!options.length && !!roomId && <>
       <ProviderPicker hideDisclosure ui={workspaceConsentUi} ids={ids ?? grantedIds(rows)} selected={providers} onChange={setProviders} disabled={busy} />
       <div className="page-actions">
-        <Busy className="btn primary wide" disabled={busy || !missing.length} onClick={allow}>
+        <Busy className="btn primary wide lg" disabled={busy || !missing.length} onClick={allow}>
           {granted ? t('mobile.aiPermissions.granted') : t('composer.consent.allow')}
         </Busy>
       </div>

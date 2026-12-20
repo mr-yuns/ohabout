@@ -223,10 +223,10 @@ test('화면 규칙: 심판 고르기 까닭(AI 없음·Mac 꺼짐, 옛 서버�
   const j = judgingText({ status: 'running', referee: { userId: 2 }, deadline: new Date(now + 20000).toISOString(), state: { job: { id: 1, task: 'judge_word' } } }, nameOf, now);
   assert.deepEqual(j, { make: false, text: '민수님의 봇이 판정하는 중', slow: true });
   assert.equal(verdictLine({ userId: 12, word: '기차', ok: true, by: 'ai', reason: '표준국어대사전 명사' }, nameOf).text, '인정 · 표준국어대사전 명사');
-  assert.equal(verdictLine({ userId: 12, ok: false, by: 'timeout' }, nameOf).text, '지영님 시간 초과 · 목숨 −1');
+  assert.equal(verdictLine({ userId: 12, ok: false, by: 'timeout' }, nameOf).text, '지영 님 시간 초과 · 목숨 −1');
   const v = voteView({ state: { vote: { items: [{ key: 'w', userId: 12, text: '기차' }], voters: [1, 12, 2], ballots: { 2: { w: true } } } } }, 1);
   assert.deepEqual([v.items[0].yes, v.items[0].no, v.items[0].can, v.canVote], [1, 0, true, true]);
-  assert.equal(wordResultText({ type: 'wordchain', result: { winners: [12], words: 7, reason: 'last' } }, nameOf), '우승 지영님 · 7단어 이어짐');
+  assert.equal(wordResultText({ type: 'wordchain', result: { winners: [12], words: 7, reason: 'last' } }, nameOf), '우승 지영 님 · 7단어 이어짐');
   assert.equal(wordResultText({ type: 'twenty', result: { winner: 'ai', answer: '고양이', used: 20 } }, nameOf), '봇이 이겼어요 · 정답 고양이');
   // 설정 창 요청: 심판 없이는 못 올리고, 주제는 잠긴 본문으로
   assert.match(gameRequest('quiz', { title: '', referee: null, topic: '우주' }).error, /심판/);

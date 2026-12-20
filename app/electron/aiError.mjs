@@ -110,7 +110,7 @@ export function aiErrorL10n(e, ai) {
     }
     return text;
   }
-  if (/log ?in|unauthor|authenticat|credential|\b401\b|OAuth|api key/i.test(raw)) return say('agents.aiError.login', { name });
+  if (/log ?in|unauthor|authenticat|credential|\b401\b|OAuth|api key/i.test(raw)) return say('agents.aiError.login', { name, app: ai === 'claude' ? 'Claude' : name }); // 로그인하는 데스크톱 앱 이름: Claude Code 는 'Claude 앱'
   if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network|fetch failed|socket hang up|connection (error|refused|reset)|timed? ?out|overloaded|\b(502|503|529)\b/i.test(raw)) {
     return say('agents.aiError.network', { name });
   }

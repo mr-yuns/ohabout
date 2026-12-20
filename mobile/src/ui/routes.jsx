@@ -4,7 +4,7 @@
 //   p: 화면에 넘긴 값(방 번호 등) · c: MobileApp 이 넘기는 공용 값(room·user·목록·내 차례·이동 함수 등)
 import React from 'react';
 import Tabs, { TabBar } from './Tabs.jsx';
-import { HomeDone, HomeUnread } from './Home.jsx';
+import { HomeUnread } from './Home.jsx';
 import MemoScreen from './HomeMemo.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
@@ -42,7 +42,6 @@ export const ROUTES = {
   home: (p, c) => <Tabs c={c} active={p.active} />,
   homeUnread: (p, c) => <HomeUnread c={c} active={p.active} />,
   // 홈 '오늘 끝난 작업' 카드: 오늘 끝난 작업만 모은 목록(U-100)
-  homeDone: (p, c) => <HomeDone c={c} onOpenTask={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
   memos: (p, c) => <MemoScreen c={c} />, // 홈 맨 아래 '내 메모' 줄(D3)
   profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} fromRoom={p.fromRoom ?? null} />, // fromRoom: 연 방(그 사람과의 DM 이면 [메시지] 없음)
   dmPick: (p, c) => <DmPick c={c} />,
@@ -87,7 +86,7 @@ export const ROUTES = {
   'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.push': (p, c) => <PushPage room={c.room} push={c.push} toast={c.toast} onBack={c.back} />,
   'settings.aiPermissions': (p, c) => <AiPermissionsPage room={c.room} user={c.user} rooms={c.rooms} spaces={c.spaces} spaceId={c.space?.id} onBack={c.back} />,
-  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} shared={c.shared} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} onAlias={() => c.go('settings.botAlias')} active={p.active} />,
+  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} onAlias={() => c.go('settings.botAlias')} active={p.active} />,
   'settings.botAlias': (p, c) => <BotAliasPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} />,
   // 봇 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 기억이 있는 채널·다이렉트 메시지 목록 → 한 곳의 기억(정보 화면에서도 바로 들어옴)
   'settings.botMemory': (p, c) => <BotMemoryRoomsPage room={c.room} rooms={c.rooms} onBack={c.back} onOpen={(roomId) => c.go('botMemory.room', { roomId })} />,
@@ -105,7 +104,7 @@ export const ROUTES = {
   'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 에이전트 연결: 내 Mac 에서 연결한 에이전트(보기만). 폰에는 서비스 봇 화면이 없어요(결정 D2).
-  'settings.agents': (p, c) => <AgentConnectionsPage room={c.room} onBack={c.back} onConsent={() => c.go('settings.aiPermissions')} />,
+  'settings.agents': (p, c) => <AgentConnectionsPage room={c.room} user={c.user} shared={c.shared} toast={c.toast} onBack={c.back} onConsent={() => c.go('settings.aiPermissions')} />,
   'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} fromPush={!!p.push} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} onAgent={(ref, scope) => c.go('agentDetail', { scope, ref })} />,
   // 보조 에이전트 상세(설계 agent-activity P4·D1): 대화 위로 밀어 들어가는 화면. scope: 그 대화 범위 · ref: 여는 값(@app/lib/agentPane.js)
   agentDetail: (p, c) => <AgentDetail room={c.room} scope={p.scope} agentRef={p.ref || {}} active={p.active} me={c.me} toast={c.toast} onBack={c.back} />,

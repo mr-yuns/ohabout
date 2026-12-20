@@ -1,6 +1,8 @@
 /* 채널·DM 탭 목록(Chats.jsx): 큰 제목 · 찾기 칸 · 거르기 칩 · 카드로 묶은 줄. 카드·줄 모양은 홈과 같은 .home-group(home.css)을 써요. */
 .chats-screen .search { margin: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); } /* 찾기칸 모양은 어디서나 한 가지(mobile.css .search) */
 .chats-screen .chat-chips { margin: 8px var(--right) 8px var(--left); } /* 거르기 막대 모양은 어디서나 한 가지(mobile.css .chat-chips). 안쪽 여백(--gut)만 둬서 첫 칩이 찾기 칸·제목과 같은 왼쪽 끝 */
+.chats-screen .chat-chips-row { margin: 8px var(--right) 8px var(--left); } /* 그룹 칩 줄 + [+]: 바깥 여백은 줄 묶음에(칩 줄 자체는 0) */
+.chats-screen .chat-chips-row > .chat-chips { margin: 0; }
 .chats-screen .chat-chip.add svg { flex: none; }
 .chats-screen .chat-chip-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; } /* 숫자 배지(20, .badge 와 같은 모양) */
 .chats-screen .home-group .rows { margin: 0; padding: 0; list-style: none; }

@@ -78,7 +78,8 @@ export default function FeedbackDialog({ onClose, onToast }) {
         <>
           {sending && <span className="fb-progress" role="status">{sending}</span>}
           <button className="btn text" disabled={!!sending} onClick={onClose}>{t('common.cancel')}</button>
-          <BusyButton className="btn primary" busy={!!sending} busyText={t('chat.feedback.sending')} disabled={attach.uploading > 0 || !!problem} onClick={submit}>{t('composer.send')}</BusyButton>
+          {/* 제목·내용이 모자라도 누를 수 있어요: 누르면 무엇이 모자란지 아래 오류 줄로 알려요(꺼 두면 까닭이 끝내 보이지 않았어요, MF-09) */}
+          <BusyButton className="btn primary" busy={!!sending} busyText={t('chat.feedback.sending')} disabled={attach.uploading > 0} onClick={submit}>{t('composer.send')}</BusyButton>
         </>
       )}>
       <div className="fb-form" {...attach.dragProps}>
@@ -87,10 +88,10 @@ export default function FeedbackDialog({ onClose, onToast }) {
           <Seg value={kind} onChange={changeKind} options={FEEDBACK_KINDS.map((k) => ({ ...k, disabled: locked }))} />
         </Field>
         <Field label={t('chat.feedback.subject')} htmlFor="fb-title">
-          <input id="fb-title" className="input" autoFocus data-autofocus value={title} maxLength={FEEDBACK_TITLE_MAX} disabled={locked} onChange={(e) => setTitle(e.target.value)} />
+          <input id="fb-title" className="input" autoFocus data-autofocus value={title} maxLength={FEEDBACK_TITLE_MAX} disabled={locked} onChange={(e) => { setTitle(e.target.value); setError(''); }} />
         </Field>
         <Field label={t('chat.feedback.body')} htmlFor="fb-body">
-          <textarea id="fb-body" className="input area fb-area" value={body} placeholder={bodyPlaceholder(kind)} maxLength={FEEDBACK_BODY_MAX} disabled={locked} onChange={(e) => setBody(e.target.value)} onPaste={attach.onPaste} />
+          <textarea id="fb-body" className="input area fb-area" value={body} placeholder={bodyPlaceholder(kind)} maxLength={FEEDBACK_BODY_MAX} disabled={locked} onChange={(e) => { setBody(e.target.value); setError(''); }} onPaste={attach.onPaste} />
         </Field>
         <Field label={t('chat.feedback.attach')} optional>
           <div className="fb-attach">

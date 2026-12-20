@@ -46,11 +46,11 @@ test('첫 화면의 탭은 홈 · 채널 · DM · 에이전트 · 설정 순서(
     assert.match(html, /<h1 class="big-title">홈<\/h1>/, '처음에는 홈 탭');
     assert.match(html, /<h1 class="big-title">채널<\/h1>/, '채널 목록은 숨겨 둔 채 살려 둠(찾기·스크롤 자리 보존)');
     assert.match(html, /<h1 class="big-title">다이렉트 메시지<\/h1>/, 'DM 탭의 큰 제목은 다이렉트 메시지');
-    assert.match(html, /aria-label="홈, 3개 새로 있음"/);
-    assert.match(html, /aria-label="채널, 3개 새로 있음"/);
+    assert.match(html, /aria-label="홈"/, '홈은 안 읽은 수로 배지가 없으니 읽기에도 숫자 없음(PH-006)');
+    assert.match(html, /aria-label="채널, 새 메시지 있음"/, '채널은 멘션이 없으면 회색 점 → 읽기도 새 메시지 있음(PH-006)');
     assert.match(html, /aria-label="다이렉트 메시지"/, '탭 글자는 DM, 읽어 주는 이름은 다이렉트 메시지');
     assert.match(html, /<span class="tab-label" aria-hidden="true">DM<\/span>/);
-    assert.match(html, /aria-label="에이전트, 2개 새로 있음"/);
+    assert.match(html, /aria-label="에이전트, 승인 요청 2개"/);
     assert.match(html, /aria-label="설정"/, '설정 탭에는 숫자가 없음');
     assert.doesNotMatch(html, /aria-label="활동|aria-label="채팅|β|tab-beta|베타/);
     assert.match(html, /grid-template-columns:repeat\(5, minmax\(0, 1fr\)\)/);
@@ -126,6 +126,14 @@ test('홈 탭(D3): 숫자 카드(이름·숫자만) 다음 채널 · 다이렉�
     const macRoom = { ...fakeRoom(), remote: { ...fakeRoom().remote, mac: { sid: 'm1' }, macs: [{ sid: 'm1' }] } };
     const team = ctx({ room: macRoom, rooms: [...teamRooms, otherRoom], space: { id: 8, memberIds: [] } });
     const requests = Array.from({ length: 7 }, (_, i) => ({ ...approvals.list[0], id: i + 1 }));
+    // Mac 이 목록에 있어도 작업 목록을 한 번도 받지 못했으면(답하지 않음) 숫자 대신 '—'(PH-020)
+    const silent = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: noop } },
+      React.createElement(Home, { c: ctx({ room: macRoom, rooms: [], turn: { status: 'ready', list: { decisions: [], questions: [] } } }), active: false, onOpenTask: noop })));
+    assert.match(silent, /<small>답을 기다리는 작업<\/small><b class="home-stat-unknown">—<\/b>/, '받은 적 없으면 0 이 아니라 —');
+    assert.match(silent, /<small>오늘 끝난 작업<\/small><b class="home-stat-unknown">—<\/b>/);
+    assert.doesNotMatch(silent, /시작 목록/, '모르는 숫자가 있으면 시작 목록 대신 카드');
+    const { keepTasks } = await server.ssrLoadModule('/src/ui/HomeAi.jsx');
+    keepTasks(macRoom, 'm1', []); // 이 Mac 에서 작업 목록을 한 번 받음
     const teamHome = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: requests, open: noop } },
       React.createElement(Home, { c: team, active: false, onOpenTask: noop })));
     assert.doesNotMatch(teamHome, /다른 팀 방/);
@@ -247,11 +255,33 @@ test('탭 배지(글라스 시안): 빨간 숫자는 멘션·승인만, 회색 �
     const { tabMark } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
     assert.deepEqual(tabMark('home', { home: 5, turn: 0 }), null, '안 읽은 수만으로는 홈에 배지 없음');
     assert.deepEqual(tabMark('home', { turn: 2 }), { kind: 'red-dot' });
-    assert.deepEqual(tabMark('channels', { channels: 4, mentions: 1 }), { kind: 'count', n: 1 });
+    assert.deepEqual(tabMark('channels', { channels: 4, mentions: 1 }), { kind: 'count', what: 'mentions', n: 1 });
     assert.deepEqual(tabMark('channels', { channels: 4 }), { kind: 'dot' });
     assert.deepEqual(tabMark('dms', { dms: 3 }), { kind: 'dot' });
-    assert.deepEqual(tabMark('ai', { approvals: 2 }), { kind: 'count', n: 2 });
+    assert.deepEqual(tabMark('ai', { approvals: 2 }), { kind: 'count', what: 'approvals', n: 2 });
     assert.equal(tabMark('settings', { approvals: 2 }), null);
+  } finally {
+    await server.close();
+  }
+});
+
+test('탭 화면 읽기 이름은 보이는 배지와 같은 것을 말함(PH-006): 숫자=멘션·승인 수, 회색 점=새 메시지, 홈 빨간 점=내 차례', async () => {
+  const server = await vite();
+  try {
+    const { TabBar } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
+    const html = renderToStaticMarkup(React.createElement(TabBar, { tab: 'home', counts: { home: 9, turn: 2, channels: 4, mentions: 1, dms: 3, approvals: 2 }, onTab: noop }));
+    assert.match(html, /aria-label="홈, 내 차례 있음"/);
+    assert.match(html, /aria-label="채널, 나를 멘션한 메시지 1개"/, '보이는 숫자 1(멘션)을 무엇의 수인지와 함께 읽음, 안 읽은 4 가 아님');
+    assert.doesNotMatch(html, /채널, 4개/);
+    assert.match(html, /aria-label="다이렉트 메시지, 새 메시지 있음"/);
+    assert.match(html, /aria-label="에이전트, 승인 요청 2개"/);
+    const { tabAria } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
+    const { createI18n } = await import('../../app/core/i18n/index.mjs');
+    const en = createI18n('en').t;
+    assert.equal(tabAria(en, 'Channels', { kind: 'count', what: 'mentions', n: 1 }), 'Channels, 1 mention of you');
+    assert.equal(tabAria(en, 'Agents', { kind: 'count', what: 'approvals', n: 3 }), 'Agents, 3 approval requests');
+    const none = renderToStaticMarkup(React.createElement(TabBar, { tab: 'home', counts: { home: 9, channels: 0, dms: 0 }, onTab: noop }));
+    assert.match(none, /aria-label="홈"/, '배지가 없으면 이름만');
   } finally {
     await server.close();
   }

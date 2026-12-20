@@ -24,7 +24,7 @@ const note = (key, params = {}) => ({ text: koT(key, params), l10n: { key, param
 
 // 메모마다: 예전 한국어 글, 같은 메모의 영어 글
 const NOTES = [
-  ['notes.question.limit', { name: '윤답변', asker: '김질문' }, '질문이 많아 윤답변님의 에이전트가 김질문 님의 질문을 잠시 조사하지 않아요.', "Too many questions, so 윤답변's agent is pausing research on 김질문's questions for now."],
+  ['notes.question.limit', { name: '윤답변', asker: '김질문' }, '질문이 많아 윤답변님의 에이전트가 김질문님의 질문을 잠시 조사하지 않아요.', "Too many questions, so 윤답변's agent is pausing research on 김질문's questions for now."],
   ['notes.question.stopped', { name: 'Dana' }, '조사를 멈췄어요. Dana 님이 직접 답하거나 다시 조사할 거예요.', 'Research stopped. Dana will answer directly or research it again.'],
   ['notes.question.failed', { name: 'Dana' }, '질문을 조사하지 못했어요. Dana 님이 직접 답하거나 다시 조사할 거예요.', "Couldn't research the question. Dana will answer directly or research it again."],
   ['notes.question.changed', { name: 'Dana' }, '질문이 수정되어 Dana님의 에이전트가 이번 조사 결과를 올리지 않았어요. 수정된 질문으로 다시 조사할 수 있어요.', "The question was edited, so Dana's agent didn't post this research. The edited question can be researched again."],

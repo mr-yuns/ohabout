@@ -59,7 +59,9 @@ test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 �
   assert.doesNotMatch(side.slice(side.indexOf('function QuickRows('), side.indexOf('function SecLabel(')), /room-row|room-title/);
   assert.doesNotMatch(side, /'내 차례'/);
   const app = read('src/App.jsx');
-  assert.match(app, /if \(key === 'ask'\) return ask \? openTurnItem\(ask\) : showList\('channel'\);/);
+  assert.match(app, /if \(key === 'ask'\) return item \? openTurnItem\(item\) : showList\('channel'\);/);
+  // 오늘 끝난 작업 카드도 창 없이 HomeBoard 가 고른 가장 최근 작업을 엶(MF-01, 홈 에이전트 줄과 같은 길)
+  assert.match(app, /if \(key === 'done'\) return item \? openBoardAgent\(item\) : showList\('agent'\);/);
   assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => openCover\('threads'\), onBookmarks: \(\) => openCover\('bookmarks'\) \}\}/);
 });
 

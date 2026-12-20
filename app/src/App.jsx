@@ -685,6 +685,8 @@ export default function App() {
   soloKeyRef.current = soloKey;
   const soloPanesRef = useRef(desk.panes);
   soloPanesRef.current = desk.panes;
+  // 에이전트 쪽(.home-workarea)이 실제로 보이는지. 아래 homeShown 을 구한 뒤 채워요(채널 탭에서 채널을 안 골랐을 때는 거짓, MF-03)
+  const deskVisibleRef = useRef(false);
   // 한 작업 공간(lib/workspace.js)의 지금 모습: 어느 책상이 보이는지·자리·비율(파생값은 workView 한 곳에서만). 창이 좁으면 포커스 책상만.
   const [workDrag, setWorkDrag] = useState(null); // 경계를 끄는 동안의 비율(놓으면 저장)
   // 목록을 접어도 막대 칸은 같은 너비(RAIL_W)예요.
@@ -2629,15 +2631,17 @@ export default function App() {
       window.room.onSoloActivity?.(({ key, activity: act }) => { setSoloActivity((a) => ({ ...a, [key]: act })); if (act) setSoloFailed((f) => forgetFailed(f, key)); }) || (() => {}),
       window.room.onSoloManage?.((p) => setSoloJob((cur) => mergeManage(cur, p))) || (() => {}),
       window.room.onSoloError?.(({ key, message }) => {
-        // 보고 있는 세션이면 대화에 오류 줄이 바로 보이므로 빨강 점은 두지 않습니다.
-        if (!(soloPanesRef.current.includes(key) && !currentRef.current)) setSoloFailed((f) => ({ ...f, [key]: message }));
+        // 보고 있는 세션이면 대화에 오류 줄이 바로 보이므로 빨강 점은 두지 않고, 창이 앞에 있으면 같은 오류를 토스트로 한 번 더 띄우지 않습니다.
+        const viewing = soloPanesRef.current.includes(key) && deskVisibleRef.current;
+        if (!viewing) setSoloFailed((f) => ({ ...f, [key]: message }));
+        if (viewing && document.hasFocus() && !document.hidden) return;
         notify(tNow('nav.app.agentFailed', { subject: agentSubject(parseSolo(key)?.ai), message }), soloKeyRef.current === key && !currentRef.current ? null : key, 'error');
       }) || (() => {}),
       window.room.onSoloLog?.(({ key, entry, name }) => {
         if (!entry || entry.type !== 'ai' || finishedSeen.current.has(`${key}:${entry.id}`)) return;
         if (finishedSeen.current.size > 2000) finishedSeen.current.clear();
         finishedSeen.current.add(`${key}:${entry.id}`);
-        const seeing = soloPanesRef.current.includes(key) && !currentRef.current;
+        const seeing = soloPanesRef.current.includes(key) && deskVisibleRef.current;
         if (!seeing && document.hasFocus() && !document.hidden && prefsRef.current.notifications !== false && !prefsRef.current.dnd) notify(agentAnsweredText(parseSolo(key)?.ai, name), key);
       }) || (() => {}),
       window.room.onOpenSolo?.(({ key, requestId }) => { goHome(); setSoloKey(key); setApprovalFocus({ scope: key, id: requestId }); }) || (() => {}),
@@ -3292,6 +3296,7 @@ export default function App() {
   const patchWith = (s, patch) => { const next = typeof patch === 'function' ? patch(s) : patch; return next ? { ...s, ...next } : s; };
   const patchRoom = (id, patch) => setSnap((s) => (s && s.room.id === id ? patchWith(s, patch) : s));
   const homeShown = (!snap && !currentId && !config.windowRoomId && mainView === 'work') || (config.windowRoomId && popoutDesk);
+  deskVisibleRef.current = !!(agentShown ?? homeShown); // .home-workarea 의 hidden 과 같은 식
   // 에이전트 쪽(Home: 목록 SessionList·책상)은 한 번 그린 뒤로는 숨겨 둔 채 남겨요: 탭이 0개인데 채팅 목록으로 바꿨다 돌아와도 목록의 스크롤·고른 줄이 그대로(.app 자식 순서·터미널 트리는 그대로).
   const homeWanted = homeShown || desk.tabs.length > 0 || list === 'agent' || agentShown;
   if (homeWanted) homeKept.current = true;
@@ -3915,7 +3920,7 @@ export default function App() {
         livePanels={sidePanes} liveOverlay={layout.overlay < sideW - 160 ? layout.overlay : 0 /* 칸보다 넓게 겹쳐 뜨면 본문을 줄이지 않고 덮음 */} previewPanels={previewPanels} previewChat={previewChat} sidesOf={previewSides} onSide={toggleRoomSide} onFocusWidth={onDeskWidths} mins={chatMins}
         entryOf={(id) => (snap && snap.room.id === id ? { snap } : roomCache.current.peek(id))} linkPreview={prefs.linkPreview !== false}
         zoomed={chatZoomed} onZoom={zoomChat} canReopen={chatCanReopen} onReopen={() => runChat('reopen')} previewFailed={previewFailed} onRetryPreview={retryPreview}
-        onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })}
+        onNew={() => setOverlay({ type: 'new' })} onNewDm={() => setOverlay({ type: 'dm' })} listHidden={sideHidden} onListUnfold={toggleSidebar}
         onListDrop={(room, target) => { dispatchChat({ type: 'drop', room, target }); setMainView('chat'); }} cover={chatCoverEl} />
     </ErrorBoundary>
   ));
@@ -3958,13 +3963,12 @@ export default function App() {
   const agentTaskCount = waitCounts({ agentRequests: soloRequests, waitingTerminals: waitingTerminals(desk.tabs, termStatus, waitingKeys) }).agentTasks;
   // 홈 숫자 카드: 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정 — 알림 판·에이전트 목록에서도 볼 수 있어 창이 따로 필요 없음).
   // 답을 기다리는 작업 → 에이전트 목록에서 기다리는 첫 작업(승인·질문이 걸린 그 자리), 없으면 에이전트 목록 · 나에게 온 질문 → 가장 급한 판정·질문의 그 글(HomeBoard 가 고름), 없으면 채널 목록 ·
-  // 오늘 끝난 작업 → 에이전트 목록의 가장 최근 날(오늘) 묶음. 안 읽은 메시지는 홈 안의 안 읽은 것 카드라 HomeBoard 가 맡아요.
-  const boardStat = (key, ask = null) => {
+  // 오늘 끝난 작업 → 오늘 끝난 가장 최근 작업(HomeBoard 가 고름, 홈 에이전트 줄을 누를 때와 같은 길), 없으면 에이전트 목록(MF-01). 안 읽은 메시지는 홈 안의 안 읽은 것 카드라 HomeBoard 가 맡아요.
+  const boardStat = (key, item = null) => {
     if (key === 'wait') return agentWaiting.length ? openAgentWaiting(agentWaiting[0]) : showList('agent');
-    if (key === 'ask') return ask ? openTurnItem(ask) : showList('channel');
-    showList('agent');
-    if (key === 'done') requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.solo-list .solo-day')?.scrollIntoView({ block: 'start' })));
-    return undefined;
+    if (key === 'ask') return item ? openTurnItem(item) : showList('channel');
+    if (key === 'done') return item ? openBoardAgent(item) : showList('agent');
+    return showList('agent');
   };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
   async function openBoardAgent(r) {
@@ -4111,11 +4115,14 @@ export default function App() {
           {chatStrips}
           {(() => {
             // 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
-            const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad });
+            // 목록을 접어 두었으면 '왼쪽 목록에서' 대신 '목록을 펼쳐' 안내와 [목록 펼치기] 보조 단추(MF-02)
+            const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad, listHidden: sideHidden });
             const dm = pane.action === 'dm';
             const primary = { label: <>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</>, onClick: () => setOverlay({ type: dm ? 'dm' : 'new' }) };
+            const secondary = pane.unfold ? { label: <><Icon.SidebarLeft size={14} />{tNow('nav.app.listUnfold')}</>, onClick: toggleSidebar } : undefined;
             const title = pane.kind === 'noChannels' ? tNow('nav.app.noChannels') : pane.kind === 'noDms' ? tNow('nav.app.noDms') : tNow('nav.app.nothingOpen');
-            return <Empty icon={<Icon.Chat size={22} />} title={title} desc={pane.kind === 'pick' ? tNow('nav.app.pickFromList') : undefined} primary={primary} />;
+            const desc = { pickChannel: tNow('nav.app.pickChannel'), pickDm: tNow('nav.app.pickDm'), unfoldChannel: tNow('nav.app.unfoldChannel'), unfoldDm: tNow('nav.app.unfoldDm') }[pane.hint];
+            return <Empty icon={<Icon.Chat size={22} />} title={title} desc={desc} primary={primary} secondary={secondary} />;
           })()}
         </main>
       ) : !homeShown && (() => {

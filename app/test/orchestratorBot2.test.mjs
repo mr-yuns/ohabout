@@ -200,7 +200,7 @@ test('봇이 답하지 못한 까닭: 없앤 "남의 글 다루기" 스위치 �
   iso.o.runAi = async () => { throw Object.assign(new Error('로그인 정보를 찾지 못해 안전 실행을 하지 못했어요.'), { friendly: true, code: 'isolation' }); };
   await iso.o.answerMention(3, 90);
   assert.deepEqual(iso.calls.find(([, p, b]) => p.endsWith('/ai-mention-claim') && b?.failed)[2], { device: 'dev-7', failed: true, reason: 'isolation_failed' });
-  assert.match(iso.notices[0][1], /동료님이 부른 봇이 안전 실행을 하지 못했어요/);
+  assert.match(iso.notices[0][1], /동료 님이 부른 봇이 안전 실행을 하지 못했어요/);
   assert.match(iso.notices[0][1], /설정 › 봇 › 안전 실행 상태/);
   // 그 밖의 오류는 까닭 없이 실패로만
   const other = harness();

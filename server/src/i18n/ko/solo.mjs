@@ -58,7 +58,7 @@ export default {
     one: '‘{name}’ 작업을 {verb}할까요?',
     many: (p, h) => `작업 ${h.number(p.n)}개를 ${p.verb}할까요?`,
     subDelete: '되돌릴 수 없어요.',
-    subClaude: 'Claude 작업은 이 목록에서만 숨겨요.',
+    subClaude: 'Claude Code 작업은 이 목록에서만 숨겨요.',
     subArchive: '보관된 작업에서 꺼낼 수 있어요.',
     workingOne: '지금 일하는 중이라 하던 일을 멈추고 {verb}해요.',
     workingMany: (p, h) => `${h.number(p.n)}개는 일하는 중이라 하던 일을 멈추고 ${p.verb}해요.`,
@@ -84,7 +84,7 @@ export default {
       fresh: (p, h) => `${h.number(p.n)}개는 아직 보내지 않은 새 작업이라 건너뛰었어요.`,
       unavailable: (p, h) => `${h.number(p.n)}개는 이 Mac에서 그 에이전트를 사용할 수 없는 상태이라 건너뛰었어요.`,
     },
-    claudeKept: 'Claude 작업은 Claude 앱 목록에 그대로 있어요.',
+    claudeKept: 'Claude Code 작업은 Claude 앱 목록에 그대로 있어요.',
     failed: (p, h) => `${h.number(p.n)}개는 하지 못했어요.`,
   },
   wait: {
