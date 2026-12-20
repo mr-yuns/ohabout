@@ -22,7 +22,7 @@ import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
-import { afterSent, replacesLink, resendStatus, retryAction, aiName, attachArg, attachFor, attachInfoFor, attachReset, fileProblems, fileRoom, imageProblem, uploadMemo } from './aiState.js';
+import { afterSent, replacesLink, resendStatus, retryAction, aiName, attachArg, attachFor, attachInfoFor, attachReset, fileProblems, fileRoom, forgetMacFiles, imageProblem, uploadMemo } from './aiState.js';
 import { readMacOnce } from './macRead.js';
 import { sniffImage } from '../../../app/electron/previewKind.mjs';
 import { fileSize } from '@app/lib/format.js';
@@ -597,7 +597,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
       if (attach.files.length && owner.current && owner.current !== macSid) toast(t('mobile.aiParts.filesClearedMac'), 'bad');
       attach.clear();
       store.memo = null;
-      for (const [tag, c] of store.links) store.links.set(tag, { ...c, list: [] }); // 실패 줄로 다시 보낼 때도 뺀 파일은 보내지 않아요
+      forgetMacFiles(store.links); // 파일이 있던 실패 줄은 이어 둔 내용을 지워, [다시 보내기]가 글만 보내지 않고 입력칸에서 다시 보내라고 알려요
     }
     if (macSid) owner.current = macSid;
   }, [macSid, !!limits]); // eslint-disable-line react-hooks/exhaustive-deps

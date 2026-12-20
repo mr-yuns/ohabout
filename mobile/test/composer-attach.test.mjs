@@ -277,3 +277,15 @@ test('보관 수명(ScopeFeed.attach, N2·N3): 이어 둔 내용은 실패 줄�
   feed.dropTag('t1');
   assert.equal(feed.attach.links.size, 0);
 });
+
+test('다른 Mac 을 고르면 파일이 있던 실패 줄의 이어 둔 내용만 지워요(글만 다시 보내지 않게)', async () => {
+  const { forgetMacFiles } = await import('../src/ui/aiState.js');
+  const links = new Map([
+    ['a', { tag: 'a', body: '파일', typed: '파일', list: [{ key: 'f1' }], img: null }],
+    ['b', { tag: 'b', body: '글만', typed: '글만', list: [], img: null }],
+    ['c', { tag: 'c', body: '그림', typed: '그림', list: [], img: { name: 'x.png' } }],
+  ]);
+  forgetMacFiles(links);
+  assert.deepEqual([...links.keys()], ['b', 'c']);
+  assert.equal(links.has('a'), false);
+});

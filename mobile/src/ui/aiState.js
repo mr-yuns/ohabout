@@ -228,6 +228,15 @@ export function attachInfoFor(got, sid) {
 }
 
 /** 입력칸의 파일을 비울 때: 이 첨부가 가리키는 Mac 이 실제로 바뀌었거나(owner → sid), 그 Mac 이 여러 파일을 받지 않을 때. Mac 이 잠깐 없으면('') 그대로 */
+/**
+ * 다른 Mac 을 골라 첨부를 비울 때 실패 줄의 이어 둔 내용(links: 표 → { list, … })도 정리해요: 파일이 있던 줄은 지워
+ * [다시 보내기]가 파일을 말없이 빼고 글만 보내지 않게 해요(누르면 입력칸에서 다시 보내라고 알림). 글·그림만 있던 줄은 그대로 둬요.
+ */
+export function forgetMacFiles(links) {
+  for (const [tag, c] of links) if (c?.list?.length) links.delete(tag);
+  return links;
+}
+
 export function attachReset(owner, sid, limits) {
   if (!sid) return false;
   return (!!owner && owner !== sid) || !limits;
