@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readKoSource as readFileSync } from './koSource.mjs';
+import { readFileSync as readRaw } from 'node:fs';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
 import { steerInput } from '../electron/ai/claude.mjs';
 import { codexSteerParams } from '../electron/ai/codex.mjs';
@@ -355,4 +356,17 @@ test('조정부: 통로를 열고 닫을 때 범위 상태(extra.steer)에 지�
   orch.steerOpen(1, { key: {}, send: async () => true, ai: 'claude' });
   orch.steerClose(1, {});
   assert.equal(orch.live.extra(1).steer, 'now');
+});
+
+test('입력칸 안내·보내기 단추는 지금 끼워 넣을 수 있는지(extra.steer)를 보고 사실대로 말함, 승인 중 끼워 넣으면 승인 칸 밑에 한 줄', () => {
+  const panel = readRaw(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8'); // 번역 키 그대로 봐요
+  const parts = readRaw(new URL('../src/components/AiParts.jsx', import.meta.url), 'utf8');
+  assert.match(panel, /const steerMode = working \? String\(live\.extra\?\.steer \|\| ''\) : '';/);
+  // 끼워 넣을 수 없으면 "끝난 뒤 보내요", 대기 요청을 ⌘Enter 로 보내는 안내는 끼워 넣을 수 있을 때만
+  assert.match(panel, /const queueHint = !steerMode \? t\('ai\.chat\.busyAfter'\)/);
+  assert.match(panel, /steerMode === 'plan' \? 'ai\.chat\.sendFirstQueuedPlan' : 'ai\.chat\.sendFirstQueued'/);
+  assert.match(panel, /steerMode === 'now' \? 'ai\.chat\.sendNow' : steerMode === 'plan' \? 'ai\.chat\.sendPlan' : 'ai\.chat\.sendLater'/);
+  assert.match(panel, /if \(!item\.canSteer \|\| !steerMode\)/);
+  assert.match(panel, /<ApprovalDock list=\{dock\}.*note=\{shownNote\} \/>/);
+  assert.match(parts, /note \? <p className="hint" role="status">\{note\}<\/p> : null/);
 });
