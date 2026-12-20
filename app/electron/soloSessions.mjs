@@ -12,6 +12,7 @@ import { codexStoredImages } from './codexStoredImages.mjs';
 import { sessionImageData, PAGE_IMAGE_CHARS } from './sessionImages.mjs';
 import { showTool, finishTool, claudeResultStatus, claudeAnswers } from './ai/claude.mjs';
 import { showCodexEvent } from './ai/codex.mjs';
+import { codexAutomationItem, codexReplyShown } from './ai/codexMarkup.mjs';
 import { clipName, normSessionId, parseSolo, soloKey } from './soloScope.mjs';
 import { t as tr } from '../core/i18n/index.mjs';
 
@@ -317,12 +318,16 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
     const ended = Number(t.completedAt) * 1000;
     const took = Number(t.durationMs) > 0 ? Number(t.durationMs) : Number.isFinite(started) && started > 0 && Number.isFinite(ended) && ended > started ? ended - started : 0;
     const close = (last = false) => { reply.close(out, { turnRef: t.id, ...(last && took ? { took } : {}) }); n += 1; };
-    for (const it of Array.isArray(t.items) ? t.items : []) {
+    const items = Array.isArray(t.items) ? t.items : [];
+    // 예약 실행(Codex 앱의 heartbeat 자동화) 차례: 요청 봉투는 그 지시만 내 말로, 답 봉투는 보일 글만(codexMarkup.mjs)
+    const heartbeat = items.some((it) => codexAutomationItem(it));
+    for (const it of items) {
       if (!it || typeof it !== 'object') continue;
-      if (it.type === 'userMessage') {
+      const request = codexAutomationItem(it);
+      if (it.type === 'userMessage' || request) {
         close();
         const id = `h-${it.id || `${t.id}-u${n}`}`;
-        const message = codexUserMessage(it, { id, turnId: t.id, cwd, onImage });
+        const message = request ? { text: request.instructions, scheduled: true } : codexUserMessage(it, { id, turnId: t.id, cwd, onImage });
         if (message.text || message.files?.length) out.push({ id, type: 'me', ...message, ...(when ? { at: when } : {}), history: true, turnRef: t.id });
         continue;
       }
@@ -333,7 +338,11 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
         reply.thought(summary.join('\n\n'), { startedAt: Number(it.startedAtMs) || 0, endedAt: Number(it.completedAtMs) || 0 });
         continue;
       }
-      if (it.type === 'agentMessage') { if (String(it.text || '').trim()) { feed.part(); feed.text(String(it.text)); feed.part(); } continue; }
+      if (it.type === 'agentMessage') {
+        const shown = codexReplyShown(it.text, { heartbeat });
+        if (shown.trim()) { feed.part(); feed.text(shown); feed.part(); }
+        continue;
+      }
       showCodexEvent(feed, 'item/started', { item: it }, { cwd, fileChanges });
       showCodexEvent(feed, 'item/completed', { item: it }, { cwd, fileChanges, stopping: () => t.status === 'interrupted' });
     }

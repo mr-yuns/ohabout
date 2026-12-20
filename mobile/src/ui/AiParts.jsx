@@ -303,7 +303,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           {e.cut ? <span className="ai-cut">{t('mobile.aiParts.cut')}</span> : null}
         </div>
         <span className="ai-meta">
-          {e.failed ? <><Icon.Info size={13} /> {t('mobile.aiParts.failedSend', { reason: e.failed })}</> : e.local && !e.sent ? <><Spinner small /> {t('chat.msg.pending.sending')}</> : when}
+          {e.failed ? <><Icon.Info size={13} /> {t('mobile.aiParts.failedSend', { reason: e.failed })}</> : e.local && !e.sent ? <><Spinner small /> {t('chat.msg.pending.sending')}</> : e.scheduled ? [t('ai.chat.scheduledRun'), when].filter(Boolean).join(' · ') : when}
         </span>
         {extra ? extra(e) : null}
         {e.failed ? (

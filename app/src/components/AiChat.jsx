@@ -229,6 +229,8 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
             <div className="ai-me selectable" title={e.at ? clock(e.at) : undefined}>{e.text}</div>
             {/* 일하는 중에 도는 작업에 이어 넣은 말 */}
             {e.steered && <div className="ai-me-note">{t('ai.chat.steered')}</div>}
+            {/* Codex 앱의 예약 실행(heartbeat 자동화)이 보낸 요청: Codex 앱처럼 지시만 보이고 보낸 곳을 작게 알려요 */}
+            {e.scheduled && <div className="ai-me-note">{t('ai.chat.scheduledRun')}</div>}
             {/* 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7): 채널 패널·에이전트 탭이 같은 기록을 봐요 */}
             {e.via === 'desk' && <div className="ai-me-note">{deskSent()}</div>}
             {/* 봇 카드에서 넘겨받은 요청(3b): 요청한 사람·[다시 하기](채널 쪽 부품) */}

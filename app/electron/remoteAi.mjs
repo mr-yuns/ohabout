@@ -461,6 +461,8 @@ export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {
     ...(e.type === 'ai' && Number.isSafeInteger(e.decisionReview?.questionId) && e.decisionReview.questionId > 0 && Number.isSafeInteger(e.decisionReview.questionRev) && e.decisionReview.questionRev >= 0
       ? { decisionReview: { questionId: e.decisionReview.questionId, questionRev: e.decisionReview.questionRev } } : {}),
     ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image })) } : {}),
+    // Codex 앱의 예약 실행이 보낸 요청(내 말 줄): 폰도 Mac 처럼 "예약 실행이 보냄"을 붙여요.
+    ...(e.type === 'me' && e.scheduled === true ? { scheduled: true } : {}),
     // 바뀐 파일 수: Mac 의 "파일 N개 바뀜" 카드와 같은 셈(고친 파일 조각 + 폴더 견주기, 경로마다 한 번). 예전에는 폴더 견주기만 세어 폰이 적게 보였어요(배포 전 확인 G).
     ...changedCount(e),
     // 백그라운드 결과 줄(설계 agent-visibility 3.4): 스스로 답한 차례(auto: true·작업 이름 autoTask)·차례 사이 편집(auto 'edit'·bg: 누가·파일 이름)·

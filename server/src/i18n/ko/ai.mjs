@@ -428,6 +428,7 @@ export default {
     contextNotices: '새 판정 알림 {n}건을 함께 보냈어요.',
     deskSent: '에이전트 탭에서 보냄',
     steered: '진행 중에 보냄',
+    scheduledRun: '예약 실행이 보냄',
     editSend: '수정해서 보내기',
     rewindTip: '이 말과 그 아래 기록을 잊고, 이 말을 입력칸으로 가져와요.',
     rewindHere: '여기서부터 다시',

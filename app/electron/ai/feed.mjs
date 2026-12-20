@@ -231,9 +231,20 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
   const byId = (id) => (at.has(id) ? at.get(id) : -1);
   const refs = []; // 참고 자료: AI 가 실제로 읽은 파일·웹 페이지와 찾아본 말
   const subOpen = new Map(); // 보조 AI 칸 id → 이어 쓰는 중인 그 보조 AI 의 글 조각 자리
+  const textKeys = new Map(); // textAs 의 key → 그 글 조각 자리
   return {
     // 답·중간 설명 글의 조각을 이어 붙입니다.
     text(delta) { write('text', delta); },
+    // 메시지 하나의 글을 통째로 바꿉니다(받은 글에서 앱 전용 표시를 걷어 낸 글, Codex). key 가 같으면 같은 조각을 고치고, 빈 글이면 새 조각을 만들지 않습니다.
+    textAs(key, full) {
+      const s = String(full ?? '');
+      const i = textKeys.get(key);
+      if (i !== undefined && parts[i]) { if (parts[i].text !== s) set(i, { text: s }); return; }
+      if (!s) return;
+      close();
+      open = push({ id: nid('t'), kind: 'text', text: s });
+      textKeys.set(key, open);
+    },
     // 생각(추론) 글의 조각을 이어 붙입니다.
     thinking(delta) { write('thinking', delta); },
     // 생각 요약의 다음 부분: 같은 생각 칸 안에서 문단만 나눕니다.

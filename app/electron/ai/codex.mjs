@@ -21,6 +21,7 @@ import { codexRuleChoice, codexRuleDecision } from './permissionRules.mjs';
 import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
 import { codexMcpRows, CODEX_MCP_NAME } from '../sessionControl.mjs';
 import { liveFeed, subFeed, lineDiff } from './feed.mjs';
+import { codexReplyShown, codexReplyText } from './codexMarkup.mjs';
 import { keepImage, keepImageFile } from './aiStore.mjs';
 import * as appLog from '../appLog.mjs';
 import { maskSecrets } from '../secrets.mjs';
@@ -31,6 +32,14 @@ import { NC_BRIDGE } from '../askMcp.mjs';
 
 // 이번 실행에서 이미 보인 Codex 설정 파일 경고(statusLine.mjs 의 config 표시)
 const SHOWN_CONFIG_NOTES = new Set();
+// 피드마다 받는 중인 답 글(메시지 번호 → { raw }). 받은 조각을 모아 두었다가 표시를 걷어 낸 글로 조각을 고쳐 씁니다.
+const SAID = new WeakMap();
+function saidOf(feed, id) {
+  let m = SAID.get(feed);
+  if (!m) SAID.set(feed, (m = new Map()));
+  if (!m.has(id)) m.set(id, { raw: '' });
+  return m.get(id);
+}
 
 // 쓰지 않는 동안에는 app-server 를 내려 둡니다(로그인만 해도 계속 떠 있지 않게).
 const IDLE_STOP_MS = 5 * 60e3;
@@ -920,7 +929,7 @@ export async function codexSide({ threadId = '', cwd = '', question, model = '',
       const listener = (method, params) => {
         if (params?.threadId !== tid) return;
         if (method === 'turn/started') turnId = params.turn?.id || turnId;
-        if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = params.item.text;
+        if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = codexReplyShown(params.item.text) || text;
         if (method === 'turn/completed') {
           off();
           if (params.turn?.status === 'completed') resolve({ text: String(text).trim() });
@@ -1230,7 +1239,17 @@ const firstChild = (item) => (Array.isArray(item?.receiverThreadIds) ? item.rece
 export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onEdit, onEditDone, fileChanges, stopping = null } = {}) {
   const item = params.item || {};
   const base = (p) => String(p || '').split('/').pop();
-  if (method === 'item/agentMessage/delta') { feed.text(params.delta); sayProgress(onProgress, 'agents.progress.writing'); return; }
+  // 답 글: 받은 만큼을 모아 Codex 앱 전용 표시(지시 줄 등, codexMarkup.mjs)를 걷어 낸 글로 그 메시지의 조각을 고쳐 씁니다.
+  // 보조 AI 피드(textAs 가 없음)는 예전처럼 조각을 이어 붙입니다.
+  if (method === 'item/agentMessage/delta') {
+    if (feed.textAs && params.itemId) {
+      const said = saidOf(feed, params.itemId);
+      said.raw += String(params.delta ?? '');
+      feed.textAs(params.itemId, codexReplyText(said.raw, { streaming: true }).text);
+    } else feed.text(params.delta);
+    sayProgress(onProgress, 'agents.progress.writing');
+    return;
+  }
   if (method === 'item/reasoning/summaryTextDelta') { feed.thinking(params.delta); sayProgress(onProgress, 'agents.progress.thinking'); return; }
   if (method === 'item/reasoning/summaryPartAdded') { feed.thinkingBreak(); return; }
   if (method === 'item/commandExecution/outputDelta') { feed.output(params.itemId, params.delta); return; }
@@ -1254,6 +1273,7 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
     return;
   }
   if (method === 'item/started') {
+    if (item.type === 'agentMessage' && feed.textAs && item.id) saidOf(feed, item.id);
     if (['agentMessage', 'reasoning'].includes(item.type)) return feed.part();
     if (item.type === 'commandExecution') {
       sayProgress(onProgress, 'agents.progress.investigating', {}, 'tool');
@@ -1292,6 +1312,12 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
   }
   if (method === 'item/completed') {
     if (item.type === 'reasoning') return feed.part();
+    // 다 받은 답 글: 시작·조각을 받은 메시지면 끝난 글(item.text)로 한 번 더 맞춥니다(조각으로 받은 글과 다를 수 있음).
+    if (item.type === 'agentMessage' && feed.textAs && SAID.get(feed)?.has(item.id) && typeof item.text === 'string') {
+      SAID.get(feed).delete(item.id);
+      feed.textAs(item.id, codexReplyShown(item.text));
+      return;
+    }
     if (item.type === 'commandExecution') {
       const failed = (item.status === 'completed' && typeof item.exitCode === 'number' && item.exitCode !== 0) || item.status === 'failed';
       // 사람이 멈춘 뒤 신호로 끊긴 명령은 "멈춤"(실패로 세지 않음). 거절(declined)은 feed 가 "거절함"으로 바꿈.
@@ -1714,7 +1740,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
         const t = params.tokenUsage || {};
         if (t.last?.totalTokens && t.modelContextWindow) usage = { used: t.last.totalTokens, window: t.modelContextWindow, ...codexTokens(t.last) };
       }
-      if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = params.item.text;
+      if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = codexReplyShown(params.item.text) || text;
       // 목표의 차례가 끝나도 Codex 가 다음 차례를 이어 시작할 수 있어 잠깐 기다립니다(그 사이 turn/started 가 오면 계속 받음).
       if (method === 'turn/completed' && special === 'goal' && params.turn?.status === 'completed' && goalNow?.status === 'active') {
         clearTimeout(goalTimer);
