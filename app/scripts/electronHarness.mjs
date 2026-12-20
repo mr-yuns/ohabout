@@ -112,18 +112,22 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
   if (p.includes('\u2064')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).workLive(o.onPart, o.onProgress); await new Promise((r) => o.signal?.addEventListener?.('abort', r)); });
   // 채널 작업 공간 촬영용: 끝나는 차례 하나(생각·도구·중간 글·고친 파일 뒤 답 글). 끝나면 기록 줄이 되어 보기 방식대로 그려져요.
   if (p.includes('\u2065')) return { text: await (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).deployLive(o.onPart), sessionId: o.sessionId || 'shot-ws-1', threadId: o.threadId || 'shot-ws-1' };
-  if (p.includes('\u2063')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).cartLive(o.onPart, o.cwd || ''); return o.askApproval({ ai: 'claude', tool: 'Bash', input: { command: 'npm test -- cart', description: '시험 실행' }, rule: { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', dests: ['session', 'localSettings', 'userSettings'], dest: 'session' }, onRule() {}, signal: o.signal }); });
+  // 일하는 중 지금 보내기 통로: Claude 열린 세션·Codex 보통 차례처럼 승인을 기다리는 동안에도 받아요(실행부 onSteer). ACP 는 실행부가 주지 않아 o.onSteer 가 없어요.
+  const steerable = (plan = false) => (p.includes('[통로 없음]') ? undefined : o.onSteer?.({ send: async () => true, ...(plan ? { plan: true } : {}) })); // [통로 없음]: ACP·Codex 검토·압축처럼 받지 못하는 실행
+  if (p.includes('\u2063')) return hold(async () => { steerable(); (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).cartLive(o.onPart, o.cwd || ''); return o.askApproval({ ai: 'claude', tool: 'Bash', input: { command: 'npm test -- cart', description: '시험 실행' }, rule: { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', dests: ['session', 'localSettings', 'userSettings'], dest: 'session' }, onRule() {}, signal: o.signal }); });
   // 승인 여러 건(입력칸 위 승인 칸의 "1/3" 촬영용): 한 차례에 세 요청이 동시에 기다려요.
-  if (p.includes('[승인 3건]')) return hold(() => Promise.all([
+  if (p.includes('[승인 3건]')) return hold(() => (steerable(), Promise.all([
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- csv', description: '시험 실행' }, signal: o.signal }),
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'rm -rf dist && npm run build', description: '빌드 다시 하기' }, signal: o.signal }),
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'git commit -am "export csv"' }, signal: o.signal }),
-  ]));
+  ])));
   // 스스로 이어 답한 차례(빈 말 + attach, 설계 agent-activity 단계 A 촬영의 [작업판 이어] 뒤): shotParts.mjs visAuto
   if (!p && o.attach) return (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).visAuto(o);
   // 에이전트 진행 표시 촬영(설계 agent-visibility): 작업판·한도 기다림·이어 가기(shotParts.mjs visRun)
   if (p.includes('[작업판') || p.includes('[한도]') || p.startsWith('사용 한도가 풀렸습니다')) return (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).visRun(o, p);
-  if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
+  // Codex 계획 승인 카드(일하는 중 보낸 말은 계획에 고칠 점): 계획 카드가 떠 있는 동안 통로는 plan
+  if (p.includes('[계획 카드]')) return hold(() => { steerable(true); return o.askApproval({ ai: 'codex', tool: '계획', kind: 'plan', detail: '1. cart.js 의 total 을 수량 기준으로 고치기\\n2. 시험 돌리기', noRemember: true, planChoices: [['plan-default', '승인하고 진행', ''], ['plan-acceptEdits', '자동으로 진행', '']], signal: o.signal }); });
+  if (p.includes('[승인]')) return hold(() => (steerable(), o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal })));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
   // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.
   if (String(o.system || '').includes('발췌')) {

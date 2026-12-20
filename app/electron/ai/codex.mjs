@@ -21,6 +21,7 @@ import { codexRuleChoice, codexRuleDecision } from './permissionRules.mjs';
 import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
 import { codexMcpRows, CODEX_MCP_NAME } from '../sessionControl.mjs';
 import { liveFeed, subFeed, lineDiff } from './feed.mjs';
+import { codexReplyShown, codexReplyText } from './codexMarkup.mjs';
 import { keepImage, keepImageFile } from './aiStore.mjs';
 import * as appLog from '../appLog.mjs';
 import { maskSecrets } from '../secrets.mjs';
@@ -31,6 +32,21 @@ import { NC_BRIDGE } from '../askMcp.mjs';
 
 // 이번 실행에서 이미 보인 Codex 설정 파일 경고(statusLine.mjs 의 config 표시)
 const SHOWN_CONFIG_NOTES = new Set();
+// 피드마다 받는 중인 답 글(메시지 번호 → { raw, phase }). 받은 조각을 모아 두었다가 표시를 걷어 낸 글로 조각을 고쳐 씁니다.
+// 보조 에이전트 피드(subFeed)는 이벤트마다 새로 만들어지므로 본 피드(store)에 "보조 칸/번호"로 모아요.
+const SAID = new WeakMap();
+const saidKey = (feed, id) => (feed.storeKey ? feed.storeKey(id) : id);
+function saidOf(feed, id, phase) {
+  const store = feed.store || feed;
+  let m = SAID.get(store);
+  if (!m) SAID.set(store, (m = new Map()));
+  const k = saidKey(feed, id);
+  if (!m.has(k)) m.set(k, { raw: '', phase: phase ?? null });
+  else if (phase) m.get(k).phase = phase;
+  return m.get(k);
+}
+const saidHas = (feed, id) => !!SAID.get(feed.store || feed)?.has(saidKey(feed, id));
+const saidDrop = (feed, id) => SAID.get(feed.store || feed)?.delete(saidKey(feed, id));
 
 // 쓰지 않는 동안에는 app-server 를 내려 둡니다(로그인만 해도 계속 떠 있지 않게).
 const IDLE_STOP_MS = 5 * 60e3;
@@ -920,7 +936,7 @@ export async function codexSide({ threadId = '', cwd = '', question, model = '',
       const listener = (method, params) => {
         if (params?.threadId !== tid) return;
         if (method === 'turn/started') turnId = params.turn?.id || turnId;
-        if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = params.item.text;
+        if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = codexReplyShown(params.item.text, { phase: params.item.phase }) || text;
         if (method === 'turn/completed') {
           off();
           if (params.turn?.status === 'completed') resolve({ text: String(text).trim() });
@@ -1230,7 +1246,17 @@ const firstChild = (item) => (Array.isArray(item?.receiverThreadIds) ? item.rece
 export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onEdit, onEditDone, fileChanges, stopping = null } = {}) {
   const item = params.item || {};
   const base = (p) => String(p || '').split('/').pop();
-  if (method === 'item/agentMessage/delta') { feed.text(params.delta); sayProgress(onProgress, 'agents.progress.writing'); return; }
+  // 답 글: 받은 만큼을 모아 Codex 앱 전용 표시(지시 줄 등, codexMarkup.mjs)를 걷어 낸 글로 그 메시지의 조각을 고쳐 씁니다.
+  // 보조 에이전트 피드도 같은 길로(subFeed.textAs). textAs 가 없는 피드만 예전처럼 조각을 이어 붙입니다.
+  if (method === 'item/agentMessage/delta') {
+    if (feed.textAs && params.itemId) {
+      const said = saidOf(feed, params.itemId);
+      said.raw += String(params.delta ?? '');
+      feed.textAs(params.itemId, codexReplyText(said.raw, { streaming: true, phase: said.phase }).text);
+    } else feed.text(params.delta);
+    sayProgress(onProgress, 'agents.progress.writing');
+    return;
+  }
   if (method === 'item/reasoning/summaryTextDelta') { feed.thinking(params.delta); sayProgress(onProgress, 'agents.progress.thinking'); return; }
   if (method === 'item/reasoning/summaryPartAdded') { feed.thinkingBreak(); return; }
   if (method === 'item/commandExecution/outputDelta') { feed.output(params.itemId, params.delta); return; }
@@ -1254,6 +1280,7 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
     return;
   }
   if (method === 'item/started') {
+    if (item.type === 'agentMessage' && feed.textAs && item.id) saidOf(feed, item.id, item.phase);
     if (['agentMessage', 'reasoning'].includes(item.type)) return feed.part();
     if (item.type === 'commandExecution') {
       sayProgress(onProgress, 'agents.progress.investigating', {}, 'tool');
@@ -1292,6 +1319,12 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
   }
   if (method === 'item/completed') {
     if (item.type === 'reasoning') return feed.part();
+    // 다 받은 답 글: 시작·조각을 받은 메시지면 끝난 글(item.text)로 한 번 더 맞춥니다(조각으로 받은 글과 다를 수 있음).
+    if (item.type === 'agentMessage' && feed.textAs && saidHas(feed, item.id) && typeof item.text === 'string') {
+      saidDrop(feed, item.id);
+      feed.textAs(item.id, codexReplyShown(item.text, { phase: item.phase }));
+      return;
+    }
     if (item.type === 'commandExecution') {
       const failed = (item.status === 'completed' && typeof item.exitCode === 'number' && item.exitCode !== 0) || item.status === 'failed';
       // 사람이 멈춘 뒤 신호로 끊긴 명령은 "멈춤"(실패로 세지 않음). 거절(declined)은 feed 가 "거절함"으로 바꿈.
@@ -1387,6 +1420,10 @@ export async function codexGoal(threadId, { action = 'get', objective = '' } = {
 
 // 계획 승인 카드의 "승인한 뒤" 선택지(Codex): 고르기 전 승인 방식 그대로 · 자동(작업 폴더 안은 묻지 않고 고침)
 export const codexPlanChoices = () => [['plan-default', tr('agents.codex.planNow'), tr('agents.codex.planNowDesc')], ['plan-acceptEdits', tr('agents.codex.planAuto'), tr('agents.codex.planAutoDesc')]];
+// 계획 승인 카드를 닫은 까닭(AbortSignal reason): 카드가 떠 있는 동안 보낸 말을 계획에 고칠 점으로 받음. 메인은 이 까닭이면 멈춤이 아니라 [계속 계획]으로 적어요(main.mjs waitForApproval).
+export const PLAN_FEEDBACK = 'plan-feedback';
+// 승인 카드가 닫힌 까닭 → 메인 waitForApproval 의 how: 계획에 고칠 점으로 닫은 것은 [계속 계획](feedback, 칸은 거절 'deny'), 그 밖은 멈춤(abort, 칸은 'stopped')
+export const approvalAbortHow = (signal) => (signal?.reason === PLAN_FEEDBACK ? 'feedback' : 'abort');
 // 계획을 승인한 뒤 보통 모드로 보내는 말(Codex 앱의 "이 계획대로 구현"과 같은 뜻)
 export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계획대로 진행해 주세요.'; // hangul-ok: AI-facing text the model reads
 
@@ -1399,7 +1436,8 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   const special = mode === 'chat' && (op === 'compact' || op === 'review' || op === 'goal') ? op : '';
   if (special === 'goal' && !String(prompt || '').trim()) throw new CodexError(tr('agents.codex.goalNeeded'), 'codex_op');
   if (special === 'compact' && !threadId) throw new CodexError(tr('agents.codex.nothingToCompact'), 'codex_op');
-  const askApproval = req => signal.aborted ? 'deny' : approve({ ...req, signal });
+  // 승인 카드는 이 실행이 멈추면 닫혀요. 카드마다 따로 닫을 까닭이 있으면(계획 카드의 고칠 점, PLAN_FEEDBACK) 둘 중 먼저 온 것으로 닫혀요(까닭도 그대로).
+  const askApproval = req => signal?.aborted ? 'deny' : approve({ ...req, signal: req.signal && req.signal !== signal ? (signal ? AbortSignal.any([signal, req.signal]) : req.signal) : signal });
   const isolated = mode === 'question' || mode === 'summary';
   // 내 대화에서는 MCP 도구가 담당자의 Codex 설정(도구별 승인 방식)을 그대로 따릅니다.
   // 질문 조사·요약에서는 설정에 있는 MCP 서버·플러그인을 이 스레드에서 끕니다.
@@ -1595,9 +1633,20 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     }
   };
   let turnOver = false; // turn 이 끝났거나 멈췄으면 더 끼워 넣지 않습니다.
+  // 계획 승인 카드를 기다리는 동안({ ctrl, feedback }): 도는 turn 이 없어 turn/steer 가 받지 않아요("no active turn to steer").
+  // 그때 보낸 말은 계획에 고칠 점으로 받아, 카드를 [계속 계획]으로 닫고 그 말로 계획 차례를 다시 돌려요(Codex 앱에서 계획 아래 입력칸에 쓰면 계획을 고쳐 다시 내는 것과 같음).
+  let planAsk = null;
   // 시작 확인 전에 들어온 후속 입력도 같은 턴 번호가 도착하면 이어 넣습니다. 종료되거나 다른 턴으로 바뀌면 원래 큐가 처리합니다.
   const steer = mode === 'chat' && onSteer && !special ? async (text) => {
     if (turnOver || signal?.aborted) return false;
+    if (planAsk) {
+      if (planAsk.feedback !== null) return false; // 고칠 점은 한 번에 하나(다음 말은 다시 낸 계획에)
+      planAsk.feedback = String(text);
+      // 받았다고 답하는 것은 그 말로 계획 차례를 실제로 다시 돌릴 때(sent(true))예요. 그 사이 멈추면 false 라 그 말은 대기열로 가요(기록에 "진행 중에 보냄"만 남고 사라지지 않게).
+      const sent = new Promise((resolve) => { planAsk.sent = resolve; });
+      planAsk.ctrl.abort(PLAN_FEEDBACK);
+      return sent;
+    }
     const target = turnId || await firstStarted.promise;
     if (!target || target !== turnId || turnOver || signal?.aborted) return false;
     try {
@@ -1714,7 +1763,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
         const t = params.tokenUsage || {};
         if (t.last?.totalTokens && t.modelContextWindow) usage = { used: t.last.totalTokens, window: t.modelContextWindow, ...codexTokens(t.last) };
       }
-      if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = params.item.text;
+      if (method === 'item/completed' && params.item?.type === 'agentMessage' && params.item.text) text = codexReplyShown(params.item.text, { phase: params.item.phase }) || text;
       // 목표의 차례가 끝나도 Codex 가 다음 차례를 이어 시작할 수 있어 잠깐 기다립니다(그 사이 turn/started 가 오면 계속 받음).
       if (method === 'turn/completed' && special === 'goal' && params.turn?.status === 'completed' && goalNow?.status === 'active') {
         clearTimeout(goalTimer);
@@ -1783,8 +1832,30 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const turnPrompt = restarted && sessionFallbackPrompt ? sessionFallbackPrompt : prompt;
     result = await runTurn(codexInput(mode, turnPrompt, images, skills), turnContext ? { ...first, additionalContext: turnContext } : first);
     // 계획을 받았으면 승인 카드로 묻고, 승인하면 보통 모드로 이어서 진행합니다. [계속 계획]이면 계획을 답으로 두고 계획 모드에 머뭅니다.
+    // 카드가 떠 있는 동안 보낸 말(일하는 중에 보내기)은 고칠 점: 카드를 닫고 그 말로 계획 차례를 다시 돌려 새 계획을 다시 묻습니다.
+    let answer = null;
+    while (planned && planText) {
+      const ask = { ctrl: new AbortController(), feedback: null, sent: null };
+      planAsk = ask;
+      if (steer) onSteer({ send: steer, plan: true });
+      try {
+        answer = await askApproval({ ai: 'codex', tool: tr('agents.look.plan'), kind: 'plan', detail: planText, noRemember: true, planChoices: codexPlanChoices(), signal: ask.ctrl.signal });
+      } catch (e) {
+        ask.sent?.(false);
+        throw e;
+      } finally {
+        planAsk = null;
+        if (steer && !signal?.aborted) onSteer({ send: steer });
+      }
+      if (ask.feedback === null) break;
+      if (signal?.aborted) { ask.sent?.(false); break; }
+      ask.sent?.(true);
+      // 고칠 점으로 계획 차례를 다시 돌려요(계획 모드 그대로). 새 계획이 오면 다시 묻고, 계획 없이 끝나면 그 답을 둬요.
+      planText = '';
+      answer = null;
+      result = await runTurn(codexInput(mode, ask.feedback, [], []), collabFor('plan'));
+    }
     if (planned && planText) {
-      const answer = await askApproval({ ai: 'codex', tool: tr('agents.look.plan'), kind: 'plan', detail: planText, noRemember: true, planChoices: codexPlanChoices(), signal });
       if (answer === 'plan-default' || answer === 'plan-acceptEdits') {
         nextApproval = answer === 'plan-acceptEdits' ? 'auto' : '';
         planned = false;

@@ -559,7 +559,7 @@ function DockedRow({ req, p, onGo, count = 1 }) {
  * 입력칸 바로 위의 승인 칸(Codex·Claude 앱처럼): 기다리는 승인·질문·계획 카드를 칸 너비로 보입니다. 여러 건이면 하나씩 "1/3"과 ‹ › 로 넘깁니다.
  * list: dockParts() 의 결과 · index: 보고 있는 자리 · onPick(요청 번호): 다른 요청으로 옮기기. 카드는 말풍선 안에서 그리던 것과 같은 부품이라 답하는 방식(사람이 누른 입력만 승인)은 그대로입니다.
  */
-export function ApprovalDock({ list, index, onPick, onToast, dockRef }) {
+export function ApprovalDock({ list, index, onPick, onToast, dockRef, note = '' }) {
   const { t } = useT();
   if (index < 0 || !list[index]) return null;
   const cur = list[index];
@@ -570,6 +570,8 @@ export function ApprovalDock({ list, index, onPick, onToast, dockRef }) {
       <DockPagerCtx.Provider value={n > 1 ? { index, n, go } : null}>
         <ApprovalPart key={cur.id} p={cur.part} req={cur.req} onToast={onToast} />
       </DockPagerCtx.Provider>
+      {/* 이 카드에 답을 기다리는 동안 끼워 넣은 말이 있으면: AI 는 답한 뒤 그 말을 봐요(덧붙이기, 카드는 그대로) */}
+      {note ? <p className="hint" role="status">{note}</p> : null}
     </div>
   );
 }

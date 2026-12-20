@@ -18,8 +18,8 @@ import { activeChains } from '@core/botChain.mjs';
 import { chainStopBody, liveBotCalls, statusSummary, statusText } from '@app/lib/statusLine.js';
 import FileViewer from './FileViewer.jsx';
 import MobileMessageEdit from './MobileMessageEdit.jsx';
-import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
-import { setRoomClockSkew } from '@app/lib/roomCache.js';
+import { editPicks, editText, mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
+import { roomNow, setRoomClockSkew } from '@app/lib/roomCache.js';
 import { editAnswers } from '@app/lib/msgEdit.js';
 import StageAssignment from './StageAssignment.jsx';
 import { pastOwnerName } from '@app/lib/stageAssignment.js';
@@ -420,6 +420,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     for (const node of el.querySelectorAll('article.msg.pending')) watch.observe(node);
     return () => watch.disconnect();
   }, [pendingKey]);
+  // 고치기 카드(MobileMessageEdit)는 입력칸보다 높아 맨 아래 글을 덮을 수 있어요. 카드가 자리 잡은 뒤 고치는 글을 보이는 곳으로 옮겨요.
+  const editingId = messageChange?.message.id;
+  useEffect(() => {
+    if (!editingId) return undefined;
+    const frame = requestAnimationFrame(() => scroller.current?.querySelector(`[id="m-${Number(editingId)}"]`)?.scrollIntoView({ block: 'nearest' }));
+    return () => cancelAnimationFrame(frame);
+  }, [editingId]);
 
   // 새 글이 오면 맨 아래에 있을 때만 따라 내려갑니다. 지난 글을 앞에 붙이면 보던 자리를 지킵니다.
   // 처음 열 때는 처음 안 읽은 글(또는 알림으로 연 글)부터 보여 줍니다.
@@ -1131,7 +1138,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         {/* 내 글 고치기(B5): 입력칸 자리에서. 쓰던 새 글은 아래 입력칸에 그대로 남아요(고치는 동안 숨기기만) */}
         {messageChange && !pick ? (
           <MobileMessageEdit key={`${messageChange.message.id}:${messageChange.mode}`} change={messageChange} canWrite={canWrite} onApply={changeOwnMessage} onCancel={() => { if (!changingMessage.current) setMessageChange(null); }}
-            answered={messageChange.mode === 'edit' && editAnswers(byId.get(messageChange.message.id) || messageChange.message, all).answered} />
+            answers={messageChange.mode === 'edit' ? editAnswers(byId.get(messageChange.message.id) || messageChange.message, all, { now: roomNow() }) : null}
+            recall={(text) => editPicks(byId.get(messageChange.message.id) || messageChange.message, editText(text), snap?.members, me.id, !!dm).aiMentions || []} />
         ) : null}
         <div style={{ display: pick || messageChange ? 'none' : 'contents' }}>
         <Composer

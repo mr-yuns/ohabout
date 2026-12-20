@@ -390,6 +390,7 @@ export default {
     resumeFailed: 'Codex 작업을 이어 가지 못했어요. {problem} ‘새 작업으로 시작’을 눌러 주세요.',
     startFailed: 'Codex를 시작하지 못했어요. {problem} Codex를 최신 버전으로 올려 주세요.',
     hookWaiting: (p) => `Codex 훅 ‘${p.name}’${josa(p.name, '은/는')} 허용을 기다려서 돌지 않았어요. Codex 앱이나 터미널의 /hooks 에서 검토해 허용하면 Oh! About에서도 돌아요.`,
+    quietRun: '예약 실행이 알릴 내용 없이 끝났어요.',
     savedAt: '저장한 곳: {path}',
     mcpConfirm: '{server} 확인 요청',
     ruleTool: '{server}의 ‘{name}’ 도구',

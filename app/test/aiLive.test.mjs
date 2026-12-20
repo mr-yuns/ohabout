@@ -158,6 +158,26 @@ test('조정부: 승인을 기다리면 말풍선에 승인 칸이 생기고, �
   assert.equal(logs.find((e) => e.type === 'ai').parts.find((p) => p.kind === 'approval').state, 'stopped');
 });
 
+test('조정부: 계획 카드를 고칠 점으로 닫은 것(how feedback)은 멈춤이 아니라 거절(deny, "계속 계획하기로 했어요")로 남고, 메인은 카드가 닫힌 까닭으로 how 를 정함', async () => {
+  const runner = async ({ askApproval }) => ({ text: await askApproval({ ai: 'codex', tool: '계획', kind: 'plan', detail: '1. 고치기' }), sessionId: 's', blocked: [] });
+  let answer;
+  const askApproval = (req) => new Promise((resolve) => {
+    req.onRequest({ id: 9, tool: '계획', summary: '' });
+    answer = (a, how) => { req.onSettled(how); resolve(a); };
+  });
+  const { orch, logs } = await startOrch({ runner, askApproval });
+  orch.chat(1, '계획');
+  await until(() => orch.live.parts(1).some((p) => p.kind === 'approval'), '계획 카드');
+  // 메인 waitForApproval 이 쓰는 까닭 → how: 계획에 고칠 점으로 닫으면 feedback, 그 밖의 닫힘은 abort
+  const { approvalAbortHow, PLAN_FEEDBACK } = await import('../electron/ai/codex.mjs');
+  const fb = new AbortController(); fb.abort(PLAN_FEEDBACK);
+  const stop = new AbortController(); stop.abort();
+  assert.deepEqual([approvalAbortHow(fb.signal), approvalAbortHow(stop.signal), approvalAbortHow(undefined)], ['feedback', 'abort', 'abort']);
+  answer('deny', approvalAbortHow(fb.signal));
+  await until(() => logs.some((e) => e.type === 'ai'), '답 기록');
+  assert.equal(logs.find((e) => e.type === 'ai').parts.find((p) => p.kind === 'approval').state, 'deny');
+});
+
 // 실제 Claude Code 로 확인(2026-11-29): 승인 카드가 떠 있는데 다른 훅이 돌았다는 알림이 와서 상태 줄이 "훅을 실행하고 있어요"로 덮였음.
 test('조정부: 승인을 기다리는 동안 엔진의 진행 알림은 덮어쓰지 않고, 답한 뒤 그 알림으로 이어 감', async () => {
   let progress;

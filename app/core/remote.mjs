@@ -174,7 +174,8 @@ export function remoteAiScope(op, args) {
     case 'solo.send': return 'private';
     case 'room.rewrite': return 'rewrite';
     case 'wait.now':
-    case 'wait.accept': return args.key !== undefined ? 'private' : 'workspace';
+    case 'wait.accept':
+    case 'queue.steer': return args.key !== undefined ? 'private' : 'workspace';
     case 'room.ask':
     case 'ws.open':
     case 'ws.continueChannelWork':
