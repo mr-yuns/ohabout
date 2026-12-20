@@ -58,7 +58,8 @@ test('에이전트 탭: 다시 받을 때는 막대 하나(300ms 뒤), 목록은
   assert.equal(ko('mobile.aiHome.pullToCheck'), '아래로 당겨 다시 확인해요.');
   // 일하는 중 줄은 시각 아래 강조색 스피너 하나, 화면 읽기 이름은 '진행 중' 그대로.
   assert.match(home, /r\.busy \? <Spinner small accent \/>/);
-  assert.match(home, /r\.busy && !tailText && t\('mobile\.aiHome\.busy'\)/); // 한도 기다림·백그라운드만 도는 줄은 그 꼬리 글(설계 agent-visibility)
+  // 한도 기다림·백그라운드만 도는 줄은 그 꼬리 글(설계 agent-visibility), 기다림·지난 시간 꼬리가 있으면 그 글('승인 기다림'·'진행 중 3분', 단계 C G2)
+  assert.match(home, /r\.busy && !tailText && !waitTail && t\('mobile\.aiHome\.busy'\)/);
   assert.equal(ko('mobile.aiHome.busy'), '진행 중');
   assert.match(home, /lastSeen\.get\(seenKey\(sid\)\)/, '다시 들어오면 보던 목록을 바로 보임');
   assert.match(home, /const seenKey = \(s\) => `\$\{room\.epoch \?\? 0\}:\$\{s\}`/, '로그인마다 따로 기억(다른 계정 목록이 보이지 않음)');

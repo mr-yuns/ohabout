@@ -821,6 +821,10 @@ export default {
     reconnecting: 'Mac과 다시 연결하고 있어요. 잠시 뒤 다시 시도해 주세요.',
     reloadAria: '에이전트 목록을 다시 받는 중',
     approvalsAria: '승인 대기 {n}개',
+    // 목록 위 기다림 띠(단계 C G2): 개수만, 누르면 기다리는 작업만 모아 봄
+    waitBand: '작업 {n}개가 기다려요',
+    waitGroup: '기다리는 작업',
+    showAll: '모두 보기',
     sortTitle: '정렬',
     viewTitle: '작업 보기',
     agentsTitle: '에이전트',

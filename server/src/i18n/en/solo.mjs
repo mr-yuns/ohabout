@@ -105,6 +105,16 @@ export default {
     failed: 'Stopped: {note}',
     unread: 'New reply',
   },
+  // List row tail (same words on Mac and phone, lib/soloList.js listTail): waiting tag and elapsed time while working
+  tail: {
+    approval: 'Needs approval',
+    answer: 'Needs answer',
+    underMin: '<1m',
+    min: '{m}m',
+    hour: '{h}h',
+    hourMin: '{h}h {m}m',
+    working: 'Working {time}',
+  },
   agentTask: 'Agent task',
   ui: {
     menuOf: 'Menu for "{name}"',

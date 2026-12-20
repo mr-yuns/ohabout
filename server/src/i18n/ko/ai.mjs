@@ -378,6 +378,21 @@ export default {
     commandChanged: '명령으로 바뀐 파일은 되돌리기에 잡히지 않아요.',
     research: '조사 과정',
   },
+  // 입력칸 승인 방식 칩의 짧은 이름(단계 C G3). 긴 이름과 설명은 칩을 누른 시트에 있어요.
+  modeShort: {
+    ask: '매번 묻기',
+    acceptEdits: '편집 수락',
+    auto: '자동',
+    plan: '계획',
+    bypass: '권한 건너뛰기',
+    dontAsk: '자동 거절',
+    readOnly: '읽기 전용',
+    fullAccess: '전체 접근',
+    byTrust: '폴더 신뢰',
+    writeAsk: '쓰기·묻기',
+    profile: 'Codex 프로필',
+    unknown: '알 수 없음',
+  },
   chat: {
     shellPlaceholder: '실행할 명령 · 이 작업의 폴더에서 바로 실행해요',
     goalState: { active: '진행 중', paused: '멈춤', blocked: '막힘', usageLimited: '한도에 걸림', budgetLimited: '예산 다 씀', complete: '이룸' },

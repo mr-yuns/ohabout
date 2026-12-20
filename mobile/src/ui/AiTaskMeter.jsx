@@ -3,14 +3,15 @@
 //   오른쪽 플랫폼 칩(보내기 바로 앞): 아이콘 · 플랫폼 · 모델 · 추론 강도 · 자물쇠. 시작한 작업은 플랫폼이 그대로라 시트에는 지금 플랫폼 하나와 안내 한 줄,
 //   그 아래 모델 목록과 추론 강도 막대(원격 solo.options, Mac 은 ai:setOptions { key } 와 같은 칸). 다음 요청부터 써요.
 // 옛 Mac(요청을 모름)이거나 Mac 이 꺼져 있으면 승인 방식 칩은 그리지 않고, 플랫폼 칩은 이름만 보여요.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { CLAUDE_MODES, CODEX_MODES, ACP_MODES, codexOwnLabel } from '../../../app/electron/aiOptions.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { Choice, Icon, Sheet, Spinner, errorText, haptic } from './parts.jsx';
-import { AiChip, ModelPane, PaneHead, PickRow, modelText, useMacAis } from './AiChip.jsx';
+import { AiChip, ModelPane, PaneHead, PickRow, modelParts, useMacAis } from './AiChip.jsx';
+import { fitChips } from '@app/lib/chipFit.js';
 import { useMacs } from './AiParts.jsx';
 
 const modesOf = (ai) => (ai === 'claude' ? CLAUDE_MODES : ai === 'codex' ? CODEX_MODES : ACP_MODES);
@@ -66,8 +67,61 @@ export function modeLabel(ai, mode) {
   return mode === 'dontAsk' ? tNow('main.aiOptions.declineWithoutAsking') : String(mode);
 }
 
-/** 왼쪽 승인 방식 칩(보기만): 누르면 목록과 "Mac 에서 바꿔요" 안내 */
-export function TaskModeChip({ ai, task }) {
+// 승인 방식 값 → 칩의 짧은 이름 키(ai.modeShort). 긴 이름과 설명은 시트에 있어요(단계 C G3).
+const SHORT = {
+  claude: { default: 'ask', acceptEdits: 'acceptEdits', auto: 'auto', plan: 'plan', bypassPermissions: 'bypass', dontAsk: 'dontAsk' },
+  codex: { 'read-only': 'readOnly', auto: 'auto', 'full-access': 'fullAccess', plan: 'plan', 'by-trust': 'byTrust', 'write-ask': 'writeAsk', profile: 'profile' },
+  acp: { '': 'ask', acceptEdits: 'acceptEdits', bypassPermissions: 'bypass' },
+};
+/** 칩에 보일 승인 방식의 짧은 이름(모르면 ''). 모르는 Claude 값은 받은 이름 그대로, Codex 는 '알 수 없음'. */
+export function modeShort(ai, mode) {
+  if (mode === null || mode === undefined) return '';
+  const kind = ai === 'claude' || ai === 'codex' ? ai : 'acp';
+  const key = SHORT[kind][modeValue(ai, mode)] || (kind === 'codex' ? 'unknown' : '');
+  return key ? tNow(`ai.modeShort.${key}`) : modeLabel(ai, mode);
+}
+
+/** 도구 줄(.composer-tools)에서 두 칩이 함께 쓸 수 있는 폭과 칩 글자 크기. 재기 전(또는 화면 없이 그릴 때)은 Infinity(모두 보임). */
+// 그리기 전에 재서 첫 그림부터 맞춘 칩을 보여요(화면 없이 그리는 시험에서는 useEffect, 경고 없이)
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+function useChipRoom(el) {
+  const [box, setBox] = useState({ w: Infinity, px: 14 });
+  useBeforePaint(() => {
+    const tools = el?.closest?.('.composer-tools');
+    if (!tools || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const cs = getComputedStyle(tools);
+      const kids = [...tools.children].filter((c) => c.getClientRects().length);
+      let used = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0) * Math.max(0, kids.length - 1);
+      for (const c of kids) if (!c.matches('.ai-meter, .ai-chip, .grow')) used += c.getBoundingClientRect().width;
+      const w = Math.floor(tools.clientWidth - used);
+      const px = parseFloat(getComputedStyle(el).fontSize) || 14;
+      setBox((b) => (b.w === w && b.px === px ? b : { w, px }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(tools);
+    return () => ro.disconnect();
+  }, [el]);
+  return box;
+}
+
+/**
+ * 작업 화면 입력칸의 두 칩(승인 방식·플랫폼)을 남는 폭에 맞춰요: 말줄임으로 글자 가운데를 자르지 않고, 추론 강도 → 모델 → 승인 방식 글 차례로 통째로 빼요.
+ * → { ais, measure(ref), show: { mode, model, effort }, mode, model, effort }
+ */
+export function useChipFit(room, ai, task) {
+  const ais = useMacAis(room);
+  const [el, setEl] = useState(null);
+  const box = useChipRoom(el);
+  const mode = task.opts && task.opts.mode !== null ? modeShort(ai, task.opts.mode) : null;
+  const { model, effort } = modelParts(ais, ai, task.opts);
+  const show = fitChips({ room: box.w, px: box.px, mode, model, effort });
+  return { ais, measure: setEl, show, mode, model, effort };
+}
+
+/** 왼쪽 승인 방식 칩(보기만): 누르면 목록과 "Mac 에서 바꿔요" 안내. fit(useChipFit)이 있으면 짧은 이름, 좁으면 방패만. */
+export function TaskModeChip({ ai, task, fit = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const { opts } = task;
@@ -77,8 +131,8 @@ export function TaskModeChip({ ai, task }) {
   const now = modes.find((m) => m.value === modeNow);
   return (
     <>
-      <button type="button" className={`ai-meter${now?.danger ? ' danger' : ''}`} aria-label={t('mobile.aiHome.modeAria', { name: modeLabel(ai, opts.mode) })} onClick={() => { haptic('tap'); setOpen(true); }}>
-        <Icon.Shield size={13} /><span>{modeLabel(ai, opts.mode)}</span><Icon.Down size={12} />
+      <button type="button" className={`ai-meter${fit ? ' fit' : ''}${now?.danger ? ' danger' : ''}`} aria-label={t('mobile.aiHome.modeAria', { name: modeLabel(ai, opts.mode) })} onClick={() => { haptic('tap'); setOpen(true); }}>
+        <Icon.Shield size={13} />{!fit ? <span>{modeLabel(ai, opts.mode)}</span> : fit.show.mode ? <span>{fit.mode}</span> : null}<Icon.Down size={12} />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={t('ai.chat.mode')}>
         <div className="pick-sheet-list">
@@ -90,16 +144,23 @@ export function TaskModeChip({ ai, task }) {
   );
 }
 
-/** 오른쪽 플랫폼 칩(자물쇠): 시트에는 지금 플랫폼 하나 + 안내, 그 아래 모델·추론 강도 */
-export function TaskPlatformChip({ room, ai, task }) {
+/**
+ * 오른쪽 플랫폼 칩(자물쇠): 아이콘 · 모델(· 추론 강도) · 자물쇠. 플랫폼 이름은 아이콘과 머리 부제가 말하므로 칩 글에서 빼요(단계 C G3).
+ * 좁으면 추론 강도, 그다음 모델을 통째로 빼요(fit, useChipFit). 시트에는 지금 플랫폼 하나 + 안내, 그 아래 모델·추론 강도.
+ */
+export function TaskPlatformChip({ room, ai, task, fit = null }) {
   const { t } = useT();
-  const ais = useMacAis(room);
+  const own = useMacAis(room);
+  const ais = fit ? fit.ais : own;
   const [open, setOpen] = useState(false);
   const { opts, save } = task;
   const name = aiLabelOf(ai) || ai;
+  const parts = modelParts(ais, ai, opts);
+  const full = [parts.model, parts.effort].filter(Boolean).join(' · ');
+  const shown = fit ? [fit.show.model && parts.model, fit.show.effort && parts.effort].filter(Boolean).join(' · ') : full;
   return (
     <>
-      <AiChip icon={ai} name={name} detail={modelText(ais, ai, opts)} locked open={open} onOpen={() => setOpen(true)} />
+      <AiChip icon={ai} name={name} detail={shown} label={full} hideName={!!fit} fit={!!fit} measure={fit?.measure} locked open={open} onOpen={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title={t('ai.chat.platformPanel')}>
         <PaneHead label={t('ai.chat.platformHead')} />
         <PickRow role="radio" icon={<PlatformIcon id={ai} label={name} size={18} />} label={name} checked hint={t('ai.setup.now')} onClick={() => {}} />

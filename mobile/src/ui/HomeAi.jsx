@@ -15,7 +15,7 @@ import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Sectio
 import { SwipeRow } from './SwipeRow.jsx';
 import { SheetItems, useTaskActions } from './RowActions.jsx';
 import { taskScreenItems, taskSheetItems } from './rowActions.js';
-import { TaskModeChip, TaskPlatformChip, modeLabel, useTaskOptions } from './AiTaskMeter.jsx';
+import { TaskModeChip, TaskPlatformChip, modeLabel, useChipFit, useTaskOptions } from './AiTaskMeter.jsx';
 import { AiChip, ModelPane, PaneHead, PickRow, modelText } from './AiChip.jsx';
 import { AiChat, MacLine, useMacs } from './AiParts.jsx';
 import { LimitNote, useLimitsRefresh } from './AiLimits.jsx';
@@ -578,6 +578,8 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, fromPush = 
   const folder = folderName(row.cwd || cwd);
   // 입력칸 아래 줄: 왼쪽 승인 방식(보기만), 오른쪽 플랫폼 칩(모델·추론 강도, Mac 작업 화면의 플랫폼 칩)
   const task = useTaskOptions(room, sKey, toast);
+  // 두 칩을 남는 폭에 맞춤(좁으면 추론 강도 → 모델 → 승인 방식 글 차례로 통째로 뺌, 단계 C G3)
+  const chipFit = useChipFit(room, ai, task);
   // 작업 정보 시트의 작업 동작(이름 바꾸기·갈래·삭제): 삭제하면 목록으로 돌아가요.
   const actions = useTaskActions({ remote: room.remote, toast, onOpen, reload: async (id) => {
     if (id === 'archive' || id === 'delete') { onBack?.(); return; }
@@ -600,8 +602,8 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, fromPush = 
         // 정보는 두세 줄(에이전트는 머리 부제에 있어요), 동작은 이름 바꾸기·분기·삭제만(B7)
         info={[[t('solo.ui.workFolder'), row.cwd || cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), mode ? t('mobile.aiHome.modeOnMac', { mode }) : t('mobile.aiHome.askEach')]]}
         infoActions={(close) => <SheetItems items={taskScreenItems(row)} onPick={(id) => { close(); actions.run(row, id); }} />}
-        composerFoot={<TaskModeChip ai={ai} task={task} />}
-        composerChip={<TaskPlatformChip room={room} ai={ai} task={task} />}
+        composerFoot={<TaskModeChip ai={ai} task={task} fit={chipFit} />}
+        composerChip={<TaskPlatformChip room={room} ai={ai} task={task} fit={chipFit} />}
         intro={(
           <Empty icon="Home" title={t('mobile.aiHome.newWithName', { name: aiName(ai) })}>
             {t('mobile.aiHome.soloIntro', { folder })}

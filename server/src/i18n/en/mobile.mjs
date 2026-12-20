@@ -820,6 +820,10 @@ export default {
     reconnecting: 'Reconnecting to your Mac. Try again in a moment.',
     reloadAria: 'Refreshing the agent list',
     approvalsAria: '{n} waiting for approval',
+    // Waiting band above the list (stage C G2): count only, tap to gather waiting tasks
+    waitBand: (p) => (Number(p.n) === 1 ? '1 task is waiting for you' : `${p.n} tasks are waiting for you`),
+    waitGroup: 'Waiting tasks',
+    showAll: 'Show all',
     sortTitle: 'Sort',
     viewTitle: 'Task view',
     agentsTitle: 'Agents',

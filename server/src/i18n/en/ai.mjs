@@ -378,6 +378,21 @@ export default {
     commandChanged: "Files changed by commands aren't covered by undo.",
     research: 'Research steps',
   },
+  // Short names for the approval-mode chip in the composer (stage C G3). Full names and descriptions are in the chip's sheet.
+  modeShort: {
+    ask: 'Ask',
+    acceptEdits: 'Accept edits',
+    auto: 'Auto',
+    plan: 'Plan',
+    bypass: 'Bypass',
+    dontAsk: 'Auto-deny',
+    readOnly: 'Read only',
+    fullAccess: 'Full access',
+    byTrust: 'By trust',
+    writeAsk: 'Write, ask',
+    profile: 'Codex profile',
+    unknown: 'Unknown',
+  },
   chat: {
     shellPlaceholder: "Command to run · runs right away in this task's folder",
     goalState: { active: 'In progress', paused: 'Paused', blocked: 'Blocked', usageLimited: 'Hit the limit', budgetLimited: 'Budget used up', complete: 'Achieved' },

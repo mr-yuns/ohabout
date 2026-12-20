@@ -1,0 +1,32 @@
+// 입력칸 칩 맞추기(src/lib/chipFit.js): 좁으면 추론 강도 → 모델 → 승인 방식 글 차례로 통째로 빼고, 말줄임으로 글자 가운데를 자르지 않음.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CHIP_FIXED, fitChips, textWidth } from '../src/lib/chipFit.js';
+
+test('textWidth: 한글은 넓게, 라틴·빈칸은 좁게 어림(조금 넉넉하게)', () => {
+  assert.equal(textWidth('', 14), 0);
+  assert.ok(textWidth('매번 묻기', 14) > textWidth('Ask', 14));
+  assert.ok(textWidth('가', 14) >= 14, '한글 한 자는 글자 크기 이상');
+  assert.ok(textWidth('Opus 4.5', 14) < textWidth('편집 자동 수락', 14));
+  assert.equal(textWidth('가나', 10), Math.ceil(2 * 10 * 1.08));
+});
+
+test('fitChips: 넓으면 모두, 좁아질수록 추론 강도 → 모델 → 승인 방식 글 차례로 뺌', () => {
+  const parts = { mode: '편집 수락', model: 'Opus 4.5', effort: '높음', px: 14 };
+  assert.deepEqual(fitChips({ ...parts, room: 600 }), { mode: true, model: true, effort: true });
+  assert.deepEqual(fitChips({ ...parts }), { mode: true, model: true, effort: true }, '폭을 모르면 모두');
+  const all = CHIP_FIXED.mode + CHIP_FIXED.platform + CHIP_FIXED.gap + textWidth(parts.mode) + textWidth(parts.model) + CHIP_FIXED.gap + textWidth(` · ${parts.effort}`);
+  assert.deepEqual(fitChips({ ...parts, room: all }), { mode: true, model: true, effort: true }, '딱 맞으면 그대로');
+  assert.deepEqual(fitChips({ ...parts, room: all - 1 }), { mode: true, model: true, effort: false }, '추론 강도부터');
+  const noEffort = all - textWidth(` · ${parts.effort}`);
+  assert.deepEqual(fitChips({ ...parts, room: noEffort - 1 }), { mode: true, model: false, effort: false }, '다음은 모델');
+  assert.deepEqual(fitChips({ ...parts, room: 60 }), { mode: false, model: false, effort: false }, '아주 좁으면 아이콘만');
+});
+
+test('fitChips: 없는 조각은 보이지 않고, 모델이 빠지면 추론 강도도 빠짐', () => {
+  assert.deepEqual(fitChips({ mode: '', model: '', effort: '높음', room: 999 }), { mode: false, model: false, effort: false });
+  assert.deepEqual(fitChips({ mode: null, model: 'GPT-5.5', effort: 'xhigh', room: 999 }), { mode: false, model: true, effort: true }, '승인 방식 칩이 없을 때(옛 Mac)');
+  const r = fitChips({ mode: '매번 묻기', model: 'claude-opus-4-5-20251101-long-model-name', effort: '높음', room: 220 });
+  assert.equal(r.model, false);
+  assert.equal(r.effort, false);
+});

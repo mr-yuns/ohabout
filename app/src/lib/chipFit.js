@@ -1,0 +1,35 @@
+// 입력칸 도구 줄의 칩 맞추기(순수 함수, 설계 agent-activity 단계 C G3).
+// 좁은 폭에서 칩 글을 말줄임으로 자르면 "Codex ᄀ"처럼 글자 가운데가 잘려요. 대신 글자 폭을 어림해, 남는 폭에 들어가지 않으면
+// 덜 중요한 조각부터 통째로 빼요: 추론 강도 → 모델 → 승인 방식 글. 아이콘·자물쇠·▾ 는 늘 남아요(누르면 시트에 모두 있어요).
+
+// 글자 하나의 어림 폭(글자 크기 1 기준): 한글·한자·전각은 1, 대문자·숫자 .62, 좁은 글자 .3, 빈칸 .28, 그 밖 라틴 .55
+const WIDE = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+const NARROW = /[ilj.,·:;'!|()[\]/-]/;
+const UPPER = /[A-Z0-9]/;
+
+/** 글의 어림 폭(px). 실제보다 조금 넉넉하게(8%) 셉니다. */
+export function textWidth(text, px = 14) {
+  let n = 0;
+  for (const ch of String(text || '')) n += WIDE.test(ch) ? 1 : ch === ' ' ? 0.28 : NARROW.test(ch) ? 0.3 : UPPER.test(ch) ? 0.62 : 0.55;
+  return Math.ceil(n * px * 1.08);
+}
+
+// 글을 뺀 칩의 고정 폭(px): 승인 방식 칩 = 좌우 여백 16 + 방패 13 + ▾ 12 + 틈 4×2, 플랫폼 칩 = 여백 16 + 아이콘 14 + 자물쇠 11 + ▾ 10 + 틈 4×3
+export const CHIP_FIXED = { mode: 49, platform: 63, gap: 4 };
+
+/**
+ * room: 두 칩이 함께 쓸 수 있는 폭(px, 모르면 Infinity), mode: 승인 방식 짧은 이름, model: 모델 이름, effort: 추론 강도 이름, px: 칩 글자 크기
+ * → { mode, model, effort }: 각 조각을 보일지(true) — 빼는 차례는 추론 강도 → 모델 → 승인 방식 글
+ */
+export function fitChips({ room = Infinity, mode = '', model = '', effort = '', px = 14, platform = true } = {}) {
+  const show = { mode: !!mode, model: !!model, effort: !!(model && effort) };
+  const w = { mode: textWidth(mode, px), model: textWidth(model, px) + CHIP_FIXED.gap, effort: textWidth(` · ${effort}`, px) };
+  const need = () => (mode !== null ? CHIP_FIXED.mode : 0) + (platform ? CHIP_FIXED.platform : 0) + CHIP_FIXED.gap
+    + (show.mode ? w.mode : 0) + (show.model ? w.model : 0) + (show.effort ? w.effort : 0);
+  for (const k of ['effort', 'model', 'mode']) {
+    if (need() <= room) break;
+    show[k] = false;
+    if (k === 'model') show.effort = false;
+  }
+  return show;
+}

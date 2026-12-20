@@ -100,9 +100,15 @@ const FAKE_MAC = `(async () => {
   const LIMIT = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(opt.lang || 'ko').t(`agents.limit.${k}`)])))};
   const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
   // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
-  const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
+  const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true, busyAt: Date.now() - 4 * 60e3 }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
     ['gemini', 'README 를 한국어로 다듬어 줘', 'docs-site', sessAt(21, 2, 1), {}], ['codex', 'src 폴더의 파일을 하나씩 천천히 읽고 각 파일이 하는 일을 자세히 정리해 줘', 'real-shop', sessAt(14, 15, 1), { pinned: true }], ['cursor', '결제 모듈 리팩터링 계획 세워 줘', 'payments', sessAt(12, 0, 3), {}], ['claude', '로그 수집 스크립트에 날짜 옵션 추가', 'ops-tools', sessAt(12, 0, 16), {}], ['claude', 'PR 설명 초안 써 줘', 'real-shop', sessAt(12, 0, 18), {}]]
     .map(([ai, name, dir, at, extra], i) => ({ key: 'solo:' + ai + ':shot-' + (i + 1), ai, name, cwd: '/Users/me/' + dir, at, ...extra }));
+  const MODELS = {
+    claude: [{ id: 'claude-opus-4-5', name: 'Opus 4.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' }, { id: 'claude-sonnet-4-5', name: 'Sonnet 4.5', efforts: ['low', 'medium', 'high'] }],
+    codex: [{ id: 'gpt-5.1-codex', name: 'GPT-5.1-Codex', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' }, { id: 'gpt-5.1-codex-mini', name: 'GPT-5.1-Codex-Mini', efforts: ['medium', 'high'] }],
+    kiro: [{ id: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5' }, { id: 'claude-haiku-4.5', name: 'Claude Haiku 4.5' }],
+    gemini: [{ id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }, { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' }],
+  };
   const sid = 'f'.repeat(24);
   const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook Pro', online: F.mac, lastSeen: new Date().toISOString() }] });
   window.__fake = (patch) => { Object.assign(F, patch); sync(); return F; };
@@ -195,10 +201,11 @@ const FAKE_MAC = `(async () => {
     // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
     if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
       ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: !(F.botLogin && id === 'codex'), available: true, ...(F.botLogin && id === 'codex' ? { login: 'needed' } : {}),
-        choices: id === 'claude' && F.botModels ? [{ id: 'claude-opus-4-5', name: 'Opus 4.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' }, { id: 'claude-sonnet-4-5', name: 'Sonnet 4.5', efforts: ['low', 'medium', 'high'] }] : [{ id: 'default', name: '기본 모델' }] })) };
+        // 플랫폼마다 실제 모양의 모델 목록(맨 위가 첫째, "기본" 줄 없음 — 2026-12-18 소유자 결정)
+        choices: MODELS[id] || [] })) };
     // 내 봇 시트의 모델·추론 강도(채팅방 봇 칸, app/electron/remoteAi.mjs room.botOptions): 고른 값을 기억했다 돌려줘요
-    // 작업 화면 모델 칩(remoteAi solo.options): 고른 모델·추론 강도를 기억했다 돌려주고, 승인 방식은 Claude 매번 묻기 · Codex 내 설정 따르기
-    if (op === 'solo.options') { F.taskOpts = { ...(F.taskOpts || { model: '', effort: '' }), ...(args.options || {}) }; return { ...F.taskOpts, mode: String(args.key || '').includes(':codex:') ? '' : 'default' }; }
+    // 작업 화면 모델 칩(remoteAi solo.options): 고른 모델·추론 강도를 기억했다 돌려주고, 승인 방식은 Claude 매번 묻기 · Codex 내 설정(폴더 신뢰에 따라). 장면이 F.taskMode 로 바꿀 수 있어요
+    if (op === 'solo.options') { F.taskOpts = { ...(F.taskOpts || { model: '', effort: '' }), ...(args.options || {}) }; return { ...F.taskOpts, mode: F.taskMode ?? (String(args.key || '').includes(':codex:') ? 'by-trust' : 'default') }; }
     if (op === 'room.botOptions') { F.botOpts = { ...(F.botOpts || { model: '', effort: '' }), ...(args.options || {}) }; return F.botOpts; }
     // 목록 줄 동작(폰 P2, remoteAi 의 solo.pin·rename·fork·manage 와 같은 모양): 찍을 때는 결과만 돌려줌
     if (op === 'solo.pin') return { pinned: !!args?.pinned };
