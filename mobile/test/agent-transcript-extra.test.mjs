@@ -11,7 +11,6 @@ import { StreamView } from '../src/bridge/remote.js';
 import { AiLive } from '../../app/electron/aiLive.mjs';
 import { slimChange, slimEntry } from '../../app/electron/remoteAi.mjs';
 import { applyLive, emptyLive } from '../../app/src/lib/aiParts.js';
-import { claudeHistory } from '../../app/electron/soloSessions.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let vite;
@@ -51,13 +50,10 @@ test('진행 조각을 앞부분부터 고쳐 써도(Codex 지시 줄을 걷어 
 });
 
 test('폰: Claude Code 의 ! 명령 기록이 Mac 처럼 명령·출력 줄로 보이고, 태그는 보이지 않아요', () => {
-  const lines = [
-    { type: 'user', uuid: 'u1', timestamp: '2026-01-03T00:00:00Z', message: { role: 'user', content: '<bash-input>ls docs</bash-input>' } },
-    { type: 'user', uuid: 'u2', timestamp: '2026-01-03T00:00:01Z', message: { role: 'user', content: '<bash-stdout>guide.md\nplan.md</bash-stdout><bash-stderr></bash-stderr>' } },
-  ];
-  const out = claudeHistory(lines);
-  assert.deepEqual(out.map((e) => e.type), ['shell']);
-  const e = slimEntry(out[0]);
+  // Mac 의 claudeHistory 가 <bash-input>ls docs</bash-input> + <bash-stdout>guide.md\nplan.md</bash-stdout> 두 메시지로 만드는 줄이에요
+  // (기록 변환은 app/test/codexMarkup.test.mjs 가 확인해요. soloSessions.mjs 는 Claude SDK 를 불러와 폰 시험 환경에 없어서 여기서 부르지 않아요).
+  const shell = { id: 'h-u1', type: 'shell', command: 'ls docs', state: 'done', at: '2026-01-03T00:00:00.000Z', history: true, output: 'guide.md\nplan.md' };
+  const e = slimEntry(shell);
   assert.equal(e.command, 'ls docs');
   assert.equal(e.output, 'guide.md\nplan.md');
   const html = renderToStaticMarkup(React.createElement(parts.AiEntry, { e, ai: 'claude', me: null }));
