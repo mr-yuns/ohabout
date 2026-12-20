@@ -1280,8 +1280,13 @@ export class Orchestrator extends EventEmitter {
    * attach(): 작업 공간을 확인한 뒤에 첨부를 붙임(없으면 null).
    */
   askFromPhone(roomId, body, attach = () => null) {
-    if (this.workspaces && !this.workspaces.has(roomId)) throw Object.assign(new Error(WS_TEXT.openFirst), { code: 'no_workspace', remote: true });
+    this.phoneAskReady(roomId);
     return this.chat(roomId, body, attach(), null, [], '', null);
+  }
+
+  /** 폰이 이 방의 내 AI 에 묻거나 파일을 올리기 전(room.ask·room.file): 작업 공간이 없으면 열지 않고 거절해요 */
+  phoneAskReady(roomId) {
+    if (this.workspaces && !this.workspaces.has(roomId)) throw Object.assign(new Error(WS_TEXT.openFirst), { code: 'no_workspace', remote: true });
   }
 
   // ---------- 봇 → 작업 공간 넘기기(docs/ACP.md "봇 → 작업 공간 넘기기")

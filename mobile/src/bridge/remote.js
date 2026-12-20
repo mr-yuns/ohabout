@@ -8,7 +8,7 @@
 //   remote.macGen                     보낼 Mac 이 (다시) 켜질 때마다 1씩 오름. Mac 앱이 다시 시작돼 같은 Mac 이 꺼졌다 켜진 것도 셈(화면이 목록을 다시 받는 신호)
 //   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
 //   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder, model?, effort?)/send(key, text, { image, files, onProgress, onUploaded, batch })/stop(key)/watch(key)/unwatch(key)
-//   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
+//   remote.room.ask(roomId, text, { image, files, onProgress, onUploaded, batch })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
 //   remote.taskOptions(key, options?): 에이전트 작업의 모델·추론 강도(작업 화면 모델 칩), 승인 방식은 읽기만(mode). options 없이 부르면 읽기만
@@ -116,14 +116,15 @@ export class RemoteAi extends Emitter {
       // 받은 첨부 번호를 이 요청에 실어요. 옛 Mac 에는 화면이 files 를 주지 않아요(그림 한 장 image 만).
       // files 의 id: 앞서 다시 시도하기 전에 Mac 이 이미 받아 준 첨부 번호(다시 올리지 않음). onUploaded(i, id): i 번째 파일을 Mac 이 다 받음.
       // batch: 보내기 한 묶음의 번호(다시 시도해도 같은 값, Mac 이 같은 작업의 보내지 않은 옛 묶음을 정리)
-      send: (key, text, { image, files, onProgress, onUploaded, batch } = {}) => this.request('solo.send', { key, text, ...(image ? { image: imagePayload(image) } : {}), ...(files?.length ? { files: files.map(fileSource), ...(onProgress ? { onProgress } : {}), ...(onUploaded ? { onUploaded } : {}), ...(typeof batch === 'string' && UPLOAD_ID.test(batch) ? { batch } : {}) } : {}) }),
+      send: (key, text, o = {}) => this.request('solo.send', { key, text, ...attachArgs(o) }),
       stop: (key) => this.request('solo.stop', { key }),
       watch: (key) => this.request('solo.watch', { key }),
       unwatch: (key) => this.request('unwatch', { scope: soloScope(key) }),
     };
     this.room = {
       ...scoped('room'),
-      ask: (roomId, text, { image } = {}) => this.request('room.ask', { roomId, text, ...(image ? { image: imagePayload(image) } : {}) }),
+      // files(채널의 내 AI, Mac 의 info.attach.room 일 때만): solo.send 와 같은 모양·같은 흐름(조각은 room.file). 옛 Mac 에는 화면이 그림 한 장 image 만 줘요.
+      ask: (roomId, text, o = {}) => this.request('room.ask', { roomId, text, ...attachArgs(o) }),
       // 문장 다듬기(Mac 입력창과 같은 길): style 'short'|'polite'|'question' → { text }. 옛 Mac 은 bad_op
       rewrite: (roomId, text, style) => this.request('room.rewrite', { roomId, text, style }),
       log: (roomId, cursor = null) => this.request('room.log', { roomId, cursor }),
@@ -354,15 +355,16 @@ export class RemoteAi extends Emitter {
     }
     if (reply) return this.#sendOnce(mac, 'approval.respond', { ...reply, consentProvider: provider });
     // 동의를 받은 뒤에만 파일 내용을 보내요. 다 올린 첨부 번호를 이 요청에 실어요.
-    if (files?.length) args.files = await this.#upload(mac, args.key, files, check, { onProgress, onUploaded, batch });
+    if (files?.length) args.files = await this.#upload(mac, op === 'room.ask' ? { roomId: args.roomId } : { key: args.key }, files, check, { onProgress, onUploaded, batch });
     return this.#sendOnce(mac, op, { ...args, consentProvider: provider });
   }
 
   /**
-   * 파일들을 차례로 조각내 Mac 에 올려요(solo.file). 조각마다 그 계정·Mac 이 그대로인지 다시 보고(check), 다 받은 Mac 이 준 첨부 번호를 돌려줘요.
+   * 파일들을 차례로 조각내 Mac 에 올려요(작업 { key } 은 solo.file, 채널의 내 AI { roomId } 는 room.file). 조각마다 그 계정·Mac 이 그대로인지 다시 보고(check), 다 받은 Mac 이 준 첨부 번호를 돌려줘요.
    * 내용을 한 번에 읽지 않고 조각(REMOTE_FILE_PART)씩 읽으며 SHA-256 을 이어 계산해 마지막 조각에 실어요(Mac 이 합친 뒤 확인).
    */
-  async #upload(mac, key, files, check, { onProgress, onUploaded, batch } = {}) {
+  async #upload(mac, target, files, check, { onProgress, onUploaded, batch } = {}) {
+    const op = target.roomId !== undefined ? 'room.file' : 'solo.file';
     const total = files.reduce((n, f) => n + f.size, 0);
     let sent = 0;
     let last = 0;
@@ -379,14 +381,14 @@ export class RemoteAi extends Emitter {
       for (let part = 0; part < parts; part += 1) {
         const bytes = new Uint8Array(await f.blob.slice(part * REMOTE_FILE_PART, Math.min(f.size, (part + 1) * REMOTE_FILE_PART)).arrayBuffer());
         hash.update(bytes);
-        const args = { key, upload, part, parts, size: f.size, data: e2ee.toBase64url(bytes), ...(part === 0 ? { name: f.name, ...(batch ? { batch } : {}) } : {}), ...(part === parts - 1 ? { hash: bytesToHex(hash.digest()) } : {}) };
+        const args = { ...target, upload, part, parts, size: f.size, data: e2ee.toBase64url(bytes), ...(part === 0 ? { name: f.name, ...(batch ? { batch } : {}) } : {}), ...(part === parts - 1 ? { hash: bytesToHex(hash.digest()) } : {}) };
         for (let tries = 0; ; tries += 1) {
           const gap = this.filePaceMs - (this.now() - last);
           if (gap > 0) await new Promise((r) => setTimeout(r, gap));
           check();
           last = this.now();
           try {
-            done = await this.#sendOnce(mac, 'solo.file', args);
+            done = await this.#sendOnce(mac, op, args);
             break;
           } catch (e) {
             // 잦다고 거절(rate_limited)·답을 못 받음(timeout)·Mac 이나 서버가 바쁨(busy)은 쉬었다가 같은 조각을 다시 보내요
@@ -539,7 +541,15 @@ export class RemoteAi extends Emitter {
   }
 }
 
-// 새 작업에 붙인 파일: { name, blob(File·Blob), image } → 올리기에 쓰는 모양(크기는 blob 에서)
+// 보내기에 붙인 것 → 요청 인자: 옛 그림 한 장(image) 또는 여러 파일(files, 진행·받음 알림·묶음 번호는 올리기에만 쓰고 Mac 에는 첨부 번호만 감)
+function attachArgs({ image, files, onProgress, onUploaded, batch } = {}) {
+  return {
+    ...(image ? { image: imagePayload(image) } : {}),
+    ...(files?.length ? { files: files.map(fileSource), ...(onProgress ? { onProgress } : {}), ...(onUploaded ? { onUploaded } : {}), ...(typeof batch === 'string' && UPLOAD_ID.test(batch) ? { batch } : {}) } : {}),
+  };
+}
+
+// 새 작업·입력칸에 붙인 파일: { name, blob(File·Blob), image } → 올리기에 쓰는 모양(크기는 blob 에서)
 function fileSource(f) {
   if (!f || typeof f.blob?.slice !== 'function') throw err('bad_request', tNow('mobile.bridge.badRequest'));
   return { name: String(f.name || 'file').slice(0, 200), blob: f.blob, size: f.blob.size, image: !!f.image, ...(typeof f.id === 'string' && UPLOAD_ID.test(f.id) ? { id: f.id } : {}) };
