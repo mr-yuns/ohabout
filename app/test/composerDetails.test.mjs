@@ -112,7 +112,7 @@ test('7. 고르기 모드: 시작하면 고른 메시지로, 끝나면(취소·E
   // Esc: 고르기를 끝냄(옛 맡기기 창의 "직접 고르기"는 3b에 없앰)
   assert.match(room, /useEscape\(\(\) => endPick\(\), !!pick\);/);
   // 내 AI 가 없으면 고르기를 그대로 둔 채 선택 창부터 열고, 고른 뒤 묻고 고르기를 끝냄
-  assert.match(room, /onAskAi=\{\(\) => \{ const ask = \(\) => \{ onAskAi\?\.\(quotes\); endPick\('composer'\); \}; if \(aiBlock && onNeedAi\) onNeedAi\('task', ask\); else ask\(\); \}\}/);
+  assert.match(room, /onAskAi=\{\(\) => \{ const files = room\.dm \|\| room\.archived \? null : pickedFiles\(pick\.ids, byId\); const ask = \(\) => \{ onAskAi\?\.\(quotes, null, null, files\); endPick\('composer'\); \}; if \(aiBlock && onNeedAi\) onNeedAi\('task', ask\); else ask\(\); \}\}/);
   assert.match(room, /onCopy=\{copyPicked\} onCancel=\{\(\) => endPick\(\)\}/);
   const end = fnBody(room, 'function endPick(');
   assert.match(end, /if \(a && a !== document\.body && a\.isConnected && \(a\.tabIndex >= 0 \|\| a\.closest\('\[role="dialog"\]'\)\)\) return;/); // 다른 곳이 가져간 포커스는 두기

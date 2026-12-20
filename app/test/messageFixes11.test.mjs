@@ -15,7 +15,7 @@ test('예전 메시지 범위를 보는 중에 ↑ 를 누르면 옛 글을 고�
 
 test('글 고치기: 한글 조합 중 Enter·Esc 는 조합에 맡기고, 커서는 처음 열 때만 끝으로, 메뉴로 연 고치기를 끝내면 ⋯ 단추로 포커스', () => {
   const s = src('components/Message.jsx');
-  assert.equal((s.match(/if \(e\.nativeEvent\.isComposing \|\| e\.keyCode === 229\) return;/g) || []).length, 3); // 고치기 칸·판정 메모·반영 결과 한 줄
+  assert.equal((s.match(/if \(e\.nativeEvent\.isComposing \|\| e\.keyCode === 229\) return;/g) || []).length, 4); // 고치기 칸·판정 메모·반영 결과 한 줄·질문 카드의 판정 사유
   assert.match(s, /onFocus=\{\(e\) => \{ if \(placed\.current\) return; placed\.current = true;/);
   assert.match(s, /const hadFocus = !!root\.current\?\.contains\(document\.activeElement\);/);
   assert.match(s, /if \(!fromKey\.current\) \{ if \(hadFocus\) requestAnimationFrame\(\(\) => moreBtn\(\)\?\.focus\(\)\); return; \}/);

@@ -89,7 +89,7 @@ test('한국어: 예전 글 그대로', () => {
   assert.equal(DEST_LABEL.session, '이 작업만');
   assert.equal(DEST_LABEL.projectSettings, '이 프로젝트(공유)');
   assert.equal(codexRuleChoice({ proposedExecpolicyAmendment: ['git', 'status'] }).label, '‘git status’로 시작하는 명령');
-  assert.equal(MCP_REMEMBER.rememberLabel, '항상 승인 · 이 작업 동안 이 도구');
+  assert.equal(MCP_REMEMBER.rememberLabel, '이 작업 동안 이 도구');
   assert.equal(guardReason(), '보호 파일(.git·.claude·CLAUDE.md 등)이라 늘 물어요.');
   assert.equal(elicitContent([FIELD], {}).error, '‘Name’ 칸을 채워 주세요.');
   assert.equal(elicitContent([{ ...FIELD, type: 'integer' }], { k: '1.5' }).error, '‘Name’ 칸에 정수를 입력해 주세요.');

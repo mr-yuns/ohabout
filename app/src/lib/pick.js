@@ -1,6 +1,6 @@
 // 방의 글 고르기(고르기 모드): 글을 골라 내 AI 에게 묻거나 사람에게 질문할 때 쓰는 순수 함수들입니다.
 // 상태는 { ids: 고른 글 번호(글 순서), anchor: Shift+클릭의 기준 글 번호 } 입니다.
-import { QUOTE_CHARS, QUOTE_KINDS, QUOTE_MAX, quoteOf } from '../../electron/quotes.mjs';
+import { ASK_QUOTE_CHARS, QUOTE_CHARS, QUOTE_KINDS, QUOTE_MAX, quoteOf } from '../../electron/quotes.mjs';
 import { isGone } from './locked.js';
 import { num } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
@@ -33,12 +33,13 @@ function total(ids, byId) {
 }
 
 const limitCount = () => t('room.pick.limitCount', { max: QUOTE_MAX });
-const limitChars = () => t('room.pick.limitChars', { max: num(QUOTE_CHARS) });
+// 고르기 모드에서는 작업 공간에 붙일 수 있는 만큼 고릅니다. 사람에게 보내는 질문은 더 작은 상한을 따로 봅니다(askTooLong).
+const limitChars = () => t('room.pick.limitChars', { max: num(ASK_QUOTE_CHARS) });
 
 /** 고르기 모드를 시작합니다(그 글 하나를 고른 채). 고를 수 없는 글이면 null. */
 export function startPick(m) {
   if (!pickable(m)) return null;
-  if (sizeOf(m) > QUOTE_CHARS) return { ids: [], anchor: m.id, notice: limitChars() };
+  if (sizeOf(m) > ASK_QUOTE_CHARS) return { ids: [], anchor: m.id, notice: limitChars() };
   return { ids: [m.id], anchor: m.id, notice: '' };
 }
 
@@ -51,7 +52,7 @@ export function togglePick(state, m, list, byId) {
   if (!pickable(m)) return { ...state, notice: '' };
   if (ids.includes(m.id)) return { ids: ids.filter((x) => x !== m.id), anchor: m.id, notice: '' };
   if (ids.length >= QUOTE_MAX) return { ...state, notice: limitCount() };
-  if (total(ids, byId) + sizeOf(m) > QUOTE_CHARS) return { ...state, notice: limitChars() };
+  if (total(ids, byId) + sizeOf(m) > ASK_QUOTE_CHARS) return { ...state, notice: limitChars() };
   return { ids: ordered([...ids, m.id], list), anchor: m.id, notice: '' };
 }
 
@@ -71,7 +72,7 @@ export function rangePick(state, m, list, byId) {
   for (const x of span) {
     if (!pickable(x) || next.has(x.id)) continue;
     if (next.size >= QUOTE_MAX) { notice = limitCount(); break; }
-    if (size + sizeOf(x) > QUOTE_CHARS) { notice = limitChars(); break; }
+    if (size + sizeOf(x) > ASK_QUOTE_CHARS) { notice = limitChars(); break; }
     next.add(x.id);
     size += sizeOf(x);
   }
@@ -89,6 +90,20 @@ export function pickedQuotes(ids, byId) {
   return (ids || []).map((id) => byId.get(id)).filter(pickable).map(quoteOf);
 }
 
+/** 고른 글에 달린 채널 파일(번호와 이름이 있는 것)을 { messageId, fileId, name } 으로 모읍니다. 같은 파일은 한 번만 넣습니다. */
+export function pickedFiles(ids, byId) {
+  const seen = new Set();
+  const out = [];
+  for (const m of (ids || []).map((id) => byId.get(id)).filter(pickable)) {
+    for (const f of Array.isArray(m.meta?.files) ? m.meta.files : []) {
+      if (!f?.id || !f.name || seen.has(f.id)) continue;
+      seen.add(f.id);
+      out.push({ messageId: m.id, fileId: f.id, name: f.name });
+    }
+  }
+  return out;
+}
+
 /**
  * 고른 글 가운데, 지금 방 구성원 누군가가 들어오기 전에 쓰인 글이 있으면 그 사람들의 이름을 돌려줍니다.
  * 방에 올리는 질문은 구성원 모두가 보므로, 그 사람이 원래 받지 못한 글이 질문과 함께 전해집니다(올리기 전에 알림).
@@ -101,4 +116,10 @@ export function earlyReaders(quotes, members, meId) {
     if ((quotes || []).some((q) => q.id <= m.fromId)) names.push(m.name);
   }
   return names;
+}
+
+/** 고른 글이 사람에게 보내는 질문에 붙이기에는 긴지(질문은 본문과 함께 잠가 올리므로 상한이 더 작음). 길면 알릴 글, 아니면 빈 글자. */
+export function askTooLong(quotes) {
+  const size = (quotes || []).reduce((n, q) => n + String(q?.text || '').length, 0);
+  return size > QUOTE_CHARS ? t('room.pick.askLimit', { max: num(QUOTE_CHARS) }) : '';
 }

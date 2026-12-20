@@ -58,7 +58,7 @@ export const ROUTES = {
   bookmarks: (p, c) => <BookmarkList c={c} roomId={p.roomId ?? null} />, // roomId: 채널 정보 시트의 '이 채널의 북마크'(그 방만)
   room: (p, c) => (
     <RoomScreen
-      room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
+      room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} openStage={!!p.stage} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person, fromRoom: p.roomId })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
@@ -72,6 +72,7 @@ export const ROUTES = {
       room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person, fromRoom: p.roomId })} onBookmarks={(id) => c.go('bookmarks', id != null ? { roomId: id } : {})}
+      onOpenRequest={(requestId) => c.openRoom(p.roomId, { focusId: requestId })} // 스레드 입력칸 위 '판정하러 가기': 채널의 판정 카드로
     />
   ),
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,

@@ -34,5 +34,7 @@ export const NOTIFY_TITLE = {
   // 대화방 게임: 게임 이름만(비밀·결과는 싣지 않음). 본문은 카드의 옛 앱용 한 줄이에요.
   game_turn: (m) => t('desktop.notify.gameTurn', { game: gameName(m.gameType) }),
   assign: (m) => (m.taskTitle ? t('desktop.notify.assignTitled', { name: m.from, title: m.taskTitle }) : t('desktop.notify.assign', { name: m.from })),
+  // 단계 담당자로 지목받음: 기본 단계 이름은 앱 언어로(turn 과 같음)
+  stage_nominated: (m) => t('desktop.notify.stageNominated', { name: m.from, stage: stageLabel({ label: m.stageLabel }, t) }),
   returned: (m) => (m.taskTitle ? t('desktop.notify.returnedTitled', { name: m.from, title: m.taskTitle, obj: objectJosa(m.taskTitle) }) : t('desktop.notify.returned', { name: m.from })),
 };

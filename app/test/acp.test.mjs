@@ -59,7 +59,10 @@ test('프로세스가 닫힌 뒤에는 session/load 로 이어 가고, 다시 �
 
 test('불러오기를 못 하는 에이전트는 새 대화로 시작하고 알립니다', async () => {
   const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_NO_LOAD: '1' }) });
-  const r = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '이어서', scope: 's4', sessionId: 'old-2' });
+  let loaded = 0;
+  const r = await pool.run({ agent: 'cursor', cwd: CWD, prompt: '이어서', scope: 's4', sessionId: 'old-2',
+    fallbackPrompt: async () => { loaded++; return '새 입력'; } });
+  assert.equal(loaded, 1);
   pool.closeAll();
   assert.notEqual(r.sessionId, 'old-2');
   assert.equal(r.restarted, true);

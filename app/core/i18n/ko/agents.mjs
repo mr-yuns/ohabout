@@ -326,7 +326,7 @@ export default {
     hours: (p) => `${p.n}시간`,
   },
   remember: {
-    label: '항상 승인 · 이 작업 동안 이 도구',
+    label: '이 작업 동안 이 도구',
     tip: '이 MCP 도구는 이번 작업 동안 다시 묻지 않아요(보내는 내용이 달라도).',
   },
   claude: {

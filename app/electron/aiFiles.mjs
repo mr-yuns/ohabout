@@ -54,11 +54,11 @@ export class AiFiles {
 
   // 화면에 돌려주는 값에는 경로를 넣지 않습니다.
   publicRecord(rec) {
-    return { id: rec.id, name: rec.name, size: rec.size, mime: rec.mime, image: rec.image };
+    return { id: rec.id, name: rec.name, size: rec.size, mime: rec.mime, image: rec.image, ...(rec.posted && { posted: rec.posted }) };
   }
 
   /** 붙여넣기·끌어다 놓기로 온 파일을 임시 폴더에 둡니다. */
-  stage(roomId, { name, bytes }) {
+  stage(roomId, { name, bytes, posted }) {
     roomNo(roomId);
     if (!this.scope) throw localError(t('main.aiFiles.useAfterSign'));
     const buf = Buffer.from(bytes);
@@ -73,6 +73,7 @@ export class AiFiles {
     if (!isInside(dir, path)) throw localError(t('main.aiFiles.fileNameCantUsed'));
     writeFileSync(path, buf, { mode: 0o600 });
     const rec = { id, roomId: Number(roomId), name: label, file, path, size: buf.length, mime: imageMime || MIME[extOf(label)] || 'application/octet-stream', image: !!imageMime };
+    if (posted) rec.posted = posted;
     this.staged.set(id, rec);
     return this.publicRecord(rec);
   }
@@ -116,7 +117,8 @@ export class AiFiles {
       if (!isInside(dir, path)) continue;
       renameSync(rec.path, path);
       chmodSync(path, 0o600);
-      saved.push({ name: rec.name, file, path, size: rec.size, mime: rec.mime, image: rec.image });
+      // 채널에 올라와 있던 파일이면 누가 언제 올린 글의 것인지도 넘겨요(같은 이름의 여러 판을 AI 가 가려 읽게).
+      saved.push({ name: rec.name, file, path, size: rec.size, mime: rec.mime, image: rec.image, ...(rec.posted && { posted: rec.posted }) });
       this.discard(rec.id);
     }
     return { batch, dir, saved };

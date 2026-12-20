@@ -258,7 +258,7 @@ export default {
       planFailed: (p) => `‘${p.stage}’ 단계의 할 일을 판단하지 못했어요. ‘다시’를 눌러 주세요.`,
       // 단계 넘기기·참여 확인 창과 제안 기록 한 줄(작업 흐름). 단계 이름은 보는 사람 언어의 이름을 부르는 쪽이 넣어요(기록 글은 날것 한국어 이름).
       advanceAsk: (p) => (p.unanswered
-        ? `‘${p.room}’ 채널의 ‘${p.from}’ ${p.judged ? '단계에 응답한 사람이 없는데' : '담당자가 응답이 없는데'} ‘${p.to}’ 단계로 넘길까요?`
+        ? `‘${p.room}’ 채널의 ‘${p.from}’ 단계에 ${p.judged ? '등록된 할 일이 없어요' : '담당자의 할 일이 등록되지 않았어요'}. ‘${p.to}’ 단계로 넘길까요?`
         : p.reviewer
           ? `‘${p.room}’ 채널에서 ${p.reviewer} 님${Number(p.reviewers) > 1 ? ` 외 ${Number(p.reviewers) - 1}명` : ''}이 제안을 확인하는 중인데 ‘${p.to}’ 단계로 넘길까요?`
           : p.empty ? `‘${p.room}’ 채널을 할 일 없이 ‘${p.to}’ 단계로 넘길까요?` : `‘${p.room}’ 채널을 ‘${p.to}’ 단계로 넘길까요?`),

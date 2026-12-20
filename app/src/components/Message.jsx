@@ -27,7 +27,8 @@ import { sentenceLines } from '../lib/lines.js';
 import { aiOffHint, aiManualHint } from '../lib/askHint.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { quiet } from '../lib/quiet.js';
-import { readQuestionDecisions } from '../lib/questionStates.js';
+import { directReplyBasis, readQuestionDecisions } from '../lib/questionStates.js';
+import { QUICK_OUTCOMES, forgetQuickAttempt, quickAttemptOf, quickAttemptSettled, quickDecisionOpen, quickReasonLocked, sendQuickDecision } from '../lib/quickDecision.js';
 import { ConsultAnswer } from './ConsultCard.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { createClickGate } from '../lib/people.js';
@@ -427,7 +428,8 @@ function DecisionCard({ m, ctx, flash }) {
   // 내 AI에게 맡긴 판정 초안(이 Mac 의 내 AI 기록, lib/aiTask.js). 내가 판정할 카드에서만 씁니다.
   const draft = useTaskDraft(m.roomId, m.id);
   const taskDraft = mine && !d ? draft : null;
-  const decisionFiles = (d && ctx.decisionOf?.(m.id)?.meta?.files) || [];
+  const decisionPost = d && ctx.decisionOf?.(m.id);
+  const decisionFiles = decisionPost?.meta?.files || [];
   const [picked, setPicked] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -535,7 +537,7 @@ function DecisionCard({ m, ctx, flash }) {
           {d.note && <p className="decision-note selectable">{d.note}</p>}
           {ctx.onDecisionWork && m.meta?.askerId === user.id && !outdated && !closed && <button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.id)}><Icon.Lock size={14} />{t('chat.shareBox.resumeInWork')}</button>}
           {/* 판정에 붙인 첨부(첨부를 받는 서버에서만): 방에 남은 판정 글에 붙어 있습니다. */}
-          {decisionFiles.length > 0 && <MessageFiles files={decisionFiles} source={ctx.files} onToast={ctx.onToast} />}
+          {decisionFiles.length > 0 && <MessageFiles onWorkspaceFile={ctx.onWorkspaceFile} messageId={decisionPost.id} files={decisionFiles} source={ctx.files} onToast={ctx.onToast} />}
           {/* 판정 내용으로 Jira 티켓 초안을 만듭니다. "티켓 초안"은 내 AI 입력칸에 요청 글을 채우기만 하고 보내지 않습니다. */}
           {ctx.onTicket && (
             <div className="decision-actions ticket">
@@ -547,6 +549,18 @@ function DecisionCard({ m, ctx, flash }) {
               )}
             </div>
           )}
+        </div>
+      )}
+      {/* 판정은 그때의 답글에 대한 기록이라 카드 글은 그대로 두고, 그 뒤 답글이 고쳐졌다는 것과 지금 답글로 가는 길만 보여요(서버 answerEdited). */}
+      {d?.answerEdited && !closed && (
+        <div className="decision-wait"><Icon.Edit size={14} /><span>{t('chat.msg.answerEditedAfter')}</span>
+          {m.meta?.draftId && <BusyButton className="link-btn" onClick={async () => {
+            try {
+              const { message } = await window.room.api('GET', `/api/rooms/${m.roomId}/messages/${m.meta.draftId}`);
+              if (!message || message.deleted) return ctx.onToast?.(t('chat.msg.replyGone'));
+              ctx.onOpenSource(message.id, message.threadId);
+            } catch (error) { ctx.onToast?.(error.message, null, 'error'); }
+          }}>{t('chat.msg.viewCurrentReply')}</BusyButton>}
         </div>
       )}
       {/* 반영 결과 한 줄: 내 AI 창에서 확인한 상태를 사람이 적어 판정 질문의 스레드에 일반 답글로 올립니다(자동으로 올리지 않음). */}
@@ -986,6 +1000,78 @@ function QuestionState({ m, state, why, who: name, outcome, requestId, toMe, ctx
   );
 }
 
+// 질문 카드에서 바로 판정(lib/quickDecision.js): 판정을 고르고 사유 한 줄을 적어 보내면, 사유는 그 질문의 스레드 답글로 남고 그 답으로 판정합니다.
+// 긴 길(답하기 → 스레드 답글 → 판정 카드)과 같은 요청을 차례로 보내 같은 기록이 남아요. 긴 길은 위의 [답하기]로 그대로 쓸 수 있어요.
+// row: 이 질문에서 내 상태(질문 카드 아래 줄과 같은 값). 아직 답하지 않았을 때만 열리고, 답글만 올라가고 판정이 실패했으면 판정만 다시 보내게 남아요.
+function QuickDecision({ m, row, ctx }) {
+  const { t } = useT();
+  const roomId = ctx.roomId || m.roomId;
+  const saved = quickAttemptOf(roomId, m.id);
+  const [picked, setPicked] = useState(() => saved?.outcome || null);
+  const [reason, setReason] = useState(() => saved?.reason || '');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState(() => (saved?.request ? t('chat.msg.quickPartial') : ''));
+  const open = quickDecisionOpen(m, ctx.user.id, row);
+  // 시도에 든 판정 요청을 판정 카드(또는 다른 기기)에서 이미 판정했으면 이 칸을 거두고 시도를 버려요(다시 보내면 '이미 판정함'으로 실패할 뿐).
+  const settled = !busy && quickAttemptSettled(saved, { request: saved?.request ? ctx.getMsg?.(saved.request.id) : null, decided: !!(saved?.request && ctx.decisionOf?.(saved.request.id)), row });
+  useEffect(() => { if (settled) forgetQuickAttempt(roomId, m.id); }, [settled, roomId, m.id]);
+  const replied = !settled && !!saved?.request; // 답글은 이미 올라감(사유는 고칠 수 없고 판정만 보냄)
+  // 답글을 보냈지만 응답을 받지 못함: 같은 사유로 다시 보내기만(고친 사유를 보내도 먼저 올라간 옛 답글로 판정되므로)
+  const unconfirmed = !settled && !replied && !!saved?.unconfirmed;
+  const locked = !settled && quickReasonLocked(saved);
+  if (sent) return open ? <div className="decision-wait"><Icon.Check size={14} />{t('chat.msg.decisionSent')}</div> : null;
+  if (settled || (!open && !busy && !replied)) return null;
+  const kind = m.meta?.decisionKind || 'tech';
+  const cancel = () => { setPicked(null); setReason(''); setError(''); forgetQuickAttempt(roomId, m.id); };
+  async function send() {
+    if (!picked || !reason.trim() || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await sendQuickDecision({ api: (method, path, body) => window.room.api(method, path, body), decide: ctx.onDecide, roomId, question: m,
+        basis: directReplyBasis(m, ctx.user.id), outcome: picked, reason });
+      setSent(true);
+    } catch (e) {
+      // 판정 단계의 실패는 판정하는 곳(App 의 decide)이 알림 줄로 알렸어요. 답글을 보내는 단계의 실패만 여기서 알려요.
+      if (!e.partial) ctx.onToast?.(e.message, null, 'error');
+      if (quickAttemptOf(roomId, m.id)?.request) setError(t('chat.msg.quickPartial'));
+      else if (e.code === 'no_request') { cancel(); ctx.onToast?.(t('chat.msg.quickNoRequest')); }
+      else if (e.partial) cancel(); // 이 요청으로는 더 판정할 수 없음(이미 판정됨·질문이 바뀜): 판정 카드가 지금 상태를 보여 줘요
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="decision-confirm">
+      <p className="decision-hint">{t('chat.msg.quickHint')}</p>
+      <div className="decision-actions">
+        {QUICK_OUTCOMES.map((o) => (
+          <button key={o} type="button" className={`btn sm${picked === o ? ' primary' : ''}`} aria-pressed={picked === o} disabled={busy} onClick={() => setPicked(o)}>{outcomeLabel(kind, o)}</button>
+        ))}
+      </div>
+      {picked && (
+        <>
+          <input className="input" autoFocus value={reason} maxLength={500} disabled={busy || locked} aria-label={t('chat.msg.quickReasonAria')}
+            placeholder={picked === 'conditional' ? t('chat.msg.noteCond') : t('chat.msg.quickReason')}
+            onChange={(e) => setReason(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return; // 한글 조합 중의 Enter·Esc 는 조합을 끝내는 키
+              if (e.key === 'Enter') quiet(send());
+              if (e.key === 'Escape') { e.stopPropagation(); cancel(); }
+            }} />
+          <div className="decision-actions">
+            <button type="button" className="btn primary sm" disabled={busy || !reason.trim()} onClick={() => quiet(send())}>{t('chat.msg.decideAs', { label: outcomeLabel(kind, picked) })}</button>
+            <button type="button" className="btn text sm" disabled={busy} onClick={cancel}>{t('common.cancel')}</button>
+          </div>
+          {unconfirmed && <p className="decision-hint">{t('chat.msg.quickReasonLocked')}</p>}
+        </>
+      )}
+      {error && <p className="error-text" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 // editNow: ↑ 로 이 글을 고치기로 열라는 요청(번호표). 고치기를 마치면 입력칸으로 포커스를 돌려줍니다.
 // pick: 고르기 모드일 때만 값이 있습니다. 'on'(고름) · 'off'(고를 수 있음) · 'no'(고를 수 없는 글). 고르기 모드에서는 글을 누르면 고르거나 빼고,
 // Shift+누르기는 기준 글부터 이 글까지 한꺼번에 고릅니다. 키보드로는 글에 포커스를 두고 Space(Shift+Space)를 누릅니다.
@@ -1107,7 +1193,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         {ctx.onDecisionWork && m.targetUserId === user.id && m.meta?.requestId && !['closed', 'superseded'].includes(m.meta.outcome) &&
           <div className="event-thread"><button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.meta.requestId)}>{t('chat.shareBox.resumeInWork')}</button></div>}
         {/* 판정에 붙인 첨부(첨부를 받는 서버에서만 생김) */}
-        {m.meta?.files?.length > 0 && <div className="event-files"><MessageFiles files={m.meta.files} source={ctx.files} onToast={ctx.onToast} /></div>}
+        {m.meta?.files?.length > 0 && <div className="event-files"><MessageFiles onWorkspaceFile={ctx.onWorkspaceFile} messageId={m.id} files={m.meta.files} source={ctx.files} onToast={ctx.onToast} /></div>}
       </>
     );
   }
@@ -1431,7 +1517,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {m.authorIsAi && !m.deleted && m.meta?.relay && <RelayOriginal relay={m.meta.relay} names={displayedNames} me={user.name} />}
               {m.meta?.files?.length > 0 && (pending
                 ? <div className="attachments">{m.meta.files.map((f) => <span key={f.id} className="file-chip"><Icon.Doc size={16} /><span className="file-name">{f.name}</span></span>)}</div>
-                : <MessageFiles files={m.meta.files} source={ctx.files} onToast={ctx.onToast} />)}
+                : <MessageFiles onWorkspaceFile={ctx.onWorkspaceFile} messageId={m.id} files={m.meta.files} source={ctx.files} onToast={ctx.onToast} />)}
               {historicalAnswer && <div className="msg-context"><Icon.Clock size={14} /><span>{t('chat.msg.oldAnswer')}</span>
                 {quoted && <button type="button" className="link-btn" onClick={() => ctx.onOpenSource(m.meta.questionId || m.parentId)}>{t('chat.msg.currentQuestion')}</button>}
               </div>}
@@ -1455,6 +1541,9 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
                 <button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.id)}><Icon.Lock size={14} />{t('chat.shareBox.reviewInWork')}</button>}
               {missingDecisionStatus ? <QuestionDecisionHistory key={`${m.roomId}:${m.id}`} question={m} ctx={ctx} />
                  : m.kind === 'question' && <QuestionStates m={m} states={qstate} ctx={ctx} />}
+              {/* 판정할 사람에게만: 판정과 사유 한 줄을 여기서 한 번에(채널 본문의 질문 카드에서만, 미리보기·스레드 원글에는 없음) */}
+              {ctx.quickDecision && ctx.canPost && toMe && m.kind === 'question' && m.meta?.needsDecision && !m.meta.consult &&
+                <QuickDecision key={`${m.roomId}:${m.id}`} m={m} row={qstate?.find((s) => s.userId === user.id) || null} ctx={ctx} />}
               {pending === 'queued' && (
                 <div className="msg-pending-note" role="status">
                   <Icon.Clock size={12} /><span>{t('chat.msg.sendsWhenConnected')}</span>

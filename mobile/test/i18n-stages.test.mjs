@@ -66,3 +66,34 @@ test('단계 이동 안내 줄(말풍선·대화 목록 미리보기): 기본 �
     assert.ok(textOf(draw('ko', both(line('구현')))).includes('Dana 님이 진행 단계를 ‘구현’으로 넘겼어요.'));
   });
 });
+
+test('진행 단계에서 지목받은 사람만 시작 방식을 고르고 이어받은 사람만 이번 단계 기록을 봐요', async () => {
+  await withScreens(async (server, draw) => {
+    const { default: StageAssignment } = await server.ssrLoadModule('/src/ui/StageAssignment.jsx');
+    const members = [{ userId: 1, name: 'Ann' }, { userId: 2, name: 'Bo' }, { userId: 3, name: 'Cam' }];
+    const tasks = [2, 3].map(stageSeq => ({ id: stageSeq, title: 'Task' + stageSeq, roomId: 5, stageId: 'a', stageSeq, status: 'done', handoff: 'Note' + stageSeq }));
+    const render = (id, assignment, locale = 'en', override = {}, enabled = true) => {
+      const stage = { id: 'a', assignment };
+      const info = { id: 5, kind: 'feature', stage: 'a', stageSeq: 3, stages: [stage], ...override };
+      const snap = { room: info, members, me: { userId: id }, tasks };
+      const user = { id, features: { stageAssignment: enabled } };
+      return textOf(draw(locale, React.createElement(StageAssignment, { room, stage, snap, user })));
+    };
+    const pending = { nextId: 2, byId: 1, revision: 1 };
+    assert.match(render(1, pending), /Cancel request/);
+    assert.doesNotMatch(render(1, pending), /Start from scratch|Continue/);
+    assert.match(render(2, pending, 'ko'), /처음부터 시작.*이어서 진행.*거절/);
+    assert.match(render(2, pending), /Start from scratch.*Continue.*Decline/);
+    assert.match(render(3, pending), /Change assignee/);
+    assert.doesNotMatch(render(3, pending), /Cancel request|Decline|Start from scratch/);
+    const taken = { ownerId: 2, mode: 'handoff', revision: 2 };
+    assert.match(render(2, taken), /Handoff summary.*Task3.*Note3/);
+    assert.doesNotMatch(render(2, taken), /Task2|Note2/);
+    assert.doesNotMatch(render(1, taken), /Task3/);
+    assert.doesNotMatch(render(2, { ...taken, mode: 'fresh' }), /Task3/);
+    assert.equal(render(2, pending, 'en', {}, false), '');
+    assert.equal(render(2, pending, 'en', { archived: true }), '');
+    assert.equal(render(2, pending, 'en', { dm: true }), '');
+    assert.equal(render(4, pending), '');
+  });
+});

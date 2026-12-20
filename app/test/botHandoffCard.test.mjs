@@ -36,6 +36,19 @@ test('잠그기: 제목·요약은 잠긴 본문 안에만, 서버로는 { state
   assert.equal(await code({ kind: 'chat', body: '결과', meta: { replyTo: 8, botHandoffOf: 9 } }), 'bad_bot_handoff', '사람 글도 카드와 같은 자리');
 });
 
+test('인용 제외 안내는 잠근 카드에서만 읽고 수락 전에 보여요', async () => {
+  const content = new Content({ vault: vaultWith(7), api: async () => ({ members: [] }) });
+  for (const quoteOmitted of [true, false]) {
+    const botHandoff = { title: '로그인', quoteOmitted, prints: [{ id: 5, h: 'a'.repeat(64) }] };
+    const sent = await content.seal('POST', '/api/rooms/7/messages', { kind: 'chat', asAi: true, body: '확인이 필요해요.', clientId: 'ai-mention-5-1', aiMentionDevice: 'd', aiMentionRevision: 0, meta: { aiMentionReplyTo: 5, botHandoff } });
+    assert.deepEqual(sent.meta.botHandoff, { state: 'ask' });
+    sent.meta.botHandoff.quoteOmitted = !quoteOmitted;
+    const msg = content.openMessage({ id: quoteOmitted ? 41 : 42, roomId: 7, kind: 'chat', authorId: 1, authorIsAi: true, keyVersion: 1, body: sent.body, meta: sent.meta });
+    const card = handoffCard(msg.meta.botHandoff, { mine: true });
+    assert.equal(card.hint.includes(HANDOFF_TEXT.quoteOmitted), quoteOmitted);
+  }
+});
+
 test('풀기: 서버 상태 + 잠긴 제목·요약이 함께 있는 봇 글만 카드로, 서버가 준 글자는 믿지 않고, 잠긴 값을 열 수 없으면 카드 없음', async () => {
   const vault = vaultWith(7);
   let stored = null;

@@ -43,27 +43,59 @@ export async function decisionReviewInput(read, roomId, messageId, meId) {
 // Decision summaries are available to the room, but full answers can have
 // stricter history or block visibility. Read each approved answer as the viewer.
 const MAX_DETAIL_REQUESTS = 3;
-const MAX_DETAIL_CHARS = 4000;
-export async function approvedDecisionContext(read, roomId, rows) {
-  const long = rows.filter(row => row.replyTruncated && validId(row.requestId));
+const MAX_DETAIL_CHARS = 12000;
+export function carryDecisionDetails(rows, previousRows) {
+  // Only retain delivery state on this turn's rows, never the exported answers.
+  // The caller remembers these rows only when the platform accepts the turn.
+  const previous = new Map(previousRows.map(row => [row.requestId, row]));
+  for (const row of rows) {
+    if (!row.replyTruncated || !validId(row.requestId)) continue;
+    const old = previous.get(row.requestId);
+    if (old?.detail && old.text === row.text && old.decisionId === row.decisionId) row.detail = old.detail;
+  }
+}
+export async function approvedDecisionContext(read, roomId, rows, previousRows = [], turnReads = new Map()) {
+  carryDecisionDetails(rows, previousRows);
+  const long = rows.filter(row => row.replyTruncated && validId(row.requestId) && row.detail !== 'done');
   if (!long.length) return '';
-  const details = await Promise.all(long.slice(0, MAX_DETAIL_REQUESTS).map(async ({ requestId }) => {
+  // Fetch new or deferred answers before retrying a failed read once.
+  // A fallback runs in the same turn. Reuse this turn's lookups first to stay within the request cap.
+  const priority = row => turnReads.has(row.requestId) ? 0 : row.detail ? 2 : 1;
+  long.sort((a, b) => priority(a) - priority(b));
+  const answers = await Promise.all(long.slice(0, MAX_DETAIL_REQUESTS).map(async row => {
+    const { requestId } = row;
     let record;
     try {
-      const result = await read(`/api/rooms/${roomId}/decisions/export?requestId=${requestId}`);
+      if (!turnReads.has(requestId)) turnReads.set(requestId, read(`/api/rooms/${roomId}/decisions/export?requestId=${requestId}`));
+      const result = await turnReads.get(requestId);
       record = result.decisions?.find(d => d.requestId === requestId && d.roomId === roomId);
     } catch {
-      // Keep working from the short, already disclosed decision if offline.
+      row.detail = row.detail === 'retry' ? 'done' : 'retry';
+      return '';
     }
     const answer = record?.answer;
-    const visible = record?.outcome === 'approve' && record.replyTruncated && !record.locked && record.question && !record.question.locked
-      && answer?.kind === 'chat' && answer.roomId === roomId && !answer.locked;
+    row.detail = [record, record?.question, answer].some(item => item?.locked === 'waiting') ? 'waiting' : 'done';
+    const visible = record?.outcome === 'approve' && record.replyTruncated && !record.locked && record.question && !record.question.locked && !record.question.deleted
+      && answer?.kind === 'chat' && answer.roomId === roomId && !answer.locked && !answer.deleted;
     const text = visible && (record.answerChanged ? record.approvedAnswerText : answer.body);
-    if (typeof text !== 'string' || !text.trim()) return `#${requestId}: approved answer unavailable`;
-    if (text.length <= MAX_DETAIL_CHARS) return `#${requestId}\n${text}`;
-    const half = MAX_DETAIL_CHARS / 2;
-    return `#${requestId}\n${text.slice(0, half)}\n[excerpt; see the full decision]\n${text.slice(-half)}`;
+    return typeof text === 'string' && text.trim() ? text : '';
   }));
-  for (const row of long.slice(MAX_DETAIL_REQUESTS)) details.push(`#${row.requestId}: excerpt only; see the full decision`);
+  // Share the same total budget. Short answers leave room for longer ones.
+  let remaining = MAX_DETAIL_CHARS;
+  const sizes = answers.map(text => text.length).sort((a, b) => a - b);
+  let limit = remaining;
+  for (const [i, size] of sizes.entries()) {
+    limit = Math.floor(remaining / (sizes.length - i));
+    if (size >= limit) break;
+    remaining -= size;
+  }
+  const details = answers.map((text, i) => {
+    const id = long[i].requestId;
+    if (!text) return `#${id}: approved answer unavailable`;
+    if (text.length <= limit) return `#${id}: full approved answer\n${text}`;
+    const half = Math.floor(limit / 2);
+    return `#${id}: approved answer excerpt\n${text.slice(0, half)}\n[…]\n${text.slice(-half)}`;
+  });
+  for (const row of long.slice(MAX_DETAIL_REQUESTS)) details.push(`#${row.requestId}: summary only`);
   return fence(details.join('\n\n'));
 }

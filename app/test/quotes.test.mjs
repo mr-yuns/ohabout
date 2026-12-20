@@ -9,11 +9,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
-import { QUOTE_CHARS, QUOTE_MAX, cleanQuotes, quoteCheck, quoteOf, quoteProblem, quoteTail, quotesText, stampOf, withoutTail } from '../electron/quotes.mjs';
+import { ASK_QUOTE_CHARS, QUOTE_CHARS, QUOTE_MAX, cleanQuotes, quoteIssue, quoteCheck, quoteOf, quoteProblem, quoteTail, quotesText, stampOf, withoutTail } from '../electron/quotes.mjs';
 import { quotesNote, SYSTEM_RULES, summaryLine } from '../electron/prompts.mjs';
 import { quotesInput } from '../electron/ipcGuard.mjs';
-import { earlyReaders, pickable, pickedQuotes, prunePick, rangePick, startPick, togglePick } from '../src/lib/pick.js';
-import { quoteRequestStep, quotesWhileAsking, takePrefill } from '../src/lib/quoteFlow.js';
+import { askTooLong, earlyReaders, pickable, pickedFiles, pickedQuotes, prunePick, rangePick, startPick, togglePick } from '../src/lib/pick.js';
+import { directedPrefill, quoteRequestStep, quotesWhileAsking, takePrefill } from '../src/lib/quoteFlow.js';
 import { TEXT_MAX } from '../electron/content.mjs';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
 
@@ -61,13 +61,22 @@ test('고르기 상한: 50개·글자 수 합을 넘으면 더하지 않고 알�
   st = togglePick(st, list.at(-1), list, byId);
   assert.equal(st.ids.length, QUOTE_MAX);
   assert.match(st.notice, /50개까지/);
-  const long = [msg(1, { body: '가'.repeat(QUOTE_CHARS - 10) }), msg(2, { body: '나'.repeat(20) }), msg(3, { body: '다'.repeat(5) })];
+  // 고르기 모드의 글자 수 상한은 작업 공간에 붙일 수 있는 만큼(글 하나는 20,000자까지라 여러 개로 채움)
+  const long = [msg(1, { body: '가'.repeat(20000) }), msg(4, { body: '가'.repeat(20000) }), msg(5, { body: '가'.repeat(ASK_QUOTE_CHARS - 40010) }), msg(2, { body: '나'.repeat(20) }), msg(3, { body: '다'.repeat(5) })].sort((a, b) => a.id - b.id);
   const longMap = new Map(long.map((m) => [m.id, m]));
-  st = togglePick(startPick(long[0]), long[1], long, longMap);
-  assert.deepEqual(st.ids, [1]);
-  assert.match(st.notice, /12,000자까지/);
-  assert.deepEqual(togglePick(st, long[2], long, longMap).ids, [1, 3]); // 짧은 글은 들어감
-  const huge = startPick(msg(9, { body: '가'.repeat(QUOTE_CHARS + 1) }));
+  st = togglePick(togglePick(startPick(longMap.get(1)), longMap.get(4), long, longMap), longMap.get(5), long, longMap);
+  assert.deepEqual(st.ids, [1, 4, 5]);
+  st = togglePick(st, longMap.get(2), long, longMap);
+  assert.deepEqual(st.ids, [1, 4, 5]);
+  assert.match(st.notice, /60,000자까지/);
+  assert.deepEqual(togglePick(st, longMap.get(3), long, longMap).ids, [1, 3, 4, 5]); // 짧은 글은 들어감
+  // 사람에게 보내는 질문은 12,000자까지라, 그보다 길게 고르면 [사람에게 질문]만 막고 까닭을 알림
+  assert.match(askTooLong(pickedQuotes(st.ids, longMap)), /12,000자까지/);
+  assert.equal(askTooLong(pickedQuotes([3], longMap)), '');
+  assert.equal(quoteIssue(pickedQuotes(st.ids, longMap), ASK_QUOTE_CHARS), null);
+  assert.equal(quoteIssue(pickedQuotes(st.ids, longMap)).key, 'core.quotes.tooLong');
+  assert.equal(cleanQuotes(pickedQuotes(st.ids, longMap), ASK_QUOTE_CHARS).length, 3);
+  const huge = startPick(msg(9, { body: '가'.repeat(ASK_QUOTE_CHARS + 1) }));
   assert.deepEqual(huge.ids, []);
   assert.match(huge.notice, /너무 길어요/);
 });
@@ -362,12 +371,25 @@ test('고른 목록 정리: 지워지거나 풀 수 없게 된 글은 빼고 알
 });
 
 test('입력칸 넘기기 규칙: 내 AI 채우기는 한 번만, 고른 글을 받으면 질문 모드를 켜거나 받는 사람 목록을 열고, 질문 모드를 끄면 고른 글이 빠짐', () => {
-  const used = new Set();
+  const context = { roomId: 1, ready: true, used: new Set() };
   const p = { roomId: 1, quotes: [quoteOf(msg(1))], nonce: 11 };
-  assert.equal(takePrefill(p, used), p);
-  assert.equal(takePrefill(p, used), null); // 창을 닫았다 열어 다시 그려져도 다시 채우지 않음
-  assert.equal(takePrefill({ ...p, nonce: 12 }, used).nonce, 12); // 새 요청은 채움
-  assert.equal(takePrefill(null, used), null);
+  for (const request of [
+    p,
+    { roomId: 1, decisionMessageId: 2, nonce: 13 },
+    { roomId: 1, postedFile: { messageId: 2, fileId: 3 }, nonce: 15 },
+  ]) {
+    assert.equal(directedPrefill(request, 1), true);
+    assert.equal(directedPrefill(request, 2), false);
+    assert.equal(takePrefill(request, { ...context, ready: false }), null);
+    assert.equal(takePrefill(request, { ...context, roomId: 2 }), null);
+    assert.equal(takePrefill(request, context), request);
+    assert.equal(takePrefill(request, context), null);
+  }
+  const ticket = { roomId: 1, text: 'draft', nonce: 14 };
+  assert.equal(directedPrefill(ticket, 1), false);
+  assert.equal(takePrefill(ticket, { ...context, ready: false }), ticket);
+  assert.equal(takePrefill({ ...p, nonce: 12 }, context).nonce, 12);
+  assert.equal(takePrefill(null, context), null);
   assert.deepEqual(quoteRequestStep({ asking: false, hasTarget: false }), { start: true, openPicker: false });
   assert.deepEqual(quoteRequestStep({ asking: true, hasTarget: false }), { start: false, openPicker: true });
   assert.deepEqual(quoteRequestStep({ asking: true, hasTarget: true }), { start: false, openPicker: false });
@@ -429,4 +451,20 @@ test('질문 조사(실제 잠그기·풀기 경로): 고른 글마다 이 Mac �
   assert.match(block, /\[3\] 가온 님 · [^\n]*\[원래 글과 다름, 원래 글쓴이: 가온 님, 원래 시각:/);
   assert.match(block, /\[4\] 가온 님 · [^\n]*\[확인 못 함: 이 Mac 에서 원래 글을 찾지 못함[^\]]*]/);
   assert.match(prompt, /질문한 사람이 적어 보낸 값/);
+});
+
+test('고른 글에 달린 채널 파일을 함께 넘긴다: 번호·이름이 있는 것만, 같은 파일은 한 번, 못 고르는 글의 것은 뺌', () => {
+  const m = (id, files, extra = {}) => ({ id, roomId: 1, authorId: 2, authorName: '한지수', kind: 'chat', body: '시안 ' + id, createdAt: '2026-12-18T10:00:00Z', meta: files ? { files } : {}, ...extra });
+  const byId = new Map([
+    m(1, [{ id: 'a1', name: 'prototype.html' }, { id: 'a2', name: 'notes.md' }]),
+    m(2, null),
+    m(3, [{ id: 'a1', name: 'prototype.html' }, { name: '번호 없음.md' }, { id: 'a3' }]),
+    m(4, [{ id: 'a4', name: 'gone.md' }], { deleted: true }),
+    m(5, [{ id: 'a5', name: 'prototype.html' }]),
+  ].map((x) => [x.id, x]));
+  assert.deepEqual(pickedFiles([1, 2, 3, 4, 5, 99], byId), [
+    { messageId: 1, fileId: 'a1', name: 'prototype.html' }, { messageId: 1, fileId: 'a2', name: 'notes.md' }, { messageId: 5, fileId: 'a5', name: 'prototype.html' },
+  ]);
+  assert.deepEqual(pickedFiles([2], byId), []);
+  assert.deepEqual(pickedFiles(null, byId), []);
 });

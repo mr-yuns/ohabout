@@ -15,7 +15,7 @@ export { HANDOFF_STATES };
 const HANDOFF_PLAIN = [
   'askTitle', 'acceptButton', 'openButton', 'declineButton', 'summaryLabel', 'otherHint', 'accepted', 'declined', 'declinedOpen', 'done',
   'resultLink', 'started', 'cancelled', 'declinedToast', 'alreadyAccepted', 'alreadyDeclined', 'alreadyDone', 'gone', 'notOwner', 'notCard', 'busy',
-  'changed', 'failed', 'otherMacHere', 'phoneFolder', 'stopped', 'accepting', 'acceptStopped', 'entryLabel', 'carryEntry', 'postSend', 'postCancel',
+  'changed', 'quoteOmitted', 'quoteMissing', 'quoteUnavailable', 'failed', 'otherMacHere', 'phoneFolder', 'stopped', 'accepting', 'acceptStopped', 'entryLabel', 'carryEntry', 'postSend', 'postCancel',
   'postHelp', 'postCut', 'postedNoCard', 'postedAlready', 'postEmpty', 'carryButton', 'carried', 'carriedAlready', 'carriedChip', 'oldTaskNote',
   'gateLabel',
 ];
@@ -75,7 +75,8 @@ export function handoffCard(h, { mine = false, owner = '', requester = '', byOth
     { id: 'accept', label: open ? text.openButton : text.acceptButton, primary: !byOther },
     { id: 'decline', label: text.declineButton, primary: false },
   ] : [];
-  const hint = mine && ask ? (byOther ? text.otherHint : open ? roomText.mineOpenHint(room) : roomText.mineHint(room)) : '';
+  const baseHint = mine && ask ? (byOther ? text.otherHint : open ? roomText.mineOpenHint(room) : roomText.mineHint(room)) : '';
+  const hint = baseHint && h.quoteOmitted === true ? `${text.quoteOmitted} ${baseHint}` : baseHint;
   return { state: h.state, open, title, summary, head, status, hint, buttons, requester: byOther ? text.requestBy(requester) : '', result: Number.isSafeInteger(h.result) ? h.result : null };
 }
 
@@ -83,7 +84,7 @@ export function handoffCard(h, { mine = false, owner = '', requester = '', byOth
 export function handoffErrorText(e, t = koT) {
   const text = handoffText(t);
   const code = e?.code || '';
-  const map = { handoff_accepted: text.alreadyAccepted, handoff_declined: text.alreadyDeclined, handoff_done: text.alreadyDone, no_message: text.gone, handoff_gone: text.gone, not_bot_owner: text.notOwner, not_handoff: text.notCard, handoff_busy: text.busy, handoff_changed: text.changed, offline: text.failed };
+  const map = { handoff_accepted: text.alreadyAccepted, handoff_declined: text.alreadyDeclined, handoff_done: text.alreadyDone, no_message: text.gone, handoff_gone: text.gone, not_bot_owner: text.notOwner, not_handoff: text.notCard, handoff_busy: text.busy, handoff_changed: text.changed, handoff_quote_missing: text.quoteMissing, handoff_quote_unavailable: text.quoteUnavailable, offline: text.failed };
   return map[code] || String(e?.message || text.failed);
 }
 

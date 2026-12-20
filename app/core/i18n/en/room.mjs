@@ -48,6 +48,7 @@ export default {
     pruned: (p, h) => `${h.plural(p.n, { one: '# selected message was', other: '# selected messages were' })} deleted or unavailable, so removed.`,
     limitCount: 'You can select up to {max} messages.',
     limitChars: 'The selected messages are too long. You can select up to {max} characters in total.',
+    askLimit: 'A question can carry up to {max} characters of messages in total. Select fewer, or ask your work area instead.',
   },
   share: {
     dm: 'Direct message',

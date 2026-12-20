@@ -230,7 +230,7 @@ test('알림 끔(키워드만): 멘션·질문·답장·판정 요청·스레드
   assert.equal(shouldNotify({ kind: 'chat', roomId: 1, muted: true, muteOff: true, keyword: '배포' }, {}), true);
   assert.equal(shouldNotify({ kind: 'chat', roomId: 1, muted: true, muteOff: true }, {}), false);
   // 내가 부탁했거나 맡은 일의 결과(답·판정 결과·할 일·기한)는 알림 끔 채널에서도 받음
-  for (const kind of ['answer', 'decision', 'due', 'assign', 'returned']) assert.equal(shouldNotify({ kind, roomId: 1, muted: true, muteOff: true }, {}), true, kind);
+  for (const kind of ['answer', 'decision', 'due', 'assign', 'returned', 'stage_nominated']) assert.equal(shouldNotify({ kind, roomId: 1, muted: true, muteOff: true }, {}), true, kind);
   // 멘션만(muted 만)은 그대로
   assert.equal(shouldNotify({ kind: 'mention', roomId: 1, muted: true }, {}), true);
 });
@@ -250,4 +250,16 @@ test('알림 끔 방의 멘션·나에게 온 답글도 키워드가 맞으면 c
   assert.equal(shouldTellMain(mention, { ...off, mute: 'mention' }, me, ['배포']), null);
   // muteOff 는 muted 일 때만
   assert.equal(shouldTellMain({ ...mention, meta: {} }, { ...off, muted: false }, me, ['배포']).muteOff, undefined);
+});
+
+test('단계 담당자 지목 알림: macOS 알림과 앱 안 알림 줄 모두 누르면 그 채널의 진행 단계(단계 카드의 수락·거절)를 엶', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const main = read('../electron/main.mjs');
+  assert.doesNotMatch(main, /const FLOW_NOTIFY = \[[^\]]*'stage_nominated'/, '지목은 진행 현황(확인할 것)이 아니라 진행 단계로');
+  assert.match(main, /const flowOpen = \(kind\) => \(FLOW_NOTIFY\.includes\(kind\) \? \{ flow: true \} : kind === 'stage_nominated' \? \{ stages: true \} : \{\}\);/);
+  assert.equal((main.match(/\.\.\.flowOpen\(m\.kind\)/g) || []).length, 2, '별도 창·주 창 둘 다');
+  assert.match(read('../src/App.jsx'), /msg\.kind === 'stage_nominated'\) notify\(stageNominatedNotifyText\(msg\), msg\.roomId, 'info', 'stages'\)/);
+  const { NOTIFY_TITLE } = await import('../electron/notifyTitle.mjs');
+  assert.equal(typeof NOTIFY_TITLE.stage_nominated, 'function', 'main.mjs notify() 는 제목이 없는 종류를 띄우지 않아요');
 });

@@ -130,10 +130,19 @@ test('수정 전 판정 요청은 현재 질문의 결과와 구분하고 이후
   assert.equal(stateOf(questionStates(records,reviewers,{},true),10), 'decided,human');
 });
 
-test('단일 담당자의 질문은 답이 오면 이전과 같이 진행 안내를 지운다', () => {
+test('단일 담당자의 판정 질문도 답만 오고 판정이 없으면 판정이 남았다고 보이고, 판정하면 결과가 보인다', () => {
   const question = q(40, 1, { meta: { needsDecision: true } });
-  const messages = [question, { id: 41, kind: 'ai_draft', parentId: 40, authorId: 1 }, request(42, 40, 1)];
-  assert.equal(questionStates(messages, [me()], {}, true).has(40), false);
+  const pending = request(42, 40, 1);
+  const messages = [question, { id: 41, kind: 'ai_draft', parentId: 40, authorId: 1 }, pending];
+  assert.deepEqual(questionStates(messages, [me()], {}, true).get(40), [{ userId: 1, name: '윤답변', state: 'decision', requestId: 42 }]);
+  pending.decision = { outcome: 'reject' };
+  assert.deepEqual(questionStates(messages, [me()], {}, true).get(40), [{ userId: 1, name: '윤답변', state: 'decided', outcome: 'reject' }]);
+  // 판정이 필요 없는 질문은 예전처럼 답이 오면 줄을 지우고, 상담 요청의 고른 결과는 질문 상태 줄의 판정으로 바꾸지 않습니다(ConsultAnswer 가 보여 줌).
+  const plain = q(43, 1, { thread: { participants: [1] } });
+  const consult = q(44, 1, { meta: { needsDecision: true, consult: { v: 1 } } });
+  const states = questionStates([plain, consult, request(45, 44, 1, 'chosen')], [me()], {}, true);
+  assert.equal(states.has(43), false);
+  assert.notEqual(stateOf(states, 44), 'decided');
 });
 
 test('오래된 질문도 서버가 준 사람별 판정 기록은 보여 주고 자동 조사 상태는 되살리지 않는다', () => {

@@ -190,7 +190,9 @@ export function applyRoomEvent(s, event, data, ctx = {}) {
       return {
         ...s,
         // 다시 조사해서 닫힌 요청(superseded)과 사람이 나가서 닫힌 요청(closed)은 판정 기록에 넣지 않습니다.
-        decisions: ['superseded', 'closed'].includes(data.outcome) || (s.decisions || []).some((d) => d.id === data.id) ? s.decisions : [...(s.decisions || []), data],
+        // 이미 있는 판정이 다시 오면(판정 뒤 답글을 고쳐 answerEdited 가 바뀜) 그 자리의 기록을 바꿉니다.
+        decisions: ['superseded', 'closed'].includes(data.outcome) ? s.decisions
+          : (s.decisions || []).some((d) => d.id === data.id) ? s.decisions.map((d) => (d.id === data.id ? data : d)) : [...(s.decisions || []), data],
         openRequests: (s.openRequests || []).filter((r) => r.id !== data.requestId),
         messages: s.messages.map((m) => {
           if (m.id === data.requestId) return { ...m, decision: data };

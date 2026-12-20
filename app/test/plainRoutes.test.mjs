@@ -51,7 +51,10 @@ test('Mac·폰 화면이 본문과 함께 보내는 요청은 잠그기 계층�
   const passes = async (method, path, file) => {
     if (passwordRequestKind(method, path, { newPassword: 'x', password: 'x' })) return true;
     if (file.startsWith('mobile/') && MOBILE_DIRECT.some(([m, re]) => m === method && re.test(path))) return true;
-    try { await content.seal(method, path, {}); return true; } catch (e) { return e?.code !== 'not_sealed'; }
+    // Assignment rejects an empty body. Exercise the same payload used by both clients.
+    const body = /^\/api\/rooms\/\d+\/stage\/assignment$/.test(path)
+      ? { action: 'nominate', stageId: 's1', stageSeq: 1, revision: 0, targetId: 2 } : {};
+    try { await content.seal(method, path, body); return true; } catch (e) { return e?.code !== 'not_sealed'; }
   };
   const blocked = [];
   for (const c of calls) {

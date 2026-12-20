@@ -104,7 +104,7 @@ export function MyRoleRow({ room, me, onToast }) {
   );
 }
 
-export default function InfoPanel({ snap, space = null, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
+export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
   const hidden = hiddenIds(useDecisionView(snap.room.id));
@@ -281,7 +281,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
-            <FlowStages onStartFlow={() => onOpen('flowStart')} onSettings={() => setView({ name: 'settings' })} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
+            <FlowStages onStartFlow={() => onOpen('flowStart')} onSettings={() => setView({ name: 'settings' })} onWorkspace={() => onOpen('workspace')} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
           </>}
           </details>
         )}
@@ -335,7 +335,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
         </section>
 
         {/* 파일·링크: 이 Mac 에 받아 둔 메시지에서 모은 첨부와 링크. 참여한 채널만(검색과 같은 범위). 기본은 접힘(요약 "파일 3 · 링크 5"). */}
-        {me && <ShelfSection room={room} version={shelfVersion} open={open.files} onToggle={() => toggle('files')} onOpenMessage={onOpenMessage} onToast={onToast} />}
+        {me && <ShelfSection room={room} onWorkspaceFile={!room.dm && !room.archived ? onWorkspaceFile : null} version={shelfVersion} open={open.files} onToggle={() => toggle('files')} onOpenMessage={onOpenMessage} onToast={onToast} />}
         {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} refresh={refreshNonce} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
           meId={user.id} nameOf={(id) => (members || []).find((m) => m.userId === id)?.name || ''} />}
 
@@ -394,7 +394,7 @@ export default function InfoPanel({ snap, space = null, user, prefs = null, loca
                   <li key={d.id}>
                     <button onClick={() => { setDecisionView(snap.room.id, d.requestId, ''); onJump(d.requestId); }}>
                       <span className="decision-list-title">{lockedText(d) || d.title}</span>
-                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{d.outcome === 'chosen' ? outcomeLabel('tech', d.outcome, d.choice) : outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}</span>
+                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{d.outcome === 'chosen' ? outcomeLabel('tech', d.outcome, d.choice) : outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}{d.answerEdited && ` · ${t('chat.msg.answerEditedAfter')}`}</span>
                     </button>
                   </li>
                 ))}
@@ -536,7 +536,7 @@ function GameShelfRow({ item, meId, nameOf, onOpen }) {
 
 // 파일·링크 구역. 펼쳐 둔 동안에만 모읍니다: 펼칠 때, 그리고 채널의 메시지가 바뀔 때(version: 새 메시지·수정·삭제·스레드 답글 수) 잠깐 기다렸다가 다시 모읍니다.
 // 이전 메시지를 받는 중이면 5초마다 다시 모아 안내를 걷어 냅니다. 목록은 메인 프로세스가 이 Mac 의 보관소에서 만듭니다(electron/roomShelf.mjs).
-function ShelfSection({ room, version, open, onToggle, onOpenMessage, onToast }) {
+function ShelfSection({ room, onWorkspaceFile, version, open, onToggle, onOpenMessage, onToast }) {
   const { t } = useT();
   const [data, setData] = useState(null); // { rows, filling } · 못 읽었으면 { rows: [], failed: true }
   const [q, setQ] = useState('');
@@ -583,7 +583,10 @@ function ShelfSection({ room, version, open, onToggle, onOpenMessage, onToast })
                   <span className="artifact-title"><Icon.Doc size={14} />{f.name}</span>
                   <span className="artifact-sub">{sub(f.msg, fileSize(f.size))}</span>
                 </button>
-                <span className="row-actions">{toMessage(f.msg)}</span>
+                <span className="row-actions">
+                  {onWorkspaceFile && <IconButton label={t('chat.attachUi.workAttachName', { name: f.name })} onClick={() => onWorkspaceFile({ messageId: f.msg.id, fileId: f.id })}><Icon.Clip size={14} /></IconButton>}
+                  {toMessage(f.msg)}
+                </span>
               </li>
             ))}
           </ul>
@@ -602,7 +605,7 @@ function ShelfSection({ room, version, open, onToggle, onOpenMessage, onToast })
           </ul>
         </div>
       )}
-      {viewing && <FilePreview file={viewing} source={source} onClose={() => setViewing(null)} onToast={onToast} />}
+      {viewing && <FilePreview onWorkspaceFile={onWorkspaceFile} messageId={viewing.msg.id} file={viewing} source={source} onClose={() => setViewing(null)} onToast={onToast} />}
     </section>
   );
 }

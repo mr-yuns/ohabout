@@ -212,3 +212,23 @@ export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onT
     </div>
   );
 }
+
+/**
+ * 묻고 시작: 작업 공간을 열어도 첫 요청은 저절로 나가지 않아요. 열린 작업 공간이 첫 요청을 기다리는 동안(collaborationStart 'offered')
+ * [채널 내용 먼저 살펴보기]를 열기 단추와 같은 자리·모양으로 두고, 누르면 그 첫 요청이 나가요(ws:continueChannelWork). 내 요청을 먼저 보내면 사라져요.
+ * blocked: 지금 보낼 수 없는 까닭(입력칸과 같은 규칙: 준비 안 됨·실행 중·바꾸는 중). 있으면 흐리게 두고 까닭을 title 로.
+ * 폰(mobile/src/ui/WorkspaceScreen.jsx LookBar)과 같은 글·같은 길이에요.
+ */
+export function WorkspaceLookBar({ ws, roomId, blocked = '', onDone, onToast }) {
+  const { t } = useT();
+  if (ws?.collaborationStart !== 'offered') return null;
+  const look = () => window.room.wsContinueChannelWork(roomId).then(onDone).catch((e) => onToast?.(e.message, null, 'error'));
+  return (
+    <div className="ws-open">
+      <p className="hint">{t('workspace.collaboration.lookHint')}</p>
+      <div className="ws-open-actions">
+        <BusyButton className="btn sm primary" disabled={!!blocked} title={typeof blocked === 'string' && blocked ? blocked : undefined} onClick={look}>{t('workspace.collaboration.look')}</BusyButton>
+      </div>
+    </div>
+  );
+}

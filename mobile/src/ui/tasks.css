@@ -104,10 +104,15 @@
 .limit-note.ai-limit { padding: 8px 16px; border-bottom: 1px solid var(--line); }
 
 /* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [승인 방식 ⌄] ……… [플랫폼 칩, aiChip.css] · 보내기.
-   승인 방식 칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
-.ai-composer .composer-tools { gap: 2px; min-width: 0; }
+   승인 방식 칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13).
+   375 폭에서는 두 칩(예: '매번 묻기' + 'Claude Opus 4.5 · 높음')이 한 줄에 다 들어가지 않아 둘 다 늘 잘렸어요(전수 검사 PH-004: 46%·62% 로 나눠 줄어듦).
+   한 줄에 다 들어가면 지금처럼 한 줄, 안 들어가면 플랫폼 칩과 보내기가 한 묶음(.ai-composer-end)으로 함께 다음 줄 오른쪽에 내려가 두 칩 모두 글이 다 보여요.
+   (칩과 보내기를 따로 줄바꿈하면 칩 폭에 따라 보내기만 홀로 다음 줄 왼쪽 끝에 떨어졌어요.) 그 줄에서도 넘치는 아주 긴 이름만 말줄임(모델 글이 먼저 줄어요, aiChip.css). */
+.ai-composer .composer-tools { gap: 2px; min-width: 0; flex-wrap: wrap; }
 .ai-composer .composer-attach-tool { flex: none; }
-.ai-meter { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 46%; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
+.ai-composer-end { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0; max-width: 100%; margin-left: auto; }
+.ai-composer-end .ai-chip { max-width: none; } /* 칩 상한은 묶음(줄 폭)이 정해요: 보내기 자리를 뺀 나머지 */
+.ai-meter { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: calc(100% - var(--tap) - 2px); min-height: var(--tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
 .ai-meter > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-meter > svg { flex: none; color: var(--muted); }
 .ai-meter:active { background: var(--hover); color: var(--ink); }
@@ -150,5 +155,5 @@
 .task-pick select { min-width: 0; max-width: 12rem; min-height: var(--tap); margin: -6px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
 .task-start-tools { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .task-start-tools .grow { flex: 1 1 auto; }
-.task-start-tools .ai-chip { max-width: 100%; } /* 새 작업 줄에는 칩 하나뿐이라 "모델 · 추론 강도"를 줄 끝까지 써요(입력칸 줄은 승인 칩·보내기와 나눠 62%) */
+.task-start-tools .ai-chip { max-width: 100%; } /* 새 작업 줄에는 칩 하나뿐이라 "모델 · 추론 강도"를 줄 끝까지 써요(작업 입력칸 줄은 보내기와 한 묶음, .ai-composer-end) */
 .task-remember { margin: var(--sp-1) 0 var(--sp-3); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }

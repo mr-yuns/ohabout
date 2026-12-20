@@ -114,7 +114,22 @@ export function systemRef(m, { hasName = false, stageLabel = (label) => label, c
     case 'history_visible': return person(meta.on ? 'system.historyOn' : 'system.historyOff');
     case 'visibility': return person(meta.public ? 'system.visibilityPublic' : 'system.visibilityPrivate');
     case 'question_context': return meta.by === 'admin' ? known('system.questionContextAdmin') : person(meta.on ? 'system.questionContextOn' : 'system.questionContextOff');
-    case 'stage': return meta.to?.label ? person('system.stage', { label: stageLabel(meta.to.label) }) : raw(true);
+    // 떠난 단계의 담당자(meta.from.owner)가 넘긴 사람과 다르면 그 이름도 적어요(담당이 끝난 것을 그 사람이 알고, 누가 맡았는지 기록으로 남게).
+    case 'stage': {
+      if (!meta.to?.label) return raw(true);
+      const owner = meta.from?.owner?.id !== meta.by ? String(meta.from?.owner?.name ?? '').trim() : '';
+      return person('system.stage', { label: stageLabel(meta.to.label), ...(owner && meta.from?.label ? { owner, from: stageLabel(meta.from.label) } : {}) });
+    }
+    // 담당자 지정을 거절함(서버 stageDeclined)·맡음(서버 stageAccepted): 줄의 글쓴이가 거절하거나 맡은 사람이에요. 모르는 action(서버 새 버전)은 저장된 본문 그대로.
+    // 맡은 줄에는 고른 시작 방식(mode)과, 앞 담당자가 따로 있었으면 그 이름(previous)을 함께 적어요.
+    case 'stage_assign': {
+      if (!meta.stage?.label) return raw(true);
+      const label = stageLabel(meta.stage.label);
+      if (meta.action === 'declined') return person('system.stageAssign.declined', { label });
+      if (meta.action !== 'accepted') return raw(true);
+      const previous = String(meta.previous?.name ?? '').trim();
+      return person('system.stageAssign.accepted', { label, ...(['fresh', 'handoff'].includes(meta.mode) ? { mode: meta.mode } : {}), ...(previous ? { previous } : {}) });
+    }
     // 멈춘 사람은 이 줄의 글쓴이예요(본문에도 그 이름이 들어 있음). 글쓴이 이름을 모르면 저장된 본문 그대로.
     case 'bot_chain_stop': return m?.authorName ? { key: `system.botChainStop.${meta.reason === 'repeat' ? 'repeat' : 'stop'}`, params: { name: m.authorName }, needsName: false, who: false } : raw(false);
     // 서비스 봇을 두기·바꾸기·빼기(서버 svcBots.js 가 roomTerms serviceBotNote 로 본문을 저장). 봇·주인 이름은 meta 에서, 글은 사전에서. left 도 오늘은 앞에 이름을 붙여요(who).

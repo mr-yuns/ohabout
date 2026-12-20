@@ -8,7 +8,7 @@ import { Avatar, CountBadge, GlassPanel, Icon, LoadingText, Odometer, RoomTile }
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
-import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
+import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardUnread, roomMentions, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
 import { waitTip, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
@@ -79,19 +79,23 @@ function RoomLine({ room: r, online, user, onOpen, onRoomAction }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const unread = r.unread || 0;
+  const mentions = roomMentions(r);
+  const mentionText = mentions ? (mentions > 99 ? t('ai.rooms.mentionOver') : t('ai.rooms.mention', { n: mentions })) : '';
   const it = { unread: roomNeedsLook(r) };
   const when = roomWhen(r);
   const canMenu = !!(user && onRoomAction);
   return (
     <div className={`board-row-wrap${menu ? ' menu-open' : ''}`} onContextMenu={canMenu ? (e) => { e.preventDefault(); setMenu(e.currentTarget.querySelector('.board-more')); } : undefined}>
     <button type="button" className={`board-row${it.unread ? ' unread' : ''}${r.muted ? ' muted' : ''}`} onClick={() => onOpen(r.id)} title={r.title}
-      aria-label={[r.dm ? t('home.board.ariaDm', { title: r.title }) : t('home.board.ariaChannel', { title: r.title }), unread ? t('home.board.ariaUnread', { n: unread }) : '', r.openRequests ? t('home.board.ariaJudge', { n: r.openRequests }) : '', roomPreview(r), shortWhen(when)].filter(Boolean).join(', ')}>
+      aria-label={[r.dm ? t('home.board.ariaDm', { title: r.title }) : t('home.board.ariaChannel', { title: r.title }), unread ? t('home.board.ariaUnread', { n: unread }) : '', mentionText, r.openRequests ? t('home.board.ariaJudge', { n: r.openRequests }) : '', roomPreview(r), shortWhen(when)].filter(Boolean).join(', ')}>
       {r.dm
         ? <span className="avatar-wrap board-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name} size="sm" />{online?.has(r.dm.userId) && <i className="presence" />}</span>
         : <span className="board-face" aria-hidden="true"><RoomTile id={r.id} title={r.title} size={28} /></span>}
       <span className="board-row-text" aria-hidden="true">
         <span className="board-row-top"><b>{r.title}</b>{r.muted && <Icon.BellOff size={12} />}<span className="board-when">{shortWhen(when)}</span></span>
         <span className="board-row-sub"><small>{roomPreview(r)}</small>
+          {/* 나를 멘션한 안 읽은 메시지(왼쪽 목록의 @ 표시와 같은 수) */}
+          {mentions > 0 && <span className="board-judge board-at" title={mentionText}><Icon.At size={12} />{mentions > 99 ? '99+' : mentions}</span>}
           {r.openRequests > 0 && <span className="board-judge">{t('space.menu.decisions', { n: r.openRequests })}</span>}
           {unread > 0 && <span className={`board-count${r.muted ? ' quiet' : ''}`}>{unread > 99 ? '99+' : unread}</span>}
         </span>
@@ -192,7 +196,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
       <header className="board-hd">
         <h1>{boardDate()}</h1>
         {/* 요약 문장은 아래 숫자 카드와 같은 수라 화면에서는 빼고(시안 제안 승인), 화면 읽기에만 남겨요 */}
-        <span className="sr-only">{t('home.board.sub', { ask: askN, wait: waits.agentTasks })}</span>
+        <span className="sr-only">{t('home.board.sub', { ask: askN, wait: waits.agentTasks })}{stats.mentions ? `, ${t('home.board.mentions', { n: stats.mentions })}` : ''}</span>
       </header>
       {/* 창 전체 알림 띠(연결 띠·끄기 대기 등, U-017): 홈에서는 머리 바로 아래 흐름 속 한 곳 */}
       {strips && <div className="shell-strips">{strips}</div>}

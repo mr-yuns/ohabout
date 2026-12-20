@@ -21,7 +21,7 @@ fs.writeFileSync(entry, [
   exp('ChipChoice, RoleField', 'dialogs/RoomDialogs.jsx'),
   exp('mentionRole', 'components/MentionList.jsx'),
   exp('memberSub, profileLines, profilePerson', 'lib/members.js'),
-  exp('advanceAsk, claimLines, progressLine, turnNotifyText, turnStageRow, rolesText', 'lib/flow.js'),
+  exp('advanceAsk, claimLines, progressLine, stageNominatedNotifyText, turnNotifyText, turnStageRow, rolesText', 'lib/flow.js'),
   exp('roomPreview', 'lib/homeBoard.js'),
   exp('ROLE_PRESETS', 'lib/format.js'),
   exp('FEATURE_STAGES, copyStages, roleLabel, stageLabelOf', 'lib/stages.js'),
@@ -133,6 +133,12 @@ test('도우미 글: 구성원 줄·프로필·맡기 줄·진행 줄·넘기기
   assert.match(`${row.title} ${row.sub}`, /Build[\s\S]*QA & sign-off/);
   assert.match(as('en', () => m.NOTIFY_TITLE.turn(turn)), /Build/);
   assert.match(as('ko', () => m.NOTIFY_TITLE.turn(turn)), /구현/);
+  // 단계 담당자로 지목받은 알림(앱 안 알림 줄·macOS 알림 제목): 기본 단계 이름은 보는 사람의 언어로
+  const nominated = { roomTitle: 'Launch', stageLabel: '구현', from: 'Ann' };
+  assert.equal(as('en', () => m.stageNominatedNotifyText(nominated)), 'Ann asked you to take the "Build" stage in "Launch".');
+  assert.equal(as('ko', () => m.stageNominatedNotifyText(nominated)), 'Ann 님이 ‘Launch’ 채널의 ‘구현’ 단계를 맡아 달라고 요청했어요.');
+  assert.equal(as('en', () => m.NOTIFY_TITLE.stage_nominated(nominated)), 'Ann asked you to take the "Build" stage.');
+  assert.equal(as('ko', () => m.NOTIFY_TITLE.stage_nominated({ ...nominated, stageLabel: 'Growth' })), 'Ann 님이 ‘Growth’ 단계를 맡아 달라고 요청했어요.');
 
   // 방에 남은 단계 이동 안내(본문은 서버가 저장한 한국어 글): 목록 미리보기는 보는 사람의 언어로, 기본 단계 이름도 번역
   const last = { kind: 'system', body: '진행 단계를 ‘구현’으로 넘겼어요.', meta: { event: 'stage', to: { id: 's2', label: '구현' } }, authorName: 'Ann' };

@@ -35,10 +35,10 @@ export function providerQuestion(entry, channel) {
   }
   const quotes = /\n\n담당자\(나\)가 (?:채널|방)의 대화에서 글 \d+개를 골라 붙였습니다\(참고 자료\)\.[^\n]*\n<(room_message_[a-f\d]{12})>\n([^<]*)\n<\/\1>$/.exec(text); // hangul-ok: AI-facing prompt text that is matched
   if (quotes) text = text.slice(0, quotes.index);
-  const note = /\n\n담당자\(나\)가 이 요청에 파일 (\d+)개를 붙였습니다\. 이 Mac의 폴더에 두었습니다\. 폴더: [^\n]+\n이 폴더의 파일은 읽기만 할 수 있습니다\.[^\n]*\n붙인 파일 목록\([^\n]+\):\n<(my_files_[a-f\d]{12})>\n([^<]*)\n<\/\2>$/.exec(text); // hangul-ok: AI-facing prompt text that is matched
+  const note = /\n\n담당자\(나\)가 이 요청에 파일 (\d+)개를 붙였습니다\. 이 Mac의 폴더에 두었습니다\. 폴더: [^\n]+\n이 폴더의 파일은 읽기만 할 수 있습니다\.[^\n]*\n(?:줄 끝의 \[채널에 올린 글: [^\n]*\n)?붙인 파일 목록\([^\n]+\):\n<(my_files_[a-f\d]{12})>\n([^<]*)\n<\/\2>$/.exec(text); // hangul-ok: AI-facing prompt text that is matched
   let files;
   if (note) {
-    const names = note[3].split('\n').map(line => /^- (?:파일|이미지): .*? \(원래 이름: (.*)\)$/.exec(line)?.[1]); // hangul-ok: AI-facing prompt text that is matched
+    const names = note[3].split('\n').map(line => /^- (?:파일|이미지): .*? \(원래 이름: (.*?)\)(?: \[채널에 올린 글: [^\[\]]*\])?$/.exec(line)?.[1]); // hangul-ok: AI-facing prompt text that is matched
     if (names.length === Number(note[1]) && names.every(Boolean)) {
       files = names.map(name => ({name}));
       text = text.slice(0, note.index);

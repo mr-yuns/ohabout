@@ -1,0 +1,10 @@
+.channel-updates { display:flex; align-items:center; gap:6px; padding:4px 8px; color:var(--sub); font-size:var(--fs-meta); border-radius:var(--r-ctl); }
+.channel-updates:hover, .update-item:hover { background:var(--hover); }
+.channel-updates span, .update-item b { color:var(--accent); }
+.update-since { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px; font-size:var(--fs-meta); border-bottom:1px solid var(--line); }
+.update-since span { color:var(--sub); }
+.update-files summary { cursor:pointer; padding:8px; font-weight:600; }
+.update-item { display:flex; width:100%; align-items:flex-start; gap:10px; padding:10px 8px; text-align:start; border-bottom:1px solid var(--line); cursor:pointer; }
+.update-item input, .update-item svg { flex:none; margin-top:3px; }
+.update-item span { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
+.update-item small { display:block; color:var(--sub); font-size:var(--fs-meta); margin-bottom:4px; }

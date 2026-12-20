@@ -251,7 +251,7 @@ export default {
       workLimit: (p) => `Went over the hourly limit (${p.limit}), so to-dos stopped. Press [Start] to do them again.`,
       planFailed: (p) => `Couldn't decide the to-dos for the "${p.stage}" stage. Select [Retry].`,
       advanceAsk: (p) => (p.unanswered
-        ? `${p.judged ? `No one has responded in the "${p.from}" stage of the "${p.room}" channel.` : `The person in charge of the "${p.from}" stage of the "${p.room}" channel hasn't responded.`} Move it to the "${p.to}" stage?`
+        ? `${p.judged ? `No to-dos are listed for the "${p.from}" stage of the "${p.room}" channel.` : `No to-dos are listed for the owner of the "${p.from}" stage in the "${p.room}" channel.`} Move it to the "${p.to}" stage?`
         : p.reviewer
           ? `${p.reviewer}${Number(p.reviewers) > 1 ? ` and ${Number(p.reviewers) - 1} ${Number(p.reviewers) - 1 === 1 ? 'other is' : 'others are'}` : ' is'} reviewing the suggestions in the "${p.room}" channel. Move it to the "${p.to}" stage?`
           : p.empty ? `Move the "${p.room}" channel to the "${p.to}" stage with no to-dos?` : `Move the "${p.room}" channel to the "${p.to}" stage?`),

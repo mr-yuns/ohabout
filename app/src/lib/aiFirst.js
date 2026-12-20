@@ -83,6 +83,7 @@ export function createAiGate(deps) {
     if (running || !canSetUpAi(snap)) { deps.notify(why); cancel?.(); return false; }
     const before = wait;
     wait = { roomId: snap.room.id, need, run, cancel };
+    deps.onWorkspaceWait?.(agentNeed(need) ? wait.roomId : null);
     before?.cancel?.();
     // 작업 공간 쪽 막힘(플랫폼 없음·폴더·로그인)은 봇 선택 창이 아니라 작업 공간 패널에서 고쳐요(봇 창에는 플랫폼·모델만 있음).
     if (agentNeed(need) && deps.openAgent) deps.openAgent();
@@ -94,6 +95,7 @@ export function createAiGate(deps) {
     if (step === 'wait') return step;
     const done = wait;
     wait = null;
+    deps.onWorkspaceWait?.(null);
     if (step === 'cancel') { done.cancel?.(); return step; }
     if (!closed) deps.closeSetup();
     running = true;

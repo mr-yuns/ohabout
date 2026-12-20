@@ -265,6 +265,20 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     return () => { ro?.disconnect(); window.removeEventListener('resize', check); probe.remove(); };
   }, []);
 
+  // 앱 맨 위 안내 띠는 폰 폭에서 문장이 여러 줄로 늘어나요(PH-003, 큰 글씨·영어 문구면 세 줄). 알림 줄(--toast-top)이 띠에 겹치지 않게
+  // 띠의 실제 높이(상태 표시줄 자리 --top 은 빼고)를 --note-h 로 알려요. 띠가 없으면 mobile.css 기본값(0)으로 돌아가요. 로그인 화면(.m-auth)의 띠는 알림 줄과 상관없어요.
+  const noticeOn = !!user && (connNote.shown || !!refreshFail);
+  useEffect(() => {
+    const el = noticeOn ? document.querySelector('.app > .app-notice') : null;
+    const css = document.documentElement.style;
+    if (!el) { css.removeProperty('--note-h'); return undefined; }
+    const fit = () => css.setProperty('--note-h', `${Math.max(40, Math.round(el.getBoundingClientRect().height - (parseFloat(getComputedStyle(el).paddingTop) || 0)))}px`);
+    fit();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); css.removeProperty('--note-h'); };
+  }, [noticeOn, phase]);
+
   // 화면 테마(밝기·강조색, 맥과 함께 씀): 로그인 전에는 기본값(시스템 따르기·파랑). 기기 밝기가 바뀌면 화면과 상태 표시줄 글자색을 다시 맞춥니다(ui/theme.js).
   // 계정 설정을 받기 전(phase main 직후 사본도 비었을 때)에는 마지막으로 그린 테마를 씁니다(ui/theme.js).
   useTheme(phase === 'main' && user && shared.ready ? shared.values.theme : null);
@@ -359,7 +373,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     loadList();
   }, [loadList]);
   /** 방을 엽니다. 알림에서 열면 탭 → 방(→ 스레드)으로 새로 쌓고, 목록에서 열면 지금 화면 위에 쌓습니다. */
-  const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null } = {}) => {
+  // stage: 열면서 진행 단계 시트를 띄움(단계 담당자 지목 알림을 눌렀을 때)
+  const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null, stage = false } = {}) => {
     const id = Number(roomId);
     if (!id) return;
     // 다른 워크스페이스의 방이어도 막지 않고 엽니다. Mac 처럼 목록은 그 방이 속한 워크스페이스로 맞춥니다(DM 은 전체 워크스페이스, 회사 전용 계정은 상대가 있는 워크스페이스).
@@ -370,7 +385,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const cur = resolveSpace(list, spaceSelRef.current);
       if (cur && !visibleInSpace(target, cur)) setSpace((target.dm ? dmSpaceOf(target, list) : list.find((s) => s.id === target.spaceId))?.id ?? null);
     }
-    const add = [entry('room', { roomId: id, focusId: threadId || focusId })];
+    const add = [entry('room', { roomId: id, focusId: threadId || focusId, ...(stage ? { stage: true } : {}) })];
     if (threadId) add.push(entry('thread', { roomId: id, threadId: Number(threadId), focusId, answering }));
     setStack((s) => (fresh ? [HOME, ...add] : [...s, ...add]));
   }, [setSpace]);
@@ -402,7 +417,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (!room.matchesPushTarget(t)) return;
       const r = pushRoute(t);
       if (!r) return;
-      if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true });
+      if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true, stage: !!r.stage });
       setStack([HOME]);
       setTabReq((q) => ({ tab: 'home', n: (q?.n || 0) + 1 }));
     });
@@ -423,7 +438,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (modal) { closeModal(modal); return; }
       const searchCancel = visibleSearchCancel(document); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
       if (searchCancel) { searchCancel.click(); return; }
-      const authBack = document.querySelector('.auth [data-back]');
+      // 로그인 전 단계(Auth.jsx Scr)·처음 설정(Setup.jsx)의 뒤로 단추: 둘 다 .m-auth 화면이에요(첫 단계엔 단추가 없어 아래 앱 종료 규칙으로)
+      const authBack = document.querySelector('.m-auth [data-back]');
       if (authBack) { authBack.click(); return; }
       // 단계가 있는 화면(새 채널 ② 단계 등, data-step-back)은 그 화면의 뒤로 단추로 앞 단계에 가요
       const stepBack = [...document.querySelectorAll('.screen[data-step-back] .bar-back')].filter((el) => !el.closest('[inert]')).at(-1);

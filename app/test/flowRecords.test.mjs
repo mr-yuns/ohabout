@@ -37,8 +37,8 @@ test('다른 공간 점은 지금 공간에서 보이지 않는 방만 셈', () 
 test('넘기기·할 일 없음 응답을 이벤트 전에 바로 반영', () => {
   const flow = read('src/components/FlowPanel.jsx');
   assert.match(flow, /const passes = await window\.room\.flowPass\(roomId, stage\.id, on, ''\); if \(Array\.isArray\(passes\)\) onRoomPatch\?\.\(\{ passes \}\);/);
-  assert.match(flow, /const next = await window\.room\.flowAdvance\(roomId, info\.stage\.id, force\);\n      if \(next\?\.id === roomId\) onRoomPatch\?\.\(\{ room: next \}\);/);
-  assert.match(read('src/App.jsx'), /window\.room\.flowAdvance\(a\.roomId, a\.stage\.id, a\.open > 0\)\.then\(\(next\) => \{ if \(next\?\.id === a\.roomId\) patchRoom\(a\.roomId, \{ room: next \}\); \}/);
+  assert.match(flow, /const next = await window\.room\.flowAdvance\(roomId, info\.stage\.id, force, nominee\);\n      if \(next\?\.id === roomId\) onRoomPatch\?\.\(\{ room: next \}\);/);
+  assert.match(read('src/App.jsx'), /window\.room\.flowAdvance\(a\.roomId, a\.stage\.id, a\.open > 0, nominee\)\.then\(\(next\) => \{ if \(next\?\.id === a\.roomId\) patchRoom\(a\.roomId, \{ room: next \}\); \}/);
 });
 
 test('할 일을 쓰는 중에 단계가 넘어가도 새 지금 단계에서 이어 쓰고 그 사실을 알림', () => {

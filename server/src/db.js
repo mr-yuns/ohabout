@@ -876,6 +876,56 @@ export function openDb(path) {
   if (!rcols.includes('flow')) db.exec('ALTER TABLE rooms ADD COLUMN flow INTEGER NOT NULL DEFAULT 0');
   if (!rcols.includes('stage_at')) db.exec('ALTER TABLE rooms ADD COLUMN stage_at TEXT');
   if (!rcols.includes('stage_seq')) db.exec('ALTER TABLE rooms ADD COLUMN stage_seq INTEGER NOT NULL DEFAULT 0');
+  // One assignment per current stage visit. Keep its revision even when a member leaves
+  // so rejoining cannot make an old acceptance or nomination valid again.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS stage_assignments (
+      room_id INTEGER PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL,
+      owner_id INTEGER, previous_id INTEGER, next_id INTEGER, by_id INTEGER,
+      mode TEXT CHECK(mode IN ('fresh', 'handoff')),
+      suggest TEXT
+    );
+    -- Who led each stage when the room last left it (shown on finished stages). One row per stage.
+    CREATE TABLE IF NOT EXISTS stage_past_owners (
+      room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      stage_id TEXT NOT NULL, owner_id INTEGER NOT NULL,
+      PRIMARY KEY (room_id, stage_id)
+    );
+  `);
+  // suggest: how the nominator recommends the nominee start ('fresh' | 'handoff'); the nominee still chooses.
+  if (!db.prepare('PRAGMA table_info(stage_assignments)').all().some((c) => c.name === 'suggest')) db.exec('ALTER TABLE stage_assignments ADD COLUMN suggest TEXT');
+  // Leaving a stage clears its assignment and remembers who led it (or forgets the earlier lead when nobody did).
+  db.exec(`
+    DROP TRIGGER IF EXISTS reset_stage_assignment;
+    CREATE TRIGGER reset_stage_assignment AFTER UPDATE OF stage, kind ON rooms
+    WHEN NEW.stage IS NOT OLD.stage OR NEW.kind != OLD.kind BEGIN
+      DELETE FROM stage_past_owners WHERE room_id = OLD.id AND stage_id IS OLD.stage;
+      INSERT INTO stage_past_owners (room_id, stage_id, owner_id)
+        SELECT room_id, OLD.stage, owner_id FROM stage_assignments
+        WHERE room_id = OLD.id AND owner_id IS NOT NULL AND OLD.stage IS NOT NULL;
+      DELETE FROM stage_assignments WHERE room_id = OLD.id;
+    END;
+  `);
+  for (const [name, event, user, scope] of [
+    ['leave', 'DELETE ON members', 'OLD.user_id', 'room_id = OLD.room_id'],
+    ['disable', "UPDATE OF status ON users WHEN NEW.status != 'active'", 'OLD.id', '1'],
+    ['space', 'DELETE ON space_members', 'OLD.user_id', 'room_id IN (SELECT id FROM rooms WHERE space_id = OLD.space_id)'],
+  ]) {
+    db.exec(`CREATE TRIGGER IF NOT EXISTS clear_stage_assignment_${name} AFTER ${event} BEGIN
+      UPDATE stage_assignments SET revision = revision + 1,
+        owner_id = NULLIF(owner_id, ${user}),
+        mode = CASE WHEN owner_id != ${user} THEN mode END,
+        previous_id = CASE WHEN owner_id != ${user} THEN NULLIF(previous_id, ${user}) END,
+        next_id = CASE WHEN by_id != ${user} THEN NULLIF(next_id, ${user}) END,
+        by_id = CASE WHEN next_id != ${user} THEN NULLIF(by_id, ${user}) END
+      WHERE ${scope} AND ${user} IN (owner_id, previous_id, next_id, by_id);
+    END`);
+    // 채널·워크스페이스를 떠나거나 계정이 멈춘 사람은 끝난 단계의 담당자 기록에서도 지웁니다.
+    db.exec(`CREATE TRIGGER IF NOT EXISTS clear_stage_past_owner_${name} AFTER ${event} BEGIN
+      DELETE FROM stage_past_owners WHERE owner_id = ${user} AND ${scope};
+    END`);
+  }
   if (!db.prepare('PRAGMA table_info(tasks)').all().some((c) => c.name === 'stage_seq')) db.exec('ALTER TABLE tasks ADD COLUMN stage_seq INTEGER NOT NULL DEFAULT 0');
   // created_by: 할 일을 올린(잠근) 사람. 맡은 사람(owner_id)과 다르면 다른 사람에게 맡긴 할 일입니다(나눠 맡기). 예전 행은 NULL 이고 맡은 사람으로 읽습니다.
   if (!db.prepare('PRAGMA table_info(tasks)').all().some((c) => c.name === 'created_by')) db.exec('ALTER TABLE tasks ADD COLUMN created_by INTEGER');

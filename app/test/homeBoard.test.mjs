@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, boardUnread, HOME_ORDER, memoWhen, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
+import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, boardUnread, HOME_ORDER, memoWhen, roomMentions, roomNeedsLook, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
 import { readKoSource } from './koSource.mjs';
 
 const at = (d) => `2026-12-0${d}T01:00:00Z`;
@@ -87,6 +87,29 @@ test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에�
   assert.match(phone, /const unread = boardUnread\(roomsInSpace\(c\.rooms, c\.space\)\);/);
   // 폰 홈에는 안 읽은 것 묶음이 없고(폰 개편 B3·D3), 숫자 카드를 누르면 같은 boardUnread 목록 화면이 열려요
   assert.match(phone, /c\.go\('homeUnread'\)/);
+});
+
+test('나를 멘션한 메시지: 그 방을 안 읽은 것의 맨 앞에(알림을 끈 방도), 수는 안 읽은 메시지 카드의 보조 글 맨 앞에', () => {
+  const rooms = [
+    ...ROOMS.map((r) => (r.id === 1 ? { ...r, mentions: 2 } : r.id === 3 ? { ...r, mentions: 1 } : r)),
+    { id: 9, title: '옛 서버', joined: true, unread: 1, last: { createdAt: at(8) } }, // mentions 를 모르는 서버: 0
+    { id: 10, title: '안 들어간 방', joined: false, unread: 3, mentions: 3, last: { createdAt: at(8) } },
+  ];
+  assert.deepEqual(rooms.map(roomMentions), [2, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+  // 멘션한 방(알림을 끈 3번 포함)이 먼저, 그 안에서는 최근 것부터. 나머지는 예전 순서 그대로.
+  assert.deepEqual(boardUnread(rooms).map((r) => r.id), [3, 1, 9, 7, 4]);
+  assert.equal(roomNeedsLook(rooms[2]), true);
+  assert.equal(roomNeedsLook(ROOMS[2]), false, '멘션이 없는 알림 끈 방은 예전대로 빠짐');
+  const stats = boardStats({ unread: boardUnread(rooms) });
+  assert.equal(stats.mentions, 3);
+  assert.equal(stats.msgs, 4, '안 읽은 메시지 수는 예전 규칙(알림을 켠 방만) 그대로');
+  assert.equal(stats.unreadSub, '나를 멘션한 메시지 3개, 채널 2개, 다이렉트 메시지 1개');
+  assert.equal(boardStats({ unread: boardUnread(ROOMS) }).mentions, 0);
+  assert.equal(boardStats({ unread: boardUnread(ROOMS) }).unreadSub, '채널 1개, 다이렉트 메시지 1개');
+  const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+  const board = read('src/components/HomeBoard.jsx');
+  assert.match(board, /\{mentions > 0 && <span className="board-judge board-at" title=\{mentionText\}><Icon\.At size=\{12\} \/>/);
+  assert.match(read('../mobile/src/ui/Home.jsx'), /stats\.mentions \? t\('home\.board\.mentions', \{ n: stats\.mentions \}\) : ''/);
 });
 
 test('홈 숫자 카드: 실제 자료로 계산하고, 자료가 없으면 0 과 "없어요" 문구(비교 문구는 어제 자료가 있을 때만)', () => {

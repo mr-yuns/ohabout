@@ -10,7 +10,7 @@ import { notifyHoursOf, keywordList } from './notifyRules.mjs';
 import { cleanAiOptions } from './aiOptions.mjs';
 import { soloNo, parseSolo } from './soloScope.mjs';
 import { parseSlashInput, validCommandName } from './aiCommands.mjs';
-import { cleanQuotes, quoteIssue, quoteProblem } from './quotes.mjs';
+import { ASK_QUOTE_CHARS, cleanQuotes, quoteIssue, quoteProblem } from './quotes.mjs';
 import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme } from '../core/settings.mjs';
 import { LANGUAGE_SETTINGS } from '../core/i18n/locale.mjs';
@@ -97,6 +97,14 @@ const TASK_STATUSES = ['todo', 'doing', 'waiting', 'done', 'dropped'];
 export function stageNo(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(value)) throw bad(tr('main.ipcGuard.progressStageIsntValid'));
   return value;
+}
+// 단계를 넘기면서 함께 지목하는 다음 담당자(선택): 없으면 null, 있으면 { targetId, suggest? } 만 남깁니다.
+export function advanceNext(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) throw bad(tr('main.ipcGuard.progressStageIsntValid'));
+  const suggest = value.suggest === undefined ? null : value.suggest;
+  if (suggest !== null && suggest !== 'fresh' && suggest !== 'handoff') throw bad(tr('main.ipcGuard.progressStageIsntValid'));
+  return { targetId: idNo(value.targetId), ...(suggest ? { suggest } : {}) };
 }
 
 // 할 일 한 줄: 제목은 한 줄 200자, 메모는 2,000자.
@@ -301,9 +309,10 @@ export function reviewTargetInput(opts) {
 export function quotesInput(opts) {
   const raw = opts && typeof opts === 'object' ? opts.quotes : undefined;
   if (raw === undefined || raw === null || (Array.isArray(raw) && !raw.length)) return [];
-  const issue = quoteIssue(raw);
-  if (issue) throw Object.assign(bad(quoteProblem(raw)), { key: issue.key, params: issue.params }); // 메시지는 한국어, 화면은 열쇠로 보는 사람 언어로 그려요
-  return cleanQuotes(raw);
+  // 내 작업 공간에만 들어가는 글이라 사람에게 보내는 질문(QUOTE_CHARS)보다 넉넉한 상한을 씁니다.
+  const issue = quoteIssue(raw, ASK_QUOTE_CHARS);
+  if (issue) throw Object.assign(bad(quoteProblem(raw, undefined, ASK_QUOTE_CHARS)), { key: issue.key, params: issue.params }); // 메시지는 한국어, 화면은 열쇠로 보는 사람 언어로 그려요
+  return cleanQuotes(raw, ASK_QUOTE_CHARS);
 }
 
 // 예전 실험실 키(labBookmarks·labCompact·labPopout·labRewrite)는 더 받지 않습니다(북마크·방 별도 창·AI 문장 다듬기는 늘 켜진 정식 기능, 대화 간격은 compactChat).
