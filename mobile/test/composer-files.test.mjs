@@ -47,6 +47,18 @@ test('타일 모양: 정사각형·토큰 테두리, 그림은 잘리지 않게,
   assert.match(css, /\.ai-pick \.up-name \{ max-width: 12rem; \}/);
   assert.match(css, /\n\.up-x \{ width: 1\.75rem; height: 1\.75rem;/);
   assert.match(read('ui/conversations.css'), /\.up-preview \{[^}]*object-fit: contain;/);
+  // 44pt 누름 자리 묶음(position: relative)이 타일 × 의 absolute 를 덮지 않게 묶음 뒤에서 다시 absolute, ::after 는 묶음의 가운데 44×44 그대로(점검 PX-E01)
+  const group = css.indexOf('.composer-files .up-x, .up-x, .ap-more');
+  assert.ok(group > 0);
+  assert.ok(css.indexOf('\n.up-tile .up-x { position: absolute; }', group) > group, '묶음 뒤에 타일 × 자리');
+  assert.doesNotMatch(css, /\.up-tile \.up-x::after \{ inset: auto; \}/);
+  // 이름 두 줄이 잘리지 않게(PX-E03): 이름은 줄지 않고, 간격은 86px 안에
+  assert.match(css, /\.up-tile\.is-file \.up-open \{ flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 8px 6px; \}/);
+  assert.match(css, /\.up-tile \.up-name \{ flex: none;/);
+  // 보내는 중 표시 뒤 타일 바탕색 작은 원(PX-E04)
+  assert.match(css, /\.up-busy::before \{ content: ''; width: 2rem; height: 2rem; border-radius: 50%; background: var\(--surface\); \}/);
+  // 새 작업 시트 아래 진행 줄과 실패 줄은 같은 왼쪽(PX-E05)
+  assert.match(css, /\.sheet-footer > \.sheet-note \{ text-align: left; \}/);
   // 누르면 방 화면의 보기 화면(FileViewer)으로 엽니다
   assert.match(read('ui/RoomScreen.jsx'), /onOpenFile=\{setFile\}/);
   assert.match(read('ui/Composer.jsx'), /\{ \.\.\.up, key, preview, blob \}/);

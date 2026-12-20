@@ -858,7 +858,7 @@ export function PushPage({ room, push, toast, onBack }) {
         <Icon.Bell size={20} />
         <span>{pushStateText(t, state)}</span>
       </div>
-      {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide lg" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.pushAllow')}</Busy></div> : null}
+      {state === 'ask' ? <div className="page-actions"><Busy className="btn primary wide lg" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.pushAllow')}</Busy></div> : null}
       {/* 이 빌드에서 폰 알림을 쓸 수 없으면 위 한 줄만 보여요(아래 칸은 숨김) */}
       {problem && !prefs && !unavailable ? <ErrorState text={problem} onRetry={() => { setProblem(''); return fetchPrefs().catch((e) => setProblem(errorText(e))); }} /> : null}
       {!prefs && !problem && !unavailable ? <Skeleton rows={4} kind="rows" /> : null}

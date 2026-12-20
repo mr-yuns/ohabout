@@ -682,13 +682,16 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .up-tile { --tile: 5.375rem; position: relative; flex: none; width: var(--tile); height: var(--tile); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .up-open { display: flex; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; overflow: hidden; background: none; color: inherit; font: inherit; text-align: left; }
 .up-tile.is-image .up-open { align-items: center; justify-content: center; }
-.up-tile.is-file .up-open { flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px; }
+.up-tile.is-file .up-open { flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 8px 6px; } /* 아이콘·이름 두 줄·크기가 86px 안에 다 들어가게(점검 PX-E03): 크기는 아래 끝에(margin-top: auto) */
 .up-tile.is-file .up-open > svg { flex: none; color: var(--muted); }
-.up-tile .up-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-sm); font-weight: 500; line-height: var(--lh-tight); }
-.up-meta { margin-top: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-xs); }
+.up-tile .up-name { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-sm); font-weight: 500; line-height: var(--lh-tight); }
+.up-meta { margin-top: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-xs); line-height: var(--lh-tight); }
 /* 올리는 중: 흐리게 하고 가운데 진행 표시 */
 .up-tile.pending .up-open { opacity: .5; }
 .up-busy { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sub); pointer-events: none; }
+/* 진행 표시가 흐린 이름 글자와 겹쳐도 읽히게 뒤에 타일 바탕색 작은 원(점검 PX-E04) */
+.up-busy::before { content: ''; width: 2rem; height: 2rem; border-radius: 50%; background: var(--surface); }
+.up-busy::before, .up-busy > * { grid-area: 1 / 1; }
 /* 빼기 × : 그림 위에서도 보이게 어두운 반투명 바탕의 작은 원, 누르는 자리는 둘레까지 넓힘 */
 .up-tile .up-x { position: absolute; top: .25rem; right: .25rem; z-index: 1; width: 1.5rem; height: 1.5rem; background: rgba(20, 20, 19, .62); color: #fff; }
 .up-tile .up-x::after { content: ''; position: absolute; inset: -.35rem; }
@@ -743,6 +746,7 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .sheet-footer { flex: none; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; background: var(--surface); }
 .sheet-footer:empty { display: none; }
 .sheet-footer > .sheet-note, .sheet-footer > .inline-error { margin: 0; }
+.sheet-footer > .sheet-note { text-align: left; } /* 진행 줄도 실패 줄(inline-error)과 같은 왼쪽(점검 PX-E05, 새 작업 시트의 파일 보내는 중) */
 .sheet-footer .memo-edit-foot { padding: 0 16px 12px; }
 /* 쓰던 글이 있는 시트를 닫으려 할 때 묻는 줄(parts.jsx 의 Sheet). 묻는 동안 시트 내용은 숨겨 두고(지우지 않음) 물음만 보입니다. */
 .sheet-items[hidden] { display: none; }
@@ -1700,7 +1704,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
   .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go)::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
-.up-tile .up-x::after { inset: auto; }
+/* 파일 타일의 × 는 위 묶음의 position: relative 에 덮이지 않게 오른쪽 위 제자리로(점검 PX-E01). 누르는 칸은 묶음의 ::after(가운데 44×44) 그대로 */
+.up-tile .up-x { position: absolute; }
 /* 승인 시트의 경로(글 안 밑줄 단추)는 줄 안 글자라 위아래로만 넓혀요 */
 .ap-path { position: relative; }
 .ap-path::after { content: ''; position: absolute; inset: -12px -2px; }
