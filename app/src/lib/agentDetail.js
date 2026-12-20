@@ -55,13 +55,17 @@ export const childParts = (parts, id) => (parts || []).filter((p) => p && p.pare
 /**
  * 상세 화면 모양 → { id, title, agentType, model, state, live, startedAt, endedAt, note, prompt, items, result, error, missing, cut }
  * log: Mac 이 읽은 상세(없으면 null) · hit: findAgentPart 결과 · row: 작업판 줄(없으면 null) · models: 그 플랫폼의 모델 목록(모델 이름, 없어도 됨)
+ * board: 작업판을 아는지(Map·배열·true, 모르면 null)
  */
-export function agentView({ log = null, hit = null, row = null, ref = {}, models = [] } = {}) {
+export function agentView({ log = null, hit = null, row = null, ref = {}, models = [], board = null } = {}) {
   const p = hit?.part || null;
   const l = log && !log.same ? log : null;
   const kids = p ? childParts(hit.parts, p.id) : [];
   const read = !!l && l.source && l.source !== 'none';
-  const state = l?.state || row?.state || p?.task?.state || PART_STATE[p?.status] || '';
+  // 조각의 상태: 작업판을 아는데(board) 그 작업이 판에 없으면 앱이 다시 켜졌거나 세션이 닫힌 것이라 돌고 있다고 보지 않아요(Mac agentRunCounts 와 같은 규칙).
+  const own = p?.task?.state === 'completed' ? 'done' : p?.task?.state || PART_STATE[p?.status] || '';
+  const partState = board && !row && p?.task?.id && LIVE_STATES.has(own) ? 'done' : own;
+  const state = l?.state || row?.state || partState || '';
   const live = LIVE_STATES.has(state);
   let items = read && Array.isArray(l.items) && (l.items.length || !kids.length) ? l.items : (Array.isArray(l?.parts) && l.parts.length ? l.parts : kids);
   // 결과 칸: 그 에이전트의 마지막 답 글 → 작업판 결과 → (앞에서 띄운 보조 에이전트면 부모 도구 출력이 그 답이라) 부모 출력. 띄웠다는 알림 글은 쓰지 않아요.

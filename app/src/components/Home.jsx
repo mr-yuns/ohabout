@@ -20,7 +20,7 @@ import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInf
 import ReviewPane from './ReviewPane.jsx';
 import { useReviewPane } from '../lib/review.js';
 import AgentPane from './AgentPane.jsx';
-import { useAgentPane } from '../lib/agentPane.js';
+import { goAgentTurn, useAgentPane } from '../lib/agentPane.js';
 import { cleanBoard } from '../lib/aiTasks.js';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
 import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
@@ -1144,7 +1144,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
         ) : null} />
     </section>
     {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={panelLive} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
-    {agentReq && !reviewReq && <AgentPane api={api} scopeKey={skey} request={agentReq} entries={entries} liveParts={panelLive?.parts} board={agentBoard} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeAgent} onToast={onToast} />}
+    {agentReq && !reviewReq && <AgentPane api={api} scopeKey={skey} request={agentReq} key={agentReq.n} entries={entries} liveParts={panelLive?.parts} board={agentBoard} mode={infoMode === 'dock' ? 'dock' : 'overlay'} visible={visible} escActive={focused && !obscured} onClose={closeAgent} onGoTurn={infoMode === 'dock' ? null : (x) => { closeAgent(); goAgentTurn(skey, x); }} onToast={onToast} />}
     {infoOpen && !reviewReq && !agentReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={panelLive} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>

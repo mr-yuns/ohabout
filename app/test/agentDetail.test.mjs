@@ -93,3 +93,14 @@ test('모델 이름: 입력칸 칩과 같은 이름(목록 → Claude 번호 모
   assert.equal(modelName(''), '');
   assert.equal(agentView({ log: { source: 'claude', model: 'claude-sonnet-4-5', items: [] } }).model, 'Sonnet 4.5');
 });
+
+test('상태: 작업판을 아는데 판에 없는 도는 조각은 돌고 있다고 보지 않아요(Mac agentRunCounts 와 같은 규칙, 다시 읽기 멈춤)', () => {
+  const part = { id: 'toolu_1', kind: 'tool', group: 'agent', status: 'running', task: { id: 'a1', state: 'running' } };
+  const hit = { part, parts: [part] };
+  assert.equal(agentView({ hit }).live, true, '작업판을 모르면 조각 상태 그대로');
+  assert.deepEqual([agentView({ hit, board: new Map() }).state, agentView({ hit, board: new Map() }).live], ['done', false]);
+  assert.equal(agentView({ hit, board: [] }).live, false, '폰은 작업판 배열');
+  assert.equal(agentView({ hit, board: new Map(), row: { id: 'a1', state: 'running' } }).live, true, '판에 있으면 판의 상태');
+  const fg = { id: 'toolu_2', kind: 'tool', group: 'agent', status: 'running' };
+  assert.equal(agentView({ hit: { part: fg, parts: [fg] }, board: new Map() }).live, true, '작업 번호가 없는 앞쪽 보조 에이전트는 조각 상태');
+});

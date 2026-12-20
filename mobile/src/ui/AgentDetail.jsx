@@ -38,7 +38,7 @@ export default function AgentDetail({ room, scope, agentRef = {}, active = true,
   const snap = scopeSnap(scope);
   const hit = findAgentPart(partLists(snap?.entries, snap?.parts), agentRef);
   const row = (snap?.tasks || []).find((x) => (agentRef.taskId && x.id === agentRef.taskId) || (agentRef.toolUseId && x.toolUseId === agentRef.toolUseId)) || null;
-  const view = agentView({ log, hit, row, ref: agentRef });
+  const view = agentView({ log, hit, row, ref: agentRef, board: Array.isArray(snap?.tasks) ? snap.tasks : null });
   const skew = Number(snap?.skew) || 0;
 
   const load = useCallback(async () => {

@@ -54,7 +54,7 @@ import { LIVE_STATES, ago, autoNote, bgSummary, cleanBoard, clock as limitClock,
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
 import AgentPane from './AgentPane.jsx';
-import { agentRefOfTask, openAgentPane, useAgentPane } from '../lib/agentPane.js';
+import { agentRefOfTask, openAgentPane, useAgentPane, useAgentTurn } from '../lib/agentPane.js';
 import { autoNoteAgent } from '../lib/agentDetail.js';
 import { fitChips, modeShortKey } from '../lib/chipFit.js';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
@@ -1331,11 +1331,13 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // Codex 백그라운드 터미널(실험 API): 이 대화가 열려 있는 동안 한 번 읽으면 Mac 이 작업판으로 이어 받아 도는 동안 5초마다 다시 읽어요(orchestrator.terminalBoard).
   useEffect(() => { if (ai === 'codex' && api?.terminals) Promise.resolve(api.terminals()).catch(() => {}); }, [ai, api, working]); // eslint-disable-line react-hooks/exhaustive-deps
   const goTurn = (task) => {
-    const hit = [...entries].reverse().find((e) => entryParts(e).some((p) => p.id === task.toolUseId || p.task?.id === task.id));
+    const hit = [...entries].reverse().find((e) => entryParts(e).some((p) => (task.toolUseId && p.id === task.toolUseId) || (p.task?.id && (p.task.id === task.id || p.task.id === task.taskId))));
     const row = hit && list.current?.querySelector(`[data-eid="${CSS.escape(hit.id)}"]`);
     if (row) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600); }
     else if (streaming) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' });
   };
+  // 보조 에이전트 상세 창의 [차례로 가기](홈은 창이 대화 밖에 있어 범위 이름으로 알려 와요)
+  useAgentTurn(scopeKey, goTurn);
   useEffect(() => {
     if (!focused || !pendingApproval) return undefined;
     const raf = requestAnimationFrame(() => {
@@ -2099,7 +2101,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         </>}
         {blank && start && <div className="ai-start-slot">{start}</div>}
       </div>
-      {channel && agentReq && !reviewReq && <AgentPane api={api} scopeKey={scopeKey} request={agentReq} entries={entries} liveParts={live.parts} board={boardById} mode="overlay" escActive={focused} onClose={closeAgent} onToast={onToast} />}
+      {channel && agentReq && !reviewReq && <AgentPane api={api} scopeKey={scopeKey} request={agentReq} key={agentReq.n} entries={entries} liveParts={live.parts} board={boardById} mode="overlay" escActive={focused} onClose={closeAgent} onGoTurn={(x) => { closeAgent(); goTurn(x); }} onToast={onToast} />}
       {channel && reviewReq && api?.reviewList && <ReviewPane api={api} scopeKey={scopeKey} request={reviewReq} entries={entries} live={live} working={working} ready={ready} mode="sheet" escActive={focused} onClose={closeReview} onToast={onToast} />}
     </>
   );

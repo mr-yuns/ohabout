@@ -9,6 +9,7 @@ import { useT } from '../lib/i18n.jsx';
 import { span, stateWord } from '../lib/aiTasks.js';
 import { agentView, findAgentPart, longPrompt, partLists } from '../lib/agentDetail.js';
 import { openReviewPane } from '../lib/review.js';
+import { goAgentTurn } from '../lib/agentPane.js';
 import { ChangedFiles, MemoMarkdown, PartList, ReviewOpen } from './AiParts.jsx';
 
 export const AGENT_POLL_MS = 2000;
@@ -27,8 +28,10 @@ function useNow(active, ms = 1000) {
 /**
  * api: 그 범위의 통로(agentLog·stopTask) · scopeKey: 범위 키([검토]가 그 범위의 변경 사항 창을 엶) · request: 연 값(lib/agentPane.js)
  * entries·liveParts: 대화 조각(기록이 없을 때 대신 보임) · board: 작업판 줄(Map, 없으면 null) · mode: 'dock' | 'overlay'
+ * visible: 이 창이 보이는지(숨은 탭이면 다시 읽지 않음) · onGoTurn: [차례로 가기](대화에서 그 줄로, overlay 면 창을 닫고) — 없으면 대화로 알려요(goAgentTurn)
+ * 연 값이 바뀌면 부르는 쪽이 key={request.n} 으로 새로 그려요. 안에서도 요청 번호로 늦게 온 앞 요청의 답을 버려요.
  */
-export default function AgentPane({ api, scopeKey, request, entries, liveParts = null, board = null, mode = 'dock', escActive = true, onClose, onToast }) {
+export default function AgentPane({ api, scopeKey, request, entries, liveParts = null, board = null, mode = 'dock', visible = true, escActive = true, onClose, onGoTurn = null, onToast }) {
   const { t } = useT();
   const [log, setLog] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -37,27 +40,30 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
   const ref = useMemo(() => ({ taskId: request?.taskId || '', toolUseId: request?.toolUseId || '', thread: request?.thread || '' }), [request?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const hit = useMemo(() => findAgentPart(partLists(entries, liveParts), request || {}), [entries, liveParts, request?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const row = (board && (board.get(request?.taskId) || [...board.values()].find((x) => x.toolUseId && x.toolUseId === request?.toolUseId))) || null;
-  const view = agentView({ log, hit, row, ref: request || {} });
+  const view = agentView({ log, hit, row, ref: request || {}, board });
   useEscape(() => onClose?.(), !!onClose && escActive, 0);
 
-  // 새로 열면 처음부터 다시 읽어요.
-  useEffect(() => { rev.current = ''; setLog(null); setFailed(false); setPromptOpen(false); }, [request?.n]);
+  // 새로 열면 처음부터 다시 읽어요. gen: 연 값마다 바뀌는 번호, sent·shown: 보낸·그린 요청 번호(늦게 온 앞 요청의 답은 버림).
+  const gen = useRef(0), sent = useRef(0), shown = useRef(0);
+  useEffect(() => { gen.current += 1; rev.current = ''; setLog(null); setFailed(false); setPromptOpen(false); }, [request?.n]);
   const load = useCallback(async () => {
     if (!api?.agentLog || (!ref.taskId && !ref.toolUseId && !ref.thread)) return;
+    const g = gen.current, no = ++sent.current;
     try {
       const r = await api.agentLog({ ...ref, rev: rev.current });
-      if (!r || r.same) return;
+      if (g !== gen.current || no < shown.current || !r || r.same) return;
+      shown.current = no;
       rev.current = r.rev || '';
       setLog(r);
       setFailed(false);
-    } catch { setFailed(true); }
+    } catch { if (g === gen.current && no >= shown.current) setFailed(true); }
   }, [api, ref]);
+  useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    load();
-    if (!view.live) return undefined;
+    if (!view.live || !visible) return undefined;
     const timer = setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, AGENT_POLL_MS);
     return () => clearInterval(timer);
-  }, [load, view.live]);
+  }, [load, view.live, visible]);
 
   const now = useNow(view.live);
   const elapsed = view.startedAt ? span((view.endedAt || (view.live ? now : 0) || view.startedAt) - view.startedAt) : '';
@@ -68,6 +74,8 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
   const reviewOpen = useCallback((files, scope = 'turn') => openReviewPane(scopeKey, { scope, files }), [scopeKey]);
   const loading = !log && !failed && !!api?.agentLog && !view.items.length;
   const fold = longPrompt(view.prompt) && !promptOpen;
+  // [차례로 가기]: 대화에 그 보조 에이전트 줄이 있을 때만(대화의 goTurn 이 조각 번호·작업 번호로 찾아요)
+  const goRef = { id: view.id, toolUseId: hit?.part?.id || request?.toolUseId || '', taskId: hit?.part?.task?.id || request?.taskId || '' };
 
   return (
     <aside className={`sinfo agent-pane sinfo-${mode}`} aria-label={t('ai.agentLog.title')}>
@@ -77,6 +85,7 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
           <h2 title={view.title}>{view.title || t('ai.agentLog.title')}</h2>
           {meta.length > 0 && <p className="agent-pane-meta">{meta.map((x, i) => <span key={i} className={x === stateText && view.state === 'failed' ? 'bad' : undefined}>{x}</span>)}</p>}
         </div>
+        {hit && <button type="button" className="link-btn agent-pane-go" onClick={() => (onGoTurn ? onGoTurn(goRef) : goAgentTurn(scopeKey, goRef))}>{t('ai.tasks.goTurn')}</button>}
         {canStop && <IconButton className="sm" label={t('ai.tasks.stop')} busyLabel={t('ai.tasks.stopping')} onClick={() => Promise.resolve(api.stopTask(view.id)).then(load).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Stop size={13} /></IconButton>}
         <IconButton label={t('ai.agentLog.close')} onClick={onClose}><Icon.Close size={16} /></IconButton>
       </div>
