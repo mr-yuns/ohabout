@@ -18,6 +18,7 @@ import { useRoomActions, useTaskActions } from './RowActions.jsx';
 import Search from './Search.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { SpaceSwitch } from './Workspace.jsx';
+import { OnlineLine } from './OnlinePeople.jsx';
 import './conversations.css';
 import './tasks.css';
 import './home.css';
@@ -232,7 +233,8 @@ title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewA
       <BigHead title={t('nav.lists.home')} right={<><IconButton icon="Search" label={t('mobile.search.placeholder')} onClick={() => setSearching(true)} /><NoticeBell c={c} /></>} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
-        <BigTitle title={t('nav.lists.home')} sub={<SpaceSwitcher c={c} />} />
+        {/* 큰 제목 아래 한 줄: 워크스페이스 이름 ▾(고를 게 하나뿐이면 숨음) 오른쪽에 ● 접속 중 N명(그 워크스페이스 기준, 누르면 구성원 시트) */}
+        <BigTitle title={t('nav.lists.home')} sub={<><SpaceSwitcher c={c} /><OnlineLine c={c} active={active} /></>} />
         {/* 숫자 카드는 이름과 숫자만(D3, 풀이는 화면 읽기 기능 이름에), 누르면 그 대상으로 가요(결정 단추는 홈에 두지 않아요, D-2): 승인 요청 화면 · 판정/질문 목록 · 안 읽은 것 · 오늘 끝난 작업.
             Mac 이 꺼져 있으면 에이전트 숫자는 '—' 만(U-101) */}
         {allZero ? <StartCard c={c} onNewTask={newTask} /> : (
