@@ -347,10 +347,11 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
     const close = (last = false) => { reply.close(out, { turnRef: t.id, ...(last && took ? { took } : {}), ...(quiet ? { quiet: true } : {}) }); quiet = false; n += 1; };
     const items = Array.isArray(t.items) ? t.items : [];
     // 자동화(Codex 앱의 heartbeat·cron) 차례: 요청은 그 지시만 내 말로, 답은 Codex 앱 규칙대로 보일 글만(codexMarkup.mjs)
-    const automation = items.map((it) => codexAutomationItem(it)?.kind).find(Boolean) || null;
-    for (const it of items) {
+    // 도구 결과로 온 요청은 차례를 시작한 입력(첫 항목)일 때만 봅니다(차례 중간의 automation_update 는 도구 줄 그대로).
+    const automation = items.map((it, i) => codexAutomationItem(it, { opensTurn: i === 0 })?.kind).find(Boolean) || null;
+    for (const [i, it] of items.entries()) {
       if (!it || typeof it !== 'object') continue;
-      const request = codexAutomationItem(it);
+      const request = codexAutomationItem(it, { opensTurn: i === 0 });
       if (it.type === 'userMessage' || request) {
         close();
         const id = `h-${it.id || `${t.id}-u${n}`}`;

@@ -179,7 +179,9 @@ test('정해진 시각 자동화(cron) 요청: 지시만 내 말로, "예약 실
   const msg = '<codex_automation_message><automation_id>auto-77</automation_id><title>아침 정리</title><body>메모를 &lt;정리&gt;해 줘.</body></codex_automation_message>';
   assert.equal(codexAutomationItem({ type: 'userMessage', content: [{ type: 'text', text: msg }] }).instructions, '메모를 <정리>해 줘.');
   assert.equal(codexAutomationItem({ type: 'userMessage', content: [{ type: 'text', text: head }] }), null); // 사람이 쓴 "Automation:" 글은 그대로
-  assert.equal(codexAutomationItem({ type: 'functionCallOutput', namespace: 'codex_app', name: 'automation_update', output: head }).kind, 'cron');
+  assert.equal(codexAutomationItem({ type: 'functionCallOutput', namespace: 'codex_app', name: 'automation_update', output: head }, { opensTurn: true }).kind, 'cron');
+  // 차례 중간의 도구 결과는 요청이 아님(보통 차례에서 자동화를 만든 결과 등)
+  assert.equal(codexAutomationItem({ type: 'functionCallOutput', namespace: 'codex_app', name: 'automation_update', output: head }), null);
   const out = codexHistory([{ id: 'T', status: 'completed', items: [
     { type: 'functionCallOutput', id: 'f', namespace: 'agent', name: 'automation_run', output: [{ type: 'input_text', text: head }] },
     { type: 'agentMessage', id: 'a', phase: 'final_answer', text: '정리했어요.\n\n::inbox-item{title="정리"}' },
@@ -255,4 +257,31 @@ test('Claude Code ! 명령 기록: 태그가 메시지 전체일 때만 셸 줄�
   ]);
   assert.deepEqual(out.map((e) => [e.type, e.command, e.output]), [['shell', 'git status', 'clean'], ['shell', 'pwd', '/w'], ['me', undefined, undefined]]);
   assert.equal(entryFlags(out).lastMe, 2);
+});
+
+test('차례 중간에 자동화를 만든 도구 결과("Automation: …")는 예약 실행 요청이 아니라 도구 줄 그대로예요', () => {
+  const head = 'Automation: 매일 보고\nAutomation ID: auto-9\n\n매일 9시에 보고해 줘.';
+  const out = codexHistory([{ id: 'T', status: 'completed', items: [
+    { type: 'userMessage', id: 'u', content: [{ type: 'text', text: '매일 보고하는 자동화를 만들어 줘.' }] },
+    { type: 'functionCallOutput', id: 'f', namespace: 'codex_app', name: 'automation_update', output: head },
+    { type: 'agentMessage', id: 'a', phase: 'final_answer', text: '만들었어요.' },
+  ] }]);
+  assert.deepEqual(out.filter((e) => e.type === 'me').map((e) => [e.text, e.scheduled]), [['매일 보고하는 자동화를 만들어 줘.', undefined]]);
+  assert.equal(out.at(-1).text, '만들었어요.');
+});
+
+test('코드 블록은 CommonMark 처럼 닫혀요: 안에 4칸 들여 쓴 ``` 예시나 다른 문자의 펜스로는 닫히지 않아요', () => {
+  const md = '```md\n- 목록\n    ```\n::git-push{}\n    ```\n```';
+  assert.equal(withoutDirectives(md), md);
+  const tilde = '~~~\n```\n::git-push{}\n~~~';
+  assert.equal(withoutDirectives(tilde), tilde);
+  const short = '````\n```\n::git-push{}\n````\n::git-push{}';
+  assert.equal(withoutDirectives(short), '````\n```\n::git-push{}\n````');
+  assert.equal(withoutDirectives('```\ncode\n   ```\n::git-push{}'), '```\ncode\n   ```');
+});
+
+test('Claude Code ! 출력만 온 메시지(앞 명령 없음)는 명령 없는 셸 줄로 남아요', () => {
+  const out = claudeHistory([{ type: 'user', uuid: 'u1', timestamp: '2026-01-03T00:00:00Z', message: { role: 'user', content: '<bash-stdout>hello</bash-stdout><bash-stderr></bash-stderr>' } }]);
+  assert.deepEqual(out.map((e) => [e.type, e.command, e.output]), [['shell', '', 'hello']]);
+  assert.equal(slimEntry(out[0]).command, '');
 });

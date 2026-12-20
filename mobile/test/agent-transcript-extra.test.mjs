@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -71,4 +72,12 @@ test('폰: 내 말 표시 줄은 "진행 중에 보냄"·"예약 실행이 보�
   assert.match(me, /진행 중에 보냄 · 예약 실행이 보냄/);
   const quiet = renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { id: 'a1', type: 'ai', text: 'The scheduled run finished with nothing to report.', quiet: true }, ai: 'codex', me: null }));
   assert.match(quiet, /예약 실행이 알릴 내용 없이 끝났어요/);
+});
+
+test('폰: 명령 없이 출력만 온 셸 줄은 빈 "!" 말풍선 없이 출력 상자만, 끝난 줄은 왼쪽(Mac 과 같음)', () => {
+  const html = renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { id: 's1', type: 'shell', command: '', output: 'hello' }, ai: 'claude', me: null }));
+  assert.doesNotMatch(html, /ai-shell-cmd/);
+  assert.match(html, /ai-shell-out[^>]*>hello</);
+  const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ai-row\.ai-shell \.ai-meta \{ align-self: flex-start; \}/);
 });

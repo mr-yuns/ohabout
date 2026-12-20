@@ -339,14 +339,14 @@ export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, 
     );
   }
   if (e.type === 'bgEdits') return <div className="ai-row ai"><BgEditsLine e={e} /></div>;
-  // ! 셸 줄(Mac 의 ShellEntry 와 같은 모양): 명령은 "!" 표시를 단 내 말 자리, 출력은 코드 상자, 아래에 끝난 모양 한 줄
+  // ! 셸 줄(Mac 의 ShellEntry 와 같은 모양): 명령은 "!" 표시를 단 내 말 자리(명령 없이 출력만 온 기록은 빼고), 출력은 코드 상자, 아래 왼쪽에 끝난 모양 한 줄
   if (e.type === 'shell') {
     const running = e.state === 'running';
     const status = running ? t('ai.chat.shellRunning') : shellStatus(e) || t('ai.chat.shellDone');
     const bad = !running && (e.stopped || e.timedOut || (typeof e.exitCode === 'number' && e.exitCode !== 0));
     return (
       <div className="ai-row me ai-shell">
-        <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command || e.text}</span></div>
+        {e.command ? <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div> : null}
         {e.output ? <pre className="ai-step-pre ai-shell-out selectable">{e.output}</pre> : null}
         <span className="ai-meta">
           {running ? <Spinner small /> : bad ? <Icon.Info size={13} /> : <Icon.Check size={13} />}

@@ -19,9 +19,12 @@ export const HIDDEN_DIRECTIVES = new Set([
 ]);
 
 // 코드 블록 시작·끝 줄. 목록 안에서 더 들여 쓴 것(4칸 이상)도 코드 블록으로 봅니다(그 안의 줄은 건드리지 않는 쪽이 안전함).
-const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+const FENCE = /^([ \t]*)(`{3,}|~{3,})(.*)$/;
 const NAME = /[A-Za-z0-9_-]/;
-const closesFence = (marker, fence) => marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim();
+const indentOf = (ws) => ws.replace(/\t/g, '    ').length;
+// 닫는 줄: CommonMark 처럼 여는 줄과 같은 문자로 같거나 긴 길이, 뒤에 글 없음, 들여쓰기는 여는 줄보다 3칸 넘게 깊지 않음
+// (```md 블록 안에 4칸 들여 쓴 ``` 예시가 있어도 블록이 일찍 닫히지 않게).
+const closesFence = (marker, fence) => marker && marker[2][0] === fence.mark[0] && marker[2].length >= fence.mark.length && !marker[3].trim() && indentOf(marker[1]) - fence.indent <= 3;
 
 /** 줄 첫머리(앞 공백 3칸까지)의 "::이름{…}" 를 읽습니다. 따옴표 안의 } 는 끝으로 보지 않습니다. 못 읽으면 null. */
 function readDirective(line, from) {
@@ -69,16 +72,16 @@ export function withoutDirectives(text, { streaming = false } = {}) {
   if (!/(?:^|\n) {0,3}::/.test(raw)) return raw; // 지시 줄이 될 수 있는 줄이 없으면 그대로(긴 글을 받는 중에도 빠르게)
   const lines = raw.split('\n');
   const kept = []; // { line, code }
-  let fence = '';
+  let fence = null;
   let cut = false;
   lines.forEach((line, i) => {
     const marker = FENCE.exec(line);
     if (fence) {
-      if (closesFence(marker, fence)) fence = '';
+      if (closesFence(marker, fence)) fence = null;
       kept.push({ line, code: true });
       return;
     }
-    if (marker) { fence = marker[1]; kept.push({ line, code: true }); return; }
+    if (marker) { fence = { mark: marker[2], indent: indentOf(marker[1]) }; kept.push({ line, code: true }); return; }
     if (hiddenLine(line.replace(/\r$/, ''), { streaming, last: i === lines.length - 1 })) { cut = true; return; }
     kept.push({ line, code: false });
   });
@@ -150,8 +153,10 @@ const outputText = (out) => (typeof out === 'string' ? out : Array.isArray(out) 
  *   <codex_automation_message> 는 글 전체일 때. 사람이 쓴 "Automation:" 글은 그대로 둡니다.
  * - automation_run 도구 결과(agent): heartbeat 봉투나 "Automation: …" 글
  * - automation_update 도구 결과(codex_app): 위 셋 중 하나(Codex 앱이 내 말로 바꾸는 조건과 같음)
+ * 도구 결과는 그 차례를 시작한 입력일 때만 봅니다(opensTurn: 차례의 첫 항목, 앞에 내 말 없음). Codex 앱도 차례의 입력만 내 말로 바꿔요.
+ * 보통 차례 중간에 자동화를 만들거나 고친 도구 결과는 원래대로 도구 줄로 둡니다.
  */
-export function codexAutomationItem(item) {
+export function codexAutomationItem(item, { opensTurn = false } = {}) {
   if (!item || typeof item !== 'object') return null;
   const heartbeat = (text) => { const r = codexAutomationRequest(text); return r && { kind: 'heartbeat', ...r }; };
   const message = (text) => { const r = codexAutomationMessage(text); return r && { kind: 'cron', ...r }; };
@@ -161,7 +166,7 @@ export function codexAutomationItem(item) {
     const hb = item.clientId == null ? heartbeat(text) : null;
     return (hb?.automationId ? hb : null) || message(text);
   }
-  if (item.type !== 'functionCallOutput') return null;
+  if (item.type !== 'functionCallOutput' || !opensTurn) return null;
   const text = outputText(item.output);
   if (item.namespace === 'agent' && item.name === 'automation_run') return heartbeat(text) || cron(text);
   if (item.namespace === 'codex_app' && item.name === 'automation_update') return heartbeat(text) || cron(text) || message(text);

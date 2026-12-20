@@ -410,7 +410,8 @@ function ShellEntry({ e, api, working, onToast }) {
   const bad = !running && (e.stopped || e.timedOut || (typeof e.exitCode === 'number' && e.exitCode !== 0));
   return (
     <div className="ai-shell">
-      <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div>
+      {/* 명령 없이 출력만 남은 기록(Claude Code 의 ! 명령 출력만 온 메시지)은 빈 "!" 말풍선 없이 출력만 */}
+      {e.command ? <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div> : null}
       {e.output ? <pre className="code-block part-pre ai-shell-out selectable">{e.output}</pre> : null}
       <div className="ai-shell-foot">
         {running ? <i className="spin sm accent" aria-hidden="true" /> : bad ? <Icon.Info size={13} className="part-bad" /> : <Icon.Check size={13} className="part-ok" />}
