@@ -692,6 +692,24 @@ export default {
     betweenFrom: '차례 사이에 바뀜 · {names}',
     changed: '{name}: {state}',
   },
+  // 보조 에이전트 상세(설계 agent-activity P4, electron/ai/agentLog.mjs·AgentPane.jsx, 폰 AgentDetail)
+  agentLog: {
+    title: '보조 에이전트',
+    open: '자세히',
+    openLabel: '‘{name}’ 자세히 보기',
+    close: '닫기',
+    prompt: '받은 지시',
+    promptMore: '지시 전체 보기',
+    promptLess: '접기',
+    work: '한 일',
+    result: '결과',
+    message: '받은 말: {text}',
+    loading: '불러오는 중이에요',
+    empty: '아직 한 일이 없어요',
+    missing: '이 보조 에이전트의 기록을 찾지 못해 작업에 보인 일만 보여요',
+    cut: '길어서 앞부분은 빼고 최근 것만 보여요',
+    failed: '불러오지 못했어요. 잠시 뒤 다시 열어 주세요',
+  },
   // 한도 뒤 자동 이어 가기(설계 4장, electron/limitWait.mjs·LimitWaitCard)
   limitWait: {
     hit: '{name} 사용 한도에 닿았어요',

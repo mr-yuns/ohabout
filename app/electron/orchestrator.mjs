@@ -14,7 +14,7 @@ import { activityForPost, activityMessage, activityPlainText, activityPostedText
 import { activityClientId, closeEarlierPolls } from './activityReplace.mjs';
 import { REFEREE_RUN_MS, runRefereeJob } from './gameReferee.mjs';
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as appLog from './appLog.mjs';
 import { bindTranscript } from './exportScope.mjs';
@@ -68,6 +68,7 @@ import { taskCreator } from './stageRoles.mjs';
 import { linkList } from './roomLink.mjs';
 import { AiLive } from './aiLive.mjs';
 import { finalParts } from './ai/feed.mjs';
+import { readClaudeAgent, codexAgentFromTurns } from './ai/agentLog.mjs';
 import { folderChanges, mayChangeFolder, snapshotFolder } from './folderChanges.mjs';
 import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, autoAnswerNotice } from './autoAnswer.mjs';
 import { TERMINAL_BUSY, isSolo, isTerminalScope, normSessionId, parseSolo, soloTitle } from './soloScope.mjs';
@@ -236,7 +237,7 @@ export class Orchestrator extends EventEmitter {
     // 세션 이름 읽기·바꾸기(시험에서는 가짜로 바꿉니다)
     // Codex 백그라운드 터미널(#4, /ps·/stop, 실험 API). 시험에서는 가짜로 바꿉니다.
     this.codexApi = { terminals: codexTerminals, terminate: codexTerminate, clean: codexCleanTerminals, goal: codexGoal, ...(deps.codexApi || {}) };
-    this.sessionApi = { claudeTitle: claudeSessionTitle, claudeRename: renameClaudeSession, codexName: setCodexThreadName, claudeMessages: claudeSessionMessages, codexTurns: codexThreadTurns, claudeFork: forkClaudeSession, codexFork: forkCodexThread, codexRevert: revertCodexThread, claudeTaskDelete: removeTaskSession, ...(deps.sessionApi || {}) };
+    this.sessionApi = { claudeTitle: claudeSessionTitle, claudeRename: renameClaudeSession, codexName: setCodexThreadName, claudeMessages: claudeSessionMessages, codexTurns: codexThreadTurns, claudeFork: forkClaudeSession, codexFork: forkCodexThread, codexRevert: revertCodexThread, claudeTaskDelete: removeTaskSession, claudeAgent: (o) => readClaudeAgent({ configDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), ...o }), ...(deps.sessionApi || {}) };
     // 내가 맡긴 일의 작업용 폴더(git worktree, taskWorktree.mjs). 없으면 맡긴 일은 원래 폴더에서 읽기만 합니다.
     this.worktrees = deps.worktrees || null;
     // 작업 공간(workspace.mjs, 3a): 있으면 내 대화는 작업 공간에서만 돌아요. 작업 기억은 workspaceMemory.mjs.
@@ -4621,6 +4622,44 @@ export class Orchestrator extends EventEmitter {
     const tid = this.codexThreadOf(scope);
     if (tid && await this.codexApi.terminate(tid, taskId).catch(() => false)) return true;
     throw localError(t('notes.local.orch.cantStop'));
+  }
+
+  /**
+   * 보조 에이전트 하나의 상세(설계 agent-activity P4). ref: { taskId?(작업판 번호), toolUseId?(대화의 도구 호출 번호), thread?(Codex 자식 대화), rev?(화면이 가진 판) }
+   * → { id, kind, title?, agentType?, model?, state?, startedAt?, endedAt?, note?(진행 요약), prompt?, items?, result?, error?, cut?, more?, rev, source } 또는 { same: true, rev }(바뀐 것 없음).
+   * Claude 는 작업판 줄과 그 세션의 보조 에이전트 기록(agentLog.mjs), Codex 는 자식 대화의 차례. 읽을 것이 없으면(ACP·기록 없음) source 'none' 으로
+   * 작업판 줄만 돌려주고, 화면이 대화 조각(그 줄 아래의 일)으로 채워요. 읽기만 합니다.
+   */
+  async agentLog(scope, ref = {}) {
+    const r = ref && typeof ref === 'object' ? ref : {};
+    const str = (v) => (typeof v === 'string' && /^[\w.:-]{1,120}$/.test(v) ? v : '');
+    const taskId = str(r.taskId), toolUseId = str(r.toolUseId), thread = str(r.thread);
+    const known = typeof r.rev === 'string' ? r.rev.slice(0, 200) : '';
+    const row = (this.claudeLive.board?.(scope) || []).find((x) => (taskId && x.id === taskId) || (toolUseId && x.toolUseId === toolUseId)) || null;
+    const head = row
+      ? { id: row.id, kind: row.kind || 'agent', ...(row.title ? { title: row.title } : {}), state: row.state, ...(row.startedAt ? { startedAt: row.startedAt } : {}), ...(row.endedAt ? { endedAt: row.endedAt } : {}),
+        ...(row.toolUseId ? { toolUseId: row.toolUseId } : {}), ...(row.result ? { result: String(row.result) } : {}), ...(row.summary ? { note: String(row.summary) } : {}), ...(row.error ? { error: String(row.error) } : {}) }
+      : { id: taskId || toolUseId || thread, kind: 'agent' };
+    const live = !!row && ['running', 'waiting', 'paused'].includes(row.state);
+    const solo = isSolo(scope);
+    const local = solo ? this.solo.store?.get(scope) : this.chatLocal(scope);
+    const cwd = String((solo ? local?.cwd : local?.folder) || '');
+    const done = (body, source) => {
+      const rev = `${source}|${body.rev || ''}|${head.state || ''}|${head.endedAt || ''}`;
+      if (known && known === rev) return { same: true, rev };
+      const { rev: _r, ...rest } = body;
+      return { ...head, ...rest, ...(head.state && source !== 'codex' ? { state: head.state } : {}), ...(rest.result ? {} : head.result ? { result: head.result } : {}), rev, source };
+    };
+    if (thread) {
+      const res = await Promise.resolve(this.sessionApi.codexTurns(thread, { limit: 15 })).catch(() => null);
+      return res ? done(codexAgentFromTurns(res.turns, { cwd }), 'codex') : done({}, 'none');
+    }
+    const parsed = solo ? parseSolo(scope) : null;
+    const sessionId = String(this.claudeLive.get(scope)?.sessionId || (solo ? local?.sessionId || (parsed?.ai === 'claude' && !parsed.fresh ? parsed.id : '') : local?.[sessionSlot('claude')]) || '');
+    const log = sessionId && (row?.id || taskId || toolUseId) ? this.sessionApi.claudeAgent({ cwd, sessionId, agentId: row?.id || taskId, toolUseId: row?.toolUseId || toolUseId, live }) : null;
+    if (!log) return done({}, 'none');
+    const { agentId: _a, toolUseId: _t, finished: _f, title, ...body } = log;
+    return done({ ...body, ...(head.title || !title ? {} : { title }) }, 'claude');
   }
 
   /** 그 범위의 Codex 세션 번호(채널은 내 대화 세션, 홈은 그 세션). Codex 가 아니면 ''. */

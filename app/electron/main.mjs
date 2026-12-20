@@ -1498,6 +1498,8 @@ const remoteAi = new RemoteAi({
     // 폰의 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): Mac 화면의 ai:stopTask·ai:limitAction 과 같은 길
     // 범위는 Mac 화면과 같은 검사로 읽어요(홈 대화는 연결을 끈 에이전트면 거절: soloNo)
     stopTask: (scope, taskId) => { needUser(); return orchestrator.stopTask(isSolo(scope) ? soloNo(scope) : roomNo(scope), taskNo(taskId)); },
+    // 폰의 보조 에이전트 상세(설계 agent-activity P4): Mac 화면의 ai:agentLog 와 같은 길
+    agentLog: (scope, ref) => { needUser(); return orchestrator.agentLog(isSolo(scope) ? soloNo(scope) : roomNo(scope), agentRef(ref)); },
     limitAction: (scope, action) => { needUser(); return orchestrator.limitAction(isSolo(scope) ? soloNo(scope) : roomNo(scope), limitActionArg(action)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },
@@ -3374,7 +3376,17 @@ handle('ai:steer', (rawRoom, text) => orchestrator.steer(roomNo(rawRoom), cleanT
 // 세션 정보 칸: 백그라운드 작업 멈추기(작업 번호는 실행부가 알려 준 모양만), 폴더의 git 정보(폴더는 메인이 그 채널의 참고 폴더·추가 폴더로만 정함)
 const limitActionArg = (raw) => { if (!['cancel', 'now', 'accept', 'drop'].includes(raw)) throw localError(t('main.app.taskNumberIsntValid')); return raw; };
 const taskNo = (raw) => { const s = String(raw ?? ''); if (!/^[\w.-]{1,120}$/.test(s)) throw localError(t('main.app.taskNumberIsntValid')); return s; };
+// 보조 에이전트 상세를 여는 값: 번호 모양만 남겨요(Codex 자식 대화 번호에는 : 가 올 수 있음). 하나도 없으면 거절.
+const agentRef = (raw) => {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const one = (v) => (typeof v === 'string' && /^[\w.:-]{1,120}$/.test(v) ? v : '');
+  const ref = { taskId: one(r.taskId), toolUseId: one(r.toolUseId), thread: one(r.thread), rev: typeof r.rev === 'string' ? r.rev.slice(0, 200) : '' };
+  if (!ref.taskId && !ref.toolUseId && !ref.thread) throw localError(t('main.app.taskNumberIsntValid'));
+  return ref;
+};
 handle('ai:stopTask', (rawRoom, rawTask) => orchestrator.stopTask(roomNo(rawRoom), taskNo(rawTask)));
+// 보조 에이전트 상세(설계 agent-activity P4): 받은 지시·그 에이전트의 대화·결과. 읽기만 해요.
+handle('ai:agentLog', (rawRoom, ref) => orchestrator.agentLog(roomNo(rawRoom), agentRef(ref)));
 // 한도 기다림 카드의 단추(지금 취소·지금 다시 시도·그 시각에 이어서 하기·그만두기, limitWait.mjs)
 handle('ai:limitAction', (rawRoom, rawAction) => orchestrator.limitAction(roomNo(rawRoom), limitActionArg(rawAction)));
 // 지금 앞에서 도는 명령·보조 AI 를 뒤로 보내기(Claude Code 의 Ctrl+B). 새로 실행하는 것이 없어 그 범위의 도는 실행에만 보냅니다.
@@ -5276,6 +5288,7 @@ handle('solo:side', async (rawKey, text) => {
 handle('solo:sideStop', (rawKey) => { needUser(); return orchestrator.stopSide(soloNo(rawKey)); });
 handle('solo:steer', (key, text) => { needUser(); return orchestrator.solo.steer(soloNo(key), cleanText(text, 100000, 'sendBody')); });
 handle('solo:stopTask', (key, rawTask) => { needUser(); return orchestrator.stopTask(soloNo(key), taskNo(rawTask)); });
+handle('solo:agentLog', (key, ref) => { needUser(); return orchestrator.agentLog(soloNo(key), agentRef(ref)); });
 handle('solo:limitAction', (key, rawAction) => { needUser(); return orchestrator.limitAction(soloNo(key), limitActionArg(rawAction)); });
 handle('solo:background', (key) => { needUser(); return orchestrator.backgroundNow(soloNo(key)); });
 handle('solo:terminals', (key) => { needUser(); return orchestrator.terminals(soloNo(key)); });

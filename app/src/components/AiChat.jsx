@@ -45,7 +45,7 @@ import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, shownAiOptions } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
-import { ApprovalDock, BgEditList, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
+import { AgentOpen, ApprovalDock, BgEditList, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { AgentStatus } from './AgentStatus.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
 import { onRevealSettled } from '../lib/pacedReveal.js';
@@ -53,6 +53,9 @@ import { anchorDelta } from '../lib/liveRows.js';
 import { LIVE_STATES, ago, autoNote, bgSummary, cleanBoard, clock as limitClock, foldBgEdits, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
+import AgentPane from './AgentPane.jsx';
+import { agentRefOfTask, openAgentPane, useAgentPane } from '../lib/agentPane.js';
+import { autoNoteAgent } from '../lib/agentDetail.js';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
 import { VIRTUAL_MIN, matchIds } from '../lib/virtualHistory.js';
 import VirtualRows from './VirtualRows.jsx';
@@ -362,9 +365,14 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
 
 // 스스로 이어 답한 차례 위의 조용한 한 줄 "‘폰 화면 점검’ 끝남 · 4분 12초 ›"(설계 agent-activity P3): 누르면 입력칸 위 작업 목록
 function AutoNote({ e }) {
-  const open = useContext(TasksOpen);
+  const list = useContext(TasksOpen);
   const board = useContext(TaskBoardCtx);
-  const text = autoNote(e, board ? [...board.values()] : []);
+  const openAgent = useContext(AgentOpen);
+  const rows = board ? [...board.values()] : [];
+  const text = autoNote(e, rows);
+  // 끝난 보조 에이전트가 하나면 그 상세로 바로, 여럿이거나 모르면 목록(설계 agent-activity P4)
+  const one = openAgent ? autoNoteAgent(e, rows) : null;
+  const open = one ? () => openAgent(agentRefOfTask(one)) : list;
   return open
     ? <button type="button" className="ai-auto-note link" onClick={open}><Icon.Bot size={13} /><span>{text}</span><Icon.Right size={12} /></button>
     : <div className="ai-auto-note"><Icon.Bot size={13} /><span>{text}</span></div>;
@@ -983,6 +991,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 홈의 작업은 부른 쪽(Home 의 SoloView)이 작업 정보 칸 자리에 엽니다. reviewKey: 에이전트 탭의 작업 공간 탭 키(⌘⌥B 가 그 탭 키로 엶).
   const reviewOpen = useCallback((files, scope = 'turn') => openReviewPane(scopeKey, { scope, files }), [scopeKey]);
   const [reviewReq, closeReview] = useReviewPane(channel ? scopeKey : null, channel ? reviewKey : null);
+  // 보조 에이전트 상세 창(설계 agent-activity P4): 대화 안 보조 에이전트 줄·상태 줄 목록·"‘X’ 끝남" 줄이 엶. 채널 작업 공간은 여기서 대화 칸 오른쪽에 겹쳐,
+  // 홈의 작업은 부른 쪽(Home 의 SoloView)이 작업 정보 칸 자리에 그려요.
+  const openAgent = useCallback((ref) => openAgentPane(scopeKey, ref), [scopeKey]);
+  const [agentReq, closeAgent] = useAgentPane(channel ? scopeKey : null);
   const [optionsSaving, setOptionsSavingState] = useState(false);
   const optionsSavingRef = useRef(false);
   const setOptionsSaving = useCallback((saving) => {
@@ -1813,6 +1825,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
           <Docked.Provider value={dockCtx}>
           <TaskBoardCtx.Provider value={boardById}>
           <TasksOpen.Provider value={openTasks}>
+          <AgentOpen.Provider value={api?.agentLog ? openAgent : null}>
           <ReviewOpen.Provider value={api?.reviewList ? reviewOpen : null}>
           <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} onToast={onToast}>
           <div className="ai-log-inner" ref={inner}>
@@ -1839,6 +1852,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
           </div>
           </AgentFiles>
           </ReviewOpen.Provider>
+          </AgentOpen.Provider>
           </TasksOpen.Provider>
           </TaskBoardCtx.Provider>
           </Docked.Provider>
@@ -1860,7 +1874,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         {limitWait && <LimitWaitCard wait={limitWait} onAction={(a) => api.limitAction?.(a)} onToast={onToast} />}
         {/* 상태 줄 하나(설계 agent-activity P2): 지금 차례 + 백그라운드 작업판. 한도 기다림 카드가 있으면 도는 작업이 있을 때만 작업판을 함께 셉니다. */}
         <AgentStatus live={liveText} tasks={!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg) ? board : NO_TASKS} scope={scopeKey} since={lastMeAt}
-          open={tasksOpen} onOpen={setTasksOpen} canStop={!!api.stopTask} onStop={(x) => Promise.resolve(api.stopTask?.(x.id)).catch((e) => onToast(e.message, null, 'error'))} onGoTurn={(x) => { setTasksOpen(false); goTurn(x); }} resetAt={limitWait?.resetAt || 0} stop={statusStop} />
+          open={tasksOpen} onOpen={setTasksOpen} canStop={!!api.stopTask} onStop={(x) => Promise.resolve(api.stopTask?.(x.id)).catch((e) => onToast(e.message, null, 'error'))} onGoTurn={(x) => { setTasksOpen(false); goTurn(x); }} onDetail={api?.agentLog ? (x) => { setTasksOpen(false); openAgent(agentRefOfTask(x)); } : null} resetAt={limitWait?.resetAt || 0} stop={statusStop} />
         {top}
         {composer}
         {!composer && <>
@@ -2018,6 +2032,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         </>}
         {blank && start && <div className="ai-start-slot">{start}</div>}
       </div>
+      {channel && agentReq && !reviewReq && <AgentPane api={api} scopeKey={scopeKey} request={agentReq} entries={entries} liveParts={live.parts} board={boardById} mode="overlay" escActive={focused} onClose={closeAgent} onToast={onToast} />}
       {channel && reviewReq && api?.reviewList && <ReviewPane api={api} scopeKey={scopeKey} request={reviewReq} entries={entries} live={live} working={working} ready={ready} mode="sheet" escActive={focused} onClose={closeReview} onToast={onToast} />}
     </>
   );

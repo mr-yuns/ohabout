@@ -173,6 +173,27 @@ const FAKE_MAC = `(async () => {
     if (mode === 'auto' || mode === 'between') return base.slice(0, 3).map((x, i) => ({ ...x, state: 'done', startedAt: now - (6.2 - i) * MIN, endedAt: now - (90 - i * 20) * 1e3, lastAt: now - (90 - i * 20) * 1e3, result: ['기준보다 3% 빨라졌어요', '간격 4곳을 고쳤어요', '깨진 링크 2개를 고쳤어요'][i] }));
     return base;
   };
+  // 보조 에이전트 상세(설계 agent-activity P4, task.log): 작업판 줄 + 받은 지시·한 일·결과·바뀐 파일. 이 촬영용 가짜 글은 화면 그림에만 써요.
+  const visLog = (mode, args) => {
+    const row = visBoard(mode).find((x) => x.id === args.taskId || x.toolUseId === args.toolUseId) || visBoard(mode).find((x) => x.kind === 'agent');
+    const live = ['running', 'waiting', 'paused'].includes(row.state);
+    const tool = (id, tool, group, label, target, status = 'done', extra = {}) => ({ id, kind: 'tool', tool, group, label, target, status, ...extra });
+    const parts = [
+      { id: 'l0', kind: 'text', text: '바뀐 화면 세 곳을 먼저 찍고 기준 이미지와 비교할게요.' },
+      tool('l1', 'Read', 'read', '파일 읽기', 'mobile/src/ui/Composer.jsx'),
+      tool('l2', 'Grep', 'search', '코드 찾기', 'ai-task-strip'),
+      tool('l3', 'Bash', 'command', '명령 실행', 'node scripts/ui-shot.mjs --scenes shots/agent-activity-a.json', live ? 'running' : row.state === 'failed' ? 'error' : 'done', live ? {} : { output: row.state === 'failed' ? 'Error: page.goto: net::ERR_CONNECTION_REFUSED' : '촬영 6장 저장' }),
+      ...(live ? [] : [
+        { id: 'l4', kind: 'diff', file: 'Composer.jsx', path: 'mobile/src/ui/Composer.jsx', added: 6, removed: 2, status: 'done' },
+        { id: 'l5', kind: 'diff', file: 'mobile.css', path: 'mobile/src/mobile.css', added: 11, removed: 4, status: 'done' },
+        { id: 'l6', kind: 'text', text: '입력칸 위 띠의 왼쪽 간격이 목록과 4px 어긋나 있어 맞췄어요.' }]),
+    ];
+    return { log: { id: row.id, kind: 'agent', title: row.title, agentType: 'general-purpose', model: 'claude-sonnet-4-5', state: row.state, startedAt: row.startedAt, endedAt: row.endedAt,
+      prompt: '폰 앱의 대화 화면에서 입력칸 위 상태 띠와 작업 시트를 점검해 줘.\\n\\n1. scripts/ui-shot.mjs 로 밝은·어두운 화면을 찍어.\\n2. 목록과 띠의 왼쪽 간격, 글자 크기, 줄 높이가 디자인 토큰과 맞는지 봐.\\n3. 어긋난 곳은 고치고, 고친 파일과 까닭을 짧게 정리해.\\n4. 촬영이 실패하면 오류 글을 그대로 남겨.\\n\\n다른 화면은 건드리지 마.',
+      parts, ...(live ? { note: row.summary || '' } : { files: [{ path: 'mobile/src/ui/Composer.jsx', file: 'Composer.jsx', added: 6, removed: 2 }, { path: 'mobile/src/mobile.css', file: 'mobile.css', added: 11, removed: 4 }] }),
+      result: live ? '' : row.state === 'failed' ? '' : (row.result || '') + '\\n\\n- 띠 왼쪽 간격을 목록과 같은 16px 로\\n- 작업 시트 줄 높이를 44px 로',
+      error: row.state === 'failed' ? row.error : '', source: 'claude', rev: mode + row.id } };
+  };
   const visResetAt = Date.now() + (2 * 60 + 13) * MIN;
   const visExtra = (mode) => ({ tasks: visBoard(mode), ...(mode === 'limit' ? { wait: { state: 'scheduled', resetAt: visResetAt, n: 0, kind: 'five_hour', platform: 'claude', sub: 3 } } : {}), at: Date.now() });
   const agentParts = (state) => [['a1', '기준 측정 비교'], ['a2', '폰 화면 점검'], ['a3', '문서 링크 확인']].map(([id, title], i) => ({ id: 'g' + i, kind: 'tool', tool: 'Agent', group: 'agent', label: '보조 에이전트', target: title, status: 'done', task: { id, state: typeof state === 'function' ? state(id) : state }, startedAt: Date.now() - 4 * MIN }));
@@ -208,6 +229,7 @@ const FAKE_MAC = `(async () => {
           ...agentParts('running'),
           { id: 'm1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm run build', status: 'running' }] } };
       if (op === 'task.stop') return { stopped: true };
+      if (op === 'task.log') return visLog(F.vis, args);
       if (op.startsWith('wait.')) return { ok: true };
       if (op === 'solo.read' || op === 'unwatch') return {};
     }

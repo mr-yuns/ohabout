@@ -19,6 +19,7 @@ const FeedbackAdminPage = lazyScreen(() => import('./OrgAdmin.jsx'), { pick: (m)
 const UsersAdminPage = lazyScreen(() => import('./OrgAdmin.jsx'), { pick: (m) => m.UsersAdminPage, where: 'usersAdmin' });
 import { FeedbackPage, WhatsNewPage } from './SettingsApp.jsx';
 import { SoloChat } from './HomeAi.jsx';
+import AgentDetail from './AgentDetail.jsx';
 import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
 import { BookmarkList, TurnList } from './Notices.jsx';
@@ -104,9 +105,11 @@ export const ROUTES = {
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 에이전트 연결: 내 Mac 에서 연결한 에이전트(보기만). 폰에는 서비스 봇 화면이 없어요(결정 D2).
   'settings.agents': (p, c) => <AgentConnectionsPage room={c.room} onBack={c.back} onConsent={() => c.go('settings.aiPermissions')} />,
-  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} fromPush={!!p.push} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
+  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} fromPush={!!p.push} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} onAgent={(ref, scope) => c.go('agentDetail', { scope, ref })} />,
+  // 보조 에이전트 상세(설계 agent-activity P4·D1): 대화 위로 밀어 들어가는 화면. scope: 그 대화 범위 · ref: 여는 값(@app/lib/agentPane.js)
+  agentDetail: (p, c) => <AgentDetail room={c.room} scope={p.scope} agentRef={p.ref || {}} active={p.active} me={c.me} toast={c.toast} onBack={c.back} />,
   'channelAi.room': (p, c) => (
-    <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id) => c.openRoom(p.roomId, { focusId: id })} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.user} toast={c.toast} onBack={c.back} />
+    <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id) => c.openRoom(p.roomId, { focusId: id })} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.user} toast={c.toast} onBack={c.back} onAgent={(ref, scope) => c.go('agentDetail', { scope, ref })} />
   ),
 };
 

@@ -28,6 +28,9 @@ import { AiDock, DockProvider, LiveParts, LiveText, TaskBoard, TodoStrip, TurnPa
 import { LimitCard, StatusStrip, TasksOpen } from './AiTasks.jsx';
 import { autoNote, bgEntryText, bgSummary, clock, foldBgEdits } from '@app/lib/aiTasks.js';
 import { ScopeFeed } from './aiFeed.js';
+import { AgentOpen, rememberScope, scopeName as scopeKeyOf } from './agentOpen.js';
+import { agentRefOfTask } from '@app/lib/agentPane.js';
+import { autoNoteAgent } from '@app/lib/agentDetail.js';
 import { GRACE_MS } from './connNotice.js';
 import { LimitGroups, LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { platformOf, summaryLine, warnLine } from './aiLimits.js';
@@ -194,9 +197,13 @@ export function useAiScope({ room, remote, scope }) {
 
 // 스스로 이어 답한 차례 위의 조용한 한 줄 "‘폰 화면 점검’ 끝남 · 4분 12초 ›"(설계 agent-activity P3): 누르면 작업 시트
 function AutoNote({ e }) {
-  const open = useContext(TasksOpen);
+  const list = useContext(TasksOpen);
   const board = useContext(BoardList);
+  const openAgent = useContext(AgentOpen);
   const text = autoNote(e, board);
+  // 끝난 보조 에이전트가 하나면 그 상세 화면으로 바로, 여럿이거나 모르면 작업 시트(설계 agent-activity P4)
+  const one = openAgent ? autoNoteAgent(e, board) : null;
+  const open = one ? () => openAgent(agentRefOfTask(one)) : list;
   return open
     ? <button type="button" className="ai-auto-note link" onClick={() => { haptic('select'); open(); }}><Icon.Bot size={13} /><span>{text}</span><Icon.Right size={12} /></button>
     : <p className="ai-auto-note"><Icon.Bot size={13} /><span>{text}</span></p>;
@@ -544,7 +551,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
 // head: 머리 아래 줄(작업 공간 칩) · composer: 입력칸 대신 둘 것(작업 공간이 없을 때 [작업 공간 열기])
 // entryExtra(e): 기록 줄 아래에 덧붙일 것(작업 공간의 넘겨받은 요청 줄·[방에 올리기], 3b). 홈 대화는 주지 않아요.
 // onRefresh: 당길 때 기록과 함께 다시 읽을 것(작업 공간 정보 등, 실패하면 던짐)
-export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, composerChip = null, infoActions = null, onRefresh = null }) {
+export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, composerChip = null, infoActions = null, onRefresh = null, onAgent = null }) {
   const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
@@ -619,6 +626,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const retry = (e) => { s.drop(e.id); send(e.text).catch((err) => toast(errorText(err), 'bad')); };
 
   const offline = !mac || off;
+  // 보조 에이전트 상세 화면(설계 agent-activity P4): 대화 위에 밀어 넣고, 그 화면이 읽을 이 대화의 지금 모습을 적어 둬요(agentOpen.js).
+  useEffect(() => { rememberScope(scope, { entries: s.entries, parts: s.live.parts, tasks: s.extra.tasks, skew: s.skew, send, ready: !offline, stopTask: s.noTaskStop ? null : s.stopTask }); });
+  const openAgent = useMemo(() => (onAgent && remote?.tasks?.log ? (ref) => { haptic('select'); setTasksOpen(false); onAgent(ref, scope); } : null), [onAgent, remote, scopeKeyOf(scope)]); // eslint-disable-line react-hooks/exhaustive-deps
   // 아래 끝(최신 끝)에서 위로 밀어 올리면 새로고침(U-119, 방·스레드와 같은 edge 'bottom'): 기록·진행을 다시 받고, 화면이 준 것(onRefresh)도 함께.
   // 실패(기록을 읽지 못함·당기기 실패)는 대화 안에 줄을 그리지 않고 앱 맨 위 안내 띠로 알려요(↻ = 다시 읽기).
   const pull = usePull(() => Promise.all([s.reload(), onRefresh ? onRefresh() : null]), { edge: 'bottom' });
@@ -635,6 +645,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
     <ReviewContext.Provider value={openReview}>
     <TaskBoard tasks={s.extra.tasks} skew={s.skew} heardAt={s.heardAt} idle={!s.live}>
     <TasksOpen.Provider value={openTasks}>
+    <AgentOpen.Provider value={openAgent}>
     <BoardList.Provider value={s.extra.tasks}>
     <div className="screen ai-screen">
       <Header title={title} sub={sub} onBack={onBack} right={onlyReview
@@ -682,6 +693,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} />}
     </div>
     </BoardList.Provider>
+    </AgentOpen.Provider>
     </TasksOpen.Provider>
     </TaskBoard>
     </ReviewContext.Provider>

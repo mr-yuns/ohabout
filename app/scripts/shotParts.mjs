@@ -2,6 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { projectDirName } from '../electron/sessionFiles.mjs';
 import { liveFeed } from '../electron/ai/feed.mjs';
 
 const lines = (sign, n, text) => Array.from({ length: n }, (_, i) => `${sign}${text(i)}`).join('\n');
@@ -221,6 +223,38 @@ export async function visAuto(o) {
   feed.text(text);
   return { text, sessionId: o.sessionId || 'shot-vis', parts: [] };
 }
+// 보조 에이전트 상세(설계 agent-activity P4) 촬영: 실제 Claude Code 처럼 <설정 폴더>/projects/<폴더>/<세션>/subagents/agent-<번호>.jsonl(+ .meta.json)을 써서
+// 상세 패널이 실제 읽는 길(electron/ai/agentLog.mjs)로 그려지게 해요. 촬영 홈(HOME=임시 폴더)일 때만 씁니다.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function visAgentFiles(o, ended) {
+  const home = homedir();
+  if (!o.cwd || !UUID.test(o.sessionId || '') || !String(process.env.ROOM_TEST_PICK_FOLDER || '').startsWith(home + '/')) return;
+  const dir = join(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'projects', projectDirName(o.cwd));
+  const sub = join(dir, o.sessionId, 'subagents');
+  mkdirSync(sub, { recursive: true });
+  const at = (s) => new Date(Date.now() - s * 1e3).toISOString();
+  const prompt = '폰 앱의 대화 화면에서 입력칸 위 상태 띠와 작업 시트를 점검해 줘.\n\n1. scripts/ui-shot.mjs 로 밝은·어두운 화면을 찍어.\n2. 목록과 띠의 왼쪽 간격, 글자 크기, 줄 높이가 디자인 토큰과 맞는지 봐.\n3. 어긋난 곳은 고치고, 고친 파일과 까닭을 짧게 정리해.\n4. 촬영이 실패하면 오류 글을 그대로 남겨.\n\n다른 화면은 건드리지 마.';
+  for (const [tu, id, title] of AGENT_PARTS) {
+    const L = (type, content, extra = {}) => JSON.stringify({ type, uuid: `${id}-${Math.random().toString(36).slice(2, 8)}`, timestamp: at(200), isSidechain: true, agentId: id, message: { role: type, content }, ...extra });
+    const file = join(o.cwd, 'src/ui/Composer.jsx');
+    const lines = [
+      L('user', prompt),
+      L('assistant', [{ type: 'thinking', thinking: '바뀐 화면부터 찍고 기준과 비교해요.' }, { type: 'text', text: '바뀐 화면 세 곳을 먼저 찍고 기준 이미지와 비교할게요.' }, { type: 'tool_use', id: `${id}-r1`, name: 'Read', input: { file_path: file } }]),
+      L('user', [{ type: 'tool_result', tool_use_id: `${id}-r1`, content: 'export function Composer() {}' }]),
+      L('assistant', [{ type: 'tool_use', id: `${id}-g1`, name: 'Grep', input: { pattern: 'ai-task-strip', path: o.cwd } }]),
+      L('user', [{ type: 'tool_result', tool_use_id: `${id}-g1`, content: 'src/ui/mobile.css:12' }]),
+      L('assistant', [{ type: 'tool_use', id: `${id}-b1`, name: 'Bash', input: { command: 'node scripts/ui-shot.mjs --scenes shots/agent-activity-a.json', description: '화면 촬영' } }]),
+      ...(ended ? [
+        L('user', [{ type: 'tool_result', tool_use_id: `${id}-b1`, content: '촬영 6장 저장' }]),
+        L('assistant', [{ type: 'tool_use', id: `${id}-e1`, name: 'Edit', input: { file_path: file, old_string: 'gap: 12px', new_string: 'gap: 16px' } }]),
+        L('user', [{ type: 'tool_result', tool_use_id: `${id}-e1`, content: 'ok' }], { toolUseResult: { filePath: file, structuredPatch: [{ oldStart: 4, oldLines: 2, newStart: 4, newLines: 3, lines: ['-  gap: 12px;', '+  gap: 16px;', '+  padding-left: 16px;', ' }'] }] } }),
+        L('assistant', [{ type: 'text', text: '입력칸 위 띠의 왼쪽 간격이 목록과 4px 어긋나 있어 맞췄어요.\n\n- 띠 왼쪽 간격을 목록과 같은 16px 로\n- 작업 시트 줄 높이를 44px 로' }]),
+      ] : []),
+    ];
+    writeFileSync(join(sub, `agent-${id}.jsonl`), `${lines.join('\n')}\n`);
+    writeFileSync(join(sub, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: title, toolUseId: tu, model: 'claude-sonnet-4-5', ...(ended ? { finished: true } : {}) }));
+  }
+}
 export async function visRun(o, p) {
   const resume = p.startsWith('사용 한도가 풀렸습니다');
   const mode = resume ? 'resume' : p.includes('[작업판 실패]') ? 'fail' : p.includes('[작업판 끝]') || p.includes('[작업판 이어]') || p.includes('[작업판 사이]') ? 'done' : p.includes('[한도]') ? 'limit' : 'run';
@@ -242,6 +276,7 @@ export async function visRun(o, p) {
     feed.toolDone(tu, { status: 'done', output: 'Async agent launched successfully.' });
   }
   tasks(visBoard(mode));
+  try { visAgentFiles(o, mode === 'fail' || p.includes('[작업판 이어]') || p.includes('[작업판 사이]')); } catch {}
   if (mode === 'run') {
     feed.tool('m1', { tool: 'Bash', label: '명령 실행', target: 'npm run build', group: 'command', input: 'npm run build' });
     await new Promise((r) => o.signal?.addEventListener?.('abort', r));
