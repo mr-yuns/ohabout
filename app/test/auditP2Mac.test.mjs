@@ -95,11 +95,13 @@ test('MF-09: 의견 [보내기]는 모자라도 눌러 까닭을 보이고(Mac·
 test('MF-16: 서버와 끊긴 동안 접속 중 창은 숫자 없이 끊겼다고 알리고 묻지 않음', () => {
   const rail = read('src/components/Rail.jsx');
   const online = rail.slice(rail.indexOf('function OnlineButton('), rail.indexOf('export default function Rail'));
-  assert.match(online, /if \(!anchor \|\| offline\) return undefined;/);
+  // 목록은 App 이 받아 넘기고(lib/onlineCount.js useSpaceOnline, 끊긴 동안은 받지 않음) 창은 따로 받지 않음
+  assert.doesNotMatch(online, /api\(|\/api\/online/);
+  assert.match(read('src/App.jsx'), /onlinePeople=\{connected && spaceOnline\.fresh \? spaceOnline\.rows : null\}/);
   assert.match(online, /const list = offline \? \[\] :/);
-  assert.match(online, /\{offline \? t\('nav\.rail\.onlineMenu'\) : t\('nav\.rail\.onlineHead'/);
+  assert.match(online, /\{offline \|\| !people \? t\('nav\.rail\.onlineMenu'\) : t\('nav\.rail\.onlineHeadAll'/);
   assert.match(online, /\{offline && <div className="menu-empty" role="status">\{t\('nav\.rail\.onlineOffline'\)\}<\/div>\}/);
-  assert.match(online, /\{!offline && withMe && withMe\.length === 0 && /, '끊긴 동안 "접속 중인 사람이 없어요" 없음');
+  assert.match(online, /\{!offline && people && people\.length === 0 && /, '끊긴 동안 "접속 중인 사람이 없어요" 없음');
   assert.equal(ko('nav.rail.onlineOffline'), '연결이 끊겨 접속 상태를 볼 수 없어요.');
 });
 

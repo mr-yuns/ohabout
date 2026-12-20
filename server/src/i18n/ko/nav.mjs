@@ -57,6 +57,7 @@ export default {
     online: '현재 접속자 {n}명',
     onlineMenu: '현재 접속자',
     onlineHead: '접속 중 {n}명',
+    onlineHeadAll: '접속 중 {n}명 · 전체 {total}명',
     onlineNone: '지금 접속 중인 사람이 없어요.',
     onlineOffline: '연결이 끊겨 접속 상태를 볼 수 없어요.',
     clickProfile: '한 번 누르면 프로필',
