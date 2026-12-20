@@ -4,6 +4,8 @@
 // - 접속 사건(presence)은 목록 안 사람의 점만 고치고, 다시 연결(hello)·워크스페이스 바뀜(spaces.changed)이면 다시 받아요. 받는 동안은 지난 목록·숫자를 둬요.
 // - 4.5초 넘게 끊기면(연결 띠가 보일 때) 숫자·목록 대신 Mac 과 같은 끊김 안내예요.
 // - 줄을 누르면 프로필, 내가 아닌 줄의 [메시지]는 그 사람과의 다이렉트 메시지(사람 고르기와 같은 startDm).
+// - 접속 안 한 사람은 폰 프로필과 같은 '접속 안 함'(mobile.profile.offline). Mac 막대 창은 기존 '오프라인'.
+// - 홈을 당겨 새로 고치면 이 목록도 다시 받아요(pullRef 로 홈에 다시 받기를 넘김).
 import React, { useEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { useSpaceOnline } from '@app/lib/onlineCount.js';
@@ -11,7 +13,7 @@ import { Avatar, Busy, Sheet, Skeleton, errorText, haptic } from './parts.jsx';
 import { startDm } from './PeoplePick.jsx';
 import { spaceLabel } from './workspace.js';
 
-export function OnlineLine({ c, active = true }) {
+export function OnlineLine({ c, active = true, pullRef = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const offline = !!c.conn?.notice;
@@ -22,32 +24,39 @@ export function OnlineLine({ c, active = true }) {
     // 홈이 앞에 있거나 시트가 열려 있을 때만 받아요(뒤에 있는 동안 온 일은 기억해 뒀다가 돌아오면 받음).
     ready: connected && (active || open), me: offline ? null : c.user, account: meId,
   });
-  const { presence, refresh } = feed;
+  const { presence, refresh, spacesChanged } = feed;
   useEffect(() => {
     const room = c.room;
     const onEvent = (m) => {
       if (m?.type === 'presence' && m.userId) presence(m.userId, m.online);
-      else if (m?.type === 'hello' || m?.type === 'spaces.changed') refresh();
+      else if (m?.type === 'hello') refresh();
+      else if (m?.type === 'spaces.changed') spacesChanged(m.spaceId); // 지금 보는 범위의 공간일 때만(spaceId 가 없으면 늘)
     };
     room.on('event', onEvent);
     return () => room.off('event', onEvent);
-  }, [c.room, presence, refresh]);
+  }, [c.room, presence, refresh, spacesChanged]);
+  useEffect(() => {
+    if (!pullRef) return undefined;
+    pullRef.current = refresh;
+    return () => { if (pullRef.current === refresh) pullRef.current = null; };
+  }, [pullRef, refresh]);
   // 다른 화면이 덮이면(탭을 옮기거나 화면이 쌓임) 시트를 닫아요.
   useEffect(() => { if (!active) setOpen(false); }, [active]);
   const n = offline ? null : feed.online;
   const label = offline ? t('nav.rail.onlineMenu') : n == null ? t('room.presence.online') : t('nav.rail.onlineHead', { n });
   // 워크스페이스를 막 바꿨으면 받을 때까지 불러오는 중(지난 워크스페이스의 줄을 보이지 않음)
   const rows = offline || !feed.fresh ? null : feed.rows;
-  const title = offline || !rows ? t('nav.rail.onlineMenu') : t('nav.rail.onlineHeadAll', { n: feed.online, total: feed.total });
+  // 옛 서버(members=1 모름)는 접속 중인 사람만 줘서 전체 수를 몰라요: 예전 머리 '접속 중 N명'
+  const title = offline || !rows ? t('nav.rail.onlineMenu') : feed.legacy ? t('nav.rail.onlineHead', { n: feed.online }) : t('nav.rail.onlineHeadAll', { n: feed.online, total: feed.total });
   const where = c.space ? spaceLabel(c.space) : '';
   const close = () => setOpen(false);
   const profile = (u) => { haptic('tap'); close(); c.go('profile', { userId: u.id, person: u }); };
   const message = async (u) => { await startDm(c, u); close(); };
-  const subOf = (u) => (u.id === meId ? [u.title, t('nav.rail.me')].filter(Boolean).join(' · ') : u.title || t(u.online ? 'room.presence.online' : 'room.presence.offline'));
+  const subOf = (u) => (u.id === meId ? [u.title, t('nav.rail.me')].filter(Boolean).join(' · ') : u.title || t(u.online ? 'room.presence.online' : 'mobile.profile.offline'));
   return (
     <>
-      <button type="button" className="big-sub-btn online-line" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={offline || n == null ? t('nav.rail.onlineMenu') : t('nav.rail.online', { n })} onClick={() => { haptic('tap'); setOpen(true); }}>
+      {/* 화면 읽기 이름 = 보이는 글('접속 중 N명', 끊기면 '현재 접속자') */}
+      <button type="button" className="big-sub-btn online-line" aria-haspopup="dialog" aria-expanded={open} onClick={() => { haptic('tap'); setOpen(true); }}>
         <span className={`mac-dot${offline ? '' : ' on'}`} aria-hidden="true" />
         <span>{label}</span>
       </button>
@@ -60,7 +69,7 @@ export function OnlineLine({ c, active = true }) {
                 <ul className="rows sheet-people online-people">
                   {rows.map((u) => (
                     <li key={u.id}>
-                      <button type="button" className="sheet-person" aria-label={[u.name, u.online ? t('room.presence.online') : t('room.presence.offline'), u.id === meId ? t('nav.rail.me') : u.title].filter(Boolean).join(', ')} onClick={() => profile(u)}>
+                      <button type="button" className="sheet-person" aria-label={[u.name, u.online ? t('room.presence.online') : t('mobile.profile.offline'), u.id === meId ? t('nav.rail.me') : u.title].filter(Boolean).join(', ')} onClick={() => profile(u)}>
                         <span className="person-avatar">
                           <Avatar id={u.id} name={u.name} tone={u.tone} photoV={u.photoV} size="md" />
                           {u.online ? <span className="presence" aria-hidden="true" /> : null}

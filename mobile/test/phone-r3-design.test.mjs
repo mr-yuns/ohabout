@@ -80,7 +80,7 @@ test('B2 탭 머리: 종은 홈에만, 워크스페이스 고르개는 홈 큰 �
   const home = read('../src/ui/Home.jsx');
   assert.match(home, /<BigHead title=\{t\('nav\.lists\.home'\)\} right=\{<><IconButton icon="Search" label=\{t\('mobile\.search\.placeholder'\)\} onClick=\{\(\) => setSearching\(true\)\} \/><NoticeBell c=\{c\} \/><\/>\} \/>/);
   // 같은 줄 오른쪽에 현재 접속자(OnlineLine, 지금 워크스페이스 기준)
-  assert.match(home, /<BigTitle title=\{t\('nav\.lists\.home'\)\} sub=\{<><SpaceSwitcher c=\{c\} \/><OnlineLine c=\{c\} active=\{active\} \/><\/>\} \/>/);
+  assert.match(home, /<BigTitle title=\{t\('nav\.lists\.home'\)\} sub=\{<><SpaceSwitcher c=\{c\} \/><OnlineLine c=\{c\} active=\{active\} pullRef=\{onlinePull\} \/><\/>\} \/>/);
   assert.doesNotMatch(home, /className="m-find"/);
   for (const f of ['Chats.jsx', 'HomeAi.jsx', 'Tabs.jsx', 'BrowseChannels.jsx']) {
     const src = read(`../src/ui/${f}`);
