@@ -15,12 +15,15 @@ test('시트 바깥 누르기는 배경에서 누르고 배경에서 뗀 때만(
   assert.doesNotMatch(parts, /role="presentation" onClick=\{onClose\}/);
 });
 
-test('바깥 누르기·손잡이 끌기·Esc 는 tryClose(쓰던 글이 있으면 묻기), × 는 바로 닫기', () => {
+test('바깥 누르기·손잡이 끌기·Esc·×(Android 뒤로 가기) 모두 tryClose(쓰던 글이 있으면 묻기)', () => {
   // 2026-12 움직임 2차: 손잡이·제목 줄(또는 맨 위 목록)을 끌어 70px 넘게 또는 빠르게 놓으면 tryClose(sheetShouldClose)
   assert.match(parts, /if \(e\.type === 'touchend' && sheetShouldClose\(s\.off, speed\)\) \{/);
   assert.match(parts, /ctl\.current\.tryClose\(\);/);
   assert.match(parts, /if \(asking\) keepWriting\(\);[^\n]*\n\s*else tryClose\(\);/);
-  assert.match(parts, /className="sheet-cancel" data-close aria-label=\{t\('common\.close'\)\} onClick=\{onClose\}/);
+  // 전수 검사 PH-019: × 가 onClose 를 바로 불러 쓰던 글이 묻지 않고 사라졌어요. 묻는 줄이 떠 있으면 Esc 처럼 그 물음만 닫아요.
+  // 묻는 동안 × 는 닫지 않고 물음만 닫으니 화면 읽기 이름도 '계속 쓰기'(검토 지적)
+  assert.match(parts, /className="sheet-cancel" data-close aria-label=\{asking \? t\('mobile\.parts\.keepWriting'\) : t\('common\.close'\)\} onClick=\{asking \? keepWriting : tryClose\}/);
+  assert.equal(ko('mobile.parts.keepWriting'), '계속 쓰기');
   // × 는 화면 읽기 기능에는 늘 있고, 눈에는 화면을 거의 채우는 시트(full)에서만 보여요(2026-12 폰 개편 B0)
   assert.match(css, /\.sheet:not\(\.full\) \.sheet-cancel \{ position: absolute; width: 1px; height: 1px;/);
   assert.match(parts, /mobile\.parts\.discardQ/);

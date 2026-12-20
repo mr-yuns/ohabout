@@ -234,6 +234,7 @@ export default {
     assignTitled: '{name} sent you a split request for "{title}".',
     returned: '{name} sent back the split request.',
     returnedTitled: '{name} sent back "{title}".',
+    stageNominated: '{name} asked you to take the "{stage}" stage.',
     botOf: "{name}'s bot",
     botNameless: "Someone's bot",
     botSender: (p) => (/[’']s bot$/i.test(String(p.name)) ? String(p.name) : `${p.name} (bot)`),

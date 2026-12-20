@@ -1,6 +1,7 @@
 // 내 AI 대화의 공통 부품: 기록 목록·지금 쓰는 중인 답·대기 줄·입력칸("/" 목록, 첨부, 이어 넣기·끝난 뒤 보내기)·모델과 승인 방식 줄.
 // 채널의 작업 공간 패널(WorkspacePanel.jsx)과 홈의 세션(Home.jsx)이 함께 씁니다. 어느 범위의 대화인지는 통로 묶음(lib/aiBackend.js 의 roomAi·soloAi)으로만 받습니다.
 // 채널 기능은 channel로 받고, 개인 답변 전달은 홈의 PersonalReplyShare에서 처리합니다.
+import ChannelUpdates from './ChannelUpdates.jsx';
 import { decisionRequestDraft } from '../../core/decisionRequest.mjs';
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { awayFromBottom } from '../lib/toBottom.js';
@@ -186,7 +187,7 @@ const GOAL_STATE = tTable('ai.chat.goalState', ['active', 'paused', 'blocked', '
 // 같은 줄은 다시 그리지 않습니다(memo). 답 글이 쓰이는 동안 지난 기록 400줄을 다시 그리지 않게 하려는 것입니다.
 // api: 그 범위의 통로(lib/aiBackend.js). channel: 채널에서만 주는 것({ roomId, members, ShareBox, onShare, entry }). 홈 공유는 보낼 대화를 따로 선택합니다.
 // room 항목 이름(채널·내 역할 / 다이렉트 메시지·내 역할)은 방 종류로 갈려 ChannelContext 가 지어요
-const CONTEXT_FIELDS = tTable('ai.chat.contextField', ['artifacts', 'stage', 'members', 'links', 'decisions', 'tasks', 'guide']);
+const CONTEXT_FIELDS = tTable('ai.chat.contextField', ['artifacts', 'stage', 'members', 'links', 'decisions', 'tasks', 'guide', 'handover']);
 
 // dm: 방 종류(channel.dm): "채널 정보"/"다이렉트 메시지 정보"(core/roomTerms.mjs)
 function ChannelContext({ info, dm = null }) {
@@ -336,7 +337,8 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
         </div>
       )}
       {channel && e.roomContext && <ChannelContext info={e.roomContext} dm={channel.dm} />}
-      {box && ShareBox ? <ShareBox initial={box === 'decision' ? decisionRequestDraft(plainAnswer) : plainAnswer} mode={box} canDecideReply={channel.canDecideReply} replyQuestion={box === 'reply' ? e.decisionReview : undefined} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
+      {/* 공유할 때 그 답을 만든 플랫폼(답 줄에 남은 rewind.ai)을 함께 넘겨요: 그 뒤 작업 공간 플랫폼을 바꿨어도 공유 글의 플랫폼 표시가 맞게(orchestrator.share) */}
+      {box && ShareBox ? <ShareBox initial={box === 'decision' ? decisionRequestDraft(plainAnswer) : plainAnswer} mode={box} canDecideReply={channel.canDecideReply} replyQuestion={box === 'reply' ? e.decisionReview : undefined} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={e.rewind?.ai ? (text, opts) => channel.onShare(text, { ...opts, platform: e.rewind.ai }) : channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className={`ai-reply-actions${lastAi ? ' last' : ''}`}>
           {/* 보낼 곳을 고르기 전이라 종류 없는 '공유'(창에서 고른 곳에 따라 [채널에 공유]·[다이렉트 메시지에 공유], U-051) */}
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
@@ -1049,7 +1051,7 @@ function QueuedRequest({ q, why, onAction }) {
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live: liveProp = null, liveStore = null, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
-  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
+  channelMessages = null, prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
   const { t, locale } = useT();
   // 진행: liveStore 가 오면 여기서 구독해요(넘겨준 부품은 묶음마다 다시 그리지 않음), 아니면 props 의 live.
   const live = useLiveStore(liveStore, liveProp) || EMPTY_LIVE;
@@ -1155,6 +1157,58 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     onChange: (files) => { if (files.length) draftFiles.set(keyRef.current, files); else draftFiles.delete(keyRef.current); },
     adopt: (f) => { const cur = draftFiles.get(draftKey) || []; if (!cur.some((x) => x.id === f.id)) draftFiles.set(draftKey, [...cur, f]); },
   });
+  // 붙이는 중인 채널 파일 번호와 지금 붙어 있는 목록: 같은 파일을 잇달아 눌러도(내려받는 사이) 두 번 붙지 않게 봐요.
+  const postedBusy = useRef(new Set());
+  const attachedNow = useRef(attach.files);
+  attachedNow.current = attach.files;
+  // 딸려 온 파일(companion 이거나 ref.auto): 고른 글에 달려 있어 함께 붙이는 것. 이미 붙인 것은 건너뛰고 자리가 남는 만큼만 붙이며, 하나가 안 붙어도 나머지는 붙여요.
+  // 직접 고른 파일은 예전처럼 하나라도 안 되면 모두 붙이지 않아요.
+  async function attachPostedFiles(refs, { companion = false } = {}) {
+    if (!channel?.roomId || !ready || keyRef.current !== draftKey) return false;
+    const has = (ref) => postedBusy.current.has(ref.fileId) || attachedNow.current.some(f => f.posted?.fileId === ref.fileId);
+    const auto = (ref) => companion || ref.auto === true;
+    const chosen = refs.filter(ref => !auto(ref));
+    if (chosen.some(has)) {
+      onToast?.(t('chat.attachUi.alreadyPosted'));
+      return false;
+    }
+    const free = Math.max(0, source.maxFiles - attachedNow.current.length - postedBusy.current.size);
+    if (chosen.length > free) {
+      onToast?.(t('main.app.filesAtOnce', { max: source.maxFiles }), null, 'error');
+      return false;
+    }
+    const seen = new Set(chosen.map(ref => ref.fileId));
+    const extra = refs.filter(ref => auto(ref) && !has(ref) && !seen.has(ref.fileId) && seen.add(ref.fileId));
+    const left = Math.max(0, extra.length - (free - chosen.length));
+    const list = [...chosen, ...extra.slice(0, free - chosen.length)];
+    for (const ref of list) postedBusy.current.add(ref.fileId);
+    const staged = [];
+    const skipped = [];
+    let why = '';
+    try {
+      if (list.length) await attach.upload(async () => {
+        for (const ref of list) {
+          try {
+            staged.push(await window.room.aiFilePosted(channel.roomId, ref.messageId, ref.fileId));
+          } catch (err) {
+            if (!auto(ref)) throw err;
+            why ||= err.message || t('chat.attachUi.postUnavailable');
+            if (ref.name) skipped.push(ref.name);
+          }
+        }
+        return staged;
+      });
+    } catch (err) {
+      for (const f of staged.splice(0)) source.discard(f);
+      onToast?.(err.message || t('chat.attachUi.postUnavailable'), null, 'error');
+      return false;
+    } finally {
+      for (const ref of list) postedBusy.current.delete(ref.fileId);
+    }
+    if (why) onToast?.(skipped.length ? `${t('chat.attachUi.postSkipped', { names: skipped.join(', ') })} ${why}` : why, null, 'error');
+    else if (left) onToast?.(t('main.app.filesAtOnce', { max: source.maxFiles }), null, 'error');
+    return true;
+  }
   const firstKey = useRef(draftKey);
   useEffect(() => { if (firstKey.current !== draftKey) { firstKey.current = draftKey; attach.restore(draftFiles.get(draftKey) || []); } }, [draftKey]);
   // 채널에서 고른 글: 입력칸 위의 "선택한 메시지 N개" 칩. 보내면 요청과 함께 내 AI 에게 데이터로 넘어갑니다. 채널마다 이 실행 동안만 기억합니다.
@@ -1169,16 +1223,20 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 쓰던 글이 있으면 그 아래에 붙이고, 고른 글은 새로 고른 것으로 바꿉니다.
   // 한 번 채운 요청은 다시 채우지 않습니다(창을 닫았다 열거나 채널을 오가도 보낸 글·칩이 되살아나지 않게). App 에도 다 썼다고 알립니다.
   useEffect(() => {
-    if (prefill?.decisionMessageId && (!ready || prefill.roomId !== channel?.roomId)) return;
-    const p = takePrefill(prefill);
+    const p = takePrefill(prefill, { roomId: channel?.roomId, ready });
     if (!p) return;
     onPrefillUsed?.(p.nonce);
+    if (p.postedFile) {
+      void attachPostedFiles([p.postedFile]);
+      return;
+    }
     if (p.decisionMessageId) {
       window.room.reviewWorkspaceDecision(p.roomId, p.decisionMessageId).catch(err => onToast?.(err.message, null, 'error'));
       return;
     }
     if (!p.text && !p.quotes?.length) return;
     if (p.quotes?.length) setQuotes(p.quotes);
+    if (p.postedFiles?.length) void attachPostedFiles(p.postedFiles, { companion: true });
     if (p.text) setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n\n${p.text}` : p.text));
     requestAnimationFrame(() => {
       const el = input.current;
@@ -1738,13 +1796,13 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       if (enqueuePending.current?.request === request) enqueuePending.current = null;
       if (keyRef.current === sentKey) {
         setText((cur) => restoreUnsent(body, cur)); // 그 사이 새로 친 글이 있으면 덮지 않고 아래에 둡니다.
-        attach.restore(files);
-        setQuotes(picked);
+        if (files.length) attach.add(files);
+        if (picked.length) setQuotes(mergeAiLog(picked, draftQuotes.get(sentKey)));
       } else {
         // 그 사이 다른 채널로 옮겼으면 지금 입력칸이 아니라 보낸 채널의 초안으로 되돌립니다(다른 채널로 새지 않게).
         writeDraft(sentKey, restoreUnsent(body, readDraft(sentKey)));
-        if (files.length) draftFiles.set(sentKey, files);
-        if (picked.length) draftQuotes.set(sentKey, picked);
+        if (files.length) draftFiles.set(sentKey, mergeAiLog(files, draftFiles.get(sentKey)));
+        if (picked.length) draftQuotes.set(sentKey, mergeAiLog(picked, draftQuotes.get(sentKey)));
       }
       if (e.code !== 'cancelled') onToast(e.message, null, 'error'); // 확인 창에서 거절했으면 글만 되살립니다
     }
@@ -2020,6 +2078,12 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 {mentionItems === null && <div className="menu-label">{t('ai.chat.filesSearching')}</div>}
                 {mentionItems !== null && !mentionShown.length && <div className="menu-label">{t(mention.query ? 'ai.chat.filesNoMatch' : 'ai.chat.filesNone')}</div>}
               </div>
+            )}
+            {(channel?.flow || channel?.allowContext) && ready && !shellMode && (
+              <ChannelUpdates key={draftKey} roomId={channel.roomId} meId={channel.meId ?? null} messages={channelMessages} entries={entries} draft={quotes}
+                attached={attach.files} onFiles={attachPostedFiles} onAdd={next => {
+                  if (keyRef.current === draftKey) setQuotes(next);
+                }} />
             )}
             {quotes.length > 0 && (
               <div className="composer-quotes">

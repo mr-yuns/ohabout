@@ -39,7 +39,7 @@ import { visibleBanners, loadDismissed, dismissBanner } from '../lib/banners.js'
 import { roomNow, scrollPlan } from '../lib/roomCache.js';
 import { perfShown } from '../lib/roomPerf.js';
 import { upEditOldRange, upEditTarget } from '../lib/upEdit.js';
-import { pickable, pickedQuotes, prunePick, rangePick, startPick, togglePick } from '../lib/pick.js';
+import { askTooLong, pickable, pickedFiles, pickedQuotes, prunePick, rangePick, startPick, togglePick } from '../lib/pick.js';
 import { quotesText } from '../../electron/quotes.mjs';
 import { quiet } from '../lib/quiet.js';
 import { useTimers } from '../lib/timers.js';
@@ -812,6 +812,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     consultReaskPending: (id) => !!(latest.current.consults || []).find((c) => c.messageId === id && c.reaskPending),
     onReloadRoom: () => latest.current.onReloadRoom?.(),
     // 판정 카드의 "티켓 초안"·"초안을 복사"(방 참여자에게만 보입니다)
+    onWorkspaceFile: me && !room.dm && !room.archived && onAskAi ? ref => latest.current.onAskAi?.(null, null, ref) : null,
     onDecisionWork: me && !room.dm && !room.archived ? id => latest.current.onAskAi?.(null, id) : null,
     onTicket: me ? (...a) => latest.current.onTicket?.(...a) : null,
     files, // 첨부를 받아 오고 미리 보는 곳(방 서버)
@@ -836,6 +837,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     online: () => !!latest.current.connected,
     onDelete: (...a) => latest.current.onDelete(...a),
     onDecide: (...a) => latest.current.onDecide(...a),
+    quickDecision: true, // 질문 카드에서 판정과 사유를 한 번에(Message.jsx QuickDecision). 미리보기(ChatPreview)에는 없어요.
     onRedraft: (...a) => latest.current.onRedraft(...a),
     // 내 AI에게 맡기기(질문·판정 카드의 단추, ⋯·오른쪽 클릭 메뉴): 대화 상자를 엽니다(App 의 aiTask).
     onRetry: (cid, detach) => latest.current.onRetry?.(cid, detach),
@@ -860,7 +862,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       memoryOf: (msgId) => memory.filter((l) => l.msg === msgId),
       onForget: (id) => window.room.botMemoryEdit({ roomId: room.id, op: 'remove', id }).then((r) => setMemory(r.lines || [])).catch((e) => latest.current.onToast?.(e.message, null, 'error')),
     } : {}),
-  }), [user, members, names, dupNames, canPost, room.id, room.title, room.dm, linkPreview, hasAi, botOn, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
+  }), [user, members, names, dupNames, canPost, room.id, room.title, room.dm, room.archived, !!onAskAi, linkPreview, hasAi, botOn, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
   // 봇끼리 주고받는 중인 줄기(사람 글에서 시작한 봇끼리 대화): 상태 줄에 "봇끼리 대화 중" 한 번, 대화 구성원 누구나 [멈추기]로 그 봇 호출들을 끝내요.
   const botChains = me ? activeChains(snap.messages) : [];
   const [stoppingChain, setStoppingChain] = useState(false);
@@ -928,7 +930,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       onToast?.(e?.message || t('room.info.failedChange'), null, 'error');
     }
   }
-  const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는', t), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
+  const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는', t), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : askTooLong(quotes); // hangul-ok: josa arg of the core helper
   const goneWhere = thisRoom(room, '은/는', t); // hangul-ok: josa arg of the core helper
   async function copyPicked() {
     try {
@@ -1040,7 +1042,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
           <PickBar count={quotes.length} notice={pick.notice} aiBlock={aiBlock} aiFix={!!aiBlock && !!me && !room.archived && !!onNeedAi} askBlock={askBlock}
             onReview={room.flow && !room.dm ? reviewPicked : undefined} reviewBlock={reviewBlock}
             // 내 AI 가 없으면 고르기 줄을 그대로 둔 채 내 AI 선택 창부터 열고, 고른 뒤 고른 메시지로 이어 묻습니다.
-            onAskAi={() => { const ask = () => { onAskAi?.(quotes); endPick('composer'); }; if (aiBlock && onNeedAi) onNeedAi('task', ask); else ask(); }}
+            // 채널에서는 고른 글에 달린 파일도 작업 공간 입력칸에 같이 붙여요(글만 가고 파일이 빠지지 않게). 붙은 파일은 칩으로 보이고 뺄 수 있어요.
+            onAskAi={() => { const files = room.dm || room.archived ? null : pickedFiles(pick.ids, byId); const ask = () => { onAskAi?.(quotes, null, null, files); endPick('composer'); }; if (aiBlock && onNeedAi) onNeedAi('task', ask); else ask(); }}
             onAskPerson={() => { setQuoteReq({ quotes, nonce: Date.now() }); setPick(null); /* 입력칸이 질문 모드로 바뀌며 포커스를 가져갑니다. */ }}
             onCopy={copyPicked} onCancel={() => endPick()} />
         )}

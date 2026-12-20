@@ -131,7 +131,7 @@ test('직접 시작된 협업 세션의 최초 실행·실패·재개는 같은 
   const m = mac(server, ME);
   try {
     await m.workspaces.open(1, { folder: m.dir, platform: 'kiro', title: server.room.title });
-    for (const status of ['pending', 'running', 'failed', 'done', 'directed']) {
+    for (const status of ['offered', 'pending', 'running', 'failed', 'done', 'directed']) {
       m.workspaces.save(1, { collaborationStart: status });
       await m.orch.flow.check(1);
       await settle({ orch: m.orch, approving: new Set() });

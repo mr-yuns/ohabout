@@ -27,13 +27,14 @@ export function pushTarget(data) {
   const notificationSession = data?.notificationSession;
   const svc = SVC_KINDS.includes(data?.kind) ? data.kind : '';
   const agent = AGENT_KINDS.includes(data?.kind) && typeof data?.solo === 'string' && SOLO_KEY.test(data.solo) && typeof data?.ai === 'string' && AGENT_ID.test(data.ai) ? data.kind : '';
+  const stage = !!roomId && data?.kind === 'stage_nominated'; // 단계 담당자 지목: 그 채널의 진행 단계 시트로(ui/pushRoute.js)
   if ((!roomId && !svc && !agent) || !recipientId || !validNotificationSession(notificationSession)) return null;
   if (agent && !roomId) {
     return { recipientId, notificationSession, kind: agent, solo: data.solo, ai: data.ai, ...(validNotificationSession(data?.mac) ? { mac: data.mac } : {}), ...(data?.need === 'question' || data?.need === 'plan' || data?.need === 'approval' ? { need: data.need } : {}) };
   }
   return {
     roomId, recipientId, notificationSession, messageId: id(data?.messageId), threadId: id(data?.threadId),
-    ...(svc ? { kind: svc } : {}),
+    ...(svc ? { kind: svc } : stage ? { kind: data.kind } : {}),
   };
 }
 export const validNotificationSession = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/.test(value);

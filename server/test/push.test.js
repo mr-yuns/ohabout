@@ -370,6 +370,59 @@ test('Mac 을 쓰는 중이면 2분(시험은 250ms) 미루고, 그사이 읽으
   } finally { await t.stop(); }
 });
 
+test('미룬 단계 담당자 지목 알림은 그사이 거절·취소·다른 사람 지목·단계 넘김으로 끝났으면 보내지 않음', async () => {
+  const f = fakePush();
+  const t = await setup([['a', '가온'], ['b', '나래'], ['c', '다온']], { push: f.senders });
+  let mac;
+  try {
+    const { call, P } = t;
+    await t.phone('b', 'ios');
+    mac = await socket(t.base, P.b.token);
+    const make = async () => {
+      const { room } = await call('POST', '/api/rooms', { title: '지목', kind: 'feature', role: 'Lead', stages: [{ label: 'Check', roles: ['Lead'] }, { label: 'Next' }],
+        invite: ['b', 'c'].map((k) => ({ userId: P[k].id, role: k })) }, P.a.token);
+      await call.syncAll();
+      return room;
+    };
+    const revision = (room) => room.stages.find((s) => s.id === room.stage)?.assignment?.revision ?? 0;
+    const assign = async (room, key, action, targetId) => {
+      const out = await t.raw('POST', `/api/rooms/${room.id}/stage/assignment`, { action, targetId, revision: revision(room), stageId: room.stage, stageSeq: room.stageSeq }, P[key].token);
+      assert.equal(out.status, 200, out.error?.message);
+      return out.room;
+    };
+    const nominated = (room) => f.sent.filter((m) => m.data.kind === 'stage_nominated' && m.data.roomId === room.id);
+    // 지목한 채 두면 미룬 뒤에 감
+    const kept = await make();
+    mac.send(JSON.stringify({ type: 'active' }));
+    await settle(40);
+    await assign(kept, 'a', 'nominate', P.b.id);
+    await settle(100);
+    assert.equal(nominated(kept).length, 0, '바로 가지 않음');
+    await until(() => nominated(kept).length === 1);
+    // 그사이 거절함 · 지목한 사람이 취소함 · 다른 사람을 지목함
+    for (const end of [(r) => assign(r, 'b', 'cancel'), (r) => assign(r, 'a', 'cancel'), (r) => assign(r, 'a', 'nominate', P.c.id)]) {
+      const room = await make();
+      mac.send(JSON.stringify({ type: 'active' }));
+      await settle(40);
+      await end(await assign(room, 'a', 'nominate', P.b.id));
+      await settle(400);
+      assert.equal(nominated(room).length, 0);
+    }
+    // 단계를 넘기며 같은 사람을 다음 단계에 또 지목함: 앞 단계의 지목 알림은 가지 않고 새 단계의 것만 감
+    const moved = await make();
+    mac.send(JSON.stringify({ type: 'active' }));
+    await settle(40);
+    await assign(moved, 'a', 'nominate', P.b.id);
+    const next = await t.raw('POST', `/api/rooms/${moved.id}/stage/advance`, { from: moved.stage, next: { targetId: P.b.id } }, P.a.token);
+    assert.equal(next.status, 200, next.error?.message);
+    await settle(400);
+    assert.deepEqual(nominated(moved).map((m) => m.body.includes('Next')), [true]);
+  } finally {
+    mac?.terminate();
+    await t.stop();
+  }
+});
+
 test('앱 아이콘 배지: GET /api/me/badge 는 알림의 배지와 같은 수, 읽으면 iPhone 에만 배지 수만 보냄(모아서 간격마다 마지막 값 하나, 같은 수면 안 보냄)', async () => {
   const f = fakePush();
   const GAP = 300;

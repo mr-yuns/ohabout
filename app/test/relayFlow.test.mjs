@@ -175,6 +175,33 @@ test('share without a delivery list: bot on → the bot note as before; bot off 
   assert.deepEqual([asked.kind, asked.authorIsAi], ['question', false]);
 });
 
+test('share as the bot without a rewrite tells the server the workspace platform that made the answer (meta.botPlatform); a rewrite or my own post does not', async (t) => {
+  const watch = (app) => {
+    const sent = [];
+    const api = app.orch.conn.api.bind(app.orch.conn);
+    app.orch.conn.api = (method, path, body) => { if (method === 'POST' && path === '/api/rooms/1/messages') sent.push(body); return api(method, path, body); };
+    return sent;
+  };
+  // bot on Claude, workspace agent on Codex
+  const on = setup(t, { bot: 'claude', prefs: { defaultAi: 'codex' } });
+  const sent = watch(on.app);
+  await on.app.orch.share(1, SHARE);
+  await on.app.orch.share(1, SHARE, { questionTo: PARK.id });
+  await on.app.orch.share(1, `${SHARE}\n${DELIVER}`);
+  assert.deepEqual(sent.map((b) => [b.kind, b.meta?.botPlatform]), [['ai_note', 'codex'], ['question', 'codex'], ['ai_note', undefined]], 'the bot rewrite keeps the bot platform');
+  // 답을 만든 뒤 작업 공간 플랫폼을 바꿨으면: 공유 상자가 넘긴 그 답의 플랫폼(답 줄의 rewind.ai)으로. 모르는 값이면 지금 작업 공간 플랫폼, 봇이 다시 쓴 글은 봇 플랫폼
+  sent.length = 0;
+  await on.app.orch.share(1, SHARE, { platform: 'claude' });
+  await on.app.orch.share(1, SHARE, { platform: 'kiro', questionTo: PARK.id });
+  await on.app.orch.share(1, SHARE, { platform: 'not-a-platform' });
+  await on.app.orch.share(1, `${SHARE}\n${DELIVER}`, { platform: 'kiro' });
+  assert.deepEqual(sent.map((b) => [b.kind, b.meta?.botPlatform]), [['ai_note', 'claude'], ['question', 'kiro'], ['ai_note', 'codex'], ['ai_note', undefined]]);
+  const off = setup(t, { bot: 'none', prefs: { defaultAi: 'codex' } });
+  const mine = watch(off.app);
+  await off.app.orch.share(1, SHARE);
+  assert.deepEqual(mine.map((b) => [b.kind, b.meta?.botPlatform]), [['chat', undefined]], 'my own post has no platform');
+});
+
 test('share with a delivery list: the bot rewrites and posts the bot note with the original', async (t) => {
   const { server, app, runs } = setup(t);
   await app.orch.share(1, `${SHARE}\n${DELIVER}`);

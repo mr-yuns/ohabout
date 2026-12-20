@@ -28,7 +28,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -962,6 +962,13 @@ export class RemoteAi {
         this.watch(from, roomId);
         return { workspace: await d.wsOpen(roomId, a.carry === true, folder, ...(a.skipFirst === true ? [true] : [])) };
       }
+      // 채널 내용 먼저 살펴보기(묻고 시작): Mac 작업 공간 패널의 단추와 같은 길(orchestrator.continueChannelWork, Mac 이 상태·준비를 다시 봄)
+      case 'ws.continueChannelWork': {
+        const roomId = roomArg(a.roomId);
+        if (from) this.wsAware.add(from);
+        this.watch(from, roomId);
+        return { workspace: await d.wsContinueChannelWork(roomId) };
+      }
       // 남의 글이 든 세션 알림 닫기(3a-2): Mac 의 [닫기]와 같은 길
       case 'ws.reviewDecision': {
         const roomId = roomArg(a.roomId);
@@ -1353,7 +1360,7 @@ export function publicWorkspace(w) {
   // 작업 공간 플랫폼 고르기(4단계): 이 Mac 에서 연결한 대화용 플랫폼(이름·준비 여부·까닭). 이 칸이 없으면(옛 Mac) 폰은 고르기를 숨겨요.
   const platforms = Array.isArray(w.platforms) ? { platforms: w.platforms.slice(0, 20).filter((p) => isChatPlatform(p?.id)).map((p) => ({ id: p.id, name: String(p.name || p.id).slice(0, 40), ok: !!p.ok, connected: p.connected !== false, available: !!p.available, login: ['needed', 'unknown'].includes(p.login) ? p.login : '', ...(p.why ? { why: String(p.why).slice(0, 200) } : {}) })), switchBusy: String(w.switchBusy || '').slice(0, 200) } : {};
   const kindOf = (k) => (k === 'external' ? 'external' : 'members');
-  return { ...base, ...(['running', 'failed', 'done'].includes(w.collaborationStart) ? { collaborationStart: w.collaborationStart } : {}), ...(w.sharedNotice ? { sharedNotice: kindOf(w.sharedNotice) } : {}), ...(w.memoryTaint ? { memoryTaint: kindOf(w.memoryTaint) } : {}), mode: w.mode === 'worktree' ? 'worktree' : 'direct', branch: String(w.branch || '').slice(0, 120), platform: String(w.platform || '').slice(0, 40), state: String(w.state || 'idle').slice(0, 20),
+  return { ...base, ...(['offered', 'running', 'failed', 'done'].includes(w.collaborationStart) ? { collaborationStart: w.collaborationStart } : {}), ...(w.sharedNotice ? { sharedNotice: kindOf(w.sharedNotice) } : {}), ...(w.memoryTaint ? { memoryTaint: kindOf(w.memoryTaint) } : {}), mode: w.mode === 'worktree' ? 'worktree' : 'direct', branch: String(w.branch || '').slice(0, 120), platform: String(w.platform || '').slice(0, 40), state: String(w.state || 'idle').slice(0, 20),
     bytes: Number(w.bytes) || 0, ...(w.more ? { more: true } : {}), ...(w.sizing ? { sizing: true } : {}), hidden: (Array.isArray(w.hidden) ? w.hidden : []).slice(0, 5).map((h) => String(h).slice(0, 120)), missing: !!w.missing, linkChanged: !!w.linkChanged, ...(w.elsewhere ? { elsewhere: typeof w.elsewhere === 'string' ? w.elsewhere.slice(0, 60) : true } : {}), migrated: !!w.migrated, ...platforms };
 }
 

@@ -10,6 +10,7 @@ import { senderSubject } from '@core/botName.mjs';
 import { flowStartText } from '@core/flowStart.mjs';
 import { messageText } from '@core/l10n.mjs';
 import { plainPreview } from '@core/notificationPreview.mjs';
+import { stageLabelOf } from '@app/lib/stages.js';
 
 const who = (m) => ({ subject: senderSubject(m.from, m.fromBot, m.fromSvc), name: m.from, bot: !!m.fromBot, svc: !!m.fromSvc });
 const NOTIFY = {
@@ -26,6 +27,8 @@ const NOTIFY = {
   due: { icon: 'Clock', tone: 'danger', text: (m) => tCore(m.phase === 'over' ? 'mobile.notices.dueOver' : 'mobile.notices.dueSoon') },
   org_pending: { icon: 'Building', tone: 'warn', text: (m) => (m.name ? tCore('mobile.notices.orgPendingNamed', { name: m.name }) : tCore('mobile.notices.orgPending')) },
   assign: { icon: 'People', tone: 'accent', text: (m) => tCore('mobile.notices.assign', { name: m.from }) },
+  // 단계 담당자로 지목받음(기본 단계 이름은 지금 언어로). 폰 알림을 누르면 그 채널의 진행 단계 시트가 열려요(pushRoute stage).
+  stage_nominated: { icon: 'People', tone: 'accent', text: (m) => tCore('mobile.notices.stageNominated', { name: m.from, stage: stageLabelOf({ label: m.stageLabel }, tCore) }) },
   // 대화방 게임의 내 차례(활동 탭 "게임 · 내 차례", 앞머리 게임 아이콘). 게임 이름만, 비밀은 싣지 않아요.
   game_turn: { icon: 'Game', tone: 'warn', text: (m) => tCore('mobile.notices.gameTurn', { name: gameName(m.gameType) }) },
   // 흐름 작업 할 일이 와서 [시작]을 기다림(3a-2, 내 Mac 이 서버에 알린 상태로 서버가 보냄)

@@ -117,7 +117,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
   return (
     <main ref={stepsRef} className="m-auth m-setup" data-kb-restore aria-label={t('mobile.setup.stepN', { k, total: list.length - 1 })}>
       <div className="top" style={{ justifyContent: 'space-between' }}>
-        {state.i > 1 ? <button type="button" className="icon-btn m-backb" disabled={savingConsent} aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
+        {state.i > 1 ? <button type="button" className="icon-btn m-backb" data-back disabled={savingConsent} aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
         <button type="button" className="m-link" disabled={savingConsent} style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('onboarding.skip')}</button>
       </div>
       {bars}

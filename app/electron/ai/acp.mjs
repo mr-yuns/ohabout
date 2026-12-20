@@ -862,6 +862,10 @@ export class AcpPool {
     if (restarted) feed.notice(t('agents.acp.restarted', { agent: platformName(agent) }), 'warn');
     a.busy = true;
     clearTimeout(this.map.get(key)?.timer);
+    if (restarted && typeof fallbackPrompt === 'function') {
+      try { fallbackPrompt = await fallbackPrompt(); }
+      catch (err) { a.busy = false; this.close(key); throw err; }
+    }
     onSession?.(a.sessionId);
     // 고른 모델·모드 등을 이번 차례 전에 씁니다(다른 것만, 앞서 고른 즉시 쓰던 것이 있으면 그 뒤에). 에이전트가 거절하면 그대로 보내고 한 줄로 알립니다.
     // 남의 글을 다루는 실행(safe)은 모드 종류 설정을 넘기지 않고 읽기 전용·계획 모드로 맞춥니다.

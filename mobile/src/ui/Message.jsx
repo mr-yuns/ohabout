@@ -26,6 +26,7 @@ import { hideBlockedAuthor } from '@core/content.mjs';
 import { roomBotPost, systemLine } from '@core/systemText.mjs';
 import { messageText } from '@core/l10n.mjs';
 import { parseActivityDraft } from '@app/lib/activityDraft.js';
+import { forgetQuickAttempt, quickAttemptOf, quickAttemptSettled, quickDecisionFor, quickReasonLocked } from '@app/lib/quickDecision.js';
 import { activityPlainText } from '@core/activityRequest.mjs'; // 고른 글의 투표·사다리 블록은 "[투표 제안]"으로
 import { postActivity } from './aiConsent.js';
 import { lazyScreen } from '@app/lib/lazyScreen.jsx';
@@ -92,6 +93,54 @@ export function DecisionForm({ m, onDecide }) {
       </div>
       {noting ? <textarea className="decide-note" rows={2} maxLength={500} autoFocus placeholder={t('mobile.message.notePh')} aria-label={t('mobile.message.noteAria')} value={note} onChange={(e) => setNote(e.target.value)} />
         : <button type="button" className="link-btn decide-add-note" onClick={() => { haptic('tap'); setNoting(true); }}><Icon.Edit size={14} />{t('mobile.message.addNote')}</button>}
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
+// 질문 카드에서 바로 판정(Mac 질문 카드와 같은 동작, @app/lib/quickDecision.js): 사유 한 줄을 적고 판정 단추를 누르면 바로 보내요(판정 카드처럼 누르면 바로 판정).
+// 사유는 그 질문의 스레드 답글로 남고 그 답으로 판정해요(답하기 → 판정 카드의 긴 길과 같은 기록). 답글만 올라가고 판정이 실패했으면 판정만 다시 보내요.
+// waiting: 아직 답하지 않은 질문(내 차례). request: 시도에 든 판정 요청 글(받아 둔 것). 그 요청이 판정되면(판정 카드·다른 기기) 이 칸을 거두고 시도를 버려요.
+// [취소]: 진행 중인 시도를 버려요(Mac 질문 카드의 [취소]와 같음). 답글이 이미 올라갔으면 판정 카드에서 판정하면 돼요.
+export function QuickDecideForm({ m, roomId, waiting = true, request = null, onQuickDecide }) {
+  const { t } = useT();
+  const saved = quickAttemptOf(roomId, m.id);
+  const [reason, setReason] = useState(() => saved?.reason || '');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState(() => (saved?.request ? t('chat.msg.quickPartial') : ''));
+  const settled = !sending && quickAttemptSettled(saved, { request });
+  useEffect(() => { if (settled) forgetQuickAttempt(roomId, m.id); }, [settled, roomId, m.id]);
+  const kind = m.meta?.decisionKind || 'tech';
+  const replied = !!saved?.request; // 답글은 이미 올라감(사유는 고칠 수 없고 판정만 보냄)
+  // 답글을 보냈지만 응답을 받지 못함: 같은 사유로 다시 보내기만(고친 사유를 보내도 먼저 올라간 옛 답글로 판정되므로)
+  const unconfirmed = !replied && !!saved?.unconfirmed;
+  const cancel = () => { haptic('tap'); forgetQuickAttempt(roomId, m.id); setReason(''); setError(''); };
+  const send = async (outcome) => {
+    setSending(true);
+    try {
+      await onQuickDecide(m, outcome, reason);
+      setError('');
+      haptic('ok');
+    } finally {
+      setSending(false);
+    }
+  };
+  if (settled || (!saved && !waiting && !sending)) return null;
+  return (
+    <div className="decide">
+      <p className="hint">{t('chat.msg.quickHint')}</p>
+      <textarea className="decide-note" rows={2} maxLength={500} placeholder={t('chat.msg.quickReason')} aria-label={t('chat.msg.quickReasonAria')}
+        value={reason} disabled={quickReasonLocked(saved) || sending} onChange={(e) => setReason(e.target.value)} />
+      {unconfirmed ? <p className="hint">{t('chat.msg.quickReasonLocked')}</p> : null}
+      <div className="decide-btns">
+        {OUTCOMES.map((outcome) => (
+          <Busy key={outcome} className={`btn decide-btn ${outcome === 'approve' ? 'primary' : outcome}`} disabled={sending || !reason.trim()} onClick={() => send(outcome)}
+            onError={(e) => setError(quickAttemptOf(roomId, m.id)?.request ? t('chat.msg.quickPartial') : errorText(e))}>
+            <span>{outcomeLabel(kind, outcome)}</span>
+          </Busy>
+        ))}
+      </div>
+      {saved ? <button type="button" className="link-btn decide-add-note" disabled={sending} onClick={cancel}>{t('common.cancel')}</button> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
     </div>
   );
@@ -306,7 +355,7 @@ function CenterLine({ id, children, after = null }) {
   );
 }
 
-function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard, onReactors = null }) {
+function Message({ m, room, roomId, place = null, channel = '', canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onQuickDecide = null, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard, onReactors = null }) {
   const { t } = useT();
   // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
   // 실패하면 그 자리에서 빨간 안내 + [다시 보내기]·[삭제]. 메뉴·반응·답장 밀기는 받은 뒤에 생겨요.
@@ -590,6 +639,16 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
               {m.decision.outcome === 'superseded' ? t('mobile.message.superseded') : m.decision.outcome === 'closed' ? t('chat.msg.dkClosed') : t('mobile.message.decisionOutcome', { label: outcomeLabel(m.meta?.decisionKind, m.decision.outcome) })}
             </p>
           ) : null}
+          {/* Mac 과 같게: 판정 뒤 답글이 고쳐졌으면 카드 글은 그대로 두고 그 사실과 지금 답글로 가는 길만(서버 answerEdited) */}
+          {m.kind === 'decision_request' && m.decision?.answerEdited && !['superseded', 'closed'].includes(m.decision.outcome) ? (
+            <div className="msg-pending-note"><span>{t('chat.msg.answerEditedAfter')}</span>
+              {m.meta?.draftId && onJump ? <Busy className="link-btn" onError={(e) => toast?.(errorText(e, t('mobile.message.tryLater')), 'bad')} onClick={async () => {
+                const { message } = await room.api('GET', `/api/rooms/${roomId}/messages/${m.meta.draftId}`);
+                if (!message || message.deleted) { toast?.(t('chat.msg.replyGone'), 'bad'); return; }
+                onJump(message.id, message);
+              }}>{t('chat.msg.viewCurrentReply')}</Busy> : null}
+            </div>
+          ) : null}
           {onReviewDecision && m.kind === 'decision_request' && !m.locked && !m.deleted && !m.meta?.outdatedQuestion && !m.meta?.consult && m.meta?.askerId === me.id && m.decision && !['superseded', 'closed'].includes(m.decision.outcome) ? (
             <button type="button" className="btn" onClick={() => onReviewDecision(m.id)}>{t('mobile.wsScreen.resumeDecision')}</button>
           ) : null}
@@ -602,6 +661,10 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
                 <Busy className="btn" onClick={() => onClose(m)}>{t('mobile.message.dontAnswer')}</Busy>
               </div>
             </div>
+          ) : null}
+          {/* 판정할 사람에게만: 판정과 사유 한 줄을 여기서 한 번에(아직 답하지 않았을 때, 또는 진행 중인 시도가 있을 때: 답글만 올라가고 판정이 실패했거나 답글 응답을 받지 못함) */}
+          {onQuickDecide && canPost && quickDecisionFor(m, me.id) && (mine.question || quickAttemptOf(roomId, m.id)) ? (
+            <QuickDecideForm key={`${roomId}:${m.id}`} m={m} roomId={roomId} waiting={!!mine.question} request={byId.get(quickAttemptOf(roomId, m.id)?.request?.id) || null} onQuickDecide={onQuickDecide} />
           ) : null}
         </div>
         {reactions}

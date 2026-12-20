@@ -13,7 +13,10 @@ const removeOwn = (p) => `서비스 봇 ‘${bot(p)}’${josa(bot(p), '을/를')
 const removeOf = (p) => `${p.owner}님의 ${removeOwn(p)}`;
 const left = (p) => `${p.owner ? `${p.owner} 님이 나가서 ` : ''}서비스 봇 ‘${bot(p)}’도 빠졌어요`;
 const named = (f) => (p) => `${p.name} 님이 ${f(p)}`;
-const stage = (p) => `진행 단계를 ‘${p.label}’${toward(p.label)} 넘겼어요.`;
+// 떠난 단계의 담당자가 넘긴 사람과 다를 때만 뒤 문장이 붙어요(core/systemText.mjs).
+const stage = (p) => `진행 단계를 ‘${p.label}’${toward(p.label)} 넘겼어요.${p.owner ? ` ‘${p.from}’ 단계의 담당자는 ${p.owner} 님이었어요.` : ''}`;
+// 담당자를 맡은 줄: 고른 시작 방식과 앞 담당자(있었으면). 둘 다 없으면 서버가 저장하는 본문(stageRoles.mjs stageAcceptedText)과 같은 글이에요.
+const accepted = (p) => `‘${p.label}’ 단계의 담당자를 맡았어요${p.mode === 'handoff' ? '(이어서 진행)' : p.mode === 'fresh' ? '(처음부터 시작)' : ''}.${p.previous ? ` 앞 담당자는 ${p.previous} 님이었어요.` : ''}`;
 
 // 채널 봇 글(core/systemText.mjs roomBotParts): {bot} 관리자가 정한 봇 이름(비면 '채널 도우미'), {name} 들어온·나간·부른 사람 이름들, {text} 관리자가 쓴 문구(이름·채널을 채운 글).
 // 문구를 열 수 없으면(text 가 빔) event 로 기본 문구를 그려요.
@@ -57,6 +60,11 @@ export default {
   questionContextAdmin: '앱 관리자가 막아 최근 메시지 참고가 꺼졌어요.',
   // {label}: 진행 단계 이름(사용자 글이라 그대로). 단계 이름 번역은 stageLabel 자리(core/systemText.mjs)에서 해요.
   stage: { named: (p) => `${p.name} 님이 ${stage(p)}`, plain: stage },
+  // 지목받은 사람이 담당자 지정을 거절함. plain 은 서버가 저장하는 본문(stageRoles.mjs stageDeclinedText)과 같은 글이에요.
+  stageAssign: {
+    declined: { named: '{name} 님이 ‘{label}’ 단계의 담당자 지정을 거절했어요.', plain: '‘{label}’ 단계의 담당자 지정을 거절했어요.' },
+    accepted: { named: (p) => `${p.name} 님이 ${accepted(p)}`, plain: accepted },
+  },
   // 멈춘 사람의 이름은 글쓴이의 지금 이름이고(이름을 바꾸면 서버가 저장한 본문의 옛 이름과 다를 수 있어요), 서버가 남긴 본문과 글자 하나까지 같아요(되풀이 줄은 '님' 앞에 띄어쓰기가 없어요).
   botChainStop: { stop: '{name} 님이 봇끼리 대화를 멈췄어요.', repeat: '같은 내용이 되풀이되어 {name}님의 봇이 봇끼리 대화를 멈췄어요.' },
   serviceBot: {

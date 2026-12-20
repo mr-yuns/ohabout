@@ -81,7 +81,8 @@ test('넘길 값이 분명하면 같은 세션을 이어 가고, 떠 있던 스�
 
 test('세션이 없을 때만 새로 시작(missing), 그 밖의 이어 가기 실패·끝내 맞지 않는 범위는 오류로(새 세션으로 갈라지지 않음)', () => {
   const out = runScenario(`
-    out.missing = await run({ aiOptions: {}, threadId: 'tgone', threadAccess: '' });
+    out.loaded = 0;
+    out.missing = await run({ aiOptions: {}, threadId: 'tgone', threadAccess: '', sessionFallbackPrompt: async () => { out.loaded++; return 'new input'; } });
     out.full = await run({ aiOptions: { approval: 'full-access' } });
     mode('resume-fail');
     out.fail = await run({ aiOptions: { approval: 'full-access' }, threadId: out.full.threadId, threadAccess: 'full-access' });
@@ -89,6 +90,7 @@ test('세션이 없을 때만 새로 시작(missing), 그 밖의 이어 가기 �
     out.sticky = await run({ aiOptions: { approval: 'read-only' }, threadId: out.full.threadId, threadAccess: 'full-access' });
     out.count = Object.keys(state()).length;
   `);
+  assert.equal(out.loaded, 1);
   assert.deepEqual([out.missing.restarted, out.missing.newThread], ['missing', true]);
   assert.match(out.fail.error, /database is locked/);
   assert.match(out.sticky.error, /Codex 작업을 이어 가지 못했어요/);

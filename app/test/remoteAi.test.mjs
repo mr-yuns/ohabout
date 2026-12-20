@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
-import { REMOTE_BODY_MAX } from '../core/remote.mjs';
+import { REMOTE_BODY_MAX, remoteAiScope } from '../core/remote.mjs';
 import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimTurnParts, slimRow, publicWorkspace, slimAsk, slimCard } from '../electron/remoteAi.mjs';
 import { readKoSource } from './koSource.mjs';
 
@@ -58,6 +58,8 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac 은 orchestrator.flowStart·flowNote(할 일·차례·작업 공간을 다시 봄)
     flowStart: async (roomId, taskId, carry, folder) => { calls.push(['flowStart', roomId, taskId, carry, ...(folder !== undefined ? [folder] : [])]); if (taskId === 404) throw Object.assign(new Error('할 일을 찾을 수 없어요.'), { code: 'no_task', friendly: true }); return { cancelled: false }; },
     flowNote: async (roomId, taskId, text, carry, folder) => { calls.push(['flowNote', roomId, taskId, text, carry, ...(folder !== undefined ? [folder] : [])]); return { how: 'queued' }; },
+    // [채널 내용 먼저 살펴보기](묻고 시작): Mac 은 orchestrator.continueChannelWork(상태·준비를 다시 봄)
+    wsContinueChannelWork: async (roomId) => { calls.push(['wsContinueChannelWork', roomId]); return publicWorkspace({ has: true, available: true, folder: '/Users/me/shop', collaborationStart: 'running' }); },
     wsNoticeClose: async (roomId) => { calls.push(['wsNoticeClose', roomId]); return publicWorkspace({ has: true, available: true, folder: '/Users/me/shop' }); },
     // 넘기기(3b): Mac 은 orchestrator.acceptHandoff·postHandoffResult·retryHandoff(카드·기록을 다시 읽어 판단)
     wsHandoff: async (roomId, messageId, carry, folder) => { calls.push(['wsHandoff', roomId, messageId, carry, ...(folder !== undefined ? [folder] : [])]); if (folder === '/nope') throw Object.assign(new Error('Mac에서 이미 사용한 폴더만 폰에서 선택할 수 있어요.'), { code: 'folder_unconfirmed', friendly: true }); if (messageId === 404) throw Object.assign(new Error('넘기기 카드를 찾지 못했어요.'), { code: 'handoff_gone', friendly: true }); return { started: true, cancelled: false }; },
@@ -467,6 +469,26 @@ test('작업 공간(3a): 옛 room.* 이름은 그대로 작업 공간으로 이�
   assert.ok(evs.every((e) => e.to === PHONE && e.workspace.has === true));
   // 이상한 방 번호는 거절
   assert.equal(t.resultOf(await t.ask('ws.open', { roomId: '../1' })).ok, false);
+});
+
+test('묻고 시작: 열기는 첫 요청을 보내지 않고(offered 를 폰에 알림), [채널 내용 먼저 살펴보기]는 작업 공간 동의를 거친 ws.continueChannelWork 로만', async () => {
+  assert.ok(REMOTE_OPS.includes('ws.continueChannelWork'));
+  assert.equal(remoteAiScope('ws.continueChannelWork', { roomId: 1 }), 'workspace');
+  assert.equal(publicWorkspace({ has: true, available: true, folder: '/Users/me/shop', collaborationStart: 'offered' }).collaborationStart, 'offered');
+  assert.equal(publicWorkspace({ has: true, available: true, folder: '/Users/me/shop', collaborationStart: 'directed' }).collaborationStart, undefined);
+  const t = setup();
+  await t.ask('ws.open', { roomId: 1, carry: false });
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'wsContinueChannelWork'), []);
+  const r = t.resultOf(await t.ask('ws.continueChannelWork', { roomId: 1 }));
+  assert.equal(r.ok, true);
+  assert.equal(r.value.workspace.collaborationStart, 'running');
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'wsContinueChannelWork'), [['wsContinueChannelWork', 1]]);
+  assert.equal(t.resultOf(await t.ask('ws.continueChannelWork', { roomId: '../1' })).ok, false);
+  // 동의가 없는 방(2)은 Mac 이 보내지 않음
+  assert.equal(t.resultOf(await t.ask('ws.continueChannelWork', { roomId: 2 })).ok, false);
+  assert.equal(t.calls.filter((c) => c[0] === 'wsContinueChannelWork').length, 1);
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /wsContinueChannelWork: async \(roomId\) => \{ needUser\(\); const id = roomNo\(roomId\); await orchestrator\.continueChannelWork\(id\);/);
 });
 
 test('폰에 보내는 작업 공간 정보: 없는 값·이상한 값은 걸러요', () => {

@@ -41,8 +41,8 @@ test('진행 줄: 기능 개발 방이 아니면 없음, 단계 번호와 이름
 });
 
 test('진행 줄: 아직 할 일이 없어요 / 모두 마쳤어요 / 남았어요 / 할 일 수', () => {
-  assert.equal(line().text, '박디자인 님의 응답을 기다리는 중'); // AI는 켜져 있는데 아직 응답(할 일·할 일 없음)이 없음
-  assert.equal(line({ meId: 2 }).text, '내 응답을 기다리는 중');
+  assert.equal(line().text, '박디자인 님의 할 일 확인을 기다리는 중'); // AI는 켜져 있는데 아직 응답(할 일·할 일 없음)이 없음
+  assert.equal(line({ meId: 2 }).text, '내 할 일 확인을 기다리는 중');
   assert.equal(line({ room: room('s3') }).text, '아직 할 일이 없어요'); // AI를 쓰지 않는 담당자는 기다리는 것으로 보이지 않음
   assert.equal(line().countText, '');
   const open = line({ tasks: [task(1, 's2', 'done'), task(2, 's2', 'todo'), task(3, 's2', 'dropped')] });
@@ -50,7 +50,7 @@ test('진행 줄: 아직 할 일이 없어요 / 모두 마쳤어요 / 남았어�
   assert.equal(open.countText, '할 일 1/2'); // 안 함은 세지 않음
   assert.equal(line({ tasks: [task(1, 's2', 'done')] }).text, '박디자인 님에게 넘길지 묻고 있어요'); // 나는 이 단계 담당이 아니라 넘길 수 없음(단추 없음)
   assert.equal(line({ tasks: [task(1, 's2', 'done')] }).cta, null);
-  assert.equal(line({ tasks: [task(1, 's2', 'done')], meId: 2 }).text, '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요');
+  assert.equal(line({ tasks: [task(1, 's2', 'done')], meId: 2 }).text, '이 단계에 등록된 할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요');
   assert.equal(line({ tasks: [task(1, 's1', 'todo')] }).countText, ''); // 다른 단계의 할 일은 세지 않음
 });
 
@@ -72,11 +72,11 @@ test('진행 줄: 답을 기다리는 중, 앱이 꺼져 있어요, 담당자가
   assert.equal(off.text, '박디자인 님의 앱이 꺼져 있어요');
   assert.equal(off.tone, 'warn');
   // 앱이 꺼져 있어도 할 일이 모두 끝났으면 "넘길 차례"가 먼저
-  assert.equal(line({ online: new Set([1, 3]), tasks: [task(1, 's2', 'done')] }).text, '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요'); // 물을 사람의 앱이 꺼져 있으면 접속해 있는 구성원 누구나 넘길 수 있음
+  assert.equal(line({ online: new Set([1, 3]), tasks: [task(1, 's2', 'done')] }).text, '이 단계에 등록된 할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요'); // 물을 사람의 앱이 꺼져 있으면 접속해 있는 구성원 누구나 넘길 수 있음
   // AI 를 쓰지 않는 담당자는 앱이 꺼져 있어도 손으로 일하므로 꺼짐으로 보지 않음
   assert.equal(line({ room: room('s3'), online: new Set([1, 2]) }).text, '아직 할 일이 없어요');
-  assert.equal(line({ members: members.filter((m) => m.userId !== 2) }).text, '내 응답을 기다리는 중'); // 디자인 역할의 구성원이 없으면 구성원 모두가 응답할 사람
-  assert.equal(line({ room: room('s4') }).text, '모두 끝났어요');
+  assert.equal(line({ members: members.filter((m) => m.userId !== 2) }).text, '내 할 일 확인을 기다리는 중'); // 디자인 역할의 구성원이 없으면 구성원 모두가 응답할 사람
+  assert.equal(line({ room: room('s4') }).text, '마지막 단계에 등록된 할 일이 없어요');
   assert.equal(line({ room: room('s4'), tasks: [task(1, 's4', 'todo')] }).text, '할 일 1개가 남았어요'); // 마지막 단계에 남은 일이 있으면 계속
 });
 
@@ -101,7 +101,7 @@ test('담당자 한 줄: AI 상태, 앱 꺼짐, AI 안 씀', () => {
   assert.equal(assigneeLine(info({ flow: 'working', flowTaskId: 3 }), [task(3, 's2', 'doing', { title: '시안' })]), '작업 공간에서 ‘시안’ 작업 중이에요.');
   assert.equal(assigneeLine(info({ off: true }), []), '앱이 꺼져 있어요.');
   // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-  assert.equal(assigneeLine(info({ usesAi: false }), []), '작업 공간 없이 참여해요.');
+  assert.equal(assigneeLine(info({ usesAi: false }), []), '할 일을 직접 관리해요.');
   assert.equal(assigneeLine(info({ notReady: '폴더를 골라 주세요.' }), []), '폴더를 골라 주세요.');
   assert.equal(assigneeLine(info(), []), '에이전트가 대기 중이에요.');
 });
@@ -233,10 +233,10 @@ test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 �
   // 지금 단계는 이번 방문의 할 일·표시만 봄(박디자인의 예전 완료 할 일, 윤백엔드의 예전 표시는 세지 않음)
   assert.deepEqual(infos.map((p) => [p.name, p.state]), [['김기획', 'tasks'], ['박디자인', 'judging'], ['한퍼블', 'manual'], ['윤백엔드', 'off'], ['이프론트', 'pass']]);
   // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-  assert.deepEqual(infos.map((p) => judgeLine(p, tasks)), ['할 일 1개가 남았어요.', '작업 공간에서 할 일이 있는지 보고 있어요.', '작업 공간 없이 참여해요.', '앱이 꺼져 있어요.', '이 단계에서 할 일 없음(에이전트 판단)']);
+  assert.deepEqual(infos.map((p) => judgeLine(p, tasks)), ['할 일 1개가 남았어요.', '작업 공간에서 할 일이 있는지 보고 있어요.', '할 일을 직접 관리해요.', '앱이 꺼져 있어요.', '이 단계에서 할 일 없음(에이전트 판단)']);
   assert.deepEqual(judgeWaiting(infos).map((p) => p.name), ['박디자인']);
   const f2 = judgeInfos(free[1], { room: rm('f2'), members: who, tasks, passes, meId: 2 });
-  assert.deepEqual([judgeLine(f2[0], tasks), judgeLine(f2[4], tasks)], ['이 단계에서 할 일 없음(직접 표시)', '아직 응답하지 않았어요.']); // 손으로 한 표시 / AI는 켜져 있는데 응답 없음
+  assert.deepEqual([judgeLine(f2[0], tasks), judgeLine(f2[4], tasks)], ['이 단계에서 할 일 없음(직접 표시)', '아직 할 일을 등록하지 않았어요.']); // 손으로 한 표시 / AI는 켜져 있는데 응답 없음
   assert.deepEqual([stageKind(rm('f1'), free[0], who), stageKind(rm('f1'), free[2], who), stageKind(room(), stages[1], members), stageKind(room(), stages[1], members.filter((m) => m.userId !== 2))], ['judged', 'closing', 'assigned', 'judged']);
   assert.deepEqual(judgeInfos(stages[1], { room: room(), members, tasks: [], passes: [], meId: 1 }).map((p) => p.name), ['박디자인']); // 담당 단계는 담당자만
   assert.deepEqual(judgeInfos(free[2], { room: rm('f3'), members: who, tasks: [], passes: [], meId: 1 }), []); // 흐름을 닫는 단계는 응답할 사람이 없음
@@ -244,15 +244,15 @@ test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 �
   const at = (stage, o = {}) => progressLine({ room: rm(stage), tasks: [], passes: [], members: who, meId: 1, online: new Set([1, 2, 3, 5]), ...o });
   assert.deepEqual([at('f1').text, at('f1').tone], ['박디자인님의 작업 공간에서 할 일이 있는지 보는 중', 'busy']);
   const quiet = who.map((m) => ({ ...m, flow: '' }));
-  assert.deepEqual([at('f1', { members: quiet }).text, at('f1', { members: quiet }).tone], ['3명의 응답을 기다리는 중', 'wait']);
+  assert.deepEqual([at('f1', { members: quiet }).text, at('f1', { members: quiet }).tone], ['3명의 할 일 확인을 기다리는 중', 'wait']);
   assert.equal(at('f1', { tasks, passes }).text, '박디자인님의 작업 공간에서 할 일이 있는지 보는 중');
   assert.equal(at('f1', { tasks, passes, members: quiet }).text, '할 일 1개가 남았어요');
   const done = [task(1, 'f1', 'done', { ownerId: 1, stageSeq: 2 })];
-  assert.equal(at('f1', { tasks: done, passes, members: quiet }).text, '박디자인 님의 응답을 기다리는 중');
-  assert.equal(at('f1', { tasks: done, passes: [...passes, { stageId: 'f1', stageSeq: 2, userId: 2 }], members: quiet }).text, '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요');
+  assert.equal(at('f1', { tasks: done, passes, members: quiet }).text, '박디자인 님의 할 일 확인을 기다리는 중');
+  assert.equal(at('f1', { tasks: done, passes: [...passes, { stageId: 'f1', stageSeq: 2, userId: 2 }], members: quiet }).text, '이 단계에 등록된 할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요');
   const allPass = [1, 2, 5].map((userId) => ({ stageId: 'f2', stageSeq: 2, userId }));
-  assert.equal(at('f2', { passes: allPass, members: quiet }).text, '할 일이 있는 사람이 없어요. 확인하고 넘길 수 있어요');
-  assert.equal(at('f3').text, '모두 끝났어요');
+  assert.equal(at('f2', { passes: allPass, members: quiet }).text, '이 단계에 등록된 할 일이 없어요. 확인하고 넘길 수 있어요');
+  assert.equal(at('f3').text, '마지막 단계에 등록된 할 일이 없어요');
   // 넘길 차례(단추를 도드라지게): 방 서버·메인 프로세스와 같은 규칙
   assert.equal(canAdvanceNow({ room: rm('f2'), members: quiet, tasks: [], passes: allPass, meId: 1 }), true);
   assert.equal(canAdvanceNow({ room: rm('f2'), members: quiet, tasks: [], passes: allPass.slice(0, 2), meId: 1 }), false); // 이프론트를 기다림(1분밖에 안 지남)
@@ -301,11 +301,11 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   const args = (o = {}) => ({ room: rm, members: who, tasks: [done(1, 2, 30), done(2, 3, 10)], passes: [], meId: 2, now: t0, ...o });
   // 예전 앱을 쓰는 사람: 줄에 "앱을 업데이트해야 AI가 참여해요", 기다리는 사람으로 세지 않음
   const infos = judgeInfos(stages[1], { room: rm, members: who, tasks: [], passes: [], meId: 1 });
-  assert.deepEqual(infos.map((p) => [p.name, p.state, judgeLine(p, [])]), [['박디자인', 'wait', '아직 응답하지 않았어요.'], ['한퍼블', 'old', '앱을 업데이트해야 작업 흐름에 참여해요.']]);
+  assert.deepEqual(infos.map((p) => [p.name, p.state, judgeLine(p, [])]), [['박디자인', 'wait', '아직 할 일을 등록하지 않았어요.'], ['한퍼블', 'old', '앱을 업데이트해야 작업 흐름에 참여해요.']]);
   // 마지막으로 끝낸 한퍼블은 예전 앱이라 건너뛰고 박디자인에게 물음
   assert.deepEqual([advanceView(args()).asker, advanceView(args()).mine], [2, true]);
   const mine = progressLine({ ...args(), online });
-  assert.deepEqual([mine.text, mine.cta], ['할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
+  assert.deepEqual([mine.text, mine.cta], ['이 단계에 등록된 할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
   // 다른 담당자에게는 누구에게 묻는지와 [넘기기](직접 넘길 수 있음). 담당자가 아닌 사람에게는 단추가 없음
   const other = progressLine({ ...args({ meId: 3 }), online });
   assert.deepEqual([other.text, other.tone, other.cta], ['박디자인 님에게 넘길지 묻고 있어요', 'wait', { kind: 'advance', label: '넘기기' }]);
@@ -313,8 +313,22 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   // 접속해 있는 담당자가 30분 동안 응답하지 않으면 구성원 누구나 넘길 수 있음(담당자의 앱이 꺼져 있으면 5분)
   const ago = (min) => ({ ...rm, stageAt: new Date(t0 - min * 60e3).toISOString() });
   const open = progressLine({ ...args({ room: ago(31), tasks: [], meId: 1 }), online });
-  assert.deepEqual([open.text, open.tone, open.cta, advanceView(args({ room: ago(31), tasks: [], meId: 1 })).open], ['담당자가 응답이 없어요. 넘길 수 있어요', 'warn', { kind: 'advance', label: '넘기기' }, true]);
+  assert.deepEqual([open.text, open.tone, open.cta, advanceView(args({ room: ago(31), tasks: [], meId: 1 })).open], ['이번 단계에 담당자의 할 일이 등록되지 않았어요. 넘길 수 있어요', 'idle', { kind: 'advance', label: '넘기기' }, true]);
   assert.equal(progressLine({ ...args({ tasks: [], meId: 1 }), online }).cta, null); // 그 전에는 담당자만
+  // 수락한 담당자가 있는 단계는 "담당자의 할 일이 등록되지 않았어요" 대신 누가 맡고 있는지를 말해요(넘기기 단추는 그대로). 나가거나 멈춘 담당자는 옛 글.
+  const led = (ownerId, o = {}) => { const room = ago(31); return progressLine({ ...args({ room: { ...room, stages: room.stages.map((s) => (s.id === room.stage ? { ...s, assignment: { revision: 2, ownerId, nextId: null } } : s)) }, tasks: [], meId: 1, ...o }), online }); };
+  assert.deepEqual([led(2).text, led(2).tone, led(2).cta], ['박디자인 님이 이 단계를 맡고 있어요. 등록된 할 일은 아직 없어요', 'idle', { kind: 'advance', label: '넘기기' }]);
+  assert.equal(led(1).text, '내가 이 단계를 맡고 있어요. 등록된 할 일은 아직 없어요');
+  assert.equal(led(99).text, open.text);
+  // 담당자 지정(지목) 대기 중: 기다리는 시간이 지나 누구나 넘길 수 있으면 [담당자 확인] 옆에 [넘기기](보조 단추)도 있어요(제안 7, 단계 카드와 같은 규칙).
+  const nominee = (min, o = {}) => { const room = ago(min); return progressLine({ ...args({ room: { ...room, stages: room.stages.map((s) => (s.id === room.stage ? { ...s, assignment: { revision: 3, ownerId: null, nextId: 3, byId: 1 } } : s)) }, tasks: [], meId: 1, ...o }), online }); };
+  assert.deepEqual([nominee(31).text, nominee(31).cta, nominee(31).cta2], ['한퍼블 님의 수락을 기다리고 있어요.', { kind: 'assignment', label: '담당자 확인' }, { kind: 'advance', label: '넘기기' }]);
+  assert.equal(nominee(6).cta2, undefined); // 아직 열리지 않았으면 [담당자 확인]만
+  assert.equal(nominee(6).cta.kind, 'assignment');
+  // 멈춤·막힌 할 일 같은 더 급한 상태는 지목 대기 줄에 가려지지 않아요.
+  assert.deepEqual([nominee(31, { flow: { stopped: true } }).text, nominee(31, { flow: { stopped: true } }).cta.kind], ['작업 공간의 작업을 멈췄어요', 'resume']);
+  const busy = who.map((m) => (m.userId === 2 ? { ...m, flow: 'working' } : m));
+  assert.match(nominee(31, { members: busy }).text, /^박디자인/);
   assert.equal(progressLine({ ...args({ room: ago(6), tasks: [], meId: 1 }), online }).cta, null);
   const gone = who.map((m) => (m.userId === 2 ? { ...m, online: false, aiStatus: 'offline' } : m));
   assert.deepEqual(progressLine({ ...args({ room: ago(6), tasks: [], meId: 1, members: gone }), online: new Set([1, 3]) }).cta, { kind: 'advance', label: '넘기기' });
@@ -324,32 +338,35 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   assert.deepEqual([held.text, held.cta, advanceView(args({ room: ago(600), tasks: [], meId: 1, members: reviewing })).open], ['박디자인님의 에이전트가 낸 제안 확인을 기다리는 중', null, false]);
   // 물음이 한 바퀴를 다 돌면(물을 사람이 모두 답하지 않음) 누구에게 묻는다고 하지 않고, 넘길 수 있는 사람에게 [넘기기]만 남김
   const over = { ...args({ now: t0 + 10 * 60e3 }), online };
-  assert.deepEqual([advanceView(over).over, advanceView(over).asker, progressLine(over).text, progressLine(over).cta], [true, null, '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
-  assert.deepEqual([progressLine({ ...over, meId: 1 }).text, progressLine({ ...over, meId: 1 }).cta], ['할 일을 모두 마쳤어요', null]);
+  assert.deepEqual([advanceView(over).over, advanceView(over).asker, progressLine(over).text, progressLine(over).cta], [true, null, '이 단계에 등록된 할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
+  assert.deepEqual([progressLine({ ...over, meId: 1 }).text, progressLine({ ...over, meId: 1 }).cta], ['이 단계에 등록된 할 일을 모두 마쳤어요', null]);
   // 물을 수 있는 사람이 모두 꺼져 있거나 예전 앱이면(창을 띄울 곳이 없음): 접속해 있는 구성원 누구나 넘길 수 있음
   const away = { ...args({ members: gone, meId: 1 }), online: new Set([1, 3]) };
-  assert.deepEqual([advanceView(away).open, progressLine(away).text, progressLine(away).cta], [true, '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
-  // "내 AI 참여"를 끄거나 아직 정하지 않은 사람: "AI 없이 참여해요", 기다리는 사람으로 세지 않음
+  assert.deepEqual([advanceView(away).open, progressLine(away).text, progressLine(away).cta], [true, '이 단계에 등록된 할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
+  // 자동 제안을 꺼도 작업 공간 사용 여부는 알 수 없음
   const solo = judgeInfos(stages[1], { room: rm, members: who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'off' } : m)), tasks: [], passes: [], meId: 1 });
-  assert.deepEqual([solo[0].state, judgeLine(solo[0], []), judgeWaiting(solo).length], ['self', '작업 공간 없이 참여해요.', 0]);
+  assert.deepEqual([solo[0].state, judgeLine(solo[0], []), judgeWaiting(solo).length], ['self', '할 일 자동 제안이 꺼져 있어요.', 0]);
   // 아직 정하지 않은 사람은 거절한 사람과 다르게 보임. 본인의 진행 줄에는 [정하기](진행 현황의 스위치로)
   const unset = who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'unset' } : m));
   const undecided = judgeInfos(stages[1], { room: rm, members: unset, tasks: [], passes: [], meId: 1 });
-  assert.deepEqual([undecided[0].state, judgeLine(undecided[0], []), judgeWaiting(undecided).length], ['unset', '작업 공간 참여를 아직 정하지 않았어요.', 0]);
+  assert.deepEqual([undecided[0].state, judgeLine(undecided[0], []), judgeWaiting(undecided).length], ['unset', '할 일 자동 제안을 받을지 아직 정하지 않았어요.', 0]);
   const decide = progressLine({ ...args({ tasks: [], members: unset }), online, flow: { auto: false, autoSet: false, ready: true, plans: [], results: [] } });
-  assert.deepEqual([decide.text, decide.cta], ['작업 공간 참여를 아직 정하지 않았어요', { kind: 'auto', label: '정하기' }]);
-  assert.equal(progressLine({ ...args({ tasks: [], members: who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'off' } : m)) }), online, flow: { auto: false, autoSet: true, ready: true, plans: [], results: [] } }).cta, null);
+  assert.deepEqual([decide.text, decide.cta], ['할 일 자동 제안을 받을지 아직 정하지 않았어요', { kind: 'auto', label: '정하기' }]);
+  // 직접 연 협업 작업 공간은 자동 제안 설정을 따로 정하지 않아도 자동 제안을 보내지 않음
+  for (const autoSet of [true, false]) {
+    assert.equal(progressLine({ ...args({ tasks: [], members: who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'off' } : m)) }), online, flow: { auto: false, autoSet, ready: true, plans: [], results: [] } }).cta, null);
+  }
   // 누가 접속해 있는지는 화면이 실시간으로 아는 값으로 봄: 방을 읽은 뒤에 담당자의 앱이 꺼졌으면(구성원 줄에는 아직 접속 중) 5분 뒤에 열림
   const stale = { ...args({ room: ago(6), tasks: [], meId: 1 }), online: new Set([1, 3]) };
-  assert.deepEqual([advanceView(stale).open, progressLine(stale).text, progressLine(stale).cta], [true, '담당자가 응답이 없어요. 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
+  assert.deepEqual([advanceView(stale).open, progressLine(stale).text, progressLine(stale).cta], [true, '이번 단계에 담당자의 할 일이 등록되지 않았어요. 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
   // 기획이 없는 방(스스로 묻지 않음)도 열렸으면 누구나 넘길 수 있다는 것이 보임
   const bare = { ...args({ room: { ...ago(6), aiGuide: '' }, tasks: [], meId: 1, members: gone }), online: new Set([1, 3]) };
-  assert.deepEqual([advanceView(bare).ready, progressLine(bare).text, progressLine(bare).cta], [false, '담당자가 응답이 없어요. 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
+  assert.deepEqual([advanceView(bare).ready, progressLine(bare).text, progressLine(bare).cta], [false, '이번 단계에 담당자의 할 일이 등록되지 않았어요. 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
   assert.equal(progressLine({ ...args({ room: { ...ago(2), aiGuide: '' }, tasks: [], meId: 1, members: gone }), online: new Set([1, 3]) }).cta.kind, 'guide');
   assert.equal(judgeInfos(stages[1], { room: rm, members: who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'on' } : m)), tasks: [], passes: [], meId: 1 })[0].state, 'wait');
   // 손으로 "할 일 없음"만 있는 단계: 사실대로("AI가 할 일이 없는 단계"라고 하지 않음)
   const manual = progressLine({ ...args({ tasks: [], passes: [{ stageId: 's2', stageSeq: 1, userId: 2, byAi: false, createdAt: new Date(t0 - 60e3).toISOString() }], members: who.slice(0, 2) }), online });
-  assert.equal(manual.text, '할 일이 있는 사람이 없어요. 확인하고 넘길 수 있어요');
+  assert.equal(manual.text, '이 단계에 등록된 할 일이 없어요. 확인하고 넘길 수 있어요');
   // 방에 막 들어와 역할·AI를 정하지 않은 사람(담당자가 없는 단계의 구성원)
   const fresh = [{ userId: 1, name: '김기획', role: '', ai: 'none', aiStatus: 'offline' }];
   const first = progressLine({ room: { ...room('s1'), stages: [{ id: 's1', label: '기획 검토', roles: [] }, stages[3]] }, tasks: [], passes: [], members: fresh, meId: 1, now: t0 });
@@ -359,7 +376,7 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   const setup = progressLine({ ...args({ tasks: [], members: newbie, meId: 9 }), online });
   assert.deepEqual([setup.text, setup.cta], ['내 역할을 정하면 시작해요', { kind: 'setup', label: '정하기' }]);
   assert.equal(progressLine({ ...args({ tasks: [], members: newbie, meId: 9, room: { ...rm, aiGuide: '' } }), online }).cta.kind, 'guide');
-  assert.equal(progressLine({ ...args({ tasks: [], members: newbie, meId: 1 }), online }).text, '박디자인 님의 응답을 기다리는 중'); // 역할을 정한 사람에게는 보이지 않음
+  assert.equal(progressLine({ ...args({ tasks: [], members: newbie, meId: 1 }), online }).text, '박디자인 님의 할 일 확인을 기다리는 중'); // 역할을 정한 사람에게는 보이지 않음
   // 단계 고치기의 안내: 마지막 "완료"류 단계
   assert.deepEqual([rolesHint({ label: '완료' }, true), rolesHint({ label: '완료' }, false), rolesHint({ label: 'E2E 테스트' }, true)], ['마지막 단계예요. 에이전트가 판단하지 않아요.', '정하지 않으면 각자의 에이전트가 이 단계에서 할 일이 있는지 판단해요.', '정하지 않으면 각자의 에이전트가 이 단계에서 할 일이 있는지 판단해요.']);
   // "내 차례" 다시 읽기: 내가 참여한, 작업 흐름을 켠 기능 개발 방의 이벤트일 때만. 기다리는 중인 줄(pending)은 목록에 넣지 않음
@@ -463,6 +480,19 @@ test('진행 줄: 방을 만든 직후 2분 동안 첫 단계의 넘기기 물�
   const first = { ...room('s1'), createdAt: new Date(now).toISOString() };
   const passes = [{ stageId: 's1', userId: 1, stageSeq: 0, byAi: true, createdAt: new Date(now).toISOString() }];
   const at = (r, ms) => line({ room: r, passes, now: now + ms });
-  assert.deepEqual([at(first, 1000).text, at(first, 1000).cta?.kind], ['할 일이 있는 사람이 없어요', 'advance']);
-  assert.deepEqual([at(first, 2 * 60e3 + 1000).text, at(first, 2 * 60e3 + 1000).cta?.kind], ['할 일이 있는 사람이 없어요. 확인하고 넘길 수 있어요', 'advance']);
+  assert.deepEqual([at(first, 1000).text, at(first, 1000).cta?.kind], ['이 단계에 등록된 할 일이 없어요', 'advance']);
+  assert.deepEqual([at(first, 2 * 60e3 + 1000).text, at(first, 2 * 60e3 + 1000).cta?.kind], ['이 단계에 등록된 할 일이 없어요. 확인하고 넘길 수 있어요', 'advance']);
+});
+
+test('last stage reports unfinished work elsewhere and never infers channel completion from an empty list', () => {
+  const last = { ...room('s4'), stages: stages.map(s => s.id === 's4' ? { ...s, roles: ['디자인'] } : s) };
+  for (const state of ['todo','doing','waiting']) {
+    const result = line({ room: last, tasks: [task(1,'s2',state), task(2,'s1','dropped')] });
+    assert.equal(result.text, '이전 단계에 할 일 1개가 남았어요');
+    assert.equal(result.tone, 'warn');
+    assert.equal(result.cta, null);
+  }
+  assert.equal(line({ room: last }).tone, 'idle');
+  assert.equal(line({ room: last }).text, '마지막 단계에 등록된 할 일이 없어요');
+  assert.equal(line({ room: last, tasks: [task(1,'s4','done')] }).text, '등록된 할 일을 모두 마쳤어요');
 });

@@ -35,6 +35,8 @@ export default {
   bot_handoff: '봇이 작업 공간으로 넘길지 물어요',
   assign: (p) => `${p.from}님이 할 일을 맡겼어요`,
   returned: (p) => `${p.from}님이 할 일을 돌려보냈어요`,
+  // 단계 담당자로 지목받음: 단계 이름은 서버가 받는 사람의 언어로 그려 넣어요(기본 단계)
+  stage_nominated: (p) => `${p.from}님이 ${p.stageLabel ? `‘${p.stageLabel}’ 단계를` : '단계를'} 맡아 달라고 요청했어요`,
   invited: (p) => `${p.from}님이 채널에 초대했어요`,
   space_added: (p) => `${p.from}님이 워크스페이스에 추가했어요`,
   joined: (p) => `${p.name}님이 가입했어요`,

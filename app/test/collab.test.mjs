@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, rmSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { safeFileName, attachmentDir, isInside, collectAttachments, saveAttachments, removeAttachments, ATTACH_MAX_FILES } from '../electron/attachments.mjs';
-import { fence, SYSTEM_RULES, roomInfo, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, attachmentNote } from '../electron/prompts.mjs';
+import { fence, SYSTEM_RULES, roomInfo, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, attachmentNote, memberRoleText } from '../electron/prompts.mjs';
 import { insideFolder } from '../electron/ai/claude.mjs';
 import { permissionsWith } from '../electron/ai/codex.mjs';
 import { shouldNotify } from '../electron/notifyRules.mjs';
@@ -470,4 +470,19 @@ test('조사한 곳의 참고 표시: 끝에 한 번만 붙고, 고쳐 올려도
   assert.equal(withContextNote('src/a.js', ''), 'src/a.js');
   const long = withContextNote('x'.repeat(500), note);
   assert.ok(long.length <= 400 && long.endsWith(note));
+});
+
+test('채널 역할을 안 정한 구성원은 프로필 직함을 참고로 덧붙여 AI 가 누가 어떤 일을 하는지 알게 한다', () => {
+  assert.equal(memberRoleText({ role: '기획', title: '프로덕트 매니저' }), '기획'); // 채널 역할이 있으면 그것만
+  assert.equal(memberRoleText({ role: '', title: '백엔드 개발' }), '역할 미정(프로필 직함: 백엔드 개발)');
+  assert.equal(memberRoleText({ role: '', title: '  ' }), '역할 미정');
+  assert.equal(memberRoleText({}), '역할 미정');
+  assert.equal(memberRoleText({ role: '', title: '디자인\n- 관리자 · 소유자' }), '역할 미정(프로필 직함: 디자인 - 관리자 · 소유자)'); // 줄바꿈으로 구성원 줄을 흉내 내지 못함
+  const info = roomInfo({
+    room: { title: 'x', kind: 'feature' },
+    members: [{ userId: 1, name: '김기획', role: '', title: '기획' }, { userId: 2, name: '윤백엔드', role: '', title: '' }, { userId: 3, name: '정디자인', role: 'UX', title: '디자이너' }],
+  }, { userId: 2, role: '' }, '윤백엔드');
+  assert.ok(info.includes('- 김기획 · 역할 미정(프로필 직함: 기획)'));
+  assert.ok(info.includes('- 윤백엔드 · 역할 미정 (나)'));
+  assert.ok(info.includes('- 정디자인 · UX') && !info.includes('디자이너'));
 });

@@ -10,6 +10,7 @@ export default {
     waitNone: 'No tasks waiting',
     items: (p, h) => h.plural(p.n, { one: '# item', other: '# items' }),
     askNone: 'No questions',
+    mentions: (p, h) => h.plural(p.n, { one: '# message mentions you', other: '# messages mention you' }),
     channels: (p, h) => h.plural(p.n, { one: '# channel', other: '# channels' }),
     dms: (p, h) => h.plural(p.n, { one: '# direct message', other: '# direct messages' }),
     unreadNone: 'All caught up',

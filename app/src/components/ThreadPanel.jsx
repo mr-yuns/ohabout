@@ -16,6 +16,7 @@ import { useTimers } from '../lib/timers.js';
 import { askBotQuote, authorLabelOf } from '../../core/botName.mjs';
 import { activityPlainText } from '../../core/activityRequest.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { directOpenRequest } from '../lib/quickDecision.js';
 
 const noop = () => {};
 const EMPTY = [];
@@ -159,6 +160,17 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
   const requests = thread.root?.kind === 'question' && thread.root.meta?.needsDecision
     ? snap.messages.filter(m => m.kind === 'decision_request' && m.meta?.questionId === thread.rootId && (m.decision?.outcome !== 'superseded' || m.meta?.outdatedQuestion))
     : EMPTY;
+  // 판정할 사람이 답글만 쓰고 아직 판정하지 않았으면(답글만으로는 판정이 끝나지 않음) 입력칸 위에 한 줄로 알리고, 누르면 위의 판정 카드로 갑니다.
+  // 내가 직접 쓴 답글에서 생긴 요청만(내 AI 초안에서 생긴 요청은 답글을 쓴 것이 아니라 이 안내가 맞지 않음, lib/quickDecision.js).
+  const myOpenRequest = directOpenRequest(requests, user.id);
+  const toRequest = (id) => {
+    scroll.current?.querySelector(`[data-mid="${id}"]`)?.scrollIntoView({ block: 'center' });
+    stick.current = false;
+    setFlashId(null);
+    requestAnimationFrame(() => setFlashId(id));
+    timers.cancel(flashTimer.current);
+    flashTimer.current = timers.later(() => setFlashId(null), FOUND_MS + 50);
+  };
   // 답글 쪽 옮기기: 다음 답글은 받아 온 곳부터 이어 읽도록 맨 아래 지키기를 풉니다(켜 두면 마지막 쪽이 붙는 순간 맨 끝으로 건너뜀).
   // 최신 답글로 이동은 어디에 있었든 맨 아래로 갑니다.
   const page = (direction) => { stick.current = direction === 'latest'; onPage?.(direction); };
@@ -209,7 +221,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
       }}>
         <div className="thread-body">
           {thread.root && !isGone(thread.root) && <div className="thread-root"><Message m={thread.root} grouped={false} flash={flashId === thread.rootId} qstate={null} ctx={ctx} /></div>}
-          {requests.map(m => <Message key={m.id} m={m} grouped={false} ctx={ctx} />)}
+          {requests.map(m => <Message key={m.id} m={m} grouped={false} flash={flashId === m.id} ctx={ctx} />)}
           <div className="thread-count"><span>{!replies ? thread.loadError || t('chat.threadPanel.loading') : thread.hasMore || thread.hasNewer ? t('chat.threadPanel.partial', { total: totalCount, n: count }) : count ? t('chat.threadPanel.replies', { n: count }) : t('chat.threadPanel.none')}</span>
             {thread.loadError && <><button type="button" className="btn text sm" onClick={onRetryOpen}>{t('common.retry')}</button>
               {thread.focusId && <button type="button" className="btn text sm" onClick={() => page('latest')}>{t('chat.threadPanel.showLatest')}</button>}</>}
@@ -222,6 +234,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
       </div>
       {canPost && replies && (
         <div className="thread-dock">
+          {myOpenRequest && <p className="hint">{t('chat.threadPanel.decisionLeft')} <button type="button" className="link-btn" onClick={() => toRequest(myOpenRequest.id)}>{t('chat.msg.qs.goDecide')}</button></p>}
           <Composer onToast={onToast} roomId={room.id} draftKey={`${draftKey}:t${thread.rootId}`} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} threadMode focusOnOpen={thread.actionFocusNonce == null} queueOffline keyWaiting={snap?.keyState === 'waiting'} onSend={onSend} onUpEdit={upEdit} threadRoot={thread.root} botAsk={botAsk}
             onNeedAi={onNeedAi} />
         </div>

@@ -50,7 +50,7 @@ import { linkList } from './roomLink.mjs';
 import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
 import { uncertainPost } from './postReceipt.mjs';
-import { ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, roleKey, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
+import { ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, roleKey, stageLabel as stageNameOf, stageOwnerId, stageResponders, taskCreator } from './stageRoles.mjs';
 import { has, t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
 import { l10nLang, sharedText } from '../core/l10n.mjs';
 import { jobLabel } from '../core/jobLabel.mjs';
@@ -1682,7 +1682,7 @@ export class FlowRunner {
     // 흐름에 AI 로 참여하는지는 작업 공간 에이전트로 봐요(봇이 꺼져도 에이전트 플랫폼이 있으면 참여, G6).
     const agent = this.agentOf(snap, roomId);
     const legacyAuto = this.allowsBackgroundPlan(roomId);
-    const undecided = legacyAuto && !!agent && !this.autoSet(roomId);
+    const undecided = legacyAuto && !!agent && !this.autoSet(roomId) && stageOwnerId(cur.stage, snap.members) !== meId && cur.stage.assignment?.nextId !== meId;
     // 설정 › AI 의 "작업 흐름에 내 AI 자동 참여"(기본 켜짐)면 묻지 않고 참여하고 한 줄 남깁니다. 내 AI 는 제안·작업까지만 하고,
     // 할 일 확정·결과·단계 넘기기는 늘 사람이 승인하므로 참여 자체는 사람의 결정이 아닙니다. 끄면 예전처럼 한 번 묻습니다.
     const responder = undecided && flowBasis(snap.room) && stageResponders(cur.stage, snap.members || [], !cur.next).includes(meId);
@@ -1865,7 +1865,7 @@ export class FlowRunner {
     const ask = { key, abort: new AbortController(), withdrawn: false };
     this.open.set(roomId, ask);
     // 창이 떠 있는 동안은 "도는 일"로 세지 않습니다(사람의 답을 기다리는 것). 답이 온 뒤의 처리만 셉니다.
-    const asked = Promise.resolve().then(() => this.askConfirm({ roomId, roomTitle: snap.room.title, message: advanceQuestion(snap.room.title, stageNameOf({ label: a.toLabel }, t), { empty: a.empty, unanswered: a.unanswered, judged: a.judged, fromLabel: stageNameOf({ label: a.fromLabel }, t), reviewer: a.reviewer, reviewers: a.reviewers }, t), signal: ask.abort.signal }));
+    const asked = Promise.resolve().then(() => !ask.withdrawn && this.askConfirm({ roomId, roomTitle: snap.room.title, message: advanceQuestion(snap.room.title, stageNameOf({ label: a.toLabel }, t), { empty: a.empty, unanswered: a.unanswered, judged: a.judged, fromLabel: stageNameOf({ label: a.fromLabel }, t), reviewer: a.reviewer, reviewers: a.reviewers }, t), signal: ask.abort.signal }));
     asked.catch(() => null).then((answer) => this.track((async () => {
       if (this.open.get(roomId) === ask) this.open.delete(roomId);
       if (!stillMember() || ask.withdrawn) return;
@@ -1897,9 +1897,9 @@ export class FlowRunner {
     })().catch((e) => appLog.warn('flow', '단계 넘기기를 묻다 멈췄어요', e)))); // hangul-ok: 이 Mac 의 기록(appLog)
   }
 
-  /** 화면의 [다음 단계로 넘기기]: 사람이 직접 넘깁니다. force 면 끝나지 않은 할 일이 있어도 넘깁니다. */
-  async advance(roomId, from, force = false) {
-    return this.o.conn.api('POST', `/api/rooms/${roomId}/stage/advance`, { from, ...(force ? { force: true } : {}) });
+  /** 화면의 [다음 단계로 넘기기]: 사람이 직접 넘깁니다. force 면 끝나지 않은 할 일이 있어도 넘깁니다. next 는 함께 지목할 다음 단계 담당자({ targetId, suggest? }, 선택). */
+  async advance(roomId, from, force = false, next = null) {
+    return this.o.conn.api('POST', `/api/rooms/${roomId}/stage/advance`, { from, ...(force ? { force: true } : {}), ...(next ? { next } : {}) });
   }
 
   // ---------- 할 일 제안(판단)

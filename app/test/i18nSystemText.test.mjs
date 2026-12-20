@@ -8,6 +8,7 @@ import ko from '../core/i18n/ko/index.mjs';
 import en from '../core/i18n/en/index.mjs';
 import { serviceBotNote } from '../core/roomTerms.mjs';
 import { LEGACY_SYSTEM_TEXT, stageMovedText, systemLine, systemRef, systemText } from '../core/systemText.mjs';
+import { stageAcceptedText, stageDeclinedText } from '../electron/stageRoles.mjs';
 
 const snap = JSON.parse(fs.readFileSync(new URL('./fixtures/systemTextKo.json', import.meta.url), 'utf8'));
 const tKo = createI18n('ko').t;
@@ -178,4 +179,55 @@ test('direction 줄: 보는 사람의 언어로(ko 한글 문장, en 에는 한�
   assert.equal(tEn('errors.direction_stale'), 'Someone changed the direction first. Check the new one, then post again.');
   assert.match(tKo('flow.direction.keyWaiting'), /채널 정보를 받는 중이에요/);
   assert.equal(tEn('flow.direction.version', { rev: 3 }), 'v3');
+});
+
+test('담당자 지정 거절: ko 사전의 글이 서버가 저장하는 글과 같고, en 에는 한글이 없으며, 모르는 action 은 저장된 본문', () => {
+  const body = stageDeclinedText('개발');
+  assert.equal(body, '‘개발’ 단계의 담당자 지정을 거절했어요.');
+  const m = { kind: 'system', body, meta: { event: 'stage_assign', action: 'declined', stage: { id: 's3', label: '개발' }, by: 4, from: 2 } };
+  assert.equal(systemLine(m, tKo), body);
+  assert.equal(systemLine(m, tKo, { name: NAME }), `${NAME} 님이 ${body}`);
+  assert.equal(systemText(m).text, body);
+  assert.deepEqual(systemRef(m, { hasName: true }), { key: 'system.stageAssign.declined.named', params: { label: '개발' }, needsName: true, who: true });
+  const design = { ...m, meta: { ...m.meta, stage: { id: 's2', label: 'Design' } } };
+  assert.equal(systemLine(design, tEn, { name: 'Dana' }), 'Dana declined the "Design" stage assignment.');
+  assert.equal(systemLine(design, tEn), 'Declined the "Design" stage assignment.');
+  assert.ok(!HANGUL.test(systemLine(design, tEn, { name: 'Dana' })));
+  assert.equal(systemLine(design, tEn, { stageLabel: (l) => l.toUpperCase() }), 'Declined the "DESIGN" stage assignment.');
+  // 서버 새 버전의 다른 action 이나 단계 이름이 없는 줄은 저장된 본문을 그대로 보여 줘요.
+  assert.equal(systemLine({ ...m, meta: { event: 'stage_assign', action: 'later' } }, tEn), body);
+  assert.equal(systemLine({ ...m, meta: { event: 'stage_assign', action: 'declined' } }, tKo), body);
+});
+
+test('담당자를 맡은 줄: 시작 방식과 앞 담당자를 적고, 둘 다 없으면 서버가 저장하는 글과 같아요', () => {
+  const body = stageAcceptedText('개발');
+  assert.equal(body, '‘개발’ 단계의 담당자를 맡았어요.');
+  const m = { kind: 'system', body, meta: { event: 'stage_assign', action: 'accepted', stage: { id: 's3', label: '개발' }, by: 4 } };
+  assert.equal(systemLine(m, tKo), body);
+  assert.equal(systemText(m).text, body);
+  assert.equal(systemLine(m, tKo, { name: NAME }), `${NAME} 님이 ${body}`);
+  const handoff = { ...m, meta: { ...m.meta, mode: 'handoff', from: 2, previous: { id: 7, name: '한결' } } };
+  assert.equal(systemLine(handoff, tKo, { name: NAME }), `${NAME} 님이 ‘개발’ 단계의 담당자를 맡았어요(이어서 진행). 앞 담당자는 한결 님이었어요.`);
+  assert.equal(systemLine({ ...m, meta: { ...m.meta, mode: 'fresh' } }, tKo), '‘개발’ 단계의 담당자를 맡았어요(처음부터 시작).');
+  assert.deepEqual(systemRef(handoff, { hasName: true }), { key: 'system.stageAssign.accepted.named', params: { label: '개발', mode: 'handoff', previous: '한결' }, needsName: true, who: true });
+  const design = { ...m, meta: { ...m.meta, stage: { id: 's2', label: 'Design' }, mode: 'handoff', previous: { id: 7, name: 'Robin' } } };
+  assert.equal(systemLine(design, tEn, { name: 'Dana' }), 'Dana took the "Design" stage (continuing). The previous assignee was Robin.');
+  assert.equal(systemLine({ ...design, meta: { ...design.meta, mode: 'fresh', previous: undefined } }, tEn), 'Took the "Design" stage (starting from scratch).');
+  assert.ok(!HANGUL.test(systemLine(design, tEn, { name: 'Dana' })));
+  // 모르는 시작 방식은 빼고, 단계 이름이 없으면 저장된 본문 그대로.
+  assert.equal(systemLine({ ...m, meta: { ...m.meta, mode: 'later' } }, tKo), body);
+  assert.equal(systemLine({ ...m, meta: { event: 'stage_assign', action: 'accepted' } }, tEn), body);
+});
+
+test('단계 이동 줄: 떠난 단계의 담당자가 넘긴 사람과 다를 때만 그 이름을 적어요', () => {
+  const m = { kind: 'system', body: '진행 단계를 ‘개발’로 넘겼어요.', meta: { event: 'stage', from: { id: 's2', label: '디자인', owner: { id: 7, name: '한결' } }, to: { id: 's3', label: '개발' }, by: 4 } };
+  assert.equal(systemLine(m, tKo, { name: NAME }), `${NAME} 님이 진행 단계를 ‘개발’로 넘겼어요. ‘디자인’ 단계의 담당자는 한결 님이었어요.`);
+  assert.equal(systemLine(m, tKo), '진행 단계를 ‘개발’로 넘겼어요. ‘디자인’ 단계의 담당자는 한결 님이었어요.');
+  // 담당자가 직접 넘겼거나 담당자가 없었으면 오늘 글 그대로.
+  assert.equal(systemLine({ ...m, meta: { ...m.meta, by: 7 } }, tKo), m.body);
+  assert.equal(systemLine({ ...m, meta: { ...m.meta, from: { id: 's2', label: '디자인' } } }, tKo), m.body);
+  assert.equal(systemLine({ ...m, meta: { ...m.meta, from: null } }, tKo), m.body);
+  const en = { ...m, meta: { ...m.meta, from: { id: 's2', label: 'Design', owner: { id: 7, name: 'Robin' } }, to: { id: 's3', label: 'Build' } } };
+  assert.equal(systemLine(en, tEn, { name: 'Dana' }), 'Dana advanced the stage to "Build". Robin was the assignee of the "Design" stage.');
+  assert.equal(systemLine(en, tEn, { stageLabel: (l) => l.toUpperCase() }), 'Advanced the stage to "BUILD". Robin was the assignee of the "DESIGN" stage.');
 });

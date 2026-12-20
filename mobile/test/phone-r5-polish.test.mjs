@@ -78,8 +78,8 @@ test('초대 시트 사람 카드는 흰 판 + 가는 선(회색 채움은 고�
   assert.doesNotMatch(rd, /\.sheet:has\(\.invite-head\) \.pick-rows \{[^}]*var\(--chip\)/);
 });
 
-test('로그인 전 화면: 안내 띠는 두 줄까지 보이고, 저장된 계정 목록은 칸 이름과 같은 왼쪽 선·아래 칸과 띄움', () => {
-  assert.match(css, /:is\(\.app, \.m-auth\) > \.app-notice \.app-notice-text \{ white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;/);
+test('로그인 전 화면: 안내 띠는 문장 끝까지 보이고(전수 검사 PH-003: 두 줄 자르기 없앰), 저장된 계정 목록은 칸 이름과 같은 왼쪽 선·아래 칸과 띄움', () => {
+  assert.match(css, /:is\(\.app, \.m-auth\) > \.app-notice \.app-notice-text \{ white-space: normal; overflow: visible; text-overflow: clip;/);
   const auth = read('../src/ui/authm.css');
   assert.match(auth, /\.m-savedttl \{ margin: 16px 0 8px;/);
   assert.match(auth, /\.saved-accounts \{ margin-bottom: 16px; \}/);

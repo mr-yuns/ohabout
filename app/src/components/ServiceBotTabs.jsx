@@ -212,9 +212,20 @@ export function ServiceBotConnections({ bot, svc, onTab, onToast, user, view = n
   const places = bot.places || [];
   useEffect(() => { window.room.api('GET', `/api/svc-bots/${bot.id}/audit?limit=200`).then((r) => setAudit((r.entries || []).filter((e) => ['hook_call', 'hook_reject'].includes(e.action)).slice(0, 50)), () => {}); }, [bot.id, triggers.length]);
   const setMention = (on) => run('mention', async () => {
+    const state = on ? 'on' : 'paused';
+    const patch = (id) => window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${id}`, { state });
     try {
-      if (mention) await window.room.api('PATCH', `/api/svc-bots/${bot.id}/triggers/${mention.id}`, { state: on ? 'on' : 'paused' });
-      else if (on) await window.room.api('POST', `/api/svc-bots/${bot.id}/triggers`, { kind: 'mention' });
+      if (mention) await patch(mention.id);
+      else {
+        // 아직 멘션 트리거가 없는 봇(서버는 없으면 받음)을 끌 때는 멈춘 멘션 트리거를 만들어요(서버 svcBots.js enqueueMentions 가 paused 면 받지 않음, 점검 MF-15)
+        try { await window.room.api('POST', `/api/svc-bots/${bot.id}/triggers`, { kind: 'mention', state }); } catch (e) {
+          // 트리거 목록을 아직 못 읽었거나 그사이 다른 창·기기가 멘션 트리거를 만들었으면(봇마다 하나, 409) 다시 읽어 그 트리거를 바꿔요(그래서 목록을 읽기 전에도 스위치를 막지 않아요)
+          if (e?.code !== 'svc_mention_exists') throw e;
+          const fresh = (await window.room.svcBotTriggers(bot.id) || []).find((x) => x.kind === 'mention');
+          if (!fresh) throw e;
+          await patch(fresh.id);
+        }
+      }
       await svc.loadBot(bot.id);
     } catch (e) { onToast(e.message, null, 'error'); }
   });

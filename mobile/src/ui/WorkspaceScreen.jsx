@@ -195,6 +195,24 @@ export function OpenBar({ ws, onOpen, again = false }) {
 }
 
 /**
+ * 묻고 시작: 열린 작업 공간이 첫 요청을 기다리면(collaborationStart 'offered') [채널 내용 먼저 살펴보기]. 누르면 Mac 이 그 첫 요청을 보내요(ws.continueChannelWork).
+ * 내 요청을 먼저 보내면 Mac 이 이 줄을 거둬요. Mac(WorkspaceParts.jsx WorkspaceLookBar)과 같은 글이에요.
+ */
+export function LookBar({ remote, roomId, ws, toast, onWs }) {
+  const { t } = useT();
+  if (!ws?.has || ws.collaborationStart !== 'offered') return null;
+  const look = async () => {
+    try { const next = await remote.ws.continueChannelWork(roomId); if (next) onWs?.(next); } catch (e) { toast?.(errorText(e), 'bad'); }
+  };
+  return (
+    <div className="ws-alert">
+      <p>{t('workspace.collaboration.lookHint')}</p>
+      <Busy className="btn primary" disabled={!!ws.switchBusy} onClick={look}>{t('workspace.collaboration.look')}</Busy>
+    </div>
+  );
+}
+
+/**
  * 흐름 작업의 시작 줄(3a-2): "할 일이 왔어요" [시작]·[지시 더하기]. Mac 작업 공간 패널·진행 현황(FlowStartRow.jsx)과 같은 글·차례.
  * 실행은 Mac 이 해요(ws.flowStart·ws.flowNote). 폴더 고르기·넘겨받기는 Mac 에서만이라, 그런 까닭으로 막히면 Mac 의 안내 글을 그대로 보여요.
  * 사용자가 이미 연 작업 공간에서만 실행합니다.
@@ -392,7 +410,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
         <WorkspaceChips ws={ws} place={kind} />
         <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
         {decisionId && ws?.has && reviewed !== target ? <div className="ws-alert"><p>{t('mobile.wsScreen.reviewPrivate')}</p><Busy className="btn primary" onClick={review}>{t('mobile.wsScreen.reviewStart')}</Busy></div> : null}
-        {!decisionId && ws?.has && ws.collaborationStart === 'failed' ? <div className="ws-alert"><p role="status">{t('mobile.wsScreen.startFailed')}</p><Busy className="btn" onClick={() => open(false)}>{t('common.retry')}</Busy></div> : null}
+        {!decisionId ? <LookBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}
+        {!decisionId && ws?.has && ws.collaborationStart === 'failed' ?<div className="ws-alert"><p role="status">{t('mobile.wsScreen.startFailed')}</p><Busy className="btn" onClick={() => open(false)}>{t('common.retry')}</Busy></div> : null}
         {ws?.has ? <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}
       </>}
       // 플랫폼은 입력칸 아래 줄 오른쪽 칩에서 바꿔요(Mac 작업 공간 입력칸과 같은 자리)

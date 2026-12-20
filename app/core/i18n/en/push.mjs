@@ -28,6 +28,7 @@ export default {
   bot_handoff: 'Your bot is asking whether to send this to your work area',
   assign: (p) => `${p.from} sent you a split request`,
   returned: (p) => `${p.from} sent back a to-do`,
+  stage_nominated: (p) => `${p.from} asked you to take ${p.stageLabel ? `the "${p.stageLabel}" stage` : 'a stage'}`,
   invited: (p) => `${p.from} invited you to a channel`,
   space_added: (p) => `${p.from} added you to a workspace`,
   joined: (p) => `${p.name} signed up`,

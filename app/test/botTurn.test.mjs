@@ -228,6 +228,18 @@ const posted = (calls) => calls.filter(([m, p]) => m === 'POST' && p.endsWith('/
 const BLOCK = '할 수 있는 만큼 답해요: 토큰 만료 처리를 보면 돼요. 작업 공간으로 넘길지 확인이 필요해요.<ohabout-handoff title="로그인 버그 고치기">src/login.js 토큰 만료 처리</ohabout-handoff>';
 const wsOf = (has) => ({ has: () => has, recentForBot: () => (has ? [{ at: '2026-12-01T09:00:00.000Z', kind: 'turn', request: '어제 정한 결제 화면 문구', summary: '결제 버튼 이름을 "주문하기"로 정했어요' }] : []) });
 
+test('인용 작성자가 공유하지 않았으면 인용을 넣지 않고 카드에 제외 표시를 남겨요', async () => {
+  const h = mentionHarness({ source: { meta: { aiMentions: [7], replyTo: 88 } }, runText: BLOCK, ws: wsOf(true) });
+  const api = h.o.conn.api;
+  h.o.conn.api = async (method, path, body) => path.endsWith('/messages/88')
+    ? { message: { id: 88, authorId: 10, body: '공유하지 않은 인용' } } : api(method, path, body);
+  await h.o.answerMention(3, 90);
+  const card = posted(h.calls)[0].meta.botHandoff;
+  assert.deepEqual(card.prints.map((p) => p.id), [90]);
+  assert.equal(card.quoteOmitted, true);
+  assert.ok(!h.prompts.join('').includes('공유하지 않은 인용'));
+});
+
 test('봇 답의 넘기기 블록 → 카드 메타(작업 공간이 있으면 넘기기, 남이 부르면 요청 표시와 함께), 옛 서버·작업 공간 기능이 없으면 카드 없이 답만', async () => {
   const h = mentionHarness({ runText: BLOCK, ws: wsOf(true) });
   await h.o.answerMention(3, 90);

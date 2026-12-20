@@ -83,7 +83,7 @@ const MESSAGE_FIELDS = ['kind', 'asAi', 'files', 'parentId', 'threadId', 'target
 // botHandoff(넘기기 카드)는 아래에서 따로 다뤄요: 제목·요약은 잠긴 덩어리(handoff)에만, 서버로는 상태 { state:'ask', open? }만 가요.
 // svcMentions·svcBot·svcAskedBy: 서비스 봇 부르기와 봇 결과 글 표지(서버가 확인하는 번호만, server/src/svcBots.js)
 const MESSAGE_META_FIELDS = ['replyTo', 'decisionMessageId', 'error', 'shared', 'needsDecision', 'dueAt', 'decisionKind', 'redraft', 'mentionAll', 'questionChanged', 'botRequestBy', 'botHop', 'botHandoffOf',
-  'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles', 'draftId', 'roomMacro']; // roomMacro: 채팅방 봇 매크로 부르기 { item, rev? }(서버가 확인, server/src/roomBot.js), fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만), draftId: 판정 요청이 달린 봇 답 글 번호(서버가 정함)
+  'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles', 'draftId', 'roomMacro', 'botPlatform']; // botPlatform: 공유한 작업 공간 답을 만든 플랫폼 id(표시만, 서버가 형식 확인), roomMacro: 채팅방 봇 매크로 부르기 { item, rev? }(서버가 확인, server/src/roomBot.js), fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만), draftId: 판정 요청이 달린 봇 답 글 번호(서버가 정함)
 // 서버가 준 meta 가운데 내용이 들어갈 수 있는 칸. 풀기 전에 지워, 잠긴 덩어리에서 나온 값만 화면·찾기·AI 로 가게 합니다.
 const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder', 'l10n', 'consult', 'relay'];
 // 봇이 다시 쓴 글에 접어 붙이는 에이전트 원문(b.relay { original }): 봇 글에만, 원문은 본문과 같은 글자 수 상한 안에서 따로 잠가요(msg.relay).
@@ -631,6 +631,14 @@ export class Content {
       }
       return body.clear === true ? { clear: true } : fields(body);
     }
+    // Stage assignment carries only public routing fields, never the local handover summary.
+    if (method === 'POST' && /^\/api\/rooms\/\d+\/stage\/assignment$/.test(p)) {
+      const { stageId, stageSeq, revision, action, targetId } = body;
+      if (typeof stageId !== 'string' || !Number.isSafeInteger(stageSeq) || !Number.isSafeInteger(revision)
+        || !['nominate', 'cancel', 'fresh', 'handoff'].includes(action)
+        || (action === 'nominate' && !Number.isSafeInteger(targetId))) throw refuse('not_sealed', 'core.content.notSealed');
+      return { stageId, stageSeq, revision, action, ...(action === 'nominate' ? { targetId } : {}) };
+    }
     if (PLAIN_BODY.some(([allowed, re]) => allowed === method && re.test(p))) return body;
     throw refuse('not_sealed', 'core.content.notSealed');
   }
@@ -801,7 +809,7 @@ export class Content {
       const title = cleanHandoffTitle(h?.title);
       if (kind !== 'chat' || !b.asAi || given.aiMentionReplyTo === undefined || !h || typeof h !== 'object' || Array.isArray(h) || !title) throw refuse('bad_bot_handoff', 'core.content.badBotHandoff');
       const prints = cleanHandoffPrints(h.prints);
-      content.handoff = { title, summary: cleanHandoffSummary(h.summary), ...(prints.length ? { prints } : {}) };
+      content.handoff = { title, summary: cleanHandoffSummary(h.summary), ...(prints.length ? { prints } : {}), ...(prints.length === 1 && h.quoteOmitted === true ? { quoteOmitted: true } : {}) };
       meta.botHandoff = { state: 'ask', ...(h.open === true ? { open: true } : {}) };
     }
     if (given?.botHandoffOf !== undefined && (kind !== 'chat' || !Number.isSafeInteger(given.botHandoffOf) || given.botHandoffOf <= 0 || (b.threadId ? given.replyTo !== undefined : given.replyTo !== given.botHandoffOf))) {
@@ -1361,6 +1369,7 @@ export class Content {
         title: cleanHandoffTitle(content.handoff.title), summary: cleanHandoffSummary(content.handoff.summary) };
       const prints = cleanHandoffPrints(content.handoff.prints);
       if (prints.length) out.meta.botHandoff.prints = prints;
+      if (prints.length === 1 && content.handoff.quoteOmitted === true) out.meta.botHandoff.quoteOmitted = true;
       // 넘긴 시도의 표(F2): 봇 주인의 기기만 이어 하기 판단에 써요. 다른 구성원의 화면에는 넘기지 않아요.
       if (typeof hs.token === 'string' && HANDOFF_TOKEN.test(hs.token) && m.authorId === this.vault.me?.userId) out.meta.botHandoff.token = hs.token;
     } else delete out.meta.botHandoff;

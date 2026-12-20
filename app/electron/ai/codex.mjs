@@ -1779,6 +1779,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     else if (first.collaborationMode) plannedThreads.delete(tid);
     // 모든 세션 재시작 사유(missing·access·update·config)는 새 스레드의 첫
     // 차례입니다. 기존 세션용 델타를 붙이지 않고 완성 프롬프트를 사용합니다.
+    if (restarted && typeof sessionFallbackPrompt === 'function') sessionFallbackPrompt = await sessionFallbackPrompt();
     const turnPrompt = restarted && sessionFallbackPrompt ? sessionFallbackPrompt : prompt;
     result = await runTurn(codexInput(mode, turnPrompt, images, skills), turnContext ? { ...first, additionalContext: turnContext } : first);
     // 계획을 받았으면 승인 카드로 묻고, 승인하면 보통 모드로 이어서 진행합니다. [계속 계획]이면 계획을 답으로 두고 계획 모드에 머뭅니다.

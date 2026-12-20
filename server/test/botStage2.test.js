@@ -83,6 +83,29 @@ test('봇 글에는 쓴 플랫폼(meta.botPlatform)이 남아, 대화의 봇 플
   await call('POST', `/api/rooms/${room}/join`, { ai: 'claude', role: '개발' }, T.me);
 });
 
+test('봇 글로 옮긴 작업 공간 답(공유 AI 메모·질문)은 앱이 알린 답을 만든 플랫폼으로, 모르는 값·다른 글은 예전처럼 봇 플랫폼', async () => {
+  // 봇 플랫폼은 claude, 작업 공간은 codex 로 답을 만들었다고 앱이 알림
+  const shared = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'ai_note', asAi: true, body: '작업 공간 답 공유', meta: { shared: true, botPlatform: 'codex' } }, T.me)).messages[0];
+  assert.equal(shared.meta.botPlatform, 'codex');
+  assert.equal((await message(T.peer, shared.id)).meta.botPlatform, 'codex');
+  const asked = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'question', asAi: true, targetUserId: ID.peer, body: '작업 공간 답으로 질문', meta: { botPlatform: 'gemini' } }, T.me)).messages[0];
+  assert.equal(asked.meta.botPlatform, 'gemini');
+  // 형식이 맞지 않거나 '안 씀'·없앤 값이면 버리고 봇 플랫폼으로
+  for (const bad of ['Codex!', 'constructor', 'none', 'llm', 7, '']) {
+    const m = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'ai_note', asAi: true, body: `모르는 값 ${String(bad)}`, meta: { shared: true, botPlatform: bad } }, T.me)).messages[0];
+    assert.equal(m.meta.botPlatform, 'claude', String(bad));
+  }
+  // 보내지 않으면(옛 앱) 예전처럼
+  const old = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'ai_note', asAi: true, body: '옛 앱 공유', meta: { shared: true } }, T.me)).messages[0];
+  assert.equal(old.meta.botPlatform, 'claude');
+  // 공유가 아닌 봇 메모에는 받지 않음
+  const note = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'ai_note', asAi: true, body: '공유 아닌 메모', meta: { botPlatform: 'codex' } }, T.me)).messages[0];
+  assert.equal(note.meta.botPlatform, 'claude');
+  // 사람 글에는 붙지 않음
+  const human = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '사람 글', meta: { botPlatform: 'codex' } }, T.me)).messages[0];
+  assert.equal(human.meta.botPlatform, undefined);
+});
+
 test('봇 기본 플랫폼: 고정하지 않은 대화만 바뀌고, 봇 쉬는 대화·고정한 대화는 그대로. 고정 풀기와 옛 앱 호환', async () => {
   // 사람이 고른 플랫폼은 그 대화에 고정(aiPinned), 본인 줄에만 보여요
   assert.equal((await meRow(T.me, ID.me)).aiPinned, true);

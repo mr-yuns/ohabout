@@ -123,6 +123,8 @@ test('Claude 만료 세션 fallback: 새 세션의 첫 차례에 채널 기준�
   const r = await withSessionRetry(runOnce, { sessionId: '3f7b2c1a-4dd5-4e91-8f40-1234567890ab', prompt: '질문', sessionFallbackPrompt: '<room_info_0123456789ab>\n기준\n</room_info_0123456789ab>\n\n' });
   assert.equal(r.restarted, 'missing');
   assert.equal(prompts[1].prompt.startsWith('<room_info_0123456789ab>'), true);
+  await withSessionRetry(runOnce, { sessionId: 'S1', prompt: '요약', sessionFallbackPrompt: async () => '판정 원문' });
+  assert.equal(prompts.at(-1).prompt, '판정 원문');
 });
 
 test('안전 실행은 세션을 남기지 않음: 질문 조사·내 설정도 쓰기·할 일 제안·요약은 일회용(Claude persistSession:false, Codex ephemeral)', () => {
@@ -713,6 +715,55 @@ test('압축 신호를 받으면 같은 세션의 다음 차례(흐름 작업 �
   assert.equal(after.roomContext.mode,'reuse');
 });
 
+test('이어받은 공유 결과는 흐름 작업 차례를 사이에 두어도 같은 목록을 다시 보내지 않는다', async () => {
+  const prompts = [];
+  const { orch, server } = startOrch({ runner: async args => { prompts.push(args.prompt); return { text: '답', sessionId: 'S1', blocked: [] }; } });
+  server.members.push({ userId: 2, name: '한기획', ai: 'claude' });
+  server.room.stages[0].assignment = { ownerId: me.id, mode: 'handoff' };
+  server.post(2, { kind: 'ai_note', asAi: true, body: '기획 결론 정리', meta: { shared: true } });
+  await orch.runAi(1, '첫 요청', { mode: 'chat' });
+  assert.match(prompts.at(-1), /이어받은 공유 결과[\s\S]*이번 단계 · #1 · 한기획님의 봇 · [\s\S]*기획 결론 정리/);
+  assert.deepEqual((await orch.runAi(1, '둘째 요청', { mode: 'chat' })).roomContext.fields.includes('handover'), false);
+  await orch.runAi(1, '흐름 작업', { mode: 'chat', work: true, gated: true });
+  assert.doesNotMatch(prompts.at(-1), /이어받은 공유 결과/);
+  const after = await orch.runAi(1, '셋째 요청', { mode: 'chat' });
+  assert.deepEqual(after.roomContext, { mode: 'reuse', fields: [], notices: 0 }); // 단계 정보도 차례를 오가며 다시 가지 않음
+  assert.doesNotMatch(prompts.at(-1), /기획 결론 정리/);
+  // 목록이 바뀌면 그때 한 번 보냅니다.
+  server.post(2, { kind: 'ai_note', asAi: true, body: '디자인 결론 정리', meta: { shared: true } });
+  await orch.runAi(1, '흐름 작업 둘', { mode: 'chat', work: true, gated: true });
+  const changed = await orch.runAi(1, '넷째 요청', { mode: 'chat' });
+  assert.deepEqual(changed.roomContext.fields, ['handover']);
+  assert.match(prompts.at(-1), /디자인 결론 정리/);
+});
+
+test('실패한 개인 요청에 실린 이어받은 공유 결과는 흐름 작업을 마친 뒤의 개인 요청에서 다시 맞춘다', async () => {
+  let fail = false;
+  const prompts = [];
+  const { orch, server } = startOrch({ runner: async args => {
+    prompts.push(args.prompt);
+    if (fail) throw new Error('끊김');
+    return { text: '답', sessionId: 'S1', blocked: [] };
+  } });
+  server.members.push({ userId: 2, name: '한기획', ai: 'claude' });
+  server.room.stages[0].assignment = { ownerId: me.id, mode: 'handoff' };
+  server.post(2, { kind: 'ai_note', asAi: true, body: '기획 결론 정리', meta: { shared: true } });
+  await orch.runAi(1, '첫 요청', { mode: 'chat' });
+  // 새 공유 결과가 실린 요청이 실패한 뒤 그 글이 지워져, 목록은 처음 보낸 것과 같아집니다. 모델은 실패한 요청의 목록을 봤을 수 있어요.
+  const added = server.post(2, { kind: 'ai_note', asAi: true, body: '곧 지울 결론', meta: { shared: true } }).messages[0];
+  fail = true;
+  await assert.rejects(orch.runAi(1, '실패할 요청', { mode: 'chat' }));
+  assert.match(prompts.at(-1), /곧 지울 결론/);
+  fail = false;
+  server.deletePost(added.id);
+  await orch.runAi(1, '흐름 작업', { mode: 'chat', work: true, gated: true });
+  const retried = await orch.runAi(1, '다시 요청', { mode: 'chat' });
+  assert.deepEqual(retried.roomContext.fields, ['handover']);
+  assert.match(prompts.at(-1), /기획 결론 정리/);
+  assert.doesNotMatch(prompts.at(-1), /곧 지울 결론/);
+  assert.deepEqual((await orch.runAi(1, '그다음 요청', { mode: 'chat' })).roomContext.fields, []);
+});
+
 test('중지 직후 실행기가 정상 답을 돌려줘도 판정 알림은 사라지지 않는다', async () => {
   const abort = new AbortController();
   const { orch, disk } = startOrch({runner: async args => {
@@ -1064,4 +1115,47 @@ test('작업 공간과 흐름 작업이 세션 하나(3a-2): 모든 실행부에
       orch.stop();
     } finally { rmSync(base, { recursive: true, force: true }); }
   }
+});
+
+test('private posted files are checked at execution and cannot trigger automatic posts', async () => {
+  const events = [];
+  const { orch } = startOrch({ runner: async () => { events.push('run'); return { sessionId: 'S1', text: 'result' }; } });
+  try {
+    orch.postReadyActivity = async () => { events.push('post'); };
+    const attach = { dir: '/tmp', saved: [{ name: 'release.txt', file: '01-release.txt' }], revalidatePosted: async () => { events.push('check'); } };
+    await orch.chat(1, 'review', attach);
+    assert.deepEqual(events, ['check', 'run']);
+    orch.once('error', roomId => events.push('error:' + roomId));
+    attach.revalidatePosted = async () => { throw new Error('revoked'); };
+    await orch.chat(1, 'review again', attach);
+    assert.deepEqual(events, ['check', 'run', 'error:1']);
+  } finally { orch.stop(); }
+});
+
+test('a slow file check retains its queue position and a stopped check never records the request', async () => {
+  const runs = [];
+  const { orch, logs } = startOrch({ runner: async args => { runs.push(args.prompt); return { sessionId: 'S1', text: 'result' }; } });
+  try {
+    let finish;
+    const attach = { dir: '/tmp', saved: [{ name: 'release.txt', file: '01-release.txt' }],
+      revalidatePosted: () => new Promise(resolve => { finish = resolve; }) };
+    const first = orch.chat(1, 'first file', attach);
+    const second = orch.chat(1, 'second message');
+    await until(() => !!finish);
+    assert.equal(runs.length, 0);
+    finish();
+    await Promise.all([first, second]);
+    assert.match(runs[0], /first file/);
+    assert.match(runs[1], /second message/);
+    let discarded = false;
+    finish = null;
+    const stopped = orch.chat(1, 'cancelled file', { ...attach, discardPosted: () => { discarded = true; } });
+    await until(() => !!finish);
+    orch.cancel(1);
+    finish();
+    await stopped;
+    assert.equal(discarded, true);
+    assert.equal(runs.length, 2);
+    assert.ok(!logs.some(e => e.type === 'me' && e.text === 'cancelled file'));
+  } finally { orch.stop(); }
 });

@@ -18,7 +18,7 @@ test('질문을 보내는 사이 다른 대화로 옮기면 그 사이 친 글�
 test('알림을 눌러도 쓰던 내용이 있을 수 있는 창은 닫지 않고, 창을 닫은 뒤 그 대화로 옮김', () => {
   assert.match(app, /const HOLDS_INPUT = new Set\(\['artifact', 'feedback', 'invite', 'new', 'newSpace', 'redraft', 'settings', 'soloShare', 'spaceSettings'\]\);/);
   assert.match(app, /if \(o && HOLDS_INPUT\.has\(o\.type\)\) \{ afterOverlay\.current = go; notify\('열려 있는 창을 닫으면 그쪽으로 이동해요\.'\); return; \}/);
-  assert.match(app, /window\.room\.onOpenRoom\(\(\{ roomId, messageId, threadId, ai, requestId, flow \}\) => viaNotice\(\(\) => \{/);
+  assert.match(app, /window\.room\.onOpenRoom\(\(\{ roomId, messageId, threadId, ai, requestId, flow, stages \}\) => viaNotice\(\(\) => \{/);
   assert.match(app, /if \(!t\.roomId\) return;\n            viaNotice\(\(\) => \{/);
 });
 
@@ -69,4 +69,17 @@ test('알림 줄: 오류 알림이 떠 있으면 일반 알림은 그 뒤에, �
   assert.match(app, /if \(toastNow\.current\?\.tone === 'error' && t\.tone !== 'error'\) \{ toastNext\.current = t; return; \}/);
   assert.match(app, /if \(!toastHeld\.current\) timers\.current\.toast = setTimeout\(\(\) => endToast\(\), toastMs\(t\.text, t\.tone\)\);/);
   assert.match(app, /const holdToast = useCallback\(\(\) => \{ toastHeld\.current = true; clearTimeout\(timers\.current\.toast\); \}, \[\]\);/);
+});
+
+test('failed workspace requests preserve newer files and edited quotes in the current or inactive draft', async () => {
+  const { mergeAiLog } = await import('../src/lib/unsent.js');
+  const { mergeDraftFiles } = await import('../src/lib/roomCache.js');
+  const old = [{ id: 5, text: 'sent' }];
+  const current = [{ id: 5, text: 'edited' }, { id: 9, text: 'next' }];
+  assert.deepEqual(mergeAiLog(old, current), current);
+  assert.deepEqual(mergeDraftFiles(current, old), current);
+  const chat = read('src/components/AiChat.jsx');
+  assert.match(chat, /attach\.add\(files\)/);
+  assert.match(chat, /setQuotes\(mergeAiLog\(picked, draftQuotes\.get\(sentKey\)\)\)/);
+  assert.match(chat, /draftFiles\.set\(sentKey, mergeAiLog\(files, draftFiles\.get\(sentKey\)\)\)/);
 });

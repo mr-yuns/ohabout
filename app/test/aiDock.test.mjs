@@ -187,8 +187,9 @@ test('좁은 채널 작업 공간 칸: 승인 카드 높이를 낮추고, 흐름
   assert.match(panel, /<div className="ws-flow-slot" tabIndex=\{-1\}>\s*<FlowStartRow /, '흐름 부품은 그대로, 감싸는 자리만');
   assert.match(panel, /if \(!tools \|\| plugins\.length \+ servers\.length === 0\) return null;/);
   assert.match(css, /:has\(> \.ws-head\):not\(:has\(> \.ai-memory-sec\)\) > \.panel-head \{ position: absolute;/);
-  // 좁은 카드 발: 체크 상자는 한 줄에 하나, 단추는 오른쪽 끝(S5)
-  assert.match(css, /\.ai-approval \{ container-type: inline-size; \}\n@container \(max-width: 520px\) \{\n  \.ai-approval-foot > :is\(\.rule-choice, \.confirm-check\) \{ flex: 1 0 100%; \}/);
+  // 좁은 카드 발: 체크 상자 묶음은 늘 제 줄에 한 줄에 하나씩(실측 13), 단추는 오른쪽 끝(S5)
+  assert.match(css, /\.approval-remember \{ flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column;/);
+  assert.match(css, /\.ai-approval \{ container-type: inline-size; \}\n@container \(max-width: 520px\) \{\n  \.ai-approval-foot > \.grow \{ display: none; \}/);
 });
 
 test('단계 줄은 답 글보다 흐리게(바뀐 파일 카드는 그대로), 폰도 같음(최종 검토 S1)', () => {

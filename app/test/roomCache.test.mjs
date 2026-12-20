@@ -178,6 +178,9 @@ test('이벤트 반영: 고침·지움·반응·댓글 요약·구성원·판정
   assert.equal(applyRoomEvent(s, 'member.status', { userId: 2, aiStatus: 'busy' }).members[0].aiStatus, 'busy');
   const d = applyRoomEvent({ ...s, decisions: [], openRequests: [{ id: 2 }] }, 'decision.created', { id: 7, requestId: 2, outcome: 'yes' });
   assert.deepEqual([d.decisions.length, d.openRequests.length, d.messages[1].decision.id], [1, 0, 7]);
+  // 판정 뒤 답글을 고쳐 같은 판정이 다시 오면 그 자리의 기록과 카드가 바뀜(덧붙이지 않음)
+  const edited = applyRoomEvent(d, 'decision.created', { id: 7, requestId: 2, outcome: 'yes', answerEdited: true });
+  assert.deepEqual([edited.decisions.length, edited.decisions[0].answerEdited, edited.messages[1].decision.answerEdited], [1, true, true]);
   assert.deepEqual(applyRoomEvent(s, 'pins.changed', [{ messageId: 1 }]).pins, [{ messageId: 1 }]);
   assert.equal(applyRoomEvent(s, 'typing', {}), s);
 });

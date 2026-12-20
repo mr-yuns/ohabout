@@ -1,5 +1,21 @@
 // ai (ko).
 export default {
+  updates: {
+    title: '채널 메시지와 파일',
+    changes: '새 메시지·수정 {n}개',
+    help: '최근 메시지 50개에서 선택해 다음 요청에 붙여요. 지난번 인용 이후의 새 메시지와 인용한 메시지의 수정을 표시해요.',
+    add: '선택한 항목 {n}개 붙이기',
+    loading: '최근 메시지를 불러오고 있어요.',
+    error: '채널 메시지를 불러오지 못했어요.',
+    empty: '최근에 가져올 메시지나 파일이 없어요.',
+    stale: '선택한 메시지가 바뀌었거나 볼 수 없어요. 최신 내용을 확인하고 다시 선택해 주세요.',
+    files: '파일 {n}개',
+    older: '같은 이름의 새 파일이 있어요',
+    new: '새 메시지',
+    edited: '인용 후 수정',
+    pickSince: '지난번 인용 이후 메시지 {n}개 모두 선택',
+    skipped: '한 번에 붙일 수 있는 양을 넘어 {n}개는 선택하지 못했어요.',
+  },
   usage: {
     historyLength: '기록 길이 {pct}%',
     thisRequest: (p, h) => `이 요청에서 ${h.number(p.n)} 토큰`,
@@ -400,7 +416,7 @@ export default {
   chat: {
     shellPlaceholder: '실행할 명령 · 이 작업의 폴더에서 바로 실행해요',
     goalState: { active: '진행 중', paused: '멈춤', blocked: '막힘', usageLimited: '한도에 걸림', budgetLimited: '예산 다 씀', complete: '이룸' },
-    contextField: { artifacts: '자료', stage: '진행 단계', members: '구성원', links: '참고 링크', decisions: '확정 판정', tasks: '할 일', guide: '봇 지침' },
+    contextField: { artifacts: '자료', stage: '진행 단계', members: '구성원', links: '참고 링크', decisions: '확정 판정', tasks: '할 일', guide: '봇 지침', handover: '내 단계 담당' },
     contextRoom: '{word}·내 역할',
     contextSent: '전달한 {word} 정보',
     contextReuse: '이전 차례의 {word} 정보를 이어 사용했어요.',

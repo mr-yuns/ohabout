@@ -148,13 +148,27 @@ export const withStageRoles = (list) => list.map((s) => (Array.isArray(s.roles) 
  * @param {{ label?: string, roles?: string[] }} stage
  * @param {{ userId: number, role?: string, disabled?: boolean }[]} members 방 구성원(방을 읽은 응답의 members 모양)
  */
-export function stageAssignees(stage, members) {
+function roleAssignees(stage, members) {
   const wanted = new Set(stageRoles(stage).map(roleKey));
   if (!wanted.size) return [];
   return (members || []).filter((m) => m && !m.disabled && wanted.has(roleKey(m.role))).map((m) => m.userId);
 }
 
-/** "담당 없음"인 단계인지(담당 역할이 없거나 맞는 구성원이 없음). 방 구성원 누구나 그 단계의 일을 하고 넘길 수 있습니다. */
+/** 수락한 책임자만 인정합니다. 지목한 사람이나 다음 후보에게는 권한을 주지 않습니다. */
+export function stageOwnerId(stage, members) {
+  const id = stage?.assignment?.ownerId;
+  return Number.isSafeInteger(id) && members?.some((m) => m && !m.disabled && m.userId === id) ? id : null;
+}
+
+/** 역할 담당자는 수락한 책임자와 함께 계속 참여합니다. */
+export function stageAssignees(stage, members) {
+  const ids = roleAssignees(stage, members);
+  const owner = stageOwnerId(stage, members);
+  if (owner !== null && !ids.includes(owner)) ids.push(owner);
+  return ids;
+}
+
+/** 역할 담당자도 수락한 책임자도 없는 단계인지. */
 export const stageUnassigned = (stage, members) => stageAssignees(stage, members).length === 0;
 
 /** 담당 역할을 정하지 않은 단계인지. */
@@ -167,8 +181,8 @@ export const stageClosing = (stage, last = false) => !!last && stageOpen(stage) 
 
 /**
  * 단계의 방식. 모든 단계가 같은 규칙으로 갑니다(docs/flow-design.md 3절).
- * - 'assigned': 담당 역할이 있고 그 역할의 구성원이 있음. 그 담당자들이 응답할 사람입니다.
- * - 'judged':   담당 역할이 없거나 그 역할의 구성원이 없음("AI가 판단하는 단계"). 구성원 모두가 응답할 사람이고, 각자의 AI가 할 일이 있는지 판단합니다.
+ * - 'assigned': 담당 역할에 맞는 구성원과 수락한 책임자가 응답할 사람입니다.
+ * - 'judged':   역할 담당자도 수락한 책임자도 없음("AI가 판단하는 단계"). 구성원 모두가 응답할 사람이고, 각자의 AI가 할 일이 있는지 판단합니다.
  * - 'closing':  흐름을 닫는 마지막 단계. 응답할 사람이 없습니다.
  * @param {boolean} last 단계 목록의 마지막 단계인지
  */
@@ -252,6 +266,7 @@ export function claimOf({ stage, members, tasks, stageSeq, userId, last = false 
  */
 export function stageCovered(userId, stage, { members, tasks, passes, stageSeq, last = false }) {
   if (stageResponded(userId, stage?.id, stageSeq, tasks, passes)) return true;
+  if (stageOwnerId(stage, members) === userId) return false;
   const g = claimOf({ stage, members, tasks, stageSeq, userId, last });
   return !!g && g.claimer !== null && g.claimer !== userId;
 }
@@ -291,7 +306,14 @@ export const flowAble = (m) => !!m && !m.disabled && agentOn(m) && m.aiStatus !=
  *   empty: 이번 방문에서 끝낸 할 일이 없음. unanswered: 응답한 사람 없이 구성원 모두에게 열림. open: 넘길 권한이 구성원 모두에게 열림.
  *   askIds: 물을 수 있는 사람(순서대로). until: 조건이 시간으로 풀리는 때(ms, 없으면 0). since: 조건이 찬 때(누구에게 물을 차례인지 셀 때 씀).
  */
-export function advanceState({ room, members, tasks, passes, now = Date.now(), waitMs = ADVANCE_WAIT_MS, openMs = ADVANCE_OPEN_MS, graceMs = ADVANCE_GRACE_MS, firstMs = ADVANCE_FIRST_MS }) {
+export function advanceState(p) {
+  const state = advanceCore(p);
+  // 담당자 지정의 수락을 기다리는 동안에는 넘기자고 스스로 묻지 않습니다(누가 맡을지 정하는 중).
+  // 넘길 권한이 시간이 지나 구성원 모두에게 열리는 것(open)은 그대로 둡니다: 지목받은 사람이 답하지 않아도 단계가 멈추지 않게.
+  const stage = (Array.isArray(p?.room?.stages) ? p.room.stages : []).find((x) => x && x.id === p.room.stage);
+  return stage?.assignment?.nextId != null && state.from ? { ...state, ready: false, askIds: [] } : state;
+}
+function advanceCore({ room, members, tasks, passes, now = Date.now(), waitMs = ADVANCE_WAIT_MS, openMs = ADVANCE_OPEN_MS, graceMs = ADVANCE_GRACE_MS, firstMs = ADVANCE_FIRST_MS }) {
   const none = { ready: false, empty: false, unanswered: false, open: false, askIds: [], waiting: [], until: 0, since: 0 };
   const stages = Array.isArray(room?.stages) ? room.stages : [];
   const at = stages.findIndex((x) => x && x.id === room?.stage);
@@ -406,8 +428,10 @@ export function advanceTurn(state, { members, now = Date.now(), turnMs = ADVANCE
 
 /** 이 사람이 그 단계의 일을 하고 넘길 수 있는지: 단계 담당자이거나, 담당 없음인 단계의 방 구성원. */
 export function canActOnStage(stage, members, userId) {
-  const assignees = stageAssignees(stage, members);
-  return assignees.length ? assignees.includes(userId) : (members || []).some((m) => m && m.userId === userId);
+  if (userId == null) return false;
+  if (stageOwnerId(stage, members) === userId) return true;
+  const assignees = roleAssignees(stage, members);
+  return assignees.length ? assignees.includes(userId) : (members || []).some((m) => m && !m.disabled && m.userId === userId);
 }
 
 // "(으)로": 받침이 없거나 ㄹ 받침이면 '로', 그 밖의 받침이면 '으로'. 한글로 끝나지 않으면 '(으)로'.
@@ -419,3 +443,7 @@ function toward(word) {
 }
 /** 진행 단계가 바뀌었다는 안내 한 줄(방 서버가 남기는 안내 글의 본문이고, 화면도 같은 문구를 그립니다). */
 export const stageMovedText = (label) => `진행 단계를 ‘${label}’${toward(label)} 넘겼어요.`; // hangul-ok: 방 서버가 남기는 안내 글 본문(기기를 떠나는 한국어, 화면은 사전 system.* 으로 그림)
+/** 지목받은 사람이 그 단계의 담당자를 맡았다는 안내 한 줄(방 서버가 남기는 본문이고, 화면은 사전 system.stageAssign.accepted 로 그립니다). */
+export const stageAcceptedText = (label) => `‘${label}’ 단계의 담당자를 맡았어요.`; // hangul-ok: 방 서버가 남기는 안내 글 본문(기기를 떠나는 한국어, 화면은 사전 system.stageAssign)
+/** 지목받은 사람이 그 단계의 담당자 지정을 거절했다는 안내 한 줄(방 서버가 남기는 본문이고, 화면은 사전 system.stageAssign.declined 로 그립니다). */
+export const stageDeclinedText = (label) => `‘${label}’ 단계의 담당자 지정을 거절했어요.`; // hangul-ok: 방 서버가 남기는 안내 글 본문(기기를 떠나는 한국어, 화면은 사전 system.stageAssign)
