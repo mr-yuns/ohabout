@@ -97,6 +97,8 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
    워크스페이스가 하나뿐이라 이름 ▾ 가 숨으면 접속 줄만 같은 왼쪽 선에서 시작해요. 점은 에이전트 탭 Mac 줄과 같은 .mac-dot(접속 중 초록, 끊기면 회색). */
 .home-screen .big-sub { gap: var(--sp-4); }
 .online-line { flex: none; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+/* 초록 점의 바깥 고리(.mac-dot.on 의 3px 그림자)가 왼쪽 선 밖으로 나가지 않게 고리만큼 띄워요(워크스페이스 줄이 없을 때 제목 '홈'과 같은 왼쪽 선) */
+.online-line .mac-dot { margin-left: 3px; }
 /* 접속자 시트: 머리 = 제목(접속 중 n명 · 전체 m명) + 워크스페이스 이름 한 줄, 줄 = 아바타(접속 중만 초록 점) · 이름/직함 · [메시지] */
 .online-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .online-head small { color: var(--sub); font-size: var(--fs-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
