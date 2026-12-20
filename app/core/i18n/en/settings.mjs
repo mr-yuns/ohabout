@@ -233,6 +233,14 @@ export default {
     dockBadgeDesc: 'Shows the unread count on the app icon.',
     dockBounce: 'Bounce Dock icon',
     dockBounceDesc: 'The icon bounces once when a question or mention arrives for you.',
+    // Phone notifications (my agent sessions, same values as the server's phone notification settings)
+    phone: 'Phone notifications',
+    agentDone: 'When an agent task finishes',
+    agentDoneDesc: "Notifies your phone when an agent task on this Mac finishes or stops. Nothing is sent while you're using this Mac.",
+    agentNeedsYou: 'When an agent is waiting for you',
+    agentNeedsYouDesc: 'Notifies your phone when an agent is waiting for your approval, an answer or a plan review.',
+    phoneOff: 'Phone notifications are off. You can turn them on in Settings › Phone notifications on your phone.',
+    phoneCantRead: "Couldn't load phone notification settings.",
   },
   mute: {
     title: 'Channel notification exceptions',

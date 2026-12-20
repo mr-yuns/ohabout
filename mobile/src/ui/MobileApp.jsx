@@ -403,6 +403,13 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const r = pushRoute(t);
       if (!r) return;
       if (r.to === 'room') return openRoom(r.roomId, { threadId: r.threadId, focusId: r.focusId, fresh: true });
+      if (r.to === 'solo') {
+        // 알린 Mac 이 지금 고른 Mac 과 다르고 켜져 있으면 그 Mac 으로 바꿔 열어요(세션은 그 Mac 에 있음).
+        const remote = room.remote;
+        if (r.mac && remote?.mac?.sid !== r.mac && remote?.macs?.some((m) => m.sid === r.mac && m.online)) remote.pickMac(r.mac);
+        setStack([HOME, entry('homeAi.chat', { key: r.key, ai: r.ai, name: '', cwd: '', push: true })]);
+        return undefined;
+      }
       setStack([HOME]);
       setTabReq((q) => ({ tab: 'home', n: (q?.n || 0) + 1 }));
     });

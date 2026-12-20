@@ -1152,7 +1152,45 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onOpenRoomInfo, onToast }) 
           <Toggle checked={prefs.dockBounce !== false} onChange={(v) => onPrefs({ dockBounce: v })} label={t('settings.notify.dockBounce')} />
         </div>
       </div>
+      <PhonePush onToast={onToast} />
       <MuteExceptions rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />
+    </>
+  );
+}
+
+// 설정 › 알림 › 폰 알림: 내 에이전트 세션의 끝남·나를 기다림을 폰으로 받을지(서버의 폰 알림 설정, 폰 설정 › 폰 알림과 같은 값).
+// 폰 알림 전체가 꺼져 있으면 두 칸을 흐리게 두고 폰에서 켜라고 알려요. 읽지 못하면(연결 끊김) 까닭 한 줄.
+function PhonePush({ onToast }) {
+  const { t } = useT();
+  const [prefs, setPrefs] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve(window.room.agentPushPrefs?.()).then((p) => { if (alive && p) setPrefs(p); }, () => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, []);
+  const save = async (patch) => {
+    const before = prefs;
+    setPrefs((p) => ({ ...p, ...patch }));
+    try { setPrefs(await window.room.setAgentPushPrefs(patch)); } catch (e) { setPrefs(before); onToast?.(e.message || t('settings.notify.phoneCantRead'), null, 'error'); }
+  };
+  return (
+    <>
+      <h3>{t('settings.notify.phone')}</h3>
+      <div className="set-rows">
+        {prefs ? (
+          <>
+            <div className="set-row">
+              <SetTitle title={t('settings.notify.agentDone')} desc={t('settings.notify.agentDoneDesc')} />
+              <Toggle checked={prefs.agentDone} disabled={!prefs.enabled} onChange={(v) => save({ agentDone: v })} label={t('settings.notify.agentDone')} />
+            </div>
+            <div className="set-row">
+              <SetTitle title={t('settings.notify.agentNeedsYou')} desc={prefs.enabled ? t('settings.notify.agentNeedsYouDesc') : t('settings.notify.phoneOff')} />
+              <Toggle checked={prefs.agentNeedsYou} disabled={!prefs.enabled} onChange={(v) => save({ agentNeedsYou: v })} label={t('settings.notify.agentNeedsYou')} />
+            </div>
+          </>
+        ) : failed ? <p className="hint">{t('settings.notify.phoneCantRead')}</p> : null}
+      </div>
     </>
   );
 }

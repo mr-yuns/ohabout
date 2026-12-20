@@ -92,7 +92,14 @@ export function etagMatches(header, tag) {
 }
 // 폰 알림(docs/mobile-design.md 6절)
 const PUSH_SCOPES = ['important', 'all'];
-const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true };
+const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true, agentDone: true, agentNeedsYou: true };
+// 내 에이전트 세션 알림(Mac 이 POST /api/me/agent-push 로 알림): 끝남·나를 기다림. 켜고 끄는 칸(prefs)이 종류마다 하나예요.
+const AGENT_PUSH_PREF = { agent_done: 'agentDone', agent_needs_you: 'agentNeedsYou' };
+const AGENT_KEY_RE = /^[a-z]+:[A-Za-z0-9._:-]{1,200}$/; // 원격 내 AI 의 세션 키와 같은 모양(app/electron/remoteAi.mjs SOLO_KEY)
+const AGENT_AI_RE = /^[a-z0-9-]{1,40}$/;
+const AGENT_STATES = ['done', 'failed', 'limit'];
+const AGENT_NEEDS = ['approval', 'question', 'plan'];
+const AGENT_REPEAT_MS = 10e3; // 같은 세션·같은 종류가 이 안에 다시 오면 하나만 보내요
 // 알림을 끈 채널에서도 보내는 알림(앱의 notifyRules.mjs ALWAYS_NOTIFY 와 같음). 스레드 답글은 내 글에 달린 것(own)만.
 // game_turn: 대화방 게임의 내 차례(design.md 1.4: 방 알림을 꺼도 받음). 알림 글에는 게임 이름만 싣고 비밀은 싣지 않아요.
 const PUSH_ALWAYS = ['mention', 'question', 'reply', 'decision_request', 'due', 'answer', 'decision', 'turn', 'assign', 'returned', 'game_turn', 'svc_needs_owner', 'svc_ext_ask'];
@@ -2152,13 +2159,17 @@ export function createRoomServer({
     const tr = i18nFor(lang);
     const place = wl && typeof wl.key === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(wl.key) && tr.has(wl.key) ? tr.t(wl.key, wl.params && typeof wl.params === 'object' && !Array.isArray(wl.params) ? wl.params : {}) : '';
     const shown = { ...(sender === data.from ? data : { ...data, from: sender }), ...(place ? { where: String(place).slice(0, 100) } : {}) };
-    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'Oh! About');
+    // 내 에이전트 세션 알림: 제목은 플랫폼 이름(Mac 이 보낸 표시 이름, 내용 아님), 본문은 상태(push.agent_*)
+    const agent = !!AGENT_PUSH_PREF[kind];
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : agent ? (data.name || 'Oh! About') : (data.spaceName || 'Oh! About');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
       // 서비스 봇 알림(svcPhonePush 가 켜졌을 때만 폰으로): 지금 폰은 roomId 가 있으면 그 방, 없으면 홈을 열어요(mobile/src/ui/pushRoute.js)
-      ...(Number.isSafeInteger(data.botId) ? { botId: data.botId } : {}), ...(Number.isSafeInteger(data.runId) ? { runId: data.runId } : {}) };
-    return { title, body, hiddenBody: i18nFor(lang).t('push.hidden'), badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : '' };
+      ...(Number.isSafeInteger(data.botId) ? { botId: data.botId } : {}), ...(Number.isSafeInteger(data.runId) ? { runId: data.runId } : {}),
+      // 내 에이전트 세션: 폰이 그 세션을 열 값만(세션 키·플랫폼·알린 Mac 의 기기 번호·기다리는 종류). 제목·내용·경로는 없어요.
+      ...(agent ? { solo: data.solo, ai: data.ai, ...(data.mac ? { mac: data.mac } : {}), ...(data.need ? { need: data.need } : {}), ...(data.state ? { state: data.state } : {}) } : {}) };
+    return { title, body, hiddenBody: i18nFor(lang).t('push.hidden'), badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : agent ? `agent-${data.solo}` : '' };
   }
   // 알림을 보낼지 정해 보냅니다. 트랜잭션 안에서 불리면 커밋한 뒤에(되돌린 변경을 알리지 않게), 요청 처리가 끝난 다음 차례에 합니다.
   function queuePush(userId, kind, data) {
@@ -2172,6 +2183,14 @@ export function createRoomServer({
     if (!devices.length) return;
     const prefs = pushPrefsOf(userId);
     if (!prefs.enabled) return;
+    const agentPref = AGENT_PUSH_PREF[kind];
+    if (agentPref && prefs[agentPref] === false) return;
+    // 미뤄 둔 에이전트 알림: 그사이 Mac 에서 읽었거나 답했으면(agent_seen) 또는 같은 세션의 더 새 알림으로 바뀌었으면 버려요.
+    if (agentPref && deferred) {
+      const k = `${userId}:${data.solo}`;
+      if (agentWaits.get(k) !== data.deferId) return;
+      agentWaits.delete(k);
+    }
     const room = data.roomId ? q.room.get(data.roomId) : null;
     if (data.roomId && (!room || !canSeeRoom(room.id, userId))) return;
     if (data.messageId) {
@@ -2188,7 +2207,13 @@ export function createRoomServer({
     if (deferred) {
       if (alreadyRead(userId, data)) return;
     } else if (prefs.deferToMac && macActive(userId)) {
-      // Mac 을 쓰는 중: 2분 미뤘다가 그사이 읽지 않았으면 보냅니다.
+      // Mac 을 쓰는 중: 2분 미뤘다가 그사이 읽지 않았으면 보냅니다. 에이전트 알림은 세션마다 하나만 기다리고, Mac 이 agent_seen 을 보내면 지워요.
+      if (agentPref) {
+        const deferId = ++agentWaitSeq;
+        agentWaits.set(`${userId}:${data.solo}`, deferId);
+        later(() => pushNow(userId, kind, { ...data, deferId }, true), pushDeferMs);
+        return;
+      }
       later(() => pushNow(userId, kind, data, true), pushDeferMs);
       return;
     }
@@ -2211,6 +2236,10 @@ export function createRoomServer({
       }
     }
   }
+  // 미뤄 둔 에이전트 알림(사람:세션 키 → 미룬 번호)과 최근에 받은 알림(사람:종류:세션 키 → 시각, 10초 안에 같은 것은 하나만)
+  const agentWaits = new Map();
+  let agentWaitSeq = 0;
+  const agentRecent = new Map();
   // ---------- 앱 아이콘 배지
   // 폰 알림에 실은 배지(안 읽은 수)는 읽어도 그대로 남으므로, 읽음이 바뀌면 그 사람의 iPhone 에 배지 수만 바꾸는 소리 없는 알림을 보냅니다.
   // 같은 사람의 읽음이 잇따르면 badgeGapMs 에 한 번만, 그때의 수로 보냅니다. 기기에 마지막으로 보낸 수와 같으면 보내지 않습니다.
@@ -6374,6 +6403,36 @@ export function createRoomServer({
       deliverPush(d, { ...msg, data: { ...msg.data, recipientId: user.id, notificationSession: d.notification_session } }, 0);
       return { sent: true };
     }),
+    // 내 에이전트 세션 알림(docs/remote-ai.md): 같은 사용자의 Mac 이 홈 세션의 끝남·나를 기다림을 알리면 그 사람의 폰으로 보내요.
+    // Mac 세션만 부를 수 있고 받는 사람은 늘 본인이에요. 세션 제목·내용은 싣지 않아요(서버는 원격 내 AI 의 내용을 모름): 제목은 플랫폼 이름, 본문은 상태.
+    // { kind: 'agent_done', key, ai, name, state } · { kind: 'agent_needs_you', key, ai, name, need } → { queued } · { queued: false, reason: 'off' | 'no_device' | 'no_server' }
+    // { kind: 'agent_seen', key }: Mac 에서 읽었거나 답함 → 미뤄 둔 그 세션의 알림을 지워요. 1분에 30번.
+    R('POST', '/api/me/agent-push', (req, b) => {
+      const user = auth(req);
+      if (user.s_client === 'mobile') throw new HttpError(403, 'mac_only_push', 'errors.mac_only_push');
+      hit(`agentpush:${user.id}`, 30, 'errors.too_fast_5', 60e3);
+      const bad = () => new HttpError(400, 'bad_request', 'errors.bad_request');
+      const kind = b?.kind;
+      const key = b?.key;
+      if (!(kind === 'agent_seen' || AGENT_PUSH_PREF[kind]) || typeof key !== 'string' || !AGENT_KEY_RE.test(key)) throw bad();
+      if (kind === 'agent_seen') { agentWaits.delete(`${user.id}:${key}`); return { ok: true }; }
+      if (typeof b.ai !== 'string' || !AGENT_AI_RE.test(b.ai)) throw bad();
+      if (b.name !== undefined && typeof b.name !== 'string') throw bad();
+      // 표시 이름: 제어·방향 문자를 빼고 한 줄 40자
+      const name = String(b.name || '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      const extra = kind === 'agent_done' ? (AGENT_STATES.includes(b.state) ? { state: b.state } : null) : (AGENT_NEEDS.includes(b.need) ? { need: b.need } : null);
+      if (!extra) throw bad();
+      if (!pushOn) return { queued: false, reason: 'no_server' };
+      if (!q.pushDevicesOf.all(user.id, now()).some(pushSender)) return { queued: false, reason: 'no_device' };
+      const prefs = pushPrefsOf(user.id);
+      if (!prefs.enabled || prefs[AGENT_PUSH_PREF[kind]] === false) return { queued: false, reason: 'off' };
+      const seen = `${user.id}:${kind}:${key}`;
+      if (Date.now() - (agentRecent.get(seen) || 0) < AGENT_REPEAT_MS) return { queued: false, reason: 'repeat' };
+      if (agentRecent.size > 5000) agentRecent.clear();
+      agentRecent.set(seen, Date.now());
+      queuePush(user.id, kind, { solo: key, ai: b.ai, name, mac: user.s_sid || '', ...extra });
+      return { queued: true };
+    }),
     // 폰 알림 설정(사람마다 하나, 모든 폰에 같게): 켬·끔, 범위(important: 멘션·질문·판정·답·결과·차례와 다이렉트 메시지 / all: 모든 새 메시지),
     // 방해 금지 시간(tz 시간대의 HH:MM~HH:MM, null 이면 없음), Mac 을 쓰는 중이면 2분 미루기(deferToMac).
     // 사용자별 설정(Mac·폰이 함께 쓰는 값: favoritePeople · chatGroups). 본인만 읽고 씁니다. 마지막에 쓴 것이 이깁니다(updatedAt 이 늦은 쪽).
@@ -6672,7 +6731,7 @@ export function createRoomServer({
       const user = auth(req);
       const next = pushPrefsOf(user.id);
       const bad = () => new HttpError(400, 'bad_setting', 'errors.bad_setting');
-      for (const k of ['enabled', 'deferToMac']) {
+      for (const k of ['enabled', 'deferToMac', 'agentDone', 'agentNeedsYou']) {
         if (b[k] === undefined) continue;
         if (typeof b[k] !== 'boolean') throw bad();
         next[k] = b[k];

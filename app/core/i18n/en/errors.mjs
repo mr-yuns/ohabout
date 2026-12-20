@@ -357,6 +357,7 @@ export default {
   bad_page_4: "Something went wrong with this request. Update the app and try again.",
   no_message_3: "Question not found.",
   mobile_claim: "Questions can only be researched in the Mac app.",
+  mac_only_push: 'Only the Mac app can send this notification.',
   bad_device: "Something went wrong with this request. Update the app and try again.",
   question_deleted_2: "The question was deleted.",
   closed: "This question is closed.",

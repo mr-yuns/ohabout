@@ -233,3 +233,19 @@ test('올리는 동안 언어가 바뀌면(첫 등록 중이거나 en→ko→en)
     await flow.stop();
   } finally { setLocale('ko'); }
 });
+
+test('내 에이전트 알림(agent_done·agent_needs_you)을 누르면 그 세션으로 갑니다: 세션 키·플랫폼·알린 Mac 만 받고 모양이 틀리면 버림', async () => {
+  const { pushRoute } = await import('../src/ui/pushRoute.js');
+  const mac = 'b'.repeat(24);
+  const t = pushTarget({ ...scope, kind: 'agent_needs_you', solo: 'solo:claude:3f2a', ai: 'claude', mac, need: 'approval', name: 'x' });
+  assert.deepEqual(t, { ...scope, kind: 'agent_needs_you', solo: 'solo:claude:3f2a', ai: 'claude', mac, need: 'approval' });
+  assert.deepEqual(pushRoute(t), { to: 'solo', key: 'solo:claude:3f2a', ai: 'claude', mac });
+  assert.deepEqual(pushTarget({ ...scope, kind: 'agent_done', solo: 'solo:codex:a', ai: 'codex', mac: 'bad', state: 'done' }), { ...scope, kind: 'agent_done', solo: 'solo:codex:a', ai: 'codex' }, '틀린 Mac 번호는 버림');
+  for (const bad of [{ solo: '../x', ai: 'claude' }, { solo: 'solo:claude:a', ai: 'Claude!' }, { solo: 'solo:claude:a' }, { solo: 7, ai: 'claude' }]) {
+    assert.equal(pushTarget({ ...scope, kind: 'agent_done', ...bad }), null, JSON.stringify(bad));
+  }
+  assert.equal(pushTarget({ ...scope, kind: 'other', solo: 'solo:claude:a', ai: 'claude' }), null, '다른 종류는 세션 키로 열지 않음');
+  const app = (await import('node:fs')).readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
+  assert.match(app, /if \(r\.to === 'solo'\) \{/);
+  assert.match(app, /entry\('homeAi\.chat', \{ key: r\.key, ai: r\.ai, name: '', cwd: '', push: true \}\)/);
+});
