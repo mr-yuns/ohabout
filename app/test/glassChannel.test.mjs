@@ -14,7 +14,8 @@ test('승인 띠: 지금 방의 요청과 방이 없는 요청만, 다른 방 �
   assert.deepEqual(approvalsHere(list, 12).map((a) => a.id), [3]);
   assert.deepEqual(approvalsHere(null, 7), []);
   const app = read('App.jsx');
-  assert.match(app, /const hereApprovals = approvalsHere\(waitingApprovals, stripHere\);\n\s+const approvalStrip = hereApprovals\.length > 0 \?/);
+  // 에이전트 세션 안(homeShown)에는 띠가 없어요(설계 agent-activity D3): 그 세션의 요청은 입력칸 위 승인 칸이 보여요.
+  assert.match(app, /const hereApprovals = homeShown \? \[\] : approvalsHere\(waitingApprovals, stripHere\);\n\s+const approvalStrip = hereApprovals\.length > 0 \?/);
   assert.match(app, /onClick=\{\(\) => viewRequest\(hereApprovals\[0\]\)\}/);
 });
 

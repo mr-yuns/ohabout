@@ -119,6 +119,8 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'rm -rf dist && npm run build', description: '빌드 다시 하기' }, signal: o.signal }),
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'git commit -am "export csv"' }, signal: o.signal }),
   ]));
+  // 스스로 이어 답한 차례(빈 말 + attach, 설계 agent-activity 단계 A 촬영의 [작업판 이어] 뒤): shotParts.mjs visAuto
+  if (!p && o.attach) return (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).visAuto(o);
   // 에이전트 진행 표시 촬영(설계 agent-visibility): 작업판·한도 기다림·이어 가기(shotParts.mjs visRun)
   if (p.includes('[작업판') || p.includes('[한도]') || p.startsWith('사용 한도가 풀렸습니다')) return (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).visRun(o, p);
   if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));

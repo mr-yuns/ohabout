@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { trayView, trayHead, taskTail, taskNote, quietFor, hasRunningCommand, bgEditText, agentRunCounts, partTaskState, ago, QUIET_MS, DONE_SHOW_MS } from '../src/lib/aiTasks.js';
+import { trayView, statusView, statusPieces, foldBgEdits, bgSummary, bgEntryText, autoNote, taskTail, taskNote, quietFor, hasRunningCommand, bgEditText, agentRunCounts, partTaskState, ago, QUIET_MS, DONE_SHOW_MS } from '../src/lib/aiTasks.js';
 import { setLocale, t } from '../core/i18n/index.mjs';
 
 const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-ai-tasks-'));
@@ -14,7 +14,7 @@ const src = (p) => new URL(`../src/${p}`, import.meta.url).pathname;
 const entry = path.join(dir, 'entry.jsx');
 fs.writeFileSync(entry, [
   `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
-  `export { BackgroundTray } from ${JSON.stringify(src('components/BackgroundTray.jsx'))};`,
+  `export { AgentStatus } from ${JSON.stringify(src('components/AgentStatus.jsx'))};`,
   `export { PartList, PartsView, TaskBoardCtx, TurnParts } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
@@ -51,11 +51,14 @@ test('trayView: 사람 기다림 → 돌고 있음, 자식은 부모 아래, 한
   assert.deepEqual(trayView([{ nope: 1 }, null, { id: 'x', kind: 'weird', state: 'odd' }], { now: NOW }).live.map((x) => [x.kind, x.state]), [['other', 'running']]);
 });
 
-test('접힌 한 줄·줄 꼬리·둘째 줄 글(ko·en)', () => {
+test('상태 줄 조각·줄 꼬리·둘째 줄 글(ko·en)', () => {
   setLocale('ko');
   try {
-    const v = trayView(BOARD, { now: NOW });
-    assert.equal(trayHead(v, NOW), '백그라운드 작업 3개 · 보조 에이전트 2 · 명령 1 · 마지막 활동 8초 전');
+    const v = statusView(BOARD, { now: NOW });
+    assert.deepEqual(statusPieces(v, NOW), { tone: 'wait', pieces: ['백그라운드 작업 3개 도는 중', '승인 기다리는 중', '마지막 활동 8초 전'] }, '중요한 조각이 앞(좁으면 뒤부터 통째로 뺌)');
+    const agents = statusView([task('x1'), task('x2', { lastAt: NOW - 3e3 })], { now: NOW });
+    assert.deepEqual(statusPieces(agents, NOW), { tone: 'run', pieces: ['보조 에이전트 2개 도는 중', '마지막 활동 방금'] });
+    assert.equal(taskTail(BOARD[0], { now: NOW, brief: true }), '돌고 있음 · 4분 12초', '목록 줄은 상태 · 경과만');
     assert.equal(taskTail(BOARD[0], { now: NOW }), '돌고 있음 · 4분 12초 · 도구 23개 · 8초 전');
     assert.equal(taskTail(BOARD[0], { now: NOW, compact: true }), '돌고 있음 · 4분 12초 · 8초 전');
     assert.equal(taskTail(BOARD[3], { now: NOW, resetAt: NOW + 3600e3 }).startsWith('한도로 멈춤 · '), true);
@@ -63,12 +66,18 @@ test('접힌 한 줄·줄 꼬리·둘째 줄 글(ko·en)', () => {
     assert.equal(taskNote(BOARD[0]), '로그 파일을 비교하는 중');
     assert.equal(taskNote(task('x', { lastTool: 'Bash' })), 'Bash');
     assert.equal(taskNote(BOARD[3]), '', 'rate_limit 같은 코드는 둘째 줄에 쓰지 않음');
-    const onlyEnded = trayView([BOARD[3], BOARD[4]], { now: NOW });
-    assert.equal(trayHead(onlyEnded, NOW), '백그라운드 작업 끝남 · 2개 중 1개 문제');
-    assert.equal(trayHead(trayView([BOARD[5]], { now: NOW }), NOW), '', '30초 지난 끝난 작업만 있으면 줄을 숨김');
+    const onlyEnded = statusView([BOARD[3], BOARD[4]], { now: NOW });
+    assert.deepEqual(statusPieces(onlyEnded, NOW), { tone: 'limit', pieces: ['백그라운드 작업 2개 끝남', '1개 문제'] });
+    // 끝남 줄은 30초가 지나도 남고(내 다음 말 전까지), 내 말 뒤에 끝난 것만 셈
+    const done = [task('e1', { state: 'done', endedAt: NOW - 600e3 }), task('e2', { state: 'done', endedAt: NOW - 5e3 })];
+    assert.deepEqual(statusPieces(statusView(done, { now: NOW }), NOW).pieces, ['보조 에이전트 2개 끝남']);
+    assert.deepEqual(statusPieces(statusView(done, { now: NOW, since: NOW - 60e3 }), NOW).pieces, ['보조 에이전트 1개 끝남']);
+    assert.deepEqual(statusPieces(statusView(done, { now: NOW, since: NOW }), NOW).pieces, [], '다음 요청을 보내면 사라짐');
+    assert.deepEqual(statusPieces(statusView(done, { now: NOW, dismissed: new Set(['e1', 'e2']) }), NOW).pieces, [], '닫으면 사라짐');
     assert.equal(ago(NOW - 2e3, NOW), '방금');
     setLocale('en');
-    assert.equal(trayHead(v, NOW), '3 background tasks · 2 agents · 1 command · Last activity 8s ago');
+    assert.deepEqual(statusPieces(v, NOW).pieces, ['3 background tasks running', 'Waiting for approval', 'Last activity 8s ago']);
+    assert.deepEqual(statusPieces(statusView(done, { now: NOW }), NOW).pieces, ['2 agents finished']);
     assert.equal(taskTail(BOARD[0], { now: NOW }), 'Running · 4m 12s · 23 tools · 8s ago');
   } finally { setLocale('ko'); }
 });
@@ -109,19 +118,32 @@ test('누가 고쳤는지(bgEditBy): 훅의 하위 에이전트 번호 → 그 �
   assert.deepEqual(bgEditBy(board, {}, ['x']), { n: 1, files: ['x'] });
 });
 
-test('BackgroundTray: 접힌 한 줄(펼치기 단추·점), 보일 것이 없으면 알림 칸만', () => {
+test('AgentStatus: 입력칸 위 한 줄(누르면 목록 팝오버), 끝나면 흐린 끝남 줄과 닫기, 보일 것이 없으면 알림 칸만', () => {
   const now = Date.now();
   const live = [{ ...task('a1'), startedAt: now - 60e3, lastAt: now - 3e3 }];
-  const html = draw('ko', React.createElement(m.BackgroundTray, { tasks: live, scope: 'k', canStop: true }));
-  assert.match(html, /class="ai-tray"/);
-  assert.match(html, /aria-expanded="false"/);
-  assert.match(html, /ai-tray-dot run/);
-  assert.match(html, /백그라운드 작업 1개 · 마지막 활동 방금/);
+  const html = draw('ko', React.createElement(m.AgentStatus, { tasks: live, scope: 'k', canStop: true, onOpen() {} }));
+  assert.match(html, /class="ai-status run"/);
+  assert.match(html, /aria-expanded="false" aria-haspopup="dialog"/);
+  assert.match(html, /ai-status-dot run"/, '점은 멈춰 있음(계속 움직이는 표시는 loading.css 의 넷뿐)');
+  assert.match(html, /보조 에이전트 1개 도는 중<\/span><span class="ai-status-piece"> · 마지막 활동 방금/);
   assert.match(html, /aria-live="polite"/);
-  const en = draw('en', React.createElement(m.BackgroundTray, { tasks: live, scope: 'k' }));
-  assert.match(en, /1 background task · Last activity just now/);
-  const none = draw('ko', React.createElement(m.BackgroundTray, { tasks: [{ ...task('old'), state: 'done', endedAt: now - 120e3 }], scope: 'k' }));
-  assert.doesNotMatch(none, /ai-tray"/);
+  assert.doesNotMatch(html, /ai-status-pop/, '목록은 눌러야 떠요');
+  const open = draw('ko', React.createElement(m.AgentStatus, { tasks: live, scope: 'k', canStop: true, open: true, onOpen() {} }));
+  assert.match(open, /class="ai-status-pop" role="dialog"/);
+  assert.match(open, /돌고 있음 · 1분 0초/, '목록 줄 꼬리는 상태 · 경과만');
+  assert.doesNotMatch(open, /도구 23개/);
+  const en = draw('en', React.createElement(m.AgentStatus, { tasks: live, scope: 'k', onOpen() {} }));
+  assert.match(en, /1 agent running/);
+  const done = [{ ...task('d'), state: 'done', startedAt: now - 120e3, endedAt: now - 60e3 }];
+  const dim = draw('ko', React.createElement(m.AgentStatus, { tasks: done, scope: 'k2', since: now - 600e3, onOpen() {} }));
+  assert.match(dim, /class="ai-status done"/);
+  assert.match(dim, /보조 에이전트 1개 끝남/);
+  assert.match(dim, /aria-label="닫기"/);
+  assert.doesNotMatch(draw('ko', React.createElement(m.AgentStatus, { tasks: done, scope: 'k3', since: now, onOpen() {} })), /ai-status"/, '내 다음 말 뒤에는 사라짐');
+  // 지금 차례가 돌면 그 글이 앞에 서요(보조 에이전트 수는 그 꼬리)
+  const turn = draw('ko', React.createElement(m.AgentStatus, { live: React.createElement('span', { className: 'live-time' }, '작업 중 · 5초'), tasks: live, scope: 'k', onOpen() {} }));
+  assert.match(turn, /<span class="ai-status-text"><span class="live-time">작업 중 · 5초<\/span><\/span>/);
+  assert.doesNotMatch(turn, /ai-status-dot/);
 });
 
 test('기록 속 보조 AI 줄: 차례가 끝나도 작업판이 돌고 있다고 하면 "돌고 있음 · 경과"와 점, 한도면 "한도로 멈춤"', () => {
@@ -135,14 +157,54 @@ test('기록 속 보조 AI 줄: 차례가 끝나도 작업판이 돌고 있다�
   const h2 = draw('en', React.createElement(m.TaskBoardCtx.Provider, { value: limited }, React.createElement(m.PartList, { parts: [part], sid: 's' })));
   assert.match(h2, /Stopped at the limit/);
   assert.doesNotMatch(h2, /part-live-dot/);
-  // 끝난 차례의 접은 줄: 보조 에이전트가 아직 돌면 "보조 에이전트 1개 도는 중"
+  // 끝난 차례의 접은 줄에는 꼬리를 두지 않아요(도는지는 입력칸 위 상태 줄 하나가 알림, 설계 agent-activity P2)
   const fold = draw('ko', React.createElement(m.PartsView.Provider, { value: 'compact' }, React.createElement(m.TaskBoardCtx.Provider, { value: board }, React.createElement(m.TurnParts, { parts: [part, { id: 'x', kind: 'text', text: '답' }], sid: 's2', took: 40e3, answer: true }))));
-  assert.match(fold, /보조 에이전트 1개 도는 중/);
+  assert.match(fold, /작업함 · 40초/);
+  assert.doesNotMatch(fold, /보조 에이전트 1개 도는 중/);
 });
 
 test('사전: 새 낱말이 ko·en 모두에 있음', () => {
-  for (const k of ['ai.tasks.head', 'ai.tasks.state.limit', 'ai.limitWait.at', 'ai.live.quiet']) {
+  for (const k of ['ai.tasks.head', 'ai.tasks.runAgents', 'ai.tasks.doneAgents', 'ai.tasks.filesChanged', 'ai.tasks.taskDone', 'ai.tasks.state.limit', 'ai.limitWait.at', 'ai.live.quiet']) {
     setLocale('en'); const en = t(k, { n: 1, time: 'x', t: 'y', ago: 'z' }); setLocale('ko'); const ko = t(k, { n: 1, time: 'x', t: 'y', ago: 'z' });
     assert.ok(en && ko && en !== k && ko !== k, k);
   }
+});
+
+test('차례 사이 편집 줄 묶기(D2): 다음 답에 합치고, 내 말이 먼저 오거나 답이 없으면 회색 줄 하나', () => {
+  const edit = (id, files, extra = {}) => ({ id, type: 'ai', auto: 'edit', text: 'x', at: id, undo: { version: 2, id: `u${id}`, files }, bg: { n: files.length, files: files.slice(0, 5), ...extra } });
+  const plain = [{ id: 'm1', type: 'me' }, { id: 'a1', type: 'ai', text: '답' }];
+  assert.equal(foldBgEdits(plain), plain, '편집 줄이 없으면 같은 배열');
+  const list = [
+    { id: 'm1', type: 'me' }, { id: 'a1', type: 'ai', text: '세 작업을 돌릴게요' },
+    edit('e1', ['content.mjs'], { task: '12번 수정' }), edit('e2', ['roomCache.js', 'quickDecision.test.mjs'], { agents: 2 }),
+    edit('e3', ['chat.mjs', 'chat.mjs', 'messageFixes11.test.mjs', 'x.js']), edit('e4', ['InfoPanel.jsx'], { task: '12번 수정' }), edit('e5', ['Message.jsx'], { task: '12번 수정' }),
+    { id: 'a2', type: 'ai', auto: true, autoTask: '12번 수정', text: '다 끝났어요' },
+    edit('e6', ['a.mjs']), { id: 'm2', type: 'me' },
+    edit('e7', ['b.mjs']),
+  ];
+  const out = foldBgEdits(list);
+  assert.deepEqual(out.map((e) => e.type === 'bgEdits' ? e.id : e.id), ['m1', 'a1', 'a2', 'bg:e6', 'm2', 'bg:e7']);
+  const a2 = out[2];
+  assert.deepEqual(a2.bgEdits.map((e) => e.id), ['e1', 'e2', 'e3', 'e4', 'e5'], '다섯 줄이 다음 답 카드로');
+  assert.equal(list[7].bgEdits, undefined, '받은 줄은 바꾸지 않음');
+  const sum = bgSummary(a2.bgEdits);
+  assert.equal(sum.n, 9);
+  assert.deepEqual(sum.tasks, ['12번 수정']);
+  assert.equal(bgSummary(a2.bgEdits, ['content.mjs']).n, 8, '답 카드가 이미 센 파일은 빼요');
+  assert.equal(bgSummary([edit('z', ['a', 'b', 'c', 'd', 'e', 'f', 'g'])]).n, 7);
+  assert.equal(bgSummary([{ id: 'old', type: 'ai', auto: 'edit', bg: { n: 7, files: ['a', 'b', 'c', 'd', 'e'] } }]).n, 7, '되돌리기 보관이 없는(폰) 줄은 bg.n');
+  assert.equal(bgSummary([edit('y', ['a']), edit('w', ['a'])]).n, 1, '묶음 사이 같은 이름은 한 파일');
+  assert.equal(bgEntryText({ undo: { files: ['a.mjs'] } }), '백그라운드 작업이 파일 1개를 고쳤어요 · a.mjs', 'bg 가 없는 옛 줄');
+  assert.equal(foldBgEdits([edit('f1', ['a']), { id: 'flow', type: 'ai', flowWork: true }]).map((e) => e.id).join(), 'bg:f1,flow', '흐름 작업 줄에는 붙이지 않음');
+});
+
+test('스스로 이어 답한 차례의 끝남 줄: 이름과 걸린 시간(작업판에 있으면)', () => {
+  setLocale('ko');
+  try {
+    assert.equal(autoNote({ autoTask: '폰 화면 점검' }, [task('p', { title: '폰 화면 점검', state: 'done', startedAt: NOW - 252e3, endedAt: NOW })]), '‘폰 화면 점검’ 끝남 · 4분 12초');
+    assert.equal(autoNote({ autoTask: '폰 화면 점검' }, []), '‘폰 화면 점검’ 끝남');
+    assert.equal(autoNote({}), '백그라운드 작업 끝남');
+    setLocale('en');
+    assert.equal(autoNote({ autoTask: 'Phone check' }), '“Phone check” finished');
+  } finally { setLocale('ko'); }
 });

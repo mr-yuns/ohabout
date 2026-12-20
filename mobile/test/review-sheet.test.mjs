@@ -221,7 +221,8 @@ test('[검토] 줄: 시트를 열 수 있는 자리에서만 [검토], 누르는
 
 test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, 쓰는 길(스테이지·되돌리기)은 폰 소스 어디에도 없어요', () => {
   const parts = read('src/ui/AiParts.jsx');
-  assert.match(parts, /<ChangedRow e=\{e\} \/>/);
+  // 차례 사이 편집은 이 줄에 합쳐요(설계 agent-activity D2): 폰은 보기만, 되돌리기는 Mac 에서
+  assert.match(parts, /<ChangedRow e=\{e\} between=\{e\.bgEdits \? bgSummary\(e\.bgEdits\)\.n : 0\} more=\{e\.bgEdits \? <BgEditList items=\{e\.bgEdits\} \/> : null\} \/>/);
   assert.match(parts, /<ReviewSheet req=\{review\}/);
   assert.match(parts, /<SheetAction icon="Doc" onClick=\{\(\) => openReview\(\{ scope: 'uncommitted' \}\)\}>\{t\('review\.open'\)\}<\/SheetAction>/);
   for (const f of ['src/ui/Review.jsx', 'src/bridge/remote.js']) assert.doesNotMatch(read(f), /reviewAct|review\.act|stageHunk|revertHunk|stageAll|revertAll/, f);
