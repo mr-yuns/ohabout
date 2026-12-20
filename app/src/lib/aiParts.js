@@ -529,7 +529,8 @@ export function entryFlags(entries, { working = false } = {}) {
     // 넘겨받은 요청 줄(handoff)·흐름 작업 차례 줄(flowTaskId)은 상태를 따로 보여요(넘기는 중·확인 필요·할 일 줄·확인 카드). 차례가 실패하면 오류 줄이 남고,
     // 확인 카드로 이어 가는 동안(보내지 않고 멈춘 차례)에 "답을 받지 못했어요"를 붙이지 않아요.
     const unanswered = e.type === 'me' && !e.handoff && !e.flowTaskId && !working && !answered;
-    if (['ai', 'error'].includes(e.type)) answered = true;
+    // 차례 사이 편집 묶음(foldBgEdits 의 bgEdits 줄)은 묶기 전처럼(낱줄은 type 'ai') 뒤에 오면 그 앞의 말에 "답을 받지 못했어요"를 붙이지 않아요.
+    if (['ai', 'error', 'bgEdits'].includes(e.type)) answered = true;
     if (e.type === 'me' && lastMe < 0 && !e.flowTaskId && !e.steered) lastMe = i; // 일하는 중에 이어 넣은 말은 고쳐 보내기·다시 하기의 대상이 아님
     // 마지막 답(또는 마지막 내 말이 실패한 줄): [다시 하기]를 붙입니다. 실패 줄은 내 대화 요청의 실패(userEntryId)만입니다.
     // 할 일 제안·주간 정리·질문 조사·흐름 작업의 실패에 붙이면 엉뚱하게 마지막 내 말을 다시 보내게 됩니다.
