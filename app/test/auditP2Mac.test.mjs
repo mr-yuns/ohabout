@@ -99,7 +99,7 @@ test('MF-16: 서버와 끊긴 동안 접속 중 창은 숫자 없이 끊겼다�
   assert.doesNotMatch(online, /api\(|\/api\/online/);
   assert.match(read('src/App.jsx'), /onlinePeople=\{connected && spaceOnline\.fresh \? spaceOnline\.rows : null\}/);
   assert.match(online, /const list = offline \? \[\] :/);
-  assert.match(online, /\{offline \|\| !people \? t\('nav\.rail\.onlineMenu'\) : t\('nav\.rail\.onlineHeadAll'/);
+  assert.match(online, /\{offline \|\| !people \? t\('nav\.rail\.onlineMenu'\) : legacy \? t\('nav\.rail\.onlineHead', \{ n: counts\.online \}\) : t\('nav\.rail\.onlineHeadAll'/);
   assert.match(online, /\{offline && <div className="menu-empty" role="status">\{t\('nav\.rail\.onlineOffline'\)\}<\/div>\}/);
   assert.match(online, /\{!offline && people && people\.length === 0 && /, '끊긴 동안 "접속 중인 사람이 없어요" 없음');
   assert.equal(ko('nav.rail.onlineOffline'), '연결이 끊겨 접속 상태를 볼 수 없어요.');

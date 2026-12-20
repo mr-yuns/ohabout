@@ -172,7 +172,7 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 사용자 관리
   assert.match(appSrc, /api\('GET', '\/api\/online\?presence=1&all=1'\)/, '내 모든 워크스페이스의 접속 점(전체 워크스페이스 보기와 같은 범위)');
   // 접속자 수·목록은 서버가 숨긴 계정을 뺀 구성원 목록(/api/online?members=1)으로 세요. hiddenIds 는 관리하는 사람에게만 오므로
   // 앱이 hiddenIds 로 거르면 일반 구성원 화면에서 숨긴 계정까지 셌음(역할별 확인은 test/onlineCount.test.mjs).
-  assert.match(appSrc, /const onlineCount = connected \? spaceOnline\.online \?\? 0 : 0;/, '막대 숫자 = 목록 머리 접속 수');
+  assert.match(appSrc, /const onlineCount = connected \? spaceOnline\.online : null;/, '막대 숫자 = 목록 머리 접속 수(받기 전에는 숫자 없음)');
   assert.doesNotMatch(appSrc, /hiddenIds \|\| \[\]\)\.includes\(id\)/);
   assert.match(readKoSource(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
 });

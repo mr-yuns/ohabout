@@ -162,7 +162,7 @@ test('U-022: 막대 말풍선은 오른쪽, 가입 신청 이름에 수, 읽어 
   assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} side="right" className="rail-tip dock-item">/);
   assert.match(rail, /const named = badge > 0 && !counted \?/);
   assert.match(rail, /<RailButton label=\{label\} counted badge=\{count\} className="rail-attn"/);
-  assert.match(rail, /<RailButton label=\{t\('nav\.rail\.online', \{ n: count \}\)\} counted badge=\{count\}/);
+  assert.match(rail, /<RailButton label=\{count == null \? t\('nav\.rail\.onlineMenu'\) : t\('nav\.rail\.online', \{ n: count \}\)\} counted badge=\{count \?\? 0\}/);
   assert.match(src('../core/i18n/ko/nav.mjs'), /approvalsLabel: '가입 신청 \{n\}',/);
 });
 

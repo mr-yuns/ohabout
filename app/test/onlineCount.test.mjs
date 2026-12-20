@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createRoomServer } from '../../server/src/server.js';
 import { appClient, openSocket, PROTO_HEADER } from '../../server/test/support/client.js';
-import { createOnlineFeed, onlineCounts, onlineKey, onlinePath, onlineRows, presenceTouches, readOnline } from '../src/lib/onlineCount.js';
+import { createOnlineFeed, onlineCounts, onlineKey, onlinePath, onlineRows, presenceTouches, readOnline, spacesEventTouches } from '../src/lib/onlineCount.js';
 
 // 소켓은 서버 시험과 같은 ws(서버 폴더에만 있음)
 const WebSocket = createRequire(new URL('../../server/package.json', import.meta.url))('ws');
@@ -167,10 +167,132 @@ test('받기: 옛 서버(members=1 모름)면 상관있는 접속 사건마다 �
   feed.stop();
 });
 
+test('받기: 실패하면 점점 긴 간격으로 다시 받고(횟수 한도), 성공하거나 워크스페이스를 바꾸면 처음 간격부터', async () => {
+  // 예전: 실패하면 표시만 남고 다시 받지 않아 Mac 막대가 '불러오는 중'에 멈췄어요(검토 지적 1, 재현 feedfail.mjs).
+  const { api, calls } = fakeApi();
+  const seen = [];
+  const feed = createOnlineFeed({ api, onChange: (d) => seen.push(d), wait: 5, retry: [10, 30, 60] });
+  const spaces = [{ id: 1, isDefault: true, memberIds: [1] }, { id: 7, memberIds: [1] }];
+  feed.set({ space: spaces[0], spaces, ready: true });
+  calls[0].reject(new Error('500'));
+  await wait(5);
+  assert.equal(calls.length, 1, '바로 다시 받지 않음');
+  await wait(15);
+  assert.equal(calls.length, 2, '첫 간격(10ms) 뒤 다시');
+  calls[1].reject(new Error('500'));
+  await wait(15);
+  assert.equal(calls.length, 2, '둘째 간격은 더 김(30ms)');
+  await wait(30);
+  assert.equal(calls.length, 3);
+  calls[2].reject(new Error('500'));
+  await wait(80);
+  assert.equal(calls.length, 4);
+  calls[3].reject(new Error('500'));
+  await wait(120);
+  assert.equal(calls.length, 4, '간격을 다 쓰면 멈춤');
+  // 다른 일(다시 연결)이 오면 다시 받고, 성공하면 다음 실패는 첫 간격부터
+  feed.refresh();
+  await wait(20);
+  assert.equal(calls.length, 5);
+  calls[4].resolve({ members: true, users: [{ id: 1, name: '나', online: true }] });
+  await tick(); await tick();
+  assert.equal(seen.length, 1);
+  feed.refresh();
+  await wait(20);
+  calls[5].reject(new Error('500'));
+  await wait(20);
+  assert.equal(calls.length, 7, '성공 뒤 실패는 첫 간격(10ms)부터');
+  // 워크스페이스를 바꾸면 걸린 다시 받기를 버리고 바로 새 워크스페이스를 받음
+  calls[6].reject(new Error('500'));
+  await tick();
+  feed.set({ space: spaces[1], spaces, ready: true });
+  assert.equal(calls.length, 8);
+  assert.equal(calls[7].path, '/api/online?spaceId=7&members=1');
+  calls[7].reject(new Error('500'));
+  await wait(20);
+  assert.equal(calls.length, 9, '새 워크스페이스도 첫 간격부터');
+  // 긴 다시 받기 간격을 기다리는 중에 다시 연결되면 짧게(wait) 받음
+  feed.stop();
+  const slow = fakeApi();
+  const f2 = createOnlineFeed({ api: slow.api, wait: 5, retry: [10000] });
+  f2.set({ space: spaces[0], spaces, ready: true });
+  slow.calls[0].reject(new Error('500'));
+  await tick(); await tick();
+  f2.refresh();
+  await wait(20);
+  assert.equal(slow.calls.length, 2);
+  f2.stop();
+});
+
+test('받기: 사건 여러 개를 0.5초(wait) 안에 모아 한 번만 받고, 공간 바뀜 알림은 지금 보는 범위일 때만', async () => {
+  const { api, calls } = fakeApi();
+  const feed = createOnlineFeed({ api, wait: 30 });
+  const spaces = [{ id: 1, isDefault: true, memberIds: [1, 2] }, { id: 7, memberIds: [1, 2] }, { id: 8, memberIds: [1] }];
+  feed.set({ space: spaces[1], spaces, ready: true });
+  calls[0].resolve({ members: true, users: [{ id: 1, name: '나', online: true }] });
+  await tick(); await tick();
+  feed.refresh(); feed.spacesChanged(7); feed.refresh(); feed.spacesChanged(undefined);
+  await wait(10);
+  assert.equal(calls.length, 1, '모으는 동안은 받지 않음');
+  await wait(40);
+  assert.equal(calls.length, 2, '모아 한 번만');
+  calls[1].resolve({ members: true, users: [{ id: 1, name: '나', online: true }] });
+  await tick(); await tick();
+  feed.spacesChanged(8); // 다른 팀 워크스페이스
+  await wait(50);
+  assert.equal(calls.length, 2, '지금 보지 않는 워크스페이스의 알림은 받지 않음');
+  // 전체 워크스페이스: 내 워크스페이스 가운데 하나면 받고, 모르는 워크스페이스(다른 회사 관리 알림 등)는 받지 않음
+  feed.set({ space: spaces[0], spaces, ready: true });
+  calls[2].resolve({ members: true, users: [{ id: 1, name: '나', online: true }] });
+  await tick(); await tick();
+  feed.spacesChanged(99);
+  await wait(50);
+  assert.equal(calls.length, 3);
+  feed.spacesChanged(8);
+  await wait(50);
+  assert.equal(calls.length, 4);
+  calls[3].resolve({ members: true, users: [{ id: 1, name: '나', online: true }] });
+  await tick(); await tick();
+  // 새 워크스페이스에 들어가 내 워크스페이스 목록이 바뀌면(전체 보기) 다시 받음. 같은 목록이면 받지 않음
+  feed.set({ space: spaces[0], spaces: [...spaces], ready: true });
+  assert.equal(calls.length, 4);
+  feed.set({ space: spaces[0], spaces: [...spaces, { id: 9, memberIds: [1] }], ready: true });
+  assert.equal(calls.length, 5);
+  feed.stop();
+  assert.equal(spacesEventTouches(spaces[1], spaces, 7), true);
+  assert.equal(spacesEventTouches(spaces[1], spaces, 8), false);
+  assert.equal(spacesEventTouches(spaces[0], spaces, 8), true);
+  assert.equal(spacesEventTouches(spaces[0], spaces, 99), false);
+  assert.equal(spacesEventTouches(spaces[0], spaces, undefined), true, '옛 서버(spaceId 없음)는 늘');
+});
+
+test('받기: 옛 서버면 받은 목록에 legacy 표시(머리는 예전 접속 중 N명)', async () => {
+  const { api, calls } = fakeApi();
+  const seen = [];
+  const feed = createOnlineFeed({ api, onChange: (d) => seen.push(d), wait: 5 });
+  const space = { id: 1, isDefault: true, memberIds: [1, 2] };
+  feed.set({ space, spaces: [space], ready: true });
+  calls[0].resolve({ users: [{ id: 1, name: '나' }, { id: 2, name: '둘' }], total: 3 });
+  await tick(); await tick();
+  assert.equal(seen.at(-1).legacy, true);
+  feed.refresh();
+  await wait(20);
+  calls[1].resolve({ members: true, users: [{ id: 1, name: '나', online: true }] });
+  await tick(); await tick();
+  assert.equal(seen.at(-1).legacy, false);
+  feed.stop();
+  const rail = src('src/components/Rail.jsx');
+  assert.match(rail, /legacy \? t\('nav\.rail\.onlineHead', \{ n: counts\.online \}\) : t\('nav\.rail\.onlineHeadAll'/);
+  assert.match(src('../mobile/src/ui/OnlinePeople.jsx'), /feed\.legacy \? t\('nav\.rail\.onlineHead', \{ n: feed\.online \}\) : t\('nav\.rail\.onlineHeadAll'/);
+  assert.match(src('src/App.jsx'), /onlineLegacy=\{spaceOnline\.legacy\}/);
+});
+
 test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 홈 접속자 줄·시트가 useSpaceOnline 하나', () => {
   const app = src('src/App.jsx');
   assert.match(app, /import \{ useSpaceOnline \} from '\.\/lib\/onlineCount\.js';/);
-  assert.match(app, /const onlineCount = connected \? spaceOnline\.online \?\? 0 : 0;/);
+  // 받기 전·바꾸는 중·끊김: 숫자 없음(배지 없음, 화면 읽기는 '현재 접속자')
+  assert.match(app, /const onlineCount = connected \? spaceOnline\.online : null;/);
+  assert.match(app, /if \(msg\.type === 'spaces\.changed'\) onlineFeed\.current\?\.spacesChanged\(msg\.spaceId\);/);
   assert.match(app, /onlinePeople=\{connected && spaceOnline\.fresh \? spaceOnline\.rows : null\}/);
   assert.match(app, /onlineFeed\.current\?\.presence\(msg\.userId, msg\.online\)/);
   assert.doesNotMatch(app, /hiddenIds \|\| \[\]\)\.includes\(id\)/, '숨김을 앱이 hiddenIds 로 거르지 않음(일반 구성원에게는 늘 비어 있음)');
@@ -179,12 +301,24 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 홈 접속자 
   assert.doesNotMatch(rail, /\/api\/online/, '목록을 따로 받지 않음(App 의 목록 하나)');
   assert.match(rail, /nav\.rail\.onlineHeadAll/);
   assert.match(rail, /u\.online \? <i className="presence" \/> : null/);
+  assert.match(rail, /label=\{count == null \? t\('nav\.rail\.onlineMenu'\) : t\('nav\.rail\.online', \{ n: count \}\)\} counted badge=\{count \?\? 0\}/);
+  assert.match(rail, /'room\.presence\.offline'/, 'Mac 창은 기존 오프라인 그대로');
+  // 머리는 한 줄(긴 워크스페이스 이름은 말줄임): 두 줄이 되면 아래 44px 굴림 높이와 겹쳐요
+  assert.match(rail, /className="menu-label rpop-head online-menu-head"/);
+  assert.match(src('src/styles.css'), /\.online-menu-head \{ white-space: nowrap; min-width: 0; \}\n\.online-menu-head > span \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(src('src/styles.css'), /\.online-list \{ max-height: min\(calc\(60vh - 44px\), 420px\); overflow-y: auto; \}/, 'Mac 창은 머리를 두고 목록만 굴림(창 60vh 안에서 겹친 스크롤 없음)');
   const phone = src('../mobile/src/ui/OnlinePeople.jsx');
   assert.match(phone, /import \{ useSpaceOnline \} from '@app\/lib\/onlineCount\.js';/);
   assert.match(phone, /nav\.rail\.onlineHeadAll/);
   assert.match(phone, /u\.online \? <span className="presence"/);
-  assert.match(src('../mobile/src/ui/Home.jsx'), /sub=\{<><SpaceSwitcher c=\{c\} \/><OnlineLine c=\{c\} active=\{active\} \/><\/>\}/);
+  // 폰 안에서는 프로필과 같은 '접속 안 함', 줄의 화면 읽기 이름은 보이는 글 그대로(aria-label 없음)
+  assert.match(phone, /u\.title \|\| t\(u\.online \? 'room\.presence\.online' : 'mobile\.profile\.offline'\)/);
+  assert.doesNotMatch(phone, /room\.presence\.offline/);
+  assert.match(phone, /<button type="button" className="big-sub-btn online-line" aria-haspopup="dialog" aria-expanded=\{open\} onClick=/);
+  assert.match(phone, /else if \(m\?\.type === 'spaces\.changed'\) spacesChanged\(m\.spaceId\);/);
+  const home = src('../mobile/src/ui/Home.jsx');
+  assert.match(home, /sub=\{<><SpaceSwitcher c=\{c\} \/><OnlineLine c=\{c\} active=\{active\} pullRef=\{onlinePull\} \/><\/>\}/);
+  assert.match(home, /const pullHome = useCallback\(async \(\) => \{ onlinePull\.current\?\.\(\); await c\.pullAll\(\); \}, \[c\.pullAll\]\);/, '당겨서 새로 고치면 접속자 목록도');
 });
 
 test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구성원·회사 관리자·앱 관리자·관리자가 숨긴 본인·스스로 숨은 본인·다른 회사 관리자', async (t) => {
