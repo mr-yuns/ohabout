@@ -17,7 +17,7 @@ after(() => setLocale(original));
 
 const KEY = 'games.omok.note.undoOther';
 const PARAMS = { name: 'Dana' };
-const KO_TEXT = 'Dana님이 방금 둔 수를 무르자고 해요';
+const KO_TEXT = 'Dana 님이 방금 둔 수를 무르자고 해요';
 const EN_TEXT = 'Dana asked to undo the last move';
 const ko = createI18n('ko').t;
 const en = createI18n('en').t;

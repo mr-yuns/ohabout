@@ -44,7 +44,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
+import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, phoneStartMode } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -122,7 +122,7 @@ import { createAskSession, joinedRoomsOf } from './askTools.mjs';
 import { askNoticeKey } from '../core/appActions.mjs';
 import { BotMemory } from './botMemory.mjs';
 import { MyStyle, routeSealed } from './myStyle.mjs';
-import { liveLines } from '../core/botMemoryMerge.mjs';
+import { liveLines, restoreInput } from '../core/botMemoryMerge.mjs';
 import { shelf } from './roomShelf.mjs';
 import { ChatStore } from './chatStore.mjs';
 import { SearchFill } from './searchFill.mjs';
@@ -428,6 +428,16 @@ const conn = new Connection();
 // 이 Mac 의 이름(서버의 기기 목록과 폰의 "내 Mac" 목록에 보임). 끝의 .local 은 뺍니다.
 const macName = () => (hostname() || 'Mac').replace(/\.local$/i, '').slice(0, 60);
 conn.configure({ device: macName() });
+// 사람에게 보이는 이 Mac 이름(PH-023): 설정 › 로그인한 기기에서 바꾼 이름(서버 label), 없으면 자동 이름(macName). macName 은 서버에 알리는 기기 값·나가는 글 검사에 그대로 써요.
+let macLabel = '';
+let macLabelGen = 0; // 로그아웃·계정 바뀜마다 올려 옛 계정의 늦은 답이 새 계정의 이름을 덮지 않게
+const macShownName = () => macLabel || macName();
+const refreshMacLabel = () => {
+  const gen = macLabelGen;
+  return conn.api('GET', '/api/me/devices').then((r) => { if (gen === macLabelGen) macLabel = String(r?.devices?.find((d) => d.current)?.device || '').slice(0, 60); }, () => {});
+};
+// 로그아웃·계정 전환·세션 끝: 그 계정에서 붙인 이 Mac 이름을 잊어요(다음 계정의 서비스 봇·작업 흐름에 옛 이름이 가지 않게, 감사 참고7)
+const forgetMacLabel = () => { macLabelGen += 1; macLabel = ''; };
 let presence = null; // 이 Mac 을 쓰고 있는지 살피는 것(앱이 준비되면 시작)
 const pendingApprovals = new Map();
 let approvalSeq = 1;
@@ -652,6 +662,13 @@ function denyAllApprovals() {
 
 // 이 Mac(이 앱 설치본)을 가리키는 번호: 같은 계정으로 앱을 여러 개 켰을 때 질문을 한 곳만 맡게 하는 데 씁니다.
 if (!store.get('deviceId')) store.set('deviceId', randomUUID());
+// 바꾼 기기 이름을 이어받는 설치 번호(감사 P2-2): 로그인할 때만 서버에 보내고(서버는 SHA-256만 둠) 다른 곳에는 싣지 않아요.
+// deviceId 는 서비스 봇의 실행 Mac 등으로 같은 계정에 보이는 값이라 따로 만들어요. 같은 이름의 남의 로그인이 내가 붙인 이름을 얻지 못하게.
+// 서버 주소(origin)마다 따로 만들어 installTags 에 둬요(감사 참고 B, 서버끼리 같은 설치를 이어 보지 못하게. account.mjs installTag).
+const installTags = () => { const all = store.get('installTags'); return all && typeof all === 'object' && !Array.isArray(all) ? all : {}; };
+const installTagNow = () => account.installTag((origin) => (Object.hasOwn(installTags(), origin) ? installTags()[origin] : ''), (origin, tag) => store.set('installTags', { ...installTags(), [origin]: tag }), store.get('serverUrl'));
+const INSTALL_PATHS = new Set(['/api/login', '/api/password/reset-finish', '/api/password/recovery/finish']);
+const withInstall = (path, body) => (INSTALL_PATHS.has(path) && body && typeof body === 'object' ? { ...body, install: installTagNow() } : body);
 // 질문의 첨부는 앱 전용 폴더(userData/attachments/<질문 번호>/)에만 내려받고, 조사가 끝나면 지웁니다.
 // 종단간 암호화의 열쇠 보관소: 내 개인 열쇠와 공간·방 열쇠를 로그인해 있는 동안 메모리에 둡니다(로그아웃·만료 때 지움).
 // 화면(렌더러)에는 열쇠를 넘기지 않습니다.
@@ -1166,7 +1183,7 @@ const svcKeys = () => (vault.unlocked && vault.me ? { userId: vault.me.userId, p
 const googleStore = new GoogleStore({ file: join(app.getPath('userData'), 'google.bin'), safeStorage: keychainStorage });
 const google = new GoogleService({
   store: googleStore, key: () => (orchestrator.me?.id ? `${store.scopeBase()}|${orchestrator.me.id}` : null),
-  api: (method, path, body) => secureConn.api(method, path, body), device: () => String(store.get('deviceId') || ''), deviceName: () => macName(),
+  api: (method, path, body) => secureConn.api(method, path, body), device: () => String(store.get('deviceId') || ''), deviceName: () => macShownName(),
   // 개발 실행의 화면 확인용: ROOM_TEST_OPEN_LOG 에 파일을 주면 동의 화면 주소를 시스템 브라우저 대신 그 파일에 적어요(시험 브라우저로 열어 눌러 봐요)
   open: (url) => (devEnv('ROOM_TEST_OPEN_LOG') ? appendFileSync(devEnv('ROOM_TEST_OPEN_LOG'), `${url}\n`) : shell.openExternal(url)), endpoints: googleEndpoints(devEnv('OHABOUT_GOOGLE_BASE')),
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
@@ -1200,7 +1217,7 @@ svcRunner.on('asks', (list) => send('svcBots:asks', list));
 svcRunner.on('notice', (n) => send('svcBots:notice', n));
 const svcIpc = createSvcIpc({
   session: () => JSON.stringify([conn.serverUrl, orchestrator.me?.id, vault.generation, orchestrator.epoch]),
-  api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), deviceName: () => macName(),
+  api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), deviceName: () => macShownName(),
   runner: svcRunner, home: svcHome,
   respond: (id, answer) => { const pending = pendingApprovals.get(id); if (!pending) return false; pending.finish(answer, 'user', ''); return true; },
   maxRuns: { get: () => store.get('svcBotsMaxRuns'), set: (n) => store.set('svcBotsMaxRuns', n) },
@@ -1330,7 +1347,7 @@ const workspaceSync = new WorkspaceSync({
   api: (method, path, body) => secureConn.api(method, path, body),
   me: () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey } : null),
   record: (roomId) => workspaces.get(roomId), save: (roomId, patch) => workspaces.save(roomId, patch, 'takeover'), recent: (roomId) => workspaces.recent(roomId), title: (roomId) => search.rooms.get(roomId)?.title || '',
-  enabled: () => orchestrator.me?.features?.workspaces === true, device: () => String(store.get('deviceId') || ''), deviceName: () => macName(),
+  enabled: () => orchestrator.me?.features?.workspaces === true, device: () => String(store.get('deviceId') || ''), deviceName: () => macShownName(),
   // 서버 줄이 다른 Mac 의 것: 이 Mac 의 작업 공간은 그대로 두고 패널·폰에 알림 줄(바뀔 때만 저장해 다시 올리기가 돌지 않게)
   onElsewhere: (roomId, other) => {
     const rec = workspaces.get(roomId);
@@ -1468,6 +1485,17 @@ const remoteAi = new RemoteAi({
     aiImageFull: (ref) => aiImages.full(ref),
     soloStart: remoteSoloStart,
     soloSend: remoteSoloSend,
+    // 폰 새 작업의 여러 파일(solo.file, PH-018 후속): 다 받은 파일을 Mac 새 작업 화면의 첨부와 같은 보관소(soloFiles, 내용으로 그림인지 봄)에 둬요.
+    // 이 Mac 에 있는 작업에만(폰의 새 작업은 solo.start 가 soloStore 에 줄을 만든 뒤 파일을 보내요, 감사 P2-5). 없는 작업 이름으로 칸을 늘리지 않게
+    soloFile: (key, file) => {
+      needUser();
+      const k = soloNo(key);
+      if (!soloStore.get(k)) throw Object.assign(localError(t('main.remoteAi.taskNotFound')), { code: 'bad_request', remote: true });
+      return soloFiles.stage(soloSlot(k), file);
+    },
+    soloFileDrop: (id) => soloFiles.discard(id),
+    soloFileStaged: (id) => soloFiles.staged.has(String(id)), // 보내기가 실패했을 때 이미 요청 폴더로 옮긴 번호를 가려 잊게(감사 참고 C)
+    soloKnown: (key) => { try { return !!soloStore.get(soloNo(key)); } catch { return false; } }, // 첫 조각에서 미리 봄(조각을 다 받은 뒤가 아니라)
     soloStop: (key) => { needUser(); return orchestrator.cancel(soloNo(key)); },
     // 폰 목록 줄의 밀기·길게 누르기(P2): Mac 화면의 solo:pin·solo:rename·solo:fork·solo:manage 와 같은 실행부.
     // 삭제는 폰이 확인 시트로 물은 뒤에만 와서 Mac 확인 창을 다시 띄우지 않아요(confirmed). 다른 정리와 겹치면 runManage 가 막아요.
@@ -1594,11 +1622,13 @@ async function remoteInfo() {
     return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m, ...efforts(m) })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
   };
   // 새 작업이 시작할 값(플랫폼마다 마지막으로 고른 모델·추론 강도, solo.create 와 같은 scopedAiOptions): 폰 새 작업 시트가 처음에 이 값을 골라 둬요(D20).
+  // mode: 새 작업이 시작할 승인 방식(Mac 새 작업 화면의 승인 방식 단추와 같은 값: 고른 것, 없으면 Claude 는 내 설정의 defaultMode, Codex 는 내 Codex 설정이 여는 방식). 폰 새 작업 시트의 승인 방식 칩(PH-018)
   const lastOf = async (id) => {
     if (!ai[id]?.available) return null;
     const models = isAcpPlatform(id) ? acpModels(acpCatalog.get(id).settings) : await modelCatalog.models(id).catch(() => []);
     const o = normalizeAiOptions(id, scopedAiOptions(store.get('prefs') || {}, id, null), models);
-    return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: o.effort || '' } : {}) };
+    const mode = isAcpPlatform(id) ? o.approval || '' : id === 'claude' ? claudeMode(o, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : o.approval || (await codexOwnDefaults()).mode || '';
+    return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: o.effort || '' } : {}), mode };
   };
   const ids = CHAT_PLATFORM_IDS.filter((id) => ai[id]?.connected === true);
   const lists = await Promise.all(ids.map(choicesOf));
@@ -1607,6 +1637,7 @@ async function remoteInfo() {
     device: macName(),
     agentSessionModels: true,
     startEffort: true, // 새 작업(solo.start)에 고른 추론 강도(effort)를 받아 모델과 함께 그 작업에 적고 기억해요. 옛 Mac 은 없어서 폰이 추론 강도 막대를 숨겨요.
+    startMode: true, // 새 작업(solo.start)에 고른 승인 방식(mode)을 받아요(PH-018, 보호를 크게 낮추는 방식은 빼고). 옛 Mac 은 없어서 폰이 새 작업 시트에 승인 방식 칩을 그리지 않아요.
     roomFolder: true, // 작업 공간 열기·[시작]·[넘기기]에 폰이 고른 폴더(folder)를 받아요(3b 검토 F9). 옛 Mac 은 없어서 폰이 Mac 에서 고르라고 안내해요.
     ais: ids.map((id, i) => ({ id, name: platformName(id), connected: true, ok: !!ai[id]?.available && ai[id].login !== 'needed', available: !!ai[id]?.available, ...(ai[id]?.login ? { login: ai[id].login } : {}), choices: lists[i], ...(lasts[i] ? { last: lasts[i] } : {}) })),
     folders: soloStore.recentFolders().filter(usable).slice(0, 30),
@@ -1628,12 +1659,13 @@ async function remoteTaskOptions(rawKey, patch) {
   return remoteScopeOptions(optionAi(parseSolo(key).ai), { key }, patch);
 }
 // 폰이 고른 모델·추론 강도를 Mac 화면의 AiMeter 와 같은 범위 칸에 저장하고 지금 값을 돌려줘요(에이전트 작업 { key } · 작업 공간 { roomId }).
-async function remoteScopeOptions(ai, where, patch) {
+// fields: 고칠 칸. 폰 요청은 모델·추론 강도만이고, 새 작업을 시작할 때만 Mac 이 확인한 승인 방식 칸도 함께 적어요(remoteSoloStart, phoneStartMode).
+async function remoteScopeOptions(ai, where, patch, fields = ['model', 'effort']) {
   if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
   const scope = aiOptionScope(ai, where, soloStore, search.rooms);
   const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
   if (patch) {
-    const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
+    const keys = fields.filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
     const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
     const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
     const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
@@ -1652,17 +1684,21 @@ async function remoteScopeOptions(ai, where, patch) {
 // effort 를 주면(새 폰의 새 작업 시트: 플랫폼 → 모델 → 추론 강도) 고른 모델·추론 강도를 Mac 새 작업 화면의 칩에서 고른 것과 같게 적어요:
 // 그 작업 칸에 저장하고 플랫폼마다 마지막 값으로 기억해요(remoteTaskOptions = ai:setOptions { key } 와 같은 맞추기, D20).
 // 값이 맞지 않으면 작업을 만들기 전에 거절해요. effort 가 없으면(옛 폰) 예전처럼 모델만 그 작업에 두고 나머지는 마지막 값으로 시작해요.
-async function remoteSoloStart(rawAi, folder, model, effort) {
+// mode(새 폰의 승인 방식 칩, PH-018): Mac 새 작업 화면의 목록에 있는 값만 받고, 보호를 크게 낮추는 방식(모든 권한 건너뛰기·전체 접근)과 Codex 계획 모드는
+// 작업을 만들기 전에 거절해요(phoneStartMode). 고른 값은 그 작업 칸에 적고 플랫폼마다 마지막 값으로 기억해요(Mac 새 작업 화면에서 고른 것과 같음).
+async function remoteSoloStart(rawAi, folder, model, effort, mode) {
   needUser();
   const ai = homeAiNo(rawAi);
   const solo = orchestrator.solo;
   const { cwd } = remoteFolder(folder, { recentFolders: soloStore.recentFolders(), defaultFolder: defaultWorkFolderNow(), confirmed: (f) => solo.folderConfirmed(f), exists: (f) => existsQuietly(f, existsSync) });
   const chosen = await chosenSoloModel(ai, model);
-  if (effort === undefined) return solo.create(ai, cwd, { model: chosen });
-  const picked = { model: chosen, ...(AI_KEYS[ai].includes('effort') ? { effort } : {}) };
+  const modePatch = mode === undefined ? null : phoneStartMode(ai, mode);
+  if (mode !== undefined && !modePatch) throw localError(t('main.remoteAi.modeMacOnly'));
+  if (effort === undefined && !modePatch) return solo.create(ai, cwd, { model: chosen });
+  const picked = { model: chosen, ...(effort !== undefined && AI_KEYS[ai].includes('effort') ? { effort } : {}), ...(modePatch || {}) };
   aiOptionsPatch(ai, picked); // 모양 확인(맞지 않으면 여기서 거절, 작업은 만들지 않음)
   const key = await solo.create(ai, cwd, { model: chosen });
-  await remoteTaskOptions(key, picked);
+  await remoteScopeOptions(optionAi(ai), { key }, picked, ['model', 'effort', ...Object.keys(modePatch || {})]);
   return key;
 }
 // 폰에서 작업 공간을 열·[시작]·[넘기기] 때 폴더가 없으면 폰이 고른 폴더를 이 대화에 연결해요(3b 검토 F9). 부르는 곳은 openWorkspace 의 폴더 없음 자리뿐(G5).
@@ -1694,13 +1730,16 @@ function remoteImage(files, slot, image) {
   if (!rec.image) { files.discard(rec.id); throw localError(t('main.app.onlyImagesAttachedPhone')); }
   return [rec.id];
 }
-// 폰에서 홈 대화로 보내기: solo:chat 과 같은 경로(명령·앱 명령 없이 글과 작은 그림만). 확인 창이 필요한 대화는 거절합니다(prepare 의 remote).
-async function remoteSoloSend(rawKey, text, image) {
+// 폰에서 홈 대화로 보내기: solo:chat 과 같은 경로(명령·앱 명령 없이 글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files). 확인 창이 필요한 대화는 거절합니다(prepare 의 remote).
+async function remoteSoloSend(rawKey, text, image, files = []) {
   needUser();
   const key = soloNo(rawKey);
   const body = cleanText(text, 100000, 'sendBody');
   const c = await orchestrator.solo.prepare(key, { remote: true });
-  const ids = remoteImage(soloFiles, soloSlot(key), image);
+  // 폰이 가리킨 받아 둔 파일이 이 작업의 보관소에 다 있어야 보내요(감사 참고 C): 하나라도 없으면 commit 이 빼고 첨부 없이 메시지만 가므로
+  // bad_request 로 거절해 폰이 파일을 다시 올리게 해요(폰은 bad_request 면 다음 시도에 다시 올림)
+  if (!files.every((id) => soloFiles.staged.get(String(id))?.roomId === soloSlot(key))) throw Object.assign(localError(t('main.remoteAi.attachedFileMissing')), { code: 'bad_request', remote: true });
+  const ids = [...remoteImage(soloFiles, soloSlot(key), image), ...files];
   const attach = ids.length ? soloFiles.commit(soloSlot(key), ids) : null;
   orchestrator.solo.chat(c, body, attach, null, '', null);
   return true;
@@ -1805,6 +1844,7 @@ conn.on('status', (status) => {
   send('conn:status', status);
   if (status === 'connected') {
     appLog.info('conn', '방 서버에 연결됐어요'); // hangul-ok: log
+    void refreshMacLabel(); // 이 Mac 이름(바꾼 이름)을 서버에서 읽어 둬요(다른 Mac·서비스 봇에 보이는 이름)
     later(() => { void accountDeletion.checkAll(); }, 2000, 8000); // 다른 계정의 남은 삭제 요청 결과도 뒤에서 확인
     later(() => { void reconcileWorkspaces().catch((e) => appLog.warn('workspace', '작업 공간 상태를 맞추지 못했어요', e)); }, 1500, 6000); // hangul-ok: log
     if (primaryClosed() && orchestrator.me) refreshRoomStates(0); // 끊긴 사이 놓친 방 변화(초대·보관)를 창 없이도 맞춤
@@ -1848,6 +1888,10 @@ async function expireSession(reason = 'expired') {
   denyAllApprovals();
   orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기·언어로(로그아웃하면 시스템·기기 언어)
   stopPersonalCodex();
+  // 폰이 보고 있던 범위·받는 중·받아 둔 파일(크기 합)과 바꾼 이 Mac 이름을 잊어요(감사 P2-1): 같은 Mac 에 다시 로그인한 계정이
+  // 옛 계정의 받아 둔 파일 크기 때문에 첨부를 too_big 으로 거절당하지 않게. 정리 타이머도 함께 멈춰요(endSession 과 같게)
+  remoteAi.reset();
+  forgetMacLabel();
   forgetKeys();
   forgetLocal();
   setScope(null, null);
@@ -1882,6 +1926,7 @@ conn.on('limited', (_reason, wait = 60e3) => {
   send('ai:notice', { roomId: null, text: t('main.app.couldntConnectBecauseToo') });
 });
 conn.on('message', (raw) => {
+  if (raw?.type === 'devices.changed') void refreshMacLabel(); // 내 기기 이름이 바뀜(이 Mac 이나 폰에서). 화면에도 그대로 가요
   if (['account.cache.removed', 'account.cache.unverified'].includes(raw?.type)) return; // 이 기기의 확인 결과만 화면에 전합니다.
   if (raw?.type === 'hello' || raw?.type === 'account.deletion.changed') {
     reconcileDeletedAuthors().catch((error) => appLog.warn('chats', '작성자의 삭제 확인 기록을 읽지 못했어요', error)); // hangul-ok: log
@@ -2111,6 +2156,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
   const base = await openServerScope();
   sessionBase = base;
   sessionKeep = resolveKeep(keep, accountList().find((a) => a.id === accountIdOf(base, user.id)));
+  forgetMacLabel(); // 새 계정의 이름은 연결되면 다시 읽어요
   putAccount({ id: accountIdOf(base, user.id), base, serverUrl: store.get('serverUrl'), userId: user.id, email: user.email || '', name: user.name || '', title: user.title || '', token, keep: sessionKeep });
   // 계정을 바꾸면 같은 방·메시지 번호가 재사용될 수 있으므로 이전 세션의 알림 억제와 방 상태를 버립니다.
   lastNotified.clear();
@@ -2499,7 +2545,7 @@ handle('auth:restore', async (event) => {
   return { status: r.status };
 }, { sender: true });
 // 비밀번호는 방 서버로 보내지 않습니다. 비밀번호로 계산한 로그인용 값만 보내고, 받은 잠긴 개인 열쇠를 이 Mac 에서 풉니다(account.mjs).
-const authApi = (method, path, body) => conn.api(method, path, body);
+const authApi = (method, path, body) => conn.api(method, path, withInstall(path, body));
 // 새로 정하는 비밀번호의 최소 길이: 서버가 /api/health 의 passwordMin 으로 알려 준 값(서버는 비밀번호를 모르므로 앱이 확인).
 // 읽지 못하면 마지막으로 읽은 서버 정보의 값, 그것도 없으면 기본값(passwordRule.mjs).
 async function passwordMin() {
@@ -2535,7 +2581,7 @@ function recoveryConnection(expectedServer) {
   check();
   const recovery = new Connection();
   recovery.configure({ serverUrl });
-  return { check, api(method, path, body) { check(); return recovery.api(method, path, body); } };
+  return { check, api(method, path, body) { check(); return recovery.api(method, path, withInstall(path, body)); } };
 }
 handle('auth:recoveryStart', async ({ serverUrl, email } = {}) => {
   const { api } = recoveryConnection(serverUrl);
@@ -2674,6 +2720,7 @@ async function endSession({ park = false } = {}) {
   stopPersonalCodex(); // 도는 AI 작업부터 멈춥니다.
   denyAllApprovals();
   remoteAi.reset();
+  forgetMacLabel();
   forgetKeys(); // 열쇠를 메모리와 이 Mac의 저장값에서 지웁니다.
   forgetLocal(); // 열쇠 확인 창과, 풀어 둔 파일이 남은 임시 폴더를 정리합니다.
   setScope(null, null);
@@ -4467,9 +4514,12 @@ handle('botMemory:get', async (roomId) => {
 });
 handle('botMemory:edit', async (req) => {
   needUser();
-  const op = ['add', 'edit', 'remove'].includes(req?.op) ? req.op : null;
+  const op = ['add', 'edit', 'remove', 'restore'].includes(req?.op) ? req.op : null;
   if (!op) throw localError(t('main.app.unknownRequest'));
-  const r = await botMemory.edit(roomNo(req.roomId), { op, id: cleanText(req.id || '', 60, 'lineNo'), text: cleanText(req.text || '', 400, 'content') });
+  // restore: 화면이 지우기 전에 받아 둔 줄(지운 뒤 알림의 [되돌리기]). 모양은 core/botMemoryMerge.mjs 의 cleanLine 이 다시 확인해요.
+  const line = op === 'restore' ? restoreInput(req.line) : null;
+  if (op === 'restore' && !line) throw localError(t('main.app.unknownRequest'));
+  const r = await botMemory.edit(roomNo(req.roomId), { op, id: cleanText(req.id || '', 60, 'lineNo'), text: cleanText(req.text || '', 400, 'content'), line });
   return { lines: liveLines(r.doc), rev: r.rev, offline: !!r.offline, pending: !!r.pending };
 });
 // 방 기억이 있는 대화 목록(설정 › 봇 › 방 기억): 대화 이름은 이 Mac 이 아는 것(찾기 색인의 방 목록)으로 붙여요.
@@ -4630,7 +4680,8 @@ handle('keys:replacementApprove', async ({ sender }, rawId) => {
   else {
     const parent = BrowserWindow.fromWebContents(sender);
     const options = { type: 'warning', message,
-      detail: (request.device || t('desktop.dialog.confirm.deviceUnknown')) + '\n' + t('desktop.dialog.confirm.deviceHint'),
+      // 새 기기가 스스로 알려 준 이름이라는 것을 드러내요(감사 P1-1: 내 기기 이름처럼 보이지 않게)
+      detail: (request.device ? t('settings.newDevice.reported', { device: request.device }) : t('desktop.dialog.confirm.deviceUnknown')) + '\n' + t('desktop.dialog.confirm.deviceHint'),
       buttons: [t('common.cancel'), t('ui.approve')], defaultId: 0, cancelId: 0, noLink: true };
     const result = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
     approved = result.response === 1;

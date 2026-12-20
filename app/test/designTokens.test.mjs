@@ -14,6 +14,8 @@ const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '
 // 단추·입력·칩 계열: 선택자 맨 끝 겹선택자의 class 이름(마지막 '-' 조각이 아래 낱말로 끝남: .btn .icon-btn .c-gchip .side-find …)이나 요소 이름으로 고릅니다.
 // 부품 안 조각(.solo-chip-st 점, .select-caret, .picker-text)과 가상 요소(::before·::after 장식·누름 자리 넓히기)는 부품 모양이 아니라 뺍니다.
 export const FAMILY = /(btn|button|chip|pill|badge|tag|kbd|input|select|search|find|choice|seg|toggle|switch|picker|send|swatch|field)$/;
+// 탭·줄 끝 ⋯·바로 가기·복사·동작 칩처럼 누르는 부품(MF-13): 마지막 조각이 이 낱말 그대로일 때만(.svc-tab .board-more .code-copy .svc-act …, '.compact' 같은 낱말 꼬리는 아님)
+export const FAMILY_WORD = /^(tab|more|go|copy|act|edit|refresh)$/;
 const FAMILY_TAGS = /^(button|input|textarea|select|kbd)$/;
 const PROPS = /^(font|font-size|border-radius|border-(top|bottom)-(left|right)-radius|border-(start|end)-(start|end)-radius|height|min-height|padding(-(top|right|bottom|left|block|inline)(-(start|end))?)?)$/;
 
@@ -49,7 +51,7 @@ export const isFamily = (sel) => {
   const comp = lastCompound(sel.trim()).replace(/:(not|has)\([^)]*\)/g, '');
   const tag = /^([a-z][\w-]*)/i.exec(comp)?.[1];
   if (tag && FAMILY_TAGS.test(tag)) return true;
-  return [...comp.matchAll(/\.([\w-]+)/g)].some((m) => FAMILY.test(m[1].split('-').pop()));
+  return [...comp.matchAll(/\.([\w-]+)/g)].some((m) => { const last = m[1].split('-').pop(); return FAMILY.test(last) || FAMILY_WORD.test(last); });
 };
 // 여러 줄 글 상자(textarea·.input.area)의 높이는 줄 수로 정하는 내용 높이라 높이 단계를 보지 않음(SPEC 1.3 '글 상자: 내용')
 const multiLine = (sel) => /(^|[\s>+~(])textarea\b|\.(input\.area|area|[\w-]*textarea|composer-input|flow-condition-input)\b/.test(lastCompound(sel));
@@ -83,6 +85,15 @@ const EXEMPT = [
   ['components/wordGames.css', '.word-body.phone .word-input', 'font-size', '폰 화면도 읽는 부품: 16px 아래면 iOS 가 화면을 확대함'],
   ['components/wordGames.css', '.word-body.phone .word-choice', 'min-height', '폰 화면도 읽는 부품: 누르는 칸 44'],
   ['ui/glass.css', '.code-field', 'font-size', 'Mac·폰이 함께 읽는 인증번호 칸: 16px 아래면 iOS 가 화면을 확대함'],
+  // 이름 꼬리(-more·-act·-edit)만 같고 단추 모양 부품이 아닌 것: 묶음 칸·안내 글줄·목록 줄
+  ['home.css', '.ai-start-more', 'padding', '새 작업 화면의 아래 묶음 칸(단추가 아님)'],
+  ['components/serviceBots.css', '.svc-file-edit', 'padding', '서비스 봇 파일 고치기 칸(입력과 단추를 담는 묶음)'],
+  ['styles.css', '.palette-more', 'padding', '찾기 창의 안내 글줄(더 있음·찾지 못함), 단추가 아님'],
+  ['home.css', '.solo-more', 'padding-left', '작업 목록의 "n개 더" 글 줄: 왼쪽 여백은 위 줄의 제목 시작선(아이콘 자리)에 맞춤'],
+  ['styles.css', '.agent-more', 'min-height', '설정 › 에이전트 목록 맨 아래 "더 보기" 줄: 목록 줄 높이(두 줄 메뉴 항목 44)와 같음'],
+  ['styles.css', '.code-more', 'padding', '코드 블록 아래 "모두 보기" 글 줄: 코드 상자 안쪽 여백(12)에 글 시작을 맞춤'],
+  ['styles.css', '.dock > .status-line > .status-act', 'height', '입력칸 위 상태 줄의 글 단추: 상태 줄 높이 변수(--status-h 20)를 따름'],
+  ['styles.css', '.dock > .status-line > .status-act', 'padding', '위와 같은 상태 줄 글 단추: 줄 글과 붙여 둔 좌우 6'],
 ];
 const exempt = (d) => EXEMPT.some(([f, s, p]) => f === d.file && s === d.sel && p === d.prop);
 
@@ -107,6 +118,10 @@ test('규격 밖 값을 새로 넣으면 잡음(시험 자체 확인)', () => {
     + ' .card { padding: 10px; } .row .chip::after { min-height: 44px } .solo-chip-st { height: 7px } textarea { min-height: 88px }' }); // 뒤 줄 넷은 계열 밖·장식·글 상자라 안 셈
   assert.equal(bad.length, 6);
   assert.deepEqual(offSpec({ 'x.css': '.btn.sm { padding: 0 var(--sp-2); height: var(--h-sm); border-radius: var(--r-ctl); font-size: var(--fs-meta); } .chip { padding: 0 8px; height: 20px }' }), []);
+  // 탭·⋯·복사·동작 칩(MF-13)도 잡고, '.compact'·'.svc-tab-n' 처럼 낱말 꼬리만 같은 것은 안 셈
+  const word = offSpec({ 'x.css': '.svc-tab { height: 38px } .row:hover .board-more { width: 26px; height: 26px } .code-copy { padding: 0 7px } .svc-act { border-radius: 7px } .set-pic-edit { height: 26px }'
+    + ' .gh-flow.compact { padding: 10px } .svc-tab-n { height: 13px } .au-devact { padding: 0 14px }' });
+  assert.equal(word.length, 5);
 });
 
 test('예외 목록은 실제로 있는 선언만 가리킴(지운 선언이 남지 않게)', () => {

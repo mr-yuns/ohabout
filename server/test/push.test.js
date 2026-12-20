@@ -179,13 +179,34 @@ test('알림 설정: 기본값, 고치기, 틀린 값 거절', async () => {
   const t = await setup([['a', '가온']]);
   try {
     const { call, P } = t;
-    assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs, { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true, agentDone: true, agentNeedsYou: true });
+    const OFF = { mode: 'off', start: '09:00', end: '18:00' };
+    assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs, { enabled: true, scope: 'important', quiet: null, dnd: false, hours: OFF, tz: 'Asia/Seoul', deferToMac: true, agentDone: true, agentNeedsYou: true });
+    // 옛 폰의 방해 금지 시간(quiet)은 매일 알림 받는 시간(그 밖의 구간)으로 저장하고, 돌려줄 때 quiet 도 다시 만들어요
     const out = await t.prefs(P.a.token, { scope: 'all', quiet: { from: '22:00', to: '08:00' }, tz: 'Europe/Berlin', deferToMac: false, agentDone: false });
-    assert.deepEqual(out.prefs, { enabled: true, scope: 'all', quiet: { from: '22:00', to: '08:00' }, tz: 'Europe/Berlin', deferToMac: false, agentDone: false, agentNeedsYou: true });
+    assert.deepEqual(out.prefs, { enabled: true, scope: 'all', quiet: { from: '22:00', to: '08:00' }, dnd: false, hours: { mode: 'daily', start: '08:00', end: '22:00' }, tz: 'Europe/Berlin', deferToMac: false, agentDone: false, agentNeedsYou: true });
     assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs.quiet, { from: '22:00', to: '08:00' });
     assert.equal((await t.prefs(P.a.token, { quiet: null })).prefs.quiet, null);
-    for (const [b, code] of [[{ scope: 'some' }, 'bad_setting'], [{ enabled: 'yes' }, 'bad_setting'], [{ deferToMac: 1 }, 'bad_setting'], [{ agentNeedsYou: 'off' }, 'bad_setting'], [{ quiet: { from: '22:00', to: '22:00' } }, 'bad_quiet'],
-      [{ quiet: { from: '24:00', to: '08:00' } }, 'bad_quiet'], [{ quiet: '22:00-08:00' }, 'bad_quiet'], [{ tz: 'Mars/Olympus' }, 'bad_tz']]) {
+    assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs.hours, { mode: 'off', start: '08:00', end: '22:00' }, '끄면 항상 받음, 시각은 남겨 둠');
+    // 새 폰: 방해 금지(바로 켜고 끄기)와 알림 받는 시간(Mac 과 같은 항상·평일만·매일)
+    const weekdays = (await t.prefs(P.a.token, { hours: { mode: 'weekdays', start: '09:30', end: '18:00' } })).prefs;
+    // 평일만은 옛 폰이 요일을 나타낼 수 없어 같은 시각의 방해 금지 시간으로 보여요(항상 받음보다 실제에 가까움)
+    assert.deepEqual([weekdays.hours, weekdays.quiet, weekdays.dnd], [{ mode: 'weekdays', start: '09:30', end: '18:00' }, { from: '18:00', to: '09:30' }, false]);
+    // 옛 폰이 quiet 만 바꿔 보내면 평일만은 그대로 두고 시각만 바꿔요
+    const oldPhone = (await t.prefs(P.a.token, { quiet: { from: '20:00', to: '08:00' } })).prefs;
+    assert.deepEqual([oldPhone.hours, oldPhone.quiet], [{ mode: 'weekdays', start: '08:00', end: '20:00' }, { from: '20:00', to: '08:00' }]);
+    // 방해 금지를 켜면 옛 폰에는 하루 종일 막는 방해 금지 시간으로 보여요
+    const dnd = (await t.prefs(P.a.token, { dnd: true })).prefs;
+    assert.deepEqual([dnd.dnd, dnd.quiet, dnd.hours], [true, { from: '00:00', to: '23:59' }, { mode: 'weekdays', start: '08:00', end: '20:00' }]);
+    assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs.quiet, { from: '00:00', to: '23:59' });
+    // 옛 폰이 읽어 간 그 구간을 그대로 다시 보내도 알림 받는 시간은 그대로
+    assert.deepEqual((await t.prefs(P.a.token, { quiet: { from: '00:00', to: '23:59' }, scope: 'all' })).prefs.hours, { mode: 'weekdays', start: '08:00', end: '20:00' });
+    assert.deepEqual((await t.prefs(P.a.token, { hours: { mode: 'daily', start: '07:00', end: '07:00' } })).prefs.quiet, { from: '00:00', to: '23:59' }, '방해 금지 중에는 하루 종일 막음');
+    assert.equal((await t.prefs(P.a.token, { dnd: false })).prefs.quiet, null, '방해 금지를 끄면 하루 종일 받음');
+    const row = JSON.parse(t.srv.db.prepare('SELECT push FROM user_prefs WHERE user_id = ?').get(P.a.id).push);
+    assert.equal('quiet' in row, false, 'quiet 는 저장하지 않음');
+    for (const [b, code] of [[{ scope: 'some' }, 'bad_setting'], [{ enabled: 'yes' }, 'bad_setting'], [{ deferToMac: 1 }, 'bad_setting'], [{ dnd: 'on' }, 'bad_setting'], [{ agentNeedsYou: 'off' }, 'bad_setting'], [{ quiet: { from: '22:00', to: '22:00' } }, 'bad_quiet'],
+      [{ quiet: { from: '24:00', to: '08:00' } }, 'bad_quiet'], [{ quiet: '22:00-08:00' }, 'bad_quiet'], [{ tz: 'Mars/Olympus' }, 'bad_tz'],
+      [{ hours: { mode: 'night', start: '09:00', end: '18:00' } }, 'bad_hours'], [{ hours: { mode: 'daily', start: '9:00', end: '18:00' } }, 'bad_hours'], [{ hours: 'daily' }, 'bad_hours']]) {
       assert.equal((await t.prefs(P.a.token, b)).error.code, code, JSON.stringify(b));
     }
     assert.equal((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs.scope, 'all', '거절한 요청은 아무것도 바꾸지 않음');
@@ -203,7 +224,7 @@ test('알림 종류별 발송: 다이렉트 메시지·멘션·질문·초대는
     const r = await room(t, 'a', ['b', 'c'], '결제 개선');
     await until(() => f.sent.filter((s) => s.data.kind === 'invited').length === 2);
     const inv = f.sent.find((s) => s.platform === 'ios' && s.data.kind === 'invited');
-    assert.deepEqual([inv.title, inv.body, inv.data.roomId], ['결제 개선', '가온님이 채널에 초대했어요', r]);
+    assert.deepEqual([inv.title, inv.body, inv.data.roomId], ['결제 개선', '가온 님이 채널에 초대했어요', r]);
     f.sent.length = 0;
     // 채널의 일반 메시지: 중요한 것만(기본)이면 안 감
     const SECRET = ['환불 정책 초안 비밀', '@다온 님 확인 부탁 비밀', '이번 주 배포 질문 비밀', '1:1 비밀 이야기'];
@@ -217,27 +238,27 @@ test('알림 종류별 발송: 다이렉트 메시지·멘션·질문·초대는
     const current = pushRows(t.db).find((entry) => entry.user_id === P.b.id);
     const sid = t.db.prepare('SELECT sid FROM sessions WHERE token = ?').get(current.session_key).sid;
     assert.match(sid, /^[0-9a-f]{24}$/);
-    assert.deepEqual(f.sent[0], { platform: 'ios', token: IOS('a'), title: '결제 개선', body: '가온님이 메시지를 보냈어요', hiddenBody: '새 알림이 있어요.', badge: 2,
+    assert.deepEqual(f.sent[0], { platform: 'ios', token: IOS('a'), title: '결제 개선', body: '가온 님이 메시지를 보냈어요', hiddenBody: '새 알림이 있어요.', badge: 2,
       data: { kind: 'chat', roomId: r, messageId: m1.id, recipientId: P.b.id, notificationSession: sid }, threadId: `room-${r}` });
     f.sent.length = 0;
     // 멘션: 중요한 알림이라 다온(기본 범위)에게도 감. 멘션받은 사람에게는 chat 을 따로 보내지 않음
     const m2 = (await post(t, r, P.a.token, SECRET[1], { mentions: [P.c.id] })).messages[0];
     await until(() => f.sent.length === 2);
-    assert.deepEqual(f.sent.filter((s) => s.platform === 'android').map((s) => [s.data.kind, s.body, s.data.messageId]), [['mention', '가온님이 나를 멘션했어요', m2.id]]);
+    assert.deepEqual(f.sent.filter((s) => s.platform === 'android').map((s) => [s.data.kind, s.body, s.data.messageId]), [['mention', '가온 님이 나를 멘션했어요', m2.id]]);
     assert.deepEqual(f.sent.filter((s) => s.platform === 'ios').map((s) => s.data.kind), ['chat']);
     f.sent.length = 0;
     // 질문
     await post(t, r, P.a.token, SECRET[2], { kind: 'question', targetUserId: P.c.id });
     await until(() => f.sent.some((s) => s.platform === 'android'));
     await settle(60);
-    assert.deepEqual(f.sent.filter((s) => s.platform === 'android').map((s) => [s.data.kind, s.body]), [['question', '가온님이 질문했어요']]);
+    assert.deepEqual(f.sent.filter((s) => s.platform === 'android').map((s) => [s.data.kind, s.body]), [['question', '가온 님이 질문했어요']]);
     f.sent.length = 0;
     // 다이렉트 메시지: 중요한 것만이어도 감. 제목은 보낸 사람
     const dm = (await call('POST', '/api/dm', { userId: P.c.id }, P.a.token)).room.id;
     await call.syncAll();
     await post(t, dm, P.a.token, SECRET[3]);
     await until(() => f.sent.length === 1);
-    assert.deepEqual([f.sent[0].platform, f.sent[0].title, f.sent[0].body, f.sent[0].data.kind], ['android', '가온', '가온님이 메시지를 보냈어요', 'chat']);
+    assert.deepEqual([f.sent[0].platform, f.sent[0].title, f.sent[0].body, f.sent[0].data.kind], ['android', '가온', '가온 님이 메시지를 보냈어요', 'chat']);
     // 서버는 본문을 모르므로 어느 알림에도 대화 내용이 없음(잠긴 본문도 없음)
     const all = JSON.stringify(f.sent);
     for (const s of SECRET) assert.ok(!all.includes(s));
@@ -271,7 +292,7 @@ test('거르기: 알림 끈 채널(중요한 알림만), 알림 끔, 방해 금�
     await settle();
     const before = f.sent.length;
     await sendAndCount('답글 내용', { threadId: root.id });
-    assert.deepEqual(f.sent.slice(before).map((s) => [s.data.kind, s.body, s.data.threadId]), [['thread', '가온님이 답글을 남겼어요', root.id]]);
+    assert.deepEqual(f.sent.slice(before).map((s) => [s.data.kind, s.body, s.data.threadId]), [['thread', '가온 님이 답글을 남겼어요', root.id]]);
     await call('PATCH', `/api/rooms/${r}/prefs`, { muted: false }, P.b.token);
     // 알림 끔
     await t.prefs(phone, { enabled: false });
@@ -284,6 +305,15 @@ test('거르기: 알림 끈 채널(중요한 알림만), 알림 끔, 방해 금�
     await t.prefs(phone, { quiet: { from: hm(Date.now() + 3600e3), to: hm(Date.now() + 7200e3) } });
     assert.deepEqual(await sendAndCount('방해 금지 밖'), ['chat']);
     await t.prefs(phone, { quiet: null });
+    // 방해 금지: 켜 두는 동안 안 감. 알림 받는 시간(매일): 지금이 그 시간 밖이면 안 가고 안이면 감
+    await t.prefs(phone, { dnd: true });
+    assert.deepEqual(await sendAndCount('방해 금지 켬'), []);
+    await t.prefs(phone, { dnd: false });
+    await t.prefs(phone, { hours: { mode: 'daily', start: hm(Date.now() + 3600e3), end: hm(Date.now() + 7200e3) } });
+    assert.deepEqual(await sendAndCount('알림 받는 시간 밖'), []);
+    await t.prefs(phone, { hours: { mode: 'daily', start: hm(Date.now() - 3600e3), end: hm(Date.now() + 3600e3) } });
+    assert.deepEqual(await sendAndCount('알림 받는 시간 안'), ['chat']);
+    await t.prefs(phone, { hours: { mode: 'off', start: '09:00', end: '18:00' } });
     // 폰이 앞에서 그 채널을 보고 있으면 안 감. 다른 채널을 보거나 뒤로 가면 감
     const ws = await socket(t.base, phone, { client: 'mobile' });
     ws.send(JSON.stringify({ type: 'view', roomId: r }));
@@ -318,7 +348,7 @@ test('채널과 관계없는 알림(가입 신청): 제목은 Oh! About, 본문�
     const n = f.sent[0];
     assert.equal(n.title, 'Oh! About');
     assert.ok(['pending', 'org_pending'].includes(n.data.kind), n.data.kind);
-    assert.ok(['새사람님이 가입을 신청했어요', '회사 가입 신청이 왔어요'].includes(n.body), n.body);
+    assert.ok(['새사람 님이 가입을 신청했어요', '회사 가입 신청이 왔어요'].includes(n.body), n.body);
     assert.equal(n.data.roomId, undefined);
   } finally { await t.stop(); }
 });
@@ -1043,6 +1073,19 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     await settle(500);
     assert.deepEqual([f.sent.length, t.srv.agentWaitCount()], [0, 0], '끈 알림은 보내지 않고 기다림 표도 비움');
     await t.prefs(phone, { agentDone: true });
+    // 방해 금지·알림 받는 시간 밖이면 에이전트 알림도 보내지 않음(PH-027, 채널 알림과 같은 판정이라 미루지도 않음)
+    f.sent.length = 0;
+    await t.prefs(phone, { dnd: true });
+    assert.equal((await send({ kind: 'agent_done', key: 'kiro:k5', ai: 'kiro', name: 'Kiro', state: 'done' })).queued, true);
+    await settle(500);
+    assert.deepEqual([f.sent.length, t.srv.agentWaitCount()], [0, 0], '방해 금지 중에는 보내지 않음');
+    await t.prefs(phone, { dnd: false });
+    const hm = (ms) => new Date(ms).toISOString().slice(11, 16);
+    await t.prefs(phone, { tz: 'UTC', hours: { mode: 'daily', start: hm(Date.now() + 3600e3), end: hm(Date.now() + 7200e3) } });
+    assert.equal((await send({ kind: 'agent_done', key: 'kiro:k6', ai: 'kiro', name: 'Kiro', state: 'done' })).queued, true);
+    await settle(500);
+    assert.deepEqual([f.sent.length, t.srv.agentWaitCount()], [0, 0], '알림 받는 시간 밖이면 보내지 않음');
+    await t.prefs(phone, { hours: { mode: 'off', start: '09:00', end: '18:00' } });
     // 알림을 모두 끄면 보내지 않음
     await t.prefs(phone, { enabled: false });
     assert.equal((await send({ kind: 'agent_done', key: 'kiro:k3', ai: 'kiro', state: 'done' })).reason, 'off');

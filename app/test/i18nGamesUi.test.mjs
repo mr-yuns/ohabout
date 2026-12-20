@@ -161,10 +161,10 @@ test('영어 복수형: 1초·1명·1개', () => {
 test('카드 몸: 영어 글이 자리표시 없이 나오고 한국어 원문이 그대로', () => {
   const text = (html) => html.replace(/<svg.*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const pairs = [
-    [cases.diceEnded, /Highest roller: Joon · 5/, /가장 높은 사람 Joon님 · 5/],
+    [cases.diceEnded, /Highest roller: Joon · 5/, /가장 높은 사람 Joon 님 · 5/],
     [cases.rpsRunning, /Round 2 · Finding the loser/, /2라운드 · 진 한 사람 찾기/],
     [cases.lotsOpen, /1 winning ticket · Revealed as each ticket is drawn/, /당첨 1장 · 뽑는 즉시 공개/],
-    [cases.wheelRunning, /Spun by Mina/, /Mina님이 돌렸어요/],
+    [cases.wheelRunning, /Spun by Mina/, /Mina 님이 돌렸어요/],
     [cases.marbleOpen, /Medium · about 25 sec · Last place only/, /보통 · 약 25초 · 꼴등 뽑기/],
     [cases.wordchainRunning, /Joon&#x27;s bot/, /Joon님의 봇/],
     [cases.omokRunning, /Timeouts 0\/3/, /초과 0\/3/],

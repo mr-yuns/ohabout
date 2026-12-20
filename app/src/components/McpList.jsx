@@ -64,7 +64,7 @@ export default function McpList({ ai, mcp, more = false, empty }) {
           </div>
           {m.login && (
             <div className="mcp-login">
-              <span>{t('agent.mcp.signIn', { name: aiLabelOf(ai) })}</span>
+              <span>{t('agent.mcp.signIn', { name: ai === 'claude' ? 'Claude' : aiLabelOf(ai) })}</span>
               {canAct && <button type="button" className="link-btn" onClick={() => login(m)}><Icon.Out size={13} />{t('agent.mcp.openTerminal')}</button>}
             </div>
           )}

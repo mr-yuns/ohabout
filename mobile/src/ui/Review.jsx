@@ -8,8 +8,9 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { diffRows } from '@app/lib/aiParts.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { num } from '@app/lib/format.js';
+import { splitConfirmTitle } from '@app/lib/confirmText.js';
 import { REVIEW_SCOPES, addReviewComment, fileBadges, hunkText, inertFile, removeReviewComment, reviewRequestText, setReviewComments, splitPath, useReviewComments } from '@app/lib/review.js';
-import { Busy, ErrorState, Icon, LoadingLine, Sheet, SheetFooter, errorText } from './parts.jsx';
+import { Busy, ConfirmSheet, ErrorState, Icon, LoadingLine, Sheet, SheetFooter, errorText } from './parts.jsx';
 
 export const ReviewContext = createContext(null);
 /** 변경 사항 시트를 여는 함수({ scope?, turn? }, turn: 그 차례 기록 줄 번호). 시트가 없는 자리(시험·미리보기)에서는 null. */
@@ -71,6 +72,7 @@ function ReviewBody({ req, remote, scope, send, ready, toast, onClose }) {
   const [file, setFile] = useState(null); // 보고 있는 파일(목록 줄)
   const [diff, setDiff] = useState(null); // { loading } | { error } | { res }
   const [draft, setDraft] = useState(null); // 쓰는 중인 줄 의견 { path, line, side }
+  const [askClear, setAskClear] = useState(false); // [모두 지우기] 확인(C-007, Mac 리뷰 칸과 같은 글): 여러 줄 의견이 한 번에 사라져 되돌릴 수 없어요
   const seq = useRef(0);
   // 이번 차례는 파일 이름이 아니라 그 차례의 기록 번호로 물어요(Mac 이 자기 기록에서 실제 경로를 찾음). 열 때 차례가 없으면 이번 차례 범위는 빈 목록.
   const reqOf = useCallback((extra = {}) => ({ folder, scope: sc, ...(sc === 'turn' && req.turn ? { turn: req.turn } : {}), ...(sc === 'branch' && base ? { base } : {}), ...extra }), [folder, sc, base, req.turn]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -107,6 +109,7 @@ function ReviewBody({ req, remote, scope, send, ready, toast, onClose }) {
     onClose();
   };
 
+  const clearText = splitConfirmTitle(t('review.tray.askClear', { n: comments.length })); // 질문(제목)과 '되돌릴 수 없어요'(안내)를 나눠요(RoomDetails 의 확인 시트와 같음)
   return (
     <div className="rv">
       {file ? (
@@ -121,7 +124,9 @@ function ReviewBody({ req, remote, scope, send, ready, toast, onClose }) {
         {file ? <FileDiff file={file} state={diff} path={file.path} folderName={multi ? folderName : ''} folder={folder} comments={comments} draft={draft} setDraft={setDraft} commentKey={commentKey} onRetry={() => openFile(file)} />
           : <ListView list={list} sc={sc} onOpen={openFile} onRetry={load} />}
       </div>
-      {comments.length ? <SheetFooter><Tray comments={comments} ready={ready} onSend={sendAll} onClear={() => { setReviewComments(commentKey, []); setDraft(null); }} onRemove={(id) => removeReviewComment(commentKey, id)} toast={toast} /></SheetFooter> : null}
+      <ConfirmSheet open={askClear && comments.length > 0} onClose={() => setAskClear(false)} title={clearText.q} note={clearText.sub} danger
+        onConfirm={() => { setReviewComments(commentKey, []); setDraft(null); setAskClear(false); }} />
+      {comments.length ? <SheetFooter><Tray comments={comments} ready={ready} onSend={sendAll} onClear={() => setAskClear(true)} onRemove={(id) => removeReviewComment(commentKey, id)} toast={toast} /></SheetFooter> : null}
     </div>
   );
 }
@@ -279,6 +284,8 @@ export function Tray({ comments, ready, onSend, onClear, onRemove, toast }) {
         <button type="button" className="link-btn" onClick={onClear}>{t('review.tray.clear')}</button>
         <Busy className="btn sm primary" disabled={!ready} onClick={onSend} onError={(e) => toast?.(errorText(e, t('review.failed')), 'bad')}>{t('review.tray.send')}</Busy>
       </div>
+      {/* [보내기]가 꺼진 까닭(ready = Mac 이 켜져 있음, AiParts.jsx): 쓴 의견은 남아 있고 Mac 이 켜지면 보낼 수 있어요(C-007) */}
+      {!ready ? <p className="rv-tray-off" role="status">{t('mobile.aiHome.whenMacOn')}</p> : null}
     </div>
   );
 }

@@ -181,7 +181,7 @@ test('M2 감사 기록: 앱 운영 작업을 기록하고 회사 공간의 이�
   ]);
   assert.ok(mine.every((a) => a.text && a.at));
   assert.match(mine.find((a) => a.action === 'signup.auto').text, /auto@gmail\.com.*승인 없이 가입/);
-  assert.match(mine.find((a) => a.action === 'user.reset_password').text, /관리자 님이 공개 시험 계정 님의 비밀번호를 재설정했어요/);
+  assert.match(mine.find((a) => a.action === 'user.reset_password').text, /관리자 님이 공개 시험 계정님의 비밀번호를 재설정했어요/);
 
   // 서버 관리자만 봄. 개수 제한
   assert.equal((await call('GET', '/api/admin/audit', null, T.back)).status, 403);

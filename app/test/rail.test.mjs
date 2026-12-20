@@ -69,7 +69,7 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.match(app, /\) : \(!homeShown && !currentId && !config\.windowRoomId \? \(/);
   assert.match(app, /: '열어 둔 것이 없어요';/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(app, /'왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요\.'/);
+  assert.match(app, /pickChannel: '왼쪽 목록에서 채널을 선택해 보세요\.', pickDm: '왼쪽 목록에서 다이렉트 메시지를 선택해 보세요\.'/);
   assert.match(app, /onClick: \(\) => setOverlay\(\{ type: dm \? 'dm' : 'new' \}\) \};/); // 가운데 빈 화면은 Empty 하나(primary 단추)
   assert.match(app, /return <Empty icon=\{<Icon\.Chat size=\{22\} \/>\} title=\{title\}/);
   assert.match(app, /\{tNow\(dm \? 'nav\.newDm' : 'nav\.newChannel'\)\}<\/>, onClick: /);

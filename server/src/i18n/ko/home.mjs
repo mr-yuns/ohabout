@@ -76,9 +76,9 @@ export default {
     },
     owner: '담당자',
     waitFor: {
-      recheck: '{name} 님의 수정된 질문 재확인',
-      decision: '{name} 님의 판정',
-      reply: '{name} 님의 답',
+      recheck: '{name}님의 수정된 질문 재확인',
+      decision: '{name}님의 판정',
+      reply: '{name}님의 답',
       line: '{parts}을 기다려요',
     },
   },

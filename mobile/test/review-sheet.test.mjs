@@ -170,6 +170,10 @@ test('의견 칸(ko·en): 의견 N개 · 보내기, 열면 줄 위치와 글, �
     assert.match(k, /class="btn sm primary"[^>]*>보내기</);
     assert.doesNotMatch(k, /class="btn sm primary"[^>]*disabled/);
     assert.match(tray('ko', { ready: false }), /class="btn sm primary"[^>]*disabled=""/);
+    // 꺼진 까닭 한 줄(C-007): Mac 이 꺼져 있을 때만
+    assert.match(tray('ko', { ready: false }), /<p class="rv-tray-off" role="status">Mac이 켜지면 할 수 있어요\.<\/p>/);
+    assert.match(tray('en', { ready: false }), /rv-tray-off[^>]*>You can do this when your Mac is on\./);
+    assert.doesNotMatch(k, /rv-tray-off/);
     const e = tray('en');
     assert.match(e, /2 comments|2 notes|Comments? ?\(?2/i);
     assert.match(e, />Send</);

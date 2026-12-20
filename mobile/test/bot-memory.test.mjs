@@ -43,8 +43,15 @@ test('폰에서 방 기억을 고치면 Mac 이 같은 값을 보고, 서버와 
   const id = r.lines[0].id;
   await room.botMemoryEdit({ roomId: 12, op: 'edit', id, text: '점심은 분식집으로 바꿈' });
   assert.deepEqual(liveLines((await mac.load(12)).doc).map((l) => l.text), ['점심은 분식집으로 바꿈']);
+  const gone = (await room.botMemory(12)).lines[0];
   await room.botMemoryEdit({ roomId: 12, op: 'remove', id });
   assert.deepEqual(liveLines((await mac.load(12)).doc), []);
+  // 지운 뒤 알림의 [되돌리기](C-009): 같은 글이 다시 살아나 Mac 도 봐요. 되살릴 줄이 없으면 거절
+  const back = await room.botMemoryEdit({ roomId: 12, op: 'restore', line: gone });
+  assert.deepEqual(back.lines.map((l) => [l.text, l.by]), [['점심은 분식집으로 바꿈', 'owner']]);
+  assert.deepEqual(liveLines((await mac.load(12)).doc).map((l) => l.text), ['점심은 분식집으로 바꿈']);
+  await assert.rejects(room.botMemoryEdit({ roomId: 12, op: 'restore' }), (e) => e.code === 'bad_input');
+  await room.botMemoryEdit({ roomId: 12, op: 'remove', id: back.lines[0].id });
   assert.deepEqual((await room.botMemoryRooms()).map((x) => x.roomId), [12]);
 });
 

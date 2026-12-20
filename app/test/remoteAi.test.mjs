@@ -776,7 +776,8 @@ test('작업 화면 모델 칩(폰): solo.options 는 모델·추론 강도 글�
   assert.match(main.split('async function remoteTaskOptions(')[1].split('\n}\n')[0], /remoteScopeOptions\(optionAi\(parseSolo\(key\)\.ai\), \{ key \}, patch\)/, 'Mac 작업 화면 모델 메뉴와 같은 작업 칸');
   const body = main.split('async function remoteScopeOptions(')[1].split('\n}\n')[0];
   assert.match(body, /aiOptionScope\(ai, where,/);
-  assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
+  assert.match(main, /async function remoteScopeOptions\(ai, where, patch, fields = \['model', 'effort'\]\)/, '폰이 보낸 모델·추론 강도만 고쳐요(새 작업 시작 때만 Mac 이 확인한 승인 방식 칸도)');
+  assert.match(body, /fields\.filter\(\(k\) => Object\.hasOwn\(patch, k\)/);
   assert.match(body, /own\[k\] = merged\[k\]/, '그 작업에 따로 둔 승인 방식은 그대로');
 });
 
@@ -1303,11 +1304,11 @@ test('폰 새 작업의 추론 강도(2026-12 소유자 결정): solo.start 가 
   const t = setup();
   t.deps.soloStart = async (...args) => { t.calls.push(['soloStart', ...args]); return 'claude:new2'; };
   assert.equal(t.resultOf(await t.ask('solo.start', { ai: 'claude', folder: '/work/shop', model: 'opus', effort: 'high' })).value.key, 'claude:new2');
-  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', 'opus', 'high']);
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', 'opus', 'high', undefined]);
   await t.ask('solo.start', { ai: 'claude', folder: '/work/shop', model: '', effort: '' });
-  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', '', ''], '빈 값은 "기본"을 고른 것');
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', '', '', undefined], '빈 값은 "기본"을 고른 것');
   await t.ask('solo.start', { ai: 'claude', folder: '/work/shop' });
-  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', undefined, undefined], '옛 폰: 추론 강도 없음(Mac 이 마지막 값으로 시작)');
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/work/shop', undefined, undefined, undefined], '옛 폰: 추론 강도 없음(Mac 이 마지막 값으로 시작)');
   const n = t.calls.length;
   for (const effort of [3, 'HIGH', 'x'.repeat(21), 'high; rm', null]) {
     const r = t.resultOf(await t.ask('solo.start', { ai: 'claude', folder: '/work/shop', effort }));
@@ -1316,13 +1317,56 @@ test('폰 새 작업의 추론 강도(2026-12 소유자 결정): solo.start 가 
   assert.equal(t.calls.length, n, '틀린 값으로는 작업을 만들지 않음');
 });
 
+test('폰 새 작업의 승인 방식(PH-018): solo.start 가 mode 글자 모양만 보고 Mac 에 넘기고, 틀린 모양은 작업을 만들지 않고 거절', async () => {
+  const t = setup();
+  t.deps.soloStart = async (...args) => { t.calls.push(['soloStart', ...args]); return 'claude:new3'; };
+  await t.ask('solo.start', { ai: 'claude', folder: '/w', model: 'opus', effort: 'high', mode: 'acceptEdits' });
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'claude', '/w', 'opus', 'high', 'acceptEdits']);
+  await t.ask('solo.start', { ai: 'codex', folder: '/w', model: '', effort: '', mode: 'read-only' });
+  assert.deepEqual(t.calls.at(-1), ['soloStart', 'codex', '/w', '', '', 'read-only']);
+  const n = t.calls.length;
+  for (const mode of [3, null, 'x'.repeat(33), 'auto; rm', 'a b']) {
+    assert.equal(t.resultOf(await t.ask('solo.start', { ai: 'claude', folder: '/w', mode })).error?.code, 'bad_request', String(mode));
+  }
+  assert.equal(t.calls.length, n, '틀린 값으로는 작업을 만들지 않음');
+});
+
+test('폰 새 작업의 승인 방식(PH-018): Mac 은 목록에 있는 값만 받고, 보호를 크게 낮추는 방식·Codex 계획 모드는 작업을 만들기 전에 거절(모든 플랫폼)', async () => {
+  const { phoneStartMode, CLAUDE_MODES, CODEX_MODES, ACP_MODES, WIDE_MODE } = await import('../electron/aiOptions.mjs');
+  const { ACP_PLATFORM_IDS } = await import('../electron/agentPlatforms.mjs');
+  assert.deepEqual(phoneStartMode('claude', 'acceptEdits'), { permission: 'acceptEdits' });
+  assert.deepEqual(phoneStartMode('claude', 'plan'), { permission: 'plan' });
+  assert.deepEqual(phoneStartMode('codex', 'auto'), { approval: 'auto', collab: '' }, 'Codex 는 Mac 목록처럼 계획 모드를 끄고 승인 방식만');
+  assert.deepEqual(phoneStartMode('kiro', ''), { approval: '' }, 'ACP 매번 묻기');
+  for (const [ai, mode] of [['claude', 'bypassPermissions'], ['codex', 'full-access'], ['codex', 'plan'], ['kiro', 'bypassPermissions'], ['claude', 'dontAsk'], ['claude', 'nope'], ['codex', ''], ['llm', 'auto'], ['claude', undefined]]) {
+    assert.equal(phoneStartMode(ai, mode), null, `${ai} ${mode}`);
+  }
+  // 모든 플랫폼: 위험 표시 방식은 받지 않고, 나머지 목록 값은 그 플랫폼의 승인 방식 칸으로
+  for (const ai of ['claude', 'codex', ...ACP_PLATFORM_IDS]) {
+    const modes = ai === 'claude' ? CLAUDE_MODES : ai === 'codex' ? CODEX_MODES : ACP_MODES;
+    for (const m of modes) {
+      const patch = phoneStartMode(ai, m.value);
+      if (m.danger || m.collab || WIDE_MODE[ai]?.[1] === m.value) assert.equal(patch, null, `${ai} ${m.value}`);
+      else assert.equal(patch?.[ai === 'claude' ? 'permission' : 'approval'], m.value, `${ai} ${m.value}`);
+    }
+  }
+  const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const start = main.slice(main.indexOf('async function remoteSoloStart('), main.indexOf('\n}\n', main.indexOf('async function remoteSoloStart(')));
+  assert.match(start, /const modePatch = mode === undefined \? null : phoneStartMode\(ai, mode\);\n\s*if \(mode !== undefined && !modePatch\) throw localError\('이 승인 방식은 Mac에서만 선택할 수 있어요\.'\);[\s\S]*const key = await solo\.create/, '거절은 작업을 만들기 전에');
+  // 폰 시트가 처음 보일 값: 새 작업이 시작할 승인 방식(ais[].last.mode)과 받는 Mac 표시(startMode)
+  assert.match(main, /startMode: true,/);
+  assert.match(main, /return \{ model: o\.model \|\| '', \.\.\.\(AI_KEYS\[id\]\.includes\('effort'\) \? \{ effort: o\.effort \|\| '' \} : \{\}\), mode \};/);
+  // 기억: Mac 새 작업 화면처럼 플랫폼마다 마지막 값으로(보호를 크게 낮추는 방식은 rememberedAfterSave 가 기억하지 않음)
+  assert.match(main, /rememberOptions\(ai, scope, pick\);/);
+});
+
 test('폰 새 작업의 추론 강도: Mac 은 작업 화면의 칩과 같은 길(remoteTaskOptions)로 그 작업에 적고 기억하며, 시트가 처음 고를 마지막 값을 알려요', () => {
   const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const start = main.slice(main.indexOf('async function remoteSoloStart('), main.indexOf('\n}\n', main.indexOf('async function remoteSoloStart(')));
-  assert.match(start, /async function remoteSoloStart\(rawAi, folder, model, effort\)/);
-  assert.match(start, /if \(effort === undefined\) return solo\.create\(ai, cwd, \{ model: chosen \}\);/, '옛 폰은 예전 그대로');
+  assert.match(start, /async function remoteSoloStart\(rawAi, folder, model, effort, mode\)/);
+  assert.match(start, /if \(effort === undefined && !modePatch\) return solo\.create\(ai, cwd, \{ model: chosen \}\);/, '옛 폰은 예전 그대로');
   assert.match(start, /aiOptionsPatch\(ai, picked\);[^\n]*\n\s*const key = await solo\.create/, '모양 확인은 작업을 만들기 전에');
-  assert.match(start, /await remoteTaskOptions\(key, picked\);/, '폰 작업 화면 칩(solo.options)·Mac ai:setOptions { key } 와 같은 저장·기억');
+  assert.match(start, /await remoteScopeOptions\(optionAi\(ai\), \{ key \}, picked, \['model', 'effort', \.\.\.Object\.keys\(modePatch \|\| \{\}\)\]\);/, '폰 작업 화면 칩(solo.options)·Mac ai:setOptions { key } 와 같은 저장·기억');
   assert.match(main, /soloOptions: remoteTaskOptions,/, 'solo.options 와 한 함수');
   const fn = main.slice(main.indexOf('async function remoteTaskOptions('), main.indexOf('async function remoteSoloStart('));
   assert.match(fn, /await saveScopeOptions\(scope, ai, own\);\n\s*rememberOptions\(ai, scope, pick\);/, '그 작업 칸에 저장하고 플랫폼마다 마지막 값으로 기억(D20)');
@@ -1355,4 +1399,343 @@ test('revoked follow-up consent blocks answers but still allows skipping the que
   await assert.rejects(r.run('approval.respond', reply, PHONE), { code: 'consent_required' });
   assert.deepEqual(calls, []);
   assert.deepEqual(await r.run('approval.respond', { id: choice.id, answer: {} }, PHONE), { answered: true });
+});
+
+// PH-018 후속: 폰 새 작업의 여러 파일(solo.file 조각 → 합쳐 확인 → 그 작업의 첨부 → solo.send files)
+test('여러 파일(solo.file): 조각을 차례로 받아 합치고 SHA-256 을 확인해 그 작업의 첨부로 두며, solo.send 의 files 로 그 작업에 넣어요', async () => {
+  const { createHash } = await import('node:crypto');
+  const { REMOTE_FILE_PART } = await import('../core/remote.mjs');
+  const { AI_FILE_MAX, AI_FILES_PER_MESSAGE } = await import('../electron/aiFiles.mjs');
+  const t = setup();
+  let seq = 0;
+  const staged = [];
+  t.deps.soloFile = async (key, file) => { staged.push([key, file.name, file.bytes.length]); return { id: `00000000-0000-4000-8000-00000000000${(seq += 1)}`, name: file.name, size: file.bytes.length, image: file.bytes[0] === 0x89 }; };
+  t.deps.soloFileDrop = (id) => t.calls.push(['drop', id]);
+  t.deps.soloSend = async (key, text, image, files) => { t.calls.push(['soloSend', key, text, image ? 1 : 0, files]); };
+  const grants = (extra) => async () => ({ grants: ['private', ...extra].map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null })) });
+  const info = t.resultOf(await t.ask('info', {})).value;
+  const { PHONE_FILES_TOTAL } = await import('../electron/remoteAi.mjs');
+  assert.deepEqual(info.attach, { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL }, '새 Mac 은 한도를 알려 줌(Mac 새 작업 화면과 같은 값, 받아 두는 전체 상한)');
+  const send = async (bytes, name, upload, { from } = {}) => {
+    const parts = Math.ceil(bytes.length / REMOTE_FILE_PART);
+    let last;
+    for (let part = 0; part < parts; part += 1) {
+      const chunk = bytes.subarray(part * REMOTE_FILE_PART, (part + 1) * REMOTE_FILE_PART);
+      last = t.resultOf(await t.ask('solo.file', { key: 'claude:k1', upload, part, parts, size: bytes.length, data: Buffer.from(chunk).toString('base64url'), ...(part === 0 ? { name } : {}), ...(part === parts - 1 ? { hash: createHash('sha256').update(bytes).digest('hex') } : {}) }, { from }));
+      if (part < parts - 1) assert.deepEqual(last.value, { received: part + 1 });
+    }
+    return last;
+  };
+  const doc = Buffer.alloc(REMOTE_FILE_PART * 2 + 5, 7);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
+  const a = await send(doc, '보고서.pdf', 'u'.repeat(20));
+  assert.equal(a.ok, true);
+  assert.deepEqual(a.value, { id: '00000000-0000-4000-8000-000000000001', name: '보고서.pdf', size: doc.length, image: false });
+  const b = (await send(png, 'a.png', 'v'.repeat(20))).value;
+  assert.deepEqual(staged, [['claude:k1', '보고서.pdf', doc.length], ['claude:k1', 'a.png', png.length]]);
+  // 파일 동의가 없으면 보내지 않음(그림만 있는 동의로는 문서를 못 보냄)
+  t.deps.aiConsents = grants(['images']);
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '정리해 줘', files: [a.value.id, b.id] })).error.code, 'consent_required');
+  t.deps.aiConsents = grants(['files']);
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '정리해 줘', files: [a.value.id, b.id] })).error.code, 'consent_required', '그림 파일에는 이미지 동의도 필요');
+  t.deps.aiConsents = grants(['files', 'images']);
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '정리해 줘', files: [a.value.id, b.id] })).ok, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloSend'), [['soloSend', 'claude:k1', '정리해 줘', 0, [a.value.id, b.id]]]);
+  // 한 번 넣은 번호·다른 작업·모르는 번호는 받지 않음(Mac 화면에서 첨부한 파일을 폰이 가리킬 수 없음)
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '또', files: [a.value.id] })).error.code, 'bad_request');
+  const c = (await send(png, 'b.png', 'w'.repeat(20))).value;
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k2', text: '다른 작업', files: [c.id] })).error.code, 'bad_request');
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: 'x', files: ['nope'] })).error.code, 'bad_request');
+  // 옛 폰처럼 files 없이 보내면 예전 그대로(그림 한 장)
+  t.deps.aiConsents = grants(['images']);
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '그림만', image: { name: 'a.png', data: 'iVBORw0KGgo' } })).ok, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloSend').at(-1), ['soloSend', 'claude:k1', '그림만', 1, undefined]);
+  assert.ok(!t.lines.some((l) => l.includes('보고서')), '앱 기록에 파일 이름·내용 없음');
+});
+
+test('여러 파일(solo.file): 한도를 넘거나 조각이 손상·빠짐·뒤바뀌면 거절하고 받던 파일을 버려요, 같은 조각이 다시 오면 받았다고만 답해요', async () => {
+  const { createHash } = await import('node:crypto');
+  const { REMOTE_FILE_PART } = await import('../core/remote.mjs');
+  const { AI_FILE_MAX } = await import('../electron/aiFiles.mjs');
+  const t = setup();
+  const staged = [];
+  t.deps.soloFile = async (key, file) => { staged.push(file.name); return { id: 'x', name: file.name, size: file.bytes.length, image: false }; };
+  const bytes = Buffer.alloc(REMOTE_FILE_PART + 10, 3);
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const part = (upload, n, extra = {}) => t.ask('solo.file', { key: 'claude:k1', upload, part: n, parts: 2, size: bytes.length, data: bytes.subarray(n * REMOTE_FILE_PART, (n + 1) * REMOTE_FILE_PART).toString('base64url'), ...(n === 0 ? { name: 'a.bin' } : { hash }), ...extra });
+  const code = async (id) => t.resultOf(await id).error?.code;
+  // 한도 넘음
+  assert.equal(await code(t.ask('solo.file', { key: 'claude:k1', upload: 'a'.repeat(16), part: 0, parts: Math.ceil((AI_FILE_MAX + 1) / REMOTE_FILE_PART), size: AI_FILE_MAX + 1, data: '' })), 'too_big');
+  // 조각 수가 크기와 맞지 않음·모양이 틀림
+  assert.equal(await code(t.ask('solo.file', { key: 'claude:k1', upload: 'b'.repeat(16), part: 0, parts: 3, size: bytes.length, data: '' })), 'bad_request');
+  assert.equal(await code(t.ask('solo.file', { key: 'claude:k1', upload: 'short', part: 0, parts: 2, size: bytes.length, data: '' })), 'bad_request');
+  // 조각 길이가 틀림
+  assert.equal(await code(part('c'.repeat(16), 0, { data: Buffer.alloc(10).toString('base64url') })), 'bad_request');
+  // 빠진 조각(1번 없이 0번 다음이 아닌 조각) → 버림
+  assert.equal(await code(part('d'.repeat(16), 1)), 'bad_request', '시작 없이 온 조각');
+  // 손상: 해시가 다름
+  assert.equal(t.resultOf(await part('e'.repeat(16), 0)).value.received, 1);
+  assert.deepEqual(t.resultOf(await part('e'.repeat(16), 0)).value, { received: 1 }, '같은 조각이 다시 오면 받았다고만');
+  assert.equal(await code(part('e'.repeat(16), 1, { hash: '0'.repeat(64) })), 'bad_request');
+  assert.equal(await code(part('e'.repeat(16), 1)), 'bad_request', '손상으로 버린 파일은 이어 받지 않음');
+  // 다른 폰이 같은 번호로 끼어들 수 없음(폰 세션마다 따로)
+  assert.equal(t.resultOf(await part('f'.repeat(16), 0)).ok, true);
+  assert.equal(await code(t.ask('solo.file', { key: 'claude:k1', upload: 'f'.repeat(16), part: 1, parts: 2, size: bytes.length, data: bytes.subarray(REMOTE_FILE_PART).toString('base64url'), hash }, { from: PHONE2 })), 'bad_request');
+  assert.equal(t.resultOf(await part('f'.repeat(16), 1)).ok, true, '보낸 폰은 이어서 끝냄');
+  assert.deepEqual(staged, ['a.bin']);
+  // 옛 Mac(실행부가 파일을 모름): bad_op, info 에 attach 없음
+  const old = setup();
+  assert.equal(t.resultOf(await t.ask('info', {})).value.attach.count > 0, true);
+  assert.equal(old.resultOf(await old.ask('info', {})).value.attach, undefined);
+  assert.equal(old.resultOf(await old.ask('solo.file', { key: 'claude:k1', upload: 'g'.repeat(16), part: 0, parts: 1, size: 1, data: 'AA' })).error.code, 'bad_op');
+});
+
+test('여러 파일: Mac 은 다 받은 파일을 새 작업 화면의 첨부 보관소에 두고, 보낼 때 그림과 함께 같은 묶음으로 넣어요', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  // 이 Mac 에 있는 작업에만(감사 P2-5): 첫 조각에서 미리, 다 받은 뒤 보관소에 둘 때 다시
+  assert.match(main, /soloFile: \(key, file\) => \{\n\s+needUser\(\);\n\s+const k = soloNo\(key\);\n\s+if \(!soloStore\.get\(k\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.taskNotFound'\)\), \{ code: 'bad_request', remote: true \}\);\n\s+return soloFiles\.stage\(soloSlot\(k\), file\);/);
+  assert.match(main, /soloKnown: \(key\) => \{ try \{ return !!soloStore\.get\(soloNo\(key\)\); \} catch \{ return false; \} \},/);
+  assert.match(main, /async function remoteSoloSend\(rawKey, text, image, files = \[\]\) \{/);
+  assert.match(main, /const ids = \[\.\.\.remoteImage\(soloFiles, soloSlot\(key\), image\), \.\.\.files\];/);
+});
+
+// 감사 P2 보안 검토: 마지막 조각 재전송(P2-3)·다시 시도와 정리(P2-4)·전체 상한(P2-5)·그 폰이 올린 번호만(참고1)·폰마다 동시 4개(참고3)
+async function fileKit() {
+  const { createHash } = await import('node:crypto');
+  const { REMOTE_FILE_PART } = await import('../core/remote.mjs');
+  const t = setup();
+  let seq = 0;
+  const staged = [];
+  t.deps.soloFile = async (key, file) => { staged.push(file.name); return { id: `00000000-0000-4000-8000-${String((seq += 1)).padStart(12, '0')}`, name: file.name, size: file.bytes.length, image: false }; };
+  t.deps.soloFileDrop = (id) => t.calls.push(['drop', id]);
+  t.deps.soloSend = async (key, text, image, files) => { t.calls.push(['soloSend', key, text, files]); };
+  t.deps.aiConsents = async () => ({ grants: ['private', 'files', 'images'].map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null })) });
+  const piece = (bytes, upload, part, extra = {}) => {
+    const parts = Math.ceil(bytes.length / REMOTE_FILE_PART);
+    return { key: 'claude:k1', upload, part, parts, size: bytes.length, data: bytes.subarray(part * REMOTE_FILE_PART, (part + 1) * REMOTE_FILE_PART).toString('base64url'), ...(part === 0 ? { name: `${upload.slice(0, 4)}.bin` } : {}), ...(part === parts - 1 ? { hash: createHash('sha256').update(bytes).digest('hex') } : {}), ...extra };
+  };
+  const put = async (bytes, upload, { from, batch, key } = {}) => {
+    const parts = Math.ceil(bytes.length / REMOTE_FILE_PART);
+    let last;
+    for (let part = 0; part < parts; part += 1) last = t.resultOf(await t.ask('solo.file', piece(bytes, upload, part, { ...(part === 0 && batch ? { batch } : {}), ...(key ? { key } : {}) }), { from }));
+    return last;
+  };
+  return { t, staged, piece, put, REMOTE_FILE_PART };
+}
+
+test('P2-3 마지막 조각을 다시 보내면 같은 결과를 돌려주고 두 번 두지 않아요(조각 하나짜리·여러 조각, 보관소에 두는 중에 다시 와도)', async () => {
+  const { t, staged, piece, put, REMOTE_FILE_PART } = await fileKit();
+  const two = Buffer.alloc(REMOTE_FILE_PART + 7, 5);
+  const first = await put(two, 'a'.repeat(20));
+  assert.equal(first.ok, true);
+  const again = t.resultOf(await t.ask('solo.file', piece(two, 'a'.repeat(20), 1)));
+  assert.deepEqual(again.value, first.value, '답을 놓친 폰이 마지막 조각을 다시 보냄');
+  assert.deepEqual(t.resultOf(await t.ask('solo.file', piece(two, 'a'.repeat(20), 0))).value, { received: 2 }, '앞 조각이 다시 와도 받았다고만');
+  // 조각 하나짜리 파일
+  const one = Buffer.from('hello');
+  const o1 = await put(one, 'b'.repeat(20));
+  const o2 = t.resultOf(await t.ask('solo.file', piece(one, 'b'.repeat(20), 0)));
+  assert.deepEqual(o2.value, o1.value);
+  assert.deepEqual(staged, ['aaaa.bin', 'bbbb.bin'], '두 번 두지 않음');
+  assert.equal(t.r.phoneFiles.size, 2);
+  // 같은 번호로 다른 작업·다른 크기를 대면 받지 않음, 다른 폰은 다른 칸
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(one, 'b'.repeat(20), 0, { key: 'claude:k2' }))).error.code, 'bad_request');
+  assert.equal((await put(one, 'b'.repeat(20), { from: PHONE2 })).ok, true);
+  assert.equal(staged.length, 3);
+  // 보관소에 두는 중(느린 디스크)에 마지막 조각이 다시 와도 같은 약속을 기다림
+  let release;
+  t.deps.soloFile = (key, file) => new Promise((res) => { release = () => { staged.push(file.name); res({ id: '00000000-0000-4000-8000-0000000000ff', name: file.name, size: file.bytes.length, image: false }); }; });
+  const slow = Buffer.from('slow');
+  const p1 = t.ask('solo.file', piece(slow, 'c'.repeat(20), 0));
+  await new Promise((r) => setImmediate(r));
+  const p2 = t.ask('solo.file', piece(slow, 'c'.repeat(20), 0));
+  await new Promise((r) => setImmediate(r));
+  release();
+  const [i1, i2] = await Promise.all([p1, p2]);
+  assert.deepEqual(t.resultOf(i1).value, t.resultOf(i2).value);
+  assert.equal(staged.filter((n) => n === 'cccc.bin').length, 1);
+  // 2분 뒤에는 잊어요(다음 요청 때 치움)
+  for (const d of t.r.doneUploads.values()) d.at -= 3 * 60e3;
+  await t.ask('info', {});
+  assert.equal(t.r.doneUploads.size, 0);
+});
+
+test('P2-4 보내기에 실패하면 받아 둔 번호를 남겨 다시 올리지 않고 보내요. 새 묶음이 시작되면 보내지 않은 옛 묶음을 지우고, 보낸 뒤 남은 것도 지워요', async () => {
+  const { t, put } = await fileKit();
+  const A = 'batchA'.padEnd(22, 'x');
+  const B = 'batchB'.padEnd(22, 'x');
+  const f1 = (await put(Buffer.from('one'), 'd'.repeat(20), { batch: A })).value;
+  const f2 = (await put(Buffer.from('two'), 'e'.repeat(20), { batch: A })).value;
+  assert.deepEqual(t.r.phoneFiles.get(f1.id), { key: 'claude:k1', from: PHONE, batch: A, size: 3, image: false, at: t.r.phoneFiles.get(f1.id).at }, '보낸 폰·묶음·크기를 기억');
+  // 보내기가 실패(확인받지 않은 폴더 등): 번호가 남아 그대로 다시 보낼 수 있음
+  t.deps.soloSend = async () => { throw Object.assign(new Error('Mac에서 먼저 보내 주세요.'), { code: 'unconfirmed', remote: true }); };
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '봐 줘', files: [f1.id, f2.id] })).error.code, 'unconfirmed');
+  assert.equal(t.r.phoneFiles.size, 2);
+  // 같은 묶음으로 다시 시도: 하나는 시트에서 빼고 새 파일 하나만 더 올림(옛 번호는 그대로)
+  const f3 = (await put(Buffer.from('three'), 'f'.repeat(20), { batch: A })).value;
+  assert.equal(t.r.phoneFiles.size, 3);
+  t.deps.soloSend = async (key, text, image, files) => { t.calls.push(['soloSend', key, text, files]); };
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '봐 줘', files: [f1.id, f3.id] })).ok, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloSend'), [['soloSend', 'claude:k1', '봐 줘', [f1.id, f3.id]]]);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'drop').map((c) => c[1]), [f2.id], '넣지 않은 번호(시트에서 뺀 파일)는 보낸 뒤 지움');
+  assert.equal(t.r.phoneFiles.size, 0);
+  // 새 묶음이 시작되면 같은 폰·같은 작업의 보내지 않은 옛 묶음을 지움(다른 폰·다른 작업 것은 그대로)
+  const old = (await put(Buffer.from('old'), 'g'.repeat(20), { batch: A })).value;
+  const other = (await put(Buffer.from('oth'), 'h'.repeat(20), { batch: A, from: PHONE2 })).value;
+  const k2 = (await put(Buffer.from('k2'), 'i'.repeat(20), { batch: A, key: 'claude:k2' })).value;
+  await put(Buffer.from('new'), 'j'.repeat(20), { batch: B });
+  assert.ok(!t.r.phoneFiles.has(old.id) && t.r.phoneFiles.has(other.id) && t.r.phoneFiles.has(k2.id));
+  assert.ok(t.calls.some((c) => c[0] === 'drop' && c[1] === old.id), '디스크의 임시 파일도 지움');
+});
+
+test('P2-4 개수 상한은 그 묶음 안에서만 세요(다시 시도가 옛 파일에 막히지 않음), 옛 폰(묶음 없음)은 그 작업 전체로', async () => {
+  const { t, put } = await fileKit();
+  const { AI_FILES_PER_MESSAGE } = await import('../electron/aiFiles.mjs');
+  const A = 'batchA'.padEnd(22, 'x');
+  const B = 'batchB'.padEnd(22, 'x');
+  for (let i = 0; i < AI_FILES_PER_MESSAGE; i += 1) t.r.phoneFiles.set(`old-${i}`, { key: 'claude:k1', from: PHONE, batch: A, size: 1, image: false, at: Date.now() });
+  assert.equal((await put(Buffer.from('x'), 'k'.repeat(20), { batch: A })).error.code, 'too_big', '같은 묶음은 100개까지');
+  assert.equal((await put(Buffer.from('x'), 'l'.repeat(20), { batch: B })).ok, true, '새 묶음은 옛 것을 지우고 받음');
+  assert.equal([...t.r.phoneFiles.values()].filter((f) => f.batch === A).length, 0);
+  for (let i = 0; i < AI_FILES_PER_MESSAGE; i += 1) t.r.phoneFiles.set(`o2-${i}`, { key: 'claude:k1', from: PHONE2, batch: '', size: 1, image: false, at: Date.now() });
+  assert.equal((await put(Buffer.from('x'), 'm'.repeat(20))).error.code, 'too_big', '묶음 없는 옛 폰은 그 작업 전체로 셈');
+});
+
+test('P2-4 받아 두고 보내지 않은 파일은 30분 뒤 실제로 지워요(요청마다·타이머), 2분 멈춘 올리기도 버려요', async () => {
+  const { t, put, piece, REMOTE_FILE_PART } = await fileKit();
+  const f = (await put(Buffer.from('keep'), 'n'.repeat(20))).value;
+  const sweep = t.timers.pending.find((x) => x.fn);
+  assert.ok(sweep, '받아 둔 것이 있는 동안 치우는 타이머');
+  // 타이머: 30분 지난 파일을 지우고(Mac 첨부 보관소의 임시 파일까지), 남은 것이 없으면 다시 걸지 않음
+  t.r.phoneFiles.get(f.id).at -= 31 * 60e3;
+  for (const d of t.r.doneUploads.values()) d.at -= 3 * 60e3;
+  t.timers.pending.length = 0;
+  sweep.fn();
+  assert.equal(t.r.phoneFiles.size, 0);
+  assert.ok(t.calls.some((c) => c[0] === 'drop' && c[1] === f.id));
+  assert.equal(t.timers.pending.length, 0, '치울 것이 없으면 타이머를 다시 걸지 않음');
+  // 요청마다: 멈춘 올리기·오래된 파일
+  const big = Buffer.alloc(REMOTE_FILE_PART + 1, 1);
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'o'.repeat(20), 0))).ok, true);
+  const g = (await put(Buffer.from('later'), 'p'.repeat(20))).value;
+  for (const u of t.r.uploads.values()) u.at -= 3 * 60e3;
+  t.r.phoneFiles.get(g.id).at -= 31 * 60e3;
+  await t.ask('info', {});
+  assert.equal(t.r.uploads.size, 0);
+  assert.equal(t.r.phoneFiles.size, 0);
+  assert.ok(t.calls.some((c) => c[0] === 'drop' && c[1] === g.id));
+  // 로그아웃·계정 바뀜: 모두 비우고 타이머를 멈춤
+  await put(Buffer.from('z'), 'q'.repeat(20));
+  t.r.reset();
+  assert.equal(t.r.phoneFiles.size + t.r.uploads.size + t.r.doneUploads.size, 0);
+  assert.equal(t.r.sweepTimer, null);
+});
+
+test('P2-5 받아 두는 전체 크기 상한(200MB)을 넘으면 too_big, 이 Mac 에 없는 작업이면 첫 조각에서 거절', async () => {
+  const { t, put, piece, REMOTE_FILE_PART } = await fileKit();
+  const { PHONE_FILES_TOTAL } = await import('../electron/remoteAi.mjs');
+  assert.equal(PHONE_FILES_TOTAL, 200 * 1024 * 1024);
+  t.r.phoneFiles.set('big', { key: 'claude:k9', from: PHONE2, batch: '', size: PHONE_FILES_TOTAL - 10, image: false, at: Date.now() });
+  const over = await put(Buffer.alloc(11, 1), 'r'.repeat(20));
+  assert.equal(over.error.code, 'too_big');
+  assert.match(over.error.message, /200MB/);
+  assert.equal((await put(Buffer.alloc(10, 1), 's'.repeat(20))).ok, true, '딱 맞으면 받음');
+  // 받는 중인 파일의 밝힌 크기도 셈
+  t.r.phoneFiles.delete('big');
+  t.r.phoneFiles.set('big2', { key: 'claude:k9', from: PHONE2, batch: '', size: PHONE_FILES_TOTAL - REMOTE_FILE_PART * 2, image: false, at: Date.now() });
+  const twoParts = Buffer.alloc(REMOTE_FILE_PART + 1, 2);
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(twoParts, 't'.repeat(20), 0))).ok, true);
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(twoParts, 'u'.repeat(20), 0))).error.code, 'too_big');
+  // 작업이 이 Mac 에 없으면(soloKnown) 첫 조각에서 거절하고 받지 않음
+  t.deps.soloKnown = (key) => key === 'claude:k1';
+  const nope = t.resultOf(await t.ask('solo.file', { ...piece(Buffer.from('x'), 'v'.repeat(20), 0), key: 'claude:zz' }));
+  assert.equal(nope.error.code, 'bad_request');
+  assert.equal(nope.error.message, '이 작업을 Mac에서 찾지 못했어요. 새 작업을 다시 시작해 주세요.');
+  assert.equal(t.r.uploads.has(`${PHONE}|${'v'.repeat(20)}`), false);
+});
+
+test('참고1·참고3: 그 폰이 올린 번호만 보낼 수 있고, 동시에 받는 파일은 폰마다 4개', async () => {
+  const { t, put, piece, REMOTE_FILE_PART } = await fileKit();
+  const mine = (await put(Buffer.from('mine'), 'w'.repeat(20))).value;
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '남의 번호', files: [mine.id] }, { from: PHONE2 })).error.code, 'bad_request');
+  assert.ok(t.r.phoneFiles.has(mine.id), '다른 폰의 거절은 내 파일을 건드리지 않음');
+  const big = Buffer.alloc(REMOTE_FILE_PART + 1, 1);
+  for (const c of 'ABCD') assert.equal(t.resultOf(await t.ask('solo.file', piece(big, c.repeat(20), 0))).ok, true);
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'E'.repeat(20), 0))).error.code, 'busy', '한 폰이 5개째');
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'F'.repeat(20), 0), { from: PHONE2 })).ok, true, '다른 폰은 따로 셈');
+});
+
+test('다시 검토 7: 그 폰의 받는 중 4개가 찬 채로 새 올리기가 오면 30초 넘게 조각이 오지 않은 올리기를 오래된 것부터 버려 자리를 내요', async () => {
+  const { t, piece, REMOTE_FILE_PART } = await fileKit();
+  const big = Buffer.alloc(REMOTE_FILE_PART + 1, 1);
+  for (const c of 'ABCD') assert.equal(t.resultOf(await t.ask('solo.file', piece(big, c.repeat(20), 0))).ok, true);
+  const slot = (c) => `${PHONE}|${c.repeat(20)}`;
+  // 모두 방금 조각이 왔으면(살아 있는 올리기) 그대로 busy
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'E'.repeat(20), 0))).error.code, 'busy');
+  assert.equal(t.r.uploads.size, 4);
+  // 둘이 멈춤(31초·40초): 새 올리기 하나에 가장 오래된 하나만 버림
+  t.r.uploads.get(slot('A')).at -= 40e3;
+  t.r.uploads.get(slot('B')).at -= 31e3;
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'E'.repeat(20), 0))).ok, true);
+  assert.deepEqual([...t.r.uploads.keys()].sort(), [slot('B'), slot('C'), slot('D'), slot('E')]);
+  // 버린 올리기의 다음 조각은 받지 않음(폰은 그 파일을 다시 올림)
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'A'.repeat(20), 1))).error.code, 'bad_request');
+  // 다른 폰의 멈춘 올리기는 건드리지 않음
+  for (const c of 'WXYZ') assert.equal(t.resultOf(await t.ask('solo.file', piece(big, c.repeat(20), 0), { from: PHONE2 })).ok, true);
+  for (const [k, u] of t.r.uploads) if (k.startsWith(`${PHONE2}|`)) u.at -= 60e3;
+  t.r.uploads.get(slot('C')).at -= 10e3;
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'F'.repeat(20), 0))).ok, true, '그 폰의 B(31초)를 버리고 받음');
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(big, 'G'.repeat(20), 0))).error.code, 'busy', 'C(10초)·D·E·F 는 살아 있음');
+  assert.equal([...t.r.uploads.keys()].filter((k) => k.startsWith(`${PHONE2}|`)).length, 4);
+});
+
+test('참고 D: 받는 중과 받아 둔 파일을 모두 합쳐 400개를 넘으면 too_big(모든 폰)', async () => {
+  const { t, put, piece, REMOTE_FILE_PART } = await fileKit();
+  const { PHONE_FILES_COUNT } = await import('../electron/remoteAi.mjs');
+  assert.equal(PHONE_FILES_COUNT, 400);
+  for (let i = 0; i < PHONE_FILES_COUNT - 1; i += 1) t.r.phoneFiles.set(`f-${i}`, { key: `claude:x${i}`, from: PHONE2, batch: '', size: 1, image: false, at: Date.now() });
+  assert.equal(t.resultOf(await t.ask('solo.file', piece(Buffer.alloc(REMOTE_FILE_PART + 1, 1), 'H'.repeat(20), 0))).ok, true, '399개 + 받는 중 1개 = 400');
+  const over = await put(Buffer.from('x'), 'I'.repeat(20));
+  assert.equal(over.error.code, 'too_big');
+  assert.equal(over.error.message, 'Mac에 받아 둔 파일이 너무 많아요(400개까지). 첨부한 파일을 먼저 보내거나 잠시 뒤 다시 시도해 주세요.');
+  t.r.uploads.clear();
+  assert.equal((await put(Buffer.from('x'), 'J'.repeat(20))).ok, true, '받는 중이 끝나면 다시 받음');
+});
+
+test('참고 C: 보내기가 Mac 에서 파일을 옮긴 뒤 실패하면 그 번호를 잊어, 같은 번호로 다시 보내면 bad_request(폰이 다시 올림)', async () => {
+  const { t, put } = await fileKit();
+  const A = 'batchC'.padEnd(22, 'x');
+  const f1 = (await put(Buffer.from('one'), 'K'.repeat(20), { batch: A })).value;
+  const f2 = (await put(Buffer.from('two'), 'L'.repeat(20), { batch: A })).value;
+  const staged = new Set([f1.id, f2.id]);
+  t.deps.soloFileStaged = (id) => staged.has(id);
+  // 요청 폴더로 옮긴(commit) 뒤 보내기가 실패
+  t.deps.soloSend = async (key, text, image, files) => { for (const id of files) staged.delete(id); throw Object.assign(new Error('지금은 보낼 수 없어요.'), { code: 'failed', remote: true }); };
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '봐 줘', files: [f1.id, f2.id] })).error.code, 'failed');
+  assert.equal(t.r.phoneFiles.size, 0, '옮긴 번호는 잊고 크기 합에도 세지 않음');
+  t.deps.soloSend = async (key, text, image, files) => { t.calls.push(['soloSend', key, text, files]); };
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '봐 줘', files: [f1.id, f2.id] })).error.code, 'bad_request');
+  assert.equal(t.calls.filter((c) => c[0] === 'soloSend').length, 0, '첨부 없이 메시지만 가지 않음');
+  // 옮기기 전에 실패(확인받지 않은 폴더 등)면 번호를 남겨 다시 올리지 않고 보냄(P2-4 그대로)
+  const f3 = (await put(Buffer.from('three'), 'M'.repeat(20), { batch: A })).value;
+  staged.add(f3.id);
+  t.deps.soloSend = async () => { throw Object.assign(new Error('Mac에서 먼저 보내 주세요.'), { code: 'unconfirmed', remote: true }); };
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '봐 줘', files: [f3.id] })).error.code, 'unconfirmed');
+  assert.ok(t.r.phoneFiles.has(f3.id));
+});
+
+test('P2-1: 로그아웃이 아닌 세션 만료(다른 곳 비밀번호 변경·계정 정지)에도 받아 둔 파일 크기와 Mac 이름을 잊어 다시 로그인한 계정의 첨부가 막히지 않아요', async () => {
+  const { t, put } = await fileKit();
+  const { PHONE_FILES_TOTAL } = await import('../electron/remoteAi.mjs');
+  t.r.phoneFiles.set('old-account', { key: 'claude:k9', from: PHONE2, batch: '', size: PHONE_FILES_TOTAL - 1, image: false, at: Date.now() });
+  assert.equal((await put(Buffer.alloc(10, 1), 'N'.repeat(20))).error.code, 'too_big');
+  t.r.reset();
+  assert.equal((await put(Buffer.alloc(10, 1), 'O'.repeat(20))).ok, true);
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const expire = main.slice(main.indexOf('async function expireSession('), main.indexOf("conn.on('unauthorized'"));
+  assert.match(expire, /remoteAi\.reset\(\);\n\s+forgetMacLabel\(\);/);
+  // 참고 C: 폰이 가리킨 번호가 이 작업의 보관소에 다 있어야 보냄(없으면 bad_request), 실패 때 옮긴 번호를 가리는 함수
+  assert.match(main, /if \(!files\.every\(\(id\) => soloFiles\.staged\.get\(String\(id\)\)\?\.roomId === soloSlot\(key\)\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.attachedFileMissing'\)\), \{ code: 'bad_request', remote: true \}\);/);
+  assert.match(main, /soloFileStaged: \(id\) => soloFiles\.staged\.has\(String\(id\)\),/);
 });

@@ -15,6 +15,7 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import { DatabaseSync } from 'node:sqlite';
 import { signupProofKey, signupProof, matchesSignupProof } from './signupProof.js';
+import { HOURS_DEFAULT, hoursFromQuiet, hoursOf, inHours, isDndQuiet, quietOf, validHours } from './pushHours.mjs';
 import { authorDeletionLookup, authorDeletionText, deletionIdentity, deletionJournalPath, deletionReceipt, feedbackExportProof, openAccountDeletionJournal, recoverAccountDeletions } from './accountDeletion.js';
 import { isDeepStrictEqual } from 'node:util';
 import { DEFAULT_SPACE_NAME, drainAccountDeletionFiles, eraseAccountData, historicalGrantProof, openDb, now, resetServerId, sessionKey, QUESTION_LINK_SQL } from './db.js';
@@ -77,6 +78,7 @@ const MOBILE_IDLE_DAYS = 14;
 const MOBILE_MAX_DAYS = 30;
 const TOUCH_MS = 60e3; // 세션의 마지막으로 쓴 때(last_seen)·연장은 이 간격으로만 고칩니다(요청마다 DB 에 쓰지 않게).
 const CLIENTS = ['mac', 'mobile']; // 로그인·소켓 인증의 client
+const INSTALL_RE = /^[A-Za-z0-9_-]{22,128}$/; // 로그인의 install(앱 설치마다의 무작위 번호, base64url)
 const SOCKET_MSG_MAX = 64 * 1024; // 원격 내 AI 메시지가 아닌 소켓 메시지 하나의 상한
 // 폰 앱(Capacitor)의 웹 화면 출처: iOS 는 capacitor://localhost, Android 는 https://localhost. 이 출처만 받고 CORS 머리를 줍니다(APP_ORIGINS).
 export const DEFAULT_APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
@@ -93,7 +95,9 @@ export function etagMatches(header, tag) {
 }
 // 폰 알림(docs/mobile-design.md 6절)
 const PUSH_SCOPES = ['important', 'all'];
-const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true, agentDone: true, agentNeedsYou: true };
+// dnd: 방해 금지(켜 두는 동안 폰 알림을 보내지 않음), hours: 알림 받는 시간(Mac 설정 › 알림과 같은 이름·같은 판정, pushHours.mjs, PH-027).
+// quiet 는 옛 폰이 읽는 방해 금지 시간이라 저장하지 않고 hours 에서 만들어 돌려줘요(pushPrefsOf). 값은 계정에 하나라 내 폰 모두 같아요.
+const PUSH_DEFAULTS = { enabled: true, scope: 'important', quiet: null, dnd: false, hours: HOURS_DEFAULT, tz: 'Asia/Seoul', deferToMac: true, agentDone: true, agentNeedsYou: true };
 // 내 에이전트 세션 알림(Mac 이 POST /api/me/agent-push 로 알림): 끝남·나를 기다림. 켜고 끄는 칸(prefs)이 종류마다 하나예요.
 const AGENT_PUSH_PREF = { agent_done: 'agentDone', agent_needs_you: 'agentNeedsYou' };
 const AGENT_KEY_RE = /^[a-z]+:[A-Za-z0-9._:-]{1,200}$/; // 원격 내 AI 의 세션 키와 같은 모양(app/electron/remoteAi.mjs SOLO_KEY)
@@ -537,6 +541,9 @@ const cutVisible = (s, max) => {
 const cleanName = (v) => cutVisible(stripHidden(String(v ?? '').normalize('NFKC')).replace(/\s+/g, ' ').trim(), 30);
 // 직함: 이름과 같은 규칙(보이지 않는 글자 빼기·공백 줄이기)
 const cleanTitle = (v) => cutVisible(stripHidden(String(v ?? '')).replace(/\s+/g, ' ').trim(), 30);
+// 기기 이름(로그인·소켓 인증의 device, 복구로 새 기기 로그인 요청의 device): 보이지 않는 글자(방향 표시·폭 없는 글자 포함)를 공백으로,
+// 줄 구분 글자(U+2028·2029)를 포함한 공백을 하나로 줄이고 60자로 자릅니다.
+const cleanDevice = (v) => cutVisible(stripHidden(typeof v === 'string' ? v : '', ' ').replace(/\s+/g, ' ').trim(), 60);
 const normIp = (a) => String(a || '').replace(/^::ffff:/, '');
 /**
  * 받기 주소의 IP 자리를 셀 묶음: IPv4 는 주소 하나, IPv6 는 앞 64비트(/64, 한 사람이 보통 받는 범위라 주소를 바꿔 가며 자리를 늘리지 못하게).
@@ -1085,9 +1092,12 @@ export function createRoomServer({
       WHERE c.owner_id = ?1 AND c.at >= ?3 GROUP BY c.caller_id, c.room_id, c.kind`),
     session: db.prepare(`SELECT u.*, s.expires_at, s.token AS s_key, s.sid AS s_sid, s.client AS s_client, s.device AS s_device, s.created_at AS s_created, s.last_seen AS s_seen
       FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`),
-    insertSession: db.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, sid, client, device, last_seen) VALUES (?, ?, ?, ?, lower(hex(randomblob(12))), ?, ?, ?)"),
+    insertSession: db.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, sid, client, device, last_seen, install) VALUES (?, ?, ?, ?, lower(hex(randomblob(12))), ?, ?, ?, ?)"),
     touchSession: db.prepare('UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token = ?'),
     setSessionDevice: db.prepare('UPDATE sessions SET device = ? WHERE token = ?'),
+    setSessionLabel: db.prepare('UPDATE sessions SET label = ? WHERE token = ?'),
+    // 다시 로그인해도 바꾼 기기 이름이 이어지게(PH-023): 같은 사람·같은 종류·같은 설치의 가장 최근 세션이 가진 이름(사용자 설정 칸이 없을 때)
+    lastSessionLabel: db.prepare("SELECT label FROM sessions WHERE user_id = ? AND client = ? AND install = ? AND label != '' ORDER BY created_at DESC LIMIT 1"),
     userSessions: db.prepare(`SELECT s.*, (SELECT platform FROM push_devices p WHERE p.session_key = s.token) AS push_platform FROM sessions s
       WHERE s.user_id = ? AND s.expires_at >= ? ORDER BY COALESCE(s.last_seen, s.created_at) DESC`),
     sessionBySid: db.prepare('SELECT * FROM sessions WHERE user_id = ? AND sid = ?'),
@@ -2137,18 +2147,13 @@ export function createRoomServer({
     t.unref();
     pushTimers.add(t);
   };
+  // 옛 판이 저장한 방해 금지 시간(quiet)만 있으면 매일 알림 받는 시간으로 읽어요. 돌려줄 때 quiet 는 hours 에서 다시 만들어요(옛 폰이 읽음).
   function pushPrefsOf(userId) {
     let v = {};
     try { v = JSON.parse(q.pushPrefs.get(userId)?.push || '{}'); } catch {}
-    return { ...PUSH_DEFAULTS, ...(v && typeof v === 'object' ? v : {}) };
-  }
-  // 방해 금지 시간인지: 사용자가 고른 시간대(tz)의 시각으로 봅니다. from > to 면 자정을 넘는 시간(예: 22:00~08:00)입니다.
-  function inQuiet(prefs, at = Date.now()) {
-    if (!prefs.quiet) return false;
-    let hm;
-    try { hm = new Intl.DateTimeFormat('en-GB', { timeZone: prefs.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at); } catch { return false; }
-    const { from, to } = prefs.quiet;
-    return from < to ? hm >= from && hm < to : hm >= from || hm < to;
+    const saved = v && typeof v === 'object' ? v : {};
+    const hours = hoursOf(saved.hours || (saved.quiet ? hoursFromQuiet(saved.quiet) : null));
+    return { ...PUSH_DEFAULTS, ...saved, dnd: saved.dnd === true, hours, quiet: quietOf(hours, { dnd: saved.dnd === true }) };
   }
   // Mac 앱이 최근 1분 안에 입력이 있었다고 알렸는지({ type: 'active' })
   const macActive = (userId) => [...(sockets.get(userId) || [])].some((ws) => !ws.mobile && ws.activeAt && Date.now() - ws.activeAt < MAC_ACTIVE_MS);
@@ -2235,7 +2240,8 @@ export function createRoomServer({
       if (muted || (!isDm(room) && prefs.scope !== 'all')) return;
     } else if (muted && pref.mute_off && (OFF_SILENT.includes(kind) || kind === 'thread')) return; // 알림 끔: 키워드만(폰 푸시는 본문을 못 읽어 키워드 알림이 없으니 방 알림은 모두 막음)
     else if (muted && !PUSH_ALWAYS.includes(kind) && !(kind === 'thread' && data.own)) return;
-    if (inQuiet(prefs)) return;
+    // 방해 금지·알림 받는 시간 밖(사용자가 고른 시간대의 시각): 보내지 않아요(Mac 의 알림 설정과 같은 두 칸)
+    if (prefs.dnd || !inHours(prefs.hours, prefs.tz)) return;
     if (deferred) {
       if (alreadyRead(userId, data) || nominationOver(userId, kind, data)) return;
     } else if (prefs.deferToMac && macActive(userId)) {
@@ -2443,12 +2449,25 @@ export function createRoomServer({
 
   // ---------- 계정 ----------
   // client·device: 로그인한 앱이 알려 준 기기 종류('mac'·'mobile')와 이름(기기 목록에 보임). 폰 세션은 14일 뒤 끝나고, 쓸 때마다 늘어납니다.
-  function newSession(userId, { client = 'mac', device = '' } = {}) {
+  function newSession(userId, { client = 'mac', device = '', install = '' } = {}) {
     const token = crypto.randomBytes(32).toString('hex');
     const t = now();
     const exp = new Date(Date.now() + (client === 'mobile' ? MOBILE_IDLE_DAYS : SESSION_DAYS) * 864e5).toISOString();
-    q.insertSession.run(sessionKey(token), userId, t, exp, client, device, t); // DB 에는 토큰의 SHA-256만 둡니다.
+    q.insertSession.run(sessionKey(token), userId, t, exp, client, device, t, install); // DB 에는 토큰의 SHA-256만 둡니다.
+    const label = savedDeviceLabel(userId, client, install);
+    if (label) q.setSessionLabel.run(label, sessionKey(token));
     return token;
+  }
+  // 사람이 바꾼 기기 이름(PH-023)은 세션이 아니라 설치에 붙여 둬요: 로그아웃하면 세션이 지워져도 같은 설치로 다시 로그인하면 이어받아요.
+  // 설치는 앱이 로그인 때 보내는 무작위 번호(install, 서버는 SHA-256만 둠)로 알아봐요. 기기 이름(device)은 누구나 같은 값을 보낼 수 있어
+  // (흔한 모델 이름) 쓰지 않아요: 비밀번호를 아는 사람이 같은 이름으로 로그인해도 내가 붙인 이름을 얻지 못하게. 번호를 보내지 않는 옛 앱은 잇지 않아요.
+  // 서버만 쓰는 사용자 설정 칸이라 GET /api/me/settings 에는 나가지 않아요(SETTING_KEYS 밖).
+  const deviceLabelKey = (client, install) => `device-label:${client}:i:${install}`;
+  function savedDeviceLabel(userId, client, install) {
+    if (!install) return '';
+    const row = q.userSetting.get(userId, deviceLabelKey(client, install));
+    if (row) { try { return String(JSON.parse(row.value) || ''); } catch { return ''; } } // '' 이면 자동 이름으로 돌린 기기
+    return q.lastSessionLabel.get(userId, client, install)?.label || '';
   }
   // 폰 알림이 어느 로그인으로 갔는지 확인하는 값. 로그인 토큰과 별도로 발급한 기기 목록 번호입니다.
   function sessionUser(session) {
@@ -2459,9 +2478,11 @@ export function createRoomServer({
     return { token, user: sessionUser(q.session.get(sessionKey(token))), keys: accountKeys(user) };
   }
   // 로그인·소켓 인증 요청의 기기 종류와 이름. client 를 주지 않은 앱(지금의 Mac 앱)은 'mac' 입니다.
+  // install: 앱 설치마다의 무작위 번호(새 앱만 보냄). 모양이 틀리면 없는 것으로 보고(로그인은 그대로) SHA-256 으로만 둡니다.
   function clientOf(b) {
     if (b.client !== undefined && !CLIENTS.includes(b.client)) throw new HttpError(400, 'bad_client', 'errors.bad_client');
-    return { client: b.client || 'mac', device: cutVisible(stripHidden(typeof b.device === 'string' ? b.device : '', ' ').replace(/\s+/g, ' ').trim(), 60) };
+    const install = typeof b.install === 'string' && INSTALL_RE.test(b.install) ? crypto.createHash('sha256').update(b.install).digest('hex') : '';
+    return { client: b.client || 'mac', device: cleanDevice(b.device), install };
   }
   // 세션을 썼다고 적습니다(1분에 한 번만 씀). 폰 세션은 만료를 지금부터 14일 뒤로 늘리되 로그인한 때부터 30일을 넘기지 않습니다.
   // row: { s_key, s_client, s_created, s_seen, expires_at } 모양(q.session 의 줄). 늘어난 만료는 그 세션의 소켓에도 바로 반영합니다(live).
@@ -2614,7 +2635,7 @@ export function createRoomServer({
         !usablePublicKey(publicKey) || !usableSignKey(signPublicKey)) {
       throw new HttpError(400, 'bad_replacement_proof', 'errors.bad_replacement_proof');
     }
-    const result = passwordRecovery.deviceRequest(email, ip, user, body.code, { publicKey, signPublicKey }, body.device);
+    const result = passwordRecovery.deviceRequest(email, ip, user, body.code, { publicKey, signPublicKey }, cleanDevice(body?.device));
     if (result.limited) throw new HttpError(429, 'recovery_limited', 'errors.recovery_limited_2');
     if (!result.valid) throw new HttpError(400, 'bad_recovery_code', 'errors.bad_recovery_code');
     return result.request;
@@ -6431,6 +6452,7 @@ export function createRoomServer({
     R('POST', '/api/me/key-replacement-proof', (req, b) => issueReplacementProof(req, b)),
     R('GET', '/api/me/key-replacement-requests', (req) => {
       const user = auth(req);
+      // device: 로그인 전의 새 기기가 알려 준 이름 그대로(감사 P1-1). 내 기기에 붙인 이름으로 바꿔 보이면 남이 그 이름을 대어 내 기기인 척할 수 있어요.
       return { requests: (passwordRecovery?.deviceRequestsFor(user) || []).map(request => ({ ...request, serverId: deletionServerId })) };
     }),
     R('POST', '/api/me/key-replacement-reject', (req, b) => {
@@ -6457,7 +6479,7 @@ export function createRoomServer({
       const user = auth(req);
       return {
         devices: q.userSessions.all(user.id, now()).map((s) => ({
-          id: s.sid, client: s.client, device: s.device, createdAt: s.created_at, lastSeen: s.last_seen || s.created_at, expiresAt: s.expires_at,
+          id: s.sid, client: s.client, device: s.label || s.device, createdAt: s.created_at, lastSeen: s.last_seen || s.created_at, expiresAt: s.expires_at,
           current: s.token === user.s_key, push: s.push_platform || null,
         })),
       };
@@ -6469,6 +6491,23 @@ export function createRoomServer({
       if (!s) throw new HttpError(404, 'no_device', 'errors.no_device');
       endSession(s.token, 'device_removed');
       return { ok: true, current: s.token === user.s_key };
+    }),
+    // 기기 이름 바꾸기(설정 › 로그인한 기기): 내 세션만. 이름은 앱이 알려 주는 기기 이름과 같은 규칙(숨은 글자·겹친 공백 정리, 앞뒤 공백 빼고 60자).
+    // 앱이 소켓마다 알려 주는 이름(device)은 그대로 두고 따로(label) 저장해 덮어쓰이지 않게 해요. 내 다른 기기들의 목록·폰의 내 Mac 이름도 바로 바꿔요.
+    R('PATCH', '/api/me/devices/([0-9a-f]{24})', (req, b, [sid]) => {
+      const user = auth(req);
+      hit(`devices:${user.id}`, 30, 'errors.too_fast_7'); // 바꿀 때마다 내 모든 기기에 알려요(설정 저장처럼 1분에 몇 번까지만)
+      const s = q.sessionBySid.get(user.id, sid);
+      if (!s) throw new HttpError(404, 'no_device', 'errors.no_device');
+      if (typeof b.name !== 'string') throw new HttpError(400, 'bad_name', 'errors.bad_name');
+      // 비우면(공백·숨은 글자만이어도) 바꾼 이름을 지우고 앱이 알려 주는 자동 이름으로 돌아가요.
+      const { device: name } = clientOf({ device: b.name });
+      q.setSessionLabel.run(name, s.token);
+      // 비운 것도 적어 둬요('' = 자동 이름): 같은 설치의 다른 세션에 남은 옛 이름을 다음 로그인이 다시 잇지 않게. 설치 번호가 없는 옛 앱 세션은 그 세션에만 둬요.
+      if (s.install) q.putUserSetting.run(user.id, deviceLabelKey(s.client, s.install), JSON.stringify(name), now());
+      sendTo(user.id, { type: 'devices.changed' });
+      if (s.client !== 'mobile') sendMacStatus(user.id);
+      return { ok: true, device: { id: s.sid, device: name || s.device, auto: !name } };
     }),
     // 폰 알림 등록: 이 로그인 세션에 기기 토큰 하나. 같은 토큰이 다른 세션(같은 폰의 예전 로그인)에 있으면 옮겨 옵니다.
     R('POST', '/api/me/push', (req, b) => {
@@ -6838,8 +6877,9 @@ export function createRoomServer({
     R('PATCH', '/api/me/push-prefs', (req, b) => {
       const user = auth(req);
       const next = pushPrefsOf(user.id);
+      const dndBefore = next.dnd; // 옛 폰이 읽어 간 quiet 가 방해 금지용 구간이었는지 보려고
       const bad = () => new HttpError(400, 'bad_setting', 'errors.bad_setting');
-      for (const k of ['enabled', 'deferToMac', 'agentDone', 'agentNeedsYou']) {
+      for (const k of ['enabled', 'deferToMac', 'dnd', 'agentDone', 'agentNeedsYou']) {
         if (b[k] === undefined) continue;
         if (typeof b[k] !== 'boolean') throw bad();
         next[k] = b[k];
@@ -6857,9 +6897,18 @@ export function createRoomServer({
       if (b.quiet !== undefined) {
         const v = b.quiet;
         if (v !== null && !(v && typeof v === 'object' && HHMM_RE.test(v.from) && HHMM_RE.test(v.to) && v.from !== v.to)) throw new HttpError(400, 'bad_quiet', 'errors.bad_quiet');
-        next.quiet = v === null ? null : { from: v.from, to: v.to };
+        // 옛 폰: 방해 금지 시간을 알림 받는 시간으로(평일만 같은 모드는 지키고 시각만). 방해 금지 중에 보여 준 하루 종일 구간을 그대로 다시 보내면 그대로 둬요.
+        if (!(dndBefore && isDndQuiet(v))) next.hours = hoursFromQuiet(v === null ? null : { from: v.from, to: v.to }, next.hours);
       }
-      q.setPushPrefs.run(user.id, JSON.stringify(next));
+      if (b.hours !== undefined) {
+        if (!validHours(b.hours)) throw new HttpError(400, 'bad_hours', 'errors.bad_hours');
+        next.hours = { mode: b.hours.mode, start: b.hours.start, end: b.hours.end };
+      }
+      // quiet 는 hours 에서 만들어 돌려주는 값이라 저장하지 않아요
+      const stored = { ...next };
+      delete stored.quiet;
+      q.setPushPrefs.run(user.id, JSON.stringify(stored));
+      next.quiet = quietOf(next.hours, next);
       return { prefs: next };
     }),
     // 서비스 봇의 토큰으로 부르면 봇에 필요한 값만 줘요(사람의 봇·회사·기능 표시 같은 사람 계정의 값은 주지 않음, 0단계 검토 R-4).
@@ -9984,7 +10033,7 @@ export function createRoomServer({
     return q.userSessions.all(userId, now()).filter((s) => s.client !== 'mobile').slice(0, 20).map((s) => {
       const here = open.filter((o) => o.pubSid === s.sid);
       const activeAt = Math.max(0, ...here.map((o) => o.activeAt || 0));
-      return { sid: s.sid, device: s.device || '', online: here.length > 0, lastSeen: s.last_seen || s.created_at, ...(activeAt ? { activeAt } : {}) };
+      return { sid: s.sid, device: s.label || s.device || '', online: here.length > 0, lastSeen: s.last_seen || s.created_at, ...(activeAt ? { activeAt } : {}) };
     });
   }
   // only: 그 소켓에만(폰이 막 붙었을 때). 없으면 그 사용자의 모든 폰 소켓에.

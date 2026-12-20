@@ -7,7 +7,7 @@
 //   remote.pickMac(sid|null)          보낼 Mac 고르기(null 이면 자동)
 //   remote.macGen                     보낼 Mac 이 (다시) 켜질 때마다 1씩 오름. Mac 앱이 다시 시작돼 같은 Mac 이 꺼졌다 켜진 것도 셈(화면이 목록을 다시 받는 신호)
 //   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
-//   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder, model?, effort?)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
+//   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder, model?, effort?)/send(key, text, { image, files, onProgress, onUploaded, batch })/stop(key)/watch(key)/unwatch(key)
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
@@ -28,7 +28,9 @@
 //
 // 실패는 Error(code, message)로 던집니다. code: offline(켜진 Mac 없음·연결 끊김) · timeout · remote_off(Mac 설정에서 꺼짐) · approvals_off ·
 // answered(이미 답한 승인) · phone_update(폰 앱을 업데이트해야 함) · mac_changed · mac_only · folder_unconfirmed · bad_request · bad_op · too_big · rate_limited · busy · 그 밖에 Mac이 돌려준 코드
-import { remoteAiScope } from '@core/remote.mjs';
+import { REMOTE_FILE_PART, remoteAiScope } from '@core/remote.mjs';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSigned } from '@core/index.mjs';
 
@@ -47,6 +49,11 @@ const FULL_PARTS_MAX = 8; // 선명한 그림 조각 수 상한(Mac 은 1M 글�
 const FULL_RETRY_MS = 2500; // 선명한 그림 조각이 잦다고 거절되면(rate_limited) 쉬는 시간: 2.5초 → 5초 → 10초 → 20초(조금씩 흔들어서)
 const FULL_RETRIES = 4;
 const FULL_RETRY_MAX_MS = 20e3;
+// 새 작업의 여러 파일(solo.file, PH-018 후속): 조각 하나를 보낸 뒤 다음 조각까지 적어도 이만큼 쉬어요. 서버의 사용자당 10초 4MB 중
+// 절반쯤만 써서(잠근 조각 약 233KB × 10초 10개) 같은 때 오가는 진행·결과가 막히지 않게 해요. 잦다고 거절되면(rate_limited) 쉬었다가 같은 조각을 다시 보내요.
+const FILE_PACE_MS = 1000;
+const FILE_RETRIES = 5;
+const UPLOAD_ID = /^[A-Za-z0-9_-]{16,64}$/; // 묶음 번호(batch)·Mac 이 준 첨부 번호(UUID 도 맞음) 모양
 const badImage = () => tNow('mobile.bridge.badImage');
 const IMAGE_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 /** Mac 이 준 그림 주소가 흔한 그림 종류의 data URL 인지 확인하고 돌려줘요. 아니면 bad_image. */
@@ -70,8 +77,9 @@ export class RemoteAi extends Emitter {
    * @param {{get:(userId:number)=>boolean, set:(userId:number)=>void}} [o.signedStore] 이 계정이 서명을 받은 적 있다는 표시의 보관소
    * @param {number} [o.timeoutMs] 답을 기다리는 시간 @param {() => number} [o.now]
    */
-  constructor({ send, me, authorizeAi, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, requireSigned = false, signedStore = null }) {
+  constructor({ send, me, authorizeAi, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, filePaceMs = FILE_PACE_MS, requireSigned = false, signedStore = null }) {
     super();
+    this.filePaceMs = filePaceMs;
     this.authorizeAi = authorizeAi;
     this.requireSigned = requireSigned;
     this.deviceOf = new Map(); // Mac 세션 번호 → 그 Mac 이 서명하며 알려 준 기기 번호
@@ -102,8 +110,13 @@ export class RemoteAi extends Emitter {
       fork: (key) => this.request('solo.fork', { key }).then((v) => v.key),
       manage: (action, key, busy = false) => this.request('solo.manage', { action, key, busy: !!busy }),
       // effort(새 작업 시트의 추론 강도, 빈 글은 "기본"): 주면 모델도 빈 글까지 그대로 보내 Mac 이 고른 둘을 그 작업에 적어요. 옛 Mac(info.startEffort 없음)에는 보내지 않아요.
-      start: (ai, folder = '', model, effort) => this.request('solo.start', { ai, folder, ...(typeof effort === 'string' ? { model: model || '', effort } : model ? { model } : {}) }).then((v) => v.key),
-      send: (key, text, { image } = {}) => this.request('solo.send', { key, text, ...(image ? { image: imagePayload(image) } : {}) }),
+      // mode(새 작업 시트에서 바꾼 승인 방식, PH-018): 바꿨을 때만 보내요. 옛 Mac(info.startMode 없음)에는 보내지 않아요(화면이 칩을 그리지 않음).
+      start: (ai, folder = '', model, effort, mode) => this.request('solo.start', { ai, folder, ...(typeof effort === 'string' ? { model: model || '', effort } : model ? { model } : {}), ...(typeof mode === 'string' ? { mode } : {}) }).then((v) => v.key),
+      // files(새 작업 시트, 새 Mac 의 info.attach 일 때만): [{ name, blob, image }] 을 동의를 받은 뒤 조각으로 Mac 에 올리고(onProgress({ file, files, sent, total }))
+      // 받은 첨부 번호를 이 요청에 실어요. 옛 Mac 에는 화면이 files 를 주지 않아요(그림 한 장 image 만).
+      // files 의 id: 앞서 다시 시도하기 전에 Mac 이 이미 받아 준 첨부 번호(다시 올리지 않음). onUploaded(i, id): i 번째 파일을 Mac 이 다 받음.
+      // batch: 보내기 한 묶음의 번호(다시 시도해도 같은 값, Mac 이 같은 작업의 보내지 않은 옛 묶음을 정리)
+      send: (key, text, { image, files, onProgress, onUploaded, batch } = {}) => this.request('solo.send', { key, text, ...(image ? { image: imagePayload(image) } : {}), ...(files?.length ? { files: files.map(fileSource), ...(onProgress ? { onProgress } : {}), ...(onUploaded ? { onUploaded } : {}), ...(typeof batch === 'string' && UPLOAD_ID.test(batch) ? { batch } : {}) } : {}) }),
       stop: (key) => this.request('solo.stop', { key }),
       watch: (key) => this.request('solo.watch', { key }),
       unwatch: (key) => this.request('unwatch', { scope: soloScope(key) }),
@@ -325,13 +338,71 @@ export class RemoteAi extends Emitter {
       }
     };
     check();
-    for (const kind of args.image ? [scope, 'images'] : [scope]) {
+    // 붙인 것의 동의: 그림(옛 image·파일 중 그림)은 images, 그 밖의 파일은 files(Mac 도 같은 묶음을 다시 봄, remoteAi #attachKinds)
+    const files = args.files;
+    const { onProgress, onUploaded, batch } = args;
+    delete args.onProgress;
+    delete args.onUploaded;
+    delete args.batch;
+    const kinds = [scope];
+    if (args.image || files?.some((f) => f.image)) kinds.push('images');
+    if (files?.some((f) => !f.image)) kinds.push('files');
+    for (const kind of kinds) {
       const roomId = kind === 'workspace' ? args.roomId : null;
       if (await this.authorizeAi({ provider, scope: kind, roomId }) !== true) throw required();
       check();
     }
     if (reply) return this.#sendOnce(mac, 'approval.respond', { ...reply, consentProvider: provider });
+    // 동의를 받은 뒤에만 파일 내용을 보내요. 다 올린 첨부 번호를 이 요청에 실어요.
+    if (files?.length) args.files = await this.#upload(mac, args.key, files, check, { onProgress, onUploaded, batch });
     return this.#sendOnce(mac, op, { ...args, consentProvider: provider });
+  }
+
+  /**
+   * 파일들을 차례로 조각내 Mac 에 올려요(solo.file). 조각마다 그 계정·Mac 이 그대로인지 다시 보고(check), 다 받은 Mac 이 준 첨부 번호를 돌려줘요.
+   * 내용을 한 번에 읽지 않고 조각(REMOTE_FILE_PART)씩 읽으며 SHA-256 을 이어 계산해 마지막 조각에 실어요(Mac 이 합친 뒤 확인).
+   */
+  async #upload(mac, key, files, check, { onProgress, onUploaded, batch } = {}) {
+    const total = files.reduce((n, f) => n + f.size, 0);
+    let sent = 0;
+    let last = 0;
+    const ids = [];
+    const progress = (file) => { try { onProgress?.({ file, files: files.length, sent, total }); } catch { /* 화면 쪽 오류는 올리기를 멈추지 않음 */ } };
+    for (const [i, f] of files.entries()) {
+      // 다시 시도: Mac 이 이미 받아 둔 파일은 그 번호를 그대로 써요(Mac 은 실패한 보내기의 번호를 30분 남겨 둠)
+      if (f.id) { ids.push(f.id); sent += f.size; progress(i); continue; }
+      const upload = e2ee.toBase64url(e2ee.randomBytes(16));
+      const parts = Math.max(1, Math.ceil(f.size / REMOTE_FILE_PART));
+      const hash = sha256.create();
+      progress(i);
+      let done = null;
+      for (let part = 0; part < parts; part += 1) {
+        const bytes = new Uint8Array(await f.blob.slice(part * REMOTE_FILE_PART, Math.min(f.size, (part + 1) * REMOTE_FILE_PART)).arrayBuffer());
+        hash.update(bytes);
+        const args = { key, upload, part, parts, size: f.size, data: e2ee.toBase64url(bytes), ...(part === 0 ? { name: f.name, ...(batch ? { batch } : {}) } : {}), ...(part === parts - 1 ? { hash: bytesToHex(hash.digest()) } : {}) };
+        for (let tries = 0; ; tries += 1) {
+          const gap = this.filePaceMs - (this.now() - last);
+          if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+          check();
+          last = this.now();
+          try {
+            done = await this.#sendOnce(mac, 'solo.file', args);
+            break;
+          } catch (e) {
+            // 잦다고 거절(rate_limited)·답을 못 받음(timeout)·Mac 이나 서버가 바쁨(busy)은 쉬었다가 같은 조각을 다시 보내요
+            // (Mac 은 이미 받은 조각이면 받았다고만, 다 받은 파일의 마지막 조각이면 같은 결과를 답함)
+            if (!['rate_limited', 'timeout', 'busy'].includes(e?.code) || tries >= FILE_RETRIES) throw Object.assign(e, { file: f.name });
+            await new Promise((r) => setTimeout(r, Math.min(FULL_RETRY_MAX_MS, this.retryMs * 2 ** tries)));
+          }
+        }
+        sent += bytes.length;
+        progress(i);
+      }
+      if (typeof done?.id !== 'string') throw err('bad_request', tNow('mobile.bridge.badRequest'), { file: f.name });
+      ids.push(done.id);
+      try { onUploaded?.(i, done.id); } catch { /* 화면 쪽 오류는 올리기를 멈추지 않음 */ }
+    }
+    return ids;
   }
 
   #learnDevice(sid) {
@@ -466,6 +537,12 @@ export class RemoteAi extends Emitter {
     this.replay.clear();
     this.emit('macs', this.macs);
   }
+}
+
+// 새 작업에 붙인 파일: { name, blob(File·Blob), image } → 올리기에 쓰는 모양(크기는 blob 에서)
+function fileSource(f) {
+  if (!f || typeof f.blob?.slice !== 'function') throw err('bad_request', tNow('mobile.bridge.badRequest'));
+  return { name: String(f.name || 'file').slice(0, 200), blob: f.blob, size: f.blob.size, image: !!f.image, ...(typeof f.id === 'string' && UPLOAD_ID.test(f.id) ? { id: f.id } : {}) };
 }
 
 // 작은 그림: { name, bytes(Uint8Array) } → Mac이 받는 { name, data(base64url) }. 128KB 를 넘으면 Mac이 too_big 으로 거절합니다.

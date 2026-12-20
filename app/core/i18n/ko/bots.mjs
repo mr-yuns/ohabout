@@ -15,7 +15,7 @@ export default {
     chainLive: '봇끼리 대화 중',
     chainStop: '멈추기',
     held: '봇끼리 이어 부르기가 3번을 넘었어요. 이어서 진행할까요?',
-    heldBudget: '이 봇끼리 대화에서 봇 호출이 8번을 넘었어요. 이어서 진행할까요?',
+    heldBudget: '이 봇끼리 대화에서 봇을 8번 넘게 불렀어요. 이어서 진행할까요?',
     continue: '이어 하기',
     skipped: {
       chain_off: '이 채널은 봇끼리 서로 부르기가 꺼져 있어 부르지 않았어요.',
@@ -37,8 +37,8 @@ export default {
       stopped: '봇끼리 대화를 멈췄어요',
     },
     fail: {
-      owner_declined: { mine: '이번 요청은 하지 않기로 했어요.', other: (p) => `${p.who ? `${p.who}님` : '봇 주인'}이 이번 요청은 하지 않기로 했어요.` },
-      owner_timeout: { mine: '30분 동안 확인하지 않아 하지 못했어요.', other: (p) => `${p.who ? `${p.who}님` : '봇 주인'}이 확인하지 않아 하지 못했어요.` },
+      owner_declined: { mine: '이번 요청은 하지 않기로 했어요.', other: (p) => `${p.who ? `${p.who} 님` : '봇 주인'}이 이번 요청은 하지 않기로 했어요.` },
+      owner_timeout: { mine: '30분 동안 확인하지 않아 하지 못했어요.', other: (p) => `${p.who ? `${p.who} 님` : '봇 주인'}이 확인하지 않아 하지 못했어요.` },
       owner_busy: { mine: '확인을 기다리는 요청이 많아 하지 못했어요.', other: (p) => `${p.who ? `${p.who}님` : '봇 주인'}의 확인을 기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 불러 주세요.` },
       secret_withheld: { mine: '답에 비밀값처럼 보이는 것을 다 가리지 못해 올리지 않았어요.', other: '답에 비밀값처럼 보이는 것이 있어 올리지 않았어요.' },
       isolation_failed: {
@@ -47,7 +47,7 @@ export default {
       },
       acp_others_off: {
         mine: (p) => `예전 판의 내 봇이 쓰던 ${p.platform || '이 플랫폼'} 설정 때문에 답하지 못했어요. 앱을 업데이트하면 답할 수 있어요.`,
-        other: (p) => `${withJosa(p.bot, '이가')} 예전 판의 ${p.platform || '이 플랫폼'} 설정 때문에 답하지 못했어요. ${p.who ? `${p.who}님` : '봇 주인'}이 앱을 업데이트하면 답할 수 있어요.`,
+        other: (p) => `${withJosa(p.bot, '이가')} 예전 판의 ${p.platform || '이 플랫폼'} 설정 때문에 답하지 못했어요. ${p.who ? `${p.who} 님` : '봇 주인'}이 앱을 업데이트하면 답할 수 있어요.`,
       },
     },
     isoAll: {
@@ -90,7 +90,7 @@ export default {
     mention: '채널에서 @멘션으로 부를 수 있게 해 줘',
     place: '내 채널에 너를 두고 결과를 거기에 올려 줘',
     what: '너는 무슨 일을 할 수 있어? 지금 설정도 알려 줘',
-    platform: 'Claude로 일하게 설정해 줘',
+    platform: 'Claude Code로 일하게 설정해 줘',
   },
   tab: {
     home: '홈',
@@ -226,7 +226,7 @@ export default {
     mention: '봇을 둔 채널에서 @이름으로 부르면 → 부른 메시지와 스레드만 읽고 그 자리에 답해요.',
   },
   status: {
-    asks: '확인 {asks}개 · 승인을 기다려요',
+    asks: '승인을 기다려요', // 확인할 수는 줄 끝 빨간 숫자 하나로(MX-015·MF-08)
     working: '일하는 중',
     workingStep: '일하는 중 · {step}',
     waiting: '기다리는 중 · {n}개',
@@ -279,10 +279,10 @@ export default {
     },
   },
   mentionRole: {
-    owner: '{owner}님',
+    owner: '{owner} 님',
   },
   mentionError: {
-    ownerOnly: (p) => `‘${p.name}’${roomJosa(p.name, '은/는')} ${p.owner}님만 부를 수 있어요.`,
+    ownerOnly: (p) => `‘${p.name}’${roomJosa(p.name, '은/는')} ${p.owner} 님만 부를 수 있어요.`,
     ownerOnlyFallback: (p) => `‘${p.name}’${roomJosa(p.name, '은/는')} 주인만 부를 수 있어요.`,
   },
   ask: {
@@ -591,7 +591,7 @@ export default {
     codex_guard: 'Codex 강제 승인 규칙을 실행 폴더에 둘 수 없어 실행하지 않았어요.',
     codex_project: '저장소에 Codex 설정(.codex)이 있어 주인이 허용하지 않아 실행하지 않았어요.',
     codex_home: '봇 전용 Codex 홈을 준비하지 못해 실행하지 않았어요(Codex 로그인이 파일이 아닌 키체인에 있으면 쓸 수 없어요).',
-    acp_foreign: '남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 일하지 않아요. Claude·Codex 로 바꿔 주세요.',
+    acp_foreign: '남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 일하지 않아요. Claude Code·Codex 로 바꿔 주세요.',
     acp_unchecked: '이 에이전트는 안전 실행 확인이 필요해요. 설정 › 봇 › 안전 실행 상태를 봐 주세요.',
     acp_tools: '에이전트가 이 실행에서 쓸 수 없는 도구를 쓰려 해서 멈췄어요.',
     upkeep_bad: '정리한 기억의 모양이 맞지 않아 기억을 바꾸지 않았어요.',
@@ -933,14 +933,14 @@ export default {
       create: '새 서비스 봇',
       others: '다른 사람의 봇',
       noOthers: '다른 사람이 둔 서비스 봇이 없어요.',
-      owner: '{name}님',
+      owner: '{name} 님',
       triggers: '트리거: {summary}',
       cantCall: '나는 부를 수 없어요',
       ownerDefault: '주인',
       removeNote: (p) => `구성원은 누구나 남의 봇을 뺄 수 있어요. 빼면 주인에게 알림이 가고 ${p.where}에 안내 줄이 남아요.`,
       openScreen: '서비스 봇 화면 열기',
-      removed: (p) => `‘${p.name}’${roomJosa(p.name, '을/를')} 뺐어요. ${p.owner}님에게 알림이 갔어요.`,
-      removeAsk: (p) => `‘${p.name}’${roomJosa(p.name, '을/를')} 뺄까요? ${p.owner}님에게 알림이 가요.`,
+      removed: (p) => `‘${p.name}’${roomJosa(p.name, '을/를')} 뺐어요. ${p.owner} 님에게 알림이 갔어요.`,
+      removeAsk: (p) => `‘${p.name}’${roomJosa(p.name, '을/를')} 뺄까요? ${p.owner} 님에게 알림이 가요.`,
     },
   },
   hk: {
@@ -991,7 +991,7 @@ export default {
     connectP: '{label} 연결하기',
     askChat: '대화로 물어보기',
     ohTitle: 'Oh! About 채널·다이렉트 메시지',
-    ohSub: (p) => `둔 곳 ${p.n} · 누가 부를 수 있나: ${p.who}`,
+    ohSub: (p) => `${p.n ? `둔 곳 ${p.n}` : '아직 둔 곳이 없어요'} · 누가 부를 수 있나: ${p.who}`,
     mentionCopy: '@{name} 할 말',
     mentionOff: '멘션으로 부르기를 꺼 두었어요',
     ohManage: 'Oh! About 채널·다이렉트 메시지 관리',
@@ -1862,8 +1862,8 @@ export default {
     summaryLabel: '봇이 정리한 요청',
     requestBy: '{name}님의 요청',
     otherHint: '다른 사람의 요청이에요. 넘기면 내 Mac의 작업 공간에서 이 글을 참고 자료로 넣어 작업해요.',
-    waitOwner: '{owner}님이 넘길지 정하기를 기다려요.',
-    waitOwnerOpen: '{owner}님이 작업 공간을 열지 정하기를 기다려요.',
+    waitOwner: (p) => `${p.named === false ? '봇 주인' : `${p.owner} 님`}이 넘길지 정하기를 기다려요.`,
+    waitOwnerOpen: (p) => `${p.named === false ? '봇 주인' : `${p.owner} 님`}이 작업 공간을 열지 정하기를 기다려요.`,
     accepted: '작업 공간으로 넘겼어요. 결과는 작업 공간에 남아요.',
     acceptedOther: '{owner}님의 작업 공간으로 넘겼어요.',
     declined: '넘기지 않기로 했어요.',

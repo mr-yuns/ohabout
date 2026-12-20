@@ -18,8 +18,8 @@ const files = (dir) => readdirSync(dir).flatMap((name) => {
 // api('PATCH', '/api/...', { ... }) · api('POST', `/api/x/${id}`, body) 처럼 주소가 글자 그대로이고 본문이 있는 부르기
 // 폰 다리(mobile/src/bridge/session.js DIRECT)가 잠그기 계층을 거치지 않고 바로 보내는 요청
 const MOBILE_DIRECT = [['PATCH', /^\/api\/me\/push-prefs$/], ['PATCH', /^\/api\/org\/users\/\d+$/], ['PATCH', /^\/api\/org\/admins\/(?:main\/)?\d+$/]];
-// 주소 속 ${…} 자리에 넣어 볼 값(번호·이름·22자 식별자)
-const FILL = ['7', 'name', 'A'.repeat(22)];
+// 주소 속 ${…} 자리에 넣어 볼 값(번호·이름·22자 식별자·24자 세션 번호(기기 목록의 id))
+const FILL = ['7', 'name', 'A'.repeat(22), 'a'.repeat(24)];
 const fills = (path) => {
   const n = (path.match(/\$\{[^}]*\}/g) || []).length;
   const out = [];

@@ -8,7 +8,7 @@ import { Avatar, CountBadge, GlassPanel, Icon, LoadingText, Odometer, RoomTile }
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
-import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardUnread, roomMentions, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
+import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, latestDone, needsAgentConnect, boardUnread, roomMentions, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
 import { waitTip, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
@@ -177,9 +177,10 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   const waits = useMemo(() => waitCounts({ agentRequests: approvals, waitingTerminals: terms.length, decisions: spaceAsks.filter((a) => a.type === 'decision').length, questions: spaceAsks.filter((a) => a.type !== 'decision').length }), [approvals, terms.length, spaceAsks]);
   const askN = waitAsksCount(waits);
   // 숫자 카드는 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정, App boardStat). 안 읽은 메시지는 이 화면의 안 읽은 것 카드를 모두 펼쳐 그리로 내려가고,
-  // 나에게 온 질문은 이 워크스페이스에서 가장 급한 판정·질문(내 차례와 같은 줄 세우기)을 함께 넘겨요.
+  // 나에게 온 질문은 이 워크스페이스에서 가장 급한 판정·질문(내 차례와 같은 줄 세우기)을, 오늘 끝난 작업은 카드가 세는 것 가운데 가장 최근 작업(MF-01)을 함께 넘겨요.
   const unreadRef = useRef(null);
   const stat = (key) => {
+    if (key === 'done') return onStat?.(key, latestDone({ rows: agents?.rows || [], waiting, failed, activity }));
     if (key !== 'unread') return onStat?.(key, key === 'ask' ? sortTurn(spaceAsks)[0] || null : null);
     setAllUnread(true);
     return unreadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });

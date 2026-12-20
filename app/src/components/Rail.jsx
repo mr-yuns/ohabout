@@ -218,15 +218,17 @@ function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', m
   // 열 때(또는 워크스페이스가 바뀔 때)는 비우고 새로 받아요.
   useEffect(() => { if (anchor) setUsers(null); }, [anchor, spaceId]);
   // 열려 있는 동안 접속자 수가 바뀌면(접속 표시 사건) 목록을 다시 받아요. 받는 동안에는 지난 목록을 그대로 둬서 깜빡이지 않아요.
+  // 서버와 끊긴 동안은 받을 수 없으니 묻지 않아요(목록 자리에 끊겼다는 한 줄, MF-16).
   useEffect(() => {
-    if (!anchor) return undefined;
+    if (!anchor || offline) return undefined;
     let alive = true;
     window.room.api('GET', `/api/online${allSpaces ? '?all=1' : spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => { if (alive) setUsers(Array.isArray(r?.users) ? r.users : []); }).catch(() => { if (alive) setUsers((u) => u || []); });
     return () => { alive = false; };
-  }, [anchor, spaceId, allSpaces, count]);
+  }, [anchor, spaceId, allSpaces, count, offline]);
   // 전체 워크스페이스(?all=1)에서는 서버 목록에 내가 빠질 때가 있어요. 연결돼 있으면 나는 늘 접속 중이라 맨 위에 넣어요(내 점은 초록인데 '접속 중 0명'이던 것).
   const withMe = users && me && !offline && !users.some((u) => u.id === meId) ? [{ id: me.id, name: me.name, title: me.title, email: me.email, statusText: me.statusText }, ...users] : users;
-  const list = (withMe || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
+  // 끊긴 동안은 지난 목록·숫자를 보이지 않아요('접속 중 0명 · 접속 중인 사람이 없어요'로 읽혔음, MF-16).
+  const list = offline ? [] : (withMe || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
   usersRef.current = withMe;
   return (
     <>
@@ -234,10 +236,11 @@ function OnlineButton({ count = 0, spaceId, allSpaces = false, spaceName = '', m
         <Icon.People size={18} />
       </RailButton>
       {anchor && (
-        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${users === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop">
-          <div className="menu-label rpop-head">{t('nav.rail.onlineHead', { n: withMe ? withMe.length : count })}{spaceName && <span>{spaceName}</span>}</div>
-          {!users && <div className="menu-empty" role="status"><LoadingText /></div>}
-          {withMe && withMe.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
+        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${offline}:${users === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop">
+          <div className="menu-label rpop-head">{offline ? t('nav.rail.onlineMenu') : t('nav.rail.onlineHead', { n: withMe ? withMe.length : count })}{spaceName && <span>{spaceName}</span>}</div>
+          {offline && <div className="menu-empty" role="status">{t('nav.rail.onlineOffline')}</div>}
+          {!offline && !users && <div className="menu-empty" role="status"><LoadingText /></div>}
+          {!offline && withMe && withMe.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
           <div className="online-list">
             {list.map((u) => (
               <div key={u.id} className="menu-row online-row">

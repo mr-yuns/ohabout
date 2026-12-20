@@ -157,7 +157,6 @@
 .sidebar .room-dm { width: 20px; }
 .sidebar .room-dm .avatar.xs { width: 20px; height: 20px; font-size: 9px; }
 .sidebar .room-dm .presence { border-color: var(--tray); }
-.sidebar .room-dm .presence.off { background: var(--idle); }
 .room-row.active .room-icon { color: var(--accent-ink); }
 .room-row.unread .room-title { color: var(--ink); font-weight: 600; }
 .room-row.unread:not(.muted) .room-badges .badge { color: var(--ink); } /* 안 읽은 줄의 개수: 무채색 그대로 글자만 진하게 */

@@ -19,7 +19,7 @@ const NOW = Date.parse('2026-12-02T09:00:00+09:00');
 test('상태 한 줄: 확인 필요 > 일하는 중 > 기다리는 중 > 실패 > 멈춤 > 다음 실행', () => {
   const bot = { state: 'on', places: [{ roomId: 1 }] };
   assert.equal(botStatus(bot, { asks: 2, runs: [{ state: 'running' }] }).key, 'asks');
-  assert.equal(botStatus(bot, { asks: 2 }).text, '확인 2개 · 승인을 기다려요');
+  assert.equal(botStatus(bot, { asks: 2 }).text, '승인을 기다려요', '수는 줄 끝 빨간 숫자 하나로(MF-08: 같은 줄에 같은 수 두 번 없음)');
   assert.equal(botStatus(bot, { active: [{ step: '테스트 돌리는 중' }], runs: [{ state: 'waiting_mac' }] }).text, '일하는 중 · 테스트 돌리는 중');
   assert.equal(botStatus(bot, { runs: [{ state: 'waiting_mac' }, { state: 'waiting_mac' }] }).text, '기다리는 중 · 2개');
   assert.equal(botStatus(bot, { lastFailed: true, next: '2026-12-03T00:00:00Z' }).key, 'failed');
@@ -125,9 +125,9 @@ test('멘션: 후보는 이름·핸들로, 부를 수 있는 봇만(r3 D6), 직�
   const bots = [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', ownerName: '김하늘', canAsk: false }, { id: 2, name: 'CI', handle: 'ci', ownerName: '나주인', canAsk: true }];
   const c = svcMentionCandidates(bots, 'ci');
   assert.deepEqual(c.map((x) => x.id), [2]);
-  assert.equal(svcMentionRole(c[0]), '서비스 봇 · 나주인님');
-  assert.equal(svcMentionRole({ ...c[0], paused: true }), '서비스 봇 · 나주인님 · 멈춤');
-  assert.match(svcMentionsOf('@CI 지킴이 봐 줘', bots).error, /김하늘님만/);
+  assert.equal(svcMentionRole(c[0]), '서비스 봇 · 나주인 님');
+  assert.equal(svcMentionRole({ ...c[0], paused: true }), '서비스 봇 · 나주인 님 · 멈춤');
+  assert.match(svcMentionsOf('@CI 지킴이 봐 줘', bots).error, /김하늘 님만/);
   assert.deepEqual(svcMentionsOf('@CI 봐 줘', bots), { ids: [2], error: '' });
   assert.deepEqual(svcMentionsOf('그냥 글', bots), { ids: [], error: '' });
 });

@@ -123,7 +123,7 @@ export default {
     badCommit: '게임을 준비하지 못했어요. 잠시 뒤에 다시 시도해 주세요.',
     tooLongQuoted: (p, h) => `선택한 메시지를 첨부한 질문은 ${h.number(p.limit)}자까지 보낼 수 있어요. 지금은 ${h.number(p.size)}자예요.`,
     tooLongQuotedEdit: (p, h) => `선택한 메시지를 첨부한 질문은 ${h.number(p.limit)}자까지 입력할 수 있어요. 지금은 ${h.number(p.size)}자예요.`,
-    badAiMentionReply: '봇 호출 원문을 확인해 주세요.',
+    badAiMentionReply: '봇을 부른 원래 메시지를 확인해 주세요.',
     badBotHandoff: '넘기기 카드를 확인해 주세요.',
     badBotHandoffReply: '넘기기 카드의 답글을 확인해 주세요.',
     badRoomMacroName: (p) => `매크로 이름은 띄어쓰기 없이 글자·숫자·_·-로 ${p.max}자까지 입력해 주세요.`,

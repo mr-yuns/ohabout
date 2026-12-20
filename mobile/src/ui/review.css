@@ -54,6 +54,7 @@
 .rv-tray-where { color: var(--sub); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-tray-text { color: var(--ink); overflow-wrap: anywhere; }
 .rv-tray-bar { display: flex; align-items: center; gap: 8px; }
+.rv-tray-off { margin: 0 0 4px; color: var(--sub); font-size: var(--fs-sm); text-align: right; } /* 꺼진 [보내기] 아래 까닭 한 줄 */
 .rv-tray-count { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; font-size: var(--fs-base); text-align: left; }
 .rv-tray-count .chev, .rv-tray-count svg:last-child { color: var(--muted); }
 .rv-tray-count svg:last-child:not(.open) { transform: rotate(180deg); }

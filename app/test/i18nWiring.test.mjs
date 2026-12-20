@@ -265,7 +265,7 @@ test('3.3d 11 remote log keeps wsSwitch on session lines', async () => {
   const { slimEntry } = await import('../electron/remoteAi.mjs');
   const line = { id: 's1', type: 'session', text: 'Claude로 바꿨어요 · 그사이 한 일 3개를 넘겨요', wsSwitch: { from: 'kiro', to: 'claude', count: 3 }, at: '2026-12-08T00:00:00Z' };
   const out = slimEntry(line);
-  assert.deepEqual(out.wsSwitch, { to: 'claude', name: 'Claude', count: 3 });
+  assert.deepEqual(out.wsSwitch, { to: 'claude', name: 'Claude Code', count: 3 });
   assert.equal(out.text, line.text);
   assert.equal(slimEntry({ id: 's2', type: 'session', text: '옛 줄' }).wsSwitch, undefined);
   assert.equal(slimEntry({ id: 's3', type: 'me', text: 'x', wsSwitch: { to: 'claude', count: 1 } }).wsSwitch, undefined);

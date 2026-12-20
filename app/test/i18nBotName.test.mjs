@@ -81,7 +81,7 @@ test('한국어: t 를 주지 않은 호출과 한국어 t 를 준 호출이 같
   assert.equal(botCallStateText('waiting', { mine: true }), '내 확인을 기다려요');
   assert.equal(botCallStateText('working'), '답변 준비 중');
   assert.equal(botFailureText('isolation_failed', { owner: { name: '박밥' }, platform: 'Claude' }), '박밥님의 봇이 Claude를 안전 실행으로 돌리지 못해 답하지 못했어요.');
-  assert.equal(botFailureText('acp_others_off', { owner: { name: '박밥' } }), '박밥님의 봇이 예전 판의 이 플랫폼 설정 때문에 답하지 못했어요. 박밥님이 앱을 업데이트하면 답할 수 있어요.');
+  assert.equal(botFailureText('acp_others_off', { owner: { name: '박밥' } }), '박밥님의 봇이 예전 판의 이 플랫폼 설정 때문에 답하지 못했어요. 박밥 님이 앱을 업데이트하면 답할 수 있어요.');
   assert.equal(botHeldText({}), BOT_HELD);
   assert.equal(aliasProblem('가'.repeat(21)), '별칭은 20자까지 정할 수 있어요.');
   assert.equal(aliasProblem('철수님의 봇 도우미'), '별칭에는 ‘님의 봇’을 넣을 수 없어요. 다른 별칭을 입력해 주세요.');

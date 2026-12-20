@@ -192,6 +192,8 @@ const PLAIN_BODY = [
   ['POST', `/api/svc-bots/runs/${ID}/marks`],
   // 내 메모(홈 대시보드, core/memos.mjs): 번호·고정·판 번호는 평문이고, 글(sealed)은 이미 내 공개 열쇠로 잠근 값이에요.
   ['POST', '/api/me/memos'], ['PATCH', '/api/me/memos/[A-Za-z0-9_-]{22}'],
+  // 로그인한 기기 이름 바꾸기: 기기 이름은 앱이 알려 주는 기기 이름처럼 서버가 아는 평문이에요(설정 › 로그인한 기기).
+  ['PATCH', '/api/me/devices/[0-9a-f]{24}'],
 ].map(([method, pattern]) => [method, new RegExp(`^${pattern}$`)]);
 
 // 앱이 보내기 전에 돌려보내는 요청(서버가 400 으로 거절하던 것과 같은 코드·문구)

@@ -265,7 +265,7 @@ test('마피아 밤: 밤에는 기다리는 사람이 비어 있고(역할이 �
   p.move(mafia[0], { kind: 'night', data: { target: citizens[1] } });
   p.deadline();
   assert.deepEqual(p.s.g.state.events.at(-1), { n: 2, kind: 'night', died: citizens[1] });
-  assert.match(hostLine(p.out(), (id) => `p${id}`).text, new RegExp(`밤사이 p${citizens[1]}님이 쓰러졌어요`));
+  assert.match(hostLine(p.out(), (id) => `p${id}`).text, new RegExp(`밤사이 p${citizens[1]} 님이 쓰러졌어요`));
   // 쓰러진 사람은 행동·투표할 수 없어요
   assert.match(p.move(citizens[1], { kind: 'skip' }), /쓰러진 사람/);
 });

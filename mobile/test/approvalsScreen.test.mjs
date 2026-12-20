@@ -66,8 +66,9 @@ test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠', 
   assert.ok(home.indexOf('<AgentSeg') < home.indexOf('className="task-approvals"'));
 });
 
-test('작업 줄 부제는 짧은 에이전트 이름', () => {
-  assert.match(read('HomeAi.jsx'), /replace\(\/ \(Code\|CLI\)\$\/, ''\)/);
+test('작업 줄 부제는 짧은 에이전트 이름(Claude Code 는 줄이지 않음, PH-012)', () => {
+  assert.match(read('HomeAi.jsx'), /replace\(\/ CLI\$\/, ''\)/);
+  assert.doesNotMatch(read('HomeAi.jsx'), /Code\|CLI/, "'Claude Code' 를 'Claude' 로 줄이지 않음");
 });
 
 test('승인 요청 화면은 당겨서 새로고침(U-119): 카드 목록 맨 위에 당기기 표시, 다시 읽기는 Mac 의 대기 목록(strict)', async () => {

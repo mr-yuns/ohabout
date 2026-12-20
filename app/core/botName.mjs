@@ -171,8 +171,8 @@ export function askBotInsert(cur, picks, { quote = '', token, userId, name }) {
  */
 // hangul-ok-start
 export const senderSubject = (from, bot = /님의 봇$/.test(String(from || '')), svc = false) => { const name = nameLine(from); return svc ? `${SERVICE_BOT} ‘${name}’${withJosa(name, '이가').slice(name.length)}` : bot ? withJosa(name, '이가') : `${name} 님이`; };
-/** 알림 글의 "누구의": 봇이면 "도우미의"·"○○님의 봇의", 사람이면 "○○ 님의" */
-export const senderOwner = (from, bot = /님의 봇$/.test(String(from || '')), svc = false) => { const name = nameLine(from); return svc ? `${SERVICE_BOT} ‘${name}’의` : bot ? `${name}의` : `${name} 님의`; };
+/** 알림 글의 "누구의": 봇이면 "도우미의"·"○○님의 봇의", 사람이면 "○○님의"(소유는 붙여 씀, docs/glossary.md) */
+export const senderOwner = (from, bot = /님의 봇$/.test(String(from || '')), svc = false) => { const name = nameLine(from); return svc ? `${SERVICE_BOT} ‘${name}’의` : bot ? `${name}의` : `${name}님의`; };
 // hangul-ok-end
 
 // ── 2단계(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 방 기억·봇 플랫폼·봇끼리 부르기 문구(Mac·폰이 같이 씀)
@@ -194,7 +194,7 @@ export const BOT_CHAIN_LIVE = '봇끼리 대화 중';
 export const BOT_CHAIN_STOP = '멈추기';
 export const BOT_HELD = '봇끼리 이어 부르기가 3번을 넘었어요. 이어서 진행할까요?';
 // 한 줄기(사람 글에서 시작한 봇끼리 대화)에서 봇이 봇을 부른 횟수가 상한(서버 BOT_CHAIN_CALLS_MAX)을 넘어 걸어 둔 호출(meta.botHeldWhy 'budget')
-export const BOT_HELD_BUDGET = '이 봇끼리 대화에서 봇 호출이 8번을 넘었어요. 이어서 진행할까요?';
+export const BOT_HELD_BUDGET = '이 봇끼리 대화에서 봇을 8번 넘게 불렀어요. 이어서 진행할까요?';
 // hangul-ok-end
 export const botHeldText = (meta, t = koT) => t(meta?.botHeldWhy === 'budget' ? 'bots.core.heldBudget' : 'bots.core.held');
 // 봇 글이 부른 봇 가운데 서버가 뺀 것과 그 까닭(meta.botCallsSkipped). 사람이 부를 때의 "남이 부르기 한도 없음"과 달리, 봇 글 하나는 봇 둘까지 불러요.
@@ -215,7 +215,7 @@ export const BOT_CHAIN_USAGE = '봇끼리 대화로 불린 횟수';
 /** 봇 호출 상태 글(호출 글 아래 줄). failed 는 까닭이 있으면 botFailureText 를 써요. */
 export const BOT_CALL_STATES = {
   working: '답변 준비 중', review: '공유 전 검토 중', waiting: '주인의 확인을 기다려요',
-  declined: '답변을 공유하지 않았어요.', failed: '답변을 받지 못했어요. 다시 호출해 주세요.',
+  declined: '답변을 공유하지 않았어요.', failed: '답변을 받지 못했어요. 다시 불러 주세요.',
   held: '이어 하기를 기다려요', stopped: '봇끼리 대화를 멈췄어요',
 // hangul-ok-end
 };
@@ -247,7 +247,7 @@ export function botFailureText(reason, { owner = null, platform = '', mine = fal
 // ── 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태, Mac·폰 같은 글, docs/ACP.md "안전 실행")
 // hangul-ok-start
 export const ISOLATION_TITLE = '안전 실행 상태';
-export const ISOLATION_HELP = '봇은 플랫폼마다 안전 실행(홈·설정·비밀 파일을 읽지 못하고 셸을 실행하지 못함)으로 돌아요. 이 Mac에서 안전 실행을 확인한 플랫폼만 다른 사람의 호출을 바로 처리하고, 확인하지 않은 플랫폼은 실행 전에 내 확인을 받아요.';
+export const ISOLATION_HELP = '봇은 플랫폼마다 안전 실행(홈·설정·비밀 파일을 읽지 못하고 셸을 실행하지 못함)으로 돌아요. 이 Mac에서 안전 실행을 확인한 플랫폼만 다른 사람이 부르면 바로 처리하고, 확인하지 않은 플랫폼은 실행 전에 내 확인을 받아요.';
 export const ISOLATION_LABEL = { ok: '확인함', stale: '다시 확인 필요', failed: '실패', unknown: '확인 전', missing: '확인 전', checking: '확인하는 중' };
 export const ISOLATION_MISSING = '이 Mac에 설치되어 있지 않아요. 설치한 뒤 [안전 실행 확인]을 눌러 주세요.';
 // hangul-ok-end

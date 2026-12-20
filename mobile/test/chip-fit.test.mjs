@@ -43,18 +43,18 @@ test('짧은 이름은 한국어 9자 이내이고 ko·en 키가 같음', async 
   for (const v of Object.values(kAi.modeShort)) assert.ok(v.length <= 9, `짧은 이름: ${v}`);
 });
 
-test('플랫폼 칩(fit): 플랫폼 이름 없이 아이콘 · 모델 · 추론 강도 · 자물쇠, 화면 읽기에는 이름과 모델 전체', () => {
+test('플랫폼 칩(fit): 플랫폼 이름 없이 아이콘 · 모델 · 추론 강도 · 자물쇠, 화면 읽기에는 이름(Claude Code)과 모델 전체', () => {
   const fit = { ais, measure: null, show: { mode: true, model: true, effort: true }, mode: '매번 묻기', model: 'Opus 4.5', effort: '높음' };
   const html = renderToStaticMarkup(React.createElement(meter.TaskPlatformChip, { room: { remote: { mac: null, on() {}, off() {} } }, ai: 'claude', task: task('default'), fit }));
   assert.match(html, /class="ai-chip fit"/);
   assert.doesNotMatch(html, /ai-chip-name/, '칩 글에 플랫폼 이름 없음');
   assert.match(html, /<span class="ai-chip-model">Opus 4\.5 · [^<]+<\/span>/);
-  assert.match(html, /aria-label="Claude · Opus 4\.5 · [^"]+"/);
+  assert.match(html, /aria-label="Claude Code · Opus 4\.5 · [^"]+"/);
   assert.doesNotMatch(html, /기본/);
   // 좁으면 추론 강도, 그다음 모델을 통째로 뺌(화면 읽기는 그대로 전체)
   const narrow = renderToStaticMarkup(React.createElement(meter.TaskPlatformChip, { room: { remote: { mac: null, on() {}, off() {} } }, ai: 'claude', task: task('default'), fit: { ...fit, show: { mode: true, model: true, effort: false } } }));
   assert.match(narrow, /<span class="ai-chip-model">Opus 4\.5<\/span>/);
-  assert.match(narrow, /aria-label="Claude · Opus 4\.5 · [^"]+"/);
+  assert.match(narrow, /aria-label="Claude Code · Opus 4\.5 · [^"]+"/);
   const tiny = renderToStaticMarkup(React.createElement(meter.TaskPlatformChip, { room: { remote: { mac: null, on() {}, off() {} } }, ai: 'claude', task: task('default'), fit: { ...fit, show: { mode: false, model: false, effort: false } } }));
   assert.doesNotMatch(tiny, /ai-chip-model/);
 });

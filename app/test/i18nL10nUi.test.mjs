@@ -36,7 +36,7 @@ const draw = (locale, props) => {
 };
 const inLocale = (locale, fn) => { m.setLocale(locale); try { return fn(); } finally { m.setLocale('ko'); } };
 
-const KO_TEXT = 'Dana님이 방금 둔 수를 무르자고 해요';
+const KO_TEXT = 'Dana 님이 방금 둔 수를 무르자고 해요';
 const EN_TEXT = 'Dana asked to undo the last move';
 const l10n = { key: 'games.omok.note.undoOther', params: { name: 'Dana' } };
 const note = { id: 5, roomId: 7, kind: 'ai_note', authorId: 2, authorName: 'Dana', authorIsAi: true, body: KO_TEXT, l10n, meta: {}, createdAt: new Date().toISOString() };

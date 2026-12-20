@@ -211,7 +211,8 @@ textarea { resize: none; }
 :root { --note-h: 0px; }
 :root:has(.app > .app-notice) { --note-h: 40px; } /* 한 줄 띠의 높이. 여러 줄로 늘어나면 MobileApp.jsx 가 실제 높이를 html 의 --note-h 로 덮어써요(PH-003) */
 .app > .app-notice { position: relative; z-index: 40; flex: none; min-height: calc(40px + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-md); }
-.app > .app-notice .app-notice-refresh { width: var(--tap); height: 40px; }
+.app > .app-notice .app-notice-refresh { position: relative; width: var(--tap); height: 40px; }
+.app > .app-notice .app-notice-refresh::after { content: ''; position: absolute; inset: -2px 0; } /* 띠 높이 40 안의 단추: 누르는 자리는 44(보이는 크기 그대로, PH-029) */
 /* 폰 폭에서는 안내 문장을 줄 수 제한 없이 끝까지 보여요(점검 R5: '네트워크를 확인하고 …', 전수 검사 PH-003: 두 줄 자르기라 로그인 화면 세 줄 문장이
    '문의해…'에서 잘리고 셋째 줄이 아래 여백에 반쯤 비쳤어요). 띠는 글 높이만큼 늘어나요. Mac 은 한 줄(appNotice.css) 그대로. */
 :is(.app, .m-auth) > .app-notice .app-notice-text { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; padding-block: 10px; text-wrap: pretty; word-break: keep-all; }
@@ -700,6 +701,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .composer-ask { background: var(--t0-bg); color: var(--t0-ink); }
 .composer-ask-who { border: 0; background: none; padding: 0; min-height: 2.25rem; text-align: left; font-size: inherit; color: var(--t0-ink); }
 .composer-ask-who b { color: inherit; }
+span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 아닌 글: 단추와 같은 높이 가운데(C-004) */
 .composer-error { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; padding: 8px 12px; border-radius: var(--r-md); background: var(--danger-bg, #fff0ef); color: var(--danger-ink, #b42318); font-size: var(--fs-sm); line-height: var(--lh-body); }
 .composer-error > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .composer-error .link-btn { flex: none; color: inherit; font-weight: 600; }
@@ -1411,8 +1413,13 @@ button.ai-auto-note:active { background: var(--press); }
 /* 연결이 끊겼어도 대화가 남은 에이전트: 아이콘·이름을 흐리게, 오른쪽에 작게 "연결 안 됨"(Mac 의 에이전트 고르기 메뉴와 같은 모양) */
 .chat-chip.off > * { opacity: .5; }
 .chat-chip.add { width: 36px; padding: 0; justify-content: center; color: var(--sub); }
+/* 그룹 칩 줄(ChatGroups.jsx): [+]는 미는 칩 줄 밖 오른쪽에 붙여 둬요(그룹이 많아 넘쳐도 늘 보임, MF-05). 칩 줄 오른쪽 안쪽 여백(--gut)은 [+] 뒤로 옮기고, [+]는 칩과 같은 줄 높이(위 --sp-1) */
+.chat-chips-row { display: flex; align-items: flex-start; min-width: 0; }
+.chat-chips-row > .chat-chips { flex: 0 1 auto; min-width: 0; padding-inline-end: var(--sp-2); }
+.chat-chips-row > .chat-chip.add { margin: var(--sp-1) var(--gut) 0 0; }
 .chat-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-chip-n { flex: none; min-width: 1.1rem; padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); font-weight: 600; line-height: 1.1rem; text-align: center; }
+.chat-chip-n { flex: none; min-width: 1.1rem; padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--press); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; line-height: 1.1rem; text-align: center; } /* 단순 개수 배지는 무채색(Mac 그룹 칩 숫자 MF-19와 같음). 강조색은 멘션처럼 의미 있는 곳에만 */
+.chat-chip.on .chat-chip-n { background: color-mix(in srgb, var(--bg) 18%, transparent); color: var(--bg); }
 
 /* 사람 고르기(다이렉트 메시지 보내기·그룹 대화 만들기): 아바타는 따로 누르는 단추, 보이는 줄만 그림 */
 .pick-rows { margin: 0; padding: 0; list-style: none; }

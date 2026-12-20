@@ -194,15 +194,15 @@ test('맡겨진 할 일의 승인 표시: 맡은 사람 ≠ 올린 사람이고 
   assert.equal(nextTask([{ ...given, createdBy: 6 }], { meId: 6, stageId: 'be' }).id, 4);
   assert.deepEqual(flowOf({ given: [{ id: 4 }] }), { flow: 'plan_review', taskId: null });
   assert.equal(checkCount({ assigned: [{ id: 4 }], plans: [{}] }), 2);
-  assert.equal(assignedLine({ fromName: '윤백엔드', title: '취소 API' }), '윤백엔드 님이 ‘취소 API’ 분담을 요청했어요.');
+  assert.equal(assignedLine({ fromName: '윤백엔드', title: '취소 API' }), '윤백엔드 님이 「취소 API」 분담을 요청했어요.');
   assert.deepEqual([objectJosa('목록 정리'), objectJosa('BE 작업'), objectJosa('취소 API'), objectJosa('HTML'), objectJosa('v3'), objectJosa('…')], ['를', '을', '를', '을', '을', '을(를)']);
   assert.equal(assigneeLine({ userId: 6, flow: 'plan_review' }, [given]), '분담 요청을 확인하고 있어요.');
 });
 
 test('알림 문구: 분담 요청과 돌려보냄', () => {
-  assert.equal(returnedNotifyText({ from: '정백엔드', taskTitle: '주문 취소 API' }), '정백엔드 님이 ‘주문 취소 API’를 돌려보냈어요.');
+  assert.equal(returnedNotifyText({ from: '정백엔드', taskTitle: '주문 취소 API' }), '정백엔드 님이 「주문 취소 API」를 돌려보냈어요.');
   assert.equal(returnedNotifyText({ from: '정백엔드' }), '정백엔드 님이 분담 요청을 돌려보냈어요.');
-  assert.equal(assignNotifyText({ from: '윤백엔드', taskTitle: '목록 정리' }), '윤백엔드 님이 ‘목록 정리’ 분담을 요청했어요.');
+  assert.equal(assignNotifyText({ from: '윤백엔드', taskTitle: '목록 정리' }), '윤백엔드 님이 「목록 정리」 분담을 요청했어요.');
 });
 
 // ---------- 고리 전체

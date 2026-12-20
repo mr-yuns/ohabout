@@ -11,6 +11,7 @@ import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { AutoTextarea, Avatar, Busy, Header, HelpFold, Icon, IconButton, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
+import { byRecent } from './navLists.js';
 import { ASK_WAIT_MS, answerBlocks, askProgressKey, askErrorText, askNoticeText, handoffText, shareText } from './ask.js';
 import { shareLabel } from '@core/roomTerms.mjs';
 import './ask.css';
@@ -72,6 +73,8 @@ function Answer({ turn, agent, onOpen, onCopy, onShare, onTask }) {
 }
 
 /** 공유 시트: 채널을 고르면 올릴 글을 보여 주고 [올리기]를 눌러야 올라가요(답에 다른 채널의 글이 섞여 있으면 어느 채널인지도 알려요). */
+export const shareRooms = (rooms, space) => byRecent(roomsInSpace(rooms, space).filter((r) => r.joined && !r.archived && !r.dm));
+
 function ShareSheet({ turn, agent, rooms, onClose, onPost }) {
   const { t } = useT();
   const [pick, setPick] = useState(null);
@@ -197,7 +200,8 @@ export default function Ask({ c, question, spaceId, status }) {
     } catch (e) { haptic('bad'); c.toast(e?.message || t('mobile.ask.taskFailed'), 'bad'); }
   }
   const copyAnswer = async (turn) => { const ok = await copyText(turn.text); c.toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); };
-  const rooms = roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived && !r.dm).slice(0, 8);
+  // 공유할 채널: 참여한 채널 전부(최근 순). 8개로 자르면 나머지 채널에는 닿을 길이 없었어요(Mac 은 공유 창에서 모든 채널로 바꿀 수 있음, C-006). 많으면 시트가 스크롤돼요.
+  const rooms = shareRooms(c.rooms, c.space);
 
   return (
     <div className="screen ak-screen">
@@ -217,7 +221,7 @@ export default function Ask({ c, question, spaceId, status }) {
               <div className="ak-a ak-err" role="alert">
                 <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>{t('ai.ask.failedTitle')}</b></div>
                 <p>{tn.why || askErrorText({})}</p>
-                <div className="ak-acts"><button type="button" className="btn sm primary" onClick={() => { haptic('tap'); void run(tn.key, tn.q); }}>{t('ai.ask.retry')}</button><button type="button" className="btn sm" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('ai.ask.checkAgents')}</button></div>
+                <div className="ak-acts"><button type="button" className="btn sm primary" onClick={() => { haptic('tap'); void run(tn.key, tn.q); }}>{t('ai.ask.retry')}</button><button type="button" className="btn sm" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('mobile.search.checkHow')}</button></div>
               </div>
             )}
             {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpen={openSource} onCopy={copyAnswer} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}

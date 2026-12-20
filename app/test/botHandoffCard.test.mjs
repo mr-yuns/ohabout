@@ -100,7 +100,7 @@ test('카드 모양(Mac·폰 같은 원본): 단추는 주인에게만·묻는 �
   assert.equal(other.requester, '박동료님의 요청');
   assert.equal(other.hint, HANDOFF_TEXT.otherHint);
   const viewer = handoffCard(h, { mine: false, owner: '김담당' });
-  assert.deepEqual([viewer.buttons, viewer.status], [[], '김담당님이 넘길지 정하기를 기다려요.'], '다른 구성원은 상태만');
+  assert.deepEqual([viewer.buttons, viewer.status], [[], '김담당 님이 넘길지 정하기를 기다려요.'], '다른 구성원은 상태만');
   const open = handoffCard({ ...h, open: true }, { mine: true, room: false });
   assert.deepEqual([open.head, open.buttons[0].label], ['이 채널에서 작업 공간을 열까요?', '작업 공간 열기']);
   assert.equal(handoffCard({ ...h, open: true }, { mine: true }).head, '이곳에서 작업 공간을 열까요?', '방을 주지 않으면 종류 없는 말');

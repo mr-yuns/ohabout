@@ -23,12 +23,12 @@ test('미리보기: Markdown 기호를 걷어 낸 글자를 보여 줌(고정된
 
 test('AI 실패 알림: 흔한 경우는 우리말 안내로 바꾸고, 모르는 오류만 원문을 뒤에 붙임', () => {
   const limit = friendlyAiError(new Error("Claude Code returned an error result: You've hit your session limit · resets 12:20pm"), 'claude');
-  assert.equal(limit, 'Claude 사용 한도에 걸렸어요. 오후 12:20 이후에 다시 할 수 있어요.');
+  assert.equal(limit, 'Claude Code 사용 한도에 걸렸어요. 오후 12:20 이후에 다시 할 수 있어요.');
   assert.equal(friendlyAiError(new Error('Rate limit exceeded (429)'), 'codex'), 'Codex 사용 한도에 걸렸어요. 한도가 풀린 뒤 다시 시도해 주세요.');
-  assert.equal(friendlyAiError(new Error('usage limit reached, resets at 9am'), 'claude'), 'Claude 사용 한도에 걸렸어요. 오전 9:00 이후에 다시 할 수 있어요.');
-  assert.match(friendlyAiError(new Error('Invalid API key · Please run /login'), 'claude'), /^Claude 로그인이 필요해요\./);
-  assert.match(friendlyAiError(new Error('fetch failed: getaddrinfo ENOTFOUND api.anthropic.com'), 'claude'), /^Claude에 연결하지 못했어요\. 인터넷 연결을 확인/);
-  assert.match(friendlyAiError(new Error('spawn claude ENOENT'), 'claude'), /^Claude를 실행하지 못했어요\./);
+  assert.equal(friendlyAiError(new Error('usage limit reached, resets at 9am'), 'claude'), 'Claude Code 사용 한도에 걸렸어요. 오전 9:00 이후에 다시 할 수 있어요.');
+  assert.match(friendlyAiError(new Error('Invalid API key · Please run /login'), 'claude'), /^Claude Code 로그인이 필요해요\./);
+  assert.match(friendlyAiError(new Error('fetch failed: getaddrinfo ENOTFOUND api.anthropic.com'), 'claude'), /^Claude Code에 연결하지 못했어요\. 인터넷 연결을 확인/);
+  assert.match(friendlyAiError(new Error('spawn claude ENOENT'), 'claude'), /^Claude Code를 실행하지 못했어요\./);
   for (const text of [limit, friendlyAiError(new Error('fetch failed'), 'codex')]) assert.ok(!/[a-z]{4,}/.test(text.replace(/Claude|Codex/g, '')), text); // 영어 원문이 섞이지 않음
   // 모르는 오류: 우리말 안내 뒤에 원문
   assert.equal(friendlyAiError(new Error('Unexpected   token <\n in JSON'), 'codex'), 'Codex가 알려 준 오류를 그대로 옮겨요: Unexpected token < in JSON');
@@ -36,7 +36,7 @@ test('AI 실패 알림: 흔한 경우는 우리말 안내로 바꾸고, 모르�
   const own = Object.assign(new Error('이 방에서는 AI를 쓰지 않도록 되어 있어요.'), { friendly: true });
   assert.equal(friendlyAiError(own, 'claude'), own.message);
   assert.equal(friendlyAiError(new Error('Claude가 일을 끝내지 못했어요 (error_during_execution).'), 'claude'), 'Claude가 일을 끝내지 못했어요 (error_during_execution).');
-  assert.equal(friendlyAiError(new Error(''), 'claude'), 'Claude 작업을 끝내지 못했어요.');
+  assert.equal(friendlyAiError(new Error(''), 'claude'), 'Claude Code 작업을 끝내지 못했어요.');
 });
 
 test('구성원 확인 창: "~할까요?" 질문 한 줄, 방의 대화를 볼 수 있게 할 때만 흐린 보조 한 줄(지난 대화 전체가 열림). 부가 설명(detail)·단추 이름은 없음', () => {

@@ -83,8 +83,9 @@ export function HomeUnread({ c, active }) {
       <Header title={t('home.board.cardUnread')} titleRef={title} onBack={c.back} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
+        {/* 비었으면 다른 목록 화면의 빈 화면과 같은 부품(PH-021) */}
         {unread.length ? <ul ref={list} className="rows">{unread.map((r) => <RoomRow key={r.id} r={r} onOpen={open} onLong={actions.openMenu} swipe={actions.swipeFor(r)} />)}</ul>
-          : c.listState.loading ? <Skeleton rows={3} /> : <p className="sec-empty">{t('nav.home.noUnread')}</p>}
+          : c.listState.loading ? <Skeleton rows={3} /> : <Empty icon="CheckAll" title={t('nav.home.noUnread')} />}
       </div>
       {actions.elements}
     </div>
@@ -106,30 +107,13 @@ export function SpaceSwitcher({ c }) {
   return <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={canCreate} userId={c.user?.id} api={(method, path, body) => c.room.api(method, path, body)} onCreated={created} />;
 }
 
-// 오늘 끝난 작업(U-100): 홈의 '오늘 끝난 작업' 카드 숫자(boardStats doneN)와 같은 규칙으로 고른 작업만 한 목록에 보여요.
-// 끝남 = 보관하지 않았고, 보낸 적 있고, 승인·답을 기다리지 않고, 일하는 중이 아니고, 마지막 활동이 오늘(Mac 홈 @app/lib/homeBoard.js 와 같은 규칙).
+// 오늘 끝난 작업: 홈의 '오늘 끝난 작업' 카드 숫자(boardStats doneN)와 같은 규칙으로 고른 작업, 가장 최근 것이 앞.
+// 끝남 = 보관하지 않았고, 보낸 적 있고, 승인·답을 기다리지 않고, 일하는 중이 아니고, 마지막 활동이 오늘(Mac 홈 @app/lib/homeBoard.js latestDone 과 같은 규칙).
+// 카드를 누르면 맨 앞(가장 최근) 작업을 바로 열어요(MF-01, Mac 홈 카드와 같음).
 export function doneToday(rows = [], waiting = new Map(), now = new Date()) {
   const day = now.toDateString();
   return (rows || []).filter((r) => r && r.key && !r.archived && !r.fresh && !waiting.has(r.key) && !r.busy && r.at && new Date(r.at).toDateString() === day)
     .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
-}
-
-export function HomeDone({ c, onOpenTask }) {
-  const { t } = useT();
-  const approvals = useContext(ApprovalContext);
-  const waiting = waitingTasks(approvals?.list);
-  const rows = doneToday(c.alertTasks || [], waiting);
-  const actions = useTaskActions({ remote: c.room.remote, toast: c.toast, onOpen: onOpenTask });
-  return (
-    <div className="screen home-screen">
-      <Header title={t('home.board.cardDone')} onBack={c.back} />
-      <div className="scroll list-scroll">
-        {rows.length ? <section className="task-group home-group"><div className="home-card"><ul>{rows.map((row) => <TaskRow key={row.key} row={row} actions={actions} onOpen={onOpenTask} />)}</ul></div></section>
-          : <Empty icon="CheckAll" title={t('home.board.doneNone')} />}
-      </div>
-      {actions.elements}
-    </div>
-  );
 }
 
 // 승인을 기다리는 작업(작업 키 → 까닭). 서비스 봇 실행의 승인은 Mac 에서만 해요(r3 D2).
@@ -193,13 +177,16 @@ export default function Home({ c, active = true, reselect = 0, onOpenTask, onTab
   const questions = c.turn?.list?.questions || [];
   const decisions = c.turn?.list?.decisions || [];
   // Mac 이 꺼졌거나 연결이 끊기면(U-101) 에이전트 숫자(승인·끝난 작업)는 알 수 없어요: 0 대신 '—' + 'Mac이 켜지면 보여요'.
+  // Mac 이 목록에 있어도 이 Mac 의 작업 목록을 아직 한 번도 받지 못했으면(답하지 않음) 모르는 것으로 봐요(PH-020). 기억해 둔 목록이 있으면 그 숫자.
   const { mac, off: macOff } = useMacs(c.room.remote);
-  const macKnown = !!mac && !macOff && !c.conn?.notice;
+  const macKnown = !!mac && !macOff && !c.conn?.notice && seenTasks(c.room, mac.sid) !== null;
   // 숫자 카드는 Mac 홈과 같은 4장(소유자 결정 PR-05): 답을 기다리는 작업 = 승인·질문이 걸린 작업 수(같은 작업의 요청 여러 건은 하나, Mac 홈·에이전트 탭 띠와 같은
   // lib/waitCounts.js, 점검 PH-002), 나에게 온 질문 = 내 차례의 판정·질문.
   const waitN = waitCounts({ agentRequests: asks }).agentTasks;
   const askN = decisions.length + questions.length;
   const openWaiting = () => (asks.length ? c.go('approvals') : onTab('ai'));
+  // 오늘 끝난 작업 카드(MF-01, Mac 홈과 같음): 오늘 끝난 가장 최근 작업을 바로 열고, 없으면 '답을 기다리는 작업' 카드처럼 에이전트 탭.
+  const openDone = () => { const row = doneToday(c.alertTasks || [], waiting)[0]; return row ? onOpenTask(row) : onTab('ai'); };
   // 나에게 온 질문 카드: 판정만 있으면 판정 목록, 질문만 있으면 질문 목록, 둘 다면 알림 화면(판정·질문을 함께 보여요)
   const openAsks = () => {
     if (decisions.length && !questions.length) return c.go('decisions');
@@ -260,8 +247,8 @@ title={t('nav.lists.agent')} n={agentN} link={tasks.length ? t('home.board.viewA
             <button type="button" className="home-stat-c" aria-label={[t('mobile.home.unreadAria', { msgs: stats.msgs, channels: stats.channels, dms: stats.dms }), stats.mentions ? t('home.board.mentions', { n: stats.mentions }) : ''].filter(Boolean).join(', ')} onClick={() => { haptic('tap'); c.go('homeUnread'); }}>
               <small>{t('home.board.cardUnread')}</small><b><Odometer value={stats.msgs} /></b>
             </button>
-            {/* 오늘 끝난 작업(Mac 홈 카드와 같은 값): 누르면 오늘 끝난 작업만 모은 목록 */}
-            <button type="button" className="home-stat-c" aria-label={macKnown ? `${t('home.board.cardDone')}, ${stats.doneSub}` : `${t('home.board.cardDone')}, ${macSub}`} onClick={() => { haptic('tap'); c.go('homeDone'); }}>
+            {/* 오늘 끝난 작업(Mac 홈 카드와 같은 값): 누르면 오늘 끝난 가장 최근 작업 */}
+            <button type="button" className="home-stat-c" aria-label={macKnown ? `${t('home.board.cardDone')}, ${stats.doneSub}` : `${t('home.board.cardDone')}, ${macSub}`} onClick={() => { haptic('tap'); openDone(); }}>
               <small>{t('home.board.cardDone')}</small>
               {macKnown ? <b><Odometer value={stats.doneN} /></b> : <b className="home-stat-unknown">—</b>}
             </button>

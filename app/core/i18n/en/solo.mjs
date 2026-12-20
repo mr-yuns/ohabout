@@ -61,7 +61,7 @@ export default {
     one: (p) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} "${p.name}"?`,
     many: (p, h) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} ${h.plural(p.n, { one: '# task', other: '# tasks' })}?`,
     subDelete: "This can't be undone.",
-    subClaude: 'Claude tasks are only hidden in this list.',
+    subClaude: 'Claude Code tasks are only hidden in this list.',
     subArchive: 'You can bring it back from archived tasks.',
     workingOne: (p) => `It is working now, so its current work will stop first.`,
     workingMany: (p, h) => `${h.plural(p.n, { one: '# is', other: '# are' })} working, so their current work will stop first.`,
@@ -87,7 +87,7 @@ export default {
       fresh: (p, h) => `Skipped ${h.number(p.n)}: new with nothing sent yet.`,
       unavailable: (p, h) => `Skipped ${h.number(p.n)}: that agent isn't available on this Mac.`,
     },
-    claudeKept: 'Claude tasks stay in the Claude app list.',
+    claudeKept: 'Claude Code tasks stay in the Claude app list.',
     failed: (p, h) => `${h.plural(p.n, { one: '# task', other: '# tasks' })} failed.`,
   },
   wait: {

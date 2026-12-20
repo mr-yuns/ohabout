@@ -3,11 +3,12 @@
 //   오른쪽 플랫폼 칩(보내기 바로 앞): 아이콘 · 플랫폼 · 모델 · 추론 강도 · 자물쇠. 시작한 작업은 플랫폼이 그대로라 시트에는 지금 플랫폼 하나와 안내 한 줄,
 //   그 아래 모델 목록과 추론 강도 막대(원격 solo.options, Mac 은 ai:setOptions { key } 와 같은 칸). 다음 요청부터 써요.
 // 옛 Mac(요청을 모름)이거나 Mac 이 꺼져 있으면 승인 방식 칩은 그리지 않고, 플랫폼 칩은 이름만 보여요.
+// 새 작업 시트의 승인 방식 칩(StartModeChip)은 고를 수 있어요: 아직 시작하지 않은 작업이라 Mac 새 작업 화면처럼 고르고, 위험 표시 방식만 Mac 에서(PH-018).
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { CLAUDE_MODES, CODEX_MODES, ACP_MODES, codexOwnLabel } from '../../../app/electron/aiOptions.mjs';
-import { aiLabelOf } from '@app/lib/format.js';
+import { aiLabelOf, providerDisplayName } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { Choice, Icon, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { AiChip, ModelPane, PaneHead, PickRow, modelParts, useMacAis } from './AiChip.jsx';
@@ -132,6 +133,37 @@ export function TaskModeChip({ ai, task, fit = null }) {
           {modes.map((m) => <Choice key={m.value || 'ask'} name="task-mode" checked={m.value === modeNow} disabled={m.value !== modeNow} label={m.label} hint={m.desc} onChange={() => {}} />)}
         </div>
         <p className="pick-sheet-note">{t('mobile.aiHome.modeMacOnly')}</p>
+      </Sheet>
+    </>
+  );
+}
+
+/**
+ * 새 작업 시트의 승인 방식 칩(PH-018): Mac 새 작업 화면의 승인 방식 단추와 같은 자리(입력칸 아래 줄 왼쪽)·같은 목록·같은 이름이에요.
+ * mode: 새 작업이 시작할 값(Mac info 의 ais[].last.mode, 또는 시트에서 고른 것). 고른 값은 시작할 때 보내고(solo.start 의 mode) Mac 이 다음 새 작업에도 기억해요.
+ * 보호를 크게 낮추는 방식(모든 권한 건너뛰기·전체 접근, 위험 표시)은 Mac 메인 프로세스의 확인 창을 거쳐야 해서 흐리게 두고 까닭을 적어요(Mac 도 받지 않음).
+ * Codex 계획 모드는 Mac 목록처럼 여기에 없어요(Mac 플랫폼 칸의 스위치).
+ */
+export function StartModeChip({ ai, mode, disabled = false, onPick }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const modes = modesOf(ai).filter((m) => !m.collab);
+  const modeNow = modeValue(ai, mode);
+  const now = modes.find((m) => m.value === modeNow);
+  const name = modeLabel(ai, mode);
+  return (
+    <>
+      <button type="button" className={`ai-meter${now?.danger ? ' danger' : ''}`} disabled={disabled} aria-label={t('mobile.aiHome.modeAria', { name })} onClick={() => { haptic('tap'); setOpen(true); }}>
+        <Icon.Shield size={13} /><span>{name}</span><Icon.Down size={12} />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={t('ai.chat.mode')}>
+        <div className="pick-sheet-list">
+          {modes.map((m) => {
+            const macOnly = !!m.danger && m.value !== modeNow;
+            return <Choice key={m.value || 'ask'} name="start-mode" checked={m.value === modeNow} disabled={macOnly} label={m.label} hint={macOnly ? t('mobile.aiHome.modeWideMacOnly') : m.desc} onChange={() => { setOpen(false); if (m.value !== modeNow) onPick(m.value); }} />;
+          })}
+        </div>
+        {ai !== 'claude' && ai !== 'codex' ? <p className="pick-sheet-note">{t('ai.chat.acpModeNote', { name: providerDisplayName(ai) })}</p> : null}
       </Sheet>
     </>
   );

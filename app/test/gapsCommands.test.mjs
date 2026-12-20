@@ -21,9 +21,9 @@ test('/export: 내 말·답·도구·고친 파일·멈춤·세션 구분을 Mar
     { type: 'error', text: '작업을 멈췄어요.', stopped: true },
     { type: 'session', text: '새 세션을 시작했어요.' },
   ], { title: '로그인 수정', ai: 'claude', exportedAt: at });
-  assert.match(md, /^# 로그인 수정\n\n- 플랫폼: Claude\n- 내보낸 때: /);
+  assert.match(md, /^# 로그인 수정\n\n- 플랫폼: Claude Code\n- 내보낸 때: /);
   assert.match(md, /## 나 · .+\n\n로그인 오류 고쳐 줘/);
-  assert.match(md, /## Claude · .+\n\n- 명령 실행: npm test\n- 파일 수정: \/w\/a\.js \(\+3 −1\)\n\n고쳤어요\./);
+  assert.match(md, /## Claude Code · .+\n\n- 명령 실행: npm test\n- 파일 수정: \/w\/a\.js \(\+3 −1\)\n\n고쳤어요\./);
   assert.ok(!md.includes('b.js'), '보조 AI 안의 일은 넣지 않음');
   assert.match(md, /> 작업을 멈췄어요\./);
   assert.match(md, /---\n\n> 새 세션을 시작했어요\./);

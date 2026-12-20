@@ -243,6 +243,9 @@ export default {
     erase: '삭제',
     erasing: '삭제하는 중',
     add: '직접 적기',
+    erased: '기억 한 줄을 삭제했어요.',
+    undo: '되돌리기',
+    undoFailed: '되돌리지 못했어요. 다시 시도해 주세요.',
   },
   ask: {
     justNow: '방금',

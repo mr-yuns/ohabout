@@ -109,7 +109,8 @@ export function savedProviders(grants, spaceId, perChannel, ids = CHAT_PLATFORM_
 }
 
 // The server returns the effective list after every change, including channels retained on a partial opt-out.
-export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, onChange, roomId, spaceId, busy, ids = CHAT_PLATFORM_IDS }) {
+// unknownNote: 연결한 플랫폼을 확인하지 못해(ids 가 허용한 것만) 고를 수 있는 플랫폼이 줄어든 까닭 한 줄(PH-013, Mac·폰이 각자 알맞은 말로 넘김)
+export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, onChange, roomId, spaceId, busy, ids = CHAT_PLATFORM_IDS, unknownNote = '' }) {
   const { t } = useT();
   const { Section, Select } = ui;
   const [picked, setPicked] = useState(null);
@@ -161,6 +162,7 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
         options={options.map((s) => ({ value: s.id, label: s.name || '#' + s.id }))}
         onChange={(value) => { setPicked(Number(value)); setOpen(null); }} />
     </Section>}
+    {unknownNote && <Section footer={unknownNote} />}
     <ProviderPicker ui={ui} ids={ids} selected={providers} onChange={choose} disabled={disabled} />
     {!!providers.length && <>
       {/* 위에서 워크스페이스를 고르면 그 이름이 이미 보이니 묶음 제목으로 되풀이하지 않아요. */}

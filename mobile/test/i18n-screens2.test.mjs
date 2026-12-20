@@ -46,7 +46,7 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
     const display = (locale) => draw(locale, React.createElement(me.DisplayPage, { theme: { mode: 'system', accent: 'blue' }, onTheme: noop, onBack: noop }));
     has(display('en'), ['Brightness', 'Text size', 'Accent color', 'Indigo', 'Graphite']);
     assert.doesNotMatch(all(display('en')), hangul);
-    has(display('ko'), ['밝기', '글씨 크기', '강조색', '남색', '흑연']);
+    has(display('ko'), ['밝기', '글자 크기', '강조색', '남색', '흑연']);
     const bot = (locale) => draw(locale, React.createElement(me.BotPage, { room, user: { id: 1, name: 'A' }, shared: { bot: { others: 'members', chain: false } }, toast: noop, onBack: noop }));
     has(bot('en'), ['Bot', 'Nickname', 'Safe run status']);
     assert.doesNotMatch(all(bot('en')), hangul);
@@ -69,7 +69,7 @@ test('서비스 봇 진행 카드(en/ko): 채널의 봇 글은 상태만 보여�
     has(card('en', '⏸ 주인 Mac이 실행을 멈춰 다시 기다려요'), ["Waiting because the owner's Mac is off"]);
     has(card('en', '⏹ 실행을 멈췄어요'), ['The run was stopped.']);
     has(card('ko', '🟠 주인의 확인을 기다려요'), ['주인의 확인을 기다려요', '기한 없음']);
-    has(head('ko'), ['서비스 봇', 'Hana님']);
+    has(head('ko'), ['서비스 봇', 'Hana 님']);
   });
 });
 
@@ -106,7 +106,7 @@ test('로그인(Auth)·승인 대기·비밀번호 재설정(en/ko)', async () =
       const screen = extra => all(pending(locale, 'Dana', extra));
       for (const approvalBy of [undefined, null, 'unknown']) {
         const generic = screen({ approvalBy });
-        assert.match(generic, isKo ? /가입 승인 대기/ : /Waiting for signup approval/);
+        assert.match(generic, isKo ? /가입 승인 대기/ : /Waiting for sign-up approval/);
         assert.doesNotMatch(generic, /회사 관리자|앱 관리자|company admin|app admin/i);
       }
       assert.match(screen({ approvalBy: 'org' }), isKo ? /회사 관리자 승인/ : /Approval by the company admin/);
@@ -257,10 +257,10 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
     assert.match(entry('en', { note: '명령 3개 · 1개 실패' }), /ai-tool-bad/, 'Mac 이 보낸 한국어 요약');
     assert.match(entry('en', { note: 'Ran 3 commands' }), /ai-tool-ok/);
     // 3.3d 11: 작업 공간 바꿈 구분 줄은 폰이 wsSwitch 로 자기 언어의 줄을 그려요(text 는 한국어로 남음)
-    const sw = (locale) => entry(locale, { type: 'session', text: 'Claude로 바꿨어요 · 그사이 한 일 3개를 넘겨요', wsSwitch: { to: 'claude', name: 'Claude', count: 3 } });
+    const sw = (locale) => entry(locale, { type: 'session', text: 'Claude Code로 바꿨어요 · 그사이 한 일 3개를 넘겨요', wsSwitch: { to: 'claude', name: 'Claude Code', count: 3 } });
     assert.match(all(sw('en')), /Switched to Claude/);
     assert.doesNotMatch(all(sw('en')), hangul);
-    assert.ok(all(sw('ko')).includes('Claude로 바꿨어요 · 그사이 한 일 3개를 넘겨요'));
+    assert.ok(all(sw('ko')).includes('Claude Code로 바꿨어요 · 그사이 한 일 3개를 넘겨요'));
     assert.ok(all(entry('ko', { type: 'session', text: '옛 줄' })).includes('옛 줄'), 'wsSwitch 없는 옛 줄은 text 그대로');
   });
 });

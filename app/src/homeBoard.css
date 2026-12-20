@@ -163,7 +163,7 @@
 .board-list.board-fixed { max-height: none; overflow: visible; }
 /* 방 줄의 ⋯(마우스를 올리면, 채널 목록 줄과 같은 방 동작 목록, U-014) */
 .board-row-wrap { position: relative; }
-.board-more { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: 0; border-radius: var(--r-ctl); background: var(--glass-strong-solid, var(--surface)); color: var(--sub); display: grid; place-items: center; opacity: 0; transition: opacity .12s; }
+.board-more { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: var(--h-xs); height: var(--h-xs); border: 0; border-radius: var(--r-chip); /* 채널 목록 줄의 ⋯(.room-more)와 같은 아이콘 단추 sm */ background: var(--glass-strong-solid, var(--surface)); color: var(--sub); display: grid; place-items: center; opacity: 0; transition: opacity .12s; }
 .board-row-wrap:hover .board-more, .board-row-wrap.menu-open .board-more, .board-more:focus-visible { opacity: 1; }
 .board-more:hover { background: var(--hover); color: var(--ink); }
 /* The ⋯ button takes the time and unread count's place while it shows, so it never draws over them. */

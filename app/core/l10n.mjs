@@ -8,13 +8,14 @@
 //
 // - 받는 앱은 풀 때 text 와 맞는지 봐요(l10nMatches): lang 의 사전으로 그린 글이 text 와 다르면 칸을 버려요.
 //   그래서 보이는 글과 찾기·AI·복사·신고가 읽는 text 가 서로 다른 말이 될 수 없어요.
+//   사전 글을 고치면 옛 앱이 보낸 글이 맞지 않게 되므로, 고친 조각을 L10N_LEGACY 에 적어 옛 글도 받아요(옛 앱이 새 글을 받는 쪽은 고칠 수 없어 text 로 보여요).
 //   이 영역(L10N_KEY_PREFIXES)의 글은 어느 언어 팩에서도 기기 시간대·ICU 에 기대지 않아야 하고, 모든 팩이 같은 글자 params 를 보여야 해요(app/test/l10nWriterLang.test.mjs).
 // - 키는 L10N_KEY_PREFIXES 의 영역만 받아요(다른 기기가 앱의 아무 문구나 함수를 부르지 못하게).
 //
 // API(8.3, 자세한 것은 .superpowers/sdd/PLAN/task-8.3a-api.md):
 //   sharedText(key, params)          → { text, l10n: { key, params, lang } }  이 기기의 지금 언어(쓴 사람의 언어)로. Mac 메인·폰·화면에서.
 //   sharedTextIn(lang, key, params)  → 같은 모양, 언어를 직접(서버: requestLocale(req)). 등록되지 않은 lang 은 'ko'.
-//   l10nMatches(l10n, text)          lang(없으면 'ko')의 사전으로 다시 그린 글 === text 이고, 다른 팩만 보이는 글자 params 가 없는지. 모르는 lang·키면 false.
+//   l10nMatches(l10n, text)          lang(없으면 'ko')의 사전으로 다시 그린 글(또는 L10N_LEGACY 의 옛 글) === text 이고, 다른 팩만 보이는 글자 params 가 없는지. 모르는 lang·키면 false.
 //   l10nLang(l10n)                   칸의 언어(없으면 'ko').
 // 쓰는 법:
 //   const { text, l10n } = sharedText('notes.flow.done', { title });
@@ -49,6 +50,43 @@ const bytes = (s) => new TextEncoder().encode(s).length;
 
 export { sharedText, sharedTextIn };
 
+// hangul-ok-start: 옛 앱이 보낸 글(기기를 떠난 데이터)을 알아보는 조각이라 화면 문구가 아니에요
+/**
+ * 사전 글이 바뀌기 전의 앱이 보낸 번역 칸도 맞는 것으로 보는 대응표: 언어 → 키 → [[지금 글 조각, 옛 글 조각], …].
+ * 받는 쪽은 지금 사전으로 그린 글에서 조각의 마지막 자리 하나를 옛 조각으로 바꾼 글이 text 와 같을 때만 받아요(l10nMatches).
+ * 조각은 사전이 직접 쓴 글(params 가 아닌 곳)이고, 정해 둔 옛 글로만 바꾸므로 다른 말을 실은 칸은 여전히 버려요.
+ * 번역 칸으로 실제 보내는 키만 적어요(sharedText·sharedTextIn 을 지나는 키). 사전 글을 또 바꾸면 그 옛 조각을 더해요(app/test/l10n.test.mjs).
+ * - 2026-12 문구 정리(전수 검사 P2): '님' 띄어쓰기(소유는 붙여 씀), 플랫폼 이름 'Claude' → 'Claude Code'
+ *   (notes.svc.tail.acpSafe 는 runText·card.done 에, bots.fail.acp_foreign 은 card.failed 에 들어가요)
+ */
+const ACP_KO = ['Claude Code·Codex 로 바꿔 주세요.', 'Claude·Codex 로 바꿔 주세요.'];
+const ACP_EN = ['Claude Code or Codex.', 'Claude or Codex.'];
+export const L10N_LEGACY = Object.freeze({
+  ko: Object.freeze({
+    'notes.question.limit': [['님의 질문을 잠시 조사하지 않아요.', ' 님의 질문을 잠시 조사하지 않아요.']],
+    'notes.svc.runText': [ACP_KO],
+    'notes.svc.card.done': [ACP_KO],
+    'notes.svc.card.failed': [ACP_KO],
+  }),
+  en: Object.freeze({
+    'notes.svc.runText': [ACP_EN],
+    'notes.svc.card.done': [ACP_EN],
+    'notes.svc.card.failed': [ACP_EN],
+  }),
+});
+// hangul-ok-end
+
+// 지금 글(now)에서 대응표의 조각을 하나씩 옛 조각으로 바꾼 글들(조각이 없으면 그 짝은 건너뜀).
+function legacyTexts(lang, key, now) {
+  const pairs = Object.hasOwn(L10N_LEGACY, lang) && Object.hasOwn(L10N_LEGACY[lang], key) ? L10N_LEGACY[lang][key] : [];
+  const out = [];
+  for (const [cur, old] of pairs) {
+    const at = now.lastIndexOf(cur);
+    if (at >= 0) out.push(`${now.slice(0, at)}${old}${now.slice(at + cur.length)}`);
+  }
+  return out;
+}
+
 /** 번역 칸의 언어: lang 이 없으면(옛 자료) 'ko'. */
 export const l10nLang = (l10n) => (typeof l10n?.lang === 'string' && l10n.lang ? l10n.lang : 'ko');
 
@@ -80,7 +118,7 @@ export function cleanL10n(v) {
 }
 
 /**
- * 번역 칸이 잠긴 글(text)과 맞는지: 칸의 언어(lang, 없으면 'ko')의 사전으로 그린 글이 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을
+ * 번역 칸이 잠긴 글(text)과 맞는지: 칸의 언어(lang, 없으면 'ko')의 사전으로 그린 글(또는 그 키의 옛 글, L10N_LEGACY)이 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을
  * 번역 칸에 실은 것이라 버려요(content.mjs openMessage). 이 기기에 그 언어 팩이 없거나 그 키가 없으면(새 앱이 보낸 것) 맞는지 볼 수 없으니 역시 버려요.
  * 보는 사람은 자기 팩으로 다시 그리므로, text 에 없는 글자 값을 다른 팩이 보이게 되는 칸도 버려요(hidesParam).
  */
@@ -89,7 +127,9 @@ export function l10nMatches(l10n, text) {
   if (!tr || !tr.has(l10n.key) || typeof text !== 'string') return false;
   if (l10n.params && Object.keys(l10n.params).length > L10N_PARAMS_COUNT) return false;
   try {
-    return tr.t(l10n.key, l10n.params) === text && !hidesParam(l10n.key, l10n.params || {}, text, tr);
+    const now = tr.t(l10n.key, l10n.params);
+    if (typeof now !== 'string' || (now !== text && !legacyTexts(l10nLang(l10n), l10n.key, now).includes(text))) return false;
+    return !hidesParam(l10n.key, l10n.params || {}, text, tr);
   } catch {
     return false;
   }

@@ -21,8 +21,9 @@ const HANDOFF_PLAIN = [
 ];
 const HANDOFF_FN = {
   requestBy: (name, t) => ({ name: name || t('bots.handoff.member') }),
-  waitOwner: (owner, t) => ({ owner: owner || t('bots.handoff.owner') }),
-  waitOwnerOpen: (owner, t) => ({ owner: owner || t('bots.handoff.owner') }),
+  // named: 이름이 없어 '봇 주인'으로 채웠는지(한국어는 "○○ 님이"·"봇 주인이"로 갈림)
+  waitOwner: (owner, t) => ({ owner: owner || t('bots.handoff.owner'), named: !!owner }),
+  waitOwnerOpen: (owner, t) => ({ owner: owner || t('bots.handoff.owner'), named: !!owner }),
   acceptedOther: (owner, t) => ({ owner: owner || t('bots.handoff.owner') }),
   entryFrom: (name, t) => ({ name: name || t('bots.handoff.member') }),
   secretFound: (kinds) => ({ kinds }),

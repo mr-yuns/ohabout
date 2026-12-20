@@ -173,8 +173,8 @@ export const isTerminalPlatform = (id) => platformOf(id)?.connect === 'terminal'
 export const CHAT_PLATFORM_IDS = AGENT_PLATFORMS.filter((p) => p.connect !== 'terminal').map((p) => p.id);
 /** ACP 플랫폼 id 목록 */
 export const ACP_PLATFORM_IDS = AGENT_PLATFORMS.filter((p) => p.connect === 'acp').map((p) => p.id);
-/** 알림·기록에 쓰는 짧은 AI 이름(Claude·Codex 는 'Claude'·'Codex', 그 밖은 플랫폼 이름). 모르는 id(constructor 등 포함)는 ''. */
-export const shortAiName = (id) => (id === 'claude' ? 'Claude' : id === 'codex' ? 'Codex' : platformOf(id)?.label || '');
+/** 알림·기록에 쓰는 AI 이름: 플랫폼 목록의 이름(claude → 'Claude Code', 모든 화면이 같은 이름 PH-012). 모르는 id(constructor 등 포함)는 ''. */
+export const shortAiName = (id) => platformOf(id)?.label || '';
 /** 플랫폼 이름(모르는 id 는 그대로) */
 export const platformName = (id) => platformOf(id)?.label || String(id || '');
 /** 안내 문장에 쓰는 CLI 이름: 이름이 이미 'CLI'로 끝나면 그대로("Gemini CLI CLI"가 되지 않게) */

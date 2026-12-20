@@ -343,7 +343,7 @@ test('화면: 승인 방식 단추·메뉴(제목만, 도움말 없음)·전체 
   assert.match(main, /if \(fullAccessNeedsConfirm\(ai, patch, \{ scoped: !!scope, own: scopeOwn\(scope, ai\), global: storedAiOptions\(store\.get\('prefs'\) \|\| \{\}, ai\) \}\)\) \{\n(?:\s*\/\/.*\n)*\s*const q = fullAccessQuestion\(ai\);\n\s*fullAccessAsk\[ai\] \|\|= confirmBox\(\{ message: q\.ask \}\)/);
   assert.match(main, /const answer = await fullAccessAsk\[ai\];/); // 떠 있는 동안 또 오면 같은 창의 답을 기다림(두 번 뜨지 않음)
   // 확인 창 글은 aiOptions.mjs 의 fullAccessQuestion(Claude·Codex·ACP 에이전트)
-  assert.match(fullAccessQuestion('claude').ask, /Claude의 모든 권한 확인을 건너뛸까요\?/);
+  assert.match(fullAccessQuestion('claude').ask, /Claude Code의 모든 권한 확인을 건너뛸까요\?/);
   assert.match(fullAccessQuestion('kiro').ask, /Kiro의 모든 권한 확인을 건너뛸까요\?/);
 });
 

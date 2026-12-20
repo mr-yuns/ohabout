@@ -59,16 +59,23 @@ function useMessageHits(c, query, filter = null) {
   const { state, status, online } = useAskState(remote);
   const spaceId = askSpaceId(c.space);
   const [hits, setHits] = useState([]);
+  const [doneFor, setDoneFor] = useState(''); // Mac 이 답을 준 찾기(찾는 말·거르기). 찾는 중에는 '결과 없음'을 띄우지 않게
   const rooms = c.rooms;
+  const key = `${query}|${filterKey(filter)}`;
   useEffect(() => {
     setHits([]);
+    setDoneFor('');
     if ((!query && !filter) || !online || state === 'update' || typeof remote.ask?.find !== 'function') return undefined;
     let live = true;
-    const timer = setTimeout(() => { remote.ask.find(query, spaceId, filter).then((list) => { if (live) setHits(knownHits(list, rooms)); }, () => {}); }, FIND_MS);
+    const timer = setTimeout(() => { remote.ask.find(query, spaceId, filter).then((list) => { if (live) { setHits(knownHits(list, rooms)); setDoneFor(key); } }, () => {}); }, FIND_MS);
     return () => { live = false; clearTimeout(timer); };
   }, [query, online, state, remote, spaceId, rooms, filterKey(filter)]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { hits, state, status, spaceId };
+  return { hits, state, status, spaceId, searched: doneFor === key };
 }
+
+// 찾는 말에 맞는 채널·메시지가 하나도 없을 때 '결과 없음' 한 줄(Mac 찾기 창 nav.search.noResult 와 같음, PH-007).
+// 묻기 줄이 있으면(Mac 이 찾음) Mac 이 찾기를 끝낸 뒤에만, Mac 없이 채널 이름만 찾을 때는 안내 줄이 없을 때 바로(점검 r8).
+export const noResultShown = ({ query, filtered, rows, hits, asks, note, searched }) => !!query && !filtered && !rows && !hits && (asks ? !!searched : !note);
 
 export function MessageHits({ hits, query, c, onOpen = null }) {
   const { t } = useT();
@@ -141,7 +148,7 @@ export default function Search({ c, onClose }) {
   const [senderNames, setSenderNames] = useState(() => new Map());
   // 기간은 칩을 고른 때를 기준으로(다시 그릴 때마다 시각이 바뀌어 찾기를 되풀이하지 않게)
   const filter = useMemo(() => filterPayload({ person: authorId ? { id: authorId, name: senderNames.get(authorId) || '' } : null, period, kind }) || null, [authorId, period, kind]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { hits: found, state, status, spaceId } = useMessageHits(c, query, filter);
+  const { hits: found, state, status, spaceId, searched } = useMessageHits(c, query, filter);
   const hits = filtered ? filterHomeHits(found, { authorId, period, kind }) : found;
   // 보낸 사람 고르기: 받은 결과의 글쓴이(고른 사람은 결과가 바뀌어도 남겨 둠)
   useEffect(() => {
@@ -184,9 +191,9 @@ export default function Search({ c, onClose }) {
         {note ? (
           <section className="ms-group">
             <p className="ms-note"><Icon.Info size={15} /><span>{note}</span></p>
-            {state === 'noagent' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastConnect'), 'info')}>{t('nav.search.connectAgent')}</button></div> : null}
+            {state === 'noagent' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastConnect'), 'info')}>{t('mobile.search.connectHow')}</button></div> : null}
             {state === 'check' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastCheck', { name: agentName }), 'info')}>{t('mobile.search.checkHow')}</button></div> : null}
-            {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastChange'), 'info')}>{t('nav.search.changeAgent')}</button></div> : null}
+            {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastChange'), 'info')}>{t('mobile.search.changeHow')}</button></div> : null}
           </section>
         ) : null}
         {asks.length ? (
@@ -212,8 +219,8 @@ export default function Search({ c, onClose }) {
           </section>
         ) : null}
         <MessageHits hits={hits} query={query} c={c} onOpen={remember} />
-        {/* Mac 없이 채널 이름만 찾을 때(묻기 줄도 안내도 없음) 맞는 채널이 없으면 빈 화면 대신 한 줄(점검 r8) */}
-        {query && !filtered && !rows.length && !hits.length && !asks.length && !note ? <p className="sec-empty ms-none" role="status">{t('nav.search.noResult', { q: query })}</p> : null}
+        {/* 맞는 채널·메시지가 없으면 빈 화면 대신 한 줄: Mac 이 찾으면 찾기를 끝낸 뒤(PH-007), Mac 없이 채널 이름만 찾을 때는 바로(점검 r8) */}
+        {noResultShown({ query, filtered, rows: rows.length, hits: hits.length, asks: asks.length, note, searched }) ? <p className="sec-empty ms-none" role="status">{t('nav.search.noResult', { q: query })}</p> : null}
         {filtered && !hits.length ? <p className="sec-empty" role="status">{t('nav.search.noResult', { q: [query, filterLabel({ person: authorId ? { name: senderNames.get(authorId) } : null, period, kind })].filter(Boolean).join(' · ') })}</p> : null}
       </div>
     </div>

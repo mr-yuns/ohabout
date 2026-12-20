@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL
 );
 /* sid: 기기 목록에서 세션을 가리키는 번호(토큰과 무관한 무작위 값). client: 'mac'·'mobile'. device: 기기 이름(앱이 알려 줌, 60자). */
+/* label: 사람이 기기 목록에서 바꾼 이름(60자, 비어 있으면 device). 앱이 소켓마다 알려 주는 device 가 덮어쓰지 않게 따로 둡니다. */
+/* install: 앱 설치마다 무작위로 만든 번호의 SHA-256(로그인 때 앱이 보냄, 옛 앱은 ''). 바꾼 기기 이름을 다시 로그인한 같은 설치에만 이어 줍니다. */
 /* last_seen: 마지막으로 쓴 때(1분 단위로만 고침). 폰 세션은 쓸 때마다 만료가 늘어납니다(server.js 의 touchSession). */
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
@@ -89,7 +91,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   sid TEXT,
   client TEXT NOT NULL DEFAULT 'mac',
   device TEXT NOT NULL DEFAULT '',
-  last_seen TEXT
+  last_seen TEXT,
+  label TEXT NOT NULL DEFAULT '',
+  install TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS rooms (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -963,6 +967,8 @@ export function openDb(path) {
   if (!sessCols.includes('client')) db.exec("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT 'mac'");
   if (!sessCols.includes('device')) db.exec("ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT ''");
   if (!sessCols.includes('last_seen')) db.exec('ALTER TABLE sessions ADD COLUMN last_seen TEXT');
+  if (!sessCols.includes('label')) db.exec("ALTER TABLE sessions ADD COLUMN label TEXT NOT NULL DEFAULT ''");
+  if (!sessCols.includes('install')) db.exec("ALTER TABLE sessions ADD COLUMN install TEXT NOT NULL DEFAULT ''");
   db.exec('UPDATE sessions SET sid = lower(hex(randomblob(12))) WHERE sid IS NULL');
   db.exec('CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)');
   db.exec('CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures(email, ip, at)');

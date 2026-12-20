@@ -1,5 +1,5 @@
-// 설정 › 에이전트(폰): 보기 방식(이 폰에 한 값) + 연결(보기만, 내 Mac에서 연결한 에이전트와 그 상태. 연결하기·끊기는 Mac에서 해요) + 에이전트 전송 동의(자세한 화면으로).
-// Mac 설정 › 에이전트와 같은 묶음이에요(기본값·연결·전송 동의).
+// 설정 › 에이전트(폰): 기본값(기본 플랫폼, 계정에 한 값) + 보기 방식(이 폰에 한 값) + 연결(보기만, 내 Mac에서 연결한 에이전트와 그 상태. 연결하기·끊기는 Mac에서 해요)
+// + 에이전트 전송 동의(자세한 화면으로). Mac 설정 › 에이전트와 같은 묶음·같은 차례예요(기본값·연결·전송 동의). 기본 플랫폼은 예전에 설정 › 봇에 있었어요(PH-028).
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiCheckLabel } from '@app/lib/format.js';
@@ -13,6 +13,7 @@ import { useMacs } from './AiParts.jsx';
 import { aiName, isAgentId } from './aiState.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { AGENT_PLATFORMS } from '../../../app/electron/agentPlatforms.mjs';
+import { DefaultPlatformSection } from './Me.jsx';
 
 /** 내 Mac에서 연결한 에이전트 줄(Mac 설정 › 에이전트 연결과 같은 이름·만든 곳·상태 알약) */
 export function agentConnRows(ais) {
@@ -72,7 +73,7 @@ export function AgentConnections({ room, pullRef = null, title = '' }) {
   );
 }
 
-export function AgentConnectionsPage({ room, onBack, onConsent = null }) {
+export function AgentConnectionsPage({ room, user = null, shared = null, toast = () => {}, onBack, onConsent = null }) {
   const { t } = useT();
   const agents = useRef(null);
   // 당겨서 새로고침: 내 Mac 의 에이전트 연결을 다시 읽어요. 실패는 앱 맨 위 안내 띠로.
@@ -82,6 +83,7 @@ export function AgentConnectionsPage({ room, onBack, onConsent = null }) {
       <Header title={t('settings.nav.ai')} onBack={onBack} />
       <div className="scroll grouped agent-conn-page" {...pull.bind}>
         {pull.indicator}
+        {room ? <DefaultPlatformSection room={room} user={user} shared={shared} toast={toast} /> : null}
         <AiViewSection />
         {room?.remote ? <AgentConnections room={room} pullRef={agents} title={t('settings.agents.connections')} /> : null}
         {onConsent ? <Section><NavRow icon="Shield" tone="mono" title={t('composer.consent.heading')} onClick={onConsent} /></Section> : null}

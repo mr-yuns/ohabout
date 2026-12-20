@@ -42,7 +42,7 @@ const keepsFocus = (e) => !e.currentTarget.contains(e.target) || !!e.target.clos
 // hidden 은 작업 공간에서 숨었는지(늘 그려 두고 숨겨, 오가도 다시 만들지 않음). onActivate: 이 책상을 누르면 포커스를 이쪽으로.
 // work: App 의 작업 공간 조작(숨은 에이전트 대화 표시·분할 메뉴의 옆에 놓기·자리 바꾸기·숨기기).
 // strips: 채팅만 보는데 실제 칸이 없을 때의 알림 띠(App chatStrips). 포커스 칸이 비어 있으면 그 칸의 머리 줄 자리 아래에 그려요.
-export default function ChatDesk({ strips = null, spaceNameOf = null, online = null, active = true, hidden = false, onActivate = null, work = null, desk, act, visible, appRef, rows, currentId, live, livePanels = null, liveOverlay = 0, previewPanels, previewChat = null, sidesOf, onSide, onFocusWidth, mins = null, user, views, entryOf, linkPreview, zoomed, onZoom, canReopen, onReopen, onNew, onNewDm, onListDrop, previewFailed, onRetryPreview  = null, cover = null }) {
+export default function ChatDesk({ strips = null, spaceNameOf = null, online = null, active = true, hidden = false, onActivate = null, work = null, desk, act, visible, appRef, rows, currentId, live, livePanels = null, liveOverlay = 0, previewPanels, previewChat = null, sidesOf, onSide, onFocusWidth, mins = null, user, views, entryOf, linkPreview, zoomed, onZoom, canReopen, onReopen, onNew, onNewDm, onListDrop, previewFailed, onRetryPreview  = null, cover = null, listHidden = false, onListUnfold = null }) {
   const { t } = useT();
   const leaves = chatLeaves(desk);
   const split = leaves.length > 1;
@@ -182,10 +182,11 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
       return (
         <div className="desk-empty chat-blank">
           {pid === desk.focus && strips}
-          {/* 가운데 빈 화면은 에이전트 책상과 같은 Empty 하나(Mac 보고 #18) */}
-          <Empty icon={<Icon.Chat size={22} />} title={split ? t('chat.desk.blankSplit') : t('chat.desk.blank')} desc={t('chat.desk.blankHint')}
+          {/* 가운데 빈 화면은 에이전트 책상과 같은 Empty 하나(Mac 보고 #18). 목록을 접어 두었으면 '목록을 펼쳐' 안내와 [목록 펼치기] 단추(MF-02, lib/emptyPane.js 빈 화면과 같은 단추) */}
+          <Empty icon={<Icon.Chat size={22} />} title={split ? t('chat.desk.blankSplit') : t('chat.desk.blank')} desc={listHidden ? t('chat.desk.blankHintHidden') : t('chat.desk.blankHint')}
             primary={{ label: <><Icon.Plus size={14} />{t('chat.desk.newChannel')}</>, onClick: onNew }}
-            secondary={{ label: <><Icon.Chat size={14} />{t('chat.desk.newDm')}</>, onClick: onNewDm }} />
+            secondary={[{ label: <><Icon.Chat size={14} />{t('chat.desk.newDm')}</>, onClick: onNewDm },
+              listHidden && onListUnfold ? { label: <><Icon.SidebarLeft size={14} />{t('nav.app.listUnfold')}</>, onClick: onListUnfold } : null]} />
         </div>
       );
     }

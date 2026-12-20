@@ -73,6 +73,6 @@ test('서버 공개 주소: GET 과 확인 POST 의 problem 이 요청의 언어
 });
 
 test('svc_bot_not_allowed: 주인 이름이 비면 한국어 "주인", 영어 "the owner"', () => {
-  assert.equal(createI18n('ko').t('errors.svc_bot_not_allowed', { name: '지킴이', owner: '' }), '‘지킴이’는 주인님만 부를 수 있어요.');
+  assert.equal(createI18n('ko').t('errors.svc_bot_not_allowed', { name: '지킴이', owner: '' }), '‘지킴이’는 주인만 부를 수 있어요.');
   assert.equal(createI18n('en').t('errors.svc_bot_not_allowed', { name: 'Guard', owner: '' }), "Only the owner can call 'Guard'.");
 });

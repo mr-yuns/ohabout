@@ -30,7 +30,7 @@ test('넘기기 카드: 주인에게만 [넘기기]·[아니요], 다른 구성�
     assert.ok(byOther.includes('박동료님의 요청'));
     assert.doesNotMatch(byOther, /class="btn sm primary"[^>]*>넘기기/, '남의 요청이면 강조 없음');
     const viewer = render({ aiMentionReplyTo: 50, botHandoff: h }, { me: 8 });
-    assert.ok(viewer.includes('김담당님이 넘길지 정하기를 기다려요.'));
+    assert.ok(viewer.includes('김담당 님이 넘길지 정하기를 기다려요.'));
     assert.doesNotMatch(viewer, />넘기기<\/button>/, '다른 구성원에게는 단추 없음');
     assert.doesNotMatch(render({ aiMentionReplyTo: 50, botHandoff: h }, { canPost: false }), />넘기기<\/button>/, '글을 쓸 수 없는 방');
     const done = render({ aiMentionReplyTo: 50, botHandoff: { ...h, state: 'done', result: 60 } });

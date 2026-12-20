@@ -45,7 +45,7 @@ export default {
     cancel: '취소',
     remove: '의견 삭제',
   },
-  tray: { count: '의견 {n}개', send: '보내기', clear: '모두 지우기', label: '보낼 의견' },
+  tray: { count: '의견 {n}개', send: '보내기', clear: '모두 지우기', label: '보낼 의견', askClear: '쓴 의견 {n}개를 모두 삭제할까요?\n되돌릴 수 없어요.' },
   send: {
     intro: '다음 의견대로 고쳐 주세요:',
     item: '- {path}:{line} — {text}',

@@ -76,6 +76,13 @@ export const boardDate = (now = new Date()) => (handFormatted()
 
 const WAIT_KINDS = ['approval', 'question', 'plan', 'form'];
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+// 오늘 끝난 작업: 보관하지 않았고, 보낸 적 있고, 승인·답을 기다리거나 실패하지 않았고, 일하는 중이 아니고, 마지막으로 쓴 때가 오늘. 가장 최근 것이 앞.
+function doneRows({ rows = [], waiting = new Map(), failed = {}, activity = {}, now = new Date() } = {}) {
+  const finished = (r) => r && r.key && !r.archived && !r.fresh && !waiting.has(r.key) && !failed?.[r.key] && !r.busy && !activity?.[r.key];
+  return (rows || []).filter((r) => finished(r) && r.at && sameDay(new Date(r.at), now)).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+}
+/** 홈 '오늘 끝난 작업' 카드를 누르면 여는 작업: 카드가 세는 것(boardStats doneN) 가운데 가장 최근 것. 없으면 null */
+export const latestDone = (o) => doneRows(o)[0] || null;
 
 /**
  * 홈 숫자 카드 4개의 값(실제 자료로 계산).
@@ -94,8 +101,7 @@ export function boardStats({ rows = [], waiting = new Map(), failed = {}, activi
   const channels = quiet.filter((r) => !r.dm).length;
   const dms = quiet.length - channels;
   const mentions = unread.reduce((n, r) => n + roomMentions(r), 0);
-  const finished = (r) => r && r.key && !r.archived && !r.fresh && !waiting.has(r.key) && !failed?.[r.key] && !r.busy && !activity?.[r.key];
-  const doneN = (rows || []).filter((r) => finished(r) && r.at && sameDay(new Date(r.at), now)).length;
+  const doneN = doneRows({ rows, waiting, failed, activity, now }).length;
   const titles = [...new Set(asks.map((a) => a.roomTitle).filter(Boolean))];
   return {
     waitN, askN: asks.length, msgs, doneN, channels, dms, mentions,

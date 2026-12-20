@@ -18,6 +18,20 @@ async function passwordKeys(api, email, password, minN = KDF_N) {
   return derivePasswordKeys(password, pre.kdfSalt, pre.kdfN);
 }
 
+// 이 앱 설치의 무작위 번호(감사 P2-2): 로그인·재설정·복구 마침에 실어 서버가 바꾼 기기 이름을 다시 로그인한 같은 설치에만 이어 줘요.
+// 서버 주소(origin)마다 따로 만들어요(감사 참고 B): 한 앱이 여러 서버에 로그인해도 서버끼리 같은 번호로 같은 설치를 이어 볼 수 없게.
+// read(origin)·write(origin, tag): 계정과 무관한 기기 설정 보관소(로그아웃해도 남음). 모양이 틀린 값이면 새로 만들어 둬요.
+export const INSTALL_TAG_RE = /^[A-Za-z0-9_-]{32,128}$/;
+export function installTag(read, write, serverUrl) {
+  let origin;
+  try { origin = new URL(String(serverUrl)).origin; } catch { origin = String(serverUrl || ''); }
+  const saved = String(read(origin) || '');
+  if (INSTALL_TAG_RE.test(saved)) return saved;
+  const tag = toBase64url(randomBytes(24));
+  write(origin, tag);
+  return tag;
+}
+
 /** 가입: 열쇠 쌍 두 개(대화 열쇠를 받는 것, 건넨 열쇠에 서명하는 것)를 만들고, 개인 열쇠들을 비밀번호에서 나온 값으로 잠가 올립니다. */
 // code: 가입 메일 인증번호(메일 확인을 켠 서버만). 없으면 싣지 않습니다.
 export async function signup(api, { email, name, title, password, code }, { N = KDF_N, passwordMin } = {}) {

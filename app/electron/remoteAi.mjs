@@ -18,7 +18,9 @@ import { isChatPlatform, shortAiName } from './agentPlatforms.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { changedFiles, entryParts, entryTook, nestParts, runCounts, runSummary, thinkingTitle, turnFold } from '../src/lib/aiParts.js';
 import { withRemoteConsent } from './remoteConsent.mjs';
-import { remoteAiScope, REMOTE_BODY_MAX, REMOTE_DIR, REMOTE_PAGE_BYTES, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
+import { remoteAiScope, REMOTE_BODY_MAX, REMOTE_DIR, REMOTE_FILE_PART, REMOTE_PAGE_BYTES, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
+import { createHash } from 'node:crypto';
+import { AI_FILE_MAX, AI_FILES_PER_MESSAGE } from './aiFiles.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { roomKind, thisRoom } from '../core/roomTerms.mjs';
@@ -28,7 +30,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -45,6 +47,21 @@ export const RUN_LOG_PART = 40000;
 export const RUN_LOG_TEXT_MAX = 400000;
 const RUN_LOG_STEPS = 100;
 const SOLO_KEY = /^[a-z]+:[A-Za-z0-9._:-]{1,200}$/;
+// 폰 새 작업의 여러 파일(solo.file, PH-018 후속): Mac 새 작업 화면과 같은 한도(파일 하나 AI_FILE_MAX, 한 번에 AI_FILES_PER_MESSAGE 개)를
+// REMOTE_FILE_PART 바이트 조각으로 차례로 받아 합쳐요. 원격 메시지 하나하나가 이미 잠기고 서명돼 있고, 다 받으면 폰이 마지막 조각에 실은 SHA-256 으로 다시 봐요.
+const UPLOAD_ID = /^[A-Za-z0-9_-]{16,64}$/;
+const FILE_HASH = /^[0-9a-f]{64}$/;
+const UPLOADS_MAX = 4; // 폰 하나가 동시에 보내는 중인 파일(폰은 하나씩 보냄, 폰 세션마다 셈)
+const UPLOAD_IDLE_MS = 2 * 60e3; // 조각이 이만큼 오지 않으면 받던 파일을 버림. 다 받은 올리기의 결과도 이만큼 기억(마지막 조각을 다시 보낸 폰에 같은 답)
+// 폰은 파일을 하나씩 올려요: 그 폰이 받는 중 4개가 찬 채로 새 올리기를 시작하면, 조각이 이만큼 오지 않은 올리기(그만둔 것)를 오래된 것부터 버려 자리를 내요.
+// 폰의 busy 다시 시도(약 1분)가 2분 정리보다 먼저 끝나 막히지 않게(감사 P2 다시 검토 7)
+const UPLOAD_STALE_MS = 30e3;
+const PHONE_FILE_MS = 30 * 60e3; // 받아 둔 파일을 보내지 않으면 이만큼 뒤에 지움
+const SWEEP_MS = 60e3; // 받는 중·받아 둔 파일이 있는 동안 이만큼마다 치움(요청이 오지 않아도 30분 뒤 지우기가 실제로 되게)
+// 받는 중(밝힌 크기)과 받아 두고 아직 보내지 않은 파일을 모두 합친 상한(모든 폰). 넘으면 too_big 으로 거절(폰은 info.attach.total 로 먼저 막음)
+export const PHONE_FILES_TOTAL = 200 * 1024 * 1024;
+// 받는 중과 받아 두고 아직 보내지 않은 파일의 개수 상한(모든 폰, 감사 참고 D). 작은 파일을 아주 많이 쌓아 Mac 의 임시 파일·기억이 늘지 않게. 넘으면 too_big
+export const PHONE_FILES_COUNT = 400;
 
 const refuse = (code, message) => Object.assign(new Error(message), { code, remote: true });
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -629,6 +646,135 @@ export class RemoteAi {
     this.thoughts = new Map(); // (범위|진행|조각) → 이어 붙인 생각 글(제목 계산용)
     this.buf = new Map(); // 범위 이름 → { scope, items, timer } 묶어 보낼 스트리밍 조각
     this.lastPrefs = null;
+    this.uploads = new Map(); // (폰|올리기 번호) → 받는 중인 파일 { key, name, size, parts, next, chunks, hash, at, batch }
+    this.doneUploads = new Map(); // (폰|올리기 번호) → 다 받은 올리기 { key, size, promise, at } (마지막 조각이 다시 오면 같은 답, 2분)
+    this.phoneFiles = new Map(); // 받아 둔 파일의 첨부 번호 → { key, from, batch, size, image, at } (그 폰이 그 작업의 solo.send 에서만 씀)
+    this.sweepTimer = null;
+  }
+
+  // 오래 멈춘 올리기와 보내지 않은 파일을 치워요(요청마다, 그리고 받아 둔 것이 있는 동안 SWEEP_MS 마다)
+  #sweepFiles() {
+    const now = this.now();
+    for (const [k, u] of this.uploads) if (now - u.at > UPLOAD_IDLE_MS) this.uploads.delete(k);
+    for (const [k, u] of this.doneUploads) if (now - u.at > UPLOAD_IDLE_MS) this.doneUploads.delete(k);
+    for (const [id, f] of this.phoneFiles) if (now - f.at > PHONE_FILE_MS) this.#dropFile(id);
+  }
+
+  #armSweep() {
+    if (this.sweepTimer || (!this.uploads.size && !this.doneUploads.size && !this.phoneFiles.size)) return;
+    this.sweepTimer = this.timers.set(() => { this.sweepTimer = null; this.#sweepFiles(); this.#armSweep(); }, SWEEP_MS);
+    this.sweepTimer?.unref?.(); // 이 타이머 때문에 앱이 끝나지 못하는 일이 없게
+  }
+
+  // 받아 둔 파일 하나를 잊고 Mac 첨부 보관소의 임시 파일(디스크)도 지워요
+  #dropFile(id) {
+    this.phoneFiles.delete(id);
+    try { this.deps.soloFileDrop?.(id); } catch { /* 이미 없음 */ }
+  }
+
+  // 받는 중(밝힌 크기)과 받아 두고 보내지 않은 파일의 합(PHONE_FILES_TOTAL 과 견줌)
+  #pendingBytes() {
+    let n = 0;
+    for (const u of this.uploads.values()) n += u.size;
+    for (const f of this.phoneFiles.values()) n += f.size || 0;
+    return n;
+  }
+
+  /** solo.send 의 files: 그 폰이 이 작업에 올려 둔 첨부 번호만(Mac 화면에서 붙인 파일·다른 폰이 올린 파일은 가리킬 수 없음) */
+  #phoneFileIds(key, v, from) {
+    if (v === undefined || v === null) return [];
+    if (!Array.isArray(v) || v.length > AI_FILES_PER_MESSAGE) throw refuse('bad_request', t('main.remoteAi.attachedFileMissing'));
+    const ids = [...new Set(v)];
+    if (!ids.every((id) => { const f = typeof id === 'string' ? this.phoneFiles.get(id) : null; return f?.key === key && f.from === (from || ''); })) throw refuse('bad_request', t('main.remoteAi.attachedFileMissing'));
+    return ids;
+  }
+
+  #attachKinds(op, a) {
+    const kinds = { images: !!a.image, files: false };
+    if (op !== 'solo.send' || !Array.isArray(a.files)) return kinds;
+    for (const id of a.files) {
+      const f = typeof id === 'string' ? this.phoneFiles.get(id) : null;
+      if (f?.image) kinds.images = true; else kinds.files = true; // 모르는 번호는 실행 때 거절하지만, 동의는 더 엄하게(파일로) 봐요
+    }
+    return kinds;
+  }
+
+  /**
+   * 파일 한 조각(solo.file): { key, upload, part, parts, size, data, name?(0번), batch?(0번), hash?(마지막) }.
+   * 조각은 차례대로만 받고(이미 받은 조각이 다시 오면 그대로 받았다고만 답함), 다 받으면 크기·SHA-256 을 확인해 그 작업의 첨부로 둬요.
+   * 다 받은 올리기의 마지막 조각이 다시 오면(답을 놓친 폰) 2분 동안 같은 결과를 돌려줘요(한 조각짜리 파일도 두 번 두지 않음).
+   * batch: 폰이 보내기 한 묶음(다시 시도해도 같은 값)에 붙인 번호. 같은 폰이 같은 작업에 새 묶음을 시작하면 보내지 않은 옛 묶음의 파일을 지우고,
+   * 개수 상한은 그 묶음 안에서만 세요(다시 시도가 앞서 받아 둔 파일 때문에 막히지 않게). 옛 폰(batch 없음)은 예전처럼 그 작업 전체로 세요.
+   * → 중간: { received }, 끝: { id, name, size, image }
+   */
+  async #filePart(key, a, from) {
+    const d = this.deps;
+    if (!d.soloFile) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+    this.#sweepFiles();
+    const broken = () => refuse('bad_request', t('main.remoteAi.fileBroken'));
+    const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
+    if (typeof a.upload !== 'string' || !UPLOAD_ID.test(a.upload)) throw broken();
+    if (!int(a.size, 1, Number.MAX_SAFE_INTEGER)) throw broken();
+    if (a.size > AI_FILE_MAX) throw refuse('too_big', t('main.remoteAi.fileTooBig', { mb: Math.floor(AI_FILE_MAX / 1024 / 1024) }));
+    const parts = Math.ceil(a.size / REMOTE_FILE_PART);
+    if (a.parts !== parts || !int(a.part, 0, parts - 1)) throw broken();
+    const phone = from || '';
+    const slot = `${phone}|${a.upload}`;
+    const done = this.doneUploads.get(slot);
+    if (done) {
+      if (done.key !== key || done.size !== a.size) throw broken();
+      return a.part === parts - 1 ? done.promise : { received: parts };
+    }
+    let u = this.uploads.get(slot);
+    if (a.part === 0 && !u) {
+      if (d.soloKnown && !d.soloKnown(key)) throw refuse('bad_request', t('main.remoteAi.taskNotFound'));
+      const batch = typeof a.batch === 'string' && UPLOAD_ID.test(a.batch) ? a.batch : '';
+      // 같은 폰이 같은 작업에 새 묶음을 시작: 보내지 않은 옛 묶음의 파일은 버려진 것이라 지워요
+      if (batch) for (const [id, f] of this.phoneFiles) if (f.key === key && f.from === phone && f.batch !== batch) this.#dropFile(id);
+      const busy = [...this.uploads].filter(([k]) => k.startsWith(`${phone}|`));
+      if (busy.length >= UPLOADS_MAX) {
+        const stale = busy.filter(([, b]) => this.now() - b.at > UPLOAD_STALE_MS).sort((x, y) => x[1].at - y[1].at);
+        for (const [k] of stale.slice(0, busy.length - UPLOADS_MAX + 1)) this.uploads.delete(k);
+        if (busy.length - stale.length >= UPLOADS_MAX) throw refuse('busy', t('main.remoteAi.filesBusy'));
+      }
+      const mine = [...this.phoneFiles.values()].filter((f) => f.key === key && (!batch || (f.from === phone && f.batch === batch)));
+      if (mine.length >= AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
+      if (this.#pendingBytes() + a.size > PHONE_FILES_TOTAL) throw refuse('too_big', t('main.remoteAi.filesTotalTooBig', { mb: Math.floor(PHONE_FILES_TOTAL / 1024 / 1024) }));
+      if (this.uploads.size + this.phoneFiles.size >= PHONE_FILES_COUNT) throw refuse('too_big', t('main.remoteAi.filesTotalTooMany', { n: PHONE_FILES_COUNT }));
+      u = { key, name: str(a.name, 200) || 'file', size: a.size, parts, next: 0, chunks: [], at: this.now(), batch };
+      this.uploads.set(slot, u);
+      this.#armSweep();
+    }
+    if (!u || u.key !== key || u.size !== a.size) { this.uploads.delete(slot); throw broken(); }
+    if (a.part < u.next) return { received: u.next }; // 답을 놓친 폰이 같은 조각을 다시 보냄
+    if (a.part > u.next || typeof a.data !== 'string' || !/^[A-Za-z0-9_-]*$/.test(a.data)) { this.uploads.delete(slot); throw broken(); }
+    const bytes = Buffer.from(a.data, 'base64url');
+    const want = a.part < parts - 1 ? REMOTE_FILE_PART : a.size - REMOTE_FILE_PART * (parts - 1);
+    if (bytes.length !== want) { this.uploads.delete(slot); throw broken(); }
+    u.chunks.push(bytes);
+    u.next += 1;
+    u.at = this.now();
+    if (u.next < parts) return { received: u.next };
+    this.uploads.delete(slot);
+    const all = Buffer.concat(u.chunks);
+    if (typeof a.hash !== 'string' || !FILE_HASH.test(a.hash) || createHash('sha256').update(all).digest('hex') !== a.hash) throw broken();
+    // 보관소에 두는 동안 같은 마지막 조각이 다시 와도 같은 약속을 기다려요(두 번 두지 않음)
+    const entry = { key, size: a.size, at: this.now() };
+    entry.promise = (async () => {
+      const rec = await d.soloFile(key, { name: u.name, bytes: all });
+      this.phoneFiles.set(rec.id, { key, from: phone, batch: u.batch, size: all.length, image: !!rec.image, at: this.now() });
+      return { id: rec.id, name: str(rec.name, 200), size: rec.size, image: !!rec.image };
+    })();
+    this.doneUploads.set(slot, entry);
+    this.#armSweep();
+    try {
+      const value = await entry.promise;
+      entry.at = this.now();
+      return value;
+    } catch (e) {
+      if (this.doneUploads.get(slot) === entry) this.doneUploads.delete(slot);
+      throw e;
+    }
   }
 
   prefs() {
@@ -645,6 +791,10 @@ export class RemoteAi {
     this.watchers.clear();
     this.wsAware.clear();
     this.replay.clear();
+    this.uploads.clear();
+    this.doneUploads.clear();
+    this.phoneFiles.clear(); // 받아 둔 파일은 계정이 바뀌면 Mac 의 첨부 보관소(AiFiles.setScope)가 함께 지워요
+    if (this.sweepTimer) { this.timers.clear(this.sweepTimer); this.sweepTimer = null; }
   }
 
   // ---------- 보내기
@@ -714,6 +864,7 @@ export class RemoteAi {
   async onMessage(msg) {
     if (msg?.type === 'remote_error') return true; // Mac 이 보낸 이벤트를 넘기지 못함(폰이 없음 등): 할 일 없음
     if (msg?.type !== 'remote') return false;
+    this.#sweepFiles(); // 요청마다 오래된 올리기·보내지 않은 파일을 치워요(타이머와 함께)
     const me = this.meFn();
     if (!me || !isRemoteId(msg.id)) return true;
     let opened;
@@ -793,13 +944,14 @@ export class RemoteAi {
     if (choice && a.consentProvider !== undefined && a.consentProvider !== provider) throw changed();
     if (typeof provider !== 'string' || !isChatPlatform(provider)) throw required();
     const roomId = scope === 'workspace' ? target : null;
-    const hasImage = !!a.image;
+    // 붙인 것의 종류: 그림(옛 image·받아 둔 파일 중 그림)은 images, 그 밖의 파일은 files 동의가 더 있어야 해요(폰이 받는 동의와 같은 묶음).
+    const kinds = this.#attachKinds(op, a);
     const verify = async () => {
       let result;
       try { result = await this.deps.aiConsents(); } catch { throw required(); }
       checkAccount();
       const granted = (scope, roomId) => hasGrant(result?.grants, { provider, scope, roomId, version: 1 });
-      if (!granted(scope, roomId) || (hasImage && !granted('images', null))) throw required();
+      if (!granted(scope, roomId) || (kinds.images && !granted('images', null)) || (kinds.files && !granted('files', null))) throw required();
     };
     await verify();
     if (await lookup() !== provider || (choice && this.deps.approvalItem(a.id) !== choice)) throw changed();
@@ -809,7 +961,8 @@ export class RemoteAi {
   async #execute(op, a, from) {
     const d = this.deps;
     switch (op) {
-      case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals };
+      // attach: 새 작업에 여러 파일을 받는 Mac(solo.file). 옛 Mac 은 없어 폰이 그림 한 장(128KB)만 붙여요.
+      case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals, ...(d.soloFile ? { attach: { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL } } : {}) };
       // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요. force: 폰 에이전트 탭의 [새로고침](모두 다시 읽음, 5초 안에 거듭 누르면 방금 값)
       case 'limits': return d.limits ? await d.limits(a?.force === true) : { platforms: [] };
       // 작업 공간 규칙(설정 › 작업 공간)을 폰 설정에서 보기만(폰 점검 PR-07). 바꾸는 요청은 받지 않아요.
@@ -871,16 +1024,32 @@ export class RemoteAi {
         if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 120)) throw refuse('bad_request', t('main.remoteAi.modelNameIsntValid'));
         // 새 작업 시트의 추론 강도(새 폰): 글자 모양만 여기서 보고, 그 플랫폼·모델에 맞는지는 Mac 이 작업 화면의 칩과 같은 맞추기로 다시 봐요(main.mjs remoteSoloStart).
         if (a.effort !== undefined && (typeof a.effort !== 'string' || !/^[a-z]{0,20}$/.test(a.effort))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
-        const key = await d.soloStart(a.ai, a.folder, a.model, a.effort);
+        // 새 작업 시트의 승인 방식(새 폰, PH-018): 글자 모양만 여기서 보고, 받는 값인지(목록에 있고 보호를 크게 낮추지 않음)는 Mac 이 다시 봐요(main.mjs remoteSoloStart).
+        if (a.mode !== undefined && (typeof a.mode !== 'string' || !/^[A-Za-z-]{0,32}$/.test(a.mode))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
+        const key = await d.soloStart(a.ai, a.folder, a.model, a.effort, a.mode);
         this.watch(from, key);
         return { key };
       }
+      case 'solo.file': return this.#filePart(soloKeyArg(a.key), a, from);
       case 'solo.send': {
         const key = soloKeyArg(a.key);
         const text = textArg(a.text);
         const image = imageArg(a.image);
+        const files = this.#phoneFileIds(key, a.files, from);
+        if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, key);
-        await d.soloSend(key, text, image);
+        // 실패하면(확인받지 않은 폴더 등) 받아 둔 번호를 그대로 둬서 폰이 다시 올리지 않고 다시 보낼 수 있어요(30분 안).
+        // 다만 Mac 이 이미 그 요청의 폴더로 옮긴 번호(보내기 도중 실패, 감사 참고 C)는 더 쓸 수 없어 잊어요: 같은 번호로 다시 보내면
+        // bad_request 라 폰이 파일을 다시 올려요(첨부 없이 메시지만 가지 않게). 옮긴 파일은 크기 합에도 더 세지 않아요
+        try {
+          await d.soloSend(key, text, image, ...(files.length ? [files] : []));
+        } catch (e) {
+          for (const id of files) if (d.soloFileStaged && !d.soloFileStaged(id)) this.phoneFiles.delete(id);
+          throw e;
+        }
+        for (const id of files) this.phoneFiles.delete(id); // 보낸 파일은 보관소가 그 요청의 폴더로 옮겼어요
+        // 그 폰이 이 작업에 받아 두고 이번에 넣지 않은 파일(시트에서 뺀 것)은 더 쓰지 않아 지워요
+        for (const [id, f] of this.phoneFiles) if (f.key === key && f.from === (from || '')) this.#dropFile(id);
         return { queued: true };
       }
       case 'solo.stop': return { stopped: !!(await d.soloStop(soloKeyArg(a.key))) };

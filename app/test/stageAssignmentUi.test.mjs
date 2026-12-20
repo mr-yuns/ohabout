@@ -171,7 +171,7 @@ test('the nominator can suggest how to start; the nominee sees it and still pick
   assert.ok(self.includes('이 단계를 어떻게 시작할까요?'));
   assert.doesNotMatch(self, /btn sm primary/);
   // Everyone else only sees who is being waited for.
-  assert.ok(render(suggested, { id: 3 }).includes('Bay 님의 수락을 기다리고 있어요.'));
+  assert.ok(render(suggested, { id: 3 }).includes('Bay님의 수락을 기다리고 있어요.'));
   assert.doesNotMatch(render(suggested, { id: 3 }), /권했어요/);
 });
 

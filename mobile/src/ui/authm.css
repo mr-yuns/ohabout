@@ -24,7 +24,8 @@
 .m-card { border-radius: var(--r-panel); padding: 16px; flex: none; }
 /* 서버에 닿지 못함: 앱 안과 같은 맨 위 안내 띠(AppNotice, mobile.css .app > .app-notice 와 같은 자리·크기) */
 .m-auth > .app-notice { flex: none; min-height: calc(40px + var(--top)); margin: calc(-8px - var(--top)) -16px 8px; padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-md); }
-.m-auth > .app-notice .app-notice-refresh { width: var(--tap); height: 40px; }
+.m-auth > .app-notice .app-notice-refresh { position: relative; width: var(--tap); height: 40px; }
+.m-auth > .app-notice .app-notice-refresh::after { content: ''; position: absolute; inset: -2px 0; } /* 띠 높이 40 안의 단추: 누르는 자리는 44(보이는 크기 그대로, PH-029) */
 
 /* 표지: 앱 아이콘과 같은 검은 칸 흰 표지(brand.jsx) */
 .m-brand { width: 76px; height: 76px; flex: none; display: block; }

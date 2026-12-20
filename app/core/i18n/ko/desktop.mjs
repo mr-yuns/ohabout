@@ -226,9 +226,9 @@ export default {
     turn: '{room} 채널이 {stage} 단계가 됐어요. 내 차례예요.',
     gameTurn: '{game} · 내 차례예요.',
     assign: '{name} 님이 분담을 요청했어요.',
-    assignTitled: '{name} 님이 ‘{title}’ 분담을 요청했어요.',
+    assignTitled: '{name} 님이 「{title}」 분담을 요청했어요.',
     returned: '{name} 님이 분담 요청을 돌려보냈어요.',
-    returnedTitled: (p) => `${p.name} 님이 ‘${p.title}’${p.obj} 돌려보냈어요.`,
+    returnedTitled: (p) => `${p.name} 님이 「${p.title}」${p.obj} 돌려보냈어요.`,
     stageNominated: '{name} 님이 ‘{stage}’ 단계를 맡아 달라고 요청했어요.',
     // 이름 없이 쓰는 봇 이름과 알림 제목의 꼬리
     botOf: '{name}님의 봇',

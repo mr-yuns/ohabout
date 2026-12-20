@@ -8,11 +8,11 @@ import { shownJobLabel } from '../../core/jobLabel.mjs';
 export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타']; // hangul-ok: built-in role names stored as data; shown through roleLabel
 
 // 채널의 내 AI(claude·codex·none)와 홈 세션의 에이전트 플랫폼(electron/agentPlatforms.mjs, 예: cursor → 'Cursor')의 이름표.
-// Claude·Codex 는 예전 이름(짧은 'Claude')을 그대로 두고, 나머지 플랫폼은 플랫폼 목록의 이름을 씁니다.
+// 모든 화면에서 플랫폼 목록과 같은 이름이에요(claude → 'Claude Code', 2026-12-20 소유자 결정 PH-012). 모델 이름(Claude Opus 등)은 여기서 다루지 않아요.
 // 프로토타입이 없는 표예요: 'constructor' 같은 id 로 찾아도 함수 글이 나오지 않게(이름표는 aiLabelOf 로 찾음).
 export const AI_LABEL = Object.assign(Object.create(null), {
   ...Object.fromEntries(AGENT_PLATFORMS.map((p) => [p.id, p.label])),
-  claude: 'Claude', codex: 'Codex',
+  claude: 'Claude Code', codex: 'Codex',
 });
 // 읽을 때 번역해요(언어를 바꾸면 바로 따라가도록 getter).
 Object.defineProperty(AI_LABEL, 'none', { enumerable: true, get: () => t('chat.fmt.botRest') });

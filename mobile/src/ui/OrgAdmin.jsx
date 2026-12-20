@@ -375,7 +375,12 @@ function OrgPeople({ room, org, toast, reload }) {
             <button type="button" className="btn text lg" onClick={() => { haptic('tap'); setHandoff(null); }}>{t('common.cancel')}</button>
             <Busy className="btn lg danger-solid" onClick={() => transfer(handoff)} onError={fail}>{t('mobile.me.handoffAction')}</Busy>
           </div>
-        </> : candidates.map((member) => <button key={member.id} type="button" className="sheet-item" onClick={() => setHandoff(member)}>{member.name} · {member.email}</button>)}
+        </> : candidates.map((member) => (
+          // 서브 관리자·숨기기 시트(pickList)와 같은 두 줄(이름·메일). 고르면 바로 확인 단계라 radio 는 아님
+          <button key={member.id} type="button" className="sheet-item" onClick={() => { haptic('select'); setHandoff(member); }}>
+            <span className="note-text"><span className="note-title">{member.name}</span><span className="note-sub">{member.email}</span></span>
+          </button>
+        ))}
       </Sheet>
       <Sheet open={appointing} title={t('mobile.me.subPick')} onClose={() => setAppointing(false)}>
         {pickList(appointable, appointPick, setAppointPick)}

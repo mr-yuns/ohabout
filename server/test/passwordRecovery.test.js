@@ -131,7 +131,7 @@ test('기존 기기는 새 계정 열쇠 묶음에 만료가 짧은 교체 증�
 });
 
 test('신뢰 새 기기 로그인 요청은 인증번호·새 공개 열쇠·서명 승인 뒤에만 상태가 바뀐다', async (t) => {
-  const { raw, member, login, call, latestCode } = await setup(t);
+  const { srv, raw, member, login, call, latestCode } = await setup(t);
   const user = await member('device-request@example.com');
   const old = await login(user.email);
   await raw('POST', START, { email: user.email });
@@ -143,7 +143,13 @@ test('신뢰 새 기기 로그인 요청은 인증번호·새 공개 열쇠·서
   assert.equal(request.status, 200);
   assert.match(request.requestId, /^[A-Za-z0-9_-]{32,}$/);
   assert.equal((await raw('POST', '/api/password/recovery/device-status', { requestId: request.requestId })).state, 'waiting');
-  assert.equal((await raw('GET', '/api/me/key-replacement-requests', undefined, old.token)).requests.length, 1);
+  assert.equal((await raw('GET', '/api/me/key-replacement-requests', undefined, old.token)).requests[0].device, '새 Mac');
+  // 로그인 전의 새 기기가 알려 준 이름 그대로(감사 P1-1): 같은 이름의 내 기기에 바꿔 둔 이름이 있어도 그 이름으로 바꿔 보이지 않아요
+  const oldId = (await raw('GET', '/api/me/devices', undefined, old.token)).devices.find((d) => d.current).id;
+  srv.db.prepare('UPDATE sessions SET device = ? WHERE sid = ?').run('새 Mac', oldId);
+  assert.equal((await raw('PATCH', `/api/me/devices/${oldId}`, { name: '회사 Mac' }, old.token)).status, 200);
+  srv.db.prepare('INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)').run(user.id, 'device-label:mac:새 Mac', JSON.stringify('회사 Mac'), new Date().toISOString());
+  assert.equal((await raw('GET', '/api/me/key-replacement-requests', undefined, old.token)).requests[0].device, '새 Mac');
   const { expiresAt, requestId } = request;
   const serverId = (await raw('GET', '/api/health')).serverId;
   const proofText = e2ee.replacementProofText({ serverId, userId: user.id, publicKey: pair.upload.publicKey, signPublicKey: pair.upload.signPublicKey, expiresAt, requestId });
@@ -160,6 +166,22 @@ test('신뢰 새 기기 로그인 요청은 인증번호·새 공개 열쇠·서
   assert.equal((await raw('POST', FINISH, { ...next, replacementProof: status.proof })).status, 200);
   assert.equal((await raw('POST', FINISH, { ...next, replacementProof: status.proof })).status, 400);
   assert.deepEqual(await raw('POST', '/api/password/recovery/device-status', { requestId }), { status: 200, state: 'expired' });
+});
+
+test('새 기기 로그인 요청의 기기 이름은 로그인 기기 이름과 같게 정리한다(줄 구분·방향 표시·폭 없는 글자)', async (t) => {
+  const { raw, member, login, latestCode } = await setup(t);
+  const user = await member('device-name@example.com');
+  const old = await login(user.email);
+  await raw('POST', START, { email: user.email });
+  const pair = await e2ee.passwordBundle('device-name-next', { N: TEST_KDF_N });
+  const request = await raw('POST', '/api/password/recovery/device-request', {
+    email: user.email, code: latestCode(user.email), publicKey: pair.upload.publicKey, signPublicKey: pair.upload.signPublicKey,
+    device: ` 새\u2028Mac\u2029\u200e회사\u200f\u061c용\u200b\u2066 ${'x'.repeat(80)}`,
+  });
+  assert.equal(request.status, 200);
+  const shown = (await raw('GET', '/api/me/key-replacement-requests', undefined, old.token)).requests[0].device;
+  assert.equal(shown, `새 Mac 회사 용 ${'x'.repeat(60 - '새 Mac 회사 용 '.length)}`);
+  assert.doesNotMatch(shown, /[\u2028\u2029\u200b-\u200f\u061c\u2066-\u2069]/);
 });
 
 test('신뢰 새 기기 로그인 요청은 요청 계정만 승인·거절할 수 있고 거절 뒤 재사용할 수 없다', async (t) => {

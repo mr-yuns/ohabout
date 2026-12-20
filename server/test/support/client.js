@@ -192,8 +192,8 @@ export function appClient(raw, { at = 0, auto = true, files = null, approve = nu
       if (method === 'POST' && path === '/api/login' && b && b.password !== undefined) {
         const keys = await derive(args, b.email, b.password);
         if (keys.failed) return keys.failed;
-        // 폰 앱은 기기 종류와 이름(client·device)을 함께 보냅니다.
-        const device = { ...(b.client !== undefined ? { client: b.client } : {}), ...(b.device !== undefined ? { device: b.device } : {}) };
+        // 폰 앱은 기기 종류와 이름(client·device)을, 새 앱은 설치 번호(install)도 함께 보냅니다.
+        const device = { ...(b.client !== undefined ? { client: b.client } : {}), ...(b.device !== undefined ? { device: b.device } : {}), ...(b.install !== undefined ? { install: b.install } : {}) };
         return await remember(args, await send(args, method, path, { email: b.email, loginKey: keys.loginKey, ...device }), keys.unlockKey);
       }
       if (method === 'POST' && path === '/api/password/reset-finish' && b && b.newPassword !== undefined) {
