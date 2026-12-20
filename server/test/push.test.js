@@ -179,12 +179,12 @@ test('알림 설정: 기본값, 고치기, 틀린 값 거절', async () => {
   const t = await setup([['a', '가온']]);
   try {
     const { call, P } = t;
-    assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs, { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true });
-    const out = await t.prefs(P.a.token, { scope: 'all', quiet: { from: '22:00', to: '08:00' }, tz: 'Europe/Berlin', deferToMac: false });
-    assert.deepEqual(out.prefs, { enabled: true, scope: 'all', quiet: { from: '22:00', to: '08:00' }, tz: 'Europe/Berlin', deferToMac: false });
+    assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs, { enabled: true, scope: 'important', quiet: null, tz: 'Asia/Seoul', deferToMac: true, agentDone: true, agentNeedsYou: true });
+    const out = await t.prefs(P.a.token, { scope: 'all', quiet: { from: '22:00', to: '08:00' }, tz: 'Europe/Berlin', deferToMac: false, agentDone: false });
+    assert.deepEqual(out.prefs, { enabled: true, scope: 'all', quiet: { from: '22:00', to: '08:00' }, tz: 'Europe/Berlin', deferToMac: false, agentDone: false, agentNeedsYou: true });
     assert.deepEqual((await call('GET', '/api/me/push-prefs', null, P.a.token)).prefs.quiet, { from: '22:00', to: '08:00' });
     assert.equal((await t.prefs(P.a.token, { quiet: null })).prefs.quiet, null);
-    for (const [b, code] of [[{ scope: 'some' }, 'bad_setting'], [{ enabled: 'yes' }, 'bad_setting'], [{ deferToMac: 1 }, 'bad_setting'], [{ quiet: { from: '22:00', to: '22:00' } }, 'bad_quiet'],
+    for (const [b, code] of [[{ scope: 'some' }, 'bad_setting'], [{ enabled: 'yes' }, 'bad_setting'], [{ deferToMac: 1 }, 'bad_setting'], [{ agentNeedsYou: 'off' }, 'bad_setting'], [{ quiet: { from: '22:00', to: '22:00' } }, 'bad_quiet'],
       [{ quiet: { from: '24:00', to: '08:00' } }, 'bad_quiet'], [{ quiet: '22:00-08:00' }, 'bad_quiet'], [{ tz: 'Mars/Olympus' }, 'bad_tz']]) {
       assert.equal((await t.prefs(P.a.token, b)).error.code, code, JSON.stringify(b));
     }
@@ -912,4 +912,79 @@ test('시험 알림 POST /api/me/push/test: 이 폰(이 세션)에만 보내고,
     const phone = await none.phone('a', 'ios', IOS('d'));
     assert.equal((await none.raw('POST', '/api/me/push/test', null, phone)).reason, 'no_server');
   } finally { await none.stop(); }
+});
+
+test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본인 폰에만, 제목은 플랫폼 이름 · 세션 제목(한 줄 80자)·본문은 상태(내용 없음), 종류별 끄기·되풀이 막기·Mac 쓰는 중 미루기와 agent_seen', async () => {
+  const f = fakePush();
+  const t = await setup([['a', '가온'], ['b', '나래']], { push: f.senders });
+  let ws;
+  try {
+    const { P } = t;
+    const phone = await t.phone('a', 'ios');
+    await t.phone('b', 'android');
+    const send = (body, token = P.a.token) => t.raw('POST', '/api/me/agent-push', body, token);
+    const key = 'claude:3f2a9c1e-session';
+    assert.equal((await send({ kind: 'agent_done', key, ai: 'claude', name: 'Claude Code', state: 'done' }, phone)).error.code, 'mac_only_push', '폰 세션은 보내지 못함');
+    for (const b of [{ kind: 'agent_x', key, ai: 'claude' }, { kind: 'agent_done', key: '../etc', ai: 'claude', state: 'done' }, { kind: 'agent_done', key, ai: 'Claude!', state: 'done' },
+      { kind: 'agent_done', key, ai: 'claude', state: 'nope' }, { kind: 'agent_needs_you', key, ai: 'claude', need: 'x' }, { kind: 'agent_done', key, ai: 'claude', name: 3, state: 'done' }, { kind: 'agent_done', key, ai: 'claude', title: ['x'], state: 'done' }]) {
+      assert.equal((await send(b)).error.code, 'bad_request', JSON.stringify(b));
+    }
+    f.sent.length = 0;
+    const longTitle = `배포 스크립트\n점검하고\u0007 ${'가'.repeat(100)}`;
+    assert.equal((await send({ kind: 'agent_done', key, ai: 'claude', name: 'Claude\u202e Code', title: longTitle, state: 'done' })).queued, true);
+    await until(() => f.sent.length === 1);
+    const m = f.sent[0];
+    assert.equal(m.token, IOS('a'), '보낸 사람 본인의 폰에만');
+    const shownTitle = `배포 스크립트 점검하고 ${'가'.repeat(100)}`.slice(0, 80);
+    assert.equal(m.title, `Claude Code · ${shownTitle}`, '줄바꿈·제어 문자를 빼고 80자');
+    assert.ok(!JSON.stringify(m.data).includes('배포'), '세션 제목은 알림 제목에만(data 에 없음)');
+    assert.equal(m.body, '작업이 끝났어요');
+    assert.equal(m.threadId, `agent-${key}`);
+    assert.deepEqual([m.data.kind, m.data.solo, m.data.ai, m.data.state, m.data.roomId], ['agent_done', key, 'claude', 'done', undefined]);
+    assert.match(m.data.mac, /^[0-9a-f]{24}$/, '알린 Mac 의 기기 번호');
+    assert.equal((await send({ kind: 'agent_done', key, ai: 'claude', state: 'done' })).reason, 'repeat', '10초 안에 같은 알림은 하나만');
+    f.sent.length = 0;
+    await send({ kind: 'agent_needs_you', key, ai: 'codex', name: 'Codex', need: 'question' });
+    await until(() => f.sent.length === 1);
+    assert.deepEqual([f.sent[0].title, f.sent[0].body, f.sent[0].data.need], ['Codex', '답을 기다려요', 'question'], '세션 제목이 없으면 플랫폼 이름만');
+    // 종류별 끄기: 나를 기다림만 끄면 끝남은 그대로 옴
+    await t.prefs(phone, { agentNeedsYou: false });
+    assert.equal((await send({ kind: 'agent_needs_you', key: 'codex:other', ai: 'codex', need: 'approval' })).reason, 'off');
+    f.sent.length = 0;
+    assert.equal((await send({ kind: 'agent_done', key: 'codex:other', ai: 'codex', name: 'Codex', state: 'failed' })).queued, true);
+    await until(() => f.sent.length === 1);
+    assert.equal(f.sent[0].body, '작업을 끝내지 못했어요');
+    // 영어 기기: 받는 기기의 언어로
+    await t.raw('POST', '/api/me/push', { platform: 'ios', token: IOS('a'), lang: 'en' }, phone);
+    f.sent.length = 0;
+    await send({ kind: 'agent_done', key: 'cursor:c1', ai: 'cursor', name: 'Cursor', state: 'limit' });
+    await until(() => f.sent.length === 1);
+    assert.equal(f.sent[0].body, 'Stopped at the usage limit');
+    // Mac 을 쓰는 중이면 미루고, 그사이 agent_seen 이 오면 버림. 오지 않으면 미룬 뒤에 감
+    ws = await socket(t.base, P.a.token);
+    ws.send(JSON.stringify({ type: 'active' }));
+    await settle(40);
+    f.sent.length = 0;
+    await send({ kind: 'agent_done', key: 'kiro:k1', ai: 'kiro', name: 'Kiro', state: 'done' });
+    await settle(100);
+    assert.equal(f.sent.length, 0, '바로 가지 않음');
+    assert.deepEqual(await send({ kind: 'agent_seen', key: 'kiro:k1' }), { status: 200, ok: true });
+    await settle(400);
+    assert.equal(f.sent.length, 0, 'Mac 에서 읽었으면 보내지 않음');
+    ws.send(JSON.stringify({ type: 'active' }));
+    await settle(40);
+    await send({ kind: 'agent_done', key: 'kiro:k2', ai: 'kiro', name: 'Kiro', state: 'done' });
+    await settle(100);
+    assert.equal(f.sent.length, 0);
+    await until(() => f.sent.length === 1);
+    assert.equal(f.sent[0].data.solo, 'kiro:k2');
+    assert.equal(f.sent[0].data.deferId, undefined, '안쪽 값은 싣지 않음');
+    // 알림을 모두 끄면 보내지 않음
+    await t.prefs(phone, { enabled: false });
+    assert.equal((await send({ kind: 'agent_done', key: 'kiro:k3', ai: 'kiro', state: 'done' })).reason, 'off');
+    assert.ok(!f.sent.some((x) => x.platform === 'android'), '다른 사람의 폰에는 가지 않음');
+  } finally {
+    ws?.terminate();
+    await t.stop();
+  }
 });

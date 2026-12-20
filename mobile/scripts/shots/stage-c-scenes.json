@@ -1,0 +1,500 @@
+[
+ {
+  "name": "c-chip-claude",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
+    "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
+ },
+ {
+  "name": "c-chip-codex",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
+    "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
+ },
+ {
+  "name": "c-chip-accept-edits",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
+    "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
+   },
+   {
+    "eval": "window.__fake({ taskMode: 'acceptEdits' })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
+ },
+ {
+  "name": "c-chip-narrow-320",
+  "size": [
+   320,
+   700
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
+    "eval": "window.__fake({ taskMode: undefined, taskOpts: undefined })"
+   },
+   {
+    "eval": "window.__fake({ taskMode: 'acceptEdits' })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
+ },
+ {
+  "name": "c-list-tags",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: { 2: 12, 3: 75 } })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "c-list-tags-dark",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: { 2: 12, 3: 75 } })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "c-band-gathered",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: { 2: 12, 3: 75 } })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".wait-band"
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "c-push-settings",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 4
+   },
+   {
+    "wait": 800
+   },
+   {
+    "click": "폰 알림",
+    "scope": ".nav-row",
+    "includes": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "fiber": {
+     "match": [
+      "*",
+      "",
+      "off"
+     ],
+     "set": {
+      "2": "registered"
+     }
+    }
+   },
+   {
+    "wait": 900
+   }
+  ]
+ },
+ {
+  "name": "c-push-settings-end",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ busyRows: undefined })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 4
+   },
+   {
+    "wait": 800
+   },
+   {
+    "click": "폰 알림",
+    "scope": ".nav-row",
+    "includes": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "fiber": {
+     "match": [
+      "*",
+      "",
+      "off"
+     ],
+     "set": {
+      "2": "registered"
+     }
+    }
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>200).forEach(e=>{e.scrollTop=e.scrollHeight})"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ }
+]

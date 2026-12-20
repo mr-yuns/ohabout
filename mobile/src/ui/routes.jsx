@@ -104,7 +104,7 @@ export const ROUTES = {
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 에이전트 연결: 내 Mac 에서 연결한 에이전트(보기만). 폰에는 서비스 봇 화면이 없어요(결정 D2).
   'settings.agents': (p, c) => <AgentConnectionsPage room={c.room} onBack={c.back} onConsent={() => c.go('settings.aiPermissions')} />,
-  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
+  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} fromPush={!!p.push} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
   'channelAi.room': (p, c) => (
     <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id) => c.openRoom(p.roomId, { focusId: id })} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.user} toast={c.toast} onBack={c.back} />
   ),

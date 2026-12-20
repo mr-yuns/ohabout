@@ -24,7 +24,7 @@ import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
 import { STRIP_HIDDEN_KEY, createSoloSession, forgetListWidth, homeStartFolder, newSessionChoices, newSessionModel, newTaskTarget, quickStartFolder, quickStartPlan, readStripHidden, stripOrder } from '../lib/homeAi.js';
 import { Heights, estimateRow, layout, scrollFor, sliceRows, visibleRange } from '../lib/virtualList.js';
-import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, platformCounts, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, waitingSessions, unsupportedText } from '../lib/soloList.js';
+import { agentChoices, agentHistoryItems, filterSessions, folderName, historyAgent, groupTags, isPicked, rowTags, platformCounts, manageAsk, manageBlock, manageResult, navTarget, pickAll, pickAllState, pickBlock, pickRange, pickRequest, pickStart, pickToggle, pickedRows, sessionItems, sessionMenuItems, sessionName, sessionNote, sessionStatus, listTail, waitingSessions, unsupportedText } from '../lib/soloList.js';
 import { parseSolo } from '../../electron/soloScope.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
@@ -150,6 +150,14 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
   const tags = rowTags(row, { compact, folder: compact ? folderName(row.cwd, home) : undefined });
   // 선택 모드: pick 은 'on'(선택함)·'off'(선택하지 않음)·'no'(선택할 수 없음, 까닭은 말풍선)
   const block = pick === 'no' ? pickBlock(row) : '';
+  // 진행 중 경과 시간 꼬리(단계 C G2): 일하는 줄만 30초마다 다시 그려요(수천 줄이어도 도는 줄만)
+  const since = row.busy && !wait ? Number(row.busyAt) || 0 : 0;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!since) return undefined;
+    const id = setInterval(() => setTick((n) => n + 1), 30e3);
+    return () => clearInterval(id);
+  }, [since]);
   const menuKey = (e) => {
     if (pick || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
     e.preventDefault();
@@ -179,6 +187,9 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
             {(() => {
               // 한도 기다림·백그라운드 꼬리는 시각 자리에 둬요(좁은 목록에서 이름을 밀어내지 않게, 설계 agent-visibility 3.1)
               const st = pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply, limit: row.limitWait || null, bg: row.bgTasks || 0, working: busy }), terminalTabStatus(term));
+              // 내 차례면 '승인 기다림'·'답 기다림'(주의 색), 일하는 중이면 시작부터 지난 시간('3분')을 시각 자리에(폰 목록과 같은 말, listTail)
+              const tail = st.state === 'turn' || st.state === 'busy' ? listTail({ wait: st.state === 'turn' ? wait || 'approval' : '', busy: st.state === 'busy', since }) : null;
+              if (tail) return <><SessionStatus status={st} /><span className={`solo-status-text ${tail.kind}`} title={st.tip || tail.label}>{tail.text}</span></>;
               return <><SessionStatus status={st} />{st.state === 'limit' || st.state === 'bg' ? null : <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>}</>;
             })()}
           </span>

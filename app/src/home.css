@@ -204,6 +204,9 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 /* 한도 기다림("3:40 이어서")·백그라운드 작업("백그라운드 2") 꼬리: 줄 끝 작은 글(설계 agent-visibility 3.1) */
 .solo-status-text { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; }
 .solo-status-text.limit { color: var(--warn-ink); }
+/* 내 차례 꼬리('승인 기다림'·'답 기다림')는 주의 색, 진행 중 경과 시간은 흐린 글(단계 C G2) */
+.solo-status-text.wait { color: var(--warn-ink); font-weight: 600; }
+.solo-status-text.busy { font-variant-numeric: tabular-nums; }
 .solo-bg-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .desk-tab-group .icon-btn { flex: none; height: var(--h-xs); width: var(--h-xs); }
 .session-tab-drop-marker { position: absolute; top: 8px; bottom: 8px; left: 0; width: 2px; z-index: 4; background: var(--accent); pointer-events: none; }

@@ -263,6 +263,9 @@ contextBridge.exposeInMainWorld('roomBridge', {
   aiRewrite: (roomId, text, style) => call('ai:rewrite', roomId, text, style),
   setPrefs: (patch) => call('prefs:set', patch),
   notifyTest: () => call('notify:test'),
+  // Phone notifications for my agent sessions (server push settings, same values as the phone's Settings › Phone notifications)
+  agentPushPrefs: () => call('push:agentPrefs'),
+  setAgentPushPrefs: (patch) => call('push:setAgentPrefs', patch),
   chatFontGet: () => call('chatFont:get'),
   chatFontStep: (command) => call('chatFont:step', command),
   setCurrentRoom: (roomId) => call('ui:currentRoom', roomId),

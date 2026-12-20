@@ -504,6 +504,33 @@ export function sessionStatus({ wait = '', busy = false, failed = '', unread = f
   return { state: '', tip: '' };
 }
 
+/** 진행 중 경과 시간의 짧은 글: '1분 미만'·'3분'·'1시간'·'1시간 5분' (초는 세지 않아요: 목록은 분 단위로 다시 그려요) */
+export function shortElapsed(ms) {
+  const m = Math.floor(Math.max(0, Number(ms) || 0) / 60e3);
+  if (m < 1) return t('solo.tail.underMin');
+  if (m < 60) return t('solo.tail.min', { m });
+  const h = Math.floor(m / 60);
+  return m % 60 ? t('solo.tail.hourMin', { h, m: m % 60 }) : t('solo.tail.hour', { h });
+}
+
+/**
+ * 목록 줄의 꼬리(Mac 에이전트 목록·폰 작업 목록이 함께 씀, 설계 agent-activity 단계 C G2) → { kind, text, label } · null
+ *   · 기다림: 'wait' — 질문이면 '답 기다림', 승인·계획 확인·입력이면 '승인 기다림'(주의 색, 시각 자리)
+ *   · 진행 중: 'busy' — 시작 시각(since)을 알면 지난 시간 '3분'(스피너와 함께, label 은 화면 읽기용 '진행 중 3분'). 모르면 null(스피너만)
+ * 한도 기다림·백그라운드는 sessionStatus 의 글 꼬리를 그대로 써요(여기서는 null).
+ */
+export function listTail({ wait = '', busy = false, since = 0, now = Date.now() } = {}) {
+  if (wait) {
+    const text = t(wait === 'question' ? 'solo.tail.answer' : 'solo.tail.approval');
+    return { kind: 'wait', text, label: text };
+  }
+  if (busy && Number(since) > 0) {
+    const text = shortElapsed(now - Number(since));
+    return { kind: 'busy', text, label: t('solo.tail.working', { time: text }) };
+  }
+  return null;
+}
+
 /** 실패 표시를 지움(다시 보냈거나 그 세션을 열었을 때): 지울 것이 없으면 같은 객체를 돌려줘 화면을 다시 그리지 않습니다. */
 export function forgetFailed(failed, keys) {
   const gone = [].concat(keys || []).filter((k) => failed && Object.hasOwn(failed, k));

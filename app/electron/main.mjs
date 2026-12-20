@@ -140,6 +140,7 @@ import { ConfirmGate } from './confirmGate.mjs';
 import { approvalHint, PrimaryNavigation } from './primaryNavigation.mjs';
 import { sentenceLines } from './lines.mjs';
 import * as appLog from './appLog.mjs';
+import { AgentPush } from './agentPush.mjs';
 import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace } from './remoteAi.mjs';
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
 import { SvcHome } from './serviceBots/home.mjs';
@@ -429,6 +430,24 @@ conn.configure({ device: macName() });
 let presence = null; // 이 Mac 을 쓰고 있는지 살피는 것(앱이 준비되면 시작)
 const pendingApprovals = new Map();
 let approvalSeq = 1;
+// 내 에이전트 세션의 폰 알림(agentPush.mjs): 홈 세션의 끝남·나를 기다림을 서버에 알리면 서버가 내 폰으로 보내요.
+// 로그인했을 때만, 세션 키·플랫폼·세션 제목·상태만 보내요(답·명령·출력·경로는 보내지 않음). 읽었거나 답했거나 이 Mac 창이 앞이면 보내지 않아요.
+const agentPush = new AgentPush({
+  send: (body) => (orchestrator.me ? conn.api('POST', '/api/me/agent-push', body, { timeout: 10000 }) : Promise.resolve(null)),
+  isSolo,
+  aiOf: (key) => parseSolo(key)?.ai || '',
+  nameOf: platformName,
+  // 세션 제목: 목록과 같은 차례(내가 바꾼 이름 → 플랫폼이 아는 이름 → 저장해 둔 이름)
+  titleOf: (key) => {
+    const meta = soloStore.get(key);
+    const p = parseSolo(key);
+    return (meta?.custom && meta.name) || (p && orchestrator.solo?.source?.find(p.ai, p.id)?.name) || meta?.name || '';
+  },
+  focused: () => !!BrowserWindow.getFocusedWindow(),
+  unreadOf: (key) => soloStore.get(key)?.unreadReply,
+  pending: (id) => pendingApprovals.has(id),
+  log: (where, e) => appLog.info('push', where, e),
+});
 
 function showPrimaryWindow() {
   if (!win || win.isDestroyed()) createWindow();
@@ -544,6 +563,7 @@ function waitForApproval(item, req, title, body) {
       if (!pendingApprovals.delete(id)) return;
       signal?.removeEventListener('abort', abort);
       sendApproval(item, false, how);
+      agentPush.seen(item.roomId); // 폰에 알렸으면 미뤄 둔 알림을 지움
       resolve({ answer, how, dest });
     };
     pendingApprovals.set(id, { item, finish });
@@ -553,6 +573,7 @@ function waitForApproval(item, req, title, body) {
     if (!pendingApprovals.has(id)) return;
     if (!win || win.isDestroyed()) showPrimaryWindow();
     sendApproval(item, true);
+    agentPush.needs(item); // 홈 세션이면 잠시 뒤에도 기다릴 때 폰 알림
     // 승인 요청은 답할 때까지 그 차례가 멈춰 있으므로 알림 받는 시간 밖이어도 알립니다(알림 끄기·방해 금지만 따름, notifyRules.mjs osNotifyAllowed).
     if ((!win || !win.isFocused()) && notifySupported() && !osNotifyOff({ approval: true })) {
       const n = new Notification({ title, body });
@@ -1354,6 +1375,7 @@ orchestrator.on('log', (roomId, entry) => {
   if (isSolo(roomId)) send('solo:log', { key: roomId, entry, name: entry.type === 'ai' ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '' });
   else send('ai:log', { roomId, entry });
   notifyAiDone(roomId, entry);
+  agentPush.done(roomId, entry); // 홈 세션의 끝남·실패·한도: 잠시 뒤에도 읽지 않았으면 폰 알림
 });
 // 내 비공개 대화의 답(type 'ai')이 끝났는데 앱이 뒤에 있으면 macOS 알림을 띄웁니다. 누르면 그 방의 내 AI 창을 엽니다.
 // 같은 줄이 고쳐져 다시 오면(되돌리기 표시 등) 다시 알리지 않습니다. 답 내용은 알림에 넣지 않습니다(이 Mac 화면 밖으로 내보내지 않게).
@@ -1422,7 +1444,7 @@ const remoteAi = new RemoteAi({
       const k = soloNo(key);
       const id = soloStore.get(k)?.unreadReply;
       const changed = !!id && soloStore.readReply(k, id);
-      if (changed) orchestrator.emit('soloList', { cached: true });
+      if (changed) { orchestrator.emit('soloList', { cached: true }); agentPush.seen(k); }
       return changed;
     },
     // 서비스 봇 실행 기록(폰 svcBots.runLog): 이 Mac 에 남은 기록과, 이 Mac 이 그 봇의 실행 Mac 인지(아니면 폰이 다른 Mac 에 물음)
@@ -1816,6 +1838,7 @@ async function expireSession(reason = 'expired') {
   roomStates.clear();
   clearTimeout(roomStatesTimer);
   primaryNavigation.clear();
+  agentPush.clear();
   closeRoomWindows();
   denyAllApprovals();
   orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기·언어로(로그아웃하면 시스템·기기 언어)
@@ -2636,6 +2659,7 @@ async function endSession({ park = false } = {}) {
   sessionBase = null;
   bookmarks.invalidate();
   primaryNavigation.clear();
+  agentPush.clear();
   closeRoomWindows();
   orchestrator.setUser(null); applyThemeMode(); applyLocaleNow(); // 계정이 바뀌면 그 계정의 밝기·언어로(로그아웃하면 시스템·기기 언어)
   stopPersonalCodex(); // 도는 AI 작업부터 멈춥니다.
@@ -5158,7 +5182,7 @@ handle('solo:readReply', (e, rawKey, rawId) => {
   const key = soloNo(rawKey);
   const id = cleanText(rawId, 200, 'answerNo');
   const changed = soloStore.readReply(key, id);
-  if (changed) orchestrator.emit('soloList', { cached: true });
+  if (changed) { orchestrator.emit('soloList', { cached: true }); agentPush.seen(key); }
   return changed;
 }, { sender: true });
 // 개발 실행의 확인용: 잠자기·잠금·입력 없음 사건을 흉내 내 접속 표시가 바뀌는지 봐요(설치본에는 없음). name: presenceWatch.mjs trigger 의 이름
@@ -5504,6 +5528,20 @@ handle('prefs:get', () => prefsNow());
 // 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
 handle('locale:get', () => getLocale());
 // 설정 › 알림 › 시험 알림: 알림이 이 Mac 에서 어떻게 보이는지 바로 띄워 봅니다. 받는 시간·방해 금지와 상관없이 띄우고, 알림 읽기 권한은 macOS 가 정해요(앱이 읽을 수 없음).
+// 설정 › 알림의 폰 알림 두 칸(내 에이전트 세션의 끝남·나를 기다림): 서버의 폰 알림 설정(사람마다 하나, 폰 설정 › 폰 알림과 같은 값)을 읽고 써요.
+handle('push:agentPrefs', async () => {
+  needUser();
+  const { prefs } = await conn.api('GET', '/api/me/push-prefs');
+  return { agentDone: prefs?.agentDone !== false, agentNeedsYou: prefs?.agentNeedsYou !== false, enabled: prefs?.enabled !== false };
+});
+handle('push:setAgentPrefs', async (raw) => {
+  needUser();
+  const patch = {};
+  for (const k of ['agentDone', 'agentNeedsYou']) if (typeof raw?.[k] === 'boolean') patch[k] = raw[k];
+  if (!Object.keys(patch).length) throw localError(t('main.app.couldntProcessRequestPlease'));
+  const { prefs } = await conn.api('PATCH', '/api/me/push-prefs', patch);
+  return { agentDone: prefs?.agentDone !== false, agentNeedsYou: prefs?.agentNeedsYou !== false, enabled: prefs?.enabled !== false };
+});
 let notifyTestAt = 0; // 시험 알림은 2초에 한 번만(연타해도 알림이 쌓이지 않게)
 handle('notify:test', () => {
   if (!notifySupported()) return { shown: false };

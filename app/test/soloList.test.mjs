@@ -294,3 +294,26 @@ test('에이전트 고르기 메뉴: 항목마다 플랫폼 아이콘, 끊긴 �
   assert.match(ui, /\{\(icon \|\| current\?\.icon\) && <span className="select-icon" aria-hidden="true">\{icon \|\| current\.icon\}<\/span>\}/);
   assert.match(ui, /className=\{`menu-item\$\{danger \? ' danger' : ''\}\$\{muted \? ' muted' : ''\}`\}/);
 });
+
+test('목록 꼬리 listTail(Mac·폰 같은 말): 기다림은 승인·답 기다림, 진행 중은 시작부터 지난 시간(분), 모르면 없음', async () => {
+  const { listTail, shortElapsed } = await import('../src/lib/soloList.js');
+  const { setLocale } = await import('../core/i18n/index.mjs');
+  setLocale('ko');
+  const now = 10 * 3600e3;
+  assert.deepEqual(listTail({ wait: 'approval', busy: true, since: now - 5 * 60e3, now }), { kind: 'wait', text: '승인 기다림', label: '승인 기다림' }, '기다림이 진행 중보다 먼저');
+  assert.equal(listTail({ wait: 'plan' }).text, '승인 기다림');
+  assert.equal(listTail({ wait: 'form' }).text, '승인 기다림');
+  assert.equal(listTail({ wait: 'question' }).text, '답 기다림');
+  assert.deepEqual(listTail({ busy: true, since: now - 3 * 60e3 - 59e3, now }), { kind: 'busy', text: '3분', label: '진행 중 3분' });
+  assert.equal(listTail({ busy: true, since: now - 20e3, now }).text, '1분 미만');
+  assert.equal(listTail({ busy: true, since: now - 65 * 60e3, now }).text, '1시간 5분');
+  assert.equal(listTail({ busy: true, since: now - 120 * 60e3, now }).text, '2시간');
+  assert.equal(listTail({ busy: true, now }), null, '시작 시각을 모르면 스피너만');
+  assert.equal(listTail({ busy: false, since: now - 60e3, now }), null);
+  assert.equal(listTail(), null);
+  assert.equal(shortElapsed(-5), '1분 미만');
+  setLocale('en');
+  assert.equal(listTail({ wait: 'question' }).text, 'Needs answer');
+  assert.equal(listTail({ busy: true, since: now - 65 * 60e3, now }).label, 'Working 1h 5m');
+  setLocale('ko');
+});
