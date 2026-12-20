@@ -1387,6 +1387,8 @@ export async function codexGoal(threadId, { action = 'get', objective = '' } = {
 
 // 계획 승인 카드의 "승인한 뒤" 선택지(Codex): 고르기 전 승인 방식 그대로 · 자동(작업 폴더 안은 묻지 않고 고침)
 export const codexPlanChoices = () => [['plan-default', tr('agents.codex.planNow'), tr('agents.codex.planNowDesc')], ['plan-acceptEdits', tr('agents.codex.planAuto'), tr('agents.codex.planAutoDesc')]];
+// 계획 승인 카드를 닫은 까닭(AbortSignal reason): 카드가 떠 있는 동안 보낸 말을 계획에 고칠 점으로 받음. 메인은 이 까닭이면 멈춤이 아니라 [계속 계획]으로 적어요(main.mjs waitForApproval).
+export const PLAN_FEEDBACK = 'plan-feedback';
 // 계획을 승인한 뒤 보통 모드로 보내는 말(Codex 앱의 "이 계획대로 구현"과 같은 뜻)
 export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계획대로 진행해 주세요.'; // hangul-ok: AI-facing text the model reads
 
@@ -1399,7 +1401,8 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   const special = mode === 'chat' && (op === 'compact' || op === 'review' || op === 'goal') ? op : '';
   if (special === 'goal' && !String(prompt || '').trim()) throw new CodexError(tr('agents.codex.goalNeeded'), 'codex_op');
   if (special === 'compact' && !threadId) throw new CodexError(tr('agents.codex.nothingToCompact'), 'codex_op');
-  const askApproval = req => signal.aborted ? 'deny' : approve({ ...req, signal });
+  // 승인 카드는 이 실행이 멈추면 닫혀요. 카드마다 따로 닫을 까닭이 있으면(계획 카드의 고칠 점, PLAN_FEEDBACK) 둘 중 먼저 온 것으로 닫혀요(까닭도 그대로).
+  const askApproval = req => signal?.aborted ? 'deny' : approve({ ...req, signal: req.signal && req.signal !== signal ? (signal ? AbortSignal.any([signal, req.signal]) : req.signal) : signal });
   const isolated = mode === 'question' || mode === 'summary';
   // 내 대화에서는 MCP 도구가 담당자의 Codex 설정(도구별 승인 방식)을 그대로 따릅니다.
   // 질문 조사·요약에서는 설정에 있는 MCP 서버·플러그인을 이 스레드에서 끕니다.
@@ -1595,9 +1598,18 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     }
   };
   let turnOver = false; // turn 이 끝났거나 멈췄으면 더 끼워 넣지 않습니다.
+  // 계획 승인 카드를 기다리는 동안({ ctrl, feedback }): 도는 turn 이 없어 turn/steer 가 받지 않아요("no active turn to steer").
+  // 그때 보낸 말은 계획에 고칠 점으로 받아, 카드를 [계속 계획]으로 닫고 그 말로 계획 차례를 다시 돌려요(Codex 앱에서 계획 아래 입력칸에 쓰면 계획을 고쳐 다시 내는 것과 같음).
+  let planAsk = null;
   // 시작 확인 전에 들어온 후속 입력도 같은 턴 번호가 도착하면 이어 넣습니다. 종료되거나 다른 턴으로 바뀌면 원래 큐가 처리합니다.
   const steer = mode === 'chat' && onSteer && !special ? async (text) => {
     if (turnOver || signal?.aborted) return false;
+    if (planAsk) {
+      if (planAsk.feedback !== null) return false; // 고칠 점은 한 번에 하나(다음 말은 다시 낸 계획에)
+      planAsk.feedback = String(text);
+      planAsk.ctrl.abort(PLAN_FEEDBACK);
+      return true;
+    }
     const target = turnId || await firstStarted.promise;
     if (!target || target !== turnId || turnOver || signal?.aborted) return false;
     try {
@@ -1783,8 +1795,25 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const turnPrompt = restarted && sessionFallbackPrompt ? sessionFallbackPrompt : prompt;
     result = await runTurn(codexInput(mode, turnPrompt, images, skills), turnContext ? { ...first, additionalContext: turnContext } : first);
     // 계획을 받았으면 승인 카드로 묻고, 승인하면 보통 모드로 이어서 진행합니다. [계속 계획]이면 계획을 답으로 두고 계획 모드에 머뭅니다.
+    // 카드가 떠 있는 동안 보낸 말(일하는 중에 보내기)은 고칠 점: 카드를 닫고 그 말로 계획 차례를 다시 돌려 새 계획을 다시 묻습니다.
+    let answer = null;
+    while (planned && planText) {
+      const ask = { ctrl: new AbortController(), feedback: null };
+      planAsk = ask;
+      if (steer) onSteer({ send: steer, plan: true });
+      try {
+        answer = await askApproval({ ai: 'codex', tool: tr('agents.look.plan'), kind: 'plan', detail: planText, noRemember: true, planChoices: codexPlanChoices(), signal: ask.ctrl.signal });
+      } finally {
+        planAsk = null;
+        if (steer && !signal?.aborted) onSteer({ send: steer });
+      }
+      if (ask.feedback === null || signal?.aborted) break;
+      // 고칠 점으로 계획 차례를 다시 돌려요(계획 모드 그대로). 새 계획이 오면 다시 묻고, 계획 없이 끝나면 그 답을 둬요.
+      planText = '';
+      answer = null;
+      result = await runTurn(codexInput(mode, ask.feedback, [], []), collabFor('plan'));
+    }
     if (planned && planText) {
-      const answer = await askApproval({ ai: 'codex', tool: tr('agents.look.plan'), kind: 'plan', detail: planText, noRemember: true, planChoices: codexPlanChoices(), signal });
       if (answer === 'plan-default' || answer === 'plan-acceptEdits') {
         nextApproval = answer === 'plan-acceptEdits' ? 'auto' : '';
         planned = false;

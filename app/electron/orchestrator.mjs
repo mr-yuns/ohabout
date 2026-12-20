@@ -3704,8 +3704,8 @@ export class Orchestrator extends EventEmitter {
     // 남의 질문 조사·할 일 제안·기준 문서·요약에는 통로를 두지 않습니다(그때 보낸 말은 끝난 뒤 보내기로).
     const steerKey = {};
     const onSteer = mode === 'chat' ? (handle) => {
-      if (handle?.send) this.steers.set(roomId, { key: steerKey, send: handle.send, ai: me.ai, userEntryId: transcript?.me, work: work === true && !handoff, ...(handle.stopTask ? { stopTask: handle.stopTask } : {}), ...(handle.background ? { background: handle.background } : {}), ...(handle.control ? { control: handle.control } : {}) });
-      else if (this.steers.get(roomId)?.key === steerKey) this.steers.delete(roomId);
+      if (handle?.send) this.steerOpen(roomId, { key: steerKey, send: handle.send, ai: me.ai, userEntryId: transcript?.me, work: work === true && !handoff, ...(handle.plan ? { plan: true } : {}), ...(handle.stopTask ? { stopTask: handle.stopTask } : {}), ...(handle.background ? { background: handle.background } : {}), ...(handle.control ? { control: handle.control } : {}) });
+      else this.steerClose(roomId, steerKey);
     } : undefined;
     // 이 채널의 세션을 홈에서 돌리는 중이면 시작하지 않고, 쓰는 세션은 번호를 아는 즉시 "사용 중"으로 둡니다(홈이 같은 세션을 함께 돌리지 않게).
     const used = new Set();
@@ -3927,7 +3927,7 @@ export class Orchestrator extends EventEmitter {
       if (scanBefore && err && typeof err === 'object') err.changed = await scanned(streamId && this.live.streamId(roomId) === streamId ? this.live.parts(roomId) : []);
       throw err;
     } finally {
-      if (this.steers.get(roomId)?.key === steerKey) this.steers.delete(roomId);
+      this.steerClose(roomId, steerKey);
       for (const sid of used) this.releaseSession(roomId, me.ai, sid);
       if (wsTurn) await this.afterWorkspaceTurn(roomId, me.ai, wsTurn).catch((e) => appLog.warn('workspace', '작업 공간 차례를 마무리하지 못했어요', e)); // hangul-ok: 이 Mac 의 기록(appLog)
     }
@@ -5086,6 +5086,22 @@ export class Orchestrator extends EventEmitter {
   formAsker(scope, title, ai, turnSignal) {
     if (!this.askForm) return null;
     return (req, { signal } = {}) => this.askForm({ roomId: scope, roomTitle: title, ai, request: req, signal: requestSignal(turnSignal, signal) });
+  }
+
+  /**
+   * 일하는 중에 보내기 통로를 열거나 바꿔요(실행부가 onSteer 로 알려 줌). 화면·폰이 지금 끼워 넣을 수 있는지 처음부터 사실대로 보이게 범위 상태(extra.steer)에도 적어요.
+   * 'now': 지금 하는 일에 바로 넣음(승인을 기다리는 중이어도. AI 는 승인에 답한 뒤 봐요) · 'plan': Codex 계획 승인 카드가 떠 있어 계획에 고칠 점으로 보냄.
+   * 통로가 없으면(ACP 대부분·Codex 검토·압축·목표·질문 조사·요약) 칸이 없고, 그때 보낸 말은 끝난 뒤 보내요.
+   */
+  steerOpen(scope, entry) {
+    this.steers.set(scope, entry);
+    this.live.setExtra(scope, { steer: entry.plan ? 'plan' : 'now' });
+  }
+  /** 그 실행의 통로(key)일 때만 닫아요(다음 실행이 이미 연 통로는 두어요). */
+  steerClose(scope, key) {
+    if (this.steers.get(scope)?.key !== key) return;
+    this.steers.delete(scope);
+    this.live.setExtra(scope, { steer: undefined });
   }
 
   // 대화 중 보충한 말은 개인 세션과 같이 그대로 보냅니다. 협업 작업만 결과 인계 형식을 다시 알려 줍니다.

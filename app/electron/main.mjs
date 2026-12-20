@@ -28,7 +28,7 @@ import { setLiveSummaries, claudeAvailable, claudeTools, claudeInfo, claudeComma
 import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
-import { codexUsageAllowed, codexAvailable, codexTools, codexInfo, codexOwnDefaults, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
+import { PLAN_FEEDBACK, codexUsageAllowed, codexAvailable, codexTools, codexInfo, codexOwnDefaults, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
 import { SoloStore } from './soloStore.mjs';
 import { isSolo, normSessionId, parseSolo, soloKey, soloNo as readSoloKey } from './soloScope.mjs';
 import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.mjs';
@@ -570,7 +570,8 @@ function waitForApproval(item, req, title, body) {
   const { signal } = req;
   if (signal?.aborted) return Promise.resolve({ answer: 'deny', how: 'abort' });
   return new Promise((resolve) => {
-    const abort = () => finish('deny', 'abort');
+    // 실행부가 계획 카드 대신 보낸 말을 고칠 점으로 받아 닫은 것(PLAN_FEEDBACK)은 멈춤이 아니라 [계속 계획]이에요(how 'feedback', 칸은 "계속 계획하기로 했어요").
+    const abort = () => finish('deny', signal?.reason === PLAN_FEEDBACK ? 'feedback' : 'abort');
     const finish = (answer, how = 'user', dest = '') => {
       if (!pendingApprovals.delete(id)) return;
       signal?.removeEventListener('abort', abort);

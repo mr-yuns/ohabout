@@ -326,3 +326,33 @@ test('원격 작업을 Mac에서 이어 넣어도 동의가 철회된 내용은 
     await first;
   }
 });
+
+test('조정부: 통로를 열고 닫을 때 범위 상태(extra.steer)에 지금 끼워 넣을 수 있는지 적음(now·plan, 닫히면 지움)', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let open;
+  const runner = async (args) => {
+    open = args.onSteer;
+    args.onSteer?.({ send: async () => true });
+    await gate;
+    args.onSteer?.(null);
+    return { text: '답', sessionId: 'S1', blocked: [] };
+  };
+  const { orch } = startOrch(runner);
+  assert.equal(orch.live.extra(1).steer, undefined);
+  orch.chat(1, '오래 걸리는 일');
+  await until(() => orch.steers.has(1), '통로가 생김');
+  assert.equal(orch.live.extra(1).steer, 'now');
+  open({ send: async () => true, plan: true }); // 계획 승인 카드가 뜸(Codex): 보낸 말은 계획에 고칠 점
+  assert.equal(orch.live.extra(1).steer, 'plan');
+  assert.equal(orch.steers.get(1).plan, true);
+  open({ send: async () => true });
+  assert.equal(orch.live.extra(1).steer, 'now');
+  release();
+  await until(() => !orch.running.has(1), '끝남');
+  assert.equal(orch.live.extra(1).steer, undefined);
+  // 다른 실행이 연 통로는 앞 실행이 닫지 못함
+  orch.steerOpen(1, { key: {}, send: async () => true, ai: 'claude' });
+  orch.steerClose(1, {});
+  assert.equal(orch.live.extra(1).steer, 'now');
+});
