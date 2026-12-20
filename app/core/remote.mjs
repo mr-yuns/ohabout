@@ -175,6 +175,7 @@ export function remoteAiScope(op, args) {
     case 'wait.accept': return args.key !== undefined ? 'private' : 'workspace';
     case 'room.ask':
     case 'ws.open':
+    case 'ws.continueChannelWork':
     case 'ws.reviewDecision':
     case 'ws.flowStart':
     case 'ws.flowNote':

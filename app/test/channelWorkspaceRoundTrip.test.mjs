@@ -84,6 +84,9 @@ test('a channel decision travels between two private platform sessions and resum
   assert.equal(b.workspaces.has(id), false);
   assert.equal(a.calls.length + b.calls.length, 0);
   await a.orch.openChannelWorkspace(id);
+  assert.equal(a.calls.length, 0, 'opening alone sends nothing (ask first)');
+  assert.equal(a.orch.workspaceInfo(id).collaborationStart, 'offered');
+  await a.orch.continueChannelWork(id);
   await until(() => a.workspaces.get(id)?.collaborationStart === 'done', 'first private result');
   assert.ok(a.calls.some(c => c.prompt?.includes(policy)), 'the runner received the actual channel policy');
   const sessionA = a.workspaces.session(id, 'codex').id;
@@ -120,6 +123,8 @@ test('a channel decision travels between two private platform sessions and resum
   assert.equal(published.decisions.filter(x => x.requestId === request.id).length, 1);
   assert.equal(c.calls.length, 0, 'a shared decision does not trigger another member automatically');
   await c.orch.openChannelWorkspace(id);
+  assert.equal(c.calls.length, 0, 'the next role also waits for the button');
+  await c.orch.continueChannelWork(id);
   await until(() => c.workspaces.get(id)?.collaborationStart === 'done', 'downstream role starts its own work');
   assert.ok(c.calls[0].prompt.includes(reply), 'the next role receives the confirmed policy in its first turn');
   assert.ok(!published.messages.some(x => x.body?.includes('Private notes for')));

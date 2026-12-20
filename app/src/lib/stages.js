@@ -4,7 +4,7 @@
 import { FEATURE_STAGES, cleanStageRoles, copyStages } from '../../electron/stageRoles.mjs';
 import { t } from '../../core/i18n/index.mjs';
 
-export { FEATURE_STAGES, ISSUE_STAGES, copyStages, flowBasis, STAGE_ROLES_MAX, STAGE_ROLE_MAX, roleKey, roleText, defaultStageRoles, cleanStageRoles, stageRoles, withStageRoles, stageAssignees, stageUnassigned, stageOpen, stageClosing, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, oldApp, planTurn, ADVANCE_WAIT_MS, canActOnStage, stageMovedText } from '../../electron/stageRoles.mjs';
+export { FEATURE_STAGES, ISSUE_STAGES, copyStages, flowBasis, STAGE_ROLES_MAX, STAGE_ROLE_MAX, roleKey, roleText, defaultStageRoles, cleanStageRoles, stageRoles, withStageRoles, stageOwnerId, stageAssignees, stageUnassigned, stageOpen, stageClosing, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, oldApp, planTurn, ADVANCE_WAIT_MS, canActOnStage, stageMovedText } from '../../electron/stageRoles.mjs';
 // 화면에 보일 이름(기본 단계·역할은 보는 사람의 언어로, 직접 쓴 이름은 그대로). 단계 이름 다듬기(아래 stageLabel)와 이름이 겹쳐 stageLabelOf 로 씁니다.
 export { ROLE_IDS, STAGE_IDS, roleIdOf, roleLabel, stageIdOf, stageLabel as stageLabelOf } from '../../electron/stageRoles.mjs';
 export const STAGES_MIN = 2;
@@ -102,7 +102,7 @@ export function stageKeysStale(keyCount, value, sent) {
   if (value === sent || !Array.isArray(sent)) return false;
   return sent.length !== value.length || value.some((s, i) => s.id !== sent[i].id || String(s.label ?? '') !== String(sent[i].label ?? ''));
 }
-export const snapshotStages = (list) => list.map((s) => ({ ...s, ...(Array.isArray(s.roles) ? { roles: [...s.roles] } : {}) }));
+export const snapshotStages = (list) => list.map((s) => ({ ...s, ...(s.assignment ? { assignment: { ...s.assignment } } : {}), ...(Array.isArray(s.roles) ? { roles: [...s.roles] } : {}) }));
 // [취소]가 되돌아갈 목록: 편집하는 동안 밖에서 목록이 통째로 바뀌면(stale, 다른 사람이 단계를 바꿈) 그 새 목록으로 옮깁니다.
 // 예전 목록을 그대로 두면 [취소]가 다른 사람의 변경을 되돌리고, 저장할 때 그 되돌림이 올라갑니다.
 export const followStageSnap = (snap, stale, value) => (snap && stale ? snapshotStages(value) : snap);

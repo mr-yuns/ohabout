@@ -12,6 +12,7 @@ import AiLoginButton from './AiLogin.jsx';
 import { pathParts } from '../lib/pathParts.js';
 import { useFolderPick } from './FolderPick.jsx';
 import { sentenceLines } from '../lib/lines.js';
+import { directedPrefill } from '../lib/quoteFlow.js';
 import { SLASH_COMMANDS } from '../lib/slash.js';
 import { entryParts } from '../lib/aiParts.js';
 import { PartsFold } from './AiParts.jsx';
@@ -34,9 +35,9 @@ import BotMemoryEditor from './BotMemory.jsx';
 import WorkspaceEntryPlatform from './WorkspaceEntryPlatform.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
-import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
+import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceLookBar, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
 import { adoptPlatforms, agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
-import { workspacePlatform } from './WorkspacePlatform.jsx';
+import { useWorkspaceSwitch, workspacePlatform } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
 import { flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { wsRoomText, wsText } from '../../core/workspaceText.mjs';
@@ -423,7 +424,7 @@ function ReplyTaskDialog({ draft, onClose, onSaved }) {
   );
 }
 
-export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
+export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, awaitingSetup = false, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
   const { t } = useT();
   const { room, me, members } = snap;
   const { entries, live, setEntries } = log;
@@ -455,7 +456,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   const jumpRef = useRef(onJump); // 검토 카드의 참고한 대화·맡긴 메시지로 가기
   jumpRef.current = onJump;
   const channel = useMemo(() => ({
-    roomId: room.id, dm: !!room.dm, draftKey, members: others, canDecideReply: !!user.features?.decisionReply, ShareBox: room.archived ? null : ShareBox,
+    roomId: room.id, meId: user.id, dm: !!room.dm, draftKey, members: others, canDecideReply: !!user.features?.decisionReply, ShareBox: room.archived ? null : ShareBox,
     onActivityDraft: canPostActivity ? value => setActivityDraft({ roomId: room.id, ...value }) : null,
     onShare: (text, opts) => window.room.aiShare(room.id, text, opts),
     onAddTask: taskAllowed ? (text) => setTaskDraft({ roomId: room.id, stageId: stage.id, visit: room.stageSeq, label: stage.label, titles: replyTaskTitles(text) }) : null,
@@ -470,7 +471,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   // 작업 공간 차례(입력칸·준비 줄·세션 메뉴)와 흐름의 할 일 제안은 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).
   const wsLocal = local && typeof local.wsReady === 'boolean' ? { ...local, ready: local.wsReady, notReady: local.wsNotReady || '', aiDown: !!local.wsAiDown } : local;
   const ready = hasAi && wsLocal?.ready && !room.archived;
-  // 기존 할 일이 있으면 담당·진행 상태를 보러 갑니다. 새 단계에서는 첫 제안을 여기서 바로 요청합니다.
+  // 기존 할 일이 있으면 담당·진행 상태를 보러 갑니다. 새 단계의 할 일은 입력칸에서 에이전트에게 말해 정해요(따로 [할 일 제안받기] 단추를 두지 않음).
   let firstAction = null;
   if (ready && room.kind === 'feature' && room.flow && stage) {
     if (!taskAllowed || snap.tasks?.some((t) => t.stageId === stage.id && t.status !== 'dropped')) {
@@ -479,8 +480,6 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       firstAction = <button type="button" className="btn sm" onClick={() => onFlowOpen('stages')}>{t('workspace.panel.answerWaiting')}</button>;
     } else if (!flowBasis(room)) {
       firstAction = <button className="btn sm" onClick={() => onOpen('guideEdit')}>{t('workspace.panel.enterGoal')}</button>;
-    } else {
-      firstAction = <BusyButton className="btn sm" disabled={!!activity} onClick={() => window.room.flowPlan(room.id).catch((e) => onToast(e.message, null, 'error'))}>{t('workspace.panel.suggestTasks')}</BusyButton>;
     }
   }
   const working = !!activity;
@@ -499,8 +498,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     const off = window.room.onFlow?.((p) => { if (alive && p?.roomId === room.id) setFlowNow(p.state || null); });
     return () => { alive = false; off?.(); };
   }, [room.id]);
-  const todoWaiting = !room.archived && ['incoming', 'confirming'].includes(flowStartRow(flowNow, t)?.kind);
-  const directedOpen = prefill?.roomId === room.id && !!(prefill.decisionMessageId || prefill.quotes?.length);
+  const directedOpen = awaitingSetup || directedPrefill(prefill, room.id);
+  const todoWaiting = !directedOpen && !room.archived && ['incoming', 'confirming'].includes(flowStartRow(flowNow, t)?.kind);
   const collaboration = room.kind === 'feature' && !room.dm && !!(room.description?.trim() || flowBasis(room));
   const folderPick = useFolderPick(room.id, onLocal);
   // ⋯ 메뉴의 작업 공간 설정(예전 내 봇 선택 창의 칸, 저장 키·IPC 그대로): 추가 폴더 창, 받은 질문 자동 조사, 공유하기 전에 내가 확인
@@ -560,14 +559,20 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
 
   // 머리글에서 이 방의 AI 를 바꿀 수 없는 때: 일하는 중·승인 대기·줄 선 요청이 있으면 바꾸지 않습니다(도는 세션·승인 카드가 다른 AI 로 넘어가지 않게).
   const switchBlock = aiSwitchBlockOf({ activity, live, approvals });
+  const preview = useWorkspaceSwitch({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, onChanged: () => readWs(), onToast });
   // 입력칸의 앱 명령: /clear·/new 는 ‘새 세션으로 시작’ 확인 창, /resume 은 이 창의 세션 메뉴(이어 가기·새 세션)를 엽니다.
   const chatActions = useMemo(() => ({
     newSession: () => (switchBlock ? onToast(switchBlock, null, 'error') : !session?.has ? onToast(t('workspace.panel.noHistory')) : setAskNew(true)),
     resume: () => { const el = headRef.current?.querySelector('button[data-ws-more]'); if (el) openMenu(el); },
   }), [switchBlock, session?.has, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 묻고 시작: 열린 작업 공간이 첫 요청을 기다리면 [채널 내용 먼저 살펴보기]. 기록이 없으면 빈 화면(열기 단추가 있던 자리), 있으면 입력칸 위.
+  // 지금 보낼 수 없으면(준비 안 됨·일하는 중·바꾸는 중) 흐리게 둬요.
+  const lookBar = !room.archived && <WorkspaceLookBar ws={ws} roomId={room.id} blocked={switchBlock || ws?.switchBusy || !ready || working} onDone={readWs} onToast={onToast} />;
+  const lookFirst = !!lookBar && ws?.collaborationStart === 'offered' && entries.length === 0;
 
   return (
     <aside ref={asideRef} className={`side-panel ai-panel${infoCover ? ' info-cover' : ''}`}>
+      {preview.dialog}
       <header className="panel-head" ref={headRef}>
         <div className="panel-title">
           <h2>{t('workspace.name')}</h2>
@@ -706,18 +711,19 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
-          <AiChat api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, onChanged: () => readWs(), onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
+          <AiChat api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, preview, onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
-            empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
+            empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : (lookFirst || firstAction) && <EmptyState action={<>{lookFirst && lookBar}{firstAction}</>} />}
             // 기록이 없으면 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠). 닫은 작업 공간의 기록이 남아 있으면 빈 화면이 그려지지 않아
             // 단추가 사라졌어요(2026-12-16 소유자): 그때는 입력칸 자리에 파란 [새 작업 공간 열기]를 둬요. 할 일이 와 있으면 위 [시작]이 열어요.
             composer={wsGate ? (entries.length > 0 && !todoWaiting && !room.archived && !!me
               ? <WorkspaceOpenBar dock ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />
               : <span hidden />) : null}
-            draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
+            draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} channelMessages={snap.messages} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
             top={!room.archived && !wsGate && <>
               <NeedLine roomId={room.id} ai={wsAi} local={wsLocal} onLocal={onLocal} onSetup={() => onOpen('aiSettings')} onToast={onToast} />
+              {entries.length > 0 && lookBar}
             </>} />
           {/* 세션 정보 칸은 두지 않습니다: 좁은 내 AI 창에서 대화를 가리고, 같은 세션은 홈에서 세션 정보와 함께 볼 수 있습니다. 백그라운드 작업은 /tasks 칸으로 봅니다. */}
         </>

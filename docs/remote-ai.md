@@ -84,6 +84,7 @@
 | `room.watch` | `{ roomId }` | `solo.watch` 와 같은 모양 | `live.snapshot` |
 | `ws.info` | `{ roomId }` | `{ workspace }` 작업 공간 정보(`publicWorkspace`: 폴더 이름·브랜치·플랫폼·크기·상태, 전체 경로 없음), `platforms:[{ id, name, ok, connected, available, login, why? }]`(이 Mac 에서 연결한 대화용 플랫폼)·`switchBusy`(지금 바꿀 수 없는 까닭) | `orchestrator.workspaceInfo` |
 | `ws.open` | `{ roomId, carry?, folder? }` | `{ workspace }` | `orchestrator.openWorkspace` |
+| `ws.continueChannelWork` | `{ roomId }` | `{ workspace }`. 열기만으로는 요청이 나가지 않고(`collaborationStart: 'offered'`), [채널 내용 먼저 살펴보기]가 이것으로 첫 요청을 보내요 | `orchestrator.continueChannelWork` |
 | `ws.flowStart`·`ws.flowNote` | `{ roomId, taskId, text?, carry?, folder? }` | `{ cancelled?·how?, workspace }` | `orchestrator.flowStart`·`flowNote` |
 | `ws.noticeClose`·`ws.memoryOk` | `{ roomId }` | `{ workspace }` | `closeSharedNotice`·`confirmMemory` |
 | `ws.handoff` | `{ roomId, messageId, carry?, folder? }` | `{ started, cancelled, workspace }` | `orchestrator.acceptHandoff` |

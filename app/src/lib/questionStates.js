@@ -70,7 +70,9 @@ export function questionStates(messages, members, progress, complete, mine = nul
     if (m.kind !== 'question' || m.deleted) continue;
     // 여러 사람에게 한 질문이면 받은 사람마다 한 줄씩 상태를 만듭니다.
     const targets = m.meta?.targets?.length ? m.meta.targets : [{ userId: m.targetUserId, name: m.targetName }];
-    const trackDecisions = m.meta?.needsDecision && (targets.length > 1 || targets.some(t => decisions.get(`${m.id}:${t.userId}`)?.outdatedQuestion));
+    // 판정이 필요한 질문은 받은 사람이 한 명이어도 판정 요청을 따라갑니다: 답만 하고 판정하지 않았으면 "판정이 남았어요"가 보여요
+    // (답글만 쓰면 판정된 줄 아는 일이 없게). 상담 요청은 자기 화면(ConsultAnswer)이 상태를 보여 주므로 예전처럼 둡니다.
+    const trackDecisions = m.meta?.needsDecision && (targets.length > 1 || !m.meta.consult || targets.some(t => decisions.get(`${m.id}:${t.userId}`)?.outdatedQuestion));
     const archived = now - new Date(m.createdAt).getTime() > WEEK_MS;
     if (!trackDecisions && archived) continue;
     if (!complete && !(trackDecisions && Array.isArray(m.questionDecisions))) continue;

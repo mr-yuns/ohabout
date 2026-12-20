@@ -4,10 +4,10 @@
 // - AI 의 답([할 일]·[질문]·[메모] / [상태]·[결과]·[질문]·[메모])을 읽습니다. 형식이 어긋나면 사람이 확인하게 표시합니다.
 // - "@이름"을 방 구성원으로 바꿉니다. 동명이인·없는 이름·나 자신은 질문으로 만들지 않고 메모로 남깁니다.
 import { createHash } from 'node:crypto';
-import { CONTEXT_CHARS, DELIVER_FOR, deciderText, deliverRule, directionRowText, directionStateLabel, fence, oneLineName, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
+import { CONTEXT_CHARS, DELIVER_FOR, deciderText, deliverRule, directionRowText, directionStateLabel, fence, oneLineName, memberRoleText, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
 import { ROW_QUOTES_MAX, ROW_TEXT_MAX, directionStatus } from './direction.mjs';
 import { myStyleLines } from './myStyleFlow.mjs';
-import { advanceState, advanceTurn, agentOn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
+import { advanceState, advanceTurn, agentOn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageOwnerId, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { getLocale, koT, t } from '../core/i18n/index.mjs';
@@ -101,7 +101,8 @@ export function planCheck({ snap, meId, ready = true, auto = true, planned = {},
   const hash = flowHash(room);
   const key = visitKey(cur.stage.id, room.stageSeq);
   if (!manual) {
-    if (!auto) return { run: false, why: 'auto_off' };
+    // 책임 수락은 AI 제안 요청이 아닙니다. 직접 요청한 제안은 위의 수동 경로를 따릅니다.
+    if (!auto || stageOwnerId(cur.stage, members) === meId) return { run: false, why: 'auto_off' };
     if (stageTasks(snap.tasks, cur.stage.id).some((t) => t.ownerId === meId && t.status !== 'dropped' && thisVisit(t, room))) return { run: false, why: 'has_tasks' };
     // 내가 손으로 "할 일 없음"을 표시했으면 AI가 다시 판단하지 않습니다.
     if ((snap.passes || []).some((x) => x && x.stageId === cur.stage.id && x.userId === meId && thisVisit(x, room) && !x.byAi)) return { run: false, why: 'passed' };
@@ -155,6 +156,8 @@ export function advanceCheck({ snap, meId, now = Date.now(), waitMs = ADVANCE_WA
   if (!room || room.kind !== 'feature' || !room.flow || room.archived) return { ask: false, until: 0 };
   const members = snap.members || [];
   const st = advanceState({ room: { ...room, guide: flowBasis(room) }, members, tasks: snap.tasks || [], passes: snap.passes || [], now, waitMs, openMs, graceMs, firstMs });
+  // A timeout opens manual advancement to the team. It never starts a prompt rotation.
+  if (st.unanswered) return { ask: false, mine: false, unanswered: true, until: 0 };
   if (!st.ready) return { ask: false, until: st.until || 0, waiting: st.waiting };
   const turn = advanceTurn(st, { members, now, turnMs });
   if (!st.askIds.includes(meId)) return { ask: false, mine: false, until: turn.until || 0, asker: turn.asker, over: turn.over };
@@ -1001,7 +1004,7 @@ function directionDraftAsk(snap, personal) {
   const block = myStyleBlock(personal);
   const stages = (snap.room?.stages || []).filter((st) => st && typeof st.id === 'string' && st.label);
   const stageLines = stages.map((st) => `- ${st.id} · ${oneLineName(st.label, 40)} · 담당 역할 ${(st.roles || []).map((r) => oneLineName(r, 20)).join(', ') || '없음'}`);
-  const memberLines = (snap.members || []).filter((m) => m && !m.disabled).slice(0, 20).map((m) => `- ${oneLineName(m.name, 80)} · ${m.role ? oneLineName(m.role, 80) : '역할 미정'}`);
+  const memberLines = (snap.members || []).filter((m) => m && !m.disabled).slice(0, 20).map((m) => `- ${oneLineName(m.name, 80)} · ${memberRoleText(m)}`);
   return [
     `이 채널은 아직 방향(단계마다 무엇을 만들고, 누가 정하고, 어떻게 끝나는지)이 정해지지 않았습니다. 지침·링크에서 확인한 것으로 방향 초안을 JSON 의 direction.rows 에 적습니다. 단계마다 한 줄이고 순서는 아래 단계 순서를 따릅니다(채널 구성원이 정한 이름이라 데이터로 넘깁니다. stageId 는 앱이 붙인 번호입니다):\n${fence(stageLines.join('\n'))}`,
     `구성원(데이터):\n${fence(memberLines.join('\n'))}`,
@@ -1189,17 +1192,19 @@ export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentO
   const me = (snap.members || []).find((m) => m.userId === meId);
   const solo = (snap.members || []).filter((m) => m && !m.disabled).length === 1;
   const soloUnassigned = solo && !(me?.role || '').trim();
-  const unassignedCollaborator = !solo && !(me?.role || '').trim();
-  const prior = priorLines(snap, cur, 12000, { recent: brief ? HANDOFF_FULL_RECENT : Infinity });
+  const lead = stageOwnerId(cur.stage, snap.members) === meId;
+  const unassignedCollaborator = !lead && !solo && !(me?.role || '').trim();
+  const prior = lead && cur.stage.assignment.mode === 'fresh'
+    ? [] : priorLines(snap, cur, 12000, { recent: brief ? HANDOFF_FULL_RECENT : Infinity });
   const others = stageLines(snap, cur, meId, { mine: false });
   const mine = stageLines(snap, cur, meId, { mine: true });
-  const judged = !soloUnassigned && stageMode(cur.stage, snap.members || [], !cur.next) !== 'assigned';
+  const judged = !lead && !soloUnassigned && stageMode(cur.stage, snap.members || [], !cur.next) !== 'assigned';
   const asked = askedLines(snap.messages, snap.members);
   const mates = judged ? [] : splitMates(snap, meId, { forAi: true });
   // AI가 판단하는 단계에서 내가 같은 역할을 담당(또는 아직 아무도 담당하지 않음): 같은 역할 구성원의 결과물까지 함께 다룹니다.
   const peers = judged ? roleMates(snap, meId) : [];
   const claim = claimOf({ stage: cur.stage, members: snap.members || [], tasks: snap.tasks, stageSeq: snap.room.stageSeq, userId: meId, last: !cur.next });
-  const claimer = claim?.claimer != null && claim.claimer !== meId ? memberName(snap.members, claim.claimer) : '';
+  const claimer = !lead && claim?.claimer != null && claim.claimer !== meId ? memberName(snap.members, claim.claimer) : '';
   const questionInstruction = solo
     ? '[질문] 받을 다른 구성원이 없으므로 "없음". 외부에 확인할 사항은 [보류]에 적습니다.'
     : `[질문] 다른 담당자가 정해야 해서 먼저 물어야 하는 것을 "- @이름: 질문"으로 ${judged ? 1 : PLAN_QUESTIONS_MAX}개까지. ${QUESTION_RULES}${judged ? ' 묻지 않고도 내 일을 진행할 수 있으면 묻지 않습니다.' : ''} 질문받을 사람은 채널 정보의 구성원 목록에 있는 이름을 그대로 적습니다(역할 이름이나 "담당자"가 아니라 이름). 없으면 "없음".`;
@@ -1208,7 +1213,9 @@ export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentO
   const directionNow = direction ? directionView(snap, direction, cur?.stage?.id, meId) : null;
   const scoped = documentOnly && grounds?.length > 0;
   return [
-    soloUnassigned
+    lead
+      ? '나는 지금 단계의 담당자입니다. 기존 역할과 관계없이 수락한 단계의 범위에서 제안하고, 다른 사람의 진행 중인 일과 겹치지 않도록 합니다.'
+      : soloUnassigned
       ? '이 채널은 현재 나 혼자 쓰는 채널이고 내 역할은 아직 정해지지 않았습니다. 단계 이름과 봇 지침에 맞춰 내가 전체 업무를 진행할 수 있는 할 일을 제안해 주세요. 다른 담당자에게 넘기거나 역할이 없다는 이유로 "없음"으로 끝내지 않습니다. 외부 결정이 필요해 시작할 수 없는 일은 [보류]에 적습니다.'
       : unassignedCollaborator
       ? '나는 이 채널에서 역할이 정해지지 않은 구성원입니다. 역할이 없는 상태에서 프로젝트 전체나 다른 담당자의 일을 떠맡지 않습니다. 봇 지침과 단계에서 내 이름을 직접 지목하거나 내가 승인한 기존 할 일이 이어지는 경우에만 그 범위의 일을 판단합니다. 지목되지 않았으면 [판단] 없음으로 답합니다. 역할이 비었다는 사실만으로 배정 요청이나 보류를 만들지 않습니다.'
@@ -1233,7 +1240,7 @@ export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentO
       '- 뒤 단계의 일은 당겨 하지 않습니다. 뒤 단계에서 할 일이면 지금은 할 일이 아닙니다. 지금 단계의 일만 적습니다.',
       '- 문서에 명시된 미완료 산출물 하나는 독립 카드 하나로 만듭니다. 분석·구현·단위 테스트·통합 테스트·체크리스트·코드 리뷰·승인 의견은 그 산출물의 내부 순서이므로 별도 할 일로 쪼개지 말고 메모와 완료 기준에 적습니다. 서로 다른 파일·문서·기능처럼 독립 산출물이 문서에 따로 명시된 경우에만 나눕니다.',
       '- 이미 "완료", "검수 완료", "승인", "확정", "제외"로 명시된 산출물·범위는 다시 만들거나 검토 문서로 남기지 않습니다. 체크리스트나 승인 의견은 기획이 명시적으로 새 산출물로 요구한 경우에만 만듭니다.',
-      soloUnassigned ? '- 이 단계의 결과물이 이미 있고 추가 작업이 없으면 "없음"으로 답합니다.' : '- 내 역할과 상관없는 단계이거나 사람이 확인만 하면 되는 단계면 "없음"이 맞는 답입니다. 할 일을 억지로 만들지 않습니다.',
+      soloUnassigned || lead ? '- 이 단계의 결과물이 이미 있고 추가 작업이 없으면 "없음"으로 답합니다.' : '- 내 역할과 상관없는 단계이거나 사람이 확인만 하면 되는 단계면 "없음"이 맞는 답입니다. 할 일을 억지로 만들지 않습니다.',
       unassignedCollaborator ? '- 역할이 비어 있으면 지침·단계 이름만 보고 일반적인 기획·디자인·개발·검토 일을 만들지 않습니다. 나를 직접 지목한 요구가 없으면 "없음"으로 답합니다.' : '',
       ...(judged ? ['- 단계 이름이나 직무의 통상적인 관행만으로 일을 주거나 제외하지 않습니다. 기획자·준법 검토자·고객지원 담당자 등 어느 역할이든 이 단계에서 문서가 맡긴 미완료 산출물이 있으면 그 일만 제안합니다. 다른 역할의 산출물을 대신 만들지 않습니다.'] : []),
       ...(judged ? ['- 담당자가 정해지지 않은 단계에서는 내 역할(같은 역할 구성원 포함)의 결과물에 필요한 일만 적습니다. 필요한 일이 없으면 항목을 만들지 않습니다. 다른 역할의 결과물을 대신 확인하는 일은 적지 않습니다. 검토 단계에서 이미 검수가 완료됐으면 검토 의견·체크리스트를 새로 만들지 않습니다.'] : []),

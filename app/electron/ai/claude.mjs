@@ -898,7 +898,7 @@ export async function withSessionRetry(runOnce, args) {
     return await runOnce(args);
   } catch (e) {
     if (args.sessionId && sessionMissing(e)) {
-      const fallback = String(args.sessionFallbackPrompt || '');
+      const fallback = typeof args.sessionFallbackPrompt === 'function' ? await args.sessionFallbackPrompt() : String(args.sessionFallbackPrompt || '');
       // 재시작용 값은 새 세션에 보낼 완성 프롬프트입니다. 기존 세션용 델타를
       // 앞에 붙이면 채널 정보가 중복되거나 서로 다른 버전이 한 요청에 섞입니다.
       const retryPrompt = fallback || args.prompt;

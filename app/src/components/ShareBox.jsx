@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, BusyButton, Icon, Menu, MenuItem, Toggle } from '../ui.jsx';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AutoTextarea, Avatar, BusyButton, Icon, Menu, MenuItem, Seg, Toggle } from '../ui.jsx';
 import TargetMenu from './TargetMenu.jsx';
 import { MSG_LIMIT } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
 import { toWire } from '../lib/listInput.js';
 import { shareAttempt } from '../lib/shareAttempt.js';
+import { shareLead } from '../lib/shareLead.js';
 import { uncertainPost } from '../../electron/postReceipt.mjs';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
@@ -35,6 +36,10 @@ export default function ShareBox({ initial, mode, members = [], initialDecision 
   const replying = mode === 'reply' && !!replyQuestion;
   const asking = mode === 'question' || decision;
   const personal = !!recipientLabel;
+  // 채널에 그대로 공유할 때만: 긴 답은 전체와 앞부분 가운데 골라 올릴 수 있어요(올리기 전에 고칠 수 있음). 고친 글은 어느 쪽도 고른 것이 아니에요.
+  const lead = useMemo(() => (mode === 'share' && !personal && !attempt.pending ? shareLead(initial) : ''), [mode, personal, attempt, initial]);
+  const scope = text === initial ? 'full' : text === lead ? 'lead' : '';
+  const pickScope = (value) => { const next = value === 'lead' ? lead : initial; setText(next); onEdit?.(next); };
   const tooLong = text.length > MSG_LIMIT; // 채널 공유도 같은 한도(파일을 다 올린 뒤에야 서버에서 거절되지 않게)
   useEffect(() => { onReviewLock?.(busy || uncertain || !!receipt); }, [busy, uncertain, receipt, onReviewLock]);
   const selectedIds = targets ?? (personal && members.length === 1 ? [members[0].userId] : []);
@@ -120,6 +125,13 @@ export default function ShareBox({ initial, mode, members = [], initialDecision 
       </div>
       <AutoTextarea autoFocus list className="share-input" aria-label={asking ? t('chat.shareBox.ariaQuestion') : personal ? t('chat.shareBox.ariaContent') : t('chat.shareBox.ariaShare', { kind })} disabled={readOnly} value={text} min={64} max={240} onChange={e => { setText(e.target.value); onEdit?.(e.target.value); }}
         onKeyDown={(e) => { if (!busy && e.key === 'Escape' && !e.nativeEvent.isComposing) { e.stopPropagation(); if (!keepEdits) onCancel(); } }} />
+      {lead && !asking && !replying && (
+        <div className="share-opts">
+          <Seg pill scratch value={scope} onChange={pickScope} aria-label={t('chat.shareBox.scope')}
+            options={[{ value: 'full', label: t('chat.shareBox.scopeFull'), disabled: readOnly }, { value: 'lead', label: t('chat.shareBox.scopeLead'), disabled: readOnly }]} />
+          <span className="hint">{t('chat.shareBox.scopeHint')}</span>
+        </div>
+      )}
       {asking && (
         <div className="share-opts">
           <button type="button" className="picker" aria-haspopup="menu" aria-expanded={!!anchor} disabled={readOnly} onClick={(e) => setAnchor(e.currentTarget)}>

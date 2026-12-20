@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
-import { tSlots } from '../lib/tSlots.jsx';
 import { BusyButton, Icon, Modal, Select } from '../ui.jsx';
 import { aiLabelOf, agentLabel } from '../lib/format.js';
 import { approvalQuestion, approvalRoomName, isFlowCard, foreignChoices } from '../lib/aiParts.js';
@@ -28,7 +27,7 @@ export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false 
   const { t } = useT();
   return (
     <span className="rule-choice">
-      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />{tSlots(t, 'chat.approval.neverAsk', { rule: rule.code ? <code>{rule.raw}</code> : rule.label })}</label>
+      <label className="confirm-check" title={rule.raw || undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />{rule.code ? <code>{rule.raw}</code> : rule.label}</label>
       {on && rule.dests?.length > 0 && (
         <Select size="sm" className="rule-dest" aria-label={t('chat.approval.saveTo')} value={dest || rule.dest} disabled={disabled} onChange={onDest} options={rule.dests.map((d) => ({ value: d, label: DEST_LABEL[d] || d }))} />
       )}
@@ -36,20 +35,25 @@ export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false 
   );
 }
 /**
- * 승인 카드·창 아래의 기억 선택: "항상 승인 · {규칙}"(엔진이 준 규칙)과 "항상 승인 · 이 요청"(이번 작업 동안)을 Claude·Codex 앱처럼 함께 보입니다(U-062: 같은 머리말 + 범위).
- * 계속 승인 글은 엔진마다 다릅니다(req.rememberLabel: MCP 도구는 입력이 달라도 그 도구를 이 세션 동안 허용). 규칙만 있고 계속 승인 글이 없으면 규칙만 보입니다(예전과 같음).
+ * 승인 카드·창 아래의 기억 선택: 머리말 "항상 승인할 범위" 아래에 범위({규칙}: 엔진이 준 규칙, "이 요청": 이번 작업 동안)를 Claude·Codex 앱처럼 함께 보입니다(U-062: 같은 머리말 + 범위).
+ * 실행 단추([거절]·[승인])와 다른 줄의 이름 붙은 묶음이에요: 체크 상자를 단추로 알고 켰다 껐다만 하던 것(실측 13)을 막고, 고르면 [승인]을 눌러야 적용된다는 안내를 붙여요.
+ * 계속 승인 글은 엔진마다 다릅니다(req.rememberLabel: MCP 도구는 입력이 달라도 그 도구를 이 세션 동안 허용). 고를 것이 없으면 묶음(머리말)도 없어요.
  */
 export function RememberChoice({ req, remember, onRemember, rule, dest, onRule, onDest, tip }) {
   const { t } = useT();
+  const titleId = useId();
   const box = !req.outside && !req.noRemember;
   // 두 선택은 함께 고를 수 없어요: 하나를 고르면 다른 하나를 꺼요(다시 묻지 않기가 계속 승인보다 앞서 쓰이던 것이 겉으로 드러나게).
   const pickRule = (v) => { onRule(v); if (v) onRemember(false); };
   const pickRemember = (v) => { onRemember(v); if (v && req.rule) onRule(false); };
+  if (!req.rule && !box) return null;
   return (
-    <>
+    <div className="approval-remember" role="group" aria-labelledby={titleId}>
+      <span id={titleId} className="mini-label">{t('chat.approval.rememberTitle')}</span>
       {req.rule && <RuleChoice rule={req.rule} on={rule} dest={dest} onToggle={pickRule} onDest={onDest} disabled={req.truncated} />}
       {box && <label className="confirm-check" title={req.rememberTip || tip}><input type="checkbox" checked={remember} disabled={req.truncated} onChange={(e) => pickRemember(e.target.checked)} />{req.rememberLabel || t('chat.approval.keepApproving')}</label>}
-    </>
+      {((req.rule && rule) || (box && remember)) && <span className="hint">{t('chat.approval.rememberHint')}</span>}
+    </div>
   );
 }
 

@@ -26,6 +26,15 @@ const en = createI18n('en').t;
 const ws = { available: true, has: false };
 const render = (props, lang = 'ko') => renderToStaticMarkup(React.createElement(I18nProvider, { locale: lang }, React.createElement(WorkspaceOpenBar, { ws, roomId: 1, needFolder: false, ...props })));
 
+test('directed open still requires a click and omits the generic first task hint', () => {
+  for (const [lang, t] of [['ko', ko], ['en', en]]) {
+    const html = render({ collaboration: true, skipFirst: true }, lang);
+    assert.ok(html.includes(t('workspace.core.ws.openButton')));
+    assert.ok(!html.includes(t('workspace.collaboration.openHint')));
+    assert.ok(render({ collaboration: true }, lang).includes(t('workspace.collaboration.openHint')));
+  }
+});
+
 test('openButtons: 닫은 기록이 있으면(again) 주 단추는 [새 작업 공간 열기], 아니면 [작업 공간 열기], 이어 가기는 그대로', () => {
   assert.deepEqual(openButtons(ws, ko).map((b) => b.label), [ko('workspace.core.ws.openButton')]);
   assert.deepEqual(openButtons(ws, ko, { again: true }).map((b) => [b.label, b.primary]), [[ko('workspace.core.ws.freshButton'), true]]);

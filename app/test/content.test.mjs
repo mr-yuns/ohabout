@@ -424,6 +424,12 @@ test('중간 6: 주소에 ? 가 붙어도 잠그고, 잠그는 방법을 모르�
   vault.afterApi = async () => {};
   const SECRET = '평문으로 나가면 안 되는 글';
   const leaked = () => sent.filter((x) => JSON.stringify(x).includes('평문으로'));
+  const assignment = { stageId: 's1', stageSeq: 1, action: 'nominate', revision: 0, targetId: 2 };
+  await content.request('POST', '/api/rooms/5/stage/assignment', { ...assignment, privateNote: SECRET });
+  assert.deepEqual(sent.at(-1).body, assignment);
+  await assert.rejects(content.request('POST', '/api/rooms/5/stage/assignment', { ...assignment, action: SECRET }), { code: 'not_sealed' });
+  assert.deepEqual(leaked(), []);
+  sent.length = 0;
   // 고치기 전: 주소에 ?x=1 을 붙이면 잠그는 규칙에 맞지 않아 본문이 그대로 나갔음
   await content.request('POST', '/api/rooms/5/messages?x=1', { body: SECRET });
   await content.request('POST', '/api/rooms/5/artifacts?x=1', { title: SECRET, url: 'https://a.example' });

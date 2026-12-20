@@ -1478,10 +1478,10 @@ test('예전 앱을 쓰는 담당자: 흐름을 지원하지 않는 앱의 사�
   await settle(park);
   assert.deepEqual([park.calls.length, park.confirms.length], [0, 0], '내 단계가 아니면 내 AI는 돌지 않음');
   assert.throws(() => server.handle(PARK, 'POST', '/api/rooms/1/stage/advance', { from: 's1' }), /담당자만/); // 기다리는 동안에는 담당자만
-  // 기다리는 시간이 지나도 응답한 담당자가 없으면: 구성원에게 "담당자가 응답이 없어요" 물음, 승인하면 넘어감
-  await until(() => park.confirms.length === 1, '구성원에게 물음');
-  assert.equal(park.confirms[0], '‘주문 취소 개선’ 채널의 ‘기획’ 담당자가 응답이 없는데 ‘디자인’ 단계로 넘길까요?');
+  await until(() => server.handle(PARK, 'GET', '/api/my-turn').advances.some(row => !row.pending), '수동 넘기기 권한이 열림');
   await settle(park);
+  assert.deepEqual([park.confirms, server.room.stage], [[], 's1']);
+  await park.orch.flow.advance(1, 's1');
   assert.equal(server.room.stage, 's2');
   // 담당자가 둘인데 한 사람이 예전 앱이면: 그 사람을 기다리지 않고 응답한 담당자에게 바로 물음
   const two = new FakeServer({ stages: STAGES(), guide: GUIDE, members: [...MEMBERS(), { userId: 4, name: '최기획', role: '기획', aiStatus: 'online', online: true, flowApp: false }] });
@@ -1604,13 +1604,37 @@ test('다시 연 할 일·거절 뒤 유예·다시 켰을 때의 기다림', as
 
 // ---------- 세 번째 검토와 화면 확인에서 나온 경우들
 
-const NO_REPLY = '‘주문 취소 개선’ 채널의 ‘기획’ 담당자가 응답이 없는데 ‘디자인’ 단계로 넘길까요?';
 const JUDGED = () => [{ id: 'a', label: '기술 검토', roles: [] }, { id: 'b', label: '구현', roles: [] }, { id: 'c', label: '완료', roles: [] }];
 const TWO = () => [{ userId: 1, name: '김기획', role: '기획' }, { userId: 2, name: '박디자인', role: '디자인' }];
 const NONE = () => script({ plan: () => '[판단] 없음 — 내 역할의 일이 없음\n[할 일]\n없음', work: () => DONE() });
 
-test('담당자가 제안을 승인하지 않고 있어도 다른 구성원에게 넘기자고 묻지 않음. 접속해 있는 담당자가 아무것도 하지 않으면 따로 정한 시간 뒤에 담당자부터 물음', async () => {
-  // 담당자(김기획)의 AI가 제안을 냈고 김기획이 아직 확인하지 않음(plan_review): 기다리는 시간·여는 시간이 지나도 열리지 않음
+test('응답이 없는 단계에서는 개인 작업 종료 후에도 넘기기를 묻지 않고 직접 전환은 유지', async () => {
+  const server = new FakeServer({ stages: LATER(), members: MEMBERS(), guide: GUIDE });
+  Object.assign(server.room, { stage: 's1', stageAt: new Date(Date.now() - 60000).toISOString() });
+  const kim = startApp(server, KIM, { disk: fakeDisk({ room: { flowAuto: false } }), confirm: () => new Promise(() => {}) });
+  const { orch } = kim;
+  const personal = async () => {
+    const { promise, resolve } = Promise.withResolvers();
+    const job = orch.enqueue(1, '개인 작업', () => promise, { private: true });
+    await until(() => orch.running.has(1), '개인 작업 시작');
+    return async () => { resolve(); await job; };
+  };
+  const finish = await personal();
+  try {
+    await orch.sync();
+    await orch.flow.idle();
+    assert.deepEqual([kim.confirms, server.member(1).flow, server.tasks, server.passes], [[], '', [], []]);
+  } finally {
+    await finish();
+  }
+  await orch.sync();
+  await settle(kim);
+  assert.deepEqual(kim.confirms, []);
+  await orch.flow.advance(1, 's1');
+  assert.equal(server.room.stage, 's2');
+});
+
+test('제안 검토 중에는 기다리고, 무응답 대기 시간 뒤에도 자동 확인창 없이 수동 전환만 허용', async () => {
   const server = new FakeServer({ stages: LATER(), members: MEMBERS(), guide: GUIDE });
   server.room.stage = 's1'; // 첫 단계가 아닌 단계(첫 단계는 스스로 묻지 않음)
   const kim = startApp(server, KIM, { waitMs: 100, openMs: 200, approve: false, ai: script({ plan: () => PLAN('취소 정책 정리'), work: () => DONE() }) });
@@ -1621,7 +1645,7 @@ test('담당자가 제안을 승인하지 않고 있어도 다른 구성원에�
   await settle(kim, park);
   assert.deepEqual([park.confirms.length, kim.confirms.length, server.room.stage, server.handle(PARK, 'GET', '/api/my-turn').advances], [0, 0, 's1', []]);
   assert.throws(() => server.handle(PARK, 'POST', '/api/rooms/1/stage/advance', { from: 's1' }), /담당자만/);
-  // 접속해 있지만 응답하지 않는 담당자(내 AI 참여를 꺼 둠): 기다리는 시간(waitMs)에는 열리지 않고, 여는 시간(openMs)이 지나면 담당자에게 먼저 물음
+  // 접속해 있지만 응답하지 않는 담당자(내 AI 참여를 꺼 둠): 기다리는 시간(waitMs)에는 열리지 않고, 여는 시간(openMs)이 지나면 직접 넘기기만 가능
   const idle = new FakeServer({ stages: LATER(), members: MEMBERS(), guide: GUIDE });
   idle.room.stage = 's1'; // 첫 단계가 아닌 단계(첫 단계는 스스로 묻지 않음)
   const lee = startApp(idle, KIM, { waitMs: 100, openMs: 500, turnMs: 150, disk: fakeDisk({ room: { flowAuto: false } }), ai: () => assert.fail('돌지 않음'), confirm: () => ({ ok: false, dismissed: false }) });
@@ -1630,11 +1654,13 @@ test('담당자가 제안을 승인하지 않고 있어도 다른 구성원에�
   await sleep(250);
   await settle(lee, han);
   assert.deepEqual([lee.confirms.length, han.confirms.length], [0, 0], '기다리는 시간만 지나서는 열리지 않음');
-  await until(() => lee.confirms.length === 1, '담당자에게 먼저 물음');
-  assert.deepEqual([lee.confirms, han.confirms.length], [[NO_REPLY], 0]);
-  // 담당자가 거절하면 차례가 넘어가 다른 구성원에게 물음 → 승인하면 넘어감
-  await until(() => han.confirms.length === 1 && idle.room.stage === 's2', '다음 구성원에게 물음');
-  assert.deepEqual(han.confirms, [NO_REPLY]);
+  await until(() => idle.handle(PARK, 'GET', '/api/my-turn').advances.some(row => !row.pending), '수동 전환 안내');
+  await sleep(350);
+  await Promise.all([lee.orch.sync(), han.orch.sync()]);
+  await settle(lee, han);
+  assert.deepEqual([lee.confirms, han.confirms, idle.room.stage], [[], [], 's1']);
+  await han.orch.flow.advance(1, 's1');
+  assert.equal(idle.room.stage, 's2');
 });
 
 test('내 AI 참여를 끄거나 정하지 않은 사람은 AI의 응답을 기다리지 않음(방 서버에 알림). 켜면 다시 기다림', async () => {
@@ -1667,19 +1693,16 @@ test('내 AI 참여를 끄거나 정하지 않은 사람은 AI의 응답을 기�
   assert.equal(server.member(2).flowAuto, 'off');
 });
 
-test('넘기려는 사이에 담당자가 움직여 권한이 닫히면: 조용히 넘기지 않고 알림. 같은 실행에서는 다시 묻지 않음', async () => {
-  // 담당자(김기획)는 예전 앱: 응답이 없어 구성원(박디자인)에게 물음이 열림
-  const server = new FakeServer({ stages: LATER(), guide: GUIDE, members: MEMBERS().map((m) => (m.userId === 1 ? { ...m, aiStatus: 'online', online: true, flowApp: false } : m)) });
-  server.room.stage = 's1'; // 첫 단계가 아닌 단계(첫 단계는 스스로 묻지 않음)
-  // 박디자인이 [승인]을 누르기 직전에 담당자가 새 앱으로 들어와 제안을 받음(plan_review)
-  const park = startApp(server, PARK, { waitMs: 100, ai: () => assert.fail('돌지 않음'), confirm: () => { Object.assign(server.member(1), { flowApp: true, flow: 'plan_review' }); return { ok: true, dismissed: false }; } });
+test('수동 넘기기 권한이 열린 뒤 담당자가 제안을 검토하기 시작하면 서버가 전환을 거절한다', async () => {
+  const server = new FakeServer({ stages: LATER(), guide: GUIDE, members: MEMBERS() });
+  Object.assign(server.room, { stage: 's1', stageAt: new Date(Date.now() - 60000).toISOString() });
+  const park = startApp(server, PARK, { waitMs: 100, ai: () => assert.fail('돌지 않음') });
   await park.orch.sync();
-  await until(() => park.confirms.length === 1, '구성원에게 물음');
   await settle(park);
-  assert.deepEqual([park.notices, server.room.stage, park.disk.store.room(1).flow?.asked || {}], [['담당자가 일하고 있어 넘기지 않았어요.'], 's1', {}]);
-  server.tasksChanged();
-  await settle(park);
-  assert.equal(park.confirms.length, 1);
+  assert.equal(server.handle(PARK, 'GET', '/api/my-turn').advances.length, 1);
+  Object.assign(server.member(1), { flowApp: true, online: true, flow: 'plan_review' });
+  await assert.rejects(park.orch.flow.advance(1, 's1'), { code: 'not_assignee' });
+  assert.deepEqual([park.confirms, server.room.stage], [[], 's1']);
 });
 
 test('멈춰 있지 않게: 참여를 승인한 뒤 제안 → 승인 → 작업이 바로 이어지고, 이벤트를 놓쳐도 1분마다 도는 다시 확인이 이어 줌', async () => {

@@ -1,5 +1,19 @@
 // 작업 공간 화면 문구(한국어).
+import { josa } from '../../roomTerms.mjs';
+
 export default {
+  switchTools: {
+    title: '{from} → {to} 도구 비교',
+    note: '이 Mac에서 확인한 이름만 비교해요. 스킬과 MCP는 채널 참고 폴더의 명령 목록에서, 플러그인은 각 플랫폼 설정에서 확인해요. 이름이 같아도 기능은 다를 수 있어요. 연결 설정은 옮기지 않아요.',
+    keep: '{name} 유지',
+    switch: (p) => `${p.name}${josa(p.name, '으로/로')} 전환`,
+    mcp: '연결된 MCP 서버',
+    only: '{name} 목록에만 있음',
+    list: '{name} 목록',
+    unknown: '{name} 미확인',
+    neither: '두 플랫폼 모두 미확인',
+    shared: (p, h) => `두 목록에 같은 이름 ${h.number(p.n)}개`,
+  },
   collaboration: {
     continueHere: '현재 작업에서 채널 자료로 이어가기',
     noMaterials: '채널의 목표나 참고 자료를 먼저 추가해 주세요.',
@@ -8,7 +22,9 @@ export default {
     platformUnavailable: '선택한 플랫폼을 사용할 수 없어요. 연결 상태를 다시 확인해 주세요.',
     firstRequest: '채널 자료와 내 역할을 확인하고, 지금 시작할 수 있는 작업을 진행해 주세요.',
     continueRequest: '연결한 작업의 결과와 채널의 최신 내용을 확인하고, 내 역할에서 이어갈 일을 진행해 주세요.',
-    openHint: '작업 공간을 열면 에이전트가 채널 자료와 내 역할을 확인하고 작업을 시작해요.',
+    openHint: '작업 공간을 연 뒤 채널 내용을 먼저 살펴보게 하거나 바로 내 요청을 보낼 수 있어요.',
+    look: '채널 내용 먼저 살펴보기',
+    lookHint: '채널의 목표·단계·판정을 읽고 내가 할 일을 정리해요. 바로 내 요청을 보내도 돼요.',
     openExisting: '기존 작업으로 열기',
     failed: '첫 작업을 완료하지 못했어요. 작업 기록에서 이유를 확인한 뒤 다시 시도해 주세요.',
   },
@@ -124,7 +140,6 @@ export default {
     viewStages: '진행 단계와 할 일 보기',
     answerWaiting: '대기 조건에 답하기',
     enterGoal: '업무 목표나 참고 링크 입력',
-    suggestTasks: '할 일 제안받기',
     exported: '작업을 파일로 저장했어요.',
     noHistory: '아직 작업 공간의 기록이 없어요. 보내면 새 작업으로 시작해요.',
     private: '나만 볼 수 있어요',

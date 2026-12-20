@@ -20,7 +20,7 @@ import * as appLog from './appLog.mjs';
 import { bindTranscript } from './exportScope.mjs';
 import { QuestionLimiter, Slots, normalizeLimits } from './limits.mjs';
 import { bodyWithoutAiMentions, botCallsIn } from './aiMentionText.mjs';
-import { BotContext, memorySection, pastRef, sharedWithBot } from './botContext.mjs';
+import { BotContext, memorySection, pastRef, sharedWithBot, visibleTo } from './botContext.mjs';
 import { botTurn } from './botTurn.mjs';
 import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
@@ -57,7 +57,7 @@ import { NC_BRIDGE, listenAskSocket, sdkMcpConfig } from './askMcp.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { rewindPlan, claudeForkPoint, REWOUND_LINE } from './rewind.mjs';
 import { threadPages } from './threadReplies.mjs';
-import { approvedDecisionContext, decisionReviewInput, readQuestionForReply } from './workspaceDecision.mjs';
+import { approvedDecisionContext, carryDecisionDetails, decisionReviewInput, readQuestionForReply } from './workspaceDecision.mjs';
 import { readQuoteOriginals } from './quoteOriginals.mjs';
 import { QUOTE_MAX } from './quotes.mjs';
 import { checkUndoSequence, undoKeeper, undoRestore } from './undo.mjs';
@@ -1158,28 +1158,31 @@ export class Orchestrator extends EventEmitter {
 
   // An upgrade or an ordinary reopen keeps existing sessions untouched. A member
   // can explicitly continue that same session with the latest channel materials.
+  // 묻고 시작: 작업 공간을 열면 첫 요청은 저절로 나가지 않고 'offered'로 기다려요. [채널 내용 먼저 살펴보기](Mac IPC ws:continueChannelWork·폰 ws.continueChannelWork)가
+  // 이 함수로 그 첫 요청(옮겨 온 세션이면 이어 가기 요청)을 보내요. 검사(바쁨·준비)는 옛 작업 공간의 이어 가기와 같아요.
   async continueChannelWork(roomId) {
     const ws = this.workspaces?.get(roomId);
     if (!ws || ws.elsewhere) throw keyedFriendly(tr => wsText(tr).openFirst, 'no_workspace');
-    if (ws.collaborationStart) return;
+    if (ws.collaborationStart && ws.collaborationStart !== 'offered') return;
     const current = this.roomGuard(roomId);
     const snap = await this.conn.api('GET', `/api/rooms/${roomId}`);
     const live = this.workspaces.get(roomId);
     if (!current() || live?.id !== ws.id || live.elsewhere || !snap?.me || snap.room?.archived) throw friendly(WS_TEXT.busy);
     // The other window may already have started this same transition.
-    if (live.collaborationStart) return;
+    if (live.collaborationStart && live.collaborationStart !== 'offered') return;
     if (!hasChannelWork(snap.room)) throw keyedFriendly(tr => tr('workspace.collaboration.noMaterials'));
     const busy = this.switchBusyReason(roomId);
     if (busy) throw friendly(busy);
     const why = this.notReadyWhy(roomId, this.workspaceAi(roomId));
     if (why) throw friendly(t('notes.local.orch.notReadyWsUse', why));
-    const updated = this.workspaces.save(roomId, { collaborationStart: 'pending', linkedFirst: true }, 'first-work');
-    this.startFirstWork(roomId, updated, true);
+    const offered = live.collaborationStart === 'offered';
+    const updated = this.workspaces.save(roomId, { collaborationStart: 'pending', ...(offered ? {} : { linkedFirst: true }) }, 'first-work');
+    this.startFirstWork(roomId, updated, offered ? !!live.migrated || !!live.linkedFirst : true);
   }
 
   firstWorkStatus(ws) {
-    if (!ws || !['pending', 'running', 'failed', 'done'].includes(ws.collaborationStart)) return '';
-    if (ws.collaborationStart === 'done') return 'done';
+    if (!ws || !['offered', 'pending', 'running', 'failed', 'done'].includes(ws.collaborationStart)) return '';
+    if (ws.collaborationStart === 'done' || ws.collaborationStart === 'offered') return ws.collaborationStart;
     return this.firstWorkRuns.has(ws.id) ? 'running' : 'failed';
   }
 
@@ -1251,7 +1254,7 @@ export class Orchestrator extends EventEmitter {
       throw keyedFriendly((tr) => tr('workspace.collaboration.platformUnavailable'), { code: 'not_ready' });
     }
     const rec = await this.workspaces.open(roomId, { folder, platform: adopt?.ai || openingPlatform || this.agentAi(roomId) || '', title: room.title || '', migrate,
-      existingSession: !!adopt, collaborationStart: collaborate ? (skipFirst || adopt ? 'directed' : 'pending') : undefined });
+      existingSession: !!adopt, collaborationStart: collaborate ? (skipFirst || adopt ? 'directed' : 'offered') : undefined });
     if (!current() || this.workspaces.get(roomId)?.id !== rec.id) throw friendly(WS_TEXT.busy);
     if (adopt && local.folder !== folder) this.store.setRoom(roomId, { folder });
     if (migrate) this.store.setRoom(roomId, { wsCarried: rec.migrated || new Date().toISOString() });
@@ -1264,7 +1267,7 @@ export class Orchestrator extends EventEmitter {
     this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'session', text }));
     this.emit('session', roomId);
     this.emit('workspace', roomId);
-    if (collaborate && !adopt && !skipFirst) this.startFirstWork(roomId, rec, !!migrate);
+    // 묻고 시작: 채널 자료가 있어도 첫 요청은 보내지 않아요('offered'). [채널 내용 먼저 살펴보기]를 눌러야 나가요(continueChannelWork).
     return rec;
   }
 
@@ -1315,27 +1318,57 @@ export class Orchestrator extends EventEmitter {
    * 카드의 부른 글·인용 글을 서버에서 다시 읽고 카드의 지문(봇이 읽은 내용)과 맞춰 봐요(F1, 닫힌 쪽).
    * 카드가 생긴 뒤 글이 바뀌었거나 지워졌거나, 지문이 없는 카드면 handoff_changed 로 멈춰요(카드는 ask 그대로). → { source, quoted }
    */
-  async handoffSources(roomId, card) {
+  async handoffSources(roomId, card, snap = null) {
     const read = async (id) => {
       if (!Number.isSafeInteger(id) || id <= 0) return null;
-      try { const { message } = await this.conn.api('GET', `/api/rooms/${roomId}/messages/${id}`); return message && !message.deleted && !message.locked ? message : null; } catch (e) {
+      try { const { message } = await this.conn.api('GET', `/api/rooms/${roomId}/messages/${id}`); return message?.id === id && !message.deleted && !message.locked && !message.concealed ? message : null; } catch (e) {
         if (e?.status === 404 || e?.code === 'no_message') return null;
         throw e; // 읽지 못한 것(연결 끊김 등)은 바뀐 것이 아니라 실패예요
       }
     };
     const source = await read(card.meta?.aiMentionReplyTo);
-    const quoted = source && !source.threadId ? await read(source.meta?.replyTo) : null;
-    if (!source || !printsMatch(card.meta?.botHandoff?.prints, source, quoted)) throw handoffError('handoff_changed');
+    const h = card.meta?.botHandoff;
+    const reply = source && !source.threadId && Number.isSafeInteger(source.meta?.replyTo) && source.meta.replyTo > 0;
+    // Only the sealed, explicitly disclosed omission permits a request-only handoff.
+    // A later grant must never add a quote the bot did not see.
+    const omitted = h?.quoteOmitted === true;
+    if (!source || (omitted && !reply)) throw handoffError('handoff_changed');
+    if (reply && !omitted && printsMatch(h?.prints, source)) {
+      // Older cards did not disclose the omission. Allow a replacement opening card.
+      if (h.open && !this.workspaces.has(roomId)) this.store.setRoom(roomId, { botAskedWorkspace: '' });
+      throw handoffError('handoff_quote_missing');
+    }
+    const quoted = reply && !omitted ? await read(source.meta.replyTo) : null;
+    if (!printsMatch(h?.prints, source, quoted)) throw handoffError('handoff_changed');
+    if (reply) {
+      snap ||= await this.conn.api('GET', `/api/rooms/${roomId}`);
+      const bot = snap?.me?.ai;
+      const caller = source.meta?.botChain ? { fromId: source.meta.botChain.floor }
+        : source.authorId !== this.me.id && !snap?.room?.dm ? snap?.members?.find((m) => m.userId === source.authorId) : null;
+      for (const provider of new Set([bot, this.workspaceAi(roomId, bot)])) {
+        const authors = provider && await botConsent(this.conn, roomId, provider, source);
+        if (!authors || (quoted && (!sharedWithBot(quoted, authors) || !visibleTo(caller)(quoted)))) throw handoffError('handoff_quote_unavailable');
+      }
+    }
     return { source, quoted };
   }
 
   /** 카드의 넘긴 항목: 부른 글·인용 글을 서버에서 다시 읽어(지문이 맞을 때만) 지어요(방 잡담은 넣지 않음). */
   async handoffEntryOf(roomId, card, snap) {
-    const { source, quoted } = await this.handoffSources(roomId, card);
+    const { source, quoted } = await this.handoffSources(roomId, card, snap);
     const members = snap?.members || [];
     const question = stripBidi(bodyWithoutAiMentions(source.body, members, this.me.id) || bodyWithoutAiMentions(String(source.body || ''), members)).trim();
     const asked = quoted ? { ...quoted, authorBot: legacyBotAuthor(quoted) } : null;
-    return handoffEntry({ card, source, question, quoted: asked, meId: this.me.id, shared: this.othersEver(roomId, snap) });
+    const entry = handoffEntry({ card, source, question, quoted: asked, meId: this.me.id, shared: this.othersEver(roomId, snap) });
+    if (quoted || card.meta.botHandoff.quoteOmitted) entry.recheckQuote = true;
+    return entry;
+  }
+
+  // Approval and the execution queue can both outlive a grant. Also check older saved retries.
+  async recheckHandoffQuote(roomId, entry) {
+    const card = await this.handoffCardOf(roomId, entry.card);
+    const { quoted } = await this.handoffSources(roomId, card);
+    if (entry.quotes.length && quoted?.id !== entry.quotes[0].id) throw handoffError('handoff_changed');
   }
 
   /**
@@ -1408,6 +1441,10 @@ export class Orchestrator extends EventEmitter {
       const gate = await this.handoffGate(roomId, snap, entry, ac.signal);
       alive();
       if (!gate.go) return { cancelled: true };
+      if (gate.card && entry.card && (entry.recheckQuote || entry.quotes.length)) {
+        await this.recheckHandoffQuote(roomId, entry);
+        alive();
+      }
       // 카드가 떠 있는 동안 다른 Mac 이 작업 공간을 넘겨받았으면 이 Mac 에서는 시작하지 않아요(작업 공간은 방 × 사람마다 하나)
       if (this.workspaces.get(roomId)?.elsewhere) throw keyedFriendly((tr) => handoffText(tr).otherMacHere, { code: 'ws_elsewhere' });
       if (!this.workspaces.has(roomId)) throw keyedFriendly((tr) => wsText(tr).openFirst, { code: 'no_workspace' }); // 카드가 떠 있는 동안 닫힘(잠가 두지만 방 정리 등)
@@ -1566,6 +1603,7 @@ export class Orchestrator extends EventEmitter {
       let answer;
       const before = this.workspaces.readJournal?.(roomId)?.at(-1)?.seq || 0;
       try {
+        if (entry.card && (entry.recheckQuote || entry.quotes.length)) await this.recheckHandoffQuote(roomId, entry);
         answer = await this.runAi(roomId, prompt, { streamId, mode: 'chat', signal, work: true, handoff: true, askTurn: gate.ask, gated: gate.card, nameHint: `「${entry.title}」`, promptUuid: crypto.randomUUID(), transcript: { me: meId } });
       } catch (e) {
         if (e?.code === 'flow_gate' && !gate.card && !auto) needCard = true;
@@ -1897,11 +1935,12 @@ export class Orchestrator extends EventEmitter {
     return true;
   }
 
+  // 기존 작업으로 연 작업 공간: 이어 가기 요청도 저절로 보내지 않고 [채널 내용 먼저 살펴보기]로 기다려요(linkedFirst 라 누르면 이어 가기 요청).
   continueFirstWork(roomId, created) {
     const live = this.workspaces?.get(roomId);
     if (!created || live?.id !== created.id || live.collaborationStart !== 'directed') return;
-    const rec = this.workspaces.save(roomId, { collaborationStart: 'pending', linkedFirst: true }, 'first-work');
-    this.startFirstWork(roomId, rec, true);
+    this.workspaces.save(roomId, { collaborationStart: 'offered', linkedFirst: true }, 'first-work');
+    this.emit('workspace', roomId);
   }
 
   /**
@@ -2548,6 +2587,7 @@ export class Orchestrator extends EventEmitter {
           // "이 방에서 작업 공간을 열까요?"(open)로 방마다 한 번만 묻고, 이미 물었으면 카드 없이 답만 올려요. 옛 서버(features.botHandoff 없음)에는 붙이지 않아요.
           // 카드에는 봇이 읽은 부른 글·인용 글의 지문을 함께 잠가요(F1): 카드가 생긴 뒤 글이 바뀌면 [넘기기]가 넘기지 않아요.
           const handoff = posted ? null : this.handoffCardFor(roomId, turn?.handoff || null, handoffPrints(message, message.threadId ? null : seen.quoted));
+          if (handoff && !message.threadId && Number.isSafeInteger(message.meta?.replyTo) && message.meta.replyTo > 0 && !seen.quoted) handoff.quoteOmitted = true;
           // 답에서 다른 구성원의 봇을 불렀으면(봇끼리 부르기, 3.7, 늘 켜짐) 그 봇들을 함께 실어요. 서버가 이어 부르기 상한·되풀이 멈춤으로 다시 걸러요.
           const calls = botCallsIn(body, members, owner);
           // 작업 공간을 열지 묻는 카드는 방마다 한 번(F12): 거의 함께 온 두 호출이 둘 다 붙이지 않게 올리기 전에 표시를 세우고, 올리지 못하면 되돌려요.
@@ -3498,13 +3538,20 @@ export class Orchestrator extends EventEmitter {
     const cmd = mode === 'chat' && command ? command : null;
     if (cmd && cmd.ai !== me.ai) throw friendly(t('notes.local.orch.platformChanged'));
     if (op && (mode !== 'chat' || me.ai !== 'codex')) throw friendly(t('notes.local.orch.codexOnly', { op }));
+    // 묻고 시작: [채널 내용 먼저 살펴보기]를 누르기 전에 다른 차례(내 요청·넘긴 요청·흐름 작업)가 먼저 돌면 그 단추를 거둬요(지시한 작업 공간).
+    // 시작 전 검사(준비·바쁨·작업 폴더·플랫폼)를 모두 지난 뒤에만: 시작하지 못한 차례가 단추를 없애지 않게 해요.
+    // 위에서 폴더를 훑는 사이에 단추가 눌렸을 수 있어 지금 레코드로 봐요(눌려 'pending' 이 됐으면 그대로 둠).
+    if (wsRec && this.workspaces.get(roomId)?.id === wsRec.id && this.workspaces.get(roomId).collaborationStart === 'offered' && !workspaceOpening && !attachLive) {
+      this.workspaces.save(roomId, { collaborationStart: 'directed' }, 'first-work');
+      this.emit('workspace', roomId);
+    }
     // ACP 의 남의 글이 실리는 흐름 작업은 일회용 세션으로 돌립니다(이어 쓰는 내 대화 세션의 모드·설정을 safe 로 바꿔 놓지 않게, 완성된 프롬프트로).
     const acpForeignRun = isAcpPlatform(me.ai) && acpForeign({ mode, noRecord, attachLive });
     const slot = mode === 'chat' && !noRecord && !acpForeignRun ? sessionSlot(me.ai) : null;
     const special = ['compact', 'review', 'goal'].includes(op);
     // 명령과 백그라운드 알림에는 채널 데이터를 붙이지 않고 대기 중인 알림도 보존합니다.
     let fullPrompt = attachLive ? '' : cmd ? cmd.prompt : special ? prompt : guardPrompt(prompt);
-    let sessionFallbackPrompt = '';
+    let sessionFallbackPrompt = '', fallbackDetails, freshRows;
     let sentContext = null, attemptedChanges = null;
     let fullContextReport, contextReport;
     let notices = [];
@@ -3521,17 +3568,27 @@ export class Orchestrator extends EventEmitter {
       const sessionId = slot ? normSessionId(String(local[slot] || '')) : '';
       if (personal) notices = this.logs.readLog(roomId).filter(entry => entry.pendingContext);
       let privateRequest = prompt;
-      if (personal && wsRec && snap.room.kind === 'feature') {
-        const previousRows = !workspaceOpening && previous?.sessionId === sessionId ? previous.decisionRows || [] : [];
-        const known = new Set(previousRows.filter(row => row.replyTruncated).map(row => row.requestId));
-        const rows = info.decisionRows.filter(row => row.replyTruncated && !known.has(row.requestId));
-        if (rows.length) {
-          const details = await approvedDecisionContext(path => this.conn.api('GET', path), roomId, rows);
-          if (!currentAccess() || signal?.aborted || this.workspaces.get(roomId)?.id !== wsRec.id) throw friendly(t('notes.local.orch.requestStopped'));
-          privateRequest = [prompt, details].join('\n\n');
+      const resume = !workspaceOpening && sessionId && previous?.sessionId === sessionId && !(me.ai === 'codex' && local.codexFresh);
+      if (personal && wsRec && snap.room.kind === 'feature' && info.decisionRows.some(row => row.replyTruncated)) {
+        const previousRows = resume ? previous.decisionRows || [] : [];
+        const turnReads = new Map();
+        const loadDetails = async (rows, prior) => {
+          const check = () => {
+            if (!currentAccess() || signal?.aborted || this.workspaces.get(roomId)?.id !== wsRec.id) throw friendly(t('notes.local.orch.requestStopped'));
+          };
+          check();
+          const details = await approvedDecisionContext(path => this.conn.api('GET', path), roomId, rows, prior, turnReads);
+          check();
+          return details;
+        };
+        if (previousRows.some(row => row.detail)) {
+          freshRows = info.decisionRows.map(row => ({ ...row }));
+          fallbackDetails = () => loadDetails(freshRows, []);
         }
+        const details = await loadDetails(info.decisionRows, previousRows);
+        if (details) privateRequest = [prompt, details].join('\n\n');
       }
-      fullPrompt = guardPrompt(channelPrompt(info, null, notices, privateRequest, !!sessionId));
+      fullPrompt = guardPrompt(channelPrompt(info, null, notices, fallbackDetails ? prompt : privateRequest, !!sessionId));
       if (personal) {
         const fields = Object.keys(info.sections);
         if (info.guideText || sessionId) fields.push('guide');
@@ -3543,7 +3600,7 @@ export class Orchestrator extends EventEmitter {
         // 에이전트 화면에서 옮겨 온 세션을 다시 열지 못해 새로 시작하면(session/load 없는 ACP 등) 옮겨 둔 이전 대화를 새 세션에 넘겨요.
         const earlier = sessionId ? adoptedBlock(this.logs.readLog(roomId), me.ai, sessionId) : '';
         sessionFallbackPrompt = earlier ? guardPrompt([earlier, fullPrompt].join('\n\n')) : fullPrompt;
-        if (!workspaceOpening && sessionId && previous?.sessionId === sessionId && !(me.ai === 'codex' && local.codexFresh)) {
+        if (resume) {
           attemptedChanges = roomInfoChanges(previous, info);
           fullPrompt = guardPrompt(channelPrompt(info, attemptedChanges, notices, privateRequest, true));
           if (personal) contextReport = { mode: attemptedChanges.length ? 'delta' : 'reuse', fields: attemptedChanges.map(c => c.key), notices: notices.length };
@@ -3562,14 +3619,19 @@ export class Orchestrator extends EventEmitter {
         const sessionId = normSessionId(String(sid));
         // Claude의 흐름 작업은 개인 채팅과 같은 세션을 씁니다. 별도 작업 프롬프트는 개인 할 일 목록을 갱신하지 않습니다.
         const tasks = work && previous?.sessionId === sessionId ? previous.tasks : sentContext.tasks;
+        const decisionRows = freshRows && previous?.sessionId !== sessionId ? freshRows : sentContext.decisionRows;
+        if (work && previous?.sessionId === sessionId) carryDecisionDetails(decisionRows, previous.decisionRows || []);
         const sections = { ...sentContext.sections };
         if (tasks) sections.tasks = tasks.text;
-        // 흐름 작업이 건너뛴 개인 할 일은 다음 개인 차례에서 다시 확인해야 합니다.
-        const pendingTasks = work && previous?.sessionId === sessionId && previous.retryFields?.get('tasks');
-        const retryFields = pendingTasks ? new Map([['tasks', pendingTasks]]) : undefined;
+        // 흐름 작업 차례는 내 단계 담당 안내와 이어받은 공유 결과도 싣지 않습니다. 개인 차례에 보낸 것을 그대로 기억해 두어야 다음 개인 차례에 같은 내용을 다시 보내지 않습니다.
+        const kept = work && previous?.sessionId === sessionId ? previous : null;
+        if (kept?.sections?.handover) sections.handover = kept.sections.handover;
+        // 흐름 작업이 건너뛴 개인 항목(할 일·내 단계 담당)은 다음 개인 차례에서 다시 확인해야 합니다.
+        const pending = ['tasks', 'handover'].filter(key => kept?.retryFields?.has(key)).map(key => [key, kept.retryFields.get(key)]);
+        const retryFields = pending.length ? new Map(pending) : undefined;
         this.roomPromptState.set(roomId, {
           ...this.roomPromptState.get(roomId),
-          [slot]: { sections, guideText: sentContext.guideText, tasks, decisionRows: sentContext.decisionRows, sessionId, retryFields },
+          [slot]: { sections, guideText: sentContext.guideText, tasks, decisionRows, sessionId, retryFields },
         });
       }
       if (notices.length) {
@@ -3683,6 +3745,10 @@ export class Orchestrator extends EventEmitter {
       }
       // seen: 묶음을 넣었으면 그때의 일지 끝(성공하면 lastSeq 로), 넣지 않은 차례(명령)는 넘긴 지점을 올리지 않아요.
       wsTurn = { workHash: prep.memory.workHash, request: String(nameHint || prompt || ''), title: String(nameHint || ''), foreign: flowKind, ...(handoffDelta ? { seen: handoffDelta.end, seenJid: handoffDelta.jid } : {}) };
+    }
+    if (fallbackDetails) {
+      const basePrompt = sessionFallbackPrompt;
+      sessionFallbackPrompt = async () => [basePrompt, await fallbackDetails()].filter(Boolean).join('\n\n');
     }
     // the room and the flow purpose of this run, for the dev prompt tap (simHooks.tapRunners); the runners ignore them.
     // purpose: a caller's own label (the re-review run says 'review'; it is a brief-style run that may not carry my style)
@@ -4394,6 +4460,10 @@ export class Orchestrator extends EventEmitter {
     // 진행 줄 옆 짧은 글은 '~하는 중'(원칙 8절)
     return this.enqueue(roomId, jobLabel('processing'), async (signal, userEntryId) => {
       // Re-read only after this turn reaches the front; a pending decision may have changed.
+      if (attach?.revalidatePosted) {
+        await attach.revalidatePosted(signal);
+        if (signal.aborted) { attach.discardPosted(); return; }
+      }
       const reviewed = decisionInput ? await decisionInput.refresh() : null;
       if (decisionInput && !decisionInput.valid()) throw localError(t('errors.no_request'));
       const decisionReview = reviewed?.reply ? { decisionReview: reviewed.reply } : {};
@@ -4414,7 +4484,7 @@ export class Orchestrator extends EventEmitter {
       const answerText = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
       if (answer.permissionMode) this.keepPermission(roomId, answer.permissionMode);
       if (answer.codexMode) this.keepCodexMode(roomId, answer.codexMode);
-      const activityPost = reviewed || signal?.aborted || workspaceOpening ? null : await this.postReadyActivity(roomId, answerText, `ai-panel-activity-${roomId}-${streamId}`);
+      const activityPost = reviewed || signal?.aborted || workspaceOpening || attach?.revalidatePosted ? null : await this.postReadyActivity(roomId, answerText, `ai-panel-activity-${roomId}-${streamId}`);
       const row = this.logs.appendLog(roomId, { type: 'ai', text: answerText, ...decisionReview, ...this.live?.tookOf(roomId, streamId), ...(activityPost ? { activityPost } : {}), ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}), ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.roomContext ? { roomContext: answer.roomContext } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
       background?.bind(row);
@@ -5110,7 +5180,8 @@ export class Orchestrator extends EventEmitter {
 
   // 사람이 확인하고 고친 글만 방에 올립니다.
   // files: 공유 상자에서 고른 파일(이미 방에 올린 첨부 번호). 글과 함께 붙입니다.
-  async share(roomId, text, { questionTo, needsDecision, decisionKind, files = [], clientId, replyQuestion = null, confirmDecision = false } = {}) {
+  // platform: 그 답을 만든 작업 공간 플랫폼(작업 공간 기록의 답 줄 rewind.ai). 앱이 아는 플랫폼이면 그 값을, 없거나 모르면 지금 작업 공간 플랫폼(agentAi)을 표시에 써요.
+  async share(roomId, text, { questionTo, needsDecision, decisionKind, files = [], clientId, replyQuestion = null, confirmDecision = false, platform = '' } = {}) {
     // 내 AI 답 공유(AI 메모·질문)에는 투표·사다리를 올릴 수 없습니다. 답에 붙은 블록은 빼고 안내합니다(투표는 내 AI 창의 초안 열기로 올림).
     const current = this.roomGuard(roomId);
     const delivery = splitDelivery(activityForPost(String(text || '').trim()).text);
@@ -5137,11 +5208,15 @@ export class Orchestrator extends EventEmitter {
     if (!current()) throw localError(t('errors.no_request'));
     const byBot = rel.by === 'bot';
     const relay = relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {};
+    // 봇 글로 옮기되 봇이 다시 쓰지 않은 글은 작업 공간 에이전트가 만든 답이에요: 글에 붙는 플랫폼 표시를 봇 플랫폼이 아니라 그 플랫폼으로(서버 meta.botPlatform).
+    // 답을 만든 뒤 작업 공간 플랫폼을 바꿨어도 그 답의 플랫폼으로(답 줄에 남은 값). 표시만 하는 값이라 권한에 쓰지 않아요.
+    const agent = byBot && !relay.relay ? (isChatPlatform(platform) ? platform : this.agentAi(roomId)) : null;
+    const madeBy = agent ? { botPlatform: agent } : {};
     if (questionTo) {
-      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: byBot, targetUserId: questionTo, body: rel.text, ...relay, ...attach, meta: { needsDecision: !!needsDecision, ...(needsDecision && decisionKind === 'review' ? { decisionKind, workspaceReview: true } : {}) } });
+      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: byBot, targetUserId: questionTo, body: rel.text, ...relay, ...attach, meta: { needsDecision: !!needsDecision, ...(needsDecision && decisionKind === 'review' ? { decisionKind, workspaceReview: true } : {}), ...madeBy } });
     }
     if (!byBot) return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: rel.text, ...attach });
-    return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: rel.text, ...relay, ...attach, meta: { shared: true } });
+    return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: rel.text, ...relay, ...attach, meta: { shared: true, ...madeBy } });
   }
 
   // ---------- 옛 "작업 맡기기" 항목(기록 줄 type 'aitask', aiTask.mjs). 3b 에서 새로 맡기기(aiTask)·[다시 쓰기](aiTaskRewrite)·[보내기](aiTaskSend)와
@@ -5327,8 +5402,8 @@ export class Orchestrator extends EventEmitter {
   flowSetAuto(roomId, on) {
     return this.flow.setAuto(roomId, on);
   }
-  flowAdvance(roomId, from, force) {
-    return this.flow.advance(roomId, from, force);
+  flowAdvance(roomId, from, force, next = null) {
+    return this.flow.advance(roomId, from, force, next);
   }
 }
 

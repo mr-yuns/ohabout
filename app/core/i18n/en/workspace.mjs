@@ -1,5 +1,17 @@
 // 작업 공간 화면 문구(영어).
 export default {
+  switchTools: {
+    title: 'Compare tools · {from} → {to}',
+    note: "This Mac checks skills and MCP servers in the channel reference folder's command list and plugins in each platform's settings. Matching names may work differently. Connection settings stay with each platform.",
+    keep: 'Keep {name}',
+    switch: 'Switch to {name}',
+    mcp: 'Connected MCP servers',
+    only: 'Only listed by {name}',
+    list: 'Listed by {name}',
+    unknown: 'Unverified on {name}',
+    neither: 'Unverified on both platforms',
+    shared: (p, h) => h.plural(p.n, { one: '# matching name', other: '# matching names' }),
+  },
   collaboration: {
     continueHere: 'Continue this session with channel materials',
     noMaterials: 'Add a channel goal or reference materials first.',
@@ -8,7 +20,9 @@ export default {
     platformUnavailable: 'This platform is unavailable. Check its connection and try again.',
     firstRequest: 'Use the channel materials and my role to start the work I can do now.',
     continueRequest: 'Continue from the linked session and the latest channel materials, focusing on my role.',
-    openHint: 'Opening your work area starts your agent on the channel materials for your role.',
+    openHint: 'After you open your work area, you can have your agent review the channel first or send your own request.',
+    look: 'Review the channel first',
+    lookHint: "Reads the channel's goal, stages and decisions, then sorts out what you should do. You can also send your own request right away.",
     openExisting: 'Open with an existing task',
     failed: 'The first task did not finish. Check the work history and try again.',
   },
@@ -124,7 +138,6 @@ export default {
     viewStages: 'View stages and to-dos',
     answerWaiting: 'Answer the waiting conditions',
     enterGoal: 'Enter a goal or reference link',
-    suggestTasks: 'Get to-do suggestions',
     exported: 'Task saved to a file.',
     noHistory: "There's no work area history yet. Send something to start a new task.",
     private: 'Only you can see this',

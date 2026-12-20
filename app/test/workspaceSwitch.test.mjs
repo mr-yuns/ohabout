@@ -47,7 +47,8 @@ function harness({ ai = 'kiro', aiOptions = {}, answer = async () => 'deny', pee
     const sid0 = kind === 'codex' ? o.threadId || '' : o.sessionId || '';
     const restart = !!sid0 && h.restart(p);
     // 실행부가 실제로 에이전트에 보낸 글: 이어 쓰기면 prompt, 이어 쓰지 못해 새로 열면 fallback 글
-    const used = restart ? (kind === 'acp' ? o.fallbackPrompt : o.sessionFallbackPrompt) : o.prompt;
+    const fallback = kind === 'acp' ? o.fallbackPrompt : o.sessionFallbackPrompt;
+    const used = restart ? (typeof fallback === 'function' ? await fallback() : fallback) : o.prompt;
     const call = { kind, p, sid0, used, prompt: o.prompt, restart, work: o.work, approval: o.approval, aiOptions: o.aiOptions, once: o.once };
     if (kind === 'acp' && o.once) return { text: '일회용', sessionId: 'ONCE', parts: [], refs: [] };
     h.calls.push(call);
@@ -632,5 +633,46 @@ test('P1: 차례가 도는 사이에 일지가 새로 시작되면 넘긴 지점
     await h.chat('다음');
     assert.ok(h.last().used.includes('새 일지의 Codex 일'), '새 일지의 일을 넘김');
     assert.equal(h.workspaces.session(1, 'kiro').lastJid, h.journal()[0].jid, '성공하면 새 일지 번호표로');
+  } finally { h.done(); }
+});
+
+for (const ai of ['claude', 'codex', 'kiro']) test(`${ai}: 긴 판정은 재개 실패 시 현재 권한으로 다시 읽고 같은 세션의 흐름 작업 뒤에는 반복하지 않는다`, async () => {
+  const h = harness({ ai });
+  try {
+    const row = { requestId: 11, roomId: 1, title: '검토', outcome: 'approve', replyTruncated: true };
+    h.server.decisions.push(row);
+    let reads = 0;
+    const api = h.orch.conn.api.bind(h.orch.conn);
+    h.orch.conn.api = async (method, path, ...rest) => {
+      if (path !== '/api/rooms/1/decisions/export?requestId=11') return api(method, path, ...rest);
+      reads++;
+      return { decisions: [{ ...row, question: { id: 2 }, answer: { roomId: 1, kind: 'chat', body: '원문-' + reads } }] };
+    };
+    await h.orch.openWorkspace(1);
+    await h.chat('첫 질문');
+    assert.match(h.last().used, /원문-1/);
+    if (ai === 'claude') {
+      await h.orch.runAi(1, '흐름 작업', { mode: 'chat', work: true, gated: true });
+      assert.doesNotMatch(h.last().used, /원문-/);
+    }
+    await h.chat('이어서');
+    assert.equal(reads, 1);
+    assert.doesNotMatch(h.last().used, /원문-/);
+    h.restart = () => true;
+    await h.chat('복구');
+    assert.match(h.last().used, /원문-2/);
+    assert.doesNotMatch(h.last().used, /원문-1/);
+    h.restart = () => false;
+    await h.chat('복구 뒤');
+    assert.equal(reads, 2);
+    assert.doesNotMatch(h.last().used, /원문-/);
+    if (ai === 'claude') {
+      const run = h.orch.runners.claude;
+      h.orch.runners.claude = async args => ({ ...await run(args), sessionId: 'unexpected-session' });
+      await h.chat('세션 번호 변경');
+      assert.equal(reads, 2);
+      await h.chat('새 번호로 이어서');
+      assert.match(h.last().used, /원문-3/);
+    }
   } finally { h.done(); }
 });

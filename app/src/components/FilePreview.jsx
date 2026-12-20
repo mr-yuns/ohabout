@@ -15,7 +15,7 @@ import { failure, failureText } from '../lib/failure.js';
 // - PDF: 메인 프로세스가 쪽마다 그림으로 바꿔 준 것을 차례로 보여 줍니다(문서 안의 스크립트가 실행되지 않음)
 // - 텍스트: 글자 그대로(HTML 로 해석되지 않음). 줄 번호 칸과 파일 종류에 맞는 문법 강조, Markdown 파일은 [문서]·[원문] 보기
 // - 그 밖: 이름·크기와 "내려받기"만
-export default function FilePreview({ file, source, onClose, onToast }) {
+export default function FilePreview({ file, messageId, onWorkspaceFile, source, onClose, onToast }) {
   const { t } = useT();
   const [view, setView] = useState(null); // null 이면 불러오는 중
   const [zoom, setZoom] = useState(false); // 이미지: 창에 맞춤 ↔ 원래 크기
@@ -88,6 +88,7 @@ export default function FilePreview({ file, source, onClose, onToast }) {
           {kind === 'image' && <Tip text={t('chat.filePreview.copyImage')} kbd="⌘C">{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={copyImage}><Icon.Copy size={14} />{t('chat.room.copy')}</BusyButton>}</Tip>}
           {source.openApp && !view?.failed && <BusyButton className="btn sm" onClick={() => source.openApp(file).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Out size={14} />{t('chat.filePreview.openApp')}</BusyButton>}
           {source.reveal && !view?.failed && <BusyButton className="btn sm" onClick={() => source.reveal(file).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Folder size={14} />{t('chat.filePreview.reveal')}</BusyButton>}
+          {onWorkspaceFile && messageId && <button type="button" className="btn sm" onClick={() => { onClose(); onWorkspaceFile({ messageId, fileId: file.id }); }}><Icon.Clip size={14} />{t('chat.attachUi.workAttach')}</button>}
           {source.save && !(view?.failed && source.reveal) && <BusyButton className="btn sm" onClick={() => source.save(file).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Download size={14} />{source.saveText || t('chat.filePreview.download')}</BusyButton>}
           <button className="btn sm" data-autofocus onClick={onClose}>{t('common.close')}</button>
         </div>

@@ -62,6 +62,9 @@ function mac(server, { ai = 'kiro', aiOptions = null, folder = true, answer = as
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, { available: true, connected: true }])));
   orch.localAgentAllowed = () => true;
   orch.roomAi.set(1, ai);
+  const api = orch.conn.api.bind(orch.conn);
+  orch.conn.api = async (method, path, body) => path === '/api/rooms/1/ai-consents?provider=kiro'
+    ? server.grants || { authors: [1, 2], callers: [1, 2] } : api(method, path, body);
   server.attach(ME.id, orch);
   server.member(ME.id).online = true;
   const runs = () => calls.filter((c) => (c.kind === 'acp' ? !c.once : c.mode === 'chat'));
@@ -136,6 +139,83 @@ test('F1: 인용 글만 바뀜·인용 글이 지워짐·부른 글이 지워짐
       assert.equal(m.runs().length, 1);
     } finally { m.done(); }
   }
+});
+
+test('공유하지 않은 인용은 안내한 카드에서만 제외하고, 뒤늦게 공유해도 추가하지 않아요', async () => {
+  for (const omitted of [true, false]) {
+    const { server, card, quoted, source } = room({ by: ME.id, quoteBy: PEER.id });
+    const h = cardOf(server, card.id).meta.botHandoff;
+    h.prints = handoffPrints(source);
+    if (omitted) h.quoteOmitted = true;
+    server.grants = { authors: [ME.id], callers: [ME.id] };
+    const m = mac(server, { roomState: { botAskedWorkspace: 'once' } });
+    try {
+      if (!omitted) {
+        await assert.rejects(m.orch.acceptHandoff(1, card.id), { code: 'handoff_quote_missing' });
+        assert.equal(m.workspaces.has(1), false);
+        assert.equal(h.state, 'ask');
+        assert.ok(m.orch.handoffCardFor(1, { title: '재요청' }, h.prints)?.open);
+        continue;
+      }
+      assert.equal((await m.orch.handoffSources(1, cardOf(server, card.id))).quoted, null);
+      server.grants.authors.push(PEER.id);
+      assert.deepEqual(await m.orch.acceptHandoff(1, card.id), { started: true });
+      await idle(m);
+      const entry = meRows(m)[0].handoffEntry;
+      assert.deepEqual(entry.quotes, []);
+      assert.deepEqual(entry.refs, [source.id, card.id]);
+      assert.equal(m.runs().length, 1);
+      assert.ok(!JSON.stringify([m.log(), m.runs(), m.workspaces.readJournal(1)]).includes(quoted.body));
+    } finally { m.done(); }
+  }
+});
+
+test('인용 포함 카드에서 공유 철회, 요청만 담은 카드에서 요청 수정은 차단해요', async () => {
+  for (const omitted of [true, false]) {
+    const { server, card, source } = room({ by: ME.id, quoteBy: PEER.id });
+    const h = cardOf(server, card.id).meta.botHandoff;
+    server.grants = { authors: [ME.id], callers: [ME.id] };
+    if (omitted) {
+      Object.assign(h, { quoteOmitted: true, prints: handoffPrints(source) });
+      cardOf(server, source.id).body += '!';
+    }
+    const m = mac(server);
+    try {
+      await assert.rejects(m.orch.acceptHandoff(1, card.id), { code: omitted ? 'handoff_changed' : 'handoff_quote_unavailable' });
+      assert.equal(h.state, 'ask');
+      assert.equal(m.workspaces.has(1), false);
+    } finally { m.done(); }
+  }
+});
+
+test('확인 카드가 떠 있는 동안 인용 공유를 철회하면 수락 전에 멈춰요', async () => {
+  const { server, card } = room({ by: ME.id, quoteBy: PEER.id });
+  const m = mac(server, { aiOptions: { approval: 'bypassPermissions' }, answer: async () => {
+    server.grants = { authors: [ME.id], callers: [ME.id] };
+    return 'once';
+  } });
+  try {
+    await assert.rejects(m.orch.acceptHandoff(1, card.id), { code: 'handoff_quote_unavailable' });
+    assert.deepEqual([cardOf(server, card.id).meta.botHandoff.state, meRows(m).length, m.runs().length], ['ask', 0, 0]);
+  } finally { m.done(); }
+});
+
+test('수락 뒤 실행 대기 중 인용을 수정하면 실행과 재시도를 막아요', async () => {
+  const { server, card, quoted } = room({ by: ME.id, quoteBy: PEER.id });
+  const m = mac(server);
+  intercept(m, async (apply) => {
+    const result = await apply();
+    cardOf(server, quoted.id).body += '!';
+    return result;
+  });
+  try {
+    assert.deepEqual(await m.orch.acceptHandoff(1, card.id), { started: true });
+    await idle(m);
+    assert.equal(meRows(m)[0].handoff.state, 'failed');
+    await m.orch.retryHandoff(1, meRows(m)[0].id);
+    await idle(m);
+    assert.equal(m.runs().length, 0);
+  } finally { m.done(); }
 });
 
 test('F1 지문(순수): 같은 글이면 맞고, 본문·글쓴이·인용 대상·첨부가 다르거나 인용이 생기거나 없어지면 맞지 않아요. 지문이 없거나 꼴이 틀리면 맞지 않아요', () => {

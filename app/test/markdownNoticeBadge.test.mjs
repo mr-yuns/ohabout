@@ -159,9 +159,26 @@ test('10 창을 닫아 둔 동안의 배지도 badgeCount 와 같은 규칙(방�
   assert.match(app, /\}, \[rooms, user, prefs\.dnd, prefs\.notifications, prefs\.dockBadge\]\);/);
 });
 
-test('11 내 차례·분담 요청·돌려보냄 macOS 알림을 누르면 진행 현황(flow)을 엶', () => {
-  assert.match(main, /\.\.\.\(\['turn', 'assign', 'returned'\]\.includes\(m\.kind\) \? \{ flow: true \} : \{\}\)/);
-  assert.match(app, /window\.room\.onOpenRoom\(\(\{ roomId, messageId, threadId, ai, requestId, flow \}\) => viaNotice\(\(\) => \{\n\s+if \(flow\) return openFlow\(roomId\);/);
+test('11 내 차례·분담 요청·돌려보냄 macOS 알림을 누르면 진행 현황(flow)을, 단계 담당자 지목은 진행 단계(stages)를 엶', async () => {
+  // main.mjs 의 FLOW_NOTIFY·flowOpen 을 그대로 떼어 종류마다 실어 보내는 값을 봐요(별도 창·주 창 둘 다 같은 flowOpen)
+  const head = main.indexOf('const FLOW_NOTIFY = ');
+  const flowOpen = new Function(`${main.slice(head, main.indexOf('\n', main.indexOf('const flowOpen = ', head)))}\nreturn flowOpen;`)();
+  for (const kind of ['turn', 'assign', 'returned']) assert.deepEqual(flowOpen(kind), { flow: true }, kind);
+  assert.deepEqual(flowOpen('stage_nominated'), { stages: true });
+  assert.deepEqual(flowOpen('mention'), {});
+  assert.equal((main.match(/threadId: m\.threadId \|\| null, \.\.\.flowOpen\(m\.kind\) \}\);/g) || []).length, 2, '별도 창·주 창 둘 다');
+  // 화면: flow 는 진행 현황, stages 는 진행 단계 구역으로 openFlow
+  assert.match(app, /window\.room\.onOpenRoom\(\(\{ roomId, messageId, threadId, ai, requestId, flow, stages \}\) => viaNotice\(\(\) => \{\n\s+if \(flow \|\| stages\) return openFlow\(roomId, stages \? 'stages' : 'flow'\);/);
+  // 앱 안 알림 줄도 같은 길: 'stages' 를 실은 줄은 진행 단계로
+  assert.match(app, /else if \(t\.action === 'flow' \|\| t\.action === 'stages'\) openFlow\(t\.roomId, t\.action\);/);
+  // 지금 보는 채널이면 그 구역을 바로, 다른 채널이면 연 다음 같은 구역(pendingAction → runRoomAction 이 'stages' 를 showRight('stages') 로)
+  const open = app.slice(app.indexOf('function openFlow('), app.indexOf('\n  }\n', app.indexOf('function openFlow(')));
+  assert.match(open, /return showRight\(section\);/);
+  assert.match(open, /pendingAction\.current = \{ roomId: id, type: section \};/);
+  assert.match(app, /else if \(type === 'stages' \|\| type === 'guide' \|\| type === 'members'\) showRight\(type\);/);
+  const { focusTarget } = await import('../src/lib/infoPanel.js');
+  assert.equal(focusTarget('stages', { feature: true, checks: 2 }), 'info-stages', '확인할 것이 있어도 진행 단계로');
+  assert.equal(focusTarget('flow', { feature: true, checks: 2 }), 'info-checks');
 });
 
 test('12 연결이 끊긴 채 대화를 열면 캐시를 남기고, 정말 열 수 없을 때만 캐시를 버리고 닫음', () => {
@@ -181,7 +198,7 @@ test('12 연결이 끊긴 채 대화를 열면 캐시를 남기고, 정말 열 �
 });
 
 test('13 "내 차례"에서 지금 보는 대화의 항목을 눌러도 창이 닫힘', () => {
-  assert.match(app, /function openFlow\(id\) \{\n[^\n]*\n\s+if \(id === currentRef\.current && snapRef\.current\?\.room\.id === id\) \{ setOverlay\(null\); return showRight\('flow'\); \}/);
+  assert.match(app, /function openFlow\(id, section = 'flow'\) \{\n[^\n]*\n\s+if \(id === currentRef\.current && snapRef\.current\?\.room\.id === id\) \{ setOverlay\(null\); return showRight\(section\); \}/);
 });
 
 test('14 방 목록을 받는 중·받지 못함을 "참여한 대화가 없어요"와 구분', () => {

@@ -13,7 +13,8 @@
 import { koT, t as tNow } from './i18n/index.mjs';
 
 export const QUOTE_MAX = 50; // 한 번에 고를 수 있는 글 수
-export const QUOTE_CHARS = 12000; // 고른 글 본문의 글자 수 합 상한
+export const QUOTE_CHARS = 12000; // 고른 글 본문의 글자 수 합 상한(사람에게 보내는 질문: 본문과 함께 잠가 서버의 글 크기 상한 안에 들어야 함)
+export const ASK_QUOTE_CHARS = 60000; // 내 작업 공간에 붙이는 글의 글자 수 합 상한(서버에 올리지 않고 이 Mac 의 요청문에만 들어감)
 export const QUOTE_KINDS = ['chat', 'question', 'ai_draft', 'ai_note'];
 const NAME_MAX = 80;
 
@@ -29,8 +30,8 @@ export function quoteOf(m) {
   return { id: m.id, authorId: m.authorId, author: oneLine(m.authorName, NAME_MAX), ai: !!m.authorIsAi, ...(svcName ? { svcName } : {}), at: String(m.createdAt || ''), kind: m.kind, text: title ? `「${title}」\n${body}` : body };
 }
 
-/** 고른 글 목록이 받아들일 수 있는 모양인지 봅니다. 문제가 있으면 { key, params }(core.quotes.*), 없으면 null. */
-export function quoteIssue(list) {
+/** 고른 글 목록이 받아들일 수 있는 모양인지 봅니다. 문제가 있으면 { key, params }(core.quotes.*), 없으면 null. chars: 글자 수 합 상한. */
+export function quoteIssue(list, chars = QUOTE_CHARS) {
   const shape = { key: 'core.quotes.shape' };
   if (!Array.isArray(list)) return shape;
   if (list.length > QUOTE_MAX) return { key: 'core.quotes.tooMany', params: { max: QUOTE_MAX } };
@@ -42,13 +43,13 @@ export function quoteIssue(list) {
     seen.add(q.id);
     size += q.text.length;
   }
-  if (size > QUOTE_CHARS) return { key: 'core.quotes.tooLong', params: { max: QUOTE_CHARS } };
+  if (size > chars) return { key: 'core.quotes.tooLong', params: { max: chars } };
   return null;
 }
 
 /** 사람에게 보여 줄 까닭(t 로 그림, 기본은 한국어), 문제가 없으면 빈 글자. */
-export function quoteProblem(list, t = koT) {
-  const issue = quoteIssue(list);
+export function quoteProblem(list, t = koT, chars = QUOTE_CHARS) {
+  const issue = quoteIssue(list, chars);
   return issue ? t(issue.key, issue.params) : '';
 }
 
@@ -56,7 +57,7 @@ export function quoteProblem(list, t = koT) {
  * 고른 글을 알려진 칸만 남겨 다시 만듭니다(받은 쪽에서 쓰는 값). 모양이 맞지 않는 줄은 빼고, 수·글자 수 상한을 넘는 뒤쪽은 버립니다.
  * 글 번호 순으로 정렬합니다(대화에 나온 차례).
  */
-export function cleanQuotes(list) {
+export function cleanQuotes(list, chars = QUOTE_CHARS) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
@@ -64,7 +65,7 @@ export function cleanQuotes(list) {
   for (const q of list.slice(0, QUOTE_MAX * 2)) {
     if (!q || typeof q !== 'object' || !isId(q.id) || !isId(q.authorId) || typeof q.text !== 'string' || !QUOTE_KINDS.includes(q.kind) || seen.has(q.id)) continue;
     const text = q.text.trim();
-    if (!text || size + text.length > QUOTE_CHARS || out.length >= QUOTE_MAX) continue;
+    if (!text || size + text.length > chars || out.length >= QUOTE_MAX) continue;
     seen.add(q.id);
     size += text.length;
     const svcName = q.ai === true ? oneLine(q.svcName, NAME_MAX) : '';

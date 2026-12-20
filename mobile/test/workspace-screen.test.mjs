@@ -98,6 +98,40 @@ test('Mac 과 같은 문구·차례(실제로 그려 견줌): 열기 줄의 안�
   assert.doesNotMatch(phoneSrc, /AI/);
 });
 
+// 묻고 시작: 작업 공간을 열어도 첫 요청은 나가지 않고, 열린 작업 공간이 기다리는 동안(offered) [채널 내용 먼저 살펴보기]. Mac 과 같은 글.
+test('묻고 시작: offered 일 때만 [채널 내용 먼저 살펴보기](Mac 과 같은 글), 누르면 작업 공간 동의를 거친 ws.continueChannelWork', async () => {
+  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const mac = await server.ssrLoadModule(`${here}../app/src/components/WorkspaceParts.jsx`);
+    const phone = await server.ssrLoadModule('/src/ui/WorkspaceScreen.jsx');
+    const { t } = await server.ssrLoadModule('@core/i18n/index.mjs');
+    const draw = (C, props) => visible(renderToStaticMarkup(React.createElement(C, props)));
+    const offered = { has: true, available: true, folderLabel: 'shop', collaborationStart: 'offered' };
+    const m = draw(mac.WorkspaceLookBar, { ws: offered, roomId: 7 });
+    assert.deepEqual(draw(phone.LookBar, { remote: {}, roomId: 7, ws: offered }), m);
+    assert.deepEqual(m, [t('workspace.collaboration.lookHint'), t('workspace.collaboration.look')]);
+    for (const collaborationStart of [undefined, 'running', 'done', 'failed']) {
+      const ws = { ...offered, collaborationStart };
+      assert.equal(renderToStaticMarkup(React.createElement(mac.WorkspaceLookBar, { ws, roomId: 7 })), '', String(collaborationStart));
+      assert.equal(renderToStaticMarkup(React.createElement(phone.LookBar, { remote: {}, roomId: 7, ws })), '', String(collaborationStart));
+    }
+    assert.match(renderToStaticMarkup(React.createElement(mac.WorkspaceLookBar, { ws: offered, roomId: 7, blocked: 'busy' })), /disabled/);
+  } finally { await server.close(); }
+  const sent = [];
+  const remote = new RemoteAi({ authorizeAi: () => true, send: (m) => sent.push(m), me: () => ME, timeoutMs: 2000 });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC, device: 'MacBook', online: true, lastSeen: '2026-12-01T00:00:00Z' }] });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const fromMac = (value) => { const s = sealToSelf(value, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC, body: s.body }); };
+  const look = remote.ws.continueChannelWork(7);
+  fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { provider: 'claude' } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(opened(sent.at(-1)), { op: 'ws.continueChannelWork', args: { consentProvider: 'claude', roomId: 7 } });
+  fromMac({ t: 'result', re: sent.at(-1).id, ok: true, value: { workspace: { has: true, collaborationStart: 'running' } } });
+  assert.equal((await look).collaborationStart, 'running');
+  // 폰도 열기(ws.open)는 그대로이고, 단추는 열린 뒤 머리줄에서만
+  assert.match(read('src/ui/WorkspaceScreen.jsx'), /<LookBar remote=\{remote\} roomId=\{roomId\} ws=\{ws\}/);
+});
+
 // 4단계: 작업 공간 플랫폼 고르기(docs/ACP.md "작업 공간 플랫폼 전환"). 실제 바꾸기는 Mac 이 해요(ws.platform).
 test('플랫폼 고르기: 다리 ws.platform 요청 모양, 입력칸의 칩 하나에서 시트로 고르기, 옛 Mac(목록 없음)·원격이 없으면 누를 수 없는 칩', async () => {
   const sent = [];

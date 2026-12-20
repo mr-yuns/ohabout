@@ -3,8 +3,14 @@
 // "내 AI" 입력칸 채우기(티켓 초안 글, 방에서 고른 글)는 요청마다 한 번만 씁니다.
 // 창을 닫았다 열거나 방을 오가 내 AI 창이 새로 그려져도, 이미 쓴 요청(같은 번호표)은 다시 채우지 않습니다.
 const usedPrefill = new Set();
-export function takePrefill(prefill, used = usedPrefill) {
+export function directedPrefill(prefill, roomId) {
+  return !!prefill && prefill.roomId === roomId && !!(prefill.decisionMessageId || prefill.postedFile || prefill.quotes?.length);
+}
+
+export function takePrefill(prefill, { roomId, ready, used = usedPrefill }) {
   if (!prefill?.nonce || used.has(prefill.nonce)) return null;
+  // 열기 전에 소비하면 열기 단추가 기본 첫 작업을 시작하게 돼요. 취소 후 다시 열 때도 그대로 둡니다.
+  if (prefill.roomId !== roomId || (!ready && directedPrefill(prefill, roomId))) return null;
   used.add(prefill.nonce);
   return prefill;
 }

@@ -797,7 +797,9 @@ export function Sheet({ open, onClose, title, titleLead = null, children, head, 
         <div className="sheet-grip" aria-hidden="true"><span /></div>
         <div className="sheet-heading">
           {head || <h2 ref={heading} tabIndex={-1} className={`sheet-title${titleLead ? ' has-lead' : ''}`}>{titleLead}{title || t('mobile.parts.menu')}</h2>}
-          <button type="button" className="sheet-cancel" data-close aria-label={t('common.close')} onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
+          {/* × 도 다른 닫기(바깥·끌기·Esc)와 같이 tryClose: 쓰던 글이 있으면 먼저 물어요. Android 뒤로 가기도 이 단추를 눌러(backTargets.js closeModal) 같은 길로 가고,
+              묻는 줄이 떠 있을 때는 Esc 처럼 그 물음만 닫아요(계속 쓰기). 그동안 화면 읽기 이름도 '계속 쓰기'(누르면 닫히지 않으니까요). */}
+          <button type="button" className="sheet-cancel" data-close aria-label={asking ? t('mobile.parts.keepWriting') : t('common.close')} onClick={asking ? keepWriting : tryClose}><Icon.Close size={15} sw={2.2} /></button>
         </div>
         {asking ? (
           <div className="sheet-ask" role="alertdialog" aria-label={t('mobile.parts.discardQ')}>

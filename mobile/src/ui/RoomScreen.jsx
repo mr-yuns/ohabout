@@ -21,6 +21,8 @@ import MobileMessageEdit from './MobileMessageEdit.jsx';
 import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
 import { setRoomClockSkew } from '@app/lib/roomCache.js';
 import { editAnswers } from '@app/lib/msgEdit.js';
+import StageAssignment from './StageAssignment.jsx';
+import { pastOwnerName } from '@app/lib/stageAssignment.js';
 import RoomDetails, { RoomDetailsButton } from './RoomDetails.jsx';
 import BotSetupSheet, { BotChip, useBotOptions } from './BotSetup.jsx';
 import { useMacAis } from './AiChip.jsx';
@@ -46,6 +48,7 @@ import { copyText } from '@app/lib/copy.js';
 import { messageText } from '@core/l10n.mjs'; // 복사·고르기 이름은 보는 사람 언어로(번역 칸·게임 줄)
 import { activityPlainText } from '@core/activityRequest.mjs'; // 본문 복사: 투표·사다리 블록은 JSON 대신 "[투표 제안]"
 import { questionBasisPreview } from '@core/quotes.mjs';
+import { directOpenRequestId, quickAttemptOf, quickDecisionFor, sendQuickDecision } from '@app/lib/quickDecision.js';
 import { hideBlockedAuthor, hideDeletedAuthor } from '@core/content.mjs';
 import ReportForm from '@app/components/ReportForm.jsx';
 import { mayReportMessage, messageReport } from '@app/lib/reports.js';
@@ -99,7 +102,7 @@ const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 
 // 채널 봇 상태를 읽는 길(폰): 방 서버 요청과 서버 알림(@app/lib/useRoomBot.js)
 const roomBotWays = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
 
-export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, offline = false, app = null, titleHint = '' }) {
+export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, openStage = false, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, onOpenRequest = null, offline = false, app = null, titleHint = '' }) {
   const { t, list } = useT();
   const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
@@ -276,7 +279,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             !x.blockedByViewer && !x.threadId && x.id > (mine?.lastReadId || 0) && x.authorId !== me.id && !['system', 'decision'].includes(x.kind))?.id;
           unreadFrom.current = mine?.lastReadId && first ? first : 0;
         }
-        setSnap({ room: out.room, members: out.members, openRequests: out.openRequests, keyState: out.keyState, me: out.me, pins: out.pins || [] });
+        setSnap({ room: out.room, members: out.members, tasks: out.tasks, artifacts: out.artifacts, decisions: out.decisions, openRequests: out.openRequests, keyState: out.keyState, me: out.me, pins: out.pins || [] });
         setMessages((current) => receiveMessageWindow(current, out.messages || []));
         setHasMore(!!out.hasMore);
         markRead(out.messages || []);
@@ -367,19 +370,35 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         // 댓글이 달리면 방 본문의 원글 요약(답글 수)을 고칩니다.
         if (!threadId && d.threadRoot) setMessages((list) => list.map((x) => (x.id === d.threadRoot.id ? { ...x, thread: d.threadRoot.thread } : x)));
         if (d.kind === 'decision_request' || d.kind === 'decision' || d.kind === 'question') onTurnChanged();
+        // 스레드의 질문에 내 판정 요청이 생기면(내 답글로 서버가 만듦) 원글의 판정 기록에 더해 둬요(입력칸 위 '판정이 남았어요' 줄, Mac ThreadPanel 과 같음).
+        if (threadId && msg.event === 'message.created' && d.kind === 'decision_request' && d.meta?.questionId === threadId && d.targetUserId === me.id) {
+          const record = { requestId: d.id, targetUserId: d.targetUserId, outcome: d.decision?.outcome, ...(d.meta.outdatedQuestion ? { outdatedQuestion: true } : {}) };
+          setSnap((s) => (s?.root?.id === threadId ? { ...s, root: { ...s.root, questionDecisions: [...(s.root.questionDecisions || []).filter((r) => r.requestId !== d.id), record] } } : s));
+        }
       } else if (msg.event === 'room.changed') {
         setSnap((s) => (s ? { ...s, room: { ...s.room, ...d } } : s));
+      } else if (msg.event === 'tasks.changed' || msg.event === 'artifacts.changed') {
+        const field = msg.event === 'tasks.changed' ? 'tasks' : 'artifacts';
+        if (Array.isArray(d)) setSnap(s => s && !s.root ? { ...s, [field]: d } : s);
+      } else if (msg.event === 'member.changed' && d?.left) {
+        setSnap(s => s?.members ? { ...s, members: s.members.filter(m => m.userId !== d.left) } : s);
       } else if (msg.event === 'pins.changed' && Array.isArray(d)) {
         // 공지(고정된 글)가 바뀌면 머리 아래 공지 칩을 맞춰요(Mac 과 같은 알림, 내용은 코어가 풀어 줌)
         setSnap((s) => (s && !s.root ? { ...s, pins: d } : s));
       } else if (msg.event === 'member.changed' && d?.member?.userId) {
         // 구성원 줄이 바뀌면(AI 연결·게임 심판 허용 gameRefereeOff 등) 그 줄만 바꿔요. 게임 심판 고르기가 까닭을 바로 맞춰 보여요.
-        setSnap((s) => (s?.members?.some((m) => m.userId === d.member.userId) ? { ...s, members: s.members.map((m) => (m.userId === d.member.userId ? { ...d.member } : m)) } : s));
+        setSnap(s => {
+          if (!s?.members) return s;
+          const members = s.members.some(m => m.userId === d.member.userId)
+            ? s.members.map(m => m.userId === d.member.userId ? d.member : m) : [...s.members, d.member];
+          return { ...s, members };
+        });
       } else if (msg.event === 'message.reactions') {
         const apply = (x) => (x.id === d.messageId ? { ...x, reactions: d.reactions } : x);
         setMessages((list) => list.map(apply));
         setSnap((s) => (s?.root ? { ...s, root: apply(s.root) } : s));
       } else if (msg.event === 'decision.created') {
+        setSnap(s => s && !s.root ? { ...s, decisions: [d, ...(s.decisions || []).filter(x => x.requestId !== d.requestId)] } : s);
         setMessages((list) => list.map((x) => (x.id === d.requestId ? { ...x, decision: d } : x)));
         onTurnChanged();
       }
@@ -635,6 +654,23 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     toast(t('mobile.room.decided'));
     onTurnChanged();
   };
+  // 질문 카드에서 판정과 사유를 한 번에(@app/lib/quickDecision.js, Mac 과 같은 길): 사유를 스레드 답글로 올리고(서버가 그 답으로 판정 요청을 만듦) 그 요청에 판정해요.
+  // 답글만 올라가고 판정이 실패하면 다시 누를 때 판정만 보내요(답글이 두 번 올라가지 않음). 실패는 알림 줄로도 알려요(카드가 내 차례에서 빠져 닫혀도 보이게).
+  const quickDecide = async (m, outcome, reason) => {
+    try {
+      await sendQuickDecision({
+        api: (method, path, body) => room.api(method, path, body),
+        decide: (request, picked, note, expectedAnswerRev) => room.api('POST', `/api/rooms/${roomId}/decisions`, { requestId: request.id, outcome: picked, note, expectedAnswerRev }),
+        roomId, question: m, basis: directBasis(m, me.id), outcome, reason,
+      });
+      toast(t('mobile.room.decided'));
+    } catch (e) {
+      toast(quickAttemptOf(roomId, m.id)?.request ? t('chat.msg.quickPartial') : errorText(e), 'bad');
+      throw e;
+    } finally {
+      onTurnChanged();
+    }
+  };
 
   // 북마크(나만 볼 수 있음): 글 번호만 이 폰에 저장하고, 알림 줄의 [보기]로 목록을 열어요.
   const toggleBookmark = async (m) => {
@@ -793,6 +829,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const reactStable = useStableCallback(react);
   const openFileStable = useStableCallback(openFile);
   const decideStable = useStableCallback(decide);
+  const quickDecideStable = useStableCallback(quickDecide);
+  // 판정할 사람이 스레드에 답글만 쓰고 아직 판정하지 않았으면(답글만으로는 판정이 끝나지 않음) 입력칸 위에 한 줄로 알리고, 누르면 채널의 판정 카드로 가요(Mac ThreadPanel 과 같음).
+  // 내가 직접 쓴 답글에서 생긴 요청만(내 차례 목록의 direct, 내 AI 초안에서 생긴 요청에는 띄우지 않음).
+  const openRequestId = threadId && onOpenRequest && canWrite && snap?.root && quickDecisionFor(snap.root, me.id)
+    ? directOpenRequestId(snap.root.questionDecisions, turn.list?.decisions, me.id)
+    : null;
   const closeStable = useStableCallback(closeQuestion);
   const jumpStable = useStableCallback(jump);
   const reviewDecision = useStableCallback((id) => onAskAi?.(id));
@@ -810,7 +852,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const refreshHead = async () => {
     try {
       const out = await room.api('GET', `/api/rooms/${roomId}?limit=1`);
-      if (out?.members) setSnap((s) => (s && !s.root ? { ...s, room: out.room ? { ...s.room, ...out.room } : s.room, members: out.members } : s));
+      if (out?.members) setSnap((s) => (s?.room?.id === roomId && !s.root ? { ...s, room: out.room ? { ...s.room, ...out.room } : s.room, members: out.members } : s));
     } catch { /* 다음 알림·다시 열기에서 맞춰요 */ }
   };
   const lead = !threadId && snap?.room;
@@ -895,6 +937,9 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const sub = threadId ? snap?.room?.title || '' : dm ? t('nav.lists.dm') : snap ? [t('room.members.head', { n: snap.members?.length || 0 }), stageName].filter(Boolean).join(' · ') : '';
   const [stageOpen, setStageOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  // 단계 담당자 지목 알림으로 열었으면(openStage) 채널을 받아 온 뒤 진행 단계 시트를 한 번 띄워요(담당자 수락·거절 자리, Mac 은 진행 현황).
+  const stageAsked = useRef(false);
+  useEffect(() => { if (openStage && stageRoom && !stageAsked.current) { stageAsked.current = true; setStageOpen(true); } }, [openStage, stageRoom]);
   const changeStage = async (id) => {
     if (!stageRoom || id === stageNow?.id) { setStageOpen(false); return; }
     try {
@@ -1002,7 +1047,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
                 mine={MINE[(turn.questions.has(m.id) ? 2 : 0) + (turn.decisions.has(m.id) ? 1 : 0)]}
                 remembered={m.authorIsAi && m.authorId === me.id ? remembered.get(m.id) || null : null} onForget={forgetLine}
                 onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={reactStable} onFile={openFileStable}
-                onReviewDecision={onAskAi && !dm ? reviewDecision : null} onDecide={decideStable} onAnswer={answer} onClose={closeStable} onJump={jumpStable} onProfile={onProfile}
+                onReviewDecision={onAskAi && !dm ? reviewDecision : null} onDecide={decideStable} onQuickDecide={canWrite ? quickDecideStable : null} onAnswer={answer} onClose={closeStable} onJump={jumpStable} onProfile={onProfile}
                 onRetry={retry} onDiscard={discard} onReactors={showReactors}
               />
             );
@@ -1063,6 +1108,11 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           </div>
           <span className="sr-only" role="status">{statusSay}</span>
           </>
+        ) : openRequestId ? (
+          <div className="status-line" role="status" title={t('chat.threadPanel.decisionLeft')}>
+            <span className="status-text">{t('chat.threadPanel.decisionLeft')}</span>
+            <button type="button" className="link-btn status-act" onClick={() => { haptic('tap'); onOpenRequest(openRequestId); }}>{t('chat.msg.qs.goDecide')}</button>
+          </div>
         ) : null}
         {pick ? (
           <div className="pick-bar" role="region" aria-label={t('chat.room.pickBar')}>
@@ -1221,13 +1271,21 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       <Sheet open={active && stageOpen && !!stageRoom} onClose={() => setStageOpen(false)} title={t('room.dlg.stages')}>
         {stageRoom ? (
           <>
+            {active && stageOpen && canWrite && <StageAssignment key={`${roomId}:${stageRoom.stageSeq}:${stageNow.assignment?.revision ?? 0}`}
+              snap={{ ...snap, messages: shown }} user={app?.user} stage={stageNow} room={room} toast={toast} refresh={refreshHead}
+              onUpdate={updated => setSnap(s => s?.room?.id === roomId && s.room.stageSeq === stageRoom.stageSeq
+                && (stageOf(s.room).assignment?.revision ?? 0) < (stageOf(updated).assignment?.revision ?? 0)
+                ? { ...s, room: { ...s.room, ...updated } } : s)}
+              onJump={id => { setStageOpen(false); setDetailsOpen(false); void jump(id, null, true); }} />}
             <p className="sheet-label">{canWrite ? t('chat.room.changeStage') : t('chat.room.viewStages')}</p>
             {roomStages(stageRoom).map((st, i, all) => {
               const on = st.id === stageNow?.id;
+              // 끝난 단계: 그 단계를 떠날 때의 담당자(있었으면)를 역할 옆에 남겨요(Mac 단계별 작업 관리와 같음).
+              const pastOwner = i < all.findIndex(x => x.id === stageNow?.id) ? pastOwnerName(st, snap?.members, t) : '';
               const body = (
                 <>
                   <span className={`stage-n${on ? ' now' : ''}`} aria-hidden="true">{i + 1}</span>
-                  <span className="sheet-item-text"><span>{stageLabelOf(st, t)}</span><small>{rolesText(st, i === all.length - 1)}</small></span>
+                  <span className="sheet-item-text"><span>{stageLabelOf(st, t)}</span><small>{[rolesText(st, i === all.length - 1), pastOwner && t('flow.assignment.pastOwner', { name: pastOwner })].filter(Boolean).join(' · ')}</small></span>
                   {on ? <Icon.Check size={18} className="choice-mark" /> : null}
                 </>
               );
