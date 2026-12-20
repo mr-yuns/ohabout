@@ -6423,8 +6423,8 @@ export function createRoomServer({
       if (typeof b.ai !== 'string' || !AGENT_AI_RE.test(b.ai)) throw bad();
       if (b.name !== undefined && typeof b.name !== 'string') throw bad();
       if (b.title !== undefined && typeof b.title !== 'string') throw bad();
-      // 표시 이름(40자)·세션 제목(80자): 줄바꿈·제어·방향 문자를 빼고 한 줄로
-      const line = (v, max) => [...String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
+      // 표시 이름(40자)·세션 제목(80자): 줄바꿈·제어·방향 문자를 빼고 폭 없는 글자(\u200b 등)는 지운 뒤 한 줄로
+      const line = (v, max) => [...String(v || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
       const name = line(b.name, 40);
       const title = line(b.title, AGENT_TITLE_MAX);
       const extra = kind === 'agent_done' ? (AGENT_STATES.includes(b.state) ? { state: b.state } : null) : (AGENT_NEEDS.includes(b.need) ? { need: b.need } : null);

@@ -43,7 +43,7 @@ export default {
   },
   svc_identity_moved: (p) => `The link to your ${p.provider || 'external'} account${p.label ? ` ${p.label}` : ''} was moved to another Oh! About account. If this wasn't you, check Service bots › Settings › Connections › [My account connections]`,
   svc_run_expired: (p) => `Couldn't run the request for ${bot(p)}. The owner's Mac was off for 24 hours`,
-  // My agent sessions (sent by the Mac): the title is the platform name, the body only the state (the server doesn't know session titles or content)
+  // My agent sessions (sent by the Mac): the title is 'platform name · session title' (sent by the Mac, one line of 80 characters, never stored or logged by the server; owner decision 2026-12-20), the body only the state (no conversation content)
   agent_done: (p) => (p.state === 'failed' ? "Couldn't finish the task" : p.state === 'limit' ? 'Stopped at the usage limit' : 'Finished the task'),
   agent_needs_you: (p) => (p.need === 'question' ? 'Waiting for your answer' : p.need === 'plan' ? 'Waiting for you to review the plan' : 'Waiting for your approval'),
   // Settings › Phone notifications › Send test (this phone only)

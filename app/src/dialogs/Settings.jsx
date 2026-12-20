@@ -1181,7 +1181,7 @@ function PhonePush({ onToast }) {
         {prefs ? (
           <>
             <div className="set-row">
-              <SetTitle title={t('settings.notify.agentDone')} desc={t('settings.notify.agentDoneDesc')} />
+              <SetTitle title={t('settings.notify.agentDone')} desc={prefs.enabled ? t('settings.notify.agentDoneDesc') : t('settings.notify.phoneOff')} />
               <Toggle checked={prefs.agentDone} disabled={!prefs.enabled} onChange={(v) => save({ agentDone: v })} label={t('settings.notify.agentDone')} />
             </div>
             <div className="set-row">

@@ -930,13 +930,13 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
       assert.equal((await send(b)).error.code, 'bad_request', JSON.stringify(b));
     }
     f.sent.length = 0;
-    const longTitle = `배포 스크립트\n점검하고\u0007 ${'가'.repeat(100)}`;
+    const longTitle = `배포\u200b 스크립트\n점검하고\u0007\ufeff ${'가'.repeat(100)}`;
     assert.equal((await send({ kind: 'agent_done', key, ai: 'claude', name: 'Claude\u202e Code', title: longTitle, state: 'done' })).queued, true);
     await until(() => f.sent.length === 1);
     const m = f.sent[0];
     assert.equal(m.token, IOS('a'), '보낸 사람 본인의 폰에만');
     const shownTitle = `배포 스크립트 점검하고 ${'가'.repeat(100)}`.slice(0, 80);
-    assert.equal(m.title, `Claude Code · ${shownTitle}`, '줄바꿈·제어 문자를 빼고 80자');
+    assert.equal(m.title, `Claude Code · ${shownTitle}`, '줄바꿈·제어·폭 없는 글자를 빼고 80자');
     assert.ok(!JSON.stringify(m.data).includes('배포'), '세션 제목은 알림 제목에만(data 에 없음)');
     assert.equal(m.body, '작업이 끝났어요');
     assert.equal(m.threadId, `agent-${key}`);
