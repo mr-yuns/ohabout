@@ -1739,3 +1739,125 @@ test('P2-1: 로그아웃이 아닌 세션 만료(다른 곳 비밀번호 변경�
   assert.match(main, /if \(!files\.every\(\(id\) => soloFiles\.staged\.get\(String\(id\)\)\?\.roomId === soloSlot\(key\)\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.attachedFileMissing'\)\), \{ code: 'bad_request', remote: true \}\);/);
   assert.match(main, /soloFileStaged: \(id\) => soloFiles\.staged\.has\(String\(id\)\),/);
 });
+
+// 2026-12-20: 폰 채널의 내 AI 입력창도 여러 파일(room.file 조각 → 그 방의 첨부 보관소 aiFiles → room.ask files). solo 와 같은 한도·묶음·청소 규칙
+async function roomFileKit({ withRoom = true } = {}) {
+  const kit = await fileKit();
+  const { t, piece } = kit;
+  let seq = 0;
+  const roomStaged = [];
+  if (withRoom) {
+    t.deps.roomFile = async (roomId, file) => { roomStaged.push([roomId, file.name]); return { id: `00000000-0000-4000-9000-${String((seq += 1)).padStart(12, '0')}`, name: file.name, size: file.bytes.length, image: file.bytes[0] === 0x89 }; };
+    t.deps.roomFileDrop = (id) => t.calls.push(['roomDrop', id]);
+    t.deps.roomFileReady = (roomId) => { t.calls.push(['roomReady', roomId]); if (roomId === 99) throw Object.assign(new Error('작업 공간을 먼저 열어 주세요.'), { code: 'no_workspace', remote: true }); };
+  }
+  t.deps.roomAsk = async (roomId, text, image, files) => { t.calls.push(['roomAsk', roomId, text, image ? 1 : 0, files]); };
+  t.deps.aiConsents = async () => ({ grants: [...['private', 'files', 'images'].map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null })), ...[3, 12, 99].map((roomId) => ({ provider: 'claude', version: 1, scope: 'workspace', roomId }))] });
+  const roomPiece = (bytes, upload, part, extra = {}) => { const { key, ...rest } = piece(bytes, upload, part, extra); return { roomId: 3, ...rest, ...extra }; };
+  const roomPut = async (bytes, upload, { from, batch, roomId } = {}) => {
+    const parts = Math.ceil(bytes.length / kit.REMOTE_FILE_PART);
+    let last;
+    for (let part = 0; part < parts; part += 1) last = t.resultOf(await t.ask('room.file', roomPiece(bytes, upload, part, { ...(part === 0 && batch ? { batch } : {}), ...(roomId ? { roomId } : {}) }), { from }));
+    return last;
+  };
+  return { ...kit, roomStaged, roomPiece, roomPut };
+}
+
+test('채널 내 AI 여러 파일(room.file): 조각을 받아 그 방의 보관소에 두고 room.ask 의 files 로 넣어요, info.attach.room 으로 알려요', async () => {
+  const { t, roomStaged, roomPut, put, REMOTE_FILE_PART } = await roomFileKit();
+  assert.ok(REMOTE_OPS.includes('room.file'));
+  assert.equal(remoteAiScope('room.file', { roomId: 3 }), null, '조각에는 동의 확인이 없고(solo.file 과 같음) 보내기(room.ask)에서 봄');
+  assert.equal(t.resultOf(await t.ask('info', {})).value.attach.room, true, '방에도 파일을 받는 Mac');
+  const doc = Buffer.alloc(REMOTE_FILE_PART + 9, 4);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const a = (await roomPut(doc, 'R'.repeat(20))).value;
+  const b = (await roomPut(png, 'S'.repeat(20))).value;
+  assert.deepEqual(roomStaged, [[3, 'RRRR.bin'], [3, 'SSSS.bin']]);
+  assert.equal(b.image, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'roomReady').map((c) => c[1]), [3, 3], '파일마다 첫 조각에서만 준비 확인');
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: '정리해 줘', files: [a.id, b.id] })).ok, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'roomAsk'), [['roomAsk', 3, '정리해 줘', 0, [a.id, b.id]]]);
+  assert.equal(t.r.phoneFiles.size, 0, '보낸 번호는 잊음');
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: '또', files: [a.id] })).error.code, 'bad_request', '한 번 넣은 번호는 다시 못 씀');
+  // 다른 방·다른 폰·작업에 올린 파일은 가리킬 수 없고, 방에 올린 파일을 작업에 쓸 수도 없음
+  const c = (await roomPut(png, 'T'.repeat(20))).value;
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 12, text: '다른 방', files: [c.id] })).error.code, 'bad_request');
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: '다른 폰', files: [c.id] }, { from: PHONE2 })).error.code, 'bad_request');
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '작업에', files: [c.id] })).error.code, 'bad_request');
+  const s = (await put(Buffer.from('solo'), 'U'.repeat(20))).value;
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: '작업 것', files: [s.id] })).error.code, 'bad_request');
+  // 작업 키 'room:3' 과 방 3 은 섞이지 않음
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'room:3', text: 'x', files: [c.id] })).error.code, 'bad_request');
+  assert.equal(t.calls.filter((x) => x[0] === 'roomAsk').length, 1, '거절한 요청은 실행부에 닿지 않음');
+  // 그 폰이 그 방에 받아 두고 이번에 넣지 않은 파일은 보내면 지워요(방 보관소의 것으로)
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: '글만' })).ok, true);
+  assert.ok(t.calls.some((x) => x[0] === 'roomDrop' && x[1] === c.id));
+  assert.ok(!t.calls.some((x) => x[0] === 'drop' && x[1] === c.id), '방 파일은 작업 보관소에서 지우지 않음');
+  assert.ok(t.r.phoneFiles.has(s.id), '작업에 받아 둔 파일은 그대로');
+  assert.ok(!t.lines.some((l) => l.includes('RRRR')), '앱 기록에 파일 이름 없음');
+});
+
+test('채널 내 AI 여러 파일: 동의(그림=images·그 밖=files)·준비 안 된 방은 첫 조각에서 거절·한도와 묶음은 solo 와 같음·실패 때 번호 처리', async () => {
+  const { t, roomStaged, roomPut, roomPiece, REMOTE_FILE_PART } = await roomFileKit();
+  const { AI_FILES_PER_MESSAGE, AI_FILE_MAX } = await import('../electron/aiFiles.mjs');
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]);
+  const doc = (await roomPut(Buffer.from('doc'), 'a'.repeat(20))).value;
+  const pic = (await roomPut(png, 'b'.repeat(20))).value;
+  const grants = (extra) => async () => ({ grants: [{ provider: 'claude', version: 1, scope: 'workspace', roomId: 3 }, ...extra.map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null }))] });
+  t.deps.aiConsents = grants(['images']);
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: 'x', files: [doc.id] })).error.code, 'consent_required', '그림이 아닌 파일은 files 동의');
+  t.deps.aiConsents = grants(['files']);
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: 'x', files: [pic.id] })).error.code, 'consent_required', '그림 파일은 images 동의');
+  t.deps.aiConsents = grants(['images']);
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: 'x', files: ['nope'] })).error.code, 'consent_required', '모르는 번호는 더 엄하게(파일로) 봄');
+  assert.equal(t.calls.filter((c) => c[0] === 'roomAsk').length, 0);
+  t.deps.aiConsents = grants(['files', 'images']);
+  // 작업 공간이 없거나 준비되지 않은 방: 첫 조각에서 막혀 보관소에 아무것도 두지 않음
+  const before = roomStaged.length;
+  const nope = t.resultOf(await t.ask('room.file', roomPiece(Buffer.alloc(REMOTE_FILE_PART + 1, 1), 'c'.repeat(20), 0, { roomId: 99 })));
+  assert.equal(nope.error.code, 'no_workspace');
+  assert.equal(roomStaged.length, before);
+  assert.equal(t.r.uploads.size, 0, '받는 중으로 두지 않음');
+  // 한도: 파일 하나 크기·한 묶음 개수(같은 묶음 안에서 셈)·방 번호 모양
+  assert.equal(t.resultOf(await t.ask('room.file', { roomId: 3, upload: 'd'.repeat(20), part: 0, parts: Math.ceil((AI_FILE_MAX + 1) / REMOTE_FILE_PART), size: AI_FILE_MAX + 1, data: '' })).error.code, 'too_big');
+  assert.equal(t.resultOf(await t.ask('room.file', { roomId: 'x', upload: 'e'.repeat(20), part: 0, parts: 1, size: 1, data: 'AA' })).error.code, 'bad_request');
+  const A = 'roomA'.padEnd(22, 'x');
+  const B = 'roomB'.padEnd(22, 'x');
+  for (let i = 0; i < AI_FILES_PER_MESSAGE; i += 1) t.r.phoneFiles.set(`r-${i}`, { key: 3, from: PHONE, batch: A, size: 1, image: false, at: Date.now() });
+  assert.equal((await roomPut(Buffer.from('x'), 'f'.repeat(20), { batch: A })).error.code, 'too_big');
+  assert.equal((await roomPut(Buffer.from('x'), 'g'.repeat(20), { batch: B })).ok, true, '새 묶음은 그 폰·그 방의 옛 묶음을 지우고 받음');
+  assert.ok(t.calls.some((c) => c[0] === 'roomDrop' && c[1] === 'r-0'));
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: 'x', files: Array.from({ length: AI_FILES_PER_MESSAGE }, (_, i) => `r-${i}`), image: { name: 'a.png', data: png.toString('base64') } })).error.code, 'bad_request', '없는 번호');
+  // 실패: 보관소가 이미 옮긴 번호만 잊고(다시 올리게), 옮기기 전 실패면 남겨 다시 올리지 않고 보냄
+  const f1 = (await roomPut(Buffer.from('one'), 'h'.repeat(20), { batch: B })).value;
+  const f2 = (await roomPut(Buffer.from('two'), 'i'.repeat(20), { batch: B })).value;
+  const staged = new Set([f2.id]);
+  t.deps.roomFileStaged = (id) => staged.has(id);
+  t.deps.roomAsk = async () => { throw Object.assign(new Error('지금은 보낼 수 없어요.'), { code: 'failed', remote: true }); };
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: 'x', files: [f1.id, f2.id] })).error.code, 'failed');
+  assert.ok(!t.r.phoneFiles.has(f1.id) && t.r.phoneFiles.has(f2.id));
+  // 30분 지나면 방 보관소에서도 지움
+  t.r.phoneFiles.get(f2.id).at -= 31 * 60e3;
+  await t.ask('info', {});
+  assert.ok(t.calls.some((c) => c[0] === 'roomDrop' && c[1] === f2.id));
+});
+
+test('채널 내 AI 옛 길: 옛 폰의 그림 한 장(image)은 그대로, 1.0.93 Mac(방 파일 실행부 없음)은 attach.room 없이 room.file 을 모름', async () => {
+  const { t } = await roomFileKit();
+  const img = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString('base64');
+  assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: '그림만', image: { name: 'a.png', data: img } })).ok, true);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'roomAsk').at(-1), ['roomAsk', 3, '그림만', 1, undefined], '옛 폰: files 인자 없이 예전 그대로');
+  const old = await roomFileKit({ withRoom: false });
+  const info = old.t.resultOf(await old.t.ask('info', {})).value;
+  assert.equal(info.attach.count > 0, true, '작업에는 여러 파일');
+  assert.equal(info.attach.room, undefined, '채널 내 AI 는 그림 한 장');
+  assert.equal(old.t.resultOf(await old.t.ask('room.file', { roomId: 3, upload: 'j'.repeat(20), part: 0, parts: 1, size: 1, data: 'AA' })).error.code, 'bad_op');
+  // Mac 실행부: 채널 입력창의 내 AI 첨부(aiFile:add → ai:chat)와 같은 보관소·같은 commit, 같은 준비 확인
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /roomFile: \(roomId, file\) => \{ needUser\(\); const id = roomNo\(roomId\); remoteRoomReady\(id\); return aiFiles\.stage\(id, file\); \},/);
+  assert.match(main, /roomFileDrop: \(id\) => aiFiles\.discard\(id\),/);
+  assert.match(main, /if \(!files\.every\(\(id\) => aiFiles\.staged\.get\(String\(id\)\)\?\.roomId === roomId\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.attachedFileMissing'\)\), \{ code: 'bad_request', remote: true \}\);/);
+  assert.match(main, /const ids = \[\.\.\.remoteImage\(aiFiles, roomId, image\), \.\.\.files\]; return ids\.length \? aiFiles\.commit\(roomId, ids\) : null;/);
+  const orch = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
+  assert.match(orch, /askFromPhone\(roomId, body, attach = \(\) => null\) \{\n\s+this\.phoneAskReady\(roomId\);/);
+});

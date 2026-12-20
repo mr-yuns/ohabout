@@ -194,6 +194,27 @@ export function fileProblems(picked, have, limits, haveBytes = 0) {
   return { add, problem };
 }
 
+/** Mac 이 알려 준 첨부 한도(info.attach): 파일 하나 size, 한 번에 count 개, 받아 두는 전체 total. 옛 Mac(없음)이면 null(그림 한 장) */
+export function attachLimits(info) {
+  const a = info?.attach;
+  if (!(a && Number.isSafeInteger(a.size) && a.size > 0 && Number.isSafeInteger(a.count) && a.count > 0)) return null;
+  // total: 한 번에 보낼 파일 전체 크기(Mac 의 받아 두는 상한, 감사 P2-5). 알려 주지 않은 Mac 은 확인하지 않아요
+  return { size: a.size, count: a.count, ...(Number.isSafeInteger(a.total) && a.total > 0 ? { total: a.total } : {}) };
+}
+
+/**
+ * 이 Mac 에서 그 입력창에 붙일 수 있는 것(순수): 여러 파일의 한도, 또는 null(예전처럼 128KB 이하 그림 한 장).
+ * kind 'solo'(작업 입력칸): info.attach 가 있는 Mac(1.0.93~). kind 'room'(채널의 내 AI): info.attach.room 도 있는 Mac 만.
+ */
+export function attachFor(info, kind) {
+  const limits = attachLimits(info);
+  if (!limits) return null;
+  return kind === 'room' && info.attach.room !== true ? null : limits;
+}
+
+// 보내기 한 묶음의 번호(무작위 16바이트 base64url, Mac 의 solo.file·room.file batch): 다시 시도해도 같은 값, 새 묶음이면 Mac 이 보내지 않은 옛 묶음을 지움
+export const newBatch = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
 // ---------- 승인
 
 const MAC_ONLY = { off: 'mobile.aiState.macOnlyOff', form: 'mobile.aiState.macOnlyForm', long: 'mobile.aiState.macOnlyLong' };

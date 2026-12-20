@@ -22,7 +22,8 @@ import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
-import { aiName, fileProblems, imageProblem } from './aiState.js';
+import { aiName, attachFor, fileProblems, imageProblem, newBatch } from './aiState.js';
+import { readMacOnce } from './macRead.js';
 import { sniffImage } from '../../../app/electron/previewKind.mjs';
 import { fileSize } from '@app/lib/format.js';
 import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
@@ -548,11 +549,41 @@ export function AiImageChip({ image, onRemove }) {
   );
 }
 
-/** 내 AI 입력칸: 글과 128KB 이하의 그림 하나. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다. */
-export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null }) {
+const NO_FILES = { size: 0, count: 0 };
+
+/**
+ * 이 Mac 에서 이 범위의 입력칸에 붙일 수 있는 것(Mac 정보 info.attach → aiState attachFor): 여러 파일의 한도, 또는 null(옛 Mac: 그림 한 장).
+ * 작업(solo)은 info.attach 가 있는 Mac, 채널의 내 AI(room)는 info.attach.room 도 있는 Mac 만. Mac 이 바뀌거나 다시 켜지면 다시 읽어요.
+ */
+function useAttachLimits(remote, mac, kind) {
+  const [got, setGot] = useState(null); // { sid, info }: 받은 Mac 의 것만 써요(다른 Mac 을 고르면 그 Mac 의 답이 올 때까지 그림 한 장)
+  const sid = mac?.sid || '';
+  const gen = remote?.macGen;
+  useEffect(() => {
+    if (!sid || typeof remote?.info !== 'function') return undefined;
+    let live = true;
+    // 같은 Mac 이 다시 켜지면(gen) 다시 읽되, 그동안은 받아 둔 값을 그대로 써서 첨부해 둔 파일이 사라지지 않게
+    readMacOnce(remote, 'info', () => remote.info()).then((v) => { if (live) setGot({ sid, info: v }); }, () => { /* 읽지 못하면 받아 둔 값 그대로 */ });
+    return () => { live = false; };
+  }, [remote, sid, gen]);
+  const info = got && got.sid === sid ? got.info : null;
+  return useMemo(() => attachFor(info, kind), [info, kind]);
+}
+
+/**
+ * 내 AI 입력칸: 글과 첨부. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다.
+ * limits(이 Mac 이 이 범위에 여러 파일을 받으면, useAttachLimits): 새 작업 시트와 같은 [파일 첨부]·파일 타일·진행 줄·실패한 파일 이름·다시 시도 때 받은 번호 다시 쓰기.
+ * 없으면(옛 Mac) 예전처럼 128KB 이하 그림 하나.
+ */
+export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null, limits = null }) {
   const { t } = useT();
   const [text, setText] = useState('');
   const { image, setImage, pick } = useAiImage((why) => toast(why, 'bad'));
+  const attach = useAiFiles(limits || NO_FILES, (why) => { haptic('bad'); toast(why, 'bad'); });
+  const [filing, setFiling] = useState(null); // 파일을 Mac 에 보내는 중: { n, total, pct }
+  // 다시 시도: Mac 이 이미 받아 준 첨부 번호를 파일마다 기억해 다시 올리지 않아요. batch 는 이 보내기 묶음의 번호(보내면 새로)
+  const uploaded = useRef(null); // { batch, ids: Map(첨부 타일 key → 첨부 번호) }
+  useEffect(() => { if (!limits) { attach.clear(); uploaded.current = null; } }, [!!limits]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const input = useRef(null);
@@ -561,20 +592,32 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   useAutoGrow(input, text, composerMax); // 대화방 입력칸과 같은 높이 한도
   const over = text.length > TEXT_MAX;
   const canSend = !disabled && !sending && !!text.trim() && !over;
+  const filesArg = (list) => {
+    if (!uploaded.current) uploaded.current = { batch: newBatch(), ids: new Map() };
+    const memo = uploaded.current;
+    const onProgress = ({ file, files, sent, total }) => setFiling({ n: file + 1, total: files, pct: total ? Math.floor((sent * 100) / total) : 100 });
+    const onUploaded = (i, id) => { if (list[i]) memo.ids.set(list[i].key, id); };
+    return { files: list.map((x) => ({ name: x.name, blob: x.blob, image: x.image, ...(memo.ids.has(x.key) ? { id: memo.ids.get(x.key) } : {}) })), onProgress, onUploaded, batch: memo.batch };
+  };
   const submit = async () => {
     if (!canSend) return;
     haptic('tap');
     setSending(true);
-    const t = toWire(text).trim(); // 글머리표 "• " 는 마크다운 "- " 로
+    const body = toWire(text).trim(); // 글머리표 "• " 는 마크다운 "- " 로
     const typed = text;
     const img = image;
+    // 여러 파일은 다 보낼 때까지 타일에 진행을 겹쳐 두고(뺄 수 없음), 보내면 비워요. 실패하면 그대로 남아 다시 보낼 수 있어요
+    const list = limits ? attach.files : [];
     setText('');
     setImage(null);
     try {
-      await onSend(t, img ? { name: img.name, bytes: img.bytes } : null);
+      const picture = img ? { name: img.name, bytes: img.bytes } : null;
+      await onSend(body, list.length ? { ...filesArg(list), ...(picture ? { image: picture } : {}) } : picture);
+      if (list.length) { uploaded.current = null; attach.clear(); }
     } catch (e) {
       haptic('bad');
-      toast(errorText(e), 'bad');
+      if (e?.code === 'bad_request' && !e?.file) uploaded.current = null; // Mac 이 받아 둔 번호를 찾지 못함(30분 지남·Mac 다시 켬): 다음엔 다시 올려요
+      toast(e?.file ? t('mobile.aiParts.fileSendFailed', { name: e.file, reason: errorText(e) }) : errorText(e), 'bad');
       // 보내지 못했으면(내 AI 를 고르지 않은 대화·Mac 꺼짐 등) 쓴 글과 그림을 칸에 되돌립니다. 그사이 새로 쓴 글이 있으면 덮지 않습니다.
       setText((now) => (now ? now : typed));
       // 그림 미리보기 주소는 칸을 비울 때 풀렸으므로 같은 바이트로 다시 만듭니다.
@@ -586,6 +629,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
       });
     } finally {
       setSending(false);
+      setFiling(null);
     }
   };
   const stop = async () => {
@@ -597,9 +641,12 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   return (
     <div className={`composer ai-composer${disabled ? ' off' : ''}`}>
       {queued > 0 ? <p className="ai-queued">{t('mobile.aiParts.queued', { n: queued })}</p> : null}
+      {filing ? <p className="ai-queued" role="status">{t('mobile.aiParts.fileSending', filing)}</p> : null}
+      {/* 그림 칩은 옛 Mac 의 그림 한 장(새 Mac 이면 [파일 첨부]로 붙여 타일로 보여요. Mac 정보를 받기 전에 붙인 그림은 그대로 함께 보내요) */}
       <AiImageChip image={image} onRemove={() => setImage(null)} />
-      {/* Mac 작업 화면 입력칸과 같은 카드: 위에 글 칸, 아래 도구 줄 [그림 붙이기] · (승인 방식 칩, foot) ……… (플랫폼 칩, chip) · 보내기/멈추기(ui/composer.css) */}
+      {/* Mac 작업 화면 입력칸과 같은 카드: 위에 (첨부한 파일 타일, 채널 입력칸과 같은 자리) 글 칸, 아래 도구 줄 [첨부] · (승인 방식 칩, foot) ……… (플랫폼 칩, chip) · 보내기/멈추기(ui/composer.css) */}
       <div className="composer-card">
+        {limits ? <AiFileTiles files={attach.files} busy={sending} onRemove={attach.remove} /> : null}
         <div className="composer-text">
         <textarea
           ref={setInput} className="composer-input" rows={1} value={text} disabled={disabled} placeholder={placeholder}
@@ -608,7 +655,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
         />
         </div>
         <div className="composer-tools">
-          <AiAttachButton disabled={disabled} onFile={pick} />
+          <AiAttachButton disabled={disabled || (!!limits && sending)} {...(limits ? { onFiles: attach.add } : { onFile: pick })} />
           {foot}
           <span className="grow" />
           {/* 플랫폼 칩과 보내기(멈추기)는 한 묶음: 한 줄에 다 안 들어가면 둘이 함께 다음 줄 오른쪽으로 내려가요(tasks.css .ai-composer-end) */}
@@ -650,6 +697,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const openReview = useCallback((r) => { setInfoOpen(false); setReview({ scope: 'uncommitted', ...r, n: Date.now() }); }, []);
   const remote = room.remote;
   const { macs, mac, off } = useMacs(remote);
+  const attachLimits = useAttachLimits(remote, mac, scope.kind); // 이 Mac 이 이 입력칸에 여러 파일을 받는지(옛 Mac 은 그림 한 장)
   const { data: limits, refresh: refreshLimits } = useLimitsRefresh(room, mac?.sid || '', !!mac && !off); // 이 에이전트의 사용 한도(한도를 모르는 에이전트는 정보 시트에만 "볼 수 없어요")
   const limit = platformOf(limits, ai);
   const s = useAiScope({ room, remote, scope });
@@ -711,9 +759,10 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
     nearBottom.current = true;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   };
-  const send = async (text, image) => {
+  // att: 옛 그림 한 장 또는 여러 파일(AiComposer), aiFeed.send 가 둘 다 받아요
+  const send = async (text, att) => {
     nearBottom.current = true;
-    await s.send(text, image);
+    await s.send(text, att);
   };
   const retry = (e) => { s.drop(e.id); send(e.text).catch((err) => toast(errorText(err), 'bad')); };
 
@@ -782,7 +831,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       <StatusStrip live={liveShown ? <LiveText since={s.live.since} waiting={liveWaiting} parts={s.live.parts} dockIds={dock.ctx.ids} /> : null}
         tasks={!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg) ? s.extra.tasks : NO_TASKS}
         skew={s.skew} since={lastMeAt} scope={typeof scope === 'object' ? JSON.stringify(scope) : String(scope)} open={tasksOpen} onOpen={setTasksOpen} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} />
-      {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} />}
+      {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} limits={attachLimits} />}
     </div>
     </BoardList.Provider>
     </AgentOpen.Provider>

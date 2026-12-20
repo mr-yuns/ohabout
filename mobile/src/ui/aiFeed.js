@@ -150,13 +150,18 @@ export class ScopeFeed extends Store {
     return true;
   }
 
-  /** 보내기: 내 말을 먼저 '보내는 중'으로 그리고, Mac이 기록에 남긴 내 말이 오면 그 줄로 바꿉니다. */
-  async send(text, image = null) {
-    const local = { id: `local-${Date.now()}-${rid()}`, type: 'me', text, local: true, at: new Date().toISOString(), ...(image ? { files: [{ name: image.name, image: true }] } : {}) };
+  /**
+   * 보내기: 내 말을 먼저 '보내는 중'으로 그리고, Mac이 기록에 남긴 내 말이 오면 그 줄로 바꿉니다.
+   * att: 옛 그림 한 장 { name, bytes }, 또는 { image } · { files, onProgress, onUploaded, batch }(새 Mac 의 여러 파일, remote.solo.send·room.ask 와 같은 모양)
+   */
+  async send(text, att = null) {
+    const o = att?.bytes ? { image: att } : att || {};
+    const shown = [...(o.image ? [{ name: o.image.name, image: true }] : []), ...(o.files || []).map((f) => ({ name: f.name, image: !!f.image }))];
+    const local = { id: `local-${Date.now()}-${rid()}`, type: 'me', text, local: true, at: new Date().toISOString(), ...(shown.length ? { files: shown } : {}) };
     this.set({ entries: [...this.state.entries, local], notice: '' });
     const mark = (patch) => this.set({ entries: this.state.entries.map((x) => (x.id === local.id ? { ...x, ...patch } : x)) });
     try {
-      await this.api.send(text, image ? { image } : {});
+      await this.api.send(text, o);
       mark({ sent: true });
     } catch (e) {
       mark({ failed: message(e) });

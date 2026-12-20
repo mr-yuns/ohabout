@@ -34,7 +34,7 @@ test('입력칸 연결: 채널 입력칸·내 AI 입력칸·새 작업 칸이 �
   const ai = read('../src/ui/AiParts.jsx');
   assert.match(ai, /useListInput\(\)/);
   assert.match(ai, /ref=\{setInput\}/);
-  assert.match(ai, /const t = toWire\(text\)\.trim\(\)/);
+  assert.match(ai, /const body = toWire\(text\)\.trim\(\)/); // 내 AI 입력칸도 body(실패한 파일 이름을 알리는 t 와 겹치지 않게, 2026-12-20)
   const home = read('../src/ui/HomeAi.jsx');
   assert.match(home, /<AutoTextarea ref=\{listRef\}/);
   assert.match(home, /const body = toWire\(text\)\.trim\(\)/);

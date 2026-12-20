@@ -30,7 +30,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -648,7 +648,9 @@ export class RemoteAi {
     this.lastPrefs = null;
     this.uploads = new Map(); // (폰|올리기 번호) → 받는 중인 파일 { key, name, size, parts, next, chunks, hash, at, batch }
     this.doneUploads = new Map(); // (폰|올리기 번호) → 다 받은 올리기 { key, size, promise, at } (마지막 조각이 다시 오면 같은 답, 2분)
-    this.phoneFiles = new Map(); // 받아 둔 파일의 첨부 번호 → { key, from, batch, size, image, at } (그 폰이 그 작업의 solo.send 에서만 씀)
+    // 받아 둔 파일의 첨부 번호 → { key, from, batch, size, image, at } (그 폰이 그 범위의 solo.send·room.ask 에서만 씀).
+    // key: 작업 키(글자) 또는 방 번호(숫자). 늘 === 로 견줘 작업 키 'room:5' 와 방 5 가 섞이지 않아요
+    this.phoneFiles = new Map();
     this.sweepTimer = null;
   }
 
@@ -666,10 +668,11 @@ export class RemoteAi {
     this.sweepTimer?.unref?.(); // 이 타이머 때문에 앱이 끝나지 못하는 일이 없게
   }
 
-  // 받아 둔 파일 하나를 잊고 Mac 첨부 보관소의 임시 파일(디스크)도 지워요
+  // 받아 둔 파일 하나를 잊고 Mac 첨부 보관소의 임시 파일(디스크)도 지워요(작업은 soloFiles, 채널 내 AI 는 aiFiles)
   #dropFile(id) {
+    const f = this.phoneFiles.get(id);
     this.phoneFiles.delete(id);
-    try { this.deps.soloFileDrop?.(id); } catch { /* 이미 없음 */ }
+    try { (typeof f?.key === 'number' ? this.deps.roomFileDrop : this.deps.soloFileDrop)?.(id); } catch { /* 이미 없음 */ }
   }
 
   // 받는 중(밝힌 크기)과 받아 두고 보내지 않은 파일의 합(PHONE_FILES_TOTAL 과 견줌)
@@ -680,7 +683,7 @@ export class RemoteAi {
     return n;
   }
 
-  /** solo.send 의 files: 그 폰이 이 작업에 올려 둔 첨부 번호만(Mac 화면에서 붙인 파일·다른 폰이 올린 파일은 가리킬 수 없음) */
+  /** solo.send·room.ask 의 files: 그 폰이 이 범위(작업 키·방 번호)에 올려 둔 첨부 번호만(Mac 화면에서 붙인 파일·다른 폰·다른 범위에 올린 파일은 가리킬 수 없음) */
   #phoneFileIds(key, v, from) {
     if (v === undefined || v === null) return [];
     if (!Array.isArray(v) || v.length > AI_FILES_PER_MESSAGE) throw refuse('bad_request', t('main.remoteAi.attachedFileMissing'));
@@ -691,7 +694,7 @@ export class RemoteAi {
 
   #attachKinds(op, a) {
     const kinds = { images: !!a.image, files: false };
-    if (op !== 'solo.send' || !Array.isArray(a.files)) return kinds;
+    if ((op !== 'solo.send' && op !== 'room.ask') || !Array.isArray(a.files)) return kinds;
     for (const id of a.files) {
       const f = typeof id === 'string' ? this.phoneFiles.get(id) : null;
       if (f?.image) kinds.images = true; else kinds.files = true; // 모르는 번호는 실행 때 거절하지만, 동의는 더 엄하게(파일로) 봐요
@@ -700,7 +703,8 @@ export class RemoteAi {
   }
 
   /**
-   * 파일 한 조각(solo.file): { key, upload, part, parts, size, data, name?(0번), batch?(0번), hash?(마지막) }.
+   * 파일 한 조각(solo.file: { key, … } · room.file: { roomId, … }): { upload, part, parts, size, data, name?(0번), batch?(0번), hash?(마지막) }.
+   * key 는 작업 키(글자) 또는 방 번호(숫자, 채널의 내 AI). 한도·묶음·청소 규칙은 두 범위가 같아요.
    * 조각은 차례대로만 받고(이미 받은 조각이 다시 오면 그대로 받았다고만 답함), 다 받으면 크기·SHA-256 을 확인해 그 작업의 첨부로 둬요.
    * 다 받은 올리기의 마지막 조각이 다시 오면(답을 놓친 폰) 2분 동안 같은 결과를 돌려줘요(한 조각짜리 파일도 두 번 두지 않음).
    * batch: 폰이 보내기 한 묶음(다시 시도해도 같은 값)에 붙인 번호. 같은 폰이 같은 작업에 새 묶음을 시작하면 보내지 않은 옛 묶음의 파일을 지우고,
@@ -709,7 +713,9 @@ export class RemoteAi {
    */
   async #filePart(key, a, from) {
     const d = this.deps;
-    if (!d.soloFile) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+    const room = typeof key === 'number';
+    const stage = room ? d.roomFile : d.soloFile;
+    if (!stage) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
     this.#sweepFiles();
     const broken = () => refuse('bad_request', t('main.remoteAi.fileBroken'));
     const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
@@ -727,7 +733,9 @@ export class RemoteAi {
     }
     let u = this.uploads.get(slot);
     if (a.part === 0 && !u) {
-      if (d.soloKnown && !d.soloKnown(key)) throw refuse('bad_request', t('main.remoteAi.taskNotFound'));
+      if (!room && d.soloKnown && !d.soloKnown(key)) throw refuse('bad_request', t('main.remoteAi.taskNotFound'));
+      // 채널의 내 AI: 작업 공간이 없거나 준비되지 않았으면(room.ask 가 거절할 상태) 첫 조각에서 막아 헛되이 다 올리지 않게
+      if (room) d.roomFileReady?.(key);
       const batch = typeof a.batch === 'string' && UPLOAD_ID.test(a.batch) ? a.batch : '';
       // 같은 폰이 같은 작업에 새 묶음을 시작: 보내지 않은 옛 묶음의 파일은 버려진 것이라 지워요
       if (batch) for (const [id, f] of this.phoneFiles) if (f.key === key && f.from === phone && f.batch !== batch) this.#dropFile(id);
@@ -761,7 +769,7 @@ export class RemoteAi {
     // 보관소에 두는 동안 같은 마지막 조각이 다시 와도 같은 약속을 기다려요(두 번 두지 않음)
     const entry = { key, size: a.size, at: this.now() };
     entry.promise = (async () => {
-      const rec = await d.soloFile(key, { name: u.name, bytes: all });
+      const rec = await stage(key, { name: u.name, bytes: all });
       this.phoneFiles.set(rec.id, { key, from: phone, batch: u.batch, size: all.length, image: !!rec.image, at: this.now() });
       return { id: rec.id, name: str(rec.name, 200), size: rec.size, image: !!rec.image };
     })();
@@ -961,8 +969,9 @@ export class RemoteAi {
   async #execute(op, a, from) {
     const d = this.deps;
     switch (op) {
-      // attach: 새 작업에 여러 파일을 받는 Mac(solo.file). 옛 Mac 은 없어 폰이 그림 한 장(128KB)만 붙여요.
-      case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals, ...(d.soloFile ? { attach: { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL } } : {}) };
+      // attach: 작업(새 작업·작업 입력칸)에 여러 파일을 받는 Mac(solo.file). 옛 Mac 은 없어 폰이 그림 한 장(128KB)만 붙여요.
+      // attach.room: 채널의 내 AI(room.ask)에도 여러 파일을 받는 Mac(room.file). 없으면(1.0.93) 폰은 채널 내 AI 에 예전 그림 한 장만 붙여요.
+      case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals, ...(d.soloFile ? { attach: { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL, ...(d.roomFile ? { room: true } : {}) } } : {}) };
       // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요. force: 폰 에이전트 탭의 [새로고침](모두 다시 읽음, 5초 안에 거듭 누르면 방금 값)
       case 'limits': return d.limits ? await d.limits(a?.force === true) : { platforms: [] };
       // 작업 공간 규칙(설정 › 작업 공간)을 폰 설정에서 보기만(폰 점검 PR-07). 바꾸는 요청은 받지 않아요.
@@ -1054,12 +1063,23 @@ export class RemoteAi {
       }
       case 'solo.stop': return { stopped: !!(await d.soloStop(soloKeyArg(a.key))) };
       case 'solo.watch': return this.watchView(from, soloKeyArg(a.key));
+      case 'room.file': return this.#filePart(roomArg(a.roomId), a, from);
+      // 채널의 내 AI 에게 묻기: 글과 옛 그림 한 장(image), 새 폰은 먼저 이 방에 올려 둔 파일 files(solo.send 와 같은 규칙)
       case 'room.ask': {
         const roomId = roomArg(a.roomId);
         const text = textArg(a.text);
         const image = imageArg(a.image);
+        const files = this.#phoneFileIds(roomId, a.files, from);
+        if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, roomId);
-        await d.roomAsk(roomId, text, image);
+        try {
+          await d.roomAsk(roomId, text, image, ...(files.length ? [files] : []));
+        } catch (e) {
+          for (const id of files) if (d.roomFileStaged && !d.roomFileStaged(id)) this.phoneFiles.delete(id);
+          throw e;
+        }
+        for (const id of files) this.phoneFiles.delete(id);
+        for (const [id, f] of this.phoneFiles) if (f.key === roomId && f.from === (from || '')) this.#dropFile(id);
         return { queued: true };
       }
       // 문장 다듬기(폰 입력창 [+] › 문장 다듬기, 폰 점검 PR-06): Mac 입력창의 [문장 다듬기]와 같은 길(ai:rewrite → orchestrator.rewrite). 결과 글만 돌려주고 보내지 않아요.

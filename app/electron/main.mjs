@@ -1512,6 +1512,12 @@ const remoteAi = new RemoteAi({
       return runManage((opts) => orchestrator.solo.manage(action, [k], { ...opts, confirmed: action === 'delete' }));
     },
     roomAsk: remoteRoomAsk,
+    // 폰 채널의 내 AI 의 여러 파일(room.file): Mac 채널 입력창의 내 AI 첨부(aiFile:add)와 같은 보관소(aiFiles, 방마다)에 두고 room.ask 의 files 로 commit 해요.
+    // 첫 조각에서 room.ask 와 같은 준비 확인(작업 공간 없음·플랫폼 준비 안 됨)으로 막아 헛되이 다 올리지 않게
+    roomFileReady: (roomId) => { needUser(); remoteRoomReady(roomNo(roomId)); },
+    roomFile: (roomId, file) => { needUser(); const id = roomNo(roomId); remoteRoomReady(id); return aiFiles.stage(id, file); },
+    roomFileDrop: (id) => aiFiles.discard(id),
+    roomFileStaged: (id) => aiFiles.staged.has(String(id)), // 보내기가 실패했을 때 이미 요청 폴더로 옮긴 번호를 가려 잊게(solo 와 같음)
     // 문장 다듬기(폰): 화면의 ai:rewrite 와 같은 검사·같은 실행
     roomRewrite: (roomId, text, style) => { needUser(); if (!orchestrator.me) throw localError(t('main.app.signUse')); return orchestrator.rewrite(roomNo(roomId), cleanText(text, 20000, 'rewriteBody'), style); },
     // AI에게 묻기·메시지 찾기(폰): 화면과 같은 검사·같은 실행(startAsk), 폰이 정하는 값은 질문·워크스페이스·앞선 쌍뿐
@@ -1744,17 +1750,24 @@ async function remoteSoloSend(rawKey, text, image, files = []) {
   orchestrator.solo.chat(c, body, attach, null, '', null);
   return true;
 }
-// 폰에서 채널의 내 AI 에게 묻기: ai:chat 과 같은 경로(고른 글·명령 없이 글과 작은 그림만). 채널에 올리는 일은 폰이 방 서버로 직접 합니다.
-async function remoteRoomAsk(rawRoom, text, image) {
+// 폰에서 채널의 내 AI 에게 묻기: ai:chat 과 같은 경로(고른 글·명령 없이 글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files). 채널에 올리는 일은 폰이 방 서버로 직접 합니다.
+async function remoteRoomAsk(rawRoom, text, image, files = []) {
   needUser();
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
+  remoteRoomReady(roomId);
+  // 폰이 가리킨 받아 둔 파일이 이 방의 보관소에 다 있어야 보내요(remoteSoloSend 와 같음): 하나라도 없으면 bad_request 로 거절해 폰이 다시 올리게 해요
+  if (!files.every((id) => aiFiles.staged.get(String(id))?.roomId === roomId)) throw Object.assign(localError(t('main.remoteAi.attachedFileMissing')), { code: 'bad_request', remote: true });
+  orchestrator.askFromPhone(roomId, body, () => { const ids = [...remoteImage(aiFiles, roomId, image), ...files]; return ids.length ? aiFiles.commit(roomId, ids) : null; });
+  return true;
+}
+// 폰이 채널의 내 AI 에 묻거나 파일을 올리기 전의 확인(room.ask·room.file 첫 조각이 같이 씀)
+function remoteRoomReady(roomId) {
   // 작업 공간 차례라 작업 공간 플랫폼의 준비로 봐요(4단계 잔여 L2, 봇 플랫폼 기본 인자에 기대지 않게 늘 드러내 넘김)
   const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId));
   if (why) throw localError(t('main.app.workAreaCantUsed', why));
-  // 작업 공간은 [작업 공간 열기]로만 생겨요. 작업 공간이 없는 방의 요청(옛 폰의 room.ask 포함)은 열지 않고, 옛 폰도 읽을 수 있게 오류 글로 안내해요(orchestrator.askFromPhone).
-  orchestrator.askFromPhone(roomId, body, () => { const ids = remoteImage(aiFiles, roomId, image); return ids.length ? aiFiles.commit(roomId, ids) : null; });
-  return true;
+  // 작업 공간은 [작업 공간 열기]로만 생겨요. 작업 공간이 없는 방의 요청(옛 폰의 room.ask 포함)은 열지 않고, 옛 폰도 읽을 수 있게 오류 글로 안내해요(orchestrator.phoneAskReady).
+  orchestrator.phoneAskReady(roomId);
 }
 orchestrator.on('review', (roomId, entry) => {
   if (win && !win.isFocused() && notifySupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.draftTitle'), body: entry.title }).show();
