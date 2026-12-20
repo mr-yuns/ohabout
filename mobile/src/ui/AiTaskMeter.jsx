@@ -107,7 +107,7 @@ function useChipRoom(el) {
 }
 
 /**
- * 작업 화면 입력칸의 두 칩(승인 방식·플랫폼)을 남는 폭에 맞춰요: 말줄임으로 글자 가운데를 자르지 않고, 추론 강도 → 모델 → 승인 방식 글 차례로 통째로 빼요.
+ * 작업 화면 입력칸의 두 칩(승인 방식·플랫폼)을 남는 폭에 맞춰요: 말줄임으로 글자 가운데를 자르지 않고, 추론 강도 → 승인 방식 글(방패만 남김) → 모델 글 차례로 통째로 빼요.
  * → { ais, measure(ref), show: { mode, model, effort }, mode, model, effort }
  */
 export function useChipFit(room, ai, task) {

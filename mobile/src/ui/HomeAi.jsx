@@ -578,7 +578,7 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, fromPush = 
   const folder = folderName(row.cwd || cwd);
   // 입력칸 아래 줄: 왼쪽 승인 방식(보기만), 오른쪽 플랫폼 칩(모델·추론 강도, Mac 작업 화면의 플랫폼 칩)
   const task = useTaskOptions(room, sKey, toast);
-  // 두 칩을 남는 폭에 맞춤(좁으면 추론 강도 → 모델 → 승인 방식 글 차례로 통째로 뺌, 단계 C G3)
+  // 두 칩을 남는 폭에 맞춤(좁으면 추론 강도 → 승인 방식 글 → 모델 글 차례로 통째로 뺌, 단계 C G3)
   const chipFit = useChipFit(room, ai, task);
   // 작업 정보 시트의 작업 동작(이름 바꾸기·갈래·삭제): 삭제하면 목록으로 돌아가요.
   const actions = useTaskActions({ remote: room.remote, toast, onOpen, reload: async (id) => {

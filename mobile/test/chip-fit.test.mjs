@@ -67,6 +67,7 @@ test('승인 방식 칩(fit): 짧은 이름, 좁으면 방패만(화면 읽기�
   assert.match(html, new RegExp(`aria-label="[^"]*${ko('main.aiOptions.claudeMode.acceptEdits.label')}`));
   const tiny = renderToStaticMarkup(React.createElement(meter.TaskModeChip, { ai: 'claude', task: task('acceptEdits'), fit: { ...fit, show: { mode: false } } }));
   assert.doesNotMatch(tiny, /<span>/, '방패와 ▾ 만');
+  assert.match(tiny, new RegExp(`aria-label="[^"]*${ko('main.aiOptions.claudeMode.acceptEdits.label')}`), '글이 빠져도 화면 읽기는 승인 방식 전체 이름');
 });
 
 test('작업 화면이 두 칩에 같은 맞추기 값을 주고, 칩 CSS 는 퍼센트 상한 없이(fit)', () => {
@@ -77,6 +78,7 @@ test('작업 화면이 두 칩에 같은 맞추기 값을 주고, 칩 CSS 는 �
   const css = read('../src/ui/tasks.css');
   assert.match(css, /\.ai-meter\.fit \{ max-width: none;/);
   assert.match(css, /\.ai-chip\.fit \{ max-width: none; \}/);
+  assert.match(read('../src/ui/aiChip.css'), /@media \(max-width: 359px\) \{ \.ai-chip:not\(\.fit\) \.ai-chip-model \{ display: none; \} \}/, '좁은 폰에서도 맞춘 칩은 모델 글을 JS 가 정함');
   const shot = read('../scripts/ui-shot.mjs');
   assert.doesNotMatch(shot, /name: '기본 모델'/, '촬영용 가짜 Mac 도 실제 모델 이름');
 });

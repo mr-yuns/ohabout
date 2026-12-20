@@ -1,6 +1,7 @@
 // 입력칸 도구 줄의 칩 맞추기(순수 함수, 설계 agent-activity 단계 C G3).
 // 좁은 폭에서 칩 글을 말줄임으로 자르면 "Codex ᄀ"처럼 글자 가운데가 잘려요. 대신 글자 폭을 어림해, 남는 폭에 들어가지 않으면
-// 덜 중요한 조각부터 통째로 빼요: 추론 강도 → 모델 → 승인 방식 글. 아이콘·자물쇠·▾ 는 늘 남아요(누르면 시트에 모두 있어요).
+// 덜 중요한 조각부터 통째로 빼요: 추론 강도 → 승인 방식 글(방패만 남김) → 그래도 모자라면 모델 글(2026-12-20 소유자 결정: 모델 이름을 더 오래 보여요).
+// 모델 글까지 빠져 자리가 생기면 승인 방식 글은 다시 넣어 봐요. 아이콘·자물쇠·▾ 는 늘 남아요(누르면 시트에 모두 있고, 화면 읽기는 승인 방식 전체 이름을 읽어요).
 
 // 글자 하나의 어림 폭(글자 크기 1 기준, 폰 글꼴로 잰 값): 한글·한자·전각 .88, 대문자·숫자 .62, 좁은 글자 .3, 빈칸 .28, 그 밖 라틴 .55
 // (375pt 폰에서 '매번 묻기' 14px 가 51.8px 로 그려짐 → 한글 한 자 약 .86em)
@@ -21,17 +22,21 @@ export const CHIP_FIXED = { mode: 49, platform: 63, gap: 4 };
 
 /**
  * room: 두 칩이 함께 쓸 수 있는 폭(px, 도구 줄 폭에서 다른 단추·줄 틈을 뺀 값, 모르면 Infinity), mode: 승인 방식 짧은 이름, model: 모델 이름, effort: 추론 강도 이름, px: 칩 글자 크기
- * → { mode, model, effort }: 각 조각을 보일지(true) — 빼는 차례는 추론 강도 → 모델 → 승인 방식 글
+ * → { mode, model, effort }: 각 조각을 보일지(true) — 빼는 차례는 추론 강도 → 승인 방식 글 → 모델 글
  */
 export function fitChips({ room = Infinity, mode = '', model = '', effort = '', px = 14, platform = true } = {}) {
   const show = { mode: !!mode, model: !!model, effort: !!(model && effort) };
   const w = { mode: textWidth(mode, px), model: textWidth(model, px) + CHIP_FIXED.gap, effort: textWidth(` · ${effort}`, px) };
   const need = () => (mode !== null ? CHIP_FIXED.mode : 0) + (platform ? CHIP_FIXED.platform : 0)
     + (show.mode ? w.mode : 0) + (show.model ? w.model : 0) + (show.effort ? w.effort : 0);
-  for (const k of ['effort', 'model', 'mode']) {
+  for (const k of ['effort', 'mode', 'model']) {
     if (need() <= room) break;
     show[k] = false;
     if (k === 'model') show.effort = false;
+  }
+  if (mode && !show.mode && !show.model) {
+    show.mode = true;
+    if (need() > room) show.mode = false;
   }
   return show;
 }
