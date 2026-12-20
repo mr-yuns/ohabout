@@ -30,7 +30,7 @@ import { collectAttachments, saveAttachments, removeAttachments, clearAttachment
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
 import { runClaude, claudeSide, claudeSessionTitle, renameClaudeSession, forkClaudeSession, claudeSessionMessages, removeTaskSession, followedClaudeUserMode } from './ai/claude.mjs';
-import { runCodex, setCodexThreadName, forkCodexThread, revertCodexThread, codexShell, codexSide, codexTerminals, codexTerminate, codexCleanTerminals, codexGoal, codexThreadTurns } from './ai/codex.mjs';
+import { runCodex, setCodexThreadName, forkCodexThread, revertCodexThread, codexShell, codexSide, codexTerminals, codexTerminate, codexCleanTerminals, codexGoal, codexThreadTurns, readCodexThread } from './ai/codex.mjs';
 import { runShell, clipShell, withShellContext, SHELL_COMMAND_MAX, SHELL_NOTES } from './ai/shell.mjs';
 import { workspaceView, workspacePatch, roomSessions } from './aiSession.mjs';
 import { ASK_MODE, acpWidePredict, askTurnOptions, gateDecision, hasFlowInput, wideTurn } from './flowGate.mjs';
@@ -120,6 +120,7 @@ export const limitNote = (name, asker) => roomNote('notes.question.limit', { nam
 const JOB_TIMEOUT_MS = 20 * 60e3;
 const AGENT_THREAD_TURNS = 30; // 보조 에이전트 상세: 그 범위의 Codex 대화에서 자식 대화 번호를 찾을 최근 차례 수
 const AGENT_THREAD_MISS_MS = 10e3; // 부모 대화에서 못 찾은 자식 번호를 다시 묻지 않는 시간
+const AGENT_CODEX_FULL_MS = 10e3; // Codex 보조 에이전트 상세: 가벼운 확인이 같아도 이만큼 지나면 차례 전체를 다시 받아요
 const LONG_JOB_TIMEOUT_MS = 0; // 0: 제한 없음
 const RELAY_MS = 3 * 60e3; // 봇이 에이전트 결과를 다시 쓰는 한 번의 시간 한도(넘으면 한 번 다시, 그래도 안 되면 원문 확인 길)
 // 멈춤·시간 초과 뒤에도 실행부가 이 시간 안에 끝나지 않으면(중단 신호를 듣지 않음) 기다리지 않고 "멈춤"으로 끝냅니다.
@@ -239,7 +240,7 @@ export class Orchestrator extends EventEmitter {
     // 세션 이름 읽기·바꾸기(시험에서는 가짜로 바꿉니다)
     // Codex 백그라운드 터미널(#4, /ps·/stop, 실험 API). 시험에서는 가짜로 바꿉니다.
     this.codexApi = { terminals: codexTerminals, terminate: codexTerminate, clean: codexCleanTerminals, goal: codexGoal, ...(deps.codexApi || {}) };
-    this.sessionApi = { claudeTitle: claudeSessionTitle, claudeRename: renameClaudeSession, codexName: setCodexThreadName, claudeMessages: claudeSessionMessages, codexTurns: codexThreadTurns, claudeFork: forkClaudeSession, codexFork: forkCodexThread, codexRevert: revertCodexThread, claudeTaskDelete: removeTaskSession, claudeAgent: (o) => readClaudeAgent({ configDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), ...o }), ...(deps.sessionApi || {}) };
+    this.sessionApi = { claudeTitle: claudeSessionTitle, claudeRename: renameClaudeSession, codexName: setCodexThreadName, claudeMessages: claudeSessionMessages, codexTurns: codexThreadTurns, codexThread: readCodexThread, claudeFork: forkClaudeSession, codexFork: forkCodexThread, codexRevert: revertCodexThread, claudeTaskDelete: removeTaskSession, claudeAgent: (o) => readClaudeAgent({ configDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), ...o }), ...(deps.sessionApi || {}) };
     // 내가 맡긴 일의 작업용 폴더(git worktree, taskWorktree.mjs). 없으면 맡긴 일은 원래 폴더에서 읽기만 합니다.
     this.worktrees = deps.worktrees || null;
     // 작업 공간(workspace.mjs, 3a): 있으면 내 대화는 작업 공간에서만 돌아요. 작업 기억은 workspaceMemory.mjs.
@@ -4656,8 +4657,20 @@ export class Orchestrator extends EventEmitter {
     if (thread) {
       // 그 범위가 Codex 이고, 그 자식 대화가 이 범위의 대화(진행 조각·부모 대화의 차례)에 있을 때만 읽어요. 아니면 읽지 않고 작업판 줄만.
       if (!(await this.agentThreadOk(scope, ai, thread))) return done({}, 'none');
+      // 가벼운 확인 먼저(thread/read 차례 없이: updatedAt·status). 지난번과 같고 화면이 그 판을 가졌으면 차례 전체를 다시 받지 않아요(10초마다는 다시).
+      const info = await Promise.resolve(this.sessionApi.codexThread?.(thread)).catch(() => null);
+      const stamp = info && info.updatedAt ? `${info.updatedAt}|${JSON.stringify(info.status || null)}` : '';
+      this.agentStamps ||= new Map();
+      const seen = this.agentStamps.get(thread);
+      if (known && stamp && seen && seen.stamp === stamp && seen.rev === known && Date.now() - seen.at < AGENT_CODEX_FULL_MS) return { same: true, rev: known };
       const res = await Promise.resolve(this.sessionApi.codexTurns(thread, { limit: 15 })).catch(() => null);
-      return res ? done(codexAgentFromTurns(res.turns, { cwd }), 'codex') : done({}, 'none');
+      const out = res ? done(codexAgentFromTurns(res.turns, { cwd }), 'codex') : done({}, 'none');
+      if (res && stamp && out.rev) {
+        this.agentStamps.delete(thread);
+        this.agentStamps.set(thread, { stamp, rev: out.rev, at: Date.now() });
+        while (this.agentStamps.size > 20) this.agentStamps.delete(this.agentStamps.keys().next().value);
+      }
+      return out;
     }
     // Claude 는 그 범위 세션의 subagents 폴더 안에서만 번호로 찾아요(agentLog.mjs). 범위가 Claude 가 아니거나 연결을 껐으면 읽지 않아요.
     if (ai !== 'claude' || !this.localAgentAllowed('claude')) return done({}, 'none');
@@ -4692,6 +4705,11 @@ export class Orchestrator extends EventEmitter {
         if (it?.type === 'collabAgentToolCall' && Array.isArray(it.receiverThreadIds)) for (const c of it.receiverThreadIds) if (typeof c === 'string' && c) memo.kids.add(c);
         if (it?.type === 'subAgentActivity' && typeof it.agentThreadId === 'string' && it.agentThreadId) memo.kids.add(it.agentThreadId);
       }
+    }
+    // 최근 차례 밖에서 연 자식: 그 대화가 알려 주는 부모(parentThreadId, 보조 에이전트 대화에만 있음)가 이 범위의 대화인지
+    if (!memo.kids.has(thread)) {
+      const info = await Promise.resolve(this.sessionApi.codexThread?.(thread)).catch(() => null);
+      if (info?.parentThreadId && info.parentThreadId === parent) memo.kids.add(thread);
     }
     if (!memo.kids.has(thread)) { memo.miss.set(thread, now); while (memo.miss.size > 20) memo.miss.delete(memo.miss.keys().next().value); }
     this.agentThreads.delete(scope);

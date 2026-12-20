@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +100,46 @@ test('큰 기록은 끝쪽만 읽고(cut) 받은 지시는 앞쪽에서 따로 �
     assert.equal(r.items.length, 240);
     assert.equal(r.more, true);
     assert.equal(r.items.at(-1).id, 't299', '새것부터 남김');
+  } finally { f.done(); }
+});
+
+test('다시 읽기: 늘어난 줄만 붙이고, 쓰는 중인 줄은 다 써야 넣고, 파일이 줄거나 바뀌면 처음부터, 끝쪽만 남김', () => {
+  const f = fakeConfig({ agentLines: [user('u1', '처음 지시'), assistant('a1', [{ type: 'text', text: '하나' }])] });
+  try {
+    const file = join(f.sub, 'agent-a1b2c3.jsonl');
+    const one = readAgentLines(file, { tail: 4000, head: 2000 });
+    assert.equal(one.messages.length, 2);
+    appendFileSync(file, `${assistant('a2', [{ type: 'text', text: '둘' }])}\n${assistant('a3', [{ type: 'text', text: '셋' }]).slice(0, 30)}`);
+    const two = readAgentLines(file, { tail: 4000, head: 2000 });
+    assert.deepEqual(two.messages.map((m) => m.uuid), ['u1', 'a1', 'a2'], '쓰는 중인 줄은 아직 넣지 않음');
+    appendFileSync(file, `${assistant('a3', [{ type: 'text', text: '셋' }]).slice(30)}\n`);
+    assert.deepEqual(readAgentLines(file, { tail: 4000, head: 2000 }).messages.map((m) => m.uuid), ['u1', 'a1', 'a2', 'a3'], '다 쓰면 넣음');
+    writeFileSync(file, `${user('u9', '새 지시')}\n`);
+    assert.deepEqual(readAgentLines(file, { tail: 4000, head: 2000 }).messages.map((m) => m.uuid), ['u9'], '줄었으면 처음부터');
+    // 늘어나다 끝쪽 크기를 넘으면 앞을 빼고(cut) 지시는 앞쪽에서
+    for (let i = 0; i < 40; i++) appendFileSync(file, `${assistant(`b${i}`, [{ type: 'text', text: 'x'.repeat(200) }])}\n`);
+    const big = readAgentLines(file, { tail: 4000, head: 2000 });
+    assert.equal(big.cut, true);
+    assert.equal(big.messages[0].uuid, 'u9');
+    assert.equal(big.messages.at(-1).uuid, 'b39');
+    assert.ok(big.messages.length < 30);
+    // 링크는 열지 않음
+    const link = join(f.sub, 'agent-zz.jsonl');
+    symlinkSync(file, link);
+    assert.equal(readAgentLines(link), null);
+  } finally { f.done(); }
+});
+
+test('기록 폴더를 못 찾으면 잠깐 기억해 projects 전체를 매번 훑지 않음', () => {
+  const f = fakeConfig();
+  try {
+    const OTHER = '99999999-2222-4333-8444-555555555555';
+    assert.equal(claudeAgentDir({ configDir: f.configDir, cwd: f.cwd, sessionId: OTHER }), '');
+    const dir = join(f.configDir, 'projects', projectDirName(f.cwd), OTHER, 'subagents');
+    mkdirSync(dir, { recursive: true });
+    assert.equal(claudeAgentDir({ configDir: f.configDir, cwd: f.cwd, sessionId: OTHER }), '', '몇 초 동안은 못 찾은 그대로');
+    resetAgentLogCache();
+    assert.ok(claudeAgentDir({ configDir: f.configDir, cwd: f.cwd, sessionId: OTHER }).endsWith(dir.replace(/^\/private/, '')), '기억이 끝나면 다시 찾음');
   } finally { f.done(); }
 });
 
@@ -213,12 +253,14 @@ test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기
     const CODEX_PARENT = '019b0000-0000-7000-8000-00000000c0de';
     const parentTurns = [{ id: 'p1', status: 'completed', items: [{ type: 'collabAgentToolCall', id: 'c1', receiverThreadIds: ['T-child'] }] }];
     let allowed = true;
+    let stamp = 100;
     const turns = [{ id: 't1', status: 'completed', startedAt: 1, completedAt: 2, items: [{ type: 'userMessage', id: 'u', content: [{ type: 'text', text: '코덱스 지시' }] }, { type: 'agentMessage', id: 'm', text: '코덱스 답' }] }];
     const orch = new Orchestrator({
       connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, undoDir: join(f.home, 'undo'),
       deps: {
         store: disk.store, logs: disk.logs, runners: { claude: async () => ({ text: '' }) }, localAgentAllowed: (ai) => ai !== 'codex' || allowed,
-        sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {}, claudeAgent: (o) => readClaudeAgent({ configDir: f.configDir, ...o }), codexTurns: async (id) => { asked.push(id); return id === 'T-child' || id === 'T-other' ? { turns } : id === CODEX_PARENT ? { turns: parentTurns } : Promise.reject(new Error('없음')); } },
+        sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {}, claudeAgent: (o) => readClaudeAgent({ configDir: f.configDir, ...o }), codexTurns: async (id) => { asked.push(id); return id === 'T-child' || id === 'T-other' || id === 'T-old' ? { turns } : id === CODEX_PARENT ? { turns: parentTurns } : Promise.reject(new Error('없음')); },
+          codexThread: async (id) => ({ id, updatedAt: stamp, status: { type: 'idle' }, ...(id === 'T-old' ? { parentThreadId: CODEX_PARENT } : id === 'T-other' ? { parentThreadId: 'T-someone' } : {}) }) },
         solo: { store, api: { listClaude: async () => [], listCodex: async () => [], claudeElsewhere: async () => [] }, home: f.home, confirm: async () => ({ ok: true }) },
       },
     });
@@ -250,6 +292,14 @@ test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기
     await orch.agentLog(ckey, { thread: 'T-other' });
     assert.deepEqual(asked, [], '못 찾은 번호는 잠시 다시 묻지 않음');
     assert.equal((await orch.agentLog(ckey, { thread: 'T-child' })).source, 'codex', '찾은 자식은 기억');
+    assert.equal((await orch.agentLog(ckey, { thread: 'T-old' })).source, 'codex', '최근 차례 밖이어도 부모가 이 범위 대화면 읽음');
+    // 가벼운 확인(updatedAt·status)이 같고 화면이 그 판을 가졌으면 차례 전체를 다시 받지 않음
+    asked.length = 0;
+    const same = await orch.agentLog(ckey, { thread: 'T-child', rev: cx.rev });
+    assert.deepEqual([same.same, asked], [true, []]);
+    stamp = 101;
+    await orch.agentLog(ckey, { thread: 'T-child', rev: cx.rev });
+    assert.deepEqual(asked, ['T-child'], '바뀌면 다시 받음');
     allowed = false;
     assert.equal((await orch.agentLog(ckey, { thread: 'T-child' })).source, 'none', 'Codex 연결을 끄면 읽지 않음');
     allowed = true;

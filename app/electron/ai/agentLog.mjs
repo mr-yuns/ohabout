@@ -4,7 +4,7 @@
 //   큰 파일은 끝에서 AGENT_TAIL_BYTES 만(지시는 앞쪽 AGENT_HEAD_BYTES 에서 따로) 읽습니다.
 // - Codex: 보조 에이전트 줄이 가진 자식 대화 번호(part.thread)로 그 대화의 차례를 읽어요(thread/turns/list).
 // 기록 줄 만들기는 홈 세션의 지난 대화 읽기(soloSessions 의 claudeHistory·codexHistory)를 그대로 써서, 조각 모양이 메인 대화와 같아요.
-import { closeSync, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { projectDirName } from '../sessionFiles.mjs';
 import { claudeHistory, codexHistory } from '../soloSessions.mjs';
@@ -24,6 +24,9 @@ const plainDir = (p) => { const s = lstat(p); return !!s && s.isDirectory() && !
 const dirCache = new Map(); // 세션 번호 → subagents 폴더(찾은 것만, 최근 50개)
 const metaCache = new Map(); // subagents 폴더 → { mtime, byTool: Map(toolUseId → agentId), meta: Map(agentId → meta) }
 const fileCache = new Map(); // 파일 경로 → { rev, value } (최근 8개)
+const lineCache = new Map(); // 파일 → 읽은 자리·읽은 줄(도는 에이전트는 늘어난 바이트만 읽어요, 최근 8개)
+const dirMiss = new Map(); // 세션 번호 → 못 찾은 때(DIR_MISS_MS 동안 projects 를 다시 훑지 않음)
+const DIR_MISS_MS = 5000;
 const remember = (map, key, value, max) => { map.delete(key); map.set(key, value); while (map.size > max) map.delete(map.keys().next().value); return value; };
 
 /**
@@ -37,6 +40,8 @@ export function claudeAgentDir({ configDir, cwd = '', sessionId }) {
   try { root = realpathSync.native(join(configDir, 'projects')); } catch { return ''; }
   const hit = dirCache.get(sid);
   if (hit && dirname(dirname(dirname(hit))) === root && plainDir(hit)) return hit;
+  const missKey = `${root}|${sid}`;
+  if (Date.now() - (dirMiss.get(missKey) || 0) < DIR_MISS_MS) return ''; // 방금 못 찾음: projects 전체를 매번 다시 훑지 않아요
   const want = typeof cwd === 'string' && cwd.startsWith('/') && !/[\u0000-\u001f]/.test(cwd) ? projectDirName(cwd) : '';
   let names = [];
   try { names = readdirSync(root); } catch { return ''; }
@@ -46,12 +51,13 @@ export function claudeAgentDir({ configDir, cwd = '', sessionId }) {
     const dir = join(root, name);
     if (!plainDir(dir) || !plainDir(join(dir, sid))) continue;
     const sub = join(dir, sid, 'subagents');
-    if (!plainDir(sub)) return '';
+    if (!plainDir(sub)) { remember(dirMiss, missKey, Date.now(), 50); return ''; } // 보조 에이전트를 아직 띄우지 않은 세션
     let real;
     try { real = realpathSync.native(sub); } catch { return ''; }
     if (real !== sub || !real.startsWith(root + sep)) return '';
     return remember(dirCache, sid, sub, 50);
   }
+  remember(dirMiss, missKey, Date.now(), 50);
   return '';
 }
 
@@ -86,9 +92,11 @@ function readCapped(file, max) {
   try { if (realpathSync.native(file) !== file) return null; } catch { return null; }
   let fd;
   try {
-    fd = openSync(file, 'r');
-    const buf = Buffer.alloc(s.size);
-    const n = readSync(fd, buf, 0, s.size, 0);
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.size > max || st.ino !== s.ino || st.dev !== s.dev) return null; // 확인과 열기 사이에 바뀐 파일
+    const buf = Buffer.alloc(st.size);
+    const n = readSync(fd, buf, 0, st.size, 0);
     return buf.subarray(0, n).toString('utf8');
   } catch { return null; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
 }
@@ -113,30 +121,76 @@ export function claudeAgentSpot({ configDir, cwd = '', sessionId, agentId = '', 
 /**
  * 파일 줄 → 메시지(user·assistant 만). 크면 끝에서 tail 바이트만(첫 줄 조각은 버림)과, 지시를 찾을 앞쪽 head 바이트의 첫 user 줄.
  * → { messages, cut, rev }
+ * 같은 파일을 다시 읽으면(도는 에이전트를 2초마다) 지난번에 읽은 자리부터 늘어난 바이트만 읽어 붙여요. 파일이 줄었거나 다른 파일로 바뀌었으면
+ * (장치·inode) 처음부터 읽어요. 링크는 열지 않고(O_NOFOLLOW) 연 뒤 fstat 으로 일반 파일인지 다시 봐요(확인과 열기 사이의 틈).
  */
 export function readAgentLines(file, { tail = AGENT_TAIL_BYTES, head = AGENT_HEAD_BYTES } = {}) {
   let fd;
   try {
-    fd = openSync(file, 'r');
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
     const st = fstatSync(fd);
+    if (!st.isFile()) return null;
     const rev = `${st.size}:${Math.floor(st.mtimeMs)}`;
-    const cut = st.size > tail;
-    const read = (from, len) => { const buf = Buffer.alloc(len); const n = readSync(fd, buf, 0, len, from); return buf.subarray(0, n).toString('utf8'); };
-    let body = read(cut ? st.size - tail : 0, cut ? tail : st.size);
-    if (cut) body = body.slice(body.indexOf('\n') + 1);
-    const messages = parseLines(body);
-    if (cut) {
-      const first = parseLines(read(0, Math.min(head, st.size))).find((m) => m.type === 'user' && typeof m.message?.content === 'string');
-      if (first && !messages.some((m) => m.uuid && m.uuid === first.uuid)) messages.unshift(first);
+    const readBuf = (from, len) => { const buf = Buffer.alloc(len); const n = readSync(fd, buf, 0, len, from); return buf.subarray(0, n); };
+    const key = `${file}|${tail}|${head}`;
+    let c = lineCache.get(key);
+    const same = c && c.dev === st.dev && c.ino === st.ino && st.size >= c.pos && st.size - c.pos <= tail;
+    if (!same) {
+      // 처음부터: 끝쪽 tail 바이트(첫 줄 조각은 버림)
+      const start = st.size > tail ? st.size - tail : 0;
+      const buf = readBuf(start, st.size - start);
+      const skip = start > 0 ? buf.indexOf(10) + 1 : 0;
+      c = { dev: st.dev, ino: st.ino, pos: start + skip, list: [], first: null };
+      if (start > 0) {
+        c.first = parseLines(readBuf(0, Math.min(head, st.size)).toString('utf8')).find((m) => m.type === 'user' && typeof m.message?.content === 'string') || null;
+        c.cutAt = start;
+      }
+      addLines(c, buf.subarray(skip), start + skip);
+    } else if (st.size > c.pos) {
+      addLines(c, readBuf(c.pos, st.size - c.pos), c.pos);
     }
+    // 끝에 \n 없이 다 쓴 줄이 있으면 이번 답에만 넣어요(읽은 자리는 그대로, 다음에 다시 봐요).
+    const rest = st.size > c.pos ? parseLines(readBuf(c.pos, st.size - c.pos).toString('utf8')) : [];
+    // 끝쪽 tail 바이트만 남겨요(앞에서 뺀 것이 있으면 cut, 지시는 앞쪽에서 찾아 둔 첫 줄).
+    const from = c.pos - tail;
+    if (c.list.length && c.list[0].at < from) {
+      const keep = c.list.findIndex((x) => x.at >= from);
+      c.list = keep < 0 ? [] : c.list.slice(keep);
+      if (!c.first && c.cutAt === undefined) c.first = parseLines(readBuf(0, Math.min(head, st.size)).toString('utf8')).find((m) => m.type === 'user' && typeof m.message?.content === 'string') || null;
+      c.cutAt = from;
+    }
+    remember(lineCache, key, c, 8);
+    const cut = c.cutAt !== undefined;
+    const messages = [...c.list.map((x) => x.m), ...rest];
+    if (cut && c.first && !messages.some((m) => m.uuid && m.uuid === c.first.uuid)) messages.unshift(c.first);
     return { messages, cut, rev };
   } catch { return null; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
 }
 
+// 다 쓴 줄(끝이 \n)만 읽어 붙이고 읽은 자리를 옮겨요. 쓰는 중인 마지막 줄은 다음에 다시 읽어요.
+function addLines(c, buf, at) {
+  const end = buf.lastIndexOf(10);
+  if (end < 0) return;
+  let i = 0;
+  while (i <= end) {
+    const nl = buf.indexOf(10, i);
+    const text = buf.subarray(i, nl).toString('utf8').trim();
+    if (text && WANTED.test(text)) {
+      try {
+        const m = JSON.parse(text);
+        if (m && (m.type === 'user' || m.type === 'assistant') && m.message && typeof m.message === 'object') c.list.push({ at: at + i, m });
+      } catch {} // 깨진 줄
+    }
+    i = nl + 1;
+  }
+  c.pos = at + end + 1;
+}
+
+const WANTED = /"type": ?"(?:user|assistant)"/; // 이 글이 없는 줄(요청 원문 등 큰 줄)은 풀지 않아요
 function parseLines(text) {
   const out = [];
   for (const line of String(text || '').split('\n')) {
-    if (!line || (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"type": "user"') && !line.includes('"type": "assistant"'))) continue;
+    if (!line || !WANTED.test(line)) continue;
     try {
       const m = JSON.parse(line);
       if (m && (m.type === 'user' || m.type === 'assistant') && m.message && typeof m.message === 'object') out.push(m);
@@ -240,4 +294,4 @@ export function codexAgentFromTurns(turns, { live = false, cwd = '' } = {}) {
 }
 
 /** 시험용: 읽은 자리·파일 기억을 비워요. */
-export function resetAgentLogCache() { dirCache.clear(); metaCache.clear(); fileCache.clear(); }
+export function resetAgentLogCache() { dirCache.clear(); metaCache.clear(); fileCache.clear(); lineCache.clear(); dirMiss.clear(); }
