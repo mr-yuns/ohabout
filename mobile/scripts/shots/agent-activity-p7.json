@@ -1,0 +1,157 @@
+[
+ {
+  "name": "FP-p7-bottom-light",
+  "size": [
+   390,
+   600
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'run', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-thread'); el.scrollTop=el.scrollHeight; el.dispatchEvent(new Event('scroll')); return Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)})()",
+    "print": true
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-thread'); if(!el) return 'nolog'; const lt=()=>el.getBoundingClientRect().top; const kids=()=>[...el.querySelectorAll('.ai-thread > *')]; const fvEl=kids().find(r=>r.getBoundingClientRect().bottom>lt()+4); const key=(fvEl?.textContent||'').slice(0,30); const s=window.__p7={samples:[],on:true,key}; const loop=()=>{ if(!s.on) return; const f=kids().find(r=>(r.textContent||'').slice(0,30)===key); s.samples.push({ gap:Math.round(el.scrollHeight-el.scrollTop-el.clientHeight), h:Math.round(el.scrollHeight), fv:f?Math.round(f.getBoundingClientRect().top-lt()):null, live:!!document.querySelector('.ai-status-strip .ai-live, .ai-live-card, .live-card') }); requestAnimationFrame(loop); }; loop(); return 'rec:'+key+' gap '+Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)+' h '+el.scrollHeight+' ch '+el.clientHeight})()",
+    "print": true
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(()=>{const r=window.ohaboutShotSeed.remote; const scope={kind:'solo',key:'solo:claude:shot-2'}; const s=window.__p7; s.endAt=s.samples.length; window.__fake({vis:'done'}); const at=new Date().toISOString(); const parts=[{id:'th',kind:'thinking',done:true,title:'작업 나누기',ms:1200},{id:'t1',kind:'text',text:'세 가지를 보조 에이전트에 나눠 백그라운드에서 돌릴게요.'},{id:'m1',kind:'tool',tool:'Bash',group:'command',label:'명령 실행',target:'npm run build',status:'done'},{id:'px',kind:'text',text:'세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.'}]; r.emit('entry',{scope,entry:{id:'v2',type:'ai',text:'세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.',at,took:52000,parts}}); r.emit('stream',{scope,items:[{streamId:'sv',end:true}]}); return 'end@'+s.endAt})()",
+    "print": true
+   },
+   {
+    "wait": 2500
+   },
+   {
+    "eval": "(()=>{const s=window.__p7; if(!s) return 'none'; s.on=false; const xs=s.samples; const i=s.endAt??xs.length; const before=xs.slice(0,i), after=xs.slice(i); const r=(arr,k)=>arr.map(x=>x[k]).filter(v=>v!==null&&v!==undefined); const sp=(arr)=>arr.length?[Math.min(...arr),Math.max(...arr)]:null; const last=(arr)=>arr[arr.length-1]; return JSON.stringify({frames:xs.length, endAt:i, gapBefore:last(before)?.gap, gapAfter:sp(r(after,'gap')), hBefore:last(before)?.h, hAfter:last(after)?.h, fvBefore:last(before)?.fv, fvAfter:sp(r(after,'fv')), key:s.key})})()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "FP-p7-reading-light",
+  "size": [
+   390,
+   600
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "window.__fake({ vis: 'run', approvals: false })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "UI/UX 디자인",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-thread'); el.scrollTop=el.scrollHeight; el.dispatchEvent(new Event('scroll')); return Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)})()",
+    "print": true
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-thread'); el.scrollTop=Math.max(0, el.scrollTop-160); el.dispatchEvent(new Event('scroll')); return Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)})()",
+    "print": true
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-thread'); if(!el) return 'nolog'; const lt=()=>el.getBoundingClientRect().top; const kids=()=>[...el.querySelectorAll('.ai-thread > *')]; const fvEl=kids().find(r=>r.getBoundingClientRect().bottom>lt()+4); const key=(fvEl?.textContent||'').slice(0,30); const s=window.__p7={samples:[],on:true,key}; const loop=()=>{ if(!s.on) return; const f=kids().find(r=>(r.textContent||'').slice(0,30)===key); s.samples.push({ gap:Math.round(el.scrollHeight-el.scrollTop-el.clientHeight), h:Math.round(el.scrollHeight), fv:f?Math.round(f.getBoundingClientRect().top-lt()):null, live:!!document.querySelector('.ai-status-strip .ai-live, .ai-live-card, .live-card') }); requestAnimationFrame(loop); }; loop(); return 'rec:'+key+' gap '+Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)+' h '+el.scrollHeight+' ch '+el.clientHeight})()",
+    "print": true
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(()=>{const r=window.ohaboutShotSeed.remote; const scope={kind:'solo',key:'solo:claude:shot-2'}; const s=window.__p7; s.endAt=s.samples.length; window.__fake({vis:'done'}); const at=new Date().toISOString(); const parts=[{id:'th',kind:'thinking',done:true,title:'작업 나누기',ms:1200},{id:'t1',kind:'text',text:'세 가지를 보조 에이전트에 나눠 백그라운드에서 돌릴게요.'},{id:'m1',kind:'tool',tool:'Bash',group:'command',label:'명령 실행',target:'npm run build',status:'done'},{id:'px',kind:'text',text:'세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.'}]; r.emit('entry',{scope,entry:{id:'v2',type:'ai',text:'세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.',at,took:52000,parts}}); r.emit('stream',{scope,items:[{streamId:'sv',end:true}]}); return 'end@'+s.endAt})()",
+    "print": true
+   },
+   {
+    "wait": 2500
+   },
+   {
+    "eval": "(()=>{const s=window.__p7; if(!s) return 'none'; s.on=false; const xs=s.samples; const i=s.endAt??xs.length; const before=xs.slice(0,i), after=xs.slice(i); const r=(arr,k)=>arr.map(x=>x[k]).filter(v=>v!==null&&v!==undefined); const sp=(arr)=>arr.length?[Math.min(...arr),Math.max(...arr)]:null; const last=(arr)=>arr[arr.length-1]; return JSON.stringify({frames:xs.length, endAt:i, gapBefore:last(before)?.gap, gapAfter:sp(r(after,'gap')), hBefore:last(before)?.h, hAfter:last(after)?.h, fvBefore:last(before)?.fv, fvAfter:sp(r(after,'fv')), key:s.key})})()",
+    "print": true
+   }
+  ]
+ }
+]
