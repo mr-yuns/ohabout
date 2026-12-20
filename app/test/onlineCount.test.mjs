@@ -167,6 +167,27 @@ test('받기: 옛 서버(members=1 모름)면 상관있는 접속 사건마다 �
   feed.stop();
 });
 
+test('받기: 다시 받기 한도를 다 쓴 뒤 다시 연결·새로 고침이 오면 실패 횟수를 처음부터 셈', async () => {
+  // 예전: 한도를 다 쓴 뒤 refresh 로 한 번 받고, 그것도 실패하면 더는 다시 받지 않았어요(2차 검토 낮음 지적).
+  const { api, calls } = fakeApi();
+  const feed = createOnlineFeed({ api, wait: 5, retry: [10] });
+  const spaces = [{ id: 1, isDefault: true, memberIds: [1] }];
+  feed.set({ space: spaces[0], spaces, ready: true });
+  calls[0].reject(new Error('500'));
+  await wait(20);
+  assert.equal(calls.length, 2);
+  calls[1].reject(new Error('500'));
+  await wait(30);
+  assert.equal(calls.length, 2, '한도를 다 쓰면 멈춤');
+  feed.refresh();
+  await wait(20);
+  assert.equal(calls.length, 3);
+  calls[2].reject(new Error('500'));
+  await wait(20);
+  assert.equal(calls.length, 4, '새 시도 뒤 실패는 다시 첫 간격으로 다시 받음');
+  feed.stop();
+});
+
 test('받기: 실패하면 점점 긴 간격으로 다시 받고(횟수 한도), 성공하거나 워크스페이스를 바꾸면 처음 간격부터', async () => {
   // 예전: 실패하면 표시만 남고 다시 받지 않아 Mac 막대가 '불러오는 중'에 멈췄어요(검토 지적 1, 재현 feedfail.mjs).
   const { api, calls } = fakeApi();

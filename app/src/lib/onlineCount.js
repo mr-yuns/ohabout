@@ -168,7 +168,8 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
       // 목록에 없는 사람: 숨긴 계정·다른 워크스페이스 사람이면 무시, 아직 모르는 사람이 접속했으면 새 구성원일 수 있어 다시 받아요.
       if (on && !knowsMember(ctx.spaces, userId) && presenceTouches(ctx.space, ctx.spaces, userId)) schedule();
     },
-    refresh: schedule,
+    // 다시 연결·당겨서 새로 고침은 새 시도예요: 다시 받기 횟수를 처음부터 세요(한도를 다 쓴 뒤에도 다시 실패하면 또 다시 받게).
+    refresh() { fails = 0; schedule(); },
     spacesChanged(spaceId) { if (spacesEventTouches(ctx.space, ctx.spaces, spaceId)) schedule(); },
     stop() { dead = true; clear(); },
   };
