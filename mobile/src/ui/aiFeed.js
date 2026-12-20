@@ -35,7 +35,7 @@ export class ScopeFeed extends Store {
     this.answered = null; // 진행이 끝나기 전에 온 답 줄의 id
     // extra: 범위 상태(Mac 의 작업판 tasks·한도 기다림 wait, 설계 agent-visibility) · skew: 폰 시계 − Mac 시계(경과를 셀 때 뺌) · heardAt: 마지막 진행 소식
     this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0 };
-    for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop', 'stopTask', 'limitAction']) this[k] = this[k].bind(this);
+    for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop', 'dropTag', 'stopTask', 'limitAction']) this[k] = this[k].bind(this);
     this.on = {
       stream: (e) => {
         if (!this.#mine(e)) return;
@@ -154,10 +154,11 @@ export class ScopeFeed extends Store {
    * 보내기: 내 말을 먼저 '보내는 중'으로 그리고, Mac이 기록에 남긴 내 말이 오면 그 줄로 바꿉니다.
    * att: 옛 그림 한 장 { name, bytes }, 또는 { image } · { files, onProgress, onUploaded, batch }(새 Mac 의 여러 파일, remote.solo.send·room.ask 와 같은 모양)
    */
-  async send(text, att = null) {
+  async send(text, att = null, tag = '') {
     const o = att?.bytes ? { image: att } : att || {};
     const shown = [...(o.image ? [{ name: o.image.name, image: true }] : []), ...(o.files || []).map((f) => ({ name: f.name, image: !!f.image }))];
-    const local = { id: `local-${Date.now()}-${rid()}`, type: 'me', text, local: true, at: new Date().toISOString(), ...(shown.length ? { files: shown } : {}) };
+    // tag: 입력칸이 이 보내기에 붙인 표(실패 줄의 [다시 보내기]가 그 내용을 입력칸에서 그대로 다시 보내게, dropTag)
+    const local = { id: `local-${Date.now()}-${rid()}`, type: 'me', text, local: true, at: new Date().toISOString(), ...(shown.length ? { files: shown } : {}), ...(tag ? { tag } : {}) };
     this.set({ entries: [...this.state.entries, local], notice: '' });
     const mark = (patch) => this.set({ entries: this.state.entries.map((x) => (x.id === local.id ? { ...x, ...patch } : x)) });
     try {
@@ -179,6 +180,8 @@ export class ScopeFeed extends Store {
     try { return await this.api.limitAction(action); } catch (e) { if (e?.code === 'bad_op') this.set({ noLimitAction: true }); throw e; }
   }
   drop(id) { this.set({ entries: this.state.entries.filter((x) => x.id !== id) }); }
+  /** 입력칸이 붙인 표(tag)의 실패 줄 지우기: 같은 내용을 입력칸으로 다시 보낼 때(실패 줄로 또 가지 않게) */
+  dropTag(tag) { if (tag) this.set({ entries: this.state.entries.filter((x) => x.tag !== tag || !x.failed) }); }
 }
 
 /**

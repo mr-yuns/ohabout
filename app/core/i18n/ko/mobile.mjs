@@ -821,6 +821,7 @@ export default {
     fileTooBig: '파일 하나는 {mb}MB까지 첨부할 수 있어요. {name} 파일이 더 커요.',
     fileSending: 'Mac에 파일 보내는 중 · {n}/{total} · {pct}%',
     fileSendFailed: '{name} 파일을 Mac에 보내지 못했어요 · {reason}',
+    filesClearedMac: '다른 Mac을 골라 첨부한 파일을 뺐어요. 다시 첨부해 주세요.',
     queued: '보낸 요청 {n}개가 차례를 기다려요',
     tooLong: (p, h) => `한 번에 ${h.number(p.n)}자까지 보낼 수 있어요.`,
     older: '이전 기록을 불러오는 중',

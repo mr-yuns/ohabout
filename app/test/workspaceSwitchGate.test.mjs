@@ -260,7 +260,8 @@ test('L1·L2: 봇 플랫폼만 준비 안 됨이면 작업 공간 채팅·이어
   const main = fs.readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /handle\('ai:chat', async \(rawRoom, text, fileIds, opts\) => \{\n[^\n]*\n[^\n]*\n\s+const why = orchestrator\.notReadyWhy\(roomId, orchestrator\.workspaceAi\(roomId\)\);/);
   // 폰 room.ask 와 room.file 첫 조각이 같은 확인(remoteRoomReady)을 써요(폰 채널 내 AI 의 여러 파일, 2026-12-20)
-  assert.match(main, /async function remoteRoomAsk[\s\S]{0,400}remoteRoomReady\(roomId\);/);
+  assert.match(main, /async function remoteRoomAsk[\s\S]{0,400}roomFiles\.roomAsk\(roomId, body, image, files\);/);
+  assert.match(main, /const roomFiles = remoteRoomFiles\(\{ files: aiFiles, ready: remoteRoomReady,/);
   assert.match(main, /function remoteRoomReady\(roomId\) \{[\s\S]{0,300}const why = orchestrator\.notReadyWhy\(roomId, orchestrator\.workspaceAi\(roomId\)\);/);
   // 기본 인자(봇 플랫폼)에 기대는 부르기가 없음: 작업 공간 일·봇 일 모두 플랫폼을 드러내 넘김
   for (const f of ['electron/main.mjs', 'electron/orchestrator.mjs', 'electron/flowRunner.mjs']) {

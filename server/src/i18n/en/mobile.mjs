@@ -820,6 +820,7 @@ export default {
     fileTooBig: "Each file can be up to {mb} MB. {name} is larger.",
     fileSending: 'Sending files to your Mac · {n}/{total} · {pct}%',
     fileSendFailed: "Couldn't send {name} to your Mac · {reason}",
+    filesClearedMac: 'You picked a different Mac, so the attached files were removed. Attach them again.',
     queued: (p, h) => `${h.plural(p.n, { one: '# request you sent is waiting its turn', other: '# requests you sent are waiting their turn' })}`,
     tooLong: (p, h) => `You can send up to ${h.number(p.n)} characters at a time.`,
     older: 'Loading earlier history',

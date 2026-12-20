@@ -1493,7 +1493,7 @@ test('여러 파일(solo.file): 한도를 넘거나 조각이 손상·빠짐·�
 test('여러 파일: Mac 은 다 받은 파일을 새 작업 화면의 첨부 보관소에 두고, 보낼 때 그림과 함께 같은 묶음으로 넣어요', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   // 이 Mac 에 있는 작업에만(감사 P2-5): 첫 조각에서 미리, 다 받은 뒤 보관소에 둘 때 다시
-  assert.match(main, /soloFile: \(key, file\) => \{\n\s+needUser\(\);\n\s+const k = soloNo\(key\);\n\s+if \(!soloStore\.get\(k\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.taskNotFound'\)\), \{ code: 'bad_request', remote: true \}\);\n\s+return soloFiles\.stage\(soloSlot\(k\), file\);/);
+  assert.match(main, /soloFile: \(key, file\) => \{\n\s+needUser\(\);\n\s+const k = soloNo\(key\);\n\s+if \(!soloStore\.get\(k\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.taskNotFound'\)\), \{ code: 'bad_request', remote: true \}\);\n\s+return soloFiles\.stage\(soloSlot\(k\), \{ name: file\.name, bytes: file\.bytes, phone: true \}\);/); // 폰 파일은 Mac 화면 붙여 두기 상한에서 빼요(2026-12-20)
   assert.match(main, /soloKnown: \(key\) => \{ try \{ return !!soloStore\.get\(soloNo\(key\)\); \} catch \{ return false; \} \},/);
   assert.match(main, /async function remoteSoloSend\(rawKey, text, image, files = \[\]\) \{/);
   assert.match(main, /const ids = \[\.\.\.remoteImage\(soloFiles, soloSlot\(key\), image\), \.\.\.files\];/);
@@ -1852,12 +1852,59 @@ test('채널 내 AI 옛 길: 옛 폰의 그림 한 장(image)은 그대로, 1.0.
   assert.equal(info.attach.count > 0, true, '작업에는 여러 파일');
   assert.equal(info.attach.room, undefined, '채널 내 AI 는 그림 한 장');
   assert.equal(old.t.resultOf(await old.t.ask('room.file', { roomId: 3, upload: 'j'.repeat(20), part: 0, parts: 1, size: 1, data: 'AA' })).error.code, 'bad_op');
-  // Mac 실행부: 채널 입력창의 내 AI 첨부(aiFile:add → ai:chat)와 같은 보관소·같은 commit, 같은 준비 확인
-  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /roomFile: \(roomId, file\) => \{ needUser\(\); const id = roomNo\(roomId\); remoteRoomReady\(id\); return aiFiles\.stage\(id, file\); \},/);
-  assert.match(main, /roomFileDrop: \(id\) => aiFiles\.discard\(id\),/);
-  assert.match(main, /if \(!files\.every\(\(id\) => aiFiles\.staged\.get\(String\(id\)\)\?\.roomId === roomId\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.attachedFileMissing'\)\), \{ code: 'bad_request', remote: true \}\);/);
-  assert.match(main, /const ids = \[\.\.\.remoteImage\(aiFiles, roomId, image\), \.\.\.files\]; return ids\.length \? aiFiles\.commit\(roomId, ids\) : null;/);
   const orch = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
   assert.match(orch, /askFromPhone\(roomId, body, attach = \(\) => null\) \{\n\s+this\.phoneAskReady\(roomId\);/);
+});
+
+// 검토 6a: 실제 AiFiles(방별 보관소) 하나로 Mac 쪽 방 파일 길을 돌려 봐요(main.mjs 가 쓰는 remoteRoomFiles 그대로)
+test('채널 내 AI 파일(실제 보관소): 다른 방 번호·작업 공간 없는 방은 거절, 보내면 요청 폴더로 옮겨 비우고, 폰 파일은 Mac 화면 붙여 두기 상한에 세지 않아요', async () => {
+  const { mkdtempSync, existsSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { createHash } = await import('node:crypto');
+  const { AiFiles, AI_STAGED_MAX } = await import('../electron/aiFiles.mjs');
+  const { remoteRoomFiles } = await import('../electron/remoteRoomFiles.mjs');
+  const { REMOTE_FILE_PART } = await import('../core/remote.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'room-files-'));
+  try {
+    const files = new AiFiles(root);
+    files.setScope('https://chat.test', 3);
+    const asked = [];
+    const ready = (roomId) => { if (roomId === 99) throw Object.assign(new Error('작업 공간을 먼저 열어 주세요.'), { code: 'no_workspace', remote: true }); };
+    const rf = remoteRoomFiles({ files, ready, ask: (roomId, body, attach) => { asked.push([roomId, body, attach()]); }, image: () => [] });
+    const t = setup();
+    Object.assign(t.deps, rf, { roomAsk: (roomId, text, image, ids) => rf.roomAsk(roomId, text, image, ids) });
+    t.deps.aiConsents = async () => ({ grants: [...['files', 'images'].map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null })), ...[3, 12, 99].map((roomId) => ({ provider: 'claude', version: 1, scope: 'workspace', roomId }))] });
+    const put = async (bytes, upload, roomId = 3) => t.resultOf(await t.ask('room.file', { roomId, upload, part: 0, parts: 1, size: bytes.length, data: bytes.toString('base64url'), name: `${upload.slice(0, 3)}.txt`, hash: createHash('sha256').update(bytes).digest('hex') }));
+    const a = (await put(Buffer.from('alpha'), 'A'.repeat(20))).value;
+    assert.equal(files.staged.get(a.id).roomId, 3);
+    assert.equal(files.staged.get(a.id).phone, true, '폰 출처');
+    // 작업 공간 없는 방: 첫 조각에서 거절, 보관소에 두지 않음
+    const before = files.staged.size;
+    assert.equal((await put(Buffer.alloc(REMOTE_FILE_PART), 'B'.repeat(20), 99)).error.code, 'no_workspace');
+    assert.equal(files.staged.size, before);
+    // 다른 방 번호: remoteAi 가 거절하고, Mac 실행부도 그 방 보관소에 없는 번호는 거절(bad_request)
+    assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 12, text: 'x', files: [a.id] })).error.code, 'bad_request');
+    assert.throws(() => rf.roomAsk(12, 'x', null, [a.id]), (e) => e.code === 'bad_request');
+    assert.equal(asked.length, 0);
+    // 보내면 그 요청의 폴더로 옮기고 보관소에서 비움
+    assert.equal(t.resultOf(await t.ask('room.ask', { roomId: 3, text: '봐 줘', files: [a.id] })).ok, true);
+    assert.equal(asked.length, 1);
+    const [roomId, body, attach] = asked[0];
+    assert.deepEqual([roomId, body], [3, '봐 줘']);
+    assert.equal(attach.saved.length, 1);
+    assert.ok(existsSync(attach.saved[0].path));
+    assert.ok(!files.staged.has(a.id), 'commit 뒤 붙여 둔 목록에서 빠짐');
+    assert.equal(t.r.phoneFiles.size, 0);
+    // 폰 파일은 Mac 화면 붙여 두기 상한(AI_STAGED_MAX)에 세지 않음: 폰 파일이 쌓여도 Mac 화면 [첨부]는 그대로
+    for (let i = 0; i < 3; i += 1) files.stage(3, { name: `p${i}.txt`, bytes: Buffer.from('p'), phone: true });
+    for (let i = 0; i < AI_STAGED_MAX; i += 1) files.stage(3, { name: `m${i}.txt`, bytes: Buffer.from('m') });
+    assert.throws(() => files.stage(3, { name: 'over.txt', bytes: Buffer.from('m') }), 'Mac 화면 상한은 그대로');
+    assert.ok(files.stage(3, { name: 'phone.txt', bytes: Buffer.from('p'), phone: true }).id, '폰 파일은 PHONE_FILES_COUNT 로 따로 셈');
+    // 받아 둔 폰 파일 지우기·옮김 확인
+    const b = (await put(Buffer.from('beta'), 'C'.repeat(20))).value;
+    assert.equal(rf.roomFileStaged(b.id), true);
+    rf.roomFileDrop(b.id);
+    assert.equal(rf.roomFileStaged(b.id), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

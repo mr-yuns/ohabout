@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { Emitter, e2ee, openSigned as openFromSelf, sealSigned as sealToSelf } from '@core/index.mjs';
 import { RemoteAi } from '../src/bridge/remote.js';
 import { ScopeFeed } from '../src/ui/aiFeed.js';
-import { attachFor, attachLimits, newBatch } from '../src/ui/aiState.js';
+import { afterSent, replacesLink, attachArg, attachFor, attachInfoFor, attachLimits, attachReset, fileRoom, newBatch, uploadMemo } from '../src/ui/aiState.js';
 import { tick } from './support/fakes.mjs';
 
 const pair = e2ee.generateKeyPair();
@@ -129,20 +129,109 @@ test('대화 기록: 여러 파일을 보내면 내 말 줄에 파일 이름을 
 test('입력칸 연결: 작업·채널 내 AI 입력칸이 Mac 정보로 범위의 첨부를 고르고, 새 작업 시트와 같은 부품·진행 줄·실패 파일 이름·다시 시도 번호를 써요', () => {
   const parts = read('../src/ui/AiParts.jsx');
   const composer = parts.slice(parts.indexOf('export function AiComposer('), parts.indexOf('// ---------- 대화 화면'));
-  // 같은 부품: 파일 고르기·타일(채널 입력칸과 같은 자리, 카드 안 글 칸 위)·진행 줄
-  assert.match(composer, /const attach = useAiFiles\(limits \|\| NO_FILES, /);
+  // 같은 부품: 파일 고르기(그림 칩이 있으면 한 자리 덜)·타일(채널 입력칸과 같은 자리, 카드 안 글 칸 위)·진행 줄
+  assert.match(composer, /const attach = useAiFiles\(fileRoom\(limits, !!image\) \|\| NO_FILES, /);
   assert.match(composer, /<div className="composer-card">\n\s*\{limits \? <AiFileTiles files=\{attach\.files\} busy=\{sending\} onRemove=\{attach\.remove\} \/> : null\}\n\s*<div className="composer-text">/);
   assert.match(composer, /\{filing \? <p className="ai-queued" role="status">\{t\('mobile\.aiParts\.fileSending', filing\)\}<\/p> : null\}/);
   assert.match(composer, /toast\(e\?\.file \? t\('mobile\.aiParts\.fileSendFailed', \{ name: e\.file, reason: errorText\(e\) \}\) : errorText\(e\), 'bad'\)/, '실패한 파일 이름');
-  // 다시 시도: 받은 번호는 다시 올리지 않고, 보내면 비우고 새 묶음
-  assert.match(composer, /\.\.\.\(memo\.ids\.has\(x\.key\) \? \{ id: memo\.ids\.get\(x\.key\) \} : \{\}\)/);
-  assert.match(composer, /if \(list\.length\) \{ uploaded\.current = null; attach\.clear\(\); \}/);
+  // 다시 시도: 그 Mac 의 메모로 받은 번호를 다시 올리지 않고, 보낸 뒤 비움
+  assert.match(composer, /const memo = c\.list\.length \? \(uploaded\.current = uploadMemo\(uploaded\.current, macSid\)\) : null;/);
+  assert.match(composer, /await onSend\(c\.body, attachArg\(\{ list: c\.list, img: c\.img, memo, onProgress \}\), tag\);/);
   assert.match(composer, /if \(e\?\.code === 'bad_request' && !e\?\.file\) uploaded\.current = null;/);
-  // 대화 화면: 이 Mac 의 info 로 범위(solo·room)의 첨부를 골라 입력칸에
-  assert.match(parts, /const attachLimits = useAttachLimits\(remote, mac, scope\.kind\);/);
-  assert.match(parts, /chip=\{composerChip\} limits=\{attachLimits\} \/>/);
-  assert.match(parts, /return useMemo\(\(\) => attachFor\(info, kind\), \[info, kind\]\);/);
+  // 실패 줄과 칸 되채우기: 칸으로 보내면 이어 둔 줄을 지우고, 줄로 보내면 칸의 같은 내용을 비움
+  assert.match(composer, /for \(const l of \[\.\.\.links\.current\.values\(\)\]\) if \(replacesLink\(l, c\)\) \{ onDropTag\?\.\(l\.tag\); links\.current\.delete\(l\.tag\); \}/);
+  assert.match(composer, /links\.current\.set\(tag, \{ \.\.\.c, tag \}\);/);
+  assert.match(composer, /const c = links\.current\.get\(tag\);\n\s*if \(!c \|\| sending \|\| disabled\) return false;\n\s*links\.current\.delete\(tag\);\n\s*onDropTag\?\.\(tag\);\n\s*run\(c\);/);
+  // Mac 바뀜만 비우고 알림(끊김은 그대로)
+  assert.match(composer, /if \(attachReset\(owner\.current, macSid, limits\)\) \{\n\s*if \(attach\.files\.length && owner\.current && owner\.current !== macSid\) toast\(t\('mobile\.aiParts\.filesClearedMac'\), 'bad'\);/);
+  // 대화 화면: 이 Mac 의 info 로 범위(solo·room)의 첨부를 골라 입력칸에, 실패 줄 다시 보내기는 입력칸이 이어 둔 내용으로
+  assert.match(parts, /const attach = useAttachLimits\(remote, mac, scope\.kind\);/);
+  assert.match(parts, /limits=\{attach\.limits\} macSid=\{attach\.sid\} retryRef=\{composerRetry\} onDropTag=\{s\.dropTag\} \/>\}/);
+  assert.match(parts, /if \(e\.tag && composerRetry\.current\?\.\(e\.tag\)\) return;/);
+  assert.match(parts, /const shown = attachInfoFor\(got, sid\);/);
   // 새 작업 시트도 같은 한도 읽기·같은 묶음 번호
   const home = read('../src/ui/HomeAi.jsx');
   assert.match(home, /import \{ [^}]*attachLimits[^}]*newBatch[^}]* \} from '\.\/aiState\.js';/);
+});
+
+// 검토 반영(2026-12-20): 끊김·Mac 바뀜·그림 자리·다시 시도 메모·다시 보내기 인자·보낸 뒤 비우기
+test('끊김과 Mac 바뀜(순수): 잠깐 끊기면 마지막 정보와 그 Mac 을 그대로 쓰고, 실제로 다른 Mac 을 골랐을 때만 비워요', () => {
+  const got = { sid: 'A', info: { attach: { size: 10, count: 3, room: true } } };
+  assert.deepEqual(attachInfoFor(got, 'A'), { info: got.info, sid: 'A' });
+  assert.deepEqual(attachInfoFor(got, ''), { info: got.info, sid: 'A' }, '끊김: 마지막 값 그대로(파일 고르기 창·앱 전환)');
+  assert.deepEqual(attachInfoFor(got, 'B'), { info: null, sid: 'B' }, '다른 Mac: 그 Mac 의 정보가 올 때까지 없음');
+  assert.deepEqual(attachInfoFor(null, ''), { info: null, sid: '' });
+  const limits = attachFor(attachInfoFor(got, '').info, 'room');
+  assert.equal(limits.count, 3, '끊긴 동안 고른 파일이 한도 0 으로 막히지 않음');
+  assert.equal(attachReset('A', 'A', limits), false);
+  assert.equal(attachReset('A', '', null), false, '끊김은 비우지 않음');
+  assert.equal(attachReset('A', 'B', null), true, 'Mac 바뀜');
+  assert.equal(attachReset('A', 'B', limits), true);
+  assert.equal(attachReset('', 'A', limits), false, '처음 알게 된 Mac');
+  assert.equal(attachReset('A', 'A', null), true, '같은 Mac 이 파일을 받지 않으면(보낼 수 없어) 비움');
+});
+
+test('그림 자리·다시 시도 메모(순수): 그림 칩이 있으면 파일은 한 개 덜, 메모는 그 Mac 의 것만 다시 써요', () => {
+  assert.deepEqual(fileRoom({ size: 10, count: 100, total: 5 }, true), { size: 10, count: 99, total: 5 }, 'Mac 의 files + 그림 ≤ 100 과 같게');
+  assert.deepEqual(fileRoom({ size: 10, count: 3 }, false), { size: 10, count: 3 });
+  assert.equal(fileRoom(null, true), null);
+  const memo = uploadMemo(null, 'A');
+  assert.equal(memo.sid, 'A');
+  assert.equal(uploadMemo(memo, 'A'), memo, '같은 Mac: 받은 번호·묶음 그대로');
+  const other = uploadMemo(memo, 'B');
+  assert.notEqual(other, memo);
+  assert.notEqual(other.batch, memo.batch, '다른 Mac: 새 묶음(옛 Mac 번호로 헛되이 보내지 않음)');
+  assert.equal(other.ids.size, 0);
+});
+
+test('다시 보내기 인자(순수): 실패 줄로 다시 보내도 칸과 같은 묶음·받은 번호를 쓰고, 옛 Mac 은 그림 한 장 모양 그대로', () => {
+  const blob = new Blob([new Uint8Array([1])]);
+  const list = [{ key: 'f1', name: 'a.pdf', blob, image: false }, { key: 'f2', name: 'b.png', blob, image: true }];
+  const memo = uploadMemo(null, 'A');
+  const first = attachArg({ list, memo });
+  assert.equal(first.batch, memo.batch);
+  assert.deepEqual(first.files.map((f) => f.id), [undefined, undefined]);
+  first.onUploaded(0, 'id-1'); // 첫 파일만 받고 실패
+  const again = attachArg({ list, memo, img: { name: 'c.png', bytes: new Uint8Array([2]) } });
+  assert.equal(again.batch, memo.batch, '같은 묶음');
+  assert.deepEqual(again.files.map((f) => f.id), ['id-1', undefined], '받은 파일은 다시 올리지 않음');
+  assert.deepEqual(again.image, { name: 'c.png', bytes: new Uint8Array([2]) }, '그림 칩도 함께');
+  assert.deepEqual(attachArg({ img: { name: 'c.png', bytes: new Uint8Array([2]), url: 'blob:x' } }), { name: 'c.png', bytes: new Uint8Array([2]) }, '옛 Mac: 그림 한 장');
+  assert.equal(attachArg({}), null, '글만');
+});
+
+test('보낸 뒤 비우기(순수): 칸에 그대로 남은 같은 글·그림·파일만 비우고, 그사이 새로 쓴 것은 둬요(같은 말이 두 번 가지 않게)', () => {
+  const bytes = new Uint8Array([1]);
+  const sent = { typed: '봐 줘', img: { name: 'a.png', bytes }, list: [{ key: 'f1' }, { key: 'f2' }] };
+  // 실패 뒤 칸에 되채운 그대로(그림은 미리보기 주소만 새로 만든 같은 바이트) → 실패 줄로 보내면 칸을 비움
+  assert.deepEqual(afterSent({ text: '봐 줘', image: { name: 'a.png', bytes, url: 'blob:new' } }, sent), { text: '', image: null, remove: ['f1', 'f2'] });
+  // 그사이 새로 쓴 글·다른 그림은 둠
+  const other = { name: 'b.png', bytes: new Uint8Array([1]) };
+  assert.deepEqual(afterSent({ text: '다른 말', image: other }, sent), { text: '다른 말', image: other, remove: ['f1', 'f2'] });
+  assert.deepEqual(afterSent({ text: '', image: null }, { typed: 'x', img: null, list: [] }), { text: '', image: null, remove: [] });
+});
+
+test('실패 줄 지우기(dropTag): 입력칸이 붙인 표의 실패 줄만 지우고 성공한 줄·다른 줄은 둬요', async () => {
+  const remote = new Emitter();
+  remote.mac = { sid: MAC1, online: true };
+  let fail = true;
+  remote.room = { ask: async () => { if (fail) throw Object.assign(new Error('꺼짐'), { code: 'offline' }); return { queued: true }; } };
+  const feed = new ScopeFeed({ remote, scope: { kind: 'room', roomId: 7 }, timers: { set: () => 1, clear: () => {} } });
+  await assert.rejects(feed.send('하나', null, 't1'));
+  fail = false;
+  await feed.send('둘', null, 't2');
+  assert.deepEqual(feed.state.entries.map((e) => [e.text, e.tag, !!e.failed]), [['하나', 't1', true], ['둘', 't2', false]]);
+  feed.dropTag('t2');
+  assert.equal(feed.state.entries.length, 2, '성공한 줄은 지우지 않음');
+  feed.dropTag('t1');
+  assert.deepEqual(feed.state.entries.map((e) => e.text), ['둘']);
+});
+
+test('칸으로 다시 보내기(순수): 되채운 같은 글·파일·그림을 보내면 실패 줄을 대신하고, 새로 쓴 다른 말이면 줄을 둬요', () => {
+  const bytes = new Uint8Array([1]);
+  const link = { tag: 't1', typed: '봐 줘', list: [{ key: 'f1' }], img: { name: 'a.png', bytes } };
+  assert.equal(replacesLink(link, { typed: '봐 줘', list: [], img: null }), true, '같은 글');
+  assert.equal(replacesLink(link, { typed: '봐 줘!', list: [{ key: 'f1' }], img: null }), true, '고친 글이라도 같은 파일을 보내면 대신');
+  assert.equal(replacesLink(link, { typed: '다른 말', list: [], img: { name: 'a.png', bytes } }), true, '같은 그림');
+  assert.equal(replacesLink(link, { typed: '다른 말', list: [{ key: 'f2' }], img: null }), false, '새로 쓴 다른 말');
 });
