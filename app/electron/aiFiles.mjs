@@ -16,7 +16,7 @@ export const AI_FILE_MAX = 20 * 1024 * 1024; // 파일 하나(대화창 첨부�
 // Claude API 가 요청 하나에 받는 이미지 수(100개)에 맞춘 안전 상한만 둡니다.
 export const AI_FILES_PER_MESSAGE = 100;
 // 보내지 않고 붙여 둔 파일 수의 상한(채널·세션마다). 한 번에 보낼 수 있는 수의 두 배까지 둡니다(초안 여러 개).
-const AI_STAGED_MAX = AI_FILES_PER_MESSAGE * 2;
+export const AI_STAGED_MAX = AI_FILES_PER_MESSAGE * 2;
 const MIME = { pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json', log: 'text/plain' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -57,14 +57,17 @@ export class AiFiles {
     return { id: rec.id, name: rec.name, size: rec.size, mime: rec.mime, image: rec.image, ...(rec.posted && { posted: rec.posted }) };
   }
 
-  /** 붙여넣기·끌어다 놓기로 온 파일을 임시 폴더에 둡니다. */
-  stage(roomId, { name, bytes, posted }) {
+  /**
+   * 붙여넣기·끌어다 놓기로 온 파일을 임시 폴더에 둡니다.
+   * phone: 폰이 원격으로 올린 파일(remoteAi room.file·solo.file). 폰 몫은 remoteAi 가 PHONE_FILES_COUNT 로 따로 세어, 이 Mac 화면의 붙여 두기 상한에서는 빼요.
+   */
+  stage(roomId, { name, bytes, posted, phone }) {
     roomNo(roomId);
     if (!this.scope) throw localError(t('main.aiFiles.useAfterSign'));
     const buf = Buffer.from(bytes);
     const label = basename(String(name || '파일').normalize('NFC').replace(/[\u0000-\u001f]/g, ' ')).slice(0, 200) || '파일'; // hangul-ok: default attachment file name
     if (buf.length > AI_FILE_MAX) throw localError(t('main.aiFiles.eachFile20Mb', { label }));
-    if ([...this.staged.values()].filter((r) => r.roomId === Number(roomId)).length >= AI_STAGED_MAX) throw localError(t('main.aiFiles.tooManyFilesAttached'));
+    if (!phone && [...this.staged.values()].filter((r) => r.roomId === Number(roomId) && !r.phone).length >= AI_STAGED_MAX) throw localError(t('main.aiFiles.tooManyFilesAttached'));
     const id = crypto.randomUUID();
     const imageMime = sniffImage(buf); // 이름·종류 표기를 믿지 않고 내용으로 이미지인지 봅니다.
     const dir = dir700(join(dir700(join(dir700(this.root), 'staging')), id));
@@ -74,6 +77,7 @@ export class AiFiles {
     writeFileSync(path, buf, { mode: 0o600 });
     const rec = { id, roomId: Number(roomId), name: label, file, path, size: buf.length, mime: imageMime || MIME[extOf(label)] || 'application/octet-stream', image: !!imageMime };
     if (posted) rec.posted = posted;
+    if (phone) rec.phone = true;
     this.staged.set(id, rec);
     return this.publicRecord(rec);
   }

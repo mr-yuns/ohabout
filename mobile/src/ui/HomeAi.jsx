@@ -20,7 +20,7 @@ import { AiChip, ModelPane, PaneHead, PickRow, modelText } from './AiChip.jsx';
 import { AiAttachButton, AiChat, AiFileTiles, AiImageChip, MacLine, useAiFiles, useAiImage, useMacs } from './AiParts.jsx';
 import { LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
-import { agentKinds, aiName, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
+import { agentKinds, aiName, attachLimits, folderName, folderOptions, isAgentId, newBatch, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import './tasks.css';
 import { useT } from '@app/lib/i18n.jsx';
@@ -452,15 +452,7 @@ export function startMode(info, kind, modes = {}) {
  * 여러 파일(PH-018 후속): 새 Mac(info.attach)이면 [파일 첨부]로 Mac 새 작업 화면과 같은 종류·한도(파일 하나 attach.size, 한 번에 attach.count 개)를 첨부하고,
  * 시작할 때 Mac 에 조각으로 올린 뒤 첫 요청에 함께 넣어요(진행은 아래 줄, 실패하면 어느 파일인지 알림). 옛 Mac 은 그림 한 장 그대로.
  */
-export function attachLimits(info) {
-  const a = info?.attach;
-  if (!(a && Number.isSafeInteger(a.size) && a.size > 0 && Number.isSafeInteger(a.count) && a.count > 0)) return null;
-  // total: 한 번에 보낼 파일 전체 크기(Mac 의 받아 두는 상한, 감사 P2-5). 알려 주지 않은 Mac 은 확인하지 않아요
-  return { size: a.size, count: a.count, ...(Number.isSafeInteger(a.total) && a.total > 0 ? { total: a.total } : {}) };
-}
-
-// 보내기 한 묶음의 번호(무작위 16바이트 base64url, Mac 의 solo.file batch)
-const newBatch = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export { attachLimits }; // 한도 읽기는 작업·채널 입력칸과 같이 써서 aiState.js 에 있어요
 
 function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarted }) {
   const { t } = useT();

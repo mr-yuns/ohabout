@@ -60,7 +60,8 @@ test('PH-018 새 작업 시트: [그림 붙이기]·승인 방식 칩 ……… 
   const composer = parts.slice(parts.indexOf('export function AiComposer('), parts.indexOf('// ---------- 대화 화면'));
   assert.match(composer, /useAiImage\(\(why\) => toast\(why, 'bad'\)\)/, '작업 입력칸도 같은 부품');
   assert.match(composer, /<AiImageChip image=\{image\} onRemove=\{\(\) => setImage\(null\)\} \/>/);
-  assert.match(composer, /<AiAttachButton disabled=\{disabled\} onFile=\{pick\} \/>\n\s*\{foot\}/, '작업 입력칸 줄(PH-004 배치)은 그대로');
+  // 2026-12-20: 새 Mac(info.attach, 채널은 attach.room)이면 같은 단추가 [파일 첨부](여러 파일), 옛 Mac 은 그림 한 장. 줄 배치(PH-004)는 그대로
+  assert.match(composer, /<AiAttachButton disabled=\{disabled \|\| \(!!limits && sending\)\} \{\.\.\.\(limits \? \{ onFiles: attach\.add \} : \{ onFile: pick \}\)\} \/>\n\s*\{foot\}/, '작업 입력칸 줄(PH-004 배치)은 그대로');
   assert.match(parts, /accept="image\/\*"/);
 });
 

@@ -18,7 +18,8 @@ test('구슬 경주·오목 전체 화면은 그 위에서 연 시트·알림보
 
 test('내 AI 입력칸은 보내지 못하면 쓴 글과 그림을 되돌린다', () => {
   const src = read('ui/AiParts.jsx');
-  const submit = src.slice(src.indexOf('const submit = async () => {'), src.indexOf('const stop = async () => {'));
-  assert.match(submit, /const typed = text;/);
-  assert.match(submit, /catch \(e\) \{[\s\S]*setText\(\(now\) => \(now \? now : typed\)\);[\s\S]*if \(img\) setImage\(/);
+  // 보내기 하나(run)를 칸으로 보내기·실패 줄 다시 보내기가 같이 써요(2026-12-20): 보낼 내용 묶음 c 에 쓴 글(typed)·그림(img)
+  const submit = src.slice(src.indexOf('const run = async (c) => {'), src.indexOf('const stop = async () => {'));
+  assert.match(submit, /typed: text, /);
+  assert.match(submit, /catch \(e\) \{[\s\S]*setText\(\(now\) => \(now \? now : c\.typed\)\);[\s\S]*if \(c\.img\) setImage\(/);
 });

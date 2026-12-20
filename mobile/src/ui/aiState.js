@@ -194,6 +194,106 @@ export function fileProblems(picked, have, limits, haveBytes = 0) {
   return { add, problem };
 }
 
+/** Mac 이 알려 준 첨부 한도(info.attach): 파일 하나 size, 한 번에 count 개, 받아 두는 전체 total. 옛 Mac(없음)이면 null(그림 한 장) */
+export function attachLimits(info) {
+  const a = info?.attach;
+  if (!(a && Number.isSafeInteger(a.size) && a.size > 0 && Number.isSafeInteger(a.count) && a.count > 0)) return null;
+  // total: 한 번에 보낼 파일 전체 크기(Mac 의 받아 두는 상한, 감사 P2-5). 알려 주지 않은 Mac 은 확인하지 않아요
+  return { size: a.size, count: a.count, ...(Number.isSafeInteger(a.total) && a.total > 0 ? { total: a.total } : {}) };
+}
+
+/**
+ * 이 Mac 에서 그 입력창에 붙일 수 있는 것(순수): 여러 파일의 한도, 또는 null(예전처럼 128KB 이하 그림 한 장).
+ * kind 'solo'(작업 입력칸): info.attach 가 있는 Mac(1.0.93~). kind 'room'(채널의 내 AI): info.attach.room 도 있는 Mac 만.
+ */
+export function attachFor(info, kind) {
+  const limits = attachLimits(info);
+  if (!limits) return null;
+  return kind === 'room' && info.attach.room !== true ? null : limits;
+}
+
+// 보내기 한 묶음의 번호(무작위 16바이트 base64url, Mac 의 solo.file·room.file batch): 다시 시도해도 같은 값, 새 묶음이면 Mac 이 보내지 않은 옛 묶음을 지움
+export const newBatch = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// ---------- 입력칸 첨부(작업·채널 내 AI 입력칸, 2026-12-20 검토 반영)
+
+/**
+ * 어느 Mac 의 정보로 첨부를 정할지: got 은 마지막으로 받은 { sid, info }, sid 는 지금 보낼 Mac(잠깐 끊기면 '').
+ * Mac 이 잠깐 없으면 마지막 것을 그대로(파일 고르기 창·앱 전환으로 끊겨도 첨부가 사라지거나 한도 0 으로 막히지 않게),
+ * 다른 Mac 이면 그 Mac 의 정보가 올 때까지 없음. → { info, sid }(sid: 이 첨부가 가리키는 Mac, 모르면 '')
+ */
+export function attachInfoFor(got, sid) {
+  if (!sid) return { info: got?.info ?? null, sid: got?.sid || '' };
+  return { info: got?.sid === sid ? got.info : null, sid };
+}
+
+/**
+ * 다른 Mac 을 골라 첨부를 비울 때 실패 줄의 이어 둔 내용(links: 표 → { list, … })도 정리해요: 파일이 있던 줄은 지워
+ * [다시 보내기]가 파일을 말없이 빼고 글만 보내지 않게 해요(누르면 입력칸에서 다시 보내라고 알림). 글·그림만 있던 줄은 그대로 둬요.
+ */
+export function forgetMacFiles(links) {
+  for (const [tag, c] of links) if (c?.list?.length) links.delete(tag);
+  return links;
+}
+
+/** 입력칸의 파일을 비울 때: 이 첨부가 가리키는 Mac 이 실제로 바뀌었거나(owner → sid), 그 Mac 이 여러 파일을 받지 않을 때. Mac 이 잠깐 없으면('') 그대로 */
+export function attachReset(owner, sid, limits) {
+  if (!sid) return false;
+  return (!!owner && owner !== sid) || !limits;
+}
+
+/** 붙여 둔 그림이 있으면 파일 하나 자리를 그림 몫으로 빼요(Mac 이 files 와 그림을 함께 세어, 다 올린 뒤 거절되지 않게) */
+export const fileRoom = (limits, hasImage) => (limits && hasImage ? { ...limits, count: Math.max(0, limits.count - 1) } : limits);
+
+/** 다시 시도 메모(Mac 이 받은 첨부 번호·묶음 번호): 같은 Mac 이면 그대로, 다른 Mac 이면 새로(옛 Mac 의 번호로 헛되이 보내지 않게) */
+export const uploadMemo = (memo, sid) => (memo && memo.sid === sid ? memo : { sid, batch: newBatch(), ids: new Map() });
+
+/**
+ * 보낼 첨부 인자(입력칸으로 보내기·실패 줄의 [다시 보내기]가 같이 씀). list: 입력칸 파일 타일 [{ key, name, blob, image }], img: 그림 한 장 { name, bytes }.
+ * 파일이 없으면 옛 모양의 그림 한 장(또는 null). 파일은 Mac 이 이미 받은 번호를 id 로 실어 다시 올리지 않고, 같은 묶음 번호를 써요. 새로 받은 번호는 memo 에 적어요.
+ */
+export function attachArg({ list = [], img = null, memo = null, onProgress } = {}) {
+  const picture = img ? { name: img.name, bytes: img.bytes } : null;
+  if (!list.length) return picture;
+  const onUploaded = (i, id) => { if (list[i]) memo.ids.set(list[i].key, id); };
+  return {
+    files: list.map((x) => ({ name: x.name, blob: x.blob, image: x.image, ...(memo.ids.has(x.key) ? { id: memo.ids.get(x.key) } : {}) })),
+    ...(onProgress ? { onProgress } : {}), onUploaded, batch: memo.batch, ...(picture ? { image: picture } : {}),
+  };
+}
+
+/**
+ * 보내기가 성공한 뒤 입력칸에 남길 것: 보낸 그대로 남은 글·그림은 비우고(실패 뒤 되채운 것을 실패 줄로 다시 보냈을 때 같은 말이 또 가지 않게),
+ * 그사이 새로 쓴 글·바꾼 그림은 둬요. 보낸 파일 타일(key)은 뺄 목록. now: { text, image }, sent: { typed, img, list }
+ */
+export function afterSent(now, sent) {
+  return {
+    text: now.text === sent.typed ? '' : now.text,
+    image: now.image && sent.img && now.image.bytes === sent.img.bytes ? null : now.image,
+    remove: sent.list.map((f) => f.key),
+  };
+}
+
+/** 실패 줄의 [다시 보내기]를 입력칸이 받을 수 있는지: 이어 둔 내용이 없으면 'none', 보내는 중이면 'busy'(줄을 지우지도 보내지도 않음), 아니면 'send' */
+export const resendStatus = (link, sending) => (!link ? 'none' : sending ? 'busy' : 'send');
+
+/**
+ * 실패 줄의 [다시 보내기]를 누른 뒤 할 일. tag: 그 줄의 표(입력칸이 보낸 줄), status: 입력칸 resend 의 답(입력칸이 없으면 undefined).
+ * 'plain' 글만 다시(표 없는 옛 줄) · 'done' 입력칸이 글·그림·파일을 함께 보냄 · 'busy' 보내는 중이라 기다림 · 'later' 입력칸이 없음(작업 공간 열기 등) · 'missing' 이어 둔 내용 없음.
+ * 표 있는 줄은 글만 보내지 않아요(파일이 말없이 빠지지 않게).
+ */
+export function retryAction(tag, status) {
+  if (!tag) return 'plain';
+  if (status === 'send') return 'done';
+  if (status === 'busy') return 'busy';
+  return status === 'none' ? 'missing' : 'later';
+}
+
+/** 칸으로 보내는 내용(c)이 실패 줄에 이어 둔 내용(link)을 대신하는지: 같은 글이거나 같은 파일·같은 그림을 함께 보내면(그 줄을 지워 두 번 가지 않게) */
+export function replacesLink(link, c) {
+  return c.typed === link.typed || c.list.some((f) => link.list.some((x) => x.key === f.key)) || (!!c.img && !!link.img && c.img.bytes === link.img.bytes);
+}
+
 // ---------- 승인
 
 const MAC_ONLY = { off: 'mobile.aiState.macOnlyOff', form: 'mobile.aiState.macOnlyForm', long: 'mobile.aiState.macOnlyLong' };
