@@ -3527,7 +3527,8 @@ export default function App() {
   }
   // 승인 띠는 지금 보는 방·작업과 관련된 요청이 있을 때만(점심 방까지 모든 방에 반복되지 않게). 전체 수는 종·막대 배지·홈 카드가 맡아요.
   const stripHere = snap ? currentId : homeShown ? soloKey : currentId;
-  const hereApprovals = approvalsHere(waitingApprovals, stripHere);
+  // 에이전트 세션 안(homeShown)에는 띠를 두지 않아요(설계 agent-activity D3): 그 세션의 요청은 입력칸 위 승인 칸이, 다른 세션의 요청은 세션 목록·종·알림이 알려요.
+  const hereApprovals = homeShown ? [] : approvalsHere(waitingApprovals, stripHere);
   const approvalStrip = hereApprovals.length > 0 ? (
     <button type="button" className="approval-strip" onClick={() => viewRequest(hereApprovals[0])}>
       <Icon.Shield size={16} /><span className="grow">{approvalBannerText(hereApprovals, stripHere)}</span><span className="approval-strip-go">{tNow('nav.app.view')}</span>

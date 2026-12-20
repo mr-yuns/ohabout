@@ -50,7 +50,7 @@ test('칩: 입력칸 아래 줄 오른쪽의 "내 봇 · 플랫폼"(굵게)과 �
   assert.match(off, new RegExp(`<b class="ai-chip-name">${ko('ai.setup.offChip')}</b>`));
   assert.doesNotMatch(off, /ai-chip-model/);
   // 아주 좁은 화면은 모델 글을 빼고 이름만
-  assert.match(read('src/ui/aiChip.css'), /@media \(max-width: 359px\) \{ \.ai-chip-model \{ display: none; \} \}/);
+  assert.match(read('src/ui/aiChip.css'), /@media \(max-width: 359px\) \{ \.ai-chip:not\(\.fit\) \.ai-chip-model \{ display: none; \} \}/); // 맞추기(fit) 칩은 JS 가 정함
 });
 
 test('시트 차례는 Mac 칸과 같다: 봇 플랫폼(기본 따르기 · 플랫폼 · 구분선 · 사용 안 함) → 모델 목록 → 추론 강도 막대, 끝에 봇 기억', () => {

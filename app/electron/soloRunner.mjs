@@ -341,6 +341,9 @@ export class SoloRunner {
       if (wait) row.limitWait = { state: wait.state, resetAt: wait.resetAt };
       const bg = (this.orch.claudeLive?.board?.(row.key) || []).filter((x) => !x.fg && ['running', 'waiting', 'paused'].includes(x.state)).length;
       if (bg) row.bgTasks = bg;
+      // 진행 중 경과 시간 꼬리(단계 C G2): 지금 도는 차례가 시작된 시각
+      const startedAt = row.busy ? this.orch.running?.get(row.key)?.startedAt : 0;
+      if (startedAt) row.busyAt = startedAt;
     }
     return rows;
   }

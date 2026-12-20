@@ -2,6 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { projectDirName } from '../electron/sessionFiles.mjs';
 import { liveFeed } from '../electron/ai/feed.mjs';
 
 const lines = (sign, n, text) => Array.from({ length: n }, (_, i) => `${sign}${text(i)}`).join('\n');
@@ -165,6 +167,9 @@ export function shotRepo(dir) {
 //   [작업판 실패]  끝난 뒤 하나는 실패·하나는 한도로 멈춤·하나는 잘 끝남(30초 안)
 //   [한도]         한도로 멈춘 차례(오전 몇 시에 이어서): 보조 에이전트 3개도 한도로 멈춤 → 입력칸 위 기다림 카드
 //   이어 가기 말(사용 한도가 풀렸습니다…)  한도 뒤 이어 간 차례: 작업을 다시 돌리고 답을 씀
+//   [작업판 이어]  (설계 agent-activity 단계 A) 차례가 끝난 뒤 보조 에이전트가 파일을 두 묶음(3개·2개) 고치고 모두 끝나, Claude Code 가 스스로 이어 답함
+//                  (그 답 카드에 차례 사이 편집이 합쳐짐 + "끝남" 줄). 실제 orchestrator 의 bgEdit(되돌리기 보관)·liveTurn 길을 그대로 탐
+//   [작업판 사이]  같은 편집 두 묶음 뒤 끝남(스스로 답하지 않음): 다음 내 말 앞에 회색 한 줄로 남음
 const MIN = 60e3;
 function visBoard(mode, now = Date.now()) {
   const step = (id, label, target, group, status) => ({ id, label, target, group, status });
@@ -187,9 +192,73 @@ function visBoard(mode, now = Date.now()) {
   return [];
 }
 const AGENT_PARTS = [['tu-a1', 'a1', '기준 측정 비교'], ['tu-a2', 'a2', '폰 화면 점검'], ['tu-a3', 'a3', '문서 링크 확인']];
+const BG_BATCHES = [['src/ui/Composer.jsx', 'src/ui/mobile.css', 'docs/remote-ai.md'], ['bench/compare.mjs', 'docs/agent-flow.md']];
+// 차례가 끝난 뒤의 백그라운드 편집(받을 곳이 없을 때의 길: claudeLive.idle(scope).onEdit → orchestrator.bgEdit, 5초 잠잠하면 한 묶음)
+async function visAfter(o, reply) {
+  const idle = o.live?.idle?.(o.scope);
+  const cwd = o.cwd || '';
+  if (!idle?.onEdit || !cwd) return;
+  for (const batch of BG_BATCHES) {
+    for (const rel of batch) {
+      const path = join(cwd, rel);
+      mkdirSync(dirname(path), { recursive: true });
+      try { writeFileSync(path, '// before\n', { flag: 'wx' }); } catch {}
+      idle.onEdit(path);
+      writeFileSync(path, `// after ${Date.now()}\n`);
+    }
+    await new Promise((r) => setTimeout(r, 5600));
+  }
+  const now = Date.now();
+  try { o.live.onTasks?.(o.scope, visBoard('done', now).slice(0, 3).map((x, i) => ({ ...x, state: 'done', endedAt: now - (3 - i) * 1e3, lastAt: now - (3 - i) * 1e3 }))); } catch {}
+  if (reply) try { o.live.onUnprompted?.(o.scope); } catch {}
+}
+// 스스로 이어 답한 차례(soloRunner.liveTurn → 빈 말 + attach): 파일 하나를 더 고치고 결과를 정리
+export async function visAuto(o) {
+  const feed = liveFeed(o.onPart, { persist: false });
+  feed.tool('q1', { tool: 'Read', label: '파일 읽기', target: 'bench/result.json', group: 'read' });
+  feed.toolDone('q1', { status: 'done' });
+  const path = join(o.cwd || '', 'bench/README.md');
+  if (o.cwd) { mkdirSync(dirname(path), { recursive: true }); try { writeFileSync(path, '# bench\n', { flag: 'wx' }); } catch {} o.onEdit?.(path); writeFileSync(path, '# bench\n\n기준보다 3% 빨라졌어요.\n'); o.onEditDone?.(path); }
+  const text = '세 작업이 모두 끝났어요.\n- 기준 측정: 기준보다 3% 빨라졌어요.\n- 폰 화면: 간격이 어긋난 곳을 고쳤어요.\n- 문서: 깨진 링크 2개를 고쳤어요.';
+  feed.text(text);
+  return { text, sessionId: o.sessionId || 'shot-vis', parts: [] };
+}
+// 보조 에이전트 상세(설계 agent-activity P4) 촬영: 실제 Claude Code 처럼 <설정 폴더>/projects/<폴더>/<세션>/subagents/agent-<번호>.jsonl(+ .meta.json)을 써서
+// 상세 패널이 실제 읽는 길(electron/ai/agentLog.mjs)로 그려지게 해요. 촬영 홈(HOME=임시 폴더)일 때만 씁니다.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function visAgentFiles(o, ended) {
+  const home = homedir();
+  if (!o.cwd || !UUID.test(o.sessionId || '') || !String(process.env.ROOM_TEST_PICK_FOLDER || '').startsWith(home + '/')) return;
+  const dir = join(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'projects', projectDirName(o.cwd));
+  const sub = join(dir, o.sessionId, 'subagents');
+  mkdirSync(sub, { recursive: true });
+  const at = (s) => new Date(Date.now() - s * 1e3).toISOString();
+  const prompt = '폰 앱의 대화 화면에서 입력칸 위 상태 띠와 작업 시트를 점검해 줘.\n\n1. scripts/ui-shot.mjs 로 밝은·어두운 화면을 찍어.\n2. 목록과 띠의 왼쪽 간격, 글자 크기, 줄 높이가 디자인 토큰과 맞는지 봐.\n3. 어긋난 곳은 고치고, 고친 파일과 까닭을 짧게 정리해.\n4. 촬영이 실패하면 오류 글을 그대로 남겨.\n\n다른 화면은 건드리지 마.';
+  for (const [tu, id, title] of AGENT_PARTS) {
+    const L = (type, content, extra = {}) => JSON.stringify({ type, uuid: `${id}-${Math.random().toString(36).slice(2, 8)}`, timestamp: at(200), isSidechain: true, agentId: id, message: { role: type, content }, ...extra });
+    const file = join(o.cwd, 'src/ui/Composer.jsx');
+    const lines = [
+      L('user', prompt),
+      L('assistant', [{ type: 'thinking', thinking: '바뀐 화면부터 찍고 기준과 비교해요.' }, { type: 'text', text: '바뀐 화면 세 곳을 먼저 찍고 기준 이미지와 비교할게요.' }, { type: 'tool_use', id: `${id}-r1`, name: 'Read', input: { file_path: file } }]),
+      L('user', [{ type: 'tool_result', tool_use_id: `${id}-r1`, content: 'export function Composer() {}' }]),
+      L('assistant', [{ type: 'tool_use', id: `${id}-g1`, name: 'Grep', input: { pattern: 'ai-task-strip', path: o.cwd } }]),
+      L('user', [{ type: 'tool_result', tool_use_id: `${id}-g1`, content: 'src/ui/mobile.css:12' }]),
+      L('assistant', [{ type: 'tool_use', id: `${id}-b1`, name: 'Bash', input: { command: 'node scripts/ui-shot.mjs --scenes shots/agent-activity-a.json', description: '화면 촬영' } }]),
+      ...(ended ? [
+        L('user', [{ type: 'tool_result', tool_use_id: `${id}-b1`, content: '촬영 6장 저장' }]),
+        L('assistant', [{ type: 'tool_use', id: `${id}-e1`, name: 'Edit', input: { file_path: file, old_string: 'gap: 12px', new_string: 'gap: 16px' } }]),
+        L('user', [{ type: 'tool_result', tool_use_id: `${id}-e1`, content: 'ok' }], { toolUseResult: { filePath: file, structuredPatch: [{ oldStart: 4, oldLines: 2, newStart: 4, newLines: 3, lines: ['-  gap: 12px;', '+  gap: 16px;', '+  padding-left: 16px;', ' }'] }] } }),
+        L('assistant', [{ type: 'text', text: '입력칸 위 띠의 왼쪽 간격이 목록과 4px 어긋나 있어 맞췄어요.\n\n- 띠 왼쪽 간격을 목록과 같은 16px 로\n- 작업 시트 줄 높이를 44px 로' }]),
+      ] : []),
+    ];
+    writeFileSync(join(sub, `agent-${id}.jsonl`), `${lines.join('\n')}\n`);
+    writeFileSync(join(sub, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: title, toolUseId: tu, model: 'claude-sonnet-4-5', ...(ended ? { finished: true } : {}) }));
+  }
+}
 export async function visRun(o, p) {
   const resume = p.startsWith('사용 한도가 풀렸습니다');
-  const mode = resume ? 'resume' : p.includes('[작업판 실패]') ? 'fail' : p.includes('[작업판 끝]') ? 'done' : p.includes('[한도]') ? 'limit' : 'run';
+  const mode = resume ? 'resume' : p.includes('[작업판 실패]') ? 'fail' : p.includes('[작업판 끝]') || p.includes('[작업판 이어]') || p.includes('[작업판 사이]') ? 'done' : p.includes('[한도]') ? 'limit' : 'run';
+  if (p.includes('[작업판 이어]') || p.includes('[작업판 사이]')) setTimeout(() => visAfter(o, p.includes('[작업판 이어]')).catch(() => {}), 400);
   const feed = liveFeed(o.onPart, { persist: false });
   const tasks = (list) => { try { o.live?.onTasks?.(o.scope, list); } catch {} };
   if (mode !== 'resume') {
@@ -207,6 +276,7 @@ export async function visRun(o, p) {
     feed.toolDone(tu, { status: 'done', output: 'Async agent launched successfully.' });
   }
   tasks(visBoard(mode));
+  try { visAgentFiles(o, mode === 'fail' || p.includes('[작업판 이어]') || p.includes('[작업판 사이]')); } catch {}
   if (mode === 'run') {
     feed.tool('m1', { tool: 'Bash', label: '명령 실행', target: 'npm run build', group: 'command', input: 'npm run build' });
     await new Promise((r) => o.signal?.addEventListener?.('abort', r));

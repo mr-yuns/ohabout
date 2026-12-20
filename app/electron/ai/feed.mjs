@@ -193,6 +193,9 @@ export function clipOutput(text, head = OUTPUT_HEAD, tail = OUTPUT_TAIL) {
  * persist: 도구 결과 이미지·긴 출력 전체를 디스크에 보관할지(aiStore.mjs). 남의 글이 실리는 실행(기록 없는 대화·질문 조사·흐름 작업 등)은 false 로
  * 넘겨 이번 실행 동안 메모리에만 둡니다. 실행부가 이미지를 보관할 때도 이 값(feed.persist)을 씁니다.
  */
+// 보조 에이전트 줄이 가리키는 그 에이전트의 대화(Codex 자식 스레드 번호): 상세 창이 그 대화를 읽어요(설계 agent-activity P4).
+const threadOf = (thread) => (typeof thread === 'string' && /^[\w.:-]{1,120}$/.test(thread) ? { thread } : {});
+
 export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
   const parts = [];
   const at = new Map(); // id → 자리
@@ -238,17 +241,17 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
     // 지금 쓰던 글·생각 덩어리를 닫습니다(다음 메시지, 다음 블록).
     part() { close(); },
     // 도구 사용 한 건을 시작합니다. id 는 AI 가 준 호출 번호입니다(결과가 오면 같은 번호로 끝냄).
-    tool(id, { tool = '', label = '', target = '', group = 'other', input = '', sub = false, parent = '', bg = false, path = '', line = 0, url = '', toolKind = '', toolName = '', located = false } = {}) {
+    tool(id, { tool = '', label = '', target = '', group = 'other', input = '', sub = false, parent = '', bg = false, path = '', line = 0, url = '', toolKind = '', toolName = '', located = false, thread = '' } = {}) {
       if (!parent) close();
       const key = id || nid('u');
       if (byId(key) >= 0) return key;
       if (parent) subOpen.delete(parent);
-      push({ id: key, kind: 'tool', tool, label: one(label, 60), target: one(target), group, input: String(input ?? '').slice(0, INPUT_MAX), output: '', status: 'running', sub: !!sub, ...(parent ? { parent: String(parent) } : {}), ...(bg ? { bg: true } : {}), startedAt: now(), ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}), ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}) });
+      push({ id: key, kind: 'tool', tool, label: one(label, 60), target: one(target), group, input: String(input ?? '').slice(0, INPUT_MAX), output: '', status: 'running', sub: !!sub, ...(parent ? { parent: String(parent) } : {}), ...(bg ? { bg: true } : {}), startedAt: now(), ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}), ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}), ...threadOf(thread) });
       return key;
     },
     // 도구 칸에 나중에 안 사실을 붙입니다(Codex 가 끝날 때 알려 준 이미지 경로, ACP 뒤 알림에서 온 종류·제목·입력·위치 등). 빈 값은 그대로 둡니다.
     // input 은 바꾸지 않고 합칩니다: 처음 입력과 뒤 입력을 모두 남겨, 출력이 입력을 되풀이한 문장을 근거로 쓰지 않게 합니다(referenceDocuments.mjs).
-    toolInfo(id, { path = '', line = 0, url = '', tool = '', label = '', target = '', group = '', input = '', toolKind = '', toolName = '', located = false } = {}) {
+    toolInfo(id, { path = '', line = 0, url = '', tool = '', label = '', target = '', group = '', input = '', toolKind = '', toolName = '', located = false, thread = '' } = {}) {
       const i = byId(id);
       if (i < 0) return;
       const old = String(parts[i].input || '');
@@ -256,7 +259,7 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
       const patch = { ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}),
         ...(tool ? { tool } : {}), ...(label ? { label: one(label, 60) } : {}), ...(target ? { target: one(target) } : {}), ...(group ? { group } : {}),
         ...(merged !== old ? { input: merged } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}),
-        ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}) };
+        ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}), ...threadOf(thread) };
       if (Object.keys(patch).length) set(i, patch);
     },
     // 실행부가 알려 준 작업(보조 AI·백그라운드 명령)의 상태를 그 도구 칸에 붙입니다. state: running·completed·failed·stopped

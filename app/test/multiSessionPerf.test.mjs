@@ -51,7 +51,7 @@ test('홈의 세션은 진행을 저장소로만 넘기고 AiChat 이 구독해�
   assert.match(home, /useAiLog\(api, \{ paused: !paneShown, store: true \}\)/);
   assert.match(home, /liveStore=\{log\.liveStore\}/);
   assert.doesNotMatch(home, /log\.live\b/, 'SoloView 는 진행 값을 직접 읽지 않음');
-  assert.match(home, /const panelLive = useLiveStore\(reviewReq \|\| infoOpen \? log\.liveStore : null, null\);/, '검토·정보 칸이 열렸을 때만 구독');
+  assert.match(home, /const panelLive = useLiveStore\(reviewReq \|\| infoOpen \|\| agentReq \? log\.liveStore : null, null\);/, '검토·정보·보조 에이전트 칸이 열렸을 때만 구독');
   assert.match(home, /visible=\{shown && !deskCovered\} paneShown=\{shown\}/, '책상이 숨긴 칸(hidden)일 때만 멈춤');
   assert.match(read('../src/home.css'), /\.desk-view\[hidden\] \{ display: none; \}/);
 });

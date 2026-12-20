@@ -263,7 +263,9 @@ test('끝난 차례(TurnParts): 간단히는 "작업함" 한 줄로 접고, 보�
   const done = toolParts.slice(0, 5); // 생각·읽기 2개·명령·중간 글
   const view = (mode, locale = 'ko') => draw(locale, (p) => React.createElement(m.PartsView.Provider, { value: mode }, React.createElement(m.TurnParts, p)), { parts: done, sid: `tp-${mode}`, took: 192000, onToast() {} });
   const compact = view('compact');
-  for (const text of ['작업함 · 3분 12초', '파일 2개 읽음 · 명령 1개 실행함']) assert.ok(compact.includes(text), `compact: ${text}`);
+  // 접은 줄 요약은 조각마다 span(좁으면 뒤 조각부터 빠짐, 설계 agent-activity P8): 조각 사이 꼬리표를 빼고 봄
+  const joined = (h) => h.replaceAll('</span><span> · ', ' · ');
+  for (const text of ['작업함 · 3분 12초', '파일 2개 읽음 · 명령 1개 실행함']) assert.ok(joined(compact).includes(text), `compact: ${text}`);
   assert.ok(!compact.includes('생각함') && !compact.includes('Here is the result.'), '접힌 안은 그리지 않음');
   assert.match(compact, /class="part-head" aria-expanded="false"/);
   assert.ok(view('compact', 'en').includes('Worked for 3m 12s'));
@@ -280,7 +282,7 @@ test('끝난 차례(TurnParts): 간단히는 "작업함" 한 줄로 접고, 보�
 test('AI 대화 화면(AiChat): 영어에는 한글이 없고 한국어는 정확한 원문', () => {
   const ko = draw('ko', m.AiChat, chatProps);
   // 보기 방식 기본(간단히): 끝난 차례의 일은 "작업함 · 1분 00초" 한 줄로 접힘(안의 글은 조각 목록 시험이 봄). 걸린 시간은 내 말 시각부터.
-  for (const text of ['작업함 · 1분 00초', '파일 2개 읽음 · 명령 1개 실행함', '고친 파일 2개 (보관하지 못해 되돌릴 수 없는 파일 1개 제외)']) assert.ok(ko.includes(text), `ko: ${text}`);
+  for (const text of ['작업함 · 1분 00초', '파일 2개 읽음 · 명령 1개 실행함', '고친 파일 2개 (보관하지 못해 되돌릴 수 없는 파일 1개 제외)']) assert.ok(ko.replaceAll('</span><span> · ', ' · ').includes(text), `ko: ${text}`);
   assert.ok(!ko.includes('생각함 · 3초'), '접힌 일은 그리지 않음');
   const en = draw('en', m.AiChat, chatProps);
   assert.ok(en.includes('Worked for 1m 00s'), 'en fold');

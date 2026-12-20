@@ -100,9 +100,15 @@ const FAKE_MAC = `(async () => {
   const LIMIT = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(opt.lang || 'ko').t(`agents.limit.${k}`)])))};
   const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
   // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
-  const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
+  const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true, busyAt: Date.now() - 4 * 60e3 }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
     ['gemini', 'README 를 한국어로 다듬어 줘', 'docs-site', sessAt(21, 2, 1), {}], ['codex', 'src 폴더의 파일을 하나씩 천천히 읽고 각 파일이 하는 일을 자세히 정리해 줘', 'real-shop', sessAt(14, 15, 1), { pinned: true }], ['cursor', '결제 모듈 리팩터링 계획 세워 줘', 'payments', sessAt(12, 0, 3), {}], ['claude', '로그 수집 스크립트에 날짜 옵션 추가', 'ops-tools', sessAt(12, 0, 16), {}], ['claude', 'PR 설명 초안 써 줘', 'real-shop', sessAt(12, 0, 18), {}]]
     .map(([ai, name, dir, at, extra], i) => ({ key: 'solo:' + ai + ':shot-' + (i + 1), ai, name, cwd: '/Users/me/' + dir, at, ...extra }));
+  const MODELS = {
+    claude: [{ id: 'claude-opus-4-5', name: 'Opus 4.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' }, { id: 'claude-sonnet-4-5', name: 'Sonnet 4.5', efforts: ['low', 'medium', 'high'] }],
+    codex: [{ id: 'gpt-5.1-codex', name: 'GPT-5.1-Codex', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' }, { id: 'gpt-5.1-codex-mini', name: 'GPT-5.1-Codex-Mini', efforts: ['medium', 'high'] }],
+    kiro: [{ id: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5' }, { id: 'claude-haiku-4.5', name: 'Claude Haiku 4.5' }],
+    gemini: [{ id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }, { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' }],
+  };
   const sid = 'f'.repeat(24);
   const sync = () => remote.onMessage({ type: 'mac_status', macs: [{ sid, device: 'MacBook Pro', online: F.mac, lastSeen: new Date().toISOString() }] });
   window.__fake = (patch) => { Object.assign(F, patch); sync(); return F; };
@@ -163,13 +169,47 @@ const FAKE_MAC = `(async () => {
     if (mode === 'fail') return [{ ...base[1], state: 'failed', endedAt: now - 40e3, error: 'ui-shot.mjs 가 종료 코드 1로 끝났어요' }, { ...base[2], state: 'limit', endedAt: now - 55e3, error: 'rate_limit' }, { ...base[3], state: 'stopped', endedAt: now - 70e3 }, { ...base[0], state: 'done', endedAt: now - 12e3, result: '기준보다 3% 빨라졌어요' }];
     if (mode === 'limit') return base.slice(0, 3).map((x) => ({ ...x, state: 'limit', endedAt: now - 2 * MIN, error: 'rate_limit' }));
     if (mode === 'resumed') return base.slice(0, 3).map((x, i) => ({ ...x, startedAt: now - (40 + i * 7) * 1e3, lastAt: now - 4e3, tools: 3 + i, summary: ['측정을 다시 시작하는 중', '멈춘 화면부터 다시 찍는 중', '남은 링크를 확인하는 중'][i] }));
+    // 설계 agent-activity 단계 A: 'auto' 다 끝나 스스로 이어 답함(끝난 지 얼마 안 됨) · 'between' 끝난 뒤 내가 다음 말을 함
+    if (mode === 'auto' || mode === 'between') return base.slice(0, 3).map((x, i) => ({ ...x, state: 'done', startedAt: now - (6.2 - i) * MIN, endedAt: now - (90 - i * 20) * 1e3, lastAt: now - (90 - i * 20) * 1e3, result: ['기준보다 3% 빨라졌어요', '간격 4곳을 고쳤어요', '깨진 링크 2개를 고쳤어요'][i] }));
     return base;
+  };
+  // 보조 에이전트 상세(설계 agent-activity P4, task.log): 작업판 줄 + 받은 지시·한 일·결과·바뀐 파일. 이 촬영용 가짜 글은 화면 그림에만 써요.
+  const visLog = (mode, args) => {
+    const row = visBoard(mode).find((x) => x.id === args.taskId || x.toolUseId === args.toolUseId) || visBoard(mode).find((x) => x.kind === 'agent');
+    const live = ['running', 'waiting', 'paused'].includes(row.state);
+    const tool = (id, tool, group, label, target, status = 'done', extra = {}) => ({ id, kind: 'tool', tool, group, label, target, status, ...extra });
+    const parts = [
+      { id: 'l0', kind: 'text', text: '바뀐 화면 세 곳을 먼저 찍고 기준 이미지와 비교할게요.' },
+      tool('l1', 'Read', 'read', '파일 읽기', 'mobile/src/ui/Composer.jsx'),
+      tool('l2', 'Grep', 'search', '코드 찾기', 'ai-task-strip'),
+      tool('l3', 'Bash', 'command', '명령 실행', 'node scripts/ui-shot.mjs --scenes shots/agent-activity-a.json', live ? 'running' : row.state === 'failed' ? 'error' : 'done', live ? {} : { output: row.state === 'failed' ? 'Error: page.goto: net::ERR_CONNECTION_REFUSED' : '촬영 6장 저장' }),
+      ...(live ? [] : [
+        { id: 'l4', kind: 'diff', file: 'Composer.jsx', path: 'mobile/src/ui/Composer.jsx', added: 6, removed: 2, status: 'done' },
+        { id: 'l5', kind: 'diff', file: 'mobile.css', path: 'mobile/src/mobile.css', added: 11, removed: 4, status: 'done' },
+        { id: 'l6', kind: 'text', text: '입력칸 위 띠의 왼쪽 간격이 목록과 4px 어긋나 있어 맞췄어요.' }]),
+    ];
+    return { log: { id: row.id, kind: 'agent', title: row.title, agentType: 'general-purpose', model: 'claude-sonnet-4-5', state: row.state, startedAt: row.startedAt, endedAt: row.endedAt,
+      prompt: '폰 앱의 대화 화면에서 입력칸 위 상태 띠와 작업 시트를 점검해 줘.\\n\\n1. scripts/ui-shot.mjs 로 밝은·어두운 화면을 찍어.\\n2. 목록과 띠의 왼쪽 간격, 글자 크기, 줄 높이가 디자인 토큰과 맞는지 봐.\\n3. 어긋난 곳은 고치고, 고친 파일과 까닭을 짧게 정리해.\\n4. 촬영이 실패하면 오류 글을 그대로 남겨.\\n\\n다른 화면은 건드리지 마.',
+      parts, ...(live ? { note: row.summary || '' } : { files: [{ path: 'mobile/src/ui/Composer.jsx', file: 'Composer.jsx', added: 6, removed: 2 }, { path: 'mobile/src/mobile.css', file: 'mobile.css', added: 11, removed: 4 }] }),
+      result: live ? '' : row.state === 'failed' ? '' : (row.result || '') + '\\n\\n- 띠 왼쪽 간격을 목록과 같은 16px 로\\n- 작업 시트 줄 높이를 44px 로',
+      error: row.state === 'failed' ? row.error : '', source: 'claude', rev: mode + row.id } };
   };
   const visResetAt = Date.now() + (2 * 60 + 13) * MIN;
   const visExtra = (mode) => ({ tasks: visBoard(mode), ...(mode === 'limit' ? { wait: { state: 'scheduled', resetAt: visResetAt, n: 0, kind: 'five_hour', platform: 'claude', sub: 3 } } : {}), at: Date.now() });
   const agentParts = (state) => [['a1', '기준 측정 비교'], ['a2', '폰 화면 점검'], ['a3', '문서 링크 확인']].map(([id, title], i) => ({ id: 'g' + i, kind: 'tool', tool: 'Agent', group: 'agent', label: '보조 에이전트', target: title, status: 'done', task: { id, state: typeof state === 'function' ? state(id) : state }, startedAt: Date.now() - 4 * MIN }));
+  const ago = (ms) => new Date(Date.now() - ms).toISOString();
+  // 차례 사이 편집 줄(Mac orchestrator.bgEdit → remoteAi.slimEntry 모양: auto 'edit' + bg, 되돌리기 꼬리표는 폰에 오지 않음)
+  const bgEdit = (id, task, files, msAgo) => ({ id, type: 'ai', auto: 'edit', text: '‘' + task + '’이 파일 ' + files.length + '개를 고쳤어요', at: ago(msAgo), bg: { task, n: files.length, files: files.slice(0, 5) } });
   const visHistory = (mode) => {
     const me = { id: 'v1', type: 'me', text: '세 가지를 나눠서 동시에 확인해 줘.', at: at(17, 30), history: true };
+    const started = { id: 'v2', type: 'ai', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.', took: 41000, parts: [{ id: 'p0', kind: 'thinking', done: true, title: '작업 나누기', ms: 1200 }, ...agentParts('completed'), { id: 'px', kind: 'text', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.' }] };
+    if (mode === 'auto') return [{ ...me, at: ago(7 * MIN) }, { ...started, at: ago(6.9 * MIN) },
+      bgEdit('e1', '폰 화면 점검', ['Composer.jsx', 'mobile.css'], 4 * MIN), bgEdit('e2', '문서 링크 확인', ['remote-ai.md'], 3.5 * MIN), bgEdit('e3', '폰 화면 점검', ['AiTasks.jsx', 'review.css'], 3 * MIN),
+      bgEdit('e4', '문서 링크 확인', ['agent-flow.md'], 2.5 * MIN), bgEdit('e5', '기준 측정 비교', ['compare.mjs'], 2 * MIN),
+      { id: 'v6', type: 'ai', auto: true, autoTask: '기준 측정 비교', text: '세 작업이 모두 끝났어요.\\n- 기준 측정: 기준보다 3% 빨라졌어요.\\n- 폰 화면: 간격이 어긋난 4곳을 고쳤어요.\\n- 문서: 깨진 링크 2개를 고쳤어요.', at: ago(60e3), took: 14000, changed: 1, parts: [{ id: 'q1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'bench/result.json', status: 'done' }, { id: 'q2', kind: 'diff', file: 'bench/README.md', added: 6, removed: 1, status: 'done' }, { id: 'qx', kind: 'text', text: '세 작업이 모두 끝났어요.' }] }];
+    if (mode === 'between') return [{ ...me, at: ago(7 * MIN) }, { ...started, at: ago(6.9 * MIN) },
+      bgEdit('e1', '폰 화면 점검', ['Composer.jsx', 'mobile.css', 'AiTasks.jsx'], 4 * MIN), bgEdit('e2', '문서 링크 확인', ['remote-ai.md', 'agent-flow.md'], 3 * MIN), bgEdit('e3', '기준 측정 비교', ['compare.mjs'], 2 * MIN),
+      { id: 'v7', type: 'me', text: '고마워요. 바뀐 것 커밋하기 전에 한 번만 더 볼게요.', at: ago(30e3), history: true }];
     if (mode === 'run') return [me];
     if (mode === 'done') return [me, { id: 'v2', type: 'ai', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.', at: at(17, 31), took: 41000, parts: [{ id: 'p0', kind: 'thinking', done: true, title: '작업 나누기', ms: 1200 }, ...agentParts('running'), { id: 'px', kind: 'text', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.' }] }];
     if (mode === 'fail') return [me, { id: 'v2', type: 'ai', text: '세 작업 중 기준 측정만 끝났어요. 폰 화면 점검은 촬영 스크립트가 실패했고, 문서 링크 확인은 사용 한도로 멈췄어요.', at: at(17, 31), took: 64000, parts: [...agentParts((id) => ({ a1: 'completed', a2: 'failed', a3: 'failed' })[id]), { id: 'px', kind: 'text', text: '세 작업 중 기준 측정만 끝났어요.' }] }];
@@ -189,16 +229,18 @@ const FAKE_MAC = `(async () => {
           ...agentParts('running'),
           { id: 'm1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm run build', status: 'running' }] } };
       if (op === 'task.stop') return { stopped: true };
+      if (op === 'task.log') return visLog(F.vis, args);
       if (op.startsWith('wait.')) return { ok: true };
       if (op === 'solo.read' || op === 'unwatch') return {};
     }
     // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
     if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
       ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: !(F.botLogin && id === 'codex'), available: true, ...(F.botLogin && id === 'codex' ? { login: 'needed' } : {}),
-        choices: id === 'claude' && F.botModels ? [{ id: 'claude-opus-4-5', name: 'Opus 4.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' }, { id: 'claude-sonnet-4-5', name: 'Sonnet 4.5', efforts: ['low', 'medium', 'high'] }] : [{ id: 'default', name: '기본 모델' }] })) };
+        // 플랫폼마다 실제 모양의 모델 목록(맨 위가 첫째, "기본" 줄 없음 — 2026-12-18 소유자 결정)
+        choices: MODELS[id] || [] })) };
     // 내 봇 시트의 모델·추론 강도(채팅방 봇 칸, app/electron/remoteAi.mjs room.botOptions): 고른 값을 기억했다 돌려줘요
-    // 작업 화면 모델 칩(remoteAi solo.options): 고른 모델·추론 강도를 기억했다 돌려주고, 승인 방식은 Claude 매번 묻기 · Codex 내 설정 따르기
-    if (op === 'solo.options') { F.taskOpts = { ...(F.taskOpts || { model: '', effort: '' }), ...(args.options || {}) }; return { ...F.taskOpts, mode: String(args.key || '').includes(':codex:') ? '' : 'default' }; }
+    // 작업 화면 모델 칩(remoteAi solo.options): 고른 모델·추론 강도를 기억했다 돌려주고, 승인 방식은 Claude 매번 묻기 · Codex 내 설정(폴더 신뢰에 따라). 장면이 F.taskMode 로 바꿀 수 있어요
+    if (op === 'solo.options') { F.taskOpts = { ...(F.taskOpts || { model: '', effort: '' }), ...(args.options || {}) }; return { ...F.taskOpts, mode: F.taskMode ?? (String(args.key || '').includes(':codex:') ? 'by-trust' : 'default') }; }
     if (op === 'room.botOptions') { F.botOpts = { ...(F.botOpts || { model: '', effort: '' }), ...(args.options || {}) }; return F.botOpts; }
     // 목록 줄 동작(폰 P2, remoteAi 의 solo.pin·rename·fork·manage 와 같은 모양): 찍을 때는 결과만 돌려줌
     if (op === 'solo.pin') return { pinned: !!args?.pinned };
@@ -206,6 +248,8 @@ const FAKE_MAC = `(async () => {
     if (op === 'solo.fork') return { key: (args?.key || 'claude:x') + '-fork' };
     if (op === 'solo.manage') return { action: args?.action, total: 1, done: 1, ok: 1, failed: 0, reason: '', stopped: 0, skipped: { channel: 0, busy: 0, elsewhere: 0, fresh: 0, unavailable: 0 } };
     if (op === 'solo.read') return {};
+    // F.busyRows: { 줄 번호: 지난 분 } — 그 줄을 일하는 중(시작 시각 busyAt)으로(목록 꼬리의 지난 시간 장면)
+    if (op === 'solo.list' && F.busyRows) return { rows: SOLO_ROWS.map((r, i) => (F.busyRows[i] != null ? { ...r, unread: false, busy: true, busyAt: Date.now() - F.busyRows[i] * 60e3 } : r)) };
     if (op === 'solo.list') return { rows: F.vis ? SOLO_ROWS.map((r) => (r.key === VIS_KEY ? { ...r, busy: F.vis === 'run' || F.vis === 'done' || F.vis === 'resumed', ...(F.vis === 'limit' ? { busy: false, limitWait: { state: 'scheduled', resetAt: visResetAt } } : {}), ...(F.vis === 'done' || F.vis === 'resumed' ? { bgTasks: 3 } : {}) } : r)) : SOLO_ROWS };
     if (op === 'solo.history') {
       if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };

@@ -5,7 +5,7 @@ import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
 import { REMOTE_BODY_MAX, remoteAiScope } from '../core/remote.mjs';
-import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace, slimAsk, slimCard } from '../electron/remoteAi.mjs';
+import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimTurnParts, slimRow, publicWorkspace, slimAsk, slimCard } from '../electron/remoteAi.mjs';
 import { readKoSource } from './koSource.mjs';
 
 const pair = e2ee.generateKeyPair();
@@ -351,7 +351,8 @@ test('받는 규칙: 재전송·방향이 다른 것·변조·다른 사람 것�
 test('답 줄: 다 끝난 조각으로 만든 한 일 요약(Mac 의 접은 줄과 같은 글)과 줄인 조각을 붙임(출력·diff 본문은 없음)', () => {
   const e = slimEntry({ id: 'a', type: 'ai', text: '끝', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done', output: '비밀' }, { id: '2', kind: 'tool', group: 'command', status: 'done' }, { id: '3', kind: 'approval', state: 'once' }, { id: '4', kind: 'diff', file: 'a', status: 'done', diff: '+x' }, { id: '5', kind: 'diff', file: 'b', status: 'done' }] });
   const { parts, ...rest } = e;
-  assert.deepEqual(rest, { id: 'a', type: 'ai', text: '끝', changed: 2, note: '파일 1개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 2개 고침' }); // changed: Mac 의 "파일 N개 바뀜"과 같은 셈
+  assert.deepEqual(rest, { id: 'a', type: 'ai', text: '끝', changed: 2, changedNames: ['a', 'b'], note: '파일 1개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 2개 고침' }); // changed: Mac 의 "파일 N개 바뀜"과 같은 셈, changedNames: 차례 사이 편집 겹침 빼기(파일 이름만)
+  assert.deepEqual(slimEntry({ id: 'd', type: 'ai', text: '끝', parts: [{ id: '1', kind: 'diff', file: '/Users/me/shop/src/cart.js', status: 'done' }] }).changedNames, ['cart.js'], '경로 없이 파일 이름만');
   assert.deepEqual(parts.map((p) => p.id), ['p1', 'p2', 'p3', 'p4', 'p5'], '번호는 차례 안에서 새로 매김');
   assert.ok(!JSON.stringify(e).includes('비밀') && !JSON.stringify(e).includes('+x'), '출력·diff 본문은 보내지 않음');
   assert.equal(slimEntry({ id: 'b', type: 'ai', text: '답', parts: [{ id: 't', kind: 'text', text: '답' }] }).note, undefined, '한 일이 없으면 요약 없음');
@@ -1204,7 +1205,7 @@ test('폰 작업판: 보는 중이면 extra 이벤트(도는 것 먼저, 출력 
 
 test('폰용 조각·기록 줄: 보조 AI 줄의 작업 상태·시작 시각·요약, 결과 줄의 누가·파일·한도·이어 가기(옛 줄 모양은 그대로)', () => {
   const p = slimPart({ id: 'tu1', kind: 'tool', tool: 'Agent', label: '보조 에이전트', target: '기준 측정 비교', group: 'agent', status: 'done', input: 'SECRET', startedAt: 100, note: '로그 파일을 비교하는 중', stats: { tools: 4, tokens: 900, ms: 1000 }, task: { id: 'a1', state: 'running' } });
-  assert.deepEqual(p, { id: 'tu1', kind: 'tool', tool: 'Agent', label: '보조 에이전트', target: '기준 측정 비교', status: 'done', group: 'agent', task: { id: 'a1', state: 'running' }, startedAt: 100, note: '로그 파일을 비교하는 중', stats: { tools: 4, tokens: 900, ms: 1000 } });
+  assert.deepEqual(p, { id: 'tu1', kind: 'tool', tool: 'Agent', label: '보조 에이전트', target: '기준 측정 비교', status: 'done', group: 'agent', task: { id: 'a1', state: 'running' }, startedAt: 100, note: '로그 파일을 비교하는 중', stats: { tools: 4, tokens: 900, ms: 1000 }, ref: 'tu1' }); // ref: 상세(task.log)를 물을 원래 번호
   assert.deepEqual(slimPart({ id: 'r', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', group: 'read', status: 'done', startedAt: 5 }), { id: 'r', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', status: 'done', group: 'read' }, '보통 도구 줄은 예전 모양 그대로');
   const bg = slimEntry({ id: 'b', type: 'ai', auto: 'edit', text: '백그라운드 실행이 파일 3개를 고쳤어요.', bg: { task: '기준 측정 비교', n: 3, files: ['a.mjs', 'b.mjs', 'c.mjs', 'd', 'e', 'f'] } });
   assert.deepEqual([bg.auto, bg.bg], ['edit', { task: '기준 측정 비교', n: 3, files: ['a.mjs', 'b.mjs', 'c.mjs', 'd', 'e'] }]);
@@ -1229,6 +1230,28 @@ test('새 요청 task.stop·wait.*: Mac 의 같은 길로, 모양이 틀리면 �
   delete t.deps.stopTask;
   assert.equal(t.resultOf(await t.ask('wait.now', { key: 'claude:k1' })).error.code, 'bad_op');
   assert.equal(t.resultOf(await t.ask('task.stop', { key: 'claude:k1', taskId: 'a1' })).error.code, 'bad_op');
+});
+
+test('새 요청 task.log: 보조 에이전트 상세를 Mac 의 같은 길로 묻고 줄여서 돌려줌, 번호 모양이 틀리면 실행부에 닿지 않음, 옛 Mac 은 bad_op', async () => {
+  const t = setup();
+  t.deps.agentLog = async (scope, ref) => { t.calls.push(['agentLog', scope, ref]); return ref.rev === 'r1' ? { same: true, rev: 'r1' } : { id: 'a1', kind: 'agent', state: 'running', prompt: '지시', items: [{ id: 'k', kind: 'thinking', text: '생각 원문' }], source: 'claude', rev: 'r1' }; };
+  const got = t.resultOf(await t.ask('task.log', { key: 'claude:k1', taskId: 'a1' })).value.log;
+  assert.deepEqual([got.id, got.state, got.prompt, got.rev], ['a1', 'running', '지시', 'r1']);
+  assert.doesNotMatch(JSON.stringify(got), /생각 원문/);
+  assert.deepEqual(t.resultOf(await t.ask('task.log', { roomId: 12, thread: 'T1-child', rev: 'r1' })).value.log, { same: true, rev: 'r1' });
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'agentLog'), [['agentLog', 'claude:k1', { taskId: 'a1', toolUseId: '', thread: '', rev: '' }], ['agentLog', 12, { taskId: '', toolUseId: '', thread: 'T1-child', rev: 'r1' }]]);
+  assert.equal(t.resultOf(await t.ask('task.log', { key: 'claude:k1', taskId: '../x y' })).ok, false);
+  assert.equal(t.resultOf(await t.ask('task.log', { key: 'claude:k1' })).ok, false, '번호 하나는 있어야');
+  delete t.deps.agentLog;
+  assert.equal(t.resultOf(await t.ask('task.log', { key: 'claude:k1', taskId: 'a1' })).error.code, 'bad_op');
+});
+
+test('보조 에이전트 줄은 원래 번호(ref)와 Codex 자식 대화(thread)를 폰에 실어 보냄(기록 줄은 번호를 p1… 로 바꿈)', () => {
+  const live = slimPart({ id: 'toolu_9', kind: 'tool', tool: 'Agent', label: '보조 AI', group: 'agent', status: 'running', thread: 'T-child' });
+  assert.deepEqual([live.ref, live.thread], ['toolu_9', 'T-child']);
+  const turn = slimTurnParts({ parts: [{ id: 'toolu_9', kind: 'tool', tool: 'Agent', label: '보조 AI', group: 'agent', status: 'done' }, { id: 'toolu_10', kind: 'tool', tool: 'Read', group: 'read', status: 'done' }] }).parts;
+  assert.deepEqual([turn[0].id, turn[0].ref], ['p1', 'toolu_9']);
+  assert.equal(turn[1].ref, undefined, '보조 에이전트 줄만');
 });
 
 test('원격 AI는 제공자·범위·채널·버전이 일치하는 최신 동의와 그림의 별도 동의를 요구한다', async () => {

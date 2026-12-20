@@ -232,6 +232,14 @@ export default {
     dockBadgeDesc: '앱 아이콘에 안 읽은 수가 붙어요.',
     dockBounce: 'Dock 아이콘 흔들기',
     dockBounceDesc: '나에게 온 질문·멘션이 오면 아이콘이 한 번 튀어요.',
+    // 폰 알림 묶음(내 에이전트 세션, 서버의 폰 알림 설정과 같은 값)
+    phone: '폰 알림',
+    agentDone: '에이전트 작업이 끝나면',
+    agentDoneDesc: '이 Mac의 에이전트 작업이 끝나거나 멈추면 폰으로 알려요. 이 Mac을 사용 중이면 보내지 않아요.',
+    agentNeedsYou: '에이전트가 나를 기다리면',
+    agentNeedsYouDesc: '승인·질문·계획 확인을 기다리면 폰으로 알려요.',
+    phoneOff: '폰 알림이 꺼져 있어요. 폰의 설정 › 폰 알림에서 켤 수 있어요.',
+    phoneCantRead: '폰 알림 설정을 읽지 못했어요.',
   },
   mute: {
     title: '채널별 알림 예외',

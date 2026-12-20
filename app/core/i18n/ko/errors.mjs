@@ -359,6 +359,7 @@ export default {
   bad_page_4: '질문 답 조회 위치가 맞지 않아요.',
   no_message_3: '질문을 찾을 수 없어요.',
   mobile_claim: '질문 조사는 Mac 앱에서만 할 수 있어요.',
+  mac_only_push: '이 알림은 Mac 앱에서만 보낼 수 있어요.',
   bad_device: '기기 정보가 없어요.',
   question_deleted_2: '질문이 삭제됐어요.',
   closed: '닫은 질문이에요.',

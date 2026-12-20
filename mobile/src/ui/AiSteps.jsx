@@ -2,20 +2,22 @@
 //   · 계산은 모두 공용 순수 함수(@app/lib/aiParts.js: turnFold·groupParts·runParts·runSummary·workLabel·todoStrip·dockParts …)를 그대로 씁니다.
 //   TurnParts   끝난 차례: 간단히면 "작업함 · 3분 12초 ⌄"(눌러 단계 줄 열기) + 답 아래 밖에 둘 것, 보통·자세히는 접지 않음(자세히는 묶지 않고 모두)
 //   PartList    단계 줄 목록(도구 한 줄마다 종류 아이콘·이름·대상·상태·+/−, 같은 종류 묶음·이어진 일 접기). 일하는 중에도 같은 줄을 차례대로 그림
-//   LiveStatus  일하는 중 줄 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림, 멈추기는 입력칸의 것 하나)
+//   LiveText    일하는 중 글 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림): 입력칸 위 상태 줄(AiTasks.jsx StatusStrip)의 앞부분
 //   TodoStrip   일하는 중 입력칸 위의 할 일 줄 · AiDock 입력칸 위에 모은 기다리는 승인·질문·계획 카드
 import React, { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { usePacedText } from '@app/lib/pacedReveal.js';
 import { useT } from '@app/lib/i18n.jsx';
 import {
-  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
+  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitKind, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
 import { Icon, Spinner, haptic } from './parts.jsx';
+import { AgentOpen } from './agentOpen.js';
+import { agentRefOf } from '@app/lib/agentPane.js';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import { sameScope, toolName } from './aiState.js';
-import { LIVE_STATES, agentRunCounts, ago, hasRunningCommand, partTaskState, quietFor, span, stateWord } from '@app/lib/aiTasks.js';
+import { LIVE_STATES, ago, hasRunningCommand, partTaskState, quietFor, span, stateWord } from '@app/lib/aiTasks.js';
 import { Shimmer } from '@app/ui/Shimmer.jsx';
 
 // 작업판(Mac 이 보낸 extra.tasks, 설계 agent-visibility): 기록·진행 속 보조 AI 줄이 차례가 끝난 뒤에도 지금 상태를 보이고,
@@ -89,7 +91,8 @@ function useClipped(ref, open) {
 
 // 한 줄: 머리(표시·이름·대상·꼬리)를 누르면 길게 잘린 대상이 모두 보이고, 안에 든 것(body: 명령과 출력, kids: 보조 AI 안의 일·묶음)이 있으면 펼칩니다.
 // 펼쳐도 보일 것이 없는 줄(안에 든 것이 없고 머리 글도 다 보임)은 누르는 줄이 아니라 펼침 표시(⌄)를 그리지 않아요(Mac 의 Fold 와 같게).
-function Step({ mark, label, target = '', tail = null, kids = null, body = null, className = '', open: initial = false }) {
+// onPress: 펼치는 대신 다른 화면으로 가는 줄(보조 에이전트 줄 → 상세 화면, 설계 agent-activity P4). 끝에 › 를 그려요.
+function Step({ mark, label, target = '', tail = null, kids = null, body = null, className = '', open: initial = false, onPress = null }) {
   // 생각·명령 같은 줄은 보기 방식과 상관없이 닫힌 채(> 표시) 시작해요(2026-12-16 소유자, Mac Fold 와 같음). 자세히 보기는 묶지 않고 한 줄씩 보일 뿐이에요.
   const openAll = useContext(StepsOpen);
   const [open, setOpen] = useState((initial || openAll) && !!(kids || body));
@@ -102,9 +105,10 @@ function Step({ mark, label, target = '', tail = null, kids = null, body = null,
       <span className="ai-step-label">{label}</span>
       {target ? <span className="ai-step-target">{target}</span> : null}
       {tail}
-      {can ? <Icon.Chevron open={open} size={12} /> : <span className="ai-step-caret" aria-hidden="true" />}
+      {onPress ? <Icon.Right size={12} /> : can ? <Icon.Chevron open={open} size={12} /> : <span className="ai-step-caret" aria-hidden="true" />}
     </>
   );
+  if (onPress) return <div ref={ref} className={['ai-step', className].filter(Boolean).join(' ')}><button type="button" className="ai-step-head" onClick={onPress}>{head}</button></div>;
   return (
     <div ref={ref} className={['ai-step', className, open ? 'open' : ''].filter(Boolean).join(' ')}>
       {can ? <button type="button" className="ai-step-head" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>{head}</button> : <div className="ai-step-head">{head}</div>}
@@ -156,7 +160,9 @@ function ToolRow({ p, kids }) {
   const taskLive = LIVE_STATES.has(partTaskState(p, board.byId));
   const mark = <span className="ai-step-mark"><Mark status={p.status} kind={p.group} />{taskLive && p.status !== 'running' ? <i className="ai-task-dot sm run" aria-hidden="true" /> : null}</span>;
   const body = toolInput(p) || toolOutput(p) ? <ToolBody p={p} /> : null;
-  return <Step className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
+  const openAgent = useContext(AgentOpen);
+  const press = openAgent && p.group === 'agent' ? () => openAgent(agentRefOf(p)) : null;
+  return <Step onPress={press} className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
 }
 
 function DiffRow({ p }) {
@@ -247,11 +253,15 @@ function ApprovalRow({ p, docked = null }) {
     const inDock = !!req && dock?.ids.has(req.id);
     if (inDock && docked && docked.first !== p.id) return null;
     const go = () => { haptic('tap'); if (inDock) dock.focus(req.id); else approvals?.open?.(p.approvalId); };
+    // Mac 의 승인 칸 한 줄과 같은 글(공용 dockedWaitText). 입력칸 위 승인 칸이 같은 요청을 보이면 조용한 한 줄("승인을 기다려요"), 승인 칸에 없으면
+    // 무엇을 기다리는지 자세히("승인 기다리는 중 · 명령 실행 (Bash) · 요약", 질문 "답 기다리는 중 · 첫 질문", 계획 "계획 승인 기다리는 중")
+    const count = inDock && docked ? docked.count : 1;
+    const full = dockedWaitText(req, { part: p, tool: toolName(p.tool), count });
+    const kind = dockedWaitKind(req, p);
     return (
-      <button type="button" className="ai-wait-row" onClick={go} title={inDock ? t('ai.dock.go') : undefined}>
-        <Icon.Clock size={14} className="ai-tool-wait" />
-        {/* Mac 의 승인 칸 한 줄과 같은 글(공용 dockedWaitText): 질문은 "답 기다리는 중 · 첫 질문", 계획은 "계획 승인 기다리는 중", 도구는 "승인 기다리는 중 · 명령 실행 (Bash) · 요약" */}
-        <span className="ai-step-label">{dockedWaitText(req, { part: p, tool: toolName(p.tool), count: inDock && docked ? docked.count : 1 })}</span>
+      <button type="button" className="ai-wait-row" onClick={go} title={inDock ? t('ai.dock.go') : undefined} aria-label={full}>
+        {!inDock ? <Icon.Clock size={14} className="ai-tool-wait" /> : kind === 'ask' ? <Icon.Question size={14} className="ai-tool-wait" /> : <Icon.Shield size={14} className="ai-tool-wait" />}
+        <span className="ai-step-label">{inDock ? dockedWaitText(req, { part: p, count, brief: true }) : full}</span>
       </button>
     );
   }
@@ -327,8 +337,7 @@ function Dropped({ n }) {
  */
 function WorkFold({ id, work, took, dropped, counts, failed = false }) {
   const { t } = useT();
-  const agents = agentRunCounts(work, useContext(Board).byId);
-  const agentTail = !agents.total ? '' : agents.running ? t('ai.tasks.foldRunning', { n: agents.running }) : agents.failed ? t('ai.tasks.foldEndedBad', { n: agents.total, bad: agents.failed }) : '';
+  // 보조 에이전트가 아직 도는지·끝났는지는 입력칸 위 상태 줄 하나가 알려요(설계 agent-activity P2). 접은 줄에는 꼬리를 두지 않아요.
   const ctx = useContext(Steps);
   const quiet = useMemo(() => ({ ...ctx, textAs: 'quiet' }), [ctx]);
   const [open, toggle] = useOpen(id);
@@ -339,9 +348,9 @@ function WorkFold({ id, work, took, dropped, counts, failed = false }) {
     <div className={`ai-work${open ? ' open' : ''}${failed ? ' failed' : ''}`}>
       <button type="button" className="ai-work-head" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>
         <span className="ai-work-label">{workLabel(took)}</span>
-        {label ? <span className="ai-work-sum" title={s.text}>{label}</span> : null}
+        {/* 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8): 조각마다 따로, 한 줄 높이로 넘친 줄은 숨김 */}
+        {label ? <span className="ai-work-sum" title={s.text}>{label.split(' · ').map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</span> : null}
         {tail.map((x) => <span key={x.status} className={`ai-step-state ${x.status}`}>{x.text}</span>)}
-        {agentTail ? <span className={`ai-step-state task${agents.running ? '' : ' error'}`}>{agentTail}</span> : null}
         <Icon.Chevron open={open} size={12} />
       </button>
       {open ? <div className="ai-work-body"><Dropped n={dropped} /><Steps.Provider value={quiet}><PartList parts={work} /></Steps.Provider></div> : null}
@@ -377,6 +386,12 @@ export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact'
 
 /** 일하는 중인 진행의 단계 줄(같은 표시, 글은 차례대로 Markdown). 할 일은 입력칸 위 줄이 맡아요. */
 const LIVE_SKIP = ['todo'];
+/** 보조 에이전트 상세 화면(AgentDetail.jsx)의 한 일: 그 에이전트의 글은 답처럼(마크다운), 단계는 묶지 않고 한 줄씩 */
+export function AgentSteps({ parts, ai = '', me = null }) {
+  const ctx = useMemo(() => ({ ai, scope: null, textAs: 'md', verbose: true, awaiting: false, me, streamingId: '' }), [ai, me]);
+  return <Steps.Provider value={ctx}><PartList parts={parts} grouped={false} /></Steps.Provider>;
+}
+
 export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false }) {
   const last = [...parts].reverse().find((p) => p.kind === 'text' && !p.sub && p.text)?.id;
   const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, me, streamingId: on ? last || '' : '', live: true }), [ai, scope, awaiting, me, on, last]);
@@ -405,26 +420,26 @@ function LiveClock({ since, parts = [] }) {
   const lastAt = Math.max(Number(board.heardAt) || 0, Number(since) || 0, board.lastAt ? board.lastAt + board.skew : 0);
   const quiet = quietFor({ working: true, lastAt, now, runningCommand: hasRunningCommand(parts) });
   const agents = board.agents || parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length; // 작업판이 없으면(Codex) 도는 보조 AI 줄
-  const more = [agents > 0 && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean).join(' · ');
-  return <span ref={self} className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{t('ai.live.working', { time: elapsedText(now - since) })}{more ? ` · ${more}` : ''}</span>;
+  // 조각은 따로 그려 상태 줄이 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8)
+  const more = [agents > 0 && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean);
+  return (
+    <>
+      <span ref={self} className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{t('ai.live.working', { time: elapsedText(now - since) })}</span>
+      {more.map((x, i) => <span key={i} className={`ai-task-piece${quiet > 0 ? ' quiet' : ''}`}>{` · ${x}`}</span>)}
+    </>
+  );
 }
 
 /**
- * 일하는 중 줄: 시계만(멈추기는 입력칸의 멈추기 하나). 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임).
- * 입력칸 위 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 이 줄은 그리지 않아요(Mac 과 같게, 최종 검토 M1).
+ * 일하는 중 글(입력칸 위 상태 줄의 앞부분): 시계와 꼬리. 승인을 기다리는 동안은 시계 없이 "승인 기다리는 중"(시간은 흐르지 않게 보임).
+ * 입력칸 위 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 글을 두지 않아요(Mac 과 같게, 최종 검토 M1). 둘 것이 없으면 null.
+ * dockIds: 승인 칸에 올라간 요청 번호들(useDock 의 ctx.ids)
  */
-export function LiveStatus({ since, waiting = false, parts = [] }) {
+export function LiveText({ since, waiting = false, parts = [], dockIds = null }) {
   const { t } = useT();
-  const dock = useContext(Docked);
   if (!since && !waiting) return null;
-  if (waiting && dock?.ids.size) return null;
-  return (
-    <div className="ai-live-status" role="status">
-      <span className="ai-live-text">
-        {waiting ? <><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</> : <LiveClock since={since} parts={parts} />}
-      </span>
-    </div>
-  );
+  if (waiting && dockIds?.size) return null;
+  return waiting ? <span className="live-wait-text"><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</span> : <LiveClock since={since} parts={parts} />;
 }
 
 /** 일하는 중 입력칸 위의 할 일 줄: "할 일 3/7 · 시험 돌리기 ⌄", 누르면 목록이 펼쳐집니다. */
@@ -476,7 +491,7 @@ export function AiDock({ dock, approvals }) {
   const move = (delta) => { haptic('select'); dock.setId(list[dockStep(index, delta, list.length)].id); };
   return (
     <div className="ai-dock" role="group" aria-label={t('ai.dock.label')} tabIndex={-1} ref={dock.ref}>
-      <ApprovalCard key={current.id} a={current.req} onRespond={approvals.respond} onOpen={approvals.open} pager={list.length > 1 ? (
+      <ApprovalCard key={current.id} compact a={current.req} onRespond={approvals.respond} onOpen={approvals.open} pager={list.length > 1 ? (
         <span className="ai-dock-pager">
           <button type="button" className="ai-dock-step" aria-label={t('ai.dock.prev')} onClick={() => move(-1)}><Icon.Left size={14} /></button>
           <span>{t('ai.dock.of', { n: index + 1, total: list.length })}</span>

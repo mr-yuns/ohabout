@@ -102,6 +102,16 @@ export default {
     failed: '멈췄어요: {note}',
     unread: '새 답변',
   },
+  // 목록 줄 꼬리(Mac·폰 같은 말, lib/soloList.js listTail): 기다림 꼬리표와 진행 중 경과 시간
+  tail: {
+    approval: '승인 기다림',
+    answer: '답 기다림',
+    underMin: '1분 미만',
+    min: '{m}분',
+    hour: '{h}시간',
+    hourMin: '{h}시간 {m}분',
+    working: '진행 중 {time}',
+  },
   agentTask: '에이전트 작업',
   ui: {
     menuOf: '‘{name}’ 작업 메뉴',

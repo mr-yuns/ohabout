@@ -1,0 +1,106 @@
+// 보조 에이전트 상세 화면 모양(lib/agentDetail.js): Mac(AgentPane)·폰(AgentDetail)이 함께 써요.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { agentFiles, agentView, autoNoteAgent, childParts, findAgentPart, launchNotice, longPrompt, modelName, partLists } from '../src/lib/agentDetail.js';
+import { agentRefOf, agentRefOfTask } from '../src/lib/agentPane.js';
+
+const agent = { id: 'toolu_a', kind: 'tool', tool: 'Agent', group: 'agent', label: '보조 AI', target: '폰 점검', input: '폰 화면을 점검해 줘', status: 'done', output: '세 곳을 고쳤어요', task: { id: 'a1', state: 'done', endedAt: 30 }, startedAt: 10 };
+const kids = [{ id: 'r1', kind: 'tool', tool: 'Read', group: 'read', status: 'done', sub: true, parent: 'toolu_a' }, { id: 'd1', kind: 'diff', file: 'a.css', path: '/w/a.css', added: 2, removed: 1, status: 'done', sub: true, parent: 'toolu_a' }];
+
+test('대화 조각에서 보조 에이전트 줄 찾기: 진행 → 기록 새 줄부터, 조각 번호·도구 번호(폰 ref)·작업판 번호·자식 대화', () => {
+  const entries = [{ type: 'ai', parts: [agent, ...kids] }];
+  const lists = partLists(entries, []);
+  assert.equal(findAgentPart(lists, { partId: 'toolu_a' }).part, agent);
+  assert.equal(findAgentPart(lists, { taskId: 'a1' }).part, agent);
+  assert.equal(findAgentPart([[{ ...agent, id: 'p3', ref: 'toolu_a' }]], { toolUseId: 'toolu_a' }).part.id, 'p3');
+  assert.equal(findAgentPart([[{ ...agent, thread: 'T-child' }]], { thread: 'T-child' }).part.thread, 'T-child');
+  assert.equal(findAgentPart(lists, { partId: 'nope' }), null);
+  assert.deepEqual(childParts([agent, ...kids], 'toolu_a').map((p) => [p.id, p.parent, p.sub]), [['r1', undefined, undefined], ['d1', undefined, undefined]]);
+});
+
+test('상세 모양: 읽은 상세가 먼저, 없으면(ACP·기록 없음) 대화 조각·작업판 줄로', () => {
+  const hit = { part: agent, parts: [agent, ...kids] };
+  const fromParts = agentView({ hit, log: { id: 'a1', source: 'none', rev: 'x' } });
+  assert.deepEqual([fromParts.title, fromParts.prompt, fromParts.state, fromParts.result, fromParts.items.length, fromParts.missing], ['폰 점검', '폰 화면을 점검해 줘', 'done', '세 곳을 고쳤어요', 2, false]);
+  const read = agentView({ hit, log: { id: 'a1', source: 'claude', title: '읽은 이름', agentType: 'Explore', model: 'm', state: 'done', prompt: '긴 지시', items: [{ id: 'x', kind: 'text', text: '글' }], result: '읽은 결과' } });
+  assert.deepEqual([read.title, read.agentType, read.prompt, read.result, read.items.length], ['읽은 이름', 'Explore', '긴 지시', '읽은 결과', 1]);
+  const running = agentView({ hit: { part: { ...agent, status: 'running', task: { id: 'a1', state: 'running' } }, parts: [] }, row: { id: 'a1', state: 'running', summary: '파일을 읽는 중', startedAt: 5 } });
+  assert.deepEqual([running.live, running.result, running.note, running.startedAt], [true, '', '파일을 읽는 중', 5]);
+  assert.equal(agentView({ log: { source: 'none' } }).missing, true, '기록도 대화 조각도 없으면 알림');
+  // 폰: Mac 이 줄여 보낸 parts
+  assert.equal(agentView({ log: { source: 'claude', parts: [{ id: 'p', kind: 'tool' }] } }).items.length, 1);
+});
+
+test('고친 파일: Mac 이 모아 보낸 files 를 쓰고, 없으면 diff 조각을 파일마다 한 줄로(거절·실패는 뺌)', () => {
+  assert.deepEqual(agentFiles({ files: [{ file: 'x', added: 1, removed: 0 }] }, []), [{ file: 'x', added: 1, removed: 0 }]);
+  assert.deepEqual(agentFiles(null, [...kids, { id: 'd2', kind: 'diff', file: 'a.css', path: '/w/a.css', added: 1, removed: 0, status: 'done', created: true }, { id: 'd3', kind: 'diff', file: 'b', status: 'denied', added: 9 }]), [{ file: 'a.css', added: 3, removed: 1, created: true }]);
+});
+
+test('"‘X’ 끝남" 줄: 이름이 맞는 보조 에이전트가 하나면 그 줄, 여럿·없으면 null(목록)', () => {
+  const board = [{ id: 'a1', kind: 'agent', title: '폰 점검', state: 'done' }, { id: 'a2', kind: 'agent', title: '문서', state: 'done' }, { id: 'a3', kind: 'agent', title: '문서', state: 'done' }];
+  assert.equal(autoNoteAgent({ autoTask: '폰 점검' }, board).id, 'a1');
+  assert.equal(autoNoteAgent({ autoTask: '문서' }, board), null);
+  assert.equal(autoNoteAgent({}, board), null);
+});
+
+test('여는 값과 긴 지시 접기', () => {
+  assert.deepEqual(agentRefOf({ ...agent, thread: 'T' }), { partId: 'toolu_a', toolUseId: 'toolu_a', taskId: 'a1', thread: 'T', title: '폰 점검' });
+  assert.deepEqual(agentRefOfTask({ id: 'a1', toolUseId: 'toolu_a', title: '점검' }), { taskId: 'a1', toolUseId: 'toolu_a', partId: 'toolu_a', title: '점검' });
+  assert.equal(longPrompt('a\nb'), false);
+  assert.equal(longPrompt('1\n2\n3\n4\n5\n6\n7'), true);
+  assert.equal(longPrompt('x'.repeat(401)), true);
+});
+
+test('결과 칸: 백그라운드로 띄운 부모 도구의 "Async agent launched…" 출력은 결과로 쓰지 않고, 마지막 답 글 → 작업판 결과 순', () => {
+  const launch = 'Async agent launched successfully. (This tool result is internal metadata …)\nagentId: a012c0f40f7b1f374 (internal ID)\nThe agent is working in the background.';
+  assert.equal(launchNotice(launch), true);
+  assert.equal(launchNotice('agentId: abc\nThe agent is working in the background. You will be notified'), true);
+  assert.equal(launchNotice('세 곳을 고쳤어요'), false);
+  const bg = { ...agent, output: launch, task: { id: 'a1', state: 'done' } };
+  const hit = { part: bg, parts: [bg] };
+  assert.equal(agentView({ hit }).result, '', '부모 출력이 띄움 알림뿐이면 결과 칸을 숨겨요');
+  assert.equal(agentView({ hit, row: { id: 'a1', state: 'done', result: '3% 빨라졌어요' } }).result, '3% 빨라졌어요', '작업판 결과');
+  assert.equal(agentView({ hit, row: { id: 'a1', state: 'done', result: '작업판' }, log: { id: 'a1', source: 'claude', state: 'done', items: [], result: '마지막 답' } }).result, '마지막 답', '마지막 답 글이 먼저');
+  assert.equal(agentView({ hit: { part: { ...agent }, parts: [agent] } }).result, '세 곳을 고쳤어요', '앞에서 돈 보조 에이전트는 부모 출력이 그 답');
+});
+
+test('결과 칸: 실패·한도·멈춤이면 오류만(빨간 글), 성공처럼 읽히는 마지막 글은 한 일의 끝으로', () => {
+  const log = { id: 'a2', source: 'claude', state: 'failed', error: 'ui-shot.mjs 가 종료 코드 1로 끝났어요', items: [{ id: 'r', kind: 'tool', tool: 'Read', status: 'done' }], result: '간격을 맞췄어요' };
+  const v = agentView({ log });
+  assert.deepEqual([v.result, v.error], ['', 'ui-shot.mjs 가 종료 코드 1로 끝났어요']);
+  assert.deepEqual(v.items.map((x) => [x.kind, x.text || '']), [['tool', ''], ['text', '간격을 맞췄어요']]);
+  // 한 일에 이미 있으면 다시 붙이지 않아요
+  assert.equal(agentView({ log: { ...log, items: [...log.items, { id: 't', kind: 'text', text: '간격을 맞췄어요' }] } }).items.length, 2);
+  // 작업판 줄로만 아는 실패(기록 없음): 작업판 결과 요약도 결과 칸에 보이지 않아요
+  const row = agentView({ row: { id: 'a2', state: 'failed', error: '종료 코드 1', result: '간격을 맞췄어요' } });
+  assert.deepEqual([row.result, row.error], ['', '종료 코드 1']);
+  // 한도: 'rate_limit' 같은 내부 낱말은 오류 글로 보이지 않아요(상태 낱말 "한도로 멈춤"이 머리에 있음)
+  assert.deepEqual(['result', 'error'].map((k) => agentView({ row: { id: 'a3', state: 'limit', error: 'rate_limit', result: '반쯤 했어요' } })[k]), ['', '']);
+  // 멈춤
+  assert.equal(agentView({ log: { ...log, state: 'stopped', error: '' } }).result, '');
+});
+
+test('모델 이름: 입력칸 칩과 같은 이름(목록 → Claude 번호 모양), 모르면 받은 그대로', () => {
+  assert.equal(modelName('claude-sonnet-4-5'), 'Sonnet 4.5');
+  assert.equal(modelName('claude-opus-4-1-20250805'), 'Opus 4.1');
+  assert.equal(modelName('claude-haiku-4-5-20251001'), 'Haiku 4.5');
+  assert.equal(modelName('claude-3-5-sonnet-20241022'), 'Sonnet 3.5');
+  assert.equal(modelName('claude-opus-5'), 'Opus 5');
+  assert.equal(modelName('sonnet', [{ id: 'sonnet', name: 'Sonnet 5.5' }]), 'Sonnet 5.5', '목록에 같은 번호');
+  assert.equal(modelName('claude-sonnet-4-5', [{ id: 'x', name: 'SONNET 4.5' }]), 'SONNET 4.5', '목록의 글');
+  assert.equal(modelName('gpt-5.1-codex'), 'gpt-5.1-codex');
+  assert.equal(modelName('inherit'), 'inherit');
+  assert.equal(modelName(''), '');
+  assert.equal(agentView({ log: { source: 'claude', model: 'claude-sonnet-4-5', items: [] } }).model, 'Sonnet 4.5');
+});
+
+test('상태: 작업판을 아는데 판에 없는 도는 조각은 돌고 있다고 보지 않아요(Mac agentRunCounts 와 같은 규칙, 다시 읽기 멈춤)', () => {
+  const part = { id: 'toolu_1', kind: 'tool', group: 'agent', status: 'running', task: { id: 'a1', state: 'running' } };
+  const hit = { part, parts: [part] };
+  assert.equal(agentView({ hit }).live, true, '작업판을 모르면 조각 상태 그대로');
+  assert.deepEqual([agentView({ hit, board: new Map() }).state, agentView({ hit, board: new Map() }).live], ['done', false]);
+  assert.equal(agentView({ hit, board: [] }).live, false, '폰은 작업판 배열');
+  assert.equal(agentView({ hit, board: new Map(), row: { id: 'a1', state: 'running' } }).live, true, '판에 있으면 판의 상태');
+  const fg = { id: 'toolu_2', kind: 'tool', group: 'agent', status: 'running' };
+  assert.equal(agentView({ hit: { part: fg, parts: [fg] }, board: new Map() }).live, true, '작업 번호가 없는 앞쪽 보조 에이전트는 조각 상태');
+});

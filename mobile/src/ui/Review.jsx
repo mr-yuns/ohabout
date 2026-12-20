@@ -20,14 +20,22 @@ const lineOf = (r) => (r.kind === 'del' ? r.old : r.new || r.old);
 const lineKey = (path, side, line) => `${path}:${side}:${line}`;
 
 /** 답 끝의 "파일 N개 바뀜" 줄: 누르면 그 차례의 변경 사항(조각이 없으면 커밋하지 않은 변경)을 열어요. */
-export function ChangedRow({ e }) {
+export function ChangedRow({ e, between = 0, more = null }) {
   const { t } = useT();
   const open = useReviewOpen();
+  const [shown, setShown] = useState(false);
+  // 차례 사이에 바뀐 파일(설계 agent-activity D2)을 이 답의 수에 더해요. 그 파일은 차례 범위에 없어서 섞이면 커밋하지 않은 변경 전체로 열어요.
+  const label = t('mobile.aiParts.changedFiles', { n: (Number(e.changed) || 0) + between });
+  const go = open ? <button type="button" className="link-btn ai-changed-go" aria-label={t('review.open')} onClick={() => open(e.id && !between ? { scope: 'turn', turn: e.id } : { scope: 'uncommitted' })}>{t('review.review')}</button> : null;
+  if (!more) return <p className="ai-tag-line ai-changed"><span>{label}</span>{go}</p>;
   return (
-    <p className="ai-tag-line ai-changed">
-      <span>{t('mobile.aiParts.changedFiles', { n: e.changed })}</span>
-      {open ? <button type="button" className="link-btn ai-changed-go" aria-label={t('review.open')} onClick={() => open(e.id ? { scope: 'turn', turn: e.id } : { scope: 'uncommitted' })}>{t('review.review')}</button> : null}
-    </p>
+    <div className="ai-changed-box">
+      <p className="ai-tag-line ai-changed">
+        <button type="button" className="ai-changed-more" aria-expanded={shown} onClick={() => setShown(!shown)}><span>{label}</span><Icon.Chevron open={shown} size={12} /></button>
+        {go}
+      </p>
+      {shown ? <div className="ai-changed-between"><p className="ai-changed-between-head">{t('ai.tasks.between')}</p>{more}</div> : null}
+    </div>
   );
 }
 

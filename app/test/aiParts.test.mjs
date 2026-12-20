@@ -49,6 +49,9 @@ test('줄마다 값은 뒤에서 한 번만 훑어 계산: 답 못 받은 말, �
   assert.equal(open.flags[7].unanswered, true);
   assert.equal(open.lastAi, -1); // 마지막 말 뒤에 답이 없음
   assert.equal(entryFlags([...entries, { id: 8, type: 'me', text: '셋' }], { working: true }).flags[7].unanswered, false);
+  // 차례 사이 편집 묶음만 뒤에 있어도 묶기 전(낱줄 type 'ai')과 같게 "답을 받지 못했어요"를 붙이지 않고, [다시 하기]는 붙이지 않음
+  const bg = entryFlags([...entries, { id: 8, type: 'me', text: '셋' }, { type: 'bgEdits', id: 'bg:9', items: [{ id: 9, type: 'ai', auto: 'edit' }] }]);
+  assert.deepEqual([bg.flags[7].unanswered, bg.lastAi], [false, -1]);
   // 마지막 말이 실패로 끝났으면 그 실패 줄에 [다시 하기]가 붙음(조사·흐름 작업의 실패는 제외)
   const failed = entryFlags([...entries, { id: 8, type: 'me', text: '셋' }, { id: 9, type: 'error', userEntryId: 8, text: '연결이 끊겼어요.' }]);
   assert.equal(failed.lastAi, 8);

@@ -2,7 +2,7 @@
 // - 로그인한 뒤 start(): 권한 확인 → 이미 허용했으면 register() → 'registration' 의 토큰을 POST /api/me/push 로 올림.
 //   아직 한 번도 묻지 않았으면(prompt) 로그인만으로는 묻지 않고 상태 'ask' 로 멈춰요. 처음 설정의 알림 안내(ui/Setup.jsx)에서 [알림 켜기]를 누르면 allow() 가 그때 iOS 권한 창을 띄워요.
 // - 로그아웃 때 stop(): DELETE /api/me/push 로 이 세션의 등록을 지움(로그아웃 요청 전에 부름).
-// - 알림을 누르면(앱이 꺼져 있다가 열린 경우 포함) data.roomId·messageId·threadId(서비스 봇 알림은 kind·botId·runId)를 onOpen 으로 넘김.
+// - 알림을 누르면(앱이 꺼져 있다가 열린 경우 포함) data.roomId·messageId·threadId(서비스 봇 알림은 kind·botId·runId, 내 에이전트 알림은 kind·solo·ai·mac)를 onOpen 으로 넘김.
 // - 앱이 앞에 있을 때 알림이 오면 onReceive 를 부름(아이콘 배지를 서버의 수로 다시 맞춤).
 // 알림을 보낼 열쇠가 아직 없으면(iOS 의 APNs 서명·Android 의 google-services.json 이 없음) 등록만 실패하고 앱은 그대로 돕니다.
 
@@ -17,13 +17,21 @@ const id = (v) => {
 /** 알림에 실려 온 값에서 열 곳을 고릅니다(모양이 맞지 않는 값은 버림). */
 // 서비스 봇 알림(svc_*)은 방이 없을 수 있어요. 그때는 홈으로 가요(ui/pushRoute.js).
 const SVC_KINDS = ['svc_needs_owner', 'svc_bot_removed', 'svc_run_expired', 'svc_ext_ask'];
+// 내 에이전트 세션 알림(Mac 이 알림, 서버 POST /api/me/agent-push): 방 대신 세션 키(solo)·플랫폼(ai)·알린 Mac(mac)을 실어 와요.
+const AGENT_KINDS = ['agent_done', 'agent_needs_you'];
+const SOLO_KEY = /^[a-z]+:[A-Za-z0-9._:-]{1,200}$/;
+const AGENT_ID = /^[a-z0-9-]{1,40}$/;
 export function pushTarget(data) {
   const roomId = id(data?.roomId);
   const recipientId = id(data?.recipientId);
   const notificationSession = data?.notificationSession;
   const svc = SVC_KINDS.includes(data?.kind) ? data.kind : '';
+  const agent = AGENT_KINDS.includes(data?.kind) && typeof data?.solo === 'string' && SOLO_KEY.test(data.solo) && typeof data?.ai === 'string' && AGENT_ID.test(data.ai) ? data.kind : '';
   const stage = !!roomId && data?.kind === 'stage_nominated'; // 단계 담당자 지목: 그 채널의 진행 단계 시트로(ui/pushRoute.js)
-  if ((!roomId && !svc) || !recipientId || !validNotificationSession(notificationSession)) return null;
+  if ((!roomId && !svc && !agent) || !recipientId || !validNotificationSession(notificationSession)) return null;
+  if (agent && !roomId) {
+    return { recipientId, notificationSession, kind: agent, solo: data.solo, ai: data.ai, ...(validNotificationSession(data?.mac) ? { mac: data.mac } : {}), ...(data?.need === 'question' || data?.need === 'plan' || data?.need === 'approval' ? { need: data.need } : {}) };
+  }
   return {
     roomId, recipientId, notificationSession, messageId: id(data?.messageId), threadId: id(data?.threadId),
     ...(svc ? { kind: svc } : stage ? { kind: data.kind } : {}),
