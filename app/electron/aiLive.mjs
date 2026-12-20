@@ -165,7 +165,7 @@ export class AiLive {
       id, kind, label, text: text || '', files: files || [], held: !!held,
       // 실행부가 실제로 받을 수 있는지는 queueAction('steer')가 마지막으로 확인합니다.
       // 화면은 첨부·인용 요청을 즉시 이어 넣을 수 있는 요청으로 표시하지 않습니다.
-      ...(steerAi ? { canSteer:true } : {}),
+      ...(steerAi ? { canSteer:true, steerAi } : {}), // steerAi: 이 요청을 받을 플랫폼(지금 통로의 플랫폼과 같아야 끼워 넣음)
       ...(quotes ? { quotes } : {}),
       ...(via === 'desk' ? { via } : {}), // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(PR 7)
     }));

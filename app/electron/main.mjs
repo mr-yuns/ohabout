@@ -28,7 +28,7 @@ import { setLiveSummaries, claudeAvailable, claudeTools, claudeInfo, claudeComma
 import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
-import { PLAN_FEEDBACK, codexUsageAllowed, codexAvailable, codexTools, codexInfo, codexOwnDefaults, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
+import { approvalAbortHow, codexUsageAllowed, codexAvailable, codexTools, codexInfo, codexOwnDefaults, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
 import { SoloStore } from './soloStore.mjs';
 import { isSolo, normSessionId, parseSolo, soloKey, soloNo as readSoloKey } from './soloScope.mjs';
 import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.mjs';
@@ -143,7 +143,7 @@ import { approvalHint, PrimaryNavigation } from './primaryNavigation.mjs';
 import { sentenceLines } from './lines.mjs';
 import * as appLog from './appLog.mjs';
 import { AgentPush } from './agentPush.mjs';
-import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace } from './remoteAi.mjs';
+import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace, remoteSteerDeps } from './remoteAi.mjs';
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
 import { SvcHome } from './serviceBots/home.mjs';
 import { createExecute as createSvcExecute } from './serviceBots/execute.mjs';
@@ -571,7 +571,7 @@ function waitForApproval(item, req, title, body) {
   if (signal?.aborted) return Promise.resolve({ answer: 'deny', how: 'abort' });
   return new Promise((resolve) => {
     // 실행부가 계획 카드 대신 보낸 말을 고칠 점으로 받아 닫은 것(PLAN_FEEDBACK)은 멈춤이 아니라 [계속 계획]이에요(how 'feedback', 칸은 "계속 계획하기로 했어요").
-    const abort = () => finish('deny', signal?.reason === PLAN_FEEDBACK ? 'feedback' : 'abort');
+    const abort = () => finish('deny', approvalAbortHow(signal));
     const finish = (answer, how = 'user', dest = '') => {
       if (!pendingApprovals.delete(id)) return;
       signal?.removeEventListener('abort', abort);
@@ -1514,20 +1514,8 @@ const remoteAi = new RemoteAi({
       return runManage((opts) => orchestrator.solo.manage(action, [k], { ...opts, confirmed: action === 'delete' }));
     },
     roomAsk: remoteRoomAsk,
-    // 일하는 중 지금 보내기(폰, info.steer): Mac 의 solo:steer·ai:steer 와 같은 실행부. 끼워 넣지 못하면 { ok: false } 라 폰 요청은 대기열로 가요.
-    steer: (scope, text) => {
-      needUser();
-      const body = cleanText(text, 100000, 'sendBody');
-      return typeof scope === 'number' ? orchestrator.steer(roomNo(scope), body) : orchestrator.solo.steer(soloNo(scope), body);
-    },
-    // 첫 대기 요청 지금 보내기(폰): Mac 입력칸의 ⌘Enter 처럼 보류하지 않은 첫 요청을 ai:queue·solo:queue 의 steer 로
-    queueSteer: async (scope) => {
-      needUser();
-      const k = typeof scope === 'number' ? roomNo(scope) : soloNo(scope);
-      const item = (orchestrator.live.queue(k) || []).find((q) => !q.held && ['chat', 'summary', 'shell'].includes(q.kind));
-      if (!item?.canSteer) return { ok: false, reason: 'busy' };
-      return orchestrator.queueAction(k, item.id, 'steer');
-    },
+    // 일하는 중 지금 보내기(폰, info.steer): Mac 의 solo:steer·ai:steer 와 같은 실행부, 첫 대기 요청 지금 보내기(queue.steer)는 ai:queue·solo:queue 의 steer 로(remoteAi.mjs remoteSteerDeps)
+    ...remoteSteerDeps({ orchestrator, roomNo: (v) => roomNo(v), soloNo: (v) => soloNo(v), needUser: () => needUser(), body: (text) => cleanText(text, 100000, 'sendBody') }), // 아래에서 정의하는 도우미는 부를 때 찾게(화살표로 감쌈)
     // 폰 채널의 내 AI 의 여러 파일(room.file): Mac 채널 입력창의 내 AI 첨부(aiFile:add)와 같은 보관소(aiFiles, 방마다)에 두고 room.ask 의 files 로 commit 해요.
     // 첫 조각에서 room.ask 와 같은 준비 확인(작업 공간 없음·플랫폼 준비 안 됨)으로 막아 헛되이 다 올리지 않게
     roomFileReady: (roomId) => { needUser(); roomFiles.roomFileReady(roomNo(roomId)); },

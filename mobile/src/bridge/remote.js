@@ -142,8 +142,9 @@ export class RemoteAi extends Emitter {
       log: (scope, ref = {}) => this.request('task.log', { ...scopeArgs(scope), ...Object.fromEntries(['taskId', 'toolUseId', 'thread', 'rev'].filter((k) => typeof ref[k] === 'string' && ref[k]).map((k) => [k, ref[k]])) }),
     };
     this.wait = { action: (scope, action) => this.request(`wait.${action}`, scopeArgs(scope)) };
-    // 첫 대기 요청을 지금 하는 일에 끼워 넣기(Mac 입력칸의 ⌘Enter, info.steer 인 Mac 만) → { steered }
-    this.queue = { steer: (scope) => this.request('queue.steer', scopeArgs(scope)) };
+    // 첫 대기 요청을 지금 하는 일에 끼워 넣기(Mac 입력칸의 ⌘Enter, info.steer 인 Mac 만) → { steered, changed? }
+    // id: 폰이 본 첫 요청 번호(queue 의 queueNext). Mac 은 그 요청이 지금도 첫 요청일 때만 넣어요(빨리 두 번 눌러 다음 요청까지 넣지 않게)
+    this.queue = { steer: (scope, id = '') => this.request('queue.steer', { ...scopeArgs(scope), ...(id ? { id } : {}) }) };
     // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
     const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
     this.review = {

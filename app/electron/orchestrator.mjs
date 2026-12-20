@@ -5095,13 +5095,13 @@ export class Orchestrator extends EventEmitter {
    */
   steerOpen(scope, entry) {
     this.steers.set(scope, entry);
-    this.live.setExtra(scope, { steer: entry.plan ? 'plan' : 'now' });
+    this.live.setExtra(scope, { steer: entry.plan ? 'plan' : 'now', steerAi: entry.ai || undefined }); // steerAi: 대기 요청을 받을 수 있는 플랫폼(같을 때만 ⌘Enter 안내)
   }
   /** 그 실행의 통로(key)일 때만 닫아요(다음 실행이 이미 연 통로는 두어요). */
   steerClose(scope, key) {
     if (this.steers.get(scope)?.key !== key) return;
     this.steers.delete(scope);
-    this.live.setExtra(scope, { steer: undefined });
+    this.live.setExtra(scope, { steer: undefined, steerAi: undefined });
   }
 
   // 대화 중 보충한 말은 개인 세션과 같이 그대로 보냅니다. 협업 작업만 결과 인계 형식을 다시 알려 줍니다.

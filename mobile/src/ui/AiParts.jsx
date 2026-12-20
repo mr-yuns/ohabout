@@ -677,7 +677,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   return (
     <div className={`composer ai-composer${disabled ? ' off' : ''}`}>
       {/* queueAction(새 Mac 이 지금 끼워 넣을 수 있을 때): 첫 대기 요청을 지금 보내는 글자 단추 { label, run } (Mac 입력칸의 ⌘Enter) */}
-      {queued > 0 ? <p className="ai-queued">{t('mobile.aiParts.queued', { n: queued })}{queueAction ? <> · <button type="button" className="link-btn" disabled={disabled} onClick={queueAction.run}>{queueAction.label}</button></> : null}</p> : null}
+      {queued > 0 ? <p className="ai-queued">{t('mobile.aiParts.queued', { n: queued })}{queueAction ? <> · <button type="button" className="link-btn" disabled={disabled || !!queueAction.pending} onClick={queueAction.run}>{queueAction.label}</button></> : null}</p> : null}
       {filing ? <p className="ai-queued" role="status">{t('mobile.aiParts.fileSending', filing)}</p> : null}
       {/* 그림 칩은 옛 Mac 의 그림 한 장(새 Mac 이면 [파일 첨부]로 붙여 타일로 보여요. Mac 정보를 받기 전에 붙인 그림은 그대로 함께 보내요) */}
       <AiImageChip image={image} onRemove={() => setImage(null)} />
@@ -813,17 +813,25 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
     const r = await send(text, now ? { now: true } : att, tag);
     if (!now) return;
     if (r?.steered) noteSteered();
-    else toast(t('ai.steerFallback'));
+    else if (!r?.idle) toast(t('ai.steerFallback')); // idle: 차례가 막 끝나 Mac 이 바로 보냈어요(Mac 입력칸처럼 알리지 않음)
   };
+  // [지금 보내기]는 보내는 동안 막아요(빨리 두 번 눌러 대기 요청 두 개가 끼워 넣어지지 않게, Mac 도 본 번호로 한 번 더 확인)
+  const [promoting, setPromoting] = useState(false);
+  const promotingRef = useRef(false);
   const queueAction = steerMode && s.queueSteer ? {
     label: t(steerMode === 'plan' ? 'mobile.aiParts.sendQueuedPlan' : 'mobile.aiParts.sendQueuedNow'),
+    pending: promoting,
     run: async () => {
+      if (promotingRef.current) return;
+      promotingRef.current = true;
+      setPromoting(true);
       haptic('tap');
       nearBottom.current = true;
       try {
-        if (await s.steerQueued()) noteSteered();
-        else toast(t('ai.chat.queuedBusy'));
-      } catch (e) { toast(errorText(e), 'bad'); }
+        const r = await s.steerQueued();
+        if (r.steered) noteSteered();
+        else if (!r.changed) toast(t('ai.chat.queuedBusy')); // changed: 그사이 첫 요청이 바뀜(새 대기 줄이 와요)
+      } catch (e) { toast(errorText(e), 'bad'); } finally { promotingRef.current = false; setPromoting(false); }
     },
   } : null;
   const shownPlaceholder = !s.busy ? placeholder : steerMode === 'plan' ? t('mobile.aiParts.planFeedback') : steerMode ? placeholder : t('ai.chat.busyAfter');

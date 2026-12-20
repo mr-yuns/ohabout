@@ -254,8 +254,36 @@ function slimTask(x) {
  */
 export function queueView(queue) {
   const list = Array.isArray(queue) ? queue : [];
-  const next = list.find((q) => q && !q.held && ['chat', 'summary', 'shell'].includes(q.kind));
-  return { queued: list.length, ...(next?.canSteer ? { queueSteer: true } : {}) };
+  const next = list.find((q) => q && !q.held && QUEUE_KINDS.includes(q.kind));
+  // queueNext: 그 첫 요청의 번호(새 폰이 queue.steer 에 실어 보내, 그사이 첫 요청이 바뀌었으면 Mac 이 넣지 않게)
+  return { queued: list.length, ...(next?.canSteer ? { queueSteer: true, ...(typeof next.id === 'string' && next.id ? { queueNext: next.id } : {}) } : {}) };
+}
+
+const QUEUE_KINDS = ['chat', 'summary', 'shell']; // 입력칸에서 보낸 대기 요청(지금 보내기·보류·취소를 받는 것)
+
+/**
+ * 폰의 지금 보내기 실행부(main.mjs 의 deps.steer·deps.queueSteer). 범위가 숫자면 채널(roomNo), 글이면 홈 대화(soloNo)로 나눠요.
+ * - steer(scope, text): 지금 하는 일에 끼워 넣기(Mac 입력칸의 ⌘Enter, solo:steer·ai:steer 와 같은 실행부). 못 넣으면 { ok:false, reason }.
+ * - queueSteer(scope, id): 보류하지 않은 첫 대기 요청을 끼워 넣기(Mac 대기 줄의 [지금 보내기]). id 는 새 폰이 본 첫 요청 번호예요.
+ *   그 요청이 지금도 첫 요청일 때만 넣고, 아니면 { ok:false, reason:'changed' }(빨리 두 번 눌러 다음 요청까지 넣지 않게). 옛 폰은 id 가 없어 지금의 첫 요청을 넣어요.
+ */
+export function remoteSteerDeps({ orchestrator, roomNo, soloNo, needUser, body }) {
+  const scopeKey = (scope) => (typeof scope === 'number' ? roomNo(scope) : soloNo(scope));
+  return {
+    steer: (scope, text) => {
+      needUser();
+      const b = body(text);
+      return typeof scope === 'number' ? orchestrator.steer(roomNo(scope), b) : orchestrator.solo.steer(soloNo(scope), b);
+    },
+    queueSteer: async (scope, id = '') => {
+      needUser();
+      const k = scopeKey(scope);
+      const item = (orchestrator.live.queue(k) || []).find((q) => !q.held && QUEUE_KINDS.includes(q.kind));
+      if (id && item?.id !== id) return { ok: false, reason: 'changed' };
+      if (!item?.canSteer) return { ok: false, reason: 'busy' };
+      return orchestrator.queueAction(k, item.id, 'steer');
+    },
+  };
 }
 
 /**
@@ -682,6 +710,10 @@ export class RemoteAi {
   }
 
   // 받아 둔 파일 하나를 잊고 Mac 첨부 보관소의 임시 파일(디스크)도 지워요(작업은 soloFiles, 채널 내 AI 는 aiFiles)
+  // 그 폰이 이 작업(key: 홈 대화·채널)에 받아 두고 이번에 넣지 않은 파일(시트에서 뺀 것): 보냈거나 끼워 넣은 뒤 더 쓰지 않아 지워요
+  #dropUnsent(key, from) {
+    for (const [id, f] of this.phoneFiles) if (f.key === key && f.from === (from || '')) this.#dropFile(id);
+  }
   #dropFile(id) {
     const f = this.phoneFiles.get(id);
     this.phoneFiles.delete(id);
@@ -1062,7 +1094,12 @@ export class RemoteAi {
         if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, key);
         // now(새 폰, info.steer): 일하는 중이면 지금 하는 일에 끼워 넣어요(Mac 의 ⌘Enter 와 같은 실행부). 첨부가 있거나 받지 못하면 아래처럼 대기열로.
-        if (a.now === true && !image && !files.length && d.steer && (await d.steer(key, text))?.ok) return { steered: true };
+        let idle = false; // 끼워 넣으려는 사이 차례가 막 끝났으면(reason 'idle') 아래 보내기가 바로 새 실행을 시작해요. 폰은 "끝난 뒤 보낼게요"를 띄우지 않아요
+        if (a.now === true && !image && !files.length && d.steer) {
+          const r = await d.steer(key, text);
+          if (r?.ok) { this.#dropUnsent(key, from); return { steered: true }; }
+          idle = r?.reason === 'idle';
+        }
         // 실패하면(확인받지 않은 폴더 등) 받아 둔 번호를 그대로 둬서 폰이 다시 올리지 않고 다시 보낼 수 있어요(30분 안).
         // 다만 Mac 이 이미 그 요청의 폴더로 옮긴 번호(보내기 도중 실패, 감사 참고 C)는 더 쓸 수 없어 잊어요: 같은 번호로 다시 보내면
         // bad_request 라 폰이 파일을 다시 올려요(첨부 없이 메시지만 가지 않게). 옮긴 파일은 크기 합에도 더 세지 않아요
@@ -1074,8 +1111,8 @@ export class RemoteAi {
         }
         for (const id of files) this.phoneFiles.delete(id); // 보낸 파일은 보관소가 그 요청의 폴더로 옮겼어요
         // 그 폰이 이 작업에 받아 두고 이번에 넣지 않은 파일(시트에서 뺀 것)은 더 쓰지 않아 지워요
-        for (const [id, f] of this.phoneFiles) if (f.key === key && f.from === (from || '')) this.#dropFile(id);
-        return { queued: true };
+        this.#dropUnsent(key, from);
+        return { queued: true, ...(idle ? { idle: true } : {}) };
       }
       case 'solo.stop': return { stopped: !!(await d.soloStop(soloKeyArg(a.key))) };
       // 첫 대기 요청을 지금 하는 일에 끼워 넣기(Mac 입력칸의 ⌘Enter, 새 폰은 info.steer 일 때만): 홈 대화(key)나 채널(roomId) 하나.
@@ -1084,8 +1121,11 @@ export class RemoteAi {
         if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
         const scope = a.key !== undefined ? soloKeyArg(a.key) : roomArg(a.roomId);
         if (!d.queueSteer) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        // id(새 폰): 폰이 본 첫 대기 요청(queueNext). 없으면 옛 폰이라 지금의 첫 요청
+        if (a.id !== undefined && (typeof a.id !== 'string' || !a.id || a.id.length > 64)) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
         this.watch(from, scope);
-        return { steered: (await d.queueSteer(scope))?.ok === true };
+        const r = await d.queueSteer(scope, a.id || '');
+        return { steered: r?.ok === true, ...(r?.reason === 'changed' ? { changed: true } : {}) }; // changed: 그사이 첫 요청이 바뀜(폰은 알림 없이 새 대기 줄을 보여요)
       }
       case 'solo.watch': return this.watchView(from, soloKeyArg(a.key));
       case 'room.file': return this.#filePart(roomArg(a.roomId), a, from);
@@ -1097,7 +1137,12 @@ export class RemoteAi {
         const files = this.#phoneFileIds(roomId, a.files, from);
         if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, roomId);
-        if (a.now === true && !image && !files.length && d.steer && (await d.steer(roomId, text))?.ok) return { steered: true }; // solo.send 의 now 와 같음
+        let idle = false; // solo.send 의 now 와 같음
+        if (a.now === true && !image && !files.length && d.steer) {
+          const r = await d.steer(roomId, text);
+          if (r?.ok) { this.#dropUnsent(roomId, from); return { steered: true }; }
+          idle = r?.reason === 'idle';
+        }
         try {
           await d.roomAsk(roomId, text, image, ...(files.length ? [files] : []));
         } catch (e) {
@@ -1105,8 +1150,8 @@ export class RemoteAi {
           throw e;
         }
         for (const id of files) this.phoneFiles.delete(id);
-        for (const [id, f] of this.phoneFiles) if (f.key === roomId && f.from === (from || '')) this.#dropFile(id);
-        return { queued: true };
+        this.#dropUnsent(roomId, from);
+        return { queued: true, ...(idle ? { idle: true } : {}) };
       }
       // 문장 다듬기(폰 입력창 [+] › 문장 다듬기, 폰 점검 PR-06): Mac 입력창의 [문장 다듬기]와 같은 길(ai:rewrite → orchestrator.rewrite). 결과 글만 돌려주고 보내지 않아요.
       case 'room.rewrite': {

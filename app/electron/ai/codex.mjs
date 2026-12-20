@@ -1389,6 +1389,8 @@ export async function codexGoal(threadId, { action = 'get', objective = '' } = {
 export const codexPlanChoices = () => [['plan-default', tr('agents.codex.planNow'), tr('agents.codex.planNowDesc')], ['plan-acceptEdits', tr('agents.codex.planAuto'), tr('agents.codex.planAutoDesc')]];
 // 계획 승인 카드를 닫은 까닭(AbortSignal reason): 카드가 떠 있는 동안 보낸 말을 계획에 고칠 점으로 받음. 메인은 이 까닭이면 멈춤이 아니라 [계속 계획]으로 적어요(main.mjs waitForApproval).
 export const PLAN_FEEDBACK = 'plan-feedback';
+// 승인 카드가 닫힌 까닭 → 메인 waitForApproval 의 how: 계획에 고칠 점으로 닫은 것은 [계속 계획](feedback, 칸은 거절 'deny'), 그 밖은 멈춤(abort, 칸은 'stopped')
+export const approvalAbortHow = (signal) => (signal?.reason === PLAN_FEEDBACK ? 'feedback' : 'abort');
 // 계획을 승인한 뒤 보통 모드로 보내는 말(Codex 앱의 "이 계획대로 구현"과 같은 뜻)
 export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계획대로 진행해 주세요.'; // hangul-ok: AI-facing text the model reads
 
@@ -1607,8 +1609,10 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     if (planAsk) {
       if (planAsk.feedback !== null) return false; // 고칠 점은 한 번에 하나(다음 말은 다시 낸 계획에)
       planAsk.feedback = String(text);
+      // 받았다고 답하는 것은 그 말로 계획 차례를 실제로 다시 돌릴 때(sent(true))예요. 그 사이 멈추면 false 라 그 말은 대기열로 가요(기록에 "진행 중에 보냄"만 남고 사라지지 않게).
+      const sent = new Promise((resolve) => { planAsk.sent = resolve; });
       planAsk.ctrl.abort(PLAN_FEEDBACK);
-      return true;
+      return sent;
     }
     const target = turnId || await firstStarted.promise;
     if (!target || target !== turnId || turnOver || signal?.aborted) return false;
@@ -1798,16 +1802,21 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     // 카드가 떠 있는 동안 보낸 말(일하는 중에 보내기)은 고칠 점: 카드를 닫고 그 말로 계획 차례를 다시 돌려 새 계획을 다시 묻습니다.
     let answer = null;
     while (planned && planText) {
-      const ask = { ctrl: new AbortController(), feedback: null };
+      const ask = { ctrl: new AbortController(), feedback: null, sent: null };
       planAsk = ask;
       if (steer) onSteer({ send: steer, plan: true });
       try {
         answer = await askApproval({ ai: 'codex', tool: tr('agents.look.plan'), kind: 'plan', detail: planText, noRemember: true, planChoices: codexPlanChoices(), signal: ask.ctrl.signal });
+      } catch (e) {
+        ask.sent?.(false);
+        throw e;
       } finally {
         planAsk = null;
         if (steer && !signal?.aborted) onSteer({ send: steer });
       }
-      if (ask.feedback === null || signal?.aborted) break;
+      if (ask.feedback === null) break;
+      if (signal?.aborted) { ask.sent?.(false); break; }
+      ask.sent?.(true);
       // 고칠 점으로 계획 차례를 다시 돌려요(계획 모드 그대로). 새 계획이 오면 다시 묻고, 계획 없이 끝나면 그 답을 둬요.
       planText = '';
       answer = null;

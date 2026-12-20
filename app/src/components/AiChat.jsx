@@ -45,7 +45,7 @@ import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, shownAiOptions } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
-import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
+import { busyPlaceholder, steerFallback, steerFits, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { AgentOpen, ApprovalDock, BgEditList, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { AgentStatus } from './AgentStatus.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
@@ -1790,7 +1790,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     setQuotes([]);
     let request;
     try {
-      if (how === 'now' && working) {
+      // 지금 하는 일이 받지 못하면(steerMode 없음: ACP·검토·압축 등) 단추가 이미 "끝나면 보내기"라 묻지 않고 알림 없이 대기열로 보내요.
+      if (how === 'now' && working && steerMode) {
         const r = !files.length && !picked.length && body && !isCommand(body) ? await api.steer(body) : { ok: false, reason: 'busy' };
         if (r?.ok) { stick.current = true; noteSteered(); return; }
         if (r?.reason !== 'idle') onToast(steerFallback());
@@ -1879,7 +1880,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         item = (await api.live())?.queue?.find(q => !q.held && ['chat', 'summary', 'shell'].includes(q.kind));
       }
       if (!item) return;
-      if (!item.canSteer || !steerMode) { // 끼워 넣을 수 없는 요청(첨부 등)이거나 지금 하는 일이 받지 못하면(ACP·검토·압축 등) 끝난 뒤 보내요
+      if (!steerFits(item, live.extra) || !steerMode) { // 끼워 넣을 수 없는 요청(첨부 등)이거나 지금 하는 일이 받지 못하면(ACP·검토·압축 등) 끝난 뒤 보내요
         onToast(t('ai.chat.sendAfter'));
         return;
       }
@@ -1904,7 +1905,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       onToast(e.message, null, 'error');
     }
   }
-  const steerQueuedHint = nextRequest?.canSteer && !shellMode && !attach.files.length && !attach.uploading && !attach.failures.length && !quotes.length;
+  const steerQueuedHint = steerFits(nextRequest, live.extra) && !shellMode && !attach.files.length && !attach.uploading && !attach.failures.length && !quotes.length;
   const queueHint = !steerMode ? t('ai.chat.busyAfter')
     : steerQueuedHint ? t(steerMode === 'plan' ? 'ai.chat.sendFirstQueuedPlan' : 'ai.chat.sendFirstQueued')
       : steerMode === 'plan' ? t('ai.chat.planFeedbackHint') : busyPlaceholder();
