@@ -1,0 +1,166 @@
+// 입력칸 바로 위 상태 줄 하나(설계 agent-activity P2): 지금 차례의 진행("작업 중 · 55초 · 보조 에이전트 3개")과 백그라운드 작업판
+// ("보조 에이전트 3개 도는 중 · 마지막 활동 8초 전", 다 끝나면 흐리게 "보조 에이전트 3개 끝남")을 한 줄로. 누르면 입력칸 위 팝오버에 목록이 떠요
+// (기록 칸을 밀어 올리지 않음). 목록에서 모두 멈추기·줄별 멈추기·닫기·최근 단계·시작한 차례로 가기를 그대로 해요.
+// 한 줄에 다 못 쓰면 뒤 조각부터 통째로 빠져요(P8, .ai-status-text 가 한 줄 높이로 넘친 조각을 숨김). 점은 멈춰 있고 글만 바뀌어요.
+// 자료는 범위 상태 extra.tasks(electron/ai/taskBoard.mjs), 모양 계산은 lib/aiTasks.js(폰과 같음).
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { IconButton } from '../ui.jsx';
+import { Icon } from '../lib/icons.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { shownTarget } from '../lib/aiParts.js';
+import { stateWord, statusPieces, statusView, taskNote, taskTail, LIVE_STATES } from '../lib/aiTasks.js';
+
+const KIND_ICON = { agent: Icon.Bot, shell: Icon.Terminal, terminal: Icon.Terminal, monitor: Icon.Search, workflow: Icon.Layers, other: Icon.Layers };
+const TICK_MS = 5000; // 경과·"8초 전" 을 다시 그리는 간격(1초마다 세는 것은 지금 차례의 시계 하나만)
+
+// 범위마다 닫은(×) 줄: 화면을 다시 열어도 다시 뜨지 않게 메모리에 둡니다.
+const dismissedBy = new Map();
+const dismissedOf = (scope) => { if (!dismissedBy.has(scope)) dismissedBy.set(scope, new Set()); return dismissedBy.get(scope); };
+
+function useNow(active, ms = TICK_MS) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [active, ms]);
+  return now;
+}
+
+/**
+ * live: 지금 차례의 글(LiveClock 등, 없으면 null) · tasks: 작업판(extra.tasks) · scope: 범위 키(닫은 줄 기억)
+ * since: 내 마지막 말의 시각(이 뒤에 끝난 작업만 "끝남"으로 셈) · open·onOpen(bool): 목록 팝오버(대화 안 끝남 줄도 열어요)
+ * canStop·onStop(task)·onGoTurn(task)·resetAt: 목록 줄의 동작 · stop: 입력칸 없는 대화의 [중지]
+ */
+export const AgentStatus = memo(function AgentStatus({ live = null, tasks, scope, since = 0, open = false, onOpen, canStop = false, onStop, onGoTurn, resetAt = 0, stop = null }) {
+  const { t } = useT();
+  const [, bump] = useState(0);
+  const dismissed = dismissedOf(scope);
+  const hasLive = (tasks || []).some((x) => LIVE_STATES.has(x.state) && !x.fg);
+  const now = useNow(hasLive || open);
+  const view = useMemo(() => statusView(tasks, { now, since, dismissed }), [tasks, now, since, dismissed.size]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { tone, pieces } = statusPieces(view, now);
+  const rows = view.live.length + view.trouble.length + view.recent.length + view.ended.length;
+  const box = useRef(null);
+  // 상태가 바뀐 줄만 화면 읽기 프로그램에 알립니다(1초 시계는 읽지 않음).
+  const said = useRef(new Map());
+  const [announce, setAnnounce] = useState('');
+  useEffect(() => {
+    const lines = [];
+    for (const x of tasks || []) {
+      const before = said.current.get(x.id);
+      if (before && before !== x.state) lines.push(t('ai.tasks.changed', { name: x.title || t(`ai.tasks.kind.${x.kind}`), state: stateWord(x.state) }));
+      said.current.set(x.id, x.state);
+    }
+    if (lines.length) setAnnounce(lines.join('. '));
+  }, [tasks, t]);
+  // 팝오버: Esc·바깥 누르기로 닫아요.
+  useEffect(() => {
+    if (!open) return undefined;
+    const down = (e) => { if (!box.current?.contains(e.target)) onOpen?.(false); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onOpen?.(false); } };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
+  }, [open, onOpen]);
+  const sr = <span className="sr-only" aria-live="polite">{announce}</span>;
+  // 지금 차례가 돌면 그 글이 앞에 서고(보조 에이전트 수는 그 시계 꼬리에 있음), 아니면 작업판 조각
+  const shown = live || pieces.length > 0;
+  if (!shown && !stop) return sr;
+  const canOpen = rows > 0 && !!onOpen;
+  const doneOnly = !live && !view.live.length && pieces.length > 0;
+  const text = (
+    <span className="ai-status-text">
+      {live}
+      {!live && pieces.map((p, i) => <span key={i} className="ai-status-piece">{i ? ` · ${p}` : p}</span>)}
+    </span>
+  );
+  const dot = !live && pieces.length > 0 ? <i className={`ai-status-dot ${tone}`} aria-hidden="true" /> : null;
+  return (
+    <div ref={box} className={['ai-status', !live && tone, open && 'open'].filter(Boolean).join(' ')}>
+      {sr}
+      {canOpen ? (
+        <button type="button" className="ai-status-line" aria-expanded={open} aria-haspopup="dialog" title={t('ai.tasks.openList')} onClick={() => onOpen(!open)}>
+          {dot}{text}<span className="ai-status-chev"><Icon.Right size={12} /></span>
+        </button>
+      ) : <div className="ai-status-line static" role="status">{dot}{text}</div>}
+      {doneOnly && <IconButton className="sm" label={t('ai.tasks.dismiss')} onClick={() => { for (const x of view.done) dismissed.add(x.id); onOpen?.(false); bump((n) => n + 1); }}><Icon.Close size={12} /></IconButton>}
+      {stop}
+      {open && canOpen && (
+        <div className="ai-status-pop" role="dialog" aria-label={t('ai.tasks.title')}>
+          <TaskList view={view} now={now} canStop={canStop} onStop={onStop} onGoTurn={onGoTurn} resetAt={resetAt} onDismiss={(id) => { dismissed.add(id); bump((n) => n + 1); }} />
+        </div>
+      )}
+    </div>
+  );
+});
+
+/** 팝오버 안 목록: 머리("백그라운드 작업" · [모두 멈추기]) · 도는 줄 → 문제 줄 → 방금 끝난 줄 · 끝난 작업 N개(접음) */
+function TaskList({ view, now, canStop, onStop, onGoTurn, resetAt, onDismiss }) {
+  const { t } = useT();
+  const [rowOpen, setRowOpen] = useState(() => new Set());
+  const [endedOpen, setEndedOpen] = useState(false);
+  const toggleRow = (id) => setRowOpen((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const rows = [...view.live, ...view.trouble, ...view.recent];
+  const stoppable = view.live.filter((x) => x.kind !== 'terminal' || canStop);
+  return (
+    <div className="ai-tray-body">
+      <div className="ai-tray-head">
+        <b className="ai-tray-title">{t('ai.tasks.title')}</b>
+        {canStop && stoppable.length > 1 && <button type="button" className="link-btn" onClick={() => stoppable.forEach((x) => onStop?.(x))}>{t('ai.tasks.stopAll')}</button>}
+      </div>
+      <ul className="ai-tray-list" role="list">
+        {rows.map((x) => <TrayRow key={x.id} x={x} now={now} open={rowOpen.has(x.id)} onToggle={() => toggleRow(x.id)} canStop={canStop} onStop={onStop} onGoTurn={onGoTurn} onDismiss={onDismiss} resetAt={resetAt} />)}
+      </ul>
+      {view.ended.length > 0 && (
+        <>
+          <button type="button" className="link-btn ai-tray-more" aria-expanded={endedOpen} onClick={() => setEndedOpen((v) => !v)}>{t('ai.tasks.ended', { n: view.ended.length })}<Icon.Chevron open={endedOpen} size={12} /></button>
+          {endedOpen && <ul className="ai-tray-list" role="list">{view.ended.map((x) => <TrayRow key={x.id} x={x} now={now} open={rowOpen.has(x.id)} onToggle={() => toggleRow(x.id)} onGoTurn={onGoTurn} />)}</ul>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function TrayRow({ x, now, open, onToggle, canStop = false, onStop, onGoTurn, onDismiss, resetAt = 0 }) {
+  const { t } = useT();
+  const Kind = KIND_ICON[x.kind] || Icon.Layers;
+  const live = LIVE_STATES.has(x.state);
+  const note = taskNote(x);
+  const name = x.title || t(`ai.tasks.kind.${x.kind}`);
+  const tone = x.state === 'limit' ? ' limit' : x.state === 'failed' ? ' bad' : x.state === 'waiting' ? ' wait' : '';
+  return (
+    <li className={`ai-tray-row${x.depth ? ' kid' : ''}${note ? ' two' : ''}${open ? ' open' : ''}`}>
+      <div className="ai-tray-line">
+        <button type="button" className="ai-tray-row-btn" aria-expanded={open} onClick={onToggle}>
+          <span className="ai-tray-icon">{x.depth ? <span className="ai-tray-kid" aria-hidden="true">↳</span> : null}<Kind size={14} className="part-dim" />{live && <i className={`ai-tray-dot sm${tone || ' run'}`} aria-hidden="true" />}</span>
+          <span className="ai-tray-main">
+            <span className="ai-tray-name" title={name}>{name}{x.agent && x.kind === 'agent' && <span className="ai-tray-agent"> · {x.agent}</span>}</span>
+            {note && <span className="ai-tray-note" title={note}>{note}</span>}
+          </span>
+          <span className={`ai-tray-state${tone}`}>{taskTail(x, { now, resetAt, brief: true })}</span>
+        </button>
+        {live && canStop && onStop && <IconButton className="sm" label={t('ai.tasks.stop')} busyLabel={t('ai.tasks.stopping')} onClick={() => onStop(x)}><Icon.Close size={12} /></IconButton>}
+        {!live && onDismiss && x.state !== 'done' && <IconButton className="sm" label={t('ai.tasks.dismiss')} onClick={() => onDismiss(x.id)}><Icon.Close size={12} /></IconButton>}
+      </div>
+      {open && (
+        <div className="ai-tray-steps">
+          <p className="ai-tray-full">{taskTail(x, { now, resetAt })}</p>
+          {x.steps?.length ? (
+            <ul className="ai-tray-step-list" aria-label={t('ai.tasks.steps')}>
+              {x.steps.map((s) => (
+                <li key={s.id} className={`ai-tray-step ${s.status}`}>
+                  <span className="ai-tray-step-label">{s.label}</span>
+                  {s.target && <span className="part-target" title={s.target}>{shownTarget(s.target)}</span>}
+                  {s.status !== 'done' && s.status !== 'running' && <span className={`part-state ${s.status}`}>{t(`ai.status.${s.status === 'error' ? 'error' : 'stopped'}`)}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="hint ai-tray-empty">{t('ai.tasks.noSteps')}</p>}
+          {onGoTurn && (x.toolUseId || x.id) && <button type="button" className="link-btn" onClick={() => onGoTurn(x)}>{t('ai.tasks.goTurn')}</button>}
+        </div>
+      )}
+    </li>
+  );
+}

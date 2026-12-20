@@ -159,7 +159,7 @@ test('AiChat: 승인은 입력칸 위 칸에만 카드로, 말풍선에는 한 �
   const wrap = html.slice(wrapAt);
   assert.ok(!log.includes('class="ai-approval pending"'), '말풍선 안에는 카드가 없음');
   assert.ok(log.includes('승인 기다리는 중 · '), '말풍선 안 한 줄');
-  assert.ok(!log.includes('class="live-line"'), '승인 칸에 카드가 있으면 상태 줄의 기다림 글을 되풀이하지 않고, 중지는 입력칸에 있어 줄째 없음(표시 하나)');
+  assert.ok(!html.includes('class="ai-status'), '승인 칸에 카드가 있으면 상태 줄의 기다림 글을 되풀이하지 않고, 중지는 입력칸에 있어 줄째 없음(표시 하나)');
   assert.ok(!wrap.slice(wrap.indexOf('class="ai-dock"')).includes('class="ai-approval-sum"'), '승인 칸 카드에 도구·요약 부제를 겹쳐 두지 않음');
   assert.ok(wrap.includes('class="ai-dock"') && wrap.includes('1/2') && wrap.includes('data-request-id="7"'), '승인 칸');
   assert.ok(wrap.indexOf('class="ai-dock"') < wrap.indexOf('class="composer-wrap"'), '입력칸 위');
@@ -209,7 +209,8 @@ test('중지는 상용 앱처럼 입력칸의 보내기 자리: 일하는 중 �
   const live = { on: true, streamId: 's1', startedAt: Date.now() - 5000, parts: [{ id: 'c', kind: 'tool', group: 'command', status: 'running', label: 'x', target: 'npm test' }], queue: [] };
   const html = draw('ko', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live })));
   assert.match(html, /<button type="button" class="send stop" aria-label="중지"[^>]*><span class="stop-square" aria-hidden="true"><\/span><\/button>/);
-  assert.match(html, /class="live-line"><span class="grow"><span class="live-time">작업 중 · 5초<\/span><\/span><\/div>/, '상태 줄은 시계만');
+  assert.match(html, /class="ai-status"><span class="sr-only" aria-live="polite"><\/span><div class="ai-status-line static" role="status"><span class="ai-status-text"><span class="live-time">작업 중 · 5초<\/span><\/span><\/div><\/div>/, '상태 줄은 시계만');
+  assert.ok(html.indexOf('class="ai-status"') > html.indexOf('class="ai-composer-wrap"') && html.indexOf('class="ai-status"') < html.indexOf('class="composer-wrap"'), '상태 줄은 기록 밖 입력칸 바로 위 한 자리(설계 agent-activity P2)');
   assert.ok(draw('en', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live }))).includes('class="send stop" aria-label="Stop"'));
   const idle = draw('ko', React.createElement(m.AiChat, chat()));
   assert.ok(!idle.includes('send stop') && idle.includes('class="send"'), '쉬는 동안은 보내기');

@@ -68,17 +68,36 @@ export function trayView(board, { now = Date.now(), dismissed = null, showFg = f
   return { live: ordered, trouble, recent, ended, lastAt, agents: live.filter((x) => x.kind === 'agent').length, shells: live.filter((x) => x.kind === 'shell' || x.kind === 'terminal').length, others: live.filter((x) => !['agent', 'shell', 'terminal'].includes(x.kind)).length };
 }
 
-/** 판의 접힌 한 줄 글: 도는 것이 있으면 "백그라운드 작업 3개 · 보조 에이전트 2 · 명령 1 · 마지막 활동 12초 전", 끝난 것만 있으면 "백그라운드 작업 끝남 · 3개 중 1개 실패". 보일 것이 없으면 ''. */
-export function trayHead(view, now = Date.now()) {
+/**
+ * 입력칸 위 상태 줄(설계 agent-activity P2)이 볼 작업판: 도는 줄은 그대로, 끝난 줄(끝남·실패·멈춤·한도)은 since(내 마지막 말의 시각) 뒤에 끝난 것만.
+ * 그래서 다음 요청을 보내면 "끝남" 줄이 저절로 사라져요(저장 없음). dismissed: 닫은(×) 줄 번호.
+ * → trayView 의 칸 + done(상태 줄이 셀 끝난 줄) · bad(그중 문제 수)
+ */
+export function statusView(board, { now = Date.now(), since = 0, dismissed = null } = {}) {
+  const v = trayView(board, { now, dismissed });
+  const gone = (x) => dismissed && dismissed.has(x.id);
+  const done = [...v.trouble, ...v.recent, ...v.ended].filter((x) => (Number(x.endedAt) || 0) > (Number(since) || 0) && !gone(x));
+  return { ...v, done, bad: done.filter((x) => TROUBLE_STATES.has(x.state)).length };
+}
+
+/**
+ * 상태 줄의 글 조각(중요한 차례): 화면은 한 줄에 다 못 쓰면 뒤 조각부터 통째로 빼요(P8, 낱말 중간에서 자르지 않음).
+ *  · 도는 중: "보조 에이전트 3개 도는 중" · "승인 기다리는 중"(있으면) · "마지막 활동 8초 전"
+ *  · 다 끝남: "보조 에이전트 3개 끝남" · "1개 문제"(있으면)
+ * → { tone: 'run'|'wait'|'done'|'bad'|'limit'|'', pieces: string[] } (보일 것이 없으면 pieces 가 빔)
+ */
+export function statusPieces(view, now = Date.now()) {
   const n = view.live.length;
   if (n) {
-    const mix = [view.agents && t('ai.tasks.mixAgents', { n: view.agents }), view.shells && t('ai.tasks.mixShells', { n: view.shells }), view.others && t('ai.tasks.mixOthers', { n: view.others })].filter(Boolean);
-    return [t('ai.tasks.head', { n }), ...(mix.length > 1 || (mix.length === 1 && n > 1) ? mix : []), view.lastAt ? t('ai.tasks.lastAct', { ago: ago(view.lastAt, now) }) : ''].filter(Boolean).join(' · ');
+    const waiting = view.live.some((x) => x.state === 'waiting');
+    const head = view.agents === n ? t('ai.tasks.runAgents', { n }) : view.shells === n ? t('ai.tasks.runShells', { n }) : t('ai.tasks.runAll', { n });
+    return { tone: waiting ? 'wait' : 'run', pieces: [head, waiting && t('ai.tasks.state.waiting'), view.lastAt && t('ai.tasks.lastAct', { ago: ago(view.lastAt, now) })].filter(Boolean) };
   }
-  const ended = view.trouble.length + view.recent.length;
-  if (!ended) return '';
-  const bad = view.trouble.length;
-  return bad ? t('ai.tasks.endedBad', { n: ended, bad }) : t('ai.tasks.endedAll', { n: ended });
+  const k = (view.done || []).length;
+  if (!k) return { tone: '', pieces: [] };
+  const head = view.done.every((x) => x.kind === 'agent') ? t('ai.tasks.doneAgents', { n: k }) : t('ai.tasks.doneAll', { n: k });
+  const tone = view.done.some((x) => x.state === 'limit') ? 'limit' : view.bad ? 'bad' : 'done';
+  return { tone, pieces: [head, view.bad > 0 && t('ai.tasks.doneBad', { n: view.bad })].filter(Boolean) };
 }
 
 /** 줄의 상태 낱말: 돌고 있음·승인 기다리는 중·잠시 멈춤·한도로 멈춤·실패·멈춤·끝남 */
@@ -88,15 +107,16 @@ export function stateWord(state) {
 
 /**
  * 줄 꼬리: 돌면 "돌고 있음 · 4분 12초 · 도구 23개 · 8초 전"(다시 시도 중이면 그 표시), 끝났으면 "끝남 · 6분 2초", 한도면 "한도로 멈춤 · 오전 3:40에 풀려요".
- * compact: 폰처럼 좁은 곳(도구 수는 뺌)
+ * compact: 폰처럼 좁은 곳(도구 수는 뺌) · brief: 목록 줄(상태 · 경과 하나만, 도구 수·마지막 활동은 펼친 줄·상세에서)
  */
-export function taskTail(x, { now = Date.now(), compact = false, resetAt = 0 } = {}) {
+export function taskTail(x, { now = Date.now(), compact = false, brief = false, resetAt = 0 } = {}) {
   const liveState = LIVE_STATES.has(x.state);
   const took = x.startedAt ? Math.max(0, (liveState ? now : x.endedAt || now) - x.startedAt) : 0;
   const parts = [stateWord(x.state)];
   if (x.retry && liveState) parts[0] = t('ai.tasks.retrying', { n: x.retry.n, max: x.retry.max || '?' });
   if (x.state === 'limit' && resetAt > now) parts.push(t('ai.tasks.resetsAt', { time: clock(resetAt) }));
   else if (took >= 1000) parts.push(span(took));
+  if (brief) return parts.join(' · ');
   if (!compact && x.tools > 0) parts.push(t('ai.tasks.tools', { n: x.tools }));
   if (liveState && x.lastAt) parts.push(ago(x.lastAt, now));
   return parts.join(' · ');
@@ -140,6 +160,70 @@ export function bgEditText(bg) {
   const more = n - files.length;
   if (!files.length) return head;
   return `${head} · ${files.join(', ')}${more > 0 ? t('ai.tasks.moreFiles', { n: more }) : ''}`;
+}
+
+/** 차례 사이 편집 줄인지(electron/orchestrator.mjs bgEdit 가 남긴 { type:'ai', auto:'edit', undo, bg }) */
+export const isBgEdit = (e) => e?.type === 'ai' && e.auto === 'edit';
+
+/** 편집 줄 하나의 글: bg 가 없는 옛 줄은 되돌리기 보관의 파일 이름으로 */
+export const bgEntryText = (e) => bgEditText(e?.bg && typeof e.bg === 'object' ? e.bg : { n: e?.undo?.files?.length || 0, files: e?.undo?.files || [] });
+
+/**
+ * 결과는 대화로 한 번만(설계 agent-activity P3, 결정 D2): 차례 사이 편집 줄을 대화 줄로 그리지 않고 묶어요. 저장 형식은 그대로, 그리기 단계에서만.
+ *  · 다음에 오는 첫 AI 답(스스로 이어 답한 차례 포함) 앞이면 그 답에 bgEdits 로 붙여요(바꾼 파일 카드에 합침).
+ *  · 내 말·오류·알림 줄이 먼저 오거나 아직 답이 없으면 그 자리에 묶은 줄 하나 { type:'bgEdits', id:'bg:<첫 줄 id>', at, items }.
+ * 편집 줄이 없으면 받은 배열을 그대로 돌려줘요(같은 참조).
+ */
+export function foldBgEdits(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  if (!list.some(isBgEdit)) return list;
+  const out = [];
+  let held = [];
+  const flush = () => {
+    if (!held.length) return;
+    out.push({ type: 'bgEdits', id: `bg:${held[0].id}`, at: held[held.length - 1].at, items: held });
+    held = [];
+  };
+  for (const e of list) {
+    if (isBgEdit(e)) { held.push(e); continue; }
+    if (held.length && e?.type === 'ai' && !e.flowWork) { out.push({ ...e, bgEdits: held }); held = []; continue; }
+    flush();
+    out.push(e);
+  }
+  flush();
+  return out;
+}
+
+/**
+ * 묶은 편집 줄의 셈: 파일 이름(되돌리기 보관에 있으면 그것, 없으면 bg 의 5개까지)·전체 수·작업 이름.
+ * 한 묶음 안의 같은 이름은 다른 파일, 묶음 사이의 같은 이름은 같은 파일로 봐요(이름마다 묶음별 수의 최댓값).
+ * except: 이미 다른 곳(답의 바뀐 파일 카드)에서 센 파일 이름(이름마다 그만큼 빼요)
+ * → { n, names, tasks, batches }
+ */
+export function bgSummary(items, except = []) {
+  const count = new Map();
+  const tasks = [];
+  let extra = 0;
+  for (const e of Array.isArray(items) ? items : []) {
+    const names = (Array.isArray(e?.undo?.files) ? e.undo.files : Array.isArray(e?.bg?.files) ? e.bg.files : []).map(String).filter(Boolean);
+    extra += Math.max(0, (Number(e?.bg?.n) || 0) - names.length);
+    const here = new Map();
+    for (const f of names) here.set(f, (here.get(f) || 0) + 1);
+    for (const [f, k] of here) count.set(f, Math.max(count.get(f) || 0, k));
+    if (e?.bg?.task && !tasks.includes(String(e.bg.task))) tasks.push(String(e.bg.task));
+  }
+  for (const f of except) if (count.has(f)) count.set(f, count.get(f) - 1);
+  const names = [...count].flatMap(([f, k]) => (k > 0 ? Array(k).fill(f) : []));
+  return { n: names.length + extra, names, tasks, batches: Array.isArray(items) ? items.length : 0 };
+}
+
+/** 스스로 이어 답한 차례 위의 조용한 한 줄: "‘폰 화면 점검’ 끝남 · 4분 12초"(작업판에 그 줄이 있으면 걸린 시간), 이름을 모르면 "백그라운드 작업 끝남" */
+export function autoNote(e, board = []) {
+  const name = String(e?.autoTask || '');
+  if (!name) return t('ai.tasks.bgDone');
+  const hit = cleanBoard(board).filter((x) => x.title === name && x.endedAt && x.startedAt).sort((a, b) => b.endedAt - a.endedAt)[0];
+  const head = t('ai.tasks.taskDone', { name });
+  return hit ? `${head} · ${span(hit.endedAt - hit.startedAt)}` : head;
 }
 
 /** 끝난 차례의 보조 AI 줄(Agent 조각)들의 지금 상태 셈: 작업판에 있으면 그 상태, 없으면 조각의 상태(running 인데 판이 모르면 끝난 것으로). */
