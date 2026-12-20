@@ -11,7 +11,7 @@ import { appClient, openSocket, PROTO_HEADER } from './support/client.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('members=1: 구성원 모두를 접속 여부와 함께, 숨긴 계정은 목록과 수에서 빠짐', async (t) => {
-  const server = createRoomServer({ allowedDomain: 'example.invalid', rateLimit: false, backupDir: '' });
+  const server = createRoomServer({ allowedDomain: 'example.invalid,partner.invalid', rateLimit: false, backupDir: '' });
   t.after(() => server.close());
   await new Promise((resolve) => server.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.server.address().port}`;
@@ -70,6 +70,28 @@ test('members=1: 구성원 모두를 접속 여부와 함께, 숨긴 계정은 �
   // 속하지 않은 워크스페이스는 볼 수 없음
   assert.notEqual((await raw('GET', `/api/online?spaceId=${team.id}&members=1`, undefined, root)).status, 200);
   // 예전 앱의 요청(members 없음)은 그대로: 접속 중인 사람만(숨긴 계정은 사람 목록이라 빠짐), members 표시 없음
+  // 메일 주소: 사람 목록(GET /api/users)과 같은 규칙. 다른 회사 사람에게는 함께 쓰는 팀 공간·채널이 없거나 메일 주소로 찾은 적이 없으면 빈 값
+  const partnerUser = await signup('boss@partner.invalid', '다른 회사 대표');
+  await app('POST', `/api/admin/users/${partnerUser.id}`, { status: 'active' }, root);
+  const partner = await login(partnerUser.email);
+  const mails = async (token) => Object.fromEntries((await raw('GET', '/api/online?all=1&members=1', undefined, token)).users.map((u) => [u.name, u.email]));
+  const peopleMails = async (token) => Object.fromEntries((await raw('GET', '/api/users?q=&limit=100', undefined, token)).users.map((u) => [u.name, u.email]));
+  let seen = await mails(partner);
+  assert.equal(seen['직원'], '', '다른 회사 사람에게는 메일 주소를 숨김');
+  assert.equal(seen['다른 회사 대표'], 'boss@partner.invalid', '본인은 그대로');
+  for (const [name, mail] of Object.entries(await peopleMails(partner))) if (name in seen) assert.equal(seen[name], mail, `사람 목록과 같은 규칙: ${name}`);
+  for (const [name, mail] of Object.entries(await peopleMails(T.staff))) {
+    const mine = await mails(T.staff);
+    if (name in mine) assert.equal(mine[name], mail, `같은 회사: ${name}`);
+  }
+  assert.equal((await mails(T.staff))['대표'], 'boss@example.invalid', '같은 회사는 그대로');
+  assert.equal((await mails(root))['다른 회사 대표'], 'boss@partner.invalid', '앱 관리자는 그대로');
+  assert.equal((await raw('GET', '/api/users?q=staff@example.invalid', undefined, partner)).status, 200); // 메일 주소 전체로 찾음 → 이후 보임
+  seen = await mails(partner);
+  assert.equal(seen['직원'], 'staff@example.invalid');
+  assert.equal(seen['대표'], '', '찾지 않은 사람은 그대로 숨김');
+  // 사진 자료는 싣지 않고 photoV 만(목록이 커도 가볍게)
+  assert.ok(!JSON.stringify(await raw('GET', '/api/online?all=1&members=1', undefined, T.staff)).includes('"photo"'));
   const legacy = await raw('GET', '/api/online?all=1', undefined, T.staff);
   assert.equal(legacy.members, undefined);
   assert.deepEqual(names(legacy), ['대표', '직원']);

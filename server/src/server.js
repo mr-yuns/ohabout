@@ -1532,6 +1532,15 @@ export function createRoomServer({
       UNION SELECT 1 FROM members a JOIN members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id JOIN spaces s ON s.id = r.space_id
       WHERE a.user_id = ? AND b.user_id = ? AND s.deleted_at IS NULL
       UNION SELECT 1 FROM user_lookups WHERE user_id = ? AND target_id = ? AND at > ? LIMIT 1`),
+    // sharedTeam 을 한 사람(앞 ?)에 대해 한 번에: 팀 공간·채널을 함께 쓰거나 최근에 메일 주소로 찾은 사람 번호(현재 접속자 목록이 구성원마다 묻지 않게)
+    sharedTeamIds: db.prepare(`SELECT b.user_id AS id FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
+      WHERE a.user_id = ? AND s.is_default = 0 AND s.deleted_at IS NULL
+      UNION SELECT b.user_id FROM members a JOIN members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id JOIN spaces s ON s.id = r.space_id
+      WHERE a.user_id = ? AND s.deleted_at IS NULL
+      UNION SELECT target_id FROM user_lookups WHERE user_id = ? AND at > ?`),
+    // 번호 목록(JSON 배열)의 사람들을 한 번에 읽기. 사진 자료(photo)는 싣지 않고 있는지만(has_photo, profileOf 가 씀)
+    usersByIds: db.prepare(`SELECT id, email, name, title, status_text, tone, photo_v, photo <> '' AS has_photo, status, is_admin, bot_room, directory_hidden
+      FROM users WHERE id IN (SELECT value FROM json_each(?))`),
     // 사람 찾기: 숨긴 계정(directory_hidden)은 본인(마지막 ?)이 아니면 빼요.
     spaceUsers: db.prepare(`SELECT u.* FROM users u JOIN space_members sm ON sm.user_id = u.id AND sm.space_id = ?
       WHERE u.status = 'active' AND u.bot_room IS NULL AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY u.name LIMIT ?`),
@@ -5376,6 +5385,17 @@ export function createRoomServer({
     return !!q.sharedTeam.get(viewer.id, u.id, viewer.id, u.id, viewer.id, u.id, isoAt(Date.now() - LOOKUP_DAYS * DAY_MS));
   }
   const peopleOut = (viewer, u) => (emailShownTo(viewer, u) ? publicUser(u) : { ...publicUser(u), email: '' });
+  // emailShownTo 와 같은 규칙을 여러 사람에게: 다른 회사 사람이 처음 나올 때 함께 쓰는 사람 집합을 질의 한 번으로 구해 둬요.
+  function emailShownFor(viewer) {
+    if (!viewer || viewer.is_admin) return () => true;
+    const org = orgOf(viewer);
+    let shared = null;
+    return (u) => {
+      if (!u || viewer.id === u.id || (org && org === orgOf(u))) return true;
+      shared ??= new Set(q.sharedTeamIds.all(viewer.id, viewer.id, viewer.id, isoAt(Date.now() - LOOKUP_DAYS * DAY_MS)).map((r) => r.id));
+      return shared.has(u.id);
+    };
+  }
   const spaceMemberOut = (u, viewer) => ({ ...peopleOut(viewer, u), ...hiddenMark(viewer, u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
   // 구성원 목록: 공간을 관리할 수 있는 사람에게는 사용이 중지된 계정도 보여 줍니다(빼거나 관리자에서 해제할 수 있게).
   // 숨긴 계정은 본인, 그 공간을 관리하는 사람, 숨김을 관리하는 사람(앱 관리자·그 계정의 회사 관리자)에게만 보여요. hidden 표시는 숨김을 관리하는 사람에게만.
@@ -7067,10 +7087,12 @@ export function createRoomServer({
       // 숨긴 계정은 사람 목록과 같이 빼요(listedFor: 본인은 보임). 그래서 앱은 숨긴 사람을 목록·접속 수·전체 수 어디에도 세지 않고, 누가 숨겼는지도 알지 못해요.
       // 관리하는 사람에게도 숨김 표시를 싣지 않아요(숨긴 계정은 설정의 사용자 관리에서 봐요). total·online 은 이 목록의 수예요. 예전 앱은 이 인자를 보내지 않아 응답이 그대로예요.
       if (url.searchParams.get('members') === '1') {
-        const people = [...inside].map((id) => q.userById.get(id))
-          .filter((u) => u && u.status === 'active' && !u.bot_room && listedFor(user, u))
+        // 수백 명이어도 질의 두 번(사람 한 번에 읽기 + 메일을 보여 줄 사람 집합)으로 끝나게 해요(구성원마다 묻지 않음).
+        const shown = emailShownFor(user);
+        const people = q.usersByIds.all(JSON.stringify([...inside]))
+          .filter((u) => u.status === 'active' && !u.bot_room && listedFor(user, u))
           .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-          .map((u) => ({ ...peopleOut(user, u), online: isShownOnline(u.id) }));
+          .map((u) => ({ ...(shown(u) ? publicUser(u) : { ...publicUser(u), email: '' }), online: isShownOnline(u.id) }));
         return { users: people, members: true, online: people.filter((u) => u.online).length, total: people.length };
       }
       // presence=1: 앱이 접속 표시(방 구성원의 초록 점)를 채울 때 씁니다. 숨긴 계정도 넣되, 그 계정을 관리하지 않는 사람에게는 번호만 줘요
