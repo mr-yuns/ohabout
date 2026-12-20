@@ -2726,7 +2726,11 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 /* 접속자 수: 읽지 않은 알림처럼 보이지 않게 채운 배지 대신 초록 점과 작은 숫자 */
 .rail-badge.ok { background: var(--side-bg); color: var(--ok-ink); padding: 0 4px 0 8px; min-width: 0; font-weight: 600; }
 .rail-badge.ok::before { content: ''; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--ok); }
-.online-list { max-height: min(60vh, 420px); overflow-y: auto; }
+/* 접속자 창: 구성원 모두가 들어와 길어지므로 머리(접속 중 N명 · 전체 M명)는 두고 목록만 굴려요(창 최대 60vh 에서 머리·여백만큼 뺌, 겹친 스크롤 없게) */
+.online-list { max-height: min(calc(60vh - 44px), 420px); overflow-y: auto; }
+/* 접속자 창 머리는 늘 한 줄: 긴 워크스페이스 이름은 말줄임(두 줄이 되면 위 44px 를 넘어 창과 목록이 함께 굴러요). 수 부분은 줄이지 않음 */
+.online-menu-head { white-space: nowrap; min-width: 0; }
+.online-menu-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rail-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
 /* 활동처럼 수를 점으로만 알리는 단추: 아이콘 오른쪽 위의 작은 점(수는 말풍선·읽어 주는 이름에) */
 .space-tile.lg { width: 32px; height: 32px; border-radius: var(--r-ctl); font-size: var(--fs-body); }

@@ -45,7 +45,7 @@ import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, shownAiOptions } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
-import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
+import { busyPlaceholder, steerFallback, steerFits, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { AgentOpen, ApprovalDock, BgEditList, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { AgentStatus } from './AgentStatus.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
@@ -1283,6 +1283,12 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const dock = useMemo(() => dockParts(approvals, live.parts), [approvals, live.parts]);
   const orphanApprovals = useMemo(() => dock.filter((d) => d.orphan).map((d) => d.part), [dock]);
   const [dockId, setDockId] = useState(null);
+  // 지금 끼워 넣을 수 있는지(범위 상태 extra.steer, 메인이 실행부의 통로를 보고 정함): 'now' 지금 하는 일에 넣음 · 'plan' Codex 계획 카드에 고칠 점으로 · '' 끝난 뒤 보내요.
+  // 안내 글·보내기 단추는 이 값을 보고 사실대로 말해요(일하는 중이면 늘 "지금 보내기"라고 하지 않게).
+  const steerMode = working ? String(live.extra?.steer || '') : '';
+  // 승인·질문 카드에 답을 기다리는 동안 끼워 넣은 말이 있으면 그때 떠 있던 요청 번호들: 그 카드 밑에 "답한 뒤 AI가 봐요" 한 줄(소유자 결정 2026-12-20, 덧붙이기)
+  const [steerNote, setSteerNote] = useState(null);
+  useEffect(() => { setSteerNote(null); }, [scopeKey]);
   const [dockFocusN, setDockFocusN] = useState(0);
   const dockAt = dockIndex(dock, dockId);
   const dockRef = useRef(null);
@@ -1789,9 +1795,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     setQuotes([]);
     let request;
     try {
-      if (how === 'now' && working) {
+      // 지금 하는 일이 받지 못하면(steerMode 없음: ACP·검토·압축 등) 단추가 이미 "끝나면 보내기"라 묻지 않고 알림 없이 대기열로 보내요.
+      if (how === 'now' && working && steerMode) {
         const r = !files.length && !picked.length && body && !isCommand(body) ? await api.steer(body) : { ok: false, reason: 'busy' };
-        if (r?.ok) { stick.current = true; return; }
+        if (r?.ok) { stick.current = true; noteSteered(); return; }
         if (r?.reason !== 'idle') onToast(steerFallback());
       }
       request = submit(body, files.map((f) => f.id), picked);
@@ -1860,6 +1867,11 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const flowOpenRef = useRef(channel?.onFlowOpen);
   flowOpenRef.current = channel?.onFlowOpen;
   const flowOpen = useCallback((section) => flowOpenRef.current?.(section), []);
+  // 끼워 넣은 뒤: 승인·질문 카드가 떠 있었으면(계획 카드에 고칠 점으로 보낸 것은 카드가 닫혀 빼요) 그 카드 밑에 한 줄을 둡니다.
+  function noteSteered() {
+    if (steerMode !== 'now' || !dock.length) return;
+    setSteerNote(new Set(dock.map((d) => d.id)));
+  }
   async function steerNextRequest() {
     if (promotePending.current === scopeKey) return;
     promotePending.current = scopeKey;
@@ -1873,12 +1885,12 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         item = (await api.live())?.queue?.find(q => !q.held && ['chat', 'summary', 'shell'].includes(q.kind));
       }
       if (!item) return;
-      if (!item.canSteer) {
+      if (!steerFits(item, live.extra) || !steerMode) { // 끼워 넣을 수 없는 요청(첨부 등)이거나 지금 하는 일이 받지 못하면(ACP·검토·압축 등) 끝난 뒤 보내요
         onToast(t('ai.chat.sendAfter'));
         return;
       }
       const result = await api.queue(item.id, 'steer');
-      if (result?.ok) stick.current = true;
+      if (result?.ok) { stick.current = true; noteSteered(); }
       else if (result?.reason === 'busy') onToast(t('ai.chat.queuedBusy'));
     } catch (err) {
       onToast(err.message, null, 'error');
@@ -1898,8 +1910,11 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       onToast(e.message, null, 'error');
     }
   }
-  const queueHint = nextRequest?.canSteer && !shellMode && !attach.files.length && !attach.uploading && !attach.failures.length && !quotes.length
-    ? t('ai.chat.sendFirstQueued') : busyPlaceholder();
+  const steerQueuedHint = steerFits(nextRequest, live.extra) && !shellMode && !attach.files.length && !attach.uploading && !attach.failures.length && !quotes.length;
+  const queueHint = !steerMode ? t('ai.chat.busyAfter')
+    : steerQueuedHint ? t(steerMode === 'plan' ? 'ai.chat.sendFirstQueuedPlan' : 'ai.chat.sendFirstQueued')
+      : steerMode === 'plan' ? t('ai.chat.planFeedbackHint') : busyPlaceholder();
+  const shownNote = steerNote && dock[dockAt] && steerNote.has(dock[dockAt].id) ? t('ai.chat.steerAfterAnswer') : '';
   const AskBox = channel?.ShareBox;
 
   // 목표 줄(#11, Codex /goal): 대화 위에 한 줄. [바꾸기]는 "/goal 목표"를 입력칸에 채우고, [지우기]는 thread/goal/clear.
@@ -2000,7 +2015,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       </div>
       {blank && startTop && <div className="ai-start-top">{startTop}</div>}
       <div className="ai-composer-wrap" onKeyDown={(e) => { if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyF') { e.preventDefault(); e.stopPropagation(); openFind(); } }}>
-        {dock.length > 0 && <ApprovalDock list={dock} index={dockAt} onPick={(id) => setDockId(id)} onToast={onToast} dockRef={dockRef} />}
+        {dock.length > 0 && <ApprovalDock list={dock} index={dockAt} onPick={(id) => setDockId(id)} onToast={onToast} dockRef={dockRef} note={shownNote} />}
         {todo && <TodoStrip strip={todo} />}
         {/* 한도 기다림이 있으면 작업판 자리에 기다림 카드(설계 4.6). 그때도 도는 작업이 있으면 작업판을 함께 둡니다. */}
         {limitWait && <LimitWaitCard wait={limitWait} onAction={(a) => api.limitAction?.(a)} onToast={onToast} />}
@@ -2162,7 +2177,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               {stopNow ? (
                 <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop} className="send-tip">{(id) => <button type="button" className="send stop" aria-label={t('ai.chat.stop')} aria-describedby={id} disabled={stopping} onClick={stopWork}><span className="stop-square" aria-hidden="true" /></button>}</Tip>
               ) : (
-                <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : t('composer.sendTip')} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
+                <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t(steerMode === 'now' ? 'ai.chat.sendNow' : steerMode === 'plan' ? 'ai.chat.sendPlan' : 'ai.chat.sendLater') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t(steerMode === 'now' ? 'ai.chat.sendNowTip' : steerMode === 'plan' ? 'ai.chat.sendPlanTip' : 'ai.chat.sendLaterTip') : t('composer.sendTip')} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
               )}
             </div>
           </div>

@@ -146,6 +146,7 @@ import { readTarget, bumpsRoom, liveLast } from './lib/roomItems.js';
 import { rollbackSent } from './lib/readSent.js';
 import { applyThreadPost, appendPosted, postOutcome, postQuestion } from './lib/postSent.js';
 import { knowsMember } from './lib/spaces.js';
+import { useSpaceOnline } from './lib/onlineCount.js';
 import { toastMs, toastTone } from './lib/toast.js';
 import { badgeCount } from '../electron/notifyRules.mjs';
 import { expiredNotice } from './lib/notices.js';
@@ -1115,7 +1116,12 @@ export default function App() {
     timers.current.spaces = setTimeout(() => loadSpaces().catch(() => {}), 300);
   }, [loadSpaces]);
 
-  // 접속 표시용(presence=1): 워크스페이스 구성원 목록에서 숨긴 계정도 받아 방 구성원의 접속 점은 그대로 그립니다(사람 수·목록에서는 아래 spaceOnline 이 거름).
+  // 현재 접속자(막대 숫자·목록): 지금 공간의 구성원과 접속 여부(lib/onlineCount.js, 폰 홈과 같은 함수). 공간은 아래 화면의 space 와 같은 규칙으로 고르고,
+  // 첫 화면 앞에서 부르는 훅이라 여기에 둬요. 사건 처리기는 늘 같은 함수(presence·refresh)를 ref 로 불러요.
+  const spaceOnline = useSpaceOnline({ api, space: spaces.find((x) => x.id === spaceId) || spaces.find((x) => x.isDefault) || null, spaces, ready: connected && !!user, me: connected ? user : null, account: user?.id ?? null });
+  const onlineFeed = useRef(null);
+  onlineFeed.current = spaceOnline;
+  // 접속 표시용(presence=1): 워크스페이스 구성원 목록에서 숨긴 계정도 받아 방 구성원의 접속 점은 그대로 그립니다(사람 수·목록은 위 spaceOnline 이 서버 목록으로 셈).
   const loadOnline = useCallback(() => api('GET', '/api/online?presence=1&all=1').then((r) => setOnline(new Set(r.users.map((u) => u.id)))).catch(() => {}), []);
 
   // 여러 이벤트가 몰려도 방 목록은 한 번만 다시 읽습니다.
@@ -2458,6 +2464,8 @@ export default function App() {
         return;
       }
       if (['notify', 'rooms.changed', 'spaces.changed'].includes(msg.type)) refreshTurn();
+      // 공간이 바뀌면(구성원 들고 남·숨김) 현재 접속자 수를 다시 받아요. 지금 보는 범위의 공간일 때만(lib/onlineCount.js spacesEventTouches).
+      if (msg.type === 'spaces.changed') onlineFeed.current?.spacesChanged(msg.spaceId);
       if (msg.type === 'event') return onRoomEvent(msg);
       if (msg.type === 'presence') {
         // 누가 앱을 켜거나 껐는지: 접속 중 표시를 바로 고칩니다.
@@ -2466,6 +2474,8 @@ export default function App() {
           if (msg.online) next.add(msg.userId); else next.delete(msg.userId);
           return next;
         });
+        // 현재 접속자 목록 안 사람이면 접속 여부만 고쳐요(목록에 없는 숨긴 계정은 세지 않음, lib/onlineCount.js).
+        onlineFeed.current?.presence(msg.userId, msg.online);
         // 그 사람의 앱이 작업 흐름을 지원한다고 알렸으면 보고 있는 방의 구성원 줄도 고칩니다(먼저 읽어 둔 값이 "예전 앱"으로 남지 않게).
         if (msg.flowApp === true) setSnap((s) => (s && (s.members || []).some((m) => m.userId === msg.userId && m.flowApp === false) ? { ...s, members: s.members.map((m) => (m.userId === msg.userId ? { ...m, flowApp: true, online: true } : m)) } : s));
         // 내가 아는 구성원 목록에 없는 사람이 접속했으면(방금 승인된 사람 등) 공간 목록을 다시 읽어 "접속 중 N명"을 맞춥니다.
@@ -2580,6 +2590,7 @@ export default function App() {
           setTimeout(() => {
             refreshTurn(); // 끊긴 사이에 온 판정 요청·질문이 "내 차례"에 보이게 합니다.
             loadOnline();
+            onlineFeed.current?.refresh(); // 현재 접속자 목록도 다시 받아요(끊긴 사이의 접속 사건을 놓쳤을 수 있음)
             loadSpaces().catch(() => {});
           }, 300 + Math.random() * 1700);
           reloadOpenThread();
@@ -3615,11 +3626,10 @@ export default function App() {
   // 1:1 대화는 나에게 보이는 글이 있을 때만 목록에 둡니다(지금 열어 둔 대화는 글이 없어도 보임, lib/dmList.js).
   const spaceRooms = withShownDms(space ? rooms.filter((r) => visibleInSpace(r, space)) : rooms, currentId);
   const spaceArchived = space && archived ? archived.filter((r) => visibleInSpace(r, space)) : archived;
-  // 접속 중인 사람 수: 구성원 목록에서 숨긴 계정(space.hiddenIds, 옛 서버는 없음)은 세지 않습니다. memberIds 는 열쇠·권한 계산에 쓰는 값이라 그대로 둡니다.
-  // 전체 워크스페이스 보기는 내 모든 워크스페이스의 채널을 함께 보여 주므로, 접속자도 내 모든 워크스페이스에서 셉니다(어느 한 곳에서라도 숨기지 않은 사람).
-  const spaceOnline = !space ? online
-    : space.isDefault ? new Set([...online].filter((id) => (spaces.length ? spaces : [space]).some((s) => (s.memberIds || []).includes(id) && !(s.hiddenIds || []).includes(id))))
-      : new Set(space.memberIds.filter((id) => online.has(id) && !(space.hiddenIds || []).includes(id)));
+  // 현재 접속자 수: 지금 공간 구성원 목록(/api/online?members=1, 숨긴 계정은 서버가 뺌) 가운데 접속 중인 사람 수(나 포함). 목록 머리 숫자와 같아요.
+  // 방 구성원의 초록 점(online)은 그대로 presence=1 전체 집합이에요.
+  // 받기 전·워크스페이스를 바꾸는 중·끊긴 동안은 숫자 없음(null): 배지를 그리지 않고 화면 읽기는 숫자 없이 '현재 접속자'로 읽어요.
+  const onlineCount = connected ? spaceOnline.online : null;
   const flowNow = snap && flow && flow.roomId === snap.room.id ? flow.state : null;
   const flowLine = snap && hasFlow(snap.room) ? progressLine({ room: snap.room, tasks: snap.tasks || [], passes: snap.passes || [], members: snap.members, meId: user.id, flow: flowNow, online, now: Date.now() + clockSkew.current + flowTick * 0 }) : null;
   const badges = spaceBadges(rooms, spaces);
@@ -4030,7 +4040,7 @@ export default function App() {
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
         onList={railList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users', focus: 'requests' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
-        update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={connected ? spaceOnline.size : 0} offline={!connected} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
+        update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={onlineCount} onlinePeople={connected && spaceOnline.fresh ? spaceOnline.rows : null} onlineLegacy={spaceOnline.legacy} offline={!connected} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
       {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}

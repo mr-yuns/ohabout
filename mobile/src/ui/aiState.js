@@ -49,6 +49,7 @@ export function scopeApi(remote, scope) {
       stop: () => remote.solo.stop(key),
       stopTask: (taskId) => remote.tasks.stop(scope, taskId),
       limitAction: (action) => remote.wait.action(scope, action),
+      steerQueued: (id) => remote.queue.steer(scope, id),
     };
   }
   const roomId = Number(scope.roomId);
@@ -60,6 +61,7 @@ export function scopeApi(remote, scope) {
     stop: () => remote.room.stop(roomId),
     stopTask: (taskId) => remote.tasks.stop(scope, taskId),
     limitAction: (action) => remote.wait.action(scope, action),
+    steerQueued: (id) => remote.queue.steer(scope, id),
   };
 }
 

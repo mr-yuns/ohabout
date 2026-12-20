@@ -5,7 +5,7 @@ import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
 import { REMOTE_BODY_MAX, remoteAiScope } from '../core/remote.mjs';
-import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimTurnParts, slimRow, publicWorkspace, slimAsk, slimCard } from '../electron/remoteAi.mjs';
+import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimTurnParts, slimRow, publicWorkspace, slimAsk, slimCard, slimExtra, queueView, remoteSteerDeps } from '../electron/remoteAi.mjs';
 import { readKoSource } from './koSource.mjs';
 
 const pair = e2ee.generateKeyPair();
@@ -1908,3 +1908,133 @@ test('채널 내 AI 파일(실제 보관소): 다른 방 번호·작업 공간 �
     assert.equal(rf.roomFileStaged(b.id), false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('일하는 중 지금 보내기(폰): info.steer 인 Mac 만 solo.send·room.ask 의 now 와 queue.steer 를 받아 끼워 넣고, 못 넣으면 대기열로. 옛 폰(now 없음)은 그대로', async () => {
+  const t = setup();
+  // 옛 Mac(실행부 없음): info 에 steer 가 없어 폰은 대기열만 써요. queue.steer 는 bad_op
+  assert.equal(t.resultOf(await t.ask('info', {})).value.steer, undefined);
+  assert.equal(t.resultOf(await t.ask('queue.steer', { key: 'claude:k1' })).error.code, 'bad_op');
+  let accept = true;
+  t.deps.steer = async (scope, text) => { t.calls.push(['steer', scope, text]); return accept ? { ok: true } : { ok: false, reason: 'busy' }; };
+  t.deps.queueSteer = async (scope) => { t.calls.push(['queueSteer', scope]); return accept ? { ok: true } : { ok: false, reason: 'busy' }; };
+  assert.equal(t.resultOf(await t.ask('info', {})).value.steer, true);
+  t.calls.length = 0;
+  assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '이것도', now: true })).value, { steered: true });
+  assert.deepEqual(t.resultOf(await t.ask('room.ask', { roomId: 12, text: '이것도', now: true })).value, { steered: true });
+  assert.deepEqual(t.calls, [['steer', 'claude:k1', '이것도'], ['steer', 12, '이것도']]); // 대기열(soloSend·roomAsk)로 가지 않음
+  // 지금 하는 일이 받지 못하면(ACP·검토 등) 대기열로
+  accept = false;
+  t.calls.length = 0;
+  assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '나중', now: true })).value, { queued: true });
+  assert.deepEqual(t.calls, [['steer', 'claude:k1', '나중'], ['soloSend', 'claude:k1', '나중', 0]]);
+  // now 가 없거나(옛 폰·Enter) 그림이 붙으면 끼워 넣지 않음
+  accept = true;
+  t.calls.length = 0;
+  assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '옛 폰' })).value, { queued: true });
+  const img = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).toString('base64');
+  assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '그림', image: { name: 'a.png', data: img }, now: true })).value, { queued: true });
+  assert.deepEqual(t.calls.map((c) => c[0]), ['soloSend', 'soloSend']);
+  // 첫 대기 요청 지금 보내기
+  t.calls.length = 0;
+  assert.deepEqual(t.resultOf(await t.ask('queue.steer', { key: 'claude:k1' })).value, { steered: true });
+  assert.deepEqual(t.resultOf(await t.ask('queue.steer', { roomId: 12 })).value, { steered: true });
+  accept = false;
+  assert.deepEqual(t.resultOf(await t.ask('queue.steer', { roomId: 12 })).value, { steered: false });
+  assert.deepEqual(t.calls, [['queueSteer', 'claude:k1'], ['queueSteer', 12], ['queueSteer', 12]]);
+  assert.equal(t.resultOf(await t.ask('queue.steer', { key: 'claude:k1', roomId: 12 })).error.code, 'bad_request');
+  // 동의 범위: 홈 대화는 private, 채널은 workspace(동의 없는 방은 거절)
+  assert.equal(remoteAiScope('queue.steer', { key: 'claude:k1' }), 'private');
+  assert.equal(remoteAiScope('queue.steer', { roomId: 5 }), 'workspace');
+  assert.equal(t.resultOf(await t.ask('queue.steer', { roomId: 5 })).error.code, 'consent_required');
+  // 폰에 보내는 범위 상태에 지금 끼워 넣을 수 있는지
+  assert.deepEqual(slimExtra({ steer: 'now' }, 9), { steer: 'now', at: 9 });
+  assert.deepEqual(slimExtra({ steer: 'plan' }, 9), { steer: 'plan', at: 9 });
+  assert.deepEqual(slimExtra({ steer: 'other' }, 9), {});
+});
+
+test('대기 요청(폰): 수와 보류하지 않은 첫 요청을 지금 끼워 넣을 수 있는지만 보내고(글·첨부 없음), 바뀌면 queue 이벤트', async () => {
+  assert.deepEqual(queueView([{ kind: 'chat', held: true, canSteer: true, text: 'SECRET' }, { kind: 'chat', canSteer: true }]), { queued: 2, queueSteer: true });
+  assert.deepEqual(queueView([{ kind: 'chat', files: ['a'] }]), { queued: 1 }); // 첨부가 있는 요청은 끼워 넣지 않음
+  assert.deepEqual(queueView(null), { queued: 0 });
+  const t = setup();
+  await t.ask('solo.send', { key: 'claude:k1', text: '시작' }, { from: PHONE });
+  t.r.live('claude:k1', { queue: [{ id: 'q1', kind: 'chat', text: 'SECRET-QUEUED', canSteer: true }] });
+  const ev = t.events('queue').at(-1);
+  assert.deepEqual([ev.to, ev.scope, ev.queued, ev.queueSteer], [PHONE, { kind: 'solo', key: 'claude:k1' }, 1, true]);
+  assert.ok(!JSON.stringify(t.events('queue')).includes('SECRET-QUEUED'));
+});
+
+test('지금 보내기(폰) 마무리: 끼워 넣으면 그 폰이 받아 두고 쓰지 않은 파일을 지우고, 차례가 막 끝났으면(idle) 바로 보내며 idle 을 알리고, queue.steer 는 폰이 본 첫 요청 번호를 실어 보냄', async () => {
+  const t = setup();
+  let reply = { ok: true };
+  t.deps.steer = async (scope, text) => { t.calls.push(['steer', scope, text]); return reply; };
+  t.deps.queueSteer = async (scope, id) => { t.calls.push(['queueSteer', scope, id]); return id === 'gone' ? { ok: false, reason: 'changed' } : { ok: true }; };
+  const dropped = [];
+  t.deps.soloFileDrop = (id) => dropped.push(id);
+  t.deps.roomFileDrop = (id) => dropped.push(id);
+  const at = Date.now();
+  for (const [id, key, from] of [['f-solo', 'claude:k1', PHONE], ['f-room', 12, PHONE], ['f-other', 'claude:k2', PHONE], ['f-else', 'claude:k1', 'other-phone']]) t.r.phoneFiles.set(id, { key, from, batch: 'b', size: 1, image: false, at });
+  assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '이것도', now: true })).value, { steered: true });
+  assert.deepEqual(t.resultOf(await t.ask('room.ask', { roomId: 12, text: '이것도', now: true })).value, { steered: true });
+  // 그 폰이 그 작업에 받아 두고 쓰지 않은 파일만 지움(다른 작업·다른 폰의 것은 그대로)
+  assert.deepEqual(dropped.sort(), ['f-room', 'f-solo']);
+  assert.deepEqual([...t.r.phoneFiles.keys()].sort(), ['f-else', 'f-other']);
+  // 끼워 넣으려는 사이 차례가 막 끝남(reason 'idle'): 바로 보내고(새 실행) idle 을 알려 폰이 "끝난 뒤 보낼게요"를 띄우지 않게
+  reply = { ok: false, reason: 'idle' };
+  t.calls.length = 0;
+  assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '막 끝남', now: true })).value, { queued: true, idle: true });
+  assert.deepEqual(t.resultOf(await t.ask('room.ask', { roomId: 12, text: '막 끝남', now: true })).value, { queued: true, idle: true });
+  assert.deepEqual(t.calls.map((c) => c[0]), ['steer', 'soloSend', 'steer', 'roomAsk']);
+  reply = { ok: false, reason: 'busy' }; // 지금 하는 일이 받지 못함: 대기열(idle 없음)
+  assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '나중', now: true })).value, { queued: true });
+  // queue.steer: 새 폰은 본 첫 요청 번호(id), 옛 폰은 없음('')
+  t.calls.length = 0;
+  assert.deepEqual(t.resultOf(await t.ask('queue.steer', { key: 'claude:k1', id: 'q1' })).value, { steered: true });
+  assert.deepEqual(t.resultOf(await t.ask('queue.steer', { roomId: 12, id: 'gone' })).value, { steered: false, changed: true });
+  assert.deepEqual(t.resultOf(await t.ask('queue.steer', { roomId: 12 })).value, { steered: true });
+  assert.deepEqual(t.calls, [['queueSteer', 'claude:k1', 'q1'], ['queueSteer', 12, 'gone'], ['queueSteer', 12, '']]);
+  for (const id of [5, '', 'x'.repeat(65)]) assert.equal(t.resultOf(await t.ask('queue.steer', { roomId: 12, id })).error.code, 'bad_request');
+  // 대기 줄 모양에 첫 요청 번호(끼워 넣을 수 있을 때만)
+  assert.deepEqual(queueView([{ id: 'h', kind: 'chat', held: true, canSteer: true }, { id: 'q2', kind: 'chat', canSteer: true }]), { queued: 2, queueSteer: true, queueNext: 'q2' });
+  assert.deepEqual(queueView([{ id: 'q3', kind: 'chat' }]), { queued: 1 });
+});
+
+test('remoteSteerDeps(main.mjs 의 폰 지금 보내기 실행부): 숫자 범위는 채널·글은 홈 대화로 나누고, 첫 대기 요청은 보류·종류·canSteer·폰이 본 번호를 확인해 넣음(빨리 두 번 눌러도 다음 요청은 넣지 않음)', async () => {
+  const calls = [];
+  const queues = new Map();
+  const orchestrator = {
+    steer: async (k, b) => { calls.push(['room', k, b]); return { ok: true }; },
+    solo: { steer: async (k, b) => { calls.push(['solo', k, b]); return { ok: true }; } },
+    live: { queue: (k) => queues.get(k) || [] },
+    queueAction: async (k, id, action) => {
+      calls.push(['queue', k, id, action]);
+      queues.set(k, queues.get(k).filter((q) => q.id !== id)); // 받아들이면 대기열에서 빠짐
+      return { ok: true };
+    },
+  };
+  let signedIn = true;
+  const d = remoteSteerDeps({ orchestrator, roomNo: (v) => v, soloNo: (v) => `S:${v}`, needUser: () => { if (!signedIn) throw new Error('signin'); }, body: (text) => text.trim() });
+  assert.deepEqual(await d.steer(7, ' 글 '), { ok: true });
+  assert.deepEqual(await d.steer('claude:k1', '말'), { ok: true });
+  assert.deepEqual(calls.splice(0), [['room', 7, '글'], ['solo', 'S:claude:k1', '말']]);
+  // 첫 요청 고르기: 보류한 것·입력칸 요청이 아닌 것(job)은 건너뜀
+  queues.set(7, [{ id: 'h', kind: 'chat', held: true, canSteer: true }, { id: 'j', kind: 'job' }, { id: 'a', kind: 'chat', canSteer: true }, { id: 'b', kind: 'chat', canSteer: true }]);
+  // 폰에서 빨리 두 번: 둘 다 처음 본 번호 'a' 를 실어 보냄 → 둘째는 그사이 첫 요청이 'b' 로 바뀌어 넣지 않음
+  assert.deepEqual(await d.queueSteer(7, 'a'), { ok: true });
+  assert.deepEqual(await d.queueSteer(7, 'a'), { ok: false, reason: 'changed' });
+  assert.deepEqual(calls.splice(0), [['queue', 7, 'a', 'steer']]);
+  // 옛 폰(번호 없음)은 지금의 첫 요청
+  assert.deepEqual(await d.queueSteer(7), { ok: true });
+  assert.deepEqual(calls.splice(0), [['queue', 7, 'b', 'steer']]);
+  // 첫 요청이 끼워 넣을 수 없는 것(첨부 등, canSteer 없음)이면 넣지 않음. 대기열이 비었으면 busy(번호가 있으면 changed)
+  queues.set('S:claude:k1', [{ id: 'f', kind: 'chat' }]);
+  assert.deepEqual(await d.queueSteer('claude:k1'), { ok: false, reason: 'busy' });
+  assert.deepEqual(await d.queueSteer('claude:k1', 'f'), { ok: false, reason: 'busy' });
+  assert.deepEqual(await d.queueSteer(9), { ok: false, reason: 'busy' });
+  assert.deepEqual(await d.queueSteer(9, 'z'), { ok: false, reason: 'changed' });
+  assert.deepEqual(calls, []);
+  signedIn = false;
+  await assert.rejects(() => d.queueSteer(7), /signin/);
+  await assert.rejects(async () => d.steer(7, '글'), /signin/);
+});
+

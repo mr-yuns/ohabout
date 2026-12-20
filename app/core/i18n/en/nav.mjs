@@ -58,6 +58,7 @@ export default {
     online: '{n} online now',
     onlineMenu: 'Online now',
     onlineHead: '{n} online',
+    onlineHeadAll: '{n} online · {total} total',
     onlineNone: 'No one is online right now.',
     onlineOffline: "You're disconnected, so who's online can't be shown.",
     clickProfile: 'View profile',

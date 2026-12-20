@@ -557,6 +557,10 @@ export default {
     queuedBusy: '아직 추가 입력을 받을 수 없어 요청을 대기열에 두었어요.',
     cancelFiles: '취소한 요청의 첨부 {n}개는 다시 첨부해 주세요.',
     sendFirstQueued: '⌘Enter로 첫 대기 요청 지금 보내기',
+    sendFirstQueuedPlan: '⌘Enter로 첫 대기 요청을 계획에 고칠 점으로 보내기',
+    planFeedbackHint: '계획에 고칠 점 · ⌘Enter로 지금 보내기',
+    busyAfter: '다음 요청 · 끝난 뒤 보내요',
+    steerAfterAnswer: '보낸 말은 이 요청에 답한 뒤 에이전트가 봐요.',
     goalCleared: '목표를 삭제했어요.',
     goal: '목표',
     clear: '지우기',
@@ -600,6 +604,10 @@ export default {
     sendNow: '지금 이어서 보내기',
     runAfter: '지금 하는 일이 끝난 뒤 실행해요.',
     sendNowTip: '지금 하는 일에 이어서 보내요(⌘Enter). Enter로 보내면 대기열에 들어가요.',
+    sendPlan: '계획에 고칠 점으로 보내기',
+    sendPlanTip: '계획을 승인하는 대신 이 말을 고칠 점으로 보내요(⌘Enter). 계획을 다시 세워 다시 물어요. Enter로 보내면 대기열에 들어가요.',
+    sendLater: '끝나면 보내기',
+    sendLaterTip: '지금 하는 일에는 끼워 넣을 수 없어 끝난 뒤 보내요.',
   },
   card: {
     accent: {
