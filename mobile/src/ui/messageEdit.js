@@ -56,6 +56,17 @@ export function editPicks(message, body, members = [], userId = 0, dm = false) {
   return editMentions({ text: body, message, members: members || [], userId, dm: !!dm, picked: first.picked, pickedAi });
 }
 
+/**
+ * 저장 전에 물을 안내 줄(Mac 의 editConfirmText 와 같은 판단, app/src/lib/msgEdit.js): 답이 달린 글이면 "원문이 수정됨" 줄,
+ * 고친 글이 다시 부르는 봇이 이 글로 만든 투표가 진행 중이면 투표 마감·봇이 다시 답함 줄을 더해요. 물을 게 없으면 null.
+ * answers: editAnswers(...) 결과 { answered, openPolls }, recall: 고친 글이 부르는 봇 id 목록
+ */
+export function editAskKeys({ answered = false, openPolls = [] } = {}, recall = []) {
+  const replaced = (openPolls || []).some((p) => (recall || []).includes(p.ownerId));
+  if (!answered && !replaced) return null;
+  return replaced ? ['mobile.edit.answered', 'misc.msg.pollOpen', 'misc.msg.pollClose', 'misc.msg.botRedo'] : ['mobile.edit.answered'];
+}
+
 /** 최신 판을 먼저 확인합니다. 응답을 잃어 다시 누르면 이미 적용된 결과만 읽고 다시 쓰지 않습니다. */
 export async function submitOwnMessageChange(room, { roomId, userId, canWrite, message, mode, text, members, dm }) {
   const scope = { roomId, userId, canWrite };

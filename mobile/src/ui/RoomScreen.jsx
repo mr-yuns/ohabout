@@ -18,7 +18,7 @@ import { activeChains } from '@core/botChain.mjs';
 import { chainStopBody, liveBotCalls, statusSummary, statusText } from '@app/lib/statusLine.js';
 import FileViewer from './FileViewer.jsx';
 import MobileMessageEdit from './MobileMessageEdit.jsx';
-import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
+import { editPicks, editText, mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
 import { setRoomClockSkew } from '@app/lib/roomCache.js';
 import { editAnswers } from '@app/lib/msgEdit.js';
 import StageAssignment from './StageAssignment.jsx';
@@ -1138,7 +1138,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         {/* 내 글 고치기(B5): 입력칸 자리에서. 쓰던 새 글은 아래 입력칸에 그대로 남아요(고치는 동안 숨기기만) */}
         {messageChange && !pick ? (
           <MobileMessageEdit key={`${messageChange.message.id}:${messageChange.mode}`} change={messageChange} canWrite={canWrite} onApply={changeOwnMessage} onCancel={() => { if (!changingMessage.current) setMessageChange(null); }}
-            answered={messageChange.mode === 'edit' && editAnswers(byId.get(messageChange.message.id) || messageChange.message, all).answered} />
+            answers={messageChange.mode === 'edit' ? editAnswers(byId.get(messageChange.message.id) || messageChange.message, all) : null}
+            recall={(text) => editPicks(byId.get(messageChange.message.id) || messageChange.message, editText(text), snap?.members, me.id, !!dm).aiMentions || []} />
         ) : null}
         <div style={{ display: pick || messageChange ? 'none' : 'contents' }}>
         <Composer

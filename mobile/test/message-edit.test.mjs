@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { editPicks, mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from '../src/ui/messageEdit.js';
+import { editAskKeys, editPicks, mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from '../src/ui/messageEdit.js';
 import { readFileSync } from 'node:fs';
 import { ko } from './support/dict.mjs';
 
@@ -207,14 +207,28 @@ test('시트를 연 채 5분이 지나 저장하면 서버 거절(edit_window_pa
 
 test('답이 달린 메시지 수정: 첫 [저장]은 확인 문구를 보이고 한 번 더 눌러야 저장(Mac 의 확인 창과 같은 뜻)', async () => {
   const src = readFileSync(new URL('../src/ui/MobileMessageEdit.jsx', import.meta.url), 'utf8');
-  assert.match(src, /if \(answered && !asking\) \{ setAsking\(true\); return; \}/);
+  assert.match(src, /const keys = editAskKeys\(answers \|\| \{\}, recall \? recall\(text\) : \[\]\);\n\s+if \(keys\) \{ setAsking\(keys\); return; \}/);
   assert.match(src, /asking \? t\('mobile\.edit\.saveAnyway'\) : t\('common\.save'\)/);
-  assert.match(src, /t\('mobile\.edit\.answered'\)/);
+  assert.match(src, /asking\.map\(\(key\) => t\(key\)\)/);
   const ask = ko('mobile.edit.answered');
   assert.match(ask, /원문이 수정됨/);
   assert.ok([...ask].length <= 50 && (ask.match(/[.?!]/g) || []).length <= 2, ask);
   const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
-  assert.match(screen, /answered=\{messageChange\.mode === 'edit' && editAnswers\(/);
+  assert.match(screen, /answers=\{messageChange\.mode === 'edit' \? editAnswers\(/);
+  assert.match(screen, /recall=\{\(text\) => editPicks\(/);
+});
+
+test('저장 전 확인 줄: Mac editConfirmText 와 같은 판단(답이 달림 / 다시 부르는 봇의 투표 진행 중)', () => {
+  assert.equal(editAskKeys({ answered: false, openPolls: [] }, []), null);
+  assert.equal(editAskKeys({}, [7]), null);
+  assert.deepEqual(editAskKeys({ answered: true, openPolls: [] }, []), ['mobile.edit.answered']);
+  // 투표를 만든 봇을 다시 부르지 않으면 투표 줄은 없어요
+  assert.deepEqual(editAskKeys({ answered: true, openPolls: [{ id: 30, ownerId: 7 }] }, [8]), ['mobile.edit.answered']);
+  // 다시 부르면 Mac 과 같은 세 줄이 더해져요(답이 달렸다는 표시가 없어도 물어요)
+  const both = ['mobile.edit.answered', 'misc.msg.pollOpen', 'misc.msg.pollClose', 'misc.msg.botRedo'];
+  assert.deepEqual(editAskKeys({ answered: true, openPolls: [{ id: 30, ownerId: 7 }] }, [7]), both);
+  assert.deepEqual(editAskKeys({ answered: false, openPolls: [{ id: 30, ownerId: 7 }] }, [7]), both);
+  for (const key of both) assert.ok(ko(key), key);
 });
 
 test('고치기를 시작하면 고치는 글을 고치기 카드에 가리지 않는 곳으로 옮긴다', () => {
