@@ -874,6 +874,12 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .ai-meta { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 0 4px; font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; }
 .ai-row.me.failed .ai-meta { color: var(--danger-ink); }
 .ai-retry { display: inline-flex; gap: var(--sp-2); }
+/* ! 셸 줄(Mac styles.css .ai-shell 과 같은 모양): 명령은 경고색 테두리의 내 말풍선, 출력은 폭을 다 쓰는 코드 상자 */
+.ai-row.ai-shell { align-items: stretch; gap: 4px; }
+.ai-shell-cmd { align-self: flex-end; max-width: 86%; display: flex; gap: 6px; align-items: baseline; padding: 6px 12px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); background: var(--accent-soft); border: 1px solid var(--warn); color: var(--ink); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-shell-cmd .mono { font-family: var(--mono); }
+.shell-mark { font-family: var(--mono); color: var(--warn-ink); font-weight: 600; }
+.ai-row.ai-shell .ai-meta { align-self: flex-end; }
 /* 넘겨받은 요청(3b): 내 말 아래 요청한 사람·[다시 하기], 답 카드 아래 [방에 올리기] 상자 */
 .ai-handoff-note { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--sub); font-size: var(--fs-sm); }
 .ai-handoff-post { margin-top: var(--sp-2); }

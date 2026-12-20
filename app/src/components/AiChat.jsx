@@ -209,8 +209,10 @@ export const PersonalReplyShare = createContext(null);
 // 대화 안 "‘X’ 끝남" 줄이 입력칸 위 작업 목록 팝오버를 여는 길(작업판이 없으면 null, 설계 agent-activity P3)
 const TasksOpen = createContext(null);
 // took: 그 차례에 걸린 시간(ms, 모르면 0, lib/aiParts.js 의 entryTook). 보기 방식이 간단히면 일을 접은 줄에 보입니다(TurnParts).
-const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswered, lastMe, lastAi, source, took = 0, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
+const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, unanswered, lastMe, lastAi, source, took = 0, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
   const { t } = useT();
+  // 알릴 내용 없이 끝난 Codex 자동화(quiet): 글은 기록을 만든 때의 언어라, 지금 화면 언어의 한 줄로 그려요.
+  const e = entry.type === 'ai' && entry.quiet ? { ...entry, text: t('agents.codex.quietRun') } : entry;
   const folder = useContext(FileOpener)?.folder;
   const imported = useMemo(() => sessionHistoryFiles(api.home ? api.folder : null), [api.home, api.folder]);
   const historyFiles = e.files?.[0]?.imported || e.files?.[0]?.codex;

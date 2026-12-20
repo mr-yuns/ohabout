@@ -428,7 +428,7 @@ export default {
     contextNotices: (p, h) => `Also sent ${h.plural(p.n, { one: '# new decision notice', other: '# new decision notices' })}.`,
     deskSent: 'Sent from the agent tab',
     steered: 'Sent while working',
-    scheduledRun: 'Sent by scheduled run',
+    scheduledRun: 'Sent by a scheduled run',
     editSend: 'Edit and resend',
     rewindTip: 'Forget this message and everything after it, and bring this message back to the input box.',
     rewindHere: 'Redo from here',

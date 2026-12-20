@@ -12,7 +12,8 @@ import { codexStoredImages } from './codexStoredImages.mjs';
 import { sessionImageData, PAGE_IMAGE_CHARS } from './sessionImages.mjs';
 import { showTool, finishTool, claudeResultStatus, claudeAnswers } from './ai/claude.mjs';
 import { showCodexEvent } from './ai/codex.mjs';
-import { codexAutomationItem, codexReplyShown } from './ai/codexMarkup.mjs';
+import { codexAutomationItem, codexReplyText, quietRunText } from './ai/codexMarkup.mjs';
+import { clipShell } from './ai/shellText.mjs';
 import { clipName, normSessionId, parseSolo, soloKey } from './soloScope.mjs';
 import { t as tr } from '../core/i18n/index.mjs';
 
@@ -30,7 +31,9 @@ export function claudeRow(s) {
 export function codexRow(t) {
   if (!t || typeof t.id !== 'string' || t.ephemeral === true || t.parentThreadId) return null;
   const sec = Number(t.updatedAt) || Number(t.recencyAt) || Number(t.createdAt) || 0;
-  return { ai: 'codex', id: normSessionId(t.id), name: one(t.name || t.preview), cwd: typeof t.cwd === 'string' ? t.cwd : '', at: sec * 1000 };
+  // 이름 없는 예약 실행 스레드의 미리보기는 요청 봉투라, 그 지시만 보여요(기록 줄과 같음).
+  const preview = typeof t.preview === 'string' ? codexAutomationItem({ type: 'userMessage', content: [{ type: 'text', text: t.preview }] })?.instructions || t.preview : t.preview;
+  return { ai: 'codex', id: normSessionId(t.id), name: one(t.name || preview), cwd: typeof t.cwd === 'string' ? t.cwd : '', at: sec * 1000 };
 }
 
 /**
@@ -136,6 +139,18 @@ export function claudeUserText(raw) {
   }
   if (start >= 0) kept.push(...lines.slice(start));
   return kept.join('\n').trim();
+}
+
+/**
+ * Claude Code 의 ! 셸 명령이 남긴 내 말: <bash-input>명령</bash-input> 과 <bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>.
+ * 한 메시지에 함께 오기도 하고, 입력과 출력이 이어진 두 메시지로 오기도 합니다(로컬 기록으로 확인).
+ * 태그가 글 전체를 이룰 때만 { command?, output? } 를 돌려줍니다(글 속에 태그를 언급한 내 말은 그대로 둠). 아니면 null.
+ */
+export function claudeShellText(raw) {
+  const m = /^(?:<bash-input>([\s\S]*?)<\/bash-input>)?\s*(?:<bash-stdout>([\s\S]*?)<\/bash-stdout>)?\s*(?:<bash-stderr>([\s\S]*?)<\/bash-stderr>)?$/.exec(String(raw ?? '').trim());
+  if (!m || (m[1] === undefined && m[2] === undefined && m[3] === undefined)) return null;
+  const output = [m[2], m[3]].filter((x) => x !== undefined && x.trim()).map((x) => x.replace(/\s+$/, '')).join('\n');
+  return { ...(m[1] !== undefined ? { command: m[1].trim() } : {}), ...(m[2] !== undefined || m[3] !== undefined ? { output: clipShell(output, 8000) } : {}) };
 }
 
 const STOPPED = /^\[Request interrupted by user/;
@@ -265,6 +280,16 @@ export function claudeHistory(messages, { cutAt = 0 } = {}) {
         out.push({ id: `h-${m.uuid}`, type: 'error', stopped: true, text: tr('main.soloSessions.taskStopped'), ...(when ? { at: when } : {}), history: true, turnRef });
         continue;
       }
+      // ! 셸 명령: 내 말이 아니라 셸 줄(OhAbout 의 ! 셸 모드와 같은 줄)로. 이어 온 출력 메시지는 바로 앞 명령 줄에 붙입니다.
+      // Claude 는 이 메시지에 답하지 않으므로 앞 답을 닫기만 하고, 다음 내 말까지 새 차례를 열지 않습니다.
+      const shell = claudeShellText(raw);
+      if (shell) {
+        reply.close(out, turnRef ? { turnRef } : {});
+        const prev = out.at(-1);
+        if (shell.command === undefined && prev?.type === 'shell' && prev.output === undefined) prev.output = shell.output;
+        else out.push({ id: `h-${m.uuid}`, type: 'shell', command: shell.command ?? '', ...(shell.output !== undefined ? { output: shell.output } : {}), state: 'done', ...(when ? { at: when } : {}), history: true });
+        continue;
+      }
       const text = claudeUserText(raw);
       const files = claudeUserFiles(blocks, m.uuid);
       if (!text && !files.length) {
@@ -317,10 +342,12 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
     // 차례에 걸린 시간: 끝난 시각(completedAt, 초)이나 durationMs 를 알려 주면 그 차례의 마지막 답 줄에 둡니다.
     const ended = Number(t.completedAt) * 1000;
     const took = Number(t.durationMs) > 0 ? Number(t.durationMs) : Number.isFinite(started) && started > 0 && Number.isFinite(ended) && ended > started ? ended - started : 0;
-    const close = (last = false) => { reply.close(out, { turnRef: t.id, ...(last && took ? { took } : {}) }); n += 1; };
+    // quiet: 이 답이 "알릴 내용 없이 끝남" 한 줄이면 줄에 표시를 붙여 Mac·폰이 각자 언어로 그려요(글은 옛 폰을 위해 이 Mac 언어로 남김).
+    let quiet = false;
+    const close = (last = false) => { reply.close(out, { turnRef: t.id, ...(last && took ? { took } : {}), ...(quiet ? { quiet: true } : {}) }); quiet = false; n += 1; };
     const items = Array.isArray(t.items) ? t.items : [];
-    // 예약 실행(Codex 앱의 heartbeat 자동화) 차례: 요청 봉투는 그 지시만 내 말로, 답 봉투는 보일 글만(codexMarkup.mjs)
-    const heartbeat = items.some((it) => codexAutomationItem(it));
+    // 자동화(Codex 앱의 heartbeat·cron) 차례: 요청은 그 지시만 내 말로, 답은 Codex 앱 규칙대로 보일 글만(codexMarkup.mjs)
+    const automation = items.map((it) => codexAutomationItem(it)?.kind).find(Boolean) || null;
     for (const it of items) {
       if (!it || typeof it !== 'object') continue;
       const request = codexAutomationItem(it);
@@ -332,6 +359,7 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
         continue;
       }
       const feed = reply.open(`${t.id}-${n}`, when);
+      if (it.type !== 'agentMessage') quiet = false; // 뒤에 일이 이어지면 그 한 줄은 답이 아님
       // 생각 요약(summary)만 씁니다(원래 추론 content 는 실행 중에도 보이지 않음). 요약의 부분은 문단으로 나눕니다.
       if (it.type === 'reasoning') {
         const summary = (Array.isArray(it.summary) ? it.summary : []).map((x) => String(typeof x === 'string' ? x : x?.text ?? '').trim()).filter(Boolean);
@@ -339,8 +367,10 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
         continue;
       }
       if (it.type === 'agentMessage') {
-        const shown = codexReplyShown(it.text, { heartbeat });
+        const r = codexReplyText(it.text, { automation, phase: it.phase });
+        const shown = r.quiet ? quietRunText() : r.text;
         if (shown.trim()) { feed.part(); feed.text(shown); feed.part(); }
+        quiet = r.quiet;
         continue;
       }
       showCodexEvent(feed, 'item/started', { item: it }, { cwd, fileChanges });

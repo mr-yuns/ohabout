@@ -355,6 +355,18 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
     },
     // 보조 AI 가 쓴 글: 그 보조 AI 칸 아래에 묶습니다. fresh 면 새 조각(메시지 하나가 통째로 올 때), 아니면 이어 붙임(조각으로 올 때).
     subPart(parent) { subOpen.delete(parent); },
+    // 보조 AI 의 메시지 하나의 글을 통째로 바꿉니다(textAs 와 같음, Codex 보조 에이전트). 빈 글이면 새 조각을 만들지 않습니다.
+    subTextAs(parent, key, full) {
+      if (!parent) return;
+      const s = String(full ?? '');
+      const k = `${parent}/${key}`;
+      const i = textKeys.get(k);
+      if (i !== undefined && parts[i]) { if (parts[i].text !== s) set(i, { text: s }); return; }
+      if (!s) return;
+      const at = push({ id: nid('s'), kind: 'text', text: s, parent: String(parent) });
+      textKeys.set(k, at);
+      subOpen.delete(parent);
+    },
     subText(parent, delta, { fresh = false } = {}) {
       if (!parent || !delta) return;
       const at = subOpen.get(parent);
@@ -389,6 +401,8 @@ export function subFeed(feed, parent) {
   const k = (id) => `${parent}/${id}`;
   return {
     text: (d) => feed.subText(parent, d),
+    // Codex 보조 에이전트의 답 글도 본 대화처럼 표시를 걷어 낸 글로 고쳐 씁니다(store: 받는 중인 글을 모아 둘 곳, 이 피드는 이벤트마다 새로 만들어짐).
+    ...(feed.subTextAs ? { textAs: (key, full) => feed.subTextAs(parent, key, full), store: feed, storeKey: (id) => `${parent}/${id}` } : {}),
     thinking() {}, thinkingBreak() {}, part: () => feed.subPart(parent), plan() {}, notice() {}, ref() {},
     tool: (id, o = {}) => feed.tool(k(id), { ...o, sub: true, parent }),
     output: (id, d) => feed.output(k(id), d),
@@ -402,7 +416,8 @@ export function subFeed(feed, parent) {
 
 /** 조각 목록에서 마지막 본 글(보조 AI 글이 아닌 text)의 자리. 없으면 -1. */
 export function lastTextIndex(parts) {
-  for (let i = (parts || []).length - 1; i >= 0; i--) if (parts[i]?.kind === 'text' && !parts[i].parent) return i;
+  // 글이 빈 조각(받는 중에 표시만 있다가 걷어 낸 Codex 메시지 등)은 건너뜁니다. 빈 조각을 답으로 잡으면 진짜 답이 조각과 답에 두 번 실렸어요.
+  for (let i = (parts || []).length - 1; i >= 0; i--) if (parts[i]?.kind === 'text' && !parts[i].parent && String(parts[i].text ?? '').trim()) return i;
   return -1;
 }
 

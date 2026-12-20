@@ -2,9 +2,10 @@
 // 견본 글은 모두 지어낸 것입니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codexReplyText, codexReplyShown, codexAutomationRequest, codexHeartbeat, withoutDirectives } from '../electron/ai/codexMarkup.mjs';
-import { codexHistory } from '../electron/soloSessions.mjs';
-import { liveFeed, finalParts } from '../electron/ai/feed.mjs';
+import { codexReplyText, codexReplyShown, codexAutomationItem, codexAutomationRequest, codexCronRequest, codexHeartbeat, withoutDirectives } from '../electron/ai/codexMarkup.mjs';
+import { claudeHistory, claudeShellText, codexHistory, codexRow } from '../electron/soloSessions.mjs';
+import { liveFeed, finalParts, subFeed } from '../electron/ai/feed.mjs';
+import { entryFlags } from '../src/lib/aiParts.js';
 import { showCodexEvent } from '../electron/ai/codex.mjs';
 import { slimEntry } from '../electron/remoteAi.mjs';
 import { t } from '../core/i18n/index.mjs';
@@ -128,4 +129,130 @@ test('실시간: 받는 중에도 지시 줄이 비치지 않고, 끝난 글이 
 test('폰으로 보내는 내 말 줄에 예약 실행 표시가 따라가요', () => {
   assert.equal(slimEntry({ id: 'h-1', type: 'me', text: '지시', scheduled: true }).scheduled, true);
   assert.equal(slimEntry({ id: 'h-2', type: 'me', text: '보통 말' }).scheduled, undefined);
+});
+
+// ---------- 검토 뒤 보강(2026-12): 빈 조각, 코드 블록, 봉투 판단, 자동화 종류, 건너뛴 완료, quiet 표시, 보조 에이전트, Claude Code ! 명령
+
+test('받는 중에 표시만 있다 걷힌 메시지는 빈 조각으로 남아도 답으로 잡히지 않아 답이 두 번 보이지 않아요', () => {
+  const feed = liveFeed(null);
+  const ev = (m, p) => showCodexEvent(feed, m, p);
+  ev('item/started', { item: { type: 'agentMessage', id: 'm1', phase: 'commentary', text: '' } });
+  ev('item/agentMessage/delta', { itemId: 'm1', delta: '창을 열게요.' });
+  ev('item/completed', { item: { type: 'agentMessage', id: 'm1', phase: 'commentary', text: '창을 열게요.' } });
+  ev('item/started', { item: { type: 'agentMessage', id: 'm2', phase: 'final_answer', text: '' } });
+  ev('item/agentMessage/delta', { itemId: 'm2', delta: ':' });
+  ev('item/agentMessage/delta', { itemId: 'm2', delta: ':browser-complete{title="x"}' });
+  ev('item/completed', { item: { type: 'agentMessage', id: 'm2', phase: 'final_answer', text: '::browser-complete{title="x"}' } });
+  const answer = codexReplyShown('::browser-complete{title="x"}') || '창을 열게요.';
+  assert.deepEqual(finalParts(feed.parts(), answer).filter((p) => p.kind === 'text'), []);
+});
+
+test('지시 줄을 빼도 코드 블록 안의 빈 줄은 그대로, 목록 안에 들여 쓴 코드 블록도 코드로 봐요', () => {
+  const code = '```py\ndef a():\n    pass\n\n\ndef b():\n    pass\n```';
+  assert.equal(withoutDirectives(`코드:\n\n${code}\n\n::git-commit{cwd="/w"}`), `코드:\n\n${code}`);
+  const listed = '- 예시:\n    ```\n::git-push{}\n    ```';
+  assert.equal(withoutDirectives(listed), listed);
+  assert.equal(withoutDirectives('A\r\n::git-commit{}\r\nB'), 'A\r\nB');
+});
+
+test('예약 실행이 아닌 차례: 답 전체가 봉투 하나일 때만 읽고, 설명 글 속 예시 봉투는 그대로 둬요', () => {
+  const doc = '형식은 이래요:\n\n<heartbeat>\n  <decision>NOTIFY</decision>\n  <message>예시</message>\n</heartbeat>\n\n이렇게 써요.';
+  assert.equal(codexReplyShown(doc), doc);
+  assert.deepEqual(codexReplyText('<heartbeat>\n  <decision>DONT_NOTIFY</decision>\n</heartbeat>', { automation: 'cron' }), { text: '', quiet: true });
+  // 예약 실행 차례는 Codex 앱과 같이 봉투 밖 글을 보여요.
+  assert.match(codexReplyShown(doc, { heartbeat: true }), /^형식은 이래요:\s+이렇게 써요\.$/);
+});
+
+test('사람이 붙여 넣은 요청 봉투(clientId 있음, 번호 없음)는 예약 실행으로 보지 않아요', () => {
+  const pasted = (extra) => codexHistory([{ id: 'T', status: 'completed', items: [{ type: 'userMessage', id: 'u', ...extra, content: [{ type: 'text', text: request('이 형식이 맞아?') }] }] }]);
+  assert.equal(pasted({ clientId: 'c-1' })[0].scheduled, undefined);
+  assert.match(pasted({ clientId: 'c-1' })[0].text, /<heartbeat>/);
+  const noId = '<heartbeat>\n<current_time_iso>now</current_time_iso>\n<instructions>번호 없음</instructions>\n</heartbeat>';
+  assert.equal(codexHistory([{ id: 'T', items: [{ type: 'userMessage', id: 'u', content: [{ type: 'text', text: noId }] }] }])[0].scheduled, undefined);
+  assert.equal(pasted({ clientId: null })[0].scheduled, true);
+});
+
+test('정해진 시각 자동화(cron) 요청: 지시만 내 말로, "예약 실행이 보냄" 표시', () => {
+  const head = 'Automation: 아침 정리\nAutomation ID: auto-77\nAutomation memory: /tmp/mem.md\nLast run: never\n\n어제 바뀐 파일을 정리해 줘.';
+  assert.deepEqual(codexCronRequest(head), { automationId: 'auto-77', title: '아침 정리', instructions: '어제 바뀐 파일을 정리해 줘.' });
+  assert.equal(codexCronRequest('Automation: 이건 그냥 글이에요'), null);
+  const msg = '<codex_automation_message><automation_id>auto-77</automation_id><title>아침 정리</title><body>메모를 &lt;정리&gt;해 줘.</body></codex_automation_message>';
+  assert.equal(codexAutomationItem({ type: 'userMessage', content: [{ type: 'text', text: msg }] }).instructions, '메모를 <정리>해 줘.');
+  assert.equal(codexAutomationItem({ type: 'userMessage', content: [{ type: 'text', text: head }] }), null); // 사람이 쓴 "Automation:" 글은 그대로
+  assert.equal(codexAutomationItem({ type: 'functionCallOutput', namespace: 'codex_app', name: 'automation_update', output: head }).kind, 'cron');
+  const out = codexHistory([{ id: 'T', status: 'completed', items: [
+    { type: 'functionCallOutput', id: 'f', namespace: 'agent', name: 'automation_run', output: [{ type: 'input_text', text: head }] },
+    { type: 'agentMessage', id: 'a', phase: 'final_answer', text: '정리했어요.\n\n::inbox-item{title="정리"}' },
+  ] }]);
+  assert.deepEqual(out.map((e) => [e.type, e.text, e.scheduled]), [['me', '어제 바뀐 파일을 정리해 줘.', true], ['ai', '정리했어요.', undefined]]);
+  assert.equal(codexRow({ id: 'th-1', preview: request('화분 물 주기 알림') }).name, '화분 물 주기 알림');
+});
+
+test('Codex 앱이 그리지 않는 답: ::SKIP_COMPLETION::·skip_notification, final_answer 의 CDATA 감싸기', () => {
+  assert.deepEqual(codexReplyText('::SKIP_COMPLETION::'), { text: '', quiet: false });
+  assert.deepEqual(codexReplyText('skip_notification', { automation: 'cron' }), { text: '', quiet: true });
+  assert.deepEqual(codexReplyText('```json\n{"type":"skip_notification"}\n```', { automation: 'heartbeat', phase: 'final_answer' }), { text: '', quiet: true });
+  assert.deepEqual(codexReplyText('"skip_notification"', { automation: 'cron' }), { text: '', quiet: true });
+  // 자동화가 아닌 차례에서는 감싼 것을 풀지 않고, reason 이 있으면 그대로
+  assert.equal(codexReplyShown('`skip_notification`'), '`skip_notification`');
+  const why = '{"type":"skip_notification","reason":"이미 알림"}';
+  assert.equal(codexReplyShown(why, { automation: 'cron' }), why);
+  assert.equal(codexReplyShown('<![CDATA[ 다 끝났어요. ]]>', { phase: 'final_answer' }), '다 끝났어요.');
+  assert.equal(codexReplyShown('<![CDATA[ 다 끝났어요. ]]>', { phase: 'commentary' }), '<![CDATA[ 다 끝났어요. ]]>');
+  assert.equal(codexReplyText('<![CDATA[ 받는 중', { phase: 'final_answer', streaming: true }).text, '받는 중');
+  // 받는 중인 "::SKIP_COMP" 와 예약 실행 답의 열린 ```xml 은 잠깐 숨겨요
+  assert.equal(codexReplyText('::SKIP_COMP', { streaming: true }).text, '');
+  assert.equal(codexReplyText('정리했어요.\n```xm', { heartbeat: true, streaming: true }).text, '정리했어요.');
+  assert.equal(codexReplyText('정리했어요.\n```xml\n<heart', { heartbeat: true, streaming: true }).text, '정리했어요.');
+});
+
+test('알릴 내용 없이 끝난 자동화: 기록 줄에 quiet 표시가 붙어 폰에도 가고, Mac 언어 글은 옛 폰을 위해 남아요', () => {
+  const out = codexHistory([{ id: 'T', status: 'completed', items: [
+    { type: 'userMessage', id: 'u', content: [{ type: 'text', text: request('메일함 확인') }] },
+    { type: 'agentMessage', id: 'a', phase: 'final_answer', text: reply('DONT_NOTIFY', '') },
+  ] }]);
+  assert.equal(out[1].quiet, true);
+  assert.equal(out[1].text, t('agents.codex.quietRun'));
+  const slim = slimEntry(out[1]);
+  assert.equal(slim.quiet, true);
+  assert.equal(slim.text, t('agents.codex.quietRun'));
+  assert.equal(slimEntry({ id: 'x', type: 'ai', text: '보통 답' }).quiet, undefined);
+});
+
+test('예약 실행 요청·셸 줄은 고쳐 보내기·다시 하기의 대상(lastMe)이 아니에요', () => {
+  const rows = [
+    { id: '1', type: 'me', text: '내가 쓴 말' }, { id: '2', type: 'ai', text: '답' },
+    { id: '3', type: 'me', text: '예약 지시', scheduled: true }, { id: '4', type: 'ai', text: '답2' },
+    { id: '5', type: 'shell', command: 'ls', output: 'a' },
+  ];
+  assert.equal(entryFlags(rows).lastMe, 0);
+});
+
+test('보조 에이전트의 글도 받는 중부터 지시 줄이 걷혀 기록과 같아요', () => {
+  const feed = liveFeed(null);
+  const ev = (m, p) => showCodexEvent(subFeed(feed, 'agent-1'), m, p); // codex.mjs 처럼 이벤트마다 새로 만듦
+  ev('item/started', { item: { type: 'agentMessage', id: 's1', phase: 'final_answer', text: '' } });
+  for (const d of ['찾았어요.\n', ':', ':git-st', 'age{cwd="/w"}']) {
+    ev('item/agentMessage/delta', { itemId: 's1', delta: d });
+    assert.doesNotMatch(JSON.stringify(feed.parts()), /::git/);
+  }
+  ev('item/completed', { item: { type: 'agentMessage', id: 's1', phase: 'final_answer', text: '찾았어요.\n::git-stage{cwd="/w"}' } });
+  const sub = feed.parts().filter((p) => p.kind === 'text' && p.parent === 'agent-1');
+  assert.deepEqual(sub.map((p) => p.text), ['찾았어요.']);
+});
+
+test('Claude Code ! 명령 기록: 태그가 메시지 전체일 때만 셸 줄로, 따로 온 출력은 앞 명령에 붙여요', () => {
+  assert.deepEqual(claudeShellText('<bash-input>ls -la</bash-input>'), { command: 'ls -la' });
+  assert.deepEqual(claudeShellText('<bash-input>x</bash-input><bash-stdout>o\n</bash-stdout><bash-stderr>e</bash-stderr>'), { command: 'x', output: 'o\ne' });
+  assert.equal(claudeShellText('설명: <bash-input>ls</bash-input> 처럼 남아요'), null);
+  assert.equal(claudeShellText('보통 말'), null);
+  const at = '2026-01-03T00:00:00Z';
+  const out = claudeHistory([
+    { type: 'user', uuid: 'u1', timestamp: at, message: { role: 'user', content: '<bash-input>git status</bash-input>' } },
+    { type: 'user', uuid: 'u2', timestamp: at, message: { role: 'user', content: '<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>' } },
+    { type: 'user', uuid: 'u3', timestamp: at, message: { role: 'user', content: '<bash-input>pwd</bash-input><bash-stdout>/w</bash-stdout><bash-stderr></bash-stderr>' } },
+    { type: 'user', uuid: 'u4', timestamp: at, message: { role: 'user', content: '<bash-input> 태그 이야기를 해 볼게요' } },
+  ]);
+  assert.deepEqual(out.map((e) => [e.type, e.command, e.output]), [['shell', 'git status', 'clean'], ['shell', 'pwd', '/w'], ['me', undefined, undefined]]);
+  assert.equal(entryFlags(out).lastMe, 2);
 });

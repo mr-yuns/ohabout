@@ -4940,7 +4940,8 @@ export class Orchestrator extends EventEmitter {
     const seen = new Set(logs.readLog(scope).map(row => row.terminalSourceId).filter(Boolean));
     let imported = 0;
     for (const { id, type, text, ...data } of rows) {
-      if (!id || seen.has(id) || !['me', 'ai', 'error'].includes(type)) continue;
+      // shell: 터미널의 Claude Code 에서 ! 로 실행한 명령(claudeHistory 가 셸 줄로 바꿈)도 이 화면에 같은 줄로 남겨요.
+      if (!id || seen.has(id) || !['me', 'ai', 'error', 'shell'].includes(type)) continue;
       const entry = logs.appendLog(scope, { ...data, type, text, terminalSourceId: id, transcript: { ai, sid } });
       seen.add(id);
       this.emit('log', scope, entry);
