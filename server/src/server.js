@@ -2180,19 +2180,20 @@ export function createRoomServer({
     afterCommit(() => later(() => pushNow(userId, kind, data, false), 0));
   }
   function pushNow(userId, kind, data, deferred) {
-    if (pendingAccountDeletions.has(userId)) return;
-    const devices = q.pushDevicesOf.all(userId, now()).filter(pushSender);
-    if (!devices.length) return;
-    const prefs = pushPrefsOf(userId);
-    if (!prefs.enabled) return;
     const agentPref = AGENT_PUSH_PREF[kind];
-    if (agentPref && prefs[agentPref] === false) return;
-    // 미뤄 둔 에이전트 알림: 그사이 Mac 에서 읽었거나 답했으면(agent_seen) 또는 같은 세션의 더 새 알림으로 바뀌었으면 버려요.
+    // 미뤄 둔 에이전트 알림: 돌아오면 다른 판단보다 먼저 기다림 표를 지워요(기기·설정 때문에 일찍 끝나도 표에 남지 않게).
+    // 그사이 Mac 에서 읽었거나 답했으면(agent_seen) 또는 같은 세션의 더 새 알림으로 바뀌었으면 버려요.
     if (agentPref && deferred) {
       const k = `${userId}:${data.solo}`;
       if (agentWaits.get(k) !== data.deferId) return;
       agentWaits.delete(k);
     }
+    if (pendingAccountDeletions.has(userId)) return;
+    const devices = q.pushDevicesOf.all(userId, now()).filter(pushSender);
+    if (!devices.length) return;
+    const prefs = pushPrefsOf(userId);
+    if (!prefs.enabled) return;
+    if (agentPref && prefs[agentPref] === false) return;
     const room = data.roomId ? q.room.get(data.roomId) : null;
     if (data.roomId && (!room || !canSeeRoom(room.id, userId))) return;
     if (data.messageId) {
@@ -10029,6 +10030,7 @@ export function createRoomServer({
     svcConnect, // 공급자 모듈·시험이 부르는 외부 연결 바탕(saveConnection·receive·linkIdentity 등)
     restoreGameTimers: () => games.restoreTimers(), // 시험용: DB 의 마감으로 게임 타이머를 다시 걸어요(서버를 켤 때와 같은 길)
     gameMemory: () => games.memoryStats(), // 시험용: 게임이 메모리에 둔 맡기·타이머·행동 속도·씨앗 약속의 수
+    agentWaitCount: () => agentWaits.size, // 시험용: 미뤄 둔 에이전트 알림 수(돌아오면 지워져야 함)
     // 지금 만드는 백업이 끝날 때까지 기다립니다(시험용).
     backupIdle: () => backupChain,
     close: () => new Promise((r) => {

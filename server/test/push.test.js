@@ -979,6 +979,17 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     await until(() => f.sent.length === 1);
     assert.equal(f.sent[0].data.solo, 'kiro:k2');
     assert.equal(f.sent[0].data.deferId, undefined, '안쪽 값은 싣지 않음');
+    assert.equal(t.srv.agentWaitCount(), 0, '보낸 뒤 기다림 표가 비어요');
+    // 미뤄 둔 사이에 알림을 끄면: 보내지 않고, 돌아온 기다림도 표에서 지워요(일찍 끝나도 남지 않게)
+    ws.send(JSON.stringify({ type: 'active' }));
+    await settle(40);
+    f.sent.length = 0;
+    await send({ kind: 'agent_done', key: 'kiro:k4', ai: 'kiro', name: 'Kiro', state: 'done' });
+    assert.equal(t.srv.agentWaitCount(), 1);
+    await t.prefs(phone, { agentDone: false });
+    await settle(500);
+    assert.deepEqual([f.sent.length, t.srv.agentWaitCount()], [0, 0], '끈 알림은 보내지 않고 기다림 표도 비움');
+    await t.prefs(phone, { agentDone: true });
     // 알림을 모두 끄면 보내지 않음
     await t.prefs(phone, { enabled: false });
     assert.equal((await send({ kind: 'agent_done', key: 'kiro:k3', ai: 'kiro', state: 'done' })).reason, 'off');
