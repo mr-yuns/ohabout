@@ -1,6 +1,7 @@
 // 원격 내 AI 의 Mac 쪽 실행기(electron/remoteAi.mjs): 폰이 잠가 보낸 요청 → 기존 실행부(가짜) → 폰용 이벤트, 설정 스위치, 승인, 폴더 권한, 재전송·방향, 기록에 내용 없음.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
@@ -1355,4 +1356,10 @@ test('revoked follow-up consent blocks answers but still allows skipping the que
   await assert.rejects(r.run('approval.respond', reply, PHONE), { code: 'consent_required' });
   assert.deepEqual(calls, []);
   assert.deepEqual(await r.run('approval.respond', { id: choice.id, answer: {} }, PHONE), { answered: true });
+});
+
+test('workspace exposes every supported chat platform to the phone', () => {
+  const platforms = ['unknown', ...CHAT_PLATFORM_IDS].map((id) => ({ id, ok: true }));
+  const workspace = publicWorkspace({ has: true, platforms });
+  assert.deepEqual(workspace.platforms.map((p) => p.id), CHAT_PLATFORM_IDS);
 });

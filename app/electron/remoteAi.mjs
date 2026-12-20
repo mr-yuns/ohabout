@@ -14,7 +14,7 @@ import { hasGrant } from '../core/aiGrant.mjs';
 //     서명이 없는 요청(옛 폰)은 기본으로 거절하고 폰에 "폰 앱을 업데이트해 주세요"(code: phone_update)를 돌려줍니다(requireSigned: false 면 옛 폰도 받음).
 //     서명이 있는데 맞지 않으면 아무 답 없이 버립니다. Mac 이 보내는 결과·이벤트에도 서명을 붙여 새 폰이 출처를 확인합니다.
 // Electron 을 쓰지 않습니다(시험: test/remoteAi.test.mjs). 실제 실행은 main.mjs 가 넘기는 deps 가 합니다.
-import { isChatPlatform, shortAiName } from './agentPlatforms.mjs';
+import { CHAT_PLATFORM_IDS, isChatPlatform, shortAiName } from './agentPlatforms.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { changedFiles, entryParts, entryTook, nestParts, runCounts, runSummary, thinkingTitle, turnFold } from '../src/lib/aiParts.js';
 import { withRemoteConsent } from './remoteConsent.mjs';
@@ -1358,7 +1358,7 @@ export function publicWorkspace(w) {
   const base = { has: !!w.has, available: w.available !== false, carry: !!w.carry, folderLabel: name(w.folder), busy: String(w.busy || '').slice(0, 200), ...(w.flow ? { flow: publicFlow(w.flow) } : {}) };
   if (!w.has) return base;
   // 작업 공간 플랫폼 고르기(4단계): 이 Mac 에서 연결한 대화용 플랫폼(이름·준비 여부·까닭). 이 칸이 없으면(옛 Mac) 폰은 고르기를 숨겨요.
-  const platforms = Array.isArray(w.platforms) ? { platforms: w.platforms.slice(0, 20).filter((p) => isChatPlatform(p?.id)).map((p) => ({ id: p.id, name: String(p.name || p.id).slice(0, 40), ok: !!p.ok, connected: p.connected !== false, available: !!p.available, login: ['needed', 'unknown'].includes(p.login) ? p.login : '', ...(p.why ? { why: String(p.why).slice(0, 200) } : {}) })), switchBusy: String(w.switchBusy || '').slice(0, 200) } : {};
+  const platforms = Array.isArray(w.platforms) ? { platforms: w.platforms.filter((p) => isChatPlatform(p?.id)).slice(0, CHAT_PLATFORM_IDS.length).map((p) => ({ id: p.id, name: String(p.name || p.id).slice(0, 40), ok: !!p.ok, connected: p.connected !== false, available: !!p.available, login: ['needed', 'unknown'].includes(p.login) ? p.login : '', ...(p.why ? { why: String(p.why).slice(0, 200) } : {}) })), switchBusy: String(w.switchBusy || '').slice(0, 200) } : {};
   const kindOf = (k) => (k === 'external' ? 'external' : 'members');
   return { ...base, ...(['offered', 'running', 'failed', 'done'].includes(w.collaborationStart) ? { collaborationStart: w.collaborationStart } : {}), ...(w.sharedNotice ? { sharedNotice: kindOf(w.sharedNotice) } : {}), ...(w.memoryTaint ? { memoryTaint: kindOf(w.memoryTaint) } : {}), mode: w.mode === 'worktree' ? 'worktree' : 'direct', branch: String(w.branch || '').slice(0, 120), platform: String(w.platform || '').slice(0, 40), state: String(w.state || 'idle').slice(0, 20),
     bytes: Number(w.bytes) || 0, ...(w.more ? { more: true } : {}), ...(w.sizing ? { sizing: true } : {}), hidden: (Array.isArray(w.hidden) ? w.hidden : []).slice(0, 5).map((h) => String(h).slice(0, 120)), missing: !!w.missing, linkChanged: !!w.linkChanged, ...(w.elsewhere ? { elsewhere: typeof w.elsewhere === 'string' ? w.elsewhere.slice(0, 60) : true } : {}), migrated: !!w.migrated, ...platforms };
