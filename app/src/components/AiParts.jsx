@@ -24,6 +24,7 @@ import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
 import LiveRows from './LiveRows.jsx';
+import { agentRefOf } from '../lib/agentPane.js';
 
 // 답 글: 바뀐 글만 다시 해석합니다. 답·생각 글은 빈 줄 덩어리(chunked)로 나눠, 쓰는 중에도 끝난 덩어리는 다시 해석하지 않아요(PERF-w7).
 // 내 에이전트의 답: 짧은 꾸밈 태그(<kbd>·<sub> 등)도 요소로 그려요(받은 채널 글은 글자 그대로, lib/markdown.jsx html).
@@ -80,6 +81,8 @@ export const Docked = createContext(null);
 
 // 작업판(범위 상태 extra.tasks)의 작업 번호 → 칸. 보조 AI·백그라운드 명령 줄이 차례가 끝난 뒤에도 지금 상태(돌고 있음·실패·한도)를 보입니다. 모르면 null.
 export const TaskBoardCtx = createContext(null);
+// 보조 에이전트 줄의 [자세히]가 상세 창을 여는 길(설계 agent-activity P4, lib/agentPane.js). 없으면 단추를 그리지 않아요.
+export const AgentOpen = createContext(null);
 
 // 끝난 줄의 표시: 초록 체크 대신 흐린 종류 아이콘(Claude·Codex 앱처럼 끝난 일은 조용히). 종류를 모르면 도구 아이콘.
 const KIND_ICON = { read: Icon.Doc, search: Icon.Search, command: Icon.Terminal, web: Icon.Globe, mcp: Icon.Plug, agent: Icon.Bot, hook: Icon.Bolt, imageView: Icon.Image, imageGen: Icon.Image, edit: Icon.Edit, run: Icon.Layers };
@@ -244,8 +247,10 @@ const ToolPart = memo(function ToolPart({ p, k }) {
   const meta = toolMeta(p);
   // 대상 열기: 다룬 파일(읽은 파일·본 이미지·만든 이미지)은 미리보기로, 읽은 웹 페이지는 브라우저로(머리 단추 안에 단추를 넣지 않게 옆에 둠)
   const file = opener && p.path && p.status !== 'running' ? localFileRef(p.path, opener.folder, opener.allowed) : null;
+  const openAgent = useContext(AgentOpen);
   const extra = file ? <button type="button" className="link-btn part-open" title={t('ai.parts.openFile', { path: `${p.path}${p.line ? `:${p.line}` : ''}` })} onClick={() => opener.open(file.abs, p.line || 0, p.line || 0)}>{t('ai.parts.open')}</button>
-    : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>{t('ai.parts.open')}</a> : null;
+    : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>{t('ai.parts.open')}</a>
+    : p.group === 'agent' && openAgent ? <button type="button" className="link-btn part-open" title={t('ai.agentLog.openLabel', { name: p.target || p.label })} onClick={() => openAgent(agentRefOf(p))}>{t('ai.agentLog.open')}</button> : null;
   return (
     <Fold k={k} match={useFound(p)} extra={extra} className={`part-tool${p.sub ? ' sub' : ''}${kids?.length ? ' has-sub' : ''}`} head={<>
       <span className="part-mark">{<StatusMark status={p.status} kind={p.group} />}{taskLive && p.status !== 'running' && <i className="part-live-dot" aria-hidden="true" />}</span>

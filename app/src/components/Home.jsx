@@ -19,6 +19,9 @@ import { takeAskHandoff } from '../lib/askHandoff.js';
 import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInfo.jsx';
 import ReviewPane from './ReviewPane.jsx';
 import { useReviewPane } from '../lib/review.js';
+import AgentPane from './AgentPane.jsx';
+import { useAgentPane } from '../lib/agentPane.js';
+import { cleanBoard } from '../lib/aiTasks.js';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
 import { gitBranchOf, infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
@@ -788,8 +791,11 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
   // 작업 정보 칸을 다시 열면(⌘I·단추) 이 창을 닫아요.
   const [reviewReq, closeReview] = useReviewPane(skey);
   useEffect(() => { if (reviewReq) hideInfoPane(skey); }, [reviewReq?.n, skey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 보조 에이전트 상세 창(설계 agent-activity P4·D1): 같은 오른쪽 자리. 열면 작업 정보 칸을 내리고, 변경 사항 창이 열려 있는 동안은 그 아래에 있다가 닫히면 다시 보여요.
+  const [agentReq, closeAgent] = useAgentPane(skey);
+  useEffect(() => { if (agentReq) hideInfoPane(skey); }, [agentReq?.n, skey]); // eslint-disable-line react-hooks/exhaustive-deps
   const infoWas = useRef(infoOpen);
-  useEffect(() => { if (infoOpen && !infoWas.current && reviewReq) closeReview(); infoWas.current = infoOpen; }, [infoOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (infoOpen && !infoWas.current && reviewReq) closeReview(); if (infoOpen && !infoWas.current && agentReq) closeAgent(); infoWas.current = infoOpen; }, [infoOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // 칸 안에서 닫으면(Esc·칸 머리의 토글) 포커스를 대화 머리의 '대화 정보 열기' 단추로 돌려줍니다.
   const closeInfo = () => { toggleInfo(); requestAnimationFrame(() => viewRef.current?.querySelector('.solo-head button[data-info-toggle]')?.focus()); };
   const working = !!activity;
@@ -1041,7 +1047,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
     </>,
   } : { key: `solo:${skey}`, head: t('ai.chat.platformHead'), locked: true };
   // 검토·정보 칸이 열려 있을 때만 진행을 구독해요(닫혀 있으면 묶음마다 이 세션을 다시 그리지 않음).
-  const panelLive = useLiveStore(reviewReq || infoOpen ? log.liveStore : null, null);
+  const panelLive = useLiveStore(reviewReq || infoOpen || agentReq ? log.liveStore : null, null);
+  const agentBoard = useMemo(() => (agentReq ? new Map(cleanBoard(panelLive?.extra?.tasks).map((x) => [x.id, x])) : null), [agentReq, panelLive?.extra?.tasks]);
   return (
     <div ref={viewRef} className={`solo-main${infoOpen ? ` info-${infoMode}` : ''}`}>
     {/* 겹쳐 연 대화 정보는 대화 쪽을 누르면 닫아 대화를 다시 보이게 합니다. */}
@@ -1126,7 +1133,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
         ) : null} />
     </section>
     {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={panelLive} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
-    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={panelLive} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
+    {agentReq && !reviewReq && <AgentPane api={api} scopeKey={skey} request={agentReq} entries={entries} liveParts={panelLive?.parts} board={agentBoard} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeAgent} onToast={onToast} />}
+    {infoOpen && !reviewReq && !agentReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={panelLive} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured} onGit={(folders) => setGitSeen({ skey, folders })}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>
   );

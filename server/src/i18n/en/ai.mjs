@@ -677,6 +677,24 @@ export default {
     betweenFrom: 'Changed between turns · {names}',
     changed: '{name}: {state}',
   },
+  // Sub-agent detail (design agent-activity P4, electron/ai/agentLog.mjs, AgentPane.jsx, phone AgentDetail)
+  agentLog: {
+    title: 'Sub-agent',
+    open: 'Details',
+    openLabel: 'Show details for ‘{name}’',
+    close: 'Close',
+    prompt: 'Instructions',
+    promptMore: 'Show all instructions',
+    promptLess: 'Show less',
+    work: 'Work',
+    result: 'Result',
+    message: 'Message received: {text}',
+    loading: 'Loading',
+    empty: 'Nothing done yet',
+    missing: 'Couldn’t find this sub-agent’s conversation, so only the work shown in the chat is here',
+    cut: 'It’s long, so only the latest part is shown',
+    failed: 'Couldn’t load it. Try opening it again in a moment.',
+  },
   // Continue after a usage limit (design ch. 4, electron/limitWait.mjs·LimitWaitCard)
   limitWait: {
     hit: '{name} hit its usage limit',
