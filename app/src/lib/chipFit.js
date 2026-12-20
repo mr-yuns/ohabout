@@ -22,12 +22,14 @@ export const CHIP_FIXED = { mode: 49, platform: 63, gap: 4 };
 
 /**
  * room: 두 칩이 함께 쓸 수 있는 폭(px, 도구 줄 폭에서 다른 단추·줄 틈을 뺀 값, 모르면 Infinity), mode: 승인 방식 짧은 이름, model: 모델 이름, effort: 추론 강도 이름, px: 칩 글자 크기
+ * fixed: 글을 뺀 칩 폭(모르면 폰 값 CHIP_FIXED, Mac 은 자기 칩 모양으로 잰 값) · measure(text): 글 폭을 재는 함수(Mac 은 실제 글꼴로 잼, 없으면 textWidth 어림)
  * → { mode, model, effort }: 각 조각을 보일지(true) — 빼는 차례는 추론 강도 → 승인 방식 글 → 모델 글
  */
-export function fitChips({ room = Infinity, mode = '', model = '', effort = '', px = 14, platform = true } = {}) {
+export function fitChips({ room = Infinity, mode = '', model = '', effort = '', px = 14, platform = true, fixed = CHIP_FIXED, measure = null } = {}) {
+  const width = (text) => (measure ? Math.ceil(measure(text)) : textWidth(text, px));
   const show = { mode: !!mode, model: !!model, effort: !!(model && effort) };
-  const w = { mode: textWidth(mode, px), model: textWidth(model, px) + CHIP_FIXED.gap, effort: textWidth(` · ${effort}`, px) };
-  const need = () => (mode !== null ? CHIP_FIXED.mode : 0) + (platform ? CHIP_FIXED.platform : 0)
+  const w = { mode: width(mode), model: width(model) + fixed.gap, effort: width(` · ${effort}`) };
+  const need = () => (mode !== null ? fixed.mode : 0) + (platform ? fixed.platform : 0)
     + (show.mode ? w.mode : 0) + (show.model ? w.model : 0) + (show.effort ? w.effort : 0);
   for (const k of ['effort', 'mode', 'model']) {
     if (need() <= room) break;
@@ -39,4 +41,16 @@ export function fitChips({ room = Infinity, mode = '', model = '', effort = '', 
     if (need() > room) show.mode = false;
   }
   return show;
+}
+
+// 승인 방식 값 → 칩의 짧은 이름 키(사전 ai.modeShort). 긴 이름과 설명은 메뉴·시트에 있어요. Mac 입력칸과 폰 작업 화면이 함께 써요.
+const SHORT = {
+  claude: { default: 'ask', acceptEdits: 'acceptEdits', auto: 'auto', plan: 'plan', bypassPermissions: 'bypass', dontAsk: 'dontAsk' },
+  codex: { 'read-only': 'readOnly', auto: 'auto', 'full-access': 'fullAccess', plan: 'plan', 'by-trust': 'byTrust', 'write-ask': 'writeAsk', profile: 'profile' },
+  acp: { '': 'ask', acceptEdits: 'acceptEdits', bypassPermissions: 'bypass' },
+};
+/** 승인 방식 값(Claude permission·Codex approval/내 설정·ACP approval) → 짧은 이름 키. 모르는 Codex 값은 'unknown', 모르는 Claude·ACP 값은 ''(긴 이름을 써요). */
+export function modeShortKey(ai, value) {
+  const kind = ai === 'claude' || ai === 'codex' ? ai : 'acp';
+  return SHORT[kind][value ?? ''] || (kind === 'codex' ? 'unknown' : '');
 }

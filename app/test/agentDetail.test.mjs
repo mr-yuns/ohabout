@@ -1,7 +1,7 @@
 // 보조 에이전트 상세 화면 모양(lib/agentDetail.js): Mac(AgentPane)·폰(AgentDetail)이 함께 써요.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentFiles, agentView, autoNoteAgent, childParts, findAgentPart, longPrompt, partLists } from '../src/lib/agentDetail.js';
+import { agentFiles, agentView, autoNoteAgent, childParts, findAgentPart, launchNotice, longPrompt, modelName, partLists } from '../src/lib/agentDetail.js';
 import { agentRefOf, agentRefOfTask } from '../src/lib/agentPane.js';
 
 const agent = { id: 'toolu_a', kind: 'tool', tool: 'Agent', group: 'agent', label: '보조 AI', target: '폰 점검', input: '폰 화면을 점검해 줘', status: 'done', output: '세 곳을 고쳤어요', task: { id: 'a1', state: 'done', endedAt: 30 }, startedAt: 10 };
@@ -49,4 +49,47 @@ test('여는 값과 긴 지시 접기', () => {
   assert.equal(longPrompt('a\nb'), false);
   assert.equal(longPrompt('1\n2\n3\n4\n5\n6\n7'), true);
   assert.equal(longPrompt('x'.repeat(401)), true);
+});
+
+test('결과 칸: 백그라운드로 띄운 부모 도구의 "Async agent launched…" 출력은 결과로 쓰지 않고, 마지막 답 글 → 작업판 결과 순', () => {
+  const launch = 'Async agent launched successfully. (This tool result is internal metadata …)\nagentId: a012c0f40f7b1f374 (internal ID)\nThe agent is working in the background.';
+  assert.equal(launchNotice(launch), true);
+  assert.equal(launchNotice('agentId: abc\nThe agent is working in the background. You will be notified'), true);
+  assert.equal(launchNotice('세 곳을 고쳤어요'), false);
+  const bg = { ...agent, output: launch, task: { id: 'a1', state: 'done' } };
+  const hit = { part: bg, parts: [bg] };
+  assert.equal(agentView({ hit }).result, '', '부모 출력이 띄움 알림뿐이면 결과 칸을 숨겨요');
+  assert.equal(agentView({ hit, row: { id: 'a1', state: 'done', result: '3% 빨라졌어요' } }).result, '3% 빨라졌어요', '작업판 결과');
+  assert.equal(agentView({ hit, row: { id: 'a1', state: 'done', result: '작업판' }, log: { id: 'a1', source: 'claude', state: 'done', items: [], result: '마지막 답' } }).result, '마지막 답', '마지막 답 글이 먼저');
+  assert.equal(agentView({ hit: { part: { ...agent }, parts: [agent] } }).result, '세 곳을 고쳤어요', '앞에서 돈 보조 에이전트는 부모 출력이 그 답');
+});
+
+test('결과 칸: 실패·한도·멈춤이면 오류만(빨간 글), 성공처럼 읽히는 마지막 글은 한 일의 끝으로', () => {
+  const log = { id: 'a2', source: 'claude', state: 'failed', error: 'ui-shot.mjs 가 종료 코드 1로 끝났어요', items: [{ id: 'r', kind: 'tool', tool: 'Read', status: 'done' }], result: '간격을 맞췄어요' };
+  const v = agentView({ log });
+  assert.deepEqual([v.result, v.error], ['', 'ui-shot.mjs 가 종료 코드 1로 끝났어요']);
+  assert.deepEqual(v.items.map((x) => [x.kind, x.text || '']), [['tool', ''], ['text', '간격을 맞췄어요']]);
+  // 한 일에 이미 있으면 다시 붙이지 않아요
+  assert.equal(agentView({ log: { ...log, items: [...log.items, { id: 't', kind: 'text', text: '간격을 맞췄어요' }] } }).items.length, 2);
+  // 작업판 줄로만 아는 실패(기록 없음): 작업판 결과 요약도 결과 칸에 보이지 않아요
+  const row = agentView({ row: { id: 'a2', state: 'failed', error: '종료 코드 1', result: '간격을 맞췄어요' } });
+  assert.deepEqual([row.result, row.error], ['', '종료 코드 1']);
+  // 한도: 'rate_limit' 같은 내부 낱말은 오류 글로 보이지 않아요(상태 낱말 "한도로 멈춤"이 머리에 있음)
+  assert.deepEqual(['result', 'error'].map((k) => agentView({ row: { id: 'a3', state: 'limit', error: 'rate_limit', result: '반쯤 했어요' } })[k]), ['', '']);
+  // 멈춤
+  assert.equal(agentView({ log: { ...log, state: 'stopped', error: '' } }).result, '');
+});
+
+test('모델 이름: 입력칸 칩과 같은 이름(목록 → Claude 번호 모양), 모르면 받은 그대로', () => {
+  assert.equal(modelName('claude-sonnet-4-5'), 'Sonnet 4.5');
+  assert.equal(modelName('claude-opus-4-1-20250805'), 'Opus 4.1');
+  assert.equal(modelName('claude-haiku-4-5-20251001'), 'Haiku 4.5');
+  assert.equal(modelName('claude-3-5-sonnet-20241022'), 'Sonnet 3.5');
+  assert.equal(modelName('claude-opus-5'), 'Opus 5');
+  assert.equal(modelName('sonnet', [{ id: 'sonnet', name: 'Sonnet 5.5' }]), 'Sonnet 5.5', '목록에 같은 번호');
+  assert.equal(modelName('claude-sonnet-4-5', [{ id: 'x', name: 'SONNET 4.5' }]), 'SONNET 4.5', '목록의 글');
+  assert.equal(modelName('gpt-5.1-codex'), 'gpt-5.1-codex');
+  assert.equal(modelName('inherit'), 'inherit');
+  assert.equal(modelName(''), '');
+  assert.equal(agentView({ log: { source: 'claude', model: 'claude-sonnet-4-5', items: [] } }).model, 'Sonnet 4.5');
 });

@@ -2307,8 +2307,9 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ai-composer-wrap .composer-row > .composer-note { min-width: 0; }
 .ai-composer-wrap > .limit-notice { padding: 0 4px; }
 @container composer (max-width: 360px) {
-  /* 아주 좁으면 승인 방식은 방패 아이콘만, 플랫폼 칩은 모델·추론 강도를 빼요(이름은 말풍선·읽기 프로그램으로) */
-  .composer-row .mode-picker .picker-text, .composer-row .ai-chip .ai-chip-model { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* 아주 좁으면 승인 방식은 방패 아이콘만, 플랫폼 칩은 모델·추론 강도를 빼요(이름은 말풍선·읽기 프로그램으로).
+     맞춘 칩([data-fit], AiMeter 의 fitChips)은 실제 폭을 재서 조각째 빼므로 이 규칙을 쓰지 않아요. */
+  .composer-row .mode-picker:not([data-fit]) .picker-text, .composer-row .ai-chip:not([data-fit]) .ai-chip-model { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* 컨텍스트 링: 16px 원 하나(보내기 단추 바로 왼쪽). 70% 넘으면 주의, 90% 넘으면 위험 색. 누르면 사용량 메뉴. */
 .ctx-ring-tip { display: inline-flex; flex: none; }

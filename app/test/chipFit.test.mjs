@@ -1,7 +1,7 @@
 // 입력칸 칩 맞추기(src/lib/chipFit.js): 좁으면 추론 강도 → 승인 방식 글 → 모델 글 차례로 통째로 빼고, 말줄임으로 글자 가운데를 자르지 않음.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHIP_FIXED, fitChips, textWidth } from '../src/lib/chipFit.js';
+import { CHIP_FIXED, fitChips, modeShortKey, textWidth } from '../src/lib/chipFit.js';
 
 test('textWidth: 한글은 넓게, 라틴·빈칸은 좁게 어림(조금 넉넉하게)', () => {
   assert.equal(textWidth('', 14), 0);
@@ -44,4 +44,26 @@ test('fitChips: 없는 조각은 보이지 않고, 모델이 빠지면 추론 �
   assert.equal(r.model, false);
   assert.equal(r.effort, false);
   assert.equal(r.mode, true, '모델 글이 빠져 자리가 생기면 승인 방식 글은 다시 보임');
+});
+
+test('fitChips: Mac 은 자기 칩 모양(fixed)과 실제 글꼴로 잰 글 폭(measure)으로 같은 차례를 따라요', () => {
+  const fixed = { mode: 59, platform: 67, gap: 6 };
+  const measure = (text) => String(text).length * 7;
+  const parts = { mode: '매번 묻기', model: 'Opus 5.5', effort: '높음', fixed, measure };
+  const all = 59 + 67 + 5 * 7 + 8 * 7 + 6 + ' · 높음'.length * 7;
+  assert.deepEqual(fitChips({ ...parts, room: all }), { mode: true, model: true, effort: true });
+  assert.deepEqual(fitChips({ ...parts, room: all - 1 }), { mode: true, model: true, effort: false });
+  assert.deepEqual(fitChips({ ...parts, room: 59 + 67 + 8 * 7 + 6 }), { mode: false, model: true, effort: false });
+  assert.deepEqual(fitChips({ ...parts, mode: null, room: 67 + 8 * 7 + 6 }), { mode: false, model: true, effort: false }, '승인 방식 칩이 없는 칩 줄(봇 설정)');
+});
+
+test('modeShortKey: 승인 방식 값 → 짧은 이름 키(Mac·폰이 같은 표)', () => {
+  assert.equal(modeShortKey('claude', 'default'), 'ask');
+  assert.equal(modeShortKey('claude', 'bypassPermissions'), 'bypass');
+  assert.equal(modeShortKey('claude', 'weird'), '', '모르는 Claude 값은 긴 이름');
+  assert.equal(modeShortKey('codex', 'full-access'), 'fullAccess');
+  assert.equal(modeShortKey('codex', 'by-trust'), 'byTrust');
+  assert.equal(modeShortKey('codex', ''), 'unknown');
+  assert.equal(modeShortKey('cursor', ''), 'ask');
+  assert.equal(modeShortKey('cursor', 'acceptEdits'), 'acceptEdits');
 });

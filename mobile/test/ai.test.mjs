@@ -847,7 +847,8 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     assert.match(html, /class="ai-dock"[^>]*aria-label="기다리는 요청"/);
     assert.match(html, /1\/2/, '다른 대화의 요청은 세지 않음');
     assert.match(html, /class="ap-card"/, '승인 카드(ApprovalCard)가 칸 안에 있음');
-    assert.match(html, /승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요/, '말풍선 안에는 그 한 줄만');
+    assert.match(html, /aria-label="승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요"/, '말풍선 안에는 그 한 줄만(화면 읽기에는 자세히)');
+    assert.match(html, /<span class="ai-step-label">승인을 기다려요<\/span>/, '승인 칸이 같은 요청을 보이는 동안 대화 안은 조용한 한 줄(설계 agent-activity P6)');
     assert.equal([...html.matchAll(/class="ap-card"/g)].length, 1, '카드는 한 번에 하나');
     assert.ok(html.indexOf('ai-dock-pager') > html.indexOf('ap-card-head') && html.indexOf('ai-dock-pager') < html.indexOf('ap-card-line'), '‹ 1/2 › 는 카드 머리 줄 안에');
     // 승인 칸의 카드는 접힘(설계 agent-activity P6): 머리 줄 + 명령 한 줄 + 단추, 미리보기·폴더·[자세히 보기]는 그 줄을 눌러 펼침
@@ -862,13 +863,19 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     }
     const many = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(Probe2)));
     assert.equal([...many.matchAll(/승인 기다리는 중 · 2건/g)].length, 1);
+    assert.equal([...many.matchAll(/승인 2건을 기다려요/g)].length, 1);
     // 질문·계획 한 줄: 조사 붙은 에이전트 이름 대신 첫 질문 · 주어 없는 계획 글(Mac 과 같은 공용 dockedWaitText)
     const askList = { ...approvals, list: [req(5, { kind: 'choice', tool: '', questions: [{ id: 'q', question: '어느 폴더로 옮길까요?', options: [] }] }), req(6, { tool: 'ExitPlanMode', kind: 'plan' })] };
     const askParts = [{ id: 'ap5', kind: 'approval', approvalId: 5, tool: '', state: 'pending' }];
     const planParts = [{ id: 'ap6', kind: 'approval', approvalId: 6, tool: 'ExitPlanMode', state: 'pending' }];
     const row = (ps) => renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: askList }, React.createElement(() => { const d = useDock(askList, scope, ps); return React.createElement(DockProvider, { value: d.ctx }, React.createElement(LiveParts, { parts: ps, on: true, ai: 'claude', scope, approvals: askList })); })));
     assert.match(row(askParts), /답 기다리는 중 · 어느 폴더로 옮길까요\?/);
-    assert.match(row(planParts), /계획 승인 기다리는 중<\/span>/);
+    assert.match(row(planParts), /aria-label="계획 승인 기다리는 중"/);
+    assert.match(row(planParts), /계획 승인을 기다려요<\/span>/);
+    assert.match(row(askParts), /답을 기다려요<\/span>/);
+    // 승인 칸에 없는 요청(다른 대화의 승인 목록 등)은 무엇을 기다리는지 자세히
+    const outside = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(LiveParts, { parts, on: true, ai: 'claude', scope, approvals })));
+    assert.match(outside, /<span class="ai-step-label">승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요<\/span>/);
     assert.doesNotMatch(row(askParts) + row(planParts), /Claude Code가/);
     // 승인 칸에 카드가 있으면 일하는 중 줄의 "승인 기다리는 중"은 그리지 않음(표시 하나)
     const { LiveText } = await load('/src/ui/AiSteps.jsx');

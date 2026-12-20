@@ -11,7 +11,7 @@ import { aiLabelOf } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { Choice, Icon, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { AiChip, ModelPane, PaneHead, PickRow, modelParts, useMacAis } from './AiChip.jsx';
-import { fitChips } from '@app/lib/chipFit.js';
+import { fitChips, modeShortKey } from '@app/lib/chipFit.js';
 import { useMacs } from './AiParts.jsx';
 
 const modesOf = (ai) => (ai === 'claude' ? CLAUDE_MODES : ai === 'codex' ? CODEX_MODES : ACP_MODES);
@@ -67,17 +67,10 @@ export function modeLabel(ai, mode) {
   return mode === 'dontAsk' ? tNow('main.aiOptions.declineWithoutAsking') : String(mode);
 }
 
-// 승인 방식 값 → 칩의 짧은 이름 키(ai.modeShort). 긴 이름과 설명은 시트에 있어요(단계 C G3).
-const SHORT = {
-  claude: { default: 'ask', acceptEdits: 'acceptEdits', auto: 'auto', plan: 'plan', bypassPermissions: 'bypass', dontAsk: 'dontAsk' },
-  codex: { 'read-only': 'readOnly', auto: 'auto', 'full-access': 'fullAccess', plan: 'plan', 'by-trust': 'byTrust', 'write-ask': 'writeAsk', profile: 'profile' },
-  acp: { '': 'ask', acceptEdits: 'acceptEdits', bypassPermissions: 'bypass' },
-};
-/** 칩에 보일 승인 방식의 짧은 이름(모르면 ''). 모르는 Claude 값은 받은 이름 그대로, Codex 는 '알 수 없음'. */
+/** 칩에 보일 승인 방식의 짧은 이름(모르면 ''). 모르는 Claude 값은 받은 이름 그대로, Codex 는 '알 수 없음'(짧은 이름 표는 Mac 과 함께 씀, chipFit.js). */
 export function modeShort(ai, mode) {
   if (mode === null || mode === undefined) return '';
-  const kind = ai === 'claude' || ai === 'codex' ? ai : 'acp';
-  const key = SHORT[kind][modeValue(ai, mode)] || (kind === 'codex' ? 'unknown' : '');
+  const key = modeShortKey(ai, modeValue(ai, mode));
   return key ? tNow(`ai.modeShort.${key}`) : modeLabel(ai, mode);
 }
 

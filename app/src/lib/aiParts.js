@@ -443,15 +443,26 @@ export function dockParts(approvals, parts) {
   });
 }
 
+/** 기다리는 요청의 종류: 'plan'(계획 승인) · 'ask'(질문·입력) · 'approval'(도구 승인) */
+export function dockedWaitKind(req, part = null) {
+  if (part?.plan === true || part?.tool === 'ExitPlanMode' || req?.kind === 'plan') return 'plan';
+  if (req?.choice || req?.form || req?.kind === 'choice' || req?.kind === 'form') return 'ask';
+  return 'approval';
+}
+
 /**
  * 승인 칸으로 올라간 요청이 기록에 남기는 한 줄(Mac DockedRow·폰 ApprovalRow 가 같은 글).
+ * brief: 입력칸 위 승인 칸이 같은 요청을 보이는 동안은 조용한 한 줄("승인을 기다려요"·"답을 기다려요"·"계획 승인을 기다려요"·"승인 N건을 기다려요").
+ *   무엇을 기다리는지는 승인 칸이 말하므로 대화 안에서 되풀이하지 않아요(Claude·Codex 앱과 같게, 설계 agent-activity P1·P6). 승인 칸에 없는 요청은 지금처럼 자세히.
  * 도구 승인 "승인 기다리는 중 · 명령 실행 (Bash) · 요약", 질문·입력 요청 "답 기다리는 중 · 첫 질문", 계획 "계획 승인 기다리는 중", 여럿 "승인 기다리는 중 · N건".
  * 조사가 붙은 에이전트 이름("Claude Code가")은 넣지 않아요(문장이 깨짐, 최종 검토 M2). tool: 두 앱이 각자 만든 도구 이름 글
  */
-export function dockedWaitText(req, { part = null, tool = '', count = 1 } = {}) {
+export function dockedWaitText(req, { part = null, tool = '', count = 1, brief = false } = {}) {
+  const kind = dockedWaitKind(req, part);
+  if (brief) return count > 1 ? t('ai.dock.briefMany', { n: count }) : t(kind === 'plan' ? 'ai.dock.briefPlan' : kind === 'ask' ? 'ai.dock.briefAsk' : 'ai.dock.brief');
   if (count > 1) return t('ai.dock.waitingMany', { n: count });
-  if (part?.plan === true || part?.tool === 'ExitPlanMode' || req?.kind === 'plan') return t('ai.dock.waitingPlanBare');
-  if (req?.choice || req?.form || req?.kind === 'choice' || req?.kind === 'form') {
+  if (kind === 'plan') return t('ai.dock.waitingPlanBare');
+  if (kind === 'ask') {
     const q = String(req.questions?.find((x) => x?.question)?.question || req.message || '').replace(/\s+/g, ' ').trim();
     return q ? t('ai.dock.waitingAsk', { subject: q }) : t('ai.dock.waitingAskBare');
   }

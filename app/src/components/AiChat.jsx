@@ -56,6 +56,7 @@ import { openReviewPane, useReviewPane } from '../lib/review.js';
 import AgentPane from './AgentPane.jsx';
 import { agentRefOfTask, openAgentPane, useAgentPane } from '../lib/agentPane.js';
 import { autoNoteAgent } from '../lib/agentDetail.js';
+import { fitChips, modeShortKey } from '../lib/chipFit.js';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
 import { VIRTUAL_MIN, matchIds } from '../lib/virtualHistory.js';
 import VirtualRows from './VirtualRows.jsx';
@@ -513,6 +514,57 @@ export function ContextRing({ ctx, ai = '', name = '', limits = [], empty = '', 
 const METER_SEEN = new Map();
 const meterKey = (ai, scope) => `${ai}|${JSON.stringify(scope || null)}`;
 
+// 입력칸 도구 줄 칩 맞추기(설계 agent-activity G3, 폰 AiTaskMeter useChipFit 과 같은 규칙): 도구 줄에서 두 칩이 쓸 수 있는 폭과
+// 칩 모양(글을 뺀 폭: 여백·테두리·아이콘·틈)을 실제 화면에서 재고, 글 폭은 칩 글꼴 그대로 캔버스로 재요. 재기 전에는 null(모두 보임).
+let chipCanvas = null;
+function textMeasure(font) {
+  chipCanvas = chipCanvas || (typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null);
+  if (!chipCanvas) return null;
+  return (text) => { chipCanvas.font = font; return chipCanvas.measureText(String(text || '')).width; };
+}
+function useChipRoom(chipRef, { name = '', locked = false } = {}) {
+  const [box, setBox] = useState(null);
+  const measure = useCallback(() => {
+    const chip = chipRef.current;
+    const row = chip?.closest?.('.composer-row');
+    if (!row || typeof getComputedStyle !== 'function') return;
+    const rs = getComputedStyle(row);
+    const kids = [...row.children].filter((c) => c.getClientRects().length);
+    let used = (parseFloat(rs.paddingLeft) || 0) + (parseFloat(rs.paddingRight) || 0) + (parseFloat(rs.columnGap) || 0) * Math.max(0, kids.length - 1);
+    for (const c of kids) {
+      if (c.matches('.mode-tip, .ai-chip-tip, .grow')) continue;
+      const cs = getComputedStyle(c);
+      used += c.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+    }
+    const cs = getComputedStyle(chip);
+    const edge = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((n, k) => n + (parseFloat(cs[k]) || 0), 0);
+    const gap = parseFloat(cs.columnGap) || 6;
+    const modeEl = row.querySelector('.mode-picker');
+    const ms = modeEl ? getComputedStyle(modeEl) : null;
+    const modeGap = ms ? parseFloat(ms.columnGap) || 8 : 8;
+    const modeEdge = ms ? ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((n, k) => n + (parseFloat(ms[k]) || 0), 0) : 18;
+    const font = cs.font;
+    const bold = textMeasure(`600 ${cs.fontSize} ${cs.fontFamily}`);
+    const nameW = name && bold ? Math.ceil(bold(name)) + gap : 0;
+    const next = {
+      w: Math.floor(row.clientWidth - used),
+      font,
+      // 승인 방식 칩: 여백 + 방패 13 + 틈 + ▾ 12 (글이 붙으면 틈 하나 더) · 플랫폼 칩: 여백 + 아이콘 14 + 틈 + ▾ 12 (+ 자물쇠 11 + 틈) (+ 이름 + 틈)
+      fixed: { mode: Math.ceil(modeEdge + 13 + modeGap + 12), platform: Math.ceil(edge + 14 + gap + 12 + (locked ? 11 + gap : 0) + nameW), gap, modeGap },
+    };
+    setBox((b) => (b && b.w === next.w && b.font === next.font && JSON.stringify(b.fixed) === JSON.stringify(next.fixed) ? b : next));
+  }, [chipRef, name, locked]);
+  useLayoutEffect(measure); // 도구 줄의 다른 단추(컨텍스트 링·중지 등)가 바뀌면 다시
+  useEffect(() => {
+    const row = chipRef.current?.closest?.('.composer-row');
+    if (!row || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [chipRef, measure]);
+  return box;
+}
+
 export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelOnly = false, platform = null, context = null, middle = null, limitsLine = false, reload = 0, onNotice, onToast, onSaving }) {
   const { t } = useT();
   // ACP 에이전트(Kiro·Gemini 등): 모델·에이전트 설정(모드·생각 수준 등)은 에이전트가 세션을 열 때 알려 준 목록에서 고르고(info.state: live 열린 세션 · saved 마지막에 받은 목록 · none 아직 없음),
@@ -681,8 +733,21 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   const chipName = platform?.label || agentName;
   const effortNow = ai && info ? effortOf(ai, info, shown) : null;
   const effortName = effortNow?.value ? effortNow.steps.find((s) => s.value === effortNow.value)?.label || effortNow.value : '';
-  const chipModel = off ? '' : info ? [optionsParts(ai, opts, allModels).model, effortName].filter(Boolean).join(' · ') : t('ai.chat.modelCheckingShort');
+  const modelNow = info && !off ? optionsParts(ai, opts, allModels).model : '';
+  const chipModelFull = off ? '' : info ? [modelNow, effortName].filter(Boolean).join(' · ') : t('ai.chat.modelCheckingShort');
   const chipTip = off ? chipName : info ? `${chipName} · ${optionsSummary(ai, opts, allModels)}` : chipName;
+  // 칩 글(설계 agent-activity G3): 승인 방식은 짧은 이름(ai.modeShort), 시작한 작업의 플랫폼 칩은 이름을 빼요(머리글·아이콘이 말함, 폰과 같게).
+  // 좁으면 말줄임 대신 추론 강도 → 승인 방식 글(방패만) → 모델 글 차례로 통째로 빼요(lib/chipFit.js). 화면 읽기 프로그램은 늘 전체 이름을 읽어요.
+  const modeValueNow = acp ? opts.approval || '' : ai === 'claude' ? claudeMode(opts, info?.userMode) : opts.approval || info?.userMode || '';
+  const modeShortKeyNow = info ? modeShortKey(ai, modeValueNow) : '';
+  const modeShortName = !info ? t('ai.chat.mode') : modeShortKeyNow ? t(`ai.modeShort.${modeShortKeyNow}`) : modeName;
+  const hideName = !!platform?.locked;
+  const room = useChipRoom(modelBtn, { name: hideName ? '' : chipName, locked: !!platform?.locked });
+  const fitted = !!(info && !off && room);
+  const fit = fitted
+    ? fitChips({ room: room.w, mode: modelOnly ? null : modeShortName, model: modelNow, effort: effortName, fixed: room.fixed, measure: textMeasure(room.font) })
+    : { mode: true, model: true, effort: true };
+  const chipModel = !info || off ? chipModelFull : [fit.model && modelNow, fit.effort && effortName].filter(Boolean).join(' · ');
   // 왼쪽 칸의 플랫폼 줄 상태는 칸을 열 때 읽어요(설치·로그인 바뀐 것을 보이게).
   const [checking, setChecking] = useState(false);
   const runCheck = (refresh) => {
@@ -718,16 +783,18 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   return (
     <>
       {!modelOnly && !off && <Tip text={info ? t('ai.chat.modeTip', { name: modeName }) : t('ai.chat.modeChecking')} kbd={AI_SHORTCUT.mode} className="picker-tip mode-tip">{(id) => (
-        <button ref={modeBtn} className={`picker mode-picker${(ai === 'codex' && opts.approval === 'full-access') || (ai === 'claude' && opts.permission === 'bypassPermissions') || (acp && opts.approval === 'bypassPermissions') ? ' danger' : ''}`} onClick={(e) => { setMenu(null); setModeMenu(e.currentTarget); }} disabled={!info} aria-haspopup="menu" aria-expanded={!!modeMenu} aria-describedby={id}>
-          <Icon.Shield size={13} /><span className="picker-text">{info ? modeName : t('ai.chat.mode')}</span><Icon.Down size={12} />
+        <button ref={modeBtn} data-fit={fitted ? '' : undefined} className={`picker mode-picker${(ai === 'codex' && opts.approval === 'full-access') || (ai === 'claude' && opts.permission === 'bypassPermissions') || (acp && opts.approval === 'bypassPermissions') ? ' danger' : ''}`} onClick={(e) => { setMenu(null); setModeMenu(e.currentTarget); }} disabled={!info} aria-haspopup="menu" aria-expanded={!!modeMenu} aria-describedby={id}
+          aria-label={info ? t('ai.chat.modeTip', { name: modeName }) : t('ai.chat.mode')}>
+          <Icon.Shield size={13} />{fit.mode && <span className="picker-text">{modeShortName}</span>}<Icon.Down size={12} />
         </button>
       )}</Tip>}
       {middle}
       {/* 말풍선 끝에 단축키(Claude Code 와 같은 키): 플랫폼 칩 ⌥P, 승인 방식 ⇧Tab */}
       <Tip text={chipTip} kbd={AI_SHORTCUT.model} className="picker-tip ai-chip-tip">{(id) => (
-        <button type="button" className="picker ai-chip" ref={modelBtn} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openPanel(e.currentTarget)} aria-describedby={id}>
+        <button type="button" className="picker ai-chip" data-fit={fitted ? '' : undefined} ref={modelBtn} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => openPanel(e.currentTarget)} aria-describedby={id}
+          aria-label={[chipName, chipModelFull].filter(Boolean).join(' · ')}>
           <AgentIcon icon={agentIconOf(off ? 'none' : ai)} label={chipName} size={14} />
-          <b className="ai-chip-name">{chipName}</b>
+          {!hideName && <b className="ai-chip-name">{chipName}</b>}
           {chipModel && <span className="picker-text ai-chip-model">{chipModel}</span>}
           {platform?.locked && <Icon.Lock size={11} className="ai-chip-lock" />}
           <Icon.Down size={12} />

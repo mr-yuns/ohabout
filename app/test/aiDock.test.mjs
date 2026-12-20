@@ -102,6 +102,12 @@ test('dockedWaitText: 승인은 도구·요약, 질문은 첫 질문, 계획은 
   assert.equal(en(() => m.dockedWaitText(req(4, { kind: 'plan' }))), 'Waiting for plan approval');
   assert.equal(ko(() => m.dockedWaitText(tool, { count: 3 })), '승인 기다리는 중 · 3건');
   for (const text of [ko(() => m.dockedWaitText(ask)), ko(() => m.dockedWaitText(req(4, { kind: 'plan' })))]) assert.doesNotMatch(text, /Claude Code가|승인 기다리는 중 · Claude/);
+  // 승인 칸이 같은 요청을 보이는 동안의 조용한 한 줄(설계 agent-activity P6)
+  assert.equal(ko(() => m.dockedWaitText(tool, { part: part(1), brief: true })), '승인을 기다려요');
+  assert.equal(ko(() => m.dockedWaitText(ask, { brief: true })), '답을 기다려요');
+  assert.equal(ko(() => m.dockedWaitText(req(4, { kind: 'plan' }), { brief: true })), '계획 승인을 기다려요');
+  assert.equal(ko(() => m.dockedWaitText(tool, { count: 3, brief: true })), '승인 3건을 기다려요');
+  assert.equal(en(() => m.dockedWaitText(tool, { brief: true })), 'Waiting for approval');
 });
 
 test('dockedGroup: 올라간 기다리는 요청이 둘 이상일 때만 첫 줄과 건수', () => {

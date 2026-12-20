@@ -9,7 +9,7 @@ import { Markdown } from '@app/lib/markdown.jsx';
 import { usePacedText } from '@app/lib/pacedReveal.js';
 import { useT } from '@app/lib/i18n.jsx';
 import {
-  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
+  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitKind, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
 import { Icon, Spinner, haptic } from './parts.jsx';
@@ -253,11 +253,15 @@ function ApprovalRow({ p, docked = null }) {
     const inDock = !!req && dock?.ids.has(req.id);
     if (inDock && docked && docked.first !== p.id) return null;
     const go = () => { haptic('tap'); if (inDock) dock.focus(req.id); else approvals?.open?.(p.approvalId); };
+    // Mac 의 승인 칸 한 줄과 같은 글(공용 dockedWaitText). 입력칸 위 승인 칸이 같은 요청을 보이면 조용한 한 줄("승인을 기다려요"), 승인 칸에 없으면
+    // 무엇을 기다리는지 자세히("승인 기다리는 중 · 명령 실행 (Bash) · 요약", 질문 "답 기다리는 중 · 첫 질문", 계획 "계획 승인 기다리는 중")
+    const count = inDock && docked ? docked.count : 1;
+    const full = dockedWaitText(req, { part: p, tool: toolName(p.tool), count });
+    const kind = dockedWaitKind(req, p);
     return (
-      <button type="button" className="ai-wait-row" onClick={go} title={inDock ? t('ai.dock.go') : undefined}>
-        <Icon.Clock size={14} className="ai-tool-wait" />
-        {/* Mac 의 승인 칸 한 줄과 같은 글(공용 dockedWaitText): 질문은 "답 기다리는 중 · 첫 질문", 계획은 "계획 승인 기다리는 중", 도구는 "승인 기다리는 중 · 명령 실행 (Bash) · 요약" */}
-        <span className="ai-step-label">{dockedWaitText(req, { part: p, tool: toolName(p.tool), count: inDock && docked ? docked.count : 1 })}</span>
+      <button type="button" className="ai-wait-row" onClick={go} title={inDock ? t('ai.dock.go') : undefined} aria-label={full}>
+        {!inDock ? <Icon.Clock size={14} className="ai-tool-wait" /> : kind === 'ask' ? <Icon.Question size={14} className="ai-tool-wait" /> : <Icon.Shield size={14} className="ai-tool-wait" />}
+        <span className="ai-step-label">{inDock ? dockedWaitText(req, { part: p, count, brief: true }) : full}</span>
       </button>
     );
   }

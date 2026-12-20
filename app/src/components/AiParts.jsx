@@ -19,7 +19,7 @@ import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { LIVE_STATES, bgEntryText, bgSummary, partTaskState, span, stateWord } from '../lib/aiTasks.js';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitKind, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
@@ -538,15 +538,18 @@ export function PlanDialog({ req, more = 0, onDismiss }) {
   );
 }
 
-// 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 한 줄("승인 기다리는 중 · 명령 실행 · npm test"): 누르면 승인 칸의 카드로 갑니다.
+// 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 조용한 한 줄("승인을 기다려요"): 무엇을 기다리는지는 바로 아래 승인 칸이 보여요(설계 agent-activity P6).
+// 누르면 승인 칸의 카드로 갑니다. 화면 읽기 프로그램과 말풍선에는 자세한 글("승인 기다리는 중 · 명령 실행 (Bash) · npm test")을 줘요.
 function DockedRow({ req, p, onGo, count = 1 }) {
   const { t } = useT();
-  const text = dockedWaitText(req, { part: p, tool: toolLabel(req), count });
+  const full = dockedWaitText(req, { part: p, tool: toolLabel(req), count });
+  const text = dockedWaitText(req, { part: p, count, brief: true });
+  const kind = dockedWaitKind(req, p);
   return (
     <div className="part part-line ai-dock-row">
-      <button type="button" className="part-head" title={t('ai.dock.go')} onClick={onGo}>
-        <Icon.Clock size={14} className="part-dim" />
-        <span className="part-label" title={text}>{text}</span>
+      <button type="button" className="part-head" title={`${full}\n${t('ai.dock.go')}`} aria-label={full} onClick={onGo}>
+        {kind === 'ask' ? <Icon.Question size={14} className="part-dim" /> : <Icon.Shield size={14} className="part-dim" />}
+        <span className="part-label">{text}</span>
       </button>
     </div>
   );
