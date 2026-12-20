@@ -321,7 +321,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           <Markdown html text={e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
-          {e.changed || e.bgEdits ? <ChangedRow e={e} between={e.bgEdits ? bgSummary(e.bgEdits).n : 0} more={e.bgEdits ? <BgEditList items={e.bgEdits} /> : null} /> : null}
+          {e.changed || e.bgEdits ? <ChangedRow e={e} between={e.bgEdits ? bgSummary(e.bgEdits, Array.isArray(e.changedNames) ? e.changedNames : []).n : 0} more={e.bgEdits ? <BgEditList items={e.bgEdits} /> : null} /> : null}
           <ToolImages refs={e.images} />
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
           {e.parts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}

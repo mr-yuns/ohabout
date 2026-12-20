@@ -424,7 +424,14 @@ function withoutIO(value) {
   return hit ? out : null;
 }
 
-const changedCount = (e) => { const n = changedFiles(entryParts(e), Array.isArray(e.changed) ? e.changed : []).files.length; return n ? { changed: n } : {}; };
+// 바뀐 파일 수와 그 파일 이름(마지막 조각만, 40개·120자까지): 폰이 차례 사이 편집 수를 더할 때 Mac 처럼 이미 센 이름을 빼요(bgSummary except).
+const CHANGED_NAMES_MAX = 40;
+const changedCount = (e) => {
+  const files = changedFiles(entryParts(e), Array.isArray(e.changed) ? e.changed : []).files;
+  if (!files.length) return {};
+  const names = files.slice(0, CHANGED_NAMES_MAX).map((f) => String(f.file || '').split('/').pop().slice(0, 120)).filter(Boolean);
+  return { changed: files.length, ...(names.length ? { changedNames: names } : {}) };
+};
 
 /** 기록 한 줄을 폰용으로(내 말·답·오류·알림 줄). cap: 글의 상한. io: 명령 단계의 입력·출력에 쓸 바이트(slimTurnParts) */
 export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {}) {
