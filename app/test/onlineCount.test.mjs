@@ -179,6 +179,7 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 홈 접속자 
   assert.doesNotMatch(rail, /\/api\/online/, '목록을 따로 받지 않음(App 의 목록 하나)');
   assert.match(rail, /nav\.rail\.onlineHeadAll/);
   assert.match(rail, /u\.online \? <i className="presence" \/> : null/);
+  assert.match(src('src/styles.css'), /\.online-list \{ max-height: min\(calc\(60vh - 44px\), 420px\); overflow-y: auto; \}/, 'Mac 창은 머리를 두고 목록만 굴림(창 60vh 안에서 겹친 스크롤 없음)');
   const phone = src('../mobile/src/ui/OnlinePeople.jsx');
   assert.match(phone, /import \{ useSpaceOnline \} from '@app\/lib\/onlineCount\.js';/);
   assert.match(phone, /nav\.rail\.onlineHeadAll/);

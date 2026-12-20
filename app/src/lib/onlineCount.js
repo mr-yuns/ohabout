@@ -145,7 +145,7 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
 /**
  * 화면용 훅: 지금 워크스페이스의 구성원·접속 목록.
  * - rows: 보일 줄(나 → 접속 중 → 접속 안 함), 아직 받지 못했으면 null. 워크스페이스를 막 바꿨으면 받을 때까지 지난 워크스페이스의 줄이에요(fresh 가 false).
- * - online·total: 접속 수·전체 수(rows 가 없으면 null).
+ * - online·total: 접속 수·전체 수(받기 전이거나 워크스페이스를 막 바꿔 아직 받지 못했으면 null).
  * - presence·refresh 는 늘 같은 함수예요(사건 처리기에 그대로 넘겨요).
  * me 는 연결돼 있을 때만 넘겨요(나는 늘 접속 중으로 셈). account(내 계정 번호)가 바뀌면(로그아웃·계정 전환) 지난 계정의 목록을 버리고 새로 받아요.
  */
@@ -168,5 +168,7 @@ export function useSpaceOnline({ api, space = null, spaces = [], ready = false, 
     [me?.id, me?.name, me?.title, me?.email, me?.statusText, me?.tone, me?.photoV]);
   const rows = useMemo(() => onlineRows(got.people, self), [got.people, self]);
   const counts = useMemo(() => (rows ? onlineCounts(rows) : null), [rows]);
-  return { rows, online: counts?.online ?? null, total: counts?.total ?? null, fresh: !!space && got.key === onlineKey(space), presence, refresh };
+  // 워크스페이스를 막 바꿨으면 받을 때까지 숫자도 비워요(지난 워크스페이스의 수를 새 워크스페이스 이름 옆에 보이지 않게). 같은 워크스페이스를 다시 받는 동안은 지난 수 그대로.
+  const fresh = !!space && got.key === onlineKey(space);
+  return { rows, online: fresh ? counts?.online ?? null : null, total: fresh ? counts?.total ?? null : null, fresh, presence, refresh };
 }
