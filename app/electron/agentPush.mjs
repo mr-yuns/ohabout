@@ -2,7 +2,8 @@
 // 홈 세션(에이전트 탭)의 차례가 끝나거나(끝남·실패·한도) 승인·질문·계획 확인을 기다리면, 이 Mac 이 서버에 알리고 서버가 내 폰으로 보내요.
 //
 // 지키는 것
-//   · 알림에는 세션 키·플랫폼·상태만 실어요. 세션 제목·답·명령·경로는 서버로 보내지 않아요(원격 내 AI 의 내용은 서버가 모름).
+//   · 알림에는 세션 키·플랫폼·세션 제목·상태만 실어요(세션 제목은 2026-12-20 소유자 결정, 서버가 한 줄 80자로 정리해 그 알림에만 써요).
+//     답·명령·출력·경로는 서버로 보내지 않아요.
 //   · 바로 보내지 않고 delayMs(5초) 뒤에 다시 봐요. 그사이 답을 읽었으면(이 Mac 화면에서 봤거나 폰이 그 세션을 보고 있음) 또는 승인에 답했으면 보내지 않아요.
 //   · 이 Mac 의 창이 앞에 있으면(사람이 Mac 앱을 쓰는 중) 보내지 않아요. macOS 알림과 같은 기준이에요.
 //   · 보낸 뒤 seenWindowMs(3분) 안에 읽거나 답하면 agent_seen 을 보내 서버가 미뤄 둔 알림(Mac 을 쓰는 중이라 2분 미룸)을 지워요.
@@ -34,13 +35,14 @@ export class AgentPush {
    * @param {(scope: any) => boolean} d.isSolo 홈 세션 범위인지
    * @param {(key: string) => string} d.aiOf 세션 키 → 플랫폼 id
    * @param {(ai: string) => string} d.nameOf 플랫폼 표시 이름(Claude Code·Codex·Cursor …)
+   * @param {(key: string) => string} [d.titleOf] 세션 제목(목록에 보이는 이름, 없으면 빈 값)
    * @param {() => boolean} d.focused 이 Mac 의 창이 앞에 있는지
    * @param {(key: string) => any} d.unreadOf 그 세션의 안 읽은 답 번호(읽었으면 없음)
    * @param {(id: number) => boolean} d.pending 그 승인 요청이 아직 답을 기다리는지
    * @param {(where: string, e: any) => void} [d.log]
    */
-  constructor({ send, isSolo, aiOf, nameOf, focused, unreadOf, pending, log = () => {}, delayMs = AGENT_PUSH_DELAY_MS, seenWindowMs = AGENT_SEEN_WINDOW_MS, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { sendRaw: send, isSolo, aiOf, nameOf, focused, unreadOf, pending, log, delayMs, seenWindowMs, now, setTimer, clearTimer });
+  constructor({ send, isSolo, aiOf, nameOf, titleOf = () => '', focused, unreadOf, pending, log = () => {}, delayMs = AGENT_PUSH_DELAY_MS, seenWindowMs = AGENT_SEEN_WINDOW_MS, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    Object.assign(this, { sendRaw: send, isSolo, aiOf, nameOf, titleOf, focused, unreadOf, pending, log, delayMs, seenWindowMs, now, setTimer, clearTimer });
     this.timers = new Set();
     this.sent = new Map(); // 세션 키 → 마지막으로 알린 시각(agent_seen 을 보낼지 정함)
   }
@@ -56,7 +58,10 @@ export class AgentPush {
     if (!ai) return;
     this.sent.set(key, this.now());
     if (this.sent.size > 500) this.sent.delete(this.sent.keys().next().value);
-    Promise.resolve().then(() => this.sendRaw({ kind, key, ai, name: String(this.nameOf(ai) || '').slice(0, 40), ...extra })).catch((e) => this.log('agent push', e));
+    Promise.resolve().then(() => {
+      const title = String(this.titleOf(key) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      return this.sendRaw({ kind, key, ai, name: String(this.nameOf(ai) || '').slice(0, 40), ...(title ? { title } : {}), ...extra });
+    }).catch((e) => this.log('agent push', e));
   }
 
   /** 기록 줄이 생김(orchestrator 'log'): 홈 세션의 끝남·실패·한도면 잠시 뒤 아직 읽지 않았을 때 알려요. */

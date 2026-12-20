@@ -12,6 +12,7 @@ function harness({ focused = false } = {}) {
     isSolo: (k) => typeof k === 'string',
     aiOf: (k) => String(k).split(':')[1] || '',
     nameOf: (ai) => ({ claude: 'Claude Code', codex: 'Codex' })[ai] || ai,
+    titleOf: (k) => ({ 'solo:claude:a': '  배포 스크립트\n점검  ' })[k] || '',
     focused: () => state.focused,
     unreadOf: (k) => state.unread.get(k),
     pending: (id) => state.pending.has(id),
@@ -39,13 +40,13 @@ test('doneState·needOf: 알릴 줄과 기다림 종류', () => {
   assert.equal(needOf({ tool: 'Bash' }), 'approval');
 });
 
-test('끝남: 5초 뒤에도 읽지 않았으면 플랫폼 이름·상태만 알리고, 읽었거나 Mac 창이 앞이면 알리지 않음', async () => {
+test('끝남: 5초 뒤에도 읽지 않았으면 플랫폼 이름·세션 제목·상태만 알리고, 읽었거나 Mac 창이 앞이면 알리지 않음', async () => {
   const h = harness();
   h.state.unread.set('solo:claude:a', 7);
   h.push.done('solo:claude:a', { id: 7, type: 'ai', text: '비밀 답' });
   assert.equal(h.sent.length, 0, '바로 보내지 않음');
   await h.flush();
-  assert.deepEqual(h.sent, [{ kind: 'agent_done', key: 'solo:claude:a', ai: 'claude', name: 'Claude Code', state: 'done' }]);
+  assert.deepEqual(h.sent, [{ kind: 'agent_done', key: 'solo:claude:a', ai: 'claude', name: 'Claude Code', title: '배포 스크립트 점검', state: 'done' }], '세션 제목은 한 줄로');
   assert.ok(!JSON.stringify(h.sent).includes('비밀'), '답 글은 싣지 않음');
   // 그사이 읽음
   h.sent.length = 0;
@@ -81,7 +82,7 @@ test('나를 기다림: 5초 뒤에도 답을 기다리면 알리고, 그사이 
   h.state.pending.add(3);
   h.state.pending.add(4);
   await h.flush();
-  assert.deepEqual(h.sent, [{ kind: 'agent_needs_you', key: 'solo:codex:a', ai: 'codex', name: 'Codex', need: 'question' }]);
+  assert.deepEqual(h.sent, [{ kind: 'agent_needs_you', key: 'solo:codex:a', ai: 'codex', name: 'Codex', need: 'question' }], '제목이 없으면 싣지 않음');
 });
 
 test('seen: 최근(3분 안)에 알린 세션만 agent_seen 을 한 번 보냄, clear 는 기다리던 확인을 버림', async () => {

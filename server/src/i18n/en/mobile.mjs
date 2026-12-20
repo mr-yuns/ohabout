@@ -505,7 +505,7 @@ export default {
     pushAgentDoneHint: 'Notifies you when a task finishes, fails or stops at the usage limit',
     pushAgentNeedsYou: 'When an agent is waiting for you',
     pushAgentNeedsYouHint: 'Notifies you when an agent is waiting for your approval, an answer or a plan review',
-    pushPrivacy: "Channel names and sender names go through Apple's or Google's push service. On iPhone, depending on your notification settings, the message text may show in this device's preview.",
+    pushPrivacy: "Channel names, sender names and your agent session titles go through Apple's or Google's push service. On iPhone, depending on your notification settings, the message text may show in this device's preview.",
     platformFooter: (p) => `Anywhere the platform isn't pinned, your bot replies with this platform. If it's Off, your bot rests there. Select a platform you've connected on the Mac.${p.unset ? " If you haven't chosen one yet, it's set automatically when you connect an agent on the Mac." : ''}`,
     platformLoading: 'Checking your Mac…',
     platformNoMac: 'Turn on your Mac to see the platforms you can choose.',

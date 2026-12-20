@@ -249,3 +249,10 @@ test('내 에이전트 알림(agent_done·agent_needs_you)을 누르면 그 세�
   assert.match(app, /if \(r\.to === 'solo'\) \{/);
   assert.match(app, /entry\('homeAi\.chat', \{ key: r\.key, ai: r\.ai, name: '', cwd: '', push: true \}\)/);
 });
+
+test('폰 설정 아래 안내: 푸시 서비스를 거치는 것에 내 에이전트 세션 제목도 적어요(ko·en)', async () => {
+  const ko = (await import('@core/i18n/ko/mobile.mjs')).default;
+  const en = (await import('@core/i18n/en/mobile.mjs')).default;
+  assert.match(ko.me.pushPrivacy, /에이전트 세션 제목/);
+  assert.match(en.me.pushPrivacy, /agent session titles/);
+});

@@ -431,12 +431,18 @@ let presence = null; // 이 Mac 을 쓰고 있는지 살피는 것(앱이 준비
 const pendingApprovals = new Map();
 let approvalSeq = 1;
 // 내 에이전트 세션의 폰 알림(agentPush.mjs): 홈 세션의 끝남·나를 기다림을 서버에 알리면 서버가 내 폰으로 보내요.
-// 로그인했을 때만, 세션 키·플랫폼·상태만 보내요(제목·답·명령은 보내지 않음). 읽었거나 답했거나 이 Mac 창이 앞이면 보내지 않아요.
+// 로그인했을 때만, 세션 키·플랫폼·세션 제목·상태만 보내요(답·명령·출력·경로는 보내지 않음). 읽었거나 답했거나 이 Mac 창이 앞이면 보내지 않아요.
 const agentPush = new AgentPush({
   send: (body) => (orchestrator.me ? conn.api('POST', '/api/me/agent-push', body, { timeout: 10000 }) : Promise.resolve(null)),
   isSolo,
   aiOf: (key) => parseSolo(key)?.ai || '',
   nameOf: platformName,
+  // 세션 제목: 목록과 같은 차례(내가 바꾼 이름 → 플랫폼이 아는 이름 → 저장해 둔 이름)
+  titleOf: (key) => {
+    const meta = soloStore.get(key);
+    const p = parseSolo(key);
+    return (meta?.custom && meta.name) || (p && orchestrator.solo?.source?.find(p.ai, p.id)?.name) || meta?.name || '';
+  },
   focused: () => !!BrowserWindow.getFocusedWindow(),
   unreadOf: (key) => soloStore.get(key)?.unreadReply,
   pending: (id) => pendingApprovals.has(id),

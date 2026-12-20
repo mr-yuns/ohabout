@@ -914,7 +914,7 @@ test('시험 알림 POST /api/me/push/test: 이 폰(이 세션)에만 보내고,
   } finally { await none.stop(); }
 });
 
-test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본인 폰에만, 제목은 플랫폼 이름·본문은 상태(세션 제목·내용 없음), 종류별 끄기·되풀이 막기·Mac 쓰는 중 미루기와 agent_seen', async () => {
+test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본인 폰에만, 제목은 플랫폼 이름 · 세션 제목(한 줄 80자)·본문은 상태(내용 없음), 종류별 끄기·되풀이 막기·Mac 쓰는 중 미루기와 agent_seen', async () => {
   const f = fakePush();
   const t = await setup([['a', '가온'], ['b', '나래']], { push: f.senders });
   let ws;
@@ -926,15 +926,18 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     const key = 'claude:3f2a9c1e-session';
     assert.equal((await send({ kind: 'agent_done', key, ai: 'claude', name: 'Claude Code', state: 'done' }, phone)).error.code, 'mac_only_push', '폰 세션은 보내지 못함');
     for (const b of [{ kind: 'agent_x', key, ai: 'claude' }, { kind: 'agent_done', key: '../etc', ai: 'claude', state: 'done' }, { kind: 'agent_done', key, ai: 'Claude!', state: 'done' },
-      { kind: 'agent_done', key, ai: 'claude', state: 'nope' }, { kind: 'agent_needs_you', key, ai: 'claude', need: 'x' }, { kind: 'agent_done', key, ai: 'claude', name: 3, state: 'done' }]) {
+      { kind: 'agent_done', key, ai: 'claude', state: 'nope' }, { kind: 'agent_needs_you', key, ai: 'claude', need: 'x' }, { kind: 'agent_done', key, ai: 'claude', name: 3, state: 'done' }, { kind: 'agent_done', key, ai: 'claude', title: ['x'], state: 'done' }]) {
       assert.equal((await send(b)).error.code, 'bad_request', JSON.stringify(b));
     }
     f.sent.length = 0;
-    assert.equal((await send({ kind: 'agent_done', key, ai: 'claude', name: 'Claude\u202e Code', state: 'done' })).queued, true);
+    const longTitle = `배포 스크립트\n점검하고\u0007 ${'가'.repeat(100)}`;
+    assert.equal((await send({ kind: 'agent_done', key, ai: 'claude', name: 'Claude\u202e Code', title: longTitle, state: 'done' })).queued, true);
     await until(() => f.sent.length === 1);
     const m = f.sent[0];
     assert.equal(m.token, IOS('a'), '보낸 사람 본인의 폰에만');
-    assert.equal(m.title, 'Claude Code');
+    const shownTitle = `배포 스크립트 점검하고 ${'가'.repeat(100)}`.slice(0, 80);
+    assert.equal(m.title, `Claude Code · ${shownTitle}`, '줄바꿈·제어 문자를 빼고 80자');
+    assert.ok(!JSON.stringify(m.data).includes('배포'), '세션 제목은 알림 제목에만(data 에 없음)');
     assert.equal(m.body, '작업이 끝났어요');
     assert.equal(m.threadId, `agent-${key}`);
     assert.deepEqual([m.data.kind, m.data.solo, m.data.ai, m.data.state, m.data.roomId], ['agent_done', key, 'claude', 'done', undefined]);
@@ -943,7 +946,7 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     f.sent.length = 0;
     await send({ kind: 'agent_needs_you', key, ai: 'codex', name: 'Codex', need: 'question' });
     await until(() => f.sent.length === 1);
-    assert.deepEqual([f.sent[0].title, f.sent[0].body, f.sent[0].data.need], ['Codex', '답을 기다려요', 'question']);
+    assert.deepEqual([f.sent[0].title, f.sent[0].body, f.sent[0].data.need], ['Codex', '답을 기다려요', 'question'], '세션 제목이 없으면 플랫폼 이름만');
     // 종류별 끄기: 나를 기다림만 끄면 끝남은 그대로 옴
     await t.prefs(phone, { agentNeedsYou: false });
     assert.equal((await send({ kind: 'agent_needs_you', key: 'codex:other', ai: 'codex', need: 'approval' })).reason, 'off');

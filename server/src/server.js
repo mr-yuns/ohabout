@@ -99,6 +99,7 @@ const AGENT_KEY_RE = /^[a-z]+:[A-Za-z0-9._:-]{1,200}$/; // 원격 내 AI 의 세
 const AGENT_AI_RE = /^[a-z0-9-]{1,40}$/;
 const AGENT_STATES = ['done', 'failed', 'limit'];
 const AGENT_NEEDS = ['approval', 'question', 'plan'];
+const AGENT_TITLE_MAX = 80; // 알림 제목에 붙이는 세션 제목의 최대 글자 수(코드 단위가 아니라 글자)
 const AGENT_REPEAT_MS = 10e3; // 같은 세션·같은 종류가 이 안에 다시 오면 하나만 보내요
 // 알림을 끈 채널에서도 보내는 알림(앱의 notifyRules.mjs ALWAYS_NOTIFY 와 같음). 스레드 답글은 내 글에 달린 것(own)만.
 // game_turn: 대화방 게임의 내 차례(design.md 1.4: 방 알림을 꺼도 받음). 알림 글에는 게임 이름만 싣고 비밀은 싣지 않아요.
@@ -2159,15 +2160,16 @@ export function createRoomServer({
     const tr = i18nFor(lang);
     const place = wl && typeof wl.key === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(wl.key) && tr.has(wl.key) ? tr.t(wl.key, wl.params && typeof wl.params === 'object' && !Array.isArray(wl.params) ? wl.params : {}) : '';
     const shown = { ...(sender === data.from ? data : { ...data, from: sender }), ...(place ? { where: String(place).slice(0, 100) } : {}) };
-    // 내 에이전트 세션 알림: 제목은 플랫폼 이름(Mac 이 보낸 표시 이름, 내용 아님), 본문은 상태(push.agent_*)
+    // 내 에이전트 세션 알림: 제목은 '플랫폼 이름 · 세션 제목'(Mac 이 보낸 값, 2026-12-20 소유자 결정), 본문은 상태(push.agent_*)
     const agent = !!AGENT_PUSH_PREF[kind];
-    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : agent ? (data.name || 'Oh! About') : (data.spaceName || 'Oh! About');
+    const agentTitle = agent ? [data.name || 'Oh! About', data.title].filter(Boolean).join(' · ') : '';
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : agent ? agentTitle : (data.spaceName || 'Oh! About');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
       // 서비스 봇 알림(svcPhonePush 가 켜졌을 때만 폰으로): 지금 폰은 roomId 가 있으면 그 방, 없으면 홈을 열어요(mobile/src/ui/pushRoute.js)
       ...(Number.isSafeInteger(data.botId) ? { botId: data.botId } : {}), ...(Number.isSafeInteger(data.runId) ? { runId: data.runId } : {}),
-      // 내 에이전트 세션: 폰이 그 세션을 열 값만(세션 키·플랫폼·알린 Mac 의 기기 번호·기다리는 종류). 제목·내용·경로는 없어요.
+      // 내 에이전트 세션: 폰이 그 세션을 열 값만(세션 키·플랫폼·알린 Mac 의 기기 번호·기다리는 종류). 세션 제목은 알림 제목에만, 내용·경로는 없어요.
       ...(agent ? { solo: data.solo, ai: data.ai, ...(data.mac ? { mac: data.mac } : {}), ...(data.need ? { need: data.need } : {}), ...(data.state ? { state: data.state } : {}) } : {}) };
     return { title, body, hiddenBody: i18nFor(lang).t('push.hidden'), badge: q.unreadTotal.get(userId).n, data: extra, threadId: room ? `room-${room.id}` : agent ? `agent-${data.solo}` : '' };
   }
@@ -6404,8 +6406,9 @@ export function createRoomServer({
       return { sent: true };
     }),
     // 내 에이전트 세션 알림(docs/remote-ai.md): 같은 사용자의 Mac 이 홈 세션의 끝남·나를 기다림을 알리면 그 사람의 폰으로 보내요.
-    // Mac 세션만 부를 수 있고 받는 사람은 늘 본인이에요. 세션 제목·내용은 싣지 않아요(서버는 원격 내 AI 의 내용을 모름): 제목은 플랫폼 이름, 본문은 상태.
-    // { kind: 'agent_done', key, ai, name, state } · { kind: 'agent_needs_you', key, ai, name, need } → { queued } · { queued: false, reason: 'off' | 'no_device' | 'no_server' }
+    // Mac 세션만 부를 수 있고 받는 사람은 늘 본인이에요. 알림 제목은 '플랫폼 이름 · 세션 제목', 본문은 상태예요(2026-12-20 소유자 결정: 세션 제목 넣기).
+    // 세션 제목(title)은 한 줄 80자로 정리해 그 알림에만 쓰고 저장하거나 로그에 남기지 않아요. 답·명령·출력·경로는 받지 않아요.
+    // { kind: 'agent_done', key, ai, name, title, state } · { kind: 'agent_needs_you', key, ai, name, title, need } → { queued } · { queued: false, reason: 'off' | 'no_device' | 'no_server' }
     // { kind: 'agent_seen', key }: Mac 에서 읽었거나 답함 → 미뤄 둔 그 세션의 알림을 지워요. 1분에 30번.
     R('POST', '/api/me/agent-push', (req, b) => {
       const user = auth(req);
@@ -6418,8 +6421,11 @@ export function createRoomServer({
       if (kind === 'agent_seen') { agentWaits.delete(`${user.id}:${key}`); return { ok: true }; }
       if (typeof b.ai !== 'string' || !AGENT_AI_RE.test(b.ai)) throw bad();
       if (b.name !== undefined && typeof b.name !== 'string') throw bad();
-      // 표시 이름: 제어·방향 문자를 빼고 한 줄 40자
-      const name = String(b.name || '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (b.title !== undefined && typeof b.title !== 'string') throw bad();
+      // 표시 이름(40자)·세션 제목(80자): 줄바꿈·제어·방향 문자를 빼고 한 줄로
+      const line = (v, max) => [...String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
+      const name = line(b.name, 40);
+      const title = line(b.title, AGENT_TITLE_MAX);
       const extra = kind === 'agent_done' ? (AGENT_STATES.includes(b.state) ? { state: b.state } : null) : (AGENT_NEEDS.includes(b.need) ? { need: b.need } : null);
       if (!extra) throw bad();
       if (!pushOn) return { queued: false, reason: 'no_server' };
@@ -6430,7 +6436,7 @@ export function createRoomServer({
       if (Date.now() - (agentRecent.get(seen) || 0) < AGENT_REPEAT_MS) return { queued: false, reason: 'repeat' };
       if (agentRecent.size > 5000) agentRecent.clear();
       agentRecent.set(seen, Date.now());
-      queuePush(user.id, kind, { solo: key, ai: b.ai, name, mac: user.s_sid || '', ...extra });
+      queuePush(user.id, kind, { solo: key, ai: b.ai, name, ...(title ? { title } : {}), mac: user.s_sid || '', ...extra });
       return { queued: true };
     }),
     // 폰 알림 설정(사람마다 하나, 모든 폰에 같게): 켬·끔, 범위(important: 멘션·질문·판정·답·결과·차례와 다이렉트 메시지 / all: 모든 새 메시지),
