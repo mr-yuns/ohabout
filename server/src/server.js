@@ -33,7 +33,7 @@ import { acceptedLocale, requestLocale } from './requestLocale.mjs';
 import { LOCALES } from './i18n/packs.mjs';
 import { matchLocale } from './i18n/locale.mjs';
 import { keyedError } from './keyedError.mjs';
-import { decodeCursor, encodeCursor, readLimit, seekSql } from './paging.mjs';
+import { decodeCursor, encodeCursor, readLimit, seekSorted, seekSql } from './paging.mjs';
 import koPush from './i18n/ko/push.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
@@ -1966,12 +1966,79 @@ export function createRoomServer({
   // 사람 → 그 사람의 공간 번호(지우지 않은 공간, q.mySpaces)도 메모리에 둡니다(접속 알림 받는 사람 고르기, presenceAudience).
   // 이 값은 공간 구성원·공간 지우기가 바뀔 때만 바뀌고, 그런 곳은 모두 spaceIdCache 를 지워요. 그래서 spaceIdCache 를 지울 때(delete·clear)
   // 함께 지워요: 지우는 곳마다 따로 부르다 하나를 빠뜨리면 지난 공간으로 알림이 가는 숨은 결함이 되므로 한 곳에 묶었어요.
+  // 접속자 명단(rosterOf, GET /api/online 쪽 모드)도 공간 구성원에서 나오므로 같이 지워요.
+  // 지울 때 지난 구성원(캐시에 있던 값)을 남겨 두었다가 이번 차례가 끝나면 새 구성원과 견줘 space.members 사건을 보내요(flushSpaceMembers).
   const userSpaceCache = new Map();
   class SpaceIdCache extends Map {
-    delete(spaceId) { userSpaceCache.clear(); return super.delete(spaceId); }
-    clear() { userSpaceCache.clear(); super.clear(); }
+    delete(spaceId) { noteSpaceChange(spaceId, super.get(spaceId)); userSpaceCache.clear(); rosterCache.clear(); return super.delete(spaceId); }
+    clear() { for (const id of new Set([...this.keys(), ...spaceSeen.keys()])) noteSpaceChange(id, super.get(id)); userSpaceCache.clear(); rosterCache.clear(); super.clear(); }
   }
   const spaceIdCache = new SpaceIdCache();
+  // 공간 구성원이 바뀐 것을 알리는 사건 space.members { spaceId, memberCount, joined?, left? }(설계 H2). 앱은 공간 목록의 memberIds 없이(GET /api/spaces?members=0)
+  // 구성원 수, 1:1 대화 줄의 dm.spaceIds, 접속자 목록을 이 사건으로 고쳐요. 옛 앱은 모르는 type 이라 무시해요.
+  // - 구성원이 바뀌는 곳은 모두 spaceIdCache 를 지우므로, 지울 때 캐시에 있던 구성원을 바뀌기 전 값으로 남겨요(한 차례 안에서는 처음 값만).
+  //   같은 차례(동기 실행)가 끝나면 한 번에 새 구성원과 견줘 바뀐 공간만 보내요(여러 사람을 한꺼번에 바꾸는 batchSpaces 도 공간마다 한 번).
+  // - 캐시에 없으면 마지막으로 읽거나 견준 값(spaceSeen)을 바뀌기 전 값으로 써요. 둘 다 없는 공간(서버를 켠 뒤 아무도 읽지 않은 공간)은 바뀌기 전 값을 몰라 보내지 않아요.
+  //   공간 목록(GET /api/spaces)을 받은 앱이 있으면 그 공간은 캐시에 있어요.
+  // - 견줄 때 캐시를 새로 채우지 않아요(캐시는 예전처럼 읽을 때만 채워요). 바뀐 뒤 값은 spaceSeen 에 둬요.
+  // - 받는 사람은 바뀐 뒤의 구성원이에요(빠진 사람은 spaces.changed 로 공간 목록을 다시 받아요). 구성원 번호는 지금도 memberIds 로 구성원에게 보이는 값이에요.
+  const spaceBefore = new Map();
+  const spaceSeen = new Map();
+  let spaceFlushQueued = false;
+  function noteSpaceChange(spaceId, cached) {
+    const before = cached || spaceSeen.get(spaceId);
+    if (spaceId == null || !before || spaceBefore.has(spaceId)) return;
+    spaceBefore.set(spaceId, before);
+    if (!spaceFlushQueued) {
+      spaceFlushQueued = true;
+      queueMicrotask(flushSpaceMembers);
+    }
+  }
+  function flushSpaceMembers() {
+    spaceFlushQueued = false;
+    const changed = [...spaceBefore];
+    spaceBefore.clear();
+    if (issueStopping) return;
+    for (const [spaceId, before] of changed) {
+      let after;
+      try { after = spaceIdCache.get(spaceId) || new Set(q.spaceMemberIds.all(spaceId).map((r) => r.user_id)); } catch { return; } // 서버를 닫는 중(DB 닫힘)
+      spaceSeen.set(spaceId, after);
+      const joined = [...after].filter((id) => !before.has(id)).sort((a, b) => a - b);
+      const left = [...before].filter((id) => !after.has(id)).sort((a, b) => a - b);
+      if (!joined.length && !left.length) continue;
+      for (const id of joined) touchRoster(id);
+      const event = { type: 'space.members', spaceId, memberCount: after.size, ...(joined.length ? { joined } : {}), ...(left.length ? { left } : {}) };
+      for (const id of after) sendTo(id, event);
+    }
+  }
+  // 접속자 명단 캐시(GET /api/online 쪽 모드): 범위(공간 하나·내 공간 모두)마다 목록에 보이는 사람(쓰는 계정, 옛 봇 계정 아님, 숨기지 않음)의
+  // { id, name } 을 이름순(Intl.Collator('ko'), 지금 화면의 localeCompare(…, 'ko') 와 같은 순서) 다음 번호순으로 둬요. SQL 정렬은 한글·영문 순서가 달라 쓰지 않아요.
+  // 공간 구성원이 바뀌면(spaceIdCache 를 지움) 위에서, 이름·숨김이 바뀌면 그 자리에서 지워요. 범위는 많아야 ROSTER_MAX 개만 두고 오래된 것부터 버려요.
+  const rosterCache = new Map();
+  const ROSTER_MAX = 64;
+  const nameOrder = new Intl.Collator('ko').compare;
+  const rosterCmp = (a, b) => nameOrder(a.name, b.name) || a.id - b.id;
+  function rosterOf(key, ids) {
+    let roster = rosterCache.get(key);
+    if (roster) return roster;
+    const list = q.usersByIds.all(JSON.stringify([...ids]))
+      .filter((u) => u.status === 'active' && !u.bot_room && !u.directory_hidden)
+      .map((u) => ({ id: u.id, name: u.name }))
+      .sort(rosterCmp);
+    roster = { list, pos: new Map(list.map((u, i) => [u.id, i])) };
+    if (rosterCache.size >= ROSTER_MAX) rosterCache.delete(rosterCache.keys().next().value);
+    rosterCache.set(key, roster);
+    return roster;
+  }
+  // 명단의 자리가 바뀐 사람(접속 표시·이름·숨김이 바뀜, 공간에 새로 들어옴)을 바뀐 차례 번호와 함께 기억해요(사람마다 마지막 하나라 사용자 수를 넘지 않음).
+  // 쪽 커서에 첫 쪽의 차례 번호를 담아 두고, 다음 쪽에서 그 뒤에 자리가 바뀌어 이미 지난 자리로 옮겨 간 사람을 late 로 함께 줘요(쪽 사이에 빠지는 사람이 없게).
+  // 차례 번호는 서버를 켤 때의 시각(ms)에서 시작해 하나씩 늘어요. 서버를 다시 켜면 앱은 다시 연결(hello)하며 첫 쪽부터 다시 받아요.
+  const rosterTouched = new Map();
+  let rosterSeq = Date.now();
+  function touchRoster(userId) {
+    rosterTouched.delete(userId);
+    rosterTouched.set(userId, ++rosterSeq);
+  }
   function userSpaces(userId) {
     let ids = userSpaceCache.get(userId);
     if (!ids) {
@@ -1985,6 +2052,7 @@ export function createRoomServer({
     if (!ids) {
       ids = new Set(q.spaceMemberIds.all(spaceId ?? 0).map((r) => r.user_id));
       spaceIdCache.set(spaceId, ids);
+      if (spaceId != null) spaceSeen.set(spaceId, ids); // space.members 가 견줄 바뀌기 전 값(캐시를 지운 뒤에도 남음)
     }
     return ids;
   }
@@ -3331,7 +3399,7 @@ export function createRoomServer({
       const dm = q.roomByDm.get(dmKey);
       if (dm) {
         for (const id of [user.id, targetId]) {
-          if (canSeeRoom(dm.id, id)) sendTo(id, { type: 'event', event: 'room.changed', roomId: dm.id, data: roomOut(dm, id) });
+          if (canSeeRoom(dm.id, id)) sendTo(id, { type: 'event', event: 'room.changed', roomId: dm.id, data: roomOut(dm, id, { dmSpaces: true }) });
         }
       }
     }
@@ -3438,6 +3506,10 @@ export function createRoomServer({
     if (!!(was & bit) === hidden) return;
     const next = hidden ? was | bit : was & ~bit;
     q.setDirectoryHidden.run(next, target.id);
+    if (!!was !== !!next) {
+      rosterCache.clear(); // 접속자 명단에서 빠지거나 다시 들어와요
+      touchRoster(target.id);
+    }
     const action = bit === HIDDEN_SELF ? `user.self_${hidden ? 'hide' : 'show'}` : `${byApp ? 'user' : 'org'}.directory_${hidden ? 'hide' : 'show'}`;
     audit(actor, action, { target, detail: byApp || bit === HIDDEN_SELF ? '' : orgOf(target) });
     // 본인이 바꾼 것은 목록에서 빠지는지와 상관없이 알려요(알림이 오는지로 관리자가 숨겼는지 짐작하지 못하게).
@@ -3527,8 +3599,9 @@ export function createRoomServer({
   }
   // 이 공간에서 새 방에 처음 채우는 목록: 공간에 정한 값이 있으면 그것, 없으면 내장 기본값(id 는 새 방에 만들 때 붙음)
   const spaceDefaultStages = (space) => withStageRoles(parseStages(space.default_stages) || defaultStages());
-  function roomOut(room, userId) {
-    const dm = userId ? dmOf(room, userId) : null;
+  // dmSpaces: 1:1 대화면 dm.spaceIds 를 함께(roomsOut 과 같은 값, 차단 바뀜 사건이 방 목록 줄을 바꿀 때 씀)
+  function roomOut(room, userId, { dmSpaces = false } = {}) {
+    const dm = userId ? (dmSpaces ? withDmSpaces(dmOf(room, userId), userId) : dmOf(room, userId)) : null;
     return {
       ...(dm ? { dm, dmUnavailable: dmContactBlocked(room, userId) } : {}),
       id: room.id, spaceId: room.space_id, title: dm ? dm.name : room.title, description: room.description, kind: room.kind, visibility: room.visibility,
@@ -5208,16 +5281,19 @@ export function createRoomServer({
     return { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) };
   }
 
-  function roomsFor(user, archived) {
-    return roomsOut(user, q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0));
+  function roomsFor(user, archived, opts) {
+    return roomsOut(user, q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0), opts);
   }
-  // ROOMS_SQL(·ROOMS_BY_IDS_SQL) 줄을 방 목록 응답 줄로 바꿔요.
-  function roomsOut(user, rows) {
+  // 1:1 대화 줄의 dm.spaceIds(설계 H2): 내 공간 가운데 상대가 구성원인 공간(메모리의 공간 구성원으로 셈). 앱은 공간 목록의 memberIds 대신 이 값으로
+  // 팀 공간 보기에 이 대화를 보일지, 대화를 열 때 맞출 공간을 정해요. 상대를 모르면(지운 계정 등) 빈 목록이에요.
+  const withDmSpaces = (dm, userId) => (dm ? { ...dm, spaceIds: dm.userId ? userSpaces(userId).filter((sid) => spaceIds(sid).has(dm.userId)) : [] } : dm);
+  // ROOMS_SQL(·ROOMS_BY_IDS_SQL) 줄을 방 목록 응답 줄로 바꿔요. dmSpaces: 1:1 대화 줄에 dm.spaceIds 를 싣는지(쪽 모드·ids·dmSpaces=1, 옛 응답에는 없음).
+  function roomsOut(user, rows, { dmSpaces = false } = {}) {
     // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다(방마다 묻지 않고 한 번에).
     const lasts = new Map(q.lastMessages.all(JSON.stringify(rows.filter((r) => r.my_ai).map((r) => [r.id, r.my_from_id || 0])), user.id).map((m) => [m.room_id, m]));
     return rows.map((r) => {
       const last = r.my_ai ? lasts.get(r.id) || null : null;
-      const dm = dmOf(r, user.id);
+      const dm = dmSpaces ? withDmSpaces(dmOf(r, user.id), user.id) : dmOf(r, user.id);
       return {
         ...(dm ? { dm } : {}), favorite: !!r.favorite, muted: !!r.muted, mute: muteModeOf(r),
         id: r.id, spaceId: r.space_id, title: dm ? dm.name : r.title, description: r.description, kind: r.kind, visibility: r.visibility, stage: r.stage, flow: !!r.flow, archived: !!r.archived,
@@ -5305,7 +5381,7 @@ export function createRoomServer({
     }
     const more = !!(hasMore && last);
     // 이 목록은 내림차순이라 커서의 문자열 키가 잘리면 방이 빠져요(paging.mjs encodeCursor). exact 로 잘리지 않게 막아요(시각은 24자라 잘릴 일이 없음).
-    return { rooms: roomsOut(user, fullRows), next: more ? encodeCursor(scope, keyOf(last), { exact: true }) : null, hasMore: more, ...(badges ? { counts: badges } : {}) };
+    return { rooms: roomsOut(user, fullRows, { dmSpaces: true }), next: more ? encodeCursor(scope, keyOf(last), { exact: true }) : null, hasMore: more, ...(badges ? { counts: badges } : {}) };
   }
   // 막대 배지(home·channel·dm)와 공간 배지(bySpace): 앱의 badgeCount·railCounts(navLists.js)·spaceBadges(spaces.js)를 그대로 옮겼어요.
   // 방해 금지·배지 끄기 같은 기기 설정은 앱이 곱해요. 1:1 대화는 여러 공간에 보일 수 있어 전체 워크스페이스에만 세요.
@@ -5337,7 +5413,7 @@ export function createRoomServer({
     const me = user.id;
     const json = JSON.stringify(ids);
     const rows = new Map([0, 1].flatMap((arch) => q.roomsByIds.all(me, me, me, me, me, arch, json)).map((r) => [r.id, r]));
-    return roomsOut(user, ids.map((id) => rows.get(id)).filter(Boolean));
+    return roomsOut(user, ids.map((id) => rows.get(id)).filter(Boolean), { dmSpaces: true });
   }
 
   // ---------- 내 차례·판정 기한 ----------
@@ -5540,14 +5616,15 @@ export function createRoomServer({
   };
   // 공간 구성원은 그 공간을 쓰는 사람끼리 모두 보입니다(전체 워크스페이스는 가입한 사람 모두, 팀 공간은 그 공간 구성원).
   // hidden: 이 사람이 관리하는 숨긴 계정 번호(managedHiddenIds). 공간 목록은 한 번 읽어 넘겨요.
+  // hidden 이 null 이면(GET /api/spaces?members=0) memberIds·hiddenIds 를 싣지 않아요(설계 H2). memberCount 는 그대로예요.
   function spaceOut(s, user, hidden = managedHiddenIds(user)) {
-    const ids = [...spaceIds(s.id)];
+    const ids = hidden ? [...spaceIds(s.id)] : null;
     const me = q.spaceMember.get(s.id, user.id);
     return {
       id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, isAdmin: !!me?.is_admin, canManage: canManageSpace(s, user), canDelete: !s.deleted_at && !isOrgHome(s) && canDeleteSpace(s, user), org: s.org || '', parentId: s.parent_id || null,
       // hiddenIds: 구성원 가운데 내가 관리하는 숨긴 계정(나 빼고). 관리하지 않는 사람에게는 늘 빈 목록이에요(숨겼는지 알리지 않음).
       // 앱이 접속 중인 사람 수처럼 사람을 세거나 그릴 때 거릅니다. memberIds(열쇠·권한 계산)는 그대로예요.
-      memberCount: ids.length, memberIds: ids, hiddenIds: ids.filter((id) => id !== user.id && hidden.has(id)), createdAt: s.created_at,
+      ...(ids ? { memberCount: ids.length, memberIds: ids, hiddenIds: ids.filter((id) => id !== user.id && hidden.has(id)) } : { memberCount: spaceIds(s.id).size }), createdAt: s.created_at,
       // orgHome: 회사 기본 워크스페이스(그 회사 계정이 모두 들어가고, 회사 사람은 나가거나 뺄 수 없음)
       ...(isOrgHome(s) ? { orgHome: true } : {}),
       defaultStages: spaceDefaultStages(s), stagesCustom: !!parseStages(s.default_stages), canStages: canSetSpaceStages(s, user), supportsSettingsPatch: true,
@@ -5573,6 +5650,79 @@ export function createRoomServer({
       shared ??= new Set(q.sharedTeamIds.all(viewer.id, viewer.id, viewer.id, isoAt(Date.now() - LOOKUP_DAYS * DAY_MS)).map((r) => r.id));
       return shared.has(u.id);
     };
+  }
+  // 접속자 목록 쪽 받기(GET /api/online?members=1&limit=&cursor=, 설계 H1·6장). 옛 앱은 매개변수를 보내지 않아 예전 응답(전체 목록)을 그대로 받아요.
+  // - 순서: 나 → 접속 중 → 접속 안 함, 묶음 안은 이름순(Intl.Collator('ko')) 다음 번호순이에요. 예전 앱이 전체 목록을 받아 그리던 순서(onlineRows)와 같아요.
+  // - 범위는 예전과 같아요(내 공간 모두 또는 내가 속한 공간 하나). 목록에 보이는 사람(쓰는 계정, 옛 봇 계정 아님, 숨기지 않음)과 나(숨겼어도)만 줘요.
+  //   줄 모양(메일 가림 포함)도 예전 줄과 같아요. 커서는 지난 쪽의 마지막 자리만 담고 권한을 주지 않아요(범위·구성원 검사는 요청마다 다시 해요).
+  // - 커서 키는 [첫 쪽의 차례 번호, 묶음(0 나·1 접속 중·2 접속 안 함), 이름, 번호]예요. 자리 번호는 명단이 바뀌면 밀려서 쓰지 않아요.
+  // - 쪽 사이에 접속 표시·이름·숨김·구성원이 바뀌어 이미 지난 자리로 옮겨 간 사람은 다음 쪽의 late 에 함께 줘요(rosterTouched). 그래서 쪽을 끝까지 이으면
+  //   빠지는 사람이 없어요("누락 없음"을 "겹침 없음"보다 앞에 둠). 접속 중에서 접속 안 함으로 옮겨 아직 받지 않은 자리로 간 사람은 그 자리에서 다시 와요.
+  //   앱은 users·late 를 번호로 합치고 묶음·이름순 자리에 넣어요. 목록에서 빠진 사람(숨김·공간에서 빠짐)은 쪽으로 알리지 않아요(space.members·다시 받기).
+  // - online·total 은 서버가 세요(숨긴 사람은 빼고 나는 넣어요, 예전 응답과 같은 수). onlineIds 는 첫 쪽에만 실어요(접속 중인 사람 번호, 나 포함).
+  const ONLINE_PAGE_DEFAULT = 30; // 사람이 스크롤하는 목록(설계 6장): 앱 기본 30, 서버 최대 100
+  const ONLINE_PAGE_MAX = 100;
+  const ONLINE_IDS_MAX = 100;
+  const ONLINE_CURSOR = ['int', 'int', 'str', 'int'];
+  const badPeople = () => new HttpError(400, 'bad_people', 'errors.bad_people');
+  // 줄 만들기: 그 쪽의 사람만 한 번에 읽어 예전 줄과 같은 모양으로(메일 가림 emailShownFor). 명단이 낡았어도 범위·목록 조건을 다시 봐요.
+  function onlineRowsOf(user, inside, ids) {
+    if (!ids.length) return [];
+    const shown = emailShownFor(user);
+    const byId = new Map(q.usersByIds.all(JSON.stringify(ids)).map((u) => [u.id, u]));
+    return ids.map((id) => byId.get(id))
+      .filter((u) => u && inside.has(u.id) && u.status === 'active' && !u.bot_room && listedFor(user, u))
+      .map((u) => ({ ...(shown(u) ? publicUser(u) : { ...publicUser(u), email: '' }), online: isShownOnline(u.id) }));
+  }
+  function onlinePage(user, { key, scope, inside }, { limit, cursor }) {
+    const after = decodeCursor(cursor, scope, ONLINE_CURSOR);
+    if (after && (after[0] < 0 || after[1] < 0 || after[1] > 2 || after[3] < 1)) throw keyedError('errors.bad_cursor', undefined, { status: 400, code: 'bad_cursor' });
+    const roster = rosterOf(key, inside);
+    const meIn = inside.has(user.id) && user.status === 'active' && !user.bot_room;
+    const groups = [meIn ? [{ id: user.id, name: '' }] : [], [], []];
+    for (const u of roster.list) if (u.id !== user.id) groups[isShownOnline(u.id) ? 1 : 2].push(u);
+    const seq = after ? after[0] : rosterSeq;
+    // 커서 다음 자리부터 limit + 1 명을 묶음 차례로 모아요(남는 한 명이 있으면 다음 쪽이 있어요).
+    let g = 0;
+    let at = 0;
+    if (after) {
+      const mark = { name: after[2], id: after[3] };
+      g = after[1];
+      at = g === 0 ? groups[0].length : seekSorted(groups[g], mark, rosterCmp);
+    }
+    const picked = [];
+    for (; g < 3 && picked.length <= limit; g += 1, at = 0) {
+      for (; at < groups[g].length && picked.length <= limit; at += 1) picked.push([g, groups[g][at]]);
+    }
+    const hasMore = picked.length > limit;
+    const page = picked.slice(0, limit);
+    const lastPicked = page.at(-1);
+    const next = hasMore && lastPicked ? encodeCursor(scope, [seq, lastPicked[0], lastPicked[0] === 0 ? '' : lastPicked[1].name, lastPicked[1].id]) : null;
+    const meOnline = meIn && isShownOnline(user.id);
+    const out = { members: true, paged: true, users: onlineRowsOf(user, inside, page.map(([, u]) => u.id)) };
+    if (after) {
+      // late: 첫 쪽 뒤에 자리가 바뀌어 커서보다 앞자리에 있는 사람(이미 받았을 수도 있어요. 앱이 번호로 합쳐요)
+      const mark = [after[1], { name: after[2], id: after[3] }];
+      const before = (gr, u) => gr < mark[0] || (gr === mark[0] && rosterCmp(u, mark[1]) < 0);
+      const late = [];
+      for (const [id, n] of rosterTouched) {
+        if (n <= seq || id === user.id || !roster.pos.has(id)) continue;
+        const u = roster.list[roster.pos.get(id)];
+        const gr = isShownOnline(id) ? 1 : 2;
+        if (before(gr, u)) late.push([gr, u]);
+      }
+      late.sort((a, b) => a[0] - b[0] || rosterCmp(a[1], b[1]));
+      out.late = onlineRowsOf(user, inside, late.map(([, u]) => u.id));
+    }
+    Object.assign(out, { online: groups[1].length + (meOnline ? 1 : 0), total: groups[1].length + groups[2].length + (meIn ? 1 : 0) });
+    if (!after) out.onlineIds = [...(meOnline ? [user.id] : []), ...groups[1].map((u) => u.id)];
+    return Object.assign(out, { next, hasMore: !!next });
+  }
+  // 받은 범위 밖 사람의 줄(방금 접속한 사람 등): ids=1,2,3(최대 100). 범위 안의 목록에 보이는 사람과 나만, 받은 번호 순서로 줘요.
+  function onlineByIds(user, inside, raw) {
+    const parts = String(raw).split(',');
+    if (parts.length > ONLINE_IDS_MAX || parts.some((x) => !/^[1-9][0-9]{0,15}$/.test(x) || !Number.isSafeInteger(Number(x)))) throw badPeople();
+    return { members: true, paged: true, users: onlineRowsOf(user, inside, [...new Set(parts.map(Number))]) };
   }
   const spaceMemberOut = (u, viewer) => ({ ...peopleOut(viewer, u), ...hiddenMark(viewer, u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
   // 구성원 목록: 공간을 관리할 수 있는 사람에게는 사용이 중지된 계정도 보여 줍니다(빼거나 관리자에서 해제할 수 있게).
@@ -5614,17 +5764,28 @@ export function createRoomServer({
   // 옛 서비스 봇 계정(bot_room)은 소켓이 붙을 때 적어 둔 값(ws.botRoom)으로 걸러요. 순서도 예전처럼 sockets 의 순서예요.
   // 예전과 다른 점 하나: 사용 중지 직후 닫히는 중인 그 사람의 소켓은 이제 받는 사람에서 빠져요(쓰는 계정만 공간 구성원으로 쳐서. 개인정보 쪽으로 더 나아요).
   // 닫히는 중인 소켓에는 예전에도 보내지 않았으므로(live 가 readyState 를 봄) 실제로 받는 사건은 같아요.
+  // 사건에 붙이는 값(설계 H1): spaceIds 는 그 사람의 공간 가운데 받는 사람도 구성원인 공간(받는 사람이 속하지 않은 공간 번호는 넣지 않음),
+  // listed 는 받는 사람의 사람 목록에 그 사람이 보이는지(숨긴 계정이 아니거나 본인). 숨긴 사람의 접속 알림은 예전에도 갔고, 목록에 없다는 것으로
+  // 이미 알 수 있는 사실이라 새로 드러나는 것은 없어요. 옛 앱은 모르는 필드를 무시해요.
   const presenceAudience = (userId) => {
-    const mine = userSpaces(userId).map(spaceIds);
+    const mineIds = userSpaces(userId);
+    const mine = mineIds.map(spaceIds);
     const out = [];
     for (const [id, set] of sockets) {
-      if (id !== userId && !mine.some((members) => members.has(id))) continue;
+      const shared = mineIds.filter((_, i) => mine[i].has(id));
+      if (id !== userId && !shared.length) continue;
       let botRoom = false;
       for (const ws of set) { botRoom = ws.botRoom; break; }
-      if (!botRoom) out.push(id);
+      if (!botRoom) out.push([id, shared]);
     }
     return out;
   };
+  function sendPresence(user, fields) {
+    const hidden = !!q.userById.get(user.id)?.directory_hidden;
+    for (const [id, shared] of presenceAudience(user.id)) {
+      sendTo(id, { type: 'presence', userId: user.id, name: user.name, ...fields, spaceIds: shared, listed: !hidden || id === user.id });
+    }
+  }
   // 사람의 접속 표시: 그 사람의 기기 가운데 하나라도 지금 쓰고 있으면 접속 중이에요.
   // 기기가 자리를 비웠다고 알리면(away: Mac 의 잠금·잠자기·한동안 입력 없음, 폰 앱이 뒤로 감) 그 기기는 세지 않아요.
   // 소켓이 붙어 있지 않은 기기(꺼짐·잠자기·연결 끊김)는 심장박동이 끊긴 뒤(30초마다 확인, 늦어도 1분) 빠져요.
@@ -5661,7 +5822,8 @@ export function createRoomServer({
     if (b.n >= presencePerMin) return void presenceLater(user, b.at + 60e3 - t);
     b.n += 1;
     if (on) shownOnline.add(user.id); else shownOnline.delete(user.id);
-    for (const id of presenceAudience(user.id)) sendTo(id, { type: 'presence', userId: user.id, name: user.name, online: on });
+    touchRoster(user.id); // 접속 중·접속 안 함 묶음을 옮겨요(GET /api/online 쪽 모드의 late)
+    sendPresence(user, { online: on });
   }
   // 방에서 나가기: 스스로 나갈 때, 공간에서 빠져 그 공간의 방에서 함께 빠질 때, 채널 관리자가 내보낼 때(by: 내보낸 사람) 씁니다.
   function leaveRoom(room, user, { by = null } = {}) {
@@ -7187,6 +7349,10 @@ export function createRoomServer({
         pair = keyPairValues(b);
         if (pair.publicKey !== u.public_key || pair.signPublicKey !== u.sign_public_key) throw new HttpError(400, 'bad_account_keys', 'errors.bad_account_keys_3');
       }
+      if (name !== u.name) {
+        rosterCache.clear(); // 접속자 명단의 이름순 자리가 바뀌어요
+        touchRoster(u.id);
+      }
       tx(() => {
         q.updateUser.run(name, title, statusText, tone, photo, photoV, u.id);
         if (changingPassword) {
@@ -7286,9 +7452,29 @@ export function createRoomServer({
       // all=1: 내가 속한 모든 워크스페이스(화면의 "전체 워크스페이스" 보기는 모든 워크스페이스의 채널을 함께 보여 주므로 접속자도 함께 셈).
       // 예전에는 시작 워크스페이스 한 곳만 세서 다른 워크스페이스에만 있는 사람이 대화 중이어도 빠졌어요(2026-12-16 소유자).
       const all = url.searchParams.get('all') === '1';
+      const space = all ? null : requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id);
+      const sp = url.searchParams;
+      if (sp.get('members') === '1' && (sp.has('ids') || sp.has('limit') || sp.has('cursor'))) {
+        // 쪽 모드(onlinePage·onlineByIds): 새 매개변수(ids·limit·cursor)가 있을 때만. 없으면 아래 예전 응답 그대로예요(옛 앱).
+        // 범위는 예전과 같아요. 내 공간 모두는 합집합을 만들지 않고 메모리의 공간 구성원에 묻기만 해요(명단 캐시가 비었을 때만 모두 훑음).
+        const sets = all ? userSpaces(user.id).map(spaceIds) : [spaceIds(space.id)];
+        const inside = sets.length === 1 ? sets[0] : {
+          has: (id) => sets.some((set) => set.has(id)),
+          * [Symbol.iterator]() { const seen = new Set(); for (const set of sets) for (const id of set) if (!seen.has(id)) { seen.add(id); yield id; } },
+        };
+        if (sp.has('ids')) {
+          if (sp.has('limit') || sp.has('cursor')) throw badPeople();
+          return onlineByIds(user, inside, sp.get('ids'));
+        }
+        // 범위 이름: 커서를 만든 목록(내 공간 모두·공간 하나). 다른 범위의 커서는 400 bad_cursor 예요. 명단 캐시는 내 공간 묶음마다 하나예요.
+        const scope = all
+          ? { key: `all:${[...userSpaces(user.id)].sort((x, y) => x - y).join(',')}`, scope: 'online:all', inside }
+          : { key: `s:${space.id}`, scope: `online:s:${space.id}`, inside };
+        return onlinePage(user, scope, { limit: readLimit(sp, { def: ONLINE_PAGE_DEFAULT, max: ONLINE_PAGE_MAX }), cursor: sp.get('cursor') });
+      }
       const inside = all
         ? new Set(q.mySpaces.all(user.id).flatMap((s) => [...spaceIds(s.id)]))
-        : spaceIds(requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id).id);
+        : spaceIds(space.id);
       // members=1: 현재 접속자 목록(Mac 막대·폰 홈)이 그 워크스페이스의 구성원 모두를 접속 여부(online)와 함께 받아요(나 → 접속 중 → 접속 안 함은 앱이 정렬).
       // 숨긴 계정은 사람 목록과 같이 빼요(listedFor: 본인은 보임). 그래서 앱은 숨긴 사람을 목록·접속 수·전체 수 어디에도 세지 않고, 누가 숨겼는지도 알지 못해요.
       // 관리하는 사람에게도 숨김 표시를 싣지 않아요(숨긴 계정은 설정의 사용자 관리에서 봐요). total·online 은 이 목록의 수예요. 예전 앱은 이 인자를 보내지 않아 응답이 그대로예요.
@@ -7548,9 +7734,11 @@ export function createRoomServer({
 
     // ---------- 팀 공간 ----------
     // 내가 속한 공간들. memberIds 는 화면이 "이 공간에 함께 있는 사람"을 가리는 데 씁니다.
-    R('GET', '/api/spaces', (req) => {
+    // members=0: memberIds·hiddenIds 를 빼고 숨긴 계정 훑기(managedHiddenIds)도 하지 않아요. 앱은 1:1 대화 줄의 dm.spaceIds 와 space.members 사건을 써요.
+    // 매개변수가 없으면 예전 그대로예요(옛 앱).
+    R('GET', '/api/spaces', (req, b, p, url) => {
       const user = auth(req);
-      const hidden = managedHiddenIds(user);
+      const hidden = url.searchParams.get('members') === '0' ? null : managedHiddenIds(user);
       return { spaces: q.mySpaces.all(user.id).map((s) => spaceOut(s, user, hidden)) };
     }),
     // 회사 관리자와 서브 관리자가 워크스페이스를 만들고 첫 공간 관리자가 됩니다.
@@ -7962,7 +8150,7 @@ export function createRoomServer({
         const limit = readLimit(sp, { def: ROOM_PAGE_DEFAULT, max: ROOM_PAGE_MAX });
         const cursor = sp.get('cursor');
         out = roomsPage(user, { archived, limit, cursor, counts: sp.get('counts') === '1' && !cursor });
-      } else out = { rooms: roomsFor(user, archived) };
+      } else out = { rooms: roomsFor(user, archived, { dmSpaces: sp.get('dmSpaces') === '1' }) }; // dmSpaces=1: 쪽으로 받지 않는 앱도 dm.spaceIds 를(설계 H2)
       if (user.is_admin) out.pendingUsers = q.pendingUsers.get().n; // 관리자에게 승인 대기 수를 함께 알려 줍니다.
       return out;
     }),
@@ -10119,7 +10307,7 @@ export function createRoomServer({
       if ((msg.type === 'flow_capable' || msg.type === 'flow_status') && !ws.flowCapable) {
         ws.flowCapable = true;
         // 방을 먼저 읽어 둔 다른 구성원의 앱은 이 사람을 "흐름을 지원하지 않는 앱"으로 알고 있을 수 있습니다. 바뀐 것을 알립니다(예전 앱은 이 값을 무시).
-        for (const id of presenceAudience(user.id)) sendTo(id, { type: 'presence', userId: user.id, name: user.name, online: isShownOnline(user.id), flowApp: true });
+        sendPresence(user, { online: isShownOnline(user.id), flowApp: true });
       }
       if (msg.type === 'flow_capable') return;
       // 자리 비움(presence)과 확인 신호(ping)에 실린 지금의 자리 비움 값은 아래 상한보다 먼저 받아요(버려지면 접속 표시가 틀린 채 남음).

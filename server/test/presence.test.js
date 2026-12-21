@@ -182,7 +182,9 @@ test('공간을 함께 쓰지 않는 사람은 접속 알림을 받지 않고, �
   await wait(AWAY_MS + 100);
   await pong(outSock);
   const got = outSock.events.filter((e) => e.type === 'presence' && e.userId === staff.id);
-  assert.deepEqual(got, [{ type: 'presence', userId: staff.id, name: '자직원', online: false }], '사건 모양은 그대로');
+  // 사건 모양은 예전 칸 그대로에 spaceIds(함께 쓰는 공간: 전체 워크스페이스만)·listed(목록에 보이는 사람)가 더해짐(설계 H1)
+  const allSpace = (await call('GET', '/api/spaces', undefined, outsider.token)).spaces.find((s) => s.isDefault).id;
+  assert.deepEqual(got, [{ type: 'presence', userId: staff.id, name: '자직원', online: false, spaceIds: [allSpace], listed: true }], '사건 모양');
   outSock.send(JSON.stringify({ type: 'presence', away: false }));
   await pong(outSock);
   await pong(staffSock);

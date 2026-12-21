@@ -361,6 +361,7 @@ export default {
   bad_page_4: "Something went wrong with this request. Update the app and try again.",
   bad_cursor: "Couldn't load more of this list. Update the app and try again.",
   bad_page_5: "Couldn't load the channel and direct message list. Update the app and try again.",
+  bad_people: "Couldn't load the list of people. Update the app and try again.",
   no_message_3: "Question not found.",
   mobile_claim: "Questions can only be researched in the Mac app.",
   mac_only_push: 'Only the Mac app can send this notification.',
