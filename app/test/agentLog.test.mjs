@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectDirName } from '../electron/sessionFiles.mjs';
-import { agentFromEntries, claudeAgentDir, claudeAgentSpot, codexAgentFromTurns, pendingTools, readAgentLines, readClaudeAgent, resetAgentLogCache } from '../electron/ai/agentLog.mjs';
+import { agentFromEntries, claudeAgentDir, claudeAgentSpot, codexAgentEntries, codexAgentFromTurns, compactIds, pendingTools, readAgentLines, readClaudeAgent, resetAgentLogCache } from '../electron/ai/agentLog.mjs';
 import { slimAgentLog } from '../electron/remoteAi.mjs';
 
 const SID = '11111111-2222-4333-8444-555555555555';
@@ -305,4 +305,118 @@ test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기
     allowed = true;
     assert.equal((await orch.agentLog(ckey, { taskId: 'a1b2c3' })).source, 'none', 'Codex 범위로는 Claude 기록을 읽지 않음');
   } finally { f.done(); }
+});
+
+test('대화 요약 뒤 이어 감: Claude 는 isCompactSummary 줄을 구분 줄(compact)로, 글로는 알아보지 않음, 진짜 받은 말은 message', () => {
+  const summary = 'This session is being continued from a previous conversation that ran out of context. The summary below covers…';
+  const lines = [
+    user('u1', '처음 지시'),
+    assistant('a1', [{ type: 'text', text: '보는 중' }]),
+    line({ type: 'system', subtype: 'compact_boundary', uuid: 'cb', compactMetadata: { trigger: 'auto' } }),
+    user('u2', summary, { isCompactSummary: true, isVisibleInTranscriptOnly: true }),
+    assistant('a2', [{ type: 'text', text: '이어서 할게요' }]),
+    user('u3', summary.replace('The summary', 'Not a summary')), // 같은 글이라도 표시가 없으면 받은 말
+    assistant('a3', [{ type: 'text', text: '끝났어요' }]),
+  ];
+  const f = fakeConfig({ agentLines: lines });
+  try {
+    const r = readClaudeAgent({ configDir: f.configDir, cwd: f.cwd, sessionId: SID, agentId: 'a1b2c3' });
+    assert.equal(r.prompt, '처음 지시');
+    const notes = r.items.filter((p) => p.kind === 'notice');
+    assert.equal(notes.length, 2);
+    assert.deepEqual([notes[0].compact, notes[0].message, notes[0].body], [true, undefined, summary]);
+    assert.equal(notes[0].text, '기록을 요약하고 이어 감', '옛 폰이 그대로 그리는 글은 짧은 구분 글');
+    assert.deepEqual([notes[1].compact, notes[1].message], [undefined, true]);
+    assert.match(notes[1].body, /^This session is being continued/);
+    assert.match(notes[1].text, /^받은 말: /, '옛 폰은 지금처럼');
+    assert.equal(r.result, '끝났어요');
+  } finally { f.done(); }
+  assert.deepEqual([...compactIds([{ type: 'user', uuid: 'x', isCompactSummary: true }, { type: 'user', uuid: 'y' }, { type: 'assistant', uuid: 'z', isCompactSummary: true }])], ['h-x']);
+  // 첫 줄이 요약문이어도 받은 지시로 쓰지 않음
+  const first = agentFromEntries([{ type: 'me', text: '요약', compact: true }, { type: 'ai', text: '답', parts: [] }]);
+  assert.equal(first.prompt, '');
+  assert.equal(first.items[0].compact, true);
+});
+
+test('Codex: 차례 안의 요약 항목(contextCompaction) 자리에 구분 줄, 앞 조각은 끝난 차례로(멈춤 줄은 끝에만)', () => {
+  const turns = [
+    { id: 't1', status: 'completed', startedAt: 1, items: [{ type: 'userMessage', id: 'u', content: [{ type: 'text', text: '지시' }] }, { type: 'agentMessage', id: 'm1', text: '앞 답' }] },
+    { id: 't2', status: 'interrupted', startedAt: 2, items: [{ type: 'agentMessage', id: 'm2', text: '요약 전' }, { type: 'contextCompaction', id: 'cc1' }, { type: 'agentMessage', id: 'm3', text: '요약 뒤' }] },
+  ];
+  const entries = codexAgentEntries(turns);
+  assert.deepEqual(entries.map((e) => e.type), ['me', 'ai', 'ai', 'compact', 'ai', 'error']);
+  assert.equal(entries.filter((e) => e.type === 'error').length, 1, '멈춤 줄은 마지막 조각에만');
+  const r = codexAgentFromTurns(turns);
+  assert.equal(r.prompt, '지시');
+  const at = r.items.findIndex((p) => p.compact);
+  assert.ok(at > 0);
+  assert.equal(r.items[at].body, undefined, 'Codex 요약 항목에는 글이 없음');
+  assert.equal(r.items[at - 1].text, '요약 전');
+  assert.equal(r.state, 'stopped');
+  assert.deepEqual(codexAgentEntries([turns[0]]), codexAgentEntries(turns.slice(0, 1)), '요약 항목이 없으면 그대로');
+});
+
+test('앞부분 생략 개수: 조각 수로 뺀 것(dropped)은 폰에도, 파일 끝만 읽어 뺀 것은 개수 없이', () => {
+  const entries = [{ type: 'me', text: '지시' }, { type: 'ai', text: '', parts: Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, kind: 'tool', tool: 'Bash', group: 'command', status: 'done' })) }];
+  const r = agentFromEntries(entries, { max: 3 });
+  assert.deepEqual([r.more, r.dropped, r.items.length], [true, 2, 3]);
+  const head = { id: 'a', source: 'claude', rev: 'r' };
+  assert.equal(slimAgentLog({ ...head, ...r }).dropped, 2);
+  assert.equal(slimAgentLog({ ...head, ...r, cut: true }).dropped, undefined, '끝쪽만 읽었으면 개수를 모름');
+  assert.equal(slimAgentLog({ ...head, items: [] }).dropped, undefined);
+  // 폰으로: 요약·받은 말 표시와 원문(상한)
+  const s = slimAgentLog({ ...head, items: [{ id: 'n1', kind: 'notice', compact: true, text: '기록을 요약하고 이어 감', body: 's'.repeat(9000) }, { id: 'n2', kind: 'notice', message: true, text: '받은 말: x', body: 'm'.repeat(3000) }, { id: 'n3', kind: 'notice', tone: 'error', text: '실패', body: '안 보냄' }] });
+  const [a, b, c] = s.parts;
+  assert.deepEqual([a.compact, a.body.length, a.text], [true, 4000, '기록을 요약하고 이어 감']);
+  assert.deepEqual([b.message, b.body.length], [true, 2000]);
+  assert.deepEqual([c.compact, c.message, c.body], [undefined, undefined, undefined]);
+});
+
+test('받은 말 알림: 옛 폰용 text 는 120자로 줄이고 원문은 body 한 곳에만(두 번 보내지 않음)', () => {
+  const long = '가'.repeat(500);
+  const s = slimAgentLog({ id: 'a', source: 'claude', rev: 'r', items: [{ id: 'n1', kind: 'notice', message: true, text: `받은 말: ${long}`, body: long }, { id: 'n2', kind: 'notice', tone: 'error', text: '나'.repeat(500) }] });
+  assert.equal(s.parts[0].text.length, 120);
+  assert.equal(s.parts[0].body.length, 500, '새 폰은 body 원문');
+  assert.equal(s.parts[1].text.length, 300, '그 밖의 알림은 그대로');
+});
+
+test('Codex: 차례 맨 앞이 요약 항목이면 빈 조각 없이 구분 줄부터, 한 차례에 요약이 두 번이면 구분 줄도 둘', () => {
+  const first = codexAgentEntries([{ id: 't1', status: 'completed', startedAt: 1, items: [{ type: 'contextCompaction', id: 'c0' }, { type: 'agentMessage', id: 'm1', text: '요약 뒤' }] }]);
+  assert.deepEqual(first.map((e) => e.type), ['compact', 'ai'], '앞에 빈 줄 없음');
+  const twice = codexAgentEntries([{ id: 't2', status: 'completed', startedAt: 1, items: [{ type: 'agentMessage', id: 'm1', text: '가' }, { type: 'contextCompaction', id: 'c1' }, { type: 'agentMessage', id: 'm2', text: '나' }, { type: 'contextCompaction', id: 'c2' }, { type: 'agentMessage', id: 'm3', text: '다' }] }]);
+  assert.deepEqual(twice.map((e) => e.type), ['ai', 'compact', 'ai', 'compact', 'ai']);
+  assert.equal(new Set(twice.map((e) => e.id)).size, 5, '줄 번호는 모두 다름');
+  const r = codexAgentFromTurns([{ id: 't2', status: 'completed', startedAt: 1, items: [{ type: 'contextCompaction', id: 'c1' }, { type: 'agentMessage', id: 'm2', text: '나' }, { type: 'contextCompaction', id: 'c2' }] }]);
+  assert.equal(r.items.filter((p) => p.compact).length, 2);
+});
+
+test('앞부분 생략 개수: 바이트가 넘쳐 조각을 빼는 동안에도 개수가 그만큼 늘고, 끝쪽만 읽었으면 계속 모름', () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, kind: 'text', text: `${i}`.repeat(150) }));
+  const base = { id: 'a', source: 'claude', rev: 'r', items, dropped: 5 };
+  const full = slimAgentLog(base);
+  assert.equal(full.parts.length, 10);
+  assert.equal(full.dropped, 5, '넘치지 않으면 Mac 이 뺀 개수 그대로');
+  const small = slimAgentLog(base, { budget: 900 });
+  const gone = 10 - small.parts.length;
+  assert.ok(gone > 0, '바이트 때문에 뺌');
+  assert.equal(small.dropped, 5 + gone, '뺀 만큼 더해 보냄');
+  assert.equal(small.partsDropped, gone);
+  assert.equal(slimAgentLog({ ...base, cut: true }, { budget: 900 }).dropped, undefined, '끝쪽만 읽었으면 개수를 모름');
+});
+
+test('앞부분 생략 문구: 조각 수라 "단계"라 하지 않고 영어는 복수형, 할 일이 앞에 남아도 틀리지 않는 말', async () => {
+  const { t, setLocale } = await import('../core/i18n/index.mjs');
+  try {
+    assert.equal(t('ai.agentLog.cutCount', { n: 7 }), '앞의 7개는 빼고 보여요');
+    assert.equal(t('ai.agentLog.cut'), '앞의 것은 빼고 보여요');
+    setLocale('en');
+    assert.equal(t('ai.agentLog.cutCount', { n: 1 }), 'Left out 1 earlier item');
+    assert.equal(t('ai.agentLog.cutCount', { n: 2 }), 'Left out 2 earlier items');
+    assert.equal(t('ai.agentLog.cut'), 'Left out earlier items');
+  } finally { setLocale('ko'); }
+  // 마지막 할 일은 앞쪽이어도 남으니 "앞의 단계"로 말하면 틀려요: 뺀 것은 조각 수이고, 남은 할 일 조각이 앞에 있을 수 있어요
+  const all = [{ id: 'todo', kind: 'todo', items: [] }, ...Array.from({ length: 130 }, (_, i) => ({ id: `t${i}`, kind: 'text', text: 'x' }))];
+  const s = slimAgentLog({ id: 'a', source: 'claude', rev: 'r', items: all });
+  assert.equal(s.parts[0].kind, 'todo', '할 일은 앞에 남음');
+  assert.equal(s.dropped, 130 + 1 - 120, '개수는 뺀 조각 수(단계가 아님)');
 });

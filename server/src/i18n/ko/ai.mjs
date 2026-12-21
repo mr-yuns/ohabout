@@ -1,21 +1,5 @@
 // ai (ko).
 export default {
-  updates: {
-    title: '채널 메시지와 파일',
-    changes: '새 메시지·수정 {n}개',
-    help: '최근 메시지 50개에서 선택해 다음 요청에 붙여요. 지난번 인용 이후의 새 메시지와 인용한 메시지의 수정을 표시해요.',
-    add: '선택한 항목 {n}개 붙이기',
-    loading: '최근 메시지를 불러오고 있어요.',
-    error: '채널 메시지를 불러오지 못했어요.',
-    empty: '최근에 가져올 메시지나 파일이 없어요.',
-    stale: '선택한 메시지가 바뀌었거나 볼 수 없어요. 최신 내용을 확인하고 다시 선택해 주세요.',
-    files: '파일 {n}개',
-    older: '같은 이름의 새 파일이 있어요',
-    new: '새 메시지',
-    edited: '인용 후 수정',
-    pickSince: '지난번 인용 이후 메시지 {n}개 모두 선택',
-    skipped: '한 번에 붙일 수 있는 양을 넘어 {n}개는 선택하지 못했어요.',
-  },
   usage: {
     historyLength: '기록 길이 {pct}%',
     thisRequest: (p, h) => `이 요청에서 ${h.number(p.n)} 토큰`,
@@ -736,10 +720,15 @@ export default {
     work: '한 일',
     result: '결과',
     message: '받은 말: {text}',
+    messageLabel: '받은 말',
+    compacted: '기록을 요약하고 이어 감',
+    thoughts: (p) => `생각 ${p.n}번`,
     loading: '불러오는 중이에요',
     empty: '아직 한 일이 없어요',
     missing: '이 보조 에이전트의 기록을 찾지 못해 작업에 보인 일만 보여요',
-    cut: '길어서 앞부분은 빼고 최근 것만 보여요',
+    cut: '앞의 것은 빼고 보여요',
+    showInChat: '작업에서 보기',
+    cutCount: (p) => `앞의 ${p.n}개는 빼고 보여요`,
     failed: '불러오지 못했어요. 잠시 뒤 다시 열어 주세요',
   },
   // 한도 뒤 자동 이어 가기(설계 4장, electron/limitWait.mjs·LimitWaitCard)
@@ -767,7 +756,8 @@ export default {
     line: '사용 한도에 닿았어요 · {time}에 이어서 해요',
     lineUnknown: '사용 한도에 닿았어요',
     listTail: '{time} 이어서',
-    notify: '{name} 한도가 풀려 이어서 진행해요',
+    notifyWhat: '이어서 진행해요',
+    notifyBody: '사용 한도가 풀렸어요.',
     label: '한도 대기',
   },
 };

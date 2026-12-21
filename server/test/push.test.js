@@ -1019,7 +1019,7 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     const m = f.sent[0];
     assert.equal(m.token, IOS('a'), '보낸 사람 본인의 폰에만');
     const shownTitle = `배포 스크립트 점검하고 ${'가'.repeat(100)}`.slice(0, 80);
-    assert.equal(m.title, `Claude Code · ${shownTitle}`, '줄바꿈·제어·폭 없는 글자를 빼고 80자');
+    assert.equal(m.title, shownTitle, '제목은 세션 제목만(플랫폼 이름 없음), 줄바꿈·제어·폭 없는 글자를 빼고 80자');
     assert.ok(!JSON.stringify(m.data).includes('배포'), '세션 제목은 알림 제목에만(data 에 없음)');
     assert.equal(m.body, '작업이 끝났어요');
     assert.equal(m.threadId, `agent-${key}`);
@@ -1029,7 +1029,7 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     f.sent.length = 0;
     await send({ kind: 'agent_needs_you', key, ai: 'codex', name: 'Codex', need: 'question' });
     await until(() => f.sent.length === 1);
-    assert.deepEqual([f.sent[0].title, f.sent[0].body, f.sent[0].data.need], ['Codex', '답을 기다려요', 'question'], '세션 제목이 없으면 플랫폼 이름만');
+    assert.deepEqual([f.sent[0].title, f.sent[0].body, f.sent[0].data.need], ['에이전트 작업', '답을 기다려요', 'question'], '세션 제목이 없으면 "에이전트 작업"(플랫폼 이름은 받아도 쓰지 않음)');
     // 종류별 끄기: 나를 기다림만 끄면 끝남은 그대로 옴
     await t.prefs(phone, { agentNeedsYou: false });
     assert.equal((await send({ kind: 'agent_needs_you', key: 'codex:other', ai: 'codex', need: 'approval' })).reason, 'off');
@@ -1043,6 +1043,7 @@ test('내 에이전트 세션 알림 POST /api/me/agent-push: Mac 세션만, 본
     await send({ kind: 'agent_done', key: 'cursor:c1', ai: 'cursor', name: 'Cursor', state: 'limit' });
     await until(() => f.sent.length === 1);
     assert.equal(f.sent[0].body, 'Stopped at the usage limit');
+    assert.equal(f.sent[0].title, 'Agent task', '세션 제목이 없으면 받는 기기 언어의 대체 제목');
     // Mac 을 쓰는 중이면 미루고, 그사이 agent_seen 이 오면 버림. 오지 않으면 미룬 뒤에 감
     ws = await socket(t.base, P.a.token);
     ws.send(JSON.stringify({ type: 'active' }));

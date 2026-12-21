@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, SlideGroup } from '../ui.jsx';
+import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, SlideGroup, WorkSpin } from '../ui.jsx';
 import { CountBadge } from '../ui/glass.jsx';
 import ListHead from './ListHead.jsx';
 import PullRefresh from './PullRefresh.jsx';
@@ -69,7 +69,7 @@ function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, to
                     {places > 0 && <span className="svc-row-rooms">{(b.places || []).slice(0, 3).map((p) => <SvcRoomChip key={p.roomId} id={p.roomId} title={roomTitle(p.roomId)} mini />)}{places > 3 && <span className="svc-more">+{places - 3}</span>}</span>}
                   </span>
                   <span className="svc-row-end">
-                    {st.key === 'running' && <i className="spin" aria-hidden="true" />}
+                    {st.key === 'running' && <WorkSpin size="md" />}
                     {st.key === 'failed' && <i className="svc-dot bad" aria-hidden="true" />}
                     {/* 확인할 수는 빨간 숫자 하나로(MX-015: 주황 점·회색 숫자·글로 같은 수가 세 번) */}
                     <CountBadge n={asks} />
@@ -184,7 +184,7 @@ function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
         <div className="svc-hd-name">
           <b>{bot.name}</b>
           {/* 머리 칩은 상태 하나만(소유자 결정 MX-P03). 확인할 수는 목록 줄·홈 탭 배지에만 보여요(r3 D6) */}
-          {status.key === 'running' && <span className="svc-st acc"><i className="spin" aria-hidden="true" />{t('bots.head.working')}</span>}
+          {status.key === 'running' && <span className="svc-st acc"><WorkSpin size="md" />{t('bots.head.working')}</span>}
           {paused && <span className="svc-st"><Icon.Pause size={11} />{t('bots.paused')}</span>}
         </div>
         <small className="svc-hd-sub">

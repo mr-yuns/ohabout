@@ -8,6 +8,11 @@ export const SPIN_NAME = 'spin';
 export const SPIN_MS = 800; // loading.css .spin 의 animation-duration
 export const SPIN_STEPS = 48; // loading.css .spin 의 steps(48)
 export const SPIN_STEP_MS = SPIN_MS / SPIN_STEPS;
+// 'AI가 일하는 중' O 고리(loading.css F, .spin.work > b::before): 2초, 5% 마디(100ms)마다 steps(6) → 칸은 스피너와 같은 16.7ms 예요.
+export const WORK_NAME = 'work-o';
+export const WORK_MS = 2000;
+// 맞추는 움직임과 그 길이: 길이가 다르면(다른 곳에서 같은 이름을 쓰면) 건드리지 않아요.
+const ALIGN = new Map([[SPIN_NAME, SPIN_MS], [WORK_NAME, WORK_MS]]);
 
 /** 시작 시각을 가장 가까운 칸 경계로(ms). */
 export const alignedStart = (start, step = SPIN_STEP_MS) => Math.round(start / step) * step;
@@ -16,8 +21,8 @@ export const alignedStart = (start, step = SPIN_STEP_MS) => Math.round(start / s
 export function alignSpins(anims) {
   let n = 0;
   for (const a of anims || []) {
-    if (a?.animationName !== SPIN_NAME || a.playState !== 'running' || a.startTime == null) continue;
-    if (Number(a.effect?.getComputedTiming?.().duration) !== SPIN_MS) continue;
+    if (!ALIGN.has(a?.animationName) || a.playState !== 'running' || a.startTime == null) continue;
+    if (Number(a.effect?.getComputedTiming?.().duration) !== ALIGN.get(a.animationName)) continue;
     const start = Number(a.startTime);
     const next = alignedStart(start);
     if (Math.abs(next - start) < 0.01) continue;
@@ -35,13 +40,14 @@ export function installSpinSync({ doc = globalThis.document, raf = (f) => global
   if (!doc?.addEventListener) return { realign: () => {}, stop: () => {} };
   const later = (fn) => raf(() => raf(fn));
   const realign = (el = null) => later(() => {
-    try { alignSpins(el ? el.getAnimations?.() : doc.getAnimations?.()); } catch { /* 움직임을 못 읽으면 그대로 둬요(모양은 같음) */ }
+    // O 고리의 점은 가상 요소(::before)라 subtree 로 읽어야 함께 나와요.
+    try { alignSpins(el ? el.getAnimations?.({ subtree: true }) : doc.getAnimations?.()); } catch { /* 움직임을 못 읽으면 그대로 둬요(모양은 같음) */ }
   });
-  const onStart = (e) => { if (e.animationName === SPIN_NAME) realign(e.target); };
+  const onStart = (e) => { if (ALIGN.has(e.animationName)) realign(e.target); };
   // 한 바퀴(0.8초)마다도 확인해요: 멈춘 채 시작했다가 다른 길로 다시 도는 스피너(실측: 채널 머리 흐름 칩)도 한 바퀴 안에 맞춰져요. 맞으면 아무것도 안 해요.
   const onIteration = (e) => {
-    if (e.animationName !== SPIN_NAME) return;
-    try { alignSpins(e.target.getAnimations?.()); } catch { /* 그대로 둬요 */ }
+    if (!ALIGN.has(e.animationName)) return;
+    try { alignSpins(e.target.getAnimations?.({ subtree: true })); } catch { /* 그대로 둬요 */ }
   };
   const onVisible = () => { if (!doc.hidden) realign(); };
   doc.addEventListener('animationstart', onStart, true);

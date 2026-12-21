@@ -13,6 +13,7 @@ import { approvalContext } from '../lib/flow.js';
 import { DEST_LABEL } from '../../electron/ai/permissionRules.mjs';
 import { Markdown } from '../lib/markdown.jsx';
 import { PlatformIcon } from '../components/AgentIcon.jsx';
+import { shownText } from '../lib/serviceBots.js';
 
 /** 승인 창의 '플랫폼' 칸: 아는 플랫폼이면 아이콘 + 이름(플랫폼은 어디서나 아이콘과 함께), 모르면 대신 보일 글만 */
 function PlatformValue({ id, label, fallback }) {
@@ -165,6 +166,11 @@ function ToolApproval({ req, more, onAnswer, onDismiss }) {
   const [remember, setRemember] = useState(false);
   const [rule, setRule] = useState(false);
   const [dest, setDest] = useState(req.rule?.dest || '');
+  // 서비스 봇 확인(재검토 N6): 봇 대화·홈 탭 카드(SvcAskRow)와 같은 차례로 앱이 꺼낸 대상 → 앱이 붙인 까닭 → 에이전트가 적은 까닭(이름표를 붙여 따로).
+  // 대상이 아래 '실행할 명령' 칸과 같으면 한 번만 보여요.
+  const svc = req.svcBot && (req.why !== undefined || req.agentReason !== undefined)
+    ? { target: String(req.target || '').trim() === String(detail || '').trim() ? '' : shownText(req.target, 600), why: shownText(req.why, 600), agent: shownText(req.agentReason, 300) }
+    : null;
   // 머리의 ×는 Esc 와 같습니다: 창만 닫고(onDismiss) 요청은 승인 칸에 남깁니다. 다른 창과 같은 자리·모양(ui.jsx 의 Modal ×).
   const close = onDismiss || (() => onAnswer('deny'));
   return (
@@ -185,7 +191,13 @@ function ToolApproval({ req, more, onAnswer, onDismiss }) {
           {req.cwd && <div><dt>{t('chat.approval.refFolder')}</dt><dd className="mono" title={req.cwd}>{req.cwd}</dd></div>}
         </dl>
         {req.summary && <p className="approval-summary">{req.summary}</p>}
-        {req.reason && <p className="approval-reason">{req.reason}</p>}
+        {svc ? (svc.target || svc.why || svc.agent) && (
+          <div className="approval-svc">
+            {svc.target && <code className="approval-target selectable">{svc.target}</code>}
+            {svc.why && <p className="approval-reason">{svc.why}</p>}
+            {svc.agent && <p className="approval-reason approval-agent selectable"><span className="approval-agent-l">{t('bots.svcChat.agentWrote')}</span>{svc.agent}</p>}
+          </div>
+        ) : req.reason && <p className="approval-reason">{req.reason}</p>}
         {asked && <p className="approval-reason warn">{sentenceLines(warn)}</p>}
         {req.outside && <p className="approval-reason warn">{sentenceLines(t('chat.approval.outside'))}</p>}
         {req.truncated && <p className="approval-reason warn">{sentenceLines(t('chat.approval.tooLong'))}</p>}

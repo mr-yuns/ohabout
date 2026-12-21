@@ -213,10 +213,17 @@ export function pendingTools(messages) {
   return new Set([...used].filter((id) => !done.has(id)));
 }
 
+const MESSAGE_MAX = 2000; // 뒤에 받은 말
+const COMPACT_MAX = 20000; // 대화 요약문(누르면 보이는 원문)
+const cap = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
 /**
- * 기록 줄(claudeHistory·codexHistory 가 만든 것) → { prompt, items, result, more? } (고친 파일은 화면이 items 의 diff 조각으로 모아요)
+ * 기록 줄(claudeHistory·codexHistory 가 만든 것) → { prompt, items, result, more?, dropped? } (고친 파일은 화면이 items 의 diff 조각으로 모아요)
  * 첫 내 말은 받은 지시, 뒤에 온 내 말은 알림 조각, 답 줄의 조각을 이어 붙이고 마지막 답 글은 결과로 따로 둬요.
  * live(아직 도는 중)면 결과를 두지 않고 마지막 글도 대화에 남겨요. pending: 결과가 오지 않은 도구(도는 중으로 되돌림).
+ * 알림 조각의 표시(화면이 모양을 정함, lib/agentDetail.js agentFlow): message(뒤에 받은 말, body 원문) · compact(대화 요약 뒤 이어 감, body 요약문).
+ *   요약은 내 말 줄의 compact(Claude 이어 쓰기 요약문) 이나 type:'compact' 줄(Codex 요약 항목, 글 없음)로 와요. text 는 옛 폰이 그대로 그리는 글이에요.
+ * 조각이 max 를 넘으면 뒤쪽만 남기고 뺀 수를 dropped 로.
  */
 export function agentFromEntries(entries, { live = false, pending = null, max = AGENT_ITEMS_MAX } = {}) {
   const list = (entries || []).filter((e) => e && typeof e === 'object');
@@ -224,10 +231,15 @@ export function agentFromEntries(entries, { live = false, pending = null, max = 
   const items = [];
   let lastAnswer = -1;
   list.forEach((e, i) => {
+    if (e.type === 'compact' || (e.type === 'me' && e.compact)) {
+      const body = String(e.text || '').trim();
+      items.push({ id: `e${i}:compact`, kind: 'notice', compact: true, text: t('ai.agentLog.compacted'), ...(body ? { body: cap(body, COMPACT_MAX) } : {}) });
+      return;
+    }
     if (e.type === 'me') {
       const text = String(e.text || '').trim();
       if (!items.length && !prompt && i === 0) prompt = text;
-      else if (text) items.push({ id: `e${i}:me`, kind: 'notice', text: t('ai.agentLog.message', { text: text.length > 2000 ? `${text.slice(0, 2000)}…` : text }) });
+      else if (text) items.push({ id: `e${i}:me`, kind: 'notice', message: true, body: cap(text, MESSAGE_MAX), text: t('ai.agentLog.message', { text: cap(text, MESSAGE_MAX) }) });
       return;
     }
     if (e.type === 'error') { items.push({ id: `e${i}:err`, kind: 'notice', tone: e.stopped ? 'info' : 'error', text: String(e.text || '') }); return; }
@@ -245,8 +257,14 @@ export function agentFromEntries(entries, { live = false, pending = null, max = 
     items.splice(lastAnswer, 1);
   }
   const cut = items.length > max;
-  return { prompt, items: cut ? items.slice(-max) : items, result, ...(cut ? { more: true } : {}) };
+  return { prompt, items: cut ? items.slice(-max) : items, result, ...(cut ? { more: true, dropped: items.length - max } : {}) };
 }
+
+/**
+ * Claude 이어 쓰기 요약문 줄의 번호(기록 줄 번호 h-<uuid>): 대화가 길어 요약하고 이어 갈 때 Claude Code 가 쓰는 내 말 줄에는
+ * isCompactSummary: true 가 붙어요(보조 에이전트 기록 파일에서 확인, 글 "This session is being continued…"). 글로는 알아보지 않아요.
+ */
+export const compactIds = (messages) => new Set((messages || []).filter((m) => m?.type === 'user' && m.isCompactSummary === true && typeof m.uuid === 'string').map((m) => `h-${m.uuid}`));
 
 /**
  * Claude 보조 에이전트 하나를 읽어요. → { agentId, agentType, title, model, finished, prompt, items, result, cut, rev } 또는 null
@@ -264,7 +282,9 @@ export function readClaudeAgent({ configDir, cwd, sessionId, agentId, toolUseId,
   const read = readAgentLines(spot.file);
   if (!read) return null;
   const pending = live ? pendingTools(read.messages) : null;
-  const body = agentFromEntries(claudeHistory(read.messages), { live, pending });
+  const compact = compactIds(read.messages);
+  const entries = claudeHistory(read.messages).map((e) => (compact.has(e.id) ? { ...e, compact: true } : e));
+  const body = agentFromEntries(entries, { live, pending });
   const m = spot.meta || {};
   const value = {
     agentId: spot.agentId,
@@ -281,12 +301,38 @@ export function readClaudeAgent({ configDir, cwd, sessionId, agentId, toolUseId,
   return value;
 }
 
+/**
+ * Codex 차례 → 기록 줄. 차례 안의 요약 항목(ContextCompactionThreadItem { id, type:'contextCompaction' }, 글 없음)이 있으면
+ * 그 자리에서 차례를 나눠 사이에 { type:'compact' } 줄을 넣어요(codexHistory 는 이 항목을 그리지 않음). 앞 조각은 끝난 차례로 봐요(멈춤·실패 줄은 마지막 조각에만).
+ */
+export function codexAgentEntries(turns, { cwd = '' } = {}) {
+  const out = [];
+  for (const turn of turns || []) {
+    const items = Array.isArray(turn?.items) ? turn.items : [];
+    if (!items.some((it) => it?.type === 'contextCompaction')) { out.push(...codexHistory([turn], { cwd })); continue; }
+    let piece = [];
+    let k = 0;
+    const flush = (last) => {
+      if (piece.length || last) out.push(...codexHistory([{ ...turn, id: k ? `${turn.id}~${k}` : turn.id, items: piece, ...(last ? {} : { status: 'completed' }) }], { cwd }));
+      piece = [];
+      k += 1;
+    };
+    for (const it of items) {
+      if (it?.type !== 'contextCompaction') { piece.push(it); continue; }
+      flush(false);
+      out.push({ id: `h-${it.id || `${turn.id}-c${k}`}`, type: 'compact' });
+    }
+    flush(true);
+  }
+  return out;
+}
+
 /** Codex 자식 대화(보조 에이전트) 하나를 읽어요. turns: 그 대화의 차례(오래된 것부터) */
 export function codexAgentFromTurns(turns, { live = false, cwd = '' } = {}) {
   const list = Array.isArray(turns) ? turns : [];
   const last = list[list.length - 1];
   const running = live || last?.status === 'inProgress';
-  const body = agentFromEntries(codexHistory(list, { cwd }), { live: running });
+  const body = agentFromEntries(codexAgentEntries(list, { cwd }), { live: running });
   const startedAt = Number(list[0]?.startedAt) * 1000 || 0;
   const endedAt = !running ? Number(last?.completedAt) * 1000 || 0 : 0;
   const state = running ? 'running' : last?.status === 'failed' ? 'failed' : last?.status === 'interrupted' ? 'stopped' : list.length ? 'done' : ''; // 작업판 상태 낱말과 같게

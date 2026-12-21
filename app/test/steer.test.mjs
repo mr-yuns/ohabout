@@ -89,7 +89,18 @@ test('Claude 흘려 넣는 입력: uuid 를 돌려주지 않는 판은 queued_tu
 
 test('Codex turn/steer 인자: 스레드·지금 도는 turn·글 입력 항목', () => {
   assert.deepEqual(codexSteerParams('T1', 'turn-9', '이것도 해 줘'), { threadId: 'T1', expectedTurnId: 'turn-9', input: [{ type: 'text', text: '이것도 해 줘', text_elements: [] }] });
+  // 사람이 보낸 말: clientUserMessageId 를 붙여요(Codex 가 그 말의 clientId 로 남겨 예약 실행으로 읽지 않음)
+  assert.deepEqual(codexSteerParams('T1', 'turn-9', '이것도', 'c-1'), { threadId: 'T1', expectedTurnId: 'turn-9', input: [{ type: 'text', text: '이것도', text_elements: [] }], clientUserMessageId: 'c-1' });
+});
 
+test('Codex 사람이 보낸 말에만 매번 새 clientUserMessageId(turn/start·turn/steer), 내부 도우미 요청에는 없음', () => {
+  const src = readRaw(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
+  assert.match(src, /await s\.request\('turn\/steer', codexSteerParams\(tid, target, text, randomUUID\(\)\)/);
+  assert.match(src, /const userTurn = mode === 'chat' && !work && !botRun;/);
+  assert.match(src, /s\.request\('turn\/start', \{ threadId: tid, input: turnInput, \.\.\.pin, \.\.\.extra, \.\.\.\(userTurn \? \{ clientUserMessageId: randomUUID\(\) \} : \{\}\) \}/);
+  // 질문 하나만 하는 내부 요청(옆 스레드)에는 붙이지 않아요
+  const side = src.split('\n').find((l) => l.includes("s.request('turn/start', { threadId: tid, input: [{ type: 'text', text: String(question)"));
+  assert.ok(side && !side.includes('clientUserMessageId'), side);
 });
 
 test('조정부: 내 대화가 도는 동안 보낸 말은 실행부의 통로로 이어 넣고("/" 로 시작해도 명령이 되지 않게), 내 말(steered)로 기록', async () => {

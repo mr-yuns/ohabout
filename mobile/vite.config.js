@@ -13,7 +13,6 @@ const nativeNotices = swiftPins.map(({ identity, state }) => ({
   name: identity, version: state.version, file: here(`./licenses/${identity}-${state.version}.txt`),
 }));
 nativeNotices.push({ name: 'Unicode Emoji 및 CLDR 데이터', version: '18.0', file: here('../app/licenses/unicode-data-license.txt') });
-nativeNotices.push({ name: 'Pretendard 글꼴(SIL OFL 1.1)', version: '1.3.9', file: here('../app/licenses/Pretendard-1.3.9-OFL.txt') });
 const nativePackages = [...readFileSync(here('./ios/App/CapApp-SPM/Package.swift'), 'utf8').matchAll(/node_modules\/([^"]+)/g)]
   .map((match) => here('./node_modules/' + match[1]));
 
@@ -26,7 +25,7 @@ const csp = {
 
 export default defineConfig(({ mode }) => ({
   // 언어 사전은 보는 사람 언어 팩만 먼저 받아요(main.jsx 가 그리기 전에 기다림, app/scripts/i18nPacks.mjs).
-  plugins: [i18nPacks(), preloadDynamic(['/src/boot.jsx'], { fonts: /PretendardVariable[^/]*\.woff2$/ }), react(), csp, dependencyNotices({ native: nativeNotices, nativePackages })],
+  plugins: [i18nPacks(), preloadDynamic(['/src/boot.jsx']), react(), csp, dependencyNotices({ native: nativeNotices, nativePackages })],
   base: './',
   resolve: {
     // 방 핵심은 복사하지 않고 app/core 를 그대로 씁니다. 데스크톱 화면 부품(app/src)도 골라서 씁니다.

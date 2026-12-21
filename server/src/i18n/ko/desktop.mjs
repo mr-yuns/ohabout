@@ -242,6 +242,7 @@ export default {
     attachments: '첨부 파일 {n}개',
     // 그 밖의 macOS 알림
     agent: '에이전트',
+    agentTask: '에이전트 작업',
     approvalWait: '확인을 기다려요',
     approvalWaitArea: '내 에이전트가 확인을 기다리고 있어요',
     askWait: '내 답을 기다려요',
@@ -256,8 +257,7 @@ export default {
     remindOneFallback: '알림을 건 메시지를 확인해 주세요.',
     isolationTitle: '봇 플랫폼 로그인을 확인해 주세요',
     aiDoneSolo: '답했어요',
-    aiDoneSoloBodyNamed: '‘{name}’ 작업에 답이 왔어요.',
-    aiDoneSoloBody: '에이전트 작업에 답이 왔어요.',
+    aiDoneSoloBody: '작업에 답이 왔어요.',
     aiDoneArea: '내 에이전트가 답했어요',
     aiDoneAreaBody: '{where} 내 에이전트가 답했어요.',
     aiDoneAreaBodyPlain: '작업 공간 창에서 확인해 주세요.',

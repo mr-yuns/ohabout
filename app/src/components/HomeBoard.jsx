@@ -4,7 +4,7 @@
 // 줄을 누르면 지금처럼 탭으로 열려요(App 이 그 종류의 목록으로 옮기며 책상을 다시 보여 줌, 열려 있던 탭은 그대로).
 // 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). 작업 목록은 이 Mac 의 기록(window.room.soloList)을 읽고, 서버로는 보내지 않아요.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, CountBadge, GlassPanel, Icon, LoadingText, Odometer, RoomTile } from '../ui.jsx';
+import { Avatar, CountBadge, GlassPanel, Icon, LoadingText, Odometer, RoomTile, WorkSpin } from '../ui.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
@@ -121,7 +121,7 @@ function AgentLine({ it, why, busy, home, onOpen }) {
       <span className="board-row-text" aria-hidden="true">
         <span className="board-row-top"><b>{name}</b><span className="board-when">{shortWhen(at)}</span></span>
         <span className="board-row-sub">
-          <small className={it.need ? `board-need ${it.need}` : ''} title={[agentName(r.ai, t), folder].filter(Boolean).join(' · ')}>{busy && !it.need && <i className="spin sm accent" />}<span>{note || [agentName(r.ai, t), folder].filter(Boolean).join(' · ')}</span></small>
+          <small className={it.need ? `board-need ${it.need}` : ''} title={[agentName(r.ai, t), folder].filter(Boolean).join(' · ')}>{busy && !it.need && <WorkSpin />}<span>{note || [agentName(r.ai, t), folder].filter(Boolean).join(' · ')}</span></small>
           {it.need === 'unread' && <i className="board-dot" />}
         </span>
       </span>

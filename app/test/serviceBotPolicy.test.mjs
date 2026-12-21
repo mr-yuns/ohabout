@@ -180,7 +180,8 @@ test('플랫폼 층(가짜 실행부): 안전 모드는 격리·읽기 전용·�
   c = seen.at(-1);
   assert.equal(c.mode, 'chat');
   assert.deepEqual(c.aiOptions, { permission: 'acceptEdits' });
-  assert.equal(c.askApproval, approve);
+  // 실행부는 승인 요청을 그대로 주인에게 넘겨요('묻기'로 정한 내 MCP 도구만 강제 표시를 붙임, 보안 검토 H2)
+  assert.equal(await c.askApproval({ tool: 'Bash', input: { command: 'ls' } }), 'once');
   await exec({ platform: 'codex', mode: 'owner', permission: 'bypass', cwd: '/wt', prompt: 'p', system: 's', askApproval: approve });
   // 바깥 쓰기 강제 승인(PR 8, 결정 19): 전체 접근은 자동으로 낮추고 승인은 늘 주인(자동 검토 끔). 강제 승인을 끄면(forceAsk: null) 고른 값 그대로
   assert.deepEqual(seen.at(-1).aiOptions, { approval: 'auto', reviewer: 'user' });

@@ -1,21 +1,5 @@
 // ai (en).
 export default {
-  updates: {
-    title: 'Channel messages and files',
-    changes: (p, h) => h.plural(p.n, { one: '1 update', other: '# updates' }),
-    help: 'Choose from the last 50 messages for your next request. Labels show new posts and edits since the messages you last quoted.',
-    add: (p, h) => h.plural(p.n, { one: 'Add 1 item', other: 'Add # items' }),
-    loading: 'Loading recent messages…',
-    error: 'Could not load channel messages.',
-    empty: 'No recent messages or files to add.',
-    stale: 'A selected message changed or is no longer available. Review the latest messages and select again.',
-    files: (p, h) => h.plural(p.n, { one: '1 file', other: '# files' }),
-    older: 'A newer file has the same name',
-    new: 'New',
-    edited: 'Edited since quoted',
-    pickSince: (p, h) => h.plural(p.n, { one: 'Select the 1 message since your last quote', other: 'Select all # messages since your last quote' }),
-    skipped: (p, h) => h.plural(p.n, { one: '1 message was left out because the selection would be too large.', other: '# messages were left out because the selection would be too large.' }),
-  },
   usage: {
     historyLength: 'History length {pct}%',
     thisRequest: (p, h) => h.plural(p.n, { one: '# token this request', other: '# tokens this request' }),
@@ -736,10 +720,15 @@ export default {
     work: 'Work',
     result: 'Result',
     message: 'Message received: {text}',
+    messageLabel: 'Message',
+    compacted: 'Summarized the history and kept going',
+    thoughts: (p, h) => h.plural(p.n, { one: 'Thought once', other: 'Thought # times' }),
     loading: 'Loading',
     empty: 'Nothing done yet',
     missing: 'Couldn’t find this sub-agent’s conversation, so only the work shown in the chat is here',
-    cut: 'It’s long, so only the latest part is shown',
+    cut: 'Left out earlier items',
+    showInChat: 'Show in chat',
+    cutCount: (p, h) => h.plural(p.n, { one: 'Left out # earlier item', other: 'Left out # earlier items' }),
     failed: 'Couldn’t load it. Try opening it again in a moment.',
   },
   // Continue after a usage limit (design ch. 4, electron/limitWait.mjs·LimitWaitCard)
@@ -767,7 +756,8 @@ export default {
     line: 'Hit the usage limit · continuing at {time}',
     lineUnknown: 'Hit the usage limit',
     listTail: 'Continues {time}',
-    notify: '{name} limit reset · continuing',
+    notifyWhat: 'Continuing',
+    notifyBody: 'The usage limit has reset.',
     label: 'Waiting for limit',
   },
 };

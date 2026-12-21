@@ -114,10 +114,9 @@ test('글자 굵기는 600 이하(400·500·600)', () => {
   assert.deepEqual(bad, []);
 });
 
-test('Pretendard 가변 글꼴을 @font-face 로 연결하고 --font 맨 앞에 둠, Mac·폰이 tokens.css 를 맨 먼저 읽음', () => {
-  const fonts = readFileSync(new URL('theme/fonts.css', dir), 'utf8');
-  assert.match(fonts, /font-family: 'Pretendard';[\s\S]*PretendardVariable\.woff2[\s\S]*font-weight: 45 920;/);
-  assert.match(tokens, /--font: 'Pretendard', /);
+test('--font 는 기기 기본 글꼴(Claude·Codex 앱과 같음), Mac·폰이 tokens.css 를 맨 먼저 읽음', () => {
+  assert.match(tokens, /--font: -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Segoe UI', 'Malgun Gothic', 'Noto Sans KR', sans-serif;/);
+  assert.doesNotMatch(tokens, /Pretendard/);
   const main = readFileSync(new URL('main.jsx', dir), 'utf8');
   assert.ok(main.indexOf("./theme/tokens.css") > 0 && main.indexOf("./theme/tokens.css") < main.indexOf("./styles.css"));
   assert.match(main, /dataset\.theme = darkQuery\.matches \? 'dark' : 'light'/);

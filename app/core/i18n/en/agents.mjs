@@ -338,6 +338,7 @@ export default {
     restarted: (p, h) => h.plural(p.n, { one: 'Claude Code restarted because its run settings changed. # background run that was going was stopped.', other: 'Claude Code restarted because its run settings changed. # background runs that were going were stopped.' }),
     deferred: 'A background run is in progress, so the changed run settings will apply after it finishes.',
     guardReason: "It's a protected file (.git, .claude, CLAUDE.md, and so on), so it always asks.",
+    guardReasonBot: "It's a protected file (.git, .claude, CLAUDE.md, and so on), so the owner's confirmation is needed. With \"Decide for me\" or \"Full access\", that approval mode decides instead.",
   },
   progress: {
     thinking: 'Thinking',

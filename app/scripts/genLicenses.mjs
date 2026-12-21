@@ -11,7 +11,6 @@ const TEXT_MAX = 24000;
 const OPEN = /^(MIT|MIT-0|ISC|BSD-[23]-Clause|Apache-2\.0|0BSD|BlueOak-1\.0\.0|CC0-1\.0|CC-BY-4\.0|Unlicense|MPL-2\.0|OFL-1\.1|Unicode-3\.0|Python-2\.0|WTFPL)$/;
 const isOpen = (license) => String(license).replace(/[()]/g, '').split(/\s+(?:OR|AND)\s+/).every((l) => OPEN.test(l.trim()));
 const EXTRA = [
-  { file: 'Pretendard-1.3.9-OFL.txt', name: 'Pretendard', version: '1.3.9', license: 'OFL-1.1' },
   { file: 'standardwebhooks-1.1.1.txt', name: 'Standard Webhooks', version: '1.1.1', license: 'MIT' },
   { file: 'orca-agent-icons-MIT.txt', name: 'Orca 에이전트 아이콘', version: '', license: 'MIT' },
   { file: 'unicode-data-license.txt', name: 'Unicode 데이터', version: '', license: 'Unicode-3.0' },

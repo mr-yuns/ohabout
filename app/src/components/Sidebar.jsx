@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sameProps } from '../lib/sameProps.js';
-import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, SlideGroup } from '../ui.jsx';
+import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, SlideGroup, WorkSpin } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
@@ -143,7 +143,7 @@ const RoomRow = memo(function RoomRow({ r, user, active, online, ai, draft, onSe
           {/* 내 AI·나를 부른 글·쓰던 글 표시(이 Mac 에서만 보임). 마우스를 올리면 무슨 표시인지 알려 줍니다. */}
           {marks.map((k) => (
             <span key={k.kind} className={`room-mark ${k.kind}`} title={k.title} aria-label={k.title}>
-              {k.kind === 'wait' ? <Icon.Shield size={12} /> : k.kind === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : k.kind === 'draft' ? <Icon.Edit size={12} /> : <><Icon.At size={12} />{k.n > 1 ? (k.n > 99 ? '99+' : k.n) : ''}</>}
+              {k.kind === 'wait' ? <Icon.Shield size={12} /> : k.kind === 'busy' ? <WorkSpin /> : k.kind === 'draft' ? <Icon.Edit size={12} /> : <><Icon.At size={12} />{k.n > 1 ? (k.n > 99 ? '99+' : k.n) : ''}</>}
             </span>
           ))}
           {r.openRequests > 0 && <span className="badge accent">{t('space.menu.decisions', { n: r.openRequests })}</span>}

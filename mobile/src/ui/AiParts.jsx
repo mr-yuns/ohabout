@@ -9,7 +9,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { Markdown } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
-import { questionAnswer, QUESTION_STATE_LABEL } from '@app/lib/aiParts.js';
+import { questionAnswer, QUESTION_STATE_LABEL, steerFits } from '@app/lib/aiParts.js';
 import { useAiView } from '@app/lib/aiView.js';
 import { copyText } from '@app/lib/copy.js';
 import { awayFromBottom } from '@app/lib/toBottom.js';
@@ -31,6 +31,7 @@ import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
 import { AiDock, DockProvider, LiveParts, LiveText, TaskBoard, TodoStrip, TurnParts, useDock } from './AiSteps.jsx';
 import { LimitCard, StatusStrip, TasksOpen } from './AiTasks.jsx';
 import { autoNote, bgEntryText, bgSummary, clock, foldBgEdits } from '@app/lib/aiTasks.js';
+import { liveSegments, placeSteers } from '@app/lib/steerOrder.js';
 import { ScopeFeed } from './aiFeed.js';
 import { AgentOpen, rememberScope, scopeName as scopeKeyOf } from './agentOpen.js';
 import { agentRefOfTask } from '@app/lib/agentPane.js';
@@ -280,9 +281,10 @@ export function QuestionCard({ p }) {
 
 
 // 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 접은 한 줄·단계 줄로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
+// 일하는 중에 끼워 넣은 말로 나눈 차례(@app/lib/steerOrder.js)의 마지막 줄은 앞 묶음에서 일을 이미 그렸으면 요약 한 줄을 다시 두지 않아요.
 function Work({ e, ai, me, mode, answer }) {
   if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} counts={e.counts || null} ai={ai} me={me} failed={e.type === 'error'} />;
-  if (!e.note) return null;
+  if (!e.note || e.turnParts?.length) return null;
   return e.type === 'error' ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p>
     : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
 }
@@ -318,6 +320,11 @@ export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, 
       </div>
     );
   }
+  // 일하는 중에 내 말을 끼워 넣은 차례에서 그 말 앞까지 한 일(Mac 과 같은 자리). 답·바뀐 파일은 차례의 마지막 줄에 그대로.
+  // 첫 끼워 넣은 말의 자리가 앞에서 뺀 단계 안이면 일 없이 "앞의 N단계 생략" 한 줄만(말풍선 위에)
+  if (e.type === 'aiSteps') {
+    return <div className="ai-row ai"><div className="ai-card">{e.parts?.length ? <Work e={e} ai={ai} me={me} mode={mode} answer={false} /> : e.partsDropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: e.partsDropped })}</p> : null}</div></div>;
+  }
   if (e.type === 'ai') {
     return (
       <div className="ai-row ai">
@@ -325,13 +332,14 @@ export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, 
           {/* 요청 없이 이어 온 답(Mac 과 같은 줄): 백그라운드 작업이 끝나 스스로 답함 → "‘X’ 끝남 · 4분 12초 ›" */}
           {e.auto === true ? <AutoNote e={e} /> : null}
           <Work e={e} ai={ai} me={me} mode={mode} answer={!!e.text} />
-          <Markdown html text={e.text} names={[]} me={me?.name} />
+          {/* shownText: 끼워 넣은 말로 나눈 차례에서 앞 묶음에 이미 보인 답을 뺀 글(@app/lib/steerOrder.js). 복사는 원래 글 */}
+          <Markdown html text={e.shownText ?? e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
           {e.changed || e.bgEdits ? <ChangedRow e={e} between={e.bgEdits ? bgSummary(e.bgEdits, Array.isArray(e.changedNames) ? e.changedNames : []).n : 0} more={e.bgEdits ? <BgEditList items={e.bgEdits} /> : null} /> : null}
           <ToolImages refs={e.images} />
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
-          {e.parts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
+          {e.parts?.length || e.turnParts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
           {extra ? extra(e) : null}
           {copyRow(e.text)}
         </div>
@@ -439,19 +447,30 @@ function ToolImage({ r }) {
  * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. 답 글이 흐르는 동안은 자라는 글이 곧 표시라 따로 두지 않아요.
  * 기다리는 승인 카드는 입력칸 위 승인 칸(AiDock)에 있고, 여기에는 그 자리의 한 줄만 남아요. 할 일은 입력칸 위 줄(TodoStrip)이 맡아요.
  */
-export function LiveCard({ ai, scope = null, live, activity, me }) {
+export function LiveCard({ ai, scope = null, live, activity, me, steered = null, toast = null }) {
   const { t } = useT();
   const parts = live.parts;
+  // 이 차례에 끼워 넣은 내 말(steered): 그때까지 한 일 다음에 말풍선, 그 뒤의 일은 그 아래 카드에(Mac 과 같은 자리)
+  const segs = liveSegments(parts, steered, { dropped: live.droppedIds }); // 자리가 받지 않은(앞에서 뺀) 조각이면 맨 앞
+  const tail = segs.at(-1).parts;
   const hasText = parts.some((p) => p.kind === 'text' && !p.sub && p.text);
   const waiting = parts.some((p) => p.kind === 'approval' && p.state === 'pending');
   const runningTool = parts.some((p) => (p.kind === 'tool' || p.kind === 'diff') && p.status === 'running');
   const thinking = !runningTool && !hasText && !waiting && parts.some((p) => p.kind === 'thinking' && !p.done); // 생각 줄 자체가 반짝이므로 진행 줄은 두지 않음
   if (!live.on && !parts.length && !activity) return null;
+  const dropped = live.dropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: live.dropped })}</p> : null;
   return (
+    <>
+    {segs.slice(0, -1).map((seg, k) => (
+      <React.Fragment key={seg.me.id}>
+        {seg.parts.length || (k === 0 && dropped) ? <div className="ai-row ai live"><div className="ai-card">{k === 0 ? dropped : null}<LiveParts parts={seg.parts} on={false} ai={ai} scope={scope} me={me} awaiting={waiting} /></div></div> : null}
+        <AiEntry e={seg.me} ai={ai} me={me} toast={toast} />
+      </React.Fragment>
+    ))}
     <div className="ai-row ai live" aria-live="polite">
       <div className="ai-card">
-        {live.dropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: live.dropped })}</p> : null}
-        <LiveParts parts={parts} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} />
+        {segs.length === 1 ? dropped : null}
+        <LiveParts parts={tail} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} />
         <ToolImages refs={parts.flatMap((p) => (Array.isArray(p.images) ? p.images : []))} />
         {parts.filter((p) => p.kind === 'question').map((q) => <QuestionCard key={q.id} p={q} />)}
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
@@ -459,6 +478,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
         {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><Shimmer text={activityLine(activity)} /></p> : null}
       </div>
     </div>
+    </>
   );
 }
 
@@ -759,7 +779,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const limit = platformOf(limits, ai);
   const s = useAiScope({ room, remote, scope });
   // 그릴 기록: 차례 사이 편집 줄은 다음 답의 바뀐 파일 줄에 합치거나 회색 한 줄로 묶어요(설계 agent-activity D2, 저장은 그대로)
-  const rows = useMemo(() => foldBgEdits(s.entries), [s.entries]);
+  // 일하는 중에 끼워 넣은 내 말은 보낸 자리(그때까지 한 일 다음)에(@app/lib/steerOrder.js, Mac 과 같음). 도는 차례의 것은 진행 칸 사이에(steered).
+  const liveSid = s.live.on ? s.live.streamId || null : null;
+  const { rows, live: steered } = useMemo(() => placeSteers(foldBgEdits(s.entries), { liveStreamId: liveSid }), [s.entries, liveSid]);
   // 입력칸 위 상태 줄의 작업 시트(대화 안 "‘X’ 끝남" 줄도 열어요) · 끝남 글은 내 마지막 말 뒤에 끝난 작업만
   const [tasksOpen, setTasksOpen] = useState(false);
   const openTasks = useMemo(() => (s.extra.tasks.length ? () => setTasksOpen(true) : null), [s.extra.tasks.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -837,7 +859,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   // [지금 보내기]는 보내는 동안 막아요(빨리 두 번 눌러 대기 요청 두 개가 끼워 넣어지지 않게, Mac 도 본 번호로 한 번 더 확인)
   const [promoting, setPromoting] = useState(false);
   const promotingRef = useRef(false);
-  const queueAction = steerMode && s.queueSteer ? {
+  // 첫 대기 요청을 지금 넣을 수 있는지는 Mac 대기 줄과 같은 판단(steerFits): 대기 중에 플랫폼을 바꾼 요청이면 처음부터 [지금 보내기] 없이 "차례를 기다려요"만
+  const queueFits = s.queueSteer && steerFits({ canSteer: true, steerAi: s.queueAi }, s.extra);
+  const queueAction = steerMode && queueFits ? {
     label: t(steerMode === 'plan' ? 'mobile.aiParts.sendQueuedPlan' : 'mobile.aiParts.sendQueuedNow'),
     pending: promoting,
     run: async () => {
@@ -916,7 +940,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
           {rows.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} toast={toast} />)}
-          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
+          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} steered={steered} toast={toast} />
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
           {pull.indicator}
         </div>

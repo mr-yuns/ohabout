@@ -68,6 +68,7 @@ import { taskCreator } from './stageRoles.mjs';
 import { linkList } from './roomLink.mjs';
 import { AiLive } from './aiLive.mjs';
 import { finalParts } from './ai/feed.mjs';
+import { steerAnchor } from '../src/lib/steerOrder.js';
 import { readClaudeAgent, codexAgentFromTurns } from './ai/agentLog.mjs';
 import { folderChanges, mayChangeFolder, snapshotFolder } from './folderChanges.mjs';
 import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, autoAnswerNotice } from './autoAnswer.mjs';
@@ -276,6 +277,7 @@ export class Orchestrator extends EventEmitter {
     this.running = new Map();
     this.jobs = new Map(); // roomId -> 지금 도는 작업의 중단 장치
     this.steers = new Map(); // roomId -> { key, send } 지금 도는 내 대화·흐름 작업에 말을 이어 넣는 통로(실행부가 알려 줌, 그 실행이 끝나면 지움)
+    this.steerSpots = new Map(); // roomId -> { streamId, list: [{ id, after }] } 지금 차례에 끼워 넣은 말의 자리(답 줄의 steers 로 남김, steerOrder.js)
     this.mentionJobs = new Set();
     this.handled = new Set();
     this.questionRuns = new Map(); // 질문별로 줄에 서 있거나 실행 중인 조사
@@ -520,6 +522,7 @@ export class Orchestrator extends EventEmitter {
     for (const list of this.waiting.values()) for (const it of list) { it.cancelled = true; it.open?.(); }
     this.waiting.clear();
     this.live.clear();
+    this.steerSpots.clear();
     for (const a of this.aborts) a.abort();
     this.aborts.clear();
     this.jobs.clear();
@@ -607,7 +610,7 @@ export class Orchestrator extends EventEmitter {
     this.claudeLive.close(roomId, reason);
     clearTimeout(this.bgEdits.get(roomId)?.timer);
     this.bgEdits.delete(roomId);
-    for (const byRoom of [this.roomAi, this.titles, this.sentStatus, this.sentReview, this.roomAllowed, this.steers]) byRoom.delete(roomId);
+    for (const byRoom of [this.roomAi, this.titles, this.sentStatus, this.sentReview, this.roomAllowed, this.steers, this.steerSpots]) byRoom.delete(roomId);
     for (const key of [...this.limitNoted.keys()]) if (key.startsWith(`${roomId}:`)) this.limitNoted.delete(key);
     return settled;
   }
@@ -1629,7 +1632,7 @@ export class Orchestrator extends EventEmitter {
       // 이 차례가 일지에 남긴 차례 항목(F3: 공유하면 그때부터 봇에게 요약을 보여요)
       const turnSeq = (this.workspaces.readJournal?.(roomId) || []).filter((x) => x.kind === 'turn' && x.seq > before).at(-1)?.seq;
       const journal = [this.logs.readLog(roomId).find((x) => x.id === meId)?.handoffJournal, turnSeq].filter(Number.isSafeInteger);
-      const row = this.logs.appendLog(roomId, { type: 'ai', text: withoutActivity(text), streamId, ...this.live?.tookOf(roomId, streamId), handoff: { ...(delivery.items ? { items: delivery.items } : {}), ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
+      const row = this.appendTurn(roomId, { type: 'ai', text: withoutActivity(text), streamId, ...this.live?.tookOf(roomId, streamId), handoff: { ...(delivery.items ? { items: delivery.items } : {}), ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
         ...(answer.partial ? { partial: true } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
     }, { private: true, long: true, queued: { kind: 'handoff', text: `「${entry.title}」 ${entry.fromTask ? HANDOFF_TEXT.carryEntry : HANDOFF_TEXT.entryLabel}` } }).catch((e) => {
@@ -3228,7 +3231,7 @@ export class Orchestrator extends EventEmitter {
               const sub = (this.live.extra(roomId).tasks || []).filter((x) => x.state === 'limit').length; // 함께 한도로 멈춘 보조 에이전트(작업판)
               try { this.limitWait.hit(roomId, { platform: errAi || '', kind: e.limitKind || '', resetAt, sub, title: this.scopeTitle(roomId) }); } catch (err) { appLog.warn('limit', '한도 기다림을 걸지 못했어요', err); } // hangul-ok: 이 Mac 의 기록(appLog)
             }
-            this.emit('log', roomId, this.logOf(roomId).appendLog(roomId, { type: 'error', stopped, ...(limited ? { limit: { resetAt } } : {}), ...(queued?.kind === 'chat' ? { userEntryId: item.id } : {}), text: quit ? t('notes.local.orch.quitStopped', { undo: !!e?.undo }) : stopped ? t('notes.local.orch.taskStopped') : t('notes.local.orch.taskFailed', { msg }), ...(!stopped && e?.detail ? { detail: String(e.detail).slice(-4000) } : {}), questionId: questionId || undefined, retry: !!questionId, ...(e?.undo ? { undo: e.undo } : {}), ...(e?.changed?.length ? { changed: e.changed } : {}), ...(parts.length ? { parts, streamId: this.live.streamId(roomId) } : {}) }));
+            this.emit('log', roomId, this.appendTurn(roomId, { type: 'error', stopped, ...(limited ? { limit: { resetAt } } : {}), ...(queued?.kind === 'chat' ? { userEntryId: item.id } : {}), text: quit ? t('notes.local.orch.quitStopped', { undo: !!e?.undo }) : stopped ? t('notes.local.orch.taskStopped') : t('notes.local.orch.taskFailed', { msg }), ...(!stopped && e?.detail ? { detail: String(e.detail).slice(-4000) } : {}), questionId: questionId || undefined, retry: !!questionId, ...(e?.undo ? { undo: e.undo } : {}), ...(e?.changed?.length ? { changed: e.changed } : {}), ...(parts.length ? { parts, streamId: this.live.streamId(roomId) } : {}) }));
           }
         }
         if (propagate) throw e;
@@ -3241,6 +3244,7 @@ export class Orchestrator extends EventEmitter {
         if (this.jobs.get(roomId) === abort) this.jobs.delete(roomId);
         if (this.running.get(roomId)?.id === item.id) {
           this.running.delete(roomId);
+          this.steerSpots.delete(roomId); // 답 줄 없이 끝난 차례(답 없음·멈춤·실패)의 끼워 넣은 자리도 여기서 비움
           this.live.end(roomId);
         }
         this.reportStatus(roomId);
@@ -4494,7 +4498,7 @@ export class Orchestrator extends EventEmitter {
       if (answer.permissionMode) this.keepPermission(roomId, answer.permissionMode);
       if (answer.codexMode) this.keepCodexMode(roomId, answer.codexMode);
       const activityPost = reviewed || signal?.aborted || workspaceOpening || attach?.revalidatePosted ? null : await this.postReadyActivity(roomId, answerText, `ai-panel-activity-${roomId}-${streamId}`);
-      const row = this.logs.appendLog(roomId, { type: 'ai', text: answerText, ...decisionReview, ...this.live?.tookOf(roomId, streamId), ...(activityPost ? { activityPost } : {}), ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}), ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.roomContext ? { roomContext: answer.roomContext } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.appendTurn(roomId, { type: 'ai', text: answerText, ...decisionReview, ...this.live?.tookOf(roomId, streamId), ...(activityPost ? { activityPost } : {}), ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}), ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.roomContext ? { roomContext: answer.roomContext } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
       background?.bind(row);
       if (!signal.aborted) this.limitWait?.succeeded(roomId);
@@ -4704,7 +4708,7 @@ export class Orchestrator extends EventEmitter {
 
   /**
    * 보조 에이전트 하나의 상세(설계 agent-activity P4). ref: { taskId?(작업판 번호), toolUseId?(대화의 도구 호출 번호), thread?(Codex 자식 대화), rev?(화면이 가진 판) }
-   * → { id, kind, title?, agentType?, model?, state?, startedAt?, endedAt?, note?(진행 요약), prompt?, items?, result?, error?, cut?, more?, rev, source } 또는 { same: true, rev }(바뀐 것 없음).
+   * → { id, kind, title?, agentType?, model?, state?, startedAt?, endedAt?, note?(진행 요약), prompt?, items?, result?, error?, cut?, more?, dropped?, rev, source } 또는 { same: true, rev }(바뀐 것 없음).
    * Claude 는 작업판 줄과 그 세션의 보조 에이전트 기록(agentLog.mjs), Codex 는 자식 대화의 차례. 읽을 것이 없으면(ACP·기록 없음) source 'none' 으로
    * 작업판 줄만 돌려주고, 화면이 대화 조각(그 줄 아래의 일)으로 채워요. 읽기만 합니다.
    */
@@ -5038,7 +5042,7 @@ export class Orchestrator extends EventEmitter {
       if (!answer) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
       const autoTask = this.recentTaskName(scope);
-      const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: true, ...(autoTask ? { autoTask } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.appendTurn(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: true, ...(autoTask ? { autoTask } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', scope, row);
       background.bind(row);
       this.limitWait?.succeeded(scope);
@@ -5060,7 +5064,7 @@ export class Orchestrator extends EventEmitter {
       const answer = await this.runAi(scope, RESUME_PROMPT, { streamId, mode: 'chat', signal, onBackgroundParts: background?.record, promptUuid: crypto.randomUUID(), nameHint: '' });
       if (!answer) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
-      const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.appendTurn(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', scope, row);
       background?.bind(row);
       if (!signal.aborted) this.limitWait?.succeeded(scope);
@@ -5116,6 +5120,7 @@ export class Orchestrator extends EventEmitter {
     if (!handle) return { ok: false, reason: 'busy' };
     await checkRemoteConsent(handle.ai, roomId);
     const uuid = handle.ai === 'claude' && handle.userEntryId ? crypto.randomUUID() : undefined;
+    const turn = this.live?.streamId(roomId); // 보내기 전의 차례: 보내는 사이 차례가 바뀌면 자리를 남기지 않아요(끝에 그림)
     let ok = false;
     try {
       const tail = handle.work ? '\n\n끝낼 때는 처음 요청한 답 형식([상태]·[결과]·[넘길 내용]·[증거]·[질문]·[메모])으로 이 할 일의 전체 결과를 다시 적어 주세요.' : ''; // hangul-ok: AI 프롬프트(일하는 중에 더한 말의 꼬리)
@@ -5125,8 +5130,41 @@ export class Orchestrator extends EventEmitter {
     }
     if (!ok) return { ok: false, reason: 'busy' };
     if (onAccepted?.() === false) return { ok:true };
-    this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'me', text: body, steered: true, ...(handle.work ? { flowWork: true } : {}), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) }));
+    this.emit('log', roomId, this.noteSteer(roomId, this.logs.appendLog(roomId, { type: 'me', text: body, steered: true, ...this.steerSpot(roomId, turn), ...(handle.work ? { flowWork: true } : {}), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) })));
     return { ok: true };
+  }
+
+  /**
+   * 끼워 넣은 말의 자리(app/src/lib/steerOrder.js): 지금 차례(streamId)와 그때 마지막 진행 조각의 번호(afterPart, 없으면 '').
+   * turn: 보내기 전에 읽어 둔 차례. 보내는 사이 차례가 끝나거나 바뀌었으면 {}(자리 없이 남아 끝에 그림).
+   * 화면은 이 자리에 그 말을 그려요(기록에는 차례의 답 줄보다 먼저 남지만, 그때까지 한 일 다음·그 뒤의 일 앞에 보임).
+   */
+  steerSpot(scope, turn) {
+    const streamId = this.live?.streamId(scope);
+    return streamId && streamId === turn ? { streamId, afterPart: steerAnchor(this.live.parts(scope)) } : {};
+  }
+  /** 끼워 넣은 내 말 줄을 그 차례의 자리 목록에 더해 둡니다(답 줄에 steers 로 남김, 폰이 조각 번호를 새로 매겨도 그 자리에 그리게). → 그 줄 */
+  noteSteer(scope, entry) {
+    if (!entry?.streamId || typeof entry.afterPart !== 'string' || !this.steerSpots) return entry;
+    const cur = this.steerSpots.get(scope);
+    const list = cur?.streamId === entry.streamId ? cur.list : [];
+    list.push({ id: String(entry.id), after: entry.afterPart });
+    this.steerSpots.set(scope, { streamId: entry.streamId, list });
+    return entry;
+  }
+  /**
+   * 차례의 답 줄(ai·error)을 기록에 남겨요. 그 차례에 끼워 넣은 말의 자리(steers)를 함께 실어요(폰이 그 자리에 그림, app/src/lib/steerOrder.js).
+   * 차례의 답 줄은 모두 이 길로 써요(내 대화·넘겨받은 요청·스스로 이은 답·한도 뒤 이어 하기·흐름 작업·멈춤·실패, 홈 세션의 appendReply). → 그 줄
+   */
+  appendTurn(scope, entry) {
+    return this.logOf(scope).appendLog(scope, { ...entry, ...this.steersOf(scope, entry?.streamId) });
+  }
+  /** 차례의 답 줄(ai·error)에 붙일 자리 목록: { steers } 또는 {}. 한 번 꺼내면 지웁니다. */
+  steersOf(scope, streamId) {
+    const cur = this.steerSpots?.get(scope);
+    if (!cur || !streamId || cur.streamId !== streamId) return {};
+    this.steerSpots.delete(scope);
+    return { steers: cur.list };
   }
 
   // 놓친 내용 요약: 안 읽은 구간의 글을 내 AI 에게 데이터로 넘겨 요약하게 하고, 결과는 "내 AI" 창(이 Mac 의 비공개 기록)에만 남깁니다.
@@ -5164,7 +5202,7 @@ export class Orchestrator extends EventEmitter {
       // 요약에는 투표·사다리 제안이 없습니다. 방의 글을 따라 쓴 블록이 있어도 빼고 남깁니다.
       // 안전 실행 결과라 내보내기 검사를 거쳐요(내 기록에서 [공유]로 방에 올릴 수 있어서). 가리지 못하면 요약을 남기지 않아요.
       const text = this.screenPrivate(roomId, withoutActivity(answer.text), 'summary');
-      this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text, ...(answer.partial ? {partial:true} : {}), streamId, ...this.live?.tookOf(roomId, streamId), summary: true, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}) }));
+      this.emit('log', roomId, this.appendTurn(roomId, { type: 'ai', text, ...(answer.partial ? {partial:true} : {}), streamId, ...this.live?.tookOf(roomId, streamId), summary: true, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}) }));
     }, { private: true, queued: { kind: 'summary', text: ask }, why: 'summary' });
     return { count: used + skipped };
   }

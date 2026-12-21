@@ -14,12 +14,15 @@ import { Entry } from './WordGames.jsx';
 import { PlatformIcon } from './AgentIcon.jsx';
 import { SlideGroup } from '../ui/slide.jsx';
 import './secretGames.css';
+import { WorkSpin } from '../ui.jsx';
 
 const BTN = {
   mac: { base: 'btn sm', primary: 'btn sm primary', text: 'btn text sm' },
   phone: { base: 'btn small', primary: 'btn small primary', text: 'btn small text' },
 };
+// 사람이 누른 단추의 처리 중은 C 스피너(강조색 호), AI 심판이 판정하는 중인 줄은 일하는 중 O 고리(loading.css F)예요.
 const Spin = () => <i className="spin sm accent" aria-hidden="true" />;
+const Work = () => <WorkSpin />;
 const MAC_SHOW_MS = 5000;
 
 /** 숨은 역할 카드 몸. api(method, path, body): 방 서버 호출. Panel: 작은 창 부품({ title, note, onClose, children }). onThread(): 카드 스레드 열기. */
@@ -198,7 +201,7 @@ function Liar({ game, nameOf, face, meId, live, busy, send, b, joined, mine, mod
       ) : null}
       {running && p === 'guess' && st.liar === meId && live ? <Entry key="guess" autoFocus placeholder={t('games.secretUi.guessPlaceholder', { category: cat })} label={t('games.secretUi.word')} b={b} busy={busy} maxLength={30}
         onSend={(text) => send({ path: 'move', body: { kind: 'guess', data: { text } } }, 'entry')} /> : null}
-      {running && !game.consentRequired && p === 'judging' ? <p className="secret-note" role="status"><Spin />{game.referee ? t('games.secretUi.judgingBot', { guess: st.guess, name: nameOf(game.referee.userId) }) : t('games.secretUi.judgingReferee', { guess: st.guess })}</p> : null}
+      {running && !game.consentRequired && p === 'judging' ? <p className="secret-note" role="status"><Work />{game.referee ? t('games.secretUi.judgingBot', { guess: st.guess, name: nameOf(game.referee.userId) }) : t('games.secretUi.judgingReferee', { guess: st.guess })}</p> : null}
       {ended && st.votes?.length ? <p className="secret-note">{st.votes.map((v) => t(v.round === 2 ? 'games.secretUi.tallyAgain' : 'games.secretUi.tally', { list: Object.entries(v.counts).sort((a, c) => c[1] - a[1]).map(([id, n]) => `${nameOf(Number(id))} ${n}`).join(' · ') })).join(' / ')}</p> : null}
     </>
   );
