@@ -49,6 +49,7 @@ import { knowsMember } from '@app/lib/spaces.js';
 import { applyMessageCreated } from '@app/lib/roomListEvents.js';
 import { clearReadSent, onReadDone, onReadStale, threadViewNow } from './roomRead.js';
 import { listAction, loadListGuarded } from './roomListSync.js';
+import { latestListRead } from '@app/lib/latest.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
 import { pushRoute } from './pushRoute.js';
@@ -295,6 +296,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 목록을 받는 동안 온 사건 기록(roomListSync.js replayEvents): 응답 위에 다시 적용해서 방금 반영한 새 글을 덮지 않게 해요.
   const listJournal = useRef([]);
   const listLoads = useRef(0);
+  const listRead = useMemo(latestListRead, []); // 겹친 목록 받기는 마지막에 시작한 것의 응답만 써요(Mac 과 같음)
   const loadListRef = useRef(null);
   const againTimer = useRef(null);
   const missedRooms = useRef(new Set()); // 목록에 없어 한 번 다시 받은 방(받지 못하면 비워서 다음 글에 다시 받아요)
@@ -304,6 +306,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     try {
       await loadListGuarded({
         fetchAll: () => Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]),
+        read: listRead,
         journal: () => listJournal.current,
         shown: ([, r]) => shownRooms(r.rooms || [], tNow),
         commit: ([s], list) => { setSpaces(s.spaces || []); setRooms(list); },
@@ -386,10 +389,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     // 열쇠를 새로 받으면 목록과 내 차례(질문·판정 제목)를 다시 풀어 옵니다.
     const onKeys = () => { soon(); loadTurn(); };
     // 이 폰이 보낸 읽음이 서버에 닿으면 그 방의 안 읽음·멘션을 그 자리에서 지워요(맨 아래까지 받은 방 본문만, 아니면 다시 받아요).
-    const offRead = onReadDone((roomId, threadId, complete) => {
+    const offRead = onReadDone((roomId, threadId, complete, lastId) => {
       if (threadId) return;
       if (!complete) { soon(); return; }
-      recordListEvent({ type: 'read', roomId });
+      recordListEvent({ type: 'read', roomId, lastId });
       setRooms((list) => list.map((r) => (r.id === Number(roomId) && (r.unread || r.mentions) ? { ...r, unread: 0, mentions: 0 } : r)));
     });
     const offStale = onReadStale(soon); // 이 폰의 읽음 요청이 실패했는데 그 사이 다른 기기의 읽음을 건너뛰었으면 한 번 다시 받아요

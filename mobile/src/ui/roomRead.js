@@ -26,7 +26,7 @@ export function sendRead(key, lastId, post, onDone) {
 export const noteSkipped = (key) => { skipped.add(key); };
 export const onReadStale = (fn) => { stale.add(fn); return () => stale.delete(fn); };
 /** 읽음이 서버에 닿았을 때(방 본문이면 complete: 맨 아래까지 받은 상태) 목록 쪽에 알려요. */
-export const readDone = (roomId, threadId, complete) => { for (const fn of done) fn(roomId, threadId, complete); };
+export const readDone = (roomId, threadId, complete, lastId) => { for (const fn of done) fn(roomId, threadId, complete, lastId); };
 export const onReadDone = (fn) => { done.add(fn); return () => done.delete(fn); };
 /** 스레드 화면이 자기가 지금 맨 아래를 보는 중인지 알려 주는 함수를 등록해요(돌려받은 함수로 해제). */
 export const setThreadView = (fn) => { threadView = fn; return () => { if (threadView === fn) threadView = null; }; };

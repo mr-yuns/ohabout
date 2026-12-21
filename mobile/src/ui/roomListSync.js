@@ -40,7 +40,7 @@ export function listAction(m, { rooms, view, backgrounded, missed }) {
 }
 
 // 사건 기록(journal): 목록을 받는 동안 온 새 글·읽음. 응답 위에 순서대로 다시 적용해서 응답이 방금 반영한 것을 덮지 않게 해요(다시 받기를 이어 가지 않고).
-//   { type: 'created', rid, data, watching } | { type: 'read', roomId }
+//   { type: 'created', rid, data, watching } | { type: 'read', roomId, lastId }
 // 응답이 이미 그 글을 담았는지는 마지막 글 번호로 알 수 있는 종류(방 본문의 chat·question·ai_draft·ai_note·decision)만 가려내요.
 // 안 읽음에는 세지만 마지막 글로는 알 수 없는 것(스레드 댓글·판정 요청 등)은 다시 적용하지 않고 한 번 더 받게 해요(refetch).
 const MARKED = ['chat', 'question', 'ai_draft', 'ai_note', 'decision'];
@@ -49,7 +49,11 @@ export function replayEvents(list, journal, userId) {
   let refetch = false;
   for (const e of journal) {
     if (e.type === 'read') {
-      out = out.map((r) => (r.id === Number(e.roomId) && (r.unread || r.mentions) ? { ...r, unread: 0, mentions: 0 } : r));
+      // 읽은 자리(lastId)보다 뒤의 글이 응답에 이미 들어 있으면(읽음 뒤에 온 새 글) 0 으로 지우면 그 글까지 지워져서, 지우지 않고 한 번 더 받아요.
+      const row = out.find((r) => r.id === Number(e.roomId));
+      if (!row || !(row.unread || row.mentions)) continue;
+      if (row.last?.id != null && e.lastId != null && row.last.id > e.lastId) { refetch = true; continue; }
+      out = out.map((r) => (r === row ? { ...r, unread: 0, mentions: 0 } : r));
       continue;
     }
     const row = out.find((r) => r.id === e.rid);
@@ -66,11 +70,14 @@ export function replayEvents(list, journal, userId) {
  * 목록 받기 한 번. 받는 동안 온 사건은 journal() 에서 이 받기가 시작된 뒤의 것만 응답 위에 다시 적용해요.
  * 다시 적용으로 처리할 수 없는 사건이 섞였을 때만 again() 으로 한 번 더 받게 해요. 받지 못하면(던짐) 아무것도 쓰지 않고 그대로 던져요.
  */
-export async function loadListGuarded({ fetchAll, journal, shown, commit, again, userId }) {
+export async function loadListGuarded({ read = direct, fetchAll, journal, shown, commit, again, userId }) {
   const mark = journal().length;
-  const data = await fetchAll();
-  const { list, refetch } = replayEvents(shown(data), journal().slice(mark), userId);
-  commit(data, list);
-  if (refetch) again();
-  return data;
+  // read: 겹친 받기는 마지막에 시작한 것의 응답만 써요(@app/lib/latest.js latestListRead, Mac 과 같음). 늦게 끝난 옛 응답이 새 응답을 덮지 않아요.
+  return read(fetchAll, (data) => {
+    const { list, refetch } = replayEvents(shown(data), journal().slice(mark), userId);
+    commit(data, list);
+    if (refetch) again();
+    return data;
+  }, () => true);
 }
+const direct = (fetchList, apply) => Promise.resolve().then(fetchList).then(apply);

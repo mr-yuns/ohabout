@@ -207,7 +207,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     lastRead.current = last;
     const path = threadId ? `/api/rooms/${roomId}/threads/${threadId}/read` : `/api/rooms/${roomId}/read`;
     // 보낸 읽음은 기억해 두어 서버가 되돌려 보내는 read 사건에 목록을 다시 받지 않고, 닿으면 목록의 안 읽음을 그 자리에서 고쳐요(Mac 과 같음).
-    sendRead(readKey(roomId, threadId), last, () => room.api('POST', path, { lastId: last }), () => readDone(roomId, threadId, !threadId && !newer.current));
+    sendRead(readKey(roomId, threadId), last, () => room.api('POST', path, { lastId: last }), () => readDone(roomId, threadId, !threadId && !newer.current, last));
   }, [room, roomId, threadId]);
 
   // 스레드 화면: 지금 맨 아래를 보고 있는지(그 스레드의 새 댓글을 안 읽음으로 세지 않으려고, Mac 의 threadAtEnd·창이 앞에 있음과 같은 조건)

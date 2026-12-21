@@ -2,7 +2,7 @@
 // 서버 방 목록과 같은 값인지 견주는 시험은 server 의존성이 필요해 test/integration/room-list-server.test.mjs 에 있어요.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listAction, loadListGuarded } from '../src/ui/roomListSync.js';
+import { listAction, loadListGuarded, replayEvents } from '../src/ui/roomListSync.js';
 import { clearReadSent, readDone, readKey, readSentOf, sendRead, onReadDone, onReadStale, setThreadView, threadViewNow } from '../src/ui/roomRead.js';
 import { applyMessageCreated } from '../../app/src/lib/roomListEvents.js';
 
@@ -53,10 +53,10 @@ test('읽음 보내기: 실패하면 기억을 되돌리고, 닿으면 목록에
   assert.equal(readSentOf(3), 0);
   const got = [];
   const off = onReadDone((...a) => got.push(a));
-  await sendRead(readKey(3), 7, async () => {}, () => readDone(3, undefined, true));
+  await sendRead(readKey(3), 7, async () => {}, () => readDone(3, undefined, true, 7));
   off();
   assert.equal(readSentOf(3), 7);
-  assert.deepEqual(got, [[3, undefined, true]]);
+  assert.deepEqual(got, [[3, undefined, true, 7]]);
   clearReadSent();
 });
 
@@ -96,7 +96,7 @@ test('목록 받는 동안 온 새 글·읽음은 응답 위에 다시 적용하
   r = await run([msg(1, 30)], base().map((x) => (x.id === 1 ? { ...x, unread: 1, last: { id: 30 } } : x)));
   assert.equal(r.result.find((x) => x.id === 1).unread, 1);
   // 그 뒤의 읽음도 순서대로
-  r = await run([msg(2, 31), { type: 'read', roomId: 2 }], base());
+  r = await run([msg(2, 31), { type: 'read', roomId: 2, lastId: 31 }], base());
   assert.deepEqual([r.result.find((x) => x.id === 2).unread, r.result.find((x) => x.id === 2).mentions], [0, 0]);
   assert.equal(r.again, 0);
   // 다시 적용할 수 없는 사건(스레드 댓글·판정 요청)은 한 번 더 받게 함
@@ -128,4 +128,37 @@ test('읽음 요청이 실패했는데 그 사이 다른 기기의 읽음을 보
   assert.equal(stale, 1);
   off();
   clearReadSent();
+});
+
+test('읽음 기록을 다시 적용할 때 읽은 자리보다 뒤의 글이 응답에 이미 있으면 0 으로 지우지 않고 한 번 더 받음', () => {
+  const ME = 7;
+  const at = (n) => `2026-12-21T09:00:0${n}.000Z`;
+  const msg = (id, n) => ({ id, roomId: 1, kind: 'chat', authorId: 3, createdAt: at(n), meta: {}, body: 'x' });
+  // 응답: A(10)·B(11)를 셌고 마지막 글은 11. 받는 동안 A 까지 읽음이 닿고(lastId 10) B 가 새 글로 기록됨
+  const resp = () => [{ id: 1, joined: true, unread: 2, mentions: 0, activeAt: at(1), last: { id: 11, kind: 'chat' } }];
+  for (const journal of [
+    [{ type: 'read', roomId: 1, lastId: 10 }, { type: 'created', rid: 1, data: msg(11, 1), watching: false }],
+    [{ type: 'created', rid: 1, data: msg(11, 1), watching: false }, { type: 'read', roomId: 1, lastId: 10 }],
+  ]) {
+    const out = replayEvents(resp(), journal, ME);
+    assert.equal(out.list[0].unread, 2, 'B 까지 지우지 않음');
+    assert.equal(out.refetch, true);
+  }
+  // 읽은 자리가 마지막 글 이후면 0 으로
+  const done = replayEvents(resp(), [{ type: 'read', roomId: 1, lastId: 11 }], ME);
+  assert.deepEqual([done.list[0].unread, done.refetch], [0, false]);
+});
+
+test('겹친 목록 받기: 늦게 끝난 옛 응답이 새 응답을 덮지 않고 마지막에 시작한 받기의 응답만 씀', async () => {
+  const { latestListRead } = await import('../../app/src/lib/latest.js');
+  const read = latestListRead();
+  const gates = []; const wrote = [];
+  const start = (name) => loadListGuarded({ read, fetchAll: () => new Promise((resolve) => gates.push(() => resolve([name]))), journal: () => [], shown: (d) => d,
+    commit: (d, list) => wrote.push(list[0]), again: () => {}, userId: 1 });
+  const first = start('old');
+  const second = start('new');
+  await Promise.resolve(); await Promise.resolve();
+  gates[1](); await second; // 새 받기가 먼저 끝남
+  gates[0](); await first; // 옛 받기는 늦게 끝남
+  assert.deepEqual(wrote, ['new']);
 });
