@@ -264,6 +264,9 @@ textarea { resize: none; }
 .btn[aria-busy="true"] > svg { display: none; }
 .btn[aria-busy="true"]:disabled { opacity: 1; }
 .btn.busy { pointer-events: none; } .btn.busy:disabled { opacity: 1; } /* 처리 중(돌이 + 글)은 흐려지지 않게 */
+/* 다시 하기 단추(parts.jsx RetryButton): 움직임 줄이기에서는 ↻ 가 멈추니 단추를 조금 흐려 처리 중임을 보여요(Mac styles.css 의 .btn.busy 와 같음) */
+:where(html[data-reduced-motion]) .retry-btn.busy { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .retry-btn.busy { opacity: .55; } }
 
 .badge { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: var(--h-badge); height: var(--h-badge); padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; line-height: var(--h-badge); font-variant-numeric: tabular-nums; } /* Mac .badge 와 같은 모양(높이만 폰 20). 개수는 무채색, 빨강은 탭·종·@ 배지만 */
 .badge.danger { background: var(--danger); color: var(--on-danger); }

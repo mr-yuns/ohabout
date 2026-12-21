@@ -476,7 +476,6 @@ export default {
     ringLabel: '기록 길이 {pct}%, 사용량 메뉴',
     usage: '사용량',
     limits: '사용 한도',
-    usageRefresh: '사용량 새로고침',
     modelChecking: '모델을 확인하고 있어요. 잠시 뒤 다시 눌러 주세요.',
     noPlanMode: '이 Codex에서는 계획 모드를 사용할 수 없어요.',
     noFast: '이 모델은 빠르게 답하기를 지원하지 않아요.',

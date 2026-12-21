@@ -935,9 +935,8 @@ function QuestionDecisionHistory({ question, ctx }) {
             {m.authorName} · {outcomeLabel(question.meta.decisionKind || 'tech', m.meta.outcome)} <Icon.Right size={12} />
           </button>
         ))}
-        {records === null
-          ? <BusyButton className="btn sm" busyText={t('chat.msg.recordsChecking')} onClick={read}>{t('chat.msg.recordsCheck')}</BusyButton>
-          : <RetryButton busyText={t('chat.msg.recordsChecking')} onClick={read}>{t('chat.msg.recordsRecheck')}</RetryButton>}
+        {/* 처음 확인은 '다시'가 아니라 ↻ 없이 글자만, 한 번 읽은 뒤엔 같은 단추(포커스 그대로)가 '↻ 다시 확인'이 돼요 */}
+        <RetryButton first={records === null} busyText={t('chat.msg.recordsChecking')} onClick={read}>{t(records === null ? 'chat.msg.recordsCheck' : 'chat.msg.recordsRecheck')}</RetryButton>
         {error && <span className="error-text" role="alert">{error}</span>}
       </div>
     </div>

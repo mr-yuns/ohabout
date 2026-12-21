@@ -18,9 +18,9 @@ export default function InviteSheet({ user, invite, onAccept, onSwitch, onClose 
       <p className="sheet-note">{tSlots(t, 'mobile.inviteSheet.note', { account: <strong>{user.email || user.name}</strong> })}</p>
       {problem ? <p className="inline-error" role="alert">{t(PROBLEMS[problem])}</p> : null}
       <div className="sheet-actions stack">
-      {problem === 'invalid_invite' ? null : problem === 'retry'
-        ? <RetryButton className="btn primary lg wide" disabled={busy} onClick={onAccept}>{t('common.retry')}</RetryButton>
-        : <Busy className="btn primary lg wide" disabled={busy} onClick={onAccept}>{t('mobile.inviteSheet.join')}</Busy>}
+      {/* 처음 참여는 ↻ 없이 글자만, 실패 뒤엔 같은 단추(포커스 그대로)가 '↻ 다시 시도'가 돼요 */}
+      {problem === 'invalid_invite' ? null
+        : <RetryButton className="btn primary lg wide" first={problem !== 'retry'} disabled={busy} onClick={onAccept}>{t(problem === 'retry' ? 'common.retry' : 'mobile.inviteSheet.join')}</RetryButton>}
       {problem === 'logout' ? (
         <Busy className="btn lg wide" disabled={busy} onClick={() => onSwitch({ logout: true })}>{t('mobile.inviteSheet.logoutSwitch')}</Busy>
       ) : (

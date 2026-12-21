@@ -89,3 +89,38 @@ test('폰 RetryButton: 동기 처리 함수도 두 번 눌러 한 번, 최소 �
     await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
   });
 });
+
+test('폰 RetryButton: 처음(first)은 ↻ 없이 글자, 다시로 바뀌어도 같은 <button>(포커스 그대로), 처리 중 .busy·오류는 onError(없으면 console.error)', async (t) => {
+  await withParts(async ({ RetryButton }) => {
+    assert.equal(renderToStaticMarkup(h(RetryButton, { first: true, onClick() {} }, '참여하기')), '<button type="button" class="btn sm retry-btn">참여하기</button>');
+    assert.match(renderToStaticMarkup(h(RetryButton, { busy: true, onClick() {} }, '다시 보내기')), /^<button type="button" class="btn sm retry-btn busy" aria-busy="true">/);
+    assert.match(renderToStaticMarkup(h(RetryButton, { first: true, busy: true, onClick() {} }, '참여하기')), /aria-busy="true"><span class="spin md" aria-hidden="true"><\/span>참여하기<\/button>$/);
+    const { mountMini } = await import('../../app/test/support/miniDom.mjs');
+    const m = await mountMini(t, act);
+    await m.render(h(RetryButton, { className: 'btn primary lg wide', first: true, onClick() {} }, '참여하기'));
+    const btn = m.container.querySelector('button');
+    assert.equal(btn.querySelector('svg'), null);
+    btn.focus();
+    await m.render(h(RetryButton, { className: 'btn primary lg wide', first: false, onClick() {} }, '다시 시도'));
+    assert.equal(m.container.querySelector('button'), btn, '같은 요소');
+    assert.equal(m.doc.activeElement, btn, '포커스 그대로');
+    assert.ok(btn.querySelector('svg'));
+    let caught = null;
+    let el = null;
+    function Fails() { el = RetryButton({ onClick: () => { throw new Error('x'); }, onError: (e) => { caught = e; } }); return null; }
+    await m.render(h(Fails));
+    await act(async () => { el.props.onClick({}); await new Promise((r) => setTimeout(r, 700)); });
+    assert.equal(caught?.message, 'x');
+    const logged = [];
+    const orig = console.error;
+    console.error = (e) => logged.push(e);
+    try {
+      function Quiet() { el = RetryButton({ onClick: async () => { throw new Error('y'); } }); return null; }
+      await m.render(h(Quiet));
+      await act(async () => { el.props.onClick({}); await new Promise((r) => setTimeout(r, 700)); });
+    } finally { console.error = orig; }
+    assert.equal(logged[0]?.message, 'y');
+  });
+  // 움직임 줄이기: ↻ 가 멈춰도 흐린 단추로 처리 중
+  assert.match(css('mobile.css'), /:where\(html\[data-reduced-motion\]\) \.retry-btn\.busy \{ opacity: \.55; \}/);
+});

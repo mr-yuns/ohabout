@@ -437,9 +437,11 @@ export { useScreenFail };
  * 불러오기 실패의 다시 받기, 하던 일 다시 하기(다시 보내기·다시 하기 등), 오류 화면의 다시 시도가 모두 이 모양이에요.
  * className 으로 기존 btn 크기·색(btn sm·btn·btn primary lg wide 등)을 골라요. 단추 전체가 누르는 칸이고 44pt 를 지켜요.
  * 처리 중에는 ↻ 가 돌고(.spin.icon-spin), 처리 함수가 동기여도 최소 표시 시간만큼 돌며, 응답 전에는 여러 번 눌러도 한 번만 불러요(Busy 와 같은 busyState).
- * children: 보이는 글자(단추 이름, 기본 '다시 시도'). busyText: 처리 중 글자(선택). describedBy: 실패 글의 id. onError: 실패를 알릴 곳(선택).
+ * children: 보이는 글자(단추 이름, 기본 '다시 시도'). busyText: 처리 중 글자(선택). describedBy: 실패 글의 id. onError: 실패를 알릴 곳(없으면 console.error).
+ * first: 처음 하는 일(아직 '다시'가 아님)이면 ↻ 없이 글자만, 처리 중엔 Busy 와 같은 돌이. 한 번 한 뒤 first 를 끄면 같은 단추(포커스 그대로)에 ↻ 가 붙어요.
+ * 처리 중에는 .busy 도 붙어 움직임 줄이기(↻ 가 멈춤)에서도 흐려진 모양으로 처리 중임을 보여요(mobile.css).
  */
-export function RetryButton({ children, onClick, className = 'btn sm', disabled = false, onError, describedBy, busy: outer = false, busyText = '', ...rest }) {
+export function RetryButton({ children, onClick, className = 'btn sm', disabled = false, onError, describedBy, busy: outer = false, busyText = '', first = false, ...rest }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const machine = useRef(null);
@@ -447,14 +449,15 @@ export function RetryButton({ children, onClick, className = 'btn sm', disabled 
   const shown = busy || outer;
   const size = /\blg\b/.test(className) ? 20 : /\bsm\b/.test(className) ? 16 : 18;
   return (
-    <button type="button" className={`${className} retry-btn`} disabled={disabled} aria-busy={shown || undefined} aria-describedby={describedBy} {...rest}
+    <button type="button" className={`${className} retry-btn${shown ? ' busy' : ''}`} disabled={disabled} aria-busy={shown || undefined} aria-describedby={describedBy} {...rest}
       onClick={(e) => {
         if (disabled || shown) return undefined;
         return machine.current.click(async () => {
-          try { haptic('tap'); await onClick?.(e); } catch (err) { haptic('bad'); onError?.(err); } // 실패는 그 자리의 실패 글이나 onError 가 알려요
+          try { haptic('tap'); await onClick?.(e); } catch (err) { haptic('bad'); if (onError) onError(err); else console.error(err); } // 실패는 그 자리의 실패 글이나 onError 가 알려요
         }).done;
       }}>
-      {shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />}
+      {first ? (shown ? <Spinner small /> : null)
+        : shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />}
       {shown && busyText ? busyText : children ?? t('common.retry')}
     </button>
   );

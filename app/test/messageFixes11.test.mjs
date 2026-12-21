@@ -25,7 +25,9 @@ test('첨부 그림을 못 받으면 누를 수 있는 칩으로 다시 받기',
   const s = src('components/Attach.jsx');
   assert.match(s, /const \[tries, setTries\] = useState\(0\);/);
   assert.match(s, /\}, \[f\.id, source, tries\]\);/);
-  assert.match(s, /aria-label="\{name\} 불러오지 못했어요\. 다시 시도"/);
+  // 칩 이름은 보이는 글 그대로(↻ 다시 시도 · 파일 이름 · 불러오지 못했어요), 따로 aria-label 을 두지 않음(2026-12-22 재검토 LOW 5)
+  assert.match(s, /<button type="button" className="file-chip muted" title="\{name\} 다시 시도" onClick=\{/);
+  assert.match(s, /<span className="att-retry"><Icon\.Refresh size=\{13\} \/>다시 시도<\/span><span className="file-name">\{f\.name\}<\/span><span className="file-size">불러오지 못했어요<\/span>/);
 });
 
 test('올리는 중인 첨부는 이름과 취소 단추를 보이고, 취소하면 메모에서 빼고 메인에도 알림', () => {

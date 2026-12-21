@@ -287,7 +287,7 @@ function FileImage({ f, source, onOpen }) {
     return () => { alive = false; };
   }, [f.id, source, tries]);
   if (failed) return (
-    <button type="button" className="file-chip muted" title={t('chat.attachUi.reloadOf', { name: f.name })} aria-label={t('chat.attachUi.reloadFailedOf', { name: f.name })} onClick={() => { setFailed(false); setSrc(null); setTries((n) => n + 1); }}>
+    <button type="button" className="file-chip muted" title={t('chat.attachUi.reloadOf', { name: f.name })} onClick={() => { setFailed(false); setSrc(null); setTries((n) => n + 1); }}>
       <span className="att-retry"><Icon.Refresh size={13} />{t('common.retry')}</span><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attachUi.loadFailed')}</span>
     </button>
   );

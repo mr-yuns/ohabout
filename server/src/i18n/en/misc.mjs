@@ -102,7 +102,6 @@ export default {
     recheck: 'Check block status again',
     checkFail: 'Couldn\'t check the block status.',
     aria: 'Blocked users',
-    reload: 'Try again',
     empty: 'No blocked users',
     emptyHint: 'You can block someone from that person\'s profile.',
     hiding: 'Their messages and notifications are hidden.',

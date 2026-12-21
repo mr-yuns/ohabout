@@ -769,7 +769,6 @@ export default {
     cancelUpload: '올리기 취소',
     cancelUploadOf: '{name} 올리기 취소',
     reloadOf: '{name} 다시 시도',
-    reloadFailedOf: '{name} 불러오지 못했어요. 다시 시도',
     loadFailed: '불러오지 못했어요',
     loadingOf: '{name} 불러오는 중',
     noPreview: '미리보기 없음',

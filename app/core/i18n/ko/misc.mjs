@@ -103,7 +103,6 @@ export default {
     recheck: '차단 상태 다시 확인',
     checkFail: '차단 상태를 확인하지 못했어요.',
     aria: '차단한 사용자',
-    reload: '다시 시도',
     empty: '차단한 사용자가 없어요',
     emptyHint: '사람의 프로필에서 차단할 수 있어요.',
     hiding: '메시지와 알림을 숨기고 있어요.',

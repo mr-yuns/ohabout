@@ -23,7 +23,7 @@ export function AppCrash() {
     <div className="app-crash" role="alert">
       <h1>{t('ui.crashTitle')}</h1>
       <p>{t('ui.crashHint')}</p>
-      <RetryButton className="btn primary" onClick={() => window.location.reload()}>{t('common.retry')}</RetryButton>
+      <RetryButton className="btn primary lg" onClick={() => window.location.reload()}>{t('common.retry')}</RetryButton>
     </div>
   );
 }

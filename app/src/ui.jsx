@@ -1,4 +1,5 @@
 import React, { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ownedNotice } from './lib/noticeOwner.js';
 import { sameProps } from './lib/sameProps.js';
 import { sentenceLines } from './lib/lines.js';
 import { createPortal } from 'react-dom';
@@ -130,7 +131,7 @@ export function useFocusTrap(ref, containFocus = false) {
     // 처음 포커스는 첫 입력칸·선택지로 갑니다. 닫기(×)와 제목 옆 도움말(?) 아이콘은 건너뜁니다(도움말에 주면 창을 열자마자 말풍선이 뜸).
     if (!box.contains(document.activeElement)) (firstFocusTarget([...box.querySelectorAll(FOCUSABLE)], box.querySelector('[data-autofocus]')) || box).focus?.();
     const onFocus = e => {
-      if (trapStack.at(-1) !== box || box.contains(e.target)) return;
+      if (trapStack.at(-1) !== box || box.contains(e.target) || ownedNotice(box)?.contains(e.target)) return;
       (box.querySelector('[data-autofocus]') || box).focus({ preventScroll: true });
     };
     if (containFocus) document.addEventListener('focusin', onFocus);
@@ -139,11 +140,20 @@ export function useFocusTrap(ref, containFocus = false) {
       // 맨 위 창은 연 순서가 아니라 화면에 그려진 순서로 정합니다(권한 확인 창은 먼저 떠 있어도 항상 맨 위).
       const top = trapStack.reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a));
       if (e.key !== 'Tab' || top !== box || document.activeElement?.closest?.('.menu')) return;
-      const items = [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      // 창이 품은 앱 맨 위 안내 띠(lib/noticeOwner.js)의 '↻ 새로고침'도 차례에 넣어요: 띠 → 창 안 → 띠(띠는 화면 맨 위라 맨 앞).
+      const band = ownedNotice(box);
+      const visible = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      const items = [...(band ? visible(band) : []), ...visible(box)];
       if (!items.length) return void e.preventDefault();
       const first = items[0];
       const last = items[items.length - 1];
-      if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      const at = items.indexOf(document.activeElement);
+      if (!box.contains(document.activeElement) && !band?.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (band && at >= 0 && (band.contains(document.activeElement) || band.contains(items[at + (e.shiftKey ? -1 : 1)] || null))) {
+        // 띠와 창 사이를 오갈 때는 문서 순서(띠 다음은 창 밖의 다른 칸)가 아니라 위 차례로 옮겨요.
+        e.preventDefault();
+        items[(at + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
+      }
       else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
@@ -910,14 +920,20 @@ export function BusyButton({ busy = false, busyText = '', doneText = '', onClick
 // 모양은 앱의 아이콘 + 글자 단추 관례 그대로(처음 설정의 '↻ 다시 확인': btn sm + Icon.Refresh). className 으로 기존 btn 크기·색(btn sm·btn·btn primary lg 등)을 골라요.
 // 처리 중에는 ↻ 가 돌고(.spin.icon-spin), 처리 함수가 동기여도 최소 표시 시간(BUSY_MIN_MS)만큼 돌며, 그동안·응답 전에는 다시 눌러도 한 번만 불러요.
 // children: 보이는 글자(단추 이름, 기본 '다시 시도'). busyText: 처리 중 글자(선택). describedBy: 실패 글의 id(화면 읽기가 무엇을 다시 하는지 함께 읽어요).
+// first: 처음 하는 일(아직 '다시'가 아님)이면 ↻ 없이 글자만, 처리 중엔 BusyButton 과 같은 .spin.sm. 한 번 한 뒤 first 를 끄면 같은 단추(포커스 그대로)에 ↻ 가 붙어요.
+// 처리 중에는 .busy 도 붙어 움직임 줄이기(↻ 가 멈춤)에서도 흐려진 모양으로 처리 중임을 보여요(styles.css). onError: 처리 함수의 오류(없으면 console.error).
 // 폰은 mobile/src/ui/parts.jsx 의 RetryButton.
-export function RetryButton({ children, onClick, busy = false, busyText = '', className = 'btn sm', describedBy, type = 'button', ...rest }) {
+export function RetryButton({ children, onClick, onError, busy = false, busyText = '', first = false, className = 'btn sm', describedBy, type = 'button', ...rest }) {
   const { t } = useT();
-  const [shown, click] = useBusyClick(busy, async (e) => onClick?.(e));
+  const [shown, click] = useBusyClick(busy, async (e) => {
+    try { await onClick?.(e); } catch (err) { if (onError) onError(err); else console.error(err); }
+  });
   const size = /\blg\b/.test(className) ? 16 : /\bsm\b/.test(className) ? 13 : 14;
+  const icon = first ? (shown ? <i className="spin sm" aria-hidden="true" /> : null)
+    : shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />;
   return (
-    <button type={type} className={`${className} retry-btn`} {...rest} aria-describedby={describedBy} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={click}>
-      {shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />}
+    <button type={type} className={`${className} retry-btn${shown ? ' busy' : ''}`} {...rest} aria-describedby={describedBy} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={click}>
+      {icon}
       {shown && busyText ? busyText : children ?? t('common.retry')}
     </button>
   );

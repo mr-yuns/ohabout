@@ -80,7 +80,7 @@ test('띠: 한 줄 글 + \'↻ 새로고침\' 한 단추(btn sm, 아이콘과 �
   const draw = (notice) => renderToStaticMarkup(React.createElement(AppNotice, { notice, onRefresh: () => {}, icon: React.createElement('svg') }));
   assert.equal(draw(null), '');
   const fail = draw({ kind: 'fail', tone: 'warn', text: '' });
-  assert.match(fail, /^<div class="app-notice warn" data-kind="fail" role="status"><span class="app-notice-text" title="새로고침하지 못했어요\.">새로고침하지 못했어요\.<\/span><button type="button" class="app-notice-refresh btn sm"><i class="app-notice-icon" aria-hidden="true"><svg><\/svg><\/i>새로고침<\/button><\/div>$/);
+  assert.match(fail, /^<div id="app-notice" class="app-notice warn" data-kind="fail" role="status"><span class="app-notice-text" title="새로고침하지 못했어요\.">새로고침하지 못했어요\.<\/span><button type="button" class="app-notice-refresh btn sm"><i class="app-notice-icon" aria-hidden="true"><svg><\/svg><\/i>새로고침<\/button><\/div>$/);
   assert.doesNotMatch(fail, /다시 시도|다시 연결|role="alert"/);
   assert.match(draw({ kind: 'conn', tone: 'soft', text: '' }), /app-notice soft" data-kind="conn".*서버와 연결이 끊겼어요\. 다시 연결하고 있어요\./);
 });
