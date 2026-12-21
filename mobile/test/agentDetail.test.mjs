@@ -57,3 +57,42 @@ test('대화 안 보조 에이전트 줄: 상세로 가는 길이 있으면 누�
     assert.doesNotMatch(row(linked), /aria-expanded/);
   });
 });
+
+test('상세 화면 정리(Mac 과 같은 차례·문구): 상태 알약 O 고리, 접힌 지시, 칸 제목 없이 묶음 한 줄·요약 구분 줄·받은 말, 머리의 [멈추기] 아이콘(ko·en)', async () => {
+  await withVite(async (load) => {
+    const { default: AgentDetail } = await load('/src/ui/AgentDetail.jsx');
+    const { rememberScope } = await load('/src/ui/agentOpen.js');
+    const { I18nProvider } = await load('@app/lib/i18n.jsx');
+    const { setLocale } = await load('@core/i18n/index.mjs');
+    const draw = (locale, el) => { setLocale(locale); try { return renderToStaticMarkup(React.createElement(I18nProvider, { locale }, el)); } finally { setLocale('ko'); } };
+    const kid = (p) => ({ ...p, sub: true, parent: 'p1' });
+    const steps = [
+      kid({ id: 'k1', kind: 'thinking', text: '어디부터', done: true }),
+      kid({ id: 'k2', kind: 'tool', tool: 'Bash', group: 'command', label: '명령', target: 'npm test', status: 'done' }),
+      kid({ id: 'k3', kind: 'tool', tool: 'Bash', group: 'command', label: '명령', target: 'npm run lint', status: 'error' }),
+      kid({ id: 'k4', kind: 'text', text: '먼저 문구를 볼게요' }),
+      kid({ id: 'k5', kind: 'notice', compact: true, text: '기록을 요약하고 이어 감', body: 'This session is being continued from a previous conversation' }),
+      kid({ id: 'k6', kind: 'notice', message: true, text: '받은 말: 이것도 봐 줘', body: '이것도 봐 줘' }),
+    ];
+    const scope = { kind: 'solo', key: 'claude:tidy' };
+    rememberScope(scope, { entries: [{ id: 'e1', type: 'ai', parts: [{ ...agent, input: '폰 화면 문구를 모두 점검해 줘\n둘째 줄' }, ...steps] }], parts: [], tasks: [{ id: 'a1', kind: 'agent', title: '폰 화면 점검', state: 'running', toolUseId: 'toolu_a', startedAt: Date.now() - 65e3, summary: '문구를 비교하는 중' }], send: async () => {}, ready: true, stopTask: async () => ({ stopped: true }) });
+    const room = { remote: { mac: { sid: 'x' }, tasks: { log: () => new Promise(() => {}) } } };
+    const el = React.createElement(AgentDetail, { room, scope, agentRef: { toolUseId: 'toolu_a', taskId: 'a1', partId: 'p1' }, toast() {}, onBack() {} });
+    const html = draw('ko', el);
+    assert.match(html, /<header[^]*?aria-label="멈추기"[^]*?<\/header>/, '[멈추기]는 머리 줄의 아이콘 단추');
+    assert.match(html, /agent-detail-pill"><i class="spin sm work"[^]*?돌고 있음 · 1분/);
+    assert.match(html, /agent-detail-note"><i class="spin md work"[^]*?문구를 비교하는 중/);
+    assert.match(html, /aria-expanded="false"[^]*?받은 지시<\/span><span class="agent-detail-quote-first">폰 화면 문구를 모두 점검해 줘<\/span>/);
+    assert.doesNotMatch(html, /둘째 줄/);
+    assert.match(html, /<h3 class="sr-only">한 일<\/h3>/);
+    assert.match(html, /명령 2개 실행함 · 생각 1번<\/span>[^]*?1개 실패/);
+    assert.doesNotMatch(html, /npm run lint/, '글 앞의 묶음은 접힘');
+    assert.match(html, /먼저 문구를 볼게요/);
+    assert.match(html, /class="agent-detail-rule" aria-expanded="false"><span>기록을 요약하고 이어 감<\/span>/);
+    assert.doesNotMatch(html, /This session is being continued/);
+    assert.match(html, /agent-detail-quote said[^]*?받은 말<\/span><span class="agent-detail-quote-first">이것도 봐 줘/);
+    const en = draw('en', el);
+    assert.match(en, /Ran 2 commands · Thought once/);
+    assert.match(en, /Summarized the history and kept going/);
+  });
+});

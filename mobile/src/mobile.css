@@ -1057,20 +1057,40 @@ button.ai-task-strip-btn:active { background: var(--press); }
 .ai-task-step-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
 .ai-task-empty { color: var(--sub); font-size: var(--fs-sub); }
 .ai-task-detail-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; margin-top: var(--sp-4); }
-/* 보조 에이전트 상세 화면(AgentDetail.jsx, 설계 agent-activity P4): 대화 위로 밀어 들어가는 화면. 단락 머리 · 지시 칸 · 단계 줄(대화와 같음) · 결과 · 바뀐 파일 */
-.agent-detail-meta { display: flex; flex-wrap: wrap; margin: 0 0 calc(var(--sp-3) - var(--sp-5)); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); } /* 조각은 통째로 다음 줄로(중간에서 끊지 않음) */
-.agent-detail-meta > span { white-space: nowrap; }
-.agent-detail-meta > span:not(:last-child)::after { content: '·'; margin: 0 6px; color: var(--sub); } /* 줄이 바뀌면 점은 앞 줄 끝에 남아요 */
-.agent-detail-meta > .bad { color: var(--danger-ink); }
-.agent-detail-scroll { padding: var(--sp-3) var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--sp-5); }
-.agent-detail-live { display: flex; align-items: center; gap: var(--sp-3); }
-.agent-detail-live .btn { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
-.agent-detail-note { flex: 1; min-width: 0; margin: 0; color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
+/* 보조 에이전트 상세 화면(AgentDetail.jsx, 설계 agent-activity P4, 2026-12-21 정리): 대화 위로 밀어 들어가는 화면. Mac AgentPane 과 같은 차례
+   상태 알약·종류·모델 · 지금 하는 일 · 받은 지시(한 줄로 접힘) · 한 일(대화처럼, 묶음 한 줄·구분 줄) · 결과 · 바뀐 파일 */
+.agent-detail-scroll { padding: var(--sp-3) var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--sp-4); }
+.agent-detail-tags { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.agent-detail-pill, .agent-detail-tag { height: var(--h-tag); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); line-height: var(--h-tag); white-space: nowrap; }
+.agent-detail-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.agent-detail-pill > svg { flex: none; }
+.agent-detail-pill.bad { background: var(--danger-bg); color: var(--danger-ink); }
+.agent-detail-pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.agent-detail-tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.agent-detail-note { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; margin: 0; color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
+.agent-detail-note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-detail-sec > h3, .agent-detail-files-head > h3 { margin: 0 0 var(--sp-2); color: var(--sub); font-size: var(--fs-sub); font-weight: 600; }
-.agent-detail-hint { margin: 0 0 var(--sp-2); color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
-.agent-detail-prompt { padding: var(--sp-3); border-radius: var(--r-md); background: var(--fill); color: var(--ink-2); font-size: var(--fs-sub); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
-.agent-detail-prompt.folded { max-height: calc(var(--fs-sub) * var(--lh-body) * 6 + var(--sp-3) * 2); overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
-.agent-detail-sec > .link-btn { margin-top: var(--sp-1); min-height: 36px; padding-left: 0; }
+.agent-detail-hint { margin: 0; color: var(--sub); font-size: var(--fs-sub); line-height: var(--lh-body); }
+/* 한 줄로 접힌 글 칸(받은 지시·뒤에 받은 말) */
+.agent-detail-quote { border-radius: var(--r-md); background: var(--fill); }
+.agent-detail-quote-head { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap); padding: 0 var(--sp-3); border: 0; border-radius: inherit; background: none; color: var(--ink-2); font-size: var(--fs-sub); text-align: left; }
+.agent-detail-quote-head > svg { flex: none; }
+.agent-detail-quote-label { flex: none; font-weight: 600; }
+.agent-detail-quote-first { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+.agent-detail-quote-head > .chev { margin-left: auto; color: var(--sub); }
+.agent-detail-quote-body { padding: 0 var(--sp-3) var(--sp-3); color: var(--ink-2); font-size: var(--fs-sub); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-detail-quote.said { background: none; }
+.agent-detail-quote.said .agent-detail-quote-head { padding: 0; color: var(--sub); }
+.agent-detail-quote.said .agent-detail-quote-body { padding: 0 0 var(--sp-2); }
+/* 한 일: 칸 제목 없이 대화처럼 */
+.agent-detail-flow { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+/* 구분 줄(대화 요약 뒤 이어 감·앞부분 생략): 가운데 글, 양옆 가는 선 */
+.agent-detail-rule { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 2rem; padding: 0; border: 0; background: none; color: var(--sub); font-size: var(--fs-caption); }
+.agent-detail-rule::before, .agent-detail-rule::after { content: ''; flex: 1; height: 1px; background: var(--sep); }
+.agent-detail-rule > span { flex: none; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-detail-rule > svg { flex: none; margin-left: -4px; }
+button.agent-detail-rule { min-height: var(--tap); }
+.agent-detail-rule-wrap > .agent-detail-quote-body { padding: var(--sp-3); border-radius: var(--r-md); background: var(--fill); }
 .agent-detail-error { margin: 0 0 var(--sp-2); color: var(--danger-ink); font-size: var(--fs-sub); }
 .agent-detail-result { font-size: var(--fs-body); line-height: var(--lh-long); overflow-wrap: anywhere; }
 .agent-detail-files-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
