@@ -497,7 +497,7 @@ test('Oh! About에서 열기: /o/svc-run/:id 는 내용 없이 앱 열기 쪽, w
   assert.match(html, /ohabout:\/\/svc-run\//);
   assert.match(html, /<h1>Oh! About에서 열기<\/h1>/);
   // 언어: 헤더가 없으면 예전 한국어 쪽(글자 그대로), Accept-Language 가 en 이면 영어, 등록되지 않은 언어만 있으면 한국어
-  assert.equal(crypto.createHash('sha256').update(html.replaceAll('Oh! About', 'OhAbout')).digest('hex'), '9ca422cec6db6ba70c762f928bbbb6f96ec86225fcb19bce16f4277c541fb141', '브랜드 표기를 정규화한 한국어 페이지와 스크립트가 기준과 같아요');
+  assert.equal(crypto.createHash('sha256').update(html.replaceAll('Oh! About', 'OhAbout')).digest('hex'), '90cec5de509122c75837b758c7b28021424075a8baf5e79ed49ecf1c1962c3dd', '브랜드 표기를 정규화한 한국어 페이지와 스크립트가 기준과 같아요');
   const enOpen = await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
   assert.equal(enOpen.headers.get('vary'), 'Accept-Language');
   const enHtml = await enOpen.text();

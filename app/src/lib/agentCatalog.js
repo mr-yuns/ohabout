@@ -2,6 +2,8 @@
 //   모두 이 Mac 에 설치·로그인한 CLI 를 그대로 씁니다(cmd 로 설치를 찾음).
 //   connect: native(Claude·Codex 대화 화면) · acp(ACP 로 대화 화면) · terminal(그 폴더에서 터미널 탭으로 엶)
 import { AGENT_PLATFORMS } from '../../electron/agentPlatforms.mjs';
+import { aiLabelOf } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 import grok from '../assets/agents/grok.png';
 import copilot from '../assets/agents/copilot.png';
 import cursor from '../assets/agents/cursor.png';
@@ -33,4 +35,6 @@ export const localAgentOf = (id) => LOCAL_AGENTS.find((a) => a.id === id) || nul
 let platformKeysCache = null;
 export const platformSearchKeys = () => (platformKeysCache ??= [...new Set(LOCAL_AGENTS.flatMap((a) => [a.label, a.id, a.maker].filter(Boolean)))].join(' '));
 /** 아이콘 이름(AgentIcon 의 icon) */
+/** 목록·⌘K 에 보이는 플랫폼 이름: 설정 › 에이전트 연결과 같은 이름(Claude Code·Codex·Cursor 등) */
+export const agentNameOf = (agent) => localAgentOf(agent)?.label || aiLabelOf(agent) || t('home.board.agentFallback');
 export const agentIconOf = (id) => localAgentOf(id)?.icon || String(id || '');

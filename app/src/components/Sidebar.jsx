@@ -1,12 +1,13 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sameProps } from '../lib/sameProps.js';
-import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, SlideGroup } from '../ui.jsx';
+import { Avatar, Icon, IconButton, LoadingText, Menu, MenuItem, RoomTile, SlideGroup, WorkSpin } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
 import RoomMenu from './RoomMenu.jsx';
 import { SpaceTile } from './SpaceSwitcher.jsx';
-import { foldKey, foldedBadge, spaceGroups } from '../lib/spaceGroups.js';
+import { foldKey, foldedBadge, liveGroupUnread, spaceGroups, visibleInSpace } from '../lib/spaceGroups.js';
+import { nearListEnd, wheelGesture } from '../lib/roomFeed.js';
 import { freezeOrder } from '../lib/roomCache.js';
 import { ALL_GROUP, filterByGroup, groupLists, groupUnread } from '../lib/chatGroups.js';
 import { groupsForList, homeSections, kindIndex, listGroupSel, roomKind } from '../lib/navLists.js';
@@ -18,6 +19,7 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { useBusyHold } from '../lib/busyBar.js';
 import { edgeFade } from '../lib/edgeFade.js';
 import PullRefresh from './PullRefresh.jsx';
 
@@ -142,7 +144,7 @@ const RoomRow = memo(function RoomRow({ r, user, active, online, ai, draft, onSe
           {/* 내 AI·나를 부른 글·쓰던 글 표시(이 Mac 에서만 보임). 마우스를 올리면 무슨 표시인지 알려 줍니다. */}
           {marks.map((k) => (
             <span key={k.kind} className={`room-mark ${k.kind}`} title={k.title} aria-label={k.title}>
-              {k.kind === 'wait' ? <Icon.Shield size={12} /> : k.kind === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : k.kind === 'draft' ? <Icon.Edit size={12} /> : <><Icon.At size={12} />{k.n > 1 ? (k.n > 99 ? '99+' : k.n) : ''}</>}
+              {k.kind === 'wait' ? <Icon.Shield size={12} /> : k.kind === 'busy' ? <WorkSpin /> : k.kind === 'draft' ? <Icon.Edit size={12} /> : <><Icon.At size={12} />{k.n > 1 ? (k.n > 99 ? '99+' : k.n) : ''}</>}
             </span>
           ))}
           {r.openRequests > 0 && <span className="badge accent">{t('space.menu.decisions', { n: r.openRequests })}</span>}
@@ -157,6 +159,16 @@ const RoomRow = memo(function RoomRow({ r, user, active, online, ai, draft, onSe
 }, sameProps);
 
 const readFold = (id) => { try { return !!localStorage.getItem(foldKey(id)); } catch { return false; } };
+
+// 방 목록 끝(설계 6장 스크롤 받기 안전 규칙): 쪽으로 받는 중이면 다음 쪽을 받는 동안 '불러오는 중'.
+// 실패는 다른 목록처럼 끝에 중립 한 줄만 두고, 다시 받기는 위 안내 띠(App 의 useScreenFail, 누르면 다시 받음)로 해요(스스로 다시 받지 않음).
+// 다음 쪽은 끝에서 한 화면 앞까지 스크롤할 때 받아요. 목록이 짧아 스크롤할 수 없거나 키보드로 쓰면 [더 불러오기]로 받아요.
+function RoomsMore({ more }) {
+  const { t } = useT();
+  if (more.loading) return <div className="side-empty side-more" role="status"><LoadingText /></div>;
+  if (more.failed) return <div className="side-empty side-more" role="status">{t('nav.list.moreFailed')}</div>;
+  return <div className="side-more"><button type="button" className="btn text sm" onClick={more.onMore}>{t('nav.list.more')}</button></div>;
+}
 
 // 목록 머리 제목·찾기 칸 글(목록마다). 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스')이에요.
 const listTitle = (t, list) => t(`nav.lists.${list}`);
@@ -180,7 +192,7 @@ function AgentWaitRow({ item, onOpen }) {
  * list 가 바뀌어도 이 요소(aside.sidebar)·머리 줄·찾기 칸은 그대로이고 제목 글자와 아래 목록만 바뀌어요(lib/listSwap.js).
  * 묶음 순서는 키보드 이동(lib/roomNav.js sidebarOrder)과 같아요.
  */
-export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRefreshRooms = null, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
+export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', roomsMore = null, liveCounts = null, onRefreshRooms = null, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, quick = null }) {
   const { t } = useT();
@@ -257,9 +269,31 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 모두 읽음으로 표시: 지금 보이는 범위(고른 워크스페이스·그 목록·즐겨찾는 그룹)의 안 읽은 방(lib/roomSort.js)
   const unreadIds = readAllTargets(list === 'home' ? home.unread : groupSel ? inGroupRooms : ofKind);
   const loadingRows = roomsLoad === 'loading' && joined.length === 0;
+  useBusyHold(loadingRows); // 처음 불러오는 동안: 뼈대와 함께 통합 검색창 아래 막대(lib/busyBar.js)
   // 목록 맨 위에서 위로 더 당기면 방 목록·워크스페이스를 다시 읽어요(U-028). 알림 목록은 자기 당기기를 따로 가져요. 실패하면 보이던 목록은 두고 맨 위 한 줄.
   const pull = usePullRefresh(async () => { await onRefreshRooms(); }, { scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms || loadingRows });
   const failedRows = roomsLoad === 'failed' && joined.length === 0;
+  // 방 목록 쪽 받기(설계 6장): 사용자가 아래로 스크롤해 끝에서 한 화면 앞까지 오면 다음 쪽 하나(lib/roomFeed.js nearListEnd). 받는 중·실패한 뒤에는 부르지 않아요(실패는 위 안내 띠에서 다시 받음).
+  // 목록이 짧아 스크롤되지 않을 때 끝에서 아래로 굴리면(wheel deltaY > 0) 그것도 아래로 스크롤한 것으로 봐요. 끝 줄이 보인 채로 가만히 있으면 더 받지 않아요.
+  // 당겨서 새로고침(맨 위에서 위로 굴림·당김, usePullRefresh)과 자리를 나눠요: 맨 위(scrollTop 0)의 스크롤 사건·위로 굴림은 다음 쪽을 부르지 않아요(짧은 목록이라 끝이 함께 보여도).
+  // 덜 받은 동안(roomsMore)은 채널·DM·워크스페이스 묶음 머리의 방 수를 그리지 않아요(받은 줄 수라 실제보다 적어요). 끝까지 받으면 다시 보여요.
+  const moreReady = roomsMore && !roomsMore.loading && !roomsMore.failed;
+  // 채널·DM 목록이면 지금 워크스페이스에 보일 그 종류 줄이 늘 때까지 이어 받게 거르개를 넘겨요(App moreRooms). 홈 목록은 한 쪽씩.
+  const moreRows = () => roomsMore?.onMore(list === 'dm' || list === 'channel' ? (r) => !!r.dm === (list === 'dm') && r.joined && !r.archived && (!space || visibleInSpace(r, space)) : undefined);
+  const lastTop = useRef(0);
+  const nearEnd = (event) => {
+    const el = event.currentTarget;
+    const prev = lastTop.current;
+    lastTop.current = el.scrollTop;
+    if (moreReady && nearListEnd(el, prev)) moreRows();
+  };
+  // 굴림 몸짓 하나(관성 포함)에 한 번만: 받은 뒤에도 관성 굴림이 끝에 닿아 최대 5쪽 받기가 거듭되지 않게(300ms 쉬면 새 몸짓)
+  const wheelOnce = useRef(null);
+  if (!wheelOnce.current) wheelOnce.current = wheelGesture();
+  const wheelEnd = (event) => {
+    const el = event.currentTarget;
+    if (wheelOnce.current(event.timeStamp, moreReady && event.deltaY > 0 && !event.ctrlKey && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)) moreRows();
+  };
 
   // 막대로 다른 목록에서 바꿔 왔으면 머리 글자·찾기 칸 글자만 겹쳐 흐리고 아래 내용이 올라와요(lib/listSwap.js, 머리 줄·단추·찾기 칸 테두리는 그대로).
   const spaceTitle = space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : t('nav.lists.home');
@@ -327,17 +361,17 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            <SecLabel label={t('nav.lists.channel')} n={plain.length} open={secOpen('ch')} onToggle={secToggles.ch} />
+            <SecLabel label={t('nav.lists.channel')} n={roomsMore ? null : plain.length} open={secOpen('ch')} onToggle={secToggles.ch} />
             {!secOpen('ch') ? null : grouped ? groups.filter((g) => g.rooms.length > 0).map((g) => {
               const folded = isFolded(g.space.id);
               const name = g.space.isDefault ? t('nav.allWorkspaces') : g.space.name;
-              const badge = foldedBadge(g, folded);
+              const badge = foldedBadge(liveCounts ? { ...g, unread: liveGroupUnread(g, liveCounts) } : g, folded); // 쪽으로 받는 중이면 서버 수로(받지 않은 방까지)
               return (
                 <React.Fragment key={g.space.id}>
                   <div className="side-label space-group">
                     <button className="space-group-fold" onClick={() => toggleFold(g.space.id)} aria-expanded={!folded} title={t(folded ? 'nav.space.expand' : 'nav.space.collapse', { name })}>
                       {folded ? <Icon.Right size={12} /> : <Icon.Down size={12} />}<SpaceTile space={g.space} size="sm" />
-                      <span className="space-group-name">{name}</span><span className="side-label-n">{g.rooms.length}</span>
+                      <span className="space-group-name">{name}</span>{!roomsMore && <span className="side-label-n">{g.rooms.length}</span>}
                       {badge > 0 && <span className="badge space-group-badge">{badge > 99 ? '99+' : badge}</span>}
                     </button>
                     <button className="side-label-add" aria-label={t('nav.space.newIn', { name })} title={t('nav.newChannel')} onClick={() => onNewInSpace?.(g.space.id)}><Icon.Plus size={14} /></button>
@@ -350,7 +384,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
             {/* 불러오는 중: 줄 모양의 뼈대예요. 300ms 뒤부터 빛이 위에서 아래로 지나가요(loading.css 의 .sk). 화면 읽기에는 글로 알려요. */}
             {loadingRows && skeleton}
             {failedRows && failed}
-            {roomsLoad === 'ready' && ofKind.length === 0 && (
+            {roomsLoad === 'ready' && ofKind.length === 0 && !roomsMore && (
               <div className="side-empty side-first">
                 {t('nav.group.channel.none')}
                 {/* 만들기는 오른쪽 칸의 [새 채널] 하나와 목록 머리 + 에 있어요(U-018·U-038). 여기서는 둘러보기만 */}
@@ -373,11 +407,11 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            <SecLabel label={t('nav.lists.dm')} n={plain.length} open={secOpen('dm')} onToggle={secToggles.dm} />
+            <SecLabel label={t('nav.lists.dm')} n={roomsMore ? null : plain.length} open={secOpen('dm')} onToggle={secToggles.dm} />
             {secOpen('dm') && plain.map(row)}
             {loadingRows && skeleton}
             {failedRows && failed}
-            {roomsLoad === 'ready' && ofKind.length === 0 && (
+            {roomsLoad === 'ready' && ofKind.length === 0 && !roomsMore && (
               <div className="side-empty side-first">
                 {t('nav.group.dm.none')}
               </div>
@@ -417,9 +451,10 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         </Menu>
       )}
 
-      <div className="room-list" ref={listRef} onMouseEnter={() => setFrozen(sorted.map((r) => r.id))} onMouseLeave={() => setFrozen(null)}>
+      <div className="room-list" ref={listRef} onScroll={nearEnd} onWheel={wheelEnd} onMouseEnter={() => setFrozen(sorted.map((r) => r.id))} onMouseLeave={() => setFrozen(null)}>
         <PullRefresh pull={pull} />
         {body}
+        {roomsMore && body && !loadingRows && !failedRows && <RoomsMore more={{ ...roomsMore, onMore: moreRows }} />}
       </div>
 
       {/* 열쇠 확인 요청: 다른 구성원이 열쇠를 요청했는데 자동으로 건넬 수 없어 내 확인을 기다리는 것. 설정 › 계정에서 하나씩 엽니다. */}

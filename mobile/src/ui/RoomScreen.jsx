@@ -5,11 +5,13 @@ import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 // 쓰기(멘션·사진·파일), 길게 눌러 메뉴(반응·답글·답장·복사), 왼쪽으로 밀어 답장, 스레드, 판정, 나에게 온 질문에 직접 답하기.
 // 채널이면 머리줄 오른쪽에 "내 AI에게 묻기"(채널 AI 화면, 실행은 내 Mac).
 import { topRow } from './topRow.js';
+import { readDone, readKey, sendRead, setThreadView } from './roomRead.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
-import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft } from './roomDraft.js';
+import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft, sameDraft } from './roomDraft.js';
 import { useRoomBot } from '@app/lib/useRoomBot.js';
+import { useRoomMembers } from '@app/lib/useRoomMembers.js';
 import { myBotForMacro, roomMacroOf } from '@app/lib/roomMacros.js';
 import { authorOf, mentionNames, replyable } from './replyHead.js';
 import { askBotQuote, askableMembers, botCallStateText, botNameOf } from '@core/botName.mjs';
@@ -109,6 +111,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   tRef.current = t;
   const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
   const [snap, setSnap] = useState(null); // 방: { room, members, hasMore } · 스레드: { root }
+  const [namesWait, setNamesWait] = useState(false); // 보내기를 누른 뒤 큰 방의 멘션 명단을 기다리는 중(보내기 단추가 '보내는 중' 모양, Mac Composer 와 같음)
   const [messages, setMessages] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [hasNewer, setHasNewer] = useState(false);
@@ -162,10 +165,20 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const accessLost = useRef(false);
   const spaceId = snap?.room?.spaceId;
 
-  const names = useMemo(() => mentionNames(snap?.members || []), [snap]); // 본문 멘션 칠하기(사람과 그 사람의 봇 표기)
-  const people = useMemo(() => new Map((snap?.members || []).map((m) => [m.userId, m])), [snap]);
+  // 구성원이 많은 방(members=lite, Mac Room.jsx 와 같음): 핵심 구성원 + 멘션 명단(입력칸 초점·@ 에 받음). 보내기 직전에는 최대 3초 기다려요.
+  const rosterGet = useCallback((path) => room.api('GET', path), [room]);
+  const roster = useRoomMembers(snap, rosterGet, me.id);
+  const members = roster.members;
+  const membersRef = useRef(members);
+  membersRef.current = members;
+  const mentionWait = async (text) => {
+    if (!roster.wait || !String(text || '').includes('@')) return;
+    membersRef.current = await roster.wait();
+  };
+  const names = useMemo(() => mentionNames(members), [members]); // 본문 멘션 칠하기(사람과 그 사람의 봇 표기)
+  const people = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
   // 첫 글자가 겹치는 구성원의 얼굴 글자(Mac 얼굴 묶음과 같은 규칙, 최종 검토 G15)
-  const letters = useMemo(() => distinctInitials((snap?.members || []).map((m) => m.name)), [snap]);
+  const letters = useMemo(() => distinctInitials(members.map((m) => m.name)), [members]);
   const all = useMemo(() => (snap?.root ? [snap.root, ...messages] : messages), [snap, messages]);
   const byId = useMemo(() => byIdOf(all), [all]);
   const shown = useMemo(() => all.filter((m) => !isGone(m) && (threadId || !m.threadId)), [all, threadId]);
@@ -205,8 +218,15 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     if (!visible.current || room.backgrounded || !last || last <= lastRead.current) return;
     lastRead.current = last;
     const path = threadId ? `/api/rooms/${roomId}/threads/${threadId}/read` : `/api/rooms/${roomId}/read`;
-    room.api('POST', path, { lastId: last }).catch(() => {});
+    // 보낸 읽음은 기억해 두어 서버가 되돌려 보내는 read 사건에 목록을 다시 받지 않고, 닿으면 목록의 안 읽음을 그 자리에서 고쳐요(Mac 과 같음).
+    sendRead(readKey(roomId, threadId), last, () => room.api('POST', path, { lastId: last }), () => readDone(roomId, threadId, !threadId && !newer.current, last));
   }, [room, roomId, threadId]);
+
+  // 스레드 화면: 지금 맨 아래를 보고 있는지(그 스레드의 새 댓글을 안 읽음으로 세지 않으려고, Mac 의 threadAtEnd·창이 앞에 있음과 같은 조건)
+  useEffect(() => {
+    if (!threadId) return undefined;
+    return setThreadView(() => ({ roomId, threadId, atEnd: visible.current && nearBottom.current && !newer.current }));
+  }, [roomId, threadId]);
 
   // 다시 보게 되면(위에 쌓인 화면을 닫음·앱이 앞에 옴) 맨 아래를 보고 있는 동안 온 글을 바로 읽음 처리해요(다른 기기의 점·배지도 함께 꺼짐).
   const shownMessages = useRef(messages);
@@ -247,7 +267,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       if (threadId) {
         const [out, info] = await Promise.all([
           room.api('GET', `/api/rooms/${roomId}/threads/${threadId}?${around && around !== threadId ? `around=${around}&` : 'latest=1&'}limit=200`),
-          room.api('GET', `/api/rooms/${roomId}?limit=1`),
+          room.api('GET', `/api/rooms/${roomId}?limit=1&members=lite`),
         ]);
         if (version !== loadVersion.current) return;
         if (info.now) setRoomClockSkew(Date.parse(info.now) - Date.now()); // 수정 5분 같은 판단을 서버 시각으로(Mac 과 같게)
@@ -258,13 +278,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         setHistory(out.hasNewer);
         setSnap((current) => ({
           root: current?.root?.id === out.root.id ? mergeMessageRevision(current.root, out.root) : out.root,
-          members: info.members, room: info.room, me: info.me,
+          members: info.members, membersLite: info.membersLite, membersTotal: info.membersTotal, room: info.room, me: info.me,
         }));
         setMessages((current) => receiveMessageWindow(current, out.replies || []));
         setHasMore(!!out.hasMore);
         markRead(out.replies || []);
       } else {
-        const out = await room.api('GET', `/api/rooms/${roomId}?${around ? `around=${around}&` : latest === true ? 'latest=1&' : ''}limit=${PAGE}`);
+        const out = await room.api('GET', `/api/rooms/${roomId}?${around ? `around=${around}&` : latest === true ? 'latest=1&' : ''}limit=${PAGE}&members=lite`);
         if (version !== loadVersion.current) return;
         if (out.now) setRoomClockSkew(Date.parse(out.now) - Date.now()); // 수정 5분 같은 판단을 서버 시각으로(Mac 과 같게)
         const member = out.me?.userId === me.id;
@@ -279,7 +299,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             !x.blockedByViewer && !x.threadId && x.id > (mine?.lastReadId || 0) && x.authorId !== me.id && !['system', 'decision'].includes(x.kind))?.id;
           unreadFrom.current = mine?.lastReadId && first ? first : 0;
         }
-        setSnap({ room: out.room, members: out.members, tasks: out.tasks, artifacts: out.artifacts, decisions: out.decisions, openRequests: out.openRequests, keyState: out.keyState, me: out.me, pins: out.pins || [] });
+        setSnap({ room: out.room, members: out.members, membersLite: out.membersLite, membersTotal: out.membersTotal, tasks: out.tasks, artifacts: out.artifacts, decisions: out.decisions, openRequests: out.openRequests, keyState: out.keyState, me: out.me, pins: out.pins || [] });
         setMessages((current) => receiveMessageWindow(current, out.messages || []));
         setHasMore(!!out.hasMore);
         markRead(out.messages || []);
@@ -381,7 +401,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         const field = msg.event === 'tasks.changed' ? 'tasks' : 'artifacts';
         if (Array.isArray(d)) setSnap(s => s && !s.root ? { ...s, [field]: d } : s);
       } else if (msg.event === 'member.changed' && d?.left) {
-        setSnap(s => s?.members ? { ...s, members: s.members.filter(m => m.userId !== d.left) } : s);
+        setSnap(s => s?.members ? { ...s, ...(Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(d.memberCount) ? { membersTotal: d.memberCount } : {}), members: s.members.filter(m => m.userId !== d.left) } : s);
       } else if (msg.event === 'pins.changed' && Array.isArray(d)) {
         // 공지(고정된 글)가 바뀌면 머리 아래 공지 칩을 맞춰요(Mac 과 같은 알림, 내용은 코어가 풀어 줌)
         setSnap((s) => (s && !s.root ? { ...s, pins: d } : s));
@@ -391,7 +411,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           if (!s?.members) return s;
           const members = s.members.some(m => m.userId === d.member.userId)
             ? s.members.map(m => m.userId === d.member.userId ? d.member : m) : [...s.members, d.member];
-          return { ...s, members };
+          return { ...s, ...(Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(d.memberCount) ? { membersTotal: d.memberCount } : {}), members };
         });
       } else if (msg.event === 'message.reactions') {
         const apply = (x) => (x.id === d.messageId ? { ...x, reactions: d.reactions } : x);
@@ -564,11 +584,11 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
 
   // 서버로 보낼 글 본문(일반 글·질문 공용)
   // 부른 봇: @ 목록에서 고른 자리(aiPicks)와 글 속 표기로 정해요(Mac 과 같은 resolveAiMentions). 문제가 있으면 error.
-  const botsOf = (fields) => botsIn(fields, snap?.members || []);
+  const botsOf = (fields) => botsIn(fields, membersRef.current);
   // 서버로 보낼 본문(roomDraft.js messageRequest: 부른 사람·봇을 번호로, 봇 호출 표기는 사람 멘션으로 세지 않음)
   const requestBody = (fields) => {
     const question = threadId && snap?.root?.kind === 'question' ? snap.root : null;
-    return messageRequest(fields, { members: snap?.members || [], meId: me.id, dm: !!dm, threadId, basis: question ? directBasis(question, me.id) : null, roomBot: roomBot.state });
+    return messageRequest(fields, { members: membersRef.current, meId: me.id, dm: !!dm, threadId, basis: question ? directBasis(question, me.id) : null, roomBot: roomBot.state });
   };
   // 보낸 결과(진짜 글)를 목록에 넣습니다. cid 가 있으면 보내는 중 줄과 같은 key 를 붙여 같은 자리에서 바뀌게 합니다.
   const receiveSent = async (out, cid = null) => {
@@ -584,6 +604,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
 
   // 질문하기(질문 카드): 지금처럼 보내기 원에 처리 중을 두고, 서버가 받은 뒤에 목록에 그립니다.
   const send = async (fields) => {
+    await mentionWait(fields.text);
     if (fields.askTo && !threadId && botsOf(fields).ids.length) throw new Error(t('mobile.room.botOnlyPlain'));
     const out = await room.api('POST', `/api/rooms/${roomId}/messages`, requestBody(fields));
     nearBottom.current = true;
@@ -606,9 +627,18 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     after();
   };
   const checkingConsent = useRef(false);
-  const authorize = (meta) => room.authorizeBotCalls({ userId: me.id, roomId, meta, members: snap?.members });
+  const authorize = (meta) => room.authorizeBotCalls({ userId: me.id, roomId, meta, members: membersRef.current });
   const post = async () => {
     if (checkingConsent.current) return null;
+    // 구성원이 많은 방: 부른 이름을 맞추려고 멘션 명단을 최대 3초 기다려요. 그동안 보내기 단추는 '보내는 중'이고 다시 눌러도 겹쳐 보내지 않아요.
+    // 그사이 글을 고쳤으면 보내지 않아요(단추가 다시 보내기 모양으로 돌아와 알 수 있어요).
+    if (roster.wait && String(draft.snapshot().text || '').includes('@')) {
+      const before = draft.snapshot();
+      checkingConsent.current = true;
+      setNamesWait(true);
+      try { await mentionWait(before.text); } finally { checkingConsent.current = false; setNamesWait(false); }
+      if (!visible.current || !sameDraft(before, draft.snapshot())) return null;
+    }
     nearBottom.current = true;
     unreadFrom.current = 0;
     // 부를 수 없는 봇이 있으면 보내지 않고 입력칸 위에 까닭을 보여요(글은 입력칸에 그대로)
@@ -617,13 +647,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     // 선택한 채널 봇 매크로(Mac Composer 와 같은 규칙): 서버에 닿지 않으면 보내지 않고, 에이전트 매크로는 내 봇을 부를 수 있을 때만.
     const macro = !threadId && !dm && !draft.snapshot().askTo ? roomMacroOf(draft.snapshot().text, draft.snapshot().macroPick, roomBot.state) : null;
     if (macro && offline) { haptic('bad'); draft.update({ error: t('composer.macro.offline') }); return null; }
-    if (macro?.rev !== undefined && !myBotForMacro((snap?.members || []).find((m) => m.userId === me.id)).ok) { haptic('bad'); draft.update({ error: t('composer.macro.needsBot') }); return null; }
+    if (macro?.rev !== undefined && !myBotForMacro(membersRef.current.find((m) => m.userId === me.id)).ok) { haptic('bad'); draft.update({ error: t('composer.macro.needsBot') }); return null; }
     if (bots.ids.length || macro?.rev !== undefined) {
       const before = draft.snapshot();
       checkingConsent.current = true;
       try {
         await authorize(requestBody(before).meta);
-        if (!visible.current || !scroller.current || before !== draft.snapshot()) return null;
+        if (!visible.current || !scroller.current || !sameDraft(before, draft.snapshot())) return null;
       } catch (e) {
         haptic('bad');
         draft.update({ error: errorText(e) });
@@ -769,7 +799,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     if (!message || changingMessage.current) return;
     changingMessage.current = true;
     try {
-      applyMessageUpdate(await submitOwnMessageChange(room, { ...changeScope, mode: 'delete', message, text: '', members: snap?.members, dm: !!dm }));
+      applyMessageUpdate(await submitOwnMessageChange(room, { ...changeScope, mode: 'delete', message, text: '', members: membersRef.current, dm: !!dm }));
       setDeleteAsk(null);
       haptic('ok');
     } finally {
@@ -807,7 +837,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     changingMessage.current = true;
     try {
       applyMessageUpdate(await submitOwnMessageChange(room, {
-        ...changeScope, ...messageChange, text, members: snap?.members, dm: !!dm,
+        ...changeScope, ...messageChange, text, members: membersRef.current, dm: !!dm,
       }));
       setMessageChange(null);
     } finally {
@@ -816,10 +846,10 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   };
   // 답장(인용): 메뉴의 "답장(인용)"과 글을 왼쪽으로 민 것이 같이 씁니다. 입력칸은 답장 대상이 생기면 스스로 포커스를 받습니다.
   // 답한 사람·봇을 입력칸 앞에 @로 넣어요(Mac 과 같음, roomDraft.js replyMentionPatch). 스레드를 열 때는 넣지 않아요(2026-12-14 소유자 결정).
-  const reply = useCallback((x) => draft.edit({ replyTo: x, askTo: null, ...replyMentionPatch(draft.snapshot(), x, snap?.members || [], me.id, { dm: !!snap?.room?.dm }) }), [draft, snap, me.id]);
+  const reply = useCallback((x) => draft.edit({ replyTo: x, askTo: null, ...replyMentionPatch(draft.snapshot(), x, membersRef.current, me.id, { dm: !!snap?.room?.dm }) }), [draft, snap, me.id]);
   // [봇에게 묻기](Mac 과 같음, docs/features.md "봇"): 그 메시지를 인용하고 입력칸 앞에 "@내 봇"을 넣어요.
   // 방 본문은 인용 답장으로 걸고, 스레드는 인용 답장이 없어 인용 블록("> ")을 입력칸 앞에 넣어요. 내 봇이 쉬고 있으면(플랫폼 없음) 보이지 않아요.
-  const meRow = (snap?.members || []).find((x) => x.userId === me.id);
+  const meRow = members.find((x) => x.userId === me.id);
   const canAskBot = canWrite && !!meRow?.ai && meRow.ai !== 'none';
   const askBot = (m) => {
     const quote = threadId ? askBotQuote(authorOf(m, people.get(m.authorId)), activityPlainText(String(m.body || ''))) : '';
@@ -858,8 +888,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   // 내 봇 시트에서 바꾼 뒤 방 머리(구성원 줄·방 줄)를 다시 읽어요(서버 알림이 늦거나 오지 않아도 칩·시트가 새 값을 보이게).
   const refreshHead = async () => {
     try {
-      const out = await room.api('GET', `/api/rooms/${roomId}?limit=1`);
-      if (out?.members) setSnap((s) => (s?.room?.id === roomId && !s.root ? { ...s, room: out.room ? { ...s.room, ...out.room } : s.room, members: out.members } : s));
+      const out = await room.api('GET', `/api/rooms/${roomId}?limit=1&members=lite`);
+      if (out?.members) setSnap((s) => (s?.room?.id === roomId && !s.root ? { ...s, room: out.room ? { ...s.room, ...out.room } : s.room, members: out.members, membersLite: out.membersLite, membersTotal: out.membersTotal } : s));
     } catch { /* 다음 알림·다시 열기에서 맞춰요 */ }
   };
   const lead = !threadId && snap?.room;
@@ -941,7 +971,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const stageAt = stageRoom ? Math.max(0, roomStages(stageRoom).findIndex((s) => s.id === stageRoom.stage)) : 0; // 머리·시트의 번호는 새 채널 화면의 단계 목록처럼 1·2·3
   const stageName = stageNow ? t('mobile.room.stageSub', { n: stageAt + 1, name: stageLabelOf(stageNow, t) }) : '';
   // 머리 둘째 줄(B5): 구성원 수 · 지금 진행 단계. 제목을 누르면 채널 정보, 단계 보기·바꾸기는 정보 안 '진행 단계' 줄에서.
-  const sub = threadId ? snap?.room?.title || '' : dm ? t('nav.lists.dm') : snap ? [t('room.members.head', { n: snap.members?.length || 0 }), stageName].filter(Boolean).join(' · ') : '';
+  const sub = threadId ? snap?.room?.title || '' : dm ? t('nav.lists.dm') : snap ? [t('room.members.head', { n: roster.lite ? roster.total : snap.members?.length || 0 }), stageName].filter(Boolean).join(' · ') : '';
   const [stageOpen, setStageOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   // 단계 담당자 지목 알림으로 열었으면(openStage) 채널을 받아 온 뒤 진행 단계 시트를 한 번 띄워요(담당자 수락·거절 자리, Mac 은 진행 현황).
@@ -966,7 +996,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   // [사람에게 질문](Mac 고르기 줄과 같은 자리·같은 이름, U-104): 고른 글을 인용 블록으로 입력칸 앞에 넣고 질문 모드를 켜요.
   // 물을 사람이 없거나 쓸 수 없는 곳이면 흐리게 두고 까닭 한 줄(Mac askBlock 과 같은 말)
   const [askReq, setAskReq] = useState(0);
-  const askNobody = !askableMembers((snap?.members || []).filter((x) => x.userId !== me.id && x.name && !x.disabled)).length;
+  const askNobody = !askableMembers(members.filter((x) => x.userId !== me.id && x.name && !x.disabled)).length;
   const askBlock = !canWrite ? t('chat.room.cantPost', { where: thisRoom(snap?.room || {}, '에는', t), dm: !!dm }) : askNobody ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
   const askPicked = () => {
     if (!picked.length || askBlock) return;
@@ -1106,7 +1136,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           <>
           {/* 보이는 줄은 글이 자주 바뀌어 알림을 끄고(aria-live="off"), 화면 읽기 프로그램에는 옆의 숨은 요약만 알려요(일이 시작되고 끝날 때만 바뀜) */}
           <div className="status-line" aria-live="off" title={statusLineText || undefined}>
-            {statusLineText ? <Spinner small /> : null}
+            {statusLineText ? <Spinner small accent /> : null}
             {statusLineText ? <span className="status-text">{statusLineText}</span> : null}
             {/* [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(대화 구성원 누구나, 한 요청·안내 줄 하나) */}
             {canWrite && chains.length ? (
@@ -1139,13 +1169,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         {messageChange && !pick ? (
           <MobileMessageEdit key={`${messageChange.message.id}:${messageChange.mode}`} change={messageChange} canWrite={canWrite} onApply={changeOwnMessage} onCancel={() => { if (!changingMessage.current) setMessageChange(null); }}
             answers={messageChange.mode === 'edit' ? editAnswers(byId.get(messageChange.message.id) || messageChange.message, all, { now: roomNow() }) : null}
-            recall={(text) => editPicks(byId.get(messageChange.message.id) || messageChange.message, editText(text), snap?.members, me.id, !!dm).aiMentions || []} />
+            recall={(text) => editPicks(byId.get(messageChange.message.id) || messageChange.message, editText(text), membersRef.current, me.id, !!dm).aiMentions || []} />
         ) : null}
         <div style={{ display: pick || messageChange ? 'none' : 'contents' }}>
         <Composer
           bot={showBotChip ? <BotChip ai={botAi} ais={macAis} opts={botOpts.opts} open={botOpen} onOpen={() => setBotOpen(true)} /> : null}
           also={threadId ? <label className={`also-toggle${alsoChannel ? ' on' : ''}`}><input type="checkbox" role="switch" checked={alsoChannel} onChange={(e) => { haptic('select'); setAlsoChannel(e.target.checked); }} /><Icon.Channels size={16} /><span>{t('composer.alsoChannel')}</span></label> : null}
-          room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={focusTick}
+          room={room} roomId={roomId} draft={draft} members={members} onMentionNeed={roster.want} waiting={namesWait} me={me} autoFocus={focusTick}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} roomBot={roomBot.state} offline={offline} askReq={askReq}
         />
         </div>
@@ -1312,7 +1342,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       {file ? <FileViewer file={file} onClose={() => setFile(null)} /> : null}
       {app ? actions.elements : null}
     </div>
-      <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen} members={snap?.members} roomTitle={threadId ? '' : title}
+      <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen} members={members} roomTitle={threadId ? '' : title}
         onClose={() => setSearchOpen(false)} onSelect={(id) => { void jump(id, null, true); }} />
     </>
   );

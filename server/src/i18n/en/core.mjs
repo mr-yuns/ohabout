@@ -85,6 +85,7 @@ export default {
     otherFail: "Couldn't complete that. Try again in a moment.",
     loginMismatch: "Your sign-in details don't match. Enter your password again.",
     badReplacementProof: "Couldn't verify the sign-in request. Please request it again.",
+    syncHeld: "Couldn't verify the server's response, so some messages can't be opened.",
   },
   password: {
     tooShort: (p) => `Your password must be at least ${p.n} characters.`,

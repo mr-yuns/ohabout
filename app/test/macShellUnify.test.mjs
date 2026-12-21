@@ -13,7 +13,7 @@ test('U-013: 홈 보드·알림 목록(종 판·알림 목록 화면)·내 차�
   }
   const app = src('App.jsx');
   assert.match(app, /const refreshAlerts = \(\) => Promise\.all\(\[pullTurn\(\), alertThreads\.refresh\(\), reloadAgentUnread\(\)/);
-  assert.match(app, /const refreshHome = \(\) => Promise\.all\(\[loadRooms\(\), pullTurn\(\)/);
+  assert.match(app, /const refreshHome = \(\) => Promise\.all\(\[loadRooms\(undefined, true\), pullTurn\(\)/);
   assert.match(app, /onRefresh: refreshAlerts/);
   assert.match(app, /onStat=\{boardStat\} onRefresh=\{refreshHome\}/);
   assert.match(app, /<MyTurnDialog [^\n]*onRefresh=\{pullTurn\}/);

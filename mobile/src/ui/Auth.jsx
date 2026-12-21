@@ -1,6 +1,6 @@
 // 로그인 전 화면: 로그인, 가입(가입 정보 → 인증번호, Mac 과 같은 두 단계), 승인 대기, 임시 비밀번호로 새 비밀번호 정하기, 비밀번호 재설정, 이 폰에 로그인한 계정.
 import React, { useEffect, useRef, useState } from 'react';
-import { Busy, CodeInput, ConfirmSheet, GlassPanel, Icon, errorText, haptic, usePull } from './parts.jsx';
+import { Busy, CodeInput, ConfirmSheet, GlassPanel, Icon, RetryButton, errorText, haptic, usePull } from './parts.jsx';
 import AppNotice from '@app/components/AppNotice.jsx';
 import { SwipeRow } from './SwipeRow.jsx';
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
@@ -164,7 +164,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
   ) : null;
   if (mode === 'login') {
     return (
-      <Scr notice={far ? <AppNotice notice={{ kind: 'conn', tone: 'warn', text: far.text }} onRefresh={far.retry} icon={<Icon.Refresh size={18} />} /> : null}>
+      <Scr notice={far ? <AppNotice notice={{ kind: 'conn', tone: 'warn', text: far.text }} onRefresh={far.retry} icon={<Icon.Refresh size={16} />} /> : null}>
         <div className="head"><MBrand word />{addingBack ? <Busy className="m-link" onClick={async () => { const r = await room.switchTo(addingBack); clearAdding(); if (r.status !== 'ok') setProblem(t(SWITCH_FAIL[r.status] || SWITCH_FAIL.expired)); }} onError={(e) => setProblem(errorText(e))}>{t('mobile.auth.cancelAdd')}</Busy> : null}</div>
         {/* 다른 계정을 더하는 중이면 제목도 그 일로(점검 PX-046) */}
         <h1>{addingBack ? t('nav.rail.addAccount') : t('auth.login.loginTitle')}</h1><p className="lead">{addingBack ? t('mobile.me.addAccountSub') : t('auth.login.loginSub')}</p>
@@ -224,7 +224,7 @@ export function Offline({ room, tries = 1, onRetry, onLogout, onError }) {
         ) : null}
         <p className="m-tries"><Ico n={off ? 'clock' : 'refresh'} s={14} /><span>{off ? t('auth.connect.tries', { n, time: clock(last.toISOString()) }) : t('mobile.auth.everyFew', { n })}</span></p>
         <div className="acts2">
-          <Busy className="btn primary lg wide" onClick={onRetry}>{t('auth.connect.retryNow')}</Busy>
+          <RetryButton className="btn primary lg wide" onClick={onRetry}>{t('auth.connect.retryNow')}</RetryButton>
           <button type="button" className="btn text lg wide" onClick={() => { haptic('tap'); setAskOut(true); }}>{t('account.signOut')}</button>
         </div>
       </GlassPanel>
@@ -459,7 +459,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
       <h1>{t('auth.login.checkTitle')}</h1><p className="lead">{t('mobile.auth.codeLead')} <b>{email}</b></p>
       <form className={`flds${problem ? ' shake' : ''}`} noValidate onSubmit={codeSubmit} onKeyDown={enterToNext}>
         <Code n={6} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label={t('mobile.auth.code6Label')} bad={!!problem}
-          resend={<Busy className="m-link" disabled={wait > 0} onClick={send} onError={(e) => setProblem(errorText(e))}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</Busy>} />
+          resend={<RetryButton disabled={wait > 0} onClick={send} onError={(e) => setProblem(errorText(e))}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</RetryButton>} />
         {problem ? <Err>{problem}</Err> : null}
         <Go busy={busy} busyText={t('auth.login.signingUp')} disabled={busy || code.length !== 6}>{action}</Go>
         <p className="m-note" style={{ marginTop: -4, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>
@@ -586,7 +586,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
       <h1>{t('auth.login.resetTitle')}</h1><p className="lead">{t('auth.recovery.codeHelp')} <b>{sentTo}</b></p>
       <form className="flds" noValidate onSubmit={submit} onKeyDown={enterToNext} aria-busy={busy}>
         {fieldsLocked ? null : <Code n={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label={t('mobile.auth.code8Label')} bad={!!problem && code.length < 8}
-          resend={<button type="button" className="m-link" disabled={busy || wait > 0} onClick={() => request()}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button>} />}
+          resend={<RetryButton disabled={busy || wait > 0} onClick={() => request()}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</RetryButton>} />}
         <Fld label={t('auth.newPassword')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" enterKeyHint="next" minLength={min} placeholder={t('auth.pwMinPh', { n: min })} value={next} onChange={(e) => { setNext(e.target.value); setProblem(''); }} disabled={fieldsLocked} required />{fieldsLocked ? null : <Meter pw={next} min={min} />}</Fld>
         <Fld label={t('auth.pwConfirm')}><Pw className={`m-in${problem ? ' bad' : ''}`} autoComplete="new-password" enterKeyHint="go" value={again} onChange={(e) => { setAgain(e.target.value); setProblem(''); }} disabled={fieldsLocked} required />{fieldsLocked ? null : <Match a={next} b={again} />}</Fld>
         {device.notice && <p className="m-note" role="status">{device.notice}</p>}

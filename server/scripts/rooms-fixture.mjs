@@ -24,6 +24,33 @@ export const OLD_ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai
         AND r.archived = ?
       ORDER BY r.updated_at DESC`;
 
+// 방 목록 조회의 activeAt 을 방마다 적어 둔 값(rooms.latest_*)으로 바꾸기 전의 SQL(설계 H4a, server.js 의 ROOMS_SQL 을 그대로 옮김)이에요.
+// 새 조회가 보는 사람마다 같은 결과를 주는지 견주는 기준이라 고치지 않아요(test/roomsQuery.test.js, scripts/bench-rooms.mjs).
+const authorVisible = (a, viewer) => `NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = ${viewer} AND b.target_id = ${a}.author_id)`;
+export const PRE_H4A_ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.agent AS my_agent, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
+        (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
+        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
+           AND m.user_id IS NOT NULL AND x.id > m.from_id AND ${authorVisible('x', 'm.user_id')} AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = x.id)) AS open_requests,
+        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+           AND x.author_id != ? AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')} AND ${authorVisible('x', 'm.user_id')}) AS unread,
+        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+           AND x.author_id != m.user_id AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')}
+           AND ${authorVisible('x', 'm.user_id')} AND (EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id) OR json_extract(x.meta, '$.mentionAll') = 1)) AS mentions,
+        (SELECT COUNT(*) FROM messages x LEFT JOIN thread_reads tr ON tr.user_id = m.user_id AND tr.thread_id = x.thread_id
+           WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NOT NULL AND x.deleted = 0 AND x.author_id != m.user_id
+             AND x.id > m.thread_floor AND x.id > MAX(COALESCE(tr.last_read_id, 0), m.thread_floor) AND x.thread_id > m.from_id AND ${authorVisible('x', 'm.user_id')}
+             AND (EXISTS (SELECT 1 FROM messages t WHERE (t.id = x.thread_id OR (t.thread_id = x.thread_id AND t.deleted = 0)) AND t.author_id = m.user_id)
+               OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id)
+               OR json_extract(x.meta, '$.mentionAll') = 1)) AS thread_unread,
+        (SELECT x.id FROM messages x WHERE x.room_id = r.id ORDER BY x.id DESC LIMIT 1) AS last_id,
+        COALESCE((SELECT x.created_at FROM messages x WHERE x.room_id = r.id AND x.thread_id IS NULL AND ${authorVisible('x', 'm.user_id')} AND x.kind != 'system' AND ${linkedOk('x', 'm.from_id')} ORDER BY x.id DESC LIMIT 1), r.created_at) AS active_at
+      FROM rooms r LEFT JOIN members m ON m.room_id = r.id AND m.user_id = ?
+        LEFT JOIN room_prefs p ON p.room_id = r.id AND p.user_id = ?
+      WHERE m.user_id IS NOT NULL
+        AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
+        AND r.archived = ?
+      ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`;
+
 // 서버(roomsFor)와 같은 순서로 값을 넣어 조회합니다.
 export const roomRows = (stmt, userId, archived) => stmt.all(userId, userId, userId, userId, userId, archived ? 1 : 0);
 
@@ -126,4 +153,33 @@ export function fillRooms(db, { seed = 1, users = 100, rooms = 300, messages = 2
   }
   db.exec('COMMIT');
   return { users, rooms, messages };
+}
+
+// 차단을 무작위로 넣어요(rate: 두 사람 사이에 차단이 있을 확률).
+export function addBlocks(db, { seed = 1, users = 12, rate = 0.15 } = {}) {
+  const rand = rng(seed * 7919);
+  const insert = db.prepare("INSERT OR IGNORE INTO user_blocks (user_id, target_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00.000Z')");
+  for (let u = 1; u <= users; u++) for (let v = 1; v <= users; v++) if (u !== v && rand() < rate) insert.run(u, v);
+}
+
+// 방 목록 activeAt 의 예외 길을 꼭 밟게, 방 몇 개의 마지막 글을 (1) 들어오기 전 질문에 걸린 판정 (2) 차단된 사람이 많이 차단당한 사람의 글로 만들어요.
+// 글은 실제처럼 INSERT 로 넣어요(트리거가 rooms.latest_* 를 고쳐요).
+export function addLatestEdges(db, { seed = 1 } = {}) {
+  const rand = rng(seed * 104729);
+  const rooms = db.prepare('SELECT id FROM rooms ORDER BY id').all().map((r) => r.id);
+  const insert = db.prepare(`INSERT INTO messages (room_id, kind, author_id, target_user_id, body, meta, deleted, created_at, thread_id)
+    VALUES (?, ?, ?, NULL, 'x', ?, 0, '2026-06-01T00:00:00.000Z', NULL)`);
+  const blocked = db.prepare('SELECT target_id AS id, COUNT(*) AS n FROM user_blocks GROUP BY target_id ORDER BY n DESC, target_id LIMIT 1').get()?.id || 1;
+  for (const room of rooms) {
+    const pick = rand();
+    if (pick < 0.3) {
+      // 방의 가장 이른 질문(없으면 번호 1)에 걸린 판정·판정 요청: from_id 가 그보다 큰 구성원에게는 숨겨짐
+      const q = db.prepare("SELECT id FROM messages WHERE room_id = ? AND kind = 'question' ORDER BY id LIMIT 1").get(room)?.id || 1;
+      insert.run(room, rand() < 0.5 ? 'decision' : 'decision_request', 1 + Math.floor(rand() * 5), JSON.stringify({ questionId: q }));
+    } else if (pick < 0.55) {
+      insert.run(room, 'chat', blocked, '{}');
+    } else if (pick < 0.65) {
+      insert.run(room, 'system', 1, '{}'); // 안내 줄은 순서를 바꾸지 않아요
+    }
+  }
 }

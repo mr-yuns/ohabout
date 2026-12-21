@@ -2,10 +2,11 @@
 // 큰 제목, 그 아래 찾기 칸, 거르기 칩 한 줄([전체][안 읽음] + 그 탭의 종류가 든 즐겨찾는 그룹, ChatGroups.jsx), 그 아래 최근 순 한 목록(즐겨찾기는 맨 위),
 // 채널 탭 끝의 '보관한 채널' 줄(다이렉트 메시지는 보관이 없어요).
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Empty, Icon, IconButton, LoadFailed, Skeleton, usePull, useScreenFail } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
+import { nearListEnd } from '@app/lib/roomFeed.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, SearchField } from './tabParts.jsx';
 import { matchesQuery } from '../../../app/electron/choseong.mjs';
@@ -45,6 +46,31 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
     await Promise.all([onRefresh(), archivedNow]);
   }, [onRefresh, kind, c.room]);
   const { bind, indicator } = usePull(pullList);
+  // 방 목록 쪽 받기(설계 H4c·6장): 쪽으로 받는 중이면 아래로 스크롤해 끝에서 한 화면 앞까지 왔을 때 다음 쪽 하나(받는 중·실패한 뒤에는 부르지 않음).
+  // 실패는 앱 맨 위 안내 띠의 ↻ 로 다시 받아요(MobileApp). 끝 줄이 보인 채로 멈춰 있으면 더 받지 않아요.
+  // 위에서 당겨서 새로고침(usePull, 첫 쪽부터 다시)과 자리를 나눠요: 맨 위·iOS 튕김(scrollTop 0 이하)의 스크롤 사건은 짧은 목록이라 끝이 함께 보여도 다음 쪽을 부르지 않아요(@app/lib/roomFeed.js nearListEnd).
+  const more = c.roomsMore || null;
+  // 지금 워크스페이스에 보일 이 탭 종류(채널·DM) 줄이 늘 때까지 이어 받게 거르개를 넘겨요(MobileApp moreRooms, 최대 5쪽).
+  const moreRows = () => more?.onMore((r) => !!r.dm === (kind === 'dm') && r.joined && !r.archived && roomsInSpace([r], c.space || null).length > 0);
+  const lastTop = useRef(0);
+  const nearEnd = (event) => {
+    const el = event.currentTarget;
+    const prev = lastTop.current;
+    lastTop.current = el.scrollTop;
+    if (more && !more.loading && !more.failed && nearListEnd(el, prev)) moreRows();
+  };
+  // 목록이 짧아 스크롤되지 않을 때는 끝에서 손가락을 위로 밀면(아래로 내리는 몸짓, 24px 넘게) 다음 쪽 하나(Mac 의 아래로 굴림과 같음).
+  // 위에서 아래로 당기는 새로고침(usePull)과 방향이 반대라 겹치지 않아요.
+  const pushY = useRef(null);
+  const pushStart = (e) => { pushY.current = e.touches?.[0]?.clientY ?? null; bind.onTouchStart?.(e); };
+  const pushMove = (e) => {
+    bind.onTouchMove?.(e);
+    const y = e.touches?.[0]?.clientY;
+    const el = e.currentTarget;
+    if (pushY.current == null || y == null || pushY.current - y <= 24) return;
+    pushY.current = null;
+    if (more && !more.loading && !more.failed && el.scrollHeight - el.scrollTop - el.clientHeight <= 1) moreRows();
+  };
   const allGroups = c.shared.chatGroups;
   // 이 탭에 보일 그룹(Mac 과 같은 규칙, navLists.js groupsForKind): 앞 글자(c-·d-)가 있으면 그 탭에만, 예전 그룹은 든 방의 종류로
   const groups = useMemo(() => groupsForKind(allGroups, c.rooms || rooms, kind), [allGroups, c.rooms, rooms, kind]);
@@ -66,11 +92,12 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
   const list = byName(inGroup || byFilter(shown));
   const ordered = [...list.filter((r) => r.favorite), ...list.filter((r) => !r.favorite)]; // 즐겨찾기는 맨 위
   // 카드로 묶기: 거르지 않았을 때는 [즐겨찾기] 카드 + [모든 채널] 카드, 거르거나 그룹을 골랐을 때는 그 이름의 카드 하나
+  // 덜 받은 동안(more)은 카드 머리의 방 수를 그리지 않아요(받은 줄 수라 실제보다 적어요, Mac 사이드바와 같음).
   const filtered = inGroup || filter !== 'all';
   const favs = ordered.filter((r) => r.favorite);
   const cards = filtered
-    ? [{ key: 'one', title: inGroup ? groups.find((g) => g.id === selected)?.name || T.title : t('mobile.chats.unreadChip'), n: ordered.length, rows: ordered }]
-    : [...(favs.length ? [{ key: 'fav', title: t('nav.people.favorites'), n: 0, rows: favs }] : []), { key: 'all', title: T.all, n: ordered.length - favs.length, rows: ordered.filter((r) => !r.favorite) }].filter((g) => g.rows.length);
+    ? [{ key: 'one', title: inGroup ? groups.find((g) => g.id === selected)?.name || T.title : t('mobile.chats.unreadChip'), n: more ? 0 : ordered.length, rows: ordered }]
+    : [...(favs.length ? [{ key: 'fav', title: t('nav.people.favorites'), n: 0, rows: favs }] : []), { key: 'all', title: T.all, n: more ? 0 : ordered.length - favs.length, rows: ordered.filter((r) => !r.favorite) }].filter((g) => g.rows.length);
   const unreadN = joined.filter((r) => (r.unread || 0) > 0).length;
   // 소켓이 재연결 중일 때 목록 요청의 일시적인 연결 오류를 중복해서 보여주지 않습니다.
   const reconnecting = conn?.status === 'waiting' || conn?.status === 'connecting';
@@ -102,7 +129,7 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
   return (
     <div className={`screen tab-screen home-screen chats-screen ${kind}-screen`}>
       <BigHead title={T.title} right={<IconButton icon="Compose" label={T.compose} onClick={compose} size={22} />} />
-      <div className="scroll list-scroll" {...bind}>
+      <div className="scroll list-scroll" {...bind} onTouchStart={pushStart} onTouchMove={pushMove} onScroll={nearEnd}>
         {indicator}
         <BigTitle title={T.title} />
         {joined.length ? <SearchField value={q} onChange={setQ} placeholder={T.search} /> : null}
@@ -113,7 +140,7 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
         {/* 목록을 못 받으면 까닭과 ↻ 는 앱 맨 위 안내 띠(useScreenFail 위). 보일 것이 없을 때만 중립 빈 화면 하나(U-095, 아래로 당겨도 다시 읽어요). */}
         {visibleProblem && !rooms.length ? <LoadFailed /> : null}
         {loading && !rooms.length ? <Skeleton rows={8} /> : null}
-        {!loading && !(problem && !rooms.length) && !joined.length ? (
+        {!loading && !(problem && !rooms.length) && !joined.length && !more ? (
           <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<div className="empty-actions">
             <button type="button" className="btn primary" onClick={compose}><Icon.Compose size={18} /> {T.compose}</button>
             {kind === 'channel' ? <button type="button" className="btn" onClick={browse}><Icon.Globe size={18} /> {t('nav.browseChannels')}</button> : null}
@@ -130,6 +157,14 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
             ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} primary={{ label: T.pick, onClick: () => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind }) }} secondary={{ label: t('mobile.chats.allChannels', { dm: kind === 'dm' }), onClick: () => setSel(ALL_GROUP) }} />
             : <p className="sec-empty">{filter === 'unread' ? T.unread : T.empty}</p>
         )) : null}
+        {/* 아직 받지 않은 방이 있음: 받는 중이면 불러오는 중, 아니면 [더 불러오기](스크롤할 수 없을 만큼 짧을 때·화면 읽기). 실패는 위 안내 띠 */}
+        {more ? (
+          <div className="chats-more">
+            {more.loading ? <p className="sec-empty" role="status">{t('common.loading')}</p>
+              : more.failed ? <p className="sec-empty" role="status">{t('nav.list.moreFailed')}</p>
+              : <button type="button" className="btn sm" onClick={() => moreRows()}>{t('nav.list.more')}</button>}
+          </div>
+        ) : null}
         {/* 채널 둘러보기는 그룹을 골랐어도 늘 맨 아래(U-105) */}
         {kind === 'channel' && joined.length ? (
           <div className="archive-block">

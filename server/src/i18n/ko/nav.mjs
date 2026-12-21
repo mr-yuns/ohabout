@@ -59,6 +59,7 @@ export default {
     onlineHead: '접속 중 {n}명',
     onlineHeadAll: '접속 중 {n}명 · 전체 {total}명',
     onlineNone: '지금 접속 중인 사람이 없어요.',
+    onlineMoreFailed: '사람을 더 불러오지 못했어요.',
     onlineOffline: '연결이 끊겨 접속 상태를 볼 수 없어요.',
     clickProfile: '한 번 누르면 프로필',
     clickProfileDm: '한 번 누르면 프로필, 두 번 누르면 다이렉트 메시지',
@@ -145,6 +146,8 @@ export default {
   list: {
     loading: '목록을 불러오고 있어요',
     failed: '목록을 불러오지 못했어요.',
+    more: '더 불러오기',
+    moreFailed: '방을 더 불러오지 못했어요.',
     bookmarks: '북마크',
   },
   home: {
@@ -188,18 +191,22 @@ export default {
     group: {
       channel: '채널',
       dm: '다이렉트 메시지',
+      agent: '에이전트 작업',
     },
     dialog: {
       thread: '스레드에서 검색',
       room: '메시지 검색',
+      agent: '에이전트 작업 검색',
       all: '검색',
     },
     input: {
       thread: '이 스레드에서 원문 또는 답글 검색',
       room: '메시지 검색',
+      agent: '작업 이름이나 작업 기록으로 검색',
       label: {
         thread: '스레드 검색어',
         room: '메시지 검색어',
+        agent: '작업 검색어',
         all: '검색어',
       },
     },
@@ -225,6 +232,8 @@ export default {
     what: {
       channel: '채널이',
       dm: '다이렉트 메시지가',
+      agent: '에이전트 작업이',
+      bot: '서비스 봇이',
     },
     notFound: '메시지는 찾지 못했어요. {why}',
     disconnected: '서버와 연결이 끊겨 있어요.',
@@ -237,6 +246,8 @@ export default {
     latest40: '최근 40건만 보여요. 검색어를 더 자세히 입력해 주세요.',
     hintRoom: (p) => `두 글자 이상 입력하면 ${p.room} 메시지를 검색해요.`,
     hintAll: '두 글자 이상 입력하면 메시지 내용도 검색해요.',
+    hintAgent: '두 글자 이상 입력하면 작업 기록도 검색해요.',
+    findHistory: '작업 기록에서 ‘{q}’ 찾기',
     searching: '검색하는 중',
     noResult: '‘{q}’에 맞는 결과가 없어요.',
     onlyReceived: ' 앱을 켠 뒤 받은 메시지만 검색해요.',

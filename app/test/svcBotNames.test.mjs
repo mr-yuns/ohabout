@@ -43,7 +43,7 @@ test('공용 이름 규칙: 온전한 글(meta.svcBot)과 줄인 사본(svcName)
 test('대화 목록 마지막 글: 서버가 실은 별칭이 있어도 서비스 봇 이름, 실시간 새 글도 svcName 을 실음', () => {
   assert.equal(lastPreview({ kind: 'chat', authorName: '나주인', authorIsAi: true, svcName: 'CI 지킴이', body: '빌드 고침' }), 'CI 지킴이: 빌드 고침');
   assert.equal(lastPreview({ kind: 'chat', authorName: '나주인', authorIsAi: true, authorBotAlias: '도우미', body: '안녕' }), '도우미: 안녕');
-  assert.match(read('src/App.jsx'), /\? liveLast\(data\)/);
+  assert.match(read('src/lib/roomListEvents.js'), /\? liveLast\(data\)/);
   assert.match(read('src/lib/roomItems.js'), /authorIsAi: data\.authorIsAi, \.\.\.svcNameField\(data\),/);
 });
 

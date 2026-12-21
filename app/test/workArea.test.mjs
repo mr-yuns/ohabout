@@ -257,7 +257,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   const home = src('src/components/Home.jsx');
   // 홈·채널·다이렉트 메시지·알림은 한 요소(Sidebar)가 목록 이름(list)을 kind 로 씀: 다섯 목록 모두 머리·찾기 칸이 제자리, 글자만 흐림
   assert.match(side, /useListSwap\(list, headTitle, '검색'\)/);
-  assert.match(home, /useListSwap\('agent', '에이전트', '작업 검색', shown\)/);
+  assert.match(home, /useListSwap\('agent', '에이전트', '', shown\)/); // 목록 위 찾기 칸 없음(2026-12-21)
   assert.match(home, /<IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded=\{expanded\} active=\{expanded\} onClick=\{\(e\) => toggle\(e\.currentTarget\)\}><Icon\.Sort2 size=\{15\} \/><\/IconButton>/);
   const swap = src('src/lib/listSwap.js');
   assert.match(swap, /prev\.kind !== kind && performance\.now\(\) - prev\.at < SWAP_MS && !reduced\(\)/);
@@ -268,8 +268,8 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   assert.match(css, /animation: list-rise 200ms/);
   assert.match(css, /@keyframes list-rise \{ from \{ opacity: 0; transform: translateY\(5px\); \} \}/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.list-swap-old/);
-  // 찾기 칸 아래 내용만 움직임(머리·찾기 칸·막대는 그대로)
-  assert.match(css, /list-swap-in > :not\(\.list-head, \.side-find, \.load-bar, \.split-handle, \.solo-actions, \.side-jumps, \.solo-list-foot\)/);
+  // 머리 아래 내용만 움직임(머리는 그대로, 찾기 칸·머리 막대는 없앰)
+  assert.match(css, /list-swap-in > :not\(\.list-head, \.load-bar, \.split-handle, \.solo-actions, \.side-jumps, \.solo-list-foot\)/);
 });
 
 test('workRatio: 두 책상 모두 최소 너비(368)보다 좁아지지 않게(저장값은 그대로), 두 책상 최소 합보다 좁은 창은 한쪽만', () => {
@@ -350,9 +350,9 @@ test('검토 5: 목록 줄 메뉴의 옆에 나란히 열기(방에 묶인·보�
   assert.match(src('src/components/Home.jsx'), /if \(id === 'beside'\) \{ if \(await openRow\(key\)\) work\?\.place\('agent'\); return; \}/);
 });
 
-test('검토 7·8·13: 빈 책상에도 숨은 쪽 표시, 목록 찾기 칸 포커스, 에이전트 목록 자리는 늘 그림', () => {
+test('검토 7·8·13: 빈 책상에도 숨은 쪽 표시, 겹쳐 연 목록은 고른 줄(없으면 첫 줄)에 포커스, 에이전트 목록 자리는 늘 그림', () => {
   assert.match(src('src/components/ChatDesk.jsx'), /\{blank && pid === leaves\[leaves\.length - 1\] && work\?\.hidden && <div className="hidden-desk-float"><HiddenDesk work=\{work\} own="chat" \/><\/div>\}/);
-  assert.match(src('src/components/Home.jsx'), /document\.querySelector\('\.app > \.list-slot \.solo-find input'\)/);
+  assert.match(src('src/components/Home.jsx'), /const list = document\.querySelector\('\.app > \.list-slot \.solo-list'\) \|\| root\.current\?\.querySelector\('\.solo-list'\);/);
   assert.match(src('src/workspace-layout.css'), /\.app > \.sidebar\.list-slot:is\(:empty, \[hidden\]\) \{ display: none; \}/);
 });
 

@@ -73,14 +73,14 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
 
-test('띠: 한 줄 글 + ↻ 아이콘 단추(이름은 "새로고침", 글자 단추 없음)', async () => {
+test('띠: 한 줄 글 + \'↻ 새로고침\' 한 단추(btn sm, 아이콘과 글자가 함께 눌림, 2026-12-21 소유자)', async () => {
   const out = path.join(dir, 'notice.mjs');
   await build({ entryPoints: [new URL('../src/components/AppNotice.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty' } });
   const { default: AppNotice } = await import(pathToFileURL(out).href);
   const draw = (notice) => renderToStaticMarkup(React.createElement(AppNotice, { notice, onRefresh: () => {}, icon: React.createElement('svg') }));
   assert.equal(draw(null), '');
   const fail = draw({ kind: 'fail', tone: 'warn', text: '' });
-  assert.match(fail, /^<div class="app-notice warn" data-kind="fail" role="status"><span class="app-notice-text" title="새로고침하지 못했어요\.">새로고침하지 못했어요\.<\/span><button type="button" class="app-notice-refresh" aria-label="새로고침" title="새로고침"><i class="app-notice-icon" aria-hidden="true"><svg><\/svg><\/i><\/button><\/div>$/);
+  assert.match(fail, /^<div id="app-notice" class="app-notice warn" data-kind="fail" role="status"><span class="app-notice-text" title="새로고침하지 못했어요\.">새로고침하지 못했어요\.<\/span><button type="button" class="app-notice-refresh btn sm"><i class="app-notice-icon" aria-hidden="true"><svg><\/svg><\/i>새로고침<\/button><\/div>$/);
   assert.doesNotMatch(fail, /다시 시도|다시 연결|role="alert"/);
   assert.match(draw({ kind: 'conn', tone: 'soft', text: '' }), /app-notice soft" data-kind="conn".*서버와 연결이 끊겼어요\. 다시 연결하고 있어요\./);
 });
@@ -88,13 +88,13 @@ test('띠: 한 줄 글 + ↻ 아이콘 단추(이름은 "새로고침", 글자 �
 test('띠 자리: Mac 은 위 막대 바로 아래 하나(모든 칸 위), 폰은 .app 맨 위(Nav 앞), ↻ 는 당긴 것처럼 새로 읽고 끊겼으면 다시 연결', () => {
   const mac = app('App.jsx');
   const top = mac.indexOf('<TopBar ');
-  const band = mac.indexOf('<AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />');
+  const band = mac.indexOf('<AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={13} />} />');
   assert.ok(top > 0 && band > top && band < mac.indexOf('<Rail ', top), '위 막대 바로 다음, 막대·목록·칸보다 앞');
   assert.match(mac, /const noticeRefresh = [\s\S]{0,600}refreshVisibleJobs\(\{ reveal: true \}\)[\s\S]{0,600}retryFails\(\)[\s\S]{0,300}reconnect\(\)/);
   assert.doesNotMatch(mac, /ConnStrip|connNote=|onReconnect=/, '화면마다 따로 두던 연결 띠 없음');
   assert.equal(fs.existsSync(new URL('../src/components/ConnStrip.jsx', import.meta.url)), false);
   const phone = mobile('ui/MobileApp.jsx');
-  assert.match(phone, /<AppNotice notice=\{appNotice\} onRefresh=\{noticeRefresh\} icon=\{<Icon\.Refresh size=\{18\} \/>\} \/>/);
+  assert.match(phone, /<AppNotice notice=\{appNotice\} onRefresh=\{noticeRefresh\} icon=\{<Icon\.Refresh size=\{16\} \/>\} \/>/);
   assert.match(phone, /refreshVisibleJobs\(\{ reveal: true \}\)[\s\S]{0,400}retryFails\(\)[\s\S]{0,300}reconnectNow/);
   assert.doesNotMatch(phone, /conn-strip/);
   const shell = noComments(app('shell.css'));
@@ -121,6 +121,23 @@ test('화면 안 실패 줄 없음: 홈·알림·채널/DM 목록·서비스 봇
   const parts = mobile('ui/parts.jsx');
   assert.match(parts, /export function ErrorState\(\{ text, onRetry \}\) \{\s*useScreenFail\(text \|\| true, onRetry\);\s*return <LoadFailed \/>;/);
   assert.doesNotMatch(mobile('ui/Chats.jsx'), /ErrorLine|ErrorState/);
+  // 목록 끝 '더 불러오지 못함'(방 목록·접속자 목록, Mac·폰): 중립 한 줄만, 다시 받기는 띠 ↻(2026-12-21 소유자: 글자 다시 받기 단추 없이 아이콘)
+  for (const src of [app('components/Rail.jsx'), mobile('ui/OnlinePeople.jsx'), side, mobile('ui/Chats.jsx')]) assert.doesNotMatch(src, /common\.retry/);
+  assert.match(app('App.jsx'), /useScreenFail\(roomsPage\.partial && roomsPage\.failed \? tNow\('nav\.list\.moreFailed'\)/);
+  // 접속자 목록은 창·시트가 열려 있을 때만 띠에 올려요(닫으면 띠도 내려요, Mac·폰 같음)
+  assert.match(app('components/Rail.jsx'), /useScreenFail\(anchor && !offline && moreFailed \? t\('nav\.rail\.onlineMoreFailed'\) : '', onRefresh\)/);
+  assert.doesNotMatch(app('App.jsx'), /spaceOnline\.moreFailed \? tNow/);
+  assert.match(mobile('ui/OnlinePeople.jsx'), /useScreenFail\(open && !offline && feed\.moreFailed \? t\('nav\.rail\.onlineMoreFailed'\)/);
+  // 폰 방 목록 다음 쪽: 띠 ↻ 는 첫 쪽부터 다시(Mac 과 같음, 이미 다시 받는 중이면 겹쳐 부르지 않음)
+  assert.match(mobile('ui/MobileApp.jsx'), /useScreenFail\(roomsPage\.partial && roomsPage\.failed \? tNow\('nav\.list\.moreFailed'\) : '', \(\) => \(roomFeed\.current\?\.resetting \? null : loadList\(true\)\)\)/);
+  // 구성원 칸 다음 쪽(Mac 정보 칸·폰 방 정보 시트): 끝 중립 한 줄 + 띠, ↻ 는 그 다음 쪽을 다시(폰은 시트의 구성원 쪽이 열려 있을 때만)
+  assert.match(app('components/InfoPanel.jsx'), /useScreenFail\(pages\?\.failed \? t\('room\.members\.moreFailed'\) : '', \(\) => pages\?\.more\(\)\)/);
+  assert.match(mobile('ui/RoomDetails.jsx'), /useScreenFail\(open && page === 'members' && pages\?\.failed \? t\('room\.members\.moreFailed'\) : '', \(\) => pageRef\.current\?\.more\(\)\)/);
+  // 열쇠 맞추기 멈춤(보안 검토 LOW-C, Mac·폰 같음): 띠 하나, ↻ 는 다시 맞추기. '그래도 계속' 단추 없음
+  assert.match(app('App.jsx'), /useScreenFail\(keysHeld \? tNow\('core\.e2ee\.syncHeld'\) : '', \(\) => window\.room\.keyResync\?\.\(\)\)/);
+  assert.match(mobile('ui/MobileApp.jsx'), /useScreenFail\(keysHeld \? tNow\('core\.e2ee\.syncHeld'\) : '', \(\) => room\.keyResync\?\.\(\)\)/);
+  assert.match(app('App.jsx'), /window\.room\.onKeyHeld\?\.\(\(on\) => setKeysHeld\(!!on\)\)/, 'Mac: 본체의 keys:held 를 받아 띠를 올리고 내림');
+  assert.match(mobile('ui/MobileApp.jsx'), /room\.on\('keys-held', onHeld\)/, '폰: 세션의 keys-held 를 받아 띠를 올리고 내림');
 });
 
 test('입력칸: 연결이 끊겨도 입력칸에는 알리지 않음(띠가 알림), 보내기·줄 세우기는 그대로', () => {

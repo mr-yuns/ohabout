@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { roleLabel } from '@app/lib/stages.js';
 import { isGone } from '@app/lib/locked.js';
+import { useMemberPages } from '@app/lib/useRoomMembers.js';
 import { clock, dayLabel } from '@app/lib/format.js';
 import { messageText } from '@core/l10n.mjs';
 import { plainPreview } from '@core/notificationPreview.mjs';
@@ -9,7 +10,7 @@ import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { botNameOf } from '@core/botName.mjs';
-import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, PushedScreen, Sheet, SlideGroup, errorText, haptic, useScreenFail } from './parts.jsx';
+import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, PushedScreen, Sheet, SlideGroup, WorkSpin, errorText, haptic, useScreenFail } from './parts.jsx';
 import { roomExitAction, deleteRoomAsk, deleteHasMembers } from '@app/lib/roomExit.js';
 import { splitConfirmTitle } from '@app/lib/confirmText.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
@@ -107,13 +108,13 @@ export function RoomInfoRows({ info, memberCount = 0, role = '', onMembers = nul
 
 /** 구성원 화면(정보 화면의 [구성원 ›]): 얼굴·이름·역할·직함, 그 사람의 봇과 부를 수 있는지. 누르면 프로필
  *  onKick(member): 채널 관리자의 [내보내기](Mac 정보 패널 구성원 줄과 같음). 나와 채널을 만든 사람(createdBy) 줄에는 두지 않아요. */
-export function RoomMembers({ members = [], onProfile, userId = null, onKick = null, createdBy = null }) {
+export function RoomMembers({ members = [], onProfile, userId = null, onKick = null, createdBy = null, pages = null, listRef = null }) {
   const { t } = useT();
   return (
     <>
       {members.length > 0 ? (
         <section className="room-details-members">
-          <ul className="rows sheet-people">
+          <ul ref={listRef} className="rows sheet-people">
             {members.map((member, _i, all) => {
               // 첫 글자가 겹치는 구성원은 Mac 얼굴 묶음처럼 구분되는 글자로('회사 관리자'·'회사 직원' → '관'·'직', 최종 검토 G15)
               const letters = lettersOf(all);
@@ -128,7 +129,7 @@ export function RoomMembers({ members = [], onProfile, userId = null, onKick = n
                     {/* 그 사람의 봇과 부를 수 있는지: Mac 대화 정보 구성원 줄(InfoPanel .member-ai)과 같은 점·글("○○님의 봇 · Claude · 호출 가능") */}
                     {member.ai && member.ai !== 'none' && !member.disabled ? (
                       <small className="member-ai">
-                        {aiMentionStatus(member) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
+                        {aiMentionStatus(member) === 'busy' ? <WorkSpin /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
                         <span>{botNameOf(member, t)} · <span className="member-ai-plat"><PlatformIcon id={member.ai} label={aiLabelOf(member.ai) || member.ai} size={12} />{aiLabelOf(member.ai) || member.ai}</span> · {aiMentionStatusLabel(member)}</span>
                       </small>
                     ) : null}
@@ -151,6 +152,9 @@ export function RoomMembers({ members = [], onProfile, userId = null, onKick = n
                 </li>
               );
             })}
+            {/* 구성원이 많은 채널(쪽으로 받음): 다음 쪽 불러오는 중·받지 못함 한 줄(접속자 목록 끝과 같음). 다시 받기는 앱 맨 위 안내 띠 ↻ */}
+            {pages?.loading && pages.started ? <li className="online-more"><p className="sheet-note online-note" role="status">{t('common.loading')}</p></li> : null}
+            {pages?.failed ? <li className="online-more"><p className="sheet-note online-note" role="status">{t('room.members.moreFailed')}</p></li> : null}
           </ul>
         </section>
       ) : null}
@@ -304,7 +308,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     const seq = ++request.current;
     if (!quiet) { setLoading(true); setReadError(''); }
     try {
-      const out = await room.api('GET', `/api/rooms/${roomId}?limit=1`);
+      const out = await room.api('GET', `/api/rooms/${roomId}?limit=1&members=lite`);
       if (seq !== request.current) return;
       if (out.me === null) {
         clearAccess(tRef.current((out.room || snapshot?.room)?.dm ? 'mobile.room.noAccessDm' : 'mobile.room.noAccessChannel'));
@@ -314,7 +318,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       setDenied(false);
       setCollectionMore(true);
       setCollectionMessages((current) => mergeRoomCollectionMessages(current, messages));
-      setData({ info: out.room, members: out.members || [], canManageMembers: !!out.canManageMembers });
+      setData({ info: out.room, members: out.members || [], membersLite: !!out.membersLite, membersTotal: out.membersTotal, canManageMembers: !!out.canManageMembers });
       setReadError('');
     } catch (e) {
       if (seq !== request.current) return;
@@ -399,6 +403,30 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const kickText = kickAsk ? splitConfirmTitle(t('room.members.askKick', { name: kickAsk.name })) : null;
   const delText = delAsk ? splitConfirmTitle(deleteRoomAsk(info?.title || '', { last: delAsk.last })) : null;
   const memberRows = data?.members || snapshot?.members || [];
+  const memberGet = useCallback((path) => room.api('GET', path), [room]);
+  // 구성원이 많은 채널(members=lite): 위 줄은 핵심 구성원뿐이라 수는 서버가 센 값, 구성원 화면은 쪽으로 받아요(Mac 정보 패널과 같음, @app/lib/useRoomMembers.js).
+  // 다음 쪽은 구성원 화면을 끝에서 한 화면 앞까지 아래로 내렸을 때만(한 번에 하나), 실패는 끝 중립 한 줄 + 앱 맨 위 안내 띠 ↻
+  const lite = !!data?.membersLite;
+  const memberCount = lite && Number.isSafeInteger(data.membersTotal) ? data.membersTotal : memberRows.length;
+  const pages = useMemberPages(roomId, open && lite && page === 'members', memberGet);
+  const [membersEl, setMembersEl] = useState(null);
+  const pageRef = useRef(null);
+  pageRef.current = pages;
+  useEffect(() => {
+    const box = membersEl?.closest('.list-scroll');
+    if (!box) return undefined;
+    let last = box.scrollTop;
+    const onScroll = () => {
+      const p = pageRef.current;
+      const top = box.scrollTop;
+      const down = top > 0 && top > last;
+      last = top;
+      if (p && down && !p.done && !p.loading && !p.failed && box.scrollHeight - top - box.clientHeight <= box.clientHeight) p.more();
+    };
+    box.addEventListener('scroll', onScroll, { passive: true });
+    return () => box.removeEventListener('scroll', onScroll);
+  }, [membersEl]);
+  useScreenFail(open && page === 'members' && pages?.failed ? t('room.members.moreFailed') : '', () => pageRef.current?.more());
   const mine = memberRows.find((m) => m.userId === userId);
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
@@ -415,7 +443,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
         <>
           {loading ? <p className="sheet-note" role="status">{t(info?.dm ? 'mobile.details.loadingDm' : 'mobile.details.loadingChannel')}</p> : null}
           {/* 줄 목록(B6): 구성원·초대·내 역할 | 스레드·모아보기·북마크 | 진행 단계·공개 범위·채널 설정. 나가기는 맨 아래 */}
-          <RoomInfoRows info={info} memberCount={memberRows.length} role={mine?.role || ''}
+          <RoomInfoRows info={info} memberCount={memberCount} role={mine?.role || ''}
             onMembers={memberRows.length ? () => setPage('members') : null}
             onInvite={canInvite ? () => setInviteOpen(true) : null}
             // 내 역할(Mac 채널 정보 구성원 구역과 같음): 채널만. 보관한 채널은 바꾸지 않아요
@@ -433,7 +461,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     </PushedScreen>
     {/* 정보 화면 아래 작은 화면들(같은 자리에 한 겹 더 밀려 들어와요) */}
     <PushedScreen open={sub('members')} title={t('mobile.details.members')} onBack={() => setPage(null)}>
-      <RoomMembers members={memberRows} userId={userId} onProfile={onProfile} createdBy={info?.createdBy ?? null}
+      <RoomMembers members={pages?.started ? pages.rows : memberRows} pages={pages} listRef={setMembersEl} userId={userId} onProfile={onProfile} createdBy={info?.createdBy ?? null}
         onKick={canKick ? (member) => setKickAsk({ userId: member.userId, name: member.name }) : null} />
     </PushedScreen>
     {onThread ? (
@@ -459,7 +487,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       confirm={t('room.members.kick')} danger onConfirm={kick} onError={(e) => { setKickAsk(null); toast?.(errorText(e), 'bad'); }} />
     <ConfirmSheet open={open && !!delAsk} onClose={() => setDelAsk(null)} title={delText?.q || t('chat.roomMenu.deleteRoom')} note={delText?.sub}
       onConfirm={removeRoom} onError={(e) => { setDelAsk(null); toast?.(errorText(e), 'bad'); }} />
-    {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
+    {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} lite={lite} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BusyButton, CodeInput, GlassPanel, Kbd, Modal } from '../ui.jsx';
+import { BusyButton, CodeInput, GlassPanel, Kbd, Modal, RetryButton } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -165,7 +165,7 @@ function Shell({ scene, serverUrl, info, recovery, links = true, onClose, note, 
   const { t } = useT();
   return (
     <div className={`auth au-shell drag${recovery ? ' recovery-screen' : ''}${onClose ? ' au-over' : ''}`}>
-      <AppNotice notice={note} onRefresh={onRetry} icon={<Ico n="refresh" s={16} />} className="no-drag" />
+      <AppNotice notice={note} onRefresh={onRetry} icon={<Ico n="refresh" s={13} />} className="no-drag" />
       <Brand scene={scene} serverUrl={serverUrl} info={info} />
       <GlassPanel as="main" tier="strong" className="au-main no-drag rise" style={{ '--rise-i': 1 }}>
         {onClose && <button type="button" className="icon-btn au-close" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}><Ico n="x" s={16} /></button>}
@@ -331,7 +331,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
                 <div className="au-lbl"><label htmlFor="recovery-code">{t('auth.recovery.code')}</label>
                   <button type="button" className="au-link sm" disabled={fieldsLocked} onClick={changeEmail}>{t('auth.changeEmail')}</button></div>
                 <CodeInput id="recovery-code" length={8} value={code} onChange={(v) => { setCode(v); setProblem(''); setCodeBad(false); }} status={codeBad ? 'bad' : ''} autoFocus disabled={fieldsLocked} label={t('auth.parts.code', { n: 8 })} describedBy={codeBad ? 'recovery-code-help recovery-code-error' : 'recovery-code-help'} />
-                <div className="au-resendrow"><button type="button" className="au-link sm au-resend" disabled={fieldsLocked || !!resendAfter} onClick={() => request()}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button></div>
+                <div className="au-resendrow"><RetryButton className="btn sm au-resend" disabled={fieldsLocked || !!resendAfter} onClick={() => request()}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</RetryButton></div>
                 <small className="au-hint" id="recovery-code-help"><Lines text={t('auth.recovery.codeHelp')} /></small>
               </div>
               <div className="au-two">
@@ -659,7 +659,7 @@ export default function Auth({ serverUrl, lastEmail, notice, onLoggedIn, onSwitc
           <form className="au-form" noValidate onSubmit={submit} onKeyDown={enterToNext}>
             <div className="au-fld"><div className="au-lbl"><label htmlFor="signup-code">{t('auth.login.emailCode')}</label><small className="au-muted">{t('auth.login.pasteOk')}</small></div>
               <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} describedBy={bad('code') ? 'signup-code-error' : undefined} />
-              <div className="au-resendrow"><button type="button" className="au-link sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button></div></div>
+              <div className="au-resendrow"><RetryButton className="btn sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</RetryButton></div></div>
             {error && !connNote && <Err id={bad('code') ? 'signup-code-error' : undefined}><Lines text={error.message} /></Err>}
             <Go busy={busy} busyText={t('auth.login.signingUp')} disabled={code.length !== 6}>{signupAction}</Go>
           </form>
@@ -753,7 +753,7 @@ export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount })
           <div className="au-tries"><Ico n="refresh" s={13} /><span className="au-trytxt">{t('auth.connect.every3', { n: tries })}</span></div>
         </>
       )}
-      <BusyButton className="btn primary lg au-go" busyText={t('auth.connect.connectingBtn')} onClick={() => onRetry()}>{t('auth.connect.retryNow')}</BusyButton>
+      <RetryButton className="btn primary lg au-go" busyText={t('auth.connect.connectingBtn')} onClick={() => onRetry()}>{t('auth.connect.retryNow')}</RetryButton>
       <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>{t('account.signOut')}</BusyButton></div>
     </Shell>
   );

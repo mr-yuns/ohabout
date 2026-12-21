@@ -57,7 +57,7 @@ test('범위 상태의 steer 와 대기 요청 수(queue 이벤트·watch)를 �
   assert.equal(feed.state.extra.steer, undefined, '통로가 닫히면 끝난 뒤 보내기로');
   // 옛 Mac(steer·queueSteer 없음)
   assert.deepEqual(extraOf({ steer: 'x' }).extra, { tasks: [], wait: null });
-  assert.deepEqual(queueOf({ queued: 3 }), { queued: 3, queueSteer: false, queueNext: '' });
+  assert.deepEqual(queueOf({ queued: 3 }), { queued: 3, queueSteer: false, queueNext: '', queueAi: '' });
   remote.replies['queue.steer'] = { steered: false };
   assert.deepEqual(await feed.steerQueued(), { steered: false, changed: false });
   // 번호를 모르면(옛 Mac 의 대기 줄) 번호 없이 보내 Mac 이 지금의 첫 요청을 넣어요
@@ -86,7 +86,8 @@ test('화면: Mac 의 info.steer 이고 일하는 중일 때만 지금 끼워 �
   assert.match(ui, /else if \(!r\?\.idle\) toast\(t\('ai\.steerFallback'\)\);/); // 차례가 막 끝나 Mac 이 바로 보냈으면(idle) 알리지 않음
   assert.match(ui, /if \(promotingRef\.current\) return;/); // [지금 보내기]는 보내는 동안 한 번만
   assert.match(ui, /const shownPlaceholder = !s\.busy \? placeholder : steerMode === 'plan' \? t\('mobile\.aiParts\.planFeedback'\) : steerMode \? placeholder : t\('ai\.chat\.busyAfter'\);/);
-  assert.match(ui, /const queueAction = steerMode && s\.queueSteer \?/);
+  assert.match(ui, /const queueFits = s\.queueSteer && steerFits\(\{ canSteer: true, steerAi: s\.queueAi \}, s\.extra\);/);
+  assert.match(ui, /const queueAction = steerMode && queueFits \?/);
   // 실패 줄 다시 보내기·변경 사항 시트의 보내기는 예전처럼(입력칸의 보내기만 지금 보내기)
   assert.match(ui, /onSend=\{composerSend\}/);
   assert.match(ui, /send\(e\.text\)\.catch/);
@@ -122,3 +123,26 @@ test('대기 줄의 [지금 보내기]는 보내는 동안 눌리지 않음(pend
   } finally { await server.close(); }
 });
 
+test('대기 요청의 플랫폼이 지금 통로와 다르면 처음부터 [지금 보내기] 없이(Mac 대기 줄과 같은 공용 steerFits)', async () => {
+  const { steerFits } = await import('../../app/src/lib/aiParts.js');
+  const remote = fakeRemote();
+  remote.replies['solo.watch'] = { scope: { kind: 'solo', key: 'k' }, live: null, queued: 1, queueSteer: true, queueNext: 'q1', queueAi: 'claude', activity: null, extra: { steer: 'now', steerAi: 'codex', at: Date.now() } };
+  remote.replies['solo.history'] = { entries: [], cursor: null };
+  const feed = new ScopeFeed({ remote, room: new Emitter(), scope: { kind: 'solo', key: 'k' }, timers });
+  feed.start();
+  await settle();
+  const fits = () => feed.state.queueSteer && steerFits({ canSteer: true, steerAi: feed.state.queueAi }, feed.state.extra);
+  assert.deepEqual([feed.state.queueAi, feed.state.extra.steerAi], ['claude', 'codex']);
+  assert.equal(fits(), false, '플랫폼이 다르면 끝난 뒤 보내요');
+  remote.emit('extra', { scope: { kind: 'solo', key: 'k' }, extra: { steer: 'now', steerAi: 'claude' } });
+  assert.equal(fits(), true, '같은 플랫폼이면 지금 보내기');
+  remote.emit('queue', { scope: { kind: 'solo', key: 'k' }, queued: 1, queueSteer: true, queueNext: 'q2', queueAi: 'codex' });
+  assert.equal(fits(), false, '새 첫 요청의 플랫폼으로 다시 견줘요');
+  // 옛 Mac(플랫폼을 보내지 않음)은 예전처럼 queueSteer 만 봐요
+  remote.emit('queue', { scope: { kind: 'solo', key: 'k' }, queued: 1, queueSteer: true, queueNext: 'q3' });
+  remote.emit('extra', { scope: { kind: 'solo', key: 'k' }, extra: { steer: 'now' } });
+  assert.equal(fits(), true);
+  // 지금 하는 일이 받지 않으면(steer 없음) steerAi 도 싣지 않아요
+  assert.deepEqual(extraOf({ steerAi: 'codex' }).extra, { tasks: [], wait: null });
+  feed.stop();
+});

@@ -7,7 +7,7 @@
 // 플랫폼이 지원하지 않는 것만 빠져요. 입력칸 오른쪽 아래의 칩 하나(AiChat.jsx AiMeter: 채널·작업 공간·에이전트 탭)가 이 칸을 열어요.
 // 입력칸에서 열면 두 칸이에요(2026-12-15 소유자 결정): 왼쪽은 플랫폼 목록, 오른쪽은 고른 플랫폼의 모델·추론 강도·설정. 플랫폼을 골라도 칸은 닫히지 않아요.
 import React, { useMemo } from 'react';
-import { BusyButton, Icon, Menu, MenuItem, StepRange, Toggle } from '../ui.jsx';
+import { Menu, MenuItem, RetryButton, StepRange, Toggle } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
@@ -153,7 +153,7 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, stored = opts, 
           {info.probe?.state === 'loading' || preparing
             ? <p className="hint" role="status"><Shimmer text={t('ai.chat.acpLoading', { name: agentName })} /></p>
             : <p className="hint">{info.probe?.state === 'failed' ? t('ai.chat.acpFailed', { name: agentName, error: info.probe.error || '' }) : t('ai.chat.acpNone', { name: agentName })} {t('ai.chat.acpMeanwhile', { name: agentName })}</p>}
-          {info.probe?.state !== 'loading' && <BusyButton className="btn sm" busy={preparing} busyText={t('ai.chat.receiving')} onClick={onPrepare}>{info.probe?.state === 'failed' ? t('ai.chat.receiveAgain') : t('ai.chat.receiveNow')}</BusyButton>}
+          {info.probe?.state !== 'loading' && <RetryButton busy={preparing} busyText={t('ai.chat.receiving')} onClick={onPrepare}>{info.probe?.state === 'failed' ? t('ai.chat.receiveAgain') : t('ai.chat.receiveNow')}</RetryButton>}
         </div>
       ) : !allModels.length && !(info?.settings || []).length ? (
         <p className="hint ai-acp-note">{t('ai.chat.acpNoChoices', { name: agentName })}</p>
@@ -169,11 +169,7 @@ export default function AiOptionsPanel({ anchor, ai, info, opts, stored = opts, 
       <div className="ai-opt-plats">
         <div className="mode-head">
           <span className="menu-label">{platforms.head}</span>{platforms.headExtra}
-          {platforms.recheck && (
-            <button type="button" className="mode-refresh" onClick={platforms.recheck} disabled={platforms.checking} aria-busy={platforms.checking || undefined} aria-label={platforms.checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>
-              {platforms.checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}
-            </button>
-          )}
+          {platforms.recheck && <RetryButton className="btn sm mode-refresh" busy={platforms.checking} onClick={platforms.recheck}>{t('misc.notice.refresh')}</RetryButton>}
         </div>
         {platforms.items.map((it) => (
           <React.Fragment key={it.id}>

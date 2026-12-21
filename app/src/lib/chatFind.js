@@ -33,7 +33,7 @@ export function entryMatches(entries, query) {
   let n = 0;
   for (const e of entries || []) {
     const parts = Array.isArray(e?.parts) ? e.parts : [];
-    if (textMatches(e?.text, query).length || textMatches(e?.command, query).length || textMatches(e?.output, query).length || parts.some((p) => partMatches(p, query))) n += 1;
+    if (textMatches(e?.shownText ?? e?.text, query).length || textMatches(e?.command, query).length || textMatches(e?.output, query).length || parts.some((p) => partMatches(p, query))) n += 1;
   }
   return n;
 }

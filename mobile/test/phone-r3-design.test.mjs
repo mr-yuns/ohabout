@@ -47,7 +47,7 @@ test('B5 방 머리: 제목(누르면 정보) + 둘째 줄(구성원 · 단계) 
   const head = room.slice(room.indexOf('<Header'), room.indexOf('<BotSetupSheet'));
   assert.doesNotMatch(head, /BotHeadChip|stage-chip/);
   assert.doesNotMatch(room, /className="btn sm room-chip stage-chip"/);
-  assert.match(room, /\[t\('room\.members\.head', \{ n: snap\.members\?\.length \|\| 0 \}\), stageName\]\.filter\(Boolean\)\.join\(' · '\)/);
+  assert.match(room, /\[t\('room\.members\.head', \{ n: roster\.lite \? roster\.total : snap\.members\?\.length \|\| 0 \}\), stageName\]\.filter\(Boolean\)\.join\(' · '\)/);
   assert.match(room, /stage=\{stageNow \? \{ name: stageName, open: \(\) => setStageOpen\(true\) \} : null\}/);
   assert.doesNotMatch(room.slice(room.indexOf("title={t('room.dlg.stages')}")), /room\.dlg\.settingsTitle/, '단계 시트의 채널 설정 줄은 정보 화면에 있어 뺐어요');
   assert.match(read('../src/ui/RoomDetails.jsx'), /title=\{t\('room\.dlg\.stages'\)\} value=\{stage\.name\}/);
@@ -189,7 +189,7 @@ test('B9 로그인: 칸은 카드 없이 화면 폭, 서버에 닿지 못하면 
   assert.doesNotMatch(src, /as="form"/);
   assert.doesNotMatch(css, /\.m-card\.form|\.m-card \.hint|\.m-savedx|\.m-retry/);
   // 서버에 닿지 못함: 칸 아래 빨간 줄·[다시 시도] 대신 앱 안과 같은 띠(AppNotice) + ↻ 는 지금 칸 값으로 다시 보내기
-  assert.match(src, /<Scr notice=\{far \? <AppNotice notice=\{\{ kind: 'conn', tone: 'warn', text: far\.text \}\} onRefresh=\{far\.retry\} icon=\{<Icon\.Refresh size=\{18\} \/>\} \/> : null\}>/);
+  assert.match(src, /<Scr notice=\{far \? <AppNotice notice=\{\{ kind: 'conn', tone: 'warn', text: far\.text \}\} onRefresh=\{far\.retry\} icon=\{<Icon\.Refresh size=\{16\} \/>\} \/> : null\}>/);
   assert.match(src, /onFar\(unreachable \? \{ text: errorText\(err\), retry: \(\) => again\.current\(\{ preventDefault\(\) \{\} \}\) \} : null\);/);
   assert.doesNotMatch(src, /setRetry|onRetry=\{retry/);
   assert.match(src, /function Err\(\{ children, id \}\)/);

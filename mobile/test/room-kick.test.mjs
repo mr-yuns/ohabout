@@ -33,7 +33,7 @@ test('구성원 화면: onKick 을 받으면 나와 만든 사람을 뺀 줄마�
 test('정보 화면: 관리자만, 확인 시트를 거쳐 Mac 과 같은 요청, 끝나면 알림', () => {
   const s = src('RoomDetails.jsx');
   assert.match(s, /const canKick = canInvite && !!\(data \? data\.canManageMembers : snapshot\?\.canManageMembers\);/);
-  assert.match(s, /setData\(\{ info: out\.room, members: out\.members \|\| \[\], canManageMembers: !!out\.canManageMembers \}\);/);
+  assert.match(s, /setData\(\{ info: out\.room, members: out\.members \|\| \[\], membersLite: !!out\.membersLite, membersTotal: out\.membersTotal, canManageMembers: !!out\.canManageMembers \}\);/);
   assert.match(s, /onKick=\{canKick \? \(member\) => setKickAsk\(\{ userId: member\.userId, name: member\.name \}\) : null\}/);
   assert.match(s, /await room\.api\('DELETE', `\/api\/rooms\/\$\{roomId\}\/members\/\$\{target\.userId\}`\);/);
   assert.match(s, /toast\?\.\(t\('room\.members\.kicked', \{ name: target\.name \}\)\);/);

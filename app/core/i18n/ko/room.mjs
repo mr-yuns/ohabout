@@ -78,6 +78,8 @@ export default {
     kickOf: '{name} 님 내보내기',
     askKick: '{name} 님을 이 채널에서 내보낼까요?\n내보낸 사람은 이 채널의 메시지를 더 볼 수 없어요. 다시 초대하면 돌아올 수 있어요.',
     kicked: '{name} 님을 채널에서 내보냈어요.',
+    // 구성원이 많은 채널의 구성원 칸 끝(다음 쪽 받기 실패): 중립 한 줄, 다시 받기는 앱 맨 위 안내 띠 ↻(Mac 정보 패널·폰 채널 정보)
+    moreFailed: '구성원을 더 불러오지 못했어요.',
   },
   info: {
     allQuestionsAwaitingReply: '답변 대기',

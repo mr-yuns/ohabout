@@ -127,7 +127,8 @@ test('D. 초대 링크 모르는 상태·이모지 이름표', () => {
 test('E. 실패 글은 열쇠로 두고 그릴 때 번역: 한국어로 낸 오류가 영어로 바꾸면 영어로', () => {
   const error = m.failure(null, 'misc.block.listFail');
   assert.equal(JSON.stringify(Object.keys(error)), '["message","key","params"]');
-  const props = { api: async () => ({}), items: null, setItems() {}, error, reload() {}, refresh: async () => {} };
+  // 보일 목록이 있을 때 다시 읽기에 실패하면 목록 위 실패 글(처음부터 목록이 없으면 앱 맨 위 안내 띠, 기준 A)
+  const props = { api: async () => ({}), items: [{ userId: 'u1', name: 'Kim' }], setItems() {}, error, reload() {}, refresh: async () => {} };
   const ko = draw('ko', m.BlockedList, props);
   assert.ok(ko.includes('차단 목록을 열지 못했어요.'), 'ko error');
   const en = draw('en', m.BlockedList, props); // 같은 상태를 언어만 바꿔 다시 그림

@@ -22,6 +22,14 @@
 // 서버가 준 기억이 풀리지 않으면 빈 기억으로 시작하지 않고 멈춥니다('trust-broken'). 사람이 새로 만들기로 해야(resetTrust) 이어 갑니다.
 // 같은 기억을 이 Mac 에도 둡니다(trustStore.mjs, open 의 local). 앱을 다시 켰을 때 서버의 기억이 없거나 이 Mac 이 아는 순서 번호보다
 // 낮으면(지워졌거나 옛 값으로 되돌려짐) 역시 멈추고, 사람이 고르면 이 Mac 의 기억으로 이어 갑니다(서버 값으로 덮지 않음).
+//
+// 미리 기억(pins, 설계 H6 T2): 함께 있는 구성원 모두의 열쇠를 일찍 기억해 두는 것은 열쇠 기억이 아니라 따로 잠근 지문 기록에 둡니다
+// (서버의 key_pins, 사람마다 열쇠 묶음의 지문 16바이트). 구성원이 수천 명이어도 열쇠 기억이 커지지 않고, 옛 앱이 열쇠 기억을 다시 써도 지워지지 않습니다.
+//   · 열쇠 기억(users)에는 직접 주고받은 사람만 둡니다: 열쇠를 건넨 사람(#signer), 건네준 사람(#grant·초대), 재설정 증거로 바뀐 열쇠를 받아들인 사람.
+//   · 미리 기억한 사람은 지문과 견줘 '같음·처음 봄·바뀜'을 정합니다(바뀌면 예전처럼 알리고 받지도 건네지도 않음). 지문과 맞는 열쇠 묶음은
+//     이 기기에만 둬서(pinKeys, 이 기기 사본) 서명 확인에 씁니다.
+//   · 새 서버는 /api/keys?people=0 에 구성원 열쇠를 싣지 않고, 앱이 /api/keys/people 에서 실행마다 처음 한 번 끝까지, 그 뒤로는 바뀐 사람만 받습니다.
+//     옛 서버(people 을 줌)면 예전 그대로 열쇠 기억에 둡니다.
 import { Emitter } from './events.mjs';
 import * as e2ee from './e2ee.mjs';
 
@@ -30,7 +38,7 @@ const LOCKED = '로그인이 풀렸어요. 다시 로그인해 주세요.'; // h
 const LOST = '이 메시지는 이제 열 수 없어요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
 const ROLLBACK = '보안 정보가 맞지 않아 보내지 않았어요. 잠시 뒤 다시 시도해 주세요.'; // hangul-ok: 오류 message 는 한국어 그대로(화면은 key 로 core.* 사전에서 그림)
 // 다른 앱이 먼저 열쇠를 만들었거나(key_conflict) 바꿀 필요가 없어진(key_current) 경우: 오류가 아니라 다시 읽으면 되는 상황입니다.
-const RACE = ['key_conflict', 'key_current', 'space_key_stale', 'trust_conflict'];
+const RACE = ['key_conflict', 'key_current', 'space_key_stale', 'trust_conflict', 'pins_conflict'];
 // 서버가 준 값에 두는 상한(앱이 멈추지 않게): 열쇠 번호, 한 공간·방의 열쇠 줄 수, 공간·방·요청 수, 구성원 수
 const MAX_VERSION = 100000;
 const MAX_ROWS = 5000;
@@ -48,6 +56,30 @@ function hasTrustContent(t) {
 }
 const isVersion = (v) => Number.isSafeInteger(v) && v > 0 && v <= MAX_VERSION;
 const bundleId = (b) => e2ee.sha256Hex(`${b.publicKey}|${b.signPublicKey}`).slice(0, 16);
+// 미리 기억한 사람의 지문(16바이트, 16진수 32자). 지문 기록(pins)에 이것만 둡니다.
+const pinOf = (b) => e2ee.sha256Hex(`ohabout/pin|${b.publicKey}|${b.signPublicKey}`).slice(0, 32);
+const PIN_RE = /^[0-9a-f]{32}$/;
+const PEOPLE_IDS_MAX = 100; // /api/keys/people?ids= 한 번에 묻는 사람 수(서버와 같음)
+const PINS_MAX = 990000; // 서버가 받는 지문 기록 크기 상한(server.js PINS_MAX 와 같음)
+const PEOPLE_AT_RE = /^k2\.[A-Za-z0-9_-]{58}$/; // /api/keys 의 peopleAt: 서버가 잠가 준 순번 값(풀지 않고 같은지만 봄, 서버 KEYS_CURSOR_RE 와 같음)
+const emptyPins = () => ({ v: 1, fp: {} });
+// 지문 기록의 모양을 맞춥니다(풀린 뒤의 값이나 이 기기 사본).
+function normalPins(raw) {
+  const out = emptyPins();
+  for (const [id, fp] of Object.entries(plain(raw?.fp))) if (Number.isSafeInteger(Number(id)) && Number(id) > 0 && typeof fp === 'string' && PIN_RE.test(fp)) out.fp[id] = fp;
+  return out;
+}
+// 두 지문 기록을 합칩니다. 서로 다르면 이 기기가 아는 쪽(local)을 따릅니다: 서버는 내가 잠갔던 옛 값으로 되돌릴 수 있으므로
+// 서버 쪽을 따르면 이 기기가 이미 아는 지문을 옛 지문으로 바꿔 끼울 수 있어요. 지문이 정상으로 바뀌는 길(#approveKey)은 그 사람을
+// 열쇠 기억으로 옮기므로(열쇠 기억이 먼저 쓰임) 이 기기의 지문이 이겨도 흐름이 깨지지 않아요. 한쪽에만 있는 사람은 둘 다 둡니다.
+// 열쇠 기억(trust)에 든 사람은 그 기억의 지금 열쇠로 맞춰요: 기기마다 다른 지문을 가진 채 번갈아 올려 서로 덮어쓰지 않게(보안 검토 LOW-B).
+function mergePins(remote, local, trust = null) {
+  const out = normalPins(remote);
+  for (const [id, fp] of Object.entries(local.fp)) out.fp[id] = fp;
+  for (const [id, u] of Object.entries(trust?.users || {})) if (Array.isArray(u?.cur) && u.cur.length === 2) out.fp[id] = pinOf({ publicKey: u.cur[0], signPublicKey: u.cur[1] });
+  return out;
+}
+const isBundle = (b) => !!b && typeof b === 'object' && e2ee.isPublicKey(b.publicKey) && e2ee.isSignPublicKey(b.signPublicKey);
 // 확인 요청의 이름: 무엇을(type), 어느 공간·방에서(kind·targetId), 누구의(userId) 어느 열쇠 묶음에 대해 묻는지. 거절한 것을 기억하는 데도 씁니다.
 const askId = (item) => `${item.type}:${item.kind || ''}:${item.targetId || 0}:${item.userId}:${bundleId(item.bundle)}`;
 // "열쇠가 바뀐 구성원" 한 줄의 이름(공간·방에 묶이지 않음)
@@ -150,6 +182,16 @@ export class KeyVault extends Emitter {
     this.trustDirty = false;
     this.trustBroken = false;
     this.trustProblem = null; // 멈춘 까닭: { reason: 'unreadable'|'missing'|'rollback', local: 이 Mac 의 기억으로 이어 갈 수 있는지 }
+    // 미리 기억(지문 기록). 새 서버에서만 씁니다(옛 서버면 null 이고 예전처럼 열쇠 기억에 둠).
+    this.pins = null;
+    this.pinsVersion = 0; // 서버에 있는 지문 기록의 순서 번호
+    this.pinsConfirmed = 0; // 이 기기가 서버에 올라가 있다고 확인한 순서 번호
+    this.pinsDirty = false;
+    this.pinKeys = new Map(); // 사용자 번호 → [공개 열쇠, 공개 서명 열쇠]: 지문과 맞는 것을 확인한 열쇠 묶음(이 기기에만 둠)
+    this.peopleAt = undefined; // 이번 실행에서 구성원 열쇠를 받은 때의 서버 순번(keys_seq, undefined 면 아직 받지 않음)
+    this.pinsServer = false; // 이 서버가 새 모양(people=0)으로 답한 적이 있는지(이 기기 사본에 지문 기록이 있어도 같음). 있으면 옛 모양으로 내려가지 않음
+    this.pinsTooBig = false; // 지문 기록이 서버 상한을 넘어 이번 실행에서는 올리지 않음(문제 알림은 한 번만)
+    this.syncHeld = false; // 서버 답을 믿을 수 없어 맞추기를 멈춘 중인지(화면 맨 위 띠, 'held' 사건으로 알림)
     this.local = null;
     this.localData = undefined;
     this.localSaved = '';
@@ -209,6 +251,15 @@ export class KeyVault extends Emitter {
     this.trustDirty = false;
     this.trustBroken = false;
     this.trustProblem = null;
+    this.pins = null;
+    this.pinsVersion = 0;
+    this.pinsConfirmed = 0;
+    this.pinsDirty = false;
+    this.pinKeys.clear();
+    this.peopleAt = undefined;
+    this.pinsServer = false;
+    this.pinsTooBig = false;
+    if (this.syncHeld) { this.syncHeld = false; this.emit('held', false); }
     this.local = null;
     this.localData = undefined;
     this.localSaved = '';
@@ -334,12 +385,20 @@ export class KeyVault extends Emitter {
     if (!this.me) return false;
     if (userId === this.me.userId) return e2ee.verify(this.me.signPublicKey, text, sig);
     const u = this.trust?.users[userId];
-    return !!u && e2ee.verify(u.cur[1], text, sig);
+    const key = u ? u.cur[1] : this.#pinnedKey(userId)?.[1];
+    return !!key && e2ee.verify(key, text, sig);
   }
 
   rememberedSigningKey(userId) {
     if (!this.me || userId === this.me.userId) return null;
-    return this.trust?.users[userId]?.cur[1] || null;
+    return this.trust?.users[userId]?.cur[1] || this.#pinnedKey(userId)?.[1] || null;
+  }
+
+  // 미리 기억한 사람의 열쇠 묶음 가운데, 지금 지문 기록의 지문과 맞는 것(이 기기에 둔 것). 없거나 맞지 않으면 null.
+  #pinnedKey(userId) {
+    const k = this.pinKeys.get(userId);
+    const fp = this.pins?.fp[userId];
+    return k && fp && pinOf({ publicKey: k[0], signPublicKey: k[1] }) === fp ? k : null;
   }
 
   /** 기억과 다른 열쇠를 서버가 준 사람들(아직 승인하지 않은 것). */
@@ -472,29 +531,71 @@ export class KeyVault extends Emitter {
   // ---------- 다른 사람의 열쇠 기억하기(처음 본 값을 믿음)
 
   // 서버가 준 그 사람의 열쇠 묶음을 기억과 견줍니다: 'same'(기억과 같음) · 'new'(처음 봐서 지금 기억함) · 'changed'(기억과 다름) · 'bad'(쓸 수 없는 열쇠)
-  #pin(userId, bundle) {
-    if (!bundle || !e2ee.isPublicKey(bundle.publicKey) || !e2ee.isSignPublicKey(bundle.signPublicKey)) return 'bad';
+  // keep: 직접 주고받는 사람이면 true(열쇠 기억에 둠). 미리 기억(구성원 열쇠 받기·새 열쇠를 잠글 구성원 고르기)이면 false 로, 지문 기록에만 둡니다.
+  // 지문 기록이 있는 사람을 직접 주고받게 되면(keep) 지문과 맞을 때만 열쇠 기억으로 옮깁니다. 옛 서버(pins 없음)면 keep 과 상관없이 열쇠 기억에 둡니다.
+  #pin(userId, bundle, keep = true) {
+    if (!isBundle(bundle)) return 'bad';
     if (bundle.name) this.names.set(userId, String(bundle.name).slice(0, 120));
     if (userId === this.me.userId) return bundle.publicKey === this.me.publicKey && bundle.signPublicKey === this.me.signPublicKey ? 'same' : 'bad';
     const u = this.trust.users[userId];
+    const cur = [bundle.publicKey, bundle.signPublicKey];
     if (!u) {
-      this.trust.users[userId] = { cur: [bundle.publicKey, bundle.signPublicKey], old: [] };
-      this.trustDirty = true;
-      return 'new';
+      const fp = this.pins?.fp[userId];
+      const mine = this.pins ? pinOf(bundle) : '';
+      if (!fp || fp === mine) {
+        if (keep || !this.pins) {
+          this.trust.users[userId] = { cur, old: [] };
+          this.trustDirty = true;
+        } else if (!fp) {
+          this.pins.fp[userId] = mine;
+          this.pinsDirty = true;
+        }
+        if (this.pins) this.pinKeys.set(userId, cur);
+        if (!fp) return 'new';
+        this.changed.delete(userId);
+        return 'same';
+      }
+      // 지문과 다름: 재설정 증거가 있으면 기억한 지문과 맞는 바로 앞 열쇠(이 기기에 둔 것, 또는 서버가 준 앞 열쇠 묶음을 지문과 견줘 확인한 것)의
+      // 서명으로 확인합니다. 확인되면 열쇠 기억으로 옮겨 예전처럼 받아들입니다(앞 열쇠는 "전에 믿던 열쇠"로 남음).
+      const before = bundle.replacementPrevious;
+      const prev = this.#pinnedKey(userId) || (isBundle(before) && pinOf(before) === fp ? [before.publicKey, before.signPublicKey] : null);
+      if (prev && this.#replacedBy(userId, bundle, prev[1])) {
+        this.trust.users[userId] = { cur: [prev[0], prev[1]], old: [] };
+        this.#approveKey(userId, bundle);
+        return 'same';
+      }
+      return this.#changedKey(userId, bundle);
     }
     if (u.cur[0] === bundle.publicKey && u.cur[1] === bundle.signPublicKey) {
       this.changed.delete(userId);
+      // 열쇠 기억에 든 사람의 지문이 옛 값이면(다른 기기가 바뀐 열쇠를 받아들였고, 이 기기의 지문이 합칠 때 이김) 열쇠 기억에 맞춰요.
+      const fp = this.pins?.fp[userId];
+      if (fp && fp !== pinOf(bundle)) {
+        this.pins.fp[userId] = pinOf(bundle);
+        this.pinKeys.set(userId, [bundle.publicKey, bundle.signPublicKey]);
+        this.pinsDirty = true;
+      }
       return 'same';
     }
-    const proof = bundle.replacementProof;
-    // 만료는 서버가 교체를 접수할 때 확인합니다. 이후 같은 계정의 해당 두 공개 값에 대한 기존 기기의 서명을 계속 확인할 수 있습니다.
-    if (this.serverId && proof && proof.serverId === this.serverId && proof.userId === userId &&
-        proof.publicKey === bundle.publicKey && proof.signPublicKey === bundle.signPublicKey &&
-        typeof proof.expiresAt === 'string' && Number.isFinite(Date.parse(proof.expiresAt)) &&
-        e2ee.verify(u.cur[1], e2ee.replacementProofText(proof), proof.signature)) {
+    if (this.#replacedBy(userId, bundle, u.cur[1])) {
       this.#approveKey(userId, bundle);
       return 'same';
     }
+    return this.#changedKey(userId, bundle);
+  }
+
+  // 재설정 증거: 그 사람의 예전 서명 열쇠(oldSign)로 새 열쇠 묶음에 서명했는지.
+  // 만료는 서버가 교체를 접수할 때 확인합니다. 이후 같은 계정의 해당 두 공개 값에 대한 기존 기기의 서명을 계속 확인할 수 있습니다.
+  #replacedBy(userId, bundle, oldSign) {
+    const proof = bundle.replacementProof;
+    return !!(this.serverId && proof && proof.serverId === this.serverId && proof.userId === userId &&
+        proof.publicKey === bundle.publicKey && proof.signPublicKey === bundle.signPublicKey &&
+        typeof proof.expiresAt === 'string' && Number.isFinite(Date.parse(proof.expiresAt)) &&
+        e2ee.verify(oldSign, e2ee.replacementProofText(proof), proof.signature));
+  }
+
+  // 기억과 다른 열쇠: 받아들이지 않고 알립니다(사람이 거절했던 열쇠면 알림은 다시 띄우지 않음).
+  #changedKey(userId, bundle) {
     const seen = this.changed.get(userId);
     if (!seen || seen.publicKey !== bundle.publicKey || seen.signPublicKey !== bundle.signPublicKey) {
       this.changed.set(userId, { publicKey: bundle.publicKey, signPublicKey: bundle.signPublicKey, name: bundle.name || '' });
@@ -504,7 +605,7 @@ export class KeyVault extends Emitter {
     return 'changed';
   }
 
-  // 내가 열쇠를 가진 공간·방의 구성원 모두의 열쇠 묶음을 기억해 둡니다(서버가 /api/keys 의 people 로 줌). 나중에 누가 비밀번호를 재설정해
+  // 내가 열쇠를 가진 공간·방의 구성원 모두의 열쇠 묶음을 기억해 둡니다(옛 서버가 /api/keys 의 people 로 줌. 새 서버는 #refreshPeople). 나중에 누가 비밀번호를 재설정해
   // 열쇠가 바뀌면, 그 사람과 열쇠를 직접 주고받은 적이 없는 구성원의 앱도 "열쇠가 바뀌었어요"로 알아봅니다.
   #pinAll(members, people) {
     for (const id of members) {
@@ -528,6 +629,12 @@ export class KeyVault extends Emitter {
     }
     this.changed.delete(userId);
     this.trustDirty = true;
+    if (this.pins?.fp[userId]) {
+      // 지문 기록도 새 열쇠로 맞춥니다(다른 기기가 미리 기억으로 견줄 때 같은 값).
+      this.pins.fp[userId] = pinOf(bundle);
+      this.pinKeys.set(userId, cur);
+      this.pinsDirty = true;
+    }
     // 사람이 이 사람의 새 열쇠를 본인의 것으로 확인했습니다. 내가 전에 열쇠를 건넸거나 확인했던 공간·방(그리고 지금도 그 사람이 구성원인 곳)은
     // 지금 번호까지 건네도 되는 것으로 적어 둡니다. 재설정 때문에 그사이 새 번호로 바뀐 열쇠를 방마다 다시 묻지 않게 하려는 것이고,
     // 확인 창에 "전에 건넸던 다른 공간·방 N개의 열쇠도 다시 건네요"라고 알립니다. 내가 건넨 적 없는 공간·방은 그대로 따로 묻습니다.
@@ -545,7 +652,11 @@ export class KeyVault extends Emitter {
   #signedBy(userId, text, sig, tk, version) {
     if (userId === this.me.userId) return e2ee.verify(this.me.signPublicKey, text, sig);
     const u = this.trust.users[userId];
-    if (!u) return false;
+    if (!u) {
+      // 미리 기억만 한 사람: 지문과 맞는 열쇠 묶음(이 기기에 둔 것)으로만 확인합니다(예전엔 같은 값이 열쇠 기억에 있었음).
+      const k = this.#pinnedKey(userId);
+      return !!k && e2ee.verify(k[1], text, sig);
+    }
     if (e2ee.verify(u.cur[1], text, sig)) return true;
     return u.old.some((k) => version <= (k[2]?.[tk] || 0) && e2ee.verify(k[1], text, sig));
   }
@@ -637,6 +748,13 @@ export class KeyVault extends Emitter {
     return run;
   }
 
+  // 맞추기를 멈춘 중인지 바뀌면 알립니다('held', 참·거짓). 화면은 맨 위 띠로 보여 주고 ↻ 로 다시 맞춰요(그래도 계속 같은 단추는 두지 않음).
+  #hold(on) {
+    if (this.syncHeld === on) return;
+    this.syncHeld = on;
+    this.emit('held', on);
+  }
+
   // 서버에 맡겨 둔 열쇠 기억을 읽습니다. 풀리지 않으면 false(빈 기억으로 시작하지 않고 멈춤).
   #loadTrust(remote) {
     if (this.trustBroken) return false;
@@ -700,6 +818,15 @@ export class KeyVault extends Emitter {
     const base = this.trust || (this.localData?.trust && this.localData.publicKey === this.me.publicKey ? normalTrust(this.localData.trust) : null);
     if (base) {
       const merged = mergeTrust(read, base);
+      // 서버 쪽 기억에만 든 사람(다른 기기가 넣음)인데 이 기기가 그 사람의 지문을 기억하고 있고, 그 열쇠(지금 것·전에 믿던 것 모두)가 이 지문과
+      // 이어지지 않으면 받아들이지 않아요(보안 재검토 LOW-2). 이 기기의 지문은 지키고, 서버가 주는 열쇠는 다음 견주기에서 '바뀜'이 돼요.
+      // 정상적인 교체(재설정 증거로 받아들임, #approveKey)는 지문과 맞는 앞 열쇠를 '전에 믿던 열쇠'로 남기므로 이어져서 받아들여요.
+      const fps = this.pins?.fp || normalPins(plain(this.localData?.pins)).fp;
+      for (const [id, u] of Object.entries(merged.users)) {
+        const fp = fps[id];
+        if (base.users[id] || !fp) continue;
+        if (![u.cur, ...u.old].some((k) => pinOf({ publicKey: k[0], signPublicKey: k[1] }) === fp)) delete merged.users[id];
+      }
       this.trustDirty = this.trustDirty || canonical(merged) !== canonical(read);
       this.trust = merged;
     } else this.trust = read;
@@ -714,6 +841,11 @@ export class KeyVault extends Emitter {
   #saveLocal() {
     if (!this.local || !this.trust || this.trustBroken || !this.me) return;
     const data = { version: this.trustConfirmed, pending: this.trustDirty, publicKey: this.me.publicKey, trust: this.trust };
+    // 지문 기록과, 지문과 맞는 것을 확인한 열쇠 묶음(이 기기에만 둠). 옛 서버라 이번 실행에 쓰지 않았으면 전에 둔 것을 그대로 남깁니다.
+    const pins = this.pins
+      ? { server: true, version: this.pinsConfirmed, pending: this.pinsDirty, fp: this.pins.fp, keys: Object.fromEntries([...this.pinKeys.keys()].filter((id) => this.#pinnedKey(id)).map((id) => [id, this.pinKeys.get(id)])) }
+      : this.localData?.pins;
+    if (pins) data.pins = pins;
     const text = canonical(data);
     if (text === this.localSaved) return;
     try {
@@ -748,6 +880,130 @@ export class KeyVault extends Emitter {
     }
   }
 
+  // 지문 기록을 읽습니다(새 서버, 열쇠 기억을 읽은 뒤). 이 기기 사본에서 시작해 서버의 것과 합칩니다(한쪽에만 있는 사람은 둘 다 둠).
+  // 서버의 것이 없거나, 풀리지 않거나, 이 기기가 확인한 번호보다 낮아도 멈추지 않고 이 기기의 지문을 지켜 다시 올립니다
+  // (미리 기억은 처음 본 값을 일찍 적어 두는 것이라, 서버가 지우거나 되돌려도 이 기기가 아는 지문은 잊지 않음).
+  #loadPins(remote) {
+    const there = remote && typeof remote === 'object' && Number.isSafeInteger(remote.version) && remote.version > 0 && typeof remote.blob === 'string' ? remote : null;
+    if (!this.pins) {
+      const kept = plain(this.localData?.pins);
+      const mine = this.localData?.publicKey === this.me.publicKey;
+      this.pins = normalPins(kept);
+      this.pinsConfirmed = mine && Number.isSafeInteger(kept.version) && kept.version > 0 ? kept.version : 0;
+      for (const [id, k] of Object.entries(plain(kept.keys))) {
+        if (Array.isArray(k) && isBundle({ publicKey: k[0], signPublicKey: k[1] })) this.pinKeys.set(Number(id), [k[0], k[1]]);
+      }
+      if (Object.keys(this.pins.fp).length && (!mine || kept.pending)) this.pinsDirty = true;
+      this.pinsVersion = 0;
+    }
+    if (!there) {
+      if (Object.keys(this.pins.fp).length) this.pinsDirty = true;
+      this.pinsVersion = 0;
+      return;
+    }
+    if (there.version === this.pinsVersion) return;
+    let read;
+    try {
+      read = normalPins(e2ee.openPins(this.me.privateKey, this.me.userId, there.version, there.blob));
+    } catch {
+      this.pinsVersion = there.version;
+      this.pinsDirty = true;
+      this.emit('problem', new e2ee.E2eeError('trust_broken', 'server pins record cannot be opened; re-uploading the local copy'));
+      return;
+    }
+    const merged = mergePins(read, this.pins, this.trust);
+    for (const [id, u] of Object.entries(this.trust?.users || {})) if (Array.isArray(u?.cur) && u.cur.length === 2) this.pinKeys.set(Number(id), [u.cur[0], u.cur[1]]);
+    if (canonical(merged) !== canonical(read)) this.pinsDirty = true;
+    this.pins = merged;
+    this.pinsVersion = there.version;
+    this.pinsConfirmed = Math.max(this.pinsConfirmed, there.version);
+  }
+
+  async #savePins(generation) {
+    if (!this.pins || !this.pinsDirty || this.pinsTooBig || this.trustBroken || generation !== this.generation) return;
+    const base = this.pinsVersion;
+    this.pinsDirty = false;
+    try {
+      const blob = e2ee.sealPins(this.me.privateKey, this.me.userId, base + 1, this.pins);
+      if (blob.length > PINS_MAX) {
+        // 서버 상한을 넘어요: 매번 올리지 않고 이번 실행에서는 멈춰요(이 기기 사본에는 그대로 두고 견주는 데 계속 써요). 알림은 한 번만.
+        // 범위에서 빠진 사람의 지문은 지우지 않아요(서버가 범위를 잠깐 줄였다 바꾼 열쇠로 다시 넣으면 '처음 봄'이 되지 않게).
+        this.pinsTooBig = true;
+        this.pinsDirty = true;
+        this.emit('problem', new e2ee.E2eeError('trust_broken', 'pins record is larger than the server allows; keeping it on this device only'));
+        return;
+      }
+      const out = await this.api('POST', '/api/keys/pins', { base, blob });
+      if (!Number.isSafeInteger(out?.version) || out.version !== base + 1) {
+        throw new e2ee.E2eeError('trust_version', 'server did not confirm the new pins record sequence');
+      }
+      if (generation === this.generation) {
+        this.pinsConfirmed = Math.max(this.pinsConfirmed, out.version);
+        if (this.pinsVersion === base) this.pinsVersion = out.version;
+      }
+    } catch (e) {
+      if (generation !== this.generation) return;
+      this.pinsDirty = true;
+      if (e?.code === 'pins_conflict') this.again = true; // 다른 기기가 먼저 고쳤습니다. 다시 읽어 합친 뒤 올립니다.
+      else this.emit('problem', e);
+    }
+  }
+
+  // 구성원 열쇠를 미리 기억합니다(새 서버. 옛 서버의 #pinAll 자리). needed: 내가 열쇠를 가진 공간·방의 구성원, at: 이번 /api/keys 의 peopleAt.
+  //   · 이번 실행에서 처음이면 /api/keys/people 을 끝까지 받아 견줍니다(앱을 다시 켤 때마다 예전처럼 바뀐 사람을 다시 알아봄).
+  //   · 그 뒤로는 peopleAt 이 바뀌었을 때만 그때 이후 열쇠가 바뀐 사람(since)을 받습니다.
+  //   · 그래도 견줄 값이 없는 구성원(열쇠가 바뀌지 않은 채 새로 들어온 사람)은 ids= 로 받습니다(100명이 넘으면 끝까지).
+  // 다 받았을 때만 peopleAt 을 올립니다(중간에 실패하면 다음에 같은 범위를 다시 받음).
+  async #refreshPeople(generation, needed, at) {
+    const stillMine = () => generation === this.generation && !!this.me;
+    const me = this.me.userId;
+    const pinRows = (rows) => {
+      for (const r of Array.isArray(rows) ? rows.slice(0, 1000) : []) {
+        if (!Number.isSafeInteger(r?.id) || r.id === me || !needed.has(r.id)) continue;
+        this.#pin(r.id, { publicKey: r.publicKey, signPublicKey: r.signPublicKey, replacementProof: r.replacementProof, replacementPrevious: r.replacementPrevious, name: typeof r.name === 'string' ? r.name : '' }, false);
+      }
+    };
+    // 끝까지 받았으면 true, 서버가 처음부터 다시 받으라고 하면(since 를 풀 수 없거나 서버 순번이 되돌려짐) 'reset'.
+    const read = async (query) => {
+      let after = 0;
+      for (let n = 0; n < 1000; n += 1) {
+        const out = await this.api('GET', `/api/keys/people?${query}after=${after}`);
+        if (!stillMine()) return false;
+        if (out?.reset === true) return 'reset';
+        pinRows(out?.people);
+        if (!out?.hasMore) return true;
+        if (!Number.isSafeInteger(out.next) || out.next <= after) return false;
+        after = out.next;
+      }
+      return false;
+    };
+    try {
+      // at·peopleAt 은 서버가 잠가 준 순번 값이라 앱은 풀지 않고 같은지만 봐요. 이번 실행에서 처음이면 끝까지, 달라졌으면 그 뒤로 바뀐 사람만 받아요.
+      // 서버가 처음부터 다시 받으라고 하면(reset) 끝까지 받아요. full 은 실제로 끝까지 받았을 때만 켜요(받지 않았는데 켜면 아래 모르는 사람 받기를 건너뜀).
+      const known = this.peopleAt;
+      let full = false;
+      if (at !== null && (known === undefined || known === null)) {
+        if ((await read('')) !== true) return;
+        full = true;
+      } else if (at !== null && at !== known) {
+        const got = await read(`since=${encodeURIComponent(known)}&`);
+        if (got === 'reset') {
+          if ((await read('')) !== true) return;
+          full = true;
+        } else if (!got) return;
+      }
+      const unknown = [...needed].filter((id) => id !== me && !this.trust.users[id] && !this.pins.fp[id]);
+      if (unknown.length && !full) {
+        if (unknown.length > PEOPLE_IDS_MAX) {
+          if ((await read('')) !== true) return;
+        } else if ((await read(`ids=${unknown.join(',')}&`)) !== true) return;
+      }
+      if (stillMine()) this.peopleAt = at;
+    } catch (e) {
+      if (stillMine()) this.emit('problem', e);
+    }
+  }
+
   // 받은 줄을 "쓸 수 없어요"라고 서버에 알릴지(같은 줄은 몇 번까지만).
   #reportBroken(tk, row) {
     const id = `${tk}:${row.version}:${e2ee.sha256Hex(String(row.wrapped)).slice(0, 16)}`;
@@ -761,7 +1017,7 @@ export class KeyVault extends Emitter {
     const tk = tkey(target.kind, target.targetId);
     if (by === this.me.userId) return this.#signedBy(by, text, sig, tk, version) ? 'ok' : 'bad';
     if (!Number.isSafeInteger(by) || !members.has(by)) return 'bad'; // 그 공간·방의 구성원이 아닌 사람이 건넨 열쇠는 받지 않습니다.
-    const listed = (id) => { const b = this.people?.[id]; return b && typeof b === 'object' ? { publicKey: b.publicKey, signPublicKey: b.signPublicKey, name: typeof b.name === 'string' ? b.name : '' } : null; };
+    const listed = (id) => { const b = this.people?.[id]; return b && typeof b === 'object' ? { publicKey: b.publicKey, signPublicKey: b.signPublicKey, replacementProof: b.replacementProof, replacementPrevious: b.replacementPrevious, name: typeof b.name === 'string' ? b.name : '' } : null; };
     if (!this.trust.users[by]) {
       const bundle = listed(by) || (await this.#bundleOf(by));
       if (!bundle || this.#pin(by, bundle) === 'bad') return 'bad';
@@ -783,6 +1039,9 @@ export class KeyVault extends Emitter {
     const bundle = row.historicalSigner;
     if (!e2ee.isPublicKey(bundle?.publicKey) || !e2ee.isSignPublicKey(bundle?.signPublicKey)) return false;
     if (this.trust.users[row.by]) return this.#signedBy(row.by, row.text, row.sig, tk, row.version);
+    // 미리 기억한 사람이면 기억한 지문과 같은 열쇠 묶음이어야 합니다(예전엔 열쇠 기억에 있어 위에서 확인했음).
+    const fp = this.pins?.fp[row.by];
+    if (fp && pinOf(bundle) !== fp) return false;
     return e2ee.verify(bundle.signPublicKey, row.text, row.sig);
   }
 
@@ -871,7 +1130,8 @@ export class KeyVault extends Emitter {
   }
 
   async #syncOnce(generation) {
-    const data = await this.api('GET', '/api/keys');
+    // people=0: 구성원 모두의 열쇠 묶음 대신 건넨 사람 것만(peopleNeeded)과 지문 기록(pins)을 받아요. 옛 서버는 매개변수를 모르고 people 을 줘요.
+    const data = await this.api('GET', '/api/keys?people=0');
     if (generation !== this.generation || !this.me) return;
     if (this.local && this.localData === undefined) {
       // 이 Mac 에 둔 열쇠 기억의 사본을 읽습니다(이번 실행에서 한 번).
@@ -880,6 +1140,18 @@ export class KeyVault extends Emitter {
       this.localData = kept || null;
     }
     if (!this.#loadTrust(data.trust)) return; // 열쇠 기억이 풀리지 않습니다. 사람이 정할 때까지 아무것도 받지도 건네지도 않습니다.
+    const lean = !!data && typeof data === 'object' && !('people' in data) && 'peopleNeeded' in data;
+    if (lean) {
+      this.pinsServer = true;
+      this.#hold(false);
+      this.#loadPins(data.pins);
+    } else if (this.pinsServer || this.localData?.pins) {
+      // 새 모양(지문 기록)으로 답하던 서버가 옛 모양으로 답해요. 그대로 따르면 미리 기억한 사람이 모두 '처음 봄'이 되어 바꿔 끼운 열쇠를
+      // 받아들이게 되므로, 이번 맞추기는 아무것도 받지도 건네지도 않고 멈춰요(다음 맞추기에서 다시 봄. 이미 받은 열쇠는 그대로 씀).
+      this.emit('problem', new e2ee.E2eeError('trust_broken', 'server answered without the pins record it served before; not syncing keys'));
+      this.#hold(true);
+      return;
+    } else this.pins = null; // 옛 서버이고 이 기기가 지문 기록을 쓴 적이 없음: 예전처럼 열쇠 기억에 둡니다.
     const { privateKey, userId: me } = this.me;
     const list = (value, max = MAX_TARGETS) => (Array.isArray(value) ? value.slice(0, max) : []);
     const rowsOf = (value, current) => (isVersion(current) ? list(value, MAX_ROWS) : []).filter((k) => k && isVersion(k.version) && k.version <= current && typeof k.wrapped === 'string' && Number.isSafeInteger(k.prev ?? 0) && (k.prev ?? 0) >= 0 && (k.prev ?? 0) < k.version)
@@ -888,8 +1160,9 @@ export class KeyVault extends Emitter {
     const version = (v) => (v === 0 || isVersion(v) ? v : null);
     const idSet = (value) => new Set(list(value, MAX_MEMBERS).filter((id) => Number.isSafeInteger(id) && id > 0));
     const stillMine = () => generation === this.generation && !!this.me;
-    const people = plain(data.people);
-    this.people = people; // 서버가 이번에 알려 준 구성원들의 열쇠 묶음(건넨 사람의 열쇠를 처음 볼 때 씀. 중지된 계정의 것도 들어 있음)
+    const people = plain(lean ? data.peopleNeeded : data.people);
+    this.people = people; // 서버가 이번에 알려 준 열쇠 묶음(건넨 사람의 열쇠를 처음 볼 때 씀. 중지된 계정의 것도 들어 있음. 새 서버는 건넨 사람 것만)
+    const needed = new Set(); // 새 서버: 내가 열쇠를 가진 공간·방의 구성원(#refreshPeople 로 미리 기억)
 
     // 1) 공간 열쇠: 내 개인 열쇠로 풀고, 건넨 사람과 앞 번호와의 이음을 확인합니다. 쓸 수 없는 줄은 서버에 알려 다시 받습니다.
     const spaces = new Map();
@@ -909,7 +1182,7 @@ export class KeyVault extends Emitter {
       this.#noteLeft(tkey('space', s.spaceId), members, current);
       const { broken } = await this.#admit('space', s.spaceId, rows, have);
       if (!stillMine()) return;
-      if (have.size) this.#pinAll(members, people);
+      if (have.size) { if (lean) for (const id of members) needed.add(id); else this.#pinAll(members, people); }
       if (lacks(have, spaces.get(s.spaceId).version) || broken.length) requests.push({ kind: 'space', targetId: s.spaceId, broken, present: new Set(rows.map((k) => k.version)) });
     }
     // 2) 방 열쇠: 내 것은 개인 열쇠로 풉니다. 공간 열쇠로 잠긴 줄(공개 방이던 때의 지난 번호)은 그 번호의 공간 열쇠로 풀어 그때의 글을 읽는 데만 씁니다.
@@ -940,7 +1213,7 @@ export class KeyVault extends Emitter {
       this.#noteLeft(tkey('room', r.roomId), members, current);
       const { broken } = await this.#admit('room', r.roomId, [...own, ...sharedRows], have);
       if (!stillMine()) return;
-      if (have.size) this.#pinAll(members, people);
+      if (have.size) { if (lean) for (const id of members) needed.add(id); else this.#pinAll(members, people); }
       // 내 몫으로 잠긴 것이 빠진 번호만 요청합니다(공간 열쇠로 잠긴 번호는 공간 열쇠를 받으면 풀립니다).
       const shared = new Set(sharedRows.map((k) => k.version));
       if (r.joined && (lacks(have, rooms.get(r.roomId).version, shared) || broken.length)) requests.push({ kind: 'room', targetId: r.roomId, broken, shared, present: new Set(own.map((k) => k.version)) });
@@ -952,6 +1225,11 @@ export class KeyVault extends Emitter {
     this.spaces = spaces;
     this.rooms = rooms;
     this.waiting = new Map(list(data.waiting).filter((w) => w && ['space', 'room'].includes(w.kind)).map((w) => [tkey(w.kind, w.targetId), !!w.review]));
+    // 새 서버: 맞추기가 끝나면(아래 할 일 전에) 구성원 열쇠를 미리 기억합니다. 새 열쇠를 잠글 구성원을 고를 때 그 서명 확인에 씁니다.
+    if (lean) {
+      await this.#refreshPeople(generation, needed, typeof data.peopleAt === 'string' && PEOPLE_AT_RE.test(data.peopleAt) ? data.peopleAt : null);
+      if (!stillMine()) return;
+    }
 
     // 3) 내가 할 일. 하나가 실패해도 나머지는 계속합니다(다음에 맞출 때 다시 시도).
     const attempt = async (fn) => {
@@ -995,6 +1273,7 @@ export class KeyVault extends Emitter {
     }
     this.#reviewChanged();
     await this.#saveTrust(generation);
+    await this.#savePins(generation);
     if (generation === this.generation) {
       this.#saveLocal();
       this.emit('changed');
@@ -1009,7 +1288,9 @@ export class KeyVault extends Emitter {
   #recipients(kind, targetId, members, intended = new Set()) {
     const tk = tkey(kind, targetId);
     const me = this.me.userId;
-    const usable = (Array.isArray(members) ? members.slice(0, MAX_MEMBERS) : []).filter((m) => Number.isSafeInteger(m?.userId) && (m.userId === me || ['same', 'new'].includes(this.#pin(m.userId, m))));
+    // 구성원 모두를 견주는 것은 미리 기억(keep=false: 지문 기록에만 둠)이에요. 내가 이 방을 만들며 넣은 사람(intended)만 직접 주고받는 사람으로 열쇠 기억에 둬요
+    // (공간 열쇠를 바꿀 때 수천 명에게 잠가도 열쇠 기억이 커지지 않게. 잠가 건넨 사람은 holders 에 적혀요).
+    const usable = (Array.isArray(members) ? members.slice(0, MAX_MEMBERS) : []).filter((m) => Number.isSafeInteger(m?.userId) && (m.userId === me || ['same', 'new'].includes(this.#pin(m.userId, m, intended.has(m.userId)))));
     // upTo: 그 구성원이 이 공간·방의 열쇠를 가진 것이 확인되는 번호. 줄의 서명자는 지금 구성원이어야 하고, 그 줄의 번호는 서명자에게 확인된 번호 이하여야 합니다
     // (나간 사람이 서명한 줄이나, 서명자가 알 수 없던 번호의 줄은 증거가 되지 못함).
     const upTo = new Map([[me, MAX_VERSION]]);

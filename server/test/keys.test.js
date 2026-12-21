@@ -393,6 +393,9 @@ test('열쇠 기억 맡기기: 서버는 잠긴 값만 보관하고, 다른 기�
 
 test('재설정으로 열쇠 쌍이 바뀌면 예전 공개 열쇠로 잠긴 열쇠와 열쇠 기억은 지워지고, 다시 요청해 받음', async () => {
   await call('POST', '/api/keys/trust', { base: 0, blob: e2ee.sealTrust(mine('back').privateKey, ID.back, 1, {}) }, T.back);
+  await call('POST', '/api/keys/pins', { base: 0, blob: e2ee.sealPins(mine('back').privateKey, ID.back, 1, { v: 1, fp: {} }) }, T.back);
+  const keysAt = () => srv.db.prepare('SELECT keys_seq, key_previous FROM users WHERE id = ?').get(ID.back);
+  const seqBefore = srv.db.prepare('SELECT MAX(keys_seq) AS n FROM users').get().n;
   const reset = await call('POST', `/api/admin/users/${ID.back}/reset-password`, {}, T.admin);
   const before = mine('back');
   T.back = (await call('POST', '/api/password/reset-finish', { email: 'back@example.com', tempPassword: reset.tempPassword, newPassword: 'password-test-22' })).token;
@@ -402,6 +405,9 @@ test('재설정으로 열쇠 쌍이 바뀌면 예전 공개 열쇠로 잠긴 열
   const state = await myKeys('back');
   assert.deepEqual(state.spaces.find((s) => s.spaceId === S.home).keys, []);
   assert.equal(state.trust, null); // 예전 열쇠로 잠근 열쇠 기억은 풀 수 없으므로 서버가 지움
+  assert.equal((await call('GET', '/api/keys?people=0', null, T.back)).pins, null); // 미리 기억(지문 기록)도 같이 지움
+  assert.equal(keysAt().keys_seq, seqBefore + 1, '열쇠가 바뀐 순번을 하나 올림(다른 사람의 앱이 since 로 받음, 시각이 아님)');
+  assert.equal(keysAt().key_previous, null, '증거 없이 바꾸면 앞 열쇠 묶음을 남기지 않음');
   // 열쇠가 바뀐 사람의 요청: 서버는 요청을 전할 뿐이고(확인 표시와 함께), 건넬지는 열쇠를 가진 구성원의 앱과 사람이 정함
   assert.deepEqual(await call('POST', '/api/keys/requests', { kind: 'room', targetId: S.room }, T.back), { status: 200, pending: true, missing: [1, 3], review: true });
   assert.deepEqual((await myKeys('admin')).requests, [{
@@ -503,4 +509,185 @@ test('열쇠 표: 서명 열쇠를 넣기 전의 계정·열쇠가 남은 DB 는
   assert.ok(db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'sign_public_key'));
   assert.ok(db.prepare('PRAGMA table_info(room_keys)').all().some((c) => c.name === 'sig'));
   db.close();
+});
+
+// 열쇠 목록(keysFor)은 공간 구성원을 공간마다 한 번만 읽고 people 을 한 번에 읽어요(설계 H6-0). 결과는 예전 식(방마다 공간 구성원을 다시 읽고 사람마다 읽음)과
+// 바이트 단위로 같아야 해요: 구성원 번호의 순서, 공간에서 빠진 방 구성원 빼기, 중지된 계정 포함, people 의 열쇠·이름·재설정 증거.
+test('열쇠 목록: 공간·방 구성원과 people 이 예전 식으로 계산한 값과 바이트 단위로 같음', async () => {
+  const db = srv.db;
+  const at = new Date().toISOString();
+  const space = Number(db.prepare("INSERT INTO spaces (name, created_at) VALUES ('keys-memo', ?)").run(at).lastInsertRowid);
+  const join = db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, 0, ?)');
+  for (const id of [ID.pub, ID.admin, ID.back]) join.run(space, id, at); // 넣은 순서가 번호 순서와 다르게
+  const room = db.prepare("INSERT INTO rooms (title, kind, visibility, created_by, created_at, updated_at, space_id) VALUES (?, 'discussion', 'private', ?, ?, ?, ?)");
+  const member = db.prepare('INSERT OR IGNORE INTO members (room_id, user_id, joined_at) VALUES (?, ?, ?)');
+  const rooms = [];
+  for (let i = 0; i < 12; i++) {
+    const id = Number(room.run(`memo ${i}`, ID.admin, at, at, space).lastInsertRowid);
+    rooms.push(id);
+    member.run(id, ID.admin, at);
+    if (i % 2) member.run(id, ID.back, at);
+    if (i % 3 === 0) member.run(id, ID.out, at); // 공간 구성원이 아닌 방 구성원: members 에서 빠져야 함
+    if (i % 4 === 0) member.run(id, ID.pub, at);
+  }
+  // 재설정 증거가 있는 사람과 중지된 계정(구성원 번호·people 에 그대로 남음)
+  const proof = { serverId: 'srv', userId: ID.pub, publicKey: 'p', signPublicKey: 's', expiresAt: at, signature: 'sig' };
+  db.prepare('UPDATE users SET key_replacement_proof = ? WHERE id = ?').run(JSON.stringify(proof), ID.pub);
+  const backStatus = db.prepare('SELECT status FROM users WHERE id = ?').get(ID.back).status;
+  db.prepare("UPDATE users SET status = 'disabled' WHERE id = ?").run(ID.back);
+  try {
+    const got = await myKeys('admin');
+    // 예전 식 그대로
+    const spaceAll = (id) => db.prepare('SELECT user_id FROM space_members WHERE space_id = ?').all(id).map((r) => r.user_id);
+    for (const s of got.spaces) assert.equal(JSON.stringify(s.members), JSON.stringify(spaceAll(s.spaceId)), `space ${s.spaceId}`);
+    for (const r of got.rooms) {
+      const inside = new Set(spaceAll(r.spaceId));
+      const want = db.prepare('SELECT user_id, from_id FROM members WHERE room_id = ?').all(r.roomId).map((x) => x.user_id).filter((id) => inside.has(id));
+      assert.equal(JSON.stringify(r.members), JSON.stringify(want), `room ${r.roomId}`);
+    }
+    assert.ok(rooms.every((id) => got.rooms.some((r) => r.roomId === id)), '새 방이 모두 목록에 있음');
+    assert.ok(got.rooms.filter((r) => rooms.includes(r.roomId)).every((r) => !r.members.includes(ID.out)), '공간에서 빠진 방 구성원은 빠짐');
+    const people = {};
+    for (const id of new Set([...got.spaces, ...got.rooms].flatMap((t) => t.members || []))) {
+      const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+      let extra = {};
+      if (u?.key_replacement_proof) try { extra = { replacementProof: JSON.parse(u.key_replacement_proof) }; } catch {}
+      if (u && id !== ID.admin) people[id] = { publicKey: u.public_key, signPublicKey: u.sign_public_key, name: u.name, ...extra };
+    }
+    assert.equal(JSON.stringify(got.people), JSON.stringify(people));
+    assert.deepEqual(got.people[ID.pub].replacementProof, proof);
+    assert.ok(got.people[ID.back], '중지된 계정도 people 에 있음');
+  } finally {
+    db.prepare('UPDATE users SET status = ? WHERE id = ?').run(backStatus, ID.back);
+    db.prepare('UPDATE users SET key_replacement_proof = NULL WHERE id = ?').run(ID.pub);
+  }
+});
+
+// 설계 H6(P8): /api/keys?people=0 은 people 만 빼고(대신 건넨 사람 묶음·peopleAt·지문 기록) 나머지는 같고, /api/keys/people 의 쪽을 모으면 people 과 같음.
+// 사람 범위는 people 과 같아요(같은 공간·방 구성원). 매개변수 없는 /api/keys 는 예전 그대로예요.
+test('P8 구성원 열쇠: people=0·/api/keys/people 쪽·since·ids·범위·only=self', async () => {
+  for (const who of ['admin', 'back']) {
+    const old = await myKeys(who);
+    const lean = await call('GET', '/api/keys?people=0', null, T[who]);
+    assert.ok(!('pins' in old) && !('peopleNeeded' in old) && 'people' in old, '매개변수 없으면 예전 칸 그대로');
+    assert.ok(!('people' in lean));
+    const { people, status, ...rest } = old;
+    const { peopleNeeded, peopleAt, pins, status: st2, ...leanRest } = lean;
+    assert.equal(JSON.stringify(leanRest), JSON.stringify(rest), `${who}: people 말고는 같은 값`);
+    for (const [id, b] of Object.entries(peopleNeeded)) assert.deepEqual(b, people[id], `peopleNeeded 는 people 의 일부(${id})`);
+    const by = new Set([...lean.spaces, ...lean.rooms].flatMap((t) => [...t.keys, ...(t.shared || [])].map((k) => k.by)).filter((id) => people[id]));
+    assert.deepEqual(Object.keys(peopleNeeded).map(Number).sort(), [...by].sort(), '건넨 사람만');
+    const ats = srv.db.prepare(`SELECT MAX(keys_seq) AS at FROM users WHERE id IN (${Object.keys(people).join(',') || 0})`).get().at;
+    // peopleAt 은 서버만 푸는 값(순번을 드러내지 않음, 보안 재검토 LOW-A). 범위에 사람이 있으면 순번이 0 이어도 줌(MEDIUM-A)
+    if (ats === null || ats === undefined) assert.equal(peopleAt, null);
+    else assert.match(peopleAt, /^k2\.[A-Za-z0-9_-]{58}$/);
+    assert.equal(pins, null);
+    // 한 명씩 쪽으로 받아 모으면 people 과 같음(번호 순, next 는 지난 쪽의 마지막 번호)
+    const got = {};
+    let after = 0;
+    for (let n = 0; n < 20; n++) {
+      const page = await call('GET', `/api/keys/people?limit=1&after=${after}`, null, T[who]);
+      for (const { id, replacementPrevious, ...b } of page.people) got[id] = b;
+      if (!page.hasMore) { assert.equal(page.next, null); break; }
+      assert.equal(page.next, page.people.at(-1).id);
+      after = page.next;
+    }
+    assert.deepEqual(Object.keys(got).map(Number), Object.keys(people).map(Number).sort((a, b) => a - b));
+    for (const id of Object.keys(people)) assert.deepEqual(got[id], people[id]);
+    assert.deepEqual(await call('GET', '/api/keys?only=self', null, T[who]), { status: 200, publicKey: old.publicKey, signPublicKey: old.signPublicKey });
+  }
+  // since: 그때 이후 열쇠가 바뀐 사람만. ids: 그 사람들만(범위 밖·나·없는 번호는 빠짐)
+  const at = (id) => srv.db.prepare('SELECT keys_seq FROM users WHERE id = ?').get(id).keys_seq;
+  const keep = at(ID.pub);
+  const cursor = async () => encodeURIComponent((await call('GET', '/api/keys?people=0', null, T.admin)).peopleAt);
+  srv.db.prepare('UPDATE users SET keys_seq = 999998 WHERE id = ?').run(ID.pub);
+  try {
+    const before = await cursor();
+    srv.db.prepare('UPDATE users SET keys_seq = 999999 WHERE id = ?').run(ID.pub);
+    const now = await cursor();
+    assert.notEqual(before, now);
+    assert.deepEqual((await call('GET', `/api/keys/people?since=${before}`, null, T.admin)).people.map((r) => r.id), [ID.pub]);
+    assert.deepEqual((await call('GET', `/api/keys/people?since=${now}`, null, T.admin)), { status: 200, people: [], next: null, hasMore: false });
+    // 순번이 받은 값보다 작아짐(되돌린 DB): 처음부터 다시 받으라고 알림
+    srv.db.prepare('UPDATE users SET keys_seq = 999990 WHERE id = ?').run(ID.pub);
+    assert.equal((await call('GET', `/api/keys/people?since=${now}`, null, T.admin)).reset, true);
+  } finally {
+    srv.db.prepare('UPDATE users SET keys_seq = ? WHERE id = ?').run(keep, ID.pub);
+  }
+  assert.deepEqual((await call('GET', `/api/keys/people?ids=${ID.out},${ID.admin},999999`, null, T.admin)).people.map((r) => r.id), [ID.out]);
+  // 범위 밖: 어느 공간도 함께 쓰지 않는 사람은 ids 로 물어도, 끝까지 받아도 나오지 않음
+  await call('POST', '/api/signup', { email: 'loner@example.com', name: '혼자', password: 'password-test-3' });
+  const loner = srv.db.prepare('SELECT id FROM users WHERE email = ?').get('loner@example.com').id;
+  srv.db.prepare('DELETE FROM space_members WHERE user_id = ?').run(loner);
+  srv.db.prepare('DELETE FROM members WHERE user_id = ?').run(loner);
+  assert.deepEqual((await call('GET', `/api/keys/people?ids=${loner}`, null, T.admin)).people, []);
+  assert.ok(!(await call('GET', '/api/keys/people', null, T.admin)).people.some((r) => r.id === loner));
+  assert.ok(!(loner in (await myKeys('admin')).people));
+  // 잘못된 값
+  assert.equal((await call('GET', '/api/keys/people?after=-1', null, T.admin)).error.code, 'bad_cursor');
+  // 서버가 준 값이 아니면(글자·시각·숫자 순번·남의 값) 처음부터 다시 받으라고 알림
+  const others = encodeURIComponent((await call('GET', '/api/keys?people=0', null, T.back)).peopleAt);
+  for (const since of ['yesterday', '2026-12-22T00:00:00.000Z', '999998', others]) {
+    assert.deepEqual(await call('GET', `/api/keys/people?since=${since}`, null, T.admin), { status: 200, people: [], next: null, hasMore: false, reset: true }, since);
+  }
+  assert.equal((await call('GET', `/api/keys/people?since=${'k'.repeat(201)}`, null, T.admin)).error.code, 'bad_keys');
+  // 새 계정은 만들 때 순번을 하나 올림(시각이 아니라 순서만 드러남)
+  const top = srv.db.prepare('SELECT MAX(keys_seq) AS n FROM users').get().n;
+  await call('POST', '/api/signup', { email: 'seq@example.com', name: '순번', password: 'password-test-4' });
+  assert.equal(srv.db.prepare('SELECT keys_seq FROM users WHERE email = ?').get('seq@example.com').keys_seq, top + 1);
+  assert.equal((await call('GET', `/api/keys/people?ids=${Array.from({ length: 101 }, (_, i) => i + 1).join(',')}`, null, T.admin)).error.code, 'bad_keys');
+  assert.equal((await call('GET', '/api/keys/people?ids=1,,2', null, T.admin)).error.code, 'bad_keys');
+  assert.equal((await call('GET', '/api/keys/people')).status, 401);
+});
+
+test('P8 지문 기록 맡기기: 열쇠 기억과 따로 잠긴 값만 보관하고, 다른 기기가 먼저 고쳤으면 덮어쓰지 않음', async () => {
+  const me = mine('admin');
+  const put = (body, who = 'admin') => call('POST', '/api/keys/pins', body, T[who]);
+  const blob = (seq, value) => e2ee.sealPins(me.privateKey, ID.admin, seq, value);
+  assert.equal((await put({ base: 0, blob: 'plain text' })).error.code, 'bad_keys');
+  assert.equal((await put({ base: 3, blob: blob(4, {}) })).error.code, 'pins_conflict');
+  const fp = 'a'.repeat(32);
+  assert.deepEqual(await put({ base: 0, blob: blob(1, { v: 1, fp: { [ID.back]: fp } }) }), { status: 200, version: 1 });
+  const lean = await call('GET', '/api/keys?people=0', null, T.admin);
+  assert.equal(lean.pins.version, 1);
+  assert.equal(lean.trust, null, '열쇠 기억과 따로');
+  assert.deepEqual(e2ee.openPins(me.privateKey, ID.admin, 1, lean.pins.blob), { v: 1, fp: { [ID.back]: fp } });
+  assert.ok(!JSON.stringify(srv.db.prepare('SELECT * FROM key_pins').all()).includes(fp), '서버에는 잠긴 값만');
+  assert.ok(!('pins' in (await myKeys('admin'))), '매개변수 없는 /api/keys 에는 싣지 않음');
+  assert.deepEqual(await put({ base: 1, blob: blob(2, { v: 1, fp: {} }) }), { status: 200, version: 2 });
+  const late = await put({ base: 1, blob: blob(2, { n: 'late' }) });
+  assert.equal(late.error.code, 'pins_conflict');
+  assert.equal(late.error.detail.pins.version, 2);
+  // 순서 번호를 바꿔 끼우거나, 열쇠 기억(trust)으로 잠근 것을 지문 기록으로 넘기거나, 남의 것을 주면 앱이 풀지 못함
+  assert.throws(() => e2ee.openPins(me.privateKey, ID.admin, 3, late.error.detail.pins.blob), { code: 'decrypt_failed' });
+  assert.throws(() => e2ee.openPins(me.privateKey, ID.admin, 1, e2ee.sealTrust(me.privateKey, ID.admin, 1, {})), { code: 'decrypt_failed' });
+  assert.throws(() => e2ee.openTrust(me.privateKey, ID.admin, 2, late.error.detail.pins.blob), { code: 'decrypt_failed' });
+  assert.throws(() => e2ee.openPins(mine('back').privateKey, ID.back, 2, late.error.detail.pins.blob), { code: 'decrypt_failed' });
+  assert.equal((await call('GET', '/api/keys?people=0', null, T.back)).pins, null, '사람마다 따로');
+  srv.db.prepare('DELETE FROM key_pins').run();
+});
+
+// 보안 재검토 MEDIUM-B: /api/keys/people 의 범위 기억은 그 사람의 공간 구성원이 바뀌면 바로 버려요(범위가 먼저, 15초를 기다리지 않음).
+test('P8 구성원 열쇠 범위 기억: 공간 구성원이 바뀌면 바로 따라감(회사 전용으로 묶기·다시 열기)', async () => {
+  const ids = async () => (await call('GET', '/api/keys/people', null, T.admin)).people.map((r) => r.id);
+  if ((await rawCall('PATCH', `/api/org/users/${ID.peer}/scope`, { companyOnly: true }, T.lead)).status !== 200) {
+    assert.equal((await call('PUT', '/api/org/home', { name: 'Company' }, T.lead)).status, 200);
+  }
+  await rawCall('PATCH', `/api/org/users/${ID.peer}/scope`, { companyOnly: false }, T.lead);
+  assert.ok((await ids()).includes(ID.peer), '전체 워크스페이스를 함께 써서 범위에 듦');
+  assert.equal((await rawCall('PATCH', `/api/org/users/${ID.peer}/scope`, { companyOnly: true }, T.lead)).status, 200);
+  assert.ok(!(await ids()).includes(ID.peer), '회사 전용으로 묶으면 바로 빠짐');
+  assert.equal((await rawCall('PATCH', `/api/org/users/${ID.peer}/scope`, { companyOnly: false }, T.lead)).status, 200);
+  assert.ok((await ids()).includes(ID.peer), '다시 열면 바로 듦');
+  // 기억한 범위가 늘 새로 계산한 범위(/api/keys 의 people)와 같은지: 계정 중지·다시 쓰기, 상관없는 공간 만들기 뒤에도
+  const truth = async () => Object.keys((await myKeys('admin')).people).map(Number).sort((x, y) => x - y);
+  const same = async (label) => assert.deepEqual(await ids(), await truth(), label);
+  await ids();
+  assert.equal((await call('POST', `/api/admin/users/${ID.peer}`, { status: 'disabled' }, T.admin)).status, 200);
+  await same('계정 중지 뒤');
+  const back = await call('POST', `/api/admin/users/${ID.peer}`, { status: 'active' }, T.admin);
+  assert.equal(back.status, 200, back.error?.message);
+  await same('다시 쓰게 한 뒤');
+  assert.equal((await call('POST', '/api/spaces', { name: '상관없는 공간' }, T.lead)).status, 200);
+  await same('상관없는 공간을 만든 뒤');
 });

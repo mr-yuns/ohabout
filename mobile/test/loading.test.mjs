@@ -60,7 +60,10 @@ test('스피너는 .spin 하나: 글줄·단추는 md, 넓은 빈 자리는 lg, 
     const html = (p) => renderToStaticMarkup(React.createElement(Spinner, p));
     assert.equal(html({ small: true }), '<span class="spin md" aria-hidden="true"></span>');
     assert.equal(html({}), '<span class="spin lg" aria-hidden="true"></span>');
-    assert.equal(html({ small: true, accent: true }), '<span class="spin md accent" aria-hidden="true"></span>');
+    // 2026-12-21: AI가 일하는 중(accent)은 Mac 과 같은 O 고리(@app/ui/WorkSpin.jsx)예요.
+    const dots = '<b style="--a:0deg;--k:0.45;--dl:0s"></b><b style="--a:60deg;--k:0.6;--dl:-0.2s"></b><b style="--a:120deg;--k:0.5;--dl:-0.05s"></b><b style="--a:180deg;--k:0.65;--dl:-0.25s"></b><b style="--a:240deg;--k:0.4;--dl:-0.1s"></b><b style="--a:300deg;--k:0.55;--dl:-0.15s"></b>';
+    assert.equal(html({ small: true, accent: true }), `<i class="spin md work" aria-hidden="true">${dots}</i>`);
+    assert.equal(html({ accent: true, label: '일하는 중' }), `<i class="spin lg work" role="status" aria-label="일하는 중">${dots}</i>`);
     assert.equal(html({ label: '새로 고침하는 중' }), '<span class="spin lg" role="status" aria-label="새로 고침하는 중"></span>');
     // 처리 중이 아닌 단추는 돌지 않아요(예전 오프라인 화면의 [지금 다시 시도]는 누르지 않아도 늘 돌았음).
     const idle = renderToStaticMarkup(React.createElement(Busy, { className: 'btn primary', onClick: noop }, React.createElement(Icon.Refresh, { size: 16 }), ' 지금 다시 시도'));
@@ -72,7 +75,7 @@ test('스피너는 .spin 하나: 글줄·단추는 md, 넓은 빈 자리는 lg, 
   assert.match(read('mobile.css'), /\.btn\[aria-busy="true"\]:disabled \{ opacity: 1; \}/);
   assert.match(read('ui/parts.jsx'), /busyState\(\{ onChange: setBusy \}\)/, 'Mac 단추와 같은 최소 표시 400ms(@app/lib/busy.js)');
   // 연결 안 됨 화면(Auth.jsx Offline, Mac 연결 화면과 같은 문구)의 [지금 다시 시도]는 앱의 boot 를 다시 불러요.
-  assert.match(read('ui/Auth.jsx'), /<Busy className="btn primary lg wide" onClick=\{onRetry\}>\{t\('auth\.connect\.retryNow'\)\}<\/Busy>/);
+  assert.match(read('ui/Auth.jsx'), /<RetryButton className="btn primary lg wide" onClick=\{onRetry\}>\{t\('auth\.connect\.retryNow'\)\}<\/RetryButton>/); // '↻ 지금 다시 시도' 한 단추(처리 중 ↻ 가 돎)
   assert.match(read('ui/MobileApp.jsx'), /<Offline room=\{room\} tries=\{offlineTries\} onRetry=\{boot\}/);
   assert.equal(ko('auth.connect.retryNow'), '지금 다시 시도');
   assert.match(read('ui/MobileApp.jsx'), /useShownWhile\(phase === 'boot', \{ delay: 1000 \}\)/, '시작 화면은 정지 로고, 1초 뒤에야 스피너');

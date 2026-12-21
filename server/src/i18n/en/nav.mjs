@@ -60,6 +60,7 @@ export default {
     onlineHead: '{n} online',
     onlineHeadAll: '{n} online · {total} total',
     onlineNone: 'No one is online right now.',
+    onlineMoreFailed: "Couldn't load more people.",
     onlineOffline: "You're disconnected, so who's online can't be shown.",
     clickProfile: 'View profile',
     clickProfileDm: 'View profile · Double-click to send a direct message',
@@ -146,6 +147,8 @@ export default {
   list: {
     loading: 'Loading the list',
     failed: "Couldn't load the list.",
+    more: 'Load more',
+    moreFailed: "Couldn't load more rooms.",
     bookmarks: 'Bookmarks',
   },
   home: {
@@ -189,18 +192,22 @@ export default {
     group: {
       channel: 'Channels',
       dm: 'Direct messages',
+      agent: 'Agent tasks',
     },
     dialog: {
       thread: 'Search in thread',
       room: 'Search messages',
+      agent: 'Search agent tasks',
       all: 'Search',
     },
     input: {
       thread: "Search this thread's original message and replies",
       room: 'Search messages',
+      agent: 'Search by task name or task history',
       label: {
         thread: 'Thread search',
         room: 'Message search',
+        agent: 'Task search',
         all: 'Search',
       },
     },
@@ -226,6 +233,8 @@ export default {
     what: {
       channel: 'channels',
       dm: 'direct messages',
+      agent: 'agent tasks',
+      bot: 'service bots',
     },
     notFound: "Couldn't find messages. {why}",
     disconnected: "You're disconnected from the server.",
@@ -238,6 +247,8 @@ export default {
     latest40: 'Showing only the latest 40. Try a more specific search.',
     hintRoom: (p) => `Type at least two characters to search ${p.room}.`,
     hintAll: 'Type at least two characters to search message contents too.',
+    hintAgent: 'Type at least two characters to search task history too.',
+    findHistory: 'Search task history for "{q}"',
     searching: 'Searching',
     noResult: 'No results for "{q}".',
     onlyReceived: ' Only messages received since the app was opened are searched.',

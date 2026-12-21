@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon, IconButton, Modal, Select } from '../ui.jsx';
+import { BusyButton, Icon, IconButton, Modal, RetryButton, Select } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { copyText } from '../lib/copy.js';
 import { agoText, shortWhen } from '../lib/serviceBots.js';
@@ -92,7 +92,7 @@ export function ManualHook({ provider, manual: given, onToast, onRetry = null })
       <div className="gh-line">
         {jira && <BusyButton className="btn sm" onClick={async () => { await copyText(manual.adminText); onToast?.(t('bots.svcGl.adminCopied')); }}><Icon.Copy size={12} />{t('bots.svcGl.adminCopy')}</BusyButton>}
         <span className="grow" />
-        {onRetry && <BusyButton className="btn sm" onClick={onRetry}>{t('bots.svcGl.tryAgain')}</BusyButton>}
+        {onRetry && <RetryButton onClick={onRetry}>{t('bots.svcGl.tryAgain')}</RetryButton>}
         <small className="svc-mut">{t('bots.svcGl.firstDelivery')}</small>
       </div>
     </div>
@@ -322,7 +322,7 @@ export function GitlabBotBody({ bot, k, glBot, onToast, onReload }) {
             <Icon.Branch size={13} /><code className="svc-scope">{s}</code>
             <span className={`svc-mut${h.state === 'failed' ? ' bad' : h.state === 'manual' ? ' warn' : ''}`}>{HOOK_LABEL[h.state] || h.state}{h.state === 'ok' && h.lastEventAt ? ` · ${t('bots.svcGh.lastEvent', { ago: agoText(h.lastEventAt) })}` : ''}</span>
             <span className="grow" />
-            {['failed', 'manual'].includes(h.state) && <button type="button" className="btn sm text" disabled={!!busy} onClick={() => retry(s)}>{t('bots.svcGl.retry')}</button>}
+            {['failed', 'manual'].includes(h.state) && <RetryButton disabled={!!busy} onClick={() => retry(s)}>{t('bots.svcGl.retry')}</RetryButton>}
             <button type="button" className="btn sm text" disabled={!!busy || scopes.length < 2} title={scopes.length < 2 ? t('bots.svcGl.oneOnly') : undefined}
               onClick={() => save(scopes.filter((x) => x !== s), t('bots.svcGl.removedProject', { project: s }))}>{t('bots.svcGh.remove')}</button>
           </div>

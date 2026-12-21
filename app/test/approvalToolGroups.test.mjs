@@ -202,6 +202,6 @@ test('11 승인 창의 "뒤에 N건": 이어서 가운데에 뜰 것만 셈 · �
   assert.equal(approvalsAfter(list, { currentId: 10, aiShown: false, dismissed: new Set([2]) }), 1);
   assert.equal(approvalPlacement(list, { currentId: 10, aiShown: false }).modal, a);
   assert.match(read('src/App.jsx'), /const moreApprovals = approvalsAfter\(windowRequests, placeOpts\);/);
-  // 2026-11 불러오기 표시 통일: 실행 중 도구 줄은 강조색 작은 스피너(.spin.sm.accent), 화면 읽기는 그대로 "하는 중"
-  assert.match(read('src/components/AiParts.jsx'), /<i className="spin sm accent" role="img" aria-label="하는 중" \/>/);
+  // 2026-12-21 일하는 중 O 고리: 실행 중 도구 줄은 <WorkSpin/>(.spin.sm.work), 화면 읽기는 그대로 "하는 중"
+  assert.match(read('src/components/AiParts.jsx'), /<WorkSpin label="하는 중" \/>/);
 });

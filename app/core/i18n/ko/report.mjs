@@ -40,7 +40,6 @@ export default {
     filter: '상태로 보기',
     allStates: '모든 상태',
     overdue: '접수 후 24시간이 지난 미검토 신고 {n}건이 있어요.',
-    retry: '다시 시도',
     empty: '신고가 없어요',
     emptyHint: '메시지 메뉴나 사람의 프로필에서 신고하면 처리 결과가 여기에 보여요.',
     messageReport: '메시지 신고',

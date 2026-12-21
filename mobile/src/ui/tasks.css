@@ -25,7 +25,7 @@
 .task-trailing { flex: none; display: flex; align-items: flex-end; flex-direction: column; gap: 8px; padding-top: 4px; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 /* 새 답변: 제목 굵게 + 줄 끝 강조색 점 하나(Mac 목록과 같은 표시). 시각은 다른 줄과 같은 색이에요(같은 뜻을 두 번 말하지 않게). */
 .task-unread { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
-/* 일하는 중: 시각 아래 강조색 작은 스피너 하나(.spin.md.accent, Mac 목록 줄의 SessionStatus 와 같은 자리·뜻). 새 답변 점과 같은 자리예요. */
+/* 일하는 중: 시각 아래 일하는 중 O 고리 하나(Spinner accent → .spin.md.work, Mac 목록 줄의 SessionStatus 와 같은 자리·뜻). 새 답변 점과 같은 자리예요. */
 .task-agent-group h2 { color: var(--ink); }
 .large-text .task-symbol { display: none; }
 .large-text .task-line { flex-wrap: wrap; }
@@ -80,7 +80,7 @@
    "5시간 한도 ···· 42%" · 가는 막대 · 흐린 다시 채워지는 때 */
 .limit-sheet-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .limit-sheet-head .sheet-title { flex: 1; min-width: 0; }
-.limit-refresh { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--sub); }
+.limit-refresh { flex: none; } /* '↻ 새로고침'(RetryButton, btn sm, 누르는 칸 44) */
 .limit-group { margin: 0 0 12px; padding: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .limit-group-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
 .limit-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

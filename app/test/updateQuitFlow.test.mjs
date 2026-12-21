@@ -215,7 +215,7 @@ test('사이드바를 숨기면 업데이트 진행·실패·다시 시작 카�
   assert.match(app, /const topStrip = quitStrip \|\| storeStrip \|\| approvalStrip \|\| manageStrip \|\| updateStrip \|\| lateStrip \?/); // 예약 메시지를 늦게 보낸 알림 줄이 뒤에 붙음
   const strips = src('src/components/AppStrips.jsx');
   assert.match(strips, /\[line\.title, line\.detail\]\.filter\(Boolean\)\.join\(' · '\)/);
-  assert.match(strips, /line\.retry && onRetry && <button type="button" className="btn sm" onClick=\{onRetry\}>다시 시도<\/button>/);
+  assert.match(strips, /line\.retry && onRetry && <RetryButton onClick=\{onRetry\}>다시 시도<\/RetryButton>/);
   assert.deepEqual([updateLine({ stage: 'restart', seconds: 2 }).title, updateLine({ stage: 'restart', seconds: 2 }).detail], ['다시 시작을 준비하고 있어요', '2초 뒤 다시 시작해요.']);
 });
 

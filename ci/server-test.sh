@@ -21,6 +21,7 @@ run() { # run <이미지> <시험 명령>
     sh -c "cp -r /src /tmp/server && cp -r /ci /tmp/ci &&
       mkdir -p /tmp/app &&
       cp -r /app/core /app/electron /app/package.json /app/package-lock.json /tmp/app &&
+      mkdir -p /tmp/app/src && cp -r /app/src/lib /tmp/app/src &&
       cd /tmp/server && npm ci --no-audit --no-fund >/dev/null && $2"
 }
 suite() {

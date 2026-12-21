@@ -1,0 +1,47 @@
+/* 보조 에이전트 상세 창(AgentPane.jsx, 설계 agent-activity P4, 2026-12-21 정리 design/agent-activity/PANE-TIDY): 작업 정보 칸과 같은 틀(sinfo, home.css)에 얹어요.
+   머리 제목·꼬리표·접힌 줄의 첫 줄은 한 줄 말줄임(전체는 title·펼침). 폰은 mobile.css 의 .agent-detail-* 가 같은 모양이에요. */
+.sinfo.agent-pane { width: 360px; }
+.sinfo.agent-pane.sinfo-overlay { width: min(380px, 92%); }
+.sinfo-head.agent-pane-head { height: auto; min-height: var(--tab-h); flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding-top: 6px; padding-bottom: 8px; padding-right: 8px; }
+/* 머리 1줄: 봇 · 제목 한 줄(넘치면 말줄임, title 로 전체) · [대화에서 보기] · [멈추기] · [닫기] */
+.agent-pane-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.agent-pane-top > svg { flex: none; }
+.agent-pane-top h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--lh-ui); }
+/* 머리 2줄: 상태 알약 · 종류 · 모델(좁으면 종류·모델이 말줄임, 알약은 그대로). 글 시작을 제목과 맞춤(봇 15px + 틈 6px) */
+.agent-pane-tags { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 21px; overflow: hidden; }
+.agent-pill, .agent-tag { height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); line-height: var(--h-chip); white-space: nowrap; }
+.agent-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.agent-pill > svg { flex: none; }
+.agent-pill.bad { background: var(--danger-bg); color: var(--danger-ink); }
+.agent-pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.agent-tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sinfo-scroll.agent-pane-scroll { display: flex; flex-direction: column; gap: 12px; padding: 10px 12px 24px; }
+.agent-pane-sec > h3 { margin: 0 0 6px; color: var(--sub); font-size: var(--fs-meta); font-weight: 600; }
+/* 지금 하는 일: 일하는 중이면 O 고리 + 글 한 줄(말줄임) */
+.agent-pane-note { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); }
+.agent-pane-note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 한 줄로 접힌 글 칸(받은 지시·뒤에 받은 말): 아이콘 + 이름 + 첫 줄, 누르면 전체 */
+.agent-quote { border-radius: var(--r-chip); background: var(--chip); }
+.agent-quote-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 6px 10px; border-radius: inherit; color: var(--ink-2); font-size: var(--fs-meta); line-height: var(--lh-ui); text-align: left; }
+.agent-quote-head:hover { background: var(--hover); }
+.agent-quote-head > svg { flex: none; }
+.agent-quote-label { flex: none; font-weight: 600; }
+.agent-quote-first { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+.agent-quote-head .part-caret { margin-left: auto; }
+.agent-quote-body { padding: 0 10px 10px 32px; color: var(--ink-2); font-size: var(--fs-meta); line-height: var(--lh-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-quote.said { background: none; }
+.agent-quote.said .agent-quote-head { min-height: 28px; padding: 4px 0; color: var(--sub); }
+.agent-quote.said .agent-quote-body { padding-left: 22px; }
+/* 한 일: 칸 제목 없이 대화처럼(글 · 묶음 한 줄 · 구분 줄) */
+.agent-pane-flow { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.agent-pane-flow > .hint { color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); }
+/* 구분 줄(대화 요약 뒤 이어 감·앞부분 생략): 가운데 글, 양옆 가는 선 */
+.agent-rule { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; color: var(--sub); font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.agent-rule::before, .agent-rule::after { content: ''; flex: 1; height: 1px; background: var(--line-soft); }
+.agent-rule > span { flex: none; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-rule > svg { flex: none; margin-left: -4px; }
+button.agent-rule { border-radius: var(--r-chip); }
+button.agent-rule:hover { color: var(--ink-2); }
+.agent-rule-wrap > .agent-quote-body { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-chip); background: var(--chip); }
+.agent-pane-error { margin: 0 0 6px; color: var(--danger-ink); font-size: var(--fs-meta); }
+.agent-pane-files:empty { display: none; }

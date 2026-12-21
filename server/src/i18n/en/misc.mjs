@@ -8,9 +8,6 @@ export default {
   conn: {
     needed: "You can do this once you're connected.",
   },
-  find: {
-    clear: 'Clear search',
-  },
   pane: {
     back: 'Back to {title}',
   },
@@ -100,8 +97,8 @@ export default {
     askUnblock: 'Unblock {name}?',
     askBlock: "Block {name}?\nYou can't send each other direct messages.\nIn channels, their messages and alerts are hidden.",
     recheck: 'Check block status again',
+    checkFail: 'Couldn\'t check the block status.',
     aria: 'Blocked users',
-    reload: 'Try again',
     empty: 'No blocked users',
     emptyHint: 'You can block someone from that person\'s profile.',
     hiding: 'Their messages and notifications are hidden.',

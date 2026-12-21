@@ -5,11 +5,11 @@ import { Avatar, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, Ring
 import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, TINT_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
-import { onlineCounts } from '../lib/onlineCount.js';
 import { openProfile } from '../lib/profileCard.js';
 import { approvalCount } from '../lib/org.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { t } from '../../core/i18n/index.mjs';
 
 // 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 신청 · 접속 중인 사람 · 화면 모양 · 내 프로필.
@@ -205,35 +205,43 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 // 현재 접속자: 사람 아이콘과 지금 워크스페이스에서 접속 중인 사람 수. 누르면 그 워크스페이스의 구성원 모두가 뜨고(나 → 접속 중 → 접속 안 함, 접속 중인 사람만 초록 점),
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
 // 목록과 숫자는 App 이 받는 같은 목록 하나(lib/onlineCount.js useSpaceOnline, 폰 홈 접속자 시트와 같음): 숨긴 계정은 서버가 빼서 목록·접속 수·전체 수 어디에도 없어요.
-// people: 지금 워크스페이스의 줄(받기 전·워크스페이스를 막 바꿨으면 null), count: 접속 수(막대 배지 = 목록 머리 '접속 중 n명').
+// people: 지금 워크스페이스의 줄(받기 전·워크스페이스를 막 바꿨으면 null), count: 접속 수(막대 배지 = 목록 머리 '접속 중 n명'), total: 전체 수(목록 머리).
+// 쪽으로 받는 서버면 목록은 30명씩 와요: 끝에서 한 화면 앞까지 스크롤하면 onMore 로 다음 쪽 하나(받는 중 불러오는 중, 실패하면 끝에 중립 한 줄 + 앱 맨 위 안내 띠 ↻).
+// 스크롤할 때만 부르므로 끝 줄이 보인 채로 멈춰 있으면 더 받지 않아요(설계 6장 스크롤 받기 안전 규칙). 숫자는 서버가 센 수라 받은 줄 수와 상관없어요.
 
-function OnlineButton({ count = null, people = null, spaceName = '', me = null, offline = false, legacy = false, onDm }) {
+function OnlineButton({ count = null, total = null, people = null, spaceName = '', me = null, offline = false, legacy = false, hasMore = false, loadingMore = false, moreFailed = false, onMore = null, onRefresh = null, onDm }) {
   const meId = me?.id;
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const toggle = useCallback((event) => { const el = event.currentTarget; setAnchor((a) => (a ? null : el)); }, []); // 늘 같은 함수(막대 단추 memo)
   const close = () => setAnchor(null);
+  // 다음 쪽 실패는 목록이 열려 있을 때만 앱 맨 위 안내 띠 + ↻ 로(닫으면 띠도 내려요, 폰 시트와 같음). ↻ 는 첫 쪽부터 다시 받아요.
+  // 띠를 눌러도 목록은 닫지 않아요(Menu keepOpen): 닫히면 띠가 먼저 내려가 ↻ 누름이 사라져요.
+  useScreenFail(anchor && !offline && moreFailed ? t('nav.rail.onlineMoreFailed') : '', onRefresh);
   const gate = useRef(null);
   const usersRef = useRef(null); // 누른 사람의 이름·직함을 프로필 창에 함께 넘겨요(지금 채널 구성원이 아니어도 이름이 보이게, U-021)
   if (!gate.current) gate.current = createClickGate({ onSingle: (id) => { setAnchor(null); const u = (usersRef.current || []).find((x) => x.id === id); openProfile({ userId: id, person: u ? { name: u.name, title: u.title, email: u.email, statusText: u.statusText } : null }); }, onDouble: (id) => { setAnchor(null); if (id !== meId) onDm?.(id); } });
   useEffect(() => () => gate.current.cancel(), []);
   // 끊긴 동안은 지난 목록·숫자를 보이지 않아요('접속 중 0명 · 접속 중인 사람이 없어요'로 읽혔음, MF-16). 받는 동안(워크스페이스를 막 바꿈)은 불러오는 중.
   const list = offline ? [] : people || [];
-  const counts = onlineCounts(list);
   usersRef.current = list;
+  const nearEnd = (event) => {
+    const el = event.currentTarget;
+    if (hasMore && !loadingMore && !moreFailed && el.scrollHeight - el.scrollTop - el.clientHeight <= el.clientHeight) onMore?.();
+  };
   return (
     <>
       <RailButton label={count == null ? t('nav.rail.onlineMenu') : t('nav.rail.online', { n: count })} counted badge={count ?? 0} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={toggle}>
         <Icon.People size={18} />
       </RailButton>
       {anchor && (
-        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${offline}:${people === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop">
+        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${offline}:${people === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop" keepOpen=".app-notice">
           {/* 옛 서버(members=1 모름)는 접속 중인 사람만 줘서 전체 수를 몰라요: 예전 머리. 머리는 한 줄(긴 워크스페이스 이름은 말줄임, 목록 굴림 높이와 겹치지 않게) */}
-          <div className="menu-label rpop-head online-menu-head">{offline || !people ? t('nav.rail.onlineMenu') : legacy ? t('nav.rail.onlineHead', { n: counts.online }) : t('nav.rail.onlineHeadAll', { n: counts.online, total: counts.total })}{spaceName && <span title={spaceName}>{spaceName}</span>}</div>
+          <div className="menu-label rpop-head online-menu-head">{offline || !people ? t('nav.rail.onlineMenu') : legacy ? t('nav.rail.onlineHead', { n: count ?? 0 }) : t('nav.rail.onlineHeadAll', { n: count ?? 0, total: total ?? list.length })}{spaceName && <span title={spaceName}>{spaceName}</span>}</div>
           {offline && <div className="menu-empty" role="status">{t('nav.rail.onlineOffline')}</div>}
           {!offline && !people && <div className="menu-empty" role="status"><LoadingText /></div>}
           {!offline && people && people.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
-          <div className="online-list">
+          <div className="online-list" onScroll={nearEnd}>
             {list.map((u) => (
               <div key={u.id} className="menu-row online-row">
                 <MenuItem className="menu-item two-line" icon={<span className="avatar-wrap"><Avatar id={u.id} name={u.name} />{u.online ? <i className="presence" /> : null}</span>} title={u.id === meId ? t('nav.rail.clickProfile') : t('nav.rail.clickProfileDm')} onClick={() => gate.current.click(u.id)}>
@@ -243,6 +251,9 @@ function OnlineButton({ count = null, people = null, spaceName = '', me = null, 
                 {u.id !== meId && onDm && <button type="button" className="btn sm online-dm" aria-label={t('nav.rail.messageTo', { name: u.name })} onClick={() => { setAnchor(null); onDm(u.id); }}>{t('nav.rail.message')}</button>}
               </div>
             ))}
+            {!offline && people && loadingMore && <div className="menu-empty online-more" role="status"><LoadingText /></div>}
+            {/* 다음 쪽 실패: 방 목록 끝과 같은 중립 한 줄만. 다시 받기는 앱 맨 위 안내 띠의 ↻(App 의 useScreenFail, 2026-12-21 소유자: 글자 다시 받기 단추 없이 아이콘) */}
+            {!offline && people && moreFailed && <div className="menu-empty online-more" role="status">{t('nav.rail.onlineMoreFailed')}</div>}
           </div>
         </Menu>
       )}
@@ -266,7 +277,7 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlinePeople = null, onlineLegacy = false, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlineTotal = null, onlinePeople = null, onlineLegacy = false, onlineHasMore = false, onlineLoadingMore = false, onlineMoreFailed = false, onOnlineMore = null, onOnlineRefresh = null, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
@@ -290,7 +301,8 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
       <div className="rail-group">
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} />
-        <OnlineButton count={onlineCount} people={onlinePeople} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} me={user} offline={offline} legacy={onlineLegacy} onDm={onDm} />
+        <OnlineButton count={onlineCount} total={onlineTotal} people={onlinePeople} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} me={user} offline={offline} legacy={onlineLegacy}
+          hasMore={onlineHasMore} loadingMore={onlineLoadingMore} moreFailed={onlineMoreFailed} onMore={onOnlineMore} onRefresh={onOnlineRefresh} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
         <AccountButton user={user} offline={offline} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>

@@ -26,6 +26,8 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-card { background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); border: 1px solid var(--rim); border-radius: var(--r-panel); box-shadow: var(--hi), var(--shadow-glass); overflow: hidden; }
 .home-screen .home-card:empty { display: none; }
 .home-screen .home-group .sec-empty { padding: 16px; font-size: var(--fs-md); color: var(--muted); }
+.chats-more { display: flex; justify-content: center; padding: 8px 16px 16px; } /* 채널·DM 목록 끝: 다음 쪽 불러오는 중·[더 불러오기](Chats.jsx, 방 목록 쪽 받기) */
+.chats-more .sec-empty { padding: 0; font-size: var(--fs-md); color: var(--muted); }
 .home-screen .home-group .rows > li + li::before, .home-screen .home-group li + li .task-line::before { left: 68px; right: 0; border-top-color: var(--line); }
 .home-screen .home-group .room-row { align-items: center; min-height: 0; padding: 12px 16px; gap: 12px; }
 .home-screen .home-group .room-row:active, .home-screen .home-group .task-line:active { background: var(--side-on, var(--press)); }
@@ -106,3 +108,5 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .online-people .sheet-person { flex: 1; min-width: 0; }
 .online-people .online-msg { flex: none; }
 .online-note { margin: var(--sp-3) 0; }
+.online-people > li.online-more { justify-content: center; } /* 목록 끝 불러오는 중·[다시 시도](쪽 받기) */
+.rows.sheet-people > li.online-more::before { display: none; }

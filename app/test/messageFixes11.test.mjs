@@ -25,7 +25,9 @@ test('첨부 그림을 못 받으면 누를 수 있는 칩으로 다시 받기',
   const s = src('components/Attach.jsx');
   assert.match(s, /const \[tries, setTries\] = useState\(0\);/);
   assert.match(s, /\}, \[f\.id, source, tries\]\);/);
-  assert.match(s, /aria-label="\{name\} 불러오지 못했어요\. 다시 시도"/);
+  // 칩 이름은 보이는 글 그대로(↻ 다시 시도 · 파일 이름 · 불러오지 못했어요), 따로 aria-label 을 두지 않음(2026-12-22 재검토 LOW 5)
+  assert.match(s, /<button type="button" className="file-chip muted" title="\{name\} 다시 시도" onClick=\{/);
+  assert.match(s, /<span className="att-retry"><Icon\.Refresh size=\{13\} \/>다시 시도<\/span><span className="file-name">\{f\.name\}<\/span><span className="file-size">불러오지 못했어요<\/span>/);
 });
 
 test('올리는 중인 첨부는 이름과 취소 단추를 보이고, 취소하면 메모에서 빼고 메인에도 알림', () => {
@@ -91,8 +93,8 @@ test('검토 뒤 보강: 서버를 바꾸면 이전 서버의 가입 정책과 �
 });
 
 test('채널 목록 순서는 안내 줄이 아닌 마지막 메시지 시각(activeAt, 서버와 같은 규칙)으로 정함', () => {
-  const s = src('App.jsx');
-  assert.match(s, /const recentAt = \(r\) => String\(r\.activeAt \?\? r\.updatedAt \?\? ''\);/);
+  const s = src('lib/roomListEvents.js');
+  assert.match(s, /export const recentAt = \(r\) => String\(r\.activeAt \?\? r\.updatedAt \?\? ''\);/);
   assert.match(s, /\.\.\.\(bumpsRoom\(data\.kind\) && r\.activeAt !== undefined \? \{ activeAt: data\.createdAt \} : \{\}\),/);
   const server = readFileSync(new URL('../../server/src/server.js', import.meta.url), 'utf8');
   assert.match(server, /ORDER BY CASE WHEN r\.archived = 1 THEN r\.updated_at END DESC, active_at DESC, r\.id DESC`;/);

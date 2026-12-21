@@ -3,7 +3,7 @@ import { decisionRequestDraft } from '@core/decisionRequest.mjs';
 import { useT } from '@app/lib/i18n.jsx';
 import { shareAttempt } from '@app/lib/shareAttempt.js';
 import { uncertainPost } from '../../../app/electron/postReceipt.mjs';
-import { Busy, Sheet, errorText } from './parts.jsx';
+import { Busy, FailRetry, Sheet, errorText } from './parts.jsx';
 import { decisionRecipients, postWorkspaceDecision } from './workspaceDecision.js';
 
 export function WorkspaceDecisionAction({ room, roomId, entry, me, toast, onView }) {
@@ -78,8 +78,8 @@ function DecisionSheet({ room, roomId, entry, me, onClose, onSent }) {
       </label> : null}
       {!uncertain ? <><label>{title}<textarea rows={5} value={text} maxLength={20000} disabled={sending} onChange={(ev) => setText(ev.target.value)} /></label>
         {!text && !entry.cut ? <button type="button" className="link-btn" disabled={sending || entry.text.length > 20000} onClick={() => setText(entry.text)}>{t('mobile.wsScreen.useAnswer')}</button> : null}</> : null}
-      {issue ? <p className="hint" role="alert">{issue}</p> : null}
-      {!review && !people && issue && !uncertain ? <button type="button" className="link-btn" onClick={() => setRetry(n => n + 1)}>{t('common.retry')}</button> : null}
+      {/* 받는 사람 목록을 읽지 못함: 실패 글 옆 ↻ 로 다시 받아요(2026-12-21 소유자: 글자 다시 시도 단추 없이 아이콘) */}
+      {issue ? <p className="hint" role="alert">{!review && !people && !uncertain ? <FailRetry text={issue} onClick={() => setRetry(n => n + 1)} /> : issue}</p> : null}
       {canDecideReply && !uncertain && <Busy className="btn" disabled={sending || !text.trim() || text.length > 20000} onClick={() => send(false)}>{t('chat.shareBox.replyOnly')}</Busy>}
       <Busy className="btn primary" disabled={sending || (!uncertain && (!text.trim() || text.length > 20000 || (!review && !to)))} onClick={() => send(canDecideReply)}>{t(uncertain ? 'mobile.wsScreen.checkSent' : canDecideReply ? 'chat.shareBox.finalizeReply' : 'mobile.wsScreen.sendToChannel')}</Busy>
     </div>

@@ -5,7 +5,7 @@ import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_MIN_HOME, INFO_PANE_W } from '../lib/sessionInfo.js';
-import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, SlideGroup, Tip, Toggle } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RetryButton, Select, SlideGroup, Tip, Toggle, WorkSpin } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
@@ -113,7 +113,7 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
           )}
           {e.share && <p className="hint">{t('workspace.ans.oldKept')}</p>}
           <div className="share-actions">
-            <BusyButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.retrying')} onClick={() => review('retry')}>{t('workspace.ans.retry')}</BusyButton>
+            <RetryButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.retrying')} onClick={() => review('retry')}>{t('workspace.ans.retry')}</RetryButton>
           </div>
         </>
       ) : pending ? (
@@ -306,7 +306,7 @@ function RefereeBand({ snap, userId, onJump }) {
     return (
       <div className="ai-tools-head ai-referee">
         <button type="button" className="ai-tools-row" onClick={() => onJump?.(card.id)}>
-          {judging ? <i className="spin sm accent" aria-hidden="true" /> : <Icon.Game size={14} />}
+          {judging ? <WorkSpin /> : <Icon.Game size={14} />}
           <span>{gameName(game.type)} {judging ? t('workspace.panel.judging') : t('workspace.panel.refereeing')}<small>{card.meta.game.title ? ` · ${card.meta.game.title}` : ''}</small></span>
           <Icon.Right size={12} />
         </button>
@@ -424,7 +424,7 @@ function ReplyTaskDialog({ draft, onClose, onSaved }) {
   );
 }
 
-export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, awaitingSetup = false, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
+export default function AiPanel({ visible = true, currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, awaitingSetup = false, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
   const { t } = useT();
   const { room, me, members } = snap;
   const { entries, live, setEntries } = log;
@@ -699,7 +699,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
             <div className="ws-fail" role="alert">
               <Icon.Alert size={14} />
               <span>{sentenceLines(t('workspace.collaboration.failed'))}</span>
-              <BusyButton className="btn sm" onClick={() => window.room.wsOpen(room.id, false).then(readWs).catch(e => onToast?.(e.message, null, 'error'))}>{t('common.retry')}</BusyButton>
+              <RetryButton onClick={() => window.room.wsOpen(room.id, false).then(readWs).catch(e => onToast?.(e.message, null, 'error'))}>{t('common.retry')}</RetryButton>
             </div>
           )}
           {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
@@ -711,7 +711,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
-          <AiChat api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, preview, onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
+          <AiChat holdBar={visible} api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, preview, onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
             empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : (lookFirst || firstAction) && <EmptyState action={<>{lookFirst && lookBar}{firstAction}</>} />}
             // 기록이 없으면 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠). 닫은 작업 공간의 기록이 남아 있으면 빈 화면이 그려지지 않아
@@ -719,7 +719,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
             composer={wsGate ? (entries.length > 0 && !todoWaiting && !room.archived && !!me
               ? <WorkspaceOpenBar dock ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />
               : <span hidden />) : null}
-            draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} channelMessages={snap.messages} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
+            draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
             top={!room.archived && !wsGate && <>
               <NeedLine roomId={room.id} ai={wsAi} local={wsLocal} onLocal={onLocal} onSetup={() => onOpen('aiSettings')} onToast={onToast} />

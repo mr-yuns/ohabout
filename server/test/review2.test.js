@@ -138,9 +138,12 @@ test('중간 1: 열쇠를 주고받은 적 없는 구성원에게도 서명 열�
   const room = (await call('POST', '/api/rooms', { title: '비공개', visibility: 'private', role: '', ai: 'none', invite: [{ userId: P.b.id }, { userId: P.c.id }] }, P.u.token)).room.id;
   await call('POST', `/api/rooms/${room}/messages`, { body: '가온의 비밀 글' }, P.u.token);
   await call.syncAll();
-  // 그래도 다온의 앱은 함께 있는 구성원 모두의 열쇠를 기억해 둠(서버가 구성원의 열쇠 묶음을 함께 줌)
+  // 그래도 다온의 앱은 함께 있는 구성원 모두의 열쇠를 기억해 둠(설계 H6 P8: 직접 주고받지 않은 사람은 열쇠 기억이 아니라 지문 기록에, 맞는 열쇠 묶음은 이 기기에)
   const before = t.db.prepare('SELECT public_key, sign_public_key FROM users WHERE id = ?').get(P.b.id);
-  assert.deepEqual(call.keys(P.c.token).trust.users[P.b.id].cur, [before.public_key, before.sign_public_key]);
+  const vaultC = call.keys(P.c.token);
+  assert.equal(vaultC.trust.users[P.b.id], undefined);
+  assert.equal(vaultC.pins.fp[P.b.id], e2ee.sha256Hex(`ohabout/pin|${before.public_key}|${before.sign_public_key}`).slice(0, 32));
+  assert.equal(vaultC.rememberedSigningKey(P.b.id), before.sign_public_key);
   // 관리자가 재설정으로 나래가 됨
   const reset = await call('POST', `/api/admin/users/${P.b.id}/reset-password`, {}, P.admin.token);
   assert.equal(reset.status, 200);

@@ -45,3 +45,10 @@ test('화면 연결: ⌘F 는 그 대화 안(기록·입력칸)에서만 받고,
   // 이어진 일을 접은 줄(RunPart)도 안에 찾는 말이 있으면 펼치므로 6곳(생각·도구·묶음·고친 파일·활동·접은 줄)
   assert.equal((parts.match(/match=\{useFound\(/g) || []).length, 6);
 });
+
+test('찾기는 그린 글을 봐요: 끼워 넣은 말로 나눈 마지막 줄은 앞 묶음에 보인 첫 답을 뺀 글(shownText)로 셈', () => {
+  const tail = { id: 'a1', type: 'ai', text: '첫 답이에요\n\n끝 답이에요', shownText: '끝 답이에요', parts: [] };
+  assert.equal(entryMatches([tail], '첫 답'), 0, '보이지 않는 첫 답은 세지 않음');
+  assert.equal(entryMatches([tail], '끝 답'), 1);
+  assert.equal(entryMatches([{ ...tail, shownText: undefined }], '첫 답'), 1, '나누지 않은 줄은 예전처럼 text');
+});

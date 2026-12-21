@@ -2,21 +2,44 @@
 // 서버는 원래 내가 속한 모든 공간의 방만 돌려주므로, 여기서는 따로 권한을 가르지 않고 묶고 줄 세우기만 합니다.
 import { countsUnread } from '../../electron/notifyRules.mjs';
 
+// 1:1 대화 상대가 이 공간 구성원인지. 새 서버는 방 목록 줄에 dm.spaceIds(내 공간 가운데 상대가 구성원인 공간, GET /api/rooms?dmSpaces=1)를 주고
+// 공간 목록에 memberIds 를 주지 않아요(GET /api/spaces?members=0, 설계 H2). dm.spaceIds 가 없으면(옛 서버) 공간의 memberIds 로 봐요.
+// 둘 다 모르면(dm.spaceIds 를 싣지 않은 방 내용·줄에 새 서버 공간 목록) 보이는 것으로 봐요: 모른다고 다른 공간으로 옮기지 않게.
+export function dmInSpace(room, space) {
+  if (!room?.dm || !space) return false;
+  if (Array.isArray(room.dm.spaceIds)) return room.dm.spaceIds.includes(space.id);
+  if (Array.isArray(space.memberIds)) return space.memberIds.includes(room.dm.userId);
+  return true;
+}
+
 // 지금 공간 보기에서 이 방이 목록에 나오는지. 전체 공간을 보는 중에는 내 모든 공간의 방과 1:1 대화가 나오고,
 // 팀 공간을 보는 중에는 그 공간의 방과 상대가 그 공간 구성원인 1:1 대화만 나옵니다.
 export function visibleInSpace(room, space) {
   if (!space) return true;
   if (space.isDefault) return true;
-  if (room.dm) return (space.memberIds || []).includes(room.dm.userId);
+  if (room.dm) return dmInSpace(room, space);
   return room.spaceId === space.id;
 }
 
 // 1:1 대화를 열 때 맞출 공간: 보통은 전체 공간이고, 회사 전용 계정처럼 전체 공간이 없으면 상대가 구성원인 공간이나 대화가 저장된 공간이에요.
+// 상대가 어느 공간 구성원인지 모르면(dm.spaceIds·memberIds 둘 다 없음) 대화가 저장된 공간이에요.
 export function dmSpaceOf(room, spaces) {
   const list = spaces || [];
+  const knows = Array.isArray(room?.dm?.spaceIds) || list.some((x) => Array.isArray(x.memberIds));
   return list.find((x) => x.isDefault)
-    || (room?.dm ? list.find((x) => (x.memberIds || []).includes(room.dm.userId)) : null)
+    || (room?.dm && knows ? list.find((x) => dmInSpace(room, x)) : null)
     || list.find((x) => x.id === room?.spaceId) || null;
+}
+
+// 연 방이 지금 공간(spaceId)에 보이지 않을 때 맞출 공간(보이면 null). 방 목록 줄(row)을 먼저 봐요:
+// 1:1 대화의 dm.spaceIds 는 목록 줄에 늘 있고, 방 내용(room)에는 dmSpaces=1 로 받았을 때만 있어요(없으면 dmInSpace 가 보이는 것으로 봄).
+export function roomSpaceToShow(room, row, spaces, spaceId) {
+  const r = row || room;
+  if (!r) return null;
+  const list = spaces || [];
+  const sp = list.find((x) => x.id === spaceId);
+  if (sp && visibleInSpace(r, sp)) return null;
+  return (r.dm ? dmSpaceOf(r, list) : list.find((x) => x.id === r.spaceId)) || null;
 }
 
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko');
@@ -75,6 +98,15 @@ export function spaceGroups(rooms, spaces) {
   const teamGroups = teams.map(make).filter((g) => g.rooms.length > 0);
   if (!teamGroups.length) return { grouped: false, groups: home ? [make(home)] : [{ space: null, rooms: list, unread: groupUnread(list) }] };
   return { grouped: true, groups: [...(home ? [make(home)] : []), ...teamGroups] };
+}
+
+// 방 목록을 쪽으로 받는 중(설계 H4c)이면 접힌 묶음 배지를 받은 줄이 아니라 서버 공간 수(lib/roomFeed.js live)로 세요.
+// 묶음은 즐겨찾기가 아닌 채널만 담아요: 공간 수(unread)에서 즐겨찾기 채널(fav)과, 전체 워크스페이스면 1:1 대화(unread.dm, 공간 수에 전체로만 들어감)를 빼요.
+// live: roomFeed live() 값({ bySpace, unread }). 서버가 fav 를 주지 않으면(값 없음) 받은 줄로 센 값을 그대로 써요.
+export function liveGroupUnread(group, live) {
+  const b = group?.space ? live?.bySpace?.[group.space.id] : null;
+  if (!b || b.fav == null) return group?.unread || 0;
+  return Math.max(0, (b.unread || 0) - (b.fav || 0) - (group.space.isDefault ? live.unread?.dm || 0 : 0));
 }
 
 // 접힌 묶음 제목 오른쪽에 보일 합계 배지(접혀 있고 안 읽은 글이 있을 때만). 없으면 0.

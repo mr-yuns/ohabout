@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PaneBack from './PaneBack.jsx';
-import { Avatar, BusyButton, Chip, Confirm, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
+import { Avatar, BusyButton, Chip, Confirm, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, WorkSpin } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
 import { GuideEditButton, GuideSection } from './Guide.jsx';
@@ -43,6 +43,7 @@ import { useT } from '../lib/i18n.jsx';
 import { shownName } from '../../core/displayNames.mjs';
 import { failure, failureText } from '../lib/failure.js';
 import { useScreenFail } from '../lib/appNotice.js';
+import { useMemberPages, useRoomMembers } from '../lib/useRoomMembers.js';
 
 const STATUS_TONE = { online: 'ok', busy: 'accent', offline: 'idle' };
 const store = () => { try { return window.localStorage; } catch { return null; } };
@@ -104,6 +105,8 @@ export function MyRoleRow({ room, me, onToast }) {
   );
 }
 
+const rosterGet = (path) => window.room.api('GET', path); // 구성원이 많은 방의 멘션 명단·구성원 쪽(lib/useRoomMembers.js)
+
 export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
@@ -126,9 +129,33 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
     await Promise.all([onReload(), hasFlow(snap.room) && onFlowReload ? Promise.resolve(onFlowReload()).catch(() => {}) : null]);
     setRefreshNonce((n) => n + 1);
   }, { scrollRef: scroll, staleMs: 0, disabled: !onReload });
-  const { room, members, artifacts, decisions, messages, me } = snap;
+  const { room, artifacts, decisions, messages, me } = snap;
   const [open, setOpen] = useState(() => readFolds(store(), room.id));
   const toggle = (k) => setOpen((o) => { const next = { ...o, [k]: !o[k] }; writeFolds(store(), room.id, next); return next; });
+  // 구성원이 많은 방(members=lite): members 는 핵심 구성원 + 멘션 명단(수·접속 수·이름 찾기), 구성원 칸의 줄은 쪽으로 받아요(lib/useRoomMembers.js)
+  const roster = useRoomMembers(snap, rosterGet, user.id);
+  const members = roster.members;
+  const dm = !!room.dm;
+  const membersOpen = dm || open.members;
+  const pages = useMemberPages(room.id, roster.lite && membersOpen, rosterGet);
+  const memberRows = pages?.started ? pages.rows : snap.members;
+  const exact = !roster.lite || roster.full; // 구성원 모두를 알고 있는지(아니면 접속 수는 보이지 않음. 다시 연결 뒤 다시 받는 동안은 지난 명단으로)
+  const memberTotal = roster.lite ? roster.total : members.length;
+  const onlineHere = exact && online ? members.filter((m) => online.has(m.userId)).length : null;
+  useEffect(() => { if (roster.lite && membersOpen) roster.want?.(); }, [roster.lite, membersOpen, roster.want]);
+  const memberList = useRef(null);
+  const lastTop = useRef(0);
+  // 구성원 칸 끝에서 한 화면 앞까지 아래로 내렸을 때만 다음 쪽(당겨서 새로고침은 맨 위에서 위로 당길 때라 겹치지 않음). 실패는 끝 중립 한 줄 + 띠 ↻
+  const onPaneScroll = (e) => {
+    const pane = e.currentTarget;
+    const top = pane.scrollTop;
+    const down = top > 0 && top > lastTop.current;
+    lastTop.current = top;
+    const list = memberList.current;
+    if (!pages || !down || !list || pages.done || pages.loading || pages.failed) return;
+    if (list.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom <= pane.clientHeight) pages.more();
+  };
+  useScreenFail(pages?.failed ? t('room.members.moreFailed') : '', () => pages?.more());
   const dupNames = dupNameSet(members); // 같은 이름이 둘 이상이면 메일 앞부분을 함께 보여 줍니다.
   const canEdit = !!me && !room.archived;
   // 판정 대기: 불러온 메시지에 있는 요청에, 서버가 방 전체에서 따로 준 대기 요청(openRequests)을 더합니다.
@@ -147,10 +174,8 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
   const kindOf = (requestId) => messages.find((m) => m.id === requestId)?.meta?.decisionKind || 'tech';
   const feature = hasFlow(room);
   const { total: checks } = feature ? checkLists(flow, room) : { total: 0 };
-  const dm = !!room.dm;
   const showGuide = !dm && (room.aiGuide || room.aiGuideLocked || snap.canEditGuide || room.questionContext);
   const recordCount = decisions.length + waiting.length;
-  const membersOpen = dm || open.members;
   // [내보내기]를 보일 구성원: 채널 관리자(서버가 준 canManageMembers)에게만, 나와 채널을 만든 사람은 빼고(서버 규칙과 같음).
   const kickable = (m) => !!snap.canManageMembers && !dm && !room.archived && m.userId !== user.id && m.userId !== room.createdBy;
   // 내보내기: 끝나면 서버가 보내는 구성원 변경 알림(member.changed)이 목록에서 그 사람을 빼요. 실패는 알림으로(서버가 준 까닭 그대로).
@@ -227,14 +252,14 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
       </header>
       {view.name === 'settings' ? <RoomSettingsPane key={room.id} snap={snap} space={space} linkDraft={view.linkDraft} onBack={() => setView({ name: 'info' })} /> : <>
       {/* 둘째 머리 줄(52px): 옆 대화 칸 머리 줄과 같은 높이라 아래 선이 이어집니다. 무엇의 정보인지(대화 이름·구성원 수)를 보여 줍니다. */}
-      <div className="panel-subhead"><span className="panel-subhead-title">{room.title}</span><span className="panel-subhead-meta">{room.dm ? t('room.share.dm') : t('room.info.meta.members', { n: members.filter((x) => !x.disabled).length })}</span></div>
+      <div className="panel-subhead"><span className="panel-subhead-title">{room.title}</span><span className="panel-subhead-meta">{room.dm ? t('room.share.dm') : t('room.info.meta.members', { n: roster.lite ? memberTotal : members.filter((x) => !x.disabled).length })}</span></div>
       {/* 지침을 펼쳐 길어졌을 때 아래 구역으로 바로 가는 줄(펼쳤을 때만 보여요) */}
       {showGuide && open.guide && guideLong && (
         <nav className="info-jump" aria-label={t('room.info.jump')}>
           {jumpTargets({ feature, checks }).map(([id, label]) => <button key={id} onClick={() => jump(id)}>{label}</button>)}
         </nav>
       )}
-      <div className="panel-scroll" ref={scroll}>
+      <div className="panel-scroll" ref={scroll} onScroll={onPaneScroll}>
         <PullRefresh pull={pull} />
         {feature && <ChannelWorkOverview snap={snap} connected={connected} waiting={waiting.filter(m => !m.locked && (m.meta?.title || m.body))} onJump={onJump} />}
         {/* 이 방의 참고 링크: 다섯 구역보다 위에 한 줄. 누르면 바로 열리고, 방 구성원은 연필 단추로 그 자리에서 고칩니다. */}
@@ -288,16 +313,16 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
 
         <section id="info-members" className={dm ? '' : 'fold'}>
           {dm ? (
-            <h3>{t('room.info.members')} <span>{members.length}</span>{connected && online && <span className="h3-note">{t('room.info.online', { n: members.filter((m) => online.has(m.userId)).length })}</span>}</h3>
+            <h3>{t('room.info.members')} <span>{members.length}</span>{connected && onlineHere != null && <span className="h3-note">{t('room.info.online', { n: onlineHere })}</span>}</h3>
           ) : (
-            <FoldHead id="info-members" label={t('room.info.members')} count={members.length} open={open.members} onToggle={() => toggle('members')}
-              summary={<MemberStack members={members} online={connected ? online : null} />} />
+            <FoldHead id="info-members" label={t('room.info.members')} count={memberTotal} open={open.members} onToggle={() => toggle('members')}
+              summary={<MemberStack members={memberRows} online={connected ? online : null} />} />
           )}
           {membersOpen && (
             <div id="info-members-body">
-              {!dm && connected && online && <p className="fold-note">{t('room.info.online', { n: members.filter((m) => online.has(m.userId)).length })}</p>}
-              <ul className="member-list">
-                {members.map((m) => (
+              {!dm && connected && onlineHere != null && <p className="fold-note">{t('room.info.online', { n: onlineHere })}</p>}
+              <ul className="member-list" ref={memberList}>
+                {memberRows.map((m) => (
                   <li key={m.userId}>
                     {/* 구성원 줄을 누르면 그 사람의 프로필 창이 뜹니다. */}
                     <button type="button" className="who-btn row" aria-label={t('room.info.profileOf', { name: m.name })} onClick={() => openProfile({ userId: m.userId, roomId: room.id })}>
@@ -320,11 +345,14 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
                     )}
                     {m.ai !== 'none' && !m.disabled && (
                       <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
-                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
+                        {aiMentionStatus(m) === 'busy' ? <WorkSpin /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
                       </span>
                     )}
                   </li>
                 ))}
+                {pages?.loading && pages.started && <li className="member-more" role="status"><LoadingText /></li>}
+                {/* 다음 쪽 실패: 방 목록·접속자 목록 끝과 같은 중립 한 줄만. 다시 받기는 앱 맨 위 안내 띠의 ↻(글자 다시 받기 단추 없음) */}
+                {pages?.failed && <li className="member-more" role="status">{t('room.members.moreFailed')}</li>}
               </ul>
               {canEdit && !dm && <button className="quiet-row" onClick={() => onOpen('invite')}><Icon.PersonAdd size={16} />{t('room.members.invite')}</button>}
               {/* 채널에서 나: 내 역할(진행 단계 담당 판정). 다이렉트 메시지에는 진행 단계가 없어 두지 않아요 */}

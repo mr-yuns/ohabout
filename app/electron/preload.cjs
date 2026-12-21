@@ -406,6 +406,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   searchMessages: (query, spaceId, scope, filter) => call('search:messages', query, spaceId, scope, filter), // filter: ⌘K 거르기 칩(lib/searchFilters.js)
   prepareThreadSearch: (roomId, rootId) => call('search:thread', roomId, rootId),
   searchStatus: () => call('search:status'),
+  searchRooms: (query) => call('search:rooms', query), // ⌘K: 아직 받지 않은 방까지 이름으로 찾은 방 번호(방 목록 쪽 받기, 설계 H4c)
   roomShelf: (roomId) => call('room:shelf', roomId),
   keyWaiting: (roomId) => call('keys:waiting', roomId),
   // 열쇠 확인 요청: 목록(질문 한 줄)과 확인 모달 열기. 승인·거절은 확인 모달의 답(ui:confirmAnswer)으로만 합니다.
@@ -415,6 +416,10 @@ contextBridge.exposeInMainWorld('roomBridge', {
   keyReplacementReject: (requestId) => call('keys:replacementReject', requestId),
   keyAskOpen: (id) => call('keys:askOpen', id),
   onKeyAsks: (fn) => on('keys:asks', fn),
+  // 서버 답을 믿을 수 없어 열쇠 맞추기를 멈춘 중인지(맨 위 띠)와 다시 맞추기(↻)
+  keyHeld: () => call('keys:held'),
+  keyResync: () => call('keys:resync'),
+  onKeyHeld: (fn) => on('keys:held', fn),
   // 홈의 세션(채널 없이 혼자 쓰는 내 AI): 이 Mac 의 Claude·Codex 세션 목록, 지난 대화, 이어서 대화. 범위는 세션 이름(solo:<AI>:<번호>)으로 가리킵니다.
   soloUnreadReplies: () => call('solo:unread'),
   soloList: (force, cached = false) => call('solo:list', force === true, cached === true),

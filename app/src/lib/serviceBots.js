@@ -165,6 +165,14 @@ export function triggerTitle(trig, botName = '', channelName = (c) => c) {
 }
 /** 홈 탭 "내 확인 필요" 줄의 어디서: 채널 실행이면 채널 이름, 아니면 실행기가 실은 깨운 것("GitHub 이벤트(CI 실패) · owner/api#12"), 옛 실행기는 "봇 대화" */
 export const askWhereText = (a, roomTitle = () => '') => (a?.roomId ? roomTitle(a.roomId) : a?.where || t('bots.askWhere.chat'));
+/**
+ * 확인 카드에 보일 바깥 글(명령·에이전트가 적은 까닭): 보이지 않는 제어 문자와 글 방향 바꾸기 문자(RLO 등)를 빼고, 길면 잘라요(보안 검토 L2).
+ * 줄바꿈·탭은 남겨요.
+ */
+export const shownText = (text, max = 300) => {
+  const s = String(text ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+};
 /** 지시문 첫 줄(트리거 이름 옆에 붙이는 짧은 설명) */
 export const firstLine = (text, max = 40) => {
   // 마크다운 꾸밈(머리 기호·굵게·코드 표시)은 빼고 글만

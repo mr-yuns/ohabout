@@ -162,9 +162,9 @@ test('PH-009·014·015·016·017·022·024·026·029·C-003·PH-011: 소스·사
   const rpt = read('../src/ui/reportsBlocks.css');
   assert.match(rpt, /\.rpt-track li \+ li::before \{ content: ""; flex: 1;[^}]*height: 1px;/);
   assert.match(rpt, /\.rpt-track li\.now:last-child i \{ background: var\(--accent\); \}/);
-  // PH-029 연결 띠 새로고침(보이는 44×40)의 누르는 자리 44
-  assert.match(read('../src/mobile.css'), /\.app > \.app-notice \.app-notice-refresh::after \{ content: ''; position: absolute; inset: -2px 0; \}/);
-  assert.match(read('../src/ui/authm.css'), /\.m-auth > \.app-notice \.app-notice-refresh::after \{ content: ''; position: absolute; inset: -2px 0; \}/);
+  // PH-029 연결 띠 '↻ 새로고침'(btn sm, 보이는 높이 32)의 누르는 자리 44
+  assert.match(read('../src/mobile.css'), /\.app > \.app-notice \.app-notice-refresh::after \{ content: ''; position: absolute; inset: -6px 0; \}/);
+  assert.match(read('../src/ui/authm.css'), /\.m-auth > \.app-notice \.app-notice-refresh::after \{ content: ''; position: absolute; inset: -6px 0; \}/);
   // C-003 알림만 띄우는 단추는 하는 일대로 '… 방법'
   const search = read('../src/ui/Search.jsx');
   assert.match(search, /toastConnect'\), 'info'\)\}>\{t\('mobile\.search\.connectHow'\)\}/);

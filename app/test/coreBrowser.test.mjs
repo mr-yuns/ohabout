@@ -174,7 +174,7 @@ test('브라우저 환경(웹 crypto, Buffer 없음)에서 로그인·글과 첨
   // 서버로는 비밀번호가 가지 않고, 소켓은 첫 메시지로 인증
   assert.ok(!JSON.stringify(requests).includes(password));
   assert.equal(sockets[0].url, 'wss://room.test/ws');
-  assert.deepEqual(sockets[0].sent[0], { type: 'auth', token: 'tok', proto: '3' });
+  assert.deepEqual(sockets[0].sent[0], { type: 'auth', token: 'tok', proto: '3', presenceBatch: true }); // presenceBatch: 접속 알림 묶음을 받음(설계 H3b)
   // 폰이 잠가 보낸 답을 Mac(node:crypto 판)이 풂
   assert.equal(posted.length, 1);
   assert.ok(!JSON.stringify(posted[0]).includes('폰에서 보낸 답'));

@@ -3,7 +3,7 @@
 // 같은 종류의 도구가 연달아 나오면 한 줄("파일 3개 읽음")로 묶고, 글 사이에 이어진 일은 다시 한 줄("명령 2개 실행함 · 파일 3개 읽음")로 접습니다(Orca 처럼).
 // 답 끝에는 바뀐 파일을 카드 하나("파일 N개 바뀜")로 모읍니다. 조각 객체가 같으면 다시 그리지 않습니다(memo).
 import React, { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
-import { BusyButton, Modal } from '../ui.jsx';
+import { BusyButton, Modal, WorkSpin } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { DockPager, DockPagerCtx } from './DockPager.jsx';
 import { ChoiceCard } from '../dialogs/ChoiceDialog.jsx';
@@ -91,7 +91,7 @@ function StatusMark({ status, kind = '' }) {
   const awaiting = useContext(Awaiting);
   if (status === 'running' && awaiting) return <Icon.Clock size={14} className="part-dim" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} />;
   // 도는 표시는 글자가 없어 role="img" 로 화면 읽기 프로그램이 "하는 중"을 읽게 합니다(<i> 에 aria-label 만 달면 읽지 않음).
-  if (status === 'running') return <i className="spin sm accent" role="img" aria-label={t('ai.parts.working')} />;
+  if (status === 'running') return <WorkSpin label={t('ai.parts.working')} />;
   if (status === 'error') return <Icon.Close size={14} className="part-bad" />;
   if (status === 'denied') return <Icon.Shield size={14} className="part-bad" />;
   if (status === 'stopped') return <Icon.Info size={14} className="part-dim" />;
@@ -103,7 +103,8 @@ function StatusMark({ status, kind = '' }) {
 // 머리 줄은 글 길이만큼만 차지하고 펼침 표시(⌄)는 글 바로 뒤에 둡니다(넓은 창에서 줄 끝으로 떨어져 보이지 않게).
 // extra: 머리글 오른쪽에 둘 단추(머리글 단추 안에 단추를 넣지 않게 옆에 둡니다)
 // match: 대화 안 찾기의 찾는 말이 든 칸(찾는 동안 펼침)
-function Fold({ k, head, children, initial = false, className = '', extra = null, match = false, caretFirst = false }) {
+// 보조 에이전트 상세(AgentPane)의 한 일 묶음 줄도 이 줄을 써요.
+export function Fold({ k, head, children, initial = false, className = '', extra = null, match = false, caretFirst = false }) {
   const [own, toggle] = useOpen(k, initial);
   const open = own || match;
   const btn = (
@@ -752,12 +753,12 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
 // 그대로 보입니다. 같은 sid 를 써서 안의 칸은 진행 중에 펼친 상태를 그대로 이어 갑니다. 대화 안 찾기(⌘F)의 찾는 말이 안에 있으면 펼칩니다.
 // 머리 줄 뒤의 가는 선은 접은 일과 답 글을 나눕니다.
 // failed: 차례가 실패·중지로 끝남(접은 줄의 실패 수를 빨갛게 둠). 성공한 차례에서는 중간 실패 수를 흐리게 보여요(styles.css .part-work:not(.failed)).
-function WorkFold({ work, sid, took, failed = false, onToast }) {
+function WorkFold({ work, sid, foldKey = sid, took, failed = false, onToast }) {
   const { t } = useT(); // 언어를 바꾸면 다시 그림
   const s = runSummary(nestParts(work).top);
   // 보조 에이전트가 아직 도는지·끝났는지는 입력칸 위 상태 줄 하나가 알려요(설계 agent-activity P2). 접은 줄에는 꼬리를 두지 않아요.
   return (
-    <Fold k={`${sid}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
+    <Fold k={`${foldKey}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
       <span className="part-label">{workLabel(took)}</span>
       {/* 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8) */}
       {s.label && <span className="part-target pieces" title={s.text}>{s.label.split(' · ').map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</span>}
@@ -771,14 +772,15 @@ function WorkFold({ work, sid, took, failed = false, onToast }) {
 /**
  * 끝난 차례의 조각(기록 줄): 보기 방식이 간단히면 답 글 앞의 일을 한 줄로 접고(lib/aiParts.js 의 turnFold), 기다리는 승인·질문·오류 알림은 그 아래에 둡니다.
  * 보통·자세히는 PartList 그대로. took: 그 차례에 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지(없으면 끝의 본 글을 밖에 둠) · failed: 차례가 실패·중지로 끝났는지
+ * foldKey: 접은 줄의 펼침 열쇠(기본 sid). 끼워 넣은 말로 나눈 앞 묶음은 sid 는 차례 것(안의 칸은 진행 중 펼친 그대로)·접은 줄만 묶음마다 따로
  */
-export const TurnParts = memo(function TurnParts({ parts, sid, took = 0, answer = true, failed = false, onToast }) {
+export const TurnParts = memo(function TurnParts({ parts, sid, foldKey = sid, took = 0, answer = true, failed = false, onToast }) {
   const mode = useContext(PartsView);
   const { work, after } = turnFold(parts, { mode, answer });
   if (!work.length) return <PartList parts={after} sid={sid} onToast={onToast} />;
   return (
     <>
-      <WorkFold work={work} sid={sid} took={took} failed={failed} onToast={onToast} />
+      <WorkFold work={work} sid={sid} foldKey={foldKey} took={took} failed={failed} onToast={onToast} />
       <PartList parts={after} sid={sid} onToast={onToast} />
     </>
   );

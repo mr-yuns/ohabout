@@ -7,7 +7,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { LIVE_STATES, limitWaitText, stateWord, statusPieces, statusView, taskNote, taskTail } from '@app/lib/aiTasks.js';
-import { Icon, Sheet, errorText, haptic } from './parts.jsx';
+import { Icon, RetryButton, Sheet, errorText, haptic } from './parts.jsx';
 import { AgentOpen } from './agentOpen.js';
 import { agentRefOfTask } from '@app/lib/agentPane.js';
 
@@ -171,10 +171,10 @@ export function LimitCard({ wait, skew = 0, onAction = null, toast = null }) {
       </div>
       {onAction ? (
         <div className="ai-limit-actions">
-          {wait.state === 'scheduled' ? <>{btn('cancel', t('ai.limitWait.cancel'))}{btn('now', t('ai.limitWait.now'))}</> : null}
+          {wait.state === 'scheduled' ? <>{btn('cancel', t('ai.limitWait.cancel'))}<RetryButton busy={busy === 'now'} disabled={!!busy && busy !== 'now'} onClick={() => act('now')}>{t('ai.limitWait.now')}</RetryButton></> : null}
           {wait.state === 'confirm' ? <>{btn('drop', t('ai.limitWait.confirmDrop'))}{btn('now', t('ai.limitWait.confirmGo'), ' primary')}</> : null}
-          {wait.state === 'offer' ? <>{btn('now', t('ai.limitWait.now'))}{wait.resetAt ? btn('accept', t('ai.limitWait.offerBtn')) : null}</> : null}
-          {wait.state === 'unknown' || wait.state === 'repeat' ? btn('now', t('ai.limitWait.retry')) : null}
+          {wait.state === 'offer' ? <><RetryButton busy={busy === 'now'} disabled={!!busy && busy !== 'now'} onClick={() => act('now')}>{t('ai.limitWait.now')}</RetryButton>{wait.resetAt ? btn('accept', t('ai.limitWait.offerBtn')) : null}</> : null}
+          {wait.state === 'unknown' || wait.state === 'repeat' ? <RetryButton busy={busy === 'now'} disabled={!!busy && busy !== 'now'} onClick={() => act('now')}>{t('ai.limitWait.retry')}</RetryButton> : null}
         </div>
       ) : null}
     </div>

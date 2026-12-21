@@ -83,6 +83,7 @@ export default {
     kickOf: 'Remove {name}',
     askKick: "Remove {name} from this channel?\nThey won't see messages in this channel anymore. You can invite them again later.",
     kicked: 'Removed {name} from the channel.',
+    moreFailed: "Couldn't load more members.",
   },
   info: {
     allQuestionsAwaitingReply: 'Awaiting a reply',

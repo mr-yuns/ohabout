@@ -1091,7 +1091,7 @@ test('소켓 인증: 새 서버(wsAuth: message)에는 토큰 없이 붙어 첫 
     conn.connect();
     await until(() => status.includes('connected'));
     assert.equal(srv.seen.upgrades[0].url, '/ws'); // 주소에 토큰이 없음
-    assert.deepEqual(JSON.parse(srv.seen.frames[0]), { type: 'auth', token: 'tok-123', proto: ROOM_PROTO });
+    assert.deepEqual(JSON.parse(srv.seen.frames[0]), { type: 'auth', token: 'tok-123', proto: ROOM_PROTO, presenceBatch: true });
     assert.equal(srv.seen.upgrades[0].origin, undefined);
     assert.ok(srv.seen.origins.every((o) => o === undefined));
     // 4400(첫 메시지 인증이 늦었거나 순서가 틀림): 로그인 만료로 다루지 않고 평소처럼 다시 붙음
@@ -1573,7 +1573,9 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
     assert.deepEqual(kept, [join(cwd, '.claude', 'settings.json'), join(cwd, 'src', 'a.js')]);
     // 훅은 내 비공개 대화·흐름 작업에 늘 붙지만(되돌리기용 보관), 보호 목록을 묻는 것은 작업 흐름에서만(guard: work). 내 대화는 Claude Code 그대로
     const runSrc = readFileSync(new URL('../electron/ai/claude.mjs', import.meta.url), 'utf8');
-    assert.match(runSrc, /options\.hooks = \{ PreToolUse: \[\{ \.\.\.GUARD_HOOK, hooks: \[chatPreToolUse\(\{ cwd, onEdit, onEditDone, approve, guard: work === true \|\| botRun === true, force: forceAsk \}\)\] \}\],/);
+    // 서비스 봇 실행(botRun)도 보호 목록을 묻되, 승인 방식이 '나 대신 판단'·'모든 권한'(botLenient)이면 그 방식에 맡겨요(2026-12-21)
+    assert.match(runSrc, /const botGuard = botRun === true && botLenient !== true;/);
+    assert.match(runSrc, /options\.hooks = \{ PreToolUse: \[\{ \.\.\.GUARD_HOOK, hooks: \[chatPreToolUse\(\{ cwd, onEdit, onEditDone, approve, guard: work === true \|\| botGuard, force: forceAsk, guardWhy: [^}]+\}\)\] \}\],/);
     // 내 대화(guard 끔): 보호 목록에 쓰는 호출도 묻지 않고 넘김(Claude Code 의 승인 방식이 정함), 고치기 전 내용 보관은 그대로
     const plainKept = [];
     const plain = chatPreToolUse({ cwd, onEdit: (p) => plainKept.push(p), guard: false, approve: async () => { throw new Error('부르면 안 됨'); } });

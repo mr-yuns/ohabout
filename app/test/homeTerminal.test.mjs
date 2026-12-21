@@ -35,12 +35,12 @@ test('목록에서 이름을 바꾸다 다른 곳을 누르면 포커스를 목�
   assert.match(home, /rename: async \(row, value, \{ blur = false \} = \{\}\) => \{\n      setRenaming\(''\);\n      if \(!blur\) focusRow\(row\.key\);/);
 });
 
-test('내용 검색: 새 결과가 올 때까지 앞 결과를 이어 쓰고, 내용으로 맞은 줄이 섞이면 고른 줄(키 목록)로 정리', () => {
-  assert.match(home, /qNow\.startsWith\(content\.q\) \|\| content\.q\.startsWith\(qNow\) \? content\.hits : null;/);
-  assert.match(home, /const contentMix = !!hits\?\.size;/);
-  assert.match(home, /contentMix \? pickedRows\(picking, filtered, \{ \.\.\.scope, query: '' \}/);
-  assert.match(home, /onManage\(action, picked, contentMix \? \{ after: \(\) => setPicking\(null\) \} : \{ after: \(\) => setPicking\(null\), pick: picking, scope \}\)/);
-  assert.match(home, /if \(contentMix\) return onManage\(action, it\.rows\.filter\(\(r\) => archived \|\| !r\.pinned\)\);/);
+test('내용 검색(⌘K 로 옮김, 2026-12-21): 새 결과가 올 때까지 앞 결과를 이어 쓰고, 목록 선택은 늘 범위로 정리', () => {
+  const pal = readKoSource(new URL('../src/dialogs/SearchPalette.jsx', import.meta.url), 'utf8');
+  assert.match(pal, /query\.startsWith\(content\.q\) \|\| content\.q\.startsWith\(query\) \? content\.hits : null;/);
+  assert.doesNotMatch(home, /contentMix/);
+  assert.match(home, /const picked = useMemo\(\(\) => pickedRows\(picking, rows, scope, \(r\) => canPick\(r\.key\)\), \[picking, rows, scope, canPick\]\);/);
+  assert.match(home, /onManage\(action, picked, \{ after: \(\) => setPicking\(null\), pick: picking, scope \}\)/);
 });
 
 test('대화 화면: 이름 고치기는 다른 대화로 바뀔 때만 닫고, 밀려난 기록도 이어 읽으며, 닫은 탭의 검색 이동은 지움', () => {
