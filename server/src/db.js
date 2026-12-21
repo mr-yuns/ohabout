@@ -32,7 +32,8 @@ END`;
 //                           서버는 풀 수 없고, version 은 여러 Mac 이 서로 덮어쓰지 않게 하는 순서 번호입니다.
 //   key_pins                사람마다 하나: 함께 있는 사람들의 열쇠 묶음을 처음 본 값의 지문(사람마다 16바이트)만 내 열쇠로 잠가 맡겨 둔 것.
 //                           key_trust 와 따로 둡니다(크기가 커도 열쇠 기억을 넘치게 하지 않고, 옛 앱이 열쇠 기억을 다시 쓸 때 지우지 않게).
-//   users.keys_at           그 사람의 열쇠 묶음이 마지막으로 바뀐 때(만든 때, 비밀번호 재설정). 앱이 바뀐 사람만 받는 기준(/api/keys/people?since)
+//   users.keys_seq          그 사람의 열쇠 묶음이 마지막으로 바뀐 순번(서버 전체에서 하나씩 늘어나는 번호: 만들 때, 비밀번호 재설정). 앱이 바뀐 사람만 받는 기준
+//                           (/api/keys/people?since). 시각이 아니라 순번이라 서버 시각이 뒤로 가도 빠뜨리지 않고, 만든·재설정한 때를 알려 주지 않아요
 //   users.key_previous      재설정 증거(key_replacement_proof)로 바꾼 사람의 바로 앞 열쇠 묶음. 앱이 기억한 지문과 견줘 증거를 확인하는 데만 씁니다
 //   spaces.key_version·rooms.key_version  지금 열쇠의 번호. 내려가지 않습니다(남은 줄에서 계산하지 않고 따로 적어 둠).
 //   spaces.key_stale·rooms.key_stale  구성원이 빠져서 다음 글부터 새 열쇠(번호 +1)를 써야 한다는 표시
@@ -816,15 +817,15 @@ export function openDb(path) {
   // org_only: 1 이면 회사 전용 계정이에요. 전체 워크스페이스 구성원이 아니고, 그 회사의 워크스페이스 트리(회사 워크스페이스와 그 아래) 안에서만 써요.
   // 회사 대표가 설정 › 회사에서 '회사 전용 가입'을 켜거나 계정마다 다시 열고 닫아요(server.js setCompanyOnly).
   if (!ucols.includes('org_only')) db.exec('ALTER TABLE users ADD COLUMN org_only INTEGER NOT NULL DEFAULT 0');
-  // keys_at: 열쇠 묶음이 마지막으로 바뀐 때(설계 H6). 있던 계정은 만든 때로 채우고, 새 계정은 만들 때 같은 값(아래 트리거), 재설정 때 그때(server.js resetAccountKeys).
+  // keys_seq: 열쇠 묶음이 마지막으로 바뀐 순번(설계 H6). 있던 계정은 0, 새 계정은 만들 때 지금 가장 큰 값 + 1(아래 트리거), 재설정 때도 + 1(server.js resetAccountKeys).
   // key_previous: 재설정 증거로 바꾼 사람의 바로 앞 열쇠 묶음({ publicKey, signPublicKey }). 증거 없이 바꾸면 비워요.
-  if (!ucols.includes('keys_at')) {
-    db.exec('ALTER TABLE users ADD COLUMN keys_at TEXT');
-    db.exec('UPDATE users SET keys_at = created_at WHERE keys_at IS NULL');
-  }
+  // (배포 전 시험 DB 에 남은 keys_at 칸·트리거·색인은 쓰지 않아요. 트리거와 색인은 지워요.)
+  if (!ucols.includes('keys_seq')) db.exec('ALTER TABLE users ADD COLUMN keys_seq INTEGER NOT NULL DEFAULT 0');
   if (!ucols.includes('key_previous')) db.exec('ALTER TABLE users ADD COLUMN key_previous TEXT');
-  db.exec('CREATE TRIGGER IF NOT EXISTS users_keys_at AFTER INSERT ON users WHEN NEW.keys_at IS NULL BEGIN UPDATE users SET keys_at = NEW.created_at WHERE id = NEW.id; END');
-  db.exec('CREATE INDEX IF NOT EXISTS users_keys_at ON users(keys_at)');
+  db.exec('DROP TRIGGER IF EXISTS users_keys_at');
+  db.exec('DROP INDEX IF EXISTS users_keys_at');
+  db.exec('CREATE TRIGGER IF NOT EXISTS users_keys_seq AFTER INSERT ON users BEGIN UPDATE users SET keys_seq = (SELECT MAX(keys_seq) FROM users) + 1 WHERE id = NEW.id; END');
+  db.exec('CREATE INDEX IF NOT EXISTS users_keys_seq ON users(keys_seq)');
   // API 키로 연결한 LLM 기능을 없앴습니다: 회사 공용 LLM 표를 지우고(API 키는 두지 않던 표, 색인도 함께 지워짐),
   // 구성원의 AI 값 중 그 기능의 값('llm', 더 예전 이름 'internal')은 "안 씀"으로 바꿉니다. 여러 번 해도 같습니다.
   db.exec('DROP TABLE IF EXISTS org_llm');

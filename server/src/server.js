@@ -431,7 +431,8 @@ const TRUST_MAX = 600000; // 열쇠 기억 하나의 크기 상한(글자)
 const PINS_MAX = 990000;
 const KEY_PEOPLE_PAGE = 500; // /api/keys/people 한 쪽의 사람 수(기본·최대, 설계 6절)
 const KEY_PEOPLE_IDS_MAX = 100; // /api/keys/people?ids= 로 한 번에 물을 수 있는 사람 수
-const KEYS_AT_RE = /^\d[\d\-T:. Z+]{0,39}$/; // since: 앱이 받은 peopleAt(서버가 적은 시각 글)을 그대로 돌려줌
+const KEYS_SEQ_RE = /^\d{1,15}$/; // since: 앱이 받은 peopleAt(열쇠가 바뀐 순번 keys_seq)을 그대로 돌려줌
+const KEY_PEOPLE_CACHE_MS = 15e3; // /api/keys/people 의 사람 범위를 사람마다 기억해 두는 시간(쪽마다 다시 계산하지 않게. 공간 구성원이 바뀌면 바로 지움)
 const KEY_LABEL = 'ohabout/e2ee/v1'; // 앱의 e2ee.mjs와 같은 이름표(서명 대상 글을 똑같이 만들어야 서명을 확인할 수 있음)
 const KDF_SALT_RE = /^[0-9a-f]{32}$/;
 const MAX_KEY_ROWS = 2000; // 한 번에 올릴 수 있는 잠긴 열쇠 수
@@ -913,6 +914,7 @@ export function createRoomServer({
     ipRequestsBurst: 3000, // 한 접속 주소가 한꺼번에 보낼 수 있는 요청 수(토큰 통 크기). 웹훅 받기(/hooks/)는 따로 셈
     exportsPerMinute: 10, // 한 사람이 1분에 결정 기록을 내보내는 횟수
     triggerSavesPerMinute: 20, // 한 사람이 1분에 서비스 봇 트리거를 만들거나 고치는 횟수(예약 계산이 무거워서)
+    keyPeoplePerMinute: 300, // 한 사람이 1분에 구성원 열쇠 쪽(GET /api/keys/people)을 받는 횟수(500명씩, 처음 한 번 끝까지 받아도 넉넉하게)
     usersPerMinute: 120, // 한 사람이 1분에 사람 목록(GET /api/users)을 부르는 횟수(다른 회사 사람 목록을 긁어 모으지 못하게)
     usersListMax: 500, // GET /api/users 가 한 번에 주는 사람 수 상한(앱의 PEOPLE_LIST_MAX 와 같게)
     acksPerMinute: 120, // 한 사람이 받았다는 확인을 보내는 횟수(앱이 묶어서 보냄)
@@ -1605,9 +1607,9 @@ export function createRoomServer({
       FROM users WHERE id IN (SELECT value FROM json_each(?))`),
     // /api/keys/people 한 쪽: 번호 목록(JSON 배열) 가운데 after 보다 큰 번호부터, since 가 있으면 그때 이후 열쇠가 바뀐 사람만(번호 순)
     keyPeoplePage: db.prepare(`SELECT id, name, public_key, sign_public_key, key_replacement_proof, key_previous
-      FROM users WHERE id IN (SELECT value FROM json_each(?1)) AND id > ?2 AND (?3 IS NULL OR keys_at >= ?3) ORDER BY id LIMIT ?4`),
+      FROM users WHERE id IN (SELECT value FROM json_each(?1)) AND id > ?2 AND (?3 IS NULL OR keys_seq > ?3) ORDER BY id LIMIT ?4`),
     // 그 사람들 가운데 열쇠가 가장 늦게 바뀐 때(/api/keys?people=0 의 peopleAt)
-    keyPeopleAt: db.prepare('SELECT MAX(keys_at) AS at FROM users WHERE id IN (SELECT value FROM json_each(?))'),
+    keyPeopleAt: db.prepare('SELECT MAX(keys_seq) AS at FROM users WHERE id IN (SELECT value FROM json_each(?))'),
     // 사람 찾기: 숨긴 계정(directory_hidden)은 본인(마지막 ?)이 아니면 빼요.
     spaceUsers: db.prepare(`SELECT u.* FROM users u JOIN space_members sm ON sm.user_id = u.id AND sm.space_id = ?
       WHERE u.status = 'active' AND u.bot_room IS NULL AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY u.name LIMIT ?`),
@@ -1996,13 +1998,14 @@ export function createRoomServer({
   // clear(notify): 바뀐 공간을 아는 곳(계정 상태·가입·계정 지우기)은 그 사람의 공간만 견줘요. 넘기지 않으면 알고 있는 공간 모두를 견줘요.
   // clearQuiet: 트랜잭션을 되돌릴 때 캐시만 비워요(되돌렸으니 바뀐 구성원이 없어요. 사건을 보내거나 견주려고 다시 읽지 않아요).
   const userSpaceCache = new Map();
+  const keyPeopleCache = new Map(); // userId -> { ids, at }: /api/keys/people 의 사람 범위(KEY_PEOPLE_CACHE_MS 동안, 공간 구성원이 바뀌면 지움)
   class SpaceIdCache extends Map {
-    delete(spaceId) { noteSpaceChange(spaceId, super.get(spaceId)); userSpaceCache.clear(); return super.delete(spaceId); }
+    delete(spaceId) { noteSpaceChange(spaceId, super.get(spaceId)); userSpaceCache.clear(); keyPeopleCache.clear(); return super.delete(spaceId); }
     clear(notify) {
       for (const id of notify ?? new Set([...this.keys(), ...spaceSeen.keys()])) noteSpaceChange(id, super.get(id));
       this.clearQuiet();
     }
-    clearQuiet() { userSpaceCache.clear(); super.clear(); }
+    clearQuiet() { userSpaceCache.clear(); keyPeopleCache.clear(); super.clear(); }
   }
   const spaceIdCache = new SpaceIdCache();
   // 공간 구성원이 바뀐 것을 알리는 사건 space.members { spaceId, memberCount, joined?, left? }(설계 H2). 앱은 공간 목록의 memberIds 없이(GET /api/spaces?members=0)
@@ -3019,9 +3022,9 @@ export function createRoomServer({
       q.setLogin.run(next.hash, next.salt, next.n, user.id);
       q.setKeyPair.run(pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, user.id);
       // key_previous: 증거로 바꾼 때만 바로 앞 열쇠 묶음을 남겨요(다른 사람의 앱이 기억한 지문과 견줘 증거를 확인. 증거 없이 바꾸면 비움).
-      // keys_at: 열쇠가 바뀐 때. 다른 사람의 앱이 바뀐 사람만 받을 때(/api/keys/people?since) 이 사람이 들어가요.
-      db.prepare('UPDATE users SET key_replacement_proof = ?, key_previous = ?, keys_at = ? WHERE id = ?')
-        .run(proof ? JSON.stringify(proof) : null, proof ? JSON.stringify({ publicKey: user.public_key, signPublicKey: user.sign_public_key }) : null, now(), user.id);
+      // keys_seq: 열쇠가 바뀐 순번(서버 전체에서 하나씩 늘어남). 다른 사람의 앱이 바뀐 사람만 받을 때(/api/keys/people?since) 이 사람이 들어가요.
+      db.prepare('UPDATE users SET key_replacement_proof = ?, key_previous = ?, keys_seq = (SELECT MAX(keys_seq) FROM users) + 1 WHERE id = ?')
+        .run(proof ? JSON.stringify(proof) : null, proof ? JSON.stringify({ publicKey: user.public_key, signPublicKey: user.sign_public_key }) : null, user.id);
       q.setMustChange.run(0, user.id);
       q.dropUserSpaceKeys.run(user.id);
       q.dropUserRoomKeys.run(user.id);
@@ -8159,8 +8162,16 @@ export function createRoomServer({
       if (!/^\d{1,15}$/.test(afterRaw)) throw new HttpError(400, 'bad_cursor', 'errors.bad_cursor');
       const limit = readLimit(sp, { def: KEY_PEOPLE_PAGE, max: KEY_PEOPLE_PAGE });
       const since = sp.get('since');
-      if (since !== null && !KEYS_AT_RE.test(since)) throw badKeys();
-      let ids = keyPeopleIds(user);
+      if (since !== null && !KEYS_SEQ_RE.test(since)) throw badKeys();
+      hit(`keypeople:${user.id}`, LIM.keyPeoplePerMinute, 'errors.too_fast_5');
+      // 범위는 쪽마다 다시 계산하지 않고 잠깐 기억해요(방 구성원은 그 공간 구성원 안이라, 공간 구성원이 바뀔 때 지우면 돼요).
+      let cached = keyPeopleCache.get(user.id);
+      if (!cached || Date.now() - cached.at > KEY_PEOPLE_CACHE_MS) {
+        cached = { ids: keyPeopleIds(user).sort((a, b) => a - b), at: Date.now() };
+        keyPeopleCache.set(user.id, cached);
+        if (keyPeopleCache.size > 5000) keyPeopleCache.delete(keyPeopleCache.keys().next().value);
+      }
+      let ids = cached.ids;
       const idsRaw = sp.get('ids');
       if (idsRaw !== null) {
         if (!/^\d{1,15}(,\d{1,15}){0,99}$/.test(idsRaw)) throw badKeys();
@@ -8168,9 +8179,19 @@ export function createRoomServer({
         if (asked.size > KEY_PEOPLE_IDS_MAX) throw badKeys();
         ids = ids.filter((id) => asked.has(id));
       }
-      const rows = q.keyPeoplePage.all(JSON.stringify(ids), Number(afterRaw), since, limit + 1);
+      // 번호 순 목록에서 after 뒤만 넘겨요(쪽마다 범위 전체를 SQL 에 넘기지 않게. since 가 없으면 이 쪽에 들 만큼만).
+      const after = Number(afterRaw);
+      let from = 0;
+      for (let lo = 0, hi = ids.length; lo < hi;) { const mid = (lo + hi) >> 1; if (ids[mid] <= after) lo = from = mid + 1; else hi = mid; }
+      const out = (page, more, last) => ({ people: page.map((u) => ({ id: u.id, ...keyPersonOut(u, true) })), next: more ? last : null, hasMore: more });
+      if (since === null) {
+        const window = ids.slice(from, from + limit);
+        const more = from + limit < ids.length;
+        return out(q.keyPeoplePage.all(JSON.stringify(window), after, null, limit), more, window.at(-1));
+      }
+      const rows = q.keyPeoplePage.all(JSON.stringify(ids.slice(from)), after, Number(since), limit + 1);
       const page = rows.slice(0, limit);
-      return { people: page.map((u) => ({ id: u.id, ...keyPersonOut(u, true) })), next: rows.length > limit ? page.at(-1).id : null, hasMore: rows.length > limit };
+      return out(page, rows.length > limit, page.at(-1)?.id);
     }),
     // 다른 사람의 공개 열쇠 묶음(대화 열쇠를 받는 공개 열쇠 + 공개 서명 열쇠). 그 사람용으로 열쇠를 잠그거나 그 사람의 서명을 확인할 때 씁니다.
     // 공간을 하나라도 함께 쓰는 사람의 것만 줍니다(서버 관리자는 승인할 사람의 것도). 앱은 처음 본 값을 기억해 두고, 달라지면 사람에게 묻습니다.
