@@ -137,14 +137,14 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
   let seq = 0; // 화면 고침(edit)마다 늘려요
   const editedAt = new Map(); // id → 그 방을 마지막으로 고친 seq(요청을 보낸 뒤 고쳤는지 보려고)
   const tries = new Map(); // id → 고침과 겹쳐 다시 물은 횟수(끝없이 묻지 않게)
-  const exact = new Map(); // id → 'snap'(그 counts 와 같은 응답의 줄: 숫자 기준을 바꾸지 않음) · 'server'(그 뒤 서버가 알려 준 값)
+  const exact = new Map(); // id → 'snap'(그 counts 와 같은 응답의 줄: 숫자 기준을 바꾸지 않음) · 'server'(그 뒤 서버가 알려 준 값) · 'late'(늦게 온 ids= 답으로 처음 넣음: 정해진 값이 아니라 쪽·다시 묻기로 바꿔요)
   let resets = 0; // reset 을 부른 횟수(다음 쪽 실패를 가리려고)
   let resetting = false; // 첫 쪽부터 다시 받는 중
   let fullAgain = 0; // 옛 서버: 고침과 겹쳐 전체를 다시 받은 횟수(1번까지)
-  let lastReset = Promise.resolve();
+  let lastReset = Promise.resolve(); // 마지막 첫 쪽부터 다시 받기(그동안 부른 more() 가 끝나길 기다려요)
   const later = new Map(); // id → 묻기 실패 뒤 다시 물은 횟수(RECHECK_TRIES 까지)
   const waiting = new Set(); // 잠시 뒤 다시 물으려고 기다리는 방(겹쳐 잡지 않게)
-  const timers = new Set(); // 마지막 첫 쪽부터 다시 받기(그동안 부른 more() 가 끝나길 기다려요)
+  const timers = new Set(); // 잠시 뒤 다시 묻기 타이머(close 에서 지워요)
 
   const fetchPage = (cursor) => {
     const my = call;
@@ -213,7 +213,8 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       }
       removedNow.clear();
       for (const r of next) {
-        if (base.has(r.id)) continue;
+        // 늦은 ids= 답으로 처음 넣은 방은 그 기준이 지난 첫 쪽 때 값일 수 있어, 쪽으로 오면 그 쪽 줄로 바꿔요(검토 overlap.mjs [1])
+        if (base.has(r.id) && !(exact.get(r.id) === 'late' && page?.rows.has(r.id))) continue;
         // 처음 본 방: 쪽으로 받았으면 그 서버 값, 화면이 만든 줄(새 방)이면 0
         base.set(r.id, page?.rows.has(r.id) ? roomContrib(page.rows.get(r.id)) : null);
         if (page?.rows.has(r.id)) exact.set(r.id, 'server');
@@ -351,7 +352,12 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
         if (late) {
           // 늦게 온 답: 없는 줄만 넣고, 있는 줄은 마지막 글 번호가 더 새 것일 때만 바꿔요(숫자 기준은 새 첫 쪽 것 그대로)
           if (have && !lastIdNewer(row, have)) continue;
-          if (!have && !base.has(id)) base.set(id, roomContrib(row));
+          if (!have && !base.has(id)) {
+            // 처음 넣는 방: 이 답은 새 첫 쪽(counts) 앞의 값일 수 있어 기준으로 굳히지 않고, 한 번 더 물어 그때 값으로 맞춰요
+            base.set(id, roomContrib(row));
+            exact.set(id, 'late');
+            again.push(id);
+          }
           place(row);
           continue;
         }

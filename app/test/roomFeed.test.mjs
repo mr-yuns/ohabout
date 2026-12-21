@@ -593,6 +593,54 @@ test('빠진 방을 묻는 사이 새 첫 쪽을 받고 그 묻기가 실패해�
   }
 });
 
+test('늦게 온 ids= 답으로 처음 넣은 방은 숫자 기준을 굳히지 않음: 다시 물은 답이나 그 뒤 쪽으로 온 줄로 맞춰 배지가 한 줄 더 세지 않음(검토 overlap.mjs [1])', async () => {
+  const cnt = (h) => ({ home: h, channel: h, dm: 0, bySpace: {} });
+  for (const via of ['ask', 'page']) {
+    const { feed, s } = start({ limit: 2 });
+    let w = feed.reset({ full: true });
+    s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: cnt(0) });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: 'c2', hasMore: true });
+    await w;
+    // 방 9 를 묻는 사이 첫 쪽부터 다시 받음: 새 counts 는 방 9 의 안 읽음 2 를 이미 셈
+    const lk = feed.lookup([9]).catch(() => {});
+    await tick();
+    const ask = s.take(/ids=9$/);
+    w = feed.reset({ full: true });
+    s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: cnt(2) });
+    await w;
+    await tick();
+    for (const c of s.calls.filter((c) => /ids=/.test(c.path) && !/ids=9$/.test(c.path))) { s.calls.splice(s.calls.indexOf(c), 1); c.resolve({ rooms: [room(3, 80), room(4, 70)] }); }
+    await tick();
+    // 늦은 답은 그 전 값(안 읽음 1)
+    ask.resolve({ rooms: [room(9, 65, { unread: 1 })] });
+    await lk;
+    await tick();
+    assert.ok(ids(feed).includes(9));
+    assert.equal(feed.live(1).home, 2, '늦은 답의 값을 기준으로 굳히지 않음');
+    if (via === 'ask') {
+      s.take(/ids=9$/).resolve({ rooms: [room(9, 65, { unread: 2 })] });
+      await tick();
+    } else {
+      for (const c of s.calls.filter((c) => /ids=9$/.test(c.path))) { s.calls.splice(s.calls.indexOf(c), 1); c.reject(new Error('down')); }
+      await tick();
+      for (const [k, rows, nx] of [['c1', [room(3, 80), room(4, 70)], 'c2'], ['c2', [room(9, 65, { unread: 2 }), room(5, 60)], null]]) {
+        if (feed.done) break;
+        const m = feed.more();
+        s.take(new RegExp(`cursor=${k}$`)).resolve({ rooms: rows, next: nx, hasMore: !!nx });
+        await m;
+        await tick();
+      }
+    }
+    assert.equal(feed.rooms.filter((r) => r.id === 9).length, 1);
+    assert.equal(feed.rooms.find((r) => r.id === 9).unread, 2);
+    assert.equal(feed.live(1).home, 2, `${via}: 서버 값으로 맞춘 뒤에도 배지 2`);
+    for (const c of s.calls.splice(0)) c.resolve({ rooms: [] });
+    feed.close();
+  }
+});
+
 test('room 없는 rooms.changed(다른 기기에서 보관을 풂)는 full 로: 끝까지 받은 목록·덜 받은 목록 모두 보관이 풀린 오래된 방이 제자리에 들어옴(검토 unarch.mjs)', async () => {
   const counts = { home: 0, channel: 0, dm: 0, bySpace: {} };
   for (const endDone of [false, true]) {
