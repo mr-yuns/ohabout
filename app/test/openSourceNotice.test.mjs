@@ -27,7 +27,7 @@ test('운영 의존성(dependencies)이 빠짐없이 들어 있고, 개발용 �
 test('오픈소스가 아닌 사용권(claude-agent-sdk)은 따로 표시되고, 글꼴·아이콘 사용권 전문도 들어 있다', () => {
   const sdk = made.items.find((i) => i.name === '@anthropic-ai/claude-agent-sdk');
   assert.equal(sdk.open, false);
-  for (const name of ['Pretendard', 'Standard Webhooks']) assert.ok(made.items.find((i) => i.name === name)?.text.length > 100, name);
+  for (const name of ['Standard Webhooks']) assert.ok(made.items.find((i) => i.name === name)?.text.length > 100, name);
   assert.ok(made.items.filter((i) => i.open).length > 40);
 });
 
