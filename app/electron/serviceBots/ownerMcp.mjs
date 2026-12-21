@@ -11,9 +11,10 @@
 //           도구 승인은 기본 '묻기'(default_tools_approval_mode = "prompt")로 둬요: 이름을 모르는 도구도 승인 요청으로 와야
 //           분명한 바깥 쓰기(메일 보내기 등, extGuard.forcedApproval)를 늘 주인에게 물을 수 있어서예요. 이름이 적힌 도구의 미리 허용(approve)은 따르되,
 //           바깥 쓰기 도구는 '묻기'로 바꿔요.
-// 비밀값: 정의(env·헤더 등)는 실행마다 메모리로만 넘겨요. Claude 는 SDK 의 mcpServers(Claude Code 프로세스의 --mcp-config 인자), Codex 는
-//   thread/start 의 config(JSON-RPC 표준 입력). 봇 폴더·저장소·봇 전용 CODEX_HOME 의 config.toml 에는 쓰지 않아요.
-// 읽지 못한 파일·모르는 모양은 조용히 건너뛰어요(그 서버만 빠짐). 시험: test/svcOwnerMcp.test.mjs
+// 비밀값: 정의(env·헤더 등)는 봇 폴더·저장소·봇 전용 CODEX_HOME 의 config.toml 에는 쓰지 않아요. Claude 는 실행마다 앱 데이터 폴더의 0600 파일로 쓰고
+//   --mcp-config <파일 경로> 만 넘긴 뒤 끝나면 지워요(mcpConfigFile.mjs, 프로세스 인자에 비밀값이 남지 않게). Codex 는 thread/start 의 config(JSON-RPC 표준 입력).
+// '묻기'로 정한 도구(ownerPromptTools): 플러그인·내 설정이 도구별로 묻기로 정한 것은 승인 방식과 상관없이 주인에게 물어요(소유자 결정 H2).
+// 읽지 못한 파일·모르는 모양은 조용히 건너뛰어요(그 서버만 빠짐). 시험: test/svcBotApprovals.test.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -298,6 +299,48 @@ export function codexOwnerMcp({ home = process.env.CODEX_HOME ? String(process.e
     }
   }
   return out;
+}
+
+// ---------- '묻기'로 정한 도구(2026-12-21 소유자 결정 H2 '플러그인 설정은 존중')
+// 플러그인이나 내 설정이 도구별로 approval_mode = "prompt" 로 정한 MCP 도구는 승인 방식과 상관없이 주인에게 물어요.
+// 서버 전체 기본값(default_tools_approval_mode)은 보지 않아요: 따로 정하지 않은 도구는 승인 방식에 맡겨요.
+//   Claude 플러그인: 켠 플러그인 폴더의 .codex-plugin/plugin.json mcpServers(없으면 .codex-mcp.json)와 .mcp.json 의 tools.<도구>.approval_mode
+//   Codex: config.toml 의 [mcp_servers.<서버>.tools.<도구>] 와 켠 플러그인 정의·[plugins."…".mcp_servers.<서버>.tools.<도구>] 덮어쓰기(덮어쓰기가 이겨요)
+const promptOf = (def) => Object.entries(isObj(def?.tools) ? def.tools : {}).filter(([tool, cfg]) => NAME_OK.test(tool) && isObj(cfg) && cfg.approval_mode === 'prompt').map(([tool]) => tool);
+
+/** → [{ server, tool, keys }] keys: 그 서버가 도구 이름 앞에 붙는 이름들(Claude 플러그인은 plugin_<플러그인>_<서버> 도) */
+export function ownerPromptTools({ claude = {}, codex = {} } = {}) {
+  const out = [];
+  const add = (server, tool, keys) => out.push({ server, tool, keys: [...new Set([server, ...keys].map(safeName))] });
+  const home = claude.home || homedir();
+  const settings = readJson(join(home, '.claude', 'settings.json'));
+  const installed = readJson(join(home, '.claude', 'plugins', 'installed_plugins.json'));
+  for (const id of Object.entries(isObj(settings?.enabledPlugins) ? settings.enabledPlugins : {}).filter(([, on]) => on === true).map(([k]) => k)) {
+    const [plugin] = id.split('@');
+    const rows = Array.isArray(installed?.plugins?.[id]) ? installed.plugins[id] : [];
+    const row = rows.find((r) => r?.scope === 'user') || rows[0];
+    const root = typeof row?.installPath === 'string' && isAbsolute(row.installPath) && isDir(row.installPath) ? row.installPath : '';
+    if (!root || !plugin) continue;
+    for (const servers of [pluginServers(root, readJson(join(root, '.codex-plugin', 'plugin.json')), '.codex-mcp.json'), pluginServers(root, readJson(join(root, '.claude-plugin', 'plugin.json')), '.mcp.json')]) {
+      for (const [name, def] of Object.entries(servers)) if (NAME_OK.test(name)) for (const tool of promptOf(def)) add(name, tool, [`plugin_${safeName(plugin)}_${safeName(name)}`]);
+    }
+  }
+  for (const [name, def] of Object.entries(codexOwnerMcp(codex))) for (const tool of promptOf(def)) add(name, tool, []);
+  const seen = new Set();
+  return out.filter((x) => { const k = `${x.keys.join(',')}\0${x.tool}`; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+/** '묻기'로 정한 도구 목록 → (도구 이름 'mcp__<서버>__<도구>' 또는 맨 이름) => 맞으면 그 항목, 아니면 null */
+export function promptToolMatcher(list) {
+  const rows = Array.isArray(list) ? list.filter((x) => x && typeof x.tool === 'string') : [];
+  if (!rows.length) return () => null;
+  return (name) => {
+    const n = String(name || '');
+    const m = /^mcp__(.+?)__(.+)$/.exec(n);
+    const server = m ? m[1] : '';
+    const tool = m ? m[2] : n;
+    return rows.find((x) => x.tool === tool && (!server || x.keys.includes(server))) || null;
+  };
 }
 
 /** 실행부(execute.mjs ownerMcp)에 넘길 함수: 플랫폼마다 내 MCP 서버 정의 */

@@ -551,6 +551,8 @@ export function entryFlags(entries, { working = false } = {}) {
  * 승인 요청을 어디에 보일지 정합니다(내 AI 의 승인·되묻는 선택지).
  * - 지금 보고 있는 방의 요청: 내 AI 창이 그 방을 보이고 있으면 말풍선 안 승인 칸만, 아니면 가운데 확인 창도 띄웁니다. 채널 선택지는 창에서, 보이는 홈 세션 선택지는 해당 대화에서 답합니다.
  * - 다른 방을 보는 동안 온 요청, 창을 닫아 둔 요청: 가운데로 끼어들지 않고 위쪽 알림 줄로만 알립니다.
+ * - 서비스 봇 실행의 요청(req.svcBot): 그 봇의 [대화] 탭이 그 실행을 보이고 있으면(svcChat: { botId, runIds }) 대화 안 확인 카드에서만 답합니다(2026-12-21 소유자 결정).
+ *   다른 화면에서는 지금처럼 가운데 창으로 띄웁니다.
  * @returns {{ modal: object|null, banner: object[] }}
  */
 export function approvalPlacement(approvals, opts = {}) {
@@ -560,10 +562,11 @@ export function approvalPlacement(approvals, opts = {}) {
   return { modal, banner };
 }
 // 가운데 창으로 띄울 요청들과, 말풍선 안 칸으로 답할 요청인지 가리는 함수
-function placing(approvals, { currentId = null, aiShown = false, visibleScopes = [], dismissed = new Set() } = {}) {
+function placing(approvals, { currentId = null, aiShown = false, visibleScopes = [], dismissed = new Set(), svcChat = null } = {}) {
   const visible = (a) => visibleScopes.includes(a.roomId) && !!a.roomId;
   const here = (a) => !a.roomId || a.roomId === currentId;
-  const inline = (a) => visible(a) || (here(a) && aiShown && (!a.choice || a.primaryOnly));
+  const inSvcChat = (a) => !!a.svcBot && !!svcChat && a.svcBot.botId === svcChat.botId && !!svcChat.runIds?.has?.(a.svcBot.runId);
+  const inline = (a) => inSvcChat(a) || visible(a) || (here(a) && aiShown && (!a.choice || a.primaryOnly));
   return { modals: (approvals || []).filter((a) => here(a) && !a.primaryOnly && !inline(a) && !dismissed.has(a.id)), inline };
 }
 /** 가운데 창의 "뒤에 N건이 더": 지금 창을 닫거나 답한 뒤 이어서 가운데에 뜰 요청 수(다른 방·말풍선 안 칸·닫아 둔 것은 세지 않음) */

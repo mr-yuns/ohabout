@@ -135,7 +135,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
           <div className="svc-card warn">
             {asks.map((a) => (
               <SvcAskRow key={a.id} a={a} busy={busy} primary={askCount === 1} onReply={reply}
-                sub={[askWhereText(a, roomTitle), firstLine(a.reason, 80), agoText(a.createdAt, now)].filter(Boolean).join(' · ')} />
+                sub={[askWhereText(a, roomTitle), firstLine(a.why !== undefined ? a.why : a.reason, 80), agoText(a.createdAt, now)].filter(Boolean).join(' · ')} />
             ))}
             {extAsks.map((a) => <ExtAskRow key={a.id} a={a} primary={askCount === 1} onAct={extAct} now={now} />)}
             {missed.map((i) => (

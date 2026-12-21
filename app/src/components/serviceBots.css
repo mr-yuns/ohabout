@@ -219,6 +219,10 @@
 .svc-ask.full { align-items: flex-start; }
 .svc-ask.full .svc-ask-text small { display: block; -webkit-line-clamp: unset; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
 .svc-ask.full .svc-ask-btns { align-self: center; }
+/* 앱이 꺼낸 명령·대상(먼저 보임)과 에이전트가 적은 까닭(이름표를 달아 따로) */
+.svc-ask-target { font-family: var(--mono); font-size: var(--fs-meta); color: var(--ink); background: var(--chip); border-radius: var(--r-chip); padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; align-self: flex-start; box-sizing: border-box; }
+.svc-ask.full .svc-ask-target { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; }
+.svc-ask-agent-l { display: block; font-weight: 600; color: var(--sub); }
 .svc-comp { flex: none; font-size: var(--fs-body); margin: 0 16px 12px; border: 1px solid var(--line-strong); border-radius: var(--cmp-radius, var(--r-card)); background: var(--surface); box-shadow: var(--shadow-composer, var(--shadow-soft)); }
 .svc-comp:focus-within { border-color: var(--accent); }
 .svc-in { display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; padding: 12px 16px 4px; font: inherit; font-size: var(--fs-body); /* 채팅 입력창과 같은 글자 14(SPEC 1.3) */ line-height: var(--lh-body); color: var(--ink); box-sizing: border-box; }

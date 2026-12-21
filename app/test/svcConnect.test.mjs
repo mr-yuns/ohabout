@@ -60,7 +60,9 @@ test('실행부 값: Codex 전체 접근 → 자동 + 주인 검토, ACP 모든 
   const run = async (o) => { seen.push(o); return { text: 'ok' }; };
   const exec = createExecute({ runners: { claude: run, codex: run, acp: run } });
   await exec({ platform: 'claude', mode: 'owner', permission: 'acceptEdits', cwd: '/w', prompt: 'p', system: 's', askApproval: async () => 'once' });
-  assert.equal(seen.at(-1).forceAsk, forcedApproval, 'Claude 에 훅 판정 함수(편집 자동 수락은 그대로)');
+  assert.equal(typeof seen.at(-1).forceAsk, 'function', 'Claude 에 훅 판정 함수(편집 자동 수락은 그대로)');
+  assert.ok(seen.at(-1).forceAsk('Bash', { command: 'python3 x.py' })?.unsure, '편집 자동 수락: 판정 불가도 강제 승인');
+  assert.ok(seen.at(-1).forceAsk('Bash', { command: 'gh pr merge 3' })?.what);
   await exec({ platform: 'claude', mode: 'owner', permission: 'bypass', cwd: '/w', prompt: 'p', system: 's', askApproval: async () => 'once' });
   assert.equal(typeof seen.at(-1).forceAsk, 'function', 'Claude 에 훅 판정 함수(모든 권한: 판정 불가는 빼고 봄)');
   assert.ok(seen.at(-1).forceAsk('Bash', { command: 'gh pr merge 3' }).what);

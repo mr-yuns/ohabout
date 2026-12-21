@@ -147,7 +147,8 @@ import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace, remoteSteerDeps
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
 import { SvcHome } from './serviceBots/home.mjs';
 import { createExecute as createSvcExecute } from './serviceBots/execute.mjs';
-import { ownerMcpFor } from './serviceBots/ownerMcp.mjs';
+import { ownerMcpFor, ownerPromptTools } from './serviceBots/ownerMcp.mjs';
+import { cleanMcpConfigs } from './serviceBots/mcpConfigFile.mjs';
 import { setAppDataDir } from './ai/sensitive.mjs';
 import { createSvcIpc } from './serviceBots/ipc.mjs';
 import { GoogleStore } from './serviceBots/google/store.mjs';
@@ -1192,14 +1193,18 @@ const google = new GoogleService({
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
 });
 google.on('changed', () => send('svcGoogle:changed'));
+// 주인 방식 Claude 봇 실행의 내 MCP 정의 파일(실행마다 0600, 끝나면 지움). 꺼질 때 남은 것은 켤 때 지워요(serviceBots/mcpConfigFile.mjs, 보안 검토 M3)
+const svcMcpConfigDir = join(app.getPath('userData'), 'svc-mcp');
+cleanMcpConfigs(svcMcpConfigDir).then((n) => { if (n) appLog.info('svcBots', `지난 실행이 남긴 내 MCP 정의 파일 ${n}개를 지웠어요`); }).catch((e) => appLog.warn('svcBots', '남은 내 MCP 정의 파일을 지우지 못했어요', e)); // hangul-ok: log
 const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), home: svcHome,
   execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), models: (ai) => modelCatalog.models(ai),
     // 주인 방식 실행에 싣는 내 MCP 서버(Claude·Codex, 서버 정의만 옮김. 안전 모드·남의 글로 시작한 실행에는 싣지 않음: serviceBots/ownerMcp.mjs)
     ownerMcp: (ai) => (fakeAi ? null : ownerMcpFor(ai)),
+    ownerPromptTools: () => (fakeAi ? [] : ownerPromptTools()),
     // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
     acpReady: (ai) => orchestrator.askReady(ai), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
-    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
+    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), mcpConfigDir: svcMcpConfigDir, warn: (t) => appLog.warn('svcBots', t) }),
   askApproval: (req) => askApproval(req), screen: (text) => orchestrator.screenOut(text), env: () => childEnv(),
   maxRuns: () => Number(store.get('svcBotsMaxRuns')) || SVC_MAX_RUNS, ownerName: () => orchestrator.me?.name || '', connected: () => conn.connected,
   machine: () => ({ macName: macName(), userName: (() => { try { return userInfo().username || ''; } catch { return ''; } })() }), // 원본으로 나가는 답 검사(extGuard)

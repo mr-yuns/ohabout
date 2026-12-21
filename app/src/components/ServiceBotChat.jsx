@@ -317,7 +317,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
                     ? (
                       <div className="svc-card warn svc-chat-ask" role="group" aria-label={t('bots.svcChat.askLabel')}>
                         <div className="svc-chat-ask-h"><Icon.Shield size={13} />{t('bots.svcChat.needOwnerHere')}</div>
-                        {runAsks.map((x) => <SvcAskRow key={x.id} a={x} full busy={askBusy} primary={runAsks.length === 1} onReply={reply} sub={x.reason} />)}
+                        {runAsks.map((x) => <SvcAskRow key={x.id} a={x} full busy={askBusy} primary={runAsks.length === 1} onReply={reply} />)}
                       </div>
                     )
                     : <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><i className="spin" aria-hidden="true" />{a?.step || t('bots.head.working')}</>}</div>}

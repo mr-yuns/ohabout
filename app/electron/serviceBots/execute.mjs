@@ -23,12 +23,14 @@
 //   Codex   botRun: 훅·플러그인·앱 연결·메모리 끔 + 봇 전용 CODEX_HOME(botCodexHome.mjs: 로그인 링크·모델/공급자만 든 config.toml·빈 rules,
 //           전역 AGENTS.md·notify·내 execpolicy allow 규칙 없음, mcp_servers 는 비워 둠)에서 app-server 를 따로 띄움.
 // 내 MCP 서버(2026-12-21 소유자 결정 '내 MCP 모두 싣기', ownerMcp.mjs): 주인 방식 실행은 내 MCP 서버 정의만 옮겨 실어요(지침·훅·스킬·메모리·허용 규칙은 여전히 뺌).
-//   Claude  ~/.claude.json mcpServers + 켠 플러그인의 MCP 서버 → SDK mcpServers(plugin_<플러그인>_<서버> 이름, 도구 이름이 평소와 같음)
+//   Claude 는 정의를 0600 파일로 넘기고 끝나면 지워요(mcpConfigFile.mjs, 보안 검토 M3). 플러그인·내 설정이 '묻기'로 정한 도구는 승인 방식과 상관없이 물어요(H2).
+//   보안 검토 후속(H1·H3·M1·M2·L1): Codex 권한 넓히기·판정 근거 없는 요청·비밀 파일은 전체 접근에서도 묻고, ACP 는 명령·도구 이름을 여러 칸에서 찾아 봐요(extGuard.forcedAcpCall).
+//   Claude  ~/.claude.json mcpServers + 켠 플러그인의 MCP 서버 → 실행마다 0600 정의 파일 + --mcp-config <경로>(plugin_<플러그인>_<서버> 이름, 도구 이름이 평소와 같음)
 //   Codex   ~/.codex/config.toml [mcp_servers] + 켠 플러그인의 MCP 서버 → 일회용 스레드의 thread/start config(봇 홈 config.toml 에는 쓰지 않음).
 //           도구 승인은 기본 '묻기'라 승인 요청으로 오고, 분명한 바깥 쓰기가 아니면 승인 방식대로(lenient 면 실행부가 허용) 처리해요.
 //   ACP     에이전트가 자기 설정의 MCP 를 그대로 써요(위 ACP 줄).
 //   안전 모드와 남의 글로 시작한 실행(foreign)에는 싣지 않아요: 남의 글이 내 메일·결재·위키 같은 개인 도구를 부르게 할 수 있고, 그 답이 남에게 돌아갈 수 있어서예요.
-//   비밀값(env·헤더)은 실행마다 메모리로만 넘겨요(봇 폴더·저장소·봇 홈에 쓰지 않음).
+//   비밀값(env·헤더)은 봇 폴더·저장소·봇 홈에 쓰지 않고 프로세스 인자에도 싣지 않아요(Claude 는 앱 데이터 폴더의 0600 파일, 실행 뒤 지움).
 //           내 로그인이 키체인에 있어 봇 홈을 쓸 수 없으면 실행하지 않아요(codex_home). 평소 홈으로 돌면 내 allow 규칙이 샌드박스·승인을 건너뛰어서예요(보안 리뷰 H3).
 //   ACP     에이전트마다 지침 파일·위치가 달라(Gemini ~/.gemini/GEMINI.md 등) ACP 로는 끌 수 없어요. 그대로 실려요(stage11 인계에 적음)
 //           개인 설정의 자동 허용(Gemini autoAccept·tools.allowed 등)은 권한 요청 없이 셸을 돌려 강제 승인이 끼어들 자리가 없어요(보안 리뷰 M5).
@@ -41,11 +43,15 @@
 //   묻지 않고 도구를 쓴 것이 드러나면(autoRan) 그 에이전트를 막아 다음부터 쓰지 않아요(onAcpTools → 안전 실행 상태의 markTools, acp_tools).
 // 시험: test/serviceBotPolicy.test.mjs(가짜 실행부)
 import { readFile } from 'node:fs/promises';
+import { isAbsolute, relative } from 'node:path';
 import { isAcpPlatform } from '../agentPlatforms.mjs';
 import { topAiOptions } from '../aiOptions.mjs';
 import { lenientAccess, platformAccess } from './policy.mjs';
-import { forcedApproval, forcedRequest } from './extGuard.mjs';
-import { ensureCodexGuard, projectCodexFiles } from './codexGuard.mjs';
+import { forcedAcpCall, forcedApproval, forcedRequest, mcpToolName } from './extGuard.mjs';
+import { promptToolMatcher } from './ownerMcp.mjs';
+import { removeMcpConfig, writeMcpConfig } from './mcpConfigFile.mjs';
+import { GUARD_FILE, ensureCodexGuard, projectCodexFiles } from './codexGuard.mjs';
+import { isSensitivePath } from '../ai/sensitive.mjs';
 import { prepareBotCodexHome } from './botCodexHome.mjs';
 import { maskSecrets } from '../secrets.mjs';
 import { t } from '../../core/i18n/index.mjs';
@@ -81,14 +87,39 @@ export function forcedAccess(platform, permission, forced = true, lenient = fals
 }
 
 /**
- * Codex '모든 권한'(전체 접근)을 '자동'으로 낮춰 돌 때, 낮춘 탓에 온 승인 요청(명령·파일 수정·권한 넓히기·MCP 도구)은
- * 분명한 바깥 쓰기가 아니면 묻지 않고 허용해요(전체 접근이면 묻지 않고 했을 일). 바깥 쓰기와 그 밖의 요청(계획·MCP 서버의 확인 폼)은 주인에게 물어요.
+ * Codex '모든 권한'(전체 접근)을 '자동'으로 낮춰 돌 때, 낮춘 탓에 온 승인 요청(명령·파일 수정·MCP 도구)은
+ * 분명한 바깥 쓰기가 아니면 묻지 않고 허용해요(전체 접근이면 묻지 않고 했을 일). 아래는 주인에게 물어요(2026-12-21 보안 검토 H1·M1·M2).
+ *   - 분명한 바깥 쓰기(extGuard.forcedRequest)
+ *   - 권한 넓히기(request 'permissions'): 허용하면 낮춘 샌드박스(네트워크 없음)가 풀려 다음 명령이 승인 없이 밖으로 나가요. 늘 묻고 기억하지 않아요
+ *   - 판정할 근거가 없는 요청: 명령 글이 빈 명령, 도구 이름을 알 수 없는 MCP 도구, 고칠 파일을 알 수 없는 파일 요청
+ *   - 비밀 파일(sensitive.mjs)이나 앱이 두는 강제 승인 규칙 파일(codexGuard GUARD_FILE)을 고치는 파일 요청(ACP 의 acpAutoAnswer 와 같은 기준)
+ *   - 계획·MCP 서버의 확인 폼 같은 그 밖의 요청
  */
-export function lenientCodexAsk(askApproval) {
+export function lenientCodexAsk(askApproval, { cwd = '', mark = (x) => x } = {}) {
+  const touchy = (p) => {
+    const s = String(p || '');
+    const rel = cwd && isAbsolute(s) ? relative(cwd, s) : s;
+    const inside = rel && !rel.startsWith('..') && !isAbsolute(rel);
+    const norm = (inside ? rel : s).replace(/\\/g, '/');
+    return isSensitivePath(norm) || isSensitivePath(norm.replace(/^[~/]+/, '')) || norm === GUARD_FILE.split('\\').join('/') || norm.endsWith(`/${GUARD_FILE.split('\\').join('/')}`);
+  };
   return async (req) => {
     const r = req && typeof req === 'object' ? req : {};
-    const plain = ['command', 'file'].includes(r.kind) || ['permissions', 'mcpTool'].includes(r.request);
-    return plain && !forcedRequest(r, { unsureToo: false }) ? 'once' : askApproval(req);
+    if (r.request === 'permissions') return askApproval({ ...r, forced: true, noRemember: true, why: t('main.extGuard.widenReason'), agentReason: r.reason || '', reason: [t('main.extGuard.widenReason'), r.reason].filter(Boolean).join('\n') });
+    // 플러그인·내 설정이 '묻기'로 정한 MCP 도구(소유자 결정 H2)는 실행부가 표시해 둬요(mark)
+    const marked = mark(r);
+    if (marked?.forced) return askApproval(marked);
+    if (forcedRequest(r, { unsureToo: false })) return askApproval(req);
+    if (r.kind === 'command') {
+      const argv = Array.isArray(r.argv) ? r.argv.join(' ') : String(r.argv ?? '');
+      return argv.trim() || String(r.detail ?? '').trim() ? 'once' : askApproval(req);
+    }
+    if (r.request === 'mcpTool') return typeof r.server === 'string' && r.server && String(r.tool || '').startsWith(`${r.server} · `) && String(r.tool).length > r.server.length + 3 ? 'once' : askApproval(req);
+    if (r.kind === 'file') {
+      const paths = Array.isArray(r.paths) ? r.paths.filter((p) => typeof p === 'string' && p) : [];
+      return paths.length && !paths.some(touchy) ? 'once' : askApproval(req);
+    }
+    return askApproval(req);
   };
 }
 
@@ -120,7 +151,7 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {(platform:string) => Promise<Array>} [o.models] Claude·Codex 모델 목록(고르지 않은 모델을 화면처럼 맨 위 모델로 채움)
  * @param {(platform:'claude'|'codex') => object|null|Promise<object|null>} [o.ownerMcp] 주인 방식 실행에 실을 내 MCP 서버 정의(ownerMcp.mjs). 안전 모드·foreign 에는 부르지 않아요
  */
-export function createExecute({ runners, models: modelsOf = async () => [], ownerMcp = () => null, available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
+export function createExecute({ runners, models: modelsOf = async () => [], ownerMcp = () => null, ownerPromptTools = () => [], available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, mcpConfigDir = '', warn = () => {} }) {
   const botCodexHome = () => {
     if (!codexHomeDir) return null; // 홈 자리가 없으면(시험) 실행하지 않음
     try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
@@ -148,8 +179,22 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];
     // '나 대신 판단'·'모든 권한'(그 플랫폼에서 실제로 그렇게 도는 것, policy.lenientAccess): 판정할 수 없는 명령·보호 파일은 앱이 강제로 묻지 않고 그 방식이 정해요.
     // 분명한 바깥 쓰기(병합·force push·메일 보내기 등)는 어느 방식이든 늘 물어요. 남이 시작한 실행(foreign)은 권한이 편집 자동 수락까지라 해당하지 않아요(capPermission).
-    const lenient = mode !== 'safe' && lenientAccess(platform, permission);
-    const force = forceAsk && lenient ? (name, input) => forceAsk(name, input, { unsureToo: false }) : forceAsk;
+    // 남의 글로 시작한 실행(foreign)은 실행기가 권한을 편집 자동 수락까지로 낮추지만(capPermission), 실행부에서도 한 번 더 막아요(보안 검토 L1).
+    const lenient = mode !== 'safe' && !foreign && lenientAccess(platform, permission);
+    // 플러그인·내 설정이 '묻기'(approval_mode = "prompt")로 정한 MCP 도구(2026-12-21 소유자 결정 H2 '플러그인 설정은 존중', ownerMcp.ownerPromptTools):
+    // 승인 방식과 상관없이 주인에게 묻고 기억하지 않아요. Claude 는 훅 판정(force), Codex 는 승인 요청(mark), ACP 는 둘 다로 봐요.
+    const promptHit = mode === 'safe' ? () => null : promptToolMatcher(await Promise.resolve().then(() => ownerPromptTools()).catch((e) => { warn(`'묻기'로 정한 내 MCP 도구를 읽지 못했어요: ${e?.message || e}`); return []; })); // hangul-ok: log
+    const promptWhy = (hit) => ({ what: t('main.extGuard.promptTool', { tool: hit.tool }), reason: t('main.extGuard.promptToolReason') });
+    const judge = forceAsk ? (name, input, opts) => { const hit = promptHit(name); return hit ? promptWhy(hit) : forceAsk(name, input, opts); } : forceAsk;
+    const force = judge && lenient ? (name, input) => judge(name, input, { unsureToo: false }) : judge;
+    const mark = (req) => {
+      if (!req || typeof req !== 'object' || req.forced) return req;
+      const hit = promptHit(mcpToolName(req));
+      if (!hit) return req;
+      const w = promptWhy(hit);
+      return { ...req, forced: true, noRemember: true, rememberLabel: undefined, rememberTip: undefined, rule: undefined, why: `${w.what} · ${w.reason}`, agentReason: req.reason || '', reason: [`${w.what} · ${w.reason}`, req.reason].filter(Boolean).join('\n') };
+    };
+    const markedAsk = (req) => askApproval(mark(req));
     // 내 MCP 서버(D, 2026-12-21): 주인이 시작한 주인 방식 실행에만 실어요. 안전 모드·남의 글로 시작한 실행(foreign)에는 싣지 않아요.
     const loadMcp = async (p) => (mode !== 'safe' && !foreign ? await Promise.resolve().then(() => ownerMcp(p)).catch((e) => { warn(`내 MCP 서버를 읽지 못했어요: ${e?.message || e}`); return null; }) : null); // hangul-ok: log
     let r;
@@ -164,7 +209,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
       try {
         r = mode === 'safe'
           ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: toolless ? [] : dirs }, approval: '', askApproval: deny, ...(toolless ? { noTools: true } : { toolGuard: true }), signal })
-          : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk, lenient).approval, askApproval, signal, ...(lenient && force ? { forceAsk: force, guardFree: true } : {}) });
+          : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk, lenient).approval, askApproval: markedAsk, signal, ...(lenient && force ? { forceAsk: (title, call) => forcedAcpCall(title, call, { judge: force }), guardFree: true } : {}) });
       } catch (e) {
         if (mode === 'safe' && e?.code === 'tools') {
           if (e.autoRan === true) { try { onAcpTools(platform); } catch (err) { warn(`묻지 않고 도구를 쓴 에이전트를 막아 두지 못했어요: ${err?.message || err}`); } } // hangul-ok: log
@@ -193,14 +238,24 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
         if (verifyConsent) await verifyConsent();
       }
       const mcp = mode === 'safe' ? null : await loadMcp(platform);
-      const ask = platform === 'codex' && lenient && forceAsk ? lenientCodexAsk(askApproval) : askApproval;
-      r = mode === 'safe'
-        ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })
-        : await run({
-          mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval: ask, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true,
-          ...(platform === 'claude' && force ? { forceAsk: force } : {}), ...(platform === 'claude' && lenient ? { botLenient: true } : {}),
-          ...(platform === 'codex' ? codexHomeArg() : {}), ...(mcp && Object.keys(mcp).length ? { ownerMcp: mcp } : {}),
-        });
+      // Claude 의 내 MCP 정의는 실행마다 0600 파일로 넘기고 끝나면 지워요(비밀값이 프로세스 인자에 남지 않게, 보안 검토 M3). 쓸 곳이 없으면 싣지 않아요.
+      let mcpFile = '';
+      if (platform === 'claude' && mcp && Object.keys(mcp).length) {
+        if (!mcpConfigDir) warn('내 MCP 정의를 둘 폴더가 없어 이번 실행에는 내 MCP 서버를 싣지 않았어요.'); // hangul-ok: log
+        else mcpFile = await writeMcpConfig(mcpConfigDir, mcp).catch((e) => { warn(`내 MCP 정의 파일을 쓰지 못해 이번 실행에는 싣지 않았어요: ${e?.message || e}`); return ''; }); // hangul-ok: log
+      }
+      const ask = platform === 'codex' && lenient && forceAsk ? lenientCodexAsk(markedAsk, { cwd, mark }) : markedAsk;
+      try {
+        r = mode === 'safe'
+          ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })
+          : await run({
+            mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval: ask, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true,
+            ...(platform === 'claude' && force ? { forceAsk: force } : {}), ...(platform === 'claude' && lenient ? { botLenient: true } : {}),
+            ...(platform === 'codex' ? codexHomeArg() : {}), ...(platform === 'codex' && mcp && Object.keys(mcp).length ? { ownerMcp: mcp } : {}), ...(mcpFile ? { ownerMcpFile: mcpFile } : {}),
+          });
+      } finally {
+        if (mcpFile) await removeMcpConfig(mcpFile).catch((e) => warn(`내 MCP 정의 파일을 지우지 못했어요(다음에 앱을 켤 때 지워요): ${e?.message || e}`)); // hangul-ok: log
+      }
     } else {
       throw friendly(t('main.execute.botCantUsePlatform'), 'platform_unavailable');
     }

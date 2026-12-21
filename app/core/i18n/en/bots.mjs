@@ -875,6 +875,7 @@ export default {
     askLabel: "Owner's confirmation",
     allowed: '{what} · Approved',
     denied: '{what} · Denied',
+    agentWrote: 'Reason the agent gave',
     cancelled: 'The run was stopped.',
     alsoPosted: 'Also posted to {room}',
     placeholder: 'Enter what to ask {name} to do, or a setting to change',
@@ -1569,7 +1570,7 @@ export default {
   svcJr: {
     tokenHelpCloud: 'Create it at id.atlassian.com › Security › API tokens.',
     tokenHelpDc: 'Create it under Jira profile › Personal Access Tokens.',
-    tokenHelpTail: "Replies are posted under my name with a \"🤖 'bot name' · Oh! About service bot\" header. The token carries all my permissions and can't be narrowed, so the bot always needs my approval to transition or delete issues.",
+    tokenHelpTail: "Replies are posted under my name with a \"🤖 'bot name' · Oh! About service bot\" header. The token carries all my permissions and can't be narrowed, so commands the app recognizes as transitioning or deleting issues (jira, acli, Jira MCP tools) need my approval.",
     tokenLabelCloud: 'API token',
     tokenLabelDc: 'Personal access token (PAT)',
     hook: {

@@ -49,6 +49,8 @@ const FORCED_TOOL_RE = [
   [/(?:delete|remove|cancel|decline)[_-]?(?:calendar[_-]?)?event|calendar[_-]?(?:delete|decline|cancel)|respond[_-]?to[_-]?(?:calendar[_-]?)?event|rsvp/i, 'calendar'],
 ];
 const forcedReason = () => tr('main.extGuard.forcedReason');
+// 맨 도구 이름 꼴(띄어쓰기 없는 낱말): amaranth_mail_send · send-email · gmail.send
+const BARE_TOOL = /^[A-Za-z][A-Za-z0-9_.-]{2,119}$/;
 // 실행기(runner.mjs)가 문자열처럼 이어 붙여 써서 toString 으로 읽을 때 찾는 값으로 둬요.
 export const FORCED_REASON = { toString: forcedReason };
 
@@ -633,7 +635,9 @@ export function forcedApproval(toolName, input, { unsureToo: unsureAll = true } 
   const bare = name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '').toLowerCase();
   const toolWhat = FORCED_TOOLS[bare] || Object.entries(FORCED_TOOLS).find(([k]) => bare.endsWith(`__${k}`) || bare.endsWith(`.${k}`))?.[1];
   if (toolWhat) return { what: toolWhat, reason: forcedReason() };
-  const byShape = /^mcp__/.test(name) ? FORCED_TOOL_RE.find(([re]) => re.test(bare))?.[1] : '';
+  // 이름 꼴은 MCP 도구 이름(mcp__서버__도구)과 맨 도구 이름(ACP·Codex 가 서버 없이 주는 amaranth_mail_send 등)에 봐요(보안 검토 H3).
+  // 띄어쓰기가 든 제목(사람이 읽는 글)은 꼴로 보지 않아요(아래 명령 판정으로 봄).
+  const byShape = /^mcp__/.test(name) || BARE_TOOL.test(name) ? FORCED_TOOL_RE.find(([re]) => re.test(bare))?.[1] : '';
   const byShapeWhat = byShape ? tr(`main.extGuard.shape.${byShape}`) : '';
   if (byShape) return { what: byShapeWhat, reason: forcedReason() };
   const server = /^mcp__(.+?)__/.exec(name)?.[1] || '';
@@ -677,6 +681,103 @@ export function forcedRequest(req, opts = {}) {
     return command === undefined || command === null || command === '' ? null : forcedApproval('Bash', { command }, opts);
   }
   return forcedApproval(tool, r.input ?? r, opts);
+}
+
+const safeServer = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * 승인 요청·도구 호출에서 MCP 도구 이름을 뽑아요. → 'mcp__<서버>__<도구>' · 서버를 모르면 맨 도구 이름 · 못 뽑으면 ''
+ *   Claude: 'mcp__서버__도구' · Codex: { server, tool:'<서버> · <도구>' } · ACP 제목: '<도구> (<서버> MCP Server)', 'mcp__…', 맨 이름(amaranth_mail_send)
+ *   ACP rawInput 의 서버·도구 칸(server·serverName·mcpServer + tool·toolName·tool_name)도 봐요.
+ */
+export function mcpToolName(req) {
+  const r = isObj(req) ? req : {};
+  const raw = isObj(r.rawInput) ? r.rawInput : {};
+  const tool = String(r.tool ?? r.title ?? '').trim();
+  const server = typeof r.server === 'string' ? r.server : '';
+  if (/^mcp__[^\s]+__[^\s]+$/.test(tool)) return tool;
+  if (server && tool.startsWith(`${server} · `) && tool.length > server.length + 3) return `mcp__${safeServer(server)}__${tool.slice(server.length + 3)}`;
+  const m = /^(.+?) \((.+?) MCP Server\)$/i.exec(tool);
+  if (m && BARE_TOOL.test(m[1].trim())) return `mcp__${safeServer(m[2].trim())}__${m[1].trim()}`;
+  const rawTool = [raw.toolName, raw.tool_name, raw.tool].find((x) => typeof x === 'string' && BARE_TOOL.test(x));
+  const rawServer = [raw.serverName, raw.server_name, raw.server, raw.mcpServer].find((x) => typeof x === 'string' && x);
+  if (rawTool) return rawServer ? `mcp__${safeServer(rawServer)}__${rawTool}` : rawTool;
+  return BARE_TOOL.test(tool) ? tool : '';
+}
+
+/**
+ * 확인 카드에 먼저 보일 '무엇을 하려는지'(보안 검토 L2): 앱이 요청 칸에서 그대로 꺼낸 명령·고칠 파일·MCP 도구 이름과 입력.
+ * 에이전트가 적은 까닭(reason)은 넣지 않아요(카드에 따로 표시). → 글('' 이면 보일 것 없음)
+ */
+export function askTarget(req) {
+  const r = isObj(req) ? req : {};
+  const i = isObj(r.input) ? r.input : {};
+  const text = (v) => (typeof v === 'string' ? v : '');
+  if (text(i.command).trim()) return i.command;
+  if (r.kind === 'command') {
+    if (text(r.detail).trim()) return r.detail;
+    if (Array.isArray(r.argv)) return r.argv.filter((x) => typeof x === 'string').join(' ');
+  }
+  const paths = [i.file_path, i.notebook_path, i.path, ...(Array.isArray(r.paths) ? r.paths : [])].filter((p) => typeof p === 'string' && p);
+  if (paths.length) return [...new Set(paths)].join('\n');
+  const tool = mcpToolName(r);
+  if (/^mcp__/.test(tool)) {
+    const args = Object.keys(i).length ? JSON.stringify(i) : text(r.detail);
+    return [tool, args].filter(Boolean).join('\n');
+  }
+  return text(r.detail);
+}
+
+// 제목에 든 명령: 백틱으로 감싼 것(`git push`), 'Run …'·'Running …'·'Execute …' 꼴
+function titleCommands(title) {
+  const t = String(title || '');
+  const out = [...t.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const run = /^(?:run|running|execute|executing|exec|shell)\b[:\s]+(.+)$/i.exec(t.trim());
+  if (run) out.push(run[1].replace(/^`|`$/g, ''));
+  return out.filter((x) => x.trim());
+}
+
+// 알려 준 것이 없어도 판정할 근거가 필요 없는 종류: 읽기·찾기·고치기(경로는 acpAutoAnswer 가 봄)·생각
+const ACP_PLAIN_KINDS = new Set(['read', 'search', 'edit', 'think']);
+
+/**
+ * ACP 도구 호출(권한 요청의 제목과 toolCall) 하나가 강제 승인 대상인지(보안 검토 H3). → { what, reason, unsure? } | null
+ * 명령 칸이 rawInput.command 가 아닌 에이전트(cmd·commands[]·제목에만 적음)와 MCP 도구 이름을 제목으로만 주는 에이전트도 봐요.
+ * 실행할 명령이나 도구 이름을 알 수 없고 종류가 읽기·찾기·고치기·생각이 아니면(execute 인데 명령이 없음 등) 물어요.
+ * 명령 글은 있는데 판정할 수 없으면 승인 방식에 맡겨요(judge 를 unsureToo:false 로 넘기면 null).
+ * judge: 도구 이름·입력 판정(기본 forcedApproval, 실행부는 '묻기'로 정한 내 MCP 도구도 보는 판정을 넘겨요)
+ */
+export function forcedAcpCall(title, call, { judge = forcedApproval } = {}) {
+  const c = isObj(call) ? call : {};
+  const raw = isObj(c.rawInput) ? c.rawInput : {};
+  const head = String(title ?? c.title ?? '');
+  const tool = mcpToolName({ ...c, tool: head || c.title });
+  let doubt = null;
+  const take = (f) => {
+    if (!f) return null;
+    if (!f.unsure) return f;
+    doubt ||= f;
+    return null;
+  };
+  const viaTool = tool ? take(judge(tool, {})) : null;
+  if (viaTool) return viaTool;
+  const commands = [raw.command, raw.cmd, ...(Array.isArray(raw.commands) ? raw.commands : [])].filter((x) => (Array.isArray(x) ? x.length : typeof x === 'string' && x.trim()));
+  for (const command of [...commands, ...titleCommands(head)]) {
+    const f = take(judge('Bash', { command }));
+    if (f) return f;
+  }
+  const base = take(judge(head, c));
+  if (base) return base;
+  if (doubt) return doubt;
+  const kind = String(c.kind || '');
+  const located = Array.isArray(c.locations) && c.locations.some((l) => typeof l?.path === 'string' && l.path);
+  const hasCommand = commands.length > 0 || titleCommands(head).length > 0;
+  // 실행(execute)은 명령 글이 있어야 근거예요(제목이 'Bash' 같은 도구 이름뿐이면 무엇을 실행할지 몰라요)
+  // 지우기·옮기기는 경로가 있어야 근거예요(경로는 acpAutoAnswer 가 봄)
+  const basis = kind === 'execute' ? hasCommand : kind === 'delete' || kind === 'move' ? located || hasCommand : !!tool || hasCommand;
+  if (!basis && !ACP_PLAIN_KINDS.has(kind) && kind !== 'switch_mode') return { what: tr('main.extGuard.noBasis', { kind: kind || 'other' }), reason: tr('main.extGuard.noBasisReason') };
+  return null;
 }
 
 /**

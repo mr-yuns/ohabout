@@ -45,7 +45,7 @@ import { getLocale, has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 
 import {
   LOCAL_SOURCES, MORE_MAX, SVC_PERMISSIONS, capPermission, cleanSettings, lenientAccess, permissionRank, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
-import { FORCED_REASON, FORCED_TOOLS, forcedApproval, forcedRequest, outboundCodes } from './extGuard.mjs';
+import { FORCED_REASON, FORCED_TOOLS, askTarget, forcedApproval, forcedRequest, outboundCodes } from './extGuard.mjs';
 import { replyBack, replyText, shouldReply } from './connectTools.mjs';
 import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
 import { sharedText } from '../../core/l10n.mjs';
@@ -1023,7 +1023,8 @@ export class SvcRunner extends EventEmitter {
   #forced(req, opts = {}) {
     if (req?.forced) return req;
     const f = forcedRequest(req, opts);
-    return f ? { ...req, reason: `${f.what} · ${f.reason}${req?.reason ? `\n${req.reason}` : ''}`, noRemember: true, forced: true } : req;
+    // why: 앱이 붙인 까닭, agentReason: 에이전트가 적은 까닭(확인 카드가 따로 보여요, 보안 검토 L2). reason 은 가운데 창·폰이 쓰는 이어 붙인 글
+    return f ? { ...req, why: `${f.what} · ${f.reason}`, agentReason: req?.agentReason ?? req?.reason ?? '', reason: `${f.what} · ${f.reason}${req?.reason ? `\n${req.reason}` : ''}`, noRemember: true, forced: true } : req;
   }
 
   /** push·PR 전 주인 확인(H1). 묻지 않아도 되면 true. 허용은 'once' 만(기억하지 않음). */
@@ -1167,8 +1168,15 @@ export class SvcRunner extends EventEmitter {
    */
   async #ask(job, req) {
     const { item } = job;
+    // 확인 카드(봇 대화·홈 탭)는 앱이 꺼낸 명령·대상(target)과 앱이 붙인 까닭(why)을 먼저, 에이전트가 적은 까닭(agentReason)은 따로 보여요(보안 검토 L2).
+    // 따로 나눠 오지 않은 요청: 앱이 만든 확인(강제 승인·waitId·svc 종류)의 reason 은 앱 글, 그 밖은 에이전트가 적은 글로 봐요.
+    const appMade = !!(req.forced || req.waitId || /^svc/.test(String(req.kind || '')));
+    const split = req.why !== undefined || req.agentReason !== undefined;
     const ask = {
       id: ++this.askSeq, botId: item.botId, botName: job.botName, runId: item.runId, roomId: job.roomId, where: job.where || '', kind: req.kind || 'tool', tool: String(req.tool || ''), reason: String(req.reason || '').slice(0, 2000),
+      target: String(askTarget(req) || '').slice(0, 2000),
+      why: String((split ? req.why : appMade ? req.reason : '') || '').slice(0, 2000),
+      agentReason: String((split ? req.agentReason : appMade ? '' : req.reason) || '').slice(0, 2000),
       createdAt: new Date(this.now()).toISOString(), approvalId: null,
     };
     this.askMap.set(ask.id, ask);

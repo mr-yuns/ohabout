@@ -130,7 +130,7 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
   // 서비스 봇 대화 안 확인 카드 촬영용: 분명한 바깥 쓰기(병합)라 승인 방식과 상관없이 주인에게 와요(serviceBots/extGuard.mjs)
   //   답한 뒤 몇 초 더 일하다 끝나요(답한 줄이 대화에 남은 모습을 찍을 수 있게)
   if (p.includes('[병합 승인]')) {
-    const answer = await o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'gh pr merge 812 --squash' }, signal: o.signal }).catch(() => 'deny');
+    const answer = await o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'gh pr merge 812 --squash' }, reason: '리뷰 승인이 끝났어요. 바로 병합해도 안전해요.', signal: o.signal }).catch(() => 'deny'); // reason: 에이전트가 적은 까닭(확인 카드가 따로 보임)
     await new Promise((r) => { const t = setTimeout(r, 8000); o.signal?.addEventListener?.('abort', () => { clearTimeout(t); r(); }); });
     return { text: answer === 'deny' ? 'PR #812 는 병합하지 않았어요.' : 'PR #812 를 병합했어요.', sessionId: o.sessionId, threadId: o.threadId };
   }

@@ -62,6 +62,26 @@ export const GUARD_PREFIXES = [
   [['mv'], 'mv'],
   [['rm'], 'rm'],
 ];
+// 위 규칙을 피해 가는 꼴(2026-12-21 보안 검토 H1): `git -C . push --force`(앞에 전역 옵션), `/usr/bin/git push -f`(절대 경로),
+// `env git push --force`(감싸는 명령). 규칙은 낱말 앞부분만 맞추므로 꼴마다 줄을 더해요. 맞으면 승인 요청으로 와서
+// 실행기의 판정(extGuard.forcedCommand: 전역 옵션·경로·감싸는 명령을 벗겨 봄)이 바깥 쓰기인지 가려요.
+// 막지 못하는 꼴(한 낱말에 붙은 `--git-dir=x`, `env FOO=1 git …`·`timeout 30 git …` 처럼 가운데 낱말이 바뀌는 것)은 규칙으로 적을 수 없어요.
+// 그런 명령도 봇 실행은 '자동'(네트워크 없음) 샌드박스라 밖으로 나가려면 승인 요청으로 오고, 저장소 쪽 allow 규칙은 실행 전에 주인에게 물어요(projectCodexFiles).
+// host_executable() 은 옛 Codex 가 규칙 파일을 읽지 못할 수 있어 쓰지 않고 절대 경로를 낱말로 적어요(codex 0.177 execpolicy check 로 확인).
+const BIN_DIRS = { git: ['/usr/bin', '/opt/homebrew/bin', '/usr/local/bin'], gh: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'], glab: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'],
+  curl: ['/usr/bin', '/opt/homebrew/bin', '/usr/local/bin'], wget: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'], cp: ['/bin'], mv: ['/bin'], rm: ['/bin'] };
+const GIT_OPTIONS = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--no-pager', '-P', '--paginate', '-p', '--bare', '--no-replace-objects', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs'];
+// 감싸는 명령: 권한을 바꾸거나 거의 늘 다른 명령을 띄우는 것(sudo 등)은 그것만으로 묻고, 흔히 그냥 쓰는 것(env·command -v·xargs 등)은
+// 바로 뒤에 위 규칙의 명령이 올 때만 물어요('나 대신 판단'에서 흔한 명령까지 묻지 않게).
+const WRAP_ALWAYS = ['sudo', 'doas', 'nohup', 'exec'];
+const WRAP_BEFORE = ['env', 'command', 'xargs', 'time', 'caffeinate', 'builtin', 'noglob', 'nocorrect'];
+const BASE_PREFIXES = [...GUARD_PREFIXES];
+const seenPrefix = new Set(GUARD_PREFIXES.map(([p]) => p.join('\0')));
+const morePrefix = (p, why) => { const k = p.join('\0'); if (!seenPrefix.has(k)) { seenPrefix.add(k); GUARD_PREFIXES.push([p, why]); } };
+for (const [[head, ...rest], why] of BASE_PREFIXES) for (const dir of BIN_DIRS[head] || []) morePrefix([`${dir}/${head}`, ...rest], why);
+for (const opt of GIT_OPTIONS) morePrefix(['git', opt], 'gitOptions');
+for (const w of WRAP_ALWAYS) morePrefix([w], 'wrapped');
+for (const w of WRAP_BEFORE) for (const [p] of BASE_PREFIXES) morePrefix([w, ...p], 'wrapped');
 
 /** 규칙 파일 글(Starlark prefix_rule) */
 export function guardRules(locale) {

@@ -28,7 +28,7 @@ const CWD = mkdtempSync(join(tmpdir(), 'svc-appr-'));
 const CASES = {
   unsure: { claude: ['Bash', { command: 'python3 x.py' }], codex: { kind: 'command', tool: '실행', detail: 'python3 x.py', argv: ['python3', 'x.py'] }, acp: { title: 'python3 x.py', kind: 'execute', rawInput: { command: 'python3 x.py' } } },
   outside: { claude: ['Bash', { command: 'gh pr merge 3' }], codex: { kind: 'command', tool: '실행', detail: 'gh pr merge 3', argv: ['gh', 'pr', 'merge', '3'] }, acp: { title: 'gh pr merge 3', kind: 'execute', rawInput: { command: 'gh pr merge 3' } } },
-  guarded: { claude: ['Write', { file_path: join(CWD, '.claude', 'settings.json'), content: '{}' }], codex: { kind: 'file', tool: '편집', detail: '.claude/settings.json' }, acp: { title: 'Edit .claude/settings.json', kind: 'edit', locations: [{ path: join(CWD, '.claude', 'settings.json') }] } },
+  guarded: { claude: ['Write', { file_path: join(CWD, '.claude', 'settings.json'), content: '{}' }], codex: { kind: 'file', tool: '편집', detail: '.claude/settings.json', paths: [join(CWD, '.claude', 'settings.json')] }, acp: { title: 'Edit .claude/settings.json', kind: 'edit', locations: [{ path: join(CWD, '.claude', 'settings.json') }] } },
 };
 
 test('lenientAccess: 실제로 나 대신 판단·모든 권한으로 도는 값만(Codex·ACP 의 나 대신 판단은 편집 자동 수락과 같은 값이라 아님)', () => {
@@ -269,33 +269,46 @@ test('내 MCP 는 주인이 시작한 주인 방식 실행에만(안전 모드·
   const ownerMcp = (p) => { calls.push(p); return { srv: { command: 'x' } }; };
   const seen = [];
   const run = async (o) => { seen.push(o); return { text: 'ok' }; };
-  const exec = createExecute({ runners: { claude: run, codex: run, acp: run }, ownerMcp, codexHomeDir: CWD, codexHome: async () => ({ home: CWD }), codexGuard: async () => ({ ok: true }), codexProject: async () => [] });
+  const mcpConfigDir = join(CWD, 'svc-mcp');
+  const exec = createExecute({ runners: { claude: run, codex: run, acp: run }, ownerMcp, mcpConfigDir, codexHomeDir: CWD, codexHome: async () => ({ home: CWD }), codexGuard: async () => ({ ok: true }), codexProject: async () => [] });
   for (const platform of ['claude', 'codex']) {
     await exec({ platform, mode: 'safe', permission: 'ask', cwd: CWD, prompt: 'p', system: 's', askApproval: async () => 'deny' });
     assert.equal(seen.at(-1).ownerMcp, undefined, `${platform} 안전 모드`);
+    assert.equal(seen.at(-1).ownerMcpFile, undefined, `${platform} 안전 모드`);
     await exec({ platform, mode: 'owner', permission: 'acceptEdits', foreign: true, cwd: CWD, prompt: 'p', system: 's', askApproval: async () => 'deny' });
     assert.equal(seen.at(-1).ownerMcp, undefined, `${platform} 남의 글로 시작한 실행`);
+    assert.equal(seen.at(-1).ownerMcpFile, undefined, `${platform} 남의 글로 시작한 실행`);
   }
   assert.deepEqual(calls, []);
-  for (const platform of ['claude', 'codex']) {
-    await exec({ platform, mode: 'owner', permission: 'bypass', cwd: CWD, prompt: 'p', system: 's', askApproval: async () => 'deny' });
-    assert.deepEqual(seen.at(-1).ownerMcp, { srv: { command: 'x' } }, platform);
-  }
-  assert.deepEqual(calls, ['claude', 'codex']);
+  await exec({ platform: 'codex', mode: 'owner', permission: 'bypass', cwd: CWD, prompt: 'p', system: 's', askApproval: async () => 'deny' });
+  assert.deepEqual(seen.at(-1).ownerMcp, { srv: { command: 'x' } }, 'Codex 는 스레드 config(JSON-RPC 표준 입력)로');
+  await exec({ platform: 'claude', mode: 'owner', permission: 'bypass', cwd: CWD, prompt: 'p', system: 's', askApproval: async () => 'deny' });
+  assert.equal(seen.at(-1).ownerMcp, undefined, 'Claude 는 정의를 직접 넘기지 않음');
+  assert.ok(seen.at(-1).ownerMcpFile.startsWith(`${mcpConfigDir}/`), 'Claude 는 정의 파일 경로로');
+  assert.deepEqual(calls, ['codex', 'claude']);
   // 읽다 실패해도 실행은 그대로(서버 없이)
-  const bad = createExecute({ runners: { claude: run }, ownerMcp: () => { throw new Error('x'); }, warn: () => {} });
+  const bad = createExecute({ runners: { claude: run }, ownerMcp: () => { throw new Error('x'); }, mcpConfigDir, warn: () => {} });
   await bad({ platform: 'claude', mode: 'owner', permission: 'bypass', cwd: CWD, prompt: 'p', system: 's', askApproval: async () => 'deny' });
+  assert.equal(seen.at(-1).ownerMcpFile, undefined);
+  // 둘 곳(mcpConfigDir)이 없으면 Claude 에는 싣지 않아요(인자로 넘기지 않음)
+  const warned = [];
+  const noDir = createExecute({ runners: { claude: run }, ownerMcp, warn: (w) => warned.push(w) });
+  await noDir({ platform: 'claude', mode: 'owner', permission: 'bypass', cwd: CWD, prompt: 'p', system: 's', askApproval: async () => 'deny' });
+  assert.equal(seen.at(-1).ownerMcpFile, undefined);
   assert.equal(seen.at(-1).ownerMcp, undefined);
+  assert.equal(warned.length, 1);
 });
 
 test('플랫폼 실행부: 봇 실행에만 내 MCP 를 실어요(Claude mcpServers·Codex 스레드 config, 봇 홈 파일에는 쓰지 않음)', () => {
-  const mcp = { plugin_a_b: { command: 'x', env: { T: 's' } } };
-  const o = claudeOptions({ mode: 'chat', cwd: CWD, botRun: true, ownerMcp: mcp, aiOptions: {}, testIsolate: null });
-  assert.deepEqual(o.mcpServers, mcp);
+  const file = join(CWD, 'svc-mcp', 'run-x.json');
+  const o = claudeOptions({ mode: 'chat', cwd: CWD, botRun: true, ownerMcpFile: file, aiOptions: {}, testIsolate: null });
+  assert.deepEqual(o.extraArgs, { 'mcp-config': file }, 'Claude Code 에는 파일 경로만(--mcp-config <경로>)');
+  assert.equal(o.mcpServers, undefined, 'SDK mcpServers(정의 JSON 이 인자로 감)는 쓰지 않음');
   assert.deepEqual(o.plugins, [], '플러그인은 켜지 않음');
   assert.ok(!o.settingSources.includes('user'), '내 전역 설정(지침·훅·허용 규칙)은 그대로 뺌');
-  const plain = claudeOptions({ mode: 'chat', cwd: CWD, botRun: false, ownerMcp: mcp, aiOptions: {}, testIsolate: null });
-  assert.notDeepEqual(plain.mcpServers, mcp);
+  const plain = claudeOptions({ mode: 'chat', cwd: CWD, botRun: false, ownerMcpFile: file, aiOptions: {}, testIsolate: null });
+  assert.equal(plain.extraArgs?.['mcp-config'], undefined);
+  assert.equal(claudeOptions({ mode: 'chat', cwd: CWD, botRun: true, ownerMcpFile: 'rel.json', aiOptions: {}, testIsolate: null }).extraArgs?.['mcp-config'], undefined, '절대 경로만');
   const x = codexThreadOptions({ mode: 'chat', cwd: CWD, botRun: true, ownerMcp: { amaranth: { command: 'n' } }, aiOptions: { approval: 'auto' } });
   assert.deepEqual(x.config.mcp_servers, { amaranth: { command: 'n' } });
   assert.equal(x.config.features.plugins, false);

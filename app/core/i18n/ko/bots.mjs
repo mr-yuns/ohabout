@@ -874,6 +874,7 @@ export default {
     askLabel: '주인 확인',
     allowed: '{what} · 승인했어요',
     denied: '{what} · 거절했어요',
+    agentWrote: '에이전트가 적은 까닭',
     cancelled: '실행을 멈췄어요.',
     alsoPosted: '{room}에도 올렸어요',
     placeholder: '{name}에게 시킬 일이나 바꿀 설정을 입력해 주세요',
@@ -1568,7 +1569,7 @@ export default {
   svcJr: {
     tokenHelpCloud: 'id.atlassian.com › 보안 › API 토큰에서 만들어요.',
     tokenHelpDc: 'Jira 프로필 › 개인 액세스 토큰에서 만들어요.',
-    tokenHelpTail: '답은 내 이름 + “🤖 ‘봇 이름’ · Oh! About 서비스 봇” 머리말로 올라가요. 토큰은 내 권한 그대로라 좁힐 수 없어서, 봇의 이슈 전환·삭제는 늘 내 승인을 받아요.',
+    tokenHelpTail: '답은 내 이름 + “🤖 ‘봇 이름’ · Oh! About 서비스 봇” 머리말로 올라가요. 토큰은 내 권한 그대로라 좁힐 수 없어서, 앱이 이슈 전환·삭제로 알아본 명령(jira·acli, Jira MCP 도구)은 내 승인을 받아요.',
     tokenLabelCloud: 'API 토큰',
     tokenLabelDc: '개인 액세스 토큰(PAT)',
     hook: {

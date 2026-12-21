@@ -535,11 +535,13 @@ function describeApproval(method, params, fileChanges) {
     const changes = fileChanges?.get(params.itemId);
     if (!changes?.length) return null; // 무엇을 고치는지 보여 줄 수 없으면 묻지 않고 거절합니다.
     const detail = changes.map((c) => `${tr('agents.acp.fileLine', { path: c.path })}\n${c.diff || ''}`).join('\n\n');
-    return { kind: 'file', tool: tr('agents.look.edit'), detail, reason: params.reason, cwd: params.grantRoot || undefined };
+    // paths: 고칠 파일(화면에는 쓰지 않음). 서비스 봇 실행부가 비밀 파일·앱 규칙 파일인지 봐요(serviceBots/execute.mjs lenientCodexAsk)
+    return { kind: 'file', tool: tr('agents.look.edit'), detail, paths: changes.map((c) => String(c.path || '')).filter(Boolean), reason: params.reason, cwd: params.grantRoot || undefined };
   }
   if (method === 'applyPatchApproval') {
     const detail = JSON.stringify(params.fileChanges || params.changes || {}, null, 2);
-    return detail.length > 4 ? { kind: 'file', tool: tr('agents.look.edit'), detail, reason: params.reason } : null;
+    const changed = params.fileChanges || params.changes;
+    return detail.length > 4 ? { kind: 'file', tool: tr('agents.look.edit'), detail, paths: changed && typeof changed === 'object' && !Array.isArray(changed) ? Object.keys(changed) : [], reason: params.reason } : null;
   }
   if (method.includes('permissions')) {
     return { kind: 'other', request: 'permissions', tool: tr('agents.codex.permissionRequest'), detail: JSON.stringify(params.permissions || {}, null, 2), reason: params.reason, cwd: params.cwd };
