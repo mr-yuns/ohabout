@@ -9,7 +9,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { Markdown } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
-import { questionAnswer, QUESTION_STATE_LABEL } from '@app/lib/aiParts.js';
+import { questionAnswer, QUESTION_STATE_LABEL, steerFits } from '@app/lib/aiParts.js';
 import { useAiView } from '@app/lib/aiView.js';
 import { copyText } from '@app/lib/copy.js';
 import { awayFromBottom } from '@app/lib/toBottom.js';
@@ -837,7 +837,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   // [지금 보내기]는 보내는 동안 막아요(빨리 두 번 눌러 대기 요청 두 개가 끼워 넣어지지 않게, Mac 도 본 번호로 한 번 더 확인)
   const [promoting, setPromoting] = useState(false);
   const promotingRef = useRef(false);
-  const queueAction = steerMode && s.queueSteer ? {
+  // 첫 대기 요청을 지금 넣을 수 있는지는 Mac 대기 줄과 같은 판단(steerFits): 대기 중에 플랫폼을 바꾼 요청이면 처음부터 [지금 보내기] 없이 "차례를 기다려요"만
+  const queueFits = s.queueSteer && steerFits({ canSteer: true, steerAi: s.queueAi }, s.extra);
+  const queueAction = steerMode && queueFits ? {
     label: t(steerMode === 'plan' ? 'mobile.aiParts.sendQueuedPlan' : 'mobile.aiParts.sendQueuedNow'),
     pending: promoting,
     run: async () => {
