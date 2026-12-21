@@ -406,6 +406,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   searchMessages: (query, spaceId, scope, filter) => call('search:messages', query, spaceId, scope, filter), // filter: ⌘K 거르기 칩(lib/searchFilters.js)
   prepareThreadSearch: (roomId, rootId) => call('search:thread', roomId, rootId),
   searchStatus: () => call('search:status'),
+  searchRooms: (query) => call('search:rooms', query), // ⌘K: 아직 받지 않은 방까지 이름으로 찾은 방 번호(방 목록 쪽 받기, 설계 H4c)
   roomShelf: (roomId) => call('room:shelf', roomId),
   keyWaiting: (roomId) => call('keys:waiting', roomId),
   // 열쇠 확인 요청: 목록(질문 한 줄)과 확인 모달 열기. 승인·거절은 확인 모달의 답(ui:confirmAnswer)으로만 합니다.

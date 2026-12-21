@@ -73,5 +73,8 @@ test('키워드 알림: 앱 안 알림 줄도 어느 키워드가 든 메시지�
 test('키워드 알림: 화면 경로도 메인 경로와 같은 함수에 설정의 키워드 목록을 넘김', async () => {
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /shouldTellMain\(data, roomsRef\.current\.find\(\(x\) => x\.id === roomId\), user, prefsRef\.current\.notifyKeywords\)/);
+  assert.match(app, /const tellNewMessage = \(roomId, data, row\) => \{\n\s+const tell = shouldTellMain\(data, row, user, prefsRef\.current\.notifyKeywords\);/);
+  assert.match(app, /const known = roomsRef\.current\.find\(\(x\) => x\.id === roomId\);\n\s+if \(known\) tellNewMessage\(roomId, data, known\);/);
+  // 방 목록을 쪽으로 받는 중(설계 H4c) 아직 받지 않은 방의 새 글: ids= 로 그 방 줄을 받아 같은 함수로 판단해요(스레드 댓글은 알리지 않음)
+  assert.match(app, /feed\.lookup\(\[roomId\]\)\.then\(\(got\) => \{\n\s+const row = got\.get\(roomId\);\n\s+if \(gen !== sessionGen\.current \|\| roomFeed\.current !== feed\) return;\n\s+if \(row && !shown\.threadId\) tellNewMessage\(roomId, shown, row\);/);
 });

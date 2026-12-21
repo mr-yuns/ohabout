@@ -361,6 +361,7 @@ input[type="checkbox"], input[type="radio"] {
 .side-label.fold { width: 100%; gap: 2px; border-radius: var(--r-chip); margin-top: 8px; padding-top: 4px; } /* 위 간격은 상자 밖으로: 포커스 테두리 안에서 글자가 가운데 */
 .side-label.fold:hover { color: var(--sub); }
 .side-empty { padding: 4px 8px; font-size: var(--fs-meta); color: var(--sub); }
+.side-more { padding: 4px 8px 8px; } /* 방 목록 끝: 다음 쪽 불러오는 중·[더 불러오기]·받지 못함 한 줄(Sidebar.jsx RoomsMore). 다시 받기는 위 안내 띠 */
 /* 대화 목록 불러오는 중: 대화 줄(# · 이름)과 같은 높이의 뼈대(바탕·빛은 loading.css 의 .sk) */
 /* 사이드바 바탕(--side-bg) 위의 뼈대(대화 목록·에이전트 목록): --chip 은 바탕과 거의 같아 안 보여서, 줄을 고를 때 바탕(--side-on)으로 덩어리를 그려요. */
 .side-skeleton, .solo-skeleton { --sk-base: var(--side-on); --sk-shine: var(--sk-side-shine); }

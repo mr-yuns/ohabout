@@ -690,13 +690,14 @@ const ROOM_THREAD_UNREAD = `(SELECT COUNT(*) FROM messages x LEFT JOIN thread_re
              AND (EXISTS (SELECT 1 FROM messages t WHERE (t.id = x.thread_id OR (t.thread_id = x.thread_id AND t.deleted = 0)) AND t.author_id = m.user_id)
                OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id)
                OR json_extract(x.meta, '$.mentionAll') = 1))`;
+const ROOM_MENTIONS = `(SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+           AND x.author_id != m.user_id AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')}
+           AND ${authorVisible('x', 'm.user_id')} AND (EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id) OR json_extract(x.meta, '$.mentionAll') = 1))`;
 const ROOM_COLUMNS = `r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.agent AS my_agent, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
         (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
         ${ROOM_OPEN_REQUESTS} AS open_requests,
         ${ROOM_UNREAD} AS unread,
-        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
-           AND x.author_id != m.user_id AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')}
-           AND ${authorVisible('x', 'm.user_id')} AND (EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id) OR json_extract(x.meta, '$.mentionAll') = 1)) AS mentions,
+        ${ROOM_MENTIONS} AS mentions,
         ${ROOM_THREAD_UNREAD} AS thread_unread,
         (SELECT x.id FROM messages x WHERE x.room_id = r.id ORDER BY x.id DESC LIMIT 1) AS last_id,
         ${ROOM_ACTIVE_AT} AS active_at`;
@@ -715,9 +716,10 @@ export const ROOMS_SQL = `SELECT ${ROOM_COLUMNS}
 export const ROOMS_BY_IDS_SQL = `SELECT ${ROOM_COLUMNS}
       ${ROOM_FROM}
         AND r.id IN (SELECT value FROM json_each(?))`;
-// 쪽 받기의 첫 단계: 무거운 값(구성원 수·마지막 글·멘션) 없이 정렬 키와 배지·첫 쪽에 함께 실을 방을 고르는 값만 읽어요.
+// 쪽 받기의 첫 단계: 무거운 값(구성원 수·마지막 글) 없이 정렬 키와 배지·첫 쪽에 함께 실을 방을 고르는 값만 읽어요.
+// 멘션 수는 폰 채널 탭의 빨간 숫자(counts.mentions)에 써요. 안 읽은 글 범위만 읽어 가벼워요.
 const ROOM_STATS_COLUMNS = `r.id, r.kind, r.space_id, r.archived, r.updated_at, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted,
-        ${ROOM_OPEN_REQUESTS} AS open_requests, ${ROOM_UNREAD} AS unread, ${ROOM_THREAD_UNREAD} AS thread_unread, ${ROOM_ACTIVE_AT} AS active_at`;
+        ${ROOM_OPEN_REQUESTS} AS open_requests, ${ROOM_UNREAD} AS unread, ${ROOM_THREAD_UNREAD} AS thread_unread, ${ROOM_MENTIONS} AS mentions, ${ROOM_ACTIVE_AT} AS active_at`;
 export const ROOM_STATS_SQL = `SELECT ${ROOM_STATS_COLUMNS}
       ${ROOM_FROM}
       ${ROOM_ORDER}`;
@@ -5408,26 +5410,53 @@ export function createRoomServer({
     }
     const more = !!(hasMore && last);
     // 이 목록은 내림차순이라 커서의 문자열 키가 잘리면 방이 빠져요(paging.mjs encodeCursor). exact 로 잘리지 않게 막아요(시각은 24자라 잘릴 일이 없음).
-    return { rooms: roomsOut(user, fullRows, { dmSpaces: true }), next: more ? encodeCursor(scope, keyOf(last), { exact: true }) : null, hasMore: more, ...(badges ? { counts: badges } : {}) };
+    // 그래도 막혀 던지면 500 이 되니 어느 방의 어떤 키였는지 운영 로그에 남겨요(키 길이만, 값은 남기지 않음).
+    let next = null;
+    if (more) {
+      try { next = encodeCursor(scope, keyOf(last), { exact: true }); } catch (e) {
+        logLine('error', 'room_page_cursor_failed', { userId: me, roomId: last.id, archived: !!archived, keyLengths: keyOf(last).map((k) => String(k ?? '').length), err: errInfo(e) });
+        throw e;
+      }
+    }
+    return { rooms: roomsOut(user, fullRows, { dmSpaces: true }), next, hasMore: more, ...(badges ? { counts: badges } : {}) };
   }
   // 막대 배지(home·channel·dm)와 공간 배지(bySpace): 앱의 badgeCount·railCounts(navLists.js)·spaceBadges(spaces.js)를 그대로 옮겼어요.
+  // unread(channel·dm)·mentions 는 폰 아래 탭 숫자(tabCounts: 알림 끈 방을 뺀 안 읽은 글, 기다리는 요청은 세지 않음, 채널 멘션)와 같아요.
+  // bySpace 의 fav(즐겨찾기 채널의 안 읽음)·dmUnread·dmWaiting(그 공간에 보이는 1:1 대화, dm.spaceIds 와 같은 규칙)은
+  // 앱이 받은 줄과 상관없이 접힌 묶음 배지(spaceGroups.js liveGroupUnread)와 '다른 곳' 표시(spaces.js elsewhereFromCounts)를 세는 데 써요.
   // 방해 금지·배지 끄기 같은 기기 설정은 앱이 곱해요. 1:1 대화는 여러 공간에 보일 수 있어 전체 워크스페이스에만 세요.
   function roomCounts(user, rows) {
     const spaces = q.mySpaces.all(user.id);
     const homeId = spaces.find((sp) => sp.is_default)?.id;
     const bySpace = {};
-    for (const sp of spaces) bySpace[sp.id] = { unread: 0, waiting: 0 };
-    const out = { home: 0, channel: 0, dm: 0, bySpace };
+    for (const sp of spaces) bySpace[sp.id] = { unread: 0, waiting: 0, fav: 0, dmUnread: 0, dmWaiting: 0 };
+    // unread: 기다리는 요청을 빼고 안 읽은 글만(알림 끈 방 제외) 종류별로, mentions: 채널의 나를 부른 안 읽은 글(알림 끈 방도 셈)
+    // — 폰 아래 탭 숫자(mobile navLists.js tabCounts)가 이 값을 써요.
+    const out = { home: 0, channel: 0, dm: 0, bySpace, unread: { channel: 0, dm: 0 }, mentions: 0 };
     for (const r of rows) {
       const unread = r.unread + r.thread_unread;
       const badge = (!r.archived && !r.muted ? unread : 0) + (r.open_requests || 0);
       const dm = isDm(r);
       out.home += badge;
       out[dm ? 'dm' : 'channel'] += badge;
+      if (!r.archived && !r.muted) out.unread[dm ? 'dm' : 'channel'] += unread;
+      if (!r.archived && !dm) out.mentions += r.mentions || 0;
       const b = bySpace[dm ? homeId : r.space_id];
       if (b) {
         b.unread += r.muted ? 0 : unread;
         b.waiting += r.open_requests || 0;
+        if (!dm && r.favorite && !r.muted) b.fav += unread;
+      }
+      // 1:1 대화가 보이는 공간: 상대가 구성원인 내 공간(withDmSpaces 와 같음). 배지에 더할 것이 있는 대화만 상대를 찾아요.
+      const dmBadge = (r.muted ? 0 : unread) + (r.open_requests || 0);
+      if (dm && dmBadge) {
+        const peer = q.dmPeer.get(r.id, user.id);
+        for (const sid of peer ? userSpaces(user.id).filter((id) => spaceIds(id).has(peer.id)) : []) {
+          const d = bySpace[sid];
+          if (!d) continue;
+          d.dmUnread += r.muted ? 0 : unread;
+          d.dmWaiting += r.open_requests || 0;
+        }
       }
     }
     return out;

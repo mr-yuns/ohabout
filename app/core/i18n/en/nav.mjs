@@ -147,6 +147,8 @@ export default {
   list: {
     loading: 'Loading the list',
     failed: "Couldn't load the list.",
+    more: 'Load more',
+    moreFailed: "Couldn't load more rooms.",
     bookmarks: 'Bookmarks',
   },
   home: {

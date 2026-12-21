@@ -146,6 +146,8 @@ export default {
   list: {
     loading: '목록을 불러오고 있어요',
     failed: '목록을 불러오지 못했어요.',
+    more: '더 불러오기',
+    moreFailed: '방을 더 불러오지 못했어요.',
     bookmarks: '북마크',
   },
   home: {

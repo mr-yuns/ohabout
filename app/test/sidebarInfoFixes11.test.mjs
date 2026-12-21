@@ -76,8 +76,10 @@ test('8. 대화 링크를 저장하거나 취소하면 연필 단추로 포커�
 
 test('9. 채널·다이렉트 메시지 묶음 수는 즐겨찾기를 빼고 세고, 빈 상태 판정은 그 종류 전체 수로', () => {
   assert.match(sidebar, /const plain = ofKind\.filter\(\(r\) => !r\.favorite\);/);
-  assert.match(sidebar, /\{roomsLoad === 'ready' && ofKind\.length === 0 && \(/);
-  assert.match(sidebar, /label="다이렉트 메시지" n=\{plain\.length\}/);
+  // 쪽으로 받는 중(roomsMore)이면 아직 받지 않은 방이 있을 수 있어 '없어요'를 보이지 않음(설계 H4c)
+  assert.match(sidebar, /\{roomsLoad === 'ready' && ofKind\.length === 0 && !roomsMore && \(/);
+  // 덜 받은 동안은 받은 줄 수라 실제보다 적어 머리 수를 그리지 않음(설계 8.6)
+  assert.match(sidebar, /label="다이렉트 메시지" n=\{roomsMore \? null : plain\.length\}/);
 });
 
 test('10. 사이드바가 내려가면(숨김) 키보드 대화 이동이 쓰는 검색어·고정 순서를 비움', () => {

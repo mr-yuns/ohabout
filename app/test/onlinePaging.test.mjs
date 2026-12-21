@@ -348,8 +348,12 @@ test('H2 앱: 1:1 대화는 dm.spaceIds 로 공간을 가리고(없으면 옛 �
   assert.match(conn, /'\/api\/rooms\?dmSpaces=1'/);
   assert.match(conn, /'\/api\/spaces\?members=0'/);
   assert.match(src('src/App.jsx'), /api\('GET', '\/api\/spaces\?members=0'\)/);
-  assert.match(src('src/App.jsx'), /api\('GET', '\/api\/rooms\?dmSpaces=1'\)/);
-  assert.match(src('../mobile/src/ui/MobileApp.jsx'), /Promise\.all\(\[room\.api\('GET', '\/api\/spaces\?members=0'\), room\.api\('GET', '\/api\/rooms\?dmSpaces=1'\)\]\)/);
+  // 방 목록은 쪽으로(설계 H4c, lib/roomFeed.js): 첫 쪽·다음 쪽 모두 dmSpaces=1, ids= 는 서버가 늘 dm.spaceIds 를 실음
+  assert.match(src('src/App.jsx'), /createRoomFeed\(\{\n\s+request: \(path\) => api\('GET', path\),/);
+  assert.match(src('src/lib/roomFeed.js'), /`\/api\/rooms\?dmSpaces=1&limit=\$\{limit\}&counts=1`/);
+  assert.match(conn, /'\/api\/rooms\?dmSpaces=1&limit=30&counts=1'/);
+  assert.match(src('../mobile/src/ui/MobileApp.jsx'), /Promise\.all\(\[room\.api\('GET', '\/api\/spaces\?members=0'\), feed\.reset\(/);
+  assert.match(src('../mobile/src/ui/MobileApp.jsx'), /createRoomFeed\(\{\n\s+request: \(path\) => room\.api\('GET', path\),/);
   assert.match(src('../mobile/src/ui/MobileApp.jsx'), /if \(m\?\.type === 'space\.members'\) \{/);
   assert.match(src('electron/main.mjs'), /path === '\/api\/rooms' \|\| path === '\/api\/rooms\?dmSpaces=1'\)\) roomStates\.replace/);
   assert.match(src('src/dialogs/SpaceDialogs.jsx'), /exclude=\{space\.memberIds \|\| \[\]\}/);

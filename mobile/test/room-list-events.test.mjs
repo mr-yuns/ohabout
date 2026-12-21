@@ -2,7 +2,7 @@
 // 서버 방 목록과 같은 값인지 견주는 시험은 server 의존성이 필요해 test/integration/room-list-server.test.mjs 에 있어요.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listAction, loadListGuarded, replayEvents } from '../src/ui/roomListSync.js';
+import { listAction } from '../src/ui/roomListSync.js';
 import { clearReadSent, readDone, readKey, readSentOf, sendRead, onReadDone, onReadStale, setThreadView, threadViewNow } from '../src/ui/roomRead.js';
 import { applyMessageCreated } from '../../app/src/lib/roomListEvents.js';
 
@@ -75,42 +75,6 @@ test('스레드를 맨 아래까지 보는 중(앞에 있을 때)에만 그 스�
   assert.equal(threadViewNow(), null);
 });
 
-test('목록 받는 동안 온 새 글·읽음은 응답 위에 다시 적용하고, 응답이 이미 담은 글은 두 번 세지 않음(다시 받기를 이어 가지 않음)', async () => {
-  const ME = 7;
-  const base = () => [{ id: 1, joined: true, unread: 0, mentions: 0, activeAt: 'a', updatedAt: 'a', last: { id: 10 } }, { id: 2, joined: true, unread: 4, mentions: 1, activeAt: 'b', updatedAt: 'b', last: { id: 20 } }];
-  const msg = (rid, id, extra = {}) => ({ type: 'created', rid, watching: false, data: { id, kind: 'chat', authorId: 5, createdAt: 'z', meta: {}, ...extra } });
-  const run = async (journalNow, responseRooms) => {
-    const journal = [];
-    let again = 0; let result;
-    await loadListGuarded({
-      fetchAll: async () => { journal.push(...journalNow); return responseRooms; }, journal: () => journal, shown: (r) => r,
-      commit: (data, list) => { result = list; }, again: () => { again += 1; }, userId: ME,
-    });
-    return { result, again };
-  };
-  // 응답이 만들어진 뒤에 온 글: 응답 위에 더함
-  let r = await run([msg(1, 30)], base());
-  assert.equal(r.result.find((x) => x.id === 1).unread, 1);
-  assert.equal(r.again, 0);
-  // 응답이 이미 담고 있는 글(마지막 글 번호가 같거나 더 큼): 두 번 세지 않음
-  r = await run([msg(1, 30)], base().map((x) => (x.id === 1 ? { ...x, unread: 1, last: { id: 30 } } : x)));
-  assert.equal(r.result.find((x) => x.id === 1).unread, 1);
-  // 그 뒤의 읽음도 순서대로
-  r = await run([msg(2, 31), { type: 'read', roomId: 2, lastId: 31 }], base());
-  assert.deepEqual([r.result.find((x) => x.id === 2).unread, r.result.find((x) => x.id === 2).mentions], [0, 0]);
-  assert.equal(r.again, 0);
-  // 다시 적용할 수 없는 사건(스레드 댓글·판정 요청)은 한 번 더 받게 함
-  assert.equal((await run([msg(1, 32, { threadId: 5 })], base())).again, 1);
-  assert.equal((await run([msg(1, 33, { kind: 'decision_request' })], base())).again, 1);
-  // 받기 전에 온 사건은 쓰지 않음
-  const journal = [msg(1, 40)];
-  let wrote;
-  await loadListGuarded({ fetchAll: async () => base(), journal: () => journal, shown: (x) => x, commit: (d, l) => { wrote = l; }, again: () => assert.fail(), userId: ME });
-  assert.equal(wrote.find((x) => x.id === 1).unread, 0);
-  // 받지 못하면 아무것도 쓰지 않고 던짐
-  await assert.rejects(loadListGuarded({ fetchAll: async () => { throw new Error('down'); }, journal: () => [], shown: (x) => x, commit: () => assert.fail(), again: () => assert.fail(), userId: ME }));
-});
-
 test('읽음 요청이 실패했는데 그 사이 다른 기기의 읽음을 보낸 것으로 알고 건너뛰었다면 한 번 다시 받게 알림', async () => {
   clearReadSent();
   let stale = 0;
@@ -130,35 +94,22 @@ test('읽음 요청이 실패했는데 그 사이 다른 기기의 읽음을 보
   clearReadSent();
 });
 
-test('읽음 기록을 다시 적용할 때 읽은 자리보다 뒤의 글이 응답에 이미 있으면 0 으로 지우지 않고 한 번 더 받음', () => {
-  const ME = 7;
-  const at = (n) => `2026-12-21T09:00:0${n}.000Z`;
-  const msg = (id, n) => ({ id, roomId: 1, kind: 'chat', authorId: 3, createdAt: at(n), meta: {}, body: 'x' });
-  // 응답: A(10)·B(11)를 셌고 마지막 글은 11. 받는 동안 A 까지 읽음이 닿고(lastId 10) B 가 새 글로 기록됨
-  const resp = () => [{ id: 1, joined: true, unread: 2, mentions: 0, activeAt: at(1), last: { id: 11, kind: 'chat' } }];
-  for (const journal of [
-    [{ type: 'read', roomId: 1, lastId: 10 }, { type: 'created', rid: 1, data: msg(11, 1), watching: false }],
-    [{ type: 'created', rid: 1, data: msg(11, 1), watching: false }, { type: 'read', roomId: 1, lastId: 10 }],
-  ]) {
-    const out = replayEvents(resp(), journal, ME);
-    assert.equal(out.list[0].unread, 2, 'B 까지 지우지 않음');
-    assert.equal(out.refetch, true);
-  }
-  // 읽은 자리가 마지막 글 이후면 0 으로
-  const done = replayEvents(resp(), [{ type: 'read', roomId: 1, lastId: 11 }], ME);
-  assert.deepEqual([done.list[0].unread, done.refetch], [0, false]);
-});
-
-test('겹친 목록 받기: 늦게 끝난 옛 응답이 새 응답을 덮지 않고 마지막에 시작한 받기의 응답만 씀', async () => {
-  const { latestListRead } = await import('../../app/src/lib/latest.js');
-  const read = latestListRead();
-  const gates = []; const wrote = [];
-  const start = (name) => loadListGuarded({ read, fetchAll: () => new Promise((resolve) => gates.push(() => resolve([name]))), journal: () => [], shown: (d) => d,
-    commit: (d, list) => wrote.push(list[0]), again: () => {}, userId: 1 });
-  const first = start('old');
-  const second = start('new');
-  await Promise.resolve(); await Promise.resolve();
-  gates[1](); await second; // 새 받기가 먼저 끝남
-  gates[0](); await first; // 옛 받기는 늦게 끝남
-  assert.deepEqual(wrote, ['new']);
+// 받는 동안 온 고침을 받은 결과 위에 다시 얹는 일·겹친 받기에서 마지막 받기만 쓰는 일은 이제 roomFeed(@app/lib/roomFeed.js, Mac 과 같음)가 해요.
+// 시험은 app/test/roomFeed.test.mjs 의 '받는 동안 온 고침'·'늦게 온 답' 시험이에요.
+test('쪽으로 받는 중(설계 H4c): 목록에 없는 방의 새 글은 다시 받지 않고 그 방만 ids= 로 묻고(한 번만), 방 사건은 그 방만 다시 물음', () => {
+  const miss = ctx({ partial: true });
+  const first = listAction(created(7), miss);
+  assert.deepEqual([first.soon, first.lookup, first.apply], [false, 7, null]);
+  assert.equal(listAction(created(7), miss).lookup, null, '계속 없는 방(보관한 방 등)은 글마다 묻지 않음');
+  // 아는 방의 새 글은 예전처럼 바로 고침
+  assert.equal(listAction(created(1), ctx({ partial: true })).apply.rid, 1);
+  // 받지 않은 방에 들어감·방이 바뀜: 그 방을 묻고, 숫자를 맞추려 다시 받되 그 방만 다시 물음(rid)
+  const joined = listAction({ type: 'event', event: 'member.changed', roomId: 9, data: {} }, ctx({ partial: true }));
+  assert.deepEqual([joined.soon, joined.rid, joined.lookup], [true, 9, 9]);
+  const known = listAction({ type: 'event', event: 'room.changed', roomId: 2, data: {} }, ctx({ partial: true }));
+  assert.deepEqual([known.soon, known.rid, known.lookup], [true, 2, null]);
+  // 끝까지 받았거나 옛 서버: 예전처럼 목록을 다시 받음
+  assert.deepEqual([listAction(created(7), ctx()).soon, listAction(created(7), ctx()).lookup], [true, null]);
+  // 목록 전체에 걸친 사건은 rid 없이(뒤쪽 줄을 모두 다시 물음)
+  assert.deepEqual([listAction({ type: 'rooms.changed' }, ctx()).soon, listAction({ type: 'rooms.changed' }, ctx()).rid], [true, null]);
 });

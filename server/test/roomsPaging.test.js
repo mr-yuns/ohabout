@@ -42,6 +42,32 @@ async function boot(name, setup) {
 }
 
 const USERS = 10;
+// 1:1 대화(설계 H4c counts 의 dmUnread·dmWaiting): 2·3번과 다른 사람들. 상대가 팀 공간 구성원이면 그 공간에도 보여요(dm.spaceIds).
+// 상대가 쓴 안 읽은 글, 일부는 2·3번을 기다리는 요청, 일부는 알림을 끈 대화예요.
+function addDms(db) {
+  const t = '2026-12-20T00:00:00.000Z';
+  const home = db.prepare('SELECT id FROM spaces WHERE is_default = 1').get().id;
+  const team = db.prepare('SELECT id FROM spaces WHERE is_default = 0 AND deleted_at IS NULL ORDER BY id LIMIT 1').get().id;
+  const join = db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, joined_at) VALUES (?, ?, ?)');
+  for (const u of [2, 3, 4, 6, 8]) join.run(team, u, t);
+  for (let u = 1; u <= USERS; u++) join.run(home, u, t);
+  const room = db.prepare("INSERT INTO rooms (title, kind, visibility, archived, created_by, created_at, updated_at, space_id, dm_key) VALUES ('', 'dm', 'private', 0, ?, ?, ?, ?, ?)");
+  const member = db.prepare('INSERT INTO members (room_id, user_id, joined_at) VALUES (?, ?, ?)');
+  const msg = db.prepare("INSERT INTO messages (room_id, kind, author_id, target_user_id, body, meta, deleted, created_at, thread_id) VALUES (?, ?, ?, ?, 'x', '{}', 0, ?, NULL)");
+  const mute = db.prepare('INSERT OR REPLACE INTO room_prefs (user_id, room_id, favorite, muted) VALUES (?, ?, 0, 1)');
+  let n = 0;
+  for (const a of [2, 3]) {
+    for (let b = a + 1; b <= USERS; b++) {
+      const id = Number(room.run(a, t, t, home, `${a}:${b}`).lastInsertRowid);
+      member.run(id, a, t);
+      member.run(id, b, t);
+      for (let k = 0; k <= n % 3; k++) msg.run(id, 'chat', b, null, `2026-12-20T0${k}:${String(n).padStart(2, '0')}:00.000Z`);
+      if (n % 4 === 0) msg.run(id, 'decision_request', b, a, '2026-12-20T05:00:00.000Z');
+      if (n % 5 === 2) mute.run(a, id);
+      n += 1;
+    }
+  }
+}
 let small;
 let big;
 before(async () => {
@@ -52,6 +78,7 @@ before(async () => {
     // 1번은 거의 다 읽고 즐겨찾기가 없는 사람(함께 싣는 방이 적음), 나머지는 무작위(함께 싣는 방이 많음)
     db.exec(`UPDATE members SET last_read_id = 1000000000, thread_floor = 1000000000 WHERE user_id = 1; DELETE FROM room_prefs WHERE user_id = 1;
       INSERT OR REPLACE INTO room_prefs (user_id, room_id, favorite, muted) SELECT 1, room_id, 1, 0 FROM members WHERE user_id = 1 AND room_id % 9 = 0`);
+    addDms(db);
     return Array.from({ length: USERS }, (_, i) => i + 1);
   });
   // 묶음마다 30개를 넘고 묶음끼리 겹치는 사람(1번): 방 약 250개, 즐겨찾기 = 번호 % 3, 알림 끔 = 번호 % 4, 기다리는 요청 = 번호 % 5(오래된 시각이라 목록 아래쪽)
@@ -124,6 +151,9 @@ test('매개변수가 없으면 예전 모양(rooms 만), 쪽을 끝까지 이�
       assert.deepEqual(Object.keys(plain), ['rooms'], '옛 앱 응답에 새 필드가 없음');
       const full = plain.rooms;
       const at = new Map(full.map((r, i) => [r.id, i]));
+      // 쪽·ids= 줄은 1:1 대화에 dm.spaceIds 를 늘 실어요(dmSpaces=1 목록과 같은 값). 옛 응답(plain)은 그것만 빼고 같아요.
+      const { body: withDm } = await small.get(`/api/rooms?${archived ? 'archived=1&' : ''}dmSpaces=1`, user);
+      assert.deepEqual(withDm.rooms.map(({ dm, ...r }) => ({ ...r, ...(dm ? { dm: (({ spaceIds, ...d }) => d)(dm) } : {}) })), full, 'dm.spaceIds 만 다름');
       // 1·4·7 은 가벼운 값으로 고르는 길, 20 은 방이 쪽 크기의 3배 이하라 전체 줄로 고르는 길(사람마다 방 약 40개)
       for (const limit of [1, 4, 7, 20]) {
         const label = `사용자 ${user}, 보관 ${archived}, ${limit}`;
@@ -132,7 +162,7 @@ test('매개변수가 없으면 예전 모양(rooms 만), 쪽을 끝까지 이�
         assert.deepEqual(pages[0].rooms.map((r) => r.id), firstPageIds(full, limit, archived), `첫 쪽: ${label}`);
         const { carried, again } = checkPages(pages, { limit, want: full.map((r) => r.id), label });
         if (archived) assert.equal(carried.size, 0, '보관함은 함께 싣는 방이 없음');
-        for (const r of pages.flatMap((p) => p.rooms)) assert.deepEqual(r, full[at.get(r.id)], `방 ${r.id} 의 값`);
+        for (const r of pages.flatMap((p) => p.rooms)) assert.deepEqual(r, withDm.rooms[at.get(r.id)], `방 ${r.id} 의 값`);
         for (const p of pages) {
           const idx = p.rooms.map((r) => at.get(r.id));
           assert.deepEqual(idx, [...idx].sort((x, y) => x - y), '쪽 안의 순서는 전체 순서 그대로');
@@ -145,6 +175,32 @@ test('매개변수가 없으면 예전 모양(rooms 만), 쪽을 끝까지 이�
   assert.ok(extrasSeen > 50, `함께 싣는 방이 너무 적음: ${extrasSeen}`);
   assert.ok(againSeen > 20, `다음 쪽에 다시 온 방이 너무 적음: ${againSeen}`);
   assert.ok(multiPage > 10, `여러 쪽을 이은 경우가 너무 적음: ${multiPage}`);
+});
+
+// P2 재검토에서 남긴 시험(설계 7장): 맨 앞 limit 개 뒤의 방이 모두 함께 싣는 방이면 첫 쪽에 다 실리고 다음 쪽이 없어요(hasMore=false, next=null).
+// 이 경우를 실제로 지나는지 세어 확인해요(무작위 자료라 조건이 맞는 쪽 크기를 찾아 물어요).
+test('뒤쪽이 모두 함께 싣는 방이면 첫 쪽에 다 싣고 다음 쪽이 없음(그 경우를 실제로 지나는지 셈)', async () => {
+  let cases = 0;
+  let restRooms = 0;
+  for (let user = 1; user <= USERS; user++) {
+    const { body: plain } = await small.get('/api/rooms', user);
+    const full = plain.rooms;
+    for (let limit = 1; limit < full.length; limit++) {
+      const rest = full.slice(limit);
+      // 묶음마다 30개 상한 안에서 남은 방이 모두 함께 실리는지(firstPageIds 가 전체를 덮는지)
+      if (firstPageIds(full, limit, false).length !== full.length) continue;
+      const { status, body } = await small.get(`/api/rooms?limit=${limit}&counts=1`, user);
+      assert.equal(status, 200);
+      assert.equal(body.hasMore, false, `사용자 ${user}, ${limit}: 다음 쪽 없음`);
+      assert.equal(body.next, null);
+      assert.deepEqual(body.rooms.map((r) => r.id), firstPageIds(full, limit, false));
+      assert.deepEqual(new Set(body.rooms.map((r) => r.id)), new Set(full.map((r) => r.id)), '전체가 첫 쪽에');
+      assert.ok(rest.every(extra), '뒤쪽은 모두 함께 싣는 방');
+      cases += 1;
+      restRooms += rest.length;
+    }
+  }
+  assert.ok(cases >= 5 && restRooms >= 10, `뒤쪽이 모두 함께 싣는 방인 경우가 너무 적음: ${cases}번, 방 ${restRooms}개`);
 });
 
 test('묶음마다 30개를 넘고 겹치는 자료: 첫 쪽은 묶음마다 목록 순서로 30개까지, 끝까지 받으면 빠지는 방 없음', async () => {
@@ -233,15 +289,31 @@ test('쪽 사이에 읽음·안 읽음·즐겨찾기 켜기·끄기를 바꿔도
 });
 
 test('counts: 첫 쪽에만, 앱의 막대 배지(railCounts)·공간 배지(spaceBadges)와 같음, 함께 실은 방의 상한과 관계없이 모두 셈', async () => {
+  const seen = { fav: 0, dmTeam: 0 };
   for (const [env, users] of [[small, Array.from({ length: USERS }, (_, i) => i + 1)], [big, [1, 2]]]) {
     for (const user of users) {
       const { body: plain } = await env.get('/api/rooms', user);
       const { body: spaces } = await env.get('/api/spaces', user);
       const pages = await walk(env, user, { archived: false, limit: 5, counts: true });
-      const { bySpace, ...rail } = pages[0].counts;
+      const { bySpace, unread, mentions, ...rail } = pages[0].counts;
       assert.deepEqual(rail, railCounts(plain.rooms, {}));
+      // 폰 아래 탭(mobile navLists.js tabCounts): 알림 끈 방을 뺀 안 읽은 글만, 종류별
+      const tab = (kind) => plain.rooms.filter((r) => r.joined && !r.archived && !r.muted && (kind === 'dm' ? r.dm : !r.dm)).reduce((n, r) => n + (r.unread || 0), 0);
+      assert.deepEqual(unread, { channel: tab('channel'), dm: tab('dm') });
+      assert.equal(mentions, plain.rooms.filter((r) => r.joined && !r.archived && !r.dm).reduce((n, r) => n + (r.mentions || 0), 0), '채널 탭 빨간 숫자(알림 끈 방도 셈)');
       const want = spaceBadges(plain.rooms, spaces.spaces);
-      assert.deepEqual(bySpace, JSON.parse(JSON.stringify(want)));
+      assert.deepEqual(Object.fromEntries(Object.entries(bySpace).map(([id, v]) => [id, { unread: v.unread, waiting: v.waiting }])), JSON.parse(JSON.stringify(want)));
+      // fav: 즐겨찾기 채널의 안 읽음(알림 끈 방 제외), dmUnread·dmWaiting: 그 공간에 보이는 1:1 대화(dm.spaceIds)의 배지 몫
+      const { body: withDm } = await env.get('/api/rooms?dmSpaces=1', user);
+      const live = withDm.rooms.filter((r) => r.joined && !r.archived);
+      for (const sp of spaces.spaces) {
+        const fav = live.filter((r) => !r.dm && r.favorite && !r.muted && r.spaceId === sp.id).reduce((n, r) => n + (r.unread || 0), 0);
+        const dms = live.filter((r) => r.dm && (r.dm.spaceIds || []).includes(sp.id));
+        assert.deepEqual([bySpace[sp.id].fav, bySpace[sp.id].dmUnread, bySpace[sp.id].dmWaiting],
+          [fav, dms.reduce((n, r) => n + (r.muted ? 0 : r.unread || 0), 0), dms.reduce((n, r) => n + (r.openRequests || 0), 0)], `공간 ${sp.id}`);
+        seen.fav += fav;
+        if (!sp.isDefault) seen.dmTeam += bySpace[sp.id].dmUnread;
+      }
       for (const p of pages.slice(1)) assert.equal(p.counts, undefined, '다음 쪽에는 counts 가 없음');
       // counts 만 주면 기본 30개 쪽이에요
       const { body: only } = await env.get('/api/rooms?counts=1', user);
@@ -249,6 +321,7 @@ test('counts: 첫 쪽에만, 앱의 막대 배지(railCounts)·공간 배지(spa
       assert.equal(only.rooms.length >= Math.min(30, plain.rooms.length), true);
     }
   }
+  assert.ok(seen.fav > 0 && seen.dmTeam > 0, `즐겨찾기 안 읽음·팀 공간에 보이는 1:1 대화를 실제로 셈(${JSON.stringify(seen)})`);
 });
 
 test('counts 와 보관함: archived=1 에 counts 를 달면 400 bad_page(방 목록 문구), 보관함 쪽에는 counts 가 없음', async () => {
@@ -266,11 +339,12 @@ test('counts 와 보관함: archived=1 에 counts 를 달면 400 bad_page(방 �
 
 test('ids=: 내가 구성원인 방만(보관한 방 포함) 받은 번호 순서로, 값은 목록과 같음', async () => {
   const user = 2;
-  const { body: open } = await small.get('/api/rooms', user);
-  const { body: shelved } = await small.get('/api/rooms?archived=1', user);
+  const { body: open } = await small.get('/api/rooms?dmSpaces=1', user);
+  const { body: shelved } = await small.get('/api/rooms?archived=1&dmSpaces=1', user);
   const mine = [...open.rooms, ...shelved.rooms];
   assert.ok(shelved.rooms.length > 0, '보관한 방이 있어야 해요');
-  const pick = [shelved.rooms[0].id, open.rooms.at(-1).id, open.rooms[0].id];
+  assert.ok(open.rooms.some((r) => r.dm), '1:1 대화도 있어야 해요(dm.spaceIds 까지 같은 값인지)');
+  const pick = [shelved.rooms[0].id, open.rooms.at(-1).id, open.rooms[0].id, open.rooms.find((r) => r.dm).id].filter((id, i, a) => a.indexOf(id) === i);
   const stranger = Array.from({ length: 80 }, (_, i) => i + 1).find((id) => !mine.some((r) => r.id === id));
   const { status, body } = await small.get(`/api/rooms?ids=${[...pick, stranger, pick[1]].join(',')}`, user);
   assert.equal(status, 200);

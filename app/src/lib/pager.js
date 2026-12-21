@@ -25,6 +25,7 @@
  * 정렬 목록(cmp 를 줌, 접속자 목록 GET /api/online?limit=, 설계 8.2)
  * - 서버가 cmp 와 같은 순서로 쪽을 줘요. items 는 늘 cmp 순서예요. 받은 범위의 끝 줄(edge, 커서 자리)을 기억해요.
  * - 쪽 하나는 (지난 끝 줄, 이번 끝 줄] 구간의 정답이에요: 그 구간에 있던 줄 가운데 이번 쪽에 없는 줄은 빼요(그사이 빠진 사람).
+ *   page.edge 를 주면 그 줄을 이번 끝 줄(커서 자리)로 써요: 그 뒤에 함께 실은 줄(방 목록 첫 쪽의 즐겨찾기·안 읽은 방)은 넣기만 하고 구간 정리는 하지 않아요.
  *   끝 쪽(hasMore 거짓)이면 지난 끝 줄 뒤 모두가 그 구간이에요. 다만 이번 차례(첫 쪽부터)에 쪽으로 이미 받은 줄은 빼지 않아요:
  *   서버와 앱의 이름 순서가 조금 어긋나 앞 쪽에서 받은 줄이 뒤 구간에 들어가도 목록에서 영영 빠지지 않게요.
  * - page.late: 쪽 사이에 이미 지난 자리로 옮긴 줄이에요. 받은 범위 안이면 정렬 자리에 넣어요(upsert 와 같음).
@@ -76,7 +77,8 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
   const mergeSorted = (fresh, page) => {
     const rows = page?.items || [];
     const lo = fresh ? null : edge;
-    const last = rows.length ? rows[rows.length - 1] : null;
+    // page.edge: 커서 자리 줄을 따로 줄 때(방 목록 첫 쪽은 맨 앞 limit 개 뒤에 함께 실은 방이 붙어서 마지막 줄이 커서 자리가 아니에요)
+    const last = page && 'edge' in page ? page.edge ?? null : rows.length ? rows[rows.length - 1] : null;
     edge = last ?? (fresh ? null : edge);
     const got = new Set(rows.map(idOf));
     if (fresh) paged = new Set();

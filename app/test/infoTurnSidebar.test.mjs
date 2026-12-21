@@ -31,7 +31,7 @@ test('대화 정보로 옮긴 요청은 패널이 내려갈 때 비움(다시 �
 });
 
 test('다른 방에서 안 읽은 글이 지워지거나 고쳐지면(또는 미리보기 글이면) 방 목록을 다시 셈', async () => {
-  assert.match(app, /if \(updateNeedsList\(row, data\) && \(roomId !== currentRef\.current \|\| row\.last\?\.id === data\.id\)\) refreshRooms\(\);/);
+  assert.match(app, /if \(updateNeedsList\(row, data\) && \(roomId !== currentRef\.current \|\| row\.last\?\.id === data\.id\)\) refreshRooms\(\[roomId\]\);/); // 그 방만 다시 물음(쪽으로 받는 중이면 ids=, 설계 H4c)
   // 안 읽은 글이 있는 다른 방, 또는 미리보기가 바로 그 글인 방(보고 있는 방 포함)만
   const { updateNeedsList } = await import('../src/lib/roomListEvents.js');
   assert.equal(updateNeedsList({ unread: 2, last: { id: 1 } }, { id: 9 }), true);

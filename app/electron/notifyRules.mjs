@@ -174,8 +174,15 @@ export function badgeDelta(data, room, userId, prefs = {}) {
 export class RoomStates {
   constructor() { this.rooms = new Map(); }
   replace(list) {
-    this.rooms = new Map((Array.isArray(list) ? list : []).filter((r) => r && Number.isSafeInteger(r.id))
-      .map((r) => [r.id, { id: r.id, title: String(r.title || ''), joined: !!r.joined, muted: !!r.muted, mute: r.mute === 'off' || r.mute === 'mention' ? r.mute : r.muted ? 'mention' : 'on', archived: !!r.archived, dm: !!r.dm || r.kind === 'dm' }]));
+    this.rooms = new Map(RoomStates.rows(list));
+  }
+  /** 일부 방만 받은 목록(쪽·ids=)은 그 방만 바꾸고 나머지는 그대로 둬요. */
+  merge(list) {
+    for (const [id, r] of RoomStates.rows(list)) this.rooms.set(id, r);
+  }
+  static rows(list) {
+    return (Array.isArray(list) ? list : []).filter((r) => r && Number.isSafeInteger(r.id))
+      .map((r) => [r.id, { id: r.id, title: String(r.title || ''), joined: !!r.joined, muted: !!r.muted, mute: r.mute === 'off' || r.mute === 'mention' ? r.mute : r.muted ? 'mention' : 'on', archived: !!r.archived, dm: !!r.dm || r.kind === 'dm' }]);
   }
   patch(roomId, patch) {
     const r = this.rooms.get(roomId);

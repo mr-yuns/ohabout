@@ -966,8 +966,10 @@ test('메인 프로세스: 찾기는 이 Mac 의 색인에서만 하고, 로그�
   assert.deepEqual((preload.match(/call\('(search|keys):[a-zA-Z]+'/g) || []).sort(), [
     "call('keys:askOpen'", "call('keys:asks'", "call('keys:replacementApprove'",
     "call('keys:replacementReject'", "call('keys:replacementRequests'", "call('keys:waiting'",
-    "call('search:messages'", "call('search:status'", "call('search:thread'",
+    "call('search:messages'", "call('search:rooms'", "call('search:status'", "call('search:thread'",
   ]);
+  // search:rooms(⌘K, 설계 H4c): 이름이 맞는 방 번호만(최대 100개) 돌려주고 색인 내용은 보내지 않음
+  assert.match(main, /handle\('search:rooms', \(query\) => \{[^]*?if \(!matchesQuery\(r\.title, q\)\) continue;\n    out\.push\(id\);\n    if \(out\.length >= 100\) break;/);
   assert.ok(!/keys:(denied|undeny)/.test(main + preload), '열쇠 관리 화면이 없어 거절한 요청 목록·되돌리기 통로도 두지 않음');
   assert.ok(!/handle\('keys:(answer|grant|approve|deny)/.test(main) && !/vault\.answer\([^)]*\)[^\n]*handle\(/.test(main));
 });

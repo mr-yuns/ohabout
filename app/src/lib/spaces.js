@@ -39,6 +39,19 @@ export function elsewhereBadge(rooms, space) {
   return { count, waiting };
 }
 
+// 방 목록을 쪽으로 받는 중(설계 H4c)이면 받은 줄만으로는 '다른 곳'을 셀 수 없어 서버 counts(lib/roomFeed.js live)로 세요.
+// 다른 곳 = 모든 방(home) - 이 공간 채널(bySpace) - 이 공간에 보이는 1:1 대화(dmUnread·dmWaiting, dm.spaceIds 와 같은 규칙).
+// 전체 공간은 모든 방이 보이므로 받은 줄로 세던 그대로(0)예요. 서버가 dmUnread 를 주지 않으면 받은 줄로 세요.
+export function elsewhereFromCounts(counts, rooms, space) {
+  const here = counts?.bySpace?.[space?.id];
+  if (!counts || !space || space.isDefault || !here || here.dmUnread == null) return elsewhereBadge(rooms, space);
+  const waitingAll = Object.values(counts.bySpace || {}).reduce((n, b) => n + (b?.waiting || 0), 0);
+  return {
+    count: Math.max(0, counts.home - here.unread - here.waiting - here.dmUnread - here.dmWaiting),
+    waiting: waitingAll - here.waiting - here.dmWaiting > 0,
+  };
+}
+
 // 접속 알림에 온 사람이 내가 아는 공간 구성원인지. 모르는 사람이면(방금 가입이 승인됐거나 공간에 새로 들어온 사람) 공간 목록이 낡은 것이므로
 // 화면이 공간 목록을 다시 읽습니다("접속 중 N명"이 구성원 목록을 보고 세기 때문).
 // 공간 목록에 memberIds 가 하나도 없으면(새 서버, GET /api/spaces?members=0) 늘 안다고 봐요: 구성원 바뀜은 space.members 사건으로 와서 다시 읽을 필요가 없어요.

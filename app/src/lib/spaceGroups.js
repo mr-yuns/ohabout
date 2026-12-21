@@ -100,6 +100,15 @@ export function spaceGroups(rooms, spaces) {
   return { grouped: true, groups: [...(home ? [make(home)] : []), ...teamGroups] };
 }
 
+// 방 목록을 쪽으로 받는 중(설계 H4c)이면 접힌 묶음 배지를 받은 줄이 아니라 서버 공간 수(lib/roomFeed.js live)로 세요.
+// 묶음은 즐겨찾기가 아닌 채널만 담아요: 공간 수(unread)에서 즐겨찾기 채널(fav)과, 전체 워크스페이스면 1:1 대화(unread.dm, 공간 수에 전체로만 들어감)를 빼요.
+// live: roomFeed live() 값({ bySpace, unread }). 서버가 fav 를 주지 않으면(값 없음) 받은 줄로 센 값을 그대로 써요.
+export function liveGroupUnread(group, live) {
+  const b = group?.space ? live?.bySpace?.[group.space.id] : null;
+  if (!b || b.fav == null) return group?.unread || 0;
+  return Math.max(0, (b.unread || 0) - (b.fav || 0) - (group.space.isDefault ? live.unread?.dm || 0 : 0));
+}
+
 // 접힌 묶음 제목 오른쪽에 보일 합계 배지(접혀 있고 안 읽은 글이 있을 때만). 없으면 0.
 export const foldedBadge = (group, folded) => (folded && group.unread > 0 ? group.unread : 0);
 

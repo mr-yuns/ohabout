@@ -129,6 +129,8 @@ test('9 주 창이 없으면 메인이 message.created 를 직접 판단(화면�
   assert.match(main, /const tell = shouldTellMain\(msg\.data, room, me, \(store\.get\('prefs'\) \|\| \{\}\)\.notifyKeywords\);\n  if \(tell\) notify\(\{ kind: 'chat', \.\.\.tell \}\);/);
   assert.match(main, /send\('server:event', msg\);\n  watchRoomEvent\(msg\);/);
   assert.match(main, /if \(method === 'GET' && \(path === '\/api\/rooms' \|\| path === '\/api\/rooms\?dmSpaces=1'\)\) roomStates\.replace\(result\?\.rooms\);/);
+  // 쪽·ids= 로 받은 일부 목록은 합쳐요(받지 않은 방을 지우지 않게, 설계 H4c)
+  assert.match(main, /else if \(method === 'GET' && [^\n]*\(\?:limit=\|ids=\)[^\n]*\.test\(path\)\) roomStates\.merge\(result\?\.rooms\);/);
   assert.match(main, /handle\('ui:newMessage', \(e, info\) => \{\n[^\n]*\n  if \(e\.sender !== win\?\.webContents\) return true;/);
   assert.match(main, /\}, \{ sender: true \}\);\n\/\/ 승인 창의 답/);
 });
@@ -156,7 +158,9 @@ test('10 창을 닫아 둔 동안의 배지도 badgeCount 와 같은 규칙(방�
   assert.doesNotMatch(main, /badgeExtra\+\+/);
   assert.match(main, /app\.dock\?\.setBadge\(badgeAllowed\(store\.get\('prefs'\) \|\| \{\}\) \? badgeLabel\(badgeBase \+ badgeExtra\) : ''\)/);
   // 화면: 배지 끄기를 다시 켜면 다시 셉니다(dockBadge 가 의존값).
-  assert.match(app, /\}, \[rooms, user, prefs\.dnd, prefs\.notifications, prefs\.dockBadge\]\);/);
+  assert.match(app, /\}, \[rooms, liveHome, user, prefs\.dnd, prefs\.notifications, prefs\.dockBadge\]\);/);
+  // 쪽으로 받는 중(설계 H4c)이면 받은 줄 대신 서버 수(live)로, 같은 배지 규칙(badgeAllowed)을 따름
+  assert.match(app, /window\.room\.setBadge\(liveHome != null \? \(badgeAllowed\(prefs\) \? liveHome : 0\) : badgeCount\(rooms, prefs\)\)/);
 });
 
 test('11 내 차례·분담 요청·돌려보냄 macOS 알림을 누르면 진행 현황(flow)을, 단계 담당자 지목은 진행 단계(stages)를 엶', async () => {
@@ -203,9 +207,9 @@ test('13 "내 차례"에서 지금 보는 대화의 항목을 눌러도 창이 �
 
 test('14 방 목록을 받는 중·받지 못함을 "참여한 대화가 없어요"와 구분', () => {
   assert.match(app, /const \[roomsLoad, setRoomsLoad\] = useState\('loading'\);/);
-  assert.match(app, /setRooms\(shownRooms\(r\.rooms, tNow\)\);\n\s+setRoomsLoad\('ready'\);/);
+  assert.match(app, /return feed\.reset\(\{ touch \}\)\.then\(\(list\) => \{\n[^\n]*\n\s+setRoomsLoad\('ready'\);/);
   assert.match(app, /setRoomsLoad\(\(cur\) => \(cur === 'ready' \? cur : 'failed'\)\);/);
-  assert.match(app, /roomsLoad=\{roomsLoad\} onRefreshRooms=/);
+  assert.match(app, /roomsLoad=\{roomsLoad\} roomsMore=\{[^\n]*\} liveCounts=\{liveCounts\} onRefreshRooms=/);
   // 받지 못함: 목록 자리는 중립 한 줄, '목록을 불러오지 못했어요.'와 ↻ 는 앱 맨 위 안내 띠(2026-12-15)
   assert.match(app, /useScreenFail\(roomsLoad === 'failed' && !rooms\.length \? '목록을 불러오지 못했어요\.' : '', \(\) => retryRooms\(\)\)/);
   assert.match(sidebar, /const failed = <div className="side-empty side-first">아직 불러오지 못했어요\.<\/div>;/);
@@ -213,8 +217,8 @@ test('14 방 목록을 받는 중·받지 못함을 "참여한 대화가 없어�
   // 불러오는 중은 글 한 줄 대신 줄 모양의 뼈대(빛이 위에서 아래로 지나감). 화면 읽기에는 같은 글을 알림. 홈·채널·다이렉트 메시지 목록이 같은 뼈대
   assert.match(sidebar, /const loadingRows = roomsLoad === 'loading' && joined\.length === 0;/);
   assert.match(sidebar, /<div className="side-skeleton" role="status" aria-label="목록을 불러오고 있어요">/);
-  // 빈 상태는 다 받은 뒤 그 목록의 종류가 하나도 없을 때만
-  assert.equal((sidebar.match(/\{roomsLoad === 'ready' && ofKind\.length === 0 && \(/g) || []).length, 2);
+  // 빈 상태는 다 받은 뒤 그 목록의 종류가 하나도 없을 때만(쪽으로 받는 중이면 아직 받지 않은 방이 있을 수 있어 보이지 않음, 설계 H4c)
+  assert.equal((sidebar.match(/\{roomsLoad === 'ready' && ofKind\.length === 0 && !roomsMore && \(/g) || []).length, 2);
 });
 
 test('15 서버 앞단이 5xx 를 주면 네트워크 안내가 아니라 "서버가 잠시 응답하지 않아요"', async (t) => {

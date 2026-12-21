@@ -118,6 +118,7 @@ import { Content, FILE_MAX, TEXT_MAX } from './content.mjs';
 import { KeyStore, restoreSaved } from './keyStore.mjs';
 import { TrustStore } from './trustStore.mjs';
 import { SearchIndex, searchFilter } from './searchIndex.mjs';
+import { matchesQuery } from './choseong.mjs';
 import { assistNote, startAskRun } from './askRun.mjs';
 import { createAskSession, joinedRoomsOf } from './askTools.mjs';
 import { askNoticeKey } from '../core/appActions.mjs';
@@ -3061,6 +3062,8 @@ handle('api', async (rawMethod, rawPath, rawBody) => {
     const result = await content.request(method, path, body);
     assertSession();
     if (method === 'GET' && (path === '/api/rooms' || path === '/api/rooms?dmSpaces=1')) roomStates.replace(result?.rooms); // 창을 닫은 뒤 새 글 알림·배지를 판단할 때 씀
+    // 쪽으로 받은 방 목록·ids= 로 받은 방(설계 H4c)은 전체가 아니라 합쳐요(받지 않은 방의 상태를 지우지 않게). 창을 닫으면 전체를 다시 읽어요(refreshRoomStates).
+    else if (method === 'GET' && /^\/api\/rooms\?(?!.*archived=1)(?=.*(?:limit=|ids=))/.test(path)) roomStates.merge(result?.rooms);
     if (leaving) dropRoomCopy(Number(leaving[1]), roomCopyDeps());
     return updateProfile(result);
   } catch (e) {
@@ -4657,6 +4660,20 @@ handle('svcBots:approve', (e, askId, answer) => {
 handle('search:thread', (roomId, rootId) => {
   needUser();
   return searchFill.prepareThread(roomNo(roomId), idNo(rootId, 'messageNo'));
+});
+// 찾기 창(⌘K)의 채널·1:1 대화 이름 찾기(설계 H4c): 화면은 방 목록을 쪽으로 받아 아직 받지 않은 방이 있어요. 이 Mac 의 검색 색인이 아는 방
+// (내가 참여한 모든 방, searchFill.mjs 가 받아 둠) 가운데 이름이 맞는 방 번호를 최대 100개 줘요. 화면이 그 방 줄을 ids= 로 받아 보여 줘요.
+handle('search:rooms', (query) => {
+  needUser();
+  const q = cleanText(query, 200, 'searchText');
+  const out = [];
+  if (!q.trim()) return out;
+  for (const [id, r] of search.rooms) {
+    if (!matchesQuery(r.title, q)) continue;
+    out.push(id);
+    if (out.length >= 100) break;
+  }
+  return out;
 });
 // 찾기 창의 안내에 쓰는 상태: 지난 글을 아직 받는 중인지, 찾을 수 있는 글이 몇 건인지, 이 Mac 에 잠가 두고 있는지
 handle('search:status', () => ({ filling: searchFill.busy, messages: search.count, saved: search.persistent }));

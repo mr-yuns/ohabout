@@ -50,7 +50,7 @@ test('앱: 대표 회사 관리자가 아직 정하지 않았으면 필수 화�
   const app = fs.readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
   assert.match(app, /!setupOpen && org\?\.me\?\.orgRole === 'main' && org\.isPublic !== true && 'homeSpace' in org && !org\.homeSpace/);
   assert.match(app, /<OrgHomeGate room=\{room\} org=\{org\}/);
-  assert.match(app, /target\.dm \? dmSpaceOf\(target, list\)/);
+  assert.match(app, /row\.dm \? dmSpaceOf\(row, list\)/); // 받은 줄이든 ids= 로 물은 줄이든 같은 fit(row)(설계 H4c)
   const me = fs.readFileSync(new URL('../src/ui/Me.jsx', import.meta.url), 'utf8');
   assert.match(me, /room\.api\('PATCH', '\/api\/org\/settings', \{ companyOnly: on \}\)/);
   // 계정마다 회사 전용으로 바꾸기는 사람 일이라 사용자 관리(OrgPeople)로 옮겼어요(D9)

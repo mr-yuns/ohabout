@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { openDb } from '../src/db.js';
+import { DatabaseSync } from 'node:sqlite';
+import { eraseAccountData, openDb } from '../src/db.js';
 import { ROOMS_SQL, ROOMS_BY_IDS_SQL, ROOM_STATS_SQL } from '../src/server.js';
 import { OLD_ROOMS_SQL, PRE_H4A_ROOMS_SQL, addBlocks, addLatestEdges, fillRooms, roomRows } from '../scripts/rooms-fixture.mjs';
 
@@ -215,10 +216,83 @@ test('H4a: 번호로 고른 줄(ROOMS_BY_IDS_SQL)과 쪽 받기 첫 단계(ROOM_
       assert.deepEqual(stats.map((r) => r.id), full.map((r) => r.id));
       for (const [i, r] of stats.entries()) {
         const f = full[i];
-        assert.deepEqual([r.active_at, r.unread, r.thread_unread, r.open_requests, r.favorite, r.muted, r.updated_at],
-          [f.active_at, f.unread, f.thread_unread, f.open_requests, f.favorite, f.muted, f.updated_at]);
+        assert.deepEqual([r.active_at, r.unread, r.thread_unread, r.open_requests, r.mentions, r.favorite, r.muted, r.updated_at],
+          [f.active_at, f.unread, f.thread_unread, f.open_requests, f.mentions, f.favorite, f.muted, f.updated_at]);
       }
     }
   }
   db.close();
+});
+
+// P2 재검토에서 남긴 시험(설계 7장): 계정 지우기는 글을 지운 표시(deleted)·빈 본문·meta 의 questionId 만 남겨요. 적어 둔 마지막 글(latest_*)은 그대로이고
+// 목록의 activeAt·순서·모든 값이 고치기 직전 SQL 과 같아야 해요(지운 글도 지금 식처럼 마지막 글로 셈).
+test('H4a: 계정을 지운 뒤에도 activeAt·순서·모든 값이 고치기 직전 SQL 과 같음(지운 사람이 마지막 글을 쓴 방 포함)', () => {
+  const seen = { erased: 0, latestByErased: 0, rows: 0 };
+  for (const seed of [7, 8, 9]) {
+    const db = openDb(':memory:');
+    fillRooms(db, { seed, users: USERS, rooms: 24, messages: 3000, memberRate: 0.6, realistic: false });
+    addBlocks(db, { seed, users: USERS });
+    addLatestEdges(db, { seed });
+    if (!db.prepare("SELECT 1 AS x FROM meta WHERE key = 'server_id'").get()) db.prepare("INSERT INTO meta (key, value) VALUES ('server_id', 'test-server')").run();
+    // 마지막 글을 가장 많이 쓴 두 사람을 지워요(그 방들의 latest_author 가 지운 계정이 돼요)
+    const authors = db.prepare('SELECT latest_author AS id, COUNT(*) AS n FROM rooms WHERE latest_id > 0 GROUP BY latest_author ORDER BY n DESC LIMIT 2').all().map((r) => r.id);
+    for (const id of authors) {
+      seen.latestByErased += db.prepare('SELECT COUNT(*) AS n FROM rooms WHERE latest_author = ?').get(id).n;
+      assert.equal(eraseAccountData(db, id, new Date().toISOString(), Buffer.alloc(32, 7)), true);
+      seen.erased += 1;
+    }
+    assert.ok(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE deleted = 1').get().n > 0, '지운 글이 있어야 해요');
+    const before = db.prepare(PRE_H4A_ROOMS_SQL);
+    const after = db.prepare(ROOMS_SQL);
+    for (let user = 1; user <= USERS; user++) {
+      if (authors.includes(user)) continue;
+      for (const archived of [false, true]) {
+        const want = roomRows(before, user, archived);
+        assert.deepEqual(roomRows(after, user, archived), want, `씨앗 ${seed}, 사용자 ${user}, 보관 ${archived}`);
+        seen.rows += want.length;
+      }
+    }
+    db.close();
+  }
+  assert.ok(seen.erased >= 6 && seen.latestByErased > 10 && seen.rows > 100, JSON.stringify(seen));
+});
+
+// P2 재검토에서 남긴 시험: 처음 열 때 한 번 채우기(migrateRoomLatest)가 실패하면 되돌려요. 표시(meta rooms_active_1)도 남기지 않아
+// 다음에 열 때 다시 채우고, 그 값은 트리거가 적은 값과 같아요.
+test('H4a: 한 번 채우기가 실패하면 칸·표시를 되돌리고, 고친 뒤 다시 열면 채움', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ohabout-rooms-latest-fail-'));
+  try {
+    const path = join(dir, 'rooms.db');
+    let db = openDb(path);
+    fillRooms(db, { seed: 33, users: USERS, rooms: 20, messages: 2000, memberRate: 0.6, realistic: false });
+    addLatestEdges(db, { seed: 33 });
+    const snap = (d) => d.prepare('SELECT id, latest_at, latest_id, latest_author, latest_kind, latest_qid FROM rooms ORDER BY id').all();
+    const byTrigger = snap(db);
+    assert.ok(byTrigger.filter((r) => r.latest_id > 0).length > 10);
+    // 채우기 전 DB 로 돌린 뒤, 방 줄을 고치는 UPDATE 가 실패하게(채우기 도중 오류 흉내) 막는 트리거를 둬요
+    db.exec(`DELETE FROM meta WHERE key = 'rooms_active_1';
+      UPDATE rooms SET latest_at = NULL, latest_id = 0, latest_author = NULL, latest_kind = NULL, latest_qid = 0;
+      CREATE TRIGGER fail_fill BEFORE UPDATE OF latest_id ON rooms WHEN NEW.id = (SELECT MAX(id) FROM rooms) BEGIN SELECT RAISE(ABORT, 'fill failed'); END;`);
+    const empty = snap(db);
+    db.close();
+    assert.throws(() => openDb(path), /fill failed/);
+    db = new DatabaseSync(path);
+    assert.deepEqual(snap(db), empty);
+    assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'rooms_active_1'").get(), undefined, '실패하면 표시를 남기지 않아요');
+    // 채우기(UPDATE)는 끝났는데 표시 적기가 실패해도 채운 값까지 되돌려요(한 묶음): 반만 채운 채 '다 채움'으로 보이지 않게
+    db.exec(`DROP TRIGGER fail_fill;
+      CREATE TRIGGER fail_mark BEFORE INSERT ON meta WHEN NEW.key = 'rooms_active_1' BEGIN SELECT RAISE(ABORT, 'mark failed'); END;`);
+    db.close();
+    assert.throws(() => openDb(path), /mark failed/);
+    db = new DatabaseSync(path);
+    assert.deepEqual(snap(db), empty, '표시를 못 적으면 채운 칸도 되돌려요');
+    db.exec('DROP TRIGGER fail_mark');
+    db.close();
+    db = openDb(path);
+    assert.deepEqual(snap(db), byTrigger);
+    assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'rooms_active_1'").get().value, String(byTrigger.filter((r) => r.latest_id > 0).length));
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
