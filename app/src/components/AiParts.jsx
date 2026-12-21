@@ -103,7 +103,8 @@ function StatusMark({ status, kind = '' }) {
 // 머리 줄은 글 길이만큼만 차지하고 펼침 표시(⌄)는 글 바로 뒤에 둡니다(넓은 창에서 줄 끝으로 떨어져 보이지 않게).
 // extra: 머리글 오른쪽에 둘 단추(머리글 단추 안에 단추를 넣지 않게 옆에 둡니다)
 // match: 대화 안 찾기의 찾는 말이 든 칸(찾는 동안 펼침)
-function Fold({ k, head, children, initial = false, className = '', extra = null, match = false, caretFirst = false }) {
+// 보조 에이전트 상세(AgentPane)의 한 일 묶음 줄도 이 줄을 써요.
+export function Fold({ k, head, children, initial = false, className = '', extra = null, match = false, caretFirst = false }) {
   const [own, toggle] = useOpen(k, initial);
   const open = own || match;
   const btn = (
