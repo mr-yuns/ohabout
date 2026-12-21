@@ -59,12 +59,13 @@ export function RoomTile({ id, title, size = 20 }) {
 
 // 기다리는 동안의 짧은 글(스피너 + "~하는 중", 300ms 뒤에 보임). 폰과 함께 쓰는 부품도 쓰게 따로 둔 파일에서 다시 내보내요.
 export { default as LoadingText } from './components/LoadingText.jsx';
+export { WorkSpin } from './ui/WorkSpin.jsx'; // 'AI가 일하는 중' O 고리(폰과 공용)
 
 // 유리 공용 부품(2026-12 글라스 개편, 폰과 같은 파일 ui/glass.jsx · ui/glass.css). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
 export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from './ui/glass.jsx';
 export { SLIDE_ITEM, SlideGroup, StepRange } from './ui/slide.jsx'; // 고르는 부품의 공용 움직임(폰과 공용)
 
-// 상태 점(움직이지 않아요): 내 차례 주황, 실패 빨강, 연결됨 초록 등. '일하는 중'은 점 대신 .spin.sm.accent 를 써요(loading.css).
+// 상태 점(움직이지 않아요): 내 차례 주황, 실패 빨강, 연결됨 초록 등. 'AI가 일하는 중'은 점 대신 <WorkSpin/>(O 고리, loading.css F)를 써요.
 // tone 'new' 는 새 글만 있음을 알리는 회색 점(--dot, ui/glass.css). 숫자가 필요한 '나를 부름'은 CountBadge(빨간 숫자)를 써요.
 export function Dot({ tone = 'idle' }) {
   return <i className={`dot ${tone}`} />;

@@ -25,7 +25,7 @@
 .task-trailing { flex: none; display: flex; align-items: flex-end; flex-direction: column; gap: 8px; padding-top: 4px; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 /* 새 답변: 제목 굵게 + 줄 끝 강조색 점 하나(Mac 목록과 같은 표시). 시각은 다른 줄과 같은 색이에요(같은 뜻을 두 번 말하지 않게). */
 .task-unread { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
-/* 일하는 중: 시각 아래 강조색 작은 스피너 하나(.spin.md.accent, Mac 목록 줄의 SessionStatus 와 같은 자리·뜻). 새 답변 점과 같은 자리예요. */
+/* 일하는 중: 시각 아래 일하는 중 O 고리 하나(Spinner accent → .spin.md.work, Mac 목록 줄의 SessionStatus 와 같은 자리·뜻). 새 답변 점과 같은 자리예요. */
 .task-agent-group h2 { color: var(--ink); }
 .large-text .task-symbol { display: none; }
 .large-text .task-line { flex-wrap: wrap; }

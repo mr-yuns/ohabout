@@ -308,14 +308,15 @@ div.stage-item { cursor: default; }
 .pick-wrap > .msg { pointer-events: none; }
 .pick-wrap.off > .msg { opacity: .45; }
 .pick-wrap .msg-role { display: none; } /* 고르는 동안 좁아진 이름 줄에서 역할 꼬리표는 숨김 */
-.pick-wrap.on { background: var(--accent-soft); }
-/* 고르는 동안 왼쪽 동그라미 자리(32px)만큼 좁아지므로 내 글 말풍선은 78% 대신 넓게 써요. 고른 줄 바탕과 같은 색이 되지 않게 말풍선을 한 단계 진하게 둬요. */
+.pick-wrap.on { background: var(--accent-bg); } /* 고른 줄은 옅게(Mac 과 같음). 이어서 고른 줄은 틈 없이 한 덩어리 */
+/* 고르는 동안 왼쪽 동그라미 자리(32px)만큼 좁아지므로 내 글 말풍선은 78% 대신 넓게 써요. 고른 줄 바탕 위에서도 말풍선이 보이게 한 단계 진하게 둬요(Mac 과 같은 색). */
 .room-screen .pick-wrap .msg.mine > .msg-main { max-width: 100%; }
 .room-screen .pick-wrap .msg.mine > .msg-face { display: none; } /* 고르는 동안 오른쪽 빈 얼굴 자리도 비워 말풍선에 줘요 */
-.room-screen .pick-wrap.on .mine-bubble { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+.room-screen .pick-wrap.on .mine-bubble { background: color-mix(in srgb, var(--accent) 6%, var(--accent-soft)); }
 .pick-row { position: absolute; inset: 0; z-index: 2; width: 100%; padding: 0; border: 0; background: none; }
-.pick-mark { position: absolute; left: 12px; top: 12px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--field-edge); border-radius: 50%; background: var(--surface); color: var(--on-accent); }
+.pick-mark { position: absolute; left: 12px; top: 8px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--field-edge); border-radius: 50%; background: var(--surface); color: var(--on-accent); }
 .pick-wrap.on .pick-mark { border-color: var(--accent); background: var(--accent); }
+.pick-wrap:has(> .msg.cont:not(.mine)) .pick-mark { top: 13px; } /* 동그라미는 그 줄 첫 글줄 가운데에: 묶음 첫 글은 이름 줄, 이어 쓴 글은 말풍선 안 첫 줄(남의 말풍선은 안쪽 여백이 더 커요) */
 .pick-bar { flex: none; margin: 0 calc(12px + var(--right)) 0 calc(12px + var(--left)); padding: 8px 0 calc(4px + var(--bottom)); } /* 끝선은 메시지 판·입력칸과 같게 */
 .pick-bar-row { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .pick-count { color: var(--sub); font-size: var(--fs-md); }

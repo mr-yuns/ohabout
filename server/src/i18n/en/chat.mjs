@@ -95,6 +95,7 @@ export default {
     renameFailed: "Couldn't rename the channel.",
     channelName: 'Channel name',
     rename: 'Rename channel',
+    openSpace: 'Switch to the {name} workspace',
     favorite: 'Favorite',
     favoriteMark: 'Favorite channel',
     questionContext: 'Recent messages are used as context when researching questions here.',

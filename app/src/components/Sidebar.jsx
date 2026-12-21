@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sameProps } from '../lib/sameProps.js';
-import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, SlideGroup } from '../ui.jsx';
+import { Avatar, Icon, IconButton, Menu, MenuItem, RoomTile, SlideGroup, WorkSpin } from '../ui.jsx';
 import { ROOM_SORTS, readAllTargets, readRoomSort, sortRooms, writeRoomSort } from '../lib/roomSort.js';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
@@ -18,6 +18,7 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { useBusyHold } from '../lib/busyBar.js';
 import { edgeFade } from '../lib/edgeFade.js';
 import PullRefresh from './PullRefresh.jsx';
 
@@ -142,7 +143,7 @@ const RoomRow = memo(function RoomRow({ r, user, active, online, ai, draft, onSe
           {/* 내 AI·나를 부른 글·쓰던 글 표시(이 Mac 에서만 보임). 마우스를 올리면 무슨 표시인지 알려 줍니다. */}
           {marks.map((k) => (
             <span key={k.kind} className={`room-mark ${k.kind}`} title={k.title} aria-label={k.title}>
-              {k.kind === 'wait' ? <Icon.Shield size={12} /> : k.kind === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : k.kind === 'draft' ? <Icon.Edit size={12} /> : <><Icon.At size={12} />{k.n > 1 ? (k.n > 99 ? '99+' : k.n) : ''}</>}
+              {k.kind === 'wait' ? <Icon.Shield size={12} /> : k.kind === 'busy' ? <WorkSpin /> : k.kind === 'draft' ? <Icon.Edit size={12} /> : <><Icon.At size={12} />{k.n > 1 ? (k.n > 99 ? '99+' : k.n) : ''}</>}
             </span>
           ))}
           {r.openRequests > 0 && <span className="badge accent">{t('space.menu.decisions', { n: r.openRequests })}</span>}
@@ -257,6 +258,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 모두 읽음으로 표시: 지금 보이는 범위(고른 워크스페이스·그 목록·즐겨찾는 그룹)의 안 읽은 방(lib/roomSort.js)
   const unreadIds = readAllTargets(list === 'home' ? home.unread : groupSel ? inGroupRooms : ofKind);
   const loadingRows = roomsLoad === 'loading' && joined.length === 0;
+  useBusyHold(loadingRows); // 처음 불러오는 동안: 뼈대와 함께 통합 검색창 아래 막대(lib/busyBar.js)
   // 목록 맨 위에서 위로 더 당기면 방 목록·워크스페이스를 다시 읽어요(U-028). 알림 목록은 자기 당기기를 따로 가져요. 실패하면 보이던 목록은 두고 맨 위 한 줄.
   const pull = usePullRefresh(async () => { await onRefreshRooms(); }, { scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms || loadingRows });
   const failedRows = roomsLoad === 'failed' && joined.length === 0;

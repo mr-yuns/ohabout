@@ -1950,6 +1950,9 @@ test('일하는 중 지금 보내기(폰): info.steer 인 Mac 만 solo.send·roo
   assert.deepEqual(slimExtra({ steer: 'now' }, 9), { steer: 'now', at: 9 });
   assert.deepEqual(slimExtra({ steer: 'plan' }, 9), { steer: 'plan', at: 9 });
   assert.deepEqual(slimExtra({ steer: 'other' }, 9), {});
+  // 지금 통로의 플랫폼(폰이 첫 대기 요청의 queueAi 와 견줘요). 통로가 닫혔으면 싣지 않아요
+  assert.deepEqual(slimExtra({ steer: 'now', steerAi: 'codex' }, 9), { steer: 'now', steerAi: 'codex', at: 9 });
+  assert.deepEqual(slimExtra({ steerAi: 'codex' }, 9), {});
 });
 
 test('대기 요청(폰): 수와 보류하지 않은 첫 요청을 지금 끼워 넣을 수 있는지만 보내고(글·첨부 없음), 바뀌면 queue 이벤트', async () => {
@@ -1997,6 +2000,8 @@ test('지금 보내기(폰) 마무리: 끼워 넣으면 그 폰이 받아 두고
   // 대기 줄 모양에 첫 요청 번호(끼워 넣을 수 있을 때만)
   assert.deepEqual(queueView([{ id: 'h', kind: 'chat', held: true, canSteer: true }, { id: 'q2', kind: 'chat', canSteer: true }]), { queued: 2, queueSteer: true, queueNext: 'q2' });
   assert.deepEqual(queueView([{ id: 'q3', kind: 'chat' }]), { queued: 1 });
+  // 첫 요청을 받을 플랫폼(steerAi)도 실어요: 폰이 Mac 대기 줄과 같은 steerFits 로 지금 통로와 견줘요
+  assert.deepEqual(queueView([{ id: 'q4', kind: 'chat', canSteer: true, steerAi: 'claude', text: 'SECRET' }]), { queued: 1, queueSteer: true, queueNext: 'q4', queueAi: 'claude' });
 });
 
 test('remoteSteerDeps(main.mjs 의 폰 지금 보내기 실행부): 숫자 범위는 채널·글은 홈 대화로 나누고, 첫 대기 요청은 보류·종류·canSteer·폰이 본 번호를 확인해 넣음(빨리 두 번 눌러도 다음 요청은 넣지 않음)', async () => {

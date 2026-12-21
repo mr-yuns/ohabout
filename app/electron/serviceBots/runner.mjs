@@ -43,9 +43,9 @@ import { authorLabelOf } from '../../core/botName.mjs';
 import { quoteOf, quoteWho } from '../../core/quotes.mjs';
 import { getLocale, has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트(한국어), t: 이 Mac 의 사람에게만 보이는 글. 방·기록에 남는 글은 wT(쓴 사람 언어)
 import {
-  LOCAL_SOURCES, MORE_MAX, SVC_PERMISSIONS, capPermission, cleanSettings, permissionRank, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
+  LOCAL_SOURCES, MORE_MAX, SVC_PERMISSIONS, capPermission, cleanSettings, lenientAccess, permissionRank, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
-import { FORCED_REASON, FORCED_TOOLS, forcedApproval, outboundCodes } from './extGuard.mjs';
+import { FORCED_REASON, FORCED_TOOLS, askTarget, forcedApproval, forcedRequest, outboundCodes } from './extGuard.mjs';
 import { replyBack, replyText, shouldReply } from './connectTools.mjs';
 import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
 import { sharedText } from '../../core/l10n.mjs';
@@ -908,7 +908,8 @@ export class SvcRunner extends EventEmitter {
           platform: settings.platform, mode, permission, cwd, readDirs, readOnlyDirs, prompt, system, model: settings.model, effort: settings.effort, foreign,
           // 이 서비스 밖 사람이 시작한 실행(메일·웹훅 등 외부 출처의 안전 모드, 이은 외부 계정으로 주인이 부른 것이 아님): ACP 는 도구를 하나도 쓰지 않게 해요(execute.mjs toolless, 보안 검토 2)
           toolless: mode === 'safe' && (job.item?.kind === 'webhook' || (job.item?.kind === 'ext' && !(job.item.askerId != null && Number(job.item.askerId) === Number(this.me()?.userId)))),
-          askApproval: (req) => this.#ask(job, this.#forced(req)), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
+          // 까닭 붙이기도 실행부와 같은 규칙: '나 대신 판단'·'모든 권한'이면 판정할 수 없는 명령은 강제 승인이 아니에요(그 방식이 물은 것)
+          askApproval: (req) => this.#ask(job, this.#forced(req, { unsureToo: !(mode === 'owner' && lenientAccess(settings.platform, permission)) })), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
           forceAsk: forcedApproval,
         });
         job.usage = addUsage(job.usage, r.usage);
@@ -1018,11 +1019,12 @@ export class SvcRunner extends EventEmitter {
     await this.#editCard(job, state === 'needs_owner' ? cardNote({ state, waitFor }) : cardNote({ state: 'running', step: job.step, steps: job.steps.slice(0, -1) }), { now: true });
   }
 
-  /** 실행부가 물은 승인이 바깥 쓰기(병합·force push·메일 보내기 등)면 까닭을 붙이고 기억하지 않게(결정 19) */
-  #forced(req) {
+  /** 실행부가 물은 승인이 바깥 쓰기(병합·force push·메일 보내기 등)면 까닭을 붙이고 기억하지 않게(결정 19). 요청 모양은 플랫폼마다 달라 forcedRequest 로 봐요. */
+  #forced(req, opts = {}) {
     if (req?.forced) return req;
-    const f = forcedApproval(req?.tool, req?.input ?? req);
-    return f ? { ...req, reason: `${f.what} · ${f.reason}${req?.reason ? `\n${req.reason}` : ''}`, noRemember: true, forced: true } : req;
+    const f = forcedRequest(req, opts);
+    // why: 앱이 붙인 까닭, agentReason: 에이전트가 적은 까닭(확인 카드가 따로 보여요, 보안 검토 L2). reason 은 가운데 창·폰이 쓰는 이어 붙인 글
+    return f ? { ...req, why: `${f.what} · ${f.reason}`, agentReason: req?.agentReason ?? req?.reason ?? '', reason: `${f.what} · ${f.reason}${req?.reason ? `\n${req.reason}` : ''}`, noRemember: true, forced: true } : req;
   }
 
   /** push·PR 전 주인 확인(H1). 묻지 않아도 되면 true. 허용은 'once' 만(기억하지 않음). */
@@ -1166,8 +1168,15 @@ export class SvcRunner extends EventEmitter {
    */
   async #ask(job, req) {
     const { item } = job;
+    // 확인 카드(봇 대화·홈 탭)는 앱이 꺼낸 명령·대상(target)과 앱이 붙인 까닭(why)을 먼저, 에이전트가 적은 까닭(agentReason)은 따로 보여요(보안 검토 L2).
+    // 따로 나눠 오지 않은 요청: 앱이 만든 확인(강제 승인·waitId·svc 종류)의 reason 은 앱 글, 그 밖은 에이전트가 적은 글로 봐요.
+    const appMade = !!(req.forced || req.waitId || /^svc/.test(String(req.kind || '')));
+    const split = req.why !== undefined || req.agentReason !== undefined;
     const ask = {
       id: ++this.askSeq, botId: item.botId, botName: job.botName, runId: item.runId, roomId: job.roomId, where: job.where || '', kind: req.kind || 'tool', tool: String(req.tool || ''), reason: String(req.reason || '').slice(0, 2000),
+      target: String(askTarget(req) || '').slice(0, 2000),
+      why: String((split ? req.why : appMade ? req.reason : '') || '').slice(0, 2000),
+      agentReason: String((split ? req.agentReason : appMade ? '' : req.reason) || '').slice(0, 2000),
       createdAt: new Date(this.now()).toISOString(), approvalId: null,
     };
     this.askMap.set(ask.id, ask);
@@ -1179,7 +1188,8 @@ export class SvcRunner extends EventEmitter {
     try {
       const signal = req.signal ? AbortSignal.any([req.signal, job.ac.signal]) : job.ac.signal;
       return await this.askApproval({
-        ...req, roomId: job.roomId ?? undefined, roomTitle: job.roomTitle || t('notes.local.svc.roomTitle', { name: job.botName }), ai: job.platform, noRemember: true, signal,
+        // 가운데 승인 창도 카드와 같은 차례로 그리게 앱이 꺼낸 대상·앱이 붙인 까닭·에이전트가 적은 까닭을 나눠 넘겨요(재검토 N6)
+        ...req, target: ask.target, why: ask.why, agentReason: ask.agentReason, roomId: job.roomId ?? undefined, roomTitle: job.roomTitle || t('notes.local.svc.roomTitle', { name: job.botName }), ai: job.platform, noRemember: true, signal,
         svcBot: { botId: item.botId, botName: job.botName, runId: item.runId, askId: ask.id, ...(job.where ? { where: job.where } : {}) },
         onRequest: (it) => { ask.approvalId = it?.id ?? null; this.emit('asks', this.asks()); try { req.onRequest?.(it); } catch {} },
       });

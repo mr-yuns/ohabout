@@ -134,7 +134,7 @@
    탭에 들어올 때마다 Mac 에서 목록을 다시 받습니다. 보던 목록은 바로 보이고, 받기가 300ms 를 넘으면
    머리 줄 아래 가는 막대(.load-bar, 공용 @app/loading.css) 하나만 흐릅니다. 줄 위로는 아무것도 흐르지 않아요.
    여기서는 막대의 자리만 정해요(머리 줄 바로 아래 선 위에 겹침). 새로 온 줄은 차례로 떠오릅니다(.row-enter, @app/lib/arrivals.js).
-   일하는 중인 대화는 줄 오른쪽 시각 아래 강조색 작은 스피너(.spin.md.accent) 하나로 알려요(tasks.css .task-trailing). */
+   일하는 중인 대화는 줄 오른쪽 시각 아래 일하는 중 O 고리(.spin.md.work) 하나로 알려요(tasks.css .task-trailing). */
 .task-screen > .load-bar { flex: none; margin-top: -2px; z-index: 4; }
 /* 승인 대기 띠는 위에서 내려오며 나타납니다. */
 

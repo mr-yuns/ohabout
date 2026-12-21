@@ -16,7 +16,6 @@ fs.writeFileSync(entry, [
   exp('I18nProvider', 'lib/i18n.jsx'),
   exp('QuitWaitStrip, UpdateStrip', 'components/AppStrips.jsx'),
   exp('default as AppNotice', 'components/AppNotice.jsx'),
-  exp('default as ListFind', 'components/ListFind.jsx'),
   exp('default as LoadingText', 'components/LoadingText.jsx'),
   exp('default as ManageStrip', 'components/ManageStrip.jsx'),
   exp('default as PaneBack', 'components/PaneBack.jsx'),
@@ -61,6 +60,7 @@ fs.writeFileSync(entry, [
   exp('newMessageToast', 'lib/newMessage.js'),
   exp('zoomLabel', 'lib/previewZoom.js'),
   exp('upEditOldRange', 'lib/upEdit.js'),
+  exp('default as SearchPalette, ScopeChip, AgentTaskRow, HistoryFindRow, SvcBotRow', 'dialogs/SearchPalette.jsx'),
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
 const out = path.join(dir, 'bundle.mjs');
@@ -97,11 +97,6 @@ test('알림 줄·연결 띠·찾기 칸·불러오는 글', () => {
   assert.match(connEn, /Disconnected from the server[\s\S]*<\/i>Refresh<\/button>/);
   noHangul(connEn, 'app notice conn en');
   noHangul(draw('en', m.AppNotice, { notice: { kind: 'fail', tone: 'warn', text: '' }, onRefresh() {} }), 'app notice fail en');
-  assert.match(draw('ko', m.ListFind, { value: 'a', onChange() {} }), /placeholder="검색"[^>]*aria-label="검색"/);
-  assert.match(draw('ko', m.ListFind, { value: 'a', onChange() {} }), /aria-label="검색어 지우기"/);
-  const find = draw('en', m.ListFind, { value: 'a', onChange() {} });
-  assert.match(find, /Clear search/);
-  noHangul(find, 'list find en');
   assert.match(draw('ko', m.LoadingText), /불러오는 중/);
   assert.match(draw('en', m.LoadingText), /Loading/);
   assert.match(draw('ko', m.ManageStrip, { job: { action: 'archive', done: 1, total: 3 }, onStop() {} }), /중지/);
@@ -386,4 +381,29 @@ test('알림·영어 복수형·상태 문구', () => {
   assert.equal(as('ko', () => m.LOCKED_SHORT.waiting), '메시지를 기다리는 중');
   assert.equal(as('en', () => m.LOCKED_SHORT.waiting), 'Waiting for messages');
   assert.equal(as('en', () => m.decisionHelp('tech')), 'Answer with Feasible, Feasible with conditions, or Not feasible');
+});
+
+test('⌘K 의 에이전트 작업·서비스 봇 줄과 범위 칩(목록 위 찾기 칸 대신, 2026-12-21)', () => {
+  const row = { key: 'k1', name: 'Fix checkout', cwd: '/w/shop', ai: 'claude', at: Date.UTC(2026, 11, 20, 9) };
+  const one = { id: 'p-0', row, query: 'check', onPick() {}, onChoose() {} };
+  assert.match(draw('ko', m.AgentTaskRow, one), /palette-name[^>]*>[\s\S]*check[\s\S]*palette-meta">Claude Code · shop</);
+  const hit = { ...one, hit: { entryId: 'e1', snippet: 'check the retry' } };
+  assert.match(draw('ko', m.AgentTaskRow, hit), /palette-item two[\s\S]*palette-snippet/);
+  noHangul(draw('en', m.AgentTaskRow, hit), 'agent task row en');
+  assert.match(draw('ko', m.HistoryFindRow, { id: 'p-1', query: '재시도' }), /작업 기록에서 ‘재시도’ 찾기/);
+  const find = draw('en', m.HistoryFindRow, { id: 'p-1', query: 'retry' });
+  assert.match(find, /Search task history for &quot;retry&quot;/);
+  noHangul(find, 'history find row en');
+  const bot = { id: 'b1', name: 'Deploy bot', handle: 'deploy' };
+  assert.match(draw('en', m.SvcBotRow, { id: 'p-2', b: bot, query: 'dep' }), /palette-meta">@deploy</);
+  assert.match(draw('ko', m.ScopeChip, { text: '에이전트 작업', className: 'agent-scope' }), /class="scope-chip agent-scope"[\s\S]*aria-label="전체에서 검색"/);
+  const chip = draw('en', m.ScopeChip, { text: 'Agent tasks', className: 'agent-scope' });
+  assert.match(chip, /aria-label="Search everywhere"/);
+  noHangul(chip, 'scope chip en');
+  // 이어 가기·기존 작업 열기로 연 ⌘K: 범위 칩과 그 범위의 안내 글
+  const pal = (locale) => draw(locale, m.SearchPalette, { rooms: [], space: null, onClose() {}, onOpen() {}, agentScope: true, onAgent() {} });
+  assert.match(pal('ko'), /scope-chip-text">에이전트 작업<[\s\S]*placeholder="작업 이름이나 작업 기록으로 검색"/);
+  const palEn = pal('en');
+  assert.match(palEn, /scope-chip agent-scope[\s\S]*placeholder="Search by task name or task history"/);
+  noHangul(palEn, 'palette agent scope en');
 });

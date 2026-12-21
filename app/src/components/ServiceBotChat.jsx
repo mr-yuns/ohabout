@@ -1,11 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, BusyButton, Icon } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Icon, WorkSpin } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
-import { SvcAvatar, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
+import { SvcAskRow, SvcAvatar, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import { PermissionChip, PlatformModelChip, TargetChip, useSaveBotSettings } from './ServiceBotChips.jsx';
 import { clock, dayLabel, sameDay } from '../lib/format.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
-import { setupCard, setupCardsOf, settingsPatch, starterAsks } from '../lib/serviceBots.js';
+import { askKindName, setupCard, setupCardsOf, settingsPatch, starterAsks } from '../lib/serviceBots.js';
 import { ruleEvents, setupDone } from '../../core/serviceBotSetup.mjs';
 import { failText, svcWaitText } from '../lib/svcText.js';
 import { GithubConnect, useGithubBot } from './ServiceBotGithub.jsx';
@@ -20,6 +20,8 @@ import PullRefresh from './PullRefresh.jsx';
 // 봇 자세히의 대화 탭(서비스 봇 설계안 7.3, 7.3.5): 주인이 봇에게 직접 일을 시키고, 설정은 봇이 답 끝에 낸 제안을 카드로 보여 주인이 눌러야 바뀌어요.
 // 2026-12-13 개편: 글은 고르고·끌고·복사할 수 있고(.selectable, 마우스를 올리면 [복사]), 입력칸의 칩(플랫폼·모델·추론 강도는 칩 하나의 두 칸 창, 권한, 결과 올릴 곳)은
 // 그 자리에서 메뉴로 열려 바로 저장해요(설정 화면으로 넘어가지 않음). 빈 대화에는 한 번에 보내는 시작 제안을 둬요.
+// 주인 확인(2026-12-21): 이 Mac 실행기가 그 실행의 확인을 기다리면(svc.asks 의 runId) 대화 자리에 확인 카드([거절]·[승인], 까닭)를 바로 보여요.
+// 홈 탭의 확인 필요에도 그대로 남고, 어느 쪽에서 답해도 같은 확인에 답하므로 두 곳이 함께 닫혀요. 다른 Mac 에서 도는 실행은 안내 줄만 보여요.
 // 대화 한 번 = 서버 대기열의 실행 하나(kind 'chat'). 내 글은 메인 프로세스가 내 공개 열쇠로 봉해 보내고(서버는 못 읽음),
 // 봇의 답·제안은 실행 요약(주인 열쇠로 잠금)에 들어 있어 실행 목록을 읽으면 같이 와요. 카드는 이 대화(주인이 연 것)에서만 떠요.
 
@@ -233,7 +235,9 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   const [text, setText] = useState('');
   const [target, setTarget] = useState(null);
   const [sent, setSent] = useState({}); // 실행 번호 → 이번에 보낸 글(요약이 오기 전까지)
+  const [answered, setAnswered] = useState({}); // 실행 번호 → 이 대화에서 답한 확인들({ what, answer }, 실행이 도는 동안 보여요)
   const [busy, run] = useBusy();
+  const [askBusy, runAsk] = useBusy();
   const save = useSaveBotSettings(bot, svc, onToast);
   const log = useRef(null);
   const input = useRef(null);
@@ -241,10 +245,18 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   const state = { bot, settings: bot.settings, triggers: svc.triggers[bot.id] || [], connectors: conns.list };
   const chat = useMemo(() => runs.filter((r) => r.kind === 'chat' || r.kind === 'manual').slice().reverse(), [runs]);
   const active = svc.active.filter((a) => a.botId === bot.id);
+  const asks = svc.asks.filter((a) => a.botId === bot.id);
+  const reply = (a, answer) => runAsk(`ask:${a.id}`, async () => {
+    try {
+      const ok = await window.room.svcBotApprove(a.id, answer);
+      if (!ok) { onToast(t('bots.homeTab.alreadyHandled')); return; }
+      setAnswered((m) => ({ ...m, [a.runId]: [...(m[a.runId] || []), { id: a.id, what: askKindName(a), answer }] }));
+    } catch (e) { onToast(e.message, null, 'error'); }
+  });
   const needPeople = chat.some((r) => Array.isArray(r.summary?.setups) && r.summary.setups.some((s) => s?.type === 'who' && s.whoCanAsk !== 'me'));
   const placed = usePlacedPeople(bot, needPeople);
   const known = { rooms: rooms.map((r) => r.id), people: placed?.flatMap((p) => p.members.map((m) => m.userId)), extOn };
-  useLayoutEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [chat.length, chat[chat.length - 1]?.state, active[0]?.step]);
+  useLayoutEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [chat.length, chat[chat.length - 1]?.state, active[0]?.step, asks.length]);
   useEffect(() => { if (view?.fresh) input.current?.focus(); }, [view?.fresh]);
   const places = (bot.places || []).map((p) => ({ value: p.roomId, label: roomTitle(p.roomId) }));
   const plat = bot.settings?.platform || '';
@@ -288,6 +300,8 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
           const asked = s?.ask || sent[r.id] || '';
           const live = ['running', 'needs_owner'].includes(r.state);
           const a = active.find((x) => x.runId === r.id);
+          const runAsks = live ? asks.filter((x) => x.runId === r.id) : [];
+          const done = live ? answered[r.id] || [] : [];
           const setups = setupCardsOf(s?.setups, known);
           return (
             <React.Fragment key={r.id}>
@@ -298,7 +312,15 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
               {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? svcWaitText() : t('bots.svcChat.soon')}</div></BotSays>}
               {live && (
                 <BotSays bot={bot}>
-                  <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><i className="spin" aria-hidden="true" />{a?.step || t('bots.head.working')}</>}</div>
+                  {done.map((d) => <div key={d.id} className={`svc-mut${d.answer === 'once' ? '' : ' warn'}`}>{d.answer === 'once' ? <Icon.Check size={12} /> : <Icon.Close size={12} />}{t(d.answer === 'once' ? 'bots.svcChat.allowed' : 'bots.svcChat.denied', { what: d.what })}</div>)}
+                  {runAsks.length > 0
+                    ? (
+                      <div className="svc-card warn svc-chat-ask" role="group" aria-label={t('bots.svcChat.askLabel')}>
+                        <div className="svc-chat-ask-h"><Icon.Shield size={13} />{t('bots.svcChat.needOwnerHere')}</div>
+                        {runAsks.map((x) => <SvcAskRow key={x.id} a={x} full busy={askBusy} primary={runAsks.length === 1} onReply={reply} />)}
+                      </div>
+                    )
+                    : <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><WorkSpin size="md" />{a?.step || t('bots.head.working')}</>}</div>}
                 </BotSays>
               )}
               {['done', 'failed', 'cancelled'].includes(r.state) && (

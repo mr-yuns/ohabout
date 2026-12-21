@@ -36,10 +36,11 @@ export function deskTermBlock({ ai, has, working }, t) {
 }
 
 /**
+ * visible: 이 칸이 보이는지(숨은 탭이 기록을 처음 받는 동안은 통합 검색창 아래 막대에 올리지 않음, SoloView 와 같음)
  * skey: 탭 번호(그 세션의 홈 줄 키) · channel: { roomId, title, dm, workspace } · sessionAi: 누른 작업의 플랫폼 · rowName: 목록 줄의 작업 이름(세션 이름이 없을 때)
  * activity·approvals: 그 채널 범위의 진행·승인(App 의 방 진행·승인 요청) · draftKey: 이 탭 입력칸의 초안 자리(채널 패널과 따로)
  */
-export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = '', activity = null, approvals = [], approvalFocus = 0, usageWarnAt, draftKey, focused, onOpenAi, onToast }) {
+export default function WorkspaceTab({ visible = true, skey, channel, sessionAi = '', rowName = '', activity = null, approvals = [], approvalFocus = 0, usageWarnAt, draftKey, focused, onOpenAi, onToast }) {
   const { t } = useT();
   const roomId = channel.roomId;
   const desk = useContext(TerminalContext);
@@ -84,7 +85,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
   const meId = snap?.me?.userId ?? null;
   const others = useMemo(() => askableMembers(snap?.members || [], { meId, activeOnly: true }), [snap?.members, meId]);
   const chan = useMemo(() => ({
-    roomId, meId, dm: !!dm, draftKey, allowContext: room?.kind === 'feature', members: others, ShareBox: archived || !snap ? null : ShareBox,
+    roomId, meId, dm: !!dm, draftKey, members: others, ShareBox: archived || !snap ? null : ShareBox,
     onShare: (text, opts) => window.room.aiShare(roomId, text, opts),
     HandoffMe: (p) => <HandoffMeNote {...p} roomId={roomId} />,
     HandoffPost: (p) => <HandoffPost {...p} roomId={roomId} dm={!!dm} archived={archived} onJump={() => onOpenAi(roomId)} />,
@@ -145,7 +146,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
           <>
             <WorkspaceHead ws={ws} dm={dm} />
             <WorkspaceNotes ws={ws} roomId={roomId} onChanged={() => readWs()} />
-            <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} platform={workspacePlatform({ ws, roomId, busy: switchBlock, archived, preview, onToast })} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
+            <AiChat holdBar={visible} api={api} scopeKey={`desk:${roomId}`} ai={wsAi} platform={workspacePlatform({ ws, roomId, busy: switchBlock, archived, preview, onToast })} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
               approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} reviewKey={skey} onToast={onToast}
               // 대화 칸 새로고침(U-041): 최신 끝에서 더 내리기·⌘R. 이 Mac 의 방 상태·작업 공간 정보를 다시 읽고(못 읽으면 실패 줄), 모델·사용량은 AiChat 이 읽어요.
               onRefresh={async () => { setLocal(await window.room.local(roomId)); await readWs(); }}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, FailRetry, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RetryButton, Select, Tip, Toggle } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, FailRetry, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RetryButton, Select, Tip, Toggle, WorkSpin } from '../ui.jsx';
 import StageAssignment from './StageAssignment.jsx';
 import { pastOwnerName } from '../lib/stageAssignment.js';
 import RelayOriginalFold from './RelayOriginalFold.jsx';
@@ -550,7 +550,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
 
 function StatusGlyph({ status, running }) {
   if (status === 'done') return <Icon.Check size={14} />;
-  if (status === 'doing') return running ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone="accent" />;
+  if (status === 'doing') return running ? <WorkSpin /> : <Dot tone="accent" />;
   if (status === 'waiting') return <Dot tone="warn" />;
   return <Dot tone="idle" />;
 }
@@ -779,7 +779,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
       )}
       {running && (
         <div className="flow-task-live">
-          <i className="spin sm accent" aria-hidden="true" /><span>{t('flow.panel.task.working')}</span>
+          <WorkSpin /><span>{t('flow.panel.task.working')}</span>
           {mine && <button type="button" className="btn sm" disabled={busy} onClick={stop} aria-label={t('flow.panel.task.stopLabel')} title={t('flow.panel.task.stopTitle')}>{t('flow.panel.task.stop')}</button>}
         </div>
       )}

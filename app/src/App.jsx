@@ -169,6 +169,7 @@ import { openFlowResult } from './components/FlowStartRow.jsx'; // 진행 줄 [�
 import AdvanceConfirm from './components/AdvanceConfirm.jsx'; // 진행 줄 [넘기기]의 확인 창(다음 단계 담당자 같이 지목)
 import { flowStartText } from '../core/flowStart.mjs';
 import useServiceBots from './lib/useServiceBots.js';
+import { jumpBox, openAgentTask } from './lib/agentJump.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
 const ServiceBots = lazyScreen(() => import('./components/ServiceBots.jsx'), { where: 'svcbots' });
 import './components/serviceBots.css';
@@ -326,6 +327,7 @@ export default function App() {
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
   const homeNewRef = useRef(null); // 새 작업 시작(Home 이 채움, 홈 대시보드 에이전트 카드의 [새 작업])
+  const homeJumps = useMemo(() => jumpBox(), []); // 작업 기록으로 찾은 작업을 열 때 옮겨 갈 자리(⌘K '에이전트 작업' 줄 → Home, 아직 없으면 맡겨 둠)
   const workBothRef = useRef(false); // 두 책상이 나란히 보이는 중(goHome 이 채팅 스레드를 닫지 않게)
   const paneRuleRef = useRef(false); // 옆 칸을 칸 기준으로 놓는 중(아래 paneRule)
   // 보고 있는 방: 홈·서비스 봇 화면이 책상을 가린 동안은 없음(읽음 표시 안 함, 그 방의 알림도 뜸). 돌아오면 마지막 채팅 탭으로 되돌아와요(lib/workspace.js viewedRoom).
@@ -3456,7 +3458,10 @@ export default function App() {
   const windowRequests = config.windowRoomId
     ? approvals.filter(a => a.roomId === config.windowRoomId || desk.tabs.some(tab => tab.id === a.roomId))
     : approvals;
-  const placeOpts = { currentId: homeShown ? soloKey || null : snap?.room.id, aiShown: homeShown ? !!soloKey : showAi, visibleScopes: (agentShown ?? homeShown) ? desk.panes : [], dismissed: dismissedApprovals };
+  // 서비스 봇 [대화] 탭이 보이는 실행(진행 중인 대화·지금 실행)의 승인은 대화 안 확인 카드에서만 답해요(ServiceBotChat, 가운데 창은 띄우지 않음)
+  const svcChatOn = svc.enabled && list === 'svcbot' && svcView.tab === 'chat' && svcView.botId != null;
+  const svcChat = svcChatOn ? { botId: svcView.botId, runIds: new Set((svc.runs[svcView.botId] || []).filter((r) => (r.kind === 'chat' || r.kind === 'manual') && ['running', 'needs_owner'].includes(r.state)).map((r) => r.id)) } : null;
+  const placeOpts = { currentId: homeShown ? soloKey || null : snap?.room.id, aiShown: homeShown ? !!soloKey : showAi, visibleScopes: (agentShown ?? homeShown) ? desk.panes : [], dismissed: dismissedApprovals, svcChat };
   const { modal: approval, banner: waitingApprovals } = approvalPlacement(windowRequests, placeOpts);
   const moreApprovals = approvalsAfter(windowRequests, placeOpts); // 승인 창의 "뒤에 N건이 더"(이어서 뜰 것만)
   modalOpenRef.current = !!approval;
@@ -3801,7 +3806,7 @@ export default function App() {
   // 칸마다 이름(key)을 미리보기 칸의 옆 칸(previewPanels)과 같게 두어, 칸의 포커스를 바꿔도 열린 칸이 다시 미끄러져 들어오지 않습니다.
   // 보조 패널의 두 탭 본문(내 AI·대화 정보). × 는 어느 탭에서든 칸 전체를 닫아요.
   const aiBody = showAi && snap && (
-    <ErrorBoundary where="ai-panel" resetKey={roomId}><AiPanel currentDeferredId={flowNow?.deferredPlan?.id} brief={flowNow?.brief || null} reviewEdits={answerReviewEdits.current} snap={snap} user={user} local={local} activity={activity[roomId]} log={log} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === roomId} prefill={aiPrefill && aiPrefill.roomId === roomId ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
+    <ErrorBoundary where="ai-panel" resetKey={roomId}><AiPanel visible={!homeShown} currentDeferredId={flowNow?.deferredPlan?.id} brief={flowNow?.brief || null} reviewEdits={answerReviewEdits.current} snap={snap} user={user} local={local} activity={activity[roomId]} log={log} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === roomId} prefill={aiPrefill && aiPrefill.roomId === roomId ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
             approvals={roomApprovals} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}:ai`}
             onClose={() => openSide(null)} onOpen={actions.open} onToast={notify} onJump={openQuoteSource} onOpenWide={config.windowRoomId ? undefined : openWide} onFlowOpen={(section = 'flow') => { if (roomId === currentRef.current) showRight(section); }} onTasks={updateRoomTasks}
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
@@ -3878,7 +3883,7 @@ export default function App() {
     // 캐시의 그 대화를 고칩니다(할 일·진행 단계 응답을 이벤트를 기다리지 않고 바로 반영). 다시 그려 칸에 보이게 합니다.
     const patchCached = (fn) => { roomCache.current.update(id, (e) => ({ ...e, snap: fn(e.snap) })); setPreviewTick((n) => n + 1); };
     const aiEl = open.ai && (
-      <ErrorBoundary where="ai-panel" resetKey={id}><PreviewAiPanel roomId={id} initialLocal={entry.local} currentDeferredId={fl?.deferredPlan?.id} brief={fl?.brief || null} reviewEdits={answerReviewEdits.current}
+      <ErrorBoundary where="ai-panel" resetKey={id}><PreviewAiPanel visible={!!view.chat} roomId={id} initialLocal={entry.local} currentDeferredId={fl?.deferredPlan?.id} brief={fl?.brief || null} reviewEdits={answerReviewEdits.current}
               snap={s} user={user} activity={activity[id]} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === id} prefill={aiPrefill && aiPrefill.roomId === id ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
               approvals={windowRequests.filter((a) => a.roomId === id && (!a.choice || a.primaryOnly))} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, id, false)}:ai`}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onToast={notify} onJump={(mid, threadId) => openRoom(id, mid, threadId || undefined)} onFlowOpen={(section = 'flow') => inPane(id, section === 'stages' ? 'stages' : 'flow')}
@@ -3981,13 +3986,11 @@ export default function App() {
     return showList('agent');
   };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
-  async function openBoardAgent(r) {
-    if (r.channel && !r.channel.workspace) return openAi(r.channel.roomId);
-    if (r.home && !r.homeOk) {
-      try { await window.room.soloAllowHome(r.key); } catch (e) { if (e.code !== 'cancelled') notify(e.message, null, 'error'); return undefined; }
-    }
-    goHome();
-    return setSoloKey(r.key);
+  // jump: ⌘K 에서 대화 내용으로 찾은 작업이면 { key, entryId, query, n } — 열면서 그 자리로 옮겨 가요(Home 의 jump).
+  // 따로 띄운 창도 같은 길: 그 창의 작업 화면(popoutDesk)으로 열어요(lib/agentJump.js).
+  function openBoardAgent(r, jump = undefined) {
+    return openAgentTask(r, jump, { popout: !!config.windowRoomId, openAi, allowHome: (key) => window.room.soloAllowHome(key), notify: (m) => notify(m, null, 'error'),
+      showDesk: () => setPopoutDesk(true), goHome, setKey: setSoloKey, jumps: homeJumps });
   }
   // 홈 대시보드 에이전트 카드의 [새 작업]: 에이전트 책상으로 옮겨 목록의 [새 작업]과 같은 일(Home newChat)을 해요
   function newBoardAgent() {
@@ -4068,7 +4071,7 @@ export default function App() {
         start={startCard} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
-        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
+        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} onSpaceOpen={space?.isDefault && snap.room.spaceId ? () => switchSpace(snap.room.spaceId, { keepRoom: true }) : null} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
           onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
@@ -4145,7 +4148,7 @@ export default function App() {
       ))}
       {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)} inert={(agentNarrow && homeListOpen) || undefined} data-drop-note={tNow('misc.work.onlyAgent')}>
         {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room, tNow)}</button>}
-        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null}
+        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} homeJump={homeJumps} onFindTask={() => setOverlay({ type: 'search', agentScope: true })} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null}
             listWidth={sideColW} listResize={sideHandle} onListOpen={setHomeListOpen} listToggleRef={homeListToggle} listOpenPref={!sideHidden} onListOpenPref={setListShown} active={!!homeShown} sel={soloKey} onSel={setSoloKey} activity={soloActivity} approvals={soloRequests} failed={soloFailed} approvalFocus={approvalFocus} roomActivity={activity} roomApprovals={windowRequests.filter((a) => typeof a.roomId === 'number')}
             firstTaskRequested={firstTaskRequested} onFirstTaskOpened={() => setFirstTaskRequested(false)}
             defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>
@@ -4175,8 +4178,10 @@ export default function App() {
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog modal onClose={close} onOpen={openRoom} onToast={notify} />}
       {overlay?.type === 'threads' && <ThreadsDialog modal threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
-      {overlay?.type === 'search' && <SearchPalette svcOn={svc.enabled} key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
-        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })} />}
+      {overlay?.type === 'search' && <SearchPalette svcOn={svc.enabled} key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : overlay.agentScope ? 'agent' : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} agentScope={!!overlay.agentScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
+        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })}
+        onAgent={(row, jump) => { close(); void openBoardAgent(row, jump); }}
+        bots={svc.enabled && !config.windowRoomId ? svc.bots : null} onBot={svc.enabled && !config.windowRoomId ? (id) => { close(); openSvc({ botId: id, tab: 'home' }); } : null} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
         onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
         onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={() => savePrefs({ askAiNoticed: ask.status.noticeKey })}

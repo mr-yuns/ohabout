@@ -1,5 +1,7 @@
 // 서비스 봇 실행의 바깥 쓰기 강제 승인과 원본으로 나가는 글 검사(서비스 봇 설계안 6.3·6.4, 결정 19, 9절 PR 8).
 //   forcedApproval(도구, 입력): 권한 방식(모든 권한·나 대신 판단 포함)과 상관없이 주인 승인을 받아야 하는 도구 호출인지.
+//     판정할 수 없는 명령은 '매번 묻기'·'편집 자동 수락'에서만 강제로 물어요(unsureToo). '나 대신 판단'·'모든 권한'이면 그 방식이 정해요(2026-12-21).
+//   forcedRequest(승인 요청): 플랫폼마다 다른 승인 요청 모양(Codex 명령·MCP 도구, ACP 제목)을 맞춰 forcedApproval 로 봐요.
 //     · 명령 모양: git merge · git push --force/-f/--force-with-lease/+refspec/--delete/:branch/--mirror · gh pr merge·review --approve/--request-changes·close
 //       · gh issue close · gh api -X DELETE 또는 …/merge · gh release delete · gh repo delete · glab mr merge·approve·close · glab issue close · glab api -X DELETE
 //       · Jira 이슈 지우기·상태 바꾸기(전환): jira issue delete·move·transition(jira-cli), acli jira workitem delete·transition·archive,
@@ -8,16 +10,17 @@
 //       · 다른 MCP 서버의 Jira 전환·지우기 도구(transitionJiraIssue·deleteJiraIssue·jira_delete_issue 등)와 GitLab MR 병합 도구(merge_merge_request 등)
 //     · Slack 쓰기·지우기(원본 답은 서버가 쓰므로, 에이전트가 직접 쓰는 것은 모두 다른 채널·DM 글이에요. PR 11): curl 등으로 slack.com/api/chat.postMessage·
 //       chat.update·chat.delete·chat.scheduleMessage·chat.postEphemeral·chat.meMessage·files.upload·files.delete, slack-cli(slack chat send 등),
-//       MCP 도구 slack_send_message·slack_post_message·slack_delete_message·slack_update_message·slack_schedule_message·conversations_add_message 꼴
+//       MCP 도구 slack_send_message·slack_post_message·slack_delete_message·slack_update_message·slack_schedule_message·conversations_add_message 꼴,
+//       서버 이름에 slack 이 든 MCP 서버의 post·send·update·delete·reply·schedule 도구(mcp__slack__post_message 등, 재검토 N7)
 //     · Gmail·Calendar 바깥 쓰기(PR 12, 결정 19·20): 메일 보내기·지우기·휴지통, 일정 지우기·거절·참석자에게 초대 보내기.
 //       ohabout 도구 gmail_send·gmail_delete·gmail_trash·calendar_delete·calendar_decline·calendar_invite, 다른 MCP 서버의 Google 도구
-//       (send_gmail_message·send_email·delete_event·respond_to_event 꼴, 서버 이름에 gmail·google·calendar 가 든 것의 보내기·지우기·거절),
+//       (send_gmail_message·send_email·delete_event·respond_to_event 꼴, 서버 이름에 gmail·google·calendar 가 든 것의 보내기·답장·지우기·거절),
 //       curl 등으로 Gmail API …/messages/send·…/drafts/send·…/messages/<id>(DELETE)·/trash·batchDelete, Calendar API …/events/<id> DELETE·거절(declined) 고치기,
 //       gcalcli delete·gam sendemail·gog gmail send 꼴. 초안 만들기(drafts.create)·읽기는 그대로예요(메일은 초안이 기본)
 //   outboundProblem(글, 막을 것): 공개 저장소·외부 사람이 있는 채널로 나가는 답에 봇 폴더 경로·이 Mac 경로(~/·/Users·/private/var·/Volumes)·
 //     Mac 이름·사용자 이름·메일 주소·내부 호스트·IP 가 들었는지. 원본 답·Gmail 초안·Calendar 메모·PR 본문 모두 이 검사를 거쳐요(보안 리뷰 M3).
 //   명령은 셸 문법으로 나눠 단순 명령마다 봐요(shellWords.mjs, 보안 리뷰 H2). 다 알 수 없는 모양(치환·eval·하위 셸·인터프리터 -c/-e·스크립트 실행·
-//   변수 명령·| sh·PATH 같은 환경 변수·git 별칭이 될 수 있는 하위 명령)은 '판정할 수 없는 명령'으로 강제 승인해요(기본 거부).
+//   변수 명령·| sh·PATH 같은 환경 변수·git 별칭이 될 수 있는 하위 명령)은 '판정할 수 없는 명령'으로 강제 승인해요(기본 거부, '매번 묻기'·'편집 자동 수락'만).
 //   git push 는 force·지우기·--prune·-o·--tags 와 기본·보호 브랜치(main·master 등)·현재 브랜치(HEAD)·대상 없는 꼴, gh·glab 의 api 쓰기(graphql 포함)·
 //   CI 실행·비밀값·별칭·확장, curl 등의 GitHub·GitLab REST 쓰기, GitHub MCP 의 PR 병합·저장소 바로 쓰기도 물어요.
 //   셸 예약어(if·then·do·while·!)와 zsh 앞 명령(noglob·nocorrect·=cmd·- cmd·repeat N)은 벗겨서 뒤의 명령을 보고, git push 긴 옵션은 줄임(--delet)도 풀어요.
@@ -42,10 +45,13 @@ const FORCED_TOOL_RE = [
   // PR 리뷰 쓰기(승인·변경 요청·제출): 읽기(get·list·search)는 빼요
   [/^(?!get|list|search|read)(?:.*pull[_-]?request[_-]?review|.*submit[_-]?pending|approve[_-]?(?:pull[_-]?request|pr|merge[_-]?request|mr)\b)/i, 'review'],
   [/slack[_-]?(?:send|post|delete|update|schedule|reply)[_-]?(?:message|reply|thread|to[_-]?thread)?|(?:send|post|delete|update|schedule)[_-]?slack[_-]?message|conversations[_-]?add[_-]?message|chat[_-]?(?:post|delete|update)[_-]?message/i, 'slack'],
-  [/(?:send|forward|reply)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|draft))?|gmail[_-]?(?:send|forward|delete|trash|batch[_-]?delete|batch[_-]?modify)|(?:delete|trash)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|thread))?s?\b|send[_-]?draft/i, 'mail'],
+  // 이름 앞에 메일이 오는 꼴(amaranth_mail_send·mail_reply·mail_forward)도 보내기예요. 답장 준비(mail_prepare_reply)·서명 고치기는 빼요
+  [/(?:send|forward|reply)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|draft))?|gmail[_-]?(?:send|forward|delete|trash|batch[_-]?delete|batch[_-]?modify)|(?:delete|trash)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|thread))?s?\b|send[_-]?draft|(?:^|[_-])e?mail[_-]?(?:send|forward|reply)(?:$|[_-])/i, 'mail'],
   [/(?:delete|remove|cancel|decline)[_-]?(?:calendar[_-]?)?event|calendar[_-]?(?:delete|decline|cancel)|respond[_-]?to[_-]?(?:calendar[_-]?)?event|rsvp/i, 'calendar'],
 ];
 const forcedReason = () => tr('main.extGuard.forcedReason');
+// 맨 도구 이름 꼴(띄어쓰기 없는 낱말): amaranth_mail_send · send-email · gmail.send
+const BARE_TOOL = /^[A-Za-z][A-Za-z0-9_.-]{2,119}$/;
 // 실행기(runner.mjs)가 문자열처럼 이어 붙여 써서 toString 으로 읽을 때 찾는 값으로 둬요.
 export const FORCED_REASON = { toString: forcedReason };
 
@@ -239,7 +245,11 @@ function judgeWords(words, ctx, depth) {
   const texts = rest.map((x) => x.text);
   if (EVALS.has(prog)) return unsure(prog);
   // xargs 는 표준 입력의 글을 인자로 붙여요: 바깥 쓰기를 할 수 있는 도구·셸·인터프리터면 무엇을 할지 알 수 없어요
-  if (ctx.xargs && (SHELLS.has(prog) || INTERPRETERS.test(prog) || ['git', 'gh', 'glab', 'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack', 'env', 'sudo'].includes(prog))) return unsure(tr('main.extGuard.runningViaXargs', { prog }));
+  // 다만 붙이기 전 명령만으로도 분명한 바깥 쓰기(xargs git push -f 등)면 그것으로 판정해요(재검토: 감싸는 명령 뒤 명령도 봄).
+  if (ctx.xargs && (SHELLS.has(prog) || INTERPRETERS.test(prog) || ['git', 'gh', 'glab', 'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack', 'env', 'sudo'].includes(prog))) {
+    const plain = SHELLS.has(prog) || INTERPRETERS.test(prog) ? null : judgeWords(w, { ...ctx, xargs: false }, depth + 1);
+    return plain?.what ? plain : unsure(tr('main.extGuard.runningViaXargs', { prog }));
+  }
   if (['export', 'readonly', 'declare', 'typeset', 'local'].includes(prog)) {
     const bad = texts.map((t) => ASSIGN.exec(t)?.[1]).find((n) => n && RISKY_ENV.test(n));
     return bad ? unsure(tr('main.extGuard.environmentVariableChangesCommands', { name: bad })) : {};
@@ -620,20 +630,28 @@ export function forcedCommand(command, { unsureToo = true } = {}) {
 }
 
 /**
- * 도구 호출 하나가 강제 승인 대상인지. → { what, reason } | null
+ * 도구 호출 하나가 강제 승인 대상인지. → { what, reason, unsure? } | null
  * toolName: Claude 도구 이름(Bash·mcp__ohabout__gmail_send 등) / Codex·ACP 승인 요청의 도구 이름, input: 그 입력(command·cmd·argv·title)
+ * unsureToo: 판정할 수 없는 명령도 강제 승인할지. 서비스 봇의 승인 방식이 '나 대신 판단'·'모든 권한'(policy.lenientAccess)이면 false 로 불러
+ *   분명한 바깥 쓰기만 늘 묻고, 판정할 수 없는 명령은 그 승인 방식(Claude 자동 모드의 판단 등)에 맡겨요(2026-12-21 소유자 결정).
  */
-export function forcedApproval(toolName, input) {
+export function forcedApproval(toolName, input, { unsureToo: unsureAll = true } = {}) {
   const name = String(toolName || '');
   const bare = name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '').toLowerCase();
   const toolWhat = FORCED_TOOLS[bare] || Object.entries(FORCED_TOOLS).find(([k]) => bare.endsWith(`__${k}`) || bare.endsWith(`.${k}`))?.[1];
   if (toolWhat) return { what: toolWhat, reason: forcedReason() };
-  const byShape = /^mcp__/.test(name) ? FORCED_TOOL_RE.find(([re]) => re.test(bare))?.[1] : '';
+  // 이름 꼴은 MCP 도구 이름(mcp__서버__도구)과 맨 도구 이름(ACP·Codex 가 서버 없이 주는 amaranth_mail_send 등)에 봐요(보안 검토 H3).
+  // 띄어쓰기가 든 제목(사람이 읽는 글)은 꼴로 보지 않아요(아래 명령 판정으로 봄).
+  const byShape = /^mcp__/.test(name) || BARE_TOOL.test(name) ? FORCED_TOOL_RE.find(([re]) => re.test(bare))?.[1] : '';
   const byShapeWhat = byShape ? tr(`main.extGuard.shape.${byShape}`) : '';
   if (byShape) return { what: byShapeWhat, reason: forcedReason() };
   const server = /^mcp__(.+?)__/.exec(name)?.[1] || '';
-  if (/gmail|google|calendar|workspace/i.test(server) && /(?:^|[_-])(?:send|forward|delete|trash|remove|decline|cancel|respond)(?:[_-]|$)/i.test(bare)) {
+  if (/gmail|google|calendar|workspace/i.test(server) && /(?:^|[_-])(?:send|forward|reply|delete|trash|remove|decline|cancel|respond)(?:[_-]|$)/i.test(bare)) {
     return { what: /calendar|event/i.test(`${server} ${bare}`) ? tr('main.extGuard.deletingDecliningEvents') : tr('main.extGuard.sendingDeletingMail'), reason: forcedReason() };
+  }
+  // Slack MCP 서버의 글 쓰기·고치기·지우기(post_message·send_message·update_message·delete_message·reply_to_thread 등, 재검토 N7: 메시지 보내기는 늘 물어요)
+  if (/slack/i.test(server) && /(?:^|[_-])(?:post|send|update|delete|reply|schedule)(?:[_-]|$)/i.test(bare)) {
+    return { what: tr('main.extGuard.shape.slack'), reason: forcedReason() };
   }
   // GitHub·GitLab MCP 의 저장소 바로 쓰기(파일 만들기·고치기·지우기, 브랜치 지우기): 기본 브랜치에 바로 push 하는 것과 같아요
   if (/github|gitlab/i.test(server) && /create[_-]?or[_-]?update[_-]?file|push[_-]?files|delete[_-]?file|delete[_-]?branch|update[_-]?ref|create[_-]?or[_-]?update[_-]?ref/i.test(bare)) {
@@ -642,11 +660,132 @@ export function forcedApproval(toolName, input) {
   const i = input && typeof input === 'object' ? input : {};
   const command = i.command ?? i.cmd ?? i.argv ?? (typeof input === 'string' ? input : '') ?? '';
   // 제목(ACP title)은 사람이 읽는 글일 수 있어 분명한 바깥 쓰기만 봐요. 실제 명령(command·argv·rawInput.command)은 판정 불가도 물어요.
-  const candidates = [[command, true], [i.rawInput?.command, true], [i.title, false]].filter(([x]) => x !== undefined && x !== null && x !== '');
+  const candidates = [[command, unsureAll], [i.rawInput?.command, unsureAll], [i.title, false]].filter(([x]) => x !== undefined && x !== null && x !== '');
+  // 분명한 바깥 쓰기를 먼저 찾아요(앞 칸이 판정 불가여도 뒤 칸의 바깥 쓰기를 놓치지 않게)
+  let doubt = null;
   for (const [c, unsureToo] of candidates) {
     const what = forcedCommand(c, { unsureToo });
-    if (what) return { what, reason: what.startsWith(unsurePrefix()) ? unsureReason() : forcedReason() };
+    if (!what) continue;
+    if (!what.startsWith(unsurePrefix())) return { what, reason: forcedReason() };
+    doubt ||= { what, reason: unsureReason(), unsure: true };
   }
+  return doubt;
+}
+
+/**
+ * 실행부가 보낸 승인 요청 하나(runner.mjs askApproval 의 req)가 강제 승인 대상인지. 플랫폼마다 요청 모양이 달라 도구 이름·입력을 맞춰 봐요.
+ *   Claude: { tool, input } 그대로 · Codex 명령: { kind:'command', argv(원래 명령), detail } · Codex MCP 도구: { server, tool:'<서버> · <도구>' }
+ *   ACP: { kind, argv?, detail, tool(제목) }
+ */
+export function forcedRequest(req, opts = {}) {
+  const r = req && typeof req === 'object' ? req : {};
+  const tool = String(r.tool || '');
+  const server = typeof r.server === 'string' ? r.server : '';
+  if (server && tool.startsWith(`${server} · `) && !/^mcp__/.test(tool)) {
+    const name = tool.slice(server.length + 3);
+    return forcedApproval(`mcp__${server.replace(/[^A-Za-z0-9_-]/g, '_')}__${name}`, r.input ?? {}, opts);
+  }
+  if (r.kind === 'command' && r.input === undefined) {
+    const command = r.argv ?? r.detail;
+    return command === undefined || command === null || command === '' ? null : forcedApproval('Bash', { command }, opts);
+  }
+  return forcedApproval(tool, r.input ?? r, opts);
+}
+
+const safeServer = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * 승인 요청·도구 호출에서 MCP 도구 이름을 뽑아요. → 'mcp__<서버>__<도구>' · 서버를 모르면 맨 도구 이름 · 못 뽑으면 ''
+ *   Claude: 'mcp__서버__도구' · Codex: { server, tool:'<서버> · <도구>' } · ACP 제목: '<도구> (<서버> MCP Server)', 'mcp__…', 맨 이름(amaranth_mail_send)
+ *   ACP rawInput 의 서버·도구 칸(server·serverName·mcpServer + tool·toolName·tool_name)도 봐요.
+ */
+export function mcpToolName(req) {
+  const r = isObj(req) ? req : {};
+  const raw = isObj(r.rawInput) ? r.rawInput : {};
+  const tool = String(r.tool ?? r.title ?? '').trim();
+  const server = typeof r.server === 'string' ? r.server : '';
+  if (/^mcp__[^\s]+__[^\s]+$/.test(tool)) return tool;
+  if (server && tool.startsWith(`${server} · `) && tool.length > server.length + 3) return `mcp__${safeServer(server)}__${tool.slice(server.length + 3)}`;
+  const m = /^(.+?) \((.+?) MCP Server\)$/i.exec(tool);
+  if (m && BARE_TOOL.test(m[1].trim())) return `mcp__${safeServer(m[2].trim())}__${m[1].trim()}`;
+  const rawTool = [raw.toolName, raw.tool_name, raw.tool].find((x) => typeof x === 'string' && BARE_TOOL.test(x));
+  const rawServer = [raw.serverName, raw.server_name, raw.server, raw.mcpServer].find((x) => typeof x === 'string' && x);
+  if (rawTool) return rawServer ? `mcp__${safeServer(rawServer)}__${rawTool}` : rawTool;
+  return BARE_TOOL.test(tool) ? tool : '';
+}
+
+/**
+ * 확인 카드에 먼저 보일 '무엇을 하려는지'(보안 검토 L2): 앱이 요청 칸에서 그대로 꺼낸 명령·고칠 파일·MCP 도구 이름과 입력.
+ * 에이전트가 적은 까닭(reason)은 넣지 않아요(카드에 따로 표시). → 글('' 이면 보일 것 없음)
+ */
+export function askTarget(req) {
+  const r = isObj(req) ? req : {};
+  const i = isObj(r.input) ? r.input : {};
+  const text = (v) => (typeof v === 'string' ? v : '');
+  if (text(i.command).trim()) return i.command;
+  if (r.kind === 'command') {
+    if (text(r.detail).trim()) return r.detail;
+    if (Array.isArray(r.argv)) return r.argv.filter((x) => typeof x === 'string').join(' ');
+  }
+  const paths = [i.file_path, i.notebook_path, i.path, ...(Array.isArray(r.paths) ? r.paths : [])].filter((p) => typeof p === 'string' && p);
+  if (paths.length) return [...new Set(paths)].join('\n');
+  const tool = mcpToolName(r);
+  if (/^mcp__/.test(tool)) {
+    const args = Object.keys(i).length ? JSON.stringify(i) : text(r.detail);
+    return [tool, args].filter(Boolean).join('\n');
+  }
+  return text(r.detail);
+}
+
+// 제목에 든 명령: 백틱으로 감싼 것(`git push`), 'Run …'·'Running …'·'Execute …' 꼴
+function titleCommands(title) {
+  const t = String(title || '');
+  const out = [...t.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const run = /^(?:run|running|execute|executing|exec|shell)\b[:\s]+(.+)$/i.exec(t.trim());
+  if (run) out.push(run[1].replace(/^`|`$/g, ''));
+  return out.filter((x) => x.trim());
+}
+
+// 알려 준 것이 없어도 판정할 근거가 필요 없는 종류: 읽기·찾기·고치기(경로는 acpAutoAnswer 가 봄)·생각
+const ACP_PLAIN_KINDS = new Set(['read', 'search', 'edit', 'think']);
+
+/**
+ * ACP 도구 호출(권한 요청의 제목과 toolCall) 하나가 강제 승인 대상인지(보안 검토 H3). → { what, reason, unsure? } | null
+ * 명령 칸이 rawInput.command 가 아닌 에이전트(cmd·commands[]·제목에만 적음)와 MCP 도구 이름을 제목으로만 주는 에이전트도 봐요.
+ * 실행할 명령이나 도구 이름을 알 수 없고 종류가 읽기·찾기·고치기·생각이 아니면(execute 인데 명령이 없음 등) 물어요.
+ * 명령 글은 있는데 판정할 수 없으면 승인 방식에 맡겨요(judge 를 unsureToo:false 로 넘기면 null).
+ * judge: 도구 이름·입력 판정(기본 forcedApproval, 실행부는 '묻기'로 정한 내 MCP 도구도 보는 판정을 넘겨요)
+ */
+export function forcedAcpCall(title, call, { judge = forcedApproval } = {}) {
+  const c = isObj(call) ? call : {};
+  const raw = isObj(c.rawInput) ? c.rawInput : {};
+  const head = String(title ?? c.title ?? '');
+  const tool = mcpToolName({ ...c, tool: head || c.title });
+  let doubt = null;
+  const take = (f) => {
+    if (!f) return null;
+    if (!f.unsure) return f;
+    doubt ||= f;
+    return null;
+  };
+  const viaTool = tool ? take(judge(tool, {})) : null;
+  if (viaTool) return viaTool;
+  const commands = [raw.command, raw.cmd, ...(Array.isArray(raw.commands) ? raw.commands : [])].filter((x) => (Array.isArray(x) ? x.length : typeof x === 'string' && x.trim()));
+  for (const command of [...commands, ...titleCommands(head)]) {
+    const f = take(judge('Bash', { command }));
+    if (f) return f;
+  }
+  const base = take(judge(head, c));
+  if (base) return base;
+  if (doubt) return doubt;
+  const kind = String(c.kind || '');
+  const located = Array.isArray(c.locations) && c.locations.some((l) => typeof l?.path === 'string' && l.path);
+  const hasCommand = commands.length > 0 || titleCommands(head).length > 0;
+  // 실행(execute)은 명령 글이 있어야 근거예요(제목이 'Bash' 같은 도구 이름뿐이면 무엇을 실행할지 몰라요)
+  // 지우기·옮기기는 경로가 있어야 근거예요(경로는 acpAutoAnswer 가 봄)
+  const basis = kind === 'execute' ? hasCommand : kind === 'delete' || kind === 'move' ? located || hasCommand : !!tool || hasCommand;
+  if (!basis && !ACP_PLAIN_KINDS.has(kind) && kind !== 'switch_mode') return { what: tr('main.extGuard.noBasis', { kind: kind || 'other' }), reason: tr('main.extGuard.noBasisReason') };
   return null;
 }
 

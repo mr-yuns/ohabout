@@ -19,8 +19,8 @@ test('MF-14 [기존 작업 열기] 카드는 부제의 ⌘P 와 같은 작업 �
   assert.match(read('src/components/TerminalWorkspace.jsx'), /showKeys: \(\) => setHelp\(true\), showSwitcher,/);
   // 작업 찾기 창(받는 중 자리 포함)을 닫으면 closeSwitcher 로 바꿔 끼울 시작 탭을 잊어요
   assert.equal((read('src/components/TerminalWorkspace.jsx').match(/onClose=\{closeSwitcher\}/g) || []).length, 2);
-  // 작업 공간 밖(desk 없음)에서는 /resume 과 같이 목록을 열고 검색칸에 초점
-  assert.match(home, /resume: \(\) => \{ onShowList\(\); requestAnimationFrame\(\(\) => document\.querySelector\('\.solo-find input'\)\?\.focus\(\)\); \},/);
+  // 작업 공간 밖(desk 없음)에서는 /resume 과 같이 ⌘K 를 '에이전트 작업' 범위 칩을 단 채로 열어요(목록 위 찾기 칸 없음, 2026-12-21)
+  assert.match(home, /resume: \(\) => onFindTask\?\.\(\),/);
   assert.match(createI18n('ko').t('solo.ui.openExistingSub'), /⌘P/);
   assert.match(createI18n('en').t('solo.ui.openExistingSub'), /⌘P/);
 });

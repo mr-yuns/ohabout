@@ -1106,7 +1106,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           <>
           {/* 보이는 줄은 글이 자주 바뀌어 알림을 끄고(aria-live="off"), 화면 읽기 프로그램에는 옆의 숨은 요약만 알려요(일이 시작되고 끝날 때만 바뀜) */}
           <div className="status-line" aria-live="off" title={statusLineText || undefined}>
-            {statusLineText ? <Spinner small /> : null}
+            {statusLineText ? <Spinner small accent /> : null}
             {statusLineText ? <span className="status-text">{statusLineText}</span> : null}
             {/* [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(대화 구성원 누구나, 한 요청·안내 줄 하나) */}
             {canWrite && chains.length ? (

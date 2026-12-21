@@ -821,7 +821,7 @@ export class AcpPool {
    * model·config: 고른 세션 설정(보내기 전에 지금 세션과 다른 것만 바꿈), approval: ohabout 승인 방식(ACP_MODES 의 value)
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
-  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
+  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images = [], askApproval, onElicit = null, onPart, onSession, signal, forceAsk = null, guardFree = false }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
     if (isolation && (!once || !safe)) throw friendly(t('agents.acp.safeOnceOnly'));
     // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
@@ -837,7 +837,7 @@ export class AcpPool {
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [매번 묻기로 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 흐름 작업 차례(3a-2). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, toolGuard, answerFirst, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, once, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
+    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, toolGuard, answerFirst, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, once, forceAsk, guardFree, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
   }
 
   /** 일회용 세션을 버립니다: 에이전트가 session/close·session/delete 를 알리면 부르고(기록이 남지 않게), 프로세스를 끝냅니다. */
@@ -853,7 +853,7 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, once = false, persist = true }) {
+  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, once = false, persist = true, forceAsk = null, guardFree = false }) {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
@@ -1026,14 +1026,19 @@ export class AcpPool {
       const known = a.route?.known?.(params?.toolCall?.toolCallId) || {};
       const given = Object.fromEntries(Object.entries(params?.toolCall || {}).filter(([, v]) => v !== undefined && v !== null));
       const full = { ...params, toolCall: { ...known, ...given, ...(known.kind && !given.kind ? { kind: known.kind } : {}) } };
-      // 승인 방식대로 저절로 답할 수 있으면 묻지 않습니다(비밀·보호 파일, 모드 바꾸기는 늘 물음).
-      const auto = acpAutoAnswer(approval, full.toolCall, params?.options || [], { cwd, realCwd: realOf(cwd) });
+      // 서비스 봇 '모든 권한'(forceAsk, serviceBots/execute.mjs): 저절로 답하기 전에 분명한 바깥 쓰기(병합·force push·메일 보내기 등)는 늘 주인에게 물어요.
+      // 판정할 수 없는 명령·보호 파일(guardFree)은 그 승인 방식대로 답해요(2026-12-21 소유자 결정).
+      let forced = null;
+      if (forceAsk && full.toolCall?.kind !== 'switch_mode') { try { forced = forceAsk(String(full.toolCall?.title || ''), full.toolCall || {}); } catch { forced = { what: '', reason: '' }; } }
+      // 승인 방식대로 저절로 답할 수 있으면 묻지 않습니다(비밀·보호 파일, 모드 바꾸기는 늘 물음. guardFree 면 보호 파일은 승인 방식대로).
+      const auto = forced ? null : acpAutoAnswer(approval, full.toolCall, params?.options || [], { cwd, realCwd: realOf(cwd), guardFree });
       if (auto) {
         const picked = (params?.options || []).find((o) => o.optionId === auto.optionId);
         if (!String(picked?.kind || '').startsWith('allow')) a.route?.deny?.(params?.toolCall?.toolCallId, params?.toolCall);
         return auto.cancel ? { outcome: { outcome: 'cancelled' } } : { outcome: { outcome: 'selected', optionId: auto.optionId } };
       }
-      const answer = await askApproval?.({ ...describePermission(agent, full, cwd), signal }).catch(() => 'deny');
+      const why = forced ? [forced.what, forced.reason].filter(Boolean).join(' · ') : '';
+      const answer = await askApproval?.({ ...describePermission(agent, full, cwd), ...(forced ? { forced: true, noRemember: true, ...(why ? { reason: why } : {}) } : {}), signal }).catch(() => 'deny');
       const res = permissionOutcome(signal?.aborted ? 'cancel' : (answer || 'deny'), params?.options || []);
       const picked = (params?.options || []).find((o) => o.optionId === res.outcome.optionId);
       // 사람이 멈춰 답하지 못한 것(cancel)은 거절이 아니라 멈춤이에요(뒤따르는 failed·cancelled 를 stopping 이 멈춤으로 셈).

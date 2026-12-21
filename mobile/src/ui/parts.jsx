@@ -20,6 +20,8 @@ import { registerPull, scrollParentOf } from '@app/lib/usePullRefresh.js';
 // 유리 공용 부품(Mac 과 같은 파일 @app/ui/glass.jsx · glass.css, 2026-12 글라스 개편). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
 // 폰의 Badge(무채색·강조 개수)와 이름이 겹치지 않게 빨간 숫자는 CountBadge, 회색 점은 NewDot 이에요.
 export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from '@app/ui/glass.jsx';
+import { WorkSpin } from '@app/ui/WorkSpin.jsx';
+export { WorkSpin };
 export { SLIDE_ITEM, SlideGroup, StepRange } from '@app/ui/slide.jsx'; // 고르는 부품의 공용 움직임(Mac 과 같은 표시·스프링·움직임 줄이기)
 
 // 데스크톱 아이콘 묶음에 폰에서만 쓰는 것(사진 찍기·사진·신고 깃발)을 같은 선 굵기·모양으로 더합니다.
@@ -151,12 +153,12 @@ export function FormScreen({ open, title, edited, blocked = false, readOnly = fa
 }
 
 /** 아이콘만 있는 단추(44pt). label 은 VoiceOver 이름이 됩니다. */
-export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false, close = false }) {
+export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false, close = false, busy = false }) {
   const { t } = useT();
   const Glyph = Icon[icon] || Icon.More;
   return (
-    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled} data-close={close || undefined}>
-      <Glyph size={size} />
+    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled || busy} aria-busy={busy || undefined} data-close={close || undefined}>
+      {busy ? <WorkSpin size="md" /> : <Glyph size={size} />}
       {badge > 0 ? <span className="icon-badge" aria-hidden="true">{badge > 99 ? '99+' : badge}</span> : dot ? <span className="icon-dot" aria-hidden="true" /> : null}
     </button>
   );
@@ -200,9 +202,11 @@ export function Busy({ onClick, children, className = 'btn', disabled = false, o
 
 /**
  * 도는 표시(공용 @app/loading.css 의 .spin 하나만 씀). small 은 글줄·단추·줄 끝(md 16px), 기본은 넓은 빈 자리(lg 22px).
- * accent 는 'AI가 일하는 중'(목록 줄·도구 줄)에만 써요. label 이 있으면 혼자 뜻을 전하는 표시(role=status)예요.
+ * accent 는 'AI가 일하는 중'(목록 줄·도구 줄)에만 써요: Mac 과 같은 O 고리(@app/ui/WorkSpin.jsx, loading.css F)로 그려요.
+ * label 이 있으면 혼자 뜻을 전하는 표시(role=status)예요.
  */
 export function Spinner({ small = false, accent = false, label = '' }) {
+  if (accent) return <WorkSpin size={small ? 'md' : 'lg'} label={label} role="status" />;
   return <span className={`spin ${small ? 'md' : 'lg'}${accent ? ' accent' : ''}`} role={label ? 'status' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} />;
 }
 
