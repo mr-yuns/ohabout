@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, LoadingText } from '../ui.jsx';
-import { ExtAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
-import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, tookShown, triggerTitle, weekUsage } from '../lib/serviceBots.js';
+import { ExtAskRow, SvcAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
+import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askWhereText, firstLine, lastRunOf, nextText, took, tookShown, triggerTitle, weekUsage } from '../lib/serviceBots.js';
 import { EXT_ACT_DONE, extActLoop, extReplyText, failText, svcWaitText, upkeepLine } from '../lib/svcText.js';
 import { GithubWaiting, useGithubBot } from './ServiceBotGithub.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
@@ -134,17 +134,8 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
         <Section title={t('bots.group.asks')} tone="warn">
           <div className="svc-card warn">
             {asks.map((a) => (
-              <div key={a.id} className="svc-ask">
-                <span className="svc-ask-icon"><Icon.Shield size={15} /></span>
-                <div className="svc-ask-text">
-                  <b>{askKindName(a)}</b>
-                  <small>{[askWhereText(a, roomTitle), firstLine(a.reason, 80), agoText(a.createdAt, now)].filter(Boolean).join(' · ')}</small>
-                </div>
-                <div className="svc-ask-btns">
-                  <button type="button" className="btn sm" disabled={!!busy} onClick={() => reply(a, 'deny')}>{t('bots.homeTab.deny')}</button>
-                  <button type="button" className={askCount === 1 ? 'btn sm primary' : 'btn sm'} disabled={!!busy || !Number.isSafeInteger(a.approvalId)} onClick={() => reply(a, 'once')}>{t('bots.homeTab.allow')}</button>
-                </div>
-              </div>
+              <SvcAskRow key={a.id} a={a} busy={busy} primary={askCount === 1} onReply={reply}
+                sub={[askWhereText(a, roomTitle), firstLine(a.reason, 80), agoText(a.createdAt, now)].filter(Boolean).join(' · ')} />
             ))}
             {extAsks.map((a) => <ExtAskRow key={a.id} a={a} primary={askCount === 1} onAct={extAct} now={now} />)}
             {missed.map((i) => (

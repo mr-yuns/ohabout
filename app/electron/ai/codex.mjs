@@ -528,7 +528,8 @@ function describeApproval(method, params, fileChanges) {
     const cmd = Array.isArray(params.command) ? params.command.join(' ') : params.command || '';
     // "다시 묻지 않기": Codex 가 제안한 실행 정책(proposedExecpolicyAmendment)이 있을 때만(새 판의 명령 승인 요청)
     const rule = method === 'item/commandExecution/requestApproval' ? codexRuleChoice(params) : null;
-    return { kind: 'command', tool: tr('agents.look.execute'), detail: cmd, cwd: params.cwd, reason: params.reason, ...(rule ? { rule } : {}) };
+    // argv: 원래 명령(배열 그대로). 서비스 봇의 바깥 쓰기 판정(extGuard forcedRequest)이 띄어 이은 글 대신 이것을 봐요(화면에는 쓰지 않음)
+    return { kind: 'command', tool: tr('agents.look.execute'), detail: cmd, argv: params.command, cwd: params.cwd, reason: params.reason, ...(rule ? { rule } : {}) };
   }
   if (method.includes('fileChange')) {
     const changes = fileChanges?.get(params.itemId);
@@ -541,7 +542,7 @@ function describeApproval(method, params, fileChanges) {
     return detail.length > 4 ? { kind: 'file', tool: tr('agents.look.edit'), detail, reason: params.reason } : null;
   }
   if (method.includes('permissions')) {
-    return { kind: 'other', tool: tr('agents.codex.permissionRequest'), detail: JSON.stringify(params.permissions || {}, null, 2), reason: params.reason, cwd: params.cwd };
+    return { kind: 'other', request: 'permissions', tool: tr('agents.codex.permissionRequest'), detail: JSON.stringify(params.permissions || {}, null, 2), reason: params.reason, cwd: params.cwd };
   }
   if (method.includes('elicitation')) {
     const tool = mcpToolApproval(params);
@@ -550,7 +551,7 @@ function describeApproval(method, params, fileChanges) {
       // 고른 것은 답의 _meta.persist 로 Codex 에 돌려줘 Codex 가 기억합니다(세션: 같은 서버의 같은 도구는 입력이 달라도 다시 묻지 않음, 항상: Codex 설정에 저장).
       const args = tool.params === undefined ? '' : `\n\n${typeof tool.params === 'string' ? tool.params : JSON.stringify(tool.params, null, 2)}`;
       return {
-        kind: 'other', tool: tool.name ? `${tool.server} · ${tool.name}` : tr('agents.look.mcpTool', { server: tool.server }), server: tool.server, detail: `${params.message || ''}${args}`.trim(),
+        kind: 'other', request: 'mcpTool', tool: tool.name ? `${tool.server} · ${tool.name}` : tr('agents.look.mcpTool', { server: tool.server }), server: tool.server, detail: `${params.message || ''}${args}`.trim(),
         ...(tool.persist.includes('session') ? { rememberLabel: tr('agents.remember.label'), rememberTip: tr('agents.remember.tip') } : { noRemember: true }),
         ...(tool.persist.includes('always') ? { rule: { label: tool.name ? tr('agents.codex.ruleTool', { server: tool.server, name: tool.name }) : tr('agents.codex.ruleThisTool', { server: tool.server }), raw: '', dests: [], dest: '' } } : {}),
       };
@@ -718,7 +719,7 @@ const SIM_CONFIG_OFF = Object.freeze({ notify: Object.freeze([]) });
 // testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): chat, work and question-own runs get isolationConfig(extras)
 // on top (the installed MCP servers, plugins, apps, hooks, memories, web search and project AGENTS.md off) plus only the file's MCP servers.
 // Summaries and question runs are isolated already and get no servers (like Claude, which denies MCP in question runs). null = unchanged.
-export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, askMcp = null, testIsolate = null }) {
+export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, ownerMcp = null, askMcp = null, testIsolate = null }) {
   const isolated = mode === 'question' || mode === 'summary';
   const investigating = mode !== 'chat';
   const write = mode === 'chat' && work === true; // 앱의 쓰기 프로필은 작업 흐름(내가 승인한 할 일)에서만
@@ -745,6 +746,9 @@ export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs
     // 서비스 봇 실행(botRun): 내 Codex 의 훅·플러그인·앱 연결·메모리를 이 스레드에서 꺼요(봇은 자기 SOUL.md·MEMORY.md 와 저장소의 AGENTS.md 로 일해요).
     // 전역 AGENTS.md 는 설정으로 끌 수 없어 봇 전용 CODEX_HOME 에서 띄워 빼요(serviceBots/botCodexHome.mjs, runCodex 의 codexHome).
     if (botRun) config = { ...config, features: { ...(config.features || {}), hooks: false, plugins: false, apps: false, memories: false, remote_plugin: false } };
+    // 주인 방식 봇 실행의 내 MCP 서버(serviceBots/ownerMcp.mjs codexOwnerMcp): 플러그인은 끈 채 서버 정의만 이 스레드 설정으로 넘겨요.
+    // 봇 홈의 config.toml(mcp_servers = {})에는 쓰지 않아요(토큰·env 가 디스크에 한 벌 더 남지 않게). 일회용 스레드라 기록에도 남지 않아요.
+    if (botRun && ownerMcp && typeof ownerMcp === 'object' && Object.keys(ownerMcp).length) config = { ...config, mcp_servers: { ...ownerMcp } };
     options = { cwd, config, ...(sandbox ? { sandbox } : {}), ...asked, ...(system ? { developerInstructions: system } : {}) };
   } else {
     // 질문 조사·요약: 범위는 앱이 정합니다. 담당자의 ~/.codex/config.toml 에 sandbox_mode = "danger-full-access" 가 있어도 따르지 않습니다:
@@ -1430,7 +1434,7 @@ export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계
 /** 방 하나의 Codex 스레드에서 한 번 작업을 시킵니다. */
 /** threadAccess: 이어 갈 스레드를 만들거나 마지막으로 이어 갈 때 쓴 승인 방식(방 상태에 저장된 값, 모르면 undefined). noRecord: 기록을 남기지 않는 일회용 스레드로만. */
 // onElicit: MCP 서버의 입력 폼(#19)을 화면에 묻는 함수(내 비공개 대화에서만). 없으면 칸이 있는 입력 요청은 거절합니다.
-async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval: approve, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false, askMcp = null }, s) {
+async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval: approve, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false, ownerMcp = null, askMcp = null }, s) {
   // op: 앱 명령으로 부른 Codex 기능(내 비공개 대화에서만). compact: thread/compact/start, review: review/start(아직 커밋하지 않은 변경, 인자가 있으면 그 지시로),
   // goal: thread/goal/set(#11, 목표를 정하면 Codex 가 그 목표로 차례를 스스로 시작함, 빈 CODEX_HOME 실측), 그 밖은 보통 요청.
   const special = mode === 'chat' && (op === 'compact' || op === 'review' || op === 'goal') ? op : '';
@@ -1462,7 +1466,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   if (!personal && channelChat && mode === 'chat' && !work && system && !testIso) {
     threadSystem = await projectInstructions(s, cwd, system, signal);
   }
-  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, askMcp, testIsolate: testIso });
+  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, ownerMcp: botRun ? ownerMcp : null, askMcp, testIsolate: testIso });
   const scope = { work, cwd, approval: aiOptions?.approval || '', own, mine: brief, readWork: work === true && workReadOnly(aiOptions?.approval, own) };
   const fileChanges = new Map(); // itemId -> 바꿀 파일과 diff (승인 창에 보여 주려고 보관)
   const blocked = []; // 거절한 요청(질문 조사). 있으면 답을 올리기 전에 담당자가 확인합니다.

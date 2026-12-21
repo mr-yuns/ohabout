@@ -43,9 +43,9 @@ import { authorLabelOf } from '../../core/botName.mjs';
 import { quoteOf, quoteWho } from '../../core/quotes.mjs';
 import { getLocale, has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트(한국어), t: 이 Mac 의 사람에게만 보이는 글. 방·기록에 남는 글은 wT(쓴 사람 언어)
 import {
-  LOCAL_SOURCES, MORE_MAX, SVC_PERMISSIONS, capPermission, cleanSettings, permissionRank, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
+  LOCAL_SOURCES, MORE_MAX, SVC_PERMISSIONS, capPermission, cleanSettings, lenientAccess, permissionRank, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
-import { FORCED_REASON, FORCED_TOOLS, forcedApproval, outboundCodes } from './extGuard.mjs';
+import { FORCED_REASON, FORCED_TOOLS, forcedApproval, forcedRequest, outboundCodes } from './extGuard.mjs';
 import { replyBack, replyText, shouldReply } from './connectTools.mjs';
 import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
 import { sharedText } from '../../core/l10n.mjs';
@@ -908,7 +908,8 @@ export class SvcRunner extends EventEmitter {
           platform: settings.platform, mode, permission, cwd, readDirs, readOnlyDirs, prompt, system, model: settings.model, effort: settings.effort, foreign,
           // 이 서비스 밖 사람이 시작한 실행(메일·웹훅 등 외부 출처의 안전 모드, 이은 외부 계정으로 주인이 부른 것이 아님): ACP 는 도구를 하나도 쓰지 않게 해요(execute.mjs toolless, 보안 검토 2)
           toolless: mode === 'safe' && (job.item?.kind === 'webhook' || (job.item?.kind === 'ext' && !(job.item.askerId != null && Number(job.item.askerId) === Number(this.me()?.userId)))),
-          askApproval: (req) => this.#ask(job, this.#forced(req)), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
+          // 까닭 붙이기도 실행부와 같은 규칙: '나 대신 판단'·'모든 권한'이면 판정할 수 없는 명령은 강제 승인이 아니에요(그 방식이 물은 것)
+          askApproval: (req) => this.#ask(job, this.#forced(req, { unsureToo: !(mode === 'owner' && lenientAccess(settings.platform, permission)) })), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
           forceAsk: forcedApproval,
         });
         job.usage = addUsage(job.usage, r.usage);
@@ -1018,10 +1019,10 @@ export class SvcRunner extends EventEmitter {
     await this.#editCard(job, state === 'needs_owner' ? cardNote({ state, waitFor }) : cardNote({ state: 'running', step: job.step, steps: job.steps.slice(0, -1) }), { now: true });
   }
 
-  /** 실행부가 물은 승인이 바깥 쓰기(병합·force push·메일 보내기 등)면 까닭을 붙이고 기억하지 않게(결정 19) */
-  #forced(req) {
+  /** 실행부가 물은 승인이 바깥 쓰기(병합·force push·메일 보내기 등)면 까닭을 붙이고 기억하지 않게(결정 19). 요청 모양은 플랫폼마다 달라 forcedRequest 로 봐요. */
+  #forced(req, opts = {}) {
     if (req?.forced) return req;
-    const f = forcedApproval(req?.tool, req?.input ?? req);
+    const f = forcedRequest(req, opts);
     return f ? { ...req, reason: `${f.what} · ${f.reason}${req?.reason ? `\n${req.reason}` : ''}`, noRemember: true, forced: true } : req;
   }
 

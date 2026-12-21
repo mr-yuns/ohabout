@@ -1,5 +1,7 @@
 // 서비스 봇 실행의 바깥 쓰기 강제 승인과 원본으로 나가는 글 검사(서비스 봇 설계안 6.3·6.4, 결정 19, 9절 PR 8).
 //   forcedApproval(도구, 입력): 권한 방식(모든 권한·나 대신 판단 포함)과 상관없이 주인 승인을 받아야 하는 도구 호출인지.
+//     판정할 수 없는 명령은 '매번 묻기'·'편집 자동 수락'에서만 강제로 물어요(unsureToo). '나 대신 판단'·'모든 권한'이면 그 방식이 정해요(2026-12-21).
+//   forcedRequest(승인 요청): 플랫폼마다 다른 승인 요청 모양(Codex 명령·MCP 도구, ACP 제목)을 맞춰 forcedApproval 로 봐요.
 //     · 명령 모양: git merge · git push --force/-f/--force-with-lease/+refspec/--delete/:branch/--mirror · gh pr merge·review --approve/--request-changes·close
 //       · gh issue close · gh api -X DELETE 또는 …/merge · gh release delete · gh repo delete · glab mr merge·approve·close · glab issue close · glab api -X DELETE
 //       · Jira 이슈 지우기·상태 바꾸기(전환): jira issue delete·move·transition(jira-cli), acli jira workitem delete·transition·archive,
@@ -17,7 +19,7 @@
 //   outboundProblem(글, 막을 것): 공개 저장소·외부 사람이 있는 채널로 나가는 답에 봇 폴더 경로·이 Mac 경로(~/·/Users·/private/var·/Volumes)·
 //     Mac 이름·사용자 이름·메일 주소·내부 호스트·IP 가 들었는지. 원본 답·Gmail 초안·Calendar 메모·PR 본문 모두 이 검사를 거쳐요(보안 리뷰 M3).
 //   명령은 셸 문법으로 나눠 단순 명령마다 봐요(shellWords.mjs, 보안 리뷰 H2). 다 알 수 없는 모양(치환·eval·하위 셸·인터프리터 -c/-e·스크립트 실행·
-//   변수 명령·| sh·PATH 같은 환경 변수·git 별칭이 될 수 있는 하위 명령)은 '판정할 수 없는 명령'으로 강제 승인해요(기본 거부).
+//   변수 명령·| sh·PATH 같은 환경 변수·git 별칭이 될 수 있는 하위 명령)은 '판정할 수 없는 명령'으로 강제 승인해요(기본 거부, '매번 묻기'·'편집 자동 수락'만).
 //   git push 는 force·지우기·--prune·-o·--tags 와 기본·보호 브랜치(main·master 등)·현재 브랜치(HEAD)·대상 없는 꼴, gh·glab 의 api 쓰기(graphql 포함)·
 //   CI 실행·비밀값·별칭·확장, curl 등의 GitHub·GitLab REST 쓰기, GitHub MCP 의 PR 병합·저장소 바로 쓰기도 물어요.
 //   셸 예약어(if·then·do·while·!)와 zsh 앞 명령(noglob·nocorrect·=cmd·- cmd·repeat N)은 벗겨서 뒤의 명령을 보고, git push 긴 옵션은 줄임(--delet)도 풀어요.
@@ -42,7 +44,8 @@ const FORCED_TOOL_RE = [
   // PR 리뷰 쓰기(승인·변경 요청·제출): 읽기(get·list·search)는 빼요
   [/^(?!get|list|search|read)(?:.*pull[_-]?request[_-]?review|.*submit[_-]?pending|approve[_-]?(?:pull[_-]?request|pr|merge[_-]?request|mr)\b)/i, 'review'],
   [/slack[_-]?(?:send|post|delete|update|schedule|reply)[_-]?(?:message|reply|thread|to[_-]?thread)?|(?:send|post|delete|update|schedule)[_-]?slack[_-]?message|conversations[_-]?add[_-]?message|chat[_-]?(?:post|delete|update)[_-]?message/i, 'slack'],
-  [/(?:send|forward|reply)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|draft))?|gmail[_-]?(?:send|forward|delete|trash|batch[_-]?delete|batch[_-]?modify)|(?:delete|trash)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|thread))?s?\b|send[_-]?draft/i, 'mail'],
+  // 이름 앞에 메일이 오는 꼴(amaranth_mail_send·mail_reply·mail_forward)도 보내기예요. 답장 준비(mail_prepare_reply)·서명 고치기는 빼요
+  [/(?:send|forward|reply)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|draft))?|gmail[_-]?(?:send|forward|delete|trash|batch[_-]?delete|batch[_-]?modify)|(?:delete|trash)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|thread))?s?\b|send[_-]?draft|(?:^|[_-])e?mail[_-]?(?:send|forward|reply)(?:$|[_-])/i, 'mail'],
   [/(?:delete|remove|cancel|decline)[_-]?(?:calendar[_-]?)?event|calendar[_-]?(?:delete|decline|cancel)|respond[_-]?to[_-]?(?:calendar[_-]?)?event|rsvp/i, 'calendar'],
 ];
 const forcedReason = () => tr('main.extGuard.forcedReason');
@@ -620,10 +623,12 @@ export function forcedCommand(command, { unsureToo = true } = {}) {
 }
 
 /**
- * 도구 호출 하나가 강제 승인 대상인지. → { what, reason } | null
+ * 도구 호출 하나가 강제 승인 대상인지. → { what, reason, unsure? } | null
  * toolName: Claude 도구 이름(Bash·mcp__ohabout__gmail_send 등) / Codex·ACP 승인 요청의 도구 이름, input: 그 입력(command·cmd·argv·title)
+ * unsureToo: 판정할 수 없는 명령도 강제 승인할지. 서비스 봇의 승인 방식이 '나 대신 판단'·'모든 권한'(policy.lenientAccess)이면 false 로 불러
+ *   분명한 바깥 쓰기만 늘 묻고, 판정할 수 없는 명령은 그 승인 방식(Claude 자동 모드의 판단 등)에 맡겨요(2026-12-21 소유자 결정).
  */
-export function forcedApproval(toolName, input) {
+export function forcedApproval(toolName, input, { unsureToo: unsureAll = true } = {}) {
   const name = String(toolName || '');
   const bare = name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '').toLowerCase();
   const toolWhat = FORCED_TOOLS[bare] || Object.entries(FORCED_TOOLS).find(([k]) => bare.endsWith(`__${k}`) || bare.endsWith(`.${k}`))?.[1];
@@ -642,12 +647,36 @@ export function forcedApproval(toolName, input) {
   const i = input && typeof input === 'object' ? input : {};
   const command = i.command ?? i.cmd ?? i.argv ?? (typeof input === 'string' ? input : '') ?? '';
   // 제목(ACP title)은 사람이 읽는 글일 수 있어 분명한 바깥 쓰기만 봐요. 실제 명령(command·argv·rawInput.command)은 판정 불가도 물어요.
-  const candidates = [[command, true], [i.rawInput?.command, true], [i.title, false]].filter(([x]) => x !== undefined && x !== null && x !== '');
+  const candidates = [[command, unsureAll], [i.rawInput?.command, unsureAll], [i.title, false]].filter(([x]) => x !== undefined && x !== null && x !== '');
+  // 분명한 바깥 쓰기를 먼저 찾아요(앞 칸이 판정 불가여도 뒤 칸의 바깥 쓰기를 놓치지 않게)
+  let doubt = null;
   for (const [c, unsureToo] of candidates) {
     const what = forcedCommand(c, { unsureToo });
-    if (what) return { what, reason: what.startsWith(unsurePrefix()) ? unsureReason() : forcedReason() };
+    if (!what) continue;
+    if (!what.startsWith(unsurePrefix())) return { what, reason: forcedReason() };
+    doubt ||= { what, reason: unsureReason(), unsure: true };
   }
-  return null;
+  return doubt;
+}
+
+/**
+ * 실행부가 보낸 승인 요청 하나(runner.mjs askApproval 의 req)가 강제 승인 대상인지. 플랫폼마다 요청 모양이 달라 도구 이름·입력을 맞춰 봐요.
+ *   Claude: { tool, input } 그대로 · Codex 명령: { kind:'command', argv(원래 명령), detail } · Codex MCP 도구: { server, tool:'<서버> · <도구>' }
+ *   ACP: { kind, argv?, detail, tool(제목) }
+ */
+export function forcedRequest(req, opts = {}) {
+  const r = req && typeof req === 'object' ? req : {};
+  const tool = String(r.tool || '');
+  const server = typeof r.server === 'string' ? r.server : '';
+  if (server && tool.startsWith(`${server} · `) && !/^mcp__/.test(tool)) {
+    const name = tool.slice(server.length + 3);
+    return forcedApproval(`mcp__${server.replace(/[^A-Za-z0-9_-]/g, '_')}__${name}`, r.input ?? {}, opts);
+  }
+  if (r.kind === 'command' && r.input === undefined) {
+    const command = r.argv ?? r.detail;
+    return command === undefined || command === null || command === '' ? null : forcedApproval('Bash', { command }, opts);
+  }
+  return forcedApproval(tool, r.input ?? r, opts);
 }
 
 /**

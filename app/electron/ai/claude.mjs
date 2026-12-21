@@ -565,11 +565,13 @@ export function guardedWrite(cwd, toolName, input) {
 export const GUARD_HOOK = { timeout: 2147483 };
 // 보호 훅이 물을 때 승인 카드에 보일 까닭(Claude Code 가 canUseTool 로 물을 때는 따로 적지 않음)
 export const guardReason = () => t('agents.claude.guardReason');
+// 서비스 봇 실행의 보호 목록 까닭: '나 대신 판단'·'모든 권한'이면 묻지 않으므로 '늘'이 아니에요
+export const botGuardReason = () => t('agents.claude.guardReasonBot');
 // 훅 안에서 승인 카드의 답을 기다리는 최대 시간: 훅 시간 제한보다 1분 짧게(약 24.8일, setTimeout 상한 2^31-1ms 안). 넘으면 거절.
 export const GUARD_WAIT_MS = (GUARD_HOOK.timeout - 60) * 1000;
 
 // force: 서비스 봇 실행의 바깥 쓰기 강제 승인(serviceBots/extGuard.mjs forcedApproval). 돌려준 값이 있으면 보호 목록과 같이 어느 승인 방식에서든 물어요(기억하지 않음).
-export function chatPreToolUse({ cwd, onEdit, onEditDone, approve, waitMs = GUARD_WAIT_MS, guard = true, force = null }) {
+export function chatPreToolUse({ cwd, onEdit, onEditDone, approve, waitMs = GUARD_WAIT_MS, guard = true, force = null, guardWhy = '' }) {
   const decide = (ok, how = '') => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: ok ? 'allow' : 'deny', permissionDecisionReason: ok ? '담당자가 승인했어요.' : denyMessage(how) } }); // hangul-ok: AI-facing text the model reads
   // 훅이 던지거나 시간을 넘기면 Claude Code 는 그 도구를 그냥 진행합니다(onFailure: block 은 지금 판이 받지 않음). 그래서 훅은 실패하지 않게 만듭니다:
   // 판정 전이나 묻는 중에 예외가 나면 보호 대상(또는 아직 모름)은 거절, 아니면 통과. 기다림은 훅 시간 제한보다 먼저 끝내고 답이 없으면 거절.
@@ -589,7 +591,7 @@ export function chatPreToolUse({ cwd, onEdit, onEditDone, approve, waitMs = GUAR
       const settled = {}; // 승인 카드가 끝난 방식(기다림이 끝났으면 AI 에게 그렇게 알림)
       const asked = (async () => (forced
         ? approve(name, args, opts.signal, input?.mcp_server?.name, false, 'forced', null, settled, { reason: `${forced.what} · ${forced.reason}`, noRemember: true, forced: true })
-        : approve(name, args, opts.signal, input?.mcp_server?.name, false, 'guard', null, settled)))();
+        : approve(name, args, opts.signal, input?.mcp_server?.name, false, 'guard', null, settled, guardWhy ? { reason: guardWhy } : null)))();
       let timer = null;
       const timedOut = new Promise((done) => { timer = setTimeout(() => { settled.how = 'timeout'; done(false); }, waitMs); });
       const ok = await Promise.race([asked, timedOut]).finally(() => clearTimeout(timer));
@@ -629,7 +631,9 @@ export function chatPostToolUse({ cwd, onEditDone }) {
 //   Read 허용 규칙으로만 열고, Edit·Write 거절 규칙을 둬요(거절 규칙은 어느 권한 방식에서도 이겨요).
 // testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): every run loads no user/project settings, instructions,
 // memory, plugins or MCP, only the file's MCP servers. null (default when the hook is off) leaves the options unchanged.
-export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], mcp = null, testIsolate = testIsolation(), ...args }) {
+// ownerMcp(botRun 만): 주인 방식 봇 실행에 실을 내 MCP 서버 정의(serviceBots/ownerMcp.mjs: ~/.claude.json 의 mcpServers + 켠 플러그인이 주는 MCP 서버).
+//   플러그인은 켜지 않고(plugins: []) 서버 정의만 옮겨요. 지침·훅·스킬·허용 규칙은 여전히 싣지 않아요.
+export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], ownerMcp = null, mcp = null, testIsolate = testIsolation(), ...args }) {
   // Sim isolation: never follow the person's own permission mode (defaultMode in ~/.claude/settings.json); the app's own default applies.
   const options = claudeOptionsBase(testIsolate ? { ...args, userMode: '' } : args);
   if (args.mode === 'ask') {
@@ -645,6 +649,7 @@ export function claudeOptions({ noRecord = false, botRun = false, userLogin = nu
     options.settingSources = ['project', 'local'];
     options.plugins = [];
     options.settings = { ...(options.settings || {}), ...(userLogin?.settings || {}), autoMemoryEnabled: false };
+    if (ownerMcp && typeof ownerMcp === 'object' && Object.keys(ownerMcp).length) options.mcpServers = { ...ownerMcp };
     if (userLogin?.env && Object.keys(userLogin.env).length) options.env = { ...userLogin.env, ...(options.env || {}) };
     const ro = readOnlyDirs.filter((d) => typeof d === 'string' && d.startsWith('/') && !/[\0\n\r()*?[\]{}]/.test(d)).map((d) => d.replace(/\/+$/, '') || '/');
     if (ro.length) {
@@ -1385,7 +1390,7 @@ export function setClaudeDepsForTest(patch = {}) {
   return () => Object.assign(claudeDeps, prev);
 }
 
-async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, workspaceOpening = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false, mcp = null }) {
+async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, workspaceOpening = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false, botLenient = false, ownerMcp = null, mcp = null }) {
   const bin = await claudeDeps.locate('claude');
   // 못 찾았는데 SDK 에 든 실행 파일로 몰래 돌지 않게, 화면 안내(설치가 필요해요)와 동작을 맞춥니다.
   if (!bin) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
@@ -1394,12 +1399,12 @@ async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, mo
   if (isolation && mode !== 'summary' && mode !== 'ask') throw ownError(t('agents.iso.noToolsOnce'));
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
-    return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, mcp });
+    return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, botLenient, ownerMcp, mcp });
   } finally {
     await iso?.cleanup({ warn: (m, e) => appLog.warn('claude', m, e) });
   }
 }
-async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk = null, botRun = false, mcp = null }) {
+async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk = null, botRun = false, botLenient = false, ownerMcp = null, mcp = null }) {
   const abortController = new AbortController();
   // 사용자가 멈추면(중지 단추·Esc) Claude Code 의 Esc 처럼 지금 차례만 interrupt 로 멈춥니다(세션 기록에 멈춘 자리가 남음).
   // 시간 제한·앱 끄기, 아직 query 가 없을 때, 글 하나로 준 실행(interrupt 를 받지 않음)은 예전처럼 바로 끊습니다.
@@ -1416,7 +1421,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
   };
   // mine: 내 채널의 기준 문서 조사(question-own). 그 채널에서 고른 승인 방식(없으면 내 Claude 설정)을 따릅니다.
   const brief = mode === 'question-own' && mine === true;
-  const options = claudeOptions({ mode, cwd, system, readDirs, model, sessionId, bin, env: childEnv(), aiOptions, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, workspaceOpening, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [], mcp });
+  const options = claudeOptions({ mode, cwd, system, readDirs, model, sessionId, bin, env: childEnv(), aiOptions, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, workspaceOpening, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [], ownerMcp: botRun ? ownerMcp : null, mcp });
   options.abortController = abortController;
   options.includePartialMessages = !!onPart;
   // 훅 실행 표시(#22): 내 비공개 대화에서 내 Claude 설정의 훅이 실패하면 접힌 한 줄로 보입니다(SDK includeHookEvents → hook_started·hook_response, showHookEvent).
@@ -1435,8 +1440,11 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
     // 훅은 승인 카드의 답(기한 없음)을 기다리므로 Claude Code 가 받는 가장 긴 시간으로 두고(GUARD_HOOK), 훅이 실패하면 도구를 막습니다(onFailure: block).
     // 내 비공개 대화에서는 보호 목록을 따로 묻지 않고(guard: false) 되돌리기용 파일 보관만 합니다. 작업 흐름은 그대로 묻습니다.
     // 흐름 작업(work, 3a-2)은 작업 공간의 내 대화와 같은 세션·고른 승인 방식으로 돌지만, 남의 글이 섞이므로 보호 목록은 늘 물어요.
-    // 서비스 봇 주인 방식 실행(botRun)도 보호 목록을 늘 물어요(보안 리뷰 H4): 남의 글이 섞일 수 있고, .claude·.git 을 고치면 다음 실행·실행기의 git 이 그 설정으로 돌아요.
-    options.hooks = { PreToolUse: [{ ...GUARD_HOOK, hooks: [chatPreToolUse({ cwd, onEdit, onEditDone, approve, guard: work === true || botRun === true, force: forceAsk })] }], ...(onEditDone ? { PostToolUse: [{ matcher: EDIT_MATCHER, hooks: [chatPostToolUse({ cwd, onEditDone })] }] } : {}) };
+    // 서비스 봇 주인 방식 실행(botRun)도 보호 목록을 물어요(보안 리뷰 H4): 남의 글이 섞일 수 있고, .claude·.git 을 고치면 다음 실행·실행기의 git 이 그 설정으로 돌아요.
+    // 다만 봇의 승인 방식이 '나 대신 판단'·'모든 권한'(botLenient)이면 보호 목록으로 강제로 묻지 않고 그 방식을 따라요(2026-12-21 소유자 결정, 봇이 스스로 권한을 넓힐 수 있음을 알고 정함).
+    // 남이 시작한 실행은 권한이 편집 자동 수락까지라 botLenient 가 오지 않아요(serviceBots/policy.mjs capPermission).
+    const botGuard = botRun === true && botLenient !== true;
+    options.hooks = { PreToolUse: [{ ...GUARD_HOOK, hooks: [chatPreToolUse({ cwd, onEdit, onEditDone, approve, guard: work === true || botGuard, force: forceAsk, guardWhy: botRun === true && work !== true ? botGuardReason() : '' })] }], ...(onEditDone ? { PostToolUse: [{ matcher: EDIT_MATCHER, hooks: [chatPostToolUse({ cwd, onEditDone })] }] } : {}) };
   }
   if (mode !== 'chat') {
     // 질문 조사·요약: 도구를 부르기 전에 앱이 먼저 판단합니다. Claude Code 가 스스로 허용하는 읽기(작업 폴더 안)나

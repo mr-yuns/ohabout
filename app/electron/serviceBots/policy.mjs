@@ -2,6 +2,7 @@
 //   - 봇 설정(svc_bots.sealed 를 푼 값)의 모양 맞추기: cleanSettings
 //   - 어떤 실행으로 시작할지(주인 방식 / 안전 모드)와 권한 방식 상한(남·웹훅이 부른 실행은 "편집 자동 수락"까지, 결정 5): runPlan·capPermission
 //   - 플랫폼마다 권한 방식 값(Claude permissionMode · Codex 승인 프리셋 · ACP 승인 방식): platformAccess
+//   - 앱의 강제 승인(판정 불가 명령·보호 파일)을 빼고 그 방식에 맡길지('나 대신 판단'·'모든 권한'): lenientAccess
 //   - 믿지 않는 입력 펜스(웹훅 본문·남의 글은 flow_input 펜스, 프리셋이 고른 칸만·길이 자름): webhookSection·messageSection
 //   - 그대로 올리기 글(hookPresets toMessage): rawText(글만), rawCard(글 + 보는 사람 언어로 그릴 번역 칸)
 //   - 프롬프트(지침·자료·요청)와 답의 블록 읽기(<ohabout-more/>·<ohabout-pc-work>): systemRules·composePrompt·parseReply
@@ -99,6 +100,19 @@ export function platformAccess(platform, permission) {
   if (platform === 'codex') return { approval: { ask: 'read-only', acceptEdits: 'auto', auto: 'auto', bypass: 'full-access' }[p] };
   if (isAcpPlatform(platform)) return { approval: { ask: '', acceptEdits: 'acceptEdits', auto: 'acceptEdits', bypass: 'bypassPermissions' }[p] };
   return {};
+}
+
+/**
+ * 그 플랫폼에서 이 권한 방식이 실제로 '나 대신 판단'·'모든 권한'으로 도는지(앱이 판정 불가 명령·보호 파일을 강제로 묻지 않고 그 방식에 맡길지, 2026-12-21 소유자 결정).
+ * platformAccess 로 바꾼 값으로 봐요: Claude 자동(auto)·모든 권한 건너뛰기, Codex 전체 접근, ACP 모든 권한 건너뛰기.
+ * '나 대신 판단'이 없는 플랫폼(Codex·ACP 는 편집 자동 수락과 같은 값)은 편집 자동 수락처럼 지금대로 물어요.
+ */
+export function lenientAccess(platform, permission) {
+  const a = platformAccess(platform, permission);
+  if (platform === 'claude') return a.permission === 'auto' || a.permission === 'bypassPermissions';
+  if (platform === 'codex') return a.approval === 'full-access';
+  if (isAcpPlatform(platform)) return a.approval === 'bypassPermissions';
+  return false;
 }
 
 /**

@@ -50,16 +50,22 @@ test('강제 승인 거르기: 병합·force push·브랜치 지우기·PR 승�
   assert.equal(forcedApproval('mcp__ohabout__gmail_draft', {}), null, '초안은 막지 않음');
 });
 
-test('실행부 값: Codex 전체 접근 → 자동 + 주인 검토, ACP 모든 권한 → 편집 자동 수락, Claude 는 훅으로', async () => {
+test('실행부 값: Codex 전체 접근 → 자동 + 주인 검토, ACP 모든 권한은 실행부가 바깥 쓰기만 물음(lenient), Claude 는 훅으로', async () => {
   assert.deepEqual(forcedAccess('codex', 'bypass'), { approval: 'auto', reviewer: 'user' });
   assert.deepEqual(forcedAccess('codex', 'ask'), { approval: 'read-only', reviewer: 'user' });
   assert.deepEqual(forcedAccess('gemini', 'bypass'), { approval: 'acceptEdits' });
+  assert.deepEqual(forcedAccess('gemini', 'bypass', true, true), { approval: 'bypassPermissions' });
   assert.deepEqual(forcedAccess('claude', 'bypass'), { permission: 'bypassPermissions' });
   const seen = [];
   const run = async (o) => { seen.push(o); return { text: 'ok' }; };
   const exec = createExecute({ runners: { claude: run, codex: run, acp: run } });
+  await exec({ platform: 'claude', mode: 'owner', permission: 'acceptEdits', cwd: '/w', prompt: 'p', system: 's', askApproval: async () => 'once' });
+  assert.equal(seen.at(-1).forceAsk, forcedApproval, 'Claude 에 훅 판정 함수(편집 자동 수락은 그대로)');
   await exec({ platform: 'claude', mode: 'owner', permission: 'bypass', cwd: '/w', prompt: 'p', system: 's', askApproval: async () => 'once' });
-  assert.equal(seen.at(-1).forceAsk, forcedApproval, 'Claude 에 훅 판정 함수');
+  assert.equal(typeof seen.at(-1).forceAsk, 'function', 'Claude 에 훅 판정 함수(모든 권한: 판정 불가는 빼고 봄)');
+  assert.ok(seen.at(-1).forceAsk('Bash', { command: 'gh pr merge 3' }).what);
+  assert.equal(seen.at(-1).forceAsk('Bash', { command: 'python3 x.py' }), null);
+  assert.equal(seen.at(-1).botLenient, true);
   assert.equal(seen.at(-1).aiOptions.permission, 'bypassPermissions');
   // Claude 훅: 보호 목록을 보지 않는 내 대화(guard 끔)에서도 강제 승인은 물어요(모든 권한에서도 PreToolUse 는 돎)
   const asked = [];
@@ -72,7 +78,7 @@ test('실행부 값: Codex 전체 접근 → 자동 + 주인 검토, ACP 모든 
   assert.deepEqual(await hook({ tool_name: 'Bash', tool_input: { command: 'git status' } }, 'u2', {}), { continue: true });
   const ok = chatPreToolUse({ cwd: '/w', approve: async () => true, guard: false, force: forcedApproval });
   assert.equal((await ok({ tool_name: 'Bash', tool_input: { command: 'git push -f' } }, 'u3', {})).hookSpecificOutput.permissionDecision, 'allow');
-  assert.match(read('electron/ai/claude.mjs'), /hooks: \[chatPreToolUse\(\{ cwd, onEdit, onEditDone, approve, guard: work === true \|\| botRun === true, force: forceAsk \}\)\]/);
+  assert.match(read('electron/ai/claude.mjs'), /hooks: \[chatPreToolUse\(\{ cwd, onEdit, onEditDone, approve, guard: work === true \|\| botGuard, force: forceAsk, guardWhy: [^}]+\}\)\]/);
   // 일회 실행(runClaudeOnce)이 안쪽 실행(runClaudeOnceIn)으로 넘겨야 훅에 닿아요(실제 실행에서 빠졌던 것)
   const cl = read('electron/ai/claude.mjs');
   assert.match(cl, /return await runClaudeOnceIn\(\{[^}]*, forceAsk(, [^}]*)? \}\);/);

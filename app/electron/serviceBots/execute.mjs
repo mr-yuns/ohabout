@@ -5,17 +5,30 @@
 //   주인 방식(주인이 부름·예약, 또는 안전 모드에서 주인이 PC 작업을 허용함): 봇 폴더(또는 새 worktree)에서 정한 권한 방식(policy.platformAccess)
 //     Claude  mode 'chat' 일회용(noRecord) · Codex mode 'chat' 일회용 스레드 · ACP 일회용 실행
 // 사용량은 실행부가 주는 만큼(토큰)과 걸린 시간을 서버 ack 모양({ ms, inputTokens, outputTokens, cacheTokens })으로 바꿔요.
-// 바깥 쓰기 강제 승인(결정 19, extGuard.mjs): 주인 방식 실행에서 권한 방식과 상관없이 병합·force push 같은 명령이 주인 승인으로 오게 해요.
-//   Claude  PreToolUse 훅(forceAsk)이 모든 승인 방식에서 먼저 물어요
+// 바깥 쓰기 강제 승인(결정 19, extGuard.mjs): 주인 방식 실행에서 권한 방식과 상관없이 병합·force push·메일 보내기 같은 분명한 바깥 쓰기가 주인 승인으로 오게 해요.
+//   판정할 수 없는 명령(인터프리터·eval 등, extGuard unsurePrefix)과 보호 파일(.git·.claude·CLAUDE.md 등)은 2026-12-21 소유자 결정으로 승인 방식을 따라요:
+//     실제 '나 대신 판단'·'모든 권한'(policy.lenientAccess: Claude auto·bypassPermissions, Codex full-access, ACP bypassPermissions)이면 앱이 따로 묻지 않고,
+//     '매번 묻기'·'편집 자동 수락'(과 그 값으로 도는 Codex·ACP '나 대신 판단')은 예전처럼 물어요. 분명한 바깥 쓰기는 어느 방식이든 늘 물어요.
+//     남의 글로 시작한 실행은 권한이 편집 자동 수락까지라(capPermission) 늘 예전처럼 물어요. 안전 모드는 원래 묻지 않고 거절해요.
+//   Claude  PreToolUse 훅(forceAsk)이 모든 승인 방식에서 먼저 물어요. lenient 면 forceAsk 가 판정 불가를 빼고 보고(unsureToo: false), 보호 목록 훅도 끔(botLenient).
 //   Codex   "전체 접근"은 "자동"(작업 폴더 쓰기·네트워크 없음 → 밖으로 나가는 명령은 승인 요청)으로 낮추고, 승인은 자동 검토 대신 늘 주인(reviewer 'user').
 //           사용자 execpolicy allow 규칙은 승인 방식과 상관없이 명령을 통과시키므로, 실행 폴더에 decision="prompt" 프로젝트 규칙을 둬 이겨요
 //           (codexGuard.mjs). 둘 수 없으면(같은 이름의 남의 파일) 실행하지 않고 알려요.
-//   ACP     "모든 권한"은 "편집 자동 수락"으로 낮춰 명령 실행이 늘 승인으로 와요(acpOptions.acpAutoAnswer)
+//           lenient(전체 접근)면 그렇게 올라온 승인 요청 가운데 분명한 바깥 쓰기가 아닌 것(명령·파일·권한·MCP 도구)은 실행부가 바로 허용해요(lenientCodexAsk).
+//   ACP     "모든 권한"은 "편집 자동 수락"으로 낮춰 명령 실행이 늘 승인으로 와요(acpOptions.acpAutoAnswer).
+//           lenient 면 낮추지 않고, 실행부(acp.mjs)가 승인 요청마다 분명한 바깥 쓰기만 주인에게 묻고 나머지는 보호 파일도 자동 답에 맡겨요(guardFree).
 // 주인의 개인 지침 빼기: 주인 방식 실행도 봇 폴더·저장소의 프로젝트 지침과 봇의 SOUL.md·MEMORY.md(지침에 넣음)로만 일하고,
 //   주인 개인의 전역 지침·훅·플러그인·메모리는 싣지 않아요(봇 답 끝에 주인의 "Wiki 반영 후보" 같은 줄이 붙지 않게).
 //   Claude  botRun: 설정 출처를 프로젝트·로컬만, 플러그인·자동 메모리 끔, 로그인·접속 칸만 옮김(ai/claude.mjs claudeOptions)
 //   Codex   botRun: 훅·플러그인·앱 연결·메모리 끔 + 봇 전용 CODEX_HOME(botCodexHome.mjs: 로그인 링크·모델/공급자만 든 config.toml·빈 rules,
-//           전역 AGENTS.md·내 MCP 서버·notify·내 execpolicy allow 규칙 없음)에서 app-server 를 따로 띄움.
+//           전역 AGENTS.md·notify·내 execpolicy allow 규칙 없음, mcp_servers 는 비워 둠)에서 app-server 를 따로 띄움.
+// 내 MCP 서버(2026-12-21 소유자 결정 '내 MCP 모두 싣기', ownerMcp.mjs): 주인 방식 실행은 내 MCP 서버 정의만 옮겨 실어요(지침·훅·스킬·메모리·허용 규칙은 여전히 뺌).
+//   Claude  ~/.claude.json mcpServers + 켠 플러그인의 MCP 서버 → SDK mcpServers(plugin_<플러그인>_<서버> 이름, 도구 이름이 평소와 같음)
+//   Codex   ~/.codex/config.toml [mcp_servers] + 켠 플러그인의 MCP 서버 → 일회용 스레드의 thread/start config(봇 홈 config.toml 에는 쓰지 않음).
+//           도구 승인은 기본 '묻기'라 승인 요청으로 오고, 분명한 바깥 쓰기가 아니면 승인 방식대로(lenient 면 실행부가 허용) 처리해요.
+//   ACP     에이전트가 자기 설정의 MCP 를 그대로 써요(위 ACP 줄).
+//   안전 모드와 남의 글로 시작한 실행(foreign)에는 싣지 않아요: 남의 글이 내 메일·결재·위키 같은 개인 도구를 부르게 할 수 있고, 그 답이 남에게 돌아갈 수 있어서예요.
+//   비밀값(env·헤더)은 실행마다 메모리로만 넘겨요(봇 폴더·저장소·봇 홈에 쓰지 않음).
 //           내 로그인이 키체인에 있어 봇 홈을 쓸 수 없으면 실행하지 않아요(codex_home). 평소 홈으로 돌면 내 allow 규칙이 샌드박스·승인을 건너뛰어서예요(보안 리뷰 H3).
 //   ACP     에이전트마다 지침 파일·위치가 달라(Gemini ~/.gemini/GEMINI.md 등) ACP 로는 끌 수 없어요. 그대로 실려요(stage11 인계에 적음)
 //           개인 설정의 자동 허용(Gemini autoAccept·tools.allowed 등)은 권한 요청 없이 셸을 돌려 강제 승인이 끼어들 자리가 없어요(보안 리뷰 M5).
@@ -30,8 +43,8 @@
 import { readFile } from 'node:fs/promises';
 import { isAcpPlatform } from '../agentPlatforms.mjs';
 import { topAiOptions } from '../aiOptions.mjs';
-import { platformAccess } from './policy.mjs';
-import { forcedApproval } from './extGuard.mjs';
+import { lenientAccess, platformAccess } from './policy.mjs';
+import { forcedApproval, forcedRequest } from './extGuard.mjs';
 import { ensureCodexGuard, projectCodexFiles } from './codexGuard.mjs';
 import { prepareBotCodexHome } from './botCodexHome.mjs';
 import { maskSecrets } from '../secrets.mjs';
@@ -57,13 +70,26 @@ export function addUsage(a = {}, b = {}) {
   return out;
 }
 
-/** 강제 승인을 지킬 수 있게 낮춘 권한 값(위 머리 설명). forced 가 아니면 platformAccess 그대로 */
-export function forcedAccess(platform, permission, forced = true) {
+/** 강제 승인을 지킬 수 있게 낮춘 권한 값(위 머리 설명). forced 가 아니면 platformAccess 그대로.
+ * ACP '모든 권한'은 낮추지 않아요(lenient): 실행부가 저절로 답하기 전에 분명한 바깥 쓰기만 주인에게 물어요(acp.mjs forceAsk). */
+export function forcedAccess(platform, permission, forced = true, lenient = false) {
   const base = platformAccess(platform, permission);
   if (!forced) return base;
   if (platform === 'codex') return { approval: base.approval === 'full-access' ? 'auto' : base.approval, reviewer: 'user' };
-  if (isAcpPlatform(platform)) return { approval: base.approval === 'bypassPermissions' ? 'acceptEdits' : base.approval };
+  if (isAcpPlatform(platform)) return { approval: base.approval === 'bypassPermissions' && !lenient ? 'acceptEdits' : base.approval };
   return base;
+}
+
+/**
+ * Codex '모든 권한'(전체 접근)을 '자동'으로 낮춰 돌 때, 낮춘 탓에 온 승인 요청(명령·파일 수정·권한 넓히기·MCP 도구)은
+ * 분명한 바깥 쓰기가 아니면 묻지 않고 허용해요(전체 접근이면 묻지 않고 했을 일). 바깥 쓰기와 그 밖의 요청(계획·MCP 서버의 확인 폼)은 주인에게 물어요.
+ */
+export function lenientCodexAsk(askApproval) {
+  return async (req) => {
+    const r = req && typeof req === 'object' ? req : {};
+    const plain = ['command', 'file'].includes(r.kind) || ['permissions', 'mcpTool'].includes(r.request);
+    return plain && !forcedRequest(r, { unsureToo: false }) ? 'once' : askApproval(req);
+  };
 }
 
 // 저장소 Codex 설정 파일에서 승인·샌드박스를 건너뛰게 할 수 있는 핵심 줄만 짧게 뽑아 확인 창에 보여요(최대 8줄, 줄당 120자). 읽지 못하면 빈 목록.
@@ -92,8 +118,9 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {(dir:string) => string|null} [o.codexHome] 봇 홈 준비(시험에서 바꿈)
  * @param {(text:string) => void} [o.warn]
  * @param {(platform:string) => Promise<Array>} [o.models] Claude·Codex 모델 목록(고르지 않은 모델을 화면처럼 맨 위 모델로 채움)
+ * @param {(platform:'claude'|'codex') => object|null|Promise<object|null>} [o.ownerMcp] 주인 방식 실행에 실을 내 MCP 서버 정의(ownerMcp.mjs). 안전 모드·foreign 에는 부르지 않아요
  */
-export function createExecute({ runners, models: modelsOf = async () => [], available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
+export function createExecute({ runners, models: modelsOf = async () => [], ownerMcp = () => null, available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, warn = () => {} }) {
   const botCodexHome = () => {
     if (!codexHomeDir) return null; // 홈 자리가 없으면(시험) 실행하지 않음
     try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
@@ -119,6 +146,12 @@ export function createExecute({ runners, models: modelsOf = async () => [], avai
     }
     const tuned = effort ? { effort } : {};
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];
+    // '나 대신 판단'·'모든 권한'(그 플랫폼에서 실제로 그렇게 도는 것, policy.lenientAccess): 판정할 수 없는 명령·보호 파일은 앱이 강제로 묻지 않고 그 방식이 정해요.
+    // 분명한 바깥 쓰기(병합·force push·메일 보내기 등)는 어느 방식이든 늘 물어요. 남이 시작한 실행(foreign)은 권한이 편집 자동 수락까지라 해당하지 않아요(capPermission).
+    const lenient = mode !== 'safe' && lenientAccess(platform, permission);
+    const force = forceAsk && lenient ? (name, input) => forceAsk(name, input, { unsureToo: false }) : forceAsk;
+    // 내 MCP 서버(D, 2026-12-21): 주인이 시작한 주인 방식 실행에만 실어요. 안전 모드·남의 글로 시작한 실행(foreign)에는 싣지 않아요.
+    const loadMcp = async (p) => (mode !== 'safe' && !foreign ? await Promise.resolve().then(() => ownerMcp(p)).catch((e) => { warn(`내 MCP 서버를 읽지 못했어요: ${e?.message || e}`); return null; }) : null); // hangul-ok: log
     let r;
     if (isAcpPlatform(platform)) {
       if (typeof runners.acp !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
@@ -131,7 +164,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], avai
       try {
         r = mode === 'safe'
           ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: toolless ? [] : dirs }, approval: '', askApproval: deny, ...(toolless ? { noTools: true } : { toolGuard: true }), signal })
-          : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk).approval, askApproval, signal });
+          : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk, lenient).approval, askApproval, signal, ...(lenient && force ? { forceAsk: force, guardFree: true } : {}) });
       } catch (e) {
         if (mode === 'safe' && e?.code === 'tools') {
           if (e.autoRan === true) { try { onAcpTools(platform); } catch (err) { warn(`묻지 않고 도구를 쓴 에이전트를 막아 두지 못했어요: ${err?.message || err}`); } } // hangul-ok: log
@@ -159,11 +192,14 @@ export function createExecute({ runners, models: modelsOf = async () => [], avai
         }
         if (verifyConsent) await verifyConsent();
       }
+      const mcp = mode === 'safe' ? null : await loadMcp(platform);
+      const ask = platform === 'codex' && lenient && forceAsk ? lenientCodexAsk(askApproval) : askApproval;
       r = mode === 'safe'
         ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })
         : await run({
-          mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true,
-          ...(platform === 'claude' && forceAsk ? { forceAsk } : {}), ...(platform === 'codex' ? codexHomeArg() : {}),
+          mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval: ask, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true,
+          ...(platform === 'claude' && force ? { forceAsk: force } : {}), ...(platform === 'claude' && lenient ? { botLenient: true } : {}),
+          ...(platform === 'codex' ? codexHomeArg() : {}), ...(mcp && Object.keys(mcp).length ? { ownerMcp: mcp } : {}),
         });
     } else {
       throw friendly(t('main.execute.botCantUsePlatform'), 'platform_unavailable');

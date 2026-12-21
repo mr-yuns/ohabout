@@ -127,6 +127,13 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
   if (p.includes('[작업판') || p.includes('[한도]') || p.startsWith('사용 한도가 풀렸습니다')) return (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).visRun(o, p);
   // Codex 계획 승인 카드(일하는 중 보낸 말은 계획에 고칠 점): 계획 카드가 떠 있는 동안 통로는 plan
   if (p.includes('[계획 카드]')) return hold(() => { steerable(true); return o.askApproval({ ai: 'codex', tool: '계획', kind: 'plan', detail: '1. cart.js 의 total 을 수량 기준으로 고치기\\n2. 시험 돌리기', noRemember: true, planChoices: [['plan-default', '승인하고 진행', ''], ['plan-acceptEdits', '자동으로 진행', '']], signal: o.signal }); });
+  // 서비스 봇 대화 안 확인 카드 촬영용: 분명한 바깥 쓰기(병합)라 승인 방식과 상관없이 주인에게 와요(serviceBots/extGuard.mjs)
+  //   답한 뒤 몇 초 더 일하다 끝나요(답한 줄이 대화에 남은 모습을 찍을 수 있게)
+  if (p.includes('[병합 승인]')) {
+    const answer = await o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'gh pr merge 812 --squash' }, signal: o.signal }).catch(() => 'deny');
+    await new Promise((r) => { const t = setTimeout(r, 8000); o.signal?.addEventListener?.('abort', () => { clearTimeout(t); r(); }); });
+    return { text: answer === 'deny' ? 'PR #812 는 병합하지 않았어요.' : 'PR #812 를 병합했어요.', sessionId: o.sessionId, threadId: o.threadId };
+  }
   if (p.includes('[승인]')) return hold(() => (steerable(), o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal })));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
   // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.

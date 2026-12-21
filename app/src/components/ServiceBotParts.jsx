@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Icon, Menu, MenuItem, RoomTile } from '../ui.jsx';
 import { aiChoices, initial } from '../lib/format.js';
-import { agoText, providerIcon } from '../lib/serviceBots.js';
+import { agoText, askKindName, providerIcon } from '../lib/serviceBots.js';
 import { extAskTitle } from '../lib/svcText.js';
 import { extLabelText } from '../../core/serviceBotText.mjs';
 import { useT } from '../lib/i18n.jsx';
@@ -124,6 +124,28 @@ export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Dat
             )}
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 실행기가 기다리는 주인 확인 한 줄(svc.asks, 설계안 7.7): [거절]·[승인]. 홈 탭의 확인 필요와 대화 탭의 대화 안 카드가 함께 써요.
+ * 어느 쪽에서 답해도 같은 확인(askId → approvalId)에 답하고, 답하면 실행기가 목록에서 빼므로 두 곳이 함께 닫혀요.
+ * sub: 이름 아래 줄(홈: 어디·까닭 첫 줄·언제), full: 까닭을 줄 수 제한 없이(대화 안 카드)
+ */
+export function SvcAskRow({ a, sub, busy = false, primary = true, full = false, onReply }) {
+  const { t } = useT();
+  return (
+    <div className={`svc-ask${full ? ' full' : ''}`} data-svc-ask={a.id}>
+      <span className="svc-ask-icon"><Icon.Shield size={15} /></span>
+      <div className="svc-ask-text">
+        <b>{askKindName(a)}</b>
+        {sub && <small className={full ? 'selectable' : undefined}>{sub}</small>}
+      </div>
+      <div className="svc-ask-btns">
+        <button type="button" className="btn sm" disabled={!!busy} onClick={() => onReply(a, 'deny')}>{t('bots.homeTab.deny')}</button>
+        <button type="button" className={primary ? 'btn sm primary' : 'btn sm'} disabled={!!busy || !Number.isSafeInteger(a.approvalId)} onClick={() => onReply(a, 'once')}>{t('bots.homeTab.allow')}</button>
       </div>
     </div>
   );

@@ -169,13 +169,14 @@ function place(path, cwd, realCwd) {
  * - acceptEdits(편집 자동 수락): 작업 폴더 안 파일 수정과 읽기·찾기는 허용, 명령 실행·웹·그 밖은 물음
  * - bypassPermissions(모든 권한 건너뛰기): 모두 허용
  * 어느 방식이든 비밀 파일(sensitive.mjs)·보호 파일(workGuard: .git·.claude·CLAUDE.md 등)을 건드리거나, 모드 바꾸기(계획 끝내기 등)는 물어요.
+ * guardFree(서비스 봇 '모든 권한' 실행만): 보호 파일은 따로 묻지 않고 승인 방식대로 답해요(비밀 파일·모드 바꾸기는 그대로 물음).
  * ohabout 이 정하는 방식(채널의 일회용 실행, 사람에게 묻지 않음):
  * - deny(도구 없는 실행: 요약·심판 등): 모두 거절
  * - readOnly(남의 질문 조사·할 일 제안): 작업 폴더 안 읽기·찾기(비밀 파일 아님)만 허용, 나머지는 거절
  * - readAsk(내 채널의 기준 문서 조사): 읽기·찾기는 허용, 파일 수정은 거절, 그 밖은 물음
  * 허용은 allow_once 를 먼저 골라 에이전트가 "늘 허용"으로 기억하지 않게 합니다(승인 방식을 다시 바꾸면 바로 물을 수 있게).
  */
-export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '' } = {}) {
+export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '', guardFree = false } = {}) {
   const allow = options.find((o) => o?.kind === 'allow_once') || options.find((o) => o?.kind === 'allow_always');
   const reject = options.find((o) => o?.kind === 'reject_once') || options.find((o) => o?.kind === 'reject_always');
   const no = reject?.optionId ? { optionId: reject.optionId } : { cancel: true };
@@ -183,7 +184,7 @@ export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = 
   if (policy === 'deny') return no;
   const kind = call?.kind || 'other';
   const paths = callPaths(call).map((p) => place(p, cwd, realCwd));
-  const touchy = sensitivePattern(call) || paths.some((p) => isSensitivePath(p.rel) || isSensitivePath(p.rel.replace(/^[~/]+/, '')) || (p.inside && guardedPath(p.rel)));
+  const touchy = sensitivePattern(call) || paths.some((p) => isSensitivePath(p.rel) || isSensitivePath(p.rel.replace(/^[~/]+/, '')) || (!guardFree && p.inside && guardedPath(p.rel)));
   // 경로를 알고 그 경로가 모두 작업 폴더 안일 때만 "폴더 안"(경로를 모르면 허용하지 않음)
   const inside = paths.length > 0 && paths.every((p) => p.inside);
   if (policy === 'readOnly') return READS.has(kind) && !touchy && inside && yes ? yes : no;

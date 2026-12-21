@@ -464,7 +464,7 @@ const main = {
     },
     forcedReason: '병합·force push·메일 보내기 같은 바깥 쓰기는 승인 방식과 상관없이 늘 주인 확인을 받아요.',
     unsurePrefix: '판정할 수 없는 명령',
-    unsureReason: '셸이 실행할 때에야 정해지는 명령이라 바깥 쓰기인지 알 수 없어, 승인 방식과 상관없이 주인 확인을 받아요.',
+    unsureReason: '셸이 실행할 때에야 정해지는 명령이라 바깥 쓰기인지 알 수 없어 주인 확인을 받아요. 승인 방식이 ‘나 대신 판단’·‘모든 권한’이면 그 방식이 정해요.',
     unsureLabel: '{prefix}({why})',
     nonTextArg: '글이 아닌 인자',
     issue: {

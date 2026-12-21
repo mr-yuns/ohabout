@@ -464,7 +464,7 @@ const main = {
     },
     forcedReason: "Outside writes like merging, force pushing and sending mail always need the owner's confirmation, whatever the approval mode.",
     unsurePrefix: "Command that can't be judged",
-    unsureReason: "The command is only decided when the shell runs it, so it can't be known whether it writes outside. The owner's confirmation is needed whatever the approval mode.",
+    unsureReason: "The command is only decided when the shell runs it, so it can't be known whether it writes outside. The owner's confirmation is needed. With \"Decide for me\" or \"Full access\", that approval mode decides instead.",
     unsureLabel: '{prefix} ({why})',
     nonTextArg: 'non-text argument',
     issue: {
