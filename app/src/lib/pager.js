@@ -36,6 +36,8 @@
  * - resume: 리셋 뒤 남겨 둔 줄이 첫 쪽 끝보다 뒤에 있으면, 다음 쪽은 첫 쪽 커서가 아니라 지난번 가장 깊이 받은 커서(끝 줄)부터 이어요
  *   (끝까지 받았었으면 끝까지 받은 채로). 줄이 목록 위로만 옮겨 가는 목록(방 목록: 새 글이 오면 맨 위로)에만 써요.
  *   접속자 목록처럼 줄이 아래로도 옮겨 가는 목록은 주지 않아요(첫 쪽 다음부터 다시 받아 남겨 둔 줄을 구간마다 맞춰요).
+ *   reset({ resume }) 로 그 한 번만 바꿀 수 있어요(방 목록: 전체 다시 받기는 이어 받지 않고 첫 쪽 끝부터 다시 내려가요).
+ *   이어 받으면 첫 쪽 구간 정리로 뺀 줄이 건너뛴 구간(첫 쪽 끝 ~ 지난 끝 줄)으로 내려갔을 수 있어요: 부르는 쪽이 그 줄을 따로 물어 넣어야 해요(방 목록은 ids=).
  */
 export function createPager({ fetchPage, idOf = (item) => item.id, newer = null, cmp = null, resume = false, onPage = null, onChange = () => {} } = {}) {
   if (typeof fetchPage !== 'function') throw new TypeError('createPager: fetchPage');
@@ -117,7 +119,7 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
     return out;
   };
 
-  const load = (fresh) => {
+  const load = (fresh, deep = resume) => {
     const my = ++gen;
     const cursor = fresh ? null : next;
     loading = true;
@@ -135,7 +137,7 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
       done = !next;
       items = cmp ? mergeSorted(fresh, page) : replay(merge(fresh ? [] : items, page?.items));
       // resume: 남겨 둔 줄이 새 끝 줄보다 뒤에 있으면 지난번 가장 깊은 자리(끝 줄·커서)부터 이어요(같은 쪽을 다시 받지 않게)
-      if (resume && fresh && cmp && was.started && !done && was.edge != null && edge != null && cmp(was.edge, edge) > 0
+      if (deep && fresh && cmp && was.started && !done && was.edge != null && edge != null && cmp(was.edge, edge) > 0
         && items.some((x) => cmp(x, edge) > 0)) {
         edge = was.edge;
         next = was.next;
@@ -170,9 +172,9 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
       if (done) return Promise.resolve(false);
       return load(!started);
     },
-    /** 첫 쪽부터 다시 받아요(다시 연결·범위 바뀜). 지난 목록은 새 첫 쪽이 올 때까지 그대로예요(정렬 목록은 첫 쪽 뒤의 줄도 남겨요). */
-    reset() {
-      return load(true);
+    /** 첫 쪽부터 다시 받아요(다시 연결·범위 바뀜). 지난 목록은 새 첫 쪽이 올 때까지 그대로예요(정렬 목록은 첫 쪽 뒤의 줄도 남겨요). resume: 이번만 이어 받기를 켜거나 꺼요. */
+    reset({ resume: deep = resume } = {}) {
+      return load(true, deep);
     },
     /**
      * 실시간 고침: 같은 id 가 있으면 바꾸고, 없으면 넣어요.

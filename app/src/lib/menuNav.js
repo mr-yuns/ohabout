@@ -18,10 +18,12 @@ const dismissing = new WeakSet();
 export const menuDismissedBy = (event) => !!event && typeof event === 'object' && dismissing.has(event);
 
 // 메뉴가 열려 있는 동안에만 연결합니다. 가상 좌표를 기준으로 여는 우클릭 메뉴에는 트리거가 없습니다.
-export function listenForMenuDismissal(menu, anchor, close, root = window) {
+// keep: 눌러도 메뉴를 닫지 않을 바깥 자리의 선택자(예: 접속자 목록의 실패를 알리는 앱 맨 위 안내 띠 '.app-notice' 의 ↻).
+export function listenForMenuDismissal(menu, anchor, close, root = window, keep = '') {
   const trigger = anchor?.matches?.('button, [role="button"]') ? anchor : null;
   const outside = event => {
     if (menu.contains(event.target) || anchor?.contains?.(event.target)) return;
+    if (keep && event.target?.closest?.(keep)) return;
     // 이 메뉴의 항목에서 옆으로 펼친 작은 메뉴(data-sub, ui.jsx Menu sub) 안을 누른 것은 바깥이 아니에요.
     const sub = event.target?.closest?.('.menu[data-sub]');
     if (sub && !menu.matches?.('[data-sub]')) return;

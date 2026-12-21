@@ -9,10 +9,13 @@
  * 받는 길
  * - 첫 쪽: GET /api/rooms?dmSpaces=1&limit=30&counts=1. 맨 앞 30개 + 즐겨찾기·안 읽은 방·기다리는 요청 방(묶음마다 최대 30개)과 배지 수(counts)가 와요.
  *   응답에 hasMore 가 없으면 쪽을 모르는 옛 서버예요: 받은 전체 목록을 그대로 쓰고(끝까지 받음) 배지는 화면이 지금처럼 목록으로 세요.
- * - 다음 쪽: more(). 받는 중이면 그 요청을 기다리고, 끝까지 받았으면 부르지 않아요. 실패하면 failed 가 참이고 스스로 다시 받지 않아요(화면 끝의 중립 한 줄 + 앱 맨 위 안내 띠 ↻ 가 첫 쪽부터 다시).
+ * - 다음 쪽: more(). 받는 중이면 그 요청을 기다리고, 끝까지 받았으면 부르지 않아요. 첫 쪽부터 다시 받는 중이면 받는 중으로 보이고 다시 받기가 끝난 뒤 한 번 이어 받아요. 실패하면 failed 가 참이고 스스로 다시 받지 않아요(화면 끝의 중립 한 줄 + 앱 맨 위 안내 띠 ↻ 가 첫 쪽부터 다시).
  * - reset({ touch }): 첫 쪽부터 다시(새 글·읽음 같은 사건 뒤 숫자 맞추기, 다시 연결). 받는 동안 지난 목록을 그대로 보여 주고,
  *   이미 내려 받은 뒤쪽 줄도 남겨요(목록이 줄었다 늘며 스크롤이 튀지 않게). 남긴 뒤쪽 줄은 ids= 로 다시 물어 맞춰요(touch 를 주면 그 방만).
- *   다음 쪽은 첫 쪽 커서가 아니라 지난번 가장 깊이 받은 커서부터 이어요(pager resume: 방은 새 글이 오면 위로만 옮겨 가요).
+ *   touch 를 준 다시 받기(사건 하나)는 다음 쪽을 첫 쪽 커서가 아니라 지난번 가장 깊이 받은 커서부터 이어요(pager resume: 방은 새 글이 오면 위로 옮겨 가요).
+ *   touch 없는 전체 다시 받기(다시 연결·당겨서 새로고침·안내 띠 ↻·화면 복귀)는 이어 받지 않고 첫 쪽 끝부터 다시 내려가요(끊긴 사이 그 아래로 들어간 방·보관을 푼 방도 받게).
+ *   첫 쪽 구간 정리로 목록에서 빠진 방(마지막 글이 지워져 아래로 내려간 방 등)과 목록에 없는 touch 방은 ids= 로 물어 정렬 자리에 다시 넣어요
+ *   (이어 받으면 그 방이 건너뛴 구간에 있어 다시 오지 않을 수 있어서요). 답이 보관·구성원이 아님이면 빠진 채로 둬요.
  * - lookup(ids): 받은 범위 밖 방을 ids= 로 물어요(100개씩 묶음, 같은 방을 겹쳐 묻지 않음). 답한 줄은 목록에 끼우고(받은 범위 밖이면 정렬 자리에 함께 실은 방처럼),
  *   답에 없는 방(구성원이 아님)·보관한 방은 목록에서 빼요. 그사이 첫 쪽부터 다시 받았으면(늦게 온 답) 빼지 않고, 있는 줄은 마지막 글 번호가 더 새 것일 때만 바꾸고 숫자 기준도 건드리지 않아요.
  * - edit(fn): 화면의 실시간 고침(새 글·읽음·즐겨찾기 등). fn(지금 목록) 이 돌려준 목록과 견줘 바뀐 줄만 pager 에 알려요.
@@ -127,7 +130,8 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
   const exact = new Map(); // id → 'snap'(그 counts 와 같은 응답의 줄: 숫자 기준을 바꾸지 않음) · 'server'(그 뒤 서버가 알려 준 값)
   let resets = 0; // reset 을 부른 횟수(다음 쪽 실패를 가리려고)
   let resetting = false; // 첫 쪽부터 다시 받는 중
-  let fullAgain = 0; // 옛 서버: 고침과 겹쳐 전체를 다시 받은 횟수
+  let fullAgain = 0; // 옛 서버: 고침과 겹쳐 전체를 다시 받은 횟수(1번까지)
+  let lastReset = Promise.resolve(); // 마지막 첫 쪽부터 다시 받기(그동안 부른 more() 가 끝나길 기다려요)
 
   const fetchPage = (cursor) => {
     const my = call;
@@ -201,27 +205,35 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
         if (page?.rows.has(r.id)) exact.set(r.id, 'server');
       }
     }
-    for (const r of rooms) if (!nextIds.has(r.id)) dropped.add(r.id);
+    // 첫 쪽 구간 정리로 빠진 방: 아래로 내려갔을 수 있어 다시 물어요(답이 오기 전에는 '빠진 방'으로 보지 않아요)
+    const recheck = page?.fresh && mode === 'paged' ? rooms.filter((r) => !nextIds.has(r.id)).map((r) => r.id) : [];
+    for (const r of rooms) if (!nextIds.has(r.id) && !recheck.includes(r.id)) dropped.add(r.id);
     for (const r of next) { cur.set(r.id, roomContrib(r)); dropped.delete(r.id); }
     rooms = next;
     if (page?.fresh && mode === 'paged') {
       // 남겨 둔 뒤쪽 줄(첫 쪽에 없던 방)은 다시 물어 맞춰요: 다른 기기에서 읽음·보관·나감이 있었을 수 있어요.
+      // 목록에 없는 touch 방(다른 기기에서 보관을 푼 방 등)과 첫 쪽 구간 정리로 빠진 방도 함께 물어 정렬 자리에 넣어요.
       const all = touchAll;
       const touch = touchSet;
       touchAll = false;
       touchSet = new Set();
       const tail = next.filter((r) => !page.rows.has(r.id) && (all || touch.has(r.id))).map((r) => r.id);
-      if (tail.length) Promise.resolve().then(() => feed.lookup(tail)).catch(() => {});
+      const lost = [...touch].filter((id) => !nextIds.has(id));
+      const ask = [...new Set([...tail, ...recheck, ...lost])];
+      if (ask.length) Promise.resolve().then(() => feed.lookup(ask)).catch(() => {});
     }
     if (page) {
       // 요청을 보낸 뒤 화면이 고친 방(받는 동안 온 새 글·읽음 등): 받은 서버 줄이 그 사건 앞인지 뒤인지 몰라 그 방만 한 번 더 물어요
       const mixed = [...page.rows.keys()].filter((id) => (editedAt.get(id) || 0) > page.since);
       for (const id of mixed) tries.delete(id); // 받기마다 새로 3번까지
       if (mixed.length && mode === 'paged') Promise.resolve().then(() => reask(mixed));
-      else if (mixed.length && mode === 'full' && page.fresh && fullAgain < 3) {
-        fullAgain += 1;
-        Promise.resolve().then(() => feed.reset()).catch(() => {});
-      } else if (page.fresh) fullAgain = 0;
+      else if (mode === 'full' && page.fresh) {
+        // 옛 서버: 전체를 한 번만 더 받아요(그 뒤에도 겹치면 화면 줄 그대로)
+        if (mixed.length && fullAgain < 1) {
+          fullAgain += 1;
+          Promise.resolve().then(() => feed.reset()).catch(() => {});
+        } else fullAgain = 0;
+      }
     }
   }
   // 화면 고침과 겹친 방을 ids= 로 다시 물어요(방마다 3번까지, 넘으면 화면 줄을 그대로 둠)
@@ -336,9 +348,12 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       call = me;
       const mine = ++resets;
       resetting = true;
-      return pager.reset().finally(() => {
+      // 사건 하나에서 온 다시 받기(touch)만 지난번 가장 깊은 커서부터 이어요. 전체 다시 받기는 첫 쪽 끝부터 다시 내려가요
+      const done = pager.reset({ resume: !touchAll }).finally(() => {
         if (mine === resets) resetting = false;
-      }).then((ok) => {
+      });
+      lastReset = done;
+      return done.then((ok) => {
         if (!ok && me.error) throw me.error;
         return rooms;
       });
@@ -351,9 +366,23 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
      * 첫 쪽이 DM 위주라 채널 목록이 짧을 때 [더 불러오기]를 눌러도 아무것도 늘지 않는 일이 없게요.
      */
     more({ want = null, max = 1 } = {}) {
-      // 첫 쪽부터 다시 받는 중이면 부르지 않아요(받으면 남겨 둔 줄 뒤부터 이어요). 실패로도 보이지 않아요
-      if (closed || !pager.started || pager.done || resetting) return Promise.resolve(false);
+      if (closed || !pager.started) return Promise.resolve(false);
       if (moreBusy) return moreBusy;
+      if (resetting) {
+        // 첫 쪽부터 다시 받는 중에 부르면([더 불러오기]·스크롤) 받는 중으로 보이고, 다시 받기가 끝나면 한 번 이어 받아요(요청은 겹치지 않음)
+        const settle = () => (resetting ? lastReset.then(settle, settle) : Promise.resolve());
+        const wait = settle().then(() => {
+          if (moreBusy === wait) moreBusy = null;
+          if (closed) return false;
+          const r = feed.more({ want, max });
+          if (!moreBusy) changed();
+          return r;
+        });
+        moreBusy = wait;
+        changed();
+        return wait;
+      }
+      if (pager.done) return Promise.resolve(false);
       moreFailed = false;
       const round = resets;
       const seen = () => (want ? rooms.filter(want).length : 0);

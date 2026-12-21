@@ -250,7 +250,10 @@ test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 �
   const app = src('src/App.jsx');
   assert.match(app, /onlineTotal=\{spaceOnline\.total\}/);
   assert.match(app, /onlineHasMore=\{spaceOnline\.hasMore\} onlineLoadingMore=\{spaceOnline\.loadingMore\} onlineMoreFailed=\{spaceOnline\.moreFailed\} onOnlineMore=\{spaceOnline\.more\}/);
-  assert.match(app, /useScreenFail\(connected && spaceOnline\.moreFailed \? tNow\('nav\.rail\.onlineMoreFailed'\) : '', spaceOnline\.refresh\);/);
+  assert.match(app, /onOnlineRefresh=\{spaceOnline\.refresh\}/);
+  assert.match(rail, /useScreenFail\(anchor && !offline && moreFailed \? t\('nav\.rail\.onlineMoreFailed'\) : '', onRefresh\);/);
+  assert.match(rail, /onRefresh=\{onOnlineRefresh\}/);
+  assert.match(rail, /className="rpop" keepOpen="\.app-notice">/, '띠 ↻ 를 눌러도 목록이 닫히지 않음(닫히면 띠가 먼저 내려가 누름이 사라짐)');
   assert.match(app, /onlineFeed\.current\?\.presence\(msg\.userId, msg\.online, msg\);/);
   assert.match(app, /if \(msg\.type === 'space\.members'\) \{/);
   assert.match(app, /onlineFeed\.current\?\.spaceMembers\(msg\);/);
@@ -260,7 +263,7 @@ test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 �
   assert.match(phone, /box\.addEventListener\('scroll', onScroll, \{ passive: true \}\);/);
   assert.match(phone, /if \(p\.hasMore && !p\.loading && !p\.failed && box\.scrollHeight - box\.scrollTop - box\.clientHeight <= box\.clientHeight\) p\.more\(\);/);
   assert.match(phone, /\{feed\.moreFailed \? <li className="online-more"><p className="sheet-note online-note" role="status">\{t\('nav\.rail\.onlineMoreFailed'\)\}<\/p><\/li> : null\}/);
-  assert.match(phone, /useScreenFail\(!offline && feed\.moreFailed \? t\('nav\.rail\.onlineMoreFailed'\) : '', refresh\);/);
+  assert.match(phone, /useScreenFail\(open && !offline && feed\.moreFailed \? t\('nav\.rail\.onlineMoreFailed'\) : '', refresh\);/);
   assert.doesNotMatch(phone, /common\.retry/);
   assert.match(phone, /presence\(m\.userId, m\.online, m\)/);
   assert.match(phone, /else if \(m\?\.type === 'space\.members'\) spaceMembers\(m\);/);

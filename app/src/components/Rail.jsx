@@ -9,6 +9,7 @@ import { openProfile } from '../lib/profileCard.js';
 import { approvalCount } from '../lib/org.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { t } from '../../core/i18n/index.mjs';
 
 // 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 신청 · 접속 중인 사람 · 화면 모양 · 내 프로필.
@@ -208,12 +209,15 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 // 쪽으로 받는 서버면 목록은 30명씩 와요: 끝에서 한 화면 앞까지 스크롤하면 onMore 로 다음 쪽 하나(받는 중 불러오는 중, 실패하면 끝에 중립 한 줄 + 앱 맨 위 안내 띠 ↻).
 // 스크롤할 때만 부르므로 끝 줄이 보인 채로 멈춰 있으면 더 받지 않아요(설계 6장 스크롤 받기 안전 규칙). 숫자는 서버가 센 수라 받은 줄 수와 상관없어요.
 
-function OnlineButton({ count = null, total = null, people = null, spaceName = '', me = null, offline = false, legacy = false, hasMore = false, loadingMore = false, moreFailed = false, onMore = null, onDm }) {
+function OnlineButton({ count = null, total = null, people = null, spaceName = '', me = null, offline = false, legacy = false, hasMore = false, loadingMore = false, moreFailed = false, onMore = null, onRefresh = null, onDm }) {
   const meId = me?.id;
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const toggle = useCallback((event) => { const el = event.currentTarget; setAnchor((a) => (a ? null : el)); }, []); // 늘 같은 함수(막대 단추 memo)
   const close = () => setAnchor(null);
+  // 다음 쪽 실패는 목록이 열려 있을 때만 앱 맨 위 안내 띠 + ↻ 로(닫으면 띠도 내려요, 폰 시트와 같음). ↻ 는 첫 쪽부터 다시 받아요.
+  // 띠를 눌러도 목록은 닫지 않아요(Menu keepOpen): 닫히면 띠가 먼저 내려가 ↻ 누름이 사라져요.
+  useScreenFail(anchor && !offline && moreFailed ? t('nav.rail.onlineMoreFailed') : '', onRefresh);
   const gate = useRef(null);
   const usersRef = useRef(null); // 누른 사람의 이름·직함을 프로필 창에 함께 넘겨요(지금 채널 구성원이 아니어도 이름이 보이게, U-021)
   if (!gate.current) gate.current = createClickGate({ onSingle: (id) => { setAnchor(null); const u = (usersRef.current || []).find((x) => x.id === id); openProfile({ userId: id, person: u ? { name: u.name, title: u.title, email: u.email, statusText: u.statusText } : null }); }, onDouble: (id) => { setAnchor(null); if (id !== meId) onDm?.(id); } });
@@ -231,7 +235,7 @@ function OnlineButton({ count = null, total = null, people = null, spaceName = '
         <Icon.People size={18} />
       </RailButton>
       {anchor && (
-        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${offline}:${people === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop">
+        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${offline}:${people === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop" keepOpen=".app-notice">
           {/* 옛 서버(members=1 모름)는 접속 중인 사람만 줘서 전체 수를 몰라요: 예전 머리. 머리는 한 줄(긴 워크스페이스 이름은 말줄임, 목록 굴림 높이와 겹치지 않게) */}
           <div className="menu-label rpop-head online-menu-head">{offline || !people ? t('nav.rail.onlineMenu') : legacy ? t('nav.rail.onlineHead', { n: count ?? 0 }) : t('nav.rail.onlineHeadAll', { n: count ?? 0, total: total ?? list.length })}{spaceName && <span title={spaceName}>{spaceName}</span>}</div>
           {offline && <div className="menu-empty" role="status">{t('nav.rail.onlineOffline')}</div>}
@@ -273,7 +277,7 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlineTotal = null, onlinePeople = null, onlineLegacy = false, onlineHasMore = false, onlineLoadingMore = false, onlineMoreFailed = false, onOnlineMore = null, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlineTotal = null, onlinePeople = null, onlineLegacy = false, onlineHasMore = false, onlineLoadingMore = false, onlineMoreFailed = false, onOnlineMore = null, onOnlineRefresh = null, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
@@ -298,7 +302,7 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} />
         <OnlineButton count={onlineCount} total={onlineTotal} people={onlinePeople} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} me={user} offline={offline} legacy={onlineLegacy}
-          hasMore={onlineHasMore} loadingMore={onlineLoadingMore} moreFailed={onlineMoreFailed} onMore={onOnlineMore} onDm={onDm} />
+          hasMore={onlineHasMore} loadingMore={onlineLoadingMore} moreFailed={onlineMoreFailed} onMore={onOnlineMore} onRefresh={onOnlineRefresh} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
         <AccountButton user={user} offline={offline} onSettings={onSettings} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>

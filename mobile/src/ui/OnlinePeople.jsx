@@ -28,8 +28,8 @@ export function OnlineLine({ c, active = true, pullRef = null }) {
     ready: connected && (active || open), me: offline ? null : c.user, account: meId,
   });
   const { presence, refresh, spacesChanged, spaceMembers } = feed;
-  // 다음 쪽 실패는 앱 맨 위 안내 띠 + ↻ 로(방 목록과 같음). ↻ 는 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음).
-  useScreenFail(!offline && feed.moreFailed ? t('nav.rail.onlineMoreFailed') : '', refresh);
+  // 다음 쪽 실패는 시트가 열려 있을 때만 앱 맨 위 안내 띠 + ↻ 로(닫으면 띠도 내려요, Mac 막대 창과 같음). ↻ 는 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음).
+  useScreenFail(open && !offline && feed.moreFailed ? t('nav.rail.onlineMoreFailed') : '', refresh);
   useEffect(() => {
     const room = c.room;
     const onEvent = (m) => {

@@ -194,7 +194,7 @@ test('받는 동안 온 사건: 읽은 자리(lastId)가 응답의 마지막 글
   assert.equal(feed.rooms[0].unread, 1);
 });
 
-test('다시 묻는 사이 또 고치면 다시 물음(방마다 3번까지), 옛 서버는 목록 전체를 한 번 더 받음', async () => {
+test('다시 묻는 사이 또 고치면 다시 물음(방마다 3번까지), 옛 서버는 목록 전체를 한 번만 더 받음', async () => {
   const { feed, s } = start();
   let w = feed.reset();
   s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c', hasMore: true, counts: NO_COUNTS });
@@ -230,6 +230,18 @@ test('다시 묻는 사이 또 고치면 다시 물음(방마다 3번까지), �
   assert.equal(old.feed.rooms[0].unread, 0);
   assert.ok(!old.s.calls.some((c) => /ids=/.test(c.path)));
   assert.equal(old.s.calls.length, 0);
+  // 한 번 더 받는 동안 또 고쳐도 세 번째로 받지 않음(화면 줄 그대로)
+  w = old.feed.reset();
+  old.feed.edit((l) => l.map((r) => (r.id === 1 ? { ...r, unread: 4 } : r)));
+  old.s.take(/counts=1/).resolve({ rooms: [room(1, 100, { unread: 2 }), room(2, 90)] });
+  await w;
+  await tick();
+  const again = old.s.take(/counts=1/);
+  old.feed.edit((l) => l.map((r) => (r.id === 1 ? { ...r, unread: 5 } : r)));
+  again.resolve({ rooms: [room(1, 100, { unread: 2 }), room(2, 90)] });
+  await tick();
+  assert.equal(old.s.calls.length, 0, '옛 서버는 한 번만 더 받음');
+  assert.equal(old.feed.rooms[0].unread, 5);
 });
 
 test('마지막 글이 지워져 서버의 마지막 글 번호가 줄어도 다시 받으면 미리보기·안 읽음·배지가 서버 값(쪽·옛 서버, 첫 쪽·뒤쪽 줄, 검토 del.mjs)', async () => {
@@ -329,28 +341,126 @@ test('새로고침 뒤 다음 쪽은 지난번 가장 깊은 커서부터(같은
   assert.equal(s.calls.length, 0);
 });
 
-test('첫 쪽부터 다시 받는 중의 more() 는 바로 false(받는 중 표시 없음), 그 첫 쪽이 실패해도 "더 불러오지 못함"으로 보이지 않음', async () => {
+test('첫 쪽부터 다시 받는 중의 more()([더 불러오기]): 받는 중으로 보이고 다시 받기가 끝난 뒤 한 번만 이어 받음(요청이 겹치지 않음), 그 첫 쪽이 실패해도 "더 불러오지 못함"으로 보이지 않음', async () => {
   const { feed, s } = start({ limit: 2 });
   let w = feed.reset();
   s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
   await w;
   w = feed.reset({ touch: [] });
   assert.equal(feed.resetting, true);
-  assert.equal(await feed.more(), false);
-  assert.equal(feed.loadingMore, false);
+  const m1 = feed.more();
+  const m2 = feed.more();
+  assert.equal(feed.loadingMore, true, '누른 것이 받는 중으로 보임');
+  await tick();
+  assert.ok(!s.calls.some((c) => /cursor=/.test(c.path)), '다시 받는 동안 다음 쪽을 부르지 않음');
   s.take(/counts=1/).reject(new Error('down'));
   await assert.rejects(w);
-  assert.deepEqual([feed.failed, feed.resetting], [false, false]);
-  assert.equal(s.calls.length, 0);
-  // 다음 쪽을 받는 중에 새로고침이 시작되고 그 새로고침이 실패해도 다음 쪽 실패로 보이지 않음
-  const m = feed.more();
-  const page = s.take(/cursor=c1/);
+  await tick();
+  const next = s.take(/cursor=c1/);
+  assert.equal(s.calls.length, 0, '두 번 눌러도 한 번만');
+  next.resolve({ rooms: [room(3, 80)], next: 'c2', hasMore: true });
+  assert.deepEqual([await m1, await m2], [true, true]);
+  assert.deepEqual([feed.failed, feed.resetting, feed.loadingMore], [false, false, false]);
+  assert.deepEqual(ids(feed), [1, 2, 3]);
+  // 다시 받기가 끝까지 받은 목록이면 이어 받지 않고 받는 중 표시도 내려요
   w = feed.reset({ touch: [] });
+  const m3 = feed.more();
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: null, hasMore: false, counts: NO_COUNTS });
+  await w;
+  assert.equal(await m3, false);
+  assert.equal(feed.loadingMore, false);
+  await tick();
+  assert.ok(!s.calls.some((c) => /cursor=/.test(c.path)));
+  for (const c of s.calls.splice(0)) c.resolve({ rooms: [] });
+  await tick();
+  // 다음 쪽을 받는 중에 새로고침이 시작되고 그 새로고침이 실패해도 다음 쪽 실패로 보이지 않음
+  const { feed: f2, s: s2 } = start({ limit: 2 });
+  w = f2.reset();
+  s2.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
+  await w;
+  const m = f2.more();
+  const page = s2.take(/cursor=c1/);
+  w = f2.reset({ touch: [] });
   page.resolve({ rooms: [room(3, 80)], next: 'c2', hasMore: true });
-  s.take(/counts=1/).reject(new Error('down'));
+  s2.take(/counts=1/).reject(new Error('down'));
   await m;
   await assert.rejects(w);
-  assert.equal(feed.failed, false);
+  assert.equal(f2.failed, false);
+});
+
+test('첫 쪽에 있던 방이 아래로 내려간 뒤 다시 받기(사건 하나, touch): 이어 받아 건너뛴 구간의 그 방을 ids= 로 물어 정렬 자리에 넣음(검토 resume.mjs)', async () => {
+  const counts = { home: 1, channel: 1, dm: 0, bySpace: { 1: { unread: 1, waiting: 0 } } };
+  for (const endDone of [false, true]) {
+    const { feed, s } = start({ limit: 2 });
+    let w = feed.reset();
+    s.take(/counts=1/).resolve({ rooms: [room(1, 100, { unread: 1 }), room(2, 90)], next: 'c1', hasMore: true, counts });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: 'c2', hasMore: true });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c2$/).resolve({ rooms: [room(5, 60), room(6, 50)], next: endDone ? null : 'c3', hasMore: !endDone });
+    await w;
+    // 방 1 의 마지막 글(100)이 지워져 서버 순서로 3·4 사이(75)로 내려감
+    w = feed.reset({ touch: [1] });
+    s.take(/counts=1/).resolve({ rooms: [room(2, 90), room(3, 80)], next: 'c1b', hasMore: true, counts });
+    await w;
+    await tick();
+    assert.equal(feed.left(1), false, '다시 묻는 동안은 빠진 방으로 보지 않음(기억해 둔 방 모습을 버리지 않게)');
+    const ask = s.take(/ids=/);
+    assert.equal(ask.path, '/api/rooms?ids=1');
+    ask.resolve({ rooms: [room(1, 75, { unread: 1 })] });
+    await tick();
+    assert.deepEqual(ids(feed), [2, 3, 1, 4, 5, 6], endDone ? '끝까지 받았던 목록' : '덜 받은 목록');
+    assert.equal(feed.rooms.find((r) => r.id === 1).unread, 1);
+    assert.deepEqual([feed.done, feed.partial], endDone ? [true, false] : [false, true]);
+    if (endDone) {
+      assert.equal(await feed.more(), false);
+      assert.equal(s.calls.length, 0);
+    } else {
+      assert.equal(feed.live(1).home, 1, '배지는 서버 counts 그대로(방 1 을 두 번 세거나 빼지 않음)');
+      w = feed.more();
+      const n = s.take(/cursor=/);
+      assert.equal(n.path, '/api/rooms?dmSpaces=1&limit=2&cursor=c3');
+      n.resolve({ rooms: [room(7, 40)], next: null, hasMore: false });
+      await w;
+      assert.deepEqual(ids(feed), [2, 3, 1, 4, 5, 6, 7]);
+    }
+  }
+});
+
+test('전체 다시 받기(touch 없음: 다시 연결·당겨서 새로고침·↻)는 이어 받지 않고 첫 쪽 끝부터 다시 내려감, 목록에 없는 touch 방(다른 기기에서 보관을 풂)은 ids= 로 물어 넣음', async () => {
+  const { feed, s } = start({ limit: 2 });
+  let w = feed.reset();
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
+  await w;
+  w = feed.more();
+  s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: null, hasMore: false });
+  await w;
+  assert.equal(feed.done, true);
+  // 끊긴 사이 방 9(시각 75)가 3·4 사이에 들어감: 다시 연결 뒤 첫 쪽 끝부터 다시 내려가 받아요
+  w = feed.reset();
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
+  await w;
+  assert.deepEqual([feed.done, feed.partial], [false, true]);
+  await tick();
+  s.take(/ids=3,4$/).resolve({ rooms: [room(3, 80), room(4, 70)] });
+  await tick();
+  w = feed.more();
+  s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(9, 75), room(4, 70)], next: null, hasMore: false });
+  await w;
+  assert.deepEqual(ids(feed), [1, 2, 3, 9, 4]);
+  assert.equal(feed.done, true);
+  // 다른 기기에서 보관을 푼 방 8(시각 72): 그 방 사건으로 다시 받으면(touch) 이어 받되 목록에 없는 그 방을 물어 넣어요
+  w = feed.reset({ touch: [8] });
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
+  await w;
+  await tick();
+  s.take(/ids=8$/).resolve({ rooms: [room(8, 72)] });
+  await tick();
+  assert.deepEqual(ids(feed), [1, 2, 3, 9, 8, 4]);
+  assert.deepEqual([feed.done, feed.partial], [true, false]);
+  assert.equal(s.calls.length, 0);
 });
 
 test('ids= 답이 "구성원이 아님"인 방은 서버가 알려 준 몫만큼 숫자에서 빠짐(화면이 짐작한 값뿐이면 그대로)', async () => {
