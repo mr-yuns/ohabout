@@ -84,7 +84,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
   const meId = snap?.me?.userId ?? null;
   const others = useMemo(() => askableMembers(snap?.members || [], { meId, activeOnly: true }), [snap?.members, meId]);
   const chan = useMemo(() => ({
-    roomId, meId, dm: !!dm, draftKey, allowContext: room?.kind === 'feature', members: others, ShareBox: archived || !snap ? null : ShareBox,
+    roomId, meId, dm: !!dm, draftKey, members: others, ShareBox: archived || !snap ? null : ShareBox,
     onShare: (text, opts) => window.room.aiShare(roomId, text, opts),
     HandoffMe: (p) => <HandoffMeNote {...p} roomId={roomId} />,
     HandoffPost: (p) => <HandoffPost {...p} roomId={roomId} dm={!!dm} archived={archived} onJump={() => onOpenAi(roomId)} />,

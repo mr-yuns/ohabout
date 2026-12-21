@@ -719,7 +719,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
             composer={wsGate ? (entries.length > 0 && !todoWaiting && !room.archived && !!me
               ? <WorkspaceOpenBar dock ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />
               : <span hidden />) : null}
-            draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} channelMessages={snap.messages} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
+            draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
             top={!room.archived && !wsGate && <>
               <NeedLine roomId={room.id} ai={wsAi} local={wsLocal} onLocal={onLocal} onSetup={() => onOpen('aiSettings')} onToast={onToast} />

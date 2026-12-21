@@ -1,7 +1,6 @@
 // 내 AI 대화의 공통 부품: 기록 목록·지금 쓰는 중인 답·대기 줄·입력칸("/" 목록, 첨부, 이어 넣기·끝난 뒤 보내기)·모델과 승인 방식 줄.
 // 채널의 작업 공간 패널(WorkspacePanel.jsx)과 홈의 세션(Home.jsx)이 함께 씁니다. 어느 범위의 대화인지는 통로 묶음(lib/aiBackend.js 의 roomAi·soloAi)으로만 받습니다.
 // 채널 기능은 channel로 받고, 개인 답변 전달은 홈의 PersonalReplyShare에서 처리합니다.
-import ChannelUpdates from './ChannelUpdates.jsx';
 import { decisionRequestDraft } from '../../core/decisionRequest.mjs';
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { awayFromBottom } from '../lib/toBottom.js';
@@ -1063,7 +1062,7 @@ function QueuedRequest({ q, why, onAction }) {
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live: liveProp = null, liveStore = null, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
-  channelMessages = null, prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
+  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
   const { t, locale } = useT();
   // 진행: liveStore 가 오면 여기서 구독해요(넘겨준 부품은 묶음마다 다시 그리지 않음), 아니면 props 의 live.
   const live = useLiveStore(liveStore, liveProp) || EMPTY_LIVE;
@@ -2115,12 +2114,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 {mentionItems === null && <div className="menu-label">{t('ai.chat.filesSearching')}</div>}
                 {mentionItems !== null && !mentionShown.length && <div className="menu-label">{t(mention.query ? 'ai.chat.filesNoMatch' : 'ai.chat.filesNone')}</div>}
               </div>
-            )}
-            {(channel?.flow || channel?.allowContext) && ready && !shellMode && (
-              <ChannelUpdates key={draftKey} roomId={channel.roomId} meId={channel.meId ?? null} messages={channelMessages} entries={entries} draft={quotes}
-                attached={attach.files} onFiles={attachPostedFiles} onAdd={next => {
-                  if (keyRef.current === draftKey) setQuotes(next);
-                }} />
             )}
             {quotes.length > 0 && (
               <div className="composer-quotes">
