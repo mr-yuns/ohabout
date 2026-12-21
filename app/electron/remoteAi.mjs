@@ -352,7 +352,9 @@ function turnPart(p, { answerText }) {
       ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p), ...agentBits(p), ...commandIO(p) };
     case 'diff': return { id, kind: 'diff', file: str(p.file, 120), added: Number(p.added) || 0, removed: Number(p.removed) || 0, status: str(p.status, 20), ...(p.created ? { created: true } : {}), ...kin };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(p.items) ? p.items : []).slice(0, 30).map((x) => ({ text: str(x?.text, 120), status: str(x?.status, 20) })) };
-    case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, 300) };
+    // 보조 에이전트 상세의 알림 표시(agentLog.mjs): compact(대화 요약 뒤 이어 감)·message(뒤에 받은 말)와 그 원문 body
+    case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, 300), ...(p.compact ? { compact: true } : p.message ? { message: true } : {}),
+      ...((p.compact || p.message) && p.body ? { body: str(p.body, p.compact ? AGENT_PROMPT : AGENT_MESSAGE) } : {}) };
     case 'question': return { id, kind: 'question', state: str(p.state, 20), title: str(p.title, 200) };
     case 'approval': return { id, kind: 'approval', approvalId: p.approvalId, tool: str(p.tool, 60), summary: str(p.summary, 120), state: str(p.state, 20) };
     default: return null;
@@ -402,6 +404,7 @@ export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
 // 조각은 AGENT_PARTS_MAX 개(돌고 있는 것·새것부터), 지시 4000자·결과 8000자, 고친 파일 30개. 다 합쳐 PAGE_BYTES 를 넘으면 오래된 조각부터 뺍니다.
 export const AGENT_PARTS_MAX = 120;
 const AGENT_PROMPT = 4000;
+const AGENT_MESSAGE = 2000; // 보조 에이전트가 뒤에 받은 말(알림 조각의 body)
 const AGENT_RESULT = 8000;
 const AGENT_FILES = 30;
 const AGENT_IO = 40 * 1024;
@@ -438,12 +441,16 @@ export function slimAgentLog(log, { budget = PAGE_BYTES - 8000 } = {}) {
     ...(dropped.length || log.more || log.cut ? { partsDropped: dropped.length || 1 } : {}),
     source: str(log.source, 20), rev: str(log.rev, 200),
   };
+  // 앞에서 뺀 단계 수(폰이 "앞의 단계 n개"로): Mac 이 조각 수로 뺀 것과 여기서 뺀 것만 셀 수 있어요. 파일 끝쪽만 읽어 뺀 것(cut)은 몇 개인지 몰라 보내지 않아요.
+  let exact = log.cut ? 0 : (Number(log.dropped) || 0) + dropped.length;
   // 자리가 모자라면 오래된 조각부터(돌고 있는 것은 남김)
   while (out.parts.length && jsonBytes(out) > budget) {
     const i = out.parts.findIndex((p) => p.status !== 'running');
     out.parts.splice(i < 0 ? 0 : i, 1);
     out.partsDropped = (out.partsDropped || 0) + 1;
+    if (!log.cut) exact += 1;
   }
+  if (exact > 0) out.dropped = exact;
   return out;
 }
 

@@ -4704,7 +4704,7 @@ export class Orchestrator extends EventEmitter {
 
   /**
    * 보조 에이전트 하나의 상세(설계 agent-activity P4). ref: { taskId?(작업판 번호), toolUseId?(대화의 도구 호출 번호), thread?(Codex 자식 대화), rev?(화면이 가진 판) }
-   * → { id, kind, title?, agentType?, model?, state?, startedAt?, endedAt?, note?(진행 요약), prompt?, items?, result?, error?, cut?, more?, rev, source } 또는 { same: true, rev }(바뀐 것 없음).
+   * → { id, kind, title?, agentType?, model?, state?, startedAt?, endedAt?, note?(진행 요약), prompt?, items?, result?, error?, cut?, more?, dropped?, rev, source } 또는 { same: true, rev }(바뀐 것 없음).
    * Claude 는 작업판 줄과 그 세션의 보조 에이전트 기록(agentLog.mjs), Codex 는 자식 대화의 차례. 읽을 것이 없으면(ACP·기록 없음) source 'none' 으로
    * 작업판 줄만 돌려주고, 화면이 대화 조각(그 줄 아래의 일)으로 채워요. 읽기만 합니다.
    */
