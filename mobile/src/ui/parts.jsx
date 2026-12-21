@@ -433,17 +433,40 @@ export function NotLoadedRow({ text, onRetry }) {
 export { useScreenFail };
 
 /**
- * [다시 시도] 의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 작은 글자 단추 [다시 시도](btn text sm).
- * 시트·칸 안에서 사람이 한 일(저장·보내기 등)의 실패에 씁니다. 목록·화면을 읽지 못한 것은 여기 대신 앱 맨 위 안내 띠(useScreenFail·usePull)로 알려요.
- * 링크 단추(.link-btn)·큰 단추로 다시 시도를 따로 만들지 않아요.
- * onRetry 가 없으면 글만. retryLabel: 단추 이름을 바꿔야 할 때만(기본 '다시 시도').
+ * 불러오기 실패의 다시 받기 ↻(Mac app/src/ui.jsx RetryIcon 과 같음, 2026-12-21 소유자: '다시' 글자 단추 없이 아이콘).
+ * 시트·칸 안에서 작은 목록·내용을 다시 읽는 자리에만 써요. 화면·목록 전체를 못 불러온 것은 앱 맨 위 안내 띠(ErrorState·NotLoadedRow)가 알려요.
+ * 하던 일을 다시 하는 단추(보내기·올리기·넘기기·저장 등)는 무엇을 다시 하는지 글자로 둬요.
+ * 모양은 사용 한도 시트 머리의 ↻(AiLimits.jsx .limit-refresh)와 같아요: 받는 동안 아이콘이 돌고, 다시 눌러도 처리 함수를 부르지 않아요(Busy 와 같은 busyState).
+ * label: VoiceOver 이름(기본 '다시 시도').
+ */
+export function RetryIcon({ label, onClick, disabled = false }) {
+  const { t } = useT();
+  const [busy, setBusy] = useState(false);
+  const machine = useRef(null);
+  if (!machine.current) machine.current = busyState({ onChange: setBusy });
+  const name = label || t('common.retry');
+  return (
+    <button type="button" className="retry-icon" aria-label={busy ? t('misc.pull.busy') : name} title={name} aria-busy={busy || undefined} disabled={disabled}
+      onClick={() => machine.current.click(async () => {
+        haptic('tap');
+        try { await onClick?.(); } catch { haptic('bad'); } // 실패는 그 자리의 실패 글이 그대로 알려요
+      }).done}>
+      {busy ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={18} /></i> : <Icon.Refresh size={18} />}
+    </button>
+  );
+}
+
+/**
+ * 실패 줄의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 ↻(RetryIcon).
+ * onRetry 는 작은 목록·내용을 불러오지 못했을 때의 다시 받기에만 줘요. 저장·보내기처럼 사람이 한 일의 실패는 onRetry 없이 글만 두고,
+ * 다시 하는 단추는 그 일을 글자로 따로 둬요. 목록·화면을 읽지 못한 것은 여기 대신 앱 맨 위 안내 띠(useScreenFail·usePull)로 알려요.
+ * retryLabel: ↻ 이름을 바꿔야 할 때만(기본 '다시 시도').
  */
 export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
-  const { t } = useT();
   return (
     <div className={`inline-error error-line${className ? ` ${className}` : ''}`} role="alert">
       <span>{text}</span>
-      {onRetry ? <button type="button" className="btn text sm" onClick={onRetry}>{retryLabel || t('common.retry')}</button> : null}
+      {onRetry ? <RetryIcon label={retryLabel} onClick={onRetry} /> : null}
     </div>
   );
 }

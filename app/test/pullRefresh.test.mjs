@@ -334,7 +334,8 @@ test('표시: 쉴 때는 숨은 자리(읽기 프로그램에도 숨김), 읽는
   const { createElement: h } = React;
   let retried = 0;
   const line = renderToStaticMarkup(h(ErrorLine, { text: '불러오지 못했어요.', onRetry: () => { retried += 1; } }));
-  assert.match(line, /^<div class="error-text error-line" role="alert"><span>불러오지 못했어요\.<\/span><button type="button" class="btn text sm">다시 시도<\/button><\/div>$/, 'U-010: (저장 실패 같은 동작 오류에 남은) 다시 시도 모양 하나');
+  assert.match(line, /^<div class="error-text error-line" role="alert"><span>불러오지 못했어요\.<\/span><span class="tip-wrap icon-tip retry-tip"><button type="button" class="icon-btn retry-icon" aria-label="다시 시도"><svg [^>]*aria-hidden="true">[\s\S]*?<\/svg><\/button><span id="[^"]+" hidden="">다시 시도<\/span><\/span><\/div>$/, 'U-010: 칸 안 불러오기 실패 줄은 실패 글 + ↻ 아이콘(이름·말풍선 다시 시도, 2026-12-21 소유자)');
+  assert.doesNotMatch(line, />다시 시도<\/button>/, '글자 단추 없음');
   assert.doesNotMatch(renderToStaticMarkup(h(ErrorLine, { text: 'x' })), /<button/, '다시 할 수 없으면 글만');
   assert.equal(retried, 0);
 });

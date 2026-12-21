@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Icon, IconButton } from '../ui.jsx';
+import { Icon, IconButton, RetryIcon } from '../ui.jsx';
 import { whenText } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
@@ -101,7 +101,7 @@ export function QuoteFold({ quotes, roomId, getMsg, onJump, onRemove, onClear, o
         {onClear && <IconButton className="quote-x" label={t('misc.quote.clear')} onClick={onClear}><Icon.Close size={12} /></IconButton>}
       </div>
       {open && result?.loading && <p className="hint" role="status">{t('misc.quote.checking')}</p>}
-      {open && result?.error && <p className="hint" role="status">{result.error} <button type="button" className="link-btn" onClick={() => setAttempt(n => n + 1)}>{t('common.retry')}</button></p>}
+      {open && result?.error && <p className="hint" role="status">{result.error} <RetryIcon onClick={() => setAttempt(n => n + 1)} /></p>}
       {open && <QuoteList quotes={quotes} getMsg={original} onJump={onJump} onRemove={onRemove} />}
     </div>
   );

@@ -2,7 +2,7 @@
 // 목록은 메인이 그 CLI 를 띄워 묻습니다(window.room.soloImportList: ACP session/list, 최근 것부터 최대 200개, 1~수 초).
 // 고르면 soloImport 로 홈 세션을 만들고(지난 대화는 ohabout 기록으로 옮겨짐) 그 대화를 엽니다. 이미 가져온 대화는 바로 엽니다.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Icon, Modal } from '../ui.jsx';
+import { Icon, Modal, RetryIcon } from '../ui.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { platformName } from '../../electron/agentPlatforms.mjs';
@@ -56,8 +56,7 @@ export default function AgentImport({ ai, home = '', onClose, onOpen, onToast })
         {!list && <div className="solo-skeleton agent-import-skeleton" role="status" aria-label={t('agent.import.reading', { name })}>{[0, 1, 2].map((i) => <span key={i} className="solo-skeleton-row" style={{ '--sk-i': i }}><span><b className="sk" /><em className="sk" /></span><s className="sk" /></span>)}</div>}
         {list?.error && (
           <div className="agent-import-note" role="alert">
-            <p>{list.error}</p>
-            <button type="button" className="btn sm" onClick={() => setTick((n) => n + 1)}>{t('agent.import.reread')}</button>
+            <p>{list.error} <RetryIcon label={t('agent.import.reread')} onClick={() => setTick((n) => n + 1)} /></p>
           </div>
         )}
         {list && !list.error && !list.supported && <p className="hint agent-import-note">{t('agent.import.unsupported', { name })}</p>}

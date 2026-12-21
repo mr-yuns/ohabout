@@ -139,6 +139,9 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
 }
 .icon-btn:hover { background: var(--hover); color: var(--ink); }
 .icon-btn.on { background: var(--active); color: var(--ink); }
+/* 불러오기 실패의 ↻(ui.jsx RetryIcon): 아이콘 단추 sm(SPEC 1.2, 사용량 새로고침 .usage-refresh 와 같은 크기). 실패 글 줄 안에서 글 가운데에 맞춰요. */
+.icon-btn.retry-icon { width: var(--h-xs); height: var(--h-xs); }
+.retry-tip { vertical-align: middle; }
 .agent-row-expand-gap { flex: none; width: 28px; height: 28px; } /* 설정 › 에이전트 줄: 펼침 화살표 자리 */
 .icon-btn:disabled { opacity: .45; cursor: not-allowed; } /* 아이콘 단추도 눌러도 동작하지 않으면 흐리게(글 단추와 같음) */
 /* 처리 중(ui.jsx 의 IconButton·BusyButton, lib/busy.js): 아이콘 자리에 앱의 하나뿐인 스피너(loading.css 의 .spin)가 돌아요.

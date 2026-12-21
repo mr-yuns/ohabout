@@ -5,7 +5,7 @@ import { cleanTheme } from '@core/settings.mjs';
 import { PHONE_FLOWS } from '@core/onboarding.mjs';
 import { MBrand, MSpin } from './brand.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, AvatarColors, Busy, SlideGroup, errorText, putPhoto } from './parts.jsx';
+import { Avatar, AvatarColors, RetryIcon, SlideGroup, errorText, putPhoto } from './parts.jsx';
 import AiConsentSettings from './AiConsentSettings.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { haptic } from './haptics.js';
@@ -162,7 +162,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
       {key === 'consent' && <>
         <h1>{t('composer.consent.heading')}</h1>
         <p className="lead">{t('mobile.setup.consentLead')}</p>
-        {listError ? <p className="m-err" role="alert">{listError} <Busy className="link-btn" onClick={reloadList}>{t('common.retry')}</Busy></p> :
+        {listError ? <p className="m-err" role="alert">{listError} <RetryIcon onClick={reloadList} /></p> :
           <AiConsentSettings session={room} user={user} rooms={rooms} spaces={spaces} spaceId={spaceId} workspaceOnly onSaving={setSavingConsent} />}
       </>}
       <div className="grow" />

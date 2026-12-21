@@ -245,9 +245,9 @@ test('배포 전 점검: 작업 화면의 워크스페이스 바꾸기·보관�
   // 캐시를 비우면(열쇠 바뀜·내 자료 삭제) 미리보기를 다시 받고, 내 자료 삭제는 배치도 지움
   assert.equal((app.match(/roomCache\.current\.clear\(\);[^\n]*\n\s+setPreviewTick\(\(n\) => n \+ 1\)/g) || []).length, 2);
   assert.match(app, /dispatchChat\(\{ type: 'reset' \}\);/);
-  // 미리보기를 받지 못하면 2초·5초·15초 뒤에 다시, 그 뒤에는 [새로고침]
+  // 미리보기를 받지 못하면 2초·5초·15초 뒤에 다시, 그 뒤에는 ↻(이름 '새로고침', 2026-12-21 소유자: 글자 단추 없이 아이콘)
   assert.match(app, /const PREVIEW_RETRY = \[2000, 5000, 15000\];/);
-  assert.match(readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8'), /onClick=\{\(\) => onRetryPreview\(pane\.active\)\}>새로고침<\/button>/);
+  assert.match(readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8'), /<RetryIcon label="새로고침" onClick=\{\(\) => onRetryPreview\(pane\.active\)\} \/>/);
   // 탭 고르기로 바뀐 방은 openRoom 과 같게 앞 방의 글 표시·할 일을 버림
   assert.match(app, /if \(openedVia\.current !== currentId && currentId != null\) \{\n\s+setFocus\(null\);\n\s+pendingThread\.current = null;/);
 });

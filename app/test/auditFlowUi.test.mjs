@@ -48,14 +48,16 @@ test('분담 요청: AI·자동 진행 여부와 상관없이 승인 결과 한 
   }
 });
 
-test('내 차례 창: 처음 읽는 중, 실패하면 까닭과 [다시 시도], 이전 목록을 새로 읽는 중을 구분', () => {
+test('내 차례 창: 처음 읽는 중, 실패하면 까닭과 ↻, 이전 목록을 새로 읽는 중을 구분', () => {
   const base = { flowChecks: {}, rooms: [], onClose() {}, onOpen() {}, onRetry() {} };
   const first = renderToStaticMarkup(h(MyTurnDialog, { ...base, turn: null, loading: true }));
   assert.match(first, /불러오는 중/);
   assert.doesNotMatch(first, /모두 처리했어요/);
   const failed = renderToStaticMarkup(h(MyTurnDialog, { ...base, turn: null, loading: false, error: '연결이 끊겼어요.' }));
-  assert.match(failed, /role="alert">연결이 끊겼어요\. <button type="button" class="link-btn">다시 시도<\/button>/);
-  // 한 번만 말해요(G8): 실패 줄과 [다시 시도]만 두고, 묶음마다 "불러오지 못했어요."를 되풀이하지 않음
+  // 실패 글 바로 옆 ↻ 아이콘 단추(이름 '다시 시도', 글자 단추 없음, 2026-12-21 소유자)
+  assert.match(failed, /role="alert">연결이 끊겼어요\. <span class="tip-wrap icon-tip retry-tip"><button type="button" class="icon-btn retry-icon" aria-label="다시 시도"><svg [^>]*>[\s\S]*?<\/svg><\/button>/);
+  assert.doesNotMatch(failed, />다시 시도<\/button>/);
+  // 한 번만 말해요(G8): 실패 줄과 ↻ 만 두고, 묶음마다 "불러오지 못했어요."를 되풀이하지 않음
   assert.doesNotMatch(failed, /불러오지 못했어요\./);
   assert.doesNotMatch(failed, /모두 처리했어요|불러오는 중/);
   const turn = { mine: [], waiting: [] };

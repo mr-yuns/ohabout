@@ -3,7 +3,7 @@ import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES } from '../lib/reports.j
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
-import { Icon } from '../ui.jsx';
+import { Icon, RetryIcon } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { dateText, whenText } from '../lib/format.js';
 import './reports.css';
@@ -143,9 +143,8 @@ export default function ReportHistory({ api, admin = false }) {
       <div className="reports-list">
         {loading && !result.items.length && <p className="report-intro" role="status"><LoadingText /></p>}
         {admin && result.overdue > 0 && <p className="report-error rep-warn" role="status"><Icon.Clock size={15} />{t('report.history.overdue', { n: result.overdue })}</p>}
-        {error && <p className="report-error" role="alert">{error}</p>}
-        {/* 처음 읽기에 실패해 보일 목록이 없을 때만 다시 시도(실패한 것 다시 시도는 단추로 둠) */}
-        {error && !loading && !result.items.length && <button type="button" className="btn rep-retry" onClick={() => setAttempt((n) => n + 1)}>{t('report.history.retry')}</button>}
+        {/* 처음 읽기에 실패해 보일 목록이 없을 때만 실패 글 옆 ↻(불러오기 실패의 다시 받기, 2026-12-21 소유자: 글자 단추 없이 아이콘) */}
+        {error && <p className="report-error" role="alert">{error}{!loading && !result.items.length && <> <RetryIcon label={t('report.history.retry')} onClick={() => setAttempt((n) => n + 1)} /></>}</p>}
         {!loading && !error && !result.items.length && <p className="report-intro list-empty">{t('report.history.empty')}{!admin && <span>{t('report.history.emptyHint')}</span>}</p>}
         {result.items.map((item) => (
           <article className={`report-card${admin && activeReport === item.id ? ' open' : ''}`} key={item.id}>

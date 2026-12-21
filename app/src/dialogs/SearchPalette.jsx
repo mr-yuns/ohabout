@@ -1,6 +1,6 @@
 import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Avatar, Icon, Kbd, LoadingText, RoomTile, useEscape, useFocusTrap } from '../ui.jsx';
+import { Avatar, Icon, Kbd, LoadingText, RetryIcon, RoomTile, useEscape, useFocusTrap } from '../ui.jsx';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { leave } from '../lib/motion.js';
@@ -293,7 +293,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
               {g.extra > 0 && <div className="palette-more">{sentenceLines(t('nav.search.more', { what: g.what, n: g.extra }))}</div>}
             </React.Fragment>
           ))}
-          {failed && searchable && <div className="palette-more warn">{sentenceLines(t('nav.search.notFound', { why: connected ? failed : t('nav.search.disconnected') }))} <button type="button" className="link-btn" onClick={() => setRetry((value) => value + 1)}>{t('nav.search.retry')}</button></div>}
+          {failed && searchable && <div className="palette-more warn">{sentenceLines(t('nav.search.notFound', { why: connected ? failed : t('nav.search.disconnected') }))} <RetryIcon label={t('nav.search.retry')} onClick={() => setRetry((value) => value + 1)} /></div>}
           {hits.length > 0 && <div className="palette-label">{t('nav.search.messages')}</div>}
           {hits.map((m) => {
             index += 1;
@@ -315,7 +315,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           {rootId && connected && !prepared && <div className="palette-more" role="status"><LoadingText text={t('nav.search.checkingThread')} /></div>}
           {rootId && !connected && <div className="palette-more" role="status">{t('nav.search.offline')}</div>}
           {rootId && prepared?.partial && <div className="palette-more" role="status">{t('nav.search.partial')}</div>}
-          {rootId && prepared?.error && <div className="palette-more warn" role="alert">{sentenceLines(prepared.error)} <button type="button" className="link-btn" onClick={() => setPrepareAttempt(n => n + 1)}>{t('nav.search.recheck')}</button></div>}
+          {rootId && prepared?.error && <div className="palette-more warn" role="alert">{sentenceLines(prepared.error)} <RetryIcon label={t('nav.search.recheck')} onClick={() => setPrepareAttempt(n => n + 1)} /></div>}
           {!rootId && status?.filling && <div className="palette-more" role="status">{sentenceLines(historyFilling())}</div>}
           {acts.length > 0 && <div className="palette-label">{t('nav.search.actions')}</div>}
           {acts.map((a, n) => {

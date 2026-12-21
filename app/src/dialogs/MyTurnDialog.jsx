@@ -1,5 +1,5 @@
 import React from 'react';
-import { Chip, EmptyState, Icon, LoadingText, Modal } from '../ui.jsx';
+import { Chip, EmptyState, Icon, LoadingText, Modal, RetryIcon } from '../ui.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { DECISION_KIND, shortWhen } from '../lib/format.js';
@@ -135,7 +135,7 @@ export default function MyTurnDialog({ turn, flowChecks, rooms, local = null, lo
     <Modal title={t('chat.turn.title')} size="lg" onClose={onClose}>
       <div className="turn-list">
         {onRefresh && <PullRefresh pull={pull} />}
-        {error && <p className="hint warn" role="alert">{error} <button type="button" className="link-btn" onClick={onRetry}>{t('common.retry')}</button></p>}
+        {error && <p className="hint warn" role="alert">{error} <RetryIcon onClick={onRetry} /></p>}
         {loading && turn && <p className="hint" role="status"><LoadingText text={t('chat.turn.refreshing')} /></p>}
         {empty ? (
           first ? <p className="section-empty" role="status"><LoadingText /></p>

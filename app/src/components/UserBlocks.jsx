@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
-import { Avatar } from '../ui.jsx';
+import { Avatar, RetryIcon } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import './reports.css';
@@ -81,13 +81,13 @@ export function BlockedUsers({ api }) {
 // 자료를 받아 그리는 부분(시험에서 자료를 채워 그릴 수 있게 따로 둠)
 export function BlockedList({ api, items, setItems, error, reload, refresh }) {
   const { t } = useT();
-  // 목록 새로 고침은 위로 당겨서. 처음 읽기에 실패했을 때의 [다시 불러오기]는 실패한 것 다시 시도라 그대로 둡니다.
+  // 목록 새로 고침은 위로 당겨서. 처음 읽기에 실패했을 때는 실패 글 옆 ↻ 로 다시 받아요(2026-12-21 소유자: 글자 단추 없이 아이콘).
   const pull = usePullRefresh(refresh);
   return (
     <section className="reports-wrap" aria-label={t('misc.block.aria')}>
       <PullRefresh pull={pull} />
       <div className="reports-list">
-        {error ? <><p className="report-error" role="alert">{failureText(t, error)}</p><button type="button" className="btn" onClick={reload}>{t('misc.block.reload')}</button></> : null}
+        {error ? <p className="report-error" role="alert">{failureText(t, error)} <RetryIcon label={t('misc.block.reload')} onClick={reload} /></p> : null}
         {!items && !error ? <p role="status"><LoadingText /></p> : null}
         {items && !items.length ? <p className="list-empty">{t('misc.block.empty')}<span>{t('misc.block.emptyHint')}</span></p> : null}
         {items?.map((person) => (

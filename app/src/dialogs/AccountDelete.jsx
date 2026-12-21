@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Field, Icon, Modal } from '../ui.jsx';
+import { BusyButton, Field, Icon, Modal, RetryIcon } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { useT } from '../lib/i18n.jsx';
 import { handoffPlace, handoffText } from '../lib/accountDeletion.js';
@@ -47,8 +47,6 @@ function DeleteDialog({ onClose, onPending, onOpenTab }) {
         <button type="button" className="btn text" disabled={busy} onClick={onClose}>{t('common.cancel')}</button>
         {handoffs?.length
           ? <BusyButton className="btn" onClick={recheck}>{t('account.deletion.recheck')}</BusyButton>
-          : handoffs === null && problem
-          ? <BusyButton className="btn" onClick={load}>{t('common.retry')}</BusyButton>
           : <BusyButton type="submit" form="account-delete-form" className="btn danger-solid" busy={busy} busyText={t('account.deletion.requesting')} disabled={!ready || !password || !confirmed}>{t('account.deletion.title')}</BusyButton>}
       </>
     )}>
@@ -76,7 +74,8 @@ function DeleteDialog({ onClose, onPending, onOpenTab }) {
             <label className="account-delete-check"><input id="account-delete-confirm" type="checkbox" checked={confirmed} disabled={busy || !ready} onChange={(e) => setConfirmed(e.target.checked)} /> {t('account.deletion.confirm')}</label>
           </>
         )}
-        {problem && <div className="error-text" role="alert"><Icon.Info size={14} /> {sentenceLines(problem)}</div>}
+        {/* 넘길 권한 목록을 읽지 못함: 실패 글 옆 ↻ 로 다시 읽어요(아래 [계정 삭제]는 꺼진 채, 2026-12-21 소유자: 글자 다시 시도 단추 없이 아이콘) */}
+        {problem && <div className="error-text" role="alert"><Icon.Info size={14} /> {sentenceLines(problem)}{handoffs === null && <> <RetryIcon onClick={load} /></>}</div>}
       </form>
     </Modal>
   );

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RetryIcon, Select, Tip, Toggle } from '../ui.jsx';
 import StageAssignment from './StageAssignment.jsx';
 import { pastOwnerName } from '../lib/stageAssignment.js';
 import RelayOriginalFold from './RelayOriginalFold.jsx';
@@ -578,7 +578,7 @@ function WaitingQuestion({ roomId, id, userId, onAnswer }) {
   }, [roomId, id, retry]);
   if (!result) return <p className="hint" role="status"><LoadingText text={t('flow.panel.waitQ.loading')} /></p>;
   const m = result.message;
-  if (!m) return <p className="hint warn" role="alert">{result.missing ? t('flow.panel.waitQ.missing') : t('flow.panel.waitQ.failed')} <button type="button" className="link-btn" onClick={() => { setResult(null); setRetry(n => n + 1); }}>{t('flow.panel.waitQ.retry')}</button></p>;
+  if (!m) return <p className="hint warn" role="alert">{result.missing ? t('flow.panel.waitQ.missing') : t('flow.panel.waitQ.failed')} <RetryIcon label={t('flow.panel.waitQ.retry')} onClick={() => { setResult(null); setRetry(n => n + 1); }} /></p>;
   const targets = m.meta?.targets?.length ? m.meta.targets : [{userId: m.targetUserId, name: m.targetName}];
   const mine = targets.some(target => target.userId === userId);
   const declinedAi = m.meta?.closed || m.meta?.closedBy?.includes(userId);

@@ -2,7 +2,7 @@ import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
 import { ServerConnSection, useSvcConnect } from '../components/SvcAccounts.jsx';
-import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RetryIcon, RoomTile, Seg, Select, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotConsentSettings from '../components/BotConsentSettings.jsx';
@@ -781,7 +781,7 @@ function BotSettings({ user, onToast }) {
           <h3>{t('settings.bot.cUsage')}{usage && !usage.error && <span className="set-h3-right"><Seg aria-label={t('settings.bot.range')} value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: t('settings.bot.last7') }, { value: '30', label: t('settings.bot.days30') }]} /></span>}</h3>
           <SetDesc className="bot-usage-sub" label={t('settings.bot.cUsage')} text={t('settings.bot.cUsageHelp')} />
           {!usage ? <p className="hint" role="status"><LoadingText text={t('settings.bot.usageLoading')} /></p>
-            : usage.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{usage.error}</span><button type="button" className="btn sm" onClick={() => { setUsage(null); void load(); }}>{t('common.retry')}</button></div></div>
+            : usage.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{usage.error}</span><RetryIcon onClick={() => { setUsage(null); void load(); }} /></div></div>
               : (!usage.days30 && !usage.referee?.n30 && !usage.chain?.n30) ? <div className="set-rows"><div className="set-row"><span className="hint">{t('settings.bot.usageNone')}</span></div></div>
               : (
                 <>
@@ -805,7 +805,7 @@ function BotSettings({ user, onToast }) {
         <SetFold title={t('settings.bot.cMemory')} sum={Array.isArray(memRooms) && memRooms.length ? t('settings.bot.foldRooms', { n: memRooms.length }) : ''}>
           <SetDesc className="bot-usage-sub" label={t('settings.bot.cMemory')} text={t('settings.bot.cMemoryHelp')} />
           {!memRooms ? <p className="hint" role="status"><LoadingText text={t('settings.bot.memLoading', { name: t('settings.bot.cMemory') })} /></p>
-            : memRooms.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{t('settings.bot.memFailed', { name: t('settings.bot.cMemory') })}</span><BusyButton className="btn sm" onClick={async () => { setMemRooms(null); await window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }}>{t('common.retry')}</BusyButton></div></div>
+            : memRooms.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{t('settings.bot.memFailed', { name: t('settings.bot.cMemory') })}</span><RetryIcon onClick={async () => { setMemRooms(null); await window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }} /></div></div>
               : !memRooms.length ? <div className="set-rows"><div className="set-row"><span className="hint">{t('settings.bot.memNone', { name: t('settings.bot.cMemory') })}</span></div></div>
                 : (
                   <div className="set-rows bot-memory-rooms">
@@ -893,7 +893,7 @@ function IsolationTable({ onToast }) {
         {(hasTargets || all) && <BusyButton className="btn sm text set-fold-head-act" busy={!!all} busyText={all ? t('settings.isolation.checkingAll', { done: all.done, total: all.total }) : ''} disabled={!canAll && !all} onClick={checkAll}>{t('settings.isolation.checkAll')}</BusyButton>}
       </div>
       {!state ? <p className="hint" role="status"><LoadingText text={t('settings.isolation.loading')} /></p>
-        : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><BusyButton className="btn sm" onClick={load}>{t('common.retry')}</BusyButton></div></div>
+        : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><RetryIcon onClick={load} /></div></div>
           : (
             <div className="set-rows isolation-table">
               {state.supported === false && <div className="set-row"><span className="hint warn">{t('settings.isolation.unsupported')}</span></div>}

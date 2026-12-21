@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, SlideGroup, Tip, Toggle, escTaken } from '../ui.jsx';
+import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, RetryIcon, SlideGroup, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import { lazyScreen } from '../lib/lazyScreen.jsx';
@@ -1063,7 +1063,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {reply && !asking && (
           <div className="composer-reply" role="status">
             <Icon.Reply size={14} /><span>{reply.loading ? t('composer.replyChecking') : reply.error ? reply.error : <>{tSlots(t, 'composer.replyTo', { name: <b>{reply.authorName || t('composer.member')}</b> })} · {messageText(reply, t, 120)}</>}</span>
-            {reply.error && <button type="button" className="link-btn" onClick={() => setReply({id:reply.id, loading:true})}>{t('common.retry')}</button>}
+            {reply.error && <RetryIcon onClick={() => setReply({id:reply.id, loading:true})} />}
             <button type="button" className="icon-btn" aria-label={t('composer.cancelReply')} title={t('composer.cancelReplyTip')} onClick={() => { setReply(null); dropAutoMention(); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
           </div>
         )}

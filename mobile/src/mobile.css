@@ -202,6 +202,10 @@ textarea { resize: none; }
 .icon-btn { position: relative; width: var(--tap); height: var(--tap); flex: none; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: var(--r-ctl); color: var(--sub); padding: 0; transition: background-color var(--dur-fast, 120ms), color var(--dur-fast, 120ms); }
 .icon-btn:not(:disabled):active, .icon-btn.on { background: var(--active); color: var(--ink); }
 .icon-btn:disabled { opacity: .45; }
+/* 불러오기 실패의 ↻(parts.jsx RetryIcon): 사용 한도 시트 머리 ↻(tasks.css .limit-refresh)와 같은 36 원·--sub. 실패 글 줄 안에서 위아래 여백을 덜어 줄 높이를 늘리지 않아요. */
+.retry-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; margin-block: -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--sub); vertical-align: middle; }
+.retry-icon:not(:disabled):active { background: var(--active); color: var(--ink); }
+.retry-icon:disabled { opacity: .45; }
 .icon-badge { position: absolute; top: .2rem; right: .1rem; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--r-pill); background: var(--badge); color: var(--badge-ink); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--rim-solid); font-variant-numeric: tabular-nums; }
 .icon-dot { position: absolute; top: .55rem; right: .55rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--rim-solid); } /* 회색 점 = 새 글만 있음(빨간 숫자는 .icon-badge) */
 

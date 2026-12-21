@@ -3,7 +3,6 @@
 .reports-wrap { min-width: 0; }
 /* 필터는 목록 카드 밖 위: 카드의 둥근 잘림(overflow: hidden)에 상자 모서리가 같이 잘리지 않게 */
 .reports-wrap > .rep-filter { margin-bottom: 12px; }
-.reports-list > .rep-retry { justify-self: start; }
 .report-form, .report-form fieldset, .report-field { grid-template-columns: minmax(0, 1fr); }
 .report-form fieldset { border: 0; padding: 0; margin: 0; }
 .report-field { gap: .35rem; font-weight: 600; }
