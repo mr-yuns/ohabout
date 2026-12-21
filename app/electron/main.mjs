@@ -2436,8 +2436,8 @@ function setTerminalStatus(entry, status) {
   // 알림: 내 차례가 됐거나(승인·질문·로그인), 일하던 것이 끝나거나 멈췄을 때만. 앱이 앞에 있으면 띄우지 않습니다.
   if (!phase || phase === before || phase === 'working' || (phase !== 'waiting' && before !== 'working')) return;
   if (BrowserWindow.getFocusedWindow() || !notifySupported() || osNotifyOff({ approval: phase === 'waiting' })) return;
-  // 제목은 "세션 제목 · 상태"(CLI 가 알려 준 제목, 없으면 "에이전트 작업"), 본문은 CLI 의 한 줄 또는 폴더. 플랫폼 이름은 넣지 않아요(2026-12-21).
-  const who = plainPreview(stripBidi(status.title || '')).trim().slice(0, 60) || t('desktop.notify.agentTask');
+  // 제목은 "세션 제목 · 상태"(CLI 가 알려 준 제목 → 이어 쓴 홈 세션 이름 → "에이전트 작업"), 본문은 CLI 의 한 줄 또는 폴더. 플랫폼 이름은 넣지 않아요(2026-12-21).
+  const who = plainPreview(stripBidi(status.title || '')).trim().slice(0, 60) || (typeof entry.scope === 'string' && isSolo(entry.scope) ? soloNotifyName(entry.scope) : t('desktop.notify.agentTask'));
   const what = phase === 'waiting' ? t(`desktop.notify.terminalWait.${['permission', 'question', 'auth'].includes(status.kind) ? status.kind : 'turn'}`) : phase === 'done' ? t('desktop.notify.terminalDone') : t('desktop.notify.terminalStopped');
   const title = t('desktop.notify.withWho', { who, what });
   const where = basename(entry.launch?.cwd || '') || t('desktop.notify.terminal');

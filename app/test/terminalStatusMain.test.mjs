@@ -35,7 +35,8 @@ test('홈 대화 알림: 제목은 세션 이름 · 상태(플랫폼 이름 없�
 });
 
 test('터미널·한도 이어 가기 알림도 플랫폼 이름 없이 세션 제목 · 상태', () => {
-  assert.match(main, /const who = plainPreview\(stripBidi\(status\.title \|\| ''\)\)\.trim\(\)\.slice\(0, 60\) \|\| t\('desktop\.notify\.agentTask'\);/);
+  // CLI 가 제목을 주지 않으면 이어 쓴 홈 세션 이름, 그것도 아니면 "에이전트 작업"
+  assert.match(main, /const who = plainPreview\(stripBidi\(status\.title \|\| ''\)\)\.trim\(\)\.slice\(0, 60\) \|\| \(typeof entry\.scope === 'string' && isSolo\(entry\.scope\) \? soloNotifyName\(entry\.scope\) : t\('desktop\.notify\.agentTask'\)\);/);
   assert.match(main, /body: plainPreview\(stripBidi\(status\.msg \|\| t\('desktop\.notify\.terminalBody', \{ where \}\)\)\)/, '제목에 간 세션 제목을 본문에 다시 쓰지 않음');
   assert.match(main, /title: t\('desktop\.notify\.withWho', \{ who, what: t\('ai\.limitWait\.notifyWhat'\) \}\), body: t\('ai\.limitWait\.notifyBody'\)/);
 });
