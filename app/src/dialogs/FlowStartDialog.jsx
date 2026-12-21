@@ -18,6 +18,9 @@ import { useT } from '../lib/i18n.jsx';
 // 모델·승인 방식은 에이전트의 방별 칸(AiMeter scope { roomId }, R5), 폴더는 작업 폴더(useFolderPick, R1)예요.
 // 새 채널을 "작업 흐름"을 켠 채로 만들면 만든 직후 뜨고, 진행 줄의 [시작]·[켜기]로도 엽니다.
 
+// 위 '플랫폼' 줄이 아이콘·이름을 보여 주므로 모델·승인 방식 칩은 이름 없이 마크 · 모델 · 강도(화면 읽기에는 이름까지 읽어요).
+const CHIP_NO_NAME = { hideName: true };
+
 const FolderPath = ({ path }) => (
   <span className="folder-path mono" title={path}><span className="folder-dir">{pathParts(path).dir}</span><span className="folder-base">{pathParts(path).base}</span></span>
 );
@@ -102,7 +105,7 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
           <div className="field" role="group" aria-label={t('flow.startDialog.modelMode')}>
             <label>{t('flow.startDialog.modelMode')}</label>
             <div className="flow-start-meter ai-meter">
-              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} limitsLine onToast={onToast} />
+              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} platform={CHIP_NO_NAME} limitsLine onToast={onToast} />
             </div>
           </div>
         )}

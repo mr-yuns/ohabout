@@ -511,10 +511,12 @@ export function ContextRing({ ctx, ai = '', name = '', limits = [], empty = '', 
 
 // 입력칸 도구 줄(채널·작업 공간·에이전트 탭이 같은 모양, 2026-12-15 소유자 결정): 왼쪽 [첨부 · (그 화면의 도구) · 승인 방식] … middle … 오른쪽 [플랫폼 칩 하나 · (컨텍스트 링) · 보내기].
 // 플랫폼 칩은 "아이콘 · 플랫폼 이름(굵게) · 모델 · 추론 강도 ▾"이고, 누르면 두 칸짜리 칸(AiOptionsPanel.jsx)이 열려요: 왼쪽 플랫폼 목록, 오른쪽 그 플랫폼의 모델·추론 강도·설정.
+// 플랫폼이 이미 화면에 드러난 곳(시작한 작업의 머리글, 새 작업 화면의 마크·문구, 흐름 시작 창의 플랫폼 줄)의 칩은 이름 없이 "아이콘 · 모델 · 추론 강도"예요.
 // 사용 한도와 다시 확인은 링의 메뉴로, 경고 구간 안내는 onNotice 로 넘겨 입력칸 위에 한 줄로 보입니다.
 // modelOnly: 승인 방식 칩이 없어요(채널 봇: 봇은 늘 안전 실행이라 승인 방식을 고르지 않음).
 // limitsLine: 입력칸 밖(흐름 시작 창)에서 칩 옆에 사용 한도 막대와 경고 안내를 함께 보여요.
-// platform: 왼쪽 칸 { key, head, label, items(check) → 줄들, onPick, footer, off, offText, locked }. 없으면 지금 플랫폼 하나만(고정) 보여요.
+// platform: 왼쪽 칸 { key, head, label, items(check) → 줄들, onPick, footer, off, offText, locked, hideName }. 없으면 지금 플랫폼 하나만(고정) 보여요.
+//   locked: 시작한 작업(자물쇠·안내, 칩 글에서 이름도 빠짐). hideName: 잠그지 않고 칩 글에서 이름만 빼요(플랫폼이 칩 밖에 이미 보이는 곳). 화면 읽기·말풍선은 늘 이름을 담아요.
 // reload: 이 값이 바뀌면(대화 칸 당기기·⌘R) 받아 둔 값을 건너뛰고 모델·사용량을 다시 읽어요(U-041).
 // 칩이 마지막으로 받은 모델 정보(플랫폼·범위마다). 같은 칩을 다시 그릴 때(나눈 칸의 미리보기 ↔ 실제 대화, 탭 오가기) '모델 확인하는 중'으로 깜빡이지 않고
 // 아는 값부터 보이고, 새로 읽은 값으로 바꿔요(2026-12-16 소유자 영상).
@@ -743,12 +745,12 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   const modelNow = info && !off ? optionsParts(ai, opts, allModels).model : '';
   const chipModelFull = off ? '' : info ? [modelNow, effortName].filter(Boolean).join(' · ') : t('ai.chat.modelCheckingShort');
   const chipTip = off ? chipName : info ? `${chipName} · ${optionsSummary(ai, opts, allModels)}` : chipName;
-  // 칩 글(설계 agent-activity G3): 승인 방식은 짧은 이름(ai.modeShort), 시작한 작업의 플랫폼 칩은 이름을 빼요(머리글·아이콘이 말함, 폰과 같게).
+  // 칩 글(설계 agent-activity G3): 승인 방식은 짧은 이름(ai.modeShort), 플랫폼이 칩 밖에 보이는 곳(시작한 작업·새 작업 화면·흐름 시작 창)의 칩은 이름을 빼요(폰과 같게).
   // 좁으면 말줄임 대신 추론 강도 → 승인 방식 글(방패만) → 모델 글 차례로 통째로 빼요(lib/chipFit.js). 화면 읽기 프로그램은 늘 전체 이름을 읽어요.
   const modeValueNow = acp ? opts.approval || '' : ai === 'claude' ? claudeMode(opts, info?.userMode) : opts.approval || info?.userMode || '';
   const modeShortKeyNow = info ? modeShortKey(ai, modeValueNow) : '';
   const modeShortName = !info ? t('ai.chat.mode') : modeShortKeyNow ? t(`ai.modeShort.${modeShortKeyNow}`) : modeName;
-  const hideName = !!platform?.locked;
+  const hideName = !!(platform?.locked || platform?.hideName);
   const room = useChipRoom(modelBtn, { name: hideName ? '' : chipName, locked: !!platform?.locked });
   const fitted = !!(info && !off && room);
   const fit = fitted

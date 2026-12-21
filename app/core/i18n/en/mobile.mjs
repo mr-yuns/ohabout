@@ -855,6 +855,7 @@ export default {
     macChanged: 'The Mac to connect to changed. Open the new task again.',
     macOld: "Update your Mac to the latest version to choose this task's model.",
     request: 'What to do',
+    newTaskWith: 'New task · {name}',
     requestPh: 'Describe what you want {label} to do',
     runAgentAria: 'Agent to run',
     connectFirst: "Connect an agent first in your Mac's agent connections.",
