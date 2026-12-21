@@ -36,6 +36,7 @@ export function miniDom() {
       get textContent() { return this.childNodes.map((c) => c.textContent ?? '').join(''); },
       set textContent(v) { for (const c of [...this.childNodes]) this.removeChild(c); if (v !== '' && v != null) this.appendChild(makeText(v)); },
       get className() { return this.attrs.class || ''; }, set className(v) { this.attrs.class = String(v); },
+      get classList() { const self = this; return { contains: (c) => String(self.attrs.class || '').split(/\s+/).includes(c) }; },
       querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
       querySelectorAll(sel) { const out = []; const walk = (n) => { for (const c of n.childNodes || []) { if (c.nodeType === 1 && matches(c, sel)) out.push(c); walk(c); } }; walk(this); return out; },
       get isConnected() { for (let x = this; x; x = x.parentNode) if (x === doc.body) return true; return false; },

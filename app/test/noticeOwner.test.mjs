@@ -257,6 +257,32 @@ test('띠가 사라질 때: 포커스가 띠 단추에 있었으면 품던 창�
   assert.equal(m.doc.activeElement, other);
 });
 
+test('띠가 사라질 때 옮기는 첫 칸은 창이 열릴 때와 같은 규칙: 닫기(×)·도움말(?) 아이콘은 건너뛰고, data-autofocus 가 있으면 그곳', async (t) => {
+  const { mountMini } = await import('./support/miniDom.mjs');
+  const m = await mountMini(t, act);
+  const notice = { kind: 'fail', tone: 'warn', text: '' };
+  const make = (tag, attrs = {}) => { const n = m.doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const modal = make('div', { role: 'dialog', 'aria-modal': 'true', 'aria-owns': 'app-notice' });
+  const x = make('button', { class: 'modal-x' });
+  const help = make('button', { class: 'help-icon' });
+  const first = make('input');
+  const auto = make('button', { 'data-autofocus': '' });
+  modal.appendChild(x);
+  modal.appendChild(help);
+  modal.appendChild(first);
+  m.doc.body.appendChild(modal);
+  await m.render(h(AppNotice, { notice, onRefresh() {} }));
+  m.container.querySelector('button').focus();
+  await m.render(h(AppNotice, { notice: null, onRefresh() {} }));
+  assert.equal(m.doc.activeElement, first, '× 닫기·도움말 아이콘이 아니라 첫 입력칸으로');
+
+  modal.appendChild(auto);
+  await m.render(h(AppNotice, { notice, onRefresh() {} }));
+  m.container.querySelector('button').focus();
+  await m.render(h(AppNotice, { notice: null, onRefresh() {} }));
+  assert.equal(m.doc.activeElement, auto, 'data-autofocus 가 있으면 그곳으로');
+});
+
 test('띠는 Mac·폰이 같은 부품(AppNotice)으로 그리고, 띠에 id 를 주어 창이 품을 수 있게 함', () => {
   const src = fs.readFileSync(new URL('app/src/components/AppNotice.jsx', root), 'utf8');
   assert.match(src, /<div ref=\{band\} id=\{NOTICE_ID\} className=\{`app-notice /);

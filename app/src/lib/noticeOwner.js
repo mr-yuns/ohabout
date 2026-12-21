@@ -4,6 +4,7 @@
 // 키보드·VoiceOver 로는 다시 시도할 수 없어요. 그래서 띠가 화면에서 맨 위에 보이면(창의 덮개가 가리지 않으면) 맨 위 창이 띠를 aria-owns 로 품어
 // 낭독기가 창의 일부로(창의 맨 끝에) 읽게 하고, 가둠은 그 창이 품은 띠의 단추도 같은 자리(창 안 다음)에 Tab 차례로 넣어요(ui.jsx). 띠를 창 안으로 옮기지(portal) 않는 까닭:
 // 띠 모양·자리(.app > .app-notice, 다른 화면의 keepOpen=".app-notice")가 바깥 자리에 매여 있어 옮기면 자리·겹침이 창마다 달라져요.
+import { firstFocusTarget } from './tip.js';
 export const NOTICE_ID = 'app-notice';
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -49,7 +50,9 @@ export function noticeOwnerBox(doc = document) {
 
 /** 띠가 사라질 때 포커스가 띠 안이었으면 품던 창의 첫 칸(data-autofocus, 없으면 처음 보이는 칸, 없으면 창)으로 옮겨요. */
 export function focusOwnerStart(box) {
-  const target = box.querySelector('[data-autofocus]') || [...box.querySelectorAll(FOCUSABLE)].find((el) => el.offsetParent !== null) || box;
+  // 창이 열릴 때와 같은 규칙(lib/tip.js firstFocusTarget): data-autofocus, 없으면 닫기(×)·도움말(?) 아이콘을 뺀 첫 칸.
+  const items = [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+  const target = firstFocusTarget(items, box.querySelector('[data-autofocus]')) || box;
   target.focus?.({ preventScroll: true });
 }
 
