@@ -255,7 +255,8 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
       let mcpFile = '';
       if (platform === 'claude' && mcp && Object.keys(mcp).length) {
         if (!mcpConfigDir) warn('내 MCP 정의를 둘 폴더가 없어 이번 실행에는 내 MCP 서버를 싣지 않았어요.'); // hangul-ok: log
-        else mcpFile = await Promise.resolve(mcpConfigReady).catch(() => {}).then(() => writeMcpConfig(mcpConfigDir, mcp)) // 켤 때 남은 파일 지우기가 끝난 뒤에(재검토 N4).catch((e) => { warn(`내 MCP 정의 파일을 쓰지 못해 이번 실행에는 싣지 않았어요: ${e?.message || e}`); return ''; }); // hangul-ok: log
+        // 켤 때 남은 파일 지우기가 끝난 뒤에 써요(재검토 N4). 쓰지 못하면(링크 폴더 등) 경고만 남기고 내 MCP 없이 실행해요.
+        else mcpFile = await Promise.resolve(mcpConfigReady).catch(() => {}).then(() => writeMcpConfig(mcpConfigDir, mcp)).catch((e) => { warn(`내 MCP 정의 파일을 쓰지 못해 이번 실행에는 싣지 않았어요: ${e?.message || e}`); return ''; }); // hangul-ok: log
       }
       const ask = platform === 'codex' && lenient && forceAsk ? lenientCodexAsk(markedAsk, { cwd, mark }) : markedAsk;
       try {

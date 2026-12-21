@@ -480,6 +480,16 @@ test('N4 정의 파일 폴더: 링크·남의 폴더면 쓰지도 지우지도 �
   await run;
   assert.equal(filesAtRun.length, 1);
   assert.match(read('electron/main.mjs'), /mcpConfigReady: svcMcpConfigReady/);
+  // 폴더가 링크면 경고만 남기고 내 MCP 없이 실행해요(실행 자체는 성공, 재검토 R1)
+  const warns = [];
+  const seen = [];
+  const viaLink = createExecute({ runners: { claude: async (o) => { seen.push(o); return { text: 'ok' }; } }, ownerMcp: () => ({ s: { command: 'x' } }), mcpConfigDir: link, warn: (w) => warns.push(w) });
+  const r = await viaLink({ platform: 'claude', mode: 'owner', permission: 'ask', cwd: CWD, prompt: 'x', askApproval: async () => 'deny' });
+  assert.equal(r.text, 'ok');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].ownerMcpFile, undefined);
+  assert.equal(warns.length, 1);
+  assert.deepEqual(readdirSync(real), ['run-keep.json'], '링크 너머에 쓰지 않음');
 });
 
 test('N5 링크 폴더를 거친 경로: Codex 파일 요청·ACP 자동 답 모두 실제 경로로 다시 봐요', async () => {
