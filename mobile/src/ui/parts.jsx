@@ -153,12 +153,12 @@ export function FormScreen({ open, title, edited, blocked = false, readOnly = fa
 }
 
 /** 아이콘만 있는 단추(44pt). label 은 VoiceOver 이름이 됩니다. */
-export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false, close = false }) {
+export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false, close = false, busy = false }) {
   const { t } = useT();
   const Glyph = Icon[icon] || Icon.More;
   return (
-    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled} data-close={close || undefined}>
-      <Glyph size={size} />
+    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled || busy} aria-busy={busy || undefined} data-close={close || undefined}>
+      {busy ? <WorkSpin size="md" /> : <Glyph size={size} />}
       {badge > 0 ? <span className="icon-badge" aria-hidden="true">{badge > 99 ? '99+' : badge}</span> : dot ? <span className="icon-dot" aria-hidden="true" /> : null}
     </button>
   );
