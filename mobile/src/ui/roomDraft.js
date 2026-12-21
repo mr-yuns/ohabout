@@ -125,7 +125,9 @@ export function askBotPatch({ text, aiPicks }, meRow, m, { quote = '', reply = f
 
 const sessions = new WeakMap();
 /** 기다리는 사이(멘션 명단·봇 부르기 확인) 이 글이 바뀌었는지: 이 글의 값만 봐요. 앞서 보낸 글의 outbox·보냄 표시가 바뀐 것은 이 글이 바뀐 것이 아니에요. */
-export const sameDraft = (a, b) => ['text', 'files', 'replyTo', 'askTo', 'aiPicks', 'macroPick'].every((k) => a?.[k] === b?.[k]);
+// 답장 대상(replyTo)은 보낼 때 쓰는 값(id)으로 견줘요: 같은 글의 새 객체가 들어와도 바뀐 것이 아니에요(Mac Composer 와 같음).
+export const sameDraft = (a, b) => (a?.replyTo?.id ?? null) === (b?.replyTo?.id ?? null) &&
+  ['text', 'files', 'askTo', 'aiPicks', 'macroPick'].every((k) => a?.[k] === b?.[k]);
 
 export function forgetRoomDrafts(room) {
   sessions.delete(room);

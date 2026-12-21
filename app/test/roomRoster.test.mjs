@@ -279,6 +279,6 @@ test('보내기 기다림: 폰 단추는 누를 수 없어도 ready 모양(파�
   const phone = read('../../mobile/src/ui/Composer.jsx');
   assert.match(phone, /className=\{`composer-send\$\{canSend \|\| waiting \? ' ready' : ''\}`\} disabled=\{!canSend\}/);
   const mac = read('../src/components/Composer.jsx');
-  assert.match(mac, /textRef\.current !== text \|\| liveDraft\.current\.files !== files \|\| liveDraft\.current\.reply !== reply \|\|\n\s*pickedAi\.current !== ai \|\| pickedMacro\.current !== macroBefore\) return;/);
+  assert.match(mac, /textRef\.current !== text \|\| liveDraft\.current\.files !== files \|\| liveDraft\.current\.reply\?\.id !== reply\?\.id \|\|\n\s*pickedAi\.current !== ai \|\| pickedMacro\.current !== macroBefore\) return;/);
   assert.match(mac, /liveDraft\.current = \{ files, reply \};/);
 });

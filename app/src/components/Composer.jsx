@@ -710,6 +710,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     // 구성원이 많은 방(핵심 구성원만 받음): 부른 이름을 맞추려고 멘션 명단을 끝까지 받을 때까지 최대 3초 기다려요(그래도 덜 받았으면 받은 만큼으로).
     // 기다리는 동안 보내기 단추는 '보내는 중'(첨부를 올리는 중과 같은 모양)이고, 다시 눌러도 겹쳐 보내지 않아요.
     // 그사이 글·첨부·답장 대상·고른 봇·매크로가 바뀌었으면 보내지 않아요(단추가 다시 보내기 모양으로 돌아와 알 수 있어요).
+    // 답장 대상은 보낼 때 쓰는 값(reply.id)으로 견줘요: 다른 창의 저장 사건으로 같은 글의 새 객체가 들어와도 바뀐 것이 아니에요(폰 sameDraft 와 같음).
     let members = membersNow;
     let others = othersNow;
     if (mentionWait && text.includes('@')) {
@@ -718,7 +719,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       const macroBefore = pickedMacro.current;
       setNamesWait(true);
       try { members = await mentionWait(); } finally { checkingConsent.current = false; setNamesWait(false); }
-      if (!input.current || draftKeyRef.current !== draftKey || textRef.current !== text || liveDraft.current.files !== files || liveDraft.current.reply !== reply ||
+      if (!input.current || draftKeyRef.current !== draftKey || textRef.current !== text || liveDraft.current.files !== files || liveDraft.current.reply?.id !== reply?.id ||
         pickedAi.current !== ai || pickedMacro.current !== macroBefore) return;
       others = members.filter((m) => m.userId !== user.id);
     }

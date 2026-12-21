@@ -22,3 +22,15 @@ test('앞서 보낸 글의 outbox 가 바뀌어도 이 글은 같은 글, 글을
   draft.edit({ text: '@김 둘째 글 고침' });
   assert.equal(sameDraft(before, draft.snapshot()), false, '글을 고쳤으면 보내지 않아요');
 });
+
+test('답장 대상은 보낼 때 쓰는 id 로 견줌: 같은 글의 새 객체면 그대로, 다른 글이나 답장 취소면 다른 글', () => {
+  const draft = roomDraft({ epoch: 2 }, 1, 9002);
+  draft.edit({ text: '@김 답장', replyTo: { id: 5, body: '원래 글' } });
+  const before = draft.snapshot();
+  draft.edit({ replyTo: { id: 5, body: '원래 글' } }); // 다른 창·저장 사건으로 같은 글의 새 객체
+  assert.equal(sameDraft(before, draft.snapshot()), true);
+  draft.edit({ replyTo: { id: 6, body: '다른 글' } });
+  assert.equal(sameDraft(before, draft.snapshot()), false);
+  draft.edit({ replyTo: null });
+  assert.equal(sameDraft(before, draft.snapshot()), false);
+});
