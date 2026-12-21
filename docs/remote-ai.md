@@ -201,9 +201,9 @@ await remote.approvals.respond(a.id, 'once');
   - `{ kind: 'agent_done', key, ai, name?, title?, state }`: `state` 는 `done`·`failed`·`limit`
   - `{ kind: 'agent_needs_you', key, ai, name?, title?, need }`: `need` 는 `approval`·`question`·`plan`
   - `{ kind: 'agent_seen', key }`: Mac 에서 읽었거나 답함. 미뤄 둔 그 세션의 알림을 지워요.
-  - `key` 는 홈 세션 이름(`claude:<번호>` 꼴), `ai` 는 플랫폼 번호, `name` 은 플랫폼 표시 이름(한 줄 40자), `title` 은 세션 제목(한 줄 80자).
+  - `key` 는 홈 세션 이름(`claude:<번호>` 꼴), `ai` 는 플랫폼 번호, `name` 은 플랫폼 표시 이름(한 줄 40자, 옛 Mac 과 맞추려고 받아 검사만 하고 알림에는 쓰지 않음), `title` 은 세션 제목(한 줄 80자).
 - **답**: `{ queued: true }` 또는 `{ queued: false, reason }`(`off` 알림 끔·`no_device` 폰 없음·`no_server` 푸시 서버 없음·`repeat` 10초 안에 같은 알림). `agent_seen` 은 `{ ok: true }`.
-- **알림 모양**: 제목은 `플랫폼 이름 · 세션 제목`(세션 제목이 없으면 플랫폼 이름), 본문은 상태 글(`push.agent_*`)뿐이에요. 대화 내용·명령·출력·경로는 받지 않아요.
+- **알림 모양**: 제목은 세션 제목만(세션 제목이 없으면 받는 기기 언어의 "에이전트 작업", `push.agent_untitled`), 본문은 상태 글(`push.agent_done`·`push.agent_needs_you`)뿐이에요. 플랫폼 이름은 제목에 넣지 않아요(2026-12-21 소유자 결정). 대화 내용·명령·출력·경로는 받지 않아요.
 - **세션 제목**: 줄바꿈·제어·방향·폭 없는 글자를 빼고 한 줄 80자로 정리해 그 알림의 제목에만 써요. 서버는 저장하지 않고 기록(로그)에 남기지 않아요. 알림의 `data` 에도 싣지 않아요(2026-12-20 소유자 결정: 세션 제목 넣기).
 - **미루기**: 폰 알림 설정의 "Mac 을 쓰는 중이면 미루기"가 켜져 있고 Mac 이 쓰이는 중이면 2분 미뤄요. 세션마다 하나만 기다리고, 그사이 `agent_seen` 이 오거나 같은 세션의 새 알림이 오면 앞의 것은 버려요.
 - **끄기**: 폰 알림 설정의 `agentDone`·`agentNeedsYou` 로 종류마다 끌 수 있어요(모두 끄기 `enabled` 도 따름).

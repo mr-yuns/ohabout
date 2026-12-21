@@ -767,7 +767,8 @@ export default {
     line: '사용 한도에 닿았어요 · {time}에 이어서 해요',
     lineUnknown: '사용 한도에 닿았어요',
     listTail: '{time} 이어서',
-    notify: '{name} 한도가 풀려 이어서 진행해요',
+    notifyWhat: '이어서 진행해요',
+    notifyBody: '사용 한도가 풀렸어요.',
     label: '한도 대기',
   },
 };

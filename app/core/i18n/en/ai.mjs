@@ -767,7 +767,8 @@ export default {
     line: 'Hit the usage limit · continuing at {time}',
     lineUnknown: 'Hit the usage limit',
     listTail: 'Continues {time}',
-    notify: '{name} limit reset · continuing',
+    notifyWhat: 'Continuing',
+    notifyBody: 'The usage limit has reset.',
     label: 'Waiting for limit',
   },
 };

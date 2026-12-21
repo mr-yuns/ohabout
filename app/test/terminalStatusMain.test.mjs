@@ -23,10 +23,21 @@ test('터미널 알림: 내 차례이거나 일하던 것이 끝·멈춤일 때�
   assert.match(main, /entry\.owner\.send\('ui:openTerminal', \{ id: entry\.id \}\)/);
 });
 
-test('홈 대화 알림: 에이전트 이름을 앞에 두고(채널은 그대로), 답 알림에 대화 이름', () => {
-  assert.match(main, /return isSolo\(scope\) \? t\('desktop\.notify\.withWho', \{ who: platformName\(parseSolo\(scope\)\?\.ai \|\| ai\) \|\| t\('desktop\.notify\.agent'\), what \}\) : channelTitle;/);
-  assert.match(main, /notifyWho\(item\.roomId, req\.ai, t\('desktop\.notify\.approvalWait'\), t\('desktop\.notify\.approvalWaitArea'\)\)/);
-  assert.match(main, /title: notifyWho\(roomId, '', t\('desktop\.notify\.aiDoneSolo'\), ''\)/);
+test('홈 대화 알림: 제목은 세션 이름 · 상태(플랫폼 이름 없음, 채널은 그대로), 본문은 이름을 겹치지 않음', () => {
+  assert.match(main, /const soloNotifyName = \(scope\) => stripBidi\(soloSessionTitle\(scope\)\)[^\n]*\|\| t\('desktop\.notify\.agentTask'\);/);
+  assert.match(main, /return isSolo\(scope\) \? t\('desktop\.notify\.withWho', \{ who: soloNotifyName\(scope\), what \}\) : channelTitle;/);
+  assert.match(main, /titleOf: soloSessionTitle,/, '폰 알림과 같은 세션 제목');
+  assert.match(main, /notifyWho\(item\.roomId, t\('desktop\.notify\.approvalWait'\), t\('desktop\.notify\.approvalWaitArea'\)\), botTitle \? `\$\{item\.roomTitle\} · \$\{item\.tool\}` : notifyBody\(item, item\.tool\)\)/);
+  assert.match(main, /notifyWho\(item\.roomId, t\('desktop\.notify\.askWait'\), t\('desktop\.notify\.askWaitArea'\)\), notifyBody\(item, questions\[0\]\.question\.slice\(0, 80\)\)\)/);
+  assert.match(main, /const notifyBody = \(item, rest\) => \(isSolo\(item\.roomId\) \? rest : `\$\{item\.roomTitle\} · \$\{rest\}`\);/);
+  assert.match(main, /title: notifyWho\(roomId, t\('desktop\.notify\.aiDoneSolo'\), ''\), body: t\('desktop\.notify\.aiDoneSoloBody'\)/);
+  assert.doesNotMatch(main, /aiDoneSoloBodyNamed|platformName\(parseSolo\(scope\)/);
+});
+
+test('터미널·한도 이어 가기 알림도 플랫폼 이름 없이 세션 제목 · 상태', () => {
+  assert.match(main, /const who = plainPreview\(stripBidi\(status\.title \|\| ''\)\)\.trim\(\)\.slice\(0, 60\) \|\| t\('desktop\.notify\.agentTask'\);/);
+  assert.match(main, /body: plainPreview\(stripBidi\(status\.msg \|\| t\('desktop\.notify\.terminalBody', \{ where \}\)\)\)/, '제목에 간 세션 제목을 본문에 다시 쓰지 않음');
+  assert.match(main, /title: t\('desktop\.notify\.withWho', \{ who, what: t\('ai\.limitWait\.notifyWhat'\) \}\), body: t\('ai\.limitWait\.notifyBody'\)/);
 });
 
 test('ACP 대화 가져오기: 화면은 에이전트와 세션 번호만 보내고, 폴더·이름은 목록에서 다시 찾음', () => {

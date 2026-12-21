@@ -270,7 +270,7 @@ test('그 밖의 알림 글: 한국어는 옛 글, 영어에는 한글이 없어
     ['desktop.notify.remindMany', {}, '다시 볼 것이 있어요'], ['desktop.notify.remindManyBody', { n: 3 }, '다시 알림 3개가 시각이 됐어요. 내 차례에서 확인해 주세요.'],
     ['desktop.notify.remindOne', {}, '다시 알림'], ['desktop.notify.remindOneFallback', {}, '알림을 건 메시지를 확인해 주세요.'],
     ['desktop.notify.isolationTitle', {}, '봇 플랫폼 로그인을 확인해 주세요'],
-    ['desktop.notify.aiDoneSolo', {}, '답했어요'], ['desktop.notify.aiDoneSoloBodyNamed', { name: '정리' }, '‘정리’ 작업에 답이 왔어요.'], ['desktop.notify.aiDoneSoloBody', {}, '에이전트 작업에 답이 왔어요.'],
+    ['desktop.notify.aiDoneSolo', {}, '답했어요'], ['desktop.notify.aiDoneSoloBody', {}, '작업에 답이 왔어요.'], ['desktop.notify.agentTask', {}, '에이전트 작업'],
     ['desktop.notify.aiDoneArea', {}, '내 에이전트가 답했어요'], ['desktop.notify.aiDoneAreaBody', { where: '‘배포’ 채널에서', title: '배포', kind: 'channel' }, '‘배포’ 채널에서 내 에이전트가 답했어요.'],
     ['desktop.notify.aiDoneAreaBodyPlain', {}, '작업 공간 창에서 확인해 주세요.'], ['desktop.notify.draftTitle', {}, '작업 공간 초안을 확인해 주세요'],
     ['desktop.notify.flowBrief', {}, '내 에이전트가 이해한 내용을 확인해 주세요'], ['desktop.notify.flowPlan', {}, '내 에이전트가 할 일을 제안했어요'],
