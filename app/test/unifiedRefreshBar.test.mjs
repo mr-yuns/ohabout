@@ -69,7 +69,8 @@ test('당기기: 놓으면 ↻ 는 바로 접히고(here 가 아니면 쉴 때 �
   const hook = read('src/lib/usePullRefresh.js');
   const view = read('src/components/PullRefresh.jsx');
   assert.match(hook, /const here = !anchor \|\| pullSpot\(anchor\) === 'here';/);
-  assert.match(hook, /useEffect\(\(\) => \(state === 'busy' && !here \? holdBusy\(\) : undefined\), \[state, here\]\);/);
+  // 놓아서 읽는 것은 사람이 시킨 읽기: 막대는 바로(now), 화면 읽기에도 알림(announce)
+  assert.match(hook, /useEffect\(\(\) => \(state === 'busy' && !here \? holdBusy\(\{ announce: true, now: true \}\) : undefined\), \[state, here\]\);/);
   assert.match(hook, /return \{ anchorRef: setAnchor, state, here, edge,/);
   assert.match(view, /const state = pull\.here === false \? 'idle' : pull\.state;/);
   // 당기는 동안의 모양(--pull, data-pull)은 그대로
@@ -80,14 +81,14 @@ test('통합 검색창: 입력창 칸 안쪽 아래 가장자리에 막대 하�
   const bar = read('src/components/TopBar.jsx');
   const shell = read('src/shell.css');
   assert.match(bar, /useEffect\(\(\) => hostBar\(\), \[\]\);/);
-  assert.match(bar, /const busy = useShownWhile\(useBusyNow\(\)\);/);
+  assert.match(bar, /const busy = useShownWhile\(load\.busy, \{ delay: load\.now \? 0 : SHOW_DELAY_MS \}\);/);
   assert.match(bar, /<Kbd keys="⌘K" \/>\n\s+<span className=\{`load-bar tb-load\$\{busy \? ' on' : ''\}`\} aria-hidden="true" \/>\n\s+<\/button>/);
-  assert.match(bar, /<span className="sr-only" role="status">\{busy \? '새로고침하는 중' : ''\}<\/span>/);
+  assert.match(bar, /<span className="sr-only" role="status">\{load\.announce \? '새로고침하는 중' : ''\}<\/span>/);
   assert.match(shell, /^\.tb-cmd \{ position: relative; \}$/m);
   assert.match(shell, /^\.tb-cmd > \.tb-load \{ position: absolute; left: 18px; right: 18px; bottom: 0; \}$/m);
   assert.match(shell, /^\.palette > \.pal-load \{ flex: none; margin: -2px 18px 0; z-index: 2; \}$/m);
-  // 목록 머리 아래 막대 자리는 없음
-  assert.doesNotMatch(read('src/motion.css'), /\.solo-list > \.load-bar/);
+  // 목록 머리 아래 막대 자리는 위 막대가 없는 창(따로 띄운 창)만 써요
+  assert.match(read('src/motion.css'), /\.solo-list > \.load-bar:not\(\.on\)::after \{ animation-play-state: paused; \}/);
 });
 
 test('목록 위 찾기 칸 없음: 에이전트·서비스 봇 목록에 찾기 칸·머리 막대·내용 읽는 글이 없고, 처음 불러오기는 뼈대 + 위 막대', () => {
@@ -95,13 +96,16 @@ test('목록 위 찾기 칸 없음: 에이전트·서비스 봇 목록에 찾기
   const bots = read('src/components/ServiceBots.jsx');
   const side = read('src/components/Sidebar.jsx');
   for (const src of [home, bots, side]) {
-    assert.doesNotMatch(src, /ListFind|solo-find|className=\{`load-bar/);
+    assert.doesNotMatch(src, /ListFind|solo-find/);
   }
+  for (const src of [bots, side]) assert.doesNotMatch(src, /className=\{`load-bar/);
   assert.doesNotMatch(home, /soloContentSearch|solo-row-hit|기록을 읽는 중/);
-  assert.match(home, /useBusyHold\(loadShow\(\{ hasData: !!data, busy: reading \|\| !data \}\)\.bar\);/);
+  // 실제로 읽는 동안만: 숨은 채 마운트된 목록(wanted 거짓)은 data 가 없어도 표를 올리지 않음(행동은 아래 렌더 시험)
+  assert.match(home, /useBusyHold\(hosted && loadShow\(\{ hasData: !!data, busy: reading \|\| \(!data && wanted\) \}\)\.bar\);/);
   assert.match(side, /useBusyHold\(loadingRows\);/);
   assert.match(bots, /useBusyHold\(svc\.bots === null && !svc\.error\);/);
-  assert.match(read('src/components/AiChat.jsx'), /useBusyHold\(blank && !loaded\);/);
+  assert.match(read('src/components/AiChat.jsx'), /useBusyHold\(holdBar && blank && !loaded\);/);
+  assert.match(home, /loaded=\{log\.logLoaded && !!hist\} holdBar=\{visible\}/);
   assert.match(read('src/components/Room.jsx'), /useBusyHold\(!still && !offline\);/);
 });
 
@@ -117,7 +121,8 @@ test('이어 가기(/resume)·기존 작업 열기: ⌘K 를 에이전트 작업
 
 test('⌘K 범위 칩: 채널 칩과 같은 모양, × 와 빈 칸 Backspace 로 전체로 넓힘, 칩을 단 동안은 에이전트 작업만', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
-  assert.match(pal, /\{inAgents && <span className="scope-chip agent-scope"><span className="scope-chip-text">에이전트 작업<\/span><button type="button" aria-label="전체에서 검색" title="전체에서 검색" onClick=\{widen\}>/);
+  assert.match(pal, /\{inAgents && <ScopeChip className="agent-scope" text="에이전트 작업" onWiden=\{widen\} \/>\}/);
+  assert.match(pal, /\{inRoom && <ScopeChip text=\{roomScope\.title\} onWiden=\{widen\} \/>\}/);
   assert.match(pal, /const widen = \(\) => \{ setInRoom\(false\); setInAgents\(false\); input\.current\?\.focus\(\); \};/);
   assert.match(pal, /if \(e\.key === 'Backspace' && \(inRoom \|\| inAgents\) && !q\)/);
   assert.match(pal, /const searchable = !inAgents && \(!!text \|\| filtered\);/);
@@ -141,9 +146,10 @@ test('⌘K 묶음 차례: AI에게 묻기 → 채널 → 다이렉트 메시지 
   // 결과 없음 줄은 어느 묶음에도 맞는 줄이 없을 때만
   assert.match(pal, /hits\.length === 0 && !roomGroups\.length && !agentG\.hits\.length && !botG\.hits\.length && !failed/);
   const app = read('src/App.jsx');
-  assert.match(app, /onAgent=\{config\.windowRoomId \? null : \(row, jump\) => \{ close\(\); void openBoardAgent\(row, jump\); \}\}/);
+  // 따로 띄운 창도 같은 ⌘K 로 작업을 찾고 열어요(행동은 lib/agentJump.js 시험)
+  assert.match(app, /onAgent=\{\(row, jump\) => \{ close\(\); void openBoardAgent\(row, jump\); \}\}/);
   assert.match(app, /onBot=\{svc\.enabled && !config\.windowRoomId \? \(id\) => \{ close\(\); openSvc\(\{ botId: id, tab: 'home' \}\); \} : null\}/);
-  assert.match(app, /if \(jump !== undefined\) homeJumpRef\.current\?\.\(jump\);/);
+  assert.match(app, /showDesk: \(\) => setPopoutDesk\(true\), goHome, setKey: setSoloKey, jumps: homeJumps/);
 });
 
 test('에이전트 작업 묶음: 입력 전 최근 몇 개(보관 제외), 이름·폴더로 한 글자부터, 대화 내용으로 맞은 작업은 찾은 구절과 함께, 넘치면 n개 더', () => {

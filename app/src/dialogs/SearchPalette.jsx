@@ -20,11 +20,11 @@ import { l10nLang, messageText } from '../../core/l10n.mjs';
 import { topBarCols, paletteBox } from '../lib/topBar.js';
 import { askState, askExamples } from '../lib/askAvailable.js';
 import { agentIconOf, agentNameOf, platformSearchKeys } from '../lib/agentCatalog.js';
-import { PAL_AGENT_IDLE, PAL_AGENT_SCOPED, agentGroup, botGroup } from '../lib/paletteGroups.js';
+import { PAL_AGENT_IDLE, PAL_AGENT_SCOPED, agentGroup, botGroup, contentSearchOn, pickAt } from '../lib/paletteGroups.js';
 import { folderName, historyAgent, sessionName } from '../lib/soloList.js';
 import { svcBotWord } from '../lib/serviceBots.js';
-import { useBusyNow } from '../lib/busyBar.js';
-import { useShownWhile } from '../lib/loadPhase.js';
+import { useBusyState } from '../lib/busyBar.js';
+import { SHOW_DELAY_MS, useShownWhile } from '../lib/loadPhase.js';
 import AgentIcon from '../components/AgentIcon.jsx';
 import { SvcAvatar } from '../components/ServiceBotParts.jsx';
 
@@ -94,6 +94,50 @@ export function hitSnippet(m, q, t) {
 // - agentScope: 이어 가기(/resume)로 열면 입력칸 앞에 '에이전트 작업' 칩을 달고 그 묶음만 보여요(채널 칩과 같이 × 나 빈 칸 Backspace 로 전체로 넓힘).
 // - '서비스 봇' 묶음은 찾는 말이 있을 때만 이름·@핸들로 찾아요. 누르면 그 봇 화면으로 가요(onBot(id)).
 let lastAsk = null;
+// ⌘K 의 '에이전트 작업'·'서비스 봇' 줄과 범위 칩(채널·DM 줄과 같은 문법). 따로 그려 ko·en 렌더 시험에 씁니다(test/i18nMiscUi.test.mjs).
+/** 범위 칩: 채널에서 찾기(⌘F)의 채널 이름 · 이어 가기의 '에이전트 작업'. × 로 전체에서 찾기로 넓혀요. */
+export function ScopeChip({ text, className = '', onWiden }) {
+  const { t } = useT();
+  return <span className={`scope-chip${className ? ` ${className}` : ''}`}><span className="scope-chip-text">{text}</span><button type="button" aria-label={t('nav.search.widen')} title={t('nav.search.widen')} onClick={onWiden}><Icon.Close size={12} /></button></span>;
+}
+
+/** 에이전트 작업 줄: 이름으로 맞으면 한 줄(오른쪽에 플랫폼·폴더), 작업 기록으로 맞으면 두 줄(이름·플랫폼·폴더·시각 / 찾은 구절) */
+export function AgentTaskRow({ id, on = false, row, hit = null, query = '', onPick, onChoose }) {
+  const name = sessionName(row);
+  const meta = [agentNameOf(historyAgent(row)), folderName(row.cwd).name].filter(Boolean).join(' · ');
+  return (
+    <button role="option" id={id} aria-selected={on} tabIndex={-1} className={`palette-item${hit ? ' two' : ''}${on ? ' on' : ''}`} onMouseMove={onPick} onClick={onChoose}>
+      <span className="palette-face" aria-hidden="true"><span className="palette-agent"><AgentIcon icon={agentIconOf(historyAgent(row))} label="" size={15} /></span></span>
+      {hit
+        ? <span className="palette-main"><span className="palette-meta-line"><b>{highlight(name, query)}</b><span className="palette-room">{meta}</span>{row.at ? <time>{shortWhen(new Date(row.at).toISOString())}</time> : null}</span><span className="palette-snippet">{highlight(hit.snippet || '', query)}</span></span>
+        : <span className="palette-main"><span className="palette-title"><span className="palette-name" title={name}>{highlight(name, query)}</span></span></span>}
+      {!hit && <span className="palette-meta">{meta}</span>}
+    </button>
+  );
+}
+
+/** '작업 기록에서 찾기' 줄: 전체 ⌘K 에서 이름으로 맞는 작업이 없을 때, 같은 검색어로 '에이전트 작업' 범위 칩을 켜요(기록 색인은 이때만 깨워요). */
+export function HistoryFindRow({ id, on = false, query = '', onPick, onChoose }) {
+  const { t } = useT();
+  return (
+    <button role="option" id={id} aria-selected={on} tabIndex={-1} className={`palette-item${on ? ' on' : ''}`} onMouseMove={onPick} onClick={onChoose}>
+      <span className="palette-face" aria-hidden="true"><span className="palette-agent"><Icon.Search size={15} /></span></span>
+      <span className="palette-main"><span className="palette-title"><span className="palette-name">{t('nav.search.findHistory', { q: query })}</span></span></span>
+    </button>
+  );
+}
+
+/** 서비스 봇 줄: 봇 얼굴 · 이름 · 오른쪽에 @핸들. 누르면 그 봇 화면으로 가요. */
+export function SvcBotRow({ id, on = false, b, query = '', onPick, onChoose }) {
+  return (
+    <button role="option" id={id} aria-selected={on} tabIndex={-1} className={`palette-item${on ? ' on' : ''}`} onMouseMove={onPick} onClick={onChoose}>
+      <span className="palette-face" aria-hidden="true"><SvcAvatar bot={b} size={26} /></span>
+      <span className="palette-main"><span className="palette-title"><span className="palette-name" title={b.name}>{highlight(b.name, query)}</span></span></span>
+      {b.handle && <span className="palette-meta">@{b.handle}</span>}
+    </button>
+  );
+}
+
 export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, agentScope = false, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null, svcOn = true, onAgent = null, bots = null, onBot = null }) {
   const { t } = useT();
   const [askStatus, setAskStatus] = useState(lastAsk);
@@ -114,7 +158,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const [prepared, setPrepared] = useState(null);
   const [prepareAttempt, setPrepareAttempt] = useState(0);
   const [searching, setSearching] = useState(false);
-  const [pick, setPick] = useState(0);
+  const [pickKey, setPickKey] = useState(null); // 고른 줄은 번호가 아니라 줄 열쇠로 기억해요(늦게 온 결과가 위에 끼어도 고른 줄이 그대로)
   const [status, setStatus] = useState(null); // { filling, messages, saved }: 지난 글을 아직 받는 중인지, 찾을 수 있는 글 수
   const [retry, setRetry] = useState(0);
   const [person, setPerson] = useState(null); // 보낸 사람 칩: { id, name }
@@ -200,15 +244,19 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const agentsOn = !!onAgent && !threadScope && !inRoom && !filtered;
   const [agentRows, setAgentRows] = useState(null);
   useEffect(() => {
-    if (!onAgent || !window.room.soloList) return undefined;
+    if (!agentsOn || agentRows || !window.room.soloList) return undefined;
     let alive = true;
     window.room.soloList(false, true).then((r) => { if (alive) setAgentRows(r?.rows || []); }).catch(() => {});
     return () => { alive = false; };
-  }, [!!onAgent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [agentsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 작업 기록(내용) 찾기는 '에이전트 작업' 범위이거나, 전체에서 이름으로 맞는 작업이 있을 때만 돌아요(채널·메시지만 찾는 입력마다 이 Mac 의 기록 색인을 깨우지 않게).
+  // 이름으로 맞는 작업이 없으면 묶음 끝의 '작업 기록에서 찾기' 줄로 같은 검색어의 범위 칩을 켜요(HistoryFindRow).
+  const nameHits = useMemo(() => (agentsOn && agentRows && query ? agentGroup(agentRows, { query }).hits.length : 0), [agentsOn, agentRows, query]);
+  const contentOn = agentsOn && contentSearchOn({ inAgents, query, nameHits });
   const [content, setContent] = useState(null); // { q, hits: Map(작업 키 → { entryId, snippet }), busy }
   useEffect(() => {
     const cq = query;
-    if (!agentsOn || cq.length < 2 || !window.room.soloContentSearch) { setContent(null); return undefined; }
+    if (!contentOn || !window.room.soloContentSearch) { setContent(null); return undefined; }
     let alive = true;
     let timer = 0;
     const run = () => window.room.soloContentSearch(cq).then((r) => {
@@ -218,7 +266,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     }).catch(() => {});
     timer = setTimeout(run, 250);
     return () => { alive = false; clearTimeout(timer); };
-  }, [query, agentsOn]);
+  }, [query, contentOn]);
   // 새 검색어의 결과가 올 때까지 앞 결과를 이어 써요(앞 검색어를 늘리거나 줄인 경우만, 내용으로만 맞은 줄이 칠 때마다 사라졌다 나타나지 않게).
   const contentHits = !content || query.length < 2 ? null : content.q === query || query.startsWith(content.q) || content.q.startsWith(query) ? content.hits : null;
   const agentG = useMemo(() => (agentsOn && agentRows
@@ -226,7 +274,12 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     : { hits: [], extra: 0 }), [agentsOn, agentRows, query, contentHits, inAgents]);
   const botG = useMemo(() => (!inAgents && !threadScope && !inRoom && !filtered && onBot ? botGroup(bots || [], { query }) : { hits: [], extra: 0 }), [bots, query, inAgents, threadScope, inRoom, filtered, onBot]);
   // 읽는 중 막대 하나: 앱 어디선가 목록을 새로 읽는 중(lib/busyBar.js)이거나 여기서 대화 내용을 아직 읽는 중이면 입력 영역 아래 선에 흘러요.
-  const barOn = useShownWhile(useBusyNow() || !!(content?.busy && contentHits));
+  // '작업 기록에서 찾기' 줄: 전체 ⌘K 에서 두 글자 이상인데 이름으로 맞는 작업이 없을 때(기록 찾기를 돌리지 않은 때)만
+  const historyFind = agentsOn && !inAgents && !!agentRows && query.length >= 2 && nameHits === 0;
+  // 작업 기록 찾기 결과가 이 검색어로 다 왔는지(두 글자 미만이면 찾지 않으니 바로 끝난 셈)
+  const contentSettled = query.length < 2 || (!!content && content.q === query && !content.busy);
+  const load = useBusyState();
+  const barOn = useShownWhile(load.busy || !!(content?.busy && contentHits), { delay: load.now ? 0 : SHOW_DELAY_MS });
 
   // 방 줄은 두 묶음(채널 · 다이렉트 메시지, 왼쪽 목록과 같게). 묶음마다 ROOM_GROUP_MAX 줄까지, 넘치면 묶음 아래 "n개 더".
   const roomGroups = useMemo(() => {
@@ -257,11 +310,15 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     ...asks.map((text) => ({ key: `a${text}`, type: 'ask', text })),
     ...roomHits.map((r) => ({ key: `r${r.id}`, type: 'room', r })),
     ...(fresh && !query ? [] : agentG.hits).map((a) => ({ key: `g${a.row.key}`, type: 'agent', ...a })),
+    ...(historyFind ? [{ key: 'h', type: 'history' }] : []),
     ...botG.hits.map((b) => ({ key: `b${b.id}`, type: 'bot', b })),
     ...selectableHits.map((m) => ({ key: `m${m.id}`, type: 'msg', m })),
     ...acts.map((a) => ({ key: `x${a.id}`, type: 'act', a })),
   ];
-  useEffect(() => setPick(0), [key, hits.length, query]);
+  // 고른 줄: 열쇠로 찾고, 없어졌으면 맨 위(검색어·범위가 바뀌면 처음부터). ↑↓·마우스는 그 줄의 열쇠를 기억해요.
+  const pick = pickAt(items, pickKey);
+  const setPick = (v) => { const i = typeof v === 'function' ? v(pick) : v; setPickKey(items[i]?.key ?? null); };
+  useEffect(() => setPickKey(null), [key, query, inAgents]);
   // 고른 줄 바탕은 줄마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, shell.css 의 .slide-thumb.pal).
   useSlideThumb(listRef, { item: '.palette-item.on', variant: 'pal' });
   useEffect(() => {
@@ -275,6 +332,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     else if (it.type === 'room') onOpen(it.r.id);
     else if (it.type === 'agent') onAgent?.(it.row, it.hit ? { key: it.row.key, entryId: it.hit.entryId, query, n: Date.now() } : null);
     else if (it.type === 'bot') onBot?.(it.b.id);
+    else if (it.type === 'history') { setInAgents(true); input.current?.focus(); }
     else onOpen(it.m.roomId, it.m.id, it.m.threadId); // 스레드 댓글이면 원글로 가서 스레드를 엽니다.
   }
 
@@ -293,8 +351,8 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
       <div className={`palette${threadScope ? ' thread-search-palette' : ''}`} style={box0 ? { left: box0.left, top: box0.top, width: box0.width } : undefined} ref={box} role="dialog" aria-modal="true" aria-label={threadScope ? t('nav.search.dialog.thread') : inRoom ? t('nav.search.dialog.room') : inAgents ? t('nav.search.dialog.agent') : t('nav.search.dialog.all')}>
         <div className="palette-input">
           <Icon.Search size={18} />
-          {inRoom && <span className="scope-chip"><span className="scope-chip-text">{roomScope.title}</span><button type="button" aria-label={t('nav.search.widen')} title={t('nav.search.widen')} onClick={widen}><Icon.Close size={12} /></button></span>}
-          {inAgents && <span className="scope-chip agent-scope"><span className="scope-chip-text">{t('nav.search.group.agent')}</span><button type="button" aria-label={t('nav.search.widen')} title={t('nav.search.widen')} onClick={widen}><Icon.Close size={12} /></button></span>}
+          {inRoom && <ScopeChip text={roomScope.title} onWiden={widen} />}
+          {inAgents && <ScopeChip className="agent-scope" text={t('nav.search.group.agent')} onWiden={widen} />}
           <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId} aria-activedescendant={items.length && !picking ? `${listId}-${pick}` : undefined} value={q} placeholder={threadScope ? t('nav.search.input.thread') : inRoom ? t('nav.search.input.room') : inAgents ? t('nav.search.input.agent') : t('nav.topBar.placeholder')} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} aria-label={threadScope ? t('nav.search.input.label.thread') : inRoom ? t('nav.search.input.label.room') : inAgents ? t('nav.search.input.label.agent') : t('nav.search.input.label.all')} />
           {!threadScope && !inRoom && !inAgents && space && !space.isDefault && <span className="space-tag">{space.name}</span>}
         </div>
@@ -345,44 +403,33 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
               {g.extra > 0 && <div className="palette-more">{sentenceLines(t('nav.search.more', { what: g.what, n: g.extra }))}</div>}
             </React.Fragment>
           ))}
-          {agentG.hits.length > 0 && !(fresh && !query) && (
-            // 에이전트 작업: 채널 줄과 같은 한 줄(이름 · 오른쪽에 플랫폼·폴더), 대화 내용으로 찾았으면 메시지 줄과 같은 두 줄(이름·플랫폼·폴더·시각 / 찾은 구절)
+          {((agentG.hits.length > 0 && !(fresh && !query)) || historyFind) && (
+            // 에이전트 작업: 채널 줄과 같은 한 줄(이름 · 오른쪽에 플랫폼·폴더), 작업 기록으로 찾았으면 메시지 줄과 같은 두 줄(AgentTaskRow)
             <>
               {!inAgents && <div className="palette-label">{t('nav.search.group.agent')}</div>}
-              {agentG.hits.map(({ row, hit }) => {
+              {!(fresh && !query) && agentG.hits.map(({ row, hit }) => {
                 index += 1;
                 const i = index;
-                const name = sessionName(row);
-                const meta = [agentNameOf(historyAgent(row)), folderName(row.cwd).name].filter(Boolean).join(' · ');
-                const icon = <span className="palette-face" aria-hidden="true"><span className="palette-agent"><AgentIcon icon={agentIconOf(historyAgent(row))} label="" size={15} /></span></span>;
-                return (
-                  <button key={row.key} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${hit ? ' two' : ''}${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'agent', row, hit })}>
-                    {icon}
-                    {hit
-                      ? <span className="palette-main"><span className="palette-meta-line"><b>{highlight(name, query)}</b><span className="palette-room">{meta}</span>{row.at ? <time>{shortWhen(new Date(row.at).toISOString())}</time> : null}</span><span className="palette-snippet">{highlight(hit.snippet || '', query)}</span></span>
-                      : <span className="palette-main"><span className="palette-title"><span className="palette-name" title={name}>{highlight(name, query)}</span></span></span>}
-                    {!hit && <span className="palette-meta">{meta}</span>}
-                  </button>
-                );
+                return <AgentTaskRow key={row.key} id={`${listId}-${i}`} on={pick === i} row={row} hit={hit} query={query} onPick={() => setPick(i)} onChoose={() => choose({ type: 'agent', row, hit })} />;
               })}
               {agentG.extra > 0 && <div className="palette-more">{sentenceLines(t('nav.search.more', { what: t('nav.search.what.agent'), n: agentG.extra }))}</div>}
+              {historyFind && (() => {
+                index += 1;
+                const i = index;
+                return <HistoryFindRow key="history" id={`${listId}-${i}`} on={pick === i} query={query} onPick={() => setPick(i)} onChoose={() => choose({ type: 'history' })} />;
+              })()}
             </>
           )}
-          {inAgents && query && agentRows && !agentG.hits.length && <div className="palette-empty none" role="status"><Icon.Search size={20} />{sentenceLines(t('solo.ui.noMatch', { q: query }))}</div>}
+          {/* 작업 범위의 '맞는 작업이 없어요'는 작업 기록 찾기 결과가 온 뒤에만(오기 전에 잠깐 떴다 사라지지 않게) */}
+          {inAgents && query && agentRows && !agentG.hits.length && contentSettled && <div className="palette-empty none" role="status"><Icon.Search size={20} />{sentenceLines(t('solo.ui.noMatch', { q: query }))}</div>}
           {botG.hits.length > 0 && (
-            // 서비스 봇: 채널 줄과 같은 한 줄(봇 얼굴 · 이름 · 오른쪽에 @핸들). 누르면 그 봇 화면으로 가요.
+            // 서비스 봇: 채널 줄과 같은 한 줄(SvcBotRow). 누르면 그 봇 화면으로 가요.
             <>
               <div className="palette-label">{svcBotWord()}</div>
               {botG.hits.map((b) => {
                 index += 1;
                 const i = index;
-                return (
-                  <button key={b.id} role="option" id={`${listId}-${i}`} aria-selected={pick === i} tabIndex={-1} className={`palette-item${pick === i ? ' on' : ''}`} onMouseMove={() => setPick(i)} onClick={() => choose({ type: 'bot', b })}>
-                    <span className="palette-face" aria-hidden="true"><SvcAvatar bot={b} size={26} /></span>
-                    <span className="palette-main"><span className="palette-title"><span className="palette-name" title={b.name}>{highlight(b.name, query)}</span></span></span>
-                    {b.handle && <span className="palette-meta">@{b.handle}</span>}
-                  </button>
-                );
+                return <SvcBotRow key={b.id} id={`${listId}-${i}`} on={pick === i} b={b} query={query} onPick={() => setPick(i)} onChoose={() => choose({ type: 'bot', b })} />;
               })}
               {botG.extra > 0 && <div className="palette-more">{sentenceLines(t('nav.search.more', { what: t('nav.search.what.bot'), n: botG.extra }))}</div>}
             </>
@@ -406,6 +453,8 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
           {!searchable && !prepared?.denied && !(inAgents && query) && <div className="palette-more hint" role="status"><Icon.Info size={13} />{inRoom ? t('nav.search.hintRoom', { room: roomHint }) : inAgents ? t('nav.search.hintAgent') : t('nav.search.hintAll')}</div>}
           {searchable && loadingNow && items.length === acts.length && !failed && !prepared?.denied && <div className="palette-empty" role="status"><LoadingText text={t('nav.search.searching')} /></div>}
           {/* 결과 없음은 어느 묶음에도 맞는 줄이 없을 때만(채널·DM·에이전트 작업·서비스 봇이 맞았는데 아래에 '결과가 없어요'가 함께 뜨지 않게) */}
+          {/* 메시지 묶음이 비었지만 다른 묶음이 맞았으면 '앱을 켠 뒤 받은 메시지만 검색해요' 안내만 남겨요 */}
+          {searchable && !loadingNow && hits.length === 0 && (roomGroups.length > 0 || agentG.hits.length > 0 || botG.hits.length > 0) && !failed && !prepared?.denied && !threadScope && status && !status.saved && <div className="palette-more">{sentenceLines(t('nav.search.onlyReceived').trim())}</div>}
           {searchable && !loadingNow && hits.length === 0 && !roomGroups.length && !agentG.hits.length && !botG.hits.length && !failed && !prepared?.denied && <div className="palette-empty none" role="status"><Icon.Search size={20} />{sentenceLines(t('nav.search.noResult', { q: [text, filterLabel(filters)].filter(Boolean).join(' · ') }) + (!threadScope && status && !status.saved ? t('nav.search.onlyReceived') : ''))}</div>}
           {rootId && connected && !prepared && <div className="palette-more" role="status"><LoadingText text={t('nav.search.checkingThread')} /></div>}
           {rootId && !connected && <div className="palette-more" role="status">{t('nav.search.offline')}</div>}

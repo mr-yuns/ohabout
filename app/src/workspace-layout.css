@@ -111,7 +111,7 @@ body.work-resizing-rows .app, body.work-resizing-rows .app * { cursor: row-resiz
 .list-swap-old { position: absolute; left: 0; top: 50%; transform: translateY(-50%); pointer-events: none; white-space: nowrap; animation: m-out var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 .list-swap-new { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 @keyframes list-rise { from { opacity: 0; transform: translateY(5px); } }
-:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .split-handle, .solo-actions, .side-jumps, .solo-list-foot) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
+:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .load-bar, .split-handle, .solo-actions, .side-jumps, .solo-list-foot) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .list-swap-old, .list-swap-new, :is(.sidebar, .solo-list).list-swap-in > * { animation: none !important; } }
 
 /* 빈 채팅 책상의 숨은 에이전트 대화 표시: 탭 줄 자리(높이 40) 오른쪽에 같은 모양으로 */

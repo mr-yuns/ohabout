@@ -38,8 +38,8 @@ import SessionDesk, { SessionStatus } from './SessionDesk.jsx';
 import ReadReply from './ReadReply.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
-import { loadShow } from '../lib/loadPhase.js';
-import { useBusyHold } from '../lib/busyBar.js';
+import { listReadWanted, loadIndicator, loadShow, useShownWhile } from '../lib/loadPhase.js';
+import { useBarHosted, useBusyHold } from '../lib/busyBar.js';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
 import { useSessionDrag } from '../lib/useSessionDrag.js';
 import { onListAnimEnd, useFlip, useListMotion } from '../lib/listMotion.js';
@@ -201,7 +201,6 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
               {tags.map((t) => <SoloTag key={t.kind} tag={t} />)}
             </span>
           )}
-          {/* 내용으로 찾았으면 맞는 구절 한 줄(누르면 그 자리로) */}
         </button>
       )}
       {!pick && !editing && (
@@ -294,7 +293,7 @@ function ChipMenu({ chip, at, pinned, onClose, onPin, onSettings }) {
   );
 }
 
-export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onPinRow = null, onJump, onNew, onNewMore, onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
+export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, wanted = true, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onPinRow = null, onJump, onNew, onNewMore, onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const { t } = useT();
   const [agentPicked, setAgent] = useState(memo.historyFilter);
   // 고른 에이전트가 연결이 끊겼으면 '전체'로 봐요(칩은 연결한 것만, 2026-12-18). 연결 상태를 받기 전에는 고른 값을 그대로 둬요.
@@ -313,10 +312,15 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   // 숨었던 목록이 다시 보일 때는 기본(60초)보다 오래된 목록이면 조용히 다시 읽어요. 고른 것을 다루는 중(job)에는 당기지 않습니다.
   const pull = usePullRefresh(onRefresh, { scrollRef: box, disabled: !onRefresh || !!job });
   // 읽는 중 표시(2026-12-21 소유자): 칸 안에는 당기는 동안의 ↻(PullRefresh)·처음 불러오기 뼈대만 두고, 읽는 동안은 통합 검색창 아래 막대 하나로 보여요
-  // (lib/loadPhase.js 의 loadShow · lib/busyBar.js). 처음 불러오기(뼈대)와 화면에 들어올 때·창에 돌아올 때 다시 읽기(reading)가 막대에 올라가요.
+  // (lib/loadPhase.js 의 loadShow · lib/busyBar.js). 실제로 읽는 동안만 올려요: 다시 읽기(reading)와, 읽기를 시작하는 화면(wanted)에서 아직 목록이 없을 때(처음 불러오기).
+  // 숨은 채 마운트된 목록(다른 화면을 보는 중, Home 의 목록 읽기 효과가 돌지 않음)은 data 가 없어도 표를 올리지 않아요(막대가 멈추지 않고 흐르지 않게).
   // 놓아서 새로 읽는 것은 당기기 훅이 따로 올려요(usePullRefresh). 막대는 300ms 안에 끝나는 읽기에는 나타나지 않고, 한 번 보이면 500ms 는 남아요.
   // 에이전트 목록은 이 Mac 의 기록을 읽어서(window.room.soloList) 서버와 끊겨도 다시 읽기가 의미 있어요. 그래서 offline 은 넘기지 않아요.
-  useBusyHold(loadShow({ hasData: !!data, busy: reading || !data }).bar);
+  // 위 막대가 없는 창(따로 띄운 창, 예외 곳)은 예전처럼 목록 머리 아래 막대로 보여요(당기는 동안·놓은 뒤에는 칸 안 ↻ 가 대신해 숨김).
+  const hosted = useBarHosted();
+  useBusyHold(hosted && loadShow({ hasData: !!data, busy: reading || (!data && wanted) }).bar);
+  const indicator = loadIndicator({ hasData: !!data, pullBusy: pull.state !== 'idle', refreshing: reading });
+  const headBar = useShownWhile(!hosted && indicator === 'bar') && indicator !== 'pull';
   const rows = data?.rows || [];
   // 필터 칩: 연결한 에이전트 먼저, 연결은 끊겼어도 지난 작업이 남은 에이전트(흐리게). 새 작업 단추의 도착은 고른 에이전트, 없으면 마지막에 쓴 것(없으면 첫 칩).
   const chips = useMemo(() => agentChoices(check), [check]);
@@ -483,7 +487,6 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   const ev = useRef({});
   ev.current = {
     pick: (row, e, pin = false) => {
-      // 내용으로 찾은 세션: 그 세션을 열고 맞는 자리로 옮깁니다(대화 안 찾기에 찾는 말을 채움).
       // 그냥 누르면 미리보기 탭, ⌘클릭·가운데 클릭(pin)은 고정 탭으로 열어요(U-060).
       if (!picking) { onJump?.(null); return onPick(row, { pin: pin || !!(e?.metaKey || e?.ctrlKey) }); } // 목록에서 연 작업은 ⌘K 로 찾은 자리로 옮겨 가지 않아요
       setPicking((cur) => (e?.shiftKey ? pickRange(cur, row.key, order(), canPick) : pickToggle(cur, row.key, canPick)));
@@ -602,6 +605,8 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
             scrollTo(0);
           }} />
       </ListHead>
+      {/* 위 막대가 없는 창(따로 띄운 창)만: 이미 목록이 있는 동안 다시 읽을 때 머리 아래 선 위에 가는 막대(motion.css 의 .solo-list > .load-bar, 예외 곳은 지금 표시 그대로) */}
+      {!hosted && data && <div className={`load-bar${headBar ? ' on' : ''}`} aria-hidden="true" />}
       {/* 새 작업: 대화 칸의 '새 대화' 줄과 같은 모양(앞에 연필 + '새 작업' + ▾ 만). 창 없이 오른쪽 칸에 새 작업 시작 화면을 바로 열어요(Home 의 newChat, 2026-12-15 소유자 결정).
           갈 곳(아래 거르기로 고른 플랫폼, '전체'면 '에이전트 선택')과 단축키 ⌘⇧N 은 말풍선으로만 보여요.
           ⌄ 는 거르기와 상관없이 플랫폼 고르기를 펼친 채로 열어요(이번만 다른 에이전트). */}
@@ -1059,7 +1064,7 @@ function SoloView({ onFindTask = null, skey, row, unreadJump, obscured, visible 
         idleText={startPage ? t('solo.ui.idleStart', { name: agentName(ai) }) : t('solo.ui.idleAsk', { name: agentName(ai) })} offText={!info ? t('solo.ui.checkingTask') : t('solo.ui.cantContinue')}
         // 새 대화(아직 주고받은 말이 없음): 빈 본문 대신 어느 에이전트가 어느 폴더에서 일할지 한 줄로(실제 시험에서 본문이 완전히 비어 보였음)
         // 기록(이 Mac 의 지난 대화 hist·이 앱의 기록 log)을 다 받기 전에는 빈 화면 대신 뼈대를 보여요(AiChat 의 loaded).
-        loaded={log.logLoaded && !!hist}
+        loaded={log.logLoaded && !!hist} holdBar={visible}
         start={startPart} startTop={startTop} platform={platform} onBlank={setChatBlank}
         empty={hist?.error ? <EmptyState title={t('solo.ui.histFailed')}>{hist.error}</EmptyState>
           : startPage ? <div className="ai-start-hero"><span className="ai-start-tile"><AgentIcon icon={agentIconOf(ai)} label={providerLabel} size={20} tile /></span><div><h2>{t('solo.ui.heroTitle')}</h2><p>{folder.name ? t('solo.ui.heroInFolder', { folder: folder.name, name: agentName(ai) }) : t('solo.ui.hero', { name: agentName(ai) })}</p></div></div>
@@ -1100,7 +1105,7 @@ function SoloView({ onFindTask = null, skey, row, unreadJump, obscured, visible 
 // onAgentList: 에이전트 화면 안에서 목록을 여는 단추(기존 대화 열기 등)가 둘째 칸을 에이전트 목록으로 바꿀 때.
 const agentDrag = (source) => source.dataset.dragKind === 'agent';
 
-export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, homeJumpRef = null, onFindTask = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultFolder = '', usageWarnAt, draftKeyOf, onOpenAi, onSettings, onToast, deskCovered = false, firstTaskRequested = false, onFirstTaskOpened }) {
+export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlot = undefined, slotNarrow = false, listShown = true, dragRoot = null, onAgentList = null, work = null, homeOpenRef = null, homeNewRef = null, homeJump = null, onFindTask = null, onListOpen = null, listToggleRef = null, listOpenPref = true, onListOpenPref = null, active = true, unreadJump, topStrip = null, sel = '', onSel, activity = {}, approvals = [], failed = {}, approvalFocus = 0, roomActivity = {}, roomApprovals = [], defaultFolder = '', usageWarnAt, draftKeyOf, onOpenAi, onSettings, onToast, deskCovered = false, firstTaskRequested = false, onFirstTaskOpened }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const [data, setData] = useState(memo.list);
@@ -1359,8 +1364,10 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const readCheck = useCallback((refresh = false) => window.room.checkAi(refresh).then((c) => { memo.check = c; setCheck(c); }).catch((e) => { if (refresh) toastRef.current?.(tNow('solo.ui.checkFailed', { error: e.message }), null, 'error'); }), []);
 
   // 목록은 처음 열 때, 창에 포커스가 올 때, 창이 앞에 있는 동안 주기적으로, 메인이 바뀌었다고 알릴 때 새로 읽습니다.
+  // 목록을 읽는 화면: 작업 책상이 보이거나 둘째 칸 목록이 펼쳐져 있을 때. 숨은 채 마운트된 동안은 읽지 않고, 위 막대에도 표를 올리지 않아요(SessionList 의 wanted).
+  const listWanted = listReadWanted({ deskVisible: desk.visible, listSlot: !!listSlot, listShown });
   useEffect(() => {
-    if (!desk.visible && !(listSlot && listShown)) return undefined;
+    if (!listWanted) return undefined;
     let active = true;
     readCheck().then(() => { if (active) load(); });
     const onFocus = () => load();
@@ -1375,7 +1382,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
       soon = setTimeout(() => { void load(false, cached, true); cached = true; }, 300);
     });
     return () => { active = false; window.removeEventListener('focus', onFocus); clearInterval(timer); clearTimeout(soon); off?.(); offAi?.(); };
-  }, [desk.visible, listSlot, listShown, load, readCheck]);
+  }, [listWanted, load, readCheck]);
   // 좁은 창: 세션 목록을 대화 위에 겹쳐 열고, 세션을 고르면 닫습니다.
   useLayoutEffect(() => {
     const el = root.current;
@@ -1447,7 +1454,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   };
   useEffect(() => { if (homeOpenRef) homeOpenRef.current = openRow; });
   // ⌘K '에이전트 작업' 줄을 대화 내용으로 찾았으면 그 작업을 열 때 찾은 자리로 옮겨 가요(App 의 openBoardAgent 가 부름).
-  useEffect(() => { if (homeJumpRef) homeJumpRef.current = setJump; });
+  useEffect(() => homeJump?.attach(setJump), [homeJump]); // ⌘K 에서 작업 기록으로 찾은 자리(처음 마운트 전에 맡겨 둔 것도 여기서 가져가요)
   useEffect(() => { if (homeNewRef) homeNewRef.current = () => { void newChat(); }; });
   // 에이전트 줄·탭만 받아요(채팅 줄·탭은 채팅 책상이 받음). 목록 줄이 portal 이면 뿌리를 .app 으로.
   useSessionDrag({ rootRef: dragRoot || root, desk, accepts: agentDrag, listBar: '.session-desk-toolbar [data-tab-drop-zone]', onReorder: (id, to, bar, source) => {
@@ -1559,7 +1566,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const stop = () => { setJob((cur) => (cur ? { ...cur, stopping: true } : cur)); window.room.soloManageStop().catch(() => {}); };
 
   // 에이전트 목록: 주 창은 둘째 칸 자리(listSlot)에 portal 로, 별도 창·자리가 없을 때는 예전처럼 이 화면 안 왼쪽에.
-  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onPinRow={(key) => desk.pin?.(key)} onJump={setJump} onNew={newChat} onNewMore={(ai) => newChat(null, ai, { pick: true })} onRefresh={({ silent } = {}) => (silent ? load(false, false, true) : Promise.all([readCheck(true), load(true, false, true, true), refreshAgentLimits()]))} resize={narrow ? null : listResize}
+  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} wanted={listWanted} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onPinRow={(key) => desk.pin?.(key)} onJump={setJump} onNew={newChat} onNewMore={(ai) => newChat(null, ai, { pick: true })} onRefresh={({ silent } = {}) => (silent ? load(false, false, true) : Promise.all([readCheck(true), load(true, false, true, true), refreshAgentLimits()]))} resize={narrow ? null : listResize}
     onManage={manage} onStop={stop} onSessionAct={sessionAct} onSettings={onSettings} onToast={onToast} />;
 
   return (

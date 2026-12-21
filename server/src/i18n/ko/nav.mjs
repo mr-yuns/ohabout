@@ -244,6 +244,7 @@ export default {
     hintRoom: (p) => `두 글자 이상 입력하면 ${p.room} 메시지를 검색해요.`,
     hintAll: '두 글자 이상 입력하면 메시지 내용도 검색해요.',
     hintAgent: '두 글자 이상 입력하면 작업 기록도 검색해요.',
+    findHistory: '작업 기록에서 ‘{q}’ 찾기',
     searching: '검색하는 중',
     noResult: '‘{q}’에 맞는 결과가 없어요.',
     onlyReceived: ' 앱을 켠 뒤 받은 메시지만 검색해요.',

@@ -333,8 +333,9 @@ export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, 
   }, [anchor, disabled, ctl, scrollRef, edge]);
 
   // 놓은 뒤 진행: 위 막대가 보이는 곳이면 읽는 동안 막대에 표를 올려요(칸 안 ↻ 는 접힘, PullRefresh.jsx).
+  // 'busy' 는 사람이 시킨 읽기(당기기·⌘R·F5·안내 띠 ↻)뿐이라 손을 떼자마자 막대가 뜨고(now) 화면 읽기에도 알려요(announce).
   const here = !anchor || pullSpot(anchor) === 'here';
-  useEffect(() => (state === 'busy' && !here ? holdBusy() : undefined), [state, here]);
+  useEffect(() => (state === 'busy' && !here ? holdBusy({ announce: true, now: true }) : undefined), [state, here]);
 
   // 진행 표시가 나타나면 당기던 모양을 지웁니다(끝날 때 높이가 부드럽게 줄어들게).
   // 아래 끝 칸은 표시가 자라도 맨 아래가 보이게 붙여 둬요(이미 맨 아래였을 때만).

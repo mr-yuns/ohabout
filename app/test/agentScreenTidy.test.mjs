@@ -51,7 +51,7 @@ test('작업 선택 모드(U-045): Esc(어디서든)와 다른 화면으로 가�
   const desk = src('src/components/SessionDesk.jsx');
   assert.match(home, /useEscape\(\(\) => setPicking\(null\), !!picking\);/);
   assert.match(home, /useEffect\(\(\) => \{ if \(!onScreen \|\| !shown\) setPicking\(null\); \}, \[onScreen, shown\]\);/);
-  assert.match(home, /<SessionList noAgents=\{noAgents\} onScreen=\{active\} onPickCount=\{setPickCount\}/);
+  assert.match(home, /<SessionList noAgents=\{noAgents\} wanted=\{listWanted\} onScreen=\{active\} onPickCount=\{setPickCount\}/);
   assert.match(desk, /if \(picked !== null\) return <Empty icon=\{<Icon\.Select size=\{22\} \/>\} titleLive title=/);
 });
 

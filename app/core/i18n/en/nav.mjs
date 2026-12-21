@@ -245,6 +245,7 @@ export default {
     hintRoom: (p) => `Type at least two characters to search ${p.room}.`,
     hintAll: 'Type at least two characters to search message contents too.',
     hintAgent: 'Type at least two characters to search task history too.',
+    findHistory: 'Search task history for "{q}"',
     searching: 'Searching',
     noResult: 'No results for "{q}".',
     onlyReceived: ' Only messages received since the app was opened are searched.',

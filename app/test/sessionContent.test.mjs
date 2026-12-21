@@ -135,7 +135,7 @@ test('연결: 홈 실행부가 색인을 지우는 때(로그아웃·삭제), IP
   assert.match(pal, /<span className="palette-snippet">\{highlight\(hit\.snippet \|\| '', query\)\}<\/span>/);
   assert.match(pal, /onAgent\?\.\(it\.row, it\.hit \? \{ key: it\.row\.key, entryId: it\.hit\.entryId, query, n: Date\.now\(\) \} : null\)/);
   const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
-  assert.match(home, /useEffect\(\(\) => \{ if \(homeJumpRef\) homeJumpRef\.current = setJump; \}\);/);
+  assert.match(home, /useEffect\(\(\) => homeJump\?\.attach\(setJump\), \[homeJump\]\);/);
   assert.doesNotMatch(home, /solo-row-hit|soloContentSearch/);
   const chat = readKoSource(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /data-eid=\{e\.id\}/);

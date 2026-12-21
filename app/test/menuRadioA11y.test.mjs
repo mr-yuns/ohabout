@@ -129,8 +129,9 @@ test('내 AI 입력칸: /명령·@ 자동완성이 combobox 로 목록과 고른
 test('내용 검색(⌘K 의 에이전트 작업 묶음, 2026-12-21): 진행 숫자·글 없이 통합 검색창 아래 막대 하나, 화면 읽기는 위 막대의 알림 한 줄', () => {
   assert.ok(!/solo-content-note|기록을 읽는 중|setReadNote|LiveNote/.test(home));
   const pal = readKoSource(new URL('../src/dialogs/SearchPalette.jsx', import.meta.url), 'utf8');
-  assert.match(pal, /const barOn = useShownWhile\(useBusyNow\(\) \|\| !!\(content\?\.busy && contentHits\)\);/);
-  assert.match(readKoSource(new URL('../src/components/TopBar.jsx', import.meta.url), 'utf8'), /role="status">\{busy \? '새로고침하는 중' : ''\}/);
+  assert.match(pal, /const barOn = useShownWhile\(load\.busy \|\| !!\(content\?\.busy && contentHits\), \{ delay: load\.now \? 0 : SHOW_DELAY_MS \}\);/);
+  // 화면 읽기의 '새로고침하는 중'은 사람이 시킨 읽기(당기기·⌘R)에만(내용 찾기처럼 저절로 하는 읽기는 조용히)
+  assert.match(readKoSource(new URL('../src/components/TopBar.jsx', import.meta.url), 'utf8'), /role="status">\{load\.announce \? '새로고침하는 중' : ''\}/);
 });
 
 // ---------- 8. 라디오 묶음

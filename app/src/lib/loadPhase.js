@@ -35,6 +35,12 @@ export function loadIndicator({ hasData = false, failed = false, offline = false
  *   끊긴 동안(offline)과 내용 없이 실패한 동안은 켜지 않아요.
  * 폰은 늘 보이는 통합 검색창이 없어 위 loadIndicator 를 그대로 써요.
  */
+/**
+ * 에이전트 목록을 읽는 화면인지(Home 의 목록 읽기 효과와 위 막대 표가 같은 조건을 써요): 작업 책상이 보이거나 둘째 칸 목록이 펼쳐져 있을 때.
+ * 숨은 채 마운트된 목록(다른 화면을 보는 중)은 읽지 않으니 처음 불러오기 표도 올리지 않아요.
+ */
+export const listReadWanted = ({ deskVisible = false, listSlot = false, listShown = false } = {}) => !!deskVisible || (!!listSlot && !!listShown);
+
 export function loadShow({ hasData = false, failed = false, offline = false, pulling = false, busy = false } = {}) {
   const error = failed && !hasData;
   const pane = error ? 'error' : pulling ? 'pull' : !hasData ? 'skeleton' : 'none';

@@ -42,11 +42,12 @@ test('에이전트 목록 다시 읽기: 사람이 기다리는 읽기만 머리
   assert.match(home, /if \(document\.hasFocus\(\)\) load\(false, false, true\);/);
   assert.match(home, /void load\(false, cached, true\);/);
   // 2026-12-21 소유자: 목록 머리 아래 막대 대신 통합 검색창 아래 가장자리 막대 하나(lib/busyBar.js). 300ms 지연·500ms 최소는 TopBar 의 useShownWhile.
-  // 당겨서 새로 고침의 읽기는 usePullRefresh 가 표를 올려요(놓으면 ↻ 는 바로 접힘).
-  assert.match(home, /useBusyHold\(loadShow\(\{ hasData: !!data, busy: reading \|\| !data \}\)\.bar\);/);
-  assert.doesNotMatch(home, /className=\{`load-bar/);
+  // 당겨서 새로 고침의 읽기는 usePullRefresh 가 표를 올려요(놓으면 ↻ 는 바로 접힘). 위 막대가 없는 창(따로 띄운 창)만 머리 아래 예전 막대.
+  assert.match(home, /useBusyHold\(hosted && loadShow\(\{ hasData: !!data, busy: reading \|\| \(!data && wanted\) \}\)\.bar\);/);
+  assert.match(home, /\{!hosted && data && <div className=\{`load-bar\$\{headBar \? ' on' : ''\}`\} aria-hidden="true" \/>\}/);
   const motion = read('src/motion.css');
-  assert.doesNotMatch(motion, /\.solo-list > \.load-bar|top: 87px/);
+  assert.match(motion, /\.solo-list > \.load-bar \{ flex: none; margin: -2px 14px 0; z-index: 2; \}/);
+  assert.doesNotMatch(motion, /top: 87px/);
   assert.match(motion, /\.tb-load:not\(\.on\)::after \{ animation-play-state: paused; \}/);
 });
 

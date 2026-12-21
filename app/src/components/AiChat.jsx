@@ -1053,11 +1053,12 @@ function QueuedRequest({ q, why, onAction }) {
  * api: 그 범위의 통로 · scopeKey: 범위 이름(스크롤 자리·초안을 범위마다 기억) · ai: 그 범위의 AI · ready: 보낼 수 있는지
  * channel: 채널에서만({ roomId, members, ShareBox, onShare, entry, commands, flow }) · older: 홈의 지난 대화 더 읽기({ more, loading, load })
  * loaded: 기록을 다 받았는지(아직이면 빈 화면 대신 300ms 뒤 글 모양 뼈대를 보여요. 빈 화면 안내가 잠깐 보였다 사라지지 않게)
+ * holdBar: 처음 받는 동안 통합 검색창 아래 막대에 올릴지(보이는 탭만, 숨은 탭이 미리 읽는 것은 올리지 않음)
  * top: 모델 줄 위에 둘 안내 · empty: 빈 화면 · idleText: 입력칸의 안내 글 · offText: 보낼 수 없을 때의 안내 글
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live: liveProp = null, liveStore = null, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
-  channelMessages = null, prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
+  channelMessages = null, prefill = null, onPrefillUsed, loaded = true, holdBar = true, top = null, empty = null, start = null, startTop = null, platform = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
   const { t, locale } = useT();
   // 진행: liveStore 가 오면 여기서 구독해요(넘겨준 부품은 묶음마다 다시 그리지 않음), 아니면 props 의 live.
   const live = useLiveStore(liveStore, liveProp) || EMPTY_LIVE;
@@ -1276,7 +1277,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   useEffect(() => { onBlank?.(blank); }, [blank]); // eslint-disable-line react-hooks/exhaustive-deps
   // 새 작업 시작 화면: 작업 폴더 칩(startTop)만 입력칸 위 밖에 두고, 플랫폼·모델·승인 방식은 입력칸 안의 칩으로 골라요(2026-12-15 소유자 결정).
   const skelShown = useShownWhile(blank && !loaded, { min: 0 });
-  useBusyHold(blank && !loaded); // 기록을 처음 받는 동안: 뼈대와 함께 통합 검색창 아래 막대(lib/busyBar.js)
+  // 기록을 처음 받는 동안: 뼈대와 함께 통합 검색창 아래 막대(lib/busyBar.js). 보이지 않는 탭(holdBar 거짓)이 미리 읽는 것은 막대에 올리지 않아요.
+  useBusyHold(holdBar && blank && !loaded);
   useEffect(() => {
     if (!working || nextRequest || enqueuePending.current?.scopeKey !== scopeKey) enqueuePending.current = null;
   }, [working, nextRequest, scopeKey]);

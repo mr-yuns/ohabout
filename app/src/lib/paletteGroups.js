@@ -29,3 +29,13 @@ export function botGroup(bots = [], { query = '', max = PAL_GROUP_MAX } = {}) {
   const all = bots.filter((b) => matchesQuery(String(b.name || ''), q) || matchesQuery(String(b.handle || ''), q.replace(/^@/, '')));
   return { hits: all.slice(0, max), extra: Math.max(0, all.length - max) };
 }
+
+/** 작업 기록(내용) 찾기를 돌릴지: 두 글자 이상이고, '에이전트 작업' 범위이거나 이름으로 맞는 작업이 있을 때만(채널·메시지만 찾는 입력마다 기록 색인을 깨우지 않게) */
+export const contentSearchOn = ({ inAgents = false, query = '', nameHits = 0 } = {}) => String(query || '').trim().length >= 2 && (!!inAgents || nameHits > 0);
+
+/** 고른 줄 번호: 열쇠(key)로 찾고, 없거나 사라졌으면 맨 위(늦게 온 결과가 위에 끼어도 고른 줄이 그대로) */
+export function pickAt(items = [], key = null) {
+  if (key == null) return 0;
+  const i = items.findIndex((it) => it.key === key);
+  return i < 0 ? 0 : i;
+}
