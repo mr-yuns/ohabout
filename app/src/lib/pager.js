@@ -1,0 +1,125 @@
+/**
+ * 목록 쪽 받기(커서) 공용 도우미. Mac 과 폰(@app/lib/pager.js)이 함께 써요. 설계: ~/.ohabout-dev/design/paging/DESIGN.md 1.3.
+ *
+ * createPager({ fetchPage, idOf, onChange })
+ * - fetchPage(cursor): 첫 쪽은 cursor 가 null 이에요. { items, next, hasMore } 를 돌려주는 Promise 여야 해요
+ *   (경로마다 다른 배열 이름 users·rooms·members 는 부르는 쪽이 items 로 바꿔 넘겨요).
+ * - idOf(item): 줄의 번호(기본 item.id).
+ * - onChange(pager): 목록·상태가 바뀔 때마다 불러요(화면 다시 그리기).
+ *
+ * 규칙
+ * - 같은 id 는 나중 것으로 바꿔요(자리는 먼저 받은 자리 그대로, 겹쳐 받아도 한 줄).
+ * - 받는 중에 들어온 실시간 고침(upsert·remove)은 받은 결과 위에 다시 얹어요(createOnlineFeed 의 heard 와 같은 규칙).
+ * - 실패하면 지난 목록을 그대로 둬요(error 에 남기고, 다시 more() 로 이어 받을 수 있어요).
+ * - reset(): 첫 쪽부터 다시 받아요. 받을 때까지 지난 목록을 보여 주고, 받으면 바꿔요. 실패하면 지난 목록·커서로 돌아가요.
+ */
+export function createPager({ fetchPage, idOf = (item) => item.id, onChange = () => {} } = {}) {
+  if (typeof fetchPage !== 'function') throw new TypeError('createPager: fetchPage');
+  let items = [];
+  let next = null;
+  let started = false; // 첫 쪽을 한 번이라도 받았는지
+  let done = false; // 끝까지 받았는지
+  let loading = false;
+  let error = null;
+  let gen = 0; // reset 마다 늘려 늦게 온 지난 응답을 버려요
+  let inflight = null;
+  let heard = new Map(); // 받는 동안 온 고침: id → 줄(upsert) 또는 null(remove)
+
+  const changed = () => onChange(api);
+  const indexOf = (list, id) => list.findIndex((x) => idOf(x) === id);
+
+  // 받은 줄을 목록에 합쳐요. 받는 동안 온 고침이 이겨요(지운 것은 빼고, 고친 것은 고친 값으로).
+  const merge = (base, rows) => {
+    const out = base.slice();
+    const at = new Map(out.map((x, i) => [idOf(x), i]));
+    for (const row of rows || []) {
+      const id = idOf(row);
+      const live = heard.has(id) ? heard.get(id) : row;
+      if (live === null) continue;
+      if (at.has(id)) out[at.get(id)] = live;
+      else { at.set(id, out.length); out.push(live); }
+    }
+    return out;
+  };
+
+  const load = (fresh) => {
+    const my = ++gen;
+    const cursor = fresh ? null : next;
+    loading = true;
+    error = null;
+    heard = new Map();
+    changed();
+    let asked;
+    try { asked = Promise.resolve(fetchPage(cursor)); } catch (e) { asked = Promise.reject(e); }
+    inflight = asked.then((page) => {
+      if (my !== gen) return false;
+      items = merge(fresh ? [] : items, page?.items);
+      next = page?.hasMore && page?.next ? page.next : null;
+      started = true;
+      done = !next;
+      return true;
+    }, (e) => {
+      // 지난 목록·커서는 받기에 성공할 때만 바꾸므로 그대로예요(받는 동안 온 고침은 이미 목록에 얹혀 있어요).
+      if (my !== gen) return false;
+      error = e || new Error('page');
+      return false;
+    }).finally(() => {
+      if (my !== gen) return;
+      loading = false;
+      inflight = null;
+      heard = new Map();
+      changed();
+    });
+    return inflight;
+  };
+
+  const api = {
+    get items() { return items; },
+    get next() { return next; },
+    get loading() { return loading; },
+    get done() { return done; },
+    get started() { return started; },
+    get error() { return error; },
+    /** 다음 쪽(처음이면 첫 쪽)을 받아요. 받는 중이면 그 결과를 기다려요. 끝까지 받았으면 바로 false. */
+    more() {
+      if (inflight) return inflight;
+      if (done) return Promise.resolve(false);
+      return load(!started);
+    },
+    /** 첫 쪽부터 다시 받아요(다시 연결·범위 바뀜). 지난 목록은 새 첫 쪽이 올 때까지 그대로예요. */
+    reset() {
+      return load(true);
+    },
+    /**
+     * 실시간 고침: 같은 id 가 있으면 바꾸고, 없으면 넣어요.
+     * - cmp(a, b) 를 주면 정렬 자리에 넣어요. 다만 받은 범위 밖(끝까지 받지 않았는데 맨 뒤)이면 넣지 않아요: 그 줄은 내려 받을 때 나와요.
+     * - cmp 가 없으면 새 줄은 맨 앞(최신)에 넣어요.
+     */
+    upsert(item, cmp) {
+      const id = idOf(item);
+      if (loading) heard.set(id, item);
+      const at = indexOf(items, id);
+      let list = items.slice();
+      if (at >= 0) list.splice(at, 1);
+      if (cmp) {
+        let pos = list.findIndex((x) => cmp(item, x) < 0);
+        if (pos < 0) pos = list.length;
+        if (pos === list.length && !done && at < 0) return; // 아직 받지 않은 범위
+        if (pos === list.length && !done && at >= 0) { items = list; changed(); return; } // 받은 범위 밖으로 밀려남: 내려 받을 때 다시 나와요
+        list.splice(pos, 0, item);
+      } else if (at >= 0) list.splice(at, 0, item);
+      else list.unshift(item);
+      items = list;
+      changed();
+    },
+    /** 실시간 고침: 그 id 의 줄을 빼요(받는 중이면 받은 결과에서도 빼요). */
+    remove(id) {
+      if (loading) heard.set(id, null);
+      const at = indexOf(items, id);
+      if (at < 0) return;
+      items = items.filter((_, i) => i !== at);
+      changed();
+    },
+  };
+  return api;
+}

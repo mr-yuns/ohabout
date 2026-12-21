@@ -359,6 +359,7 @@ export default {
   bad_ids: "Some quoted messages couldn't be found.",
   bad_ids_2: "Enter 1 to 6 questions.",
   bad_page_4: "Something went wrong with this request. Update the app and try again.",
+  bad_cursor: "Couldn't load more of this list. Update the app and try again.",
   no_message_3: "Question not found.",
   mobile_claim: "Questions can only be researched in the Mac app.",
   mac_only_push: 'Only the Mac app can send this notification.',

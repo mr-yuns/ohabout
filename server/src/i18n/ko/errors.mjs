@@ -358,6 +358,7 @@ export default {
   bad_ids: '인용 메시지 번호가 맞지 않아요.',
   bad_ids_2: '질문 번호는 1개에서 6개까지 입력해 주세요.',
   bad_page_4: '질문 답 조회 위치가 맞지 않아요.',
+  bad_cursor: '목록을 더 불러오지 못했어요. 앱을 업데이트하고 다시 해 보세요.',
   no_message_3: '질문을 찾을 수 없어요.',
   mobile_claim: '질문 조사는 Mac 앱에서만 할 수 있어요.',
   mac_only_push: '이 알림은 Mac 앱에서만 보낼 수 있어요.',
