@@ -1,20 +1,28 @@
 /**
  * 목록 쪽 받기(커서) 공용 도우미. Mac 과 폰(@app/lib/pager.js)이 함께 써요. 설계: ~/.ohabout-dev/design/paging/DESIGN.md 1.3.
  *
- * createPager({ fetchPage, idOf, onChange })
+ * createPager({ fetchPage, idOf, newer, onChange })
  * - fetchPage(cursor): 첫 쪽은 cursor 가 null 이에요. { items, next, hasMore } 를 돌려주는 Promise 여야 해요
  *   (경로마다 다른 배열 이름 users·rooms·members 는 부르는 쪽이 items 로 바꿔 넘겨요).
  * - idOf(item): 줄의 번호(기본 item.id).
+ * - newer(a, b): a 가 b 보다 최신 값이면 참(고르기). 받은 줄을 이미 있는 같은 id 의 줄과 합칠 때, 있던 줄이 더 최신이면 그대로 둬요.
+ *   주지 않으면 늘 나중에 받은 줄로 바꿔요. 예: 방 목록은 (activeAt, 마지막 글 번호)가 더 큰 쪽이 최신이에요.
  * - onChange(pager): 목록·상태가 바뀔 때마다 불러요(화면 다시 그리기).
  *
  * 규칙
- * - 같은 id 는 나중 것으로 바꿔요(자리는 먼저 받은 자리 그대로, 겹쳐 받아도 한 줄).
+ * - 같은 id 는 더 최신 값으로 바꿔요(newer 가 없으면 나중 것, 자리는 먼저 받은 자리 그대로, 겹쳐 받아도 한 줄).
  * - 받는 중에 들어온 실시간 고침(upsert·remove)은 받은 결과 위에 다시 얹어요(createOnlineFeed 의 heard 와 같은 규칙).
  *   받은 결과에 없는 upsert 줄(받는 사이에 새로 생긴 줄)도 다시 넣어요. cmp 가 있었으면 받은 범위 안일 때만 넣어요.
  * - 실패하면 지난 목록을 그대로 둬요(error 에 남기고, 다시 more() 로 이어 받을 수 있어요).
  * - reset(): 첫 쪽부터 다시 받아요. 받을 때까지 지난 목록을 보여 주고, 받으면 바꿔요. 실패하면 지난 목록·커서로 돌아가요.
+ *
+ * 첫 쪽이 한 방향 정렬이 아닌 목록(방 목록 GET /api/rooms?limit=, 설계 7장)
+ * - 첫 쪽은 맨 앞 limit 개 뒤에 즐겨찾기·안 읽은 방·기다리는 요청 방을 목록 아래쪽에서 골라 함께 실어요.
+ *   그래서 items 는 받은 순서대로 이어 붙인 것일 뿐 정렬된 목록이 아니에요(다음 쪽 줄은 함께 실은 방 뒤에 붙고, 다시 온 방은 먼저 받은 자리에 남아요).
+ *   화면은 items 를 그대로 그리지 말고 목록 순서(activeAt, id 내림차순, 보관함은 updatedAt 먼저)로 다시 정렬해서 그려야 해요.
+ * - 함께 실은 방은 다음 쪽에서 제자리에 다시 올 수 있어요. id 로 합치므로 한 줄로 남아요.
  */
-export function createPager({ fetchPage, idOf = (item) => item.id, onChange = () => {} } = {}) {
+export function createPager({ fetchPage, idOf = (item) => item.id, newer = null, onChange = () => {} } = {}) {
   if (typeof fetchPage !== 'function') throw new TypeError('createPager: fetchPage');
   let items = [];
   let next = null;
@@ -30,6 +38,7 @@ export function createPager({ fetchPage, idOf = (item) => item.id, onChange = ()
   const indexOf = (list, id) => list.findIndex((x) => idOf(x) === id);
 
   // 받은 줄을 목록에 합쳐요. 받는 동안 온 고침이 이겨요(지운 것은 빼고, 고친 것은 고친 값으로).
+  // 그 밖에는 같은 id 의 있던 줄이 더 최신이면(newer) 있던 줄을 남겨요.
   const merge = (base, rows) => {
     const out = base.slice();
     const at = new Map(out.map((x, i) => [idOf(x), i]));
@@ -37,8 +46,10 @@ export function createPager({ fetchPage, idOf = (item) => item.id, onChange = ()
       const id = idOf(row);
       const live = heard.has(id) ? heard.get(id)?.row ?? null : row;
       if (live === null) continue;
-      if (at.has(id)) out[at.get(id)] = live;
-      else { at.set(id, out.length); out.push(live); }
+      if (at.has(id)) {
+        const cur = out[at.get(id)];
+        if (heard.has(id) || !newer || !newer(cur, live)) out[at.get(id)] = live;
+      } else { at.set(id, out.length); out.push(live); }
     }
     return out;
   };

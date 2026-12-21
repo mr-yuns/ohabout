@@ -1707,6 +1707,10 @@ export const DEFAULT_SPACE_NAME = '전체 워크스페이스'; // hangul-ok: 저
 // questionId 는 글을 넣을 때 정해져 그 뒤로 바뀌지 않아요(server.js 의 setMeta 는 다른 키만 바꾸거나 같은 meta 를 펼쳐 다시 써요).
 // 글을 물리로 지우는 곳은 방 지우기(방째 사라짐)뿐이에요. 보는 사람마다 다른 조건(차단·들어오기 전 질문에 걸린 판정)은 ROOMS_SQL 이 예외 길로 따로 봐요.
 // 칸 이름이 active_* 가 아닌 것은 ROOMS_SQL 이 r.* 뒤에 계산해 싣는 active_at 과 겹치지 않게 하려는 것이에요.
+// 주의: 나중에 rooms·messages 표를 새로 만들어 옮기는 이전 코드(CREATE TABLE 새 표 → INSERT … SELECT → DROP → RENAME)를 넣으면,
+//   messages 를 지울 때 트리거 rooms_latest_on_message 도 함께 사라지고 rooms 를 옮길 때 latest_* 칸을 빠뜨리기 쉬워요.
+//   그 이전 코드는 옮긴 뒤 트리거를 다시 만들고(migrateRoomLatest 를 다시 부르면 만들어져요) latest_* 를 다시 채워야 해요
+//   (meta 의 rooms_active_1 줄을 지우고 migrateRoomLatest 를 부르면 다시 채워요). 그러지 않으면 방 목록 순서가 조용히 틀려져요.
 const LATEST_QID_SQL = (a) => `CASE WHEN ${a}.kind IN ('decision_request', 'decision') AND json_valid(${a}.meta) THEN COALESCE(json_extract(${a}.meta, '$.questionId'), 0) ELSE 0 END`;
 function migrateRoomLatest(db, rcols) {
   for (const [name, type] of [['latest_at', 'TEXT'], ['latest_id', 'INTEGER NOT NULL DEFAULT 0'], ['latest_author', 'INTEGER'], ['latest_kind', 'TEXT'], ['latest_qid', 'INTEGER NOT NULL DEFAULT 0']]) {

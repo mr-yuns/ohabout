@@ -721,9 +721,6 @@ const ROOM_STATS_COLUMNS = `r.id, r.kind, r.space_id, r.archived, r.updated_at, 
 export const ROOM_STATS_SQL = `SELECT ${ROOM_STATS_COLUMNS}
       ${ROOM_FROM}
       ${ROOM_ORDER}`;
-export const ROOM_STATS_BY_IDS_SQL = `SELECT ${ROOM_STATS_COLUMNS}
-      ${ROOM_FROM}
-        AND r.id IN (SELECT value FROM json_each(?))`;
 // 다음 쪽: 커서 뒤의 정렬 키만 읽어요(?: 보는 사람 셋, 보관 여부, 커서 키…, 개수). 보통 목록은 (activeAt, id), 보관함은 (updated_at, activeAt, id) 내림차순이에요.
 // MATERIALIZED: activeAt 식을 방마다 한 번만 계산해요(펼치면 거르기와 정렬에서 두 번 계산해요).
 const ROOM_KEYS = (archived) => `WITH k AS MATERIALIZED (SELECT r.id, r.updated_at, ${ROOM_ACTIVE_AT} AS active_at
@@ -1186,7 +1183,6 @@ export function createRoomServer({
     rooms: db.prepare(ROOMS_SQL),
     roomsByIds: db.prepare(ROOMS_BY_IDS_SQL),
     roomStats: db.prepare(ROOM_STATS_SQL),
-    roomStatsByIds: db.prepare(ROOM_STATS_BY_IDS_SQL),
     roomKeys: db.prepare(ROOM_KEYS_SQL),
     roomKeysArchived: db.prepare(ROOM_KEYS_ARCHIVED_SQL),
     myRoomCount: db.prepare('SELECT COUNT(*) AS n FROM members WHERE user_id = ?'),
@@ -5240,24 +5236,47 @@ export function createRoomServer({
     });
   }
 
-  // 방 목록 쪽 받기(GET /api/rooms?limit=&cursor=&counts=1, 설계 H4a·6장). 옛 앱은 매개변수를 보내지 않아 roomsFor 로 예전 그대로 받아요.
+  // 방 목록 쪽 받기(GET /api/rooms?limit=&cursor=&counts=1, 설계 H4a·6장·7장). 옛 앱은 매개변수를 보내지 않아 roomsFor 로 예전 그대로 받아요.
   // - 순서는 예전과 같아요: 보통 목록은 (activeAt, id), 보관함은 (updated_at, activeAt, id) 내림차순이에요.
-  // - 첫 쪽(cursor 없음)은 맨 앞 limit 개에 더해, 그 뒤의 방 가운데 즐겨찾기·안 읽은 글(스레드 포함, 멘션도 여기에 듦)·내 판정을 기다리는 요청이 있는 방을 함께 실어요
-  //   (화면 위쪽 묶음과 배지에 바로 필요해서). 다음 쪽부터는 그런 방을 빼고 이어요. 그래서 바뀌는 것이 없으면 쪽을 끝까지 이은 것이 전체 목록과 같고 겹치지 않아요.
-  //   보관함에는 함께 싣는 방이 없어요(배지에 쓰지 않음).
-  // - 쪽 사이에 방의 상태가 바뀌면(읽음·새 글) 겹치거나(앱 pager 가 id 로 합침) 실시간 사건으로 고쳐져요. 새 글이 온 방은 맨 앞으로 오므로 사건으로 받아요.
+  // - 첫 쪽(cursor 없음)은 맨 앞 limit 개에 더해, 그 뒤의 방 가운데 아래 묶음마다 목록 순서로 최대 ROOM_GROUP_MAX 개를 함께 실어요(설계 7장, 화면 위쪽 묶음에 바로 필요해서).
+  //   여러 묶음에 드는 방은 한 번만, 목록 순서로 실어요. 보관함에는 함께 싣는 방이 없어요(배지에 쓰지 않음).
+  // - 다음 쪽(cursor 있음)은 아무 방도 빼지 않고 맨 앞 limit 개의 마지막 줄부터 최근 순으로 이어요. 그래서 첫 쪽에 함께 실은 방은 제자리에서 다시 올 수 있고
+  //   (앱 pager 가 id 로 합쳐요), 쪽 사이에 읽음·즐겨찾기가 바뀌어도 빠지는 방이 없어요. 다음 쪽끼리는 겹치지 않아요.
+  // - 새 글이 온 방은 맨 앞으로 가므로 실시간 사건으로 받아요(쪽으로 다시 받지 않음).
   // - 첫 쪽에 counts=1 이면 막대·공간 배지 수를 줘요(앱 badgeCount·railCounts·spaceBadges 와 같은 규칙, 방해 금지 같은 설정은 앱이 곱해요).
+  //   배지는 함께 실은 방의 상한과 관계없이 모든 방을 세요. 보관함(archived=1)에는 counts 를 주지 않아요(400).
   const ROOM_PAGE_MAX = 100; // 사람이 스크롤하는 목록(설계 6장): 앱 기본 30, 서버 최대 100
   const ROOM_PAGE_DEFAULT = 30;
+  const ROOM_GROUP_MAX = 30; // 첫 쪽에 함께 싣는 묶음마다 최대(설계 7장)
   const ROOM_IDS_MAX = 100;
-  const roomExtra = (r) => !!r.favorite || r.unread + r.thread_unread > 0 || r.open_requests > 0;
+  // 첫 쪽에 함께 싣는 묶음: 즐겨찾기, 안 읽은 방(스레드·멘션 포함), 내 판정을 기다리는 요청이 있는 방.
+  // 안 읽은 방은 알림 끈 방을 빼요(앱 unreadRooms·countsUnread, notifyRules.mjs 와 같음). 기다리는 요청은 알림을 꺼도 넣어요.
+  const ROOM_GROUPS = [
+    (r) => !!r.favorite,
+    (r) => !r.muted && r.unread + r.thread_unread > 0,
+    (r) => r.open_requests > 0,
+  ];
+  function roomExtras(rest) {
+    const take = new Set();
+    for (const inGroup of ROOM_GROUPS) {
+      let n = 0;
+      for (const r of rest) {
+        if (n >= ROOM_GROUP_MAX) break;
+        if (inGroup(r)) { take.add(r.id); n += 1; }
+      }
+    }
+    return rest.filter((r) => take.has(r.id));
+  }
   function roomsPage(user, { archived, limit, cursor, counts }) {
     const me = user.id;
     const arch = archived ? 1 : 0;
-    const scope = archived ? 'rooms:1' : 'rooms:0';
+    // 범위 이름의 2: 다음 쪽이 함께 실은 방을 빼던 예전 커서(rooms:0·rooms:1)와 섞이지 않게 바꿨어요(예전 커서는 400 bad_cursor).
+    const scope = archived ? 'rooms2:1' : 'rooms2:0';
+    const shape = archived ? ['str', 'str', 'int'] : ['str', 'int'];
     const keyOf = (r) => (archived ? [r.updated_at, r.active_at, r.id] : [r.active_at, r.id]);
-    const after = decodeCursor(cursor, scope, archived ? ['str', 'str', 'int'] : ['str', 'int']);
-    let picked;
+    const after = decodeCursor(cursor, scope, shape);
+    let rows;
+    let last;
     let hasMore;
     let badges = null;
     let fullRows = null; // 이미 ROOMS_SQL 의 줄이면(방이 적은 사람) 다시 읽지 않아요
@@ -5268,35 +5287,25 @@ export function createRoomServer({
       const all = small ? q.rooms.all(me, me, me, me, me, arch) : q.roomStats.all(me, me, me, me, me, arch);
       const top = all.slice(0, limit);
       const rest = all.slice(limit);
-      const extras = archived ? [] : rest.filter(roomExtra);
-      hasMore = extras.length < rest.length;
-      picked = { rows: [...top, ...extras], last: top.at(-1) };
-      if (small) fullRows = picked.rows;
+      const extras = archived ? [] : roomExtras(rest);
+      hasMore = extras.length < rest.length; // 남은 방을 모두 함께 실었으면 다음 쪽이 없어요
+      rows = [...top, ...extras];
+      last = top.at(-1);
+      if (small) fullRows = rows;
       if (counts) badges = roomCounts(user, all);
     } else {
-      // 커서 뒤의 키를 묶음으로 읽고, 함께 싣는 방(지금 기준)을 빼며 limit+1 개를 모아요(남는 한 줄로 더 있는지 알아요).
-      const keys = archived ? q.roomKeysArchived : q.roomKeys;
-      const size = limit + 1 + 32;
-      const out = [];
-      let from = after;
-      for (;;) {
-        const chunk = keys.all(me, me, arch, ...from, size);
-        const extra = archived || !chunk.length ? new Set()
-          : new Set(q.roomStatsByIds.all(me, me, me, me, me, arch, JSON.stringify(chunk.map((r) => r.id))).filter(roomExtra).map((r) => r.id));
-        for (const r of chunk) if (!extra.has(r.id) && out.length <= limit) out.push(r);
-        if (out.length > limit || chunk.length < size) break;
-        from = keyOf(chunk.at(-1));
-      }
-      hasMore = out.length > limit;
-      const rows = out.slice(0, limit);
-      picked = { rows, last: rows.at(-1) };
+      const keys = (archived ? q.roomKeysArchived : q.roomKeys).all(me, me, arch, ...after, limit + 1);
+      hasMore = keys.length > limit;
+      rows = keys.slice(0, limit);
+      last = rows.at(-1);
     }
     if (!fullRows) {
-      const full = new Map(q.roomsByIds.all(me, me, me, me, me, arch, JSON.stringify(picked.rows.map((r) => r.id))).map((r) => [r.id, r]));
-      fullRows = picked.rows.map((r) => full.get(r.id)).filter(Boolean);
+      const full = new Map(q.roomsByIds.all(me, me, me, me, me, arch, JSON.stringify(rows.map((r) => r.id))).map((r) => [r.id, r]));
+      fullRows = rows.map((r) => full.get(r.id)).filter(Boolean);
     }
-    const rooms = roomsOut(user, fullRows);
-    return { rooms, next: hasMore && picked.last ? encodeCursor(scope, keyOf(picked.last)) : null, hasMore: !!(hasMore && picked.last), ...(badges ? { counts: badges } : {}) };
+    const more = !!(hasMore && last);
+    // 이 목록은 내림차순이라 커서의 문자열 키가 잘리면 방이 빠져요(paging.mjs encodeCursor). exact 로 잘리지 않게 막아요(시각은 24자라 잘릴 일이 없음).
+    return { rooms: roomsOut(user, fullRows), next: more ? encodeCursor(scope, keyOf(last), { exact: true }) : null, hasMore: more, ...(badges ? { counts: badges } : {}) };
   }
   // 막대 배지(home·channel·dm)와 공간 배지(bySpace): 앱의 badgeCount·railCounts(navLists.js)·spaceBadges(spaces.js)를 그대로 옮겼어요.
   // 방해 금지·배지 끄기 같은 기기 설정은 앱이 곱해요. 1:1 대화는 여러 공간에 보일 수 있어 전체 워크스페이스에만 세요.
@@ -7945,9 +7954,11 @@ export function createRoomServer({
       let out;
       // 새 매개변수(limit·cursor·counts·ids)가 없으면 예전과 같은 응답이에요(옛 앱).
       if (sp.has('ids')) {
-        if (sp.has('limit') || sp.has('cursor') || sp.has('counts')) throw new HttpError(400, 'bad_page', 'errors.bad_page');
+        if (sp.has('limit') || sp.has('cursor') || sp.has('counts')) throw new HttpError(400, 'bad_page', 'errors.bad_page_5');
         out = { rooms: roomsByIds(user, sp.get('ids')) };
       } else if (sp.has('limit') || sp.has('cursor') || sp.has('counts')) {
+        // 배지는 보관하지 않은 목록으로만 세요. 보관함에 counts 를 달면 400 이에요(조용히 무시하면 앱이 빈 배지로 잘못 알아요).
+        if (archived && sp.has('counts')) throw new HttpError(400, 'bad_page', 'errors.bad_page_5');
         const limit = readLimit(sp, { def: ROOM_PAGE_DEFAULT, max: ROOM_PAGE_MAX });
         const cursor = sp.get('cursor');
         out = roomsPage(user, { archived, limit, cursor, counts: sp.get('counts') === '1' && !cursor });

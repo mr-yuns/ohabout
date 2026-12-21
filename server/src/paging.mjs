@@ -37,11 +37,15 @@ const cutTo = (v, max) => {
 
 // 커서 만들기. 만든 커서는 decodeCursor 가 늘 받아요: 문자열 정렬값은 STR_MAX 로, 전체는 CURSOR_MAX 로 맞춰요.
 // 넘으면 긴 문자열부터 앞부분만 남겨요. 앞부분은 원래 값보다 앞에 정렬되므로 오름차순 목록에서는 같은 줄 몇 개를 다시 받을 뿐이에요
-// (앱 pager 가 id 로 합쳐요). 그래서 문자열 정렬값을 담는 목록은 오름차순이어야 해요. 지금 실제 이름·제목은 한도보다 짧아 잘리지 않아요.
-export function encodeCursor(scope, key) {
+// (앱 pager 가 id 로 합쳐요). 내림차순 목록에서는 잘린 값과 원래 값 사이의 줄이 빠져요.
+// 그래서 문자열 정렬값을 담는 목록은 오름차순이거나, 내림차순이면 { exact: true } 로 불러야 해요: 잘라야 하면 자르지 않고 TypeError 를 던져요.
+// 방 목록(server.js roomsPage)은 시각(ISO 24자)을 담는 내림차순 목록이라 exact 로 불러요. 지금 실제 이름·제목·시각은 한도보다 짧아 잘리지 않아요.
+export function encodeCursor(scope, key, { exact = false } = {}) {
   if (typeof scope !== 'string' || !scope || !Array.isArray(key) || !key.length) throw new TypeError('encodeCursor');
+  if (exact && key.some((v) => typeof v === 'string' && v.length > STR_MAX)) throw new TypeError('encodeCursor: key too long');
   let k = key.map((v) => (typeof v === 'string' && v.length > STR_MAX ? cutTo(v, STR_MAX) : v));
   let out = pack(scope, k);
+  if (exact && out.length > CURSOR_MAX) throw new TypeError('encodeCursor: key too long');
   while (out.length > CURSOR_MAX) {
     let at = -1;
     for (let i = 0; i < k.length; i += 1) if (typeof k[i] === 'string' && k[i] && (at < 0 || k[i].length > k[at].length)) at = i;

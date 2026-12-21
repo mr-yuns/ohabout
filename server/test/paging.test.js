@@ -91,6 +91,16 @@ test('커서: 실제 최대 길이 이름·제목(ZWJ 이모지·한글)은 그�
   assert.throws(() => encodeCursor('s'.repeat(CURSOR_MAX), [1]), TypeError);
 });
 
+test('커서 exact: 내림차순 목록(방 목록)은 키를 자르지 않고, 잘라야 하면 TypeError', () => {
+  // 방 목록 키(시각 ISO 24자): exact 로도 그대로 왕복
+  const room = ['2026-12-21T00:00:00.000Z', '2026-12-21T00:00:00.000Z', Number.MAX_SAFE_INTEGER];
+  assert.deepEqual(decodeCursor(encodeCursor('rooms2:1', room, { exact: true }), 'rooms2:1', ['str', 'str', 'int']), room);
+  // 잘려야 하는 키는 받지 않음(잘린 앞부분은 내림차순에서 원래 값보다 뒤라 그 사이의 줄이 빠짐)
+  assert.throws(() => encodeCursor('rooms2:0', ['x'.repeat(STR_MAX + 1), 1], { exact: true }), TypeError);
+  assert.throws(() => encodeCursor('rooms2:1', ['\u0001'.repeat(STR_MAX), '\u0001'.repeat(STR_MAX), 1], { exact: true }), TypeError, '전체가 CURSOR_MAX 를 넘어도');
+  assert.doesNotThrow(() => encodeCursor('rooms2:0', ['x'.repeat(STR_MAX), 1], { exact: true }));
+});
+
 test('bad_cursor 문구: ko·en 모두 있고 앱 업데이트를 안내', async () => {
   const { createI18n } = await import('../src/i18n/index.mjs');
   assert.match(createI18n('ko').t('errors.bad_cursor'), /업데이트/);

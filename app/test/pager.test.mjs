@@ -55,6 +55,30 @@ test('같은 id 는 나중 것으로 바꾸고 자리는 그대로(겹쳐 받아
   assert.equal(p.items[1].name, 'new');
 });
 
+test('newer: 같은 id 를 합칠 때 더 최신 값을 남기고(있던 줄이 더 최신이면 그대로), 받는 중 온 고침은 그래도 이김', async () => {
+  // 방 목록처럼 첫 쪽에 함께 실은 줄이 다음 쪽에 다시 와요. 최신 여부는 (activeAt, 마지막 글 번호)로 봐요.
+  const newer = (a, b) => a.activeAt > b.activeAt || (a.activeAt === b.activeAt && a.lastId > b.lastId);
+  const s = fakeServer();
+  const p = createPager({ fetchPage: s.fetchPage, newer });
+  const a = p.more(); s.answer([row(1, { activeAt: '05', lastId: 50 }), row(9, { activeAt: '03', lastId: 30 })], 'c1.a'); await a;
+  p.upsert(row(9, { activeAt: '07', lastId: 70 })); // 실시간으로 새 글: 받은 줄보다 최신
+  const b = p.more(); s.answer([row(2, { activeAt: '04', lastId: 40 }), row(9, { activeAt: '03', lastId: 30 })], 'c1.b'); await b;
+  assert.equal(p.items.find((x) => x.id === 9).lastId, 70, '다시 온 오래된 줄이 최신 값을 덮지 않음');
+  const c = p.more(); s.answer([row(1, { activeAt: '06', lastId: 60, name: 'fresh' })]); await c;
+  assert.equal(p.items.find((x) => x.id === 1).name, 'fresh', '새로 받은 줄이 더 최신이면 바꿈');
+  assert.equal(new Set(ids(p)).size, ids(p).length, '겹쳐 받아도 한 줄');
+  // 받는 중에 온 고침은 newer 와 관계없이 이김(그 뒤의 실시간 값이에요)
+  const q = createPager({ fetchPage: s.fetchPage, newer });
+  const d = q.more(); s.answer([row(5, { activeAt: '09', lastId: 90 })], 'c1.x'); await d;
+  const e = q.more(); q.upsert(row(5, { activeAt: '01', lastId: 10, name: 'live' })); s.answer([row(5, { activeAt: '09', lastId: 90 })]); await e;
+  assert.equal(q.items[0].name, 'live');
+  // newer 가 없으면 예전처럼 나중 것으로 바꿈
+  const r = createPager({ fetchPage: s.fetchPage });
+  const f = r.more(); s.answer([row(9, { lastId: 70 })], 'c1.y'); await f;
+  const g = r.more(); s.answer([row(9, { lastId: 30 })]); await g;
+  assert.equal(r.items[0].lastId, 30);
+});
+
 test('받는 중에 온 고침은 받은 결과 위에 다시 얹음(고친 값이 이기고 지운 줄은 빠짐)', async () => {
   const s = fakeServer();
   const p = createPager({ fetchPage: s.fetchPage, idOf: (x) => x.id });
