@@ -3050,7 +3050,8 @@ handle('api', async (rawMethod, rawPath, rawBody) => {
       }
     }
     // 화면이 방 정보를 읽으면 그 방의 작업 흐름도 곧 한 번 봅니다(내 차례인지, 넘길 때가 됐는지). 기능 개발 방이 아닌 것으로 본 방은 건너뜁니다.
-    const roomRead = method === 'GET' ? /^\/api\/rooms\/(\d{1,15})$/.exec(path) : null;
+    // 화면은 방을 처음 열 때 ?dmSpaces=1 만 붙여 읽어요(1:1 대화의 dm.spaceIds). 앞뒤 쪽·최신 쪽 읽기는 예전처럼 건너뜁니다.
+    const roomRead = method === 'GET' ? /^\/api\/rooms\/(\d{1,15})(?:\?dmSpaces=1)?$/.exec(path) : null;
     if (roomRead) orchestrator.flowCheck(Number(roomRead[1]));
     // 내가 이 방의 작업 흐름을 직접 켜면(진행 현황·진행 줄·방 설정) 내 AI도 참여하는 것으로 정합니다(따로 묻지 않음).
     const flowOn = method === 'PATCH' && body && typeof body === 'object' && body.flow === true ? /^\/api\/rooms\/(\d{1,15})$/.exec(path) : null;

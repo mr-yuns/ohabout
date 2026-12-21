@@ -121,7 +121,7 @@ const FeedbackDialog = lazyScreen(() => import('./dialogs/FeedbackDialog.jsx'), 
 const NewSpaceDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { pick: (m) => m.NewSpaceDialog, where: 'newSpace' });
 const SpaceSettingsDialog = lazyScreen(() => import('./dialogs/SpaceDialogs.jsx'), { pick: (m) => m.SpaceSettingsDialog, where: 'spaceSettings' });
 import { elsewhereBadge, spaceBadges } from './lib/spaces.js';
-import { dmSpaceOf, foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
+import { dmSpaceOf, foldKey, roomSpaceToShow, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
 import { BusyButton, Confirm, Empty, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
 import { SIDEBAR_SHORTCUT, readSidebarHidden, sidebarAttention, writeSidebarHidden } from './lib/sidebarPref.js';
 import { toggleInfoPane } from './components/SessionInfo.jsx';
@@ -1143,7 +1143,7 @@ export default function App() {
     if (!keepMarker) freshOpen.current.add(id);
     let use;
     try {
-      const [snapshot, here] = await Promise.all([api('GET', `/api/rooms/${id}${query}`), window.room.local(id)]);
+      const [snapshot, here] = await Promise.all([api('GET', `/api/rooms/${id}${query}${query ? '&' : '?'}dmSpaces=1`), window.room.local(id)]);
       // 기본 폴더는 메인 프로세스가 기존 연결·유효성·CLI 방을 판정해 적용합니다.
       // 응답은 현재 방의 room:local 이므로, 유효한 기본값이 있으면 바로 그 상태로 그려
       // 폴더 선택 모달이 다시 뜨지 않게 하고, 옛 클라이언트에서는 기존 상태를 보존합니다.
@@ -1900,7 +1900,7 @@ export default function App() {
       if ((cached && !cached.stale) || previewLoads.current.has(id) || (fail && (fail.timer || fail.count > PREVIEW_RETRY.length))) continue;
       previewLoads.current.add(id);
       const query = cached ? freshQuery(cached.snap, cache.view(id), true) : '?latest=1';
-      Promise.all([api('GET', `/api/rooms/${id}${query}`), cached ? cached.local : window.room.local(id)]).then(([s, local]) => {
+      Promise.all([api('GET', `/api/rooms/${id}${query}&dmSpaces=1`), cached ? cached.local : window.room.local(id)]).then(([s, local]) => {
         // 그사이 이 대화를 포커스 칸에서 열었으면 그쪽(loadRoom)이 맞춥니다.
         if (gen !== sessionGen.current || revision !== blockRevision.current || currentRef.current === id) return;
         const cur = cache.peek(id);
@@ -2166,9 +2166,8 @@ export default function App() {
   useEffect(() => {
     // 방을 바꾸는 중(이전 방 내용이 아직 남아 있을 때)에는 건드리지 않습니다. 공간을 바꿔 방이 닫히는 순간에 되돌아가지 않게.
     if (!snap || !spaces.length || snap.room.id !== currentId) return;
-    const sp = spaces.find((x) => x.id === spaceId);
-    if (sp && visibleInSpace(snap.room, sp)) return;
-    const target = snap.room.dm ? dmSpaceOf(snap.room, spaces) : spaces.find((x) => x.id === snap.room.spaceId);
+    // 방 목록 줄을 먼저 봐요(1:1 대화의 dm.spaceIds 는 목록 줄에 늘 있고, 방 내용은 dmSpaces=1 로 받았을 때만 있어요).
+    const target = roomSpaceToShow(snap.room, roomsRef.current.find((r) => r.id === snap.room.id), spaces, spaceId);
     if (target) switchSpace(target.id, { keepRoom: true });
   }, [snap?.room.id, currentId, spaces, spaceId, switchSpace]);
 

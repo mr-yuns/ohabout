@@ -4,10 +4,12 @@ import { countsUnread } from '../../electron/notifyRules.mjs';
 
 // 1:1 대화 상대가 이 공간 구성원인지. 새 서버는 방 목록 줄에 dm.spaceIds(내 공간 가운데 상대가 구성원인 공간, GET /api/rooms?dmSpaces=1)를 주고
 // 공간 목록에 memberIds 를 주지 않아요(GET /api/spaces?members=0, 설계 H2). dm.spaceIds 가 없으면(옛 서버) 공간의 memberIds 로 봐요.
+// 둘 다 모르면(dm.spaceIds 를 싣지 않은 방 내용·줄에 새 서버 공간 목록) 보이는 것으로 봐요: 모른다고 다른 공간으로 옮기지 않게.
 export function dmInSpace(room, space) {
   if (!room?.dm || !space) return false;
   if (Array.isArray(room.dm.spaceIds)) return room.dm.spaceIds.includes(space.id);
-  return (space.memberIds || []).includes(room.dm.userId);
+  if (Array.isArray(space.memberIds)) return space.memberIds.includes(room.dm.userId);
+  return true;
 }
 
 // 지금 공간 보기에서 이 방이 목록에 나오는지. 전체 공간을 보는 중에는 내 모든 공간의 방과 1:1 대화가 나오고,
@@ -20,11 +22,24 @@ export function visibleInSpace(room, space) {
 }
 
 // 1:1 대화를 열 때 맞출 공간: 보통은 전체 공간이고, 회사 전용 계정처럼 전체 공간이 없으면 상대가 구성원인 공간이나 대화가 저장된 공간이에요.
+// 상대가 어느 공간 구성원인지 모르면(dm.spaceIds·memberIds 둘 다 없음) 대화가 저장된 공간이에요.
 export function dmSpaceOf(room, spaces) {
   const list = spaces || [];
+  const knows = Array.isArray(room?.dm?.spaceIds) || list.some((x) => Array.isArray(x.memberIds));
   return list.find((x) => x.isDefault)
-    || (room?.dm ? list.find((x) => dmInSpace(room, x)) : null)
+    || (room?.dm && knows ? list.find((x) => dmInSpace(room, x)) : null)
     || list.find((x) => x.id === room?.spaceId) || null;
+}
+
+// 연 방이 지금 공간(spaceId)에 보이지 않을 때 맞출 공간(보이면 null). 방 목록 줄(row)을 먼저 봐요:
+// 1:1 대화의 dm.spaceIds 는 목록 줄에 늘 있고, 방 내용(room)에는 dmSpaces=1 로 받았을 때만 있어요(없으면 dmInSpace 가 보이는 것으로 봄).
+export function roomSpaceToShow(room, row, spaces, spaceId) {
+  const r = row || room;
+  if (!r) return null;
+  const list = spaces || [];
+  const sp = list.find((x) => x.id === spaceId);
+  if (sp && visibleInSpace(r, sp)) return null;
+  return (r.dm ? dmSpaceOf(r, list) : list.find((x) => x.id === r.spaceId)) || null;
 }
 
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko');

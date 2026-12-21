@@ -4275,7 +4275,8 @@ export function createRoomServer({
     return !!(q.otherMember.get(room.id, userId) || q.otherAuthor.get(room.id, userId) || q.otherTask.get(room.id, userId, userId));
   }
 
-  function roomSnapshot(roomId, userId, { around = null, latest = false, limit = null } = {}) {
+  // dmSpaces: 1:1 대화면 room.dm.spaceIds 를 함께(GET /api/rooms/:id?dmSpaces=1, 방 목록 줄과 같은 값. 매개변수가 없는 응답은 예전 그대로)
+  function roomSnapshot(roomId, userId, { around = null, latest = false, limit = null, dmSpaces = false } = {}) {
     const room = visibleRoom(roomId, userId);
     const me = q.member.get(roomId, userId);
     const floor = floorOf(roomId, userId);
@@ -4293,7 +4294,7 @@ export function createRoomServer({
       now: now(),
       // othersEver(3a-2): 이 방에 나 말고 다른 사람이 있었던 적이 있는지(지금·예전 구성원, 다른 사람이 쓴 글·할 일, 만든 사람).
       // 흐름 작업은 이 값이 참이면 늘 남의 글 차례로 봐요. 앱은 값이 없으면(옛 서버) 있었던 것으로 봐요.
-      room: { ...roomOut(room, userId), othersEver: othersEver(room, userId) },
+      room: { ...roomOut(room, userId, { dmSpaces }), othersEver: othersEver(room, userId) },
       prefs: { favorite: !!pref?.favorite, muted: !!pref?.muted, mute: muteModeOf(pref) },
       pins: pinsOut(roomId, floor, userId),
       // botOthers: 이 대화에서 정한 "다른 사람이 내 봇 부르기"('members'·'off', 없으면 null = 기본값 따르기). 구성원 줄의 같은 값과 같아요.
@@ -8250,7 +8251,7 @@ export function createRoomServer({
         visibleRoom(roomId, user.id);
         return messageWindow(roomId, { before, after, limit }, user.id);
       }
-      return roomSnapshot(roomId, user.id, { around: Number(url.searchParams.get('around')) || null, latest: url.searchParams.get('latest') === '1', limit });
+      return roomSnapshot(roomId, user.id, { around: Number(url.searchParams.get('around')) || null, latest: url.searchParams.get('latest') === '1', limit, dmSpaces: url.searchParams.get('dmSpaces') === '1' });
     }),
     R('PATCH', '/api/rooms/(\\d+)', T((req, b, [id]) => {
       const user = auth(req);

@@ -25,10 +25,12 @@
  * 정렬 목록(cmp 를 줌, 접속자 목록 GET /api/online?limit=, 설계 8.2)
  * - 서버가 cmp 와 같은 순서로 쪽을 줘요. items 는 늘 cmp 순서예요. 받은 범위의 끝 줄(edge, 커서 자리)을 기억해요.
  * - 쪽 하나는 (지난 끝 줄, 이번 끝 줄] 구간의 정답이에요: 그 구간에 있던 줄 가운데 이번 쪽에 없는 줄은 빼요(그사이 빠진 사람).
- *   끝 쪽(hasMore 거짓)이면 지난 끝 줄 뒤 모두가 그 구간이에요.
+ *   끝 쪽(hasMore 거짓)이면 지난 끝 줄 뒤 모두가 그 구간이에요. 다만 이번 차례(첫 쪽부터)에 쪽으로 이미 받은 줄은 빼지 않아요:
+ *   서버와 앱의 이름 순서가 조금 어긋나 앞 쪽에서 받은 줄이 뒤 구간에 들어가도 목록에서 영영 빠지지 않게요.
  * - page.late: 쪽 사이에 이미 지난 자리로 옮긴 줄이에요. 받은 범위 안이면 정렬 자리에 넣어요(upsert 와 같음).
  * - reset(): 첫 쪽이 오면 첫 쪽 구간만 바꾸고, 그 뒤에 있던 줄은 다음 쪽을 받을 때까지 그대로 둬요(목록이 줄었다 다시 늘며 깜빡이지 않게).
  * - upsert 는 cmp 를 주지 않아도 이 cmp 로 정렬 자리에 넣고, 받은 범위(끝 줄까지, 끝까지 받았으면 모두) 밖이면 넣지 않거나 빼요.
+ *   리셋 뒤 남겨 둔 줄이 있으면 그 맨 뒤 줄까지도 받은 범위로 봐요(남겨 둔 줄을 고쳤다고 사라지지 않게).
  * - onPage(page, { fresh }): 받은 쪽을 쓰기로 정했을 때(늦게 온 지난 응답이 아닐 때) 목록을 고치기 전에 불러요(숫자 같은 쪽 밖 값을 읽게).
  */
 export function createPager({ fetchPage, idOf = (item) => item.id, newer = null, cmp = null, onPage = null, onChange = () => {} } = {}) {
@@ -43,6 +45,7 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
   let inflight = null;
   let heard = new Map(); // 받는 동안 온 고침: id → { row, cmp }(upsert) 또는 null(remove)
   let edge = null; // 정렬 목록: 받은 범위의 끝 줄(커서 자리)
+  let paged = new Set(); // 정렬 목록: 이번 차례(첫 쪽부터)에 쪽으로 받은 줄의 id. 뒤 쪽의 구간 정리에서 지우지 않아요(서버·앱 정렬이 어긋나도 빠지지 않게).
 
   const changed = () => onChange(api);
   const indexOf = (list, id) => list.findIndex((x) => idOf(x) === id);
@@ -66,6 +69,8 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
 
   // 정렬 목록: 받은 범위 안인지(끝까지 받았으면 모두, 아니면 끝 줄까지)
   const inRange = (row) => done || (edge != null && cmp(row, edge) <= 0);
+  // upsert 가 줄을 남길 범위: 받은 범위에 더해, 리셋 뒤 다음 쪽을 받을 때까지 남겨 둔 줄의 끝(지금 목록의 맨 뒤 줄)까지
+  const inHeld = (row) => inRange(row) || (items.length > 0 && cmp(row, items[items.length - 1]) <= 0);
 
   // 정렬 목록의 쪽 합치기(위 '정렬 목록' 규칙). lo 는 지난 끝 줄(첫 쪽이면 없음), 이번 쪽이 그 뒤 구간의 정답이에요.
   const mergeSorted = (fresh, page) => {
@@ -74,8 +79,11 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
     const last = rows.length ? rows[rows.length - 1] : null;
     edge = last ?? (fresh ? null : edge);
     const got = new Set(rows.map(idOf));
+    if (fresh) paged = new Set();
     const inWindow = (x) => (lo == null || cmp(x, lo) > 0) && (done || (last != null && cmp(x, last) <= 0));
-    let out = merge(items.filter((x) => got.has(idOf(x)) || heard.has(idOf(x)) || !inWindow(x)), rows);
+    const keep = (x) => got.has(idOf(x)) || heard.has(idOf(x)) || paged.has(idOf(x)) || !inWindow(x);
+    for (const id of got) paged.add(id);
+    let out = merge(items.filter(keep), rows);
     for (const row of page?.late || []) {
       const id = idOf(row);
       if (heard.has(id)) continue; // 받는 동안 온 고침이 더 최신
@@ -166,7 +174,7 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
       let list = items.slice();
       if (at >= 0) list.splice(at, 1);
       if (cmp) {
-        if (!inRange(item)) { if (at >= 0) { items = list; changed(); } return; } // 받은 범위 밖: 내려 받을 때 나와요
+        if (!inHeld(item)) { if (at >= 0) { items = list; changed(); } return; } // 받은 범위 밖: 내려 받을 때 나와요
         let pos = list.findIndex((x) => cmp(item, x) < 0);
         if (pos < 0) pos = list.length;
         list.splice(pos, 0, item);
@@ -181,6 +189,8 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
       items = list;
       changed();
     },
+    /** 정렬 목록: 이 줄이 받은 범위 안인지(끝까지 받았으면 모두, 아니면 끝 줄까지). 아직 받지 않은 사람의 줄을 따로 물을지 정할 때 써요. */
+    inRange(row) { return !!cmp && inRange(row); },
     /** 실시간 고침: 그 id 의 줄을 빼요(받는 중이면 받은 결과에서도 빼요). */
     remove(id) {
       if (loading) heard.set(id, null);

@@ -104,14 +104,15 @@ const onlineUsers = (list) => (Array.isArray(list) ? list.map((u) => ({ ...u, on
 
 /**
  * 구성원·접속 목록 받기(화면 없이 시험할 수 있게 따로 둠). onChange(data) 로 새 목록을 알려요.
- * - 쪽으로 받는 서버(응답에 paged): data = { key, people, paged: true, online, selfIn, total, hasMore, loadingMore, moreFailed }
- *   people 은 받은 줄(서버 순서), online·total 은 서버가 센 수(online 은 접속 사건으로 고쳐 감, selfIn: 그 수에 내가 들었는지).
+ * - 쪽으로 받는 서버(응답에 paged): data = { key, people, paged: true, online, selfIn, selfListed, total, hasMore, loadingMore, moreFailed }
+ *   people 은 받은 줄(서버 순서), online·total 은 서버가 센 수(online 은 접속 사건으로 고쳐 감, selfIn: 그 수에 내가 들었는지, selfListed: 받은 줄에 내가 있는지).
  *   쪽을 모르는 서버: data = { key, people, legacy, paged: false }(예전처럼 한 번에 모두, legacy: members=1 도 모르는 옛 서버).
  * - set({ space, spaces, ready }): 워크스페이스가 바뀌면 바로 다시 받아요. ready 가 아니면(끊김·화면이 뒤에 있음) 받지 않고 기억해 뒀다가 ready 가 되면 받아요.
  * - presence(userId, online, ev): 받은 줄 안 사람이면 접속 여부를 고쳐요. 쪽 모드에서는 묶음 자리로 옮기고(받은 범위 밖으로 밀리면 빼요),
- *   아직 받지 않은 사람이 접속하면 숫자를 고치고 그 사람 줄을 `ids=` 로 받아 받은 범위 안이면 끼워요(ev.spaceIds·listed 로 범위·숨김을 가려요).
+ *   아직 받지 않은 사람이 접속하면 숫자를 고치고, 사건의 이름으로 받은 범위 안일 때만 그 사람 줄을 `ids=` 로 받아 끼워요(ev.spaceIds·listed 로 범위·숨김을 가려요).
+ *   한 번 알게 된 줄(받은 줄·`ids=` 결과, 없으면 없다는 것)은 첫 쪽부터 다시 받을 때까지 기억해 거듭 묻지 않아요.
  *   쪽을 모르는 서버는 예전 규칙이에요: 모르는 사람이 접속하면(방금 들어온 구성원) 잠깐 모아 다시 받아요.
- *   받는 중에 온 사건은 받은 목록 위에 다시 얹어요(늦게 온 목록이 방금 바뀐 접속 여부를 덮지 않게).
+ *   받는 중에 온 사건은 받은 목록 위에 다시 얹어요(늦게 온 목록이 방금 바뀐 접속 여부를 덮지 않게). 쪽 모드 첫 쪽에는 목록에 보이는 범위 안 사람의 사건만 얹어요.
  * - more(): 다음 쪽 하나를 받아요(쪽 모드, 화면이 끝 가까이 스크롤했을 때만 불러요). 받는 중·끝까지 받음·첫 쪽을 받는 중이면 하지 않아요.
  *   실패하면 스스로 다시 받지 않고 moreFailed 를 켜요(화면이 [다시 시도] → more()). 서버가 reset 을 주면 첫 쪽부터 다시 받아요.
  * - refresh(): 다시 연결·당겨서 새로 고침. wait 동안 모아 한 번만 받아요.
@@ -134,7 +135,7 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
   let again = false;
   let dirty = true;
   let dead = false;
-  let heard = new Map(); // 받는 동안 온 접속 사건(userId → online)
+  let heard = new Map(); // 받는 동안 온 접속 사건(userId → { on, ev })
   let fails = 0; // 이어서 실패한 수(다시 받기 간격을 고름)
   let retrying = false; // 지금 걸린 timer 가 실패 뒤 다시 받기인지(다른 일로 받을 때는 긴 간격을 기다리지 않게)
   // 쪽 모드
@@ -145,12 +146,15 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
   let moreFailed = false;
   let asking = new Set(); // 줄을 `ids=` 로 받을 사람(아직 받지 않은 사람이 접속함)
   let askTimer = null;
+  let rowsOf = new Map(); // 이번 차례에 알게 된 사람 줄(userId → 줄, `ids=` 로 물었는데 없으면 null). 자리 비움·돌아옴이 오가도 거듭 묻지 않게요.
+  let runs = 0; // 첫 쪽부터 다시 받은 횟수(그 앞에 부른 다음 쪽의 늦은 결과를 버려요)
   const order = onlineOrder(self);
   const clear = () => { if (timer) clearTimeout(timer); timer = null; retrying = false; };
   const publish = (next) => { data = next; onChange(next); };
   const publishPaged = () => {
     if (dead || mode !== 'paged' || !pager?.started || pagerKey !== ctx.key) return;
-    publish({ key: pagerKey, people: pager.items, legacy: false, paged: true, online: onlineSet.size, selfIn: onlineSet.has(self), total,
+    publish({ key: pagerKey, people: pager.items, legacy: false, paged: true, online: onlineSet.size, selfIn: onlineSet.has(self),
+      selfListed: pager.items.some((u) => u.id === self), total,
       hasMore: !pager.done, loadingMore: pager.loading && !busy, moreFailed });
   };
   const schedule = () => {
@@ -167,19 +171,24 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
     if (r?.reset) throw Object.assign(new Error('reset'), { reset: true });
     return { items: onlineUsers(r?.users), next: r?.next ?? null, hasMore: !!r?.hasMore, late: onlineUsers(r?.late), r };
   };
-  // 받기로 정한 쪽의 쪽 밖 값(방식·숫자). 목록 줄은 pager 가 합쳐요.
-  const onPage = (key) => (page, { fresh }) => {
-    if (dead || key !== ctx.key) return;
+  // 받기로 정한 쪽의 쪽 밖 값(방식·숫자). 목록 줄은 pager 가 합쳐요. 지금 pager 의 쪽이 아니면(A→B→A 처럼 빨리 바꿔 버린 pager) 쓰지 않아요.
+  const onPage = (key, mine) => (page, { fresh }) => {
+    if (dead || key !== ctx.key || mine() !== pager) return;
     if (page.full) {
       mode = page.full.legacy ? 'legacy' : 'full';
-      const people = page.full.people.map((u) => (heard.has(u.id) ? { ...u, online: heard.get(u.id) } : u));
+      const people = page.full.people.map((u) => (heard.has(u.id) ? { ...u, online: heard.get(u.id).on } : u));
       publish({ key, people, legacy: page.full.legacy, paged: false });
       return;
     }
     mode = 'paged';
     if (fresh) {
-      onlineSet = new Set(Array.isArray(page.r?.onlineIds) ? page.r.onlineIds : []);
-      for (const [id, on] of heard) if (on) onlineSet.add(id); else onlineSet.delete(id);
+      const ids = Array.isArray(page.r?.onlineIds) ? page.r.onlineIds : [];
+      onlineSet = new Set(ids);
+      // 받는 동안 온 사건 가운데 이 목록에 보이는 범위 안 사람만 다시 얹어요(숨긴 계정·다른 공간 사람은 세지 않음).
+      for (const [id, { on, ev }] of heard) {
+        if (ev?.listed === false || !presenceInScope(ctx, ev, ids.includes(id) || page.items.some((u) => u.id === id))) continue;
+        if (on) onlineSet.add(id); else onlineSet.delete(id);
+      }
     }
     if (Number.isSafeInteger(page.r?.total)) total = page.r.total;
   };
@@ -191,11 +200,14 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
     busy = true;
     dirty = false;
     heard = new Map();
+    rowsOf = new Map();
+    runs += 1;
     moreFailed = false;
     const key = ctx.key;
     if (pagerKey !== key || !pager) {
       pagerKey = key;
-      pager = createPager({ fetchPage: pageOf(ctx.space), cmp: order, onPage: onPage(key), onChange: publishPaged });
+      const made = createPager({ fetchPage: pageOf(ctx.space), cmp: order, onPage: onPage(key, () => made), onChange: publishPaged });
+      pager = made;
     }
     const p = pager;
     p.reset()
@@ -218,7 +230,7 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
   // 아직 받지 않은 사람이 접속: 그 사람 줄을 잠깐 모아 `ids=` 로 받아, 받은 범위 안이면 정렬 자리에 끼워요(pager.upsert).
   const flushAsk = () => {
     askTimer = null;
-    if (dead || mode !== 'paged' || !pager) { asking = new Set(); return; }
+    if (dead || mode !== 'paged' || !pager || !ctx.ready) { asking = new Set(); return; }
     const ids = [...asking].slice(0, IDS_MAX);
     asking = new Set([...asking].slice(IDS_MAX));
     if (asking.size) askTimer = setTimeout(flushAsk, wait);
@@ -228,7 +240,9 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
     try { asked = Promise.resolve(api('GET', `${onlinePath(ctx.space)}&ids=${ids.join(',')}`)); } catch (e) { asked = Promise.reject(e); }
     asked.then((r) => {
       if (dead || p !== pager || key !== ctx.key) return;
-      for (const u of onlineUsers(r?.users)) {
+      const got = new Map(onlineUsers(r?.users).map((u) => [u.id, u]));
+      for (const id of ids) rowsOf.set(id, got.get(id) || null); // 없으면 이 범위에서 보이지 않는 사람: 다시 묻지 않아요
+      for (const u of got.values()) {
         if (onlineSet.has(u.id) && !p.items.some((x) => x.id === u.id)) p.upsert({ ...u, online: true });
       }
     }, () => {}); // 받지 못하면 다음 쪽(late)이나 다시 받을 때 나와요
@@ -253,15 +267,21 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
         if (ev?.listed === false) return; // 목록에 보이지 않는 사람(숨긴 계정)
         const row = pager.items.find((u) => u.id === userId);
         if (!presenceInScope(ctx, ev, !!row)) return;
-        if (busy) heard.set(userId, on);
+        if (busy) heard.set(userId, { on, ev });
         const had = onlineSet.has(userId);
         if (on) onlineSet.add(userId); else onlineSet.delete(userId);
+        if (row) rowsOf.set(userId, row);
         if (row && row.online !== on) pager.upsert({ ...row, online: on }); // 묶음을 옮겨요(받은 범위 밖으로 밀리면 빠짐)
         else if (had !== on) publishPaged();
-        if (!row && on && !had) askRow(userId);
+        if (!row && on && !had) {
+          // 아직 받지 않은 사람이 접속: 이미 아는 줄이면 그 줄로 끼우고, 모르면 이름으로 받은 범위 안일 때만 `ids=` 로 물어요(범위 밖이면 내려 받을 때 나와요).
+          const known = rowsOf.get(userId);
+          if (known) pager.upsert({ ...known, ...(ev?.name ? { name: ev.name } : {}), online: true });
+          else if (known === undefined && (!ev?.name || pager.inRange({ id: userId, name: ev.name, online: true }))) askRow(userId);
+        }
         return;
       }
-      if (busy) heard.set(userId, on);
+      if (busy) heard.set(userId, { on, ev });
       const people = data.key === ctx.key ? data.people : null;
       // 옛 서버는 접속 중인 사람만 주므로 목록을 다시 받아야 맞아요.
       if (mode === 'legacy') { if (presenceTouches(ctx.space, ctx.spaces, userId)) schedule(); return; }
@@ -277,8 +297,10 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
       if (dead || mode !== 'paged' || busy || !pager || pagerKey !== ctx.key || !ctx.ready || pager.loading || pager.done) return false;
       moreFailed = false;
       const p = pager;
+      const at = runs;
       p.more().then((ok) => {
-        if (ok || dead || p !== pager || !p.error) return;
+        // 그사이 첫 쪽부터 다시 받기 시작했으면 이 결과는 버려요(다시 받기가 실패해도 [다시 시도]와 재시도 타이머가 함께 뜨지 않게).
+        if (ok || dead || p !== pager || at !== runs || !p.error) return;
         if (p.error.reset) { run(); return; } // 서버가 첫 쪽부터 다시 받으라고 함(받아 둔 줄·숫자는 그대로 두고 합쳐요)
         moreFailed = true;
         publishPaged();
@@ -330,9 +352,12 @@ export function useSpaceOnline({ api, space = null, spaces = [], ready = false, 
   const self = useMemo(() => (me ? { id: me.id, name: me.name, title: me.title, email: me.email, statusText: me.statusText, tone: me.tone, photoV: me.photoV } : null),
     [me?.id, me?.name, me?.title, me?.email, me?.statusText, me?.tone, me?.photoV]);
   const rows = useMemo(() => onlineRows(got.people, self), [got.people, self]);
-  // 쪽 모드: 서버가 센 수(나는 연결돼 있으면 늘 접속 중). 쪽을 모르는 서버: 받은 줄로 세요.
-  const counts = useMemo(() => (!rows ? null : got.paged ? { online: got.online + (self && !got.selfIn ? 1 : 0), total: got.total } : onlineCounts(rows)),
-    [rows, got.paged, got.online, got.selfIn, got.total, self]);
+  // 쪽 모드: 서버가 센 수(나는 연결돼 있으면 늘 접속 중). 내가 이 범위 목록에 없으면(onlineRows 가 맨 위에 넣음) 전체 수에도 나를 더해요
+  // (접속 수가 전체 수를 넘지 않게, 예전 한 번에 받는 목록과 같은 셈). 쪽을 모르는 서버: 받은 줄로 세요.
+  const counts = useMemo(() => (!rows ? null : got.paged
+    ? { online: got.online + (self && !got.selfIn ? 1 : 0), total: got.total + (self && !got.selfListed ? 1 : 0) }
+    : onlineCounts(rows)),
+  [rows, got.paged, got.online, got.selfIn, got.selfListed, got.total, self]);
   // 워크스페이스를 막 바꿨으면 받을 때까지 숫자도 비워요(지난 워크스페이스의 수를 새 워크스페이스 이름 옆에 보이지 않게). 같은 워크스페이스를 다시 받는 동안은 지난 수 그대로.
   const fresh = !!space && got.key === onlineKey(space);
   // legacy: members=1 을 모르는 옛 서버라 목록이 접속 중인 사람만이에요(전체 수를 모름: 머리는 예전 '접속 중 N명').
