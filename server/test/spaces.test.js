@@ -419,6 +419,10 @@ test('접속 알림: 같은 공간을 하나도 함께 쓰지 않는 사람에�
   // 전체 공간이 있어 평소에는 모두가 서로를 보지만, 규칙 자체를 확인하려고 외부인을 전체 공간에서 직접 뺍니다.
   await call('POST', `/api/spaces/${S.team}/members`, { userId: ID.pub }, T.back);
   srv.db.prepare('DELETE FROM space_members WHERE user_id = ?').run(ID.out);
+  // 서버는 공간 구성원을 메모리에 두고(접속 알림 받는 사람도 이것으로 골라요) 자기 쓰기 경로에서만 다시 읽어요. DB 를 직접 고친 것을 알리려고
+  // 이미 쓰는 계정을 다시 '쓰는 중'으로 저장해(changeStatus) 구성원을 다시 읽게 해요. 끝에서 되돌릴 때도 같아요.
+  const reread = async () => assert.equal((await call('POST', `/api/admin/users/${ID.out}`, { status: 'active' }, T.admin)).error, undefined);
+  await reread();
   const sOut = await ws(T.out);
   const sPub = await ws(T.pub);
   await wait(40);
@@ -434,6 +438,7 @@ test('접속 알림: 같은 공간을 하나도 함께 쓰지 않는 사람에�
   assert.ok(sPub.events.some((e) => e.type === 'presence' && e.userId === ID.back && !e.online));
   assert.ok(!sOut.events.some((e) => e.type === 'presence' && e.userId !== ID.out));
   srv.db.prepare("INSERT INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, 0, '2026-01-01')").run(S.all, ID.out);
+  await reread();
   sOut.close(); sPub.close();
 });
 

@@ -504,3 +504,55 @@ test('열쇠 표: 서명 열쇠를 넣기 전의 계정·열쇠가 남은 DB 는
   assert.ok(db.prepare('PRAGMA table_info(room_keys)').all().some((c) => c.name === 'sig'));
   db.close();
 });
+
+// 열쇠 목록(keysFor)은 공간 구성원을 공간마다 한 번만 읽고 people 을 한 번에 읽어요(설계 H6-0). 결과는 예전 식(방마다 공간 구성원을 다시 읽고 사람마다 읽음)과
+// 바이트 단위로 같아야 해요: 구성원 번호의 순서, 공간에서 빠진 방 구성원 빼기, 중지된 계정 포함, people 의 열쇠·이름·재설정 증거.
+test('열쇠 목록: 공간·방 구성원과 people 이 예전 식으로 계산한 값과 바이트 단위로 같음', async () => {
+  const db = srv.db;
+  const at = new Date().toISOString();
+  const space = Number(db.prepare("INSERT INTO spaces (name, created_at) VALUES ('keys-memo', ?)").run(at).lastInsertRowid);
+  const join = db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, 0, ?)');
+  for (const id of [ID.pub, ID.admin, ID.back]) join.run(space, id, at); // 넣은 순서가 번호 순서와 다르게
+  const room = db.prepare("INSERT INTO rooms (title, kind, visibility, created_by, created_at, updated_at, space_id) VALUES (?, 'discussion', 'private', ?, ?, ?, ?)");
+  const member = db.prepare('INSERT OR IGNORE INTO members (room_id, user_id, joined_at) VALUES (?, ?, ?)');
+  const rooms = [];
+  for (let i = 0; i < 12; i++) {
+    const id = Number(room.run(`memo ${i}`, ID.admin, at, at, space).lastInsertRowid);
+    rooms.push(id);
+    member.run(id, ID.admin, at);
+    if (i % 2) member.run(id, ID.back, at);
+    if (i % 3 === 0) member.run(id, ID.out, at); // 공간 구성원이 아닌 방 구성원: members 에서 빠져야 함
+    if (i % 4 === 0) member.run(id, ID.pub, at);
+  }
+  // 재설정 증거가 있는 사람과 중지된 계정(구성원 번호·people 에 그대로 남음)
+  const proof = { serverId: 'srv', userId: ID.pub, publicKey: 'p', signPublicKey: 's', expiresAt: at, signature: 'sig' };
+  db.prepare('UPDATE users SET key_replacement_proof = ? WHERE id = ?').run(JSON.stringify(proof), ID.pub);
+  const backStatus = db.prepare('SELECT status FROM users WHERE id = ?').get(ID.back).status;
+  db.prepare("UPDATE users SET status = 'disabled' WHERE id = ?").run(ID.back);
+  try {
+    const got = await myKeys('admin');
+    // 예전 식 그대로
+    const spaceAll = (id) => db.prepare('SELECT user_id FROM space_members WHERE space_id = ?').all(id).map((r) => r.user_id);
+    for (const s of got.spaces) assert.equal(JSON.stringify(s.members), JSON.stringify(spaceAll(s.spaceId)), `space ${s.spaceId}`);
+    for (const r of got.rooms) {
+      const inside = new Set(spaceAll(r.spaceId));
+      const want = db.prepare('SELECT user_id, from_id FROM members WHERE room_id = ?').all(r.roomId).map((x) => x.user_id).filter((id) => inside.has(id));
+      assert.equal(JSON.stringify(r.members), JSON.stringify(want), `room ${r.roomId}`);
+    }
+    assert.ok(rooms.every((id) => got.rooms.some((r) => r.roomId === id)), '새 방이 모두 목록에 있음');
+    assert.ok(got.rooms.filter((r) => rooms.includes(r.roomId)).every((r) => !r.members.includes(ID.out)), '공간에서 빠진 방 구성원은 빠짐');
+    const people = {};
+    for (const id of new Set([...got.spaces, ...got.rooms].flatMap((t) => t.members || []))) {
+      const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+      let extra = {};
+      if (u?.key_replacement_proof) try { extra = { replacementProof: JSON.parse(u.key_replacement_proof) }; } catch {}
+      if (u && id !== ID.admin) people[id] = { publicKey: u.public_key, signPublicKey: u.sign_public_key, name: u.name, ...extra };
+    }
+    assert.equal(JSON.stringify(got.people), JSON.stringify(people));
+    assert.deepEqual(got.people[ID.pub].replacementProof, proof);
+    assert.ok(got.people[ID.back], '중지된 계정도 people 에 있음');
+  } finally {
+    db.prepare('UPDATE users SET status = ? WHERE id = ?').run(backStatus, ID.back);
+    db.prepare('UPDATE users SET key_replacement_proof = NULL WHERE id = ?').run(ID.pub);
+  }
+});

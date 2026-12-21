@@ -1541,6 +1541,9 @@ export function createRoomServer({
     // 번호 목록(JSON 배열)의 사람들을 한 번에 읽기. 사진 자료(photo)는 싣지 않고 있는지만(has_photo, profileOf 가 씀)
     usersByIds: db.prepare(`SELECT id, email, name, title, status_text, tone, photo_v, photo <> '' AS has_photo, status, is_admin, bot_room, directory_hidden
       FROM users WHERE id IN (SELECT value FROM json_each(?))`),
+    // 열쇠 목록의 people(keysFor)을 한 번에 읽기: 공개 열쇠·서명 열쇠·이름·재설정 증거(replacementOf)만
+    keyPeopleByIds: db.prepare(`SELECT id, name, public_key, sign_public_key, key_replacement_proof
+      FROM users WHERE id IN (SELECT value FROM json_each(?))`),
     // 사람 찾기: 숨긴 계정(directory_hidden)은 본인(마지막 ?)이 아니면 빼요.
     spaceUsers: db.prepare(`SELECT u.* FROM users u JOIN space_members sm ON sm.user_id = u.id AND sm.space_id = ?
       WHERE u.status = 'active' AND u.bot_room IS NULL AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY u.name LIMIT ?`),
@@ -1917,7 +1920,23 @@ export function createRoomServer({
     svc.onMemberRemoved(roomId, userId);
   }
   // 공간 구성원(쓸 수 있는 계정만)도 메모리에 둡니다. 지운 공간은 구성원이 없는 것으로 봅니다(아무도 못 들어감).
-  const spaceIdCache = new Map();
+  // 사람 → 그 사람의 공간 번호(지우지 않은 공간, q.mySpaces)도 메모리에 둡니다(접속 알림 받는 사람 고르기, presenceAudience).
+  // 이 값은 공간 구성원·공간 지우기가 바뀔 때만 바뀌고, 그런 곳은 모두 spaceIdCache 를 지워요. 그래서 spaceIdCache 를 지울 때(delete·clear)
+  // 함께 지워요: 지우는 곳마다 따로 부르다 하나를 빠뜨리면 지난 공간으로 알림이 가는 숨은 결함이 되므로 한 곳에 묶었어요.
+  const userSpaceCache = new Map();
+  class SpaceIdCache extends Map {
+    delete(spaceId) { userSpaceCache.clear(); return super.delete(spaceId); }
+    clear() { userSpaceCache.clear(); super.clear(); }
+  }
+  const spaceIdCache = new SpaceIdCache();
+  function userSpaces(userId) {
+    let ids = userSpaceCache.get(userId);
+    if (!ids) {
+      ids = q.mySpaces.all(userId).map((s) => s.id);
+      userSpaceCache.set(userId, ids);
+    }
+    return ids;
+  }
   function spaceIds(spaceId) {
     let ids = spaceIdCache.get(spaceId);
     if (!ids) {
@@ -5431,8 +5450,19 @@ export function createRoomServer({
   // 접속 알림은 같은 공간을 하나라도 함께 쓰는 사람에게만 보냅니다. 전체 워크스페이스는 모두가 함께 쓰므로 가입한 사람 모두에게 갑니다.
   // 본인의 기기에도 보내요: 앱은 붙을 때 /api/online 을 한 번 읽고 그 뒤로는 이 알림으로만 고쳐서, 자리를 비운 채 다시 붙은 뒤
   // (잠자기에서 깨어 잠금을 풀기 전) 돌아오면 본인 화면에는 앱을 다시 켤 때까지 "접속 안 함"으로 남았어요(test/presence.test.js).
+  // 받는 사람마다 SQL 을 묻지 않고 메모리의 공간 구성원(spaceIds)으로 골라요(접속한 사람 C명 × 공간 수의 Set 조회). spaceIds 는 쓰는 계정만 담는데,
+  // 소켓은 쓰는 계정만 붙고(usableSession) 쓸 수 없게 되면 닫히므로(changeStatus·계정 지우기) 예전 sharedSpace 질의와 받는 사람이 같아요.
+  // 옛 서비스 봇 계정(bot_room)은 소켓이 붙을 때 적어 둔 값(ws.botRoom)으로 걸러요. 순서도 예전처럼 sockets 의 순서예요.
   const presenceAudience = (userId) => {
-    return [...sockets.keys()].filter((id) => (id === userId || q.sharedSpace.get(userId, id)) && !q.userById.get(id)?.bot_room);
+    const mine = userSpaces(userId).map(spaceIds);
+    const out = [];
+    for (const [id, set] of sockets) {
+      if (id !== userId && !mine.some((members) => members.has(id))) continue;
+      let botRoom = false;
+      for (const ws of set) { botRoom = ws.botRoom; break; }
+      if (!botRoom) out.push(id);
+    }
+    return out;
   };
   // 사람의 접속 표시: 그 사람의 기기 가운데 하나라도 지금 쓰고 있으면 접속 중이에요.
   // 기기가 자리를 비웠다고 알리면(away: Mac 의 잠금·잠자기·한동안 입력 없음, 폰 앱이 뒤로 감) 그 기기는 세지 않아요.
@@ -5805,20 +5835,32 @@ export function createRoomServer({
   }
   // 그 공간·방의 구성원 번호(중지된 계정 포함). 앱이 "이 열쇠를 건넨 사람이 구성원인지" 볼 때 씁니다.
   const spaceMemberIdsAll = (spaceId) => db.prepare('SELECT user_id FROM space_members WHERE space_id = ?').all(spaceId).map((r) => r.user_id);
-  const roomMemberIdsAll = (room) => { const inside = new Set(spaceMemberIdsAll(room.space_id)); return q.memberIds.all(room.id).map((r) => r.user_id).filter((id) => inside.has(id)); };
   const keyTargetName = (kind, targetId, locale = 'ko') => (kind === 'space' ? (q.space.get(targetId)?.is_default ? errorText(locale, 'nav.allWorkspaces') : q.space.get(targetId)?.name || '') : (isDm(q.room.get(targetId)) ? errorText(locale, 'server.dm.title') : q.room.get(targetId)?.title || ''));
   // 앱이 로그인한 뒤와 열쇠가 바뀔 때마다 읽는 것: 내 공간·방의 잠긴 열쇠, 내가 건네줄 수 있는 열쇠 요청,
   // 내가 낸 열쇠 요청의 상태, 그리고 내가 맡겨 둔 "열쇠 기억"(잠긴 채로)
   function keysFor(user, locale = 'ko') {
+    // 공간 구성원은 이 요청 안에서 공간마다 한 번만 읽어요(방마다 다시 읽으면 방 1,000개 × 5,000명을 읽었어요). 결과는 예전과 같아요.
+    const spaceMemo = new Map(); // spaceId → 구성원 번호(spaceMemberIdsAll 의 순서 그대로)
+    const insideMemo = new Map(); // spaceId → 위 번호의 Set
+    const membersOfSpace = (spaceId) => {
+      let ids = spaceMemo.get(spaceId);
+      if (!ids) spaceMemo.set(spaceId, (ids = spaceMemberIdsAll(spaceId)));
+      return ids;
+    };
+    const membersOfRoom = (room) => {
+      let inside = insideMemo.get(room.space_id);
+      if (!inside) insideMemo.set(room.space_id, (inside = new Set(membersOfSpace(room.space_id))));
+      return q.memberIds.all(room.id).map((r) => r.user_id).filter((id) => inside.has(id));
+    };
     const spaces = q.mySpaces.all(user.id).map((s) => ({
-      spaceId: s.id, isDefault: !!s.is_default, ...(isOrgHome(s) ? { orgHome: true } : {}), version: s.key_version, stale: spaceStale(s), members: spaceMemberIdsAll(s.id),
+      spaceId: s.id, isDefault: !!s.is_default, ...(isOrgHome(s) ? { orgHome: true } : {}), version: s.key_version, stale: spaceStale(s), members: membersOfSpace(s.id),
       keys: q.spaceKeysOf.all(s.id, user.id).map((grant) => recipientKeyOut('space', grant)),
     }));
     const rooms = q.keyRooms.all(user.id, user.id).map((r) => ({
       // visibility: 열쇠 구조를 알려 주는 값이라 늘 'private'(어느 방이든 구성원마다 잠금). 공개 채널이어도 그렇습니다:
       // 업데이트하지 않은 옛 앱은 'public' 을 보면 방 열쇠를 공간 열쇠로 잠그고 풀려 하므로, 채널의 공개 여부는 방 정보(roomOut)로만 알립니다.
       roomId: r.id, spaceId: r.space_id, visibility: 'private', joined: !!r.joined, version: r.key_version, stale: roomStale(r),
-      members: roomMemberIdsAll({ id: r.id, space_id: r.space_id }),
+      members: membersOfRoom(r),
       keys: q.roomKeysOf.all(r.id, user.id).map((grant) => recipientKeyOut('room', grant)),
       // shared: 공개 방이던 때에 공간 열쇠로 잠가 둔 지난 번호(그때의 글을 읽는 데만 씁니다. 새로 올릴 수 없습니다).
       shared: q.roomKeysOf.all(r.id, 0).map((grant) => ({ ...recipientKeyOut('room', grant), spaceKeyVersion: grant.space_key_version })),
@@ -5840,10 +5882,13 @@ export function createRoomServer({
     }
     const trust = q.trust.get(user.id);
     // people: 위 공간·방의 구성원 모두의 열쇠 묶음. 앱이 함께 있는 사람의 열쇠를 미리 기억해 두었다가, 나중에 바뀌면(비밀번호 재설정) 알아봅니다.
+    // 사람마다 읽지 않고 한 번에 읽어요(keyPeopleByIds). 넣는 순서는 예전처럼 처음 나온 순서예요.
     const people = {};
-    for (const id of new Set([...spaces, ...rooms].flatMap((t) => t.members || []))) {
-      const u = q.userById.get(id);
-      if (u && id !== user.id) people[id] = { publicKey: u.public_key, signPublicKey: u.sign_public_key, name: u.name, ...replacementOf(u) };
+    const ids = [...new Set([...spaces, ...rooms].flatMap((t) => t.members || []))].filter((id) => id !== user.id);
+    const rows = new Map(q.keyPeopleByIds.all(JSON.stringify(ids)).map((u) => [u.id, u]));
+    for (const id of ids) {
+      const u = rows.get(id);
+      if (u) people[id] = { publicKey: u.public_key, signPublicKey: u.sign_public_key, name: u.name, ...replacementOf(u) };
     }
     return {
       publicKey: user.public_key, signPublicKey: user.sign_public_key, spaces, rooms, requests, people, serverId: deletionServerId,
@@ -9854,6 +9899,7 @@ export function createRoomServer({
       return;
     }
     ws.userId = user.id;
+    ws.botRoom = !!user.bot_room; // 옛 서비스 봇 계정 줄인지(접속 알림을 받지 않음, presenceAudience)
     ws.sid = key; // 세션 번호(토큰의 SHA-256). 로그아웃·만료 때 이 세션의 소켓을 찾아 끊습니다.
     // 폰 소켓: 폰 세션이거나 소켓 인증이 client 'mobile' 이면. AI 상태·작업 흐름 판정과 질문 맡기에서 빠지고, 접속 표시는 그대로입니다.
     ws.mobile = user.s_client === 'mobile' || hello.client === 'mobile';

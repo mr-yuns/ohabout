@@ -144,3 +144,56 @@ test('옛 소켓의 닫힘이 새 소켓보다 늦게 옴: 접속 안 함이 끼
   assert.equal(seenBy(mac3, me).at(-1), true, '본인 Mac 이 접속 중을 받음');
   for (const s of [watcher, mac3]) s.close();
 });
+
+// 받는 사람 고르기(presenceAudience)는 메모리의 공간 구성원으로 해요(설계 H3a). 예전처럼 같은 공간을 하나라도 함께 쓰는 사람과 본인만 받고,
+// 공간 구성원이 바뀌면(회사 전용으로 묶기·다시 열기) 그 뒤의 알림부터 바로 따라가야 해요(지우지 않은 캐시가 남으면 안 됨).
+test('공간을 함께 쓰지 않는 사람은 접속 알림을 받지 않고, 구성원이 바뀌면 바로 따라감', async () => {
+  const outsider = await person('사바깥'); // 다른 회사, 전체 워크스페이스만
+  const domain = 'corp-presence.example.com';
+  const ownerSignup = await call('POST', '/api/signup', { email: `owner@${domain}`, name: '아대표', password: 'password-test-1' });
+  assert.equal((await raw('PATCH', `/api/admin/users/${ownerSignup.user.id}`, { status: 'active' }, admin)).status, 200);
+  const owner = { id: ownerSignup.user.id, token: (await call('POST', '/api/login', { email: `owner@${domain}`, password: 'password-test-1' })).token };
+  assert.equal((await call('PUT', '/api/org/home', { name: 'Corp' }, owner.token)).status, 200);
+  const staffSignup = await call('POST', '/api/signup', { email: `staff@${domain}`, name: '자직원', password: 'password-test-1' });
+  assert.equal((await call('PATCH', `/api/org/users/${staffSignup.user.id}`, { status: 'active' }, owner.token)).status, 200);
+  const staff = { id: staffSignup.user.id, token: (await call('POST', '/api/login', { email: `staff@${domain}`, password: 'password-test-1' })).token };
+  assert.equal((await raw('PATCH', `/api/org/users/${staff.id}/scope`, { companyOnly: true }, owner.token)).status, 200);
+
+  const outSock = await open(outsider.token);
+  const ownerSock = await open(owner.token);
+  const staffSock = await open(staff.token);
+  await pong(staffSock);
+  await Promise.all([pong(outSock), pong(ownerSock)]);
+  assert.deepEqual(seenBy(ownerSock, staff), [true], '같은 회사 워크스페이스를 쓰는 사람은 받음');
+  assert.deepEqual(seenBy(staffSock, staff), [true], '본인도 받음');
+  assert.deepEqual(seenBy(outSock, staff), [], '공간을 함께 쓰지 않는 사람은 받지 않음');
+  // 거꾸로도 같음: 바깥 사람의 접속 바뀜은 회사 전용 직원에게 가지 않음
+  outSock.send(JSON.stringify({ type: 'presence', away: true }));
+  await pong(outSock);
+  await wait(AWAY_MS + 100);
+  await Promise.all([pong(ownerSock), pong(staffSock)]); // 받는 쪽 소켓에 먼저 보낸 사건이 다 도착하게
+  assert.deepEqual(seenBy(ownerSock, outsider).at(-1), false);
+  assert.deepEqual(seenBy(staffSock, outsider), []);
+
+  // 다시 전체 워크스페이스에 열면(공간 구성원 바뀜) 그 뒤 알림부터 바깥 사람도 받음
+  assert.equal((await raw('PATCH', `/api/org/users/${staff.id}/scope`, { companyOnly: false }, owner.token)).status, 200);
+  staffSock.send(JSON.stringify({ type: 'presence', away: true }));
+  await pong(staffSock);
+  await wait(AWAY_MS + 100);
+  await pong(outSock);
+  const got = outSock.events.filter((e) => e.type === 'presence' && e.userId === staff.id);
+  assert.deepEqual(got, [{ type: 'presence', userId: staff.id, name: '자직원', online: false }], '사건 모양은 그대로');
+  outSock.send(JSON.stringify({ type: 'presence', away: false }));
+  await pong(outSock);
+  await pong(staffSock);
+  assert.equal(seenBy(staffSock, outsider).at(-1), true);
+  // 다시 회사 전용으로 묶으면 또 받지 않음
+  assert.equal((await raw('PATCH', `/api/org/users/${staff.id}/scope`, { companyOnly: true }, owner.token)).status, 200);
+  const before = seenBy(outSock, staff).length;
+  staffSock.send(JSON.stringify({ type: 'presence', away: false }));
+  await pong(staffSock);
+  await Promise.all([pong(ownerSock), pong(outSock)]);
+  assert.equal(seenBy(ownerSock, staff).at(-1), true);
+  assert.equal(seenBy(outSock, staff).length, before, '묶은 뒤로는 받지 않음');
+  for (const s of [outSock, ownerSock, staffSock]) s.close();
+});
