@@ -17,16 +17,20 @@ import { askBotQuote, authorLabelOf } from '../../core/botName.mjs';
 import { activityPlainText } from '../../core/activityRequest.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { directOpenRequest } from '../lib/quickDecision.js';
+import { useRoomMembers } from '../lib/useRoomMembers.js';
 
 const noop = () => {};
 const EMPTY = [];
+const rosterGet = (path) => window.room.api('GET', path); // 멘션 명단(lib/useRoomMembers.js)
 
 // 스레드 옆 창: 원글과 그 아래에 달린 댓글을 보여 주고, 여기서 댓글을 이어 갑니다.
 // thread: { rootId, root, replies(불러오는 중이면 null), focusId(바로 보여 줄 댓글) }
 // agentAi: 작업 공간 에이전트 플랫폼(App 이 room:local 의 agentAi 로, lib/agentSettings.js). 티켓 초안·반영 확인·다시 조사는 이것으로, 봇에게 묻기는 봇 플랫폼(me.ai)으로 봐요.
 export default function ThreadPanel({ thread, snap, user, connected, agentAi = null, draftKey, linkPreview, bookmarkRefs = [], rewriteEnabled = false, pending = EMPTY, onRetry, onDiscard, onBookmark, reminderRefs = [], onRemind, onClose, onSend, onReact, onEdit, onDelete, onDecide, onTicket, onRedraft, onShowRoot, onToast, onOpenTask, onPage, onRetryOpen, onReadPosition, onSearch, onOpenSource, onNeedAi }) {
   const { t } = useT();
-  const { room, members, me } = snap;
+  const { room, me } = snap;
+  const roster = useRoomMembers(snap, rosterGet, user.id); // 구성원이 많은 방은 핵심 구성원 + 멘션 명단
+  const members = roster.members;
   const canPost = !!me && !room.archived && !room.dmUnavailable;
   const scroll = useRef(null);
   const stick = useRef(true);
@@ -46,7 +50,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
   const [openedAt] = useState(() => Date.now()); // 스레드를 연 때: 처음 그리는 글은 움직이지 않습니다(Message.jsx 의 fresh)
   const [botAsk, setBotAsk] = useState(null); // [봇에게 묻기]: 스레드는 인용 답장이 없어 그 메시지를 인용 블록으로 입력칸 앞에 넣어요 { nonce, quoteText }
   const ctx = useMemo(() => ({
-    user, members, names, dupNames, canPost, canInvestigate, resultTaskIds, roomId: room.id, dm: !!room.dm, threadId: thread.rootId, inThread: true, linkPreview, bookmarkRefs, reminderRefs, openedAt,
+    user, members, names, dupNames, canPost, canInvestigate, resultTaskIds, onMentionNeed: roster.want, roomId: room.id, dm: !!room.dm, threadId: thread.rootId, inThread: true, linkPreview, bookmarkRefs, reminderRefs, openedAt,
     ...(onOpenTask ? { onOpenTask: id => latest.current.onOpenTask?.(id) } : {}),
     hasAi: !!me && !!agentAi,
     ...(me && me.ai !== 'none' ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), quoteText: askBotQuote(authorLabelOf(m, members.find((x) => x.userId === m.authorId)), activityPlainText(String(m.body || ''))) }) } : {}),
@@ -74,7 +78,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
     onDiscard: (cid) => latest.current.onDiscard?.(cid),
     ...(onBookmark ? { onBookmark: (...a) => latest.current.onBookmark(...a) } : {}),
     ...(onRemind ? { onRemind: (...a) => latest.current.onRemind(...a) } : {}),
-  }), [user, members, names, dupNames, canPost, canInvestigate, agentAi, resultTaskIds, room.id, room.dm, thread.rootId, linkPreview, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, me, !!onTicket, !!onOpenTask]);
+  }), [user, members, names, dupNames, canPost, canInvestigate, agentAi, resultTaskIds, roster.want, room.id, room.dm, thread.rootId, linkPreview, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, me, !!onTicket, !!onOpenTask]);
 
   const replies = thread.replies;
   // ↑ 로 고칠 이 스레드의 내 마지막 댓글
@@ -235,7 +239,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
       {canPost && replies && (
         <div className="thread-dock">
           {myOpenRequest && <p className="hint">{t('chat.threadPanel.decisionLeft')} <button type="button" className="link-btn" onClick={() => toRequest(myOpenRequest.id)}>{t('chat.msg.qs.goDecide')}</button></p>}
-          <Composer onToast={onToast} roomId={room.id} draftKey={`${draftKey}:t${thread.rootId}`} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} threadMode focusOnOpen={thread.actionFocusNonce == null} queueOffline keyWaiting={snap?.keyState === 'waiting'} onSend={onSend} onUpEdit={upEdit} threadRoot={thread.root} botAsk={botAsk}
+          <Composer onToast={onToast} roomId={room.id} draftKey={`${draftKey}:t${thread.rootId}`} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} threadMode focusOnOpen={thread.actionFocusNonce == null} onMentionNeed={roster.want} mentionWait={roster.wait} queueOffline keyWaiting={snap?.keyState === 'waiting'} onSend={onSend} onUpEdit={upEdit} threadRoot={thread.root} botAsk={botAsk}
             onNeedAi={onNeedAi} />
         </div>
       )}

@@ -49,6 +49,7 @@ import { authorLabelOf } from '../../core/botName.mjs';
 import { activeChains } from '../../core/botChain.mjs';
 import { useRoomSvcBots } from '../lib/useServiceBots.js';
 import { useRoomBot } from '../lib/useRoomBot.js';
+import { useRoomMembers } from '../lib/useRoomMembers.js';
 import { infoTitle, roomKind, roomPlace, thisRoom } from '../../core/roomTerms.mjs';
 // 고른 글에 도착한 뒤 그 글을 가운데에 붙잡아 두는 시간: 강조가 보이는 동안(늦게 그려지는 그림·링크 카드에 밀리지 않게).
 const PIN_MS = FOUND_MS;
@@ -142,7 +143,9 @@ export function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onRev
 // preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
 export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = null }) {
   const { t } = useT();
-  const { room, members, me } = snap;
+  const { room, me } = snap;
+  const roster = useRoomMembers(snap, rosterGet, user?.id);
+  const members = roster.members;
   const thisRoomOf = thisRoom(room, '의', t); // hangul-ok: josa arg of the core helper
   const infoTitleOf = infoTitle(snap.room, t);
   const [menu, setMenu] = useState(null);
@@ -245,7 +248,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 )}
                 {room.archived && <span className="chip">{t('chat.room.archived')}</span>}
               </span>
-              <span className="room-sub">{headSub(room, members, online)}</span>
+              <span className="room-sub">{headSub(room, members, online, roster)}</span>
             </span>
           </>
         )}
@@ -298,11 +301,12 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
 const RoomHeaderMemo = memoHandlers(RoomHeader);
 
 // 머리 줄 제목 아래 한 줄: 그룹 대화는 "구성원 N명 · 봇 M"(이 대화에서 쉬지 않는 봇만), 다이렉트 메시지는 상대의 접속 상태
-function headSub(room, members, online) {
+// 핵심 구성원만 받은 방(members=lite)은 명단을 끝까지 받기 전까지 서버가 센 구성원 수예요(봇을 쓰는 사람은 핵심 구성원에 모두 있어요).
+function headSub(room, members, online, roster = null) {
   if (room.dm) return online?.has(room.dm.userId) ? tNow('chat.room.online') : tNow('chat.room.offline');
   const active = (members || []).filter((m) => !m.disabled);
   const bots = active.filter((m) => m.ai && m.ai !== 'none').length;
-  return tNow('chat.room.headSub', { n: active.length, bots, desc: room.description || '' });
+  return tNow('chat.room.headSub', { n: roster?.lite && !roster.done ? roster.total : active.length, bots, desc: room.description || '' });
 }
 
 // 처음 여는 방을 받는 동안의 자리표시: 빈 화면 대신 머리글(방 이름)과 글 자리, 입력칸 자리를 한 번 보입니다.
@@ -350,12 +354,17 @@ function followNewMessage(el, node) {
   if (node?.hasAttribute('data-reply-depth')) node.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
+// 멘션 명단 받기(Mac): 핵심 구성원만 받은 방의 구성원 모두(lib/useRoomMembers.js)
+const rosterGet = (path) => window.room.api('GET', path);
 // 채널 봇 상태를 읽는 길(Mac): 방 서버 요청과 서버 알림(lib/useRoomBot.js)
 const roomBotWays = { api: (...a) => window.room.api(...a), listen: (fn) => window.room.onEvent?.(fn) };
 
 export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, draftKey, progress, typingStore, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onSearch, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null, onOpenSvc = null }) {
   const { t } = useT();
-  const { room, members, messages, me } = snap;
+  const { room, messages, me } = snap;
+  // 구성원이 많은 방(members=lite)은 핵심 구성원 + 멘션 명단(입력칸 초점·@ 에 받음)을 합친 값이에요
+  const roster = useRoomMembers(snap, rosterGet, user.id);
+  const members = roster.members;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
   // 공지(고정된 글): 보일 글 목록과 접어 둔 기록(방마다 localStorage). 접은 뒤에 새로 고정된 글이 있을 때만 다시 보입니다(최근 공지를 내리기만 해서는 펼치지 않음, lib/notice.js).
   const notices = useMemo(() => noticeList(snap.pins), [snap.pins]);
@@ -805,7 +814,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     // 서비스 봇 진행 카드의 [확인하러 가기](주인에게만): 그 봇의 홈 탭(r3 결정 D5)
     onOpenSvcBot: onOpenSvc ? (botId) => latest.current.onOpenSvc?.(botId) : null,
     statusLine: true, // 봇 답변 대기·준비 중은 글 아래 대신 입력칸 위 상태 줄(StatusLine)에 보여요(Message.jsx MentionProgress)
-    user, members, names, dupNames, canPost, roomId: room.id, roomTitle: room.title, dm: !!room.dm, linkPreview, hasAi, canInvestigate, bookmarkRefs, reminderRefs, resultTaskIds, openedAt,
+    user, members, names, dupNames, canPost, roomId: room.id, roomTitle: room.title, dm: !!room.dm, linkPreview, hasAi, canInvestigate, bookmarkRefs, reminderRefs, resultTaskIds, openedAt, onMentionNeed: roster.want,
     onOpenTask: id => latest.current.onFlowOpen?.(id),
     // 협의 요청 카드: 받는 사람 Mac 에만 있는 봇 참고 의견(이 Mac 밖으로 나가지 않음)과 다시 묻기 대기, 수정된 질문 다시 읽기
     consultOpinionOf: (id) => latest.current.consultOpinions?.[id] || null,
@@ -862,7 +871,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       memoryOf: (msgId) => memory.filter((l) => l.msg === msgId),
       onForget: (id) => window.room.botMemoryEdit({ roomId: room.id, op: 'remove', id }).then((r) => setMemory(r.lines || [])).catch((e) => latest.current.onToast?.(e.message, null, 'error')),
     } : {}),
-  }), [user, members, names, dupNames, canPost, room.id, room.title, room.dm, room.archived, !!onAskAi, linkPreview, hasAi, botOn, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
+  }), [user, members, names, dupNames, canPost, room.id, room.title, room.dm, room.archived, !!onAskAi, linkPreview, hasAi, botOn, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom, roster.want]);
   // 봇끼리 주고받는 중인 줄기(사람 글에서 시작한 봇끼리 대화): 상태 줄에 "봇끼리 대화 중" 한 번, 대화 구성원 누구나 [멈추기]로 그 봇 호출들을 끝내요.
   const botChains = me ? activeChains(snap.messages) : [];
   const [stoppingChain, setStoppingChain] = useState(false);
@@ -1048,7 +1057,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             onCopy={copyPicked} onCancel={() => endPick()} />
         )}
         {/* 고르는 동안에는 입력칸을 숨기기만 합니다(쓰던 글·질문 설정이 그대로 남게). */}
-        {canPost && <div style={{ display: pick ? 'none' : 'contents' }}><Composer onToast={onToast} roomId={room.id} draftKey={draftKey} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} keyWaiting={snap.keyState === 'waiting'} queueOffline onSend={send} onUpEdit={upEdit} quoteReq={quoteReq} replyTo={replyTo} botAsk={botAsk} svcBots={svcRoom.bots} roomBot={roomBot.state} onReplyCancel={() => setReplyTo(null)} onNeedAi={onNeedAi} botChip={renderBotChip ? renderBotChip() : null} /></div>}
+        {canPost && <div style={{ display: pick ? 'none' : 'contents' }}><Composer onToast={onToast} roomId={room.id} draftKey={draftKey} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} keyWaiting={snap.keyState === 'waiting'} queueOffline onSend={send} onUpEdit={upEdit} quoteReq={quoteReq} replyTo={replyTo} botAsk={botAsk} svcBots={svcRoom.bots} roomBot={roomBot.state} onReplyCancel={() => setReplyTo(null)} onNeedAi={onNeedAi} onMentionNeed={roster.want} mentionWait={roster.wait} botChip={renderBotChip ? renderBotChip() : null} /></div>}
         {room.dmUnavailable && <p className="hint" role="status">{t('chat.room.dmUnavailable')}</p>}
       </div>
     </main>

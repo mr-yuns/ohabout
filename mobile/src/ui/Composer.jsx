@@ -74,7 +74,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
 // bot: 아래 줄 오른쪽 보내기 바로 앞의 내 봇 칩(BotSetup.jsx BotChip) · also: 스레드의 '채널에도 보내기' 토글(아래 줄 왼쪽)
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, offline = false, askReq = 0 }) {
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, offline = false, askReq = 0, onMentionNeed = null }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -412,10 +412,11 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           ref={setInput} className={`composer-input${draftMentionRanges(text, mentionRe).length ? ' has-marks' : ''}`} rows={1}
           onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} placeholder={thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
           onPaste={onPaste}
-          onFocus={() => setPasteTarget(true)}
+          onFocus={() => { setPasteTarget(true); onMentionNeed?.(); }}
           onBlur={() => setPasteTarget(false)}
           onChange={(e) => {
             const next = e.target.value;
+            if (onMentionNeed && next.includes('@')) onMentionNeed(); // 구성원이 많은 방: @ 를 치면 멘션 명단을 받아요(이미 받았으면 그대로)
             setText(next);
             setCaret(e.target.selectionStart ?? next.length);
           }}

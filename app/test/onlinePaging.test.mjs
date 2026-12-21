@@ -387,8 +387,8 @@ test('연 방의 공간 맞춤(App 스냅숏 경로): 팀 워크스페이스에�
   assert.equal(roomSpaceToShow(snapRoom, null, [all, { ...team, memberIds: [1] }], 7).id, 1);
   // App: 방 내용은 dmSpaces=1 로 받고(미리 받기 포함), 공간 맞춤은 목록 줄을 먼저
   const app = src('src/App.jsx');
-  assert.match(app, /api\('GET', `\/api\/rooms\/\$\{id\}\$\{query\}\$\{query \? '&' : '\?'\}dmSpaces=1`\)/);
-  assert.match(app, /api\('GET', `\/api\/rooms\/\$\{id\}\$\{query\}&dmSpaces=1`\)/);
+  assert.match(app, /api\('GET', `\/api\/rooms\/\$\{id\}\$\{query\}\$\{query \? '&' : '\?'\}dmSpaces=1&members=lite`\)/);
+  assert.match(app, /api\('GET', `\/api\/rooms\/\$\{id\}\$\{query\}&dmSpaces=1&members=lite`\)/);
   assert.match(app, /const target = roomSpaceToShow\(snap\.room, roomsRef\.current\.find\(\(r\) => r\.id === snap\.room\.id\), spaces, spaceId\);/);
   // 메인: 방을 처음 여는 읽기(?dmSpaces=1)도 예전처럼 그 방의 작업 흐름을 한 번 봄(앞뒤·최신 쪽 읽기는 건너뜀)
   const main = src('electron/main.mjs');

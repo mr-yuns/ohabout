@@ -181,10 +181,12 @@ export function applyRoomEvent(s, event, data, ctx = {}) {
     case 'member.status': return { ...s, members: s.members.map((m) => (m.userId === data.userId ? { ...m, aiStatus: data.aiStatus, aiMentionStatus: data.aiMentionStatus || 'offline', aiWhy: data.aiWhy || '' } : m)) };
     case 'member.changed': {
       const who = data.left ?? data.member?.userId;
-      if (data.left) return { ...s, members: s.members.filter((m) => m.userId !== who) };
+      // 구성원 수(members=lite 로 받은 방만 membersTotal 이 있어요)
+      const total = Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(data.memberCount) ? { membersTotal: data.memberCount } : {};
+      if (data.left) return { ...s, ...total, members: s.members.filter((m) => m.userId !== who) };
       if (!data.member) return s;
       const has = s.members.some((m) => m.userId === who);
-      return { ...s, members: has ? s.members.map((m) => (m.userId === who ? data.member : m)) : [...s.members, data.member] };
+      return { ...s, ...total, members: has ? s.members.map((m) => (m.userId === who ? data.member : m)) : [...s.members, data.member] };
     }
     case 'decision.created':
       return {

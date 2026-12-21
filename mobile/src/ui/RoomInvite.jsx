@@ -108,14 +108,34 @@ function LinkPane({ room, roomId, toast }) {
 }
 
 /** 채널 정보 시트의 [초대]로 여는 시트. members: 이미 참여 중인 사람(목록에서 뺌) */
-export default function RoomInvite({ room, roomId, info, members = [], user, open, onClose, toast, onDone }) {
+export default function RoomInvite({ room, roomId, info, members = [], lite = false, user, open, onClose, toast, onDone }) {
   const { t } = useT();
   const [mode, setMode] = useState('people');
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState([]);
   const people = usePeople(room, info?.spaceId ?? null, query);
   useEffect(() => { if (open) { setMode('people'); setQuery(''); setPicked([]); } }, [open]);
-  const inRoom = useMemo(() => new Set(members.map((m) => m.userId)), [members]);
+  // 이미 채널에 있는 사람: 핵심 구성원만 받은 방(lite, Mac 초대 창과 같음)은 찾은 사람 가운데 모르는 사람만 ids= 로 물어요(100명씩, 한 번만).
+  // 묻지 못했으면 목록에 두고(서버가 이미 구성원이면 받지 않음), 작은 방·옛 서버는 구성원 줄 그대로예요.
+  const [found, setFound] = useState(() => new Set());
+  const asked = useRef(new Set());
+  useEffect(() => {
+    if (!lite || !people.users) return;
+    const known = new Set(members.map((m) => m.userId));
+    const ask = people.users.map((u) => u.id).filter((id) => !known.has(id) && !asked.current.has(id));
+    (async () => {
+      for (let i = 0; i < ask.length; i += 100) {
+        const part = ask.slice(i, i + 100);
+        part.forEach((id) => asked.current.add(id));
+        try {
+          const r = await room.api('GET', `/api/rooms/${roomId}/members?ids=${part.join(',')}`);
+          const ids = (r?.members || []).map((m) => m.userId);
+          if (ids.length) setFound((f) => new Set([...f, ...ids]));
+        } catch { part.forEach((id) => asked.current.delete(id)); }
+      }
+    })();
+  }, [lite, people.users, members, room, roomId]);
+  const inRoom = useMemo(() => new Set([...members.map((m) => m.userId), ...found]), [members, found]);
   const shown = useMemo(() => ({ ...people, users: people.users ? people.users.filter((u) => !inRoom.has(u.id)) : people.users }), [people, inRoom]);
   const toggle = (u) => setPicked((cur) => (cur.some((p) => p.id === u.id) ? cur.filter((p) => p.id !== u.id) : [...cur, u]));
   const invite = async () => {

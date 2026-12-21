@@ -107,7 +107,7 @@ function flySend(btn) {
   btn.addEventListener('animationend', end);
 }
 
-export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null, botChip = null }) {
+export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null, botChip = null, onMentionNeed = null, mentionWait = null }) {
   const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
@@ -445,6 +445,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const slashOpen = commands.length > 0;
 
   function refreshMention(el) {
+    if (onMentionNeed && el.value.includes('@')) onMentionNeed(); // 구성원이 많은 방: @ 를 치면 멘션 명단을 받아요(이미 받았으면 그대로)
     setMention(mentionAt(el.value, el.selectionStart, members));
     if (!el.value.startsWith('/')) slashOff.current = false;
     setSlash(threadMode || slashOff.current ? null : slashAt(el.value, el.selectionStart));
@@ -684,6 +685,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // scheduleAt(ISO 시각)이 있으면 바로 보내지 않고 예약합니다(일반 메시지만). 예약하지 못하면 글을 입력칸에 되돌리고 오류를 던집니다(시각 고르기 창이 보여 줌).
   // 보내기 단추: 보내는 순간 화살표가 위로 빠져나갔다 아래에서 돌아와요(interact.css 의 .send[data-fly]). 단추의 클래스는 React 가 다시 쓰므로 속성으로 겁니다.
   const sendBtn = useRef(null);
+  const membersNow = members;
+  const othersNow = others;
   async function send(confirmed = false, scheduleAt = null) {
     // 예약 창에서 눌렀으면(scheduleAt) 보내지 못한 까닭을 그 창에 보이고 창을 닫지 않습니다(saveSchedule·ScheduleDialog).
     const stop = (why) => { if (scheduleAt) throw new Error(why); setMentionError(why); };
@@ -700,6 +703,16 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       return;
     }
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
+    // 구성원이 많은 방(핵심 구성원만 받음): 부른 이름을 맞추려고 멘션 명단을 끝까지 받을 때까지 최대 3초 기다려요(그래도 덜 받았으면 받은 만큼으로).
+    // 기다리는 동안 다시 눌러도 겹쳐 보내지 않고, 그사이 글이 바뀌었으면 보내지 않아요.
+    let members = membersNow;
+    let others = othersNow;
+    if (mentionWait && text.includes('@')) {
+      checkingConsent.current = true;
+      try { members = await mentionWait(); } finally { checkingConsent.current = false; }
+      if (!input.current || draftKeyRef.current !== draftKey || textRef.current !== text) return;
+      others = members.filter((m) => m.userId !== user.id);
+    }
     const aiResolved = resolveAiMentions(text, members, pickedAi.current, { dm });
     if (!connected && aiResolved.ids.length) { stop(t('chat.mention.offline')); return; }
     if (aiResolved.error) { stop(aiResolved.error); return; }
@@ -1090,6 +1103,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           }}
           onKeyUp={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && refreshMention(e.target)}
           onClick={(e) => refreshMention(e.target)}
+          onFocus={onMentionNeed || undefined}
           onBlur={() => timers.later(() => { setMention(null); setSlash(null); }, 120)}
           onKeyDown={onKeyDown} />
         {rewritePreview && (

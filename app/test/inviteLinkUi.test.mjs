@@ -82,7 +82,7 @@ test('r3: 초대할 사람은 줄을 골라요. 역할 칸과 [사람 초대]는
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../src/dialogs/RoomDialogs.jsx', import.meta.url), 'utf8');
   const dlg = src.slice(src.indexOf('export function InviteDialog'), src.indexOf('export function ArtifactDialog'));
-  assert.match(dlg, /<UserSearch autoFocus spaceId=\{snap\.room\.spaceId\} picked=\{picked\?\.id \?\? null\} onPick=\{pick\} canPick=/);
+  assert.match(dlg, /<UserSearch autoFocus spaceId=\{snap\.room\.spaceId\} picked=\{picked\?\.id \?\? null\} onPick=\{pick\} onUsers=\{checkUsers\} canPick=/);
   assert.equal((dlg.match(/<RoleField /g) || []).length, 1);
   assert.equal((dlg.match(/<BusyButton /g) || []).length, 1);
   assert.match(dlg, /\{picked && \(\n\s*<div className="invite-pick-foot">/);

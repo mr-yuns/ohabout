@@ -104,7 +104,7 @@ export function ChipChoice({ value, onChange, presets, placeholder = tNow('room.
 // 이름·메일·직무로 사람을 찾습니다. spaceId 를 주면 그 공간 구성원 안에서만 찾습니다.
 // source 를 주면 그 주소에서 찾습니다(공간에 넣을 사람 찾기처럼 대상이 다를 때).
 // onPick 을 주면 canPick(u) 인 줄 전체가 고르는 단추예요(picked: 고른 사람 번호). 고른 뒤 할 일은 목록 아래에서(채널 초대).
-export function UserSearch({ exclude = [], renderAction = () => null, onPick = null, canPick = () => true, picked = null, placeholder = tNow('room.dlg.searchPh'), autoFocus, spaceId, source, refreshKey, emptyText = tNow('room.dlg.noInvitable'), online }) {
+export function UserSearch({ exclude = [], renderAction = () => null, onPick = null, canPick = () => true, picked = null, placeholder = tNow('room.dlg.searchPh'), autoFocus, spaceId, source, refreshKey, emptyText = tNow('room.dlg.noInvitable'), online, onUsers = null }) {
   const { t } = useT();
   const [q, setQ] = useState('');
   const [result, setResult] = useState(null);
@@ -126,6 +126,7 @@ export function UserSearch({ exclude = [], renderAction = () => null, onPick = n
   const current = result?.path === path && result.refreshKey === refreshKey && result.attempt === attempt ? result : null;
   const users = current?.users;
   const list = (users || []).filter((u) => !exclude.includes(u.id));
+  useEffect(() => { if (users && onUsers) onUsers(users); }, [users]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="user-search">
       <div className="search-field"><Icon.Search size={16} /><input ref={input} autoFocus={autoFocus} value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} aria-label={t('room.dlg.searchPeople')} /></div>
@@ -379,7 +380,24 @@ export function InviteDialog({ snap, space, onClose }) {
   // 줄을 고르면 목록 아래에 역할 칸 하나 + [사람 초대] 하나(r3): 줄마다 칸·단추를 두지 않아요.
   const [picked, setPicked] = useState(null);
   const [role, setRole] = useState('');
-  const memberIds = snap.members.map((m) => m.userId);
+  // 이미 채널에 있는 사람: 핵심 구성원만 받은 방(members=lite)은 찾은 사람 가운데 모르는 사람만 ids= 로 물어요(100명씩, 한 번만).
+  // 묻지 못했으면 고를 수 있게 두고(서버가 이미 구성원이면 받지 않음), 작은 방·옛 서버는 구성원 줄 그대로예요.
+  const [known, setKnown] = useState(() => new Set(snap.members.map((m) => m.userId)));
+  const asked = useRef(new Set());
+  const memberIds = { includes: (id) => known.has(id) };
+  const checkUsers = async (users) => {
+    if (!snap.membersLite) return;
+    const ask = users.map((u) => u.id).filter((id) => !known.has(id) && !asked.current.has(id));
+    for (let i = 0; i < ask.length; i += 100) {
+      const part = ask.slice(i, i + 100);
+      part.forEach((id) => asked.current.add(id));
+      try {
+        const r = await window.room.api('GET', `/api/rooms/${snap.room.id}/members?ids=${part.join(',')}`);
+        const found = (r?.members || []).map((m) => m.userId);
+        if (found.length) setKnown((k) => new Set([...k, ...found]));
+      } catch { part.forEach((id) => asked.current.delete(id)); }
+    }
+  };
   const pick = (u) => { setError(''); setPicked(u); setRole(''); };
   async function invite(u) {
     setError('');
@@ -400,7 +418,7 @@ export function InviteDialog({ snap, space, onClose }) {
         { value: 'link', label: t('room.dlg.modeLink') },
       ]} />
       <div hidden={mode !== 'people'}>
-        <UserSearch autoFocus spaceId={snap.room.spaceId} picked={picked?.id ?? null} onPick={pick} canPick={(u) => !done.includes(u.id) && !memberIds.includes(u.id)} renderAction={(u) => (
+        <UserSearch autoFocus spaceId={snap.room.spaceId} picked={picked?.id ?? null} onPick={pick} onUsers={checkUsers} canPick={(u) => !done.includes(u.id) && !memberIds.includes(u.id)} renderAction={(u) => (
           done.includes(u.id) ? <span className="row-note ok"><Icon.Check size={14} />{t('room.dlg.invited')}</span>
             : memberIds.includes(u.id) ? <span className="row-note">{t('room.dlg.inChannel')}</span>
             : null

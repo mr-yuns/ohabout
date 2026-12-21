@@ -82,5 +82,5 @@ test('판정 기록 알림(decision.created): 방 내용의 판정 목록과 요
   assert.match(on, /setSnap\(s => s && !s\.root \? \{ \.\.\.s, decisions: \[d, \.\.\.\(s\.decisions \|\| \[\]\)\.filter\(x => x\.requestId !== d\.requestId\)\] \} : s\);/);
   assert.match(on, /setMessages\(\(list\) => list\.map\(\(x\) => \(x\.id === d\.requestId \? \{ \.\.\.x, decision: d \} : x\)\)\);/);
   // 방 내용을 처음 읽을 때 판정 목록을 함께 받아 둬요(알림이 고칠 바탕)
-  assert.match(screen, /setSnap\(\{ room: out\.room, members: out\.members, tasks: out\.tasks, artifacts: out\.artifacts, decisions: out\.decisions,/);
+  assert.match(screen, /setSnap\(\{ room: out\.room, members: out\.members, membersLite: out\.membersLite, membersTotal: out\.membersTotal, tasks: out\.tasks, artifacts: out\.artifacts, decisions: out\.decisions,/);
 });

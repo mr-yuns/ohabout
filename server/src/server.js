@@ -1208,6 +1208,13 @@ export function createRoomServer({
     members: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? ORDER BY m.joined_at`),
     memberFull: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND m.user_id = ?`),
     memberIds: db.prepare('SELECT user_id, from_id FROM members WHERE room_id = ?'),
+    // 핵심 구성원(설계 H5): 꼭 넣을 사람(?2, 나를 맨 앞) 먼저, 그다음 역할이 있거나 봇을 쓰는 사람을 joined_at 순으로 ?3 명까지
+    membersCore: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ?1 AND (m.user_id IN (SELECT value FROM json_each(?2)) OR m.role != '' OR m.ai != 'none')
+      ORDER BY m.user_id = ?4 DESC, m.user_id IN (SELECT value FROM json_each(?2)) DESC, m.joined_at, m.user_id LIMIT ?3`),
+    // 구성원 쪽(joined_at, user_id 순서, 색인 members_room_joined)
+    membersPage: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? ORDER BY m.joined_at, m.user_id LIMIT ?`),
+    membersPageAfter: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND (m.joined_at, m.user_id) > (?, ?) ORDER BY m.joined_at, m.user_id LIMIT ?`),
+    membersByIds: db.prepare(`SELECT m.*, u.name, u.email, u.title, u.status_text, u.tone, u.photo_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND m.user_id IN (SELECT value FROM json_each(?))`),
     memberCount: db.prepare('SELECT COUNT(*) AS n FROM members WHERE room_id = ?'),
     member: db.prepare('SELECT * FROM members WHERE room_id = ? AND user_id = ?'),
     upsertMember: db.prepare(`INSERT INTO members (room_id, user_id, role, ai, ai_status, last_read_id, joined_at, from_id, thread_floor, ai_chosen) VALUES (?, ?, ?, ?, 'offline', ?, ?, ?, ?, ?)
@@ -4278,7 +4285,66 @@ export function createRoomServer({
   }
 
   // dmSpaces: 1:1 대화면 room.dm.spaceIds 를 함께(GET /api/rooms/:id?dmSpaces=1, 방 목록 줄과 같은 값. 매개변수가 없는 응답은 예전 그대로)
-  function roomSnapshot(roomId, userId, { around = null, latest = false, limit = null, dmSpaces = false } = {}) {
+  // 구성원이 많은 방의 스냅숏(GET /api/rooms/:id?members=lite, 설계 H5): 1:1 대화·작업 흐름 방이 아니고 MEMBERS_INLINE 명보다 많으면
+  // members 를 핵심 구성원(나, 역할이 있거나 봇을 쓰는 사람, 이번 글 창·할 일·기다리는 요청·판정·고정 글에 나오는 사람)으로 줄여요.
+  // 나머지는 GET /api/rooms/:id/members 로 받아요(멘션 명단 fields=mention, 구성원 칸 쪽). 흐름 방은 작업 흐름 계산이 구성원 전체를 쓰므로 늘 전체예요.
+  const MEMBERS_INLINE = 300;
+  const MEMBERS_CORE_MAX = 500;
+  const MEMBER_PAGE_DEFAULT = 200; // 구성원 칸(사람이 스크롤하는 목록)
+  const MEMBER_PAGE_MAX = 200;
+  const MENTION_PAGE_DEFAULT = 1000; // 멘션 명단(가벼운 줄, 끝까지 이어 받음)
+  const MENTION_PAGE_MAX = 1000;
+  const MEMBER_IDS_MAX = 100;
+  const MEMBER_CURSOR = ['str', 'int']; // joined_at, user_id
+  function liteMembers(room, userId, snap) {
+    const total = q.memberCount.get(room.id).n;
+    if (isDm(room) || room.flow || total <= MEMBERS_INLINE) return { total, members: null };
+    const want = new Set([userId]);
+    const add = (id) => { if (Number.isSafeInteger(id) && id > 0) want.add(id); };
+    for (const m of snap.messages) { add(m.authorId); add(m.targetUserId); for (const id of m.thread?.participants || []) add(id); }
+    for (const p of snap.pins || []) add(p.authorId);
+    for (const t of snap.tasks) { add(t.ownerId); add(t.createdBy); }
+    for (const r of snap.openRequests) { add(r.authorId); add(r.targetUserId); }
+    for (const d of snap.decisions) if (d) add(d.decidedBy);
+    const rows = q.membersCore.all(room.id, JSON.stringify([...want]), MEMBERS_CORE_MAX, userId)
+      .sort((a, b) => (a.joined_at < b.joined_at ? -1 : a.joined_at > b.joined_at ? 1 : a.user_id - b.user_id));
+    return { total, members: rows.map((m) => memberOut(m, userId, room.id, false)) };
+  }
+  // 멘션 명단의 가벼운 줄: 입력칸 @ 목록·직접 친 이름 해석·칠할 이름에 쓰는 칸만(봇 계산은 봇을 쓰는 사람만, memberOut 과 같은 값)
+  const mentionMemberOut = (m, roomId) => ({
+    userId: m.user_id, name: m.name, title: m.title, role: m.role, disabled: m.user_status !== 'active', ai: m.ai,
+    ...(m.bot_alias ? { botAlias: m.bot_alias } : {}), aiMentionStatus: effectiveAiMentionStatus(m.user_id, roomId, m.ai), botMention: botMentionOf(m.user_id, roomId, m.ai),
+  });
+  // GET /api/rooms/:id/members: 구성원 쪽(limit 기본·최대 200), fields=mention 이면 가벼운 줄(limit 기본·최대 1000), ids= 면 그 가운데 구성원인 사람(최대 100).
+  // 구성원만 받아요(visibleRoom). 커서는 자리(joined_at, user_id)만 담고 범위는 그 방이에요. 줄은 스냅숏의 members 와 같은 사람·같은 모양이에요.
+  function roomMembersPage(room, user, sp) {
+    const dm = isDm(room);
+    if (sp.has('ids')) {
+      if (sp.has('limit') || sp.has('cursor') || sp.has('fields')) throw badPeople();
+      const parts = String(sp.get('ids')).split(',');
+      if (parts.length > MEMBER_IDS_MAX || parts.some((x) => !/^[1-9][0-9]{0,15}$/.test(x) || !Number.isSafeInteger(Number(x)))) throw badPeople();
+      const ids = [...new Set(parts.map(Number))];
+      const byId = new Map(q.membersByIds.all(room.id, JSON.stringify(ids)).map((m) => [m.user_id, m]));
+      return { members: ids.filter((id) => byId.has(id)).map((id) => memberOut(byId.get(id), user.id, room.id, dm)) };
+    }
+    const fields = sp.get('fields');
+    if (fields !== null && fields !== 'mention') throw badPeople();
+    const light = fields === 'mention';
+    const limit = readLimit(sp, light ? { def: MENTION_PAGE_DEFAULT, max: MENTION_PAGE_MAX } : { def: MEMBER_PAGE_DEFAULT, max: MEMBER_PAGE_MAX });
+    const scope = `members:${room.id}`;
+    const after = decodeCursor(sp.get('cursor'), scope, MEMBER_CURSOR);
+    const rows = after ? q.membersPageAfter.all(room.id, after[0], after[1], limit + 1) : q.membersPage.all(room.id, limit + 1);
+    const hasMore = rows.length > limit;
+    const items = hasMore ? rows.slice(0, limit) : rows;
+    const last = items.at(-1);
+    return {
+      members: items.map((m) => (light ? mentionMemberOut(m, room.id) : memberOut(m, user.id, room.id, dm))),
+      total: q.memberCount.get(room.id).n,
+      next: hasMore && last ? encodeCursor(scope, [last.joined_at, last.user_id]) : null,
+      hasMore: !!(hasMore && last),
+    };
+  }
+  function roomSnapshot(roomId, userId, { around = null, latest = false, limit = null, dmSpaces = false, lite = false } = {}) {
     const room = visibleRoom(roomId, userId);
     const me = q.member.get(roomId, userId);
     const floor = floorOf(roomId, userId);
@@ -4291,7 +4357,7 @@ export function createRoomServer({
     const { messages, hasMore, hasNewer } = win;
     const pref = q.pref.get(userId, roomId);
     const viewer = me && !isDm(room) ? q.userById.get(userId) : null;
-    return {
+    const snap = {
       // 서버의 지금 시각: 기다리는 시간(단계에 들어온 뒤 5분 등)을 이 Mac 의 시계가 아니라 서버 기준으로 셉니다.
       now: now(),
       // othersEver(3a-2): 이 방에 나 말고 다른 사람이 있었던 적이 있는지(지금·예전 구성원, 다른 사람이 쓴 글·할 일, 만든 사람).
@@ -4323,6 +4389,12 @@ export function createRoomServer({
         return { id: m.id, roomId, kind: m.kind, authorId: m.author_id, targetUserId: m.target_user_id, body: m.body, keyVersion: m.key_version, ...(meta.questionId ? { questionId: meta.questionId } : {}), ...(meta.direct ? { direct: true } : {}), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {createdAt:m.created_at}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
       }),
     };
+    if (!lite) return snap;
+    // members=lite: 핵심 구성원으로 줄였으면 membersLite, 늘 membersTotal(줄이지 않았으면 members 그대로예요)
+    const { total, members } = liteMembers(room, userId, snap);
+    if (members) { snap.members = members; snap.membersLite = true; }
+    snap.membersTotal = total;
+    return snap;
   }
 
   // 지금 방 열쇠로 잠근 것만 받습니다. 구성원이 빠져 열쇠를 바꿔야 하는 방("바꿔야 함" 표시)이거나 지난 번호의 열쇠로 잠근 글이면
@@ -8281,7 +8353,11 @@ export function createRoomServer({
         visibleRoom(roomId, user.id);
         return messageWindow(roomId, { before, after, limit }, user.id);
       }
-      return roomSnapshot(roomId, user.id, { around: Number(url.searchParams.get('around')) || null, latest: url.searchParams.get('latest') === '1', limit, dmSpaces: url.searchParams.get('dmSpaces') === '1' });
+      return roomSnapshot(roomId, user.id, { around: Number(url.searchParams.get('around')) || null, latest: url.searchParams.get('latest') === '1', limit, dmSpaces: url.searchParams.get('dmSpaces') === '1', lite: url.searchParams.get('members') === 'lite' });
+    }),
+    R('GET', '/api/rooms/(\\d+)/members', (req, b, [id], url) => {
+      const user = auth(req);
+      return roomMembersPage(visibleRoom(Number(id), user.id), user, url.searchParams);
     }),
     R('PATCH', '/api/rooms/(\\d+)', T((req, b, [id]) => {
       const user = auth(req);

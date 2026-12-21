@@ -24,6 +24,7 @@ import { wsDeskText } from '../../core/workspaceText.mjs';
 import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { unsupportedText } from '../lib/soloList.js';
 import { useT } from '../lib/i18n.jsx';
+import { useRoomMembers } from '../lib/useRoomMembers.js';
 
 const TERMINAL_AIS = new Set(['claude', 'codex']); // 공식 CLI 로 세션을 이어 여는 플랫폼(main.mjs terminalLaunch 'resume')
 
@@ -34,6 +35,9 @@ export function deskTermBlock({ ai, has, working }, t) {
   if (working) return wsDeskText(t).termBusy;
   return '';
 }
+
+// 멘션 명단(구성원이 많은 방, lib/useRoomMembers.js)
+const rosterGet = (path) => window.room.api('GET', path);
 
 /**
  * skey: 탭 번호(그 세션의 홈 줄 키) · channel: { roomId, title, dm, workspace } · sessionAi: 누른 작업의 플랫폼 · rowName: 목록 줄의 작업 이름(세션 이름이 없을 때)
@@ -82,7 +86,10 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
   const place = { title: room?.title ?? channel.title, dm };
   const archived = !!room?.archived;
   const meId = snap?.me?.userId ?? null;
-  const others = useMemo(() => askableMembers(snap?.members || [], { meId, activeOnly: true }), [snap?.members, meId]);
+  // 구성원이 많은 방(members=lite)은 핵심 구성원 + 멘션 명단(질문 받을 사람을 모두 고를 수 있게, lib/useRoomMembers.js)
+  const roster = useRoomMembers(snap, rosterGet, meId);
+  useEffect(() => { roster.want?.(); }, [roster.want]);
+  const others = useMemo(() => askableMembers(roster.members, { meId, activeOnly: true }), [roster.members, meId]);
   const chan = useMemo(() => ({
     roomId, meId, dm: !!dm, draftKey, allowContext: room?.kind === 'feature', members: others, ShareBox: archived || !snap ? null : ShareBox,
     onShare: (text, opts) => window.room.aiShare(roomId, text, opts),

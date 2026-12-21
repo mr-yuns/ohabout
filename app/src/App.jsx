@@ -151,6 +151,7 @@ import { useSpaceOnline } from './lib/onlineCount.js';
 import { toastMs, toastTone } from './lib/toast.js';
 import { badgeAllowed, badgeCount } from '../electron/notifyRules.mjs';
 import { createRoomFeed } from './lib/roomFeed.js';
+import { resetRoster, roomMemberEvent } from './lib/useRoomMembers.js';
 import { expiredNotice } from './lib/notices.js';
 import { updateAskText } from './lib/confirmText.js';
 import { latestGate, latestListRead } from './lib/latest.js';
@@ -1198,7 +1199,7 @@ export default function App() {
     if (!keepMarker) freshOpen.current.add(id);
     let use;
     try {
-      const [snapshot, here] = await Promise.all([api('GET', `/api/rooms/${id}${query}${query ? '&' : '?'}dmSpaces=1`), window.room.local(id)]);
+      const [snapshot, here] = await Promise.all([api('GET', `/api/rooms/${id}${query}${query ? '&' : '?'}dmSpaces=1&members=lite`), window.room.local(id)]);
       // 기본 폴더는 메인 프로세스가 기존 연결·유효성·CLI 방을 판정해 적용합니다.
       // 응답은 현재 방의 room:local 이므로, 유효한 기본값이 있으면 바로 그 상태로 그려
       // 폴더 선택 모달이 다시 뜨지 않게 하고, 옛 클라이언트에서는 기존 상태를 보존합니다.
@@ -1710,6 +1711,7 @@ export default function App() {
     setNavigationReady(false);
     roomFeed.current?.close(); // 옛 계정의 방 목록 받기는 닫아요(늦게 온 답이 바꾸지 않게, 다음 계정은 새로 만듦)
     roomFeed.current = null;
+    resetRoster(); // 옛 계정의 멘션 명단도(방 번호가 겹칠 수 있어요)
     roomsRef.current = [];
     setRoomsState([]);
     setRoomsPage({ partial: false, loading: false, failed: false });
@@ -1970,7 +1972,7 @@ export default function App() {
       if ((cached && !cached.stale) || previewLoads.current.has(id) || (fail && (fail.timer || fail.count > PREVIEW_RETRY.length))) continue;
       previewLoads.current.add(id);
       const query = cached ? freshQuery(cached.snap, cache.view(id), true) : '?latest=1';
-      Promise.all([api('GET', `/api/rooms/${id}${query}&dmSpaces=1`), cached ? cached.local : window.room.local(id)]).then(([s, local]) => {
+      Promise.all([api('GET', `/api/rooms/${id}${query}&dmSpaces=1&members=lite`), cached ? cached.local : window.room.local(id)]).then(([s, local]) => {
         // 그사이 이 대화를 포커스 칸에서 열었으면 그쪽(loadRoom)이 맞춥니다.
         if (gen !== sessionGen.current || revision !== blockRevision.current || currentRef.current === id) return;
         const cur = cache.peek(id);
@@ -2478,12 +2480,15 @@ export default function App() {
         const recount = (list) => list && list.map((r) => (r.id === roomId ? { ...r, memberCount: memberCountAfter(r.memberCount, data, { known }) } : r));
         setRooms(recount);
         setArchived(recount);
+        // 핵심 구성원만 받은 방(members=lite)의 멘션 명단·구성원 칸도 같은 사람을 고쳐요(lib/useRoomMembers.js)
+        if (data.left || data.member) roomMemberEvent(roomId, data.member || { userId: who }, !!data.left);
         if (roomId !== currentRef.current) return;
         setSnap((s) => {
           if (!s || s.room.id !== roomId) return s;
-          if (data.left) return { ...s, members: s.members.filter((m) => m.userId !== who) };
+          const total = Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(data.memberCount) ? { membersTotal: data.memberCount } : {};
+          if (data.left) return { ...s, ...total, members: s.members.filter((m) => m.userId !== who) };
           const has = s.members.some((m) => m.userId === who);
-          return { ...s, members: has ? s.members.map((m) => (m.userId === who ? data.member : m)) : [...s.members, data.member] };
+          return { ...s, ...total, members: has ? s.members.map((m) => (m.userId === who ? data.member : m)) : [...s.members, data.member] };
         });
         return;
       }

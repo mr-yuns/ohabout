@@ -37,6 +37,7 @@ import { useConnNotice } from './connNotice.js';
 import { useSharedSettings } from './sharedSettings.js';
 import { alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
+import { resetRoster, roomMemberEvent } from '@app/lib/useRoomMembers.js';
 import { useTheme } from './theme.js';
 import { I18nProvider, useT } from '@app/lib/i18n.jsx';
 import { loadLocale, localeLoadFailed, onLocaleLoadError, t as tNow } from '@core/i18n/index.mjs';
@@ -249,6 +250,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       setStack([HOME]);
       roomFeed.current?.close(); // 다른 계정의 늦은 답이 목록을 바꾸지 않게
       roomFeed.current = null;
+      resetRoster(); // 멘션 명단도(방 번호가 겹칠 수 있어요)
       setRoomsState([]);
       setRoomsPage({ partial: false, loading: false, failed: false });
       setSpaces([]);
@@ -412,6 +414,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
         setSpaces((list) => spacesAfterMembers(list, m));
         setRooms((list) => roomsAfterMembers(list, m));
         if (membersTouchMe(m, room.user?.id)) soon(undefined, true); // 공간에 들어가면 그 공간의 오래된 방도 들어와요(첫 쪽 끝부터 다시)
+      }
+      // 구성원이 많은 방(members=lite)의 멘션 명단·구성원 칸도 같은 사람을 고쳐요(Mac App.jsx 와 같음, @app/lib/useRoomMembers.js)
+      if (m?.type === 'event' && m.event === 'member.changed' && (m.data?.left || m.data?.member?.userId)) {
+        roomMemberEvent(Number(m.roomId), m.data.member || { userId: m.data.left }, !!m.data.left);
       }
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
       if (m?.type === 'event' && m.event === 'member.changed' && m.data?.removed === true && m.data.left === room.user?.id) {

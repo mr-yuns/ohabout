@@ -1724,6 +1724,8 @@ function migrateRoomLatest(db, rcols) {
     END`);
   // 방 목록의 바깥 반복을 내 구성원 줄로 돌려요(지금은 rooms_space 로 내 공간의 모든 방을 훑음).
   db.exec('CREATE INDEX IF NOT EXISTS members_user ON members(user_id, room_id)');
+  // 방 구성원 쪽 받기(GET /api/rooms/:id/members, 설계 H5): joined_at, user_id 순서로 커서 자리부터 읽어요.
+  db.exec('CREATE INDEX IF NOT EXISTS members_room_joined ON members(room_id, joined_at, user_id)');
   // 한 번만: 이미 있는 글로 채워요. meta 의 표시로 다시 하지 않아요(그 뒤의 글은 트리거가 받음).
   if (!db.prepare("SELECT 1 AS x FROM meta WHERE key = 'rooms_active_1'").get()) {
     db.exec('BEGIN');
