@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, BusyButton, Icon } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Icon, WorkSpin } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { SvcAskRow, SvcAvatar, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import { PermissionChip, PlatformModelChip, TargetChip, useSaveBotSettings } from './ServiceBotChips.jsx';
@@ -320,7 +320,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
                         {runAsks.map((x) => <SvcAskRow key={x.id} a={x} full busy={askBusy} primary={runAsks.length === 1} onReply={reply} />)}
                       </div>
                     )
-                    : <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><i className="spin" aria-hidden="true" />{a?.step || t('bots.head.working')}</>}</div>}
+                    : <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><WorkSpin size="md" />{a?.step || t('bots.head.working')}</>}</div>}
                 </BotSays>
               )}
               {['done', 'failed', 'cancelled'].includes(r.state) && (

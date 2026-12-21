@@ -3,7 +3,7 @@
 // 상태는 서버가 정하고(무작위·점수·차례), 화면은 lib/games.js 의 보관소에서 판 번호가 큰 것을 그려요. 본인 몫의 비밀은 메모리에만 둬요.
 // 폰은 같은 규칙(lib/games.js)으로 mobile/src/ui/Game.jsx 를 따로 그려요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, BusyButton, Confirm, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Seg, SlideGroup, Toggle } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Confirm, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Seg, SlideGroup, Toggle, WorkSpin } from '../ui.jsx';
 import { GAME_CATALOG, GAME_GROUPS, GAMES_PER_ROOM, GAME_TITLE_MAX, LIVE_STATUSES, catalogState, gameModule } from '../../core/games/index.mjs';
 import {
   cancelLine, fairness, fairnessText, gameActions, gamePostError, gameFoot, gameName, gamePill, gamePreviewLine, gameRecordKind, gameRequest, gameResultText, refreshGame, remainingMs, runGameAction, setupDefaults, setupDesc, setupModeHint,
@@ -35,7 +35,7 @@ export { GameIcon };
 
 /** 상태 알약 일곱 가지: 모집 중 n/m · 진행 중 · 내 차례 · 판정 중(알약 없이 스피너+글자) · 멈춤 · 끝 · 취소됨 */
 export function GamePill({ pill }) {
-  if (pill.key === 'judging') return <span className="game-pill judging"><i className="spin sm accent" aria-hidden="true" />{pill.label}</span>;
+  if (pill.key === 'judging') return <span className="game-pill judging"><WorkSpin />{pill.label}</span>;
   return <span className={`game-pill ${pill.key}`}>{pill.label}</span>;
 }
 
@@ -254,7 +254,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
           <div className="game-ref">
             <span>{isSecretGame(meta.type) ? t('games.gameUi.host') : t('games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" />
             <b>{refereeBotName}</b>{game.referee.ai && <span className="plat-inline"><PlatformIcon id={game.referee.ai} label={aiLabelOf(game.referee.ai) || game.referee.ai} size={12} />{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
-            {!game.consentRequired && game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span>}
+            {!game.consentRequired && game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><WorkSpin />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span>}
           </div>
         )}
       </div>

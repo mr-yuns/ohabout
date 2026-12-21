@@ -856,6 +856,7 @@ export default {
     macChanged: '연결할 Mac이 바뀌었어요. 새 작업을 다시 열어 주세요.',
     macOld: 'Mac을 최신 버전으로 업데이트해야 이 작업의 모델을 선택할 수 있어요.',
     request: '맡길 일',
+    newTaskWith: '새 작업 · {name}',
     requestPh: '{label}에게 맡길 일을 입력해 주세요',
     runAgentAria: '실행할 에이전트',
     connectFirst: 'Mac의 에이전트 연결에서 쓸 에이전트를 먼저 연결해 주세요.',

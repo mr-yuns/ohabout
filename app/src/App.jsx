@@ -4071,7 +4071,7 @@ export default function App() {
         start={startCard} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
-        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
+        <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} onSpaceOpen={space?.isDefault && snap.room.spaceId ? () => switchSpace(snap.room.spaceId, { keepRoom: true }) : null} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
           onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}

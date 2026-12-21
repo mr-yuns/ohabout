@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BusyButton, Chip, Icon } from '../ui.jsx';
+import { BusyButton, Chip, Icon, WorkSpin } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { clock, dateText, fileSize, outcomeLabel, OUTCOME_TONE, handFormatted } from '../lib/format.js';
 import { t } from '../../core/i18n/index.mjs';
@@ -146,7 +146,7 @@ export default function AiTaskCard({ e, roomId, dm = null, working, onJump, onTo
 
       {live && !stale && (
         <div className="ai-task-wait" role="status">
-          <i className="spin sm" aria-hidden="true" /><span>{e.status === 'queued' ? t('ai.task.queued') : t('ai.task.running')}</span>
+          <WorkSpin /><span>{e.status === 'queued' ? t('ai.task.queued') : t('ai.task.running')}</span>
           <button type="button" className="btn text sm" onClick={cancel}>{t('ai.ask.giveUp')}</button>
         </div>
       )}

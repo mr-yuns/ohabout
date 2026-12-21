@@ -1037,9 +1037,12 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, paneShown 
   // 입력칸 칩의 왼쪽 칸(플랫폼). 새 작업: 연결한 대화 에이전트(고르면 같은 폴더에서 그 플랫폼의 새 작업으로 바뀌고, 칸은 그대로 열려 있어요),
   // 그 아래 터미널로 여는 에이전트, 맨 아래 이전 작업 가져오기·에이전트 연결. [새 작업]이 '전체'에서 연 새 작업이면 칸을 바로 펼쳐요(pickAi).
   // 시작한 작업: 플랫폼은 그대로(칩에 자물쇠), 칸에는 지금 플랫폼 하나와 안내 한 줄만. 모델·추론 강도 등은 바꿀 수 있어요.
+  // 새 작업 화면은 위 히어로(마크 타일·"단둘이 일해요" 문구)가 플랫폼을 말하므로 칩은 이름 없이 마크 · 모델 · 강도(hideName, 잠그지 않음).
+  // 칩에서 플랫폼을 바꾸면 switchStartAi 가 그 플랫폼의 새 시작 탭으로 바꿔 끼워 히어로도 함께 바뀌어요.
   const platform = startPage ? {
     key: 'solo-start',
     head: t('ai.chat.platformHead'),
+    hideName: true,
     openNow: pickAi,
     onOpened: onPickAiUsed,
     items: () => [

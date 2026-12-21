@@ -680,7 +680,7 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-diff > .add { background: var(--ok-bg, rgba(46, 160, 67, .12)); color: var(--ok-ink, var(--ink)); }
 .svc-diff > .del { background: var(--danger-bg); color: var(--danger-ink); text-decoration: line-through; text-decoration-color: currentColor; }
 .svc-diff > small { display: block; padding: 4px 10px; }
-.svc-file-h b.plain { font: 650 var(--fs-ui) var(--font, inherit); }
+.svc-file-h b.plain { font: 600 var(--fs-ui) var(--font, inherit); }
 .svc-upkeep-row { display: flex; align-items: center; gap: 14px; padding: 11px 16px; border-top: 1px solid var(--line-soft); font-size: var(--fs-meta); }
 .svc-upkeep-at { flex: none; width: 110px; color: var(--sub); }
 .svc-upkeep-text { flex: 1; min-width: 0; color: var(--ink); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -708,3 +708,10 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-sethub-sec + .svc-sethub-sec { border-top: 1px solid var(--line-soft); }
 .svc-sethub-h { padding: 16px 16px 0; font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
 .svc-sethub-sec > .svc-scroll { flex: none; min-height: 0; overflow: visible; }
+
+/* 일하는 중 O 고리(loading.css F)는 점 반지름·지름을 --spin-s 로 계산해요: 위에서 줄인 스피너 상자 크기에 맞춰 고리도 같이 줄여요 */
+.svc-row-end .spin.work { --spin-s: 12px; }
+.svc-st .spin.work { --spin-s: 10px; }
+.svc-line-icon .spin.work { --spin-s: 14px; }
+.svc-waitline .spin.work { --spin-s: 13px; }
+.svc-runcard-h .spin.work { --spin-s: 14px; }

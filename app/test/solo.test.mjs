@@ -241,6 +241,10 @@ test('일하는 중: 이어 넣기는 내 말 그대로, 끝난 뒤 보내기는
   await until(() => t.solo.log(key).some((e) => e.type === 'error'));
   const stopped = t.solo.log(key).find((e) => e.type === 'error');
   assert.deepEqual([stopped.stopped, stopped.text], [true, '작업을 멈췄어요.']);
+  // 끼워 넣은 자리(lib/steerOrder.js): 그 차례·그때 마지막 조각을 남기고, 그 차례의 마지막 줄(멈춘 줄)에 자리 목록
+  const spots = t.solo.log(key).filter((e) => e.steered);
+  assert.deepEqual(spots.map((e) => [e.streamId, e.afterPart]), [[stopped.streamId, 'p1'], [stopped.streamId, 'p1']]);
+  assert.deepEqual(stopped.steers, spots.map((e) => ({ id: e.id, after: 'p1' })));
   assert.equal(t.disk.logs.readLog().length, 0);
   assert.equal(t.orch.live.snapshot(key).queue[0].held, true);
   assert.equal(calls.length, 1);

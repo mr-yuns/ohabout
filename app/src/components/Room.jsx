@@ -8,7 +8,7 @@ import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import FlowBar from './FlowBar.jsx';
-import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
+import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, WorkSpin, useEscape } from '../ui.jsx';
 import { LINE_DOT } from '../lib/flow.js';
 import { revealDecision } from '../lib/decisionView.js';
 import { dayLabel, progressText, shortWhen, dupNameSet, supportsAgentWork } from '../lib/format.js';
@@ -140,7 +140,7 @@ export function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onRev
 
 // 대화 머리 줄. 분할·나란히 놓인 칸의 미리보기(ChatPreview, preview)도 같은 부품을 써서, 칸을 눌러 실제 대화가 되어도 얼굴·제목·부제·도구 자리가 같아요.
 // preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
-export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = null }) {
+export function RoomHeader({ preview = false, spaceName, onSpaceOpen = null, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onSearch, flowLine = null, noticeCount = 0, onShowNotice = null, onToast, svcCount = null }) {
   const { t } = useT();
   const { room, members, me } = snap;
   const thisRoomOf = thisRoom(room, '의', t); // hangul-ok: josa arg of the core helper
@@ -173,7 +173,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
   useLayoutEffect(() => {
     const el = head.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    // 첫 그림 전에 바로 재요: ResizeObserver 를 기다리면 몇 프레임 동안 '넓은 머리 줄'로 그려져, 나눈 칸을 오갈 때 워크스페이스 이름(space-tag)이 번쩍였어요(2026-12-16 소유자 영상).
+    // 첫 그림 전에 바로 재요: ResizeObserver 를 기다리면 몇 프레임 동안 '넓은 머리 줄'로 그려져, 나눈 칸을 오갈 때 워크스페이스 이름(지금은 제목 앞 경로)이 번쩍였어요(2026-12-16 소유자 영상).
     const cs = getComputedStyle(el);
     setHeadW(Math.round(el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)));
     const ro = new ResizeObserver(([entry]) => setHeadW(Math.round(entry.contentRect.width)));
@@ -183,7 +183,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
   // 머리글 너비만으로 정한 줄임(headerFit)으로도 제목 줄이 넘치면(서비스 봇 칩·별·자물쇠가 함께 있는 좁은 칸) 칩 글이 중간에서 잘리지 않게
   // 그리기 전에 한 단계씩 더 줄여요: 단계 이름 → 할 일 수. 너비·제목·칩 내용이 바뀌면 처음부터 다시 재요.
   const nrow = useRef(null);
-  const fitKey = `${headW}|${room.title}|${stage.n}|${flowLine?.counts?.done ?? ''}/${flowLine?.counts?.total ?? ''}|${svcCount ?? ''}|${noticeCount}|${!!info.favorite}|${!!info.muted}|${!!room.archived}`;
+  const fitKey = `${headW}|${spaceName || ''}|${room.title}|${stage.n}|${flowLine?.counts?.done ?? ''}/${flowLine?.counts?.total ?? ''}|${svcCount ?? ''}|${noticeCount}|${!!info.favorite}|${!!info.muted}|${!!room.archived}`;
   const [tight, setTight] = useState({ key: '', level: 0 });
   const level = tight.key === fitKey ? tight.level : 0;
   // 제목의 최소 폭(shell.css 6em)은 제목이 그보다 짧으면 제목 길이까지만: 짧은 이름 뒤에 빈칸이 생기지 않게
@@ -215,6 +215,12 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
             <span className="room-ttl">
               {/* 제목 줄: 이름 · 즐겨찾기(윤곽선 별) · 표시 · 이름 바꾸기(마우스를 올릴 때) · 진행 단계 칩이 제목 바로 뒤에 이어져요(시안 chat.room) */}
               <span className="room-nrow" ref={nrow}>
+                {/* 전체 워크스페이스에서 볼 때만 제목 앞 경로(워크스페이스 › 채널). 이름이 길면 경로 쪽을 먼저 줄이고(최대 120px), 머리가 좁으면 숨겨요(fit.spaceTag).
+                    워크스페이스 이름을 누르면 채널은 그대로 두고 그 워크스페이스로 바꿔요(미리보기 칸은 누르지 않는 글자만). */}
+                {spaceName && fit.spaceTag && (onSpaceOpen && !preview
+                  ? <button type="button" className="room-crumb" title={t('chat.room.openSpace', { name: spaceName })} onClick={onSpaceOpen}>{spaceName}</button>
+                  : <span className="room-crumb" title={spaceName}>{spaceName}</span>)}
+                {spaceName && fit.spaceTag && <span className="room-crumb-sep" aria-hidden="true">›</span>}
                 <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
                 {/* ☆·🔕 는 상태 표시만(누르는 단추가 아님, U-029): 채운 별·말풍선. 바꾸기는 ⋯ 방 동작 목록 하나에서 */}
                 {info.favorite && !room.dm && <span className="head-meta fav" role="img" title={t('chat.room.favoriteMark')} aria-label={t('chat.room.favoriteMark')}><Icon.Star size={14} filled /></span>}
@@ -231,7 +237,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 {room.kind === 'feature' && (
                   <button className={`stage-chip${fit.stageLabel ? '' : ' n-only'}`} onClick={(e) => setStageMenu(e.currentTarget)} title={t('chat.room.viewStages')} aria-haspopup="menu" aria-expanded={!!stageMenu}
                     aria-label={flowLine ? t('flow.bar.ariaClosed', { aria: flowLine.aria }) : undefined}>
-                    {flowLine && ((LINE_DOT[flowLine.tone] || LINE_DOT.idle).spin ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={(LINE_DOT[flowLine.tone] || LINE_DOT.idle).tone} />)}
+                    {flowLine && ((LINE_DOT[flowLine.tone] || LINE_DOT.idle).spin ? <WorkSpin /> : <Dot tone={(LINE_DOT[flowLine.tone] || LINE_DOT.idle).tone} />)}
                     <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stageLabelOf(stage, t)}</span>}
                     {fit.count && flowLine?.counts?.total > 0 && <span className="stage-count">{`${flowLine.counts.done}/${flowLine.counts.total}`}</span>}
                     <Icon.Down size={11} />
@@ -249,7 +255,6 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
             </span>
           </>
         )}
-        {spaceName && fit.spaceTag && <span className="space-tag">{spaceName}</span>}
       </div>
       <div className="room-tools no-drag">
         {/* 구성원 얼굴 묶음은 두지 않아요: 구성원은 옆 칸(▯) › 채널 정보에 있고, 수는 제목 아래 부제에 있어요(P2) */}
@@ -353,7 +358,7 @@ function followNewMessage(el, node) {
 // 채널 봇 상태를 읽는 길(Mac): 방 서버 요청과 서버 알림(lib/useRoomBot.js)
 const roomBotWays = { api: (...a) => window.room.api(...a), listen: (fn) => window.room.onEvent?.(fn) };
 
-export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, draftKey, progress, typingStore, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onSearch, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null, onOpenSvc = null }) {
+export default function Room({ onDm, topStrip = null, views, spaceName, onSpaceOpen = null, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, draftKey, progress, typingStore, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onSearch, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null, onOpenSvc = null }) {
   const { t } = useT();
   const { room, members, messages, me } = snap;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
@@ -951,7 +956,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeaderMemo spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcOn && !room.archived ? svcRoom.bots.length : null} />
+      <RoomHeaderMemo spaceName={spaceName} onSpaceOpen={onSpaceOpen} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onSearch={onSearch} flowLine={flowFolded ? flowLine : null} noticeCount={noticeFolded ? notices.length : 0} onShowNotice={showNotice} onToast={onToast} svcCount={svcOn && !room.archived ? svcRoom.bots.length : null} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}

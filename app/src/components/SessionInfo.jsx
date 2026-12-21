@@ -2,7 +2,7 @@
 // 구획: 환경 · 컨텍스트 · 커넥터 · 결과물 · 변경 사항 · 백그라운드 작업. 구획 자료는 lib/sessionInfo.js 가 만들고, 구획마다 접기는 이 Mac 에 기억합니다.
 // 열고 닫기는 부른 쪽의 토글 단추(눌린 모양)로 하고, 칸 안에는 따로 닫기를 두지 않습니다.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Icon, IconButton, LoadingText, Tip, useEscape } from '../ui.jsx';
+import { Icon, IconButton, LoadingText, Tip, WorkSpin, useEscape } from '../ui.jsx';
 import FilePreview from './FilePreview.jsx';
 import { PlatformIcon } from './AgentIcon.jsx';
 import PullRefresh from './PullRefresh.jsx';
@@ -329,7 +329,7 @@ function TaskRows({ tasks, empty, canStop, stop }) {
     {!tasks.running.length && !tasks.ended.length && <p className="hint">{empty ? t('session.info.noTasks') : t('session.info.subOnly')}</p>}
     {tasks.running.map((task) => (
       <div key={task.id} className="sinfo-row sinfo-task">
-        <i className="spin sm" role="img" aria-label={t('session.info.running')} />
+        <WorkSpin label={t('session.info.running')} />
         <span className="sinfo-grow"><span className="sinfo-name">{task.title || TASK_KIND[task.kind] || TASK_KIND.shell}</span>{task.note && <span className="sinfo-note">{task.note}</span>}</span>
         {task.ms > 0 && <span className="sinfo-state">{elapsed(task.ms)}</span>}
         {canStop && task.taskId && <IconButton label={t('session.info.stopTask')} busyLabel={t('session.info.stopping')} onClick={() => stop(task)}><Icon.Close size={12} /></IconButton>}

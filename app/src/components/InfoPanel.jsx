@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PaneBack from './PaneBack.jsx';
-import { Avatar, BusyButton, Chip, Confirm, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
+import { Avatar, BusyButton, Chip, Confirm, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, WorkSpin } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
 import { GuideEditButton, GuideSection } from './Guide.jsx';
@@ -320,7 +320,7 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
                     )}
                     {m.ai !== 'none' && !m.disabled && (
                       <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
-                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
+                        {aiMentionStatus(m) === 'busy' ? <WorkSpin /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m)}</span>
                       </span>
                     )}
                   </li>

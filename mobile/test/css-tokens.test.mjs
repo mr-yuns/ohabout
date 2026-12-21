@@ -50,8 +50,9 @@ test('mobile.css 는 color-mix 로 만든 폰 고유 변수의 고정색을 @sup
   for (const v of ['--fill', '--field', '--sep', '--bar-bg', '--bar-bg-grouped', '--press']) assert.match(sup, new RegExp(`${v}:`), v);
 });
 
-test('폰이 공용 토큰·글꼴을 mobile.css 보다 먼저 읽음', () => {
+test('폰이 공용 토큰을 mobile.css 보다 먼저 읽음(글꼴은 기기 기본 글꼴이라 글꼴 파일을 읽지 않음)', () => {
   const main = readFileSync(dir('../src/main.jsx'), 'utf8');
   const at = (k) => main.indexOf(k);
-  assert.ok(at("@app/theme/fonts.css") >= 0 && at("@app/theme/tokens.css") > at("@app/theme/fonts.css") && at("./mobile.css") > at("@app/theme/tokens.css"));
+  assert.ok(at("@app/theme/tokens.css") >= 0 && at("./mobile.css") > at("@app/theme/tokens.css"));
+  assert.equal(at("fonts.css"), -1);
 });

@@ -29,11 +29,11 @@ test('작업 줄 꼬리: 기다림 꼬리표(승인·답), 진행 중 지난 시
     const html = renderToStaticMarkup(React.createElement(TaskList, { rows, onOpen() {}, waiting, now }));
     assert.match(html, /<span class="task-tail wait">승인 기다림<\/span>/);
     assert.match(html, /<span class="task-tail wait">답 기다림<\/span>/);
-    assert.match(html, /class="task-tail busy"><span class="spin md accent"[^>]*><\/span>1시간 5분<\/span>/);
+    assert.match(html, /class="task-tail busy"><i class="spin md work"[^>]*>(<b style="[^"]+"><\/b>){6}<\/i>1시간 5분<\/span>/);
     assert.match(html, /aria-label="승인 줄[^"]*승인 기다림/);
     assert.match(html, /aria-label="도는 줄[^"]*진행 중 1시간 5분/);
     assert.doesNotMatch(html, /aria-label="승인 줄[^"]*5분/, '기다림이 진행 중보다 먼저');
-    assert.equal([...html.matchAll(/class="spin md accent"/g)].length, 2, '진행 중 두 줄(시간을 아는 줄·모르는 줄)에 스피너');
+    assert.equal([...html.matchAll(/class="spin md work"/g)].length, 2, '진행 중 두 줄(시간을 아는 줄·모르는 줄)에 일하는 중 O 고리');
   });
 });
 

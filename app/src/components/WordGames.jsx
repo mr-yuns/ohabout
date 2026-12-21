@@ -13,6 +13,7 @@ import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { SlideGroup } from '../ui/slide.jsx';
 import './wordGames.css';
+import { WorkSpin } from '../ui.jsx';
 
 const BTN = {
   mac: { base: 'btn sm', primary: 'btn sm primary', text: 'btn text sm' },
@@ -20,7 +21,9 @@ const BTN = {
 };
 // 모집 중 카드의 한 줄(무엇을 하게 되는지): 사전 games.wordUi.openNote.<종류>
 const OPEN_NOTE_TYPES = ['wordchain', 'choseong', 'quiz', 'twenty'];
+// 사람이 누른 단추의 처리 중은 C 스피너(강조색 호), AI 심판이 판정하는 중인 줄은 일하는 중 O 고리(loading.css F)예요.
 const Spin = () => <i className="spin sm accent" aria-hidden="true" />;
+const Work = () => <WorkSpin />;
 
 /** 말놀이 카드 몸. api(method, path, body): 방 서버 호출. toast(글, 종류). members: 방 구성원 줄(심판 바꾸기). */
 // dm: 게임이 있는 방의 종류(room.dm, 모르면 null → 종류 없는 말)
@@ -81,7 +84,7 @@ export function WordBody({ game, meta, nameOf, face, meId, live, now, api, toast
       </> : null}
       {game.state?.vote && game.status === 'running' ? <VotePanel {...common} /> : null}
       {/* 출제는 늘, 판정은 20초가 넘으면 한 줄(판정 중인 말은 종류별 몸에 이미 보여요) */}
-      {judging && (judging.make || judging.slow) ? <p className="word-judging" role="status"><Spin />{judging.slow ? t('games.word.judging.slowLine', { text: judging.text }) : judging.text}</p> : null}
+      {judging && (judging.make || judging.slow) ? <p className="word-judging" role="status"><Work />{judging.slow ? t('games.word.judging.slowLine', { text: judging.text }) : judging.text}</p> : null}
       {game.status === 'ended' && game.type !== 'twenty' ? <p className="game-result">{wordResultText(game, nameOf)}</p> : null}
       {game.status === 'ended' && game.type !== 'twenty' ? <Scores game={game} nameOf={nameOf} face={face} meId={meId} /> : null}
     </div>
@@ -198,7 +201,7 @@ function Wordchain({ game, nameOf, face, meId, live, busy, send, b }) {
         <ol className="word-chain" aria-label={t('games.wordUi.chainAria')}>
           {chain.length > recent.length ? <li className="more">{t('games.wordUi.more', { n: chain.length - recent.length })}</li> : null}
           {recent.map((c, i) => <li key={`${c.w}-${i}`}><b>{c.w}</b><small>{nameOf(c.by)}</small></li>)}
-          {pending ? <li className="pending"><b>{pending.word}</b><small>{game.consentRequired || game.status === 'paused' ? t('games.wordUi.waitJudge') : <><Spin />{t('games.wordUi.judgingNow')}</>}</small></li> : null}
+          {pending ? <li className="pending"><b>{pending.word}</b><small>{game.consentRequired || game.status === 'paused' ? t('games.wordUi.waitJudge') : <><Work />{t('games.wordUi.judgingNow')}</>}</small></li> : null}
         </ol>
       ) : null}
       {last && game.status !== 'ended' ? (
@@ -280,7 +283,7 @@ function Quiz({ game, nameOf, meId, live, busy, send, b, joined }) {
           <p className="word-note">{t(mineDone ? 'games.wordUi.answeredMine' : 'games.wordUi.answeredCount', { a: (st.answered || []).length, b: (game.players || []).length })}</p>
         </div>
       ) : null}
-      {!game.consentRequired && String(game.phase).startsWith('judging-') ? <p className="word-judging" role="status"><Spin />{t('games.word.judging.grading', { name: game.referee ? nameOf(game.referee.userId) : '' })}</p> : null}
+      {!game.consentRequired && String(game.phase).startsWith('judging-') ? <p className="word-judging" role="status"><Work />{t('games.word.judging.grading', { name: game.referee ? nameOf(game.referee.userId) : '' })}</p> : null}
       {shown ? <QuizReveal item={shown} format={st.format} meId={meId} nameOf={nameOf} /> : null}
       {game.status === 'ended' && st.past?.length ? <QuizReveal item={st.past[st.past.length - 1]} format={st.format} meId={meId} nameOf={nameOf} /> : null}
     </>
@@ -321,7 +324,7 @@ function Twenty({ game, nameOf, meId, live, busy, send, b }) {
           {log.slice(-5).map((l, i) => (
             <li key={i} className={l.answer}><span className="q">{l.kind === 'guess' ? t('games.wordUi.guessQ') : 'Q'}</span><span className="t">{l.text}<small>{nameOf(l.by)}</small></span><b>{TWENTY_ANSWER_NAMES[l.answer] || ''}</b></li>
           ))}
-          {pending ? <li className="pending"><span className="q">{pending.task === 'judge_guess' ? t('games.wordUi.guessQ') : 'Q'}</span><span className="t">{pending.text}<small>{nameOf(pending.userId)}</small></span><b>{game.consentRequired || game.status === 'paused' ? t('games.wordUi.waitAnswer') : <><Spin />{t('games.wordUi.answering')}</>}</b></li> : null}
+          {pending ? <li className="pending"><span className="q">{pending.task === 'judge_guess' ? t('games.wordUi.guessQ') : 'Q'}</span><span className="t">{pending.text}<small>{nameOf(pending.userId)}</small></span><b>{game.consentRequired || game.status === 'paused' ? t('games.wordUi.waitAnswer') : <><Work />{t('games.wordUi.answering')}</>}</b></li> : null}
         </ol>
       ) : null}
       {game.status === 'ended' && game.result && !game.result.stopped ? (
