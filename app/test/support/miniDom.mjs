@@ -1,5 +1,5 @@
 // react-dom 이 그릴 수 있을 만큼만 흉내 낸 작은 문서(실제 DOM 도구 없이 '같은 요소가 남는지·포커스가 그대로인지'를 볼 때).
-// 요소 만들기·붙이기·떼기·속성·글자·포커스·이벤트 듣기만 있어요. 화면 위치·스타일 계산은 없어요.
+// 요소 만들기·붙이기·떼기·속성·글자·포커스·이벤트 듣기, 간단한 선택자 찾기만 있어요. 화면 위치·스타일 계산은 없어요.
 export function miniDom() {
   const doc = {
     nodeType: 9, nodeName: '#document', activeElement: null, hidden: false,
@@ -37,10 +37,28 @@ export function miniDom() {
       set textContent(v) { for (const c of [...this.childNodes]) this.removeChild(c); if (v !== '' && v != null) this.appendChild(makeText(v)); },
       get className() { return this.attrs.class || ''; }, set className(v) { this.attrs.class = String(v); },
       querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
-      querySelectorAll(sel) { const tag = sel.toUpperCase(); const out = []; const walk = (n) => { for (const c of n.childNodes || []) { if (c.tagName === tag) out.push(c); walk(c); } }; walk(this); return out; },
+      querySelectorAll(sel) { const out = []; const walk = (n) => { for (const c of n.childNodes || []) { if (c.nodeType === 1 && matches(c, sel)) out.push(c); walk(c); } }; walk(this); return out; },
+      get isConnected() { for (let x = this; x; x = x.parentNode) if (x === doc.body) return true; return false; },
     }));
     return n;
   }
+  // 시험에 쓰는 선택자만: tag, .class, [a], [a="v"], :not([a]) / :not([a="v"]), 쉼표 묶음
+  function matches(node, sel) {
+    return sel.split(',').some((one) => {
+      const str = one.trim();
+      const tag = str.match(/^[a-z]+/)?.[0];
+      if (tag && node.tagName !== tag.toUpperCase()) return false;
+      const rest = str.slice(tag ? tag.length : 0);
+      for (const [, cls] of rest.replace(/\[[^\]]*\]/g, '').matchAll(/\.([\w-]+)/g)) if (!String(node.attrs.class || '').split(/\s+/).includes(cls)) return false;
+      for (const [, not, k, v] of rest.matchAll(/(:not\()?\[([\w-]+)(?:="([^"]*)")?\]\)?/g)) {
+        const has = k in node.attrs && (v === undefined || String(node.attrs[k]) === v);
+        if (not ? has : !has) return false;
+      }
+      return true;
+    });
+  }
+  doc.querySelectorAll = (sel) => doc.body.querySelectorAll(sel);
+  doc.querySelector = (sel) => doc.body.querySelectorAll(sel)[0] || null;
   doc.body = makeEl('body');
   doc.documentElement = makeEl('html');
   const view = { document: doc, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {}, getComputedStyle: () => ({}) };

@@ -260,11 +260,16 @@ test('다시 생기지 않게: 다시 하기 계열 문구는 \'↻ + 글자\' �
   assert.deepEqual(found, ONE_TARGET, '부품 밖 예외가 바뀌면 CLASSIFY.md 와 이 표를 함께 고쳐요');
 });
 
+// first(처음 하는 일이라 ↻ 없음)를 쓰는 곳: 새로 쓰면 이 목록과 CLASSIFY.md 의 `first` 줄을 함께 고쳐요(늘 ↻ 없는 다시 하기 단추를 막아요).
+const FIRST_SITES = ['app/src/components/Message.jsx', 'mobile/src/ui/InviteSheet.jsx'];
+
 test('다시 생기지 않게: ↻ 만 있는 단추, 아이콘과 글자가 따로 눌리는 구조, 링크 모양 다시 하기 단추 없음', () => {
+  const firstAt = [];
   for (const file of screens) {
     const src = read(file);
     assert.doesNotMatch(src, /\bRetryIcon\b|retry-icon/, `${file}: 아이콘만 있던 옛 부품`);
     assert.doesNotMatch(src, /<RetryButton\b(?:=>|[^>])*\sfirst(?:[\s/>]|=\{true\})/, `${file}: first(↻ 없음)는 '처음 하는 일'일 때만 조건으로(늘 ↻ 없는 다시 하기 단추 금지)`);
+    for (const m of src.matchAll(/<RetryButton\b(?:=>|[^>])*\sfirst=/g)) firstAt.push(`${file}:${src.slice(0, m.index).split('\n').length}`);
     assert.doesNotMatch(src, /<IconButton\b(?:=>|[^>])*>\s*<Icon\.Refresh\b/, `${file}: ↻ 만 있는 아이콘 단추`);
     assert.doesNotMatch(src, /<button\b(?:=>|[^>])*>\s*(?:\{[^{}]*\?\s*<i[^>]*>\s*)?<Icon\.Refresh size=\{\d+\} \/>(?:<\/i>\s*:\s*<Icon\.Refresh size=\{\d+\} \/>\})?\s*<\/button>/, `${file}: 글자 없는 ↻ 단추`);
     assert.doesNotMatch(src, /<Icon\.Refresh\b[^>]*\/>\s*(?:<\/i>)?\s*<\/(?:button|IconButton|BusyButton|Busy)>\s*\{?[^<]{0,60}<(?:button|BusyButton|Busy|RetryButton)\b/, `${file}: ↻ 단추와 글자 단추가 나란히(따로 눌림)`);
@@ -272,6 +277,8 @@ test('다시 생기지 않게: ↻ 만 있는 단추, 아이콘과 글자가 따
       assert.match(m[1] ?? m[2], /^btn\b/, `${file}: RetryButton 은 btn 체계(링크 모양 금지)`);
     }
   }
+  assert.deepEqual([...new Set(firstAt.map((at) => at.replace(/:\d+$/, '')))].sort(), [...FIRST_SITES].sort(), `first 를 쓰는 곳이 바뀌었어요(${firstAt.join(', ')}). '처음 하는 일'인지 보고 FIRST_SITES·CLASSIFY.md 를 함께 고쳐요`);
+  assert.equal(firstAt.length, FIRST_SITES.length, `first 는 파일마다 한 곳(${firstAt.join(', ')})`);
   // ↻ 그림을 쓰는 곳 목록: 새 자리는 '↻ + 글자 한 단추'인지 보고 더해요
   const icons = {};
   for (const file of screens) {
@@ -310,7 +317,6 @@ const SITES = {
   'app/src/components/AppStrips.jsx': [1, 0],
   'app/src/components/Attach.jsx': [1, 0],
   'app/src/components/Auth.jsx': [3, 0],
-  'app/src/components/ChannelUpdates.jsx': [0, 1],
   'app/src/components/ChatDesk.jsx': [0, 1],
   'app/src/components/Composer.jsx': [1, 0],
   'app/src/components/ConsultCard.jsx': [1, 0],

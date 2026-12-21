@@ -18,6 +18,7 @@ const bundle = async (entry, name) => {
 };
 const owner = await bundle('app/src/lib/noticeOwner.js', 'owner.mjs');
 const ui = await bundle('app/src/ui.jsx', 'ui.mjs');
+const { default: AppNotice } = await bundle('app/src/components/AppNotice.jsx', 'notice.mjs');
 const React = (await import('react')).default;
 const { act } = await import('react');
 const h = React.createElement;
@@ -79,6 +80,7 @@ function makeDoc() {
     removeEventListener(type, fn) { winListeners[type] = (winListeners[type] || []).filter((f) => f !== fn); },
   };
   doc.defaultView = view;
+  doc.fire = (type, e = {}) => { for (const fn of [...(listeners[type] || [])]) fn(e); };
   const key = (k, shift = false) => {
     const e = { key: k, shiftKey: shift, prevented: false, preventDefault() { this.prevented = true; } };
     for (const fn of [...(listeners.keydown || [])]) fn(e);
@@ -107,6 +109,41 @@ test('띠를 품을 창: 맨 위 aria-modal 창 하나만 aria-owns 로 띠를 �
   assert.equal(under.getAttribute('aria-owns'), null);
   under.append(band);
   assert.equal(owner.syncNoticeOwner(doc), null, '띠가 이미 창 안이면 품지 않음');
+});
+
+test('띠 지켜보기: 문서 전체가 아니라 body 바로 아래 넣고 빼기·aria-modal/inert·포커스 옮김만 보고, 창이 열리고 닫히면 다시 정함', () => {
+  const { doc, view, el } = makeDoc();
+  const observers = [];
+  view.MutationObserver = class { constructor(fn) { this.fn = fn; this.opts = null; observers.push(this); } observe(target, opts) { this.target = target; this.opts = opts; } disconnect() { this.off = true; } };
+  view.requestAnimationFrame = (fn) => { fn(); return 0; }; // 바로 그려요(시험)
+  const band = el('div', { id: owner.NOTICE_ID }, el('button', {}));
+  doc.body.append(band);
+  const stop = owner.watchNoticeOwner(doc);
+  const children = observers.find((o) => o.opts.childList);
+  const attrs = observers.find((o) => o.opts.attributes);
+  assert.deepEqual(children.opts, { childList: true }, '넣고 빼기는 body 바로 아래만(subtree 없음)');
+  assert.equal(children.target, doc.body);
+  assert.deepEqual(attrs.opts, { subtree: true, attributes: true, attributeFilter: ['aria-modal', 'inert'] }, '속성은 창 여닫기에 쓰는 둘만');
+  // body 바로 아래에 붙는 창(Mac Modal·폰 Sheet): 붙으면 품고, 떨어지면 지움
+  const sheet = el('div', { role: 'dialog', 'aria-modal': 'true' });
+  doc.body.append(sheet);
+  children.fn([{ type: 'childList' }]);
+  assert.equal(sheet.getAttribute('aria-owns'), 'app-notice', 'body 에 붙은 창이 띠를 품음');
+  sheet.setAttribute('inert', '');
+  attrs.fn([{ type: 'attributes' }]);
+  assert.equal(sheet.getAttribute('aria-owns'), null, '닫히는 중(inert)이면 놓음');
+  sheet.remove();
+  children.fn([{ type: 'childList' }]);
+  // 앱 안 깊은 곳에 그리는 창(Mac 설정 FullPage·폰 밀려 들어온 화면): 열리면 포커스가 창 안으로 가니 focusin 으로 잡음
+  const page = el('div', { role: 'dialog', 'aria-modal': 'true' }, el('input', {}));
+  doc.body.append(el('div', { class: 'app' }, el('div', {}, page)));
+  doc.fire('focusin');
+  assert.equal(page.getAttribute('aria-owns'), 'app-notice', '앱 안 창이 열려 포커스가 들어가면 품음');
+  stop();
+  assert.ok(children.off && attrs.off, '멈추면 지켜보기를 끊음');
+  assert.equal(page.getAttribute('aria-owns'), null);
+  doc.fire('focusin');
+  assert.equal(page.getAttribute('aria-owns'), null, '멈춘 뒤의 포커스 옮김은 무시');
 });
 
 test('띠 지켜보기: 멈추면 품은 표시를 지우고, DOM 없는 곳에서는 아무것도 하지 않음', () => {
@@ -145,7 +182,7 @@ async function withTrap(t, { band: withBand = true } = {}) {
   return { doc, key, opener, bandBtn, a, b, box, closed: () => closed, unmount: () => act(async () => r.unmount()) };
 }
 
-test('Mac 포커스 가둠: 창이 품은 띠의 \'↻ 새로고침\'이 Tab 차례(띠 → 창 안 → 띠)에 들고, Esc·닫을 때 돌려주기는 그대로', async (t) => {
+test('Mac 포커스 가둠: 창이 품은 띠의 \'↻ 새로고침\'이 Tab 차례 맨 뒤(창 안 → 띠 → 창 안 처음, 낭독 순서와 같음)에 들고, Esc·닫을 때 돌려주기는 그대로', async (t) => {
   const w = await withTrap(t);
   assert.equal(w.doc.activeElement, w.a, '열면 처음 포커스는 창 안 첫 칸(띠가 아님)');
   w.doc.activeElement = w.b;
@@ -163,7 +200,7 @@ test('Mac 포커스 가둠: 창이 품은 띠의 \'↻ 새로고침\'이 Tab 차
   assert.ok(!e.prevented, '창 안 칸 사이는 브라우저 차례 그대로');
   w.doc.activeElement = w.opener;
   w.key('Tab');
-  assert.equal(w.doc.activeElement, w.bandBtn, '창·띠 밖에 있던 포커스는 차례의 처음(띠)으로');
+  assert.equal(w.doc.activeElement, w.a, '창·띠 밖에 있던 포커스는 차례의 처음(창 안 첫 칸, 띠가 아님)으로');
   w.bandBtn.focus();
   w.key('Escape');
   assert.equal(w.closed(), 1, '띠 단추에 있어도 Esc 는 맨 위 창을 닫음');
@@ -185,9 +222,44 @@ test('Mac 포커스 가둠: 띠가 없으면(품지 않으면) 예전과 같이 
   assert.equal(w.doc.activeElement, w.opener);
 });
 
+test('띠가 사라질 때: 포커스가 띠 단추에 있었으면 품던 창의 첫 칸으로, 품은 창이 없으면 예전 그대로(body)', async (t) => {
+  const { mountMini } = await import('./support/miniDom.mjs');
+  const m = await mountMini(t, act);
+  const notice = { kind: 'fail', tone: 'warn', text: '' };
+  const make = (tag, attrs = {}) => { const n = m.doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const modal = make('div', { role: 'dialog', 'aria-modal': 'true', 'aria-owns': 'app-notice' });
+  const close = make('button', { disabled: '' });
+  const first = make('input');
+  modal.appendChild(close);
+  modal.appendChild(first);
+  m.doc.body.appendChild(modal);
+  await m.render(h(AppNotice, { notice, onRefresh() {} }));
+  const refresh = m.container.querySelector('button');
+  refresh.focus();
+  await m.render(h(AppNotice, { notice: null, onRefresh() {} }));
+  assert.equal(m.container.querySelector('button'), null, '띠가 사라짐');
+  assert.equal(m.doc.activeElement, first, '품던 창의 첫 칸(꺼진 단추는 건너뜀)으로');
+
+  // 품은 창이 없으면 옮기지 않음
+  modal.removeAttribute('aria-owns');
+  await m.render(h(AppNotice, { notice, onRefresh() {} }));
+  m.container.querySelector('button').focus();
+  await m.render(h(AppNotice, { notice: null, onRefresh() {} }));
+  assert.equal(m.doc.activeElement, m.doc.body, '품은 창이 없으면 예전 그대로');
+
+  // 포커스가 띠 밖이었으면 건드리지 않음
+  modal.setAttribute('aria-owns', 'app-notice');
+  await m.render(h(AppNotice, { notice, onRefresh() {} }));
+  const other = make('button');
+  m.doc.body.appendChild(other);
+  other.focus();
+  await m.render(h(AppNotice, { notice: null, onRefresh() {} }));
+  assert.equal(m.doc.activeElement, other);
+});
+
 test('띠는 Mac·폰이 같은 부품(AppNotice)으로 그리고, 띠에 id 를 주어 창이 품을 수 있게 함', () => {
   const src = fs.readFileSync(new URL('app/src/components/AppNotice.jsx', root), 'utf8');
-  assert.match(src, /<div id=\{NOTICE_ID\} className=\{`app-notice /);
+  assert.match(src, /<div ref=\{band\} id=\{NOTICE_ID\} className=\{`app-notice /);
   assert.match(src, /watchNoticeOwner\(document\)/);
   assert.match(fs.readFileSync(new URL('mobile/src/ui/MobileApp.jsx', root), 'utf8'), /import AppNotice from '@app\/components\/AppNotice\.jsx'/);
 });

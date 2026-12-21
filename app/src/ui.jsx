@@ -141,10 +141,11 @@ export function useFocusTrap(ref, containFocus = false) {
       // 맨 위 창은 연 순서가 아니라 화면에 그려진 순서로 정합니다(권한 확인 창은 먼저 떠 있어도 항상 맨 위).
       const top = trapStack.reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a));
       if (e.key !== 'Tab' || top !== box || document.activeElement?.closest?.('.menu')) return;
-      // 창이 품은 앱 맨 위 안내 띠(lib/noticeOwner.js)의 '↻ 새로고침'도 차례에 넣어요: 띠 → 창 안 → 띠(띠는 화면 맨 위라 맨 앞).
+      // 창이 품은 앱 맨 위 안내 띠(lib/noticeOwner.js)의 '↻ 새로고침'도 차례에 넣어요: 창 안 → 띠 → 창 안 처음.
+      // aria-owns 로 품은 띠는 화면 낭독기가 창의 맨 끝에 읽으니 Tab 차례도 같게 맨 뒤에 둬요(Shift+Tab 은 거꾸로).
       const band = ownedNotice(box);
       const visible = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-      const items = [...(band ? visible(band) : []), ...visible(box)];
+      const items = [...visible(box), ...(band ? visible(band) : [])];
       if (!items.length) return void e.preventDefault();
       const first = items[0];
       const last = items[items.length - 1];
