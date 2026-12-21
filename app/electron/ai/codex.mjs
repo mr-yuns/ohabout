@@ -6,6 +6,7 @@
 import { BRAND_NAME } from '../../core/brand.mjs';
 import { CodexHosts } from './codexHosts.mjs';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
 import { locate, childEnv } from './locate.mjs';
@@ -1386,8 +1387,10 @@ export function reviewTargetOf(prompt, picked = null) {
   return text ? { type: 'custom', instructions: text } : { type: 'uncommittedChanges' };
 }
 
-export function codexSteerParams(threadId, turnId, text) {
-  return { threadId, expectedTurnId: turnId, input: [{ type: 'text', text: String(text), text_elements: [] }] };
+// clientUserMessageId: 사람이 보낸 말마다 새로 정한 번호(turn/start·turn/steer 의 선택 칸, Codex app-server 가 그 말의 clientId 로 남김).
+// Codex 앱처럼 clientId 가 있는 내 말은 예약 실행(heartbeat 봉투)으로 읽지 않아요(codexMarkup.mjs codexAutomationItem). 옛 app-server 는 모르는 칸을 무시해요.
+export function codexSteerParams(threadId, turnId, text, clientUserMessageId = '') {
+  return { threadId, expectedTurnId: turnId, input: [{ type: 'text', text: String(text), text_elements: [] }], ...(clientUserMessageId ? { clientUserMessageId } : {}) };
 }
 
 // 목표(#11)의 차례가 끝난 뒤 Codex 가 다음 차례를 이어 시작하는지 기다리는 시간
@@ -1650,7 +1653,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const target = turnId || await firstStarted.promise;
     if (!target || target !== turnId || turnOver || signal?.aborted) return false;
     try {
-      await s.request('turn/steer', codexSteerParams(tid, target, text), { timeout: CODEX_TIMEOUTS.infoMs });
+      await s.request('turn/steer', codexSteerParams(tid, target, text, randomUUID()), { timeout: CODEX_TIMEOUTS.infoMs });
       return true;
     } catch {
       return false;
@@ -1792,6 +1795,8 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     s.exitWaiters.add(onExit);
     s.listeners.add(listener);
     signal?.addEventListener('abort', interrupt, { once: true });
+    // 사람이 보낸 말(내 대화, 흐름 작업·봇 실행이 아님)의 차례에는 새 clientUserMessageId 를 붙여요(codexSteerParams 주석). 내부 도우미 요청에는 붙이지 않아요.
+    const userTurn = mode === 'chat' && !work && !botRun;
     // 승인 방식을 정해 넘긴 스레드는 일을 시킬 때마다 다시 못 박습니다(격리·질문 조사는 앱이 정한 것, 내 대화·흐름 작업은 고른 승인 방식이나 내 설정).
     const pinFrom = narrowOptions || threadOptions; // 좁혀 이어 갔으면 그 값을 턴마다 다시 못 박음
     const pin = pinFrom.approvalPolicy ? { approvalPolicy: pinFrom.approvalPolicy, ...(pinFrom.approvalsReviewer ? { approvalsReviewer: pinFrom.approvalsReviewer } : {}) } : {};
@@ -1799,7 +1804,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const begin = special === 'goal' ? s.request('thread/goal/set', { threadId: tid, objective: String(prompt).trim().slice(0, 4000), origin: 'user', status: 'active' }, { stuck: true }).then((r) => { goalNow = r?.goal || null; sayProgress(onProgress, 'agents.progress.startGoal'); return r; })
       : special === 'compact' ? s.request('thread/compact/start', { threadId: tid }, { stuck: true })
       : special === 'review' ? s.request('review/start', { threadId: tid, target: reviewTargetOf(prompt, reviewTarget), delivery: 'inline' }, { stuck: true })
-      : s.request('turn/start', { threadId: tid, input: turnInput, ...pin, ...extra }, { stuck: true });
+      : s.request('turn/start', { threadId: tid, input: turnInput, ...pin, ...extra, ...(userTurn ? { clientUserMessageId: randomUUID() } : {}) }, { stuck: true });
     if (special === 'compact') sayProgress(onProgress, 'agents.progress.compacting');
     if (special === 'review') sayProgress(onProgress, 'agents.progress.reviewing');
     begin.then((r) => {

@@ -36,7 +36,7 @@ export class ScopeFeed extends Store {
     // 입력칸 첨부의 보관(실패 줄과 같은 수명, 입력칸만 다시 그려져도 남게): links 는 실패 줄의 표(tag) → 이어 둔 내용, memo 는 Mac 이 받아 둔 첨부 번호(aiState uploadMemo)
     this.attach = { links: new Map(), memo: null };
     // extra: 범위 상태(Mac 의 작업판 tasks·한도 기다림 wait, 설계 agent-visibility) · skew: 폰 시계 − Mac 시계(경과를 셀 때 뺌) · heardAt: 마지막 진행 소식
-    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, queueSteer: false, queueNext: '', notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0 };
+    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, queueSteer: false, queueNext: '', queueAi: '', notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0 };
     for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop', 'dropTag', 'stopTask', 'limitAction', 'steerQueued']) this[k] = this[k].bind(this);
     this.on = {
       stream: (e) => {
@@ -215,12 +215,13 @@ export class ScopeFeed extends Store {
  */
 export function extraOf(extra) {
   const x = extra && typeof extra === 'object' ? extra : {};
-  // steer: 지금 끼워 넣을 수 있는지('now'·'plan', 새 Mac). 없으면 일하는 중 보낸 말은 끝난 뒤 보내요
-  return { extra: { tasks: Array.isArray(x.tasks) ? x.tasks : [], wait: x.wait && typeof x.wait === 'object' && typeof x.wait.state === 'string' ? x.wait : null, ...(x.steer === 'now' || x.steer === 'plan' ? { steer: x.steer } : {}) }, skew: Number(x.at) > 0 ? Date.now() - Number(x.at) : 0 };
+  // steer: 지금 끼워 넣을 수 있는지('now'·'plan', 새 Mac). 없으면 일하는 중 보낸 말은 끝난 뒤 보내요. steerAi: 지금 통로의 플랫폼(대기 요청의 queueAi 와 견줌)
+  const steerAi = typeof x.steerAi === 'string' && x.steerAi ? { steerAi: x.steerAi.slice(0, 40) } : {};
+  return { extra: { tasks: Array.isArray(x.tasks) ? x.tasks : [], wait: x.wait && typeof x.wait === 'object' && typeof x.wait.state === 'string' ? x.wait : null, ...(x.steer === 'now' || x.steer === 'plan' ? { steer: x.steer, ...steerAi } : {}) }, skew: Number(x.at) > 0 ? Date.now() - Number(x.at) : 0 };
 }
 /** 대기 요청 수와 첫 요청을 지금 끼워 넣을 수 있는지(watch 결과·queue 이벤트, Mac remoteAi queueView) */
-// queueNext: 끼워 넣을 수 있는 첫 요청의 번호(새 Mac). queue.steer 에 실어 보내요
-export const queueOf = (v) => ({ queued: Number(v?.queued) || 0, queueSteer: v?.queueSteer === true, queueNext: typeof v?.queueNext === 'string' ? v.queueNext.slice(0, 64) : '' });
+// queueNext: 끼워 넣을 수 있는 첫 요청의 번호(새 Mac). queue.steer 에 실어 보내요. queueAi: 그 요청을 받을 플랫폼(옛 Mac 은 없어 '' → 견주지 않음)
+export const queueOf = (v) => ({ queued: Number(v?.queued) || 0, queueSteer: v?.queueSteer === true, queueNext: typeof v?.queueNext === 'string' ? v.queueNext.slice(0, 64) : '', queueAi: typeof v?.queueAi === 'string' ? v.queueAi.slice(0, 40) : '' });
 
 const byId = (a, b) => a.id - b.id;
 // timeout 은 옛 Mac(승인 카드가 10분 뒤 끝나던 판)이 보낸 까닭에만 와요. 지금 Mac 은 기한이 없어 abort·answered 만 보내요.

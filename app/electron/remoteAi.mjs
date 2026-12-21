@@ -251,13 +251,14 @@ function slimTask(x) {
 }
 /**
  * 대기 요청(aiLive queue) → 폰용: 수(queued, 옛 폰도 씀)와 보류하지 않은 첫 요청을 지금 끼워 넣을 수 있는지(queueSteer, 새 폰의 [지금 보내기]).
- * 글·첨부는 보내지 않아요(폰은 수만 보여요).
+ * queueAi: 그 요청을 받을 플랫폼(steerAi). 폰은 범위 상태의 steerAi(지금 통로의 플랫폼)와 함께 Mac 과 같은 steerFits(app/src/lib/aiParts.js)로
+ * 다르면 처음부터 [지금 보내기]를 빼요(대기 중에 플랫폼을 바꾼 요청은 끝난 뒤 보내요). 글·첨부는 보내지 않아요(폰은 수만 보여요).
  */
 export function queueView(queue) {
   const list = Array.isArray(queue) ? queue : [];
   const next = list.find((q) => q && !q.held && QUEUE_KINDS.includes(q.kind));
   // queueNext: 그 첫 요청의 번호(새 폰이 queue.steer 에 실어 보내, 그사이 첫 요청이 바뀌었으면 Mac 이 넣지 않게)
-  return { queued: list.length, ...(next?.canSteer ? { queueSteer: true, ...(typeof next.id === 'string' && next.id ? { queueNext: next.id } : {}) } : {}) };
+  return { queued: list.length, ...(next?.canSteer ? { queueSteer: true, ...(typeof next.id === 'string' && next.id ? { queueNext: next.id } : {}), ...(next.steerAi ? { queueAi: str(next.steerAi, 40) } : {}) } : {}) };
 }
 
 const QUEUE_KINDS = ['chat', 'summary', 'shell']; // 입력칸에서 보낸 대기 요청(지금 보내기·보류·취소를 받는 것)
@@ -304,7 +305,8 @@ export function slimExtra(extra, now = Date.now()) {
     out.wait = { state: str(w.state, 20), resetAt: Number(w.resetAt) > 0 ? Math.round(Number(w.resetAt)) : null, n: Number(w.n) || 0, kind: str(w.kind, 40), platform: str(w.platform, 40), ...(Number(w.sub) > 0 ? { sub: Math.min(99, Number(w.sub)) } : {}), ...(w.waitingOn ? { waitingOn: true } : {}) };
   }
   // 지금 끼워 넣을 수 있는지(새 폰, Mac 의 info.steer): 'now' 지금 하는 일에 · 'plan' Codex 계획 카드에 고칠 점으로. 없으면 끝난 뒤 보내요.
-  if (extra.steer === 'now' || extra.steer === 'plan') out.steer = extra.steer;
+  // steerAi: 지금 통로의 플랫폼(첫 대기 요청의 queueAi 와 다르면 폰이 [지금 보내기]를 빼요, Mac 의 steerFits 와 같은 판단)
+  if (extra.steer === 'now' || extra.steer === 'plan') { out.steer = extra.steer; if (extra.steerAi) out.steerAi = str(extra.steerAi, 40); }
   if (!Object.keys(out).length) return {};
   return { ...out, at: now };
 }

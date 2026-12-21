@@ -1,5 +1,6 @@
 // 입력칸 오른쪽 아래의 플랫폼 칩 하나와 그 시트의 공용 부품(2026-12-15 소유자 결정, Mac AiChat.jsx AiMeter 의 .ai-chip · AiOptionsPanel.jsx 와 같은 차례·같은 말).
 //   칩: 플랫폼 아이콘 · 이름(굵게) · 모델 · 추론 강도(흐리게) · (시작한 작업이면 자물쇠) ▾. 채널은 "내 봇 · 플랫폼", 봇을 쓰지 않으면 "봇 사용 안 함".
+//   플랫폼이 칩 밖에 이미 보이는 곳(작업 화면 머리글, 새 작업 시트 제목)은 이름 없이 아이콘 · 모델 · 추론 강도, 플랫폼을 바꾸는 칩(작업 공간·봇)만 이름을 보여요.
 //   시트: 위에 플랫폼 줄(PickRow), 아래에 그 플랫폼의 모델 목록과 추론 강도 막대(ModelPane). 폰에서 바꿀 수 있는 것은 켜진 Mac 이 받는 모델·추론 강도뿐이라 그것만 보여요.
 // 추론 강도 막대는 Mac 과 같은 공용 StepRange(ui/slide.jsx)라 손잡이·채움이 고른 단계로 미끄러져 가요(설정 › 화면 › 밝기와 같은 움직임).
 import React, { useEffect, useRef, useState } from 'react';
@@ -59,7 +60,7 @@ export function modelText(ais, ai, opts) {
 
 /**
  * 입력칸의 플랫폼 칩. 화면 읽기 프로그램에는 이름과 모델을 함께 읽어요.
- * hideName: 이름은 아이콘·머리글이 말하므로 칩 글에서 빼요(작업 화면, 단계 C G3). 화면 읽기에는 그대로 읽어요.
+ * hideName: 이름은 아이콘·머리글이 말하므로 칩 글에서 빼요(작업 화면 단계 C G3, 새 작업 시트 제목). 화면 읽기에는 그대로 읽어요.
  * label: 화면 읽기에 읽을 모델 글(칩에서 조각을 뺐어도 전체를 읽게). 없으면 detail.
  * fit: 좁은 폭 맞추기를 하는 칩(말줄임 대신 조각을 통째로 뺌, tasks.css .ai-chip.fit). measure: 도구 줄 폭을 재는 ref.
  * @param {{ icon: string, name: string, detail?: string, label?: string, hideName?: boolean, fit?: boolean, measure?: any, locked?: boolean, open?: boolean, disabled?: boolean, onOpen: () => void }} p
