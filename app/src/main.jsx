@@ -6,7 +6,6 @@ import { installMotionPause } from './lib/motionPause.js';
 import { installSpinSync } from './lib/spinSync.js';
 import { reportError } from './ErrorBoundary.jsx';
 import { t as tNow } from '../core/i18n/index.mjs';
-import './theme/fonts.css'; // 글꼴 Pretendard(폰과 공용)
 import './theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(폰과 공용). 아래 파일보다 먼저 읽어요.
 import './styles.css';
 import './home.css';
@@ -29,7 +28,6 @@ import { installTitleDoubleClick } from './lib/titleDrag.js';
 import { applyHtmlLang, pickLocale } from './lib/i18n.jsx';
 import { loadLocale, setLocale as setCoreLocale } from '../core/i18n/index.mjs';
 import { DEFAULT_LOCALE } from '../core/i18n/locale.mjs';
-import { fontReady } from './lib/fontReady.js';
 import { THEME_ACCENTS } from '../core/settings.mjs';
 import { applyAccent } from '../core/accent.mjs';
 import { watchGlassRebuild } from './lib/glassRebuild.js';
@@ -90,8 +88,8 @@ installTitleDoubleClick();
 window.room.getLocale().catch(() => DEFAULT_LOCALE).then(async (initial) => {
   let locale = pickLocale(initial);
   // 사전을 못 받으면(드묾) 기준 언어로 한 번 더 받아 봐요.
-  // 사전과 화면 글꼴을 같이 기다려요(글꼴은 최대 0.5초, lib/fontReady.js).
-  await Promise.all([loadLocale(locale).catch(() => { locale = DEFAULT_LOCALE; return loadLocale(locale); }).catch(() => {}), fontReady()]);
+  // 사전을 받은 뒤 그려요(화면 글꼴은 기기 기본 글꼴이라 기다릴 것이 없어요).
+  await loadLocale(locale).catch(() => { locale = DEFAULT_LOCALE; return loadLocale(locale); }).catch(() => {});
   setCoreLocale(locale);
   applyHtmlLang(locale); // 첫 그리기 전에 <html lang> 도 맞춤(index.html 은 인라인 스크립트를 두지 않아요: CSP)
   const { start, firstScreens } = await import('./boot.jsx');

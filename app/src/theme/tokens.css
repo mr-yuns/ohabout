@@ -163,7 +163,8 @@
   --shine: rgba(255,255,255,.45); /* 주 단추 위를 훑는 빛 */
   --accent-glow: color-mix(in srgb, var(--accent) 50%, transparent); /* 주 단추 아래 번지는 빛 */
 
-  --font: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', system-ui, sans-serif;
+  /* 화면 글꼴은 기기의 기본 글꼴(Claude·Codex 앱과 같음, 2026-12-21 소유자 결정): Mac·iPhone 은 SF Pro + Apple SD Gothic Neo, Android 는 Roboto + Noto Sans CJK, Windows 는 Segoe UI + 맑은 고딕. 앱에 글꼴 파일을 넣지 않아요. */
+  --font: -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Segoe UI', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --ease-soft: cubic-bezier(.25, .8, .25, 1);
