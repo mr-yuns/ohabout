@@ -672,3 +672,29 @@ test('실제 서버(팀 범위): 쪽을 받는 사이에 사람이 접속해도(
   assert.equal(got.online, want.filter((x) => x.online).length);
   feed.stop();
 });
+
+test('다시 받기를 사이에 두고 늦게 온 빈 ids= 결과는 새 차례에 \'없음\'으로 남지 않음(그 사람이 다시 접속하면 다시 물어 끼움, sim4)', async () => {
+  const { feed, calls, last } = startFeed({ limit: 30 });
+  feed.set({ space: TEAM, spaces: [ALL, TEAM], ready: true });
+  calls[0].resolve(first([u(1, '나', true), u(2, '가')], { next: null, online: 1, total: 2, onlineIds: [1] }));
+  await tick();
+  feed.presence(9, true, { spaceIds: [7], listed: true, name: '나비' });
+  await wait(20);
+  const asked = calls.find((c) => c.path.includes('ids='));
+  assert.ok(asked, 'ids= 로 물음');
+  // 그사이 구성원 바뀜 → 첫 쪽부터 다시
+  feed.spaceMembers({ spaceId: 7, memberCount: 3, joined: [9] });
+  await wait(20);
+  calls.filter((c) => c.path.includes('limit=')).at(-1).resolve(first([u(1, '나', true), u(2, '가')], { next: null, online: 1, total: 3, onlineIds: [1] }));
+  await tick();
+  asked.resolve({ members: true, paged: true, users: [] }); // 지난 차례의 빈 결과가 늦게 옴
+  await tick();
+  feed.presence(9, true, { spaceIds: [7], listed: true, name: '나비' });
+  await wait(20);
+  const again = calls.filter((c) => c.path.includes('ids='));
+  assert.equal(again.length, 2, '새 차례에 다시 물음');
+  again[1].resolve({ members: true, paged: true, users: [u(9, '나비', true)] });
+  await tick();
+  assert.deepEqual(names(last()), ['나', '나비', '가']);
+  feed.stop();
+});

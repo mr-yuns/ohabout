@@ -236,12 +236,14 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
     if (asking.size) askTimer = setTimeout(flushAsk, wait);
     const p = pager;
     const key = ctx.key;
+    const at = runs; // 물은 차례: 그사이 첫 쪽부터 다시 받았으면 결과를 새 차례의 기억(rowsOf)에 쓰지 않아요
     let asked;
     try { asked = Promise.resolve(api('GET', `${onlinePath(ctx.space)}&ids=${ids.join(',')}`)); } catch (e) { asked = Promise.reject(e); }
     asked.then((r) => {
       if (dead || p !== pager || key !== ctx.key) return;
       const got = new Map(onlineUsers(r?.users).map((u) => [u.id, u]));
-      for (const id of ids) rowsOf.set(id, got.get(id) || null); // 없으면 이 범위에서 보이지 않는 사람: 다시 묻지 않아요
+      // 없으면 이 범위에서 보이지 않는 사람: 다시 묻지 않아요. 지난 차례의 물음이면 '없음'이 낡았을 수 있어(구성원 바뀜 등) 기억하지 않아요.
+      if (at === runs) for (const id of ids) rowsOf.set(id, got.get(id) || null);
       for (const u of got.values()) {
         if (onlineSet.has(u.id) && !p.items.some((x) => x.id === u.id)) p.upsert({ ...u, online: true });
       }
