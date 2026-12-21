@@ -173,8 +173,13 @@ test('개인 Codex 세션을 새로 열고 이어도 자체 지침을 유지하�
     const rows = readFileSync(wire, 'utf8').trim().split('\\n').map(line => JSON.parse(line));
     out.options = rows.filter(x => ['thread/start', 'thread/resume'].includes(x.method)).map(x => Object.hasOwn(x.params, 'developerInstructions'));
     out.turns = rows.filter(x => x.method === 'turn/start').map(x => [x.params.input[0].text, x.params.additionalContext || null]);
+    out.ids = rows.filter(x => x.method === 'turn/start').map(x => x.params.clientUserMessageId);
   `);
   assert.deepEqual(out.options, [false, false, false]);
+  // 사람이 보낸 말마다 새 clientUserMessageId(Codex 가 그 말의 clientId 로 남김)
+  assert.equal(out.ids.length, 3);
+  for (const id of out.ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.equal(new Set(out.ids).size, 3, '차례마다 다른 값');
   assert.deepEqual(out.turns, [
     ['첫 질문', null], ['두 번째 질문', { 'ohabout.attachments': { kind: 'application', value: '첨부 경계' } }], ['세 번째 질문', null],
   ]);
