@@ -7,7 +7,7 @@ import { useListSwap } from '../lib/listSwap.js';
 import RoomMenu from './RoomMenu.jsx';
 import { SpaceTile } from './SpaceSwitcher.jsx';
 import { foldKey, foldedBadge, liveGroupUnread, spaceGroups, visibleInSpace } from '../lib/spaceGroups.js';
-import { nearListEnd } from '../lib/roomFeed.js';
+import { nearListEnd, wheelGesture } from '../lib/roomFeed.js';
 import { freezeOrder } from '../lib/roomCache.js';
 import { ALL_GROUP, filterByGroup, groupLists, groupUnread } from '../lib/chatGroups.js';
 import { groupsForList, homeSections, kindIndex, listGroupSel, roomKind } from '../lib/navLists.js';
@@ -165,7 +165,7 @@ const readFold = (id) => { try { return !!localStorage.getItem(foldKey(id)); } c
 function RoomsMore({ more }) {
   const { t } = useT();
   if (more.loading) return <div className="side-empty side-more" role="status"><LoadingText /></div>;
-  if (more.failed) return <div className="side-empty side-more">{t('nav.list.moreFailed')}</div>;
+  if (more.failed) return <div className="side-empty side-more" role="status">{t('nav.list.moreFailed')}</div>;
   return <div className="side-more"><button type="button" className="btn text sm" onClick={more.onMore}>{t('nav.list.more')}</button></div>;
 }
 
@@ -285,9 +285,12 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
     lastTop.current = el.scrollTop;
     if (moreReady && nearListEnd(el, prev)) moreRows();
   };
+  // 굴림 몸짓 하나(관성 포함)에 한 번만: 받은 뒤에도 관성 굴림이 끝에 닿아 최대 5쪽 받기가 거듭되지 않게(300ms 쉬면 새 몸짓)
+  const wheelOnce = useRef(null);
+  if (!wheelOnce.current) wheelOnce.current = wheelGesture();
   const wheelEnd = (event) => {
     const el = event.currentTarget;
-    if (moreReady && event.deltaY > 0 && !event.ctrlKey && el.scrollHeight - el.scrollTop - el.clientHeight <= 1) moreRows();
+    if (wheelOnce.current(event.timeStamp, moreReady && event.deltaY > 0 && !event.ctrlKey && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)) moreRows();
   };
 
   // 막대로 다른 목록에서 바꿔 왔으면 머리 글자·찾기 칸 글자만 겹쳐 흐리고 아래 내용이 올라와요(lib/listSwap.js, 머리 줄·단추·찾기 칸 테두리는 그대로).

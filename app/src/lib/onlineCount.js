@@ -114,7 +114,7 @@ const onlineUsers = (list) => (Array.isArray(list) ? list.map((u) => ({ ...u, on
  *   쪽을 모르는 서버는 예전 규칙이에요: 모르는 사람이 접속하면(방금 들어온 구성원) 잠깐 모아 다시 받아요.
  *   받는 중에 온 사건은 받은 목록 위에 다시 얹어요(늦게 온 목록이 방금 바뀐 접속 여부를 덮지 않게). 쪽 모드 첫 쪽에는 목록에 보이는 범위 안 사람의 사건만 얹어요.
  * - more(): 다음 쪽 하나를 받아요(쪽 모드, 화면이 끝 가까이 스크롤했을 때만 불러요). 받는 중·끝까지 받음·첫 쪽을 받는 중이면 하지 않아요.
- *   실패하면 스스로 다시 받지 않고 moreFailed 를 켜요(화면이 [다시 시도] → more()). 서버가 reset 을 주면 첫 쪽부터 다시 받아요.
+ *   실패하면 스스로 다시 받지 않고 moreFailed 를 켜요(화면은 끝에 중립 한 줄, 다시 받기는 앱 맨 위 안내 띠 ↻ → refresh()). 서버가 reset 을 주면 첫 쪽부터 다시 받아요.
  * - refresh(): 다시 연결·당겨서 새로 고침. wait 동안 모아 한 번만 받아요.
  * - spacesChanged(spaceId)·spaceMembers(ev): 공간·구성원 바뀜 알림이 지금 보는 범위면 잠깐 모아 첫 쪽부터 다시 받아요(spacesEventTouches, 설계 8.4 P5 할 일).
  *   팀 보기에서 그 공간을 빠진 사람(ev.left)은 받은 줄에서 바로 빼요.
@@ -301,7 +301,7 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
       const p = pager;
       const at = runs;
       p.more().then((ok) => {
-        // 그사이 첫 쪽부터 다시 받기 시작했으면 이 결과는 버려요(다시 받기가 실패해도 [다시 시도]와 재시도 타이머가 함께 뜨지 않게).
+        // 그사이 첫 쪽부터 다시 받기 시작했으면 이 결과는 버려요(다시 받기가 실패해도 끝의 실패 표시와 재시도 타이머가 함께 뜨지 않게).
         if (ok || dead || p !== pager || at !== runs || !p.error) return;
         if (p.error.reset) { run(); return; } // 서버가 첫 쪽부터 다시 받으라고 함(받아 둔 줄·숫자는 그대로 두고 합쳐요)
         moreFailed = true;
@@ -330,7 +330,7 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
  * - online·total: 접속 수·전체 수(받기 전이거나 워크스페이스를 막 바꿔 아직 받지 못했으면 null).
  * - presence·refresh·spacesChanged·spaceMembers·more 는 늘 같은 함수예요(사건 처리기·화면에 그대로 넘겨요).
  * - 쪽으로 받는 서버면 online·total 은 서버가 센 수(접속 사건으로 고쳐 감)이고, hasMore·loadingMore·moreFailed 로 목록 끝 상태를 알려요
- *   (화면은 끝 가까이 스크롤할 때만 more(), moreFailed 면 [다시 시도] → more()). 쪽을 모르는 서버는 예전처럼 받은 줄로 세요.
+ *   (화면은 끝 가까이 스크롤할 때만 more(), moreFailed 면 끝에 중립 한 줄 + 안내 띠 ↻ → refresh()). 쪽을 모르는 서버는 예전처럼 받은 줄로 세요.
  * me 는 연결돼 있을 때만 넘겨요(나는 늘 접속 중으로 셈). account(내 계정 번호)가 바뀌면(로그아웃·계정 전환) 지난 계정의 목록을 버리고 새로 받아요.
  */
 export function useSpaceOnline({ api, space = null, spaces = [], ready = false, me = null, account = null, wait = ONLINE_WAIT_MS }) {

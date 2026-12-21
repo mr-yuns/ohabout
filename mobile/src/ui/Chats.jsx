@@ -161,7 +161,7 @@ export default function Chats({ c, active = true, reselect = 0, kind = 'channel'
         {more ? (
           <div className="chats-more">
             {more.loading ? <p className="sec-empty" role="status">{t('common.loading')}</p>
-              : more.failed ? <p className="sec-empty">{t('nav.list.moreFailed')}</p>
+              : more.failed ? <p className="sec-empty" role="status">{t('nav.list.moreFailed')}</p>
               : <button type="button" className="btn sm" onClick={() => moreRows()}>{t('nav.list.more')}</button>}
           </div>
         ) : null}

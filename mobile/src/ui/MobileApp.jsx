@@ -113,7 +113,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     return feed;
   }, [room]);
   const setRooms = useCallback((fn) => feedOf().edit(fn), [feedOf]);
-  // want: 목록 칸이 주는 '보일 줄' 거르개(채널만·DM만). 주면 보일 줄이 늘 때까지 최대 5쪽을 차례로 이어 받아요(한 몸짓, lib/roomFeed.js more). 안내 띠 ↻ 는 한 쪽만.
+  // want: 목록 칸이 주는 '보일 줄' 거르개(채널만·DM만). 주면 보일 줄이 늘 때까지 최대 5쪽을 차례로 이어 받아요(한 몸짓, lib/roomFeed.js more).
   const moreRooms = useCallback((want) => { roomFeed.current?.more(typeof want === 'function' ? { want, max: 5 } : undefined); }, []);
   const [org, setOrg] = useState(null);
   const [listState, setListState] = useState({ loading: true, problem: '' });
@@ -555,8 +555,9 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     rooms, approvals: approvals.list.length, decisions: turn.list.decisions.length, questions: turn.list.questions.length,
     threads: alertThreads?.length || 0, agents: alertAgents.length, asks: asks.length, live: live?.unread ? live : null,
   }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents, liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 방 목록 다음 쪽을 받지 못함(설계 H4c): 목록 안 줄이 아니라 앱 맨 위 안내 띠의 ↻ 로 다시 받아요(스스로 다시 받지 않음, Mac 과 같음).
-  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', moreRooms);
+  // 방 목록 다음 쪽을 받지 못함(설계 H4c): 목록 안 줄이 아니라 앱 맨 위 안내 띠의 ↻ 로(스스로 다시 받지 않음, Mac 과 같음).
+  // ↻ 는 앱 전체 규칙대로 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음). 목록 칸이 보여 이미 다시 받는 중이면 겹쳐 부르지 않아요.
+  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadList()));
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.

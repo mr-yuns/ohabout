@@ -3062,8 +3062,9 @@ handle('api', async (rawMethod, rawPath, rawBody) => {
     const result = await content.request(method, path, body);
     assertSession();
     if (method === 'GET' && (path === '/api/rooms' || path === '/api/rooms?dmSpaces=1')) roomStates.replace(result?.rooms); // 창을 닫은 뒤 새 글 알림·배지를 판단할 때 씀
-    // 쪽으로 받은 방 목록·ids= 로 받은 방(설계 H4c)은 전체가 아니라 합쳐요(받지 않은 방의 상태를 지우지 않게). 창을 닫으면 전체를 다시 읽어요(refreshRoomStates).
-    else if (method === 'GET' && /^\/api\/rooms\?(?!.*archived=1)(?=.*(?:limit=|ids=))/.test(path)) roomStates.merge(result?.rooms);
+    // 쪽으로 받은 방 목록·ids= 로 받은 방(설계 H4c)은 전체가 아니라 합쳐요(받지 않은 방의 상태를 지우지 않게). 창을 닫으면 전체를 다시 읽어요(refreshRoomStates). ids= 로 물었는데 답에 없는 방(구성원이 아님)과 이 앱에서 나간 방은 지워요.
+    else if (method === 'GET' && /^\/api\/rooms\?(?!.*archived=1)(?=.*(?:limit=|ids=))/.test(path)) roomStates.merge(result?.rooms, (/[?&]ids=([\d,]+)/.exec(path)?.[1] || '').split(',').filter(Boolean).map(Number));
+    if (leaving) roomStates.merge([], [Number(leaving[1])]);
     if (leaving) dropRoomCopy(Number(leaving[1]), roomCopyDeps());
     return updateProfile(result);
   } catch (e) {

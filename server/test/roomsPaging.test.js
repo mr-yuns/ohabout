@@ -399,3 +399,34 @@ test('잘못된 쪽 크기·커서·번호는 400, 예전 범위(rooms:0·rooms:
     assert.deepEqual([status, body.error.code, body.error.message], [400, 'bad_page', enErrors.bad_page_5], path);
   }
 });
+
+// P2 남은 일(설계 8.6): 커서 키가 잘리면 방이 빠지므로 exact 로 막고, 그래도 막혀 던지면 운영 로그에 어느 방의 어떤 키 길이였는지만 남겨요(값은 남기지 않음).
+test('다음 쪽 커서를 만들지 못하면 500 과 운영 로그 room_page_cursor_failed(사람·방 번호·키 길이만, 키 값은 없음)', async () => {
+  const user = 3;
+  const db = small.srv.db;
+  const long = `9${'z'.repeat(200)}`; // STR_MAX(120)보다 긴 정렬 키(보관함은 updated_at 이 첫 키)
+  const shelved = db.prepare('SELECT r.id, r.updated_at FROM rooms r JOIN members m ON m.room_id = r.id AND m.user_id = ? WHERE r.archived = 1').all(user);
+  assert.ok(shelved.length > 1, '보관한 방이 둘 넘게 있어야 해요');
+  const put = db.prepare('UPDATE rooms SET updated_at = ? WHERE id = ?');
+  const lines = [];
+  const quiet = console.error;
+  console.error = (line) => lines.push(String(line));
+  try {
+    for (const r of shelved) put.run(long, r.id);
+    const { status } = await small.get('/api/rooms?archived=1&limit=1', user);
+    assert.equal(status, 500);
+  } finally {
+    console.error = quiet;
+    for (const r of shelved) put.run(r.updated_at, r.id);
+  }
+  const logged = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((l) => l?.msg === 'room_page_cursor_failed');
+  assert.ok(logged, lines.join('\n'));
+  assert.equal(logged.level, 'error');
+  assert.equal(logged.userId, user);
+  assert.equal(logged.archived, true);
+  assert.ok(shelved.some((r) => r.id === logged.roomId));
+  assert.equal(logged.keyLengths[0], long.length);
+  assert.ok(!JSON.stringify(logged).includes('zzzz'), '키 값은 남기지 않음');
+  // 되돌린 뒤에는 다시 200
+  assert.equal((await small.get('/api/rooms?archived=1&limit=1', user)).status, 200);
+});

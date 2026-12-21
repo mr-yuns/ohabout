@@ -9,12 +9,19 @@
  * 받는 길
  * - 첫 쪽: GET /api/rooms?dmSpaces=1&limit=30&counts=1. 맨 앞 30개 + 즐겨찾기·안 읽은 방·기다리는 요청 방(묶음마다 최대 30개)과 배지 수(counts)가 와요.
  *   응답에 hasMore 가 없으면 쪽을 모르는 옛 서버예요: 받은 전체 목록을 그대로 쓰고(끝까지 받음) 배지는 화면이 지금처럼 목록으로 세요.
- * - 다음 쪽: more(). 받는 중이면 그 요청을 기다리고, 끝까지 받았으면 부르지 않아요. 실패하면 failed 가 참이고 스스로 다시 받지 않아요(화면의 [다시 시도]).
+ * - 다음 쪽: more(). 받는 중이면 그 요청을 기다리고, 끝까지 받았으면 부르지 않아요. 실패하면 failed 가 참이고 스스로 다시 받지 않아요(화면 끝의 중립 한 줄 + 앱 맨 위 안내 띠 ↻ 가 첫 쪽부터 다시).
  * - reset({ touch }): 첫 쪽부터 다시(새 글·읽음 같은 사건 뒤 숫자 맞추기, 다시 연결). 받는 동안 지난 목록을 그대로 보여 주고,
  *   이미 내려 받은 뒤쪽 줄도 남겨요(목록이 줄었다 늘며 스크롤이 튀지 않게). 남긴 뒤쪽 줄은 ids= 로 다시 물어 맞춰요(touch 를 주면 그 방만).
+ *   다음 쪽은 첫 쪽 커서가 아니라 지난번 가장 깊이 받은 커서부터 이어요(pager resume: 방은 새 글이 오면 위로만 옮겨 가요).
  * - lookup(ids): 받은 범위 밖 방을 ids= 로 물어요(100개씩 묶음, 같은 방을 겹쳐 묻지 않음). 답한 줄은 목록에 끼우고(받은 범위 밖이면 정렬 자리에 함께 실은 방처럼),
- *   답에 없는 방(구성원이 아님)·보관한 방은 목록에서 빼요. 그사이 첫 쪽부터 다시 받았으면(늦게 온 답) 빼지 않고, 끼우는 줄은 마지막 글 번호가 더 새 것만 써요.
- * - edit(fn): 화면의 실시간 고침(새 글·읽음·즐겨찾기 등). fn(지금 목록) 이 돌려준 목록과 견줘 바뀐 줄만 pager 에 알려요(받는 동안 온 고침은 받은 결과 위에 다시 얹음).
+ *   답에 없는 방(구성원이 아님)·보관한 방은 목록에서 빼요. 그사이 첫 쪽부터 다시 받았으면(늦게 온 답) 빼지 않고, 있는 줄은 마지막 글 번호가 더 새 것일 때만 바꾸고 숫자 기준도 건드리지 않아요.
+ * - edit(fn): 화면의 실시간 고침(새 글·읽음·즐겨찾기 등). fn(지금 목록) 이 돌려준 목록과 견줘 바뀐 줄만 pager 에 알려요.
+ *
+ * 서버 줄과 화면 고침이 겹칠 때(설계 8.6 'P6 검토 뒤')
+ * - 쪽·ids= 로 받은 서버 줄은 그대로 써요(마지막 글이 지워져 마지막 글 번호가 줄어도 서버 값). 화면이 올린 값과 견주지 않아요.
+ * - 다만 그 요청을 보낸 뒤 화면이 고친 방(받는 동안 온 새 글·읽음 등)은 어느 쪽이 맞는지 알 수 없어요: 서버 줄이 그 사건 앞일 수도 뒤일 수도 있어서요.
+ *   그 방은 받는 동안 화면 줄을 그대로 보여 주고, 받은 뒤 그 방만 ids= 로 한 번 더 물어 서버 값으로 맞춰요(묻는 사이 또 고쳤으면 다시, 3번까지).
+ *   옛 서버(ids= 없음)는 목록 전체를 한 번 더 받아요(예전 폰 사건 기록 다시 적용의 '한 번 더 받기'와 같음).
  *
  * 배지 수(live)
  * - 서버 counts(그 순간의 모든 방) + 그 뒤 이 화면이 바꾼 줄의 차이(지금 값 - 서버가 알려 준 값). 받은 범위 밖 방은 서버 값 그대로예요.
@@ -73,6 +80,23 @@ export function nearListEnd(el, prevTop = 0) {
   return top > 0 && top > prevTop && el.scrollHeight - top - el.clientHeight <= el.clientHeight;
 }
 
+/**
+ * 굴림(wheel) 몸짓 하나에 한 번만(Mac 사이드바 짧은 목록의 끝에서 아래로 굴림, 설계 8.6). 트랙패드 관성으로 굴림 사건이 이어져도
+ * 한 번 부른 몸짓에서는 다시 부르지 않아요. gap(ms) 동안 굴림 사건이 없으면 다음 사건부터 새 몸짓이에요.
+ * 돌려주는 함수 (at: 사건 시각 ms, want: 이번 사건으로 부를 조건) → 지금 부를지. 굴림 사건마다 불러야 몸짓의 끝을 알아요.
+ */
+export function wheelGesture(gap = 300) {
+  let last = -Infinity;
+  let fired = false;
+  return (at, want) => {
+    if (at - last >= gap) fired = false;
+    last = at;
+    if (!want || fired) return false;
+    fired = true;
+    return true;
+  };
+}
+
 const sameContrib = (a, b) => (!a && !b) || (!!a && !!b && a.kind === b.kind && a.space === b.space && a.unread === b.unread && a.waiting === b.waiting && a.mentions === b.mentions && a.fav === b.fav && a.dmSpaces === b.dmSpaces);
 
 export function createRoomFeed({ request, shape = (rows) => rows, onChange = () => {}, limit = ROOM_PAGE } = {}) {
@@ -83,6 +107,7 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
   let cur = new Map(); // id → 지금 몫(목록에서 빠진 방은 null)
   const outside = new Map(); // id → 받은 범위 밖이지만 아는 방(ids= 로 받음). 쪽으로 다시 받으면 pager 쪽으로 옮겨요
   const looked = new Map(); // id → 'room' · 'archived' · 'gone'(ids= 답)
+  const dropped = new Set(); // 목록에 있다가 빠진 방(나감·보관·서버가 뺌). 다시 들어오면 지워요
   let rooms = [];
   let runs = 0; // 첫 쪽을 쓴 횟수: 늦게 온 ids= 답이 그 뒤의 목록을 지우지 않게
   let closed = false;
@@ -94,11 +119,19 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
   let touchSet = new Set(); // 아니면 다시 물을 방 번호(reset 을 여러 번 불렀으면 합쳐요)
   let call = null; // 지금 첫 쪽 요청(실패를 그 요청을 부른 쪽에 돌려주려고)
   let moreBusy = null; // 받는 중인 다음 쪽(화면 끝의 '받는 중' 줄)
-  let moreFailed = false; // 다음 쪽 받기에 실패함(화면 끝의 [다시 시도], 스스로 다시 받지 않음)
+  let moreFailed = false; // 다음 쪽 받기에 실패함(화면 끝의 중립 한 줄·안내 띠 ↻, 스스로 다시 받지 않음)
   let first = null; // 마지막 첫 쪽 응답에서 방 줄을 뺀 나머지(관리자의 pendingUsers 등)
+  let seq = 0; // 화면 고침(edit)마다 늘려요
+  const editedAt = new Map(); // id → 그 방을 마지막으로 고친 seq(요청을 보낸 뒤 고쳤는지 보려고)
+  const tries = new Map(); // id → 고침과 겹쳐 다시 물은 횟수(끝없이 묻지 않게)
+  const exact = new Map(); // id → 'snap'(그 counts 와 같은 응답의 줄: 숫자 기준을 바꾸지 않음) · 'server'(그 뒤 서버가 알려 준 값)
+  let resets = 0; // reset 을 부른 횟수(다음 쪽 실패를 가리려고)
+  let resetting = false; // 첫 쪽부터 다시 받는 중
+  let fullAgain = 0; // 옛 서버: 고침과 겹쳐 전체를 다시 받은 횟수
 
   const fetchPage = (cursor) => {
     const my = call;
+    const since = seq; // 이 요청을 보낸 뒤의 고침은 서버 줄과 겹칠 수 있어요
     const path = cursor
       ? `/api/rooms?dmSpaces=1&limit=${limit}&cursor=${encodeURIComponent(cursor)}`
       : `/api/rooms?dmSpaces=1&limit=${limit}&counts=1`;
@@ -108,8 +141,8 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       if (!r || !Array.isArray(r.rooms)) throw Object.assign(new Error('rooms'), { code: 'bad_room_list' });
       const rows = shape(r.rooms);
       if (!cursor) mode = 'hasMore' in r ? 'paged' : 'full';
-      if (mode === 'full') return { items: rows, next: null, hasMore: false, counts: null, raw: r };
-      return { items: rows, next: r.next ?? null, hasMore: !!r.hasMore, counts: r.counts || null, raw: r, ...(cursor ? {} : { edge: rows[Math.min(limit, rows.length) - 1] ?? null }) };
+      if (mode === 'full') return { items: rows, next: null, hasMore: false, counts: null, raw: r, since };
+      return { items: rows, next: r.next ?? null, hasMore: !!r.hasMore, counts: r.counts || null, raw: r, since, ...(cursor ? {} : { edge: rows[Math.min(limit, rows.length) - 1] ?? null }) };
     }).catch((e) => {
       if (!cursor && my) my.error = e;
       throw e;
@@ -119,10 +152,10 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
   const pager = createPager({
     fetchPage,
     cmp: byRecent,
-    newer: lastIdNewer,
+    resume: true,
     onPage: (page, { fresh }) => {
       if (closed) return;
-      pageRows = { fresh, rows: new Map((page.items || []).map((r) => [r.id, r])), counts: page.counts, raw: page.raw };
+      pageRows = { fresh, rows: new Map((page.items || []).map((r) => [r.id, r])), counts: page.counts, raw: page.raw, since: page.since };
     },
     onChange: () => { if (!closed) changed(); },
   });
@@ -147,18 +180,29 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       runs += 1;
       base = new Map();
       cur = new Map();
+      exact.clear();
       removedNow.clear();
-      for (const r of next) base.set(r.id, roomContrib(page.rows.get(r.id) || r));
+      for (const r of next) {
+        base.set(r.id, roomContrib(page.rows.get(r.id) || r));
+        if (page.rows.has(r.id)) exact.set(r.id, 'snap');
+      }
     } else {
       for (const r of rooms) {
         if (nextIds.has(r.id)) continue;
         cur.set(r.id, null);
-        if (!removedNow.has(r.id)) base.set(r.id, null); // 서버가 빼서 빠진 방(쪽 구간 정리·ids= 답): 서버 수에도 없다고 봐요
+        // 서버가 빼서 빠진 방(쪽 구간 정리·ids= 답): 서버가 알려 준 몫이 있으면 counts 에서 그 몫을 빼고(지금 몫 0), 화면이 짐작한 값뿐이면 서버 수에도 없다고 봐요
+        if (!removedNow.has(r.id) && !exact.has(r.id)) base.set(r.id, null);
       }
       removedNow.clear();
-      for (const r of next) if (!base.has(r.id)) base.set(r.id, page?.rows.has(r.id) ? roomContrib(page.rows.get(r.id)) : null); // 처음 본 방: 쪽으로 받았으면 그 서버 값, 화면이 만든 줄(새 방)이면 0
+      for (const r of next) {
+        if (base.has(r.id)) continue;
+        // 처음 본 방: 쪽으로 받았으면 그 서버 값, 화면이 만든 줄(새 방)이면 0
+        base.set(r.id, page?.rows.has(r.id) ? roomContrib(page.rows.get(r.id)) : null);
+        if (page?.rows.has(r.id)) exact.set(r.id, 'server');
+      }
     }
-    for (const r of next) cur.set(r.id, roomContrib(r));
+    for (const r of rooms) if (!nextIds.has(r.id)) dropped.add(r.id);
+    for (const r of next) { cur.set(r.id, roomContrib(r)); dropped.delete(r.id); }
     rooms = next;
     if (page?.fresh && mode === 'paged') {
       // 남겨 둔 뒤쪽 줄(첫 쪽에 없던 방)은 다시 물어 맞춰요: 다른 기기에서 읽음·보관·나감이 있었을 수 있어요.
@@ -169,6 +213,22 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       const tail = next.filter((r) => !page.rows.has(r.id) && (all || touch.has(r.id))).map((r) => r.id);
       if (tail.length) Promise.resolve().then(() => feed.lookup(tail)).catch(() => {});
     }
+    if (page) {
+      // 요청을 보낸 뒤 화면이 고친 방(받는 동안 온 새 글·읽음 등): 받은 서버 줄이 그 사건 앞인지 뒤인지 몰라 그 방만 한 번 더 물어요
+      const mixed = [...page.rows.keys()].filter((id) => (editedAt.get(id) || 0) > page.since);
+      for (const id of mixed) tries.delete(id); // 받기마다 새로 3번까지
+      if (mixed.length && mode === 'paged') Promise.resolve().then(() => reask(mixed));
+      else if (mixed.length && mode === 'full' && page.fresh && fullAgain < 3) {
+        fullAgain += 1;
+        Promise.resolve().then(() => feed.reset()).catch(() => {});
+      } else if (page.fresh) fullAgain = 0;
+    }
+  }
+  // 화면 고침과 겹친 방을 ids= 로 다시 물어요(방마다 3번까지, 넘으면 화면 줄을 그대로 둠)
+  function reask(list) {
+    const want = list.filter((id) => (tries.get(id) || 0) < 3);
+    for (const id of want) tries.set(id, (tries.get(id) || 0) + 1);
+    if (want.length && !closed) feed.lookup(want).catch(() => {});
   }
   function changed() {
     if (quiet) { dirty = true; return; }
@@ -204,35 +264,47 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
     queue = null;
     const ids = [...q.ids];
     const at = runs;
+    const since = seq;
     for (let i = 0; i < ids.length; i += ROOM_IDS_MAX) {
       const part = ids.slice(i, i + ROOM_IDS_MAX);
       Promise.resolve().then(() => request(`/api/rooms?ids=${part.join(',')}`)).then((r) => {
         if (!r || !Array.isArray(r.rooms)) throw Object.assign(new Error('rooms'), { code: 'bad_room_list' });
         const got = new Map(shape(r.rooms).map((x) => [x.id, x]));
-        if (!closed) applyLookup(part, got, at);
+        if (!closed) applyLookup(part, got, at, since);
         for (const id of part) { asking.delete(id); q.waiters.get(id)?.resolve(got.get(id) || null); }
       }).catch((e) => {
         for (const id of part) { asking.delete(id); q.waiters.get(id)?.reject(e); }
       });
     }
   }
-  function applyLookup(ids, got, at) {
-    const late = at !== runs; // 묻는 사이 첫 쪽부터 다시 받음: 빼는 것은 하지 않아요(새 목록이 더 새 것일 수 있음)
+  function applyLookup(ids, got, at, since) {
+    const late = at !== runs; // 묻는 사이 첫 쪽부터 다시 받음: 그 뒤의 첫 쪽이 더 새 것일 수 있어요
+    const again = [];
     batch(() => {
       for (const id of ids) {
         const row = got.get(id);
+        const have = find(id);
+        if (!late && (editedAt.get(id) || 0) > since) { again.push(id); continue; } // 묻는 사이 화면이 고침: 다시 물어요
         if (!row || row.archived) {
           looked.set(id, row ? 'archived' : 'gone');
-          if (!late && find(id)) drop(id);
+          if (!late && have) drop(id);
           continue;
         }
         looked.set(id, 'room');
-        const have = find(id);
-        if (have && lastIdNewer(have, row)) continue; // 이 화면이 사건으로 더 새 글을 이미 반영함
-        base.set(id, roomContrib(row)); // 서버가 지금 알려 준 값을 기준으로(다시 물은 뒤쪽 줄이 숫자에 두 번 들지 않게)
+        if (late) {
+          // 늦게 온 답: 없는 줄만 넣고, 있는 줄은 마지막 글 번호가 더 새 것일 때만 바꿔요(숫자 기준은 새 첫 쪽 것 그대로)
+          if (have && !lastIdNewer(row, have)) continue;
+          if (!have && !base.has(id)) base.set(id, roomContrib(row));
+          place(row);
+          continue;
+        }
+        tries.delete(id);
+        // 서버가 지금 알려 준 값을 기준으로(다시 물은 뒤쪽 줄이 숫자에 두 번 들지 않게). 첫 쪽(counts 와 같은 응답)의 방은 그때 값이 기준이에요
+        if (exact.get(id) !== 'snap') { base.set(id, roomContrib(row)); exact.set(id, 'server'); }
         place(row);
       }
     });
+    if (again.length) Promise.resolve().then(() => reask(again)); // 이 답의 '묻는 중' 표시를 지운 뒤에
   }
 
   const feed = {
@@ -253,6 +325,8 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
     get counts() { return counts; },
     /** ids= 로 물은 방의 답: 'room' · 'archived' · 'gone'(구성원이 아님), 묻지 않았으면 undefined */
     looked(id) { return looked.get(id); },
+    /** 이 방이 목록에서 빠졌는지(목록에 있다가 빠짐, 또는 ids= 답이 보관·구성원이 아님). 아직 받지 않은 방은 거짓이에요(기억해 둔 방 모습을 버릴지 정할 때). */
+    left(id) { return dropped.has(id) || looked.get(id) === 'gone' || looked.get(id) === 'archived'; },
     /** 첫 쪽부터 다시. 받은 목록을 돌려주고, 받지 못하면 던져요(지난 목록은 그대로). touch: 다시 물을 뒤쪽 방 번호(주지 않으면 모두) */
     reset({ touch } = {}) {
       if (closed) return Promise.resolve(rooms);
@@ -260,27 +334,35 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       else for (const id of touch) touchSet.add(Number(id));
       const me = { error: null };
       call = me;
-      return pager.reset().then((ok) => {
+      const mine = ++resets;
+      resetting = true;
+      return pager.reset().finally(() => {
+        if (mine === resets) resetting = false;
+      }).then((ok) => {
         if (!ok && me.error) throw me.error;
         return rooms;
       });
     },
+    /** 첫 쪽부터 다시 받는 중인지(안내 띠 ↻ 가 같은 일을 겹쳐 부르지 않게) */
+    get resetting() { return resetting; },
     /**
-     * 다음 쪽(스크롤로 끝에 다가왔을 때·[다시 시도]). 동시에 하나만, 끝까지 받았으면 false.
+     * 다음 쪽(스크롤로 끝에 다가왔을 때·[더 불러오기]). 동시에 하나만, 끝까지 받았으면 false.
      * want(줄 → 참거짓)·max: 보고 있는 목록(채널만·DM만)에 보일 줄이 하나도 늘지 않은 쪽이면 같은 몸짓 안에서 다음 쪽을 이어 받아요(차례로 하나씩, 최대 max 쪽).
      * 첫 쪽이 DM 위주라 채널 목록이 짧을 때 [더 불러오기]를 눌러도 아무것도 늘지 않는 일이 없게요.
      */
     more({ want = null, max = 1 } = {}) {
-      if (closed || !pager.started || pager.done) return Promise.resolve(false);
+      // 첫 쪽부터 다시 받는 중이면 부르지 않아요(받으면 남겨 둔 줄 뒤부터 이어요). 실패로도 보이지 않아요
+      if (closed || !pager.started || pager.done || resetting) return Promise.resolve(false);
       if (moreBusy) return moreBusy;
       moreFailed = false;
+      const round = resets;
       const seen = () => (want ? rooms.filter(want).length : 0);
       const before = seen();
       const step = (left) => pager.more().then((ok) => (ok && want && left > 1 && !closed && !pager.done && !pager.loading && seen() <= before ? step(left - 1) : ok));
       const asked = step(Math.max(1, max));
       const mine = asked.then((ok) => {
-        // 받는 사이 첫 쪽부터 다시 받기로 바뀌었으면(loading) 실패로 보이지 않아요
-        if (!ok && pager.error && !pager.loading) moreFailed = true;
+        // 받는 사이 첫 쪽부터 다시 받기로 바뀌었으면(그 실패는 reset 이 알림) 다음 쪽 실패로 보이지 않아요
+        if (!ok && pager.error && round === resets) moreFailed = true;
         return ok;
       }).finally(() => {
         if (moreBusy === mine) moreBusy = null;
@@ -317,10 +399,12 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
           if (!row || !Number.isSafeInteger(row.id)) continue;
           kept.add(row.id);
           if (old.get(row.id) === row) continue;
+          editedAt.set(row.id, ++seq);
           place(row);
         }
         for (const r of before) {
           if (kept.has(r.id)) continue;
+          editedAt.set(r.id, ++seq);
           removedNow.add(r.id);
           drop(r.id);
         }

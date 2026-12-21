@@ -33,8 +33,11 @@
  * - upsert 는 cmp 를 주지 않아도 이 cmp 로 정렬 자리에 넣고, 받은 범위(끝 줄까지, 끝까지 받았으면 모두) 밖이면 넣지 않거나 빼요.
  *   리셋 뒤 남겨 둔 줄이 있으면 그 맨 뒤 줄까지도 받은 범위로 봐요(남겨 둔 줄을 고쳤다고 사라지지 않게).
  * - onPage(page, { fresh }): 받은 쪽을 쓰기로 정했을 때(늦게 온 지난 응답이 아닐 때) 목록을 고치기 전에 불러요(숫자 같은 쪽 밖 값을 읽게).
+ * - resume: 리셋 뒤 남겨 둔 줄이 첫 쪽 끝보다 뒤에 있으면, 다음 쪽은 첫 쪽 커서가 아니라 지난번 가장 깊이 받은 커서(끝 줄)부터 이어요
+ *   (끝까지 받았었으면 끝까지 받은 채로). 줄이 목록 위로만 옮겨 가는 목록(방 목록: 새 글이 오면 맨 위로)에만 써요.
+ *   접속자 목록처럼 줄이 아래로도 옮겨 가는 목록은 주지 않아요(첫 쪽 다음부터 다시 받아 남겨 둔 줄을 구간마다 맞춰요).
  */
-export function createPager({ fetchPage, idOf = (item) => item.id, newer = null, cmp = null, onPage = null, onChange = () => {} } = {}) {
+export function createPager({ fetchPage, idOf = (item) => item.id, newer = null, cmp = null, resume = false, onPage = null, onChange = () => {} } = {}) {
   if (typeof fetchPage !== 'function') throw new TypeError('createPager: fetchPage');
   let items = [];
   let next = null;
@@ -126,10 +129,18 @@ export function createPager({ fetchPage, idOf = (item) => item.id, newer = null,
     inflight = asked.then((page) => {
       if (my !== gen) return false;
       onPage?.(page, { fresh });
+      const was = { edge, next, done, started };
       next = page?.hasMore && page?.next ? page.next : null;
       started = true;
       done = !next;
       items = cmp ? mergeSorted(fresh, page) : replay(merge(fresh ? [] : items, page?.items));
+      // resume: 남겨 둔 줄이 새 끝 줄보다 뒤에 있으면 지난번 가장 깊은 자리(끝 줄·커서)부터 이어요(같은 쪽을 다시 받지 않게)
+      if (resume && fresh && cmp && was.started && !done && was.edge != null && edge != null && cmp(was.edge, edge) > 0
+        && items.some((x) => cmp(x, edge) > 0)) {
+        edge = was.edge;
+        next = was.next;
+        done = was.done;
+      }
       return true;
     }, (e) => {
       // 지난 목록·커서는 받기에 성공할 때만 바꾸므로 그대로예요(받는 동안 온 고침은 이미 목록에 얹혀 있어요).

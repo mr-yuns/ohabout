@@ -1,5 +1,5 @@
 // 접속자 목록 쪽 받기(P5, 설계 H1·8장): Mac 막대 접속자 창과 폰 홈 접속자 시트가 함께 쓰는 lib/onlineCount.js createOnlineFeed + lib/pager.js 정렬 목록.
-// - 첫 쪽(30명)만 받고, 화면이 끝 가까이 스크롤했을 때만 다음 쪽 하나. 끝(hasMore=false)이면 멈춤. 실패하면 스스로 다시 받지 않고 [다시 시도].
+// - 첫 쪽(30명)만 받고, 화면이 끝 가까이 스크롤했을 때만 다음 쪽 하나. 끝(hasMore=false)이면 멈춤. 실패하면 스스로 다시 받지 않고 끝에 중립 한 줄 + 안내 띠 ↻.
 // - late 줄은 묶음·이름 자리에 끼움. 받기 전에 접속한 사람은 ids= 로 받아 받은 범위 안이면 바로 끼움.
 // - reset·space.members·spaces.changed: 첫 쪽부터 다시 받되 숫자·받아 둔 줄은 그대로 두고 합침(0 이나 빈 목록으로 깜빡이지 않음).
 // - 쪽을 모르는 옛 서버(paged 없음)는 예전처럼 한 번에 모두.
@@ -94,7 +94,7 @@ test('쪽 이어 받기: 첫 쪽만 받고 more() 마다 다음 쪽 하나, 받�
   feed.stop();
 });
 
-test('실패하면 스스로 다시 받지 않고 moreFailed, [다시 시도](more)로 같은 커서부터 이어 받음. 첫 쪽 실패는 예전처럼 간격을 두고 다시', async () => {
+test('실패하면 스스로 다시 받지 않고 moreFailed, more() 로 같은 커서부터 이어 받음. 첫 쪽 실패는 예전처럼 간격을 두고 다시', async () => {
   const { feed, calls, last } = startFeed({ retry: [10] });
   feed.set({ space: ALL, spaces: [ALL], ready: true });
   calls[0].resolve(first([u(1, '나', true), u(2, '가', true), u(3, '다', false)], { next: 'c1', online: 2, total: 5, onlineIds: [1, 2] }));
@@ -107,7 +107,7 @@ test('실패하면 스스로 다시 받지 않고 moreFailed, [다시 시도](mo
   assert.equal(last().total, 5);
   await wait(40);
   assert.equal(calls.length, 2, '다음 쪽 실패는 스스로 다시 받지 않음');
-  feed.more(); // [다시 시도]
+  feed.more();
   assert.equal(calls[2].path, '/api/online?all=1&members=1&limit=3&cursor=c1');
   assert.equal(last().moreFailed, false);
   calls[2].resolve(page([u(4, '라', false), u(5, '마', false)], { next: null, total: 5 }));
@@ -240,15 +240,17 @@ test('옛 서버 호환: 첫 응답에 paged 가 없으면 예전처럼 한 번�
   old.feed.stop();
 });
 
-test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 다음 쪽, 받는 중 불러오는 중, 실패하면 끝에 [다시 시도], 숫자는 서버 값', () => {
+test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 다음 쪽, 받는 중 불러오는 중, 실패하면 끝에 중립 한 줄(글자 다시 받기 단추 없음) + 안내 띠 ↻, 숫자는 서버 값', () => {
   const rail = src('src/components/Rail.jsx');
   assert.match(rail, /<div className="online-list" onScroll=\{nearEnd\}>/);
   assert.match(rail, /if \(hasMore && !loadingMore && !moreFailed && el\.scrollHeight - el\.scrollTop - el\.clientHeight <= el\.clientHeight\) onMore\?\.\(\);/);
-  assert.match(rail, /moreFailed && \(\n\s+<div className="menu-empty online-more" role="status">\n\s+\{t\('nav\.rail\.onlineMoreFailed'\)\} <button type="button" className="btn text sm" onClick=\{\(\) => onMore\?\.\(\)\}>\{t\('common\.retry'\)\}<\/button>/);
+  assert.match(rail, /\{!offline && people && moreFailed && <div className="menu-empty online-more" role="status">\{t\('nav\.rail\.onlineMoreFailed'\)\}<\/div>\}/);
+  assert.doesNotMatch(rail, /common\.retry/, '2026-12-21 소유자: 글자 다시 받기 단추 없이 아이콘(↻)');
   assert.match(rail, /t\('nav\.rail\.onlineHeadAll', \{ n: count \?\? 0, total: total \?\? list\.length \}\)/);
   const app = src('src/App.jsx');
   assert.match(app, /onlineTotal=\{spaceOnline\.total\}/);
   assert.match(app, /onlineHasMore=\{spaceOnline\.hasMore\} onlineLoadingMore=\{spaceOnline\.loadingMore\} onlineMoreFailed=\{spaceOnline\.moreFailed\} onOnlineMore=\{spaceOnline\.more\}/);
+  assert.match(app, /useScreenFail\(connected && spaceOnline\.moreFailed \? tNow\('nav\.rail\.onlineMoreFailed'\) : '', spaceOnline\.refresh\);/);
   assert.match(app, /onlineFeed\.current\?\.presence\(msg\.userId, msg\.online, msg\);/);
   assert.match(app, /if \(msg\.type === 'space\.members'\) \{/);
   assert.match(app, /onlineFeed\.current\?\.spaceMembers\(msg\);/);
@@ -257,7 +259,9 @@ test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 �
   assert.match(phone, /<ul ref=\{setListEl\} className="rows sheet-people online-people">/, '시트가 내용을 늦게 그려도 목록이 붙을 때 칸을 찾음');
   assert.match(phone, /box\.addEventListener\('scroll', onScroll, \{ passive: true \}\);/);
   assert.match(phone, /if \(p\.hasMore && !p\.loading && !p\.failed && box\.scrollHeight - box\.scrollTop - box\.clientHeight <= box\.clientHeight\) p\.more\(\);/);
-  assert.match(phone, /feed\.moreFailed \? \(/);
+  assert.match(phone, /\{feed\.moreFailed \? <li className="online-more"><p className="sheet-note online-note" role="status">\{t\('nav\.rail\.onlineMoreFailed'\)\}<\/p><\/li> : null\}/);
+  assert.match(phone, /useScreenFail\(!offline && feed\.moreFailed \? t\('nav\.rail\.onlineMoreFailed'\) : '', refresh\);/);
+  assert.doesNotMatch(phone, /common\.retry/);
   assert.match(phone, /presence\(m\.userId, m\.online, m\)/);
   assert.match(phone, /else if \(m\?\.type === 'space\.members'\) spaceMembers\(m\);/);
 });
@@ -519,7 +523,7 @@ test('정렬이 어긋나도 이번 차례에 쪽으로 받은 줄은 뒤 쪽 �
   }
 });
 
-test('리셋 실패 뒤 늦게 온 다음 쪽 결과는 버림([다시 시도]와 재시도 타이머가 함께 뜨지 않음), A→B→A 로 빨리 바꿔도 버린 pager 의 쪽은 숫자를 바꾸지 않음', async () => {
+test('리셋 실패 뒤 늦게 온 다음 쪽 결과는 버림(끝의 실패 표시와 재시도 타이머가 함께 뜨지 않음), A→B→A 로 빨리 바꿔도 버린 pager 의 쪽은 숫자를 바꾸지 않음', async () => {
   {
     const { feed, calls, last } = startFeed({ retry: [10000] });
     feed.set({ space: TEAM, spaces: [ALL, TEAM], ready: true });
@@ -533,7 +537,7 @@ test('리셋 실패 뒤 늦게 온 다음 쪽 결과는 버림([다시 시도]�
     await tick();
     calls[1].resolve(page([u(4, '라')], { next: 'c2' })); // 늦게 온 다음 쪽
     await tick();
-    assert.equal(last().moreFailed, false, '[다시 시도]는 뜨지 않음(재시도 타이머가 맡음)');
+    assert.equal(last().moreFailed, false, '끝의 실패 표시는 뜨지 않음(재시도 타이머가 맡음)');
     feed.stop();
   }
   {

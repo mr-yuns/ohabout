@@ -17,7 +17,13 @@ const ROOM_EVENTS = ['member.changed', 'room.changed', 'decision.created'];
  */
 export function listAction(m, { rooms, view, backgrounded, missed, partial = false }) {
   const out = { soon: false, rid: null, apply: null, lookup: null };
-  if (LIST_EVENTS.includes(m?.type)) { missed.clear(); out.soon = true; }
+  if (LIST_EVENTS.includes(m?.type)) {
+    missed.clear();
+    out.soon = true;
+    // 한 방만 가리키는 목록 사건(다른 기기의 즐겨찾기·알림 끄기, 바뀐 방 한 줄·지운 방)은 뒤쪽 줄 가운데 그 방만 다시 물어요(Mac 과 같은 범위)
+    const one = m.type === 'room.prefs' ? m.roomId : m.type === 'rooms.changed' ? m.room?.id ?? m.removed : null;
+    out.rid = Number(one) || null;
+  }
   if (m?.type === 'read') {
     // 내가 방금 이 폰에서 보낸 읽음은 다시 받지 않아요(목록은 보낼 때 그 자리에서 고침). 다른 기기·모두 읽음은 다시 받고, 스레드는 방에 안 읽음이 남았을 때만요.
     const key = readKey(m.roomId, m.threadId);

@@ -5433,6 +5433,7 @@ export function createRoomServer({
     // unread: 기다리는 요청을 빼고 안 읽은 글만(알림 끈 방 제외) 종류별로, mentions: 채널의 나를 부른 안 읽은 글(알림 끈 방도 셈)
     // — 폰 아래 탭 숫자(mobile navLists.js tabCounts)가 이 값을 써요.
     const out = { home: 0, channel: 0, dm: 0, bySpace, unread: { channel: 0, dm: 0 }, mentions: 0 };
+    const mine = userSpaces(user.id); // 1:1 대화가 보일 공간 후보(내 공간), 방마다 다시 읽지 않게 한 번만
     for (const r of rows) {
       const unread = r.unread + r.thread_unread;
       const badge = (!r.archived && !r.muted ? unread : 0) + (r.open_requests || 0);
@@ -5451,7 +5452,7 @@ export function createRoomServer({
       const dmBadge = (r.muted ? 0 : unread) + (r.open_requests || 0);
       if (dm && dmBadge) {
         const peer = q.dmPeer.get(r.id, user.id);
-        for (const sid of peer ? userSpaces(user.id).filter((id) => spaceIds(id).has(peer.id)) : []) {
+        for (const sid of peer ? mine.filter((id) => spaceIds(id).has(peer.id)) : []) {
           const d = bySpace[sid];
           if (!d) continue;
           d.dmUnread += r.muted ? 0 : unread;

@@ -130,7 +130,15 @@ test('9 주 창이 없으면 메인이 message.created 를 직접 판단(화면�
   assert.match(main, /send\('server:event', msg\);\n  watchRoomEvent\(msg\);/);
   assert.match(main, /if \(method === 'GET' && \(path === '\/api\/rooms' \|\| path === '\/api\/rooms\?dmSpaces=1'\)\) roomStates\.replace\(result\?\.rooms\);/);
   // 쪽·ids= 로 받은 일부 목록은 합쳐요(받지 않은 방을 지우지 않게, 설계 H4c)
-  assert.match(main, /else if \(method === 'GET' && [^\n]*\(\?:limit=\|ids=\)[^\n]*\.test\(path\)\) roomStates\.merge\(result\?\.rooms\);/);
+  assert.match(main, /else if \(method === 'GET' && [^\n]*\(\?:limit=\|ids=\)[^\n]*\.test\(path\)\) roomStates\.merge\(result\?\.rooms, \(\/\[\?&\]ids=\(\[\\d,\]\+\)\/\.exec\(path\)\?\.\[1\] \|\| ''\)\.split\(','\)\.filter\(Boolean\)\.map\(Number\)\);/);
+  // ids= 로 물었는데 답에 없는 방·이 앱에서 나간 방은 지움(검토 L5)
+  const kept = new RoomStates();
+  kept.replace([{ id: 1, title: 'a', joined: true }, { id: 2, title: 'b', joined: true }, { id: 3, title: 'c', joined: true }]);
+  kept.merge([{ id: 2, title: 'b2', joined: true }], [2, 3]);
+  assert.deepEqual([kept.get(1)?.title, kept.get(2)?.title, kept.get(3)], ['a', 'b2', null]);
+  kept.merge([], [1]);
+  assert.equal(kept.get(1), null);
+  assert.match(main, /if \(leaving\) roomStates\.merge\(\[\], \[Number\(leaving\[1\]\)\]\);/);
   assert.match(main, /handle\('ui:newMessage', \(e, info\) => \{\n[^\n]*\n  if \(e\.sender !== win\?\.webContents\) return true;/);
   assert.match(main, /\}, \{ sender: true \}\);\n\/\/ 승인 창의 답/);
 });

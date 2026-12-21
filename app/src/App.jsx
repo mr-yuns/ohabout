@@ -319,7 +319,7 @@ export default function App() {
   }, []);
   // 방 목록 고치기: 예전 setState 와 같은 모양(fn(목록) → 새 목록)이고, 받은 결과에 바뀐 줄만 얹어요(받는 중이면 받은 결과 위에 다시 얹음).
   const setRooms = useCallback((fn) => feedOf().edit(typeof fn === 'function' ? fn : () => fn), [feedOf]);
-  // want: 목록 칸이 주는 '보일 줄' 거르개(채널만·DM만). 주면 보일 줄이 늘 때까지 최대 5쪽을 차례로 이어 받아요(한 몸짓, lib/roomFeed.js more). 안내 띠 ↻ 는 한 쪽만.
+  // want: 목록 칸이 주는 '보일 줄' 거르개(채널만·DM만). 주면 보일 줄이 늘 때까지 최대 5쪽을 차례로 이어 받아요(한 몸짓, lib/roomFeed.js more).
   const moreRooms = useCallback((want) => { roomFeed.current?.more(typeof want === 'function' ? { want, max: 5 } : undefined); }, []);
   // ⌘K 방 찾기(설계 H4c): 아직 받지 않은 방도 이름으로 찾아요. 이 Mac 의 검색 색인이 아는 방 번호를 받아 ids= 로 그 줄을 받아요(목록에는 끼우지 않음).
   const findFarRooms = useCallback(async (query) => {
@@ -999,9 +999,11 @@ export default function App() {
     return feed.reset({ touch }).then((list) => {
       if (!current()) throw Object.assign(new Error(tNow('misc.latest.cancelled')), { code: 'cancelled' });
       setRoomsLoad('ready');
-      // 기억해 둔 방 모습은 목록에서 빠진 방만 버려요. 쪽으로 받는 중이면 받은 범위 밖 방도 있으니 ids= 가 '구성원이 아님'이라고 한 방만요.
-      const ids = new Set([...list, ...(archivedRef.current || [])].map(x => x.id));
-      roomCache.current.keep(id => (feed.partial ? feed.looked(id) !== 'gone' : ids.has(id)));
+      // 기억해 둔 방 모습은 목록에서 빠진 방만 버려요. 쪽으로 받는 중이면 받은 범위 밖 방도 있으니 목록에 있다가 빠졌거나(나감·보관) ids= 가 보관·구성원이 아님이라고 한 방만요.
+      // 보관함을 열어 둔 동안 보관함에 있는 방은 남겨요(끝까지 받았을 때와 같은 규칙).
+      const shelved = new Set((archivedRef.current || []).map(x => x.id));
+      const ids = new Set([...list.map(x => x.id), ...shelved]);
+      roomCache.current.keep(id => (feed.partial ? !feed.left(id) || shelved.has(id) : ids.has(id)));
       setPendingUsers(feed.first?.pendingUsers || 0);
       if (archivedOpen.current) api('GET', '/api/rooms?archived=1').then(a => {
         if (current() && archivedOpen.current) setArchived(a.rooms);
@@ -1295,7 +1297,7 @@ export default function App() {
         threadsDone.then(() => {
           if (gen !== sessionGen.current) return;
           setSnap((cur) => (cur && cur.room.id === id ? { ...cur, messages: cur.messages.map((m) => (roots.has(m.id) && m.thread?.unread ? { ...m, thread: { ...m.thread, unread: 0 } } : m)) } : cur));
-          refreshRooms();
+          refreshRooms([id]);
         });
       }
       if (!plan.lastId || plan.lastId <= sent) return;
@@ -1304,7 +1306,7 @@ export default function App() {
         .then(() => threadsDone)
         .then(() => {
           if (gen !== sessionGen.current) return;
-          if (!s.hasNewer && !hidden.length) setRooms((list) => list.map((r) => (r.id === id ? { ...r, unread: 0, mentions: 0 } : r))); else refreshRooms();
+          if (!s.hasNewer && !hidden.length) setRooms((list) => list.map((r) => (r.id === id ? { ...r, unread: 0, mentions: 0 } : r))); else refreshRooms([id]);
         })
         .catch(() => { if (gen === sessionGen.current) rollbackSent(readSent.current, id, plan.lastId, sent); }); // 실패하면 다음에 다시 보냅니다.
     }, 600);
@@ -1370,7 +1372,7 @@ export default function App() {
     api('POST', `/api/rooms/${t.roomId}/threads/${t.rootId}/read`, { lastId }).then(() => {
       if (gen !== sessionGen.current) return;
       setSnap((s) => (s && s.room.id === t.roomId ? { ...s, messages: s.messages.map((m) => (m.id === t.rootId && m.thread?.unread ? { ...m, thread: { ...m.thread, unread: 0 } } : m)) } : s));
-      refreshRooms();
+      refreshRooms([t.roomId]);
     }).catch(() => { if (gen === sessionGen.current) rollbackSent(threadReadSent.current, t.rootId, lastId, before); });
   }, [refreshRooms]);
 
@@ -1890,7 +1892,11 @@ export default function App() {
   // 채널·DM 목록을 처음부터 못 불러옴: 목록 자리(사이드바·홈 판)는 중립 빈 줄, 까닭과 ↻ 는 안내 띠 한 곳.
   useScreenFail(roomsLoad === 'failed' && !rooms.length ? tNow('nav.list.failed') : '', () => retryRooms());
   // 방 목록 다음 쪽을 받지 못함(설계 H4c): 다른 목록 실패처럼 화면 안 줄이 아니라 위 안내 띠의 [다시 시도]로 알려요. 스스로 다시 받지 않아요.
-  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', moreRooms);
+  // 다음 쪽 실패의 띠 ↻ 는 앱 전체 ↻ 규칙대로 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음, 폰과 같음, 설계 8.6).
+  // 사이드바가 보이면 ↻ 가 당겨서 새로고침으로 이미 다시 받는 중이라 겹쳐 부르지 않아요.
+  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadRooms().catch(() => {})));
+  // 접속자 목록(막대 창)의 다음 쪽 실패도 같은 띠 + ↻ 로(창 안에는 중립 한 줄만, 글자 다시 받기 단추 없음). ↻ 는 첫 쪽부터 다시 받아요(받아 둔 줄은 남김).
+  useScreenFail(connected && spaceOnline.moreFailed ? tNow('nav.rail.onlineMoreFailed') : '', spaceOnline.refresh);
 
   // 방 바꾸기. 그리기 전에(useLayoutEffect) 바꿔서, 이전 방이 한 번 더 보이거나 빈 화면이 끼지 않게 합니다.
   // 떠나는 방의 모습은 캐시에 두고, 이미 본 방은 캐시로 바로 그린 뒤 뒤에서 최신 쪽을 받아 맞춥니다. 처음 여는 방은 뼈대를 보입니다.
@@ -2791,7 +2797,7 @@ export default function App() {
       // 열쇠가 바뀜(새로 받음·바뀜): 방 목록의 미리보기와 내 차례의 제목을 다시 읽고, 보고 있는 방에 "열쇠를 기다리는 중"이던 것이 있으면
       // 그 방과 열어 둔 스레드를 다시 읽어 풀린 내용으로 바꿉니다.
       window.room.onKeysChanged?.(() => {
-        refreshRooms();
+        refreshRooms(roomsRef.current.filter((r) => r.last?.locked).map((r) => r.id)); // 첫 쪽과 미리보기가 잠겨 있던 뒤쪽 방만 다시(모든 뒤쪽 줄을 다시 묻지 않음)
         refreshTurn();
         // 열쇠가 바뀌면 기억해 둔 다른 방의 풀린 글은 버립니다(다시 잠겼을 수 있음). 보고 있는 방은 아래에서 다시 읽습니다.
         roomCache.current.clear();

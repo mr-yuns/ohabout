@@ -176,9 +176,15 @@ export class RoomStates {
   replace(list) {
     this.rooms = new Map(RoomStates.rows(list));
   }
-  /** 일부 방만 받은 목록(쪽·ids=)은 그 방만 바꾸고 나머지는 그대로 둬요. */
-  merge(list) {
-    for (const [id, r] of RoomStates.rows(list)) this.rooms.set(id, r);
+  /**
+   * 일부 방만 받은 목록(쪽·ids=)은 그 방만 바꾸고 나머지는 그대로 둬요.
+   * gone: 물었는데 답에 없는 방(ids= 의 구성원이 아님·나감)이나 이 앱에서 나간 방이에요. 그 방은 지워요(창을 닫은 뒤 알림·배지에 남지 않게).
+   */
+  merge(list, gone = []) {
+    const rows = RoomStates.rows(list);
+    for (const [id, r] of rows) this.rooms.set(id, r);
+    const got = new Set(rows.map(([id]) => id));
+    for (const id of gone) if (!got.has(id)) this.rooms.delete(id);
   }
   static rows(list) {
     return (Array.isArray(list) ? list : []).filter((r) => r && Number.isSafeInteger(r.id))

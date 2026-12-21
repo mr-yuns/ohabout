@@ -121,6 +121,11 @@ test('화면 안 실패 줄 없음: 홈·알림·채널/DM 목록·서비스 봇
   const parts = mobile('ui/parts.jsx');
   assert.match(parts, /export function ErrorState\(\{ text, onRetry \}\) \{\s*useScreenFail\(text \|\| true, onRetry\);\s*return <LoadFailed \/>;/);
   assert.doesNotMatch(mobile('ui/Chats.jsx'), /ErrorLine|ErrorState/);
+  // 목록 끝 '더 불러오지 못함'(방 목록·접속자 목록, Mac·폰): 중립 한 줄만, 다시 받기는 띠 ↻(2026-12-21 소유자: 글자 다시 받기 단추 없이 아이콘)
+  for (const src of [app('components/Rail.jsx'), mobile('ui/OnlinePeople.jsx'), side, mobile('ui/Chats.jsx')]) assert.doesNotMatch(src, /common\.retry/);
+  assert.match(app('App.jsx'), /useScreenFail\(roomsPage\.partial && roomsPage\.failed \? tNow\('nav\.list\.moreFailed'\)/);
+  assert.match(app('App.jsx'), /useScreenFail\(connected && spaceOnline\.moreFailed \? tNow\('nav\.rail\.onlineMoreFailed'\)/);
+  assert.match(mobile('ui/OnlinePeople.jsx'), /useScreenFail\(!offline && feed\.moreFailed \? t\('nav\.rail\.onlineMoreFailed'\)/);
 });
 
 test('입력칸: 연결이 끊겨도 입력칸에는 알리지 않음(띠가 알림), 보내기·줄 세우기는 그대로', () => {

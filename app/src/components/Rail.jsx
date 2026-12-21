@@ -205,7 +205,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 // 한 번 누르면 프로필, 두 번 누르면 그 사람과의 다이렉트 메시지(대화 속 이름·아바타와 같은 규칙, lib/people.js).
 // 목록과 숫자는 App 이 받는 같은 목록 하나(lib/onlineCount.js useSpaceOnline, 폰 홈 접속자 시트와 같음): 숨긴 계정은 서버가 빼서 목록·접속 수·전체 수 어디에도 없어요.
 // people: 지금 워크스페이스의 줄(받기 전·워크스페이스를 막 바꿨으면 null), count: 접속 수(막대 배지 = 목록 머리 '접속 중 n명'), total: 전체 수(목록 머리).
-// 쪽으로 받는 서버면 목록은 30명씩 와요: 끝에서 한 화면 앞까지 스크롤하면 onMore 로 다음 쪽 하나(받는 중 불러오는 중, 실패하면 끝에 [다시 시도]).
+// 쪽으로 받는 서버면 목록은 30명씩 와요: 끝에서 한 화면 앞까지 스크롤하면 onMore 로 다음 쪽 하나(받는 중 불러오는 중, 실패하면 끝에 중립 한 줄 + 앱 맨 위 안내 띠 ↻).
 // 스크롤할 때만 부르므로 끝 줄이 보인 채로 멈춰 있으면 더 받지 않아요(설계 6장 스크롤 받기 안전 규칙). 숫자는 서버가 센 수라 받은 줄 수와 상관없어요.
 
 function OnlineButton({ count = null, total = null, people = null, spaceName = '', me = null, offline = false, legacy = false, hasMore = false, loadingMore = false, moreFailed = false, onMore = null, onDm }) {
@@ -248,11 +248,8 @@ function OnlineButton({ count = null, total = null, people = null, spaceName = '
               </div>
             ))}
             {!offline && people && loadingMore && <div className="menu-empty online-more" role="status"><LoadingText /></div>}
-            {!offline && people && moreFailed && (
-              <div className="menu-empty online-more" role="status">
-                {t('nav.rail.onlineMoreFailed')} <button type="button" className="btn text sm" onClick={() => onMore?.()}>{t('common.retry')}</button>
-              </div>
-            )}
+            {/* 다음 쪽 실패: 방 목록 끝과 같은 중립 한 줄만. 다시 받기는 앱 맨 위 안내 띠의 ↻(App 의 useScreenFail, 2026-12-21 소유자: 글자 다시 받기 단추 없이 아이콘) */}
+            {!offline && people && moreFailed && <div className="menu-empty online-more" role="status">{t('nav.rail.onlineMoreFailed')}</div>}
           </div>
         </Menu>
       )}

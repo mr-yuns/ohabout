@@ -112,4 +112,9 @@ test('쪽으로 받는 중(설계 H4c): 목록에 없는 방의 새 글은 다�
   assert.deepEqual([listAction(created(7), ctx()).soon, listAction(created(7), ctx()).lookup], [true, null]);
   // 목록 전체에 걸친 사건은 rid 없이(뒤쪽 줄을 모두 다시 물음)
   assert.deepEqual([listAction({ type: 'rooms.changed' }, ctx()).soon, listAction({ type: 'rooms.changed' }, ctx()).rid], [true, null]);
+  // 한 방만 가리키는 목록 사건은 그 방만(검토 MEDIUM 5): 다른 기기의 즐겨찾기·알림 끄기, 바뀐 방 한 줄, 지운 방
+  assert.deepEqual([listAction({ type: 'room.prefs', roomId: 4, favorite: true }, ctx()).soon, listAction({ type: 'room.prefs', roomId: 4 }, ctx()).rid], [true, 4]);
+  assert.equal(listAction({ type: 'rooms.changed', room: { id: 6, archived: true } }, ctx()).rid, 6);
+  assert.equal(listAction({ type: 'rooms.changed', removed: 8, deleted: true }, ctx()).rid, 8);
+  assert.equal(listAction({ type: 'hello' }, ctx()).rid, null, 'hello·spaces.changed·blocks.changed 는 모두');
 });

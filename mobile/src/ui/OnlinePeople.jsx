@@ -7,10 +7,11 @@
 // - 접속 안 한 사람은 폰 프로필과 같은 '접속 안 함'(mobile.profile.offline). Mac 막대 창은 기존 '오프라인'.
 // - 홈을 당겨 새로 고치면 이 목록도 다시 받아요(pullRef 로 홈에 다시 받기를 넘김).
 // - 쪽으로 받는 서버면 30명씩 와요(Mac 과 같은 규칙): 시트를 끝에서 한 화면 앞까지 스크롤하면 다음 쪽 하나, 받는 중이면 끝에 불러오는 중,
-//   실패하면 끝에 [다시 시도]. 스크롤할 때만 받아요(끝 줄이 보인 채로 멈춰 있으면 더 받지 않음). 숫자는 서버가 센 수예요.
+//   실패하면 끝에 중립 한 줄 + 앱 맨 위 안내 띠 ↻. 스크롤할 때만 받아요(끝 줄이 보인 채로 멈춰 있으면 더 받지 않음). 숫자는 서버가 센 수예요.
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { useSpaceOnline } from '@app/lib/onlineCount.js';
+import { useScreenFail } from '@app/lib/appNotice.js';
 import { Avatar, Busy, Sheet, Skeleton, errorText, haptic } from './parts.jsx';
 import { startDm } from './PeoplePick.jsx';
 import { spaceLabel } from './workspace.js';
@@ -27,6 +28,8 @@ export function OnlineLine({ c, active = true, pullRef = null }) {
     ready: connected && (active || open), me: offline ? null : c.user, account: meId,
   });
   const { presence, refresh, spacesChanged, spaceMembers } = feed;
+  // 다음 쪽 실패는 앱 맨 위 안내 띠 + ↻ 로(방 목록과 같음). ↻ 는 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음).
+  useScreenFail(!offline && feed.moreFailed ? t('nav.rail.onlineMoreFailed') : '', refresh);
   useEffect(() => {
     const room = c.room;
     const onEvent = (m) => {
@@ -98,11 +101,8 @@ export function OnlineLine({ c, active = true, pullRef = null }) {
                     </li>
                   ))}
                   {feed.loadingMore ? <li className="online-more"><p className="sheet-note online-note" role="status">{t('common.loading')}</p></li> : null}
-                  {feed.moreFailed ? (
-                    <li className="online-more">
-                      <p className="sheet-note online-note" role="status">{t('nav.rail.onlineMoreFailed')} <button type="button" className="btn sm" onClick={() => feed.more()}>{t('common.retry')}</button></p>
-                    </li>
-                  ) : null}
+                  {/* 다음 쪽 실패: 방 목록 끝과 같은 중립 한 줄만. 다시 받기는 앱 맨 위 안내 띠의 ↻(2026-12-21 소유자: 글자 다시 받기 단추 없이 아이콘) */}
+                  {feed.moreFailed ? <li className="online-more"><p className="sheet-note online-note" role="status">{t('nav.rail.onlineMoreFailed')}</p></li> : null}
                 </ul>
               )}
       </Sheet>
