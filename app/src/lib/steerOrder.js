@@ -124,8 +124,11 @@ export function placeSteers(entries, { liveStreamId = null } = {}) {
     const segs = splitParts(e.parts, spots.map((s) => s.after));
     // 끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 이미 보인 답은 마지막 줄에 다시 그리지 않아요(shownAnswer).
     // 폰은 Mac 이 판단한 결과(shownFrom·hideParts)를 받아 씀(remoteAi.mjs slimEntry)
+    // 폰이 그 차례에 끼워 넣은 말을 아직 다 받지 않았으면(지난 쪽에 일부가 있음) 묶음이 Mac 의 판단과 달라 예전처럼 그려요
+    const linked = new Set(spots.map((s) => s.me.id));
+    const whole = !Array.isArray(e.steers) || e.steers.every((s) => linked.has(s?.id));
     const dedupe = typeof e.shownFrom === 'number' || Array.isArray(e.hideParts)
-      ? { from: Number(e.shownFrom) || 0, hide: Array.isArray(e.hideParts) ? e.hideParts : [] }
+      ? (whole ? { from: Number(e.shownFrom) || 0, hide: Array.isArray(e.hideParts) ? e.hideParts : [] } : { from: 0, hide: [] })
       : answerDedupe(e, segs.slice(0, -1));
     if (dedupe.hide.length) { const hide = new Set(dedupe.hide); for (let k = 0; k < segs.length - 1; k++) segs[k] = segs[k].filter((p) => !hide.has(p?.id)); }
     // 걸린 시간: 시작(끝 시각 - took)부터 끼워 넣은 때마다. 시각이 어긋나면(모름·거꾸로) 나누지 않음

@@ -344,6 +344,17 @@ test('끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 �
   const phone = placeSteers([slimEntry(steer), slim]).rows;
   assert.equal(phone.at(-1).shownText, B);
   assert.equal(phone.at(-1).text, `${A}\n\n${B}`);
+  // 폰이 끼워 넣은 말 일부를 아직 받지 않음(지난 쪽): Mac 의 판단(shownFrom·hideParts)을 쓰지 않고 예전처럼 전체 글
+  const s0 = { ...steer, id: 's0', afterPart: 't1', at: at(10) };
+  const two = slimEntry({ ...ai, steers: [{ id: 's0', after: 't1' }, { id: 's1', after: 'tA' }] });
+  assert.equal(two.shownFrom, A.length + 2);
+  assert.equal(placeSteers([slimEntry(s0), slimEntry(steer), two]).rows.at(-1).shownText, B, '모두 받았으면 Mac 의 판단대로');
+  const partial = placeSteers([slimEntry(steer), two]).rows;
+  assert.deepEqual(types(partial), ['aiSteps:a1~0', 'me:s1', 'ai:a1']);
+  assert.equal(partial.at(-1).shownText, undefined);
+  assert.equal(partial.at(-1).text, `${A}\n\n${B}`);
+  const hidden = placeSteers([slimEntry(steer), { ...two, shownFrom: undefined, hideParts: ['p2'] }]).rows;
+  assert.ok(hidden[0].parts.some((p) => p.id === 'p2'), '잘린 조각도 빼지 않음');
 });
 
 test('답이 여럿: 폰의 긴 첫 답(잘린 조각)·우연히 같은 중간 글·같은 문장 반복', () => {
