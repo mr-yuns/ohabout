@@ -1435,7 +1435,8 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   // 채널 작업 공간 세션(channel.workspace)은 에이전트 탭으로 열어 이어 가요(서비스 봇 v2 PR 7). 옮기지 않은 옛 방 세션만 채널로 보내요.
   const pick = (r, how = null) => r.channel && !r.channel.workspace ? onOpenAi(r.channel.roomId) : openListed(r, () => open(r, how));
   // 채널 작업 공간 탭(WorkspaceTab): 그 채널 범위의 진행·승인(App 의 방 진행·승인 요청)으로 그려요. 탭 줄·목록의 일하는 중도 그 진행으로 봐요.
-  const workspaceTab = (tab, channel, focused) => <WorkspaceTab key={`ws-${tab.id}`} skey={tab.id} channel={channel} sessionAi={parseSolo(tab.id)?.ai || ''} rowName={(() => { const r = rows.find((x) => x.key === tab.id); return r ? sessionName(r) : ''; })()} activity={roomActivity[channel.roomId] || null}
+  // visible: 그 칸이 보이는지(SoloView 와 같이 책상이 보이고 가려지지 않았을 때). 숨은 탭이 기록을 처음 받는 동안은 위 막대에 올리지 않아요.
+  const workspaceTab = (tab, channel, focused, visible = focused) => <WorkspaceTab key={`ws-${tab.id}`} visible={visible} skey={tab.id} channel={channel} sessionAi={parseSolo(tab.id)?.ai || ''} rowName={(() => { const r = rows.find((x) => x.key === tab.id); return r ? sessionName(r) : ''; })()} activity={roomActivity[channel.roomId] || null}
     approvals={roomApprovals.filter((a) => a.roomId === channel.roomId)} approvalFocus={0} usageWarnAt={usageWarnAt} draftKey={draftKeyOf(tab.id)} focused={focused} onOpenAi={onOpenAi} onToast={onToast} />;
   const deskActivity = useMemo(() => {
     const linked = rows.filter((r) => r.channel?.workspace && roomActivity[r.channel.roomId]);
@@ -1582,7 +1583,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
           {listOpen && narrow && !inSlot && <div className="solo-scrim" onMouseDown={(e) => { if (!menuDismissedBy(e.nativeEvent)) setListOpen(false); }} />}
           {!inSlot && listEl}
           <SessionDesk paneMin={(tab) => (tab.kind === 'chat' ? soloPaneMin(!!infoOpenOf[tab.id]) : 0)} work={work} rows={rows} activity={deskActivity} waiting={waiting} failed={failed} agents={connectedChat} noAgents={noAgents} onConnect={onSettings} onNewChat={(el) => newChat(el)} picked={pickCount} listOpen={listOpen} onShowList={onFindTask || showList}
-          renderChat={(tab, focused, paneW, shown = focused) => rows.find(r => r.key === tab.id)?.channel?.workspace ? workspaceTab(tab, rows.find(r => r.key === tab.id).channel, focused) : <SoloView defaultFolder={defaultFolder} renderWorkspace={(channel) => workspaceTab(tab, channel, focused)} unreadJump={unreadJump?.key === tab.id ? unreadJump : null} obscured={narrow && listOpen} visible={shown && !deskCovered} paneShown={shown} skey={tab.id} row={rows.find(r => r.key === tab.id)} check={check} activity={activity[tab.id]}
+          renderChat={(tab, focused, paneW, shown = focused) => rows.find(r => r.key === tab.id)?.channel?.workspace ? workspaceTab(tab, rows.find(r => r.key === tab.id).channel, focused, shown && !deskCovered) : <SoloView defaultFolder={defaultFolder} renderWorkspace={(channel) => workspaceTab(tab, channel, focused, shown && !deskCovered)} unreadJump={unreadJump?.key === tab.id ? unreadJump : null} obscured={narrow && listOpen} visible={shown && !deskCovered} paneShown={shown} skey={tab.id} row={rows.find(r => r.key === tab.id)} check={check} activity={activity[tab.id]}
               listOpen={true} focused={focused} infoMode={paneW ? infoPaneMode(paneW, 0) : infoPaneMode(bodyW, listOpen && !narrow ? listWidth : 0)} /* 칸이 나뉘면 그 칸의 폭으로(작업 폭이 최소 폭보다 좁아지지 않게) */
               onInfoOpen={(open) => setInfoOpenOf((cur) => (!!cur[tab.id] === open ? cur : { ...cur, [tab.id]: open }))}
               approvals={approvals.filter(a => a.roomId === tab.id)} approvalFocus={focused ? approvalFocus : 0} usageWarnAt={usageWarnAt} draftKey={draftKeyOf(tab.id)} draftKeyOf={draftKeyOf}

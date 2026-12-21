@@ -5,11 +5,11 @@
 // - 따로 띄운 창에서도 ⌘K 로 작업을 찾아 열 수 있고, Home 이 아직 없을 때 맡긴 자리 옮김은 Home 이 마운트될 때 가져가요.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { jumpBox, openAgentTask } from '../src/lib/agentJump.js';
+import { JUMP_KEEP_MS, jumpBox, openAgentTask } from '../src/lib/agentJump.js';
 import { contentSearchOn, pickAt } from '../src/lib/paletteGroups.js';
 import { listReadWanted } from '../src/lib/loadPhase.js';
 
@@ -204,8 +204,6 @@ test('⌘K 전체: 이름으로 맞는 작업이 없으면 기록을 찾지 않�
   assert.equal(contentSearchOn({ inAgents: false, query: '재시도', nameHits: 0 }), false);
   assert.equal(contentSearchOn({ inAgents: false, query: '결제', nameHits: 2 }), true);
   assert.equal(contentSearchOn({ inAgents: true, query: '결' }), false);
-  assert.equal(pickAt([{ key: 'a' }, { key: 'b' }], 'b'), 1);
-  assert.equal(pickAt([{ key: 'a' }], 'gone'), 0);
 });
 
 test('따로 띄운 창도 ⌘K 로 작업을 열어요: 그 창의 작업 화면으로, 주 창은 작업 책상으로', async () => {
@@ -253,4 +251,45 @@ test('사람이 시킨 읽기(당기기·⌘R)만 막대를 바로 보이고 화
   const on = shownWhile(SHOWN_IDLE, { active: true, now: 1000, delay: 0 });
   assert.equal(shownWhile(on, { active: false, now: 1100, delay: 0 }).shown, true, '최소 500ms');
   assert.equal(shownWhile(on, { active: false, now: 1600, delay: 0 }).shown, false);
+});
+
+test('⌘K 고른 줄이 다음 결과에서 빠지면: 같은 묶음의 첫 줄, 묶음도 없으면 전 번호에 가장 가까운 줄(맨 위 AI에게 묻기로 튀지 않게)', () => {
+  const items = [{ key: 'a1', type: 'ask' }, { key: 'rX', type: 'room' }, { key: 'g1', type: 'agent' }, { key: 'g2', type: 'agent' }, { key: 'h', type: 'history' }, { key: 'xA', type: 'act' }];
+  assert.equal(pickAt(items, null), 0, '고른 적이 없으면 맨 위');
+  assert.equal(pickAt(items, { key: 'g2', type: 'agent', index: 1 }), 3, '그 줄이 있으면 열쇠로');
+  assert.equal(pickAt(items, { key: 'g9', type: 'agent', index: 5 }), 2, '빠졌으면 같은 묶음의 첫 줄');
+  assert.equal(pickAt(items.filter((it) => it.type !== 'agent'), { key: 'g9', type: 'agent', index: 5 }), 2, "'작업 기록에서 찾기' 줄도 에이전트 작업 묶음");
+  const noGroup = [{ key: 'a1', type: 'ask' }, { key: 'm1', type: 'msg' }, { key: 'm2', type: 'msg' }, { key: 'xA', type: 'act' }];
+  assert.equal(pickAt(noGroup, { key: 'b1', type: 'bot', index: 2 }), 2, '묶음이 없으면 전 번호 그 자리');
+  assert.equal(pickAt(noGroup, { key: 'b1', type: 'bot', index: 9 }), 3, '전 번호가 넘치면 마지막 줄');
+  assert.equal(pickAt([], { key: 'b1', type: 'bot', index: 2 }), 0);
+});
+
+test('맡겨 둔 자리 옮김은 5초가 지나면 버려요(한참 뒤 다른 길로 연 작업이 엉뚱하게 옮겨 가지 않게)', () => {
+  let t = 1000;
+  const box = jumpBox({ now: () => t });
+  box.send({ key: 'k1', entryId: 'e1', query: '결제', n: 1 });
+  t += JUMP_KEEP_MS + 1;
+  assert.equal(box.pending, null);
+  const got = [];
+  box.attach((j) => got.push(j));
+  assert.deepEqual(got, [], '오래된 것은 넘기지 않음');
+  const box2 = jumpBox({ now: () => t });
+  box2.send({ key: 'k2', n: 2 });
+  t += JUMP_KEEP_MS - 1;
+  const got2 = [];
+  box2.attach((j) => got2.push(j));
+  assert.deepEqual(got2, [{ key: 'k2', n: 2 }], '5초 안이면 넘김');
+});
+
+test('작업 공간 탭·채널 작업 공간 패널도 보이는 칸만 처음 기록 받기를 위 막대에 올려요', () => {
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.match(read('components/WorkspaceTab.jsx'), /<AiChat holdBar=\{visible\}/);
+  assert.match(read('components/WorkspacePanel.jsx'), /<AiChat holdBar=\{visible\}/);
+  const home = read('components/Home.jsx');
+  assert.match(home, /workspaceTab\(tab, rows\.find\(r => r\.key === tab\.id\)\.channel, focused, shown && !deskCovered\)/);
+  assert.match(home, /renderWorkspace=\{\(channel\) => workspaceTab\(tab, channel, focused, shown && !deskCovered\)\}/);
+  const app = read('App.jsx');
+  assert.match(app, /<AiPanel visible=\{!homeShown\}/);
+  assert.match(app, /<PreviewAiPanel visible=\{!!view\.chat\}/);
 });

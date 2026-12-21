@@ -158,7 +158,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const [prepared, setPrepared] = useState(null);
   const [prepareAttempt, setPrepareAttempt] = useState(0);
   const [searching, setSearching] = useState(false);
-  const [pickKey, setPickKey] = useState(null); // 고른 줄은 번호가 아니라 줄 열쇠로 기억해요(늦게 온 결과가 위에 끼어도 고른 줄이 그대로)
+  const [picked, setPicked] = useState(null); // 고른 줄은 번호가 아니라 { 열쇠, 종류, 번호 } 로 기억해요(늦게 온 결과가 위에 끼거나 그 줄이 빠져도 엉뚱한 줄로 튀지 않게, pickAt)
   const [status, setStatus] = useState(null); // { filling, messages, saved }: 지난 글을 아직 받는 중인지, 찾을 수 있는 글 수
   const [retry, setRetry] = useState(0);
   const [person, setPerson] = useState(null); // 보낸 사람 칩: { id, name }
@@ -316,9 +316,9 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     ...acts.map((a) => ({ key: `x${a.id}`, type: 'act', a })),
   ];
   // 고른 줄: 열쇠로 찾고, 없어졌으면 맨 위(검색어·범위가 바뀌면 처음부터). ↑↓·마우스는 그 줄의 열쇠를 기억해요.
-  const pick = pickAt(items, pickKey);
-  const setPick = (v) => { const i = typeof v === 'function' ? v(pick) : v; setPickKey(items[i]?.key ?? null); };
-  useEffect(() => setPickKey(null), [key, query, inAgents]);
+  const pick = pickAt(items, picked);
+  const setPick = (v) => { const i = typeof v === 'function' ? v(pick) : v; const it = items[i]; setPicked(it ? { key: it.key, type: it.type, index: i } : null); };
+  useEffect(() => setPicked(null), [key, query, inAgents]);
   // 고른 줄 바탕은 줄마다 그리지 않고 표시 하나가 미끄러져 옮겨 가요(lib/slideThumb.js, shell.css 의 .slide-thumb.pal).
   useSlideThumb(listRef, { item: '.palette-item.on', variant: 'pal' });
   useEffect(() => {

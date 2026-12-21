@@ -424,7 +424,7 @@ function ReplyTaskDialog({ draft, onClose, onSaved }) {
   );
 }
 
-export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, awaitingSetup = false, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
+export default function AiPanel({ visible = true, currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, awaitingSetup = false, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
   const { t } = useT();
   const { room, me, members } = snap;
   const { entries, live, setEntries } = log;
@@ -711,7 +711,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
-          <AiChat api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, preview, onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
+          <AiChat holdBar={visible} api={api} scopeKey={room.id} ai={wsAi} platform={workspacePlatform({ ws, roomId: room.id, busy: switchBlock, archived: room.archived, preview, onToast })} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
             empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : (lookFirst || firstAction) && <EmptyState action={<>{lookFirst && lookBar}{firstAction}</>} />}
             // 기록이 없으면 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠). 닫은 작업 공간의 기록이 남아 있으면 빈 화면이 그려지지 않아

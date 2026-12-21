@@ -3,21 +3,30 @@
 // - Home 이 아직 한 번도 마운트되지 않았으면(처음 여는 작업) 옮겨 갈 표를 상자에 두었다가 Home 이 마운트될 때 가져가요(attach).
 // 화면과 떼어 시험해요(test/unifiedRefreshBar.test.mjs).
 
-/** 옮겨 갈 표 상자: send(jump) — Home 이 있으면 바로, 없으면 맡겨 둠 · attach(set) — Home 이 마운트될 때 부름(맡겨 둔 표를 넘기고, 떼는 함수를 돌려줌) */
-export function jumpBox() {
+/** 맡겨 둔 표가 유효한 시간: 이보다 늦게 마운트된 Home 은 가져가지 않아요(한참 뒤 다른 길로 그 작업을 열 때 엉뚱하게 옮겨 가지 않게). */
+export const JUMP_KEEP_MS = 5000;
+
+/**
+ * 옮겨 갈 표 상자: send(jump) — Home 이 있으면 바로, 없으면 보낸 시각과 함께 맡겨 둠 · attach(set) — Home 이 마운트될 때 부름
+ * (맡겨 둔 지 JUMP_KEEP_MS 안이면 넘기고 아니면 버림, 떼는 함수를 돌려줌). now: 시험용 시계.
+ */
+export function jumpBox({ now = () => Date.now(), keepMs = JUMP_KEEP_MS } = {}) {
   let set = null;
-  let pending = null;
+  let pending = null; // { jump, at }
+  const fresh = () => (pending && now() - pending.at <= keepMs ? pending.jump : null);
   return {
     send(jump) {
       if (set) set(jump);
-      else pending = jump || null;
+      else pending = jump ? { jump, at: now() } : null;
     },
     attach(fn) {
       set = fn;
-      if (pending) { const p = pending; pending = null; fn(p); }
+      const p = fresh();
+      pending = null;
+      if (p) fn(p);
       return () => { if (set === fn) set = null; };
     },
-    get pending() { return pending; },
+    get pending() { return fresh(); },
   };
 }
 

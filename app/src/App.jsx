@@ -3803,7 +3803,7 @@ export default function App() {
   // 칸마다 이름(key)을 미리보기 칸의 옆 칸(previewPanels)과 같게 두어, 칸의 포커스를 바꿔도 열린 칸이 다시 미끄러져 들어오지 않습니다.
   // 보조 패널의 두 탭 본문(내 AI·대화 정보). × 는 어느 탭에서든 칸 전체를 닫아요.
   const aiBody = showAi && snap && (
-    <ErrorBoundary where="ai-panel" resetKey={roomId}><AiPanel currentDeferredId={flowNow?.deferredPlan?.id} brief={flowNow?.brief || null} reviewEdits={answerReviewEdits.current} snap={snap} user={user} local={local} activity={activity[roomId]} log={log} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === roomId} prefill={aiPrefill && aiPrefill.roomId === roomId ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
+    <ErrorBoundary where="ai-panel" resetKey={roomId}><AiPanel visible={!homeShown} currentDeferredId={flowNow?.deferredPlan?.id} brief={flowNow?.brief || null} reviewEdits={answerReviewEdits.current} snap={snap} user={user} local={local} activity={activity[roomId]} log={log} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === roomId} prefill={aiPrefill && aiPrefill.roomId === roomId ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
             approvals={roomApprovals} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}:ai`}
             onClose={() => openSide(null)} onOpen={actions.open} onToast={notify} onJump={openQuoteSource} onOpenWide={config.windowRoomId ? undefined : openWide} onFlowOpen={(section = 'flow') => { if (roomId === currentRef.current) showRight(section); }} onTasks={updateRoomTasks}
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
@@ -3880,7 +3880,7 @@ export default function App() {
     // 캐시의 그 대화를 고칩니다(할 일·진행 단계 응답을 이벤트를 기다리지 않고 바로 반영). 다시 그려 칸에 보이게 합니다.
     const patchCached = (fn) => { roomCache.current.update(id, (e) => ({ ...e, snap: fn(e.snap) })); setPreviewTick((n) => n + 1); };
     const aiEl = open.ai && (
-      <ErrorBoundary where="ai-panel" resetKey={id}><PreviewAiPanel roomId={id} initialLocal={entry.local} currentDeferredId={fl?.deferredPlan?.id} brief={fl?.brief || null} reviewEdits={answerReviewEdits.current}
+      <ErrorBoundary where="ai-panel" resetKey={id}><PreviewAiPanel visible={!!view.chat} roomId={id} initialLocal={entry.local} currentDeferredId={fl?.deferredPlan?.id} brief={fl?.brief || null} reviewEdits={answerReviewEdits.current}
               snap={s} user={user} activity={activity[id]} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === id} prefill={aiPrefill && aiPrefill.roomId === id ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
               approvals={windowRequests.filter((a) => a.roomId === id && (!a.choice || a.primaryOnly))} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, id, false)}:ai`}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onToast={notify} onJump={(mid, threadId) => openRoom(id, mid, threadId || undefined)} onFlowOpen={(section = 'flow') => inPane(id, section === 'stages' ? 'stages' : 'flow')}

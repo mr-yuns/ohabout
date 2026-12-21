@@ -33,9 +33,20 @@ export function botGroup(bots = [], { query = '', max = PAL_GROUP_MAX } = {}) {
 /** 작업 기록(내용) 찾기를 돌릴지: 두 글자 이상이고, '에이전트 작업' 범위이거나 이름으로 맞는 작업이 있을 때만(채널·메시지만 찾는 입력마다 기록 색인을 깨우지 않게) */
 export const contentSearchOn = ({ inAgents = false, query = '', nameHits = 0 } = {}) => String(query || '').trim().length >= 2 && (!!inAgents || nameHits > 0);
 
-/** 고른 줄 번호: 열쇠(key)로 찾고, 없거나 사라졌으면 맨 위(늦게 온 결과가 위에 끼어도 고른 줄이 그대로) */
-export function pickAt(items = [], key = null) {
-  if (key == null) return 0;
-  const i = items.findIndex((it) => it.key === key);
-  return i < 0 ? 0 : i;
+// 줄 종류 → 묶음('작업 기록에서 찾기' 줄은 에이전트 작업 묶음의 끝)
+const groupOf = (type) => (type === 'history' ? 'agent' : type);
+
+/**
+ * 고른 줄 번호. pick: { key, type, index }(고를 때 적어 둔 열쇠·종류·번호) 또는 null(맨 위).
+ * 열쇠로 찾아요(늦게 온 결과가 위에 끼어도 고른 줄이 그대로). 그 줄이 빠졌으면 같은 묶음의 첫 줄, 묶음도 없으면 전 번호에 가장 가까운 줄
+ * (맨 위 'AI에게 묻기'로 튀어 ↵ 가 엉뚱한 일을 하지 않게).
+ */
+export function pickAt(items = [], pick = null) {
+  if (!pick || !items.length) return 0;
+  const i = items.findIndex((it) => it.key === pick.key);
+  if (i >= 0) return i;
+  const g = groupOf(pick.type);
+  const same = items.findIndex((it) => groupOf(it.type) === g);
+  if (same >= 0) return same;
+  return Math.max(0, Math.min(items.length - 1, Number(pick.index) || 0));
 }
