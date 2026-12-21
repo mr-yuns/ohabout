@@ -316,7 +316,7 @@ test('화면: 메시지 인용·답장 머리·복사·고른 글·대화 목록
   assert.match(read('src/components/Composer.jsx'), /body:activityPlainText\(String\(message\.body/);
   assert.match(read('src/components/Room.jsx'), /body: activityPlainText\(String\(m\.body/);
   // 실시간 새 글의 마지막 글은 lib/roomItems.js liveLast 가 만들어요(Task 3.2: 받아 온 목록과 같은 모양).
-  assert.match(read('src/App.jsx'), /\? liveLast\(data\)/);
+  assert.match(read('src/lib/roomListEvents.js'), /\? liveLast\(data\)/);
   assert.match(read('src/lib/roomItems.js'), /body: activityPlainText\(String\(data\.body\), t\)\.replace/);
   assert.match(read('src/components/Quotes.jsx'), /\{activityPlainText\(q\.text, t\)\}/);
   // 3b: 맡기기 창(AiTaskDialog)은 없앴고, 넘겨받은 결과의 [채팅에 공유] 상자도 블록 대신 짧은 표시로 채워요.

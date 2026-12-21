@@ -91,8 +91,8 @@ test('검토 뒤 보강: 서버를 바꾸면 이전 서버의 가입 정책과 �
 });
 
 test('채널 목록 순서는 안내 줄이 아닌 마지막 메시지 시각(activeAt, 서버와 같은 규칙)으로 정함', () => {
-  const s = src('App.jsx');
-  assert.match(s, /const recentAt = \(r\) => String\(r\.activeAt \?\? r\.updatedAt \?\? ''\);/);
+  const s = src('lib/roomListEvents.js');
+  assert.match(s, /export const recentAt = \(r\) => String\(r\.activeAt \?\? r\.updatedAt \?\? ''\);/);
   assert.match(s, /\.\.\.\(bumpsRoom\(data\.kind\) && r\.activeAt !== undefined \? \{ activeAt: data\.createdAt \} : \{\}\),/);
   const server = readFileSync(new URL('../../server/src/server.js', import.meta.url), 'utf8');
   assert.match(server, /ORDER BY CASE WHEN r\.archived = 1 THEN r\.updated_at END DESC, active_at DESC, r\.id DESC`;/);

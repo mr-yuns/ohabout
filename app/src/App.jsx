@@ -142,7 +142,8 @@ import { isGone } from './lib/locked.js';
 import { mentionsMe } from './lib/mentions.js';
 import { editRequest } from './lib/mentionPick.js';
 import { newMessageToast, shouldTellMain } from './lib/newMessage.js';
-import { readTarget, bumpsRoom, liveLast } from './lib/roomItems.js';
+import { readTarget } from './lib/roomItems.js';
+import { applyMessageCreated } from './lib/roomListEvents.js';
 import { rollbackSent } from './lib/readSent.js';
 import { applyThreadPost, appendPosted, postOutcome, postQuestion } from './lib/postSent.js';
 import { knowsMember } from './lib/spaces.js';
@@ -215,9 +216,6 @@ const hasHeldDrafts = () => { try { return !!readHeld() && Object.keys(localStor
 const DELETED_REASONS = ['deletion_removed', 'deletion_processing', 'account_deleted'];
 const DELETION_RESULT_NOTICE = { server_removed: 'deletion_removed', processing: 'deletion_processing' };
 const withHeldNote = (text, reason) => (text && reason !== 'disabled' && hasHeldDrafts() ? `${text} ${heldNote()}` : text);
-// 목록 순서: 안내 줄이 아닌 마지막 메시지 시각(activeAt, 서버와 같은 규칙). 예전 서버는 updatedAt.
-const recentAt = (r) => String(r.activeAt ?? r.updatedAt ?? '');
-const byRecent = (a, b) => recentAt(b).localeCompare(recentAt(a));
 // 화면에 올려 두는 메시지 수의 상한(WINDOW, lib/roomCache.js). 넘으면 보고 있는 쪽의 반대편을 덜어 내고, 필요할 때 다시 불러옵니다(긴 방에서도 느려지지 않게).
 
 
@@ -2315,22 +2313,7 @@ export default function App() {
           // 앱이 앞에 있으면 macOS 가 Dock 을 튀기지 않으니, 다른 방의 글은 앱 안 알림 줄로도 알립니다(누르면 그 방으로 이동).
           if (roomId !== currentRef.current && document.hasFocus() && !document.hidden && (!tell.muted || tell.keyword) && prefsRef.current.notifications !== false && !prefsRef.current.dnd) notify(newMessageToast(tell), roomId);
         }
-        setRooms((list) => list.map((r) => {
-          if (r.id !== roomId) return r;
-          const mine = data.authorId === user.id;
-          const counts = r.joined && !mine && !['decision', 'system'].includes(data.kind); // 판정 결과 줄과 안내 줄(AI 지침 바뀜)은 안 읽음으로 세지 않습니다(서버와 같은 규칙).
-          return {
-            ...r,
-            updatedAt: bumpsRoom(data.kind) ? data.createdAt : r.updatedAt, // 안내 줄(들어옴·나감 등)로는 방을 목록 위로 올리지 않습니다.
-            ...(bumpsRoom(data.kind) && r.activeAt !== undefined ? { activeAt: data.createdAt } : {}),
-            unread: counts ? (r.unread || 0) + 1 : r.unread,
-            mentions: counts && mentionsMe(data.meta, user.id, data.authorId) ? (r.mentions || 0) + 1 : r.mentions, // 나를 부른 글(방 본문만, 서버와 같은 규칙)
-            openRequests: data.kind === 'decision_request' && data.targetUserId === user.id ? (r.openRequests || 0) + 1 : r.openRequests,
-            last: ['chat', 'question', 'ai_draft', 'ai_note', 'decision'].includes(data.kind)
-              ? liveLast(data) // 받아 온 목록과 같은 모양(보는 사람 언어로 다시 그릴 재료 포함, lib/roomItems.js)
-              : r.last,
-          };
-        }).sort(byRecent)); // 새 글이 온 방을 위로 올립니다.
+        setRooms((list) => applyMessageCreated(list, roomId, data, user.id)); // 새 글이 온 방을 위로 올립니다(lib/roomListEvents.js).
         // 글을 보냈으면 그 사람의 "입력하고 있어요"는 바로 지웁니다.
         typingStore.stop(roomId, data.authorId);
         if (roomId !== currentRef.current) return;

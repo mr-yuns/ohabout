@@ -46,6 +46,7 @@ import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
 import { knowsMember } from '@app/lib/spaces.js';
+import { applyMessageCreated } from '@app/lib/roomListEvents.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
 import { pushRoute } from './pushRoute.js';
@@ -333,7 +334,19 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       // 대화방 게임: 공개 상태·본인 몫은 화면 메모리의 보관소(@app/lib/games.js)에만 둬요(이 폰의 대화 사본·알림에 쓰지 않음).
       if (m?.type === 'event' && applyGameEvent(m.event, m.data)) return;
       if (['rooms.changed', 'spaces.changed', 'read', 'room.prefs', 'hello', 'blocks.changed'].includes(m?.type)) soon();
-      if (m?.type === 'event' && ['message.created', 'message.updated', 'member.changed', 'room.changed'].includes(m.event)) soon();
+      if (m?.type === 'event' && ['member.changed', 'room.changed'].includes(m.event)) soon();
+      // 새 글은 목록을 다시 받지 않고 사건 내용으로 바로 고쳐요(Mac 과 같은 lib/roomListEvents.js). 목록에 없는 방(막 들어온 방 등)이면 다시 받아요.
+      if (m?.type === 'event' && m.event === 'message.created') {
+        const rid = Number(m.roomId || m.data?.roomId);
+        if (!roomsRef.current.some((r) => r.id === rid)) soon();
+        else {
+          const top = stackRef.current.at(-1);
+          const watching = top?.kind === 'thread' && Number(top.params?.roomId) === rid && Number(top.params?.threadId) === Number(m.data?.threadId);
+          setRooms((list) => applyMessageCreated(list, rid, m.data, room.user?.id, { watching }));
+        }
+      }
+      // 안 읽은 글이 있는 방에서 글이 지워지거나 고쳐지면(멘션이 빠짐) 수를 서버에서 다시 받아요(Mac 과 같은 규칙).
+      if (m?.type === 'event' && m.event === 'message.updated' && roomsRef.current.find((r) => r.id === Number(m.roomId || m.data?.roomId))?.unread > 0) soon();
       // 내가 아는 구성원 목록에 없는 사람이 접속했으면(방금 승인·합류한 사람) 워크스페이스 목록을 다시 읽어요(Mac App.jsx 와 같은 knowsMember).
       if (m?.type === 'presence' && m.online && m.userId && !knowsMember(spacesRef.current, m.userId)) soon();
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
