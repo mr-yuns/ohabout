@@ -353,7 +353,7 @@ function turnPart(p, { answerText }) {
     case 'diff': return { id, kind: 'diff', file: str(p.file, 120), added: Number(p.added) || 0, removed: Number(p.removed) || 0, status: str(p.status, 20), ...(p.created ? { created: true } : {}), ...kin };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(p.items) ? p.items : []).slice(0, 30).map((x) => ({ text: str(x?.text, 120), status: str(x?.status, 20) })) };
     // 보조 에이전트 상세의 알림 표시(agentLog.mjs): compact(대화 요약 뒤 이어 감)·message(뒤에 받은 말)와 그 원문 body
-    case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, 300), ...(p.compact ? { compact: true } : p.message ? { message: true } : {}),
+    case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, p.message && !p.compact ? AGENT_MESSAGE_TEXT : 300), ...(p.compact ? { compact: true } : p.message ? { message: true } : {}),
       ...((p.compact || p.message) && p.body ? { body: str(p.body, p.compact ? AGENT_PROMPT : AGENT_MESSAGE) } : {}) };
     case 'question': return { id, kind: 'question', state: str(p.state, 20), title: str(p.title, 200) };
     case 'approval': return { id, kind: 'approval', approvalId: p.approvalId, tool: str(p.tool, 60), summary: str(p.summary, 120), state: str(p.state, 20) };
@@ -404,6 +404,7 @@ export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
 // 조각은 AGENT_PARTS_MAX 개(돌고 있는 것·새것부터), 지시 4000자·결과 8000자, 고친 파일 30개. 다 합쳐 PAGE_BYTES 를 넘으면 오래된 조각부터 뺍니다.
 export const AGENT_PARTS_MAX = 120;
 const AGENT_PROMPT = 4000;
+const AGENT_MESSAGE_TEXT = 120; // 받은 말 알림의 text 는 옛 폰용 짧은 글(새 폰은 body 원문을 씀)
 const AGENT_MESSAGE = 2000; // 보조 에이전트가 뒤에 받은 말(알림 조각의 body)
 const AGENT_RESULT = 8000;
 const AGENT_FILES = 30;

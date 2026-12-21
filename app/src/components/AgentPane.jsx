@@ -147,7 +147,7 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
         <div className="agent-pane-top">
           <Icon.Bot size={15} className="part-dim" />
           <h2 title={view.title}>{view.title || t('ai.agentLog.title')}</h2>
-          {hit && <IconButton className="sm" label={t('ai.tasks.goTurn')} onClick={() => (onGoTurn ? onGoTurn(goRef) : goAgentTurn(scopeKey, goRef))}><Icon.Chat size={14} /></IconButton>}
+          {hit && <IconButton className="sm" label={t('ai.agentLog.showInChat')} onClick={() => (onGoTurn ? onGoTurn(goRef) : goAgentTurn(scopeKey, goRef))}><Icon.Chat size={14} /></IconButton>}
           {canStop && <IconButton className="sm" label={t('ai.tasks.stop')} busyLabel={t('ai.tasks.stopping')} onClick={() => Promise.resolve(api.stopTask(view.id)).then(load).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Stop size={13} /></IconButton>}
           <IconButton label={t('ai.agentLog.close')} onClick={onClose}><Icon.Close size={16} /></IconButton>
         </div>

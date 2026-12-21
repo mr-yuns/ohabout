@@ -113,8 +113,14 @@ export default function AgentDetail({ room, scope, agentRef = {}, active = true,
   const loading = !log && !failed && !view.items.length && !!remote?.mac;
   const flow = agentFlow(view.items, { live: view.live });
   const toggle = (id) => setOpened((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; });
+  // [멈추기]: 응답이 올 때까지(성공·실패 모두) 다시 누를 수 없게 막고 O 고리를 보여요(Mac 단추와 같게)
+  const [stopping, setStopping] = useState(false);
+  const stopLock = useRef(false);
   const stop = async () => {
-    try { await snap.stopTask(view.id); haptic('light'); load(); } catch (e) { toast?.(errorText(e), 'bad'); }
+    if (stopLock.current) return;
+    stopLock.current = true;
+    setStopping(true);
+    try { await snap.stopTask(view.id); haptic('light'); load(); } catch (e) { toast?.(errorText(e), 'bad'); } finally { stopLock.current = false; setStopping(false); }
   };
 
   const block = (b) => {
@@ -127,12 +133,12 @@ export default function AgentDetail({ room, scope, agentRef = {}, active = true,
 
   return (
     <div className="screen agent-detail">
-      <Header title={view.title || t('ai.agentLog.title')} onBack={onBack} right={canStop ? <IconButton icon="Stop" label={t('ai.tasks.stop')} onClick={stop} size={20} /> : null} />
+      <Header title={view.title || t('ai.agentLog.title')} onBack={onBack} right={canStop ? <IconButton icon="Stop" label={stopping ? t('ai.tasks.stopping') : t('ai.tasks.stop')} onClick={stop} size={20} busy={stopping} /> : null} />
       <div className="scroll agent-detail-scroll selectable">
         {view.state || kind || view.model ? (
           <div className="agent-detail-tags">
             {view.state ? <StatePill state={view.state} elapsed={elapsed} /> : null}
-            {kind ? <span className="agent-detail-tag">{kind}</span> : null}
+            {kind ? <span className="agent-detail-tag" title={view.agentType} aria-label={view.agentType || undefined}>{kind}</span> : null}
             {view.model ? <span className="agent-detail-tag">{view.model}</span> : null}
           </div>
         ) : null}

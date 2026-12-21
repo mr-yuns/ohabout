@@ -371,3 +371,52 @@ test('앞부분 생략 개수: 조각 수로 뺀 것(dropped)은 폰에도, 파�
   assert.deepEqual([b.message, b.body.length], [true, 2000]);
   assert.deepEqual([c.compact, c.message, c.body], [undefined, undefined, undefined]);
 });
+
+test('받은 말 알림: 옛 폰용 text 는 120자로 줄이고 원문은 body 한 곳에만(두 번 보내지 않음)', () => {
+  const long = '가'.repeat(500);
+  const s = slimAgentLog({ id: 'a', source: 'claude', rev: 'r', items: [{ id: 'n1', kind: 'notice', message: true, text: `받은 말: ${long}`, body: long }, { id: 'n2', kind: 'notice', tone: 'error', text: '나'.repeat(500) }] });
+  assert.equal(s.parts[0].text.length, 120);
+  assert.equal(s.parts[0].body.length, 500, '새 폰은 body 원문');
+  assert.equal(s.parts[1].text.length, 300, '그 밖의 알림은 그대로');
+});
+
+test('Codex: 차례 맨 앞이 요약 항목이면 빈 조각 없이 구분 줄부터, 한 차례에 요약이 두 번이면 구분 줄도 둘', () => {
+  const first = codexAgentEntries([{ id: 't1', status: 'completed', startedAt: 1, items: [{ type: 'contextCompaction', id: 'c0' }, { type: 'agentMessage', id: 'm1', text: '요약 뒤' }] }]);
+  assert.deepEqual(first.map((e) => e.type), ['compact', 'ai'], '앞에 빈 줄 없음');
+  const twice = codexAgentEntries([{ id: 't2', status: 'completed', startedAt: 1, items: [{ type: 'agentMessage', id: 'm1', text: '가' }, { type: 'contextCompaction', id: 'c1' }, { type: 'agentMessage', id: 'm2', text: '나' }, { type: 'contextCompaction', id: 'c2' }, { type: 'agentMessage', id: 'm3', text: '다' }] }]);
+  assert.deepEqual(twice.map((e) => e.type), ['ai', 'compact', 'ai', 'compact', 'ai']);
+  assert.equal(new Set(twice.map((e) => e.id)).size, 5, '줄 번호는 모두 다름');
+  const r = codexAgentFromTurns([{ id: 't2', status: 'completed', startedAt: 1, items: [{ type: 'contextCompaction', id: 'c1' }, { type: 'agentMessage', id: 'm2', text: '나' }, { type: 'contextCompaction', id: 'c2' }] }]);
+  assert.equal(r.items.filter((p) => p.compact).length, 2);
+});
+
+test('앞부분 생략 개수: 바이트가 넘쳐 조각을 빼는 동안에도 개수가 그만큼 늘고, 끝쪽만 읽었으면 계속 모름', () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, kind: 'text', text: `${i}`.repeat(150) }));
+  const base = { id: 'a', source: 'claude', rev: 'r', items, dropped: 5 };
+  const full = slimAgentLog(base);
+  assert.equal(full.parts.length, 10);
+  assert.equal(full.dropped, 5, '넘치지 않으면 Mac 이 뺀 개수 그대로');
+  const small = slimAgentLog(base, { budget: 900 });
+  const gone = 10 - small.parts.length;
+  assert.ok(gone > 0, '바이트 때문에 뺌');
+  assert.equal(small.dropped, 5 + gone, '뺀 만큼 더해 보냄');
+  assert.equal(small.partsDropped, gone);
+  assert.equal(slimAgentLog({ ...base, cut: true }, { budget: 900 }).dropped, undefined, '끝쪽만 읽었으면 개수를 모름');
+});
+
+test('앞부분 생략 문구: 조각 수라 "단계"라 하지 않고 영어는 복수형, 할 일이 앞에 남아도 틀리지 않는 말', async () => {
+  const { t, setLocale } = await import('../core/i18n/index.mjs');
+  try {
+    assert.equal(t('ai.agentLog.cutCount', { n: 7 }), '앞의 7개는 빼고 보여요');
+    assert.equal(t('ai.agentLog.cut'), '앞의 것은 빼고 보여요');
+    setLocale('en');
+    assert.equal(t('ai.agentLog.cutCount', { n: 1 }), 'Left out 1 earlier item');
+    assert.equal(t('ai.agentLog.cutCount', { n: 2 }), 'Left out 2 earlier items');
+    assert.equal(t('ai.agentLog.cut'), 'Left out earlier items');
+  } finally { setLocale('ko'); }
+  // 마지막 할 일은 앞쪽이어도 남으니 "앞의 단계"로 말하면 틀려요: 뺀 것은 조각 수이고, 남은 할 일 조각이 앞에 있을 수 있어요
+  const all = [{ id: 'todo', kind: 'todo', items: [] }, ...Array.from({ length: 130 }, (_, i) => ({ id: `t${i}`, kind: 'text', text: 'x' }))];
+  const s = slimAgentLog({ id: 'a', source: 'claude', rev: 'r', items: all });
+  assert.equal(s.parts[0].kind, 'todo', '할 일은 앞에 남음');
+  assert.equal(s.dropped, 130 + 1 - 120, '개수는 뺀 조각 수(단계가 아님)');
+});

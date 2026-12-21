@@ -742,8 +742,9 @@ export default {
     loading: 'Loading',
     empty: 'Nothing done yet',
     missing: 'Couldn’t find this sub-agent’s conversation, so only the work shown in the chat is here',
-    cut: 'It’s long, so only the latest part is shown',
-    cutCount: (p, h) => h.plural(p.n, { one: 'Left out # earlier step', other: 'Left out # earlier steps' }),
+    cut: 'Left out earlier items',
+    showInChat: 'Show in chat',
+    cutCount: (p, h) => h.plural(p.n, { one: 'Left out # earlier item', other: 'Left out # earlier items' }),
     failed: 'Couldn’t load it. Try opening it again in a moment.',
   },
   // Continue after a usage limit (design ch. 4, electron/limitWait.mjs·LimitWaitCard)

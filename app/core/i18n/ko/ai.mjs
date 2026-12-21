@@ -742,8 +742,9 @@ export default {
     loading: '불러오는 중이에요',
     empty: '아직 한 일이 없어요',
     missing: '이 보조 에이전트의 기록을 찾지 못해 작업에 보인 일만 보여요',
-    cut: '길어서 앞부분은 빼고 최근 것만 보여요',
-    cutCount: (p) => `앞의 단계 ${p.n}개는 빼고 보여요`,
+    cut: '앞의 것은 빼고 보여요',
+    showInChat: '작업에서 보기',
+    cutCount: (p) => `앞의 ${p.n}개는 빼고 보여요`,
     failed: '불러오지 못했어요. 잠시 뒤 다시 열어 주세요',
   },
   // 한도 뒤 자동 이어 가기(설계 4장, electron/limitWait.mjs·LimitWaitCard)

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
-import React from 'react';
+import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -103,4 +103,106 @@ test('단계 묶음 머리의 대상(지금 도는 명령)은 펼쳐도 한 줄 
   assert.match(css, /\.ai-step\.agent-steps\.open > \.ai-step-head > \.ai-step-target \{ white-space: nowrap; overflow-wrap: normal; \}/);
   // 일반 단계는 그대로 펼치면 전체가 보여요
   assert.match(css, /\.ai-step\.open \.ai-step-target \{ white-space: normal; overflow-wrap: anywhere; \}/);
+});
+
+// 눌러 보는 시험용 가짜 화면(app/test/agentPaneTidy.test.mjs 와 같은 방식)
+class El {
+  constructor(tag, doc) { this.tagName = String(tag).toUpperCase(); this.nodeName = this.tagName; this.nodeType = 1; this.namespaceURI = 'http://www.w3.org/1999/xhtml'; this.ownerDocument = doc; this.childNodes = []; this.parentNode = null; this.attrs = {}; this.dataset = {}; this.style = { setProperty() {}, removeProperty() {} }; }
+  get firstChild() { return this.childNodes[0] || null; }
+  get lastChild() { return this.childNodes.at(-1) || null; }
+  appendChild(c) { c.parentNode?.removeChild(c); this.childNodes.push(c); c.parentNode = this; return c; }
+  insertBefore(c, ref) { c.parentNode?.removeChild(c); const i = this.childNodes.indexOf(ref); this.childNodes.splice(i < 0 ? this.childNodes.length : i, 0, c); c.parentNode = this; return c; }
+  removeChild(c) { this.childNodes = this.childNodes.filter((x) => x !== c); c.parentNode = null; return c; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  hasAttribute(k) { return k in this.attrs; }
+  closest() { return null; }
+  getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; }
+  addEventListener() {}
+  removeEventListener() {}
+  set textContent(v) { this.childNodes = []; if (v !== '' && v != null) this.appendChild(this.ownerDocument.createTextNode(String(v))); }
+  get textContent() { return this.childNodes.map((c) => c.textContent).join(''); }
+}
+const findAll = (node, ok, out = []) => { if (ok(node)) out.push(node); for (const c of node.childNodes || []) findAll(c, ok, out); return out; };
+
+test('[멈추기]: 누르는 동안 O 고리로 바뀌고 다시 눌리지 않으며, 응답이 오거나 실패하면 풀림 · 종류 꼬리표에 전체 이름', async (t) => {
+  const doc = { nodeType: 9, visibilityState: 'visible', hidden: false, activeElement: null, body: null, addEventListener() {}, removeEventListener() {} };
+  doc.createElement = (tag) => new El(tag, doc);
+  doc.createElementNS = (ns, tag) => Object.assign(new El(tag, doc), { namespaceURI: ns });
+  doc.createTextNode = (text) => ({ nodeType: 3, nodeName: '#text', nodeValue: text, parentNode: null, get textContent() { return this.nodeValue; } });
+  doc.documentElement = new El('html', doc);
+  doc.body = new El('body', doc);
+  const view = { document: doc, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), navigator: {} };
+  doc.defaultView = view;
+  const keys = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT'];
+  const before = Object.fromEntries(keys.map((k) => [k, globalThis[k]]));
+  Object.assign(globalThis, { window: view, document: doc, IS_REACT_ACT_ENVIRONMENT: true });
+  t.after(() => { for (const k of keys) { if (before[k] === undefined) delete globalThis[k]; else globalThis[k] = before[k]; } });
+  await withVite(async (load) => {
+    const { default: AgentDetail } = await load('/src/ui/AgentDetail.jsx');
+    const { rememberScope } = await load('/src/ui/agentOpen.js');
+    const { I18nProvider } = await load('@app/lib/i18n.jsx');
+    const { createRoot } = await import('react-dom/client');
+    const scope = { kind: 'solo', key: 'claude:stop' };
+    const calls = [];
+    let release;
+    let mode = 'ok';
+    const stopTask = () => { calls.push(1); return new Promise((res, rej) => { release = () => (mode === 'ok' ? res({ stopped: true }) : rej(new Error('nope'))); }); };
+    rememberScope(scope, { entries: [], parts: [], tasks: [{ id: 'a1', kind: 'agent', title: '점검', state: 'running', startedAt: Date.now() - 5e3 }], send: async () => {}, ready: true, stopTask });
+    const log = { id: 'a1', title: '점검', agentType: 'oh-my-claudecode:executor', state: 'running', source: 'claude', items: [], rev: '1' };
+    const room = { remote: { mac: { sid: 'x' }, tasks: { log: async () => ({ log }) } } };
+    const toasts = [];
+    const container = new El('div', doc);
+    const root = createRoot(container);
+    await act(async () => root.render(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(AgentDetail, { room, scope, agentRef: { taskId: 'a1' }, toast: (m) => toasts.push(m), onBack() {} }))));
+    try {
+    const tag = findAll(container, (x) => x.attrs?.class === 'agent-detail-tag')[0];
+    assert.equal(tag.textContent, 'executor');
+    assert.equal(tag.attrs.title, 'oh-my-claudecode:executor');
+    assert.equal(tag.attrs['aria-label'], 'oh-my-claudecode:executor');
+    const stopBtn = () => findAll(container, (x) => x.tagName === 'BUTTON' && ['멈추기', '멈추는 중'].includes(x.attrs['aria-label']))[0];
+    const props = (el) => el[Object.keys(el).find((k) => k.startsWith('__reactProps'))];
+    assert.equal(stopBtn().attrs['aria-busy'], undefined);
+    // 연달아 두 번 눌러도 한 번만 가요
+    await act(async () => { props(stopBtn()).onClick({}); props(stopBtn()).onClick({}); });
+    assert.equal(calls.length, 1, '처리 중에는 다시 누를 수 없음');
+    const busy = stopBtn();
+    assert.equal(busy.attrs['aria-busy'], 'true');
+    assert.equal(busy.attrs.disabled, '');
+    assert.equal(busy.attrs['aria-label'], '멈추는 중');
+    assert.equal(findAll(busy, (x) => String(x.attrs?.class || '').includes('work')).length, 1, 'O 고리');
+    assert.equal(findAll(busy, (x) => x.tagName === 'SVG').length, 0, '아이콘 대신');
+    await act(async () => release());
+    assert.equal(stopBtn().attrs['aria-busy'], undefined, '응답이 오면 풀림');
+    assert.equal(findAll(stopBtn(), (x) => x.tagName === 'SVG').length, 1);
+    // 실패해도 풀리고 알려요
+    mode = 'fail';
+    await act(async () => { props(stopBtn()).onClick({}); });
+    assert.equal(stopBtn().attrs['aria-busy'], 'true');
+    await act(async () => release());
+    assert.equal(stopBtn().attrs['aria-busy'], undefined, '실패하면 풀림');
+    assert.equal(calls.length, 2);
+    assert.equal(toasts.length, 1);
+    } finally { await act(async () => root.unmount()); }
+  });
+});
+
+test('기다림·한도 상태의 알약: 시계 아이콘에 warn 색, O 고리 없음', async () => {
+  await withVite(async (load) => {
+    const { default: AgentDetail } = await load('/src/ui/AgentDetail.jsx');
+    const { rememberScope } = await load('/src/ui/agentOpen.js');
+    const { I18nProvider } = await load('@app/lib/i18n.jsx');
+    for (const state of ['waiting', 'limit']) {
+      const scope = { kind: 'solo', key: `claude:pill-${state}` };
+      rememberScope(scope, { entries: [], parts: [], tasks: [{ id: 'a1', kind: 'agent', title: '점검', state, startedAt: Date.now() - 65e3 }], send: async () => {}, ready: true });
+      const room = { remote: { mac: { sid: 'x' }, tasks: { log: () => new Promise(() => {}) } } };
+      const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(AgentDetail, { room, scope, agentRef: { taskId: 'a1' }, toast() {}, onBack() {} })));
+      const pill = html.match(/<span class="agent-detail-pill([^"]*)">(.*?)<\/span><\/span>/);
+      assert.ok(pill, state);
+      assert.equal(pill[1].trim(), 'warn', state);
+      assert.match(pill[2], /^<svg/, `${state}: 시계 아이콘`);
+      assert.doesNotMatch(pill[2], /spin/, `${state}: O 고리 없음`);
+    }
+  });
 });

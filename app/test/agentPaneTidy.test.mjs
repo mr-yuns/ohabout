@@ -47,7 +47,8 @@ test('정적: 머리는 제목 한 줄과 아이콘 단추, 상태 알약(O 고�
   const html = draw('ko');
   const head = html.slice(0, html.indexOf('sinfo-scroll'));
   assert.match(head, /<h2 title="폰 화면 점검">폰 화면 점검<\/h2>/);
-  assert.match(head, /aria-label="시작한 차례로 가기"/, '[대화에서 보기]는 아이콘 단추');
+  assert.match(head, /aria-label="작업에서 보기"/, '[대화에서 보기]는 아이콘 단추(시안은 "대화에서 보기"였으나 용어 규칙상 "작업")');
+  assert.doesNotMatch(head, /시작한 차례로 가기/);
   assert.doesNotMatch(head, /link-btn/, '글 단추 없음');
   assert.match(head, /aria-label="멈추기"[\s\S]*aria-label="닫기"/);
   assert.match(head, /agent-pill"><i class="spin sm work"[\s\S]*돌고 있음 · 1분/, '일하는 중: O 고리 + 상태 · 경과');
@@ -64,6 +65,7 @@ test('정적: 머리는 제목 한 줄과 아이콘 단추, 상태 알약(O 고�
   assert.match(html, /aria-expanded="true"[^]*?파일을 읽는 중[^]*?Home\.jsx/, '도는 맨 끝 묶음은 펼친 채, O 고리');
   assert.doesNotMatch(html, /결과/, '도는 중에는 결과 칸 없음');
   const en = draw('en');
+  assert.match(en, /aria-label="Show in chat"/);
   assert.match(en, /Instructions<\/span>/);
   assert.match(en, /Ran 2 commands · Thought once/);
   assert.match(en, /Summarized the history and kept going/);
@@ -120,7 +122,7 @@ test('기록으로: 끝난 에이전트는 체크 알약·종류(접두어 뺌)�
   assert.deepEqual(tags.map(text), ['executor', 'Sonnet 4.5']);
   assert.equal(tags[0].attrs.title, 'oh-my-claudecode:executor', '전체 이름은 title');
   const rules = findAll(container, (x) => cls(x).includes('agent-rule'));
-  assert.deepEqual(rules.map(text), ['앞의 단계 7개는 빼고 보여요', '기록을 요약하고 이어 감']);
+  assert.deepEqual(rules.map(text), ['앞의 7개는 빼고 보여요', '기록을 요약하고 이어 감']);
   assert.equal(rules[1].tagName, 'BUTTON');
   assert.equal(rules[1].attrs['aria-expanded'], 'false');
   assert.doesNotMatch(text(container), /요약 원문입니다/);
@@ -132,4 +134,20 @@ test('기록으로: 끝난 에이전트는 체크 알약·종류(접두어 뺌)�
   assert.match(text(container), /결과세 곳을 고쳤어요\./);
   assert.equal(findAll(container, (x) => x.tagName === 'H3' && !cls(x).includes('sr-only')).map(text).join(), '결과', '보이는 칸 제목은 결과뿐');
   await act(async () => root.unmount());
+});
+
+test('기다림·한도 상태의 알약: 시계 아이콘에 warn 색, O 고리 없음(끝남·실패와 달리)', async () => {
+  const { AgentPane, I18nProvider } = await load();
+  const { default: React } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  for (const state of ['waiting', 'limit']) {
+    const board = new Map([['a1', { id: 'a1', kind: 'agent', title: '폰 화면 점검', state, toolUseId: 'p1', startedAt: Date.now() - 65e3 }]]);
+    const props = { api: { stopTask: async () => {} }, scopeKey: 'solo:claude:x', request: { taskId: 'a1', toolUseId: 'p1', partId: 'p1', n: 1 }, entries: [{ id: 'e1', type: 'ai', parts: [{ ...agent, status: 'done', task: { id: 'a1', state } }, ...kids] }], board, onClose() {} };
+    const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(AgentPane, props)));
+    const pill = html.match(/<span class="agent-pill([^"]*)">(.*?)<\/span><\/span>/);
+    assert.ok(pill, state);
+    assert.equal(pill[1].trim(), 'warn', state);
+    assert.match(pill[2], /^<svg/, `${state}: 시계 아이콘`);
+    assert.doesNotMatch(pill[2], /spin/, `${state}: O 고리 없음`);
+  }
 });
