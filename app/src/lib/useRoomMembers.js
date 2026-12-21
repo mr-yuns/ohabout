@@ -29,6 +29,10 @@ export function roomMemberEvent(roomId, member, left = false) {
   else shared?.member(roomId, member, left);
   for (const fn of memberListeners) fn(roomId, member, left);
 }
+/** 그 방에 더는 들어갈 수 없을 때(Mac App.jsx revokeRoomAccess: 내가 나감·내보내짐·방이 없어짐): 그 방의 명단을 버려요. */
+export function roomAccessLost(roomId) {
+  shared?.drop(roomId);
+}
 /**
  * 다시 연결(Mac onConnStatus('connected')·폰 hello): 끊긴 사이의 들어옴·나감을 놓쳤을 수 있어요.
  * 멘션 명단은 모두 '덜 받음'으로 내려 다음 want(입력칸 초점·@·구성원 칸)에 처음부터 다시 받고(받은 줄은 그때까지 그대로),

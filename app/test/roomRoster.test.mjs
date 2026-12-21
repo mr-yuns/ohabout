@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRoomRoster, mergeById } from '../src/lib/roomRoster.js';
-import { memberOrder, memberPagePath, resetRoster, roomMemberEvent, roomRoster, rosterReconnected } from '../src/lib/useRoomMembers.js';
+import { memberOrder, memberPagePath, resetRoster, roomAccessLost, roomMemberEvent, roomRoster, rosterReconnected } from '../src/lib/useRoomMembers.js';
 import { createPager } from '../src/lib/pager.js';
 
 const tick = async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r)); };
@@ -248,4 +248,37 @@ test('보내기를 누른 뒤 멘션 명단을 기다리는 동안 보내기 단
   assert.match(read('../../mobile/src/ui/Composer.jsx'), /\{busy \|\| waiting \? <Spinner small \/>/);
   assert.match(read('../src/App.jsx'), /rosterReconnected\(\); \/\//);
   assert.match(read('../../mobile/src/ui/MobileApp.jsx'), /if \(m\?\.type === 'hello'\) rosterReconnected\(\);/);
+});
+
+test('Mac 에서 내가 나가거나 내보내지거나 방이 없어지면(revokeRoomAccess) 그 방의 명단을 실제로 버림(폰은 member.changed 에서 같은 결과)', async () => {
+  resetRoster();
+  const s = fakeServer();
+  const roster = roomRoster(s.request, 7);
+  const a = roster.want(3);
+  s.take().resolve({ members: [row(7), row(8)], next: null, hasMore: false });
+  await a;
+  const b = roster.want(4);
+  s.take().resolve({ members: [row(7)], next: null, hasMore: false });
+  await b;
+  roomAccessLost(3);
+  assert.equal(roster.rows(3), null, '나간 방의 명단은 없음');
+  assert.deepEqual(ids(roster.rows(4)), [7], '다른 방은 그대로');
+  resetRoster();
+  // App.jsx: 그 길(내가 나감 분기, 나가기 단추, 방 없어짐)이 모두 지나는 revokeRoomAccess 가 맨 앞에서 roomAccessLost 를 불러요.
+  // 내가 나감 분기는 roomMemberEvent 앞에서 return 하므로, 그 분기가 revokeRoomAccess 를 부르는지도 봐요.
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const revoke = app.slice(app.indexOf('const revokeRoomAccess = useCallback('), app.indexOf('const revokeRoomAccess = useCallback(') + 400);
+  assert.match(revoke, /^const revokeRoomAccess = useCallback\(\(id, \{ removed = false \} = \{\}\) => \{\n\s*clearRoomDrafts\(id\);\n\s*forgetRoom\(id\);\n\s*roomAccessLost\(id\);/);
+  const selfLeft = app.slice(app.indexOf('if (data.left === user.id) {'), app.indexOf('if (data.left === user.id) {') + 200);
+  assert.match(selfLeft, /^if \(data\.left === user\.id\) \{\n\s*revokeRoomAccess\(roomId,/);
+  assert.equal(app.split('if (data.left === user.id) {').length, 2, '내가 나감 분기는 하나');
+});
+
+test('보내기 기다림: 폰 단추는 누를 수 없어도 ready 모양(파란 원 안에서 돎), Mac 은 글·첨부·답장·고른 봇·매크로가 그대로일 때만 보냄', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const phone = read('../../mobile/src/ui/Composer.jsx');
+  assert.match(phone, /className=\{`composer-send\$\{canSend \|\| waiting \? ' ready' : ''\}`\} disabled=\{!canSend\}/);
+  const mac = read('../src/components/Composer.jsx');
+  assert.match(mac, /textRef\.current !== text \|\| liveDraft\.current\.files !== files \|\| liveDraft\.current\.reply !== reply \|\|\n\s*pickedAi\.current !== ai \|\| pickedMacro\.current !== macroBefore\) return;/);
+  assert.match(mac, /liveDraft\.current = \{ files, reply \};/);
 });

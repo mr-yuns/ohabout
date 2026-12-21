@@ -151,7 +151,7 @@ import { useSpaceOnline } from './lib/onlineCount.js';
 import { toastMs, toastTone } from './lib/toast.js';
 import { badgeAllowed, badgeCount } from '../electron/notifyRules.mjs';
 import { createRoomFeed } from './lib/roomFeed.js';
-import { resetRoster, roomMemberEvent, rosterReconnected } from './lib/useRoomMembers.js';
+import { resetRoster, roomAccessLost, roomMemberEvent, rosterReconnected } from './lib/useRoomMembers.js';
 import { expiredNotice } from './lib/notices.js';
 import { updateAskText } from './lib/confirmText.js';
 import { latestGate, latestListRead } from './lib/latest.js';
@@ -974,6 +974,7 @@ export default function App() {
   const revokeRoomAccess = useCallback((id, { removed = false } = {}) => {
     clearRoomDrafts(id);
     forgetRoom(id);
+    roomAccessLost(id); // 큰 방의 멘션 명단도 버려요(폰은 member.changed 의 roomMemberEvent 가 버림, 같은 결과)
     const gone = roomsRef.current.find(room => room.id === id) || (snapRef.current?.room?.id === id ? snapRef.current.room : null); // 알림 글의 방 종류
     setRooms(list => list.filter(room => room.id !== id)); // 받는 중인 목록에서도 빠져요(lib/roomFeed.js edit)
     setArchived(list => list && list.filter(room => room.id !== id));

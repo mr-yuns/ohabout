@@ -172,6 +172,9 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [uploads, setUploads] = useState(() => composerMemo.uploads(draftKey));
   const attach = useAttach(source, { initial: first.current?.files, pending: memoBusy, memo: composerMemo, key: draftKey, failures, uploads });
   const { files, uploading } = attach;
+  // 보내기 직전 멘션 명단을 기다리는 동안 글이 바뀌었는지 볼 때 쓰는 지금 값(폰 roomDraft.js sameDraft 와 같은 칸: 글·첨부·답장·고른 봇·매크로)
+  const liveDraft = useRef(null);
+  liveDraft.current = { files, reply };
   const fileError = attach.error;
   const input = useRef(null);
   // Keep native edits (including IME composition and undo) in the textarea. Passing
@@ -706,14 +709,17 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
     // 구성원이 많은 방(핵심 구성원만 받음): 부른 이름을 맞추려고 멘션 명단을 끝까지 받을 때까지 최대 3초 기다려요(그래도 덜 받았으면 받은 만큼으로).
     // 기다리는 동안 보내기 단추는 '보내는 중'(첨부를 올리는 중과 같은 모양)이고, 다시 눌러도 겹쳐 보내지 않아요.
-    // 그사이 글을 고쳤으면 보내지 않아요(단추가 다시 보내기 모양으로 돌아와 알 수 있어요).
+    // 그사이 글·첨부·답장 대상·고른 봇·매크로가 바뀌었으면 보내지 않아요(단추가 다시 보내기 모양으로 돌아와 알 수 있어요).
     let members = membersNow;
     let others = othersNow;
     if (mentionWait && text.includes('@')) {
       checkingConsent.current = true;
+      const ai = pickedAi.current;
+      const macroBefore = pickedMacro.current;
       setNamesWait(true);
       try { members = await mentionWait(); } finally { checkingConsent.current = false; setNamesWait(false); }
-      if (!input.current || draftKeyRef.current !== draftKey || textRef.current !== text) return;
+      if (!input.current || draftKeyRef.current !== draftKey || textRef.current !== text || liveDraft.current.files !== files || liveDraft.current.reply !== reply ||
+        pickedAi.current !== ai || pickedMacro.current !== macroBefore) return;
       others = members.filter((m) => m.userId !== user.id);
     }
     const aiResolved = resolveAiMentions(text, members, pickedAi.current, { dm });

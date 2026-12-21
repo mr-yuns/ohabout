@@ -431,8 +431,9 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           <span className="grow" />
           {bot}
           {/* 보내기는 아래 줄 오른쪽 끝(Mac 과 같음). 눌러도 입력칸의 포커스(키보드)를 지킵니다(슬랙처럼 이어서 쓰게). */}
-          <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? t('mobile.composer.sendAsk') : t('composer.send')} aria-busy={busy || waiting || undefined}>
-            {/* 처리 중 스피너는 질문 보내기와, 큰 방에서 부른 이름을 맞추려고 멘션 명단을 기다리는 동안만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요). */}
+          <button type="button" className={`composer-send${canSend || waiting ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? t('mobile.composer.sendAsk') : t('composer.send')} aria-busy={busy || waiting || undefined}>
+            {/* 처리 중 스피너는 질문 보내기와, 큰 방에서 부른 이름을 맞추려고 멘션 명단을 기다리는 동안만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요).
+                기다리는 동안은 누를 수 없지만 모양은 ready(파란 원) 그대로라 Mac 처럼 파란 원 안에서 돌아요. */}
             {busy || waiting ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
           </button>
         </div>
