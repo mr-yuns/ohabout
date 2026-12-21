@@ -331,7 +331,7 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
       {e.partial && <div className="ai-auto-note"><Icon.Info size={13} />{t('ai.chat.partial')}</div>}
       {e.auto === true && <AutoNote e={e} />}
       <TurnParts parts={entryParts(e)} sid={sid} took={took} answer={!!String(e.text || '').trim()} onToast={onToast} />
-      {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? t('ai.chat.postedLine', { name: activityName }) : t('ai.chat.draftReady')) : e.text)} className="ai-text chat-prose ai-answer-prose" />}
+      {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? t('ai.chat.postedLine', { name: activityName }) : t('ai.chat.draftReady')) : e.shownText ?? e.text)} className="ai-text chat-prose ai-answer-prose" />}
       {activityNote && <div className="ai-auto-note"><Icon.Info size={13} />{activityNote}</div>}
       {activityPost && <div className={`ai-auto-note${activityPost.error ? ' error' : ''}`} role={activityPost.error ? 'alert' : undefined}>
         {activityPost.posted ? <><Icon.Check size={13} />{t('ai.chat.postedNow', { name: activityName })}</> : <><Icon.Info size={13} />{t('ai.chat.postFailed', { error: activityPost.error || '' })}</>}

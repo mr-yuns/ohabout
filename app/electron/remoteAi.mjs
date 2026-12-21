@@ -17,6 +17,7 @@ import { hasGrant } from '../core/aiGrant.mjs';
 import { isChatPlatform, shortAiName } from './agentPlatforms.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { changedFiles, entryParts, entryTook, nestParts, runCounts, runSummary, thinkingTitle, turnFold } from '../src/lib/aiParts.js';
+import { shownAnswer, splitParts } from '../src/lib/steerOrder.js';
 import { withRemoteConsent } from './remoteConsent.mjs';
 import { remoteAiScope, REMOTE_BODY_MAX, REMOTE_DIR, REMOTE_FILE_PART, REMOTE_PAGE_BYTES, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { createHash } from 'node:crypto';
@@ -402,6 +403,18 @@ export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
  * 남은 조각이 없으면 ''(맨 앞), 자리 조각을 찾지 못하면 마지막 조각(맨 끝, Mac 과 같은 규칙). 옛 폰은 모르는 칸이라 지금처럼 그려요.
  * e.allParts: 폰에 보내기 전에 걸러 낸 조각이 있으면 거르기 전의 조각(멈춘 줄의 글 조각)
  */
+/**
+ * 끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 이미 보인 답을 가리는 판단을 Mac 이 해서 결과만 보내요(steerOrder.js shownAnswer).
+ * shownFrom: 마지막 줄에 그릴 글의 시작 글자 · hideParts: 앞 묶음에서 뺄 폰 쪽 조각 번호(잘린 첫 답 등). 옛 폰은 모르는 칸이라 예전처럼 그려요.
+ */
+function phoneShown(e, slim) {
+  const texts = Array.isArray(e.answerTexts) && e.answerTexts.length > 1 ? e.answerTexts.map((x) => String(x ?? '')) : null;
+  if (!texts || !slim.steers?.length || String(e.text ?? '') !== texts.join('\n\n')) return slim;
+  const segs = splitParts(slim.parts, slim.steers.map((s) => s.after));
+  const { from, hide } = shownAnswer(segs.slice(0, -1), texts);
+  return { ...slim, ...(from > 0 ? { shownFrom: from } : {}), ...(hide.length ? { hideParts: hide } : {}) };
+}
+
 const STEERS_MAX = 200; // 한 차례에 끼워 넣은 말의 자리(넘는 말은 예전처럼 답 줄 위에 그려요)
 function phoneSteers(e, kept = [], num = new Map()) {
   if (!Array.isArray(e?.steers) || !e.steers.length) return {};
@@ -547,11 +560,10 @@ export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {
     // 작업 공간 바꿈 구분 줄: 글(text)은 한국어로 남고, 폰은 이 값으로 자기 언어의 줄을 그려요.
     ...(e.type === 'session' && e.wsSwitch && typeof e.wsSwitch === 'object' && typeof e.wsSwitch.to === 'string' ? { wsSwitch: { to: str(e.wsSwitch.to, 40), name: str(shortAiName(e.wsSwitch.to), 60), count: Number.isSafeInteger(e.wsSwitch.count) && e.wsSwitch.count > 0 ? e.wsSwitch.count : 0 } } : {}),
     ...(e.type === 'ai' ? workNote(e.parts) : {}),
-    // 끼워 넣은 말에 따로 답한 차례(답이 여럿): 폰이 앞 묶음에 이미 보인 답을 마지막 줄의 글에서 빼는 데 써요(steerOrder.js, 옛 폰은 모르는 칸)
-    ...(e.type === 'ai' && Array.isArray(e.steers) && e.steers.length && Array.isArray(e.answerTexts) && e.answerTexts.length > 1 && text.length <= cap ? { answerTexts: e.answerTexts.slice(0, 20).map((x) => String(x ?? '')) } : {}),
     // 끝난 차례의 조각과 걸린 시간: 폰이 Mac 처럼 일을 "작업함 · 3분 12초" 한 줄로 접어요. 없으면(옛 줄) 폰은 위의 note 한 줄을 그대로 그려요.
     // 멈춘 줄의 글은 said 로 따로 가므로 조각에서는 뺍니다.
-    ...(e.type === 'ai' || (e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text'), allParts: e.parts } : e, { io }) : e.type === 'error' ? phoneSteers(e) : {}),
+    ...(e.type === 'ai' ? phoneShown(e, slimTurnParts(e, { io })) : {}),
+    ...((e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text'), allParts: e.parts } : e, { io }) : e.type === 'error' ? phoneSteers(e) : {}),
     ...((e.type === 'ai' || e.type === 'error') && Math.round(took || Number(e.took)) > 0 ? { took: Math.round(took || Number(e.took)) } : {}),
     // 도구 결과 이미지(참조만, 8개까지): 폰이 답 카드 아래에 작은 그림으로(ai.image)
     ...(e.type === 'ai' && Array.isArray(e.parts) ? entryImages(e.parts) : {}),

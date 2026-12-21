@@ -2,7 +2,7 @@
 // 조정부가 남기는 자리(streamId·afterPart, 답 줄의 steers)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeSteers, splitParts, liveSegments, steerAnchor } from '../src/lib/steerOrder.js';
+import { placeSteers, splitParts, liveSegments, steerAnchor, shownAnswer } from '../src/lib/steerOrder.js';
 import { entryFlags, entryTook } from '../src/lib/aiParts.js';
 import { foldBgEdits } from '../src/lib/aiTasks.js';
 import { slimEntry, slimPage } from '../electron/remoteAi.mjs';
@@ -321,7 +321,7 @@ test('끝나는 순간: 일하는 중에 그린 나눔과 끝난 줄의 나눔�
   assert.deepEqual([ids(phone[0].parts), ids(phone[2].parts)], [['p1', 'p2'], ['p3', 'p4', 'p5']]);
 });
 
-test('끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 보인 첫 답은 마지막 줄 글에서 빼요(Mac·폰)', () => {
+test('끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 보인 첫 답은 마지막 줄에 다시 그리지 않음(글 text 는 그대로)', () => {
   // Claude: 첫 답(A)을 쓴 뒤 끼워 넣은 말을 받아 따로 답(B). 기록 줄 글은 A\n\nB, 조각에는 A 가 남음(끝 답 B 만 뺌, feed.mjs finalParts)
   const A = '첫 요청은 다 했어요.';
   const B = '테스트도 돌렸어요.';
@@ -329,20 +329,60 @@ test('끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 �
   const ai = { id: 'a1', type: 'ai', text: `${A}\n\n${B}`, answerTexts: [A, B], streamId: 'c1', at: at(60), took: 60e3, steers: [{ id: 's1', after: 'tA' }], parts: [tool('t1'), text('tA', A), tool('t2')] };
   const rows = placeSteers([steer, ai]).rows;
   assert.deepEqual(types(rows), ['aiSteps:a1~0', 'me:s1', 'ai:a1']);
-  assert.equal(rows[2].text, B, '첫 답은 앞 묶음(말풍선 위)에 한 번만');
-  assert.deepEqual(rows[2].answerTexts, [B]);
-  assert.equal(ai.text, `${A}\n\n${B}`, '기록은 그대로');
+  assert.equal(rows[2].shownText, B, '첫 답은 앞 묶음(말풍선 위)에 한 번만');
+  assert.equal(rows[2].text, `${A}\n\n${B}`, '복사·공유·투표 제안은 원래 글');
+  assert.deepEqual(rows[2].answerTexts, [A, B]);
   // 끼워 넣은 말이 첫 답보다 먼저면(첫 답이 마지막 묶음 안) 그대로
   const early = placeSteers([{ ...steer, afterPart: 't1' }, { ...ai, steers: [{ id: 's1', after: 't1' }] }]).rows;
-  assert.equal(early.at(-1).text, `${A}\n\n${B}`);
-  // 폰: 답이 여럿인 차례에만 answerTexts 를 보내 같은 규칙(긴 글은 잘라 받아도 앞부분으로 맞춤)
-  const long = `${'가'.repeat(3000)}`;
-  const phoneAi = { ...ai, text: `${long}\n\n${B}`, answerTexts: [long, B], parts: [tool('t1'), text('tA', long), tool('t2')] };
-  const slim = slimEntry(phoneAi);
-  assert.deepEqual(slim.answerTexts, [long, B]);
-  assert.equal(slimEntry({ ...ai, steers: undefined }).answerTexts, undefined, '끼워 넣은 말이 없으면 보내지 않음');
+  assert.equal(early.at(-1).shownText, undefined);
+  // 폰(같은 짧은 답): Mac 이 판단한 결과만 받음(답 글 묶음은 보내지 않음)
+  const slim = slimEntry(ai);
+  assert.equal(slim.answerTexts, undefined);
+  assert.equal(slim.shownFrom, A.length + 2);
+  assert.equal(slim.hideParts, undefined);
+  assert.equal(slimEntry({ ...ai, steers: undefined }).shownFrom, undefined, '끼워 넣은 말이 없으면 보내지 않음');
   const phone = placeSteers([slimEntry(steer), slim]).rows;
-  assert.equal(phone.at(-1).text, B);
+  assert.equal(phone.at(-1).shownText, B);
+  assert.equal(phone.at(-1).text, `${A}\n\n${B}`);
+});
+
+test('답이 여럿: 폰의 긴 첫 답(잘린 조각)·우연히 같은 중간 글·같은 문장 반복', () => {
+  const B = '테스트도 돌렸어요.';
+  const steer = { id: 's1', type: 'me', text: '테스트도', steered: true, streamId: 'c1', afterPart: 'tA', at: at(30) };
+  // 폰 긴 첫 답(3000자): 폰 조각은 160자에서 잘림 → 앞 묶음의 잘린 조각을 빼고 마지막 줄에 A 전체를 둠
+  const long = '가'.repeat(3000);
+  const ai = { id: 'a1', type: 'ai', text: `${long}\n\n${B}`, answerTexts: [long, B], streamId: 'c1', at: at(60), took: 60e3, steers: [{ id: 's1', after: 'tA' }], parts: [tool('t1'), text('tA', long), tool('t2')] };
+  const slim = slimEntry(ai);
+  assert.equal(slim.parts[1].cut, true);
+  assert.equal(slim.shownFrom, undefined);
+  assert.deepEqual(slim.hideParts, ['p2']);
+  const phone = placeSteers([slimEntry(steer), slim]).rows;
+  assert.deepEqual(types(phone), ['aiSteps:a1~0', 'me:s1', 'ai:a1']);
+  assert.deepEqual(ids(phone[0].parts), ['p1'], '잘린 첫 답 조각은 앞 묶음에서 뺌');
+  assert.equal(phone[2].shownText, undefined);
+  assert.equal(phone[2].text, `${long}\n\n${B}`, '첫 답 전체가 마지막 줄에 남음');
+  // Mac(같은 기록): 조각이 잘리지 않아 앞 묶음에 A 전체, 마지막 줄은 B
+  const mac = placeSteers([steer, ai]).rows;
+  assert.equal(mac[0].parts.find((p) => p.id === 'tA').text, long);
+  assert.equal(mac[2].shownText, B);
+  // 우연히 같은 중간 글: 앞 묶음 끝의 글이 아닌 중간 글('확인했어요.')이 끝 답과 같아도 끝 답은 남음
+  const OK = '확인했어요.';
+  const mid = { id: 'a2', type: 'ai', text: `${'첫 답'}\n\n${OK}`, answerTexts: ['첫 답', OK], streamId: 'c1', at: at(60), took: 60e3, steers: [{ id: 's1', after: 't2' }], parts: [text('m1', OK), tool('t2'), tool('t3')] };
+  const r = placeSteers([{ ...steer, afterPart: 't2' }, mid]).rows;
+  assert.equal(r.at(-1).shownText, undefined, '끝 답은 절대 빼지 않음');
+  // 앞 묶음 끝의 글이 끝 답과 같아도(첫 답과는 다름) 앞에서부터만 견주므로 빼지 않음
+  const endSame = { ...mid, parts: [tool('t1'), text('m2', OK), tool('t3')], steers: [{ id: 's1', after: 'm2' }] };
+  assert.equal(placeSteers([{ ...steer, afterPart: 'm2' }, endSame]).rows.at(-1).shownText, undefined);
+  // 같은 문장 반복(첫 답 = 끝 답): 첫 답만 빼고 끝 답은 남김
+  const same = { ...mid, text: `${OK}\n\n${OK}`, answerTexts: [OK, OK], parts: [tool('t1'), text('m2', OK), tool('t3')], steers: [{ id: 's1', after: 'm2' }] };
+  const rs = placeSteers([{ ...steer, afterPart: 'm2' }, same]).rows;
+  assert.equal(rs.at(-1).shownText, OK);
+  assert.equal(rs.at(-1).text, `${OK}\n\n${OK}`);
+  // 순수 함수: 마지막 답은 남기고, 잘린 조각 뒤의 맞은 조각도 앞 묶음에서 뺌(글은 앞에서부터만 뺌)
+  const three = ['하나', '둘', '셋'];
+  assert.deepEqual(shownAnswer([[text('x', '하나')], [text('y', '둘')], [text('z', '셋')]], three), { from: '하나'.length + 2 + '둘'.length + 2, hide: [] });
+  assert.deepEqual(shownAnswer([[{ ...text('x', '하'), cut: true }], [text('y', '둘')]], three), { from: 0, hide: ['x', 'y'] });
+  assert.deepEqual(shownAnswer([[text('x', '하나'), tool('t9')]], three), { from: 0, hide: [] }, '끝이 글이 아닌 묶음은 견주지 않음');
 });
 
 test('Mac 대화 칸(AiChat): 끝난 차례·일하는 중 모두 끼워 넣은 말이 그 자리에, 옛 기록은 예전처럼(ko·en)', async () => {
@@ -401,6 +441,14 @@ test('Mac 대화 칸(AiChat): 끝난 차례·일하는 중 모두 끼워 넣은 
     const chatSrc = fs.readFileSync(src('components/AiChat.jsx'), 'utf8');
     assert.match(chatSrc, /e\.type === 'aiSteps'\) return <div[^\n]*<TurnParts parts=\{entryParts\(e\)\} sid=\{sid\} foldKey=\{e\.id\}/);
     assert.match(fs.readFileSync(src('components/AiParts.jsx'), 'utf8'), /<Fold k=\{`\$\{foldKey\}:work`\}/);
+    // 답이 여럿: 그린 글은 앞 묶음에 보인 첫 답을 빼고, [복사]는 원래 글 전체(useCopy 가 받는 글 = e.text, 소스로 확인)
+    const multi = draw('ko', chat({ entries: [first, { ...steer, afterPart: 't2' }, { ...ai, text: '먼저 읽었어요\n\n다 했어요', answerTexts: ['먼저 읽었어요', '다 했어요'], steers: [{ id: 's1', after: 't2' }] }] }));
+    assert.equal((multi.match(/먼저 읽었어요/g) || []).length, 1, '첫 답은 한 번만 보임');
+    before(multi, '테스트도 돌려 줘', '다 했어요');
+    assert.match(chatSrc, /: e\.shownText \?\? e\.text\)\} className="ai-text chat-prose ai-answer-prose"/);
+    assert.match(chatSrc, /parseActivityDraft\(e\.text\)/);
+    assert.match(chatSrc, /original: e\.text/);
+    assert.match(chatSrc, /runCopy\(activityPlainText\(e\.text \|\| '', t\)\)/);
     // 옛 기록(자리 표시 없음): 예전처럼 답 줄 위
     const oldSteer = { id: 's1', type: 'me', text: '테스트도 돌려 줘', steered: true, at: at(20) };
     const old = draw('ko', chat({ entries: [first, oldSteer, { ...ai, streamId: undefined }] }));

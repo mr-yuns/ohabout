@@ -35,6 +35,48 @@ export function splitParts(parts, afters) {
 
 const timeOf = (e) => Date.parse(e?.at || '') || 0;
 
+// 묶음 끝의 본 글 조각(접은 일 밖에 두는 글, aiParts.js turnFold 와 같은 규칙: 끝에 붙은 승인·질문·알림·훅 줄은 건너뜀)
+const skipEnd = (p) => (p?.kind === 'approval' && p.state === 'pending') || p?.kind === 'question' || p?.kind === 'notice' || (p?.kind === 'tool' && p.group === 'hook');
+function endTexts(seg) {
+  let end = seg.length;
+  while (end > 0 && skipEnd(seg[end - 1])) end -= 1;
+  let i = end;
+  while (i > 0 && seg[i - 1]?.kind === 'text' && !seg[i - 1].parent) i -= 1;
+  return seg.slice(i, end).filter((p) => String(p.text || '').trim());
+}
+
+/**
+ * 답이 여럿인 차례(answerTexts, 기록 글은 그 답들을 빈 줄로 이은 것)에서 앞 묶음에 이미 보인 답을 가려요(순수).
+ * 앞 묶음마다 끝의 본 글만 앞에서부터 차례로 답과 견줘요(answerTexts[0..j]). 마지막 답은 늘 마지막 줄에 남겨요.
+ * 잘리지 않은 조각이 답과 똑같으면 마지막 줄 글에서 그 답을 빼요(from: 글의 몇 번째 글자부터 그릴지).
+ * 조각이 잘렸으면(폰, cut) 그 조각을 앞 묶음에서 빼고(hide) 답 전체는 마지막 줄에 둬요. 그 뒤로 맞은 조각도 앞 묶음에서 빼요(글은 앞에서부터만 뺌).
+ * → { from, hide: [조각 번호] }
+ */
+export function shownAnswer(heads, texts) {
+  const none = { from: 0, hide: [] };
+  if (!Array.isArray(texts) || texts.length < 2) return none;
+  let j = 0;
+  let taken = 0; // 글에서 뺀 답 수
+  let kept = false; // 잘린 조각이 맞아 그 뒤의 답은 마지막 줄에 둠
+  const hide = [];
+  for (const seg of heads) {
+    for (const p of endTexts(seg)) {
+      if (j >= texts.length - 1) break;
+      const have = String(p.text).trim();
+      const want = String(texts[j] ?? '').trim();
+      if (p.cut !== true && have === want) { j += 1; if (kept) hide.push(p.id); else taken = j; }
+      else if (p.cut === true && want.startsWith(have)) { j += 1; kept = true; hide.push(p.id); }
+    }
+  }
+  const from = texts.slice(0, taken).reduce((n, x) => n + String(x).length + 2, 0);
+  return { from, hide };
+}
+// 기록 줄(Mac)의 answerTexts 로 판단. 기록 글이 그 답들을 이은 것일 때만
+function answerDedupe(e, heads) {
+  const texts = Array.isArray(e.answerTexts) && e.answerTexts.length > 1 ? e.answerTexts.map((x) => String(x ?? '')) : null;
+  return texts && String(e.text ?? '') === texts.join('\n\n') ? shownAnswer(heads, texts) : { from: 0, hide: [] };
+}
+
 /**
  * 기록 줄을 그릴 순서로 바꿉니다. liveStreamId: 지금 도는 차례(없으면 null).
  * - 끝난 차례: 답 줄(ai·error) 앞에 그 차례의 일을 끼워 넣은 자리마다 나눠 '한 일' 줄(type 'aiSteps')로 두고, 그 사이에 끼워 넣은 내 말을 둡니다.
@@ -80,6 +122,12 @@ export function placeSteers(entries, { liveStreamId = null } = {}) {
     if (!spots) { rows.push(e); continue; }
     spots.sort((a, b) => order.get(a.me) - order.get(b.me));
     const segs = splitParts(e.parts, spots.map((s) => s.after));
+    // 끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 이미 보인 답은 마지막 줄에 다시 그리지 않아요(shownAnswer).
+    // 폰은 Mac 이 판단한 결과(shownFrom·hideParts)를 받아 씀(remoteAi.mjs slimEntry)
+    const dedupe = typeof e.shownFrom === 'number' || Array.isArray(e.hideParts)
+      ? { from: Number(e.shownFrom) || 0, hide: Array.isArray(e.hideParts) ? e.hideParts : [] }
+      : answerDedupe(e, segs.slice(0, -1));
+    if (dedupe.hide.length) { const hide = new Set(dedupe.hide); for (let k = 0; k < segs.length - 1; k++) segs[k] = segs[k].filter((p) => !hide.has(p?.id)); }
     // 걸린 시간: 시작(끝 시각 - took)부터 끼워 넣은 때마다. 시각이 어긋나면(모름·거꾸로) 나누지 않음
     const end = timeOf(e);
     const took = Number(e.took) || 0;
@@ -103,14 +151,8 @@ export function placeSteers(entries, { liveStreamId = null } = {}) {
     if (!Array.isArray(e.parts)) delete tail.parts;
     if (timed) tail.took = Math.max(1, carry + span(spots.length));
     if (!dropped) { delete tail.partsDropped; delete tail.counts; }
-    // 끼워 넣은 말로 답이 여럿(answerTexts, Claude 가 끼워 넣은 말에 따로 답함)이면 앞 묶음에 이미 보인 답 글은 마지막 줄의 글에서 빼요(같은 답이 두 번 보이지 않게)
-    const texts = Array.isArray(e.answerTexts) && e.answerTexts.length > 1 ? e.answerTexts.map((x) => String(x ?? '')) : null;
-    if (texts && String(e.text ?? '') === texts.join('\n\n')) {
-      const shown = segs.slice(0, -1).flat().filter((p) => p?.kind === 'text' && !p.parent && String(p.text || '').trim());
-      const seen = (x) => shown.some((p) => { const t = String(p.text).trim(); return x.trim() === t || (p.cut === true && x.trim().startsWith(t)); }); // 폰은 긴 글을 잘라 받음(cut)
-      const keep = texts.filter((x) => !seen(x));
-      if (keep.length && keep.length < texts.length) { tail.text = keep.join('\n\n'); tail.answerTexts = keep; }
-    }
+    // 그릴 글만 따로(복사·공유·투표 제안은 원래 글 text 그대로)
+    if (dedupe.from > 0 && dedupe.from < String(e.text ?? '').length) tail.shownText = String(e.text).slice(dedupe.from);
     rows.push(tail);
   }
   return { rows, live };

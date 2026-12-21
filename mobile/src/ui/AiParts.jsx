@@ -332,7 +332,8 @@ export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, 
           {/* 요청 없이 이어 온 답(Mac 과 같은 줄): 백그라운드 작업이 끝나 스스로 답함 → "‘X’ 끝남 · 4분 12초 ›" */}
           {e.auto === true ? <AutoNote e={e} /> : null}
           <Work e={e} ai={ai} me={me} mode={mode} answer={!!e.text} />
-          <Markdown html text={e.text} names={[]} me={me?.name} />
+          {/* shownText: 끼워 넣은 말로 나눈 차례에서 앞 묶음에 이미 보인 답을 뺀 글(@app/lib/steerOrder.js). 복사는 원래 글 */}
+          <Markdown html text={e.shownText ?? e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
           {e.changed || e.bgEdits ? <ChangedRow e={e} between={e.bgEdits ? bgSummary(e.bgEdits, Array.isArray(e.changedNames) ? e.changedNames : []).n : 0} more={e.bgEdits ? <BgEditList items={e.bgEdits} /> : null} /> : null}

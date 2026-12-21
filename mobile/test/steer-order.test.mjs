@@ -90,6 +90,15 @@ test('그린 순서: 끝난 차례와 일하는 중 진행 칸 모두 끼워 넣
     const cutHtml = list(doneCut);
     before(cutHtml, '앞의 단계 70개는 숨겼어요', '테스트도 돌려 줘');
     before(cutHtml, '테스트도 돌려 줘', '작업함');
+    // 답이 여럿(Mac 이 판단한 shownFrom): 앞 묶음에 보인 첫 답은 마지막 줄에 다시 그리지 않음, 복사는 원래 글(copyRow(e.text))
+    const A = '먼저 읽었어요';
+    const multi = list(steer.placeSteers([FIRST, STEER, { ...ANSWER, text: `${A}\n\n다 했어요`, shownFrom: A.length + 2 }]).rows);
+    assert.equal((multi.match(/먼저 읽었어요/g) || []).length, 1);
+    before(multi, '테스트도 돌려 줘', '다 했어요');
+    // 잘린 첫 답(hideParts): 앞 묶음에서 빼고 마지막 줄에 전체
+    const hid = list(steer.placeSteers([FIRST, STEER, { ...ANSWER, text: `${A} 전체 글\n\n다 했어요`, hideParts: ['p2'] }]).rows);
+    before(hid, '테스트도 돌려 줘', '먼저 읽었어요 전체 글');
+    assert.equal((hid.match(/먼저 읽었어요/g) || []).length, 1);
   });
 });
 
