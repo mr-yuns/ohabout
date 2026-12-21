@@ -2,8 +2,11 @@
 //   · 매개변수가 없으면 예전 응답 그대로(옛 앱)
 //   · 쪽을 끝까지 이으면 예전 앱이 그리던 순서(나 → 접속 중 → 접속 안 함, 묶음 안은 이름순)와 같은 사람·같은 줄, 수(online·total)도 같음
 //   · 범위·숨김·메일 가림은 예전과 같고, 커서를 바꿔도 범위 밖 사람을 받을 수 없음
-//   · 쪽 사이에 접속·이름이 바뀌어 이미 지난 자리로 옮겨 간 사람은 다음 쪽 late 로 옴(빠지는 사람 없음)
+//   · 쪽 사이에 접속·이름·숨김·공간 구성원이 바뀌어 이미 지난 자리로 옮겨 간 사람은 다음 쪽 late 로 옴(빠지는 사람 없음), 숨김을 켠 사람은 어디에도 없음
+//   · 다시 켠 서버의 커서·너무 많은 late 는 reset(첫 쪽부터 다시), 바꾼 차례 번호는 400
+//   · space.members 는 열쇠를 함께 올린 승인이 이어져도 joined 를 잃지 않고, 되돌린 트랜잭션은 사건·다시 읽기가 없음
 import { test, before, after } from 'node:test';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,6 +47,7 @@ function open(id) {
   return new Promise((resolve, reject) => {
     const s = new WebSocket(`${base.replace('http', 'ws')}/ws`);
     s.events = [];
+    s.uid = id;
     s.on('message', (m) => { const msg = JSON.parse(m); s.events.push(msg); if (msg.type === 'hello') resolve(s); });
     s.on('error', reject);
     s.on('open', () => s.send(JSON.stringify({ type: 'auth', token: tokens.get(id), proto: 3 })));
@@ -76,6 +80,31 @@ async function allPages(path, uid, limit) {
     assert.ok(pages.length < 200);
   } while (cursor);
   return pages;
+}
+const forge = (s, k) => `c1.${Buffer.from(JSON.stringify({ s, k })).toString('base64url')}`;
+const unforge = (c) => JSON.parse(Buffer.from(c.slice(3), 'base64url').toString());
+const call = (method, path, body, uid) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', Authorization: `Bearer ${tokens.get(uid)}` }, body: JSON.stringify(body) });
+// 첫 쪽이 끝에서 두 번째 사람까지 오게(커서가 접속 안 함 묶음 끝 근처) 받아요.
+async function firstNearEnd(path, uid) {
+  const old = await json(path, uid);
+  const order = appOrder(old.users, uid);
+  const limit = order.length - 1;
+  const first = await json(`${path}&limit=${limit}`, uid);
+  assert.equal(first.users.length, limit);
+  assert.ok(!order.at(-2).online, '커서는 접속 안 함 묶음에');
+  return { first, limit, order, cursor: order.at(-2) };
+}
+async function restAfter(path, uid, limit, cursor) {
+  const out = { users: [], late: [] };
+  while (cursor) {
+    const p = await json(`${path}&limit=${limit}&cursor=${encodeURIComponent(cursor)}`, uid);
+    assert.equal(p.status, 200, JSON.stringify(p));
+    assert.ok(!p.reset);
+    out.users.push(...p.users);
+    out.late.push(...p.late);
+    cursor = p.next;
+  }
+  return out;
 }
 const scopes = () => [['all', '/api/online?members=1&all=1'], ['company', `/api/online?members=1&spaceId=${info.company}`], ['team', `/api/online?members=1&spaceId=${info.teams[0]}`]];
 
@@ -140,10 +169,16 @@ test('잘못된 쪽 크기·커서·번호는 400, 다른 범위의 커서도 40
   await bad('/api/online?members=1&all=1&cursor=nope');
   await bad(`/api/online?members=1&all=1&cursor=${encodeURIComponent(teamFirst.next)}`); // 공간 하나의 커서를 전체 보기에
   await bad(`/api/online?members=1&spaceId=${info.company}&cursor=${encodeURIComponent(first.next)}`); // 전체 보기의 커서를 공간 하나에
-  const forge = (s, k) => `c1.${Buffer.from(JSON.stringify({ s, k })).toString('base64url')}`;
-  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [1, 5, 'a', 1])}`); // 없는 묶음
-  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [1, 1, 'a'])}`); // 키 개수
-  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [1, 1, 2, 3])}`); // 키 형
+  const [run, seq] = unforge(first.next).k;
+  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [run, seq, 5, 'a', 1])}`); // 없는 묶음
+  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [run, seq, 1, 'a'])}`); // 키 개수
+  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [run, seq, 1, 2, 3])}`); // 키 형
+  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [seq, 1, 'a', 1])}`); // 실행 번호가 없는 예전 모양
+  // 차례 번호를 바꾼 커서: 지금보다 크거나 음수면 400, 서버 실행 번호가 다르면(다시 켠 서버) 첫 쪽부터 다시(reset)
+  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [run, seq + 1e9, 1, 'a', 1])}`);
+  await bad(`/api/online?members=1&all=1&cursor=${forge('online:all', [run, -1, 1, 'a', 1])}`);
+  const other = await json(`/api/online?members=1&all=1&cursor=${forge('online:all', ['other', seq, 1, 'a', 1])}`, 1);
+  assert.deepEqual(other, { status: 200, members: true, paged: true, reset: true, users: [], next: null, hasMore: false });
   // 속하지 않은 공간의 범위로 만든 커서: 커서는 권한을 주지 않음(공간 검사가 먼저)
   let outsider = 0;
   let notMine = 0;
@@ -217,6 +252,86 @@ test('쪽 사이에 접속·이름이 바뀌어 지난 자리로 간 사람은 �
   assert.deepEqual([...seen.keys()].sort((a, b) => a - b), now.users.map((u) => u.id).sort((a, b) => a - b), '끝까지 받으면 지금 목록의 사람이 모두 있음');
   // 바뀌지 않은 사람은 late 로 오지 않음
   assert.ok(lates.every((u) => u.id === comer.id || u.id === renamed.id));
+});
+
+test('쪽 사이에 공간에 들어온 사람·숨김을 끈 사람·접속을 끊은 사람도 지난 자리로 가면 late 로 옴', async () => {
+  const viewer = 2;
+  // (가) 공간에 들어옴: 팀 공간에서 뺐다가 첫 쪽을 받은 뒤 다시 넣음
+  const team = info.teams[0];
+  const tpath = `/api/online?members=1&spaceId=${team}`;
+  const all = appOrder((await json(tpath, viewer)).users, viewer);
+  const comer = all.find((u) => u.online && u.id !== viewer && u.id !== 1);
+  assert.equal((await call('DELETE', `/api/spaces/${team}/members/${comer.id}`, undefined, 1)).status, 200);
+  await wait(50);
+  const t1 = await firstNearEnd(tpath, viewer);
+  assert.ok(!t1.order.some((u) => u.id === comer.id));
+  assert.equal((await call('POST', `/api/spaces/${team}/members`, { userId: comer.id }, 1)).status, 200);
+  await wait(50);
+  const t2 = await restAfter(tpath, viewer, t1.limit, t1.first.next);
+  assert.deepEqual(t2.late.map((u) => u.id), [comer.id], '접속 중 묶음은 이미 지나서 late 로');
+  assert.ok(!t2.users.some((u) => u.id === comer.id));
+
+  // (나) 숨김을 끔: 스스로 숨었던 사람(접속 안 함, 이름이 커서보다 앞)이 첫 쪽을 받은 뒤 다시 보임
+  const path = '/api/online?members=1&all=1';
+  const now = appOrder((await json(path, viewer)).users, viewer);
+  const shy = now.slice(0, -3).find((u) => !u.online && u.id !== viewer && byName(u, now.at(-2)) < 0);
+  assert.equal((await call('PUT', '/api/me/directory-hidden', { hidden: true }, shy.id)).status, 200);
+  await wait(50);
+  const h1 = await firstNearEnd(path, viewer);
+  assert.ok(!h1.order.some((u) => u.id === shy.id));
+  assert.equal(h1.cursor.id, now.at(-2).id);
+  assert.equal((await call('PUT', '/api/me/directory-hidden', { hidden: false }, shy.id)).status, 200);
+  await wait(50);
+  const h2 = await restAfter(path, viewer, h1.limit, h1.first.next);
+  assert.deepEqual(h2.late.map((u) => u.id), [shy.id], '커서보다 앞자리라 late');
+  assert.ok(!h2.users.some((u) => u.id === shy.id));
+
+  // (다) 커서가 접속 안 함 묶음에 있을 때 접속 중이던 사람이 앱을 끔(접속 안 함 묶음의 지난 자리로 감)
+  const o1 = await firstNearEnd(path, viewer);
+  const leaver = o1.order.find((u) => u.online && u.id !== viewer && byName(u, o1.cursor) < 0 && sockets.some((s) => s.uid === u.id));
+  const gone = sockets.filter((s) => s.uid === leaver.id);
+  for (const s of gone) { s.terminate(); sockets.splice(sockets.indexOf(s), 1); }
+  await wait(150);
+  const o2 = await restAfter(path, viewer, o1.limit, o1.first.next);
+  assert.deepEqual(o2.late.map((u) => [u.id, u.online]), [[leaver.id, false]]);
+  sockets.push(await open(leaver.id));
+  await wait(50);
+});
+
+test('쪽 사이에 숨김을 켠 사람은 다음 쪽·late·onlineIds 어디에도 없음', async () => {
+  const viewer = 2;
+  const path = '/api/online?members=1&all=1';
+  const first = await json(`${path}&limit=5`, viewer);
+  const order = appOrder((await json(path, viewer)).users, viewer);
+  const hider = order.slice(10).find((u) => u.online && u.id !== viewer);
+  assert.ok(first.onlineIds.includes(hider.id));
+  assert.equal((await call('PUT', '/api/me/directory-hidden', { hidden: true }, hider.id)).status, 200);
+  await wait(50);
+  const rest = await restAfter(path, viewer, 5, first.next);
+  assert.ok(![...rest.users, ...rest.late].some((u) => u.id === hider.id));
+  const again = await json(`${path}&limit=5`, viewer);
+  assert.ok(!again.onlineIds.includes(hider.id));
+  assert.equal(again.total, first.total - 1);
+  assert.equal(again.online, first.online - 1);
+  assert.equal((await call('PUT', '/api/me/directory-hidden', { hidden: false }, hider.id)).status, 200);
+});
+
+test('late 가 쪽 크기의 3배를 넘으면 첫 쪽부터 다시 받으라고(reset) 답함', async () => {
+  const viewer = 2;
+  const path = '/api/online?members=1&all=1';
+  const n1 = await firstNearEnd(path, viewer);
+  // 접속 안 함이던 네 사람이 접속(이미 지난 접속 중 묶음으로 감)
+  const comers = n1.order.slice(0, -2).filter((u) => !u.online && u.id !== viewer).slice(0, 4);
+  assert.equal(comers.length, 4);
+  const opened = [];
+  for (const u of comers) opened.push(await open(u.id));
+  await wait(100);
+  const small = await json(`${path}&limit=1&cursor=${encodeURIComponent(n1.first.next)}`, viewer);
+  assert.deepEqual(small, { status: 200, members: true, paged: true, reset: true, users: [], next: null, hasMore: false });
+  const big = await json(`${path}&limit=2&cursor=${encodeURIComponent(n1.first.next)}`, viewer);
+  assert.deepEqual(big.late.map((u) => u.id).sort((a, b) => a - b), comers.map((u) => u.id).sort((a, b) => a - b), '3배 이하면 그대로 late');
+  for (const s of opened) s.terminate();
+  await wait(100);
 });
 
 test('GET /api/spaces?members=0: memberIds·hiddenIds 만 빠지고 나머지는 같음, 매개변수가 없으면 그대로', async () => {
@@ -322,4 +437,68 @@ test('space.members: 공간 구성원이 바뀌면 바뀐 뒤의 구성원에게
   await wait(100);
   const bossSeen = S.staff.events.slice(at.staff).filter((e) => e.type === 'presence' && e.userId === bossUser.id);
   assert.deepEqual(bossSeen.map((e) => [e.listed, [...e.spaceIds].sort((a, b) => a - b)]), [[true, [allSpace, team.id].sort((a, b) => a - b)]], '팀 공간도 함께 씀');
+});
+
+// 계정 승인이 상태를 쓴 뒤 열쇠를 저장하며 공간 구성원을 다시 읽어도(storeUserKeys → spaceIds) 바뀌기 전 값을 잃지 않아야 해요.
+// 트랜잭션을 되돌리면(아무나 일으킬 수 있음: 없는 메모 고치기) 사건도, 견주려고 공간 구성원을 다시 읽는 일도 없어야 해요.
+test('space.members: 열쇠를 함께 올린 승인이 이어져도 joined 를 잃지 않고, 되돌린 트랜잭션은 사건·다시 읽기가 없음', async (t) => {
+  const { appClient, openSocket, PROTO_HEADER } = await import('./support/client.js');
+  const tmp = mkdtempSync(join(tmpdir(), 'ohabout-space-members-'));
+  const dbPath = join(tmp, 'room.db');
+  const server = createRoomServer({ dbPath, rateLimit: false, backupDir: '', presenceAwayMs: 0 });
+  const side = new DatabaseSync(dbPath); // 새 사람의 앱이 이미 열쇠를 요청해 둔 줄을 넣을 때만 씀
+  t.after(async () => { side.close(); await server.close(); rmSync(tmp, { recursive: true, force: true }); });
+  await new Promise((resolve) => server.server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.server.address().port}`;
+  const bodies = [];
+  let beforeApprove = null;
+  const raw = async (method, path, body, token) => {
+    bodies.push([method, path, body]);
+    if (beforeApprove && method === 'POST' && path.startsWith('/api/admin/users/')) await beforeApprove();
+    const response = await fetch(url + path, { method, headers: { ...PROTO_HEADER, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, ...await response.json() };
+  };
+  const app = appClient(raw, { approve: 'grant' });
+  const signup = async (email, name) => (await app('POST', '/api/signup', { email, name, password: 'fixture-password' })).user;
+  const rootUser = await signup('root@example.invalid', '앱 관리자');
+  const root = (await app('POST', '/api/login', { email: rootUser.email, password: 'fixture-password' })).token;
+  const S = await openSocket(WebSocket, url, root);
+  t.after(() => S.close());
+  const allSpace = (await raw('GET', '/api/spaces?members=0', undefined, root)).spaces.find((s) => s.isDefault).id;
+  // 앱이 열쇠를 준비한 뒤 요청이 닿기 전에 공간 구성원 캐시가 비는 경우(되돌린 트랜잭션이 비움). 새 사람의 열쇠 요청 줄이 있으면
+  // 승인은 상태를 쓴 뒤 열쇠를 저장하며 요청을 채웠다고 알릴 구성원을 읽어요(storeUserKeys → spaceIds: 바뀐 뒤 값으로 캐시를 처음 채움).
+  const memoMiss = () => fetch(`${url}/api/me/memos/AAAAAAAAAAAAAAAAAAAAAA`, { method: 'PATCH', headers: { ...PROTO_HEADER, 'content-type': 'application/json', authorization: `Bearer ${root}` }, body: '{"body":"x"}' }).then((r) => r.text());
+  for (const n of [1, 2, 3]) {
+    // 앱이 열쇠를 준비한(GET /api/keys 가 아직 구성원이 아닌 사람의 요청 줄을 지움) 뒤에 요청 줄이 생긴 것으로 흉내 내요.
+    beforeApprove = n === 1 ? null : async () => {
+      side.prepare("INSERT INTO key_requests (kind, target_id, user_id, review, created_at) VALUES ('space', ?, ?, 0, ?)").run(allSpace, who.id, new Date().toISOString());
+      await memoMiss();
+    };
+    const who = await signup(`n${n}@d${n}.invalid`, `새 사람 ${n}`); // 회사마다 처음 가입한 사람이라 앱 관리자가 승인
+    const at = S.events.length;
+    const mark = bodies.length;
+    assert.equal((await app('POST', `/api/admin/users/${who.id}`, { status: 'active' }, root)).status, 200);
+    await wait(50);
+    const sent = bodies.slice(mark).find(([m, p]) => m === 'POST' && p === `/api/admin/users/${who.id}`);
+    assert.ok(sent[2].spaceKeys?.length, '승인하며 열쇠를 함께 올림');
+    const seen = S.events.slice(at).filter((e) => e.type === 'space.members' && e.spaceId === allSpace);
+    assert.deepEqual(seen, [{ type: 'space.members', spaceId: allSpace, memberCount: n + 1, joined: [who.id] }], `${n}번째 승인`);
+  }
+  beforeApprove = null;
+  // 되돌린 트랜잭션: 공간 구성원을 읽는 질의(spaceMemberIds)를 세요
+  const all = StatementSync.prototype.all;
+  let reads = 0;
+  StatementSync.prototype.all = function (...args) {
+    if (this.sourceSQL.includes('SELECT sm.user_id FROM space_members')) reads += 1;
+    return all.apply(this, args);
+  };
+  try {
+    const at = S.events.length;
+    for (let i = 0; i < 5; i++) assert.equal((await raw('PATCH', '/api/me/memos/AAAAAAAAAAAAAAAAAAAAAA', { body: 'x' }, root)).status, 404);
+    await wait(50);
+    assert.equal(reads, 0, '견주려고 다시 읽지 않음');
+    assert.deepEqual(S.events.slice(at).filter((e) => e.type === 'space.members'), []);
+  } finally {
+    StatementSync.prototype.all = all;
+  }
 });
