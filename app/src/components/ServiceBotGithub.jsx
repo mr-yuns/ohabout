@@ -1,6 +1,6 @@
 import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon, Menu, MenuItem, Modal, SlideGroup, Toggle } from '../ui.jsx';
+import { BusyButton, Icon, Menu, MenuItem, Modal, RetryButton, SlideGroup, Toggle } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { agoText } from '../lib/serviceBots.js';
 import { GH_GROUPS, GL_GROUPS, ghPermissionChips, ghRuleSentence } from '../lib/svcText.js';
@@ -97,7 +97,7 @@ export function GithubConnect({ bot, gh, preset = [], onToast, onDone, compact =
           <BusyButton className="btn sm primary" onClick={() => startInstall(bot.id, onToast)}>{t('bots.svcGh.installBtn')}</BusyButton></div>
       )}
       {step === 1 && (
-        <div className="svc-conn-band warn"><Icon.Clock size={13} /><span>{t('bots.svcGh.waitOrg')}</span><button type="button" className="btn sm" onClick={() => startInstall(bot.id, onToast)}>{t('bots.svcGh.reinstall')}</button></div>
+        <div className="svc-conn-band warn"><Icon.Clock size={13} /><span>{t('bots.svcGh.waitOrg')}</span><RetryButton onClick={() => startInstall(bot.id, onToast)}>{t('bots.svcGh.reinstall')}</RetryButton></div>
       )}
       {step === 2 && (
         <>

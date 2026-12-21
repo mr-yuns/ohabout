@@ -7,7 +7,7 @@ import { BALL_R, W, spinnerAngle } from '../../core/games/marble/maps.mjs';
 import { PRE_STEPS } from '../../core/games/marble/engine.mjs';
 import { t } from '../../core/i18n/index.mjs';
 
-const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+const FONT = '-apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif'; // 화면 --font 와 같은 기기 기본 글꼴 목록
 const TAU = Math.PI * 2;
 
 /* 맵별 색(ohabout 아바타 색 t0~t4 계열) */

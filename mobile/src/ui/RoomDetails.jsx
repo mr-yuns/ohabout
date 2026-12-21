@@ -10,7 +10,7 @@ import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { botNameOf } from '@core/botName.mjs';
-import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, PushedScreen, Sheet, SlideGroup, errorText, haptic, useScreenFail } from './parts.jsx';
+import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, PushedScreen, Sheet, SlideGroup, WorkSpin, errorText, haptic, useScreenFail } from './parts.jsx';
 import { roomExitAction, deleteRoomAsk, deleteHasMembers } from '@app/lib/roomExit.js';
 import { splitConfirmTitle } from '@app/lib/confirmText.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
@@ -129,7 +129,7 @@ export function RoomMembers({ members = [], onProfile, userId = null, onKick = n
                     {/* 그 사람의 봇과 부를 수 있는지: Mac 대화 정보 구성원 줄(InfoPanel .member-ai)과 같은 점·글("○○님의 봇 · Claude · 호출 가능") */}
                     {member.ai && member.ai !== 'none' && !member.disabled ? (
                       <small className="member-ai">
-                        {aiMentionStatus(member) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
+                        {aiMentionStatus(member) === 'busy' ? <WorkSpin /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
                         <span>{botNameOf(member, t)} · <span className="member-ai-plat"><PlatformIcon id={member.ai} label={aiLabelOf(member.ai) || member.ai} size={12} />{aiLabelOf(member.ai) || member.ai}</span> · {aiMentionStatusLabel(member)}</span>
                       </small>
                     ) : null}

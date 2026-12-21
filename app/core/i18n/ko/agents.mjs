@@ -340,6 +340,7 @@ export default {
     restarted: (p) => `실행 설정이 바뀌어 Claude Code를 다시 시작했어요. 돌던 백그라운드 실행 ${p.n}개는 멈췄어요.`,
     deferred: '백그라운드 실행이 도는 중이라 바뀐 실행 설정은 그 실행이 끝난 뒤 적용해요.',
     guardReason: '보호 파일(.git·.claude·CLAUDE.md 등)이라 늘 물어요.',
+    guardReasonBot: '보호 파일(.git·.claude·CLAUDE.md 등)이라 주인 확인을 받아요. 승인 방식이 ‘나 대신 판단’·‘모든 권한’이면 그 방식이 정해요.',
   },
   progress: {
     thinking: '생각하고 있어요',

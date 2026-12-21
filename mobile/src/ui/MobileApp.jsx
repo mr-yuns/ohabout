@@ -631,7 +631,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       <ApprovalContext.Provider value={approvals}>
         <ImageOpener.Provider value={openImage}>
         <div className="app">
-          <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={18} />} />
+          <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />
           <Nav stack={stack} onBack={back} render={(e, active) => (
             <HeaderStatusContext.Provider value={active ? headerStatus : null}>
               {ROUTES[e.kind]({ ...e.params, active }, ctx)}

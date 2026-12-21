@@ -8,7 +8,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup, Tip } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, RetryButton, SlideGroup, Tip, WorkSpin } from '../ui.jsx';
 import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { lazyScreen } from '../lib/lazyScreen.jsx';
@@ -590,7 +590,7 @@ function DecisionCard({ m, ctx, flash }) {
         <div className="decision-wait"><Icon.Check size={14} />{t('chat.msg.decisionSent')}</div>
       )}
       {!d && !outdated && mine && ctx.canPost && !sent && !picked && taskDraft && taskDraft.status !== 'pending' && (
-        <div className="decision-wait"><i className="spin sm" aria-hidden="true" />{taskDraft.status === 'queued' ? t('chat.msg.draftQueued') : t('chat.msg.draftWriting')}
+        <div className="decision-wait"><WorkSpin />{taskDraft.status === 'queued' ? t('chat.msg.draftQueued') : t('chat.msg.draftWriting')}
           <BusyButton className="link-btn" onClick={() => window.room.aiTaskCancel(m.roomId, taskDraft.id).catch((e) => ctx.onToast?.(e.message, null, 'error'))}>{t('chat.msg.stop')}</BusyButton>
         </div>
       )}
@@ -607,15 +607,15 @@ function DecisionCard({ m, ctx, flash }) {
             <button className="btn" disabled={busy} onClick={() => pickOutcome('reject')}>{outcomeLabel(kind, 'reject')}</button>
             <span className="grow" />
             {/* [다시 조사 요청]: 내 봇이 답을 다시 쓰게 합니다(방에 요청 줄이 남음). */}
-            {(!m.meta?.direct || ctx.canInvestigate) && <button className="btn text" onClick={() => quiet(ctx.onRedraft(m))}>{t('chat.msg.reResearch')}</button>}
+            {(!m.meta?.direct || ctx.canInvestigate) && <RetryButton className="btn text" onClick={() => quiet(ctx.onRedraft(m))}>{t('chat.msg.reResearch')}</RetryButton>}
           </div>
         </>
       )}
       {!d && outdated && mine && ctx.canPost && !sent && (
         <div className="decision-actions">
-          <button className="btn primary" onClick={() => quiet(m.meta?.direct ? ctx.onThread?.({id:m.meta.questionId}, true) : ctx.onRedraft?.(m))}>
+          <RetryButton className="btn primary" onClick={() => quiet(m.meta?.direct ? ctx.onThread?.({id:m.meta.questionId}, true) : ctx.onRedraft?.(m))}>
             {m.meta?.direct ? t('chat.msg.reAnswer') : t('chat.msg.reResearchEdited')}
-          </button>
+          </RetryButton>
         </div>
       )}
       {!d && !outdated && mine && ctx.canPost && !sent && picked && (
@@ -844,7 +844,7 @@ function SvcRunCard({ m, run, ctx, names, me }) {
     <div className={`svc-runcard ${state}`}>
       {state === 'running' && (
         <>
-          <div className="svc-runcard-h acc"><i className="spin" aria-hidden="true" /><b>{card.step || t('chat.msg.working')}</b>{run?.startedAt && <span className="svc-runcard-aside">{t('chat.msg.minutesIn', { n: Math.max(1, Math.round((Date.now() - Date.parse(run.startedAt)) / 60e3)) })}</span>}</div>
+          <div className="svc-runcard-h acc"><WorkSpin size="md" /><b>{card.step || t('chat.msg.working')}</b>{run?.startedAt && <span className="svc-runcard-aside">{t('chat.msg.minutesIn', { n: Math.max(1, Math.round((Date.now() - Date.parse(run.startedAt)) / 60e3)) })}</span>}</div>
           {card.steps.length > 0 && <ul className="svc-steps">{card.steps.map((st, i) => <li key={i}><Icon.Check size={12} />{st}</li>)}</ul>}
         </>
       )}
@@ -936,7 +936,8 @@ function QuestionDecisionHistory({ question, ctx }) {
             {m.authorName} · {outcomeLabel(question.meta.decisionKind || 'tech', m.meta.outcome)} <Icon.Right size={12} />
           </button>
         ))}
-        <BusyButton className="btn sm" busyText={t('chat.msg.recordsChecking')} onClick={read}>{records === null ? t('chat.msg.recordsCheck') : t('chat.msg.recordsRecheck')}</BusyButton>
+        {/* 처음 확인은 '다시'가 아니라 ↻ 없이 글자만, 한 번 읽은 뒤엔 같은 단추(포커스 그대로)가 '↻ 다시 확인'이 돼요 */}
+        <RetryButton first={records === null} busyText={t('chat.msg.recordsChecking')} onClick={read}>{t(records === null ? 'chat.msg.recordsCheck' : 'chat.msg.recordsRecheck')}</RetryButton>
         {error && <span className="error-text" role="alert">{error}</span>}
       </div>
     </div>
@@ -1554,7 +1555,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {pending === 'failed' && (
                 <div className="msg-pending-note failed" role="alert">
                   <span>{m.pendingError ? t('chat.msg.sendFailedWith', { error: m.pendingError }) : t('chat.msg.sendFailed')}</span>
-                  <button className="btn sm" onClick={() => ctx.onRetry?.(m.cid, m.pendingCode === 'reply_unavailable')}>{m.pendingCode === 'reply_unavailable' ? t('chat.msg.sendWithoutOriginal') : t('chat.msg.sendAgain')}</button>
+                  <RetryButton onClick={() => ctx.onRetry?.(m.cid, m.pendingCode === 'reply_unavailable')}>{m.pendingCode === 'reply_unavailable' ? t('chat.msg.sendWithoutOriginal') : t('chat.msg.sendAgain')}</RetryButton>
                   <button className="btn sm text" onClick={() => ctx.onDiscard?.(m.cid)}>{t('common.delete')}</button>
                 </div>
               )}

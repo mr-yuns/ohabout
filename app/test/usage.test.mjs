@@ -36,15 +36,15 @@ test('#89 설정 저장: usageWarnAt 은 숫자만 받고 범위로 맞추며, �
   assert.deepEqual(loweredSecurity({ usageWarnAt: 80 }, cleanPrefs({ usageWarnAt: 99 })), []);
 });
 
-test('#89 화면: 새로고침 아이콘에 이름이 있고(IconButton 이 aria-label·툴팁으로 씀), 설정 창에서 구간을 정할 수 있음', () => {
+test('#89 화면: 사용량 새로고침은 \'↻ 새로고침\' 한 단추이고, 설정 창에서 구간을 정할 수 있음', () => {
   const panel = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8'); // 모델·사용 한도 줄(채널과 홈이 함께 씀)
   const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
   const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
-  // 사용량 줄의 ↻ 단추는 없앴어요(U-041): 작업 대화는 당기기·⌘R. 링의 사용량 창은 글 항목 대신 머리의 ↻ 아이콘(UsageHead, 2026-12-15 소유자 피드백)
+  // 사용량 줄의 ↻ 단추는 없앴어요(U-041): 작업 대화는 당기기·⌘R. 링의 사용량 창은 글 항목 대신 머리의 '↻ 새로고침' 한 단추(UsageHead, 2026-12-21 소유자: ↻ + 글자)
   assert.doesNotMatch(panel, />사용량 새로고침<\/MenuItem>/);
   assert.match(panel, /<UsageHead title=[^\n]*busy=\{loading\} onRefresh=\{onRefresh\} \/>/);
   const limits = readFileSync(new URL('../src/components/AgentLimits.jsx', import.meta.url), 'utf8');
-  assert.match(limits, /<IconButton className="usage-refresh" label="사용량 새로고침" [^\n]*spinIcon busy=\{busy\} onClick=\{onRefresh\}><Icon\.Refresh size=\{14\} \/><\/IconButton>/);
+  assert.match(limits, /<RetryButton className="btn sm usage-refresh" busy=\{busy\} onClick=\{onRefresh\}>새로고침<\/RetryButton>/);
   assert.match(ui, /<Tip text=\{tip\} kbd=\{shown \? '' : shortcut\} className=\{`icon-tip\$\{tipClass \? ` \$\{tipClass\}` : ''\}`\}>/); // 처리 중에는 단축키 없이 짧은 처리 중 글 // 이름은 브라우저 title 대신 앱 말풍선으로
   assert.match(ui, /aria-label=\{label\} aria-describedby=/);
   assert.match(settings, /usageWarnAt/);

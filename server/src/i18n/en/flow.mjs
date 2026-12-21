@@ -321,8 +321,6 @@ export default {
     platformUnset: 'Not selected yet',
     openSettings: 'Open settings',
     openWorkspace: 'View work area',
-    checkingNow: 'Checking platform status',
-    refresh: 'Refresh platform status',
     platformHint: 'Until you open a work area, it uses the default work area platform from Settings.',
     platformWsHint: 'You can change it from the platform in the work area header.',
     modelMode: 'Model and approval mode',

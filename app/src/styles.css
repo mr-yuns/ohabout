@@ -56,7 +56,7 @@ input[type="date"]:enabled::-webkit-calendar-picker-indicator { cursor: pointer;
    열리는 파일·이미지 미리보기에만 남아요. 위 규칙과 같은 :where 무게라 뒤에 둔 이 줄이 이겨요(사용할 수 없음·처리 중 커서는 그대로). */
 /* 아이콘만 있는 단추는 모두 기본 화살표(.icon-btn 과 같게): 막대·접기·⋯·닫기(×)·지우기·새로 고침 */
 :where(.rail-btn, .icon-btn, .space-switch, .room-more, .side-label-add, .side-group-add, .space-group-fold, .toast-x, .modal-x,
-  .bar-close, .side-find-clear, .attach-x, .link-chip-x, .stage-x, .saved-account-remove, .mode-refresh, .preset-card-more) { cursor: default; }
+  .bar-close, .attach-x, .link-chip-x, .stage-x, .saved-account-remove, .mode-refresh, .preset-card-more) { cursor: default; }
 .drag { -webkit-app-region: drag; }
 .no-drag, .drag button, .drag input, .drag a { -webkit-app-region: no-drag; }
 .mono { font-family: var(--mono); font-size: .93em; }
@@ -139,6 +139,10 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
 }
 .icon-btn:hover { background: var(--hover); color: var(--ink); }
 .icon-btn.on { background: var(--active); color: var(--ink); }
+/* 실패 글 바로 오른쪽 '↻ 다시 시도'(ui.jsx FailRetry, btn sm): 글 줄 가운데에 맞추고, 위아래 여백을 줄여 글 줄 높이가 커지지 않게 해요. */
+.fail-retry > .btn { vertical-align: middle; margin-block: -4px; }
+/* '다시 하기' 단추(ui.jsx RetryButton): 도는 ↻ 도 멈춘 ↻(.btn > svg)와 같은 색 */
+.retry-btn:not(:is(.primary, .danger, .danger-solid)) > .icon-spin { color: var(--sub); }
 .agent-row-expand-gap { flex: none; width: 28px; height: 28px; } /* 설정 › 에이전트 줄: 펼침 화살표 자리 */
 .icon-btn:disabled { opacity: .45; cursor: not-allowed; } /* 아이콘 단추도 눌러도 동작하지 않으면 흐리게(글 단추와 같음) */
 /* 처리 중(ui.jsx 의 IconButton·BusyButton, lib/busy.js): 아이콘 자리에 앱의 하나뿐인 스피너(loading.css 의 .spin)가 돌아요.
@@ -536,7 +540,6 @@ button.room-bot-call:hover { color: var(--ink-2); text-decoration: underline; }
 .msg.theirs .msg-clip { width: fit-content; max-width: min(100%, 680px); padding: 6px 12px; border-radius: var(--r-chip) var(--r-card) var(--r-card) var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .msg.theirs.grouped .msg-clip { border-top-left-radius: var(--r-card); }
 .msg.theirs .msg-head { margin-bottom: 3px; }
-.msg.theirs.pick-on .msg-clip { box-shadow: inset 0 0 0 1px var(--accent-line); }
 .msg.theirs .msg-clip > .quote { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 0; min-width: 100%; margin: 2px 0 7px; padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; }
 .msg.theirs .msg-clip > .quote:hover { background: none; }
 .msg.theirs .msg-clip > .quote:hover .quote-text { color: var(--ink-2); }
@@ -549,7 +552,7 @@ button.room-bot-call:hover { color: var(--ink-2); text-decoration: underline; }
 .msg.mine .edit-box { align-self: stretch; }
 .msg.mine .msg-clip { padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--accent-soft); }
 .msg.mine.grouped .msg-clip { border-top-right-radius: var(--r-chip); } /* 이어진 글은 위 말풍선과 붙어 보이게 */
-.msg.mine.pick-on .msg-clip { box-shadow: inset 0 0 0 1px var(--accent-line); } /* 고른 줄 바탕과 말풍선이 같은 색이라 테두리로 구분 */
+.msg.mine.pick-on .msg-clip { background: color-mix(in srgb, var(--accent) 6%, var(--accent-soft)); } /* 고른 줄 바탕(옅은 강조색) 위에서도 말풍선이 보이게 한 단계 짙게. 글에 붙는 테두리는 두지 않아요 */
 .msg.mine .msg-clip + .more-btn { margin-top: 2px; }
 .msg.mine .attachments, .msg.mine .reactions { justify-content: flex-end; }
 .msg.mine .msg-edited { margin-top: 2px; }
@@ -733,7 +736,9 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .composer-recovered { max-height: 110px; overflow-y: auto; color: var(--sub); font-size: var(--fs-meta); }
 .composer-recovered summary { cursor: pointer; }
 .composer-recovered .link-btn { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-reply > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 답장 줄: 글만 말줄임(단추는 늘이거나 자르지 않음), 실패면 '↻ 다시 시도'(btn sm, [답장 취소]와 같은 28px 높이)가 글 바로 오른쪽, [답장 취소]는 오른쪽 끝 */
+.composer-reply-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-reply-x { margin-left: auto; }
 .composer-bar > svg { color: var(--muted); flex: none; }
 .bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-text b { font-weight: 600; color: var(--ink-2); }
@@ -1258,6 +1263,11 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 .approval-facts dd { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .approval-reason { font-size: var(--fs-ui); color: var(--ink-2); line-height: var(--lh-body); }
 .approval-reason.warn { color: var(--warn-ink); background: var(--warn-bg); border-radius: var(--r-ctl); padding: 8px 10px; margin: 0 0 8px; }
+/* 서비스 봇 확인의 앱이 꺼낸 대상·에이전트가 적은 까닭(봇 카드 .svc-ask-target·.svc-ask-agent-l 와 같은 모양) */
+.approval-svc { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.approval-svc .approval-reason { margin: 0; }
+.approval-target { display: block; font-family: var(--mono); font-size: var(--fs-meta); color: var(--ink); background: var(--chip); border-radius: var(--r-chip); padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; }
+.approval-agent-l { display: block; font-size: var(--fs-meta); font-weight: 600; color: var(--sub); }
 .code-block { margin: 0; max-height: 200px; overflow-y: auto; }
 .modal .mini-label { margin-top: 0; }
 .approval-note { display: flex; align-items: flex-start; gap: 7px; font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); }
@@ -1644,6 +1654,8 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .file-chip { display: inline-flex; align-items: center; gap: 8px; max-width: min(380px, 100%); height: 40px; padding: 0 12px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surface); font-size: var(--fs-ui); color: var(--ink); }
 .file-chip:hover { border-color: var(--muted); background: var(--hover-soft); }
 .file-chip svg { color: var(--muted); flex: none; }
+/* 그림 미리보기를 못 읽은 칩(Attach.jsx): 칩 전체가 한 단추이고 맨 앞에 '↻ 다시 시도'를 붙여 보여요(2026-12-21 소유자) */
+.file-chip .att-retry { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 500; }
 .file-chip.muted { color: var(--sub); }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .file-size { color: var(--sub); font-size: var(--fs-meta); flex: none; }
@@ -2338,7 +2350,7 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .usage-pop { padding: 4px 0 8px; }
 .usage-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px 2px 14px; }
 .usage-head > b { flex: 1; min-width: 0; font-size: var(--fs-ui); font-weight: 600; color: var(--ink); }
-.usage-head .usage-refresh { width: var(--h-xs); height: var(--h-xs); color: var(--sub); } /* 아이콘 단추 sm(SPEC 1.2) */
+.usage-head .usage-refresh { flex: none; } /* '↻ 새로고침'(RetryButton, btn sm) */
 .usage-group + .usage-group, .usage-meter + .usage-group { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
 .usage-group-head { display: flex; align-items: center; gap: 6px; padding: 6px 14px 2px; font-size: var(--fs-meta); font-weight: 600; color: var(--ink-2); }
 .usage-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2487,12 +2499,21 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 
 /* 글 고르기(고르기 모드): 글 왼쪽의 고름 표시, 입력칸 자리의 선택 줄, 질문·내 AI 입력칸의 "고른 글 N개" */
 .msg.picking { cursor: pointer; padding-left: 34px; }
+/* 묶음 첫 글 위 틈(8px)은 줄 안 여백으로 옮겨요: 고른 줄 바탕이 틈 없이 이어 붙어 글마다 띠가 끊기지 않아요(위치는 그대로) */
+.msg.picking:not(.grouped) { margin-top: 0; padding-top: 12px; }
 .msg.picking[role="checkbox"] .selectable { cursor: inherit; }
 .msg.picking:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.msg.pick-on, .msg.pick-on:hover { background: var(--accent-soft); }
+/* 고른 줄: 옅은 강조색 바탕. 이어서 고른 줄은 한 덩어리로(맞닿는 모서리는 각지게, 덩어리 위아래 끝만 둥글게) */
+.msg.pick-on, .msg.pick-on:hover { background: var(--accent-bg); }
+.msg.pick-on + .msg.pick-on { border-top-left-radius: 0; border-top-right-radius: 0; }
+.msg.pick-on:has(+ .msg.pick-on) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* 고름 표시는 그 줄의 첫 글줄 가운데에: 묶음 첫 글은 이름 줄, 이어 쓴 글은 본문 첫 줄, 이어 쓴 내 글은 말풍선 안 첫 줄(글자 크기 ⌘+ ⌘− 를 따라감) */
+.msg.picking { --pick-top: calc(12px + (var(--fs-ui) * 1.5 - 16px) / 2); }
+.msg.picking.grouped { --pick-top: calc(2px + (var(--fs-reading-ui) * var(--lh-body) - 16px) / 2); }
+.msg.picking.mine.grouped { --pick-top: calc(10px + (var(--fs-reading-ui) * var(--lh-body) - 16px) / 2); }
 .msg.pick-no { opacity: .55; }
 .thread.picking .event-line, .thread.picking .decision { opacity: .55; }
-.pick-box { position: absolute; left: 10px; top: 11px; width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--field-line); border-radius: var(--r-chip); background: var(--surface); color: var(--on-accent); }
+.pick-box { position: absolute; left: 10px; top: var(--pick-top, 11px); width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--field-line); border-radius: var(--r-chip); background: var(--surface); color: var(--on-accent); }
 .pick-box.on { background: var(--accent); border-color: var(--accent); }
 .pick-bar { background: var(--surface); border: 1px solid var(--accent-line); border-radius: var(--cmp-radius); padding: 10px 12px; box-shadow: var(--shadow-soft); }
 .pick-bar-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
@@ -2661,11 +2682,6 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
   .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 1.3em; }
 }
 
-/* 세션 내용 찾기(#5b): 목록 줄의 맞는 구절과 읽는 중 안내 */
-.solo-row-hit { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; font-size: var(--fs-meta); color: var(--sub); }
-.solo-row-hit > span { white-space: nowrap; overflow: hidden; min-width: 0; }
-.solo-content-note { display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: var(--fs-meta); color: var(--sub); }
-
 /* 홈 세션 이어 쓰기 창(채널 내 AI 의 더 보기 메뉴) */
 .adopt-search { margin: 0 0 8px; }
 .adopt-list { list-style: none; margin: 0; padding: 0; max-height: min(420px, 55vh); overflow-y: auto; }
@@ -2701,8 +2717,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 /* 로그인 화면의 이 Mac에 로그인한 계정(계정 전환으로 세워 둔 계정): 카드 하나에 왼쪽은 누르면 전환, 오른쪽 끝 ×는 이 Mac에서 빼기 */
 
 /* 내 AI 메뉴 제목 줄의 새로고침(AI 상태 다시 확인) */
-.mode-head .mode-refresh { margin-left: auto; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); }
-.mode-head .mode-refresh:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.mode-head .mode-refresh { margin-left: auto; } /* '↻ 새로고침'(RetryButton, btn sm) */
 
 /* 역할 입력칸의 추천 목록(브라우저 기본 목록 대신, 메뉴와 같은 모양) */
 .role-combo { position: relative; min-width: 0; }

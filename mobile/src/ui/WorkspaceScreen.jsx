@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { Busy, Empty, ErrorLine, Icon, Sheet, Spinner, errorText, haptic, useScreenFail } from './parts.jsx';
+import { Busy, Empty, ErrorLine, Icon, RetryButton, Sheet, Spinner, errorText, haptic, useScreenFail } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
 import { AiChip, ModelPane, PaneHead, PickRow, modelText, useMacAis } from './AiChip.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -411,7 +411,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
         <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
         {decisionId && ws?.has && reviewed !== target ? <div className="ws-alert"><p>{t('mobile.wsScreen.reviewPrivate')}</p><Busy className="btn primary" onClick={review}>{t('mobile.wsScreen.reviewStart')}</Busy></div> : null}
         {!decisionId ? <LookBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}
-        {!decisionId && ws?.has && ws.collaborationStart === 'failed' ?<div className="ws-alert"><p role="status">{t('mobile.wsScreen.startFailed')}</p><Busy className="btn" onClick={() => open(false)}>{t('common.retry')}</Busy></div> : null}
+        {!decisionId && ws?.has && ws.collaborationStart === 'failed' ?<div className="ws-alert"><p role="status">{t('mobile.wsScreen.startFailed')}</p><RetryButton className="btn" onClick={() => open(false)}>{t('common.retry')}</RetryButton></div> : null}
         {ws?.has ? <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}
       </>}
       // 플랫폼은 입력칸 아래 줄 오른쪽 칩에서 바꿔요(Mac 작업 공간 입력칸과 같은 자리)

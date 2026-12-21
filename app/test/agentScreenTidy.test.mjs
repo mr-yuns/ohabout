@@ -27,7 +27,7 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 �
   assert.doesNotMatch(desk, /emptyPoint/);
   assert.match(desk, /<MenuItem icon=\{<Icon\.Undo size=\{16\} \/>\} hint="⌘⇧T" disabled=\{!desk\.canReopen\} onClick=\{\(\) => \{ setMoreMenu\(null\); desk\.reopenClosed\(\); \}\}>닫은 탭 다시 열기<\/MenuItem>/);
   // 빈 목록(2026-12 소유자 결정): 새 작업은 목록 위 입구 하나로. 빈 칸에는 같은 단추([새 작업]·[{이름}로 새 작업])를 또 두지 않아요.
-  assert.match(home, /: <div className="side-empty">작업이 없어요\.<\/div>\)/);
+  assert.match(home, /\? <div className="side-empty">작업이 없어요\.<\/div>\n/);
   assert.doesNotMatch(home, /solo-empty-next/);
   // 왼쪽 목록 빈 안내는 어디서나 side-empty 글 + btn sm 하나(Mac 보고 #18): 아이콘·굵은 제목 없이 글 두 줄
   const empty = home.slice(home.indexOf('<div className="side-empty side-first">'), home.indexOf('</div>); })())}'));
@@ -51,7 +51,7 @@ test('작업 선택 모드(U-045): Esc(어디서든)와 다른 화면으로 가�
   const desk = src('src/components/SessionDesk.jsx');
   assert.match(home, /useEscape\(\(\) => setPicking\(null\), !!picking\);/);
   assert.match(home, /useEffect\(\(\) => \{ if \(!onScreen \|\| !shown\) setPicking\(null\); \}, \[onScreen, shown\]\);/);
-  assert.match(home, /<SessionList noAgents=\{noAgents\} onScreen=\{active\} onPickCount=\{setPickCount\}/);
+  assert.match(home, /<SessionList noAgents=\{noAgents\} wanted=\{listWanted\} onScreen=\{active\} onPickCount=\{setPickCount\}/);
   assert.match(desk, /if \(picked !== null\) return <Empty icon=\{<Icon\.Select size=\{22\} \/>\} titleLive title=/);
 });
 
@@ -163,7 +163,7 @@ test('서비스 봇 실패 실행(U-054): 까닭 한 줄 + 가장 최근 실패�
   assert.match(home, /\{r\.state === 'failed' && \(\n\s*<div className="svc-run-fail" role="note">/);
   assert.match(home, /<span>\{failText\(r\.error \|\| 'run_error'\)\}<\/span>/);
   assert.match(home, /const lastFailedId = ended\[0\]\?\.state === 'failed' \? ended\[0\]\.id : null;/);
-  assert.match(home, /onClick=\{\(\) => onRetryRun\(\)\}><Icon\.Refresh size=\{12\} \/>다시 시도<\/button>/);
+  assert.match(home, /onClick=\{\(\) => onRetryRun\(\)\}>다시 시도<\/RetryButton>/); // '↻ + 글자' 한 단추
   assert.match(src('src/components/ServiceBots.jsx'), /onRetryRun=\{\(\) => runNow\(bot, svc, toast, /);
 });
 
@@ -200,12 +200,12 @@ test('연결 카드의 부르는 법 칩은 한 줄(U-057)', async () => {
   assert.match(css, /span\.svc-copy code \{[^}]*white-space: nowrap;/);
 });
 
-test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 부르기] 없음, ↻ 는 남김', () => {
+test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 부르기] 없음, \'↻ 새로고침\' 은 남김', () => {
   // 플랫폼 줄은 PlatformRows.jsx 하나(채널 봇·작업 공간), ↻ 는 입력칸 칩 칸의 왼쪽 머리(AiOptionsPanel.jsx)에
   assert.match(src('src/components/PlatformRows.jsx'), /const now = k === current && !following;/);
   const chip = src('src/components/BotChip.jsx');
   assert.doesNotMatch(chip, /onAskBot|<Icon\.At /);
-  assert.match(src('src/components/AiOptionsPanel.jsx'), /className="mode-refresh" onClick=\{platforms\.recheck\}/);
+  assert.match(src('src/components/AiOptionsPanel.jsx'), /<RetryButton className="btn sm mode-refresh" busy=\{platforms\.checking\} onClick=\{platforms\.recheck\}>새로고침<\/RetryButton>/); // '↻ 새로고침' 한 단추
   assert.match(src('src/components/AiChat.jsx'), /recheck: platform\?\.items \? \(\) => runCheck\(true\) : null,/);
 });
 

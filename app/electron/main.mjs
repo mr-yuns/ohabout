@@ -148,6 +148,8 @@ import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace, remoteSteerDeps
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
 import { SvcHome } from './serviceBots/home.mjs';
 import { createExecute as createSvcExecute } from './serviceBots/execute.mjs';
+import { ownerMcpFor, ownerPromptTools } from './serviceBots/ownerMcp.mjs';
+import { cleanMcpConfigs } from './serviceBots/mcpConfigFile.mjs';
 import { setAppDataDir } from './ai/sensitive.mjs';
 import { createSvcIpc } from './serviceBots/ipc.mjs';
 import { GoogleStore } from './serviceBots/google/store.mjs';
@@ -443,6 +445,12 @@ const forgetMacLabel = () => { macLabelGen += 1; macLabel = ''; };
 let presence = null; // 이 Mac 을 쓰고 있는지 살피는 것(앱이 준비되면 시작)
 const pendingApprovals = new Map();
 let approvalSeq = 1;
+// 홈 세션 제목(폰 알림·Mac 알림이 같이 씀): 목록과 같은 차례(내가 바꾼 이름 → 플랫폼이 아는 이름 → 저장해 둔 이름), 모르면 ''
+function soloSessionTitle(key) {
+  const meta = soloStore.get(key);
+  const p = parseSolo(key);
+  return (meta?.custom && meta.name) || (p && orchestrator.solo?.source?.find(p.ai, p.id)?.name) || meta?.name || '';
+}
 // 내 에이전트 세션의 폰 알림(agentPush.mjs): 홈 세션의 끝남·나를 기다림을 서버에 알리면 서버가 내 폰으로 보내요.
 // 로그인했을 때만, 세션 키·플랫폼·세션 제목·상태만 보내요(답·명령·출력·경로는 보내지 않음). 읽었거나 답했거나 이 Mac 창이 앞이면 보내지 않아요.
 const agentPush = new AgentPush({
@@ -450,12 +458,7 @@ const agentPush = new AgentPush({
   isSolo,
   aiOf: (key) => parseSolo(key)?.ai || '',
   nameOf: platformName,
-  // 세션 제목: 목록과 같은 차례(내가 바꾼 이름 → 플랫폼이 아는 이름 → 저장해 둔 이름)
-  titleOf: (key) => {
-    const meta = soloStore.get(key);
-    const p = parseSolo(key);
-    return (meta?.custom && meta.name) || (p && orchestrator.solo?.source?.find(p.ai, p.id)?.name) || meta?.name || '';
-  },
+  titleOf: soloSessionTitle,
   focused: () => !!BrowserWindow.getFocusedWindow(),
   unreadOf: (key) => soloStore.get(key)?.unreadReply,
   pending: (id) => pendingApprovals.has(id),
@@ -562,10 +565,14 @@ function openApprovalRequest(item) {
   if (isSolo(item.roomId)) send('ui:openSolo', { key: item.roomId, requestId: item.id });
   else if (item.roomId) send('ui:openRoom', { roomId: item.roomId, ai: true, requestId: item.id });
 }
-// 알림 제목: 홈 대화는 어느 에이전트인지 이름을 앞에 둡니다("Cursor · 확인을 기다려요"). 채널은 지금처럼 '내 AI'.
-function notifyWho(scope, ai, what, channelTitle) {
-  return isSolo(scope) ? t('desktop.notify.withWho', { who: platformName(parseSolo(scope)?.ai || ai) || t('desktop.notify.agent'), what }) : channelTitle;
+// 에이전트 작업 알림의 이름: 홈 세션 이름, 없으면 "에이전트 작업". 플랫폼 이름은 넣지 않아요(2026-12-21 소유자 결정, 폰 알림과 같게).
+const soloNotifyName = (scope) => stripBidi(soloSessionTitle(scope)).replace(/\s+/g, ' ').trim().slice(0, 60) || t('desktop.notify.agentTask');
+// 알림 제목: 홈 대화는 세션 이름을 앞에 둡니다("배포 점검 · 확인을 기다려요"). 채널은 지금처럼 '내 AI'.
+function notifyWho(scope, what, channelTitle) {
+  return isSolo(scope) ? t('desktop.notify.withWho', { who: soloNotifyName(scope), what }) : channelTitle;
 }
+// 승인·질문 알림의 본문: 채널은 "채널 이름 · 내용", 홈 대화는 제목에 세션 이름이 있으니 내용만(roomTitle 은 "에이전트 · 세션 이름").
+const notifyBody = (item, rest) => (isSolo(item.roomId) ? rest : `${item.roomTitle} · ${rest}`);
 function waitForApproval(item, req, title, body) {
   const { id } = item;
   const { signal } = req;
@@ -614,6 +621,8 @@ async function askApproval(req) {
     noRemember: !!req.noRemember,
     // 서비스 봇 실행의 확인(serviceBots/runner.mjs, 설계안 7.7): 어느 봇·어느 실행인지(내 차례·폰의 "서비스 봇" 항목, 기한 없음)
     ...(req.svcBot && typeof req.svcBot === 'object' ? { svcBot: { botId: Number(req.svcBot.botId) || 0, botName: stripBidi(String(req.svcBot.botName || '')).slice(0, 60), runId: Number(req.svcBot.runId) || 0, askId: Number(req.svcBot.askId) || 0, ...(req.svcBot.where ? { where: stripBidi(String(req.svcBot.where)).slice(0, 200) } : {}) } } : {}),
+    // 서비스 봇 확인의 나눈 글(재검토 N6): 앱이 꺼낸 대상·앱이 붙인 까닭·에이전트가 적은 까닭. 가운데 창이 봇 카드와 같은 차례로 그려요(화면은 shownText 로 제어 문자를 빼고 자름).
+    ...(req.svcBot && typeof req.svcBot === 'object' && (req.why !== undefined || req.agentReason !== undefined) ? { target: stripBidi(String(req.target ?? '')).slice(0, 2000), why: stripBidi(String(req.why ?? '')).slice(0, 2000), agentReason: stripBidi(String(req.agentReason ?? '')).slice(0, 2000) } : {}),
     // 남의 글 확인 카드(3a-2): 할 일 제목·플랫폼(카드에 보일 것만)
     ...(req.kind === 'flowForeign' && req.flow && typeof req.flow === 'object' ? { flow: { title: stripBidi(String(req.flow.title || '')).slice(0, 200), platform: String(req.flow.platform || '').slice(0, 40), askMode: String(req.flow.askMode ?? '').slice(0, 40), foreign: req.flow.foreign === 'external' ? 'external' : 'members', ...(req.flow.handoff === true ? { handoff: true } : {}) } } : {}),
     // 계속 승인 체크 상자의 글(엔진마다 기억하는 범위가 다름. 예: MCP 도구는 입력이 달라도 이 세션 동안 그 도구를 허용)
@@ -625,7 +634,7 @@ async function askApproval(req) {
   };
   const botTitle = item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign, t)
     : item.svcBot ? t('desktop.notify.svcAskTitle', { bot: item.svcBot.botName || t('desktop.notify.svcFallback') }) : '';
-  const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, req.ai, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), `${item.roomTitle} · ${item.tool}`);
+  const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), botTitle ? `${item.roomTitle} · ${item.tool}` : notifyBody(item, item.tool));
   try { req.onSettled?.(how); } catch {}
   const fixed = (answer === 'room' && (item.noRemember || item.outside)) || (answer === 'rule' && !item.rule) ? 'once' : answer;
   const final = item.truncated && fixed !== 'deny' ? 'deny' : fixed;
@@ -642,7 +651,7 @@ async function askChoice(req) {
   })).filter((q) => q.id && q.question);
   if (!questions.length) return null;
   const item = { id, choice: true, roomId: req.roomId, roomTitle: stripBidi(req.roomTitle).slice(0, 200), dm: approvalDm(req), ai: req.ai, questions };
-  const { answer } = await waitForApproval(item, req, notifyWho(item.roomId, req.ai, t('desktop.notify.askWait'), t('desktop.notify.askWaitArea')), `${item.roomTitle} · ${questions[0].question.slice(0, 80)}`);
+  const { answer } = await waitForApproval(item, req, notifyWho(item.roomId, t('desktop.notify.askWait'), t('desktop.notify.askWaitArea')), notifyBody(item, questions[0].question.slice(0, 80)));
   return answer && typeof answer === 'object' ? answer : null;
 }
 // MCP 서버가 묻는 입력 폼(#19, MCP elicitation). 승인 카드와 같은 자리(내 AI 말풍선·승인 창 줄)에 작은 폼으로 보입니다.
@@ -1194,12 +1203,19 @@ const google = new GoogleService({
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
 });
 google.on('changed', () => send('svcGoogle:changed'));
+// 주인 방식 Claude 봇 실행의 내 MCP 정의 파일(실행마다 0600, 끝나면 지움). 꺼질 때 남은 것은 켤 때 지워요(serviceBots/mcpConfigFile.mjs, 보안 검토 M3)
+const svcMcpConfigDir = join(app.getPath('userData'), 'svc-mcp');
+// 켤 때 남은 파일 지우기: 끝나기 전에는 새 실행이 파일을 쓰지 않아요(createSvcExecute mcpConfigReady, 재검토 N4)
+const svcMcpConfigReady = cleanMcpConfigs(svcMcpConfigDir).then((n) => { if (n) appLog.info('svcBots', `지난 실행이 남긴 내 MCP 정의 파일 ${n}개를 지웠어요`); }).catch((e) => appLog.warn('svcBots', '남은 내 MCP 정의 파일을 지우지 못했어요', e)); // hangul-ok: log
 const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), home: svcHome,
   execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), models: (ai) => modelCatalog.models(ai),
+    // 주인 방식 실행에 싣는 내 MCP 서버(Claude·Codex, 서버 정의만 옮김. 안전 모드·남의 글로 시작한 실행에는 싣지 않음: serviceBots/ownerMcp.mjs)
+    ownerMcp: (ai) => (fakeAi ? null : ownerMcpFor(ai)),
+    ownerPromptTools: () => (fakeAi ? [] : ownerPromptTools()),
     // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
     acpReady: (ai) => orchestrator.askReady(ai), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
-    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
+    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), mcpConfigDir: svcMcpConfigDir, mcpConfigReady: svcMcpConfigReady, warn: (t) => appLog.warn('svcBots', t) }),
   askApproval: (req) => askApproval(req), screen: (text) => orchestrator.screenOut(text), env: () => childEnv(),
   maxRuns: () => Number(store.get('svcBotsMaxRuns')) || SVC_MAX_RUNS, ownerName: () => orchestrator.me?.name || '', connected: () => conn.connected,
   machine: () => ({ macName: macName(), userName: (() => { try { return userInfo().username || ''; } catch { return ''; } })() }), // 원본으로 나가는 답 검사(extGuard)
@@ -1411,18 +1427,19 @@ function notifyAiDone(roomId, entry) {
   const focused = !!BrowserWindow.getFocusedWindow();
   if (!notifySupported() || !allowedNow((prefs) => shouldNotifyAiDone(prefs, { appFocused: focused }))) return;
   const title = stripBidi(orchestrator.titles.get(roomId) || '').slice(0, 60);
-  // 홈 대화: "Cursor · 답했어요" / 대화 이름. 채널: 지금처럼 채널 이름만(답 내용은 넣지 않음).
-  const soloName = isSolo(roomId) ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '';
+  // 홈 대화: "세션 이름 · 답했어요" / "작업에 답이 왔어요."(이름은 제목에만). 채널: 지금처럼 채널 이름만(답 내용은 넣지 않음).
   const n = isSolo(roomId)
-    ? new Notification({ title: notifyWho(roomId, '', t('desktop.notify.aiDoneSolo'), ''), body: soloName ? t('desktop.notify.aiDoneSoloBodyNamed', { name: soloName }) : t('desktop.notify.aiDoneSoloBody') })
+    ? new Notification({ title: notifyWho(roomId, t('desktop.notify.aiDoneSolo'), ''), body: t('desktop.notify.aiDoneSoloBody') })
     : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서', t), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') }); // hangul-ok: Korean-only josa argument of a dictionary sentence
   n.on('click', () => { showPrimaryWindow(); if (isSolo(roomId)) send('ui:openSolo', { key: roomId }); else send('ui:openRoom', { roomId, ai: true }); });
   n.show();
 }
 // 한도가 풀려 이어 가기를 시작함: 앱이 뒤에 있으면 macOS 알림 한 번(알림 설정을 따름). 누르면 그 대화를 엽니다.
+// 제목은 "세션 이름 · 이어서 진행해요"(채널은 채널 이름), 본문은 까닭 한 줄. 플랫폼 이름은 넣지 않아요(2026-12-21).
 orchestrator.on('limitResume', (scope, w) => {
   if (!notifySupported() || BrowserWindow.getFocusedWindow() || !allowedNow((prefs) => prefs.notifications !== false)) return;
-  const n = new Notification({ title: t('ai.limitWait.notify', { name: shortAiName(w?.platform) || 'AI' }), body: stripBidi(String(w?.title || '')).slice(0, 80) });
+  const who = isSolo(scope) ? soloNotifyName(scope) : stripBidi(String(w?.title || '')).trim().slice(0, 80) || t('desktop.notify.agentTask');
+  const n = new Notification({ title: t('desktop.notify.withWho', { who, what: t('ai.limitWait.notifyWhat') }), body: t('ai.limitWait.notifyBody') });
   n.on('click', () => { showPrimaryWindow(); if (isSolo(scope)) send('ui:openSolo', { key: scope }); else send('ui:openRoom', { roomId: scope, ai: true }); });
   n.show();
 });
@@ -2433,11 +2450,12 @@ function setTerminalStatus(entry, status) {
   // 알림: 내 차례가 됐거나(승인·질문·로그인), 일하던 것이 끝나거나 멈췄을 때만. 앱이 앞에 있으면 띄우지 않습니다.
   if (!phase || phase === before || phase === 'working' || (phase !== 'waiting' && before !== 'working')) return;
   if (BrowserWindow.getFocusedWindow() || !notifySupported() || osNotifyOff({ approval: phase === 'waiting' })) return;
-  const who = terminalAgentName(entry);
+  // 제목은 "세션 제목 · 상태"(CLI 가 알려 준 제목 → 이어 쓴 홈 세션 이름 → "에이전트 작업"), 본문은 CLI 의 한 줄 또는 폴더. 플랫폼 이름은 넣지 않아요(2026-12-21).
+  const who = plainPreview(stripBidi(status.title || '')).trim().slice(0, 60) || (typeof entry.scope === 'string' && isSolo(entry.scope) ? soloNotifyName(entry.scope) : t('desktop.notify.agentTask'));
   const what = phase === 'waiting' ? t(`desktop.notify.terminalWait.${['permission', 'question', 'auth'].includes(status.kind) ? status.kind : 'turn'}`) : phase === 'done' ? t('desktop.notify.terminalDone') : t('desktop.notify.terminalStopped');
   const title = t('desktop.notify.withWho', { who, what });
   const where = basename(entry.launch?.cwd || '') || t('desktop.notify.terminal');
-  const n = new Notification({ title, body: plainPreview(stripBidi(status.msg || status.title || t('desktop.notify.terminalBody', { where }))).slice(0, 140) });
+  const n = new Notification({ title, body: plainPreview(stripBidi(status.msg || t('desktop.notify.terminalBody', { where }))).slice(0, 140) });
   n.on('click', () => { showPrimaryWindow(); if (!entry.owner.isDestroyed()) entry.owner.send('ui:openTerminal', { id: entry.id }); });
   n.show();
 }

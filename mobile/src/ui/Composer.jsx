@@ -11,7 +11,7 @@ import EmojiPicker from '@app/components/EmojiPicker.jsx';
 import { fileSize } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { tSlots } from '@app/lib/tSlots.jsx';
-import { Avatar, Icon, Sheet, SheetAction, Spinner, errorText, EMOJI_QUICK_MAX, composerMax, haptic, pasteWillCut, useAutoGrow } from './parts.jsx';
+import { Avatar, EMOJI_QUICK_MAX, Icon, RetryButton, Sheet, SheetAction, Spinner, errorText, composerMax, haptic, pasteWillCut, useAutoGrow } from './parts.jsx';
 import { nativeImagePaste, onImagePaste, readClipboardImage, setPasteTarget } from '../bridge/imageClipboard.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import { viewKind } from './FileViewer.jsx';
@@ -338,7 +338,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         <div className="composer-error" role="alert">
           <Icon.Info size={16} />
           <span>{sendError}</span>
-          <button type="button" className="link-btn" onClick={submit} disabled={!canSend}>{t('chat.msg.sendAgain')}</button>
+          <RetryButton onClick={submit} disabled={!canSend}>{t('chat.msg.sendAgain')}</RetryButton>
         </div>
       ) : null}
       <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />

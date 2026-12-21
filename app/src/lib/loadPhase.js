@@ -1,6 +1,7 @@
 // 불러오기·처리 중 표시를 고르고, 언제 보일지 정하는 규칙(Mac·폰 공용, 시험: test/loadPhase.test.mjs).
 // 모양은 loading.css, 규칙 설명은 docs/design/principles.md 8절 '불러오기·처리 중 표시'에 있어요.
-// - loadIndicator: 한 영역(목록 칸 등)에 지금 보일 표시 하나를 골라요. 한 영역에는 표시가 하나만 보여요.
+// - loadIndicator: 한 영역(목록 칸 등)에 지금 보일 표시 하나를 골라요. 한 영역에는 표시가 하나만 보여요(폰).
+// - loadShow: Mac 은 칸 안 표시(pane)와 통합 검색창 막대(bar, lib/busyBar.js)를 나눠 골라요.
 // - shownWhile: 빠른 일은 표시하지 않고(지연), 한 번 보이면 깜빡이지 않게 최소 시간 동안 남겨요. 시각을 인자로 받는 순수 함수예요.
 // - useShownWhile: 위 상태 기계를 화면에서 쓰는 React 훅이에요. 최소 시간은 표시에만 걸고 데이터는 붙잡지 않아요.
 // 폰도 @app/lib/loadPhase.js 로 그대로 가져다 써요. 그래서 브라우저·Electron 전용 API(window·room 등)는 쓰지 않아요.
@@ -25,6 +26,25 @@ export function loadIndicator({ hasData = false, failed = false, offline = false
   if (!hasData) return 'skeleton';
   if (refreshing && !offline) return 'bar';
   return 'none';
+}
+
+/**
+ * Mac: 칸 안 표시와 통합 검색창 막대를 나눠 골라요(2026-12-21 소유자, lib/busyBar.js).
+ * - pane: 칸 안에 보일 것 하나. 'error' > 'pull'(손으로 당기는 동안만 ↻) > 'skeleton'(보일 내용이 아직 없음) > 'none'.
+ * - bar: 읽는 중(놓아서 새로 읽기·처음 불러오기·다시 읽기·내용 찾기)이면 true. 막대는 앱에 하나라 칸 안 표시와 겹치지 않아요.
+ *   끊긴 동안(offline)과 내용 없이 실패한 동안은 켜지 않아요.
+ * 폰은 늘 보이는 통합 검색창이 없어 위 loadIndicator 를 그대로 써요.
+ */
+/**
+ * 에이전트 목록을 읽는 화면인지(Home 의 목록 읽기 효과와 위 막대 표가 같은 조건을 써요): 작업 책상이 보이거나 둘째 칸 목록이 펼쳐져 있을 때.
+ * 숨은 채 마운트된 목록(다른 화면을 보는 중)은 읽지 않으니 처음 불러오기 표도 올리지 않아요.
+ */
+export const listReadWanted = ({ deskVisible = false, listSlot = false, listShown = false } = {}) => !!deskVisible || (!!listSlot && !!listShown);
+
+export function loadShow({ hasData = false, failed = false, offline = false, pulling = false, busy = false } = {}) {
+  const error = failed && !hasData;
+  const pane = error ? 'error' : pulling ? 'pull' : !hasData ? 'skeleton' : 'none';
+  return { pane, bar: !!busy && !offline && !error };
 }
 
 /** 아무것도 켜진 적 없는 처음 상태 */

@@ -15,7 +15,7 @@ import { dueInfo } from '@app/lib/myTurn.js';
 import { aiLabelOf, DECISION_KIND, OUTCOME_TONE, clock, fileSize, outcomeLabel } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { LOCKED_LONG, lockedText } from '@app/lib/locked.js';
-import { Avatar, Busy, Icon, errorText, haptic, useLongPress } from './parts.jsx';
+import { Avatar, Busy, Icon, RetryButton, errorText, haptic, useLongPress } from './parts.jsx';
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
 import { authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
 import { botCallStateText, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf, botSkippedText } from '@core/botName.mjs';
@@ -511,7 +511,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
           <div className="msg-pending-note failed" role="alert">
             <span>{m.pendingError ? t('chat.msg.sendFailedWith', { error: String(m.pendingError).split('\n')[0] }) : t('chat.msg.sendFailed')}</span>
             <span className="msg-pending-actions">
-              <button type="button" className="link-btn" onClick={() => onRetry?.(m.cid)}>{t('chat.msg.sendAgain')}</button>
+              <RetryButton onClick={() => onRetry?.(m.cid)}>{t('chat.msg.sendAgain')}</RetryButton>
               <button type="button" className="link-btn quiet" onClick={() => onDiscard?.(m.cid)}>{t('common.delete')}</button>
             </span>
           </div>

@@ -3261,7 +3261,7 @@ export class FlowRunner {
     const r = await o.runAi(roomId, workRequest.prompt, { streamId, mode: 'chat', compactGuide: !!brief, guideDigest: flowHash(snap.room), snap, signal, work: true, askTurn, gated, nameHint: `「${title}」`, promptUuid: request.id, transcript: { me: request.id } });
     check();
     if (r.partial) {
-      o.emit('log', roomId, o.logs.appendLog(roomId, {type:'ai', partial:true, flowWork:true, flowTaskId:task.id, text:withoutActivity(r.text), streamId,
+      o.emit('log', roomId, o.appendTurn(roomId, {type:'ai', partial:true, flowWork:true, flowTaskId:task.id, text:withoutActivity(r.text), streamId,
         ...(r.refs?.length ? {refs:r.refs} : {}), ...(r.usage ? {usage:r.usage} : {}), ...(r.undo ? {undo:r.undo} : {}), ...(r.changed?.length ? {changed:r.changed} : {})}));
       this.giveUp(roomId, task, '@researchLimit');
       return;
@@ -3275,7 +3275,7 @@ export class FlowRunner {
     // A newer unfinished status supersedes an earlier completed turn. Keep
     // that partial answer with its owner until they explicitly continue it.
     if (parsed.unrecognizedStatus) {
-      o.emit('log', roomId, o.logs.appendLog(roomId, {
+      o.emit('log', roomId, o.appendTurn(roomId, {
         type: 'ai', flowWork: true, flowTaskId: taskId, streamId, text: parsed.share || splits[picked].body,
         ...(r.parts?.length ? { parts: r.parts } : {}),
       }));
@@ -3294,7 +3294,7 @@ export class FlowRunner {
     // "내 AI" 창에는 표지([상태]·[결과]…)를 걷어 낸 모양으로 한 번만 보입니다: 결과·질문은 바로 아래의 결과 기록이 보여 주므로 여기에는 싣지 않고,
     // 결과 기록이 생기지 않는 경우(막혔는데 물어볼 사람이 없음)에만 막힌 이유를 글로 남깁니다.
     const card = parsed.status !== 'blocked' || questions.length > 0 || self.length > 0;
-    o.emit('log', roomId, o.logs.appendLog(roomId, {
+    o.emit('log', roomId, o.appendTurn(roomId, {
       type: 'ai', flowWork: true, flowTaskId: taskId, streamId, text: card ? '' : parsed.share || withoutActivity(splits[0].body),
       ...(r.parts?.length ? { parts: r.parts } : {}), ...(r.usage ? { usage: r.usage } : {}), ...(r.undo ? { undo: r.undo } : {}), ...(r.changed?.length ? { changed: r.changed } : {}),
     }));

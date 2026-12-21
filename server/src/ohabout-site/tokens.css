@@ -1,6 +1,6 @@
 /* Shared cool glass palette, with system defaults before the theme script loads. */
 :root {
-  --font-sans: "Pretendard", -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
 
   --r-chrome: 999px;

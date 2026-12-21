@@ -322,8 +322,6 @@ export default {
     platformUnset: '아직 선택하지 않았어요',
     openSettings: '설정 열기',
     openWorkspace: '작업 공간 보기',
-    checkingNow: '플랫폼 상태를 확인하는 중',
-    refresh: '플랫폼 상태 새로고침',
     platformHint: '작업 공간을 열기 전에는 설정의 작업 공간 기본 플랫폼으로 일해요.',
     platformWsHint: '작업 공간 머리줄의 플랫폼에서 바꿀 수 있어요.',
     modelMode: '모델과 승인 방식',

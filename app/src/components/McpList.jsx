@@ -1,8 +1,8 @@
-// MCP 서버 목록(#8): 세션 정보 칸의 커넥터 구획과 "/mcp" 칸이 함께 씁니다. 서버마다 상태와 [다시 연결]·켜기/끄기,
+// MCP 서버 목록(#8): 세션 정보 칸의 커넥터 구획과 "/mcp" 칸이 함께 씁니다. 서버마다 상태와 [↻ 다시 연결]·켜기/끄기,
 // 로그인이 필요한 서버는 "그 앱이나 터미널에서 로그인해 주세요" 한 줄과 [터미널에서 열기]. ohabout 은 로그인 화면을 따로 띄우지 않습니다.
 // 자료와 동작은 메인의 ai:mcp·solo:mcp(Claude: SDK reconnectMcpServer·toggleMcpServer, Codex: config/mcpServer/reload·config/value/write).
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Icon, IconButton, LoadingText, Toggle } from '../ui.jsx';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Icon, LoadingText, RetryButton, Toggle } from '../ui.jsx';
 import { aiLabelOf } from '../lib/format.js';
 import { connectorsOf, LIST_FIRST } from '../lib/sessionInfo.js';
 import { useT } from '../lib/i18n.jsx';
@@ -47,19 +47,20 @@ export function useMcpRows(api, ai, { onToast, onChanged, enabled = true } = {})
 export default function McpList({ ai, mcp, more = false, empty }) {
   const { t, locale } = useT();
   const [all, setAll] = useState(false);
+  const nameId = useId(); // 줄마다 '↻ 다시 연결' 단추가 어느 서버인지(aria-describedby)
   const { rows, busy, act, login, canAct } = mcp;
   if (rows === null) return <p className="hint"><LoadingText text={t('agent.mcp.checking')} /></p>;
   if (!rows.length) return <p className="hint">{empty ?? t('agent.mcp.none')}</p>;
   const shown = more && !all ? rows.slice(0, LIST_FIRST) : rows;
   return (
     <>
-      {shown.map((m) => (
+      {shown.map((m, i) => (
         <div key={m.id || m.name} className="mcp-item">
           <div className={`sinfo-row mcp-row${m.enabled ? '' : ' off'}`}>
             <Icon.Layers size={14} />
-            <span className="sinfo-name sinfo-grow">{m.name}</span>
+            <span className="sinfo-name sinfo-grow" id={`${nameId}-${i}`}>{m.name}</span>
             <span className={`sinfo-state${m.bad || m.login ? ' warn' : ''}`}>{busy === (m.id || m.name) ? t('agent.mcp.checkingShort') : m.desc}</span>
-            {canAct && m.enabled && <IconButton label={t('agent.mcp.reconnect', { name: m.name })} busy={busy === (m.id || m.name)} busyLabel={t('agent.mcp.reconnecting')} disabled={!!busy && busy !== (m.id || m.name)} onClick={() => act('reconnect', m)}><Icon.Refresh size={14} /></IconButton>}
+            {canAct && m.enabled && <RetryButton describedBy={`${nameId}-${i}`} busy={busy === (m.id || m.name)} busyText={t('agent.mcp.reconnecting')} disabled={!!busy && busy !== (m.id || m.name)} onClick={() => act('reconnect', m)}>{t('agent.mcp.reconnectBtn')}</RetryButton>}
             {canAct && m.canToggle && <Toggle checked={m.enabled} label={t('agent.mcp.turnOn', { name: m.name })} disabled={!!busy} onChange={(v) => act('toggle', m, v)} />}
           </div>
           {m.login && (

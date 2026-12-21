@@ -175,7 +175,7 @@ test('홈 섹션 차례: 메모 > 안 읽은 것 > 에이전트 > (폰만 채널
 
 test('홈 숫자 카드는 창을 띄우지 않고 그 자리로 바로 가요(소유자 결정): 기다림 → 기다리는 첫 작업, 질문 → 가장 급한 판정·질문, 안 읽은 것 → 이 화면의 카드, 끝남 → 오늘 끝난 가장 최근 작업(MF-01)', () => {
   const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const fn = app.slice(app.indexOf('const boardStat = (key, item = null) => {'), app.indexOf('async function openBoardAgent'));
+  const fn = app.slice(app.indexOf('const boardStat = (key, item = null) => {'), app.indexOf('function openBoardAgent(r, jump'));
   assert.ok(fn.length > 0);
   assert.doesNotMatch(fn, /setOverlay|myTurn/);
   assert.match(fn, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : showList\('agent'\);/);

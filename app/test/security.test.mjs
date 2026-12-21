@@ -1573,7 +1573,9 @@ test('Claude 내 대화·흐름 작업: 권한 모드는 늘 명시하되 내 �
     assert.deepEqual(kept, [join(cwd, '.claude', 'settings.json'), join(cwd, 'src', 'a.js')]);
     // 훅은 내 비공개 대화·흐름 작업에 늘 붙지만(되돌리기용 보관), 보호 목록을 묻는 것은 작업 흐름에서만(guard: work). 내 대화는 Claude Code 그대로
     const runSrc = readFileSync(new URL('../electron/ai/claude.mjs', import.meta.url), 'utf8');
-    assert.match(runSrc, /options\.hooks = \{ PreToolUse: \[\{ \.\.\.GUARD_HOOK, hooks: \[chatPreToolUse\(\{ cwd, onEdit, onEditDone, approve, guard: work === true \|\| botRun === true, force: forceAsk \}\)\] \}\],/);
+    // 서비스 봇 실행(botRun)도 보호 목록을 묻되, 승인 방식이 '나 대신 판단'·'모든 권한'(botLenient)이면 그 방식에 맡겨요(2026-12-21)
+    assert.match(runSrc, /const botGuard = botRun === true && botLenient !== true;/);
+    assert.match(runSrc, /options\.hooks = \{ PreToolUse: \[\{ \.\.\.GUARD_HOOK, hooks: \[chatPreToolUse\(\{ cwd, onEdit, onEditDone, approve, guard: work === true \|\| botGuard, force: forceAsk, guardWhy: [^}]+\}\)\] \}\],/);
     // 내 대화(guard 끔): 보호 목록에 쓰는 호출도 묻지 않고 넘김(Claude Code 의 승인 방식이 정함), 고치기 전 내용 보관은 그대로
     const plainKept = [];
     const plain = chatPreToolUse({ cwd, onEdit: (p) => plainKept.push(p), guard: false, approve: async () => { throw new Error('부르면 안 됨'); } });

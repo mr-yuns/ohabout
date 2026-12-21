@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BusyButton, Icon, Modal } from '../ui.jsx';
+import { BusyButton, Icon, Modal, RetryButton } from '../ui.jsx';
 import { useFolderPick } from '../components/FolderPick.jsx';
 import { AiMeter } from '../components/AiChat.jsx';
 import AgentIcon from '../components/AgentIcon.jsx';
@@ -17,6 +17,9 @@ import { useT } from '../lib/i18n.jsx';
 // 그래서 그 값을 읽기만 하고 [설정 열기]·[작업 공간 열기]로 고치는 곳에 데려가요. 봇 플랫폼은 이 창에서 바꾸지 않아요.
 // 모델·승인 방식은 에이전트의 방별 칸(AiMeter scope { roomId }, R5), 폴더는 작업 폴더(useFolderPick, R1)예요.
 // 새 채널을 "작업 흐름"을 켠 채로 만들면 만든 직후 뜨고, 진행 줄의 [시작]·[켜기]로도 엽니다.
+
+// 위 '플랫폼' 줄이 아이콘·이름을 보여 주므로 모델·승인 방식 칩은 이름 없이 마크 · 모델 · 강도(화면 읽기에는 이름까지 읽어요).
+const CHIP_NO_NAME = { hideName: true };
 
 const FolderPath = ({ path }) => (
   <span className="folder-path mono" title={path}><span className="folder-dir">{pathParts(path).dir}</span><span className="folder-base">{pathParts(path).base}</span></span>
@@ -87,7 +90,7 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
         <div className="field" role="group" aria-label={t('flow.startDialog.platform')}>
           <div className="field-head mode-head">
             <label>{t('flow.startDialog.platform')}</label>
-            <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>
+            <RetryButton className="btn sm mode-refresh" busy={checking} onClick={() => runCheck(true)}>{t('misc.notice.refresh')}</RetryButton>
           </div>
           <div className="flow-start-ai flow-start-agent">
             {ai ? (
@@ -102,7 +105,7 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
           <div className="field" role="group" aria-label={t('flow.startDialog.modelMode')}>
             <label>{t('flow.startDialog.modelMode')}</label>
             <div className="flow-start-meter ai-meter">
-              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} limitsLine onToast={onToast} />
+              <AiMeter key={`${room.id}:${ai}`} ai={ai} busy={false} warnAt={usageWarnAt} scope={{ roomId: room.id }} platform={CHIP_NO_NAME} limitsLine onToast={onToast} />
             </div>
           </div>
         )}

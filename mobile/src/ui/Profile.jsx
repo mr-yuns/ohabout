@@ -1,7 +1,7 @@
 // 사람 프로필: 사진·이름·직함·이메일·접속 상태, 그 아래 동그란 아이콘 단추 줄(B4): 메시지 · ☆ 즐겨찾기(Mac 과 함께 쓰는 설정 favoritePeople) · 신고.
 // 메시지의 글쓴이, 사람 고르기 화면의 아바타에서 열리고, 뒤로 가면 보던 자리로 돌아갑니다. 그 사람과의 다이렉트 메시지에서 열었으면 [메시지]는 없어요(이미 그 대화).
 import React, { useCallback, useEffect, useState } from 'react';
-import { Avatar, Busy, Header, Icon, NavRow, Sheet, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, FailRetry, Header, Icon, NavRow, Sheet, errorText, haptic } from './parts.jsx';
 import { toggleFavorite } from '@app/lib/people.js';
 import { useT } from '@app/lib/i18n.jsx';
 import ReportForm from '@app/components/ReportForm.jsx';
@@ -63,7 +63,7 @@ export default function Profile({ c, person, fromPicker = false, fromRoom = null
               </button> : null}
             </div>
             {c.user?.userBlocks === true && !u.disabled && (
-              <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} /></div>
+              <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} Retry={FailRetry} /></div>
             )}
           </>
         ) : (

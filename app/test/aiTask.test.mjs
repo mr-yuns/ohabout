@@ -47,7 +47,7 @@ test('화면 연결: 3b 에 작업 맡기기 진입(질문·판정 카드·메�
   assert.ok(!/'내 AI로 조사'/.test(message), '예전 단추 없음');
   assert.doesNotMatch(message, /TaskButton|TaskContextMenu|onAiTask|aiTask:/, '질문·판정 카드·메뉴의 작업 맡기기 없음');
   // 판정 카드: [다시 조사 요청](봇이 답을 다시 씀)은 그대로
-  assert.match(message, /<button className="btn text" onClick=\{\(\) => quiet\(ctx\.onRedraft\(m\)\)\}>다시 조사 요청<\/button>\}/);
+  assert.match(message, /<RetryButton className="btn text" onClick=\{\(\) => quiet\(ctx\.onRedraft\(m\)\)\}>다시 조사 요청<\/RetryButton>\}/);
   // "질문에 답"으로 맡긴 일의 검토 카드가 있으면 질문 카드가 "확인 중"으로 보임(옛 기록도 그대로)
   assert.match(src('src/App.jsx'), /e\.type === 'answer' \|\| \(e\.type === 'aitask' && e\.dest === 'answer'\)\)\)\.map\(e => \(e\.type === 'aitask' \? e\.origin\?\.id : e\.questionId\)\)/);
   const main = src('electron/main.mjs');

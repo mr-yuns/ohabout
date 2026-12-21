@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, FailRetry, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RetryButton, Select, Tip, Toggle, WorkSpin } from '../ui.jsx';
 import StageAssignment from './StageAssignment.jsx';
 import { pastOwnerName } from '../lib/stageAssignment.js';
 import RelayOriginalFold from './RelayOriginalFold.jsx';
@@ -550,7 +550,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
 
 function StatusGlyph({ status, running }) {
   if (status === 'done') return <Icon.Check size={14} />;
-  if (status === 'doing') return running ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone="accent" />;
+  if (status === 'doing') return running ? <WorkSpin /> : <Dot tone="accent" />;
   if (status === 'waiting') return <Dot tone="warn" />;
   return <Dot tone="idle" />;
 }
@@ -578,7 +578,7 @@ function WaitingQuestion({ roomId, id, userId, onAnswer }) {
   }, [roomId, id, retry]);
   if (!result) return <p className="hint" role="status"><LoadingText text={t('flow.panel.waitQ.loading')} /></p>;
   const m = result.message;
-  if (!m) return <p className="hint warn" role="alert">{result.missing ? t('flow.panel.waitQ.missing') : t('flow.panel.waitQ.failed')} <button type="button" className="link-btn" onClick={() => { setResult(null); setRetry(n => n + 1); }}>{t('flow.panel.waitQ.retry')}</button></p>;
+  if (!m) return <p className="hint warn" role="alert"><FailRetry text={result.missing ? t('flow.panel.waitQ.missing') : t('flow.panel.waitQ.failed')} label={t('flow.panel.waitQ.retry')} onClick={() => { setResult(null); setRetry(n => n + 1); }} /></p>;
   const targets = m.meta?.targets?.length ? m.meta.targets : [{userId: m.targetUserId, name: m.targetName}];
   const mine = targets.some(target => target.userId === userId);
   const declinedAi = m.meta?.closed || m.meta?.closedBy?.includes(userId);
@@ -779,7 +779,7 @@ function TaskRow({ task, reveal, stageId, roomId, user, creatorName = '', mine, 
       )}
       {running && (
         <div className="flow-task-live">
-          <i className="spin sm accent" aria-hidden="true" /><span>{t('flow.panel.task.working')}</span>
+          <WorkSpin /><span>{t('flow.panel.task.working')}</span>
           {mine && <button type="button" className="btn sm" disabled={busy} onClick={stop} aria-label={t('flow.panel.task.stopLabel')} title={t('flow.panel.task.stopTitle')}>{t('flow.panel.task.stop')}</button>}
         </div>
       )}
@@ -1040,7 +1040,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                     {p.state === 'pass' && whyOpen === p.userId && <span className="flow-person-line selectable">{lockedText(p.pass) || p.pass.note}</span>}
                     {p.me && planFixWhy && p.state !== 'tasks' && p.state !== 'pass' && <span className="flow-person-line selectable">{planFixWhy}</span>}
                   </span>
-                  {p.me && planFailed && !planFixWhy && p.state !== 'tasks' && p.state !== 'pass' && canAi && <button type="button" className="btn sm" disabled={planBusy || planning || !!planBlock} title={planBlock || t('flow.panel.stage.retryTitle')} onClick={() => plan()}>{t('flow.panel.stage.retry')}</button>}
+                  {p.me && planFailed && !planFixWhy && p.state !== 'tasks' && p.state !== 'pass' && canAi && <RetryButton disabled={planBusy || planning || !!planBlock} title={planBlock || t('flow.panel.stage.retryTitle')} onClick={() => plan()}>{t('flow.panel.stage.retry')}</RetryButton>}
                   {p.off && <Chip tone="warn" title={t('flow.panel.stage.offTitle')}>{t('flow.panel.stage.off')}</Chip>}
                 </li>
               ))}
@@ -1060,7 +1060,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
               {canAct && canAi && !archived
                 ? <ConditionAnswer key={flow.deferredPlan.id} roomId={roomId} entry={flow.deferredPlan} onToast={onToast} onDone={onFlowState} disabled={!!planBlock || planBusy || planning} />
                 : <ul>{flow.deferredPlan.held.map((line, i) => <li key={i}>{heldLineText(line)}</li>)}</ul>}
-              {canAct && canAi && !archived && <button type="button" className="link-btn" disabled={planBusy || planning || !!planBlock} onClick={() => plan(true)}>{t('flow.panel.stage.recheck')}</button>}
+              {canAct && canAi && !archived && <RetryButton disabled={planBusy || planning || !!planBlock} onClick={() => plan(true)}>{t('flow.panel.stage.recheck')}</RetryButton>}
             </div>}
           {list.length === 0 ? <p className="section-empty">{t('flow.panel.stage.noTasks')}</p> : (
             <ul className="flow-tasks">

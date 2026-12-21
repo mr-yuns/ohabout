@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon, Modal, Select, SlideGroup, Toggle } from '../ui.jsx';
+import { BusyButton, Icon, Modal, RetryButton, Select, SlideGroup, Toggle } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { agoText } from '../lib/serviceBots.js';
 import { GOOGLE_MODES, GOOGLE_STEPS, calendarRuleSentence, connStatusOf, gmailRuleSentence, scopeChips } from '../lib/svcText.js';
@@ -281,7 +281,7 @@ export function GoogleMineRows({ g, onToast }) {
             {!st.relogin && st.testing && <small className="conn-warn">{t('bots.svcGg.testWarn')}<button type="button" className="link-btn" onClick={() => setWizard('consent')}>{t('bots.svcGg.howFix')}</button></small>}
           </div>
           <span className={`svc-st ${chip.tone}`}>{chip.tone === 'ok' ? <Icon.Check size={11} /> : <Icon.Info size={11} />}{chip.label}</span>
-          <BusyButton className={`btn sm${st.relogin ? ' primary' : ''}`} busy={busy === 'relogin'} busyText={t('bots.svcGg.waiting')} onClick={relogin}>{t('bots.svcGg.reconnect')}</BusyButton>
+          <RetryButton className={`btn sm${st.relogin ? ' primary' : ''}`} busy={busy === 'relogin'} busyText={t('bots.svcGg.waiting')} onClick={relogin}>{t('bots.svcGg.reconnect')}</RetryButton>
           {sure
             ? <><button type="button" className="btn sm text" onClick={() => setSure(false)}>{t('bots.svcGh.keep')}</button><BusyButton className="btn sm danger" busy={busy === 'drop'} onClick={drop}>{t('bots.svcGh.drop')}</BusyButton></>
             : <button type="button" className="btn sm" onClick={() => setSure(true)} title={t('bots.svcGg.dropTitle')}>{t('bots.svcGh.drop')}</button>}
@@ -337,7 +337,9 @@ export function GoogleConnect({ bot, provider, g, onToast, onDone, compact = fal
       {!thisMac && <div className="svc-conn-band warn"><Icon.Info size={13} /><span>{t('bots.svcGg.otherMacBot')}</span></div>}
       {thisMac && step === 0 && (
         <div className="gh-line"><span>{st.relogin ? t('bots.svcGg.reloginAsk') : t('bots.svcGg.firstLogin')}</span>
-          <span className="grow" /><button type="button" className="btn sm primary" onClick={() => setWizard(true)}>{st.relogin ? t('bots.svcGg.reconnect') : t('bots.svcGg.guideBtn')}</button></div>
+          <span className="grow" />{st.relogin
+            ? <RetryButton className="btn sm primary" onClick={() => setWizard(true)}>{t('bots.svcGg.reconnect')}</RetryButton>
+            : <button type="button" className="btn sm primary" onClick={() => setWizard(true)}>{t('bots.svcGg.guideBtn')}</button>}</div>
       )}
       {thisMac && step === 1 && (
         <div className="gh-line">
@@ -393,7 +395,7 @@ export function GoogleBotBody({ bot, k, g, onToast, onReload }) {
         <div className="svc-conn-band bad" role="alert">
           <Icon.Info size={13} /><span>{t(k.provider === 'gmail' ? 'bots.svcGg.endedMail' : 'bots.svcGg.endedCal', { test: k.connection?.google?.testing ? t('bots.svcGg.testShort') : '' })}</span>
           {k.connection?.google?.testing && <button type="button" className="link-btn" onClick={() => setWizard('consent')}>{t('bots.svcGg.howFix')}</button>}
-          {!otherMac && <BusyButton className="btn sm primary" busy={busy === 'relogin'} busyText={t('bots.svcGg.waiting')} onClick={relogin}>{t('bots.svcGg.reconnect')}</BusyButton>}
+          {!otherMac && <RetryButton className="btn sm primary" busy={busy === 'relogin'} busyText={t('bots.svcGg.waiting')} onClick={relogin}>{t('bots.svcGg.reconnect')}</RetryButton>}
         </div>
       )}
       {k.status === 'expiring' && k.connection?.google?.testing && (

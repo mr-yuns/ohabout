@@ -392,6 +392,22 @@ export function AgentSteps({ parts, ai = '', me = null }) {
   return <Steps.Provider value={ctx}><PartList parts={parts} grouped={false} /></Steps.Provider>;
 }
 
+/**
+ * 보조 에이전트 상세의 한 일 묶음 한 줄(Mac AgentPane 과 같은 글, @app/lib/agentDetail.js agentFlow 의 steps):
+ * "명령 3개 실행함 · 생각 2번 ›", 하는 중이면 O 고리와 그 일. 펼치면 지금 단계 줄(AgentSteps 와 같은 모양) 그대로.
+ */
+export function AgentStepsFold({ b, me = null }) {
+  const ctx = useMemo(() => ({ ai: '', scope: null, textAs: 'md', verbose: true, awaiting: false, me, streamingId: '' }), [me]);
+  useT(); // 언어를 바꾸면 다시 그림
+  const tail = b.tail.map((x) => <span key={x.status} className={`ai-step-state ${x.status}`}>{x.text}</span>);
+  return (
+    <Steps.Provider value={ctx}>
+      <Step open={b.open} className="agent-steps" mark={b.running ? <Mark status="running" /> : <Icon.Layers size={14} className="ai-kind" />} label={b.label} target={shownTarget(b.target)} tail={tail}
+        kids={<PartList parts={b.parts} grouped={false} />} />
+    </Steps.Provider>
+  );
+}
+
 export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false }) {
   const last = [...parts].reverse().find((p) => p.kind === 'text' && !p.sub && p.text)?.id;
   const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, me, streamingId: on ? last || '' : '', live: true }), [ai, scope, awaiting, me, on, last]);

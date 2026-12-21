@@ -90,7 +90,7 @@ test('상태 줄은 비어 있을 때도 같은 상자로 그려 두고, 여럿�
   const both = render({ items: [{ key: 'typing', text: '이동료 님이 입력하고 있어요' }, { key: 'call-8', busy: true, text: '나주인님의 봇 답변 준비 중' }], summary: '요약' });
   assert.ok(both.startsWith(`<div class="status-line" aria-live="off" title="${joined}">`), both);
   assert.ok(both.includes(`<span class="status-text">${joined}</span>`), both);
-  assert.match(both, /class="spin sm accent"/, '진행 중이면 작은 스피너');
+  assert.match(both, /class="spin sm work" aria-hidden="true">(<b style="[^"]+"><\/b>){6}<\/i>/, '진행 중이면 일하는 중 O 고리(점 여섯)');
   assert.equal((both.match(/role="status"/g) || []).length, 1, '알림 자리는 숨은 요약 하나');
   assert.ok(both.endsWith('<span class="sr-only" role="status">요약</span>'), '보이는 줄은 알리지 않고, 숨은 요약만 알려요');
   assert.match(render({ items: [{ key: 'ai-1', review: true, text: '확인을 기다려요' }] }), /class="dot accent"/, '사람이 확인하는 중이면 정지 점');

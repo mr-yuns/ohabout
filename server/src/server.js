@@ -2403,9 +2403,10 @@ export function createRoomServer({
     const tr = i18nFor(lang);
     const place = wl && typeof wl.key === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(wl.key) && tr.has(wl.key) ? tr.t(wl.key, wl.params && typeof wl.params === 'object' && !Array.isArray(wl.params) ? wl.params : {}) : '';
     const shown = { ...(sender === data.from ? data : { ...data, from: sender }), ...(place ? { where: String(place).slice(0, 100) } : {}) };
-    // 내 에이전트 세션 알림: 제목은 '플랫폼 이름 · 세션 제목'(Mac 이 보낸 값, 2026-12-20 소유자 결정), 본문은 상태(push.agent_*)
+    // 내 에이전트 세션 알림: 제목은 세션 제목만(Mac 이 보낸 값), 비면 받는 기기 언어의 "에이전트 작업"(push.agent_untitled), 본문은 상태(push.agent_*).
+    // 플랫폼 이름(data.name)은 옛 Mac 도 계속 보내지만 제목에는 쓰지 않아요(2026-12-21 소유자 결정: 플랫폼 이름 빼기).
     const agent = !!AGENT_PUSH_PREF[kind];
-    const agentTitle = agent ? [data.name || 'Oh! About', data.title].filter(Boolean).join(' · ') : '';
+    const agentTitle = agent ? data.title || tr.t('push.agent_untitled') : '';
     const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : agent ? agentTitle : (data.spaceName || 'Oh! About');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
@@ -7249,7 +7250,8 @@ export function createRoomServer({
       return { sent: true };
     }),
     // 내 에이전트 세션 알림(docs/remote-ai.md): 같은 사용자의 Mac 이 홈 세션의 끝남·나를 기다림을 알리면 그 사람의 폰으로 보내요.
-    // Mac 세션만 부를 수 있고 받는 사람은 늘 본인이에요. 알림 제목은 '플랫폼 이름 · 세션 제목', 본문은 상태예요(2026-12-20 소유자 결정: 세션 제목 넣기).
+    // Mac 세션만 부를 수 있고 받는 사람은 늘 본인이에요. 알림 제목은 세션 제목(없으면 "에이전트 작업"), 본문은 상태예요(2026-12-21 소유자 결정: 플랫폼 이름 빼기).
+    // name(플랫폼 표시 이름)은 옛 Mac 과 맞추려고 계속 받아 검사하지만 알림에는 쓰지 않아요.
     // 세션 제목(title)은 한 줄 80자로 정리해 그 알림에만 쓰고 저장하거나 로그에 남기지 않아요. 답·명령·출력·경로는 받지 않아요.
     // { kind: 'agent_done', key, ai, name, title, state } · { kind: 'agent_needs_you', key, ai, name, title, need } → { queued } · { queued: false, reason: 'off' | 'no_device' | 'no_server' }
     // { kind: 'agent_seen', key }: Mac 에서 읽었거나 답함 → 미뤄 둔 그 세션의 알림을 지워요. 1분에 30번.

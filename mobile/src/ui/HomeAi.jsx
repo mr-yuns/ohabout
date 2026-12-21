@@ -2,7 +2,7 @@
 // 실행은 내 Mac이 하고 폰은 보고·보내고·승인합니다(docs/remote-ai.md). 폴더는 Mac이 알려 준 것(info.folders·defaultFolder)만 고릅니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { num, shortWhen } from '@app/lib/format.js';
-import AgentIcon from '@app/components/AgentIcon.jsx';
+import AgentIcon, { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { toWire } from '@app/lib/listInput.js';
 import { useListInput } from '@app/lib/useListInput.js';
@@ -554,8 +554,10 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
       <IconButton icon="Compose" label={t('home.board.newTask')} onClick={begin} />
       {/* 새 작업은 화면을 채우는 입력 화면(B7, Claude·Codex 앱의 새 대화처럼). Mac 새 작업 화면과 같은 자리(2026-12-15 소유자 결정):
           맡길 일 칸 위에는 작업 폴더 칩(첨부한 그림·파일이 있으면 그 아래 타일), 칸 아래 줄 왼쪽에 [첨부]·승인 방식 칩(PH-018), 오른쪽에 플랫폼 칩
-          (누르면 플랫폼·모델 시트), 그 아래 "마지막으로 선택한 설정으로 시작" 안내 */}
-      <Sheet full open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')}>
+          (누르면 플랫폼·모델 시트), 그 아래 "마지막으로 선택한 설정으로 시작" 안내.
+          제목 줄이 플랫폼을 말해요(아이콘 · "새 작업 · 플랫폼", 내 봇 시트 제목과 같은 titleLead): 그래서 플랫폼 칩은 이름 없이 마크 · 모델 · 강도(Mac 새 작업 화면과 같게).
+          칩에서 플랫폼을 바꾸면 connection 이 바뀌어 제목도 따라가요. 고른 플랫폼이 아직 없으면 제목은 "새 작업"만 */}
+      <Sheet full open={open} onClose={() => { if (!busy) setOpen(false); }} title={connection ? t('mobile.aiHome.newTaskWith', { name: label }) : t('solo.newTask')} titleLead={connection ? <PlatformIcon id={connection} label={label} size={20} /> : null}>
         {opts.length ? (
           <div className="task-picks" role="group" aria-label={t('solo.ui.workFolder')}>
             <label className="chat-chip task-pick">
@@ -573,7 +575,7 @@ function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarte
             <AiAttachButton disabled={busy} {...(fileLimits ? { onFiles: (list) => { setError(''); attach.add(list); } } : { onFile: (f) => { setError(''); pickImage(f); } })} />
             {mode.on ? <StartModeChip ai={kind} mode={mode.shown} disabled={busy} onPick={(v) => setModes((cur) => ({ ...cur, [kind]: v }))} /> : null}
             <span className="grow" />
-            <AiChip icon={connection || 'none'} name={label} detail={modelText(info?.ais, connection, withEffort ? sel : { model: selectedModel })} open={pickOpen} disabled={busy} onOpen={() => setPickOpen(true)} />
+            <AiChip icon={connection || 'none'} name={label} hideName={!!connection} detail={modelText(info?.ais, connection, withEffort ? sel : { model: selectedModel })} open={pickOpen} disabled={busy} onOpen={() => setPickOpen(true)} />
           </div>
         ) : null}
         <p className="task-remember">{t('solo.ui.rememberNote')}</p>

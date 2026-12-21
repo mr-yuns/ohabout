@@ -1,7 +1,6 @@
 // 폰 앱의 시작: 통신을 설정한 서버로만 묶는 정책을 먼저 넣고, 보는 사람 언어의 사전을 받은 뒤 앱(boot.jsx: 폰 다리·화면)을 불러 그립니다.
 // (불러오기만으로는 아무 통신도 하지 않습니다. 첫 연결은 createRoom 뒤 화면이 로그인을 이어 갈 때 생깁니다.)
 // 앱 코드는 사전을 받은 뒤에 읽혀서, 불러올 때 t 를 부르는 코드도 키가 아닌 글을 받아요(core/i18n/index.mjs loadLocale).
-import '@app/theme/fonts.css'; // 글꼴 Pretendard(Mac 과 공용)
 import '@app/theme/tokens.css'; // 색·그림자·둥글기·움직임 토큰(Mac 과 공용). 아래 파일보다 먼저 읽어요.
 import './mobile.css';
 import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, app/src/loading.css)
@@ -21,7 +20,6 @@ import { Capacitor } from '@capacitor/core';
 import { applyLocale, lastLocale } from './ui/locale.js';
 import { loadLocale } from '@core/i18n/index.mjs';
 import { DEFAULT_LOCALE } from '@core/i18n/locale.mjs';
-import { fontReady } from '@app/lib/fontReady.js';
 import { installMotionPause } from '@app/lib/motionPause.js';
 
 // ohabout은 운영 서버 하나(DEFAULT_SERVER)만 씁니다. 통신은 그 서버로만 묶습니다.
@@ -33,12 +31,10 @@ applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음�
 // 사전은 앱 묶음 안의 작은 파일이라 바로 와요. 못 받으면(드묾) 기준 언어 en 으로 그려요.
 const firstLocale = lastLocale(deviceLocaleInput);
 const packsReady = loadLocale(firstLocale).then(() => firstLocale, () => loadLocale(DEFAULT_LOCALE).then(() => DEFAULT_LOCALE, () => firstLocale));
-const fontWait = fontReady(); // 화면 글꼴도 같이(최대 0.5초, @app/lib/fontReady.js)
 // 움직임 설정은 기다리지 않아요: 웹뷰의 matchMedia 값을 바로 적고, 네이티브 값(VoiceOver 등)은 오는 대로 고쳐 적어요.
 // 예전에는 네이티브 왕복을 기다리느라 그만큼 첫 화면이 늦었어요.
 followMotionPreference().catch(() => {});
-applyLocale(await packsReady);
-await fontWait;
+applyLocale(await packsReady); // 화면 글꼴은 기기 기본 글꼴이라 기다릴 것이 없어요
 // 화면 확대(두 손가락)는 막지 않아요: PDF·표·코드를 키워 볼 수 있게. 이미지 보기(ui/ImageViewer.jsx)가 열린 동안만
 // 화면 확대를 막고(viewport·iOS 확대 몸짓) 그림만 손가락 움직임(pointer)으로 키워요.
 // 다만 iOS 는 작은 글자 입력칸에 포커스가 가면 화면을 확대하고 그대로 둬서, 글 입력칸을 누르는 동안만 확대를 묶어요(ui/focusZoom.js).

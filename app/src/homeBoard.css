@@ -74,6 +74,9 @@
 .board-need.unread { color: var(--accent-ink); }
 .board-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .board-row .spin.sm { width: 11px; height: 11px; flex: none; }
+/* 일하는 중 O 고리는 흩어질 때 칸 밖으로 1~2px 나가요: 줄 앞(overflow hidden)에 붙어 잘리지 않게 왼쪽에 2px 둬요. */
+.board-row-sub small > .spin.work:first-child { margin-inline-start: 2px; }
+.board-row .spin.work { --spin-s: 11px; }
 
 .memo-list { border-top: 1px solid var(--line-soft); max-height: 236px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .memo-list.all { max-height: none; }

@@ -20,6 +20,8 @@ import { registerPull, scrollParentOf } from '@app/lib/usePullRefresh.js';
 // 유리 공용 부품(Mac 과 같은 파일 @app/ui/glass.jsx · glass.css, 2026-12 글라스 개편). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
 // 폰의 Badge(무채색·강조 개수)와 이름이 겹치지 않게 빨간 숫자는 CountBadge, 회색 점은 NewDot 이에요.
 export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from '@app/ui/glass.jsx';
+import { WorkSpin } from '@app/ui/WorkSpin.jsx';
+export { WorkSpin };
 export { SLIDE_ITEM, SlideGroup, StepRange } from '@app/ui/slide.jsx'; // 고르는 부품의 공용 움직임(Mac 과 같은 표시·스프링·움직임 줄이기)
 
 // 데스크톱 아이콘 묶음에 폰에서만 쓰는 것(사진 찍기·사진·신고 깃발)을 같은 선 굵기·모양으로 더합니다.
@@ -151,12 +153,12 @@ export function FormScreen({ open, title, edited, blocked = false, readOnly = fa
 }
 
 /** 아이콘만 있는 단추(44pt). label 은 VoiceOver 이름이 됩니다. */
-export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false, close = false }) {
+export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false, close = false, busy = false }) {
   const { t } = useT();
   const Glyph = Icon[icon] || Icon.More;
   return (
-    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled} data-close={close || undefined}>
-      <Glyph size={size} />
+    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled || busy} aria-busy={busy || undefined} data-close={close || undefined}>
+      {busy ? <WorkSpin size="md" /> : <Glyph size={size} />}
       {badge > 0 ? <span className="icon-badge" aria-hidden="true">{badge > 99 ? '99+' : badge}</span> : dot ? <span className="icon-dot" aria-hidden="true" /> : null}
     </button>
   );
@@ -200,9 +202,11 @@ export function Busy({ onClick, children, className = 'btn', disabled = false, o
 
 /**
  * 도는 표시(공용 @app/loading.css 의 .spin 하나만 씀). small 은 글줄·단추·줄 끝(md 16px), 기본은 넓은 빈 자리(lg 22px).
- * accent 는 'AI가 일하는 중'(목록 줄·도구 줄)에만 써요. label 이 있으면 혼자 뜻을 전하는 표시(role=status)예요.
+ * accent 는 'AI가 일하는 중'(목록 줄·도구 줄)에만 써요: Mac 과 같은 O 고리(@app/ui/WorkSpin.jsx, loading.css F)로 그려요.
+ * label 이 있으면 혼자 뜻을 전하는 표시(role=status)예요.
  */
 export function Spinner({ small = false, accent = false, label = '' }) {
+  if (accent) return <WorkSpin size={small ? 'md' : 'lg'} label={label} role="status" />;
   return <span className={`spin ${small ? 'md' : 'lg'}${accent ? ' accent' : ''}`} role={label ? 'status' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} />;
 }
 
@@ -433,17 +437,56 @@ export function NotLoadedRow({ text, onRetry }) {
 export { useScreenFail };
 
 /**
- * [다시 시도] 의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 작은 글자 단추 [다시 시도](btn text sm).
- * 시트·칸 안에서 사람이 한 일(저장·보내기 등)의 실패에 씁니다. 목록·화면을 읽지 못한 것은 여기 대신 앱 맨 위 안내 띠(useScreenFail·usePull)로 알려요.
- * 링크 단추(.link-btn)·큰 단추로 다시 시도를 따로 만들지 않아요.
- * onRetry 가 없으면 글만. retryLabel: 단추 이름을 바꿔야 할 때만(기본 '다시 시도').
+ * '다시 하기' 계열 단추 하나(Mac app/src/ui.jsx RetryButton 과 같음, 2026-12-21 소유자: ↻ + 글자, 아이콘과 글자가 따로 눌리지 않는 한 단추).
+ * 불러오기 실패의 다시 받기, 하던 일 다시 하기(다시 보내기·다시 하기 등), 오류 화면의 다시 시도가 모두 이 모양이에요.
+ * className 으로 기존 btn 크기·색(btn sm·btn·btn primary lg wide 등)을 골라요. 단추 전체가 누르는 칸이고 44pt 를 지켜요.
+ * 처리 중에는 ↻ 가 돌고(.spin.icon-spin), 처리 함수가 동기여도 최소 표시 시간만큼 돌며, 응답 전에는 여러 번 눌러도 한 번만 불러요(Busy 와 같은 busyState).
+ * children: 보이는 글자(단추 이름, 기본 '다시 시도'). busyText: 처리 중 글자(선택). describedBy: 실패 글의 id. onError: 실패를 알릴 곳(없으면 console.error).
+ * first: 처음 하는 일(아직 '다시'가 아님)이면 ↻ 없이 글자만, 처리 중엔 Busy 와 같은 돌이. 한 번 한 뒤 first 를 끄면 같은 단추(포커스 그대로)에 ↻ 가 붙어요.
+ * 처리 중에는 .busy 도 붙어 움직임 줄이기(↻ 가 멈춤)에서도 흐려진 모양으로 처리 중임을 보여요(mobile.css).
+ */
+export function RetryButton({ children, onClick, className = 'btn sm', disabled = false, onError, describedBy, busy: outer = false, busyText = '', first = false, ...rest }) {
+  const { t } = useT();
+  const [busy, setBusy] = useState(false);
+  const machine = useRef(null);
+  if (!machine.current) machine.current = busyState({ onChange: setBusy });
+  const shown = busy || outer;
+  const size = /\blg\b/.test(className) ? 20 : /\bsm\b/.test(className) ? 16 : 18;
+  return (
+    <button type="button" className={`${className} retry-btn${shown ? ' busy' : ''}`} disabled={disabled} aria-busy={shown || undefined} aria-describedby={describedBy} {...rest}
+      onClick={(e) => {
+        if (disabled || shown) return undefined;
+        return machine.current.click(async () => {
+          try { haptic('tap'); await onClick?.(e); } catch (err) { haptic('bad'); if (onError) onError(err); else console.error(err); } // 실패는 그 자리의 실패 글이나 onError 가 알려요
+        }).done;
+      }}>
+      {first ? (shown ? <Spinner small /> : null)
+        : shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />}
+      {shown && busyText ? busyText : children ?? t('common.retry')}
+    </button>
+  );
+}
+
+/**
+ * 칸·시트·줄 안의 작은 내용을 못 읽었을 때(기준 B, Mac app/src/ui.jsx FailRetry 와 같음): 실패 글 + 같은 줄 끝 바로 오른쪽 '↻ 다시 시도'(btn sm).
+ * 글과 단추를 한 덩어리(인라인)로 묶어 부모가 flex 여도 단추가 실패 글 마지막 줄 끝에 붙어요. 단추의 aria-describedby 가 실패 글을 가리켜요.
+ * 화면 전체 목록을 못 읽은 것(기준 A)은 앱 맨 위 안내 띠(ErrorState·NotLoadedRow)예요. label: 단추 글자(기본 '다시 시도').
+ */
+export function FailRetry({ text, label, onClick, disabled = false }) {
+  const id = useId();
+  return <span className="fail-retry"><span id={id}>{text}</span> <RetryButton disabled={disabled} describedBy={id} onClick={onClick}>{label}</RetryButton></span>;
+}
+
+/**
+ * 실패 줄의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 '↻ 다시 시도'(FailRetry).
+ * onRetry 는 작은 목록·내용을 불러오지 못했을 때의 다시 받기에만 줘요. 저장·보내기처럼 사람이 한 일의 실패는 onRetry 없이 글만 두고,
+ * 다시 하는 단추는 그 일을 글자로 따로 둬요. 목록·화면을 읽지 못한 것은 여기 대신 앱 맨 위 안내 띠(useScreenFail·usePull)로 알려요.
+ * retryLabel: 단추 글자를 바꿔야 할 때만(기본 '다시 시도').
  */
 export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
-  const { t } = useT();
   return (
     <div className={`inline-error error-line${className ? ` ${className}` : ''}`} role="alert">
-      <span>{text}</span>
-      {onRetry ? <button type="button" className="btn text sm" onClick={onRetry}>{retryLabel || t('common.retry')}</button> : null}
+      {onRetry ? <FailRetry text={text} label={retryLabel} onClick={onRetry} /> : <span>{text}</span>}
     </div>
   );
 }

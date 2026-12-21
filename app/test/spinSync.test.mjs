@@ -73,3 +73,16 @@ test('spinSync: Mac 시작점에서 설치하고 motionPause 에 이어요', () 
   const main = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
   assert.match(main, /installMotionPause\(\{ onShown: spinSync\.realign \}\)/);
 });
+
+test('spinSync: 일하는 중 O 고리(work-o, 2초)도 같은 16.7ms 칸 경계로 맞추고, 점은 가상 요소라 subtree 로 읽어요', () => {
+  const css = readFileSync(new URL('../src/loading.css', import.meta.url), 'utf8');
+  assert.match(css, /animation: work-o 2s steps\(6\) infinite;/);
+  const stops = [...css.match(/@keyframes work-o \{[\s\S]*?\n\}/)[0].matchAll(/^\s+([\d%, ]+) \{/gm)].map((m) => m[1]);
+  assert.deepEqual(stops, ['0%, 20%, 80%, 100%', '25%', '30%', '35%', '40%', '45%', '50%', '55%', '60%', '65%', '70%', '75%'], '5% 마디(100ms)마다 steps(6) → 16.7ms 칸');
+  const w = anim(1008, { name: 'work-o', duration: 2000 }), other = anim(1008, { name: 'work-o', duration: 900 });
+  assert.equal(alignSpins([w, other]), 1);
+  assert.ok(Math.abs(w.startTime - 1000) < 1e-9, '칸 경계');
+  assert.equal(other.startTime, 1008, '길이가 다르면 그대로');
+  const src = readFileSync(new URL('../src/lib/spinSync.js', import.meta.url), 'utf8');
+  assert.match(src, /getAnimations\?\.\(\{ subtree: true \}\)/);
+});

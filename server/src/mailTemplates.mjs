@@ -9,7 +9,7 @@ export const MAIL_SITE_HOST = 'www.ohabout.com';
 
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const FONT = "-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Segoe UI',Pretendard,Roboto,Helvetica,Arial,sans-serif";
+const FONT = "-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const MONO = "'SF Mono',Menlo,Consolas,'Liberation Mono',monospace";
 // 시안(MailSignup·MailReset renderVals)의 색. 밝은 쪽은 inline, 어두운 쪽은 <style> 안 클래스로 덮어써요.
 const L = { outer: '#E7EBF2', card: '#FFFFFF', ink: '#15181E', sub: '#464B55', muted: '#5D626B', line: '#E8E8EA', link: '#1D50B5', bandA: '#AFC3F7', bandB: '#D6CBF5', bandSolid: '#C3C7F6', codeBg: '#E5ECFA', codeLine: '#AFC3F7', okBg: '#E3F4E9', okInk: '#13693A', warnBg: '#FCEBD7', warnInk: '#8A4B08', cta: '#2563D9' };

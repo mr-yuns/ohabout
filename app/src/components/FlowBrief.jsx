@@ -1,7 +1,7 @@
 // 기준 문서의 짧은 모양: 자료 읽기 상태(채널 정보의 링크 아래), 채널 이해 요약 확인 카드(내가 확인할 것·내 AI 창), 근거 칩(제안 카드).
 // 값의 모양과 문구는 lib/flowBrief.js, 만드는 곳은 electron/flowRunner.mjs(ensureBrief·runPlan) 입니다.
 import React, { useState } from 'react';
-import { AutoTextarea, BusyButton, Chip, Icon } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, Icon, RetryButton } from '../ui.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
 import { RowBody } from './FlowDirection.jsx';
 import { useT } from '../lib/i18n.jsx';
@@ -78,7 +78,7 @@ export function SourceStatus({ roomId, brief, onOpen, onToast }) {
               );
             })}
           </ul>
-          {line.gaps && <BusyButton className="btn sm" busy={busy} busyText={t('flow.briefUi.rereading')} onClick={reread}><Icon.Refresh size={14} />{t('flow.briefUi.reread')}</BusyButton>}
+          {line.gaps && <RetryButton busy={busy} busyText={t('flow.briefUi.rereading')} onClick={reread}>{t('flow.briefUi.reread')}</RetryButton>}
         </div>
       )}
     </section>

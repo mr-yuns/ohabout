@@ -4,6 +4,7 @@
 // 시각은 서버 시계를 장면마다 돌려서 정합니다: buildWorld 가 끝나면 world.live() 로 "지금"이 NOW 에서 이어서 흐르게 합니다.
 //   const clock = makeClock();  createRoomServer({ ..., clock: clock.now })  →  const world = await buildWorld({ base, db, clock });
 import http from 'node:http';
+import { josa } from '../core/roomTerms.mjs';
 import { ROOM_PROTO } from '../electron/connection.mjs';
 import * as account from '../electron/account.mjs';
 import { KeyVault } from '../electron/keys.mjs';
@@ -546,7 +547,7 @@ const claudeUser = (sid, n, text, min) => ({ type: 'user', uuid: `${sid.slice(-4
 const claudeAsk = (sid, n, blocks, min) => ({ type: 'assistant', uuid: `${sid.slice(-4)}-a${n}`, session_id: sid, parent_tool_use_id: null, timestamp: iso(min), message: { role: 'assistant', content: blocks } });
 const claudeResult = (sid, n, id, content, min) => ({ type: 'user', uuid: `${sid.slice(-4)}-r${n}`, session_id: sid, parent_tool_use_id: null, timestamp: iso(min), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] } });
 export function claudeTranscript(session, sid) {
-  const ask = session.ask || `${session.title}을(를) 정리해 줘`;
+  const ask = session.ask || `${session.title}${josa(session.title, '을/를')} 정리해 줘`;
   const ago = session.ago;
   if (session.title === '배포 체크리스트 작성') {
     return [
@@ -574,14 +575,14 @@ export function claudeTranscript(session, sid) {
   if (session.title === '결제 모듈 캐시 비우는 순서 정리') return []; // 일하는 중 모습은 촬영 중에 보낸 요청으로 그려요(ui-shot SEED)
   return [
     claudeUser(sid, 1, ask, ago + 4),
-    claudeAsk(sid, 1, [{ type: 'text', text: `${session.title}을(를) 확인했어요. 바꿀 곳과 이유를 짧게 정리해 두었어요.` }], ago + 3),
+    claudeAsk(sid, 1, [{ type: 'text', text: `${session.title}${josa(session.title, '을/를')} 확인했어요. 바꿀 곳과 이유를 짧게 정리해 두었어요.` }], ago + 3),
   ];
 }
 export function codexTurns(session) {
   if (session.title === 'cart.js 의 total 계산을 수량 기준으로 고치기') return []; // 요청은 촬영 중에 보내서 실행 중 모습(승인 대기)을 그려요
   const started = Math.floor((NOW - (session.ago + 4) * 60e3) / 1000);
   return [{ id: 'turn-1', status: 'completed', startedAt: started, items: [
-    { type: 'userMessage', id: 'u1', content: [{ type: 'text', text: session.ask || `${session.title}을(를) 정리해 줘`, text_elements: [] }] },
-    { type: 'agentMessage', id: 'm1', text: `${session.title}을(를) 확인했어요. 배포 전에 볼 항목을 정리해 두었어요.` },
+    { type: 'userMessage', id: 'u1', content: [{ type: 'text', text: session.ask || `${session.title}${josa(session.title, '을/를')} 정리해 줘`, text_elements: [] }] },
+    { type: 'agentMessage', id: 'm1', text: `${session.title}${josa(session.title, '을/를')} 확인했어요. 배포 전에 볼 항목을 정리해 두었어요.` },
   ] }];
 }
