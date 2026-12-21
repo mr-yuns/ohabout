@@ -45,6 +45,7 @@ import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, shownAiOptions } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
+import { liveSegments, placeSteers } from '../lib/steerOrder.js';
 import { busyPlaceholder, steerFallback, steerFits, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { AgentOpen, ApprovalDock, BgEditList, ChangedFiles, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { AgentStatus } from './AgentStatus.jsx';
@@ -208,6 +209,8 @@ export const deskSent = () => coreT('ai.chat.deskSent');
 export const PersonalReplyShare = createContext(null);
 // 대화 안 "‘X’ 끝남" 줄이 입력칸 위 작업 목록 팝오버를 여는 길(작업판이 없으면 null, 설계 agent-activity P3)
 const TasksOpen = createContext(null);
+// 바뀐 파일 카드는 차례 전체의 조각으로 셉니다(끼워 넣은 말로 나눈 차례의 마지막 줄은 turnParts 에 전체를 가짐, lib/steerOrder.js).
+const turnAll = (e, parts) => (Array.isArray(e.turnParts) ? entryParts({ ...e, parts: e.turnParts }) : parts);
 // took: 그 차례에 걸린 시간(ms, 모르면 0, lib/aiParts.js 의 entryTook). 보기 방식이 간단히면 일을 접은 줄에 보입니다(TurnParts).
 const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, unanswered, lastMe, lastAi, source, took = 0, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
   const { t } = useT();
@@ -252,6 +255,8 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
       </>
     );
   }
+  // 일하는 중에 내 말을 끼워 넣은 차례에서 그 말 앞까지 한 일(lib/steerOrder.js). 답·바뀐 파일·되돌리기는 차례의 마지막 줄에 그대로 둡니다.
+  if (e.type === 'aiSteps') return <div className={`ai-reply${e.rewound ? ' rewound' : ''}`}><TurnParts parts={entryParts(e)} sid={sid} foldKey={e.id} took={Number(e.took) || 0} answer={false} onToast={onToast} /></div>;
   // 채널에만 있는 줄(할 일 제안·결과, 기준 문서, 질문 조사·답, 판정)은 채널 쪽(WorkspacePanel.jsx)이 그립니다.
   const own = channel?.entry?.(e, { working, last, onToast, onFlowOpen });
   if (own !== undefined) return own;
@@ -262,7 +267,7 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
     return (
       <div className="ai-reply">
         <TurnParts parts={parts} sid={sid} took={took} answer={false} onToast={onToast} />
-        <ChangedFiles parts={parts} changed={e.changed} sid={sid} />
+        <ChangedFiles parts={turnAll(e, parts)} changed={e.changed} sid={sid} />
         {e.undo && <div className="ai-event"><UndoButton e={e} api={api} working={working} onToast={onToast} /></div>}
       </div>
     );
@@ -291,7 +296,7 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
     );
     // 실행부가 알려 준 까닭(stderr 끝, 비밀값은 가림)은 접어 두고 펼쳐 볼 수 있게 합니다.
     const more = e.detail ? <details className="ai-err-detail"><summary>{t('ai.chat.details')}</summary><pre>{e.detail}</pre></details> : null;
-    return parts.length || e.changed?.length || more ? <div className="ai-reply"><TurnParts parts={parts} sid={sid} took={took} answer={false} failed onToast={onToast} /><ChangedFiles parts={parts} changed={e.changed} sid={sid} />{line}{more}</div> : line;
+    return parts.length || e.changed?.length || more ? <div className="ai-reply"><TurnParts parts={parts} sid={sid} took={took} answer={false} failed onToast={onToast} /><ChangedFiles parts={turnAll(e, parts)} changed={e.changed} sid={sid} />{line}{more}</div> : line;
   }
   function shared(opts) {
     setBox(null);
@@ -326,14 +331,14 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
       {e.partial && <div className="ai-auto-note"><Icon.Info size={13} />{t('ai.chat.partial')}</div>}
       {e.auto === true && <AutoNote e={e} />}
       <TurnParts parts={entryParts(e)} sid={sid} took={took} answer={!!String(e.text || '').trim()} onToast={onToast} />
-      {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? t('ai.chat.postedLine', { name: activityName }) : t('ai.chat.draftReady')) : e.text)} className="ai-text chat-prose ai-answer-prose" />}
+      {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? t('ai.chat.postedLine', { name: activityName }) : t('ai.chat.draftReady')) : e.shownText ?? e.text)} className="ai-text chat-prose ai-answer-prose" />}
       {activityNote && <div className="ai-auto-note"><Icon.Info size={13} />{activityNote}</div>}
       {activityPost && <div className={`ai-auto-note${activityPost.error ? ' error' : ''}`} role={activityPost.error ? 'alert' : undefined}>
         {activityPost.posted ? <><Icon.Check size={13} />{t('ai.chat.postedNow', { name: activityName })}</> : <><Icon.Info size={13} />{t('ai.chat.postFailed', { error: activityPost.error || '' })}</>}
       </div>}
       <Sources label={t('ai.chat.sources')} refs={e.refs} source={api.folder} dm={channel?.dm} fileTip={channel ? undefined : t('ai.chat.sourceTip')} onToast={onToast} />
       {/* 이 답에서 바뀐 파일을 카드 하나로(고친 파일 조각 + 폴더를 견줘 찾은 변경, 새 파일 표시·열기 포함). 차례 사이 편집도 이 카드에 합쳐요(D2). */}
-      <ChangedFiles parts={entryParts(e)} changed={e.changed} sid={sid} bg={e.bgEdits} bgUndo={e.bgEdits ? (x) => <UndoButton e={x} api={api} working={working} onToast={onToast} /> : null} />
+      <ChangedFiles parts={turnAll(e, entryParts(e))} changed={e.changed} sid={sid} bg={e.bgEdits} bgUndo={e.bgEdits ? (x) => <UndoButton e={x} api={api} working={working} onToast={onToast} /> : null} />
       {/* 대화 길이·비용은 답마다 두지 않고 입력칸의 컨텍스트 링 하나로 봅니다(Orca 처럼). */}
       {e.undo && (
         <div className="ai-event ai-undo-row">
@@ -1098,7 +1103,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const [limitNote, setLimitNote] = useState(''); // 사용 한도가 경고 구간에 들었을 때 입력칸 위에 보일 한 줄(AiMeter 가 알려 줌)
   const ring = useMemo(() => contextRing(entries), [entries, locale]); // 입력칸 도구 줄의 컨텍스트 링(모르면 null)
   // 그릴 기록: 차례 사이 편집 줄은 다음 답의 바뀐 파일 카드에 합치거나 회색 한 줄로 묶어요(설계 agent-activity D2, 저장은 그대로)
-  const rows = useMemo(() => foldBgEdits(entries), [entries]);
+  // 일하는 중에 끼워 넣은 내 말은 보낸 자리(그때까지 한 일 다음)에 그려요(lib/steerOrder.js, 기록은 그대로). 도는 차례의 것은 진행 칸 사이에(steered).
+  const liveSid = live.streamId || null;
+  const { rows, live: steered } = useMemo(() => placeSteers(foldBgEdits(entries), { liveStreamId: liveSid }), [entries, liveSid]);
   const [panel, setPanel] = useState(null); // "/status"·"/memory"·"/mcp"·"/btw" 로 연 칸
   const [sideAsk, setSideAsk] = useState(null);
   // 대화 안 찾기(⌘F): { query, cur(지금 자리) } · found: 강조한 자리 수. 포커스가 이 대화(기록·입력칸) 안에 있을 때만 ⌘F 를 받습니다.
@@ -1303,7 +1310,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }, [dockFocusN]);
   // 일하는 중 할 일 목록은 입력칸 위 한 줄로 올리고 진행 안에서는 숨깁니다(끝나면 줄이 사라지고 접힌 일 안에 들어가요).
   const todo = useMemo(() => (streaming ? todoStrip(live.parts) : null), [streaming, live.parts]);
-  const liveParts = useMemo(() => (todo ? live.parts.filter((p) => p.kind !== 'todo') : live.parts), [todo, live.parts]);
+  // 끼워 넣은 말마다 나눈 진행 조각(마지막 묶음이 지금 쓰는 중). 할 일 조각은 나눈 뒤에 걸러요(그 조각에 끼워 넣은 자리도 끝난 모양과 같은 곳에)
+  const liveSegs = useMemo(() => liveSegments(live.parts, steered).map((s) => (todo ? { ...s, parts: s.parts.filter((p) => p.kind !== 'todo') } : s)), [todo, live.parts, steered]);
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -1983,10 +1991,17 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {blank && (loaded ? empty : skelShown && <MessageSkeleton className="ai-skel" widths={[64, 40, 82]} />)}
             <History entries={rows} flags={flags} view={view} api={api} channel={channel} folder={folder} working={working} source={source} onToast={onToast} scroll={virtualScroll} keep={keepRows} scopeKey={scopeKey} onFlowOpen={channel?.flow ? flowOpen : undefined}
               onEditMine={ready ? editMine : undefined} onRetry={ready && lastMeEntry?.text && !lastMeEntry.handoff ? retry : undefined} rewinds={ready && api.rewind && !acp && !streaming ? rewinds : null} onRewind={askRewind} />
+            {/* 이 차례에 끼워 넣은 내 말: 그때까지 한 일 다음에, 그 뒤의 일은 그 아래에(Claude·Codex 앱과 같게) */}
+            {streaming && liveSegs.slice(0, -1).map((seg) => (
+              <React.Fragment key={seg.me.id}>
+                {seg.parts.length > 0 && <div className="ai-reply live"><LiveScroll.Provider value={virtualScroll}><PartList parts={seg.parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider></div>}
+                <div className="ai-entry-box" data-kind="me" data-eid={seg.me.id}><AiEntry e={seg.me} api={api} channel={channel} working={working} source={source} onToast={onToast} /></div>
+              </React.Fragment>
+            ))}
             {/* 지금 쓰는 중인 답: 끝나면 같은 자리에서 기록 줄로 바뀌고, 모양은 그대로입니다. */}
             {streaming && (
               <div className="ai-reply live">
-                <LiveScroll.Provider value={virtualScroll}><PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider>
+                <LiveScroll.Provider value={virtualScroll}><PartList parts={liveSegs.at(-1).parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider>
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
                 {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><Shimmer className="part-label" text={t('ai.chat.preparing')} /></div></div>}
               </div>
