@@ -2,7 +2,7 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, Field, Header, HelpFold, Icon, NavRow, NotLoadedRow, RetryIcon, Section, Sheet, SheetAction, Skeleton, SlideGroup, Spinner, Switch, errorText, haptic, putPhoto, usePull, useScreenFail } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, FailRetry, Field, Header, HelpFold, Icon, NavRow, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Spinner, Switch, errorText, haptic, putPhoto, usePull, useScreenFail } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
@@ -755,7 +755,7 @@ export function AccountDeletionPage({ room, onBack, onGo }) {
         </div>
       </Section>
       {/* 넘길 권한 목록을 읽지 못함(handoffs 가 아직 없음): 실패 글 옆 ↻ 로 다시 읽어요(Mac 계정 삭제 창과 같음, 2026-12-21 소유자: 글자 다시 시도 단추 없이 아이콘) */}
-      {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {handoffs === null && !uncertain ? <span>{problem} <RetryIcon onClick={load} /></span> : problem}</p> : null}
+      {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {handoffs === null && !uncertain ? <FailRetry text={problem} onClick={load} /> : problem}</p> : null}
       {notice ? <p className="lead-note" role="status">{notice}</p> : null}
       {uncertain ? (
         <div className="page-actions">

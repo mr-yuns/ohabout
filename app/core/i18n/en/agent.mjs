@@ -17,6 +17,7 @@ export default {
     checkingShort: 'Checking',
     reconnect: 'Reconnect {name}',
     reconnecting: 'Reconnecting',
+    reconnectBtn: 'Reconnect',
     turnOn: 'Turn on {name}',
     signIn: 'Sign in from the {name} app or a terminal.',
     openTerminal: 'Open in terminal',

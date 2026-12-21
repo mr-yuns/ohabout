@@ -6,7 +6,7 @@
 // 새로고침은 에이전트 목록 당기기·⌘R(refreshAgentLimits, U-041)과, 창 머리의 ↻ 아이콘(받는 동안 돌아요). 창을 열 때도 받아 둔 값을 새로 받아요.
 // 느린 조회는 메인이 플랫폼마다 기다리는 시간을 따로 둬 알약을 붙잡지 않아요.
 import React, { useEffect, useState } from 'react';
-import { Icon, IconButton, Menu, Tip } from '../ui.jsx';
+import { Menu, RetryButton, Tip } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { whenText } from '../lib/format.js';
 import { PlatformIcon } from './AgentIcon.jsx';
@@ -71,7 +71,7 @@ export function UsageHead({ title, busy = false, onRefresh = null }) {
   return (
     <div className="usage-head">
       <b>{title}</b>
-      {onRefresh && <IconButton className="usage-refresh" label={t('ai.chat.usageRefresh')} busyLabel={t('misc.pull.busy')} spinIcon busy={busy} onClick={onRefresh}><Icon.Refresh size={14} /></IconButton>}
+      {onRefresh && <RetryButton className="btn sm usage-refresh" busy={busy} onClick={onRefresh}>{t('misc.notice.refresh')}</RetryButton>}
     </div>
   );
 }

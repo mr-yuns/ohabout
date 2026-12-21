@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BusyButton, Icon, IconButton } from '../ui.jsx';
+import { Icon, IconButton, RetryButton } from '../ui.jsx';
 import { addDraftFiles, retryDraftFile } from '../lib/draftUploads.js';
 import { FILE_MAX, FILES_PER_MESSAGE, fileSize, intlLocale } from '../lib/format.js';
 import { mergeDraftFiles } from '../lib/roomCache.js';
@@ -242,7 +242,7 @@ export function AttachChips({ attach, onToast }) {
         <div key={f.uploadId} className="attach-failed" role="group" aria-label={t('chat.attachUi.uploadFailed', { name: f.name })}>
           <Icon.Info size={14} />
           <div className="attach-failed-text"><strong>{f.name}</strong><span>{f.error}</span></div>
-          <BusyButton type="button" className="btn sm" aria-label={t('chat.attachUi.retryOf', { name: f.name })} onClick={() => attach.retry(f.uploadId)}>{t('common.retry')}</BusyButton>
+          <RetryButton aria-label={t('chat.attachUi.retryOf', { name: f.name })} onClick={() => attach.retry(f.uploadId)}>{t('common.retry')}</RetryButton>
           <IconButton label={t('chat.attachUi.removeOf', { name: f.name })} onClick={() => attach.removeFailure(f.uploadId)}><Icon.Close size={12} /></IconButton>
         </div>
       ))}
@@ -288,7 +288,7 @@ function FileImage({ f, source, onOpen }) {
   }, [f.id, source, tries]);
   if (failed) return (
     <button type="button" className="file-chip muted" title={t('chat.attachUi.reloadOf', { name: f.name })} aria-label={t('chat.attachUi.reloadFailedOf', { name: f.name })} onClick={() => { setFailed(false); setSrc(null); setTries((n) => n + 1); }}>
-      <Icon.Refresh size={14} /><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attachUi.loadFailRetry')}</span>
+      <span className="att-retry"><Icon.Refresh size={13} />{t('common.retry')}</span><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attachUi.loadFailed')}</span>
     </button>
   );
   return (

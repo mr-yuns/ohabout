@@ -16,7 +16,7 @@ import { awayFromBottom } from '@app/lib/toBottom.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, SheetAction, Header, Icon, IconButton, LoadingLine, NavRow, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail } from './parts.jsx';
+import { Choice, Header, Icon, IconButton, LoadingLine, NavRow, RetryButton, Section, Sheet, SheetAction, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -311,7 +311,7 @@ export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, 
         {extra ? extra(e) : null}
         {e.failed ? (
           <span className="ai-retry">
-            <button type="button" className="link-btn" disabled={!onRetry} onClick={() => onRetry?.(e)}>{t('home.svc.resend')}</button>
+            <RetryButton disabled={!onRetry} onClick={() => onRetry?.(e)}>{t('home.svc.resend')}</RetryButton>
             <button type="button" className="link-btn quiet" onClick={() => onDrop(e.id)}>{t('home.memo.remove')}</button>
           </span>
         ) : null}

@@ -433,40 +433,53 @@ export function NotLoadedRow({ text, onRetry }) {
 export { useScreenFail };
 
 /**
- * 불러오기 실패의 다시 받기 ↻(Mac app/src/ui.jsx RetryIcon 과 같음, 2026-12-21 소유자: '다시' 글자 단추 없이 아이콘).
- * 시트·칸 안에서 작은 목록·내용을 다시 읽는 자리에만 써요. 화면·목록 전체를 못 불러온 것은 앱 맨 위 안내 띠(ErrorState·NotLoadedRow)가 알려요.
- * 하던 일을 다시 하는 단추(보내기·올리기·넘기기·저장 등)는 무엇을 다시 하는지 글자로 둬요.
- * 모양은 사용 한도 시트 머리의 ↻(AiLimits.jsx .limit-refresh)와 같아요: 받는 동안 아이콘이 돌고, 다시 눌러도 처리 함수를 부르지 않아요(Busy 와 같은 busyState).
- * label: VoiceOver 이름(기본 '다시 시도').
+ * '다시 하기' 계열 단추 하나(Mac app/src/ui.jsx RetryButton 과 같음, 2026-12-21 소유자: ↻ + 글자, 아이콘과 글자가 따로 눌리지 않는 한 단추).
+ * 불러오기 실패의 다시 받기, 하던 일 다시 하기(다시 보내기·다시 하기 등), 오류 화면의 다시 시도가 모두 이 모양이에요.
+ * className 으로 기존 btn 크기·색(btn sm·btn·btn primary lg wide 등)을 골라요. 단추 전체가 누르는 칸이고 44pt 를 지켜요.
+ * 처리 중에는 ↻ 가 돌고(.spin.icon-spin), 처리 함수가 동기여도 최소 표시 시간만큼 돌며, 응답 전에는 여러 번 눌러도 한 번만 불러요(Busy 와 같은 busyState).
+ * children: 보이는 글자(단추 이름, 기본 '다시 시도'). busyText: 처리 중 글자(선택). describedBy: 실패 글의 id. onError: 실패를 알릴 곳(선택).
  */
-export function RetryIcon({ label, onClick, disabled = false }) {
+export function RetryButton({ children, onClick, className = 'btn sm', disabled = false, onError, describedBy, busy: outer = false, busyText = '', ...rest }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const machine = useRef(null);
   if (!machine.current) machine.current = busyState({ onChange: setBusy });
-  const name = label || t('common.retry');
+  const shown = busy || outer;
+  const size = /\blg\b/.test(className) ? 20 : /\bsm\b/.test(className) ? 16 : 18;
   return (
-    <button type="button" className="retry-icon" aria-label={busy ? t('misc.pull.busy') : name} title={name} aria-busy={busy || undefined} disabled={disabled}
-      onClick={() => machine.current.click(async () => {
-        haptic('tap');
-        try { await onClick?.(); } catch { haptic('bad'); } // 실패는 그 자리의 실패 글이 그대로 알려요
-      }).done}>
-      {busy ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={18} /></i> : <Icon.Refresh size={18} />}
+    <button type="button" className={`${className} retry-btn`} disabled={disabled} aria-busy={shown || undefined} aria-describedby={describedBy} {...rest}
+      onClick={(e) => {
+        if (disabled || shown) return undefined;
+        return machine.current.click(async () => {
+          try { haptic('tap'); await onClick?.(e); } catch (err) { haptic('bad'); onError?.(err); } // 실패는 그 자리의 실패 글이나 onError 가 알려요
+        }).done;
+      }}>
+      {shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />}
+      {shown && busyText ? busyText : children ?? t('common.retry')}
     </button>
   );
 }
 
 /**
- * 실패 줄의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 ↻(RetryIcon).
+ * 칸·시트·줄 안의 작은 내용을 못 읽었을 때(기준 B, Mac app/src/ui.jsx FailRetry 와 같음): 실패 글 + 같은 줄 끝 바로 오른쪽 '↻ 다시 시도'(btn sm).
+ * 글과 단추를 한 덩어리(인라인)로 묶어 부모가 flex 여도 단추가 실패 글 마지막 줄 끝에 붙어요. 단추의 aria-describedby 가 실패 글을 가리켜요.
+ * 화면 전체 목록을 못 읽은 것(기준 A)은 앱 맨 위 안내 띠(ErrorState·NotLoadedRow)예요. label: 단추 글자(기본 '다시 시도').
+ */
+export function FailRetry({ text, label, onClick, disabled = false }) {
+  const id = useId();
+  return <span className="fail-retry"><span id={id}>{text}</span> <RetryButton disabled={disabled} describedBy={id} onClick={onClick}>{label}</RetryButton></span>;
+}
+
+/**
+ * 실패 줄의 모양 하나(U-010, Mac app/src/ui.jsx ErrorLine 과 같음): 실패 글 한 줄 + 바로 오른쪽 '↻ 다시 시도'(FailRetry).
  * onRetry 는 작은 목록·내용을 불러오지 못했을 때의 다시 받기에만 줘요. 저장·보내기처럼 사람이 한 일의 실패는 onRetry 없이 글만 두고,
  * 다시 하는 단추는 그 일을 글자로 따로 둬요. 목록·화면을 읽지 못한 것은 여기 대신 앱 맨 위 안내 띠(useScreenFail·usePull)로 알려요.
- * retryLabel: ↻ 이름을 바꿔야 할 때만(기본 '다시 시도').
+ * retryLabel: 단추 글자를 바꿔야 할 때만(기본 '다시 시도').
  */
 export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
   return (
     <div className={`inline-error error-line${className ? ` ${className}` : ''}`} role="alert">
-      <span>{text}</span>
-      {onRetry ? <RetryIcon label={retryLabel} onClick={onRetry} /> : null}
+      {onRetry ? <FailRetry text={text} label={retryLabel} onClick={onRetry} /> : <span>{text}</span>}
     </div>
   );
 }

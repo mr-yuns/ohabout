@@ -2,7 +2,7 @@ import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
 import { ServerConnSection, useSvcConnect } from '../components/SvcAccounts.jsx';
-import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RetryIcon, RoomTile, Seg, Select, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, FailRetry, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RetryButton, RoomTile, Seg, Select, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotConsentSettings from '../components/BotConsentSettings.jsx';
@@ -755,7 +755,11 @@ function BotSettings({ user, onToast }) {
   const memoryOn = user?.features?.sealed === true;
   const [memRooms, setMemRooms] = useState(null);
   const [memOpen, setMemOpen] = useState(0);
-  useEffect(() => { if (memoryOn) window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }, [memoryOn]);
+  const loadMemRooms = () => window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true }));
+  useEffect(() => { if (memoryOn) void loadMemRooms(); }, [memoryOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 사용 기록·봇 기억 목록을 못 읽었으면(기준 A, 폰 설정 › 봇과 같음) 까닭과 ↻ 는 앱 맨 위 안내 띠, 그 자리는 중립 한 줄.
+  useScreenFail(supported && usage?.error ? usage.error : '', () => { setUsage(null); return load(); });
+  useScreenFail(memoryOn && memRooms?.error ? t('settings.bot.memFailed', { name: t('settings.bot.cMemory') }) : '', () => { setMemRooms(null); return loadMemRooms(); });
   return (
     <>
       <PullRefresh pull={pull} />
@@ -781,7 +785,7 @@ function BotSettings({ user, onToast }) {
           <h3>{t('settings.bot.cUsage')}{usage && !usage.error && <span className="set-h3-right"><Seg aria-label={t('settings.bot.range')} value={String(range)} onChange={(v) => setRange(Number(v))} options={[{ value: '7', label: t('settings.bot.last7') }, { value: '30', label: t('settings.bot.days30') }]} /></span>}</h3>
           <SetDesc className="bot-usage-sub" label={t('settings.bot.cUsage')} text={t('settings.bot.cUsageHelp')} />
           {!usage ? <p className="hint" role="status"><LoadingText text={t('settings.bot.usageLoading')} /></p>
-            : usage.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{usage.error}</span><RetryIcon onClick={() => { setUsage(null); void load(); }} /></div></div>
+            : usage.error ? <div className="set-rows"><div className="set-row"><span className="hint">{t('misc.notice.notLoaded')}</span></div></div>
               : (!usage.days30 && !usage.referee?.n30 && !usage.chain?.n30) ? <div className="set-rows"><div className="set-row"><span className="hint">{t('settings.bot.usageNone')}</span></div></div>
               : (
                 <>
@@ -805,7 +809,7 @@ function BotSettings({ user, onToast }) {
         <SetFold title={t('settings.bot.cMemory')} sum={Array.isArray(memRooms) && memRooms.length ? t('settings.bot.foldRooms', { n: memRooms.length }) : ''}>
           <SetDesc className="bot-usage-sub" label={t('settings.bot.cMemory')} text={t('settings.bot.cMemoryHelp')} />
           {!memRooms ? <p className="hint" role="status"><LoadingText text={t('settings.bot.memLoading', { name: t('settings.bot.cMemory') })} /></p>
-            : memRooms.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{t('settings.bot.memFailed', { name: t('settings.bot.cMemory') })}</span><RetryIcon onClick={async () => { setMemRooms(null); await window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }} /></div></div>
+            : memRooms.error ? <div className="set-rows"><div className="set-row"><span className="hint">{t('misc.notice.notLoaded')}</span></div></div>
               : !memRooms.length ? <div className="set-rows"><div className="set-row"><span className="hint">{t('settings.bot.memNone', { name: t('settings.bot.cMemory') })}</span></div></div>
                 : (
                   <div className="set-rows bot-memory-rooms">
@@ -893,7 +897,7 @@ function IsolationTable({ onToast }) {
         {(hasTargets || all) && <BusyButton className="btn sm text set-fold-head-act" busy={!!all} busyText={all ? t('settings.isolation.checkingAll', { done: all.done, total: all.total }) : ''} disabled={!canAll && !all} onClick={checkAll}>{t('settings.isolation.checkAll')}</BusyButton>}
       </div>
       {!state ? <p className="hint" role="status"><LoadingText text={t('settings.isolation.loading')} /></p>
-        : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><RetryIcon onClick={load} /></div></div>
+        : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn"><FailRetry text={state.error} onClick={load} /></span></div></div>
           : (
             <div className="set-rows isolation-table">
               {state.supported === false && <div className="set-row"><span className="hint warn">{t('settings.isolation.unsupported')}</span></div>}
@@ -903,7 +907,9 @@ function IsolationTable({ onToast }) {
                   <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? t('settings.isolation.missing') : [r.version ? t('settings.isolation.versionAt', { version: r.version, at: r.at ? whenText(r.at) : '' }) : '', askLine(r, t)].filter(Boolean).join(' · ') || undefined} />
                   <span className={`isolation-state ${r.state}`} role="status">{isoLabel[r.state] || isoLabel.unknown}</span>
                   {r.liveBlocked && <button type="button" className="btn sm" onClick={() => setUnblock(r)}>{t('settings.isolation.unblock')}</button>}
-                  <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false || busy} onClick={() => check(r)}>{r.state === 'ok' ? t('settings.agents.recheck') : t('settings.isolation.check')}</BusyButton>
+                  {r.state === 'ok'
+                    ? <RetryButton disabled={state.supported === false || busy} onClick={() => check(r)}>{t('settings.agents.recheck')}</RetryButton>
+                    : <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false || busy} onClick={() => check(r)}>{t('settings.isolation.check')}</BusyButton>}
                 </div>
               ))}
             </div>

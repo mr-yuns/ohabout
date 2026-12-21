@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Icon, LoadingText, Modal, RetryIcon, Seg } from '../ui.jsx';
+import { FailRetry, Icon, LoadingText, Modal, Seg } from '../ui.jsx';
 import ShareBox from '../components/ShareBox.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
@@ -118,7 +118,7 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
             { value: 'message', label: t('chat.soloShare.message'), disabled: busy || locked },
             { value: 'question', label: t('chat.soloShare.askOwner'), disabled: busy || locked },
           ]} />
-          {mode === 'question' && membersError && <div className="error-text" role="alert">{failureText(t, membersError)} <RetryIcon onClick={() => { setMembersError(''); setMemberRevision(revision => revision + 1); }} /></div>}
+          {mode === 'question' && membersError && <div className="error-text" role="alert"><FailRetry text={failureText(t, membersError)} onClick={() => { setMembersError(''); setMemberRevision(revision => revision + 1); }} /></div>}
           {mode === 'question' && !members && !membersError && <p role="status" className="hint"><LoadingText text={t('chat.soloShare.membersLoading')} /></p>}
           {mode === 'question' && members && !members.length && <p role="status" className="hint">{t('chat.soloShare.noMembers')}</p>}
           <ShareBox key={target.id} initial={draft} mode={mode === 'question' ? 'question' : 'share'} members={mode === 'question' ? (members || []) : []} roomId={target.id} room={target} intentKey={keyFor(target.id)}

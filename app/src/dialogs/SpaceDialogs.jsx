@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, BusyButton, Confirm, Field, Icon, LoadingText, Modal, RetryIcon, Select } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, FailRetry, Field, Icon, LoadingText, Modal, Select } from '../ui.jsx';
 import { UserSearch } from './RoomDialogs.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { canSaveSpace, changeSpaceField, receiveSpaceEdits, resolveSpaceField, saveSpaceSettings, spaceEdit, spaceFieldLabels } from '../lib/spaceSave.js';
@@ -296,7 +296,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
           )
           : <button type="button" className="quiet-row boxed" onClick={() => setAdding(true)}><Icon.PersonAdd size={16} />{t('space.dlg.searchSignedUp')}</button>)}
         {!space.isDefault && lastAdmin && leaveBlocked && <p className="hint" id="space-last-admin" role="alert">{t('space.dlg.lastAdmin')}</p>}
-        {memberError && <div className="error-text" role="alert">{memberError} <RetryIcon onClick={load} /></div>}
+        {memberError && <div className="error-text" role="alert"><FailRetry text={memberError} onClick={load} /></div>}
         {!members && !memberError && <p className="hint"><LoadingText /></p>}
         <ul className="user-list space-members">
           {(members || []).map((m) => (

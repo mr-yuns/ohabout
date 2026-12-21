@@ -8,7 +8,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup, Tip } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, RetryButton, SlideGroup, Tip } from '../ui.jsx';
 import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { lazyScreen } from '../lib/lazyScreen.jsx';
@@ -607,15 +607,15 @@ function DecisionCard({ m, ctx, flash }) {
             <button className="btn" disabled={busy} onClick={() => pickOutcome('reject')}>{outcomeLabel(kind, 'reject')}</button>
             <span className="grow" />
             {/* [다시 조사 요청]: 내 봇이 답을 다시 쓰게 합니다(방에 요청 줄이 남음). */}
-            {(!m.meta?.direct || ctx.canInvestigate) && <button className="btn text" onClick={() => quiet(ctx.onRedraft(m))}>{t('chat.msg.reResearch')}</button>}
+            {(!m.meta?.direct || ctx.canInvestigate) && <RetryButton className="btn text" onClick={() => quiet(ctx.onRedraft(m))}>{t('chat.msg.reResearch')}</RetryButton>}
           </div>
         </>
       )}
       {!d && outdated && mine && ctx.canPost && !sent && (
         <div className="decision-actions">
-          <button className="btn primary" onClick={() => quiet(m.meta?.direct ? ctx.onThread?.({id:m.meta.questionId}, true) : ctx.onRedraft?.(m))}>
+          <RetryButton className="btn primary" onClick={() => quiet(m.meta?.direct ? ctx.onThread?.({id:m.meta.questionId}, true) : ctx.onRedraft?.(m))}>
             {m.meta?.direct ? t('chat.msg.reAnswer') : t('chat.msg.reResearchEdited')}
-          </button>
+          </RetryButton>
         </div>
       )}
       {!d && !outdated && mine && ctx.canPost && !sent && picked && (
@@ -935,7 +935,9 @@ function QuestionDecisionHistory({ question, ctx }) {
             {m.authorName} · {outcomeLabel(question.meta.decisionKind || 'tech', m.meta.outcome)} <Icon.Right size={12} />
           </button>
         ))}
-        <BusyButton className="btn sm" busyText={t('chat.msg.recordsChecking')} onClick={read}>{records === null ? t('chat.msg.recordsCheck') : t('chat.msg.recordsRecheck')}</BusyButton>
+        {records === null
+          ? <BusyButton className="btn sm" busyText={t('chat.msg.recordsChecking')} onClick={read}>{t('chat.msg.recordsCheck')}</BusyButton>
+          : <RetryButton busyText={t('chat.msg.recordsChecking')} onClick={read}>{t('chat.msg.recordsRecheck')}</RetryButton>}
         {error && <span className="error-text" role="alert">{error}</span>}
       </div>
     </div>
@@ -1553,7 +1555,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {pending === 'failed' && (
                 <div className="msg-pending-note failed" role="alert">
                   <span>{m.pendingError ? t('chat.msg.sendFailedWith', { error: m.pendingError }) : t('chat.msg.sendFailed')}</span>
-                  <button className="btn sm" onClick={() => ctx.onRetry?.(m.cid, m.pendingCode === 'reply_unavailable')}>{m.pendingCode === 'reply_unavailable' ? t('chat.msg.sendWithoutOriginal') : t('chat.msg.sendAgain')}</button>
+                  <RetryButton onClick={() => ctx.onRetry?.(m.cid, m.pendingCode === 'reply_unavailable')}>{m.pendingCode === 'reply_unavailable' ? t('chat.msg.sendWithoutOriginal') : t('chat.msg.sendAgain')}</RetryButton>
                   <button className="btn sm text" onClick={() => ctx.onDiscard?.(m.cid)}>{t('common.delete')}</button>
                 </div>
               )}

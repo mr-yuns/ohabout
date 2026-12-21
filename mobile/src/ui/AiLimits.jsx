@@ -3,7 +3,7 @@
 // app/core/aiLimits.mjs 의 limitState)로 보이고, 작업 화면의 한 줄은 그리지 않아요.
 // 값은 Mac 이 받아 둔 것을 'limits' 요청으로 받아요(1분 동안은 폰도 다시 묻지 않음). Mac 이 꺼져 있거나 값이 없으면 아무것도 그리지 않아요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Icon, Sheet, haptic } from './parts.jsx';
+import { Icon, RetryButton, Sheet, haptic } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
@@ -79,24 +79,15 @@ function Bar({ used, level }) {
 /**
  * 플랫폼별 자세히(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 플랫폼 머리(아이콘 · 이름) 아래
  * "5시간 한도 ···· 42%" / 가는 막대 / 흐린 "오후 3:20에 다시 채워져요", 주간 한도도 같게. 값이 없는 플랫폼은 흐린 글 한 줄. only 가 있으면 그 플랫폼만.
- * 새로고침: 시트를 아래로 당기거나 머리의 ↻ 아이콘(받는 동안 돌아요). 시트 당기기는 닫기 손짓과 겹쳐 아이콘도 둬요.
+ * 새로고침: 시트를 아래로 당기거나 머리의 '↻ 새로고침' 단추(RetryButton, 받는 동안 ↻ 가 돌아요). 시트 당기기는 닫기 손짓과 겹쳐 단추도 둬요.
  */
 export function LimitSheet({ open, onClose, data, only = '', onRefresh = null }) {
   const { t } = useT();
-  const [busy, setBusy] = useState(false);
-  const refresh = () => {
-    if (busy || !onRefresh) return;
-    haptic('tap');
-    setBusy(true);
-    Promise.resolve(onRefresh()).catch(() => {}).finally(() => setBusy(false));
-  };
   const head = (
     <div className="limit-sheet-head">
       <h2 tabIndex={-1} className="sheet-title">{t('ai.chat.limits')}</h2>
       {onRefresh ? (
-        <button type="button" className="limit-refresh" aria-label={busy ? t('misc.pull.busy') : t('ai.chat.usageRefresh')} aria-busy={busy || undefined} onClick={refresh}>
-          {busy ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={18} /></i> : <Icon.Refresh size={18} />}
-        </button>
+        <RetryButton className="btn sm limit-refresh" onClick={() => Promise.resolve(onRefresh()).catch(() => {})}>{t('misc.notice.refresh')}</RetryButton>
       ) : null}
     </div>
   );

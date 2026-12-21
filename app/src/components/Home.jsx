@@ -8,7 +8,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, PickBox, Select, SlideGroup, Tip, useEscape } from '../ui.jsx';
+import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, PickBox, RetryButton, Select, SlideGroup, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa, num } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -1622,7 +1622,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
       {(topStrip || (job && !listOpen)) && <div className="home-strips">{topStrip}{job && !listOpen && <ManageStrip job={job} onStop={stop} />}</div>}
       {check && !noAgents && CHAT_PLATFORM_IDS.every(ai => !aiCheckLabel(check[ai] || { available: false }, aiLabelOf(ai)).ok) &&
         <div className="ai-need home-ai-need" role="status"><Icon.Info size={14} /><span className="grow">{t('solo.ui.noneAvailable')}</span>
-          <BusyButton className="btn text sm" onClick={() => readCheck(true).then(() => load(true))}>{t('solo.ui.recheck')}</BusyButton>
+          <RetryButton onClick={() => readCheck(true).then(() => load(true))}>{t('solo.ui.recheck')}</RetryButton>
           {onSettings && <button type="button" className="btn sm" onClick={onSettings}>{t('home.board.connect')}</button>}
         </div>}
         <div className={`solo-body${listOpen ? '' : ' list-closed'}${narrow ? ' narrow' : ''}${listMotion ? ' list-moving' : ''}${inSlot ? ' slotted' : ''}`}>

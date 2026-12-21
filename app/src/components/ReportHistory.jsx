@@ -3,7 +3,8 @@ import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES } from '../lib/reports.j
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
-import { Icon, RetryIcon } from '../ui.jsx';
+import { Icon } from '../ui.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { dateText, whenText } from '../lib/format.js';
 import './reports.css';
@@ -84,7 +85,7 @@ export default function ReportHistory({ api, admin = false }) {
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
   const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0); // 처음 읽기에 실패했을 때 [다시 시도]가 올림
+  const [attempt, setAttempt] = useState(0); // 처음 읽기에 실패했을 때 안내 띠의 ↻ 가 올림
   // 늦게 온 응답이 새 응답을 덮지 않게 요청마다 번호를 매깁니다(상태 바꾸기·당겨서 새로 고침이 겹칠 때).
   const seq = useRef(0);
   const fetchPage = useCallback((before) => {
@@ -127,6 +128,9 @@ export default function ReportHistory({ api, admin = false }) {
       if (mine === seq.current) setError(err?.message || t('report.history.openFailed'));
     }).finally(() => setMore(false));
   };
+  // 처음 읽기에 실패해 보일 목록이 없으면(기준 A, 폰 신고 내역과 같음) 까닭과 ↻ 는 앱 맨 위 안내 띠, 목록 자리는 중립 한 줄.
+  const screenFail = !!error && !loading && !result.items.length;
+  useScreenFail(screenFail ? error : '', () => setAttempt((n) => n + 1));
   return (
     // 당겨서 새로 고침 표시는 간격(grid gap)이 있는 목록 칸 바깥 맨 위에 둡니다(나타날 때 목록이 간격만큼 튀지 않게).
     <section className="reports-wrap" aria-label={admin ? t('report.history.adminList') : t('report.history.myList')} aria-busy={loading}>
@@ -143,8 +147,7 @@ export default function ReportHistory({ api, admin = false }) {
       <div className="reports-list">
         {loading && !result.items.length && <p className="report-intro" role="status"><LoadingText /></p>}
         {admin && result.overdue > 0 && <p className="report-error rep-warn" role="status"><Icon.Clock size={15} />{t('report.history.overdue', { n: result.overdue })}</p>}
-        {/* 처음 읽기에 실패해 보일 목록이 없을 때만 실패 글 옆 ↻(불러오기 실패의 다시 받기, 2026-12-21 소유자: 글자 단추 없이 아이콘) */}
-        {error && <p className="report-error" role="alert">{error}{!loading && !result.items.length && <> <RetryIcon label={t('report.history.retry')} onClick={() => setAttempt((n) => n + 1)} /></>}</p>}
+        {screenFail ? <p className="hint">{t('misc.notice.notLoaded')}</p> : error && <p className="report-error" role="alert">{error}</p>}
         {!loading && !error && !result.items.length && <p className="report-intro list-empty">{t('report.history.empty')}{!admin && <span>{t('report.history.emptyHint')}</span>}</p>}
         {result.items.map((item) => (
           <article className={`report-card${admin && activeReport === item.id ? ' open' : ''}`} key={item.id}>

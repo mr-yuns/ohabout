@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BusyButton, Confirm, ErrorLine, Icon, LoadingText, Seg } from '../ui.jsx';
+import { BusyButton, Confirm, ErrorLine, Icon, LoadingText, RetryButton, Seg } from '../ui.jsx';
 import { MessageFiles } from '../components/Attach.jsx';
 import { whenText } from '../lib/format.js';
 import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '../lib/feedback.js';
@@ -71,7 +71,7 @@ function Detail({ item, onBack, onChange, onDeleted, onToast }) {
       {item.issueState === 'failed' && (
         <div className="fb-meta">
           <span className="error-text">{t('chat.feedback.issueFail')}{item.issueError && ` ${item.issueError}`}</span>
-          <BusyButton className="btn sm" style={{ alignSelf: 'flex-start' }} busy={retrying} busyText={t('chat.feedback.sending')} onClick={retryIssue}>{t('common.retry')}</BusyButton>
+          <RetryButton style={{ alignSelf: 'flex-start' }} busy={retrying} busyText={t('chat.feedback.sending')} onClick={retryIssue}>{t('common.retry')}</RetryButton>
         </div>
       )}
       <pre className="fb-body selectable">{item.body}</pre>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BusyButton, Icon, Modal } from '../ui.jsx';
+import { BusyButton, Icon, Modal, RetryButton } from '../ui.jsx';
 import { useFolderPick } from '../components/FolderPick.jsx';
 import { AiMeter } from '../components/AiChat.jsx';
 import AgentIcon from '../components/AgentIcon.jsx';
@@ -87,7 +87,7 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
         <div className="field" role="group" aria-label={t('flow.startDialog.platform')}>
           <div className="field-head mode-head">
             <label>{t('flow.startDialog.platform')}</label>
-            <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>
+            <RetryButton className="btn sm mode-refresh" busy={checking} onClick={() => runCheck(true)}>{t('misc.notice.refresh')}</RetryButton>
           </div>
           <div className="flow-start-ai flow-start-agent">
             {ai ? (

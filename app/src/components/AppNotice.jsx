@@ -1,6 +1,7 @@
 // 앱 맨 위 안내 띠 하나(Mac App.jsx·폰 MobileApp.jsx 가 함께 씀, 상태는 lib/appNotice.js).
-// 연결 끊김·새로고침 실패를 화면마다 따로 알리지 않고 여기 한 곳에: 한 줄 설명 + 오른쪽 ↻ 아이콘(글자 단추 없음, 2026-12-15 소유자 결정).
-// ↻ 를 누르면 onRefresh(지금 보이는 화면을 아래로 당긴 것처럼 새로 읽기, 끊겨 있으면 다시 연결도)를 부르고, 끝날 때까지 아이콘이 돌아요.
+// 연결 끊김·새로고침 실패를 화면마다 따로 알리지 않고 여기 한 곳에: 한 줄 설명 + 오른쪽 '↻ 새로고침' 한 단추(btn sm, 아이콘과 글자가 함께 눌림, 2026-12-21 소유자).
+// 단추를 누르면 onRefresh(지금 보이는 화면을 아래로 당긴 것처럼 새로 읽기, 끊겨 있으면 다시 연결도)를 부르고, 끝날 때까지 ↻ 가 돌며 그동안 다시 눌러도 한 번만 불러요.
+// 바깥 .app-notice 와 단추의 .app-notice-refresh 는 다른 화면(접속자 메뉴의 keepOpen=".app-notice" 등)이 기대는 이름이라 그대로 둬요.
 // icon: 플랫폼의 새로고침 아이콘(Mac ui.jsx·폰 parts.jsx 의 Icon.Refresh). 모양은 ui/appNotice.css.
 import React, { useEffect, useRef, useState } from 'react';
 import '../ui/appNotice.css';
@@ -13,23 +14,26 @@ export default function AppNotice({ notice, onRefresh, icon = null, className = 
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
+  const running = useRef(false); // 다시 그리기 전에 두 번 눌려도 한 번만
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   if (!notice) return null;
   const text = notice.text || (notice.kind === 'conn' ? t('nav.app.conn.lost') : t('misc.pull.failShort'));
   const press = async () => {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     const started = Date.now();
     try { await onRefresh?.(); } catch { /* 실패는 띠가 그대로 알려요 */ }
     const left = NOTICE_MIN_BUSY_MS - (Date.now() - started);
     if (left > 0) await new Promise((done) => setTimeout(done, left));
+    running.current = false;
     if (alive.current) setBusy(false);
   };
   return (
     <div className={`app-notice ${notice.tone}${className ? ` ${className}` : ''}`} data-kind={notice.kind} role="status">
       <span className="app-notice-text" title={text}>{text}</span>
-      <button type="button" className="app-notice-refresh" aria-label={t('misc.notice.refresh')} title={t('misc.notice.refresh')} aria-busy={busy || undefined} onClick={() => { void press(); }}>
-        <i className={busy ? 'app-notice-icon spin icon-spin' : 'app-notice-icon'} aria-hidden="true">{icon}</i>
+      <button type="button" className="app-notice-refresh btn sm" aria-busy={busy || undefined} onClick={() => { void press(); }}>
+        <i className={busy ? 'app-notice-icon spin icon-spin' : 'app-notice-icon'} aria-hidden="true">{icon}</i>{t('misc.notice.refresh')}
       </button>
     </div>
   );

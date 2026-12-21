@@ -12,15 +12,11 @@
 .app-notice.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .app-notice-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ↻ 아이콘 단추: 누르면 지금 화면을 당겨서 새로고침한 것과 같아요(돌 동안 .spin.icon-spin, loading.css). */
-.app-notice-refresh {
-  flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-ctl, 8px);
-  background: transparent; color: inherit; cursor: pointer; -webkit-app-region: no-drag;
-}
-.app-notice-refresh:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+/* '↻ 새로고침' 한 단추(btn sm 모양 그대로, 아이콘과 글자가 함께 눌려요): 누르면 지금 화면을 당겨서 새로고침한 것과 같아요(돌 동안 .spin.icon-spin, loading.css).
+   ↻ 는 btn 의 아이콘 색(--sub), 글자는 본문색. 띠 높이 안에 들어가게 높이는 각 플랫폼 btn sm(Mac 28, 폰은 mobile.css 에서 32 + 누르는 칸 44). */
+.app-notice-refresh { flex: none; -webkit-app-region: no-drag; }
 .app-notice-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.app-notice-icon { display: inline-flex; line-height: 0; }
+.app-notice-icon { display: inline-flex; line-height: 0; color: var(--sub); }
 
 @keyframes app-notice-in { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .app-notice { animation: none; } }

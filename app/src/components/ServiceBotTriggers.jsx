@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Confirm, Icon, Menu, MenuItem, Select, Seg, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { AutoTextarea, Confirm, Icon, Menu, MenuItem, RetryButton, Seg, Select, SlideGroup, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import { EVENTS } from '../../core/hookPresets/events.mjs';
 import { failText } from '../lib/svcText.js';
@@ -268,8 +268,8 @@ function TriggerForm({ bot, trg, draft, svc, roomTitle, onDone, onToast, isNew =
         <p>{t('bots.tf.conflict')}</p>
         {conflict ? <>
           <button type="button" className="btn sm" disabled={!!busy} onClick={() => resolveConflict(false)}>{t('bots.tf.latestOnly')}</button>
-          <button type="button" className="btn sm" disabled={!!busy} onClick={() => resolveConflict(true)}>{t('bots.tf.reapply')}</button>
-        </> : <button type="button" className="btn sm" disabled={!!busy} onClick={() => run('reload', () => svc.loadBot(bot.id))}>{t('bots.tf.reload')}</button>}
+          <RetryButton disabled={!!busy} onClick={() => resolveConflict(true)}>{t('bots.tf.reapply')}</RetryButton>
+        </> : <RetryButton disabled={!!busy} onClick={() => run('reload', () => svc.loadBot(bot.id))}>{t('bots.tf.reload')}</RetryButton>}
       </div>}
       <div className="svc-form-f">
         {!isNew && <button type="button" className="btn sm danger-text" disabled={!!busy} onClick={() => setDeleting(true)}>{t('bots.action.delete')}</button>}

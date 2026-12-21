@@ -81,11 +81,10 @@ test('아래 끝 당기기(방·스레드·작업 대화): 맨 아래에서 위�
 
 test('처음 못 불러온 화면: 붉은 글 + [다시 시도] 대신 중립 빈 화면, 까닭과 ↻ 는 안내 띠(사라지면 내림)', async (t) => {
   await withParts(async ({ ErrorLine, ErrorState, LoadFailed }, { currentFail, retryFails }) => {
-    // 칸 안 작은 불러오기 실패 줄: 실패 글 + ↻ 아이콘 단추(이름·말풍선 '다시 시도', 글자 단추 없음, 2026-12-21 소유자). 다시 할 수 없으면 글만
+    // 칸 안 작은 불러오기 실패 줄: 실패 글 + 바로 오른쪽 '↻ 다시 시도' 한 단추(2026-12-21 소유자: ↻ + 글자, 따로 눌리지 않게). 다시 할 수 없으면 글만
     const line = renderToStaticMarkup(h(ErrorLine, { text: '불러오지 못했어요.', onRetry() {} }));
-    assert.match(line, /^<div class="inline-error error-line" role="alert"><span>불러오지 못했어요\.<\/span><button type="button" class="retry-icon" aria-label="다시 시도" title="다시 시도"><svg [^>]*aria-hidden="true">[\s\S]*<\/svg><\/button><\/div>$/);
-    assert.doesNotMatch(line, />다시 시도</, '단추 안에 글자 없음');
-    assert.match(renderToStaticMarkup(h(ErrorLine, { text: 'x', onRetry() {}, retryLabel: '목록 다시 받기' })), /aria-label="목록 다시 받기" title="목록 다시 받기"/);
+    assert.match(line, /^<div class="inline-error error-line" role="alert"><span class="fail-retry"><span id="([^"]+)">불러오지 못했어요\.<\/span> <button type="button" class="btn sm retry-btn" aria-describedby="\1"><svg [^>]*aria-hidden="true">[\s\S]*<\/svg>다시 시도<\/button><\/span><\/div>$/);
+    assert.match(renderToStaticMarkup(h(ErrorLine, { text: 'x', onRetry() {}, retryLabel: '목록 다시 받기' })), /<\/svg>목록 다시 받기<\/button>/);
     assert.doesNotMatch(renderToStaticMarkup(h(ErrorLine, { text: 'x' })), /<button/);
     const empty = renderToStaticMarkup(h(LoadFailed));
     assert.doesNotMatch(empty, /role="alert"|<button|다시 시도/);

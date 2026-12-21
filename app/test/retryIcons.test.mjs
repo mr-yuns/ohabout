@@ -1,6 +1,7 @@
-// 불러오기 실패의 다시 받기는 ↻ 아이콘(2026-12-21 소유자: "다시 버튼 같은건 두지 마세요. 아이콘을 활용합니다.").
-// 범위는 불러오기 실패만이에요: 목록·내용을 다시 읽는 단추는 ↻(Mac ui.jsx·폰 parts.jsx 의 RetryIcon), 하던 일을 다시 하는 단추
-// (보내기·올리기·실행·넘기기·저장 등)는 무엇을 다시 하는지 글자로 남겨요. 분류는 ~/.ohabout-dev/design/retry-icons/CLASSIFY.md.
+// '다시 하기' 계열 단추는 모두 '↻ + 글자' 한 단추(2026-12-21 소유자: "모두 통일하되, 아이콘과 글자가 따로 클릭되지 않도록 해주세요. 버튼처럼요").
+// 불러오기 실패의 다시 받기·하던 일 다시 하기·오류 화면의 다시 시도·앱 맨 위 안내 띠까지 Mac 은 ui.jsx RetryButton, 폰은 parts.jsx RetryButton 으로 그려요.
+// 아이콘만 있거나 글자만 있거나, 아이콘과 글자가 따로 눌리면 실패해요. 분류·자리는 ~/.ohabout-dev/design/retry-icons/CLASSIFY.md.
+// 폰 부품의 그리기·두 번 누름은 mobile/test/retry-button.test.mjs.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,114 +18,238 @@ const walk = (dir) => fs.readdirSync(new URL(dir, root), { withFileTypes: true }
 });
 const screens = [...walk('app/src'), ...walk('mobile/src')];
 
-test('Mac RetryIcon: 앱의 새로고침 아이콘 단추(IconButton + Icon.Refresh, 처리 중 아이콘이 돎) 그대로, 이름은 기존 문구', () => {
-  const ui = read('app/src/ui.jsx');
-  assert.match(ui, /export function RetryIcon\(\{ label, onClick, disabled = false \}\) \{\n {2}const \{ t \} = useT\(\);\n {2}return <IconButton className="retry-icon" tipClass="retry-tip" label=\{label \|\| t\('common\.retry'\)\} busyLabel=\{t\('misc\.pull\.busy'\)\} spinIcon disabled=\{disabled\} onClick=\{onClick\}><Icon\.Refresh size=\{14\} \/><\/IconButton>;/);
-  assert.match(ui, /\{onRetry && <RetryIcon label=\{retryLabel\} onClick=\{onRetry\} \/>\}/, 'ErrorLine 의 다시 받기도 ↻');
-  assert.doesNotMatch(ui, /btn text sm" onClick=\{onRetry\}/);
-  const css = read('app/src/styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /\.icon-btn\.retry-icon \{ width: var\(--h-xs\); height: var\(--h-xs\); \}/, '아이콘 단추 sm(사용량 새로고침과 같은 크기)');
-});
-
-test('폰 RetryIcon: 사용 한도 시트 ↻ 와 같은 36 원, 받는 동안 아이콘이 돌고 다시 누를 수 없음', () => {
-  const parts = read('mobile/src/ui/parts.jsx');
-  assert.match(parts, /export function RetryIcon\(\{ label, onClick, disabled = false \}\) \{/);
-  assert.match(parts, /className="retry-icon" aria-label=\{busy \? t\('misc\.pull\.busy'\) : name\} title=\{name\} aria-busy=\{busy \|\| undefined\} disabled=\{disabled\}/);
-  assert.match(parts, /machine\.current = busyState\(\{ onChange: setBusy \}\)/, 'Busy 와 같은 처리 중 규칙');
-  assert.match(parts, /\{busy \? <i className="spin icon-spin" aria-hidden="true"><Icon\.Refresh size=\{18\} \/><\/i> : <Icon\.Refresh size=\{18\} \/>\}/);
-  assert.match(parts, /\{onRetry \? <RetryIcon label=\{retryLabel\} onClick=\{onRetry\} \/> : null\}/, 'ErrorLine 의 다시 받기도 ↻');
-  const css = read('mobile/src/mobile.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /\.retry-icon \{ flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; margin-block: -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var\(--sub\); vertical-align: middle; \}/);
-  assert.match(read('mobile/src/ui/tasks.css'), /\.limit-refresh \{ flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var\(--sub\); \}/, '본뜬 모양(사용 한도 시트 ↻)');
-});
-
-// ---------- 그리기: 아이콘·이름·처리 중
+// ---------- 그리기
 const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-retry-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const React = (await import('react')).default;
+const { act } = await import('react');
 const { renderToStaticMarkup } = await import('react-dom/server');
+const h = React.createElement;
+const bundle = async (entry, name) => {
+  const out = path.join(dir, name);
+  await build({ entryPoints: [new URL(entry, root).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty' } });
+  return import(pathToFileURL(out).href);
+};
+const ui = await bundle('app/src/ui.jsx', 'ui.mjs');
+const notice = await bundle('app/src/components/AppNotice.jsx', 'notice.mjs');
 
-test('Mac 그리기: 글자 없는 ↻ 단추 + 이름(aria-label)·말풍선, 이름을 주면 그 이름', async () => {
-  const out = path.join(dir, 'ui.mjs');
-  await build({ entryPoints: [new URL('app/src/ui.jsx', root).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty' } });
-  const { RetryIcon, ErrorLine } = await import(pathToFileURL(out).href);
-  const h = React.createElement;
-  const icon = renderToStaticMarkup(h(RetryIcon, { onClick() {} }));
-  assert.match(icon, /^<span class="tip-wrap icon-tip retry-tip"><button type="button" class="icon-btn retry-icon" aria-label="다시 시도"><svg [^>]*aria-hidden="true"><path d="M20 12a8 8 0 1 1-2\.4-5\.7"><\/path><path d="M20 4v5h-5"><\/path><\/svg><\/button><span id="[^"]+" hidden="">다시 시도<\/span><\/span>$/);
-  assert.match(renderToStaticMarkup(h(RetryIcon, { label: '새로고침', onClick() {} })), /aria-label="새로고침"[\s\S]*hidden="">새로고침</);
-  assert.match(renderToStaticMarkup(h(RetryIcon, { disabled: true, onClick() {} })), /<button type="button" class="icon-btn retry-icon" aria-label="다시 시도" disabled="">/, '받는 동안 막기(disabled)는 그대로');
+test('Mac RetryButton: ↻ 와 글자가 한 <button> 안(btn sm), 보이는 글자가 이름, 아이콘 크기는 btn 크기를 따름', () => {
+  const { RetryButton } = ui;
+  const html = renderToStaticMarkup(h(RetryButton, { onClick() {} }));
+  assert.match(html, /^<button type="button" class="btn sm retry-btn"><svg [^>]*width="13"[^>]*>[\s\S]*?<\/svg>다시 시도<\/button>$/);
+  assert.equal((html.match(/<button/g) || []).length, 1, '누르는 곳은 하나');
+  assert.doesNotMatch(html, /aria-label|title=/, '이름은 보이는 글자');
+  assert.match(renderToStaticMarkup(h(RetryButton, { className: 'btn primary lg au-go', onClick() {} }, '지금 다시 시도')), /^<button type="button" class="btn primary lg au-go retry-btn"><svg [^>]*width="16"[\s\S]*<\/svg>지금 다시 시도<\/button>$/);
+  assert.match(renderToStaticMarkup(h(RetryButton, { className: 'btn primary', onClick() {} }, '다시 시도')), /class="btn primary retry-btn"><svg [^>]*width="14"/);
+  const busy = renderToStaticMarkup(h(RetryButton, { busy: true, busyText: '받는 중', onClick() {} }, '다시 받기'));
+  assert.match(busy, /^<button type="button" class="btn sm retry-btn" aria-busy="true" aria-disabled="true"><i class="spin icon-spin" aria-hidden="true"><svg [\s\S]*<\/svg><\/i>받는 중<\/button>$/, '처리 중에는 ↻ 가 돌고 글자는 busyText');
+  assert.match(renderToStaticMarkup(h(RetryButton, { describedBy: 'f1', onClick() {} })), /aria-describedby="f1"/);
+  assert.match(read('app/src/styles.css'), /\.retry-btn:not\(:is\(\.primary, \.danger, \.danger-solid\)\) > \.icon-spin \{ color: var\(--sub\); \}/, '도는 ↻ 도 멈춘 ↻ 와 같은 색');
+});
+
+test('Mac FailRetry·ErrorLine: 실패 글 바로 오른쪽 \'↻ 다시 시도\'(btn sm), 단추가 실패 글을 가리킴(aria-describedby)', () => {
+  const { FailRetry, ErrorLine } = ui;
+  const html = renderToStaticMarkup(h(FailRetry, { text: '목록을 불러오지 못했어요.', onClick() {} }));
+  const m = html.match(/^<span class="fail-retry"><span id="([^"]+)">목록을 불러오지 못했어요\.<\/span> <button type="button" class="btn sm retry-btn" aria-describedby="([^"]+)"><svg [\s\S]*<\/svg>다시 시도<\/button><\/span>$/);
+  assert.ok(m, html);
+  assert.equal(m[1], m[2]);
+  assert.match(renderToStaticMarkup(h(FailRetry, { text: 'x', label: '새로고침', onClick() {} })), /<\/svg>새로고침<\/button>/);
   const line = renderToStaticMarkup(h(ErrorLine, { text: '목록을 불러오지 못했어요.', onRetry() {} }));
-  assert.match(line, /role="alert"><span>목록을 불러오지 못했어요\.<\/span><span class="tip-wrap icon-tip retry-tip">/);
-  assert.doesNotMatch(line, />다시 시도<\/button>/);
+  assert.match(line, /role="alert"><span class="fail-retry"><span id="[^"]+">목록을 불러오지 못했어요\.<\/span> <button type="button" class="btn sm retry-btn"/);
+  assert.doesNotMatch(renderToStaticMarkup(h(ErrorLine, { text: 'x' })), /<button/);
+  assert.match(read('app/src/styles.css'), /\.fail-retry > \.btn \{ vertical-align: middle; margin-block: -4px; \}/, '줄 높이를 늘리지 않게');
+});
+
+test('Mac 오류 화면: 앱 전체 오류의 주 단추·칸 오류의 다시 그리기도 \'↻ + 글자\' 한 단추(링크 모양 없음)', () => {
+  const src = read('app/src/ErrorBoundary.jsx');
+  assert.match(src, /<RetryButton className="btn primary" onClick=\{\(\) => window\.location\.reload\(\)\}>\{t\('common\.retry'\)\}<\/RetryButton>/);
+  assert.match(src, /<FailRetry text=\{t\('ui\.partError'\)\} label=\{t\('ui\.partRetry'\)\} onClick=\{onRetry\} \/>/);
+  assert.doesNotMatch(src, /link-btn/);
+});
+
+// 화면 없이 훅만 돌려 보는 자리(mobile/test/pull-fail.test.mjs 와 같은 방식). 한 시험 안 여러 자리는 끝에 한꺼번에 내려요.
+async function probes(t) {
+  const { createRoot } = await import('react-dom/client');
+  const doc = { nodeType: 9, hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {} };
+  const view = { document: doc, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {} };
+  doc.defaultView = view;
+  const before = { window: globalThis.window, document: globalThis.document, act: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  Object.assign(globalThis, { window: view, document: doc, IS_REACT_ACT_ENVIRONMENT: true });
+  const roots = [];
+  t.after(async () => {
+    for (const r of roots) await act(async () => r.unmount());
+    for (const [k, v] of Object.entries({ window: before.window, document: before.document, IS_REACT_ACT_ENVIRONMENT: before.act })) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
+  });
+  return async (render) => {
+    const container = { nodeType: 1, tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, addEventListener() {}, removeEventListener() {} };
+    const r = createRoot(container);
+    roots.push(r);
+    await act(async () => r.render(render()));
+  };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('Mac RetryButton·안내 띠: 응답 전에 두 번 눌러도 한 번만 부르고, 동기 처리 함수도 처리 중(↻ 돎)을 보여 줌', async (t) => {
+  const { RetryButton } = ui;
+  const mountProbe = await probes(t);
+  // 단추 함수를 Probe 안에서 불러 그 훅을 Probe 가 들고, 돌려준 <button> 의 onClick 을 그대로 눌러요.
+  let calls = 0;
+  let done;
+  let el = null;
+  function Slow() { el = RetryButton({ onClick: () => { calls += 1; return new Promise((r) => { done = r; }); }, children: '다시 시도' }); return null; }
+  await mountProbe(() => h(Slow));
+  await act(async () => { el.props.onClick({}); el.props.onClick({}); });
+  assert.equal(calls, 1, 'Promise 처리 함수: 두 번 눌러도 한 번');
+  assert.equal(el.props['aria-busy'], true, '받는 동안 ↻ 가 돎');
+  await act(async () => { el.props.onClick({}); });
+  assert.equal(calls, 1, '처리 중에 또 눌러도 그대로');
+  await act(async () => { done(); await wait(450); });
+  assert.equal(el.props['aria-busy'], undefined, '끝나면 멈춤');
+
+  let syncCalls = 0;
+  let el2 = null;
+  function Sync() { el2 = RetryButton({ onClick: () => { syncCalls += 1; } }); return null; }
+  await mountProbe(() => h(Sync));
+  await act(async () => { el2.props.onClick({}); el2.props.onClick({}); });
+  assert.equal(syncCalls, 1, '동기 처리 함수도 두 번 눌러 한 번');
+  assert.equal(el2.props['aria-busy'], true, '동기여도 최소 표시 시간만큼 돎');
+  await act(async () => { await wait(450); });
+
+  let noticeCalls = 0;
+  let band = null;
+  function Band() { band = notice.default({ notice: { kind: 'fail', tone: 'warn', text: 'x' }, onRefresh: () => { noticeCalls += 1; }, icon: h('svg') }); return null; }
+  await mountProbe(() => h(Band));
+  const btn = band.props.children[1];
+  await act(async () => { btn.props.onClick(); btn.props.onClick(); });
+  assert.equal(noticeCalls, 1, '띠 단추도 두 번 눌러 한 번');
+  await act(async () => { await wait(550); });
+});
+
+test('안내 띠: \'↻ 새로고침\' 한 단추(btn sm), 바깥 .app-notice·단추 .app-notice-refresh 이름은 그대로', () => {
+  const html = renderToStaticMarkup(h(notice.default, { notice: { kind: 'fail', tone: 'warn', text: '' }, onRefresh() {}, icon: h('svg') }));
+  assert.match(html, /^<div class="app-notice warn" data-kind="fail" role="status"><span class="app-notice-text" [^>]*>[^<]*<\/span><button type="button" class="app-notice-refresh btn sm"><i class="app-notice-icon" aria-hidden="true"><svg><\/svg><\/i>새로고침<\/button><\/div>$/);
+  assert.doesNotMatch(html, /aria-label/);
+  assert.match(read('app/src/ui/appNotice.css'), /\.app-notice-refresh \{ flex: none; -webkit-app-region: no-drag; \}/);
+  for (const [file, sel] of [['mobile/src/mobile.css', '.app'], ['mobile/src/ui/authm.css', '.m-auth']]) {
+    const s = read(file);
+    assert.ok(s.includes(`${sel} > .app-notice .app-notice-refresh { position: relative; min-height: 32px; height: 32px; }`), `${file}: 띠 높이 40 안 보이는 높이 32`);
+    assert.ok(s.includes(`${sel} > .app-notice .app-notice-refresh::after { content: ''; position: absolute; inset: -6px 0; }`), `${file}: 누르는 칸 44`);
+  }
 });
 
 // ---------- 다시 생기지 않게
-// 불러오기 실패의 다시 받기만 쓰는 문구 키: 글자 단추의 글로 쓰면 안 돼요(↻ 의 이름으로만).
-const LOAD_ONLY_KEYS = ['agent.import.reread', 'report.history.retry', 'misc.block.reload', 'flow.panel.waitQ.retry', 'nav.search.retry', 'nav.search.recheck'];
-// '다시 시도'(common.retry)·'새로고침'(chat.desk.reload)을 글자로 남긴 곳: 하던 일 다시 하기(나)와 앱 오류 복구(다), 충돌 해결[제안]만이에요.
-const TEXT_KEPT = {
-  'app/src/ErrorBoundary.jsx': { 'common.retry': 1 }, // (다) 앱 전체 오류 화면
-  'app/src/components/Attach.jsx': { 'common.retry': 1 }, // (나) 첨부 다시 올리기
-  'app/src/components/AppStrips.jsx': { 'common.retry': 1 }, // (나) 업데이트 다시 받기
-  'app/src/components/ServiceBotHome.jsx': { 'common.retry': 1 }, // (나) 실패한 실행 다시 하기
-  'app/src/components/WorkspacePanel.jsx': { 'common.retry': 1 }, // (나) 작업 공간 첫 작업 다시 시작
-  'app/src/dialogs/FeedbackAdmin.jsx': { 'common.retry': 1 }, // (나) 이슈 다시 만들기
-  'app/src/components/MemoConflict.jsx': { 'chat.desk.reload': 1 }, // [제안] 다른 기기와의 충돌(실패 아님)
-  'mobile/src/ui/WorkspaceScreen.jsx': { 'common.retry': 1 }, // (나) 작업 공간 첫 작업 다시 시작
-  'mobile/src/ui/OrgAdmin.jsx': { 'common.retry': 1 }, // (나) 이슈 다시 만들기
+// '다시 하기' 계열 문구 키: 이 키를 글로 쓰는 곳은 RetryButton·FailRetry·ErrorLine(retryLabel) 안이어야 해요(↻ 없는 글자 단추 금지).
+const RETRY_KEYS = [
+  // 불러오기 실패의 다시 받기(가)
+  'agent.import.reread', 'report.history.retry', 'misc.block.reload', 'misc.block.recheck', 'flow.panel.waitQ.retry', 'nav.search.retry', 'nav.search.recheck', 'chat.desk.reload', 'mobile.me.platformNoMacRetry',
+  // 하던 일 다시 하기(나)
+  'common.retry', 'ai.chat.retry', 'ai.chat.reresearch', 'ai.ask.retry', 'ai.limitWait.retry', 'ai.limitWait.now', 'ai.chat.receiveAgain', 'auth.resend', 'auth.resendIn',
+  'bots.svcGl.retry', 'bots.svcGl.tryAgain', 'bots.tf.reload', 'bots.tf.reapply', 'bots.svcGg.reconnect', 'bots.svcSl.reinstall', 'bots.svcSl.remake', 'bots.svcGh.reinstall',
+  'chat.handoff.retry', 'chat.msg.sendAgain', 'chat.msg.reResearch', 'chat.msg.reAnswer', 'chat.msg.reResearchEdited', 'chat.msg.recordsRecheck', 'chat.schedule.resend',
+  'flow.briefUi.reread', 'flow.panel.stage.recheck', 'flow.panel.stage.retry', 'flow.consult.reask', 'flow.review.fromAnswer', 'home.svc.resend', 'workspace.ans.retry',
+  'account.deletion.recheck', 'settings.agents.recheck', 'agent.mcp.reconnectBtn',
+  // 오류 화면(다)·[제안]·안내 띠·머리의 새로고침
+  'auth.connect.retryNow', 'ui.partRetry', 'solo.ui.recheck', 'onboarding.agents.recheck', 'onboarding.agents.rescan', 'misc.notice.refresh',
+];
+const OK_TAGS = new Set(['RetryButton', 'FailRetry', 'ErrorLine']);
+// 부품 밖에서 그 키를 쓰지만 아이콘과 글자가 한 누름 칸인 곳(까닭과 함께, CLASSIFY.md '예외')
+const ONE_TARGET = {
+  'app/src/ui.jsx': { 'common.retry': 1 }, // RetryButton 기본 글자
+  'mobile/src/ui/parts.jsx': { 'common.retry': 1 }, // 폰 RetryButton 기본 글자
+  'app/src/components/AppNotice.jsx': { 'misc.notice.refresh': 1 }, // 안내 띠: ↻ 와 글자가 같은 <button class="app-notice-refresh btn sm">
+  'app/src/components/Attach.jsx': { 'common.retry': 1 }, // 그림 미리보기 실패 칩: 칩 전체가 한 단추, 맨 앞 '↻ 다시 시도'
+  'app/src/components/Room.jsx': { 'common.retry': 1 }, // 입력칸 위 안내 줄 Banner retry → RetryButton
+  'app/src/components/UserBlocks.jsx': { 'misc.block.recheck': 1 }, // ProfileBlockAction: Retry(=FailRetry)로 그림
+  'app/src/dialogs/ProfileDialog.jsx': { 'misc.block.recheck': 1 }, // 프로필 메뉴 항목: ↻ 아이콘 + 글자 한 줄(항목 전체가 누름 칸)
+  'mobile/src/ui/Me.jsx': { 'mobile.me.platformNoMacRetry': 1 }, // 폰 설정 줄(NavRow): 줄 전체가 한 단추, 오른쪽 ↻ (설정 목록 줄 관례)
+};
+const keyUses = (src) => {
+  const out = [];
+  for (const key of RETRY_KEYS) {
+    const re = new RegExp(`t\\('${key.replace(/\./g, '\\.')}'`, 'g');
+    for (let m; (m = re.exec(src));) {
+      const tags = [...src.slice(Math.max(0, m.index - 600), m.index).matchAll(/<([A-Za-z][\w.]*)/g)];
+      out.push({ key, tag: tags.at(-1)?.[1] || '', line: src.slice(0, m.index).split('\n').length });
+    }
+  }
+  return out;
 };
 
-test('다시 생기지 않게: 글자 [다시 시도]·[새로고침] 단추는 하던 일 다시 하기·앱 오류 복구 자리에만', () => {
+test('다시 생기지 않게: 다시 하기 계열 문구는 \'↻ + 글자\' 한 단추 안에만(글자만 단추·삼항·속성 모두)', () => {
   const found = {};
   for (const file of screens) {
-    const src = read(file);
-    for (const m of src.matchAll(/>\{t\('(common\.retry|chat\.desk\.reload)'\)\}</g)) {
+    for (const { key, tag, line } of keyUses(read(file))) {
+      if (OK_TAGS.has(tag)) continue;
       found[file] ??= {};
-      found[file][m[1]] = (found[file][m[1]] || 0) + 1;
-    }
-    for (const key of LOAD_ONLY_KEYS) {
-      assert.doesNotMatch(src, new RegExp(`>\\{t\\('${key.replace(/\./g, '\\.')}'\\)\\}<`), `${file}: ${key} 는 불러오기 실패의 다시 받기라 글자 단추 대신 <RetryIcon label={t('${key}')} />`);
+      found[file][key] = (found[file][key] || 0) + 1;
+      assert.ok(ONE_TARGET[file]?.[key], `${file}:${line} ${key} 를 <${tag}> 안에 썼어요. 다시 하기 단추는 <RetryButton>(↻ + 글자 한 단추)으로`);
     }
   }
-  assert.deepEqual(found, TEXT_KEPT, '불러오기 실패의 다시 받기는 RetryIcon(↻). 하던 일 다시 하기라 글자로 둔다면 CLASSIFY.md 와 이 표에 까닭과 함께 더해요');
+  assert.deepEqual(found, ONE_TARGET, '부품 밖 예외가 바뀌면 CLASSIFY.md 와 이 표를 함께 고쳐요');
 });
 
-test('다시 생기지 않게: 다시 읽기 숫자(attempt·retry·refresh·tick)를 올리는 글자 단추 없음', () => {
+test('다시 생기지 않게: ↻ 만 있는 단추, 아이콘과 글자가 따로 눌리는 구조, 링크 모양 다시 하기 단추 없음', () => {
   for (const file of screens) {
     const src = read(file);
-    const hit = src.match(/<(?:button|BusyButton|Busy)\b[^>]*onClick=\{\(\) => (?:\{ )?(?:[a-zA-Z]+\([^)]*\); )*set(?:Attempt|Retry|Refresh|Tick|PrepareAttempt|MemberRevision|Again)\(/);
-    assert.equal(hit, null, `${file}: 목록·내용 다시 읽기는 글자 단추가 아니라 <RetryIcon onClick={…} />\n${hit?.[0]?.slice(0, 160)}`);
+    assert.doesNotMatch(src, /\bRetryIcon\b|retry-icon/, `${file}: 아이콘만 있던 옛 부품`);
+    assert.doesNotMatch(src, /<IconButton\b(?:=>|[^>])*>\s*<Icon\.Refresh\b/, `${file}: ↻ 만 있는 아이콘 단추`);
+    assert.doesNotMatch(src, /<button\b(?:=>|[^>])*>\s*(?:\{[^{}]*\?\s*<i[^>]*>\s*)?<Icon\.Refresh size=\{\d+\} \/>(?:<\/i>\s*:\s*<Icon\.Refresh size=\{\d+\} \/>\})?\s*<\/button>/, `${file}: 글자 없는 ↻ 단추`);
+    assert.doesNotMatch(src, /<Icon\.Refresh\b[^>]*\/>\s*(?:<\/i>)?\s*<\/(?:button|IconButton|BusyButton|Busy)>\s*\{?[^<]{0,60}<(?:button|BusyButton|Busy|RetryButton)\b/, `${file}: ↻ 단추와 글자 단추가 나란히(따로 눌림)`);
+    for (const m of src.matchAll(/<RetryButton\b[^>]*?className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
+      assert.match(m[1] ?? m[2], /^btn\b/, `${file}: RetryButton 은 btn 체계(링크 모양 금지)`);
+    }
   }
+  // ↻ 그림을 쓰는 곳 목록: 새 자리는 '↻ + 글자 한 단추'인지 보고 더해요
+  const icons = {};
+  for (const file of screens) {
+    const n = (read(file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').match(/Icon\.Refresh\b|n="refresh"/g) || []).length;
+    if (n) icons[file] = n;
+  }
+  assert.deepEqual(icons, {
+    'app/src/ui.jsx': 2, // RetryButton(멈춤·돎)
+    'mobile/src/ui/parts.jsx': 4, // RetryButton(멈춤·돎) · 당기기 표시 둘
+    'app/src/App.jsx': 1, // 안내 띠 단추 안 ↻
+    'mobile/src/ui/MobileApp.jsx': 1, // 안내 띠 단추 안 ↻
+    'app/src/components/Auth.jsx': 3, // 연결 화면 안내 띠 단추 안 ↻ · 자동 로그인 기다림 표시 · 연결 시도 횟수 표시(누르지 않음)
+    'mobile/src/ui/Auth.jsx': 1, // 연결 화면 안내 띠 단추 안 ↻
+    'app/src/components/Attach.jsx': 1, // 칩 한 단추 안 '↻ 다시 시도'
+    'app/src/dialogs/ProfileDialog.jsx': 1, // 메뉴 항목 '↻ 차단 상태 다시 확인'
+    'mobile/src/ui/Me.jsx': 1, // 설정 줄 한 단추 오른쪽 ↻
+    'app/src/components/AiChat.jsx': 1, // '↻ 여기서부터 다시'(되감기, 같은 줄 고쳐 보내기·복사와 한 모양의 한 단추)
+    'app/src/components/Room.jsx': 1, // '↻ 다시 검토'(btn sm 한 단추)
+    'app/src/components/Home.jsx': 1, // 최근 작업 이어 하기 카드(카드 전체 한 단추)
+    'app/src/components/Presets.jsx': 1, // 메뉴 항목 '덮어쓰기'
+    'app/src/components/ServiceBotGithub.jsx': 1, // 메뉴 항목 '키 바꾸기'
+    'app/src/components/ServiceBotGoogle.jsx': 1, // 몇 분마다 확인 안내(누르지 않음)
+    'app/src/components/ServiceBotAuto.jsx': 1, // 자동 정리 머리 그림(누르지 않음)
+    'app/src/components/PullRefresh.jsx': 2, // 당기기 표시(누르지 않음)
+  });
 });
 
-test('바꾼 자리: 불러오기 실패의 다시 받기가 모두 ↻(Mac 19곳 + ErrorLine, 폰 4곳 + ErrorLine)', () => {
-  const want = {
-    'app/src/components/Quotes.jsx': 1, // 인용 원문 다시 확인
-    'app/src/components/Composer.jsx': 1, // 답장할 글 다시 읽기
-    'app/src/components/ThreadPanel.jsx': 2, // 답글 쪽 · 스레드 열기
-    'app/src/components/ChannelUpdates.jsx': 1, // 채널 새 소식 메시지 목록
-    'app/src/components/ChatDesk.jsx': 1, // 채팅 탭 미리보기
-    'app/src/components/AgentImport.jsx': 1, // 가져올 작업 목록
-    'app/src/components/ReportHistory.jsx': 1, // 신고 내역
-    'app/src/components/UserBlocks.jsx': 1, // 차단한 사용자
-    'app/src/components/FlowPanel.jsx': 1, // 기다리는 질문 글
-    'app/src/dialogs/MyTurnDialog.jsx': 1, // 내 차례
-    'app/src/dialogs/AccountDelete.jsx': 1, // 넘길 권한 목록
-    'app/src/dialogs/SpaceDialogs.jsx': 1, // 워크스페이스 구성원
-    'app/src/dialogs/SessionSwitcher.jsx': 1, // 작업 전환기
-    'app/src/dialogs/SoloShareDialog.jsx': 1, // 주인에게 묻기 구성원
-    'app/src/dialogs/Settings.jsx': 3, // 봇 사용량 · 봇 기억 · 격리 실행
-    'app/src/dialogs/SearchPalette.jsx': 2, // 메시지 찾기 · 스레드 답글 확인
-    'mobile/src/ui/WorkspaceDecisionAction.jsx': 1, // 받는 사람 목록
-    'mobile/src/ui/Setup.jsx': 1, // 처음 설정 동의 단계 채널 목록
-    'mobile/src/ui/Me.jsx': 1, // 계정 삭제 넘길 권한 목록
+test('바꾼 자리: Mac RetryButton 55곳·FailRetry 16곳, 폰 RetryButton 15곳·FailRetry 3곳(+ 프로필 차단 확인)', () => {
+  const count = (re) => {
+    const out = {};
+    for (const file of screens) {
+      if (file === 'app/src/ui.jsx' || file === 'mobile/src/ui/parts.jsx') continue;
+      const n = (read(file).match(re) || []).length;
+      if (n) out[file] = n;
+    }
+    return out;
   };
-  for (const [file, n] of Object.entries(want)) assert.equal((read(file).match(/<RetryIcon\b/g) || []).length, n, file);
-  // 폰 기본 플랫폼 시트: 줄을 누르면 Mac 의 목록을 다시 받아요. 오른쪽 값은 글자 대신 ↻
-  assert.match(read('mobile/src/ui/Me.jsx'), /<NavRow title=\{t\('mobile\.me\.platformNoMacRetry'\)\} value=\{<Icon\.Refresh size=\{18\} \/>\} chevron=\{false\} onClick=\{\(\) => loadAis\(true\)\} \/>/);
-  // 계정 삭제: 아래 단추 줄의 [다시 시도] 대신 실패 글 옆 ↻(Mac·폰 같음)
+  const sum = (o, p) => Object.entries(o).filter(([f]) => f.startsWith(p)).reduce((a, [, n]) => a + n, 0);
+  const buttons = count(/<RetryButton\b/g);
+  const fails = count(/<FailRetry\b/g);
+  assert.equal(sum(buttons, 'app/'), 55);
+  assert.equal(sum(fails, 'app/'), 16);
+  assert.equal(sum(buttons, 'mobile/'), 15);
+  assert.equal(sum(fails, 'mobile/'), 3);
+  // 차단 상태 확인 실패(B): 중립 실패 글 + '↻ 차단 상태 다시 확인'(Mac 프로필 메뉴와 같은 뜻), 폰 프로필도 같은 부품
+  assert.match(read('app/src/components/UserBlocks.jsx'), /<Retry text=\{t\('misc\.block\.checkFail'\)\} label=\{t\('misc\.block\.recheck'\)\} onClick=\{reload\} \/>/);
+  assert.match(read('mobile/src/ui/Profile.jsx'), /Retry=\{FailRetry\}/);
+  // 계정 삭제: 아래 단추 줄의 [다시 시도] 대신 실패 글 마지막 줄 끝 '↻ 다시 시도'(Mac·폰 같음)
   assert.doesNotMatch(read('app/src/dialogs/AccountDelete.jsx'), /onClick=\{load\}>\{t\('common\.retry'\)\}/);
   assert.doesNotMatch(read('mobile/src/ui/Me.jsx'), /onClick=\{load\}>\{t\('common\.retry'\)\}/);
-  // 따로 있던 큰 [다시 시도] 단추의 모양은 남기지 않아요
+  // 첨부 미리보기 실패 칩: 끝의 '· 다시 시도' 대신 맨 앞 '↻ 다시 시도'
+  assert.match(read('app/src/components/Attach.jsx'), /<span className="att-retry"><Icon\.Refresh size=\{13\} \/>\{t\('common\.retry'\)\}<\/span><span className="file-name">\{f\.name\}<\/span><span className="file-size">\{t\('chat\.attachUi\.loadFailed'\)\}<\/span>/);
   assert.doesNotMatch(read('app/src/components/reports.css'), /rep-retry/);
 });

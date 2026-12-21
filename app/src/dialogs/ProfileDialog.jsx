@@ -41,7 +41,7 @@ export default function ProfileDialog({ person, lines, presence, online, action,
   const items = [
     email && { key: 'copyEmail', icon: <Icon.Copy size={16} />, label: t('account.profileCard.copy', { label: email.label }), run: () => runCopy(email.value) },
     canBlock && blocks.items && { key: 'block', icon: <Icon.Stop size={16} />, label: blocked ? t('misc.block.unblock') : t('misc.block.block'), danger: !blocked, run: () => setAsking(true) },
-    canBlock && blocks.error && { key: 'blockRecheck', icon: <Icon.Stop size={16} />, label: t('misc.block.recheck'), run: () => blocks.reload() },
+    canBlock && blocks.error && { key: 'blockRecheck', icon: <Icon.Refresh size={16} />, label: t('misc.block.recheck'), run: () => blocks.reload() },
     onReport && { key: 'report', icon: <Icon.Flag size={16} />, label: t('account.profileCard.report'), danger: true, run: onReport },
   ].filter(Boolean).map((it, i, list) => ({ ...it, sep: i > 0 && list[i - 1].key === 'copyEmail' }));
   const loading = load === 'loading';

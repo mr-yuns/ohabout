@@ -139,9 +139,10 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
 }
 .icon-btn:hover { background: var(--hover); color: var(--ink); }
 .icon-btn.on { background: var(--active); color: var(--ink); }
-/* 불러오기 실패의 ↻(ui.jsx RetryIcon): 아이콘 단추 sm(SPEC 1.2, 사용량 새로고침 .usage-refresh 와 같은 크기). 실패 글 줄 안에서 글 가운데에 맞춰요. */
-.icon-btn.retry-icon { width: var(--h-xs); height: var(--h-xs); }
-.retry-tip { vertical-align: middle; }
+/* 실패 글 바로 오른쪽 '↻ 다시 시도'(ui.jsx FailRetry, btn sm): 글 줄 가운데에 맞추고, 위아래 여백을 줄여 글 줄 높이가 커지지 않게 해요. */
+.fail-retry > .btn { vertical-align: middle; margin-block: -4px; }
+/* '다시 하기' 단추(ui.jsx RetryButton): 도는 ↻ 도 멈춘 ↻(.btn > svg)와 같은 색 */
+.retry-btn:not(:is(.primary, .danger, .danger-solid)) > .icon-spin { color: var(--sub); }
 .agent-row-expand-gap { flex: none; width: 28px; height: 28px; } /* 설정 › 에이전트 줄: 펼침 화살표 자리 */
 .icon-btn:disabled { opacity: .45; cursor: not-allowed; } /* 아이콘 단추도 눌러도 동작하지 않으면 흐리게(글 단추와 같음) */
 /* 처리 중(ui.jsx 의 IconButton·BusyButton, lib/busy.js): 아이콘 자리에 앱의 하나뿐인 스피너(loading.css 의 .spin)가 돌아요.
@@ -735,7 +736,9 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .composer-recovered { max-height: 110px; overflow-y: auto; color: var(--sub); font-size: var(--fs-meta); }
 .composer-recovered summary { cursor: pointer; }
 .composer-recovered .link-btn { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-reply > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 답장 줄: 글만 말줄임(단추는 늘이거나 자르지 않음), 실패면 '↻ 다시 시도'(btn sm, [답장 취소]와 같은 28px 높이)가 글 바로 오른쪽, [답장 취소]는 오른쪽 끝 */
+.composer-reply-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-reply-x { margin-left: auto; }
 .composer-bar > svg { color: var(--muted); flex: none; }
 .bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-text b { font-weight: 600; color: var(--ink-2); }
@@ -1645,6 +1648,8 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .file-chip { display: inline-flex; align-items: center; gap: 8px; max-width: min(380px, 100%); height: 40px; padding: 0 12px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surface); font-size: var(--fs-ui); color: var(--ink); }
 .file-chip:hover { border-color: var(--muted); background: var(--hover-soft); }
 .file-chip svg { color: var(--muted); flex: none; }
+/* 그림 미리보기를 못 읽은 칩(Attach.jsx): 칩 전체가 한 단추이고 맨 앞에 '↻ 다시 시도'를 붙여 보여요(2026-12-21 소유자) */
+.file-chip .att-retry { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 500; }
 .file-chip.muted { color: var(--sub); }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .file-size { color: var(--sub); font-size: var(--fs-meta); flex: none; }
@@ -2339,7 +2344,7 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .usage-pop { padding: 4px 0 8px; }
 .usage-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px 2px 14px; }
 .usage-head > b { flex: 1; min-width: 0; font-size: var(--fs-ui); font-weight: 600; color: var(--ink); }
-.usage-head .usage-refresh { width: var(--h-xs); height: var(--h-xs); color: var(--sub); } /* 아이콘 단추 sm(SPEC 1.2) */
+.usage-head .usage-refresh { flex: none; } /* '↻ 새로고침'(RetryButton, btn sm) */
 .usage-group + .usage-group, .usage-meter + .usage-group { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
 .usage-group-head { display: flex; align-items: center; gap: 6px; padding: 6px 14px 2px; font-size: var(--fs-meta); font-weight: 600; color: var(--ink-2); }
 .usage-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2702,8 +2707,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 /* 로그인 화면의 이 Mac에 로그인한 계정(계정 전환으로 세워 둔 계정): 카드 하나에 왼쪽은 누르면 전환, 오른쪽 끝 ×는 이 Mac에서 빼기 */
 
 /* 내 AI 메뉴 제목 줄의 새로고침(AI 상태 다시 확인) */
-.mode-head .mode-refresh { margin-left: auto; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); }
-.mode-head .mode-refresh:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.mode-head .mode-refresh { margin-left: auto; } /* '↻ 새로고침'(RetryButton, btn sm) */
 
 /* 역할 입력칸의 추천 목록(브라우저 기본 목록 대신, 메뉴와 같은 모양) */
 .role-combo { position: relative; min-width: 0; }

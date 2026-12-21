@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Icon, LoadingText } from '../ui.jsx';
+import { Icon, LoadingText, RetryButton } from '../ui.jsx';
 import { ExtAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, tookShown, triggerTitle, weekUsage } from '../lib/serviceBots.js';
 import { EXT_ACT_DONE, extActLoop, extReplyText, failText, svcWaitText, upkeepLine } from '../lib/svcText.js';
@@ -154,7 +154,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                   <b>{i.state === 'expired' ? t('bots.homeTab.expiredTitle') : t('bots.homeTab.failedTitle')}</b>
                   <small>{[RUN_KIND[i.kind] || i.kind, i.roomId ? roomTitle(i.roomId) : '', agoText(i.createdAt, now), t('bots.homeTab.resendWindow')].filter(Boolean).join(' · ')}</small>
                 </div>
-                <div className="svc-ask-btns"><button type="button" className="btn sm" disabled={!!busy} onClick={() => retry(i)}><Icon.Refresh size={12} />{t('home.svc.resend')}</button></div>
+                <div className="svc-ask-btns"><RetryButton disabled={!!busy} onClick={() => retry(i)}>{t('home.svc.resend')}</RetryButton></div>
               </div>
             ))}
             {sug.rows}
@@ -251,13 +251,13 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
               {r.state === 'failed' && (
                 <div className="svc-run-fail" role="note">
                   <Icon.Info size={12} /><span>{failText(r.error || 'run_error')}</span>
-                  {r.id === lastFailedId && onRetryRun && <button type="button" className="btn sm" aria-disabled={retryWhy ? true : undefined} title={retryWhy || undefined} onClick={() => onRetryRun()}><Icon.Refresh size={12} />{t('common.retry')}</button>}
+                  {r.id === lastFailedId && onRetryRun && <RetryButton aria-disabled={retryWhy ? true : undefined} title={retryWhy || undefined} onClick={() => onRetryRun()}>{t('common.retry')}</RetryButton>}
                 </div>
               )}
               {r.extReply && (
                 <div className={`svc-run-ext ${r.extReply}`}>
                   {r.ext?.url ? <a href={r.ext.url} target="_blank" rel="noreferrer">{extReplyText(r)} <Icon.Out size={11} /></a> : <span>{extReplyText(r)}</span>}
-                  {r.extReply === 'failed' && <button type="button" className="btn sm" disabled={!!busy || bot.thisMac === false} title={bot.thisMac === false ? t('bots.homeTab.resendFromRunner') : undefined} onClick={() => resend(r)}><Icon.Refresh size={12} />{t('home.svc.resend')}</button>}
+                  {r.extReply === 'failed' && <RetryButton disabled={!!busy || bot.thisMac === false} title={bot.thisMac === false ? t('bots.homeTab.resendFromRunner') : undefined} onClick={() => resend(r)}>{t('home.svc.resend')}</RetryButton>}
                 </div>
               )}
               {openRun === r.id && (

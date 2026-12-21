@@ -17,6 +17,7 @@ export default {
     checkingShort: '확인 중',
     reconnect: '{name} 다시 연결',
     reconnecting: '다시 연결하는 중',
+    reconnectBtn: '다시 연결',
     turnOn: '{name} 켜기',
     signIn: '{name} 앱이나 터미널에서 로그인해 주세요.',
     openTerminal: '터미널에서 열기',

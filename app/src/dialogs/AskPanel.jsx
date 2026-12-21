@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, Icon, LoadingText, Menu, MenuItem, RoomTile, useEscape, useFocusTrap } from '../ui.jsx';
+import { Avatar, Icon, LoadingText, Menu, MenuItem, RetryButton, RoomTile, useEscape, useFocusTrap } from '../ui.jsx';
 import AgentIcon from '../components/AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { leave } from '../lib/motion.js';
@@ -205,7 +205,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, m
                 <div className="ak-a ak-err" role="alert">
                   <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>{t('ai.ask.failedTitle')}</b></div>
                   <p>{tn.why || t('ai.ask.failed')}</p>
-                  <div className="ak-acts"><button type="button" className="btn primary" onClick={() => void run(tn.key, tn.q)}>{t('ai.ask.retry')}</button><button type="button" className="btn" onClick={onAgents}>{t('ai.ask.checkAgents')}</button></div>
+                  <div className="ak-acts"><RetryButton className="btn primary" onClick={() => void run(tn.key, tn.q)}>{t('ai.ask.retry')}</RetryButton><button type="button" className="btn" onClick={onAgents}>{t('ai.ask.checkAgents')}</button></div>
                 </div>
               )}
               {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpenSource={onOpenSource} onShare={{ rooms, pick: onShare }} onTask={onTask} onOpenScreen={onOpenScreen} onCard={onCard} onFix={() => input.current?.focus()} />}

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PaneBack from './PaneBack.jsx';
 import { FOUND_MS } from '../lib/motion.js';
-import { BusyButton, Icon, IconButton, RetryIcon, RoomTile } from '../ui.jsx';
+import { BusyButton, FailRetry, Icon, IconButton, RoomTile } from '../ui.jsx';
 import { dayLabel, dupNameSet, supportsAgentWork } from '../lib/format.js';
 import Message from './Message.jsx';
 import { buildReplyItems, shownMessages } from '../lib/roomItems.js';
@@ -212,7 +212,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
           <BusyButton className="btn text sm" busy={pageBusy === 'latest'} busyText={t('chat.threadPanel.goingLatest')} disabled={(!!pageBusy && pageBusy !== 'latest') || !thread.hasNewer} onClick={() => page('latest')}>
             {t('chat.threadPanel.latest')}
           </BusyButton>
-          {pageError && <div className="thread-page-error" role="alert">{pageError.message} <RetryIcon disabled={!!pageBusy} onClick={() => page(pageError.direction)} /></div>}
+          {pageError && <div className="thread-page-error" role="alert"><FailRetry text={pageError.message} disabled={!!pageBusy} onClick={() => page(pageError.direction)} /></div>}
         </div>}
       <div className="panel-scroll thread-scroll" ref={scroll} onScroll={e => {
         const el = e.currentTarget;
@@ -222,9 +222,8 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
         <div className="thread-body">
           {thread.root && !isGone(thread.root) && <div className="thread-root"><Message m={thread.root} grouped={false} flash={flashId === thread.rootId} qstate={null} ctx={ctx} /></div>}
           {requests.map(m => <Message key={m.id} m={m} grouped={false} flash={flashId === m.id} ctx={ctx} />)}
-          <div className="thread-count"><span>{!replies ? thread.loadError || t('chat.threadPanel.loading') : thread.hasMore || thread.hasNewer ? t('chat.threadPanel.partial', { total: totalCount, n: count }) : count ? t('chat.threadPanel.replies', { n: count }) : t('chat.threadPanel.none')}</span>
-            {thread.loadError && <><RetryIcon onClick={onRetryOpen} />
-              {thread.focusId && <button type="button" className="btn text sm" onClick={() => page('latest')}>{t('chat.threadPanel.showLatest')}</button>}</>}
+          <div className="thread-count"><span>{!replies ? (thread.loadError ? <FailRetry text={thread.loadError} onClick={onRetryOpen} /> : t('chat.threadPanel.loading')) : thread.hasMore || thread.hasNewer ? t('chat.threadPanel.partial', { total: totalCount, n: count }) : count ? t('chat.threadPanel.replies', { n: count }) : t('chat.threadPanel.none')}</span>
+            {thread.loadError && thread.focusId && <button type="button" className="btn text sm" onClick={() => page('latest')}>{t('chat.threadPanel.showLatest')}</button>}
           </div>
           {items.map((it) => (it.type === 'day'
             ? <div key={it.key} className="day-line"><span>{dayLabel(it.at)}</span></div>

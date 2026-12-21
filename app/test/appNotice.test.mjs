@@ -73,14 +73,14 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
 
-test('띠: 한 줄 글 + ↻ 아이콘 단추(이름은 "새로고침", 글자 단추 없음)', async () => {
+test('띠: 한 줄 글 + \'↻ 새로고침\' 한 단추(btn sm, 아이콘과 글자가 함께 눌림, 2026-12-21 소유자)', async () => {
   const out = path.join(dir, 'notice.mjs');
   await build({ entryPoints: [new URL('../src/components/AppNotice.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty' } });
   const { default: AppNotice } = await import(pathToFileURL(out).href);
   const draw = (notice) => renderToStaticMarkup(React.createElement(AppNotice, { notice, onRefresh: () => {}, icon: React.createElement('svg') }));
   assert.equal(draw(null), '');
   const fail = draw({ kind: 'fail', tone: 'warn', text: '' });
-  assert.match(fail, /^<div class="app-notice warn" data-kind="fail" role="status"><span class="app-notice-text" title="새로고침하지 못했어요\.">새로고침하지 못했어요\.<\/span><button type="button" class="app-notice-refresh" aria-label="새로고침" title="새로고침"><i class="app-notice-icon" aria-hidden="true"><svg><\/svg><\/i><\/button><\/div>$/);
+  assert.match(fail, /^<div class="app-notice warn" data-kind="fail" role="status"><span class="app-notice-text" title="새로고침하지 못했어요\.">새로고침하지 못했어요\.<\/span><button type="button" class="app-notice-refresh btn sm"><i class="app-notice-icon" aria-hidden="true"><svg><\/svg><\/i>새로고침<\/button><\/div>$/);
   assert.doesNotMatch(fail, /다시 시도|다시 연결|role="alert"/);
   assert.match(draw({ kind: 'conn', tone: 'soft', text: '' }), /app-notice soft" data-kind="conn".*서버와 연결이 끊겼어요\. 다시 연결하고 있어요\./);
 });
@@ -88,13 +88,13 @@ test('띠: 한 줄 글 + ↻ 아이콘 단추(이름은 "새로고침", 글자 �
 test('띠 자리: Mac 은 위 막대 바로 아래 하나(모든 칸 위), 폰은 .app 맨 위(Nav 앞), ↻ 는 당긴 것처럼 새로 읽고 끊겼으면 다시 연결', () => {
   const mac = app('App.jsx');
   const top = mac.indexOf('<TopBar ');
-  const band = mac.indexOf('<AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />');
+  const band = mac.indexOf('<AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={13} />} />');
   assert.ok(top > 0 && band > top && band < mac.indexOf('<Rail ', top), '위 막대 바로 다음, 막대·목록·칸보다 앞');
   assert.match(mac, /const noticeRefresh = [\s\S]{0,600}refreshVisibleJobs\(\{ reveal: true \}\)[\s\S]{0,600}retryFails\(\)[\s\S]{0,300}reconnect\(\)/);
   assert.doesNotMatch(mac, /ConnStrip|connNote=|onReconnect=/, '화면마다 따로 두던 연결 띠 없음');
   assert.equal(fs.existsSync(new URL('../src/components/ConnStrip.jsx', import.meta.url)), false);
   const phone = mobile('ui/MobileApp.jsx');
-  assert.match(phone, /<AppNotice notice=\{appNotice\} onRefresh=\{noticeRefresh\} icon=\{<Icon\.Refresh size=\{18\} \/>\} \/>/);
+  assert.match(phone, /<AppNotice notice=\{appNotice\} onRefresh=\{noticeRefresh\} icon=\{<Icon\.Refresh size=\{16\} \/>\} \/>/);
   assert.match(phone, /refreshVisibleJobs\(\{ reveal: true \}\)[\s\S]{0,400}retryFails\(\)[\s\S]{0,300}reconnectNow/);
   assert.doesNotMatch(phone, /conn-strip/);
   const shell = noComments(app('shell.css'));

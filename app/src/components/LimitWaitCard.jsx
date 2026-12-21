@@ -2,7 +2,7 @@
 // [지금 취소]·[지금 다시 시도], 자리를 비운 사이 풀렸으면 [그만두기]·[이어서 하기], 시각을 모르거나 세 번 넘게 걸리면 [다시 시도].
 // 자료는 범위 상태 extra.wait(electron/limitWait.mjs waitView), 글은 lib/aiTasks.js 의 limitWaitText(폰과 같음).
 import React, { memo, useEffect, useState } from 'react';
-import { BusyButton } from '../ui.jsx';
+import { BusyButton, RetryButton } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { limitWaitText } from '../lib/aiTasks.js';
@@ -30,10 +30,10 @@ export const LimitWaitCard = memo(function LimitWaitCard({ wait, onAction, onToa
         {text.subs && <span className="ai-limit-note">{text.subs}</span>}
       </div>
       <div className="ai-limit-actions">
-        {wait.state === 'scheduled' && <><BusyButton className="btn sm" onClick={() => act('cancel')}>{t('ai.limitWait.cancel')}</BusyButton><BusyButton className="btn sm" onClick={() => act('now')}>{t('ai.limitWait.now')}</BusyButton></>}
+        {wait.state === 'scheduled' && <><BusyButton className="btn sm" onClick={() => act('cancel')}>{t('ai.limitWait.cancel')}</BusyButton><RetryButton onClick={() => act('now')}>{t('ai.limitWait.now')}</RetryButton></>}
         {wait.state === 'confirm' && <><BusyButton className="btn sm" onClick={() => act('drop')}>{t('ai.limitWait.confirmDrop')}</BusyButton><BusyButton className="btn sm primary" onClick={() => act('now')}>{t('ai.limitWait.confirmGo')}</BusyButton></>}
-        {wait.state === 'offer' && <><BusyButton className="btn sm" onClick={() => act('now')}>{t('ai.limitWait.now')}</BusyButton>{wait.resetAt ? <BusyButton className="btn sm" onClick={() => act('accept')}>{t('ai.limitWait.offerBtn')}</BusyButton> : null}</>}
-        {(wait.state === 'unknown' || wait.state === 'repeat') && <BusyButton className="btn sm" onClick={() => act('now')}>{t('ai.limitWait.retry')}</BusyButton>}
+        {wait.state === 'offer' && <><RetryButton onClick={() => act('now')}>{t('ai.limitWait.now')}</RetryButton>{wait.resetAt ? <BusyButton className="btn sm" onClick={() => act('accept')}>{t('ai.limitWait.offerBtn')}</BusyButton> : null}</>}
+        {(wait.state === 'unknown' || wait.state === 'repeat') && <RetryButton onClick={() => act('now')}>{t('ai.limitWait.retry')}</RetryButton>}
       </div>
     </div>
   );

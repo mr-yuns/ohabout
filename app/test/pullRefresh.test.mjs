@@ -334,8 +334,7 @@ test('표시: 쉴 때는 숨은 자리(읽기 프로그램에도 숨김), 읽는
   const { createElement: h } = React;
   let retried = 0;
   const line = renderToStaticMarkup(h(ErrorLine, { text: '불러오지 못했어요.', onRetry: () => { retried += 1; } }));
-  assert.match(line, /^<div class="error-text error-line" role="alert"><span>불러오지 못했어요\.<\/span><span class="tip-wrap icon-tip retry-tip"><button type="button" class="icon-btn retry-icon" aria-label="다시 시도"><svg [^>]*aria-hidden="true">[\s\S]*?<\/svg><\/button><span id="[^"]+" hidden="">다시 시도<\/span><\/span><\/div>$/, 'U-010: 칸 안 불러오기 실패 줄은 실패 글 + ↻ 아이콘(이름·말풍선 다시 시도, 2026-12-21 소유자)');
-  assert.doesNotMatch(line, />다시 시도<\/button>/, '글자 단추 없음');
+  assert.match(line, /^<div class="error-text error-line" role="alert"><span class="fail-retry"><span id="([^"]+)">불러오지 못했어요\.<\/span> <button type="button" class="btn sm retry-btn" aria-describedby="\1"><svg [^>]*aria-hidden="true">[\s\S]*?<\/svg>다시 시도<\/button><\/span><\/div>$/, "U-010: 칸 안 불러오기 실패 줄은 실패 글 + 바로 오른쪽 '↻ 다시 시도' 한 단추(2026-12-21 소유자)");
   assert.doesNotMatch(renderToStaticMarkup(h(ErrorLine, { text: 'x' })), /<button/, '다시 할 수 없으면 글만');
   assert.equal(retried, 0);
 });
@@ -377,11 +376,11 @@ test('적용: 목록 새로 고침 단추를 없애고 위로 당겨서 새로 �
 
 const koSrc = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 test('남기는 단추: 목록이 아닌 상태 재확인·동작은 그대로', () => {
-  // 작은 링의 사용량 창과 바닥 사용 한도 창은 글 항목 대신 머리의 ↻ 아이콘(받는 동안 돌아요, 2026-12-15 소유자 피드백)
+  // 작은 링의 사용량 창과 바닥 사용 한도 창은 글 항목 대신 머리의 '↻ 새로고침' 한 단추(받는 동안 ↻ 가 돌아요, 2026-12-21 소유자: ↻ + 글자)
   assert.doesNotMatch(koSrc('components/AiChat.jsx'), />사용량 새로고침<\/MenuItem>/);
-  assert.match(koSrc('components/AgentLimits.jsx'), /<IconButton className="usage-refresh" label="사용량 새로고침" [^\n]*spinIcon busy=\{busy\} onClick=\{onRefresh\}>/, '사용량 창 머리의 ↻ 아이콘');
-  assert.match(koSrc('components/McpList.jsx'), /다시 연결"/);
-  assert.match(koSrc('components/FlowBrief.jsx'), /자료 다시 확인<\/BusyButton>/);
-  // 입력칸 칩 칸의 플랫폼 머리 ↻(연결한 플랫폼 상태 다시 읽기)
-  assert.match(koSrc('components/AiOptionsPanel.jsx'), /className="mode-refresh" onClick=\{platforms\.recheck\}/);
+  assert.match(koSrc('components/AgentLimits.jsx'), /<RetryButton className="btn sm usage-refresh" busy=\{busy\} onClick=\{onRefresh\}>새로고침<\/RetryButton>/, "사용량 창 머리의 '↻ 새로고침'");
+  assert.match(koSrc('components/McpList.jsx'), />다시 연결<\/RetryButton>/);
+  assert.match(koSrc('components/FlowBrief.jsx'), /자료 다시 확인<\/RetryButton>/);
+  // 입력칸 칩 칸의 플랫폼 머리 '↻ 새로고침'(연결한 플랫폼 상태 다시 읽기)
+  assert.match(koSrc('components/AiOptionsPanel.jsx'), /<RetryButton className="btn sm mode-refresh" busy=\{platforms\.checking\} onClick=\{platforms\.recheck\}>새로고침<\/RetryButton>/);
 });

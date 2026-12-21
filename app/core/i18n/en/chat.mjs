@@ -764,7 +764,7 @@ export default {
     cancelUploadOf: 'Cancel uploading {name}',
     reloadOf: 'Try {name} again',
     reloadFailedOf: "Couldn't load {name}. Try again",
-    loadFailRetry: "Couldn't load · Try again",
+    loadFailed: "Couldn't load",
     loadingOf: 'Loading {name}',
     noPreview: 'No preview',
   },

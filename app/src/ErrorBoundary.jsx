@@ -1,5 +1,6 @@
 import React from 'react';
 import { useT } from './lib/i18n.jsx';
+import { FailRetry, RetryButton } from './ui.jsx';
 
 // 화면 오류 경계: 그리기 오류 하나가 앱 전체를 흰 화면으로 만들지 않게 합니다.
 //   · 앱 최상위(fallback="app"): 전체가 그려지지 않으면 "문제가 생겼어요" 화면과 [다시 불러오기]
@@ -22,14 +23,14 @@ export function AppCrash() {
     <div className="app-crash" role="alert">
       <h1>{t('ui.crashTitle')}</h1>
       <p>{t('ui.crashHint')}</p>
-      <button type="button" className="btn primary" onClick={() => window.location.reload()}>{t('common.retry')}</button>
+      <RetryButton className="btn primary" onClick={() => window.location.reload()}>{t('common.retry')}</RetryButton>
     </div>
   );
 }
 
 function PartError({ className, onRetry }) {
   const { t } = useT();
-  return <div className={`part-error${className ? ` ${className}` : ''}`} role="alert">{t('ui.partError')} <button type="button" className="link-btn" onClick={onRetry}>{t('ui.partRetry')}</button></div>;
+  return <div className={`part-error${className ? ` ${className}` : ''}`} role="alert"><FailRetry text={t('ui.partError')} label={t('ui.partRetry')} onClick={onRetry} /></div>;
 }
 
 export class ErrorBoundary extends React.Component {

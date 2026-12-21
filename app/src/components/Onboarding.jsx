@@ -6,7 +6,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { WorkspaceConsentButton } from './BotConsentSettings.jsx';
 import { Mark } from './authParts.jsx';
-import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal, SlideGroup } from '../ui.jsx';
+import { Avatar, BusyButton, Kbd, Menu, MenuItem, Modal, RetryButton, SlideGroup } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
 import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
@@ -363,12 +363,12 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
     <>
       <div className="ob-agtool">
         <label className="ob-find"><Icon.Search size={14} /><input className="input" data-o="q" value={st.q} placeholder={t('onboarding.agents.findPh', { n: total })} aria-label={t('onboarding.agents.findLabel')} spellCheck="false" onChange={(e) => patch({ q: e.target.value })} />{st.q && <button type="button" className="icon-btn" title={t('onboarding.agents.clear')} aria-label={t('onboarding.agents.clearSearch')} onClick={() => patch({ q: '' })}><Icon.Close size={12} /></button>}</label>
-        <button type="button" className="icon-btn" title={t('onboarding.agents.rescan')} aria-label={t('onboarding.agents.rescan')} onClick={onRescan}><Icon.Refresh size={15} /></button>
+        <RetryButton onClick={onRescan}>{t('onboarding.agents.rescan')}</RetryButton>
         <button type="button" className="btn sm ob-all" disabled={!canAll.length} onClick={connectAll}>{canAll.length ? <>{t('onboarding.agents.connectAll')} <span className="ob-n">{canAll.length}</span></> : haveAll ? <><Icon.Check size={13} />{t('onboarding.agents.allConnected')}</> : t('onboarding.agents.connectAll')}</button>
       </div>
       <small className="ob-agsum">{haveAll ? t('onboarding.agents.summary', { n: haveAll }) : t('onboarding.agents.noneFound')}</small>
       <div className="ob-ags">
-        {!haveAll && !q && <div className="ob-agemp"><Icon.Laptop size={22} /><b>{t('onboarding.agents.notFoundTitle')}</b><small>{t('onboarding.agents.installHint')}</small><button type="button" className="btn sm" onClick={onRescan}><Icon.Refresh size={13} />{t('onboarding.agents.recheck')}</button></div>}
+        {!haveAll && !q && <div className="ob-agemp"><Icon.Laptop size={22} /><b>{t('onboarding.agents.notFoundTitle')}</b><small>{t('onboarding.agents.installHint')}</small><RetryButton onClick={onRescan}>{t('onboarding.agents.recheck')}</RetryButton></div>}
         {q && !have.length && !none.length && !term.length ? <div className="ob-agemp"><Icon.Search size={20} /><b>{t('onboarding.agents.noMatch', { q: st.q })}</b><small>{t('onboarding.agents.acpA')}<br />{t('onboarding.agents.acpB')}</small></div> : <>
           {group('have', t('onboarding.agents.groupHave'), have, false)}{group('none', t('onboarding.agents.groupNone'), none, true)}{group('term', t('onboarding.agents.groupTerm'), term, true)}</>}
       </div>
@@ -388,7 +388,7 @@ function HowPop({ how, onClose, onRescan }) {
         <div className="ob-howh"><AgentIcon icon={a.icon} label={a.label} size={18} /><b>{a.label}</b><code>{a.cmd}</code></div>
         <p>{state || t('onboarding.how.notFound')}</p>
         <div className="ob-howact"><button type="button" className="btn sm text" onClick={() => window.room.openExternal(a.homepage)}><Icon.Out size={13} />{t('onboarding.how.open')}</button>
-          <button type="button" className="btn sm" onClick={() => { setState(t('onboarding.how.stillNot')); onRescan(); }}><Icon.Refresh size={13} />{t('onboarding.agents.recheck')}</button></div>
+          <RetryButton onClick={() => { setState(t('onboarding.how.stillNot')); onRescan(); }}>{t('onboarding.agents.recheck')}</RetryButton></div>
       </div>
     </Menu>
   );

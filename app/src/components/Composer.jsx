@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, RetryIcon, SlideGroup, Tip, Toggle, escTaken } from '../ui.jsx';
+import { AutoTextarea, Avatar, Confirm, Icon, Menu, MenuItem, RetryButton, SlideGroup, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import { lazyScreen } from '../lib/lazyScreen.jsx';
@@ -933,6 +933,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   // @멘션·/명령 목록: 입력칸이 목록을 여는 콤보 상자라고 화면 읽기 프로그램에 알리고, 지금 고른 후보를 가리킵니다.
   const listId = useId();
+  const replyTextId = useId(); // 답장 줄 글(실패하면 ↻ 의 aria-describedby 가 가리킴)
   const listOpen = slashOpen || mentionOpen;
   const optionId = (i) => `${listId}-${i}`;
   const activeOption = slashOpen ? optionId(Math.min(pick, commands.length - 1)) : mentionOpen ? optionId(Math.min(pick, candidates.length - 1)) : undefined;
@@ -1062,9 +1063,10 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         </details>}
         {reply && !asking && (
           <div className="composer-reply" role="status">
-            <Icon.Reply size={14} /><span>{reply.loading ? t('composer.replyChecking') : reply.error ? reply.error : <>{tSlots(t, 'composer.replyTo', { name: <b>{reply.authorName || t('composer.member')}</b> })} · {messageText(reply, t, 120)}</>}</span>
-            {reply.error && <RetryIcon onClick={() => setReply({id:reply.id, loading:true})} />}
-            <button type="button" className="icon-btn" aria-label={t('composer.cancelReply')} title={t('composer.cancelReplyTip')} onClick={() => { setReply(null); dropAutoMention(); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
+            {/* 글은 말줄임, 실패면 ↻ 는 글 바로 오른쪽(기준 B), [답장 취소]는 줄 오른쪽 끝 */}
+            <Icon.Reply size={14} /><span className="composer-reply-text" id={replyTextId}>{reply.loading ? t('composer.replyChecking') : reply.error ? reply.error : <>{tSlots(t, 'composer.replyTo', { name: <b>{reply.authorName || t('composer.member')}</b> })} · {messageText(reply, t, 120)}</>}</span>
+            {reply.error && <RetryButton describedBy={replyTextId} onClick={() => setReply({id:reply.id, loading:true})} />}
+            <button type="button" className="icon-btn composer-reply-x" aria-label={t('composer.cancelReply')} title={t('composer.cancelReplyTip')} onClick={() => { setReply(null); dropAutoMention(); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
           </div>
         )}
         <AttachChips attach={attach} onToast={onToast} />

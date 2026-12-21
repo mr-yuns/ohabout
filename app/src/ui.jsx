@@ -862,8 +862,8 @@ export const IconButton = memo(function IconButton({ label, children, active, ti
   return (
     <Tip text={tip} kbd={shown ? '' : shortcut} className={`icon-tip${tipClass ? ` ${tipClass}` : ''}`}>
       {(id) => (
-        <button type="button" className={`icon-btn${className ? ` ${className}` : ''}${active ? ' on' : ''}${shown ? ' busy' : ''}`} aria-label={label} aria-describedby={tip !== label ? id : undefined}
-          {...rest} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={onClick ? click : undefined}>
+        <button type="button" className={`icon-btn${className ? ` ${className}` : ''}${active ? ' on' : ''}${shown ? ' busy' : ''}`} aria-label={label}
+          {...rest} aria-describedby={[rest['aria-describedby'], tip !== label ? id : ''].filter(Boolean).join(' ') || undefined} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={onClick ? click : undefined}>
           {shown ? (spinIcon ? <i className="spin icon-spin" aria-hidden="true">{children}</i> : <i className="spin md" aria-hidden="true" />) : children}
         </button>
       )}
@@ -905,24 +905,40 @@ export function BusyButton({ busy = false, busyText = '', doneText = '', onClick
   );
 }
 
-// 불러오기 실패의 다시 받기 ↻(2026-12-21 소유자: '다시' 글자 단추 없이 아이콘). 목록·내용을 다시 읽는 자리에만 써요.
-// 하던 일을 다시 하는 단추(보내기·올리기·실행·넘기기·저장·결정 등)는 무엇을 다시 하는지 글자로 둬요.
-// 모양은 앱의 새로고침 아이콘 단추 그대로예요(IconButton + Icon.Refresh, 처리 중엔 아이콘이 돎: 에이전트 사용량 새로고침 AgentLimits 와 같음, 아이콘 단추 sm).
-// label: 화면 읽기 이름·말풍선(기본 '다시 시도'). onClick 이 Promise 를 돌려주면 끝날 때까지 다시 누를 수 없어요. 폰은 mobile/src/ui/parts.jsx 의 RetryIcon.
-export function RetryIcon({ label, onClick, disabled = false }) {
+// '다시 하기' 계열 단추 하나(2026-12-21 소유자: ↻ + 글자, 아이콘과 글자가 따로 눌리지 않는 한 단추).
+// 불러오기 실패의 다시 받기, 하던 일 다시 하기(다시 보내기·다시 하기·다시 받기 등), 오류 화면의 다시 시도가 모두 이 모양이에요.
+// 모양은 앱의 아이콘 + 글자 단추 관례 그대로(처음 설정의 '↻ 다시 확인': btn sm + Icon.Refresh). className 으로 기존 btn 크기·색(btn sm·btn·btn primary lg 등)을 골라요.
+// 처리 중에는 ↻ 가 돌고(.spin.icon-spin), 처리 함수가 동기여도 최소 표시 시간(BUSY_MIN_MS)만큼 돌며, 그동안·응답 전에는 다시 눌러도 한 번만 불러요.
+// children: 보이는 글자(단추 이름, 기본 '다시 시도'). busyText: 처리 중 글자(선택). describedBy: 실패 글의 id(화면 읽기가 무엇을 다시 하는지 함께 읽어요).
+// 폰은 mobile/src/ui/parts.jsx 의 RetryButton.
+export function RetryButton({ children, onClick, busy = false, busyText = '', className = 'btn sm', describedBy, type = 'button', ...rest }) {
   const { t } = useT();
-  return <IconButton className="retry-icon" tipClass="retry-tip" label={label || t('common.retry')} busyLabel={t('misc.pull.busy')} spinIcon disabled={disabled} onClick={onClick}><Icon.Refresh size={14} /></IconButton>;
+  const [shown, click] = useBusyClick(busy, async (e) => onClick?.(e));
+  const size = /\blg\b/.test(className) ? 16 : /\bsm\b/.test(className) ? 13 : 14;
+  return (
+    <button type={type} className={`${className} retry-btn`} {...rest} aria-describedby={describedBy} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={click}>
+      {shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />}
+      {shown && busyText ? busyText : children ?? t('common.retry')}
+    </button>
+  );
 }
 
-// 실패 줄의 모양 하나(U-010): 실패 글 한 줄 + 바로 오른쪽 ↻(RetryIcon).
+// 칸·창·줄 안의 작은 내용을 못 읽었을 때(기준 B): 실패 글 + 같은 줄 끝 바로 오른쪽 '↻ 다시 시도' 단추(btn sm). 글과 단추를 한 덩어리(인라인)로
+// 묶어 부모가 flex 여도 단추가 실패 글 마지막 줄 끝에 붙어요. 단추의 aria-describedby 가 실패 글을 가리켜요.
+// 화면 전체 목록을 못 읽은 것(기준 A)은 앱 맨 위 안내 띠(useScreenFail)와 중립 한 줄이에요. label: 단추 글자(기본 '다시 시도').
+export function FailRetry({ text, label, onClick, disabled = false }) {
+  const id = useId();
+  return <span className="fail-retry"><span id={id}>{text}</span> <RetryButton disabled={disabled} describedBy={id} onClick={onClick}>{label}</RetryButton></span>;
+}
+
+// 실패 줄의 모양 하나(U-010): 실패 글 한 줄 + 바로 오른쪽 '↻ 다시 시도'(FailRetry).
 // onRetry 는 목록·칸을 불러오지 못했을 때의 다시 받기에만 줘요. 저장·보내기처럼 하던 일의 실패는 onRetry 없이 글만 두고, 다시 하는 단추는 그 일을 글자로 따로 둬요.
 // 당겨서 새로고침이 실패한 것은 여기가 아니라 앱 맨 위 안내 띠(AppNotice)가 알려요. 폰은 mobile/src/ui/parts.jsx 의 ErrorLine 이 같은 모양이에요.
-// retryLabel: ↻ 이름을 바꿔야 할 때만(기본 '다시 시도'). className: 자리에 맞춘 여백용.
+// retryLabel: 단추 글자를 바꿔야 할 때만(기본 '다시 시도'). className: 자리에 맞춘 여백용.
 export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
   return (
     <div className={`error-text error-line${className ? ` ${className}` : ''}`} role="alert">
-      <span>{sentenceLines(text)}</span>
-      {onRetry && <RetryIcon label={retryLabel} onClick={onRetry} />}
+      {onRetry ? <FailRetry text={sentenceLines(text)} label={retryLabel} onClick={onRetry} /> : <span>{sentenceLines(text)}</span>}
     </div>
   );
 }

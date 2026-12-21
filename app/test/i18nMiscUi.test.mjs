@@ -92,9 +92,9 @@ test('알림 줄·연결 띠·찾기 칸·불러오는 글', () => {
   assert.match(draw('ko', m.UpdateStrip, { line, onRetry() {} }), /다시 시도/);
   noHangul(draw('en', m.UpdateStrip, { line, onRetry() {} }), 'update strip en');
   const conn = { kind: 'conn', tone: 'soft', text: '' };
-  assert.match(draw('ko', m.AppNotice, { notice: conn, onRefresh() {} }), /서버와 연결이 끊겼어요[\s\S]*aria-label="새로고침"/);
+  assert.match(draw('ko', m.AppNotice, { notice: conn, onRefresh() {} }), /서버와 연결이 끊겼어요[\s\S]*<\/i>새로고침<\/button>/);
   const connEn = draw('en', m.AppNotice, { notice: conn, onRefresh() {} });
-  assert.match(connEn, /Disconnected from the server[\s\S]*aria-label="Refresh"/);
+  assert.match(connEn, /Disconnected from the server[\s\S]*<\/i>Refresh<\/button>/);
   noHangul(connEn, 'app notice conn en');
   noHangul(draw('en', m.AppNotice, { notice: { kind: 'fail', tone: 'warn', text: '' }, onRefresh() {} }), 'app notice fail en');
   assert.match(draw('ko', m.ListFind, { value: 'a', onChange() {} }), /placeholder="검색"[^>]*aria-label="검색"/);

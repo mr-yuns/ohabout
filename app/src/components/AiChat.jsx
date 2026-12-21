@@ -11,7 +11,7 @@ import { switchLine } from '../../core/workspaceSwitch.mjs';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, escOpen } from '../ui.jsx';
+import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, RetryButton, Tip, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
 import AiOptionsPanel, { effortOf, keepPanelOpen, reopenPending, takePanelOpen } from './AiOptionsPanel.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
@@ -285,8 +285,8 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
     ) : (
       <div className={`ai-event${e.stopped ? '' : ' error'}`}><Icon.Info size={14} /><span>{sentenceLines(e.text)}</span>
         {e.undo && <UndoButton e={e} api={api} working={working} onToast={onToast} />}
-        {e.retry && e.questionId && last && !working && api.retry && <BusyButton className="btn sm" onClick={() => api.retry(e.questionId).catch((err) => onToast(err.message, null, 'error'))}>{t('ai.chat.reresearch')}</BusyButton>}
-        {!e.questionId && lastAi && onRetry && <BusyButton className="btn sm" onClick={onRetry}>{t('ai.chat.retry')}</BusyButton>}
+        {e.retry && e.questionId && last && !working && api.retry && <RetryButton onClick={() => api.retry(e.questionId).catch((err) => onToast(err.message, null, 'error'))}>{t('ai.chat.reresearch')}</RetryButton>}
+        {!e.questionId && lastAi && onRetry && <RetryButton onClick={onRetry}>{t('ai.chat.retry')}</RetryButton>}
       </div>
     );
     // 실행부가 알려 준 까닭(stderr 끝, 비밀값은 가림)은 접어 두고 펼쳐 볼 수 있게 합니다.
@@ -362,7 +362,7 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
           </button>
           {/* 주간 정리 초안은 이 Mac 에 Markdown 파일로 쌓아 둘 수 있습니다. */}
           {e.weekly && <BusyButton className="link-btn" onClick={() => window.room.saveText(e.weeklyFileName || t('ai.chat.weeklyFile', { date: new Date(e.at || Date.now()).toLocaleDateString('sv-SE') }), e.text).catch((err) => onToast(err.message))}><Icon.Download size={14} />{t('ai.chat.saveFile')}</BusyButton>}
-          {lastAi && onRetry && !working && <BusyButton className="link-btn" onClick={onRetry}><Icon.Refresh size={14} />{t('ai.chat.retry')}</BusyButton>}
+          {lastAi && onRetry && !working && <RetryButton onClick={onRetry}>{t('ai.chat.retry')}</RetryButton>}
         </div>
       )}
     </div>

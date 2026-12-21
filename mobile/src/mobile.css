@@ -202,10 +202,10 @@ textarea { resize: none; }
 .icon-btn { position: relative; width: var(--tap); height: var(--tap); flex: none; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: var(--r-ctl); color: var(--sub); padding: 0; transition: background-color var(--dur-fast, 120ms), color var(--dur-fast, 120ms); }
 .icon-btn:not(:disabled):active, .icon-btn.on { background: var(--active); color: var(--ink); }
 .icon-btn:disabled { opacity: .45; }
-/* 불러오기 실패의 ↻(parts.jsx RetryIcon): 사용 한도 시트 머리 ↻(tasks.css .limit-refresh)와 같은 36 원·--sub. 실패 글 줄 안에서 위아래 여백을 덜어 줄 높이를 늘리지 않아요. */
-.retry-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; margin-block: -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--sub); vertical-align: middle; }
-.retry-icon:not(:disabled):active { background: var(--active); color: var(--ink); }
-.retry-icon:disabled { opacity: .45; }
+/* '다시 하기' 단추(parts.jsx RetryButton): btn 체계 그대로 ↻ + 글자 한 단추. 도는 ↻ 도 멈춘 ↻ 와 같은 --sub 색(주 단추는 글자색).
+   실패 글 바로 오른쪽(FailRetry)에서는 줄 높이를 늘리지 않게 보이는 높이만 32 로 줄이고, 누르는 칸은 아래 44pt 목록의 ::after 로 44 를 지켜요. */
+.retry-btn:not(:is(.primary, .danger, .danger-solid, .danger-text)) > .icon-spin { color: var(--sub); }
+.fail-retry > .btn { min-height: 32px; margin-block: -6px; vertical-align: middle; }
 .icon-badge { position: absolute; top: .2rem; right: .1rem; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--r-pill); background: var(--badge); color: var(--badge-ink); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--rim-solid); font-variant-numeric: tabular-nums; }
 .icon-dot { position: absolute; top: .55rem; right: .55rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--rim-solid); } /* 회색 점 = 새 글만 있음(빨간 숫자는 .icon-badge) */
 
@@ -215,8 +215,8 @@ textarea { resize: none; }
 :root { --note-h: 0px; }
 :root:has(.app > .app-notice) { --note-h: 40px; } /* 한 줄 띠의 높이. 여러 줄로 늘어나면 MobileApp.jsx 가 실제 높이를 html 의 --note-h 로 덮어써요(PH-003) */
 .app > .app-notice { position: relative; z-index: 40; flex: none; min-height: calc(40px + var(--top)); padding: var(--top) calc(4px + var(--right)) 0 calc(var(--gut) + var(--left)); font-size: var(--fs-md); }
-.app > .app-notice .app-notice-refresh { position: relative; width: var(--tap); height: 40px; }
-.app > .app-notice .app-notice-refresh::after { content: ''; position: absolute; inset: -2px 0; } /* 띠 높이 40 안의 단추: 누르는 자리는 44(보이는 크기 그대로, PH-029) */
+.app > .app-notice .app-notice-refresh { position: relative; min-height: 32px; height: 32px; }
+.app > .app-notice .app-notice-refresh::after { content: ''; position: absolute; inset: -6px 0; } /* 띠 높이 40 안의 '↻ 새로고침'(btn sm): 보이는 높이 32, 누르는 자리는 44(PH-029) */
 /* 폰 폭에서는 안내 문장을 줄 수 제한 없이 끝까지 보여요(점검 R5: '네트워크를 확인하고 …', 전수 검사 PH-003: 두 줄 자르기라 로그인 화면 세 줄 문장이
    '문의해…'에서 잘리고 셋째 줄이 아래 여백에 반쯤 비쳤어요). 띠는 글 높이만큼 늘어나요. Mac 은 한 줄(appNotice.css) 그대로. */
 :is(.app, .m-auth) > .app-notice .app-notice-text { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; padding-block: 10px; text-wrap: pretty; word-break: keep-all; }
@@ -1709,9 +1709,9 @@ html.kb-fit .composer { padding-bottom: 8px; }
    보이는 크기는 그대로 두고, 작은 단추는 가운데를 맞춘 투명한 ::after 로 누르는 칸만 44×44 이상으로 넓혀요.
    ::after 를 이미 다른 데 쓰는 부품은 넣지 않아요(이 목록에 넣기 전에 확인). */
 :is(.chat-chip, .picked-chip, .rep-open, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
-  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go) { position: relative; }
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go, .fail-retry > .btn) { position: relative; }
 :is(.chat-chip, .picked-chip, .rep-open, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
-  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go)::after {
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .sec-empty .link-btn, .section-empty .link-btn, .ai-changed-go, .fail-retry > .btn)::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
 /* 파일 타일의 × 는 위 묶음의 position: relative 에 덮이지 않게 오른쪽 위 제자리로(점검 PX-E01). 누르는 칸은 묶음의 ::after(가운데 44×44) 그대로 */

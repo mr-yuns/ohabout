@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Icon, RetryIcon } from '../ui.jsx';
+import { FailRetry, Icon, Modal } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { whenText } from '../lib/format.js';
 import { contextFiles, contextRows, pickSince, selectedContext, sinceWaiting } from '../lib/channelUpdates.js';
@@ -94,7 +94,7 @@ function UpdatesDialog({ roomId, meId, entries, draft, attached, onAdd, onFiles,
       <button type="button" className="btn text" disabled={checking} onClick={onClose}>{t('common.cancel')}</button>
       <button type="button" className="btn primary" disabled={(!picks.length && !uploads.length) || !!result.issue || checking} onClick={add}>{t('ai.updates.add', { n: picks.length + uploads.length })}</button>
     </>}>
-    {error ? <p role="alert">{t('ai.updates.error')} <RetryIcon onClick={() => setRefresh(n => n + 1)} /></p>
+    {error ? <p role="alert"><FailRetry text={t('ai.updates.error')} onClick={() => setRefresh(n => n + 1)} /></p>
       : !messages ? <p role="status">{t('ai.updates.loading')}</p>
       : !rows.length && <p className="hint">{t('ai.updates.empty')}</p>}
     {stale && <p role="alert">{t('ai.updates.stale')}</p>}
