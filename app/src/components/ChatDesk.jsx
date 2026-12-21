@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStableCallback } from '../lib/useStableCallback.js';
 import '../chatDesk.css';
-import { Avatar, Empty, Icon, IconButton, LoadingText, Menu, MenuItem, RoomTile } from '../ui.jsx';
+import { Avatar, Empty, FailRetry, Icon, IconButton, LoadingText, Menu, MenuItem, RoomTile } from '../ui.jsx';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import ChatPreview from './ChatPreview.jsx';
 import HiddenDesk, { WorkMenuItems } from './HiddenDesk.jsx';
@@ -197,8 +197,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, online = n
       if (previewFailed(pane.active)) {
         return (
           <div className="chat-preview-wait" role="status">
-            <span>{t('chat.desk.loadFail', { kind: roomKind(kindOf(pane.active)) || '', name: nameOf(pane.active) })}</span>
-            <button type="button" className="link-btn" onClick={() => onRetryPreview(pane.active)}>{t('chat.desk.reload')}</button>
+            <FailRetry text={t('chat.desk.loadFail', { kind: roomKind(kindOf(pane.active)) || '', name: nameOf(pane.active) })} label={t('chat.desk.reload')} onClick={() => onRetryPreview(pane.active)} />
           </div>
         );
       }

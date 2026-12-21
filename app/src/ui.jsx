@@ -1,4 +1,5 @@
 import React, { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ownedNotice } from './lib/noticeOwner.js';
 import { sameProps } from './lib/sameProps.js';
 import { sentenceLines } from './lib/lines.js';
 import { createPortal } from 'react-dom';
@@ -131,7 +132,7 @@ export function useFocusTrap(ref, containFocus = false) {
     // 처음 포커스는 첫 입력칸·선택지로 갑니다. 닫기(×)와 제목 옆 도움말(?) 아이콘은 건너뜁니다(도움말에 주면 창을 열자마자 말풍선이 뜸).
     if (!box.contains(document.activeElement)) (firstFocusTarget([...box.querySelectorAll(FOCUSABLE)], box.querySelector('[data-autofocus]')) || box).focus?.();
     const onFocus = e => {
-      if (trapStack.at(-1) !== box || box.contains(e.target)) return;
+      if (trapStack.at(-1) !== box || box.contains(e.target) || ownedNotice(box)?.contains(e.target)) return;
       (box.querySelector('[data-autofocus]') || box).focus({ preventScroll: true });
     };
     if (containFocus) document.addEventListener('focusin', onFocus);
@@ -140,11 +141,21 @@ export function useFocusTrap(ref, containFocus = false) {
       // 맨 위 창은 연 순서가 아니라 화면에 그려진 순서로 정합니다(권한 확인 창은 먼저 떠 있어도 항상 맨 위).
       const top = trapStack.reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a));
       if (e.key !== 'Tab' || top !== box || document.activeElement?.closest?.('.menu')) return;
-      const items = [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      // 창이 품은 앱 맨 위 안내 띠(lib/noticeOwner.js)의 '↻ 새로고침'도 차례에 넣어요: 창 안 → 띠 → 창 안 처음.
+      // aria-owns 로 품은 띠는 화면 낭독기가 창의 맨 끝에 읽으니 Tab 차례도 같게 맨 뒤에 둬요(Shift+Tab 은 거꾸로).
+      const band = ownedNotice(box);
+      const visible = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      const items = [...visible(box), ...(band ? visible(band) : [])];
       if (!items.length) return void e.preventDefault();
       const first = items[0];
       const last = items[items.length - 1];
-      if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      const at = items.indexOf(document.activeElement);
+      if (!box.contains(document.activeElement) && !band?.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (band && at >= 0 && (band.contains(document.activeElement) || band.contains(items[at + (e.shiftKey ? -1 : 1)] || null))) {
+        // 띠와 창 사이를 오갈 때는 문서 순서(띠 다음은 창 밖의 다른 칸)가 아니라 위 차례로 옮겨요.
+        e.preventDefault();
+        items[(at + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
+      }
       else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
@@ -863,8 +874,8 @@ export const IconButton = memo(function IconButton({ label, children, active, ti
   return (
     <Tip text={tip} kbd={shown ? '' : shortcut} className={`icon-tip${tipClass ? ` ${tipClass}` : ''}`}>
       {(id) => (
-        <button type="button" className={`icon-btn${className ? ` ${className}` : ''}${active ? ' on' : ''}${shown ? ' busy' : ''}`} aria-label={label} aria-describedby={tip !== label ? id : undefined}
-          {...rest} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={onClick ? click : undefined}>
+        <button type="button" className={`icon-btn${className ? ` ${className}` : ''}${active ? ' on' : ''}${shown ? ' busy' : ''}`} aria-label={label}
+          {...rest} aria-describedby={[rest['aria-describedby'], tip !== label ? id : ''].filter(Boolean).join(' ') || undefined} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={onClick ? click : undefined}>
           {shown ? (spinIcon ? <i className="spin icon-spin" aria-hidden="true">{children}</i> : <i className="spin md" aria-hidden="true" />) : children}
         </button>
       )}
@@ -906,16 +917,46 @@ export function BusyButton({ busy = false, busyText = '', doneText = '', onClick
   );
 }
 
-// [다시 시도] 의 모양 하나(U-010): 실패 글 한 줄 + 바로 오른쪽 작은 글자 단추 [다시 시도](btn text sm).
-// 목록·칸을 불러오지 못했을 때, 당겨서 새로고침이 실패했을 때(PullRefresh), 저장·보내기가 실패한 자리에서 모두 이것을 씁니다.
-// 링크(.link)·회색 글·큰 단추로 다시 시도를 따로 만들지 않아요. 폰은 mobile/src/ui/parts.jsx 의 ErrorLine 이 같은 모양이에요.
-// onRetry 가 없으면 단추 없이 글만. retryLabel: 단추 이름을 바꿔야 할 때만(기본 '다시 시도'). className: 자리에 맞춘 여백용.
-export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
+// '다시 하기' 계열 단추 하나(2026-12-21 소유자: ↻ + 글자, 아이콘과 글자가 따로 눌리지 않는 한 단추).
+// 불러오기 실패의 다시 받기, 하던 일 다시 하기(다시 보내기·다시 하기·다시 받기 등), 오류 화면의 다시 시도가 모두 이 모양이에요.
+// 모양은 앱의 아이콘 + 글자 단추 관례 그대로(처음 설정의 '↻ 다시 확인': btn sm + Icon.Refresh). className 으로 기존 btn 크기·색(btn sm·btn·btn primary lg 등)을 골라요.
+// 처리 중에는 ↻ 가 돌고(.spin.icon-spin), 처리 함수가 동기여도 최소 표시 시간(BUSY_MIN_MS)만큼 돌며, 그동안·응답 전에는 다시 눌러도 한 번만 불러요.
+// children: 보이는 글자(단추 이름, 기본 '다시 시도'). busyText: 처리 중 글자(선택). describedBy: 실패 글의 id(화면 읽기가 무엇을 다시 하는지 함께 읽어요).
+// first: 처음 하는 일(아직 '다시'가 아님)이면 ↻ 없이 글자만, 처리 중엔 BusyButton 과 같은 .spin.sm. 한 번 한 뒤 first 를 끄면 같은 단추(포커스 그대로)에 ↻ 가 붙어요.
+// 처리 중에는 .busy 도 붙어 움직임 줄이기(↻ 가 멈춤)에서도 흐려진 모양으로 처리 중임을 보여요(styles.css). onError: 처리 함수의 오류(없으면 console.error).
+// 폰은 mobile/src/ui/parts.jsx 의 RetryButton.
+export function RetryButton({ children, onClick, onError, busy = false, busyText = '', first = false, className = 'btn sm', describedBy, type = 'button', ...rest }) {
   const { t } = useT();
+  const [shown, click] = useBusyClick(busy, async (e) => {
+    try { await onClick?.(e); } catch (err) { if (onError) onError(err); else console.error(err); }
+  });
+  const size = /\blg\b/.test(className) ? 16 : /\bsm\b/.test(className) ? 13 : 14;
+  const icon = first ? (shown ? <i className="spin sm" aria-hidden="true" /> : null)
+    : shown ? <i className="spin icon-spin" aria-hidden="true"><Icon.Refresh size={size} /></i> : <Icon.Refresh size={size} />;
+  return (
+    <button type={type} className={`${className} retry-btn${shown ? ' busy' : ''}`} {...rest} aria-describedby={describedBy} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={click}>
+      {icon}
+      {shown && busyText ? busyText : children ?? t('common.retry')}
+    </button>
+  );
+}
+
+// 칸·창·줄 안의 작은 내용을 못 읽었을 때(기준 B): 실패 글 + 같은 줄 끝 바로 오른쪽 '↻ 다시 시도' 단추(btn sm). 글과 단추를 한 덩어리(인라인)로
+// 묶어 부모가 flex 여도 단추가 실패 글 마지막 줄 끝에 붙어요. 단추의 aria-describedby 가 실패 글을 가리켜요.
+// 화면 전체 목록을 못 읽은 것(기준 A)은 앱 맨 위 안내 띠(useScreenFail)와 중립 한 줄이에요. label: 단추 글자(기본 '다시 시도').
+export function FailRetry({ text, label, onClick, disabled = false }) {
+  const id = useId();
+  return <span className="fail-retry"><span id={id}>{text}</span> <RetryButton disabled={disabled} describedBy={id} onClick={onClick}>{label}</RetryButton></span>;
+}
+
+// 실패 줄의 모양 하나(U-010): 실패 글 한 줄 + 바로 오른쪽 '↻ 다시 시도'(FailRetry).
+// onRetry 는 목록·칸을 불러오지 못했을 때의 다시 받기에만 줘요. 저장·보내기처럼 하던 일의 실패는 onRetry 없이 글만 두고, 다시 하는 단추는 그 일을 글자로 따로 둬요.
+// 당겨서 새로고침이 실패한 것은 여기가 아니라 앱 맨 위 안내 띠(AppNotice)가 알려요. 폰은 mobile/src/ui/parts.jsx 의 ErrorLine 이 같은 모양이에요.
+// retryLabel: 단추 글자를 바꿔야 할 때만(기본 '다시 시도'). className: 자리에 맞춘 여백용.
+export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
   return (
     <div className={`error-text error-line${className ? ` ${className}` : ''}`} role="alert">
-      <span>{sentenceLines(text)}</span>
-      {onRetry && <button type="button" className="btn text sm" onClick={onRetry}>{retryLabel || t('common.retry')}</button>}
+      {onRetry ? <FailRetry text={sentenceLines(text)} label={retryLabel} onClick={onRetry} /> : <span>{sentenceLines(text)}</span>}
     </div>
   );
 }

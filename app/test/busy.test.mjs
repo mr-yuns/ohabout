@@ -118,17 +118,17 @@ const AUDIT = [
   ['components/Home.jsx', /const pull = usePullRefresh\(onRefresh, \{ scrollRef: box, disabled: !onRefresh \|\| !!job \}\);/],
   // 당겨서 새로 고침은 제 표시(PullRefresh)가 있어 목록 머리의 다시 읽기 막대 없이(quiet) 읽습니다(움직임 점검).
   ['components/Home.jsx', /: Promise\.all\(\[readCheck\(true\), load\(true, false, true, true\), refreshAgentLimits\(\)\]\)\)\}/],
-  ['components/Home.jsx', /<BusyButton className=\"btn text sm\" onClick=\{\(\) => readCheck\(true\)\.then\(\(\) => load\(true\)\)\}>다시 확인<\/BusyButton>/],
+  ['components/Home.jsx', /<RetryButton onClick=\{\(\) => readCheck\(true\)\.then\(\(\) => load\(true\)\)\}>다시 확인<\/RetryButton>/], // '↻ + 글자' 한 단추(RetryButton 도 처리 중 ↻ 가 돎)
   ['components/Home.jsx', /<BusyButton className="btn sm primary" onClick=\{allowHome\}>이어 가기<\/BusyButton>/],
   ['components/SessionInfo.jsx', /const pull = usePullRefresh\(\(\{ silent \}\) => \(silent \? readGit\(\) : Promise\.all\(\[readGit\(\), mcp\.reload\(\)\]\)\)\);/],
   ['components/SessionInfo.jsx', /<IconButton label="이 작업 멈추기" busyLabel="멈추는 중" onClick=\{\(\) => stop\(task\)\}>/],
   // 사용량 줄의 ↻ 단추는 없앴어요(U-041): 작업 대화는 아래 끝에서 당기기(PullRefresh 가 진행을 보여요).
   ['components/AiChat.jsx', /usePullRefresh\(async \(\) => \{ await onRefresh\?\.\(\); setMeterReload\(\(n\) => n \+ 1\); \}/],
   ['components/AiChat.jsx', /<BusyButton className="btn sm" aria-describedby=\{id\} onClick=\{\(\) => api\.stop\(\)/],
-  ['components/AiChat.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => api\.retry\(/],
+  ['components/AiChat.jsx', /<RetryButton onClick=\{\(\) => api\.retry\(/],
   ['components/AiChat.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.saveText\(/],
   ['components/AiChat.jsx', /<BusyButton type="button" className="link-btn" onClick=\{\(\) => Promise\.resolve\(api\.memoryOpen/],
-  ['components/McpList.jsx', /<IconButton label="\{name\} 다시 연결" busy=\{busy === \(m\.id \|\| m\.name\)\} busyLabel="다시 연결하는 중"/],
+  ['components/McpList.jsx', /<RetryButton describedBy=\{`\$\{nameId\}-\$\{i\}`\} busy=\{busy === \(m\.id \|\| m\.name\)\} busyText="다시 연결하는 중"/],
   ['components/AppNotice.jsx', /aria-busy=\{busy \|\| undefined\} onClick=\{\(\) => \{ void press\(\); \}\}>\n\s*<i className=\{busy \? 'app-notice-icon spin icon-spin' : 'app-notice-icon'\}/],
   // 거절은 안전한 선택이라 보통 단추(최종 디자인 검토 B4: 두 앱 같은 [거절] [한 번 허용])
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn" onClick=\{\(\) => onAnswer\('deny'\)\}>\{req.kind === 'mentionReply' \? '공유 안 함' : '거절'\}<\/BusyButton>/],
@@ -149,7 +149,7 @@ const AUDIT = [
   ['components/FilePreview.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => source\.save\(file\)/],
   ['components/InfoPanel.jsx', /<IconButton className="member-dm" label="\{name\} 님에게 메시지 보내기" busyLabel="다이렉트 메시지를 여는 중"/],
   ['dialogs/BookmarksDialog.jsx', /<IconButton data-bm-remove label="북마크 해제" busyLabel="해제하는 중" onClick=\{\(\) => remove\(item\)\}>/],
-  ['components/Auth.jsx', /<BusyButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/BusyButton>/],
+  ['components/Auth.jsx', /<RetryButton className="btn primary lg au-go" busyText="연결하는 중" onClick=\{\(\) => onRetry\(\)\}>지금 다시 시도<\/RetryButton>/],
   ['dialogs/Settings.jsx', /<BusyButton className="btn primary" disabled=\{!dirty \|\| !name\.trim\(\)\} onClick=\{saveProfile\}>저장<\/BusyButton>/],
   // 지운 자료는 되살릴 수 없어 위험 단추(btn danger)로 둡니다(docs/design/screens/settings.md).
   // 확인을 받은 뒤에만 처리 중(busy={wiping}): 확인 창이 떠 있는 동안 스피너가 돌지 않게(r6)

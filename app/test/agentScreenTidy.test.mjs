@@ -163,7 +163,7 @@ test('서비스 봇 실패 실행(U-054): 까닭 한 줄 + 가장 최근 실패�
   assert.match(home, /\{r\.state === 'failed' && \(\n\s*<div className="svc-run-fail" role="note">/);
   assert.match(home, /<span>\{failText\(r\.error \|\| 'run_error'\)\}<\/span>/);
   assert.match(home, /const lastFailedId = ended\[0\]\?\.state === 'failed' \? ended\[0\]\.id : null;/);
-  assert.match(home, /onClick=\{\(\) => onRetryRun\(\)\}><Icon\.Refresh size=\{12\} \/>다시 시도<\/button>/);
+  assert.match(home, /onClick=\{\(\) => onRetryRun\(\)\}>다시 시도<\/RetryButton>/); // '↻ + 글자' 한 단추
   assert.match(src('src/components/ServiceBots.jsx'), /onRetryRun=\{\(\) => runNow\(bot, svc, toast, /);
 });
 
@@ -200,12 +200,12 @@ test('연결 카드의 부르는 법 칩은 한 줄(U-057)', async () => {
   assert.match(css, /span\.svc-copy code \{[^}]*white-space: nowrap;/);
 });
 
-test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 부르기] 없음, ↻ 는 남김', () => {
+test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 부르기] 없음, \'↻ 새로고침\' 은 남김', () => {
   // 플랫폼 줄은 PlatformRows.jsx 하나(채널 봇·작업 공간), ↻ 는 입력칸 칩 칸의 왼쪽 머리(AiOptionsPanel.jsx)에
   assert.match(src('src/components/PlatformRows.jsx'), /const now = k === current && !following;/);
   const chip = src('src/components/BotChip.jsx');
   assert.doesNotMatch(chip, /onAskBot|<Icon\.At /);
-  assert.match(src('src/components/AiOptionsPanel.jsx'), /className="mode-refresh" onClick=\{platforms\.recheck\}/);
+  assert.match(src('src/components/AiOptionsPanel.jsx'), /<RetryButton className="btn sm mode-refresh" busy=\{platforms\.checking\} onClick=\{platforms\.recheck\}>새로고침<\/RetryButton>/); // '↻ 새로고침' 한 단추
   assert.match(src('src/components/AiChat.jsx'), /recheck: platform\?\.items \? \(\) => runCheck\(true\) : null,/);
 });
 

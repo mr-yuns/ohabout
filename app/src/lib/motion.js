@@ -46,7 +46,7 @@ function ghostOf(node, kind, ms) {
     }
     if (el.tagName === 'CANVAS') { try { g.getContext('2d')?.drawImage(el, 0, 0); } catch {} }
     // 복제본은 "열린 창·메뉴"로 읽히면 안 됩니다(포커스·단축키가 [aria-modal]·[role=menu] 로 열린 창을 찾음).
-    for (const a of ['id', 'data-autofocus', 'role', 'aria-modal']) g.removeAttribute?.(a);
+    for (const a of ['id', 'data-autofocus', 'role', 'aria-modal', 'aria-owns']) g.removeAttribute?.(a);
   });
   // 창 위에 겹쳐 뜬 창(닫을까요? 확인 등)은 함께 닫히면 제 복제본을 따로 남깁니다. 아래 창의 복제본에서 빼야 같은 카드·배경이 두 겹으로 남지 않습니다.
   if (kind === 'overlay') stripNested(ghost);

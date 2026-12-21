@@ -2,7 +2,7 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, Field, Header, HelpFold, Icon, NavRow, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Spinner, Switch, errorText, haptic, putPhoto, usePull, useScreenFail } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, FailRetry, Field, Header, HelpFold, Icon, NavRow, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Spinner, Switch, errorText, haptic, putPhoto, usePull, useScreenFail } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
@@ -216,7 +216,8 @@ export function DefaultPlatformSection({ room, user, shared, toast }) {
           {[...sheetPlatformIds(CHAT_PLATFORM_IDS, macAis, platform), 'none'].map((id) => (
             <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} hint={id === platform && gone ? t('settings.bot.platformDisconnected', { name: platformName(id) }) : undefined} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
           ))}
-          {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={t('common.retry')} chevron={false} onClick={() => loadAis(true)} /> : null}
+          {/* Mac 의 플랫폼 목록을 받지 못함: 줄을 누르면 다시 받아요. 오른쪽은 글자 대신 ↻(2026-12-21 소유자: 글자 다시 시도 단추 없이 아이콘) */}
+          {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={<Icon.Refresh size={18} />} chevron={false} onClick={() => loadAis(true)} /> : null}
         </Section>
       </Sheet>
     </>
@@ -753,14 +754,15 @@ export function AccountDeletionPage({ room, onBack, onGo }) {
           <p>{t('account.deletion.cardDesc2')}</p>
         </div>
       </Section>
-      {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
+      {/* 넘길 권한 목록을 읽지 못함(handoffs 가 아직 없음): 실패 글 옆 ↻ 로 다시 읽어요(Mac 계정 삭제 창과 같음, 2026-12-21 소유자: 글자 다시 시도 단추 없이 아이콘) */}
+      {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {handoffs === null && !uncertain ? <FailRetry text={problem} onClick={load} /> : problem}</p> : null}
       {notice ? <p className="lead-note" role="status">{notice}</p> : null}
       {uncertain ? (
         <div className="page-actions">
           <Busy className="btn wide" onClick={check} onError={(error) => setProblem(errorText(error))}>{t('account.deletion.checkResult')}</Busy>
         </div>
       ) : handoffs === null ? (
-        problem ? <div className="page-actions"><Busy className="btn wide" onClick={load}>{t('common.retry')}</Busy></div> : <Skeleton rows={3} kind="rows" />
+        problem ? null : <Skeleton rows={3} kind="rows" />
       ) : handoffs.length ? (
         <>
           <Section title={t('account.deletion.handoffTitle')} footer={t('mobile.me.delPullHint')}>

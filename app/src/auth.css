@@ -449,7 +449,7 @@
 .au-resendrow { display: flex; justify-content: flex-end; margin-top: 6px; }
 .au-scroll > .au-links { margin-top: 16px; }
 /* 연결 문제 안내 띠(AppNotice): 앱 안과 같은 모양, 창 맨 위 신호등 오른쪽(카드 위 52px 자리 안) */
-.auth.au-shell > .app-notice { position: absolute; z-index: 3; top: 8px; left: 96px; right: 16px; height: 36px; padding: 0 2px 0 14px; border-radius: var(--r-ctl); border: 1px solid color-mix(in srgb, var(--warn-ink) 24%, transparent); box-shadow: var(--shadow-chrome); font-size: var(--fs-ui); }
+.auth.au-shell > .app-notice { position: absolute; z-index: 3; top: 8px; left: 96px; right: 16px; height: 36px; padding: 0 4px 0 14px; border-radius: var(--r-ctl); border: 1px solid color-mix(in srgb, var(--warn-ink) 24%, transparent); box-shadow: var(--shadow-chrome); font-size: var(--fs-ui); }
 /* 승인 대기: '승인되면 자동으로 로그인돼요' 한 줄 + 도는 ↻ */
 .au-autolog { margin-top: 0; }
 .au-autolog .icon-spin { color: var(--accent-ink); }

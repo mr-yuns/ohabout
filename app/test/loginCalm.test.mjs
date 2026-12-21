@@ -8,7 +8,7 @@ const css = readFileSync(new URL('../src/auth.css', import.meta.url), 'utf8');
 
 test('연결 문제(offline·server_busy·not_room_server)는 폼 안 빨간 글·[다시 시도] 대신 맨 위 안내 띠 + ↻(같은 요청 다시)', () => {
   assert.match(auth, /const CONN_NOTE = \{ offline: 'nav\.app\.conn\.offline', server_busy: 'core\.conn\.busy', not_room_server: 'core\.conn\.notRoomServer' \};/);
-  assert.match(auth, /<AppNotice notice=\{note\} onRefresh=\{onRetry\} icon=\{<Ico n="refresh" s=\{16\} \/>\} className="no-drag" \/>/);
+  assert.match(auth, /<AppNotice notice=\{note\} onRefresh=\{onRetry\} icon=\{<Ico n="refresh" s=\{13\} \/>\} className="no-drag" \/>/);
   assert.match(auth, /note=\{connNote\} onRetry=\{\(\) => submit\(\{ preventDefault\(\) \{\} \}\)\}/);
   assert.equal((auth.match(/\{error && !connNote && <Err/g) || []).length, 2, '로그인·가입 폼과 인증번호 단계 모두');
   assert.doesNotMatch(auth, /au-retry|RETRYABLE|common\.retry/);

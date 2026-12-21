@@ -1,6 +1,7 @@
 import React from 'react';
 import { copyLabel, useCopy } from '../lib/copy.js';
 import { useT } from '../lib/i18n.jsx';
+import { RetryButton } from '../ui.jsx';
 
 // 서버의 글을 확인한 뒤에만 편집 기준을 바꿔요. 입력칸에는 작성 중인 글을 그대로 둡니다.
 export default function MemoConflict({ base, latest, onRebase, onReload }) {
@@ -14,7 +15,7 @@ export default function MemoConflict({ base, latest, onRebase, onReload }) {
         <button type="button" className="btn sm" onClick={() => onRebase(latest)}>{t('chat.memo.continue')}</button>
       </> : <>
         <small>{t('chat.memo.checkLatest')}</small>
-        <button type="button" className="btn sm" onClick={onReload}>{t('chat.desk.reload')}</button>
+        <RetryButton onClick={onReload}>{t('chat.desk.reload')}</RetryButton>
       </>}
     </div>
   );

@@ -5,7 +5,7 @@
 // - [아니요]는 서버에 바로(주인·묻는 중인지는 서버가 확인) 보내요. Mac 이 꺼져 있어도 돼요.
 // 상태가 바뀌어도 머리·제목·요약은 제자리이고 맨 아래 줄(단추 ↔ 상태)만 바뀌어요.
 import React, { useEffect, useRef, useState } from 'react';
-import { Busy, Icon, errorText } from './parts.jsx';
+import { Busy, Icon, RetryButton, errorText } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { handoffCard, handoffErrorText, handoffRoomText, handoffRowView, handoffText, shareText } from '@core/botHandoff.mjs';
 import { openButtons, wsText } from '@core/workspaceText.mjs';
@@ -97,7 +97,7 @@ export function HandoffEntry({ e, remote, roomId, place = null, toast }) {
       <span className="ai-handoff-note">
         {h.requester ? <span>{handoffText(t).entryFrom(h.requester)}</span> : null}
         {view.text ? <span className="hint">{view.text}</span> : null}
-        {canRetry ? <Busy className="btn sm" onError={fail} onClick={async () => { const r = await remote.ws.handoffRetry(roomId, e.id); toast?.(r?.started ? handoffText(t).started : handoffText(t).cancelled); }}>{t('chat.handoff.retry')}</Busy> : null}
+        {canRetry ? <RetryButton onError={fail} onClick={async () => { const r = await remote.ws.handoffRetry(roomId, e.id); toast?.(r?.started ? handoffText(t).started : handoffText(t).cancelled); }}>{t('chat.handoff.retry')}</RetryButton> : null}
       </span>
     );
   }

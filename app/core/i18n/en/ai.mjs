@@ -460,7 +460,6 @@ export default {
     ringLabel: 'History length {pct}%, usage menu',
     usage: 'Usage',
     limits: 'Usage limits',
-    usageRefresh: 'Refresh usage',
     modelChecking: 'Checking the model. Try again in a moment.',
     noPlanMode: "Plan mode isn't available in this Codex.",
     noFast: "This model doesn't support fast replies.",

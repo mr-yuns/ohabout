@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon, Modal, Select, Toggle } from '../ui.jsx';
+import { BusyButton, Icon, Modal, RetryButton, Select, Toggle } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { copyText } from '../lib/copy.js';
 import { agoText } from '../lib/serviceBots.js';
@@ -160,7 +160,9 @@ function InstallLine({ bot, app, onToast, onReload, compact = false }) {
   return (
     <div className={`svc-conn-band ${app?.revoked ? 'bad' : 'warn'}`} role="status">
       <Icon.Info size={13} /><span>{app?.revoked ? t('bots.svcSl.revoked') : t('bots.svcSl.finish')}</span>
-      <BusyButton className="btn sm primary" busy={busy === 'install'} onClick={install}>{app?.revoked ? t('bots.svcSl.reinstall') : t('bots.svcSl.installBtn')}</BusyButton>
+      {app?.revoked
+        ? <RetryButton className="btn sm primary" busy={busy === 'install'} onClick={install}>{t('bots.svcSl.reinstall')}</RetryButton>
+        : <BusyButton className="btn sm primary" busy={busy === 'install'} onClick={install}>{t('bots.svcSl.installBtn')}</BusyButton>}
       {!app?.revoked && <button type="button" className="btn sm text" disabled={!!busy} onClick={() => admin(true)}>{t('bots.svcSl.askedAdmin')}</button>}
     </div>
   );
@@ -239,7 +241,7 @@ export function SlackBotBody({ bot, slBot, onToast, onReload }) {
     return (
       <div className="svc-conn-band bad" role="alert">
         <Icon.Info size={13} /><span>{t('bots.svcSl.noApp')}</span>
-        <BusyButton className="btn sm" busy={busy === 'remake'} onClick={remake}>{t('bots.svcSl.remake')}</BusyButton>
+        <RetryButton busy={busy === 'remake'} onClick={remake}>{t('bots.svcSl.remake')}</RetryButton>
       </div>
     );
   }

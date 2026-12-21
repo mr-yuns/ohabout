@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BusyButton, Confirm, Field, Modal, Seg } from '../ui.jsx';
+import { BusyButton, Confirm, Field, Modal, RetryButton, Seg } from '../ui.jsx';
 import { inputValue, remindFromInput, remindWhen } from '../lib/reminders.js';
 import { scheduleChoices } from '../lib/scheduled.js';
 import { useT } from '../lib/i18n.jsx';
@@ -68,7 +68,9 @@ export function ScheduledListDialog({ items, onClose, onSendNow, onBack, onDelet
                   <span className="bookmark-body">{item.text}</span>
                   {item.state === 'failed' && item.error && <span className="error-text">{item.error}</span>}
                 </div>
-                <BusyButton className="btn sm" disabled={sending} onClick={() => onSendNow(item)}>{item.state === 'failed' ? t('chat.schedule.resend') : t('chat.schedule.sendNow')}</BusyButton>
+                {item.state === 'failed'
+                  ? <RetryButton disabled={sending} onClick={() => onSendNow(item)}>{t('chat.schedule.resend')}</RetryButton>
+                  : <BusyButton className="btn sm" disabled={sending} onClick={() => onSendNow(item)}>{t('chat.schedule.sendNow')}</BusyButton>}
                 <BusyButton className="btn sm text" disabled={sending} onClick={() => onBack(item)}>{t('chat.schedule.back')}</BusyButton>
                 <button type="button" className="btn sm text" disabled={sending} onClick={() => setDropAsk(item)}>{t('common.delete')}</button>
               </li>

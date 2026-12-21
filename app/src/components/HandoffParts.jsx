@@ -3,7 +3,7 @@
 // - 답 줄(type 'ai', handoff): [채널에 공유]·[다이렉트 메시지에 공유](방 종류로, core/roomTerms.mjs) → 고칠 수 있는 상자 → [올리기]. 메인이 비밀값 검사를 거쳐 넘기기 카드의 답글로 올리고 카드를 done 으로 바꿔요.
 //   넘긴 차례의 답은 다른 [대화에 공유]·[질문으로 보내기] 길로 나가지 않아요(AiChat 이 그 단추를 숨김).
 import React, { useState } from 'react';
-import { AutoTextarea, BusyButton, Chip, Icon } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, Icon, RetryButton } from '../ui.jsx';
 import { handoffErrorText, handoffRoomText, handoffRowView, handoffText, shareText } from '../../core/botHandoff.mjs';
 import { activityPlainText } from '../../core/activityRequest.mjs';
 import './handoff.css';
@@ -31,7 +31,7 @@ export function HandoffMeNote({ e, roomId, working = false, onToast }) {
     <div className="ai-me-note handoff-entry">
       {h.requester && <span>{handoffText(t).entryFrom(h.requester)}</span>}
       {view.text && <span className="hint">{view.text}</span>}
-      {canRetry && <BusyButton className="btn sm" busy={busy} onClick={retry}>{t('chat.handoff.retry')}</BusyButton>}
+      {canRetry && <RetryButton busy={busy} onClick={retry}>{t('chat.handoff.retry')}</RetryButton>}
     </div>
   );
 }

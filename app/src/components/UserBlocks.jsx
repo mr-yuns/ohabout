@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
-import { Avatar } from '../ui.jsx';
+import { Avatar, FailRetry } from '../ui.jsx';
+import { useScreenFail } from '../lib/appNotice.js';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
 import './reports.css';
@@ -64,10 +65,12 @@ function BlockButton({ person, blocked, api, onChanged }) {
   );
 }
 
-export function ProfileBlockAction({ person, api }) {
+// Retry: 실패 글 + 바로 오른쪽 ↻ 부품(기본 Mac FailRetry). 폰 프로필은 폰의 FailRetry 를 넘겨요(같은 모양, 폰 크기).
+export function ProfileBlockAction({ person, api, Retry = FailRetry }) {
   const { t } = useT();
   const { items, setItems, error, reload } = useUserBlocks(api);
-  if (error) return <button type="button" className="btn" onClick={reload}>{t('misc.block.recheck')}</button>;
+  // 차단 상태를 못 읽음(기준 B): 중립 실패 글 + 바로 오른쪽 ↻. ↻ 이름은 Mac 프로필 메뉴의 [차단 상태 다시 확인]과 같아요.
+  if (error) return <p className="hint" role="alert"><Retry text={t('misc.block.checkFail')} label={t('misc.block.recheck')} onClick={reload} /></p>;
   if (!items) return null;
   const blocked = items.some((item) => item.userId === person.userId);
   return <BlockButton person={person} blocked={blocked} api={api}
@@ -81,15 +84,17 @@ export function BlockedUsers({ api }) {
 // 자료를 받아 그리는 부분(시험에서 자료를 채워 그릴 수 있게 따로 둠)
 export function BlockedList({ api, items, setItems, error, reload, refresh }) {
   const { t } = useT();
-  // 목록 새로 고침은 위로 당겨서. 처음 읽기에 실패했을 때의 [다시 불러오기]는 실패한 것 다시 시도라 그대로 둡니다.
+  // 목록 새로 고침은 위로 당겨서. 처음 읽기에 실패해 보일 목록이 없으면(기준 A, 폰 차단한 사용자와 같음) 까닭과 ↻ 는 앱 맨 위 안내 띠, 목록 자리는 중립 한 줄.
   const pull = usePullRefresh(refresh);
+  const screenFail = !!error && !items?.length;
+  useScreenFail(screenFail ? failureText(t, error) : '', reload);
   return (
     <section className="reports-wrap" aria-label={t('misc.block.aria')}>
       <PullRefresh pull={pull} />
       <div className="reports-list">
-        {error ? <><p className="report-error" role="alert">{failureText(t, error)}</p><button type="button" className="btn" onClick={reload}>{t('misc.block.reload')}</button></> : null}
+        {screenFail ? <p className="hint">{t('misc.notice.notLoaded')}</p> : error ? <p className="report-error" role="alert">{failureText(t, error)}</p> : null}
         {!items && !error ? <p role="status"><LoadingText /></p> : null}
-        {items && !items.length ? <p className="list-empty">{t('misc.block.empty')}<span>{t('misc.block.emptyHint')}</span></p> : null}
+        {items && !items.length && !error ? <p className="list-empty">{t('misc.block.empty')}<span>{t('misc.block.emptyHint')}</span></p> : null}
         {items?.map((person) => (
           <article className="report-card block-card" key={person.userId}>
             <div className="rep-head"><Avatar id={person.userId} name={person.name} /><div className="rep-lt"><strong>{person.name}</strong><small>{t('misc.block.hiding')}</small></div></div>

@@ -9,7 +9,7 @@ import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { copyText } from '@app/lib/copy.js';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { AutoTextarea, Avatar, Busy, Header, HelpFold, Icon, IconButton, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
+import { AutoTextarea, Avatar, Busy, Header, HelpFold, Icon, IconButton, RetryButton, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
 import { byRecent } from './navLists.js';
 import { ASK_WAIT_MS, answerBlocks, askProgressKey, askErrorText, askNoticeText, handoffText, shareText } from './ask.js';
@@ -221,7 +221,7 @@ export default function Ask({ c, question, spaceId, status }) {
               <div className="ak-a ak-err" role="alert">
                 <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>{t('ai.ask.failedTitle')}</b></div>
                 <p>{tn.why || askErrorText({})}</p>
-                <div className="ak-acts"><button type="button" className="btn sm primary" onClick={() => { haptic('tap'); void run(tn.key, tn.q); }}>{t('ai.ask.retry')}</button><button type="button" className="btn sm" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('mobile.search.checkHow')}</button></div>
+                <div className="ak-acts"><RetryButton className="btn sm primary" onClick={() => run(tn.key, tn.q)}>{t('ai.ask.retry')}</RetryButton><button type="button" className="btn sm" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('mobile.search.checkHow')}</button></div>
               </div>
             )}
             {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpen={openSource} onCopy={copyAnswer} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}

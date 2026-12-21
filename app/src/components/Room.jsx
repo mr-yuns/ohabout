@@ -9,7 +9,7 @@ import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { useBusyHold } from '../lib/busyBar.js';
 import FlowBar from './FlowBar.jsx';
-import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, WorkSpin, useEscape } from '../ui.jsx';
+import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RetryButton, RoomTile, WorkSpin, useEscape } from '../ui.jsx';
 import { LINE_DOT } from '../lib/flow.js';
 import { revealDecision } from '../lib/decisionView.js';
 import { dayLabel, progressText, shortWhen, dupNameSet, supportsAgentWork } from '../lib/format.js';
@@ -104,12 +104,13 @@ export function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold })
 }
 
 // 입력칸 위 한 줄 안내(두 줄 글 + 오른쪽 동작). 접을 수 있는 안내(dismissible)에만 오른쪽 끝에 ×(접기)가 붙습니다.
-function Banner({ tone, text, action, onAction, dismissible, onDismiss }) {
+// retry: 동작이 '다시 하기'면 '↻ + 글자' 한 단추(RetryButton)로 그려요.
+function Banner({ tone, text, action, onAction, dismissible, onDismiss, retry = false }) {
   const { t } = useT();
   return (
     <div className={`notice slim${tone ? ` ${tone}` : ''}`}>
       <span>{sentenceLines(text)}</span>
-      {action && <button className="btn text sm" onClick={onAction}>{action}</button>}
+      {action && (retry ? <RetryButton onClick={onAction}>{action}</RetryButton> : <button className="btn text sm" onClick={onAction}>{action}</button>)}
       {dismissible && <button type="button" className="icon-btn banner-x" aria-label={t('chat.room.fold')} title={t('chat.room.fold')} onClick={onDismiss}><Icon.Close size={14} /></button>}
     </div>
   );
@@ -1023,7 +1024,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onSpaceO
           : (newBelow || snap.hasNewer) ? <button className="new-pill" aria-label={t('chat.room.toLatestAria')} onClick={toBottom}>{t('chat.room.toLatest')}<Icon.Down size={12} /></button>
           : away && <button type="button" className="to-bottom" aria-label={t('ai.chat.toBottom')} title={t('ai.chat.toBottom')} onClick={toBottom}><Icon.Down size={18} /></button>}
         {guideRetry && canPost && (
-          <Banner tone="warn" text={t('chat.room.guideSaveFailed')} action={t('common.retry')} onAction={onGuideRetry} dismissible onDismiss={onGuideRetryDismiss} />
+          <Banner tone="warn" text={t('chat.room.guideSaveFailed')} action={t('common.retry')} retry onAction={onGuideRetry} dismissible onDismiss={onGuideRetryDismiss} />
         )}
         {banners.map((b) => {
           if (b.kind === 'key-wait') return (

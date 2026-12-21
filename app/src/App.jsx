@@ -4038,7 +4038,7 @@ export default function App() {
         onCreate={() => setOverlay({ type: 'newSpace', parentId: space && !space.isDefault && space.canManage ? space.id : null })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })}
         onLeave={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'leave' })} onDelete={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id, ask: 'delete' })} /></ErrorBoundary>}
       {/* 앱 맨 위 안내 띠 하나: 위 막대 바로 아래 창 폭(별도 창은 맨 위). 연결 끊김·새로고침 실패를 한 줄 + ↻ 로(shell.css .app-notice) */}
-      <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={16} />} />
+      <AppNotice notice={appNotice} onRefresh={noticeRefresh} icon={<Icon.Refresh size={13} />} />
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={agentTaskCount}
         onList={railList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users', focus: 'requests' })}

@@ -37,7 +37,7 @@
    보이는 동안 --note-h(띠 36 + 아래 8)만큼 본문·목록·설정 화면·알림 줄이 내려가요. 설정 화면·창(대화상자)이 열려 있어도 그 위에 보여요. */
 :root { --note-h: 0px; --toast-top: calc(var(--top-h) + var(--note-h) + 4px); } /* 알림 줄(ui/toast.css)은 위 막대·안내 띠 바로 아래 가운데 */
 :root:has(.app-notice) { --note-h: 44px; }
-.app > .app-notice { position: fixed; z-index: 55; top: var(--top-h); left: 16px; right: 8px; height: 36px; padding: 0 2px 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--rim); box-shadow: var(--shadow-chrome); font-size: var(--fs-ui); }
+.app > .app-notice { position: fixed; z-index: 55; top: var(--top-h); left: 16px; right: 8px; height: 36px; padding: 0 4px 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--rim); box-shadow: var(--shadow-chrome); font-size: var(--fs-ui); }
 .app > .app-notice.warn { border-color: color-mix(in srgb, var(--warn-ink) 24%, transparent); }
 .app.popout > .app-notice { top: calc(var(--gap-card) + 1px); left: 88px; right: calc(var(--gap-card) + 1px); } /* 별도 창: 위 막대가 없어 맨 위, 신호등 오른쪽 */
 .app.popout { padding-top: calc(var(--gap-card) + 1px + var(--note-h)); }

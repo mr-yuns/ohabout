@@ -75,7 +75,7 @@ test('스피너는 .spin 하나: 글줄·단추는 md, 넓은 빈 자리는 lg, 
   assert.match(read('mobile.css'), /\.btn\[aria-busy="true"\]:disabled \{ opacity: 1; \}/);
   assert.match(read('ui/parts.jsx'), /busyState\(\{ onChange: setBusy \}\)/, 'Mac 단추와 같은 최소 표시 400ms(@app/lib/busy.js)');
   // 연결 안 됨 화면(Auth.jsx Offline, Mac 연결 화면과 같은 문구)의 [지금 다시 시도]는 앱의 boot 를 다시 불러요.
-  assert.match(read('ui/Auth.jsx'), /<Busy className="btn primary lg wide" onClick=\{onRetry\}>\{t\('auth\.connect\.retryNow'\)\}<\/Busy>/);
+  assert.match(read('ui/Auth.jsx'), /<RetryButton className="btn primary lg wide" onClick=\{onRetry\}>\{t\('auth\.connect\.retryNow'\)\}<\/RetryButton>/); // '↻ 지금 다시 시도' 한 단추(처리 중 ↻ 가 돎)
   assert.match(read('ui/MobileApp.jsx'), /<Offline room=\{room\} tries=\{offlineTries\} onRetry=\{boot\}/);
   assert.equal(ko('auth.connect.retryNow'), '지금 다시 시도');
   assert.match(read('ui/MobileApp.jsx'), /useShownWhile\(phase === 'boot', \{ delay: 1000 \}\)/, '시작 화면은 정지 로고, 1초 뒤에야 스피너');

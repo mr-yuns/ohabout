@@ -80,7 +80,7 @@
    "5시간 한도 ···· 42%" · 가는 막대 · 흐린 다시 채워지는 때 */
 .limit-sheet-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .limit-sheet-head .sheet-title { flex: 1; min-width: 0; }
-.limit-refresh { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--sub); }
+.limit-refresh { flex: none; } /* '↻ 새로고침'(RetryButton, btn sm, 누르는 칸 44) */
 .limit-group { margin: 0 0 12px; padding: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .limit-group-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
 .limit-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -7,7 +7,7 @@ import { confirmAction } from '@app/lib/confirmText.js';
 import { dateText, shortWhen, whenText } from '@app/lib/format.js';
 import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '@app/lib/feedback.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, Icon, NavRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, Icon, NavRow, RetryButton, Section, Sheet, SheetAction, Skeleton, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
 import { Page } from './Me.jsx';
 import { useFadeEdges } from './ChatGroups.jsx';
 import './orgAdmin.css';
@@ -438,7 +438,7 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
           {item.issueUrl && ['created', 'closed'].includes(item.issueState) ? (
             <button type="button" className="btn sm fa-issue" onClick={() => window.room.openExternal(item.issueUrl)}>{`${github ? 'GitHub' : 'GitLab'} #${item.issueIid}`}<Icon.Out size={14} /></button>
           ) : null}
-          {item.issueState === 'failed' ? <div className="fa-issue-fail"><span className="nav-warn">{t('chat.feedback.issueFail')}{item.issueError ? ` ${item.issueError}` : ''}</span><Busy className="btn sm" onClick={retryIssue} onError={fail}>{t('common.retry')}</Busy></div> : null}
+          {item.issueState === 'failed' ? <div className="fa-issue-fail"><span className="nav-warn">{t('chat.feedback.issueFail')}{item.issueError ? ` ${item.issueError}` : ''}</span><RetryButton onClick={retryIssue} onError={fail}>{t('common.retry')}</RetryButton></div> : null}
           <pre className="fa-body">{item.body}</pre>
           {item.files.length ? <p className="fa-meta"><Icon.Clip size={14} /> {t('chat.feedback.attached', { n: item.files.length })} · {t('mobile.admin.filesOnMac')}</p> : null}
         </article>

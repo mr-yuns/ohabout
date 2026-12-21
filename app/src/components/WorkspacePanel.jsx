@@ -5,7 +5,7 @@ import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_MIN_HOME, INFO_PANE_W } from '../lib/sessionInfo.js';
-import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, SlideGroup, Tip, Toggle, WorkSpin } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RetryButton, Select, SlideGroup, Tip, Toggle, WorkSpin } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
@@ -113,7 +113,7 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
           )}
           {e.share && <p className="hint">{t('workspace.ans.oldKept')}</p>}
           <div className="share-actions">
-            <BusyButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.retrying')} onClick={() => review('retry')}>{t('workspace.ans.retry')}</BusyButton>
+            <RetryButton className="btn primary sm" busy={busy} busyText={t('workspace.ans.retrying')} onClick={() => review('retry')}>{t('workspace.ans.retry')}</RetryButton>
           </div>
         </>
       ) : pending ? (
@@ -699,7 +699,7 @@ export default function AiPanel({ visible = true, currentDeferredId, brief = nul
             <div className="ws-fail" role="alert">
               <Icon.Alert size={14} />
               <span>{sentenceLines(t('workspace.collaboration.failed'))}</span>
-              <BusyButton className="btn sm" onClick={() => window.room.wsOpen(room.id, false).then(readWs).catch(e => onToast?.(e.message, null, 'error'))}>{t('common.retry')}</BusyButton>
+              <RetryButton onClick={() => window.room.wsOpen(room.id, false).then(readWs).catch(e => onToast?.(e.message, null, 'error'))}>{t('common.retry')}</RetryButton>
             </div>
           )}
           {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}

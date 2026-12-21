@@ -3,7 +3,7 @@
 //  - ConsultAnswer: 받은 협의 요청 질문 카드 안의 답 칸. 받는 사람만 안을 고르고 답하며, 다른 사람은 기다림만, 보낸 사람은 기한이 지나면 다시 묻기를 봐요.
 // 보내는 길: window.room.flowConsultSend / flowConsultDiscard / flowConsultAnswer / flowConsultReask (api 로 바꿔 끼울 수 있음).
 import React, { useState } from 'react';
-import { AutoTextarea, BusyButton, Chip } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, RetryButton } from '../ui.jsx';
 import { EvidenceChips } from './FlowBrief.jsx';
 import { useT } from '../lib/i18n.jsx';
 
@@ -173,7 +173,7 @@ export function ConsultAnswer({ roomId, m, user, members = [], state = 'open', o
                 {(members || []).filter((x) => !x.disabled && x.userId !== user?.id && x.userId !== target).map((x) => <option key={x.userId} value={x.userId}>{x.name}</option>)}
               </select>
             </label>
-            <BusyButton className="btn sm" busy={busy === 'reask'} busyText={t('flow.briefUi.sending')} disabled={!!busy || !reaskTo} onClick={() => reask()}>{t('flow.consult.reask')}</BusyButton>
+            <RetryButton className="btn sm" busy={busy === 'reask'} busyText={t('flow.briefUi.sending')} disabled={!!busy || !reaskTo} onClick={() => reask()}>{t('flow.consult.reask')}</RetryButton>
           </div>
         )}
       </div>

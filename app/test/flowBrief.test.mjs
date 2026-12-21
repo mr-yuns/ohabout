@@ -380,7 +380,7 @@ test('흐름: 형식 답이 앞 글 조각에 있고 답 글이 맺음말뿐이�
 test('화면: 영구 실패면 진행 현황의 내 줄에 [다시] 대신 안내를 보인다', () => {
   const panel = read('src/components/FlowPanel.jsx');
   assert.match(panel, /const planFixWhy = planFailed && flow\?\.planFailedWhy/);
-  assert.match(panel, /\{p\.me && planFailed && !planFixWhy && p\.state !== 'tasks' && p\.state !== 'pass' && canAi && <button/);
+  assert.match(panel, /\{p\.me && planFailed && !planFixWhy && p\.state !== 'tasks' && p\.state !== 'pass' && canAi && <RetryButton/);
   assert.match(panel, /\{p\.me && planFixWhy && p\.state !== 'tasks' && p\.state !== 'pass' && <span className="flow-person-line selectable">\{planFixWhy\}<\/span>\}/);
 });
 

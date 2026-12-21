@@ -40,7 +40,6 @@ export default {
     filter: 'Filter by status',
     allStates: 'All statuses',
     overdue: (p, h) => h.plural(p.n, { one: '# unreviewed report is more than 24 hours old.', other: '# unreviewed reports are more than 24 hours old.' }),
-    retry: 'Try again',
     empty: 'No reports',
     emptyHint: "Reports you make from a message menu or someone's profile show their outcome here.",
     messageReport: 'Message report',

@@ -2,7 +2,7 @@
 // 값: 흐름 상태의 review(상태·바뀐 줄·방향 다른 점)와 consults(협의 요청 초안). 이 카드에는 글을 올리는 길이 없습니다(검토 글은 채널에 올리지 않아요).
 // 보내는 길: window.room.flowReview* / flowConsult* (api 로 바꿔 끼울 수 있음).
 import React, { useState } from 'react';
-import { BusyButton, Chip } from '../ui.jsx';
+import { BusyButton, Chip, RetryButton } from '../ui.jsx';
 import { EvidenceChips } from './FlowBrief.jsx';
 import { DIRECTION_REVISE_EVENT } from './FlowDirection.jsx';
 import { ConsultDraft } from './ConsultCard.jsx';
@@ -140,7 +140,7 @@ export function ReviewSection({ roomId, review, consults = [], flow, stages, mem
       <ReviewCard roomId={roomId} review={review} consults={consults} flow={flow} stages={stages} members={members} api={api} onToast={onToast} onFlowState={onFlowState} onFlowReload={onFlowReload} />
       {offer && (
         <div className="flow-card-actions review-offer">
-          <BusyButton className="btn sm" busy={busy} busyText={t('flow.review.running')} disabled={busy} onClick={fromAnswer}>{t('flow.review.fromAnswer')}</BusyButton>
+          <RetryButton busy={busy} busyText={t('flow.review.running')} onClick={fromAnswer}>{t('flow.review.fromAnswer')}</RetryButton>
         </div>
       )}
       {drafts.map((d) => <ConsultDraft key={d.id} roomId={roomId} draft={d} flow={flow} stages={stages} members={members} me={me} api={api} onToast={onToast} onFlowState={onFlowState} onFlowReload={onFlowReload} />)}
