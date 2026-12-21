@@ -1691,7 +1691,6 @@ export default function App() {
     setAsk(null); takeAskHandoff(); // 답 창·넘기려던 질문과 답
     forgetAllPromptDrafts(); // 선택 질문·입력 요청에 쓰던 답(토큰일 수 있음)을 남기지 않습니다.
     sessionGen.current += 1;
-    presenceQueue.current.clear(); // 앞 계정의 접속 사건이 늦게 반영되지 않게(잡아 둔 차례도 거둠)
     defaultTries.current = defaultAiTries();
     sharedMeta.current = {};
     cancelAuthorClicks();
@@ -1713,6 +1712,7 @@ export default function App() {
     answerReviewEdits.current.clear();
     composerMemo.drop(); // 입력칸의 질문 모드·첨부 기억
     clearThumbs(); // 받아 둔 그림
+    presenceQueue.current.clear(); // 앞 계정의 접속 사건이 늦게 반영되지 않게(잡아 둔 차례도 거둠)
     clearProfiles(); // 로그아웃·계정 전환 뒤 이전 계정의 프로필과 늦은 사진 응답을 버립니다.
     roomHistory.current = new RoomHistory();
     typingStore.clear();
