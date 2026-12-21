@@ -176,16 +176,17 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const query = q.trim();
   // 받지 않은 방까지 이름으로 찾기(findRooms): 치는 동안은 기다렸다가 한 번. 늦게 온 답(그사이 다른 말을 침)은 버려요.
   const [farRooms, setFarRooms] = useState({ query: '', rows: [] });
+  const filters = { person, period, kind };
+  const filtered = !threadScope && hasFilter(filters);
+  // 받지 않은 방 찾기(위 farRooms): filtered 를 본 뒤에 둬요(아래 방 묶음과 같은 조건).
   useEffect(() => {
-    if (!findRooms || !query || threadScope || inAgents) return undefined;
+    if (!findRooms || !query || threadScope || inAgents || inRoom || filtered) return undefined; // 방 줄을 보이지 않는 범위(채널·DM 범위, 거르기 칩)에서는 묻지 않아요
     let alive = true;
     const timer = setTimeout(() => {
       findRooms(query).then((rows) => { if (alive) setFarRooms({ query, rows: Array.isArray(rows) ? rows : [] }); }, () => {});
     }, 200);
     return () => { alive = false; clearTimeout(timer); };
-  }, [findRooms, query, threadScope, inAgents]);
-  const filters = { person, period, kind };
-  const filtered = !threadScope && hasFilter(filters);
+  }, [findRooms, query, threadScope, inAgents, inRoom, filtered]);
   // 메시지는 두 글자 이상의 검색어나 거르기 칩이 있을 때 찾습니다. 같은 검색어·칩의 결과인지는 key 로 봅니다.
   const text = query.length >= 2 ? query : '';
   const searchable = !inAgents && (!!text || filtered);

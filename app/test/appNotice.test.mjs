@@ -128,6 +128,16 @@ test('화면 안 실패 줄 없음: 홈·알림·채널/DM 목록·서비스 봇
   assert.match(app('components/Rail.jsx'), /useScreenFail\(anchor && !offline && moreFailed \? t\('nav\.rail\.onlineMoreFailed'\) : '', onRefresh\)/);
   assert.doesNotMatch(app('App.jsx'), /spaceOnline\.moreFailed \? tNow/);
   assert.match(mobile('ui/OnlinePeople.jsx'), /useScreenFail\(open && !offline && feed\.moreFailed \? t\('nav\.rail\.onlineMoreFailed'\)/);
+  // 폰 방 목록 다음 쪽: 띠 ↻ 는 첫 쪽부터 다시(Mac 과 같음, 이미 다시 받는 중이면 겹쳐 부르지 않음)
+  assert.match(mobile('ui/MobileApp.jsx'), /useScreenFail\(roomsPage\.partial && roomsPage\.failed \? tNow\('nav\.list\.moreFailed'\) : '', \(\) => \(roomFeed\.current\?\.resetting \? null : loadList\(true\)\)\)/);
+  // 구성원 칸 다음 쪽(Mac 정보 칸·폰 방 정보 시트): 끝 중립 한 줄 + 띠, ↻ 는 그 다음 쪽을 다시(폰은 시트의 구성원 쪽이 열려 있을 때만)
+  assert.match(app('components/InfoPanel.jsx'), /useScreenFail\(pages\?\.failed \? t\('room\.members\.moreFailed'\) : '', \(\) => pages\?\.more\(\)\)/);
+  assert.match(mobile('ui/RoomDetails.jsx'), /useScreenFail\(open && page === 'members' && pages\?\.failed \? t\('room\.members\.moreFailed'\) : '', \(\) => pageRef\.current\?\.more\(\)\)/);
+  // 열쇠 맞추기 멈춤(보안 검토 LOW-C, Mac·폰 같음): 띠 하나, ↻ 는 다시 맞추기. '그래도 계속' 단추 없음
+  assert.match(app('App.jsx'), /useScreenFail\(keysHeld \? tNow\('core\.e2ee\.syncHeld'\) : '', \(\) => window\.room\.keyResync\?\.\(\)\)/);
+  assert.match(mobile('ui/MobileApp.jsx'), /useScreenFail\(keysHeld \? tNow\('core\.e2ee\.syncHeld'\) : '', \(\) => room\.keyResync\?\.\(\)\)/);
+  assert.match(app('App.jsx'), /window\.room\.onKeyHeld\?\.\(\(on\) => setKeysHeld\(!!on\)\)/, 'Mac: 본체의 keys:held 를 받아 띠를 올리고 내림');
+  assert.match(mobile('ui/MobileApp.jsx'), /room\.on\('keys-held', onHeld\)/, '폰: 세션의 keys-held 를 받아 띠를 올리고 내림');
 });
 
 test('입력칸: 연결이 끊겨도 입력칸에는 알리지 않음(띠가 알림), 보내기·줄 세우기는 그대로', () => {

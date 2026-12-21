@@ -693,6 +693,7 @@ export default function App() {
   // 접속 사건은 같은 차례에 온 것을 모아 setOnline 한 번으로 고쳐요(묶음을 Mac 본체가 사건마다 풀어 넘겨도 한 번만 다시 그림, lib/presenceQueue.js).
   const presenceQueue = useRef(null);
   presenceQueue.current ??= createPresenceQueue((changes) => setOnline((cur) => applyPresence(cur, changes)));
+  useEffect(() => () => presenceQueue.current.clear(), []); // 화면이 내려가면 잡아 둔 차례를 거둬요
   const [turn, setTurn] = useState(null); // "내 차례": { decisions, questions, waiting, stages } (내가 속한 모든 공간·방)
   // 방 만들 때 쓴 AI 지침을 올리지 못함 { roomId, text }. 앱을 다시 켜도 남게 방마다 적어 둡니다(쓰던 글처럼 draft: 로 두어 로그아웃하면 지워짐).
   const [guideRetry, setGuideRetryState] = useState(null);
@@ -1690,6 +1691,7 @@ export default function App() {
     setAsk(null); takeAskHandoff(); // 답 창·넘기려던 질문과 답
     forgetAllPromptDrafts(); // 선택 질문·입력 요청에 쓰던 답(토큰일 수 있음)을 남기지 않습니다.
     sessionGen.current += 1;
+    presenceQueue.current.clear(); // 앞 계정의 접속 사건이 늦게 반영되지 않게(잡아 둔 차례도 거둠)
     defaultTries.current = defaultAiTries();
     sharedMeta.current = {};
     cancelAuthorClicks();
