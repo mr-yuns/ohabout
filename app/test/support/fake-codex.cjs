@@ -7,6 +7,7 @@
 //   exit         띄우자마자 끝남(곧바로 쓰면 EPIPE) · fail-start thread/start 에서 stderr 에 까닭을 쓰고 끝남(종료 코드 3)
 //   no-clear     thread/start 가 sessionStartSource 칸을 받지 않음(옛 판 흉내)
 //   resume-fail  thread/resume 이 세션 없음이 아닌 다른 까닭으로 실패 · sticky 내려놓아도 이어 가기가 새 값을 받지 않음
+//   net-open     thread/start 가 네트워크를 연 샌드박스로 엶(관리 설정 등으로 넘긴 값과 다르게 열린 것 흉내)
 // 스레드와 이어 가기(실제 app-server 에서 잰 것을 흉내 냄):
 //   - 시작할 때 정한 샌드박스·승인 방식을 스레드에 남깁니다(FAKE_CODEX_STATE 파일에 두면 새로 띄운 app-server 도 앎).
 //   - 이어 가기(thread/resume): 없는 스레드는 "no rollout found for thread id …". 이 프로세스에 떠 있는 스레드는 넘긴 새 값을 무시하고
@@ -68,6 +69,7 @@ rl.on('line', (l) => {
     const st = load();
     const tid = `t${Object.keys(st).length + 1}`;
     const a = asked(m.params) || { sandbox: { type: TYPE[config.sandbox_mode] || 'readOnly', networkAccess: false }, profile: null };
+    if (mode === 'net-open') a.sandbox = { ...a.sandbox, networkAccess: true };
     st[tid] = { ...a, approvalPolicy: m.params.approvalPolicy || config.approval_policy || 'on-request', approvalsReviewer: m.params.approvalsReviewer, source: m.params.sessionStartSource || null };
     save(st);
     loaded.add(tid);

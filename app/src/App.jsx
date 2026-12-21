@@ -3456,7 +3456,10 @@ export default function App() {
   const windowRequests = config.windowRoomId
     ? approvals.filter(a => a.roomId === config.windowRoomId || desk.tabs.some(tab => tab.id === a.roomId))
     : approvals;
-  const placeOpts = { currentId: homeShown ? soloKey || null : snap?.room.id, aiShown: homeShown ? !!soloKey : showAi, visibleScopes: (agentShown ?? homeShown) ? desk.panes : [], dismissed: dismissedApprovals };
+  // 서비스 봇 [대화] 탭이 보이는 실행(진행 중인 대화·지금 실행)의 승인은 대화 안 확인 카드에서만 답해요(ServiceBotChat, 가운데 창은 띄우지 않음)
+  const svcChatOn = svc.enabled && list === 'svcbot' && svcView.tab === 'chat' && svcView.botId != null;
+  const svcChat = svcChatOn ? { botId: svcView.botId, runIds: new Set((svc.runs[svcView.botId] || []).filter((r) => (r.kind === 'chat' || r.kind === 'manual') && ['running', 'needs_owner'].includes(r.state)).map((r) => r.id)) } : null;
+  const placeOpts = { currentId: homeShown ? soloKey || null : snap?.room.id, aiShown: homeShown ? !!soloKey : showAi, visibleScopes: (agentShown ?? homeShown) ? desk.panes : [], dismissed: dismissedApprovals, svcChat };
   const { modal: approval, banner: waitingApprovals } = approvalPlacement(windowRequests, placeOpts);
   const moreApprovals = approvalsAfter(windowRequests, placeOpts); // 승인 창의 "뒤에 N건이 더"(이어서 뜰 것만)
   modalOpenRef.current = !!approval;

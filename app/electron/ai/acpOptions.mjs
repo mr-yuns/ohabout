@@ -3,7 +3,8 @@
 //   Orca(stablyai/orca)의 src/main/acp/options 와 같은 우선순위예요. configOptions 가 modes 를 대신한다는 것은 ACP 문서(Session Config Options)에 있어요.
 // - 승인 방식: ACP 에는 공통 승인 모드가 없어서 ohabout 이 session/request_permission 에 대신 답해요(acpAutoAnswer).
 //   도구 종류(toolCall.kind)와 경로로 판단하고, 비밀 파일·보호 파일(workGuard)은 어느 방식이든 사람에게 물어요.
-import { isAbsolute, relative } from 'node:path';
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { ACP_ID, ACP_VALUE } from '../aiOptions.mjs';
 import { isSensitivePath, isSensitivePattern } from './sensitive.mjs';
 import { guardedPath } from './workGuard.mjs';
@@ -151,11 +152,35 @@ function callPaths(call) {
 /** 찾기 패턴(glob·정규식 등)이 비밀 파일을 겨냥하는지 */
 const sensitivePattern = (call) => rawStrings(call?.rawInput).some(([k, v]) => PATTERN_KEY.test(k) && isSensitivePattern(v));
 
+/**
+ * 링크를 따라간 실제 경로(재검토 N5): 파일이 있으면 그 실제 경로, 없으면 있는 가장 가까운 위 폴더를 실제 경로로 바꾸고 나머지를 붙여요.
+ * 작업 폴더 안의 링크 폴더(예: docs → ~/.ssh)를 거쳐 비밀 파일을 고치는 요청을 알아보려고 써요. 알 수 없으면 ''.
+ */
+export function realParentPath(path, cwd = '', depth = 0) {
+  const s = String(path || '');
+  if (!s || s.startsWith('~')) return '';
+  const abs = isAbsolute(s) ? s : cwd && isAbsolute(cwd) ? resolve(cwd, s) : '';
+  if (!abs) return '';
+  try { return realpathSync(abs); } catch { /* 없는 파일: 위 폴더로 */ }
+  // 가리키는 곳이 없는 링크 파일: 쓰면 링크가 가리키는 곳에 파일이 생기므로 그 경로로 봐요
+  try { if (depth < 8 && lstatSync(abs).isSymbolicLink()) return realParentPath(resolve(dirname(abs), readlinkSync(abs)), '', depth + 1); } catch { /* 읽을 수 없음: 아래로 */ }
+  let dir = dirname(abs);
+  const tail = [basename(abs)];
+  for (let i = 0; i < 64; i++) {
+    try { return join(realpathSync(dir), ...tail); } catch { /* 없는 폴더: 더 위로 */ }
+    const up = dirname(dir);
+    if (up === dir) return '';
+    tail.unshift(basename(dir));
+    dir = up;
+  }
+  return '';
+}
+
 // 작업 폴더 기준으로 본 경로: { inside, rel }. '~' 로 시작하는 경로와 '..' 이 든 상대 경로는 밖으로 봐요.
-function place(path, cwd, realCwd) {
+function place(path, cwd, realCwd, realBase = '') {
   if (!cwd || path.startsWith('~')) return { inside: false, rel: path };
   if (!isAbsolute(path)) return { inside: !path.split(/[\\/]+/).includes('..'), rel: path };
-  for (const base of new Set([cwd, realCwd].filter(Boolean))) {
+  for (const base of new Set([cwd, realCwd, realBase].filter(Boolean))) {
     const rel = relative(base, path);
     if (rel && !rel.startsWith('..') && !isAbsolute(rel)) return { inside: true, rel };
   }
@@ -169,21 +194,27 @@ function place(path, cwd, realCwd) {
  * - acceptEdits(편집 자동 수락): 작업 폴더 안 파일 수정과 읽기·찾기는 허용, 명령 실행·웹·그 밖은 물음
  * - bypassPermissions(모든 권한 건너뛰기): 모두 허용
  * 어느 방식이든 비밀 파일(sensitive.mjs)·보호 파일(workGuard: .git·.claude·CLAUDE.md 등)을 건드리거나, 모드 바꾸기(계획 끝내기 등)는 물어요.
+ * guardFree(서비스 봇 '모든 권한' 실행만): 보호 파일은 따로 묻지 않고 승인 방식대로 답해요(비밀 파일·모드 바꾸기는 그대로 물음).
  * ohabout 이 정하는 방식(채널의 일회용 실행, 사람에게 묻지 않음):
  * - deny(도구 없는 실행: 요약·심판 등): 모두 거절
  * - readOnly(남의 질문 조사·할 일 제안): 작업 폴더 안 읽기·찾기(비밀 파일 아님)만 허용, 나머지는 거절
  * - readAsk(내 채널의 기준 문서 조사): 읽기·찾기는 허용, 파일 수정은 거절, 그 밖은 물음
  * 허용은 allow_once 를 먼저 골라 에이전트가 "늘 허용"으로 기억하지 않게 합니다(승인 방식을 다시 바꾸면 바로 물을 수 있게).
  */
-export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '' } = {}) {
+export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '', guardFree = false } = {}) {
   const allow = options.find((o) => o?.kind === 'allow_once') || options.find((o) => o?.kind === 'allow_always');
   const reject = options.find((o) => o?.kind === 'reject_once') || options.find((o) => o?.kind === 'reject_always');
   const no = reject?.optionId ? { optionId: reject.optionId } : { cancel: true };
   const yes = allow?.optionId ? { optionId: allow.optionId } : null;
   if (policy === 'deny') return no;
   const kind = call?.kind || 'other';
-  const paths = callPaths(call).map((p) => place(p, cwd, realCwd));
-  const touchy = sensitivePattern(call) || paths.some((p) => isSensitivePath(p.rel) || isSensitivePath(p.rel.replace(/^[~/]+/, '')) || (p.inside && guardedPath(p.rel)));
+  // 적힌 경로와 링크를 따라간 실제 경로를 둘 다 봐요(재검토 N5): 하나라도 비밀·보호 파일이면 묻고, 둘 다 폴더 안이어야 폴더 안이에요.
+  const realBase = realParentPath(cwd);
+  const paths = callPaths(call).flatMap((p) => {
+    const real = p.startsWith('~') ? '' : realParentPath(p, realCwd || cwd);
+    return [place(p, cwd, realCwd, realBase), ...(real && real !== p ? [place(real, cwd, realCwd, realBase)] : [])];
+  });
+  const touchy = sensitivePattern(call) || paths.some((p) => isSensitivePath(p.rel) || isSensitivePath(p.rel.replace(/^[~/]+/, '')) || (!guardFree && p.inside && guardedPath(p.rel)));
   // 경로를 알고 그 경로가 모두 작업 폴더 안일 때만 "폴더 안"(경로를 모르면 허용하지 않음)
   const inside = paths.length > 0 && paths.every((p) => p.inside);
   if (policy === 'readOnly') return READS.has(kind) && !touchy && inside && yes ? yes : no;

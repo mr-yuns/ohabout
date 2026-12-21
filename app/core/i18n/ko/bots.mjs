@@ -590,6 +590,7 @@ export default {
     run_error: '에이전트가 일을 끝내지 못했어요.',
     codex_guard: 'Codex 강제 승인 규칙을 실행 폴더에 둘 수 없어 실행하지 않았어요.',
     codex_project: '저장소에 Codex 설정(.codex)이 있어 주인이 허용하지 않아 실행하지 않았어요.',
+    codex_network: 'Codex가 네트워크를 쓸 수 있게 작업을 열어 실행하지 않았어요. 밖으로 보내는 일을 실행 전에 확인할 수 없어요. 내 Codex 설정(관리 설정 포함)의 샌드박스 네트워크를 확인해 주세요.',
     codex_home: '봇 전용 Codex 홈을 준비하지 못해 실행하지 않았어요(Codex 로그인이 파일이 아닌 키체인에 있으면 쓸 수 없어요).',
     acp_foreign: '남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 일하지 않아요. Claude Code·Codex 로 바꿔 주세요.',
     acp_unchecked: '이 에이전트는 안전 실행 확인이 필요해요. 설정 › 봇 › 안전 실행 상태를 봐 주세요.',
@@ -870,6 +871,11 @@ export default {
     sentElsewhere: '(보낸 글은 실행 Mac에서 열어요)',
     soon: '곧 시작해요',
     needOwner: '주인의 확인을 기다려요 · 홈 탭에서 답해 주세요',
+    needOwnerHere: '주인의 확인이 필요해요',
+    askLabel: '주인 확인',
+    allowed: '{what} · 승인했어요',
+    denied: '{what} · 거절했어요',
+    agentWrote: '에이전트가 적은 까닭',
     cancelled: '실행을 멈췄어요.',
     alsoPosted: '{room}에도 올렸어요',
     placeholder: '{name}에게 시킬 일이나 바꿀 설정을 입력해 주세요',
@@ -1564,7 +1570,7 @@ export default {
   svcJr: {
     tokenHelpCloud: 'id.atlassian.com › 보안 › API 토큰에서 만들어요.',
     tokenHelpDc: 'Jira 프로필 › 개인 액세스 토큰에서 만들어요.',
-    tokenHelpTail: '답은 내 이름 + “🤖 ‘봇 이름’ · Oh! About 서비스 봇” 머리말로 올라가요. 토큰은 내 권한 그대로라 좁힐 수 없어서, 봇의 이슈 전환·삭제는 늘 내 승인을 받아요.',
+    tokenHelpTail: '답은 내 이름 + “🤖 ‘봇 이름’ · Oh! About 서비스 봇” 머리말로 올라가요. 토큰은 내 권한 그대로라 좁힐 수 없어서, 앱이 이슈 전환·삭제로 알아본 명령(jira·acli, Jira MCP 도구)은 내 승인을 받아요.',
     tokenLabelCloud: 'API 토큰',
     tokenLabelDc: '개인 액세스 토큰(PAT)',
     hook: {

@@ -147,6 +147,8 @@ import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace, remoteSteerDeps
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
 import { SvcHome } from './serviceBots/home.mjs';
 import { createExecute as createSvcExecute } from './serviceBots/execute.mjs';
+import { ownerMcpFor, ownerPromptTools } from './serviceBots/ownerMcp.mjs';
+import { cleanMcpConfigs } from './serviceBots/mcpConfigFile.mjs';
 import { setAppDataDir } from './ai/sensitive.mjs';
 import { createSvcIpc } from './serviceBots/ipc.mjs';
 import { GoogleStore } from './serviceBots/google/store.mjs';
@@ -618,6 +620,8 @@ async function askApproval(req) {
     noRemember: !!req.noRemember,
     // 서비스 봇 실행의 확인(serviceBots/runner.mjs, 설계안 7.7): 어느 봇·어느 실행인지(내 차례·폰의 "서비스 봇" 항목, 기한 없음)
     ...(req.svcBot && typeof req.svcBot === 'object' ? { svcBot: { botId: Number(req.svcBot.botId) || 0, botName: stripBidi(String(req.svcBot.botName || '')).slice(0, 60), runId: Number(req.svcBot.runId) || 0, askId: Number(req.svcBot.askId) || 0, ...(req.svcBot.where ? { where: stripBidi(String(req.svcBot.where)).slice(0, 200) } : {}) } } : {}),
+    // 서비스 봇 확인의 나눈 글(재검토 N6): 앱이 꺼낸 대상·앱이 붙인 까닭·에이전트가 적은 까닭. 가운데 창이 봇 카드와 같은 차례로 그려요(화면은 shownText 로 제어 문자를 빼고 자름).
+    ...(req.svcBot && typeof req.svcBot === 'object' && (req.why !== undefined || req.agentReason !== undefined) ? { target: stripBidi(String(req.target ?? '')).slice(0, 2000), why: stripBidi(String(req.why ?? '')).slice(0, 2000), agentReason: stripBidi(String(req.agentReason ?? '')).slice(0, 2000) } : {}),
     // 남의 글 확인 카드(3a-2): 할 일 제목·플랫폼(카드에 보일 것만)
     ...(req.kind === 'flowForeign' && req.flow && typeof req.flow === 'object' ? { flow: { title: stripBidi(String(req.flow.title || '')).slice(0, 200), platform: String(req.flow.platform || '').slice(0, 40), askMode: String(req.flow.askMode ?? '').slice(0, 40), foreign: req.flow.foreign === 'external' ? 'external' : 'members', ...(req.flow.handoff === true ? { handoff: true } : {}) } } : {}),
     // 계속 승인 체크 상자의 글(엔진마다 기억하는 범위가 다름. 예: MCP 도구는 입력이 달라도 이 세션 동안 그 도구를 허용)
@@ -1196,12 +1200,19 @@ const google = new GoogleService({
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
 });
 google.on('changed', () => send('svcGoogle:changed'));
+// 주인 방식 Claude 봇 실행의 내 MCP 정의 파일(실행마다 0600, 끝나면 지움). 꺼질 때 남은 것은 켤 때 지워요(serviceBots/mcpConfigFile.mjs, 보안 검토 M3)
+const svcMcpConfigDir = join(app.getPath('userData'), 'svc-mcp');
+// 켤 때 남은 파일 지우기: 끝나기 전에는 새 실행이 파일을 쓰지 않아요(createSvcExecute mcpConfigReady, 재검토 N4)
+const svcMcpConfigReady = cleanMcpConfigs(svcMcpConfigDir).then((n) => { if (n) appLog.info('svcBots', `지난 실행이 남긴 내 MCP 정의 파일 ${n}개를 지웠어요`); }).catch((e) => appLog.warn('svcBots', '남은 내 MCP 정의 파일을 지우지 못했어요', e)); // hangul-ok: log
 const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), home: svcHome,
   execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), models: (ai) => modelCatalog.models(ai),
+    // 주인 방식 실행에 싣는 내 MCP 서버(Claude·Codex, 서버 정의만 옮김. 안전 모드·남의 글로 시작한 실행에는 싣지 않음: serviceBots/ownerMcp.mjs)
+    ownerMcp: (ai) => (fakeAi ? null : ownerMcpFor(ai)),
+    ownerPromptTools: () => (fakeAi ? [] : ownerPromptTools()),
     // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
     acpReady: (ai) => orchestrator.askReady(ai), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
-    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
+    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), mcpConfigDir: svcMcpConfigDir, mcpConfigReady: svcMcpConfigReady, warn: (t) => appLog.warn('svcBots', t) }),
   askApproval: (req) => askApproval(req), screen: (text) => orchestrator.screenOut(text), env: () => childEnv(),
   maxRuns: () => Number(store.get('svcBotsMaxRuns')) || SVC_MAX_RUNS, ownerName: () => orchestrator.me?.name || '', connected: () => conn.connected,
   machine: () => ({ macName: macName(), userName: (() => { try { return userInfo().username || ''; } catch { return ''; } })() }), // 원본으로 나가는 답 검사(extGuard)

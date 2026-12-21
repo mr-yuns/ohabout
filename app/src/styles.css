@@ -1255,6 +1255,11 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 .approval-facts dd { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .approval-reason { font-size: var(--fs-ui); color: var(--ink-2); line-height: var(--lh-body); }
 .approval-reason.warn { color: var(--warn-ink); background: var(--warn-bg); border-radius: var(--r-ctl); padding: 8px 10px; margin: 0 0 8px; }
+/* 서비스 봇 확인의 앱이 꺼낸 대상·에이전트가 적은 까닭(봇 카드 .svc-ask-target·.svc-ask-agent-l 와 같은 모양) */
+.approval-svc { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.approval-svc .approval-reason { margin: 0; }
+.approval-target { display: block; font-family: var(--mono); font-size: var(--fs-meta); color: var(--ink); background: var(--chip); border-radius: var(--r-chip); padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; }
+.approval-agent-l { display: block; font-size: var(--fs-meta); font-weight: 600; color: var(--sub); }
 .code-block { margin: 0; max-height: 200px; overflow-y: auto; }
 .modal .mini-label { margin-top: 0; }
 .approval-note { display: flex; align-items: flex-start; gap: 7px; font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); }

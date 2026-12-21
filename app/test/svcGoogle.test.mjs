@@ -357,7 +357,7 @@ test('보내기 허용이 켜진 봇: 늘 주인 강제 승인(기억 안 함) �
     assert.match(s.calls[0].system, /<ohabout-mail-send\/>/);
     assert.equal(s.asked.length, 1);
     assert.deepEqual([s.asked[0].tool, s.asked[0].forced, s.asked[0].noRemember], ['이메일 보내기(gmail_send)', true, true]);
-    assert.match(s.asked[0].reason, /^메일 보내기 · 병합·force push·메일 보내기 같은 바깥 쓰기는/);
+    assert.match(s.asked[0].reason, /^메일 보내기 · 앱이 병합·force push·메일 보내기 같은 바깥 쓰기로 알아본 작업이라/);
     assert.equal(fg.st.sent.length, sentAfter);
   }
 });
