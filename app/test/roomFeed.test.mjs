@@ -341,7 +341,7 @@ test('새로고침 뒤 다음 쪽은 지난번 가장 깊은 커서부터(같은
   assert.equal(s.calls.length, 0);
 });
 
-test('첫 쪽부터 다시 받는 중의 more()([더 불러오기]): 받는 중으로 보이고 다시 받기가 끝난 뒤 한 번만 이어 받음(요청이 겹치지 않음), 그 첫 쪽이 실패해도 "더 불러오지 못함"으로 보이지 않음', async () => {
+test('첫 쪽부터 다시 받는 중의 more()([더 불러오기]): 받는 중으로 보이고 다시 받기가 끝난 뒤 한 번만 이어 받음(요청이 겹치지 않음), 다시 받기가 실패하면 이어 받지 않고 "더 불러오지 못함"으로도 보이지 않음(검토 cursor2.mjs)', async () => {
   const { feed, s } = start({ limit: 2 });
   let w = feed.reset();
   s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
@@ -356,10 +356,20 @@ test('첫 쪽부터 다시 받는 중의 more()([더 불러오기]): 받는 중�
   s.take(/counts=1/).reject(new Error('down'));
   await assert.rejects(w);
   await tick();
+  assert.deepEqual([await m1, await m2], [false, false], '다시 받기가 실패하면 기다린 [더 불러오기]도 false');
+  assert.deepEqual([feed.failed, feed.resetting, feed.loadingMore], [false, false, false]);
+  assert.equal(s.calls.length, 0, '실패한 뒤 다음 쪽을 보내지 않음');
+  // 다시 받기가 되면 기다린 누름을 한 번 이어 받아요
+  w = feed.reset({ touch: [] });
+  const m4 = feed.more();
+  const m5 = feed.more();
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
+  await w;
+  await tick();
   const next = s.take(/cursor=c1/);
   assert.equal(s.calls.length, 0, '두 번 눌러도 한 번만');
   next.resolve({ rooms: [room(3, 80)], next: 'c2', hasMore: true });
-  assert.deepEqual([await m1, await m2], [true, true]);
+  assert.deepEqual([await m4, await m5], [true, true]);
   assert.deepEqual([feed.failed, feed.resetting, feed.loadingMore], [false, false, false]);
   assert.deepEqual(ids(feed), [1, 2, 3]);
   // 다시 받기가 끝까지 받은 목록이면 이어 받지 않고 받는 중 표시도 내려요
@@ -429,7 +439,7 @@ test('첫 쪽에 있던 방이 아래로 내려간 뒤 다시 받기(사건 하�
   }
 });
 
-test('전체 다시 받기(touch 없음: 다시 연결·당겨서 새로고침·↻)는 이어 받지 않고 첫 쪽 끝부터 다시 내려감, 목록에 없는 touch 방(다른 기기에서 보관을 풂)은 ids= 로 물어 넣음', async () => {
+test('full 다시 받기(다시 연결·당겨서 새로고침·↻)는 이어 받지 않고 첫 쪽 끝부터 다시 내려감, 목록에 없는 touch 방(다른 기기에서 보관을 풂)은 ids= 로 물어 넣음', async () => {
   const { feed, s } = start({ limit: 2 });
   let w = feed.reset();
   s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
@@ -439,7 +449,7 @@ test('전체 다시 받기(touch 없음: 다시 연결·당겨서 새로고침·
   await w;
   assert.equal(feed.done, true);
   // 끊긴 사이 방 9(시각 75)가 3·4 사이에 들어감: 다시 연결 뒤 첫 쪽 끝부터 다시 내려가 받아요
-  w = feed.reset();
+  w = feed.reset({ full: true });
   s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts: NO_COUNTS });
   await w;
   assert.deepEqual([feed.done, feed.partial], [false, true]);
@@ -461,6 +471,80 @@ test('전체 다시 받기(touch 없음: 다시 연결·당겨서 새로고침·
   assert.deepEqual(ids(feed), [1, 2, 3, 9, 8, 4]);
   assert.deepEqual([feed.done, feed.partial], [true, false]);
   assert.equal(s.calls.length, 0);
+});
+
+test('사건에서 온 touch 없는 다시 받기(알림·워크스페이스 바뀜·열쇠·폰 화면 복귀)는 이어 받아 끝까지 받은 목록이 끝까지 받은 채, "불러오는 중"·[더 불러오기]가 다시 나오지 않음', async () => {
+  const { feed, s } = start({ limit: 2 });
+  const shots = [];
+  const counts = { home: 0, channel: 0, dm: 0, bySpace: {} };
+  let w = feed.reset();
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts });
+  await w;
+  w = feed.more();
+  s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: null, hasMore: false });
+  await w;
+  assert.deepEqual([feed.done, feed.partial], [true, false]);
+  const { feed: f2 } = { feed };
+  // 그리는 때마다 상태를 남겨 깜빡임(덜 받음·받는 중)이 한 번이라도 보였는지 봐요
+  const look = () => shots.push([feed.partial, feed.loadingMore]);
+  w = f2.reset();
+  look();
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts });
+  await w;
+  look();
+  await tick();
+  look();
+  s.take(/ids=3,4$/).resolve({ rooms: [room(3, 80), room(4, 70)] });
+  await tick();
+  look();
+  assert.deepEqual([feed.done, feed.partial], [true, false]);
+  assert.ok(shots.every(([partial, loading]) => !partial && !loading), JSON.stringify(shots));
+  assert.deepEqual(ids(feed), [1, 2, 3, 4]);
+  assert.equal(await feed.more(), false, '이미 있는 쪽을 다시 받지 않음');
+  assert.equal(s.calls.length, 0);
+});
+
+test('첫 쪽 구간 정리로 빠진 방을 묻지 못하면 지난 줄을 그대로 두고(조용히 빠지지 않음) 다음 다시 받기에서 또 물음, 빠졌거나 보관한 touch 방은 묻지 않음', async () => {
+  const counts = { home: 1, channel: 1, dm: 0, bySpace: { 1: { unread: 1, waiting: 0 } } };
+  const { feed, s } = start({ limit: 2 });
+  let w = feed.reset();
+  s.take(/counts=1/).resolve({ rooms: [room(1, 100, { unread: 1 }), room(2, 90)], next: 'c1', hasMore: true, counts });
+  await w;
+  w = feed.more();
+  s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: 'c2', hasMore: true });
+  await w;
+  w = feed.reset({ touch: [1] });
+  s.take(/counts=1/).resolve({ rooms: [room(2, 90), room(3, 80)], next: 'c1b', hasMore: true, counts });
+  await w;
+  await tick();
+  s.take(/ids=1$/).reject(new Error('down'));
+  await tick();
+  assert.ok(ids(feed).includes(1), '묻지 못해도 방 1 이 남음');
+  assert.equal(feed.rooms.find((r) => r.id === 1).unread, 1);
+  assert.equal(feed.left(1), false);
+  assert.equal(feed.live(1).home, 1, '서버 counts 에 이미 든 방이라 두 번 세지 않음');
+  // 다음 다시 받기(다른 방 사건)에서 방 1 을 또 물어요
+  w = feed.reset({ touch: [2] });
+  s.take(/counts=1/).resolve({ rooms: [room(2, 90), room(3, 80)], next: 'c1b', hasMore: true, counts });
+  await w;
+  await tick();
+  const again = s.take(/ids=/);
+  assert.equal(again.path, '/api/rooms?ids=1', '첫 쪽에 온 방 2 는 묻지 않고 방 1 만');
+  again.resolve({ rooms: [room(1, 75, { unread: 1 })] });
+  await tick();
+  assert.deepEqual(ids(feed), [2, 3, 1, 4]);
+  // 보관했다고 들은 방·목록에서 빠진 방은 touch 로 와도 묻지 않아요(예: 방 접근을 거둔 뒤 refreshRooms([roomId]))
+  w = feed.lookup([4]);
+  await tick();
+  s.take(/ids=4$/).resolve({ rooms: [room(4, 70, { archived: true })] });
+  await w;
+  await tick();
+  assert.equal(feed.left(4), true);
+  w = feed.reset({ touch: [4] });
+  s.take(/counts=1/).resolve({ rooms: [room(2, 90), room(3, 80)], next: 'c1b', hasMore: true, counts });
+  await w;
+  await tick();
+  assert.ok(!s.calls.some((c) => /ids=[\d,]*\b4\b/.test(c.path)), JSON.stringify(s.calls.map((c) => c.path)));
 });
 
 test('ids= 답이 "구성원이 아님"인 방은 서버가 알려 준 몫만큼 숫자에서 빠짐(화면이 짐작한 값뿐이면 그대로)', async () => {
@@ -867,4 +951,20 @@ test('방 600개 상황: 첫 쪽·counts·스크롤로 끝까지·사건·ids= �
     await srv.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('첫 쪽 끝부터 다시 내려 받기(full)는 끊긴 사이 사건을 놓쳤을 수 있을 때만: 다시 연결·당겨서 새로고침·띠 ↻·처음 받기(Mac·폰), 사건·폰 화면 복귀는 이어 받음', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const phone = readFileSync(new URL('../../mobile/src/ui/MobileApp.jsx', import.meta.url), 'utf8');
+  assert.match(app, /return feed\.reset\(\{ touch, full \}\)/);
+  assert.match(app, /typingStore\.clear\(\);\n\s*refreshRooms\(undefined, true\);/, '다시 연결(hello)');
+  assert.match(app, /onRefreshRooms=\{\(\) => Promise\.all\(\[loadRooms\(undefined, true\), loadSpaces\(\)\]\)\}/, '사이드바 당겨서 새로고침·띠 ↻');
+  assert.match(app, /const refreshHome = \(\) => Promise\.all\(\[loadRooms\(undefined, true\)/);
+  assert.match(app, /roomFeed\.current\?\.resetting \? null : loadRooms\(undefined, true\)/);
+  assert.match(app, /if \(msg\.kind === 'space_added'\)[^\n]*\n\s*return refreshRooms\(\);/, '알림 사건은 이어 받음');
+  assert.match(phone, /if \(action\.soon\) soon\(action\.rid \? \[action\.rid\] : undefined, m\?\.type === 'hello'\);/);
+  assert.match(phone, /const \[list, myTurn\] = await refreshAll\(true\);/, '당겨서 새로고침');
+  assert.match(phone, /roomFeed\.current\?\.resetting \? null : loadList\(true\)/);
+  assert.match(phone, /if \(isActive\) \{ room\.foreground\(\); if \(room\.user\) refreshAll\(\); \}/, '화면 복귀는 이어 받음(끊겼으면 다시 붙을 때 hello 가 full)');
+  assert.match(phone, /feed\.reset\(\{ \.\.\.\(touch \? \{ touch: \[\.\.\.touch\] \} : \{\}\), full: whole \}\)/);
 });

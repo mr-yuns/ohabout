@@ -992,11 +992,12 @@ export default function App() {
   // 방 목록 첫 쪽부터 다시 받기(설계 H4c): 첫 쪽 30개 + 즐겨찾기·안 읽은 방·기다리는 요청 방과 배지 수(counts). 더 아래는 사이드바를 내릴 때 받아요.
   // 쪽을 모르는 옛 서버는 예전처럼 전체를 받아요. dmSpaces=1: 1:1 대화 줄에 dm.spaceIds(팀 워크스페이스에 보일지, 설계 H2).
   // touch: 이미 내려 받은 뒤쪽 줄 가운데 다시 물을 방(주지 않으면 모두, lib/roomFeed.js reset). 받은 목록을 돌려줘요.
-  const loadRooms = useCallback((touch) => {
+  // full: 끊긴 사이 사건을 놓쳤을 수 있는 다시 받기(다시 연결·당겨서 새로고침·띠 ↻·처음 받기)는 첫 쪽 끝부터 다시 내려가요. 그 밖(사건·내 동작 뒤)은 받아 둔 쪽을 이어요.
+  const loadRooms = useCallback((touch, full = false) => {
     const gen = sessionGen.current;
     const feed = feedOf();
     const current = () => gen === sessionGen.current && roomFeed.current === feed;
-    return feed.reset({ touch }).then((list) => {
+    return feed.reset({ touch, full }).then((list) => {
       if (!current()) throw Object.assign(new Error(tNow('misc.latest.cancelled')), { code: 'cancelled' });
       setRoomsLoad('ready');
       // 기억해 둔 방 모습은 목록에서 빠진 방만 버려요. 쪽으로 받는 중이면 받은 범위 밖 방도 있으니 목록에 있다가 빠졌거나(나감·보관) ids= 가 보관·구성원이 아님이라고 한 방만요.
@@ -1167,14 +1168,18 @@ export default function App() {
   // 여러 이벤트가 몰려도 방 목록은 한 번만 다시 읽습니다.
   // 잠깐 뒤 첫 쪽부터 다시(여러 사건이 겹치면 한 번). touch: 그 사건이 바꾼 방 번호들. 하나라도 주지 않은 부름이 있으면 뒤쪽 줄을 모두 다시 물어요.
   const refreshTouch = useRef(null); // null: 기다리는 것 없음 · 'all' · Set
-  const refreshRooms = useCallback((touch) => {
+  const refreshFull = useRef(false); // 모은 부름 가운데 다시 연결(full)이 있었는지
+  const refreshRooms = useCallback((touch, full = false) => {
     const was = refreshTouch.current;
     refreshTouch.current = !Array.isArray(touch) || was === 'all' ? 'all' : new Set([...(was || []), ...touch]);
+    if (full) refreshFull.current = true;
     clearTimeout(timers.current.rooms);
     timers.current.rooms = setTimeout(() => {
       const t = refreshTouch.current;
+      const whole = refreshFull.current;
       refreshTouch.current = null;
-      loadRooms(t === 'all' || !t ? undefined : [...t]).catch(() => {});
+      refreshFull.current = false;
+      loadRooms(t === 'all' || !t ? undefined : [...t], whole).catch(() => {});
     }, 250);
   }, [loadRooms]);
 
@@ -1832,7 +1837,7 @@ export default function App() {
     refreshTurn();
     window.room.aiReviews?.().then((r) => setAiReviews(r || {})).catch(() => {});
     loadOrg();
-    Promise.all([loadRooms(), loadSpaces()]).then(async ([list, mySpaces]) => {
+    Promise.all([loadRooms(undefined, true), loadSpaces()]).then(async ([list, mySpaces]) => {
       // 앱이 꺼져 있던 동안 쌓인 것을 한 번 알려 줍니다(내가 속한 모든 공간을 합쳐서).
       // 방 목록을 쪽으로 받는 중이면 받은 줄이 아니라 서버 counts 로 세요(기다리는 요청은 공간별 합, 안 읽음은 나머지).
       const feed = roomFeed.current;
@@ -1894,7 +1899,7 @@ export default function App() {
   // 방 목록 다음 쪽을 받지 못함(설계 H4c): 다른 목록 실패처럼 화면 안 줄이 아니라 위 안내 띠의 [다시 시도]로 알려요. 스스로 다시 받지 않아요.
   // 다음 쪽 실패의 띠 ↻ 는 앱 전체 ↻ 규칙대로 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음, 폰과 같음, 설계 8.6).
   // 사이드바가 보이면 ↻ 가 당겨서 새로고침으로 이미 다시 받는 중이라 겹쳐 부르지 않아요.
-  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadRooms().catch(() => {})));
+  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadRooms(undefined, true).catch(() => {})));
 
   // 방 바꾸기. 그리기 전에(useLayoutEffect) 바꿔서, 이전 방이 한 번 더 보이거나 빈 화면이 끼지 않게 합니다.
   // 떠나는 방의 모습은 캐시에 두고, 이미 본 방은 캐시로 바로 그린 뒤 뒤에서 최신 쪽을 받아 맞춥니다. 처음 여는 방은 뼈대를 보입니다.
@@ -2687,7 +2692,7 @@ export default function App() {
           roomCache.current.markAllStale(); // 끊긴 사이의 고침·지움을 놓쳤을 수 있으니, 기억해 둔 방은 다음에 열 때 통째로 맞춥니다.
           setPreviewTick((n) => n + 1); // 다른 칸에 미리 보이는 대화는 지금 다시 받습니다.
           typingStore.clear();
-          refreshRooms();
+          refreshRooms(undefined, true); // 끊긴 사이 사건을 놓쳤을 수 있어 첫 쪽 끝부터 다시 내려가요
           // 서버를 다시 켤 때 모든 앱이 한꺼번에 다시 붙으므로, 바로 보이지 않는 것(내 차례·접속 중인 사람·공간)은 조금씩 흩뜨려 받습니다.
           setTimeout(() => {
             refreshTurn(); // 끊긴 사이에 온 판정 요청·질문이 "내 차례"에 보이게 합니다.
@@ -3739,7 +3744,7 @@ export default function App() {
   // 처음 방 목록 받기에 실패했을 때 안내 띠의 ↻: 방 목록과 공간을 다시 받고, 알림 이동을 받을 준비가 됐다고 알립니다.
   function retryRooms() {
     setRoomsLoad('loading');
-    return Promise.all([loadRooms(), loadSpaces()]).then(() => setNavigationReady(true)).catch((e) => notify(e.message, null, 'error'));
+    return Promise.all([loadRooms(undefined, true), loadSpaces()]).then(() => setNavigationReady(true)).catch((e) => notify(e.message, null, 'error'));
   }
 
   async function reconnect() {
@@ -4119,7 +4124,7 @@ export default function App() {
   // 당겨서 새로고침(U-013): 알림(종 판·알림 목록) = 내 차례 + 스레드 + 에이전트 새 답변 + 서비스 봇 확인, 홈 = 방 목록 + 내 차례 + 서비스 봇.
   // 실패하면 throw(보이던 목록·숫자는 그대로). 홈의 에이전트 줄·메모는 HomeBoard 가 함께 다시 읽어요.
   const refreshAlerts = () => Promise.all([pullTurn(), alertThreads.refresh(), reloadAgentUnread(), svc.enabled ? svc.reload() : null]);
-  const refreshHome = () => Promise.all([loadRooms(), pullTurn(), svc.enabled ? svc.reload() : null]);
+  const refreshHome = () => Promise.all([loadRooms(undefined, true), pullTurn(), svc.enabled ? svc.reload() : null]);
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
   const alertsTotal = alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents }); // 종 배지
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
@@ -4144,7 +4149,7 @@ export default function App() {
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={onlineCount} onlineTotal={spaceOnline.total} onlinePeople={connected && spaceOnline.fresh ? spaceOnline.rows : null} onlineLegacy={spaceOnline.legacy}
           onlineHasMore={spaceOnline.hasMore} onlineLoadingMore={spaceOnline.loadingMore} onlineMoreFailed={spaceOnline.moreFailed} onOnlineMore={spaceOnline.more} onOnlineRefresh={spaceOnline.refresh} offline={!connected} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
-      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} roomsMore={roomsPage.partial ? { loading: roomsPage.loading, failed: roomsPage.failed, onMore: moreRooms } : null} liveCounts={liveCounts} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
+      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} roomsMore={roomsPage.partial ? { loading: roomsPage.loading, failed: roomsPage.failed, onMore: moreRooms } : null} liveCounts={liveCounts} onRefreshRooms={() => Promise.all([loadRooms(undefined, true), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}
         onRoomAction={roomAction} canBeside={workCtl?.canBeside('chat')} onReadAll={readRoomsAll} onNewDm={() => setOverlay({ type: 'dm' })}

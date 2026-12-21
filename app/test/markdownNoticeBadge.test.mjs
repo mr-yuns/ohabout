@@ -215,7 +215,7 @@ test('13 "내 차례"에서 지금 보는 대화의 항목을 눌러도 창이 �
 
 test('14 방 목록을 받는 중·받지 못함을 "참여한 대화가 없어요"와 구분', () => {
   assert.match(app, /const \[roomsLoad, setRoomsLoad\] = useState\('loading'\);/);
-  assert.match(app, /return feed\.reset\(\{ touch \}\)\.then\(\(list\) => \{\n[^\n]*\n\s+setRoomsLoad\('ready'\);/);
+  assert.match(app, /return feed\.reset\(\{ touch, full \}\)\.then\(\(list\) => \{\n[^\n]*\n\s+setRoomsLoad\('ready'\);/);
   assert.match(app, /setRoomsLoad\(\(cur\) => \(cur === 'ready' \? cur : 'failed'\)\);/);
   assert.match(app, /roomsLoad=\{roomsLoad\} roomsMore=\{[^\n]*\} liveCounts=\{liveCounts\} onRefreshRooms=/);
   // 받지 못함: 목록 자리는 중립 한 줄, '목록을 불러오지 못했어요.'와 ↻ 는 앱 맨 위 안내 띠(2026-12-15)

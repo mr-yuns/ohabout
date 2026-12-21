@@ -120,7 +120,7 @@ test('U-028: 목록·둘러보기·정보 칸은 맨 위 당기기, 채널 대�
   assert.match(side, /usePullRefresh\(async \(\) => \{ await onRefreshRooms\(\); \}, \{ scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms \|\| loadingRows \}\)/);
   assert.match(side, /<PullRefresh pull=\{pull\} \/>\n\s*\{body\}/);
   const app = src('App.jsx');
-  assert.match(app, /onRefreshRooms=\{\(\) => Promise\.all\(\[loadRooms\(\), loadSpaces\(\)\]\)\}/);
+  assert.match(app, /onRefreshRooms=\{\(\) => Promise\.all\(\[loadRooms\(undefined, true\), loadSpaces\(\)\]\)\}/);
   assert.match(app, /<InfoPanel snap=\{snap\} user=\{user\} prefs=\{prefs\} onReload=\{\(\) => reloadHere\(snap\.room\.id\)\}/);
   const browse = src('dialogs/RoomDialogs.jsx');
   assert.match(browse, /<PullRefresh pull=\{pull\} \/>\n\s*<ul ref=\{listRef\} className="user-list browse-list"/);

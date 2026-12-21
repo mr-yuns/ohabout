@@ -9,13 +9,16 @@
  * 받는 길
  * - 첫 쪽: GET /api/rooms?dmSpaces=1&limit=30&counts=1. 맨 앞 30개 + 즐겨찾기·안 읽은 방·기다리는 요청 방(묶음마다 최대 30개)과 배지 수(counts)가 와요.
  *   응답에 hasMore 가 없으면 쪽을 모르는 옛 서버예요: 받은 전체 목록을 그대로 쓰고(끝까지 받음) 배지는 화면이 지금처럼 목록으로 세요.
- * - 다음 쪽: more(). 받는 중이면 그 요청을 기다리고, 끝까지 받았으면 부르지 않아요. 첫 쪽부터 다시 받는 중이면 받는 중으로 보이고 다시 받기가 끝난 뒤 한 번 이어 받아요. 실패하면 failed 가 참이고 스스로 다시 받지 않아요(화면 끝의 중립 한 줄 + 앱 맨 위 안내 띠 ↻ 가 첫 쪽부터 다시).
- * - reset({ touch }): 첫 쪽부터 다시(새 글·읽음 같은 사건 뒤 숫자 맞추기, 다시 연결). 받는 동안 지난 목록을 그대로 보여 주고,
+ * - 다음 쪽: more(). 받는 중이면 그 요청을 기다리고, 끝까지 받았으면 부르지 않아요. 첫 쪽부터 다시 받는 중이면 받는 중으로 보이고 다시 받기가 끝난 뒤 한 번 이어 받아요
+ *   (그 다시 받기가 실패했으면 이어 받지 않고 false, 실패는 첫 쪽 실패로 알려요). 실패하면 failed 가 참이고 스스로 다시 받지 않아요(화면 끝의 중립 한 줄 + 앱 맨 위 안내 띠 ↻ 가 첫 쪽부터 다시).
+ * - reset({ touch, full }): 첫 쪽부터 다시(새 글·읽음 같은 사건 뒤 숫자 맞추기, 다시 연결). 받는 동안 지난 목록을 그대로 보여 주고,
  *   이미 내려 받은 뒤쪽 줄도 남겨요(목록이 줄었다 늘며 스크롤이 튀지 않게). 남긴 뒤쪽 줄은 ids= 로 다시 물어 맞춰요(touch 를 주면 그 방만).
- *   touch 를 준 다시 받기(사건 하나)는 다음 쪽을 첫 쪽 커서가 아니라 지난번 가장 깊이 받은 커서부터 이어요(pager resume: 방은 새 글이 오면 위로 옮겨 가요).
- *   touch 없는 전체 다시 받기(다시 연결·당겨서 새로고침·안내 띠 ↻·화면 복귀)는 이어 받지 않고 첫 쪽 끝부터 다시 내려가요(끊긴 사이 그 아래로 들어간 방·보관을 푼 방도 받게).
- *   첫 쪽 구간 정리로 목록에서 빠진 방(마지막 글이 지워져 아래로 내려간 방 등)과 목록에 없는 touch 방은 ids= 로 물어 정렬 자리에 다시 넣어요
- *   (이어 받으면 그 방이 건너뛴 구간에 있어 다시 오지 않을 수 있어서요). 답이 보관·구성원이 아님이면 빠진 채로 둬요.
+ *   다음 쪽은 첫 쪽 커서가 아니라 지난번 가장 깊이 받은 커서부터 이어요(pager resume: 끝까지 받았었으면 끝까지 받은 채, '불러오는 중'·[더 불러오기]가 다시 나오지 않게).
+ *   full 을 준 다시 받기(끊긴 사이 사건을 놓쳤을 수 있음: 다시 연결·당겨서 새로고침·안내 띠 ↻·처음 받기)만 이어 받지 않고 첫 쪽 끝부터 다시 내려가요
+ *   (끊긴 사이 그 아래로 들어간 방·보관을 푼 방도 받게). 사건·내 동작에서 온 다시 받기는 touch 가 없어도 이어 받아요.
+ *   첫 쪽 구간 정리로 목록에서 빠진 방(마지막 글이 지워져 아래로 내려간 방 등)과 목록에 없는 touch 방(빠졌거나 보관·구성원이 아니라고 들은 방은 빼고)은
+ *   ids= 로 물어 정렬 자리에 다시 넣어요(이어 받으면 그 방이 건너뛴 구간에 있어 다시 오지 않을 수 있어서요). 답이 보관·구성원이 아님이면 빠진 채로 두고,
+ *   묻기에 실패하면 지난 줄을 그대로 다시 넣고 다음 다시 받기에서 또 물어요(조용히 빠지지 않게).
  * - lookup(ids): 받은 범위 밖 방을 ids= 로 물어요(100개씩 묶음, 같은 방을 겹쳐 묻지 않음). 답한 줄은 목록에 끼우고(받은 범위 밖이면 정렬 자리에 함께 실은 방처럼),
  *   답에 없는 방(구성원이 아님)·보관한 방은 목록에서 빼요. 그사이 첫 쪽부터 다시 받았으면(늦게 온 답) 빼지 않고, 있는 줄은 마지막 글 번호가 더 새 것일 때만 바꾸고 숫자 기준도 건드리지 않아요.
  * - edit(fn): 화면의 실시간 고침(새 글·읽음·즐겨찾기 등). fn(지금 목록) 이 돌려준 목록과 견줘 바뀐 줄만 pager 에 알려요.
@@ -119,6 +122,8 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
   const removedNow = new Set(); // 이 화면이 뺀 방(나감·삭제): 서버 몫은 그대로 두고 지금 몫만 0 → 배지에서 빠져요
   let pageRows = null; // 방금 받은 쪽의 서버 줄(id → 줄)과 첫 쪽인지
   let touchAll = false; // 다음 첫 쪽 뒤에 남긴 뒤쪽 줄을 모두 다시 물을지
+  let fullWant = false; // 다음 첫 쪽은 이어 받지 않고 첫 쪽 끝부터 다시 내려가야 하는지(reset full, 받은 첫 쪽을 쓰면 지워요)
+  let lastOk = true; // 마지막 첫 쪽부터 다시 받기가 됐는지(그동안 기다린 more() 가 이어 받을지)
   let touchSet = new Set(); // 아니면 다시 물을 방 번호(reset 을 여러 번 불렀으면 합쳐요)
   let call = null; // 지금 첫 쪽 요청(실패를 그 요청을 부른 쪽에 돌려주려고)
   let moreBusy = null; // 받는 중인 다음 쪽(화면 끝의 '받는 중' 줄)
@@ -181,6 +186,7 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       const { rooms: _rows, ...rest } = page.raw || {};
       first = rest;
       moreFailed = false;
+      fullWant = false;
       runs += 1;
       base = new Map();
       cur = new Map();
@@ -207,6 +213,7 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
     }
     // 첫 쪽 구간 정리로 빠진 방: 아래로 내려갔을 수 있어 다시 물어요(답이 오기 전에는 '빠진 방'으로 보지 않아요)
     const recheck = page?.fresh && mode === 'paged' ? rooms.filter((r) => !nextIds.has(r.id)).map((r) => r.id) : [];
+    const prev = new Map(rooms.filter((r) => recheck.includes(r.id)).map((r) => [r.id, r])); // 묻지 못하면 다시 넣을 지난 줄
     for (const r of rooms) if (!nextIds.has(r.id) && !recheck.includes(r.id)) dropped.add(r.id);
     for (const r of next) { cur.set(r.id, roomContrib(r)); dropped.delete(r.id); }
     rooms = next;
@@ -218,9 +225,10 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       touchAll = false;
       touchSet = new Set();
       const tail = next.filter((r) => !page.rows.has(r.id) && (all || touch.has(r.id))).map((r) => r.id);
-      const lost = [...touch].filter((id) => !nextIds.has(id));
+      const lost = [...touch].filter((id) => !nextIds.has(id) && !feed.left(id));
       const ask = [...new Set([...tail, ...recheck, ...lost])];
-      if (ask.length) Promise.resolve().then(() => feed.lookup(ask)).catch(() => {});
+      const at = runs;
+      if (ask.length) Promise.resolve().then(() => feed.lookup(ask)).catch(() => restore(prev, at));
     }
     if (page) {
       // 요청을 보낸 뒤 화면이 고친 방(받는 동안 온 새 글·읽음 등): 받은 서버 줄이 그 사건 앞인지 뒤인지 몰라 그 방만 한 번 더 물어요
@@ -235,6 +243,19 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
         } else fullAgain = 0;
       }
     }
+  }
+  // 첫 쪽 구간 정리로 빠진 방을 묻지 못함: 지난 줄을 그대로 다시 넣고(숫자 기준도 그 줄로, 서버 counts 에 이미 든 몫이라 두 번 세지 않게) 다음 다시 받기에서 또 물어요
+  function restore(prev, at) {
+    if (closed || at !== runs) return; // 그사이 첫 쪽을 새로 씀: 그 첫 쪽이 다시 정리해요
+    batch(() => {
+      for (const [id, row] of prev) {
+        if (find(id) || feed.left(id)) continue;
+        base.set(id, roomContrib(row));
+        exact.set(id, 'server');
+        touchSet.add(id);
+        place(row);
+      }
+    });
   }
   // 화면 고침과 겹친 방을 ids= 로 다시 물어요(방마다 3번까지, 넘으면 화면 줄을 그대로 둠)
   function reask(list) {
@@ -339,19 +360,19 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
     looked(id) { return looked.get(id); },
     /** 이 방이 목록에서 빠졌는지(목록에 있다가 빠짐, 또는 ids= 답이 보관·구성원이 아님). 아직 받지 않은 방은 거짓이에요(기억해 둔 방 모습을 버릴지 정할 때). */
     left(id) { return dropped.has(id) || looked.get(id) === 'gone' || looked.get(id) === 'archived'; },
-    /** 첫 쪽부터 다시. 받은 목록을 돌려주고, 받지 못하면 던져요(지난 목록은 그대로). touch: 다시 물을 뒤쪽 방 번호(주지 않으면 모두) */
-    reset({ touch } = {}) {
+    /** 첫 쪽부터 다시. 받은 목록을 돌려주고, 받지 못하면 던져요(지난 목록은 그대로). touch: 다시 물을 뒤쪽 방 번호(주지 않으면 모두), full: 이어 받지 않고 첫 쪽 끝부터 다시 내려감(끊긴 사이 사건을 놓쳤을 수 있을 때) */
+    reset({ touch, full = false } = {}) {
       if (closed) return Promise.resolve(rooms);
+      if (full) fullWant = true;
       if (!touch) touchAll = true;
       else for (const id of touch) touchSet.add(Number(id));
       const me = { error: null };
       call = me;
       const mine = ++resets;
       resetting = true;
-      // 사건 하나에서 온 다시 받기(touch)만 지난번 가장 깊은 커서부터 이어요. 전체 다시 받기는 첫 쪽 끝부터 다시 내려가요
-      const done = pager.reset({ resume: !touchAll }).finally(() => {
-        if (mine === resets) resetting = false;
-      });
+      // full(끊긴 사이 사건을 놓쳤을 수 있음)만 첫 쪽 끝부터 다시 내려가요. 그 밖은 지난번 가장 깊은 커서부터 이어요
+      const settled = (ok) => { if (mine === resets) { resetting = false; lastOk = ok; } };
+      const done = pager.reset({ resume: !fullWant }).then((ok) => { settled(!!ok); return ok; }, (e) => { settled(false); throw e; });
       lastReset = done;
       return done.then((ok) => {
         if (!ok && me.error) throw me.error;
@@ -373,7 +394,8 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
         const settle = () => (resetting ? lastReset.then(settle, settle) : Promise.resolve());
         const wait = settle().then(() => {
           if (moreBusy === wait) moreBusy = null;
-          if (closed) return false;
+          // 다시 받기가 실패했으면 이어 받지 않아요(실패는 첫 쪽 실패로 알려요)
+          if (closed || !lastOk) { if (!closed) changed(); return false; }
           const r = feed.more({ want, max });
           if (!moreBusy) changed();
           return r;

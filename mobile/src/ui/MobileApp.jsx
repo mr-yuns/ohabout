@@ -321,14 +321,19 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const spacesRead = useRef(0); // 겹친 받기는 마지막에 시작한 것의 공간 목록만 써요(방 목록은 roomFeed 가 같은 규칙으로 가려요)
   // 다음 다시 받기에서 뒤쪽 줄(첫 쪽 밖)을 다시 물을 방: null 이면 모두, Set 이면 그 방만(사건이 가리킨 방, roomFeed reset touch)
   const listTouch = useRef(null);
-  const loadList = useCallback(async () => {
+  // 다음 다시 받기가 첫 쪽 끝부터 다시 내려가야 하는지(끊긴 사이 사건을 놓쳤을 수 있음: 다시 연결 hello·당겨서 새로고침·띠 ↻·처음 받기).
+  // 그 밖(사건·내 동작·화면 복귀)은 받아 둔 쪽을 이어요. 화면 복귀는 이어 받아요: 뒤에 있는 동안 소켓이 끊겼으면 다시 붙을 때 hello 가 와서 그때 첫 쪽 끝부터 다시 받아요.
+  const listFull = useRef(false);
+  const loadList = useCallback(async (full = false) => {
     const feed = feedOf();
     const mine = ++spacesRead.current;
     const touch = listTouch.current;
+    const whole = full === true || listFull.current;
     listTouch.current = null;
+    listFull.current = false;
     try {
       // members=0·dmSpaces=1: 공간 목록은 memberIds 없이, 1:1 대화 줄은 dm.spaceIds 와 함께(Mac 과 같음, 설계 H2)
-      const [s] = await Promise.all([room.api('GET', '/api/spaces?members=0'), feed.reset(touch ? { touch: [...touch] } : {})]);
+      const [s] = await Promise.all([room.api('GET', '/api/spaces?members=0'), feed.reset({ ...(touch ? { touch: [...touch] } : {}), full: whole })]);
       if (roomFeed.current !== feed) return false; // 그사이 계정이 바뀜
       if (mine === spacesRead.current) setSpaces(s.spaces || []);
       setListState({ loading: false, problem: '' });
@@ -354,22 +359,25 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     }
   }, [room]);
   const loadOrg = useCallback(() => room.api('GET', '/api/org').then(setOrg, () => {}), [room]);
-  const refreshAll = useCallback(() => Promise.all([loadList(), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
+  // full: 목록을 첫 쪽 끝부터 다시 내려 받아요(당겨서 새로고침·처음 받기, loadList 의 listFull 설명)
+  const refreshAll = useCallback((full = false) => Promise.all([loadList(full === true), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
   // 당겨서 새로고침(U-001·U-095): refreshAll 과 같은 일인데, 목록이나 내 차례를 받지 못하면 던져요(usePull 이 앱 맨 위 안내 띠 + ↻ 로 알림).
   // 받지 못해도 보이던 목록·숫자는 그대로예요(loadList·loadTurn 이 실패 때 지우지 않음).
   const pullAll = useCallback(async () => {
-    const [list, myTurn] = await refreshAll();
+    const [list, myTurn] = await refreshAll(true);
     if (list === false || myTurn === false) throw new Error('refresh_failed');
   }, [refreshAll]);
 
   useEffect(() => {
     if (phase !== 'main') return undefined;
-    refreshAll();
+    refreshAll(true);
     setAsks(room.keyAsks());
     let timer = null;
     const missed = missedRooms.current;
     // ids: 사건이 가리킨 방(주지 않으면 모두). 600ms 안에 여러 번 부르면 한 번만 받고 가리킨 방을 합쳐요.
-    const soon = (ids) => {
+    // full: 다시 연결(hello)처럼 끊긴 사이 사건을 놓쳤을 수 있으면 첫 쪽 끝부터 다시(listFull)
+    const soon = (ids, full = false) => {
+      if (full) listFull.current = true;
       if (!ids) listTouch.current = 'all';
       else if (listTouch.current !== 'all') listTouch.current = new Set([...(listTouch.current || []), ...ids.map(Number)]);
       clearTimeout(timer);
@@ -381,7 +389,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       // 목록을 다시 받을지·사건 내용으로 바로 고칠지는 listAction 이 정해요(ui/roomListSync.js).
       const feed = roomFeed.current;
       const action = listAction(m, { rooms: roomsRef.current, view: threadViewNow(), backgrounded: !!room.backgrounded, missed, partial: !!feed?.partial });
-      if (action.soon) soon(action.rid ? [action.rid] : undefined);
+      if (action.soon) soon(action.rid ? [action.rid] : undefined, m?.type === 'hello');
       if (action.apply) setRooms((list) => applyMessageCreated(list, action.apply.rid, action.apply.data, room.user?.id, { watching: action.apply.watching }));
       // 쪽으로 받는 중에 받은 범위 밖 방의 새 글(설계 H4c): 그 방 줄을 ids= 로 받아 끼우고(새 글이면 맨 위로) 그 줄로 알림을 판단한 뒤,
       // 탭 숫자는 첫 쪽부터 다시 받아 맞춰요(Mac App.jsx 와 같음). 받지 못하면 기억을 지워 다음 글에 다시 물어요.
@@ -557,7 +565,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents, liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // 방 목록 다음 쪽을 받지 못함(설계 H4c): 목록 안 줄이 아니라 앱 맨 위 안내 띠의 ↻ 로(스스로 다시 받지 않음, Mac 과 같음).
   // ↻ 는 앱 전체 규칙대로 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음). 목록 칸이 보여 이미 다시 받는 중이면 겹쳐 부르지 않아요.
-  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadList()));
+  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadList(true)));
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
