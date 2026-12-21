@@ -301,12 +301,13 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
 const RoomHeaderMemo = memoHandlers(RoomHeader);
 
 // 머리 줄 제목 아래 한 줄: 그룹 대화는 "구성원 N명 · 봇 M"(이 대화에서 쉬지 않는 봇만), 다이렉트 메시지는 상대의 접속 상태
-// 핵심 구성원만 받은 방(members=lite)은 명단을 끝까지 받기 전까지 서버가 센 구성원 수예요(봇을 쓰는 사람은 핵심 구성원에 모두 있어요).
+// 핵심 구성원만 받은 방(members=lite)은 명단을 받기 전·뒤 모두 서버가 센 구성원 수예요(폰 머리·채널 정보와 같은 값, 받으며 숫자가 바뀌지 않게).
+// 봇 수는 화면 구성원에서 세요(봇을 쓰는 사람은 핵심 구성원에 들어요. 500명을 넘어 잘렸으면(membersCut) 명단을 받은 뒤 맞아요).
 function headSub(room, members, online, roster = null) {
   if (room.dm) return online?.has(room.dm.userId) ? tNow('chat.room.online') : tNow('chat.room.offline');
   const active = (members || []).filter((m) => !m.disabled);
   const bots = active.filter((m) => m.ai && m.ai !== 'none').length;
-  return tNow('chat.room.headSub', { n: roster?.lite && !roster.done ? roster.total : active.length, bots, desc: room.description || '' });
+  return tNow('chat.room.headSub', { n: roster?.lite ? roster.total : active.length, bots, desc: room.description || '' });
 }
 
 // 처음 여는 방을 받는 동안의 자리표시: 빈 화면 대신 머리글(방 이름)과 글 자리, 입력칸 자리를 한 번 보입니다.

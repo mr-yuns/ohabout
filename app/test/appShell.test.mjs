@@ -77,7 +77,7 @@ test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대�
   assert.doesNotMatch(read('src/components/ChatDesk.jsx'), /aria-hidden="true">#<\/span>/);
   const room = read('src/components/Room.jsx');
   assert.match(room, /<RoomTile id=\{room\.id\} title=\{room\.title\} size=\{30\} \/>/);
-  assert.match(readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8'), /tNow\('chat\.room\.headSub', \{ n: roster\?\.lite && !roster\.done \? roster\.total : active\.length, bots, desc: room\.description \|\| '' \}\)/);
+  assert.match(readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8'), /tNow\('chat\.room\.headSub', \{ n: roster\?\.lite \? roster\.total : active\.length, bots, desc: room\.description \|\| '' \}\)/);
   assert.equal(createI18n('ko').t('chat.room.headSub', { n: 3, bots: 2, desc: '소개' }), '구성원 3명 · 봇 2 · 소개');
   assert.equal(createI18n('ko').t('chat.room.headSub', { n: 3, bots: 0, desc: '' }), '구성원 3명');
   assert.match(read('src/dialogs/SearchPalette.jsx'), /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{26\} \/>/);

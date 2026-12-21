@@ -62,6 +62,9 @@ before(async () => {
   ids.mid = addRoom('mid', everyone.slice(0, 300));
   ids.flow = addRoom('flow', everyone.slice(0, 400), { kind: 'feature', flow: 1 });
   ids.dm = addRoom('', [everyone[10], everyone[11]], { kind: 'dm', dmKey: `${everyone[10]}:${everyone[11]}` });
+  // 역할 있는 사람이 핵심 구성원 상한(500)보다 많은 방: membersCut
+  ids.roles = addRoom('roles', everyone.slice(0, 700));
+  db.prepare("UPDATE members SET role = 'dev' WHERE room_id = ?").run(ids.roles);
   // 봇 별칭 몇(봇 호출 표기), 큰 방의 글: 여러 사람이 씀
   const alias = db.prepare('INSERT INTO personal_bots (user_id, alias, alias_key, updated_at) VALUES (?, ?, ?, ?)');
   for (const uid of [everyone[40], everyone[81]]) alias.run(uid, `봇${uid}`, `봇${uid}`, t);
@@ -138,10 +141,14 @@ test('5,000명 방: 핵심 구성원(나·역할·봇·글쓴이)만, 그 줄은
 
   const pages = await walk(`/api/rooms/${ids.big}/members?limit=200`);
   assert.equal(pages.total, N);
-  assert.deepEqual(pages.rows, full, '쪽을 끝까지 이으면 전체 members 와 같음(같은 joined_at 도 번호순)');
+  assert.deepEqual(pages.rows.map(({ joinedAt, ...m }) => m), full, '쪽을 끝까지 이으면 전체 members 와 같음(같은 joined_at 도 번호순)');
+  // 구성원 칸 줄에는 들어온 시각(쪽 순서의 기준)이 더 있어요: 앱이 다시 연결 뒤 첫 쪽부터 다시 받을 때 자리를 맞춰요
+  const at = pages.rows.map((m) => [m.joinedAt, m.userId]);
+  assert.ok(at.every(([t]) => typeof t === 'string'));
+  assert.ok(at.every((x, i) => i === 0 || at[i - 1][0] < x[0] || (at[i - 1][0] === x[0] && at[i - 1][1] < x[1])), '들어온 시각, 같으면 번호 순');
   const light = await walk(`/api/rooms/${ids.big}/members?fields=mention`);
   assert.equal(light.rows.length, N);
-  const pick = (m) => ({ userId: m.userId, name: m.name, title: m.title, role: m.role, disabled: m.disabled, ai: m.ai, ...(m.botAlias ? { botAlias: m.botAlias } : {}), aiMentionStatus: m.aiMentionStatus, botMention: m.botMention });
+  const pick = (m) => ({ userId: m.userId, name: m.name, title: m.title, tone: m.tone, photoV: m.photoV, role: m.role, disabled: m.disabled, ai: m.ai, ...(m.botAlias ? { botAlias: m.botAlias } : {}), aiMentionStatus: m.aiMentionStatus, botMention: m.botMention });
   assert.deepEqual(light.rows, full.map(pick), '멘션 명단은 전체 줄의 같은 칸');
 });
 
@@ -200,5 +207,17 @@ test('구성원이 아니면 방이 없는 것과 같은 404, 커서는 그 방�
   }
   // 1:1 대화도 같은 경로(두 사람, 시작점 fromId 는 싣지 않음: 스냅숏과 같음)
   const dm = await get(`/api/rooms/${ids.dm}/members?limit=10`);
-  assert.deepEqual(dm.body.members, (await get(`/api/rooms/${ids.dm}`)).body.members);
+  assert.deepEqual(dm.body.members.map(({ joinedAt, ...m }) => m), (await get(`/api/rooms/${ids.dm}`)).body.members);
+});
+
+test('역할·봇을 쓰는 사람이 핵심 구성원 상한(500)보다 많으면 500명까지 싣고 membersCut, 아니면 싣지 않음', async () => {
+  const cut = (await get(`/api/rooms/${ids.roles}?members=lite`)).body;
+  assert.equal(cut.membersLite, true);
+  assert.equal(cut.membersCut, true);
+  assert.equal(cut.membersTotal, 700);
+  assert.equal(cut.members.length, 500);
+  assert.ok(cut.members.some((m) => m.userId === ids.me), '나는 늘 들어감');
+  const big = (await get(`/api/rooms/${ids.big}?members=lite`)).body;
+  assert.ok(!('membersCut' in big));
+  assert.ok(!('membersCut' in (await get(`/api/rooms/${ids.roles}`)).body), '매개변수가 없으면 예전 그대로');
 });

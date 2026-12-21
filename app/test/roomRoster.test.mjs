@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRoomRoster, mergeById } from '../src/lib/roomRoster.js';
-import { memberPagePath } from '../src/lib/useRoomMembers.js';
+import { memberOrder, memberPagePath, resetRoster, roomMemberEvent, roomRoster, rosterReconnected } from '../src/lib/useRoomMembers.js';
+import { createPager } from '../src/lib/pager.js';
 
 const tick = async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r)); };
 function fakeServer() {
@@ -143,4 +144,108 @@ test('구성원 칸 쪽 경로는 200명씩, 화면은 members=lite 로 받고 �
   const info = read('../src/components/InfoPanel.jsx');
   assert.match(info, /useScreenFail\(pages\?\.failed \? t\('room\.members\.moreFailed'\)/);
   assert.doesNotMatch(info.slice(info.indexOf('member-more')), /common\.retry/);
+});
+
+test('다 받음 → 다시 연결(stale) → 받은 줄은 그대로 보이다가 다음 want 에 처음부터 다시 받아 통째로 바꿈(그사이 들어온·나간 사람 반영)', async () => {
+  const s = fakeServer();
+  const roster = createRoomRoster({ request: s.request, limit: 2 });
+  const a = roster.want(1);
+  s.take().resolve({ members: [row(1), row(2)], next: 'n2', hasMore: true });
+  await tick();
+  s.take().resolve({ members: [row(3)], next: null, hasMore: false });
+  await a;
+  assert.equal(roster.done(1), true);
+  roster.stale();
+  assert.equal(roster.done(1), false, '다시 받아야 함');
+  assert.equal(roster.full(1), true, '지난 명단은 끝까지 받은 것');
+  assert.deepEqual(ids(roster.rows(1)), [1, 2, 3], '받기 전까지 지난 줄 그대로');
+  await tick();
+  assert.equal(s.calls.length, 0, '다시 연결만으로는 받지 않음(다음 want 에)');
+  const b = roster.want(1);
+  let c = s.take();
+  assert.equal(c.path, '/api/rooms/1/members?fields=mention&limit=2', '처음부터');
+  c.resolve({ members: [row(1), row(4)], next: 'm2', hasMore: true }); // 끊긴 사이 2·3 이 나가고 4 가 들어옴
+  await tick();
+  assert.deepEqual(ids(roster.rows(1)), [1, 2, 3], '다 받을 때까지는 지난 줄');
+  roster.member(1, row(9)); // 받는 동안 들어온 사람: 보이는 줄에 바로, 새 명단에는 끝에
+  assert.deepEqual(ids(roster.rows(1)), [1, 2, 3, 9]);
+  c = s.take();
+  c.resolve({ members: [row(5)], next: null, hasMore: false });
+  await b;
+  assert.deepEqual(ids(roster.rows(1)), [1, 4, 5, 9], '새로 받은 명단으로 바꿈');
+  assert.equal(roster.done(1), true);
+});
+
+test('처음 받는 중에 다시 연결되면 받은 줄은 남기고 그 자리에서 처음부터 다시 받음', async () => {
+  const s = fakeServer();
+  const roster = createRoomRoster({ request: s.request, limit: 2 });
+  const a = roster.want(1);
+  s.take().resolve({ members: [row(1), row(2)], next: 'n2', hasMore: true });
+  await tick();
+  const late = s.take(); // 둘째 쪽을 받는 중
+  roster.stale();
+  assert.equal(roster.full(1), false);
+  late.resolve({ members: [row(3)], next: null, hasMore: false }); // 다시 연결 전 요청의 답은 버림
+  await tick();
+  const c = s.take();
+  assert.equal(c.path, '/api/rooms/1/members?fields=mention&limit=2', '처음부터 다시');
+  assert.deepEqual(ids(roster.rows(1)), [1, 2]);
+  c.resolve({ members: [row(1), row(3)], next: null, hasMore: false });
+  await a;
+  assert.deepEqual(ids(roster.rows(1)), [1, 3]);
+});
+
+test('내가 나가거나 내보내지면 그 방의 명단을 버림(다른 사람이 나가면 그 사람만 뺌), 다시 연결은 모든 방을 덜 받음으로', async () => {
+  resetRoster();
+  const s = fakeServer();
+  const roster = roomRoster(s.request, 7);
+  const a = roster.want(1);
+  s.take().resolve({ members: [row(7), row(8)], next: null, hasMore: false });
+  await a;
+  roomMemberEvent(1, { userId: 8 }, true);
+  assert.deepEqual(ids(roster.rows(1)), [7]);
+  roomMemberEvent(1, { userId: 7 }, true);
+  assert.equal(roster.rows(1), null, '내가 나감 → 명단 없음');
+  const b = roster.want(2);
+  s.take().resolve({ members: [row(7)], next: null, hasMore: false });
+  await b;
+  rosterReconnected();
+  assert.equal(roster.done(2), false);
+  resetRoster();
+});
+
+test('구성원 칸 쪽(들어온 시각 순): 다시 연결로 첫 쪽부터 다시 받아도 뒤쪽 줄은 남고, 쪽이 오면 그사이 나간 사람을 뺌', async () => {
+  const at = (i) => `2026-01-01T00:00:0${i}.000Z`;
+  const m = (id, i) => ({ userId: id, name: `사람${id}`, joinedAt: at(i) });
+  const pages = { null: { items: [m(1, 1), m(2, 2)], next: 'p2', hasMore: true }, p2: { items: [m(3, 3), m(4, 4)], next: null, hasMore: false } };
+  let answer = (c) => Promise.resolve(pages[c]);
+  const pager = createPager({ fetchPage: (c) => answer(String(c)), idOf: (x) => x.userId, cmp: memberOrder });
+  await pager.more();
+  await pager.more();
+  assert.deepEqual(ids(pager.items), [1, 2, 3, 4]);
+  // 끊긴 사이 2 가 나가고 5 가 들어옴(같은 시각이면 번호순)
+  pages.null = { items: [m(1, 1), m(3, 3)], next: 'q2', hasMore: true };
+  pages.q2 = { items: [m(4, 4), m(5, 4)], next: null, hasMore: false };
+  await pager.reset();
+  assert.deepEqual(ids(pager.items), [1, 3, 4], '첫 쪽 구간(…3)은 새 값, 그 뒤 줄은 남김');
+  await pager.more();
+  assert.deepEqual(ids(pager.items), [1, 3, 4, 5]);
+  // 사건으로 막 들어온 사람(들어온 시각 모름)은 끝에
+  pager.upsert({ userId: 6, name: '사람6' });
+  assert.deepEqual(ids(pager.items), [1, 3, 4, 5, 6]);
+});
+
+test('보내기를 누른 뒤 멘션 명단을 기다리는 동안 보내기 단추가 \'보내는 중\'(Mac·폰), 폰은 이 글의 값만 견줌, 다시 연결에 명단을 다시 받음', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const composer = read('../src/components/Composer.jsx');
+  assert.match(composer, /setNamesWait\(true\);\n\s*try \{ members = await mentionWait\(\); \} finally \{ checkingConsent\.current = false; setNamesWait\(false\); \}/);
+  assert.match(composer, /\(blocked === 'uploading' && hasContent\) \|\| namesWait \? <i className="spin sm"/);
+  const screen = read('../../mobile/src/ui/RoomScreen.jsx');
+  assert.match(screen, /setNamesWait\(true\);\n\s*try \{ await mentionWait\(before\.text\); \} finally \{ checkingConsent\.current = false; setNamesWait\(false\); \}/);
+  assert.match(screen, /!sameDraft\(before, draft\.snapshot\(\)\)\) return null;\n\s*\}/);
+  assert.match(screen, /waiting=\{namesWait\}/);
+  assert.doesNotMatch(screen, /before !== draft\.snapshot\(\)/);
+  assert.match(read('../../mobile/src/ui/Composer.jsx'), /\{busy \|\| waiting \? <Spinner small \/>/);
+  assert.match(read('../src/App.jsx'), /rosterReconnected\(\); \/\//);
+  assert.match(read('../../mobile/src/ui/MobileApp.jsx'), /if \(m\?\.type === 'hello'\) rosterReconnected\(\);/);
 });

@@ -139,7 +139,7 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
   const membersOpen = dm || open.members;
   const pages = useMemberPages(room.id, roster.lite && membersOpen, rosterGet);
   const memberRows = pages?.started ? pages.rows : snap.members;
-  const exact = !roster.lite || roster.done; // 구성원 모두를 알고 있는지(아니면 수는 서버가 센 값, 접속 수는 보이지 않음)
+  const exact = !roster.lite || roster.full; // 구성원 모두를 알고 있는지(아니면 접속 수는 보이지 않음. 다시 연결 뒤 다시 받는 동안은 지난 명단으로)
   const memberTotal = roster.lite ? roster.total : members.length;
   const onlineHere = exact && online ? members.filter((m) => online.has(m.userId)).length : null;
   useEffect(() => { if (roster.lite && membersOpen) roster.want?.(); }, [roster.lite, membersOpen, roster.want]);
@@ -252,7 +252,7 @@ export default function InfoPanel({ snap, onWorkspaceFile, space = null, user, p
       </header>
       {view.name === 'settings' ? <RoomSettingsPane key={room.id} snap={snap} space={space} linkDraft={view.linkDraft} onBack={() => setView({ name: 'info' })} /> : <>
       {/* 둘째 머리 줄(52px): 옆 대화 칸 머리 줄과 같은 높이라 아래 선이 이어집니다. 무엇의 정보인지(대화 이름·구성원 수)를 보여 줍니다. */}
-      <div className="panel-subhead"><span className="panel-subhead-title">{room.title}</span><span className="panel-subhead-meta">{room.dm ? t('room.share.dm') : t('room.info.meta.members', { n: exact ? members.filter((x) => !x.disabled).length : memberTotal })}</span></div>
+      <div className="panel-subhead"><span className="panel-subhead-title">{room.title}</span><span className="panel-subhead-meta">{room.dm ? t('room.share.dm') : t('room.info.meta.members', { n: roster.lite ? memberTotal : members.filter((x) => !x.disabled).length })}</span></div>
       {/* 지침을 펼쳐 길어졌을 때 아래 구역으로 바로 가는 줄(펼쳤을 때만 보여요) */}
       {showGuide && open.guide && guideLong && (
         <nav className="info-jump" aria-label={t('room.info.jump')}>

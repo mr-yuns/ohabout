@@ -381,8 +381,9 @@ export function InviteDialog({ snap, space, onClose }) {
   const [picked, setPicked] = useState(null);
   const [role, setRole] = useState('');
   // 이미 채널에 있는 사람: 핵심 구성원만 받은 방(members=lite)은 찾은 사람 가운데 모르는 사람만 ids= 로 물어요(100명씩, 한 번만).
-  // 묻지 못했으면 고를 수 있게 두고(서버가 이미 구성원이면 받지 않음), 작은 방·옛 서버는 구성원 줄 그대로예요.
+  // 묻는 답이 오기 전에는 그 줄을 고를 수 없어요(pending, 폰 초대와 같음). 묻지 못했으면 고를 수 있게 두고(서버가 이미 구성원이면 받지 않음), 작은 방·옛 서버는 구성원 줄 그대로예요.
   const [known, setKnown] = useState(() => new Set(snap.members.map((m) => m.userId)));
+  const [pending, setPending] = useState(() => new Set());
   const asked = useRef(new Set());
   const memberIds = { includes: (id) => known.has(id) };
   const checkUsers = async (users) => {
@@ -391,11 +392,13 @@ export function InviteDialog({ snap, space, onClose }) {
     for (let i = 0; i < ask.length; i += 100) {
       const part = ask.slice(i, i + 100);
       part.forEach((id) => asked.current.add(id));
+      setPending((p) => new Set([...p, ...part]));
       try {
         const r = await window.room.api('GET', `/api/rooms/${snap.room.id}/members?ids=${part.join(',')}`);
         const found = (r?.members || []).map((m) => m.userId);
         if (found.length) setKnown((k) => new Set([...k, ...found]));
       } catch { part.forEach((id) => asked.current.delete(id)); }
+      setPending((p) => new Set([...p].filter((id) => !part.includes(id))));
     }
   };
   const pick = (u) => { setError(''); setPicked(u); setRole(''); };
@@ -418,7 +421,7 @@ export function InviteDialog({ snap, space, onClose }) {
         { value: 'link', label: t('room.dlg.modeLink') },
       ]} />
       <div hidden={mode !== 'people'}>
-        <UserSearch autoFocus spaceId={snap.room.spaceId} picked={picked?.id ?? null} onPick={pick} onUsers={checkUsers} canPick={(u) => !done.includes(u.id) && !memberIds.includes(u.id)} renderAction={(u) => (
+        <UserSearch autoFocus spaceId={snap.room.spaceId} picked={picked?.id ?? null} onPick={pick} onUsers={checkUsers} canPick={(u) => !done.includes(u.id) && !memberIds.includes(u.id) && !pending.has(u.id)} renderAction={(u) => (
           done.includes(u.id) ? <span className="row-note ok"><Icon.Check size={14} />{t('room.dlg.invited')}</span>
             : memberIds.includes(u.id) ? <span className="row-note">{t('room.dlg.inChannel')}</span>
             : null

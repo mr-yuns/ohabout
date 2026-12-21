@@ -4306,13 +4306,16 @@ export function createRoomServer({
     for (const t of snap.tasks) { add(t.ownerId); add(t.createdBy); }
     for (const r of snap.openRequests) { add(r.authorId); add(r.targetUserId); }
     for (const d of snap.decisions) if (d) add(d.decidedBy);
-    const rows = q.membersCore.all(room.id, JSON.stringify([...want]), MEMBERS_CORE_MAX, userId)
+    // 한 줄 더 받아 상한을 넘었는지 봐요(cut: 역할·봇을 쓰는 사람까지 다 담지 못함 → membersCut, 앱은 명단을 받아 채워요)
+    const got = q.membersCore.all(room.id, JSON.stringify([...want]), MEMBERS_CORE_MAX + 1, userId);
+    const cut = got.length > MEMBERS_CORE_MAX;
+    const rows = got.slice(0, MEMBERS_CORE_MAX)
       .sort((a, b) => (a.joined_at < b.joined_at ? -1 : a.joined_at > b.joined_at ? 1 : a.user_id - b.user_id));
-    return { total, members: rows.map((m) => memberOut(m, userId, room.id, false)) };
+    return { total, cut, members: rows.map((m) => memberOut(m, userId, room.id, false)) };
   }
   // 멘션 명단의 가벼운 줄: 입력칸 @ 목록·직접 친 이름 해석·칠할 이름에 쓰는 칸만(봇 계산은 봇을 쓰는 사람만, memberOut 과 같은 값)
   const mentionMemberOut = (m, roomId) => ({
-    userId: m.user_id, name: m.name, title: m.title, role: m.role, disabled: m.user_status !== 'active', ai: m.ai,
+    userId: m.user_id, name: m.name, title: m.title, tone: profileOf(m).tone, photoV: profileOf(m).photoV, role: m.role, disabled: m.user_status !== 'active', ai: m.ai,
     ...(m.bot_alias ? { botAlias: m.bot_alias } : {}), aiMentionStatus: effectiveAiMentionStatus(m.user_id, roomId, m.ai), botMention: botMentionOf(m.user_id, roomId, m.ai),
   });
   // GET /api/rooms/:id/members: 구성원 쪽(limit 기본·최대 200), fields=mention 이면 가벼운 줄(limit 기본·최대 1000), ids= 면 그 가운데 구성원인 사람(최대 100).
@@ -4338,7 +4341,8 @@ export function createRoomServer({
     const items = hasMore ? rows.slice(0, limit) : rows;
     const last = items.at(-1);
     return {
-      members: items.map((m) => (light ? mentionMemberOut(m, room.id) : memberOut(m, user.id, room.id, dm))),
+      // 구성원 칸 줄에는 들어온 시각(joinedAt, 쪽 순서의 기준)을 더 실어요: 앱이 다시 연결 뒤 첫 쪽부터 다시 받을 때 받아 둔 줄과 자리를 맞춰요.
+      members: items.map((m) => (light ? mentionMemberOut(m, room.id) : { ...memberOut(m, user.id, room.id, dm), joinedAt: m.joined_at })),
       total: q.memberCount.get(room.id).n,
       next: hasMore && last ? encodeCursor(scope, [last.joined_at, last.user_id]) : null,
       hasMore: !!(hasMore && last),
@@ -4391,8 +4395,8 @@ export function createRoomServer({
     };
     if (!lite) return snap;
     // members=lite: 핵심 구성원으로 줄였으면 membersLite, 늘 membersTotal(줄이지 않았으면 members 그대로예요)
-    const { total, members } = liteMembers(room, userId, snap);
-    if (members) { snap.members = members; snap.membersLite = true; }
+    const { total, cut, members } = liteMembers(room, userId, snap);
+    if (members) { snap.members = members; snap.membersLite = true; if (cut) snap.membersCut = true; }
     snap.membersTotal = total;
     return snap;
   }

@@ -151,7 +151,7 @@ import { useSpaceOnline } from './lib/onlineCount.js';
 import { toastMs, toastTone } from './lib/toast.js';
 import { badgeAllowed, badgeCount } from '../electron/notifyRules.mjs';
 import { createRoomFeed } from './lib/roomFeed.js';
-import { resetRoster, roomMemberEvent } from './lib/useRoomMembers.js';
+import { resetRoster, roomMemberEvent, rosterReconnected } from './lib/useRoomMembers.js';
 import { expiredNotice } from './lib/notices.js';
 import { updateAskText } from './lib/confirmText.js';
 import { latestGate, latestListRead } from './lib/latest.js';
@@ -2699,6 +2699,7 @@ export default function App() {
           setProgress({}); // 끊긴 사이 끝난 AI 진행 줄을 지웁니다. 보고 있는 방의 것은 서버가 다시 알려 줍니다.
           arrived.current = []; // 재연결 전에 모아 둔 글은 새 서버 응답으로 다시 확인합니다.
           roomCache.current.markAllStale(); // 끊긴 사이의 고침·지움을 놓쳤을 수 있으니, 기억해 둔 방은 다음에 열 때 통째로 맞춥니다.
+          rosterReconnected(); // 큰 방의 멘션 명단은 다음 입력칸 초점·@ 에 처음부터 다시, 열린 구성원 칸은 첫 쪽부터 다시 받아요
           setPreviewTick((n) => n + 1); // 다른 칸에 미리 보이는 대화는 지금 다시 받습니다.
           typingStore.clear();
           refreshRooms(undefined, true); // 끊긴 사이 사건을 놓쳤을 수 있어 첫 쪽 끝부터 다시 내려가요

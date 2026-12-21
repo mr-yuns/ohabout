@@ -37,7 +37,7 @@ import { useConnNotice } from './connNotice.js';
 import { useSharedSettings } from './sharedSettings.js';
 import { alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
-import { resetRoster, roomMemberEvent } from '@app/lib/useRoomMembers.js';
+import { resetRoster, roomMemberEvent, rosterReconnected } from '@app/lib/useRoomMembers.js';
 import { useTheme } from './theme.js';
 import { I18nProvider, useT } from '@app/lib/i18n.jsx';
 import { loadLocale, localeLoadFailed, onLocaleLoadError, t as tNow } from '@core/i18n/index.mjs';
@@ -428,6 +428,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
         if (info) onNotify({ kind: 'chat', ...info, messageId: m.data.id });
       }
       if (m?.type === 'hello' || m?.type === 'blocks.changed') loadTurn();
+      if (m?.type === 'hello') rosterReconnected(); // 다시 연결: 큰 방의 멘션 명단·열린 구성원 화면을 다시 받아요(Mac onConnStatus 와 같음)
       if (m?.type === 'org_changed') loadOrg();
     };
     const onNotify = (m) => {

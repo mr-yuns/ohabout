@@ -9,7 +9,7 @@ import { readDone, readKey, sendRead, setThreadView } from './roomRead.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
-import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft } from './roomDraft.js';
+import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft, sameDraft } from './roomDraft.js';
 import { useRoomBot } from '@app/lib/useRoomBot.js';
 import { useRoomMembers } from '@app/lib/useRoomMembers.js';
 import { myBotForMacro, roomMacroOf } from '@app/lib/roomMacros.js';
@@ -111,6 +111,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   tRef.current = t;
   const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
   const [snap, setSnap] = useState(null); // 방: { room, members, hasMore } · 스레드: { root }
+  const [namesWait, setNamesWait] = useState(false); // 보내기를 누른 뒤 큰 방의 멘션 명단을 기다리는 중(보내기 단추가 '보내는 중' 모양, Mac Composer 와 같음)
   const [messages, setMessages] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [hasNewer, setHasNewer] = useState(false);
@@ -629,12 +630,14 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const authorize = (meta) => room.authorizeBotCalls({ userId: me.id, roomId, meta, members: membersRef.current });
   const post = async () => {
     if (checkingConsent.current) return null;
-    // 구성원이 많은 방: 부른 이름을 맞추려고 멘션 명단을 최대 3초 기다려요(그사이 다시 눌러도 겹쳐 보내지 않고, 글이 바뀌었으면 보내지 않음)
+    // 구성원이 많은 방: 부른 이름을 맞추려고 멘션 명단을 최대 3초 기다려요. 그동안 보내기 단추는 '보내는 중'이고 다시 눌러도 겹쳐 보내지 않아요.
+    // 그사이 글을 고쳤으면 보내지 않아요(단추가 다시 보내기 모양으로 돌아와 알 수 있어요).
     if (roster.wait && String(draft.snapshot().text || '').includes('@')) {
       const before = draft.snapshot();
       checkingConsent.current = true;
-      try { await mentionWait(before.text); } finally { checkingConsent.current = false; }
-      if (!visible.current || before !== draft.snapshot()) return null;
+      setNamesWait(true);
+      try { await mentionWait(before.text); } finally { checkingConsent.current = false; setNamesWait(false); }
+      if (!visible.current || !sameDraft(before, draft.snapshot())) return null;
     }
     nearBottom.current = true;
     unreadFrom.current = 0;
@@ -650,7 +653,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       checkingConsent.current = true;
       try {
         await authorize(requestBody(before).meta);
-        if (!visible.current || !scroller.current || before !== draft.snapshot()) return null;
+        if (!visible.current || !scroller.current || !sameDraft(before, draft.snapshot())) return null;
       } catch (e) {
         haptic('bad');
         draft.update({ error: errorText(e) });
@@ -1172,7 +1175,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         <Composer
           bot={showBotChip ? <BotChip ai={botAi} ais={macAis} opts={botOpts.opts} open={botOpen} onOpen={() => setBotOpen(true)} /> : null}
           also={threadId ? <label className={`also-toggle${alsoChannel ? ' on' : ''}`}><input type="checkbox" role="switch" checked={alsoChannel} onChange={(e) => { haptic('select'); setAlsoChannel(e.target.checked); }} /><Icon.Channels size={16} /><span>{t('composer.alsoChannel')}</span></label> : null}
-          room={room} roomId={roomId} draft={draft} members={members} onMentionNeed={roster.want} me={me} autoFocus={focusTick}
+          room={room} roomId={roomId} draft={draft} members={members} onMentionNeed={roster.want} waiting={namesWait} me={me} autoFocus={focusTick}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} roomBot={roomBot.state} offline={offline} askReq={askReq}
         />
         </div>

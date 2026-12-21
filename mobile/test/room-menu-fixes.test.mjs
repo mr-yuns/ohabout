@@ -62,7 +62,7 @@ test('U-104·U-116 반응 칩 길게 누르기 = 반응한 사람, 작은 😊+ 
   assert.equal(ko('mobile.room.reactorsTitle', { emoji: '👍' }), '👍 반응한 사람');
   assert.match(room, /aria-label=\{t\('chat\.room\.askPerson'\)\} aria-disabled=\{!picked\.length \|\| !!askBlock \|\| undefined\} onClick=\{askPicked\}><Icon\.Question size=\{22\} \/>/);
   assert.match(room, /t\('chat\.room\.askPersonNote', \{ block: askBlock \}\)/);
-  assert.match(read('ui/Composer.jsx'), /askReq = 0, onMentionNeed = null \}\) \{/);
+  assert.match(read('ui/Composer.jsx'), /askReq = 0, onMentionNeed = null, waiting = false \}\) \{/);
 });
 
 test('U-103 판정 단추 글 = 결과 글(기술 검토 가능·조건부 가능·불가, 의견 검토 동의·조건부 동의·반대)', async () => {

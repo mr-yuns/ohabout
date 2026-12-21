@@ -107,7 +107,7 @@ export function usePeople(room, spaceId, query = '') {
 }
 
 /** 사람 한 줄: 왼쪽 아바타는 따로 누르는 단추(프로필 보기), 나머지를 누르면 고르기·열기. */
-const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onProfile, subOf = peopleSub }) {
+const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onProfile, subOf = peopleSub, off = false }) {
   const { t } = useT();
   return (
     <li className="pick-li">
@@ -117,7 +117,7 @@ const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onP
           {isOnline ? <span className="presence" aria-hidden="true" /> : null}
         </span>
       </button>
-      <button type="button" className="pick-body" role={checked === null ? undefined : 'checkbox'} aria-checked={checked === null ? undefined : checked}
+      <button type="button" className="pick-body" disabled={off || undefined} role={checked === null ? undefined : 'checkbox'} aria-checked={checked === null ? undefined : checked}
         aria-label={[u.name, isOnline ? t('room.presence.online') : '', subOf(u, isOnline)].filter(Boolean).join(', ')} onClick={() => { haptic('select'); onPick(u); }}>
         <span className="person-main" aria-hidden="true">
           <span className="person-name">{u.name}</span>
@@ -130,13 +130,14 @@ const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onP
 });
 
 /** 검색 + 즐겨찾기 먼저 + 나머지 가나다 목록 */
-export function PickList({ people, query, onQuery, favorites, user, mode, picked = [], onPick, onProfile, boxed = false, subOf = peopleSub }) {
+// offOf(u): 잠시 고를 수 없는 줄(초대: 이미 채널에 있는지 묻는 중)
+export function PickList({ people, query, onQuery, favorites, user, mode, picked = [], onPick, onProfile, boxed = false, subOf = peopleSub, offOf = null }) {
   const { t } = useT();
   const { users, online, problem, load, lookupPending, lookupProblem, retryLookup } = people;
   const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, query), favorites, user.id), [users, query, favorites, user.id]);
   const has = new Set(picked.map((p) => p.id));
   const single = mode === 'single'; // 다이렉트 메시지 보내기: 한 사람을 누르면 바로 열리는 목록은 카드 한 장으로 묶어요
-  const row = (u) => <PickRow key={u.id} u={u} isOnline={online.has(u.id)} checked={mode === 'multi' ? has.has(u.id) : null} onPick={onPick} onProfile={onProfile} subOf={subOf} />;
+  const row = (u) => <PickRow key={u.id} u={u} isOnline={online.has(u.id)} checked={mode === 'multi' ? has.has(u.id) : null} onPick={onPick} onProfile={onProfile} subOf={subOf} off={!!offOf?.(u)} />;
   return (
     <>
       <SearchField value={query} onChange={onQuery} placeholder={t('room.dlg.peoplePh')} autoFocus={mode === 'single'} />

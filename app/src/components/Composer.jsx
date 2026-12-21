@@ -143,6 +143,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [pick, setPick] = useState(0);
   const [anchor, setAnchor] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [namesWait, setNamesWait] = useState(false); // 보내기를 누른 뒤 큰 방의 멘션 명단을 기다리는 중(보내기 단추가 '보내는 중' 모양)
   const [alsoChannel, setAlsoChannel] = useState(false); // 스레드 입력칸: 답글을 채널에도 함께 올리기
   const timers = useTimers(); // 입력칸이 사라지면 함께 지워지는 타이머(포커스를 잃은 뒤 목록 닫기)
   const [slash, setSlash] = useState(null); // 맨 앞에서 "/명령" 을 치는 중이면 { query }
@@ -704,12 +705,14 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     }
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
     // 구성원이 많은 방(핵심 구성원만 받음): 부른 이름을 맞추려고 멘션 명단을 끝까지 받을 때까지 최대 3초 기다려요(그래도 덜 받았으면 받은 만큼으로).
-    // 기다리는 동안 다시 눌러도 겹쳐 보내지 않고, 그사이 글이 바뀌었으면 보내지 않아요.
+    // 기다리는 동안 보내기 단추는 '보내는 중'(첨부를 올리는 중과 같은 모양)이고, 다시 눌러도 겹쳐 보내지 않아요.
+    // 그사이 글을 고쳤으면 보내지 않아요(단추가 다시 보내기 모양으로 돌아와 알 수 있어요).
     let members = membersNow;
     let others = othersNow;
     if (mentionWait && text.includes('@')) {
       checkingConsent.current = true;
-      try { members = await mentionWait(); } finally { checkingConsent.current = false; }
+      setNamesWait(true);
+      try { members = await mentionWait(); } finally { checkingConsent.current = false; setNamesWait(false); }
       if (!input.current || draftKeyRef.current !== draftKey || textRef.current !== text) return;
       others = members.filter((m) => m.userId !== user.id);
     }
@@ -1147,7 +1150,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}
           {/* 끊긴 동안 줄을 세우는 입력칸이면 보내기 단추는 '연결되면 보내요'(시계, 보조색): 눌러도 바로 가지 않는다는 것을 미리 보여요(MX-010) */}
-          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}${canSend && offlineQueue ? ' queued' : ''}`} aria-label={offlineQueue ? t('misc.send.queuedSend') : t('composer.send')} aria-busy={blocked === 'uploading' || undefined} title={blocked === 'uploading' ? t('composer.uploading') : offlineQueue ? t('misc.send.queuedSend') : t('composer.sendTip')} disabled={!canSend} onClick={() => send()}>{blocked === 'uploading' && hasContent ? <i className="spin sm" aria-hidden="true" /> : offlineQueue ? <Icon.Clock size={15} /> : <Icon.Up size={16} />}</button>
+          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}${canSend && offlineQueue ? ' queued' : ''}`} aria-label={offlineQueue ? t('misc.send.queuedSend') : t('composer.send')} aria-busy={blocked === 'uploading' || namesWait || undefined} title={blocked === 'uploading' ? t('composer.uploading') : offlineQueue ? t('misc.send.queuedSend') : t('composer.sendTip')} disabled={!canSend || namesWait} onClick={() => send()}>{(blocked === 'uploading' && hasContent) || namesWait ? <i className="spin sm" aria-hidden="true" /> : offlineQueue ? <Icon.Clock size={15} /> : <Icon.Up size={16} />}</button>
         </div>
       </div>
       {anchor && (
