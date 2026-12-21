@@ -47,7 +47,7 @@ import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
 import { knowsMember } from '@app/lib/spaces.js';
 import { applyMessageCreated } from '@app/lib/roomListEvents.js';
-import { clearReadSent, onReadDone, threadViewNow } from './roomRead.js';
+import { clearReadSent, onReadDone, onReadStale, threadViewNow } from './roomRead.js';
 import { listAction, loadListGuarded } from './roomListSync.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
@@ -292,22 +292,33 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   useEffect(() => { onLanguage(language); }, [language, onLanguage]);
 
   // ---------- 목록과 내 차례
-  // 사건으로 목록을 직접 고친 횟수: 받는 동안 고쳤으면 그 응답이 방금 반영한 것을 덮을 수 있어 한 번 더 받아요.
-  const listEdits = useRef(0);
+  // 목록을 받는 동안 온 사건 기록(roomListSync.js replayEvents): 응답 위에 다시 적용해서 방금 반영한 새 글을 덮지 않게 해요.
+  const listJournal = useRef([]);
+  const listLoads = useRef(0);
   const loadListRef = useRef(null);
+  const againTimer = useRef(null);
+  const missedRooms = useRef(new Set()); // 목록에 없어 한 번 다시 받은 방(받지 못하면 비워서 다음 글에 다시 받아요)
+  const recordListEvent = (entry) => { if (listLoads.current > 0) listJournal.current.push(entry); };
   const loadList = useCallback(async () => {
+    listLoads.current += 1;
     try {
       await loadListGuarded({
         fetchAll: () => Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]),
-        edits: () => listEdits.current,
-        commit: ([s, r]) => { setSpaces(s.spaces || []); setRooms(shownRooms(r.rooms || [], tNow)); },
-        again: () => setTimeout(() => loadListRef.current?.(), 600),
+        journal: () => listJournal.current,
+        shown: ([, r]) => shownRooms(r.rooms || [], tNow),
+        commit: ([s], list) => { setSpaces(s.spaces || []); setRooms(list); },
+        again: () => { clearTimeout(againTimer.current); againTimer.current = setTimeout(() => loadListRef.current?.(), 600); },
+        userId: room.user?.id,
       });
       setListState({ loading: false, problem: '' });
       return true;
     } catch (e) {
+      missedRooms.current.clear();
       setListState({ loading: false, problem: errorText(e), code: e?.code });
       return false;
+    } finally {
+      listLoads.current -= 1;
+      if (listLoads.current === 0) listJournal.current = [];
     }
   }, [room]);
   loadListRef.current = loadList;
@@ -338,7 +349,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     refreshAll();
     setAsks(room.keyAsks());
     let timer = null;
-    const missed = new Set(); // 목록에 없어 한 번 다시 받은 방
+    const missed = missedRooms.current;
     const soon = () => { clearTimeout(timer); timer = setTimeout(loadList, 600); };
     const onEvent = (m) => {
       // 대화방 게임: 공개 상태·본인 몫은 화면 메모리의 보관소(@app/lib/games.js)에만 둬요(이 폰의 대화 사본·알림에 쓰지 않음).
@@ -347,7 +358,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const action = listAction(m, { rooms: roomsRef.current, view: threadViewNow(), backgrounded: !!room.backgrounded, missed });
       if (action.soon) soon();
       if (action.apply) {
-        listEdits.current += 1;
+        recordListEvent({ type: 'created', ...action.apply });
         setRooms((list) => applyMessageCreated(list, action.apply.rid, action.apply.data, room.user?.id, { watching: action.apply.watching }));
       }
       // 내가 아는 구성원 목록에 없는 사람이 접속했으면(방금 승인·합류한 사람) 워크스페이스 목록을 다시 읽어요(Mac App.jsx 와 같은 knowsMember).
@@ -378,13 +389,14 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     const offRead = onReadDone((roomId, threadId, complete) => {
       if (threadId) return;
       if (!complete) { soon(); return; }
-      listEdits.current += 1;
+      recordListEvent({ type: 'read', roomId });
       setRooms((list) => list.map((r) => (r.id === Number(roomId) && (r.unread || r.mentions) ? { ...r, unread: 0, mentions: 0 } : r)));
     });
+    const offStale = onReadStale(soon); // 이 폰의 읽음 요청이 실패했는데 그 사이 다른 기기의 읽음을 건너뛰었으면 한 번 다시 받아요
     room.on('event', onEvent);
     room.on('notify', onNotify);
     room.on('keys', onKeys);
-    return () => { clearTimeout(timer); offRead(); clearReadSent(); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
+    return () => { clearTimeout(timer); clearTimeout(againTimer.current); missed.clear(); offRead(); offStale(); clearReadSent(); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
   }, [phase, room, refreshAll, loadList, loadTurn, loadOrg, toast]);
 
   // ---------- 이동

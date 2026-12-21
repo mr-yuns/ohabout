@@ -13,8 +13,14 @@ export const threadCounts = (data, userId, watching = false) => !data.blockedByV
   && ((data.followers || []).includes(userId) || mentionsMe(data.meta, userId, data.authorId)) && !watching;
 
 // 글이 고쳐지거나 지워졌을 때(message.updated) 방 목록을 서버에서 다시 받아야 하는지: 안 읽은 글이 있으면 수(멘션)가 바뀔 수 있고,
-// 그 방 목록 미리보기(last)가 바로 그 글이면 미리보기 글이 바뀌어요.
-export const updateNeedsList = (row, data) => !!row && (row.unread > 0 || (data?.id != null && row.last?.id === data.id));
+// 그 방 목록 미리보기(last)가 바로 그 글이고 내용이 달라졌을 때(지웠거나 본문 판 번호 bodyRev 가 다름)만 미리보기 글이 바뀌어요.
+// 투표·마감·봇 상태처럼 내용이 그대로인 고침은 다시 받지 않아요. 판 번호를 모르는 옛 서버·옛 목록이면 안전하게 다시 받아요.
+export const updateNeedsList = (row, data) => {
+  if (!row) return false;
+  if (row.unread > 0) return true;
+  if (data?.id == null || row.last?.id !== data.id) return false;
+  return !!data.deleted || data.bodyRev == null || row.last.bodyRev == null || data.bodyRev !== row.last.bodyRev;
+};
 
 /**
  * 새 글 사건 하나를 방 목록에 반영한 새 목록을 돌려줘요(바뀔 것이 없으면 받은 목록 그대로).

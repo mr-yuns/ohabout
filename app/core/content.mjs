@@ -1689,7 +1689,8 @@ export class Content {
     // 서비스 봇 글(meta.svcBot)은 봇 이름(svcName)을 실어요. 줄인 사본에는 meta 가 없어 목록이 "○○님의 봇"으로 보이지 않게(서비스 봇 v2 설계안 2.3 가).
     const svc = svcNameField(m);
     // l10n·meta.game: 화면이 보는 사람 언어로 다시 그리는 데 써요(l10n.mjs messageText, body 는 저장된 글 그대로).
-    return { id: m.id, authorName: m.authorName, authorIsAi: m.authorIsAi, ...svc, ...(m.authorIsAi && !svc.svcName && typeof m.authorBotAlias === 'string' && m.authorBotAlias ? { authorBotAlias: m.authorBotAlias.slice(0, 40) } : {}), kind: m.kind, body: oneLine(m.body, LAST_PREVIEW_MAX), createdAt: m.createdAt, ...(m.locked ? { locked: m.locked } : {}),
+    // bodyRev: 글 내용의 판 번호. 방 목록이 "그 글이 고쳐졌나"를 내용 없이 알아보는 데 써요(roomListEvents updateNeedsList).
+    return { id: m.id, ...(Number.isSafeInteger(m.bodyRev) ? { bodyRev: m.bodyRev } : {}), authorName: m.authorName, authorIsAi: m.authorIsAi, ...svc, ...(m.authorIsAi && !svc.svcName && typeof m.authorBotAlias === 'string' && m.authorBotAlias ? { authorBotAlias: m.authorBotAlias.slice(0, 40) } : {}), kind: m.kind, body: oneLine(m.body, LAST_PREVIEW_MAX), createdAt: m.createdAt, ...(m.locked ? { locked: m.locked } : {}),
       ...previewFields(m) };
   }
 

@@ -176,3 +176,38 @@ test('실제 서버: 웹소켓으로 온 새 글 사건을 차례로 반영한 �
   assert.ok(reply.data.followers.includes(me));
   await step(() => app('POST', `${route}/messages`, { kind: 'chat', threadId: root.id, body: 'reply by c' }, c.token)); // 차단한 사람의 댓글
 });
+
+test('실제 서버: 투표·마감은 미리보기 글이어도 다시 받지 않고, 본문 고침과 삭제는 다시 받음(bodyRev)', async (t) => {
+  const { app, raw, a, b, room, listen } = await fixture(t);
+  const route = `/api/rooms/${room.id}`;
+  const poll = (await app('POST', `${route}/messages`, { kind: 'chat', body: '', poll: { question: '점심', options: ['국수', '밥'] } }, b.token)).messages.at(-1);
+  const rows = async () => (await raw('GET', '/api/rooms', undefined, a.token)).rooms;
+  let row = (await rows()).find((r) => r.id === room.id);
+  assert.equal(row.last.id, poll.id);
+  assert.equal(typeof row.last.bodyRev, 'number'); // 서버 목록의 마지막 글이 판 번호를 실어 줘요
+  assert.ok((await raw('POST', `${route}/read`, { lastId: poll.id }, a.token)).status < 300);
+  row = (await rows()).find((r) => r.id === room.id);
+  assert.equal(row.unread, 0);
+  const sa = await listen(a.token);
+  const updates = (id) => sa.got.filter((m) => m.event === 'message.updated' && m.data.id === id);
+  const needs = async (n) => { await until(() => updates(poll.id).length >= n); return updateNeedsList(row, updates(poll.id)[n - 1].data); };
+  assert.equal((await raw('POST', `${route}/messages/${poll.id}/poll`, { choices: [0] }, b.token)).status, 200);
+  assert.equal(await needs(1), false, '투표');
+  assert.equal((await raw('POST', `${route}/messages/${poll.id}/poll`, { choices: [1] }, a.token)).status, 200);
+  assert.equal(await needs(2), false, '다른 사람의 투표');
+  // 본문을 고치면 판 번호가 바뀌어 다시 받음
+  const edited = await raw('PATCH', `${route}/messages/${poll.id}`, { body: '' }, b.token);
+  if (edited.status === 200) assert.equal(await needs(3), true, '본문 고침');
+  const mine = (await app('POST', `${route}/messages`, { body: 'to edit' }, b.token)).messages.at(-1);
+  await raw('POST', `${route}/read`, { lastId: mine.id }, a.token);
+  row = (await rows()).find((r) => r.id === room.id);
+  assert.equal(row.last.id, mine.id);
+  assert.equal(row.unread, 0);
+  assert.equal((await app('PATCH', `${route}/messages/${mine.id}`, { body: 'edited' }, b.token)).message.body !== undefined, true);
+  await until(() => updates(mine.id).length >= 1);
+  assert.equal(updateNeedsList(row, updates(mine.id)[0].data), true, '본문 고침');
+  assert.equal((await raw('DELETE', `${route}/messages/${mine.id}`, null, b.token)).status, 200);
+  await until(() => updates(mine.id).length >= 2);
+  assert.equal(updateNeedsList(row, updates(mine.id)[1].data), true, '삭제');
+  assert.equal((await rows()).find((r) => r.id === room.id).last?.id === mine.id, false, '삭제한 글은 서버 미리보기에서 빠짐');
+});

@@ -3,7 +3,8 @@
 // 새 글(message.created)은 다시 받지 않고 바로 고쳐요(Mac 과 같은 @app/lib/roomListEvents.js).
 // 목록에 없는 방이면 한 번 다시 받고, 계속 없는 방(보관한 방 등)은 목록이 바뀔 만한 사건이 올 때까지 글마다 다시 받지 않아요(missed).
 import { updateNeedsList } from '@app/lib/roomListEvents.js';
-import { readKey, readSentOf } from './roomRead.js';
+import { applyMessageCreated } from '@app/lib/roomListEvents.js';
+import { noteSkipped, readKey, readSentOf } from './roomRead.js';
 
 const LIST_EVENTS = ['rooms.changed', 'spaces.changed', 'room.prefs', 'hello', 'blocks.changed'];
 const ROOM_EVENTS = ['member.changed', 'room.changed', 'decision.created'];
@@ -17,7 +18,9 @@ export function listAction(m, { rooms, view, backgrounded, missed }) {
   if (LIST_EVENTS.includes(m?.type)) { missed.clear(); out.soon = true; }
   if (m?.type === 'read') {
     // 내가 방금 이 폰에서 보낸 읽음은 다시 받지 않아요(목록은 보낼 때 그 자리에서 고침). 다른 기기·모두 읽음은 다시 받고, 스레드는 방에 안 읽음이 남았을 때만요.
-    const own = !m.all && readSentOf(readKey(m.roomId, m.threadId)) >= (m.lastId || 0);
+    const key = readKey(m.roomId, m.threadId);
+    const own = !m.all && readSentOf(key) >= (m.lastId || 0);
+    if (own) noteSkipped(key);
     if (!own || (m.threadId && rooms.find((r) => r.id === Number(m.roomId))?.unread > 0)) out.soon = true;
   }
   if (m?.type !== 'event') return out;
@@ -36,14 +39,38 @@ export function listAction(m, { rooms, view, backgrounded, missed }) {
   return out;
 }
 
+// 사건 기록(journal): 목록을 받는 동안 온 새 글·읽음. 응답 위에 순서대로 다시 적용해서 응답이 방금 반영한 것을 덮지 않게 해요(다시 받기를 이어 가지 않고).
+//   { type: 'created', rid, data, watching } | { type: 'read', roomId }
+// 응답이 이미 그 글을 담았는지는 마지막 글 번호로 알 수 있는 종류(방 본문의 chat·question·ai_draft·ai_note·decision)만 가려내요.
+// 안 읽음에는 세지만 마지막 글로는 알 수 없는 것(스레드 댓글·판정 요청 등)은 다시 적용하지 않고 한 번 더 받게 해요(refetch).
+const MARKED = ['chat', 'question', 'ai_draft', 'ai_note', 'decision'];
+export function replayEvents(list, journal, userId) {
+  let out = list;
+  let refetch = false;
+  for (const e of journal) {
+    if (e.type === 'read') {
+      out = out.map((r) => (r.id === Number(e.roomId) && (r.unread || r.mentions) ? { ...r, unread: 0, mentions: 0 } : r));
+      continue;
+    }
+    const row = out.find((r) => r.id === e.rid);
+    if (!row) continue;
+    const kind = e.data?.kind;
+    if (e.data?.threadId || (kind !== 'system' && !MARKED.includes(kind))) { refetch = true; continue; }
+    if (MARKED.includes(kind) && row.last?.id != null && e.data?.id != null && row.last.id >= e.data.id) continue; // 응답이 이미 담고 있음
+    out = applyMessageCreated(out, e.rid, e.data, userId, { watching: e.watching });
+  }
+  return { list: out, refetch };
+}
+
 /**
- * 목록 받기 한 번: 받는 동안 사건으로 목록을 직접 고쳤으면(edits 가 바뀜) 그 응답이 방금 반영한 것을 덮었을 수 있어 응답을 쓴 뒤 again() 으로 한 번 더 받게 해요.
- * 받지 못하면(던짐) 아무것도 쓰지 않고 그대로 던져요.
+ * 목록 받기 한 번. 받는 동안 온 사건은 journal() 에서 이 받기가 시작된 뒤의 것만 응답 위에 다시 적용해요.
+ * 다시 적용으로 처리할 수 없는 사건이 섞였을 때만 again() 으로 한 번 더 받게 해요. 받지 못하면(던짐) 아무것도 쓰지 않고 그대로 던져요.
  */
-export async function loadListGuarded({ fetchAll, edits, commit, again }) {
-  const before = edits();
+export async function loadListGuarded({ fetchAll, journal, shown, commit, again, userId }) {
+  const mark = journal().length;
   const data = await fetchAll();
-  commit(data);
-  if (edits() !== before) again();
+  const { list, refetch } = replayEvents(shown(data), journal().slice(mark), userId);
+  commit(data, list);
+  if (refetch) again();
   return data;
 }

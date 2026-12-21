@@ -1,7 +1,7 @@
 // 방 목록의 새 글 반영(src/lib/roomListEvents.js)이 Mac 의 옛 인라인 로직(App.jsx 에서 옮기기 전)과 같은 결과를 내는지 봅니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMessageCreated, byRecent, recentAt } from '../src/lib/roomListEvents.js';
+import { applyMessageCreated, byRecent, recentAt, updateNeedsList } from '../src/lib/roomListEvents.js';
 import { bumpsRoom, liveLast } from '../src/lib/roomItems.js';
 import { mentionsMe } from '../src/lib/mentions.js';
 
@@ -96,4 +96,18 @@ test('이미 판정된 요청 글·들어가지 않은 방·미리보기 글 번
   assert.equal(applyMessageCreated(rooms(), 1, msg(), ME).find((r) => r.id === 1).last.id, 90);
   const bot = applyMessageCreated(rooms(), 1, msg({ authorIsAi: true, authorBotAlias: '도우미', svcName: 'CI 지킴이' }), ME).find((r) => r.id === 1).last;
   assert.deepEqual([bot.authorBotAlias, bot.svcName, bot.authorIsAi], ['도우미', 'CI 지킴이', true]);
+});
+
+test('고침·삭제 알아보기: 내용이 그대로인 고침(투표·마감·봇 상태)은 다시 받지 않고, 본문 고침·삭제·판 번호를 모를 때만 받음', () => {
+  const row = { unread: 0, last: { id: 9, bodyRev: 1 } };
+  assert.equal(updateNeedsList(row, { id: 9, bodyRev: 1 }), false);
+  assert.equal(updateNeedsList(row, { id: 9, bodyRev: 2 }), true);
+  assert.equal(updateNeedsList(row, { id: 9, bodyRev: 1, deleted: true }), true);
+  assert.equal(updateNeedsList(row, { id: 8, bodyRev: 5 }), false); // 미리보기가 아닌 글
+  assert.equal(updateNeedsList(row, { id: 9 }), true); // 옛 서버: 판 번호가 없음
+  assert.equal(updateNeedsList({ unread: 0, last: { id: 9 } }, { id: 9, bodyRev: 1 }), true); // 판 번호를 모르는 옛 목록
+  assert.equal(updateNeedsList({ ...row, unread: 2 }, { id: 3, bodyRev: 0 }), true); // 안 읽은 글이 있는 방
+  assert.equal(updateNeedsList(undefined, { id: 9 }), false);
+  // 실시간 새 글의 미리보기도 판 번호를 실어 둬요
+  assert.equal(applyMessageCreated(rooms(), 1, msg({ bodyRev: 0 }), ME).find((r) => r.id === 1).last.bodyRev, 0);
 });

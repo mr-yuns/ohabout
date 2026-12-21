@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { listAction, loadListGuarded } from '../src/ui/roomListSync.js';
-import { clearReadSent, readDone, readKey, readSentOf, sendRead, onReadDone, setThreadView, threadViewNow } from '../src/ui/roomRead.js';
+import { clearReadSent, readDone, readKey, readSentOf, sendRead, onReadDone, onReadStale, setThreadView, threadViewNow } from '../src/ui/roomRead.js';
 import { applyMessageCreated } from '../../app/src/lib/roomListEvents.js';
 
 const rooms = () => [{ id: 1, joined: true, unread: 0, last: { id: 10 } }, { id: 2, joined: true, unread: 3, last: { id: 20 } }];
@@ -24,10 +24,14 @@ test('새 글: 다시 받지 않고 바로 고치고, 목록에 없는 방은 �
 });
 
 test('고침·판정·읽음: message.updated 는 안 읽은 방이나 미리보기 글일 때만, decision.created 는 늘, 내가 보낸 읽음은 건너뜀', () => {
-  const upd = (roomId, id) => ({ type: 'event', event: 'message.updated', roomId, data: { id } });
+  const upd = (roomId, id, extra = {}) => ({ type: 'event', event: 'message.updated', roomId, data: { id, ...extra } });
+  const revRooms = () => [{ id: 1, joined: true, unread: 0, last: { id: 10, bodyRev: 2 } }, { id: 2, joined: true, unread: 3, last: { id: 20, bodyRev: 0 } }];
   assert.equal(listAction(upd(1, 5), ctx()).soon, false); // 읽은 방의 다른 글
   assert.equal(listAction(upd(2, 5), ctx()).soon, true); // 안 읽은 글이 있는 방
-  assert.equal(listAction(upd(1, 10), ctx()).soon, true); // 미리보기가 그 글
+  assert.equal(listAction(upd(1, 10), ctx()).soon, true); // 판 번호를 모르는 옛 목록·옛 서버는 안전하게 다시 받음
+  assert.equal(listAction(upd(1, 10, { bodyRev: 2 }), ctx({ rooms: revRooms() })).soon, false); // 투표·봇 상태처럼 내용이 그대로인 고침
+  assert.equal(listAction(upd(1, 10, { bodyRev: 3 }), ctx({ rooms: revRooms() })).soon, true); // 본문 고침
+  assert.equal(listAction(upd(1, 10, { bodyRev: 2, deleted: true }), ctx({ rooms: revRooms() })).soon, true); // 삭제
   assert.equal(listAction({ type: 'event', event: 'decision.created', roomId: 1, data: {} }, ctx()).soon, true);
   clearReadSent();
   const read = (roomId, lastId, extra = {}) => ({ type: 'read', roomId, lastId, ...extra });
@@ -71,12 +75,57 @@ test('스레드를 맨 아래까지 보는 중(앞에 있을 때)에만 그 스�
   assert.equal(threadViewNow(), null);
 });
 
-test('목록 받는 동안 사건으로 목록을 고쳤으면 응답을 쓴 뒤 한 번 더 받음', async () => {
-  let edits = 0; let again = 0; const wrote = [];
-  await loadListGuarded({ fetchAll: async () => { edits += 1; return 'a'; }, edits: () => edits, commit: (d) => wrote.push(d), again: () => { again += 1; } });
-  assert.deepEqual([wrote, again], [['a'], 1]);
-  await loadListGuarded({ fetchAll: async () => 'b', edits: () => edits, commit: (d) => wrote.push(d), again: () => { again += 1; } });
-  assert.deepEqual([wrote, again], [['a', 'b'], 1]); // 고친 적이 없으면 한 번만
-  await assert.rejects(loadListGuarded({ fetchAll: async () => { throw new Error('down'); }, edits: () => edits, commit: () => wrote.push('x'), again: () => { again += 1; } }));
-  assert.equal(wrote.length, 2);
+test('목록 받는 동안 온 새 글·읽음은 응답 위에 다시 적용하고, 응답이 이미 담은 글은 두 번 세지 않음(다시 받기를 이어 가지 않음)', async () => {
+  const ME = 7;
+  const base = () => [{ id: 1, joined: true, unread: 0, mentions: 0, activeAt: 'a', updatedAt: 'a', last: { id: 10 } }, { id: 2, joined: true, unread: 4, mentions: 1, activeAt: 'b', updatedAt: 'b', last: { id: 20 } }];
+  const msg = (rid, id, extra = {}) => ({ type: 'created', rid, watching: false, data: { id, kind: 'chat', authorId: 5, createdAt: 'z', meta: {}, ...extra } });
+  const run = async (journalNow, responseRooms) => {
+    const journal = [];
+    let again = 0; let result;
+    await loadListGuarded({
+      fetchAll: async () => { journal.push(...journalNow); return responseRooms; }, journal: () => journal, shown: (r) => r,
+      commit: (data, list) => { result = list; }, again: () => { again += 1; }, userId: ME,
+    });
+    return { result, again };
+  };
+  // 응답이 만들어진 뒤에 온 글: 응답 위에 더함
+  let r = await run([msg(1, 30)], base());
+  assert.equal(r.result.find((x) => x.id === 1).unread, 1);
+  assert.equal(r.again, 0);
+  // 응답이 이미 담고 있는 글(마지막 글 번호가 같거나 더 큼): 두 번 세지 않음
+  r = await run([msg(1, 30)], base().map((x) => (x.id === 1 ? { ...x, unread: 1, last: { id: 30 } } : x)));
+  assert.equal(r.result.find((x) => x.id === 1).unread, 1);
+  // 그 뒤의 읽음도 순서대로
+  r = await run([msg(2, 31), { type: 'read', roomId: 2 }], base());
+  assert.deepEqual([r.result.find((x) => x.id === 2).unread, r.result.find((x) => x.id === 2).mentions], [0, 0]);
+  assert.equal(r.again, 0);
+  // 다시 적용할 수 없는 사건(스레드 댓글·판정 요청)은 한 번 더 받게 함
+  assert.equal((await run([msg(1, 32, { threadId: 5 })], base())).again, 1);
+  assert.equal((await run([msg(1, 33, { kind: 'decision_request' })], base())).again, 1);
+  // 받기 전에 온 사건은 쓰지 않음
+  const journal = [msg(1, 40)];
+  let wrote;
+  await loadListGuarded({ fetchAll: async () => base(), journal: () => journal, shown: (x) => x, commit: (d, l) => { wrote = l; }, again: () => assert.fail(), userId: ME });
+  assert.equal(wrote.find((x) => x.id === 1).unread, 0);
+  // 받지 못하면 아무것도 쓰지 않고 던짐
+  await assert.rejects(loadListGuarded({ fetchAll: async () => { throw new Error('down'); }, journal: () => [], shown: (x) => x, commit: () => assert.fail(), again: () => assert.fail(), userId: ME }));
+});
+
+test('읽음 요청이 실패했는데 그 사이 다른 기기의 읽음을 보낸 것으로 알고 건너뛰었다면 한 번 다시 받게 알림', async () => {
+  clearReadSent();
+  let stale = 0;
+  const off = onReadStale(() => { stale += 1; });
+  let fail;
+  const pending = sendRead(readKey(5), 90, () => new Promise((_, reject) => { fail = reject; }), () => {});
+  assert.equal(listAction({ type: 'read', roomId: 5, lastId: 80 }, ctx()).soon, false); // 건너뜀
+  fail(new Error('network'));
+  await pending;
+  assert.equal(stale, 1);
+  assert.equal(readSentOf(5), 0);
+  // 건너뛴 적이 없으면 알리지 않음
+  const again = sendRead(readKey(5), 91, () => Promise.reject(new Error('x')), () => {});
+  await again;
+  assert.equal(stale, 1);
+  off();
+  clearReadSent();
 });

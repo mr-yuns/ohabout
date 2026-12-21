@@ -119,7 +119,7 @@ export const quotable = (target) => (target && !isGone(target) ? target : undefi
  * 받아 온 목록의 모양(content.mjs #preview)과 같이 body 는 한국어로 LAST_PREVIEW_MAX 자까지, 보는 사람 언어로 다시 그릴 재료(previewFields)를 함께 실어요.
  */
 export function liveLast(data) {
-  return { id: data.id, authorId: data.authorId, authorName: data.authorName, authorIsAi: data.authorIsAi, ...svcNameField(data), ...(data.authorBotAlias ? { authorBotAlias: data.authorBotAlias } : {}), kind: data.kind,
+  return { id: data.id, ...(Number.isSafeInteger(data.bodyRev) ? { bodyRev: data.bodyRev } : {}), authorId: data.authorId, authorName: data.authorName, authorIsAi: data.authorIsAi, ...svcNameField(data), ...(data.authorBotAlias ? { authorBotAlias: data.authorBotAlias } : {}), kind: data.kind,
     body: activityPlainText(String(data.body), t).replace(/\s+/g, ' ').slice(0, LAST_PREVIEW_MAX), createdAt: data.createdAt, ...(data.locked ? { locked: data.locked } : {}), ...previewFields(data) };
 }
 
