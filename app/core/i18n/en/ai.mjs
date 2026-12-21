@@ -1,21 +1,5 @@
 // ai (en).
 export default {
-  updates: {
-    title: 'Channel messages and files',
-    changes: (p, h) => h.plural(p.n, { one: '1 update', other: '# updates' }),
-    help: 'Choose from the last 50 messages for your next request. Labels show new posts and edits since the messages you last quoted.',
-    add: (p, h) => h.plural(p.n, { one: 'Add 1 item', other: 'Add # items' }),
-    loading: 'Loading recent messages…',
-    error: 'Could not load channel messages.',
-    empty: 'No recent messages or files to add.',
-    stale: 'A selected message changed or is no longer available. Review the latest messages and select again.',
-    files: (p, h) => h.plural(p.n, { one: '1 file', other: '# files' }),
-    older: 'A newer file has the same name',
-    new: 'New',
-    edited: 'Edited since quoted',
-    pickSince: (p, h) => h.plural(p.n, { one: 'Select the 1 message since your last quote', other: 'Select all # messages since your last quote' }),
-    skipped: (p, h) => h.plural(p.n, { one: '1 message was left out because the selection would be too large.', other: '# messages were left out because the selection would be too large.' }),
-  },
   usage: {
     historyLength: 'History length {pct}%',
     thisRequest: (p, h) => h.plural(p.n, { one: '# token this request', other: '# tokens this request' }),
