@@ -992,7 +992,8 @@ export default function App() {
   // 방 목록 첫 쪽부터 다시 받기(설계 H4c): 첫 쪽 30개 + 즐겨찾기·안 읽은 방·기다리는 요청 방과 배지 수(counts). 더 아래는 사이드바를 내릴 때 받아요.
   // 쪽을 모르는 옛 서버는 예전처럼 전체를 받아요. dmSpaces=1: 1:1 대화 줄에 dm.spaceIds(팀 워크스페이스에 보일지, 설계 H2).
   // touch: 이미 내려 받은 뒤쪽 줄 가운데 다시 물을 방(주지 않으면 모두, lib/roomFeed.js reset). 받은 목록을 돌려줘요.
-  // full: 끊긴 사이 사건을 놓쳤을 수 있는 다시 받기(다시 연결·당겨서 새로고침·띠 ↻·처음 받기)는 첫 쪽 끝부터 다시 내려가요. 그 밖(사건·내 동작 뒤)은 받아 둔 쪽을 이어요.
+  // full: 끊긴 사이 사건을 놓쳤을 수 있는 다시 받기(다시 연결·당겨서 새로고침·띠 ↻·처음 받기)와 오래된 방이 목록에 새로 들어올 수 있는 사건
+  // (room 없는 rooms.changed·spaces.changed·나에게 닿는 space.members·차단 풂·초대·공간에 더해짐)은 첫 쪽 끝부터 다시 내려가요. 그 밖(숫자만 바뀌는 사건·내 동작 뒤)은 받아 둔 쪽을 이어요.
   const loadRooms = useCallback((touch, full = false) => {
     const gen = sessionGen.current;
     const feed = feedOf();
@@ -1444,7 +1445,7 @@ export default function App() {
     try {
       const { roomId, spaceId } = await window.room.acceptInvite(userId);
       if (gen !== sessionGen.current) return;
-      const [pending, , workspace] = await Promise.allSettled([window.room.pendingInvite(), loadRooms(), loadSpaces()]);
+      const [pending, , workspace] = await Promise.allSettled([window.room.pendingInvite(), loadRooms(undefined, true), loadSpaces()]); // 초대 수락: 오래된 방이 들어올 수 있어요
       if (gen !== sessionGen.current) return;
       if (pending.status === 'fulfilled') setInvitePending(pending.value);
       const available = workspace.status === 'fulfilled' && Array.isArray(workspace.value) ? workspace.value : spacesRef.current;
@@ -2457,8 +2458,8 @@ export default function App() {
             refreshRooms([roomId]);
             return;
           }
-          // 들어간 방: 쪽으로 받는 중이면 오래된 방이라 첫 쪽에 없을 수 있어 그 방 줄을 ids= 로 받아 정렬 자리에 끼워요.
-          if (roomFeed.current?.partial && !roomsRef.current.some((r) => r.id === roomId)) roomFeed.current.lookup([roomId]).catch(() => {});
+          // 들어간 방: 쪽으로 받으면(끝까지 받았어도) 오래된 방이라 첫 쪽에 없을 수 있어 그 방 줄을 ids= 로 받아 정렬 자리에 끼워요.
+          if (roomFeed.current?.mode === 'paged' && !roomsRef.current.some((r) => r.id === roomId)) roomFeed.current.lookup([roomId]).catch(() => {});
           refreshRooms([roomId]);
           if (roomId === currentRef.current) {
             reloadHere(roomId).catch((e) => {
@@ -2537,7 +2538,7 @@ export default function App() {
         setOverlay((state) => ['search', 'bookmarks', 'file', 'preview'].includes(state?.type) ? null : state);
         setChatCover((cover) => (cover === 'bookmarks' ? null : cover));
         setPreviewTick((n) => n + 1);
-        refreshRooms();
+        refreshRooms(undefined, true); // 차단을 풀면 그 사람과의 대화가 목록에 다시 들어와요(오래된 대화일 수 있어 첫 쪽 끝부터 다시)
         refreshTurn();
         if (id && !current?.room?.dm) {
           const view = cache.view(id);
@@ -2563,7 +2564,7 @@ export default function App() {
         setSpaces((list) => spacesAfterMembers(list, msg));
         setRooms((list) => roomsAfterMembers(list, msg));
         onlineFeed.current?.spaceMembers(msg);
-        if (membersTouchMe(msg, userRef.current?.id)) { refreshSpaces(); refreshRooms(); }
+        if (membersTouchMe(msg, userRef.current?.id)) { refreshSpaces(); refreshRooms(undefined, true); } // 공간에 들어가면 그 공간의 오래된 방도 목록에 들어와요(첫 쪽 끝부터 다시)
         return;
       }
       if (msg.type === 'event') return onRoomEvent(msg);
@@ -2635,7 +2636,8 @@ export default function App() {
         if (msg.kind === 'returned') notify(returnedNotifyText(msg), msg.roomId, 'info', 'flow'); // 분담 요청한 할 일을 돌려보냄(내 할 일로 돌아옴)
         if (msg.kind === 'stage_nominated') notify(stageNominatedNotifyText(msg), msg.roomId, 'info', 'stages'); // 단계 담당자로 지목받음: 누르면 진행 단계의 단계 카드(수락·거절)
         if (msg.kind === 'space_added') notify(tNow('nav.app.spaceAdded', { from: msg.from, name: msg.spaceName }));
-        return refreshRooms();
+        // 방에 초대됨·공간에 더해짐은 오래된 방이 목록에 들어올 수 있어 첫 쪽 끝부터 다시, 그 밖의 알림은 숫자만 바뀌어 받아 둔 쪽을 이어요
+        return refreshRooms(undefined, msg.kind === 'invited' || msg.kind === 'space_added');
       }
       // 앱 관리자가 나를 회사 관리자로 정하거나 해제함: 회사 정보와 내 정보를 다시 읽습니다(회사 탭·가입 승인 대기).
       if (msg.type === 'org_changed') {
@@ -2645,7 +2647,7 @@ export default function App() {
       }
       if (msg.type === 'spaces.changed') {
         loadSpaces().catch(() => {});
-        return refreshRooms();
+        return refreshRooms(undefined, true); // 공간 되살리기 등으로 오래된 방이 들어올 수 있어요
       }
       if (msg.type !== 'rooms.changed') return;
       if (msg.removed && msg.deleted) {
@@ -2666,7 +2668,8 @@ export default function App() {
         if (cur && cur.archived === msg.room.archived) setRooms((list) => list.map((r) => (r.id === msg.room.id ? { ...r, ...msg.room, updatedAt: r.updatedAt } : r)));
         else {
           // 쪽으로 받는 중(설계 H4c): 보관한 방은 바로 빼고(첫 쪽 밖 줄은 다시 받아도 남아 있을 수 있어요), 보관을 푼 방·모르는 방은 ids= 로 받아 정렬 자리에 끼워요.
-          if (roomFeed.current?.partial) {
+          // 끝까지 받은 쪽 목록도 같아요(그 방이 전에 빠진 방이면 다시 받기의 touch 로는 묻지 않아요).
+          if (roomFeed.current?.mode === 'paged') {
             if (msg.room.archived) setRooms((list) => list.filter((r) => r.id !== msg.room.id));
             else roomFeed.current.lookup([msg.room.id]).catch(() => {});
           }
@@ -2674,7 +2677,8 @@ export default function App() {
         }
         return;
       }
-      refreshRooms();
+      // room 없는 rooms.changed(보관 바꿈·공간 되살리기·다시 열기 등): 오래된 방이 목록에 들어올 수 있어 첫 쪽 끝부터 다시
+      refreshRooms(undefined, true);
     };
 
     // 다시 연결되면 열어 둔 스레드를 다시 읽습니다(끊긴 사이의 댓글·고침·반응). 그 사이 스레드나 계정이 바뀌었으면 버립니다.
@@ -4290,7 +4294,7 @@ export default function App() {
         onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={() => savePrefs({ askAiNoticed: ask.status.noticeKey })}
         context={ask.context} onOpenScreen={openScreen} onCard={askCard} />}
       {/* 채널 둘러보기: 공개 채널에 참여하면 목록을 다시 읽고, [열기]로 그 채널로 가요(별도 창이면 주 창에서) */}
-      {overlay?.type === 'browse' && <BrowseChannelsDialog space={space} spaces={spaces} onClose={close} onJoined={() => loadRooms().catch(() => {})}
+      {overlay?.type === 'browse' && <BrowseChannelsDialog space={space} spaces={spaces} onClose={close} onJoined={() => loadRooms(undefined, true).catch(() => {})}
         onOpen={(id) => { close(); if (config.windowRoomId) window.room.openInMain(id).catch((e) => notify(e.message, null, 'error')); else openRoom(id); }} />}
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}
@@ -4498,7 +4502,7 @@ export default function App() {
       {overlay?.type === 'settings' && (
         <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} initialTab={overlay.tab} focusSection={overlay.focus || ''} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => { close(); setWhatsNew(true); } : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }}
           onRoomMute={async (id, mute) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { mute, muted: mute !== 'on' }); applyPrefs(id, p); return true; } catch (e) { notify(e.message, null, 'error'); return false; } }}
-          onUser={setUser} onUsersChanged={() => { loadRooms().catch(() => {}); loadSpaces().catch(() => {}); }}
+          onUser={setUser} onUsersChanged={() => { loadRooms(undefined, true).catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {
             // 저장에 실패하면 스위치·입력칸은 저장된 값 그대로이고(반환값 없음), 메인이 준 이유를 짧게 알립니다.
             // 기본 작업 폴더는 폴더 칸이 이유를 그 자리에 보이므로 알림 줄로 한 번 더 알리지 않습니다(던져서 넘김).
@@ -4543,7 +4547,7 @@ export default function App() {
               window.room.local(open).then(setLocal).catch(() => {});
               loadRoom(open, { latest: true }).catch((e) => notify(e.message, null, 'error'));
             }
-            loadRooms().catch(() => {});
+            loadRooms(undefined, true).catch(() => {});
             refreshTurn();
             notify(tNow('nav.app.dataDeleted'));
           }} />

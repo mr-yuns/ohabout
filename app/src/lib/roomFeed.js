@@ -18,7 +18,8 @@
  *   (끊긴 사이 그 아래로 들어간 방·보관을 푼 방도 받게). 사건·내 동작에서 온 다시 받기는 touch 가 없어도 이어 받아요.
  *   첫 쪽 구간 정리로 목록에서 빠진 방(마지막 글이 지워져 아래로 내려간 방 등)과 목록에 없는 touch 방(빠졌거나 보관·구성원이 아니라고 들은 방은 빼고)은
  *   ids= 로 물어 정렬 자리에 다시 넣어요(이어 받으면 그 방이 건너뛴 구간에 있어 다시 오지 않을 수 있어서요). 답이 보관·구성원이 아님이면 빠진 채로 두고,
- *   묻기에 실패하면 지난 줄을 그대로 다시 넣고 다음 다시 받기에서 또 물어요(조용히 빠지지 않게).
+ *   묻기에 실패하면 지난 줄을 그대로 다시 넣고 그 방만 잠시 뒤(recheckDelay) 한 번 더 물어요(방마다 2번까지, 다음 다시 받기에서도 또 물음, 조용히 빠지지 않게).
+ *   그사이 첫 쪽을 새로 썼으면 지난 줄은 넣지 않고 잠시 뒤 묻기로 맞춰요.
  * - lookup(ids): 받은 범위 밖 방을 ids= 로 물어요(100개씩 묶음, 같은 방을 겹쳐 묻지 않음). 답한 줄은 목록에 끼우고(받은 범위 밖이면 정렬 자리에 함께 실은 방처럼),
  *   답에 없는 방(구성원이 아님)·보관한 방은 목록에서 빼요. 그사이 첫 쪽부터 다시 받았으면(늦게 온 답) 빼지 않고, 있는 줄은 마지막 글 번호가 더 새 것일 때만 바꾸고 숫자 기준도 건드리지 않아요.
  * - edit(fn): 화면의 실시간 고침(새 글·읽음·즐겨찾기 등). fn(지금 목록) 이 돌려준 목록과 견줘 바뀐 줄만 pager 에 알려요.
@@ -105,7 +106,11 @@ export function wheelGesture(gap = 300) {
 
 const sameContrib = (a, b) => (!a && !b) || (!!a && !!b && a.kind === b.kind && a.space === b.space && a.unread === b.unread && a.waiting === b.waiting && a.mentions === b.mentions && a.fav === b.fav && a.dmSpaces === b.dmSpaces);
 
-export function createRoomFeed({ request, shape = (rows) => rows, onChange = () => {}, limit = ROOM_PAGE } = {}) {
+// 첫 쪽 구간 정리로 빠진 방을 묻지 못했을 때 그 방만 다시 묻기까지 기다리는 시간(ms)과 방마다 다시 묻는 횟수
+export const RECHECK_DELAY_MS = 3000;
+const RECHECK_TRIES = 2;
+
+export function createRoomFeed({ request, shape = (rows) => rows, onChange = () => {}, limit = ROOM_PAGE, recheckDelay = RECHECK_DELAY_MS } = {}) {
   if (typeof request !== 'function') throw new TypeError('createRoomFeed: request');
   let mode = 'unknown'; // 'paged'(쪽을 아는 서버) · 'full'(옛 서버: 한 번에 전체)
   let counts = null; // 서버가 준 배지 수(첫 쪽)
@@ -136,7 +141,10 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
   let resets = 0; // reset 을 부른 횟수(다음 쪽 실패를 가리려고)
   let resetting = false; // 첫 쪽부터 다시 받는 중
   let fullAgain = 0; // 옛 서버: 고침과 겹쳐 전체를 다시 받은 횟수(1번까지)
-  let lastReset = Promise.resolve(); // 마지막 첫 쪽부터 다시 받기(그동안 부른 more() 가 끝나길 기다려요)
+  let lastReset = Promise.resolve();
+  const later = new Map(); // id → 묻기 실패 뒤 다시 물은 횟수(RECHECK_TRIES 까지)
+  const waiting = new Set(); // 잠시 뒤 다시 물으려고 기다리는 방(겹쳐 잡지 않게)
+  const timers = new Set(); // 마지막 첫 쪽부터 다시 받기(그동안 부른 more() 가 끝나길 기다려요)
 
   const fetchPage = (cursor) => {
     const my = call;
@@ -228,7 +236,7 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       const lost = [...touch].filter((id) => !nextIds.has(id) && !feed.left(id));
       const ask = [...new Set([...tail, ...recheck, ...lost])];
       const at = runs;
-      if (ask.length) Promise.resolve().then(() => feed.lookup(ask)).catch(() => restore(prev, at));
+      if (ask.length) Promise.resolve().then(() => feed.lookup(ask)).catch(() => recheckFailed(prev, at));
     }
     if (page) {
       // 요청을 보낸 뒤 화면이 고친 방(받는 동안 온 새 글·읽음 등): 받은 서버 줄이 그 사건 앞인지 뒤인지 몰라 그 방만 한 번 더 물어요
@@ -244,18 +252,34 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       }
     }
   }
-  // 첫 쪽 구간 정리로 빠진 방을 묻지 못함: 지난 줄을 그대로 다시 넣고(숫자 기준도 그 줄로, 서버 counts 에 이미 든 몫이라 두 번 세지 않게) 다음 다시 받기에서 또 물어요
-  function restore(prev, at) {
-    if (closed || at !== runs) return; // 그사이 첫 쪽을 새로 씀: 그 첫 쪽이 다시 정리해요
-    batch(() => {
-      for (const [id, row] of prev) {
-        if (find(id) || feed.left(id)) continue;
-        base.set(id, roomContrib(row));
-        exact.set(id, 'server');
-        touchSet.add(id);
-        place(row);
-      }
-    });
+  // 첫 쪽 구간 정리로 빠진 방을 묻지 못함: 지난 줄을 그대로 다시 넣고(숫자 기준도 그 줄로, 서버 counts 에 이미 든 몫이라 두 번 세지 않게)
+  // 그 방만 잠시 뒤 한 번 더 물어요(방마다 RECHECK_TRIES 번까지, 기다리는 방은 겹쳐 잡지 않음). 다음 다시 받기에서도 또 물어요(touch).
+  // 그사이 첫 쪽을 새로 썼으면 지난 줄은 넣지 않고(새 첫 쪽이 더 새 것일 수 있음) 잠시 뒤 묻기로만 맞춰요. 그것도 실패하면 그때 지난 줄을 넣어요.
+  function recheckFailed(prev, at) {
+    if (closed) return;
+    if (at === runs) {
+      batch(() => {
+        for (const [id, row] of prev) {
+          if (find(id) || feed.left(id)) continue;
+          base.set(id, roomContrib(row));
+          exact.set(id, 'server');
+          place(row);
+        }
+      });
+    }
+    for (const id of prev.keys()) if (!feed.left(id)) touchSet.add(id);
+    const ids = [...prev.keys()].filter((id) => !waiting.has(id) && !feed.left(id) && (later.get(id) || 0) < RECHECK_TRIES);
+    if (!ids.length) return;
+    for (const id of ids) { later.set(id, (later.get(id) || 0) + 1); waiting.add(id); }
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      for (const id of ids) waiting.delete(id);
+      const want = ids.filter((id) => !feed.left(id));
+      if (closed || !want.length) return;
+      const now = runs;
+      feed.lookup(want).then(() => { for (const id of want) later.delete(id); }, () => recheckFailed(new Map(want.map((id) => [id, prev.get(id)])), now));
+    }, recheckDelay);
+    timers.add(timer);
   }
   // 화면 고침과 겹친 방을 ids= 로 다시 물어요(방마다 3번까지, 넘으면 화면 줄을 그대로 둠)
   function reask(list) {
@@ -484,7 +508,7 @@ export function createRoomFeed({ request, shape = (rows) => rows, onChange = () 
       return out;
     },
     /** 계정이 바뀌면 버려요: 그 뒤의 답은 아무것도 바꾸지 않아요. */
-    close() { closed = true; },
+    close() { closed = true; for (const t of timers) clearTimeout(t); timers.clear(); },
   };
   return feed;
 }

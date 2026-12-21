@@ -118,3 +118,23 @@ test('쪽으로 받는 중(설계 H4c): 목록에 없는 방의 새 글은 다�
   assert.equal(listAction({ type: 'rooms.changed', removed: 8, deleted: true }, ctx()).rid, 8);
   assert.equal(listAction({ type: 'hello' }, ctx()).rid, null, 'hello·spaces.changed·blocks.changed 는 모두');
 });
+
+test('오래된 방이 목록에 들어올 수 있는 사건은 full(첫 쪽 끝부터 다시): hello·spaces.changed·blocks.changed·room 없는 rooms.changed, 숫자만 바뀌는 사건은 이어 받음', () => {
+  const full = (m, c = ctx()) => listAction(m, c).full;
+  assert.equal(full({ type: 'hello' }), true);
+  assert.equal(full({ type: 'spaces.changed' }), true);
+  assert.equal(full({ type: 'blocks.changed' }), true);
+  assert.equal(full({ type: 'rooms.changed' }), true, '보관 바꿈·공간 되살리기·다시 열기(서버가 room 없이 보냄)');
+  assert.equal(full({ type: 'rooms.changed', room: { id: 6, archived: false } }), false);
+  assert.equal(full({ type: 'rooms.changed', removed: 8, deleted: true }), false);
+  assert.equal(full({ type: 'room.prefs', roomId: 4 }), false);
+  assert.equal(full({ type: 'read', roomId: 1, lastId: 5 }), false);
+  assert.equal(full({ type: 'event', event: 'member.changed', roomId: 9, data: {} }), false);
+  // 끝까지 받은 쪽 목록(paged, partial 아님)에서도 목록에 없는 방에 들어감·보관 풂은 그 방을 ids= 로 물어요
+  const done = ctx({ paged: true });
+  assert.equal(listAction({ type: 'event', event: 'member.changed', roomId: 9, data: {} }, done).lookup, 9);
+  assert.equal(listAction({ type: 'rooms.changed', room: { id: 9, archived: false } }, done).lookup, 9);
+  assert.equal(listAction({ type: 'rooms.changed', room: { id: 9, archived: true } }, done).lookup, null, '보관한 방은 묻지 않음');
+  assert.equal(listAction({ type: 'rooms.changed', room: { id: 1, archived: false } }, done).lookup, null, '목록에 있는 방은 묻지 않음');
+  assert.equal(listAction({ type: 'event', event: 'member.changed', roomId: 9, data: {} }, ctx()).lookup, null, '옛 서버(쪽 없음)는 묻지 않음');
+});

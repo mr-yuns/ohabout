@@ -504,9 +504,10 @@ test('사건에서 온 touch 없는 다시 받기(알림·워크스페이스 바
   assert.equal(s.calls.length, 0);
 });
 
-test('첫 쪽 구간 정리로 빠진 방을 묻지 못하면 지난 줄을 그대로 두고(조용히 빠지지 않음) 다음 다시 받기에서 또 물음, 빠졌거나 보관한 touch 방은 묻지 않음', async () => {
+test('첫 쪽 구간 정리로 빠진 방을 묻지 못하면 지난 줄을 그대로 두고(조용히 빠지지 않음) 잠시 뒤 그 방만 다시 물어 서버 값으로, 빠졌거나 보관한 touch 방은 묻지 않음', async () => {
   const counts = { home: 1, channel: 1, dm: 0, bySpace: { 1: { unread: 1, waiting: 0 } } };
-  const { feed, s } = start({ limit: 2 });
+  const wait = (ms = 15) => new Promise((r) => setTimeout(r, ms));
+  const { feed, s } = start({ limit: 2, recheckDelay: 5 });
   let w = feed.reset();
   s.take(/counts=1/).resolve({ rooms: [room(1, 100, { unread: 1 }), room(2, 90)], next: 'c1', hasMore: true, counts });
   await w;
@@ -523,16 +524,12 @@ test('첫 쪽 구간 정리로 빠진 방을 묻지 못하면 지난 줄을 그�
   assert.equal(feed.rooms.find((r) => r.id === 1).unread, 1);
   assert.equal(feed.left(1), false);
   assert.equal(feed.live(1).home, 1, '서버 counts 에 이미 든 방이라 두 번 세지 않음');
-  // 다음 다시 받기(다른 방 사건)에서 방 1 을 또 물어요
-  w = feed.reset({ touch: [2] });
-  s.take(/counts=1/).resolve({ rooms: [room(2, 90), room(3, 80)], next: 'c1b', hasMore: true, counts });
-  await w;
-  await tick();
-  const again = s.take(/ids=/);
-  assert.equal(again.path, '/api/rooms?ids=1', '첫 쪽에 온 방 2 는 묻지 않고 방 1 만');
-  again.resolve({ rooms: [room(1, 75, { unread: 1 })] });
+  // 잠시 뒤 그 방만 한 번 더 물어 지난 모습(맨 위)이 서버 자리로 맞춰져요(다음 다시 받기를 기다리지 않음)
+  await wait();
+  s.take(/ids=1$/).resolve({ rooms: [room(1, 75, { unread: 1 })] });
   await tick();
   assert.deepEqual(ids(feed), [2, 3, 1, 4]);
+  assert.equal(feed.live(1).home, 1);
   // 보관했다고 들은 방·목록에서 빠진 방은 touch 로 와도 묻지 않아요(예: 방 접근을 거둔 뒤 refreshRooms([roomId]))
   w = feed.lookup([4]);
   await tick();
@@ -545,6 +542,90 @@ test('첫 쪽 구간 정리로 빠진 방을 묻지 못하면 지난 줄을 그�
   await w;
   await tick();
   assert.ok(!s.calls.some((c) => /ids=[\d,]*\b4\b/.test(c.path)), JSON.stringify(s.calls.map((c) => c.path)));
+  for (const c of s.calls.splice(0)) c.resolve({ rooms: [] });
+  feed.close();
+});
+
+test('빠진 방을 묻는 사이 새 첫 쪽을 받고 그 묻기가 실패해도 방이 빠지지 않음: 잠시 뒤 다시 물어 넣고, 계속 실패하면 지난 줄, 다시 묻기는 방마다 2번까지(검토 restore.mjs C)', async () => {
+  const counts = { home: 0, channel: 0, dm: 0, bySpace: {} };
+  const wait = (ms = 15) => new Promise((r) => setTimeout(r, ms));
+  for (const answer of [true, false]) {
+    const { feed, s } = start({ limit: 2, recheckDelay: 5 });
+    let w = feed.reset();
+    s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: null, hasMore: false });
+    await w;
+    w = feed.reset({ touch: [1] });
+    s.take(/counts=1/).resolve({ rooms: [room(2, 90), room(3, 80)], next: 'c1b', hasMore: true, counts });
+    await w;
+    await tick();
+    const ask = s.take(/ids=1$/);
+    // 묻는 사이 다른 사건으로 첫 쪽을 새로 받음
+    w = feed.reset({ touch: [2] });
+    s.take(/counts=1/).resolve({ rooms: [room(2, 90), room(3, 80)], next: 'c1b', hasMore: true, counts });
+    await w;
+    await tick();
+    ask.reject(new Error('down'));
+    await tick();
+    assert.ok(!ids(feed).includes(1), '새 첫 쪽 뒤라 지난 줄은 바로 넣지 않음');
+    await wait();
+    const again = s.take(/ids=1$/);
+    if (answer) {
+      again.resolve({ rooms: [room(1, 75)] });
+      await tick();
+      assert.deepEqual(ids(feed), [2, 3, 1, 4], '잠시 뒤 다시 물어 제자리에');
+      assert.equal(feed.done, true);
+    } else {
+      again.reject(new Error('down'));
+      await tick();
+      assert.ok(ids(feed).includes(1), '다시 묻기도 실패하면 지난 줄을 넣음');
+      await wait();
+      s.take(/ids=1$/).reject(new Error('down'));
+      await tick();
+      await wait();
+      assert.ok(!s.calls.some((c) => /ids=/.test(c.path)), '방마다 2번까지만 다시 물음');
+      assert.ok(ids(feed).includes(1));
+    }
+    for (const c of s.calls.splice(0)) c.resolve({ rooms: [] });
+    feed.close();
+  }
+});
+
+test('room 없는 rooms.changed(다른 기기에서 보관을 풂)는 full 로: 끝까지 받은 목록·덜 받은 목록 모두 보관이 풀린 오래된 방이 제자리에 들어옴(검토 unarch.mjs)', async () => {
+  const counts = { home: 0, channel: 0, dm: 0, bySpace: {} };
+  for (const endDone of [false, true]) {
+    const { feed, s } = start({ limit: 2 });
+    let w = feed.reset({ full: true });
+    s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: 'c2', hasMore: true });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c2$/).resolve({ rooms: [room(5, 60), room(6, 50)], next: endDone ? null : 'c3', hasMore: !endDone });
+    await w;
+    // 방 9(시각 65)의 보관이 풀림 → 서버 rooms.changed(room 없음) → 앱은 full 로 다시 받아요(Mac App.jsx·폰 roomListSync full)
+    w = feed.reset({ full: true });
+    s.take(/counts=1/).resolve({ rooms: [room(1, 100), room(2, 90)], next: 'c1', hasMore: true, counts });
+    await w;
+    await tick();
+    for (const c of s.calls.splice(0)) c.resolve({ rooms: [room(3, 80), room(4, 70), room(5, 60), room(6, 50)].filter((r) => new RegExp(`\\b${r.id}\\b`).test(c.path.split('ids=')[1] || '')) });
+    await tick();
+    assert.deepEqual([feed.done, feed.partial], [false, true], '첫 쪽 끝부터 다시 내려감');
+    w = feed.more();
+    s.take(/cursor=c1$/).resolve({ rooms: [room(3, 80), room(4, 70)], next: 'c2b', hasMore: true });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c2b$/).resolve({ rooms: [room(9, 65), room(5, 60)], next: 'c3b', hasMore: true });
+    await w;
+    w = feed.more();
+    s.take(/cursor=c3b$/).resolve({ rooms: [room(6, 50)], next: endDone ? null : 'c4', hasMore: !endDone });
+    await w;
+    assert.deepEqual(ids(feed), [1, 2, 3, 4, 9, 5, 6], endDone ? '끝까지 받았던 목록' : '덜 받은 목록');
+    assert.equal(feed.done, endDone);
+  }
 });
 
 test('ids= 답이 "구성원이 아님"인 방은 서버가 알려 준 몫만큼 숫자에서 빠짐(화면이 짐작한 값뿐이면 그대로)', async () => {
@@ -953,7 +1034,7 @@ test('방 600개 상황: 첫 쪽·counts·스크롤로 끝까지·사건·ids= �
   }
 });
 
-test('첫 쪽 끝부터 다시 내려 받기(full)는 끊긴 사이 사건을 놓쳤을 수 있을 때만: 다시 연결·당겨서 새로고침·띠 ↻·처음 받기(Mac·폰), 사건·폰 화면 복귀는 이어 받음', () => {
+test('첫 쪽 끝부터 다시 내려 받기(full)는 끊긴 사이 사건을 놓쳤을 수 있거나(다시 연결·당겨서 새로고침·띠 ↻·처음 받기) 오래된 방이 들어올 수 있을 때만(Mac·폰), 숫자만 바뀌는 사건·폰 화면 복귀는 이어 받음', () => {
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const phone = readFileSync(new URL('../../mobile/src/ui/MobileApp.jsx', import.meta.url), 'utf8');
   assert.match(app, /return feed\.reset\(\{ touch, full \}\)/);
@@ -961,8 +1042,24 @@ test('첫 쪽 끝부터 다시 내려 받기(full)는 끊긴 사이 사건을 �
   assert.match(app, /onRefreshRooms=\{\(\) => Promise\.all\(\[loadRooms\(undefined, true\), loadSpaces\(\)\]\)\}/, '사이드바 당겨서 새로고침·띠 ↻');
   assert.match(app, /const refreshHome = \(\) => Promise\.all\(\[loadRooms\(undefined, true\)/);
   assert.match(app, /roomFeed\.current\?\.resetting \? null : loadRooms\(undefined, true\)/);
-  assert.match(app, /if \(msg\.kind === 'space_added'\)[^\n]*\n\s*return refreshRooms\(\);/, '알림 사건은 이어 받음');
-  assert.match(phone, /if \(action\.soon\) soon\(action\.rid \? \[action\.rid\] : undefined, m\?\.type === 'hello'\);/);
+  // 오래된 방이 들어올 수 있는 사건: room 없는 rooms.changed·spaces.changed·나에게 닿는 space.members·차단 풂·초대·공간에 더해짐, 채널 참여·초대 수락·설정의 사용자 바뀜·내 보관소 지움
+  assert.match(app, /return refreshRooms\(undefined, msg\.kind === 'invited' \|\| msg\.kind === 'space_added'\);/, '그 밖의 알림은 숫자만 바뀌어 이어 받음');
+  assert.match(app, /if \(msg\.type === 'spaces\.changed'\) \{\n\s*loadSpaces\(\)\.catch\(\(\) => \{\}\);\n\s*return refreshRooms\(undefined, true\);/);
+  assert.match(app, /\/\/ room 없는 rooms\.changed[^\n]*\n\s*refreshRooms\(undefined, true\);\n\s*\};/);
+  assert.match(app, /if \(membersTouchMe\(msg, userRef\.current\?\.id\)\) \{ refreshSpaces\(\); refreshRooms\(undefined, true\); \}/);
+  assert.match(app, /refreshRooms\(undefined, true\); \/\/ 차단을 풀면/);
+  assert.match(app, /pendingInvite\(\), loadRooms\(undefined, true\), loadSpaces\(\)\]\)/);
+  assert.match(app, /onJoined=\{\(\) => loadRooms\(undefined, true\)/);
+  // 숫자만 바뀌는 사건은 이어 받아요: 읽음·새 글·지운 작성자 정리·가입 신청·열쇠
+  assert.match(app, /if \(msg\.kind === 'pending'\) \{ notify\(tNow\('nav\.app\.pending', \{ name: msg\.name \}\)\); refreshRooms\(\); \}/);
+  assert.match(app, /setChatCover\(\(cover\) => \(cover === 'bookmarks' \? null : cover\)\);\n\s*refreshRooms\(\);\n\s*refreshTurn\(\);\n\s*return;/, '지운 작성자 정리');
+  // 들어간 방·보관을 푼 방 한 줄은 끝까지 받은 쪽 목록에서도 ids= 로 끼워요(전에 빠진 방이면 touch 로는 묻지 않음)
+  assert.match(app, /if \(roomFeed\.current\?\.mode === 'paged' && !roomsRef\.current\.some\(\(r\) => r\.id === roomId\)\) roomFeed\.current\.lookup\(\[roomId\]\)/);
+  assert.match(phone, /if \(action\.soon\) soon\(action\.rid \? \[action\.rid\] : undefined, action\.full\);/);
+  assert.match(phone, /if \(membersTouchMe\(m, room\.user\?\.id\)\) soon\(undefined, true\);/);
+  assert.match(phone, /paged: feed\?\.mode === 'paged' \}\);/);
+  assert.match(phone, /refreshAll\(true\); \/\/ 초대 수락/);
+  assert.match(readFileSync(new URL('../../mobile/src/ui/BrowseChannels.jsx', import.meta.url), 'utf8'), /void c\.refreshAll\(true\);/);
   assert.match(phone, /const \[list, myTurn\] = await refreshAll\(true\);/, '당겨서 새로고침');
   assert.match(phone, /roomFeed\.current\?\.resetting \? null : loadList\(true\)/);
   assert.match(phone, /if \(isActive\) \{ room\.foreground\(\); if \(room\.user\) refreshAll\(\); \}/, '화면 복귀는 이어 받음(끊겼으면 다시 붙을 때 hello 가 full)');

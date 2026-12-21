@@ -321,7 +321,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const spacesRead = useRef(0); // 겹친 받기는 마지막에 시작한 것의 공간 목록만 써요(방 목록은 roomFeed 가 같은 규칙으로 가려요)
   // 다음 다시 받기에서 뒤쪽 줄(첫 쪽 밖)을 다시 물을 방: null 이면 모두, Set 이면 그 방만(사건이 가리킨 방, roomFeed reset touch)
   const listTouch = useRef(null);
-  // 다음 다시 받기가 첫 쪽 끝부터 다시 내려가야 하는지(끊긴 사이 사건을 놓쳤을 수 있음: 다시 연결 hello·당겨서 새로고침·띠 ↻·처음 받기).
+  // 다음 다시 받기가 첫 쪽 끝부터 다시 내려가야 하는지: 끊긴 사이 사건을 놓쳤을 수 있음(다시 연결 hello·당겨서 새로고침·띠 ↻·처음 받기),
+  // 또는 오래된 방이 목록에 새로 들어올 수 있음(room 없는 rooms.changed·spaces.changed·blocks.changed·나에게 닿는 space.members, roomListSync full).
   // 그 밖(사건·내 동작·화면 복귀)은 받아 둔 쪽을 이어요. 화면 복귀는 이어 받아요: 뒤에 있는 동안 소켓이 끊겼으면 다시 붙을 때 hello 가 와서 그때 첫 쪽 끝부터 다시 받아요.
   const listFull = useRef(false);
   const loadList = useCallback(async (full = false) => {
@@ -375,7 +376,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     let timer = null;
     const missed = missedRooms.current;
     // ids: 사건이 가리킨 방(주지 않으면 모두). 600ms 안에 여러 번 부르면 한 번만 받고 가리킨 방을 합쳐요.
-    // full: 다시 연결(hello)처럼 끊긴 사이 사건을 놓쳤을 수 있으면 첫 쪽 끝부터 다시(listFull)
+    // full: 다시 연결(hello)·오래된 방이 들어올 수 있는 사건이면 첫 쪽 끝부터 다시(listFull)
     const soon = (ids, full = false) => {
       if (full) listFull.current = true;
       if (!ids) listTouch.current = 'all';
@@ -388,8 +389,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (m?.type === 'event' && applyGameEvent(m.event, m.data)) return;
       // 목록을 다시 받을지·사건 내용으로 바로 고칠지는 listAction 이 정해요(ui/roomListSync.js).
       const feed = roomFeed.current;
-      const action = listAction(m, { rooms: roomsRef.current, view: threadViewNow(), backgrounded: !!room.backgrounded, missed, partial: !!feed?.partial });
-      if (action.soon) soon(action.rid ? [action.rid] : undefined, m?.type === 'hello');
+      const action = listAction(m, { rooms: roomsRef.current, view: threadViewNow(), backgrounded: !!room.backgrounded, missed, partial: !!feed?.partial, paged: feed?.mode === 'paged' });
+      if (action.soon) soon(action.rid ? [action.rid] : undefined, action.full);
       if (action.apply) setRooms((list) => applyMessageCreated(list, action.apply.rid, action.apply.data, room.user?.id, { watching: action.apply.watching }));
       // 쪽으로 받는 중에 받은 범위 밖 방의 새 글(설계 H4c): 그 방 줄을 ids= 로 받아 끼우고(새 글이면 맨 위로) 그 줄로 알림을 판단한 뒤,
       // 탭 숫자는 첫 쪽부터 다시 받아 맞춰요(Mac App.jsx 와 같음). 받지 못하면 기억을 지워 다음 글에 다시 물어요.
@@ -410,7 +411,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (m?.type === 'space.members') {
         setSpaces((list) => spacesAfterMembers(list, m));
         setRooms((list) => roomsAfterMembers(list, m));
-        if (membersTouchMe(m, room.user?.id)) soon();
+        if (membersTouchMe(m, room.user?.id)) soon(undefined, true); // 공간에 들어가면 그 공간의 오래된 방도 들어와요(첫 쪽 끝부터 다시)
       }
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
       if (m?.type === 'event' && m.event === 'member.changed' && m.data?.removed === true && m.data.left === room.user?.id) {
@@ -628,7 +629,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           <InviteSheet
             user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}
             onAccept={() => invite.accept(user.id, ({ roomId, spaceId }) => {
-              refreshAll();
+              refreshAll(true); // 초대 수락: 오래된 방이 들어올 수 있어요
               openRoom(roomId, { spaceId, fresh: true });
             })}
           />
