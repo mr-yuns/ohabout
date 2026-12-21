@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -95,4 +96,11 @@ test('상세 화면 정리(Mac 과 같은 차례·문구): 상태 알약 O 고�
     assert.match(en, /Ran 2 commands · Thought once/);
     assert.match(en, /Summarized the history and kept going/);
   });
+});
+
+test('단계 묶음 머리의 대상(지금 도는 명령)은 펼쳐도 한 줄 말줄임(좁은 폭에서 단어 중간이 꺾이지 않게)', () => {
+  const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ai-step\.agent-steps\.open > \.ai-step-head > \.ai-step-target \{ white-space: nowrap; overflow-wrap: normal; \}/);
+  // 일반 단계는 그대로 펼치면 전체가 보여요
+  assert.match(css, /\.ai-step\.open \.ai-step-target \{ white-space: normal; overflow-wrap: anywhere; \}/);
 });

@@ -932,6 +932,8 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-step-target.plain { font-family: inherit; font-size: inherit; } /* 생각 제목은 글이라 고정폭 글꼴이 아님(한글 띄어쓰기가 넓게 벌어졌음) */
 .ai-step.open .ai-step-label { white-space: normal; }
 .ai-step.open .ai-step-target { white-space: normal; overflow-wrap: anywhere; } /* 누르면 길게 잘린 대상이 모두 보임 */
+/* 보조 에이전트 단계 묶음 머리의 대상(지금 도는 명령)은 펼쳐도 한 줄 말줄임: 전체 명령은 펼친 안의 줄마다 보여요(Mac 묶음 머리와 같음) */
+.ai-step.agent-steps.open > .ai-step-head > .ai-step-target { white-space: nowrap; overflow-wrap: normal; }
 .ai-step-state { flex: none; color: var(--sub); font-variant-numeric: tabular-nums; }
 .ai-step-state.error, .ai-step-state.denied { color: var(--danger-ink); } /* 실패·거절 수(Mac 의 .part-state 와 같은 색) */
 .ai-work:not(.failed) .ai-work-head .ai-step-state:is(.error, .denied) { color: var(--sub); } /* 성공한 차례의 접은 줄에서는 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(Mac 과 같게, S2) */
