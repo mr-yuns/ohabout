@@ -74,7 +74,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
 // bot: 아래 줄 오른쪽 보내기 바로 앞의 내 봇 칩(BotSetup.jsx BotChip) · also: 스레드의 '채널에도 보내기' 토글(아래 줄 왼쪽)
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, offline = false, askReq = 0 }) {
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, offline = false, askReq = 0, onMentionNeed = null, waiting = false }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -282,7 +282,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const over = text.length > TEXT_MAX;
   const asking = !!askTo;
   // 폰에는 '연결되면 보내기' 줄이 없어(실패하면 [다시 보내기]만), 연결이 끊긴 동안은 보내기를 막고 까닭을 늘 보여요(MX-010·P09 대신 할 일, 연결 띠가 뜬 뒤부터)
-  const canSend = !busy && !offline && !files.some((f) => f.pending) && (asking ? !!text.trim() : (text.trim() || ready.length)) && !over;
+  const canSend = !busy && !offline && !waiting && !files.some((f) => f.pending) && (asking ? !!text.trim() : (text.trim() || ready.length)) && !over;
   const submit = async () => {
     if (!canSend) return;
     haptic('tap');
@@ -412,10 +412,11 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           ref={setInput} className={`composer-input${draftMentionRanges(text, mentionRe).length ? ' has-marks' : ''}`} rows={1}
           onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} placeholder={thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
           onPaste={onPaste}
-          onFocus={() => setPasteTarget(true)}
+          onFocus={() => { setPasteTarget(true); onMentionNeed?.(); }}
           onBlur={() => setPasteTarget(false)}
           onChange={(e) => {
             const next = e.target.value;
+            if (onMentionNeed && next.includes('@')) onMentionNeed(); // 구성원이 많은 방: @ 를 치면 멘션 명단을 받아요(이미 받았으면 그대로)
             setText(next);
             setCaret(e.target.selectionStart ?? next.length);
           }}
@@ -430,9 +431,10 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           <span className="grow" />
           {bot}
           {/* 보내기는 아래 줄 오른쪽 끝(Mac 과 같음). 눌러도 입력칸의 포커스(키보드)를 지킵니다(슬랙처럼 이어서 쓰게). */}
-          <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? t('mobile.composer.sendAsk') : t('composer.send')}>
-            {/* 처리 중 스피너는 질문 보내기에만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요). */}
-            {busy ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
+          <button type="button" className={`composer-send${canSend || waiting ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? t('mobile.composer.sendAsk') : t('composer.send')} aria-busy={busy || waiting || undefined}>
+            {/* 처리 중 스피너는 질문 보내기와, 큰 방에서 부른 이름을 맞추려고 멘션 명단을 기다리는 동안만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요).
+                기다리는 동안은 누를 수 없지만 모양은 ready(파란 원) 그대로라 Mac 처럼 파란 원 안에서 돌아요. */}
+            {busy || waiting ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
           </button>
         </div>
       </div>

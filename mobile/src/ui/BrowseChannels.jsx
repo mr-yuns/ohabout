@@ -41,7 +41,7 @@ export default function BrowseChannels({ c }) {
       await room.api('POST', `/api/rooms/${r.id}/join-public`, {});
       haptic('ok');
       setJoined((ids) => [...ids, r.id]);
-      void c.refreshAll();
+      void c.refreshAll(true); // 참여한 채널은 오래된 채널일 수 있어 첫 쪽 끝부터 다시(Mac 과 같음)
     } catch (e) { toast(errorText(e), 'bad'); }
   };
   return (

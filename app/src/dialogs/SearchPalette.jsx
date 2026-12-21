@@ -138,7 +138,8 @@ export function SvcBotRow({ id, on = false, b, query = '', onPick, onChoose }) {
   );
 }
 
-export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, agentScope = false, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null, svcOn = true, onAgent = null, bots = null, onBot = null }) {
+// findRooms(query): 방 목록을 쪽으로 받는 중(설계 H4c)이면 App 이 줘요. 아직 받지 않은 방 가운데 이름이 맞는 방 줄을 돌려줘요(Promise).
+export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, agentScope = false, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null, svcOn = true, onAgent = null, bots = null, onBot = null, findRooms = null }) {
   const { t } = useT();
   const [askStatus, setAskStatus] = useState(lastAsk);
   useEffect(() => {
@@ -173,8 +174,19 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   // 닫힐 때 다른 대화상자처럼 부드럽게 줄어들며 사라집니다(lib/motion.js).
   React.useLayoutEffect(() => { const el = box.current?.parentElement; return () => leave(el, 'overlay'); }, []);
   const query = q.trim();
+  // 받지 않은 방까지 이름으로 찾기(findRooms): 치는 동안은 기다렸다가 한 번. 늦게 온 답(그사이 다른 말을 침)은 버려요.
+  const [farRooms, setFarRooms] = useState({ query: '', rows: [] });
   const filters = { person, period, kind };
   const filtered = !threadScope && hasFilter(filters);
+  // 받지 않은 방 찾기(위 farRooms): filtered 를 본 뒤에 둬요(아래 방 묶음과 같은 조건).
+  useEffect(() => {
+    if (!findRooms || !query || threadScope || inAgents || inRoom || filtered) return undefined; // 방 줄을 보이지 않는 범위(채널·DM 범위, 거르기 칩)에서는 묻지 않아요
+    let alive = true;
+    const timer = setTimeout(() => {
+      findRooms(query).then((rows) => { if (alive) setFarRooms({ query, rows: Array.isArray(rows) ? rows : [] }); }, () => {});
+    }, 200);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [findRooms, query, threadScope, inAgents, inRoom, filtered]);
   // 메시지는 두 글자 이상의 검색어나 거르기 칩이 있을 때 찾습니다. 같은 검색어·칩의 결과인지는 key 로 봅니다.
   const text = query.length >= 2 ? query : '';
   const searchable = !inAgents && (!!text || filtered);
@@ -284,13 +296,15 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   // 방 줄은 두 묶음(채널 · 다이렉트 메시지, 왼쪽 목록과 같게). 묶음마다 ROOM_GROUP_MAX 줄까지, 넘치면 묶음 아래 "n개 더".
   const roomGroups = useMemo(() => {
     if (threadScope || inRoom || inAgents || filtered) return []; // 거르기 칩은 메시지에만 씁니다. 고르면 채널 줄은 보이지 않습니다.
-    const list = query ? rooms.filter((r) => matchesQuery(r.title, query)) : rooms;
+    const near = query ? rooms.filter((r) => matchesQuery(r.title, query)) : rooms;
+    const far = query && farRooms.query === query ? farRooms.rows.filter((r) => matchesQuery(r.title, query) && !rooms.some((x) => x.id === r.id)) : [];
+    const list = [...near, ...far];
     return [
       { id: 'channel', label: t('nav.search.group.channel'), what: t('nav.search.what.channel'), all: list.filter((r) => !r.dm) },
       { id: 'dm', label: t('nav.search.group.dm'), what: t('nav.search.what.dm'), all: list.filter((r) => r.dm) },
     ].map((g) => ({ ...g, hits: g.all.slice(0, query ? ROOM_GROUP_MAX : ROOM_IDLE_MAX[g.id]), extra: query ? Math.max(0, g.all.length - ROOM_GROUP_MAX) : 0 }))
       .filter((g) => g.hits.length);
-  }, [rooms, query, threadScope, inRoom, inAgents, filtered, t]);
+  }, [rooms, farRooms, query, threadScope, inRoom, inAgents, filtered, t]);
   const roomHits = roomGroups.flatMap((g) => g.hits);
 
   // AI 줄(켜져 있을 때만, 맨 위·기본 선택) → 채널·다이렉트 메시지 → 메시지 → 할 수 있는 일. 줄을 고르는 순서도 이 차례예요.

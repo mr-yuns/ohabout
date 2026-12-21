@@ -185,7 +185,7 @@ test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 목록 머�
 
 test('이름 규칙: 화면 글에 1:1 대화 대신 다이렉트 메시지를 씀', () => {
   for (const f of ['src/components/Sidebar.jsx', 'src/dialogs/RoomDialogs.jsx', 'src/dialogs/ChatGroupDialog.jsx', 'src/lib/soloShare.js']) assert.ok(!/1:1 대화/.test(read(f).replace(/\/\/[^\n]*/g, '')), f);
-  assert.match(read('src/components/Sidebar.jsx'), /label="다이렉트 메시지" n=\{plain\.length\}/);
+  assert.match(read('src/components/Sidebar.jsx'), /label="다이렉트 메시지" n=\{roomsMore \? null : plain\.length\}/);
   assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /nav\.group\.\$\{k\}\.addTitle/);
   assert.match(read('core/i18n/ko/nav.mjs'), /addTitle: '‘\{name\}’에 넣을 다이렉트 메시지'/);
 });

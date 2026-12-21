@@ -375,7 +375,7 @@ test('낮음 4: 서버가 터무니없이 큰 열쇠 번호나 목록을 줘도 
   const posted = [];
   const vault = new KeyVault({
     api: async (method, path, body) => {
-      if (method === 'GET' && path === '/api/keys') return { spaces: [huge], rooms: [{ roomId: 5, spaceId: 1, visibility: 'private', joined: true, version: 2 ** 40, stale: false, members: [1], keys: [], shared: [] }], requests: [], waiting: [], trust: null };
+      if (method === 'GET' && /^\/api\/keys(\?|$)/.test(path)) return { spaces: [huge], rooms: [{ roomId: 5, spaceId: 1, visibility: 'private', joined: true, version: 2 ** 40, stale: false, members: [1], keys: [], shared: [] }], requests: [], waiting: [], trust: null };
       posted.push([method, path, body]);
       if (path === '/api/keys/requests') return { pending: true, missing: [], review: false };
       return { version: 1 };

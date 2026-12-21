@@ -101,6 +101,9 @@ test('탭 숫자: 홈 = 안 읽은 것 전체, 채널·DM = 그 종류(알림을
   // 탭 배지(글라스 시안): 채널 빨간 숫자 = 멘션(알림을 끈 방도, 보관·안 들어간 방은 뺌), 홈 빨간 점 = 내 차례(승인·판정·질문·보기 요청)
   const withAt = [{ id: 1, joined: true, unread: 2, mentions: 1 }, { id: 2, joined: true, muted: true, mentions: 2 }, { id: 3, joined: true, archived: true, mentions: 5 }, { id: 4, joined: true, dm: { userId: 3 }, mentions: 4 }];
   assert.equal(tabCounts({ rooms: withAt }).mentions, 3);
+  // 방 목록을 쪽으로 받는 중(설계 H4c)이면 홈·채널·DM·채널 멘션은 서버 수(roomFeed live)로: 받은 줄과 상관없음
+  const server = { unread: { channel: 40, dm: 7 }, mentions: 9 };
+  assert.deepEqual(tabCounts({ rooms, approvals: 2, live: server }), { home: 47, channels: 40, dms: 7, approvals: 2, activity: 2, mentions: 9, turn: 2 });
   // 알림 단추의 수는 알림 화면의 줄과 같은 자료(MobileApp: 새 답글 스레드·새 답변 작업을 한 번 받아 화면과 함께 씀)
   const app = readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
   assert.match(app, /threads: alertThreads\?\.length \|\| 0, agents: alertAgents\.length, asks: asks\.length/);

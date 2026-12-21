@@ -120,14 +120,14 @@ test('U-028: 목록·둘러보기·정보 칸은 맨 위 당기기, 채널 대�
   assert.match(side, /usePullRefresh\(async \(\) => \{ await onRefreshRooms\(\); \}, \{ scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms \|\| loadingRows \}\)/);
   assert.match(side, /<PullRefresh pull=\{pull\} \/>\n\s*\{body\}/);
   const app = src('App.jsx');
-  assert.match(app, /onRefreshRooms=\{\(\) => Promise\.all\(\[loadRooms\(\), loadSpaces\(\)\]\)\}/);
+  assert.match(app, /onRefreshRooms=\{\(\) => Promise\.all\(\[loadRooms\(undefined, true\), loadSpaces\(\)\]\)\}/);
   assert.match(app, /<InfoPanel snap=\{snap\} user=\{user\} prefs=\{prefs\} onReload=\{\(\) => reloadHere\(snap\.room\.id\)\}/);
   const browse = src('dialogs/RoomDialogs.jsx');
   assert.match(browse, /<PullRefresh pull=\{pull\} \/>\n\s*<ul ref=\{listRef\} className="user-list browse-list"/);
   // 다시 읽는 동안 보이던 목록을 지우지 않아요(setResult(null) 없이 받은 뒤에 바꿈)
   assert.match(browse, /const r = await window\.room\.api\('GET', `\/api\/spaces\/\$\{spaceId\}\/public-rooms`\);\n\s*setResult\(\{ rooms: r\.rooms \|\| \[\] \}\);/);
   const info = src('components/InfoPanel.jsx');
-  assert.match(info, /<div className="panel-scroll" ref=\{scroll\}>\n\s*<PullRefresh pull=\{pull\} \/>/);
+  assert.match(info, /<div className="panel-scroll" ref=\{scroll\} onScroll=\{onPaneScroll\}>\n\s*<PullRefresh pull=\{pull\} \/>/);
   assert.match(info, /refresh=\{refreshNonce\}/);
   const room = src('components/Room.jsx');
   assert.match(room, /usePullRefresh\(async \(\) => \{ await onReloadRoom\(\); \}, \{ scrollRef: thread, edge: 'bottom', staleMs: 0, disabled: !onReloadRoom \|\| !!snap\.hasNewer \|\| !!pick \}\)/);

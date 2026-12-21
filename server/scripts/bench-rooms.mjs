@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb } from '../src/db.js';
 import { ROOMS_SQL, UNREAD_THREADS_SQL, UNREAD_THREADS_WINDOW } from '../src/server.js';
-import { OLD_ROOMS_SQL, fillRooms, roomRows } from './rooms-fixture.mjs';
+import { OLD_ROOMS_SQL, PRE_H4A_ROOMS_SQL, fillRooms, roomRows } from './rooms-fixture.mjs';
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : Number(process.argv[i + 1]); };
 const size = { users: arg('users', 100), rooms: arg('rooms', 300), messages: arg('messages', 200000) };
@@ -48,7 +48,13 @@ try {
   db = openDb(path);
   console.log(`자료가 있는 DB 를 다시 여는 데 ${Math.round(performance.now() - t0)}ms (인덱스 두 개를 만듦)`);
   measure('옛 SQL + 새 인덱스', OLD_ROOMS_SQL);
-  measure('지금', ROOMS_SQL);
+  // 설계 H4a: 방마다 적어 둔 마지막 글(rooms.latest_*)과 members_user 색인. 전·후를 번갈아 두 번씩 재요(부하 흔들림을 줄이게).
+  for (let i = 0; i < 2; i++) {
+    db.exec('DROP INDEX IF EXISTS members_user');
+    measure('H4a 전(고치기 직전 SQL, members_user 없음)', PRE_H4A_ROOMS_SQL);
+    db.exec('CREATE INDEX IF NOT EXISTS members_user ON members(user_id, room_id)');
+    measure('지금(H4a)', ROOMS_SQL);
+  }
   // 새 답글 스레드 목록: 최근 범위로 묶은 것(서버와 같은 값)과 묶지 않은 것(범위 0)
   const threadsStmt = db.prepare(UNREAD_THREADS_SQL);
   const last = db.prepare('SELECT MAX(id) AS id FROM messages').get().id || 0;

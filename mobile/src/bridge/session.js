@@ -128,6 +128,8 @@ export class MobileRoom extends Emitter {
     this.vault.on('ask-cancelled', () => this.emit('asks', this.keyAsks()));
     // 열쇠 기억이 서버와 맞지 않음: 이어 갈지는 사람이 Mac에서 정합니다(폰은 보호를 낮추는 확인을 하지 않음, 4.4).
     this.vault.on('trust-broken', () => this.emit('trust-broken'));
+    // 서버 답을 믿을 수 없어 열쇠 맞추기를 멈춘 중인지(맨 위 띠, Mac 과 같음). ↻ 는 keyResync.
+    this.vault.on('held', (on) => this.emit('keys-held', !!on));
     this.vault.on('key-changed', ({ name }) => this.emit('notice', tNow('mobile.bridge.keyChanged', { name: name || tNow('mobile.bridge.someMember') })));
   }
 
@@ -313,7 +315,7 @@ export class MobileRoom extends Emitter {
     try {
       [me, keys] = await Promise.all([
         this.conn.api('GET', '/api/me', undefined, { timeout: 8000 }),
-        this.conn.api('GET', '/api/keys', undefined, { timeout: 8000 }),
+        this.conn.api('GET', '/api/keys?only=self', undefined, { timeout: 8000 }), // 내 공개 열쇠 둘만(옛 서버는 전체를 줘도 같은 칸)
       ]);
     } catch (e) {
       if (e?.status === 401) {
@@ -886,6 +888,16 @@ export class MobileRoom extends Emitter {
 
   keyAsks() {
     return this.vault.unlocked ? this.vault.pendingAsks().map(({ fingerprint, ...ask }) => ask) : [];
+  }
+
+  /** 열쇠 맞추기를 멈춘 중인지(맨 위 띠). */
+  get keysHeld() {
+    return !!this.vault.syncHeld;
+  }
+
+  /** ↻: 열쇠를 다시 맞춰요(서버가 다시 확인 자료와 함께 답하면 띠가 내려가요). */
+  keyResync() {
+    return this.vault.me ? this.vault.sync() : null;
   }
 
   async keyReplacementRequests() {

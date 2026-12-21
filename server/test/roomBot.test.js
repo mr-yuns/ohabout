@@ -297,7 +297,7 @@ test('다이렉트 메시지에는 채팅방 봇이 없어요', async () => {
 
 test('서버에는 잠긴 값만: 문구·매크로 이름·설명이 DB 어디에도 평문으로 없어요', async () => {
   const { room } = await readyRoom('평문 없음');
-  const SECRET = { text: '비밀 문구 SECRET-TEXT-7731', name: '비밀매크로7731', desc: '비밀 설명 SECRET-DESC-7731' };
+  const SECRET = { text: '비밀 문구 SECRET-TEXT-비밀7731표지', name: '비밀매크로7731', desc: '비밀 설명 SECRET-DESC-비밀7731표지' };
   const macro = ok(await addItem(room, { kind: 'macro', ...SECRET })).item;
   ok(await call('POST', `/api/rooms/${room}/messages`, { body: '/비밀매크로7731', meta: { roomMacro: { item: macro.id } } }, P.u.token));
   await invite(room, 'n1');
@@ -305,7 +305,7 @@ test('서버에는 잠긴 값만: 문구·매크로 이름·설명이 DB 어디�
   for (const table of tables) {
     for (const row of srv.db.prepare(`SELECT * FROM "${table}"`).all()) {
       const flat = JSON.stringify(row);
-      for (const v of [...Object.values(SECRET), GREETING, '7731']) assert.ok(!flat.includes(v), `${table} 에 평문 ${v}`);
+      for (const v of [...Object.values(SECRET), GREETING, '비밀7731표지']) assert.ok(!flat.includes(v), `${table} 에 평문 ${v}`);
     }
   }
   // 봇 글은 항목의 잠긴 값을 복사해 둬요(나중에 고쳐도 이미 올린 글은 그때 문구)

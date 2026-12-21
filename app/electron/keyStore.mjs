@@ -128,7 +128,7 @@ export async function restoreSaved({ keyStore, api, serverUrl }) {
     return { status: 'locked' };
   }
   try {
-    const [{ user }, keys] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/keys')]);
+    const [{ user }, keys] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/keys?only=self')]); // 내 공개 열쇠 둘만(옛 서버는 매개변수를 모르고 전체를 줘도 같은 칸)
     if (user.id === saved.userId && keys.publicKey === saved.publicKey && keys.signPublicKey === saved.signPublicKey) return { status: 'ok', user, keys: saved };
   } catch (e) {
     saved.privateKey.fill(0);

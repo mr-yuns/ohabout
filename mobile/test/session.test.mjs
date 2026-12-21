@@ -190,7 +190,7 @@ test('뒤로 가면 view 를 비우고(background), 앞에 오면 보던 방을 
     { type: 'view', roomId: null, background: true },
     { type: 'view', roomId: 12 },
   ]);
-  assert.deepEqual(ws.sent[0], { type: 'auth', token: room.conn.token, proto: '3' });
+  assert.deepEqual(ws.sent[0], { type: 'auth', token: room.conn.token, proto: '3', presenceBatch: true });
 });
 
 test('요청 통로: 주소 모양을 확인하고, 알림 설정은 바로, 그 밖의 본문은 잠그는 규칙을 거칩니다', async () => {

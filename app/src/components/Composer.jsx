@@ -107,7 +107,7 @@ function flySend(btn) {
   btn.addEventListener('animationend', end);
 }
 
-export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null, botChip = null }) {
+export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [], roomBot = null, botChip = null, onMentionNeed = null, mentionWait = null }) {
   const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
@@ -143,6 +143,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [pick, setPick] = useState(0);
   const [anchor, setAnchor] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [namesWait, setNamesWait] = useState(false); // 보내기를 누른 뒤 큰 방의 멘션 명단을 기다리는 중(보내기 단추가 '보내는 중' 모양)
   const [alsoChannel, setAlsoChannel] = useState(false); // 스레드 입력칸: 답글을 채널에도 함께 올리기
   const timers = useTimers(); // 입력칸이 사라지면 함께 지워지는 타이머(포커스를 잃은 뒤 목록 닫기)
   const [slash, setSlash] = useState(null); // 맨 앞에서 "/명령" 을 치는 중이면 { query }
@@ -171,6 +172,9 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [uploads, setUploads] = useState(() => composerMemo.uploads(draftKey));
   const attach = useAttach(source, { initial: first.current?.files, pending: memoBusy, memo: composerMemo, key: draftKey, failures, uploads });
   const { files, uploading } = attach;
+  // 보내기 직전 멘션 명단을 기다리는 동안 글이 바뀌었는지 볼 때 쓰는 지금 값(폰 roomDraft.js sameDraft 와 같은 칸: 글·첨부·답장·고른 봇·매크로)
+  const liveDraft = useRef(null);
+  liveDraft.current = { files, reply };
   const fileError = attach.error;
   const input = useRef(null);
   // Keep native edits (including IME composition and undo) in the textarea. Passing
@@ -445,6 +449,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const slashOpen = commands.length > 0;
 
   function refreshMention(el) {
+    if (onMentionNeed && el.value.includes('@')) onMentionNeed(); // 구성원이 많은 방: @ 를 치면 멘션 명단을 받아요(이미 받았으면 그대로)
     setMention(mentionAt(el.value, el.selectionStart, members));
     if (!el.value.startsWith('/')) slashOff.current = false;
     setSlash(threadMode || slashOff.current ? null : slashAt(el.value, el.selectionStart));
@@ -684,6 +689,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // scheduleAt(ISO 시각)이 있으면 바로 보내지 않고 예약합니다(일반 메시지만). 예약하지 못하면 글을 입력칸에 되돌리고 오류를 던집니다(시각 고르기 창이 보여 줌).
   // 보내기 단추: 보내는 순간 화살표가 위로 빠져나갔다 아래에서 돌아와요(interact.css 의 .send[data-fly]). 단추의 클래스는 React 가 다시 쓰므로 속성으로 겁니다.
   const sendBtn = useRef(null);
+  const membersNow = members;
+  const othersNow = others;
   async function send(confirmed = false, scheduleAt = null) {
     // 예약 창에서 눌렀으면(scheduleAt) 보내지 못한 까닭을 그 창에 보이고 창을 닫지 않습니다(saveSchedule·ScheduleDialog).
     const stop = (why) => { if (scheduleAt) throw new Error(why); setMentionError(why); };
@@ -700,6 +707,22 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       return;
     }
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
+    // 구성원이 많은 방(핵심 구성원만 받음): 부른 이름을 맞추려고 멘션 명단을 끝까지 받을 때까지 최대 3초 기다려요(그래도 덜 받았으면 받은 만큼으로).
+    // 기다리는 동안 보내기 단추는 '보내는 중'(첨부를 올리는 중과 같은 모양)이고, 다시 눌러도 겹쳐 보내지 않아요.
+    // 그사이 글·첨부·답장 대상·고른 봇·매크로가 바뀌었으면 보내지 않아요(단추가 다시 보내기 모양으로 돌아와 알 수 있어요).
+    // 답장 대상은 보낼 때 쓰는 값(reply.id)으로 견줘요: 다른 창의 저장 사건으로 같은 글의 새 객체가 들어와도 바뀐 것이 아니에요(폰 sameDraft 와 같음).
+    let members = membersNow;
+    let others = othersNow;
+    if (mentionWait && text.includes('@')) {
+      checkingConsent.current = true;
+      const ai = pickedAi.current;
+      const macroBefore = pickedMacro.current;
+      setNamesWait(true);
+      try { members = await mentionWait(); } finally { checkingConsent.current = false; setNamesWait(false); }
+      if (!input.current || draftKeyRef.current !== draftKey || textRef.current !== text || liveDraft.current.files !== files || liveDraft.current.reply?.id !== reply?.id ||
+        pickedAi.current !== ai || pickedMacro.current !== macroBefore) return;
+      others = members.filter((m) => m.userId !== user.id);
+    }
     const aiResolved = resolveAiMentions(text, members, pickedAi.current, { dm });
     if (!connected && aiResolved.ids.length) { stop(t('chat.mention.offline')); return; }
     if (aiResolved.error) { stop(aiResolved.error); return; }
@@ -1092,6 +1115,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           }}
           onKeyUp={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && refreshMention(e.target)}
           onClick={(e) => refreshMention(e.target)}
+          onFocus={onMentionNeed || undefined}
           onBlur={() => timers.later(() => { setMention(null); setSlash(null); }, 120)}
           onKeyDown={onKeyDown} />
         {rewritePreview && (
@@ -1135,7 +1159,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}
           {/* 끊긴 동안 줄을 세우는 입력칸이면 보내기 단추는 '연결되면 보내요'(시계, 보조색): 눌러도 바로 가지 않는다는 것을 미리 보여요(MX-010) */}
-          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}${canSend && offlineQueue ? ' queued' : ''}`} aria-label={offlineQueue ? t('misc.send.queuedSend') : t('composer.send')} aria-busy={blocked === 'uploading' || undefined} title={blocked === 'uploading' ? t('composer.uploading') : offlineQueue ? t('misc.send.queuedSend') : t('composer.sendTip')} disabled={!canSend} onClick={() => send()}>{blocked === 'uploading' && hasContent ? <i className="spin sm" aria-hidden="true" /> : offlineQueue ? <Icon.Clock size={15} /> : <Icon.Up size={16} />}</button>
+          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}${canSend && offlineQueue ? ' queued' : ''}`} aria-label={offlineQueue ? t('misc.send.queuedSend') : t('composer.send')} aria-busy={blocked === 'uploading' || namesWait || undefined} title={blocked === 'uploading' ? t('composer.uploading') : offlineQueue ? t('misc.send.queuedSend') : t('composer.sendTip')} disabled={!canSend || namesWait} onClick={() => send()}>{(blocked === 'uploading' && hasContent) || namesWait ? <i className="spin sm" aria-hidden="true" /> : offlineQueue ? <Icon.Clock size={15} /> : <Icon.Up size={16} />}</button>
         </div>
       </div>
       {anchor && (

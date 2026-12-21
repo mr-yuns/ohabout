@@ -29,7 +29,7 @@ import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
 import { HeaderStatusContext, Icon, RoomContext, clearPhotos, errorText, useToast } from './parts.jsx';
 import { useShownWhile } from '@app/lib/loadPhase.js';
 import AppNotice from '@app/components/AppNotice.jsx';
-import { connText, noticeOf, retryFails, useFailNotice } from '@app/lib/appNotice.js';
+import { connText, noticeOf, retryFails, useFailNotice, useScreenFail } from '@app/lib/appNotice.js';
 import { refreshVisibleJobs } from '@app/lib/usePullRefresh.js';
 import { ApprovalContext, ApprovalSheet, ApprovalStrip, useApprovals } from './Approvals.jsx';
 import { stripApprovals } from './aiState.js';
@@ -37,6 +37,7 @@ import { useConnNotice } from './connNotice.js';
 import { useSharedSettings } from './sharedSettings.js';
 import { alertPlace, messageAlert } from '@core/botName.mjs';
 import { applyGameEvent, resetGames } from '@app/lib/games.js';
+import { resetRoster, roomMemberEvent, rosterReconnected } from '@app/lib/useRoomMembers.js';
 import { useTheme } from './theme.js';
 import { I18nProvider, useT } from '@app/lib/i18n.jsx';
 import { loadLocale, localeLoadFailed, onLocaleLoadError, t as tNow } from '@core/i18n/index.mjs';
@@ -45,7 +46,11 @@ import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
-import { knowsMember } from '@app/lib/spaces.js';
+import { knowsMember, membersTouchMe, roomsAfterMembers, spacesAfterMembers } from '@app/lib/spaces.js';
+import { applyMessageCreated } from '@app/lib/roomListEvents.js';
+import { clearReadSent, onReadDone, onReadStale, threadViewNow } from './roomRead.js';
+import { listAction } from './roomListSync.js';
+import { createRoomFeed } from '@app/lib/roomFeed.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
 import { pushRoute } from './pushRoute.js';
@@ -89,7 +94,28 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   useEffect(() => listenInviteUrls(App, invite.open), [App, invite]);
   const [stack, setStack] = useState([HOME]);
   const [spaces, setSpaces] = useState([]);
-  const [rooms, setRooms] = useState([]);
+  // 방 목록은 30개씩 쪽으로 받아요(설계 H4c, Mac 과 같은 @app/lib/roomFeed.js). rooms 는 받은 줄, roomsPage 는 끝까지 받았는지·다음 쪽 받는 중·실패.
+  // 줄을 고칠 때는 setRooms(fn) 을 써요: 받는 동안 온 고침은 받은 결과 위에 다시 얹어요(예전 사건 기록 다시 적용과 같은 일, Mac 과 같은 규칙).
+  const [rooms, setRoomsState] = useState([]);
+  const [roomsPage, setRoomsPage] = useState({ partial: false, loading: false, failed: false });
+  const roomFeed = useRef(null);
+  const feedOf = useCallback(() => {
+    if (roomFeed.current) return roomFeed.current;
+    const feed = createRoomFeed({
+      request: (path) => room.api('GET', path),
+      shape: (rows) => shownRooms(rows, tNow),
+      onChange: (f) => {
+        if (roomFeed.current !== f) return;
+        setRoomsState(f.rooms);
+        setRoomsPage((p) => (p.partial === f.partial && p.loading === f.loadingMore && p.failed === f.failed ? p : { partial: f.partial, loading: f.loadingMore, failed: f.failed }));
+      },
+    });
+    roomFeed.current = feed;
+    return feed;
+  }, [room]);
+  const setRooms = useCallback((fn) => feedOf().edit(fn), [feedOf]);
+  // want: 목록 칸이 주는 '보일 줄' 거르개(채널만·DM만). 주면 보일 줄이 늘 때까지 최대 5쪽을 차례로 이어 받아요(한 몸짓, lib/roomFeed.js more).
+  const moreRooms = useCallback((want) => { roomFeed.current?.more(typeof want === 'function' ? { want, max: 5 } : undefined); }, []);
   const [org, setOrg] = useState(null);
   const [listState, setListState] = useState({ loading: true, problem: '' });
   const [turn, setTurn] = useState(NO_TURN);
@@ -99,6 +125,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const closeImage = useCallback(() => setMdImage(null), []);
   const turnRequest = useRef(0);
   const [asks, setAsks] = useState([]);
+  const [keysHeld, setKeysHeld] = useState(false); // 서버 답을 믿을 수 없어 열쇠 맞추기를 멈춘 중(맨 위 띠, Mac 과 같음)
   const [conn, setConn] = useState({ status: 'idle' });
   // 앱이 앞에 나와 있는지(연결 띠는 앞에 있는 동안 오래 끊겼을 때만 보임, connNotice.js)
   const [awake, setAwake] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
@@ -222,7 +249,11 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (u) { setNotice(''); setDeletionStatus(''); setPhase('main'); return; }
       setPhase('auth');
       setStack([HOME]);
-      setRooms([]);
+      roomFeed.current?.close(); // 다른 계정의 늦은 답이 목록을 바꾸지 않게
+      roomFeed.current = null;
+      resetRoster(); // 멘션 명단도(방 번호가 겹칠 수 있어요)
+      setRoomsState([]);
+      setRoomsPage({ partial: false, loading: false, failed: false });
       setSpaces([]);
       setOrg(null);
       turnRequest.current += 1;
@@ -239,13 +270,17 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     const onAsks = (list) => setAsks(list);
     const onState = (s) => setConn(s);
     const onNotice = (text) => toast(text, 'info');
+    const onHeld = (on) => setKeysHeld(!!on);
     room.on('user', onUser);
     room.on('expired', onExpired);
     room.on('asks', onAsks);
     room.on('state', onState);
     room.on('notice', onNotice);
+    room.on('keys-held', onHeld);
+    setKeysHeld(!!room.keysHeld);
     return () => {
       room.off('user', onUser); room.off('expired', onExpired); room.off('asks', onAsks); room.off('state', onState); room.off('notice', onNotice);
+      room.off('keys-held', onHeld);
     };
   }, [room, toast]);
 
@@ -289,18 +324,35 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   useEffect(() => { onLanguage(language); }, [language, onLanguage]);
 
   // ---------- 목록과 내 차례
-  const loadList = useCallback(async () => {
+  const missedRooms = useRef(new Set()); // 목록에 없어 한 번 다시 받은(쪽으로 받는 중이면 ids= 로 물은) 방(받지 못하면 비워서 다음 글에 다시 해요)
+  const spacesRead = useRef(0); // 겹친 받기는 마지막에 시작한 것의 공간 목록만 써요(방 목록은 roomFeed 가 같은 규칙으로 가려요)
+  // 다음 다시 받기에서 뒤쪽 줄(첫 쪽 밖)을 다시 물을 방: null 이면 모두, Set 이면 그 방만(사건이 가리킨 방, roomFeed reset touch)
+  const listTouch = useRef(null);
+  // 다음 다시 받기가 첫 쪽 끝부터 다시 내려가야 하는지: 끊긴 사이 사건을 놓쳤을 수 있음(다시 연결 hello·당겨서 새로고침·띠 ↻·처음 받기),
+  // 또는 오래된 방이 목록에 새로 들어올 수 있음(room 없는 rooms.changed·spaces.changed·blocks.changed·나에게 닿는 space.members, roomListSync full).
+  // 그 밖(사건·내 동작·화면 복귀)은 받아 둔 쪽을 이어요. 화면 복귀는 이어 받아요: 뒤에 있는 동안 소켓이 끊겼으면 다시 붙을 때 hello 가 와서 그때 첫 쪽 끝부터 다시 받아요.
+  const listFull = useRef(false);
+  const loadList = useCallback(async (full = false) => {
+    const feed = feedOf();
+    const mine = ++spacesRead.current;
+    const touch = listTouch.current;
+    const whole = full === true || listFull.current;
+    listTouch.current = null;
+    listFull.current = false;
     try {
-      const [s, r] = await Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]);
-      setSpaces(s.spaces || []);
-      setRooms(shownRooms(r.rooms || [], tNow));
+      // members=0·dmSpaces=1: 공간 목록은 memberIds 없이, 1:1 대화 줄은 dm.spaceIds 와 함께(Mac 과 같음, 설계 H2)
+      const [s] = await Promise.all([room.api('GET', '/api/spaces?members=0'), feed.reset({ ...(touch ? { touch: [...touch] } : {}), full: whole })]);
+      if (roomFeed.current !== feed) return false; // 그사이 계정이 바뀜
+      if (mine === spacesRead.current) setSpaces(s.spaces || []);
       setListState({ loading: false, problem: '' });
       return true;
     } catch (e) {
+      if (roomFeed.current !== feed) return false;
+      missedRooms.current.clear();
       setListState({ loading: false, problem: errorText(e), code: e?.code });
       return false;
     }
-  }, [room]);
+  }, [room, feedOf]);
   const loadTurn = useCallback(async () => {
     const request = ++turnRequest.current;
     try {
@@ -315,36 +367,73 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     }
   }, [room]);
   const loadOrg = useCallback(() => room.api('GET', '/api/org').then(setOrg, () => {}), [room]);
-  const refreshAll = useCallback(() => Promise.all([loadList(), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
+  // full: 목록을 첫 쪽 끝부터 다시 내려 받아요(당겨서 새로고침·처음 받기, loadList 의 listFull 설명)
+  const refreshAll = useCallback((full = false) => Promise.all([loadList(full === true), loadTurn(), loadOrg()]), [loadList, loadTurn, loadOrg]);
   // 당겨서 새로고침(U-001·U-095): refreshAll 과 같은 일인데, 목록이나 내 차례를 받지 못하면 던져요(usePull 이 앱 맨 위 안내 띠 + ↻ 로 알림).
   // 받지 못해도 보이던 목록·숫자는 그대로예요(loadList·loadTurn 이 실패 때 지우지 않음).
   const pullAll = useCallback(async () => {
-    const [list, myTurn] = await refreshAll();
+    const [list, myTurn] = await refreshAll(true);
     if (list === false || myTurn === false) throw new Error('refresh_failed');
   }, [refreshAll]);
 
   useEffect(() => {
     if (phase !== 'main') return undefined;
-    refreshAll();
+    refreshAll(true);
     setAsks(room.keyAsks());
     let timer = null;
-    const soon = () => { clearTimeout(timer); timer = setTimeout(loadList, 600); };
+    const missed = missedRooms.current;
+    // ids: 사건이 가리킨 방(주지 않으면 모두). 600ms 안에 여러 번 부르면 한 번만 받고 가리킨 방을 합쳐요.
+    // full: 다시 연결(hello)·오래된 방이 들어올 수 있는 사건이면 첫 쪽 끝부터 다시(listFull)
+    const soon = (ids, full = false) => {
+      if (full) listFull.current = true;
+      if (!ids) listTouch.current = 'all';
+      else if (listTouch.current !== 'all') listTouch.current = new Set([...(listTouch.current || []), ...ids.map(Number)]);
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (listTouch.current === 'all') listTouch.current = null; loadList(); }, 600);
+    };
     const onEvent = (m) => {
       // 대화방 게임: 공개 상태·본인 몫은 화면 메모리의 보관소(@app/lib/games.js)에만 둬요(이 폰의 대화 사본·알림에 쓰지 않음).
       if (m?.type === 'event' && applyGameEvent(m.event, m.data)) return;
-      if (['rooms.changed', 'spaces.changed', 'read', 'room.prefs', 'hello', 'blocks.changed'].includes(m?.type)) soon();
-      if (m?.type === 'event' && ['message.created', 'message.updated', 'member.changed', 'room.changed'].includes(m.event)) soon();
+      // 목록을 다시 받을지·사건 내용으로 바로 고칠지는 listAction 이 정해요(ui/roomListSync.js).
+      const feed = roomFeed.current;
+      const action = listAction(m, { rooms: roomsRef.current, view: threadViewNow(), backgrounded: !!room.backgrounded, missed, partial: !!feed?.partial, paged: feed?.mode === 'paged' });
+      if (action.soon) soon(action.rid ? [action.rid] : undefined, action.full);
+      if (action.apply) setRooms((list) => applyMessageCreated(list, action.apply.rid, action.apply.data, room.user?.id, { watching: action.apply.watching }));
+      // 쪽으로 받는 중에 받은 범위 밖 방의 새 글(설계 H4c): 그 방 줄을 ids= 로 받아 끼우고(새 글이면 맨 위로) 그 줄로 알림을 판단한 뒤,
+      // 탭 숫자는 첫 쪽부터 다시 받아 맞춰요(Mac App.jsx 와 같음). 받지 못하면 기억을 지워 다음 글에 다시 물어요.
+      if (action.lookup) {
+        const rid = action.lookup;
+        const data = m.data;
+        feed.lookup([rid]).then((got) => {
+          if (roomFeed.current !== feed) return;
+          const info = m.event === 'message.created' ? shouldTellMain(data, got.get(rid) || undefined, room.user) : null;
+          if (info) onNotify({ kind: 'chat', ...info, messageId: data.id });
+          soon([rid]);
+        }, () => { missed.delete(rid); if (roomFeed.current === feed) soon([rid]); });
+      }
       // 내가 아는 구성원 목록에 없는 사람이 접속했으면(방금 승인·합류한 사람) 워크스페이스 목록을 다시 읽어요(Mac App.jsx 와 같은 knowsMember).
       if (m?.type === 'presence' && m.online && m.userId && !knowsMember(spacesRef.current, m.userId)) soon();
+      // 공간 구성원이 바뀜(설계 H2, Mac App.jsx 와 같음): 구성원 수·1:1 대화 줄의 dm.spaceIds 를 그 자리에서 고치고, 내가 들어가거나 빠졌으면 목록을 다시 받아요.
+      // 접속자 목록은 OnlinePeople 이 따로 받아요.
+      if (m?.type === 'space.members') {
+        setSpaces((list) => spacesAfterMembers(list, m));
+        setRooms((list) => roomsAfterMembers(list, m));
+        if (membersTouchMe(m, room.user?.id)) soon(undefined, true); // 공간에 들어가면 그 공간의 오래된 방도 들어와요(첫 쪽 끝부터 다시)
+      }
+      // 구성원이 많은 방(members=lite)의 멘션 명단·구성원 칸도 같은 사람을 고쳐요(Mac App.jsx 와 같음, @app/lib/useRoomMembers.js)
+      if (m?.type === 'event' && m.event === 'member.changed' && (m.data?.left || m.data?.member?.userId)) {
+        roomMemberEvent(Number(m.roomId), m.data.member || { userId: m.data.left }, !!m.data.left);
+      }
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
       if (m?.type === 'event' && m.event === 'member.changed' && m.data?.removed === true && m.data.left === room.user?.id) {
         toast(tNow('nav.app.removedFrom', { title: roomsRef.current.find((r) => r.id === Number(m.roomId))?.title || '' }), 'info');
       }
-      if (m?.type === 'event' && m.event === 'message.created') {
+      if (m?.type === 'event' && m.event === 'message.created' && !action.lookup) {
         const info = shouldTellMain(m.data, roomsRef.current.find((r) => r.id === (m.roomId || m.data?.roomId)), room.user);
         if (info) onNotify({ kind: 'chat', ...info, messageId: m.data.id });
       }
       if (m?.type === 'hello' || m?.type === 'blocks.changed') loadTurn();
+      if (m?.type === 'hello') rosterReconnected(); // 다시 연결: 큰 방의 멘션 명단·열린 구성원 화면을 다시 받아요(Mac onConnStatus 와 같음)
       if (m?.type === 'org_changed') loadOrg();
     };
     const onNotify = (m) => {
@@ -358,11 +447,18 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     };
     // 열쇠를 새로 받으면 목록과 내 차례(질문·판정 제목)를 다시 풀어 옵니다.
     const onKeys = () => { soon(); loadTurn(); };
+    // 이 폰이 보낸 읽음이 서버에 닿으면 그 방의 안 읽음·멘션을 그 자리에서 지워요(맨 아래까지 받은 방 본문만, 아니면 다시 받아요).
+    const offRead = onReadDone((roomId, threadId, complete) => {
+      if (threadId) return;
+      if (!complete) { soon([roomId]); return; }
+      setRooms((list) => list.map((r) => (r.id === Number(roomId) && (r.unread || r.mentions) ? { ...r, unread: 0, mentions: 0 } : r)));
+    });
+    const offStale = onReadStale(soon); // 이 폰의 읽음 요청이 실패했는데 그 사이 다른 기기의 읽음을 건너뛰었으면 한 번 다시 받아요
     room.on('event', onEvent);
     room.on('notify', onNotify);
     room.on('keys', onKeys);
-    return () => { clearTimeout(timer); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
-  }, [phase, room, refreshAll, loadList, loadTurn, loadOrg, toast]);
+    return () => { clearTimeout(timer); missed.clear(); offRead(); offStale(); clearReadSent(); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
+  }, [phase, room, refreshAll, loadList, loadTurn, loadOrg, toast, setRooms]);
 
   // ---------- 이동
   // replace: 지금 화면을 새 화면으로 바꿔 끼움(새 홈 대화를 시작하면 고르기 화면 대신 그 대화가 남게)
@@ -383,11 +479,17 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     if (!id) return;
     // 다른 워크스페이스의 방이어도 막지 않고 엽니다. Mac 처럼 목록은 그 방이 속한 워크스페이스로 맞춥니다(DM 은 전체 워크스페이스, 회사 전용 계정은 상대가 있는 워크스페이스).
     const target = roomsRef.current.find((r) => r.id === id);
-    if (spaceId) setSpace(spaceId);
-    else if (target) {
+    const fit = (row) => {
       const list = spacesRef.current;
       const cur = resolveSpace(list, spaceSelRef.current);
-      if (cur && !visibleInSpace(target, cur)) setSpace((target.dm ? dmSpaceOf(target, list) : list.find((s) => s.id === target.spaceId))?.id ?? null);
+      if (cur && !visibleInSpace(row, cur)) setSpace((row.dm ? dmSpaceOf(row, list) : list.find((s) => s.id === row.spaceId))?.id ?? null);
+    };
+    if (spaceId) setSpace(spaceId);
+    else if (target) fit(target);
+    else if (roomFeed.current?.partial) {
+      // 쪽으로 받는 중이라 아직 받지 않은 방(설계 H4c): 그 방 줄(1:1 대화면 dm.spaceIds 포함)을 물어 워크스페이스를 맞춰요
+      const feed = roomFeed.current;
+      feed.lookup([id]).then((got) => { const row = got.get(id); if (row && roomFeed.current === feed) fit(row); }, () => {});
     }
     const add = [entry('room', { roomId: id, focusId: threadId || focusId, ...(stage ? { stage: true } : {}) })];
     if (threadId) add.push(entry('thread', { roomId: id, threadId: Number(threadId), focusId, answering }));
@@ -467,10 +569,18 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const alertAgents = useMemo(() => alertTasks.filter((r) => r.unread && !r.archived), [alertTasks]);
   // 탭 숫자(navLists.js tabCounts): 홈·채널·DM = 알림을 끄지 않은 방의 안 읽은 글, 에이전트 = 승인 요청,
   // 알림 단추 = 알림 화면에 보이는 줄과 같은 것(승인 요청 + 판정·질문 + 새 답글 스레드 + 새 답변 작업 + 열쇠 확인 요청)
+  // 쪽으로 받는 중(아직 끝까지 받지 않음)이면 홈·채널·DM 숫자는 받은 줄이 아니라 서버 counts + 이 폰이 바꾼 차이로 세요(@app/lib/roomFeed.js live, 설계 6장).
+  const live = roomsPage.partial ? roomFeed.current?.live(spaces.find((x) => x.isDefault)?.id) : null;
+  const liveKey = live?.unread ? `${live.unread.channel}:${live.unread.dm}:${live.mentions ?? ''}` : '';
   const counts = useMemo(() => tabCounts({
     rooms, approvals: approvals.list.length, decisions: turn.list.decisions.length, questions: turn.list.questions.length,
-    threads: alertThreads?.length || 0, agents: alertAgents.length, asks: asks.length,
-  }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents]);
+    threads: alertThreads?.length || 0, agents: alertAgents.length, asks: asks.length, live: live?.unread ? live : null,
+  }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents, liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 방 목록 다음 쪽을 받지 못함(설계 H4c): 목록 안 줄이 아니라 앱 맨 위 안내 띠의 ↻ 로(스스로 다시 받지 않음, Mac 과 같음).
+  // ↻ 는 앱 전체 규칙대로 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음). 목록 칸이 보여 이미 다시 받는 중이면 겹쳐 부르지 않아요.
+  useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadList(true)));
+  // 열쇠 맞추기를 멈춤(보안 검토 LOW-C, Mac 과 같음): 맨 위 띠 + ↻ 다시 맞추기. '그래도 계속' 단추는 두지 않아요.
+  useScreenFail(keysHeld ? tNow('core.e2ee.syncHeld') : '', () => room.keyResync?.());
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
@@ -487,7 +597,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   );
 
   const ctx = {
-    room, push, user, org, spaces, rooms, listState, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
+    room, push, user, org, spaces, rooms, listState, roomsMore: roomsPage.partial ? { loading: roomsPage.loading, failed: roomsPage.failed, onMore: moreRooms } : null, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports },
     go, back, showTab, openRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, pullAll, loadTurn, setUser,
     shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
@@ -533,7 +643,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           <InviteSheet
             user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}
             onAccept={() => invite.accept(user.id, ({ roomId, spaceId }) => {
-              refreshAll();
+              refreshAll(true); // 초대 수락: 오래된 방이 들어올 수 있어요
               openRoom(roomId, { spaceId, fresh: true });
             })}
           />

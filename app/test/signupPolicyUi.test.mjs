@@ -98,7 +98,8 @@ test('앱: 대표 회사 관리자가 기본 워크스페이스를 정하지 않
   assert.match(app, /org\?\.me\?\.orgRole === 'main' && org\.isPublic !== true && 'homeSpace' in org && !org\.homeSpace/);
   assert.match(app, /<OrgHomeDialog required org=\{org\}/);
   assert.doesNotMatch(app, /dm \? spacesRef\.current\.find\(\(x\) => x\.isDefault\)/);
-  assert.equal((app.match(/dmSpaceOf\(/g) || []).length, 3);
+  assert.equal((app.match(/dmSpaceOf\(/g) || []).length, 2);
+  assert.match(app, /roomSpaceToShow\(snap\.room, roomsRef\.current\.find/, '연 방의 공간 맞춤은 roomSpaceToShow(그 안에서 dmSpaceOf)');
   const dlg = read('src/dialogs/SpaceDialogs.jsx');
   assert.match(dlg, /!space\.isDefault && !homeLocked && members\?\.some/);
 });

@@ -60,6 +60,7 @@ export default {
     onlineHead: '{n} online',
     onlineHeadAll: '{n} online · {total} total',
     onlineNone: 'No one is online right now.',
+    onlineMoreFailed: "Couldn't load more people.",
     onlineOffline: "You're disconnected, so who's online can't be shown.",
     clickProfile: 'View profile',
     clickProfileDm: 'View profile · Double-click to send a direct message',
@@ -146,6 +147,8 @@ export default {
   list: {
     loading: 'Loading the list',
     failed: "Couldn't load the list.",
+    more: 'Load more',
+    moreFailed: "Couldn't load more rooms.",
     bookmarks: 'Bookmarks',
   },
   home: {

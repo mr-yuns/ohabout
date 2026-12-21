@@ -30,6 +30,11 @@ END`;
 //                           review 는 "사람의 확인이 필요함" 표시입니다(화면 안내용. 건넬지는 앱과 사람이 정합니다).
 //   key_trust               사람마다 하나: 그 사람의 앱이 내 열쇠로 잠가 맡겨 둔 "열쇠 기억"(다른 사람의 열쇠를 처음 본 값 등).
 //                           서버는 풀 수 없고, version 은 여러 Mac 이 서로 덮어쓰지 않게 하는 순서 번호입니다.
+//   key_pins                사람마다 하나: 함께 있는 사람들의 열쇠 묶음을 처음 본 값의 지문(사람마다 16바이트)만 내 열쇠로 잠가 맡겨 둔 것.
+//                           key_trust 와 따로 둡니다(크기가 커도 열쇠 기억을 넘치게 하지 않고, 옛 앱이 열쇠 기억을 다시 쓸 때 지우지 않게).
+//   users.keys_seq          그 사람의 열쇠 묶음이 마지막으로 바뀐 순번(서버 전체에서 하나씩 늘어나는 번호: 만들 때, 비밀번호 재설정). 앱이 바뀐 사람만 받는 기준
+//                           (/api/keys/people?since). 시각이 아니라 순번이라 서버 시각이 뒤로 가도 빠뜨리지 않고, 만든·재설정한 때를 알려 주지 않아요
+//   users.key_previous      재설정 증거(key_replacement_proof)로 바꾼 사람의 바로 앞 열쇠 묶음. 앱이 기억한 지문과 견줘 증거를 확인하는 데만 씁니다
 //   spaces.key_version·rooms.key_version  지금 열쇠의 번호. 내려가지 않습니다(남은 줄에서 계산하지 않고 따로 적어 둠).
 //   spaces.key_stale·rooms.key_stale  구성원이 빠져서 다음 글부터 새 열쇠(번호 +1)를 써야 한다는 표시
 // 내용은 앱이 방 열쇠로 잠가 올린 값만 둡니다(서버는 풀 수 없습니다). 잠근 열쇠의 번호를 옆 열(key_version)에 둡니다.
@@ -368,6 +373,12 @@ CREATE TABLE IF NOT EXISTS signup_default_grants (
   revoked_at TEXT
 );
 CREATE TABLE IF NOT EXISTS key_trust (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  version INTEGER NOT NULL,
+  blob TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS key_pins (
   user_id INTEGER PRIMARY KEY REFERENCES users(id),
   version INTEGER NOT NULL,
   blob TEXT NOT NULL,
@@ -769,6 +780,7 @@ export function openDb(path) {
     db.exec('ALTER TABLE rooms ADD COLUMN ai_guide_key INTEGER NOT NULL DEFAULT 0');
     db.exec("UPDATE rooms SET ai_guide = ''");
   }
+  migrateRoomLatest(db, rcols);
   // 판정 요청과 질문만 훑는 조회("내 차례", 기한 알림)가 메시지 전체를 읽지 않게 합니다.
   db.exec("CREATE INDEX IF NOT EXISTS messages_requests ON messages(room_id, id) WHERE kind = 'decision_request'");
   db.exec(`CREATE INDEX IF NOT EXISTS messages_requests_by_question ON messages(room_id, json_extract(meta, '$.questionId'), id)
@@ -805,6 +817,15 @@ export function openDb(path) {
   // org_only: 1 이면 회사 전용 계정이에요. 전체 워크스페이스 구성원이 아니고, 그 회사의 워크스페이스 트리(회사 워크스페이스와 그 아래) 안에서만 써요.
   // 회사 대표가 설정 › 회사에서 '회사 전용 가입'을 켜거나 계정마다 다시 열고 닫아요(server.js setCompanyOnly).
   if (!ucols.includes('org_only')) db.exec('ALTER TABLE users ADD COLUMN org_only INTEGER NOT NULL DEFAULT 0');
+  // keys_seq: 열쇠 묶음이 마지막으로 바뀐 순번(설계 H6). 있던 계정은 0, 새 계정은 만들 때 지금 가장 큰 값 + 1(아래 트리거), 재설정 때도 + 1(server.js resetAccountKeys).
+  // key_previous: 재설정 증거로 바꾼 사람의 바로 앞 열쇠 묶음({ publicKey, signPublicKey }). 증거 없이 바꾸면 비워요.
+  // (배포 전 시험 DB 에 남은 keys_at 칸·트리거·색인은 쓰지 않아요. 트리거와 색인은 지워요.)
+  if (!ucols.includes('keys_seq')) db.exec('ALTER TABLE users ADD COLUMN keys_seq INTEGER NOT NULL DEFAULT 0');
+  if (!ucols.includes('key_previous')) db.exec('ALTER TABLE users ADD COLUMN key_previous TEXT');
+  db.exec('DROP TRIGGER IF EXISTS users_keys_at');
+  db.exec('DROP INDEX IF EXISTS users_keys_at');
+  db.exec('CREATE TRIGGER IF NOT EXISTS users_keys_seq AFTER INSERT ON users BEGIN UPDATE users SET keys_seq = (SELECT MAX(keys_seq) FROM users) + 1 WHERE id = NEW.id; END');
+  db.exec('CREATE INDEX IF NOT EXISTS users_keys_seq ON users(keys_seq)');
   // API 키로 연결한 LLM 기능을 없앴습니다: 회사 공용 LLM 표를 지우고(API 키는 두지 않던 표, 색인도 함께 지워짐),
   // 구성원의 AI 값 중 그 기능의 값('llm', 더 예전 이름 'internal')은 "안 씀"으로 바꿉니다. 여러 번 해도 같습니다.
   db.exec('DROP TABLE IF EXISTS org_llm');
@@ -1549,6 +1570,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
       'DELETE FROM stage_presets WHERE user_id = ?1',
       'DELETE FROM user_lookups WHERE user_id = ?1 OR target_id = ?1',
       'DELETE FROM key_trust WHERE user_id = ?1',
+      'DELETE FROM key_pins WHERE user_id = ?1',
       'DELETE FROM signup_default_grants WHERE user_id = ?1',
       'DELETE FROM key_requests WHERE user_id = ?1',
       'DELETE FROM space_keys WHERE user_id = ?1',
@@ -1611,7 +1633,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
     db.prepare(`UPDATE audit SET target_name = '삭제된 계정', target_email = '',
       detail = replace(replace(detail, ?2, ''), ?3, '') WHERE target_id = ?1 OR target_email = ?2`).run(userId, user.email, emailKey);
     db.prepare("UPDATE audit SET detail = '' WHERE actor_id IS NULL AND target_id IS NULL AND detail IN (?, ?)").run(user.email, emailKey);
-    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', status_text = '', key_replacement_proof = NULL,
+    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', status_text = '', key_replacement_proof = NULL, key_previous = NULL,
       tone = NULL, photo = '', photo_v = 0, login_hash = '', kdf_salt = '', kdf_n = 0, enc_private_key = '',
       enc_sign_key = '', status = 'deleted', is_admin = 0, must_change = 0, reset_at = NULL, reset_by = NULL,
       org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0, org_only = 0 WHERE id = ?`).run(userId);
@@ -1699,6 +1721,49 @@ export const DEFAULT_SPACE_NAME = '전체 워크스페이스'; // hangul-ok: 저
 
 // 팀 공간: 공간이 없던 DB 를 열면 "전체 공간"을 만들고 기존 사용자와 방(1:1 대화 포함)을 모두 그 안으로 옮깁니다.
 // 여러 번 열어도 결과가 같습니다(빠진 것만 채움). 중간에 실패하면 아무것도 바꾸지 않습니다.
+// 방 목록(GET /api/rooms)의 activeAt 을 보는 사람마다 하위 질의로 찾지 않게, 방마다 "방 본문의 안내 줄이 아닌 마지막 글"을 적어 둬요(설계 H4a).
+//   latest_id: 그 글 번호(없으면 0), latest_at·latest_author·latest_kind: 그 글의 시각·글쓴이·종류,
+//   latest_qid: 판정 요청·판정이면 걸린 질문 번호(meta.questionId, 없거나 meta 가 JSON 이 아니면 0), 그 밖의 종류는 0.
+// 글은 넣을 때만 이 값을 바꿔요(트리거). 고치기·지우기 표시(deleted)·계정 지우기는 이 값과 관계없는 칸만 바꾸고(지금 식도 deleted·body 를 보지 않음),
+// questionId 는 글을 넣을 때 정해져 그 뒤로 바뀌지 않아요(server.js 의 setMeta 는 다른 키만 바꾸거나 같은 meta 를 펼쳐 다시 써요).
+// 글을 물리로 지우는 곳은 방 지우기(방째 사라짐)뿐이에요. 보는 사람마다 다른 조건(차단·들어오기 전 질문에 걸린 판정)은 ROOMS_SQL 이 예외 길로 따로 봐요.
+// 칸 이름이 active_* 가 아닌 것은 ROOMS_SQL 이 r.* 뒤에 계산해 싣는 active_at 과 겹치지 않게 하려는 것이에요.
+// 주의: 나중에 rooms·messages 표를 새로 만들어 옮기는 이전 코드(CREATE TABLE 새 표 → INSERT … SELECT → DROP → RENAME)를 넣으면,
+//   messages 를 지울 때 트리거 rooms_latest_on_message 도 함께 사라지고 rooms 를 옮길 때 latest_* 칸을 빠뜨리기 쉬워요.
+//   그 이전 코드는 옮긴 뒤 트리거를 다시 만들고(migrateRoomLatest 를 다시 부르면 만들어져요) latest_* 를 다시 채워야 해요
+//   (meta 의 rooms_active_1 줄을 지우고 migrateRoomLatest 를 부르면 다시 채워요). 그러지 않으면 방 목록 순서가 조용히 틀려져요.
+const LATEST_QID_SQL = (a) => `CASE WHEN ${a}.kind IN ('decision_request', 'decision') AND json_valid(${a}.meta) THEN COALESCE(json_extract(${a}.meta, '$.questionId'), 0) ELSE 0 END`;
+function migrateRoomLatest(db, rcols) {
+  for (const [name, type] of [['latest_at', 'TEXT'], ['latest_id', 'INTEGER NOT NULL DEFAULT 0'], ['latest_author', 'INTEGER'], ['latest_kind', 'TEXT'], ['latest_qid', 'INTEGER NOT NULL DEFAULT 0']]) {
+    if (!rcols.includes(name)) db.exec(`ALTER TABLE rooms ADD COLUMN ${name} ${type}`);
+  }
+  db.exec(`CREATE TRIGGER IF NOT EXISTS rooms_latest_on_message AFTER INSERT ON messages
+    WHEN NEW.thread_id IS NULL AND NEW.kind != 'system'
+    BEGIN
+      UPDATE rooms SET latest_at = NEW.created_at, latest_id = NEW.id, latest_author = NEW.author_id, latest_kind = NEW.kind, latest_qid = ${LATEST_QID_SQL('NEW')}
+      WHERE id = NEW.room_id AND latest_id < NEW.id;
+    END`);
+  // 방 목록의 바깥 반복을 내 구성원 줄로 돌려요(지금은 rooms_space 로 내 공간의 모든 방을 훑음).
+  db.exec('CREATE INDEX IF NOT EXISTS members_user ON members(user_id, room_id)');
+  // 방 구성원 쪽 받기(GET /api/rooms/:id/members, 설계 H5): joined_at, user_id 순서로 커서 자리부터 읽어요.
+  db.exec('CREATE INDEX IF NOT EXISTS members_room_joined ON members(room_id, joined_at, user_id)');
+  // 한 번만: 이미 있는 글로 채워요. meta 의 표시로 다시 하지 않아요(그 뒤의 글은 트리거가 받음).
+  if (!db.prepare("SELECT 1 AS x FROM meta WHERE key = 'rooms_active_1'").get()) {
+    db.exec('BEGIN');
+    try {
+      const filled = db.prepare(`UPDATE rooms SET (latest_at, latest_id, latest_author, latest_kind, latest_qid) =
+          (SELECT x.created_at, x.id, x.author_id, x.kind, ${LATEST_QID_SQL('x')}
+           FROM messages x WHERE x.room_id = rooms.id AND x.thread_id IS NULL AND x.kind != 'system' ORDER BY x.id DESC LIMIT 1)
+        WHERE EXISTS (SELECT 1 FROM messages x WHERE x.room_id = rooms.id AND x.thread_id IS NULL AND x.kind != 'system')`).run().changes;
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('rooms_active_1', String(filled));
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+}
+
 function migrateSpaces(db, roomCols) {
   db.exec('BEGIN');
   try {

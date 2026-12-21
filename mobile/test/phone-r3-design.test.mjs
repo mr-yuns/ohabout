@@ -47,7 +47,7 @@ test('B5 방 머리: 제목(누르면 정보) + 둘째 줄(구성원 · 단계) 
   const head = room.slice(room.indexOf('<Header'), room.indexOf('<BotSetupSheet'));
   assert.doesNotMatch(head, /BotHeadChip|stage-chip/);
   assert.doesNotMatch(room, /className="btn sm room-chip stage-chip"/);
-  assert.match(room, /\[t\('room\.members\.head', \{ n: snap\.members\?\.length \|\| 0 \}\), stageName\]\.filter\(Boolean\)\.join\(' · '\)/);
+  assert.match(room, /\[t\('room\.members\.head', \{ n: roster\.lite \? roster\.total : snap\.members\?\.length \|\| 0 \}\), stageName\]\.filter\(Boolean\)\.join\(' · '\)/);
   assert.match(room, /stage=\{stageNow \? \{ name: stageName, open: \(\) => setStageOpen\(true\) \} : null\}/);
   assert.doesNotMatch(room.slice(room.indexOf("title={t('room.dlg.stages')}")), /room\.dlg\.settingsTitle/, '단계 시트의 채널 설정 줄은 정보 화면에 있어 뺐어요');
   assert.match(read('../src/ui/RoomDetails.jsx'), /title=\{t\('room\.dlg\.stages'\)\} value=\{stage\.name\}/);

@@ -1,4 +1,4 @@
-import { visibleInSpace } from './spaceGroups.js';
+import { dmInSpace, visibleInSpace } from './spaceGroups.js';
 // 팀 공간: 방이 어느 공간에 보이는지, 공간별 안 읽음·판정 대기 수를 정하는 규칙(화면이 씁니다).
 
 // 방이 이 공간에 보이는지.
@@ -6,7 +6,7 @@ import { visibleInSpace } from './spaceGroups.js';
 // - 1:1 대화는 공간에 묶이지 않습니다. 전체 공간에서는 늘 보이고, 팀 공간에서는 상대가 그 공간 구성원일 때 보입니다.
 export function inSpaceRoom(room, space) {
   if (!space) return true;
-  if (room.dm) return !!space.isDefault || (space.memberIds || []).includes(room.dm.userId);
+  if (room.dm) return !!space.isDefault || dmInSpace(room, space);
   return room.spaceId === space.id;
 }
 
@@ -39,8 +39,63 @@ export function elsewhereBadge(rooms, space) {
   return { count, waiting };
 }
 
+// 방 목록을 쪽으로 받는 중(설계 H4c)이면 받은 줄만으로는 '다른 곳'을 셀 수 없어 서버 counts(lib/roomFeed.js live)로 세요.
+// 다른 곳 = 모든 방(home) - 이 공간 채널(bySpace) - 이 공간에 보이는 1:1 대화(dmUnread·dmWaiting, dm.spaceIds 와 같은 규칙).
+// 전체 공간은 모든 방이 보이므로 받은 줄로 세던 그대로(0)예요. 서버가 dmUnread 를 주지 않으면 받은 줄로 세요.
+export function elsewhereFromCounts(counts, rooms, space) {
+  const here = counts?.bySpace?.[space?.id];
+  if (!counts || !space || space.isDefault || !here || here.dmUnread == null) return elsewhereBadge(rooms, space);
+  const waitingAll = Object.values(counts.bySpace || {}).reduce((n, b) => n + (b?.waiting || 0), 0);
+  return {
+    count: Math.max(0, counts.home - here.unread - here.waiting - here.dmUnread - here.dmWaiting),
+    waiting: waitingAll - here.waiting - here.dmWaiting > 0,
+  };
+}
+
 // 접속 알림에 온 사람이 내가 아는 공간 구성원인지. 모르는 사람이면(방금 가입이 승인됐거나 공간에 새로 들어온 사람) 공간 목록이 낡은 것이므로
 // 화면이 공간 목록을 다시 읽습니다("접속 중 N명"이 구성원 목록을 보고 세기 때문).
+// 공간 목록에 memberIds 가 하나도 없으면(새 서버, GET /api/spaces?members=0) 늘 안다고 봐요: 구성원 바뀜은 space.members 사건으로 와서 다시 읽을 필요가 없어요.
 export function knowsMember(spaces, userId) {
-  return (spaces || []).some((s) => (s.memberIds || []).includes(userId));
+  const list = spaces || [];
+  if (list.length && !list.some((s) => Array.isArray(s.memberIds))) return true;
+  return list.some((s) => (s.memberIds || []).includes(userId));
 }
+
+// 공간 구성원 바뀜 사건 space.members { spaceId, memberCount, joined?, left? }(설계 H2)을 받은 목록에 그 자리에서 반영해요(목록을 다시 받지 않음).
+// - 공간 목록: 그 공간의 memberCount(옛 서버처럼 memberIds 가 있으면 그것도).
+// - 방 목록: 1:1 대화 상대가 들어오거나 빠졌으면 그 줄의 dm.spaceIds 만 고쳐요(dm.spaceIds 가 있는 줄만, 옛 서버 줄은 공간의 memberIds 로 봄).
+// - 나 자신이 들어오거나 빠졌으면 내 공간·대화가 통째로 바뀐 것이라 화면이 두 목록을 다시 받아요(membersTouchMe).
+const idList = (v) => (Array.isArray(v) ? v.filter(Number.isSafeInteger) : []);
+export function spacesAfterMembers(spaces, ev) {
+  if (!Array.isArray(spaces) || !Number.isSafeInteger(ev?.spaceId)) return spaces;
+  const joined = idList(ev.joined);
+  const left = new Set(idList(ev.left));
+  let changed = false;
+  const out = spaces.map((s) => {
+    if (s.id !== ev.spaceId) return s;
+    const next = { ...s };
+    if (Number.isSafeInteger(ev.memberCount) && ev.memberCount >= 0) next.memberCount = ev.memberCount;
+    if (Array.isArray(s.memberIds)) next.memberIds = [...new Set([...s.memberIds.filter((id) => !left.has(id)), ...joined])];
+    changed = true;
+    return next;
+  });
+  return changed ? out : spaces;
+}
+export function roomsAfterMembers(rooms, ev) {
+  if (!Array.isArray(rooms) || !Number.isSafeInteger(ev?.spaceId)) return rooms;
+  const joined = new Set(idList(ev.joined));
+  const left = new Set(idList(ev.left));
+  if (!joined.size && !left.size) return rooms;
+  let changed = false;
+  const out = rooms.map((r) => {
+    const ids = r.dm && Array.isArray(r.dm.spaceIds) ? r.dm.spaceIds : null;
+    if (!ids) return r;
+    const peer = r.dm.userId;
+    const has = ids.includes(ev.spaceId);
+    if (joined.has(peer) && !has) { changed = true; return { ...r, dm: { ...r.dm, spaceIds: [...ids, ev.spaceId] } }; }
+    if (left.has(peer) && has) { changed = true; return { ...r, dm: { ...r.dm, spaceIds: ids.filter((id) => id !== ev.spaceId) } }; }
+    return r;
+  });
+  return changed ? out : rooms;
+}
+export const membersTouchMe = (ev, meId) => meId != null && (idList(ev?.joined).includes(meId) || idList(ev?.left).includes(meId));

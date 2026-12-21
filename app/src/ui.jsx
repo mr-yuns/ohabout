@@ -405,7 +405,7 @@ const MENU_TAB_STOPS = 'button:not(:disabled):not([tabindex="-1"]), input:not(:d
 // beside: 기준 단추의 왼쪽 옆에 엽니다(아래로 열면 같은 줄에 늘어선 다른 단추들을 가릴 때).
 // label: 메뉴 이름(aria-label). 화면 읽기 프로그램이 어느 메뉴인지 읽습니다(예: ‘기획’ 폴더의 대화 정리).
 // sub: 다른 메뉴 항목에서 옆으로 펼친 작은 메뉴(예: 메시지 ⋯ › 다시 알림). 그 안을 눌러도 바깥 메뉴가 닫히지 않아요(lib/menuNav.js).
-export function Menu({ anchor, onClose, children, align = 'left', up = false, width, reflow, keyNav = true, focusOnOpen = false, focusChecked = false, beside = false, side = '', label, className = '', sub = false }) {
+export function Menu({ anchor, onClose, children, align = 'left', up = false, width, reflow, keyNav = true, focusOnOpen = false, focusChecked = false, beside = false, side = '', label, className = '', sub = false, keepOpen = '' }) {
   const ref = useRef(null);
   const [style, setStyle] = useState({ visibility: 'hidden' });
   // 열린 뒤 내용이 늦게 채워지면(계정 목록·접속자처럼 불러온 뒤 그리는 메뉴) 크기가 바뀝니다.
@@ -462,7 +462,8 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
   const markMore = () => { const el = ref.current; if (el) el.dataset.more = scrollMore(el); };
   useLayoutEffect(markMore, [style]);
   useLayoutEffect(() => { const el = ref.current; return () => leave(el, 'menu'); }, []);
-  useEffect(() => listenForMenuDismissal(ref.current, anchor, onClose), [anchor, onClose]);
+  // keepOpen: 눌러도 닫지 않을 바깥 자리(listenForMenuDismissal keep)
+  useEffect(() => listenForMenuDismissal(ref.current, anchor, onClose, window, keepOpen), [anchor, onClose, keepOpen]);
   // 메뉴는 body 바로 아래에 그립니다. 흐림 효과가 있는 머리글 안에 그리면 자리가 어긋나 화면 밖으로 나갑니다.
   // keyNav(기본 켜짐): 열리면 첫 항목에 포커스를 두고(안에 이미 포커스가 있으면 그대로), 항목에서 ↑↓·Home·End 로 옮기며 Tab 은 메뉴 안에서만 돕니다.
   // 닫히면 포커스를 연 단추로 돌려 줍니다.

@@ -540,7 +540,7 @@ test('탈퇴 전에 건넨 공간·채널 열쇠도 원래 서명을 확인해�
   let repaired = false;
   altered.vault.api = async (method, path, body) => {
     const result = await fetchKeys(method, path, body);
-    if (method === 'GET' && path === '/api/keys') {
+    if (method === 'GET' && /^\/api\/keys(\?|$)/.test(path)) {
       const grant = result.rooms.find((entry) => entry.roomId === room.id)?.keys.find((key) => key.historicalSigner);
       if (grant) grant.sig = 'A'.repeat(86);
     }

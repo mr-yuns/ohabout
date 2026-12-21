@@ -90,16 +90,19 @@ export const waitingTasks = (rows) => [...(rows || [])].filter((r) => r.unread &
  * 홈 = 안 읽은 것 전체, 채널·DM = 그 종류의 안 읽은 수(알림을 끈 방은 뺌), 에이전트 = 승인 요청,
  * 알림 단추 = 알림 화면에 보이는 줄 수(승인 요청 + 판정·질문 + 새 답글 스레드 + 새 답변 작업 + 열쇠 확인 요청)
  */
-export function tabCounts({ rooms, approvals = 0, decisions = 0, questions = 0, threads = 0, agents = 0, asks = 0 }) {
+export function tabCounts({ rooms, approvals = 0, decisions = 0, questions = 0, threads = 0, agents = 0, asks = 0, live: server = null }) {
   const counted = live(rooms).filter((r) => !r.muted);
   const sum = (list) => list.reduce((n, r) => n + (r.unread || 0), 0);
+  // server: 방 목록을 쪽으로 받는 중이면 서버 수(@app/lib/roomFeed.js live 의 unread{channel, dm}·mentions, 설계 H4c). 받은 줄로 센 값과 같은 규칙이에요.
+  const channels = server ? server.unread.channel : sum(roomsOfKind(counted, 'channel'));
+  const dms = server ? server.unread.dm : sum(roomsOfKind(counted, 'dm'));
   return {
-    home: sum(counted),
-    channels: sum(roomsOfKind(counted, 'channel')),
-    dms: sum(roomsOfKind(counted, 'dm')),
+    home: channels + dms,
+    channels,
+    dms,
     approvals,
     activity: approvals + decisions + questions + threads + agents + asks,
-    mentions: roomsOfKind(live(rooms), 'channel').reduce((n, r) => n + (r.mentions || 0), 0), // 채널 탭 빨간 숫자: 나를 부른 글(알림을 끈 방도 셈)
+    mentions: server?.mentions ?? roomsOfKind(live(rooms), 'channel').reduce((n, r) => n + (r.mentions || 0), 0), // 채널 탭 빨간 숫자: 나를 부른 글(알림을 끈 방도 셈)
     turn: approvals + decisions + questions + asks, // 홈 탭 빨간 점: 내 답을 기다리는 것
   };
 }

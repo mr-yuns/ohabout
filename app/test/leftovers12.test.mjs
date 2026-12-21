@@ -10,7 +10,9 @@ const server = readFileSync(new URL('../../server/src/server.js', import.meta.ur
 
 test('서버: 바뀌는 값이 없는 방 변경은 갱신 시각을 그대로 두고, 목록 순서에는 받을 수 있는 글만 셈, 내 차례 단계 줄은 단계 시작 시각', () => {
   assert.match(server, /roomChanged \? now\(\) : room\.updated_at, roomId\);/);
-  assert.match(server, /x\.kind != 'system' AND \$\{linkedOk\('x', 'm\.from_id'\)\} ORDER BY x\.id DESC LIMIT 1\), r\.created_at\) AS active_at/);
+  // activeAt: 방마다 적어 둔 마지막 글이 보이면 그 시각, 아니면 받을 수 있는 글만 보는 예전 하위 질의(설계 H4a, server/test/roomsQuery.test.js 가 값을 견줘요)
+  assert.match(server, /x\.kind != 'system' AND \$\{linkedOk\('x', 'm\.from_id'\)\} ORDER BY x\.id DESC LIMIT 1\), r\.created_at\) END`;/);
+  assert.match(server, /\$\{ROOM_ACTIVE_AT\} AS active_at`;/);
   assert.equal((server.match(/updatedAt: r\.stage_at \|\| r\.updated_at \}\);/g) || []).length, 3);
   assert.match(server, /stageAt: r\.stage_at \|\| null, createdBy: r\.created_by,/);
 });

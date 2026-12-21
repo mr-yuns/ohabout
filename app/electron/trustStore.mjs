@@ -4,7 +4,7 @@
 //   <앱 데이터 폴더>/trust/<서버 주소의 해시>/<사용자 번호>/
 //     key.bin     이 파일을 잠그는 열쇠(32바이트)를 safeStorage(macOS 키체인의 열쇠)로 잠근 것
 //     trust.bin   { version(이 Mac 이 서버에 올라가 있다고 확인한 순서 번호), pending(아직 서버에 올리지 못한 변경이 있는지. 옛 사본에는 없음),
-//                   publicKey(그때의 내 공개 열쇠), trust } 를 그 열쇠로 잠근 것(AES-256-GCM)
+//                   publicKey(그때의 내 공개 열쇠), trust, pins(지문 기록 사본: version·pending·fp·keys, 새 서버에서만) } 를 그 열쇠로 잠근 것(AES-256-GCM)
 // 로그아웃해도 지우지 않습니다(다시 로그인했을 때 견줄 수 있게). "이 Mac 에서 내 자료 지우기"로만 지웁니다.
 // safeStorage 를 쓸 수 없으면 아무것도 두지 않습니다(그 Mac 에서는 서버의 기억만 믿을 수밖에 없습니다).
 // Electron 을 쓰지 않는 순수 모듈입니다(safeStorage 는 생성자로 받음).

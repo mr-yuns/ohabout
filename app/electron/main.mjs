@@ -118,6 +118,7 @@ import { Content, FILE_MAX, TEXT_MAX } from './content.mjs';
 import { KeyStore, restoreSaved } from './keyStore.mjs';
 import { TrustStore } from './trustStore.mjs';
 import { SearchIndex, searchFilter } from './searchIndex.mjs';
+import { matchesQuery } from './choseong.mjs';
 import { assistNote, startAskRun } from './askRun.mjs';
 import { createAskSession, joinedRoomsOf } from './askTools.mjs';
 import { askNoticeKey } from '../core/appActions.mjs';
@@ -685,6 +686,8 @@ const withInstall = (path, body) => (INSTALL_PATHS.has(path) && body && typeof b
 // 화면(렌더러)에는 열쇠를 넘기지 않습니다.
 const vault = new KeyVault({ api: (method, path, body) => conn.api(method, path, body) });
 vault.on('problem', (e) => appLog.warn('keys', `열쇠를 맞추지 못했어요 (${e?.code || ''})`, e)); // hangul-ok: log
+// 서버 답을 믿을 수 없어 맞추기를 멈춘 중인지(keys.mjs 'held'): 화면 맨 위 띠로 알리고 ↻ 로 다시 맞춰요(keys:resync).
+vault.on('held', (on) => send('keys:held', !!on));
 
 // ---------- 열쇠를 건네기 전의 확인(사람이 승인해야 건네는 경우)
 // 열쇠 보관소는 열쇠가 바뀐 사람(비밀번호 재설정)이나, 이 방의 열쇠를 건네받은 증거(믿는 구성원이 서명한 줄)가 없는 사람의 열쇠 요청을
@@ -3068,7 +3071,8 @@ handle('api', async (rawMethod, rawPath, rawBody) => {
       }
     }
     // 화면이 방 정보를 읽으면 그 방의 작업 흐름도 곧 한 번 봅니다(내 차례인지, 넘길 때가 됐는지). 기능 개발 방이 아닌 것으로 본 방은 건너뜁니다.
-    const roomRead = method === 'GET' ? /^\/api\/rooms\/(\d{1,15})$/.exec(path) : null;
+    // 화면은 방을 처음 열 때 ?dmSpaces=1 만 붙여 읽어요(1:1 대화의 dm.spaceIds). 앞뒤 쪽·최신 쪽 읽기는 예전처럼 건너뜁니다.
+    const roomRead = method === 'GET' ? /^\/api\/rooms\/(\d{1,15})(?:\?dmSpaces=1)?$/.exec(path) : null;
     if (roomRead) orchestrator.flowCheck(Number(roomRead[1]));
     // 내가 이 방의 작업 흐름을 직접 켜면(진행 현황·진행 줄·방 설정) 내 AI도 참여하는 것으로 정합니다(따로 묻지 않음).
     const flowOn = method === 'PATCH' && body && typeof body === 'object' && body.flow === true ? /^\/api\/rooms\/(\d{1,15})$/.exec(path) : null;
@@ -3077,7 +3081,10 @@ handle('api', async (rawMethod, rawPath, rawBody) => {
     const leaving = method === 'POST' ? /^\/api\/rooms\/(\d{1,15})\/leave$/.exec(path) : null;
     const result = await content.request(method, path, body);
     assertSession();
-    if (method === 'GET' && path === '/api/rooms') roomStates.replace(result?.rooms); // 창을 닫은 뒤 새 글 알림·배지를 판단할 때 씀
+    if (method === 'GET' && (path === '/api/rooms' || path === '/api/rooms?dmSpaces=1')) roomStates.replace(result?.rooms); // 창을 닫은 뒤 새 글 알림·배지를 판단할 때 씀
+    // 쪽으로 받은 방 목록·ids= 로 받은 방(설계 H4c)은 전체가 아니라 합쳐요(받지 않은 방의 상태를 지우지 않게). 창을 닫으면 전체를 다시 읽어요(refreshRoomStates). ids= 로 물었는데 답에 없는 방(구성원이 아님)과 이 앱에서 나간 방은 지워요.
+    else if (method === 'GET' && /^\/api\/rooms\?(?!.*archived=1)(?=.*(?:limit=|ids=))/.test(path)) roomStates.merge(result?.rooms, (/[?&]ids=([\d,]+)/.exec(path)?.[1] || '').split(',').filter(Boolean).map(Number));
+    if (leaving) roomStates.merge([], [Number(leaving[1])]);
     if (leaving) dropRoomCopy(Number(leaving[1]), roomCopyDeps());
     return updateProfile(result);
   } catch (e) {
@@ -4675,6 +4682,20 @@ handle('search:thread', (roomId, rootId) => {
   needUser();
   return searchFill.prepareThread(roomNo(roomId), idNo(rootId, 'messageNo'));
 });
+// 찾기 창(⌘K)의 채널·1:1 대화 이름 찾기(설계 H4c): 화면은 방 목록을 쪽으로 받아 아직 받지 않은 방이 있어요. 이 Mac 의 검색 색인이 아는 방
+// (내가 참여한 모든 방, searchFill.mjs 가 받아 둠) 가운데 이름이 맞는 방 번호를 최대 100개 줘요. 화면이 그 방 줄을 ids= 로 받아 보여 줘요.
+handle('search:rooms', (query) => {
+  needUser();
+  const q = cleanText(query, 200, 'searchText');
+  const out = [];
+  if (!q.trim()) return out;
+  for (const [id, r] of search.rooms) {
+    if (!matchesQuery(r.title, q)) continue;
+    out.push(id);
+    if (out.length >= 100) break;
+  }
+  return out;
+});
 // 찾기 창의 안내에 쓰는 상태: 지난 글을 아직 받는 중인지, 찾을 수 있는 글이 몇 건인지, 이 Mac 에 잠가 두고 있는지
 handle('search:status', () => ({ filling: searchFill.busy, messages: search.count, saved: search.persistent }));
 // 채널 정보의 파일·링크: 검색과 같은 범위(이 Mac 의 검색 색인에 든, 내가 참여한 채널의 메시지)에서 첨부와 링크를 모읍니다(roomShelf.mjs).
@@ -4690,6 +4711,8 @@ handle('room:shelf', (rawRoom) => {
 // 열쇠 확인 요청(사람이 승인해야 건네는 것)의 목록과, 그 가운데 하나의 확인 창 열기. 답은 메인 프로세스의 확인 창에서만 받습니다
 // (화면에서 스크립트가 돌아도 대신 승인할 수 없게, 화면에는 "열기"만 줍니다).
 handle('keys:asks', () => keyAskList());
+handle('keys:held', () => !!vault.syncHeld);
+handle('keys:resync', () => (vault.me ? vault.sync() : null));
 handle('keys:replacementRequests', async () => {
   needUser();
   const out = await conn.api('GET', '/api/me/key-replacement-requests');

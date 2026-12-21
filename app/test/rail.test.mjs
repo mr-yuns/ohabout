@@ -81,7 +81,8 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   // 에이전트 목록이면 그 자리에 Home 이 portal 로 목록을 그림
   // 늘 그려 두고 채팅 목록을 보는 동안은 숨김(목록을 오가도 에이전트 목록의 스크롤·선택이 남음)
   assert.match(app, /\{!config\.windowRoomId && <div className="sidebar list-slot" hidden=\{list !== 'agent' \|\| undefined\} data-list=\{list === 'agent' && !sideHidden && !agentNarrow \? 'open' : 'closed'\} data-float=\{\(agentNarrow && homeListOpen\) \|\| undefined\} ref=\{setListSlot\} \/>\}/);
-  assert.match(app, /<Rail [^\n]*\n\s+list=\{list\} counts=\{railCounts\(rooms\)\}/); // 막대의 고른 표시 = 지금 보이는 목록
+  // 막대의 고른 표시 = 지금 보이는 목록. 숫자는 쪽으로 받는 중(설계 H4c)이면 서버 수(live), 아니면 목록으로 셈
+  assert.match(app, /<Rail [^\n]*\n\s+list=\{list\} counts=\{liveCounts \? \{ home: liveCounts\.home, channel: liveCounts\.channel, dm: liveCounts\.dm \} : railCounts\(rooms\)\}/);
   assert.match(app, /\{!config\.windowRoomId && <ErrorBoundary where="rail"/); // 별도 창에는 막대가 없음
   const rooms = [{ id: 4, joined: false }, { id: 5, joined: true, archived: true }, { id: 6, joined: true }, { id: 7, joined: true }];
   assert.equal(fallbackRoomId(rooms, ['7', '6']), 7);
@@ -166,7 +167,7 @@ test('막대 단추 메뉴(현재 접속자·내 계정 등)는 단추 오른쪽
   const rail = read('src/components/Rail.jsx');
   // 막대의 작은 창은 모두 같은 모양(유리 면 .rpop, shell.css)
   assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} label="계정 메뉴" className="rpop">/);
-  assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} reflow=\{[^\n]+\} label="현재 접속자" className="rpop">/);
+  assert.match(rail, /<Menu anchor=\{anchor\} up side="right" keyNav onClose=\{close\} width=\{276\} reflow=\{[^\n]+\} label="현재 접속자" className="rpop" keepOpen="\.app-notice">/);
   assert.match(read('src/components/SpaceSwitcher.jsx'), /<Menu anchor=\{anchor\} onClose=\{close\} width=\{280\}>/);
   assert.doesNotMatch(read('src/components/SpaceSwitcher.jsx'), /side="right"/);
 });

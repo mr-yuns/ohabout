@@ -416,24 +416,32 @@ test('1:1 대화: 두 사람 사이에 하나, 전체 공간에 저장되고 함
 });
 
 test('접속 알림: 같은 공간을 하나도 함께 쓰지 않는 사람에게는 가지 않음', async () => {
-  // 전체 공간이 있어 평소에는 모두가 서로를 보지만, 규칙 자체를 확인하려고 외부인을 전체 공간에서 직접 뺍니다.
+  // 전체 공간이 있어 평소에는 모두가 서로를 보므로, 실제 경로로 외부인을 만들어요: 다른 회사의 회사 전용 계정(전체 공간에 없고 자기 회사 워크스페이스만 씀).
   await call('POST', `/api/spaces/${S.team}/members`, { userId: ID.pub }, T.back);
-  srv.db.prepare('DELETE FROM space_members WHERE user_id = ?').run(ID.out);
-  const sOut = await ws(T.out);
+  const domain = 'isolated.example.net';
+  const owner = await call('POST', '/api/signup', { email: `boss@${domain}`, name: '격리대표', password: 'password-test-3' });
+  assert.equal((await rawCall('POST', `/api/admin/users/${owner.user.id}`, { status: 'active', orgAdmin: true }, T.admin)).status, 200);
+  const ownerToken = (await call('POST', '/api/login', { email: `boss@${domain}`, password: 'password-test-3' })).token;
+  assert.equal((await call('PUT', '/api/org/home', { name: 'Isolated' }, ownerToken)).error, undefined);
+  const staff = await call('POST', '/api/signup', { email: `staff@${domain}`, name: '격리직원', password: 'password-test-3' });
+  assert.equal((await rawCall('PATCH', `/api/org/users/${staff.user.id}`, { status: 'active' }, ownerToken)).status, 200);
+  assert.equal((await rawCall('PATCH', `/api/org/users/${staff.user.id}/scope`, { companyOnly: true }, ownerToken)).status, 200);
+  const outId = staff.user.id;
+  const outToken = (await call('POST', '/api/login', { email: `staff@${domain}`, password: 'password-test-3' })).token;
+  const sOut = await ws(outToken);
   const sPub = await ws(T.pub);
   await wait(40);
   const sBack = await ws(T.back);
   await wait(60);
   assert.ok(sPub.events.some((e) => e.type === 'presence' && e.userId === ID.back && e.online));
-  assert.ok(!sOut.events.some((e) => e.type === 'presence' && e.userId !== ID.out)); // 본인 것만 받음(본인 기기도 자기 접속 표시를 받음)
+  assert.ok(!sOut.events.some((e) => e.type === 'presence' && e.userId !== outId)); // 본인 것만 받음(본인 기기도 자기 접속 표시를 받음)
   // 프로필의 한 사람 묻기도 같은 규칙: 함께 쓰는 공간이 없으면 알려 주지 않음
-  assert.deepEqual((await call('GET', `/api/online?userId=${ID.back}`, null, T.out)).users, []);
+  assert.deepEqual((await call('GET', `/api/online?userId=${ID.back}`, null, outToken)).users, []);
   assert.deepEqual((await call('GET', `/api/online?userId=${ID.back}`, null, T.pub)).users.map((u) => u.id), [ID.back]);
   sBack.close();
   await wait(60);
   assert.ok(sPub.events.some((e) => e.type === 'presence' && e.userId === ID.back && !e.online));
-  assert.ok(!sOut.events.some((e) => e.type === 'presence' && e.userId !== ID.out));
-  srv.db.prepare("INSERT INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, 0, '2026-01-01')").run(S.all, ID.out);
+  assert.ok(!sOut.events.some((e) => e.type === 'presence' && e.userId !== outId));
   sOut.close(); sPub.close();
 });
 

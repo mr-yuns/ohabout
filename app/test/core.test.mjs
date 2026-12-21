@@ -298,8 +298,20 @@ test('연결: 넘겨받은 fetch·WebSocket 을 쓰고, 첫 메시지로 인증�
   await conn.connect();
   await connected;
   assert.equal(sockets[0].url, 'wss://room.test/ws'); // 주소에 토큰을 싣지 않음
-  assert.deepEqual(sockets[0].sent[0], { type: 'auth', token: 'tok', proto: '3' });
+  assert.deepEqual(sockets[0].sent[0], { type: 'auth', token: 'tok', proto: '3', presenceBatch: true }); // presenceBatch: 접속 알림 묶음을 받음(설계 H3b)
   sockets[0].fire('message', { data: JSON.stringify({ type: 'event', event: 'x' }) });
   assert.deepEqual(messages, [{ type: 'hello' }, { type: 'event', event: 'x' }]);
+  // 접속 알림 묶음은 예전 presence 사건 하나씩으로 풀어 넘김(받는 쪽은 그대로). 받는 쪽이 하나에서 던져도 나머지는 넘어감
+  messages.length = 0;
+  const errors = [];
+  conn.on('handlerError', (e, type) => errors.push(type));
+  let thrown = false;
+  conn.on('message', (m) => { if (m.userId === 2 && !thrown) { thrown = true; throw new Error('x'); } });
+  sockets[0].fire('message', { data: JSON.stringify({ type: 'presence.batch', items: [{ userId: 2, name: 'b', online: true, spaceIds: [1], listed: true }, null, { userId: 3, name: 'c', online: false, spaceIds: [], listed: false, type: 'other' }] }) });
+  assert.deepEqual(messages, [{ userId: 2, name: 'b', online: true, spaceIds: [1], listed: true, type: 'presence' }, { userId: 3, name: 'c', online: false, spaceIds: [], listed: false, type: 'presence' }]);
+  assert.deepEqual(errors, ['presence']);
+  messages.length = 0;
+  sockets[0].fire('message', { data: JSON.stringify({ type: 'presence.batch', items: 'bad' }) });
+  assert.deepEqual(messages, []);
   conn.disconnect();
 });

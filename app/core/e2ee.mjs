@@ -475,6 +475,18 @@ export function openTrust(privateKey, userId, seq, sealedText) {
   return JSON.parse(decoder.decode(gcmOpen(trustKey(privateKey), unb64(nonce), unb64(sealed), trustAad(userId, seq), 'trust record')));
 }
 
+// 미리 기억한 사람의 지문 기록(서버의 key_pins, 설계 H6 T2). 열쇠 기억과 같은 열쇠로 잠그되 묶는 글을 달리해(…/pins), 서버가 두 기록을
+// 서로 바꿔 끼우면 풀리지 않게 합니다. 사용자 번호와 순서 번호도 함께 묶습니다.
+const pinsAad = (userId, seq) => `${LABEL}/pins|user=${intOf(userId)}|seq=${intOf(seq)}`;
+export function sealPins(privateKey, userId, seq, value, { nonce } = {}) {
+  const out = gcmSeal(trustKey(privateKey), utf8(JSON.stringify(value)), pinsAad(userId, seq), nonce);
+  return `v1.${b64(out.nonce)}.${b64(out.sealed)}`;
+}
+export function openPins(privateKey, userId, seq, sealedText) {
+  const [nonce, sealed] = parts(sealedText, 2);
+  return JSON.parse(decoder.decode(gcmOpen(trustKey(privateKey), unb64(nonce), unb64(sealed), pinsAad(userId, seq), 'pins record')));
+}
+
 // ---------- 열쇠를 다른 사람용으로 잠그기(일회용 X25519 + HKDF + AES-256-GCM)
 
 /** 공간·방 열쇠(32바이트)를 새로 만듭니다. */

@@ -646,8 +646,9 @@ const NO_NAMES = new Set();
 const sameIds = (a = [], b = []) => { const x = new Set(a || []); const y = new Set(b || []); return x.size === y.size && [...x].every((id) => y.has(id)); };
 
 // answersOf(m): 이 글에 달린 답과 이 글로 AI 가 만든 진행 중인 투표(lib/msgEdit.js editAnswers). 답이 있으면 저장 전에 확인 창을 띄웁니다.
-function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, onCancel, onDirty }) {
+function EditBox({ m, members, user, dm, online, dupNames, answersOf, onSave, onCancel, onDirty, onMentionNeed = null }) {
   const { t } = useT();
+  useEffect(() => { onMentionNeed?.(); }, [onMentionNeed]); // 구성원이 많은 방: 고치기를 열면 멘션 명단을 받아요(lib/useRoomMembers.js)
   const [text, setText] = useState(m.body);
   const [error, setError] = useState('');
   useEffect(() => { onDirty?.(toWire(text).trim() !== m.body); }, [text, m.body]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1497,7 +1498,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         {!quoteInBubble && replyQuote}
 
         {editing
-          ? <EditBox m={editing} members={members} user={user} dm={!!ctx.dm} online={ctx.online} dupNames={ctx.dupNames} answersOf={(msg) => editAnswers(msg, ctx.msgs?.() || [], { qstate, now: roomNow() })} onSave={(body, picks) => ctx.onEdit(editing, body, picks)} onCancel={endEdit} onDirty={(v) => { editDirty.current = v; }} />
+          ? <EditBox m={editing} members={members} user={user} dm={!!ctx.dm} online={ctx.online} dupNames={ctx.dupNames} answersOf={(msg) => editAnswers(msg, ctx.msgs?.() || [], { qstate, now: roomNow() })} onSave={(body, picks) => ctx.onEdit(editing, body, picks)} onCancel={endEdit} onDirty={(v) => { editDirty.current = v; }} onMentionNeed={ctx.onMentionNeed} />
           : (
             <>
               {m.kind === 'ai_draft' && m.meta?.title && <div className="draft-title selectable">{m.meta.title}</div>}
