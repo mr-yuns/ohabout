@@ -60,6 +60,7 @@ export default {
     onlineHead: '{n} online',
     onlineHeadAll: '{n} online · {total} total',
     onlineNone: 'No one is online right now.',
+    onlineMoreFailed: "Couldn't load more people.",
     onlineOffline: "You're disconnected, so who's online can't be shown.",
     clickProfile: 'View profile',
     clickProfileDm: 'View profile · Double-click to send a direct message',

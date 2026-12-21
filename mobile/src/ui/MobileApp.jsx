@@ -45,7 +45,7 @@ import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
-import { knowsMember } from '@app/lib/spaces.js';
+import { knowsMember, membersTouchMe, roomsAfterMembers, spacesAfterMembers } from '@app/lib/spaces.js';
 import { applyMessageCreated } from '@app/lib/roomListEvents.js';
 import { clearReadSent, onReadDone, onReadStale, threadViewNow } from './roomRead.js';
 import { listAction, loadListGuarded } from './roomListSync.js';
@@ -305,7 +305,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     listLoads.current += 1;
     try {
       await loadListGuarded({
-        fetchAll: () => Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]),
+        // members=0·dmSpaces=1: 공간 목록은 memberIds 없이, 1:1 대화 줄은 dm.spaceIds 와 함께(Mac 과 같음, 설계 H2)
+        fetchAll: () => Promise.all([room.api('GET', '/api/spaces?members=0'), room.api('GET', '/api/rooms?dmSpaces=1')]),
         read: listRead,
         journal: () => listJournal.current,
         shown: ([, r]) => shownRooms(r.rooms || [], tNow),
@@ -366,6 +367,13 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       }
       // 내가 아는 구성원 목록에 없는 사람이 접속했으면(방금 승인·합류한 사람) 워크스페이스 목록을 다시 읽어요(Mac App.jsx 와 같은 knowsMember).
       if (m?.type === 'presence' && m.online && m.userId && !knowsMember(spacesRef.current, m.userId)) soon();
+      // 공간 구성원이 바뀜(설계 H2, Mac App.jsx 와 같음): 구성원 수·1:1 대화 줄의 dm.spaceIds 를 그 자리에서 고치고, 내가 들어가거나 빠졌으면 목록을 다시 받아요.
+      // 접속자 목록은 OnlinePeople 이 따로 받아요.
+      if (m?.type === 'space.members') {
+        setSpaces((list) => spacesAfterMembers(list, m));
+        setRooms((list) => roomsAfterMembers(list, m));
+        if (membersTouchMe(m, room.user?.id)) soon();
+      }
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
       if (m?.type === 'event' && m.event === 'member.changed' && m.data?.removed === true && m.data.left === room.user?.id) {
         toast(tNow('nav.app.removedFrom', { title: roomsRef.current.find((r) => r.id === Number(m.roomId))?.title || '' }), 'info');

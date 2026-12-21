@@ -3059,7 +3059,7 @@ handle('api', async (rawMethod, rawPath, rawBody) => {
     const leaving = method === 'POST' ? /^\/api\/rooms\/(\d{1,15})\/leave$/.exec(path) : null;
     const result = await content.request(method, path, body);
     assertSession();
-    if (method === 'GET' && path === '/api/rooms') roomStates.replace(result?.rooms); // 창을 닫은 뒤 새 글 알림·배지를 판단할 때 씀
+    if (method === 'GET' && (path === '/api/rooms' || path === '/api/rooms?dmSpaces=1')) roomStates.replace(result?.rooms); // 창을 닫은 뒤 새 글 알림·배지를 판단할 때 씀
     if (leaving) dropRoomCopy(Number(leaving[1]), roomCopyDeps());
     return updateProfile(result);
   } catch (e) {

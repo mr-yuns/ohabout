@@ -6,7 +6,9 @@
 // - 줄을 누르면 프로필, 내가 아닌 줄의 [메시지]는 그 사람과의 다이렉트 메시지(사람 고르기와 같은 startDm).
 // - 접속 안 한 사람은 폰 프로필과 같은 '접속 안 함'(mobile.profile.offline). Mac 막대 창은 기존 '오프라인'.
 // - 홈을 당겨 새로 고치면 이 목록도 다시 받아요(pullRef 로 홈에 다시 받기를 넘김).
-import React, { useEffect, useState } from 'react';
+// - 쪽으로 받는 서버면 30명씩 와요(Mac 과 같은 규칙): 시트를 끝에서 한 화면 앞까지 스크롤하면 다음 쪽 하나, 받는 중이면 끝에 불러오는 중,
+//   실패하면 끝에 [다시 시도]. 스크롤할 때만 받아요(끝 줄이 보인 채로 멈춰 있으면 더 받지 않음). 숫자는 서버가 센 수예요.
+import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { useSpaceOnline } from '@app/lib/onlineCount.js';
 import { Avatar, Busy, Sheet, Skeleton, errorText, haptic } from './parts.jsx';
@@ -24,17 +26,33 @@ export function OnlineLine({ c, active = true, pullRef = null }) {
     // 홈이 앞에 있거나 시트가 열려 있을 때만 받아요(뒤에 있는 동안 온 일은 기억해 뒀다가 돌아오면 받음).
     ready: connected && (active || open), me: offline ? null : c.user, account: meId,
   });
-  const { presence, refresh, spacesChanged } = feed;
+  const { presence, refresh, spacesChanged, spaceMembers } = feed;
   useEffect(() => {
     const room = c.room;
     const onEvent = (m) => {
-      if (m?.type === 'presence' && m.userId) presence(m.userId, m.online);
+      if (m?.type === 'presence' && m.userId) presence(m.userId, m.online, m);
       else if (m?.type === 'hello') refresh();
       else if (m?.type === 'spaces.changed') spacesChanged(m.spaceId); // 지금 보는 범위의 공간일 때만(spaceId 가 없으면 늘)
+      else if (m?.type === 'space.members') spaceMembers(m); // 그 범위면 첫 쪽부터 다시(설계 8.4 P5 할 일)
     };
     room.on('event', onEvent);
     return () => room.off('event', onEvent);
-  }, [c.room, presence, refresh, spacesChanged]);
+  }, [c.room, presence, refresh, spacesChanged, spaceMembers]);
+  // 시트의 스크롤 칸(.sheet-items)에서 끝 가까이 내리면 다음 쪽(스크롤은 거품처럼 올라오지 않아 칸에 직접 붙여요).
+  // 시트는 열린 뒤에 내용을 그리므로 목록이 실제로 붙을 때(ref 콜백) 칸을 찾아요.
+  const [listEl, setListEl] = useState(null);
+  const page = useRef(null);
+  page.current = { hasMore: feed.hasMore, loading: feed.loadingMore, failed: feed.moreFailed, more: feed.more };
+  useEffect(() => {
+    const box = listEl?.closest('.sheet-items');
+    if (!box) return undefined;
+    const onScroll = () => {
+      const p = page.current;
+      if (p.hasMore && !p.loading && !p.failed && box.scrollHeight - box.scrollTop - box.clientHeight <= box.clientHeight) p.more();
+    };
+    box.addEventListener('scroll', onScroll, { passive: true });
+    return () => box.removeEventListener('scroll', onScroll);
+  }, [listEl]);
   useEffect(() => {
     if (!pullRef) return undefined;
     pullRef.current = refresh;
@@ -66,7 +84,7 @@ export function OnlineLine({ c, active = true, pullRef = null }) {
           : !rows ? <Skeleton rows={4} />
             : !rows.length ? <p className="sheet-note online-note">{t('nav.rail.onlineNone')}</p>
               : (
-                <ul className="rows sheet-people online-people">
+                <ul ref={setListEl} className="rows sheet-people online-people">
                   {rows.map((u) => (
                     <li key={u.id}>
                       <button type="button" className="sheet-person" aria-label={[u.name, u.online ? t('room.presence.online') : t('mobile.profile.offline'), u.id === meId ? t('nav.rail.me') : u.title].filter(Boolean).join(', ')} onClick={() => profile(u)}>
@@ -79,6 +97,12 @@ export function OnlineLine({ c, active = true, pullRef = null }) {
                       {u.id !== meId ? <Busy className="btn sm online-msg" aria-label={t('nav.rail.messageTo', { name: u.name })} onClick={() => message(u)} onError={(e) => c.toast(errorText(e), 'bad')}>{t('nav.rail.message')}</Busy> : null}
                     </li>
                   ))}
+                  {feed.loadingMore ? <li className="online-more"><p className="sheet-note online-note" role="status">{t('common.loading')}</p></li> : null}
+                  {feed.moreFailed ? (
+                    <li className="online-more">
+                      <p className="sheet-note online-note" role="status">{t('nav.rail.onlineMoreFailed')} <button type="button" className="btn sm" onClick={() => feed.more()}>{t('common.retry')}</button></p>
+                    </li>
+                  ) : null}
                 </ul>
               )}
       </Sheet>

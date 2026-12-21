@@ -59,6 +59,7 @@ export default {
     onlineHead: '접속 중 {n}명',
     onlineHeadAll: '접속 중 {n}명 · 전체 {total}명',
     onlineNone: '지금 접속 중인 사람이 없어요.',
+    onlineMoreFailed: '사람을 더 불러오지 못했어요.',
     onlineOffline: '연결이 끊겨 접속 상태를 볼 수 없어요.',
     clickProfile: '한 번 누르면 프로필',
     clickProfileDm: '한 번 누르면 프로필, 두 번 누르면 다이렉트 메시지',

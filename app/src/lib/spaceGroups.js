@@ -2,12 +2,20 @@
 // 서버는 원래 내가 속한 모든 공간의 방만 돌려주므로, 여기서는 따로 권한을 가르지 않고 묶고 줄 세우기만 합니다.
 import { countsUnread } from '../../electron/notifyRules.mjs';
 
+// 1:1 대화 상대가 이 공간 구성원인지. 새 서버는 방 목록 줄에 dm.spaceIds(내 공간 가운데 상대가 구성원인 공간, GET /api/rooms?dmSpaces=1)를 주고
+// 공간 목록에 memberIds 를 주지 않아요(GET /api/spaces?members=0, 설계 H2). dm.spaceIds 가 없으면(옛 서버) 공간의 memberIds 로 봐요.
+export function dmInSpace(room, space) {
+  if (!room?.dm || !space) return false;
+  if (Array.isArray(room.dm.spaceIds)) return room.dm.spaceIds.includes(space.id);
+  return (space.memberIds || []).includes(room.dm.userId);
+}
+
 // 지금 공간 보기에서 이 방이 목록에 나오는지. 전체 공간을 보는 중에는 내 모든 공간의 방과 1:1 대화가 나오고,
 // 팀 공간을 보는 중에는 그 공간의 방과 상대가 그 공간 구성원인 1:1 대화만 나옵니다.
 export function visibleInSpace(room, space) {
   if (!space) return true;
   if (space.isDefault) return true;
-  if (room.dm) return (space.memberIds || []).includes(room.dm.userId);
+  if (room.dm) return dmInSpace(room, space);
   return room.spaceId === space.id;
 }
 
@@ -15,7 +23,7 @@ export function visibleInSpace(room, space) {
 export function dmSpaceOf(room, spaces) {
   const list = spaces || [];
   return list.find((x) => x.isDefault)
-    || (room?.dm ? list.find((x) => (x.memberIds || []).includes(room.dm.userId)) : null)
+    || (room?.dm ? list.find((x) => dmInSpace(room, x)) : null)
     || list.find((x) => x.id === room?.spaceId) || null;
 }
 

@@ -603,7 +603,7 @@ test('메인 프로세스: 화면과 내 AI 는 내용 계층을 거치고, 열�
   // 화면의 api 통로와 내 AI 조정부가 같은 내용 계층(content.request)을 씁니다.
   // 요청을 보낸 사이에 계정이 바뀌었으면(로그아웃·다른 계정 로그인) 그 결과를 화면에 주지 않습니다(assertSession).
   // 방 목록 응답은 창을 닫은 뒤의 알림·배지 판단용으로 메인이 기억해 둡니다(roomStates, 평문 화면 응답과 같은 값).
-  assert.match(main, /const result = await content\.request\(method, path, body\);\n    assertSession\(\);\n    if \(method === 'GET' && path === '\/api\/rooms'\) roomStates\.replace\(result\?\.rooms\);[^\n]*\n    if \(leaving\) dropRoomCopy\(Number\(leaving\[1\]\), roomCopyDeps\(\)\);\n    return updateProfile\(result\);/);
+  assert.match(main, /const result = await content\.request\(method, path, body\);\n    assertSession\(\);\n    if \(method === 'GET' && \(path === '\/api\/rooms' \|\| path === '\/api\/rooms\?dmSpaces=1'\)\) roomStates\.replace\(result\?\.rooms\);[^\n]*\n    if \(leaving\) dropRoomCopy\(Number\(leaving\[1\]\), roomCopyDeps\(\)\);\n    return updateProfile\(result\);/);
   assert.match(main, /new Orchestrator\(\{ connection: secureConn,/);
   assert.match(main, /api: \(method, path, body\) => content\.request\(method, path, body\)/);
   // 첨부는 내용 계층으로만 올리고 받습니다(잠그지 않고 올리는 길이 없음).

@@ -289,7 +289,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
         {manage && space.isAdmin && (adding
           ? (
             <div className="space-add">
-              <UserSearch refreshKey={members} exclude={space.memberIds} autoFocus placeholder={t('space.dlg.nameOrEmail')} source={(q) => `/api/spaces/${space.id}/candidates?q=${encodeURIComponent(q)}`}
+              <UserSearch refreshKey={members} exclude={space.memberIds || []} autoFocus placeholder={t('space.dlg.nameOrEmail')} source={(q) => `/api/spaces/${space.id}/candidates?q=${encodeURIComponent(q)}`}
                 emptyText={t('space.dlg.allInside')} renderAction={(u) => <BusyButton className="btn sm" onClick={() => add(u)}>{t('space.dlg.add')}</BusyButton>} />
               <button className="btn text sm" onClick={() => setAdding(false)}>{t('space.dlg.closeSearch')}</button>
             </div>

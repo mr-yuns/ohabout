@@ -106,3 +106,5 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .online-people .sheet-person { flex: 1; min-width: 0; }
 .online-people .online-msg { flex: none; }
 .online-note { margin: var(--sp-3) 0; }
+.online-people > li.online-more { justify-content: center; } /* 목록 끝 불러오는 중·[다시 시도](쪽 받기) */
+.rows.sheet-people > li.online-more::before { display: none; }

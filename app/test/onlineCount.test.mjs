@@ -74,7 +74,7 @@ test('받기: 워크스페이스를 고르면 받고, 목록 안 사람의 접�
   const spaces = [{ id: 1, isDefault: true, memberIds: [1, 2, 3, 4] }, { id: 7, memberIds: [1, 2, 4] }];
   feed.set({ space: spaces[0], spaces, ready: true });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].path, '/api/online?all=1&members=1');
+  assert.equal(calls[0].path, '/api/online?all=1&members=1&limit=30', '쪽(30명)으로 물음: 쪽을 모르는 서버는 limit 을 무시하고 예전 목록을 줌');
   calls[0].resolve({ members: true, users: [{ id: 1, name: '나', online: true }, { id: 2, name: '가온', online: false }] });
   await tick(); await tick();
   assert.deepEqual(seen.at(-1).people.map((u) => [u.id, u.online]), [[1, true], [2, false]]);
@@ -117,7 +117,7 @@ test('받기: 받는 동안 온 사건은 받은 목록 위에 다시 얹고, �
   await tick(); await tick();
   assert.notEqual(seen.at(-1).people[0]?.name, '옛 목록');
   assert.equal(calls.length, 3);
-  assert.equal(calls[2].path, '/api/online?spaceId=7&members=1');
+  assert.equal(calls[2].path, '/api/online?spaceId=7&members=1&limit=30');
   calls[2].resolve({ members: true, users: [{ id: 1, name: '나', online: true }] });
   await tick(); await tick();
   assert.equal(seen.at(-1).key, 's:7');
@@ -228,7 +228,7 @@ test('받기: 실패하면 점점 긴 간격으로 다시 받고(횟수 한도),
   await tick();
   feed.set({ space: spaces[1], spaces, ready: true });
   assert.equal(calls.length, 8);
-  assert.equal(calls[7].path, '/api/online?spaceId=7&members=1');
+  assert.equal(calls[7].path, '/api/online?spaceId=7&members=1&limit=30');
   calls[7].reject(new Error('500'));
   await wait(20);
   assert.equal(calls.length, 9, '새 워크스페이스도 첫 간격부터');
@@ -303,7 +303,7 @@ test('받기: 옛 서버면 받은 목록에 legacy 표시(머리는 예전 접�
   assert.equal(seen.at(-1).legacy, false);
   feed.stop();
   const rail = src('src/components/Rail.jsx');
-  assert.match(rail, /legacy \? t\('nav\.rail\.onlineHead', \{ n: counts\.online \}\) : t\('nav\.rail\.onlineHeadAll'/);
+  assert.match(rail, /legacy \? t\('nav\.rail\.onlineHead', \{ n: count \?\? 0 \}\) : t\('nav\.rail\.onlineHeadAll'/);
   assert.match(src('../mobile/src/ui/OnlinePeople.jsx'), /feed\.legacy \? t\('nav\.rail\.onlineHead', \{ n: feed\.online \}\) : t\('nav\.rail\.onlineHeadAll'/);
   assert.match(src('src/App.jsx'), /onlineLegacy=\{spaceOnline\.legacy\}/);
 });
@@ -315,10 +315,12 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 홈 접속자 
   assert.match(app, /const onlineCount = connected \? spaceOnline\.online : null;/);
   assert.match(app, /if \(msg\.type === 'spaces\.changed'\) onlineFeed\.current\?\.spacesChanged\(msg\.spaceId\);/);
   assert.match(app, /onlinePeople=\{connected && spaceOnline\.fresh \? spaceOnline\.rows : null\}/);
-  assert.match(app, /onlineFeed\.current\?\.presence\(msg\.userId, msg\.online\)/);
+  assert.match(app, /onlineFeed\.current\?\.presence\(msg\.userId, msg\.online, msg\)/);
   assert.doesNotMatch(app, /hiddenIds \|\| \[\]\)\.includes\(id\)/, '숨김을 앱이 hiddenIds 로 거르지 않음(일반 구성원에게는 늘 비어 있음)');
   const rail = src('src/components/Rail.jsx');
-  assert.match(rail, /import \{ onlineCounts \} from '\.\.\/lib\/onlineCount\.js';/);
+  // 숫자는 훅이 정한 값을 받아 씀(쪽으로 받는 서버는 받은 줄이 일부라 줄로 세지 않음): 머리의 접속 수 = 막대 배지 = count, 전체 수 = total
+  assert.doesNotMatch(rail, /onlineCounts/);
+  assert.match(app, /onlineCount=\{onlineCount\} onlineTotal=\{spaceOnline\.total\}/);
   assert.doesNotMatch(rail, /\/api\/online/, '목록을 따로 받지 않음(App 의 목록 하나)');
   assert.match(rail, /nav\.rail\.onlineHeadAll/);
   assert.match(rail, /u\.online \? <i className="presence" \/> : null/);
@@ -388,6 +390,11 @@ test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구�
     const rows = onlineRows(readOnline(r).people, U[k]);
     const counts = onlineCounts(rows);
     const badge = onlineCounts(onlineRows(readOnline(r).people, U[k])).online; // Mac App.jsx onlineCount·폰 OnlineLine 숫자와 같은 길
+    // 쪽으로 받는 길(P5): 서버가 센 수 + 내가 그 수에 없으면 1(나는 연결돼 있으면 늘 접속 중, useSpaceOnline)이 예전 줄로 센 수와 같아요
+    const p = await raw('GET', `${onlinePath(space)}&limit=30`, undefined, T[k]);
+    assert.equal(p.paged, true);
+    assert.equal(p.online + (p.onlineIds.includes(U[k].id) ? 0 : 1), counts.online, `${k}: 쪽 모드 접속 수`);
+    assert.equal(p.total, counts.total, `${k}: 쪽 모드 전체 수`);
     return { names: rows.map((u) => u.name), onNames: rows.filter((u) => u.online).map((u) => u.name), ...counts, badge, raw: r };
   };
   const all = { id: 1, isDefault: true };

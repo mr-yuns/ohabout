@@ -128,7 +128,7 @@ test('9 주 창이 없으면 메인이 message.created 를 직접 판단(화면�
   // 키워드 알림: 주 창이 없을 때도 지금 설정의 키워드 목록을 같은 함수에 넘깁니다.
   assert.match(main, /const tell = shouldTellMain\(msg\.data, room, me, \(store\.get\('prefs'\) \|\| \{\}\)\.notifyKeywords\);\n  if \(tell\) notify\(\{ kind: 'chat', \.\.\.tell \}\);/);
   assert.match(main, /send\('server:event', msg\);\n  watchRoomEvent\(msg\);/);
-  assert.match(main, /if \(method === 'GET' && path === '\/api\/rooms'\) roomStates\.replace\(result\?\.rooms\);/);
+  assert.match(main, /if \(method === 'GET' && \(path === '\/api\/rooms' \|\| path === '\/api\/rooms\?dmSpaces=1'\)\) roomStates\.replace\(result\?\.rooms\);/);
   assert.match(main, /handle\('ui:newMessage', \(e, info\) => \{\n[^\n]*\n  if \(e\.sender !== win\?\.webContents\) return true;/);
   assert.match(main, /\}, \{ sender: true \}\);\n\/\/ 승인 창의 답/);
 });
