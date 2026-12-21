@@ -502,3 +502,48 @@ test('space.members: 열쇠를 함께 올린 승인이 이어져도 joined 를 �
     StatementSync.prototype.all = all;
   }
 });
+
+// 한 번 견줄 때 들어온 사람과 빠진 사람이 함께 있으면(같은 차례에 여러 사람이 바뀜) 들어온 사람에게는 left 를 빼고 보내요.
+// 같은 차례의 두 바뀜은 HTTP 로는 만들기 어려워, 한 사람은 DB 에 바로 넣고(캐시가 모르는 바뀜) 다른 사람을 빼는 요청 하나로 한 번에 견주게 해요.
+test('space.members: 한 번에 들어오고 빠지면 들어온 사람에게는 left 없이', async (t) => {
+  const { appClient, openSocket, PROTO_HEADER } = await import('./support/client.js');
+  const tmp = mkdtempSync(join(tmpdir(), 'ohabout-space-swap-'));
+  const dbPath = join(tmp, 'room.db');
+  const server = createRoomServer({ dbPath, allowedDomain: 'example.invalid', rateLimit: false, backupDir: '', presenceAwayMs: 0 });
+  const side = new DatabaseSync(dbPath);
+  t.after(async () => { side.close(); await server.close(); rmSync(tmp, { recursive: true, force: true }); });
+  await new Promise((resolve) => server.server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.server.address().port}`;
+  const raw = async (method, path, body, token) => {
+    const response = await fetch(url + path, { method, headers: { ...PROTO_HEADER, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, ...await response.json() };
+  };
+  const app = appClient(raw, { approve: 'grant' });
+  const signup = async (email, name) => (await app('POST', '/api/signup', { email, name, password: 'fixture-password' })).user;
+  const login = async (email) => (await app('POST', '/api/login', { email, password: 'fixture-password' })).token;
+  const rootUser = await signup('root@example.invalid', '앱 관리자');
+  const root = await login(rootUser.email);
+  const bossUser = await signup('boss@example.invalid', '대표');
+  await app('POST', `/api/admin/users/${bossUser.id}`, { status: 'active' }, root);
+  const boss = await login(bossUser.email);
+  const U = {};
+  const T = {};
+  for (const k of ['stay', 'go', 'comer']) {
+    U[k] = await signup(`${k}@example.invalid`, k);
+    assert.equal((await raw('PATCH', `/api/org/users/${U[k].id}`, { status: 'active' }, boss)).status, 200);
+    T[k] = await login(`${k}@example.invalid`);
+  }
+  const team = (await app('POST', '/api/spaces', { name: '운영팀' }, boss)).space;
+  for (const k of ['stay', 'go']) assert.equal((await app('POST', `/api/spaces/${team.id}/members`, { userId: U[k].id }, boss)).status, 200);
+  await wait(50);
+  const S = {};
+  for (const k of ['stay', 'comer']) S[k] = await openSocket(WebSocket, url, T[k]);
+  t.after(() => Object.values(S).forEach((s) => s.close()));
+  const at = { stay: S.stay.events.length, comer: S.comer.events.length };
+  side.prepare('INSERT INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, 0, ?)').run(team.id, U.comer.id, new Date().toISOString());
+  assert.equal((await raw('DELETE', `/api/spaces/${team.id}/members/${U.go.id}`, undefined, boss)).status, 200);
+  await wait(50);
+  const seen = (s, from) => s.events.slice(from).filter((e) => e.type === 'space.members' && e.spaceId === team.id);
+  assert.deepEqual(seen(S.stay, at.stay), [{ type: 'space.members', spaceId: team.id, memberCount: 3, joined: [U.comer.id], left: [U.go.id] }]);
+  assert.deepEqual(seen(S.comer, at.comer), [{ type: 'space.members', spaceId: team.id, memberCount: 3, joined: [U.comer.id] }], '들어온 사람에게는 left 없이');
+});
