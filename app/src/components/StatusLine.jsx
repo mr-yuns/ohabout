@@ -1,6 +1,6 @@
 import React, { useCallback, useSyncExternalStore } from 'react';
 import { useT } from '../lib/i18n.jsx';
-import { Dot } from '../ui.jsx';
+import { Dot, WorkSpin } from '../ui.jsx';
 import { statusText, statusSummary, typingNames } from '../lib/statusLine.js';
 
 // 입력칸 위 상태 줄: 입력 중·에이전트 진행·봇끼리 대화·봇 답변 대기/준비를 한 줄에 모아요(lib/statusLine.js).
@@ -16,7 +16,7 @@ export default function StatusLine({ items = [], summary = '', actions = null })
   return (
     <>
       <div className="status-line" aria-live="off" title={text || undefined}>
-        {text && (busy ? <i className="spin sm accent" aria-hidden="true" /> : review ? <Dot tone="accent" /> : null)}
+        {text && (busy ? <WorkSpin /> : review ? <Dot tone="accent" /> : null)}
         {text && <span className="status-text">{text}</span>}
         {text && actions}
       </div>

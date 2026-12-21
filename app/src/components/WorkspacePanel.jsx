@@ -5,7 +5,7 @@ import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_MIN_HOME, INFO_PANE_W } from '../lib/sessionInfo.js';
-import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, SlideGroup, Tip, Toggle } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, SlideGroup, Tip, Toggle, WorkSpin } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
@@ -306,7 +306,7 @@ function RefereeBand({ snap, userId, onJump }) {
     return (
       <div className="ai-tools-head ai-referee">
         <button type="button" className="ai-tools-row" onClick={() => onJump?.(card.id)}>
-          {judging ? <i className="spin sm accent" aria-hidden="true" /> : <Icon.Game size={14} />}
+          {judging ? <WorkSpin /> : <Icon.Game size={14} />}
           <span>{gameName(game.type)} {judging ? t('workspace.panel.judging') : t('workspace.panel.refereeing')}<small>{card.meta.game.title ? ` · ${card.meta.game.title}` : ''}</small></span>
           <Icon.Right size={12} />
         </button>

@@ -526,7 +526,7 @@ test('에이전트 대화는 날짜 묶음 안에서 마지막 활동 순이고,
     assert.deepEqual([...html.matchAll(/<strong>([^<]+)<\/strong>/g)].map((m) => m[1]), ['일반', '답변 도착', '나중에 시작', '먼저 시작']);
     assert.match(html, /aria-label="나중에 시작[^"]*진행 중, 새 답변"/);
     // 2026-11 불러오기 표시 통일: '일하는 중' 알약 + 숨 쉬는 점 대신 시각 아래 강조색 작은 스피너 하나(Mac 목록 줄과 같은 자리·뜻)로 바꿨어요.
-    assert.equal([...html.matchAll(/class="spin md accent"/g)].length, 2, '일하는 중 스피너는 일하는 두 줄에만');
+    assert.equal([...html.matchAll(/class="spin md work"/g)].length, 2, '일하는 중 O 고리는 일하는 두 줄에만');
     assert.doesNotMatch(html, /task-busy|일하는 중</, '알약 글은 없음(화면 읽기는 줄 이름의 진행 중)');
     assert.equal([...html.matchAll(/<h2>그 전<\/h2>/g)].length, 1, '같은 날짜 묶음은 한 번만');
   });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BusyButton, Dot, Icon } from '../ui.jsx';
+import { BusyButton, Dot, Icon, WorkSpin } from '../ui.jsx';
 import { LINE_DOT } from '../lib/flow.js';
 import { useT } from '../lib/i18n.jsx';
 
@@ -21,7 +21,7 @@ export default function FlowBar({ line, open, onToggle, onCta, compact = false }
             <b className="flow-bar-label">{line.label}</b>
             <span className="flow-bar-chev" aria-hidden="true"><Icon.Right size={12} /></span>
           </span>
-          {dot.spin ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={dot.tone} />}
+          {dot.spin ? <WorkSpin /> : <Dot tone={dot.tone} />}
           <span className="flow-bar-text">{line.text}</span>
           {line.countText && <span className="flow-bar-count">{line.countText}</span>}
           {line.checks > 0 && <span className="chip accent flow-bar-checks">{t('flow.line.checkAria', { n: line.checks })}</span>}
