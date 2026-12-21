@@ -16,7 +16,6 @@ fs.writeFileSync(entry, [
   exp('I18nProvider', 'lib/i18n.jsx'),
   exp('QuitWaitStrip, UpdateStrip', 'components/AppStrips.jsx'),
   exp('default as AppNotice', 'components/AppNotice.jsx'),
-  exp('default as ListFind', 'components/ListFind.jsx'),
   exp('default as LoadingText', 'components/LoadingText.jsx'),
   exp('default as ManageStrip', 'components/ManageStrip.jsx'),
   exp('default as PaneBack', 'components/PaneBack.jsx'),
@@ -97,11 +96,6 @@ test('알림 줄·연결 띠·찾기 칸·불러오는 글', () => {
   assert.match(connEn, /Disconnected from the server[\s\S]*aria-label="Refresh"/);
   noHangul(connEn, 'app notice conn en');
   noHangul(draw('en', m.AppNotice, { notice: { kind: 'fail', tone: 'warn', text: '' }, onRefresh() {} }), 'app notice fail en');
-  assert.match(draw('ko', m.ListFind, { value: 'a', onChange() {} }), /placeholder="검색"[^>]*aria-label="검색"/);
-  assert.match(draw('ko', m.ListFind, { value: 'a', onChange() {} }), /aria-label="검색어 지우기"/);
-  const find = draw('en', m.ListFind, { value: 'a', onChange() {} });
-  assert.match(find, /Clear search/);
-  noHangul(find, 'list find en');
   assert.match(draw('ko', m.LoadingText), /불러오는 중/);
   assert.match(draw('en', m.LoadingText), /Loading/);
   assert.match(draw('ko', m.ManageStrip, { job: { action: 'archive', done: 1, total: 3 }, onStop() {} }), /중지/);

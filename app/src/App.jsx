@@ -326,6 +326,7 @@ export default function App() {
   const openSvcRunRef = useRef(null); // "ohabout에서 열기" 링크로 그 실행 열기(아래 openSvcRun)
   const homeOpenRef = useRef(null); // 에이전트 목록 줄 열기(Home 이 채움, 작업 공간에 끌어 놓을 때)
   const homeNewRef = useRef(null); // 새 작업 시작(Home 이 채움, 홈 대시보드 에이전트 카드의 [새 작업])
+  const homeJumpRef = useRef(null); // 대화 내용으로 찾은 작업을 열 때 옮겨 갈 자리(Home 이 채움, ⌘K '에이전트 작업' 줄)
   const workBothRef = useRef(false); // 두 책상이 나란히 보이는 중(goHome 이 채팅 스레드를 닫지 않게)
   const paneRuleRef = useRef(false); // 옆 칸을 칸 기준으로 놓는 중(아래 paneRule)
   // 보고 있는 방: 홈·서비스 봇 화면이 책상을 가린 동안은 없음(읽음 표시 안 함, 그 방의 알림도 뜸). 돌아오면 마지막 채팅 탭으로 되돌아와요(lib/workspace.js viewedRoom).
@@ -3981,12 +3982,14 @@ export default function App() {
     return showList('agent');
   };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
-  async function openBoardAgent(r) {
+  // jump: ⌘K 에서 대화 내용으로 찾은 작업이면 { key, entryId, query, n } — 열면서 그 자리로 옮겨 가요(Home 의 jump).
+  async function openBoardAgent(r, jump = undefined) {
     if (r.channel && !r.channel.workspace) return openAi(r.channel.roomId);
     if (r.home && !r.homeOk) {
       try { await window.room.soloAllowHome(r.key); } catch (e) { if (e.code !== 'cancelled') notify(e.message, null, 'error'); return undefined; }
     }
     goHome();
+    if (jump !== undefined) homeJumpRef.current?.(jump);
     return setSoloKey(r.key);
   }
   // 홈 대시보드 에이전트 카드의 [새 작업]: 에이전트 책상으로 옮겨 목록의 [새 작업]과 같은 일(Home newChat)을 해요
@@ -4145,7 +4148,7 @@ export default function App() {
       ))}
       {(homeWanted || homeKept.current) && <div className="home-workarea" hidden={!(agentShown ?? homeShown)} inert={(agentNarrow && homeListOpen) || undefined} data-drop-note={tNow('misc.work.onlyAgent')}>
         {config.windowRoomId && homeShown && currentId && <button className="btn sm home-room-return" onClick={() => setPopoutDesk(false)}>{backTo(snap?.room, tNow)}</button>}
-        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null}
+        <ErrorBoundary where="home" resetKey={user.id}><PersonalReplyShare.Provider value={openPersonalShare}><Home work={workCtl} homeOpenRef={homeOpenRef} homeNewRef={homeNewRef} homeJumpRef={homeJumpRef} onFindTask={() => setOverlay({ type: 'search', agentScope: true })} listSlot={config.windowRoomId ? undefined : listSlot} slotNarrow={agentNarrow} listShown={list === 'agent'} dragRoot={config.windowRoomId ? null : appRef} onAgentList={showAgentList} unreadJump={unreadJump} topStrip={stripAt === 'desk' ? topStrip : null}
             listWidth={sideColW} listResize={sideHandle} onListOpen={setHomeListOpen} listToggleRef={homeListToggle} listOpenPref={!sideHidden} onListOpenPref={setListShown} active={!!homeShown} sel={soloKey} onSel={setSoloKey} activity={soloActivity} approvals={soloRequests} failed={soloFailed} approvalFocus={approvalFocus} roomActivity={activity} roomApprovals={windowRequests.filter((a) => typeof a.roomId === 'number')}
             firstTaskRequested={firstTaskRequested} onFirstTaskOpened={() => setFirstTaskRequested(false)}
             defaultFolder={prefs.defaultFolder} usageWarnAt={prefs.usageWarnAt} draftKeyOf={(key) => soloDraftKey(config.serverUrl, user.id, key)} onOpenAi={openAi} onSettings={() => setOverlay({ type: 'settings', tab: 'ai' })} onToast={notify} deskCovered={desksCovered({ popout: !!config.windowRoomId, list })} /></PersonalReplyShare.Provider></ErrorBoundary>
@@ -4175,8 +4178,10 @@ export default function App() {
       {infoPaneAsk}
       {overlay?.type === 'bookmarks' && <BookmarksDialog modal onClose={close} onOpen={openRoom} onToast={notify} />}
       {overlay?.type === 'threads' && <ThreadsDialog modal threads={alertThreads} roomTitle={svcRoomTitle} onClose={close} onOpen={(t) => openRoom(t.roomId, t.threadId, t.threadId)} />}
-      {overlay?.type === 'search' && <SearchPalette svcOn={svc.enabled} key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
-        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })} />}
+      {overlay?.type === 'search' && <SearchPalette svcOn={svc.enabled} key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : overlay.agentScope ? 'agent' : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} agentScope={!!overlay.agentScope} rooms={spaceRooms} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
+        sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })}
+        onAgent={config.windowRoomId ? null : (row, jump) => { close(); void openBoardAgent(row, jump); }}
+        bots={svc.enabled && !config.windowRoomId ? svc.bots : null} onBot={svc.enabled && !config.windowRoomId ? (id) => { close(); openSvc({ botId: id, tab: 'home' }); } : null} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} me={user} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
         onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
         onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={() => savePrefs({ askAiNoticed: ask.status.noticeKey })}

@@ -11,7 +11,9 @@
 // - disabled: 당기기와 다시 보일 때 읽기를 모두 끕니다(읽을 수 없는 상태 등).
 // - edge: 'top'(기본) 이면 맨 위에서 위로 더 당길 때, 'bottom' 이면 맨 아래(최신 끝)에서 아래로 더 내릴 때 새로 읽습니다.
 //   채널·DM·스레드·작업 대화처럼 맨 위가 '이전 메시지 더 읽기'인 칸은 'bottom' 을 쓰고, 표시(<PullRefresh pull={pull} />)를 목록 맨 끝에 둡니다.
-// - 돌려주는 값: { anchorRef, state('idle'|'busy'|'done'), edge, refresh({ silent }), markFresh() }
+// - 돌려주는 값: { anchorRef, state('idle'|'busy'|'done'), here, edge, refresh({ silent }), markFresh() }
+//   here: 놓은 뒤 진행을 그 칸 안 ↻ 로 보이는지. 거짓이면 ↻ 는 놓자마자 접히고 진행은 통합 검색창 막대 하나로 보여요(lib/busyBar.js, 2026-12-21 소유자).
+//   막대가 없거나 가려지는 곳(따로 띄운 창·모달 창·설정 화면)만 참이에요(예외 곳은 지금 표시 그대로).
 //   markFresh: 화면이 따로 목록을 읽었을 때 불러 두면, 다시 보일 때 불필요하게 또 읽지 않습니다.
 //   실패(직접 당긴 것)는 화면에 줄을 그리지 않고 안내 띠에 올리고(띠의 ↻ = 같은 refresh), 다음에 성공하거나 칸이 사라지면 내려요(2026-12-15 소유자 결정).
 // - 키보드: 목록 칸 안에 포커스가 있을 때 F5 로도 새로 읽습니다(당기기를 할 수 없는 사람도 쓸 수 있게).
@@ -22,6 +24,7 @@
 // 당기는 동안의 움직임(당긴 정도)은 화면을 다시 그리지 않고 표시 요소의 CSS 변수(--pull)와 data-pull 에 바로 씁니다(긴 목록도 끊기지 않게).
 import { useEffect, useRef, useState } from 'react';
 import { clearFail, reportFail } from './appNotice.js';
+import { holdBusy, pullSpot } from './busyBar.js';
 
 export const PULL_WHEEL_AT = 140; // 휠·트랙패드: 맨 위에서 위로 더 굴린 누적 거리(px). 넘으면 바로 새로 읽음
 export const PULL_TOUCH_AT = 64; // 터치: 손가락이 내려온 거리의 절반이 이만큼이면 놓을 때 새로 읽음
@@ -324,10 +327,14 @@ export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, 
     // 안내 띠의 ↻: 맨 위 칸은 맨 위로 올려 도는 아이콘이 보이게(아래 끝 칸은 이미 맨 아래 근처일 때 붙여 둠, 아래 효과)
     const reveal = () => {
       const el = scrollRef?.current || scrollParentOf(anchor);
-      if (el && edge !== 'bottom') el.scrollTop = 0;
+      if (el && edge !== 'bottom' && pullSpot(anchor) === 'here') el.scrollTop = 0; // 막대로 보이는 곳은 칸을 옮기지 않아요
     };
     return registerPull({ visible, refresh: () => ctl.refresh(), el: anchor, reveal });
   }, [anchor, disabled, ctl, scrollRef, edge]);
+
+  // 놓은 뒤 진행: 위 막대가 보이는 곳이면 읽는 동안 막대에 표를 올려요(칸 안 ↻ 는 접힘, PullRefresh.jsx).
+  const here = !anchor || pullSpot(anchor) === 'here';
+  useEffect(() => (state === 'busy' && !here ? holdBusy() : undefined), [state, here]);
 
   // 진행 표시가 나타나면 당기던 모양을 지웁니다(끝날 때 높이가 부드럽게 줄어들게).
   // 아래 끝 칸은 표시가 자라도 맨 아래가 보이게 붙여 둬요(이미 맨 아래였을 때만).
@@ -347,5 +354,5 @@ export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, 
     return watchStale({ el, ctl, staleMs, visible });
   }, [anchor, disabled, staleMs, scrollRef, ctl]);
 
-  return { anchorRef: setAnchor, state, edge, refresh: ctl.refresh, markFresh: ctl.markFresh };
+  return { anchorRef: setAnchor, state, here, edge, refresh: ctl.refresh, markFresh: ctl.markFresh };
 }

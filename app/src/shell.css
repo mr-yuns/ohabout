@@ -59,6 +59,10 @@
 .tb-cmd > svg { flex: none; }
 .tb-cmd-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-cmd .kbds { margin-left: 0; flex: none; }
+/* 새로 읽기 막대 하나(lib/busyBar.js, 2026-12-21 소유자): 입력창 칸 안쪽 아래 가장자리. 모양은 loading.css 의 .load-bar 그대로,
+   둥근 모서리에 걸리지 않게 좌우 18px 안쪽에 둬요. ⌘K 가 펼쳐져 있으면 그 창의 입력 영역 아래 선(.palette > .pal-load)에 같은 막대가 흘러요. */
+.tb-cmd { position: relative; }
+.tb-cmd > .tb-load { position: absolute; left: 18px; right: 18px; bottom: 0; }
 .tb-bell-tip { flex: none; display: inline-flex; }
 .tb-bell { position: relative; flex: none; width: 46px; height: 46px; box-sizing: border-box; display: grid; place-items: center; border-radius: var(--r-chrome); color: var(--sub); transition: background var(--dur-fast), color var(--dur-fast); }
 .tb-bell:hover, .tb-bell.open { background: var(--glass-hover); color: var(--ink); }
@@ -118,15 +122,13 @@
 .side-find:active { transform: scale(.985); }
 .side-find .grow { flex: 1; text-align: left; }
 .side-find .kbds { margin-left: 0; }
-/* 그 자리에서 치는 찾기 칸(에이전트 목록, components/ListFind.jsx): 같은 모양에 글자 넣는 칸과 지우기 단추 */
+/* 그 자리에서 치는 찾기 칸(서비스 봇 트리거 거르기): 같은 모양에 글자 넣는 칸. 목록 위 찾기 칸은 없어요(찾기는 ⌘K, 2026-12-21 소유자). */
 .side-find-input { cursor: text; }
 .side-find-input:active { transform: none; }
 .side-find-input:focus-within { background: var(--surface); border-color: var(--focus-line); box-shadow: var(--ring); }
 .side-find-input svg { flex: none; }
 .side-find-input input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); outline: none; user-select: text; }
 .side-find-input input::placeholder { color: var(--sub); }
-.side-find-clear { flex: none; display: inline-flex; padding: 4px; border-radius: var(--r-chip); color: var(--sub); }
-.side-find-clear:hover { color: var(--ink); background: var(--hover); }
 .side-jumps { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 0 6px 2px; }
 .sidebar .room-row { height: 32px; padding: 0 8px; border-radius: var(--r-ctl); }
 .sidebar .room-list > .slide-thumb.row { border-radius: var(--r-ctl); }
@@ -446,6 +448,11 @@
 .palette-item > .kbds { margin-left: auto; flex: none; }
 .palette-face { flex: none; display: inline-flex; }
 .palette-face .avatar.sm { width: 26px; height: 26px; }
+/* 에이전트 작업 줄: 채널 타일·사람 얼굴과 같은 26px 칸에 플랫폼 아이콘(목록 줄의 아이콘과 같은 것) */
+.palette-agent { width: 26px; height: 26px; border-radius: var(--r-ctl); display: inline-grid; place-items: center; background: var(--chip); }
+/* 읽는 중 막대(lib/busyBar.js): 펼친 입력 영역과 결과 사이 선 위, 위 막대 입력창 칸과 같이 좌우 18px 안쪽 */
+.palette > .pal-load { flex: none; margin: -2px 18px 0; z-index: 2; }
+.pal-load:not(.on)::after { animation-play-state: paused; }
 .palette-foot { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 60%, transparent); font-size: var(--fs-meta); color: var(--sub); }
 .palette-foot > span { display: inline-flex; align-items: center; gap: 6px; }
 .palette-foot .kbds { margin-left: 0; }

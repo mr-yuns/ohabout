@@ -733,9 +733,7 @@ export default {
   paused: '멈춤',
   list: {
     new: '새 서비스 봇',
-    find: '서비스 봇 검색',
     emptyTitle: '아직 서비스 봇이 없어요',
-    noMatch: '맞는 서비스 봇이 없어요.',
     otherMac: '다른 Mac에서 실행',
     menu: '{name} 메뉴',
   },

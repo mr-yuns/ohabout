@@ -27,7 +27,7 @@ test('새 작업 입구(U-042·U-043·U-061): 목록 위 주 단추는 ‘새 �
   assert.doesNotMatch(desk, /emptyPoint/);
   assert.match(desk, /<MenuItem icon=\{<Icon\.Undo size=\{16\} \/>\} hint="⌘⇧T" disabled=\{!desk\.canReopen\} onClick=\{\(\) => \{ setMoreMenu\(null\); desk\.reopenClosed\(\); \}\}>닫은 탭 다시 열기<\/MenuItem>/);
   // 빈 목록(2026-12 소유자 결정): 새 작업은 목록 위 입구 하나로. 빈 칸에는 같은 단추([새 작업]·[{이름}로 새 작업])를 또 두지 않아요.
-  assert.match(home, /: <div className="side-empty">작업이 없어요\.<\/div>\)/);
+  assert.match(home, /\? <div className="side-empty">작업이 없어요\.<\/div>\n/);
   assert.doesNotMatch(home, /solo-empty-next/);
   // 왼쪽 목록 빈 안내는 어디서나 side-empty 글 + btn sm 하나(Mac 보고 #18): 아이콘·굵은 제목 없이 글 두 줄
   const empty = home.slice(home.indexOf('<div className="side-empty side-first">'), home.indexOf('</div>); })())}'));

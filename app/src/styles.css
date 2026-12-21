@@ -56,7 +56,7 @@ input[type="date"]:enabled::-webkit-calendar-picker-indicator { cursor: pointer;
    열리는 파일·이미지 미리보기에만 남아요. 위 규칙과 같은 :where 무게라 뒤에 둔 이 줄이 이겨요(사용할 수 없음·처리 중 커서는 그대로). */
 /* 아이콘만 있는 단추는 모두 기본 화살표(.icon-btn 과 같게): 막대·접기·⋯·닫기(×)·지우기·새로 고침 */
 :where(.rail-btn, .icon-btn, .space-switch, .room-more, .side-label-add, .side-group-add, .space-group-fold, .toast-x, .modal-x,
-  .bar-close, .side-find-clear, .attach-x, .link-chip-x, .stage-x, .saved-account-remove, .mode-refresh, .preset-card-more) { cursor: default; }
+  .bar-close, .attach-x, .link-chip-x, .stage-x, .saved-account-remove, .mode-refresh, .preset-card-more) { cursor: default; }
 .drag { -webkit-app-region: drag; }
 .no-drag, .drag button, .drag input, .drag a { -webkit-app-region: no-drag; }
 .mono { font-family: var(--mono); font-size: .93em; }
@@ -2658,11 +2658,6 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
   .ai-entry-box[data-kind="me"] > :is(.ai-me-wrap, .ai-me-files, .ai-me-quotes) { max-width: 94%; }
   .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 1.3em; }
 }
-
-/* 세션 내용 찾기(#5b): 목록 줄의 맞는 구절과 읽는 중 안내 */
-.solo-row-hit { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; font-size: var(--fs-meta); color: var(--sub); }
-.solo-row-hit > span { white-space: nowrap; overflow: hidden; min-width: 0; }
-.solo-content-note { display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: var(--fs-meta); color: var(--sub); }
 
 /* 홈 세션 이어 쓰기 창(채널 내 AI 의 더 보기 메뉴) */
 .adopt-search { margin: 0 0 8px; }

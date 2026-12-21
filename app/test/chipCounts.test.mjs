@@ -32,8 +32,9 @@ test('검색 중이면 찾은 작업만 셈(칩 수 = 그 칩을 고르면 보�
 
 test('Mac: 고른 칩에만 수, 고르지 않은 칩은 아이콘만(이름 글자 없음)·말풍선과 읽기 이름에 "Codex · 작업 61개", 수는 검색 결과 기준', () => {
   const home = read('src/components/Home.jsx');
-  assert.match(home, /const counts = useMemo\(\(\) => platformCounts\(matched\), \[matched\]\);/);
-  assert.match(home, /const filtered = useMemo\(\(\) => \(agent \? matched\.filter\(\(r\) => historyAgent\(r\) === agent\) : matched\), \[matched, agent\]\);/);
+  // 목록 위 찾기 칸이 없어(찾기는 ⌘K, 2026-12-21) 수는 목록 전체 기준
+  assert.match(home, /const counts = useMemo\(\(\) => platformCounts\(rows\), \[rows\]\);/);
+  assert.match(home, /const filtered = useMemo\(\(\) => \(agent \? rows\.filter\(\(r\) => historyAgent\(r\) === agent\) : rows\), \[rows, agent\]\);/);
   assert.match(home, /<span className="solo-chip-nm">전체<\/span><span className="solo-chip-n" aria-hidden="true">\{num\(counts\.all\)\}<\/span>/);
   assert.match(home, /const n = counts\.by\.get\(id\) \|\| 0;/);
   assert.match(home, /aria-pressed=\{agent === id\} aria-label="\{name\} · 작업 \{n\}개"/);

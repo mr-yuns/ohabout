@@ -126,13 +126,11 @@ test('내 AI 입력칸: /명령·@ 자동완성이 combobox 로 목록과 고른
 
 // ---------- 7. 대화 내용 검색 진행
 
-test('홈 내용 검색: 진행 숫자는 실시간 영역에서 빼고, 다 읽었을 때 한 번만 알림', () => {
-  // 2026-11 불러오기 표시 통일: 옛 .part-spin 대신 하나뿐인 스피너(.spin.sm)
-  assert.match(home, /\{content\?\.busy && hits && <div className="solo-content-note"><i className="spin sm" aria-hidden="true" \/>기록을 읽는 중/);
-  assert.ok(!/solo-content-note" role="status"/.test(home));
-  assert.match(home, /if \(busy \|\| !content\) setReadNote\(''\);/);
-  assert.match(home, /else if \(readBusy\.current && content\) setReadNote\('기록을 다 읽었어요\. 내용이 맞는 작업 [^']*개를 찾았어요\.'\);/);
-  assert.match(home, /<LiveNote text=\{readNote\} \/>/);
+test('내용 검색(⌘K 의 에이전트 작업 묶음, 2026-12-21): 진행 숫자·글 없이 통합 검색창 아래 막대 하나, 화면 읽기는 위 막대의 알림 한 줄', () => {
+  assert.ok(!/solo-content-note|기록을 읽는 중|setReadNote|LiveNote/.test(home));
+  const pal = readKoSource(new URL('../src/dialogs/SearchPalette.jsx', import.meta.url), 'utf8');
+  assert.match(pal, /const barOn = useShownWhile\(useBusyNow\(\) \|\| !!\(content\?\.busy && contentHits\)\);/);
+  assert.match(readKoSource(new URL('../src/components/TopBar.jsx', import.meta.url), 'utf8'), /role="status">\{busy \? '새로고침하는 중' : ''\}/);
 });
 
 // ---------- 8. 라디오 묶음
@@ -215,8 +213,7 @@ test('홈: 이름이 상태로 바뀌는 접기·펼치기 단추에는 aria-pre
   assert.ok(!/<IconButton label=\{label\}[^>]*aria-pressed/.test(app));
 });
 
-test('홈: 한글을 조합하는 중의 Esc 는 검색어 지우기·이름 바꾸기 취소를 하지 않음', () => {
-  assert.match(home, /if \(e\.key !== 'Escape' \|\| e\.nativeEvent\.isComposing \|\| e\.nativeEvent\.keyCode === 229 \|\| !query\) return; e\.stopPropagation\(\); setQuery\(''\);/);
+test('홈: 한글을 조합하는 중의 Esc 는 이름 바꾸기 취소를 하지 않음(목록 찾기 칸은 없앰, 2026-12-21)', () => {
   assert.match(home, /if \(e\.key === 'Escape' && !e\.nativeEvent\.isComposing && e\.nativeEvent\.keyCode !== 229\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); finish\(false\); \}/);
 });
 

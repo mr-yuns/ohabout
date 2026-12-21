@@ -189,18 +189,22 @@ export default {
     group: {
       channel: 'Channels',
       dm: 'Direct messages',
+      agent: 'Agent tasks',
     },
     dialog: {
       thread: 'Search in thread',
       room: 'Search messages',
+      agent: 'Search agent tasks',
       all: 'Search',
     },
     input: {
       thread: "Search this thread's original message and replies",
       room: 'Search messages',
+      agent: 'Search by task name or task history',
       label: {
         thread: 'Thread search',
         room: 'Message search',
+        agent: 'Task search',
         all: 'Search',
       },
     },
@@ -226,6 +230,8 @@ export default {
     what: {
       channel: 'channels',
       dm: 'direct messages',
+      agent: 'agent tasks',
+      bot: 'service bots',
     },
     notFound: "Couldn't find messages. {why}",
     disconnected: "You're disconnected from the server.",
@@ -238,6 +244,7 @@ export default {
     latest40: 'Showing only the latest 40. Try a more specific search.',
     hintRoom: (p) => `Type at least two characters to search ${p.room}.`,
     hintAll: 'Type at least two characters to search message contents too.',
+    hintAgent: 'Type at least two characters to search task history too.',
     searching: 'Searching',
     noResult: 'No results for "{q}".',
     onlyReceived: ' Only messages received since the app was opened are searched.',

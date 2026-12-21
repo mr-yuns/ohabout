@@ -110,11 +110,8 @@ body.work-resizing-rows .app, body.work-resizing-rows .app * { cursor: row-resiz
 .list-head .side-title { position: relative; }
 .list-swap-old { position: absolute; left: 0; top: 50%; transform: translateY(-50%); pointer-events: none; white-space: nowrap; animation: m-out var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 .list-swap-new { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
-.side-find { position: relative; }
-.side-find > .list-swap-old { left: 31px; font-size: var(--fs-meta); color: var(--sub); }
-.side-find:has(> .list-swap-old) > .kbds { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 @keyframes list-rise { from { opacity: 0; transform: translateY(5px); } }
-:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .solo-actions, .side-jumps, .solo-list-foot) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
+:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .split-handle, .solo-actions, .side-jumps, .solo-list-foot) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .list-swap-old, .list-swap-new, :is(.sidebar, .solo-list).list-swap-in > * { animation: none !important; } }
 
 /* 빈 채팅 책상의 숨은 에이전트 대화 표시: 탭 줄 자리(높이 40) 오른쪽에 같은 모양으로 */
@@ -136,7 +133,6 @@ body.work-resizing-rows .app, body.work-resizing-rows .app * { cursor: row-resiz
 .chat-desk .desk-canvas > .chat-pane:has(> .pane.float) { z-index: 25; overflow: visible; } /* 옆 칸 칸 위로 겹쳐 뜨므로 그 칸을 이웃 칸보다 위에 */
 
 /* 둘째 칸 안(슬롯의 좌 2·우 8 여백 안쪽 226px)은 검색칸·새 작업 단추·칩 줄·작업 줄이 모두 같은 폭으로 꽉 차요. */
-.app > .sidebar.list-slot > .solo-list .side-find.solo-find { margin-inline: 0; margin-bottom: 8px; } /* 검색칸과 [새 작업]의 좌우 끝선을 맞춰요(선택자가 맞지 않아 검색칸만 8px 안쪽에 있었음) */
 .app > .sidebar.list-slot > .solo-list .solo-new2 { margin-inline: 0; }
 .app > .sidebar.list-slot > .solo-list .solo-strip { margin-inline: 0; }
 .app > .sidebar.list-slot > .solo-list .solo-rows { padding-left: 0; }

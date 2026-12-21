@@ -169,11 +169,9 @@
 @keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
 .row-enter { animation: row-in 240ms cubic-bezier(.2, .7, .3, 1) both; animation-delay: calc(var(--enter-i, 0) * 35ms); }
 @media (prefers-reduced-motion: reduce) { .row-enter { animation: none; } }
-/* 에이전트 목록(Mac)을 다시 읽는 동안의 막대 자리: 머리 줄(.solo-list-head) 바로 다음에 두고 위로 2px 겹쳐 자리를 차지하지 않아요.
-   머리 높이가 바뀌어도(큰 글씨 등) 따라가요. 나타나는 때(300ms 지연·500ms 최소)는 Home.jsx 의 barShown(useShownWhile)이 정해요.
+/* 목록을 다시 읽는 동안의 막대는 목록 머리가 아니라 통합 검색창 아래 가장자리 하나예요(shell.css 의 .tb-cmd > .tb-load, lib/busyBar.js).
    꺼진 동안은 흐름을 멈춰, 흐려질 때 끝까지 달리지 않고 그 자리에서 사라져요. */
-.solo-list > .load-bar { flex: none; margin: -2px 14px 0; z-index: 2; }
-.solo-list > .load-bar:not(.on)::after { animation-play-state: paused; }
+.tb-load:not(.on)::after { animation-play-state: paused; }
 
 /* ---------- 바뀌는 표시 ---------- */
 /* 안 읽은 수 배지: 그린 뒤에 생기거나 숫자가 바뀌면 살짝 커지며 나타납니다(처음 그릴 때는 그대로, Sidebar.jsx 의 tick). 탭의 안 읽은 수도 생길 때 같게. */

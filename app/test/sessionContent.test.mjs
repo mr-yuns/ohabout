@@ -129,10 +129,14 @@ test('연결: 홈 실행부가 색인을 지우는 때(로그아웃·삭제), IP
   assert.match(solo, /this\.content\?\.remove\(c\.ai, c\.sessionId\);/);
   const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /handle\('solo:contentSearch'/);
+  // 대화 내용 찾기는 ⌘K 의 '에이전트 작업' 묶음(2026-12-21 소유자: 목록 위 찾기 칸 없음): 찾은 구절을 보이고, 누르면 그 자리로
+  const pal = readKoSource(new URL('../src/dialogs/SearchPalette.jsx', import.meta.url), 'utf8');
+  assert.match(pal, /const run = \(\) => window\.room\.soloContentSearch\(cq\)\.then\(/);
+  assert.match(pal, /<span className="palette-snippet">\{highlight\(hit\.snippet \|\| '', query\)\}<\/span>/);
+  assert.match(pal, /onAgent\?\.\(it\.row, it\.hit \? \{ key: it\.row\.key, entryId: it\.hit\.entryId, query, n: Date\.now\(\) \} : null\)/);
   const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
-  assert.match(home, /기록을 읽는 중/);
-  assert.match(home, /className="solo-row-hit"/);
-  assert.match(home, /onJump\?\.\(h \? \{ key: row\.key, entryId: h\.entryId/);
+  assert.match(home, /useEffect\(\(\) => \{ if \(homeJumpRef\) homeJumpRef\.current = setJump; \}\);/);
+  assert.doesNotMatch(home, /solo-row-hit|soloContentSearch/);
   const chat = readKoSource(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /data-eid=\{e\.id\}/);
   assert.match(chat, /target: jump\.entryId/);

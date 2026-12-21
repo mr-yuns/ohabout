@@ -40,7 +40,7 @@ test('내 AI가 일할 수 없는 이유는 끊긴 조각("…없어서")이 아
 test('대화에서 찾기(⌘F·머리 줄 돋보기): 그 대화 범위(room: true)로 찾고, 범위 칩을 지우면 전체 검색', () => {
   const p = read('src/dialogs/SearchPalette.jsx');
   assert.match(p, /inRoom \? \{ roomId: roomScope\.roomId, room: true \} : undefined/);
-  assert.match(p, /if \(e\.key === 'Backspace' && inRoom && !q\) \{ e\.preventDefault\(\); widen\(\); return; \}/);
+  assert.match(p, /if \(e\.key === 'Backspace' && \(inRoom \|\| inAgents\) && !q\) \{ e\.preventDefault\(\); widen\(\); return; \}/);
   const room = read('src/components/Room.jsx');
   assert.match(room, /<IconButton label="메시지 검색" shortcut="⌘F" onClick=\{onSearch\}>/);
   assert.match(room, /if \(onSearch && e\.metaKey && !e\.altKey && !e\.shiftKey && !e\.ctrlKey && e\.code === 'KeyF'/);

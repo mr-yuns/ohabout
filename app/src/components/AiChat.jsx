@@ -13,6 +13,7 @@ import React, { memo, useCallback, createContext, useContext, useEffect, useId, 
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
+import { useBusyHold } from '../lib/busyBar.js';
 import AiOptionsPanel, { effortOf, keepPanelOpen, reopenPending, takePanelOpen } from './AiOptionsPanel.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
 import { roomKind, roomWord, shareLabel } from '../../core/roomTerms.mjs';
@@ -1275,6 +1276,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   useEffect(() => { onBlank?.(blank); }, [blank]); // eslint-disable-line react-hooks/exhaustive-deps
   // 새 작업 시작 화면: 작업 폴더 칩(startTop)만 입력칸 위 밖에 두고, 플랫폼·모델·승인 방식은 입력칸 안의 칩으로 골라요(2026-12-15 소유자 결정).
   const skelShown = useShownWhile(blank && !loaded, { min: 0 });
+  useBusyHold(blank && !loaded); // 기록을 처음 받는 동안: 뼈대와 함께 통합 검색창 아래 막대(lib/busyBar.js)
   useEffect(() => {
     if (!working || nextRequest || enqueuePending.current?.scopeKey !== scopeKey) enqueuePending.current = null;
   }, [working, nextRequest, scopeKey]);
