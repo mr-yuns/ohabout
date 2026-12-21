@@ -47,6 +47,8 @@ import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
 import { knowsMember } from '@app/lib/spaces.js';
 import { applyMessageCreated } from '@app/lib/roomListEvents.js';
+import { clearReadSent, onReadDone, threadViewNow } from './roomRead.js';
+import { listAction, loadListGuarded } from './roomListSync.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
 import { pushRoute } from './pushRoute.js';
@@ -290,11 +292,17 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   useEffect(() => { onLanguage(language); }, [language, onLanguage]);
 
   // ---------- 목록과 내 차례
+  // 사건으로 목록을 직접 고친 횟수: 받는 동안 고쳤으면 그 응답이 방금 반영한 것을 덮을 수 있어 한 번 더 받아요.
+  const listEdits = useRef(0);
+  const loadListRef = useRef(null);
   const loadList = useCallback(async () => {
     try {
-      const [s, r] = await Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]);
-      setSpaces(s.spaces || []);
-      setRooms(shownRooms(r.rooms || [], tNow));
+      await loadListGuarded({
+        fetchAll: () => Promise.all([room.api('GET', '/api/spaces'), room.api('GET', '/api/rooms')]),
+        edits: () => listEdits.current,
+        commit: ([s, r]) => { setSpaces(s.spaces || []); setRooms(shownRooms(r.rooms || [], tNow)); },
+        again: () => setTimeout(() => loadListRef.current?.(), 600),
+      });
       setListState({ loading: false, problem: '' });
       return true;
     } catch (e) {
@@ -302,6 +310,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       return false;
     }
   }, [room]);
+  loadListRef.current = loadList;
   const loadTurn = useCallback(async () => {
     const request = ++turnRequest.current;
     try {
@@ -329,24 +338,18 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     refreshAll();
     setAsks(room.keyAsks());
     let timer = null;
+    const missed = new Set(); // 목록에 없어 한 번 다시 받은 방
     const soon = () => { clearTimeout(timer); timer = setTimeout(loadList, 600); };
     const onEvent = (m) => {
       // 대화방 게임: 공개 상태·본인 몫은 화면 메모리의 보관소(@app/lib/games.js)에만 둬요(이 폰의 대화 사본·알림에 쓰지 않음).
       if (m?.type === 'event' && applyGameEvent(m.event, m.data)) return;
-      if (['rooms.changed', 'spaces.changed', 'read', 'room.prefs', 'hello', 'blocks.changed'].includes(m?.type)) soon();
-      if (m?.type === 'event' && ['member.changed', 'room.changed'].includes(m.event)) soon();
-      // 새 글은 목록을 다시 받지 않고 사건 내용으로 바로 고쳐요(Mac 과 같은 lib/roomListEvents.js). 목록에 없는 방(막 들어온 방 등)이면 다시 받아요.
-      if (m?.type === 'event' && m.event === 'message.created') {
-        const rid = Number(m.roomId || m.data?.roomId);
-        if (!roomsRef.current.some((r) => r.id === rid)) soon();
-        else {
-          const top = stackRef.current.at(-1);
-          const watching = top?.kind === 'thread' && Number(top.params?.roomId) === rid && Number(top.params?.threadId) === Number(m.data?.threadId);
-          setRooms((list) => applyMessageCreated(list, rid, m.data, room.user?.id, { watching }));
-        }
+      // 목록을 다시 받을지·사건 내용으로 바로 고칠지는 listAction 이 정해요(ui/roomListSync.js).
+      const action = listAction(m, { rooms: roomsRef.current, view: threadViewNow(), backgrounded: !!room.backgrounded, missed });
+      if (action.soon) soon();
+      if (action.apply) {
+        listEdits.current += 1;
+        setRooms((list) => applyMessageCreated(list, action.apply.rid, action.apply.data, room.user?.id, { watching: action.apply.watching }));
       }
-      // 안 읽은 글이 있는 방에서 글이 지워지거나 고쳐지면(멘션이 빠짐) 수를 서버에서 다시 받아요(Mac 과 같은 규칙).
-      if (m?.type === 'event' && m.event === 'message.updated' && roomsRef.current.find((r) => r.id === Number(m.roomId || m.data?.roomId))?.unread > 0) soon();
       // 내가 아는 구성원 목록에 없는 사람이 접속했으면(방금 승인·합류한 사람) 워크스페이스 목록을 다시 읽어요(Mac App.jsx 와 같은 knowsMember).
       if (m?.type === 'presence' && m.online && m.userId && !knowsMember(spacesRef.current, m.userId)) soon();
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
@@ -371,10 +374,17 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     };
     // 열쇠를 새로 받으면 목록과 내 차례(질문·판정 제목)를 다시 풀어 옵니다.
     const onKeys = () => { soon(); loadTurn(); };
+    // 이 폰이 보낸 읽음이 서버에 닿으면 그 방의 안 읽음·멘션을 그 자리에서 지워요(맨 아래까지 받은 방 본문만, 아니면 다시 받아요).
+    const offRead = onReadDone((roomId, threadId, complete) => {
+      if (threadId) return;
+      if (!complete) { soon(); return; }
+      listEdits.current += 1;
+      setRooms((list) => list.map((r) => (r.id === Number(roomId) && (r.unread || r.mentions) ? { ...r, unread: 0, mentions: 0 } : r)));
+    });
     room.on('event', onEvent);
     room.on('notify', onNotify);
     room.on('keys', onKeys);
-    return () => { clearTimeout(timer); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
+    return () => { clearTimeout(timer); offRead(); clearReadSent(); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
   }, [phase, room, refreshAll, loadList, loadTurn, loadOrg, toast]);
 
   // ---------- 이동

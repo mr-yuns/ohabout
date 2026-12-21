@@ -5,6 +5,7 @@ import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 // 쓰기(멘션·사진·파일), 길게 눌러 메뉴(반응·답글·답장·복사), 왼쪽으로 밀어 답장, 스레드, 판정, 나에게 온 질문에 직접 답하기.
 // 채널이면 머리줄 오른쪽에 "내 AI에게 묻기"(채널 AI 화면, 실행은 내 Mac).
 import { topRow } from './topRow.js';
+import { readDone, readKey, sendRead, setThreadView } from './roomRead.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
@@ -205,8 +206,15 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     if (!visible.current || room.backgrounded || !last || last <= lastRead.current) return;
     lastRead.current = last;
     const path = threadId ? `/api/rooms/${roomId}/threads/${threadId}/read` : `/api/rooms/${roomId}/read`;
-    room.api('POST', path, { lastId: last }).catch(() => {});
+    // 보낸 읽음은 기억해 두어 서버가 되돌려 보내는 read 사건에 목록을 다시 받지 않고, 닿으면 목록의 안 읽음을 그 자리에서 고쳐요(Mac 과 같음).
+    sendRead(readKey(roomId, threadId), last, () => room.api('POST', path, { lastId: last }), () => readDone(roomId, threadId, !threadId && !newer.current));
   }, [room, roomId, threadId]);
+
+  // 스레드 화면: 지금 맨 아래를 보고 있는지(그 스레드의 새 댓글을 안 읽음으로 세지 않으려고, Mac 의 threadAtEnd·창이 앞에 있음과 같은 조건)
+  useEffect(() => {
+    if (!threadId) return undefined;
+    return setThreadView(() => ({ roomId, threadId, atEnd: visible.current && nearBottom.current && !newer.current }));
+  }, [roomId, threadId]);
 
   // 다시 보게 되면(위에 쌓인 화면을 닫음·앱이 앞에 옴) 맨 아래를 보고 있는 동안 온 글을 바로 읽음 처리해요(다른 기기의 점·배지도 함께 꺼짐).
   const shownMessages = useRef(messages);

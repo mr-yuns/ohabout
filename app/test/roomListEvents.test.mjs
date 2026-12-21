@@ -5,7 +5,8 @@ import { applyMessageCreated, byRecent, recentAt } from '../src/lib/roomListEven
 import { bumpsRoom, liveLast } from '../src/lib/roomItems.js';
 import { mentionsMe } from '../src/lib/mentions.js';
 
-// 옮기기 전 App.jsx 의 message.created 목록 반영(그대로 복사한 기준)
+// 옮기기 전 App.jsx 의 message.created 목록 반영(그대로 복사한 기준). 서버와 어긋나던 두 곳만 일부러 고쳤어요:
+// 들어가지 않은 방은 서버처럼 마지막 글이 없고(joined), 이미 판정이 끝난 요청 글(data.decision)은 열린 요청 수에 넣지 않아요.
 const oldRecentAt = (r) => String(r.activeAt ?? r.updatedAt ?? '');
 const oldByRecent = (a, b) => oldRecentAt(b).localeCompare(oldRecentAt(a));
 const oldApply = (list, roomId, data, userId) => list.map((r) => {
@@ -18,8 +19,8 @@ const oldApply = (list, roomId, data, userId) => list.map((r) => {
     ...(bumpsRoom(data.kind) && r.activeAt !== undefined ? { activeAt: data.createdAt } : {}),
     unread: counts ? (r.unread || 0) + 1 : r.unread,
     mentions: counts && mentionsMe(data.meta, userId, data.authorId) ? (r.mentions || 0) + 1 : r.mentions,
-    openRequests: data.kind === 'decision_request' && data.targetUserId === userId ? (r.openRequests || 0) + 1 : r.openRequests,
-    last: ['chat', 'question', 'ai_draft', 'ai_note', 'decision'].includes(data.kind) ? liveLast(data) : r.last,
+    openRequests: data.kind === 'decision_request' && data.targetUserId === userId && !data.decision ? (r.openRequests || 0) + 1 : r.openRequests,
+    last: r.joined && ['chat', 'question', 'ai_draft', 'ai_note', 'decision'].includes(data.kind) ? liveLast(data) : r.last,
   };
 }).sort(oldByRecent);
 
@@ -37,14 +38,16 @@ test('Mac 의 옛 인라인 로직과 같은 결과(종류·글쓴이·멘션·�
   const kinds = ['chat', 'question', 'ai_draft', 'ai_note', 'decision', 'decision_request', 'system', 'game'];
   const metas = [{}, { mentions: [ME] }, { mentionAll: true }, { mentions: [3] }];
   let n = 0;
-  for (const kind of kinds) for (const authorId of [ME, 3]) for (const meta of metas) for (const targetUserId of [undefined, ME, 3]) for (const roomId of [1, 2, 3, 4, 99]) {
-    const data = msg({ kind, authorId, meta, targetUserId });
+  for (const kind of kinds) for (const authorId of [ME, 3]) for (const meta of metas) for (const targetUserId of [undefined, ME, 3]) for (const decision of [undefined, { outcome: 'approve' }]) for (const roomId of [1, 2, 3, 4, 99]) {
+    const data = msg({ kind, authorId, meta, targetUserId, decision });
     assert.equal(JSON.stringify(applyMessageCreated(rooms(), roomId, data, ME)), JSON.stringify(oldApply(rooms(), roomId, data, ME)), `${kind} ${authorId} ${JSON.stringify(meta)} ${targetUserId} ${roomId}`);
     n += 1;
   }
-  assert.equal(n, 960);
+  assert.equal(n, 1920);
   assert.deepEqual([...rooms()].sort(byRecent).map((r) => r.id), [...rooms()].sort(oldByRecent).map((r) => r.id));
   assert.equal(recentAt({ updatedAt: 'u' }), 'u');
+  // 같은 시각이면 서버(active_at DESC, id DESC)처럼 방 번호가 큰 방이 위
+  assert.deepEqual([{ id: 1, activeAt: 'x' }, { id: 3, activeAt: 'x' }, { id: 2, activeAt: 'x' }].sort(byRecent).map((r) => r.id), [3, 2, 1]);
 });
 
 test('새 글이 온 방은 위로 오고 안 읽음·멘션·내게 온 요청이 서버 규칙대로 늘어남', () => {
@@ -81,4 +84,16 @@ test('차단한 사람의 글은 목록을 바꾸지 않고, 스레드 댓글은
   assert.equal(applyMessageCreated(rooms(), 1, reply({ followers: [ME], blockedByViewer: true }), ME).find((r) => r.id === 1).unread, 2);
   assert.equal(applyMessageCreated(rooms(), 1, reply({ followers: [ME] }), ME, { watching: true }).find((r) => r.id === 1).unread, 2); // 그 스레드를 보는 중
   assert.equal(applyMessageCreated(rooms(), 3, reply({ followers: [ME] }), ME).find((r) => r.id === 3).unread, 0); // 들어가지 않은 방
+});
+
+test('이미 판정된 요청 글·들어가지 않은 방·미리보기 글 번호(고치거나 지운 글을 알아보는 데 씀)', () => {
+  const closed = applyMessageCreated(rooms(), 4, msg({ kind: 'decision_request', targetUserId: ME, decision: { outcome: 'approve' } }), ME).find((r) => r.id === 4);
+  assert.equal(closed.openRequests, 1);
+  assert.equal(closed.unread, 2); // 안 읽은 글로는 셈
+  const notJoined = applyMessageCreated(rooms(), 3, msg(), ME).find((r) => r.id === 3);
+  assert.equal(notJoined.last, null);
+  assert.equal(notJoined.unread, 0);
+  assert.equal(applyMessageCreated(rooms(), 1, msg(), ME).find((r) => r.id === 1).last.id, 90);
+  const bot = applyMessageCreated(rooms(), 1, msg({ authorIsAi: true, authorBotAlias: '도우미', svcName: 'CI 지킴이' }), ME).find((r) => r.id === 1).last;
+  assert.deepEqual([bot.authorBotAlias, bot.svcName, bot.authorIsAi], ['도우미', 'CI 지킴이', true]);
 });

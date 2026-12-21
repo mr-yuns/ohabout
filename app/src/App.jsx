@@ -143,7 +143,7 @@ import { mentionsMe } from './lib/mentions.js';
 import { editRequest } from './lib/mentionPick.js';
 import { newMessageToast, shouldTellMain } from './lib/newMessage.js';
 import { readTarget } from './lib/roomItems.js';
-import { applyMessageCreated } from './lib/roomListEvents.js';
+import { applyMessageCreated, threadCounts, updateNeedsList } from './lib/roomListEvents.js';
 import { rollbackSent } from './lib/readSent.js';
 import { applyThreadPost, appendPosted, postOutcome, postQuestion } from './lib/postSent.js';
 import { knowsMember } from './lib/spaces.js';
@@ -2229,7 +2229,7 @@ export default function App() {
       if (!cache.has(roomId)) return;
       // 다른 기기에서 내가 이 방을 나감: 기억해 둔 모습을 버립니다(다시 열면 서버가 볼 수 있는지 정함).
       if (event === 'member.changed' && (data.left ?? data.member?.userId) === user.id) return cache.drop(roomId);
-      const counts = !!data?.threadId && !data.blockedByViewer && data.authorId !== user.id && ((data.followers || []).includes(user.id) || mentionsMe(data.meta, user.id, data.authorId));
+      const counts = !!data?.threadId && threadCounts(data, user.id);
       let changed = false;
       cache.update(roomId, (e) => {
         const snap = applyRoomEvent(e.snap, event, data, { atBottom: cache.view(roomId)?.stick !== false, counts });
@@ -2272,8 +2272,12 @@ export default function App() {
       }
       if (roomId !== currentRef.current) {
         cacheEvent(roomId, event, data);
-        // 안 읽은 글이 있는 다른 방에서 글이 지워지거나 고쳐지면(멘션이 빠짐) 사이드바·Dock 의 수를 다시 셉니다(서버가 지운 글·멘션 기준으로 셈).
-        if (event === 'message.updated' && roomsRef.current.find((r) => r.id === roomId)?.unread > 0) refreshRooms();
+      }
+      // 글이 고쳐지거나 지워지면 방 목록을 서버에서 다시 받습니다(서버가 지운 글·멘션 기준으로 셈): 안 읽은 글이 있는 다른 방(멘션이 빠질 수 있음),
+      // 그리고 방 목록 미리보기(마지막 글)가 바로 그 글인 방(보고 있는 방 포함: 고치거나 지운 글이 목록에 남지 않게).
+      if (event === 'message.updated') {
+        const row = roomsRef.current.find((r) => r.id === roomId);
+        if (updateNeedsList(row, data) && (roomId !== currentRef.current || row.last?.id === data.id)) refreshRooms();
       }
       // 스레드 댓글: 방 본문에는 붙이지 않고, 원글의 "댓글 N개"와 열어 둔 스레드만 고칩니다.
       // 안 읽음은 원글을 썼거나 그 스레드에 댓글을 단 사람, 그리고 그 댓글에서 불린 사람에게만 셉니다.
@@ -2286,10 +2290,9 @@ export default function App() {
       }
       if (event === 'message.created' && data.threadId) {
         const t = threadRef.current;
-        const follows = (data.followers || []).includes(user.id) || mentionsMe(data.meta, user.id, data.authorId);
         const watching = roomId === currentRef.current && t?.rootId === data.threadId && !!t.replies && !t.hasNewer && threadAtEnd.current && document.hasFocus() && !document.hidden;
-        const counts = !data.blockedByViewer && data.authorId !== user.id && follows && !watching;
-        if (counts) setRooms((list) => list.map((r) => (r.id === roomId && r.joined ? { ...r, unread: (r.unread || 0) + 1 } : r)));
+        const counts = threadCounts(data, user.id, watching);
+        if (counts) setRooms((list) => applyMessageCreated(list, roomId, data, user.id, { watching }));
         if (roomId !== currentRef.current) return;
         // 원글의 댓글 수·안 읽음을 고치고, 새 답글을 '고치지 않음'으로 기억합니다(roomCache 와 같은 처리: 파일·링크 다시 모으기 판단에 씀).
         setSnap((s) => (s && s.room.id === roomId ? applyRoomEvent(s, event, data, { counts }) : s));
