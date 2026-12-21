@@ -431,7 +431,7 @@ test('예전 DB 를 열어도 새 열이 채워지고 기존 글은 그대로', 
   db.exec("INSERT INTO rooms (title, created_by, created_at, updated_at) VALUES ('옛 방', 1, 't', 't')");
   db.exec("INSERT INTO messages (room_id, kind, author_id, body, created_at) VALUES (1, 'chat', 1, '옛 글', 't')");
   // 새 열을 지워 예전 모양으로 되돌린 뒤 다시 엽니다.
-  db.exec('DROP INDEX messages_question_activity; DROP INDEX messages_thread; DROP INDEX messages_replies; DROP INDEX messages_thread_authors; DROP INDEX rooms_dm; ALTER TABLE messages DROP COLUMN thread_id; ALTER TABLE rooms DROP COLUMN dm_key; ALTER TABLE users DROP COLUMN must_change; ALTER TABLE members DROP COLUMN thread_floor; DROP TABLE reactions; DROP TABLE pins; DROP TABLE room_prefs; DROP TABLE thread_reads;');
+  db.exec('DROP TRIGGER rooms_latest_on_message; DROP INDEX messages_question_activity; DROP INDEX messages_thread; DROP INDEX messages_replies; DROP INDEX messages_thread_authors; DROP INDEX rooms_dm; ALTER TABLE messages DROP COLUMN thread_id; ALTER TABLE rooms DROP COLUMN dm_key; ALTER TABLE users DROP COLUMN must_change; ALTER TABLE members DROP COLUMN thread_floor; DROP TABLE reactions; DROP TABLE pins; DROP TABLE room_prefs; DROP TABLE thread_reads;');
   db.close();
   const again = openDb(path);
   const row = again.prepare('SELECT body, thread_id FROM messages WHERE id = 1').get();

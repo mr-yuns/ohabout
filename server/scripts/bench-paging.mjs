@@ -1,5 +1,6 @@
 // 대규모 목록(페이징 설계 4.3)의 응답 시간·크기와 접속 알림 비용을 잽니다. 임시 DB 에 scale-fixture 자료를 넣고 실제 서버(createRoomServer)에 HTTP·WebSocket 으로 묻습니다.
-//   node --no-warnings scripts/bench-paging.mjs [--scale 1] [--ws 2000] [--toggles 100] [--rounds 3] [--json out.json]
+//   node --no-warnings scripts/bench-paging.mjs [--scale 1] [--ws 2000] [--toggles 100] [--rounds 3] [--paged 1] [--json out.json]
+//   --toggles 0 이면 접속 알림을 재지 않아요. --paged 0 이면 쪽 받기 경로(P2 이후)를 재지 않아요(그 전 서버를 잴 때).
 // 운영 서버·운영 DB 는 건드리지 않습니다(임시 폴더에 만들고 끝나면 지웁니다).
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +17,7 @@ const wsCount = Number(arg('ws', 2000));
 const toggles = Number(arg('toggles', 100));
 const rounds = Number(arg('rounds', 3));
 const jsonOut = arg('json', '');
+const paged = arg('paged', '1') !== '0';
 
 const stats = (times) => {
   const s = [...times].sort((a, b) => a - b);
@@ -78,9 +80,21 @@ try {
   // 3) 방 목록
   await measure('/api/rooms 많이 든 사람', () => '/api/rooms', info.heavy);
   await measure('/api/rooms 보통 사람', () => '/api/rooms', sample.slice(info.heavy.length));
+  if (paged) {
+    // 방 목록 쪽 받기(설계 H4a·6장): 첫 쪽(30개 + 함께 싣는 방 + counts)과 둘째 쪽(30개)
+    const nexts = new Map();
+    for (const u of sample) nexts.set(u, JSON.parse(await get('/api/rooms?limit=30&counts=1', u)).next);
+    const withNext = sample.filter((u) => nexts.get(u));
+    await measure('/api/rooms?limit=30&counts=1 많이 든 사람', () => '/api/rooms?limit=30&counts=1', info.heavy);
+    await measure('/api/rooms?limit=30&counts=1 보통 사람', () => '/api/rooms?limit=30&counts=1', sample.slice(info.heavy.length));
+    await measure(`/api/rooms?limit=30&cursor= 둘째 쪽(${withNext.length}명)`, (u) => `/api/rooms?limit=30&cursor=${encodeURIComponent(nexts.get(u))}`, withNext);
+  }
   // 4) 5,000명 채널 스냅샷
   await measure('/api/rooms/:id 5,000명 채널 스냅샷', () => `/api/rooms/${info.big[0]}`, sample.slice(0, 8));
 
+  if (toggles > 0 && wsCount > 0) await presenceBench();
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ scale, ws: wsCount, toggles, rounds, counts, results }, null, 2));
+  async function presenceBench() {
   // 5) 접속 알림: 소켓 wsCount 개를 열고, 한 사람의 접속 표시를 toggles 번 바꿔 받는 사람 고르기 + 보내기 시간을 재요.
   t0 = performance.now();
   // 한꺼번에 붙으면 듣기 대기열(macOS 기본 128)이 넘쳐 끊기므로 100개씩 붙어요.
@@ -130,7 +144,7 @@ try {
   }
   report(`접속 알림 첫 받는 사람까지(소켓 ${opened.length})`, stats(firsts), '≈ 서버의 받는 사람 고르기 + 보내기');
   report(`접속 알림 모두 받을 때까지(소켓 ${opened.length})`, stats(lasts), `바뀜 한 번에 사건 ${Math.round(got / toggles)}개`);
-  if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ scale, ws: opened.length, toggles, rounds, counts, results }, null, 2));
+  }
 } finally {
   for (const s of sockets) s.terminate();
   if (srv) await srv.close();

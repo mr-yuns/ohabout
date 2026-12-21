@@ -33,6 +33,7 @@ import { acceptedLocale, requestLocale } from './requestLocale.mjs';
 import { LOCALES } from './i18n/packs.mjs';
 import { matchLocale } from './i18n/locale.mjs';
 import { keyedError } from './keyedError.mjs';
+import { decodeCursor, encodeCursor, readLimit, seekSql } from './paging.mjs';
 import koPush from './i18n/ko/push.mjs';
 import { gameName } from './games/index.mjs';
 import { editWindowOpen } from './editRule.mjs';
@@ -671,29 +672,69 @@ const authorVisible = (a, viewer) => `NOT EXISTS (SELECT 1 FROM user_blocks b WH
 // (뒤의 MAX(...) 조건에 이미 들어 있는 조건이라 결과는 같습니다). 내가 그 스레드에 댓글을 달았는지는 messages_thread_authors 로 찾습니다.
 // (SQL 안 설명) 목록 순서: 방 본문(스레드 답글 제외)의 안내 줄(system)이 아닌, 이 사람이 받을 수 있는 마지막 메시지 시각(들어오기 전 질문에 걸린 판정 글은 뺌). 링크·지침·설정·단계를 바꿔도(updated_at 이 바뀌어도) 순서는 그대로입니다(앱의 bumpsRoom 과 같은 규칙).
 // 보관함은 보관한(바꾼) 시각순(하위 조회가 한 번만 돌게 나눠 씀)
-export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.agent AS my_agent, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
-        (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
-        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
-           AND m.user_id IS NOT NULL AND x.id > m.from_id AND ${authorVisible('x', 'm.user_id')} AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = x.id)) AS open_requests,
-        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
-           AND x.author_id != ? AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')} AND ${authorVisible('x', 'm.user_id')}) AS unread,
-        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
-           AND x.author_id != m.user_id AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')}
-           AND ${authorVisible('x', 'm.user_id')} AND (EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id) OR json_extract(x.meta, '$.mentionAll') = 1)) AS mentions,
-        (SELECT COUNT(*) FROM messages x LEFT JOIN thread_reads tr ON tr.user_id = m.user_id AND tr.thread_id = x.thread_id
+// 방 목록 순서의 기준 activeAt: 이 사람이 받을 수 있는 방 본문의 안내 줄이 아닌 마지막 글의 시각(없으면 방을 만든 때).
+// 방마다 적어 둔 마지막 글(rooms.latest_*, db.js migrateRoomLatest)이 이 사람에게 보이면 그 시각을 바로 쓰고(빠른 길),
+// 그 글이 내가 차단한 사람의 글이거나 들어오기 전 질문에 걸린 판정이면 예전 하위 질의를 그대로 돌려요(예외 길). 그래서 값은 예전과 같아요.
+const ROOM_ACTIVE_AT = `CASE WHEN r.latest_id = 0 THEN r.created_at
+          WHEN NOT (r.latest_kind IN ('decision_request', 'decision') AND r.latest_qid BETWEEN 1 AND m.from_id)
+            AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = m.user_id AND b.target_id = r.latest_author) THEN r.latest_at
+          ELSE COALESCE((SELECT x.created_at FROM messages x WHERE x.room_id = r.id AND x.thread_id IS NULL AND ${authorVisible('x', 'm.user_id')} AND x.kind != 'system' AND ${linkedOk('x', 'm.from_id')} ORDER BY x.id DESC LIMIT 1), r.created_at) END`;
+// 방마다의 안 읽은 수·열린 요청 수(아래 ROOMS_SQL 과 쪽 받기의 배지 계산이 같은 식을 써요). ? 는 보는 사람이에요.
+const ROOM_OPEN_REQUESTS = `(SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
+           AND m.user_id IS NOT NULL AND x.id > m.from_id AND ${authorVisible('x', 'm.user_id')} AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = x.id))`;
+const ROOM_UNREAD = `(SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+           AND x.author_id != ? AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')} AND ${authorVisible('x', 'm.user_id')})`;
+const ROOM_THREAD_UNREAD = `(SELECT COUNT(*) FROM messages x LEFT JOIN thread_reads tr ON tr.user_id = m.user_id AND tr.thread_id = x.thread_id
            WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NOT NULL AND x.deleted = 0 AND x.author_id != m.user_id
              AND x.id > m.thread_floor AND x.id > MAX(COALESCE(tr.last_read_id, 0), m.thread_floor) AND x.thread_id > m.from_id AND ${authorVisible('x', 'm.user_id')}
              AND (EXISTS (SELECT 1 FROM messages t WHERE (t.id = x.thread_id OR (t.thread_id = x.thread_id AND t.deleted = 0)) AND t.author_id = m.user_id)
                OR EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id)
-               OR json_extract(x.meta, '$.mentionAll') = 1)) AS thread_unread,
+               OR json_extract(x.meta, '$.mentionAll') = 1))`;
+const ROOM_COLUMNS = `r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.agent AS my_agent, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
+        (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
+        ${ROOM_OPEN_REQUESTS} AS open_requests,
+        ${ROOM_UNREAD} AS unread,
+        (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND m.user_id IS NOT NULL AND x.thread_id IS NULL AND x.id > MAX(m.last_read_id, m.from_id)
+           AND x.author_id != m.user_id AND x.deleted = 0 AND x.kind NOT IN ('decision', 'system') AND ${linkedOk('x', 'm.from_id')}
+           AND ${authorVisible('x', 'm.user_id')} AND (EXISTS (SELECT 1 FROM json_each(x.meta, '$.mentions') j WHERE j.value = m.user_id) OR json_extract(x.meta, '$.mentionAll') = 1)) AS mentions,
+        ${ROOM_THREAD_UNREAD} AS thread_unread,
         (SELECT x.id FROM messages x WHERE x.room_id = r.id ORDER BY x.id DESC LIMIT 1) AS last_id,
-        COALESCE((SELECT x.created_at FROM messages x WHERE x.room_id = r.id AND x.thread_id IS NULL AND ${authorVisible('x', 'm.user_id')} AND x.kind != 'system' AND ${linkedOk('x', 'm.from_id')} ORDER BY x.id DESC LIMIT 1), r.created_at) AS active_at
-      FROM rooms r LEFT JOIN members m ON m.room_id = r.id AND m.user_id = ?
+        ${ROOM_ACTIVE_AT} AS active_at`;
+// 바깥 반복은 내 구성원 줄(members_user)이에요. 예전에는 rooms_space 로 내 공간의 모든 방을 훑고 구성원 줄을 붙였어요(결과는 같음: 예전에도 m.user_id IS NOT NULL 인 줄만 남김).
+// CROSS JOIN 은 SQLite 가 바깥 반복을 members 로 고정하게 하는 쓰임이에요(결과는 JOIN 과 같아요).
+const ROOM_FROM = `FROM members m CROSS JOIN rooms r ON r.id = m.room_id
         LEFT JOIN room_prefs p ON p.room_id = r.id AND p.user_id = ?
-      WHERE m.user_id IS NOT NULL
+      WHERE m.user_id = ?
         AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
-        AND r.archived = ?
-      ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`;
+        AND r.archived = ?`;
+const ROOM_ORDER = `ORDER BY CASE WHEN r.archived = 1 THEN r.updated_at END DESC, active_at DESC, r.id DESC`;
+export const ROOMS_SQL = `SELECT ${ROOM_COLUMNS}
+      ${ROOM_FROM}
+      ${ROOM_ORDER}`;
+// 위와 같은 줄을 방 번호(JSON 배열, 마지막 ?)로 골라 읽어요(쪽 받기의 둘째 단계와 ids=). 순서는 부르는 쪽이 맞춰요.
+export const ROOMS_BY_IDS_SQL = `SELECT ${ROOM_COLUMNS}
+      ${ROOM_FROM}
+        AND r.id IN (SELECT value FROM json_each(?))`;
+// 쪽 받기의 첫 단계: 무거운 값(구성원 수·마지막 글·멘션) 없이 정렬 키와 배지·첫 쪽에 함께 실을 방을 고르는 값만 읽어요.
+const ROOM_STATS_COLUMNS = `r.id, r.kind, r.space_id, r.archived, r.updated_at, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted,
+        ${ROOM_OPEN_REQUESTS} AS open_requests, ${ROOM_UNREAD} AS unread, ${ROOM_THREAD_UNREAD} AS thread_unread, ${ROOM_ACTIVE_AT} AS active_at`;
+export const ROOM_STATS_SQL = `SELECT ${ROOM_STATS_COLUMNS}
+      ${ROOM_FROM}
+      ${ROOM_ORDER}`;
+export const ROOM_STATS_BY_IDS_SQL = `SELECT ${ROOM_STATS_COLUMNS}
+      ${ROOM_FROM}
+        AND r.id IN (SELECT value FROM json_each(?))`;
+// 다음 쪽: 커서 뒤의 정렬 키만 읽어요(?: 보는 사람 셋, 보관 여부, 커서 키…, 개수). 보통 목록은 (activeAt, id), 보관함은 (updated_at, activeAt, id) 내림차순이에요.
+// MATERIALIZED: activeAt 식을 방마다 한 번만 계산해요(펼치면 거르기와 정렬에서 두 번 계산해요).
+const ROOM_KEYS = (archived) => `WITH k AS MATERIALIZED (SELECT r.id, r.updated_at, ${ROOM_ACTIVE_AT} AS active_at
+        FROM members m CROSS JOIN rooms r ON r.id = m.room_id
+        WHERE m.user_id = ?
+          AND r.space_id IN (SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE sm.user_id = ? AND s.deleted_at IS NULL)
+          AND r.archived = ?)
+      SELECT * FROM k WHERE ${archived ? seekSql(['updated_at', 'active_at', 'id'], 'desc') : seekSql(['active_at', 'id'], 'desc')}
+      ORDER BY ${archived ? 'updated_at DESC, ' : ''}active_at DESC, id DESC LIMIT ?`;
+export const ROOM_KEYS_SQL = ROOM_KEYS(false);
+export const ROOM_KEYS_ARCHIVED_SQL = ROOM_KEYS(true);
 // 스레드마다 이 사람이 안 읽은 댓글 수(decorate 의 thread.unread)를 한 번에 셉니다. ?1: [[원글 번호, 이 번호 뒤부터 셈, 따라가는지(1·0)], ...], ?2: 보는 사람.
 // 원글을 썼거나 댓글을 단 사람(따라가는 사람)은 모든 새 댓글을, 그 밖의 사람은 자기를 부른 댓글만 셉니다. 스레드마다 SQL 3개를 부르던 것을 묶었어요(결과는 같음).
 export const THREAD_UNREAD_SQL = `SELECT json_extract(w.value, '$[0]') AS thread_id,
@@ -1143,6 +1184,12 @@ export function createRoomServer({
 
     // 방에 들어오기 전의 글(m.from_id 까지)은 안 읽은 수·열린 요청 수에 넣지 않습니다(그 글은 이 사람에게 주지 않음).
     rooms: db.prepare(ROOMS_SQL),
+    roomsByIds: db.prepare(ROOMS_BY_IDS_SQL),
+    roomStats: db.prepare(ROOM_STATS_SQL),
+    roomStatsByIds: db.prepare(ROOM_STATS_BY_IDS_SQL),
+    roomKeys: db.prepare(ROOM_KEYS_SQL),
+    roomKeysArchived: db.prepare(ROOM_KEYS_ARCHIVED_SQL),
+    myRoomCount: db.prepare('SELECT COUNT(*) AS n FROM members WHERE user_id = ?'),
     lastMessages: db.prepare(LAST_MESSAGES_SQL),
     room: db.prepare('SELECT * FROM rooms WHERE id = ?'),
     updateRoom: db.prepare('UPDATE rooms SET title = ?, description = ?, kind = ?, visibility = ?, stage = ?, stages = ?, archived = ?, updated_at = ? WHERE id = ?'),
@@ -5166,7 +5213,10 @@ export function createRoomServer({
   }
 
   function roomsFor(user, archived) {
-    const rows = q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0);
+    return roomsOut(user, q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0));
+  }
+  // ROOMS_SQL(·ROOMS_BY_IDS_SQL) 줄을 방 목록 응답 줄로 바꿔요.
+  function roomsOut(user, rows) {
     // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다(방마다 묻지 않고 한 번에).
     const lasts = new Map(q.lastMessages.all(JSON.stringify(rows.filter((r) => r.my_ai).map((r) => [r.id, r.my_from_id || 0])), user.id).map((m) => [m.room_id, m]));
     return rows.map((r) => {
@@ -5188,6 +5238,97 @@ export function createRoomServer({
         last: last ? (() => { const out = rowMessage(last); return { ...out, ...(last.author_is_ai && last.author_bot_alias && !out.meta?.svcBot ? { authorBotAlias: last.author_bot_alias } : {}) }; })() : null,
       };
     });
+  }
+
+  // 방 목록 쪽 받기(GET /api/rooms?limit=&cursor=&counts=1, 설계 H4a·6장). 옛 앱은 매개변수를 보내지 않아 roomsFor 로 예전 그대로 받아요.
+  // - 순서는 예전과 같아요: 보통 목록은 (activeAt, id), 보관함은 (updated_at, activeAt, id) 내림차순이에요.
+  // - 첫 쪽(cursor 없음)은 맨 앞 limit 개에 더해, 그 뒤의 방 가운데 즐겨찾기·안 읽은 글(스레드 포함, 멘션도 여기에 듦)·내 판정을 기다리는 요청이 있는 방을 함께 실어요
+  //   (화면 위쪽 묶음과 배지에 바로 필요해서). 다음 쪽부터는 그런 방을 빼고 이어요. 그래서 바뀌는 것이 없으면 쪽을 끝까지 이은 것이 전체 목록과 같고 겹치지 않아요.
+  //   보관함에는 함께 싣는 방이 없어요(배지에 쓰지 않음).
+  // - 쪽 사이에 방의 상태가 바뀌면(읽음·새 글) 겹치거나(앱 pager 가 id 로 합침) 실시간 사건으로 고쳐져요. 새 글이 온 방은 맨 앞으로 오므로 사건으로 받아요.
+  // - 첫 쪽에 counts=1 이면 막대·공간 배지 수를 줘요(앱 badgeCount·railCounts·spaceBadges 와 같은 규칙, 방해 금지 같은 설정은 앱이 곱해요).
+  const ROOM_PAGE_MAX = 100; // 사람이 스크롤하는 목록(설계 6장): 앱 기본 30, 서버 최대 100
+  const ROOM_PAGE_DEFAULT = 30;
+  const ROOM_IDS_MAX = 100;
+  const roomExtra = (r) => !!r.favorite || r.unread + r.thread_unread > 0 || r.open_requests > 0;
+  function roomsPage(user, { archived, limit, cursor, counts }) {
+    const me = user.id;
+    const arch = archived ? 1 : 0;
+    const scope = archived ? 'rooms:1' : 'rooms:0';
+    const keyOf = (r) => (archived ? [r.updated_at, r.active_at, r.id] : [r.active_at, r.id]);
+    const after = decodeCursor(cursor, scope, archived ? ['str', 'str', 'int'] : ['str', 'int']);
+    let picked;
+    let hasMore;
+    let badges = null;
+    let fullRows = null; // 이미 ROOMS_SQL 의 줄이면(방이 적은 사람) 다시 읽지 않아요
+    if (!after) {
+      // 방이 쪽 크기의 3배 이하인 사람은 전체 줄을 한 번에 읽는 쪽이 가벼워요(가벼운 값 → 고른 줄 다시 읽기는 거의 같은 일을 두 번 해요).
+      // 두 길의 줄 모양·값은 같아요(같은 식, test/roomsPaging.test.js). 많이 든 사람은 가벼운 값만 모두 읽고 고른 줄만 다시 읽어요.
+      const small = q.myRoomCount.get(me).n <= limit * 3;
+      const all = small ? q.rooms.all(me, me, me, me, me, arch) : q.roomStats.all(me, me, me, me, me, arch);
+      const top = all.slice(0, limit);
+      const rest = all.slice(limit);
+      const extras = archived ? [] : rest.filter(roomExtra);
+      hasMore = extras.length < rest.length;
+      picked = { rows: [...top, ...extras], last: top.at(-1) };
+      if (small) fullRows = picked.rows;
+      if (counts) badges = roomCounts(user, all);
+    } else {
+      // 커서 뒤의 키를 묶음으로 읽고, 함께 싣는 방(지금 기준)을 빼며 limit+1 개를 모아요(남는 한 줄로 더 있는지 알아요).
+      const keys = archived ? q.roomKeysArchived : q.roomKeys;
+      const size = limit + 1 + 32;
+      const out = [];
+      let from = after;
+      for (;;) {
+        const chunk = keys.all(me, me, arch, ...from, size);
+        const extra = archived || !chunk.length ? new Set()
+          : new Set(q.roomStatsByIds.all(me, me, me, me, me, arch, JSON.stringify(chunk.map((r) => r.id))).filter(roomExtra).map((r) => r.id));
+        for (const r of chunk) if (!extra.has(r.id) && out.length <= limit) out.push(r);
+        if (out.length > limit || chunk.length < size) break;
+        from = keyOf(chunk.at(-1));
+      }
+      hasMore = out.length > limit;
+      const rows = out.slice(0, limit);
+      picked = { rows, last: rows.at(-1) };
+    }
+    if (!fullRows) {
+      const full = new Map(q.roomsByIds.all(me, me, me, me, me, arch, JSON.stringify(picked.rows.map((r) => r.id))).map((r) => [r.id, r]));
+      fullRows = picked.rows.map((r) => full.get(r.id)).filter(Boolean);
+    }
+    const rooms = roomsOut(user, fullRows);
+    return { rooms, next: hasMore && picked.last ? encodeCursor(scope, keyOf(picked.last)) : null, hasMore: !!(hasMore && picked.last), ...(badges ? { counts: badges } : {}) };
+  }
+  // 막대 배지(home·channel·dm)와 공간 배지(bySpace): 앱의 badgeCount·railCounts(navLists.js)·spaceBadges(spaces.js)를 그대로 옮겼어요.
+  // 방해 금지·배지 끄기 같은 기기 설정은 앱이 곱해요. 1:1 대화는 여러 공간에 보일 수 있어 전체 워크스페이스에만 세요.
+  function roomCounts(user, rows) {
+    const spaces = q.mySpaces.all(user.id);
+    const homeId = spaces.find((sp) => sp.is_default)?.id;
+    const bySpace = {};
+    for (const sp of spaces) bySpace[sp.id] = { unread: 0, waiting: 0 };
+    const out = { home: 0, channel: 0, dm: 0, bySpace };
+    for (const r of rows) {
+      const unread = r.unread + r.thread_unread;
+      const badge = (!r.archived && !r.muted ? unread : 0) + (r.open_requests || 0);
+      const dm = isDm(r);
+      out.home += badge;
+      out[dm ? 'dm' : 'channel'] += badge;
+      const b = bySpace[dm ? homeId : r.space_id];
+      if (b) {
+        b.unread += r.muted ? 0 : unread;
+        b.waiting += r.open_requests || 0;
+      }
+    }
+    return out;
+  }
+  // 받은 범위 밖 방의 줄(이름 찾기·알림): ids=1,2,3(최대 100). 내가 구성원인 방만, 보관한 방도 함께 줘요. 순서는 받은 번호 순서예요.
+  function roomsByIds(user, raw) {
+    const parts = String(raw).split(',');
+    if (parts.length > ROOM_IDS_MAX || parts.some((x) => !/^[1-9][0-9]{0,15}$/.test(x) || !Number.isSafeInteger(Number(x)))) throw new HttpError(400, 'bad_rooms', 'errors.bad_rooms');
+    const ids = [...new Set(parts.map(Number))];
+    const me = user.id;
+    const json = JSON.stringify(ids);
+    const rows = new Map([0, 1].flatMap((arch) => q.roomsByIds.all(me, me, me, me, me, arch, json)).map((r) => [r.id, r]));
+    return roomsOut(user, ids.map((id) => rows.get(id)).filter(Boolean));
   }
 
   // ---------- 내 차례·판정 기한 ----------
@@ -7799,7 +7940,18 @@ export function createRoomServer({
 
     R('GET', '/api/rooms', (req, b, p, url) => {
       const user = auth(req);
-      const out = { rooms: roomsFor(user, url.searchParams.get('archived') === '1') };
+      const sp = url.searchParams;
+      const archived = sp.get('archived') === '1';
+      let out;
+      // 새 매개변수(limit·cursor·counts·ids)가 없으면 예전과 같은 응답이에요(옛 앱).
+      if (sp.has('ids')) {
+        if (sp.has('limit') || sp.has('cursor') || sp.has('counts')) throw new HttpError(400, 'bad_page', 'errors.bad_page');
+        out = { rooms: roomsByIds(user, sp.get('ids')) };
+      } else if (sp.has('limit') || sp.has('cursor') || sp.has('counts')) {
+        const limit = readLimit(sp, { def: ROOM_PAGE_DEFAULT, max: ROOM_PAGE_MAX });
+        const cursor = sp.get('cursor');
+        out = roomsPage(user, { archived, limit, cursor, counts: sp.get('counts') === '1' && !cursor });
+      } else out = { rooms: roomsFor(user, archived) };
       if (user.is_admin) out.pendingUsers = q.pendingUsers.get().n; // 관리자에게 승인 대기 수를 함께 알려 줍니다.
       return out;
     }),

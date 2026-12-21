@@ -769,6 +769,7 @@ export function openDb(path) {
     db.exec('ALTER TABLE rooms ADD COLUMN ai_guide_key INTEGER NOT NULL DEFAULT 0');
     db.exec("UPDATE rooms SET ai_guide = ''");
   }
+  migrateRoomLatest(db, rcols);
   // 판정 요청과 질문만 훑는 조회("내 차례", 기한 알림)가 메시지 전체를 읽지 않게 합니다.
   db.exec("CREATE INDEX IF NOT EXISTS messages_requests ON messages(room_id, id) WHERE kind = 'decision_request'");
   db.exec(`CREATE INDEX IF NOT EXISTS messages_requests_by_question ON messages(room_id, json_extract(meta, '$.questionId'), id)
@@ -1699,6 +1700,43 @@ export const DEFAULT_SPACE_NAME = '전체 워크스페이스'; // hangul-ok: 저
 
 // 팀 공간: 공간이 없던 DB 를 열면 "전체 공간"을 만들고 기존 사용자와 방(1:1 대화 포함)을 모두 그 안으로 옮깁니다.
 // 여러 번 열어도 결과가 같습니다(빠진 것만 채움). 중간에 실패하면 아무것도 바꾸지 않습니다.
+// 방 목록(GET /api/rooms)의 activeAt 을 보는 사람마다 하위 질의로 찾지 않게, 방마다 "방 본문의 안내 줄이 아닌 마지막 글"을 적어 둬요(설계 H4a).
+//   latest_id: 그 글 번호(없으면 0), latest_at·latest_author·latest_kind: 그 글의 시각·글쓴이·종류,
+//   latest_qid: 판정 요청·판정이면 걸린 질문 번호(meta.questionId, 없거나 meta 가 JSON 이 아니면 0), 그 밖의 종류는 0.
+// 글은 넣을 때만 이 값을 바꿔요(트리거). 고치기·지우기 표시(deleted)·계정 지우기는 이 값과 관계없는 칸만 바꾸고(지금 식도 deleted·body 를 보지 않음),
+// questionId 는 글을 넣을 때 정해져 그 뒤로 바뀌지 않아요(server.js 의 setMeta 는 다른 키만 바꾸거나 같은 meta 를 펼쳐 다시 써요).
+// 글을 물리로 지우는 곳은 방 지우기(방째 사라짐)뿐이에요. 보는 사람마다 다른 조건(차단·들어오기 전 질문에 걸린 판정)은 ROOMS_SQL 이 예외 길로 따로 봐요.
+// 칸 이름이 active_* 가 아닌 것은 ROOMS_SQL 이 r.* 뒤에 계산해 싣는 active_at 과 겹치지 않게 하려는 것이에요.
+const LATEST_QID_SQL = (a) => `CASE WHEN ${a}.kind IN ('decision_request', 'decision') AND json_valid(${a}.meta) THEN COALESCE(json_extract(${a}.meta, '$.questionId'), 0) ELSE 0 END`;
+function migrateRoomLatest(db, rcols) {
+  for (const [name, type] of [['latest_at', 'TEXT'], ['latest_id', 'INTEGER NOT NULL DEFAULT 0'], ['latest_author', 'INTEGER'], ['latest_kind', 'TEXT'], ['latest_qid', 'INTEGER NOT NULL DEFAULT 0']]) {
+    if (!rcols.includes(name)) db.exec(`ALTER TABLE rooms ADD COLUMN ${name} ${type}`);
+  }
+  db.exec(`CREATE TRIGGER IF NOT EXISTS rooms_latest_on_message AFTER INSERT ON messages
+    WHEN NEW.thread_id IS NULL AND NEW.kind != 'system'
+    BEGIN
+      UPDATE rooms SET latest_at = NEW.created_at, latest_id = NEW.id, latest_author = NEW.author_id, latest_kind = NEW.kind, latest_qid = ${LATEST_QID_SQL('NEW')}
+      WHERE id = NEW.room_id AND latest_id < NEW.id;
+    END`);
+  // 방 목록의 바깥 반복을 내 구성원 줄로 돌려요(지금은 rooms_space 로 내 공간의 모든 방을 훑음).
+  db.exec('CREATE INDEX IF NOT EXISTS members_user ON members(user_id, room_id)');
+  // 한 번만: 이미 있는 글로 채워요. meta 의 표시로 다시 하지 않아요(그 뒤의 글은 트리거가 받음).
+  if (!db.prepare("SELECT 1 AS x FROM meta WHERE key = 'rooms_active_1'").get()) {
+    db.exec('BEGIN');
+    try {
+      const filled = db.prepare(`UPDATE rooms SET (latest_at, latest_id, latest_author, latest_kind, latest_qid) =
+          (SELECT x.created_at, x.id, x.author_id, x.kind, ${LATEST_QID_SQL('x')}
+           FROM messages x WHERE x.room_id = rooms.id AND x.thread_id IS NULL AND x.kind != 'system' ORDER BY x.id DESC LIMIT 1)
+        WHERE EXISTS (SELECT 1 FROM messages x WHERE x.room_id = rooms.id AND x.thread_id IS NULL AND x.kind != 'system')`).run().changes;
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('rooms_active_1', String(filled));
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+}
+
 function migrateSpaces(db, roomCols) {
   db.exec('BEGIN');
   try {
