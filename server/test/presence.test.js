@@ -197,3 +197,76 @@ test('공간을 함께 쓰지 않는 사람은 접속 알림을 받지 않고, �
   assert.equal(seenBy(outSock, staff).length, before, '묶은 뒤로는 받지 않음');
   for (const s of [outSock, ownerSock, staffSock]) s.close();
 });
+
+// 공간 구성원을 바꾸는 다른 길(초대 링크로 합류, 공간 지우기, 공간에 넣기·빼기, 계정 중지)에서도
+// 받는 사람 고르기(메모리의 공간 구성원)가 바로 따라가야 해요. 회사 전용 직원과 다른 회사 사람은 여러 회사 프로젝트로만 공간을 함께 써요.
+test('초대 링크 합류·공간 지우기·공간에 넣기·빼기·계정 중지 뒤에도 접속 알림 받는 사람이 바로 따라감', async () => {
+  const domain = 'corp-presence2.example.com';
+  const ownerSignup = await call('POST', '/api/signup', { email: `owner@${domain}`, name: '카대표', password: 'password-test-1' });
+  assert.equal((await raw('PATCH', `/api/admin/users/${ownerSignup.user.id}`, { status: 'active' }, admin)).status, 200);
+  const owner = { id: ownerSignup.user.id, token: (await call('POST', '/api/login', { email: `owner@${domain}`, password: 'password-test-1' })).token };
+  const home = (await call('PUT', '/api/org/home', { name: 'Corp2' }, owner.token)).homeSpace.id;
+  const staffSignup = await call('POST', '/api/signup', { email: `staff@${domain}`, name: '타직원', password: 'password-test-1' });
+  assert.equal((await call('PATCH', `/api/org/users/${staffSignup.user.id}`, { status: 'active' }, owner.token)).status, 200);
+  const staff = { id: staffSignup.user.id, token: (await call('POST', '/api/login', { email: `staff@${domain}`, password: 'password-test-1' })).token };
+  assert.equal((await raw('PATCH', `/api/org/users/${staff.id}/scope`, { companyOnly: true }, owner.token)).status, 200);
+  const guest = await person('파손님'); // 다른 회사, 전체 워크스페이스만
+  const guestEmail = `owner@presence${n}.example.com`;
+  const project = (await call('POST', '/api/spaces', { name: '합동2', parentId: home, project: true }, owner.token)).space.id;
+  assert.equal((await call('POST', `/api/spaces/${project}/members`, { userId: staff.id }, owner.token)).error, undefined);
+
+  const staffSock = await open(staff.token);
+  let guestSock = await open(guest.token);
+  await Promise.all([pong(staffSock), pong(guestSock)]);
+  // 직원의 접속을 껐다 켜고, 손님 소켓이 받은 직원 사건 수가 늘었는지 봐요.
+  // 서버는 소켓마다 ping 을 1초에 5번까지만 받아요(넘으면 버림). 그래서 한 번에 ping 을 소켓마다 한 번만 보내고 사이를 띄워요.
+  const blink = async () => {
+    const at = seenBy(guestSock, staff).length;
+    await wait(250);
+    staffSock.send(JSON.stringify({ type: 'presence', away: true }));
+    await wait(AWAY_MS + 100);
+    staffSock.send(JSON.stringify({ type: 'presence', away: false }));
+    await pong(staffSock);
+    if (guestSock.readyState === WebSocket.OPEN) await pong(guestSock); else await wait(50);
+    return seenBy(guestSock, staff).slice(at);
+  };
+  assert.deepEqual(await blink(), [], '처음에는 공간을 함께 쓰지 않음');
+
+  // 초대 링크로 프로젝트의 채널에 합류(공간에도 들어감)
+  const room = (await call('POST', '/api/rooms', { title: '합동 채널', kind: 'feature', spaceId: project }, owner.token)).room;
+  const issued = await call('POST', `/api/rooms/${room.id}/invite-links`, { email: guestEmail }, owner.token);
+  assert.equal((await call('POST', '/api/invite-links/accept', { token: issued.token }, guest.token)).error, undefined);
+  assert.deepEqual(await blink(), [false, true], '초대 링크로 합류한 뒤 받음');
+
+  // 공간 지우기 → 받지 않음. 되살리기는 여러 회사 프로젝트(org 없음)에서는 지금 경로로 할 수 없어요
+  // (canDeleteSpace 가 지운 공간을 빼는 q.spaceMember 로 공간 관리자를 찾음). 그래서 새 프로젝트로 이어 가요. 되살리기의 캐시 지우기는 spaceCacheWrites.test.js 가 봐요.
+  assert.equal((await raw('POST', `/api/spaces/${project}/delete`, { confirm: true }, owner.token)).status, 200);
+  assert.deepEqual(await blink(), [], '지운 공간은 함께 쓰는 공간이 아님');
+  const project2 = (await call('POST', '/api/spaces', { name: '합동3', parentId: home, project: true }, owner.token)).space.id;
+  for (const userId of [staff.id, guest.id]) assert.equal((await call('POST', `/api/spaces/${project2}/members`, { userId }, owner.token)).error, undefined);
+  assert.deepEqual(await blink(), [false, true], '새 공간에 함께 넣으면 받음');
+
+  // 공간에서 빼기 → 받지 않음, 다시 넣기 → 받음
+  assert.equal((await raw('DELETE', `/api/spaces/${project2}/members/${guest.id}`, null, owner.token)).status, 200);
+  assert.deepEqual(await blink(), [], '공간에서 빠진 뒤 받지 않음');
+  assert.equal((await call('POST', `/api/spaces/${project2}/members`, { userId: guest.id }, owner.token)).error, undefined);
+  assert.deepEqual(await blink(), [false, true], '다시 넣으면 받음');
+
+  // 계정 중지: 손님 소켓은 닫히고, 직원은 손님의 접속 안 함을 받음(공간 구성원 줄은 남아 있음). 중지된 사람은 더 받지 않음.
+  const gone = new Promise((resolve) => guestSock.once('close', (code) => resolve(code)));
+  assert.equal((await raw('PATCH', `/api/admin/users/${guest.id}`, { status: 'disabled' }, admin)).status, 200);
+  assert.equal(await gone, 4401, '서버가 소켓을 닫음');
+  await wait(AWAY_MS + 100);
+  await pong(staffSock);
+  assert.equal(seenBy(staffSock, guest).at(-1), false, '같은 공간의 사람은 중지된 사람의 접속 안 함을 받음');
+  const after = seenBy(guestSock, staff).length;
+  await blink();
+  assert.equal(seenBy(guestSock, staff).length, after, '중지된 사람(닫힌 소켓)은 받지 않음');
+  // 다시 쓰게 하면 새로 붙은 소켓이 받음
+  assert.equal((await raw('PATCH', `/api/admin/users/${guest.id}`, { status: 'active' }, admin)).status, 200);
+  const relogin = (await call('POST', '/api/login', { email: guestEmail, password: 'password-test-1' })).token;
+  guestSock = await open(relogin);
+  await pong(guestSock);
+  assert.deepEqual(await blink(), [false, true], '다시 쓰게 한 뒤 받음');
+  for (const s of [staffSock, guestSock]) s.close();
+});

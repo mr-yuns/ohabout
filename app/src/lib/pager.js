@@ -10,6 +10,7 @@
  * 규칙
  * - 같은 id 는 나중 것으로 바꿔요(자리는 먼저 받은 자리 그대로, 겹쳐 받아도 한 줄).
  * - 받는 중에 들어온 실시간 고침(upsert·remove)은 받은 결과 위에 다시 얹어요(createOnlineFeed 의 heard 와 같은 규칙).
+ *   받은 결과에 없는 upsert 줄(받는 사이에 새로 생긴 줄)도 다시 넣어요. cmp 가 있었으면 받은 범위 안일 때만 넣어요.
  * - 실패하면 지난 목록을 그대로 둬요(error 에 남기고, 다시 more() 로 이어 받을 수 있어요).
  * - reset(): 첫 쪽부터 다시 받아요. 받을 때까지 지난 목록을 보여 주고, 받으면 바꿔요. 실패하면 지난 목록·커서로 돌아가요.
  */
@@ -23,7 +24,7 @@ export function createPager({ fetchPage, idOf = (item) => item.id, onChange = ()
   let error = null;
   let gen = 0; // reset 마다 늘려 늦게 온 지난 응답을 버려요
   let inflight = null;
-  let heard = new Map(); // 받는 동안 온 고침: id → 줄(upsert) 또는 null(remove)
+  let heard = new Map(); // 받는 동안 온 고침: id → { row, cmp }(upsert) 또는 null(remove)
 
   const changed = () => onChange(api);
   const indexOf = (list, id) => list.findIndex((x) => idOf(x) === id);
@@ -34,10 +35,25 @@ export function createPager({ fetchPage, idOf = (item) => item.id, onChange = ()
     const at = new Map(out.map((x, i) => [idOf(x), i]));
     for (const row of rows || []) {
       const id = idOf(row);
-      const live = heard.has(id) ? heard.get(id) : row;
+      const live = heard.has(id) ? heard.get(id)?.row ?? null : row;
       if (live === null) continue;
       if (at.has(id)) out[at.get(id)] = live;
       else { at.set(id, out.length); out.push(live); }
+    }
+    return out;
+  };
+
+  // 받은 결과에 없는 upsert 줄을 다시 넣어요(upsert 와 같은 자리 규칙). remove 된 줄은 넣지 않아요.
+  const replay = (list) => {
+    let out = list;
+    for (const [id, h] of heard) {
+      if (!h || indexOf(out, id) >= 0) continue;
+      if (h.cmp) {
+        let pos = out.findIndex((x) => h.cmp(h.row, x) < 0);
+        if (pos < 0) pos = out.length;
+        if (pos === out.length && !done) continue; // 받은 범위 밖: 내려 받을 때 나와요
+        out = out.slice(); out.splice(pos, 0, h.row);
+      } else out = [h.row, ...out];
     }
     return out;
   };
@@ -53,10 +69,10 @@ export function createPager({ fetchPage, idOf = (item) => item.id, onChange = ()
     try { asked = Promise.resolve(fetchPage(cursor)); } catch (e) { asked = Promise.reject(e); }
     inflight = asked.then((page) => {
       if (my !== gen) return false;
-      items = merge(fresh ? [] : items, page?.items);
       next = page?.hasMore && page?.next ? page.next : null;
       started = true;
       done = !next;
+      items = replay(merge(fresh ? [] : items, page?.items));
       return true;
     }, (e) => {
       // 지난 목록·커서는 받기에 성공할 때만 바꾸므로 그대로예요(받는 동안 온 고침은 이미 목록에 얹혀 있어요).
@@ -97,7 +113,7 @@ export function createPager({ fetchPage, idOf = (item) => item.id, onChange = ()
      */
     upsert(item, cmp) {
       const id = idOf(item);
-      if (loading) heard.set(id, item);
+      if (loading) heard.set(id, { row: item, cmp });
       const at = indexOf(items, id);
       let list = items.slice();
       if (at >= 0) list.splice(at, 1);

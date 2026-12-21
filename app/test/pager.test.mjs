@@ -143,6 +143,36 @@ test('upsert(cmp): 정렬 자리에 넣고, 끝까지 받았으면 맨 뒤도 �
   assert.deepEqual(ids(p), [6, 3, 1, 5]);
 });
 
+test('첫 쪽·reset 을 받는 중에 새로 생긴 upsert 줄은 결과에 없어도 남음(remove 된 것은 빼고)', async () => {
+  const s = fakeServer();
+  const p = createPager({ fetchPage: s.fetchPage });
+  const f = p.more();
+  p.upsert(row(9)); // 첫 쪽을 받는 중에 생긴 줄
+  s.answer([row(1)]); await f;
+  assert.deepEqual(ids(p), [9, 1]);
+  const r = p.reset();
+  p.upsert(row(3, { name: 'new' })); // 서버가 질의한 뒤에 생긴 줄
+  p.upsert(row(4));
+  p.remove(4); // 받는 사이에 다시 지워진 줄은 넣지 않음
+  s.answer([row(1), row(9)]); await r;
+  assert.deepEqual(ids(p), [3, 1, 9]);
+  assert.equal(p.items[0].name, 'new');
+});
+
+test('받는 중 upsert(cmp): 받은 범위 안이면 정렬 자리에, 밖이면 넣지 않음', async () => {
+  const s = fakeServer();
+  const p = createPager({ fetchPage: s.fetchPage });
+  const f = p.more();
+  p.upsert(row(5, { name: 'c' }), byName); // 범위 안(b 와 d 사이)
+  p.upsert(row(6, { name: 'z' }), byName); // 맨 뒤, 아직 끝이 아님: 내려 받을 때 나옴
+  s.answer([row(1, { name: 'b' }), row(2, { name: 'd' })], 'c1.a'); await f;
+  assert.deepEqual(ids(p), [1, 5, 2]);
+  const r = p.reset();
+  p.upsert(row(7, { name: 'zz' }), byName); // 마지막 쪽이면 맨 뒤도 넣음
+  s.answer([row(1, { name: 'b' }), row(2, { name: 'd' })]); await r;
+  assert.deepEqual(ids(p), [1, 2, 7]);
+});
+
 test('폰도 같은 파일을 쓰고(@app/lib/pager.js), Electron·React 를 부르지 않음', () => {
   const text = readFileSync(new URL('../src/lib/pager.js', import.meta.url), 'utf8');
   assert.doesNotMatch(text, /^\s*import\s/m);

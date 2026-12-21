@@ -2778,8 +2778,8 @@ export function createRoomServer({
     // 가입 증명은 회사 전용 계정에도 남겨요(회사 기본 워크스페이스 열쇠와, 나중에 전체 워크스페이스에 다시 열 때 씀).
     const defaultSpaceId = q.defaultSpace.get().id;
     if (!user.org_only) q.addSpaceMember.run(defaultSpaceId, user.id, 0, now());
+    spaceIdCache.clear(); // 쓰기 바로 뒤에 지워요(아래에서 예외가 나도 캐시가 낡지 않게). recordSignup 은 캐시를 읽지 않아 결과가 같아요.
     recordSignup(defaultSpaceId, user);
-    spaceIdCache.clear();
     if (org) joinOrgHome(user);
     // 관리자에게: 승인이 필요하면 승인 대기를, 아니면 누가 가입했는지를 알립니다. 회사 관리자가 승인할 신청이면 그 회사 관리자에게도 알립니다.
     // 회사 관리자가 승인할 신청은 앱 관리자에게 승인 대기로 알리지 않습니다(회사 관리자에게만).
@@ -3009,11 +3009,15 @@ export function createRoomServer({
       }
     }
     if (!eraseAccountData(db, userId, at, proofKey)) return false;
-    for (const roomId of svcRooms) if (q.room.get(roomId)) svc.placedChanged(roomId);
-    if (email) passwordRecovery?.consume(email);
-    memberIdCache.clear();
-    memberFloorCache.clear();
-    spaceIdCache.clear();
+    // 캐시는 예전처럼 아래 두 줄 뒤에 지워요(svc.placedChanged 가 지우기 전 캐시로 보내는 순서 그대로). 그 사이에 예외가 나도 지우게 finally 로 감쌌어요.
+    try {
+      for (const roomId of svcRooms) if (q.room.get(roomId)) svc.placedChanged(roomId);
+      if (email) passwordRecovery?.consume(email);
+    } finally {
+      memberIdCache.clear();
+      memberFloorCache.clear();
+      spaceIdCache.clear();
+    }
     disconnectAccount(userId, 'account_deleted');
     for (const { room_id } of assigned) assignmentChanged(room_id);
     for (const { room_id: roomId } of joined) {
@@ -3420,18 +3424,23 @@ export function createRoomServer({
   function changeStatus(actor, target, status, spaceKeys, action) {
     const assigned = status === 'active' ? [] : q.assignmentRooms.all(target.id);
     q.setUserStatus.run(status, target.id);
-    if (status !== target.status) passwordRecovery?.consume(target.email);
-    if (status === 'active' && target.status === 'pending') {
-      const home = q.defaultSpace.get().id;
-      if (verifiedSignupGrant(home, target, 'pending')) recordSignup(home, q.userById.get(target.id));
-    } else if (status !== 'active') {
-      q.revokeSignupDefaultGrant.run(now(), target.id);
+    // 캐시는 예전처럼 아래 일을 마친 뒤 지워요(결과를 바꾸지 않게). 회사 승인 경로(PATCH /api/org/users)는 트랜잭션 밖이라,
+    // 그 사이에 예외(열쇠 검사 등)가 나도 지우게 finally 로 감쌌어요.
+    try {
+      if (status !== target.status) passwordRecovery?.consume(target.email);
+      if (status === 'active' && target.status === 'pending') {
+        const home = q.defaultSpace.get().id;
+        if (verifiedSignupGrant(home, target, 'pending')) recordSignup(home, q.userById.get(target.id));
+      } else if (status !== 'active') {
+        q.revokeSignupDefaultGrant.run(now(), target.id);
+      }
+      // 승인하는 앱은 전체 공간 열쇠를 함께 올려요. 회사 전용 계정은 전체 공간 구성원이 아니라 받지 않아요(열쇠를 저장하지 않음).
+      const homeId = q.defaultSpace.get().id;
+      if (status === 'active' && spaceKeys.length && q.spaceMemberRow.get(homeId, target.id)) storeUserKeys('space', homeId, target, spaceKeys, actor);
+      if (status !== target.status) audit(actor, action, { target });
+    } finally {
+      spaceIdCache.clear(); // 쓸 수 있는 계정만 공간 구성원으로 칩니다.
     }
-    // 승인하는 앱은 전체 공간 열쇠를 함께 올려요. 회사 전용 계정은 전체 공간 구성원이 아니라 받지 않아요(열쇠를 저장하지 않음).
-    const homeId = q.defaultSpace.get().id;
-    if (status === 'active' && spaceKeys.length && q.spaceMemberRow.get(homeId, target.id)) storeUserKeys('space', homeId, target, spaceKeys, actor);
-    if (status !== target.status) audit(actor, action, { target });
-    spaceIdCache.clear(); // 쓸 수 있는 계정만 공간 구성원으로 칩니다.
     if (status !== 'active') {
       q.deleteUserSessions.run(target.id);
       for (const ws of sockets.get(target.id) || []) ws.close(4401, 'disabled');
@@ -5453,6 +5462,8 @@ export function createRoomServer({
   // 받는 사람마다 SQL 을 묻지 않고 메모리의 공간 구성원(spaceIds)으로 골라요(접속한 사람 C명 × 공간 수의 Set 조회). spaceIds 는 쓰는 계정만 담는데,
   // 소켓은 쓰는 계정만 붙고(usableSession) 쓸 수 없게 되면 닫히므로(changeStatus·계정 지우기) 예전 sharedSpace 질의와 받는 사람이 같아요.
   // 옛 서비스 봇 계정(bot_room)은 소켓이 붙을 때 적어 둔 값(ws.botRoom)으로 걸러요. 순서도 예전처럼 sockets 의 순서예요.
+  // 예전과 다른 점 하나: 사용 중지 직후 닫히는 중인 그 사람의 소켓은 이제 받는 사람에서 빠져요(쓰는 계정만 공간 구성원으로 쳐서. 개인정보 쪽으로 더 나아요).
+  // 닫히는 중인 소켓에는 예전에도 보내지 않았으므로(live 가 readyState 를 봄) 실제로 받는 사건은 같아요.
   const presenceAudience = (userId) => {
     const mine = userSpaces(userId).map(spaceIds);
     const out = [];
@@ -7473,9 +7484,9 @@ export function createRoomServer({
       const members = [...spaceIds(s.id)];
       const roomIds = new Set(q.spaceRoomIds.all(s.id).map((r) => r.id));
       q.setSpaceDeleted.run(now(), user.id, s.id);
+      spaceIdCache.delete(s.id); // 쓰기 바로 뒤(아래 두 줄은 캐시를 읽지 않아요)
       audit(user, 'space.delete', { space: s });
       q.offlineSpaceRooms.run(s.id);
-      spaceIdCache.delete(s.id);
       for (const set of sockets.values()) for (const ws of set) {
         if (roomIds.has(ws.viewing)) ws.viewing = null;
         for (const rid of roomIds) { ws.views?.delete(rid); ws.ai.delete(rid); ws.aiMention.delete(rid); ws.progress.delete(rid); }
@@ -7493,8 +7504,8 @@ export function createRoomServer({
       if (!canDeleteSpace(s, admin)) throw new HttpError(403, 'not_admin', 'errors.not_admin_4');
       if (q.liveSiblingByName.get(s.org, s.parent_id, s.name)) throw new HttpError(409, 'space_exists', 'errors.space_exists_2');
       q.setSpaceDeleted.run(null, null, s.id);
-      audit(admin, 'space.restore', { space: s });
       spaceIdCache.delete(s.id);
+      audit(admin, 'space.restore', { space: s });
       for (const uid of new Set([...spaceIds(s.id), ...spaceOrgAdminIds(s)])) {
         sendTo(uid, { type: 'spaces.changed', spaceId: s.id });
         sendTo(uid, { type: 'rooms.changed' });

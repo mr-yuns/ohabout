@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { CURSOR_MAX, PAGE_DEFAULT, decodeCursor, encodeCursor, pageOf, readLimit, seekSorted, seekSql } from '../src/paging.mjs';
+import { CURSOR_MAX, PAGE_DEFAULT, STR_MAX, decodeCursor, encodeCursor, pageOf, readLimit, seekSorted, seekSql } from '../src/paging.mjs';
 
 const throwsKeyed = (fn, key, code, params) => assert.throws(fn, (e) => {
   assert.equal(e.key, key);
@@ -56,13 +56,39 @@ test('커서: 다른 목록·틀린 형식·개수·형·너무 긴 것은 bad_c
     body({ s: 'rooms:0', k: [5, 5] }), // 형 틀림(str 자리에 수)
     body({ s: 'rooms:0', k: ['a', 1.5] }), // int 자리에 실수
     body({ s: 'rooms:0', k: ['a', '5'] }), // int 자리에 문자열
-    body({ s: 'rooms:0', k: ['x'.repeat(201), 5] }), // 정렬값 문자열이 너무 긺
-    'c1.' + 'A'.repeat(CURSOR_MAX), // 512자 넘음
+    body({ s: 'rooms:0', k: ['x'.repeat(STR_MAX + 1), 5] }), // 정렬값 문자열이 너무 긺
+    'c1.' + 'A'.repeat(CURSOR_MAX), // CURSOR_MAX 넘음
     42, // 문자열이 아님
   ];
   for (const raw of bad) throwsKeyed(() => decodeCursor(raw, 'rooms:0', shape), 'errors.bad_cursor', 'bad_cursor');
   assert.throws(() => encodeCursor('', [1]), TypeError);
   assert.throws(() => encodeCursor('x', []), TypeError);
+});
+
+test('커서: 실제 최대 길이 이름·제목(ZWJ 이모지·한글)은 그대로 왕복하고, 한도를 넘는 값도 늘 풀리는 커서가 됨', () => {
+  const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}'; // ZWJ 이모지 하나(UTF-16 11)
+  const fill = (unit, n) => { let s = ''; while (s.length + unit.length <= n) s += unit; return s; };
+  const scope = 'online:s:9007199254740991';
+  const big = Number.MAX_SAFE_INTEGER;
+  // 이름 30·방 제목 80(UTF-16) 그대로: 잘리지 않음
+  for (const v of [fill(family, 30), fill(family, 80), '가'.repeat(80), fill('\u{1F600}', 80), 'x'.repeat(STR_MAX), '가'.repeat(STR_MAX), fill(family, STR_MAX)]) {
+    const c = encodeCursor(scope, [v, big]);
+    assert.ok(c.length <= CURSOR_MAX, `${v.length} → ${c.length}`);
+    assert.deepEqual(decodeCursor(c, scope, ['str', 'int']), [v, big]);
+  }
+  // 보관함 목록 키(시각 둘 + id)
+  const room = ['2026-12-21T00:00:00.000Z', '2026-12-21T00:00:00.000Z', big];
+  assert.deepEqual(decodeCursor(encodeCursor('rooms:1', room), 'rooms:1', ['str', 'str', 'int']), room);
+  // 한도를 넘는 값(아주 긴 문자열·짝 없는 서로게이트처럼 JSON 이 \uXXXX 로 적는 글자): 앞부분만 담고 늘 풀림
+  for (const v of ['x'.repeat(5000), fill(family, 500), '\uD800'.repeat(STR_MAX), '\u0001'.repeat(STR_MAX), `${'a'.repeat(STR_MAX - 1)}\u{1F600}`]) {
+    const c = encodeCursor(scope, [v, 'y'.repeat(STR_MAX), big]);
+    assert.ok(c.length <= CURSOR_MAX);
+    const [a, b, id] = decodeCursor(c, scope, ['str', 'str', 'int']);
+    assert.equal(id, big);
+    assert.ok(v.startsWith(a) && 'y'.repeat(STR_MAX).startsWith(b), '앞부분만 남음');
+    assert.ok(!/[\uD800-\uDBFF]$/.test(a) || !/^[\uDC00-\uDFFF]/.test(v.slice(a.length)), '서로게이트 쌍을 가르지 않음');
+  }
+  assert.throws(() => encodeCursor('s'.repeat(CURSOR_MAX), [1]), TypeError);
 });
 
 test('bad_cursor 문구: ko·en 모두 있고 앱 업데이트를 안내', async () => {

@@ -6,9 +6,11 @@
 import { keyedError } from './keyedError.mjs';
 
 export const PAGE_DEFAULT = 50;
-export const CURSOR_MAX = 512; // 받는 커서 문자열의 최대 길이
+export const CURSOR_MAX = 1024; // 받는 커서 문자열의 최대 길이(만드는 커서도 이 길이를 넘지 않아요)
 const CURSOR_PREFIX = 'c1.';
-const STR_MAX = 200; // 커서 안 문자열 정렬값 하나의 최대 길이(이름 등)
+// 커서 안 문자열 정렬값 하나의 최대 길이(UTF-16 길이). 실제 값은 이름 30·방 제목 80(LIMITS.title)·시각 24 이하라 여유를 둔 값이에요.
+// JSON 은 글자 하나를 최대 6바이트(\uXXXX)로 적으므로, 이 길이의 문자열 하나에 범위·숫자가 붙어도 대개 CURSOR_MAX 안에 들어가요.
+export const STR_MAX = 120;
 
 const badCursor = () => keyedError('errors.bad_cursor', undefined, { status: 400, code: 'bad_cursor' });
 
@@ -25,9 +27,30 @@ export function readLimit(params, { def = PAGE_DEFAULT, max } = {}) {
   return n;
 }
 
+const pack = (scope, key) => CURSOR_PREFIX + Buffer.from(JSON.stringify({ s: scope, k: key }), 'utf8').toString('base64url');
+// 문자열을 코드 포인트 경계에서 max 길이(UTF-16) 안으로 잘라요(서로게이트 쌍을 가르지 않게).
+const cutTo = (v, max) => {
+  let out = v.slice(0, max);
+  if (out.length < v.length && /[\uD800-\uDBFF]$/.test(out) && /^[\uDC00-\uDFFF]/.test(v.slice(max))) out = out.slice(0, -1);
+  return out;
+};
+
+// 커서 만들기. 만든 커서는 decodeCursor 가 늘 받아요: 문자열 정렬값은 STR_MAX 로, 전체는 CURSOR_MAX 로 맞춰요.
+// 넘으면 긴 문자열부터 앞부분만 남겨요. 앞부분은 원래 값보다 앞에 정렬되므로 오름차순 목록에서는 같은 줄 몇 개를 다시 받을 뿐이에요
+// (앱 pager 가 id 로 합쳐요). 그래서 문자열 정렬값을 담는 목록은 오름차순이어야 해요. 지금 실제 이름·제목은 한도보다 짧아 잘리지 않아요.
 export function encodeCursor(scope, key) {
   if (typeof scope !== 'string' || !scope || !Array.isArray(key) || !key.length) throw new TypeError('encodeCursor');
-  return CURSOR_PREFIX + Buffer.from(JSON.stringify({ s: scope, k: key }), 'utf8').toString('base64url');
+  let k = key.map((v) => (typeof v === 'string' && v.length > STR_MAX ? cutTo(v, STR_MAX) : v));
+  let out = pack(scope, k);
+  while (out.length > CURSOR_MAX) {
+    let at = -1;
+    for (let i = 0; i < k.length; i += 1) if (typeof k[i] === 'string' && k[i] && (at < 0 || k[i].length > k[at].length)) at = i;
+    if (at < 0) throw new TypeError('encodeCursor: too long'); // 문자열이 없는데도 길면 부르는 쪽 잘못(범위 이름이 너무 김)
+    k = k.slice();
+    k[at] = cutTo(k[at], Math.floor(k[at].length / 2));
+    out = pack(scope, k);
+  }
+  return out;
 }
 
 const SHAPE_OK = {
@@ -58,6 +81,8 @@ export function pageOf(rows, limit, keyOf, scope) {
 }
 
 // 행 비교 조각: seekSql(['r.updated_at', 'r.id'], 'desc') → '(r.updated_at, r.id) < (?, ?)'. 모든 키는 같은 방향이어야 해요.
+// - NULL 이 될 수 있는 칸은 쓰지 마세요. 행 비교는 NULL 이 섞이면 참도 거짓도 아니라 그 줄이 빠져요(COALESCE 로 값을 채운 식을 쓰세요).
+// - ORDER BY 의 정렬 규칙(COLLATE)은 행 비교와 같아야 해요. 칸의 기본 정렬(BINARY)과 다른 COLLATE 로 정렬하면 쪽 경계에서 줄이 빠지거나 겹쳐요.
 const COLUMN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/;
 export function seekSql(cols, dir = 'asc') {
   if (!Array.isArray(cols) || !cols.length || !cols.every((c) => typeof c === 'string' && COLUMN.test(c))) throw new TypeError('seekSql: cols');
