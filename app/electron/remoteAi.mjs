@@ -383,18 +383,37 @@ export function capParts(all, max = TURN_PARTS_MAX) {
  * → { parts, partsDropped?, counts? }
  */
 export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
-  if (!Array.isArray(e?.parts)) return {};
+  if (!Array.isArray(e?.parts)) return phoneSteers(e);
   const raw = entryParts(e);
   // 답이 따로 없는 줄은 끝에 이어진 본 글이 지금까지의 답(turnFold 와 같은 규칙)이라 그 글만 길게 보냅니다.
   const answerText = new Set(String(e.text ?? '').trim() ? [] : turnFold(raw, { mode: 'compact', answer: false }).after.filter((p) => p?.kind === 'text' && !p.parent));
   const all = raw.map((p) => turnPart(p, { answerText })).filter(Boolean);
-  if (!all.length) return {};
+  if (!all.length) return phoneSteers(e);
   const { parts: kept, dropped } = capParts(all);
   const num = new Map(kept.map((p, i) => [p.id, `p${i + 1}`]));
   const parts = kept.map((p) => { const { parent, ...rest } = p; return { ...rest, id: num.get(p.id), ...(parent && num.has(parent) ? { parent: num.get(parent) } : {}) }; });
   fitIO(parts, io);
   const counts = dropped.length ? runCounts(nestParts(raw.filter((p) => p && (p.kind === 'tool' || p.kind === 'diff' || p.kind === 'approval'))).top) : null;
-  return { parts, ...(dropped.length ? { partsDropped: dropped.length, counts } : {}) };
+  return { parts, ...(dropped.length ? { partsDropped: dropped.length, counts } : {}), ...phoneSteers(e, kept, num) };
+}
+
+/**
+ * 차례에 끼워 넣은 말의 자리(답 줄의 steers, app/src/lib/steerOrder.js)를 폰 쪽 조각 번호로(순수): 그 자리까지(기록 조각의 차례로)의 마지막 남은 조각.
+ * 남은 조각이 없으면 ''(맨 앞), 자리 조각을 찾지 못하면 마지막 조각(맨 끝, Mac 과 같은 규칙). 옛 폰은 모르는 칸이라 지금처럼 그려요.
+ * e.allParts: 폰에 보내기 전에 걸러 낸 조각이 있으면 거르기 전의 조각(멈춘 줄의 글 조각)
+ */
+function phoneSteers(e, kept = [], num = new Map()) {
+  if (!Array.isArray(e?.steers) || !e.steers.length) return {};
+  const all = Array.isArray(e.allParts) ? e.allParts : Array.isArray(e.parts) ? e.parts : [];
+  const pos = new Map(all.map((p, i) => [String(p?.id ?? '').slice(0, 80), i]));
+  const steers = e.steers.slice(0, 20).map((x) => {
+    const after = String(x?.after ?? '').slice(0, 80);
+    const lim = after === '' ? -1 : pos.has(after) ? pos.get(after) : Infinity;
+    let at = '';
+    for (const p of kept) if ((pos.get(p.id) ?? Infinity) <= lim) at = num.get(p.id);
+    return { id: String(x?.id ?? '').slice(0, 200), after: at };
+  });
+  return { steers };
 }
 
 // ---------- 보조 에이전트 상세(task.log, 설계 agent-activity P4)
@@ -499,6 +518,8 @@ export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {
     id: String(e.id ?? ''), type: str(e.type, 20), text: text.slice(0, cap), ...(text.length > cap ? { cut: true } : {}),
     ...(e.at ? { at: e.at } : {}), ...(e.stopped ? { stopped: true } : {}), ...(e.partial ? { partial: true } : {}),
     ...(e.type === 'me' && e.steered === true ? { steered: true } : {}), // 일하는 중에 끼워 넣은 내 말(Mac 의 "진행 중에 보냄"), 옛 폰은 모르는 칸
+    // 끼워 넣은 자리(그 차례·그때 마지막 진행 조각 번호): 폰이 일하는 중 진행 칸의 그 자리에 그려요(steerOrder.js). 옛 폰은 모르는 칸
+    ...(e.type === 'me' && e.steered === true && typeof e.streamId === 'string' && e.streamId && typeof e.afterPart === 'string' ? { streamId: str(e.streamId, 80), afterPart: str(e.afterPart, 200) } : {}),
     ...(Number.isSafeInteger(e.questionId) ? { questionId: e.questionId } : {}),
     ...(e.type === 'ai' && Number.isSafeInteger(e.decisionReview?.questionId) && e.decisionReview.questionId > 0 && Number.isSafeInteger(e.decisionReview.questionRev) && e.decisionReview.questionRev >= 0
       ? { decisionReview: { questionId: e.decisionReview.questionId, questionRev: e.decisionReview.questionRev } } : {}),
@@ -527,7 +548,7 @@ export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {
     ...(e.type === 'ai' ? workNote(e.parts) : {}),
     // 끝난 차례의 조각과 걸린 시간: 폰이 Mac 처럼 일을 "작업함 · 3분 12초" 한 줄로 접어요. 없으면(옛 줄) 폰은 위의 note 한 줄을 그대로 그려요.
     // 멈춘 줄의 글은 said 로 따로 가므로 조각에서는 뺍니다.
-    ...(e.type === 'ai' || (e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text') } : e, { io }) : {}),
+    ...(e.type === 'ai' || (e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text'), allParts: e.parts } : e, { io }) : e.type === 'error' ? phoneSteers(e) : {}),
     ...((e.type === 'ai' || e.type === 'error') && Math.round(took || Number(e.took)) > 0 ? { took: Math.round(took || Number(e.took)) } : {}),
     // 도구 결과 이미지(참조만, 8개까지): 폰이 답 카드 아래에 작은 그림으로(ai.image)
     ...(e.type === 'ai' && Array.isArray(e.parts) ? entryImages(e.parts) : {}),
