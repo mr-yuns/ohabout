@@ -245,7 +245,11 @@ function judgeWords(words, ctx, depth) {
   const texts = rest.map((x) => x.text);
   if (EVALS.has(prog)) return unsure(prog);
   // xargs 는 표준 입력의 글을 인자로 붙여요: 바깥 쓰기를 할 수 있는 도구·셸·인터프리터면 무엇을 할지 알 수 없어요
-  if (ctx.xargs && (SHELLS.has(prog) || INTERPRETERS.test(prog) || ['git', 'gh', 'glab', 'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack', 'env', 'sudo'].includes(prog))) return unsure(tr('main.extGuard.runningViaXargs', { prog }));
+  // 다만 붙이기 전 명령만으로도 분명한 바깥 쓰기(xargs git push -f 등)면 그것으로 판정해요(재검토: 감싸는 명령 뒤 명령도 봄).
+  if (ctx.xargs && (SHELLS.has(prog) || INTERPRETERS.test(prog) || ['git', 'gh', 'glab', 'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack', 'env', 'sudo'].includes(prog))) {
+    const plain = SHELLS.has(prog) || INTERPRETERS.test(prog) ? null : judgeWords(w, { ...ctx, xargs: false }, depth + 1);
+    return plain?.what ? plain : unsure(tr('main.extGuard.runningViaXargs', { prog }));
+  }
   if (['export', 'readonly', 'declare', 'typeset', 'local'].includes(prog)) {
     const bad = texts.map((t) => ASSIGN.exec(t)?.[1]).find((n) => n && RISKY_ENV.test(n));
     return bad ? unsure(tr('main.extGuard.environmentVariableChangesCommands', { name: bad })) : {};

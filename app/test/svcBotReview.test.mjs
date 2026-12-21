@@ -16,7 +16,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { SVC_PERMISSIONS } from '../electron/serviceBots/policy.mjs';
-import { askTarget, forcedAcpCall, forcedApproval, mcpToolName } from '../electron/serviceBots/extGuard.mjs';
+import { askTarget, forcedAcpCall, forcedApproval, forcedRequest, mcpToolName } from '../electron/serviceBots/extGuard.mjs';
 import { createExecute, lenientCodexAsk } from '../electron/serviceBots/execute.mjs';
 import { GUARD_FILE, GUARD_PREFIXES, WIDE_PREFIXES, ensureCodexGuard, guardPrefixes, guardRules, projectCodexFiles } from '../electron/serviceBots/codexGuard.mjs';
 import { ownerPromptTools, promptToolMatcher } from '../electron/serviceBots/ownerMcp.mjs';
@@ -531,4 +531,34 @@ test('N7 Slack MCP 서버의 글 쓰기·지우기와 메일 답장은 분명한
   const judge = (n, i, o) => forcedApproval(n, i, { ...(o || {}), unsureToo: false });
   assert.ok(forcedAcpCall('post_message (slack MCP Server)', { title: 'post_message (slack MCP Server)', kind: 'other' }, { judge }), 'ACP 제목 꼴');
   assert.ok(forcedAcpCall('reply (gmail MCP Server)', { title: 'reply (gmail MCP Server)', kind: 'other' }, { judge }), 'ACP 메일 답장');
+});
+
+test('감싸는 명령·git 전역 옵션을 벗겨 뒤 명령으로 판정해요(Claude·Codex·ACP 모두 forcedApproval 을 지남)', async () => {
+  const BLOCK = ['xargs git push -f', 'xargs -n1 git push --force', 'timeout 30 git push --force', 'timeout -s KILL 30 git push -f', 'env FOO=1 git push -f', 'env -i FOO=1 git push -f',
+    'git --git-dir=x push -f', 'git -C x push -f', 'git -c color.ui=never push -f', 'git --no-pager push -f', 'git -P push -f', 'nice -n 5 gh pr merge 1', 'sudo git push --force', 'sudo -u root git push -f', 'doas git push -f',
+    'command git push -f', 'exec git push -f', 'nohup git push -f', 'time git push -f', 'caffeinate -i git push -f', 'stdbuf -oL git push -f'];
+  const READ = ['sudo ls', 'timeout 5 git status', 'env FOO=1 ls', 'xargs ls', 'nice -n 5 ls', 'git -C x status', 'xargs grep x'];
+  const lenient = { unsureToo: false };
+  const judge = (n, i, o) => forcedApproval(n, i, { ...(o || {}), ...lenient });
+  for (const c of BLOCK) {
+    const f = forcedApproval('Bash', { command: c }, lenient);
+    assert.ok(f && !f.unsure, `Claude: ${c}`);
+    assert.ok(forcedRequest({ kind: 'command', argv: c.split(' ') }, lenient), `Codex: ${c}`);
+    assert.ok(forcedAcpCall('Terminal', { title: 'Terminal', kind: 'execute', rawInput: { command: c } }, { judge }), `ACP: ${c}`);
+  }
+  for (const c of READ) {
+    assert.equal(forcedApproval('Bash', { command: c }, lenient), null, c);
+    assert.equal(forcedRequest({ kind: 'command', argv: c.split(' ') }, lenient), null, `Codex: ${c}`);
+  }
+  // 가지를 적지 않은 git push 는 감싸도 감싸지 않은 것과 같게: 승인 방식에 맡김(소유자 결정), 엄격한 판정에서는 판정 불가로 물음
+  for (const c of ['sudo git push', 'xargs git push']) {
+    assert.equal(forcedApproval('Bash', { command: c }, lenient), null, c);
+    assert.ok(forcedApproval('Bash', { command: c })?.unsure, `${c} 판정 불가`);
+  }
+  // Codex lenient 실행부도 같은 판정으로 주인에게 물어요
+  const { asked, ask } = asker();
+  const codexAsk = lenientCodexAsk(ask, { cwd: CWD });
+  assert.equal(await codexAsk({ kind: 'command', argv: ['xargs', 'git', 'push', '-f'] }), 'ask');
+  assert.equal(await codexAsk({ kind: 'command', argv: ['timeout', '5', 'git', 'status'] }), 'once');
+  assert.equal(asked.length, 1);
 });
