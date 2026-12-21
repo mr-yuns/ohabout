@@ -433,7 +433,7 @@ const KEY_PEOPLE_PAGE = 500; // /api/keys/people 한 쪽의 사람 수(기본·�
 const KEY_PEOPLE_IDS_MAX = 100; // /api/keys/people?ids= 로 한 번에 물을 수 있는 사람 수
 // since: 앱이 받은 peopleAt 을 그대로 돌려줌. peopleAt 은 서버만 풀 수 있는 잠근 값(열쇠가 바뀐 순번 keys_seq 와 받는 사람 번호)이에요:
 // 순번을 그대로 주면 서버 전체의 가입·재설정 수와 차례가 드러나고(여러 회사가 한 서버를 씀), 아무 순번으로나 물어 남의 재설정 때를 좁혀 볼 수 있어요.
-const KEYS_CURSOR_RE = /^k1\.[A-Za-z0-9_-]{30,120}$/;
+const KEYS_CURSOR_RE = /^k2\.[A-Za-z0-9_-]{58}$/; // k2: IV 12 + 순번 15자리 + 태그 16바이트(k1 은 처음부터 다시 받게 함)
 const KEY_PEOPLE_CACHE_MS = 15e3; // /api/keys/people 의 사람 범위를 사람마다 기억해 두는 시간(쪽마다 다시 계산하지 않게. 그 사람의 공간 구성원이 바뀌면 바로 버림)
 const KEY_PEOPLE_CACHE_MAX = 300; // 기억해 두는 사람 수(넘으면 오래된 것부터 버림. 한 사람 몫은 번호 4바이트 × 범위 사람 수)
 const KEY_LABEL = 'ohabout/e2ee/v1'; // 앱의 e2ee.mjs와 같은 이름표(서명 대상 글을 똑같이 만들어야 서명을 확인할 수 있음)
@@ -6380,36 +6380,39 @@ export function createRoomServer({
   // peopleAt(설계 H6, 보안 검토 LOW-A): 순번을 서버만 아는 값(meta 의 keys_cursor_secret)으로 잠가(AES-256-GCM) 줘요. 앱은 받은 그대로
   // 돌려주고 견줄 때도 같은지만 봐요. 같은 사람·같은 순번이면 같은 값이 되게 IV 를 HMAC 으로 만들어요(바뀌지 않았으면 다시 받지 않게).
   // 받는 사람 번호를 함께 묶어(AAD) 남의 값을 가져다 쓸 수 없어요. 풀 수 없는 값이면 null(처음부터 다시 받으라는 신호).
-  let keysCursorKey = null;
+  // HMAC(IV)용과 AES-GCM용 열쇠는 HKDF 로 나눠요. 순번은 15자리로 채워 값의 길이로 자릿수가 드러나지 않게 해요(k2, 늘 58자).
+  let keysCursorKeys = null;
   function keysCursorSecret() {
-    if (!keysCursorKey) {
+    if (!keysCursorKeys) {
       let secret = q.metaGet.get('keys_cursor_secret')?.value;
       if (!secret) {
         q.metaSet.run('keys_cursor_secret', crypto.randomBytes(32).toString('hex'));
         secret = q.metaGet.get('keys_cursor_secret').value;
       }
-      keysCursorKey = crypto.createHash('sha256').update(`ohabout/keys-cursor|${secret}`).digest();
+      const derive = (info) => Buffer.from(crypto.hkdfSync('sha256', Buffer.from(secret, 'hex'), Buffer.alloc(0), info, 32));
+      keysCursorKeys = { iv: derive('ohabout/keys-cursor/iv'), aes: derive('ohabout/keys-cursor/aes') };
     }
-    return keysCursorKey;
+    return keysCursorKeys;
   }
   function keysCursor(userId, seq) {
-    const key = keysCursorSecret();
-    const iv = crypto.createHmac('sha256', key).update(`${userId}|${seq}`).digest().subarray(0, 12);
-    const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const keys = keysCursorSecret();
+    const text = String(seq).padStart(15, '0');
+    const iv = crypto.createHmac('sha256', keys.iv).update(`${userId}|${text}`).digest().subarray(0, 12);
+    const c = crypto.createCipheriv('aes-256-gcm', keys.aes, iv);
     c.setAAD(Buffer.from(`keys-cursor|${userId}`));
-    const body = Buffer.concat([c.update(String(seq)), c.final()]);
-    return 'k1.' + Buffer.concat([iv, body, c.getAuthTag()]).toString('base64url');
+    const body = Buffer.concat([c.update(text), c.final()]);
+    return 'k2.' + Buffer.concat([iv, body, c.getAuthTag()]).toString('base64url');
   }
   function keysCursorSeq(userId, cursor) {
     if (!KEYS_CURSOR_RE.test(cursor)) return null;
     try {
       const raw = Buffer.from(cursor.slice(3), 'base64url');
-      if (raw.length < 29) return null;
-      const d = crypto.createDecipheriv('aes-256-gcm', keysCursorSecret(), raw.subarray(0, 12));
+      if (raw.length !== 43) return null;
+      const d = crypto.createDecipheriv('aes-256-gcm', keysCursorSecret().aes, raw.subarray(0, 12));
       d.setAAD(Buffer.from(`keys-cursor|${userId}`));
-      d.setAuthTag(raw.subarray(raw.length - 16));
-      const text = Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]).toString();
-      return /^\d{1,15}$/.test(text) ? Number(text) : null;
+      d.setAuthTag(raw.subarray(27));
+      const text = Buffer.concat([d.update(raw.subarray(12, 27)), d.final()]).toString();
+      return /^\d{15}$/.test(text) ? Number(text) : null;
     } catch {
       return null;
     }

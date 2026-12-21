@@ -580,7 +580,7 @@ test('P8 구성원 열쇠: people=0·/api/keys/people 쪽·since·ids·범위·o
     const ats = srv.db.prepare(`SELECT MAX(keys_seq) AS at FROM users WHERE id IN (${Object.keys(people).join(',') || 0})`).get().at;
     // peopleAt 은 서버만 푸는 값(순번을 드러내지 않음, 보안 재검토 LOW-A). 범위에 사람이 있으면 순번이 0 이어도 줌(MEDIUM-A)
     if (ats === null || ats === undefined) assert.equal(peopleAt, null);
-    else assert.match(peopleAt, /^k1\.[A-Za-z0-9_-]{30,120}$/);
+    else assert.match(peopleAt, /^k2\.[A-Za-z0-9_-]{58}$/);
     assert.equal(pins, null);
     // 한 명씩 쪽으로 받아 모으면 people 과 같음(번호 순, next 는 지난 쪽의 마지막 번호)
     const got = {};

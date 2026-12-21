@@ -61,7 +61,7 @@ const pinOf = (b) => e2ee.sha256Hex(`ohabout/pin|${b.publicKey}|${b.signPublicKe
 const PIN_RE = /^[0-9a-f]{32}$/;
 const PEOPLE_IDS_MAX = 100; // /api/keys/people?ids= 한 번에 묻는 사람 수(서버와 같음)
 const PINS_MAX = 990000; // 서버가 받는 지문 기록 크기 상한(server.js PINS_MAX 와 같음)
-const PEOPLE_AT_RE = /^k1\.[A-Za-z0-9_-]{30,120}$/; // /api/keys 의 peopleAt: 서버가 잠가 준 순번 값(풀지 않고 같은지만 봄, 서버 KEYS_CURSOR_RE 와 같음)
+const PEOPLE_AT_RE = /^k2\.[A-Za-z0-9_-]{58}$/; // /api/keys 의 peopleAt: 서버가 잠가 준 순번 값(풀지 않고 같은지만 봄, 서버 KEYS_CURSOR_RE 와 같음)
 const emptyPins = () => ({ v: 1, fp: {} });
 // 지문 기록의 모양을 맞춥니다(풀린 뒤의 값이나 이 기기 사본).
 function normalPins(raw) {
@@ -818,6 +818,15 @@ export class KeyVault extends Emitter {
     const base = this.trust || (this.localData?.trust && this.localData.publicKey === this.me.publicKey ? normalTrust(this.localData.trust) : null);
     if (base) {
       const merged = mergeTrust(read, base);
+      // 서버 쪽 기억에만 든 사람(다른 기기가 넣음)인데 이 기기가 그 사람의 지문을 기억하고 있고, 그 열쇠(지금 것·전에 믿던 것 모두)가 이 지문과
+      // 이어지지 않으면 받아들이지 않아요(보안 재검토 LOW-2). 이 기기의 지문은 지키고, 서버가 주는 열쇠는 다음 견주기에서 '바뀜'이 돼요.
+      // 정상적인 교체(재설정 증거로 받아들임, #approveKey)는 지문과 맞는 앞 열쇠를 '전에 믿던 열쇠'로 남기므로 이어져서 받아들여요.
+      const fps = this.pins?.fp || normalPins(plain(this.localData?.pins)).fp;
+      for (const [id, u] of Object.entries(merged.users)) {
+        const fp = fps[id];
+        if (base.users[id] || !fp) continue;
+        if (![u.cur, ...u.old].some((k) => pinOf({ publicKey: k[0], signPublicKey: k[1] }) === fp)) delete merged.users[id];
+      }
       this.trustDirty = this.trustDirty || canonical(merged) !== canonical(read);
       this.trust = merged;
     } else this.trust = read;
@@ -974,20 +983,20 @@ export class KeyVault extends Emitter {
       const known = this.peopleAt;
       let full = false;
       if (at !== null && (known === undefined || known === null)) {
-        if (!(await read(''))) return;
+        if ((await read('')) !== true) return;
         full = true;
       } else if (at !== null && at !== known) {
         const got = await read(`since=${encodeURIComponent(known)}&`);
         if (got === 'reset') {
-          if (!(await read(''))) return;
+          if ((await read('')) !== true) return;
           full = true;
         } else if (!got) return;
       }
       const unknown = [...needed].filter((id) => id !== me && !this.trust.users[id] && !this.pins.fp[id]);
       if (unknown.length && !full) {
         if (unknown.length > PEOPLE_IDS_MAX) {
-          if (!(await read(''))) return;
-        } else if (!(await read(`ids=${unknown.join(',')}&`))) return;
+          if ((await read('')) !== true) return;
+        } else if ((await read(`ids=${unknown.join(',')}&`)) !== true) return;
       }
       if (stillMine()) this.peopleAt = at;
     } catch (e) {

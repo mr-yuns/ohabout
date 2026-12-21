@@ -325,7 +325,7 @@ test('보안: 이주 직후(모두 keys_seq 0)에도 구성원 열쇠를 미리 
     srv.db.prepare('UPDATE users SET keys_seq = 0').run();
     const c = await fresh(P.back);
     const lean = await c.api('GET', '/api/keys?people=0');
-    assert.match(lean.peopleAt, /^k1\./, '0 이어도 peopleAt 을 줌');
+    assert.match(lean.peopleAt, /^k2\./, '0 이어도 peopleAt 을 줌');
     assert.ok(c.calls.includes('GET /api/keys/people?after=0'), c.calls.join(', '));
     for (const id of lean.spaces.flatMap((s) => s.members)) if (id !== c.user.id && !c.vault.trust.users[id]) assert.ok(c.vault.pins.fp[id], `${id} 미리 기억`);
     // 바뀐 것이 없으면 다시 받지 않음
@@ -357,7 +357,8 @@ test('보안: peopleAt 은 순번을 드러내지 않고, 남의 값·되돌린 
   const { back, admin } = P;
   const mine = (await back.api('GET', '/api/keys?people=0')).peopleAt;
   const theirs = (await admin.api('GET', '/api/keys?people=0')).peopleAt;
-  assert.match(mine, /^k1\.[A-Za-z0-9_-]+$/);
+  assert.match(mine, /^k2\.[A-Za-z0-9_-]{58}$/, '순번 자릿수와 상관없이 늘 같은 길이');
+  assert.equal(theirs.length, mine.length);
   assert.equal((await back.api('GET', '/api/keys?people=0')).peopleAt, mine, '바뀌지 않았으면 같은 값');
   const top = db('SELECT MAX(keys_seq) AS m FROM users')[0].m;
   assert.ok(!mine.includes(String(top)) || String(top).length < 2, '순번을 그대로 싣지 않음');
@@ -365,7 +366,7 @@ test('보안: peopleAt 은 순번을 드러내지 않고, 남의 값·되돌린 
   // 정상: since 로 바뀐 사람만(없음)
   assert.deepEqual(await back.api('GET', `/api/keys/people?since=${encodeURIComponent(mine)}&after=0`), { people: [], next: null, hasMore: false });
   // 남의 값·지어낸 값·숫자 순번: 처음부터
-  for (const since of [theirs, `k1.${'B'.repeat(40)}`, '0', String(top)]) {
+  for (const since of [theirs, `k1.${'B'.repeat(40)}`, `k1.${mine.slice(3)}`, `k2.${'C'.repeat(58)}`, '0', String(top)]) { // 지난 모양(k1)도 처음부터
     const out = await back.api('GET', `/api/keys/people?since=${encodeURIComponent(since)}&after=0`);
     assert.equal(out.reset, true, since);
     assert.deepEqual(out.people, []);
@@ -396,4 +397,57 @@ test('보안: 지문 기록을 합칠 때 열쇠 기억에 든 사람은 열쇠 
   await back.vault.sync();
   assert.equal(back.vault.pins.fp[trusted], want);
   assert.equal(serverPins(back).fp[trusted], want, '맞춘 값으로 다시 올림');
+});
+
+// 보안 재검토 2차 LOW-1: 처음부터 받는 요청에 서버가 reset 을 줘도 '끝까지 받음'으로 치지 않아요(peopleAt 을 올리지 않고 다음 맞추기에 다시).
+test('보안: since 없는 요청에 서버가 reset 을 주면 끝까지 받은 것으로 치지 않음', async () => {
+  const c = client();
+  const real = c.api;
+  let forged = true;
+  c.api = async (m, p, b) => (forged && p.startsWith('/api/keys/people?after=') ? { people: [], next: null, hasMore: false, reset: true } : real(m, p, b));
+  c.vault.api = c.api;
+  await loginWith(c, P.back, null);
+  assert.equal(c.vault.peopleAt, undefined, '받지 못했으니 순번을 올리지 않음');
+  forged = false;
+  c.calls.length = 0;
+  await c.vault.sync();
+  assert.ok(c.calls.includes('GET /api/keys/people?after=0'), '다음 맞추기에서 처음부터 다시 받음');
+  assert.match(c.vault.peopleAt, /^k2\./);
+  c.vault.lock();
+});
+
+// 보안 재검토 2차 LOW-2: 서버 쪽 열쇠 기억에만 든 사람(다른 기기가 넣음)의 열쇠가 이 기기가 기억한 지문과 이어지지 않으면 받아들이지 않아요.
+// 정상적인 교체(재설정 증거로 받아들임)는 지문과 맞는 앞 열쇠를 '전에 믿던 열쇠'로 남기므로 받아들여요.
+test('보안: 열쇠 기억을 합칠 때 지문과 이어지지 않는 다른 기기의 열쇠는 받지 않고, 지문에서 이어진 교체는 받음', async () => {
+  const local = memLocal();
+  const c = await loginWith(client(), P.back, local);
+  const ops = P.ops.user.id;
+  const fp = c.vault.pins.fp[ops];
+  assert.ok(fp && !c.vault.trust.users[ops], '지문만 기억한 사람');
+  const real = [P.ops.vault.me.publicKey, P.ops.vault.me.signPublicKey];
+  assert.equal(pinOf({ publicKey: real[0], signPublicKey: real[1] }), fp);
+  const fake = e2ee.generateKeyPair();
+  const fakeSign = e2ee.generateSignKeyPair();
+  const put = (entry) => {
+    const row = db('SELECT version FROM key_trust WHERE user_id = ?', c.user.id)[0];
+    const value = { ...serverTrust(c), users: { ...serverTrust(c).users, [ops]: entry } };
+    srv.db.prepare('UPDATE key_trust SET version = ?, blob = ? WHERE user_id = ?').run(row.version + 1, e2ee.sealTrust(c.vault.me.privateKey, c.user.id, row.version + 1, value), c.user.id);
+  };
+  // (가) 다른 기기가 처음 본 값으로 믿은 엉뚱한 열쇠(앞 열쇠 없음): 받지 않고 지문을 지키며, 걸러 낸 기억을 다시 올림
+  put({ cur: [fake.publicKey, fakeSign.signPublicKey], old: [] });
+  await c.vault.sync();
+  assert.equal(c.vault.trust.users[ops], undefined);
+  assert.equal(c.vault.pins.fp[ops], fp, '이 기기의 지문을 지킴');
+  assert.equal(serverTrust(c).users[ops], undefined, '걸러 낸 기억을 다시 올림');
+  // (나) 지문과 맞는 앞 열쇠에서 이어진 교체(다른 기기의 #approveKey): 받아들임
+  put({ cur: [fake.publicKey, fakeSign.signPublicKey], old: [[real[0], real[1], {}]] });
+  await c.vault.sync();
+  assert.deepEqual(c.vault.trust.users[ops]?.cur, [fake.publicKey, fakeSign.signPublicKey]);
+  c.vault.lock();
+  // 뒷정리: 이 시험이 넣은 기억을 지움(뒤 시험이 진짜 열쇠로 견주게)
+  const back = P.back;
+  const row = db('SELECT version FROM key_trust WHERE user_id = ?', back.user.id)[0];
+  const value = serverTrust(back);
+  delete value.users[ops];
+  srv.db.prepare('UPDATE key_trust SET version = ?, blob = ? WHERE user_id = ?').run(row.version + 1, e2ee.sealTrust(back.vault.me.privateKey, back.user.id, row.version + 1, value), back.user.id);
 });
