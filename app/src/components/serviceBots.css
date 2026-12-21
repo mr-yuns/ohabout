@@ -698,3 +698,10 @@ span.svc-copy code { font: 12.5px var(--mono); background: var(--chip); color: v
 .svc-sethub-sec + .svc-sethub-sec { border-top: 1px solid var(--line-soft); }
 .svc-sethub-h { padding: 16px 16px 0; font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
 .svc-sethub-sec > .svc-scroll { flex: none; min-height: 0; overflow: visible; }
+
+/* 일하는 중 O 고리(loading.css F)는 점 반지름·지름을 --spin-s 로 계산해요: 위에서 줄인 스피너 상자 크기에 맞춰 고리도 같이 줄여요 */
+.svc-row-end .spin.work { --spin-s: 12px; }
+.svc-st .spin.work { --spin-s: 10px; }
+.svc-line-icon .spin.work { --spin-s: 14px; }
+.svc-waitline .spin.work { --spin-s: 13px; }
+.svc-runcard-h .spin.work { --spin-s: 14px; }

@@ -590,7 +590,7 @@ function DecisionCard({ m, ctx, flash }) {
         <div className="decision-wait"><Icon.Check size={14} />{t('chat.msg.decisionSent')}</div>
       )}
       {!d && !outdated && mine && ctx.canPost && !sent && !picked && taskDraft && taskDraft.status !== 'pending' && (
-        <div className="decision-wait"><i className="spin sm" aria-hidden="true" />{taskDraft.status === 'queued' ? t('chat.msg.draftQueued') : t('chat.msg.draftWriting')}
+        <div className="decision-wait"><WorkSpin />{taskDraft.status === 'queued' ? t('chat.msg.draftQueued') : t('chat.msg.draftWriting')}
           <BusyButton className="link-btn" onClick={() => window.room.aiTaskCancel(m.roomId, taskDraft.id).catch((e) => ctx.onToast?.(e.message, null, 'error'))}>{t('chat.msg.stop')}</BusyButton>
         </div>
       )}

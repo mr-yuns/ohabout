@@ -9,7 +9,7 @@
 /* ---------- C. 스피너: 도는 모양은 이것 하나예요 ----------
    90° 호 + 18% 바탕 원, 0.8초 한 바퀴 linear. 색은 둘러싼 글자색(currentColor)을 따라요.
    sm 12px/1.5px(Mac 글줄·단추·줄 끝) · md 16px/2px(Mac 당기기·띠, 폰 글줄·단추) · lg 22px/2.5px(폰 당기기·넓은 빈 자리). 크기를 안 주면 md 예요.
-   accent(강조색 호)는 업데이트·로그인 연결 확인에만 써요. 'AI가 일하는 중'은 아래 F(.spin.work)를 써요.
+   accent(강조색 호)는 업데이트·로그인 연결 확인, 게임 단추의 처리 중, 내가 친 ! 명령 줄에만 써요. 'AI가 일하는 중'은 아래 F(.spin.work)를 써요.
    아이콘(svg)이나 단추 자체를 돌리지 않아요. 처리 중이면 아이콘 자리에 이 <i class="spin"> 을 둬요. */
 @keyframes spin { to { transform: rotate(360deg); } }
 /* 예외 하나: 새로고침(다시 읽기)만은 상용 앱처럼 새로고침 아이콘 자체가 돌아요(2026-12-14 소유자 결정).
@@ -46,8 +46,9 @@
   --wo-d: calc(var(--spin-s) * .24);
 }
 .spin.work > b { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--a)); }
-/* 점 자리는 <b> 라 둘러싼 곳의 `… b { color }` 규칙(게임 심판 줄·스무고개 기다림 줄·서비스 봇 카드 머리)이 색을 바꿀 수 있어요. 늘 고리(.spin.work)의 색을 따라요. */
-.spin.work > b { color: inherit !important; font: inherit; }
+/* 점 자리는 <b> 라 둘러싼 곳의 `… b { … }` 규칙(게임 심판 줄·스무고개 기다림 줄의 색, 서비스 봇 머리 이름의 overflow hidden·max-width)이 걸릴 수 있어요.
+   색은 늘 고리(.spin.work)를 따르고, 크기 0 상자가 점(::before)을 잘라 내지 않게 넘침·여백을 되돌려요. */
+.spin.work > b { color: inherit !important; font: inherit; overflow: visible !important; max-width: none !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }
 .spin.work > b::before {
   content: ''; position: absolute; border-radius: 50%; background: currentColor;
   width: var(--wo-d); height: var(--wo-d);

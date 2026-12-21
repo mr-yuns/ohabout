@@ -30,7 +30,10 @@ test('WorkSpin: .spin 크기 셋 그대로, 점 여섯(60° 간격), 늦춤은 5
 test('loading.css F: 강조색 점, 움직임 줄이기는 멈춘 점 셋, 숨은 창·화면 밖에서는 점도 멈춤', () => {
   const css = read('../src/loading.css');
   assert.match(css, /\.spin\.work \{[^}]*color: var\(--accent\);[^}]*animation: none;/);
-  assert.match(css, /\.spin\.work > b \{ color: inherit !important; font: inherit; \}/, '둘러싼 곳의 b 색 규칙이 점 색을 바꾸지 않게');
+  assert.match(css, /\.spin\.work > b \{ color: inherit !important; font: inherit; overflow: visible !important; max-width: none !important;[^}]*\}/, '둘러싼 곳의 b 규칙(색·overflow hidden)이 점을 바꾸거나 잘라 내지 않게');
+  // 상자를 줄인 서비스 봇 자리는 고리 크기(--spin-s)도 같이 줄여요
+  const svc = read('../src/components/serviceBots.css');
+  for (const [sel, px] of [['svc-row-end', 12], ['svc-st', 10], ['svc-line-icon', 14], ['svc-waitline', 13], ['svc-runcard-h', 14]]) assert.match(svc, new RegExp(`\\.${sel} \\.spin\\.work \\{ --spin-s: ${px}px; \\}`), sel);
   assert.match(css, /\.spin\.work > b::before \{[^}]*animation: work-o 2s steps\(6\) infinite; animation-delay: var\(--dl\);/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.spin \{ animation: none !important; \}\n  \.spin\.work > b \{ display: none; \}/);
   assert.match(css, /html\[data-reduced-motion\] \.spin\.work > b \{ display: none; \}/);
@@ -53,8 +56,8 @@ test('AI가 일하는 중 자리는 모두 O 고리, 사람이 누른 처리 중
   // 서비스 봇 실행 중(카드 머리·대화 기다림 줄·목록·머리·홈 줄)도 폰 진행 카드와 같은 O 고리
   assert.equal(all.filter(([, s]) => /<i className="spin" aria-hidden="true" \/>/.test(s)).map(([f]) => f).filter((f) => /^(Message|ServiceBot)/.test(f)).length, 0);
   for (const f of ['Message', 'ServiceBotChat', 'ServiceBots', 'ServiceBotHome']) assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin size="md" \/>/, f);
-  for (const f of ['AiParts', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
-    assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin( label=\{t\('ai\.parts\.working'\)\})? \/>/, f);
+  for (const f of ['AiTaskCard', 'SessionInfo', 'AiParts', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
+    assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin( label=(\{[^}]*\}|"[^"]*"))? \/>/, f);
   }
   const phone = ['Game', 'RoomDetails'].map((f) => readFileSync(new URL(`../../mobile/src/ui/${f}.jsx`, import.meta.url), 'utf8'));
   for (const s of phone) { assert.doesNotMatch(s, /spin sm accent/); assert.match(s, /<WorkSpin \/>/); }
