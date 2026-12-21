@@ -285,6 +285,7 @@ export default function App() {
   const orgPendingRef = useRef(0);
   orgPendingRef.current = orgPending;
   const [keyAsks, setKeyAsks] = useState(0); // 내 확인을 기다리는 열쇠 요청 수(사이드바 배지)
+  const [keysHeld, setKeysHeld] = useState(false); // 서버 답을 믿을 수 없어 열쇠 맞추기를 멈춘 중(맨 위 띠, keys.mjs 'held')
   const [spaces, setSpaces] = useState([]); // 내가 속한 공간들(전체 공간이 맨 앞)
   const [spaceId, setSpaceId] = useState(null); // 지금 보고 있는 공간
   const [archived, setArchived] = useState(null);
@@ -1898,6 +1899,10 @@ export default function App() {
     ? tNow('nav.app.loadRoomFailed', { what: roomWord(rooms.find((r) => r.id === roomWait.roomId) || null, '을/를', tNow) }) // hangul-ok: josa arg of the core helper
     : '';
   useScreenFail(roomFailText, retryRoom);
+  // 열쇠 맞추기를 멈춤(서버가 예전에 주던 확인 자료 없이 답함, 보안 검토 LOW-C): 화면 전체에 걸린 일이라 맨 위 띠 하나로 알리고 ↻ 는 다시 맞추기.
+  // '그래도 계속' 같은 단추는 두지 않아요(그 단추가 바꿔 끼운 열쇠를 받아들이는 길이 됨).
+  useScreenFail(keysHeld ? tNow('core.e2ee.syncHeld') : '', () => window.room.keyResync?.());
+  useEffect(() => { window.room.keyHeld?.().then((on) => setKeysHeld(!!on), () => {}); }, []); // 화면을 다시 그려도(새로 고침) 지금 상태로
   // 채널·DM 목록을 처음부터 못 불러옴: 목록 자리(사이드바·홈 판)는 중립 빈 줄, 까닭과 ↻ 는 안내 띠 한 곳.
   useScreenFail(roomsLoad === 'failed' && !rooms.length ? tNow('nav.list.failed') : '', () => retryRooms());
   // 방 목록 다음 쪽을 받지 못함(설계 H4c): 다른 목록 실패처럼 화면 안 줄이 아니라 위 안내 띠의 [다시 시도]로 알려요. 스스로 다시 받지 않아요.
@@ -2775,6 +2780,7 @@ export default function App() {
       }) || (() => {}),
       window.room.onOpenSolo?.(({ key, requestId }) => { goHome(); setSoloKey(key); setApprovalFocus({ scope: key, id: requestId }); }) || (() => {}),
       window.room.onKeyAsks?.((list) => setKeyAsks((list || []).length)),
+      window.room.onKeyHeld?.((on) => setKeysHeld(!!on)) || (() => {}),
       window.room.onAiNotice(({ roomId, text }) => {
         notify(text);
         if (roomId === currentRef.current) window.room.local(roomId).then(setLocal).catch(() => {});

@@ -125,6 +125,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const closeImage = useCallback(() => setMdImage(null), []);
   const turnRequest = useRef(0);
   const [asks, setAsks] = useState([]);
+  const [keysHeld, setKeysHeld] = useState(false); // 서버 답을 믿을 수 없어 열쇠 맞추기를 멈춘 중(맨 위 띠, Mac 과 같음)
   const [conn, setConn] = useState({ status: 'idle' });
   // 앱이 앞에 나와 있는지(연결 띠는 앞에 있는 동안 오래 끊겼을 때만 보임, connNotice.js)
   const [awake, setAwake] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
@@ -269,13 +270,17 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     const onAsks = (list) => setAsks(list);
     const onState = (s) => setConn(s);
     const onNotice = (text) => toast(text, 'info');
+    const onHeld = (on) => setKeysHeld(!!on);
     room.on('user', onUser);
     room.on('expired', onExpired);
     room.on('asks', onAsks);
     room.on('state', onState);
     room.on('notice', onNotice);
+    room.on('keys-held', onHeld);
+    setKeysHeld(!!room.keysHeld);
     return () => {
       room.off('user', onUser); room.off('expired', onExpired); room.off('asks', onAsks); room.off('state', onState); room.off('notice', onNotice);
+      room.off('keys-held', onHeld);
     };
   }, [room, toast]);
 
@@ -574,6 +579,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 방 목록 다음 쪽을 받지 못함(설계 H4c): 목록 안 줄이 아니라 앱 맨 위 안내 띠의 ↻ 로(스스로 다시 받지 않음, Mac 과 같음).
   // ↻ 는 앱 전체 규칙대로 목록을 첫 쪽부터 다시 받아요(받아 둔 줄은 남기고, 다음 쪽은 다시 내릴 때 이어 받음). 목록 칸이 보여 이미 다시 받는 중이면 겹쳐 부르지 않아요.
   useScreenFail(roomsPage.partial && roomsPage.failed ? tNow('nav.list.moreFailed') : '', () => (roomFeed.current?.resetting ? null : loadList(true)));
+  // 열쇠 맞추기를 멈춤(보안 검토 LOW-C, Mac 과 같음): 맨 위 띠 + ↻ 다시 맞추기. '그래도 계속' 단추는 두지 않아요.
+  useScreenFail(keysHeld ? tNow('core.e2ee.syncHeld') : '', () => room.keyResync?.());
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.

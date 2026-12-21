@@ -962,10 +962,12 @@ test('메인 프로세스: 찾기는 이 Mac 의 색인에서만 하고, 로그�
   // 그 통로는 주 창의 우리 화면이 보낸 것·번호가 맞는 것만 한 번 받습니다(test/confirmGate.test.mjs). 질문에는 이름·방 이름만 실립니다.
   assert.match(preload, /confirmAnswer: \(reply\) => call\('ui:confirmAnswer', reply\)/);
   assert.match(main, /handle\('ui:confirmAnswer', \(e, payload\) => \{[^]*?confirmGate\.answer\(e\.sender, payload\)/);
+  // keys:held·keys:resync: 열쇠 맞추기를 멈춘 중인지(참·거짓)와 다시 맞추기(맨 위 띠의 ↻). 열쇠나 서버 답을 넘기지 않아요.
+  assert.match(main, /handle\('keys:held', \(\) => !!vault\.syncHeld\);\nhandle\('keys:resync', \(\) => \(vault\.me \? vault\.sync\(\) : null\)\);/);
   // 새 기기 복구 통로는 별도의 서명된 복구 요청만 처리합니다.
   assert.deepEqual((preload.match(/call\('(search|keys):[a-zA-Z]+'/g) || []).sort(), [
-    "call('keys:askOpen'", "call('keys:asks'", "call('keys:replacementApprove'",
-    "call('keys:replacementReject'", "call('keys:replacementRequests'", "call('keys:waiting'",
+    "call('keys:askOpen'", "call('keys:asks'", "call('keys:held'", "call('keys:replacementApprove'",
+    "call('keys:replacementReject'", "call('keys:replacementRequests'", "call('keys:resync'", "call('keys:waiting'",
     "call('search:messages'", "call('search:rooms'", "call('search:status'", "call('search:thread'",
   ]);
   // search:rooms(⌘K, 설계 H4c): 이름이 맞는 방 번호만(최대 100개) 돌려주고 색인 내용은 보내지 않음

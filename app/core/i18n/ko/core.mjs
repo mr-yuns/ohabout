@@ -86,6 +86,7 @@ export default {
     otherFail: '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
     loginMismatch: '로그인 정보를 확인하지 못했어요. 비밀번호를 다시 입력해 주세요.',
     badReplacementProof: '로그인 요청을 확인하지 못했어요. 다시 요청해 주세요.',
+    syncHeld: '서버 응답을 확인할 수 없어 일부 메시지를 열 수 없어요.',
   },
   password: {
     tooShort: (p) => `비밀번호는 ${p.n}자 이상이어야 해요.`,

@@ -677,6 +677,8 @@ const withInstall = (path, body) => (INSTALL_PATHS.has(path) && body && typeof b
 // 화면(렌더러)에는 열쇠를 넘기지 않습니다.
 const vault = new KeyVault({ api: (method, path, body) => conn.api(method, path, body) });
 vault.on('problem', (e) => appLog.warn('keys', `열쇠를 맞추지 못했어요 (${e?.code || ''})`, e)); // hangul-ok: log
+// 서버 답을 믿을 수 없어 맞추기를 멈춘 중인지(keys.mjs 'held'): 화면 맨 위 띠로 알리고 ↻ 로 다시 맞춰요(keys:resync).
+vault.on('held', (on) => send('keys:held', !!on));
 
 // ---------- 열쇠를 건네기 전의 확인(사람이 승인해야 건네는 경우)
 // 열쇠 보관소는 열쇠가 바뀐 사람(비밀번호 재설정)이나, 이 방의 열쇠를 건네받은 증거(믿는 구성원이 서명한 줄)가 없는 사람의 열쇠 요청을
@@ -4691,6 +4693,8 @@ handle('room:shelf', (rawRoom) => {
 // 열쇠 확인 요청(사람이 승인해야 건네는 것)의 목록과, 그 가운데 하나의 확인 창 열기. 답은 메인 프로세스의 확인 창에서만 받습니다
 // (화면에서 스크립트가 돌아도 대신 승인할 수 없게, 화면에는 "열기"만 줍니다).
 handle('keys:asks', () => keyAskList());
+handle('keys:held', () => !!vault.syncHeld);
+handle('keys:resync', () => (vault.me ? vault.sync() : null));
 handle('keys:replacementRequests', async () => {
   needUser();
   const out = await conn.api('GET', '/api/me/key-replacement-requests');

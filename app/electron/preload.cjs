@@ -416,6 +416,10 @@ contextBridge.exposeInMainWorld('roomBridge', {
   keyReplacementReject: (requestId) => call('keys:replacementReject', requestId),
   keyAskOpen: (id) => call('keys:askOpen', id),
   onKeyAsks: (fn) => on('keys:asks', fn),
+  // 서버 답을 믿을 수 없어 열쇠 맞추기를 멈춘 중인지(맨 위 띠)와 다시 맞추기(↻)
+  keyHeld: () => call('keys:held'),
+  keyResync: () => call('keys:resync'),
+  onKeyHeld: (fn) => on('keys:held', fn),
   // 홈의 세션(채널 없이 혼자 쓰는 내 AI): 이 Mac 의 Claude·Codex 세션 목록, 지난 대화, 이어서 대화. 범위는 세션 이름(solo:<AI>:<번호>)으로 가리킵니다.
   soloUnreadReplies: () => call('solo:unread'),
   soloList: (force, cached = false) => call('solo:list', force === true, cached === true),

@@ -238,12 +238,18 @@ test('보안: 지문 기록을 준 서버가 옛 모양으로 답하면 멈추�
     assert.ok(back.vault.pins.fp[qa.user.id] && !back.vault.trust.users[qa.user.id]);
     restore = downgrade(back);
     back.problems.length = 0;
+    const held = [];
+    const onHeld = (on) => held.push(on);
+    back.vault.on('held', onHeld);
     await back.vault.sync();
     assert.ok(back.problems.some((e) => e.code === 'trust_broken'), '문제로 알림');
+    assert.deepEqual([held, back.vault.syncHeld], [[true], true], '멈춘 것을 화면에 알림(맨 위 띠)');
     assert.equal(back.vault.trust.users[qa.user.id], undefined, '바꿔 끼운 열쇠가 열쇠 기억에 들지 않음');
     assert.deepEqual(Object.keys(back.vault.trust.users), Object.keys(before));
     restore();
     await back.vault.sync();
+    assert.deepEqual([held, back.vault.syncHeld], [[true, false], false], '새 모양으로 돌아오면 띠를 내림');
+    back.vault.off('held', onHeld);
     assert.equal(back.vault.trust.users[qa.user.id], undefined);
     assert.ok(back.vault.changedUsers().some((u) => u.userId === qa.user.id), '새 모양으로 돌아오면 바뀐 열쇠로 알아봄');
     // (나) 앱을 다시 켠 기기(이번 실행에서는 아직 새 모양을 못 봤지만 이 기기 사본에 지문 기록이 있음, 폰 trustLocal 도 같은 손잡이)
@@ -258,7 +264,11 @@ test('보안: 지문 기록을 준 서버가 옛 모양으로 답하면 멈추�
     assert.ok(c2.problems.some((e) => e.code === 'trust_broken'));
     assert.equal(c2.vault.trust.users[qa.user.id], undefined);
     assert.ok(!c2.calls.includes('POST /api/keys/pins') && !c2.calls.includes('POST /api/keys/trust'), '멈춘 동안 올리지 않음');
+    assert.equal(c2.vault.syncHeld, true);
+    const lockHeld = [];
+    c2.vault.on('held', (on) => lockHeld.push(on));
     c2.vault.lock();
+    assert.deepEqual(lockHeld, [false], '로그아웃하면 띠를 내림');
   } finally {
     restore();
     srv.db.prepare('UPDATE users SET public_key = ?, sign_public_key = ? WHERE id = ?').run(keep.public_key, keep.sign_public_key, qa.user.id);
@@ -299,11 +309,91 @@ test('보안: 지문 기록이 서버 상한을 넘으면 한 번만 알리고 �
   await c.vault.sync();
   assert.equal(c.problems.filter((e) => e.code === 'trust_broken').length, 1, '한 번만');
   assert.ok(!c.calls.includes('POST /api/keys/pins'), '크기를 넘는 것은 올리지 않음');
-  // 기억한 순번보다 작은 peopleAt(서버가 되돌려짐): since 가 아니라 처음부터 끝까지
-  c.vault.peopleAt = 10 ** 12;
+  // 서버가 풀 수 없는 peopleAt(지어낸 값): 서버가 reset 으로 알리고 앱은 처음부터 끝까지 받음
+  c.vault.peopleAt = `k1.${'A'.repeat(40)}`;
   c.calls.length = 0;
   await c.vault.sync();
+  assert.ok(c.calls.some((x) => x.includes('since=')), c.calls.join(', '));
   assert.ok(c.calls.includes('GET /api/keys/people?after=0'), c.calls.join(', '));
-  assert.ok(!c.calls.some((x) => x.includes('since=')));
   c.vault.lock();
+});
+
+// 보안 재검토 MEDIUM-A: 이주 직후에는 모든 사람의 keys_seq 가 0 이에요. 0 도 순번이라 미리 받기와 모르는 사람 받기가 빠지면 안 돼요.
+test('보안: 이주 직후(모두 keys_seq 0)에도 구성원 열쇠를 미리 받고, 그 뒤 새로 든 사람·바뀐 사람만 받음', async () => {
+  const saved = db('SELECT id, keys_seq FROM users');
+  try {
+    srv.db.prepare('UPDATE users SET keys_seq = 0').run();
+    const c = await fresh(P.back);
+    const lean = await c.api('GET', '/api/keys?people=0');
+    assert.match(lean.peopleAt, /^k1\./, '0 이어도 peopleAt 을 줌');
+    assert.ok(c.calls.includes('GET /api/keys/people?after=0'), c.calls.join(', '));
+    for (const id of lean.spaces.flatMap((s) => s.members)) if (id !== c.user.id && !c.vault.trust.users[id]) assert.ok(c.vault.pins.fp[id], `${id} 미리 기억`);
+    // 바뀐 것이 없으면 다시 받지 않음
+    c.calls.length = 0;
+    await c.vault.sync();
+    assert.ok(!c.calls.some((x) => x.startsWith('GET /api/keys/people')), c.calls.join(', '));
+    // 새로 든 사람(가입하면 순번 = 최댓값 + 1 = 1): since 로 그 사람만
+    const late = await signup('late', '늦은이', 'late-password-12');
+    assert.equal(db('SELECT keys_seq FROM users WHERE id = ?', late.user.id)[0].keys_seq, 1);
+    c.calls.length = 0;
+    await c.vault.sync();
+    assert.ok(c.calls.some((x) => x.startsWith('GET /api/keys/people?since=')), c.calls.join(', '));
+    assert.equal(c.vault.pins.fp[late.user.id], pinOf(late.vault.me));
+    // 순번은 움직이지 않은 채 구성원만 늘어도(열쇠가 바뀌지 않은 사람이 공간에 듦) 모르는 사람은 ids= 로 받음
+    c.vault.pins.fp = Object.fromEntries(Object.entries(c.vault.pins.fp).filter(([id]) => Number(id) !== late.user.id));
+    c.calls.length = 0;
+    await c.vault.sync();
+    assert.ok(c.calls.some((x) => x.startsWith(`GET /api/keys/people?ids=${late.user.id}&`)), c.calls.join(', '));
+    assert.equal(c.vault.pins.fp[late.user.id], pinOf(late.vault.me));
+    c.vault.lock();
+  } finally {
+    const up = srv.db.prepare('UPDATE users SET keys_seq = ? WHERE id = ?');
+    for (const r of saved) up.run(r.keys_seq, r.id);
+  }
+});
+
+// 보안 재검토 LOW-A: peopleAt 은 서버만 푸는 값이에요. 순번이 드러나지 않고, 남의 값이나 지어낸 값, 되돌린 서버의 값으로는 since 를 쓸 수 없어요.
+test('보안: peopleAt 은 순번을 드러내지 않고, 남의 값·되돌린 서버에서는 처음부터 다시 받으라고 알림', async () => {
+  const { back, admin } = P;
+  const mine = (await back.api('GET', '/api/keys?people=0')).peopleAt;
+  const theirs = (await admin.api('GET', '/api/keys?people=0')).peopleAt;
+  assert.match(mine, /^k1\.[A-Za-z0-9_-]+$/);
+  assert.equal((await back.api('GET', '/api/keys?people=0')).peopleAt, mine, '바뀌지 않았으면 같은 값');
+  const top = db('SELECT MAX(keys_seq) AS m FROM users')[0].m;
+  assert.ok(!mine.includes(String(top)) || String(top).length < 2, '순번을 그대로 싣지 않음');
+  assert.notEqual(mine, theirs, '사람마다 다른 값');
+  // 정상: since 로 바뀐 사람만(없음)
+  assert.deepEqual(await back.api('GET', `/api/keys/people?since=${encodeURIComponent(mine)}&after=0`), { people: [], next: null, hasMore: false });
+  // 남의 값·지어낸 값·숫자 순번: 처음부터
+  for (const since of [theirs, `k1.${'B'.repeat(40)}`, '0', String(top)]) {
+    const out = await back.api('GET', `/api/keys/people?since=${encodeURIComponent(since)}&after=0`);
+    assert.equal(out.reset, true, since);
+    assert.deepEqual(out.people, []);
+  }
+  // 서버를 되돌림(순번이 받은 값보다 작아짐): 처음부터
+  const saved = db('SELECT id, keys_seq FROM users');
+  try {
+    srv.db.prepare('UPDATE users SET keys_seq = 0').run();
+    assert.equal((await back.api('GET', `/api/keys/people?since=${encodeURIComponent(mine)}&after=0`)).reset, true);
+  } finally {
+    const up = srv.db.prepare('UPDATE users SET keys_seq = ? WHERE id = ?');
+    for (const r of saved) up.run(r.keys_seq, r.id);
+  }
+});
+
+// 보안 재검토 LOW-B: 열쇠 기억에 든 사람의 지문은 기기마다 달라도 열쇠 기억의 지금 열쇠로 맞춰요(두 기기가 번갈아 덮어쓰지 않게).
+test('보안: 지문 기록을 합칠 때 열쇠 기억에 든 사람은 열쇠 기억의 열쇠로 맞춤', async () => {
+  const { back } = P;
+  const trusted = Object.keys(back.vault.trust.users).map(Number).find((id) => id !== back.user.id);
+  assert.ok(trusted, '열쇠 기억에 든 사람');
+  const cur = back.vault.trust.users[trusted].cur;
+  const want = pinOf({ publicKey: cur[0], signPublicKey: cur[1] });
+  // 다른 기기가 올린 것처럼 서버 지문 기록과 이 기기 지문 모두를 다른 값으로
+  const row = db('SELECT version FROM key_pins WHERE user_id = ?', back.user.id)[0];
+  const other = { v: 1, fp: { ...back.vault.pins.fp, [trusted]: 'e'.repeat(32) } };
+  srv.db.prepare('UPDATE key_pins SET version = ?, blob = ? WHERE user_id = ?').run(row.version + 1, e2ee.sealPins(back.vault.me.privateKey, back.user.id, row.version + 1, other), back.user.id);
+  back.vault.pins.fp[trusted] = 'd'.repeat(32);
+  await back.vault.sync();
+  assert.equal(back.vault.pins.fp[trusted], want);
+  assert.equal(serverPins(back).fp[trusted], want, '맞춘 값으로 다시 올림');
 });

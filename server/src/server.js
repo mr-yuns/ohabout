@@ -431,8 +431,11 @@ const TRUST_MAX = 600000; // 열쇠 기억 하나의 크기 상한(글자)
 const PINS_MAX = 990000;
 const KEY_PEOPLE_PAGE = 500; // /api/keys/people 한 쪽의 사람 수(기본·최대, 설계 6절)
 const KEY_PEOPLE_IDS_MAX = 100; // /api/keys/people?ids= 로 한 번에 물을 수 있는 사람 수
-const KEYS_SEQ_RE = /^\d{1,15}$/; // since: 앱이 받은 peopleAt(열쇠가 바뀐 순번 keys_seq)을 그대로 돌려줌
-const KEY_PEOPLE_CACHE_MS = 15e3; // /api/keys/people 의 사람 범위를 사람마다 기억해 두는 시간(쪽마다 다시 계산하지 않게. 공간 구성원이 바뀌면 바로 지움)
+// since: 앱이 받은 peopleAt 을 그대로 돌려줌. peopleAt 은 서버만 풀 수 있는 잠근 값(열쇠가 바뀐 순번 keys_seq 와 받는 사람 번호)이에요:
+// 순번을 그대로 주면 서버 전체의 가입·재설정 수와 차례가 드러나고(여러 회사가 한 서버를 씀), 아무 순번으로나 물어 남의 재설정 때를 좁혀 볼 수 있어요.
+const KEYS_CURSOR_RE = /^k1\.[A-Za-z0-9_-]{30,120}$/;
+const KEY_PEOPLE_CACHE_MS = 15e3; // /api/keys/people 의 사람 범위를 사람마다 기억해 두는 시간(쪽마다 다시 계산하지 않게. 그 사람의 공간 구성원이 바뀌면 바로 버림)
+const KEY_PEOPLE_CACHE_MAX = 300; // 기억해 두는 사람 수(넘으면 오래된 것부터 버림. 한 사람 몫은 번호 4바이트 × 범위 사람 수)
 const KEY_LABEL = 'ohabout/e2ee/v1'; // 앱의 e2ee.mjs와 같은 이름표(서명 대상 글을 똑같이 만들어야 서명을 확인할 수 있음)
 const KDF_SALT_RE = /^[0-9a-f]{32}$/;
 const MAX_KEY_ROWS = 2000; // 한 번에 올릴 수 있는 잠긴 열쇠 수
@@ -1998,14 +2001,27 @@ export function createRoomServer({
   // clear(notify): 바뀐 공간을 아는 곳(계정 상태·가입·계정 지우기)은 그 사람의 공간만 견줘요. 넘기지 않으면 알고 있는 공간 모두를 견줘요.
   // clearQuiet: 트랜잭션을 되돌릴 때 캐시만 비워요(되돌렸으니 바뀐 구성원이 없어요. 사건을 보내거나 견주려고 다시 읽지 않아요).
   const userSpaceCache = new Map();
-  const keyPeopleCache = new Map(); // userId -> { ids, at }: /api/keys/people 의 사람 범위(KEY_PEOPLE_CACHE_MS 동안, 공간 구성원이 바뀌면 지움)
+  // /api/keys/people 의 사람 범위: userId -> { ids: Int32Array(번호 순), spaces: 그때의 내 공간, tick, at }. 넣은 차례(= 만든 때 차례)로 두어
+  // 오래된 것부터 버려요. 범위(내 공간의 구성원)는 공간 구성원이 바뀔 때만 바뀌고 그런 곳은 모두 아래 SpaceIdCache 를 지나므로, 바뀐 공간의 차례
+  // (keyPeopleTouched)가 만든 때보다 늦거나 내 공간 목록이 달라졌으면 버려요(다른 공간이 바뀌었다고 모두 버리지 않게).
+  const keyPeopleCache = new Map();
+  const keyPeopleTouched = new Map(); // spaceId -> 마지막으로 구성원이 바뀐 차례
+  let keyPeopleTick = 0;
+  let keyPeopleAllAt = 0; // 모든 공간이 바뀐 것으로 칠 차례(어느 공간인지 모르고 비울 때)
+  const touchKeyPeople = (spaceId) => { keyPeopleTick += 1; if (spaceId === undefined) keyPeopleAllAt = keyPeopleTick; else keyPeopleTouched.set(spaceId, keyPeopleTick); };
+  function pruneKeyPeople(t = Date.now()) {
+    for (const [id, e] of keyPeopleCache) { if (t - e.at <= KEY_PEOPLE_CACHE_MS && keyPeopleCache.size <= KEY_PEOPLE_CACHE_MAX) break; keyPeopleCache.delete(id); }
+    if (!keyPeopleCache.size) keyPeopleTouched.clear();
+  }
   class SpaceIdCache extends Map {
-    delete(spaceId) { noteSpaceChange(spaceId, super.get(spaceId)); userSpaceCache.clear(); keyPeopleCache.clear(); return super.delete(spaceId); }
+    delete(spaceId) { noteSpaceChange(spaceId, super.get(spaceId)); userSpaceCache.clear(); touchKeyPeople(spaceId); return super.delete(spaceId); }
     clear(notify) {
       for (const id of notify ?? new Set([...this.keys(), ...spaceSeen.keys()])) noteSpaceChange(id, super.get(id));
-      this.clearQuiet();
+      if (notify) for (const id of notify) touchKeyPeople(id);
+      this.#clear(!notify);
     }
-    clearQuiet() { userSpaceCache.clear(); keyPeopleCache.clear(); super.clear(); }
+    clearQuiet() { this.#clear(true); }
+    #clear(all) { userSpaceCache.clear(); if (all) touchKeyPeople(); super.clear(); }
   }
   const spaceIdCache = new SpaceIdCache();
   // 공간 구성원이 바뀐 것을 알리는 사건 space.members { spaceId, memberCount, joined?, left? }(설계 H2). 앱은 공간 목록의 memberIds 없이(GET /api/spaces?members=0)
@@ -6361,6 +6377,43 @@ export function createRoomServer({
   }
   // lean(people=0): people(구성원 모두의 열쇠 묶음)을 빼고, 대신 내 열쇠 줄을 건넨 사람의 묶음(peopleNeeded)과 지문 기록(pins), peopleAt 을 줘요.
   // 앱은 나머지를 /api/keys/people 에서 쪽으로, 그 뒤로는 peopleAt 이후 바뀐 사람만 받아요(설계 H6).
+  // peopleAt(설계 H6, 보안 검토 LOW-A): 순번을 서버만 아는 값(meta 의 keys_cursor_secret)으로 잠가(AES-256-GCM) 줘요. 앱은 받은 그대로
+  // 돌려주고 견줄 때도 같은지만 봐요. 같은 사람·같은 순번이면 같은 값이 되게 IV 를 HMAC 으로 만들어요(바뀌지 않았으면 다시 받지 않게).
+  // 받는 사람 번호를 함께 묶어(AAD) 남의 값을 가져다 쓸 수 없어요. 풀 수 없는 값이면 null(처음부터 다시 받으라는 신호).
+  let keysCursorKey = null;
+  function keysCursorSecret() {
+    if (!keysCursorKey) {
+      let secret = q.metaGet.get('keys_cursor_secret')?.value;
+      if (!secret) {
+        q.metaSet.run('keys_cursor_secret', crypto.randomBytes(32).toString('hex'));
+        secret = q.metaGet.get('keys_cursor_secret').value;
+      }
+      keysCursorKey = crypto.createHash('sha256').update(`ohabout/keys-cursor|${secret}`).digest();
+    }
+    return keysCursorKey;
+  }
+  function keysCursor(userId, seq) {
+    const key = keysCursorSecret();
+    const iv = crypto.createHmac('sha256', key).update(`${userId}|${seq}`).digest().subarray(0, 12);
+    const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+    c.setAAD(Buffer.from(`keys-cursor|${userId}`));
+    const body = Buffer.concat([c.update(String(seq)), c.final()]);
+    return 'k1.' + Buffer.concat([iv, body, c.getAuthTag()]).toString('base64url');
+  }
+  function keysCursorSeq(userId, cursor) {
+    if (!KEYS_CURSOR_RE.test(cursor)) return null;
+    try {
+      const raw = Buffer.from(cursor.slice(3), 'base64url');
+      if (raw.length < 29) return null;
+      const d = crypto.createDecipheriv('aes-256-gcm', keysCursorSecret(), raw.subarray(0, 12));
+      d.setAAD(Buffer.from(`keys-cursor|${userId}`));
+      d.setAuthTag(raw.subarray(raw.length - 16));
+      const text = Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]).toString();
+      return /^\d{1,15}$/.test(text) ? Number(text) : null;
+    } catch {
+      return null;
+    }
+  }
   function keysFor(user, locale = 'ko', { lean = false } = {}) {
     const { membersOfSpace, membersOfRoom } = keyMemberReaders();
     const spaces = q.mySpaces.all(user.id).map((s) => ({
@@ -6401,7 +6454,7 @@ export function createRoomServer({
       for (const u of q.keyPeoplePage.all(JSON.stringify(by), 0, null, by.length || 1)) peopleNeeded[u.id] = keyPersonOut(u, true);
       const pins = q.keyPins.get(user.id);
       return {
-        publicKey: user.public_key, signPublicKey: user.sign_public_key, spaces, rooms, requests, peopleNeeded, peopleAt: ids.length ? q.keyPeopleAt.get(JSON.stringify(ids)).at || null : null,
+        publicKey: user.public_key, signPublicKey: user.sign_public_key, spaces, rooms, requests, peopleNeeded, peopleAt: ids.length ? keysCursor(user.id, q.keyPeopleAt.get(JSON.stringify(ids)).at ?? 0) : null,
         serverId: deletionServerId,
         waiting: q.myKeyRequests.all(user.id).map((r) => ({ kind: r.kind, targetId: r.target_id, review: !!r.review })),
         trust: trust ? { version: trust.version, blob: trust.blob } : null,
@@ -8161,15 +8214,28 @@ export function createRoomServer({
       const afterRaw = sp.get('after') ?? '0';
       if (!/^\d{1,15}$/.test(afterRaw)) throw new HttpError(400, 'bad_cursor', 'errors.bad_cursor');
       const limit = readLimit(sp, { def: KEY_PEOPLE_PAGE, max: KEY_PEOPLE_PAGE });
-      const since = sp.get('since');
-      if (since !== null && !KEYS_SEQ_RE.test(since)) throw badKeys();
+      const sinceRaw = sp.get('since');
+      if (sinceRaw !== null && sinceRaw.length > 200) throw badKeys();
       hit(`keypeople:${user.id}`, LIM.keyPeoplePerMinute, 'errors.too_fast_5');
-      // 범위는 쪽마다 다시 계산하지 않고 잠깐 기억해요(방 구성원은 그 공간 구성원 안이라, 공간 구성원이 바뀔 때 지우면 돼요).
+      // 범위는 쪽마다 다시 계산하지 않고 잠깐 기억해요(방 구성원은 그 공간 구성원 안이라, 내 공간의 구성원이 바뀌었는지만 보면 돼요).
+      const t = Date.now();
+      const mine = userSpaces(user.id);
       let cached = keyPeopleCache.get(user.id);
-      if (!cached || Date.now() - cached.at > KEY_PEOPLE_CACHE_MS) {
-        cached = { ids: keyPeopleIds(user).sort((a, b) => a - b), at: Date.now() };
+      if (cached && (t - cached.at > KEY_PEOPLE_CACHE_MS || cached.tick < keyPeopleAllAt || cached.spaces.length !== mine.length
+        || cached.spaces.some((id, i) => id !== mine[i] || (keyPeopleTouched.get(id) || 0) > cached.tick))) cached = null;
+      if (!cached) {
+        cached = { ids: Int32Array.from(keyPeopleIds(user)).sort(), spaces: [...mine], tick: keyPeopleTick, at: t };
+        keyPeopleCache.delete(user.id);
         keyPeopleCache.set(user.id, cached);
-        if (keyPeopleCache.size > 5000) keyPeopleCache.delete(keyPeopleCache.keys().next().value);
+        pruneKeyPeople(t);
+      }
+      // since: 그때 이후 열쇠가 바뀐 사람만. 풀 수 없거나(다른 서버·지난 비밀값) 서버 순번이 그보다 작아졌으면(되돌린 DB) reset 으로 알려
+      // 앱이 처음부터 다시 받게 해요(앱은 순번을 모르니 견주는 일은 서버가 해요).
+      let since = null;
+      if (sinceRaw !== null) {
+        since = keysCursorSeq(user.id, sinceRaw);
+        const top = cached.ids.length ? q.keyPeopleAt.get(JSON.stringify([...cached.ids])).at ?? 0 : 0;
+        if (since === null || since > top) return { people: [], next: null, hasMore: false, reset: true };
       }
       let ids = cached.ids;
       const idsRaw = sp.get('ids');
@@ -8185,11 +8251,11 @@ export function createRoomServer({
       for (let lo = 0, hi = ids.length; lo < hi;) { const mid = (lo + hi) >> 1; if (ids[mid] <= after) lo = from = mid + 1; else hi = mid; }
       const out = (page, more, last) => ({ people: page.map((u) => ({ id: u.id, ...keyPersonOut(u, true) })), next: more ? last : null, hasMore: more });
       if (since === null) {
-        const window = ids.slice(from, from + limit);
+        const window = [...ids.slice(from, from + limit)];
         const more = from + limit < ids.length;
         return out(q.keyPeoplePage.all(JSON.stringify(window), after, null, limit), more, window.at(-1));
       }
-      const rows = q.keyPeoplePage.all(JSON.stringify(ids.slice(from)), after, Number(since), limit + 1);
+      const rows = q.keyPeoplePage.all(JSON.stringify([...ids.slice(from)]), after, since, limit + 1);
       const page = rows.slice(0, limit);
       return out(page, rows.length > limit, page.at(-1)?.id);
     }),
@@ -10921,6 +10987,7 @@ export function createRoomServer({
       ws.pingAt = Date.now();
       ws.ping();
     }
+    pruneKeyPeople(); // 기간이 지난 열쇠 범위 기억도 30초마다 버려요(묻는 사람이 없어도 남지 않게)
   }, 30000);
   // 열려 있는 소켓의 세션이 아직 유효한지 주기적으로 확인합니다(기본 30초).
   const sessionTimer = setInterval(() => { try { checkSessions(); } catch (e) { logLine('error', 'session_check_failed', { err: errInfo(e) }); } }, sessionCheckMs);
