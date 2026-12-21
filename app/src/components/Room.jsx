@@ -8,7 +8,7 @@ import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import FlowBar from './FlowBar.jsx';
-import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
+import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, WorkSpin, useEscape } from '../ui.jsx';
 import { LINE_DOT } from '../lib/flow.js';
 import { revealDecision } from '../lib/decisionView.js';
 import { dayLabel, progressText, shortWhen, dupNameSet, supportsAgentWork } from '../lib/format.js';
@@ -231,7 +231,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 {room.kind === 'feature' && (
                   <button className={`stage-chip${fit.stageLabel ? '' : ' n-only'}`} onClick={(e) => setStageMenu(e.currentTarget)} title={t('chat.room.viewStages')} aria-haspopup="menu" aria-expanded={!!stageMenu}
                     aria-label={flowLine ? t('flow.bar.ariaClosed', { aria: flowLine.aria }) : undefined}>
-                    {flowLine && ((LINE_DOT[flowLine.tone] || LINE_DOT.idle).spin ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={(LINE_DOT[flowLine.tone] || LINE_DOT.idle).tone} />)}
+                    {flowLine && ((LINE_DOT[flowLine.tone] || LINE_DOT.idle).spin ? <WorkSpin /> : <Dot tone={(LINE_DOT[flowLine.tone] || LINE_DOT.idle).tone} />)}
                     <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stageLabelOf(stage, t)}</span>}
                     {fit.count && flowLine?.counts?.total > 0 && <span className="stage-count">{`${flowLine.counts.done}/${flowLine.counts.total}`}</span>}
                     <Icon.Down size={11} />

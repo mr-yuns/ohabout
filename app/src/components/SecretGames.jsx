@@ -14,12 +14,13 @@ import { Entry } from './WordGames.jsx';
 import { PlatformIcon } from './AgentIcon.jsx';
 import { SlideGroup } from '../ui/slide.jsx';
 import './secretGames.css';
+import { WorkSpin } from '../ui.jsx';
 
 const BTN = {
   mac: { base: 'btn sm', primary: 'btn sm primary', text: 'btn text sm' },
   phone: { base: 'btn small', primary: 'btn small primary', text: 'btn small text' },
 };
-const Spin = () => <i className="spin sm accent" aria-hidden="true" />;
+const Spin = () => <WorkSpin />;
 const MAC_SHOW_MS = 5000;
 
 /** 숨은 역할 카드 몸. api(method, path, body): 방 서버 호출. Panel: 작은 창 부품({ title, note, onClose, children }). onThread(): 카드 스레드 열기. */

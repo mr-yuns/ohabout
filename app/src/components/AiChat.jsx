@@ -11,7 +11,7 @@ import { switchLine } from '../../core/workspaceSwitch.mjs';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, escOpen } from '../ui.jsx';
+import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Menu, MenuItem, MessageSkeleton, Tip, WorkSpin, escOpen } from '../ui.jsx';
 import { useShownWhile } from '../lib/loadPhase.js';
 import AiOptionsPanel, { effortOf, keepPanelOpen, reopenPending, takePanelOpen } from './AiOptionsPanel.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
@@ -414,7 +414,7 @@ function ShellEntry({ e, api, working, onToast }) {
       {e.command ? <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div> : null}
       {e.output ? <pre className="code-block part-pre ai-shell-out selectable">{e.output}</pre> : null}
       <div className="ai-shell-foot">
-        {running ? <i className="spin sm accent" aria-hidden="true" /> : bad ? <Icon.Info size={13} className="part-bad" /> : <Icon.Check size={13} className="part-ok" />}
+        {running ? <WorkSpin /> : bad ? <Icon.Info size={13} className="part-bad" /> : <Icon.Check size={13} className="part-ok" />}
         <span>{status}</span>
         {!running && SHELL_ATTACH[e.attach] && <span className="hint">· {SHELL_ATTACH[e.attach]}</span>}
         {api?.omitShell && (e.attach === 'next' || e.attach === 'retry') && <BusyButton className="link-btn" onClick={() => api.omitShell(e.id).catch(err => onToast?.(err.message, null, 'error'))}>{t('ai.chat.shellOmit')}</BusyButton>}

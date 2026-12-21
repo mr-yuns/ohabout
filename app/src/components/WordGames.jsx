@@ -13,6 +13,7 @@ import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { SlideGroup } from '../ui/slide.jsx';
 import './wordGames.css';
+import { WorkSpin } from '../ui.jsx';
 
 const BTN = {
   mac: { base: 'btn sm', primary: 'btn sm primary', text: 'btn text sm' },
@@ -20,7 +21,7 @@ const BTN = {
 };
 // 모집 중 카드의 한 줄(무엇을 하게 되는지): 사전 games.wordUi.openNote.<종류>
 const OPEN_NOTE_TYPES = ['wordchain', 'choseong', 'quiz', 'twenty'];
-const Spin = () => <i className="spin sm accent" aria-hidden="true" />;
+const Spin = () => <WorkSpin />;
 
 /** 말놀이 카드 몸. api(method, path, body): 방 서버 호출. toast(글, 종류). members: 방 구성원 줄(심판 바꾸기). */
 // dm: 게임이 있는 방의 종류(room.dm, 모르면 null → 종류 없는 말)

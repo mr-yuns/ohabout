@@ -100,9 +100,9 @@ test('폰도 그대로 가져다 씀: 브라우저·Electron 전용 API 에 기�
   assert.match(src, /^import \{ useLayoutEffect, useRef, useState \} from 'react';$/m);
 });
 
-test('공용 모양(loading.css): 표시 넷과 키프레임 다섯, 움직임 줄이기에서 스피너는 멈춘 점 셋, 두 앱이 불러옴', () => {
+test('공용 모양(loading.css): 표시 넷과 키프레임 여섯, 움직임 줄이기에서 스피너는 멈춘 점 셋, 두 앱이 불러옴', () => {
   const css = read('../src/loading.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]), ['spin', 'load-bar', 'sk-sheen', 'ai-shimmer', 'ai-shimmer-text']); // 반짝 글씨는 띠와 그 안의 글이 짝으로 움직여요
+  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]), ['spin', 'work-o', 'load-bar', 'sk-sheen', 'ai-shimmer', 'ai-shimmer-text']); // 반짝 글씨는 띠와 그 안의 글이 짝으로 움직여요, work-o 는 일하는 중 O 고리
   assert.match(css, /animation: spin \.8s steps\(48\) infinite;/); // 초당 60번만 바뀌게(120Hz 화면에서 창 전체 다시 내보내기를 반으로)
   assert.match(css, /\.spin\.sm \{ --spin-s: 12px; --spin-w: 1\.5px; \}/);
   assert.match(css, /\.spin\.md \{ --spin-s: 16px; --spin-w: 2px; \}/);
@@ -142,7 +142,8 @@ test('공용 모양(loading.css): 표시 넷과 키프레임 다섯, 움직임 �
   for (const t of new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))) {
     // --sk-base·--sk-shine 은 쓰는 쪽이 줄 수 있는 덩어리·빛 색, --sk-glow 는 .sk 안에서 정하는 기본 빛이에요(없으면 --chip·--ink 로 만들어요).
     // 2026-11: 예전 기본 빛(--line-soft)이 덩어리(--chip)와 거의 같아 빛 물결이 보이지 않아 더했어요.
-    if (['--spin-s', '--spin-w', '--sk-i', '--ease-soft', '--sk-base', '--sk-shine', '--sk-glow'].includes(t)) continue;
+    // --wo-r·--wo-d 는 .spin.work 안에서 정하는 고리 반지름·점 지름, --a·--k·--dl 은 WorkSpin 이 점마다 주는 각도·흩어짐·늦춤이에요.
+    if (['--spin-s', '--spin-w', '--sk-i', '--ease-soft', '--sk-base', '--sk-shine', '--sk-glow', '--wo-r', '--wo-d', '--a', '--k', '--dl'].includes(t)) continue;
     assert.match(macTokens, new RegExp(`${t}:`), `Mac 에 ${t}`);
     assert.match(phoneTokens, new RegExp(`${t}:`), `폰에 ${t}`);
   }

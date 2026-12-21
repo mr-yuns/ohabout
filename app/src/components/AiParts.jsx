@@ -3,7 +3,7 @@
 // 같은 종류의 도구가 연달아 나오면 한 줄("파일 3개 읽음")로 묶고, 글 사이에 이어진 일은 다시 한 줄("명령 2개 실행함 · 파일 3개 읽음")로 접습니다(Orca 처럼).
 // 답 끝에는 바뀐 파일을 카드 하나("파일 N개 바뀜")로 모읍니다. 조각 객체가 같으면 다시 그리지 않습니다(memo).
 import React, { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
-import { BusyButton, Modal } from '../ui.jsx';
+import { BusyButton, Modal, WorkSpin } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { DockPager, DockPagerCtx } from './DockPager.jsx';
 import { ChoiceCard } from '../dialogs/ChoiceDialog.jsx';
@@ -91,7 +91,7 @@ function StatusMark({ status, kind = '' }) {
   const awaiting = useContext(Awaiting);
   if (status === 'running' && awaiting) return <Icon.Clock size={14} className="part-dim" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} />;
   // 도는 표시는 글자가 없어 role="img" 로 화면 읽기 프로그램이 "하는 중"을 읽게 합니다(<i> 에 aria-label 만 달면 읽지 않음).
-  if (status === 'running') return <i className="spin sm accent" role="img" aria-label={t('ai.parts.working')} />;
+  if (status === 'running') return <WorkSpin label={t('ai.parts.working')} />;
   if (status === 'error') return <Icon.Close size={14} className="part-bad" />;
   if (status === 'denied') return <Icon.Shield size={14} className="part-bad" />;
   if (status === 'stopped') return <Icon.Info size={14} className="part-dim" />;

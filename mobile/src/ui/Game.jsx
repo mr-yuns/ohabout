@@ -3,7 +3,7 @@
 // 폰은 심판(AI)을 돌리지 않고 참가자만 해요. 본인 몫의 비밀은 화면 메모리에만 있고 알림·사본에 쓰지 않아요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, Choice, Field, Icon, Sheet, SheetAction, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, Choice, Field, Icon, Sheet, SheetAction, SlideGroup, Switch, WorkSpin, errorText, haptic } from './parts.jsx';
 import { GAME_CATALOG, GAME_GROUPS, GAMES_PER_ROOM, GAME_TITLE_MAX, LIVE_STATUSES, catalogState, gameModule } from '@core/games/index.mjs';
 import {
   cancelLine, fairness, fairnessText, gameActions, gamePostError, gameFoot, gameName, gamePill, gamePreviewLine, gameRecordKind, gameRequest, gameResultText, refreshGame, remainingMs, runGameAction, setupDefaults, setupDesc,
@@ -37,7 +37,7 @@ export function GameIcon({ type, size = 14 }) {
 }
 
 function Pill({ pill }) {
-  if (pill.key === 'judging') return <span className="game-pill judging"><i className="spin sm accent" aria-hidden="true" />{pill.label}</span>;
+  if (pill.key === 'judging') return <span className="game-pill judging"><WorkSpin />{pill.label}</span>;
   return <span className={`game-pill ${pill.key}`}>{pill.label}</span>;
 }
 
@@ -194,7 +194,7 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
         </div>
         {game?.referee ? (
           <div className="game-ref"><span>{t(isSecretGame(meta.type) ? 'games.gameUi.host' : 'games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" /><b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: people?.get?.(game.referee.userId)?.botAlias }, t)}</b>
-            {!game.consentRequired && game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') ? <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span> : null}</div>
+            {!game.consentRequired && game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') ? <span className="game-ref-busy"><WorkSpin />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span> : null}</div>
         ) : null}
       </div>
       <div className="game-body">
